@@ -123,8 +123,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     // Claude 帳號自動加入／回存：啟動後 15 秒起每 60 秒一次（asn-me.json 的 autoAddClaude 開著才動，預設開）；--shot 截圖模式不動
     if handle.state::<App>().shot.is_none() {
         let h = handle.clone();
-        let every = std::time::Duration::from_millis(env_ms("ASN_CLAUDE_AUTO_MS", 60_000));
-        tauri::async_runtime::spawn(claude_accounts::auto_loop(auto_acct_dir.clone(), std::time::Duration::from_secs(15), every, move |o| {
+        tauri::async_runtime::spawn(claude_accounts::auto_loop(auto_acct_dir.clone(), claude_accounts::AUTO_FIRST, claude_accounts::auto_every(), move |o| {
             let _ = h.emit("claude-account-auto", o);
         }));
     }
@@ -359,15 +358,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             #[cfg(desktop)]
             let fp_wake_bell = fp_notify.clone();
             tauri::async_runtime::spawn(async move {
-                let topic = loop {
-                    match r.api("whoami", None).await {
-                        Ok(v) => match v.get("bell_topic").and_then(Value::as_str) {
-                            Some(t) => break t.to_string(),
-                            None => tokio::time::sleep(std::time::Duration::from_secs(10)).await,
-                        },
-                        Err(_) => tokio::time::sleep(std::time::Duration::from_secs(5)).await,
-                    }
-                };
+                let topic = bell::await_topic(|| r.api("whoami", None), |_| {}).await;
                 bell::run(url, topic, move |ring| {
                     // 依門鈴種類分流（bell::ring_actions）：沒有 kind 的舊門鈴照舊叫醒全部，回報門鈴只通知回報
                     for act in bell::ring_actions(ring) {
@@ -376,9 +367,6 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
                                 let _ = h.emit("relay-bell", serde_json::json!({ "kind": kind }));
                                 #[cfg(desktop)]
                                 acct_remote::INCOMING_WAKE.notify_one();
-                            }
-                            bell::BellAction::EmitReport { kind, node } => {
-                                let _ = h.emit("relay-report-bell", serde_json::json!({ "kind": kind, "node": node }));
                             }
                             #[cfg(desktop)]
                             bell::BellAction::WakeSecret => {

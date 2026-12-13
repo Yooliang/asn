@@ -110,7 +110,7 @@ for (const [layout, root, other, mark] of [[undefined, '.cloud-set', '.is-stack'
 }
 test('殼的接線字面：電腦取 ATTRS_DESKTOP.layout（split）、手機取 ATTRS_ANDROID.layout（stack）；m.html 傳 :layout，且手機不再有自己的 m-cloud-* 樣板', () => {
   assert.equal(ATTRS_DESKTOP.layout, 'split'); assert.equal(ATTRS_ANDROID.layout, 'stack')
-  assert.match(read('../../ui/lib/account/cloud-invite.mjs'), /props: \{ layout: \{ type: String, default: ATTRS_DESKTOP\.layout \} \}/)
+  assert.match(read('../../ui/lib/account/cloud-invite.mjs'), /props: \{ layout: \{ type: String, default: ATTRS_DESKTOP\.layout \}, screen: \{ type: Object, default: null \}, text: \{ type: Object, default: \(\) => \(\{\}\) \} \}/)
   assert.match(read('../../ui/lib/account/cloud-invite.mjs'), /const layout = computed\(\(\) => \(props\.layout === 'stack' \? 'stack' : 'split'\)\)/)
   assert.match(TAG, /\s:layout="cloudLayout"/, '元件預設是 split，手機沒傳 :layout 會靜默畫成電腦版面')
   const html = read('../../ui/pages/m/m.html')
@@ -178,7 +178,7 @@ for (const [name, mk] of SHELLS) {
     try {
       await click(s.m, '邀請雲端代理'); await click(s.m, '取消')
       await click(s.m, '改名'); await click(s.m, '取消')
-      await click(s.m, '輸入短碼核准主機'); await click(s.m, '取消')
+      await click(s.m, '輸入設備碼核准主機'); await click(s.m, '取消')
       for (const c of ['cloud_agent_create', 'cloud_agent_rename', 'cloud_agent_approve', 'cloud_agent_revoke']) assert.equal(s.be.count(c), 0, `${c} 沒被呼叫`)
       assert.ok(s.m.findByText('邀請雲端代理'), '取消後回到清單')
     } finally { s.done() }

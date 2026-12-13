@@ -4,7 +4,7 @@
 //! `agy-stream`（Antigravity CLI 原生 stream-json）在 acp_agy.rs。
 mod roster;
 use super::acp_approvals::{parse_mail_text, Approvals};
-use super::acp_admin::{holding, Slot};
+use super::acp_admin::{holding, names_clash, Slot};
 use super::acp_client::{AcpClient, AcpOpts};
 use super::acp_config::{load_workers_config, WorkerCfg, WorkerKey};
 use super::acp_policy::{describe_acp_request, no_path_note, WorkerError};
@@ -361,7 +361,7 @@ impl AcpEngine {
         let mut replaced = None;
         {
             let mut ws = self.workers.lock().unwrap();
-            if let Some(i) = ws.iter().position(|s| s.name.eq_ignore_ascii_case(&cfg.name)) {
+            if let Some(i) = ws.iter().position(|s| names_clash(&s.name, &cfg.name)) {
                 if ws[i].handle.listed() && !ws[i].handle.admin_stopped() {
                     return Err(format!("已經有叫「{}」的工作者", cfg.name));
                 }
@@ -480,7 +480,7 @@ impl AcpEngine {
             name: cfg.name.clone(),
             status: Some(w.status().to_string()),
             cwd: cfg.cwd.to_string_lossy().to_string(),
-            pid: 0,
+            pid: w.pid(),
             updated_at: 0,
             session_id: Some(w.session_id()).filter(|s| roster_session_ok(s)),   // 名單帶對話編號：後台靠它認得「同一位改名／重啟」；格式不符就不帶（維持原狀）
             engine: "acp".into(),
@@ -488,7 +488,7 @@ impl AcpEngine {
             no_fallback: true,
             cwd_label_override: Some(cfg.label.clone()),
             detail: None,
-            context_pct: None,
+            context_pct: None, context_used: None, context_limit: None,
             mod_loaded: false,
             model: Some(w.effective_model()).filter(|m| !m.is_empty()),
             hidden: None,
@@ -631,7 +631,11 @@ impl Engine for AcpEngine {
 
     fn keyless(&self) -> KeylessList {
         let wd = &self.ctx.work_dir;
-        super::acp_admin::keyless_list(&self.ctx.agents_file, &wd.join(super::partner_queue::PARTNERS_FILE), &wd.join(ADOPTED_FILE))
+        let mut list = super::acp_admin::keyless_list(&self.ctx.agents_file, &wd.join(super::partner_queue::PARTNERS_FILE), &wd.join(ADOPTED_FILE));
+        let (same, config) = list.config.into_iter().partition(|n: &String| self.workers.lock().unwrap().iter().any(|s| names_clash(&s.name, n)));
+        list.config = config;
+        list.same_name = same;
+        list
     }
 
     fn remove_keyless(&self) -> Result<(), String> {
@@ -641,7 +645,7 @@ impl Engine for AcpEngine {
 
     fn fill_keyless(&self) -> Result<usize, String> {
         let log = self.ctx.log.clone();
-        let filled = super::acp_admin::fill_keyless_config(&self.ctx.agents_file, &self.ctx.work_dir, &move |m| log(m))?;
+        let filled = super::acp_admin::fill_keyless_config(&self.ctx.agents_file, &self.ctx.work_dir, &|n| self.workers.lock().unwrap().iter().any(|s| names_clash(&s.name, n)), &move |m| log(m))?;
         if filled.is_empty() {
             return Ok(0);
         }

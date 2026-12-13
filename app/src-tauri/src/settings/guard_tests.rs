@@ -97,7 +97,7 @@ const PENDING_ATOMIC: &[(&str, usize)] = &[
 /// 私有檔／私有資料夾的權限位（`0o600`、`0o700`）只准出現在這些檔：寫私有檔走 `util/private_fs.rs` 的 `write_private`、
 /// 收緊資料夾走 `restrict_dir`，不准各檔再寫一份（#2863）。次數只准少（settings/atomic.rs 是共用層本身、不在掃描內，它的 private 選項是帶 STATE 語意的原子寫入，不併）；device_id.rs、device_login.rs 不在清單＝必須是 0。
 const PENDING_PRIVATE_MODE: &[(&str, usize)] = &[
-    ("util/private_fs.rs", 2),            // 唯一出口：write_private（0600）、restrict_dir（0700）
+    ("util/private_fs.rs", 3),            // 唯一出口：write_private（0600）、restrict_dir 與 create_dir_all（0700）
     ("device/secret_file.rs", 1),         // 節點金鑰／login.bin 的加密換檔：多了 restrict 與 guard 兩道關卡，不是單純寫私有檔
     ("inbox_mode.rs", 1),                 // 收件匣日誌的附加寫入（append、不換名），不是原子換檔
     ("launch/local/unix_open.rs", 1),     // 開窗時接子程序輸出的暫存檔：附加寫入的檔柄直接交給子程序，不換名

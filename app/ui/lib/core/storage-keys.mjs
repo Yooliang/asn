@@ -20,7 +20,7 @@ export const ME_FIELDS_PENDING = Object.freeze(['pendingDeviceName', 'pendingDev
 export const ONBOARD_FIELDS = Object.freeze(['done'])
 
 // launch-prefs.json 存檔時會有的欄位（lib/launch/launch-prefs.mjs 的 launchPrefsToSave；maxPerHourSet 只有設定頁改過才有）
-export const LAUNCH_PREFS_FIELDS = Object.freeze(['cwdAllow', 'launchDisplay', 'maxPerHourSet', 'recentCwd', 'showAdvanced'])
+export const LAUNCH_PREFS_FIELDS = Object.freeze(['claudeRemoteControl', 'cwdAllow', 'launchDisplay', 'maxPerHourSet', 'recentCwd', 'showAdvanced'])
 
 // 各設定檔的欄位（不含 `extra`），檔名＝Doc 的 NAME。照抄 src-tauri/src/settings/docs.rs，由 test/ui/storage-keys.test.mjs 逐一比對
 export const DOC_FIELDS = Object.freeze({

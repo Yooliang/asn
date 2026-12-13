@@ -1,6 +1,7 @@
 // 無視窗版接上共用輪詢（#2863 (4)）。假後台沿用 view_poll 的那一份；金鑰用測試資料夾的純檔案，不碰系統金鑰庫。
 use super::*;
 use crate::auth;
+use crate::bridge;
 use crate::view_handshake::Scope;
 use crate::view_poll::tests::{request, FakeBackend};
 use serde_json::{json, Value};
@@ -25,14 +26,14 @@ struct Rig {
     dir: tempfile::TempDir,
 }
 
-fn start(batches: Vec<Vec<Value>>, can_view: fn(&Path) -> bool, setup: impl FnOnce(&Path)) -> Rig {
+fn start(batches: Vec<Vec<Value>>, can_view: fn(&Path) -> Result<(), String>, setup: impl FnOnce(&Path)) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     bridge::update_settings(dir.path(), |s| s.allow_remote_launch = true).unwrap();
     setup(dir.path());
     let backend = FakeBackend::start(batches);
     let relay = Arc::new(Relay::new(backend.url.clone(), "k".into(), "t".into(), "w".into()));
     let (log, wake) = (Arc::new(BridgeLog::new(None)), Arc::new(tokio::sync::Notify::new()));
-    let host = Arc::new(HeadlessPollHost { log: log.clone(), rt: tokio::runtime::Handle::current(), relay: relay.clone(), terms: empty_terms(dir.path()), data_dir: dir.path().into(), net: None, key: plain_key });
+    let host = Arc::new(HeadlessPollHost { log: log.clone(), rt: tokio::runtime::Handle::current(), relay: relay.clone(), terms: empty_terms(dir.path()), data_dir: dir.path().into(), net: None, key: plain_key, gate_note: Default::default() });
     let task = tokio::spawn(serve(host, relay, dir.path().into(), "t".into(), wake.clone(), can_view));
     wake.notify_one();
     Rig { log, backend, wake, task, dir }
@@ -55,7 +56,7 @@ fn d_key() -> (tempfile::TempDir, device_id::DeviceKey) {
 #[tokio::test]
 async fn 不是內建終端的夥伴_接受之前就拒絕_紀錄講白話() {
     let (_dd, d) = d_key();
-    let r = start(vec![vec![request(&d, Scope::View)]], |_| true, |_| {});
+    let r = start(vec![vec![request(&d, Scope::View)]], |_| Ok(()), |_| {});
     until("拒絕", || r.backend.count("term_view_stop") == 1).await;
     assert_eq!(r.backend.count("term_view_accept"), 0, "不能接受");
     assert_eq!(r.backend.bodies("term_view_stop")[0]["reason"], "rejected");
@@ -70,7 +71,7 @@ async fn 金鑰變了_拒絕_通知本人_紀錄講清楚沒有重新認的操�
     let (_dd, d) = d_key();
     let (_od, old) = d_key();
     let old_pub = old.public_b64();
-    let r = start(vec![vec![request(&d, Scope::Input)]], |_| true, |dir| {
+    let r = start(vec![vec![request(&d, Scope::Input)]], |_| Ok(()), |dir| {
         device_id::live::see(dir, "d", "工作機", &old_pub, 1).unwrap();
     });
     until("拒絕", || r.backend.count("term_view_stop") == 1).await;
@@ -82,19 +83,57 @@ async fn 金鑰變了_拒絕_通知本人_紀錄講清楚沒有重新認的操�
 }
 
 #[tokio::test]
-async fn 這台不能被看_寫一行白話_不查後台也不上傳公鑰() {
-    let r = start(vec![], |_| false, |_| {});
-    tokio::time::timeout(Duration::from_secs(5), r.task).await.expect("該直接結束").unwrap();
-    assert!(r.log.has(NOT_VIEWABLE_LINE), "{:?}", r.log.recent());
+async fn 這台不能被看_寫一行白話原因_不查後台也不上傳公鑰_不重複刷() {
+    let r = start(vec![], |_| Err("測試".to_string()), |_| {});
+    until("寫原因", || r.log.has(NOT_VIEWABLE_LINE)).await;
+    for _ in 0..3 {
+        r.wake.notify_one();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(!r.task.is_finished(), "權限之後改好要能自動放行，不能結束");
+    assert_eq!(r.log.recent().iter().filter(|l| l.contains(NOT_VIEWABLE_LINE)).count(), 1, "{:?}", r.log.recent());
     assert_eq!(r.backend.count("term_view_pending") + r.backend.count("device_key_publish"), 0);
-    let _keep = (r.wake, r.dir);
+    r.task.abort();
 }
 
+#[cfg(all(unix, not(feature = "gui")))]
 #[test]
-fn 能不能被看的說明_要金鑰保護而且遠端管理開著() {
+fn 能不能被看的說明_條件齊備為真_缺一為假() {
+    use std::os::unix::fs::PermissionsExt;
     let d = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(d.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    plain_key(d.path()).unwrap();
     bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
-    assert!(!screen_viewable(d.path()), "沒有包過的設備金鑰：不能");
+    assert!(screen_viewable(d.path()), "金鑰檔 0600、資料夾只有本人可寫、遠端管理開：可被看");
+    bridge::update_settings(d.path(), |s| s.allow_remote_launch = false).unwrap();
+    assert!(!screen_viewable(d.path()), "遠端管理關");
+    bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+    let key = d.path().join(device_id::KEY_FILE);
+    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(!screen_viewable(d.path()), "金鑰檔太寬");
+    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).unwrap();
+    std::fs::set_permissions(d.path(), std::fs::Permissions::from_mode(0o775)).unwrap();
+    assert!(!screen_viewable(d.path()), "資料夾同群組可寫");
+}
+
+#[cfg(all(unix, not(feature = "gui")))]
+#[tokio::test]
+async fn 真的判斷接在輪詢上_合格就上傳公鑰開始輪詢_不合格不啟動() {
+    let ok = start(vec![], headless_view_gate::verdict, |dir| {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    });
+    until("合格：上傳公鑰", || ok.backend.count("device_key_publish") >= 1).await;
+    ok.task.abort();
+    let bad = start(vec![], headless_view_gate::verdict, |dir| {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o777)).unwrap();
+    });
+    until("不合格：寫原因", || bad.log.has("資料夾別人也能寫入")).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(bad.backend.count("device_key_publish") + bad.backend.count("term_view_pending"), 0);
+    assert!(!bad.task.is_finished());
+    bad.task.abort();
 }
 
 #[test]
@@ -102,4 +141,71 @@ fn 紀錄的誰_和電腦版紅條同一個組法() {
     let (_dd, d) = d_key();
     let who = input_consent::bar_label(&input_consent::who_of(&device_id::KnownPeers::default(), "d", "工作機", &d.public_b64(), device_id::Tofu::New));
     assert!(who.starts_with("工作機（指紋 ") && who.ends_with("第一次連線）"), "{who}");
+}
+
+#[cfg(all(unix, not(feature = "gui")))]
+mod gate_log {
+    use super::*;
+    use crate::view_poll::ViewPollHost;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn chmod(p: &Path, mode: u32) {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    fn host_in(dir: &Path) -> (Arc<HeadlessPollHost>, Arc<BridgeLog>) {
+        let log = Arc::new(BridgeLog::new(None));
+        let relay = Arc::new(Relay::new("http://127.0.0.1:1".into(), "k".into(), "t".into(), "w".into()));
+        let host = HeadlessPollHost { log: log.clone(), rt: tokio::runtime::Handle::current(), relay, terms: empty_terms(dir), data_dir: dir.into(), net: None, key: plain_key, gate_note: Default::default() };
+        (Arc::new(host), log)
+    }
+
+    fn ready(dir: &Path) {
+        bridge::update_settings(dir, |s| s.allow_remote_launch = true).unwrap();
+        let key = dir.join(device_id::KEY_FILE);
+        std::fs::write(&key, "k").unwrap();
+        chmod(&key, 0o600);
+        chmod(dir, 0o700);
+    }
+
+    #[tokio::test]
+    async fn 三個條件各少一項_紀錄各有一句不同的白話原因() {
+        let mut seen = Vec::new();
+        for (what, phrase) in [("遠端管理關", "遠端管理關著"), ("金鑰檔權限", "設備金鑰檔的權限不合格（要只有本人可讀寫"), ("資料夾別人可寫", "資料夾別人也能寫入")] {
+            let d = tempfile::tempdir().unwrap();
+            ready(d.path());
+            let (host, log) = host_in(d.path());
+            host.gate_result(d.path(), &headless_view_gate::verdict(d.path()));
+            assert!(!log.has(NOT_VIEWABLE_LINE), "{what}：齊備時不該寫不能被看 {:?}", log.recent());
+            match what {
+                "遠端管理關" => bridge::update_settings(d.path(), |s| s.allow_remote_launch = false).unwrap(),
+                "金鑰檔權限" => chmod(&d.path().join(device_id::KEY_FILE), 0o644),
+                _ => chmod(d.path(), 0o777),
+            }
+            let verdict = headless_view_gate::verdict(d.path());
+            assert!(verdict.is_err(), "{what}");
+            host.gate_result(d.path(), &verdict);
+            host.gate_result(d.path(), &verdict);
+            let lines: Vec<String> = log.recent().into_iter().filter(|l| l.contains(NOT_VIEWABLE_LINE)).collect();
+            assert_eq!(lines.len(), 1, "{what}：同一個原因只寫一次 {lines:?}");
+            assert!(lines[0].contains(phrase), "{what}：{lines:?}");
+            assert!(!lines[0].contains(d.path().to_str().unwrap()), "紀錄不含路徑");
+            seen.push(phrase);
+        }
+        seen.sort();
+        seen.dedup();
+        assert_eq!(seen.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn 權限改好之後_紀錄寫一行恢復() {
+        let d = tempfile::tempdir().unwrap();
+        ready(d.path());
+        let (host, log) = host_in(d.path());
+        chmod(&d.path().join(device_id::KEY_FILE), 0o644);
+        host.gate_result(d.path(), &headless_view_gate::verdict(d.path()));
+        chmod(&d.path().join(device_id::KEY_FILE), 0o600);
+        host.gate_result(d.path(), &headless_view_gate::verdict(d.path()));
+        assert!(log.has("現在可以讓同一個本人的別台看畫面與打字了"), "{:?}", log.recent());
+    }
 }

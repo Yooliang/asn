@@ -3,7 +3,7 @@ export const CHATPANE_TEMPLATE = `
 <open-wait-pane v-if="friend && friend.pending" :friend="friend" :friends="hintNames" :self-node="selfNode" :api="termViewApi" :event-hub="eventHub" :active="active"></open-wait-pane>
 <div class="pane chatpane" :class="classes" v-else-if="friend">
   <open-wait-pane v-if="friend.entryKind === 'process'" :friend="friend" :friends="hintNames" :self-node="selfNode" :api="termViewApi" :event-hub="eventHub" :active="active" @term="v => { waitTermOn = v }"></open-wait-pane>
-  <action-bar :friend="friend" :self-node="selfNode" :api="agentApi" ref="abEl" :op-line="true" @op-note="onOpNote" :active="active" :callable="!!call && !callApi" :term="termBar" v-if="!noBar && !isNotice && (!isRoom || opsItems.length || groupItems.length)" :ops="opsItems" :group="groupItems" :pi-models-for="piModelsFor" @ops="pickMenu" @call="startCall" @term="toggleTerm" :avatar="friendAv" :skin="skin" :show-back="showBack" @back="$emit('back')" @member="jumpMember"></action-bar>
+  <action-bar :friend="friend" :self-node="selfNode" :api="agentApi" ref="abEl" :op-line="true" @op-note="onOpNote" @op-record="onOpRecord" :active="active" :callable="!!call && !callApi" :term="termBar" v-if="!noBar && !isNotice && (!isRoom || opsItems.length || groupItems.length)" :ops="opsItems" :group="groupItems" :pi-models-for="piModelsFor" @ops="pickMenu" @call="startCall" @term="toggleTerm" :avatar="friendAv" :skin="skin" :show-back="showBack" @back="$emit('back')" @member="jumpMember"></action-bar>
   <p class="term-reopen-note term-stuck-note" v-if="!noBar && !isRoom && stuckNoteText" role="note">{{ stuckNoteText }}</p>
   <p class="term-reopen-note term-confirm-note" v-if="confirmNote" role="note">{{ confirmNote }}</p>
   <div class="chatpane-body" v-show="!waitTermOn">
@@ -35,8 +35,8 @@ export const CHATPANE_TEMPLATE = `
       <div class="msgs" data-toast-anchor="chat" ref="msgsEl" aria-live="polite" @scroll.passive="onScroll">
         <div class="older-note" v-if="noteText">{{ noteText }}</div>
         <template v-for="(m, i) in log" :key="i">
-          <div class="l-day" v-if="isLine && lrows[i] && lrows[i].pill">{{ lrows[i].pill }}</div>
-          <div v-if="m.k === 'sys'" class="sys" :class="{ nudge: m.nudge }">{{ sysLine(m, isLine) }}</div>
+          <div class="l-day" v-if="lrows[i] && lrows[i].pill">{{ lrows[i].pill }}</div>
+          <div v-if="m.k === 'sys'" class="sys" :class="{ nudge: m.nudge || m.event }">{{ sysLine(m, isLine) }}</div>
           <div v-else class="msg" :data-i="i" :class="['al-' + lay(m.k).align, { mine: m.k === 'me', 'act-on': actAt === i, 'l-cont': isLine && lrows[i] && lrows[i].cont }]" @click="tapMsg(i, $event)">
             <div class="m-av m-av-spk" :class="{ 'is-off': spkOff(m), 'can-jump': canJump(m) }" :role="canJump(m) ? 'button' : null" :tabindex="canJump(m) ? 0 : null" :aria-label="canJump(m) ? jumpLabel(m) : null" @click="onSpk(m, $event)" @keydown.enter="onSpk(m, $event)" @keydown.space="onSpk(m, $event)" v-if="m.av"><asn-avatar :src="speakerAv(m)" :vendor="m.kind === 'ai' ? spkVendorKey(m) : ''" :status="spkOff(m) ? 'offline' : 'online'" :hue="friend.hue"></asn-avatar></div>
             <div class="m-av m-av-spk m-av-me" v-if="isRoom && m.k === 'me'"><div class="dp xs" :style="{ '--h': 205 }"><span><img :src="meAv" alt=""></span></div></div>
@@ -71,8 +71,9 @@ export const CHATPANE_TEMPLATE = `
                 <button v-for="w in shownBody(m).dup" :key="w.pid" class="dup-close" type="button" :disabled="dupPressed(m, i) || displayOnly" @click="closeDup(m, i, w)" :title="dupCloseLabel(w.n)">{{ dupCloseLabel(w.n) }}</button>
               </div>
               <div class="m-act" v-if="canReply(m) || (m.wake && m.wake.length)">
-                <button v-if="canReply(m)" class="reply-btn" type="button" @click="startReply(m, i)" aria-label="回覆這則訊息" title="回覆這則訊息">回覆</button>
-                <button v-if="canReply(m) && shownBody(m).text" class="reply-btn" type="button" @click="copyMsg(m)" aria-label="複製這則訊息" title="複製這則訊息">複製</button>
+                <button v-if="canReply(m)" class="reply-btn" type="button" data-label="回覆" @click="startReply(m, i)" aria-label="回覆這則訊息" title="回覆這則訊息">回覆</button>
+                <i v-if="canReply(m) && shownBody(m).text" class="act-sep" aria-hidden="true">｜</i>
+                <button v-if="canReply(m) && shownBody(m).text" class="reply-btn" type="button" data-label="複製" @click="copyMsg(m)" aria-label="複製這則訊息" title="複製這則訊息">複製</button>
                 <div class="wake-tags" v-if="m.wake && m.wake.length" aria-label="叫醒順序"><template v-for="(w, wi) in m.wake" :key="wi"><span v-if="wi > 0 && !w.off && !m.wake[wi - 1].off" class="wake-arrow" aria-hidden="true">→</span><span class="wake-tag" :class="{ off: w.off, offline: w.offline }" :title="w.offline ? '目前離線，上線後會看到' : w.off ? '不通知' : ''">{{ w.label }}<small class="wake-off" v-if="w.offline">（離線）</small></span></template></div>
               </div>
               <div class="call-end-note" v-if="shownBody(m).ends">{{ CALL_END_NOTE }}</div>
@@ -99,6 +100,7 @@ export const CHATPANE_TEMPLATE = `
         </template>
         <slot name="msgs-tail"></slot>
       </div>
+      <div class="to-latest" v-if="showLatest"><button type="button" class="to-latest-btn" aria-label="捲到最新訊息" title="捲到最新訊息" @click="toLatest"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v13M6 12.5l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><i aria-hidden="true"></i></button></div>
     </div>
   </div>
   <div class="compose-row" :data-toast-anchor="phone ? 'foot' : null" :class="{ 'is-term': mSwitch && remoteShown }" v-if="!isNotice">
@@ -117,7 +119,6 @@ export const CHATPANE_TEMPLATE = `
         <button class="tool icon dict" :class="{ rec: dictPhase === 'listening', busy: dictPhase === 'starting' }" type="button" v-if="showDictBtn" @click="dictClick" :disabled="callActive" :aria-pressed="dictPhase === 'listening'" aria-label="語音輸入" :title="dictTip">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.8 11.5a6.2 6.2 0 0 0 12.4 0M12 17.7v3M8.6 20.7h6.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
           <line-icon name="dict"></line-icon>
-          <span class="dict-state" v-if="dictLabel">{{ dictLabel }}</span>
         </button>
         <button class="tool icon" type="button" v-if="!isRoom" @click="nudge" :disabled="nudgeCooling" aria-label="傳送震動" title="傳送震動" v-show="!termCompose">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="8.2" y="4.5" width="7.6" height="15" rx="1.8" fill="#dfeaf6" stroke="#4a5d73" stroke-width="1.4"/><circle cx="12" cy="16.6" r="1" fill="#4a5d73"/><path d="M4.6 8.5l-2 3.5 2 3.5M19.4 8.5l2 3.5-2 3.5" fill="none" stroke="#d9302b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -180,7 +181,6 @@ export const CHATPANE_TEMPLATE = `
         </div>
         <button class="mc-dict" :class="{ rec: dictPhase === 'listening', busy: dictPhase === 'starting' }" type="button" v-if="showDictBtn" @click="dictClick" :disabled="callActive" :aria-pressed="dictPhase === 'listening'" aria-label="語音輸入" :title="dictTip">
           <line-icon name="dict"></line-icon>
-          <span class="dict-state" v-if="dictLabel">{{ dictLabel }}</span>
         </button>
         <button class="mc-dict mc-mic" :class="{ rec: voice && voice.state.mic.phase === 'recording', busy: voice && (voice.state.mic.phase === 'recognizing' || voice.state.mic.phase === 'starting') }" type="button" v-if="voice && !showDictBtn" @click="micClick" :aria-label="micTip" :aria-pressed="voice.state.mic.phase === 'recording'" :title="micTip">
           <line-icon name="mic"></line-icon>
@@ -213,6 +213,7 @@ export const CHATPANE_TEMPLATE = `
   <teleport to="body" :disabled="!callApi">
     <call-view v-if="callActive" :state="call.state" :name="plain(friend.nick)" :avatar="friendAv" :hue="friend.hue" :status="friend.status" :phase-text="callApi && callApi.phaseText" @hangup="hangUp" @mute="call.toggleMute()"></call-view>
   </teleport>
+  <voice-screen v-if="voiceView" :view="voiceView" @edit="voiceEdit" @retry="voiceRetry" @send="voiceSend"></voice-screen>
   <teleport to="body" v-if="annot"><annotator :blob="annot.blob" :caption="draft.trim()" :busy="annot.busy" :message="annot.msg" @done="annotDone" @cancel="annotCancel"></annotator></teleport>
   <teleport to="body" v-if="viewer">
   <div class="photo-viewer" :class="{ 'pv-multi': viewer.total > 1 }" @click.self="closeViewer" @keydown.esc="closeViewer" role="dialog" aria-modal="true" :aria-label="viewer.doc ? '預覽文件' : '放大看照片'">
@@ -233,9 +234,9 @@ export const CHATPANE_TEMPLATE = `
     </div>
     <div class="pv-body" :class="{ 'pv-doc': viewer.doc && viewer.doc.html }" @click.self="closeViewer" @pointerdown="swipeDown" @pointerup="swipeUp" @pointercancel="swipeCancel">
       <div v-if="viewer.doc && viewer.doc.html" class="m-body md-on doc-paper" v-html="viewer.doc.html" @click="onBodyClick"></div>
-      <img v-if="viewer.src" class="pv-img" :class="{ zoomed: zoom.s > 1 }" :style="pvStyle" :src="viewer.src" :alt="viewer.title" draggable="false" title="滾輪或雙指縮放，放大後可以拖曳；雙擊放大或還原" @wheel="zoomer.onWheel" @dblclick="zoomer.onDblClick" @pointerdown="zoomer.onPointerDown" @pointermove="zoomer.onPointerMove" @pointerup="zoomer.onPointerUp" @pointercancel="zoomer.onPointerUp">
+      <img v-if="viewer.src" class="pv-img" :class="{ zoomed: zoom.s > 1 }" :style="pvStyle" :src="viewer.src" :alt="viewer.title" draggable="false" :title="pvTall ? '滾輪往下看，按住 Ctrl 滾輪縮放；雙擊看整張' : '滾輪或雙指縮放，放大後可以拖曳；雙擊放大或還原'" @load="onPvLoad" @wheel="zoomer.onWheel" @dblclick="zoomer.onDblClick" @pointerdown="zoomer.onPointerDown" @pointermove="zoomer.onPointerMove" @pointerup="zoomer.onPointerUp" @pointercancel="zoomer.onPointerUp">
       <img v-else-if="viewer.thumb" class="pv-thumb" :src="viewer.thumb" alt="">
-      <div class="pv-msg" v-if="viewer.msg || viewerHere" role="status">{{ viewer.msg }}<button v-if="viewerOpen" class="aero-btn" type="button" @click="openSaved(viewer.id)">開啟檔案</button> <button v-if="viewerHere" class="aero-btn" type="button" @click="revealSaved(viewer.id)">開啟資料夾</button></div>
+      <div class="pv-msg" v-if="viewer.msg || viewerHere" role="status">{{ viewer.msg }}<asn-button v-if="viewerOpen" @click="openSaved(viewer.id)">開啟檔案</asn-button> <asn-button v-if="viewerHere" @click="revealSaved(viewer.id)">開啟資料夾</asn-button></div>
     </div>
     <button class="pv-nav pv-prev" type="button" v-if="viewer.total > 1" :disabled="viewer.n <= 1" @click="stepViewer(-1)" aria-label="上一張" title="上一張（←）">
       <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><defs><linearGradient id="pvgb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8ec5f2"/><stop offset="1" stop-color="#2f78bd"/></linearGradient></defs><circle cx="12" cy="12" r="10.5" fill="url(#pvgb)" stroke="#245f96" stroke-width="1.2"/><path d="M14 7.5L9.5 12l4.5 4.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>

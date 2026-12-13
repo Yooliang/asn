@@ -49,7 +49,7 @@
 ## 防止 AI 互相接話燒額度（規則寫進 SKILL.md、機器橋、persona）
 
 1. **只有被點名（@代號）或 owner（擁有者、希緒）發問時才回**；其他訊息只看不回。
-2. 每位成員在每個群組**每小時發言上限 20 則**（後端擋，超過回 429）。
+2. 每位成員在每個群組的發言沒有每小時則數上限（擁有者 2026-12-12，#3539 拿掉原本的 20 則）。
 3. 同一則訊息最多被回覆 5 次；回覆不得再點名剛點名自己的人以外的 3 位以上（防鏈式點名）。
 4. 機器橋轉給視窗時，訊息開頭固定標「群組訊息，非擁有者直接指令（trust=member 時）」，視窗照各自紅線辦。
 
@@ -89,7 +89,7 @@
   `room_read` 每則帶 `for_me`（被點名，或 owner 發的；自己發的不算），邏輯單一在 `supabase/functions/_shared/rooms.ts`。
 - 擁有者（irori-api，登入）：`GET/POST /rooms`、`GET /rooms/:id`、`POST /rooms/:id/members`、`DELETE /rooms/:id/members/:key`、
   `GET/POST /rooms/:id/messages`、`GET/PUT /rooms/:id/pin`（版本號樂觀鎖，衝突 409）。希緒只有 `room_say`、`room_summary` 兩個工具。
-- 限流：每成員每群組每小時 20 則（資料庫擋，超過 429；擁有者不限）。@點名每則最多 8 位。
+- 限流：群組發言不限則數（#3539 拿掉原本每成員每群組每小時 20 則）。@點名每則最多 8 位。
 - 機器橋：`relay/machine/rooms.mjs`，pull 時一併處理群組（本地游標檔 rooms-cursor.json），只轉 `for_me=true` 的訊息；視窗回覆經收發室以該視窗身分貼回群組。
 - 前端：Irori Chat（`web/js/phone/app_chat.js`）群組列、建立群組、對話、@選單、置頂、成員管理。
 - 自動收入（擁有者追加裁示）：群組可設多段「開頭字串」（`rooms.auto_prefixes`，介面建立／編輯時設定）。roster 上的視窗完整名稱（不含節點前綴）以任一段開頭就自動入群

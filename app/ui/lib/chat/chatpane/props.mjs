@@ -14,6 +14,7 @@ export const CHATPANE_PROPS = {
     dpCollapsed: { type: Boolean, default: false },  // 側欄收合（只對 left／right 有意義）
     active: { type: Boolean, default: true },      // 整合模式下只有目前分頁是 true；變成 true 時捲到底並聚焦輸入框
     camera: { type: Boolean, default: false },     // 手機：輸入列放相機鈕（#1490），按了直接開系統相機拍照傳出；電腦不放
+    screen: { type: Object, default: null },
     winMode: { type: String, default: 'split' },   // split｜merged：整合模式用較短的輸入提示
     photoApi: { type: Object, default: null },     // photoApi.fetch 回 {data_url}、photoApi.save 回路徑：放大看與另存（Rust 端，金鑰不在前端）；沒給就不能放大
     shotApi: { type: Object, default: null },      // 截圖（lib/core/tauri.mjs 的 shotApi）；沒給或這個系統不支援就沒有截圖鈕

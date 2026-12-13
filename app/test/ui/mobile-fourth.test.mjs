@@ -123,7 +123,7 @@ test('判斷新通知看最新一則的時間，不看未讀數：名單重載�
   assert.deepEqual(fired([500, 900]), [true], '真的來了一則新的：算')
   assert.deepEqual(fired([900, 500]), [false])
   const js = jsSource('ui/pages/m/m.js')
-  assert.match(js, /watch\(\(\) => noticeLastAt\(friends\.value\), \(n, o\) => \{ if \(isNewNotice\(o, n\) && !cloudSt\.created && !lchStep2\.value\) fourthNav\.noticeArrived\(\) \}\)/, '接線：看時間；雲端金鑰還在、開新夥伴第 2 步沒送出時不動')
+  assert.match(js, /watch\(\(\) => noticeLastAt\(friends\.value\), \(n, o\) => \{ if \(isNewNotice\(o, n\) && !cloudSt\.created && !lchDraft\.value\) fourthNav\.noticeArrived\(\) \}\)/, '接線：看時間；雲端金鑰還在、開新夥伴第 2 步沒送出時不動')
   assert.doesNotMatch(js, /watch\(noticeDot/, '不再看未讀數')
 })
 

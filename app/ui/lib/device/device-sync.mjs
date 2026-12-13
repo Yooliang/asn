@@ -48,10 +48,10 @@ export function decide({ local, remote, now }) {
  * 同步控制器。prefs 是會被改的那個 reactive 物件（devPrefs）；api＝{ get(): {prefs}, set(prefs): {prefs, stale} }；
  * canSync()＝有登入才同步。schedule／clear／now 可注入（測試用）。
  */
-export function createDeviceSync({ prefs, api, canSync = async () => true, now = () => Date.now(), schedule = setTimeout, clear = clearTimeout, gapMs = PUSH_GAP_MS, everyMs = PULL_EVERY_MS, retryMs = 2100, onError = () => {} }) {
+export function createDeviceSync({ prefs, api, canSync = async () => true, now = () => Date.now(), schedule = setTimeout, clear = clearTimeout, gapMs = PUSH_GAP_MS, everyMs = PULL_EVERY_MS, retryMs = 2100, onError = () => {}, shown = null, onVisible = () => {} }) {
   let pending = false   // 本機有還沒推上去的變動
   let lastCanon = canon(prefs), lastSent = null, lastPushAt = -Infinity, busy = false
-  const { st, start, stop } = createSyncLoop({ schedule, clear, everyMs, pull })   // st.stopped／st.timer（排隊中的推送）／st.poll（定時拉取）；start／stop 跟釘選同步共用
+  const { st, start, stop } = createSyncLoop({ schedule, clear, everyMs, pull, shown, onVisible })   // st.stopped／st.timer（排隊中的推送）／st.poll（定時拉取）；start／stop 跟釘選同步共用
   const apply = next => {
     const o = { deviceOrder: next.order, deviceShown: next.shown, deviceRemoved: next.removed, deviceRev: next.rev }
     Object.assign(prefs, { deviceOrder: normalizeKeys(o.deviceOrder), deviceShown: normalizeKeys(o.deviceShown), deviceRemoved: normalizeKeys(o.deviceRemoved), deviceRev: o.deviceRev, deviceSynced: true })

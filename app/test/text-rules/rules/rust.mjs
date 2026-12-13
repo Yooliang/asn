@@ -19,7 +19,6 @@ export default {
     { op: 'notMatch', pat: /(taskkill|nsExec|KillProcess)/i, why: '安裝掛鉤：WEZTERM_FILES 每個檔更新前都改名（清單一致）；.old 刪不掉就輪替到 .old1～.old9；裝完與解除安裝清 .old*', from: 'wezterm-bundle.test.mjs:156', msg: '掛鉤不殺任何程序', lf: true },
   ],
   'app/src-tauri/src/accounts/account.rs': [
-    { op: 'match', pat: /pub async fn auth_ai_wake_limit_get/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:35', lf: true },
     { op: 'match', pat: /"account_settings"/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:35', lf: true },
     { op: 'match', pat: /owner_name: owner_name_of\(&v\)/, why: '名字兩層、頭像圓角方形：我的名字（帳號層、唯讀）與這台設備的名稱分開；對話與「我」頂端用帳號名；.m-pic 不是圓形', from: 'android.test.mjs:363', msg: '帳號名字來自 account_bootstrap 的 tenant.owner_name', lf: true },
     { op: 'match', pat: /handle: AppHandle, stop: Option<bool>\) -> Result<\(\), String> \{/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:56', lf: true },
@@ -171,10 +170,6 @@ export default {
     { op: 'match', pat: /find_pi_extension/, why: '啟動端：先找安裝資料夾旁的 pi-extension，開發環境退回 repo；找不到有明確說明', from: 'pi-extension-bundle.test.mjs:38' },
     { op: 'match', pat: /找不到 pi 擴充/, why: '啟動端：先找安裝資料夾旁的 pi-extension，開發環境退回 repo；找不到有明確說明', from: 'pi-extension-bundle.test.mjs:39' },
     { op: 'match', pat: /pi install/, why: '啟動端：先找安裝資料夾旁的 pi-extension，開發環境退回 repo；找不到有明確說明', from: 'pi-extension-bundle.test.mjs:40' },
-  ],
-  'app/src-tauri/src/launch/stuck_notice.rs': [
-    { op: 'match', pat: /CODE_TRUST: &str = "trust"/, why: '跨語言一致：前端的小字與逾時通知、Rust 端的句子用同一組選項字樣', from: 'term-entry.test.mjs:276', lf: true },
-    { op: 'match', pat: /CODE_BYPASS: &str = "bypass_warning"/, why: '跨語言一致：前端的小字與逾時通知、Rust 端的句子用同一組選項字樣', from: 'term-entry.test.mjs:277', lf: true },
   ],
   'app/src-tauri/src/launch/term_view.rs': [
     { op: 'match', pat: /pub paused: AtomicBool,/, why: 'Rust：暫停旗標、指令、註冊、迴圈裡的判斷都在（本機不能編譯，靠這個守門與 CI）', from: 'term-view-pause.test.mjs:46' },

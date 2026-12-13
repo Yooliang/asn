@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 import { SCENARIOS } from '../smoke/smoke-lib.mjs'
-import { parseShotArgs, shotScenarios } from '../smoke/shots/ui-shots-lib.mjs'
+import { parseShotArgs, shotScenarios, UNSTABLE_SCENARIOS } from '../smoke/shots/ui-shots-lib.mjs'
 import { applyRepeatProbe, diffStats, exactScenarios, formatRepeatReport, parseProbeName, parseRepeatCount, repeatProbeSource, repeatStateSource, summarizeRounds } from '../smoke/shots/ui-shots-repeat.mjs'
 
 const EVT = ['github', 'event_name'].join('.')
@@ -44,7 +44,7 @@ export const repeatWorkflowProblems = src => {
 }
 
 test('精確比對：m-msg-ref 只命中一個，不命中 -modern、-line；子串寫法仍命中三個（舊行為不變）', () => {
-  const pool = shotScenarios(SCENARIOS, [], { includeUnstable: true })
+  const pool = shotScenarios(SCENARIOS, [], {})
   assert.deepEqual(exactScenarios(pool, 'm-msg-ref').map(s => s.name), ['m-msg-ref'])
   assert.deepEqual(shotScenarios(SCENARIOS, ['m-msg-ref'], { includeUnstable: true }).map(s => s.name).sort(), ['m-msg-ref', 'm-msg-ref-line', 'm-msg-ref-modern'])
 })
@@ -52,7 +52,15 @@ test('精確比對：m-msg-ref 只命中一個，不命中 -modern、-line；子
 test('精確比對：不存在的名稱要報錯；不穩情境沒加 includeUnstable 也要報錯', () => {
   const pool = shotScenarios(SCENARIOS, [], { includeUnstable: true })
   assert.throws(() => exactScenarios(pool, 'm-msg-re'), /沒有對到任何情境/)
-  assert.throws(() => exactScenarios(shotScenarios(SCENARIOS, [], {}), 'm-msg-ref'), /include-unstable/)
+  const name = 'm-msg-ref'
+  UNSTABLE_SCENARIOS[name] = '測試暫放的排除原因'
+  try {
+    assert.throws(() => exactScenarios(shotScenarios(SCENARIOS, [], {}), name), /include-unstable/)
+    assert.deepEqual(exactScenarios(shotScenarios(SCENARIOS, [], { includeUnstable: true }), name).map(s => s.name), [name])
+  } finally {
+    delete UNSTABLE_SCENARIOS[name]
+  }
+  assert.deepEqual(exactScenarios(shotScenarios(SCENARIOS, [], {}), name).map(s => s.name), [name])
 })
 
 test('參數：預設值與邊界', () => {

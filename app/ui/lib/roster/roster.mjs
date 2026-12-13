@@ -40,6 +40,7 @@ export function usageOf(raw) {
     ageSec: usageNum(raw.age_s ?? raw.age_sec), device: typeof raw.device === 'string' ? raw.device.trim().slice(0, 60) : '',
     calc: 'idle', calcError: '',
     firstAt: activeAtOf(raw.first_at), sinceAt: activeAtOf(raw.since_at), sinceTotal: usageNum(raw.since_total),
+    customConfig: typeof raw.custom_config === 'boolean' ? raw.custom_config : null,
   }
 }
 /**
@@ -156,7 +157,7 @@ export function buildFriends(members, { selfNode, selfName } = {}, skipped = [],
       const aw = !(isOff || a.online === false) && isAwaitingEntry(a) ? awaitingName(a.name) : ''   // 視窗開著、還沒進到對話的夥伴（#1635）：名單上是「僅顯示」條目，新版畫面認出來另外標示
       out.push({
         id, node: m.id, device: typeof m.name === 'string' && m.name.trim() ? m.name.trim() : '', agent: a.name, nick: aw || (isProcessEntry(a) ? procDisplayName(a.name) || a.name : a.name),
-        psm: aw ? '' : hiddenPsm(a), contextPct: isOff || a.online === false ? null : pctOf(a.context_pct),   // 上下文已用％（選填；離線或舊後台沒有＝null）
+        psm: aw ? '' : hiddenPsm(a), contextPct: isOff || a.online === false ? null : pctOf(a.context_pct), contextUsed: isOff || a.online === false ? null : usageNum(a.context_used), contextLimit: isOff || a.online === false ? null : usageNum(a.context_limit),   // 上下文已用％（選填；離線或舊後台沒有＝null）
         modLoaded: isOff || a.online === false || typeof a.mod_loaded !== 'boolean' ? null : a.mod_loaded,   // 這個視窗有沒有載入外掛（選填；離線或舊後台沒有＝null）
         elevated: !(isOff || a.online === false) && a.elevated === true,   // 視窗是系統管理員身分開的、收發室轉不進去（選填；舊後台沒有＝false）
         activeAt: activeAtOf(a.last_active_at),   // 後台的最後活動時間（選填；舊後台沒有＝null，活躍度退回只看本機往來）

@@ -20,11 +20,11 @@ import { routeMail, stubFriend } from '../partner/routing.mjs'
 import { NOTICE_ID, isLegacyNoticeFriend, isMergedAway, isNoticeFriend, isNoticeKind, isSystemNotice, noticeFriend } from '../notice/notice.mjs'
 import { hasNudge, hueOf, initial, plain, stripNudge, stripReplyHead, unwrapShell } from '../chat/text.mjs'
 import { friendlySendError } from '../partner/display-only.mjs'
-import { BAR_RECORD_MAX_CHARS, barRecordEntry } from '../status/bar-status.mjs'
+import { barRecordEntry, clipRecord } from '../status/bar-status.mjs'
 import { takeChatNote } from '../chat/chat-note.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
-import { OLDER_PAGE, historyUnsupported, judgeOlder, mergeHistory, olderBeforeIso, olderCursor } from '../chat/history.mjs'
+import { OLDER_PAGE, historyUnsupported, judgeOlder, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
 import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, unreadAfter } from '../chat/read-sync.mjs'
 
 export const MAX_BODY = 20000
@@ -70,6 +70,7 @@ const ITEM_RETRY_MAX = 3   // 同一封信處理失敗幾次後就先 ack 掉，
 export const SPOOL_QUIET_OVER = 3
 // 手機積信時等已讀位置最多這麼久：等不到就照常收信，不能讓它卡住收信
 export const BACKLOG_READ_WAIT_MS = 5_000
+export const PHONE_BACKLOG_AFTER_MS = 5 * 60_000
 
 // 舊好友存檔的一筆：畫面離線時還要用的欄位。model（模型）決定 pi 夥伴的廠商小圖示、device（設備名）與 kind（設備種類，手機與否）決定設備分組的名字與圖示；
 // 這三欄名單沒給就不寫（舊存檔本來就沒有，讀回時照舊退回 pi 圖示／未命名設備）。欄位名與名單（buildFriends）一致，讀回直接沿用
@@ -427,15 +428,16 @@ export class AsnCore {
   // quiet：照常記進對話、算未讀，只是不跳提示（代收舊信一次很多時由 pull 合成一則）。回這封信落在哪位夥伴
   async #incoming(m, { quiet = false } = {}) {
     const asNotice = isSystemNotice(m, { sameAccount: typeof m.from_owner === 'boolean' ? m.from_owner : this.#sameAccountNode(m.from_node) })   // 後台有帶 from_owner 就用它，舊後台才看名單
-    const routed = asNotice ? { id: NOTICE_ID } : routeMail(this.friends, m)   // 系統通知（#848）：不建聯絡人，全部進固定的「通知」對話
+    const cmdChat = asNotice ? this.#commandChatOf(m.reply_to) : null
+    const routed = cmdChat ? { id: cmdChat } : asNotice ? { id: NOTICE_ID } : routeMail(this.friends, m)   // 系統通知（#848）：不建聯絡人，全部進固定的「通知」對話
     // 信上沒有寄件夥伴代號（後台認不出是哪一位）：不拿名字猜，收進「通知」，並留一行說明（不靜默吞掉）
     const orphan = !asNotice && !routed.id
     const r = orphan ? { ...routed, id: NOTICE_ID } : routed
-    const inNotice = asNotice || orphan
+    const inNotice = (asNotice && !cmdChat) || orphan
     let f = this.friends.get(r.id)
     if (!f) { f = this.#decorate({ ...(r.id === NOTICE_ID ? noticeFriend() : stubFriend(r)), unread: 0, waiting: false, replyTo: null }); this.friends.set(r.id, f) }
     f.known = true
-    f.waiting = false
+    if (!cmdChat) f.waiting = false
     const t = Date.parse(m.created_at) || this.now()
     const lg = this.#log(r.id)
     if (orphan) lg.push({ k: 'sys', text: `「${plain(String(m.from_agent ?? '').slice(0, 60) || '不明寄件人')}」寄來的信對不到任何夥伴，先收在這裡`, t })
@@ -450,17 +452,19 @@ export class AsnCore {
     const dup = lg.some(x => x.id === rid || x.id === m.id || x.rid === rid)
     // 沒指定收件視窗、由橋交給本人的信：先標出「XX 寄來的信沒有指定收件人」，由使用者決定轉給誰或自己回；震動信一律只顯示「傳送了一個震動」，不加這行
     if (shown && !nudge && !dup && m.unaddressed === true) lg.push({ k: 'sys', text: `${plain(f.nick)} 寄來的信沒有指定收件人`, t })
-    if (shown) { if (!dup) lg.push({ k: 'them', text, t, id: rid, ...(inNotice ? { dev: this.#deviceNameOf(m), ...(isNoticeKind(m.kind) ? { kind: m.kind.slice(0, 64) } : {}), ...(typeof m.from_node === 'string' && m.from_node ? { node: m.from_node.slice(0, 64) } : {}), ...(isPartnerId(m.about_partner_id) ? { about: m.about_partner_id } : {}) } : {}), ...(photos.length ? { photos } : {}) }); f.lastAt = t; f.replyTo = m.id; if (f.localArchived) { f.localArchived = false; f.archived = false } }   // 本機封存的夥伴再寄信來＝解除，和後台封存一致
+    if (shown && cmdChat) { if (!dup) lg.push(barRecordEntry({ rid, text, t })); f.lastAt = t }
+    else if (shown) { if (!dup) lg.push({ k: 'them', text, t, id: rid, ...(inNotice ? { dev: this.#deviceNameOf(m), ...(isNoticeKind(m.kind) ? { kind: m.kind.slice(0, 64) } : {}), ...(typeof m.from_node === 'string' && m.from_node ? { node: m.from_node.slice(0, 64) } : {}), ...(isPartnerId(m.about_partner_id) ? { about: m.about_partner_id } : {}) } : {}), ...(photos.length ? { photos } : {}) }); f.lastAt = t; f.replyTo = m.id; if (f.localArchived) { f.localArchived = false; f.archived = false } }   // 本機封存的夥伴再寄信來＝解除，和後台封存一致
     if (m.reply_to) this.#markReplied(m.reply_to, typeof m.created_at === 'string' ? m.created_at : new Date(t).toISOString())
     // 視窗狀態查不到（沒回應、出錯）就當沒看見：照常記進對話、算未讀，不卡住收信
     const visible = await withTimeout(this.isChatVisible(r.id), this.stepMs, 'isChatVisible').catch(() => false)
+    f = this.friends.get(r.id) ?? f
     // 這封信的時間不晚於帳號的已讀位置（別台設備已經讀過）：不算未讀
     const already = (this.readMarks[readKey(f) ?? ''] ?? 0) >= t
     if (nudge) {
       if (!dup) lg.push(barRecordEntry({ nudge: true, rid, text: `${plain(f.nick)} 傳送了一個震動。`, t }))
       if (!shown && !visible && !already) f.unread++
     }
-    if (shown && !visible && !already) f.unread++
+    if (shown && !cmdChat && !visible && !already) f.unread++
     if (visible && (shown || nudge)) this.#advanceRead(r.id)   // 對話開著正在看，等於當場讀了：別台設備也跟著消
     this.#scheduleSave()
     this.emit('state')
@@ -487,7 +491,7 @@ export class AsnCore {
     let sent
     try { sent = await this.transport.send(payload) } catch (e) { return this.#fail(id, e) }
     const mid = typeof sent?.id === 'string' ? sent.id : null
-    this.#log(id).push({ k: 'me', text, t: this.now(), ...(mid ? { id: mid } : {}), ...(voice ? { voice: true } : {}) })
+    this.#pushMine(id, { k: 'me', text, t: this.now(), ...(mid ? { id: mid } : {}), ...(voice ? { voice: true } : {}) })
     f.waiting = expectsReplyTo(f)
     f.replyTo = null
     f.known = true
@@ -522,7 +526,7 @@ export class AsnCore {
     const lack = typeof r?.missing_note === 'string' && r.missing_note ? r.missing_note : null
     const photos = lack ? [] : normalizePhotos([mine])
     const mid = typeof r?.id === 'string' ? r.id : null
-    this.#log(id).push({ k: 'me', text: lack && !cap ? (r?.name || photo.name || '') : cap, t: now, ...(mid ? { id: mid } : {}), ...(photos.length ? { photos } : {}) })
+    this.#pushMine(id, { k: 'me', text: lack && !cap ? (r?.name || photo.name || '') : cap, t: now, ...(mid ? { id: mid } : {}), ...(photos.length ? { photos } : {}) })
     if (lack) this.#log(id).push({ k: 'sys', text: lack, t: now })
     f.waiting = expectsReplyTo(f)
     f.replyTo = null
@@ -543,20 +547,22 @@ export class AsnCore {
     catch (e) { return this.#fail(id, e) }
     // 帶上寄出的信件 id（rid）：之後往來記錄回來同一則才認得是它，不會再多一行
     const rid = typeof sent?.id === 'string' ? sent.id : null
-    this.#log(id).push(barRecordEntry({ nudge: true, mine: true, text: '你已傳送震動。', t: this.now(), rid: rid || undefined }))
+    this.#pushMine(id, barRecordEntry({ nudge: true, mine: true, text: '你已傳送震動。', t: this.now(), rid: rid || undefined }))
     f.known = true
     this.#scheduleSave()
     this.emit('log', id)
     return { ok: true }
   }
 
+  #pushMine(id, entry) { this.logs.set(id, mergeMine(this.#log(id), entry)) }
+
   // 對話底部那一條留下的記錄（失敗、被截掉的長訊息、換班接手的結果）：在那位夥伴對話尾端加一行小字（k:'sys'，同「沒有傳出去：…」）。
   // 不算未讀、不跳提示、不動已讀位置；不在名單（已移除、群組）或沒有字就不寫。回有沒有寫進去。rid（#3163）＝後台同一件事那則的編號：到了就換成這行，沒到的靠它不再加
-  addBarRecord(id, text, rid) {
-    const line = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, BAR_RECORD_MAX_CHARS)
+  addBarRecord(id, text, rid, look) {
+    const line = clipRecord(text)
     if (!this.friends.has(id) || !line) return false
     const lg = this.#log(id), at = rid ? lg.findIndex(m => m.rid === rid) : -1
-    if (at >= 0) lg[at] = { ...lg[at], text: line }; else lg.push(barRecordEntry({ text: line, t: this.now(), rid: rid || undefined }))
+    if (at >= 0) lg[at] = { ...lg[at], text: line, ...(look === 'event' ? { event: true } : {}) }; else lg.push(barRecordEntry({ text: line, t: this.now(), rid: rid || undefined, event: look === 'event' ? true : undefined }))
     this.#scheduleSave(); this.emit('log', id); return true
   }
 
@@ -631,6 +637,15 @@ export class AsnCore {
     this.#log(id).push({ k: 'sys', text: `訊息沒有送到：${friendlySendError(e.message)}`, t: this.now() })
     this.emit('log', id)
     return { ok: false, error: e.message }
+  }
+
+  #commandChatOf(replyTo) {
+    if (typeof replyTo !== 'string' || !replyTo) return null
+    for (const [id, lg] of this.logs) {
+      if (id === NOTICE_ID || !this.friends.has(id) || isNoticeFriend(this.friends.get(id))) continue
+      if (lg.some(x => x.k === 'me' && x.id === replyTo && typeof x.text === 'string' && x.text.startsWith('/'))) return id
+    }
+    return null
   }
 
   #markReplied(replyTo, at) {

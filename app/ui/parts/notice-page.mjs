@@ -31,7 +31,7 @@ export const AsnNoticePage = {
   </ul>`,
 }
 
-export function useNarrowNotice({ paneOnly, tab, fourthViewing, friends, log, devices, roster, unread, markAllRead, refreshRoster, isPhone = false }) {
+export function useNarrowNotice({ paneOnly, tab, fourthViewing, friends, log, devices, roster, unread, markAllRead, refreshRoster, isPhone = false, screen = null }) {
   const { computed, watch } = globalThis.Vue
   const shown = computed(() => paneOnly.value === 'list' && !fourthViewing.value && tab.value === 'notice')
   const chat = computed(() => friends.value.find(isNoticeFriend) ?? null)
@@ -45,5 +45,5 @@ export function useNarrowNotice({ paneOnly, tab, fourthViewing, friends, log, de
   watch(shown, v => { if (!v) return; void refreshRoster(); read() }, { immediate: true })
   watch(unread, () => { if (document.hasFocus()) read() })
   window.addEventListener('focus', read)
-  return { chat, log, gos, pane: Object.freeze({ ...narrowChatPaneProps({ isPhone }), active: false }) }
+  return { chat, log, gos, pane: Object.freeze({ ...narrowChatPaneProps({ isPhone }), active: false, screen }) }
 }

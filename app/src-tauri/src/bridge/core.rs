@@ -681,7 +681,6 @@ pub struct Core {
     term_noter: term_note::TermNoter,
     /// 終端對照表現在有哪些列（正式＝全域終端服務；測試換成假的）
     term_layout: term_note::TermLayout,
-    owner_typer: typed_mail::OwnerTyper,
     typed_book: Arc<typed_mail::TypedBook>,
     owner_submit: typed_mail::SubmitState,
 }

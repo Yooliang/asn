@@ -314,6 +314,26 @@ async fn _2863_收件匣模式的名單明講不能看這台_也不能打字() {
 }
 
 #[tokio::test]
+async fn _2161_收件匣模式的名單頂層欄位集合固定_不多不少() {
+    let d = tempfile::tempdir().unwrap();
+    let b = backend(|_| {}, 200);
+    let store = InboxStore::open(d.path()).unwrap();
+    let (wake, shutdown) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    let h = tokio::spawn(run_loop(relay(&b.fake.url()), store, cfg_for(d.path(), "T-收件匣"), Arc::new(BridgeLog::new(None)), wake, shutdown.clone()));
+    assert!(wait_until(|| !b.fake.of("roster").is_empty()).await, "沒有回報名單");
+    shutdown.notify_one();
+    tokio::time::timeout(std::time::Duration::from_secs(3), h).await.unwrap().unwrap();
+    let body = b.fake.of("roster")[0].json();
+    let mut keys: Vec<&str> = body.as_object().unwrap().keys().map(String::as_str).collect();
+    keys.sort();
+    assert_eq!(keys, vec!["agents", "launcher", "remote_input", "remote_view", "used_legacy_env"], "{body}");
+    assert_eq!(body["launcher"], Value::Null, "{body}");
+    assert_eq!(body["remote_view"], json!(false), "{body}");
+    assert_eq!(body["remote_input"], json!(false), "{body}");
+    assert!(body["agents"].as_array().unwrap().iter().all(|a| a.get("active_at").is_none()), "{body}");
+}
+
+#[tokio::test]
 async fn 主迴圈_拉信失敗會退避重試_不會死() {
     let d = tempfile::tempdir().unwrap();
     let fail = Arc::new(AtomicUsize::new(2));

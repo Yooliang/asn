@@ -223,13 +223,12 @@ pub(super) fn start_term_remote_poller(
     data_dir: std::path::PathBuf,
     wake: std::sync::Arc<tokio::sync::Notify>,
 ) {
-    use tauri::{Emitter, Manager};
+    use tauri::Manager;
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
         loop {
             if app.state::<auth::AuthState>().status().signed_in {
                 term_remote::poll_once(relay.as_ref(), terms.as_ref(), &data_dir).await;
-                let _ = app.emit("term-req-update", term_remote::pending_views());
             }
             // 有待處理請求才 2 秒輪詢，閒置 60 秒；新請求註冊時立刻叫醒（#2161 3c）
             let gap = term_remote::next_poll_gap(term_remote::has_pending());

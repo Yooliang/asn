@@ -208,9 +208,27 @@ fn 巡檢_每個視窗各更新一筆_讀不到的略過_壓縮次數帶出() {
 
 #[test]
 fn 公布的列隨時間變老() {
-    *lock(&PUBLISHED) = (10_000, 1, vec![WindowRow { session_id: "s".into(), new_tokens: 1, output_tokens: 2, cache_read_tokens: 3, sub_tokens: 0, compact: Some(0), age_s: 4 }]);
-    assert_eq!(published_rows(10_000)[0].age_s, 4);
-    assert_eq!(published_rows(70_000)[0].age_s, 64);
+    let d = tempfile::tempdir().unwrap();
+    publish(d.path(), 10_000, vec![WindowRow { session_id: "s".into(), new_tokens: 1, output_tokens: 2, cache_read_tokens: 3, sub_tokens: 0, compact: Some(0), age_s: 4, custom_config: None }]);
+    assert_eq!(published_rows(d.path(), 10_000)[0].age_s, 4);
+    assert_eq!(published_rows(d.path(), 70_000)[0].age_s, 64);
+}
+
+#[test]
+fn 兩個資料夾各自公布_另一邊巡檢完不會蓋掉這邊的列與版本() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let row = |sid: &str| WindowRow { session_id: sid.into(), new_tokens: 1, output_tokens: 2, cache_read_tokens: 0, sub_tokens: 0, compact: Some(0), age_s: 0, custom_config: None };
+    assert_eq!(published_gen(a.path()), 0, "還沒公布過");
+    assert!(published_rows(a.path(), 0).is_empty());
+    publish(a.path(), 1_000, vec![row("sess-甲")]);
+    let gen_a = published_gen(a.path());
+    publish(b.path(), 2_000, vec![]);
+    publish(b.path(), 3_000, vec![row("sess-乙")]);
+    assert_eq!(published_gen(a.path()), gen_a, "乙那邊巡檢了兩輪，甲的版本不動");
+    assert_eq!(published_rows(a.path(), 1_000).iter().map(|r| r.session_id.as_str()).collect::<Vec<_>>(), ["sess-甲"]);
+    assert_eq!(published_rows(b.path(), 3_000)[0].session_id, "sess-乙");
+    publish(a.path(), 4_000, vec![]);
+    assert_eq!(published_gen(a.path()), gen_a + 1, "甲自己巡檢才換新一輪");
 }
 
 #[test]

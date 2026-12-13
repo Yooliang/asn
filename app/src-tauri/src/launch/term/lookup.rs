@@ -1,10 +1,14 @@
 //! TermService：用夥伴找終端列、列出、停止、關窗格後的清理。
 use super::*;
 
+pub(super) const NOT_ASN_WINDOW: &str = "這位夥伴不是 ASN 開的視窗，這裡看不到畫面";
+pub(super) const WINDOW_ENDED: &str = "這位夥伴的視窗已經結束了";
+pub(super) const SAME_NAME_PARTNER: &str = "有兩個同名的夥伴視窗，先關掉其中一個";
+
 impl<R: Runner, F: Fs> TermService<R, F> {
     /// 夥伴視窗的名字換成終端編號，給看別台畫面（那台送來的是名字）與主控台前台／背景（Linux）用。同名不只一個就拒絕，不猜
     pub fn partner_term_id(&self, name: &str) -> Result<String, String> {
-        self.live_partner_row(|s| partner_label(&s.id, &s.title) == Some(name), "有兩個同名的夥伴視窗，先關掉其中一個")
+        self.live_partner_row(|s| partner_label(&s.id, &s.title) == Some(name), SAME_NAME_PARTNER)
     }
 
     /// 夥伴代號換成終端編號，給本機畫面看畫面用。照列上記的代號與看畫面那份記錄找（見 `term_ident` 的 `view_key`）；
@@ -26,13 +30,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             g.sessions.iter().filter(|s| wanted(s)).map(|s| (s.id.clone(), s.pane_id, s.window.sock.clone(), s.exit_nonce.clone())).collect()
         };
         if hits.is_empty() {
-            return Err("這位夥伴不是 ASN 開的視窗，這裡看不到畫面".into());
+            return Err(NOT_ASN_WINDOW.into());
         }
         let dir = self.dir()?;
         let w = self.wez(&dir);
         let mut live: Vec<String> = hits.into_iter().filter(|(_, pane, sock, nonce)| w.pane_exit(sock, *pane, nonce.as_deref()).is_none()).map(|h| h.0).collect();
         match live.len() {
-            0 => Err("這位夥伴的視窗已經結束了".into()),
+            0 => Err(WINDOW_ENDED.into()),
             1 => Ok(live.remove(0)),
             _ => Err(many.into()),
         }
@@ -99,6 +103,16 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         out
     }
 
+    pub fn set_closing(&self, id: &str, on: bool) {
+        let mut g = self.inner.lock().unwrap();
+        if on {
+            g.closing.retain(|_, at| at.elapsed() < super::CLOSING_HOLD);
+            g.closing.insert(id.to_string(), Instant::now());
+        } else {
+            g.closing.remove(id);
+        }
+    }
+
     /// 結束自己開的視窗。只拿對照表裡的 Window 交給 wezterm::stop（裡面核對 started_ms），不接受呼叫端傳入的程序編號。
     /// 成功（含視窗早已不在）才從表上移除；建立時間對不上就保留編號，方便呼叫端知道沒關掉。
     pub fn stop(&self, id: &str) -> Result<(), String> {
@@ -141,8 +155,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if snap.window.mux {
             // 共用 mux 裡的窗格：只關這個窗格，絕不 kill_tree（snap.window.gui_pid 是 mux 的編號）。
             // mux 的連線檔都不在了＝mux 已經沒了、窗格跟著沒了，視為完成（同第 1 階段「視窗早已不在」）
+            let had_mark = self.inner.lock().unwrap().is_closing(id);
+            self.set_closing(id, true);
             if let Err(e) = w.kill_pane(&snap.window.sock, snap.pane_id) {
                 if self.fs.exists(&snap.window.sock) {
+                    if !had_mark {
+                        self.set_closing(id, false);
+                    }
                     return Err(e);
                 }
             }

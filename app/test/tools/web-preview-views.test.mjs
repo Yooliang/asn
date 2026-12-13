@@ -38,7 +38,7 @@ test('手機寬照窄版的走法：看清單要先返回名單，設定從上�
   const [desk, phone] = [900, VIEWS[1].width]
   assert.deepEqual(await clicksAt(phone, '清單裡有夥伴'), ['.m-back'])
   assert.deepEqual(await clicksAt(desk, '清單裡有夥伴'), [])
-  assert.deepEqual(await clicksAt(phone, '想換外觀'), ['.ttab-settings', '.m-row-btn'])
+  assert.deepEqual(await clicksAt(phone, '想換外觀'), ['.ttab-settings, .m-tabs [data-tab="me"]', '.m-row-btn'])
   assert.deepEqual(await clicksAt(desk, '想換外觀'), [])
 })
 

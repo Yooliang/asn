@@ -54,7 +54,7 @@ test('手機：設備列與整頁切換同一句', async () => {
   assert.deepEqual(rows.slice(10, 13), [NOTE, NOTE, NOTE])
   assert.equal(rows[13], null)
   assert.ok(views.includes(SWITCH_NOT_TAKEN_TEXT), '整頁切換用的就是回報出來的 text')
-  assert.ok(jsSource('ui/pages/m/m.js').includes("onUpdate: u => note(u.note ?? '')"), '手機設備列要把那一句交給 note')
+  assert.ok(jsSource('ui/pages/m/m.js').includes("onUpdate: u => note(u.note ?? '', u.cancel ?? null)"), '手機設備列要把那一句交給 note')
 })
 
 test('很快就有結果的不寫那一句', async () => {

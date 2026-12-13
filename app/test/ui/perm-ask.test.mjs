@@ -211,7 +211,9 @@ test('分隔線：Windows 換行', () => {
 test('分隔線：畫面都走 ruleSegments、不用 v-html', () => {
   assert.match(askBodySource(), /ruleSegments\(shown\.text\)/)
   const list = read('../../ui/pages/list/list.html')
-  for (const e of ['termPaneRow.prompt.text', 'termPrompt.pv.text', 'permissionDlgView.text']) assert.ok(list.includes(`ruleSegs(${e})`), e)
+  assert.ok(list.includes('ruleSegs(permissionDlgView.text)') && list.includes('<asn-term-pane-ask '))
+  const dialogs = read('../../ui/parts/term-dialogs.mjs')
+  assert.ok(dialogs.includes('ruleSegments(text)') && dialogs.includes('<asn-term-prompt-text :text="row.prompt.text">') && !dialogs.includes('v-html'))
 })
 
 test('分隔線：ASCII 的 - _ = 要至少 8 個才算，寫檔內容裡的 --- 與 === 照原樣顯示；框線字元 3 個就算', async () => {

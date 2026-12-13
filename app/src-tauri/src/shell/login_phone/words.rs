@@ -39,6 +39,7 @@ pub const OWN: &[&str] = &[
     run::SEND_FAILED_TEXT,
     run::GONE_TEXT,
     run::WRONG_HOME_TEXT,
+    run::SAVE_FAILED_TEXT,
     CODE_NOT_TEXT,
     CODE_BAD_TEXT,
     CODE_UNREADABLE_TEXT,

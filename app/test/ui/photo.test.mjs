@@ -298,7 +298,7 @@ test('寄照片失敗：對話出現白話原因、不進「已送出」、沒�
 
 test('信已寄出但附件沒附上（#1205）：「我」那封照常顯示（不放沒附上的照片），下面加一行缺的檔名、不寫「沒有傳出去」；後台 fake 能回 attachments_missing，舊後台不帶就沒有這欄', async () => {
   const msg = '信已寄出，但 cat.webp 沒附上，請再寄一次這個附件'
-  const { relay, core } = await setup({ sendAttachment: async () => ({ id: U(901), attachment_id: U(78), name: 'cat.webp', bytes: 10, missing_note: msg }) })
+  let sentN = 900; const { relay, core } = await setup({ sendAttachment: async () => ({ id: U(++sentN), attachment_id: U(78), name: 'cat.webp', bytes: 10, missing_note: msg }) })
   await core.start()
   const r = await core.sendAttachment(ID, { name: 'cat.webp', data: 'UklG' }, '這張')
   assert.deepEqual(r, { ok: true, warning: msg })
@@ -513,7 +513,7 @@ test('一次選多張接線：兩個選檔都能多選；外層送完回報結�
   assert.equal((pane.match(/type="file"[^>]*multiple/g) ?? []).length, 2)
   assert.match(pane, /emit\('attach', photo, caption, done\)/)
   assert.match(pane, /if \(res\?\.ok !== false\) caption = ''/, '說明掛在第一張送成功的上面')
-  assert.match(pane, /if \(caption && !draft\.value\) draft\.value = caption/, '說明沒跟著出去就還給輸入框')
+  assert.match(pane, /if \(caption && !drafts\.read\(key\)\) drafts\.write\(key, caption\)/, '說明沒跟著出去就還給輸入框')
   const annotSrc = pane.slice(pane.indexOf('function openAnnot'), pane.indexOf('function annotCancel'))
   assert.equal((annotSrc.match(/if \(photoBusy\.value\)/g) ?? []).length, 2, '貼圖、標註完送出都不插隊')
   assert.match(read('ui/pages/list/list.html'), /@attach="\(p, cap, done\) => sendAttachTo\(t\.id, p, cap, done\)"/)

@@ -54,7 +54,7 @@ test('#3062 換班接手在等子代理的通知也歸「交接」（信文照�
 
 test('#3044 清單上方沒有「通知（數字）」標題；「全部標為已讀」排在分類列最後面', () => {
   const html = read('pages/list/list.html'), css = styleCss()
-  const list = html.slice(html.indexOf('<div class="list notice-list"'), html.indexOf('<div class="list guide-list"'))
+  const list = html.slice(html.indexOf('<div class="list notice-list"'), html.indexOf('<div class="c-foot">'))
   assert.ok(list.length > 100, '通知清單找得到')
   assert.ok(!/nt-head|nt-title|\{\{ noticeUnreadN \}\}/.test(list), '清單裡不再有標題與標題旁的未讀數（數字只留在上方分頁）')
   assert.match(list, /<div class="nt-chips"[^>]*>\s*<button v-for="c in NOTICE_CATS"[^\n]*<\/button>\s*<button class="gs-btn nt-all" type="button" :disabled="!noticeUnreadN" @click="markAllNotices">全部標為已讀<\/button>\s*<\/div>/, '按鈕在分類列裡、排在所有分類鈕之後')
@@ -134,7 +134,7 @@ test('守門：大分頁有「通知」（最後一格，和手機一樣，#1429
   assert.match(js, /withoutNoticeItems\(rosterShownGroups\(activeFriends\(friendsAct\.value\), o\)\)/, '名單（含搜尋）拿掉通知對話')
   assert.match(js, /archivedFriends\(friendsAct\.value\), o\)\.flatMap\(g => g\.items\)\.filter\(f => !isNoticeFriend\(f\)\)/, '已封存組也不放通知')
   // 通知清單與通知內容兩塊：不能有 v-html
-  const list = html.slice(html.indexOf('<div class="list notice-list"'), html.indexOf('<div class="list guide-list"'))
+  const list = html.slice(html.indexOf('<div class="list notice-list"'), html.indexOf('<div class="c-foot">'))
   const pane = html.slice(html.indexOf('<div class="pane panel-pane notice-pane"'), html.indexOf('<div class="pane home-pane"'))
   for (const [name, part] of [['通知清單', list], ['通知內容', pane]]) {
     assert.ok(part.length > 100, `${name} 找得到`)
@@ -169,7 +169,7 @@ test('「通知」分頁不能固定：右鍵選單不給「固定分頁」，�
 
 test('正在看通知（左邊選著通知頁籤，或右邊開著通知內容）時，新通知不算未讀、不跳提示', () => {
   const js = jsSource('ui/pages/list/list.js')
-  assert.match(js, /const noticeOnScreen = \(\) => railTabNow\(\) === 'notice' \|\| \(ui\.mode === 'merged' && ui\.active === NOTICE_TAB\)/)
+  assert.match(js, /const noticeOnScreen = \(\) => railTabNow\(\) === 'notice' \|\| \(ui\.mode === 'merged' && ui\.active === NOTICE_TAB && !coveredByList\(\)\)/)
   assert.match(js, /const chatShownId = async id => \(id === NOTICE_ID && noticeOnScreen\(\) \? Boolean\(await windowApi\.mainVisible\(\)\) : chatShown\(/)
   assert.match(js, /setRailTabNow\(\(\) => shotTab\.value\)/)
 })

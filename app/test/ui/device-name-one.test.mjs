@@ -74,7 +74,7 @@ test('#1803 其餘讀名字的地方也吃 nodeNames：啟動器清單、頁籤'
 function cloudless() { return friends.map(f => ({ ...f, device: '' })) }
 
 test('#1803 守門：電腦版與手機版讀設備名字都走 deviceNameOf，不准各寫一份借夥伴列的寫法', () => {
-  for (const f of ['ui/lib/device/device-tree.mjs', 'ui/lib/partner/partner-launch-ui.mjs', 'ui/lib/roster/dims.mjs', 'ui/lib/roster/tabs.mjs', 'ui/lib/mobile/mobile-launch.mjs', 'ui/lib/account/account-roster.mjs', 'ui/pages/list/list.js', 'ui/pages/m/m.js']) {
+  for (const f of ['ui/lib/device/device-tree.mjs', 'ui/lib/partner/partner-launch-ui.mjs', 'ui/lib/roster/dims.mjs', 'ui/lib/roster/tabs.mjs', 'ui/lib/device/device-order.mjs', 'ui/lib/account/account-roster.mjs', 'ui/pages/list/list.js', 'ui/pages/m/m.js']) {
     assert.match(jsSource(f), /\bdeviceNameOf\b/, `${f} 要用 deviceNameOf 讀設備名`)
   }
   // 這幾個地方不得再自己從夥伴列借名字（f.device || …／find(... f.device)?.device）

@@ -90,3 +90,24 @@ fn 配對碼的正規化只有一份_手機用節點同一個函式() {
     assert!(src.contains("pair::normalise(code)") && src.contains("pair::proof(&code"));
     assert!(!src.contains("hmac::"), "證明的組裝只在 pair.rs");
 }
+
+#[test]
+fn _3477_remote_forget_phone_忘記後同一支手機要重新配對_其他已配對手機不受影響() {
+    let w = world();
+    let now = now_s();
+    let d = tempfile::tempdir().unwrap();
+    let (_k, other) = key();
+    crate::device_id::live::pair_phone(d.path(), P_NODE, "手機甲", &w.phone_pub(), 1_000).unwrap();
+    crate::device_id::live::pair_phone(d.path(), "PNODE2", "手機乙", &other.public_b64(), 2_000).unwrap();
+    let b = build(&w, now, None);
+    let rid = b.rid();
+    let my_pub = w.node_pub();
+    let phone_pub = w.phone_pub();
+    let eval = |k: &KnownPeers| evaluate(&Me { node: T_NODE, sign_pub: &my_pub }, &Ask { payload: &b.payload, sig: &b.sig, rid: &rid, p_node: P_NODE, backend_pub: Some(&phone_pub) }, k, None, now);
+    assert_eq!(eval(&crate::device_id::live::known(d.path()).unwrap()).unwrap().trust, Trust::Known);
+    let out = crate::headless_remote::execute(d.path(), crate::headless_remote::RemoteCmd::ForgetPhone(crate::device_id::fp_grouped(&phone_pub))).unwrap();
+    assert!(out.contains("手機甲") && out.contains("重新配對"), "{out}");
+    let known = crate::device_id::live::known(d.path()).unwrap();
+    assert_eq!(eval(&known).unwrap_err().text, NEED_PAIR);
+    assert!(known.paired("PNODE2"));
+}

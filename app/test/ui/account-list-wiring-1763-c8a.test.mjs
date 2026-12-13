@@ -159,7 +159,7 @@ const phoneHost = ({ my = MY(), notices = [], targets = [], rows = () => [] } = 
       setup() {
         return {
           acctSw: { tab: 'accounts' }, LOGIN_LOST_TEXT, acctMy: my, acctLoginNotices: notices, acctLoginTargets: targets, LOGIN_TEXT, LOGIN_VENDORS,
-          acctDevRows: rows, acctLoginLostOf: () => false, acctRowResult: () => null, acctDevPress: rec('switch'), acctReloginPress: rec('relogin'), acctLoginPress: rec('login'),
+          acctDevRows: rows, acctCloudSlot: () => null, claimFlow: { show: rec('pair') }, acctLoginLostOf: () => false, acctRowResult: () => null, acctDevPress: rec('switch'), acctReloginPress: rec('relogin'), acctLoginPress: rec('login'),
         }
       },
       template: `<div>${TAG}</div>`,

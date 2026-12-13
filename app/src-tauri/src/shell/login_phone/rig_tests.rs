@@ -33,6 +33,7 @@ pub fn config_for(fake: &Fake, root: &std::path::Path) -> Config {
         euid: binary::service_uid(),
         owner_of: binary::real_owner,
         floor: root.to_path_buf(),
+        who: super::save_acct_tests::who,
         gid: binary::service_gid(),
         group_of: binary::real_group,
         user: String::new(),

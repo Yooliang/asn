@@ -94,10 +94,8 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .model-manual{width:100%;box-sizing:border-box;font-family:Consolas,"Liberation Mono",monospace;font-size:11px;resize:none}
 .launch-picker button.off{cursor:default}
 .launch-picker .menu-sep{height:0;margin:3px 4px;border-top:1px solid}   /* 設備清單和「在這台開終端…」之間的分隔線 */
-.partner-channels{margin:2px 0 6px;padding:0;list-style:none;font-size:11px}.partner-channels li{margin:1px 0}.partner-channels small{display:block;margin-left:1em}   /* 開新夥伴：三條通道說明（#351） */
-.launch-picker .launch-why{display:block;font-size:11px;font-weight:400;color:var(--muted);margin-top:2px;white-space:normal}
 .partner-dlg-back{position:fixed;inset:0;z-index:var(--z-mask);background:rgba(10,24,40,.45);display:flex;align-items:center;justify-content:center;padding:12px}
-.partner-dlg{min-width:min(420px,96vw);max-width:480px;padding:14px 16px;border:1px solid #7a9ec4;border-radius:6px;background:var(--panel);box-shadow:0 8px 28px rgba(0,30,70,.35);display:flex;flex-direction:column;gap:8px}
+.partner-dlg{min-width:min(420px,96vw);max-width:480px;padding:14px 16px;border:1px solid #7a9ec4;border-radius:6px;background:var(--panel);box-shadow:0 8px 28px rgba(0,30,70,.35);display:flex;flex-direction:column;gap:8px;max-height:100%;overflow-y:auto}
 .partner-dlg h3{margin:0 0 4px;font-size:15px}
 .launch-notice-body{margin:0;white-space:pre-line;font-size:13px;line-height:1.45}
 .permission-risk{margin:0 0 8px;padding:7px 10px;border-left:4px solid;border-radius:3px;font-size:12px;line-height:1.5}
@@ -114,9 +112,9 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .permission-opts{display:flex;flex-direction:column;gap:6px;margin:0 0 8px}
 .permission-opt{white-space:normal;text-align:left}
 .permission-text{margin:0 0 8px;max-height:280px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:12px;line-height:1.4}
-.launch-notice-log{margin:0;font-size:11px;color:#4a6080;word-break:break-all}
-.launch-notice-log code{font-family:Consolas,"Liberation Mono",monospace;font-size:11px}
 .partner-dlg label{display:flex;flex-direction:column;gap:3px;font-size:12px}
+.partner-step{display:flex;flex-direction:column;gap:8px}
+.partner-step .set-input,.partner-step .set-sel{box-sizing:border-box;min-height:28px}
 .partner-cwd-row{display:flex;gap:6px;align-items:center}
 .partner-cwd-row .set-sel{flex:1;min-width:0}
 .partner-hint{margin:0;font-size:12px;color:#b25b00}
@@ -133,12 +131,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .pdevice{border:1px solid;border-radius:4px;padding:8px 10px;cursor:pointer;text-align:left;font-size:13px}
 .pdevice.on{font-weight:600}
 .pdevice.off{opacity:.55;cursor:default}
-.pdevice .launch-why{display:block;font-size:11px;font-weight:400;color:var(--muted);margin-top:2px}
 .partner-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
-.gmode{flex:none;display:flex;border:1px solid;border-radius:3px;overflow:hidden}
-.gmode button{border:0;padding:3px 7px;font-size:12px;cursor:pointer}
-.gmode button + button{border-left:1px solid}
-.gmode button.on{font-weight:600}
 .list{flex:1;overflow-y:auto;padding:4px 0}
 .list ul{list-style:none;margin:0;padding:0}
 .g-head{display:flex;align-items:center;gap:4px;width:100%;border:0;text-align:left;padding:5px 8px;font-weight:600;cursor:pointer}
@@ -169,7 +162,6 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .c-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;border-top:1px solid;font-size:12px}
 .conn{display:flex;align-items:center;gap:5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .conn .dot{margin-top:0}
-.foot-btns{display:flex;gap:4px;flex:none}
 .aero-btn{border:1px solid;border-radius:3px;padding:3px 10px;cursor:pointer;flex:none}
 .aero-btn:disabled{opacity:.55;cursor:default}
 .aero-btn.danger{font-weight:600}
@@ -212,6 +204,9 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .warn{display:flex;gap:7px;align-items:center;padding:4px 10px;background:var(--warn-bg);border-bottom:1px solid var(--warn-line);font-size:12px}
 .warn i{flex:none;width:15px;height:15px;border-radius:50%;background:var(--title-fg);color:#fff;font:italic 700 11px/15px Georgia,serif;text-align:center}
 .msgs{flex:1;min-height:0;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:8px;user-select:text;-webkit-user-select:text}
+.to-latest{position:relative;height:0;z-index:4}
+.to-latest-btn{position:absolute;right:22px;bottom:10px;width:42px;height:42px;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--panel);color:var(--accent);border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer}
+.to-latest-btn i{position:absolute;top:3px;right:3px;width:10px;height:10px;border-radius:50%;background:var(--busy);border:2px solid var(--panel)}
 .msg .who{font-size:12px}
 .msg .who time{margin-left:6px;opacity:.75;font-variant-numeric:tabular-nums}
 .msg .who .from-dev{margin-left:6px;font-size:11px;opacity:.75}
@@ -244,8 +239,9 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .m-body.md-on .msg-ref:focus-visible{outline:2px solid;outline-offset:1px}
 .msg-st{margin-left:4px;font-size:11px;letter-spacing:-2px;cursor:default}
 .older-note{flex:none;align-self:center;color:var(--muted);font-size:12px;line-height:18px;padding:2px 0}
-.sys{color:var(--muted);font-size:12px;padding:2px 0;border-top:1px dotted var(--line);border-bottom:1px dotted var(--line)}
+.sys{color:var(--muted);font-size:12px;overflow-wrap:anywhere;padding:2px 0;border-top:1px dotted var(--line);border-bottom:1px dotted var(--line)}
 .sys.nudge{color:var(--busy);font-weight:600}
+.l-day{display:block;width:fit-content;max-width:92%;margin:6px auto;padding:2px 12px;border-radius:999px;background:var(--panel-head);color:var(--muted);font-size:12px;text-align:center}
 .emo{display:inline-block;font-size:1.15em;line-height:1;vertical-align:-1px}
 .dp-col{flex:none}
 .toolbar{position:relative;display:flex;flex-wrap:wrap;gap:2px 4px;padding:4px 8px;border-bottom:1px solid}
@@ -339,7 +335,3 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .usage-pop-since-btn.is-stale,.usage-sheet-since-btn.is-stale{background:var(--usage-btnw-bg);border-color:var(--usage-btnw-bd);color:var(--usage-btnw-fg)}
 .usage-pop-since-btn[aria-disabled="true"],.usage-sheet-since-btn[aria-disabled="true"]{background:var(--usage-btno-bg);border-color:var(--usage-btno-bd);color:var(--usage-btno-fg);cursor:default}
 .usage-pop-since-btn .usage-ic{color:inherit}
-/* 停住提示（電腦）：黑底圓角、箭頭朝下指著該元件；滑鼠停住或鍵盤聚焦才出現（設計稿的畫法，不用原生 title） */
-.usage-hover{display:none;position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);padding:4px 9px;border-radius:6px;background:var(--usage-hover-bg);color:var(--usage-hover-fg);font-size:11.5px;line-height:18px;font-weight:400;white-space:nowrap;z-index:6;pointer-events:none}
-.usage-hover::after{content:"";position:absolute;top:100%;left:50%;margin-left:-5px;border:5px solid transparent;border-top-color:var(--usage-hover-bg)}
-.usage-item:hover>.usage-hover,.usage-item:focus-within>.usage-hover{display:block}

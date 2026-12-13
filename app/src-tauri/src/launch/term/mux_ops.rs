@@ -236,7 +236,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             let g = &*g;
             g.sessions
                 .iter()
-                .filter(|s| s.window.mux && !s.kind.is_empty())
+                .filter(|s| s.window.mux)
                 .filter(|s| !g.probed.contains_key(&s.id))
                 .filter_map(|s| s.exit_nonce.clone().map(|n| (s.id.clone(), s.pane_id, s.window.sock.clone(), n, row_member(s.partner_id.as_ref(), &s.id, &s.title))))
                 .collect()
@@ -260,9 +260,9 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             {
                 let mut g = self.inner.lock().unwrap();
                 g.sessions.retain(|s| !dead.iter().any(|(id, ..)| *id == s.id));
-                for (_, _, _, who, code) in &dead {
+                for (id, _, _, who, code) in &dead {
                     if let Some(who) = who {
-                        g.note_partner_end(who.clone(), *code);
+                        g.note_partner_end(who.clone(), *code, id);
                     }
                 }
             }
@@ -366,18 +366,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     pub fn take_crashed(&self) -> Vec<(super::mux_watch::Member, i32)> {
         let mut g = self.inner.lock().unwrap();
         let all = std::mem::take(&mut g.crashed);
-        let alive = |id: &PartnerId| {
-            g.sessions.iter().any(|s| {
-                s.window.mux
-                    && !s.kind.is_empty()
-                    && !g.missing_once.contains(&s.id)
-                    && g.last_live.is_some_and(|(p, b)| s.window.gui_pid == p && s.window.started_ms == Some(b))
-                    && s.partner_id.as_ref() == Some(id)
-            })
-        };
         let mut seen = std::collections::HashSet::new();
-        let out: Vec<(super::mux_watch::Member, i32)> = all.into_iter().filter(|(m, _)| seen.insert(m.id.clone()) && !alive(&m.id)).collect();
+        let out: Vec<(super::mux_watch::Member, i32)> = all.into_iter().filter(|(m, _)| seen.insert(m.id.clone()) && !g.partner_row_alive(&m.id)).collect();
         out
+    }
+
+    pub fn partner_alive(&self, id: &PartnerId) -> bool {
+        self.inner.lock().unwrap().partner_row_alive(id)
     }
 
     /// 有沒有還沒被監看拿走的當掉夥伴（只讀不取走，#2578 S0）

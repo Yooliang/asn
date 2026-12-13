@@ -3,6 +3,7 @@ import { isMainScript } from '../build/lib/root.mjs'
 
 export const SHOTS_RULES = [
   [/^\.github\/pull_request_template\.md$/, 'none'],
+  [/^web\//, 'none'],
   [/^\.github\//, 'all'],
   [/^ci\//, 'all'],
   [/^app\/test\/smoke\//, 'all'],
@@ -21,9 +22,12 @@ export const SHOTS_RULES = [
   [/^release\//, 'none'],
   [/^build\/(lib\/|dicebear-entry\.mjs$)/, 'all'],
   [/^build\//, 'none'],
+  [/^site\/public\/link\/config\.mjs$/, 'all'],
   [/^(supabase|docs|site|deploy|plugins|cloudflare|patches|archive)\//, 'none'],
   [/^(README|AGENTS|CLAUDE|SECURITY|THIRD_PARTY_NOTICES)\.md$|^LICENSE$/, 'none'],
 ]
+
+export const PREVIEW_RE = /^(web\/|app\/ui\/|app\/test\/smoke\/|app\/test\/fake-relay\.mjs$|app\/package(-lock)?\.json$|release\/prep\.mjs$|build\/lib\/|site\/public\/link\/config\.mjs$|\.github\/workflows\/asn-ui-shots\.yml$|ci\/scope\.mjs$)/
 
 export const kindOf = file => {
   for (const [re, kind] of SHOTS_RULES) if (re.test(file)) return kind
@@ -32,18 +36,20 @@ export const kindOf = file => {
 
 export const scopeOf = files => {
   const list = files.map(f => f.trim()).filter(Boolean)
-  if (!list.length) return { shots: true, effects: true, hits: [] }
+  if (!list.length) return { shots: true, effects: true, preview: true, hits: [] }
   const kinds = list.map(f => [f, kindOf(f)])
   return {
     shots: kinds.some(([, k]) => k === 'all' || k === 'shots'),
     effects: kinds.some(([, k]) => k === 'all' || k === 'effects'),
+    preview: list.some(f => PREVIEW_RE.test(f)),
     hits: kinds.filter(([, k]) => k !== 'none'),
   }
 }
 
 if (isMainScript(import.meta.url)) {
-  const { shots, effects, hits } = scopeOf(fs.readFileSync(0, 'utf8').split('\n'))
+  const { shots, effects, preview, hits } = scopeOf(fs.readFileSync(0, 'utf8').split('\n'))
   for (const [f, k] of hits) console.error(`命中畫面比對範圍：${f}（${k}）`)
   console.log(`shots=${shots}`)
   console.log(`effects=${effects}`)
+  console.log(`preview=${preview}`)
 }

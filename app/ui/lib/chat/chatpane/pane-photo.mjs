@@ -23,7 +23,7 @@ const { ref, onMounted, onBeforeUnmount, nextTick, reactive, computed, onUpdated
 // 看過的大圖：同一個畫面裡再點同一張不必再跨到 Rust（#1493）。登入、登出時清掉（photo.mjs）
 const recentShown = shownPhotos
 
-export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl, bar, say, fid }) {
+export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, msgsEl, composeEl, bar, say, fid }) {
     // ---- 照片：選圖／貼上 → 前端壓縮（長邊 2048、短邊不足 1280 的長圖不縮、總像素 ≤ 8 MP、webp、≤ 5 MB）→ 發 photo 事件（樞紐經 Rust 上傳寄出）；輸入框裡的字當說明 ----
     // 要告訴使用者的字（傳送中、沒傳出去、存到哪裡）都走底部條的固定函式：進度優先級低、失敗與存檔較高，秒數用預設
     // 這一段的事件都要等（傳送、存檔、截圖、拍照）：手機的窗格跨夥伴重用，等的期間人可能切到另一位，所以每個事件開頭先抓 owner（fid()），
@@ -46,7 +46,7 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
       const list = [...(files ?? [])].filter(Boolean)
       if (!list.length || photoBusy.value) return
       photoBusy.value = true
-      const owner = fid()
+      const owner = fid(), key = draftKey.value
       let caption = draft.value.trim()
       draft.value = ''; pickerOpen.value = false
       try {
@@ -58,7 +58,7 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
         const summary = queueSummary(r)
         if (summary) say({ key: 'photo', text: summary, tone: r.failed.length ? 'fail' : 'plain', priority: r.failed.length ? BAR_PRIORITY.failure : BAR_PRIORITY.other, friendId: owner })
         else withdrawFor(owner, 'photo')
-        if (caption && !draft.value) draft.value = caption   // 說明沒有跟著任何一張出去：還給輸入框
+        if (caption && !drafts.read(key)) drafts.write(key, caption)   // 說明沒有跟著任何一張出去：還給輸入框
       } finally { photoBusy.value = false }
     }
     function pickPhoto(ev) { const fs = [...(ev.target.files ?? [])]; ev.target.value = ''; void sendFiles(fs) }
@@ -124,8 +124,10 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
     const viewer = ref(null)
     // 看大圖縮放（#1498）：每次打開、關掉都回到原本大小
     const zoom = reactive({ s: 1, x: 0, y: 0 })
-    const zoomer = createZoom(zoom)
+    const pvTall = ref(false)
+    const zoomer = createZoom(zoom, undefined, on => { pvTall.value = on })
     const pvStyle = computed(() => zoomStyle(zoom))
+    const onPvLoad = e => { pvTall.value = zoomer.onLoad(e) }
     const expired = p => photoExpired(p)
     // ---- 存檔位置（#2746）：每個存過的附件各自記著「存到哪」（Rust 的存檔位置表），畫面只問「檔案還在不在原位」：
     // here → 動作列換成「開啟資料夾」（條上不放鈕，#2731）；moved（被搬走或刪掉）→ 原本的下載／另存鈕回來、可以再存；沒存過 → 原樣；查不準 → 維持上一次的樣子。
@@ -348,14 +350,14 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
     function swipeDown(e) {
       if (e.pointerType === 'mouse') return
       if (swipe && !e.isPrimary) { swipe.multi = true; return }   // 第二根手指＝雙指縮放；新的一次按下（主指）一律重新開始，免得上一次沒收到放開而卡住
-      swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, s: zoom.s, multi: false }
+      swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, s: zoomer.swipeScale(), multi: false }
     }
     function swipeUp(e) {
       const w = swipe; if (!w) return
       if (e.pointerId !== w.id) return
       swipe = null
       if (w.multi) return
-      const dir = swipeDir(e.clientX - w.x, e.clientY - w.y, Math.max(w.s, zoom.s))
+      const dir = swipeDir(e.clientX - w.x, e.clientY - w.y, Math.max(w.s, zoomer.swipeScale()))
       if (dir) void stepViewer(dir, '滑動')
     }
     const swipeCancel = () => { swipe = null }
@@ -374,7 +376,7 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
     onBeforeUnmount(() => { if (viewer.value) emit('viewer', false) })
     return {
       fileEl, photoBusy, pickPhoto, camEl, openCamera, pickCamera, cameraMissed, cameraCancelled, onPaste, shotOk,
-      annot, startShot, annotDone, annotCancel, viewer, viewerHere, viewerOpen, zoom, zoomer, pvStyle, expired, revealSaved, openSaved,
+      annot, startShot, annotDone, annotCancel, viewer, viewerHere, viewerOpen, zoom, zoomer, pvStyle, pvTall, onPvLoad, expired, revealSaved, openSaved,
       wantInline, imgsOf, filesOf, picState, picSrc, picBox, picActs, picNote, picBig, gridCellPx, attItems, fileItems, fileHint,
       actPhoto, openPhoto, stepViewer, swipeDown, swipeUp, swipeCancel, saveViewer, closeViewer
     }

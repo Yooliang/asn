@@ -1,0 +1,11 @@
+{
+  "reason": "照片、檔案下的動作字從綠色改成跟回覆、複製一樣的灰色，回覆和複製中間加上同一條分隔線；有這兩排動作的手機情境顏色與分隔線變了",
+  "scenarios": [
+    "m-inline-pics-conv-line",
+    "m-inline-pics-conv-modern",
+    "m-msg-copy",
+    "m-photo-back",
+    "m-photo-back-line",
+    "m-photo-zoom"
+  ]
+}

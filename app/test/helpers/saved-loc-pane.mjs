@@ -76,10 +76,10 @@ export function backend({ phone = false, openable = true } = {}) {
 }
 
 export let P = null   // 掛載時給 ChatPane 的 props（reactive）：測試往 P.log 裡塞新訊息
-export const mountPane = async (b, photos, { phone = false, log = null, globals = {} } = {}) => {
+export const mountPane = async (b, photos, { phone = false, log = null, globals = {}, extra = () => ({}) } = {}) => {
   shownPhotos.clear()
   const msgs = log ?? [{ k: 'them', text: '', t: 1, id: 'm1', photos }]
-  const m = mountComponent(ChatPane, V => (P = V.reactive({ friend: F(), log: msgs, photoApi: b.api, noBar: true, phone })), { globals })
+  const m = mountComponent(ChatPane, V => (P = V.reactive({ friend: F(), log: msgs, photoApi: b.api, noBar: true, phone, ...extra(V) })), { globals })
   await settle(m)
   return m
 }

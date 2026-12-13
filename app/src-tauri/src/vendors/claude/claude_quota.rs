@@ -522,11 +522,6 @@ impl Loop {
         }
     }
 
-    /// 每分鐘看一次：切換叫過、或到時間了才查。回這一輪有沒有真的查過（給測試看）
-    pub fn tick(&mut self, home: &Path, now_ms: i64, net: &dyn Net, busy: &dyn Fn() -> bool, log: &(impl Fn(String) + Sync)) -> bool {
-        self.tick_at(KICKS.load(Ordering::SeqCst), home, now_ms, net, busy, log)
-    }
-
     /// `kicks`＝切換叫過幾次（測試自己給，不受別的測試的切換影響）
     fn tick_at(&mut self, kicks: u64, home: &Path, now_ms: i64, net: &dyn Net, busy: &dyn Fn() -> bool, log: &(impl Fn(String) + Sync)) -> bool {
         if kicks != self.seen_kicks {
@@ -585,7 +580,7 @@ impl Loop {
 /// 一輪讀取超過 60 秒沒回來就記 log、迴圈照常繼續，不會卡死（#3197；細節見 `stall.rs`）
 pub async fn run_loop(home: std::path::PathBuf, log: impl Fn(String) + Sync + Send + 'static) {
     let make_net: std::sync::Arc<dyn Fn() -> Box<dyn Net + Send> + Send + Sync> = std::sync::Arc::new(|| Box::new(HttpNet::real()));
-    stall::run_rounds(home, std::sync::Arc::new(log), stall::REAL, make_net, claude_accounts::switch_busy, None).await
+    stall::run_rounds(home, std::sync::Arc::new(log), stall::REAL, make_net, claude_accounts::switch_busy, || KICKS.load(Ordering::SeqCst), None).await
 }
 
 #[path = "claude_quota/stall.rs"]

@@ -28,10 +28,9 @@ export function useUsageSheet({ chatFriend, chatPaneEl, nav, go, fourthNav, usag
     const stop = watch(() => nav.sheet, s => { if (s === '') { stop(); openUsage() } })
     history.back()
   }
-  const recalcUsage = () => chatPaneEl.value?.usageRecalc?.()
   const sinceUsage = () => chatPaneEl.value?.usageSince?.()
   // 換了對象或用量列不可用就收起抽屜
   watch([() => chatFriend.value?.id, usageAvailable], () => closer.autoClose())
   watch(usageOpen, open => { if (!open) chatPaneEl.value?.usageSinceReset?.() })   // 抽屜關了：還在等「再按一次確認」的就歸零
-  return { usageOpen, usageSheetView, usageAvailable, usageMenuShown, openUsage, closeUsage, pickUsage, recalcUsage, sinceUsage, usageSinceApi, USAGE_TEXT }
+  return { usageOpen, usageSheetView, usageAvailable, usageMenuShown, openUsage, closeUsage, pickUsage, sinceUsage, usageSinceApi, USAGE_TEXT }
 }

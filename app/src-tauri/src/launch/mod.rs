@@ -31,6 +31,7 @@ pub(crate) mod pi_term;
 pub(crate) mod pi_setup;
 pub(crate) mod prefs;
 pub(crate) mod profiles;
+pub(crate) mod remote_control;
 pub(crate) mod claude_screen;
 /// 換帳號畫面自動選「繼續」的判斷與交接（#2725）
 #[cfg_attr(not(all(feature = "gui", not(test))), allow(dead_code))]
@@ -56,6 +57,8 @@ pub(crate) mod stuck_prompt;
 #[cfg_attr(not(all(feature = "gui", desktop)), allow(dead_code))]
 pub(crate) mod awaiting;
 pub mod auto_resume;
+#[cfg_attr(not(desktop), allow(dead_code))]
+pub(crate) mod exit_class;
 pub mod mux_watch;
 #[cfg(desktop)]
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]

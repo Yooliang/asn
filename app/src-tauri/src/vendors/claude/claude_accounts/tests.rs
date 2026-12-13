@@ -2,30 +2,30 @@ use super::*;
 use std::fs;
 
 // 全是假資料；家目錄一律是暫存資料夾
-fn cred(tag: &str) -> String {
+pub(super) fn cred(tag: &str) -> String {
     format!(r#"{{"claudeAiOauth":{{"accessToken":"FAKE-ACCESS-{tag}","refreshToken":"FAKE-REFRESH-{tag}","expiresAt":1,"subscriptionType":"max"}}}}"#)
 }
-fn cj(uuid: &str, email: &str) -> String {
+pub(super) fn cj(uuid: &str, email: &str) -> String {
     format!(
         "{{\n  \"numStartups\": 7,\n  \"theme\": \"dark\",\n  \"projects\": {{\"D:\\\\x\": {{\"a\": [1, 2,3]}}}},\n  \"oauthAccount\": {{\n    \"accountUuid\": \"{uuid}\",\n    \"emailAddress\": \"{email}\",\n    \"organizationName\": \"Org {uuid}\"\n  }},\n  \"tail\":   null\n}}\n"
     )
 }
-fn login(home: &Path, uuid: &str, email: &str, tag: &str) {
+pub(super) fn login(home: &Path, uuid: &str, email: &str, tag: &str) {
     fs::create_dir_all(home.join(".claude")).unwrap();
     fs::write(cred_path(home), cred(tag)).unwrap();
     fs::write(cj_path(home), cj(uuid, email)).unwrap();
 }
-fn setup() -> tempfile::TempDir {
+pub(super) fn setup() -> tempfile::TempDir {
     tempfile::tempdir().unwrap()
 }
 fn read(p: PathBuf) -> String {
     fs::read_to_string(p).unwrap()
 }
-fn dir_of(h: &Path, email: &str) -> PathBuf {
+pub(super) fn dir_of(h: &Path, email: &str) -> PathBuf {
     store_root(h).join(email_dir_name(email))
 }
 /// 假的帳號查詢：權杖 FAKE-ACCESS-A1 → u-a／a@x.test（照標籤第一個字母），不連外
-fn fake_who(c: &[u8]) -> Lookup {
+pub(super) fn fake_who(c: &[u8]) -> Lookup {
     match access_token(c).and_then(|t| t.strip_prefix("FAKE-ACCESS-").and_then(|r| r.chars().next())) {
         Some(ch) => {
             let l = ch.to_ascii_lowercase();
@@ -37,7 +37,7 @@ fn fake_who(c: &[u8]) -> Lookup {
 fn sw(h: &Path, email: &str) -> R<SwitchOutcome> {
     switch_impl(h, email, Fault::None, &fake_who)
 }
-fn emails(h: &Path) -> Vec<String> {
+pub(super) fn emails(h: &Path) -> Vec<String> {
     list(h).into_iter().map(|a| a.email).collect()
 }
 

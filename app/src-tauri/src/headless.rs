@@ -40,7 +40,7 @@ pub struct RunOpts {
     pub respond: bool,
 }
 
-const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respond]\n       asn-bridge login [--url <後端網址>] [--home <資料夾>]\n       asn-bridge remote status | on | off | input on|off | mobile on|off | pair | fingerprint\n\
+const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respond]\n       asn-bridge login [--url <後端網址>] [--home <資料夾>]\n       asn-bridge remote status | on | off | input on|off | mobile on|off | pair | fingerprint | forget-phone <手機>\n\
   login          還沒有金鑰時用：印出短碼，請人在已登入的 ASN 輸入核准，金鑰自動存進資料夾的 <代號>.key（權限 600，不會顯示）\n\
   run            讀資料夾（ASN_HOME，預設 ~/.asn，舊的 ~/.irori-relay 也認）裡的節點金鑰，啟動內建的收發信核心（收信、門鈴、名單回報）\n\
   --engine-only  只有引擎：不啟動 claude -p 的自動回信 worker（也可設環境變數 ASN_BRIDGE_ENGINE_ONLY=1）\n\
@@ -49,12 +49,13 @@ const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respon
   --respond      自動回信模式：沒有互動視窗的 Linux 主機，讓內建 claude -p 自己當一個可收信的視窗（名單回報、收信、群組叫醒都由它回答並寄回；需已登入 claude）\n\
                  （視窗名取 ASN_INBOX_NAME，預設節點代號；也可設環境變數 ASN_RESPOND=1；與 --inbox、--engine-only 互斥）\n\
   remote         遠端管理開關（這台沒有設定頁，用它看與改；不用重新啟動就生效）：\n\
-\x20\x20\x20\x20remote status         列出遠端管理、遠端打字、手機可看三項現在是開還是關，以及怎麼改\n\
+\x20\x20\x20\x20remote status         列出遠端管理、遠端打字、手機可看三項現在是開還是關、怎麼改，以及這台已配對的手機\n\
 \x20\x20\x20\x20remote on|off         開或關遠端管理（同一個帳號的其他設備能不能看這台的終端畫面、替這台開關視窗）\n\
 \x20\x20\x20\x20remote input on|off   開或關遠端打字（要先開遠端管理才有作用；預設開）\n\
 \x20\x20\x20\x20remote mobile on|off  開或關手機可看（要先開遠端管理才有作用；預設開）\n\
 \x20\x20\x20\x20remote pair           印出這台的指紋與配對碼，讓手機第一次授權這台（請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
 \x20\x20\x20\x20remote fingerprint    只印這台的指紋（唯讀）\n\
+\x20\x20\x20\x20remote forget-phone <手機>  忘記一支已配對的手機（設備名、指紋或節點代號），它之後要授權這台得重新配對\n\
   selfcheck      檢查這個執行檔在這台讀得到節點設定（更新換檔前試跑用）\n\
   --version      顯示版本\n\
   --help         顯示這段說明";
@@ -195,7 +196,7 @@ fn login_written(node: &str) -> Vec<String> {
 fn prepare_work_dir(home: &crate::home::HomeInfo, node: &str, work_dir: &std::path::Path, now_ms: i64) -> Result<crate::first_run::Outcome, String> {
     let others: Vec<&std::path::Path> = std::iter::once(home.primary.as_path()).chain(home.fallback.as_deref()).collect();
     let o = crate::first_run::run_at_startup_ignoring(work_dir, &others, &login_written(node), None, now_ms);
-    std::fs::create_dir_all(work_dir).map_err(|e| e.to_string())?;
+    crate::private_fs::create_dir_all(work_dir).map_err(|e| e.to_string())?;
     // 沒有文件資料夾白名單這回事，所以不用電腦版那句「文件資料夾不存在」
     let line = match &o {
         crate::first_run::Outcome::Fresh { switch: Ok(()), .. } => Some("新裝預設已套用（允許其他設備看這台的畫面與開關視窗）".to_string()),
@@ -361,7 +362,7 @@ fn view_wake_for(o: &RunOpts) -> Option<Arc<tokio::sync::Notify>> {
 /// 名單回報用的「能不能被看」：沒有輪詢的模式一律不能，其餘與電腦版同一個判斷
 fn view_gate_for(o: &RunOpts) -> fn(&std::path::Path) -> bool {
     if view_wake_for(o).is_some() {
-        crate::device_id::can_be_viewed_here
+        crate::headless_view::headless_view_gate::can_be_viewed_headless
     } else {
         |_| false
     }
@@ -376,8 +377,8 @@ fn start_view(relay: &Arc<crate::relay::Relay>, data_dir: std::path::PathBuf, no
     };
     let relay = relay.clone();
     Some(crate::rt::spawn(async move {
-        let host = Arc::new(crate::headless_view::HeadlessPollHost { log, rt: tokio::runtime::Handle::current(), relay: relay.clone(), terms, data_dir: data_dir.clone(), net: url, key: crate::device_id::live::key });
-        crate::headless_view::serve(host, relay, data_dir, node, wake, crate::device_id::can_be_viewed_here).await;
+        let host = Arc::new(crate::headless_view::HeadlessPollHost { log, rt: tokio::runtime::Handle::current(), relay: relay.clone(), terms, data_dir: data_dir.clone(), net: url, key: crate::device_id::live::key, gate_note: Default::default() });
+        crate::headless_view::serve(host, relay, data_dir, node, wake, crate::headless_view::headless_view_gate::verdict).await;
     }))
 }
 
@@ -543,10 +544,27 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         assert!(!view_gate_for(&respond)(d.path()));
         // 接線：run() 起輪詢只靠這個叫醒鈴；收件匣那條路不碰輪詢
-        let src = include_str!("headless.rs");
-        let prod = &src[..src.find("#[cfg(test)]\nmod tests").unwrap_or(src.len())];
+        let prod = &crate::settings::src_scan::prod_source(include_str!("headless.rs"));
         assert!(prod.contains("cfg.view_wake = view_wake_for(&o);") && prod.contains("view_wake.and_then(|wake| start_view("));
         assert_eq!(prod.matches("start_view(").count(), 2, "定義一次、呼叫一次");
+        #[cfg(all(unix, headless_term))]
+        {
+            let ready = tempfile::tempdir().unwrap();
+            std::fs::set_permissions(ready.path(), std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
+            crate::device_id::load_or_create(ready.path(), &crate::auth::PlainFile).unwrap();
+            crate::bridge::update_settings(ready.path(), |s| s.allow_remote_launch = true).unwrap();
+            assert!(view_gate_for(&RunOpts::default())(ready.path()), "條件齊備：名單回報可被看");
+            crate::bridge::update_settings(ready.path(), |s| s.allow_remote_launch = false).unwrap();
+            assert!(!view_gate_for(&RunOpts::default())(ready.path()), "遠端管理關：名單回報不能被看");
+        }
+    }
+
+    #[test]
+    fn _2862_輪詢啟動那一行傳的是無視窗專用的判斷_不是電腦版的() {
+        let prod = &crate::settings::src_scan::prod_source(include_str!("headless.rs"));
+        let start = prod.split("fn start_view(").nth(1).unwrap().split("\n}\n").next().unwrap();
+        assert!(start.contains("serve(") && start.contains("headless_view_gate::verdict"), "{start}");
+        assert!(!start.contains("can_be_viewed_here"), "輪詢啟動不能改回電腦版的判斷");
     }
 
     #[test]

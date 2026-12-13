@@ -83,6 +83,8 @@ impl Core {
         for id in back {
             self.awaiting.remove(&id);
         }
+        let live: Vec<String> = self.roster.iter().map(|w| w.name.clone()).collect();
+        self.known.assign_all(&live);
         self.note_window_facts();
         if let Err(e) = self.known.save_if_dirty(&self.cfg.work_dir.join(super::known::KNOWN_FILE), now) {
             self.log.line(&format!("known-partners.json save failed: {e}"));

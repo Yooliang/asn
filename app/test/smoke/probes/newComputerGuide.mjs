@@ -68,8 +68,8 @@ export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' 
     if (!dev || dev.getAttribute('data-node') !== 'P') return '對話框沒有選好這台電腦：' + (dev ? dev.getAttribute('data-node') : '沒有選到');
     const on = back.querySelector('.pmodel.on .pmodel-lb');
     if (!on || txt(on) !== vendorLabel) return '對話框沒有選好 ' + vendorLabel + '：' + txt(on);
-    const step = [...back.querySelectorAll('.partner-steps li')].find(l => l.className.includes('on'));
-    if (!step || !txt(step).startsWith('2.')) return '對話框應該直接在第 2 步（廠牌與運行）：' + txt(step);
+    const step = back.querySelector('.lst-steps li.is-now');
+    if (!step || txt(step) !== '模型') return '對話框應該直接在第 2 步（模型）：' + txt(step);
     await closeDlg();
     if (!(await waitFor(() => !document.querySelector('.partner-dlg-back'), 20))) return '對話框沒有關掉';
     return '';

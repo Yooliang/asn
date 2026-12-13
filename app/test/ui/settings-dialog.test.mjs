@@ -76,7 +76,6 @@ const fullState = () => ({
   launch: { tools: [{ id: 'claude', label: 'Claude Code', installed: true, version: '2.0', installHint: '', view: { latest: { kind: 'ok', text: '已是最新版' }, login: { kind: 'in', text: '已登入' } } }, { id: 'gemini', label: 'Gemini', installed: false, version: '', installHint: '先安裝 Gemini CLI' }], maxPerHour: 6, cwdList: ['D:/a', 'D:/b'], cwdSuggest: ['D:/c'], cwdMsg: '' },
   usage: { loading: false, error: '', updated: '14:05', data: { empty: '', unpriced: '', priceLine: '價目依 Anthropic 官方公開定價（2026-10-22 抄錄）', periods: [{ key: 'today', label: '今天', cost: '$1.20', tokens: '3,000', messages: 2, detail: '輸入 1', models: [{ model: 'claude-opus-4-5', cost: '$1.20', tokens: '3,000', messages: 2, priced: true }] }] } },
   version: '9.9.9',
-  askpass: { path: 'C:/x/asn-askpass.exe', example: 'setx SSH_ASKPASS "C:/x/asn-askpass.exe"', copied: false },
   devices: [
     { key: 'H', label: '家用機', self: true, kind: '電腦', online: true, onlineText: '在線', reportedText: '', empty: '', vendors: [
       { key: 'claude', label: 'Claude', account: 'a@b.c · Max', reported: true, extra: '', accounts: [{ email: 'a@b.c', plan: 'Max', current: true }], switchable: false, switchHint: '' },
@@ -162,13 +161,9 @@ test('設定表單：照目前的值顯示（選中項、勾選、數字、文�
     const raw = m.container.innerHTML
     for (const bad of ['寄信指令', '密碼小幫手', 'asn-cli', 'SSH_ASKPASS']) assert.ok(!raw.includes(bad) && !win.includes(bad), `視窗與系統匣不該出現「${bad}」`)
   })
-  // 密碼小幫手收進「啟動設定」的進階（收合）
   await withCat('launch', undefined, (m) => {
-    const d = m.find('details.set-adv')
-    assert.ok(d, '有收合區')
-    assert.equal(m.find('summary', d).textContent, '進階')
-    assert.ok(m.find('[aria-label="密碼小幫手"]', d), '密碼小幫手在進階收合區裡')
-    assert.ok(m.find('code', d).textContent.includes('SSH_ASKPASS'), '設定指令在進階收合區裡')
+    assertNoEl(m, 'details.set-adv', '#3821：啟動設定最下面不再有「進階」')
+    for (const bad of ['密碼小幫手', 'SSH_ASKPASS', 'GIT_ASKPASS', '複製路徑']) assert.ok(!m.container.innerHTML.includes(bad), bad)
   })
   await withCat('voice', off, (m) => assert.ok(seen(m).includes('念出訊息要由維護者在後台啟用')))
 })
@@ -226,9 +221,8 @@ test('守門：設定不再用彈出對話框，點分類列表的一項就開�
   assert.ok(!/<select|<input|<textarea/.test(list), '設定頁本身沒有表單控制項')
   assert.ok(list.includes("openPanel('setting', c.key)") && list.includes('catSub(c.key)'))
   assert.ok(!/openSettingDlg|dlg\.kind|dlg\.key|closeDlg|dlgTitle/.test(html + js), '舊的對話框接線都拿掉了')
-  // 對話框元件只剩開新夥伴失敗提示在用
-  const uses = [...html.matchAll(/<asn-dialog v-if="([^"]+)"/g)].map(m => m[1])
-  assert.deepEqual(uses, ['termClose.open', 'modelDlg.open', 'deviceAcct.node', 'accounts.state.incoming.length', 'accounts.state.done.length', 'permissionDlg.open', 'launchNotice.open'])   // 終端分頁「管理 → 關閉視窗」的確認框（#910）、切換模型的確認框、右鍵切換某台的 Claude 帳號、別台要求切換帳號的確認框、免確認切好後的通知框（可還原）、在這台開終端（#331）、開新夥伴失敗提示
+  const uses = [...html.matchAll(/<(asn-dialog|asn-term-close|asn-model-dlg|asn-device-acct|asn-acct-incoming|asn-acct-done|asn-launch-notice) v-if="([^"]+)"/g)].map(m => `${m[1]} ${m[2]}`)
+  assert.deepEqual(uses, ['asn-term-close termClose.open', 'asn-model-dlg modelDlg.open', 'asn-device-acct deviceAcct.node', 'asn-acct-incoming accounts.state.incoming.length', 'asn-acct-done accounts.state.done.length', 'asn-dialog permissionDlg.open', 'asn-launch-notice launchNotice.open'])
   assert.match(js, /app\.component\('asn-dialog', AsnDialog\)/)
   // 整合模式右邊的設定窗用同一個元件
   assert.ok(html.includes('<settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState"') && js.includes("app.component('settings-panel', SettingsPanel)"))

@@ -1,13 +1,13 @@
 // 夥伴操作的結果進對話底部那一條（開發紀律四之二）：
-//   - 對話開著、那一條看得到時，失敗那一行留在條上（不跳結果提示、不排消失倒數），直到下一個結果蓋掉；
+//   - 對話開著、那一條看得到時，失敗那一行留在條上（不跳結果提示、依字數 6～12 秒自動退回額度列，滑鼠停著／手指按住暫停，#3827）；
 //   - 名單頁、封存／取消封存、對話沒開著時，失敗仍走結果提示，不會無聲失敗；
-//   - 失敗與「換班接手」成功要在對話尾端留一行記錄（同一次只留一次、不含交接檔路徑），其他成功、進行中不留。
+//   - 失敗與「換班接手」成功要在對話尾端留一行記錄（同一次只留一次、對話記錄才帶交接檔位置），其他成功也留（#2036），進行中不留。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createOpRunner, runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { opLineNote, opWantsRecord, runFor } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { opFailInChatBar } from '../../ui/lib/mobile/mobile.mjs'
-import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
+import { currentResult, dismissResult, toastDuration } from '../../ui/lib/core/ui-kit.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { PID, fid } from '../fake-relay.mjs'
 
@@ -24,16 +24,31 @@ const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r =>
 const failing = text => async () => ({ phase: 'failed', done: true, text })
 const runner = (state, run, extra = {}) => createOpRunner({ api: {}, state, run, setTimer: () => 0, clearTimer: () => {}, ...extra })
 
-test('失敗（對話開著）：留在底部那一條，帶第幾次送出；不跳結果提示；下一次送出會蓋掉它', async () => {
+test('失敗（對話開著）：留在底部那一條，帶第幾次送出；不跳結果提示；依字數排 6～12 秒自動清掉（按住暫停）；下一次送出也會蓋掉它', async () => {
   await quiet(async () => {
     const state = { runs: {} }, f = F('H', '小文')
-    const r = runner(state, failing('沒有成功：那台電腦沒回應'), { failInBar: () => true })
+    let nowMs = 10_000, seq = 0
+    const timers = new Map()
+    const msg = '沒有成功：那台電腦沒回應'
+    const wantMs = toastDuration('fail', `${msg}，再按一次就會重試`)
+    const r = createOpRunner({ api: {}, state, run: failing(msg), failInBar: () => true, now: () => nowMs, setTimer: (fn, ms) => { timers.set(++seq, { fn, ms }); return seq }, clearTimer: id => timers.delete(id) })
     await r.start(f, 'close', {})
     const run = runFor(state.runs, f.id)
     assert.equal(run.view.phase, 'failed'); assert.equal(run.seq, 1); assert.equal(run.name, '小文')
     assert.equal(currentResult().text, '', '不再另外跳提示')
     assert.equal(opLineNote(run).record, true)
     assert.match(opLineNote(run).text, /^小文：沒有成功：那台電腦沒回應，再按一次就會重試$/)
+    assert.deepEqual([...timers.values()].map(x => x.ms), [wantMs], '依字數排 6～12 秒自動退回')
+    nowMs += 2000
+    r.hold(f.id)
+    assert.equal(timers.size, 0, '按住暫停倒數')
+    nowMs += 30_000
+    assert.ok(runFor(state.runs, f.id), '按住期間不消失')
+    r.release(f.id)
+    assert.deepEqual([...timers.values()].map(x => x.ms), [wantMs - 2000], '放開用剩餘時間繼續倒數')
+    const fire = [...timers.values()][0].fn; timers.clear(); fire()
+    assert.equal(runFor(state.runs, f.id), null, '時間到自動清掉失敗條')
+    await r.start(f, 'close', {})
     const ok = async (a, fr, op, input, o) => { o.onUpdate({ phase: 'working', done: false, text: '處理中…' }); const v = { phase: 'done', done: true, text: '已關閉。' }; o.onUpdate(v); return v }
     await runner(state, ok, { failInBar: () => true }).start(f, 'close', {})
     assert.equal(runFor(state.runs, f.id).view.phase, 'done', '下一個結果蓋掉失敗那一行')
@@ -98,29 +113,33 @@ test('手機：人正在「對話」分頁看著這位的對話，失敗才進�
   assert.equal(opFailInChatBar(undefined, { tab: 'chats', lastChat: undefined }), false)
 })
 
-test('要不要留記錄：失敗一律留；換班接手成功也留；其他成功、進行中、還沒確認不留', () => {
+test('要不要留記錄：失敗一律留；改名、切換模型、關閉、換班接手、喚醒、重開成功也留；詳情與移除成功、進行中、還沒確認不留', () => {
   const rec = (op, phase) => opLineNote({ op, name: '小文', view: { phase, done: phase !== 'working', text: '字' } }).record
   for (const op of ['close', 'resume', 'restart', 'remove', 'rename', 'model', 'info', 'handover']) assert.equal(rec(op, 'failed'), true, op + ' 失敗')
-  assert.equal(rec('handover', 'done'), true, '換班接手成功')
-  for (const op of ['close', 'resume', 'restart', 'remove', 'rename', 'model', 'info']) assert.equal(rec(op, 'done'), false, op + ' 成功不留')
+  for (const op of ['close', 'resume', 'restart', 'rename', 'model', 'handover']) assert.equal(rec(op, 'done'), true, op + ' 成功')
+  for (const op of ['remove', 'info']) assert.equal(rec(op, 'done'), false, op + ' 成功不留')
   for (const op of ['close', 'handover']) { assert.equal(rec(op, 'working'), false, op + ' 進行中不留'); assert.equal(rec(op, 'unconfirmed'), false, op + ' 還沒確認不留') }
   assert.equal(opWantsRecord('handover', 'done'), true)
   assert.equal(opLineNote({ op: 'handover', seq: 3, name: '小文', view: { phase: 'done', done: true, text: '已換班，新視窗接手了' } }).seq, 3, '帶著第幾次送出')
 })
 
-test('換班接手成功的記錄不含交接檔路徑（路徑只進 ui.log）', async () => {
+test('換班接手成功：底部條沒有交接檔路徑；對話記錄有路徑與設備名', async () => {
+  const PATH = 'C:\\Users\\asn西川\\.asn\\handoff\\交接.md'
   const api = {
     partnerOp: async () => ({ id: 'op1' }),
-    partnerOps: async () => ({ ops: [{ id: 'op1', status: 'ok', result: { handoff_path: 'C:\\Users\\asn西川\\.asn\\handoff\\交接.md', handoff_done: true } }] }),
+    partnerOps: async () => ({ ops: [{ id: 'op1', status: 'ok', result: { handoff_path: PATH, handoff_done: true, note_rid: 'rid-1' } }] }),
   }
   await quiet(async () => {
-    const state = { runs: {} }, f = F('H', '小文')
-    const v = await createOpRunner({ api, state, run: (a, fr, op, input, o) => runPartnerOp(a, fr, op, input, { ...o, now: () => 1_000_000, sleep: async () => {} }), setTimer: () => 0, clearTimer: () => {} }).start(f, 'handover', {})
+    const state = { runs: {} }, f = F('H', '小文'), got = []
+    const v = await createOpRunner({ api, state, onRecord: e => got.push(e), run: (a, fr, op, input, o) => runPartnerOp(a, fr, op, input, { ...o, now: () => 1_000_000, sleep: async () => {} }), setTimer: () => 0, clearTimer: () => {} }).start(f, 'handover', {})
     assert.equal(v.phase, 'done')
     const n = opLineNote(runFor(state.runs, f.id))
     assert.equal(n.record, true)
     assert.equal(n.text, '小文：已換班，新視窗接手了')
     assert.doesNotMatch(n.text, /handoff|交接檔|C:\\|\.md/)
+    assert.equal(got.length, 1)
+    assert.equal(Object.values(got[0].text).join(''), `小文：已換班，新視窗接手了。交接檔位置：${PATH}（在 設備）`)
+    assert.equal(got[0].rid, 'rid-1')
   })
 })
 
@@ -128,28 +147,19 @@ test('換班接手成功的記錄不含交接檔路徑（路徑只進 ui.log）'
 const note = (op, phase, text, seq) => opLineNote({ op, seq, name: '小文', view: { phase, done: phase !== 'working', text } })
 const pane = V => V.reactive({ friend: { id: 'M1/p1', node: 'M1', agent: 'p1', nick: '小文', engine: 'claude', status: 'online', partnerId: PID('M1', 'p1') }, log: [], noBar: true, opNote: null })
 
-test('ChatPane：失敗與交接成功各在那位夥伴對話尾端留一次記錄；壓縮成功、進行中不留；換夥伴再換回來不重寫', async () => {
+test('ChatPane：只畫底部條，不自己寫記錄（記錄由操作執行器完成那一刻寫，換夥伴再換回來條上看得到、對話串不多一行）', async () => {
   let props
   const m = mountComponent(ChatPane, V => (props = pane(V)))
   const records = () => (m.emitted('bar-record') ?? []).map(a => a[0])
   try {
     await settle(m)
-    props.opNote = note('handover', 'working', '請前任寫交接中…（第 1 / 3 步）', 1); await settle(m)
-    assert.deepEqual(records(), [], '進行中不留')
     props.opNote = note('handover', 'done', '已換班，新視窗接手了', 1); await settle(m)
-    assert.equal(records().length, 1)
-    assert.deepEqual(records()[0], { friendId: 'M1/p1', text: '小文：已換班，新視窗接手了', tone: 'ok', key: 'op' })
-    props.opNote = note('close', 'done', '已關閉。', 2); await settle(m)
-    assert.equal(records().length, 1, '一般操作成功不留')
     props.opNote = note('restart', 'failed', '沒有成功：那台電腦沒回應', 3); await settle(m)
-    assert.equal(records().length, 2); assert.equal(records()[1].tone, 'fail'); assert.match(records()[1].text, /^小文：沒有成功：那台電腦沒回應，再按一次就會重試$/)
-    // 換到別位夥伴再換回來：同一次的失敗還在、條上再說一次，但不再重寫記錄
+    assert.equal(m.find('.typing .bar-text')?.textContent.includes('沒有成功'), true, '條上看得到')
     const back = props.friend
     props.friend = { ...back, id: 'M1/p2', agent: 'p2', nick: '小武', partnerId: PID('M1', 'p2') }; props.opNote = null; await settle(m)
     props.friend = back; props.opNote = note('restart', 'failed', '沒有成功：那台電腦沒回應', 3); await settle(m)
     assert.equal(m.find('.typing .bar-text')?.textContent.includes('沒有成功'), true, '條上又看得到那一行')
-    assert.equal(records().length, 2, '同一次送出的結果不重寫')
-    props.opNote = note('restart', 'failed', '沒有成功：那台電腦沒回應', 4); await settle(m)
-    assert.equal(records().length, 3, '再按一次又失敗，是新的一次，照留')
+    assert.deepEqual(records(), [], '窗格不寫記錄')
   } finally { m.unmount() }
 })

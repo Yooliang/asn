@@ -15,7 +15,7 @@ const TOAST_W: f64 = 270.0;
 const TOAST_H: f64 = 96.0;
 const TOAST_GAP: f64 = 8.0;
 const TOAST_MAX: usize = 3;
-const TOAST_MS: u64 = 5500;
+const TOAST_MS: u64 = 4000;
 /// 安裝並登入的常駐進度小窗（#650 E1）
 const PROG_W: f64 = 360.0;
 const PROG_H: f64 = 208.0;

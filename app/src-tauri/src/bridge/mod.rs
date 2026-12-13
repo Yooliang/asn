@@ -22,6 +22,8 @@ pub mod alert_key;
 pub mod login_alert;
 pub mod wait_alert;
 pub mod mail;
+#[path = "../vendors/claude/claude_mail.rs"]
+mod claude_mail;
 pub mod mail_id;
 pub mod notice_route;
 pub mod orphans;
@@ -242,7 +244,7 @@ pub struct Status {
     pub remote_input: bool,
     /// 設定：沒指定收件人的信交給哪個視窗（空＝交給本人）
     pub unaddressed_to: String,
-    /// 名單上傳已連續失敗滿 3 分鐘（主畫面上方的橫幅依這個顯示；成功一次就回 false）。橋沒在跑＝false
+    /// 名單上傳已連續失敗滿 5 分鐘（主畫面上方的橫幅依這個顯示；成功一次就回 false）。橋沒在跑＝false
     pub roster_fail: bool,
     /// 按了「重試」、重傳還在進行中（橫幅上的按鈕變灰寫「重試中…」）
     pub roster_retrying: bool,

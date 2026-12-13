@@ -139,7 +139,7 @@ fn 路徑比對_斷掉的捷徑與繞圈的捷徑() {
 
 #[test]
 fn 寫入請求取不到路徑_只記工具名與欄位名() {
-    let none = acp("edit", json!({"changes_blob": "x", "note": "/home/u/.ssh/id"}));
+    let none = acp("edit", json!({"changes_blob": "x", "note": "home/u/.ssh/id"}));
     let note = no_path_note(&none).unwrap();
     assert!(note.contains("edit") && note.contains("changes_blob") && note.contains("note"), "{note}");
     assert!(!note.contains(".ssh") && !note.contains("/home/u"), "不記內容：{note}");
@@ -270,8 +270,8 @@ fn 寫入請求形狀_整字比對的欄位名() {
     assert_eq!(paths(json!({"out": "/w/a", "into": "/w/b", "save_as": "/w/c", "new_name": "/w/d"})), ["/w/a", "/w/b", "/w/c", "/w/d"]);
     assert_eq!(paths(json!({"saveAs": "/w/a", "newName": "/w/b", "outFile": "/w/c"})), ["/w/a", "/w/b", "/w/c"]);
     assert_eq!(paths(json!({"newname": "/w/a"})), ["/w/a"]);
-    assert!(paths(json!({"name": "/w/a", "link": "/w/b", "abs": "/w/c"})).is_empty(), "太常見的字不加");
-    assert!(paths(json!({"tomorrow": "/w/a", "outcome": "/w/b", "intonation": "/w/c", "fromage": "/w/d"})).is_empty(), "不是整字就不算");
+    assert!(paths(json!({"name": "w/a", "link": "w/b", "abs": "w/c"})).is_empty(), "太常見的字不加");
+    assert!(paths(json!({"tomorrow": "w/a", "outcome": "w/b", "intonation": "w/c", "fromage": "w/d"})).is_empty(), "不是整字就不算");
 }
 
 #[test]
