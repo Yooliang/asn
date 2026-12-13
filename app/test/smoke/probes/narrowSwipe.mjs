@@ -1,6 +1,6 @@
 // 冒煙探測「電腦窄版左右滑動檢查」（probe.narrowSwipe，#3248 S2）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 // 真的瀏覽器走一遍（寬 500 的窄視窗、有記住的對話分頁）：
-//   先用假的觸控事件拖一小段：目前這頁（分頁列下面的內容）跟著手指走、上方的分頁列不動，退回原位放開不換分頁；
+//   先用假的觸控事件拖一小段：四頁並排軌道跟著手指走、隔壁的對話頁從右邊露出來、上方的分頁列不動，退回原位放開彈回不換分頁；
 //   再用偵錯協定送真的觸控（手指從按下、分十步滑、到放開）：名單欄往左滑換到「對話」＝直接進最後那一則、往右滑回名單、第一個再往右不換、垂直滑不換、從左邊緣 24px 內起手不換；
 //   從名單點夥伴進對話（分頁亮「對話」）後在對話欄往左滑：回到名單並換到「對話」的下一個大分頁（和點上方分頁列同一條，瀏覽記錄也退乾淨）。
 // 大分頁的順序從上方分頁列的 DOM 順序讀（LINE 外觀順序不同），不寫死。
@@ -54,12 +54,16 @@ export const narrowSwipeProbeSource = () => `(async () => {
   await sleep(60);
   if (!shell.classList.contains('nsw-drag')) return { ok: false, why: '拖動中整個外殼沒有 nsw-drag（目前這頁不會跟著手指）' };
   if (!prevented) return { ok: false, why: '鎖定水平之後沒有攔掉瀏覽器預設的捲動' };
-  const moved = tx(body);
-  if (!(moved < -30 && moved > -50)) return { ok: false, why: '拖了 40px，目前這頁的位移應約 -40，實際 ' + moved };
+  const moved = tx(list().querySelector('.nsw-pager'));
+  if (!(moved < -30 && moved > -50)) return { ok: false, why: '拖了 40px，並排軌道的位移應約 -40，實際 ' + moved };
+  const peek = document.querySelector('.chat-area').getBoundingClientRect();
+  if (!(peek.left < W - 10 && peek.left > W - 90)) return { ok: false, why: '拖動時隔壁的對話頁沒有從右邊露出來，左緣 ' + peek.left + '／視窗寬 ' + W };
+  const slots = [...document.querySelectorAll('.nsw-pg')].map(el => el.getAttribute('data-page'));
+  if (slots.join() !== order.join()) return { ok: false, why: '並排四格順序不對：' + slots.join() };
   if (getComputedStyle(bar).transform !== 'none') return { ok: false, why: '上方的分頁列也跟著動了：' + getComputedStyle(bar).transform };
   el.dispatchEvent(mk('touchmove', el, 300, y)); await sleep(30);
   el.dispatchEvent(mk('touchend', el, 300, y));
-  if (!await until(() => !shell.classList.contains('nsw-drag') && Math.abs(tx(body)) < 0.5, 20)) return { ok: false, why: '放開沒拖夠之後，目前這頁沒有回到原位：' + tx(body) };
+  if (!await until(() => !shell.classList.contains('nsw-drag') && Math.abs(tx(list().querySelector('.nsw-pager'))) < 0.5, 20)) return { ok: false, why: '放開沒拖夠之後，軌道沒有彈回原位：' + tx(list().querySelector('.nsw-pager')) };
   if (topKey() !== order[0]) return { ok: false, why: '沒拖夠不該換分頁：' + order[0] + ' → ' + topKey() };
 
   // 二、真的觸控（偵錯協定）：往左滑換到「對話」＝直接進最後那一則、往右滑回「夥伴」

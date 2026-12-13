@@ -14,9 +14,9 @@ export const lineDeskProbeSource = mode => `(async () => {
   // 窄視窗一開始停在對話，先按標題列的返回鈕
   const narrow = ${JSON.stringify(mode)} === 'narrow';
   const back = [...document.querySelectorAll('.mbar-back, .chat-area .m-chathead .m-back')].find(vis);
-  if (back) await real({ click: at(back) });
+  if (back) { await real({ click: at(back) }); await sleep(600) }
   if (vis(document.querySelector('.rail'))) return { ok: false, why: '還有左邊的設備頁籤欄' };
-  const me = document.querySelector(narrow ? '.list-pane > .m-head' : '.list-pane > .me'), search = document.querySelector('.content .search');
+  const me = document.querySelector(narrow ? '.nsw-pg[data-page="partners"] .m-head' : '.list-pane > .me'), search = document.querySelector(narrow ? '.nsw-pg[data-page="partners"] .search' : '.content .search');
   if (!vis(me) || !vis(search)) return { ok: false, why: '找不到自己的卡片或搜尋框' };
   if (R(me).bottom > R(search).top + 1) return { ok: false, why: '自己的卡片要在名單最上面' };
   if (narrow) {

@@ -60,7 +60,7 @@ export const phoneShellProbeSource = () => `(async () => {
   row().click();
   if (!await until(() => only() === 'chat')) return { ok: false, why: '點夥伴後沒有切到對話欄：' + shell().className };
   if (!await goList()) return { ok: false, why: '從對話頁按返回後沒有回名單' };
-  const plus = () => [...document.querySelectorAll('.list-pane > .m-head .m-plus-wrap > button')].find(shown);
+  const plus = () => [...document.querySelectorAll('.nsw-pg[data-page="partners"] .m-head .m-plus-wrap > button')].find(shown);
   if (!await until(() => !!plus())) return { ok: false, why: '名單沒有新增鈕' };
   plus().click();
   const add = () => [...document.querySelectorAll('.m-plus-menu [role="menuitem"]')].find(b => b.textContent.includes('開新夥伴'));
