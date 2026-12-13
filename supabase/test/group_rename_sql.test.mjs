@@ -26,7 +26,7 @@ const T1 = 'aaaaaaaa-0000-0000-0000-000000000001', T2 = 'aaaaaaaa-0000-0000-0000
 const N1 = 'phn7a1', N2 = 'qqq3c4'
 const sha = s => crypto.createHash('sha256').update(s).digest('hex')
 
-async function boot() {
+async function boot(upTo = F) {
   const db = track(new PGlite())
   await db.exec(`create role service_role; create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key, email text, created_at timestamptz default now());
@@ -37,7 +37,7 @@ async function boot() {
     create schema cron; create table cron.job(jobid serial, jobname text, schedule text, command text);
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
     create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`)
-  for (const f of files.filter(f => f <= F)) await db.exec(read(f).replace(/create extension if not exists \w+[^;]*;/g, ''))
+  for (const f of files.filter(f => f <= upTo)) await db.exec(read(f).replace(/create extension if not exists \w+[^;]*;/g, ''))
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者'), ('${T2}', '${U2}', '財務員');
@@ -102,6 +102,47 @@ test('#2988 實跑：不合格的名字不收；同名重按不寫訊息', { ski
   assert.equal(same.bell_topics, undefined)
   assert.deepEqual(await said(db, room), before)
   assert.equal((await rename(db, room, '長'.repeat(60))).ok, true)
+})
+
+const CHECK = '20261214900000_group_name_check.sql'
+const makers = db => {
+  const agent = { p_src_node: N1, p_src_agent: '財務', p_seed: 0, p_extra: [`${N1}~財務`] }
+  return room => [
+    ['建立', name => rpc(db, 'asn_relay_group_create', { ...mine, p_name: name, p_ai: [] })],
+    ['升級', name => rpc(db, 'asn_relay_group_upgrade', { ...mine, ...agent, p_name: name })],
+    ['改名', name => rename(db, room, name)],
+  ]
+}
+async function checked(upTo) {
+  const db = await boot(upTo)
+  const room = await twoPeople(db)
+  await db.exec(`insert into relay.roster(node, name, engine) values ('${N1}', '財務', 'claude')`)
+  return { db, ways: makers(db)(room) }
+}
+const BREAKS = [0x0a, 0x85, 0x9f, 0x2028, 0x2029].map(c => `上${String.fromCodePoint(c)}下`)
+
+test('#2988 實跑：換行與控制字元的名稱，建立、升級、改名都退；表情照字數算', { skip }, async () => {
+  const { db, ways } = await checked(CHECK)
+  const count = async () => (await rows(db, 'select count(*)::int n from relay.rooms'))[0].n
+  const before = await count()
+  for (const [label, make] of ways) {
+    for (const bad of [...BREAKS, '🎉'.repeat(61)]) assert.equal((await make(bad)).error, 'bad_request', `${label} ${JSON.stringify(bad)}`)
+  }
+  assert.equal(await count(), before)
+  for (const [label, make] of ways) {
+    const res = await make('🎉'.repeat(60))
+    assert.equal(res.error, undefined, `${label} ${JSON.stringify(res)}`)
+  }
+  const unnamed = await ways[1][1](null)
+  assert.equal(unnamed.error, undefined, JSON.stringify(unnamed))
+})
+
+test('#2988 實跑：回復檔退回原本的檢查並拿掉輔助函式', { skip }, async () => {
+  const { db, ways } = await checked(CHECK)
+  await db.exec(read(`../rollback/${CHECK.replace('.sql', '_down.sql')}`))
+  for (const [label, make] of ways) assert.equal((await make('上\u2028下')).error, undefined, label)
+  const [{ n }] = await rows(db, "select count(*)::int n from pg_proc where proname = 'group_name_has_break'")
+  assert.equal(n, 0)
 })
 
 test('#2988 實跑：匿名與登入角色不能直接叫這支函式', { skip }, async () => {

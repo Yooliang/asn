@@ -148,7 +148,7 @@ impl Known {
         }
     }
 
-    /// 先前暫時讀不到的存檔讀成了：記憶體裡沒有的列接回來（這段時間看到的以記憶體為準）
+    /// 先前暫時讀不到的存檔讀成了：記憶體裡沒有的列接回來（這段時間看到的以記憶體為準；同一位現名沒變就用存檔裡的轉換名，最後合規名記憶體沒有就補上）
     fn absorb(&mut self, old: Known) {
         self.disk = old.disk;
         self.boot_ms = self.boot_ms.or(old.boot_ms);
@@ -158,8 +158,22 @@ impl Known {
             }
         }
         for (id, row) in old.rows {
-            if !self.archived.contains(&id) {
-                self.rows.entry(id).or_insert(row);
+            if self.archived.contains(&id) {
+                continue;
+            }
+            match self.rows.get_mut(&id) {
+                None => {
+                    self.rows.insert(id, row);
+                }
+                Some(mine) => {
+                    if mine.good.is_none() {
+                        mine.good = row.good;
+                    }
+                    if mine.shown == row.shown && row.alias.is_some() && mine.alias != row.alias {
+                        mine.alias = row.alias;
+                        self.dirty = true;
+                    }
+                }
             }
         }
         for (id, facts) in old.facts {
@@ -416,6 +430,8 @@ pub(crate) fn test_id(tag: &str) -> PartnerId {
 mod alias;
 #[cfg(test)]
 mod alias_tests;
+#[cfg(test)]
+mod absorb_alias_tests;
 #[cfg(test)]
 mod archived_tests;
 

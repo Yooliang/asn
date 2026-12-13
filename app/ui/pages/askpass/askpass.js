@@ -4,13 +4,14 @@ import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { askpassApi } from '../../lib/core/tauri.mjs'
 import { viewModel, countdownText, parseId } from '../../lib/notice/askpass-dialog.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
+import { UI_KIT } from '../../lib/core/ui-kit.mjs'
 // 這個視窗的 [ASN] 記錄也寫進 ui.log（#2106 ⑥），行裡帶視窗名
 installUiLog({ source: 'askpass' })
 
 const { createApp, ref, computed, onMounted, onBeforeUnmount, nextTick } = Vue
 const id = parseId(location.search)
 
-createApp({
+const app = createApp({
   setup() {
     const vm = ref(null)
     const err = ref('')
@@ -46,5 +47,7 @@ createApp({
     document.addEventListener('keydown', e => { if (e.key === 'Escape') cancel() })
     return { vm, err, secret, done, box, left, ok, cancel }
   },
-}).mount('#app')
+})
+for (const [name, comp] of Object.entries(UI_KIT)) app.component(name, comp)
+app.mount('#app')
 blockContextMenu(document)

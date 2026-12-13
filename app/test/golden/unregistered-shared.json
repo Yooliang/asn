@@ -151,9 +151,6 @@
     "app/ui/lib/partner/display-only.mjs": [
       "isDisplayOnly"
     ],
-    "app/ui/lib/partner/partner-name.mjs": [
-      "PARTNER_NAME_MAX"
-    ],
     "app/ui/lib/photo/photo.mjs": [
       "normalizePhotos",
       "photoExpired"

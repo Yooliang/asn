@@ -1,9 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CLAIM_TEXT, CLAIM_PLATFORM, CLOUD_NAME_PREFIX, CODE_LEN, backKey, cleanBind, cloudNameOf, claimCodeOf, codeOfText, createCloudClaim, emptyBoxes, putChars, readPeek, requestAgeMin, claimTargetOf, typedOf } from '../../ui/lib/account/cloud-claim.mjs'
+import { CLAIM_TEXT, CLAIM_PLATFORM, CLOUD_SKILL_URL,CLOUD_NAME_PREFIX, CODE_LEN, backKey, cleanBind, cloudNameOf, claimCodeOf, codeOfText, createCloudClaim, emptyBoxes, putChars, readPeek, requestAgeMin, claimTargetOf, typedOf } from '../../ui/lib/account/cloud-claim.mjs'
 import { CLOUD_TEXT } from '../../ui/lib/mobile/mobile-cloud.mjs'
 import { AsnCloudClaim } from '../../ui/parts/cloud-claim.mjs'
+import { RELAY_URL } from '../../../site/public/link/config.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -46,7 +47,8 @@ test('#3521 設備碼格子：一格一格打會自動跳下一格，退格先�
 test('#3521 從帳號卡的「配對」打開：貼滿 8 碼只查不加入，按「加入」才配對到那個帳號', async () => {
   const api = fakeApi()
   const done = []
-  const f = createCloudClaim({ api, onDone: r => done.push(r), nameOf: v => `${CLOUD_NAME_PREFIX[v]}-7K2Q` })
+  const notes = []
+  const f = createCloudClaim({ api, onDone: r => done.push(r), notify: (...a) => notes.push(a), nameOf: v => `${CLOUD_NAME_PREFIX[v]}-7K2Q` })
   f.show({ vendor: 'claude', account: ' Me@Example.test ' })
   assert.deepEqual(f.state.bind, BIND)
   assert.match(CLAIM_TEXT.lead(f.state.bind.account), /「me@example\.test」/)
@@ -57,10 +59,8 @@ test('#3521 從帳號卡的「配對」打開：貼滿 8 碼只查不加入，�
   assert.equal(f.state.req.label, '小真')
   await f.join()
   assert.deepEqual(api.calls, [['peek', 'ABCD-2345'], ['peek', 'ABCD-2345'], ['claim', 'ABCD-2345', 'Claude 雲端-7K2Q', BIND]], '加入前再查一次，確認還是同一筆')
-  assert.equal(f.state.stage, 'done')
-  assert.match(f.state.done, /已把「Claude 雲端-7K2Q」配對到「me@example\.test」/)
+  assert.deepEqual(notes, [['ok', '已配對']])
   assert.equal(done.length, 1)
-  f.hide()
   assert.equal(f.state.bind, null)
   assert.equal(f.state.open, false)
 })
@@ -123,13 +123,14 @@ test('#3521 配對失敗會說原因、改一格再填滿就再試；配對中�
   let fail = true
   let release
   const api = { peek: async () => ({ kind: 'cloud', name: '小真', age_s: 0 }), claim: async () => { if (fail) throw new Error('節點已達上限'); await new Promise(r => { release = r }); return { id: 'x', name: '小真' } } }
-  const f = createCloudClaim({ api })
+  const f = createCloudClaim({ api, notify: () => {} })
   f.show(BIND)
   f.input(0, 'ABCD2345')
   await flush()
   await f.join()
   await flush()
   assert.equal(f.state.stage, 'code')
+  assert.equal(f.state.open, true, '失敗不關框')
   assert.equal(f.state.msg, '節點已達上限')
   fail = false
   f.input(7, '6')
@@ -142,7 +143,7 @@ test('#3521 配對失敗會說原因、改一格再填滿就再試；配對中�
   assert.equal(f.state.open, true)
   release()
   await flush()
-  assert.equal(f.state.stage, 'done')
+  assert.equal(f.state.open, false, '成功後自己關掉')
   assert.deepEqual(readPeek({ kind: 'x', age_s: -5 }), { cloud: false, label: '', ageS: null })
 })
 
@@ -151,6 +152,7 @@ test('#3521 配對視窗：電腦開對話框，手機開底部抽屜，兩邊�
     const m = mountComponent(AsnCloudClaim, Vue => {
       const flow = createCloudClaim({ api: fakeApi(), reactive: Vue.reactive })
       flow.show(BIND)
+      flow.next()
       return { flow, layout }
     })
     try {
@@ -170,11 +172,13 @@ test('#3521 配對視窗：電腦開對話框，手機開底部抽屜，兩邊�
   }
 })
 
-test('#3521 在格子裡貼上整組設備碼先出現確認畫面，按「加入」才配對完成，畫面寫已配對到哪個帳號', async () => {
+test('#3521 在格子裡貼上整組設備碼先出現確認畫面，按「完成」才配對完成，關框並提示已配對', async () => {
   const api = fakeApi()
+  const notes = []
   const m = mountComponent(AsnCloudClaim, Vue => {
-    const flow = createCloudClaim({ api, reactive: Vue.reactive })
+    const flow = createCloudClaim({ api, reactive: Vue.reactive, notify: (...a) => notes.push(a) })
     flow.show(BIND)
+    flow.next()
     return { flow, layout: 'split' }
   })
   try {
@@ -195,7 +199,8 @@ test('#3521 在格子裡貼上整組設備碼先出現確認畫面，按「加�
     await flush(m, 8)
     assert.deepEqual(api.calls.map(c => c[0]), ['peek', 'peek', 'claim'])
     assert.match(api.calls[2][2], /^Claude 雲端-[A-HJ-NP-Z2-9]{4}$/)
-    assert.match(m.document.querySelector('.cc-body .asn-status.k-ok').textContent, /配對到「me@example\.test」/)
+    assert.ok(!m.document.querySelector('.cc-body'), '成功後框自己關掉')
+    assert.deepEqual(notes, [['ok', '已配對']])
   } finally { m.unmount() }
 })
 
@@ -245,7 +250,8 @@ test('#3521 接線：配對只從帳號卡的雲端欄進來，設備清單不�
   assert.match(rs, /pub async fn cloud_agent_claim\([^)]*label: String, vendor: Option<String>, account: Option<String>\)[\s\S]{0,300}auth\.access_token\(/)
   for (const t of Object.values(CLAIM_TEXT)) {
     const s = typeof t === 'function' ? t('小真', 'me') : t
-    assert.doesNotMatch(String(s).replace('me', ''), /短碼|配對碼|驗證碼|[A-Za-z]{3,}/, s)
+    const shown = t === CLAIM_TEXT.paste ? s.replace(CLOUD_SKILL_URL, '').replace(RELAY_URL, '').replaceAll('ASN', '') : String(s).replace('me', '')
+    assert.doesNotMatch(shown, /短碼|配對碼|驗證碼|[A-Za-z]{3,}/, s)
   }
 })
 
@@ -256,7 +262,7 @@ test('#3521 帳號卡上方固定一格「雲端」：沒配對寫「尚未配�
     const slot = empty.container.querySelector('.asn-acct-devs > .asn-acct-cloud')
     assert.ok(slot, `${layout} 沒有設備也要畫雲端那一格`)
     assert.ok(slot.classList.contains('is-empty'))
-    assert.equal(slot.querySelector('.asn-acct-cloudtag').textContent.trim(), '雲端')
+    assert.equal(slot.querySelector('.asn-acct-cloudtitle').textContent.trim(), '雲端 Duet')
     assert.equal(slot.querySelector('.asn-acct-cloudstate').textContent.trim(), '尚未配對')
     assertNoEl(slot, '.asn-acct-cloudname', '沒配對不寫名字')
     empty.unmount()
@@ -282,7 +288,7 @@ const staleApi = ({ second, claim } = {}) => {
 
 test('#3521 只貼碼沒按「加入」：後台不會多出節點，取消後那組碼不算用掉、可以再貼', async () => {
   const api = fakeApi()
-  const f = createCloudClaim({ api })
+  const f = createCloudClaim({ api, notify: () => {} })
   f.show(BIND)
   f.input(0, 'ABCD2345')
   await flush()
