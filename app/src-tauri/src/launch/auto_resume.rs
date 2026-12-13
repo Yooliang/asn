@@ -484,7 +484,15 @@ pub fn resumed_args(command: &str, profile_args: &[String], session: &str, perm:
             _ => kept.push(a.clone()),
         }
     }
-    let mut out = vec!["--resume".to_string(), session.to_string()];
+    let projects: crate::claude_dirs::Dirs = projects_root.map(Into::into).unwrap_or_else(super::resume_name::projects_root_real);
+    let flag = if super::resume::has_transcript(&projects, session, Some(cwd)) {
+        "--resume"
+    } else {
+        super::resume::move_aside_empty_transcripts(&projects, session, Some(cwd))?;
+        elog!("[接回] 這段對話還沒有對話紀錄，用同一個編號新開：對話 {session}");
+        "--session-id"
+    };
+    let mut out = vec![flag.to_string(), session.to_string()];
     out.extend(super::resume_name::apply_to_args(&kept, &rn));
     out.extend(perm_args_from_argv(perm));
     Ok((out, rn))
@@ -778,3 +786,5 @@ mod alias_name_tests;
 mod log_tests;
 #[cfg(test)]
 mod partner_live_tests;
+#[cfg(test)]
+mod no_record_tests;

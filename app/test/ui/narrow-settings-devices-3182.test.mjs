@@ -32,6 +32,25 @@ test('窄版設備頁：按住把手拖到別台上放開，送出排序', async
   } finally { m.unmount() }
 })
 
+test('窄版設備頁：拖到一半被系統取消（pointercancel）只清拖曳狀態、不送排序；之後正常放開照送（#3294）', async () => {
+  const m = mountStack()
+  try {
+    await settle(m)
+    placeRows(m)
+    const grips = m.findAll('button.m-dv-grip')
+    await m.trigger(grips[0], 'pointerdown')
+    await m.trigger(grips[0], 'pointermove', { clientY: 280 })
+    assert.ok(m.find('li.m-dv-row[data-dev="P"]').classList.contains('drop-after'), '取消前已有落點')
+    await m.trigger(grips[0], 'pointercancel')
+    assert.deepEqual(reorders(m), [], '取消不送排序')
+    assert.ok(!m.find('li.m-dv-row.dragging') && !m.find('li.m-dv-row.drop-after'), '取消後清掉拖曳狀態')
+    await m.trigger(grips[0], 'pointerdown')
+    await m.trigger(grips[0], 'pointermove', { clientY: 280 })
+    await m.trigger(grips[0], 'pointerup')
+    assert.deepEqual(reorders(m), [{ drag: 'W', target: 'P', after: true }], '正常放開照送排序')
+  } finally { m.unmount() }
+})
+
 test('窄版設備頁：沒有移動就放開不送排序', async () => {
   const m = mountStack()
   try {

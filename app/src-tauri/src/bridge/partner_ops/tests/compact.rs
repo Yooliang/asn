@@ -6,7 +6,7 @@ mod abandon; mod calibrate; mod headless_off;
 mod flush;
 mod gauge;
 mod handoff_text;
-mod notice_count; mod shared_with_original; mod chat_note; mod old_closed_mail_3065;
+mod notice_count; mod shared_with_original; mod chat_note; mod old_closed_mail_3065; mod hold_notice;
 
 /// 把 sid-220 的對話紀錄寫進 projects：n 個開窗之後的壓縮標記，另有 1 個開窗之前的
 fn write_compacts(r: &Rig, after: usize) {
@@ -436,7 +436,7 @@ async fn _2705_額度不夠只提醒_不消耗該輪() {
     assert!(wait_for(|| got.lock().unwrap().len() == 1).await, "{:?}", r.log.recent());
     let b = got.lock().unwrap()[0].clone();
     assert_eq!((b["kind"].as_str(), b["reason"].as_str(), b["pct"].as_u64()), (Some("remind_quota"), Some("5 小時"), Some(8)), "{b}");
-    assert!(r.env.told.lock().unwrap().is_empty(), "額度不夠：沒有請視窗寫交接");
+    assert!(r.env.told.lock().unwrap().iter().all(|(_, text)| !text.contains("請把交接寫到")), "額度不夠：沒有請視窗換班");
     // 只提醒不算叫過（round 還是 0），但「這一輪提醒過了」要存下來：ASN 重開後同一輪不會再寄第二封
     assert_eq!(ledger_entry(&file), json!({ "round": 0, "at": NOW, "done": false, "mailed": 2 }));
 }

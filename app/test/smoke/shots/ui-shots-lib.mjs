@@ -58,12 +58,12 @@ export const scenarioGroup = s => `${s.page.split('?')[0]}|${scenarioWidth(s)}|$
 // 種子＝既有情境裡帶 shot 的子集；--only 是名稱片段（逗號分隔，任一符合）
 // 已知「同一份程式碼每次畫面都不同」的情境（量到才加，要寫原因）：預設排除，報告頂端會列出；--include-unstable 才跑
 export const UNSTABLE_SCENARIOS = {
-  'm-photo-back-modern': '頁頭那顆「頭像＋名字」膠囊的左右邊緣整條差約半個像素（結構 0、像素 0.017%，數值每次一樣），同一份程式碼實跑 8 次紅 4 次（run 48970326914、48972119619 等）；#3563 把固定等 1 秒改成等畫面安靜之後才開始出現，原因還在查（疑似探測捏合縮放看大圖後返回的殘留），查出來再移出本表（查因在 #3607）',
+  'm-photo-back-modern': '頁頭那顆「頭像＋名字」膠囊的左右邊緣整條差約半個像素（結構 0、像素 0.017%，數值每次一樣），同一份程式碼實跑 8 次紅 4 次（run 48970326914、48972119619 等）；#3563 把固定等 1 秒改成等畫面安靜之後才開始出現，原因還在查（疑似探測捏合縮放看大圖後返回的殘留），探測結尾已改為等視覺縮放歸零並還原捲動（#3972），待手機畫面比對連跑多次全綠再移出本表（查因在 #3607）',
 }
 export const pageOf = s => s.page.split('?')[0].split('/')[1] ?? ''   // pages/m/m.html -> m
 export const shotScenarios = (all, only = [], { includeUnstable = false, page = '' } = {}) => all.filter(s => s.shot && (!page || pageOf(s) === page) && (includeUnstable || !(s.name in UNSTABLE_SCENARIOS)) && (!only.length || only.some(f => s.name.includes(f))))
-// --limit：照「頁面×寬度×外觀」輪流各取一個，再取第二個…，限量時矩陣也盡量涵蓋；回傳依原順序排列
-export const sampleScenarios = (list, n) => {
+// --limit：照「頁面×寬度×外觀」輪流各取一個，再取第二個…，限量時矩陣也盡量涵蓋；must 是 shots-intended 登記的情境全名，沒被抽到也一律補上、加在 limit 之外（抽到的那批不被擠掉，矩陣涵蓋不變），不在 list 裡的不硬加；回傳依原順序排列
+export const sampleScenarios = (list, n, must = []) => {
   if (!n || n >= list.length) return list
   const groups = new Map()
   for (const s of list) { const k = scenarioGroup(s); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s) }
@@ -73,6 +73,8 @@ export const sampleScenarios = (list, n) => {
     for (const g of groups.values()) { if (round < g.length && picked.size < n) { picked.add(g[round]); any = true } }
     if (!any) break
   }
+  const mustSet = new Set(must)
+  for (const s of list) if (mustSet.has(s.name)) picked.add(s)
   return list.filter(s => picked.has(s))
 }
 // 矩陣：每個「頁面×寬度×外觀」有幾個情境；missing＝要求涵蓋但沒有的項目

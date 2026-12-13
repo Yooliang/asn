@@ -43,30 +43,17 @@ fn 第一次讀清單失敗_列留著_之後恢復就自動接回_夥伴鈕回�
     assert_eq!(svc2.retry_parked(), RetryReport::default(), "沒有暫存的列就什麼都不做");
 }
 
-/// #2578 P1a-1：暫時接不回、屬於現行服務的夥伴列另外列進 `parked`（同名一筆），不併進現有名單；換掉的舊服務留下的列不算
 #[test]
-fn _2578_p1_暫時接不回的服務列進_parked_舊服務的不算() {
-    let (rig, paths) = mux_rig();
+fn _2578_p1_暫時接不回的列不併進監看名單() {
+    let (rig, _) = mux_rig();
     open_partner(&rig);
     let svc2 = partner_restart(&rig);
     *rig.runner.inner.fail_substr.borrow_mut() = Some("list".into());
     svc2.reclaim().unwrap();
     assert_eq!(svc2.waiting_count(), 1, "前提：暫時接不回");
-    // 同一位（代號相同）的再放一列
-    let mut twin = svc2.inner.lock().unwrap().parked[0].clone();
-    twin.id = "99".into();
-    twin.title = "ASN:99 小乙".into();
-    svc2.inner.lock().unwrap().parked.push(twin);
     let o = snap(&svc2).unwrap();
     assert_eq!(o.live, Some((MUX_PID, 1000)), "前提：服務還活著");
     assert!(o.partners.is_empty(), "不併進現有名單：{:?}", o.partners);
-    assert_eq!(o.parked, ["小乙"]);
-    // 服務換成新的：舊服務的列不算
-    std::fs::write(&paths.pid, "4001 1000").unwrap();
-    let o = snap(&svc2).unwrap();
-    assert_eq!(o.live, Some((4001, 1000)), "前提：現行的是新服務");
-    assert_eq!(svc2.inner.lock().unwrap().parked.len(), 2, "前提：舊列還在暫存裡，只是不算");
-    assert!(o.parked.is_empty(), "{:?}", o.parked);
 }
 
 #[test]
@@ -374,7 +361,7 @@ fn 例行標記的接線_只在背景工作_使用者動作不標() {
     let prod = term.split("#[cfg(test)]\nmod tests").next().unwrap();
     assert!(prod.contains("cli_gate::routine(|| terms.partner_screen_view(&id))"), "背景監看讀畫面要標例行");
     assert!(prod.contains("cli_gate::routine(|| w.pane_exit(sock, *pane, Some(nonce)))"), "掃已結束窗格要標例行");
-    assert_eq!(prod.matches("cli_gate::routine(").count(), 2, "例行標記只有這兩處（認領的在 term_reclaim.rs）");
+    assert_eq!(prod.matches("cli_gate::routine(").count(), 3, "例行標記只有這三處：監看、掃已結束窗格、開窗逾時的唯讀判斷（term/peek.rs）（認領的在 term_reclaim.rs）");
     // 背景讀畫面被略過：要告訴排程（schedule.skipped，不算讀失敗、不退避）然後 continue，不能往下當成讀到或讀失敗
     let after = prod.split("cli_gate::routine(|| terms.partner_screen_view(&id))").nth(1).unwrap();
     let skip_block = after.split("\n                }\n").next().unwrap();

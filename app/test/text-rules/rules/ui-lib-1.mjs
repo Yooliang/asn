@@ -243,6 +243,11 @@ export default {
   'app/ui/lib/roster/roster.mjs': [
     { op: 'match', pat: /entryKind: typeof a\.kind === 'string'/, why: '主控台查詢請求帶明確欄位（引擎、名字、條目種類、選填 pid），不從顯示名解析', from: 'partner-launch-ui.test.mjs:103', msg: '名單要把條目自己的 kind 帶進好友物件' },
   ],
+  'app/ui/lib/roster/narrow-chat-view.mjs': [
+    { op: 'has', pat: 'headTone(friend.status, friend)', why: '守門：ChatPane 用僅顯示判斷禁用輸入與傳送；core 的 #fail 走白話轉換；標題列檢視模型頁首色調傳好友', from: 'display-only.test.mjs:70' },
+    { op: 'match', pat: /rootClass: \{ 'is-busy': tone === 'busy',/, why: '接線守門：手機版傳 hide-busy-warn、標題列掛 is-busy、樣式存在；共用元件用 warnKind 且預設不隱藏', from: 'head-tone.test.mjs:47', lf: true },
+    { op: 'match', pat: /rootClass: \{ 'is-busy': tone === 'busy', 'is-offline': !room && tone === 'offline', 'm-plate-head': true \}/, why: '接線：名牌點了開「⋯」選單（沒有項目時不能按）；看終端切的是對話窗格裡同一顆切換', from: 'mobile-plate.test.mjs:32', lf: true },
+  ],
   'app/ui/lib/settings/profile-fields.mjs': [
     { op: 'match', pat: /api\.setAccountName/, why: '名字（帳號層）走後台 account_name，所有設備共用', from: 'ai-wake-limit.test.mjs:28', lf: true },
   ],
@@ -324,10 +329,6 @@ export default {
     { op: 'match', pat: /<asn-profile-panel [^>]*:layout="profileLayout"/, why: '版面接線（電腦殼）：真的掛載設定頁的「個人」頁，順序是登入狀態、大頭貼、正在聽的歌、登出；元件走 ATTRS_DESKTOP.layout（split）', from: 'profile-panel.test.mjs:191', lf: true },
     { op: 'notMatch', pat: /av-set|np-set|選擇圖片|正在聽的歌/, why: '殼的模板不再自己畫「個人」頁：電腦沒有 av-set／np-set，手機沒有 m-card-av／m-logout／換大頭貼；字只在元件裡', from: 'profile-panel.test.mjs:299', lf: true },
     { op: 'notMatch', pat: /dv-install dv-relogin/, why: '接線：電腦版指令清單補了兩個註冊（指令本身沒改）；畫面只在 Claude 區、有入口時出現；文字是人話', from: 'relogin-flow.test.mjs:139', lf: true },
-    { op: 'match', pat: /:checked="st\.bridge\.remoteInput" :disabled="st\.bridge\.busy" @change="act\('bridge-remote-input', \$event\.target\.checked\)" aria-label="允許遠端在這台打字"/, why: '設定頁：有「允許遠端在這台打字」勾選，說明寫清楚對話底部的提示與關掉的效果，沒有內部名詞', from: 'remote-input-switch.test.mjs:14', lf: true },
-    { op: 'match', pat: /<span>允許遠端在這台打字<\/span>/, why: '設定頁：有「允許遠端在這台打字」勾選，說明寫清楚對話底部的提示與關掉的效果，沒有內部名詞', from: 'remote-input-switch.test.mjs:15', lf: true },
-    { op: 'match', pat: /關掉後，別台就不能在這台打字，看畫面不受影響/, why: '設定頁：有「允許遠端在這台打字」勾選，說明寫清楚對話底部的提示與關掉的效果，沒有內部名詞', from: 'remote-input-switch.test.mjs:16', lf: true },
-    { op: 'match', pat: /對話底部會顯示誰在遠端操控，你在這台打開那位夥伴的「終端」就能結束/, why: '設定頁：有「允許遠端在這台打字」勾選，說明寫清楚對話底部的提示與關掉的效果，沒有內部名詞', from: 'remote-input-switch.test.mjs:17', lf: true },
     { op: 'notMatch', pat: /紅條會顯示誰在打字|你隨時可以按「結束」/, why: '設定頁：頂端紅條與它的「結束」鈕拿掉了，說明不能再提', from: 'remote-input-switch.test.mjs:17', lf: true },
     { op: 'notMatch', pat: /inputNoAsk|known-input-no-ask|inputFirstAsk/, why: '設定頁：舊的「這台要在這裡打字時，不用每次問我」整段拿掉', from: 'remote-input-switch.test.mjs:22', lf: true },
     { op: 'match', pat: /:checked="st\.bridge\.screenWatch"/, why: '設定頁有開關，改了會送到後端；後端沒回報時當作開', from: 'screen-watch-setting.test.mjs:13', lf: true },

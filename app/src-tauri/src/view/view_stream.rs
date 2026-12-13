@@ -49,9 +49,6 @@ pub enum End {
     HeldPrompt,
 }
 
-/// 這台關著「允許遠端在這台打字」：別台要打字馬上被拒，D 端看到一句清楚的話（#1745）
-pub const INPUT_OFF: &str = "input_off";
-
 /// 窗格停在外來訊息的確認框而結束時，回報後台的原因（舊後台不認得就改回 failed，見 lib.rs）
 pub const HELD_PROMPT: &str = "held_prompt";
 
@@ -308,9 +305,6 @@ pub enum Refused {
     Bad(String),
     /// 看的那台是移動設備，而本機關著「允許移動設備查看終端」：呼叫端用 [`MOBILE_OFF`] 這個原因回報，D 才看得到一句清楚的話
     MobileOff,
-    /// 要的是打字，而本機關著「允許遠端在這台打字」（#1745）：驗章與金鑰比對都過了才算這個，呼叫端用 [`INPUT_OFF`] 回報。
-    /// 金鑰對不上、驗章失敗的請求照舊用自己的原因被拒，不會被這個蓋掉
-    InputOff,
 }
 
 /// 本機不允許移動設備查看時，拒絕的結束原因（後台 term_view_stop 的固定原因之一，D 端顯示一句清楚的話）
@@ -334,14 +328,7 @@ pub fn viewer_is_mobile(registered: Option<&serde_json::Value>, reported: Option
 
 /// T 收到一筆請求：D 的公鑰先和本機記住的比（TOFU），對不上就拒絕；再用那把公鑰驗章，全部驗過才接受。
 /// **這裡不寫檔：** 第一次看到的公鑰由呼叫端在驗章通過之後才記住
-#[cfg(test)]
 pub fn accept_request(row: &serde_json::Value, me_node: &str, known: &crate::device_id::KnownPeers, key: &crate::device_id::DeviceKey, now_s: i64, allow_mobile: bool) -> Result<Accepted, Refused> {
-    accept_request_with(row, me_node, known, key, now_s, allow_mobile, true)
-}
-
-/// 同 [`accept_request`]，另外帶本機「允許遠端在這台打字」的現在值（#1745）：關著時，要打字的請求在公鑰比對與驗章都通過之後才拒絕
-/// （[`Refused::InputOff`]）；金鑰變了或驗章失敗的，照舊用自己的原因拒絕
-pub fn accept_request_with(row: &serde_json::Value, me_node: &str, known: &crate::device_id::KnownPeers, key: &crate::device_id::DeviceKey, now_s: i64, allow_mobile: bool, allow_input: bool) -> Result<Accepted, Refused> {
     let bad = || Refused::Bad("後台回的資料不對".into());
     let get = |k: &str| row.get(k).and_then(serde_json::Value::as_str).ok_or_else(bad);
     let s = Session {
@@ -369,9 +356,6 @@ pub fn accept_request_with(row: &serde_json::Value, me_node: &str, known: &crate
         return Err(Refused::KeyChanged { node: s.d_node.clone(), sign_pub: from_pub });
     }
     let (t_eph, t_sig, session_key) = crate::view_handshake::t_accept(&from_pub, key, &s, get("d_eph_pub")?, get("d_sig")?, now_s).map_err(Refused::Bad)?;
-    if s.scope == crate::view_handshake::Scope::Input && !allow_input {
-        return Err(Refused::InputOff);
-    }
     let from_name = row.get("from_name").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
     Ok(Accepted { session: s, t_eph, t_sig, key: session_key, from_name, from_pub, tofu, mobile })
 }

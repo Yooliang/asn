@@ -34,7 +34,7 @@ test('#3497 甲還原驗證二：已知差異修好卻還留在清單會紅，�
 test('#3497 甲：390 情境兩邊都接上同一份結構擷取，手機對話、手機「＋」、窄版對話、窄版「＋」都在', () => {
   const probe = fs.readFileSync(new URL('../smoke/probes/width390.mjs', import.meta.url), 'utf8')
   for (const kind of ['phone-chat', 'phone-plus']) assert.ok(probe.includes(`width390: '${kind}'`), kind)
-  assert.ok(probe.includes("['chat', 'plus', 'roster', 'settings', 'inner'].includes(kind)"))
+  assert.ok(probe.includes("['chat', 'plus', 'roster', 'settings', 'inner', 'account', 'device', 'notice', 'swipe'].includes(kind)"))
   assert.ok(probe.includes('STRUCTURE_JS'))
   for (const sel of ['.m-tabs', '.m-chathead', '.m-plus-wrap > button', '.m-plus-menu button']) assert.ok(STRUCTURE_JS.includes(sel), sel)
 })
@@ -117,13 +117,22 @@ test('#3497 乙：390 情境手機名單／設定／內頁與窄版三頁都接�
     'm-390-settings': 'phone-settings',
     'list-390-roster': 'roster',
     'list-390-chat': 'chat',
+    'list-390-chat-ops': 'chat-ops',
     'list-390-settings': 'settings',
     'list-390-inner': 'inner',
     'list-390-notice': 'notice',
     'list-390-plus': 'plus',
+    'list-390-swipe': 'swipe',
+    'm-390-account': 'phone-account',
+    'm-390-device': 'phone-device',
+    'm-390-notice': 'phone-notice',
+    'm-390-swipe': 'phone-swipe',
+    'list-390-account': 'account',
+    'list-390-device': 'device',
   }
   for (const [prefix, kind] of Object.entries(wiring)) {
-    const rows = width390.scenarios.filter(s => s.name.startsWith(`${prefix}-`))
+    const scenarioNames = new Set(['aero', 'modern', 'line'].map(label => `${prefix}-${label}`))
+    const rows = width390.scenarios.filter(scenario => scenarioNames.has(scenario.name))
     assert.equal(rows.length, 3, prefix)
     for (const row of rows) assert.equal(row.probe?.width390, kind, row.name)
   }
@@ -132,7 +141,7 @@ test('#3497 乙：390 情境手機名單／設定／內頁與窄版三頁都接�
     "if (kind === 'phone-chat')",
     "if (kind === 'phone-plus')",
     "if (kind === 'phone-settings')",
-    "['chat', 'plus', 'roster', 'settings', 'inner'].includes(kind)",
+    "['chat', 'plus', 'roster', 'settings', 'inner', 'account', 'device', 'notice', 'swipe'].includes(kind)",
     "structureWhy('chat', expected.chat[skinKey].phone)",
     "structureWhy('roster', expected.roster[skinKey].phone)",
     "structureWhy('plus', expected.plus[skinKey].phone)",
@@ -144,6 +153,47 @@ test('#3497 乙：390 情境手機名單／設定／內頁與窄版三頁都接�
     assert.equal(program.split(call).length - 1, 2, call)
   }
   for (const sel of ['.m-set-list .m-row-btn', '.m-guide-entry .m-row-btn', '.nf-host .nf-body']) assert.ok(STRUCTURE_JS.includes(sel), sel)
-  assert.ok(STRUCTURE_JS.includes("page === 'inner' ? '.m-fourth .m-head, .nf-host .m-head'"), '內頁頁頭要限定內頁，不能抓到別頁頁頭')
+  assert.ok(STRUCTURE_JS.includes("['inner', 'account', 'device'].includes(page) ? '.m-fourth .m-head, .nf-host .m-head'"), '內頁頁頭要限定內頁，不能抓到別頁頁頭')
   assert.ok(program.includes("await until(() => !structureWhy('inner', expected.inner[skinKey].phone), 30)"), '手機內頁要等結構到位再量')
+})
+
+test('#3498 第 4 步：390 探測原始碼每種 kind 都解析得過，少一個大括號就紅', () => {
+  const kinds = [...new Set(width390.scenarios.map(s => s.probe?.width390).filter(Boolean))]
+  assert.ok(kinds.includes('chat-ops') && kinds.includes('roster') && kinds.includes('chat'))
+  for (const kind of kinds) assert.doesNotThrow(() => new Function(`return ${width390.source({ width390: kind })}`), kind)
+})
+
+test('#3497 丙：帳號、設備詳情、通知、左右滑三套外觀都有手機與窄版期望結構，差異清單仍一致', () => {
+  for (const page of ['account', 'device', 'notice']) {
+    assert.deepEqual(Object.keys(EXPECTED_STRUCTURE[page]), ['aero', 'modern', 'line'], page)
+    for (const sides of Object.values(EXPECTED_STRUCTURE[page])) {
+      assert.deepEqual(Object.keys(sides.phone), ['tabs', 'head', 'blocks'], page)
+      assert.deepEqual(sides.phone, sides.narrow, page)
+    }
+  }
+  assert.deepEqual(Object.keys(EXPECTED_STRUCTURE.swipe), ['aero', 'modern', 'line'])
+  for (const sides of Object.values(EXPECTED_STRUCTURE.swipe)) assert.deepEqual(sides.phone, sides.narrow)
+  assert.deepEqual(EXPECTED_STRUCTURE.swipe.aero.phone.swipe.pages, ['夥伴', '對話', '設定', '通知'])
+  assert.deepEqual(knownDiffProblems(), [])
+})
+
+test('#3497 丙還原驗證：四項任一邊多一處沒登記差異會紅，修好留清單也會紅', () => {
+  const changed = clone(EXPECTED_STRUCTURE)
+  changed.account.modern.narrow.blocks = []
+  assert.ok(knownDiffProblems(changed).some(p => p.includes('account/modern/blocks')))
+  const changed2 = clone(EXPECTED_STRUCTURE)
+  changed2.swipe.line.narrow.swipe.pager = '沒拖動'
+  assert.ok(knownDiffProblems(changed2).some(p => p.includes('swipe/line/swipe')))
+  for (const page of ['device', 'notice']) {
+    const c = clone(EXPECTED_STRUCTURE)
+    c[page].aero.narrow.blocks = []
+    assert.ok(knownDiffProblems(c).some(p => p.includes(page + '/aero/blocks')), page)
+  }
+  const probe = fs.readFileSync(new URL('../smoke/probes/width390.mjs', import.meta.url), 'utf8')
+  for (const branch of ["kind === 'phone-account'", "kind === 'phone-device'", "kind === 'phone-notice'", "kind === 'phone-swipe'"]) assert.ok(probe.includes(branch), branch)
+  const base = { store_load: { values: { me: '{}' } } }
+  const t = width390.table({ probe: { width390: 'account' } }, base)
+  assert.equal(JSON.parse(t.store_load.values.me).winMode, 'merged')
+  const listed = [...KNOWN_DIFFS, { page: 'notice', skin: 'aero', item: 'head', issue: 3498, why: '假登記' }]
+  assert.ok(knownDiffProblems(EXPECTED_STRUCTURE, listed).some(p => p.includes('notice/aero/head') && p.includes('只准減少')))
 })

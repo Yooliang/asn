@@ -104,27 +104,28 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
   const u = friend?.usage && typeof friend.usage === 'object' ? friend.usage : null
   const acct = account?.unknown === true ? { vendor: nameOf(account.vendor), email: USAGE_TEXT.acctUnknown, unknown: true }
     : account && nameOf(account.email) ? { vendor: nameOf(account.vendor), email: nameOf(account.email) } : null
-  const claude = !friend?.engine || friend.engine === 'claude'   // Codex、Gemini 等一律沒有用量資料
-  // 沒有用量資料那一列也要有帳號那一格：放不出來就寫「帳號不明」（Codex 等用終端機圖示），右側的欄位位置才跟其他列一樣
-  if (!u || u.has !== true || !claude) return { mode: 'none', account: acct ?? (friend ? { vendor: nameOf(friend.engine) || 'unknown', email: USAGE_TEXT.acctUnknown, unknown: true } : null), none: USAGE_TEXT.none, ctx: null, compact: null, tokens: null, ctxDetail: null, compactDetail: null, device: '', calc: 'idle', recalc: null, stale: null, since: null }
-
-  const pct = pctOf(friend.contextPct ?? u.ctxPct)
+  const pct = pctOf(friend?.contextPct ?? u?.ctxPct)
+  const t0 = u?.tokens && typeof u.tokens === 'object' && countOf(u.tokens.total) !== null ? u.tokens : null
+  const ctxPresent = pct !== null || (u !== null && ('ctxPct' in u || 'ctxUsed' in u || 'ctxLimit' in u))
+  const compactPresent = u !== null && ('compact' in u || 'compactLimit' in u)
+  if (!ctxPresent && !compactPresent && t0 === null && u?.has !== true) return { mode: 'none', account: acct ?? (friend ? { vendor: nameOf(friend.engine) || 'unknown', email: USAGE_TEXT.acctUnknown, unknown: true } : null), none: USAGE_TEXT.none, ctx: null, compact: null, tokens: null, ctxDetail: null, compactDetail: null, device: '', calc: 'idle', recalc: null, stale: null, since: null }
+  const uu = u ?? { has: true, compact: undefined, compactLimit: undefined, tokens: null, device: '', calc: 'idle', calcError: '', ageSec: null }
   const ctx = pct === null ? null : { pct, text: `${pct}%`, tone: ctxTone(pct), title: USAGE_TEXT.ctxTip(pct) }
-  const ctxUsed = countOf(friend.contextUsed ?? u.ctxUsed), ctxLimit = countOf(friend.contextLimit ?? u.ctxLimit)
-  const ctxDetail = { pct, tone: ctxTone(pct), line: pct === null ? USAGE_TEXT.ctxNone : ctxUsed !== null && ctxLimit ? USAGE_TEXT.ctxLine(formatTokenCount(ctxUsed), formatTokenCount(ctxLimit)) : USAGE_TEXT.ctxLinePct(pct), tip: USAGE_TEXT.ctxTipLines }
-  const n = countOf(u.compact), limit = countOf(u.compactLimit) ?? countOf(compactLimit)   // 後台隨用量帶來的優先（#2728 起電腦端會送）；沒帶才用呼叫端從本機設定讀來的；都沒有就不亮琥珀
+  const ctxUsed = countOf(friend.contextUsed ?? uu.ctxUsed), ctxLimit = countOf(friend.contextLimit ?? uu.ctxLimit)
+  const ctxDetail = !ctxPresent ? null : { pct, tone: ctxTone(pct), line: pct === null ? USAGE_TEXT.ctxNone : ctxUsed !== null && ctxLimit ? USAGE_TEXT.ctxLine(formatTokenCount(ctxUsed), formatTokenCount(ctxLimit)) : USAGE_TEXT.ctxLinePct(pct), tip: USAGE_TEXT.ctxTipLines }
+  const n = countOf(uu.compact), limit = countOf(uu.compactLimit) ?? countOf(compactLimit)   // 後台隨用量帶來的優先（#2728 起電腦端會送）；沒帶才用呼叫端從本機設定讀來的；都沒有就不亮琥珀
   const hot = isCompactHot(n, limit, pct)   // 與自動交接同一個判斷：有讀數要輪數到了而且用量 ≥ 80%，沒讀數只看次數（見 isCompactHot）
   // 次數不明（後台沒帶、本機也沒有）畫「—」，不能放 0：0 會讓人以為沒壓縮過
-  const compact = n === null ? { n: null, limit, hot: false, text: '—', title: USAGE_TEXT.compactUnknown } : { n, limit, hot, text: String(n), title: hot ? USAGE_TEXT.compactHot(n) : USAGE_TEXT.compactTip(n) }
-  const compactDetail = { n, limit, hot, remain: compactRemain(n, limit), line: n === null ? USAGE_TEXT.compactUnknown : hot ? USAGE_TEXT.compactHot(n) : USAGE_TEXT.compactLine(n, limit, compactRemain(n, limit)), tip: USAGE_TEXT.compactTipLines(limit) }
-  const t = u.tokens && typeof u.tokens === 'object' && countOf(u.tokens.total) !== null ? u.tokens : null
+  const compact = !compactPresent ? null : n === null ? { n: null, limit, hot: false, text: '—', title: USAGE_TEXT.compactUnknown } : { n, limit, hot, text: String(n), title: hot ? USAGE_TEXT.compactHot(n) : USAGE_TEXT.compactTip(n) }
+  const compactDetail = !compactPresent ? null : { n, limit, hot, remain: compactRemain(n, limit), line: n === null ? USAGE_TEXT.compactUnknown : hot ? USAGE_TEXT.compactHot(n) : USAGE_TEXT.compactLine(n, limit, compactRemain(n, limit)), tip: USAGE_TEXT.compactTipLines(limit) }
+  const t = t0
 
-  const calc = local?.running ? 'running' : local?.error ? 'failed' : u.calc === 'running' || u.calc === 'failed' ? u.calc : 'idle'
-  const failText = calc === 'failed' ? (local?.error ? local.error : calcFailText(u.calcError)) : ''
-  const ageMs = typeof u.ageSec === 'number' && Number.isFinite(u.ageSec) && u.ageSec >= 0 ? u.ageSec * 1000 : null
-  const device = nameOf(u.device)
+  const calc = local?.running ? 'running' : local?.error ? 'failed' : uu.calc === 'running' || uu.calc === 'failed' ? uu.calc : 'idle'
+  const failText = calc === 'failed' ? (local?.error ? local.error : calcFailText(uu.calcError)) : ''
+  const ageMs = typeof uu.ageSec === 'number' && Number.isFinite(uu.ageSec) && uu.ageSec >= 0 ? uu.ageSec * 1000 : null
+  const device = nameOf(uu.device)
   const stale = calc !== 'running' && ageMs !== null && ageMs > staleMs ? { age: ageText(ageMs), device, title: USAGE_TEXT.stale(ageText(ageMs), device), note: USAGE_TEXT.staleNote(ageText(ageMs), device) } : null
-  const pt = sincePoint(u)   // 起算點：條上數字（按過＝起算後的量）、明細第一行、重新起算鈕（#2731）
+  const pt = sincePoint(uu)   // 起算點：條上數字（按過＝起算後的量）、明細第一行、重新起算鈕（#2731）
   const tokens = !t || calc === 'running' ? null : {
     ...sinceBar(pt, t.total), title: USAGE_TEXT.tokensTip,
     rows: sinceRows(t, pt, now, USAGE_TEXT),
@@ -135,8 +136,9 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
   // 校準數字鈕：notes＝鈕旁邊的說明（資料多舊、不在這台的原因、用途），一行一句；hint＝按一下變灰的鈕要說的那一句（走結果提示）：
   // 計算中是進度、不在這台是這一版的限制，都不是出錯，一律用一般提示色（ok）；紅邊（fail）只留給真的失敗。資料太舊不讓鈕變色，只留說明字與條上的小黃點
   let recalc
-  if (calc === 'running') recalc = { disabled: true, busy: true, stale: false, blocked: false, notes: [USAGE_TEXT.recalcBusy], hint: { kind: 'ok', text: USAGE_TEXT.recalcBusy } }
+  if (!t && calc !== 'running') recalc = null
+  else   if (calc === 'running') recalc = { disabled: true, busy: true, stale: false, blocked: false, notes: [USAGE_TEXT.recalcBusy], hint: { kind: 'ok', text: USAGE_TEXT.recalcBusy } }
   else if (!isLocal) recalc = { disabled: true, busy: false, stale: stale !== null, blocked: true, notes: [...(stale ? [stale.note] : []), USAGE_TEXT.recalcRemote], hint: { kind: 'ok', text: USAGE_TEXT.recalcRemote } }
   else recalc = { disabled: false, busy: false, stale: stale !== null, blocked: false, notes: [stale ? stale.note : USAGE_TEXT.recalcTip], hint: null }
-  return { mode: 'data', account: acct, none: '', ctx, compact, tokens, ctxDetail, compactDetail, device, calc, failText, recalc, stale, since: sinceViewOf(pt, since ?? {}, now) }
+  return { mode: 'data', account: acct, none: '', ctx, compact, tokens, ctxDetail, compactDetail, device, calc, failText, recalc, stale, since: t ? sinceViewOf(pt, since ?? {}, now) : null }
 }

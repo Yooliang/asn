@@ -1,6 +1,10 @@
 //! TermService：照畫面做的事（許可提示、手機選項、用量與卡住訊息的代送）與快照。
 use super::*;
 
+pub(super) const WINDOW_NOT_CLAUDE: &str = "這扇視窗不是 Claude，這裡不代按";
+
+pub(super) const WINDOW_HAS_PARTNER: &str = "這扇視窗已經有夥伴代號，請走夥伴那一條";
+
 impl<R: Runner, F: Fs> TermService<R, F> {
     pub(super) fn is_adopted_id(&self, id: &str) -> Result<bool, String> {
         let g = self.inner.lock().unwrap();
@@ -58,8 +62,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.partner_screen_view(id).map(|v| v.and_then(|(code, _)| code))
     }
 
-    /// 同上，另外回這一次讀到的畫面文字，只給保底通知（stuck_prompt）在背景工作裡比對用，不往外送整個畫面。
-    /// `Ok(None)`＝看到結束標記（視窗已經結束）
     pub(super) fn partner_screen_view(&self, id: &str) -> Result<Option<(Option<&'static str>, String)>, String> {
         let snap = self.snapshot_p(id, true)?;
         self.verify_window(&snap)?;
@@ -100,9 +102,32 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if !in_tree || !started_after {
             return Err("確認不了這個夥伴是在這扇視窗裡".into());
         }
+        self.screen_of_live_window(id, snap)
+    }
+
+    pub(super) fn window_screen_checked(&self, title: &str) -> Result<(SessionSnap, String), String> {
+        let id = self.partner_term_id(title)?;
+        self.window_row_gate(&id)?;
+        let snap = self.snapshot_p(&id, true)?;
+        self.verify_window(&snap)?;
+        self.screen_of_live_window(&id, snap)
+    }
+
+    fn window_row_gate(&self, id: &str) -> Result<(), String> {
+        let is_claude = self.inner.lock().unwrap().sessions.iter().any(|s| s.id == id && s.kind == super::win_term::KIND_CLAUDE);
+        if !is_claude {
+            return Err(WINDOW_NOT_CLAUDE.into());
+        }
+        if self.notice_partners().iter().any(|(row, _)| row == id) {
+            return Err(WINDOW_HAS_PARTNER.into());
+        }
+        Ok(())
+    }
+
+    fn screen_of_live_window(&self, id: &str, snap: SessionSnap) -> Result<(SessionSnap, String), String> {
         let nonce = {
             let g = self.inner.lock().unwrap();
-            g.sessions.iter().find(|s| s.id == *id).and_then(|s| s.exit_nonce.clone()).ok_or("這扇視窗確認不了狀態")?
+            g.sessions.iter().find(|s| s.id == id).and_then(|s| s.exit_nonce.clone()).ok_or("這扇視窗確認不了狀態")?
         };
         let dir = self.dir()?;
         let w = self.wez(&dir);
@@ -129,7 +154,19 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// 手機要看的框：權限框或選項框（#853）。其他畫面一律拿不到文字
     pub(super) fn phone_checked(&self, partner: &PartnerId, session_pid: Option<u32>) -> Result<(SessionSnap, super::claude_screen::ClaudeScreen, super::claude_screen::PromptText), String> {
         let (snap, text) = self.partner_screen_checked(partner, session_pid)?;
-        let screen = super::claude_screen::classify(&text).filter(|s| super::claude_screen::goes_to_phone(super::claude_screen::status_code(s.kind))).ok_or(PROMPT_GONE)?;
+        self.phone_view(snap, text, |code| super::claude_screen::goes_to_phone(code))
+    }
+
+    pub(super) fn window_phone_checked(&self, title: &str) -> Result<(SessionSnap, super::claude_screen::ClaudeScreen, super::claude_screen::PromptText), String> {
+        let (snap, text) = self.window_screen_checked(title)?;
+        self.phone_view(snap, text, |code| super::claude_screen::goes_to_window_ask(code))
+    }
+
+    fn phone_view(&self, snap: SessionSnap, text: String, kinds: impl Fn(&str) -> bool) -> Result<(SessionSnap, super::claude_screen::ClaudeScreen, super::claude_screen::PromptText), String> {
+        let screen = super::claude_screen::classify(&text).filter(|s| kinds(super::claude_screen::status_code(s.kind))).ok_or(PROMPT_GONE)?;
+        if super::claude_screen::login_needs_command(&screen) && !self.login_prompt_empty(&snap) {
+            return Err(PROMPT_GONE.into());
+        }
         // 計畫核准畫面（#2439）只露出開頭：全文讀畫面寫的計畫檔，每次重核都重讀，內容算進雜湊
         let prompt = if screen.kind == super::claude_screen::ClaudeScreenKind::PlanApproval {
             super::plan_file::plan_prompt(&self.fs, &text, &crate::claude_accounts::claude_home(), std::env::var_os("CLAUDE_CONFIG_DIR")).ok_or(PLAN_UNREADABLE)?
@@ -201,22 +238,55 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if screen.kind == super::claude_screen::ClaudeScreenKind::HeldMessage {
             return self.held_send(partner, session_pid, &snap, screen.cursor, &want, n);
         }
+        self.phone_send_choice(&snap, &screen, &offer, &shown, n, &|| self.phone_checked(partner, session_pid))
+    }
+
+    pub(super) fn window_phone_offer(&self, title: &str) -> Result<PhoneOffer, String> {
+        let (snap, screen, p) = self.window_phone_checked(title)?;
+        Ok(phone_offer(&DisplayName::new(title), &screen, p, Some(&snap.cwd)))
+    }
+
+    pub(super) fn window_phone_answer(&self, title: &str, hash: &str, n: u32) -> Result<(), String> {
+        let (snap, screen, p) = self.window_phone_checked(title)?;
+        let shown = DisplayName::new(title);
+        let offer = phone_offer(&shown, &screen, p, Some(&snap.cwd));
+        if offer.hash != hash {
+            return Err("提示內容變了，沒有送出".into());
+        }
+        if !(1..=9).contains(&n) || !offer.options_full.iter().any(|o| o.n == n) {
+            return Err("這個提示沒有這個選項".into());
+        }
+        self.phone_send_choice(&snap, &screen, &offer, &shown, n, &|| self.window_phone_checked(title))
+    }
+
+    fn phone_send_choice(
+        &self,
+        snap: &SessionSnap,
+        screen: &super::claude_screen::ClaudeScreen,
+        offer: &PhoneOffer,
+        shown: &DisplayName,
+        n: u32,
+        check: &dyn Fn() -> Result<(SessionSnap, super::claude_screen::ClaudeScreen, super::claude_screen::PromptText), String>,
+    ) -> Result<(), String> {
         use super::claude_screen::ClaudeScreenKind as K;
         let kind = screen.kind;
+        if super::claude_screen::login_needs_command(screen) {
+            return self.login_command_send(snap, &offer.hash, check);
+        }
         // 額度選單、信任資料夾、略過權限警告、換帳號、計畫核准（#1512、#2439）：不送數字鍵（有的沒編號，有的數字對到哪一項看版本），
         // 走 `usage_send_with` 那一套：方向鍵一格一格走、每格重讀，內容沒變而且游標到位才按 Enter
-        if matches!(kind, K::UsageMenu | K::TrustFolder | K::BypassWarning | K::OtherAccount | K::PlanApproval) {
+        if matches!(kind, K::UsageMenu | K::TrustFolder | K::BypassWarning | K::OtherAccount | K::PlanApproval | K::Login) {
             let target = screen.options.iter().position(|o| o.n == n).ok_or("這個提示沒有這個選項")?;
             let mut recheck = || -> Result<Option<(usize, String)>, String> {
-                match self.phone_checked(partner, session_pid) {
-                    Ok((s2, sc, p2)) if sc.kind == kind => Ok(Some((sc.cursor, phone_offer(&shown, &sc, p2, Some(&s2.cwd)).hash))),
+                match check() {
+                    Ok((s2, sc, p2)) if sc.kind == kind => Ok(Some((sc.cursor, phone_offer(shown, &sc, p2, Some(&s2.cwd)).hash))),
                     // 選單不在了（選到了、換成別的畫面）；選「離開」的會連 Claude 一起結束
                     Ok(_) => Ok(None),
                     Err(e) if e == PROMPT_GONE || e == PARTNER_ENDED => Ok(None),
                     Err(e) => Err(e),
                 }
             };
-            return self.usage_send_with(&snap, &offer.hash, screen.cursor, target, &mut recheck, USAGE_STEP_WAIT);
+            return self.usage_send_with(snap, &offer.hash, screen.cursor, target, &mut recheck, USAGE_STEP_WAIT);
         }
         let dir = self.dir()?;
         self.wez(&dir).send_bytes(&snap.window.sock, snap.pane_id, &n.to_string())

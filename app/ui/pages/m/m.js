@@ -83,7 +83,8 @@ import { AsnPeerBlocked, AsnPeerFingerprint, AsnPeerVerify } from '../../parts/k
 import { GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB } from '../../lib/mobile/mobile-guides.mjs'
 import { AsnAcctTabs, AsnSettingHome } from '../../parts/setting-home.mjs'
 import { AsnPageHead } from '../../parts/page-head.mjs'
-import { AsnPhoneHead, AsnPhonePlus, AsnPhoneTabs } from '../../parts/phone-frame.mjs'
+import { AsnPhoneChatHead, AsnPhoneHead, AsnPhoneOpsSheet, AsnPhonePlus, AsnPhoneTabs } from '../../parts/phone-frame.mjs'
+import { narrowHeadView } from '../../lib/roster/narrow-chat-view.mjs'
 import { AsnGuidePage } from '../../parts/guide-page.mjs'
 import { PAGE_TAB, LEAVE_ASK_TEXT } from '../../lib/mobile/mobile-fourth.mjs'
 import { profileAccountText, profileFieldsState } from '../../lib/settings/profile-fields.mjs'
@@ -154,7 +155,7 @@ const app = createApp({
       acctRowResult, setupSt, setupAsk, reloginDrawer, acctAuth, setupNo, setupYes, setupClose, guideNode,
       guideRowList, guideOn, guideReshow, guideHintView, setGuideHidden, guideSite, guideAct, loginSt,
       loginOpenPage, loginAsk, loginNo, loginYes, loginClose, acctBackToList, acctShowBack, acctAskRemove,
-      acctRemoveText, acctRemoveNow, acctRestore, acctDrag, acctMove, gripDown, gripMove, gripUp, gripKey,
+      acctRemoveText, acctRemoveNow, acctRestore, acctDrag, acctMove, gripDown, gripMove, gripUp, gripCancel, gripKey,
       acctBackToPick, acctRoster, bindLate: bindLate3
     } = useAccountSwitch({
       groups, back, fourthPage, kp, loadKnown, reaccept, dn, vp, replaceFlow, openLoginPage, askBeforeLeave,
@@ -180,6 +181,9 @@ const app = createApp({
     bindLate1({ opsFriend, opsItems, openRowMenu, openOps, pickOp })
     const { askBox, askBody, askPlate, openAskTerm, openAskBar, handOf } = useAskBox({ friends, chatFriend, chatPaneEl,chatPlate, headTerm, openChat, askBeforeLeave, pq, pqBar, pqQuietId, pqWaiting, permView, permHold, permOn })
     const usageAccount = f => usageAccountOf(f, acctRoster.value)   // 用量列的帳號信箱：查既有帳號列表，查不到走「帳號不明」
+    const phoneChatHead = computed(() => (chatFriend.value ? narrowHeadView({ friend: chatFriend.value, skin: prefs.skin, askLine: askBox.value?.headLine ?? '', hasOps: opsItems.value.length > 0 || groupItems.value.length > 0, wake: headWake.value, call: chatPaneEl.value ? { show: chatPaneEl.value.showCallBtn === true, displayOnly: chatPaneEl.value.displayOnly === true, disabled: chatPaneEl.value.callActive === true || chatPaneEl.value.dictPhase !== 'idle' } : null, term: headTerm.value, offline: chatOffline.value }) : null))
+    const phonePickOps = ({ kind, key } = {}) => { if (kind === 'usage') pickUsage(); else if (kind === 'group') pickGroup(key); else if (kind === 'op') pickOp(key) }
+    const phoneOpsView = computed(() => ({ title: opsTitle.value, usage: usageMenuShown.value ? { label: USAGE_TEXT.sheetTitle } : null, notes: opsView.value.notes, rows: opsView.value.rows, groups: groupItems.value }))
     const { usageSheetView, usageMenuShown, openUsage, closeUsage, pickUsage, sinceUsage, usageSinceApi, USAGE_TEXT } = useUsageSheet({ chatFriend, chatPaneEl, nav, go, fourthNav, usageBar, opsTransport })   // 用量抽屜的收起走 lib/mobile/sheet-closer.mjs（#2799）
     const { urlsSheetView, openUrls, closeUrls, pickUrlsRow, URLS_TEXT } = useUrlsSheet({ chatFriend, chatPaneEl, nav, go, fourthNav })   // 看遠端終端時按鍵區「多個連結」的網址清單抽屜（#2737）
     bindLate3({ pqDeviceName })
@@ -310,12 +314,12 @@ const app = createApp({
       pushView: computed(() => pushSettingView(pushSt.state, prefs.push)), notifyList, notifyLayout, setNotifyPref, lookList, lookLayout, setSkin, fixedLook, setPush: on => { prefs.push = on === true; if (on === true) push?.enable(); else void push?.disable() },
       listTimeText, nav, me, prefs, conn, localNotices, dismissLocalNotice, actLocalNotice, query, collapsed, groups, unreadTotal, emptyText, MY_STATUS: MY_STATUS_OPTIONS, friendStatusText, headTone, CONN_LABEL, info, banner, shake, refreshing,
       sec, SECRET_TEXT, secCountdown, answerSecret, laterSecret, secOpenPage, loginOpenPage,
-      pqBar, openAskBar, askBox, askBody, askPlate, openAskTerm, handOf,
+      pqBar, openAskBar, askBox, askBody, askPlate, openAskTerm, handOf, phoneChatHead, phoneOpsView, phonePickOps,
       tq, TERMREQ_TEXT, tqCountdown, decideTermReq, laterTermReq,
       peerBlockedLayout, caps, KNOWN_TEXT, IDENTITY_TEXT, ACTION_TEXT, phoneFpMark, NAME_MAX, kp, forgetKnown, reaccept, reacceptAsk, reacceptNo, reacceptYes, dn, dnBad, dnHint, devRenameStart, devRenameCancel, devRenameSave, removedBlock, acctRowLine, joined, curKnown, openAcctInfo, vp, peerStrip, onRemoteStarted, onRemoteEnded, openPeerSheet, closePeerSheet, choosePeer, openMethodSheet, closeMethodSheet, confirmKnown, methodPickInstead, scanPeer, peerSheetTitle, peerSheetBody, fs, FP_SHOW_TEXT, fpShowStart, fpShowRetry, fpShowEnd, fpShowScan,
       usageAccount, usageSheetView, usageMenuShown, openUsage, closeUsage, pickUsage, sinceUsage, usageSinceApi, usageBar, setUsageBar, USAGE_TEXT, urlsSheetView, openUrls, closeUrls, pickUrlsRow, URLS_TEXT, avOf, avById, meAv, chatFriend, chatEmptyText, chatPlate, chatPaneEl, onPhotoViewer, headTerm, toggleHeadTerm, headWake, chatOffline, lineChat, offlineOpen, toggleOffline, closeOffline, chatLog, opsItems, opsRows, opsView, opsAcp, opsAcpNote, opsAcpReading, opsAcpCanRetry, opsAcpRetryLabel, reloadOpsAcp, ops, opsText, opsTitle, opsModels, opsModelNote, opsIsPi, opsPiNote, opsPiChoices, opsBanner, openOps, pickOp, submitOp, retryInfo, OP_PROGRESS_TEXT, holdRun, releaseRun, setArchived, photoApi, emo, groupHeading, statusNote,
       GUIDE_TEXT, guideNode, guideOn, guideReshow, guideRowList, guideHintView, setGuideHidden, guideAct, guideSite,
-      setupSt, setupAsk, setupNo, setupYes, setupClose, SETUP_TEXT, reloginDrawer, acctAuth, acctCurLost, loginSt, loginAsk, loginNo, loginYes, loginClose, LOGIN_TEXT, LOGIN_VENDORS, acctSw, setAcctTab, acctCanSwitchTo, acctSwitchTargets: (vendor, a) => acctSwitchTargetsOf(acctDevs.value, vendor, a, info.node), acctDevRows, acctCloudSlot, claimFlow, openClaim, acctLoginTargets, acctLoginPress, acctLoginLostOf, acctLoginNotices, acctReloginPress, LOGIN_LOST_TEXT, acctDevPress, acctRowResult, usedOnText, ROSTER_TEXT, acctMy, acctDevs, acctCanRemove, acctCanShowBack, acctDrag, acctShowBack, acctAskRemove, acctRemoveText, acctRemoveNow, acctRestore, acctBackToList, gripDown, gripMove, gripUp, gripKey, acctMove, DEVICE_TEXT, acctCur, acctRep, ACCT_TEXT, acctTitle, acctHead, acctKeys, openAcct, acctBackToPick,PLAN_UNKNOWN, INCOMPLETE_LABEL, INCOMPLETE_REASON, LOGIN_FAILED_LABEL, CURRENT_LABEL, CURRENT_FAILED_ARIA,
+      setupSt, setupAsk, setupNo, setupYes, setupClose, SETUP_TEXT, reloginDrawer, acctAuth, acctCurLost, loginSt, loginAsk, loginNo, loginYes, loginClose, LOGIN_TEXT, LOGIN_VENDORS, acctSw, setAcctTab, acctCanSwitchTo, acctSwitchTargets: (vendor, a) => acctSwitchTargetsOf(acctDevs.value, vendor, a, info.node), acctDevRows, acctCloudSlot, claimFlow, openClaim, acctLoginTargets, acctLoginPress, acctLoginLostOf, acctLoginNotices, acctReloginPress, LOGIN_LOST_TEXT, acctDevPress, acctRowResult, usedOnText, ROSTER_TEXT, acctMy, acctDevs, acctCanRemove, acctCanShowBack, acctDrag, acctShowBack, acctAskRemove, acctRemoveText, acctRemoveNow, acctRestore, acctBackToList, gripDown, gripMove, gripUp, gripCancel, gripKey, acctMove, DEVICE_TEXT, acctCur, acctRep, ACCT_TEXT, acctTitle, acctHead, acctKeys, openAcct, acctBackToPick,PLAN_UNKNOWN, INCOMPLETE_LABEL, INCOMPLETE_REASON, LOGIN_FAILED_LABEL, CURRENT_LABEL, CURRENT_FAILED_ARIA,
       PARTNER_NAME_MAX, lch, lchData, lchDevices, lchElig, lchFormErr, lchChoices, lchVendors, lchRow, lchAuto, lchPi, lchModel, reloadLchModels, pickLaunchVendor, PI_REMOTE_VERSION_NOTE, lchStep, lchDraft, lchPickErr, lchProgress, lchActions, lchChips, lchAct, LAUNCH_ACTION_TEXT, lchCanNext, nextLaunch, closeLaunch, openLaunch, pickLaunchDevice, submitLaunch,
       openMember, pickOffline, topGroups, rowPressOf, opsClickGuard, isChatPinned, opsTargetId, opsPinLabel, pickPin, unreadRows, unreadShown, UNREAD_GROUP_KEY, UNREAD_GROUP_LABEL, plusOpen, pickPlus, rooms, roomRows, roomsNote, roomsErr, roomsLoaded, refreshRooms, roomNote, openRoom, ROOM_GROUP_KEY, ROOM_GROUP_LABEL, roomEmptyText, groupFlow, groupItems, pickGroup, chatCards, decideCard, guides, guideOpen, openGuides, openGuide, about, openAboutLink, aboutLayout, aboutLogViewer, GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB,
       leaveAsk, answerLeave, LEAVE_ASK_TEXT, leaveText,
@@ -344,6 +348,8 @@ app.component('asn-page-head', AsnPageHead)
 app.component('asn-phone-tabs', AsnPhoneTabs)
 app.component('asn-phone-head', AsnPhoneHead)
 app.component('asn-phone-plus', AsnPhonePlus)
+app.component('asn-phone-chat-head', AsnPhoneChatHead)
+app.component('asn-phone-ops-sheet', AsnPhoneOpsSheet)
 app.component('asn-ask-box', AsnAskBox)
 app.component('asn-launch-stage', AsnLaunchStage)
 app.component('asn-wait-hand', AsnWaitHand)   // 名單那一列右側的手（#3090）

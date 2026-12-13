@@ -1,16 +1,12 @@
 {
   "shells": {
-    "ui/lib/roster/narrow-ops-sheet.mjs": {
-      "m-ops": 1,
-      "m-ops-panel": 1
-    },
     "ui/pages/list/list.html": {
       "m-ops": 1,
       "m-ops-panel": 1
     },
     "ui/pages/m/m.html": {
-      "m-ops": 6,
-      "m-ops-panel": 6
+      "m-ops": 5,
+      "m-ops-panel": 5
     },
     "ui/parts/cloud-claim.mjs": {
       "m-ops": 1,
@@ -19,6 +15,10 @@
     "ui/parts/known-peers.mjs": {
       "m-ops": 3,
       "m-ops-panel": 3
+    },
+    "ui/parts/phone-frame.mjs": {
+      "m-ops": 1,
+      "m-ops-panel": 1
     }
   },
   "noLayout": {

@@ -24,6 +24,15 @@ for (const [name, [render, src]] of Object.entries(LONG)) {
   })
 }
 
+test('#3964 找不到結尾的「[」不再每個都掃 4000 字，顯示照舊', () => {
+  const src = '[a '.repeat(19_999)
+  const t0 = performance.now()
+  assert.equal(renderMarkdown(src), `<p>${src.trimEnd()}</p>`)
+  const ms = Math.round(performance.now() - t0)
+  assert.ok(ms < 300, `花了 ${ms} ms`)
+  assert.match(renderMarkdown('[a [甲](https://a.tw)'), /<a href="https:\/\/a\.tw"/)
+})
+
 const table = (cols, rows) => `${'a|'.repeat(cols)}\n${'-|'.repeat(cols)}\n${'|\n'.repeat(rows)}`
 
 test('表格格數太多就整則原樣顯示；上限內照樣是表格，前一則超過不影響下一則', () => {
@@ -50,4 +59,14 @@ test('切段規則改寫後顯示結果照舊', () => {
   ]
   for (const [src, want] of same) assert.equal(renderMarkdown(src), want, src)
   assert.match(renderMarkdown('a|b\n  | :-- | --: |  \n1|2'), /<th class="al-l">a<\/th><th class="al-r">b<\/th>/)
+})
+
+test('#3086 找不到結尾的強調記號不再每個都掃到段尾，顯示照舊', () => {
+  for (const src of ['*a '.repeat(19_999), '**a '.repeat(14_999), '~~a '.repeat(14_999), '_a '.repeat(19_999)]) {
+    const t0 = performance.now()
+    assert.equal(renderMarkdown(src), `<p>${src.trimEnd()}</p>`)
+    const ms = Math.round(performance.now() - t0)
+    assert.ok(ms < 300, `花了 ${ms} ms`)
+  }
+  assert.equal(renderMarkdown(`${'*a '.repeat(50)}**b** ~~c~~`), `<p>${'*a '.repeat(50)}<strong>b</strong> <del>c</del></p>`)
 })

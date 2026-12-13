@@ -84,9 +84,9 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   if (!(await goCat('啟動設定'))) return { ok: false, why: '回不到啟動設定' };
   ${LAUNCH_SET_BOX_JS}
   ${NO_LAUNCH_BOX_GUARD_JS}
-  // 0. 分區：三個標題照順序出現
-  const heads = [...box.querySelectorAll('.sec-h, .set-adv > summary')].filter(vis).map(e => e.textContent.trim());
-  if (heads.join('｜') !== '已安裝的工具｜安全限制｜進階') return { ok: false, why: '啟動設定的分區標題不對：' + heads.join('｜') };
+  // 0. 分區：兩個標題照順序出現，最下面不再有「進階」（#3821）
+  const heads = [...box.querySelectorAll('.sec-h, summary')].filter(vis).map(e => e.textContent.trim());
+  if (heads.join('｜') !== '已安裝的工具｜安全限制') return { ok: false, why: '啟動設定的分區標題不對：' + heads.join('｜') };
   if (box.querySelector('section[aria-label="Claude 外掛"], section[aria-label="pi 與 ASN 互通"]')) return { ok: false, why: '外掛與互通已搬到進階設定，啟動設定不該再有' };
   // 1. 版本
   const rows = await waitFor(() => { const r = [...box.querySelectorAll('.launch-tools li')]; return r.length === 5 && r[0].textContent.includes('2.0.31') && r[0].querySelector('.launch-login') && r[0].querySelector('.launch-login').textContent.trim() !== '檢查中…' ? r : null });
@@ -208,7 +208,7 @@ export default {
     const k = scenario.state?.launchSet
     if (!k) return undefined
     const o = {
-      ai_cli_detect: LAUNCH_SET_TOOLS, ...(scenario.state.launchStatus === 'fail' ? {} : { ai_cli_status: scenario.state.launchStatus === 'out' ? LAUNCH_SET_STATUS_OUT : LAUNCH_SET_STATUS }), pi_setup_status: { pi: true, ext: true, installed: true, stale: false }, askpass_helper_info: { path: 'D:/work/asn/asn-askpass.exe', example: 'setx SSH_ASKPASS "D:/work/asn/asn-askpass.exe"' }, claude_mod_report: LAUNCH_SET_MODS[scenario.state.launchMod || 'installed'].report,
+      ai_cli_detect: LAUNCH_SET_TOOLS, ...(scenario.state.launchStatus === 'fail' ? {} : { ai_cli_status: scenario.state.launchStatus === 'out' ? LAUNCH_SET_STATUS_OUT : LAUNCH_SET_STATUS }), pi_setup_status: { pi: true, ext: true, installed: true, stale: false }, claude_mod_report: LAUNCH_SET_MODS[scenario.state.launchMod || 'installed'].report,
       launch_prefs_get: { maxPerHour: 6, maxPerHourEffective: 3, cwdAllow: [CWD_A, CWD_B], recentCwd: [SUGGEST, SUGGEST2] },   // 舊程式寫的 maxPerHour:6 不算；生效值 3（例如 launcher.json 寫的）
       store_load: storeWithMe(t, ME),
     }

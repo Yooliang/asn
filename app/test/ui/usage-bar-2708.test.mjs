@@ -56,7 +56,7 @@ test('長條顏色跟著百分比：黃、紅各一例；到了自動交接那�
 })
 
 test('沒有用量資料：電腦＝帳號＋「無用量資料」，手機＝只有「無用量資料」；沒有長條、數字、旗子鈕與校準數字', () => {
-  const v = view(F({ engine: 'codex' }))
+  const v = view(F({ engine: 'codex', contextPct: null }, null))
   const d = mountComponent(UsageBar, { view: v, phone: false })
   const p = mountComponent(UsageBar, { view: v, phone: true })
   try {
@@ -148,7 +148,7 @@ test('手機抽屜：帳號、內容用量、壓縮次數、累積 token，重�
 })
 
 test('手機抽屜：沒有用量資料時只有帳號與「無用量資料」，沒有按鈕', () => {
-  const m = mountComponent(UsageSheet, { view: view(F({ engine: 'gemini' })) })
+  const m = mountComponent(UsageSheet, { view: view(F({ engine: 'gemini', contextPct: null }, null)) })
   try { assertNoEl(m, '.usage-sheet-since-btn'); assertNoEl(m, '.usage-sheet-calib'); assertNoEl(m, 'button'); assert.match(m.find('.usage-sheet').textContent, /無用量資料/) } finally { m.unmount() }
 })
 
@@ -162,7 +162,7 @@ test('ChatPane：閒著時最下面那一條是用量列，「上次接收訊息
     assert.equal(lines(m).length, 1); assert.ok(m.find('.typing.usage-strip .usage-bar'))
     assert.doesNotMatch(m.find('.typing').textContent, /上次接收訊息/)
   } finally { m.unmount() }
-  const n = await mountPane(V => V.reactive({ friend: F({ usage: null, lastAt: Date.now() }), log: [], noBar: true }))
+  const n = await mountPane(V => V.reactive({ friend: F({ usage: null, contextPct: null, lastAt: Date.now() }), log: [], noBar: true }))
   try { assert.match(n.find('.typing').textContent, /無用量資料/); assert.doesNotMatch(n.find('.typing').textContent, /上次接收訊息/) } finally { n.unmount() }
 })
 
@@ -250,7 +250,9 @@ test('手機頁：對話傳 usageBar 與 @usage-open、有用量抽屜、「⋯�
   const html = read('ui/pages/m/m.html')
   assert.match(html, /:usage-bar="usageBar" :usage-account="usageAccount" @usage-open="openUsage"/)
   assert.match(html, /nav\.sheet === 'usage' && usageSheetView/)
-  assert.match(html, /v-if="usageMenuShown"[^>]*@click="pickUsage"/)
+  assert.match(read('ui/parts/phone-frame.mjs'), /<button v-if="view\.usage" type="button" class="m-ops-item usage-menu-item" @click="\$emit\('pick', \{ kind: 'usage', key: 'usage' \}\)">/)
+  assert.match(read('ui/pages/m/m.js'), /usage: usageMenuShown\.value \? \{ label: USAGE_TEXT\.sheetTitle \} : null/)
+  assert.match(read('ui/pages/m/m.js'), /phonePickOps = \(\{ kind, key \} = \{\}\) => \{ if \(kind === 'usage'\) pickUsage\(\)/)
   assert.match(html, /<asn-look-panel [^>]*:usage-bar="usageBar"[^>]*@usage-bar="setUsageBar"/)
   const sheet = html.indexOf("nav.sheet === 'usage'"); assert.ok(sheet > html.indexOf("nav.sheet === 'ops'"))
 })
