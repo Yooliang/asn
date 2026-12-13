@@ -479,8 +479,12 @@
 .avs-page.is-stack .avs-big{width:80px;height:80px;border-radius:16px}
 .avs-page.is-stack .avs-others img{width:30px;height:30px}
 .avs-page.is-stack .avs-ck{width:24px;height:24px;font-size:15px;line-height:24px}
-.cc-body{display:flex;flex-direction:column;gap:12px;padding:4px 2px;min-width:0}
+.cc-body{display:flex;flex-direction:column;flex:0 1 auto;gap:12px;padding:4px 2px;min-width:0;min-height:0}
+.cc-main{display:flex;flex-direction:column;flex:0 1 auto;gap:12px;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:3px;margin:-3px}
+.cc-main>*{flex:none}
+.cc-modal>div{display:flex;flex-direction:column;overflow:hidden}
 .cc-lead{margin:0;line-height:1.5;overflow-wrap:anywhere}
+.cc-paste{margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);line-height:1.6;white-space:pre-line;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 .cc-boxes{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:nowrap}
 .cc-box{box-sizing:border-box;width:2.4em;min-width:0;height:2.8em;padding:0;flex:0 1 2.4em;text-align:center;font-size:1.2em;font-weight:700;font-variant-numeric:tabular-nums;text-transform:uppercase;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--fg)}
 .cc-box:focus{outline:2px solid var(--accent);outline-offset:1px}
@@ -490,9 +494,11 @@
 .cc-req-row dt{flex:none;width:5em;color:var(--muted)}
 .cc-req-row dd{margin:0;min-width:0;overflow-wrap:anywhere}
 .cc-req-name{font-weight:700}
-.cc-btns{display:flex;justify-content:flex-end;gap:8px}
-.m-ops-panel.cc-sheet{gap:12px;padding:12px 16px calc(20px + env(safe-area-inset-bottom,0px))}
+.cc-btns{display:grid;flex:none;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cc-btns .asn-btn{min-width:0;justify-content:center}
+.m-ops-panel.cc-sheet{gap:12px;padding:12px 16px calc(20px + env(safe-area-inset-bottom,0px));overflow:hidden}
+.cc-sheet>.m-ops-h{flex:none}
 .cc-grip{flex:none;align-self:center;width:44px;height:5px;border-radius:3px;background:var(--line)}
 .cc-sheet .cc-boxes{gap:4px}
 .cc-sheet .cc-box{height:3em;font-size:1.25em}
-.cc-sheet .cc-btns .asn-btn{flex:1 1 0;min-height:48px;justify-content:center}
+.cc-sheet .cc-btns .asn-btn{min-height:48px}

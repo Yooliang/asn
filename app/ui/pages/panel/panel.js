@@ -21,7 +21,7 @@ import { winSize } from '../../lib/core/win-size.mjs'
 import { pageScreen } from '../../shells/page-screen.mjs'
 import { FpQrCanvas, QR_TEXT, normalizeQr } from '../../lib/device/fp-qr.mjs'
 import { FP_SHOW_TEXT, FP_SHOW_WINDOW_MS, applyFpShow, groupFp16 } from '../../lib/device/fp-show.mjs'
-import { AsnButton } from '../../lib/core/ui-kit.mjs'
+import { AsnButton, AsnToast } from '../../lib/core/ui-kit.mjs'
 import { capsDesktop } from '../../shells/caps-desktop.mjs'
 export const caps = capsDesktop   // 這個入口的平台能力表（#1763 F1）；目前還沒有元件使用
 import { ATTRS_DESKTOP, applyPlatformAttrs } from '../../shells/platform-attrs.mjs'
@@ -112,6 +112,7 @@ app.component('settings-panel', SettingsPanel)
 app.component('AsnCloudClaim', AsnCloudClaim)
 app.component('fp-qr-canvas', FpQrCanvas)
 app.component('asn-button', AsnButton)
+app.component('AsnToast', AsnToast)
 await loadAvatarStyle(currentAvatarStyle())
 app.mount('#app')
 blockContextMenu(document)

@@ -5,6 +5,8 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { root } from '../build/lib/root.mjs'
 import { AVATAR_STYLES } from '../app/ui/lib/avatar/avatar-styles.mjs'
+import { RELAY_URL } from '../site/public/link/config.mjs'
+import { relayUrlSource } from '../build/lib/relay-url.mjs'
 // 套件都裝在 app/node_modules；這支腳本在 release/，從自己所在的資料夾往上找不到它們，所以明指從 app 找
 const { buildSync } = createRequire(path.join(root, 'package.json'))('esbuild')
 const src = path.join(root, 'node_modules', 'vue', 'dist', 'vue.global.prod.js')
@@ -14,6 +16,7 @@ if (!AVATAR_STYLES.every(s => fs.existsSync(dicebear(s.id)))) { console.error('�
 const vendor = path.join(root, 'ui', 'vendor')
 fs.mkdirSync(vendor, { recursive: true })
 fs.copyFileSync(src, path.join(vendor, 'vue.global.prod.js'))
+fs.writeFileSync(path.join(vendor, 'relay-url.mjs'), relayUrlSource(RELAY_URL))
 const bundle = (entry, out) => buildSync({
   entryPoints: [entry],
   outfile: path.join(vendor, out),
