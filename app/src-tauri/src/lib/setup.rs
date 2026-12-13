@@ -59,14 +59,14 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         let dl = handle.deep_link();
         let mut first: Vec<String> = dl.get_current().ok().flatten().map(|v| v.iter().map(|u| u.to_string()).collect()).unwrap_or_default();
         first.extend(std::env::args().skip(1));
-        if let Some(code) = invite_link::invite_code_from_args(&first) {
-            deliver_invite(&handle, code);
+        if let Some(link) = invite_link::invite_link_from_args(&first) {
+            deliver_invite(&handle, link);
         }
         let h = handle.clone();
         dl.on_open_url(move |ev| {
             let urls: Vec<String> = ev.urls().iter().map(|u| u.to_string()).collect();
-            if let Some(code) = invite_link::invite_code_from_args(&urls) {
-                deliver_invite(&h, code);
+            if let Some(link) = invite_link::invite_link_from_args(&urls) {
+                deliver_invite(&h, link);
             }
         });
         // 沒經過安裝程式（開發、綠色版）也讓 asn:// 指到這個程式；失敗不影響其他功能。
@@ -83,8 +83,8 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         tauri::async_runtime::spawn(async move {
             loop {
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                if let Some(code) = invite_link::take_from_inbox(&dir) {
-                    deliver_invite(&h, code);
+                if let Some(link) = invite_link::take_from_inbox(&dir) {
+                    deliver_invite(&h, link);
                 }
             }
         });

@@ -102,8 +102,12 @@ pub(super) fn invite_pending(inbox: State<'_, InviteInbox>) -> Option<String> {
 
 /// 收到邀請連結：記下來並通知畫面（畫面沒載入也不會漏）。把名單視窗叫到前面
 #[cfg(feature = "gui")]
-pub(super) fn deliver_invite(app: &tauri::AppHandle, code: String) {
+pub(super) fn deliver_invite(app: &tauri::AppHandle, link: invite_link::InviteLink) {
     use tauri::{Emitter, Manager};
+    let code = link.payload().to_string();
+    if let invite_link::InviteLink::Malformed(raw) = &link {
+        ui_log::log_info(&app.state::<App>().work_dir, &format!("{}，已請畫面提示使用者", invite_link::malformed_note(raw)));
+    }
     if let Some(inbox) = app.try_state::<InviteInbox>() {
         if let Ok(mut g) = inbox.0.lock() {
             *g = Some(code.clone());

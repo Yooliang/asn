@@ -538,8 +538,8 @@ pub fn run() {
     if let Some(r) = &relay_obj {
         if let Some(h) = heartbeat::other_instance(&work_dir, &r.window_name(), std::process::id()) {
             let args: Vec<String> = std::env::args().skip(1).collect();
-            if let Some(code) = invite_link::invite_code_from_args(&args) {
-                let _ = invite_link::drop_in_inbox(&work_dir, &code);
+            if let Some(link) = invite_link::invite_link_from_args(&args) {
+                let _ = invite_link::drop_in_inbox(&work_dir, link.payload());
             }
             elog!("視窗「{}」已經有一個 ASN 在跑（pid {}）", r.window_name(), h.pid);
             #[cfg(desktop)]
