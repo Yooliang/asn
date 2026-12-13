@@ -62,6 +62,7 @@ import { SIGN_HEADER, signedArgs, sigStateOf, signedUserId } from "../_shared/ow
 import { recordRoleOnly } from "../_shared/auth_observe.ts";
 import { requestReadSync } from "../_shared/read_sync.ts";
 import { approveCorsHeaders, DEVICE_CODE_ACTIONS, handleDeviceCodeAction, randomUserCode } from "../_shared/device_code.ts";
+import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleCloudChannelsReport } from "../_shared/cloud_channels.ts";
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
 import { announceWebLogin, gateWebRequest, handleWebAction, memoVerify, sessionIdOfToken, WEB_FORBIDDEN, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, withWebCors } from "../_shared/web_session.ts";
 
@@ -197,7 +198,7 @@ async function handle(req: Request): Promise<Response> {
     }
   } else {
     // 網頁登入的憑證只能走網頁路線，在網頁路線之外一律擋下
-    const tokens = webCredentialTokens(req, action, (a) => ACCOUNT_ACTIONS.has(a) || DEVICE_CODE_ACTIONS.has(a));
+    const tokens = webCredentialTokens(req, action, (a) => ACCOUNT_ACTIONS.has(a) || DEVICE_CODE_ACTIONS.has(a) || CLOUD_CHANNEL_ACCOUNT_ACTIONS.has(a));
     if (tokens.length > 0) {
       const kind = await webCredentialCheck({ verifyJwt: accountDeps.verifyJwt, rpc: async (fn, args) => await db.rpc(fn, args) }, tokens);
       if (kind === "web") return json(403, { error: WEB_FORBIDDEN });
@@ -264,6 +265,14 @@ async function handle(req: Request): Promise<Response> {
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
     const raw = await req.json().catch(() => null);
     const r = await handleAccountAction(accountDeps, action, req.headers.get("authorization"), req.headers.get("x-relay-key"), raw);
+    return json(r.status, r.body);
+  }
+  if (action && CLOUD_CHANNEL_ACCOUNT_ACTIONS.has(action)) {
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+    const r = await handleCloudChannelAccountAction(
+      { rpc: accountDeps.rpc, verifyJwt: accountDeps.verifyJwt, sha256Hex, newSecrets: accountDeps.newSecrets, newJoinCode: () => b64u(32) },
+      action, { authHeader: req.headers.get("authorization"), body: await req.json().catch(() => null) },
+    );
     return json(r.status, r.body);
   }
 
@@ -364,6 +373,10 @@ async function handle(req: Request): Promise<Response> {
   if (action === "tts" && req.method === "POST") {
     const b = await req.json().catch(() => null);
     return await handleTts({ env: (k) => Deno.env.get(k), fetch, now: Date.now, limiter: ttsLimiter }, me.id, b);
+  }
+  if (action === "cloud_channels_report" && req.method === "POST") {
+    const r = await handleCloudChannelsReport({ rpc: async (fn, args) => await db.rpc(fn, args) }, me.id, await req.json().catch(() => null));
+    return json(r.status, r.body);
   }
   if (action === "roster" && req.method === "POST") {
     const b = await req.json().catch(() => null);
