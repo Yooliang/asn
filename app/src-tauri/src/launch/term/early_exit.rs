@@ -37,7 +37,7 @@ pub(in crate::launch) fn screen_tail(text: &str, nonce: &str) -> Vec<String> {
         while j < cleaned.len() && cleaned[j - 1].chars().last().is_some_and(is_tok) && cleaned[j].chars().next().is_some_and(is_tok) {
             j += 1;
         }
-        masked_lines.extend(mask_group_keep_lines(&cleaned[i..j]).into_iter().map(cap));
+        masked_lines.extend(crate::relay::mask_group_keep_lines(&cleaned[i..j]).into_iter().map(cap));
         i = j;
     }
     let mut lines: Vec<String> = masked_lines.into_iter().filter(|l| !l.contains("[asn-exit ")).collect();
@@ -46,33 +46,6 @@ pub(in crate::launch) fn screen_tail(text: &str, nonce: &str) -> Vec<String> {
     }
     let skip = lines.len().saturating_sub(EXIT_TAIL_LINES);
     lines.split_off(skip)
-}
-
-/// 一組相連的行：接起來用 relay::long_token_ranges 找權杖範圍（唯一一份規則），再照原分行寫回，
-/// 每行只把落在範圍內的那段換成「…略…」（同一個權杖跨兩行就兩行各自被遮），行數不變、其他字原樣
-pub(super) fn mask_group_keep_lines(lines: &[String]) -> Vec<String> {
-    let ranges = crate::relay::long_token_ranges(&lines.concat());
-    let mut off = 0;
-    lines
-        .iter()
-        .map(|l| {
-            let chars: Vec<char> = l.chars().collect();
-            let (s, e) = (off, off + chars.len());
-            off = e;
-            let (mut out, mut pos) = (String::new(), s);
-            for &(a, b) in &ranges {
-                let (a2, b2) = (a.max(s), b.min(e));
-                if a2 >= b2 {
-                    continue;
-                }
-                out.extend(&chars[pos - s..a2 - s]);
-                out.push_str("…略…");
-                pos = b2;
-            }
-            out.extend(&chars[pos - s..]);
-            out
-        })
-        .collect()
 }
 
 /// 夥伴一開就結束：窗格最後的畫面（原文，例如程式自己印的錯誤句）寫進 ui.log，回給使用者看的白話。畫面不放原文

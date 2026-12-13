@@ -1,0 +1,189 @@
+use super::*;
+use crate::launch::stuck_notice::WhereStuck;
+use std::collections::VecDeque;
+
+struct PeekEnv {
+    base: Arc<FakeEnv>,
+    script: Mutex<VecDeque<Option<WhereStuck>>>,
+    last: Mutex<Option<WhereStuck>>,
+    reads: std::sync::atomic::AtomicUsize,
+}
+
+impl PeekEnv {
+    fn new(base: Arc<FakeEnv>, script: Vec<Option<WhereStuck>>) -> Arc<PeekEnv> {
+        Arc::new(PeekEnv { base, script: Mutex::new(script.into()), last: Mutex::new(None), reads: std::sync::atomic::AtomicUsize::new(0) })
+    }
+}
+
+impl LaunchEnv for PeekEnv {
+    fn config(&self, fresh: bool) -> Result<LaunchConfig, String> {
+        self.base.config(fresh)
+    }
+    fn start(&self, config: &LaunchConfig, profile: &str, title: &str, cwd: &str, pi_args: &[String], model: Option<&str>) -> Result<u32, String> {
+        self.base.start(config, profile, title, cwd, pi_args, model)
+    }
+    fn screen_code(&self, title: &str) -> Option<&'static str> {
+        self.base.screen_code(title)
+    }
+    fn peek_screen(&self, _title: &str) -> Option<WhereStuck> {
+        self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let mut q = self.script.lock().unwrap();
+        let mut last = self.last.lock().unwrap();
+        if let Some(next) = q.pop_front() {
+            *last = next;
+        }
+        last.clone()
+    }
+}
+
+fn seen(code: &'static str) -> Option<WhereStuck> {
+    Some(WhereStuck { code, excerpt: format!("畫面摘錄 {code}"), why: String::new() })
+}
+
+struct PH {
+    h: H,
+    env: Arc<PeekEnv>,
+    rx: UnboundedReceiver<Launched>,
+    proj: tempfile::TempDir,
+}
+
+async fn pharness(script: Vec<Option<WhereStuck>>, appear_after_ms: Option<u64>, timing: (u64, u64, u64)) -> PH {
+    let mut h = harness(&[("T-甲", "idle")]).await;
+    let proj = tempfile::tempdir().unwrap();
+    let base = FakeEnv::with(h.sessions.path(), proj.path(), |e| {
+        e.appear = appear_after_ms.is_some();
+        e.appear_after_ms = appear_after_ms.unwrap_or(0);
+    });
+    let env = PeekEnv::new(base, script);
+    let relay = Arc::new(Relay::new(h.fr.url.clone(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
+    let sessions = h.sessions.path().to_path_buf();
+    let names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync> = Arc::new(move || Some(super::super::super::roster::read_sessions(&sessions, |p| p < 90_000, 0, "T-收發室")?.into_iter().map(|w| w.name).collect()));
+    let (l, rx) = Launcher::new_with(relay, h.core.log.clone(), h.work.path().to_path_buf(), env.clone(), names, timing);
+    h.core.set_launcher(l);
+    PH { h, env, rx, proj }
+}
+
+async fn run_one(p: &mut PH, title: &str, extra: Value, wait_ms: u64) -> Vec<Value> {
+    let cwd = p.proj.path().to_path_buf();
+    p.h.fr.st.lock().unwrap().launches.push(lreq(1, title, &cwd, extra));
+    p.h.core.pull("bell", T0).await;
+    tokio::time::sleep(std::time::Duration::from_millis(wait_ms)).await;
+    results(&p.h)
+}
+
+fn codes(r: &[Value]) -> Vec<Option<String>> {
+    r.iter().map(|x| x.get("stuck_code").and_then(Value::as_str).map(String::from)).collect()
+}
+
+#[tokio::test]
+async fn _3786_開窗逾時_讀一次回報代號_代號變了才重報_沒變不重報_放棄時再報一次() {
+    let mut p = pharness(vec![seen("trust"), seen("trust"), seen("bypass_warning")], None, (100, 900, 20)).await;
+    let r = run_one(&mut p, "T-卡1", json!({}), 1300).await;
+    assert_eq!(codes(&r), vec![Some("trust".into()), Some("bypass_warning".into()), Some("bypass_warning".into())], "{r:?}");
+    assert!(r.iter().all(|x| x["status"] == "unconfirmed"));
+    assert_eq!(r[0]["detail"], json!(crate::launch::stuck_notice::trust_message(&crate::partner::id::DisplayName::new("T-卡1"))));
+    assert_eq!(r[1]["detail"], json!(crate::launch::stuck_notice::bypass_message(&crate::partner::id::DisplayName::new("T-卡1"))));
+    assert!(p.env.reads.load(std::sync::atomic::Ordering::SeqCst) >= 4, "之後每隔一段時間再讀，同代號不重報");
+    assert!(p.h.core.log.has("stuck code=trust") && !p.h.core.log.has("畫面摘錄"), "{:?}", p.h.core.log.recent());
+    assert!(p.h.core.log.has("stuck code=bypass_warning"));
+    assert_eq!(p.h.core.log.count("stuck code=trust"), 1, "代號沒變不重寫 log");
+}
+
+#[tokio::test]
+async fn _3786_代號一直沒變_只回報兩次_第一次與放棄() {
+    let mut p = pharness(vec![seen("unknown")], None, (100, 700, 20)).await;
+    let r = run_one(&mut p, "T-卡2", json!({}), 1100).await;
+    assert_eq!(codes(&r), vec![Some("unknown".into()), Some("unknown".into())], "{r:?}");
+    assert!(p.env.reads.load(std::sync::atomic::Ordering::SeqCst) >= 4);
+}
+
+#[tokio::test]
+async fn _3786_放棄時的說明以停止等待開頭_有第一句話才補還沒送出() {
+    let mut p = pharness(vec![seen("unknown")], None, (100, 500, 20)).await;
+    let r = run_one(&mut p, "T-卡3", json!({}), 900).await;
+    assert_eq!(r.last().unwrap()["detail"], json!("已停止等待，視窗仍開著"), "沒有第一句話就不提第一句話");
+    let mut q = pharness(vec![seen("unknown")], None, (100, 500, 20)).await;
+    let r = run_one(&mut q, "T-卡4", json!({"first_message": "嗨"}), 900).await;
+    assert_eq!(r.last().unwrap()["detail"], json!("已停止等待，視窗仍開著；第一句話還沒送出，開好後請自己送"));
+    assert_eq!(r.last().unwrap()["status"], "unconfirmed");
+    let mut t = pharness(vec![seen("trust")], None, (100, 500, 20)).await;
+    let r = run_one(&mut t, "T-卡5", json!({"first_message": "嗨"}), 900).await;
+    let d = r.last().unwrap()["detail"].as_str().unwrap().to_string();
+    assert!(d.starts_with("已停止等待，視窗仍開著；第一句話還沒送出，開好後請自己送。") && d.contains("是否信任這個資料夾"), "{d}");
+}
+
+#[tokio::test]
+async fn _3786_讀不到_回_read_failed_並把原文寫進_log() {
+    let failed = Some(WhereStuck::failed("read_failed", "WezTerm 逾時：三十秒沒有回應"));
+    let mut p = pharness(vec![failed], None, (100, 500, 20)).await;
+    let r = run_one(&mut p, "T-卡6", json!({}), 900).await;
+    assert_eq!(codes(&r)[0].as_deref(), Some("read_failed"), "{r:?}");
+    assert!(p.h.core.log.has("stuck code=read_failed") && p.h.core.log.has("why=\"WezTerm 逾時：三十秒沒有回應\""), "{:?}", p.h.core.log.recent());
+    assert!(!r[0]["detail"].as_str().unwrap().contains("逾時"), "畫面上的說明不放原文");
+}
+
+#[tokio::test]
+async fn _3786_沒有終端服務_請求體與以前逐位元組相同_不多任何欄位() {
+    let mut p = pharness(vec![None], None, (100, 500, 20)).await;
+    let r = run_one(&mut p, "T-卡7", json!({}), 900).await;
+    assert_eq!(r[0], json!({"id": uid(1), "status": "unconfirmed", "detail": crate::bridge::launcher::TRUST_HINT.as_str()}));
+    assert_eq!(serde_json::to_string(&r[0]).unwrap(), format!("{{\"id\":\"{}\",\"status\":\"unconfirmed\",\"detail\":{}}}", uid(1), serde_json::to_string(crate::bridge::launcher::TRUST_HINT.as_str()).unwrap()));
+    assert!(r.iter().all(|x| x.get("stuck_code").is_none()), "{r:?}");
+    assert_eq!(r.last().unwrap()["detail"], json!("已停止等待，視窗仍開著"));
+}
+
+#[tokio::test]
+async fn _3786_很快出現在名單上_回_ok_不帶代號() {
+    let mut p = pharness(vec![seen("trust")], Some(0), (500, 2_000, 20)).await;
+    let r = run_one(&mut p, "T-快", json!({}), 700).await;
+    assert_eq!(r, vec![json!({"id": uid(1), "status": "ok", "detail": "T-快 已開啟"})]);
+    assert_eq!(p.env.reads.load(std::sync::atomic::Ordering::SeqCst), 0, "還沒逾時就不讀畫面");
+    assert_eq!(p.rx.recv().await.unwrap().name, "T-快");
+}
+
+#[tokio::test]
+async fn _3786_卡住之後才出現_補_ok_不帶代號() {
+    let mut p = pharness(vec![seen("trust")], Some(450), (100, 3_000, 20)).await;
+    let r = run_one(&mut p, "T-晚", json!({}), 1200).await;
+    assert_eq!(r.last().unwrap(), &json!({"id": uid(1), "status": "ok", "detail": "T-晚 已開啟"}));
+    assert_eq!(codes(&r)[0].as_deref(), Some("trust"));
+    assert!(r.iter().all(|x| x["detail"] != "已停止等待，視窗仍開著"));
+}
+
+#[test]
+fn _3786_原始碼守門_回報與判斷的檔案沒有任何送字或按鍵的呼叫() {
+    for (name, src) in [("stuck.rs", include_str!("../../launcher/stuck.rs")), ("report.rs", include_str!("../../launcher/report.rs"))] {
+        for bad in ["send_", "send-text", "type_text", "send_keys", "confirm_send", "answer(", "kill_pane"] {
+            assert!(!src.contains(bad), "{name} 含 {bad}");
+        }
+    }
+    let trait_src = crate::settings::src_scan::module_source("bridge/launcher.rs");
+    let env_trait = trait_src.split("pub trait LaunchEnv").nth(1).unwrap().split("\n}\n").next().unwrap();
+    assert!(!env_trait.contains("send") && !env_trait.contains("press"), "開窗環境介面沒有任何送字的方法");
+}
+
+#[tokio::test]
+async fn _3786_說明用的代號就是這次讀到的那個_不被另一份記憶蓋掉() {
+    let mut p = pharness(vec![seen("login")], None, (100, 500, 20)).await;
+    p.env.base.screens.lock().unwrap().push(("T-同1".to_string(), "trust"));
+    let r = run_one(&mut p, "T-同1", json!({}), 900).await;
+    assert_eq!(codes(&r)[0].as_deref(), Some("login"), "{r:?}");
+    assert_eq!(r[0]["detail"], json!(crate::bridge::launcher::TRUST_HINT.as_str()), "讀到的是登入，不能講成信任資料夾：{r:?}");
+    assert_eq!(r.last().unwrap()["detail"], json!("已停止等待，視窗仍開著"));
+    let mut q = pharness(vec![seen("trust")], None, (100, 500, 20)).await;
+    q.env.base.screens.lock().unwrap().push(("T-同2".to_string(), "bypass_warning"));
+    let r = run_one(&mut q, "T-同2", json!({}), 900).await;
+    assert_eq!(r[0]["detail"], json!(crate::launch::stuck_notice::trust_message(&crate::partner::id::DisplayName::new("T-同2"))), "{r:?}");
+    assert!(r.last().unwrap()["detail"].as_str().unwrap().contains("是否信任這個資料夾"), "{r:?}");
+}
+
+#[tokio::test]
+async fn _3786_只有判不出來的畫面才把摘錄寫進_log() {
+    let known = Some(WhereStuck { code: "login", excerpt: "不該進 log 的登入畫面文字".into(), why: String::new() });
+    let mut p = pharness(vec![known], None, (100, 500, 20)).await;
+    let _ = run_one(&mut p, "T-誌1", json!({}), 900).await;
+    assert!(p.h.core.log.has("stuck code=login") && !p.h.core.log.has("登入畫面文字") && !p.h.core.log.has("excerpt="), "{:?}", p.h.core.log.recent());
+    let mut q = pharness(vec![seen("unknown")], None, (100, 500, 20)).await;
+    let _ = run_one(&mut q, "T-誌2", json!({}), 900).await;
+    assert!(q.h.core.log.has("stuck code=unknown excerpt=\"畫面摘錄 unknown\""), "{:?}", q.h.core.log.recent());
+}

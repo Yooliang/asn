@@ -30,8 +30,7 @@ fn rules() -> &'static Rules {
     })
 }
 
-/// 遮一段原因原文，給 ui.log 與 `Debug` 之外的任何地方用。順序：家目錄 → email → 名稱＋值 → 長字串 → 限長
-pub fn mask_reason(raw: &str) -> String {
+pub fn mask_text(raw: &str) -> String {
     let r = rules();
     let s = r.win_home.replace_all(raw, "~").into_owned();
     let s = r.unix_home.replace_all(&s, "${1}~").into_owned();
@@ -39,7 +38,12 @@ pub fn mask_reason(raw: &str) -> String {
     let s = r.email.replace_all(&s, "<email>").into_owned();
     let s = r.bearer.replace_all(&s, "bearer=<隱藏>").into_owned();
     let s = r.secret_kv.replace_all(&s, "${1}=<隱藏>").into_owned();
-    let s = r.long_token.replace_all(&s, "<token>").into_owned();
+    r.long_token.replace_all(&s, "<token>").into_owned()
+}
+
+/// 遮一段原因原文，給 ui.log 與 `Debug` 之外的任何地方用。順序：家目錄 → email → 名稱＋值 → 長字串 → 限長
+pub fn mask_reason(raw: &str) -> String {
+    let s = mask_text(raw);
     // 換行等控制字元壓成空白（一筆記錄一行）、限長
     let one_line: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     let t = one_line.trim();

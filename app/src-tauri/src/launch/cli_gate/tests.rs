@@ -477,7 +477,7 @@ fn 統計守門_每個呼叫來源都有標記() {
     ] {
         assert!(term.contains(need), "term.rs 缺：{need}");
     }
-    assert_eq!(term.matches("cli_gate::source(").count(), 5, "term.rs 的來源標記只有這五處；新增來源要一起更新這裡");
+    assert_eq!(term.matches("cli_gate::source(").count(), 6, "term.rs 的來源標記只有這六處（第六處是 term/peek.rs 開窗逾時的唯讀判斷，記在夥伴畫面監看）；新增來源要一起更新這裡");
     let sw = include_str!("../screen_watch.rs");
     assert!(sw.contains("pub fn capped_total("), "夥伴畫面監看要把被擋的次數交出來");
     // 標記只影響統計：cli_gate 的判斷（run／acquire）不能讀來源
