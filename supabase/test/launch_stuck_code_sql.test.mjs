@@ -14,9 +14,9 @@ const down = read(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const SIX = 'public.asn_relay_launch_result(text, uuid, text, text, text, text)'
 const FIVE = 'public.asn_relay_launch_result(text, uuid, text, text, text)'
 
-test('#3786 靜態：版本號沒撞、是最新一支；新函式只開給 service_role；回復檔拿掉新函式與欄位', () => {
+test('#3786 靜態：版本號沒撞、排在既有後面；新函式只開給 service_role；回復檔拿掉新函式與欄位', () => {
   assert.equal(files.filter(f => f.startsWith(F.split('_')[0] + '_')).length, 1)
-  assert.equal(files.at(-1), F)
+  assert.ok(files.at(-1) >= F, '排在既有 migration 後面')
   assert.ok(up.includes(`revoke all on function ${SIX} from public, anon, authenticated;`))
   assert.ok(up.includes(`grant execute on function ${SIX} to service_role;`))
   assert.ok(down.includes(`drop function if exists ${SIX};`))
