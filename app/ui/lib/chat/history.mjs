@@ -70,6 +70,19 @@ export function mergeHistory(log, rows, friendNick = '', { selfNode = '', device
   return { log: merged, added: fresh.length }
 }
 
+const fillMissing = (have, extra) => { for (const [k, v] of Object.entries(extra ?? {})) if (have[k] == null) have[k] = v; return have }
+
+export function recordSent(log, entry) {
+  const key = entry?.id ?? entry?.rid
+  const have = key ? log.find(m => m && (m.id === key || m.rid === key)) : null
+  if (!have) { log.push(entry); return entry }
+  for (const [k, v] of Object.entries(entry)) {
+    if (k === 'photos' && Array.isArray(have.photos)) have.photos = have.photos.map((p, i) => fillMissing({ ...p }, v[i]))
+    else if (have[k] == null) have[k] = v
+  }
+  return have
+}
+
 // ---- 往上捲載入更舊的信 ----
 export const OLDER_PAGE = 50   // 每次向後台要幾則
 
