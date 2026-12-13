@@ -118,6 +118,7 @@ Deno.test("#3521 從帳號卡的「雲端」格配對：approve 帶帳號就綁�
   }
   assertEquals(parseBind(undefined), null);
   assertEquals(parseBind({ vendor: "grok", email: "a@b.co" }), { vendor: "grok", email: "a@b.co" });
+  assertEquals(parseBind({ vendor: "muse", email: "a@b.co" }), { vendor: "muse", email: "a@b.co" });
 });
 
 Deno.test("#3521 poll：核准時綁了帳號，金鑰交給代理時一併告訴它要回報哪個帳號；沒綁就不帶", async () => {
