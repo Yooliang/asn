@@ -205,7 +205,7 @@ test('手機開新夥伴：只走要本人簽章的指令；不用電腦版不�
   assert.match(js, /pickLaunchDevice\(node\) \{\s*if \(!launchEligibility\(node, lchCtx\.value\)\.ok\) return/, '不能開的電腦選不起來')
   assert.match(read('ui', 'pages/m/m.html'), /:disabled="!d\.ok"/, '不能開的電腦按鈕反灰')
   // 後台：簽章證明本人才多認一條（migration 與 Edge Function）
-  assert.match(read('..', 'supabase', 'functions', 'relay', 'index.ts'), /action === "launch" \|\| action === "launchers"\) \? await signedUserId/)
+  assert.match(read('..', 'supabase', 'functions', 'relay', 'index.ts'), /action === "launch" \|\| action === "launchers" \|\| action === "launch_cancel"\) \? await signedUserId/)
 })
 
 test('名單每列：廠商小徽章疊在頭像右下角（約 40%、白底圓角）；第三行最後一句話單行省略、色淡；補往來有節制', () => {
