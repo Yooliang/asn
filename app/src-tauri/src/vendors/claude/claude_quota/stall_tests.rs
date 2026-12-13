@@ -87,7 +87,7 @@ impl Rig {
         });
         let w = self.lines.clone();
         let log = Arc::new(move |s: String| w.lock().unwrap().push(s));
-        tokio::time::timeout(Duration::from_secs(8), stall::run_rounds(self._home.path().to_path_buf(), log, t, make, never_busy, Some(rounds))).await.is_ok()
+        tokio::time::timeout(Duration::from_secs(8), stall::run_rounds(self._home.path().to_path_buf(), log, t, make, never_busy, || 0, Some(rounds))).await.is_ok()
     }
     fn with(&self, key: &str) -> usize {
         self.lines.lock().unwrap().iter().filter(|l| l.contains(key)).count()
@@ -132,6 +132,20 @@ async fn 卡住的一輪後來回來了_拿回原本的_Loop_退避閘不歸零(
     assert_eq!(rig.with("終於回來了"), 1, "{:?}", rig.lines.lock().unwrap());
     // 那一輪的結果是逾時失敗 → 退避閘已經往後排；拿回的是同一個 Loop，所以之後不會馬上再查一次
     assert_eq!(rig.asked.load(Ord::SeqCst), 1, "若換成全新的 Loop，退避閘歸零，會立刻又查一次");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn 卡住的一輪後來回來了_別處切換帳號也不會讓退避閘歸零() {
+    let rig = Rig::new();
+    let door = rig.door.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(400));
+        door.open();
+        super::kick();
+    });
+    assert!(rig.run(quick(), 60).await);
+    assert_eq!(rig.with("終於回來了"), 1, "{:?}", rig.lines.lock().unwrap());
+    assert_eq!(rig.asked.load(Ord::SeqCst), 1, "全域的切換次數不歸測試的迴圈管：別處切換帳號，這邊的退避閘不該歸零");
 }
 
 // ---------- 3：看門狗 ----------
