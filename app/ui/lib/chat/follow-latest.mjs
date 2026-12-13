@@ -1,7 +1,7 @@
 import { BOTTOM_SLACK } from '../term/term-history.mjs'
 import { isIncoming } from './read-sync.mjs'
 
-const { ref, nextTick } = Vue
+const { computed, ref, nextTick } = Vue
 
 const rowKey = m => (m?.id ? `i${m.id}` : Number.isFinite(m?.seq) ? `s${m.seq}` : `${m?.k}|${m?.t}|${m?.text ?? ''}`)
 const isOwn = m => m?.k === 'me' || (m?.k === 'sys' && m.nudge === true && m.mine === true)
@@ -16,6 +16,25 @@ function appended(next, prev) {
 export function useFollowLatest(msgsEl) {
   let pinned = true, lastTop = 0
   const missed = ref(false)
+  const askSeen = ref(false)
+  const showLatest = computed(() => missed.value && !askSeen.value)
+
+  const askAt = () => {
+    const el = msgsEl.value
+    const box = el?.querySelector('.asn-askbox')
+    if (!box) return null
+    const area = el.getBoundingClientRect(), r = box.getBoundingClientRect()
+    return { top: r.top - area.top, seen: r.bottom > area.top && r.top < area.bottom }
+  }
+
+  const noteAsk = () => { askSeen.value = askAt()?.seen === true }
+
+  const latestTop = el => {
+    const ask = askAt()
+    if (!ask) return el.scrollHeight
+    const pad = parseFloat(getComputedStyle(el).paddingTop) || 0
+    return Math.min(el.scrollHeight - el.clientHeight, el.scrollTop + ask.top - pad)
+  }
 
   const goLatest = () => {
     pinned = true
@@ -23,12 +42,22 @@ export function useFollowLatest(msgsEl) {
     return nextTick(() => {
       const el = msgsEl.value
       if (!el) return
-      el.scrollTop = el.scrollHeight
+      el.scrollTop = latestTop(el)
       lastTop = el.scrollTop
     })
   }
 
+  const followTail = () => { if (pinned) return goLatest() }
+
+  const holdAsk = top => nextTick(() => {
+    const el = msgsEl.value, ask = askAt()
+    if (!ask) return
+    el.scrollTop += ask.top - top
+    lastTop = el.scrollTop
+  })
+
   const noteScroll = () => {
+    noteAsk()
     const el = msgsEl.value
     if (!el || !el.clientHeight) return
     if (el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_SLACK) { pinned = true; missed.value = false }
@@ -58,9 +87,11 @@ export function useFollowLatest(msgsEl) {
     if (!busy && fresh.some(isOwn)) return goLatest()
     if (!pinned && fresh.some(isIncoming)) missed.value = true
     if (busy) return
-    if (pinned) goLatest()
-    else holdRow(next, prev ?? [])
+    const ask = askAt()
+    if (!pinned) holdRow(next, prev ?? [])
+    else if (ask?.seen) holdAsk(ask.top)
+    else goLatest()
   }
 
-  return { missed, goLatest, noteScroll, onLog }
+  return { showLatest, goLatest, followTail, noteAsk, noteScroll, onLog }
 }
