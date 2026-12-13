@@ -63,7 +63,7 @@ const emptySource = () => `(async () => {
   ${COMMON_JS}
   if (!await until(() => onList() && shown(tab('chats')))) return { ok: false, why: '沒有開著的對話時應停在名單' };
   tab('chats').click();
-  const hint = () => [...list().querySelectorAll('.empty-list')].find(shown);
+  const hint = () => [...list().querySelectorAll('.nsw-pg[data-page="chats"] .empty-list')].find(e => shown(e) && e.getBoundingClientRect().left >= -1 && e.getBoundingClientRect().right <= window.innerWidth + 1);
   if (!await until(() => topKey() === 'chats' && hint())) return { ok: false, why: '一次都沒聊過時，「對話」分頁要顯示提示' };
   if (hint().textContent.trim() !== ${JSON.stringify(EMPTY_CHAT_TEXT)}) return { ok: false, why: '提示文字要和手機同一句，實際 ' + hint().textContent.trim() };
   if (chatList()) return { ok: false, why: '窄版不該出現對話清單' };

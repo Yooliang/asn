@@ -76,7 +76,7 @@ export const narrowChatMountProbeSource = () => `(async () => {
   if (css().media !== 'all') return { ok: false, why: '回到窄版名單後手機樣式表應該繼續啟用（media=' + css().media + '）' };
   try {
     q('.list-pane .m-tabs button[data-tab="me"]').click();
-    const look = () => [...document.querySelectorAll('.nf-home .m-set-list .m-row-btn')].find(b => shown(b) && b.querySelector('b').textContent.trim() === '外觀');
+    const look = () => [...document.querySelectorAll('.nf-home .m-set-list .m-row-btn')].find(b => shown(b) && b.getBoundingClientRect().left >= -1 && b.getBoundingClientRect().right <= window.innerWidth + 1 && b.querySelector('b').textContent.trim() === '外觀');
     if (!await until(look)) return { ok: false, why: '設定分頁沒有「外觀」' };
     look().click();
     if (!await until(() => shown(q('.nf-host .asn-look-usage input')))) return { ok: false, why: '窄版的外觀頁沒有用量列開關' };

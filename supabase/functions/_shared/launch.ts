@@ -300,16 +300,22 @@ export async function handleNodeLaunchAction(deps: LaunchDeps, me: { id: string 
     return { status: 200, body: { launches: cleanPending(r.data ?? []) } };
   }
   if (action === "launch_result") {
-    const { id, status, detail, model_used } = params ?? {};
+    const { id, status, detail, model_used, stuck_code } = params ?? {};
     if (typeof id !== "string" || !UUID_RE.test(id) || !["ok", "failed", "unconfirmed"].includes(status)) return fail("bad_request");
     // 實際採用的型號：格式合格才轉送（5 參數版）；舊電腦不送或不合格，照舊呼叫 4 參數版，結果照收
     const r = await call(deps, "asn_relay_launch_result", {
       p_node: me.id, p_id: id, p_status: status, p_detail: typeof detail === "string" ? detail.slice(0, 500) : null,
-      ...(isValidModelId(model_used) ? { p_model_used: model_used } : {}),
+      ...resultExtras(model_used, stuck_code),
     });
     if (isReply(r)) return r;
     return { status: 200, body: { ok: true } };
   }
   return { status: 404, body: { error: "not_found" } };
+}
+export const STUCK_CODE_RE = /^[a-z][a-z0-9_]{0,31}$/;
+function resultExtras(model_used: unknown, stuck_code: unknown): Record<string, unknown> {
+  const model = isValidModelId(model_used) ? model_used : null;
+  if (typeof stuck_code === "string" && STUCK_CODE_RE.test(stuck_code)) return { p_model_used: model, p_stuck_code: stuck_code };
+  return model === null ? {} : { p_model_used: model };
 }
 export const LAUNCH_ACTIONS = new Set(["launch", "launchers", "launch_pending", "launch_result"]);

@@ -34,13 +34,10 @@
       <button class="tb close" @click="ctl('close')" aria-label="關閉並結束" title="關閉"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.6 2.6l6.8 6.8M9.4 2.6l-6.8 6.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </span>
   </header>
-  <!-- 窄版左右滑動切換四個大分頁（#3248 S2）：只接觸控事件（滑鼠不會產生），規則在 lib/roster/narrow-swipe.mjs；拖動時 --nsw-x 是目前這頁跟著手指走的距離 -->
-  <div class="shell" :class="[{ merged: ui.mode === 'merged', 'narrow-frame': paneOnly !== '' }, paneOnly ? 'only-' + paneOnly : '', { 'nsw-drag': swipe.dragging }]" :data-line-chat="skin === 'line' && paneOnly === 'chat' && narrow.on ? '' : null" :style="swipeStyle" @touchstart.passive="swipeStart" @touchmove="swipeMove" @touchend="swipeEnd" @touchcancel="swipeEnd">
+  <!-- 窄版左右滑動切換四個大分頁（#3248 S2）：只接觸控事件（滑鼠不會產生），規則在 lib/roster/narrow-swipe.mjs；四頁並排平移、拖動時看得到隔壁頁（#3498 第 3 步） -->
+  <div class="shell" :class="[{ merged: ui.mode === 'merged', 'narrow-frame': paneOnly !== '' }, paneOnly ? 'only-' + paneOnly : '', { 'nsw-drag': swipe.dragging, 'nsw-moving': swipe.moving, 'nsw-chat-peek': chatPeek }]" :data-line-chat="skin === 'line' && paneOnly === 'chat' && narrow.on ? '' : null" :style="swipeStyle" @touchstart.passive="swipeStart" @touchmove="swipeMove" @touchend="swipeEnd" @touchcancel="swipeEnd">
   <div class="pane list-pane">
     <asn-phone-tabs v-if="paneOnly !== ''" :tabs="phoneTabs" :cur="phoneCur" :indicator="phoneIndicator" :dragging="swipe.dragging" :label-of="phoneTabLabel" :icon-of="phoneTabIcon" :dot-of="phoneTabDot" @pick="pickPhoneTab"></asn-phone-tabs>
-    <asn-phone-head v-if="narrowHead === 'partners'" :avatar="meAv" :avatar-class="'st-' + me.status" :title="selfDeviceName" @avatar="pickTop('settings')"><template #sub><div class="m-conn"><span class="dot" :class="conn === 'on' ? 'st-online' : conn === 'off' ? 'st-busy' : 'st-away'"></span><span class="m-conn-tx">{{ narrowHeadSub }}</span></div></template><template #right><asn-phone-plus :open="plusOpen" :badge="termWaitCount" @toggle="plusOpen = !plusOpen" @close="plusOpen = false" @pick="pickPlus"></asn-phone-plus></template></asn-phone-head>
-    <asn-phone-head v-else-if="narrowHead === 'settings'" :avatar="meAv" :avatar-class="'st-' + me.status" title="設定" @avatar="pickTop('settings')"></asn-phone-head>
-    <asn-phone-head v-else-if="narrowHead === 'chats'" title="對話"></asn-phone-head>
     <div class="me" v-if="paneOnly === ''">
       <div class="me-av">
         <button class="dp me-dp" type="button" :class="'st-' + me.status" :style="{ '--h': 205 }" :disabled="avBusy" aria-label="點一下換大頭貼" data-tip="點一下換大頭貼" @click="avMenu = false; avFile.click()" @contextmenu.prevent="avMenu = !avMenu"><span><img :src="meAv" alt="我的大頭貼"></span></button>
@@ -110,17 +107,10 @@
           </ul>
         </div>
       </nav>
-      <div class="content" role="tabpanel" data-toast-anchor="list">
-        <section class="nf-host" v-if="fourthViewing" :aria-label="fourthLabel" :data-kind="fourthPage && fourthPage.kind">
-          <asn-phone-head v-if="fourthHead" chat back @back="fourthBack"><asn-page-head :head="fourthHead"></asn-page-head></asn-phone-head>
-          <asn-phone-head v-else chat back :title="fourthTitle" :sub="fourthPage && fourthPage.kind === 'guide' && !narrowSet.guideOpen ? GUIDE_ENTRY_SUB : ''" @back="fourthBack"></asn-phone-head>
-          <div class="nf-body m-sheet-body" :class="fourthPage && fourthPage.kind === 'acct' ? 'm-dv' : fourthPage && fourthPage.kind === 'guide' ? 'm-guide' : 'm-set-detail'">
-            <asn-guide-page v-if="fourthPage && fourthPage.kind === 'guide'" :guides="narrowSet.guides" :open="narrowSet.guideOpen" @pick="narrowSet.pickGuide"></asn-guide-page>
-            <asn-acct-tabs v-if="narrowSet.seg" :tab="narrowSet.acctTab" @pick="narrowSet.setAcctTab"></asn-acct-tabs>
-            <settings-panel v-if="narrowSet.panel" v-bind="narrowSet.panel" :st="settingsState" :me-av="meAv" :profile-api="authApi" :account-auth="accountAuthApi" :cloud-claim="cloudClaim" :screen="listScreen" :usage-bar="narrow.usageBar" @usage-bar="narrow.setUsageBar" @act="narrowSet.act" @avatar-file="pickAvatarFile" @dev="narrowSet.dev" :device-update="narrowDevice.devUpdate" :avatar-of="avOf" @device-update="narrowDevice.pressDevUpdate" @buddy="narrowDevice.openBuddy"></settings-panel>
-          </div>
-        </section>
-        <template v-else-if="isDevice">
+      <div class="content nsw-pager" :class="{ dragging: swipe.dragging, moving: swipe.moving }" :style="pagerStyle" @transitionend="pagerMoved" role="tabpanel" data-toast-anchor="list">
+        <section class="nsw-pg" data-page="partners" :inert="paneOnly !== '' && topShown !== 'partners'" :aria-hidden="paneOnly !== '' && topShown !== 'partners' ? 'true' : undefined" aria-label="夥伴">
+    <asn-phone-head v-if="paneOnly !== '' && pageMount('partners')" :avatar="meAv" :avatar-class="'st-' + me.status" :title="selfDeviceName" @avatar="pickTop('settings')"><template #sub><div class="m-conn"><span class="dot" :class="conn === 'on' ? 'st-online' : conn === 'off' ? 'st-busy' : 'st-away'"></span><span class="m-conn-tx">{{ narrowHeadSub }}</span></div></template><template #right><asn-phone-plus :open="plusOpen" :badge="termWaitCount" @toggle="plusOpen = !plusOpen" @close="plusOpen = false" @pick="pickPlus"></asn-phone-plus></template></asn-phone-head>
+        <template v-if="pageMount('partners') && (paneOnly !== '' || isDevice)">
           <div class="search">
             <!-- 放大鏡放進搜尋框右側（#1531）：點了一樣是把游標放進搜尋框（focusSearch）；LINE 外觀照舊用框內左側的底圖，這顆不顯示 -->
             <span class="search-box">
@@ -171,8 +161,11 @@
             <div class="ng-reshow-wrap" v-if="guideReshowPartners"><button type="button" class="ng-reshow" @click="setGuideHidden(false)">{{ GUIDE_TEXT.show }}</button></div>
           </div>
         </template>
+        </section>
+        <section class="nsw-pg" data-page="chats" :inert="paneOnly !== '' && topShown !== 'chats'" :aria-hidden="paneOnly !== '' && topShown !== 'chats' ? 'true' : undefined" aria-label="對話">
+    <asn-phone-head v-if="paneOnly !== '' && pageMount('chats')" title="對話"></asn-phone-head>
         <!-- 對話：活動中的對話（夥伴與群組，新到舊）；建立／加入群組在「＋」選單裡（#1531 拿掉了搜尋框下面重複的兩顆鈕） -->
-        <div class="list" v-else-if="tab === 'chats' && paneOnly !== ''">
+        <div class="list" v-if="pageMount('chats') && paneOnly !== ''">
           <div class="empty-list">{{ chatHint }}</div>
         </div>
         <div class="list chat-list" v-else-if="tab === 'chats'">
@@ -208,11 +201,56 @@
           <button class="rooms-retry" type="button" v-if="hub.st.err" @click="refreshRooms()">重試</button>
           <div class="gl-pad" v-if="!roomRows.length && !hub.st.err && !chatQuery.trim()"><asn-status kind="empty" text="要和好幾位一起聊，可以建立群組，或貼上別人給你的邀請連結加入。"></asn-status></div>
         </div>
-        <section class="m-pgin m-chat" aria-label="通知" v-else-if="tab === 'notice' && paneOnly !== ''">
+        </section>
+        <section class="nsw-pg" data-page="settings" :inert="paneOnly !== '' && topShown !== 'settings'" :aria-hidden="paneOnly !== '' && topShown !== 'settings' ? 'true' : undefined" aria-label="設定">
+    <asn-phone-head v-if="paneOnly !== '' && pageMount('settings') && tab !== 'guide'" :avatar="meAv" :avatar-class="'st-' + me.status" title="設定" @avatar="pickTop('settings')"></asn-phone-head>
+        <div class="list guide-list" v-if="tab === 'guide'">
+          <button class="pane-back guide-back" type="button" @click="tab = 'settings'">‹ 設定</button>
+          <ul>
+            <li v-for="g in GUIDES" :key="g.key">
+              <button class="buddy guide-item" type="button" @click="openPanel('guide', g.key)">
+                <span class="guide-ic" aria-hidden="true"></span><line-icon class="cat-lic" name="guide"></line-icon>
+                <span class="b-text"><span class="b-line"><span class="b-nick">{{ g.title }}</span></span></span>
+              </button>
+            </li>
+          </ul>
+        </div>
+        <div class="list m-meview nf-home" v-if="pageMount('settings') && paneOnly !== '' && tab !== 'guide'">
+          <asn-setting-home :rows="narrowSet.rows" :has-dot="narrowSet.hasDot" @open="narrowSet.openCat" @guides="narrowSet.openGuides"></asn-setting-home>
+        </div>
+        <div class="list cat-list" v-if="paneOnly === '' && tab === 'settings'">
+          <ul>
+            <li v-for="c in SETTING_CATS" :key="c.key">
+              <button class="buddy guide-item" type="button" @click="openPanel('setting', c.key)">
+                <svg class="cat-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="c.icon"/></svg><line-icon class="cat-lic" :name="c.key"></line-icon>
+                <span class="b-text"><span class="b-line"><span class="b-nick">{{ c.title }}</span></span><span class="b-psm">{{ catSub(c.key) }}</span></span>
+              </button>
+            </li>
+            <!-- 使用指引（原本左邊的「指引」頁籤）：設定的最後一列，點進去是篇目列表，上方「‹ 設定」回來 -->
+            <li>
+              <button class="buddy guide-item guide-entry" type="button" @click="tab = 'guide'">
+                <span class="guide-ic" aria-hidden="true"></span><line-icon class="cat-lic" name="guide"></line-icon>
+                <span class="b-text"><span class="b-line"><span class="b-nick">{{ GUIDE_ENTRY_LABEL }}</span></span><span class="b-psm">{{ GUIDE_ENTRY_SUB }}</span></span>
+              </button>
+            </li>
+          </ul>
+        </div>
+        </section>
+        <section class="nsw-pg" data-page="notice" :inert="paneOnly !== '' && topShown !== 'notice'" :aria-hidden="paneOnly !== '' && topShown !== 'notice' ? 'true' : undefined" aria-label="通知">
+        <section class="nf-host" v-if="fourthViewing" :aria-label="fourthLabel" :data-kind="fourthPage && fourthPage.kind">
+          <asn-phone-head v-if="fourthHead" chat back @back="fourthBack"><asn-page-head :head="fourthHead"></asn-page-head></asn-phone-head>
+          <asn-phone-head v-else chat back :title="fourthTitle" :sub="fourthPage && fourthPage.kind === 'guide' && !narrowSet.guideOpen ? GUIDE_ENTRY_SUB : ''" @back="fourthBack"></asn-phone-head>
+          <div class="nf-body m-sheet-body" :class="fourthPage && fourthPage.kind === 'acct' ? 'm-dv' : fourthPage && fourthPage.kind === 'guide' ? 'm-guide' : 'm-set-detail'">
+            <asn-guide-page v-if="fourthPage && fourthPage.kind === 'guide'" :guides="narrowSet.guides" :open="narrowSet.guideOpen" @pick="narrowSet.pickGuide"></asn-guide-page>
+            <asn-acct-tabs v-if="narrowSet.seg" :tab="narrowSet.acctTab" @pick="narrowSet.setAcctTab"></asn-acct-tabs>
+            <settings-panel v-if="narrowSet.panel" v-bind="narrowSet.panel" :st="settingsState" :me-av="meAv" :profile-api="authApi" :account-auth="accountAuthApi" :cloud-claim="cloudClaim" :screen="listScreen" :usage-bar="narrow.usageBar" @usage-bar="narrow.setUsageBar" @act="narrowSet.act" @avatar-file="pickAvatarFile" @dev="narrowSet.dev" :device-update="narrowDevice.devUpdate" :avatar-of="avOf" @device-update="narrowDevice.pressDevUpdate" @buddy="narrowDevice.openBuddy"></settings-panel>
+          </div>
+        </section>
+        <section class="m-pgin m-chat" aria-label="通知" v-if="pageMount('notice') && paneOnly !== '' && !fourthViewing">
           <asn-notice-page :rows="localNotices" :confirm="localConfirm" :chat="narrowNotice.chat" :me="me" :log="narrowNotice.log" :friend-av="narrowNotice.chat ? avOf(narrowNotice.chat) : ''" :me-av="meAv" :pane="narrowNotice.pane" :photo-api="photoApi" :hint-names="friends" :load-older="loadOlder" :gos="narrowNotice.gos"
             @action="askLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice" @go="goNotice"></asn-notice-page>
         </section>
-        <div class="list notice-list" v-else-if="tab === 'notice'">
+        <div class="list notice-list" v-if="tab === 'notice' && paneOnly === ''">
           <asn-notice-list :rows="localNotices" :confirm="localConfirm" @action="askLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice"></asn-notice-list>
           <div class="nt-chips" role="group" aria-label="通知分類">
             <button v-for="c in NOTICE_CATS" :key="c.key" class="nt-chip" type="button" :class="{ on: noticeView.cat === c.key }" :aria-pressed="noticeView.cat === c.key" @click="noticeView.cat = c.key">{{ c.label }}</button>
@@ -232,37 +270,7 @@
           </ul>
           <div class="empty-list" v-if="!noticeShown.length && !localNotices.length">{{ noticeAll.length ? '這一類目前沒有通知。' : '目前沒有通知。' }}</div>
         </div>
-        <div class="list guide-list" v-else-if="tab === 'guide'">
-          <button class="pane-back guide-back" type="button" @click="tab = 'settings'">‹ 設定</button>
-          <ul>
-            <li v-for="g in GUIDES" :key="g.key">
-              <button class="buddy guide-item" type="button" @click="openPanel('guide', g.key)">
-                <span class="guide-ic" aria-hidden="true"></span><line-icon class="cat-lic" name="guide"></line-icon>
-                <span class="b-text"><span class="b-line"><span class="b-nick">{{ g.title }}</span></span></span>
-              </button>
-            </li>
-          </ul>
-        </div>
-        <div class="list m-meview nf-home" v-else-if="paneOnly !== ''">
-          <asn-setting-home :rows="narrowSet.rows" :has-dot="narrowSet.hasDot" @open="narrowSet.openCat" @guides="narrowSet.openGuides"></asn-setting-home>
-        </div>
-        <div class="list cat-list" v-else>
-          <ul>
-            <li v-for="c in SETTING_CATS" :key="c.key">
-              <button class="buddy guide-item" type="button" @click="openPanel('setting', c.key)">
-                <svg class="cat-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="c.icon"/></svg><line-icon class="cat-lic" :name="c.key"></line-icon>
-                <span class="b-text"><span class="b-line"><span class="b-nick">{{ c.title }}</span></span><span class="b-psm">{{ catSub(c.key) }}</span></span>
-              </button>
-            </li>
-            <!-- 使用指引（原本左邊的「指引」頁籤）：設定的最後一列，點進去是篇目列表，上方「‹ 設定」回來 -->
-            <li>
-              <button class="buddy guide-item guide-entry" type="button" @click="tab = 'guide'">
-                <span class="guide-ic" aria-hidden="true"></span><line-icon class="cat-lic" name="guide"></line-icon>
-                <span class="b-text"><span class="b-line"><span class="b-nick">{{ GUIDE_ENTRY_LABEL }}</span></span><span class="b-psm">{{ GUIDE_ENTRY_SUB }}</span></span>
-              </button>
-            </li>
-          </ul>
-        </div>
+        </section>
       </div>
     </div>
     <div class="c-foot">
@@ -280,7 +288,7 @@
       <span class="ad-dots"><i v-for="(a, i) in ads" :key="a.key" :class="{ on: i === adI }"></i></span>
     </div>
   </div>
-  <section class="chat-area" :class="{ 'm-body': narrow.on }" v-if="ui.mode === 'merged'" aria-label="對話">
+  <section class="chat-area" :class="{ 'm-body': narrow.on }" :style="chatPeekStyle" v-if="ui.mode === 'merged'" aria-label="對話">
     <div class="tabbar" role="tablist" v-if="!narrow.on" aria-label="開著的對話">
       <button class="pane-back" type="button" v-if="paneOnly === 'chat'" :aria-label="ui.active === NOTICE_TAB ? '返回通知' : '返回名單'" :title="ui.active === NOTICE_TAB ? '返回通知' : '返回名單'" @click="backToList"><span aria-hidden="true">‹</span> {{ ui.active === NOTICE_TAB ? '通知' : '名單' }}</button>
       <div class="ctab home" v-if="!tabItems.length" :class="{ on: view === 'home' }" role="tab" :aria-selected="view === 'home'"><img src="../../img/logo.svg" alt="" width="14" height="14"><span class="ctab-name">開始</span></div>
