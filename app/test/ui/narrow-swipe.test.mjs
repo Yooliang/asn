@@ -108,7 +108,7 @@ test('起手在這些地方不接手：輸入框、聊天分頁列（自己會�
     assert.equal(w.state.mode, '', `${sel} 裡不該接手`)
   }
   const ok = build(); ok.sw.start(touch(400, 300, { target: targetAt('.some-other-box') })); assert.equal(ok.state.mode, 'narrow')
-  assert.equal(NARROW_SWIPE_BLOCK, `${SWIPE_BLOCK_BASE}, .tabbar, [role="menu"], [role="dialog"]`)
+  assert.equal(NARROW_SWIPE_BLOCK, `${SWIPE_BLOCK_BASE}, .tabbar, [role="menu"], [role="dialog"], .m-ops`)
 })
 
 test('多指（縮放）不接手', () => {
@@ -145,7 +145,9 @@ test('接線：名單頁換分頁走 pickTop（點上方分頁列同一條）、
   assert.match(call, /narrow: \(\) => paneOnly\.value !== ''/)
   assert.match(read('pages/list/list.html'), /<asn-phone-tabs v-if="paneOnly !== ''"/, '窄版分頁列是手機框元件')
   assert.match(read('pages/list/list.html'), /v-for="t in \(skin === 'line' \? TOP_TABS_LINE : TOP_TABS\)"[^>]*>/, '寬版分頁列照舊')
-  for (const name of ['swipe', 'swipeStart', 'swipeMove', 'swipeEnd', 'swipeStyle', 'pagerStyle', 'pagerMoved', 'pageMount', 'chatPeek', 'chatPeekStyle']) assert.match(jsSource('ui/pages/list/list.js'), new RegExp(`\\b${name}\\b`), `list.js 要把 ${name} 交給畫面`)
+  const listJs = jsSource('ui/pages/list/list.js')
+  const setupReturn = listJs.slice(listJs.lastIndexOf('\n    return {'))
+  for (const name of ['swipe', 'swipeStart', 'swipeMove', 'swipeEnd', 'swipeStyle', 'pagerStyle', 'pagerMoved', 'pageMount', 'chatPeek', 'chatPeekStyle']) assert.match(setupReturn, new RegExp(`\\b${name}\\b`), `list.js 回傳清單要把 ${name} 交給畫面`)
   const voice = read('pages/list/use-devices-voice.mjs')
   const returned = voice.slice(voice.lastIndexOf('\n  return {')).split(',').map(s => s.trim().replace(/^return \{/, '').replace(/\}$/, '').trim())
   for (const name of ['pagerStyle', 'pagerMoved', 'pageMount', 'chatPeek', 'chatPeekStyle']) assert.ok(returned.includes(name), `use-devices-voice 的回傳清單要有 ${name}，不然 list.js 解構拿到 undefined`)

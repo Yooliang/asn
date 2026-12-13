@@ -317,15 +317,16 @@
       <template v-if="narrow.on">
         <narrow-chat-head :view="narrow.head" :friend="narrow.friend" :avatar="avOf(narrow.friend)" :offline-open="narrow.offlineOpen" @back="backToList" @more="narrow.openOps" @term="narrow.toggleTerm" @offline="narrow.toggleOffline" @pick-offline="narrow.pickOffline" @wake="narrow.wake"></narrow-chat-head>
         <narrow-ops-sheet v-if="narrow.opsOpen" :view="narrow.ops" @pick="narrow.pickOps" @close="narrow.closeOps"></narrow-ops-sheet>
+        <asn-urls-drawer v-if="narrow.urlsOpen && narrow.urlsView" :view="narrow.urlsView" @pick="narrow.pickUrls" @close="narrow.closeUrls"></asn-urls-drawer>
         <div class="m-ops" v-if="narrow.usageOpen && narrow.usageView" @click.self="narrow.closeUsage">
           <section class="m-ops-panel usage-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="narrow.text.sheetTitle">
-            <usage-sheet :view="narrow.usageView" @since="narrow.sinceUsage" @recalc="narrow.recalcUsage"></usage-sheet>
+            <usage-sheet :view="narrow.usageView" @since="narrow.sinceUsage"></usage-sheet>
           </section>
         </div>
       </template>
       <chat-pane v-for="t in mergedTabs" :key="t.id" v-show="view === 'chat' && t.id === ui.active" :friend="t" :me="me" :log="logs[t.id] || []" :friend-av="avOf(t)" :me-av="meAv" :event-hub="eventHub" :win-mode="ui.mode" :skin="skin" :open-member="openMember" :show-back="paneOnly === 'chat'" @back="backToList" :dp-mode="lookNow.dpMode" :bubble="lookNow.bubble" :toolbar="ui.toolbar" :dp-collapsed="sideFolded" :dp-locked="sideLocked" :active="view === 'chat' && t.id === ui.active" :view-active="narrow.viewActive(t.id)" :voice="voice" :hint-names="friends" :agent-api="chatBarApi" :self-node="selfNode" :term-view-api="termViewApi" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi" :pi-models-for="remotePiModelsFor" :being-viewed="beingViewed" @viewed-stop="stopBeingViewed" :op-note="opNoteOf(t.id)" @op-hold="opRunner.hold(t.id)" @op-release="opRunner.release(t.id)" :screen="listScreen"
         :room-cards="hub.st.cards[t.id.slice(5)] || []" :group-menu="true" @group-menu="op => openGroupMenu(t.id, op)" @group-decide="(cid, ok) => decideCard(t.id, cid, ok)"
-        :photo-api="photoApi" :shot-api="shotApi" :usage-api="usageApi" :usage-account="usageAccount" :compact-limit="compactLimit" :load-older="loadOlder" @call-state="on => setPaneCall(t.id, on)" @send="(text, opts) => sendTo(t.id, text, opts)" @nudge="nudgeTo(t.id)" @bar-record="addBarRecord" @attach="(p, cap, done) => sendAttachTo(t.id, p, cap, done)" @toggle-dp="toggleDp" v-bind="narrow.paneProps" @usage-open="narrow.openUsage" :ref="el => setPane(t.id, el)"><template #msgs-tail><asn-ask-box v-if="t.id === ui.active && askBox" :box="askBox" :body="askBody" @open="openAskTerm"></asn-ask-box></template></chat-pane>
+        :photo-api="photoApi" :shot-api="shotApi" :usage-api="usageApi" :usage-account="usageAccount" :compact-limit="compactLimit" :load-older="loadOlder" @call-state="on => setPaneCall(t.id, on)" @send="(text, opts) => sendTo(t.id, text, opts)" @nudge="nudgeTo(t.id)" @bar-record="addBarRecord" @attach="(p, cap, done) => sendAttachTo(t.id, p, cap, done)" @toggle-dp="toggleDp" v-bind="narrow.paneProps" @usage-open="narrow.openUsage" @urls-open="narrow.openUrls" :ref="el => setPane(t.id, el)"><template #msgs-tail><asn-ask-box v-if="t.id === ui.active && askBox" :box="askBox" :body="askBody" @open="openAskTerm"></asn-ask-box></template></chat-pane>
       <!-- 終端的對話分頁（#331）：上方狀態、中間時間軸與畫面文字（純文字）、等你回答時的選項按鈕、下方輸入框與確認列 -->
       <div class="pane term-pane" :class="{ 'term-pane-live': !termPaneRow.adopted }" v-if="view === 'chat' && termPaneActive">
         <action-bar v-if="termPaneFriend" :op-slot="termOpSlotEl" :friend="termPaneFriend" :self-node="selfNode" :api="termBarApi" :blocked="termBarBlocked" :ops="termBarOps" @ops="onTermBarOp" @launch-new="launchNewFromOp" :active="view === 'chat'"></action-bar>
@@ -430,63 +431,14 @@
     <li class="menu-note" v-if="buddyModel.reason">{{ buddyModel.reason }}</li>
   </ul>
   <partner-op-dialog v-if="opDlg.open" :friend="opDlg.friend" :op="opDlg.op" :item="opDlg.item" :api="opDialogApi" :self-node="selfNode" :taken="opDlg.taken" :pi-models="opDlg.friend.node === selfNode ? piLocalApi?.piModels : remotePiModelsFor(opDlg.friend.node)" @close="closeOpDlg" @done="onPartnerOpDone" @launch-new="launchNewFromOp" @run="onOpRun" @pick-model="openModelConfirm"></partner-op-dialog>
-  <asn-dialog v-if="termClose.open" :title="termClose.title" @close="termCloseCancel">
-    <p class="launch-notice-body">{{ TERM_CLOSE_NOTE }}</p>
-    <p class="launch-notice-body model-err" v-if="termClose.error">{{ termClose.error }}</p>
-    <div class="partner-actions">
-      <button class="aero-btn" type="button" :disabled="termClose.busy" @click="termCloseCancel">取消</button>
-      <button class="aero-btn primary" type="button" :disabled="termClose.busy" @click="termCloseConfirm">{{ termClose.busy ? '關閉中…' : '關閉視窗' }}</button>
-    </div>
-  </asn-dialog>
-  <asn-dialog v-if="modelDlg.open" :title="modelDlgText.title" @close="closeModelDlg">
-    <p class="launch-notice-body" v-if="!modelDlg.done">{{ modelDlgText.lead }}</p>
-    <ul class="model-points" v-if="!modelDlg.done && !modelDlg.error"><li v-for="p in modelDlgText.points" :key="p">{{ p }}</li></ul>
-    <p class="launch-notice-body" v-if="modelDlg.busy">切換中，請稍候…（舊視窗關掉、新視窗開好大約要十幾秒）</p>
-    <p class="launch-notice-body" v-if="modelDlg.done">{{ modelDlg.done }}</p>
-    <p class="launch-notice-body model-err" v-if="modelDlg.error">{{ modelDlg.error }}</p>
-    <div v-if="modelDlg.manual">
-      <p class="launch-notice-body">可以把下面這行貼到終端機，手動接續對話：</p>
-      <textarea class="model-manual" readonly rows="3" :value="modelDlg.manual" aria-label="手動重開指令"></textarea>
-    </div>
-    <div class="partner-actions">
-      <button class="aero-btn" type="button" v-if="modelDlg.manual" @click="copyModelManual">{{ modelDlg.copied ? '已複製' : '複製指令' }}</button>
-      <button class="aero-btn" type="button" :disabled="modelDlg.busy" @click="closeModelDlg">{{ modelDlg.done || modelDlg.error ? '關閉' : modelDlgText.cancel }}</button>
-      <button class="aero-btn primary" type="button" v-if="!modelDlg.done && !modelDlg.error" :disabled="modelDlg.busy" @click="submitModelDlg">{{ modelDlgText.ok }}</button>
-    </div>
-  </asn-dialog>
+  <asn-term-close v-if="termClose.open" :st="termClose" @cancel="termCloseCancel" @confirm="termCloseConfirm"></asn-term-close>
+  <asn-model-dlg v-if="modelDlg.open" :dlg="modelDlg" :text="modelDlgText" @close="closeModelDlg" @copy="copyModelManual" @submit="submitModelDlg"></asn-model-dlg>
   <ul class="av-menu device-menu" v-if="deviceMenu" :style="{ left: deviceMenuPos.x + 'px', top: deviceMenuPos.y + 'px' }" role="menu" @click.stop>
     <li><button type="button" role="menuitem" @click="deviceMenuSwitch">切換這台的 Claude 帳號…</button></li>
   </ul>
-  <asn-dialog v-if="deviceAcct.node" :title="deviceAcctTitleText" @close="closeDeviceAcct">
-    <p class="launch-notice-body">{{ deviceAcctView.onlineText }}<br>{{ deviceAcctView.currentText }}<br>{{ deviceAcctView.reportedText }}</p>
-    <ul class="acct-list" v-if="deviceAcctView.rows.length">
-      <li v-for="a in deviceAcctView.rows" :key="a.email">
-        <label class="chk"><input type="radio" name="device-acct" :value="a.email" :checked="a.picked" :disabled="a.current || a.incomplete || accounts.state.remote.busy" @change="deviceAcct.selected = a.email" /><span class="acct-txt"><span class="acct-name">{{ a.email }}<em v-if="a.current">使用中</em><em v-else-if="a.incomplete">{{ a.incompleteLabel }}</em></span><small class="acct-warn" v-if="a.incomplete && !a.current">{{ a.incompleteReason }}</small><small v-if="a.plan">{{ a.plan }}</small><small class="acct-quota" :class="{ stale: a.quotaStale }" v-if="a.quotaText">{{ a.quotaText }}<template v-if="a.quotaMeta">（{{ a.quotaMeta }}）</template></small></span></label>
-      </li>
-    </ul>
-    <p class="launch-notice-body" role="status">{{ deviceAcctView.status }}</p>
-    <p class="launch-notice-body">{{ DEVICE_CONFIRM_NOTE }}{{ DEVICE_CLOSE_NOTE }}</p>
-    <div class="partner-actions">
-      <button class="aero-btn" type="button" @click="closeDeviceAcct">關閉</button>
-      <button class="aero-btn primary" type="button" :disabled="!deviceAcctView.canSwitch" @click="deviceAcctSubmit">切換</button>
-    </div>
-  </asn-dialog>
-  <asn-dialog v-if="accounts.state.incoming.length" :title="'有人要切換這台的 ' + (accounts.state.incoming[0].vendor === 'grok' ? 'Grok' : 'Claude') + ' 帳號'" @close="accounts.decline(accounts.state.incoming[0].id)">
-    <p class="launch-notice-body">「{{ accounts.state.incoming[0].fromLabel }}」要求把這台電腦的 {{ accounts.state.incoming[0].vendor === 'grok' ? 'Grok' : 'Claude' }} 帳號切換成 {{ accounts.state.incoming[0].email }}。</p>
-    <p class="launch-notice-body"><template v-if="accounts.state.incoming[0].vendor === 'grok'">同意後，這台開著的 Grok 視窗要關掉重開，才會用新帳號。</template><template v-else>同意後馬上生效，開著的 Claude 視窗不用重開。</template>不是你本人操作就按拒絕。</p>
-    <div class="partner-actions">
-      <button class="aero-btn" type="button" @click="accounts.decline(accounts.state.incoming[0].id)">拒絕</button>
-      <button class="aero-btn primary" type="button" @click="accounts.approve(accounts.state.incoming[0].id)">同意切換</button>
-    </div>
-  </asn-dialog>
-  <asn-dialog v-if="accounts.state.done.length" :title="'已依手機的要求切換 ' + (accounts.state.done[0].vendor === 'grok' ? 'Grok' : 'Claude') + ' 帳號'" @close="accounts.dismissDone(accounts.state.done[0].id)">
-    <p class="launch-notice-body">「{{ accounts.state.done[0].fromLabel }}」要求把這台電腦的 {{ accounts.state.done[0].vendor === 'grok' ? 'Grok' : 'Claude' }} 帳號切換成 {{ accounts.state.done[0].email }}，已經切好了。</p>
-    <p class="launch-notice-body"><template v-if="accounts.state.done[0].vendor === 'grok'">開著的 Grok 視窗要關掉重開，才會用新帳號。不是你本人操作，請到設定關掉「允許切換帳號」。</template><template v-else>開著的 Claude 視窗不用重開。不是你本人操作，請按「還原」（會回到這次切換之前的帳號），並到設定關掉「允許切換帳號」。</template></p>
-    <div class="partner-actions">
-      <button class="aero-btn" type="button" v-if="accounts.state.done[0].vendor !== 'grok'" @click="accounts.undo(accounts.state.done[0].id)">還原</button>
-      <button class="aero-btn primary" type="button" @click="accounts.dismissDone(accounts.state.done[0].id)">知道了</button>
-    </div>
-  </asn-dialog>
+  <asn-device-acct v-if="deviceAcct.node" :title="deviceAcctTitleText" :view="deviceAcctView" :busy="Boolean(accounts.state.remote.busy)" @close="closeDeviceAcct" @pick="deviceAcct.selected = $event" @switch="deviceAcctSubmit"></asn-device-acct>
+  <asn-acct-incoming v-if="accounts.state.incoming.length" :item="accounts.state.incoming[0]" @decline="accounts.decline($event)" @approve="accounts.approve($event)"></asn-acct-incoming>
+  <asn-acct-done v-if="accounts.state.done.length" :item="accounts.state.done[0]" @undo="accounts.undo($event)" @dismiss="accounts.dismissDone($event)"></asn-acct-done>
   <ul class="av-menu launch-picker" ref="launchPickerEl" v-if="launchPicker" :style="{ left: launchPickerPos.x + 'px', top: launchPickerPos.y + 'px' }" role="menu" @click.stop>
     <li><button type="button" role="menuitem" @click="openPartnerDlg()">新增夥伴…</button></li>
     <!-- 「終端」段只在有終端等你回答時出現，不留空標題（#392） -->
@@ -518,14 +470,7 @@
       </template>
     </div>
   </asn-dialog>
-  <asn-dialog v-if="launchNotice.open" :title="launchNotice.title" @close="closeLaunchNotice">
-    <p class="launch-notice-body">{{ launchNotice.body }}</p>
-    <p class="launch-notice-log" v-if="launchNotice.logPath"><span>記錄檔：</span><code>{{ launchNotice.logPath }}</code></p>
-    <div class="partner-actions">
-      <button class="aero-btn" type="button" v-if="launchNotice.logPath" @click="openLaunchLogFolder">開啟記錄資料夾</button>
-      <button class="aero-btn primary" type="button" @click="closeLaunchNotice">知道了</button>
-    </div>
-  </asn-dialog>
+  <asn-launch-notice v-if="launchNotice.open" :notice="launchNotice" @close="closeLaunchNotice" @open-log="openLaunchLogFolder"></asn-launch-notice>
   <div class="partner-dlg-back" v-if="partnerDlg.open" @click.self="closePartnerDlg">
     <div class="partner-dlg" role="dialog" aria-labelledby="partner-dlg-title" @click.stop>
       <h3 id="partner-dlg-title">開新夥伴</h3>

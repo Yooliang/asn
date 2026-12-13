@@ -11,8 +11,8 @@ Deno.test("roster：engine 合法就帶著，沒帶或格式不對＝null；多�
     { name: "D", engine: "codex" },
   ]);
   assertEquals(out.map((a) => a.engine), ["gemini", null, null, null, null, "codex"]);
-  assertEquals(out[0], { name: "Gemini", status: "idle", cwd_label: "工作者", engine: "gemini", detail: null, context_pct: null, mod_loaded: null, kind: "window", receivable: true, model: null, hidden: null, active_at: null, elevated: null });
-  assertEquals(out[1], { name: "H-Irori-2", status: "busy", cwd_label: null, engine: null, detail: null, context_pct: null, mod_loaded: null, kind: "window", receivable: true, model: null, hidden: null, active_at: null, elevated: null });
+  assertEquals(out[0], { name: "Gemini", status: "idle", cwd_label: "工作者", engine: "gemini", detail: null, context_pct: null, context_used: null, context_limit: null, mod_loaded: null, kind: "window", receivable: true, model: null, hidden: null, active_at: null, elevated: null });
+  assertEquals(out[1], { name: "H-Irori-2", status: "busy", cwd_label: null, engine: null, detail: null, context_pct: null, context_used: null, context_limit: null, mod_loaded: null, kind: "window", receivable: true, model: null, hidden: null, active_at: null, elevated: null });
 });
 
 Deno.test("roster：detail 選填，字串才收、去頭尾空白、截 80 字；非字串或空白＝null（舊版機器橋沒帶也不壞）", () => {
@@ -37,6 +37,16 @@ Deno.test("roster：context_pct 選填，0～100 的數字才收（四捨五入�
     { name: "G", context_pct: 0 },
   ]);
   assertEquals(out.map((a) => a.context_pct), [85, 93, null, null, null, null, 0]);
+});
+
+Deno.test("roster：context_used／context_limit 只收合格整數，其餘＝null", () => {
+  const out = normalizeRosterAgents([
+    { name: "A", context_used: 112000, context_limit: 400000 },
+    { name: "B", context_used: -1, context_limit: 0 },
+    { name: "C", context_used: 1.5, context_limit: "400000" },
+    { name: "D" },
+  ]);
+  assertEquals(out.map((a) => [a.context_used, a.context_limit]), [[112000, 400000], [null, null], [null, null], [null, null]]);
 });
 
 Deno.test("roster：kind／receivable／model 選填；舊版不帶＝window／true／null，壞值也當預設", () => {

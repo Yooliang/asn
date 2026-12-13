@@ -6,7 +6,7 @@
 import { createSwipePager, SWIPE_BLOCK_BASE } from '../core/swipe-pager.mjs'
 
 // 電腦窄版多擋的元素（接在兩邊共同的清單後面）：聊天分頁列自己會橫向捲；選單與對話框開著時不接手
-export const NARROW_SWIPE_BLOCK = `${SWIPE_BLOCK_BASE}, .tabbar, [role="menu"], [role="dialog"]`
+export const NARROW_SWIPE_BLOCK = `${SWIPE_BLOCK_BASE}, .tabbar, [role="menu"], [role="dialog"], .m-ops`
 
 // 手勢狀態的初始值（呼叫端包成響應式物件交進來）：欄位與 createSwipePager 說明的一致
 export const narrowSwipeState = () => ({ mode: '', locked: '', x0: 0, y0: 0, t0: 0, dx: 0, shift: 0, width: 0, dragging: false, moving: false })

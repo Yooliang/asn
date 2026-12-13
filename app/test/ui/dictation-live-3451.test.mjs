@@ -8,7 +8,7 @@ import { mountComponent } from '../helpers/render.mjs'
 import { settle } from '../helpers/saved-loc-pane.mjs'
 import { build } from '../audio-helpers.mjs'
 const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
-const { createMobileDictation, DICT_NOTES, DICT_MAX_MS, DICT_BUSY_TRIES } = mobile
+const { createMobileDictation, DICT_NOTES, DICT_STALL_MS, DICT_BUSY_TRIES } = mobile
 
 function fakeNative() {
   let handler = null
@@ -57,7 +57,9 @@ test('#3451 手機：還沒講完字就交給畫面；一句講完接著聽，�
   relisten()
   native.emit({ t: 'error', kind: 'silence' })
   assert.equal(texts.at(-1), '今天天氣很好我們出去走走吧')
-  assert.equal(d.state.phase, 'idle')
+  assert.equal(d.state.phase, 'listening')
+  relisten()
+  assert.equal(listens(native), 4)
   assert.equal(d.state.note, '')
 })
 
@@ -102,7 +104,7 @@ test('#3451 手機：聽到一半出錯，已經聽到的字留著並說明原�
 test('#3451 手機：保險計時從最後一次聽到字起算，長句不會在中途被收掉', async () => {
   const { native, d, timers } = dictation()
   await d.start()
-  const guards = () => [...timers].filter(([, t]) => t.ms === DICT_MAX_MS).map(([id]) => id)
+  const guards = () => [...timers].filter(([, t]) => t.ms === DICT_STALL_MS).map(([id]) => id)
   const [first] = guards()
   native.emit({ t: 'partial', text: '還在講' })
   assert.equal(guards().length, 1)

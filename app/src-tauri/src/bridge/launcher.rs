@@ -347,7 +347,7 @@ impl SystemEnv {
         // 背景與否照這台的設定（#931）：這台存了「開新夥伴的顯示方式＝背景」就背景，其餘看有沒有在用共用終端服務（在用＝背景）；服務沒在用一律前台。遠端不能選
         let pref = crate::launch::prefs::launch_display_pref(&self.data_dir);
         let bg = crate::launch::win_term::remote_hidden(pref.as_deref(), crate::launch::win_term::term_server_active());
-        crate::launch::local::start_remote_window(config, profile, title, cwd, crate::launch::local::RemoteShow::real(bg), pi_args, model, session)
+        remember::remember_opened(&self.data_dir, cwd, crate::launch::local::start_remote_window(config, profile, title, cwd, crate::launch::local::RemoteShow::real(bg), pi_args, model, session), &|m| elog!("{m}"))
     }
 }
 
@@ -785,8 +785,8 @@ impl Launcher {
 
 #[cfg(test)]
 mod tests;
-
 mod fresh;
+mod remember;
 mod hints;
 mod remote_model;
 #[allow(unused_imports)]

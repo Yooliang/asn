@@ -19,7 +19,7 @@ const isChatState = s => s?.[KEY] === NARROW_CHAT
  * @param {() => void} o.showList 切到名單
  * @param {() => void} o.showChat 切到對話
  */
-export function createNarrowBack({ history, isNarrow, column, hasChat, showList, showChat }) {
+export function createNarrowBack({ history, isNarrow, column, hasChat, showList, showChat, setSheet = () => {} }) {
   const gate = createHistoryGate(history)
   // 瀏覽記錄上現在是不是有推過的那一筆（最多一筆：進對話時沒推過才推，退回名單時退掉）
   let pushed = isChatState(history.state)
@@ -39,17 +39,29 @@ export function createNarrowBack({ history, isNarrow, column, hasChat, showList,
     gate.back({ list: true })
   }
 
+  let sheetPushed = false
+  function pushSheet(record) {
+    if (gate.busy() || !isNarrow()) return false
+    history.pushState(pushed ? { [KEY]: NARROW_CHAT, asnNarrowSheet: record } : { asnNarrowSheet: record }, '')
+    sheetPushed = true
+    setSheet(record)
+    return true
+  }
+
   // 瀏覽記錄走到別筆（popstate）：state 是走到的那一筆的狀態
   function onPop(state) {
     const then = gate.take()
+    const fromSheet = sheetPushed
+    sheetPushed = false
+    setSheet('')
     pushed = isChatState(state)
     if (isNarrow()) {
       if (then?.list) showList()
-      else if (!pushed && column() === 'chat') showList()   // 系統的返回鍵
+      else if (!pushed && column() === 'chat' && !fromSheet) showList()   // 系統的返回鍵
       else if (pushed && column() === 'list' && hasChat()) showChat()   // 系統的前進鍵
     }
     gate.settle()
   }
 
-  return { enter, back, onPop, pushed: () => pushed, busy: gate.busy, whenSettled: gate.whenSettled }
+  return { enter, back, onPop, pushSheet, pushed: () => pushed, busy: gate.busy, whenSettled: gate.whenSettled }
 }
