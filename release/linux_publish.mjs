@@ -33,7 +33,7 @@ const FIREBASE_PROJECT = 'asnmessenger'
  * 回 { ok, dryRun, failedStep, completed, latest, dir }
  */
 export async function linuxSignPublish(opts, deps) {
-  const { git, gh, ghDownloadArtifact, ghDownload, asnCli, firebase, signer, fetchFn, sleep, attachRelease, runTests, repoRoot } = deps
+  const { git, gh, ghDownloadArtifact, ghDownload, ghUpload, asnCli, firebase, signer, fetchFn, sleep, attachRelease, runTests, repoRoot } = deps
   const fsx = deps.fs
   const log = deps.log ?? (() => {})
   const now = deps.now ?? Date.now
@@ -129,7 +129,7 @@ export async function linuxSignPublish(opts, deps) {
       S.dir = deps.mkTmp()
       if (fsx.readdirSync(S.dir).length) bad('下載資料夾不是空的')
       const zip = path.join(S.dir, `${LINUX_ARTIFACT}.zip`)
-      ghDownloadArtifact(S.artifact.id, zip)
+      await ghDownloadArtifact(S.artifact.id, zip)
       const want = String(S.artifact.digest ?? '').replace(/^sha256:/, '')
       if (!/^[0-9a-f]{64}$/.test(want)) bad(`artifact ${LINUX_ARTIFACT} 的 API 沒有 sha256 digest`)
       const buf = fsx.readFileSync(zip)
@@ -224,7 +224,7 @@ export async function linuxSignPublish(opts, deps) {
       S.onlineWindows = online.platforms?.['windows-x86_64']
       if (!S.onlineWindows) bad('線上 latest.json 沒有 windows-x86_64 項')
       await attachRelease({
-        version, gh, ghDownload, fetchFn, log,
+        version, gh, ghDownload, ghUpload, fetchFn, log,
         files: [{ name: dName, file: S.deb }, { name: exeName, file: S.exe }, { name: `${exeName}.sig`, file: S.sigPath }, ...S.bridges.flatMap(b => [{ name: b.name, file: b.file }, { name: `${b.name}.sig`, file: b.sigPath }])],
       })
     })
