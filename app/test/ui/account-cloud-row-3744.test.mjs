@@ -98,6 +98,6 @@ test('#3744 已配對長名字冒煙夾具走真路徑：雲端代理回報 me@ 
   }
   const devs = buildDeviceTree({ friends, selfNode: 'P', reports, selfIsPhone: true })
   assert.deepEqual(accountCloudSlot(devs, 'claude', 'me@example.com', []),
-    { node: 'C', label: '名字很長很長的雲端夥伴裝置名稱測試用', online: true, text: '已連線' },
+    { node: 'C', label: '名字很長很長很長很長的雲端夥伴裝置名稱測試用來量省略號', online: true, text: '已連線' },
     '已配對雲端列要有長名字（雲端代理沒有 ASN 視窗，回報 asn_online 不能是 true）')
 })
