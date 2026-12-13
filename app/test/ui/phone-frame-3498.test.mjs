@@ -119,3 +119,21 @@ test('手機頁改用共用框元件（#3498 第 1 步）：m.html 不再寫死�
   assert.ok(html.includes('<asn-phone-head chat back :title="settingTitle" @back="back">'))
   for (const name of ['asn-phone-tabs', 'asn-phone-head', 'asn-phone-plus', 'asn-phone-chat-head', 'asn-phone-ops-sheet']) assert.ok(js.includes(`app.component('${name}'`), name)
 })
+
+test('手機 ⋯ 選單分派（#3498 第 4 步）：點群組項呼叫 pickGroup 帶對 key、點操作項呼叫 pickOp 帶對 key', () => {
+  const html = read('../../ui/pages/m/m.html')
+  assert.match(html, /<asn-phone-ops-sheet [^>]*@pick="phonePickOps"/)
+  const js = read('../../ui/pages/m/m.js')
+  const line = js.match(/const phonePickOps = (.+)/)?.[1]
+  assert.ok(line, 'm.js 要有 phonePickOps 分派')
+  const calls = []
+  const phonePickOps = new Function('pickUsage', 'pickGroup', 'pickOp', `return ${line}`)(
+    () => calls.push(['usage']),
+    key => calls.push(['group', key]),
+    key => calls.push(['op', key]),
+  )
+  phonePickOps({ kind: 'group', key: 'manage' })
+  assert.deepEqual(calls, [['group', 'manage']])
+  phonePickOps({ kind: 'op', key: 'rename' })
+  assert.deepEqual(calls, [['group', 'manage'], ['op', 'rename']])
+})
