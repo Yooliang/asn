@@ -38,6 +38,8 @@ export const msgCopyProbeSource = () => `(async () => {
   await sleep(200);
   if (copied[1] !== ${JSON.stringify(REPLY)}) return { ok: false, why: '整則複製到的內容不對：' + JSON.stringify(copied[1]) };
   if (!document.body.textContent.includes('已複製')) return { ok: false, why: '複製後沒有「已複製」的提示' };
+  const kit = await import(new URL('../../lib/core/ui-kit.mjs', document.baseURI).href);
+  kit.pauseResult();
   whole.focus();
   ${OK_CATCH_END_JS}`
 
