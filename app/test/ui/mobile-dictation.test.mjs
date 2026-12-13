@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createMobileDictation, canDictate, appendDictation, DICT_NOTES, DICT_DENIED, DICT_STALL_MS, DICT_LEVELS, DICT_BUSY_TRIES } from '../../ui/lib/mobile/mobile-dictation.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { ENGLISH_BIAS_WORDS } from '../../ui/lib/voice/stt-text.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const read = (...p) => fs.readFileSync(path.join(here, '../..', ...p), 'utf8')
@@ -56,14 +57,14 @@ test('#3778 安靜多久都不自己結束：聽 → 字放進 onText → 接著
   const { native, d, texts, timers } = make()
   assert.equal(await d.start(), true)
   assert.equal(d.state.phase, 'listening')
-  assert.deepEqual(native.names, ['["正見"]'])
+  assert.deepEqual(JSON.parse(native.names[0]), ['正見', ...ENGLISH_BIAS_WORDS])
   native.emit({ t: 'partial', text: '請找正' })
   assert.equal(d.state.heard, '請找正')
   native.emit({ t: 'result', text: '請找正見' })
   assert.equal(texts.at(-1), '請找正見')
   const relisten = () => { for (const [id, t] of [...timers]) if (t.ms !== DICT_STALL_MS) { timers.delete(id); t.f() } }
   relisten()
-  assert.deepEqual(native.names, ['["正見"]', '["正見"]'])
+  assert.deepEqual(native.names.map(x => JSON.parse(x)), [['正見', ...ENGLISH_BIAS_WORDS], ['正見', ...ENGLISH_BIAS_WORDS]])
   for (let i = 0; i < 40; i++) {
     native.emit(i % 2 ? { t: 'error', kind: 'silence' } : { t: 'result', text: '' })
     assert.equal(d.state.phase, 'listening', `第 ${i + 1} 次沒聲音`)
