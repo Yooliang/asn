@@ -2,6 +2,7 @@ import { SKIN_PAIRS } from '../smoke-skins.mjs'
 import { SLEEP_JS } from '../smoke-probe-js.mjs'
 import { EXPECTED_STRUCTURE, STRUCTURE_JS } from '../structure-compare.mjs'
 import { fid } from '../smoke-codes.mjs'
+import { acctshotsRoster } from './acctshots.mjs'
 
 export const CHAT_MEMBERS = [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', online: false, cwd_label: 'demo' }] }]
 export const CHAT_LAUNCHERS = { machines: [{ node: 'Q', online: true, launcher: { profiles: [] } }] }
@@ -13,7 +14,10 @@ const desk = { page: 'pages/list/list.html', width: WIDTH, height: 780 }
 const SCREENS = [
   { ...phone, key: 'm-390-roster', state: { mbar: 'claude', mtab: 'list' }, ready: '#app.m section[aria-label="夥伴"] .m-buddy', probe: { width390: 'phone-plus' } },
   { ...phone, key: 'm-390-chat', state: { mbar: 'offline', chatMsgs: true }, ready: '#app.m .m-chat .chatpane', probe: { width390: 'phone-chat' } },
-  { ...phone, key: 'm-390-notice', state: { mnotice: 'tab' }, ready: '#app.m .m-notice .msg' },
+  { ...phone, key: 'm-390-notice', state: { mnotice: 'tab' }, ready: '#app.m .m-notice .msg', probe: { width390: 'phone-notice' } },
+  { ...phone, key: 'm-390-account', state: { mtab: 'me', mnoself: 'android' }, ready: '#app.m .m-row-btn', probe: { width390: 'phone-account' } },
+  { ...phone, key: 'm-390-device', state: { mtab: 'me', mnoself: 'android' }, ready: '#app.m .m-row-btn', probe: { width390: 'phone-device' } },
+  { ...phone, key: 'm-390-swipe', state: { mbar: 'claude', mtab: 'list' }, ready: '#app.m .m-tabs', probe: { width390: 'phone-swipe' } },
   { ...phone, key: 'm-390-settings', state: { mtab: 'me' }, ready: '#app.m .m-pager .m-search', probe: { width390: 'phone-settings' } },
   { ...desk, key: 'list-390-roster', state: { munread: true }, ready: '#app.win .buddy', probe: { width390: 'roster' } },
   { ...desk, key: 'list-390-chat', state: { partnerTab: true }, ready: '#app.win .chat-area .compose-main', probe: { width390: 'chat' } },
@@ -23,6 +27,8 @@ const SCREENS = [
   { ...desk, key: 'list-390-notice', state: { dnotice: 'merged' }, ready: '#app.win .m-tabs button[data-tab="notice"]', probe: { width390: 'notice' } },
   { ...desk, key: 'list-390-plus', state: { munread: true }, ready: '#app.win .buddy', probe: { width390: 'plus' } },
   { ...desk, key: 'list-390-swipe', state: { partnerTab: true }, ready: '#app.win .m-tabs', probe: { width390: 'swipe' } },
+  { ...desk, key: 'list-390-account', state: { munread: true }, ready: '#app.win .buddy', probe: { width390: 'account' } },
+  { ...desk, key: 'list-390-device', state: { munread: true }, ready: '#app.win .buddy', probe: { width390: 'device' } },
 ]
 
 const scenarios = SCREENS.flatMap(({ key, state, ...screen }) => SKIN_PAIRS.map(([skin, label]) => ({
@@ -71,6 +77,36 @@ const source = probe => `(async () => {
     await sleep(400);
     return innerWhy ? { ok: false, why: '手機設定內頁' + innerWhy } : { ok: true, why: '' };
   }
+  if (kind === 'phone-notice') {
+    await until(() => !structureWhy('notice', expected.notice[skinKey].phone), 30);
+    const why = structureWhy('notice', expected.notice[skinKey].phone);
+    return why ? { ok: false, why: '手機通知頁' + why } : { ok: true, why: '' };
+  }
+  if (kind === 'phone-swipe') {
+    const el = [...document.querySelectorAll('.m-pg .m-buddy')].find(shown) || q('.m-pager-wrap');
+    if (!el) return { ok: false, why: '手機左右滑情境找不到可拖的夥伴列' };
+    const mk = (type, x, y) => { const t = new Touch({ identifier: 9, target: el, clientX: x, clientY: y }); return new TouchEvent(type, { bubbles: true, cancelable: true, touches: [t], targetTouches: [t], changedTouches: [t] }) };
+    el.dispatchEvent(mk('touchstart', 300, 400));
+    for (const x of [270, 240, 210, 180]) { el.dispatchEvent(mk('touchmove', x, 400)); await sleep(40) }
+    await sleep(80);
+    const why = structureWhy('swipe', expected.swipe[skinKey].phone);
+    return why ? { ok: false, why: '手機左右滑' + why } : { ok: true, why: '' };
+  }
+  if (kind === 'phone-account' || kind === 'phone-device') {
+    const page = kind === 'phone-account' ? 'account' : 'device';
+    const rowName = page === 'account' ? '帳號' : '設備';
+    const row = [...document.querySelectorAll('.m-set-list .m-row-btn')].find(b => shown(b) && b.textContent.includes(rowName));
+    if (!row) return { ok: false, why: '手機設定首頁找不到「' + rowName + '」列' };
+    row.click();
+    if (page === 'device') {
+      if (!await until(() => [...document.querySelectorAll('.m-dv-row')].some(r => shown(r) && r.textContent.includes('辦公室')))) return { ok: false, why: '手機設備列表找不到辦公室' };
+      const devRow = [...document.querySelectorAll('.m-dv-row')].find(r => shown(r) && r.textContent.includes('辦公室'));
+      const detailBtn = [...devRow.querySelectorAll('button')].find(b => b.textContent.trim() === '詳情'); if (!detailBtn) return { ok: false, why: '辦公室那列沒有「詳情」鈕' }; detailBtn.click();
+    }
+    await until(() => !structureWhy(page, expected[page][skinKey].phone), 30);
+    const why = structureWhy(page, expected[page][skinKey].phone);
+    return why ? { ok: false, why: '手機' + (page === 'account' ? '帳號頁' : '設備詳情') + why } : { ok: true, why: '' };
+  }
   const tabs = () => [...document.querySelectorAll('.list-pane .m-tabs button[data-tab]')];
   const tabOf = k => tabs().find(b => b.getAttribute('data-tab') === k);
   const labels = () => tabs().map(b => b.querySelector('span')?.textContent.trim());
@@ -78,7 +114,7 @@ const source = probe => `(async () => {
   const trackSettled = () => { const p = q('.nsw-pager'); return !p || (!p.classList.contains('dragging') && !p.classList.contains('moving')) };
   const headInView = sel => { const h = q(sel); if (!shown(h)) return false; const r = h.getBoundingClientRect(); return r.left >= -1 && r.right <= window.innerWidth + 1 };
   const waitSettled = sel => until(() => trackSettled() && headInView(sel));
-  if (kind === 'settings' || kind === 'inner') {
+  if (['settings', 'inner', 'account', 'device'].includes(kind)) {
     tabOf('me')?.click();
     if (!await until(() => shown(q('.nf-home')))) return { ok: false, why: '窄版點「設定」後沒有看到設定首頁' };
     await waitSettled('.nsw-pg[data-page="settings"] .m-head');
@@ -87,6 +123,19 @@ const source = probe => `(async () => {
     const api = px();
     if (!api?.narrowFourth?.open({ kind: 'setting', cat: 'me' })) return { ok: false, why: '窄版內頁開不起來' };
     if (!await until(() => shown(q('.nf-host .m-head')))) return { ok: false, why: '窄版內頁沒有手機頁頭' };
+    await waitSettled('.nf-host .m-head');
+  }
+  if (kind === 'account' || kind === 'device') {
+    const rowName = kind === 'account' ? '帳號' : '設備';
+    const row = [...document.querySelectorAll('.nf-home .m-row-btn, .m-set-list .m-row-btn')].find(b => shown(b) && b.textContent.includes(rowName));
+    if (!row) return { ok: false, why: '窄版設定首頁找不到「' + rowName + '」列' };
+    row.click();
+    if (kind === 'device') {
+      if (!await until(() => [...document.querySelectorAll('.m-dv-row')].some(r => shown(r) && r.textContent.includes('辦公室')))) return { ok: false, why: '窄版設備列表找不到辦公室' };
+      const devRow = [...document.querySelectorAll('.m-dv-row')].find(r => shown(r) && r.textContent.includes('辦公室'));
+      const detailBtn = [...devRow.querySelectorAll('button')].find(b => b.textContent.trim() === '詳情'); if (!detailBtn) return { ok: false, why: '辦公室那列沒有「詳情」鈕' }; detailBtn.click();
+    }
+    await until(() => shown(q('.nf-host .m-head')));
     await waitSettled('.nf-host .m-head');
   }
   if (kind === 'notice') {
@@ -113,9 +162,9 @@ const source = probe => `(async () => {
     const peek = q('.chat-area').getBoundingClientRect();
     if (!(peek.left > 60 && peek.left < 330)) return { ok: false, why: '390 拖到一半隔壁對話頁沒有露出來，左緣 ' + peek.left };
   }
-  const want = kind === 'inner' ? null : '夥伴|對話|設定|通知';
+  const want = ['inner', 'account', 'device'].includes(kind) ? null : '夥伴|對話|設定|通知';
   if (want && labels().join('|') !== want) return { ok: false, why: '窄版分頁字或順序不對：' + labels().join('|') };
-  if (kind === 'inner' && (labels()[3] === '通知' || !labels()[3])) return { ok: false, why: '內頁開著時第四格應換成內頁標題，實際「' + labels()[3] + '」' };
+  if (['inner', 'account', 'device'].includes(kind) && (labels()[3] === '通知' || !labels()[3])) return { ok: false, why: '內頁開著時第四格應換成內頁標題，實際「' + labels()[3] + '」' };
   if (shown(q('.list-pane > .me')) || shown(q('.list-pane > .top-tabs'))) return { ok: false, why: '窄版還看得到電腦的「我」區塊或上方分頁列' };
   if (shown(q('.list-pane .rail'))) return { ok: false, why: '窄版左邊還留著設備小頁籤，手機預設沒有' };
   const ghead = [...document.querySelectorAll('.list-pane .list .g-head')].find(shown);
@@ -149,7 +198,7 @@ const source = probe => `(async () => {
     if (tabsEl.getBoundingClientRect().height < 50) return { ok: false, why: 'LINE 窄版分頁列不是底部有字的高度' };
   } else if (tabsEl.getBoundingClientRect().top > tr.bottom + 2) return { ok: false, why: '窄版分頁列不在手機框最上面，實際 top ' + Math.round(tabsEl.getBoundingClientRect().top) + '，外層標題列底 ' + Math.round(tr.bottom) };
   const headPage = kind === 'settings' ? 'settings' : 'partners';
-  const head = (kind === 'chat' || kind === 'chat-ops') ? q('.chat-area .m-head') : kind === 'inner' ? q('.nf-host .m-head') : kind === 'notice' ? q('.nsw-pg[data-page="notice"] .m-head') : q('.nsw-pg[data-page="' + headPage + '"] .m-head');
+  const head = (kind === 'chat' || kind === 'chat-ops') ? q('.chat-area .m-head') : ['inner', 'account', 'device'].includes(kind) ? q('.nf-host .m-head') : kind === 'notice' ? q('.nsw-pg[data-page="notice"] .m-head') : q('.nsw-pg[data-page="' + headPage + '"] .m-head');
   if (!shown(head)) return { ok: false, why: '窄版這一頁沒有手機頁頭' };
   const headRect = head.getBoundingClientRect();
   if (kind === 'swipe') {
@@ -163,7 +212,7 @@ const source = probe => `(async () => {
     if (!shown(plus) || plus.getBoundingClientRect().right > hr.right + 2 || plus.getBoundingClientRect().right < hr.right - 60) return { ok: false, why: '「＋」不在夥伴頁頁頭右側' };
   }
   if (kind === 'settings' && head.querySelector('.m-title')?.textContent.trim() !== '設定') return { ok: false, why: '設定首頁頁頭標題不對' };
-  if (kind === 'inner' && !shown(head.querySelector('button[aria-label="返回"]'))) return { ok: false, why: '內頁頁頭沒有返回鈕' };
+  if (['inner', 'account', 'device'].includes(kind) && !shown(head.querySelector('button[aria-label="返回"]'))) return { ok: false, why: '內頁頁頭沒有返回鈕' };
   if (kind === 'chat-ops') {
     const opener = () => [...document.querySelectorAll('.chat-area .m-chathead .m-head-more, .chat-area .m-chathead .m-plate')].find(shown);
     if (!await until(opener)) return { ok: false, why: '窄版對話頁沒有打開選單的入口' };
@@ -172,18 +221,24 @@ const source = probe => `(async () => {
     if (!await until(() => shown(q('.m-ops .m-ops-panel')) && cancel())) return { ok: false, why: '窄版按「⋯」或名牌沒有升起選單，或選單沒有「取消」' };
     if (cancel().textContent.trim() !== '取消') return { ok: false, why: '選單底部那顆不是「取消」：' + cancel().textContent.trim() };
   }
-  if (['chat', 'plus', 'roster', 'settings', 'inner'].includes(kind)) {
+  if (['chat', 'plus', 'roster', 'settings', 'inner', 'account', 'device', 'notice', 'swipe'].includes(kind)) {
     await until(() => !structureWhy(kind, expected[kind][skinKey].narrow), 30);
     const why = structureWhy(kind, expected[kind][skinKey].narrow);
-    const names = { chat: '對話頁', plus: '「＋」選單', roster: '名單頁', settings: '設定首頁', inner: '設定內頁' };
+    const names = { chat: '對話頁', plus: '「＋」選單', roster: '名單頁', settings: '設定首頁', inner: '設定內頁', account: '帳號頁', device: '設備詳情', notice: '通知頁', swipe: '左右滑' };
     if (why) return { ok: false, why: '窄版' + names[kind] + why };
   }
   return { ok: true, why: '' };
 })()`
 
 const table = (scenario, base) => {
+  if (['phone-account', 'account'].includes(scenario.probe?.width390)) {
+    const roster = acctshotsRoster()
+    const members = [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }]
+    const me = { ...JSON.parse(base.store_load.values.me ?? '{}'), winMode: 'merged' }
+    return { acct_roster: roster, android_acct_roster: roster, relay_list: { members }, store_load: { ...base.store_load, values: { ...base.store_load.values, me: JSON.stringify(me) } } }
+  }
   if (scenario.probe?.width390 === 'phone-chat') return { relay_list: { members: CHAT_MEMBERS }, android_launchers: CHAT_LAUNCHERS, relay_launchers: CHAT_LAUNCHERS }
-  if (!['roster', 'settings', 'inner', 'plus', 'chat'].includes(scenario.probe?.width390)) return undefined
+  if (!['roster', 'settings', 'inner', 'plus', 'chat', 'account', 'device'].includes(scenario.probe?.width390)) return undefined
   const me = { ...JSON.parse(base.store_load.values.me ?? '{}'), winMode: 'merged' }
   if (scenario.probe.width390 === 'chat' && me.session) {
     me.session = { ...me.session, tabs: [{ id: fid('Q', 'demo') }], active: { id: fid('Q', 'demo') } }
