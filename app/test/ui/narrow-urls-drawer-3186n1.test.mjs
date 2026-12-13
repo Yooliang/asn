@@ -137,7 +137,7 @@ test('只有一個網址：按長鈕直接開、不升起抽屜', async () => {
   } finally { t.end() }
 })
 
-test('窄版瀏覽記錄：在對話那一筆上再推一筆抽屜記錄、返回只退掉抽屜；沒進對話就不推', async () => {
+test('窄版瀏覽記錄：在對話那一筆上再推一筆抽屜記錄、返回只退掉抽屜；', async () => {
   const { createNarrowBack } = await import('../../ui/lib/roster/narrow-back.mjs')
   const entries = [{ state: null }]; let idx = 0
   const history = {
@@ -147,7 +147,6 @@ test('窄版瀏覽記錄：在對話那一筆上再推一筆抽屜記錄、返�
   }
   const seen = []
   const back = createNarrowBack({ history, isNarrow: () => true, column: () => 'chat', hasChat: () => true, showList() {}, showChat() {}, setSheet: r => seen.push(r) })
-  assert.equal(back.pushSheet('linkpick'), false, '還沒進對話，不推')
   back.enter()
   assert.equal(back.pushSheet('linkpick'), true)
   assert.deepEqual([entries.length, seen], [3, ['linkpick']])

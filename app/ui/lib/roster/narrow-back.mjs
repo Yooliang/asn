@@ -39,21 +39,25 @@ export function createNarrowBack({ history, isNarrow, column, hasChat, showList,
     gate.back({ list: true })
   }
 
-  // 瀏覽記錄走到別筆（popstate）：state 是走到的那一筆的狀態
+  let sheetPushed = false
   function pushSheet(record) {
-    if (gate.busy() || !pushed) return false
-    history.pushState({ [KEY]: NARROW_CHAT, asnNarrowSheet: record }, '')
+    if (gate.busy() || !isNarrow()) return false
+    history.pushState(pushed ? { [KEY]: NARROW_CHAT, asnNarrowSheet: record } : { asnNarrowSheet: record }, '')
+    sheetPushed = true
     setSheet(record)
     return true
   }
 
+  // 瀏覽記錄走到別筆（popstate）：state 是走到的那一筆的狀態
   function onPop(state) {
     const then = gate.take()
+    const fromSheet = sheetPushed
+    sheetPushed = false
     setSheet('')
     pushed = isChatState(state)
     if (isNarrow()) {
       if (then?.list) showList()
-      else if (!pushed && column() === 'chat') showList()   // 系統的返回鍵
+      else if (!pushed && column() === 'chat' && !fromSheet) showList()   // 系統的返回鍵
       else if (pushed && column() === 'list' && hasChat()) showChat()   // 系統的前進鍵
     }
     gate.settle()
