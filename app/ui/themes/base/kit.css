@@ -3,7 +3,7 @@
 :root{
   --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px;
   --fs-1:11px; --fs-2:12px; --fs-3:14px; --fs-4:16px;
-  --btn-h:28px; --menu-h:28px; --btn-px:var(--sp-3);
+  --btn-h:28px; --menu-h:28px; --btn-px:var(--sp-3); --btn-radius:4px;
   --kit-ok:#2e7d32; --kit-fail:#b3261e; --kit-current:#4b5058;
   --radius-1:4px; --shadow-pop:0 4px 14px rgba(0,0,0,.18);   /* 圓角、浮出層（選單）的陰影 */
   --kit-warn:#a86f00; --kit-warn-line:#d9b25a;   /* 警告色（登入已失效的提示與標籤）；黃色鈕另用 --kit-relogin-* */
@@ -22,7 +22,7 @@
 .asn-btn{
   box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; flex:none;
   min-height:var(--btn-h); padding:0 var(--btn-px); font:inherit; font-size:var(--fs-2); line-height:1;
-  white-space:nowrap; border:1px solid var(--line); border-radius:4px; background:var(--panel); color:var(--fg); cursor:pointer;
+  white-space:nowrap; border:1px solid var(--line); border-radius:var(--btn-radius); background:var(--panel); color:var(--fg); cursor:pointer;
 }
 .asn-btn:hover:not(:disabled){border-color:var(--accent)}
 .asn-btn:focus-visible{outline:2px solid var(--accent); outline-offset:1px}

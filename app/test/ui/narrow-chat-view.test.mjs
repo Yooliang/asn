@@ -278,3 +278,12 @@ test('⋯ 選單元件：變灰的項目標 off、寫原因、按了不發事件
     assertNoEl(r, '.usage-menu-item', '沒有用量就不畫用量那一列')
   } finally { r.unmount() }
 })
+
+test('抽屜取消鈕圓角保持原樣：共用鈕預設 4，抽屜這一處給值（Aero 8、現代與 LINE 10）', () => {
+  const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
+  const kit = read('../../ui/themes/base/kit.css')
+  assert.match(kit, /--btn-radius:4px;/)
+  assert.match(kit, /\.asn-btn\{[^}]*border-radius:var\(--btn-radius\)/)
+  assert.match(read('../../ui/themes/base/mobile.css'), /\.m-ops-cancel\{--btn-h:48px;--btn-radius:8px;min-height:48px\}/)
+  assert.match(read('../../ui/themes/shared/skin-common.css'), /:root\[data-skin="modern"\] \.m-ops-cancel,:root\[data-skin="line"\] \.m-ops-cancel\{--btn-radius:10px\}/)
+})

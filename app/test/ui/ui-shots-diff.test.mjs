@@ -267,14 +267,16 @@ test('--limit 60（CI 用）：設定頁基準情境自成一組，輪得到；�
 test('#3797 --limit 抽樣：shots-intended 登記的情境一律納入、加在 limit 之外，抽到的那批不被擠掉', () => {
   const all = shotScenarios(SCENARIOS)
   const plain = sampleScenarios(all, 60)
-  const missed = all.filter(s => !plain.includes(s)).slice(0, 3).map(s => s.name)
+  const missed = all.filter(s => !plain.includes(s)).slice(0, 3)
   assert.equal(missed.length, 3, '要有沒被抽到的真情境可驗，不然這支守門是空的')
-  const must = [...missed, 'list-390-chat-ops-aero', 'list-390-chat-ops-modern', 'list-390-chat-ops-line']
+  const ops = all.filter(s => s.probe?.width390 === 'chat-ops')
+  assert.deepEqual(ops.map(s => s.state.skin ?? 'aero').sort(), ['aero', 'line', 'modern'], '窄版選單情境三外觀都要在候選清單裡')
+  const must = [...missed.map(s => s.name), 'list-390-chat-ops-aero', 'list-390-chat-ops-modern', 'list-390-chat-ops-line']
   const pick = sampleScenarios(all, 60, must)
-  for (const n of must) assert.ok(pick.some(s => s.name === n), `登記的 ${n} 要在抽樣裡`)
+  for (const s of [...missed, ...ops]) assert.ok(pick.includes(s), '登記的情境要在抽樣裡')
   for (const s of plain) assert.ok(pick.includes(s), '原本抽到的不被登記情境擠掉')
-  assert.equal(pick.length, plain.length + must.filter(n => !plain.some(s => s.name === n)).length, '只多出沒被抽到的登記情境，limit 本身不放寬')
-  assert.deepEqual(pick.map(s => s.name), all.filter(s => pick.includes(s)).map(s => s.name), '回傳依原順序')
+  assert.equal(pick.length, plain.length + [...missed, ...ops].filter(s => !plain.includes(s)).length, '只多出沒被抽到的登記情境，limit 本身不放寬')
+  assert.deepEqual(pick, all.filter(s => pick.includes(s)), '回傳依原順序')
   assert.deepEqual(sampleScenarios(all, 60, ['不在清單裡的情境']), plain, '不在候選清單裡的不硬加（--only／--page 篩掉的照舊）')
   assert.equal(sampleScenarios(all, 0, must), all)
 })
