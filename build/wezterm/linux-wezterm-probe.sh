@@ -9,9 +9,9 @@
 set -u
 
 WEZTERM_VERSION='20240203-110809-5046fc22'
-WEZTERM_TAG='wezterm-20240203-110809-5046fc22-asn.4'
+WEZTERM_TAG='wezterm-20240203-110809-5046fc22-asn.5'
 TAR_NAME="${WEZTERM_TAG}.Ubuntu22.04.tar.xz"
-TAR_SHA256='c057cdeed782e2f0cb18e94d0a8a28293441f74ad0dab8e2cd976da3e4926aa1'
+TAR_SHA256='0fa3ea26a877e16ccd3cf3baf1eedf8746a8445f99c1330d4b39265167a3d421'
 TAR_URL="https://github.com/Yooliang/asn/releases/download/${WEZTERM_TAG}/${TAR_NAME}"
 
 OUT="${PROBE_OUT:-${RUNNER_TEMP:-/tmp}/wezprobe}"
