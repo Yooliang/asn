@@ -56,16 +56,25 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
     if (then.run) then.run()
   }
 
-  function leave(then = {}) {
+  function leaveNow(then = {}) {
     if (busy()) return false
     if (!st.viewing || held < 1) { st.viewing = false; held = 0; finish(then); return true }
     gate.go(then, -held)
     return true
   }
 
+  function leave(then = {}) {
+    if (busy()) return false
+    if (st.viewing && guard?.needs()) {
+      guard.ask(() => leaveNow(then))
+      return true
+    }
+    return leaveNow(then)
+  }
+
   function openNow(page) {
     if (!page || busy() || !isNarrow() || column() !== 'list') return false
-    if (st.viewing) return leave({ page })
+    if (st.viewing) return leaveNow({ page })
     st.fourth = { page, leftAt: 0 }
     showList()
     return show()
@@ -107,7 +116,17 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
     return true
   }
 
-  function pushLayer(raw, { replace = false } = {}) {
+  function pushLayer(raw, opts = {}) {
+    const page = narrowNormalizePage(raw, ctx())
+    if (!page || !st.viewing || busy()) return false
+    if (guard?.needs() && !samePage(st.fourth?.page, page)) {
+      guard.ask(() => pushLayerNow(page, opts))
+      return true
+    }
+    return pushLayerNow(page, opts)
+  }
+
+  function pushLayerNow(raw, { replace = false } = {}) {
     const page = narrowNormalizePage(raw, ctx())
     if (!page || !st.viewing || busy()) return false
     if (replace && held > 1) history.replaceState(record(held), '')

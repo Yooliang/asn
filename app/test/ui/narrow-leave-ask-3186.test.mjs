@@ -184,3 +184,84 @@ test('#3186 i-3 接線：核心把確認交給內頁、清單頁掛了抽屜、�
   assert.equal(narrowLeaveState().text, CLOUD_LEAVE_TEXT)
   assert.match(read('../../ui/lib/account/cloud-invite.mjs'), /watch\(created, c => \{ cloudKeyScreen\.shown = !!c \}\)/)
 })
+
+test('#3186 i-3 窄版金鑰還在畫面上點大分頁、滑動換分頁、開對話（都走 leave）：先問；留下不動、離開才換、只問一次', async () => {
+  const s = await shell()
+  try {
+    await openCloudWithKey(s)
+    const ran = []
+    assert.equal(s.ctl.leave({ run: () => ran.push('go') }), true)
+    await settle()
+    assert.ok(dialog(s), '離開內頁換去別處先問')
+    assert.deepEqual(ran, [], '問的時候還沒換')
+    assert.equal(s.fourthSt.viewing, true)
+    await s.click(CLOUD_LEAVE_TEXT.stay)
+    assert.deepEqual(ran, [], '留下：不換')
+    assert.equal(s.fourthSt.viewing, true)
+    assert.equal(s.m.find('input[aria-label="金鑰"]').value, FAKE_KEY)
+    assert.equal(s.ctl.leave({ run: () => ran.push('go') }), true)
+    await settle()
+    await s.click(CLOUD_LEAVE_TEXT.leave)
+    assert.deepEqual(ran, ['go'], '離開：才換')
+    assert.equal(s.fourthSt.viewing, false)
+    assertNoEl(s.m, '.m-ops', '只問一次，沒有第二次詢問')
+    assert.equal(cloudKeyScreen.shown, false)
+    assertNoEl(s.m, 'input[aria-label="金鑰"]')
+  } finally { s.done() }
+})
+
+test('#3186 i-3 窄版金鑰還在畫面上換開別的內頁（open）先問一次就好，離開後不會再問第二次', async () => {
+  const s = await shell()
+  try {
+    await openCloudWithKey(s)
+    assert.equal(s.ctl.open(GUIDE_PAGE), true)
+    await settle()
+    await s.click(CLOUD_LEAVE_TEXT.leave)
+    assert.equal(s.fourthSt.fourth.page.kind, 'guide')
+    assertNoEl(s.m, '.m-ops', 'open 已經問過，裡面的 leave 不再問')
+  } finally { s.done() }
+})
+
+test('#3186 i-3 窄版金鑰還在畫面上在內頁裡換層（pushLayer）：先問；留下不換、離開才換', async () => {
+  const s = await shell()
+  try {
+    await openCloudWithKey(s)
+    assert.equal(s.ctl.pushLayer(GUIDE_PAGE), true)
+    await settle()
+    assert.ok(dialog(s), '換層先問')
+    assert.equal(s.fourthSt.fourth.page.kind, 'setting')
+    await s.click(CLOUD_LEAVE_TEXT.stay)
+    assert.equal(s.fourthSt.fourth.page.kind, 'setting')
+    assert.equal(s.ctl.pushLayer(GUIDE_PAGE), true)
+    await settle()
+    await s.click(CLOUD_LEAVE_TEXT.leave)
+    assert.equal(s.fourthSt.fourth.page.kind, 'guide')
+    assertNoEl(s.m, 'input[aria-label="金鑰"]')
+  } finally { s.done() }
+})
+
+test('#3186 i-3 窄版沒有金鑰在畫面上：離開內頁、換層都直接做、不問', async () => {
+  const s = await shell()
+  try {
+    assert.equal(s.ctl.open(CLOUD_PAGE), true)
+    await settle()
+    assert.equal(s.ctl.pushLayer(GUIDE_PAGE), true)
+    assertNoEl(s.m, '.m-ops')
+    assert.equal(s.fourthSt.fourth.page.kind, 'guide')
+    const ran = []
+    assert.equal(s.ctl.leave({ run: () => ran.push('go') }), true)
+    await settle()
+    assertNoEl(s.m, '.m-ops')
+    assert.deepEqual(ran, ['go'])
+  } finally { s.done() }
+})
+
+test('#3186 i-3 接線：點大分頁、滑動、開對話、通知頁的離開都走同一個 narrowFourth.leave，沒有繞過的出口', () => {
+  const voice = read('../../ui/pages/list/use-devices-voice.mjs')
+  assert.equal(voice.match(/narrowFourth\.leave\(/g).length, 2, '點分頁（滑動也走它）與換分頁各一處')
+  assert.match(read('../../ui/pages/list/core-roster.mjs'), /narrowFourth\.leave\(\{ run: narrowBack\.enter \}\)/)
+  assert.match(read('../../ui/lib/roster/narrow-goto.mjs'), /fourth\.leave\(\{ run: drop \}\)/)
+  const fourth = read('../../ui/lib/roster/narrow-fourth.mjs')
+  assert.match(fourth, /return \{ open, resume, back, close, leave, pushLayer,/, '對外的 leave、pushLayer 是有守門的那一個')
+  assert.ok(!/return \{[^}]*leaveNow/.test(fourth), '沒有把不守門的版本交出去')
+})
