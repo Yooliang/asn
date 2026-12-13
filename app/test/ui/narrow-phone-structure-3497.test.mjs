@@ -43,7 +43,7 @@ test('#3497 甲：分頁圖示照外觀實際（Aero 藏線條圖示、LINE 對�
   assert.equal(EXPECTED_STRUCTURE.chat.aero.phone.tabs.icons, 0)
   assert.equal(EXPECTED_STRUCTURE.chat.modern.phone.tabs.icons, 4)
   assert.equal(EXPECTED_STRUCTURE.chat.line.phone.tabs.icons, 0)
-  assert.ok(EXPECTED_STRUCTURE.chat.line.phone.head.includes('喚醒'))
+  assert.ok(!EXPECTED_STRUCTURE.chat.line.phone.head.includes('喚醒'))
   assert.ok(EXPECTED_STRUCTURE.chat.line.narrow.head.includes('喚醒'))
   const base = { store_load: { values: { me: JSON.stringify({ tabs: ['P~demo'] }) } } }
   const t = width390.table({ probe: { width390: 'chat' } }, base)
@@ -53,7 +53,7 @@ test('#3497 甲：分頁圖示照外觀實際（Aero 藏線條圖示、LINE 對�
   assert.equal(t.relay_list.members[0].agents[0].online, false)
 })
 
-test('#3497 甲：手機與窄版對話餵同一份離線可喚醒夥伴資料，已知差異只留頭像與「⋯」', () => {
+test('#3497 甲：手機與窄版對話餵同一份離線可喚醒夥伴資料，已知差異分兩條掛 #3498 與 #3186', () => {
   const base = { store_load: { values: { me: JSON.stringify({ session: { tabs: [{ id: 'x' }], active: { id: 'x' } } }) } } }
   const phone = width390.table({ probe: { width390: 'phone-chat' } }, base)
   const narrow = width390.table({ probe: { width390: 'chat' } }, base)
@@ -63,5 +63,17 @@ test('#3497 甲：手機與窄版對話餵同一份離線可喚醒夥伴資料�
   assert.equal(phone.android_launchers.machines[0].node, phone.relay_list.members[0].id)
   assert.equal(phone.android_launchers.machines[0].online, true)
   assert.ok(phone.android_launchers.machines[0].launcher)
+  assert.deepEqual(KNOWN_DIFFS.map(d => d.issue), [3498, 3186])
   assert.ok(!KNOWN_DIFFS[0].why.includes('喚醒'))
+  assert.ok(KNOWN_DIFFS[1].why.includes('不主動查電腦狀態'))
+  assert.ok(KNOWN_DIFFS[1].why.includes('開過「⋯」選單載入後才出現喚醒'))
+  assert.ok(KNOWN_DIFFS[1].why.includes('換根後消失'))
+})
+
+test('#3497 甲還原驗證三：喚醒差異修好卻還留在清單會紅，頭像與「⋯」那條不受影響', () => {
+  const fixed = clone(EXPECTED_STRUCTURE)
+  fixed.chat.line.phone.head = ['返回', '名牌（名字、副標）', '喚醒', '更多']
+  const problems = knownDiffProblems(fixed)
+  assert.ok(problems.some(p => p.includes('#3186') && p.includes('只准減少')), problems.join('\n'))
+  assert.ok(!problems.some(p => p.includes('#3498')), problems.join('\n'))
 })

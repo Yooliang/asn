@@ -17,7 +17,7 @@ export const EXPECTED_STRUCTURE = {
       narrow: { tabs: tabsModern, head: ['返回', '名牌（頭像、名字、副標）'] },
     },
     line: {
-      phone: { tabs: tabsHidden, head: ['返回', '名牌（名字、副標）', '喚醒', '更多'] },
+      phone: { tabs: tabsHidden, head: ['返回', '名牌（名字、副標）', '更多'] },
       narrow: { tabs: tabsHidden, head: ['返回', '名牌（頭像、名字、副標）', '喚醒'] },
     },
   },
@@ -29,7 +29,8 @@ export const EXPECTED_STRUCTURE = {
 }
 
 export const KNOWN_DIFFS = [
-  { page: 'chat', skin: 'line', item: 'head', issue: 3498, why: 'LINE 窄版頁頭名牌還帶頭像、沒有「⋯」，手機名牌不帶頭像、有「⋯」' },
+  { page: 'chat', skin: 'line', item: 'head', issue: 3498, tokens: ['名牌（名字、副標）', '名牌（頭像、名字、副標）', '更多'], why: 'LINE 窄版頁頭名牌還帶頭像、沒有「⋯」，手機名牌不帶頭像、有「⋯」' },
+  { page: 'chat', skin: 'line', item: 'head', issue: 3186, tokens: ['喚醒'], why: 'LINE 手機頁頭沒有「喚醒」、窄版有：舊手機頁進對話時不主動查電腦狀態，開過「⋯」選單載入後才出現喚醒，換根後消失' },
 ]
 
 const flat = (v, path = '', out = {}) => {
@@ -56,6 +57,19 @@ export function knownDiffProblems(expected = EXPECTED_STRUCTURE, known = KNOWN_D
   for (const k of computed) if (!listed.includes(k)) problems.push(`窄版與手機多了一處沒登記的結構差異：${k}，修掉或登記到已知差異清單並掛修正單`)
   for (const k of listed) if (!computed.includes(k)) problems.push(`已知差異 ${k} 已修好卻還留在清單，清單只准減少，請劃掉這一條`)
   for (const d of known) if (!d.issue || !d.why) problems.push(`已知差異 ${d.page}/${d.skin}/${d.item} 沒掛修正單或沒寫原因`)
+  for (const k of computed) {
+    const [page, skin, item] = k.split('/')
+    const sides = expected[page][skin]
+    if (!Array.isArray(sides.phone[item]) || !Array.isArray(sides.narrow[item])) continue
+    const differing = [...new Set([...sides.phone[item], ...sides.narrow[item]])]
+      .filter(t => sides.phone[item].includes(t) !== sides.narrow[item].includes(t))
+    const entries = known.filter(d => `${d.page}/${d.skin}/${d.item}` === k)
+    for (const d of entries) for (const t of d.tokens ?? []) {
+      if (!differing.includes(t)) problems.push(`已知差異 ${k}（#${d.issue}）的「${t}」已修好卻還留在清單，清單只准減少，請劃掉這一條`)
+    }
+    const covered = entries.flatMap(d => d.tokens ?? [])
+    for (const t of differing) if (!covered.includes(t)) problems.push(`窄版與手機多了一處沒登記的結構差異：${k} 的「${t}」，修掉或登記到已知差異清單並掛修正單`)
+  }
   return problems
 }
 
