@@ -90,6 +90,8 @@ const source = probe => `(async () => {
     for (const x of [270, 240, 210, 180]) { el.dispatchEvent(mk('touchmove', x, 400)); await sleep(40) }
     await sleep(80);
     const why = structureWhy('swipe', expected.swipe[skinKey].phone);
+    el.dispatchEvent(mk('touchend', 180, 400));
+    await until(() => !q('.m-pager')?.classList.contains('dragging') && !q('.m-pager')?.classList.contains('moving'), 30);
     return why ? { ok: false, why: '手機左右滑' + why } : { ok: true, why: '' };
   }
   if (kind === 'phone-account' || kind === 'phone-device') {
