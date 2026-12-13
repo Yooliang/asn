@@ -507,7 +507,9 @@ impl Worker {
                 s.driver = Some(d.clone());
             }
         }
-        let _ = self.i.events.send(EngineEvent::RosterChanged);
+        if let Err(e) = self.i.events.send(EngineEvent::RosterChanged) {
+            self.log(&format!("通知名單更新失敗：{e}"));
+        }
         self.record_started_model();
         if d.resume_lost() {
             self.st.lock().unwrap().need_preamble = true;
