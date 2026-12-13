@@ -125,7 +125,8 @@ test('#3497 乙：390 情境手機名單／設定／內頁與窄版三頁都接�
     'list-390-swipe': 'swipe',
   }
   for (const [prefix, kind] of Object.entries(wiring)) {
-    const rows = width390.scenarios.filter(s => ['aero', 'modern', 'line'].some(label => s.name === `${prefix}-${label}`))
+    const scenarioNames = new Set(['aero', 'modern', 'line'].map(label => `${prefix}-${label}`))
+    const rows = width390.scenarios.filter(scenario => scenarioNames.has(scenario.name))
     assert.equal(rows.length, 3, prefix)
     for (const row of rows) assert.equal(row.probe?.width390, kind, row.name)
   }
