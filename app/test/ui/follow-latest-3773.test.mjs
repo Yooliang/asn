@@ -188,6 +188,17 @@ test('#3773 框高過可視區：停在最底時框出現，停在框頂不捲�
   p.m.unmount()
 })
 
+test('#3773 停在最底、框在畫面上：新訊息進來，框的位置不動', async () => {
+  const p = await openTall(rows(1, 10))
+  await p.show()
+  await p.scroll(p.bottom())
+  assert.equal(p.top(), 1200)
+  await p.update(rows(1, 11))
+  assert.equal(p.top(), 1300, '框多了一則訊息的高度，捲動跟著走，看著的按鈕不動')
+  p.noButton()
+  p.m.unmount()
+})
+
 test('#3773 往上翻著時框出現：不把人拉下去', async () => {
   const p = await openTall(rows(1, 10))
   await p.scroll(200)
