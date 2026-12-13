@@ -14,7 +14,7 @@ const SCREENS = [
   { ...phone, key: 'm-390-roster', state: { mbar: 'claude', mtab: 'list' }, ready: '#app.m section[aria-label="夥伴"] .m-buddy', probe: { width390: 'phone-plus' } },
   { ...phone, key: 'm-390-chat', state: { mbar: 'offline', chatMsgs: true }, ready: '#app.m .m-chat .chatpane', probe: { width390: 'phone-chat' } },
   { ...phone, key: 'm-390-notice', state: { mnotice: 'tab' }, ready: '#app.m .m-notice .msg' },
-  { ...phone, key: 'm-390-settings', state: { mtab: 'me' }, ready: '#app.m .m-pager .m-search' },
+  { ...phone, key: 'm-390-settings', state: { mtab: 'me' }, ready: '#app.m .m-pager .m-search', probe: { width390: 'phone-settings' } },
   { ...desk, key: 'list-390-roster', state: { munread: true }, ready: '#app.win .buddy', probe: { width390: 'roster' } },
   { ...desk, key: 'list-390-chat', state: { partnerTab: true }, ready: '#app.win .chat-area .compose-main', probe: { width390: 'chat' } },
   { ...desk, key: 'list-390-settings', state: { munread: true }, ready: '#app.win .buddy', probe: { width390: 'settings' } },
@@ -46,12 +46,28 @@ const source = probe => `(async () => {
     return why ? { ok: false, why: '手機對話頁' + why } : { ok: true, why: '' };
   }
   if (kind === 'phone-plus') {
+    const rosterWhy = structureWhy('roster', expected.roster[skinKey].phone);
+    if (rosterWhy) return { ok: false, why: '手機名單頁' + rosterWhy };
     q('.m-head .m-plus-wrap > button')?.click();
     if (!await until(() => shown(q('.m-plus-menu')))) return { ok: false, why: '手機夥伴頁右上角「＋」選單沒有打開' };
     const why = structureWhy('plus', expected.plus[skinKey].phone);
     q('.m-plus-back')?.click();
     await until(() => !shown(q('.m-plus-menu')));
     return why ? { ok: false, why: '手機「＋」選單' + why } : { ok: true, why: '' };
+  }
+  if (kind === 'phone-settings') {
+    const why = structureWhy('settings', expected.settings[skinKey].phone);
+    if (why) return { ok: false, why: '手機設定首頁' + why };
+    const row = [...document.querySelectorAll('.m-set-list .m-row-btn')].find(b => b.textContent.includes('個人'));
+    if (!row) return { ok: false, why: '手機設定首頁找不到「個人」列' };
+    row.click();
+    if (!await until(() => shown(q('.m-fourth .m-head')))) return { ok: false, why: '手機設定內頁沒有頁頭' };
+    await until(() => !structureWhy('inner', expected.inner[skinKey].phone), 30);
+    const innerWhy = structureWhy('inner', expected.inner[skinKey].phone);
+    q('.m-fourth .m-head button[aria-label="返回"]')?.click();
+    await until(() => shown(q('.m-set-list')));
+    await sleep(400);
+    return innerWhy ? { ok: false, why: '手機設定內頁' + innerWhy } : { ok: true, why: '' };
   }
   const tabs = () => [...document.querySelectorAll('.list-pane .m-tabs button[data-tab]')];
   const tabOf = k => tabs().find(b => b.getAttribute('data-tab') === k);
@@ -123,10 +139,11 @@ const source = probe => `(async () => {
   }
   if (kind === 'settings' && head.querySelector('.m-title')?.textContent.trim() !== '設定') return { ok: false, why: '設定首頁頁頭標題不對' };
   if (kind === 'inner' && !shown(head.querySelector('button[aria-label="返回"]'))) return { ok: false, why: '內頁頁頭沒有返回鈕' };
-  if (kind === 'chat' || kind === 'plus') {
+  if (['chat', 'plus', 'roster', 'settings', 'inner'].includes(kind)) {
     await until(() => !structureWhy(kind, expected[kind][skinKey].narrow), 30);
     const why = structureWhy(kind, expected[kind][skinKey].narrow);
-    if (why) return { ok: false, why: '窄版' + (kind === 'chat' ? '對話頁' : '「＋」選單') + why };
+    const names = { chat: '對話頁', plus: '「＋」選單', roster: '名單頁', settings: '設定首頁', inner: '設定內頁' };
+    if (why) return { ok: false, why: '窄版' + names[kind] + why };
   }
   return { ok: true, why: '' };
 })()`
