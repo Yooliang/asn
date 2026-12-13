@@ -21,6 +21,7 @@ import { SINGLE_PANE_BELOW, modeFor, normalizeLook, normalizeSize, chatShown } f
 import { narrowShell, onDesktopResize } from '../../lib/roster/narrow-shell.mjs'
 import { createNarrowBack } from '../../lib/roster/narrow-back.mjs'
 import { createNarrowFourth, narrowFourthState } from '../../lib/roster/narrow-fourth.mjs'
+import { createNarrowLeaveAsk, narrowLeaveState } from '../../lib/roster/narrow-leave-ask.mjs'
 import { normalizeSession, snapshotSession } from '../../lib/chat/session.mjs'
 import { normalizePinned } from '../../lib/roster/ctabs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
@@ -152,7 +153,10 @@ export const narrowBack = createNarrowBack({
 })
 export const narrowFourthSt = reactive(narrowFourthState())
 export const narrowSetSt = reactive({ acctTab: 'devices' })
+export const narrowLeaveSt = reactive(narrowLeaveState())
+export const narrowLeave = createNarrowLeaveAsk({ st: narrowLeaveSt })
 export const narrowFourth = createNarrowFourth({
+  guard: narrowLeave,
   history: window.history,
   st: narrowFourthSt,
   isNarrow: () => narrowNow().narrow,

@@ -611,6 +611,7 @@
 
 <group-sheet :flow="groupFlow"></group-sheet>
 <asn-cloud-claim v-if="cloudClaim" :flow="cloudClaim" layout="split"></asn-cloud-claim>
+<asn-leave-ask :st="narrowLeaveSt" @answer="narrowLeave.answer"></asn-leave-ask>
 <asn-toast></asn-toast>
 </div>
 <script src="../../vendor/vue.global.prod.js"></script>

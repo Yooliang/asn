@@ -1,0 +1,172 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { createNarrowFourth, narrowFourthState } from '../../ui/lib/roster/narrow-fourth.mjs'
+import { cloudKeyScreen, createNarrowLeaveAsk, narrowLeaveState } from '../../ui/lib/roster/narrow-leave-ask.mjs'
+import { CloudInvitePanel } from '../../ui/lib/account/cloud-invite.mjs'
+import { CLOUD_LEAVE_TEXT } from '../../ui/lib/mobile/mobile-cloud.mjs'
+import { AsnLeaveAsk } from '../../ui/parts/leave-ask.mjs'
+import { makeHost, setHost, host as originalHost } from '../../ui/lib/core/host.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
+
+const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
+const FAKE_KEY = 'TEST-KEY-0000'
+const CLOUD_PAGE = { kind: 'setting', cat: 'cloud' }
+const GUIDE_PAGE = { kind: 'guide', guide: '' }
+const settle = async (n = 12) => { for (let i = 0; i < n; i++) await new Promise(r => setTimeout(r, 0)) }
+
+function fakeHistory() {
+  const entries = [{ state: null }]
+  let index = 0
+  const h = {
+    get state() { return entries[index].state },
+    get index() { return index },
+    onpop: () => {},
+    pushState(state) { entries.splice(index + 1); entries.push({ state }); index++ },
+    replaceState(state) { entries[index] = { state } },
+    go(d) {
+      const to = index + d
+      if (to < 0 || to >= entries.length) return
+      index = to
+      h.onpop(entries[index].state)
+    },
+    back() { h.go(-1) },
+  }
+  return h
+}
+
+function fakeBackend() {
+  return async (cmd, args) => {
+    if (cmd === 'auth_status') return { signed_in: true, email: 'me@example.com' }
+    if (cmd === 'cloud_agent_list') return { nodes: [] }
+    if (cmd === 'cloud_agent_create') return { id: 'C9', name: args.name, key: FAKE_KEY, invite: '假的邀請說明' }
+    return null
+  }
+}
+
+async function shell() {
+  setHost(makeHost({ core: { invoke: fakeBackend() } }))
+  const history = fakeHistory()
+  const box = {}
+  const Host = {
+    components: { CloudInvitePanel, AsnLeaveAsk },
+    setup() {
+      const { reactive } = globalThis.Vue
+      const fourthSt = reactive(narrowFourthState())
+      const askSt = reactive(narrowLeaveState())
+      const leaveAsk = createNarrowLeaveAsk({ st: askSt })
+      const env = { column: 'list' }
+      box.ctl = createNarrowFourth({ history, st: fourthSt, isNarrow: () => true, column: () => env.column, showList: () => { env.column = 'list' }, guard: leaveAsk })
+      box.fourthSt = fourthSt
+      return { fourthSt, askSt, answer: leaveAsk.answer }
+    },
+    template: `<div><cloud-invite-panel v-if="fourthSt.viewing && fourthSt.fourth?.page?.cat === 'cloud'" layout="split"></cloud-invite-panel><asn-leave-ask :st="askSt" @answer="answer"></asn-leave-ask></div>`,
+  }
+  const m = mountComponent(Host)
+  history.onpop = state => box.ctl.onPop(state)
+  const click = async text => {
+    const b = m.findAll('button').find(x => x.textContent.trim() === text)
+    assert.ok(b, `找不到按鈕「${text}」`)
+    await m.trigger(b, 'click')
+    await settle()
+  }
+  return { m, ctl: box.ctl, history, fourthSt: box.fourthSt, click, done: () => { m.unmount(); setHost(originalHost) } }
+}
+
+async function openCloudWithKey(s) {
+  assert.equal(s.ctl.open(CLOUD_PAGE), true)
+  await settle()
+  await s.click('邀請雲端代理')
+  await s.click('建立')
+  assert.equal(s.m.find('input[aria-label="金鑰"]').value, FAKE_KEY, '金鑰真的在畫面上')
+  assert.equal(cloudKeyScreen.shown, true, '金鑰在畫面上，離開要先問')
+}
+
+const dialog = s => s.m.find('.m-ops > section.m-ops-panel.m-leave')
+
+test('#3186 i-3 窄版金鑰還在畫面上按返回鈕：先跳出「金鑰還在畫面上」，留下什麼都不動，離開才丟金鑰退回', async () => {
+  const s = await shell()
+  try {
+    await openCloudWithKey(s)
+    assertNoEl(s.m, '.m-ops', '還沒按返回，不該有確認抽屜')
+    assert.equal(s.ctl.back(), true)
+    await settle()
+    const panel = dialog(s)
+    assert.ok(panel, '跳出確認抽屜（共用外殼）')
+    assert.equal(panel.querySelector('h2.m-ops-h').textContent, CLOUD_LEAVE_TEXT.title)
+    assert.ok(panel.textContent.includes(CLOUD_LEAVE_TEXT.lead), '問的話照舊頁原文')
+    assert.equal(s.fourthSt.viewing, true, '問的時候還在原頁')
+    assert.equal(s.history.index, 1, '歷史沒有動')
+    await s.click(CLOUD_LEAVE_TEXT.stay)
+    assertNoEl(s.m, '.m-ops', '留下：抽屜收掉')
+    assert.equal(s.fourthSt.viewing, true)
+    assert.equal(s.m.find('input[aria-label="金鑰"]').value, FAKE_KEY, '留下：金鑰還在')
+    assert.equal(cloudKeyScreen.shown, true)
+    assert.equal(s.ctl.back(), true)
+    await settle()
+    await s.click(CLOUD_LEAVE_TEXT.leave)
+    assertNoEl(s.m, '.m-ops', '離開：抽屜收掉')
+    assert.equal(s.fourthSt.viewing, false, '離開：退出內頁')
+    assert.equal(s.fourthSt.fourth, null)
+    assertNoEl(s.m, 'input[aria-label="金鑰"]', '離開：金鑰丟掉')
+    assert.equal(cloudKeyScreen.shown, false)
+  } finally { s.done() }
+})
+
+test('#3186 i-3 窄版金鑰還在畫面上按系統返回鍵：歷史補回、跳出確認；在確認上再按返回鍵等於留下；離開才真的退', async () => {
+  const s = await shell()
+  try {
+    await openCloudWithKey(s)
+    s.history.back()
+    await settle()
+    assert.ok(dialog(s), '系統返回鍵也先問')
+    assert.equal(s.history.index, 1, '被吃掉的那一層歷史補回來了')
+    assert.equal(s.fourthSt.viewing, true)
+    s.history.back()
+    await settle()
+    assertNoEl(s.m, '.m-ops', '確認開著再按返回鍵＝留下，抽屜收掉')
+    assert.equal(s.history.index, 1)
+    assert.equal(s.m.find('input[aria-label="金鑰"]').value, FAKE_KEY)
+    s.history.back()
+    await settle()
+    await s.click(CLOUD_LEAVE_TEXT.leave)
+    assert.equal(s.history.index, 0, '離開：真的退掉那一層')
+    assert.equal(s.fourthSt.viewing, false)
+    assertNoEl(s.m, 'input[aria-label="金鑰"]')
+  } finally { s.done() }
+})
+
+test('#3186 i-3 窄版金鑰還在畫面上換開別的內頁：也要先問；沒有金鑰時返回與換頁都直接做、不問', async () => {
+  const s = await shell()
+  try {
+    await openCloudWithKey(s)
+    assert.equal(s.ctl.open(GUIDE_PAGE), true)
+    await settle()
+    assert.ok(dialog(s), '換開別頁先問')
+    assert.equal(s.fourthSt.fourth.page.kind, 'setting', '問的時候還在雲端頁')
+    await s.click(CLOUD_LEAVE_TEXT.stay)
+    assert.equal(s.fourthSt.fourth.page.kind, 'setting')
+    assert.equal(s.ctl.open(GUIDE_PAGE), true)
+    await settle()
+    await s.click(CLOUD_LEAVE_TEXT.leave)
+    assert.equal(s.fourthSt.fourth.page.kind, 'guide', '離開：換成別頁')
+    assert.equal(cloudKeyScreen.shown, false)
+    assert.equal(s.ctl.back(), true)
+    await settle()
+    assertNoEl(s.m, '.m-ops', '沒有金鑰：返回不問')
+    assert.equal(s.fourthSt.viewing, false)
+  } finally { s.done() }
+})
+
+test('#3186 i-3 接線：核心把確認交給內頁、清單頁掛了抽屜、問的話與舊手機頁同一份', () => {
+  const core = read('../../ui/pages/list/core-roster.mjs')
+  assert.match(core, /export const narrowLeave = createNarrowLeaveAsk\(\{ st: narrowLeaveSt \}\)/)
+  assert.match(core, /createNarrowFourth\(\{\s*guard: narrowLeave,/)
+  const html = read('../../ui/pages/list/list.html')
+  assert.match(html, /<asn-leave-ask :st="narrowLeaveSt" @answer="narrowLeave\.answer"><\/asn-leave-ask>/)
+  const js = read('../../ui/pages/list/list.js')
+  assert.match(js, /app\.component\('AsnLeaveAsk', AsnLeaveAsk\)/)
+  assert.match(js, /fourthBack, narrowLeave, narrowLeaveSt, narrowFourth, fourthHead,/)
+  assert.equal(narrowLeaveState().text, CLOUD_LEAVE_TEXT)
+  assert.match(read('../../ui/lib/account/cloud-invite.mjs'), /watch\(created, c => \{ cloudKeyScreen\.shown = !!c \}\)/)
+})
