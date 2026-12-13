@@ -538,8 +538,8 @@ pub fn run() {
     if let Some(r) = &relay_obj {
         if let Some(h) = heartbeat::other_instance(&work_dir, &r.window_name(), std::process::id()) {
             let args: Vec<String> = std::env::args().skip(1).collect();
-            if let Some(code) = invite_link::invite_code_from_args(&args) {
-                let _ = invite_link::drop_in_inbox(&work_dir, &code);
+            if let Some(link) = invite_link::invite_link_from_args(&args) {
+                let _ = invite_link::drop_in_inbox(&work_dir, link.payload());
             }
             elog!("視窗「{}」已經有一個 ASN 在跑（pid {}）", r.window_name(), h.pid);
             #[cfg(desktop)]
@@ -612,7 +612,7 @@ pub fn run() {
     // 電腦重開後自動接回夥伴（#767）：要在內建橋更新開機時間之前看存檔，所以放在橋啟動之前
     #[cfg(desktop)]
     if !is_shot && relay_obj.is_some() {
-        launch::auto_resume::start(&work_dir, &term_data_dir);
+        launch::auto_resume::start(&work_dir, &term_data_dir, launch::mux_watch::ui_log_fn(&work_dir));
     }
     let frame_data_dir = data_dir.clone();
     let bridge_data_dir = data_dir.clone();

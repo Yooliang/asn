@@ -12,6 +12,10 @@ use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
 
+pub mod pending;
+mod reason;
+pub use reason::{reason_kind, reason_kinds};
+
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
 /// 這段對話已經有活著的 Claude 視窗在用（共用判斷見 live_process::session_holders）：不再開第二個。
 /// 只認對話編號，不認名字：同名的另一位夥伴（另一段對話）開著，不代表這一位已經開著——
@@ -140,6 +144,10 @@ pub trait Deps {
     /// 接回失敗、視窗又是隱藏的：把它顯示出來讓本人看得到（回有沒有成功）。只有隱藏的視窗才會被呼叫
     fn reveal(&self, entry: &KnownEntry) -> bool;
     fn report(&self, status: &Status);
+    fn began_at(&self) -> Option<u64> {
+        None
+    }
+    fn finished(&self, _entry: &KnownEntry) {}
 }
 
 /// 要不要接、接哪些。`boot`＝現在這次開機的時間（讀不到不接）；`saved_boot`＝存檔記的（舊檔沒有，不接：不知道是不是換了開機）
@@ -151,6 +159,10 @@ pub fn pick(entries: Vec<KnownEntry>, saved_boot: Option<u64>, boot: Option<u64>
     if !enabled || user_quit || same_boot(saved, boot) {
         return Vec::new();
     }
+    eligible(entries, archived)
+}
+
+fn eligible(entries: Vec<KnownEntry>, archived: &std::collections::HashSet<PartnerId>) -> Vec<KnownEntry> {
     // #2475：同一段對話只留最新那一列，重開用的名字（-n）才是現名
     // 先篩「ASN 開的」再去重（手開的視窗不參與），封存仍在去重之後篩
     let opened: Vec<KnownEntry> = entries.into_iter().filter(|e| e.facts.asn_opened && (e.engine == "claude" || e.engine == "pi")).collect();
@@ -159,7 +171,7 @@ pub fn pick(entries: Vec<KnownEntry>, saved_boot: Option<u64>, boot: Option<u64>
 
 /// 依序接回。一位失敗不擋下一位；未登入與記憶體不足是全體都要等
 pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
-    let started = deps.now();
+    let started = deps.began_at().unwrap_or_else(|| deps.now());
     let deadline = started + LIMIT_MS;
     let mut st = Status { state: "running", total: entries.len(), resumed: Vec::new(), failed: Vec::new(), at: started, cause: deps.cause(), native: Vec::new(), skipped: deps.skipped_before() };
     let push = |st: &Status, state: &'static str| {
@@ -170,6 +182,9 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
     };
     push(&st, "running");
     for (i, e) in entries.iter().enumerate() {
+        if i > 0 {
+            deps.finished(&entries[i - 1]);
+        }
         let mut fail = |st: &mut Status, why: String| st.failed.push(Failed { name: e.name.clone(), reason: why });
         if e.engine != "claude" {
             fail(&mut st, PI_MANUAL.to_string());
@@ -259,6 +274,9 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
             deps.sleep(GAP_MS);
         }
     }
+    if let Some(last) = entries.last() {
+        deps.finished(last);
+    }
     st.state = "done";
     st.at = deps.now();
     deps.report(&st);
@@ -330,13 +348,15 @@ pub fn latest_per_session(entries: Vec<KnownEntry>) -> Vec<KnownEntry> {
 pub struct ResumeWhy {
     pub cause: &'static str,
     pub notice: bool,
+    pub reboot: bool,
 }
 
 /// 終端服務自己中斷（`mux_watch` 的事故）：原因「共用的終端服務中斷了」，做完排結果通知
-pub const WHY_CRASH: ResumeWhy = ResumeWhy { cause: super::mux_watch::CAUSE, notice: true };
+pub const WHY_CRASH: ResumeWhy = ResumeWhy { cause: super::mux_watch::CAUSE, notice: true, reboot: false };
 /// 使用者在工作管理員按了「重啟終端服務」：原因寫「重啟」，不排「中斷」的通知（本人知道）；
 /// 也不經 `mux_watch` 的事故判斷，所以不計入十分鐘冷卻
-pub const WHY_RESTART: ResumeWhy = ResumeWhy { cause: "重啟", notice: false };
+pub const WHY_RESTART: ResumeWhy = ResumeWhy { cause: "重啟", notice: false, reboot: false };
+pub const WHY_BOOT: ResumeWhy = ResumeWhy { cause: "", notice: true, reboot: true };
 
 /// 終端服務中斷之後（`mux_watch` 呼叫）：`resume` 為真就照 #788 的做法把這些夥伴接回；
 /// 為假（十分鐘內又中斷）只把名字與原因寫進結果給畫面，不接回
@@ -357,7 +377,7 @@ fn after_mux(work_dir: &Path, data_dir: &Path, members: &[Member], resume: bool,
     let known = crate::bridge::known::Known::load(&work_dir.join(crate::bridge::known::KNOWN_FILE), now);
     let entries = crash_entries(members, known_entries(&known, data_dir, &claude_projects(), now), &known.archived_ids());
     let pre_skipped = archived_skips(members, &known.archived_ids());
-    let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::claude_dirs::session_dirs(), launched: Default::default(), cause: why.cause, native: Default::default(), pre_skipped };
+    let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::claude_dirs::session_dirs(), launched: Default::default(), cause: why.cause, native: Default::default(), pre_skipped, boot: None };
     resume_entries_why(work_dir, entries, resume, why, &deps, resume_lock, log);
 }
 
@@ -383,14 +403,18 @@ pub fn resume_entries_why<G>(work_dir: &Path, entries: Vec<KnownEntry>, resume: 
         let _one = lock();
         run(entries, deps)
     };
-    log(&format!("mux-resume total={} resumed={} failed={}", st.total, st.resumed.len(), st.failed.len()));
+    let tag = if why.reboot { "auto-resume" } else { "mux-resume" };
+    log(&format!("{tag} total={} resumed={} failed={}", st.total, st.resumed.len(), st.failed.len()));
     // 沒接回來的原因是技術細節，只進紀錄；通知與畫面只講名字
     for f in &st.failed {
-        log(&format!("mux-resume 沒接回：{}（{}）", f.name, f.reason));
+        log(&format!("{tag} 沒接回：{}（{}）", f.name, f.reason));
     }
     // 接回做完了：斷了幾位、接回幾位、誰沒接回，排一則通知（只有「真的接回過」的那一次；十分鐘內第二次本來就只通知）
     let failed: Vec<String> = st.failed.iter().map(|f| f.name.clone()).collect();
-    if why.notice {
+    if why.notice && why.reboot {
+        let reasons = reason_kinds(&st.failed);
+        super::mux_round::queue_reboot_notice(work_dir, &st.resumed, &failed, &reasons, st.at);
+    } else if why.notice {
         super::mux_round::queue_resume_notice(work_dir, broke, &failed, st.at);
     }
     st
@@ -527,11 +551,14 @@ pub fn boot_ms(_now: u64) -> Option<u64> {
 }
 
 /// 這個視窗是不是 ASN 開的、原本的權限。只拿權限旗標，其他參數不留
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub fn probe_window(pid: u32) -> (bool, Vec<String>) {
-    use super::switch::{opened_by_asn, Os, RealOs};
-    let os = RealOs;
-    let opened = opened_by_asn(&os, &os.processes(), pid);
+    probe_with(&super::switch::RealOs, pid)
+}
+
+#[cfg(term_host)]
+pub(crate) fn probe_with(os: &dyn super::switch::Os, pid: u32) -> (bool, Vec<String>) {
+    let opened = super::switch::opened_by_asn(os, &os.processes(), pid);
     let perm = os.cmdline(pid).map(|l| perm_args_from_cmdline(&l)).unwrap_or_default();
     (opened, perm)
 }
@@ -550,6 +577,13 @@ struct RealDeps {
     native: std::sync::Mutex<std::collections::HashSet<SessionId>>,
     /// 名單之外事先排掉的夥伴（本人封存的），寫進結果的 skipped
     pre_skipped: Vec<Skipped>,
+    boot: Option<BootRun>,
+}
+
+#[cfg(term_host)]
+struct BootRun {
+    started: u64,
+    log: super::mux_watch::LogFn,
 }
 
 /// 接回時開出來的一個視窗
@@ -667,6 +701,14 @@ impl Deps for RealDeps {
     fn report(&self, status: &Status) {
         write_status(&self.data_dir, status);
     }
+    fn began_at(&self) -> Option<u64> {
+        self.boot.as_ref().map(|b| b.started)
+    }
+    fn finished(&self, e: &KnownEntry) {
+        if let Some(b) = &self.boot {
+            pending::done(&self.work_dir, &e.facts.session, &*b.log);
+        }
+    }
 }
 
 /// 接回用的名單：認得的夥伴套上換班接到一半的紀錄（#3070）。開機接回與終端服務中斷接回都從這裡拿
@@ -679,31 +721,51 @@ fn claude_projects() -> crate::claude_dirs::Dirs {
     crate::claude_dirs::project_dirs()
 }
 
-/// 開機時呼叫：現在就看存檔（內建橋之後會更新開機時間），要接回才開背景工作。ASN 沒有使用者資料夾之類的錯誤一律當不接
-#[cfg(feature = "gui")]
-pub fn start(work_dir: &Path, data_dir: &Path) {
-    let now = crate::heartbeat::now_ms();
-    // 上一次開機的結果不留：不然每次開 ASN 都會再跳一次
+pub struct BootPlan {
+    pub entries: Vec<KnownEntry>,
+    pub started: u64,
+    pub boot: u64,
+}
+
+pub fn boot_plan(entries: Vec<KnownEntry>, saved_boot: Option<u64>, boot: Option<u64>, enabled: bool, user_quit: bool, archived: &std::collections::HashSet<PartnerId>, pending: Option<&pending::Pending>, now: u64) -> Option<BootPlan> {
+    if let Some(p) = pending {
+        let rest: Vec<KnownEntry> = if enabled && !user_quit { eligible(entries, archived).into_iter().filter(|e| p.sessions.contains(&e.facts.session)).collect() } else { Vec::new() };
+        return (!rest.is_empty()).then_some(BootPlan { entries: rest, started: p.started_at, boot: p.boot_ms });
+    }
+    let fresh = pick(entries, saved_boot, boot, enabled, user_quit, archived);
+    (!fresh.is_empty()).then(|| BootPlan { entries: fresh, started: now, boot: boot.unwrap_or_default() })
+}
+
+#[cfg(term_host)]
+pub fn prepare_boot(work_dir: &Path, data_dir: &Path, projects: impl Into<crate::claude_dirs::Dirs>, now: u64, boot: Option<u64>, log: &dyn Fn(&str)) -> Option<BootPlan> {
     let _ = std::fs::remove_file(data_dir.join(STATUS_FILE));
     let known = crate::bridge::known::Known::load(&work_dir.join(crate::bridge::known::KNOWN_FILE), now);
     let mark = work_dir.join(QUIT_MARK);
     let user_quit = mark.exists();
     let _ = std::fs::remove_file(&mark);
     let enabled = !crate::bridge::read_settings(data_dir).auto_resume_off;
-    let entries = pick(known_entries(&known, data_dir, &claude_projects(), now), known.boot_ms(), boot_ms(now), enabled, user_quit, &known.archived_ids());
-    if entries.is_empty() {
-        return;
+    let pending = pending::load(work_dir, now, boot, LIMIT_MS, log);
+    let plan = boot_plan(known_entries(&known, data_dir, projects, now), known.boot_ms(), boot, enabled, user_quit, &known.archived_ids(), pending.as_ref(), now);
+    match &plan {
+        None => pending::clear(work_dir, log),
+        Some(p) if pending.is_none() => {
+            let sessions = p.entries.iter().map(|e| e.facts.session.clone()).collect();
+            pending::save(work_dir, &pending::Pending { boot_ms: p.boot, started_at: p.started, sessions }, log);
+        }
+        Some(_) => {}
     }
-    let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::claude_dirs::session_dirs(), launched: Default::default(), cause: "", native: Default::default(), pre_skipped: Vec::new() };
-    let log_dir = work_dir.to_path_buf();
+    plan
+}
+
+#[cfg(term_host)]
+pub fn start(work_dir: &Path, data_dir: &Path, log: super::mux_watch::LogFn) {
+    let now = crate::heartbeat::now_ms();
+    let Some(plan) = prepare_boot(work_dir, data_dir, &claude_projects(), now, boot_ms(now), &*log) else { return };
+    let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::claude_dirs::session_dirs(), launched: Default::default(), cause: "", native: Default::default(), pre_skipped: Vec::new(), boot: Some(BootRun { started: plan.started, log: log.clone() }) };
+    let work_dir = work_dir.to_path_buf();
     let spawned = std::thread::Builder::new().name("asn-auto-resume".into()).spawn(move || {
         deps.sleep(START_DELAY_MS);
-        let st = {
-            let _one = resume_lock();
-            run(entries, &deps)
-        };
-        let line = format!("{} info [ASN] auto-resume total={} resumed={} failed={}", crate::quota_core::iso_secs(st.at as i64), st.total, st.resumed.len(), st.failed.len());
-        let _ = crate::ui_log::append(&log_dir, &[line]);
+        resume_entries_why(&work_dir, plan.entries, true, WHY_BOOT, &deps, resume_lock, &*log);
     });
     if let Err(e) = spawned {
         elog!("自動接回的背景工作開不了（不影響啟動）：{e}");
@@ -712,6 +774,8 @@ pub fn start(work_dir: &Path, data_dir: &Path) {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod boot_tests;
 #[cfg(test)]
 mod key_tests;
 #[cfg(test)]
