@@ -62,8 +62,8 @@ export const UNSTABLE_SCENARIOS = {
 }
 export const pageOf = s => s.page.split('?')[0].split('/')[1] ?? ''   // pages/m/m.html -> m
 export const shotScenarios = (all, only = [], { includeUnstable = false, page = '' } = {}) => all.filter(s => s.shot && (!page || pageOf(s) === page) && (includeUnstable || !(s.name in UNSTABLE_SCENARIOS)) && (!only.length || only.some(f => s.name.includes(f))))
-// --limit：照「頁面×寬度×外觀」輪流各取一個，再取第二個…，限量時矩陣也盡量涵蓋；回傳依原順序排列
-export const sampleScenarios = (list, n) => {
+// --limit：照「頁面×寬度×外觀」輪流各取一個，再取第二個…，限量時矩陣也盡量涵蓋；must 是 shots-intended 登記的情境全名，沒被抽到也一律補上、加在 limit 之外（抽到的那批不被擠掉，矩陣涵蓋不變），不在 list 裡的不硬加；回傳依原順序排列
+export const sampleScenarios = (list, n, must = []) => {
   if (!n || n >= list.length) return list
   const groups = new Map()
   for (const s of list) { const k = scenarioGroup(s); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s) }
@@ -73,6 +73,8 @@ export const sampleScenarios = (list, n) => {
     for (const g of groups.values()) { if (round < g.length && picked.size < n) { picked.add(g[round]); any = true } }
     if (!any) break
   }
+  const mustSet = new Set(must)
+  for (const s of list) if (mustSet.has(s.name)) picked.add(s)
   return list.filter(s => picked.has(s))
 }
 // 矩陣：每個「頁面×寬度×外觀」有幾個情境；missing＝要求涵蓋但沒有的項目
