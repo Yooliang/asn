@@ -38,6 +38,7 @@ button,input,select,textarea{color:inherit}
 .permission-risk{border-left-color:var(--close);background:#fdecea;color:#8f1d15}
 .permission-fill{background:rgba(179,38,30,.22)}
 .permission-opt.danger:not(:disabled){border-color:var(--close);color:#8f1d15}
+.permission-opt.danger:not(:disabled):hover{border-color:#8c1d16}
 .partner-display{border-color:var(--line)}
 .pmodel{border-color:var(--line);background:var(--panel-soft)}
 .pmodel.on{border-color:var(--accent);background:#e6f1fc}
