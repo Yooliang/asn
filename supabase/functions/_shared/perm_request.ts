@@ -41,7 +41,6 @@ export type PermCreate = {
 
 export const ASK_KINDS = ["window", "login"] as const;
 export type AskKind = typeof ASK_KINDS[number];
-const LAUNCH_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** 危險代碼：白名單以外的丟掉並標 uncertain（不整筆拒收，asn真 拍板）；格式不對也當看不出全貌 */
 export function parseRisk(r: Json | null | undefined): Risk {
@@ -65,7 +64,7 @@ export function parseCreate(b: Json): PermCreate | null {
   if (partner === false) return null;
   const askKind = b.ask_kind === undefined || b.ask_kind === null ? null : ASK_KINDS.find(k => k === b.ask_kind) ?? false;
   if (askKind === false) return null;
-  const launchId = typeof b.launch_id === "string" && LAUNCH_ID_RE.test(b.launch_id) ? b.launch_id : null;
+  const launchId = typeof b.launch_id === "string" && UUID_RE.test(b.launch_id) ? b.launch_id.toLowerCase() : null;
   const nameOk = typeof name === "string" && name.length >= 1 && name.length <= WINDOW_MAX;
   if (!nameOk && !partner) return null;
   if (typeof text !== "string" || text.trim().length === 0 || text.length > TEXT_MAX) return null;
