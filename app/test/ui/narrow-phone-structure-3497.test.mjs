@@ -110,9 +110,38 @@ test('#3497 乙還原驗證：三頁任一邊多一處沒登記差異會紅，�
   assert.ok(knownDiffProblems(EXPECTED_STRUCTURE, listed).some(p => p.includes('roster/aero/head') && p.includes('只准減少')))
 })
 
-test('#3497 乙：390 情境手機名單／設定／內頁與窄版三頁都接上同一份結構擷取', () => {
-  const probe = fs.readFileSync(new URL('../smoke/probes/width390.mjs', import.meta.url), 'utf8')
-  for (const kind of ['phone-settings', "'roster', 'settings', 'inner'"]) assert.ok(probe.includes(kind), kind)
-  for (const page of ['roster', 'settings', 'inner']) assert.ok(probe.includes(`expected.${page}[skinKey].phone`), page)
+test('#3497 乙：390 情境手機名單／設定／內頁與窄版三頁都接上同一份結構擷取，情境探測與探測分支拿掉任一邊都紅', () => {
+  const wiring = {
+    'm-390-roster': 'phone-plus',
+    'm-390-chat': 'phone-chat',
+    'm-390-settings': 'phone-settings',
+    'list-390-roster': 'roster',
+    'list-390-chat': 'chat',
+    'list-390-settings': 'settings',
+    'list-390-inner': 'inner',
+    'list-390-notice': 'notice',
+    'list-390-plus': 'plus',
+  }
+  for (const [prefix, kind] of Object.entries(wiring)) {
+    const rows = width390.scenarios.filter(s => s.name.startsWith(`${prefix}-`))
+    assert.equal(rows.length, 3, prefix)
+    for (const row of rows) assert.equal(row.probe?.width390, kind, row.name)
+  }
+  const program = width390.source({ width390: 'phone-settings' })
+  for (const branch of [
+    "if (kind === 'phone-chat')",
+    "if (kind === 'phone-plus')",
+    "if (kind === 'phone-settings')",
+    "['chat', 'plus', 'roster', 'settings', 'inner'].includes(kind)",
+    "structureWhy('chat', expected.chat[skinKey].phone)",
+    "structureWhy('roster', expected.roster[skinKey].phone)",
+    "structureWhy('plus', expected.plus[skinKey].phone)",
+    "structureWhy('settings', expected.settings[skinKey].phone)",
+    "structureWhy('inner', expected.inner[skinKey].phone)",
+    'structureWhy(kind, expected[kind][skinKey].narrow)',
+  ]) assert.ok(program.includes(branch), branch)
+  for (const call of ["structureWhy('chat', expected.chat[skinKey].phone)", 'structureWhy(kind, expected[kind][skinKey].narrow)']) {
+    assert.equal(program.split(call).length - 1, 2, call)
+  }
   for (const sel of ['.m-set-list .m-row-btn', '.m-guide-entry .m-row-btn', '.nf-host .nf-body']) assert.ok(STRUCTURE_JS.includes(sel), sel)
 })
