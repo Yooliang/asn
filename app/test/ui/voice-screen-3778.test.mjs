@@ -25,7 +25,7 @@ function fakeNative() {
 }
 
 const settle = async m => { for (let i = 0; i < 6; i++) await m.nextTick() }
-const friend = (id = 'M1/p1') => ({ id, node: 'M1', agent: 'a', nick: '阿藍', engine: 'claude', status: 'idle', partnerId: 'p_' + 'a'.repeat(20) })
+const friend = (id = 'M1/p1') => ({ id, node: 'M1', agent: 'a', nick: '阿藍', engine: 'claude', status: 'idle', partnerId: 'p_' + id.slice(-1).repeat(20) })
 
 async function phonePane() {
   const native = fakeNative()
