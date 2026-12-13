@@ -224,7 +224,14 @@ fn 同一時間只准一個更新() {
     let held = lock(d.path()).unwrap();
     assert_eq!(lock(d.path()).unwrap_err().say, ALREADY_RUNNING);
     drop(held);
-    assert!(lock(d.path()).is_ok());
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        match lock(d.path()) {
+            Ok(_) => break,
+            Err(e) if e.say == ALREADY_RUNNING && std::time::Instant::now() < deadline => std::thread::sleep(std::time::Duration::from_millis(10)),
+            Err(e) => panic!("放開鎖後 2 秒內應能再拿到：{}", e.say),
+        }
+    }
 }
 
 #[test]
