@@ -192,7 +192,7 @@ test('回復檔：套上後兩個函式成功回傳不含 bell_topic（回到舊
 test('還原驗證：migration 拿掉 bell_topic 回傳，成功路徑不再帶 bell_topic（正式測試會紅）', { skip }, async () => {
   const strip = s => s.split(BELL).join('')
   assert.notEqual(strip(read(MIG)), read(MIG), '突變真的改到東西')
-  const db = await boot({ mutate: { [MIG]: strip } })
+  const db = await boot({ mutate: { [MIG]: strip, '20261215060000_perm_req_window_ask.sql': strip } })
   const c = await pcreate(db), t = await tcreate(db)
   assert.ok(!has(await pdecide(db, c.id), 'bell_topic'), 'perm 拿掉後不再回 bell_topic')
   assert.ok(!has(await tdecide(db, t.id), 'bell_topic'), 'term 拿掉後不再回 bell_topic')
