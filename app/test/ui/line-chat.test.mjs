@@ -94,9 +94,11 @@ test('標題列：返回、人數、通話鍵只在 LINE；通話鍵走既有的
     assert.match(hits[0], /v-if="skin === 'line'/, `${cls} 只在 LINE 才輸出`)
   }
   assert.match(linesWith(bar, /mbtn-call/)[0], /@click="startCall"/)
-  const m = read('ui/pages/m/m.html')
+  const m = read('ui/parts/phone-frame.mjs')
   const call = linesWith(m, /m-head-call/)[0]
-  assert.match(call, /v-if="prefs\.skin === 'line'/); assert.match(call, /@click="chatPaneEl\.startCall\(\)"/)
+  assert.match(call, /v-if="view\.call"/); assert.match(call, /@click="\$emit\('call'\)"/)
+  assert.match(read('ui/lib/roster/narrow-chat-view.mjs'), /call: line && call\?\.show === true/)
+  assert.match(read('ui/pages/m/m.html'), /@call="chatPaneEl && chatPaneEl\.startCall\(\)"/)
   const list = read('ui/pages/list/list.html')
   assert.match(linesWith(list, /ttab-ic/)[0], /v-if="skin === 'line'"/)
 })
@@ -165,9 +167,10 @@ test('清單列：最後時間只在 LINE 才輸出，來源是既有的 lastAt�
 
 test('標題列人數：電腦與手機都顯示同一份 psm（「N 位成員」），離線人數兩邊都走 offlineView', () => {
   assert.equal(roomPseudoFriend({ chatId: 'g1', name: '測試群', count: 3 }).psm, '3 位成員')
-  const bar = read('ui/lib/chat/actionbar.mjs'), m = read('ui/pages/m/m.html'), mjs = jsSource('ui/pages/m/m.js')
+  const bar = read('ui/lib/chat/actionbar.mjs'), m = read('ui/parts/phone-frame.mjs'), mjs = jsSource('ui/pages/m/m.js')
   assert.match(linesWith(bar, /class="mbar-count"/)[0], /\{\{ friend\.psm \}\}/)
-  assert.match(linesWith(m, /class="m-plate-count"/)[0], /\{\{ chatFriend\.psm \}\}/)
+  assert.match(linesWith(m, /class="m-plate-count"/)[0], /\{\{ view\.plate\.count \}\}/)
+  assert.match(read('ui/lib/roster/narrow-chat-view.mjs'), /count: line && room \? text\(friend\.psm\) : ''/)
   assert.match(bar, /offlineView\(props\.names\)/); assert.match(mjs, /offlineView\(chatFriend\.value\.offline\)/)
 })
 

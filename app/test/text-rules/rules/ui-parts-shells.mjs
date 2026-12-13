@@ -86,4 +86,20 @@ export default {
     { op: 'match', pat: /:checked="autoCheck" @change="\$emit\('toggle', \$event\.target\.checked\)" aria-label="自動檢查更新"/, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:120' },
     { op: 'match', pat: /@click="\$emit\('check'\)"[^>]*>立即檢查</, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:121' },
   ],
+  // 對話頁頭與「⋯」選單共用元件（#3498 第 4 步）：原本寫在 m.html 的標記搬進 phone-frame.mjs，手機與電腦窄版共用同一份；原守門改在這裡守（被搜的字改成元件裡的寫法，意思不變），殼的接線仍在 ui-pages-1.mjs 的 m.html 目標守
+  'app/ui/parts/phone-frame.mjs': [
+    { op: 'match', pat: /<img class="m-pic"[^>]*width="44" height="44"/, why: '手機頁面：不載電腦端的樣式與腳本；觸控目標有放大；電腦版頁面沒被改成手機版', from: 'android.test.mjs:205', lf: true },
+    { op: 'match', pat: /<li v-for="it in view\.offline\.items"[^>]*:role="it\.key \? 'button' : null"[^>]*@click="\$emit\('pick-offline', it\)"/, why: '「N 人離線」名單：能點的列（有成員鍵）有 role、aria-label、Enter／空白鍵；點了先收起名單再交給上層', from: 'group-member-jump.test.mjs:28' },
+    { op: 'match', pat: /v-if="view\.more"/, why: '入口：手機群組分組永遠顯示並有建立／加入；電腦「對話」分頁的群組可點進對話；對話標頭有邀請', from: 'groups-template.test.mjs:72', msg: '一對一與群組對話的「⋯」', lf: true },
+    { op: 'match', pat: /@click="pickRow\(i\)"><line-icon class="mi-ic"[^>]*:name="itemIcon\(i\)"/, why: '電腦「更多」與手機「⋯」的範本都用 itemIcon 畫圖示（同一個 key 對到同一個圖）', from: 'line-icons.test.mjs:73', lf: true },
+    { op: 'match', pat: /@click="\$emit\('pick', \{ kind: 'group', key: g\.key \}\)"><line-icon class="mi-ic" :name="itemIcon\(g\)"/, why: '電腦「更多」與手機「⋯」的範本都用 itemIcon 畫圖示（同一個 key 對到同一個圖）', from: 'line-icons.test.mjs:74', lf: true },
+    { op: 'match', pat: /v-for="i in view\.rows"/, why: '接線：三處選單都用 aria-disabled＋說明小字，不靠隱藏；點反灰項目不送出也不收起選單', from: 'menu-fixed.test.mjs:96', lf: true },
+    { op: 'match', pat: /<button class="m-icon-btn m-head-more" type="button" :aria-label="MORE_ARIA" v-if="view\.more" @click="\$emit\('more'\)">/, why: '接線：對話分頁直接就是最後那一則（#1438，回到 0.2.17）、沒有最後一則時顯示提示；「⋯」只在有選單項目時出現；選單在分頁外層、觸控目標 ≥ 44px', from: 'mobile-ops.test.mjs:142', msg: '只有選單有項目（夥伴管理或邀請別人）才顯示「⋯」', lf: true },
+    { op: 'match', pat: /m-head-more[\s\S]*?<circle[\s\S]*?<circle[\s\S]*?<circle/, why: '接線：對話分頁直接就是最後那一則（#1438，回到 0.2.17）、沒有最後一則時顯示提示；「⋯」只在有選單項目時出現；選單在分頁外層、觸控目標 ≥ 44px', from: 'mobile-ops.test.mjs:143', msg: '「⋯」是三個點的 SVG（與其他圖示按鈕同一套）', lf: true },
+    { op: 'match', pat: /v-for="i in view\.rows"[^>]*:aria-disabled="i\.ok \? 'false' : 'true'"[^>]*:aria-describedby="i\.ok \? null : 'ops-why-' \+ i\.key"/, why: '接線：送出走手機的 Rust 指令、先過 opFormError、輪詢用 runPartnerOp；不能按的不送', from: 'mobile-ops.test.mjs:163', msg: '不能按的項目反灰（aria-disabled）並連到說明', lf: true },
+    { op: 'notMatch', pat: /v-for="i in view\.rows"[^>]*:disabled=/, why: '接線：送出走手機的 Rust 指令、先過 opFormError、輪詢用 runPartnerOp；不能按的不送', from: 'mobile-ops.test.mjs:164', msg: '不用原生 disabled（讀得到說明、仍可聚焦）', lf: true },
+    { op: 'match', pat: /<small class="asn-why" :id="'ops-why-' \+ i\.key" v-if="!i\.ok && i\.why">\{\{ i\.why \}\}<\/small>/, why: '接線：送出走手機的 Rust 指令、先過 opFormError、輪詢用 runPartnerOp；不能按的不送', from: 'mobile-ops.test.mjs:165', msg: '手機沒有 hover，原因寫在項目下面的小字', lf: true },
+    { op: 'match', pat: /:aria-label="MORE_ARIA" v-if="view\.more" @click="\$emit\('more'\)"/, why: '手機接線：對話頁不放任何按鈕列（手機版、電腦版都沒有）；⋯ 在；ACP 有型號下拉；群組／邀請排在管理項目之後', from: 'models-mobile-539.test.mjs:143' },
+    { op: 'has', pat: "MORE_ARIA: '更多操作'", why: '手機接線：對話頁不放任何按鈕列（手機版、電腦版都沒有）；⋯ 在；ACP 有型號下拉；群組／邀請排在管理項目之後', from: 'models-mobile-539.test.mjs:143' },
+  ],
 }
