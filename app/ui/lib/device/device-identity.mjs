@@ -10,6 +10,7 @@ export const IDENTITY_TEXT = Object.freeze({
   platform: '平台',
   seen: '最後在線',
   version: 'ASN 版本',
+  minSupported: '近 14 天最低版本',
   online: '現在在線',
   noRecord: '沒有紀錄',
   firstSeen: date => `第一次見到 ${date}`,
@@ -69,7 +70,7 @@ export const dateTimeText = ms => {
  *   online：現在是不是在線（本機一律在線）；version：本機的 ASN 版本（只有這台自己知道）
  * 回 { title, named, rows:[{ key, label, value }] }。每一列都有值（沒有資料寫「沒有紀錄」）
  */
-export function deviceIdentity({ node = '', label = '', named = false, platform = '', phone = false, online = false, createdMs = 0, seenMs = 0, version = '', now = Date.now() } = {}) {
+export function deviceIdentity({ node = '', label = '', named = false, platform = '', phone = false, online = false, createdMs = 0, seenMs = 0, version = '', minSupported = '', now = Date.now() } = {}) {
   const T = IDENTITY_TEXT
   const title = named ? label : unnamedClue({ phone, node })
   const pText = PLATFORM_TEXT[String(platform ?? '').toLowerCase()] ?? ''
@@ -81,6 +82,7 @@ export function deviceIdentity({ node = '', label = '', named = false, platform 
     { key: 'seen', label: T.seen, value: seen },   // 代號末 4 碼不在詳情裡：使用者看不到也改不了代號，寫出來沒有意義（#1860）。名字空白時的「電腦（X7K2）」照留（標題）
   ]
   if (version) rows.push({ key: 'version', label: T.version, value: String(version) })
+  if (minSupported) rows.push({ key: 'minSupported', label: T.minSupported, value: String(minSupported) })
   return { title, named: Boolean(named), rows }
 }
 

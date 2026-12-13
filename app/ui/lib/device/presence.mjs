@@ -23,6 +23,22 @@ export function asnByNode(members) {
 
 // 在線的雲端代理節點（#3147）：雲端代理沒有電腦版 ASN、不會有 asn 列，夥伴沒帶編號時也沒有夥伴列，設備在線只能看名單成員自己的 online。
 // 另外放一份節點清單、不塞進上面那張 asn 表：那張還用來判斷 ASN 程式有沒有開、能不能更新。一般電腦不看成員的 online（#2161 的在線規則不動）
+export function asnLastByNode(members) {
+  const out = {}
+  for (const m of Array.isArray(members) ? members : []) {
+    if (!m || typeof m.id !== 'string' || !m.asn_last || typeof m.asn_last.version !== 'string' || !VERSION.test(m.asn_last.version)) continue
+    out[m.id] = { version: m.asn_last.version, updatedAt: typeof m.asn_last.updated_at === 'string' ? m.asn_last.updated_at : '' }
+  }
+  return out
+}
+
+export function minSupportedOf(members) {
+  for (const m of Array.isArray(members) ? members : []) {
+    if (typeof m?.min_supported === 'string' && VERSION.test(m.min_supported)) return m.min_supported
+  }
+  return ''
+}
+
 export const cloudOnlineNodes = members => (Array.isArray(members) ? members : []).filter(m => typeof m?.id === 'string' && isCloudAgentNode(m) && m.online === true).map(m => m.id)
 
 export const isCloudAgentDevice = (node, friends, cloudOnline = []) => cloudOnline.includes(node) || (friends ?? []).some(f => f.node === node && f.cloudNode === true)
