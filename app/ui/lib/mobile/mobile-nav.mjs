@@ -51,7 +51,7 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
   function switchTab(t, { chat = false } = {}) {
     if (t === HOME_TAB && nav.tab === HOME_TAB) {
       if (chat && !nav.chat) go(chatNav())
-      else if (!chat && nav.chat && !nav.sheet) history.back()
+      else if (!chat && nav.chat && !nav.sheet) gate.backOnce()
       return
     }
     if (t === nav.tab) return
@@ -93,7 +93,7 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
     // 要先叫收、後記要等的事：記了就是「導覽忙」，收起函式會不動作
     if (nav.sheet === 'offline') {
       const closer = closers.get('offline')
-      if (!closer) history.back()   // 名單還沒掛上收起函式：自己退
+      if (!closer) gate.backOnce()   // 名單還沒掛上收起函式：自己退
       else if (!closer.close() && !closer.isClosing()) return   // 沒有任何一筆在退就不記，不然會一直等不到 popstate
       if (t !== nav.tab && t !== PAGE_TAB) gate.wait({ goTab: t })
       return
@@ -135,7 +135,7 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
   function closePage(tab = '', { chat = false } = {}) {
     if (gate.busy() || !depth()) return
     if (tab) leavePage({ close: true, tab, chat })
-    else history.go(-depth())
+    else gate.go({ close: true }, -depth())
   }
   function flattenPage() {
     if (!st.fourth || gate.busy()) return
@@ -156,6 +156,7 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
     if (then) {
       // 要回最底層的對話分頁、退到的還不是：直接再退一筆，中間那幾筆不畫出來（作廢的跳轉底下有好幾筆）
       if (then.tab === HOME_TAB && n.tab !== HOME_TAB) { history.back(); return }
+      const from = st.fourth?.from
       gate.take()
       if (then.close) st.fourth = null
       if (then.flat) layers = 1
@@ -163,6 +164,7 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
       if (then.goTab) goTab(then.goTab)
       else if (then.page) openPage(then.page)
       else if (then.tab) switchTab(then.tab, { chat: !!then.chat })
+      else if (then.close && from && from !== n.tab && !n.sheet) switchTab(from)
       return
     }
     if (n.tab === PAGE_TAB) {   // 退回內頁的上一層（或從浮層退回內頁）；內頁已經收起又退到它的舊記錄＝照記錄重開
@@ -192,7 +194,7 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
     st.fourth = fourthOnNotice(st.fourth)
     return st.fourth === null
   }
-  return { go, goTab, openChat, openPage, pushLayer, closePage, flattenPage, layJump, onPop, check, noticeArrived, state, depth, whenSettled, useSheetCloser, busy: gate.busy }
+  return { go, goTab, openChat, openPage, pushLayer, closePage, flattenPage, layJump, onPop, check, noticeArrived, state, depth, whenSettled, useSheetCloser, busy: gate.busy, backOnce: gate.backOnce }
 }
 
 // 換內頁前先問一句（例如開新夥伴第 2 步還沒送出）：needs(next) 說要不要問；要問就開一層底部浮層（sheet: 'leave'，系統返回鍵＝留下）。
@@ -207,9 +209,10 @@ export function createLeaveAsk({ nav, st, go, back, needs }) {
     return 'asked'
   }
   function answer(leave) {
-    if (!st.ask) return
+    if (!st.ask || st.ask.answered) return
     st.ask = { ...st.ask, leave: leave === true }
-    back()
+    if (back() === false) return
+    if (st.ask) st.ask = { ...st.ask, answered: true }
   }
   function onSheet(sheet) {
     const a = st.ask

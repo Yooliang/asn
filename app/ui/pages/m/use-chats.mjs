@@ -129,7 +129,7 @@ export function useChats() {
     })
     watch(() => groupFlow.state.view, v => {
       if (v && nav.sheet !== 'group') go({ tab: nav.tab, sheet: 'group' })
-      else if (!v && nav.sheet === 'group') history.back()
+      else if (!v && nav.sheet === 'group') fourthNav.backOnce()
     })
     watch(() => nav.sheet, s => { if (s !== 'group' && groupFlow.state.view) groupFlow.close() })
     // 對話標頭「⋯」多出的項目：一對一對話「邀請別人加入」；群組再加「成員與設定」
@@ -141,7 +141,7 @@ export function useChats() {
     function pickGroup(key) {
       const f = opsFriend.value
       if (!f) return
-      history.back()   // 先收起「⋯」選單，再開群組對話框
+      if (!fourthNav.backOnce()) return
       setTimeout(() => {
         if (key === 'manage' && f.room) groupFlow.openManage(roomIdOf(f.id))
         else if (key === 'addai' && f.room) groupFlow.openManage(roomIdOf(f.id), { focusAdd: true })
@@ -202,7 +202,7 @@ export function useChats() {
     function onPhotoViewer(open) {
       photoShown = open
       if (open) { if (nav.tab === HOME_TAB && !nav.sheet && !fourthNav.busy()) go(photoNav()) }
-      else if (nav.sheet === 'photo' && !fourthNav.busy()) history.back()
+      else if (nav.sheet === 'photo') fourthNav.backOnce()
     }
     watch(() => nav.sheet, s => { if (s !== 'photo' && photoShown) chatPaneEl.value?.closeViewer?.() })
     window.addEventListener('keydown', e => { if (e.key === 'Escape') closeOffline() })
@@ -262,7 +262,7 @@ export function useChats() {
       fourthNav.layJump(to, { jumpFrom: id, jumpTo: id })
     }
     // 對話左上「返回」：從設備詳情點進來的回那台（跟系統返回鍵同一步），其他回「夥伴」分頁
-    const chatBack = () => { if (history.state?.jumpBack === true && pageJumpActive()) history.back(); else goTab('list') }
+    const chatBack = () => { if (history.state?.jumpBack === true && pageJumpActive()) fourthNav.backOnce(); else goTab('list') }
     // 對話往上捲到頂：載入更舊的信；群組訊息編號點了、那一則還沒載入（opts.toSeq，#1530）：往前補載到那一則
     const loadOlder = (id, opts) => (isRoomChat(id) && Number.isInteger(opts?.toSeq) ? hub.loadBack(roomIdOf(id), opts.toSeq) : core.loadOlder(id))
     // 對話分頁正在顯示某位：標已讀、補往來。切到對話分頁、換了最後使用的那位、名單載入完都會跑
@@ -281,7 +281,7 @@ export function useChats() {
     const noticeShown = computed(() => nav.tab === 'notice' && !nav.sheet && !!noticeChat.value)
     function showNotice() { if (!noticeShown.value) return; core.markRead(NOTICE_ID); pushLog(NOTICE_ID) }
     watch([noticeShown, () => noticeChat.value?.unread, () => noticeLog.value.length], showNotice, { immediate: true })
-    const back = () => history.back()
+    const back = () => fourthNav.backOnce()
     // 內頁：目前的內頁與標題（標題在內頁自己的頂端）
     const fourthPage = computed(() => fourthSt.fourth?.page ?? null)
     const fourthTitle = computed(() => (fourthPage.value?.kind === 'acct' ? acctTitle.value : pageTitle(fourthPage.value)))
