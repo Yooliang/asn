@@ -126,15 +126,13 @@ test('#3800 手機退回清單再進來：對話窗格整個卸掉重掛，字�
 
 test('#3800 終端送到一半切走、送失敗退回：字回到原本那一位，下一位是空的', async () => {
   const typed = []
+  let sendFailed = null
   const FakeTerm = {
     props: ['partnerId'],
     emits: ['unsent', 'used'],
-    setup(props, { emit, expose }) {
-      let waiting = ''
-      const fail = () => { const t = waiting; waiting = ''; if (t) emit('unsent', t) }
-      expose({ sendLine: t => { waiting = t; typed.push(t) }, takeFocus: () => false })
-      Vue.watch(() => props.partnerId, fail)
-      Vue.onBeforeUnmount(fail)
+    setup(props, { expose }) {
+      const giveBack = Vue.getCurrentInstance().vnode.props.onUnsent
+      expose({ sendLine: t => { typed.push(t); sendFailed = () => giveBack(t) }, takeFocus: () => false })
       return () => null
     },
   }
@@ -158,6 +156,9 @@ test('#3800 終端送到一半切走、送失敗退回：字回到原本那一�
     P.friend = friend(2)
     await wait()
     assert.equal(box(), '')
+    sendFailed()
+    await wait()
+    assert.equal(box(), '', '切到二號之後才退回的字，不能出現在二號')
     P.friend = friend(1)
     await wait()
     assert.equal(box(), '打給一號終端的指令')
