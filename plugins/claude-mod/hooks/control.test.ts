@@ -8,9 +8,10 @@ const SID = 'sess-1'
 const NOW = 1_800_000_000_000
 type Doc = Record<string, unknown>
 
-const rig = (o: { control?: string | (() => string); sid?: string; runFails?: boolean; runText?: string; model?: string; usage?: unknown; now?: number; clock?: () => number; submit?: (text: string) => Promise<{ drop?: string } | undefined>; startedAt?: number } = {}) => {
+const rig = (o: { control?: string | (() => string); sid?: string; runFails?: boolean; runText?: string; model?: string; usage?: unknown; now?: number; clock?: () => number; submit?: (text: string, mail?: { from: string; id: string }) => Promise<{ drop?: string } | undefined>; startedAt?: number } = {}) => {
   const writes: Doc[] = []
   const submits: string[] = []
+  const submitMails: ({ from: string; id: string } | undefined)[] = []
   const reads: string[] = []
   const runs: { command: string; args: string }[] = []
   const st = createStatus()
@@ -34,13 +35,14 @@ const rig = (o: { control?: string | (() => string); sid?: string; runFails?: bo
       if (o.runFails) throw new Error('boom')
       return { text: o.runText ?? '' }
     },
-    submit: async (text: string) => {
+    submit: async (text: string, mail?: { from: string; id: string }) => {
       submits.push(text)
-      return o.submit ? o.submit(text) : undefined
+      submitMails.push(mail)
+      return o.submit ? o.submit(text, mail) : undefined
     },
     now: () => (o.clock ? o.clock() : o.now ?? NOW),
   }
-  return { st, ctl, io, writes, reads, runs, submits, last: () => writes[writes.length - 1] }
+  return { st, ctl, io, writes, reads, runs, submits, submitMails, last: () => writes[writes.length - 1] }
 }
 const req = (extra: Doc = {}) => JSON.stringify({ id: 'r1', op: 'rename', arg: '新名字', at: NOW - 1000, ...extra })
 
@@ -437,4 +439,18 @@ test('submit 的文字清理後仍認得來信標頭：寄件人不同的 reply=
   expect(trackFromText(text, 't1')).toEqual({ turnId: 't1', from: 'u:3cda66252c34', id })
   const no = parseControl(sub({ text: mail.replace('reply=yes', 'reply=no') }), NOW) as { text: string }
   expect(trackFromText(no.text, 't1')).toBeUndefined()
+})
+
+test('#3908 submit 只送內文、認信資訊另外帶：解析後交給送出那邊，不合法就拒絕不送', async () => {
+  const id = '11111111-2222-3333-4444-555555555555'
+  const mail = { from: 'u:3cda66252c34', id }
+  expect(parseControl(sub({ text: '幫我看一下', mail }), NOW)).toEqual({ kind: 'submit', id: 's1', text: '幫我看一下', at: NOW - 1000, mail })
+  for (const bad of [{ from: '', id }, { from: '有 空格', id }, { from: 'u:x', id: '不是編號' }, { from: 'u:x' }, 'u:x', null]) {
+    expect(parseControl(sub({ text: '幫我看一下', mail: bad }), NOW).kind).toBe('reject')
+  }
+  const r = rig({ control: sub({ text: '幫我看一下', mail }) })
+  await r.ctl.poll(r.io)
+  await flush()
+  expect(r.submits).toEqual(['幫我看一下'])
+  expect(r.submitMails).toEqual([mail])
 })

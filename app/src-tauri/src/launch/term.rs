@@ -668,10 +668,7 @@ mod viewer;
 mod mux_ops;
 mod status;
 mod screen_actions;
-mod type_mail;
 mod login_send;
-#[allow(unused_imports)]
-pub use self::type_mail::Typed;
 mod plan_file;
 mod store_ops;
 /// Linux 無視窗版啟動時接上內建終端服務（#2863）
