@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createMobileDictation, canDictate, appendDictation, DICT_NOTES, DICT_DENIED, DICT_MAX_MS } from '../../ui/lib/mobile/mobile-dictation.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { createMobileDictation, canDictate, appendDictation, DICT_NOTES, DICT_DENIED, DICT_STALL_MS, DICT_LEVELS, DICT_BUSY_TRIES } from '../../ui/lib/mobile/mobile-dictation.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const read = (...p) => fs.readFileSync(path.join(here, '../..', ...p), 'utf8')
@@ -52,7 +52,7 @@ test('接在輸入框後面：空的直接放；中文之間不補空格；英�
   assert.equal(appendDictation(undefined, ' 嗨 '), '嗨')
 })
 
-test('安靜下來自動停：聽 → 字放進 onText → 接著聽到沒聲音，回到 idle、放掉外殼；名字提示有帶給外殼', async () => {
+test('#3778 安靜多久都不自己結束：聽 → 字放進 onText → 接著聽到沒聲音仍在聽；名字提示有帶給外殼', async () => {
   const { native, d, texts, timers } = make()
   assert.equal(await d.start(), true)
   assert.equal(d.state.phase, 'listening')
@@ -61,13 +61,44 @@ test('安靜下來自動停：聽 → 字放進 onText → 接著聽到沒聲音
   assert.equal(d.state.heard, '請找正')
   native.emit({ t: 'result', text: '請找正見' })
   assert.equal(texts.at(-1), '請找正見')
-  for (const t of [...timers.values()]) if (t.ms !== DICT_MAX_MS) t.f()
+  const relisten = () => { for (const [id, t] of [...timers]) if (t.ms !== DICT_STALL_MS) { timers.delete(id); t.f() } }
+  relisten()
   assert.deepEqual(native.names, ['["正見"]', '["正見"]'])
-  native.emit({ t: 'error', kind: 'silence' })
-  assert.equal(d.state.phase, 'idle')
-  assert.equal(native.ended, 1)
-  assert.equal(native.subscribed, false)
+  for (let i = 0; i < 40; i++) {
+    native.emit(i % 2 ? { t: 'error', kind: 'silence' } : { t: 'result', text: '' })
+    assert.equal(d.state.phase, 'listening', `第 ${i + 1} 次沒聲音`)
+    relisten()
+  }
+  assert.equal(native.calls.filter(c => c === 'listen').length, 42)
+  assert.equal(native.ended, 0)
   assert.equal(d.state.note, '')
+  assert.deepEqual(texts, ['請找正', '請找正見'])
+})
+
+test('#3778 音量事件：聽的時候記最近幾筆、夾在 0 到 1；停了就清掉；沒在聽不收', async () => {
+  const { native, d } = make(); await d.start()
+  for (let i = 0; i < DICT_LEVELS + 5; i++) native.emit({ t: 'level', v: i / 100 })
+  assert.equal(d.state.levels.length, DICT_LEVELS)
+  assert.equal(d.state.levels.at(-1), (DICT_LEVELS + 4) / 100)
+  native.emit({ t: 'level', v: 9 }); native.emit({ t: 'level', v: -1 })
+  assert.deepEqual(d.state.levels.slice(-2), [1, 0])
+  d.stop()
+  assert.deepEqual(d.state.levels, [])
+  native.emit({ t: 'level', v: 0.5 })
+  assert.deepEqual(d.state.levels, [])
+})
+
+test('#3778 忙碌：還沒聽到字也會重試，試滿次數才說忙碌', async () => {
+  const { native, d, timers } = make(); await d.start()
+  const relisten = () => { for (const [id, t] of [...timers]) if (t.ms !== DICT_STALL_MS) { timers.delete(id); t.f() } }
+  for (let i = 0; i < DICT_BUSY_TRIES; i++) {
+    native.emit({ t: 'error', kind: 'busy' })
+    assert.equal(d.state.phase, 'listening')
+    relisten()
+  }
+  native.emit({ t: 'error', kind: 'busy' })
+  assert.equal(d.state.phase, 'idle')
+  assert.equal(d.state.note, DICT_NOTES.busy)
 })
 
 test('再按一次停：已聽到的字照樣放進去；一個字都沒有就單純取消', async () => {
@@ -99,8 +130,8 @@ test('權限：沒有就先問，允許後開始聽；拒絕顯示怎麼開；�
   assert.ok(!has.native.calls.includes('requestMic'))
 })
 
-test('出錯顯示中文原因：沒聽到、忙碌、沒權限、沒網路、不支援中文、其他；沒有語音辨識服務也說明', async () => {
-  for (const kind of ['silence', 'busy', 'denied', 'network', 'language', 'other']) {
+test('出錯顯示中文原因：沒權限、沒網路、不支援中文、其他；沒有語音辨識服務也說明', async () => {
+  for (const kind of ['denied', 'network', 'language', 'other']) {
     const { native, d, texts } = make(); await d.start()
     native.emit({ t: 'error', kind })
     assert.equal(d.state.phase, 'idle', kind)
@@ -114,30 +145,37 @@ test('出錯顯示中文原因：沒聽到、忙碌、沒權限、沒網路、�
   const none = make({ available: false })
   assert.equal(await none.d.start(), false)
   assert.match(none.d.state.note, /沒有內建的語音辨識服務/)
-  const empty = make(); await empty.d.start(); empty.native.emit({ t: 'result', text: '  ' })
-  assert.equal(empty.d.state.note, DICT_NOTES.silence, '辨識出空字串＝沒聽到')
 })
 
-test('切到背景會停；保險計時到了自己收掉；聽的時候再 start 不重複開', async () => {
+test('切到背景會停並標成被打斷；外殼一直沒回報就重新開始聽；聽的時候再 start 不重複開', async () => {
   const a = make(); await a.d.start()
   assert.equal(await a.d.start(), false)
   assert.equal(a.native.calls.filter(c => c === 'listen').length, 1)
   a.native.emit({ t: 'background' })
   assert.equal(a.d.state.phase, 'idle')
+  assert.equal(a.d.state.interrupted, true)
+  await a.d.start()
+  assert.equal(a.d.state.interrupted, false)
   const b = make(); await b.d.start()
-  const dog = [...b.timers.values()].find(t => t.ms === DICT_MAX_MS)
+  b.native.emit({ t: 'partial', text: '講到這裡' })
+  const dog = [...b.timers.values()].find(t => t.ms === DICT_STALL_MS)
   assert.ok(dog)
   dog.f()
-  assert.equal(b.d.state.phase, 'idle')
+  assert.equal(b.d.state.phase, 'listening')
+  assert.equal(b.d.state.done, '講到這裡')
+  for (const t of [...b.timers.values()]) if (t.ms !== DICT_STALL_MS) t.f()
+  assert.equal(b.native.calls.filter(c => c === 'listen').length, 2)
 })
 
-test('守門：不自動送出（模組與畫面的語音輸入都沒有寄信）；權限沿用錄音權限；按鈕條件、44px、中文標籤', () => {
+test('守門：不自動送出（模組沒有寄信、畫面只有「直接送出」那一顆能送）；權限沿用錄音權限；按鈕條件、44px、中文標籤', () => {
   const mod = read('ui', 'lib', 'mobile/mobile-dictation.mjs')
   assert.doesNotMatch(mod.replace(/^\s*\/\/.*$/gm, ''), /\bsend\b|emit\(|fetch\(|invoke\(/, '語音輸入模組不寄信、不連網')
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
   const block = pane.slice(pane.indexOf('語音輸入（手機）'), pane.indexOf('const voiceNote'))
-  assert.match(block, /draft\.value = dictShown = appendDictation\(dictBase, text\)[\s\S]*onText: text => dictShow\(text\)/, '結果只放進輸入框')
-  assert.doesNotMatch(block, /emit\('send'|send\(/, '不自動送出')
+  assert.match(block, /dictShown = appendDictation\(dictBase\.value, text\)\s*drafts\.write\(dictKey, dictShown\)[\s\S]*onText: text => dictShow\(text\)/, '結果只放進輸入框')
+  assert.doesNotMatch(block, /emit\('send'/, '不自己發事件寄信')
+  assert.equal(block.match(/\bsend\(/g)?.length, 1, '整段只有一個寄出口')
+  assert.match(block, /const voiceSend = \(\) => \{\s*if \(!voiceOpen\.value\) return\s*closeVoice\(\)\s*send\(\)\s*\}/, '寄出口只在使用者按的「直接送出」，畫面已收就不再送')
   assert.match(pane, /v-if="showDictBtn"[^>]*aria-label="語音輸入"/, '中文標籤')
   assert.match(pane, /const showDictBtn = computed\(\(\) => !!dict\)/)
   assert.match(read('ui', 'themes/base/mobile.css'), /\.m-chat \.tool\.icon\.dict\{min-width:44px/, '至少 44px（高度沿用 .tool.icon 的 44px）')

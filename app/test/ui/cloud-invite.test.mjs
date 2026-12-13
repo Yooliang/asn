@@ -164,7 +164,7 @@ test('雲端代理頁：沒給畫面時照舊每輪都讀', async () => {
 test('電腦設定頁有交畫面', () => {
   const norm = f => read(f).replace(/\s+/g, ' ')
   assert.match(read('ui/lib/account/cloud-invite.mjs'), /startCloudPoll\(\{ load: refresh, screen: props\.screen \}\)/)
-  assert.match(read('ui/lib/settings/settings-panel.mjs'), /<cloud-invite-panel :layout="panelLayout" :screen="screen">/)
+  assert.match(read('ui/lib/settings/settings-panel.mjs'), /<cloud-invite-panel :layout="panelLayout" :text="CLOUD_TEXT" :screen="screen">/)
   const list = norm('ui/pages/list/list.html')
   assert.equal((list.match(/<settings-panel[^>]*:screen="listScreen"/g) || []).length, 2, '清單頁兩處設定面板都交 listScreen')
   assert.match(read('ui/pages/list/list.js'), /accountAuthApi, listScreen,/)

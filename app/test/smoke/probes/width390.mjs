@@ -1,13 +1,18 @@
 import { SKIN_PAIRS } from '../smoke-skins.mjs'
 import { SLEEP_JS } from '../smoke-probe-js.mjs'
+import { EXPECTED_STRUCTURE, STRUCTURE_JS } from '../structure-compare.mjs'
+import { fid } from '../smoke-codes.mjs'
+
+export const CHAT_MEMBERS = [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', online: false, cwd_label: 'demo' }] }]
+export const CHAT_LAUNCHERS = { machines: [{ node: 'Q', online: true, launcher: { profiles: [] } }] }
 
 const WIDTH = 390
 const phone = { page: 'pages/m/m.html', width: WIDTH }
 const desk = { page: 'pages/list/list.html', width: WIDTH, height: 780 }
 
 const SCREENS = [
-  { ...phone, key: 'm-390-roster', state: { mbar: 'claude', mtab: 'list' }, ready: '#app.m section[aria-label="夥伴"] .m-buddy' },
-  { ...phone, key: 'm-390-chat', state: { mbar: 'offline', chatMsgs: true }, ready: '#app.m .m-chat .chatpane' },
+  { ...phone, key: 'm-390-roster', state: { mbar: 'claude', mtab: 'list' }, ready: '#app.m section[aria-label="夥伴"] .m-buddy', probe: { width390: 'phone-plus' } },
+  { ...phone, key: 'm-390-chat', state: { mbar: 'offline', chatMsgs: true }, ready: '#app.m .m-chat .chatpane', probe: { width390: 'phone-chat' } },
   { ...phone, key: 'm-390-notice', state: { mnotice: 'tab' }, ready: '#app.m .m-notice .msg' },
   { ...phone, key: 'm-390-settings', state: { mtab: 'me' }, ready: '#app.m .m-pager .m-search' },
   { ...desk, key: 'list-390-roster', state: { munread: true }, ready: '#app.win .buddy', probe: { width390: 'roster' } },
@@ -33,6 +38,22 @@ const source = probe => `(async () => {
   const shown = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
   const until = async (f, n = 50) => { for (let i = 0; i < n; i++) { if (f()) return true; await sleep(100) } return !!f() };
   const skin = document.documentElement.getAttribute('data-skin') || '';
+  ${STRUCTURE_JS}
+  const expected = ${JSON.stringify(EXPECTED_STRUCTURE)};
+  const skinKey = skin || 'aero';
+  if (kind === 'phone-chat') {
+    await until(() => !structureWhy('chat', expected.chat[skinKey].phone), 30);
+    const why = structureWhy('chat', expected.chat[skinKey].phone);
+    return why ? { ok: false, why: '手機對話頁' + why } : { ok: true, why: '' };
+  }
+  if (kind === 'phone-plus') {
+    q('.m-head .m-plus-wrap > button')?.click();
+    if (!await until(() => shown(q('.m-plus-menu')))) return { ok: false, why: '手機夥伴頁右上角「＋」選單沒有打開' };
+    const why = structureWhy('plus', expected.plus[skinKey].phone);
+    q('.m-plus-back')?.click();
+    await until(() => !shown(q('.m-plus-menu')));
+    return why ? { ok: false, why: '手機「＋」選單' + why } : { ok: true, why: '' };
+  }
   const tabs = () => [...document.querySelectorAll('.list-pane .m-tabs button[data-tab]')];
   const tabOf = k => tabs().find(b => b.getAttribute('data-tab') === k);
   const labels = () => tabs().map(b => b.querySelector('span')?.textContent.trim());
@@ -110,13 +131,23 @@ const source = probe => `(async () => {
     const cancel = () => [...document.querySelectorAll('.m-ops .m-ops-cancel')].find(shown);
     if (!await until(() => shown(q('.m-ops .m-ops-panel')) && cancel())) return { ok: false, why: '窄版按「⋯」或名牌沒有升起選單，或選單沒有「取消」' };
     if (cancel().textContent.trim() !== '取消') return { ok: false, why: '選單底部那顆不是「取消」：' + cancel().textContent.trim() };
+  if (kind === 'chat' || kind === 'plus') {
+    await until(() => !structureWhy(kind, expected[kind][skinKey].narrow), 30);
+    const why = structureWhy(kind, expected[kind][skinKey].narrow);
+    if (why) return { ok: false, why: '窄版' + (kind === 'chat' ? '對話頁' : '「＋」選單') + why };
   }
   return { ok: true, why: '' };
 })()`
 
 const table = (scenario, base) => {
-  if (!['roster', 'settings', 'inner', 'plus'].includes(scenario.probe?.width390)) return undefined
-  const t = { store_load: { ...base.store_load, values: { ...base.store_load.values, me: JSON.stringify({ winMode: 'merged' }) } } }
+  if (scenario.probe?.width390 === 'phone-chat') return { relay_list: { members: CHAT_MEMBERS }, android_launchers: CHAT_LAUNCHERS, relay_launchers: CHAT_LAUNCHERS }
+  if (!['roster', 'settings', 'inner', 'plus', 'chat'].includes(scenario.probe?.width390)) return undefined
+  const me = { ...JSON.parse(base.store_load.values.me ?? '{}'), winMode: 'merged' }
+  if (scenario.probe.width390 === 'chat' && me.session) {
+    me.session = { ...me.session, tabs: [{ id: fid('Q', 'demo') }], active: { id: fid('Q', 'demo') } }
+  }
+  const t = { store_load: { ...base.store_load, values: { ...base.store_load.values, me: JSON.stringify(me) } } }
+  if (scenario.probe.width390 === 'chat') { t.relay_list = { members: CHAT_MEMBERS }; t.relay_launchers = CHAT_LAUNCHERS; t.android_launchers = CHAT_LAUNCHERS }
   if (scenario.probe.width390 === 'roster') t.relay_list = { members: [
     { id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }, { name: '小工', status: 'idle', cwd_label: 'work' }] },
     { id: 'R', name: '書房電腦', agents: [{ name: '阿明', status: 'idle', cwd_label: 'home' }] },

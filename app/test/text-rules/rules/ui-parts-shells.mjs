@@ -32,6 +32,15 @@ export default {
     { op: 'match', pat: /<button type="button" class="m-btn" @click="\$emit\('yes'\)">\{\{ yes \}\}<\/button>/, why: '接線守門：先確認才送出、送出只在「確認安裝」、離開頁面就停止輪詢、手機註冊了兩個指令、文字是人話', from: 'mobile-setup.test.mjs:177', lf: true },
     { op: 'notMatch', pat: /__TAURI__|invoke\(|caps-|localStorage|fetch\(|clipboard|copy/i, why: '元件只畫與發事件：不碰 Tauri、不存、不呼叫後端，登入代碼不給複製', from: 'mobile-device-login.test.mjs:118', msg: '帳號動作元件不准碰 Tauri、儲存、後端、剪貼簿', lf: true },
   ],
+  'app/ui/parts/account-dialogs.mjs': [
+    { op: 'match', pat: /name="device-acct"[^>]*:disabled="a\.current \|\| a\.incomplete/, why: '畫面接線：切換按鈕在登入不完整時反灰，並寫出標籤與原因', from: 'claude-login-incomplete.test.mjs:78', msg: '遠端切換對話框的選項', lf: true },
+    { op: 'has', pat: '{{ a.incompleteReason }}', why: '畫面接線：切換按鈕在登入不完整時反灰，並寫出標籤與原因', from: 'claude-login-incomplete.test.mjs:79', lf: true },
+    { op: 'has', pat: '@click="$emit(\'switch\')"', why: '接線：右鍵項目打開專屬對話框，不再打開設定頁；切換走原本的 remoteSwitch', from: 'device-acct-dialog.test.mjs:53' },
+    { op: 'match', pat: /a\.quotaText/, why: '接線：電腦打開「設備」或「帳號」讀一次、開著時跟 5 分鐘排程一起讀；手機用 android_acct_roster、進頁讀一次', from: 'account-roster.test.mjs:443', lf: true },
+  ],
+  'app/ui/parts/launch-dialogs.mjs': [
+    { op: 'has', pat: 'v-if="notice.logPath" @click="$emit(\'open-log\')"', why: '#1895 list.js 用同一個函式決定路徑；框的按鈕跟路徑綁在一起', from: 'auto-resume.test.mjs:115' },
+  ],
   'app/ui/parts/cloud-panel.mjs': [
     { op: 'match', pat: /components: \{ AsnButton, AsnActions \}/, why: '#2105 三個元件都有註冊共用元件（否則共用按鈕畫不出來）', from: 'panels-kit-guard.test.mjs:41', msg: '共用元件自己註冊按鈕與動作列', lf: true },
   ],
