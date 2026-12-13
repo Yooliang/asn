@@ -480,7 +480,7 @@ impl AcpEngine {
             name: cfg.name.clone(),
             status: Some(w.status().to_string()),
             cwd: cfg.cwd.to_string_lossy().to_string(),
-            pid: 0,
+            pid: w.pid(),
             updated_at: 0,
             session_id: Some(w.session_id()).filter(|s| roster_session_ok(s)),   // 名單帶對話編號：後台靠它認得「同一位改名／重啟」；格式不符就不帶（維持原狀）
             engine: "acp".into(),
