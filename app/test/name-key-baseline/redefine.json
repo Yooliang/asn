@@ -43,6 +43,7 @@
   { "file": "supabase/migrations/20261215020000_roster_context_counts.sql", "fn": "public.asn_relay_roster", "count": 1, "reason": "名單多存內容用量已用與上限（#2754）；更新夥伴最後活動時間那一處依名字比對沿用前一版（20261204120000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261215020000_roster_context_counts.sql", "fn": "public.asn_relay_list", "count": 2, "reason": "名單帶出內容用量已用與上限（#2754）；上一版（20261214400000）名單列補夥伴編號時對現名的兩處比對原樣沿用，處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261214900000_group_name_check.sql", "fn": "public.asn_relay_group_create", "count": 2, "reason": "重定義：只多群組名稱檢查（#2988）；p_name 是群組名稱、不是夥伴名，沿用前一版（20261023170200），處數不增加", "task": "E2" },
-  { "file": "supabase/migrations/20261214900000_group_name_check.sql", "fn": "public.asn_relay_group_upgrade", "count": 6, "reason": "重定義：只多群組名稱檢查（#2988）；p_name 是群組名稱、p_src_agent 是來源視窗名，沿用前一版（20261023170200），處數不增加", "task": "E2" }
+  { "file": "supabase/migrations/20261214900000_group_name_check.sql", "fn": "public.asn_relay_group_upgrade", "count": 6, "reason": "重定義：只多群組名稱檢查（#2988）；p_name 是群組名稱、p_src_agent 是來源視窗名，沿用前一版（20261023170200），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261215040000_cloud_claim_muse.sql", "fn": "public.asn_device_code_approve", "count": 2, "reason": "重定義：綁定廠牌清單只加 muse（#3835）；p_name 是設備名、不是夥伴名，參數與寫入沿用前一版（20261214020000），處數不增加", "task": "E2" }
  ]
 }
