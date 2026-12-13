@@ -13,6 +13,8 @@ use serde_json::Value;
 use std::path::Path;
 
 pub mod pending;
+mod reason;
+pub use reason::{reason_kind, reason_kinds};
 
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
 /// 這段對話已經有活著的 Claude 視窗在用（共用判斷見 live_process::session_holders）：不再開第二個。
@@ -416,27 +418,6 @@ pub fn resume_entries_why<G>(work_dir: &Path, entries: Vec<KnownEntry>, resume: 
         super::mux_round::queue_resume_notice(work_dir, broke, &failed, st.at);
     }
     st
-}
-
-pub fn reason_kind(reason: &str) -> &'static str {
-    if reason == NO_LOGIN {
-        "login"
-    } else if reason == NO_MEMORY {
-        "memory"
-    } else {
-        "launch"
-    }
-}
-
-pub fn reason_kinds(failed: &[Failed]) -> Vec<&'static str> {
-    let mut out: Vec<&'static str> = Vec::new();
-    for f in failed {
-        let k = reason_kind(&f.reason);
-        if !out.contains(&k) {
-            out.push(k);
-        }
-    }
-    out
 }
 
 /// 從啟動參數取出權限旗標，只留認得的。接回時照這份，不看現在的 profile
