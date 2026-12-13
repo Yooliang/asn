@@ -28,8 +28,8 @@ export function useNarrowAsks({ reactive, enabled, askApi, accountAuth, verifyAp
   })
 
   const relogin = bindSheetBack({ record: 'relogin', nav: sheet.nav, push: sheet.push, gate: sheet.gate, isOpen: () => reloginDrawer.state.active, onBack: () => reloginDrawer.dismiss() })
-  bindSheetBack({ record: 'secret-ask', nav: sheet.nav, push: () => {}, gate: sheet.gate, isOpen: () => !!asks.sec.cur, onBack: () => asks.secClose() })
-  bindSheetBack({ record: 'term-ask', nav: sheet.nav, push: () => {}, gate: sheet.gate, isOpen: () => !!asks.tq.cur, onBack: () => asks.tqClose() })
+  bindSheetBack({ record: 'secret-ask', nav: sheet.nav, push: () => {}, gate: sheet.gate, isOpen: () => !!asks.sec.cur, onBack: () => asks.laterSecret() })
+  bindSheetBack({ record: 'term-ask', nav: sheet.nav, push: () => {}, gate: sheet.gate, isOpen: () => !!asks.tq.cur, onBack: () => asks.laterTermReq() })
 
   const openRelogin = ({ node, label = '', account = '', route = '' } = {}) => {
     if (!enabled() || !relogin.open()) return

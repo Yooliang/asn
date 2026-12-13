@@ -390,3 +390,46 @@ test('#3186 i-1 查密碼請求失敗的那行 log：只有固定句與錯誤訊
   assert.deepEqual(lines.filter(a => String(a[0]).includes('查密碼請求失敗')), [['[ASN] 查密碼請求失敗，下一輪再查', 'HTTP 503']])
   assert.equal(JSON.stringify(lines).includes(SECRET), false)
 })
+
+test('#3186 i-1 返回鍵關掉密碼抽屜：同一筆下一輪不再升起，新的一筆仍會升起', async () => {
+  const r = rig({ secrets: [secretRow()] })
+  try {
+    await r.asks.checkSecrets()
+    await settle()
+    assert.equal(r.asks.sec.cur?.id, 'req-1')
+    r.history.back()
+    r.history.flush()
+    await settle()
+    assert.equal(r.asks.sec.cur, null)
+    await r.asks.checkSecrets()
+    await settle()
+    assert.equal(r.asks.sec.cur, null, '同一筆不再升起')
+    assertNoEl(r.m, '.m-ops')
+    r.queues.secrets = [secretRow(), secretRow({ id: 'req-2' })]
+    await r.asks.checkSecrets()
+    await settle()
+    assert.equal(r.asks.sec.cur?.id, 'req-2', '新的一筆升起')
+  } finally { r.m.unmount() }
+})
+
+test('#3186 i-1 返回鍵關掉終端抽屜：同一筆下一輪不再升起，新的一筆仍會升起', async () => {
+  const r = rig({ terms: [termRow()] })
+  try {
+    await r.asks.checkTermReqs()
+    await settle()
+    assert.equal(r.asks.tq.cur?.id, TERM_ID)
+    r.history.back()
+    r.history.flush()
+    await settle()
+    assert.equal(r.asks.tq.cur, null)
+    await r.asks.checkTermReqs()
+    await settle()
+    assert.equal(r.asks.tq.cur, null, '同一筆不再升起')
+    assertNoEl(r.m, '.m-ops')
+    const other = '99999999-2222-3333-4444-555555555555'
+    r.queues.terms = [termRow(), termRow({ id: other })]
+    await r.asks.checkTermReqs()
+    await settle()
+    assert.equal(r.asks.tq.cur?.id, other, '新的一筆升起')
+  } finally { r.m.unmount() }
+})
