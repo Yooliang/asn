@@ -11,12 +11,23 @@ export function viewingRefillPlan({ active = '', covered = false, narrow = true 
 }
 
 export function createViewingRefill({ active, covered, narrow, markRead, syncHistory, syncReads, readRoom, pushLog, noticeId, now }) {
-  const refill = () => {
-    const plan = viewingRefillPlan({ active: active(), covered: covered(), narrow: narrow() })
-    if (!plan) return
-    if (plan.kind === 'notice') { markRead(noticeId); pushLog(noticeId); return }
-    if (plan.kind === 'room') { void readRoom(plan); return }
-    markRead(plan.id); void syncHistory(plan.id); void syncReads()
+  const planNow = () => viewingRefillPlan({ active: active(), covered: covered(), narrow: narrow() })
+  const network = createPacedQuery({
+    now,
+    run: () => {
+      const plan = planNow()
+      if (!plan) return
+      if (plan.kind === 'room') { void readRoom(plan); return }
+      if (plan.kind === 'chat') { void syncHistory(plan.id); void syncReads() }
+    },
+  })
+  return {
+    async wake(force = false) {
+      const plan = planNow()
+      if (!plan) return
+      if (plan.kind === 'notice') { markRead(noticeId); pushLog(noticeId); return }
+      if (plan.kind === 'chat') markRead(plan.id)
+      await network.wake(force)
+    },
   }
-  return createPacedQuery({ run: refill, now })
 }

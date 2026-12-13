@@ -76,6 +76,21 @@ test('#3186 m3 回前景與取得焦點接連來只補一次，隔夠久再來�
   assert.equal(calls.filter(c => c[0] === 'syncHistory').length, 2)
 })
 
+test('#3186 m3 20 秒內第二次回前景：標已讀照做，補往來與已讀同步不重打', async () => {
+  const { calls, state, refill } = harness()
+  await refill.wake()
+  state.t += 20_000
+  await refill.wake()
+  assert.equal(calls.filter(c => c[0] === 'markRead').length, 2)
+  assert.equal(calls.filter(c => c[0] === 'syncHistory').length, 1)
+  assert.equal(calls.filter(c => c[0] === 'syncReads').length, 1)
+  const notice = harness({ active: '@notice' })
+  await notice.refill.wake()
+  notice.state.t += 20_000
+  await notice.refill.wake()
+  assert.equal(notice.calls.filter(c => c[0] === 'markRead').length, 2)
+})
+
 test('#3186 m3 清單頁接線：蓋住與窄版判斷、回前景、群組讀取都在', () => {
   const src = fs.readFileSync(new URL('../../ui/pages/list/core-roster.mjs', import.meta.url), 'utf8')
   assert.match(src, /active: \(\) => ui\.active, covered: coveredByList, narrow: \(\) => narrowNow\(\)\.narrow/)
