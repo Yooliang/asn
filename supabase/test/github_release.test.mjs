@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
-import { REPO, download, githubUrl, githubUrlForSite, installerFiles, publishRelease, realGhDownload, sha256 } from '../../release/github_release.mjs'
+import { REPO, download, githubUrl, githubUrlForSite, installerFiles, publishRelease, realGhDownload, realGhDownloadArtifact, realGhUpload, uploadTimeoutMs, sha256 } from '../../release/github_release.mjs'
 
 const V = '0.2.26'
 const T = 'b'.repeat(40)
@@ -199,4 +199,63 @@ test('草稿階段 gh 下載失敗：錯誤帶 gh 印的訊息', async () => {
   const child = fakeGhChild()
   const spawnFn = () => { setTimeout(() => { child.stderr.emit('data', 'not found\n'); child.emit('close', 1) }, 10); return child }
   await assert.rejects(realGhDownload(V, EXE_NAME, dir, { idleTimeoutMs: 5000, spawnFn }), /not found/)
+})
+
+test('下載 CI 產物卡住：連續沒收到資料就逾時中止、殺掉程序、log 寫一行、不留半成品檔', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-ghart-'))
+  const dest = path.join(dir, 'a.zip')
+  const child = fakeGhChild()
+  const logs = []
+  await assert.rejects(realGhDownloadArtifact(123, dest, { idleTimeoutMs: 50, log: m => logs.push(m), spawnFn: () => child }), /下載逾時中止（CI 產物 123 連續 0 秒沒有收到資料）：明確失敗/)
+  assert.equal(child.killed, true)
+  assert.equal(logs.length, 1)
+  assert.equal(fs.existsSync(dest), false)
+})
+
+test('下載 CI 產物慢慢下但一直有資料：總時長超過時限也下得完，內容完整寫入', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-ghart-'))
+  const dest = path.join(dir, 'a.zip')
+  const child = fakeGhChild()
+  const spawnFn = (bin, args) => {
+    assert.equal(bin, 'gh')
+    assert.deepEqual(args, ['api', `repos/${REPO}/actions/artifacts/123/zip`])
+    let n = 0
+    const iv = setInterval(() => {
+      child.stdout.emit('data', Buffer.from('x'))
+      if (++n === 6) { clearInterval(iv); child.emit('close', 0) }
+    }, 40)
+    return child
+  }
+  await realGhDownloadArtifact(123, dest, { idleTimeoutMs: 100, spawnFn })
+  assert.equal(fs.readFileSync(dest, 'utf8'), 'xxxxxx')
+})
+
+test('上傳安裝檔卡住：整體時限到就逾時中止、殺掉程序、log 寫一行', async () => {
+  const child = fakeGhChild()
+  const logs = []
+  await assert.rejects(realGhUpload(`v${V}`, `/tmp/${EXE_NAME}`, { timeoutMs: 50, log: m => logs.push(m), spawnFn: () => child }), /上傳逾時中止（ASN_0\.2\.26_x64-setup\.exe 在 0 秒內沒傳完）：明確失敗/)
+  assert.equal(child.killed, true)
+  assert.equal(logs.length, 1)
+})
+
+test('上傳慢慢傳但在整體時限內傳完：不誤殺；時限依檔案大小推估、越大給越久', async () => {
+  const child = fakeGhChild()
+  const spawnFn = (bin, args) => {
+    assert.equal(bin, 'gh')
+    assert.deepEqual(args.slice(0, 3), ['release', 'upload', `v${V}`])
+    setTimeout(() => child.emit('close', 0), 120)
+    return child
+  }
+  await realGhUpload(`v${V}`, `/tmp/${EXE_NAME}`, { timeoutMs: 400, spawnFn })
+  assert.equal(child.killed, false)
+  assert.ok(uploadTimeoutMs(0) >= 60000)
+  assert.ok(uploadTimeoutMs(50 * 1024 * 1024) > uploadTimeoutMs(1024))
+})
+
+test('發版上傳逾時：明確失敗、不轉正式', async () => {
+  const g = fakeGitHub()
+  const ghUpload = async () => { throw new Error('上傳逾時中止（安裝檔在 120 秒內沒傳完）：明確失敗，不繼續發版') }
+  await assert.rejects(run(g, { ghUpload }), /上傳逾時中止/)
+  assert.equal(g.state.rel.draft, true)
+  assert.equal(g.calls.some(c => c[1] === 'edit'), false)
 })
