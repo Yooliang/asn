@@ -143,7 +143,7 @@ fn iconed(clock: &str) -> String {
 }
 
 #[test]
-fn 倒數行前面有警告符號的真框_秒數跳了手機照樣送出() {
+fn _3317_倒數行前面有警告符號的真框_秒數跳了手機照樣送出() {
     let rig = showing(iconed("1:56"));
     let offer = phone(&rig);
     assert!(offer.text.contains("⚠ Claude Code will automatically block this request in 1:56"), "顯示照舊：{}", offer.text);
