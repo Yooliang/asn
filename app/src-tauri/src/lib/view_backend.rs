@@ -48,8 +48,8 @@ impl view_d::ViewBackend for LiveBackend {
     fn see(&self, node: &str, name: &str, sign_pub: &str, now_ms: u64) -> Result<device_id::Tofu, String> {
         view_backend_see(&self.data_dir, node, name, sign_pub, now_ms)
     }
-    fn trust_signed(&self, node: &str, name: &str, sign_pub: &str) {
-        if let Err(e) = device_id::live::trust_signed(&self.data_dir, node, name, sign_pub, auth::now_ms()) {
+    fn trust_signed(&self, node: &str, label: &str, sign_pub: &str) {
+        if let Err(e) = device_id::live::trust_signed(&self.data_dir, node, label, sign_pub, auth::now_ms()) {
             elog!("[ASN] 記不下帶本人證明的設備：{e}");
         }
     }

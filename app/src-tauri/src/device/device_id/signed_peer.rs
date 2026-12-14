@@ -17,16 +17,16 @@ pub fn trust_signed_request(dir: &Path, node: &str, sign_pub: &str, payload: &st
 }
 
 impl KnownPeers {
-    pub fn accept_signed(&mut self, node: &str, name: &str, sign_pub: &str, now_ms: u64) -> Accept {
+    pub fn accept_signed(&mut self, node: &str, label: &str, sign_pub: &str, now_ms: u64) -> Accept {
         if !valid_sign_pub(sign_pub) || self.no_auto.iter().any(|n| n == node) {
             return Accept::Declined;
         }
         let before = self.check(node, sign_pub);
-        let kept_name = if name.is_empty() { self.peer(node).map(|p| p.name.clone()).unwrap_or_default() } else { name.to_string() };
+        let kept_label = if label.is_empty() { self.peer(node).map(|p| p.name.clone()).unwrap_or_default() } else { label.to_string() };
         if before == Tofu::Changed {
             self.forget(node);
         }
-        if self.remember(node, &kept_name, sign_pub, now_ms).is_err() {
+        if self.remember(node, &kept_label, sign_pub, now_ms).is_err() {
             return Accept::Declined;
         }
         self.edit_peer(node, |p| {

@@ -30,7 +30,7 @@ pub trait ViewBackend: Send + Sync + 'static {
     fn api(&self, action: &str, body: Value, token: &str) -> impl Future<Output = Result<Value, String>> + Send;
     fn known(&self) -> Result<KnownPeers, String>;
     fn see(&self, node: &str, name: &str, sign_pub: &str, now_ms: u64) -> Result<Tofu, String>;
-    fn trust_signed(&self, node: &str, name: &str, sign_pub: &str);
+    fn trust_signed(&self, node: &str, label: &str, sign_pub: &str);
     fn alert(&self, peer: &str, kind: &str, sign_pub: &str) -> impl Future<Output = ()> + Send;
     fn block(&self, _node: &str, _sign_pub: &str) {}
     fn log(&self, _line: String) {}

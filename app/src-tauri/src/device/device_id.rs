@@ -607,9 +607,9 @@ pub mod live {
         with_known(dir, |k| (k.forget_by_owner(node), true))
     }
 
-    pub fn trust_signed(dir: &Path, node: &str, name: &str, sign_pub: &str, now_ms: u64) -> Result<Accept, String> {
+    pub fn trust_signed(dir: &Path, node: &str, label: &str, sign_pub: &str, now_ms: u64) -> Result<Accept, String> {
         let out = with_known(dir, |k| {
-            let out = k.accept_signed(node, &clean_owner_name(name), sign_pub, now_ms);
+            let out = k.accept_signed(node, &clean_owner_name(label), sign_pub, now_ms);
             (out, out != Accept::Declined)
         })?;
         if out == Accept::Replaced {
