@@ -964,7 +964,6 @@
     "app/test/rust/window-throttling.test.mjs": 1,
     "app/test/settings-list-check.mjs": 41,
     "app/test/shot-png.mjs": 9,
-    "app/test/skin-css.mjs": 3,
     "app/test/smoke/lib/cdp-lib.mjs": 49,
     "app/test/smoke/lib/devtools-port.mjs": 4,
     "app/test/smoke/lib/mem.mjs": 1,
