@@ -1747,7 +1747,7 @@
     "app/ui/lib/chat/chatpane/pane-compose.mjs": 47,
     "app/ui/lib/chat/chatpane/pane-photo.mjs": 63,
     "app/ui/lib/chat/chatpane/pane-talk.mjs": 32,
-    "app/ui/lib/chat/chatpane/pane-term.mjs": 42,
+    "app/ui/lib/chat/chatpane/pane-term.mjs": 41,
     "app/ui/lib/chat/chatpane/pane-usage.mjs": 26,
     "app/ui/lib/chat/chatpane/props.mjs": 39,
     "app/ui/lib/chat/chatpane/template.mjs": 1,
