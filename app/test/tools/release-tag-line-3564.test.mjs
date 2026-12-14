@@ -88,6 +88,20 @@ test('#3564 開著：發布線推不上去時，標籤一個都不會上遠端�
   } finally { s.cleanup() }
 })
 
+test('#3564 開著：發布線推得上去、某個標籤被拒時，發布線和其他標籤都不會留在遠端', async () => {
+  const s = makeRepo()
+  try {
+    const hook = path.join(s.bare, 'hooks', 'update')
+    fs.writeFileSync(hook, '#!/bin/sh\ncase "$1" in refs/tags/android-*) exit 1 ;; esac\nexit 0\n', { mode: 0o755 })
+    const r = await s.release()
+    assert.equal(r.ok, false)
+    assert.equal(r.failedStep, '推標籤')
+    const refs = s.remoteRefs()
+    assert.equal(refs[`refs/heads/${LINE}`], undefined)
+    for (const t of TAGS) assert.equal(refs[`refs/tags/${t}`], undefined, t)
+  } finally { s.cleanup() }
+})
+
 test('#3564 開著：遠端已經有同名發布線就在改檔前停下', async () => {
   const s = makeRepo()
   try {
