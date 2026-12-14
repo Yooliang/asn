@@ -441,10 +441,10 @@ export function staleCommentCheck({ files = [], body = '', pack = false, baseBas
   return { required: had.length > 0 || problems.length > 0, ok: problems.length === 0, stale: had, problems, why: problems.length ? problems.join(' ') : done }
 }
 
-export function isPurePack(base, headRef, cwd = process.cwd()) {
+export function isPurePack(base, headRef, cwd = process.cwd(), tip = 'HEAD') {
   if (!headRef.startsWith('pack/')) return false
-  const first = git(['rev-list', '--first-parent', `${base}..HEAD`], cwd).split(/\r?\n/).filter(Boolean)
-  const direct = git(['rev-list', '--first-parent', '--no-merges', `${base}..HEAD`], cwd).split(/\r?\n/).filter(Boolean)
+  const first = git(['rev-list', '--first-parent', `${base}..${tip}`], cwd).split(/\r?\n/).filter(Boolean)
+  const direct = git(['rev-list', '--first-parent', '--no-merges', `${base}..${tip}`], cwd).split(/\r?\n/).filter(Boolean)
   return first.length > 0 && direct.length === 0
 }
 
@@ -496,7 +496,7 @@ function main() {
   }
   let pack = false
   try {
-    pack = isPurePack(base, pr.head?.ref ?? '')
+    pack = isPurePack(base, pr.head?.ref ?? '', process.cwd(), pr.head?.sha || 'HEAD')
   } catch (e) {
     missing.push(`取不到這張 PR 的提交結構（${String(e.message).split('\n')[0]}）`)
   }
