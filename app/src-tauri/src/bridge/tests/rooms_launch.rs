@@ -1820,7 +1820,6 @@ async fn 遠端指定型號_gemini_背景夥伴_型號放進佇列項目_啟動�
 
 #[tokio::test]
 async fn 遠端指定型號_gemini_背景夥伴_拿不到工作者實際用的型號_照常_ok_但不帶_model_used() {
-    // 工作者沒記下型號（沒啟動成功）：寬限時間到了照常回 ok，但不能拿請求值頂替；原本的記錄不動
     let mut l = lharness_grace(|s, p| model_env(s, p, |e| e.bg_outcome = Some(Ok(()))), (30_000, 60_000, 20), 400).await;
     let before = record_old_partner(&l.h, "gemini-old");
     let cwd = l.proj.path().to_path_buf();
@@ -1836,7 +1835,6 @@ async fn 遠端指定型號_gemini_背景夥伴_拿不到工作者實際用的�
 
 #[tokio::test]
 async fn 遠端指定型號_同名舊夥伴記著同一個型號_只認這一位自己記下的() {
-    // 這次的工作者沒啟動成功（沒記）：別位記著的值剛好相同也不能帶
     for (records, want) in [(false, None), (true, Some("gemini-3.8-flash"))] {
         let mut l = lharness_grace(|s, p| model_env(s, p, |e| {
             e.bg_outcome = Some(Ok(()));
