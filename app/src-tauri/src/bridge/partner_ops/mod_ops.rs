@@ -135,17 +135,17 @@ impl PartnerOps {
         self.via_mod_with(&op.id, &op.op, t, arg, self.env.mod_wait_ms(), &mut || self.stage(op, "queued"))
     }
 
-    pub(super) fn via_mod_with(&self, id: &str, op_name: &str, t: &switch::Target, arg: &str, wait_ms: u64, on_slow: &mut dyn FnMut()) -> ModRes {
+    pub(super) fn via_mod_with(&self, id: &str, action: &str, t: &switch::Target, arg: &str, wait_ms: u64, on_slow: &mut dyn FnMut()) -> ModRes {
         let Some(live) = self.mod_live(&t.session_id, t.pid) else {
             return ModRes::Fallback;
         };
-        let body = json!({ "id": id, "op": op_name, "arg": arg, "at": self.env.now_ms() });
+        let body = json!({ "id": id, "op": action, "arg": arg, "at": self.env.now_ms() });
         if !self.write_control(&t.session_id, &body) {
             return ModRes::Fallback;
         }
         match self.await_control_within(wait_ms, false, &t.session_id, t.pid, id, live.probe_baseline(), on_slow) {
             Awaited::Lost => ModRes::Fallback,
-            Awaited::Timeout => ModRes::Done(failed(format!("等了 {} 視窗還在忙，沒有{}", wait_text(wait_ms), if op_name == "rename" { "改名" } else { "切換模型" }))),
+            Awaited::Timeout => ModRes::Done(failed(format!("等了 {} 視窗還在忙，沒有{}", wait_text(wait_ms), if action == "rename" { "改名" } else { "切換模型" }))),
             Awaited::Got(good, detail) => ModRes::Done(if good {
                 ok(if detail.is_empty() { "已由視窗內的外掛完成".to_string() } else { clean(&detail, 200) }, Some(json!({ "pid": t.pid, "via": "mod" })))
             } else {
