@@ -112,7 +112,6 @@ pub(super) async fn eh(agents: Option<Value>, env: &[(&str, &str)], spec: &str, 
 }
 
 impl EH {
-    /// 橋重啟：同一個工作資料夾，引擎與核心重建
     async fn restart(&mut self) {
         let old_pids: Vec<u32> = std::fs::read_to_string(self.work.path().join("engine.pids")).unwrap_or_default().lines().filter_map(|l| l.trim().parse().ok()).collect();
         self.set.stop();
@@ -126,7 +125,6 @@ impl EH {
         (self.core, self.set, self.rx, self.notices, self.logs) = (core, set, rx, notices, logs);
     }
     fn log_text(&self) -> String { self.logs.lock().unwrap().join("\n") }
-    /// 一直處理引擎事件，直到條件成立（最多 90 秒；機器同時在編譯時子程序啟動會慢很多，條件一成立就立刻返回）
     async fn wait(&mut self, what: &str, f: impl Fn(&EH) -> bool) {
         let t0 = std::time::Instant::now();
         loop {
