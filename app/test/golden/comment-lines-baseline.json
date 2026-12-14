@@ -1867,7 +1867,7 @@
     "app/ui/lib/onboard/onboard-card.mjs": 5,
     "app/ui/lib/onboard/onboard.mjs": 17,
     "app/ui/lib/onboard/setup-progress.mjs": 12,
-    "app/ui/lib/partner-id.mjs": 32,
+    "app/ui/lib/partner-id.mjs": 31,
     "app/ui/lib/partner/archive.mjs": 28,
     "app/ui/lib/partner/awaiting.mjs": 8,
     "app/ui/lib/partner/display-only.mjs": 10,
