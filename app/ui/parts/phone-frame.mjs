@@ -18,7 +18,7 @@ export const AsnPhoneTabs = {
   emits: ['pick'],
   template: `<nav class="m-tabs" :class="{ dragging }" role="tablist" aria-label="大分頁">
     <i class="m-ind" :style="{ transform: 'translateX(' + indicator * 100 + '%)' }" aria-hidden="true"></i>
-    <button v-for="t in tabs" :key="t" type="button" role="tab" :data-tab="t" :class="{ on: cur === t }" :aria-selected="cur === t" @click="$emit('pick', t)"><line-icon class="m-tab-ic" :name="iconOf(t)" :size="18"></line-icon><span>{{ labelOf(t) }}</span><i class="red" v-if="dotOf(t)"></i></button>
+    <button v-for="t in tabs" :key="t" type="button" role="tab" :data-tab="t" :title="labelOf(t)" :class="{ on: cur === t }" :aria-selected="cur === t" @click="$emit('pick', t)"><line-icon class="m-tab-ic" :name="iconOf(t)" :size="18"></line-icon><span>{{ labelOf(t) }}</span><i class="red" v-if="dotOf(t)"></i></button>
   </nav>`,
 }
 

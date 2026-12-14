@@ -38,7 +38,7 @@ export const AsnAccountCard = {
     pairable: { type: Boolean, default: false },
     footAnchor: { type: Boolean, default: false },
   },
-  emits: ['switch', 'relogin', 'pair'],
+  emits: ['switch', 'relogin', 'pair', 'partners'],
   setup(props) {
     const { computed, ref, onBeforeUnmount } = globalThis.Vue
     const { lay } = useLayout(props)
@@ -104,6 +104,7 @@ export const AsnAccountCard = {
             <span class="asn-acct-cloudsub" v-if="cloud"><span class="asn-acct-cloudname" :title="cloud.label">{{ cloud.label }}</span></span>
           </span>
           <asn-button fixed class="asn-acct-cloudpair" v-if="!cloud && pairable" :disabled="busy" :aria-label="CLOUD_SLOT_TEXT.pair + ' ' + acct.account" @click="$emit('pair', { vendor, account: acct.account })">{{ CLOUD_SLOT_TEXT.pair }}</asn-button>
+          <asn-button fixed class="asn-acct-cloudpartners" v-if="cloud && pairable" :disabled="busy" :aria-label="CLOUD_SLOT_TEXT.partners + ' ' + cloud.label" @click="$emit('partners', { node: cloud.node, label: cloud.label })">{{ CLOUD_SLOT_TEXT.partners }}</asn-button>
         </div>
         <div :class="['asn-acct-devrow', { lost: b.state === 'relogin' || b.state === 'expired' }]" v-for="b in rows" :key="b.node">
           <div class="asn-acct-dev">

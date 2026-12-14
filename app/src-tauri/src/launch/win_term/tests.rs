@@ -399,10 +399,9 @@ fn 守門_重開的四條路都經_real_launch() {
     assert!(body("reopen").contains("self.env.launch(&plan)"), "改名的退路與換班接手共用的重開");
     assert!(body("rename").contains("self.reopen("), "改名的退路走 reopen");
     assert!(body("handover").contains("self.reopen("), "換班接手走 reopen");
-    assert!(switch.contains("run_with(&RealOs, crate::claude_dirs::session_dirs(), &req, &real_launch,"), "本機換模型重開也用 real_launch");
+    assert!(switch.contains("run_with_plugin(&RealOs, crate::claude_dirs::session_dirs(), &req, plugin, &real_launch,"), "本機換模型重開也用 real_launch");
 }
 
-// ---- #868：設定頁的「夥伴共用同一個終端服務」開關
 
 #[test]
 fn 伺服器終端_設定頁與環境變數的判斷表() {
@@ -469,3 +468,4 @@ fn 伺服器終端_這次啟動的結果記得住_給設定頁判斷改了還沒
 
 mod parked_2358;
 mod live_2722;
+mod service_only_4083;

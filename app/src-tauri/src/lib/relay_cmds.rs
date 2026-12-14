@@ -33,6 +33,22 @@ pub(super) async fn perm_req_decide(app: State<'_, App>, auth: State<'_, auth::A
 
 #[cfg(feature = "gui")]
 #[tauri::command]
+pub(super) async fn secret_req_pending(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> Result<Value, String> {
+    let r = relay_of(&app)?;
+    let token = crate::account::signing_token(&auth).await;
+    crate::secret_remote::confirm::list_for_ui(r.as_ref(), token.as_deref()).await
+}
+
+#[cfg(feature = "gui")]
+#[tauri::command]
+pub(super) async fn secret_req_reply(app: State<'_, App>, auth: State<'_, auth::AuthState>, id: String, secret: Option<String>) -> Result<(), String> {
+    let r = relay_of(&app)?;
+    let token = crate::account::signing_token(&auth).await;
+    crate::secret_remote::confirm::answer_from_ui(r.as_ref(), token.as_deref(), &id, secret.map(zeroize::Zeroizing::new)).await
+}
+
+#[cfg(feature = "gui")]
+#[tauri::command]
 pub(super) async fn relay_list(app: State<'_, App>) -> Result<Value, String> {
     relay_of(&app)?.list().await
 }
@@ -102,8 +118,14 @@ pub(super) fn invite_pending(inbox: State<'_, InviteInbox>) -> Option<String> {
 
 /// 收到邀請連結：記下來並通知畫面（畫面沒載入也不會漏）。把名單視窗叫到前面
 #[cfg(feature = "gui")]
-pub(super) fn deliver_invite(app: &tauri::AppHandle, code: String) {
+pub(super) fn deliver_invite(app: &tauri::AppHandle, link: invite_link::InviteLink) {
     use tauri::{Emitter, Manager};
+    let code = link.payload().to_string();
+    if let invite_link::InviteLink::Malformed(raw) = &link {
+        if let Some(a) = app.try_state::<App>() {
+            ui_log::log_info(&a.work_dir, &format!("{}，已請畫面提示使用者", invite_link::malformed_note(raw)));
+        }
+    }
     if let Some(inbox) = app.try_state::<InviteInbox>() {
         if let Ok(mut g) = inbox.0.lock() {
             *g = Some(code.clone());

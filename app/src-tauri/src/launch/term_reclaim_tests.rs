@@ -238,14 +238,12 @@ fn 接不回太久_滿一小時才提醒_每小時最多一次() {
 struct LoopRig {
     sleeps: RefCell<Vec<u64>>,
     rounds: RefCell<usize>,
-    restored_calls: RefCell<usize>,
     logs: RefCell<Vec<String>>,
 }
 impl LoopRig {
     fn new() -> Self {
-        LoopRig { sleeps: RefCell::new(vec![]), rounds: RefCell::new(0), restored_calls: RefCell::new(0), logs: RefCell::new(vec![]) }
+        LoopRig { sleeps: RefCell::new(vec![]), rounds: RefCell::new(0), logs: RefCell::new(vec![]) }
     }
-    /// `results`＝每輪回的（接回幾列）；`waiting_after`＝每輪之後還剩幾列在等；`pauses`＝每次問「還在暫停嗎」依序的答案（問完了就是沒暫停）
     fn run(&self, results: Vec<usize>, waiting_after: Vec<usize>, pauses: Vec<Option<u64>>) {
         let (results, waiting_after, pauses) = (RefCell::new(results), RefCell::new(waiting_after), RefCell::new(pauses));
         run_retry_loop(
@@ -263,7 +261,6 @@ impl LoopRig {
                 }
                 RetryReport { restored: r, waiting: 1 }
             },
-            &mut || *self.restored_calls.borrow_mut() += 1,
             &|| {
                 let mut w = waiting_after.borrow_mut();
                 if w.is_empty() { 0 } else { w.remove(0) }
@@ -280,7 +277,6 @@ fn 重試迴圈_沒進展就加倍_有接回就重設_沒有等待的列就結�
     r.run(vec![0, 0, 1, 0], vec![2, 2, 1, 0], vec![]);
     assert_eq!(*r.sleeps.borrow(), vec![30, 60, 120, 30], "加倍、加倍、接回後重設成 30、再從頭");
     assert_eq!(*r.rounds.borrow(), 4);
-    assert_eq!(*r.restored_calls.borrow(), 1, "只有接回那一輪才掃看畫面視窗");
 }
 
 #[test]
@@ -327,8 +323,6 @@ fn 重試執行緒正在睡_叫醒後馬上試_間隔重設成三十秒() {
                 rounds2.fetch_add(1, Ordering::SeqCst);
                 RetryReport { restored: 0, waiting: 1 }
             },
-            &mut || {},
-            // 第一輪之後還有列在等，第二輪之後沒有了
             &|| usize::from(rounds.load(Ordering::SeqCst) < 2),
             &|_| {},
         )
@@ -350,11 +344,8 @@ fn 重試迴圈_某一輪當掉只記_log_下一輪照試() {
     r.run(vec![usize::MAX, 1], vec![1, 0], vec![]);
     assert_eq!(*r.rounds.borrow(), 2, "當掉那一輪之後還有下一輪");
     assert_eq!(r.logs.borrow().len(), 1, "{:?}", r.logs.borrow());
-    assert_eq!(*r.restored_calls.borrow(), 1);
 }
 
-/// X2 的接線：「例行」只標在背景工作（監看讀畫面、掃已結束窗格、認領時讀畫面）；
-/// 使用者動作（按允許、代答、看畫面、開窗後的早退偵測）絕不能標
 #[test]
 fn 例行標記的接線_只在背景工作_使用者動作不標() {
     let term = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
@@ -380,7 +371,7 @@ fn 例行標記的接線_只在背景工作_使用者動作不標() {
 fn 重試的接線_啟動要接上_重試與啟動認回用同一份單列判斷() {
     let src = include_str!("term_reclaim.rs").replace("\r\n", "\n");
     let f = src.split("pub fn start_reclaim_retry").nth(1).unwrap();
-    assert!(f.contains("terms.retry_parked()") && f.contains("terms.adopt_viewers()") && f.contains("longest_cooldown()"));
+    assert!(f.contains("terms.retry_parked()") && f.contains("longest_cooldown()"));
     let lib = crate::settings::src_scan::module_source("lib.rs");
     assert!(lib.contains("launch::term::start_reclaim_retry(terms.clone())"), "啟動要接上重試");
     let body = src.split("pub fn retry_parked").nth(1).unwrap().split("/// 單列嘗試").next().unwrap();

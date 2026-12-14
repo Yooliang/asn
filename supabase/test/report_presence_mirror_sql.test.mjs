@@ -182,14 +182,15 @@ test('foreground 是 null／true／false、個人訊息空字串：鍵的有無�
   }
 })
 
-test('離線：舊列刪除、新列內容恰好只有視窗名與 offline（就算帶了版本、個人訊息、前景旗標）', { skip }, async () => {
+test('離線：舊列保留最後版本（#3882）、新列內容恰好只有視窗名與 offline（就算帶了版本、個人訊息、前景旗標）', { skip }, async () => {
   const db = await boot()
   await setPresence(db, { p_psm: '在線中', p_foreground: true })
   assert.equal((await oldRows(db)).length, 1, '前提：有舊列')
   await age(db)
   const before = await times(db)
   assert.deepEqual(await setPresence(db, { p_status: 'offline', p_version: '0.2.40', p_psm: '掰掰', p_foreground: false }), { ok: true })
-  assert.deepEqual(await oldRows(db), [])
+  const kept = await oldRows(db)
+  assert.deepEqual(kept.map(r => [r.window_name, r.version]), [['ASN', '0.2.40']], '離線保留列、版本更新（#3882）')
   assert.deepEqual((await mirror(db)).payload, { window_name: 'ASN', status: 'offline' })
   assert.equal((await q(db, `select changed_at > $2::timestamptz and updated_at = changed_at and written_at = changed_at as ok
     from relay.reports where node = $1 and kind = 'presence'`, [PC, before.c]))[0].ok, true)
@@ -198,7 +199,7 @@ test('離線：舊列刪除、新列內容恰好只有視窗名與 offline（就
   assert.deepEqual((await mirror(db, PH)).payload, { window_name: 'ASN', status: 'offline' })
 })
 
-test('鏡寫丟例外：上線照樣寫入、離線照樣刪列、都回 ok；警告只帶節點代號與 sqlstate', { skip }, async () => {
+test('鏡寫丟例外：上線照樣寫入、離線照樣保留列（#3882）、都回 ok；警告只帶節點代號與 sqlstate', { skip }, async () => {
   const db = await boot()
   // 錯誤訊息原文就是整份回報內容：警告要是帶了原文，下面一定抓得到
   await db.exec(`create function public.mirror_boom() returns trigger language plpgsql as $$ begin raise exception '%', new.payload::text; end $$;
@@ -215,7 +216,7 @@ test('鏡寫丟例外：上線照樣寫入、離線照樣刪列、都回 ok；�
   assert.deepEqual([old.length, old[0]?.window_name, old[0]?.psm], [1, WIN, PSM], '上線照樣寫進舊表')
   const offline = await call({ p_status: 'offline' })
   assert.deepEqual(offline.r, { ok: true })
-  assert.deepEqual(await oldRows(db), [], '離線照樣刪列')
+  assert.equal((await oldRows(db)).length, 1, '離線照樣保留列（#3882）')
   assert.equal(await mirrorCount(db), 0, '前提：鏡寫真的失敗了')
   // 先確認兩次都收到警告，再確認警告裡沒有回報內容
   for (const [name, got] of [['上線', online], ['離線', offline]]) {

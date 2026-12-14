@@ -1,0 +1,8 @@
+{
+  "reason": "#3785 長編號探測多一則帶很長叫醒順序的訊息，對話區下方多一個氣泡；叫醒順序列本身平時看不見（透明），改的是它的寬度限制。",
+  "scenarios": [
+    "list-long-word",
+    "list-long-word-modern",
+    "list-long-word-line"
+  ]
+}
