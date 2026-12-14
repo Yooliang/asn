@@ -116,6 +116,10 @@ export async function forgetKnown(node) {
   known.busy = true
   try { await knownDeviceApi.forget(node); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 忘記這台失敗', String(e?.message ?? e)); known.error = knownError(e) } finally { known.busy = false }
 }
+export async function restoreKnown(node) {
+  known.busy = true
+  try { await knownDeviceApi.restore(node); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 重新記住沒成功', String(e?.message ?? e)); known.error = knownError(e) } finally { known.busy = false }
+}
 export async function openLaunchLogFolder() {
   try { await logViewApi.openMachineLogDir() } catch (e) { console.info('[ASN] 開啟記錄資料夾', e.message) }
 }

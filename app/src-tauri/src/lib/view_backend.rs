@@ -138,9 +138,13 @@ pub(super) fn device_known_forget(app: State<'_, App>, node: String) -> Result<b
     device_id::live::forget(&app.data_dir, &node)
 }
 
-/// 本人在這台的設定頁（或左上角的名字）替自己的任一台設備改名（#1388：每台設備只有一個名字，存在後台，所有設備同步）。
-/// 送後台 device_rename（節點金鑰＋本人簽章，沒登入不送）；成功後把本機記住的名字一併換成新的，框與紅條立刻一致。
-/// 回後台的 { ok, name, changed }。**只有這個本機命令和手機的 android_known_rename 能改名**（守門測試）
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) fn device_known_restore(app: State<'_, App>, node: String) -> Result<bool, String> {
+    device_id::live::allow_again(&app.data_dir, &node)
+}
+
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
@@ -164,10 +168,9 @@ pub(super) async fn device_rename(app: State<'_, App>, auth: State<'_, auth::Aut
 pub(super) async fn device_known_login_ok(app: State<'_, App>, handle: AppHandle, node: String, on: bool) -> Result<bool, String> {
     if on {
         let peer = device_id::live::known(&app.data_dir)?.peer(&node).cloned().ok_or("不認得這台")?;
-        if !input_consent::ask_login_ok(&handle, &peer.name, &peer.node, &peer.sign_pub).await {
+        if !input_consent::ask_login_ok(&handle, &peer.name, &peer.node, &peer.sign_pub, peer.signed).await {
             return Ok(false);
         }
-        // 寫入時再比一次公鑰：框開著時這台被忘記、又用別把金鑰記住，就不寫
         return device_id::live::set_login_ok(&app.data_dir, &node, true, Some(&peer.sign_pub));
     }
     device_id::live::set_login_ok(&app.data_dir, &node, false, None)

@@ -79,7 +79,7 @@ import { AsnAvatarStylePage } from '../../parts/avatar-style-page.mjs'
 import { currentAvatarStyle, loadAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
 import { AsnAccountAction } from '../../parts/account-action.mjs'
 import { AsnDeviceDetail, AsnDeviceReplace } from '../../parts/device-detail.mjs'
-import { AsnPeerBlocked, AsnPeerFingerprint, AsnPeerVerify } from '../../parts/known-peers.mjs'
+import { AsnPeerBlocked, AsnPeerFingerprint, AsnPeerForgotten, AsnPeerVerify } from '../../parts/known-peers.mjs'
 import { GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB } from '../../lib/mobile/mobile-guides.mjs'
 import { AsnAcctTabs, AsnSettingHome } from '../../parts/setting-home.mjs'
 import { AsnPageHead } from '../../parts/page-head.mjs'
@@ -130,7 +130,7 @@ const app = createApp({
       dictApi, onCallState, sendTo, nudgeTo, addBarRecord, sendAttachTo, bindLate: bindLate1, inviteHeld
     } = useChats()
     const {
-      guides, guideOpen, kp, loadKnown, forgetKnown, reaccept, reacceptAsk, reacceptNo, reacceptYes, dn,
+      guides, guideOpen, kp, loadKnown, forgetKnown, restoreKnown, reaccept, reacceptAsk, reacceptNo, reacceptYes, dn,
       dnBad, dnHint, devRenameStart, devRenameCancel, devRenameSave, vp, onRemoteStarted, onRemoteEnded,
       peerStrip, openPeerSheet, openMethodSheet, closeMethodSheet, confirmKnown, methodPickInstead, scanPeer,
       fs, fpShowStart, fpShowRetry, fpShowEnd, fpShowScan, closePeerSheet, choosePeer, peerSheetTitle,
@@ -149,7 +149,7 @@ const app = createApp({
     bindLate1({ rel, cloudSt, loadLaunchers, openLaunch, lchDraft })
     const {
       acctKeys, acctSw, acctMy, acctAllDevs, acctDevs, joined, removedBlock, acctRowLine, deviceListLayout,
-      peerBlockedLayout, deviceDetailLayout, acctRowFp, acctRowBlocked, curKnown, acctTitle, acctHead,
+      peerBlockedLayout, deviceDetailLayout, acctRowFp, acctRowBlocked, curKnown, curForgotten, acctTitle, acctHead,
       acctCur, acctCanRemove, acctCanShowBack, acctRep, openAcct,
       openAcctInfo, setAcctTab, acctCanSwitchTo, acctDevRows, acctCloudSlot, claimFlow, openClaim, openPartners, acctLoginLostOf,
       acctLoginNotices, acctLoginTargets, acctLoginPress, acctReloginPress, acctCurLost, acctDevPress,
@@ -317,7 +317,7 @@ const app = createApp({
       sec, SECRET_TEXT, secCountdown, answerSecret, laterSecret, secOpenPage, loginOpenPage,
       pqBar, openAskBar, askBox, askBody, askPlate, openAskTerm, handOf, phoneChatHead, phoneOpsView, phonePickOps,
       tq, TERMREQ_TEXT, tqCountdown, decideTermReq, laterTermReq,
-      peerBlockedLayout, caps, KNOWN_TEXT, IDENTITY_TEXT, ACTION_TEXT, phoneFpMark, NAME_MAX, kp, forgetKnown, reaccept, reacceptAsk, reacceptNo, reacceptYes, dn, dnBad, dnHint, devRenameStart, devRenameCancel, devRenameSave, removedBlock, acctRowLine, joined, curKnown, openAcctInfo, vp, peerStrip, onRemoteStarted, onRemoteEnded, openPeerSheet, closePeerSheet, choosePeer, openMethodSheet, closeMethodSheet, confirmKnown, methodPickInstead, scanPeer, peerSheetTitle, peerSheetBody, fs, FP_SHOW_TEXT, fpShowStart, fpShowRetry, fpShowEnd, fpShowScan,
+      peerBlockedLayout, caps, KNOWN_TEXT, IDENTITY_TEXT, ACTION_TEXT, phoneFpMark, NAME_MAX, kp, forgetKnown, restoreKnown, curForgotten, reaccept, reacceptAsk,reacceptNo, reacceptYes, dn, dnBad, dnHint, devRenameStart, devRenameCancel, devRenameSave, removedBlock, acctRowLine, joined, curKnown, openAcctInfo, vp, peerStrip, onRemoteStarted, onRemoteEnded, openPeerSheet, closePeerSheet, choosePeer, openMethodSheet, closeMethodSheet, confirmKnown, methodPickInstead, scanPeer, peerSheetTitle, peerSheetBody, fs, FP_SHOW_TEXT, fpShowStart, fpShowRetry, fpShowEnd, fpShowScan,
       usageAccount, usageSheetView, usageMenuShown, openUsage, closeUsage, pickUsage, sinceUsage, usageSinceApi, usageBar, setUsageBar, USAGE_TEXT, urlsSheetView, openUrls, closeUrls, pickUrlsRow, URLS_TEXT, avOf, avById, meAv, chatFriend, chatEmptyText, chatPlate, chatPaneEl, onPhotoViewer, headTerm, toggleHeadTerm, headWake, chatOffline, lineChat, offlineOpen, toggleOffline, closeOffline, chatLog, opsItems, opsRows, opsView, opsAcp, opsAcpNote, opsAcpReading, opsAcpCanRetry, opsAcpRetryLabel, reloadOpsAcp, ops, opsText, opsTitle, opsModels, opsModelNote, opsIsPi, opsPiNote, opsPiChoices, opsBanner, openOps, pickOp, submitOp, retryInfo, OP_PROGRESS_TEXT, holdRun, releaseRun, setArchived, photoApi, emo, groupHeading, statusNote,
       GUIDE_TEXT, guideNode, guideOn, guideReshow, guideRowList, guideHintView, setGuideHidden, guideAct, guideSite,
       setupSt, setupAsk, setupNo, setupYes, setupClose, SETUP_TEXT, reloginDrawer, acctAuth, acctCurLost, loginSt, loginAsk, loginNo, loginYes, loginClose, LOGIN_TEXT, LOGIN_VENDORS, acctSw, setAcctTab, acctCanSwitchTo, acctSwitchTargets: (vendor, a) => acctSwitchTargetsOf(acctDevs.value, vendor, a, info.node), acctDevRows, acctCloudSlot, claimFlow, openClaim, openPartners, acctLoginTargets, acctLoginPress, acctLoginLostOf, acctLoginNotices, acctReloginPress, LOGIN_LOST_TEXT, acctDevPress, acctRowResult, usedOnText, ROSTER_TEXT, acctMy, acctDevs, acctCanRemove, acctCanShowBack, acctDrag, acctShowBack, acctAskRemove, acctRemoveText, acctRemoveNow, acctRestore, acctBackToList, gripDown, gripMove, gripUp, gripCancel, gripKey, acctMove, DEVICE_TEXT, acctCur, acctRep, ACCT_TEXT, acctTitle, acctHead, acctKeys, openAcct, acctBackToPick,PLAN_UNKNOWN, INCOMPLETE_LABEL, INCOMPLETE_REASON, LOGIN_FAILED_LABEL, CURRENT_LABEL, CURRENT_FAILED_ARIA,
@@ -377,6 +377,7 @@ app.component('AsnAccountAction', AsnAccountAction)
 app.component('AsnDeviceDetail', AsnDeviceDetail)
 app.component('AsnDeviceReplace', AsnDeviceReplace)
 app.component('AsnPeerBlocked', AsnPeerBlocked)
+app.component('AsnPeerForgotten', AsnPeerForgotten)
 app.component('AsnPeerFingerprint', AsnPeerFingerprint)
 app.component('AsnPeerVerify', AsnPeerVerify)
 app.component('AsnReleaseLog', AsnReleaseLog)

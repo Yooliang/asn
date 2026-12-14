@@ -178,7 +178,7 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
                         let _ = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": "rejected" }))).await;
                         continue;
                     }
-                    let who = host.who_label(&known, &a.session.d_node, &a.from_name, &a.from_pub, tofu_a);
+                    let who = host.who_label(trusted, &a.session.d_node, &a.from_name, &a.from_pub, tofu_a);
                     let mobile = a.mobile;
                     let view_stream::Accepted { session, t_eph, t_sig, key: session_key, .. } = a;
                     let (h, w) = (host.clone(), session.window.clone());

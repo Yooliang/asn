@@ -123,7 +123,7 @@ import {
 import { listScreen } from './list-screen.mjs'
 import {
   addLaunchCwd, addSuggestedCwd, cliStatus, cliStatusBusy, cliTools, closeLaunchNotice,
-  forgetKnown, known, launchCwdMsg, launchMsg, launchNotice, launchPrefs, loadPiSetup, openLaunchLogFolder, piSetup,
+  forgetKnown, restoreKnown, known, launchCwdMsg,launchMsg, launchNotice, launchPrefs, loadPiSetup, openLaunchLogFolder, piSetup,
   refreshCliStatus, refreshCliTools, remotePiModelsFor, removeLaunchCwd, renameDevice, replaceFlow,
   listSeen, replacePace, replaceSt, runPiSetup, saveLaunchPrefs, setKnownLoginOk, showLaunchNotice, stopBeingViewed,
   toolInstall, uiLogMsg
@@ -365,6 +365,7 @@ const app = createApp({
         case 'guard-resume': await resumeGuard(); break
         case 'bridge-launch': await setBridgeRemoteLaunch(value === true); break
         case 'known-forget': if (value) await forgetKnown(value); break
+        case 'known-restore': if (value) await restoreKnown(value); break
         case 'device-rename': if (value?.node) await renameDevice(value.node, value.name); break
         case 'device-rename-clear': known.renameError = ''; break
         case 'replace-pick': if (value?.node && value?.old) replaceFlow.choose(String(value.node), String(value.old)); break
