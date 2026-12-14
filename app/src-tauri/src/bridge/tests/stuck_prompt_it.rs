@@ -3,7 +3,7 @@ use super::*;
 use crate::launch::stuck_prompt::{StuckPrompt, PARTNER_TEXT};
 
 fn prompt() -> StuckPrompt {
-    StuckPrompt { name: "T-乙".into(), excerpt: " Do you want to proceed?\n ❯ 1. Yes\n   2. No".into(), partner: None }
+    StuckPrompt { name: "T-乙".into(), excerpt: " Do you want to proceed?\n ❯ 1. Yes\n   2. No".into(), partner: None, switch_model: false }
 }
 
 const WHO: &str = "p_aabbccddeeff00112233";

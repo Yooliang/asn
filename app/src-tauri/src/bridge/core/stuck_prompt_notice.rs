@@ -6,7 +6,7 @@
 //! 兩份各自記有沒有送成：一份失敗只重試那一份，隔一分鐘再試，過一小時放棄；失敗原因只進 log。
 use super::super::login_alert::login_window_text;
 use super::*;
-use crate::launch::stuck_prompt::{StuckPrompt, PARTNER_TEXT};
+use crate::launch::stuck_prompt::{StuckPrompt, PARTNER_SWITCH_TEXT, PARTNER_TEXT};
 
 const RETRY_MS: u64 = 60_000;
 /// 排了這麼久還沒送成就放棄（太晚的通知只會讓人困惑）
@@ -121,9 +121,9 @@ impl Core {
         }
     }
 
-    /// 給那個夥伴本人（寄進它自己的視窗）
     async fn stuck_notice_partner(&self, p: &StuckPrompt) -> bool {
-        let body = json!({ "to_node": self.cfg.node, "to_agent": p.name, "body": PARTNER_TEXT, "from_agent": self.cfg.mailbox_name, "expects_reply": false });
+        let text = if p.switch_model { PARTNER_SWITCH_TEXT } else { PARTNER_TEXT };
+        let body = json!({ "to_node": self.cfg.node, "to_agent": p.name, "body": text, "from_agent": self.cfg.mailbox_name, "expects_reply": false });
         match self.relay.api("send", Some(body)).await {
             Ok(_) => {
                 self.log.line(&format!("stuck-prompt partner window={} sent", p.name));

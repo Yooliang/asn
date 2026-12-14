@@ -1,10 +1,10 @@
-//! 保底通知（#2256）：夥伴視窗的畫面停在「Do you want to proceed?」加編號選項，超過 5 分鐘沒變，
+//! 保底通知（#2256）：夥伴視窗的畫面停在「Do you want to proceed?」或「Switch model?」加編號選項，超過 5 分鐘沒變，
 //! 就算 `claude_screen` 沒認成完整的權限框（或認成了但沒送出手機確認），也要通知。不能出現「認不出就安靜」。
 //!
 //! 這裡只有判斷與擷取，不碰畫面、不連後台：背景讀畫面（term.rs）把畫面文字餵進 [`StuckWatch::observe`]，
 //! 要通知的放進佇列，收發室（bridge/core/stuck_prompt_notice.rs）取走後寄兩份：給擁有者、給那個夥伴本人。
 //!
-//! 「畫面沒變」比對的是擷取出來的那一段（Do you want to proceed? 附近），不是整個畫面：
+//! 「畫面沒變」比對的是擷取出來的那一段（提示字樣附近），不是整個畫面：
 //! 整個畫面可能有計時器、旋轉的字樣一直在變，會讓卡了五個小時的框永遠湊不滿五分鐘。
 //! 比對行首（去掉框線與 ⎿ 之後的開頭），● 開頭的 AI 回覆、使用者打的字不算（開發紀律 三之 6）。
 use crate::bridge::alert_key::AlertKey;
@@ -27,6 +27,8 @@ const MIN_OPTIONS: usize = 2;
 /// 提示字樣之後最多往下看幾行找編號選項
 const OPTION_WINDOW: usize = 8;
 const PROCEED: &str = "Do you want to proceed?";
+const SWITCH_MODEL: &str = "Switch model?";
+const PROMPTS: [&str; 2] = [PROCEED, SWITCH_MODEL];
 const REDACTED: &str = "（這一行可能含密碼或憑證，已省略）";
 /// 含這些字（不分大小寫）的行整行省略
 const SECRET_WORDS: [&str; 13] = ["password", "passwd", "secret", "token", "api_key", "apikey", "authorization", "bearer ", "sk-", "-----begin", "ghp_", "gho_", "github_pat_"];
@@ -38,16 +40,20 @@ const SECRET_ENV_PARTS: [&str; 8] = ["KEY", "TOKEN", "SECRET", "PASS", "PWD", "C
 /// 連續這麼長的 hex 或 base64／base64url 字串，視為金鑰
 const LONG_RUN: usize = 32;
 
-/// 寄給那個夥伴本人的話（主代理不知道自己的子代理卡在確認框，因為確認框只顯示在終端上給人按）
 pub(crate) const PARTNER_TEXT: &str = "你的視窗卡在確認框超過 5 分鐘，可能是子代理在等權限；可以停掉它，換只用編輯工具的方式重做。";
+pub(crate) const PARTNER_SWITCH_TEXT: &str = "你的視窗卡在切換模型的確認框超過 5 分鐘，等本人回答要不要切換；ASN 不會代替本人按。";
 
-/// 一次該通知的卡住
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct StuckPrompt {
     pub name: String,
     pub excerpt: String,
-    /// 是哪一位（認不出是 None）：通知帶著它，畫面才跳得回那位的對話
     pub partner: Option<PartnerId>,
+    pub switch_model: bool,
+}
+
+fn prompt_kind(line: &str) -> Option<bool> {
+    let head = line_head(line);
+    PROMPTS.iter().find(|p| head.starts_with(**p)).map(|p| *p == SWITCH_MODEL)
 }
 
 /// 去掉行首的框線、⎿、游標，剩下的開頭
@@ -140,21 +146,16 @@ fn shorten(line: &str) -> String {
     line.to_string()
 }
 
-/// 畫面上「Do you want to proceed?」加編號選項附近的那一段（最多 15 行、600 字），去掉控制字元；
-/// 沒有提示字樣、或提示字樣後面沒有編號選項（一般對話裡夾一句）回 None
 pub(crate) fn excerpt_of(screen: &str) -> Option<String> {
-    analyze(screen).map(|(e, _)| e)
+    analyze(screen).map(|(e, _, _)| e)
 }
 
-/// （擷取的那一段, 比對「有沒有變」用的內容）。比對只看框本身：從最近的實線（框的頂端）到選項為止，
-/// 框上面的旋轉字樣、計時器不算；找不到實線就用擷取的那一段
-fn analyze(screen: &str) -> Option<(String, String)> {
+fn analyze(screen: &str) -> Option<(String, String, bool)> {
     let lines: Vec<&str> = screen.lines().collect();
-    // 取最後一個（畫面最底下的才是現在的框）
-    let idx = lines.iter().rposition(|l| line_head(l).starts_with(PROCEED))?;
+    let idx = lines.iter().rposition(|l| prompt_kind(l).is_some())?;
+    let switch_model = prompt_kind(lines[idx])?;
     let below = &lines[idx + 1..];
     let options = below.iter().take(OPTION_WINDOW).filter(|l| is_option_line(l)).count();
-    // 真的確認框，選項上一定有 ❯ 游標；AI 回覆裡縮排寫的編號清單沒有（#2264 一審 3）
     if options < MIN_OPTIONS || !below.iter().take(OPTION_WINDOW).any(|l| has_cursor(l)) {
         return None;
     }
@@ -166,7 +167,7 @@ fn analyze(screen: &str) -> Option<(String, String)> {
     for l in &lines[start..end] {
         let clean = super::claude_screen::strip_unsafe(l);
         let clean = clean.trim_end();
-        let structural = line_head(clean).starts_with(PROCEED) || is_option_line(clean);
+        let structural = prompt_kind(clean).is_some() || is_option_line(clean);
         let secret = is_secret_line(clean);
         kept.push(if secret || (prev_secret && !structural) { REDACTED.to_string() } else { shorten(clean) });
         prev_secret = secret;
@@ -181,7 +182,7 @@ fn analyze(screen: &str) -> Option<(String, String)> {
     let text: String = kept.join("\n").chars().take(EXCERPT_MAX_CHARS).collect();
     let top = lines[..idx].iter().rposition(|l| l.trim_start().starts_with("──")).filter(|t| *t >= start);
     let basis = lines[top.unwrap_or(start)..end].iter().map(|l| super::claude_screen::strip_unsafe(l).trim_end().to_string()).collect::<Vec<_>>().join("\n");
-    Some((text, super::claude_screen::without_countdown(&basis)))
+    Some((text, super::claude_screen::without_countdown(&basis), switch_model))
 }
 
 struct Track {
@@ -280,7 +281,7 @@ impl StuckWatch {
     /// `shown`＝畫面與通知上顯示的夥伴名，只顯示、不認人（認人靠 `partner`、`session_id`）
     pub(crate) fn observe_session(&mut self, shown: &DisplayName, partner: Option<&PartnerId>, session_id: Option<&str>, screen: Option<&str>, now: u64) -> Option<StuckPrompt> {
         let key = key_for(partner, session_id)?;
-        let Some((excerpt, basis)) = screen.and_then(analyze) else {
+        let Some((excerpt, basis, switch_model)) = screen.and_then(analyze) else {
             // 框消失（或畫面沒有提示字樣）：重新算
             self.tracks.remove(&key);
             return None;
@@ -301,7 +302,7 @@ impl StuckWatch {
         self.sent.retain(|_, s| now.saturating_sub(s.at) < COOLDOWN_MS);
         self.sent.insert(key, Sent { hash, at: now, window: shown.to_string() });
         self.dirty = true;
-        Some(StuckPrompt { name: shown.to_string(), excerpt, partner: partner.cloned() })
+        Some(StuckPrompt { name: shown.to_string(), excerpt, partner: partner.cloned(), switch_model })
     }
 
     /// 同 [`Self::tick_session`]，沒有對話編號（只留給測試）
@@ -385,9 +386,20 @@ mod tests {
     }
 
     #[test]
+    fn 切換模型框_滿五分鐘通知_標明是切換模型() {
+        let screen = "● 好的\n──────\n Switch model?\n   Your next message will be slower and use more tokens.\n ❯ 1. Yes, switch to Sonnet\n   2. No, go back\n";
+        let mut w = StuckWatch::default();
+        assert_eq!(watch_once(&mut w, screen, T), None, "剛出現");
+        let p = watch_once(&mut w, screen, T + STUCK_AFTER_MS).expect("滿五分鐘");
+        assert!(p.switch_model);
+        assert!(p.excerpt.contains("Switch model?") && p.excerpt.contains("1. Yes, switch to Sonnet") && p.excerpt.contains("2. No, go back"));
+        assert!(PARTNER_SWITCH_TEXT.contains("切換模型") && PARTNER_SWITCH_TEXT.contains("不會代替本人按"));
+    }
+
+    #[test]
     fn 沒有提示字樣_或沒有編號選項_不通知() {
         let mut w = StuckWatch::default();
-        for s in ["", "隨便一段畫面\n❯ 1. Yes\n  2. No", "我問你：Do you want to proceed?\n好", "Do you want to proceed?\n(沒有選項)", "Do you want to proceed?\n 1. 只有一條"] {
+        for s in ["", "隨便一段畫面\n❯ 1. Yes\n  2. No", "我問你：Do you want to proceed?\n好", "Do you want to proceed?\n(沒有選項)", "Do you want to proceed?\n 1. 只有一條", "Switch model?\n(沒有選項)", "● Switch model?\n  1. 好\n  2. 不好", "我問你：Switch model?\n❯ 1. Yes\n  2. No"] {
             watch_once(&mut w, s, T);
             assert_eq!(watch_once(&mut w, s, T + 10 * STUCK_AFTER_MS), None, "{s}");
         }
@@ -702,7 +714,7 @@ mod tests {
     fn 佇列放進去取走一次() {
         let _g = QUEUE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let _ = take_pending();
-        push_pending(StuckPrompt { name: "甲".into(), excerpt: "x".into(), partner: None });
+        push_pending(StuckPrompt { name: "甲".into(), excerpt: "x".into(), partner: None, switch_model: false });
         assert_eq!(take_pending().len(), 1);
         assert!(take_pending().is_empty());
     }
