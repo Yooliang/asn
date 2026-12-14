@@ -95,7 +95,12 @@ fn _4216_切模型等逾時_之後本人才按確認改了預設_外掛一回報
 fn _4216_外掛說本人沒有切換_不動預設模型_說無法確認才還原() {
     let r = rig(Opt::default());
     let file = settings(&r);
-    for (detail, restored) in [("（橋已放棄等待）沒有切換模型：Kept model as Sonnet", false), ("（橋已放棄等待）無法確認有沒有切換模型", true)] {
+    for (detail, restored) in [
+        ("（橋已放棄等待）沒有切換模型：Kept model as Sonnet", false),
+        ("（橋已放棄等待）沒有切換模型（目前還是 claude-sonnet-5-5）", false),
+        ("（橋已放棄等待）無法確認有沒有切換模型", true),
+        ("沒有切換模型：Claude 回覆裡剛好有無法確認這幾個字", true),
+    ] {
         std::fs::write(&file, json!({ "model": "sonnet" }).to_string()).unwrap();
         r.status_file(SID, json!({ "sessionId": SID, "at": NOW, "state": "idle" }));
         let kept = kept_of(&r, &file);
