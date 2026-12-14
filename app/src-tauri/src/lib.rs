@@ -80,6 +80,7 @@ mod fp_show;
 #[path = "shell/boottime.rs"] #[cfg(any(target_os = "android", feature = "gui", test))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod boottime;
+#[path = "device/key_bind.rs"] mod key_bind;
 #[path = "device/known_pick.rs"] #[cfg(any(target_os = "android", feature = "gui", test))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod known_pick;
