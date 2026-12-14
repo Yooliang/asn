@@ -116,7 +116,12 @@ pub(super) fn invite_pending(inbox: State<'_, InviteInbox>) -> Option<String> {
     inbox.0.lock().ok().and_then(|mut g| g.take())
 }
 
-/// 收到邀請連結：記下來並通知畫面（畫面沒載入也不會漏）。把名單視窗叫到前面
+#[cfg(feature = "gui")]
+#[tauri::command]
+pub(super) fn invite_peek(inbox: State<'_, InviteInbox>) -> Option<String> {
+    inbox.0.lock().ok().and_then(|g| g.clone())
+}
+
 #[cfg(feature = "gui")]
 pub(super) fn deliver_invite(app: &tauri::AppHandle, link: invite_link::InviteLink) {
     use tauri::{Emitter, Manager};
