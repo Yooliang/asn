@@ -53,10 +53,9 @@ export const parseShotArgs = argv => {
 // ---------- 情境挑選 ----------
 export const scenarioWidth = s => s.width ?? (s.page.startsWith('pages/m/m.html') ? 412 : 1100)
 export const scenarioSkin = s => s.state?.skin ?? 'aero'
-// 設定頁基準情境（#1763 T3）自成一組：不然它們都落在「電腦 900 aero」之類的大組裡，--limit 60 輪流各取時永遠輪不到
 export const scenarioGroup = s => `${s.page.split('?')[0]}|${scenarioWidth(s)}|${scenarioSkin(s)}${s.probe?.setPage ? '|設定頁' : ''}`
 export const UNSTABLE_SCENARIOS = {}
-export const pageOf = s => s.page.split('?')[0].split('/')[1] ?? ''   // pages/m/m.html -> m
+export const pageOf = s => s.page.split('?')[0].split('/')[1] ?? ''
 export const shotScenarios = (all, only = [], { includeUnstable = false, page = '' } = {}) => all.filter(s => s.shot && (!page || pageOf(s) === page) && (includeUnstable || !(s.name in UNSTABLE_SCENARIOS)) && (!only.length || only.some(f => s.name.includes(f))))
 export const sampleScenarios = (list, n, must = []) => {
   if (!n || n >= list.length) return list
