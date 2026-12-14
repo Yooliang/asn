@@ -280,10 +280,10 @@ test('#3186 i-3 窄版沒有金鑰在畫面上：離開內頁、換層都直接�
 test('#3186 i-3 接線：點大分頁、滑動、開對話、通知頁的離開都走同一個 narrowFourth.leave，沒有繞過的出口', () => {
   const voice = read('../../ui/pages/list/use-devices-voice.mjs')
   assert.equal(voice.match(/narrowFourth\.leave\(/g).length, 2, '點分頁（滑動也走它）與換分頁各一處')
-  assert.match(read('../../ui/pages/list/core-roster.mjs'), /narrowFourth\.leave\(\{ run: narrowBack\.enter \}\)/)
+  assert.match(read('../../ui/pages/list/core-roster.mjs'), /narrowFourth\.leave\(\{ run: narrowBack\.enter, returning: true \}\)/)
   assert.match(read('../../ui/lib/roster/narrow-goto.mjs'), /fourth\.leave\(\{ run: drop \}\)/)
   const fourth = read('../../ui/lib/roster/narrow-fourth.mjs')
-  assert.match(fourth, /return \{ open, resume, back, close, leave, pushLayer,/, '對外的 leave、pushLayer 是有守門的那一個')
+  assert.match(fourth, /return \{ open, resume, comeBack, forget, back, close, leave, pushLayer,/, '對外的 leave、pushLayer 是有守門的那一個')
   assert.ok(!/return \{[^}]*leaveNow/.test(fourth), '沒有把不守門的版本交出去')
 })
 
