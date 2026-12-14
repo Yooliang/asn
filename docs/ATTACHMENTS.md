@@ -134,7 +134,7 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
 ## 部署順序（負責的 session 自行判斷）
 
 1. 套用 migration `20261020000500_attachments.sql`（做法見 `BACKEND.md`，不用 `db push`）。
-2. 部署函式 `relay`（`npx supabase functions deploy relay --project-ref etccgmkrosbzpltudlgt`）。
+2. 部署函式 `relay`（`node release/backend_deploy.mjs fn`，見 `BACKEND.md`）。
 3. 冒煙：用假金鑰呼叫 `?action=attach_url&id=00000000-0000-0000-0000-000000000000` 應回 401。
 4. 發新版 ASN。
 5. 選用：排每日 `attach_sweep`（例如 owner 節點的排程工作呼叫一次）。
