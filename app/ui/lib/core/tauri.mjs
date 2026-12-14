@@ -215,6 +215,8 @@ export const cloudApi = {
   approve: (code, name, nodeId) => invoke('cloud_agent_approve', { code, name, nodeId: nodeId || null }),   // 核准無畫面主機的短碼 → { id, name }（金鑰不經過這裡）
   peek: code => invoke('cloud_agent_peek', { code }),
   claim: (code, label, bind) => invoke('cloud_agent_claim', { code, label: label || '', vendor: bind?.vendor || null, account: bind?.account || null }),
+  channels: node => invoke('cloud_channel_list', { node }),
+  invite: (node, channel, label) => invoke('cloud_channel_invite', { node, channel, label }),
 }
 // 存檔寫入改在背景執行緒跑之後（todo-next-191），兩支同時送出時後端不保證照順序寫完：同一個存檔名一支寫完才送下一支，
 // 內容在呼叫當下就轉成文字（之後改了資料不影響這一次）。前一支失敗不擋後一支
@@ -446,14 +448,13 @@ export const settingsApi = {
   guardGet: () => invoke('guard_get'),
   guardSet: on => invoke('guard_set', { on }),
   guardResume: () => invoke('guard_resume'),
-  askpassHelperInfo: () => invoke('askpass_helper_info'),
 }
 // 內建收發室橋的設定（狀態以 Rust 端為準）：每個設定都回新的狀態
 export const bridgeApi = {
   status: () => invoke('bridge_status'),
   setRemoteLaunch: on => invoke('bridge_set_remote_launch', { on }),
   setAutoResume: on => invoke('bridge_set_auto_resume', { on }),
-  setCompactHandoff: (on, n) => invoke('bridge_set_compact_handoff', { on, n }),
+  setCompactHandoff: (on, n, quotaPct) => invoke('bridge_set_compact_handoff', { on, n, quotaPct }),
   setTermServer: on => invoke('bridge_set_term_server', { on }),
   retryRoster: () => invoke('bridge_retry_roster'),   // 主畫面橫幅「名單傳不上去」的重試：橋馬上重傳一次名單，回傳新的狀態（#2504）
   retrySysAlert: () => invoke('bridge_retry_sys_alert'),   // 主畫面橫幅「系統告警寄不出去」的重試：橋馬上把寄不出去的告警再寄一次，回傳新的狀態（#2440）
@@ -463,7 +464,6 @@ export const bridgeApi = {
   retryTermFetch: () => invoke('bridge_retry_term_fetch'),
   setPermPhone: on => invoke('bridge_set_perm_phone', { on }),
   setMobileView: on => invoke('bridge_set_mobile_view', { on }),
-  setRemoteInput: on => invoke('bridge_set_remote_input', { on }),
   setScreenWatch: on => invoke('bridge_set_screen_watch', { on }),
   setUnaddressedTo: name => invoke('bridge_set_unaddressed_to', { name }),
   takeover: () => invoke('bridge_takeover', { confirmed: true }),

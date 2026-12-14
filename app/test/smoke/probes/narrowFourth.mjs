@@ -75,9 +75,9 @@ export const narrowFourthProbeSource = () => `(async () => {
   if (depth() !== 0 || !(history.state && history.state.asnNarrow === 'narrow-chat')) return { ok: false, why: '進對話後記錄上應是對話那一筆、不剩內頁的記錄（state ' + JSON.stringify(history.state) + '）' };
   backBtn().click();
   if (!await until(() => listShown(list()) && !shown(backBtn()))) return { ok: false, why: '進對話後按「‹ 名單」沒有回到名單' };
-  if (slotText() !== '個人') return { ok: false, why: '回名單後第 4 格應還留著內頁的標題「個人」，實際「' + slotText() + '」' };
-  if (host() || depth() !== 0) return { ok: false, why: '進過對話又回名單後，內頁不該又冒出來、記錄上也不該剩內頁那一筆（內頁位置 ' + !!host() + '，depth ' + depth() + '）' };
-  if (onKey() === 'notice') return { ok: false, why: '回名單後不該亮第 4 格（內頁沒有在看）' };
+  if (!await until(() => shown(host()) && depth() === 1)) return { ok: false, why: '從內頁進對話再按「‹ 名單」，應回到剛才的內頁並把記錄推回去（內頁位置 ' + !!host() + '，depth ' + depth() + '）' };
+  if (slotText() !== '個人') return { ok: false, why: '回到內頁後第 4 格應寫內頁標題「個人」，實際「' + slotText() + '」' };
+  if (onKey() !== 'notice') return { ok: false, why: '回到內頁後應亮第 4 格（內頁在看）' };
   ${OK_CATCH_END_JS}`
 
 export default {

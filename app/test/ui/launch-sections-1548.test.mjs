@@ -10,13 +10,13 @@ const panel = rd('ui/lib/settings/settings-panel.mjs')
 const launch = panel.slice(panel.indexOf(`<template v-if="catKey === 'launch'">`), panel.indexOf(`<template v-if="catKey === 'usage'">`))
 const pos = s => { const i = launch.indexOf(s); assert.ok(i > 0, `啟動設定頁找不到：${s}`); return i }
 
-test('#1548 啟動設定頁分成三區，順序是已安裝的工具、安全限制、進階', () => {
-  const order = ['<h3 class="sec-h">已安裝的工具</h3>', '<h3 class="sec-h">安全限制</h3>', '<summary>進階</summary>'].map(pos)
-  assert.deepEqual(order, [...order].sort((a, b) => a - b), '三個標題要照順序')
+test('#1548 啟動設定頁分成兩區，順序是已安裝的工具、安全限制（#3821 拿掉最下面的進階）', () => {
+  const order = ['<h3 class="sec-h">已安裝的工具</h3>', '<h3 class="sec-h">安全限制</h3>'].map(pos)
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), '兩個標題要照順序')
 })
 
-test('#1548 各欄位歸對區：CLI 清單在工具、白名單與上限在安全限制、密碼小幫手在進階裡；Claude 外掛與 pi 互通在「進階設定」那一家', () => {
-  const [tools, safe, adv] = ['已安裝的工具</h3>', '安全限制</h3>', '<summary>進階'].map(pos)
+test('#1548 各欄位歸對區：CLI 清單在工具、白名單與上限在安全限制、最下面不再有「進階」（#3821）；Claude 外掛與 pi 互通在「進階設定」那一家', () => {
+  const [tools, safe] = ['已安裝的工具</h3>', '安全限制</h3>'].map(pos)
   const within = (needle, lo, hi) => { const i = pos(needle); assert.ok(i > lo && i < hi, `${needle} 不在該區`) }
   within('class="launch-tools"', tools, safe)
   // #2923：這兩塊搬走了，啟動設定裡不能留一份
@@ -24,10 +24,9 @@ test('#1548 各欄位歸對區：CLI 清單在工具、白名單與上限在安�
   const slot = name => { const from = panel.indexOf(`<template #${name}>`); return panel.slice(from, panel.indexOf('</template>', from)) }
   assert.ok(slot('claude').includes('aria-label="Claude 外掛"'), 'Claude 外掛在 Claude 頁')
   assert.ok(slot('pi').includes('aria-label="pi 與 ASN 互通"'), 'pi 互通在 pi 頁')
-  within('可以開新夥伴的資料夾', safe, adv)
-  within('id="set-note-launch-max"', safe, adv)
-  within('aria-label="密碼小幫手"', adv, launch.length)
-  assert.match(launch, /<details class="set-adv"/, '進階是可折疊的')
+  within('可以開新夥伴的資料夾', safe, launch.length)
+  within('id="set-note-launch-max"', safe, launch.length)
+  for (const gone of ['<summary>進階', 'class="set-adv"', '密碼小幫手']) assert.equal(launch.includes(gone), false, gone)
 })
 
 test('#1548 清單樣式：名稱與版本分欄（launch-tools 有 css、名稱欄有固定寬度），窄版按鈕靠右', () => {
@@ -45,4 +44,21 @@ test('#1548 說明文字只寫使用者能動手的話：不出現解釋系統�
   assert.ok(LAUNCH_MAX_NOTE.includes('自己在這台電腦上開不受限制'), '要寫明自己開不受限')
   assert.match(launch, /別的設備一小時最多替這台開/)   // 欄位文字寫明只限制別的設備
   assert.doesNotMatch(launch, /class="launch-note"/)
+})
+
+test('#3980 窄版「有新版」不被擠成直排：整段不拆字、放不下整段換行，工具名版本登入也不拆', () => {
+  const css = styleCss()
+  const rule = sel => {
+    const m = css.match(new RegExp(`\\.launch-tools \\.${sel}\\{([^}]*)\\}`))
+    assert.ok(m, `找不到 .launch-tools .${sel}`)
+    return m[1]
+  }
+  const latest = rule('launch-latest')
+  assert.match(latest, /white-space:nowrap/, '有新版整段不拆字')
+  assert.match(latest, /min-width:max-content/, '放不下時整段換行，不被壓成一字寬')
+  assert.doesNotMatch(latest, /min-width:0/, '不能再允許壓到比文字窄')
+  for (const sel of ['launch-name', 'launch-ver', 'launch-login']) {
+    assert.match(rule(sel), /white-space:nowrap/, `${sel} 不拆字`)
+  }
+  assert.match(css, /\.launch-tools li\{[^}]*flex-wrap:wrap/, '一列放不下要換行')
 })

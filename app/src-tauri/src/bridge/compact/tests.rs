@@ -17,7 +17,7 @@ fn ok_quota() -> Quota {
     Quota::Known { five: 62.0, week: 55.0 }
 }
 fn run(t: &mut Tracker, wins: &[Win], enabled: bool, n: u32, q: &Quota, manual: &[String]) -> Vec<Act> {
-    t.step(&Input { wins, enabled, n, quota: q, manual, now: T0 })
+    t.step(&Input { wins, enabled, n, quota_used_pct: 80, quota: q, manual, now: T0 })
 }
 pub(super) fn handovers(a: &[Act]) -> usize {
     a.iter().filter(|x| matches!(x, Act::Handover { .. })).count()
@@ -118,12 +118,24 @@ fn 有設自訂設定資料夾一律當讀不到() {
 }
 
 #[test]
-fn 門檻是兩個窗都剩二十以上() {
-    assert_eq!(judge(true, &Quota::Known { five: 20.0, week: 20.0 }), Ok(Some(20)));
-    assert_eq!(judge(true, &Quota::Known { five: 19.9, week: 80.0 }), Err(Why::Quota { which: "5 小時", pct: 19 }));
-    assert_eq!(judge(true, &Quota::Known { five: 80.0, week: 8.0 }), Err(Why::Quota { which: "每週", pct: 8 }));
-    assert_eq!(judge(true, &Quota::Unknown), Err(Why::Unknown));
-    assert_eq!(judge(false, &ok_quota()), Err(Why::Off), "設定沒勾就只提醒，不看額度");
+fn 門檻照設定_用到八十以前兩個窗都要剩二十以上() {
+    assert_eq!(judge(true, &Quota::Known { five: 20.0, week: 20.0 }, 80), Ok(Some(20)));
+    assert_eq!(judge(true, &Quota::Known { five: 19.9, week: 80.0 }, 80), Err(Why::Quota { which: "5 小時", pct: 19, limit: 80 }));
+    assert_eq!(judge(true, &Quota::Known { five: 80.0, week: 8.0 }, 80), Err(Why::Quota { which: "每週", pct: 8, limit: 80 }));
+    assert_eq!(judge(true, &Quota::Unknown, 80), Err(Why::Unknown));
+    assert_eq!(judge(false, &ok_quota(), 80), Err(Why::Off), "設定沒勾就只提醒，不看額度");
+}
+
+#[test]
+fn _3915_額度門檻改值後行為跟著變_用到九十八以前仍自動交接() {
+    assert_eq!(judge(true, &Quota::Known { five: 5.0, week: 5.0 }, 98), Ok(Some(5)), "剩 5%：用到 95%，98% 以前照常自動交接");
+    assert_eq!(judge(true, &Quota::Known { five: 5.0, week: 5.0 }, 80), Err(Why::Quota { which: "5 小時", pct: 5, limit: 80 }), "同一個剩餘量，門檻 80% 就只提醒");
+    assert_eq!(judge(true, &Quota::Known { five: 2.0, week: 2.0 }, 98), Ok(Some(2)), "剛好用到 98% 仍自動交接");
+    assert_eq!(judge(true, &Quota::Known { five: 1.9, week: 50.0 }, 98), Err(Why::Quota { which: "5 小時", pct: 1, limit: 98 }), "用到超過 98% 只提醒");
+    assert_eq!(judge(true, &Quota::WeeklyOnly { week: 5.0 }, 98), Ok(None), "只有每週窗也照設定");
+    assert_eq!(clamp_quota_used(None), 98, "沒存過＝擁有者要的 98%");
+    assert_eq!(clamp_quota_used(Some(100)), 99);
+    assert_eq!(clamp_quota_used(Some(10)), 50);
 }
 
 #[test]
@@ -154,7 +166,7 @@ fn 守門_額度讀不到絕不自動交接_只提醒一次() {
     let w = [win("s1", "調查員", 4)];
     let a = run(&mut t, &w, true, 3, &Quota::Unknown, &[]);
     assert_eq!(handovers(&a), 0, "讀不到額度不能自動交接");
-    assert_eq!(a, vec![Act::Mail { sid: "s1".into(), name: "調查員".into(), count: 4, kind: MailKind::Remind(Why::Unknown), n: 3 }]);
+    assert_eq!(a, vec![Act::Mail { sid: "s1".into(), name: "調查員".into(), count: 4, kind: MailKind::Remind(Why::Unknown), n: 3 }, Act::Hold { sid: "s1".into(), name: "調查員".into(), count: 4, why: Why::Unknown }]);
     let a2 = run(&mut t, &w, true, 3, &Quota::Unknown, &[]);
     assert!(a2.is_empty(), "同一個視窗不重複寄信");
     assert_eq!(t.view()["s1"].state, "remind");
@@ -175,7 +187,7 @@ fn 守門_額度不夠和設定沒勾都不自動交接() {
 fn 額度恢復後才自動交接() {
     let mut t = Tracker::default();
     let w = [win("s1", "a", 3)];
-    assert_eq!(run(&mut t, &w, true, 3, &Quota::Unknown, &[]).len(), 1);
+    assert_eq!(run(&mut t, &w, true, 3, &Quota::Unknown, &[]).iter().filter(|a| matches!(a, Act::Mail { .. })).count(), 1);
     let a = run(&mut t, &w, true, 3, &ok_quota(), &[]);
     assert_eq!(handovers(&a), 1, "恢復後自動交接");
     assert_eq!(t.view()["s1"].state, "handing");
@@ -214,7 +226,7 @@ fn 守門_狀態用_session_當鍵_同名新視窗不繼承舊視窗的請交接
     run(&mut t, &[win("new", "小悠", 0)], true, 3, &Quota::Unknown, &[]);
     assert_eq!(t.view()["new"].state, "count", "新視窗從 0 次算起，不繼承舊視窗的請交接");
     let a = run(&mut t, &[win("new", "小悠", 3)], true, 3, &Quota::Unknown, &[]);
-    assert_eq!(a.len(), 1, "新視窗自己壓縮到 N 次，照樣會提醒一次");
+    assert_eq!(a.iter().filter(|x| matches!(x, Act::Mail { .. })).count(), 1, "新視窗自己壓縮到 N 次，照樣會提醒一次");
 }
 
 #[test]
@@ -259,7 +271,7 @@ fn 手動交接認對話編號_同名的兩個視窗只交接按的那一個() {
 #[test]
 fn 信的欄位對得上後台() {
     assert_eq!(mail_fields(&MailKind::Auto { pct5: Some(62) }), ("auto", None, Some(62)));
-    assert_eq!(mail_fields(&MailKind::Remind(Why::Quota { which: "每週", pct: 8 })), ("remind_quota", Some("每週"), Some(8)));
+    assert_eq!(mail_fields(&MailKind::Remind(Why::Quota { which: "每週", pct: 8, limit: 80 })), ("remind_quota", Some("每週"), Some(8)));
     assert_eq!(mail_fields(&MailKind::Remind(Why::Unknown)).0, "remind_unknown");
     assert_eq!(mail_fields(&MailKind::Remind(Why::Off)).0, "remind_off");
     assert_eq!(mail_fields(&MailKind::Remind(Why::Failed)).0, "remind_failed", "舊橋寄的種類，後台仍認得");
@@ -281,7 +293,7 @@ fn 一輪最多自動交接一個視窗_其餘達標的留到下一輪() {
     // 只寄提醒的路不受上限影響：額度讀不到時兩個都各寄一封
     let mut t = Tracker::default();
     let a = run(&mut t, &wins, true, 3, &Quota::Unknown, &[]);
-    assert_eq!((handovers(&a), a.len()), (0, 2), "{a:?}");
+    assert_eq!((handovers(&a), a.iter().filter(|x| matches!(x, Act::Mail { .. })).count()), (0, 2), "{a:?}");
 }
 
 // ---------- #2409 第 2 步：額度資料沒有 5 小時窗，只看每週 ----------
@@ -303,9 +315,9 @@ fn 只有每週窗且資料夠新_壓縮三次就自動交接_不寄讀不到的
     assert_eq!(a, vec![Act::Handover { sid: "s1".into(), name: "a".into(), count: 3, auto: true, pct5: None, ctx_pct: None }], "{a:?}");
     assert!(!a.iter().any(|x| matches!(x, Act::Mail { .. })), "不能寄讀不到的信");
     // 門檻跟原本一樣：每週剩 20% 以上才自動交接，不夠就是額度不夠的提醒（不是讀不到）
-    assert_eq!(judge(true, &Quota::WeeklyOnly { week: 20.0 }), Ok(None));
-    assert_eq!(judge(true, &Quota::WeeklyOnly { week: 19.9 }), Err(Why::Quota { which: "每週", pct: 19 }));
-    assert_eq!(judge(false, &q), Err(Why::Off), "設定沒勾就只提醒");
+    assert_eq!(judge(true, &Quota::WeeklyOnly { week: 20.0 }, 80), Ok(None));
+    assert_eq!(judge(true, &Quota::WeeklyOnly { week: 19.9 }, 80), Err(Why::Quota { which: "每週", pct: 19, limit: 80 }));
+    assert_eq!(judge(false, &q, 80), Err(Why::Off), "設定沒勾就只提醒");
     // 交接成功後寄「已自動交接」信，沒有 5 小時剩餘就不帶
     assert!(matches!(t.finish("s1", true, T0), Some(Act::Mail { kind: MailKind::Auto { pct5: None }, .. })));
 }

@@ -222,7 +222,7 @@ export default {
   'app/src-tauri/src/shell/wins.rs': [
     { op: 'has', pat: 'const PANEL_KINDS: [&str; 3] = ["guide", "setting", "fpshow"]', why: '守門（Rust）：open_panel／close_panels 有註冊、只認兩種視窗、外框設定與截圖涵蓋', from: 'panels.test.mjs:144', lf: true },
     { op: 'has', pat: 'const DOCKABLE_PANELS: [&str; 2] = ["guide", "setting"]', why: '守門（Rust）：open_panel／close_panels 有註冊、只認兩種視窗、外框設定與截圖涵蓋', from: 'panels.test.mjs:145', lf: true },
-    { op: 'match', pat: /label == "list" \|\| label\.starts_with\("chat-"\) \|\| is_panel_label\(&label\)/, why: '守門（Rust）：open_panel／close_panels 有註冊、只認兩種視窗、外框設定與截圖涵蓋', from: 'panels.test.mjs:146', msg: '切換外框時指引、設定視窗也跟著改', lf: true },
+    { op: 'match', pat: /pub fn decorations_for\(label: &str, native: bool\) -> bool \{\s*native && \(label == "list" \|\| label\.starts_with\("chat-"\) \|\| is_panel_label\(label\)\)\s*\}[\s\S]*?pub fn set_frame\([\s\S]*?if decorations_for\(&label, true\) \{/, why: '守門（Rust）：open_panel／close_panels 有註冊、只認兩種視窗、外框設定與截圖涵蓋', from: 'panels.test.mjs:146', msg: '切換外框時指引、設定視窗也跟著改（條件在 decorations_for、set_frame 要用它）', lf: true },
     { op: 'has', pat: '.disable_drag_drop_handler()', why: '守門（Rust）：open_panel／close_panels 有註冊、只認兩種視窗、外框設定與截圖涵蓋', from: 'panels.test.mjs:148', lf: true },
     { op: 'match', pat: /if !is_current_round\(round\)/, why: '接線守門：小窗頁聽兩種事件、先要快照、取消走既有指令；Rust 端不搶焦點不進工作列、結束會關', from: 'setup-progress.test.mjs:74', lf: true },
     { op: 'notMatch', pat: /ShowWindow/, why: '不自己呼叫 Win32 顯示視窗', from: 'toast-no-activate.test.mjs:29', lf: true },

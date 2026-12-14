@@ -50,3 +50,17 @@ test('#3494 電腦的設備頁與手機的設備頁都經過 withDeviceBuddies�
   assert.match(voice, /withDeviceBuddies\(buildDeviceTree\(\{[\s\S]*?\}\), \{[^}]*\bpins: chatPins\.value\b[^}]*\}\)\)/, '電腦的設備頁沒有把聊天釘選（chatPins）傳給 withDeviceBuddies，釘選的夥伴不會排在前面')
   assert.match(voice, /\bchatPins\b[^}]*\} from '\.\/startup-prefs\.mjs'/, 'chatPins 要取自電腦存聊天釘選的那一份（startup-prefs.mjs）')
 })
+
+test('#3882 離線設備顯示最後版本、最低版本不進客戶端：在線列優先、沒回報的台不編版本', () => {
+  const rows = tree({ asn: { Q: [] }, asnLast: { Q: { version: '0.3.20', updatedAt: '2026-12-10T00:00:00Z' } }, minSupported: '0.3.18', version: '0.3.25' })
+  assert.equal(rowOf(rows, 'Q').asnVersion, '0.3.20')
+  assert.equal('minSupported' in rowOf(rows, 'Q'), false)
+  assert.equal(rowOf(rows, 'R').asnVersion, '')
+  const qRows = Object.fromEntries(rowOf(rows, 'Q').identity.rows.map(r => [r.key, r.value]))
+  assert.equal(qRows.version, '0.3.20')
+  assert.equal('minSupported' in qRows, false)
+  const phone = acctDeviceTree({ ...base, asn: { Q: [] }, asnLast: { Q: { version: '0.3.20', updatedAt: '' } }, minSupported: '0.3.18' })
+  assert.equal('minSupported' in rowOf(phone, 'Q'), false)
+  const online = tree({ asn: { Q: [{ status: 'online', version: '0.3.25' }] }, asnLast: { Q: { version: '0.3.20', updatedAt: '' } } })
+  assert.equal(rowOf(online, 'Q').asnVersion, '0.3.25')
+})

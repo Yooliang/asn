@@ -43,7 +43,7 @@ const phoneHost = ({ drag, removed, devs = DEVICES().filter(d => !d.removed) } =
         removedBlock: removed ?? { count: 0, items: [] }, acctRowLine: d => `${d.kind} · ${d.online ? '在線' : '離線中'}`,
         acctRowFp: d => (d.phone ? { kind: 'confirmed', label: '指紋已確認' } : null), acctRowBlocked: d => d.key === 'W',
         KNOWN_TEXT: { blockedTag: '已擋下', forgetNote: '忘記後下次連線要重新確認。' }, kp: { busy: false },
-        openAcctInfo: rec('open'), gripDown: rec('down'), gripMove: rec('move'), gripUp: rec('up'), gripKey: rec('key'), acctRestore: rec('restore'), forgetKnown: rec('forget'),
+        openAcctInfo: rec('open'), gripDown: rec('down'), gripMove: rec('move'), gripUp: rec('up'), gripCancel: rec('cancel'), gripKey: rec('key'), acctRestore: rec('restore'), forgetKnown: rec('forget'),
       }
     },
     template: `<div>${TAG}</div>`,
@@ -143,7 +143,7 @@ test('排序（手機）：把手按下、移動、放開、取消、上下鍵�
     assert.equal(grips.length, 3, '本機以外每列一顆把手')
     await m.trigger(grips[0], 'pointerdown'); await m.trigger(grips[0], 'pointermove'); await m.trigger(grips[0], 'pointerup'); await m.trigger(grips[0], 'pointercancel')
     await m.trigger(grips[0], 'keydown', { key: 'ArrowDown' })
-    assert.deepEqual(calls, [['down', 'W', '事件:pointerdown'], ['move', '事件:pointermove'], ['up', '事件:pointerup'], ['up', '事件:pointercancel'], ['key', 'W', '事件:keydown']])
+    assert.deepEqual(calls, [['down', 'W', '事件:pointerdown'], ['move', '事件:pointermove'], ['up', '事件:pointerup'], ['cancel', '事件:pointercancel'], ['key', 'W', '事件:keydown']])
     assert.ok(!m.find('.dv-grip') && !m.find('[draggable="true"]'), '手機不用 HTML5 拖放，也沒有上移／下移鈕')
     assert.ok(!m.container.textContent.includes('上移') && !m.container.textContent.includes('下移'))
   } finally { m.unmount() }

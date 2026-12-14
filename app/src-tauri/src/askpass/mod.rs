@@ -17,22 +17,3 @@ pub mod server;
 mod tests;
 
 pub use client::run_process;
-
-/// 設定頁「密碼小幫手」：小幫手的完整路徑與設定指令範例；執行檔不在 ASN 旁邊就是 null（不顯示）
-pub fn info() -> serde_json::Value {
-    match helper_exe() {
-        Some(p) => {
-            let plain = crate::cli::command_path(&p).trim_matches('"').to_string();
-            serde_json::json!({ "path": plain, "example": format!("setx GIT_ASKPASS \"{plain}\"") })
-        }
-        None => serde_json::Value::Null,
-    }
-}
-
-/// 小幫手執行檔：和目前執行檔同一個資料夾的 asn-askpass(.exe)；不存在回 None
-pub fn helper_exe() -> Option<std::path::PathBuf> {
-    let me = std::env::current_exe().ok()?;
-    let name = if cfg!(windows) { "asn-askpass.exe" } else { "asn-askpass" };
-    let p = me.parent()?.join(name);
-    p.is_file().then_some(p)
-}

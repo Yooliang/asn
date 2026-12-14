@@ -371,14 +371,14 @@ impl PartnerOps {
     }
 
     /// 巡檢一輪（內建收發室每個 tick 叫一次，這裡自己限速）：數次數、判斷、動手。`enabled`／`n` 是這台的設定
-    pub(crate) async fn compact_tick(self: &Arc<Self>, enabled: bool, n: u32) {
-        self.compact_patrol(enabled, n, compact::quota_now).await
+    pub(crate) async fn compact_tick(self: &Arc<Self>, enabled: bool, n: u32, quota_used_pct: u32) {
+        self.compact_patrol(enabled, n, quota_used_pct, compact::quota_now).await
     }
 
     /// 定時自動觸發的唯一入口：這台不做自動交接就整輪不巡（不叫人寫交接、不寄提醒）。手機、網頁按的「換班」走遠端待辦，不經這裡
-    pub(super) async fn compact_patrol(self: &Arc<Self>, enabled: bool, n: u32, read_quota: fn(i64) -> (compact::Quota, Option<String>)) {
+    pub(super) async fn compact_patrol(self: &Arc<Self>, enabled: bool, n: u32, quota_used_pct: u32, read_quota: fn(i64) -> (compact::Quota, Option<String>)) {
         if self.env.auto_handoff() {
-            self.compact_round(enabled, n, read_quota).await
+            self.compact_round(enabled, n, quota_used_pct, read_quota).await
         }
     }
 
@@ -390,12 +390,12 @@ impl PartnerOps {
     }
 
     /// `compact_tick` 的本體；額度怎麼讀由呼叫端給（正式用 `compact::quota_now`，測試給固定值，不讀這台機器上真的額度）
-    pub(crate) async fn compact_round(self: &Arc<Self>, enabled: bool, n: u32, read_quota: fn(i64) -> (compact::Quota, Option<String>)) {
-        self.compact_round_with(compact::take_manual(), enabled, n, read_quota).await
+    pub(crate) async fn compact_round(self: &Arc<Self>, enabled: bool, n: u32, quota_used_pct: u32, read_quota: fn(i64) -> (compact::Quota, Option<String>)) {
+        self.compact_round_with(compact::take_manual(), enabled, n, quota_used_pct, read_quota).await
     }
 
     /// `compact_round` 的本體；手動交接請求由呼叫端給（測試不經全程序共用的那一列隊伍）
-    pub(super) async fn compact_round_with(self: &Arc<Self>, asks: Vec<compact::ManualAsk>, enabled: bool, n: u32, read_quota: fn(i64) -> (compact::Quota, Option<String>)) {
+    pub(super) async fn compact_round_with(self: &Arc<Self>, asks: Vec<compact::ManualAsk>, enabled: bool, n: u32, quota_used_pct: u32, read_quota: fn(i64) -> (compact::Quota, Option<String>)) {
         let manual: Vec<String> = asks.iter().map(|(sid, _)| sid.clone()).collect();
         let now = self.env.now_ms();
         {
@@ -433,7 +433,7 @@ impl PartnerOps {
                     me.log.line(&format!("compact: 按了「交接」但找不到對話「{}」的視窗", clean(m, PARTNER_NAME_MAX)));
                 }
             }
-            let acts = st.tracker.step(&Input { wins: &wins, enabled, n, quota: &quota, manual: &manual, now });
+            let acts = st.tracker.step(&Input { wins: &wins, enabled, n, quota_used_pct, quota: &quota, manual: &manual, now });
             // 按了「交接」的：排到交接的交給 `run_handover` 答；已經在交接中的算在忙，其餘是沒有可交接的視窗
             for (sid, waiting) in asks {
                 if acts.iter().any(|a| matches!(a, Act::Handover { sid: s, auto: false, .. } if *s == sid)) {
@@ -473,6 +473,7 @@ impl PartnerOps {
                     tokio::spawn(async move { me.run_handover(sid, shown, count, auto, ctx_pct).await });
                 }
                 mail @ Act::Mail { .. } => self.send_compact_mail(&mail).await,
+                hold @ Act::Hold { .. } => self.tell_hold(&hold).await,
             }
         }
     }
@@ -554,6 +555,21 @@ impl PartnerOps {
                 *kind = compact::MailKind::Unconfirmed;
             }
             self.send_compact_mail(&mail).await;
+        }
+    }
+
+    async fn tell_hold(self: &Arc<Self>, act: &Act) {
+        let Act::Hold { sid, name, count, why } = act else { return };
+        let (me, sid, to, count, why) = (self.clone(), sid.clone(), name.clone(), *count, why.clone());
+        let sent = tokio::task::spawn_blocking(move || {
+            let path = me.partner_of_session(&sid).and_then(|p| handoff_path(&me.handoff_dir, &p.to_string(), me.env.now_ms()));
+            me.env.tell(&to, &super::handoff_ask::hold_notice_text(&why, count, path.as_deref()))
+        })
+        .await
+        .unwrap_or_else(|e| Err(format!("背景工作失敗：{e}")));
+        match sent {
+            Ok(()) => self.log.line(&format!("compact: 已告訴「{}」這次不會自動換班，請它先寫好交接", clean(&name, PARTNER_NAME_MAX))),
+            Err(e) => self.log.line(&format!("compact: 沒能告訴「{}」這次不會自動換班：{}", clean(&name, PARTNER_NAME_MAX), clean(&e, 120))),
         }
     }
 

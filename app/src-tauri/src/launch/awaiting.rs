@@ -160,7 +160,6 @@ fn real_starting(now_ms: u64) -> Vec<Awaiting> {
     }
 }
 
-/// 不經快取、現讀一次（撞名檢查用：剛開的視窗 5 秒內就要看得到，舊快取可能還是開窗前的空清單）
 fn fresh_starting() -> Vec<Awaiting> {
     #[cfg(all(term_host, not(test)))]
     {
@@ -206,9 +205,13 @@ pub(crate) fn name_taken_msg(name: &str) -> String {
 /// `id` 是畫面給的終端編號、`name` 是夥伴名，兩者都要和驗出來的那一列一致，否則拒絕
 pub(crate) fn stop_verified(os: &dyn Os, host: &dyn StopHost, partners: &[PartnerRef], all_files: &[LiveSess], id: &str, name: &str, now_ms: u64) -> Result<(), String> {
     let found = identify_all(os, partners, all_files, now_ms).into_iter().find(|a| a.partner.id == id && a.partner.name.trim() == name.trim()).ok_or_else(|| NO_LONGER_AWAITING.to_string())?;
+    stop_found(os, host, &found)
+}
+
+fn stop_found(os: &dyn Os, host: &dyn StopHost, found: &Awaiting) -> Result<(), String> {
     if found.partner.mux {
         // 驗證到停止之間對照表可能變動：停之前再核對這一列記的還是這個夥伴
-        if host.partner_row_name(&found.partner.id).as_deref().map(str::trim) != Some(name.trim()) {
+        if host.partner_row_name(&found.partner.id).as_deref().map(str::trim) != Some(found.partner.name.trim()) {
             return Err(NO_LONGER_AWAITING.into());
         }
         host.stop_partner(&found.partner.id)
@@ -226,6 +229,78 @@ pub(crate) fn stop_verified(os: &dyn Os, host: &dyn StopHost, partners: &[Partne
         }
         host.stop_gui(found.partner.gui_pid)
     }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Unmatched {
+    Closed,
+    Gone,
+    Refused(Refusal),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Refusal {
+    pub code: &'static str,
+    pub say: String,
+}
+
+impl Refusal {
+    pub(crate) fn new(code: &'static str, say: impl Into<String>) -> Refusal {
+        Refusal { code, say: say.into() }
+    }
+}
+
+pub(crate) const REFUSE_HAS_CONVERSATION: &str = "這個視窗已經進到對話（有對話紀錄），不能從這裡關，請到那台電腦處理";
+pub(crate) const REFUSE_PAIRED: &str = "這個視窗已經對上一位夥伴，不能從這裡關，請到夥伴頁處理";
+pub(crate) const REFUSE_NOT_WAITING: &str = "這個視窗現在不是「等你按確認」的狀態，這裡不動它，請到那台電腦看一下";
+pub(crate) const REFUSE_UNREADABLE: &str = "讀不到那台電腦的視窗清單，請稍後再試";
+pub(crate) const REFUSE_NO_SERVICE: &str = "那台電腦的終端服務沒有在跑，這裡關不了，請到那台電腦處理";
+
+pub(crate) struct UnmatchedProbe<'a> {
+    pub has_transcript: &'a dyn Fn(&str) -> bool,
+    pub paired: &'a dyn Fn(&str) -> bool,
+}
+
+pub(crate) fn close_unmatched(os: &dyn Os, host: &dyn StopHost, row: Option<PartnerRef>, all_files: &[LiveSess], session: &str, probe: &UnmatchedProbe) -> Unmatched {
+    let Some(row) = row else { return Unmatched::Gone };
+    if all_files.iter().any(|f| f.sid.as_deref() == Some(session)) || (probe.has_transcript)(session) {
+        return Unmatched::Refused(Refusal::new("has_conversation", REFUSE_HAS_CONVERSATION));
+    }
+    let Some(found) = identify_starting(os, std::slice::from_ref(&row), all_files).into_iter().next() else {
+        return Unmatched::Refused(Refusal::new("not_waiting", REFUSE_NOT_WAITING));
+    };
+    if (probe.paired)(session) {
+        return Unmatched::Refused(Refusal::new("paired", REFUSE_PAIRED));
+    }
+    match stop_found(os, host, &found) {
+        Ok(()) => Unmatched::Closed,
+        Err(e) => Unmatched::Refused(Refusal::new("stop_failed", e)),
+    }
+}
+
+pub(crate) fn no_service() -> Unmatched {
+    Unmatched::Refused(Refusal::new("no_service", REFUSE_NO_SERVICE))
+}
+
+pub(crate) fn close_unmatched_here(session: &str, paired: &dyn Fn(&str) -> bool) -> Unmatched {
+    #[cfg(all(term_host, desktop))]
+    {
+        close_unmatched_real(session, paired)
+    }
+    #[cfg(not(all(term_host, desktop)))]
+    {
+        let _ = (session, paired);
+        no_service()
+    }
+}
+
+#[cfg(all(term_host, desktop))]
+fn close_unmatched_real(session: &str, paired: &dyn Fn(&str) -> bool) -> Unmatched {
+    let Some(terms) = super::term::global() else { return Unmatched::Refused(Refusal::new("no_service", REFUSE_NO_SERVICE)) };
+    let Some(all_files) = stuck_resume::all_session_files() else { return Unmatched::Refused(Refusal::new("unreadable", REFUSE_UNREADABLE)) };
+    let projects = crate::claude_dirs::session_dirs().sibling("projects");
+    let has = |sid: &str| super::resume::has_transcript(projects.clone(), sid, None);
+    close_unmatched(&switch::RealOs, &*terms, terms.partner_by_session(session), &all_files, session, &UnmatchedProbe { has_transcript: &has, paired })
 }
 
 /// `term_stop` 帶了夥伴名時走這裡：現讀對照表與 session 檔，驗過才停
@@ -503,6 +578,114 @@ mod tests {
         let own = PartnerRef { mux: false, gui_pid: 600, started_ms: Some(2_000), ..row("9", "小乙") };
         let spy = Spy::default();
         stop_verified(&os, &spy, &[own], &[], "9", "小乙", NOW).unwrap();
+        assert_eq!(*spy.calls.borrow(), vec!["gui:600".to_string()]);
+    }
+
+    const SID: &str = "6f1f6f4e-3891-4a38-9c01-0000000a3891";
+
+    fn waiting_row() -> PartnerRef {
+        PartnerRef { session_id: SID.into(), ..row("7", "小乙") }
+    }
+
+    fn never(_: &str) -> bool {
+        false
+    }
+
+    fn probe<'a>(has: &'a dyn Fn(&str) -> bool, paired: &'a dyn Fn(&str) -> bool) -> UnmatchedProbe<'a> {
+        UnmatchedProbe { has_transcript: has, paired }
+    }
+
+    #[test]
+    fn _3891_沒對上號的那扇_關得掉_只經既有的停止() {
+        let spy = Spy::default();
+        let got = close_unmatched(&mux_fake(5_000), &spy, Some(waiting_row()), &[], SID, &probe(&never, &never));
+        assert_eq!(got, Unmatched::Closed);
+        assert_eq!(*spy.calls.borrow(), vec!["partner:7".to_string()], "剛開不到 30 秒也關得掉；只呼叫終端服務的 stop_partner（它會先記「自己關的」）");
+    }
+
+    #[test]
+    fn _3891_終端對照表已經沒有這一列_算已經不在了_不呼叫任何停止() {
+        let spy = Spy::default();
+        assert_eq!(close_unmatched(&mux_fake(600_000), &spy, None, &[], SID, &probe(&never, &never)), Unmatched::Gone);
+        assert!(spy.calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn _3891_有對話紀錄_拒絕且不停() {
+        let spy = Spy::default();
+        let yes = |sid: &str| sid == SID;
+        let got = close_unmatched(&mux_fake(600_000), &spy, Some(waiting_row()), &[], SID, &probe(&yes, &never));
+        assert_eq!(got, Unmatched::Refused(Refusal::new("has_conversation", REFUSE_HAS_CONVERSATION)));
+        assert!(spy.calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn _3891_有_sessions_檔_拒絕且不停_檔是真的資料夾讀出來的() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("502.json"), format!(r#"{{"pid":502,"sessionId":"{SID}","name":"小乙","cwd":"/w","status":"idle","kind":"interactive","entrypoint":"cli","updatedAt":1}}"#)).unwrap();
+        let files = stuck_resume::read_all_session_files(dir.path()).unwrap();
+        let spy = Spy::default();
+        let got = close_unmatched(&mux_fake(600_000), &spy, Some(waiting_row()), &files, SID, &probe(&never, &never));
+        assert_eq!(got, Unmatched::Refused(Refusal::new("has_conversation", REFUSE_HAS_CONVERSATION)));
+        let other = [LiveSess { sid: Some("別段對話".into()), pid: 502 }];
+        let got = close_unmatched(&mux_fake(600_000), &spy, Some(waiting_row()), &other, SID, &probe(&never, &never));
+        assert_eq!(got, Unmatched::Refused(Refusal::new("not_waiting", REFUSE_NOT_WAITING)), "程序已經有檔（對到別段對話）也不動");
+        assert!(spy.calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn _3891_目錄已經對上號_拒絕且不停() {
+        let spy = Spy::default();
+        let yes = |sid: &str| sid == SID;
+        let got = close_unmatched(&mux_fake(600_000), &spy, Some(waiting_row()), &[], SID, &probe(&never, &yes));
+        assert_eq!(got, Unmatched::Refused(Refusal::new("paired", REFUSE_PAIRED)));
+        assert!(spy.calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn _3891_不是等確認的狀態_拒絕且不停() {
+        let spy = Spy::default();
+        let mut gone = mux_fake(600_000);
+        gone.table.retain(|x| x.pid != 502);
+        assert_eq!(close_unmatched(&gone, &spy, Some(waiting_row()), &[], SID, &probe(&never, &never)), Unmatched::Refused(Refusal::new("not_waiting", REFUSE_NOT_WAITING)), "程序已經不在");
+        let mut orphan = mux_fake(600_000);
+        orphan.table[1].ppid = 1;
+        orphan.table[2].ppid = 1;
+        assert_eq!(close_unmatched(&orphan, &spy, Some(waiting_row()), &[], SID, &probe(&never, &never)), Unmatched::Refused(Refusal::new("not_waiting", REFUSE_NOT_WAITING)), "不在那一列的終端服務底下");
+        assert!(spy.calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn _3891_停止本身失敗_原因帶回去() {
+        struct Fail;
+        impl StopHost for Fail {
+            fn stop_partner(&self, _id: &str) -> Result<(), String> {
+                Err("關不掉".into())
+            }
+            fn stop_gui(&self, _gui_pid: u32) -> Result<(), String> {
+                Err("關不掉".into())
+            }
+            fn partner_session(&self, _id: &str) -> Option<String> {
+                None
+            }
+            fn partner_row_name(&self, _id: &str) -> Option<String> {
+                Some("小乙".into())
+            }
+        }
+        let got = close_unmatched(&mux_fake(600_000), &Fail, Some(waiting_row()), &[], SID, &probe(&never, &never));
+        assert_eq!(got, Unmatched::Refused(Refusal::new("stop_failed", "關不掉")));
+    }
+
+    #[test]
+    fn _3891_自己的視窗版也走同一個停止() {
+        let mut os = mux_fake(600_000);
+        os.table = vec![p(600, 1, switch::WEZ_GUI), p(601, 600, "powershell.exe"), p(602, 601, "claude.exe")];
+        os.cmd = HashMap::from([(602, "claude.exe -n 小乙".to_string())]);
+        os.started = HashMap::from([(600, 2_000), (601, NOW - 600_000), (602, NOW - 600_000)]);
+        os.wez = vec![(600, 2_000)];
+        let own = PartnerRef { mux: false, gui_pid: 600, started_ms: Some(2_000), session_id: SID.into(), ..row("9", "小乙") };
+        let spy = Spy::default();
+        assert_eq!(close_unmatched(&os, &spy, Some(own), &[], SID, &probe(&never, &never)), Unmatched::Closed);
         assert_eq!(*spy.calls.borrow(), vec!["gui:600".to_string()]);
     }
 }

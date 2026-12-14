@@ -31,7 +31,7 @@ struct FState {
     roster_fail_n: usize,
     /// roster 成功時的回應內容；None＝`{"ok":true}`（測後台回 `dropped` 用，#2498）
     roster_resp: Option<Value>,
-    fail_inbox: usize,
+    list_resp: Option<Value>, fail_inbox: usize,
     /// 已 ack 的信下次 inbox 仍回傳（模擬 ack 沒生效，測去重）
     sticky: bool,
     /// 群組：[{id,name,last_seq,mine:[{member,read_seq}],messages:[{seq,…,forMe:{視窗名:true}}]}]；forMe 的鍵「空字串」＝節點本身
@@ -41,7 +41,7 @@ struct FState {
     room_post_status: u16,
     /// 遠端開視窗：待辦佇列（launch_pending 取走）與回報結果
     launches: Vec<Value>,
-    launch_results: Vec<Value>,
+    launch_results: Vec<Value>, launch_cancels: Vec<Value>, launch_cancel_results: Vec<Value>,
     launch_pending_calls: usize,
     /// 夥伴 ID（#109）：收到的 partner_sync 請求；partner_resp 為 None＝後台沒這個動作（404）；partner_fail＝回 500
     partner_posts: Vec<Value>,
@@ -267,10 +267,9 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
             if s.room_post_status == 0 || s.room_post_status == 200 { (200, json!({"seq": 99})) } else { (s.room_post_status, json!({"error": "rate"})) }
         }
         "launch_pending" => {
-            s.launch_pending_calls += 1;
-            let l = std::mem::take(&mut s.launches);
-            (200, json!({"launches": l}))
+            s.launch_pending_calls += 1; (200, json!({"launches": std::mem::take(&mut s.launches), "cancels": std::mem::take(&mut s.launch_cancels)}))
         }
+        "launch_cancel_result" => { s.launch_cancel_results.push(body.clone()); (200, json!({"ok": true})) }
         "launch_result" => {
             s.launch_results.push(body.clone());
             (200, json!({"ok": true}))
@@ -392,7 +391,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
                 }
             }
         }
-        "partner_claim" => claim_it::answer(&mut s.claims, body), _ => (404, json!({"error": "not_found"})),
+        "partner_claim" => claim_it::answer(&mut s.claims, body), "list" if s.list_resp.is_some() => (200, s.list_resp.clone().unwrap_or_default()), _ => (404, json!({"error": "not_found"})),
     };
     drop(s);
     (code, out, action)
@@ -937,7 +936,7 @@ async fn 名單上傳_名字全部合規就不通知() {
 }
 
 #[tokio::test]
-async fn 名單上傳_連續失敗滿三分鐘通知一次_成功後重置() {
+async fn 名單上傳_連續失敗滿五分鐘通知一次_成功後重置() {
     let fr = FakeRelay::start();
     fr.st.lock().unwrap().roster_fail_n = 100;
     let work = tempfile::tempdir().unwrap();
@@ -946,23 +945,23 @@ async fn 名單上傳_連續失敗滿三分鐘通知一次_成功後重置() {
     let (mut core, log) = core_with_log(&fr, work.path(), sessions.path());
     core.refresh_roster(T0).await;
     core.refresh_roster(T0 + 60_000).await;
-    core.refresh_roster(T0 + 179_999).await;
-    assert_eq!(log.count(POST_FAIL_NOTICE), 0, "未滿三分鐘不講");
-    core.refresh_roster(T0 + 180_000).await;
-    assert_eq!(log.count(POST_FAIL_NOTICE), 1);
+    core.refresh_roster(T0 + 299_999).await;
+    assert_eq!(log.count(POST_FAIL_NOTICE), 0, "未滿五分鐘不講");
     core.refresh_roster(T0 + 300_000).await;
+    assert_eq!(log.count(POST_FAIL_NOTICE), 1);
+    core.refresh_roster(T0 + 420_000).await;
     assert_eq!(log.count(POST_FAIL_NOTICE), 1, "持續失敗不重複講");
     assert_eq!(log.count("roster post failed"), 1, "原文照舊進 log 一次");
     fr.st.lock().unwrap().roster_fail_n = 0;
-    core.refresh_roster(T0 + 400_000).await;
+    core.refresh_roster(T0 + 460_000).await;
     fr.st.lock().unwrap().roster_fail_n = 100;
     core.refresh_roster(T0 + 500_000).await;
-    core.refresh_roster(T0 + 680_000).await;
-    assert_eq!(log.count(POST_FAIL_NOTICE), 2, "成功過一次之後重新計時，再失敗滿三分鐘可再講");
+    core.refresh_roster(T0 + 800_000).await;
+    assert_eq!(log.count(POST_FAIL_NOTICE), 2, "成功過一次之後重新計時，再失敗滿五分鐘可再講");
 }
 
 #[tokio::test]
-async fn 名單上傳_畫面的失敗旗標_滿三分鐘才成立_成功就收掉_持續失敗仍成立() {
+async fn 名單上傳_畫面的失敗旗標_滿五分鐘才成立_成功就收掉_持續失敗仍成立() {
     let fr = FakeRelay::start();
     fr.st.lock().unwrap().roster_fail_n = 100;
     let work = tempfile::tempdir().unwrap();
@@ -971,20 +970,20 @@ async fn 名單上傳_畫面的失敗旗標_滿三分鐘才成立_成功就收�
     let (mut core, _log) = core_with_log(&fr, work.path(), sessions.path());
     let health = core.roster_health();
     core.refresh_roster(T0).await;
-    core.refresh_roster(T0 + 179_999).await;
-    assert!(!health.failing(), "未滿三分鐘畫面不出現");
-    core.refresh_roster(T0 + 180_000).await;
-    assert!(health.failing(), "滿三分鐘畫面出現");
+    core.refresh_roster(T0 + 299_999).await;
+    assert!(!health.failing(), "未滿五分鐘畫面不出現");
     core.refresh_roster(T0 + 300_000).await;
+    assert!(health.failing(), "滿五分鐘畫面出現");
+    core.refresh_roster(T0 + 420_000).await;
     assert!(health.failing(), "持續失敗期間橫幅一直在（log 只講一次，畫面不是）");
     fr.st.lock().unwrap().roster_fail_n = 0;
-    core.refresh_roster(T0 + 400_000).await;
+    core.refresh_roster(T0 + 460_000).await;
     assert!(!health.failing(), "恢復成功就收掉");
     fr.st.lock().unwrap().roster_fail_n = 100;
     core.refresh_roster(T0 + 500_000).await;
-    assert!(!health.failing(), "恢復後重新計時，未滿三分鐘不出現");
-    core.refresh_roster(T0 + 680_000).await;
-    assert!(health.failing(), "再失敗滿三分鐘可再出現");
+    assert!(!health.failing(), "恢復後重新計時，未滿五分鐘不出現");
+    core.refresh_roster(T0 + 800_000).await;
+    assert!(health.failing(), "再失敗滿五分鐘可再出現");
 }
 
 #[tokio::test]
@@ -1023,16 +1022,16 @@ async fn 名單上傳_名單沒變_一般輪詢不重傳_但按重試一定重�
     let (mut core, _log) = core_with_log(&fr, work.path(), sessions.path());
     let health = core.roster_health();
     core.refresh_roster(T0).await;
-    core.refresh_roster(T0 + 180_000).await;
-    assert!(health.failing(), "連續失敗滿三分鐘，橫幅出現");
+    core.refresh_roster(T0 + 300_000).await;
+    assert!(health.failing(), "連續失敗滿五分鐘，橫幅出現");
     let before = fr.rosters().len();
     // 名單內容沒變、剛傳過：一般輪詢的節流會擋掉（對照組，證明下面的重傳不是靠輪詢）
-    let pushed = core.watch_local(T0 + 180_000 + 60_000).await;
+    let pushed = core.watch_local(T0 + 300_000 + 60_000).await;
     assert!(!pushed, "名單沒變：一般輪詢不重傳");
     assert_eq!(fr.rosters().len(), before, "一般輪詢沒有送出名單");
     // 按重試：不看節流，後台假 relay 真的又收到一次名單
     assert!(health.request_retry());
-    core.roster_retry_tick(T0 + 180_000 + 61_000).await;
+    core.roster_retry_tick(T0 + 300_000 + 61_000).await;
     assert_eq!(fr.rosters().len(), before + 1, "名單沒變也照傳");
 }
 
@@ -1046,10 +1045,10 @@ async fn 名單上傳_重試失敗也算做完_橫幅留著() {
     let (mut core, _log) = core_with_log(&fr, work.path(), sessions.path());
     let health = core.roster_health();
     core.refresh_roster(T0).await;
-    core.refresh_roster(T0 + 180_000).await;
+    core.refresh_roster(T0 + 300_000).await;
     assert!(health.failing());
     assert!(health.request_retry());
-    core.roster_retry_tick(T0 + 200_000).await;
+    core.roster_retry_tick(T0 + 320_000).await;
     assert!(health.failing(), "重試仍失敗：橫幅還在");
     assert!(!health.retrying(), "但按鈕恢復可按");
 }
@@ -1089,8 +1088,8 @@ async fn 名單上傳_後台回_dropped_走同一個通知_沒有或格式錯就
 #[tokio::test]
 async fn 收信轉交_內文包在外部資料區塊_sent_之後才_ack() {
     let mut h = harness(&[("T-甲", "idle"), ("T-乙", "idle")]).await;
-    h.fr.put(mail(1, json!({})));
-    h.core.pull("test", T0).await;
+    h.fr.st.lock().unwrap().fail_inbox = 1; h.fr.put(mail(1, json!({})));
+    ack_it::pull_served(&mut h, T0).await;
     let said = h.said();
     assert_eq!(said.len(), 1);
     assert!(said[0].starts_with(&format!("[BRIDGE-FORWARD nonce={NONCE} id={} to=T-乙]\n<<<MAIL\n", uid(1))));
@@ -2844,7 +2843,7 @@ mod gate_it;
 mod rotate_it; mod forward_full_it; mod forward_short_it; mod forward_norm_it; mod forward_fail_it; mod forward_exact_default_it; mod forward_reselftest_it; mod forward_notapplied_it;
 mod mux_it; mod claude_dirs_it;
 mod wait_it;
-mod stuck_prompt_it; mod auto_continue_it; mod owner_type_it; mod owner_submit_it;// 卡住通知、換帳號自動選（#2725）
+mod stuck_prompt_it; mod auto_continue_it; mod owner_submit_it;// 卡住通知、換帳號自動選（#2725）
 mod respond_it;
 mod rooms_launch; mod headless_handoff_it;
 mod self_pull_it;
@@ -2853,7 +2852,7 @@ mod awaiting_it;
 mod rename_it;
 mod name_gate_it;
 mod directory_snapshot_it;
-mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it;
+mod close_known_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it;
 
 
 // ---- 信箱行頭堵塞（寄給別人的新信被一整頁「橋不處理」的舊信擋在後面）----------------------------------------
@@ -3367,7 +3366,7 @@ fn 只有引擎模式_不啟動收發室_worker_但照常收信回報名單() {
 fn 壓縮交接設定_預設開且三次_記的是關_次數夾在二到十_寫了讀得回來且不蓋掉別的欄位() {
     let d = tempfile::tempdir().unwrap();
     let s = super::read_settings(d.path());
-    assert!(!s.compact_handoff_off && s.compact_handoff_n == 3, "沒有檔：預設打勾、3 次");
+    assert!(!s.compact_handoff_off && s.compact_handoff_n == 3 && s.compact_handoff_quota_pct == 98, "沒有檔：預設打勾、3 次、額度用到 98% 以前");
     // 繞過 write_settings 直接放原文：走 save_raw_in，寫入前先讓讀取快取失效。快取只看修改時間與大小，直接 fs::write 連續寫
     // 同樣大小的內容（99 與 -3）會偶爾讀到上一份（#2406）。每次把修改時間固定成同一個值，不靠計時就能測到這個最壞情況
     let put = |text: &str| {
@@ -3378,10 +3377,10 @@ fn 壓縮交接設定_預設開且三次_記的是關_次數夾在二到十_寫�
     // 舊版寫的 bridge.json 沒有這兩個欄位
     put(r#"{"enabled":true,"auto_resume_off":true}"#);
     let s = super::read_settings(d.path());
-    assert!(!s.compact_handoff_off && s.compact_handoff_n == 3 && s.auto_resume_off, "缺欄位＝開、3 次；其他欄位照讀");
-    super::write_settings(d.path(), super::BridgeSettings { compact_handoff_off: true, compact_handoff_n: 5, ..s }).unwrap();
+    assert!(!s.compact_handoff_off && s.compact_handoff_n == 3 && s.compact_handoff_quota_pct == 98 && s.auto_resume_off, "缺欄位＝開、3 次、98%；其他欄位照讀");
+    super::write_settings(d.path(), super::BridgeSettings { compact_handoff_off: true, compact_handoff_n: 5, compact_handoff_quota_pct: 90, ..s }).unwrap();
     let back = super::read_settings(d.path());
-    assert!(back.compact_handoff_off && back.compact_handoff_n == 5 && back.auto_resume_off, "寫了讀得回來，沒有蓋掉別的欄位");
+    assert!(back.compact_handoff_off && back.compact_handoff_n == 5 && back.compact_handoff_quota_pct == 90 && back.auto_resume_off, "寫了讀得回來，沒有蓋掉別的欄位");
     for (raw, want) in [("1", 2), ("99", 10), ("-3", 2), ("\"x\"", 3), ("null", 3)] {
         put(&format!(r#"{{"compact_handoff_n":{raw}}}"#));
         assert_eq!(super::read_settings(d.path()).compact_handoff_n, want, "{raw}");
@@ -3391,9 +3390,9 @@ fn 壓縮交接設定_預設開且三次_記的是關_次數夾在二到十_寫�
     assert!(!bad.compact_handoff_off && bad.compact_handoff_n == 3, "壞檔：預設");
     // 畫面送來的次數也夾在 2～10
     let m = super::Manager::new(None, None, "T".into(), d.path().to_path_buf(), d.path().to_path_buf());
-    assert_eq!(m.set_compact_handoff(true, 50).unwrap().compact_handoff_n, 10);
-    assert_eq!(m.set_compact_handoff(false, 0).unwrap().compact_handoff_n, 2);
-    assert!(super::read_settings(d.path()).compact_handoff_off, "關掉會存成「記關」");
+    assert_eq!(m.set_compact_handoff(true, 50, 98).unwrap().compact_handoff_n, 10);
+    assert_eq!(m.set_compact_handoff(false, 0, 98).unwrap().compact_handoff_n, 2);
+    assert!(super::read_settings(d.path()).compact_handoff_off, "關掉會存成「記關」"); assert_eq!(m.set_compact_handoff(true, 3, 100).unwrap().compact_handoff_quota_pct, 99, "畫面送來的額度門檻夾在 50～99"); assert_eq!(m.set_compact_handoff(true, 3, 10).unwrap().compact_handoff_quota_pct, 50); assert_eq!(super::read_settings(d.path()).compact_handoff_quota_pct, 50, "門檻存得下來");
 }
 
 #[test]
@@ -3473,12 +3472,15 @@ fn 允許移動設備查看終端_預設開_關掉只擋移動設備_舊設定�
 
 // ---- 回報「允許別台看畫面／在這台打字」的開關（#1751）----
 #[test]
-fn 開關回報值_看畫面要開著遠端開窗_打字再看打字開關_預設都是關() {
+fn _3888_開關回報值_看畫面與打字相同_只看遠端開窗() {
     use super::BridgeSettings as S;
     assert_eq!(super::roster::remote_flags(&S::default()), (false, false), "沒開「允許其他設備替這台開新視窗」：兩個都不行");
     assert_eq!(super::roster::remote_flags(&S { allow_remote_launch: true, ..Default::default() }), (true, true));
-    assert_eq!(super::roster::remote_flags(&S { allow_remote_launch: true, remote_input_off: true, ..Default::default() }), (true, false), "只關打字：看畫面照舊");
-    assert_eq!(super::roster::remote_flags(&S { remote_input_off: true, ..Default::default() }), (false, false));
+    let data = tempfile::tempdir().unwrap();
+    std::fs::write(super::settings_path(data.path()), r#"{"allow_remote_launch":true,"remote_input_off":true}"#).unwrap();
+    assert_eq!(super::roster::remote_flags(&super::read_settings(data.path())), (true, true), "舊存檔的打字關閉值忽略");
+    super::update_settings(data.path(), |_| {}).unwrap();
+    assert!(!std::fs::read_to_string(super::settings_path(data.path())).unwrap().contains("remote_input_off"), "下次寫入移除舊欄位");
 }
 
 #[test]
@@ -3513,16 +3515,7 @@ async fn 名單回報_帶開關的布林_沒有設定資料夾就不帶_開關�
     let n = fr.st.lock().unwrap().rosters.len();
     assert!(!core.watch_local(T0 + 2_000).await);
     assert_eq!(fr.st.lock().unwrap().rosters.len(), n);
-    // 關掉「允許遠端在這台打字」：下一次監看就補報，不等間隔
-    super::write_settings(data.path(), super::BridgeSettings { allow_remote_launch: true, remote_input_off: true, ..Default::default() }).unwrap();
-    assert!(core.watch_local(T0 + 2_100).await);
-    let last = fr.st.lock().unwrap().rosters.last().unwrap().clone();
-    assert_eq!((last["remote_view"].clone(), last["remote_input"].clone()), (json!(true), json!(false)));
-    assert_eq!(fr.st.lock().unwrap().rosters.len(), n + 1);
-    // 報過之後不重複報
-    assert!(!core.watch_local(T0 + 2_200).await);
-    assert_eq!(fr.st.lock().unwrap().rosters.len(), n + 1);
-    // 連「允許其他設備替這台開新視窗」也關掉：兩個都變 false
+    // 關掉「允許其他設備替這台開新視窗」：下一次監看就補報，不等間隔，兩個都變 false
     super::write_settings(data.path(), super::BridgeSettings::default()).unwrap();
     assert!(core.watch_local(T0 + 2_300).await);
     let last = fr.st.lock().unwrap().rosters.last().unwrap().clone();
@@ -3566,7 +3559,7 @@ async fn 開關補報失敗_退避期間不再打後台_過了退避時間再試
     core.refresh_roster(T0).await;
     let posts = || fr.st.lock().unwrap().rosters.len();
     // 開關改了，但後台不通：頭一次補報會送出去、失敗
-    super::write_settings(data.path(), super::BridgeSettings { allow_remote_launch: true, remote_input_off: true, ..Default::default() }).unwrap();
+    super::write_settings(data.path(), super::BridgeSettings::default()).unwrap();
     fr.st.lock().unwrap().roster_fail_n = 1000;
     let t = T0 + 5_000;
     assert!(!core.watch_local(t).await, "沒報成功回 false");
@@ -3595,7 +3588,7 @@ async fn 開關補報失敗_退避期間不再打後台_過了退避時間再試
     assert!(core.watch_local(t + 10_000 + 20_000).await);
     assert_eq!(core.remote_flags_fails, 0);
     let last = fr.st.lock().unwrap().rosters.last().unwrap().clone();
-    assert_eq!((last["remote_view"].clone(), last["remote_input"].clone()), (json!(true), json!(false)));
+    assert_eq!((last["remote_view"].clone(), last["remote_input"].clone()), (json!(false), json!(false)));
 }
 
 #[tokio::test]
@@ -3613,7 +3606,7 @@ async fn 開關補報_讀名單失敗而提早返回也算一次失敗_套同樣
     let bad = data.path().join("not-a-dir");
     std::fs::write(&bad, "x").unwrap();
     core.cfg.sessions_dir = bad.into();
-    super::write_settings(data.path(), super::BridgeSettings { allow_remote_launch: true, remote_input_off: true, ..Default::default() }).unwrap();
+    super::write_settings(data.path(), super::BridgeSettings::default()).unwrap();
     let before = posts();
     let t = T0 + 5_000;
     assert!(!core.watch_local(t).await);
@@ -3635,5 +3628,5 @@ async fn 開關補報_讀名單失敗而提早返回也算一次失敗_套同樣
     assert!(core.watch_local(t + 10_000 + 20_000).await);
     assert_eq!(core.remote_flags_fails, 0);
     let last = fr.st.lock().unwrap().rosters.last().unwrap().clone();
-    assert_eq!((last["remote_view"].clone(), last["remote_input"].clone()), (json!(true), json!(false)));
+    assert_eq!((last["remote_view"].clone(), last["remote_input"].clone()), (json!(false), json!(false)));
 }

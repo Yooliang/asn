@@ -154,7 +154,7 @@ test('接線：對話分頁直接就是最後那一則（#1438，回到 0.2.17�
   // #2983：從設備詳情點夥伴進來的要回那台，所以鈕接 chatBack；平常（沒有那一次跳轉）仍走 goTab('list')。兩條路的行為在冒煙 m-dvbuddy 驗
   assert.match(back, /@click="\$emit\('back'\)"/)
   assert.match(html, /<asn-phone-chat-head [^>]*@back="chatBack"/)
-  assert.match(js, /const chatBack = \(\) => \{ if \(history\.state\?\.jumpBack === true && pageJumpActive\(\)\) history\.back\(\); else goTab\('list'\) \}/)
+  assert.match(js, /const chatBack = \(\) => \{ if \(history\.state\?\.jumpBack === true && pageJumpActive\(\)\) fourthNav\.backOnce\(\); else goTab\('list'\) \}/)
   assert.doesNotMatch(back, /history\.back|@click="back"/)
   assert.ok(frame.indexOf('m-icon-btn m-back') < frame.indexOf('class="m-plate"'), '返回在名牌前面（頂端左邊）')
   // 選單是 position:fixed 的最外層元素，不放在 pager 裡（pager 有 transform 與 overflow:hidden，會裁掉）

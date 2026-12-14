@@ -70,6 +70,20 @@ export function mergeHistory(log, rows, friendNick = '', { selfNode = '', device
   return { log: merged, added: fresh.length }
 }
 
+export function mergeMine(log, entry) {
+  const mid = entry.id ?? entry.rid
+  const at = mid ? log.findIndex(x => x.id === mid || x.rid === mid) : -1
+  if (at < 0) return [...log, entry]
+  const merged = { ...log[at] }
+  if (entry.voice && !merged.voice) merged.voice = true
+  if (entry.photos?.length) {
+    merged.photos = merged.photos?.length
+      ? merged.photos.map(p => { const mine = entry.photos.find(q => q.id === p.id); return mine?.thumb && !p.thumb ? { ...p, thumb: mine.thumb } : p })
+      : entry.photos
+  }
+  return log.map((x, i) => i === at ? merged : x)
+}
+
 // ---- 往上捲載入更舊的信 ----
 export const OLDER_PAGE = 50   // 每次向後台要幾則
 

@@ -45,6 +45,7 @@ export const BATCH_SITES: readonly BatchSite[] = [
   { file: "_shared/launch.ts", expr: "!Array.isArray(l.profiles)", times: 1, action: "roster", label: "啟動設定摘要（profiles）", rule: "drop_one", note: "profiles 或 cwd_allow 不是陣列時整份摘要 bad_request（結構層級）；某一筆啟動設定不是物件或編號不合規只丟那一筆，超過 20 筆丟後面的（終端項目保住名額），回 launcher_dropped（#2506）" },
   { file: "_shared/launch.ts", expr: "!Array.isArray(l.cwd_allow)", times: 1, action: "roster", label: "啟動設定摘要（cwd_allow）", rule: "drop_one", note: "某一個資料夾不是字串或超過 260 字只丟那一個，超過 50 個或整份超過 16000 位元組從後面丟，回 launcher_dropped（#2506）" },
   { file: "_shared/legacy_env.ts", expr: "!Array.isArray(v)", times: 1, action: "roster", label: "還在用的舊環境變數名", rule: "drop_one", note: "不合格的名字略過" },
+  { file: "_shared/cloud_channels.ts", expr: "!Array.isArray(list)", times: 1, action: "cloud_channels_report", label: "雲端代理回報的頻道清單", rule: "keep_whole", note: "評估後維持（#3534）：清單是整份取代，沒回報的頻道會從清單拿掉；只丟壞的那一筆等於把那個頻道從清單刪掉，整批 400 讓代理修好再報，每批最多 50" },
   // ---- 信件與確認框
   { file: "_shared/attachments.ts", expr: "!Array.isArray(v)", times: 1, action: "send", label: "寄信附件編號", rule: "single_request", note: "同一封信的附件，壞編號整封信退回" },
   { file: "_shared/attachments.ts", expr: "!Array.isArray(messages)", times: 2, action: null, label: "整理要回傳的信件", rule: "not_input", note: "內部資料" },

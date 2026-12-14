@@ -112,10 +112,13 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   }
   const rename = () => guard(async () => {
     if (!canRename()) return
-    const id = state.roomId, name = state.newName.trim()
+    const id = state.roomId, name = state.newName.trim(), before = state.roomName
     await api.rename(id, name)
     await afterChange()
-    if (state.roomId === id) state.roomName = state.newName = name
+    if (state.roomId === id) {
+      if (state.roomName === before) state.roomName = name
+      state.newName = state.roomName
+    }
   })
   const addAi = key => guard(async () => { await api.aiAdd(state.roomId, [key]); await afterChange() })
   const removeAi = ref => guard(async () => {

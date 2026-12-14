@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process'
 import {
   EXPECTED_MEMBERS, planFromPins, parseTar, memberProblems, bytesProblems, verifyLinuxPins, attestationArgs,
 } from '../../../release/wezterm_linux_pins.mjs'
-import { main, realIo } from '../../../release/verify_wezterm_linux_pins.mjs'
+import { main, realIo, GH_ATTEST_TIMEOUT_MS } from '../../../release/verify_wezterm_linux_pins.mjs'
 import { sha256 } from '../../../release/github_release.mjs'
 
 /** 打一個 ustar tar（未壓縮）。members: [{name, type='0', data='', link=''}] */
@@ -291,4 +291,21 @@ test('#2863 真的 pins：linux_aarch64 這一欄存在、是物件、通過 pla
   const plan = planFromPins(real)
   assert.equal(plan.mode, 'self-built', plan.problems.join(';'))
   assert.equal(plan.entries.filter(e => e.key.startsWith('aarch64:')).length, Object.keys(real.linux_aarch64).length)
+})
+
+test('#3918 gh attestation verify 卡住 → 有時限中止並明確失敗（舊程式沒傳 timeout 會紅）', () => {
+  const plan = planFromPins(pinsFor(one(makeTar(good()))))
+  let seenOpts
+  const fakeGh = (cmd, args, opts) => {
+    seenOpts = opts
+    const e = new Error('spawnSync gh ETIMEDOUT'); e.code = 'ETIMEDOUT'
+    return { status: null, stdout: '', stderr: '', error: e }
+  }
+  const io = realIo(plan, '/tmp', fakeGh, spawnSync, 5000)
+  const r = io.attest('/tmp/x.tar.xz')
+  assert.equal(seenOpts.timeout, 5000)
+  assert.equal(seenOpts.killSignal, 'SIGKILL')
+  assert.equal(r.ok, false)
+  assert.match(r.detail, /逾時（超過 5 秒，已中止）/)
+  assert.ok(GH_ATTEST_TIMEOUT_MS > 0)
 })

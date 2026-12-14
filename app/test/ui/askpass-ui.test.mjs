@@ -1,4 +1,4 @@
-// 密碼小幫手（#26）的畫面端：確認窗的純邏輯、設定「視窗」分類的「密碼小幫手」說明與「複製路徑」，以及前後端接線守門。
+// 密碼小幫手（#26）的畫面端：確認窗的純邏輯、設定頁不再放小幫手的設定指令（#3821），以及前後端接線守門。
 // 小幫手與管道本身由 Rust 測試涵蓋（src-tauri/src/askpass/tests.rs、src-tauri/tests/askpass_bin.rs）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -44,28 +44,20 @@ test('確認窗：倒數文字與網址參數', () => {
   for (const bad of ['', '?id=', '?id=0', '?id=-1', '?id=1e3', '?id=abc', '?id=12345678901234567']) assert.equal(parseId(bad), null, bad)
 })
 
-test('設定：沒有小幫手資訊就整塊不顯示', async () => {
-  assert.ok(!(await render(base())).includes('密碼小幫手'))
-  assert.ok(!(await render({ ...base(), askpass: null })).includes('密碼小幫手'))
-})
-
-test('設定：顯示一行說明與設定指令，按鈕「複製路徑」送出 askpass-copy，複製後顯示已複製', async () => {
+test('#3821 設定頁最下面的「進階」（密碼小幫手設定指令）拿掉：就算狀態裡還有舊的小幫手資訊也不畫，前後端接線一起拿掉', async () => {
   const html = await render({ ...base(), askpass: ask() })
-  assert.ok(html.includes('aria-label="密碼小幫手"') && html.includes('setx GIT_ASKPASS'))
-  assert.ok(html.includes('密碼不會經過 AI') && html.includes('ASN 不會自動改你的設定'))
-  assert.ok(html.includes('複製路徑') && !html.includes('已複製'))
-  assert.ok((await render({ ...base(), askpass: ask({ copied: true }) })).includes('已複製'))
-  assert.ok(SettingsPanel.template.includes("act('askpass-copy')"))
+  assert.ok(!html.includes('密碼小幫手') && !html.includes('setx GIT_ASKPASS') && !html.includes('複製路徑') && !html.includes('set-adv'))
+  assert.ok(!SettingsPanel.template.includes('askpass') && !SettingsPanel.template.includes('set-adv'))
+  assert.ok(!SETTING_OPS.includes('askpass-copy'))
+  const list = jsSource('ui/pages/list/list.js')
+  assert.ok(!list.includes('askpass') && !read('../../ui/pages/list/startup-prefs.mjs').includes('askpass'))
+  assert.ok(!read('../../ui/lib/core/tauri.mjs').includes('askpass_helper_info') && !srcModule('lib.rs').includes('askpass_helper_info'))
 })
 
-test('守門：askpass-copy 在指令清單裡、樞紐接得住且複製的是路徑；前端呼叫的命令在 Rust 端都有註冊', () => {
-  assert.ok(SETTING_OPS.includes('askpass-copy'))
-  const list = jsSource('ui/pages/list/list.js')
-  assert.ok(list.includes("case 'askpass-copy'") && list.includes('settingsApi.askpassHelperInfo()') && read('../../ui/lib/core/tauri.mjs').includes("invoke('askpass_helper_info')"))
-  assert.ok(list.includes('writeText(askpassInfo.path)'), '複製的是路徑，不是整行指令')
+test('守門：輸入密碼的小視窗照舊，前端呼叫的命令在 Rust 端都有註冊', () => {
   const lib = srcModule('lib.rs')
   const js = read('../../ui/pages/askpass/askpass.js')
-  for (const cmd of ['askpass_helper_info', 'askpass_info', 'askpass_answer']) assert.ok(lib.includes(`askpass::dialog::${cmd}`), cmd)
+  for (const cmd of ['askpass_info', 'askpass_answer']) assert.ok(lib.includes(`askpass::dialog::${cmd}`), cmd)
   const ex = read('../../ui/lib/core/tauri.mjs')   // 指令名在出口；askpass.js 走 askpassApi
   for (const cmd of ['askpass_info', 'askpass_answer']) assert.ok(ex.includes(`invoke('${cmd}'`), cmd)
   assert.ok(js.includes('askpassApi.info(id)') && js.includes('askpassApi.answer(id, payload)'))
@@ -75,9 +67,8 @@ test('守門：設定頁面不自動改使用者的環境變數或 git 設定', 
   const rs = ['../../src-tauri/src/askpass/mod.rs', '../../src-tauri/src/askpass/dialog.rs'].map(read).join('\n')
   const code = rs.split('\n').map(l => l.split('//')[0]).join('\n')
   for (const bad of ['setx', 'set_var', 'git config', 'Registry', 'reg add', 'HKEY']) {
-    // mod.rs 只在「顯示用的範例字串」裡出現 setx
     const n = code.split(bad).length - 1
-    assert.ok(bad === 'setx' ? n === 1 : n === 0, `${bad} 出現 ${n} 次`)
+    assert.equal(n, 0, `${bad} 出現 ${n} 次`)
   }
 })
 

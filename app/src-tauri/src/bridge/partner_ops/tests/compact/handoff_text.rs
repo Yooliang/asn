@@ -46,7 +46,7 @@ async fn _2705_自動交接用量達標_系統通知_帶實際用量與已壓縮
     let r = rig_notice(Opt::default(), Arc::new(Mutex::new(Vec::new())));
     write_compacts(&r, 1); // 已壓縮 1 次＝第 2 輪，N=2
     write_status(&r, Some(93.4), NOW + 60_000);
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     assert!(wait_for(|| !r.env.told.lock().unwrap().is_empty()).await, "要請舊視窗寫交接：{:?}", r.log.recent());
     let told = r.env.told.lock().unwrap()[0].1.clone();
     assert_eq!(told, expected("系統", "93%", "1", &path_in(&told)));
@@ -56,7 +56,7 @@ async fn _2705_自動交接用量達標_系統通知_帶實際用量與已壓縮
 async fn _2705_自動交接讀不到用量退回壓縮後才叫_系統通知_用量寫未知() {
     let r = rig_notice(Opt::default(), Arc::new(Mutex::new(Vec::new())));
     write_compacts(&r, 3); // 沒有狀態檔：已壓縮 3 次 ≥ N=2，退回壓縮完才叫
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     assert!(wait_for(|| !r.env.told.lock().unwrap().is_empty()).await, "要請舊視窗寫交接：{:?}", r.log.recent());
     let told = r.env.told.lock().unwrap()[0].1.clone();
     assert_eq!(told, expected("系統", "未知", "3", &path_in(&told)));

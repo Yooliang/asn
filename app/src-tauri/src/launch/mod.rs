@@ -56,6 +56,7 @@ pub(crate) mod stuck_notice;
 pub(crate) mod stuck_prompt;
 #[cfg_attr(not(all(feature = "gui", desktop)), allow(dead_code))]
 pub(crate) mod awaiting;
+pub(crate) mod window_launch;
 pub mod auto_resume;
 #[cfg_attr(not(desktop), allow(dead_code))]
 pub(crate) mod exit_class;
@@ -65,7 +66,7 @@ pub mod mux_watch;
 pub mod watch_ledger;
 pub mod mux_heartbeat;
 pub mod mux_round;
-#[cfg(all(feature = "gui", not(test)))]
+#[cfg(all(term_host, not(test)))]
 pub use auto_resume::{boot_ms, probe_window};
 mod subagents;
 pub(crate) mod tasks;

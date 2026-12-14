@@ -1,7 +1,7 @@
-//! `asn-bridge remote on|off|status`（#2863）：無視窗橋沒有設定頁，遠端管理的三個開關用這個子命令看與改。
+//! `asn-bridge remote on|off|status`（#2863）：無視窗橋沒有設定頁，遠端管理的兩個開關用這個子命令看與改。
 //! 讀一律走 `bridge::read_settings`、寫一律走 `bridge::update_settings`（唯一會動 bridge.json 的路徑），這裡不另寫一份讀寫。
 //! - 遠端管理＝bridge.json 的 allow_remote_launch：總開關（看畫面、開關視窗、打字都要它開著）
-//! - 遠端打字＝!remote_input_off（預設允許）；手機可看＝!mobile_view_off（預設允許）。兩項只有遠端管理開著才有作用
+//! - 手機可看＝!mobile_view_off（預設允許），只有遠端管理開著才有作用；連得過去就能打字，沒有另外的打字開關
 //! 輸出給人看的字不出現欄位名；欄位名只留在這份註解與 log。
 use crate::bridge::{self, BridgeSettings};
 use crate::device_id::{self, KnownPeer, KnownPeers};
@@ -11,8 +11,6 @@ use std::path::Path;
 pub enum Which {
     /// 遠端管理（總開關）
     Manage,
-    /// 遠端打字
-    Input,
     /// 手機可看
     Mobile,
 }
@@ -39,9 +37,8 @@ pub fn parse(args: &[String]) -> Result<RemoteCmd, String> {
         ["pair"] => Ok(RemoteCmd::Pair(crate::login_phone::pair_cmd::PairCmd::Pair)),
         ["fingerprint"] => Ok(RemoteCmd::Pair(crate::login_phone::pair_cmd::PairCmd::Fingerprint)),
         ["on" | "off"] => Ok(RemoteCmd::Set(Which::Manage, onoff(a[0])?)),
-        ["input", v] => Ok(RemoteCmd::Set(Which::Input, onoff(v)?)),
         ["mobile", v] => Ok(RemoteCmd::Set(Which::Mobile, onoff(v)?)),
-        ["input" | "mobile"] => Err(format!("remote {} 後面要接 on 或 off", a[0])),
+        ["mobile"] => Err(format!("remote {} 後面要接 on 或 off", a[0])),
         ["forget-phone", who] if !who.trim().is_empty() => Ok(RemoteCmd::ForgetPhone(who.trim().to_string())),
         ["forget-phone", ..] => Err(FORGET_NEEDS_WHO.into()),
         [first, ..] => Err(format!("remote 不認得的參數：{first}")),
@@ -111,10 +108,10 @@ fn word(on: bool) -> &'static str {
     if on { "開" } else { "關" }
 }
 
-/// 三項的白話狀態。遠端管理關著時，另兩項顯示「無作用」（它們自己的值仍照實寫在括號裡）
+/// 兩項的白話狀態。遠端管理關著時，手機可看顯示「無作用」（它自己的值仍照實寫在括號裡）
 pub fn status_text(s: &BridgeSettings) -> String {
     let manage = s.allow_remote_launch;
-    let (input, mobile) = (!s.remote_input_off, !s.mobile_view_off);
+    let mobile = !s.mobile_view_off;
     let sub = |on: bool, cmd: &str| {
         if manage {
             format!("{}（要{}：asn-bridge remote {cmd} {}）", word(on), word(!on), if on { "off" } else { "on" })
@@ -123,23 +120,20 @@ pub fn status_text(s: &BridgeSettings) -> String {
         }
     };
     format!(
-        "遠端管理：{}（要{}：asn-bridge remote {}）\n遠端打字：{}\n手機可看：{}",
+        "遠端管理：{}（要{}：asn-bridge remote {}）\n手機可看：{}",
         word(manage),
         word(!manage),
         if manage { "off" } else { "on" },
-        sub(input, "input"),
         sub(mobile, "mobile"),
     )
 }
 
 fn confirm_text(which: Which, on: bool, s: &BridgeSettings) -> String {
     match (which, on) {
-        (Which::Manage, true) => "已開啟遠端管理。\n注意：同一個帳號的其他設備現在可以看這台的終端畫面、替這台開關視窗；遠端打字與手機可看目前也是開的（可用 asn-bridge remote input off、asn-bridge remote mobile off 分別關掉）。\n要再關閉請執行 asn-bridge remote off。\n要讓手機授權這台，請在 SSH 或本機終端執行 asn-bridge remote pair。".to_string()
+        (Which::Manage, true) => "已開啟遠端管理。\n注意：同一個帳號的其他設備現在可以看這台的終端畫面、替這台開關視窗；手機可看目前也是開的（可用 asn-bridge remote mobile off 關掉）。\n要再關閉請執行 asn-bridge remote off。\n要讓手機授權這台，請在 SSH 或本機終端執行 asn-bridge remote pair。".to_string()
             + if cfg!(target_os = "linux") { "\n這台如果還沒有內建終端需要的 WezTerm，要重新啟動 asn-bridge run 之後才會開始下載。" } else { "" },
         // 事實依據：新請求每一輪都重讀設定（view_poll::run_view_poller）；進行中的觀看每 15 秒查一次（view_stream::CTL_EVERY_MS）、打字在下一批按鍵就查（view/live_port.rs 的 input）
         (Which::Manage, false) => "已關閉遠端管理。其他設備不能再看這台的畫面，也不能替這台開關視窗或打字，不用重新啟動。\n新的連線馬上不收；已經在看的連線不是當場斷掉，最多約 15 秒內會被結束（正在打字的，下一次按鍵就結束）。".into(),
-        (Which::Input, true) => format!("已允許遠端打字。{}", if s.allow_remote_launch { "" } else { "目前遠端管理是關的，要先 asn-bridge remote on 才有作用。" }),
-        (Which::Input, false) => "已不允許遠端打字：其他設備只能看、不能在這台打字（正在打字的連線很快會被結束）。".into(),
         (Which::Mobile, true) => format!("已允許手機查看這台的終端。{}", if s.allow_remote_launch { "" } else { "目前遠端管理是關的，要先 asn-bridge remote on 才有作用。" }),
         (Which::Mobile, false) => "已不允許手機查看這台的終端（其他電腦仍照遠端管理的設定）；已經在看的手機最多約 15 秒內會被結束。".into(),
     }
@@ -160,7 +154,6 @@ pub fn execute(data_dir: &Path, cmd: RemoteCmd) -> Result<String, String> {
         RemoteCmd::Set(which, on) => {
             bridge::update_settings(data_dir, |s| match which {
                 Which::Manage => s.allow_remote_launch = on,
-                Which::Input => s.remote_input_off = !on,
                 Which::Mobile => s.mobile_view_off = !on,
             })?;
             // 回報要照寫完後實際讀到的值，不是我們以為寫了的值
@@ -220,11 +213,11 @@ mod tests {
     }
 
     #[test]
-    fn 解析_三個開關與_status() {
+    fn _3888_解析_兩個開關與_status_沒有遠端打字開關() {
         assert_eq!(parse(&a(&["status"])).unwrap(), RemoteCmd::Status);
         assert_eq!(parse(&a(&["on"])).unwrap(), RemoteCmd::Set(Which::Manage, true));
         assert_eq!(parse(&a(&["off"])).unwrap(), RemoteCmd::Set(Which::Manage, false));
-        assert_eq!(parse(&a(&["input", "off"])).unwrap(), RemoteCmd::Set(Which::Input, false));
+        assert!(parse(&a(&["input", "off"])).is_err(), "遠端打字開關已拿掉");
         assert_eq!(parse(&a(&["mobile", "on"])).unwrap(), RemoteCmd::Set(Which::Mobile, true));
     }
 
@@ -233,7 +226,7 @@ mod tests {
         for bad in [&[][..], &["onn"], &["input"], &["input", "maybe"], &["mobile"], &["on", "now"], &["status", "x"]] {
             assert!(parse(&a(bad)).is_err(), "{bad:?}");
         }
-        for k in ["remote status", "remote on|off", "remote input on|off", "remote mobile on|off"] {
+        for k in ["remote status", "remote on|off", "remote mobile on|off"] {
             assert!(crate::headless::usage().contains(k), "asn-bridge 的說明要含 {k}");
         }
     }
@@ -260,37 +253,35 @@ mod tests {
     }
 
     #[test]
-    fn 遠端打字與手機可看_只動自己的欄位_其餘原樣() {
+    fn _3888_手機可看_只動自己的欄位_其餘原樣() {
         let d = tempfile::tempdir().unwrap();
         bridge::update_settings(d.path(), |s| { s.allow_remote_launch = true; s.auto_resume_off = true; }).unwrap();
-        execute(d.path(), RemoteCmd::Set(Which::Input, false)).unwrap();
-        let s = on_file(d.path());
-        assert!(s.remote_input_off && !s.mobile_view_off && s.allow_remote_launch && s.auto_resume_off);
         execute(d.path(), RemoteCmd::Set(Which::Mobile, false)).unwrap();
-        assert!(on_file(d.path()).mobile_view_off);
-        execute(d.path(), RemoteCmd::Set(Which::Input, true)).unwrap();
-        assert!(!on_file(d.path()).remote_input_off);
+        let s = on_file(d.path());
+        assert!(s.mobile_view_off && s.allow_remote_launch && s.auto_resume_off);
+        assert!(!std::fs::read_to_string(d.path().join("bridge.json")).unwrap().contains("remote_input_off"));
     }
 
     #[test]
-    fn status_遠端管理關著_另兩項顯示無作用() {
+    fn status_遠端管理關著_手機可看顯示無作用() {
         let d = tempfile::tempdir().unwrap();
         let t = execute(d.path(), RemoteCmd::Status).unwrap();
         assert!(t.contains("遠端管理：關") && t.contains("asn-bridge remote on"), "{t}");
-        assert_eq!(t.matches("無作用（先 asn-bridge remote on").count(), 2, "{t}");
+        assert_eq!(t.matches("無作用（先 asn-bridge remote on").count(), 1, "{t}");
+        assert!(!t.contains("遠端打字"), "{t}");
         for field in ["allow_remote_launch", "remote_input_off", "mobile_view_off"] {
             assert!(!t.contains(field));
         }
     }
 
     #[test]
-    fn status_遠端管理開著_兩項各自顯示開或關與怎麼改() {
+    fn _3888_status_遠端管理開著_只顯示手機可看_沒有遠端打字() {
         let d = tempfile::tempdir().unwrap();
         bridge::update_settings(d.path(), |s| { s.allow_remote_launch = true; s.mobile_view_off = true; }).unwrap();
         let t = execute(d.path(), RemoteCmd::Status).unwrap();
         assert!(!t.contains("無作用"), "{t}");
         assert!(t.contains("遠端管理：開（要關：asn-bridge remote off）"), "{t}");
-        assert!(t.contains("遠端打字：開（要關：asn-bridge remote input off）"), "{t}");
+        assert!(!t.contains("遠端打字"), "{t}");
         assert!(t.contains("手機可看：關（要開：asn-bridge remote mobile on）"), "{t}");
     }
 

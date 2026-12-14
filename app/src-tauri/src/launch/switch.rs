@@ -342,7 +342,7 @@ pub(crate) const MUX_SERVER: &str = "wezterm-mux-server.exe";
 pub(crate) const MUX_SERVER_COMM: &str = "wezterm-mux-ser";
 
 pub(crate) fn is_mux_server(exe: &str) -> bool {
-    exe == MUX_SERVER || exe == MUX_SERVER_COMM
+    exe == MUX_SERVER || exe == "wezterm-mux-server" || exe == MUX_SERVER_COMM
 }
 
 /// B2c：這個程序往上 8 層內的 wezterm-mux-server（編號, 現在的建立時間）；查不到建立時間＝None。
