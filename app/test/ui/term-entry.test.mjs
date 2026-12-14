@@ -363,10 +363,10 @@ test('暫時接不回的說明經過 briefWhy 不會被截成 20 字', () => {
   assert.equal(w.reason, TERM_WAITING_NOTE, '完整保留，沒有「…」')
 })
 
-test('聊天頁接線：waiting 時才開重查計時器，離開畫面清掉', () => {
+test('聊天頁接線：該有終端但還沒接上時開重查計時器，離開畫面清掉', () => {
   const src = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(src, /createWaitPoll\(\{ probe: \(\) => probeTerm\(\) \}\)/)
-  assert.match(src, /waitPoll\.sync\(termInService\.value === 'waiting' && props\.active === true\)/)
+  assert.match(src, /waitPoll\.sync\(props\.active === true && termBase\.value && termPartnerId\.value !== '' && termInService\.value !== 'ok'\)/)
   assert.match(src, /onBeforeUnmount\(\(\) => waitPoll\.stop\(\)\)/)
 })
 
