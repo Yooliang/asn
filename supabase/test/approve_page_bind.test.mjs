@@ -987,6 +987,47 @@ test('長按選單或取消發生時沒有查詢在跑：按下記的碼立即�
   }
 })
 
+test('查詢回來時欄位已換成別組碼、沒有別的查詢在跑：取消過的按下記的碼清掉，之後改碼不誤報', async () => {
+  const g = gate()
+  const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, HOST_PEEK, HOST_PEEK], gates: [undefined, g] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  press(m)
+  typeCode(m, 'wxyz6789')
+  fire(m, 'pointercancel', {})
+  m.els.code.value = 'jklm4567'
+  g.open()
+  await settle()
+  typeCode(m, 'efgh2345')
+  await settle()
+  assert.match(m.els.request.textContent, /無畫面主機/)
+  assert.doesNotMatch(m.els.msg.textContent, HINT)
+  m.restore()
+})
+
+test('不取資料的查詢（被拒的碼已記住）：取消過的按下記的碼清掉，之後查詢回來不誤報', async () => {
+  const g = gate()
+  const m = mount({ search: RETURN, peekBodies: [REJECTED, HOST_PEEK, HOST_PEEK], gates: [undefined, undefined, g] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  typeCode(m, 'wxyz6789')
+  await settle()
+  press(m)
+  typeCode(m, 'jklm4567')
+  fire(m, 'pointercancel', {})
+  typeCode(m, 'abcd2345')
+  await settle()
+  assert.match(m.els.msg.textContent, /設備碼不對/)
+  m.els.code.value = 'jklm4567'
+  g.open()
+  await settle()
+  assert.match(m.els.request.textContent, /無畫面主機/)
+  assert.doesNotMatch(m.els.msg.textContent, HINT)
+  m.restore()
+})
+
 test('核准請求失敗時另一組碼正在查：不重畫，舊說明維持看不見但原樣，不被清空', async () => {
   const ag = gate(), pg = gate()
   const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, HOST_PEEK], gates: [undefined, pg], approveGate: ag, approveStatus: 404 })
