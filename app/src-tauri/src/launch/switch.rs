@@ -469,6 +469,8 @@ pub(crate) fn plan_for(target: &Target, name: &str, argv: Vec<String>, in_wt: bo
     Ok(Plan { name: name.to_string(), cwd, argv, in_wt })
 }
 
+pub(crate) const NEVER_TALKED_MODEL: &str = "這位夥伴還沒講過話，沒有對話可以接著開，模型沒換；講一句話之後再切換";
+
 pub(crate) fn run_with(os: &dyn Os, dir: impl Into<crate::claude_dirs::Dirs>, req: &SwitchRunReq, launch: &dyn Fn(&Plan) -> Result<(), String>, t: &Timing) -> Value {
     let dir: crate::claude_dirs::Dirs = dir.into();
     if !valid_model(&req.model) {
@@ -496,6 +498,9 @@ pub(crate) fn run_with(os: &dyn Os, dir: impl Into<crate::claude_dirs::Dirs>, re
     if !crate::bridge::name_gate::is_compliant(&target.name) {
         elog!("[換模型] 視窗名字不合規則，不重開：對話 {}", target.session_id);
         return fail("check", super::resume_name::NAME_RULE_TEXT, "", false);
+    }
+    if !super::resume::has_transcript(dir.sibling("projects"), &target.session_id, None) {
+        return fail("check", NEVER_TALKED_MODEL, "", false);
     }
     let argv = rewrite_args(&target.args, &target.session_id, &target.name, &req.model);
     let manual = manual_command(&cwd.to_string_lossy(), &argv);
