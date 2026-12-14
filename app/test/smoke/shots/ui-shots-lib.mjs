@@ -50,7 +50,6 @@ export const parseShotArgs = argv => {
   return o
 }
 
-// ---------- 情境挑選 ----------
 export const scenarioWidth = s => s.width ?? (s.page.startsWith('pages/m/m.html') ? 412 : 1100)
 export const scenarioSkin = s => s.state?.skin ?? 'aero'
 export const scenarioGroup = s => `${s.page.split('?')[0]}|${scenarioWidth(s)}|${scenarioSkin(s)}${s.probe?.setPage ? '|設定頁' : ''}`
