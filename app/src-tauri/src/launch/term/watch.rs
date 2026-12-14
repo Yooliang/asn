@@ -137,20 +137,16 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
         // 已經寫過「認不得的選單」的視窗：同一段停留只寫一次（#1799）
         let mut attention_logged: crate::key_tables::TermIdKeys = Default::default();
         let mut unknown_menus: crate::key_tables::TermIdKeys = Default::default();
-        let mut account_unseen: crate::key_tables::TermIdKeys = Default::default();
         // 保底通知：每扇視窗「這段畫面從何時起沒變」
         // 已通知的紀錄存檔：重啟 ASN 後 30 分鐘內同一段不重寄（#2264 一審 4）
         let mut stuck = super::stuck_prompt::StuckWatch::load(&log_dir.join(super::stuck_prompt::STATE_FILE), crate::heartbeat::now_ms());
-        // 換帳號畫面自動選（#2725）：每扇視窗停在哪一次、下一次什麼時候請收發室問帳號設定
         use crate::launch::auto_continue as auto;
-        let mut account_menu = auto::AutoContinue::default();
+        let mut account = super::account_watch::AccountWatch::default();
         let mut refresh_at = 0u64;
         loop {
             std::thread::sleep(std::time::Duration::from_millis(TICK_MS));
             let now = crate::heartbeat::now_ms();
-            for (ask, answer) in auto::take_answers() {
-                account_menu.answered(&ask, answer, now);
-            }
+            account.take_answers(now);
             // 設定頁關掉「夥伴卡住時跳提示」：已顯示的提醒收掉；名單上的固定字過期（2 分鐘）就不再顯示。打開就接著讀。
             // 帳號設定的自動選開著時照樣讀，但只看換帳號畫面（不依附這個開關）
             let prompts = !super::screen_watch::user_off();
@@ -202,7 +198,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
             let sid_of = |id: &str| matched.iter().find(|(w, _)| w == id).map(|(_, sid)| sid.as_str());
             let partner_of = |id: &str| rows.iter().find(|(row, _)| row == id).map(|(_, partner)| partner);
             let noticed = terms.notice_partners();
-            account_menu.retain(&ids);
+            account.retain(&ids);
             stuck.retain_windows(&all.iter().filter(|(id, _)| windows.iter().any(|(w, _)| w == id)).filter_map(|(id, _)| super::stuck_prompt::key_for(partner_of(id), sid_of(id))).collect::<Vec<_>>());
             // 統計（#2460）：這一輪被每分鐘配額擋掉就記進 cli-gate 的統計行（只計數，不影響排程）
             let capped_before = schedule.capped_total();
@@ -210,45 +206,15 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
             super::cli_gate::global().add_capped(schedule.capped_total().saturating_sub(capped_before));
             for id in due {
                 let Some(pace) = windows.iter().find(|(w, _)| *w == id).map(|(_, p)| *p) else { continue };
-                // 背景讀畫面是「例行」工作：終端服務剛逾時就略過這一次（不算讀失敗、不退避），使用者按的動作不受影響
-                let view = super::cli_gate::source(super::cli_gate::Source::ScreenWatch, || super::cli_gate::routine(|| terms.partner_screen_view(&id)));
+                let view = super::account_watch::read_view(&*terms, &id);
                 if matches!(&view, Err(e) if super::cli_gate::is_skipped(e)) {
                     schedule.skipped(&id, now);
                     continue;
                 }
-                // 換帳號畫面（#2725）：逐字認得才問帳號設定，回「開」才按；按完或按不完都寫紀錄、通知本人
-                let mut auto_pressed = false;
-                if let (Some((_, name)), Ok(Some((_, text)))) = (all.iter().find(|(w, _)| *w == id), view.as_ref()) {
-                    match account_menu.observe(&id, text, now) {
-                        auto::Act::Ask(ask) => auto::push_ask(ask),
-                        auto::Act::Press => {
-                            let pressed = super::cli_gate::source(super::cli_gate::Source::ScreenWatch, || terms.other_account_continue(&id));
-                            auto_pressed = pressed.is_ok();
-                            match &pressed {
-                                Ok(()) => note(now, &format!("終端 {id} 停在換帳號的畫面，已替本人選繼續")),
-                                Err(e) => note(now, &format!("終端 {id} 停在換帳號的畫面，沒有按完：{e}")),
-                            }
-                            let partner_id = noticed.iter().find(|(row, _)| *row == id).map(|(_, partner)| partner.clone());
-                            auto::push_notice(auto::Notice { label: name.clone(), partner_id, continued: pressed.is_ok() });
-                        }
-                        auto::Act::Nothing => {}
-                    }
-                    match super::claude_screen::other_account_unseen(text) {
-                        Some(tail) => {
-                            if account_unseen.insert(id.clone()) {
-                                note(now, &format!("終端 {id} 停在換帳號的畫面但認不得，沒有按；最後 {} 行（帳號已遮成字母）：", tail.len()));
-                                for l in &tail {
-                                    note(now, &format!("  {l}"));
-                                }
-                                let partner_id = noticed.iter().find(|(row, _)| *row == id).map(|(_, partner)| partner.clone());
-                                auto::push_notice(auto::Notice { label: name.clone(), partner_id, continued: false });
-                            }
-                        }
-                        None => {
-                            account_unseen.remove(&id);
-                        }
-                    }
-                }
+                let auto_pressed = match (all.iter().find(|(w, _)| *w == id), view.as_ref()) {
+                    (Some((_, name)), Ok(Some((_, text)))) => account.see(&*terms, (&id, name), &noticed, text, now, &note),
+                    _ => false,
+                };
                 if !prompts {
                     if let Some(line) = schedule.done(&id, pace, view.is_ok(), now) {
                         note(now, &line);
@@ -268,10 +234,9 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                     unknown_menus.remove(&id);
                 }
                 let result: Result<Option<&'static str>, String> = view.map(|v| v.and_then(|(code, _)| code));
-                // 換帳號畫面剛自動按掉、或還輪得到自動按：先不當成停著等本人（名單不標、不通知，#2439）
                 let code = result.as_ref().ok().copied().flatten().filter(|code| {
                     let other_account = super::claude_screen::status_code(super::claude_screen::ClaudeScreenKind::OtherAccount);
-                    *code != other_account || !(auto_pressed || account_menu.pending(&id, now))
+                    *code != other_account || !(auto_pressed || account.pending(&id, now))
                 });
                 if let Some((_, sid)) = matched.iter().find(|(w, _)| *w == id) {
                     write_screen_code(&screen_dir, sid, code, now);

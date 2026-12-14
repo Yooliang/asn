@@ -177,5 +177,52 @@ fn 沒有結束暗號的視窗不按() {
     *rig.runner.inner.screen.borrow_mut() = menu();
     rig.svc.inner.lock().unwrap().sessions.iter_mut().for_each(|s| s.exit_nonce = None);
     assert!(rig.svc.other_account_continue(&id).is_err());
+}
+
+#[test]
+fn 無頭版讀到換帳號畫面_帳號設定開著才替本人按完_認不得的變體只通知() {
+    use super::super::super::account_watch::HeadlessWatch;
+    use crate::launch::auto_continue as auto;
+    let rig = permission_rig();
+    *rig.runner.inner.screen.borrow_mut() = menu();
+    let quiet = |_: u64, _: &str| {};
+    let mut watch = HeadlessWatch::default();
+
+    watch.tick(&rig.svc, 1_000_000, false, None, &quiet);
+    assert!(auto::take_refresh(), "要請收發室問一次帳號設定");
+    assert!(auto::take_asks().is_empty() && sent(&rig).is_empty(), "設定沒開：不讀、不問、不按");
+
+    watch.tick(&rig.svc, 1_060_000, true, None, &quiet);
+    let asks = auto::take_asks();
+    assert_eq!(asks.len(), 1);
+    assert!(sent(&rig).is_empty(), "收發室還沒回「開」不按");
+
+    auto::push_answer(asks[0].clone(), auto::Answer::Yes);
+    let mut screens = vec![menu()];
+    screens.extend(first_layer());
+    screens.extend([confirm(), confirm(), confirm_on_continue()]);
+    *rig.runner.inner.screens.borrow_mut() = screens;
+    *rig.runner.inner.screen.borrow_mut() = SESSION_SCREEN.into();
+    watch.tick(&rig.svc, 1_120_000, true, None, &quiet);
+    assert_eq!(sent(&rig), [DOWN, DOWN, DOWN, ENTER, UP, ENTER]);
+    let done = auto::take_notices();
+    assert_eq!(done.len(), 1);
+    assert!(done[0].continued);
+
+    rig.runner.inner.screens.borrow_mut().clear();
+    *rig.runner.inner.screen.borrow_mut() = menu().replace("Exit Claude Code", "Leave Claude Code");
+    watch.tick(&rig.svc, 1_180_000, true, None, &quiet);
+    assert_eq!(sent(&rig).len(), 6, "認不得的變體一個鍵都不送");
+    let stuck = auto::take_notices();
+    assert_eq!(stuck.len(), 1);
+    assert!(!stuck[0].continued);
+}
+
+#[test]
+fn 無頭版啟動就掛上讀換帳號畫面_收發室那一端拿得到佇列() {
+    let start = crate::settings::src_scan::prod_source(include_str!("term/headless.rs"));
+    assert!(start.contains("account_watch::start(terms.clone())"));
+    let mail = crate::settings::src_scan::prod_source(include_str!("../bridge/core/auto_continue_notice.rs"));
+    assert!(mail.contains("cfg(all(term_host, not(test)))"));
     assert!(sent(&rig).is_empty());
 }
