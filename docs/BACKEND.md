@@ -74,25 +74,64 @@ supabase/
 
 ```
 # 連結專案
-npx supabase link --project-ref etccgmkrosbzpltudlgt
+npx -y supabase@2 link --project-ref etccgmkrosbzpltudlgt
 
-# 套用 migration：一次只跑這次要上的那一支（路徑從 repo 根目錄算）
-npx supabase db query --linked -f supabase/migrations/<檔名>.sql
-
-# 部署 Edge Function 之前先對帳（唯讀），結束碼 0 才往下
-node supabase/tools/schema-check.mjs
-
-# 部署 Edge Function（G 碟上 Docker 打包會失敗，要加 --use-api）
-npx supabase functions deploy relay --project-ref etccgmkrosbzpltudlgt --no-verify-jwt --use-api
+# 部署只走這一支（詳見下面「部署指令與部署紀錄」）
+node release/backend_deploy.mjs db supabase/migrations/<檔名>.sql
+node release/backend_deploy.mjs fn
 
 # 臨時查詢（只讀為原則）
-npx supabase db query --linked "select count(*) from relay.messages"
+npx -y supabase@2 db query --linked "select count(*) from relay.messages"
 ```
 
+### 部署指令與部署紀錄（#4143）
+
+資料庫與 relay 函式的部署**只走 `release/backend_deploy.mjs`**。它照順序跑指令，並在遠端留紀錄：標籤 `backend-db/<UTC 時間>/start|done`、`backend-fn/<UTC 時間>/start|done`，指向部署的提交。紀錄只新增，不搬移、不刪除；不在本機建標籤；這些標籤不會觸發發版流程。自動發版檢查（`release/release_gate.mjs`）讀這份紀錄。
+
+準備（在要部署的那個提交的工作目錄裡做一次）：
+
+```
+npx -y supabase@2 link --project-ref etccgmkrosbzpltudlgt
+npm i --no-save --no-package-lock @electric-sql/pglite@0.5.13 supabase@2
+git fetch origin main
+```
+
+| 要做什麼 | 指令 |
+|---|---|
+| 套新增的 migration | `node release/backend_deploy.mjs db <檔…>`（路徑從倉庫根算）：清單要剛好等於上一次完成之後新增的那幾支，照檔名順序一支一支跑；套完再對帳，通過才記完成 |
+| 已經套過、只補紀錄 | `node release/backend_deploy.mjs db --record-only <檔…>`：清單規則相同，另外要對帳通過 |
+| 部署 relay 函式 | `node release/backend_deploy.mjs fn`：先對帳，部署後不帶金鑰呼叫一次，回 401 才記完成 |
+| 建第一筆基準 | 見下面「建第一筆基準」 |
+| 回退函式 | 在舊提交的工作目錄裡跑新版工具：`node <新版目錄>/release/backend_deploy.mjs fn --rollback <舊提交>`。不對帳（資料庫仍是新的，舊提交一定對不上），部署後一樣要回 401 |
+| 回退資料庫 | `node release/backend_deploy.mjs db --rollback <舊提交> supabase/rollback/<回復檔>.sql`：照列出的順序跑，記完舊提交後自動撤銷，資料庫那邊變成「無法確認」 |
+| 線上和紀錄對不起來 | `node release/backend_deploy.mjs revoke db`（或 `fn`）：讓那一邊變成「無法確認」 |
+
+#### 建第一筆基準
+
+和回退一樣：紀錄要指向實際部署的那個提交，不是 `main`（主線可能已有還沒部署的改動）。舊提交裡沒有這支工具時，在舊提交的工作目錄裡跑新版目錄的腳本。以下在新版目錄（倉庫根）開始，目前的 relay 與 migration 對應提交 `e60016bc`：
+
+```
+git fetch origin main
+git worktree add --detach ../asn-baseline e60016bc
+cd ../asn-baseline
+npx -y supabase@2 link --project-ref etccgmkrosbzpltudlgt
+npm i --no-save --no-package-lock @electric-sql/pglite@0.5.13 supabase@2
+node <新版目錄>/release/backend_deploy.mjs db --record-only
+node <新版目錄>/release/backend_deploy.mjs fn --record-only
+```
+
+不用列檔案。`<新版目錄>` 換成含這支工具的工作目錄路徑。
+
+- 工具只部署已經在 `origin/main` 上、而且是上一次完成那個提交的後代；`supabase/` 有沒提交的改動就拒絕。
+- 最新一筆只有 `start`（有人正在部署、上次失敗，或撤銷過）就拒絕；查清楚之後加 `--take-over`。
+- migration 套到一半失敗，或套完對帳不過：已經套上的那幾支不會自動還原。先查正式庫，能重跑就加 `--take-over` 重跑；不能重跑的，處理到對帳通過後用 `db --record-only --take-over <這次全部新增的檔>`。
+- 舊的 migration 被改或刪掉時 `db` 會拒絕，查清楚後用 `--record-only`。
+- 紀錄不包含念出訊息的 Cloudflare Worker，也不包含函式的環境變數。
+
 守則：
-- **正式庫不要用 `supabase db push`，也不要用 `db pull`、`migration repair`**：記錄表 `schema_migrations` 不完整（只到 2026-10-20），`migration list` 和 push 看到的狀態都不準。要上哪一支就用上面的指令跑那一支，跑完查實際結果（函式、欄位是否如預期）。
-- **發 relay 函式之前一定對帳**：在要部署的那個提交上跑 `node supabase/tools/schema-check.mjs`（要先 `supabase link`、裝 pglite：`npm i --no-save --no-package-lock @electric-sql/pglite@0.5.13`）。結束碼 0 才發；1＝它列出是哪幾支 migration 沒套齊，處理完重跑；2＝沒對成，一樣不發。它比 `public`、`relay` 的函式（本體、回傳型別、security definer、函式層級的設定）、欄位、索引、約束；只改資料、排程、觸發器、權限、RLS 的 migration 它看不到，那幾種套完自己查。
-- 手動套一支 migration 之後，在對應的 PR 或單上留一行「已套用（時間、驗證結果）」。
+- **正式庫不要用 `supabase db push`，也不要用 `db pull`、`migration repair`**：記錄表 `schema_migrations` 不完整（只到 2026-10-20），`migration list` 和 push 看到的狀態都不準。要上哪一支就用部署指令跑那一支，跑完查實際結果（函式、欄位是否如預期）。
+- **發 relay 函式之前一定對帳**：部署指令會先跑 `node supabase/tools/schema-check.mjs`（回退除外；要先 `supabase link`、裝 pglite，見上面的準備）。結束碼 0 才發；1＝它列出是哪幾支 migration 沒套齊，處理完重跑；2＝沒對成，一樣不發。它比 `public`、`relay` 的函式（本體、回傳型別、security definer、函式層級的設定）、欄位、索引、約束；只改資料、排程、觸發器、權限、RLS 的 migration 它看不到，那幾種套完自己查。
+- 套一支 migration 之後，在對應的 PR 或單上留一行「已套用（時間、驗證結果）」。
 - migration 只新增檔案，已套用的不改；每個 migration 盡量附回復做法（見 `supabase/rollback/` 的寫法）。
 - `supabase/.temp/` 是 CLI 的本機暫存，已列入 `.gitignore`。
 - 後端單元測試：`cd supabase/functions && deno test -A _shared/`。
