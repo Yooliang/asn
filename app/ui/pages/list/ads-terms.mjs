@@ -75,7 +75,7 @@ export async function submitPartnerDlg() {
       if (opened?.existing) {
         existingHit = true
         launchPending.value = launchPending.value.filter(p => p.id !== pend.id)
-        showLaunchNotice(existingPartnerNoticeText(partnerDlg.name, opened.reason, opened.initial_dropped, opened.model_note))
+        showLaunchNotice(existingPartnerNoticeText(partnerDlg.name, opened.reason, opened.initial_dropped, opened.model_note, opened.hint))
       } else if (opened?.note || opened?.model_note) {
         noticed = true
         showLaunchNotice(opened.note ? modelNotAppliedNoticeText(partnerDlg.name, opened.model_note, { title: '已改用一般終端', body: opened.note }) : modelNotAppliedNoticeText(partnerDlg.name, opened.model_note))

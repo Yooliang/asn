@@ -225,8 +225,28 @@ pub(crate) enum WinOpenError {
 
 pub(crate) const STARTED_BUT_FAILED: &str = "內建終端已開，但沒能記下這個終端，為了不重複開同一段對話，沒有改用一般終端";
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(not(term_host), allow(dead_code))]
+pub(crate) enum Service {
+    On,
+    TurnedOff,
+    Unavailable,
+}
+
+#[cfg_attr(not(term_host), allow(dead_code))]
+pub(crate) fn service_for(windows: bool, use_mux: bool, blocked: bool) -> Service {
+    match (windows && !use_mux, blocked) {
+        (false, _) => Service::On,
+        (true, false) => Service::TurnedOff,
+        (true, true) => Service::Unavailable,
+    }
+}
+
 pub(crate) trait WinTermHost: Send + Sync {
     fn available(&self) -> bool;
+    fn service(&self) -> Service {
+        Service::On
+    }
     fn open_window(&self, cwd: &Path, spec: &WinSpec) -> Result<u32, WinOpenError>;
     #[cfg_attr(not(headless_term), allow(dead_code))]
     fn ensure_ready(&self) -> Result<(), String> {
@@ -299,11 +319,19 @@ pub(crate) fn open_window(host: Option<&dyn WinTermHost>, cwd: &Path, spec: &Win
             mark_native(NATIVE_NO_SERVICE);
             super::term::view_log(&format!("開「{}」：這台沒有 ASN 自帶的終端，改用原生主控台", spec.title))
         }
+        Some(h) if h.service() == Service::TurnedOff => {
+            mark_native(NATIVE_OFF);
+            super::term::view_log(&format!("開「{}」：終端服務設定成不使用，改用原生主控台", spec.title));
+            return fallback().map(|pid| Opened { pid, note: None });
+        }
+        Some(h) if h.service() == Service::Unavailable => {
+            mark_native(NATIVE_NO_SERVICE);
+            super::term::view_log(&format!("開「{}」：這次啟動用不了終端服務，改用原生主控台", spec.title))
+        }
         Some(h) => match h.open_window(cwd, spec) {
             Ok(pid) => return Ok(Opened { pid, note: None }),
             Err(WinOpenError::NotStarted(e)) => {
                 mark_native(NATIVE_NO_SERVICE);
-                // 原因要進 ui.log（#1867）：視窗程式的 stderr 沒人收，事後查不到為什麼退回原生主控台
                 super::term::view_log(&format!("開「{}」在 ASN 自帶的終端失敗（還沒啟動），改用原生主控台：{e}", spec.title))
             }
             Err(WinOpenError::Started(e)) => {

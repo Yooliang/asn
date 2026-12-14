@@ -11,6 +11,9 @@ pub(crate) const PI_TERM_FAILED: &str = "ASN 自帶的終端開不起來，改�
 
 pub(crate) trait PiTermHost: Send + Sync {
     fn available(&self) -> bool;
+    fn service(&self) -> super::win_term::Service {
+        super::win_term::Service::On
+    }
     fn start_pi(&self, cwd: &Path, argv: &[String], env: &EnvVars, hidden: bool) -> Result<u32, WinOpenError>;
 }
 
@@ -48,6 +51,14 @@ pub(crate) fn open_pi(
 ) -> Result<PiOpened, String> {
     let note = match host.filter(|h| h.available()) {
         None => PI_TERM_NONE,
+        Some(h) if h.service() == super::win_term::Service::TurnedOff => {
+            super::term::view_log("經 pi 開：終端服務設定成不使用，改用原生主控台");
+            return fallback().map(|pid| PiOpened { pid, note: None });
+        }
+        Some(h) if h.service() == super::win_term::Service::Unavailable => {
+            super::term::view_log("經 pi 開：這次啟動用不了終端服務，改用原生主控台");
+            PI_TERM_FAILED
+        }
         Some(h) => {
             let argv: Vec<String> = std::iter::once(command.to_string()).chain(args.iter().cloned()).collect();
             match h.start_pi(cwd, &argv, &pi_term_env(base_env, env), hidden) {
