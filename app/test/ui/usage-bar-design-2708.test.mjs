@@ -344,3 +344,16 @@ test('小項：壓縮膠囊貼著數字、帳號格上限 220、百分比與壓�
     assert.doesNotMatch(read('ui/lib/usage/usage-bar.mjs'), /'is-none' : '',/)
   } finally { d.unmount(); p.unmount() }
 })
+
+test('電腦版窄版用量列不溢出（#3959）：帳號先縮、進度條可縮；並排右欄 520 寬時窄版規則省下的寬度蓋過審查量到的 47px 溢出（拿掉就紅）', () => {
+  const b = styleCss().replace(/\s+/g, ' ')
+  assert.match(b, /\.usage-bar\.is-desk \.usage-acct\{flex-shrink:10\}/, '窄版先縮帳號信箱，不先吃進度條')
+  assert.match(b, /\.usage-bar\.is-desk \.usage-ctx\{flex:0 1 auto;min-width:0\}/, '進度條那格可縮，百分比才不會被推出右緣')
+  assert.doesNotMatch(LINE + MODERN, /\.usage-ctx|\.usage-meter|\.usage-acct/, '另外兩套外觀只換色票變數，窄版規則在共用樣式就三套都吃到')
+  const px = re => Number(b.match(re)?.[1])
+  const gap = px(/@media \(max-width:640px\)\{.*?\.usage-bar\.is-desk\{gap:(\d+)px\}/)
+  const meterMin = px(/@media \(max-width:640px\)\{.*\.usage-ctx \.usage-meter\{min-width:(\d+)px\}/)
+  const pad = px(/@media \(max-width:640px\)\{\.usage-strip\{padding:0 (\d+)px\}/)
+  const saved = (px(/\.usage-bar\{[^}]*gap:(\d+)px/) - gap) * 3 + (px(/\.usage-bar\.is-desk \.usage-ctx \.usage-meter\{flex:0 1 auto;min-width:(\d+)px\}/) - meterMin) + (px(/\.usage-strip\{padding:0 (\d+)px/) - pad) * 2
+  assert.ok(saved >= 47, `窄版規則共省 ${saved}px，要蓋過並排 520 寬量到的 47px 溢出，百分比右緣才進得了右欄`)
+})

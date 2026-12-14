@@ -42,8 +42,9 @@ const handle = await loadEntry();
 const reply = (status: number, body: unknown) =>
   new Response(JSON.stringify(body ?? null), { status, headers: { "content-type": "application/json" } });
 
-/** 用節點金鑰打線上的 relay 一次。who＝這把金鑰驗出來的節點（null＝金鑰不認得） */
-export async function relayCall(fake: EntryFake, who: EntryWho | null, action: string, body: Json = {}): Promise<EntryResult> {
+export async function relayCall(
+  fake: EntryFake, who: EntryWho | null, action: string, body: Json = {}, auth: Record<string, string> = { "x-relay-key": "test-node-key" },
+): Promise<EntryResult> {
   const realFetch = globalThis.fetch;
   outbound = async (req) => {
     const path = new URL(req.url).pathname;
@@ -64,7 +65,7 @@ export async function relayCall(fake: EntryFake, who: EntryWho | null, action: s
     const get = GET_ACTIONS.has(action);
     const res = await handle(new Request(`${BASE}/relay?action=${action}`, {
       method: get ? "GET" : "POST",
-      headers: { "x-relay-key": "test-node-key", "content-type": "application/json" },
+      headers: { ...auth, "content-type": "application/json" },
       body: get ? undefined : JSON.stringify(body),
     }));
     return { status: res.status, body: await res.json(), contentType: res.headers.get("content-type") };
