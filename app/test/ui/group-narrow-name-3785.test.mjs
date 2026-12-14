@@ -25,9 +25,10 @@ test('#3785 折行只放在發言者那幾行，不整個訊息欄繼承（附�
   assert.doesNotMatch(ruleOf(read('parts/style-shell.css'), '.m-main'), /overflow-wrap/)
 })
 
-test('#3785 回覆引用列的作者名字最多佔六成，太長時截斷加刪節號，不擠出引用列', () => {
+test('#3785 回覆引用列的作者名字上限用固定寬（不用百分比：引用列寬跟著內容走，百分比會把摘要很短時的短名字也截掉），太長時截斷加刪節號', () => {
   const body = ruleOf(read('themes/base/group.css'), '.quote b')
-  assert.match(body, /max-width:60%/)
+  assert.match(body, /max-width:\d+(\.\d+)?em/)
+  assert.doesNotMatch(body, /max-width:[^;]*%/)
   assert.match(body, /overflow:hidden/)
   assert.match(body, /text-overflow:ellipsis/)
   assert.match(body, /white-space:nowrap/)
@@ -41,6 +42,9 @@ test('#3785 探測用的長名字資料：發言者名字整串沒有空白，�
   assert.ok(them, '要有一則發言者是長名字的訊息')
   const mine = log.find(m => m.k === 'me' && m.reply)
   assert.equal(mine.reply.author, LONG_SENDER)
+  const short = log.find(m => m.k === 'me' && m.reply && m.reply.author === '測試機')
+  assert.ok(short, '要有一則引用短名字、摘要只有一個字的回覆，量短名字不被截掉')
+  assert.ok(probe.source({ longWord: { sender: LONG_SENDER } }).includes('引用列把短名字'))
 })
 
 test('#3785 電腦版清單頁 360 寬的群組，三套外觀都量對話區寬度，資料帶長名字', () => {

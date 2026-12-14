@@ -16,6 +16,7 @@ export const LONG_SENDER_MSGS = [
   ...LONG_WORD_MSGS,
   { seq: 6, from: 'P~nightly', at: at(5), body: '版本建好了。', relation: 'other', from_kind: 'ai', from_name: LONG_SENDER },
   { seq: 7, from: 'me', at: at(6), body: '收到。', relation: 'mine', reply_to: { seq: 6, from: 'P~nightly', excerpt: '版本建好了。' } },
+  { seq: 8, from: 'me', at: at(7), body: '好。', relation: 'mine', reply_to: { seq: 1, from: 'P~測試機', excerpt: '好' } },
 ]
 
 export const longWordProbeSource = (sender = '') => `(async () => { try {
@@ -32,6 +33,8 @@ export const longWordProbeSource = (sender = '') => `(async () => { try {
   if (!msgs) return { ok: false, why: '找不到對話區' };
   if (sender && ![...msgs.querySelectorAll('.who-name')].some(e => vis(e) && e.textContent.includes(sender))) return { ok: false, why: '沒有出現名字很長的發言者' };
   if (sender && ![...msgs.querySelectorAll('.quote b')].some(e => vis(e) && e.textContent.includes(sender))) return { ok: false, why: '沒有出現引用名字很長的發言者的回覆' };
+  const cut = sender && [...msgs.querySelectorAll('.quote b')].find(e => vis(e) && !e.textContent.includes(sender) && e.scrollWidth > e.clientWidth + 1);
+  if (cut) return { ok: false, why: '引用列把短名字「' + cut.textContent.trim() + '」截掉了（內容寬 ' + cut.scrollWidth + '／可見寬 ' + cut.clientWidth + '）' };
   const edge0 = msgs.getBoundingClientRect().left + msgs.clientWidth + 1;
   const name = e => e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).join('.') : '');
   const over = [...msgs.querySelectorAll('*')].filter(e => vis(e) && e.getBoundingClientRect().right > edge0 && !(e.parentElement && e.parentElement !== msgs && e.parentElement.getBoundingClientRect().right > edge0));
