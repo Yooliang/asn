@@ -1,5 +1,5 @@
 {
-  "reason": "#2105 詢問框（ask-box）選項鈕與開啟終端鈕由舊 m-btn 換成共用 AsnButton：按鈕高度與間距跟共用規範走（手機 44px、電腦 28px），框裡內容跟著移位；只有按鈕樣式與位置變，文字與行為不變。",
+  "reason": "#2105 詢問框（ask-box）選項鈕與開啟終端鈕由舊 m-btn 換成共用 AsnButton：按鈕高度與間距跟共用規範走（手機 40px、電腦 28px），框裡內容跟著移位；只有按鈕樣式與位置變，文字與行為不變。",
   "scenarios": [
     "m-ask-follow",
     "m-askbox-fail",

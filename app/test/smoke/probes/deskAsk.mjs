@@ -78,8 +78,8 @@ const FLOWS = {
   if (!await until(box)) return bad('窄版對話裡沒有出框');
   await sleep(900);
   if (opts().length !== 3) return bad('應該有三顆選項：' + opts().length);
-  const low = [...box().querySelectorAll('.m-term-opt')].filter(shown).map(x => Math.round(x.getBoundingClientRect().height)).filter(h => h < 44);
-  if (low.length) return bad('窄版框裡的按鈕要和手機一樣高（44）：' + low.join('、'));`,
+  const low = [...box().querySelectorAll('.m-term-opt')].filter(shown).map(x => Math.round(x.getBoundingClientRect().height)).filter(h => h < 40);
+  if (low.length) return bad('窄版框裡的按鈕要用共用按鈕的手機高度（40）：' + low.join('、'));`,
   term: `
   if (!await until(box)) return bad('對話裡沒有出框');
   const term = await until(() => [...document.querySelectorAll('.chatpane .actionbar .abtn')].find(x => shown(x) && x.getAttribute('aria-label') === '終端' && !x.disabled));
