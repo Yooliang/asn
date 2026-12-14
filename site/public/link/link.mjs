@@ -13,13 +13,20 @@ let filledName = null
 const failed = new Map()
 const inflight = new Map()
 let unknownKind = false
+let checking = false
+let finished = false
 
 const stashRead = () => { try { return JSON.parse(sessionStorage.getItem(KEY) || 'null') } catch { return null } }
 const stashClear = () => { try { sessionStorage.removeItem(KEY) } catch {} }
 const stashWrite = o => { try { sessionStorage.setItem(KEY, JSON.stringify(o)) } catch {} }
 
 function say(text) { $('msg').textContent = text; $('msg').hidden = !text }
+function hold(on) {
+  checking = on
+  $('approve-box').classList.toggle('checking', on)
+}
 function show(keepShown = false) {
+  if (finished || checking) return
   $('login-box').hidden = !!token
   $('approve-box').hidden = !token
   const shown = token ? request : null
@@ -82,15 +89,19 @@ async function peek() {
   request = null
   unknownKind = false
   const asked = L.normalizeUserCode($('code').value)
-  show(true)
-  if (asked && failed.has(asked)) {
-    say(failed.get(asked))
+  const cached = !!asked && failed.has(asked)
+  const req = cached ? null : L.buildPeekRequest({ token, userCode: $('code').value })
+  if (!req) {
+    hold(false)
+    show(true)
+    if (cached) say(failed.get(asked))
     return show()
   }
-  const req = L.buildPeekRequest({ token, userCode: $('code').value })
-  if (!req) return show()
+  hold(true)
   const reply = await post(req.url, req.init)
+  if (finished) return
   if (L.normalizeUserCode($('code').value) !== asked) return
+  hold(false)
   const res = L.readPeekReply(reply.status, reply.body)
   if (res.ok && res.bind) history.replaceState(null, '', '/link/')
   if (L.needsTyping(res, typed)) {
@@ -100,6 +111,7 @@ async function peek() {
     request = res
     request.forCode = asked
     if (res.cloud && res.name && !$('name').dataset.edited) { $('name').value = res.name; filledName = res.name }
+    if (pressed && pressed.shown !== asked) say(L.errorText('code_changed'))
   } else if (L.isLoginProblem(res.code)) {
     token = null
     say(res.text)
@@ -128,7 +140,7 @@ async function submit() {
   if (unknownKind) return say(L.errorText('unknown_kind'))
   const codeNow = L.normalizeUserCode($('code').value)
   if (codeNow && failed.has(codeNow)) return say(failed.get(codeNow))
-  if (shownAtClick !== codeNow || codeNow !== codeAtClick || (request && request.forCode !== codeNow)) {
+  if (shownAtClick !== codeNow || codeNow !== codeAtClick || (codeNow && request?.forCode !== codeNow)) {
     if (!(request && request.forCode === codeNow)) await look()
     if (request) return say(L.errorText('code_changed'))
     if (!$('msg').textContent) say(L.errorText('code_unchecked'))
@@ -144,6 +156,7 @@ async function submit() {
   const reply = await post(req.url, req.init)
   const res = L.readApproveReply(reply.status, reply.body)
   if (res.ok) {
+    finished = true
     token = null
     $('form').hidden = true
     $('warn').hidden = true
@@ -169,7 +182,6 @@ async function main() {
   $('name').addEventListener('input', () => { $('name').dataset.edited = '1' })
   for (const b of document.querySelectorAll('[data-provider]')) b.addEventListener('click', () => startLogin(b.dataset.provider))
   $('approve').addEventListener('pointerdown', () => { pressed = { shown: shownCode } })
-  $('approve').addEventListener('pointerleave', e => { if (e.buttons) pressed = null })
   $('approve').addEventListener('pointercancel', () => { pressed = null })
   $('form').addEventListener('submit', approve)
 }
