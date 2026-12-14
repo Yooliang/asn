@@ -16,7 +16,7 @@ const cargo = read('src-tauri', 'Cargo.toml')
 // 電腦端才有的 Rust 模組：手機建置一個都不能編進去
 const DESKTOP_MODS = ['acct_remote', 'statusline_restore', 'term_remote', 'ads', 'agent_tools', 'askpass', 'bridge', 'cli', 'claude_accounts', 'claude_json', 'compact_window','claude_mod', 'claude_quota', 'codex_accounts', 'codex_quota', 'launch', 'shot', 'stt', 'tray', 'tts', 'updater', 'usage', 'voicecfg', 'wins']
 // 電腦端才有的指令（手機的指令清單、手機畫面都不能出現）
-const DESKTOP_CMDS = ['term_viewed_stop', 'device_known_list', 'device_known_forget', 'device_rename', 'device_known_login_ok', 'device_own_fingerprint', 'device_own_fingerprint_qr', 'term_view_active', 'term_view_available', 'term_view_open', 'term_view_close', 'term_view_set', 'term_view_pane', 'bridge_status', 'bridge_set_enabled', 'bridge_set_remote_launch', 'bridge_set_mobile_view', 'bridge_set_remote_input','bridge_set_unaddressed_to', 'bridge_takeover', 'cli_info', 'askpass_info', 'askpass_answer', 'askpass_helper_info', 'relay_launch', 'relay_launchers', 'partner_launch_local', 'term_send', 'term_read', 'term_list', 'term_stop', 'term_status', 'term_rename', 'term_answer', 'launch_cwd_candidates', 'launch_cwd_browse', 'partner_console_query', 'partner_console_set', 'subagents_query', 'tasks_query', 'model_switch_query', 'model_switch_run', 'launch_prefs_get', 'launch_prefs_set', 'usage_summary', 'claude_accounts_list', 'claude_account_current', 'claude_account_save', 'claude_account_switch', 'claude_account_delete', 'claude_mod_report', 'claude_mod_check', 'claude_quota_state', 'codex_account_current', 'acct_remote_report', 'acct_remote_list', 'acct_roster', 'acct_remote_request', 'acct_remote_apply', 'ai_cli_detect', 'ai_cli_status', 'ai_cli_install', 'ai_cli_login', 'set_now_playing', 'open_machine_log_dir', 'open_ui_log', 'relay_log_paths', 'open_url', 'ads_fetch', 'tray_available', 'set_close_to_tray', 'set_tray_unread', 'autostart_get', 'autostart_set', 'update_check', 'update_install', 'open_chat', 'open_panel', 'win_ctl', 'frame_native', 'set_frame', 'show_toast', 'shake', 'shot_begin', 'shot_supported', 'stt_transcribe', 'stt_install', 'tts_speak', 'tts_voices', 'voice_cfg_get', 'voice_cfg_set', 'relay_attachment_reveal', 'relay_attachment_open', 'auth_skip_login']
+const DESKTOP_CMDS = ['term_viewed_stop', 'device_known_list', 'device_known_forget', 'device_rename', 'device_known_login_ok', 'device_own_fingerprint', 'device_own_fingerprint_qr', 'term_view_active', 'term_view_available', 'term_view_open', 'term_view_close', 'term_view_set', 'term_view_pane', 'bridge_status', 'bridge_set_enabled', 'bridge_set_remote_launch', 'bridge_set_mobile_view','bridge_set_unaddressed_to', 'bridge_takeover', 'cli_info', 'askpass_info', 'askpass_answer', 'relay_launch', 'relay_launchers', 'partner_launch_local', 'term_send', 'term_read', 'term_list', 'term_stop', 'term_status', 'term_rename', 'term_answer', 'launch_cwd_candidates', 'launch_cwd_browse', 'partner_console_query', 'partner_console_set', 'subagents_query', 'tasks_query', 'model_switch_query', 'model_switch_run', 'launch_prefs_get', 'launch_prefs_set', 'usage_summary', 'claude_accounts_list', 'claude_account_current', 'claude_account_save', 'claude_account_switch', 'claude_account_delete', 'claude_mod_report', 'claude_mod_check', 'claude_quota_state', 'codex_account_current', 'acct_remote_report', 'acct_remote_list', 'acct_roster', 'acct_remote_request', 'acct_remote_apply', 'ai_cli_detect', 'ai_cli_status', 'ai_cli_install', 'ai_cli_login', 'set_now_playing', 'open_machine_log_dir', 'open_ui_log', 'relay_log_paths', 'open_url', 'ads_fetch', 'tray_available', 'set_close_to_tray', 'set_tray_unread', 'autostart_get', 'autostart_set', 'update_check', 'update_install', 'open_chat', 'open_panel', 'win_ctl', 'frame_native', 'set_frame', 'show_toast', 'shake', 'shot_begin', 'shot_supported', 'stt_transcribe', 'stt_install', 'tts_speak', 'tts_voices', 'voice_cfg_get', 'voice_cfg_set', 'relay_attachment_reveal', 'relay_attachment_open', 'auth_skip_login']
 
 test('電腦端模組：每一個都掛 cfg(desktop)，手機建置不編譯', () => {
   for (const m of DESKTOP_MODS) {
@@ -205,7 +205,7 @@ test('手機開新夥伴：只走要本人簽章的指令；不用電腦版不�
   assert.match(js, /pickLaunchDevice\(node\) \{\s*if \(!launchEligibility\(node, lchCtx\.value\)\.ok\) return/, '不能開的電腦選不起來')
   assert.match(read('ui', 'pages/m/m.html'), /:disabled="!d\.ok"/, '不能開的電腦按鈕反灰')
   // 後台：簽章證明本人才多認一條（migration 與 Edge Function）
-  assert.match(read('..', 'supabase', 'functions', 'relay', 'index.ts'), /action === "launch" \|\| action === "launchers"\) \? await signedUserId/)
+  assert.match(read('..', 'supabase', 'functions', 'relay', 'index.ts'), /action === "launch" \|\| action === "launchers" \|\| action === "launch_cancel"\) \? await signedUserId/)
 })
 
 test('名單每列：廠商小徽章疊在頭像右下角（約 40%、白底圓角）；第三行最後一句話單行省略、色淡；補往來有節制', () => {
@@ -400,7 +400,7 @@ test('手機看電腦終端：五個指令手機也有（#1378 起手機也能�
   assert.match(input, /crate::view_d_input::send\(inputs\.inner\(\)/)
   assert.ok(input.indexOf('Want::Watching') < input.indexOf('view_d_input::send('), '先看畫面還在，再送')
   assert.match(lib, /#\[cfg\(all\(not\(desktop\), feature = "gui"\)\)\]\n\s*let builder = builder\.manage\(Arc::new\(view_remote::RemoteViews::default\(\)\)\)\.manage\(Arc::new\(view_d_input::RemoteInputs::default\(\)\)\)/, '手機登記開著的打字')
-  const noKnown = rs.replace(/pub (?:async )?fn android_known_(list|challenge|answer|token|confirm|forget|rename|scan_confirm)[\s\S]*?\n\}\n/g, '')
+  const noKnown = rs.replace(/pub (?:async )?fn android_known_(list|challenge|answer|token|confirm|forget|restore|rename|scan_confirm)[\s\S]*?\n\}\n/g, '')
   assert.doesNotMatch(noKnown, /device_id::/, 'android.rs 只有認得的電腦三個命令碰 device_id，不碰設備金鑰')
   const start = rs.split('pub async fn term_view_remote_start')[1].split('\n}\n')[0]
   assert.match(start, /parse_scope\(scope\.as_deref\(\)\)\?/, '手機的 start 先檢查範圍')
@@ -471,17 +471,6 @@ test('憑證：專案沒有檔案外掛、權限沒開檔案存取，網頁自�
   assert.match(lib, /#\[cfg\(any\(target_os = "android", test\)\)\][^\n]*\n#\[cfg_attr\(not\(target_os = "android"\), allow\(dead_code\)\)\]\nmod consent;/)
 })
 
-test('憑證：Rust 命令先核對憑證才動手，視窗要是主畫面（list）', () => {
-  const rs = read('src-tauri', 'src', 'android/android.rs')
-  const fnBody = n => rs.slice(Math.max(rs.indexOf(`pub fn ${n}(`), rs.indexOf(`pub async fn ${n}(`))).split('\n}\n')[0]
-  const conf = fnBody('android_known_confirm')
-  assert.ok(conf.indexOf('take_passed(') < conf.indexOf('consent::redeem(') && conf.indexOf('consent::redeem(') < conf.indexOf('live::confirm('))
-  assert.match(conf, /challenge: String/)
-  const forget = fnBody('android_known_forget')
-  assert.ok(forget.indexOf('consent::redeem(') < forget.indexOf('live::forget('))
-  for (const n of ['android_known_token', 'android_known_confirm', 'android_known_forget', 'android_known_rename', 'android_known_scan_confirm']) assert.match(fnBody(n), /consent::label_ok\(window\.label\(\)\)/, n)
-  assert.match(read('src-tauri', 'tauri.android.conf.json'), /"label": "list"/)
-})
 
 test('生物辨識框上的字：查看終端用固定字；帶憑證的只用 Rust 寫的說明檔，讀不到就不跳框，網頁給的字進不了框', () => {
   const vc = read('src-tauri', 'gen', 'android', 'app', 'src', 'main', 'java', 'tw', 'yooliang', 'asn', 'ViewerConfirm.kt').replace(/\r\n/g, '\n')

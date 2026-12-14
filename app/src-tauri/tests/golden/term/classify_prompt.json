@@ -15,6 +15,7 @@
   "fixture/claude-limit-weekly-subagents.synthetic.txt": null,
   "fixture/claude-limit-weekly.real.txt": null,
   "fixture/claude-login-expired.synthetic.txt": null,
+  "fixture/claude-login-method-2.1.346.txt": null,
   "fixture/claude-login-method.txt": null,
   "fixture/claude-lookalike-model-text.txt": null,
   "fixture/claude-lookalike-tool-output.txt": null,

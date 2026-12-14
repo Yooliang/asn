@@ -2,13 +2,7 @@ use super::{read_mod_status, valid_sid, MOD_ENDED_DETAIL, MOD_STATUS_MAX_BYTES};
 use serde_json::Value;
 use std::path::Path;
 
-pub const TYPED_MAIL_MOD_MIN: [u64; 3] = [0, 3, 16];
-
-pub const SUBMIT_MOD_MIN: [u64; 3] = [0, 3, 20];
-
-pub fn mod_takes_typed_mail(dir: &Path, sid: &str, now_ms: u64) -> bool {
-    mod_takes_mail_at(dir, sid, now_ms, &TYPED_MAIL_MOD_MIN)
-}
+pub const SUBMIT_MOD_MIN: [u64; 3] = [0, 3, 26];
 
 pub fn mod_takes_submit(dir: &Path, sid: &str, now_ms: u64) -> bool {
     mod_takes_mail_at(dir, sid, now_ms, &SUBMIT_MOD_MIN)

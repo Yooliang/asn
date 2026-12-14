@@ -8,7 +8,7 @@ import { createEventHub } from './event-hub.mjs'
 import { createCoreTimers } from './core-timers.mjs'
 import { isAvatarDataUrl, partnerAvatarKey } from '../avatar/avatar.mjs'
 import { renamedInfo } from '../partner/rename.mjs'
-import { asnByNode, cloudOnlineNodes } from '../device/presence.mjs'
+import { asnByNode, asnLastByNode, cloudOnlineNodes } from '../device/presence.mjs'
 import { deviceNameOf, nodeNamesOf, nodeFactsOf, unnamedLabelOf } from '../device/device-known.mjs'
 import { WAKE_ENGINES, partnerEngine } from '../partner/partner-ops.mjs'
 import { coalesced, overlayLocal } from '../partner/local-status.mjs'
@@ -24,7 +24,7 @@ import { barRecordEntry, clipRecord } from '../status/bar-status.mjs'
 import { takeChatNote } from '../chat/chat-note.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
-import { OLDER_PAGE, historyUnsupported, judgeOlder, mergeHistory, olderBeforeIso, olderCursor } from '../chat/history.mjs'
+import { OLDER_PAGE, historyUnsupported, judgeOlder, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
 import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, unreadAfter } from '../chat/read-sync.mjs'
 
 export const MAX_BODY = 20000
@@ -112,7 +112,7 @@ export class AsnCore {
     this.nodeOrder = []        // 收發室名單裡的節點順序（設備頁籤照這個排）
     this.nodeFacts = {}        // 節點 → { createdMs, seenMs }（設備詳情的辨認區用）
     this.nodeNames = {}        // 節點 → 後台記的設備名（名單每個成員的 name；沒有夥伴的設備，例如手機，名字也在這裡）
-    this.asn = {}; this.cloudOnline = []   // asn：節點 → 在線的 ASN 視窗（名單帶的版本與狀態）；cloudOnline：在線的雲端代理節點（#3147）
+    this.asn = {}; this.asnLast = {}; this.cloudOnline = []   // asn：節點 → 在線的 ASN 視窗（名單帶的版本與狀態）；cloudOnline：在線的雲端代理節點（#3147）
     this.avatars = new Map()   // 節點（或 p:夥伴編號）→ { at, data }：各設備、各夥伴上傳的大頭貼（名單只帶更新時間，圖按需取、依更新時間快取）
     this.conn = 'connecting'   // connecting | on | off
     this.connWhy = ''          // conn 為 off 時的簡短原因（connReason）
@@ -202,7 +202,7 @@ export class AsnCore {
     catch (e) { this.log(`list failed: ${e.message}`); this.#setConn('off', connReason(e)); return }
     const locals = await this.#readLocal()   // 先讀本機再換名單（#3035）：換上名單到蓋回本機狀態之間不能有 await，否則別的更新會把後台舊狀態畫出去
     this.nodeOrder = (Array.isArray(members) ? members : []).map(m => m?.id).filter(x => typeof x === 'string')
-    this.asn = asnByNode(members); this.cloudOnline = cloudOnlineNodes(members)
+    this.asn = asnByNode(members); this.asnLast = asnLastByNode(members); this.cloudOnline = cloudOnlineNodes(members)
     this.nodeNames = nodeNamesOf(members)
     this.nodeFacts = nodeFactsOf(members)
     const skipped = []
@@ -491,7 +491,7 @@ export class AsnCore {
     let sent
     try { sent = await this.transport.send(payload) } catch (e) { return this.#fail(id, e) }
     const mid = typeof sent?.id === 'string' ? sent.id : null
-    this.#log(id).push({ k: 'me', text, t: this.now(), ...(mid ? { id: mid } : {}), ...(voice ? { voice: true } : {}) })
+    this.#pushMine(id, { k: 'me', text, t: this.now(), ...(mid ? { id: mid } : {}), ...(voice ? { voice: true } : {}) })
     f.waiting = expectsReplyTo(f)
     f.replyTo = null
     f.known = true
@@ -526,7 +526,7 @@ export class AsnCore {
     const lack = typeof r?.missing_note === 'string' && r.missing_note ? r.missing_note : null
     const photos = lack ? [] : normalizePhotos([mine])
     const mid = typeof r?.id === 'string' ? r.id : null
-    this.#log(id).push({ k: 'me', text: lack && !cap ? (r?.name || photo.name || '') : cap, t: now, ...(mid ? { id: mid } : {}), ...(photos.length ? { photos } : {}) })
+    this.#pushMine(id, { k: 'me', text: lack && !cap ? (r?.name || photo.name || '') : cap, t: now, ...(mid ? { id: mid } : {}), ...(photos.length ? { photos } : {}) })
     if (lack) this.#log(id).push({ k: 'sys', text: lack, t: now })
     f.waiting = expectsReplyTo(f)
     f.replyTo = null
@@ -547,12 +547,14 @@ export class AsnCore {
     catch (e) { return this.#fail(id, e) }
     // 帶上寄出的信件 id（rid）：之後往來記錄回來同一則才認得是它，不會再多一行
     const rid = typeof sent?.id === 'string' ? sent.id : null
-    this.#log(id).push(barRecordEntry({ nudge: true, mine: true, text: '你已傳送震動。', t: this.now(), rid: rid || undefined }))
+    this.#pushMine(id, barRecordEntry({ nudge: true, mine: true, text: '你已傳送震動。', t: this.now(), rid: rid || undefined }))
     f.known = true
     this.#scheduleSave()
     this.emit('log', id)
     return { ok: true }
   }
+
+  #pushMine(id, entry) { this.logs.set(id, mergeMine(this.#log(id), entry)) }
 
   // 對話底部那一條留下的記錄（失敗、被截掉的長訊息、換班接手的結果）：在那位夥伴對話尾端加一行小字（k:'sys'，同「沒有傳出去：…」）。
   // 不算未讀、不跳提示、不動已讀位置；不在名單（已移除、群組）或沒有字就不寫。回有沒有寫進去。rid（#3163）＝後台同一件事那則的編號：到了就換成這行，沒到的靠它不再加
@@ -761,7 +763,7 @@ export class AsnCore {
   logOf(id) { return this.logs.get(id) ?? [] }
   // 畫面要顯示的範圍：最近 VIEW_BASE 列，加上往上載入而多出來的
   viewOf(id) { return this.logOf(id).slice(-(VIEW_BASE + (this.olderExtra.get(id) ?? 0))) }
-  snapshot() { return { conn: this.conn, connWhy: this.connWhy, unnumbered: this.unnumbered.length, unnumberedList: this.unnumbered.map(u => ({ node: u.node, name: u.name })), windowName: this.windowName, selfNode: this.selfNode, nodeOrder: [...this.nodeOrder], nodeNames: { ...this.nodeNames }, nodeFacts: { ...this.nodeFacts }, asn: this.asn, cloudOnline: this.cloudOnline, friends:[...this.friends.values()].map(f => ({ ...f })) } }
+  snapshot() { return { conn: this.conn, connWhy: this.connWhy, unnumbered: this.unnumbered.length, unnumberedList: this.unnumbered.map(u => ({ node: u.node, name: u.name })), windowName: this.windowName, selfNode: this.selfNode, nodeOrder: [...this.nodeOrder], nodeNames: { ...this.nodeNames }, nodeFacts: { ...this.nodeFacts }, asn: this.asn, asnLast: this.asnLast, cloudOnline: this.cloudOnline, friends:[...this.friends.values()].map(f => ({ ...f })) } }
 
   // ---------- 存檔 ----------
   #scheduleSave() { if (!this.saveTimer) this.saveTimer = setTimeout(() => { this.saveTimer = null; void this.flush() }, 300) }

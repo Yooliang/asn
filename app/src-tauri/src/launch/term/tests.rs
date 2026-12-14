@@ -37,44 +37,22 @@ struct FakeInner {
     list_json: RefCell<String>,
     screen: RefCell<String>,
     sleeps: RefCell<Vec<Duration>>,
-    /// 依序吐出的畫面；空了就用 screen。
     screens: RefCell<Vec<String>>,
-    /// 依序吐出的清單；空了就用 list_json。
     list_jsons: RefCell<Vec<String>>,
-    /// 參數裡出現這個子字串時，cli 回失敗。
     fail_substr: RefCell<Option<String>>,
-    /// `wezterm.exe --version` 的假輸出。
     version_out: RefCell<String>,
-    /// `wezterm cli list-clients --format json` 的假輸出。
     list_clients_json: RefCell<String>,
     trace: RefCell<Vec<String>>,
-    /// 真＝啟動 GUI 本身就失敗（執行檔起不來）
     spawn_fail: RefCell<bool>,
-    /// 第一次 list 時先跑一下（模擬開視窗之後才出狀況）
     on_list: RefCell<Option<Box<dyn Fn()>>>,
-    /// 走 run_clean 的呼叫（mux 的 cli spawn）：（參數, 環境）
     clean_calls: RefCell<Vec<(Vec<String>, EnvVars)>>,
-    /// `cli spawn` 印出的窗格編號
     spawn_out: RefCell<String>,
-    /// run_clean 直接回這個錯（模擬 wezterm.exe 起不來或逾時）
     clean_err: RefCell<Option<String>>,
-    /// 某個程序編號依序吐出的建立時間（優先於 started 佇列；空了就回預設值）：模擬那個程序結束了或編號被拿去用
     pid_started: RefCell<HashMap<u32, Vec<Option<u64>>>>,
-    /// 假 runner 回報程序還在不在（預設在）
     proc_dead: RefCell<bool>,
-    /// 看畫面視窗的父程序（子 → 父）、父程序的執行檔、已經結束的程序編號（#2464）
-    parents: RefCell<HashMap<u32, u32>>,
     exes: RefCell<HashMap<u32, PathBuf>>,
-    dead_pids: RefCell<HashSet<u32>>,
-    /// 每次啟動 GUI 後呼叫，參數是這是第幾次啟動（從 1 起）：模擬第 N 次才開得起視窗
     on_spawn: RefCell<Option<Box<dyn Fn(usize)>>>,
-    /// 看畫面的 GUI 的視窗已經出現（真＝一問就有）
-    window_up: RefCell<bool>,
-    /// 假 runner 回報的本機 wezterm-gui 程序（pid, 命令列）
-    gui_procs: RefCell<Vec<(u32, Vec<String>)>>,
-    /// `cli list` 一律回這個錯（模擬排隊沒送出、逾時）
     list_err: RefCell<Option<String>>,
-    /// 真＝`cli list` 送出了但連不上服務（指令失敗退出）
     list_down: RefCell<bool>,
 }
 
@@ -105,12 +83,8 @@ fn fake_inner(started: Vec<Option<u64>>, list_json: String, screen: String) -> F
         clean_err: RefCell::new(None),
         pid_started: RefCell::new(HashMap::new()),
         proc_dead: RefCell::new(false),
-        parents: RefCell::new(HashMap::new()),
         exes: RefCell::new(HashMap::new()),
-        dead_pids: RefCell::new(HashSet::new()),
         on_spawn: RefCell::new(None),
-        window_up: RefCell::new(false),
-        gui_procs: RefCell::new(Vec::new()),
         list_err: RefCell::new(None),
         list_down: RefCell::new(false),
     }
@@ -214,17 +188,8 @@ impl Runner for FakeRunner {
         }
     }
     fn hide_window(&self, pid: u32, _hide: fn(u32)) { self.inner.calls.borrow_mut().push((vec!["hide-window".into(), pid.to_string(), self.inner.sleeps.borrow().len().to_string()], EnvVars::new())) }
-    fn window_up(&self, _pid: u32) -> bool {
-        *self.inner.window_up.borrow()
-    }
-    fn gui_procs(&self) -> Vec<(u32, Vec<String>)> {
-        self.inner.gui_procs.borrow().clone()
-    }
-    fn alive(&self, pid: u32) -> bool {
-        !*self.inner.proc_dead.borrow() && !self.inner.dead_pids.borrow().contains(&pid)
-    }
-    fn parent_of(&self, pid: u32) -> Option<u32> {
-        self.inner.parents.borrow().get(&pid).copied()
+    fn alive(&self, _pid: u32) -> bool {
+        !*self.inner.proc_dead.borrow()
     }
     fn exe_path(&self, pid: u32) -> Option<PathBuf> {
         self.inner.exes.borrow().get(&pid).cloned()
@@ -2311,8 +2276,8 @@ mod mux_mode {
 
     /// #2578 S0 當掉類結束碼、#2479 還沒認到代號的列結束／同名兩位各管各的（測試放在 launch/term_{crash_exit,keyless_end,same_name}_tests.rs）
     mod crash_exit { include!("../term_crash_exit_tests.rs"); }
-    mod keyless_end { include!("../term_keyless_end_tests.rs"); } mod headless_open { include!("../term_headless_open_tests.rs"); } mod unknown_menu { include!("../term_unknown_menu_tests.rs"); }
-    mod same_name { include!("../term_same_name_tests.rs"); } mod type_mail { include!("../term_type_mail_tests.rs"); }mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); } // #2863 經 trait 問 wezterm 實作；#2725 換帳號自動選；#2439 選項框
+    mod keyless_end { include!("../term_keyless_end_tests.rs"); } mod headless_open { include!("../term_headless_open_tests.rs"); } mod unknown_menu { include!("../term_unknown_menu_tests.rs"); } mod window_ask { include!("../term_window_ask_tests.rs"); }
+    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); } // #2863 經 trait 問 wezterm 實作；#2725 換帳號自動選；#2439 選項框
 
     /// #1818 端到端：終端服務崩潰、ASN 自己還握著它的 handle（程序已結束、建立時間還讀得到）。
     /// 走真的 mux_snapshot（live_pid）→ 監看一輪（run_round）→ 事故、紀錄、通知 → 接回（resume_entries，和重開機接回同一套 run）。
@@ -3078,16 +3043,6 @@ mod mux_mode {
         assert_eq!(svc2.partner_title_names(), vec!["T-甲".to_string()]);
     }
 
-    #[test]
-    fn 看畫面的_gui_開窗帶_120x40_設定在子命令前面() {
-        let args = super::super::view_args(Path::new("C:/m/mux.lua"), "asn-3");
-        assert_eq!(
-            args,
-            vec!["--config-file", "C:/m/mux.lua", "--config", "initial_cols=120", "--config", "initial_rows=40", "connect", "asn", "--workspace", "asn-3"],
-            "--config 要放在 connect 前面（WezTerm 的全域選項），不然會被當成子命令的參數"
-        );
-    }
-
     fn list_calls(rig: &Rig) -> usize {
         rig.runner.args().iter().filter(|a| a.iter().any(|x| x == "list")).count()
     }
@@ -3558,9 +3513,6 @@ mod mux_mode {
         assert_eq!(svc2.own_gui_pids(), vec![42], "第 1 階段的視窗照舊算 GUI");
     }
 
-    // ---- B2c：看畫面的 GUI、前台／背景、關閉、登錄檔
-
-    /// 開一個 claude 夥伴視窗（在 mux 裡），回終端編號
     fn open_partner(rig: &Rig) -> String {
         let (id, pid) = rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(Some("sid-1"))).unwrap();
         assert_eq!(pid, MUX_PID);
@@ -3650,476 +3602,18 @@ mod mux_mode {
         }
     }
 
-    /// 看畫面的 GUI 的啟動呼叫（參數開頭是 --config-file）
-    fn view_spawns(r: &FakeRunner) -> Vec<(Vec<String>, EnvVars)> {
-        r.inner.calls.borrow().iter().filter(|(a, _)| a.first().map(String::as_str) == Some("--config-file")).cloned().collect()
-    }
-
     fn kill_panes(r: &FakeRunner) -> usize {
         count_sub(r, "kill-pane")
     }
 
     #[test]
-    fn 開窗後_前台要開畫面_背景不開() {
-        let (rig, _paths) = mux_rig();
-        let id = open_partner(&rig);
-        rig.svc.show_after_open(&id, true);
-        assert!(view_spawns(&rig.runner).is_empty(), "背景開：不開畫面");
-        rig.svc.show_after_open(&id, false);
-        assert_eq!(view_spawns(&rig.runner).len(), 1, "前台：開看畫面的 GUI");
-        assert!(rig.svc.viewing(&id));
-    }
-
-    #[test]
-    fn 看畫面_只起一個_gui_參數與白名單環境正確() {
-        let (rig, paths) = mux_rig();
-        let id = open_partner(&rig);
-        rig.svc.view(&id).unwrap();
-        let spawns = view_spawns(&rig.runner);
-        assert_eq!(spawns.len(), 1);
-        let want: Vec<String> = ["--config-file", paths.config.to_string_lossy().as_ref(), "--config", "initial_cols=120", "--config", "initial_rows=40", "connect", "asn", "--workspace", &format!("asn-{id}")].iter().map(|s| s.to_string()).collect();
-        assert_eq!(spawns[0].0, want);
-        let want_env: EnvVars = crate::launch::config::child_env().into_iter().collect();
-        assert_eq!(spawns[0].1, want_env, "只給白名單環境");
-        assert!(spawns[0].1.keys().all(|k| !k.to_ascii_uppercase().starts_with("WEZTERM_")), "不帶 WEZTERM_*（含 socket 位置）");
-        assert!(paths.config.is_file(), "設定檔在（GUI 靠它找 asn 這個連線）");
-        assert!(rig.svc.viewing(&id));
-        assert!(rig.runner.killed().is_empty());
-        assert_eq!(kill_panes(&rig.runner), 0);
-    }
-
-    /// 假的 wezterm-gui 程序：命令列照 `view_args` 的樣子
-    fn gui_cmdline(config: &Path, workspace: &str) -> Vec<String> {
-        let mut c = vec!["C:\\W\\wezterm-gui.exe".to_string()];
-        c.extend(view_args(config, workspace));
-        c
-    }
-
-    /// #2309：只重開 ASN（整台沒重開機）時，viewers 清空、GUI 還在；掃描要把它找回來，viewing 回真
-    #[test]
-    fn _2309_重開_asn_後認回還開著的看畫面_gui() {
-        let (rig, paths) = mux_rig();
-        let id = open_partner(&rig);
-        rig.svc.view(&id).unwrap();
-        assert!(rig.svc.viewing(&id), "重開前有登記");
-        // 重開 ASN：記憶體裡的登記沒了，但 GUI 程序還在
-        rig.svc.inner.lock().unwrap().viewers.clear();
-        assert!(!rig.svc.viewing(&id), "重開後登記是空的");
-        *rig.runner.inner.gui_procs.borrow_mut() = vec![(77, gui_cmdline(&paths.config, &format!("asn-{id}")))];
-        let (known, n) = rig.svc.adopt_viewers();
-        assert_eq!((known, n), (1, 1));
-        assert!(rig.svc.viewing(&id), "認回後 viewing 為真（hidden 會記成 false）");
-        // 再掃一次不會重複登記
-        assert_eq!(rig.svc.adopt_viewers(), (1, 0));
-        assert_eq!(rig.svc.inner.lock().unwrap().viewers.len(), 1);
-        // 後續關窗偵測照原本機制：unview 會結束認回的那個程序
-        rig.svc.unview(&id).unwrap();
-        assert_eq!(rig.runner.killed(), vec![77]);
-        assert!(!rig.svc.viewing(&id));
-    }
-
-    #[test]
-    fn _2309_別的設定檔或_domain_的_gui_不認回() {
-        let (rig, paths) = mux_rig();
-        let id = open_partner(&rig);
-        let mut other_domain = gui_cmdline(&paths.config, &format!("asn-{id}"));
-        let k = other_domain.iter().position(|a| a == "asn").unwrap();
-        other_domain[k] = "別人".into();
-        let other_cfg = gui_cmdline(Path::new("C:\\Users\\x\\.wezterm.lua"), &format!("asn-{id}"));
-        *rig.runner.inner.gui_procs.borrow_mut() = vec![(70, other_domain), (71, other_cfg), (72, vec!["wezterm-gui.exe".into(), "start".into()])];
-        assert_eq!(rig.svc.adopt_viewers(), (1, 0));
-        assert!(!rig.svc.viewing(&id));
-    }
-
-    /// #2464：服務換掉、對照表的列被 sweep_missing 拿掉，連同這一列的看畫面視窗一起收；
-    /// 使用者自己的 wezterm（別的設定檔）、別的編號的看畫面視窗不動
-    #[test]
-    fn _2464_服務換掉_舊列被拿掉時_連同它的看畫面視窗一起收() {
-        let (rig, paths) = mux_rig();
-        let id = open_partner(&rig);
-        rig.svc.view(&id).unwrap();
-        assert!(rig.svc.viewing(&id));
-        // 另一個編號的看畫面視窗（不屬於被拿掉的列）
-        rig.svc.inner.lock().unwrap().viewers.push(Viewer { id: "77".into(), pid: 55, started_ms: 1000, starting: false });
-        *rig.runner.inner.gui_procs.borrow_mut() = vec![(70, gui_cmdline(Path::new("C:\\Users\\x\\.wezterm.lua"), &format!("asn-{id}")))];
-        std::fs::write(&paths.pid, "4001 1000").unwrap();
-        snap(&rig.svc);
-        assert_eq!(stored_terms(&rig), 0, "舊 mux 的列收掉了");
-        let killed = rig.runner.killed();
-        assert!(killed.contains(&42), "這一列的看畫面視窗要收：{killed:?}");
-        assert!(!killed.contains(&55), "別的編號的不動：{killed:?}");
-        assert!(!killed.contains(&70), "使用者自己的 wezterm 不動：{killed:?}");
-        let g = rig.svc.inner.lock().unwrap();
-        assert!(g.viewers.iter().all(|v| v.id != id), "紀錄也清掉");
-        assert!(g.viewers.iter().any(|v| v.id == "77"));
-    }
-
-    /// #2464：操作前核對（verify_mux）發現服務已換掉、拿掉列時，同樣收掉它的看畫面視窗
-    #[test]
-    fn _2464_核對時服務已換掉_拿掉列也收它的看畫面視窗() {
-        let (rig, paths) = mux_rig();
-        let id = open_partner(&rig);
-        rig.svc.view(&id).unwrap();
-        std::fs::write(&paths.pid, "4001 1000").unwrap();
-        assert!(rig.svc.view(&id).is_err(), "服務換掉了，對新服務不下指令");
-        assert_eq!(stored_terms(&rig), 0);
-        assert!(rig.runner.killed().contains(&42), "看畫面視窗要收：{:?}", rig.runner.killed());
-        assert!(!rig.svc.viewing(&id));
-    }
-
-    /// #2464：重啟終端服務停掉舊服務後，記著的看畫面視窗都收掉
-    #[test]
-    fn _2464_重啟終端服務後_舊的看畫面視窗被收() {
+    fn 重啟終端服務_停失敗時回錯_不起新的也不接回() {
         let (rig, _) = mux_rig();
-        let id = open_partner(&rig);
-        rig.svc.view(&id).unwrap();
+        open_partner(&rig);
         *rig.runner.inner.list_json.borrow_mut() = "[]".into();
-        let r = rig.svc.restart_mux_with(false, |_| Ok(()), |_| {}, |_| {});
-        assert_eq!(r, Ok(()), "{r:?}");
-        let killed = rig.runner.killed();
-        assert!(killed.contains(&MUX_PID), "舊服務被停：{killed:?}");
-        assert!(killed.contains(&42), "連到舊服務的看畫面視窗被收：{killed:?}");
-        assert!(rig.svc.inner.lock().unwrap().viewers.iter().all(|v| v.id != id));
-    }
-
-    /// #2464（一審）：接回重開畫面看名單的 hidden，hidden 來自「看畫面開著沒」。重啟時舊視窗被收、舊列還沒拿掉之前，
-    /// 名單更新照舊會問一次；這時要回報「開著」，不能記成背景（否則接回後夥伴的畫面不會重開）。
-    /// 這裡照名單的算法（visible_for_resume）算 hidden，再照接回的開窗（show_after_open）：要有一次新的看畫面啟動，舊的被收
-    #[test]
-    fn _2464_重啟終端服務後_原本開著畫面的夥伴接回時畫面會重開_舊的被收() {
-        let (rig, paths) = mux_rig();
-        let id = open_partner(&rig);
-        rig.svc.view(&id).unwrap();
-        assert_eq!(view_spawns(&rig.runner).len(), 1);
-        *rig.runner.inner.list_json.borrow_mut() = "[]".into();
-        let hidden_seen = std::cell::Cell::new(None::<bool>);
-        let r = rig.svc.restart_mux_with(
-            false,
-            // 起新服務：寫回 pid 檔（假的，這裡讓同一列核對得過，才開得出新的看畫面）
-            |_| {
-                std::fs::write(&paths.pid, format!("{MUX_PID} 1000")).unwrap();
-                Ok(())
-            },
-            |_names| {
-                // 名單更新在重啟後、接回前問一次：舊視窗已經收了（visible=false），但名單要看到「開著」
-                let q = rig.svc.console_query_mux(&id);
-                assert_eq!(q["visible"], false, "舊視窗已收");
-                let hidden = q["visible_for_resume"] != true;
-                hidden_seen.set(Some(hidden));
-                // 接回開窗：同一個夥伴（這裡沿用這個編號），hidden=false 才會去開看畫面
-                rig.svc.show_after_open(&id, hidden);
-            },
-            |_| {},
-        );
-        assert_eq!(r, Ok(()), "{r:?}");
-        assert_eq!(hidden_seen.get(), Some(false), "原本開著畫面的夥伴，接回時不能被記成背景");
-        assert!(rig.runner.killed().contains(&42), "舊的看畫面視窗被收：{:?}", rig.runner.killed());
-        assert_eq!(view_spawns(&rig.runner).len(), 2, "接回後畫面重開（新的看畫面啟動）");
-        // 列被拿掉（服務又換掉）之後，記號清掉，不再視同開著
-        assert_eq!(rig.svc.console_query_mux(&id)["visible_for_resume"], true);
-        rig.svc.rows_removed(std::slice::from_ref(&id), "測試");
-        assert_eq!(rig.svc.console_query_mux(&id)["visible_for_resume"], false);
-    }
-
-    /// #2464（二審）：停服務失敗（舊服務還活著）時，看畫面視窗不收、不記「視同開著」、viewers 紀錄還在
-    #[test]
-    fn _2464_重啟終端服務_停失敗時看畫面視窗不收_紀錄與記號都不動() {
-        let (rig, _) = mux_rig();
-        let id = open_partner(&rig);
-        rig.svc.view(&id).unwrap();
-        *rig.runner.inner.list_json.borrow_mut() = "[]".into();
-        // 結束不掉：舊服務還活著，停回錯誤（不是「本來就沒在跑」）
         *rig.runner.inner.survive_kill.borrow_mut() = true;
         let r = rig.svc.restart_mux_with(false, |_| panic!("停失敗不該起新的"), |_| panic!("不該接回"), |_| {});
         assert!(r.is_err(), "停失敗要回錯：{r:?}");
-        let killed = rig.runner.killed();
-        assert!(!killed.contains(&42), "舊服務還活著，看畫面視窗不能收：{killed:?}");
-        let g = rig.svc.inner.lock().unwrap();
-        assert!(g.viewers.iter().any(|v| v.id == id), "viewers 紀錄還在");
-        assert!(g.kept_view.is_empty(), "不記視同開著");
-        drop(g);
-        assert!(rig.svc.viewing(&id));
-    }
-
-    /// #2464：認領掃描時，ASN 的看畫面視窗但連的 workspace 不在名單上＝收；名單上的認回；別人的 wezterm 不動；名單空時不動
-    #[test]
-    fn _2464_認領掃描_對不到名單的舊看畫面視窗被收_別人的不動() {
-        let (rig, paths) = mux_rig();
-        let id = open_partner(&rig);
-        let mut other_domain = gui_cmdline(&paths.config, "asn-101");
-        let k = other_domain.iter().position(|a| a == "asn").unwrap();
-        other_domain[k] = "別人".into();
-        *rig.runner.inner.gui_procs.borrow_mut() = vec![
-            (80, gui_cmdline(&paths.config, "asn-101")),
-            (81, gui_cmdline(Path::new("C:\\Users\\x\\.wezterm.lua"), "asn-101")),
-            (82, vec!["wezterm-gui.exe".into(), "start".into()]),
-            (83, gui_cmdline(&paths.config, &format!("asn-{id}"))),
-            (84, other_domain),
-        ];
-        // 這個孤兒視窗的父程序（舊 ASN）已經結束
-        rig.runner.inner.parents.borrow_mut().insert(80, 900);
-        rig.runner.inner.dead_pids.borrow_mut().insert(900);
-        assert_eq!(rig.svc.adopt_viewers(), (1, 1));
-        assert_eq!(rig.runner.killed(), vec![80], "只收對不到名單的 ASN 看畫面視窗");
-        assert!(rig.svc.viewing(&id), "名單上的照常認回");
-    }
-
-    /// #2464（二審）：暫時接不回（parked）的夥伴也在名單上，它開著的看畫面視窗不能被當孤兒收掉；真的不在名單上的照收
-    #[test]
-    fn _2464_認領掃描_暫時接不回的夥伴開著的看畫面視窗不收() {
-        let (rig, paths) = mux_rig();
-        let id = open_partner(&rig);
-        rig.svc.inner.lock().unwrap().parked.push(StoreTerm {
-            id: "101".into(),
-            profile: "claude".into(),
-            pid: 42,
-            started_ms: Some(1000),
-            pane_id: 5,
-            workspace: "asn-101".into(),
-            title: "ASN:101".into(),
-            cwd: String::new(),
-            send_granted: false,
-            kind: String::new(),
-            session_id: None,
-            mux: true,
-            exit_nonce: None,
-            partner_id: None,
-        });
-        *rig.runner.inner.gui_procs.borrow_mut() = vec![
-            (80, gui_cmdline(&paths.config, "asn-101")),
-            (81, gui_cmdline(&paths.config, "asn-102")),
-            (83, gui_cmdline(&paths.config, &format!("asn-{id}"))),
-        ];
-        // 兩個視窗的父程序都已結束（沒有父程序資料會被「查不到不收」擋掉，測不到 parked 核對）
-        rig.runner.inner.parents.borrow_mut().insert(80, 900);
-        rig.runner.inner.parents.borrow_mut().insert(81, 900);
-        rig.runner.inner.dead_pids.borrow_mut().insert(900);
-        assert_eq!(rig.svc.adopt_viewers(), (1, 1));
-        assert_eq!(rig.runner.killed(), vec![81], "parked 那位的視窗不收，只收真的不在名單上的");
-    }
-
-    /// 一個名單上對不到的 ASN 看畫面視窗（pid 80，建立時間預設 1000），父程序 900 的狀況由呼叫端設定；回「被結束的程序」
-    fn adopt_with_parent(parent: impl FnOnce(&Rig)) -> Vec<u32> {
-        let (rig, paths) = mux_rig();
-        open_partner(&rig);
-        *rig.runner.inner.gui_procs.borrow_mut() = vec![(80, gui_cmdline(&paths.config, "asn-101"))];
-        rig.runner.inner.parents.borrow_mut().insert(80, 900);
-        parent(&rig);
-        assert_eq!(rig.svc.adopt_viewers().0, 1);
-        rig.runner.killed()
-    }
-
-    /// #2464（asn真）：同機同使用者的另一個 ASN 共用同一份 mux.lua。父程序是正在跑的 ASN（名字對、建立時間早於視窗）＝別人的，不收
-    #[test]
-    fn _2464_認領掃描_父程序是正在跑的_asn_不收() {
-        let killed = adopt_with_parent(|rig| {
-            rig.runner.inner.pid_started.borrow_mut().insert(900, vec![Some(500)]);
-            rig.runner.inner.exes.borrow_mut().insert(900, PathBuf::from("C:/Users/u/AppData/Local/ASN/asn.exe"));
-        });
-        assert!(killed.is_empty(), "別的 ASN 開的視窗不能收：{killed:?}");
-    }
-
-    #[test]
-    fn _2464_認領掃描_父程序已經不在_收() {
-        let killed = adopt_with_parent(|rig| {
-            rig.runner.inner.dead_pids.borrow_mut().insert(900);
-        });
-        assert_eq!(killed, vec![80]);
-    }
-
-    /// 父程序編號還在，但建立時間晚於視窗＝編號被別的程序重用，視為父程序不在
-    #[test]
-    fn _2464_認領掃描_父程序編號被重用_收() {
-        let killed = adopt_with_parent(|rig| {
-            rig.runner.inner.pid_started.borrow_mut().insert(900, vec![Some(2_000)]);
-            rig.runner.inner.exes.borrow_mut().insert(900, PathBuf::from("C:/Users/u/AppData/Local/ASN/asn.exe"));
-        });
-        assert_eq!(killed, vec![80]);
-    }
-
-    /// 父程序還在、建立時間也早，但不是 ASN（名字不對）＝不是別的 ASN 開的，收
-    #[test]
-    fn _2464_認領掃描_父程序不是_asn_收() {
-        let killed = adopt_with_parent(|rig| {
-            rig.runner.inner.pid_started.borrow_mut().insert(900, vec![Some(500)]);
-            rig.runner.inner.exes.borrow_mut().insert(900, PathBuf::from("C:/Windows/explorer.exe"));
-        });
-        assert_eq!(killed, vec![80]);
-    }
-
-    /// 查不到父程序（程序表讀不到）：不收
-    #[test]
-    fn _2464_認領掃描_查不到父程序_不收() {
-        let killed = adopt_with_parent(|rig| {
-            rig.runner.inner.parents.borrow_mut().clear();
-        });
-        assert!(killed.is_empty(), "{killed:?}");
-    }
-
-    #[test]
-    fn _2464_認領掃描_名單是空的時候不收() {
-        let (rig, paths) = mux_rig();
-        *rig.runner.inner.gui_procs.borrow_mut() = vec![(80, gui_cmdline(&paths.config, "asn-101"))];
-        assert_eq!(rig.svc.adopt_viewers(), (0, 0));
-        assert!(rig.runner.killed().is_empty(), "名單還沒接回來，不能動");
-    }
-
-    #[test]
-    fn 看畫面_舊版設定檔補成現在的內容_連不上時不自己起_mux() {
-        let (rig, paths) = mux_rig();
-        let id = open_partner(&rig);
-        std::fs::write(&paths.config, "return { unix_domains = { { name = 'asn', socket_path = [[x]] } } }").unwrap();
-        rig.svc.view(&id).unwrap();
-        let cfg = std::fs::read_to_string(&paths.config).unwrap();
-        assert_eq!(cfg, mux::config_text(&paths.sock));
-        assert!(cfg.contains("automatically_reload_config = false"), "補寫後的設定檔也要關掉自動重讀，否則心跳檔變動會讓看畫面的程序一直留下控制代碼（#2427）");
-        assert!(cfg.contains("no_serve_automatically = true"), "wezterm connect 不吃 --no-auto-start，要靠設定擋");
-        assert!(cfg.contains("exit_behavior = \"Hold\"") && cfg.contains("exit_behavior_messaging = \"None\""), "結束時不印整串包裝指令，免得擠掉結束標記");
-    }
-
-    #[test]
-    fn 守門_看畫面的檢查與登記正在開在同一次持鎖裡() {
-        let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
-        let body = &src[src.find("    pub fn view(&self, id: &str) -> Result<(), String> {").unwrap()..src.find("    fn start_viewer(&self, id: &str)").unwrap()];
-        let locked = &body[body.find("let mut g = self.inner.lock().unwrap();").unwrap()..body.find("if let Some(pid) = front {").unwrap()];
-        assert!(locked.contains("starting: true"), "登記正在開要在同一次持鎖裡，不然兩個請求會各開一個 GUI");
-        assert_eq!(body.matches("starting: true").count(), 1);
-    }
-
-    #[test]
-    fn 看畫面_已經開著就不再開第二個() {
-        let (rig, _) = mux_rig();
-        let id = open_partner(&rig);
-        rig.svc.view(&id).unwrap();
-        rig.svc.view(&id).unwrap();
-        assert_eq!(view_spawns(&rig.runner).len(), 1, "還活著的 GUI 不重開");
-        // 使用者自己把畫面關了（程序已經不在）：再看就開新的
-        rig.runner.inner.pid_started.borrow_mut().insert(42, vec![None]);
-        rig.svc.view(&id).unwrap();
-        assert_eq!(view_spawns(&rig.runner).len(), 2);
-    }
-
-    #[test]
-    fn 背景_只收看畫面的_gui_窗格與_mux_都不動() {
-        let (rig, _) = mux_rig();
-        let id = open_partner(&rig);
-        rig.svc.view(&id).unwrap();
-        rig.svc.unview(&id).unwrap();
-        assert_eq!(rig.runner.killed(), vec![42], "只結束看畫面的那個程序");
-        assert!(!rig.runner.killed().contains(&MUX_PID));
-        assert_eq!(kill_panes(&rig.runner), 0, "窗格照常跑");
-        assert!(has_row(&rig.svc, &id), "對照表的列還在");
-        assert!(!rig.svc.viewing(&id));
-        // 沒有畫面時的背景什麼都不做
-        rig.svc.unview(&id).unwrap();
-        assert_eq!(rig.runner.killed(), vec![42]);
-    }
-
-    #[test]
-    fn 背景_結束失敗不當成功_保留紀錄_回錯_再按前台不多開() {
-        // #596：taskkill 啟動失敗時看畫面的 GUI 還活著；原本照樣清紀錄，按鈕翻回「前台顯示」，再按就多開一個
-        let (rig, _) = mux_rig();
-        let id = open_partner(&rig);
-        rig.svc.view(&id).unwrap();
-        let spawns = view_spawns(&rig.runner).len();
-        *rig.runner.inner.survive_kill.borrow_mut() = true;
-        let err = rig.svc.unview(&id).unwrap_err();
-        assert!(err.contains("沒有關掉"), "{err}");
-        assert!(rig.svc.viewing(&id), "還活著，紀錄要留著：按鈕才不會翻成『前台顯示』");
-        // 再按前台：只把既有的叫到前面，不再開一個
-        rig.svc.view(&id).unwrap();
-        assert_eq!(view_spawns(&rig.runner).len(), spawns, "沒有多開");
-        // 之後結束成功就能收掉
-        *rig.runner.inner.survive_kill.borrow_mut() = false;
-        rig.svc.unview(&id).unwrap();
-        assert!(!rig.svc.viewing(&id));
-    }
-
-    #[test]
-    fn 背景_程序編號被別的程序拿去用了就不結束() {
-        let (rig, _) = mux_rig();
-        let id = open_partner(&rig);
-        rig.svc.view(&id).unwrap();
-        rig.runner.inner.pid_started.borrow_mut().insert(42, vec![Some(9_999)]);
-        rig.svc.unview(&id).unwrap();
-        assert!(rig.runner.killed().is_empty(), "建立時間對不上：不動");
-    }
-
-    #[test]
-    fn 看畫面_剛起就結束_回固定的一句話_不影響窗格() {
-        assert_eq!(VIEW_NO_DESKTOP, "這台電腦的桌面目前沒有人登入，開不了終端畫面；夥伴照常在背景執行");
-        let (rig, _) = mux_rig();
-        let id = open_partner(&rig);
-        rig.runner.inner.sleeps.borrow_mut().clear(); // 開窗格後盯有沒有一開就結束的等待不算在看畫面的等待裡
-        // 第一次問建立時間是起來了（5000），下一次問就沒了
-        rig.runner.inner.pid_started.borrow_mut().insert(42, vec![Some(5_000), None]);
-        let e = rig.svc.view(&id).unwrap_err();
-        assert_eq!(e, VIEW_NO_DESKTOP);
-        assert!(!rig.svc.viewing(&id));
-        assert!(rig.runner.killed().is_empty(), "已經結束的不用殺，更不碰 mux");
-        assert_eq!(kill_panes(&rig.runner), 0, "夥伴照常在背景執行");
-        assert!(rig.runner.inner.sleeps.borrow().iter().all(|d| d.as_millis() <= 200), "等待都走 runner.sleep，每次很短");
-        // 沒卡在「正在起」：之後再看，起得來就開
-        rig.svc.view(&id).unwrap();
-        assert!(rig.svc.viewing(&id));
-        // 撐過判斷時間就算成功，不會一直等下去（3 秒／0.2 秒＝15 次）
-        assert!(rig.runner.inner.sleeps.borrow().len() <= 16);
-    }
-
-    #[test]
-    fn 看畫面_視窗冒出來但不到一秒就崩潰_回開不了_不算成功() {
-        // B4 工作機實測：桌面沒人登入時 GUI 先冒出視窗，約 0.3 秒後崩潰
-        let (rig, _) = mux_rig();
-        let id = open_partner(&rig);
-        *rig.runner.inner.window_up.borrow_mut() = true;
-        rig.runner.inner.pid_started.borrow_mut().insert(42, vec![Some(5_000), Some(5_000), None]);
-        assert_eq!(rig.svc.view(&id).unwrap_err(), VIEW_NO_DESKTOP);
-        assert!(!rig.svc.viewing(&id));
-        assert!(rig.runner.killed().is_empty(), "已經結束的不用殺，更不碰 mux");
-        assert_eq!(kill_panes(&rig.runner), 0, "夥伴照常在背景執行");
-    }
-
-    #[test]
-    fn 看畫面_視窗出現而且活過一秒才算成功_不用等滿判斷時間() {
-        let (rig, _) = mux_rig();
-        let id = open_partner(&rig);
-        *rig.runner.inner.window_up.borrow_mut() = true;
-        rig.runner.inner.pid_started.borrow_mut().insert(42, vec![Some(5_000); 20]);
-        let before = rig.runner.inner.sleeps.borrow().len();
-        rig.svc.view(&id).unwrap();
-        assert!(rig.svc.viewing(&id));
-        let waited: Duration = rig.runner.inner.sleeps.borrow()[before..].iter().sum();
-        assert_eq!(waited, VIEW_MIN_ALIVE, "剛好等滿一秒：每次都核對建立時間，視窗早就出現也不提早算成功");
-    }
-
-    #[test]
-    fn 看畫面_查不到建立時間也當開不了() {
-        let (rig, _) = mux_rig();
-        let id = open_partner(&rig);
-        rig.runner.inner.pid_started.borrow_mut().insert(42, vec![None; 6]);
-        assert_eq!(rig.svc.view(&id).unwrap_err(), VIEW_NO_DESKTOP);
-        assert!(rig.runner.killed().is_empty());
-    }
-
-    #[test]
-    fn 看畫面_mux_換過就拒絕_不起_gui() {
-        let (rig, paths) = mux_rig();
-        let id = open_partner(&rig);
-        std::fs::write(&paths.pid, "4001 1000").unwrap();
-        let e = rig.svc.view(&id).unwrap_err();
-        assert!(e.contains("重新啟動過"), "{e}");
-        assert!(view_spawns(&rig.runner).is_empty());
-        assert!(rig.svc.list().is_empty());
-        assert!(!has_row(&rig.svc, &id), "舊的列也移除了");
-    }
-
-    #[test]
-    fn 看畫面_沒開_mux_模式就拒絕() {
-        let rig = make(default_profiles(), vec![]);
-        let (id, _) = rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(None)).unwrap();
-        assert!(rig.svc.view(&id).is_err());
-        assert!(view_spawns(&rig.runner).is_empty());
-        assert!(rig.svc.inner.lock().unwrap().sessions.iter().all(|s| !s.window.mux), "第 1 階段的視窗不是共用終端的窗格");
     }
 
     #[test]
@@ -4143,39 +3637,27 @@ mod mux_mode {
     }
 
     #[test]
-    fn 關夥伴視窗_關窗格加收畫面_不結束_mux() {
+    fn 關夥伴視窗_只關窗格_不結束任何程序() {
         let (rig, _) = mux_rig();
         let id = open_partner(&rig);
-        rig.svc.view(&id).unwrap();
         rig.svc.stop_partner(&id).unwrap();
         let kills: Vec<_> = cli_calls(&rig.runner).into_iter().filter(|(a, _)| a.iter().any(|x| x == "kill-pane")).collect();
         assert_eq!(kills.len(), 1);
         assert_eq!(kills[0].0, ["cli", "--no-auto-start", "kill-pane", "--pane-id", "9"]);
-        assert_eq!(rig.runner.killed(), vec![42], "只收看畫面的 GUI，絕不 kill_tree mux");
+        assert!(rig.runner.killed().is_empty(), "絕不 kill_tree mux");
         assert!(!has_row(&rig.svc, &id), "對照表的列移除了");
-        assert!(!rig.svc.viewing(&id));
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&rig.store).unwrap()).unwrap();
         assert!(v["terms"].as_array().unwrap().is_empty());
     }
 
     #[test]
-    fn 關夥伴視窗_沒有開畫面時什麼程序都不結束() {
-        let (rig, _) = mux_rig();
-        let id = open_partner(&rig);
-        rig.svc.stop_partner(&id).unwrap();
-        assert_eq!(kill_panes(&rig.runner), 1);
-        assert!(rig.runner.killed().is_empty());
-    }
-
-    #[test]
-    fn 關夥伴視窗_mux_換過視為關好_畫面也收_不對新_mux_下指令() {
+    fn 關夥伴視窗_mux_換過視為關好_不對新_mux_下指令() {
         let (rig, paths) = mux_rig();
         let id = open_partner(&rig);
-        rig.svc.view(&id).unwrap();
         std::fs::write(&paths.pid, "4002 1000").unwrap();
         rig.svc.stop_partner(&id).unwrap();
         assert_eq!(kill_panes(&rig.runner), 0);
-        assert_eq!(rig.runner.killed(), vec![42], "看舊 mux 的畫面沒有用了，收掉；mux 本身不動");
+        assert!(rig.runner.killed().is_empty(), "mux 本身不動");
     }
 
     #[test]
@@ -4192,21 +3674,19 @@ mod mux_mode {
     }
 
     #[test]
-    fn 名單前台背景_查詢與切換() {
+    fn _4084_服務裡的夥伴_按看畫面不起任何程序_查詢回不能切並講去哪裡看() {
         let (rig, _) = mux_rig();
         let id = open_partner(&rig);
-        assert_eq!(rig.svc.console_query_mux(&id), serde_json::json!({ "ok": true, "can_toggle": true, "visible": false, "visible_for_resume": false }));
-        assert_eq!(rig.svc.console_set_mux(&id, true), serde_json::json!({ "ok": true, "visible": true }));
-        assert_eq!(rig.svc.console_query_mux(&id)["visible"], true);
-        assert_eq!(rig.svc.console_set_mux(&id, false), serde_json::json!({ "ok": true, "visible": false }));
-        assert_eq!(rig.runner.killed(), vec![42]);
-        // 失敗：原因要給前端顯示
-        rig.runner.inner.pid_started.borrow_mut().insert(42, vec![Some(5_000), None]);
-        let r = rig.svc.console_set_mux(&id, true);
-        assert_eq!(r, serde_json::json!({ "ok": false, "reason": VIEW_NO_DESKTOP, "notify": true }));
+        let before = rig.runner.args().len();
+        let why = "在對話裡按「終端」看這位夥伴";
+        assert_eq!(rig.svc.console_query_mux(&id), serde_json::json!({ "ok": true, "can_toggle": false, "visible": false, "visible_for_resume": false, "reason": why }));
+        for visible in [true, false] {
+            assert_eq!(rig.svc.console_set_mux(&id, visible), serde_json::json!({ "ok": false, "reason": why }));
+        }
+        assert_eq!(rig.runner.args().len(), before, "不下指令、不起任何程序");
+        assert!(rig.runner.killed().is_empty());
     }
 
-    /// 固定暗號（開窗時產生的暗號測試可預測）與一個「程式已結束」的畫面
     const NONCE: &str = "n0nce";
     const DEAD_SCREEN: &str = "claude 啟動失敗的輸出\n\n[asn-exit n0nce 1]\n";
 

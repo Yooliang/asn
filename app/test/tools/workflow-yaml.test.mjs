@@ -324,8 +324,8 @@ test('#3398 設定項目效果紀錄：只有設定效果相關的改動才跑�
   const effectsOf = f => shotsOutputs(['docs/a.md', f]).effects
   for (const f of ['app/ui/lib/settings/x.mjs', 'app/ui/parts/setting-home.mjs', 'app/test/golden/settings-effects.json', 'app/test/smoke/shots/settings-effects.mjs', 'ci/other.mjs']) assert.equal(effectsOf(f), 'true', f)
   for (const f of ['app/ui/img/logo.svg', 'app/test/golden/hit-targets-baseline.json', 'app/test/tools/hit-targets.test.mjs', 'docs/x.md']) assert.equal(effectsOf(f), 'false', f)
-  assert.deepEqual(shotsOutputs(['app/test/golden/settings-effects.json']), { run: 'false', effects: 'true' })
-  assert.deepEqual(shotsOutputs(['app/ui/img/logo.svg']), { run: 'true', effects: 'false' })
+  assert.deepEqual(shotsOutputs(['app/test/golden/settings-effects.json']), { run: 'false', effects: 'true', preview: 'false' })
+  assert.deepEqual(shotsOutputs(['app/ui/img/logo.svg']), { run: 'true', effects: 'false', preview: 'true' })
 })
 
 test('#3259 畫面比對：把檔案從共用畫面路徑搬到外面也要跑比對（舊路徑不能被改名偵測吃掉）', skipWithoutBash, () => {

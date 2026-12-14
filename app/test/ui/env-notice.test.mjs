@@ -32,8 +32,3 @@ test('接線：transport 有 termEnvNotice、電腦版註冊 term_env_notice、�
   assert.match(read('ui/lib/settings/settings-panel.mjs'), /st\.bridge\.envNotice/, '#2425 PR-4：提醒搬到設定頁終端區')
   assert.match(jsSource('ui/pages/list/list.js'), /envNotice/)
 })
-
-test('前台切換失敗時：後端標了要通知才把原因顯示出來（其他原因照舊靜默）', () => {
-  const js = jsSource('ui/pages/list/list.js')
-  assert.match(js, /r\?\.notify && r\.reason/)
-})

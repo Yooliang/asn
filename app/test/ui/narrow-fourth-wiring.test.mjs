@@ -66,3 +66,12 @@ test('進對話與內頁互斥：進對話前先退內頁、退不掉（正在�
   assert.match(src, /if \(!narrowFourthSt\.viewing\) \{ narrowBack\.enter\(\); return \}/)
   assert.match(src, /void narrowFourth\.whenSettled\(\)\.then\(enterChatPane\)/)
 })
+
+test('#3183 接線：進對話退掉的內頁記著要回來，回名單時接回；點別的大分頁或換分頁就忘記', () => {
+  const src = core()
+  assert.match(src, /narrowFourth\.leave\(\{ run: narrowBack\.enter, returning: true \}\)/)
+  assert.match(src, /showList: \(\) => \{ pane\.showList = true; void Promise\.resolve\(\)\.then\(\(\) => narrowBack\.whenSettled\(\)\)\.then\(\(\) => narrowFourth\.comeBack\(\)\) \}/)
+  const v = fs.readFileSync(new URL('../../ui/pages/list/use-devices-voice.mjs', import.meta.url), 'utf8')
+  assert.match(v, /if \(key !== FOURTH_SLOT\) narrowFourth\.forget\(\)/)
+  assert.match(v, /watch\(tab, t => \{\s*narrowFourth\.forget\(\)/)
+})

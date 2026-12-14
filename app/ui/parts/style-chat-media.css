@@ -228,7 +228,7 @@ html.askpass-page,html.askpass-page body{margin:0;background:var(--panel)}
 .connect-card{display:flex;gap:8px;align-items:flex-start;padding:8px;border:1px solid var(--line);border-radius:4px;background:var(--panel-soft)}
 .connect-card>span{display:flex;flex-direction:column;gap:3px}
 .connect-card.off{opacity:.7}
-.connect-card .aero-btn{align-self:flex-start;margin-top:2px}
+.connect-card .asn-btn{align-self:flex-start;margin-top:2px}
 .onboard-field{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--title-fg)}
 .onboard-field .set-input{min-height:32px;padding:4px 8px;font-size:14px}
 .onboard-progress{text-align:center;color:var(--muted)}
@@ -241,4 +241,3 @@ html.askpass-page,html.askpass-page body{margin:0;background:var(--panel)}
 
 .logout-set{margin-top:32px;display:flex;flex-direction:column;gap:6px}
 
-.set-adv{margin-top:4px}.set-adv>summary{cursor:pointer;color:var(--muted,inherit);font-size:12px;margin-bottom:8px}

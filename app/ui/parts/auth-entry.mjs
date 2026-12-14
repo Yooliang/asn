@@ -8,7 +8,7 @@ export const AsnAuthEntry = {
   emits: ['authorize'],
   setup(props, { emit }) {
     const { computed } = globalThis.Vue
-    const entry = computed(() => authEntryOf(props.dev, { supported: props.api?.supported?.() === true, account: props.kind === 'row' ? props.account : null }))
+    const entry = computed(() => authEntryOf(props.dev, { supported: props.api?.supported?.() === true, legacy: props.api?.legacy !== false, account: props.kind === 'row' ? props.account : null }))
     const press = () => {
       const e = entry.value
       const pick = { node: props.dev.key, label: props.dev.label, account: props.kind === 'row' ? props.account?.email ?? '' : '', route: e.route }

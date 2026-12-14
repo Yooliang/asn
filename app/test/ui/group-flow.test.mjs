@@ -104,6 +104,18 @@ test('點邀請連結開啟：帶碼進來直接查預覽；已用過／過期�
   assert.equal(t2.flow.state.step, 'preview'); assert.match(t2.flow.state.join.lead, /40 則/)
 })
 
+test('點到格式不對的邀請連結：開加入群組的框、講白話、留在輸入、不打後台，使用者能改貼或取消（#3988）', async () => {
+  for (const raw of ['asn://invite/短', 'asn://invite/', 'https://asnmessenger.web.app/i/', 'https://asnmessenger.web.app/i/AbCdEf0123456789%2f', 'ASN://INVITE/x', `https://asnmessenger.web.app/i/${'a'.repeat(65)}`, `asn://invite/${CODE}中文`, 'asn://invite/AbCdEf0123\uFFFD456789', 'asn://invite/AbCdEf01234567\uFFFD89', 'asn://invite/AbCdEf01\uFFFD23456789']) {
+    const t = setup({ respond: {} })
+    await t.flow.openJoin(raw)
+    const s = t.flow.state
+    assert.equal(s.view, 'join', raw); assert.equal(s.step, 'input', raw); assert.match(s.error, /邀請碼看起來不對/, raw)
+    assert.equal(s.input, raw, raw); assert.equal(t.calls.length, 0, raw); assert.equal(s.busy, false, raw)
+    s.input = CODE; s.error = ''
+    t.flow.close(); assert.equal(s.view, '', raw)
+  }
+})
+
 test('成員與設定：帶自己的 AI 進出、接受別人點名開關、退出（主持人要先轉讓會提示）', async () => {
   const room = { id: 'g1', name: '財務小組', is_host: true, external: true, members: [
     { key: '~u:me', label: '牧陽', member_kind: 'human', role: 'owner', mine: true }, { key: 'T~財務', label: '財務（牧陽）', member_kind: 'ai', mine: true },
@@ -241,4 +253,14 @@ test('畫面上沒有「接受別人點名」勾選：AI 永遠可被點名（#1
   const fs = await import('node:fs')
   const sheet = fs.readFileSync(new URL('../../ui/lib/rooms/group-sheet.mjs', import.meta.url), 'utf8')
   assert.doesNotMatch(sheet, /接受別人點名|gs-allow|setAllow/)
+})
+
+test('#2988 改名成功當下清單已帶來另一台改的名字：標題與輸入欄用清單的，不用自己剛送的', async () => {
+  const rooms = [{ id: 'g1', name: '舊名', is_host: true, members: [] }]
+  const t = setup({ rooms, respond: { group_rename: () => { rooms[0] = { ...rooms[0], name: '另一台改的名字' }; return {} } } })
+  t.flow.openManage('g1')
+  t.flow.state.newName = '我改的名字'
+  await t.flow.rename()
+  assert.equal(t.flow.state.roomName, '另一台改的名字', '標題用清單帶回的名字')
+  assert.equal(t.flow.state.newName, '另一台改的名字', '輸入欄跟著更新')
 })

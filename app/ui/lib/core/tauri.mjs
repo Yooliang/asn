@@ -215,6 +215,8 @@ export const cloudApi = {
   approve: (code, name, nodeId) => invoke('cloud_agent_approve', { code, name, nodeId: nodeId || null }),   // 核准無畫面主機的短碼 → { id, name }（金鑰不經過這裡）
   peek: code => invoke('cloud_agent_peek', { code }),
   claim: (code, label, bind) => invoke('cloud_agent_claim', { code, label: label || '', vendor: bind?.vendor || null, account: bind?.account || null }),
+  channels: node => invoke('cloud_channel_list', { node }),
+  invite: (node, channel, label) => invoke('cloud_channel_invite', { node, channel, label }),
 }
 // 存檔寫入改在背景執行緒跑之後（todo-next-191），兩支同時送出時後端不保證照順序寫完：同一個存檔名一支寫完才送下一支，
 // 內容在呼叫當下就轉成文字（之後改了資料不影響這一次）。前一支失敗不擋後一支
@@ -267,43 +269,38 @@ export const makeRoomApi = (call = invoke, cmds = {}) => {
 }
 export const roomApi = makeRoomApi()
 export const mobileRoomApi = makeRoomApi(invoke, { readCmd: 'android_room_read', postCmd: 'android_room_post' })
-// 手機的「認得的電腦」：確認指紋、忘記。憑證與判斷都在 Rust（android.rs）
 export const makeKnownPeerApi = (call = invoke) => ({
-  token: (action, node) => call('android_known_token', { action, node }),   // → 一次性憑證字串（action: confirm｜forget｜scan）
-  list: () => call('android_known_list'),                                    // → { peers: [...] }
-  challenge: node => call('android_known_challenge', { node }),              // → { state: ok｜locked｜blocked, ... }；那台還沒記住丟 not_ready
-  answer: (id, pick) => call('android_known_answer', { id, pick }),          // → right｜wrong｜none｜expired｜locked｜blocked
-  confirm: (id, challenge) => call('android_known_confirm', { id, challenge }),   // → true｜false
+  token: (action, node) => call('android_known_token', { action, node }),
+  list: () => call('android_known_list'),
+  challenge: node => call('android_known_challenge', { node }),
+  answer: (id, pick) => call('android_known_answer', { id, pick }),
+  confirm: (id, challenge) => call('android_known_confirm', { id, challenge }),
   forget: (node, challenge) => call('android_known_forget', { node, challenge }),
-  scanConfirm: (node, challenge) => call('android_known_scan_confirm', { node, challenge }),   // → ok｜mismatch｜bad_qr｜blocked｜locked｜not_verified
+  restore: (node, challenge) => call('android_known_restore', { node, challenge }),
+  scanConfirm: (node, challenge) => call('android_known_scan_confirm', { node, challenge }),
 })
-// 核對指紋時請那台電腦自動跳出 QR Code（#1863）：手機端的三個動作（本人簽章在 Rust）；流程見 fp-show.mjs
 export const makeFpShowApi = (call = invoke) => ({
-  request: node => call('android_fp_show_request', { node }),   // → { id, expires_at }；rate_limited／not_found 等原樣丟出
-  status: id => call('android_fp_show_status', { id }),          // → { status: pending｜shown｜pc_cancelled｜ended｜superseded｜expired }
+  request: node => call('android_fp_show_request', { node }),
+  status: id => call('android_fp_show_status', { id }),
   end: id => call('android_fp_show_end', { id }),
 })
-// 電腦跳出的 QR Code 視窗上按「取消核對」：交給 Rust 的領取迴圈回報並關窗
 export const fpShowCancel = id => invoke('fp_show_cancel', { id })
-// 設備細部頁「安裝並登入 Claude Code」：確認、取消、開關。安裝與驗證全在 Rust（agent_setup）
 export const makeAgentSetupApi = (call = invoke) => ({
-  remoteAllowGet: () => call('agent_setup_remote_allow_get'),                // → true｜false
+  remoteAllowGet: () => call('agent_setup_remote_allow_get'),
   remoteAllowSet: on => call('agent_setup_remote_allow_set', { on }),
-  plan: () => call('agent_setup_plan'),                                      // → 要做什麼的說明句
-  start: () => call('agent_setup_start', { confirmed: true }),               // 本人在確認窗按過才會呼叫
-  cancel: () => call('agent_setup_cancel'),                                  // 請它在這一步做完後停下
-  cliLogin: toolId => call('ai_cli_login', { toolId }),                      // 開登入用的終端機
+  plan: () => call('agent_setup_plan'),
+  start: () => call('agent_setup_start', { confirmed: true }),
+  cancel: () => call('agent_setup_cancel'),
+  cliLogin: toolId => call('ai_cli_login', { toolId }),
 })
-// 手機看／打字那台電腦的終端：發起前的本人確認在 mobile-remote-view.mjs，這裡只管送指令
 export const makeRemoteStartApi = (call = invoke) => ({
-  available: node => call('term_view_remote_available', { node }),           // → true｜false
-  start: (toNode, partner, machine) => call('term_view_remote_start', { toNode, partner, machine: machine || null }),   // → { id, expires_s }
+  available: node => call('term_view_remote_available', { node }),
+  start: (toNode, partner, machine) => call('term_view_remote_start', { toNode, partner, machine: machine || null }),
   startView: (toNode, partner, machine, challenge) => call('term_view_remote_start', { toNode, partner, machine: machine || null, challenge }),
-  startInput: (toNode, partner, machine, challenge) => call('term_view_remote_start', { toNode, partner, machine: machine || null, scope: 'input', challenge }),   // 帶本人驗證的一次性憑證
+  startInput: (toNode, partner, machine, challenge) => call('term_view_remote_start', { toNode, partner, machine: machine || null, scope: 'input', challenge }),
   granted: (toNode, partner) => call('term_view_remote_granted', { toNode, partner }),
   revoke: () => call('term_view_remote_revoke'),
 })
-// 截圖覆蓋視窗（ui/pages/shot/shot.js）：每個螢幕一扇，各自取凍結畫面、回報選取範圍
 export const shotOverlayApi = {
   image: index => invoke('shot_image', { index }),
   ready: () => invoke('shot_ready'),
@@ -390,9 +387,9 @@ export const makeKnownDeviceApi = (call = invoke) => ({
   list: () => call('device_known_list'),
   setLoginOk: (node, on) => call('device_known_login_ok', { node, on: !!on }),
   forget: node => call('device_known_forget', { node }),
+  restore: node => call('device_known_restore', { node }),
 })
 export const knownDeviceApi = makeKnownDeviceApi()
-// 電腦版終端遠端（#2106 ⑨）：別台正在看這台、本機替手機代答／代送、手機確認狀態。字與按鍵都在 Rust 編號加密
 export const makeTermRemoteApi = (call = invoke) => ({
   viewedStop: id => call('term_viewed_stop', { id }),
   viewActive: partnerId => call('term_view_active', { partnerId: partnerId || null }),
@@ -446,14 +443,13 @@ export const settingsApi = {
   guardGet: () => invoke('guard_get'),
   guardSet: on => invoke('guard_set', { on }),
   guardResume: () => invoke('guard_resume'),
-  askpassHelperInfo: () => invoke('askpass_helper_info'),
 }
 // 內建收發室橋的設定（狀態以 Rust 端為準）：每個設定都回新的狀態
 export const bridgeApi = {
   status: () => invoke('bridge_status'),
   setRemoteLaunch: on => invoke('bridge_set_remote_launch', { on }),
   setAutoResume: on => invoke('bridge_set_auto_resume', { on }),
-  setCompactHandoff: (on, n) => invoke('bridge_set_compact_handoff', { on, n }),
+  setCompactHandoff: (on, n, quotaPct) => invoke('bridge_set_compact_handoff', { on, n, quotaPct }),
   setTermServer: on => invoke('bridge_set_term_server', { on }),
   retryRoster: () => invoke('bridge_retry_roster'),   // 主畫面橫幅「名單傳不上去」的重試：橋馬上重傳一次名單，回傳新的狀態（#2504）
   retrySysAlert: () => invoke('bridge_retry_sys_alert'),   // 主畫面橫幅「系統告警寄不出去」的重試：橋馬上把寄不出去的告警再寄一次，回傳新的狀態（#2440）
@@ -463,7 +459,6 @@ export const bridgeApi = {
   retryTermFetch: () => invoke('bridge_retry_term_fetch'),
   setPermPhone: on => invoke('bridge_set_perm_phone', { on }),
   setMobileView: on => invoke('bridge_set_mobile_view', { on }),
-  setRemoteInput: on => invoke('bridge_set_remote_input', { on }),
   setScreenWatch: on => invoke('bridge_set_screen_watch', { on }),
   setUnaddressedTo: name => invoke('bridge_set_unaddressed_to', { name }),
   takeover: () => invoke('bridge_takeover', { confirmed: true }),
@@ -560,10 +555,9 @@ export const makePermAskApi = (call = invoke) => ({
   permReqDecide: args => call('perm_req_decide', { id: args.id, choiceN: args.choiceN, hash: args.hash }),
 })
 export const permAskApi = makePermAskApi()
-// 手機端的三種「電腦在等本人」請求：密碼詢問、權限詢問、終端請求。清單與回覆都由 Rust 簽章與加密
 export const makeMobileAskApi = (call = invoke) => ({
-  secretPending: () => call('android_secret_pending'),
-  secretReply: (id, secret) => call('android_secret_reply', { id, secret }),
+  secretPending: () => call('secret_req_pending'),
+  secretReply: (id, secret) => call('secret_req_reply', { id, secret }),
   ...makePermAskApi(call),
   termReqList: () => call('android_term_req_list'),
   termReqDecide: args => call('android_term_req_decide', { id: args.id, decision: args.decision, choiceN: args.choiceN, hash: args.hash }),
@@ -590,17 +584,21 @@ export const makeAccountAuthApi = (call = invoke) => ({
   deviceCancel: rid => call('setup_device_cancel', { rid }),
   remoteStatus: () => call('setup_remote_status'),
   remoteRequest: node => call('setup_remote_request', { node, mode: 'relogin' }),
-  secretPending: () => call('android_secret_pending'),
-  secretReply: (id, secret) => call('android_secret_reply', { id, secret }),
+  secretPending: () => call('secret_req_pending'),
+  secretReply: (id, secret) => call('secret_req_reply', { id, secret }),
 })
 export const mobileAccountAuthApi = makeAccountAuthApi()
 const unsupportedCall = async () => { throw new Error('unsupported') }
-export const desktopAccountAuthApi = Object.freeze({
-  supported: () => false,
-  nodeState: unsupportedCall, nodeKey: unsupportedCall, pairClear: unsupportedCall, deviceRequest: unsupportedCall, deviceFetch: unsupportedCall, deviceCancel: unsupportedCall,
-  remoteStatus: unsupportedCall, remoteRequest: unsupportedCall, secretPending: unsupportedCall, secretReply: unsupportedCall,
+export const makeDesktopAccountAuthApi = (call = invoke) => Object.freeze({
+  ...makeAccountAuthApi(call),
+  legacy: false,
+  remoteRequest: unsupportedCall,
 })
-// 在線狀態與前景狀態：每次切換與定時續報都會呼叫，失敗時出口的 invoke 已記一行並去重，呼叫端不再多記
+export const desktopAccountAuthApi = makeDesktopAccountAuthApi()
+export const makeDeskKnownPeerApi = (call = invoke) => ({
+  challenge: node => call('device_known_challenge', { node }),
+  answer: (id, pick) => call('device_known_answer', { id, pick }),
+})
 export const makeMobileStateApi = (call = invoke) => ({
   presence: (status, psm) => call('set_presence', { status, psm }),
   foreground: fg => call('set_foreground', { foreground: fg === true }),

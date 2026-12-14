@@ -21,6 +21,7 @@
 | claude-trust-folder-yes-selected.txt | 同上，游標移到 Yes | 代答前核對游標位置用 |
 | claude-firstrun-theme.txt | 第一次執行：選主題 | 「Choose the text style」 |
 | claude-login-method.txt | 未登入：選登入方式 | 「Select login method」 |
+| claude-login-method-2.1.346.txt | 未登入：選登入方式（2.1.346 實機，含上方文字藝術橫幅；DGX 獨立設定資料夾取樣） | 「Select login method」、第 1 項「Claude account with subscription · Individual, Team, or Enterprise」 |
 | claude-login-expired.synthetic.txt | 登入失效（合成） | 「Please run /login」 |
 | claude-usage-limit.synthetic.txt | 額度用完（合成） | 「You've hit your limit · resets」 |
 | claude-limit-menu.real.txt | 額度用完後的選單（**依 11-14 截圖逐字轉錄**，#1512） | 標題「What do you want to do?」、「Stop and wait for limit to reset」「Wait here, then continue automatically at …」、頁尾「Enter to confirm」；付費的「Switch to usage credits」排第 3 |

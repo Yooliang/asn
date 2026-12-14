@@ -192,14 +192,15 @@ impl super::win_term::WinTermHost for LiveTerms {
     fn available(&self) -> bool {
         self.dir().is_ok()
     }
+    fn service(&self) -> super::win_term::Service {
+        super::win_term::service_for(cfg!(windows), self.use_mux, MUX_OFF_REASON.get().is_some())
+    }
     fn ensure_ready(&self) -> Result<(), String> {
         TermService::ensure_ready(self)
     }
     fn open_window(&self, cwd: &Path, spec: &super::win_term::WinSpec) -> Result<u32, super::win_term::WinOpenError> {
         self.ensure_config().map_err(super::win_term::WinOpenError::NotStarted)?;
-        let (id, gui) = TermService::start_window(self, cwd, spec)?;
-        // 背景開的隱藏在 open_staged 裡（視窗一出現就藏）；mux 模式沒有自己的 GUI 視窗可藏
-        self.show_after_open(&id, spec.hidden);
+        let (_, gui) = TermService::start_window(self, cwd, spec)?;
         Ok(gui)
     }
 }
@@ -472,6 +473,9 @@ pub(crate) fn own_gui_pids() -> Vec<u32> {
 impl super::pi_term::PiTermHost for LiveTerms {
     fn available(&self) -> bool {
         self.dir().is_ok()
+    }
+    fn service(&self) -> super::win_term::Service {
+        super::win_term::WinTermHost::service(self)
     }
     fn start_pi(&self, cwd: &Path, argv: &[String], env: &EnvVars, hidden: bool) -> Result<u32, super::win_term::WinOpenError> {
         self.ensure_config().map_err(super::win_term::WinOpenError::NotStarted)?;

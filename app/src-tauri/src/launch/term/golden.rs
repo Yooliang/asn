@@ -38,6 +38,7 @@ const FIXTURES: &[(&str, &str)] = fixtures![
     "claude-limit-weekly.real.txt",
     "claude-login-expired.synthetic.txt",
     "claude-login-method.txt",
+    "claude-login-method-2.1.346.txt",
     "claude-lookalike-model-text.txt",
     "claude-lookalike-tool-output.txt",
     "claude-permission-bash.txt",

@@ -94,6 +94,10 @@ test('Bash 回過判斷：--reply-to <id> 或 --to <from>', () => {
   expect(bashRepliedTo(`echo "asn-cli send --reply-to ${ID}"`, t)).toBe(false)
   expect(bashRepliedTo(`grep -- '--to W/W-政策' log.txt`, t)).toBe(false)
   expect(bashRepliedTo(`cd x && "C:/ASN/asn-cli.exe" send --reply-to=${ID} --body ok --no-reply`, t)).toBe(true)
+  expect(bashRepliedTo(`& "C:\\ASN\\asn-cli.exe" send --to u:ab12cd --reply-to ${ID} --body $b --no-reply`, t)).toBe(true)
+  expect(bashRepliedTo(`$b = @"\n內文 "引號" --reply-to 假的\n"@\n& asn-cli send --to u:ab12cd --reply-to ${ID} --body $b --no-reply`, t)).toBe(true)
+  expect(bashRepliedTo(`asn-cli send --to u:ab12cd --body @'\nit's ok\n'@ --reply-to ${ID} --no-reply`, t)).toBe(true)
+  expect(bashRepliedTo(`echo "& asn-cli send --reply-to ${ID}"`, t)).toBe(false)
 })
 
 // ───── 外掛本體（假引擎）─────
@@ -181,6 +185,14 @@ test('本輪已用 Bash send.mjs --reply-to 回過：不重複寄', OPT, async (
   const r = await rig($, on)
   await $.turn.start({ text: mail(), turnId: 't1' })
   await $.tool.call({ tool: 'Bash', command: `node send.mjs --to W/W-政策 --reply-to ${ID} --body hi --no-reply` } as never)
+  await done($, '處理好了')
+  expect(r.ran.length).toBe(0)
+})
+
+test('本輪已用 PowerShell 命令列帶信件編號回過：不重複寄', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await $.turn.start({ text: mail(), turnId: 't1' })
+  await $.tool.call({ tool: 'PowerShell', command: `$b = @"\n回覆內文\n"@\n& "C:\\ASN\\asn-cli.exe" send --to W/W-政策 --reply-to ${ID} --body $b --no-reply` } as never)
   await done($, '處理好了')
   expect(r.ran.length).toBe(0)
 })

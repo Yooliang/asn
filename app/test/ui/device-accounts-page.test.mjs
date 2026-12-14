@@ -12,6 +12,7 @@ import { SETTING_OPS, SettingsPanel } from '../../ui/lib/settings/settings-panel
 import { panelTitle } from '../../ui/lib/settings/panels.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { VENDOR_ICON_KEYS, vendorIconSvg, vendorBadgeHtml } from '../../ui/lib/roster/vendor-icons.mjs'
+import { rosterAccountCount, rosterView } from '../../ui/lib/account/account-roster.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -33,13 +34,18 @@ test('分類：「設備與帳號」拆成「設備」（devices）和「帳號�
   assert.deepEqual(SETTING_KEYS.slice(0, 3), ['me', 'devices', 'accounts'])
 })
 
-test('摘要：設備頁寫設備數與在線數，帳號頁寫本機 Claude 帳號庫；缺欄位不丟錯', () => {
+test('摘要：設備頁寫設備數與在線數，帳號頁寫各廠牌帳號總數；缺欄位不丟錯', () => {
   const devices = [{ online: true }, { online: false }, { online: true }]
   assert.equal(catSummary('devices', { devices, accountCount: 2 }), '3 台設備，2 台在線')
-  assert.equal(catSummary('accounts', { devices, accountCount: 2, accountCurrent: 'a@x.test' }), '2 個 Claude 帳號，使用中：a@x.test')
+  assert.equal(catSummary('accounts', { devices, accountCount: 2, accountCurrent: 'a@x.test' }), '2 個帳號，使用中：a@x.test')
   assert.equal(catSummary('accounts', { devices, accountCount: 0 }), '還沒有加入過帳號')
   assert.equal(catSummary('accounts', { devices, accountCount: 0, accountCurrent: 'a@x.test' }), '使用中：a@x.test（還沒加入帳號庫）')
-  assert.equal(catSummary('accounts', { devices, accountCount: 2 }), '2 個 Claude 帳號')
+  assert.equal(catSummary('accounts', { devices, accountCount: 2 }), '2 個帳號')
+  const roster = { accounts: ['claude', 'codex', 'gemini', 'muse'].map(vendor => ({ vendor, account: `${vendor}@x.test`, windows: [], nodes: [] })) }
+  assert.equal(rosterAccountCount(rosterView(roster), 2), 4, '名冊有本機清單沒有的廠牌也要算到')
+  assert.equal(catSummary('accounts', { devices, accountCount: rosterAccountCount(rosterView(roster), 2) }), '4 個帳號')
+  assert.equal(rosterAccountCount(rosterView(null), 2), 2, '名冊還沒讀到退回本機數字')
+  assert.match(read('ui/pages/list/use-devices-voice.mjs'), /rosterAccountCount\(rosterView\(accounts\.state\.roster\)/, '電腦版摘要加總後台名冊')
   assert.ok(catSummary('devices', {}).trim() && catSummary('accounts', {}).trim())
 })
 

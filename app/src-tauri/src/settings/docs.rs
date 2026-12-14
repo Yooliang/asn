@@ -295,7 +295,7 @@ mod voice {
 #[cfg(desktop)]
 mod launch_bridge {
     use super::lenient;
-    use crate::bridge::compact::clamp_n;
+    use crate::bridge::compact::{clamp_n, clamp_quota_used};
     use crate::settings::{Doc, Scope};
     use serde::{Deserialize, Serialize};
     use serde_json::{Map, Value};
@@ -330,13 +330,22 @@ mod launch_bridge {
         clamp_n(None)
     }
 
+    fn lenient_quota_pct<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+        let v = Value::deserialize(d)?;
+        Ok(clamp_quota_used(v.as_i64()))
+    }
+
+    fn default_quota_pct() -> u32 {
+        clamp_quota_used(None)
+    }
+
     /// 文字欄位：不是字串當空字串；前後空白去掉（跟舊的 `as_str().unwrap_or("").trim()` 一致）
     fn lenient_trimmed<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
         let v = Value::deserialize(d)?;
         Ok(v.as_str().unwrap_or("").trim().to_string())
     }
 
-    /// bridge.json：收發室設定，14 個布林／字串／數字欄位（逐欄容錯：型別不對就是該欄預設，其餘照讀）。
+    /// bridge.json：收發室設定，13 個布林／字串／數字欄位（逐欄容錯：型別不對就是該欄預設，其餘照讀）。
     /// `enabled` 在檔案裡照存，但讀回給呼叫端一律當 true（內建收發室固定開啟，見 `bridge::read_settings`）。
     #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
     #[serde(default)]
@@ -362,11 +371,11 @@ mod launch_bridge {
         #[serde(deserialize_with = "lenient")]
         pub mobile_view_off: bool,
         #[serde(deserialize_with = "lenient")]
-        pub remote_input_off: bool,
-        #[serde(deserialize_with = "lenient")]
         pub compact_handoff_off: bool,
         #[serde(deserialize_with = "lenient_n")]
         pub compact_handoff_n: u32,
+        #[serde(deserialize_with = "lenient_quota_pct")]
+        pub compact_handoff_quota_pct: u32,
         /// 系統告警代寄（#2440）：要寄到哪個群組；空白＝不代寄（也完全不讀告警檔）
         #[serde(deserialize_with = "lenient_trimmed", skip_serializing_if = "String::is_empty")]
         pub sys_alert_room: String,
@@ -390,9 +399,9 @@ mod launch_bridge {
                 screen_watch_off: false,
                 perm_phone_off: false,
                 mobile_view_off: false,
-                remote_input_off: false,
                 compact_handoff_off: false,
                 compact_handoff_n: default_n(),
+                compact_handoff_quota_pct: default_quota_pct(),
                 sys_alert_room: String::new(),
                 sys_alert_file: String::new(),
                 extra: Map::new(),
@@ -411,10 +420,12 @@ mod launch_bridge {
 
         }
         fn normalize(&mut self) {
+            self.extra.remove("remote_input_off");
             self.unaddressed_to = self.unaddressed_to.trim().to_string();
             self.sys_alert_room = self.sys_alert_room.trim().to_string();
             self.sys_alert_file = self.sys_alert_file.trim().to_string();
             self.compact_handoff_n = clamp_n(Some(i64::from(self.compact_handoff_n)));
+            self.compact_handoff_quota_pct = clamp_quota_used(Some(i64::from(self.compact_handoff_quota_pct)));
         }
     }
 }
