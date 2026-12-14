@@ -54,9 +54,7 @@
 .pv-name{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:600}
 .pv-sub{font-size:12px;opacity:.78;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pv-count{flex:none;font-size:13px;padding:3px 12px;border-radius:12px;background:rgba(255,255,255,.14);white-space:nowrap}
-/* 看大圖的另存、關閉與左右切換（#1728）：全用圖示。復古 Aero 是彩色圓章（藍＝另存與切換、紅＝關閉），別的外觀換成線條圖示（見 modern.css、line.css）。
-   多張時照片左右各留 64px 的走道，箭頭放走道裡置中，不壓在照片上；到頭的那一顆變淡（透明度 .35）但還在 */
-.pv-btn{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;min-width:32px;padding:0}
+.photo-viewer .pv-btn{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;min-width:32px;min-height:32px;padding:0}
 .pv-btn svg:not(.lic){width:26px;height:26px}
 .pv-btn .lic,.pv-nav .lic{display:none}
 .pv-multi .pv-body{padding-left:64px;padding-right:64px}
