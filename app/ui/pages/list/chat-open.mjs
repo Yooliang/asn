@@ -4,6 +4,7 @@ import { PANEL_KINDS, isPanelTab, panelItem, panelTabId, panelTitle, splitTabs }
 import { normalizeCatKey } from '../../lib/settings/settings-cats.mjs'
 import { plain } from '../../lib/chat/text.mjs'
 import { createGroupFlow } from '../../lib/rooms/group-flow.mjs'
+import { createInviteHold } from '../../lib/rooms/invite-hold.mjs'
 import { createSendAttachTo } from '../../lib/photo/attach-send.mjs'
 import { copyText, memberFriendId } from '../../lib/rooms/groups.mjs'
 import { isRoomChat, roomIdOf } from '../../lib/mobile/mobile-rooms.mjs'
@@ -130,10 +131,14 @@ export const groupFlow = createGroupFlow({
   getRoom: rid => hub.raw(rid),
   logOf: f => core.viewOf(f.id),
 })
-// 邀請連結一鍵開啟（asn://invite/<碼>）：Rust 端收到後通知；啟動前就收到的用 invite_pending 補取
-const onInviteCode = code => { if (typeof code === 'string' && code) { void shellApi.showMain().catch(() => {}); groupFlow.openJoin(code) } }
-watchInvite(core.hub, onInviteCode)   // #2038 PR-4：改走事件中心
-await core.hub.ready()   // 先等註冊完再補取啟動前的邀請（跟以前 await listen 一樣）
+const inviteHold = createInviteHold({
+  reactive, isMain: () => true,
+  open: code => { void shellApi.showMain().catch(() => {}); groupFlow.openJoin(code) },
+  takePending: () => linkApi.invitePending(), log: m => console.info('[ASN]', m),
+})
+const onInviteCode = inviteHold.receive
+watchInvite(core.hub, onInviteCode)
+await core.hub.ready()
 void linkApi.invitePending().then(onInviteCode).catch(e => console.warn('[ASN] 讀不到啟動前的邀請', String(e?.message ?? e)))
 
 // ---------- 「通知」大分頁（方案 A）：系統通知不進名單、也不開成一般對話分頁 ----------

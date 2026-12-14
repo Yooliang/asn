@@ -50,6 +50,7 @@ test('在名單上收到邀請：照舊馬上開框、不暫存', async () => {
   const t = await setup()
   t.fire(CODE)
   assert.equal(t.flow.state.view, 'join'); assert.equal(t.hold.st.held, false); assert.deepEqual(t.logs, [])
+  assert.deepEqual(t.taken, [1], '直接開框也要取走外殼那一份，重載才不會再開一次')
 })
 
 test('暫存期間又收到新的：以最後一個為準；回名單只開一次', async () => {
@@ -77,7 +78,11 @@ test('空的或不是字串的邀請碼不暫存', async () => {
   assert.equal(t.hold.st.held, false)
 })
 
-test('手機接線：use-chats 用暫存出口並監看畫面；登入頁顯示提示', () => {
+test('手機與電腦接線：都用暫存出口；手機監看畫面、登入頁顯示提示', () => {
+  const desk = read('ui/pages/list/chat-open.mjs')
+  assert.match(desk, /createInviteHold\(\{\s*\n\s*reactive, isMain: \(\) => true,/)
+  assert.match(desk, /takePending: \(\) => linkApi\.invitePending\(\)/)
+  assert.match(desk, /const onInviteCode = inviteHold\.receive/)
   const src = read('ui/pages/m/use-chats.mjs')
   assert.match(src, /createInviteHold\(/)
   assert.match(src, /watch\(screen, \(\) => inviteHold\.settle\(\)\)/)
