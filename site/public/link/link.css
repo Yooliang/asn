@@ -19,3 +19,4 @@ summary{cursor:pointer;color:var(--sub);min-height:32px}
 .done{color:var(--ok);font-weight:600;margin:14px 0 0}
 .note{font-size:12px;line-height:1.6;color:var(--sub);margin:18px 0 0}
 [hidden]{display:none!important}
+#approve-box.checking #request,#approve-box.checking #confirm,#approve-box.checking #replace-warn{visibility:hidden}
