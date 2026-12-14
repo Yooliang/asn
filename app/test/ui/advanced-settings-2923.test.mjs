@@ -38,7 +38,7 @@ const boxOf = (m, label) => m.find(`input[aria-label="${label}"]`)
 const switchOf = (m, label) => m.findAll('button.asn-toggle[role=switch]').find(e => e.getAttribute('aria-label') === label)
 const buttonTexts = m => m.findAll('button').map(b => b.textContent.trim())
 
-const BRIDGE = { compactHandoff: true, compactN: 4, screenWatch: false, permPhone: true, autoResume: true, remoteLaunch: true, busy: false, error: '' }
+const BRIDGE = { compactHandoff: true, compactN: 4, compactQuotaPct: 98, screenWatch: false, permPhone: true, autoResume: true, remoteLaunch: true, busy: false, error: '' }
 const MOD = { state: 'installed', version: '1.2.3' }
 const PI_ON = piSetupView({ pi: true, ext: true, installed: true, stale: 0, auto: true })
 const stOf = (over = {}) => ({
@@ -90,6 +90,7 @@ test('#2923 電腦 Claude 頁：換帳號開關、這台電腦三項、外掛狀
     assert.ok(textOf(m).includes(ADVANCED_TEXT.thisComputer))
     assert.equal(switchOf(m, '壓縮').getAttribute('aria-checked'), 'true')
     assert.equal(boxOf(m, '壓縮幾次').value, '4')
+    assert.equal(boxOf(m, '總額度用到幾趴以前仍自動交接').value, '98', '#3915 總額度門檻在進階設定 Claude，預設 98')
     assert.equal(switchOf(m, '夥伴卡住時跳提示').getAttribute('aria-checked'), 'false')
     assert.equal(switchOf(m, '權限框傳到其他設備').getAttribute('aria-checked'), 'true')
     const off = desk('advanced:claude', { bridge: { ...BRIDGE, permPhone: false } })
@@ -101,9 +102,10 @@ test('#2923 電腦 Claude 頁：換帳號開關、這台電腦三項、外掛狀
     assert.equal(m.find('section[aria-label="Claude 外掛"] small').textContent, '已安裝 v1.2.3，ASN 更新時會一起更新')
     await m.trigger(switchOf(m, '壓縮'), 'click')
     await m.trigger(boxOf(m, '壓縮幾次'), 'change', { value: '5' })
+    await m.trigger(boxOf(m, '總額度用到幾趴以前仍自動交接'), 'change', { value: '90' })
     await m.trigger(switchOf(m, '夥伴卡住時跳提示'), 'click')
     await m.trigger(switchOf(m, '權限框傳到其他設備'), 'click')
-    assert.deepEqual(m.emitted('act'), [['bridge-compact', false], ['bridge-compact-n', 5], ['bridge-screen-watch', true], ['bridge-perm-phone', false]])
+    assert.deepEqual(m.emitted('act'), [['bridge-compact', false], ['bridge-compact-n', 5], ['bridge-compact-quota', 90], ['bridge-screen-watch', true], ['bridge-perm-phone', false]])
   } finally { m.unmount() }
 })
 
@@ -112,6 +114,7 @@ test('#2923 電腦 Claude 頁：忙碌時變灰、失敗原因看得到；讀不
   try {
     for (const label of CLAUDE_BOXES) assert.equal(switchOf(busy, label).disabled, true, label)
     assert.equal(boxOf(busy, '壓縮幾次').disabled, true, '壓縮幾次')
+    assert.equal(boxOf(busy, '總額度用到幾趴以前仍自動交接').disabled, true, '總額度門檻')
     assert.ok(textOf(busy).includes('沒有存成功，請稍後再試'))
   } finally { busy.unmount() }
   const none = desk('advanced:claude', { bridge: null })

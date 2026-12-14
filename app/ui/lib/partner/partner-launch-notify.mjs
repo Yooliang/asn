@@ -1,22 +1,24 @@
-// 開新夥伴：背景逾時與遠端啟動失敗的使用者可見通知（純邏輯，可單測）。
 import { isValidModelId } from '../launch/model-id.mjs'
 import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
+import { plainMessage } from '../notice/plain-errors.mjs'
 
 export const BACKGROUND_LAUNCH_TIMEOUT_MS = 30_000
 
-export function backgroundRestoreNoticeText(partnerName) {
+export function backgroundRestoreNoticeText(partnerName, restored = true) {
   const name = String(partnerName ?? '').trim() || '夥伴'
   const { yes } = STUCK_SCREENS.find(s => s.code === 'trust').confirm
   return {
-    title: '已改為前台顯示',
-    body: `「${name}」背景啟動沒有成功，已改為前台顯示。可能卡在 Claude 第一次問「是否信任此資料夾」。請到 ASN 打開這個夥伴的終端，選「${yes}」；詳細原因可以看記錄檔。`,
+    title: restored ? '已改為前台顯示' : '背景啟動卡住了',
+    body: `「${name}」背景啟動沒有成功，${restored ? '已改為前台顯示。' : ''}可能卡在 Claude 第一次問「是否信任此資料夾」。請到 ASN 打開這個夥伴的終端，選「${yes}」；詳細原因可以看記錄檔。`,
   }
 }
 
-export function existingPartnerNoticeText(partnerName, reason, initialDropped = false, modelNote = '') {
+export function existingPartnerNoticeText(partnerName, reason, initialDropped = false, modelNote = '', hint = '') {
   const name = String(partnerName ?? '').trim() || '夥伴'
   const why = String(reason ?? '').trim()
-  const base = why ? `「${name}」已經在跑，沒有另外開新的。切到前景沒成功：${why}` : `「${name}」已經在跑，已切到前景。`
+  const tip = String(hint ?? '').trim()
+  const reached = tip ? `「${name}」已經在跑，沒有另外開新的。${tip}。` : `「${name}」已經在跑，已切到前景。`
+  const base = why ? `「${name}」已經在跑，沒有另外開新的。切到前景沒成功：${why}` : reached
   const withDropped = initialDropped ? `${base}
 開場訊息沒有送出。` : base
   const note = String(modelNote ?? '').trim()
@@ -32,6 +34,36 @@ export function modelNotAppliedNoticeText(partnerName, modelNote, base = null) {
   const note = String(modelNote ?? '').trim()
   if (base) return note ? { title: base.title, body: `${base.body}\n${note}。` } : base
   return { title: '型號沒有套用', body: `「${name}」${note}。` }
+}
+
+export function firstMessageNotSentNoticeText(partnerName, detail = '') {
+  const name = String(partnerName ?? '').trim() || '夥伴'
+  const why = String(detail ?? '').trim() || '它還沒出現在名單上，或同名不只一位'
+  return {
+    title: '第一句話沒有送出',
+    body: `「${name}」已經開好了，但第一句話沒有送出（${why}）。請打開它的對話，自己再送一次。`,
+  }
+}
+
+export async function sendFirstMessageOrNotice({ target, name, text, send, show }) {
+  if (!target) {
+    console.info('[ASN] 剛開的夥伴還沒出現在名單上（或同名不只一位），第一句話沒有送出', name)
+    show(firstMessageNotSentNoticeText(name))
+    return { ok: false }
+  }
+  try {
+    const r = await send(target.id, text)
+    if (!r?.ok) {
+      console.warn('[ASN] 第一句話送出失敗', name, String(r?.error ?? ''))
+      show(firstMessageNotSentNoticeText(name, plainMessage(r?.error)))
+      return r ?? { ok: false }
+    }
+    return r
+  } catch (e) {
+    console.warn('[ASN] 第一句話送出失敗', name, String(e?.message ?? e))
+    show(firstMessageNotSentNoticeText(name, plainMessage(e)))
+    return { ok: false, error: e }
+  }
 }
 
 export function launchFailedNoticeText(partnerName, detail) {

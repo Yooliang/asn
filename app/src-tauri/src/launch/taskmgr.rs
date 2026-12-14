@@ -103,7 +103,7 @@ pub(crate) fn term_of(os: &dyn Os, table: &[Proc], pid: u32) -> &'static str {
         chain.push(parent);
         cur = parent.pid;
     }
-    if chain.iter().any(|p| p.name == switch::MUX_SERVER) {
+    if chain.iter().any(|p| switch::is_mux_server(&p.name)) {
         return if os.mux_session_of(pid).is_some() { TERM_MUX } else { TERM_UNKNOWN };
     }
     if !complete || chain.is_empty() || chain.iter().any(|p| p.name == switch::WEZ_GUI) {
@@ -189,7 +189,7 @@ pub(crate) fn tree_memory(os: &dyn Os, table: &[Proc], root: u32) -> Option<u64>
 /// 組出清單。每個程序一列，鍵是（種類、程序編號）
 pub(crate) fn build(os: &dyn Os, src: &Sources) -> Snapshot {
     let table = os.processes();
-    let mux_pids: Vec<u32> = table.iter().filter(|p| p.name == switch::MUX_SERVER).map(|p| p.pid).collect();
+    let mux_pids: Vec<u32> = table.iter().filter(|p| switch::is_mux_server(&p.name)).map(|p| p.pid).collect();
     let mux_of = |pid: u32| switch::ancestors(&table, pid).into_iter().take(8).find(|a| mux_pids.contains(a));
     // 每一列附上「它在哪個終端服務底下」，最後用來數終端服務裡有幾個視窗
     let mut listed: Vec<(TaskRow, Option<u32>)> = Vec::new();
@@ -464,3 +464,5 @@ pub(crate) fn collect(work_dir: &std::path::Path, data_dir: &std::path::Path, no
 mod tests;
 #[cfg(test)]
 mod process_tests;
+#[cfg(test)]
+mod mux_name_3860_tests;

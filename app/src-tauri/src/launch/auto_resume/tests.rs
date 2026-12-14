@@ -18,7 +18,7 @@ fn 終端服務中斷_存檔有的照存檔接_沒有記到的列進沒有接回
 
 #[test]
 fn 結果帶原因_重開機是空的不寫出來_終端服務中斷才寫() {
-    let boot = Status { state: "done", total: 1, resumed: vec!["甲".into()], failed: vec![], at: 1, cause: "", native: vec![], skipped: vec![] };
+    let boot = Status { state: "done", total: 1, resumed: vec!["甲".into()], failed: vec![], at: 1, cause: "", native: vec![], reset: vec![], skipped: vec![] };
     assert!(!serde_json::to_string(&boot).unwrap().contains("cause"), "重開機的結果檔和以前一樣");
     let mux = Status { cause: super::super::mux_watch::CAUSE, ..boot };
     let v: serde_json::Value = serde_json::to_value(&mux).unwrap();
@@ -127,7 +127,7 @@ fn _2470_本人封存的夥伴經事先排掉的名單帶進結果() {
     // 正式環境的接線（含 RealDeps 不帶就會漏）：用原始碼釘住
     let me = &crate::settings::src_scan::prod_source(include_str!("../auto_resume.rs"));
     let am = me.split("fn after_mux(").nth(1).unwrap().split("pub fn ").next().unwrap();
-    assert!(am.contains("archived_skips(members, &known.archived_ids())") && am.contains("pre_skipped }"), "after_mux 要算封存名單並交給 RealDeps");
+    assert!(am.contains("archived_skips(members, &known.archived_ids())") && am.contains("pre_skipped, boot: None }"), "after_mux 要算封存名單並交給 RealDeps");
     let rd = me.split("impl Deps for RealDeps").nth(1).unwrap();
     let sb = rd.split("fn skipped_before").nth(1).unwrap().split("fn ").next().unwrap();
     assert!(sb.contains("self.pre_skipped.clone()"), "RealDeps 的 skipped_before 要回 pre_skipped");
@@ -196,7 +196,7 @@ pub(super) fn entry(name: &str) -> KnownEntry {
 }
 
 /// 測試夥伴的對話編號（`entry` 由名字推出來的那一個）：下面 Fake 的各清單都照對話編號認人
-fn sid(name: &str) -> String {
+pub(super) fn sid(name: &str) -> String {
     entry(name).facts.session
 }
 
@@ -542,7 +542,7 @@ fn _2475_同一段對話兩列時間相同_不去重() {
 #[test]
 fn 守門_接回的去重接線() {
     let src = include_str!("../auto_resume.rs").replace("\r\n", "\n");
-    let pick_body = src.split("pub fn pick(").nth(1).unwrap().split("\n}\n").next().unwrap();
+    let pick_body = src.split("fn eligible(").nth(1).unwrap().split("\n}\n").next().unwrap(); assert!(src.split("pub fn pick(").nth(1).unwrap().split("\n}\n").next().unwrap().contains("eligible(entries, archived)"), "pick 要走 eligible");
     let (opened, dedup) = (pick_body.find("let opened"), pick_body.find("latest_per_session(opened)"));
     assert!(matches!((opened, dedup), (Some(a), Some(b)) if a < b), "pick 要先篩 ASN 開的再去重：{pick_body}");
     let crash_body = src.split("pub fn crash_entries(").nth(1).unwrap().split("\n}\n").next().unwrap();
@@ -987,9 +987,8 @@ fn 守門_接回的名字只問出口() {
     assert!(i < j, "要先查現名有沒有人用，才登記、開窗");
     let wake = body(&ops, "fn resume(&self, op: &Op)");
     assert!(wake.contains("ensure_name_free(") && wake.contains("!= Some(sid)"), "喚醒：現名再查一次，等上線比對話編號");
-    // 帶 -n 重開的四處入口都要先驗名字：換模型、換班（視窗現名）、改名（新名字）、接回（出口）；一律問名字出口 is_compliant
     let sw_all = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/switch.rs"));
-    assert!(body(&sw_all, "pub(crate) fn run_with(").contains("is_compliant(&target.name)"), "換模型入口要驗視窗現名");
+    assert!(body(&sw_all, "pub(crate) fn run_with_plugin(").contains("is_compliant(&target.name)"), "換模型入口要驗視窗現名");
     assert!(body(&ops, "fn handover(&self, op: &Op, t: switch::Target)").contains("is_compliant(&t.name)"), "換班入口要驗視窗現名");
     assert!(body(&ops, "fn rename(&self, op: &Op, t: switch::Target)").contains("is_compliant(new)"), "改名入口要驗新名字");
     assert!(body(&sw_all, "fn rewrite_args_with(").contains("is_compliant(name)"), "重組參數的保險層（#2898：本體是 rewrite_args_with，named／fresh_session 只經由它，守門在 bridge/name_gate.rs）");

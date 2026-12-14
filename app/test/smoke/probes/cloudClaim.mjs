@@ -36,9 +36,9 @@ export const cloudClaimProbeSource = ({ cloudClaim, short = false }) => `(async 
   const bodies = () => document.querySelectorAll('.cc-body').length;
   if (!await until(() => pairBtn())) return { ok: false, why: '帳號卡雲端格沒有「配對」鈕' };
   const cloudRow = pairBtn().closest('.asn-acct-cloud'), title = cloudRow.querySelector('.asn-acct-cloudtitle'), state = cloudRow.querySelector('.asn-acct-cloudstate');
-  if (!title || !state) return { ok: false, why: '雲端列少了第一行名稱或第二行狀態小標籤' };
+  if (!title || !state) return { ok: false, why: '雲端列少了名稱或狀態小標籤' };
   const rr = cloudRow.getBoundingClientRect(), br = pairBtn().getBoundingClientRect(), tr = title.getBoundingClientRect(), sr = state.getBoundingClientRect();
-  if (sr.top < tr.bottom - 1) return { ok: false, why: '雲端列狀態小標籤不在名稱下一行' };
+  if (Math.abs(sr.top - tr.top) > 4 || sr.left < tr.right - 1) return { ok: false, why: '雲端列狀態小標籤不在名稱右邊同一行' };
   if (title.scrollWidth > title.clientWidth + 1) return { ok: false, why: '雲端列標題被省略號截掉：' + title.textContent.trim() + '（內容寬 ' + title.scrollWidth + '、框寬 ' + title.clientWidth + '）' };
   if (innerWidth <= 360) { const card = cloudRow.closest('.asn-acct'), q = card.querySelector('.asn-acct-quota').getBoundingClientRect(), d = card.querySelector('.asn-acct-devs').getBoundingClientRect(); if (d.top < q.bottom - 1) return { ok: false, why: '360 寬帳號卡沒有上下排（圓圈在上、設備列在下）' }; }
   if (br.top < rr.top - 1 || br.bottom > rr.bottom + 1 || Math.abs(br.right - rr.right) > 1) return { ok: false, why: '配對鈕沒有靠右留在雲端列同一行' };

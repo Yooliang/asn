@@ -1,0 +1,98 @@
+begin;
+
+drop function if exists public.asn_relay_mux_resume_notice(text, integer, integer, text[]);
+
+create or replace function public.asn_relay_mux_resume_notice(p_node text, p_count integer, p_resumed integer, p_failed text[], p_cause text default null, p_resumed_names text[] default null, p_reasons text[] default null, p_at timestamptz default null)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path to ''
+as $function$
+declare
+  v_owner uuid;
+  v_computer text;
+  v_body text;
+  v_res jsonb;
+  v_topics jsonb := '[]'::jsonb;
+  v_notify text := 'skipped';
+  v_names text[];
+  v_shown text;
+  v_failed_n integer;
+  v_ok_names text[] := '{}';
+  v_ok_n integer;
+  v_ok_shown text;
+  v_why text;
+  v_when timestamptz;
+  v_label text;
+begin
+  select owner_user, left(btrim(regexp_replace(coalesce(name, ''), '[[:cntrl:]]', '', 'g')), 40) into v_owner, v_computer
+    from relay.nodes where id = p_node and status = 'active';
+  if not found then
+    return jsonb_build_object('error', 'forbidden');
+  end if;
+  if p_count is null or p_count < 1 or p_count > 100 or p_resumed is null or p_resumed < 0 or p_resumed > p_count
+     or p_failed is null or coalesce(array_length(p_failed, 1), 0) > 100 or p_resumed + coalesce(array_length(p_failed, 1), 0) <> p_count then
+    return jsonb_build_object('error', 'bad_request');
+  end if;
+  select coalesce(array_agg(n order by o), '{}') into v_names from (
+    select distinct on (n) n, o from (
+      select left(btrim(regexp_replace(coalesce(x, ''), '[[:cntrl:]]', '', 'g')), 40) as n, o
+        from unnest(p_failed) with ordinality as t(x, o)
+    ) c where n <> '' order by n, o
+  ) d;
+  v_failed_n := coalesce(array_length(v_names, 1), 0);
+  v_label := coalesce(nullif(v_computer, ''), relay.device_label(p_node));
+  if v_owner is not null and public.asn_user_owns_node(v_owner, p_node) then
+    perform pg_advisory_xact_lock(hashtext('mux_resume_notice:' || p_node));
+    v_shown := array_to_string(v_names[1:8], '、') || case when v_failed_n > 8 then '等共 ' || v_failed_n || ' 位' else '' end;
+    if p_cause = 'reboot' then
+      if p_resumed_names is not null and coalesce(array_length(p_resumed_names, 1), 0) = p_resumed and p_resumed > 0 then
+        select coalesce(array_agg(n order by o), '{}') into v_ok_names from (
+          select distinct on (n) n, o from (
+            select left(btrim(regexp_replace(coalesce(x, ''), '[[:cntrl:]]', '', 'g')), 40) as n, o
+              from unnest(p_resumed_names) with ordinality as t(x, o)
+          ) c where n <> '' order by n, o
+        ) d;
+      end if;
+      v_ok_n := coalesce(array_length(v_ok_names, 1), 0);
+      v_ok_shown := array_to_string(v_ok_names[1:8], '、') || case when v_ok_n > 8 then '等共 ' || v_ok_n || ' 位' else '' end;
+      select string_agg(w, '、' order by o) into v_why from (
+        select case r when 'login' then '還沒登入' when 'memory' then '記憶體不足' when 'launch' then '開不起來' end as w, min(o) as o
+          from unnest(coalesce(p_reasons, '{}')) with ordinality as t(r, o)
+         where r in ('login', 'memory', 'launch') group by r
+      ) q;
+      v_when := case when p_at is null or p_at > now() + interval '10 minutes' or p_at < now() - interval '24 hours' then now() else p_at end;
+      v_body := v_label || '重開機了，' || p_resumed || ' 位夥伴已接回'
+        || case when p_count > p_resumed then '，' || (p_count - p_resumed) || ' 位沒有' || case when v_failed_n > 0 then '：' || v_shown else '' end else '' end
+        || case when p_count > p_resumed then E'\n' || '原因：' || coalesce(v_why, '開不起來') || '。請到「' || v_label || '」手動叫醒它們。' else '' end
+        || case when v_ok_n > 0 then E'\n' || '已接回：' || v_ok_shown else '' end
+        || E'\n' || '完成時間：' || to_char(v_when at time zone 'Asia/Taipei', 'HH24:MI');
+    else
+      v_body := v_label
+        || case
+             when p_resumed = p_count
+               then '：終端服務中斷，夥伴已全部接回' || E'\n' || '斷了 ' || p_count || ' 位，已接回 ' || p_resumed || ' 位。'
+             when p_resumed = 0
+               then '：終端服務中斷，夥伴沒有接回' || E'\n' || '斷了 ' || p_count || ' 位，沒有接回'
+                    || case when v_failed_n > 0 then '：' || v_shown else '' end
+                    || '。請到「' || v_label || '」手動叫醒它們。'
+             else '：終端服務中斷，部分夥伴還沒接回' || E'\n' || '斷了 ' || p_count || ' 位，已接回 ' || p_resumed || ' 位。還沒接回'
+                    || case when v_failed_n > 0 then '：' || v_shown else '' end
+                    || '。請到「' || v_label || '」手動叫醒它們。'
+           end;
+    end if;
+    v_res := public.asn_relay_send_notice(p_node, 'mux_down', v_body, 6, interval '1 hour');
+    if v_res is null or v_res ? 'error' then
+      v_notify := 'failed';
+    else
+      v_notify := coalesce(v_res ->> 'notify', 'failed');
+      v_topics := coalesce(v_res -> 'bell_topics', '[]'::jsonb);
+    end if;
+  end if;
+  return jsonb_build_object('ok', true, 'notify', v_notify, 'bell_topics', v_topics);
+end;
+$function$;
+revoke all on function public.asn_relay_mux_resume_notice(text, integer, integer, text[], text, text[], text[], timestamptz) from public, anon, authenticated;
+grant execute on function public.asn_relay_mux_resume_notice(text, integer, integer, text[], text, text[], text[], timestamptz) to service_role;
+
+commit;

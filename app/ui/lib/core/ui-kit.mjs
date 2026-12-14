@@ -318,6 +318,10 @@ export function resumeResult() {
 }
 const watchResult = subscribeTo(toastSubs)
 
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('asn-webview-reloaded', () => showResult('ok', '畫面剛剛停了，已重新載入'))
+}
+
 export const AsnToast = {
   name: 'AsnToast',
   setup() {

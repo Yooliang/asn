@@ -6,7 +6,7 @@ import { opLineNote, runFor } from '../../lib/mobile/mobile-ops.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
 import { authApi } from '../../lib/core/tauri.mjs'
 import { chatBarApi, launchApi, localTermApi, opsApi, partnerConsoleApi, partnerNoticeApi } from './ops-transport.mjs'
-import { resolvePending } from '../../lib/partner/partner.mjs'
+import { DISMISS_PENDING_KEY, dismissPending, resolvePending } from '../../lib/partner/partner.mjs'
 import { loadEnvNotice } from '../../lib/notice/env-notice.mjs'
 import {
   BUDDY_CONSOLE_LABEL, CONSOLE_QUERY_TIMEOUT_MS, consoleReq, engineForProfile, withTimeout
@@ -22,7 +22,7 @@ import {
   backgroundRestoreNoticeText, collectLaunchFailures, collectLaunchModelUsed, findBackgroundTimeouts,
   launchFailedNoticeText, shouldRestoreForeground
 } from '../../lib/partner/partner-launch-notify.mjs'
-import { canOfferModelSwitch, confirmText, copyManualCommand, createModelSwitcher, submitSwitch } from '../../lib/launch/model-switch.mjs'
+import { canOfferModelSwitch, confirmText, copyManualCommand, createModelSwitcher, modelRecord, submitSwitch } from '../../lib/launch/model-switch.mjs'
 import {
   WINDOW_LABEL, barSlots, consoleBlock, groupMenuItems, modelViaPartnerOp, partnerMenuItems
 } from '../../lib/chat/actionbar.mjs'
@@ -84,8 +84,9 @@ export const buddyOpItems = computed(() => partnerMenuItems(buddyMenuFriend.valu
 export const opDlg = reactive({ open: false, op: '', friend: null, item: null, taken: [] })
 export function openPartnerOp(it) {
   const f = buddyMenuFriend.value
-  if (!f || !it?.ok) return   // 反灰的項目：點了不送出任何動作，選單也不收起（可以接著讀說明）
+  if (!f || !it?.ok) return
   closeBuddyMenu()
+  if (it.key === DISMISS_PENDING_KEY && f.pending === true) { launchPending.value = dismissPending(launchPending.value, f.id); showResult('ok', '已移除這一列；夥伴如果還在跑，出現在名單時會自己回來。', { at: 'list' }); return }
   if (it.key === 'archive' || it.key === 'unarchive') { void setArchived(f, it.key === 'archive'); return }
   Object.assign(opDlg, { open: true, op: it.key, friend: f, item: it, taken: friends.value.filter(x => x && x.node === f.node && x.agent).map(x => String(x.agent)) })
 }
@@ -158,7 +159,7 @@ export const buddyModelItem = computed(() => ({ key: 'model', label: '切換模�
 export const buddyWhyOf = key => buddyMenuView.value.rows.find(r => r.key === key)?.why ?? ''
 export const buddyModelLabel = computed(() => '切換模型 ▸')   // 文字固定，不隨狀態改字；不能用的原因寫在下面一行
 export const buddyModelWhy = computed(() => buddySlots.value?.model.reason ?? '')
-export const modelDlg = reactive({ open: false, name: '', target: null, current: '', busy: false, error: '', manual: '', done: '', copied: false, st: null })
+export const modelDlg = reactive({ open: false, name: '', friendId: '', target: null, current: '', busy: false, error: '', manual: '', done: '', copied: false, st: null })
 export const modelDlgText = computed(() => confirmText(modelDlg.name, modelDlg.current, modelDlg.target?.label ?? '', { ownWindow: Boolean(modelDlg.st?.raw?.ownWindow) }))
 export function closeModelDlg() { closeUnlessBusy(modelDlg) }
 const buddyConsoleState = () => buddyConsole.state
@@ -166,11 +167,11 @@ export function closeBuddyMenu() { clearTimeout(buddySubTimer); buddyMenu.value 
 async function loadBuddyModel(c) {
   buddyModel.state = 'checking'
   const st = await modelSwitcher.query(c.partnerId)
-  if (buddyMenuFriend.value !== c) return   // 使用者已經關掉或換開別人的選單
+  if (buddyMenuFriend.value?.id !== c.id) return
   Object.assign(buddyModel, { state: st.state, reason: st.reason, current: st.current, items: st.items, st })
 }
 export function openModelConfirm({ friend, item, st }) {
-  Object.assign(modelDlg, { open: true, name: friend.agent || friend.nick, target: item, current: st.current, busy: false, error: '', manual: '', done: '', copied: false, st })
+  Object.assign(modelDlg, { open: true, name: friend.agent || friend.nick, friendId: friend.id, target: item, current: st.current, busy: false, error: '', manual: '', done: '', copied: false, st })
 }
 export function pickBuddyModel(item) {
   const c = buddyMenuFriend.value
@@ -179,7 +180,10 @@ export function pickBuddyModel(item) {
   closeBuddyMenu()
 }
 export async function submitModelDlg() {
-  await submitSwitch(modelDlg, () => modelSwitcher.run(modelDlg.st, modelDlg.target.id))
+  const { friendId, name, st } = modelDlg, targetId = modelDlg.target.id
+  await submitSwitch(modelDlg, () => modelSwitcher.run(st, targetId), r => {
+    if (friendId && !isRoomChat(friendId)) core.addBarRecord(friendId, modelRecord(name, r).text, undefined, 'event')
+  })
 }
 export const copyModelManual = () => copyManualCommand(modelDlg)
 export const buddyMenuTitle = computed(() => plain(buddyMenuFriend.value?.nick ?? ''))   // 右鍵選單最上面：對話名稱
@@ -229,7 +233,7 @@ export async function openBuddyMenu(c, e) {
   buddyConsole.state = 'checking'
   buddyConsole.reason = ''
   const q = await withTimeout(partnerConsoleApi?.partnerConsoleQuery(consoleReq(c, eng)), CONSOLE_QUERY_TIMEOUT_MS)
-  if (buddyMenuFriend.value !== c) return   // 使用者已經關掉或換開別人的選單
+  if (buddyMenuFriend.value?.id !== c.id) return
   if (q?.can_toggle ?? q?.canToggle) {
     buddyConsole.state = 'toggle'
     buddyConsole.visible = Boolean(q.visible)
@@ -247,7 +251,6 @@ export async function toggleBuddyConsole() {
   try {
     const r = await partnerConsoleApi?.partnerConsoleSet({ ...consoleReq(c, eng), visible: nextVis })
     if (r?.ok) buddyConsole.visible = Boolean(r.visible)
-    else if (r?.notify && r.reason) showLaunchNotice({ title: '開不了終端畫面', body: String(r.reason) })   // 共用終端服務的畫面開不起來（桌面沒人登入…）：夥伴照常在背景跑
   } catch (e) { console.info('[ASN] 主控台切換', e.message) }
   closeBuddyMenu()
 }
@@ -284,9 +287,10 @@ async function pollLaunchResults() {
       if (!shouldRestoreForeground({ watching, alerts, name: p.agent })) { console.info('[ASN] 背景啟動逾時但後端沒看到信任框，不切前台', p.agent); return }
       if (!watching) console.info('[ASN] 讀畫面這次沒在跑，照舊切前台', p.agent)
       const eng = engineForProfile(p.launchProfile || 'claude')
-      await partnerConsoleApi?.partnerConsoleSet({ engine: eng, name: p.agent, launching: true, visible: true })   // 剛開、名單上還沒有夥伴代號：照開窗時打的名字找
-      console.info('[ASN] 背景啟動卡在「信任此資料夾」，已改為前台顯示，請到 ASN 打開這個夥伴的終端自己選')
-      showLaunchNotice(backgroundRestoreNoticeText(p.agent))
+      let r = null
+      try { r = await partnerConsoleApi?.partnerConsoleSet({ engine: eng, name: p.agent, launching: true, visible: true }) } catch (e) { r = { reason: e?.message ?? e } }
+      console.info(r?.ok ? '[ASN] 背景啟動卡在「信任此資料夾」，已改為前台顯示' : '[ASN] 背景啟動卡在「信任此資料夾」，沒能改為前台顯示', String(r?.reason ?? ''))
+      showLaunchNotice(backgroundRestoreNoticeText(p.agent, r?.ok === true))
     })().catch(() => {})
   }
   launchPending.value = still

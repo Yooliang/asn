@@ -60,9 +60,9 @@ export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' 
     if (noteHas !== undefined && !txt(rowOf(k)).includes(noteHas)) return k + ' 這一列少了「' + noteHas + '」：' + txt(rowOf(k));
     return '';
   };
-  const closeDlg = async () => { if (document.querySelector('.partner-dlg-back')) await real({ click: [4, 4] }, 300); };
+  const closeDlg = async () => { if (document.querySelector('.dlg-back:has(.partner-dlg)')) await real({ click: [4, 4] }, 300); };
   const checkDlg = async (vendorLabel) => {
-    const back = await waitFor(() => [...document.querySelectorAll('.partner-dlg-back')].find(vis));
+    const back = await waitFor(() => [...document.querySelectorAll('.dlg-back:has(.partner-dlg)')].find(vis));
     if (!back) return '按「開一個視窗」之後沒有開出開新夥伴對話框';
     const dev = back.querySelector('.pdevice.on');
     if (!dev || dev.getAttribute('data-node') !== 'P') return '對話框沒有選好這台電腦：' + (dev ? dev.getAttribute('data-node') : '沒有選到');
@@ -71,7 +71,7 @@ export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' 
     const step = back.querySelector('.lst-steps li.is-now');
     if (!step || txt(step) !== '模型') return '對話框應該直接在第 2 步（模型）：' + txt(step);
     await closeDlg();
-    if (!(await waitFor(() => !document.querySelector('.partner-dlg-back'), 20))) return '對話框沒有關掉';
+    if (!(await waitFor(() => !document.querySelector('.dlg-back:has(.partner-dlg)'), 20))) return '對話框沒有關掉';
     return '';
   };
   let bad = '';
