@@ -93,7 +93,7 @@ test('#3494 窄版改名：輸入框有名稱與說明、儲存與取消鈕有�
     assert.ok(form, '按改名會出現輸入框')
     assert.equal(form.querySelector('input').getAttribute('aria-label'), '這台設備的名字')
     assert.ok(form.textContent.includes('所有設備都會顯示這個名字'))
-    assert.deepEqual([...form.querySelectorAll('button')].map(b => b.textContent.trim()), ['儲存', '取消'])
+    assert.deepEqual([...form.querySelectorAll('button')].map(b => b.textContent.trim()), ['取消', '儲存'])
   } finally { m.unmount() }
 })
 
