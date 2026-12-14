@@ -83,7 +83,7 @@ function newestRemoteTag(git) {
     const [commit, ref = ''] = line.trim().split('\t')
     const name = ref.replace(/^refs\/tags\//, '')
     const tag = name.replace(/\^\{\}$/, '')
-    if (TAG_RE.test(tag) && (name !== tag || !found.has(tag))) found.set(tag, commit)
+    if (TAG_RE.test(tag) && (name.endsWith('^{}') || !found.has(tag))) found.set(tag, commit)
   }
   const tag = [...found.keys()].sort((a, b) => compareVersions(a.slice(1), b.slice(1))).at(-1)
   return tag ? { tag, commit: found.get(tag) } : null

@@ -18,7 +18,7 @@ const ready = over => ({
   stop: { state: 'clear', holders: [] },
   ...over,
 })
-const stateOf = (result, name) => result.checks.find(c => c.name === name).state
+const stateOf = (result, name) => Object.fromEntries(result.checks.map(c => [c.name, c.state]))[name]
 
 test('#3790 條件都符合 → 會發', () => {
   assert.equal(decideRelease(ready()).release, true)
