@@ -17,7 +17,7 @@ import { guidePage, normalizePage, pageLayers } from '../../ui/lib/mobile/mobile
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const DESKTOP = { phone: false }
 const PHONE = { phone: true }
-const NARROW_ONLY = ['voice', 'window', 'launch', 'usage']
+const NARROW_ONLY = ['window', 'launch', 'usage']
 
 const ST = {
   version: '9.9.9', skin: 'aero', frame: 'win', mode: 'merged', dpMode: 'right', toolbar: 'top', bubble: 'classic', tabDim: 'device', groupDim: 'none',
@@ -62,7 +62,7 @@ test('設定面板的版面值不認得就當 split，不會畫出半套', () =>
   }
 })
 
-test('窄版設定分類：電腦比手機多語音、視窗與系統匣、啟動設定、用量四類；手機的清單與手機現有的一模一樣', () => {
+test('窄版設定分類：電腦比手機多視窗與系統匣、啟動設定、用量三類（語音 #2304 起兩邊都有）；手機的清單與手機現有的一模一樣', () => {
   assert.deepEqual(narrowSettingKeys(PHONE), MOBILE_SETTING_KEYS)
   assert.deepEqual(narrowOnlySettingKeys(DESKTOP), NARROW_ONLY)
   assert.deepEqual(narrowOnlySettingKeys(PHONE), [])
@@ -70,7 +70,7 @@ test('窄版設定分類：電腦比手機多語音、視窗與系統匣、啟�
   assert.deepEqual(narrowSettingKeys(), narrowSettingKeys(DESKTOP), '沒說是不是手機就是電腦')
 })
 
-test('內頁描述：電腦收電腦限定的四類，手機（phone=true）一律不收；手機本來有的兩邊都收', () => {
+test('內頁描述：電腦收電腦限定的三類，手機（phone=true）一律不收；手機本來有的兩邊都收', () => {
   for (const cat of NARROW_ONLY) {
     assert.deepEqual(narrowNormalizePage({ kind: 'setting', cat }, DESKTOP), { kind: 'setting', cat })
     assert.equal(narrowNormalizePage({ kind: 'setting', cat }, PHONE), null, `${cat} 手機不收`)
@@ -92,7 +92,7 @@ test('內頁描述：設備與帳號走自己的 acct 內頁，不當成設定�
 })
 
 test('層數、標題、第 4 格分頁字：電腦限定的類各一層、標題用設定分類的名稱；手機現有的頁和手機算的一樣', () => {
-  const titles = { voice: '語音', window: '視窗與系統匣', launch: '啟動設定', usage: '用量' }
+  const titles = { window: '視窗與系統匣', launch: '啟動設定', usage: '用量' }
   for (const cat of NARROW_ONLY) {
     const page = { kind: 'setting', cat }
     assert.deepEqual(narrowPageLayers(page, DESKTOP), [page])
@@ -113,7 +113,7 @@ test('面板屬性：設定的內頁帶 stack 版面、標題留空（標題在�
   assert.deepEqual(narrowPanelProps({ kind: 'setting', cat: 'look' }, DESKTOP), { catKey: 'look', ...desk })
   assert.deepEqual(narrowPanelProps({ kind: 'setting', cat: 'voice' }, DESKTOP), { catKey: 'voice', ...desk })
   assert.deepEqual(narrowPanelProps({ kind: 'setting', cat: 'advanced:claude' }, PHONE), { catKey: 'advanced:claude', ...desk, phone: true })
-  assert.equal(narrowPanelProps({ kind: 'setting', cat: 'voice' }, PHONE), null)
+  assert.deepEqual(narrowPanelProps({ kind: 'setting', cat: 'voice' }, PHONE), { catKey: 'voice', ...desk, phone: true })
   assert.equal(narrowPanelProps(guidePage('start'), DESKTOP), null)
   assert.equal(narrowPanelProps(null, DESKTOP), null)
 })
@@ -138,7 +138,7 @@ const makeFourth = phone => {
   return { st, history, ctl }
 }
 
-test('借第 4 格：電腦打得開語音等四類，推一筆記錄；手機（phone=true）打不開，不推記錄、第 4 格不變', () => {
+test('借第 4 格：電腦打得開視窗等三類，推一筆記錄；手機（phone=true）打不開，不推記錄、第 4 格不變', () => {
   for (const cat of NARROW_ONLY) {
     const desk = makeFourth(false)
     assert.equal(desk.ctl.open({ kind: 'setting', cat }), true, `${cat} 電腦要能開`)

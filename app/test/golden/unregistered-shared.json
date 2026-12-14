@@ -213,11 +213,6 @@
     ],
     "app/ui/lib/voice/tts-player.mjs": [
       "speakableText"
-    ],
-    "app/ui/lib/voice/voice-prefs.mjs": [
-      "AUTO_LABEL",
-      "STT_LANG_LABEL",
-      "normalizeCfg"
     ]
   },
   "notShared": {}

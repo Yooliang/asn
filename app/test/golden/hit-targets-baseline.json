@@ -40,7 +40,10 @@
   "m-set-update-360": 0,
   "m-set-update-aero": 0,
   "m-set-update-line": 0,
-  "m-set-update-modern": 0
+  "m-set-update-modern": 0,
+  "m-set-voice-aero": 0,
+  "m-set-voice-line": 0,
+  "m-set-voice-modern": 0
  },
  "violations": [
   {
