@@ -1,9 +1,7 @@
 // 登入畫面（沒登入時由名單視窗轉過來；舊電腦也要登入一次）：系統瀏覽器登入 → Rust 端換權杖並存好 →
 //   沒有節點金鑰：自動建立節點並重新啟動進入名單；已有節點金鑰：自動綁到帳號（失敗不擋）後直接進名單。
-// 這台已有節點金鑰時，另有小字連結「暫時不登入」照舊進名單。
-// 權杖與節點金鑰都只在 Rust 端，這裡只看得到「登入了沒」與錯誤文字。
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
-import { AsnToast } from '../../lib/core/ui-kit.mjs'
+import { AsnButton, AsnToast } from '../../lib/core/ui-kit.mjs'
 import { LAST_USED_LABEL, bindNext, PROVIDERS, SKIP_LABEL, STILL_RUNNING_NOTE, canStart, errorText, phaseText, showSkip } from '../../lib/account/login.mjs'
 import { RESIZE_DIRS, authApi, ctl, resizeFrom, shellApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
@@ -56,8 +54,8 @@ const app = createApp({
   },
 })
 app.component('asn-toast', AsnToast)
+app.component('asn-button', AsnButton)
 const vm = app.mount('#app')
-// 已登入但這台還沒有節點金鑰（例如上次建立節點中斷）：直接接著做，不用再登入一次
 const resumed = !info.can_skip_login && (await authApi.status().catch(() => null))?.signed_in ? vm.finish() : null
 blockContextMenu(document)
 
