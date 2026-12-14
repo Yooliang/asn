@@ -616,6 +616,7 @@ pub mod live {
             (out, out != Accept::Declined)
         })?;
         if out == Accept::Replaced {
+            elog!("{}", super::signed_peer::replaced_line(node, sign_pub));
             #[cfg(any(target_os = "android", feature = "gui", test))]
             crate::known_pick::drop_node(node);
             #[cfg(any(target_os = "android", test))]

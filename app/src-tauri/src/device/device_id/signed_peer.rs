@@ -1,5 +1,10 @@
-use super::{live, valid_sign_pub, verify, KnownPeers, Tofu};
+use super::{fingerprint, live, valid_sign_pub, verify, KnownPeers, Tofu};
 use std::path::Path;
+
+pub(super) fn replaced_line(node: &str, sign_pub: &str) -> String {
+    let fp8: String = fingerprint(sign_pub).chars().take(8).collect();
+    format!("[ASN] 帶本人證明換了金鑰：{node} {fp8}")
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Accept {

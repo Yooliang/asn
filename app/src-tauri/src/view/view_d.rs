@@ -624,7 +624,7 @@ mod tests {
 
     #[test]
     fn 帶本人證明的那台_金鑰換了自動認_手機打字不必比指紋_沒帶的照舊擋() {
-        let (old, new) = ("AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=", "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=");
+        let (old, new) = ("AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE", "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI");
         let reply = |signed: bool| Some(json!({ "topic": "t1", "to_pub": new, "to_signed": signed }));
         let b = Fake::new(reply(true), known_with("pc", old));
         let got = run(start_view(&b, &RemoteViews::default(), &RemoteInputs::default(), "phone", "pc".into(), "夥伴".into(), None, None, NOW)).unwrap();

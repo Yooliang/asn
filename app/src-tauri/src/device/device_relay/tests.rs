@@ -76,6 +76,27 @@ fn 電腦_任何一條不過就拒絕() {
 }
 
 #[test]
+fn _4072_手機要求登入_帶本人證明而且內容全對才記公鑰() {
+    let w = world();
+    let (pending, payload, sig) = new_request(&w.p, "PC", "PH", "codex", NOW).unwrap();
+    let pk = w.p.public_b64();
+    let ask = |p_signed: bool, rid: &str, sig: &str| crate::relay::DeviceAsk { rid: rid.into(), payload: payload.clone(), sig: sig.into(), p_node: "PH".into(), p_sign_pub: Some(pk.clone()), p_signed };
+    let rid = pending.req.rid.as_str();
+    assert_eq!(signed_key_to_record(&ask(true, rid, &sig), "codex", "PC", NOW), Some(pk.as_str()));
+    let (_d, other) = key();
+    for (bad, kind, me, now) in [
+        (ask(false, rid, &sig), "codex", "PC", NOW),
+        (ask(true, "another-rid", &sig), "codex", "PC", NOW),
+        (ask(true, rid, &other.sign_b64(payload.as_bytes())), "codex", "PC", NOW),
+        (ask(true, rid, &sig), "codex", "PC2", NOW),
+        (ask(true, rid, &sig), "grok", "PC", NOW),
+        (ask(true, rid, &sig), "codex", "PC", NOW + MAX_LIFETIME_SECS),
+    ] {
+        assert_eq!(signed_key_to_record(&bad, kind, me, now), None, "{kind} {me} {now} {}", bad.p_signed);
+    }
+}
+
+#[test]
 fn 電腦_只認正規化的本文_多欄位或換寫法就算簽了也不收() {
     let w = world();
     let (pending, _, _) = new_request(&w.p, "PC", "PH", "codex", NOW).unwrap();

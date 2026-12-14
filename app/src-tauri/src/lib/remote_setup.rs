@@ -224,7 +224,7 @@ pub(super) async fn run_remote_device_login(handle: AppHandle, relay: Arc<Relay>
             return;
         }
     }
-    if let (true, Some(pk)) = (d.p_signed, d.p_sign_pub.as_deref()) {
+    if let Some(pk) = device_relay::signed_key_to_record(d, &ask.kind, &relay.node, now) {
         if let Err(e) = device_id::trust_signed_request(&app.data_dir, &d.p_node, pk, &d.payload, &d.sig, crate::auth::now_ms()) {
             elog!("手機要求登入 {name}：記不下帶本人證明的設備：{e}");
         }

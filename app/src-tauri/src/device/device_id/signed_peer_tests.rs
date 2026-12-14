@@ -99,6 +99,19 @@ fn _4072_忘記過的按重新記住之後才又自動認回() {
 }
 
 #[test]
+fn _4072_換了公鑰_舊的憑證和答題一起清掉_同一把照留() {
+    let dir = tempfile::tempdir().unwrap();
+    let node = "pc-4072-drop";
+    live::trust_signed(dir.path(), node, "工作機", OLD, 1).unwrap();
+    crate::consent::issue(crate::consent::Action::Input, node).unwrap();
+    let quiz = crate::known_pick::issue(node, OLD, 0).unwrap();
+    live::trust_signed(dir.path(), node, "", OLD, 2).unwrap();
+    assert_eq!((crate::consent::pending_for(node), crate::known_pick::node_of(&quiz).is_some()), (1, true));
+    live::trust_signed(dir.path(), node, "", NEW, 3).unwrap();
+    assert_eq!((crate::consent::pending_for(node), crate::known_pick::node_of(&quiz)), (0, None));
+}
+
+#[test]
 fn _4072_被擋下的按重新認之後_帶證明的照舊自動認回() {
     let dir = tempfile::tempdir().unwrap();
     live::trust_signed(dir.path(), "pc", "工作機", OLD, 1).unwrap();
@@ -118,6 +131,14 @@ fn _4072_帶本人證明的_兩份列表都不給指紋() {
         assert_eq!(view["peers"][0]["signed"].as_bool(), Some(true));
         assert!(!view.to_string().contains(&fp), "{view}");
     }
+}
+
+#[test]
+fn _4072_換金鑰那行記錄_只有節點和指紋前八碼() {
+    let line = super::signed_peer::replaced_line("pc", NEW);
+    let fp = fingerprint(NEW);
+    assert!(line.contains("pc") && line.contains(&fp[..8]), "{line}");
+    assert!(!line.contains(&fp) && !line.contains(NEW), "{line}");
 }
 
 #[test]

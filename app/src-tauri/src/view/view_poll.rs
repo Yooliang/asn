@@ -588,6 +588,21 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    async fn _4072_帶本人證明但簽章驗不過_公鑰不寫進紀錄() {
+        let (_d1, a) = d_key();
+        let (_d2, b) = d_key();
+        let mut row = request(&a, Scope::View);
+        row["from_signed"] = json!(true);
+        row["from_pub"] = json!(b.public_b64());
+        let rig = start(vec![vec![row]], true);
+        rig.wake.notify_one();
+        until("回報拒絕", || rig.backend.count("term_view_stop") == 1).await;
+        assert!(device_id::live::known(rig.dir.path()).unwrap().peer("d").is_none());
+        assert_eq!(rig.backend.count("device_key_alert") + rig.backend.count("term_view_accept"), 0);
+        rig.task.abort();
+    }
+
+    #[tokio::test]
     async fn 手機請求_mobile_旗標一路傳到_port() {
         let (_dd, a) = d_key();
         let mut phone = request_with(&a, Scope::View, "11111111-2222-3333-4444-000000000001");
