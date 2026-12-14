@@ -1,18 +1,10 @@
-// PR 範本檢查（#1805）：PR 說明裡五項必填檢查（第四項「新增的共用東西」、第五項「這張少做了什麼」可以只填「無」；第五項不是「無」時每一行要帶單號）沒勾、或沒附說明就紅；說明裡寫了延後（留給下一張、之後再補這類）而同一行沒帶單號也紅；加「復發」標籤的 PR 要有以單號命名的守門測試。
-// 第四項列了新東西（說明不是「無」「沒有」加結尾／空白／標點／「新」開頭，見 declaresNone）時，另要有自成一行的「先搜再寫：搜過哪些關鍵字、找到哪些現成的、為什麼不能用」（#2773）：機器只擋沒填，不擋寫了什麼，簽核的人照那些關鍵字再搜一次。
-// 另外兩項由機器主動發現、不等人申報（紀律 一.2、二.6、六.3）：
-//  - 只改一邊畫面：只動到手機或電腦其中一邊的頁面與樣式檔（腳本檔不算），PR 說明要有一行「只改一邊：原因」。
-//  - 復發：標題是修正、修的那張單在目標分支上已經修過並且發過版，就照「復發」標籤處理，復發單號要寫機器比對到的那一張；確定不是，寫一行「不是復發：原因」。
-// 檢查邏輯都是純函式（test 在 app/test/ui/pr-checklist.test.mjs）；直接執行時讀 GitHub 的事件檔與本機 git，沒有任何外部相依、不打 API。
-// 直接執行（CI 的 PR 事件）時，改動的檔案清單或目標分支的歷史取不到就紅燈：檢查做不了，不能當成通過。
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import path from 'node:path'
 import { isMainScript } from '../build/lib/root.mjs'
+import { COMMENT_BASELINE_GIT, commentCountOf, readCommentBaseline } from './comment-lines.mjs'
+import { existsAt, showAt } from '../app/test/helpers/pr-base.mjs'
 
-/**
- * 五項必填檢查：key＝範本裡那句問題的關鍵字（用來在 PR 說明找那一行），label＝報錯用的名字。
- * allowNone＝說明可以只寫「無」（沒有新增的共用東西、沒有少做）：這兩項是申報有沒有，不是要人寫一段話（紀律 六.1、六.15）。
- */
 export const ITEMS = [
   { id: 'both', key: '手機和電腦一起改了嗎', label: '手機和電腦一起改了嗎' },
   { id: 'real', key: '測試用的是真資料或真路徑嗎', label: '測試用的是真資料或真路徑嗎' },
@@ -20,12 +12,17 @@ export const ITEMS = [
   { id: 'reuse', key: '新增的共用東西嗎', label: '新增的共用東西嗎', allowNone: true, emptyWhy: '沒有填（沒有新增就寫「無」，有就逐項列出並寫為什麼不用現成的；或還是範本的「…」）' },
   { id: 'less', key: '這張少做了什麼', label: '這張少做了什麼', allowNone: true, listed: true, emptyWhy: '沒有填（沒有少做就只寫「無」，有就逐行寫、每一行帶追蹤單號；或還是範本的「…」）' },
 ]
+export const STALE_ITEM = {
+  id: 'stale',
+  key: '改到的檔有舊註釋',
+  label: '改到的檔有舊註釋要核查嗎',
+  emptyWhy: '沒有寫說明（逐條核查了哪幾個檔、刪了幾行、哪些資訊搬到 PR 說明或議題；或還是範本的「…」）',
+}
 export const EXEMPT_LABEL = '免檢查表'
 export const RECUR_LABEL = '復發'
-export const ONE_SIDED_KEY = '只改一邊'    // PR 說明裡自成一行的「只改一邊：原因」
-export const NOT_RECUR_KEY = '不是復發'    // PR 說明裡自成一行的「不是復發：原因」
-export const SEARCH_KEY = '先搜再寫'       // PR 說明裡自成一行的「先搜再寫：搜過哪些關鍵字、找到哪些現成的、為什麼不能用」
-/** 「關鍵字：內容」自成一行的行首寫法（前面只准空白、清單符號、引言符號、粗體記號；全形半形冒號都收）。declared() 與先搜再寫共用這一個，不各寫一份 */
+export const ONE_SIDED_KEY = '只改一邊'
+export const NOT_RECUR_KEY = '不是復發'
+export const SEARCH_KEY = '先搜再寫'
 const keyLine = key => new RegExp(`^[\\s>*_-]*${key}[\\s*_]*[：:](.*)$`)
 const SEARCH_LINE = keyLine(SEARCH_KEY)
 const DECLARE_LINES = [SEARCH_KEY, ONE_SIDED_KEY, NOT_RECUR_KEY].map(keyLine)
@@ -33,14 +30,12 @@ const TICKET = /#\d+/
 const DEFERRED = /留給(?:下一張|下張|後續)|(?:另開|留到)下一張|下一張(?:再|做|小 ?PR)|(?:之後|以後)再(?:補|做|處理|說|接|排)|下[個一]階段|先不做|搬不搬|未實作|還沒做[：:]/
 const QUOTED = /`[^`]*`|「[^」]*」/g
 const LIST_OR_INDENT = /^(?:\s+|[-*+]\s|\d+[.、)])/
-const MIN_DESC = 6   // 說明至少這麼多字（拿掉空白與符號後）
-const BOX = /^\s*[-*]\s*\[[ xX]\]/   // 勾選項那一行的開頭：- [ ] 或 - [x]
+const MIN_DESC = 6
+const BOX = /^\s*[-*]\s*\[[ xX]\]/
 const CHECKED = /^\s*[-*]\s*\[[xX]\]/
 
-/** 去掉 HTML 註解（範本上方的說明文字不能算數） */
 export const stripComments = body => String(body ?? '').replace(/<!--[\s\S]*?-->/g, '')
 
-/** 說明是不是真的寫了：範本留下的「…」、純標點、太短都不算 */
 export function descOk(desc) {
   const t = String(desc ?? '').trim()
   if (!t || t.startsWith('…') || t.startsWith('...')) return false
@@ -48,24 +43,21 @@ export function descOk(desc) {
   return core.length >= MIN_DESC
 }
 
-/** 說明只寫「無」（前後的括號、引號、句點不算）：只有 allowNone 的項目收 */
 export const isNone = desc => /^[\s（(「『"']*無[\s）)」』"'。.]*$/.test(String(desc ?? ''))
 
-/** 從 PR 說明取出各必填項的勾選狀態與說明。回 [{ id, label, found, checked, desc, entries, ok, why }] */
-export function parseChecklist(body) {
+export function parseChecklist(body, items = ITEMS) {
   const lines = stripComments(body).split(/\r?\n/)
-  return ITEMS.map(it => {
+  return items.map(it => {
     const i = lines.findIndex(l => BOX.test(l) && l.includes(it.key))
     if (i < 0) return { id: it.id, label: it.label, found: false, checked: false, desc: '', entries: [], ok: false, why: '說明裡找不到這一項（不要刪掉範本的必填檢查）' }
     const checked = CHECKED.test(lines[i])
-    // 說明＝這一行問題後面「說明：」或「測試名稱：」之後的字，加上之後的續行（到下一個勾選項或標題為止）
     const after = lines[i].slice(lines[i].indexOf(it.key) + it.key.length)
     const m = /[：:]/.exec(after)
     const first = m ? after.slice(m.index + 1) : ''
     const rest = []
     for (let j = i + 1; j < lines.length; j++) {
       if (BOX.test(lines[j]) || /^#{1,6}\s/.test(lines[j])) break
-      if (SEARCH_LINE.test(lines[j])) break   // 「先搜再寫：」自成一行、另外檢查，它和它後面的續行（內容可能跨好幾行）都不算進說明（否則「無」加這一行就不再是「無」）
+      if (SEARCH_LINE.test(lines[j])) break
       if (it.listed && DECLARE_LINES.some(re => re.test(lines[j]))) break
       if (it.listed && [first, ...rest].some(l => l.trim()) && !lines[j - 1].trim() && lines[j].trim() && !LIST_OR_INDENT.test(lines[j])) break
       rest.push(lines[j])
@@ -94,24 +86,11 @@ export const DEFERRED_HOW = '怎麼辦：把追蹤單開好、單號寫在同一
 export const deferredLines = body => stripComments(body).split(/\r?\n/).map(l => l.trim())
   .filter(l => DEFERRED.test(l.replace(QUOTED, '')) && !TICKET.test(l))
 
-/**
- * 第四項的說明是不是申報「沒有新增」：正面限定——「無」或「沒有」（前面的括號、引號、反引號、粗體不算），後面只認三種：
- * ①結尾；②空白或標點（`無。`、`無（理由）`、`沒有，因為…`）；③「新」開頭（`無新元件…`、`沒有新的畫面元件…`、`沒有新增共用出口…`：真 PR 最常見的寫法是「沒有新的…」，意思是沒有新東西；沒有真 PR 靠「共用」開頭放行，所以不收，`沒有共用元件可用，新增 SettingRow` 要寫先搜再寫）。其餘一律算有新增：
- * `沒有現成的，新增 SettingRow`、`無現成元件可用，新增 bar`、`無框按鈕 GhostButton`、`無法確認…` 都是在講新東西，不能只看開頭兩個字就當沒有新增。
- * 現有的 PR 幾乎都寫「無（理由）」，只認單獨一個「無」會把這些原本合法的都擋掉；誤擋的代價只是多寫一行，比誤放行便宜。
- * 已知放行的取捨：`無（但新增了 bar）` 開頭合格就放行，機器看不出後面說了什麼，要靠簽核的人看。
- */
 const NONE_HEAD = new RegExp('^[\\s（(「『"\'`*_]*(?:無|沒有)(?:$|[\\s。，、；：,;:.!！?？（）()「」『』】\\]"\'`*_—-]|新)')
 export const declaresNone = desc => NONE_HEAD.test(String(desc ?? ''))
 
-/** 先搜再寫沒填時給人看的話（紅燈訊息與報告都用這一句） */
 export const SEARCH_FIRST_HOW = '「新增的共用東西」說明列了新東西，但沒有「先搜再寫：」那一行（或還是範本的「…」、太短）。怎麼辦：另起一行寫「先搜再寫：搜過哪些關鍵字、找到哪些現成的、為什麼不能用」（寫在註解外面）；真的沒有新增，就把說明改成「無」。'
 
-/**
- * 先搜再寫（#2773）：第四項勾了、也寫了說明，而且說明不算「沒有新增」（declaresNone）時，PR 說明要另有自成一行的「先搜再寫：內容」（行首規則與 declared() 共用 keyLine）。
- * items＝parseChecklist 的結果。第四項本身沒過（沒勾、空白、範本提示字）時不重複報，那一項已經紅了。
- * 機器只擋沒填，不擋寫了什麼；簽核的人照那些關鍵字再搜一次。回 { required, ok, reason, why }
- */
 export function searchFirstCheck(items = [], body = '') {
   const reuse = items.find(i => i.id === 'reuse')
   if (!reuse?.ok || declaresNone(reuse.desc)) return { required: false, ok: true, reason: '', why: '' }
@@ -119,10 +98,8 @@ export function searchFirstCheck(items = [], body = '') {
   return d.ok ? { required: true, ok: true, reason: d.reason, why: '' } : { required: true, ok: false, reason: d.reason, why: SEARCH_FIRST_HOW }
 }
 
-/** 檔案路徑是不是「只有文件或 CI 設定」（豁免標籤要靠這個驗證，貼了標籤也不放行程式變更） */
 export const isDocOrCi = f => /\.md$/i.test(f) || f.startsWith('docs/') || f.startsWith('.github/')
 
-/** 這張 PR 能不能免檢查表：回 { exempt, why, abuse }；abuse＝貼了標籤但改了不該豁免的檔案 */
 export function exemption({ title = '', headRef = '', labels = [], files = [] } = {}) {
   if (/^tmp:/i.test(title.trim())) return { exempt: true, why: '臨時 CI 載具 PR（標題 tmp:）' }
   if (headRef.startsWith('release/')) return { exempt: true, why: 'release 分支' }
@@ -135,11 +112,6 @@ export function exemption({ title = '', headRef = '', labels = [], files = [] } 
   return { exempt: false, why: '' }
 }
 
-/**
- * 找 PR 說明裡自成一行的「關鍵字：原因」（全形、半形冒號都收）。回 { found, ok, reason }：
- * found＝有這一行；ok＝原因過得了 descOk；有好幾行時取第一個原因寫清楚的。
- * 一定要在行首（前面只准有空白、清單符號、引言符號、粗體記號）：範本裡教人怎麼寫的那句話寫在括號或註解裡，不會被當成已經申報。
- */
 export function declared(body, key) {
   let first = null
   for (const l of stripComments(body).split(/\r?\n/)) {
@@ -152,25 +124,12 @@ export function declared(body, key) {
   return first ?? { found: false, ok: false, reason: '' }
 }
 
-// ---------- 只改一邊畫面 ----------
-// 只看「頁面與樣式檔」：只有那一邊會載入的 html 與 css。兩邊都載入的（style.css、其他外觀樣式）是共用，不算任何一邊。
-// 腳本檔（.js、.mjs）一律不算，包括 list.js、m.js 與 lib/mobile*.mjs：它們多半是邏輯，不是畫面。
-// 領隊一審拿主線實測（2026-11-27）：把腳本檔也算進來時，主線最近 75 筆（不含發版提交）有 9 筆被判只改一邊，
-// 其中 6 筆只動了 list.js、panel.js，是純邏輯的改動；只算頁面與樣式檔是 4 筆。
-// 代價：只改腳本或共用畫面模組（ui/lib、ui/parts、style.css）的單邊改動，這一項看不出來，要靠審查的人看，報告那一行會寫明這個範圍。
 const UI_DIR = 'app/ui/'
-/** 手機的頁面與樣式檔：只有手機版載入 */
 export const MOBILE_UI = ['pages/m/m.html', 'themes/base/mobile.css']
-/**
- * 電腦的頁面檔：只有電腦版載入、而且手機在 m.html 裡有對應畫面的頁面（名單、設定與指引、聊天窗、登入、首次引導）。
- * 電腦沒有自己專屬的樣式檔。通知小窗、密碼框、安裝進度、截圖（toast／askpass／setup-progress／shot）是電腦才有的小視窗，手機沒有對應的頁面，不列。
- */
 export const DESKTOP_UI = ['pages/list/list.html', 'pages/panel/panel.html', 'pages/chat/chat.html', 'pages/login/login.html', 'pages/onboard/onboard.html']
 const SIDE_NAME = { mobile: '手機', desktop: '電腦' }
-/** 報告那一行最後一定帶這一句，讓審查的人知道這一項看了什麼、沒看什麼 */
 export const ONE_SIDED_SCOPE = '這項只看頁面與樣式檔；腳本檔與共用的畫面模組（ui/lib、ui/parts、style.css）不在檢查範圍，要靠審查的人看。'
 
-/** 這個檔算哪一邊的頁面或樣式：'mobile'、'desktop'，或 ''（腳本檔、共用的檔、不是畫面檔） */
 export function uiSide(f) {
   const p = String(f ?? '')
   if (!p.startsWith(UI_DIR)) return ''
@@ -178,7 +137,6 @@ export function uiSide(f) {
   return MOBILE_UI.includes(rel) ? 'mobile' : DESKTOP_UI.includes(rel) ? 'desktop' : ''
 }
 
-/** 這張 PR 是不是只動到一邊的頁面與樣式檔：回 { side, files }；side＝'mobile'／'desktop'，兩邊都動或都沒動是 '' */
 export function oneSided(files = []) {
   const mobile = files.filter(f => uiSide(f) === 'mobile')
   const desktop = files.filter(f => uiSide(f) === 'desktop')
@@ -187,13 +145,12 @@ export function oneSided(files = []) {
   return { side: '', files: [] }
 }
 
-/** 只改一邊的檢查：只動到一邊時，PR 說明要有一行「只改一邊：原因」。回 { required, ok, side, files, reason, why }；why 最後一定帶檢查範圍那一句 */
 export function oneSidedCheck({ files = [], body = '' } = {}) {
   const os = oneSided(files)
   if (!os.side) return { required: false, ok: true, side: '', files: [], reason: '', why: '' }
   const here = SIDE_NAME[os.side]
   const other = SIDE_NAME[os.side === 'mobile' ? 'desktop' : 'mobile']
-  const seen = `只動到${here}的頁面與樣式檔（${os.files.join('、')}），${other}的頁面與樣式檔完全沒動`   // 清單上每邊最多 5 個檔，全部列出
+  const seen = `只動到${here}的頁面與樣式檔（${os.files.join('、')}），${other}的頁面與樣式檔完全沒動`
   const d = declared(body, ONE_SIDED_KEY)
   if (d.ok) return { required: true, ok: true, ...os, reason: d.reason, why: `${seen}；PR 說明寫的原因：${d.reason.replace(/[。.]+$/, '')}。${ONE_SIDED_SCOPE}` }
   const how = `怎麼辦：補上${other}那一邊；或在 PR 說明另外加一行「${ONE_SIDED_KEY}：是哪個平台本來就沒有這個功能」（${other}那一邊其實改在腳本檔或共用的檔，也寫在這一行）。`
@@ -203,10 +160,8 @@ export function oneSidedCheck({ files = [], body = '' } = {}) {
   return { required: true, ok: false, ...os, reason: d.reason, why }
 }
 
-/** 測試檔路徑 */
 export const isTestPath = f => /(^|\/)(tests?|__tests__|golden)\//.test(f) || /([._-]test\.|_test\.|tests\.rs$)/.test(f)
 
-/** 從 unified diff（-U0）取出每個檔案新增的行：Map(檔名 → [行…]) */
 export function addedLines(diff) {
   const out = new Map()
   let file = ''
@@ -218,7 +173,6 @@ export function addedLines(diff) {
   return out
 }
 
-/** 「復發」標籤：PR 說明要寫「復發單號：#N」，而且這張 PR 要加一支以 N 命名的守門測試（檔名有 N，或新增的測試程式裡有 N） */
 export function recurrence({ labels = [], body = '', files = [], added = new Map() } = {}) {
   if (!labels.includes(RECUR_LABEL)) return { required: false, ok: true, why: '' }
   const m = /復發單號\s*[：:]\s*#?(\d+)/.exec(stripComments(body))
@@ -234,21 +188,11 @@ export function recurrence({ labels = [], body = '', files = [], added = new Map
   return { required: true, ok: false, n, why: `復發的 PR 必須加一支以單號 #${n} 命名的守門測試（檔名含 ${n}，或新增的測試裡寫上 ${n}）` }
 }
 
-// ---------- 復發：機器比對歷史 ----------
-// 定義（紀律 二.6）：這張 PR 是修正，而且它修的那張單在目標分支上已經修過並且發過版，就是復發。
-// 下面這幾個函式是這條定義唯一的實作；復發報告（recur-report.mjs）也從這裡匯入，不另寫一份。
 
-/** 標題是不是修正：fix（不分大小寫；前面不是英文字母，後面也不是別的字，所以 fixes／fixed／fixing 算、prefix／fixture 不算）、修、復發 */
 export const isFixTitle = t => /(?<![A-Za-z])fix(?:e[sd]|ing)?(?![A-Za-z])|修|復發/i.test(String(t ?? ''))
 
-/** 標題是不是發版提交（release: 開頭） */
 export const isReleaseTitle = t => String(t ?? '').startsWith('release: ')
 
-/**
- * 標題裡提到的單號（#數字，不重複，照出現順序）。
- * 結尾括號裡的「(#123)」是合併時自動加在標題後面的 PR 編號，不算單號。
- * 知道這張 PR 自己的編號（own）時改成精確比對：結尾括號裡不是自己編號的，是作者自己寫的單號，照算；自己的編號出現在哪裡都不算。
- */
 export function ticketNumbers(title, { own } = {}) {
   let t = String(title ?? '')
   const mine = own == null ? '' : String(own)
@@ -259,12 +203,6 @@ export function ticketNumbers(title, { own } = {}) {
   return out
 }
 
-/**
- * 走一遍歷史（由舊到新），照定義記帳。items 是提交（或提交標題）的陣列，titleOf 取出標題。回 { hits, released }：
- *  - released：Map(單號 → 最近一筆「已經發過版」的修正)，也就是之後再修這張單就算復發的依據。
- *  - hits：歷史裡每一筆復發 [{ n, current, prior }]（current＝這次的修正，prior＝先前那筆已發版的修正）。
- * 修正先記在「還沒發版」；遇到發版提交，才全部轉成「已經發過版」。所以修完還沒發版就再補一張，不算復發。
- */
 export function scanRecurrences(items = [], titleOf = x => x) {
   const pending = new Map()
   const released = new Map()
@@ -285,10 +223,6 @@ export function scanRecurrences(items = [], titleOf = x => x) {
   return { hits, released }
 }
 
-/**
- * 這張 PR 是不是復發。輸入 PR 標題與目標分支的提交標題（由舊到新），回命中的 [{ n（單號）, prior（先前那筆修正的標題） }]；沒命中回 []。
- * own＝這張 PR 自己的編號（有給就不會把它當成單號）。
- */
 export function recurrenceHits(title, baseTitles = [], { own } = {}) {
   if (!isFixTitle(title)) return []
   const nums = ticketNumbers(title, { own })
@@ -297,12 +231,6 @@ export function recurrenceHits(title, baseTitles = [], { own } = {}) {
   return nums.filter(n => released.has(n)).map(n => ({ n, prior: released.get(n) }))
 }
 
-/**
- * 機器比對出來的復發：沒貼「復發」標籤也照復發處理（要寫復發單號、要有以單號命名的守門測試）。
- * 復發單號必須是機器比對到的單號之一：隨便寫一張別的單、附一支以那張單命名的測試，不能過。
- * 退路：PR 說明自成一行的「不是復發：原因」，放行，並把原因印進報告給審查的人看。
- * 回 { required, ok, hits, waived（放行時的原因）, why }
- */
 export function autoRecurrence({ title = '', number, baseTitles = [], body = '', files = [], added = new Map() } = {}) {
   const hits = recurrenceHits(title, baseTitles, { own: number })
   if (!hits.length) return { required: false, ok: true, hits, waived: '', why: '' }
@@ -312,7 +240,6 @@ export function autoRecurrence({ title = '', number, baseTitles = [], body = '',
   const no = declared(body, NOT_RECUR_KEY)
   if (no.ok) return { required: true, ok: true, hits, waived: no.reason, why: `${seen}；PR 說明寫「${NOT_RECUR_KEY}：${no.reason}」，請審查的人確認這個原因` }
   const rc = recurrence({ labels: [RECUR_LABEL], body, files, added })
-  // 申報的單號要是機器比對到的其中一張
   const same = rc.n != null && hits.some(h => h.n === rc.n)
   if (rc.ok && same) return { required: true, ok: true, hits, waived: '', why: `${seen}，照復發處理；復發單號 #${rc.n}，${rc.why}` }
   const ways = `兩條路擇一：一、是復發：在 PR 說明寫「復發單號：#${hits[0].n}」，並在這張 PR 加一支以單號命名的守門測試（檔名含單號，或新增的測試裡寫上單號）。二、確定不是復發：在 PR 說明另外加一行「${NOT_RECUR_KEY}：原因」，審查的人會看這一句。`
@@ -322,11 +249,7 @@ export function autoRecurrence({ title = '', number, baseTitles = [], body = '',
   return { required: true, ok: false, hits, waived: '', why: `這張 PR 的${seen}。${lack}${ways}` }
 }
 
-/**
- * 整合：回 { pass, lines（報告）, errors }。baseTitles＝目標分支的提交標題（由舊到新）。
- * 沒給 baseTitles 就略過復發的自動比對、報告裡寫明略過：這是給本機與測試直接呼叫用的。CI 上取不到歷史時，main 會直接紅燈，不會走到這裡。
- */
-export function evaluate({ title, number, body, headRef, labels = [], files = [], added = new Map(), baseTitles }) {
+export function evaluate({ title, number, body, headRef, labels = [], files = [], added = new Map(), baseTitles, comments }) {
   const errors = []
   const lines = []
   const ex = exemption({ title, headRef, labels, files })
@@ -359,10 +282,15 @@ export function evaluate({ title, number, body, headRef, labels = [], files = []
       if (os.ok) lines.push(`- ✅ 只改一邊：${os.why}`)
       else { lines.push(`- ❌ 只改一邊：${os.why}`); errors.push(os.why) }
     }
+    const sc = comments ? staleCommentCheck({ files, body, ...comments }) : null
+    if (sc?.required) {
+      if (sc.ok) lines.push(`- ✅ 改到的檔有舊註釋：${sc.why}`)
+      else {
+        for (const p of sc.problems) lines.push(`- ❌ 改到的檔有舊註釋：${p}`)
+        errors.push(...sc.problems)
+      }
+    }
   }
-  // 復發。不是豁免的 PR 先由機器比對歷史：
-  //  - 機器有命中、也沒寫「不是復發：原因」：不管有沒有貼標籤，復發單號都要是機器比對到的那一張（否則貼個標籤就能換成別張單）。
-  //  - 機器沒命中，或寫了「不是復發：原因」放行：貼了「復發」標籤的照舊（寫復發單號、附守門測試）；豁免的 PR 也只走這條。
   const auto = !ex.exempt && Array.isArray(baseTitles) ? autoRecurrence({ title, number, baseTitles, body, files, added }) : null
   if (auto?.required && !auto.waived) {
     if (auto.ok) lines.push(`- ✅ 復發：${auto.why}`)
@@ -378,31 +306,58 @@ export function evaluate({ title, number, body, headRef, labels = [], files = []
   return { pass: errors.length === 0, lines, errors }
 }
 
-// core.quotePath=false：不加的話，git 會把中文檔名印成 "docs/\345\276…"（加引號、轉八進位），
-// isDocOrCi／isTestPath 認不出來，只改中文檔名文件的 PR 貼「免檢查表」會被誤擋。
 function git(args, cwd) {
   return execFileSync('git', ['-c', 'core.quotePath=false', ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, cwd })
 }
 
-/** 取 base...HEAD 改到的檔名與新增行（檔名保留原字，不轉義） */
 export function changedFiles(base, cwd) {
   const files = git(['diff', '--no-renames', '--name-only', `${base}...HEAD`], cwd).split(/\r?\n/).filter(Boolean)
   const added = addedLines(git(['diff', '-U0', '--no-color', `${base}...HEAD`], cwd))
   return { files, added }
 }
 
-/**
- * 取一條分支的歷史，由舊到新，每筆提交一行（format 是 git log 的格式，預設只取標題）。復發的自動比對與復發報告都用這個。
- * --topo-order：預設的排法照提交時間交錯，分支上早就寫好、但發版之後才合進來的修正，會被排到那次發版前面，錯算成「修過又發過版」
- *   （2026-11-27 拿主線實測：不加有 42 筆修正排錯，加了是 0）。加了之後，分支上的提交緊跟在把它合進來的那筆前面，也就是照「進主線的先後」排。
- * --no-merges：合併提交本身不是修正，標題是機器產生的（「Merge pull request #編號 from 某人/fix/分支名」），
- *   分支名裡的 fix 和 PR 自己的編號會被認成「修過某張單」。主線上的發版提交沒有一筆是合併提交（同一天實測），拿掉不影響「發過版」的判斷。
- */
+export const STALE_HOW = '怎麼辦：把那幾個檔的註釋一條一條看過（能不能安全刪、裡面的資訊要不要搬走），全部刪光；該保留的理由寫進 PR 說明或議題，限制寫成測試。刪完跑 `node ci/comment-lines.mjs --update` 讓基準檔拿掉那幾個檔，再在 PR 說明勾「改到的檔有舊註釋要核查嗎」，寫核查了哪幾個檔、刪了幾行、搬去哪裡。'
+
+export function staleCommentCheck({ files = [], body = '', baseBaseline, headBaseline = {}, counts = {} } = {}) {
+  if (!baseBaseline) return { required: false, ok: true, skipped: true, stale: [], problems: [], why: '' }
+  const stale = files
+    .filter(file => (baseBaseline[file] ?? 0) > 0 && typeof counts[file] === 'number')
+    .map(file => ({ file, was: baseBaseline[file], now: counts[file], recorded: headBaseline[file] ?? 0 }))
+  if (!stale.length) return { required: false, ok: true, stale, problems: [], why: '' }
+  const names = stale.map(s => s.file)
+  const listed = `${names.slice(0, 5).join('、')}${names.length > 5 ? ` 等 ${names.length} 個` : ''}`
+  const item = parseChecklist(body, [STALE_ITEM])[0]
+  const problems = []
+  if (!item.ok) {
+    const reason = item.found ? item.why : '說明裡沒有這一項（範本已新增第六項）'
+    problems.push(`這張 PR 改到的 ${names.length} 個檔在基準檔裡還記著舊註釋（${listed}），PR 說明的「${STALE_ITEM.label}」${reason}。${STALE_HOW}`)
+  }
+  const left = stale.filter(s => s.now > 0 || s.recorded > 0)
+  if (left.length) {
+    const detail = left.slice(0, 5).map(s => `${s.file}（現在 ${s.now} 行有註釋，基準檔還記 ${s.recorded} 行）`).join('、')
+    problems.push(`這張 PR 改到的檔，舊註釋沒清光：${detail}${left.length > 5 ? ` 等 ${left.length} 個` : ''}。${STALE_HOW}`)
+  }
+  const done = `核查 ${names.length} 個檔（${listed}），註釋都已清光；核查內容合不合理由簽核的人看`
+  return { required: true, ok: problems.length === 0, stale, problems, why: problems.length ? problems.join(' ') : done }
+}
+
+export function staleCommentInput(base, files, cwd = process.cwd()) {
+  const mergeBase = git(['merge-base', base, 'HEAD'], cwd).trim()
+  const baseBaseline = existsAt(cwd, mergeBase, COMMENT_BASELINE_GIT) ? JSON.parse(showAt(cwd, mergeBase, COMMENT_BASELINE_GIT)).files : {}
+  const headFile = path.join(cwd, COMMENT_BASELINE_GIT)
+  const headBaseline = fs.existsSync(headFile) ? readCommentBaseline(headFile) : {}
+  const counts = {}
+  for (const file of files) {
+    const n = commentCountOf(file, cwd)
+    if (n !== null) counts[file] = n
+  }
+  return { baseBaseline, headBaseline, counts }
+}
+
 export function historyLines(ref, { format = '%s', cwd } = {}) {
   return git(['log', '--reverse', '--topo-order', '--no-merges', `--format=${format}`, ref], cwd).split(/\r?\n/).filter(Boolean)
 }
 
-/** 資料取不到、檢查做不了時給人看的話 */
 const CANNOT_CHECK = '檢查沒辦法做，不是你的 PR 有問題。請重跑這個檢查；一直這樣請回報領隊。'
 
 function main() {
@@ -411,14 +366,17 @@ function main() {
   const pr = ev?.pull_request
   if (!pr) { console.log('不是 pull_request 事件，略過'); return 0 }
   const base = `origin/${pr.base.ref}`
-  // 資料取不到就紅燈：少了檔案清單，豁免、只改一邊、守門測試都判不了；少了歷史，復發比不了。
-  // 只印警告、照樣綠的話，檢查等於沒做卻顯示通過。訊息要講明不是 PR 的問題，原文留在括號裡方便查。
   const missing = []
-  let files = [], added = new Map(), baseTitles = []
+  let files = [], added = new Map(), baseTitles = [], comments
   try {
     ;({ files, added } = changedFiles(base))
   } catch (e) {
     missing.push(`取不到這張 PR 改動的檔案清單（${String(e.message).split('\n')[0]}）`)
+  }
+  try {
+    comments = staleCommentInput(base, files)
+  } catch (e) {
+    missing.push(`取不到舊註釋的基準資料（${String(e.message).split('\n')[0]}）`)
   }
   try {
     baseTitles = historyLines(base)
@@ -433,7 +391,7 @@ function main() {
     return 1
   }
   const labels = (pr.labels ?? []).map(l => l.name)
-  const res = evaluate({ title: pr.title, number: pr.number, body: pr.body, headRef: pr.head?.ref ?? '', labels, files, added, baseTitles })
+  const res = evaluate({ title: pr.title, number: pr.number, body: pr.body, headRef: pr.head?.ref ?? '', labels, files, added, baseTitles, comments })
   const md = ['## PR 範本檢查', '', ...res.lines, '', res.pass ? '通過。' : '**沒通過**：到 PR 說明把五項必填檢查勾起來並寫說明（有新增共用東西的，另寫一行「先搜再寫：…」），其他紅的項目照那一項寫的做法處理（範本見 .github/pull_request_template.md）；只改文件／CI 的 PR 可加標籤「免檢查表」。', ''].join('\n')
   console.log(md)
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n')
