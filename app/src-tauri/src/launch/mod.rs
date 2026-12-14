@@ -232,8 +232,10 @@ pub async fn model_switch_query(req: SwitchQueryReq) -> Result<Value, String> {
     blocking_timeout(move || switch::model_switch_query(req)).await
 }
 
+pub(crate) const MODEL_SWITCH_OUTER_SECS: u64 = 210;
+
 pub async fn model_switch_run(req: SwitchRunReq, plugin: std::sync::Arc<switch::PluginSwitch>) -> Result<Value, String> {
-    tokio::time::timeout(Duration::from_secs(120), tokio::task::spawn_blocking(move || switch::model_switch_run(req, plugin.as_ref())))
+    tokio::time::timeout(Duration::from_secs(MODEL_SWITCH_OUTER_SECS), tokio::task::spawn_blocking(move || switch::model_switch_run(req, plugin.as_ref())))
         .await
         .map_err(|_| "操作逾時".to_string())?
         .map_err(|e| format!("背景工作失敗：{e}"))?

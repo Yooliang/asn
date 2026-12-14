@@ -60,5 +60,6 @@ fn _4039_電腦版本機切換_同一位夥伴有別的操作在做就不動手_
 fn _4039_電腦版本機切換_等外掛最久一百秒_比遠端的十分鐘短_也不放長短的設定() {
     assert_eq!(super::mod_ops::local_wait_ms(600_000), 100_000);
     assert_eq!(super::mod_ops::local_wait_ms(5_000), 5_000);
-    assert!(super::mod_ops::local_wait_ms(u64::MAX) < 120_000, "桌面命令外層逾時是一百二十秒，外掛等待要比它短");
+    let reopen_worst_ms = 4_000 + 6_000 + 45_000 + 15_000 + 30_000;
+    assert!(super::mod_ops::local_wait_ms(u64::MAX) + reopen_worst_ms <= crate::launch::MODEL_SWITCH_OUTER_SECS * 1000, "外掛等滿之後再退回重開，總共不能超過桌面命令的外層逾時");
 }
