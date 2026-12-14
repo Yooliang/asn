@@ -24,7 +24,7 @@ export default {
   ],
   // 帳號動作共用元件（#1763 C8b）：手機「安裝並登入」「登入 Codex」的確認、進度、登入顯示原本寫在 m.html，搬進這個元件後，原測試守的標記改在這裡守（被搜的字改成元件裡的寫法，意思不變）
   'app/ui/parts/account-action.mjs': [
-    { op: 'match', pat: /v-else-if="stage === 'show'"[\s\S]{0,800}<button type="button" class="m-btn m-btn-big" @click="\$emit\('open'\)">/, why: '登入網址：畫面的連結只綁 fetchView 驗過的網址；Rust 交出去之前也再驗一次', from: 'mobile-device-login.test.mjs:76', lf: true },
+    { op: 'match', pat: /v-else-if="stage === 'show'"[\s\S]{0,800}<asn-button level="primary" class="m-btn-big" @click="\$emit\('open'\)">/, why: '登入網址：畫面的連結只綁 fetchView 驗過的網址；Rust 交出去之前也再驗一次', from: 'mobile-device-login.test.mjs:76', lf: true },
     { op: 'match', pat: /:role="fail \? 'alert' : 'status'" :aria-live="fail \? 'assertive' : 'polite'"/, why: '失敗要醒目：結果用 role="alert"，失敗時把設備卡捲到看得見；安裝不帶 mode；進行中的說明在畫面上', from: 'mobile-setup.test.mjs:154', lf: true },
     { op: 'match', pat: /fail: computed\(\(\) => props\.alertOnFail && done\.value && !props\.ok\)/, why: '失敗要醒目：失敗＝結束了而且沒成功（要用 alert 提示的才算），和搬家前 setupSt.stage === \'done\' && !setupSt.ok 同一個條件', from: 'mobile-setup.test.mjs:154', lf: true },
     { op: 'match', pat: /<p class="m-fine" v-if="lead">\{\{ lead \}\}<\/p>/, why: '失敗要醒目：結果用 role="alert"，失敗時把設備卡捲到看得見；安裝不帶 mode；進行中的說明在畫面上', from: 'mobile-setup.test.mjs:155', lf: true },

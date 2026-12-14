@@ -36,7 +36,7 @@ test('#1763 C8b 鎖：手機殼（m.html）不再有確認、進度、登入顯�
 })
 
 test('#1763 C8b 零差異：元件逐字用原本的 class（電腦 dv-*、手機 m-dv-*），沒有新增 class', () => {
-  for (const cls of [...PHONE_CLASSES, ...DESK_CLASSES, 'dv-ibtns', 'note', 'm-fine', 'm-err', 'm-btn', 'm-btn-big']) assert.ok(has(part, cls), `元件要有原本的 ${cls}`)
+  for (const cls of [...PHONE_CLASSES, ...DESK_CLASSES, 'dv-ibtns', 'note', 'm-fine', 'm-err', 'm-btn-big']) assert.ok(has(part, cls), `元件要有原本的 ${cls}`)
 })
 
 test('#1763 C8b 接線：電腦殼一個 <asn-account-action>（版面跟著面板）、手機殼兩個（stack）；元件有註冊', () => {

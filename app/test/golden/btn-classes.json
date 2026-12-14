@@ -1,7 +1,6 @@
 {
  "note": "文字操作鈕舊 class（aero-btn、m-btn、gs-btn）每個檔每個 class 的出現行數；只准降，不准升、不准新檔出現（#2105）。圖示鈕、列式鈕、頁籤、abtn、mbtn 不在範圍。",
  "files": {
-  "ui/lib/account/relogin-bar.mjs": {"aero-btn":2,"m-btn":2},
   "ui/lib/chat/actionbar.mjs": {"aero-btn":3},
   "ui/lib/chat/chatpane/template.mjs": {"aero-btn":3},
   "ui/lib/launch/connect-tools.mjs": {"aero-btn":3},
@@ -12,7 +11,6 @@
   "ui/pages/list/list.html": {"aero-btn":12,"gs-btn":1},
   "ui/pages/login/login.html": {"aero-btn":2},
   "ui/pages/m/m.html": {"m-btn":36},
-  "ui/parts/account-action.mjs": {"m-btn":4},
   "ui/parts/ask-box.css": {"aero-btn":1,"m-btn":6},
   "ui/parts/ask-box.mjs": {"m-btn":2},
   "ui/parts/device-detail.mjs": {"m-btn":3},

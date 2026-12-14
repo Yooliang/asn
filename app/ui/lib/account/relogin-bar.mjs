@@ -1,6 +1,4 @@
-// 「需要重新登入」提醒條（#1764）：電腦（list.html）與手機（m.html）共用這一個元件、這一份文字、這一套判斷。
-// 這台已有節點金鑰、收發信照常，但登入掉了（或選了暫時不登入）時說一次；按「知道了」先不再提，登入後又掉才會再出現。
-// 這個檔在 node 也要能載入（測試），所以不取用 Vue；元件只用 props 的物件寫法，判斷邏輯與畫面分開。
+import { AsnButton } from '../core/ui-kit.mjs'
 import { isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { ROOM_LOAD_FAIL_TEXT } from '../mobile/mobile-rooms.mjs'
 import { RELOGIN_BAR_ACTION, RELOGIN_BAR_DISMISS, RELOGIN_BAR_HINT, RELOGIN_BAR_TEXT, showReloginBar } from './login.mjs'
@@ -107,9 +105,10 @@ export function createReloginWatch({ status, hub = null, canSkipLogin, reactive 
 
 export const ReloginBar = {
   name: 'ReloginBar',
+  components: { AsnButton },
   props: {
     show: { type: Boolean, default: false },
-    variant: { type: String, default: 'desk' },   // 'desk'＝電腦、'phone'＝手機：只差外觀樣式的 class，文字一樣
+    variant: { type: String, default: 'desk' },
   },
   emits: ['login', 'dismiss'],
   setup(props) {
@@ -117,7 +116,7 @@ export const ReloginBar = {
   },
   template: `<div class="relogin-bar" :class="variant === 'phone' ? 'm-upd' : 'upd-bar'" v-if="show" role="status">
     <span :class="variant === 'phone' ? 'm-upd-tx' : 'upd-text'" :title="RELOGIN_BAR_HINT">{{ text() }}</span>
-    <button :class="variant === 'phone' ? 'm-btn m-upd-btn' : 'aero-btn upd-btn'" type="button" @click.stop="$emit('login')">{{ RELOGIN_BAR_ACTION }}</button>
-    <button :class="variant === 'phone' ? 'm-btn m-upd-btn' : 'aero-btn upd-btn'" type="button" @click.stop="$emit('dismiss')">{{ RELOGIN_BAR_DISMISS }}</button>
+    <asn-button level="primary" :class="variant === 'phone' ? 'm-upd-btn' : 'upd-btn'" @click.stop="$emit('login')">{{ RELOGIN_BAR_ACTION }}</asn-button>
+    <asn-button :class="variant === 'phone' ? 'm-upd-btn' : 'upd-btn'" @click.stop="$emit('dismiss')">{{ RELOGIN_BAR_DISMISS }}</asn-button>
   </div>`,
 }
