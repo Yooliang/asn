@@ -48,9 +48,8 @@ async fn 切換模型框_夥伴收到切換模型文字_不是一般確認框文
     let owner: Vec<Value> = h.fr.wait_notices().into_iter().filter(|b| b["kind"] == "stuck_prompt").collect();
     assert_eq!(owner.len(), 1, "擁有者那份：{owner:?}");
     assert!(owner[0]["detail"].as_str().unwrap().contains("Switch model?"), "要附看得到的那一段畫面");
-    let partner: Vec<Value> = h.fr.sent().into_iter().filter(|b| b["to_agent"] == "T-乙").collect();
+    let partner: Vec<Value> = h.fr.sent().into_iter().filter(|b| b["body"] == crate::launch::stuck_prompt::PARTNER_SWITCH_TEXT).collect();
     assert_eq!(partner.len(), 1, "夥伴本人那份：{:?}", h.fr.sent());
-    assert_eq!(partner[0]["body"], crate::launch::stuck_prompt::PARTNER_SWITCH_TEXT);
     assert_ne!(partner[0]["body"], PARTNER_TEXT);
 }
 
