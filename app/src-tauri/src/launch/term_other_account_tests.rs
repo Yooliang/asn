@@ -177,6 +177,7 @@ fn 沒有結束暗號的視窗不按() {
     *rig.runner.inner.screen.borrow_mut() = menu();
     rig.svc.inner.lock().unwrap().sessions.iter_mut().for_each(|s| s.exit_nonce = None);
     assert!(rig.svc.other_account_continue(&id).is_err());
+    assert!(sent(&rig).is_empty());
 }
 
 #[test]
@@ -224,5 +225,4 @@ fn 無頭版啟動就掛上讀換帳號畫面_收發室那一端拿得到佇列(
     assert!(start.contains("account_watch::start(terms.clone())"));
     let mail = crate::settings::src_scan::prod_source(include_str!("../bridge/core/auto_continue_notice.rs"));
     assert!(mail.contains("cfg(all(term_host, not(test)))"));
-    assert!(sent(&rig).is_empty());
 }

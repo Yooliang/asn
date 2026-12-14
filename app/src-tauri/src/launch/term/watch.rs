@@ -132,13 +132,9 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
         let note = |now: u64, line: &str| {
             let _ = crate::ui_log::append(&log_dir, &[format!("{} info [ASN] {line}", crate::quota_core::iso_secs(now as i64))]);
         };
-        // 編號 → 目前的提醒
         let mut notices: crate::key_tables::TermIdMap<PartnerNotice> = Default::default();
-        // 已經寫過「認不得的選單」的視窗：同一段停留只寫一次（#1799）
         let mut attention_logged: crate::key_tables::TermIdKeys = Default::default();
         let mut unknown_menus: crate::key_tables::TermIdKeys = Default::default();
-        // 保底通知：每扇視窗「這段畫面從何時起沒變」
-        // 已通知的紀錄存檔：重啟 ASN 後 30 分鐘內同一段不重寄（#2264 一審 4）
         let mut stuck = super::stuck_prompt::StuckWatch::load(&log_dir.join(super::stuck_prompt::STATE_FILE), crate::heartbeat::now_ms());
         use crate::launch::auto_continue as auto;
         let mut account = super::account_watch::AccountWatch::default();
@@ -147,8 +143,6 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
             std::thread::sleep(std::time::Duration::from_millis(TICK_MS));
             let now = crate::heartbeat::now_ms();
             account.take_answers(now);
-            // 設定頁關掉「夥伴卡住時跳提示」：已顯示的提醒收掉；名單上的固定字過期（2 分鐘）就不再顯示。打開就接著讀。
-            // 帳號設定的自動選開著時照樣讀，但只看換帳號畫面（不依附這個開關）
             let prompts = !super::screen_watch::user_off();
             if !prompts {
                 notices.clear();
@@ -200,7 +194,6 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
             let noticed = terms.notice_partners();
             account.retain(&ids);
             stuck.retain_windows(&all.iter().filter(|(id, _)| windows.iter().any(|(w, _)| w == id)).filter_map(|(id, _)| super::stuck_prompt::key_for(partner_of(id), sid_of(id))).collect::<Vec<_>>());
-            // 統計（#2460）：這一輪被每分鐘配額擋掉就記進 cli-gate 的統計行（只計數，不影響排程）
             let capped_before = schedule.capped_total();
             let due = schedule.due(now, &windows, free_memory_bytes());
             super::cli_gate::global().add_capped(schedule.capped_total().saturating_sub(capped_before));
