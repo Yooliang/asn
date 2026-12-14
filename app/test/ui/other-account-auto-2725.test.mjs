@@ -12,7 +12,6 @@ const fake = ({ get = true, set = on => on } = {}) => {
   const answer = async v => { if (v instanceof Error) throw v; return v }
   return { calls, getOtherAccountAuto: () => answer(get), setOtherAccountAuto: on => { calls.push(on); return answer(set(on)) } }
 }
-/** 開關送出的新值：目前值的相反 */
 const clicked = state => !(state.on.value === true)
 
 test('#2725 讀不到：值是未知、寫原因，按了不送', async () => {

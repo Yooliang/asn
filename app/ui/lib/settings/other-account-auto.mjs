@@ -3,16 +3,11 @@
 export const OTHER_ACCOUNT_AUTO_LABEL = '換帳號後自動選繼續'
 export const OTHER_ACCOUNT_AUTO_NOTE = 'Claude Code 停下來說這段對話屬於另一個帳號時，ASN 替你選繼續。目前只對 Windows 電腦上由 ASN 開的 Claude 夥伴有作用。Claude Code 會記住這個選擇；之後關掉這裡，也不會再問那兩個帳號。'
 
-/**
- * 兩個殼共用的狀態與存檔。`on` 是 null＝讀不到（開關變灰，`msg` 說明原因），不拿預設值假裝知道。
- * `ref` 由呼叫端給（這支檔在 node 也要能載入）
- */
 export function otherAccountAutoState(ref, api, errorText) {
   const on = ref(null), busy = ref(false), msg = ref('')
   const load = async () => {
     try { on.value = await api.getOtherAccountAuto(); msg.value = '' } catch (e) { on.value = null; msg.value = errorText(e) }
   }
-  /** want＝開關送出的新值：存成了才改 on（受控開關停在目前的值，存不成不能停在看起來存好的樣子） */
   const toggle = async want => {
     if (busy.value || on.value === null) return
     busy.value = true; msg.value = ''
