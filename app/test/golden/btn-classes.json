@@ -15,7 +15,6 @@
   "ui/parts/device-detail.mjs": {"m-btn":3},
   "ui/parts/known-peers.css": {"m-btn":1},
   "ui/parts/known-peers.mjs": {"m-btn":15},
-  "ui/parts/notice-page.mjs": {"m-btn":1},
   "ui/parts/style-settings.css": {"aero-btn":2},
   "ui/themes/base/group.css": {"gs-btn":5},
   "ui/themes/base/mobile.css": {"aero-btn":2,"m-btn":4},
