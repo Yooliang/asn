@@ -11,7 +11,7 @@
 export const ME_DEVICE_FIELDS = Object.freeze(['deviceOrder', 'deviceShown', 'deviceRemoved', 'deviceRev', 'deviceSynced'])
 
 // asn-me.json 頂層欄位：電腦（list.js 的 saveMe）與手機（m.js 的存檔那一行）各自送出的
-export const ME_FIELDS_DESKTOP = Object.freeze(['autoAddClaude', 'autoUpdate', 'bubble', 'chatPins', 'closeTo', 'dpCollapsed', 'dpMode', 'frame', 'groupDim', 'guideSize', 'me', 'mergedSize', 'notify', 'pinnedChat', 'session', 'settingSize', 'showNowPlaying', 'skin', 'splitSize', 'tabDim', 'toolbar', 'winMode', ...ME_DEVICE_FIELDS].sort())
+export const ME_FIELDS_DESKTOP = Object.freeze(['autoAddClaude', 'autoUpdate', 'bubble', 'chatPins', 'closeTo', 'dpCollapsed', 'dpMode', 'frame', 'groupDim', 'groupOrder', 'guideSize', 'me', 'mergedSize', 'notify', 'pinnedChat', 'session', 'settingSize', 'showNowPlaying', 'skin', 'splitSize', 'tabDim', 'toolbar', 'winMode', ...ME_DEVICE_FIELDS].sort())
 export const ME_FIELDS_MOBILE = Object.freeze(['lastChat', 'me', 'mobilePrefs', 'navChat', 'navTab', 'ownerName', ...ME_DEVICE_FIELDS].sort())
 // 改名時暫存的待送名字（lib/device/device-rename.mjs 的 PENDING_KEY、PENDING_BASE_KEY），也寫在 asn-me.json
 export const ME_FIELDS_PENDING = Object.freeze(['pendingDeviceName', 'pendingDeviceNameBase'])
