@@ -167,7 +167,7 @@ export function closeBuddyMenu() { clearTimeout(buddySubTimer); buddyMenu.value 
 async function loadBuddyModel(c) {
   buddyModel.state = 'checking'
   const st = await modelSwitcher.query(c.partnerId)
-  if (buddyMenuFriend.value !== c) return   // 使用者已經關掉或換開別人的選單
+  if (buddyMenuFriend.value?.id !== c.id) return
   Object.assign(buddyModel, { state: st.state, reason: st.reason, current: st.current, items: st.items, st })
 }
 export function openModelConfirm({ friend, item, st }) {
@@ -233,7 +233,7 @@ export async function openBuddyMenu(c, e) {
   buddyConsole.state = 'checking'
   buddyConsole.reason = ''
   const q = await withTimeout(partnerConsoleApi?.partnerConsoleQuery(consoleReq(c, eng)), CONSOLE_QUERY_TIMEOUT_MS)
-  if (buddyMenuFriend.value !== c) return   // 使用者已經關掉或換開別人的選單
+  if (buddyMenuFriend.value?.id !== c.id) return
   if (q?.can_toggle ?? q?.canToggle) {
     buddyConsole.state = 'toggle'
     buddyConsole.visible = Boolean(q.visible)
