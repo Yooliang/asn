@@ -16,6 +16,16 @@ fn linked(m: &std::fs::Metadata) -> bool {
 }
 
 #[cfg(unix)]
+pub fn multi_linked(p: &Path) -> bool {
+    std::fs::symlink_metadata(p).is_ok_and(|m| linked(&m))
+}
+
+#[cfg(not(unix))]
+pub fn multi_linked(_p: &Path) -> bool {
+    false
+}
+
+#[cfg(unix)]
 impl SensitiveRoots {
     pub fn hardlink_hit(&self, p: &Path) -> bool {
         self.hardlink_hit_within(p, MAX_ENTRIES)

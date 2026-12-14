@@ -4,7 +4,7 @@ import { readLabel } from '../mobile/mobile-rooms.mjs'
 import { tierOf } from './sent-status.mjs'
 import { fmt } from './text.mjs'
 
-export const CONT_GAP_MS = 3 * 60 * 1000   // 同一個人連發，間隔超過這麼久就重新顯示頭像與名字
+export const CONT_GAP_MS = 10 * 60 * 1000
 const WEEK = ['日', '一', '二', '三', '四', '五', '六']
 const num = t => (typeof t === 'number' ? t : Date.parse(t))
 const dayKey = t => { const d = new Date(num(t)); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate() }

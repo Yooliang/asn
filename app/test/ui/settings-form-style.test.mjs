@@ -45,8 +45,8 @@ test('計算樣式的探測方法本身：同一個設定表單裡，一般 labe
   await withMount('window', { ...state(), autostart: { supported: true, on: false, busy: false }, closeTo: 'tray', trayOk: true }, (m) => {
     const plain = probe(m, '<label><span>名稱</span><input type="text"></label>')
     assert.equal(m.cs(plain).flexDirection, 'column', '一般 label 照設定表單規則直排')
-    const chk = m.find('label.chk')
-    assert.ok(chk, '視窗頁有 label.chk（更新頁已換開關，#2718）')
+    const chk = probe(m, '<label class="chk"><input type="checkbox"><span>名稱</span></label>')
+    assert.ok(chk, 'label.chk 探測元素（視窗頁已換開關，#2718）')
     assert.equal(m.cs(chk).flexDirection, 'row', 'label.chk 贏過直排規則')
     chk.classList.remove('chk')
     assert.equal(m.cs(chk).flexDirection, 'column', '沒有 chk class 時回到直排（證明排法來自 label.chk 規則）')
@@ -55,7 +55,7 @@ test('計算樣式的探測方法本身：同一個設定表單裡，一般 labe
 
 test('勾選框那行（label.chk）的排版，實際計算出來要贏過設定表單的直排 label 規則', async () => {
   await withMount('window', { ...state(), autostart: { supported: true, on: false, busy: false }, closeTo: 'tray', trayOk: true }, (m) => {
-    const chk = m.find('label.chk')
+    const chk = probe(m, '<label class="chk"><input type="checkbox"><span>名稱</span></label>')
     const s = m.cs(chk)
     assert.equal(s.display, 'flex')
     assert.equal(s.flexDirection, 'row', '勾選框與文字同一行')
@@ -69,7 +69,7 @@ test('勾選框那行（label.chk）的排版，實際計算出來要贏過設�
 
 test('勾選框不被 `.settings input` 的 flex:1／外框撐開：實際算出來是固定 16px、不伸縮、沒有外框', async () => {
   await withMount('window', { ...state(), autostart: { supported: true, on: false, busy: false }, closeTo: 'tray', trayOk: true }, (m) => {
-    const box = m.find('label.chk input[type=checkbox]')
+    const box = probe(m, '<label class="chk"><input type="checkbox"><span>名稱</span></label>').querySelector('input[type=checkbox]')
     const s = m.cs(box)
     assert.equal(s.width, '16px')
     assert.equal(s.height, '16px')
@@ -150,22 +150,21 @@ test('更新頁狀態文字：目前版本、最後檢查時間、已是最新�
   assert.equal(formatCheckTime(NaN, now), '')
 })
 
-test('其他有勾選框的設定（登入時自動啟動、信任自己的設備）也用同一種排法', async () => {
+test('登入時自動啟動已換開關（#2718）；信任自己的設備仍是 label.chk 排法', async () => {
   await withMount('update', state(), (m) => {
     assert.equal(m.findAll('label.chk').length, 0, '更新頁自動檢查已換開關（#2718）')
     assert.equal(m.findAll('[role="switch"]').length, 1)
   })
   await withMount('window', { ...state(), autostart: { supported: true, on: false, busy: false }, closeTo: 'tray', trayOk: true }, (m) => {
-    const l = m.findAll('label.chk').find((x) => x.textContent.trim() === '登入時自動啟動 ASN')
-    assert.ok(l, '登入時自動啟動是 label.chk（checkbox 在左、文字在右）')
-    assert.ok(l.firstElementChild.matches('input[type=checkbox]') && l.lastElementChild.matches('span'))
-    assert.equal(m.cs(l).flexDirection, 'row')
+    const l = m.findAll('button.asn-toggle[role=switch]').find((x) => x.getAttribute('aria-label') === '登入時自動啟動 ASN')
+    assert.ok(l, '登入時自動啟動是開關（#2718）')
+    assert.equal(m.findAll('input[type=checkbox]').length, 0, '視窗頁不再用勾選框（#2718）')
   })
   const dev = state({ devices: [{ key: 'H', label: '家用機', self: true, kind: '電腦', online: true, onlineText: '在線', reportedText: '', empty: '', vendors: [] }].map(withIdentity) })
   await withMount('devices', dev, (m) => {
-    const l = m.findAll('label.chk').find((x) => x.textContent.includes('允許別台設備替這台切換帳號'))
-    assert.ok(l, '允許別台設備替這台切換帳號是 label.chk')
-    assert.ok(l.firstElementChild.matches('input[type=checkbox]') && l.lastElementChild.matches('span'))
-    assert.equal(m.cs(l).flexDirection, 'row')
+    assert.ok(!m.findAll('label.chk').some((x) => x.textContent.includes('允許別台設備替這台切換帳號')), '設備頁允許切換帳號已換開關（#2718）')
+    const sw = m.findAll('[role="switch"]').find((x) => x.getAttribute('aria-label') === '允許別台設備替這台切換帳號')
+    assert.ok(sw, '允許別台設備替這台切換帳號是開關')
+    assert.ok(sw.firstElementChild.matches('.asn-toggle-track') && sw.lastElementChild.matches('span'))
   }, { dev: 'H' })
 })

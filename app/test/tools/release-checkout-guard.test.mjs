@@ -13,7 +13,7 @@ const problems = (src, name, rule) => {
   return rule(wf)
 }
 
-const CASES = [['asn-release.yml', 7], ['asn-release-android.yml', 5], ['asn-release-rehearsal.yml', 2]]
+const CASES = [['asn-release.yml', 8], ['asn-release-android.yml', 5], ['asn-release-rehearsal.yml', 2]]
 for (const [name, count] of CASES) {
   test(`#2802 ${name}：${count} 個 checkout 都不留憑證；任何一個改成 true 都會紅`, () => {
     const src = read(name)

@@ -84,6 +84,8 @@ impl<'a> WezTerm<'a> {
 mod tests;
 #[cfg(test)]
 mod exec_hold_tests;
+#[cfg(test)]
+mod installed_layout_tests;
 
 mod traits;
 mod real_runner;

@@ -246,7 +246,10 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .msg .who .voice-tag{margin-left:6px;font-size:11px;opacity:.75}
 .msg .m-body{max-width:100%;padding-left:12px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
 .msg.mine .m-body{color:#1b3d6e}
-/* ---- 訊息內文的 Markdown（lib/chat/markdown.mjs；issue #169）---- */
+.msg.l-cont{margin-top:-5px}
+.msg.l-cont .m-av{visibility:hidden}
+.msg.l-cont .m-body.tone-them{border-top-left-radius:10px}
+.msg.l-cont .m-body.tone-me{border-top-right-radius:10px}
 .msg .m-body.md-on{white-space:normal;min-width:0}
 .m-body.md-on>:first-child{margin-top:0}.m-body.md-on>:last-child{margin-bottom:0}
 .m-body.md-on p{margin:.4em 0}
@@ -289,12 +292,8 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .composer{display:flex;gap:8px;padding:4px 8px;position:relative}
 .composer textarea{flex:1;min-width:0;resize:none;height:64px;border:0;outline:none;background:transparent;border-radius:0;padding:4px 6px;font-size:14px}
 .composer textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.composer .aero-btn{align-self:stretch;padding:0 18px;font-weight:600}
-/* 現代外觀輸入框膠囊的「＋」與語音輸入鈕（#1421 B2）：復古 Aero 沒有，樣式在 modern.css */
+.composer .composer-send{align-self:stretch;padding:0 18px;font-weight:600}
 .mc-plus,.mc-dict{display:none}
-/* 對話最下面那一條（.typing）：只有額度列與訊息兩種內容，高度一律 --bar-h（含上邊線），電腦與手機一樣，換內容時不跳。
-   訊息放在 .bar-text：一行、放不下就「…」截尾（完整文字在 title）；條上沒有按鈕（#2731）。
-   .bar-text 用 white-space:pre（一樣不折行；字進條前已被壓成單一空白、沒有換行）：這一段結尾的空白才不會被吃掉，例如「名字 」後面接固定尾巴「正在遠端查看」 */
 :root{--bar-h:32px}
 .typing{height:var(--bar-h);flex:none;display:flex;align-items:center;padding:0 14px;font-size:12px;color:var(--muted);border-top:1px solid var(--line);background:var(--panel-soft);white-space:nowrap;overflow:hidden}
 .bar-text{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:pre}
