@@ -32,7 +32,8 @@ export function useNarrowAsks({ reactive, enabled, drawerEnabled = enabled, askA
   bindSheetBack({ record: 'term-ask', nav: sheet.nav, push: () => {}, gate: sheet.gate, isOpen: () => !!asks.tq.cur, onBack: () => asks.laterTermReq() })
 
   const openRelogin = ({ node, label = '', account = '', route = '' } = {}) => {
-    if (!drawerEnabled() || !relogin.open()) return
+    if (!drawerEnabled()) return
+    if (!relogin.open() && (sheet.nav.sheet || sheet.gate.busy())) return
     void reloginDrawer.open(node, label || deviceName(node) || node, account, { route })
   }
 

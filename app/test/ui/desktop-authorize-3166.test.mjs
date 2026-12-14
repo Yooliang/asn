@@ -9,7 +9,7 @@ const V = probe.Vue
 after(() => probe.unmount())
 const settle = async (n = 6) => { for (let i = 0; i < n; i++) { await new Promise(r => setTimeout(r, 0)); await V.nextTick() } }
 
-function rig({ enabled, drawerEnabled }) {
+function rig({ enabled, drawerEnabled, narrowLayout = true, busy = false }) {
   const asked = []
   const timers = []
   const pushed = []
@@ -19,7 +19,7 @@ function rig({ enabled, drawerEnabled }) {
     askApi: { secretPending: async () => { asked.push('secretPending'); return { requests: [] } }, secretReply: async () => {}, termReqList: async () => { asked.push('termReqList'); return { requests: [] } }, termReqDecide: async () => {} },
     accountAuth: { nodeState: async node => { asked.push(`nodeState ${node}`); return { trusted: true, paired: true } }, deviceRequest: async node => { asked.push(`deviceRequest ${node}`); return {} }, deviceFetch: async () => ({}), deviceCancel: async () => ({}), secretPending: async () => ({ requests: [] }), secretReply: async () => ({}) },
     verifyApi: {}, openLink: async () => {}, notify: () => {}, readClipboard: async () => '', signedIn: () => true, visible: () => true, deviceName: () => '工作機', bellTaps: [], onAuthorized() {},
-    sheetNav: { nav, push: record => { pushed.push(record); nav.sheet = record; return true }, gate: { busy: () => false } },
+    sheetNav: { nav, push: record => { if (!narrowLayout || busy) return false; pushed.push(record); nav.sheet = record; return true }, gate: { busy: () => busy } },
     setIntervalFn: (fn, ms) => { timers.push([fn, ms]); return timers.length },
   }))
   return { narrow, asked, timers, pushed }
@@ -36,6 +36,18 @@ test('#3166 電腦版：授權抽屜打得開並向那台發起；不替電腦�
   await settle()
   assert.ok(!r.asked.includes('secretPending') && !r.asked.includes('termReqList'), r.asked.join('、'))
   r.narrow.reloginDrawer.stop()
+})
+
+test('#3166 電腦寬版：沒有返回紀錄可佔，抽屜照樣打開；導覽正忙時不開', async () => {
+  const wide = rig({ enabled: false, drawerEnabled: true, narrowLayout: false })
+  wide.narrow.openRelogin({ node: 'DGX', route: 'device' })
+  await settle()
+  assert.deepEqual([wide.narrow.reloginDrawer.state.active, wide.pushed], [true, []])
+  wide.narrow.reloginDrawer.stop()
+  const moving = rig({ enabled: false, drawerEnabled: true, busy: true })
+  moving.narrow.openRelogin({ node: 'DGX', route: 'device' })
+  await settle()
+  assert.deepEqual([moving.narrow.reloginDrawer.state.active, moving.asked], [false, []])
 })
 
 test('#3166 網頁版（沒有授權傳輸）：抽屜不開', async () => {
