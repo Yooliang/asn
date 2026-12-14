@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { NAME_RULE_ERR } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { autoResumeNotice, createAutoResumePoller, isMuxCrashResult, launchNoticeLogPath } from '../../ui/lib/launch/auto-resume.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 test('接回完成：顯示位數，說明權限相同、收到信才工作、會用額度', () => {
@@ -104,4 +105,23 @@ test('#1895 list.js 用同一個函式決定路徑；框的按鈕跟路徑綁在
   const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /logPath: launchNoticeLogPath\(notice, launchLogPaths\.bridgeLog\)/)
   assert.match(js, /createAutoResumePoller\(\{[^}]*log:/)
+})
+
+test('#2498 接回時名字被改回存檔名：講明是哪幾位、現名原文不放；沒有就不多一行；換內容會再跳', () => {
+  const n = autoResumeNotice({ state: 'done', resumed: ['甲', '乙'], failed: [], reset: ['乙'] })
+  assert.ok(n.body.includes(`其中 1 位的名字原本不合 ASN 的命名規則，接回時已改回「乙」。要換名字，請到那個視窗改名：${NAME_RULE_ERR}。`), n.body)
+  const two = autoResumeNotice({ state: 'done', resumed: ['甲', '乙', '丙'], failed: [], reset: ['乙', '丙'] })
+  assert.match(two.body, /其中 2 位的名字原本不合 ASN 的命名規則，接回時已改回「乙」、「丙」。要換名字/)
+  const none = autoResumeNotice({ state: 'done', resumed: ['甲'], failed: [] })
+  assert.doesNotMatch(none.body, /命名規則/)
+  assert.notEqual(n.key, autoResumeNotice({ state: 'done', resumed: ['甲', '乙'], failed: [] }).key, '多了這一項要再跳一次')
+  const many = autoResumeNotice({ state: 'done', resumed: [], failed: [], reset: Array.from({ length: 12 }, (_, i) => `p${i}`) })
+  assert.equal(many, null, '沒有接回的不講改名')
+  const cut = autoResumeNotice({ state: 'done', resumed: ['甲'], failed: [], reset: Array.from({ length: 12 }, (_, i) => `p${i}`) }).body
+  assert.match(cut, /其中 12 位.*「p0」、「p1」.*「p9」，還有 2 位。/)
+  assert.doesNotMatch(cut, /p10|p11/, '最多列 10 位')
+  const bad = autoResumeNotice({ state: 'done', resumed: ['甲'], failed: [], reset: [1, '', null, '乙'] })
+  assert.match(bad.body, /其中 1 位.*「乙」/)
+  const order = autoResumeNotice({ state: 'done', resumed: ['甲', '乙'], failed: [{ name: '丙', reason: '卡住了' }], native: ['甲'], reset: ['乙'] }).body
+  assert.ok(order.indexOf('系統終端') < order.indexOf('命名規則') && order.indexOf('命名規則') < order.indexOf('沒有接回'), '順序：開在系統終端、改回名字、沒接回')
 })

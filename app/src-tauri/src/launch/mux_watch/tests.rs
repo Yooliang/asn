@@ -481,7 +481,7 @@ fn age_file(f: &Path, secs: u64) {
     std::fs::File::options().write(true).open(f).unwrap().set_modified(old).unwrap();
 }
 
-/// 缺欄位的狀態檔：沒有 `watch_at`、沒有 `seen.parked`
+/// 缺欄位的狀態檔：沒有 `watch_at`
 const OLD_STATE: &str = r#"{"seen":{"mux":[100,20000000],"partners":[{"id":"p_00000000000000000001","label":"甲"}],"at":0},"last_resume_at":7,"lost":[{"id":"p_00000000000000000002","label":"乙"}],"lost_at":1000,"exited":[]}"#;
 
 #[test]
@@ -543,32 +543,6 @@ fn _2578_p1_啟動紀錄年齡看寫入時間_分得出沒有檔與沒有時間(
     let age = src.find("let age = w.written_age(&file, crate::heartbeat::now_ms());").expect("啟動紀錄年齡");
     assert!(load < age);
     assert!(!src.contains(concat!("modified", "()")), "不看檔案時間");
-}
-
-#[test]
-fn _2578_p1_parked_寫進狀態檔_事故名單照舊() {
-    let d = tempfile::tempdir().unwrap();
-    let f = d.path().join(STATE_FILE);
-    let with_parked = |who: &str| Observed { parked: vec![who.into()], ..obs(Some(M1), &["甲"]) };
-    let saved = || serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(&f).unwrap()).unwrap();
-    let mut w = Watch::default();
-    w.tick(&with_parked("丁"), 0);
-    write_state(&f, &mut w, 0);
-    assert_eq!(saved()["seen"]["parked"], serde_json::json!([Member::from("丁")]));
-    // 同一個服務的下一輪照這一輪看到的更新
-    w.tick(&with_parked("戊"), TICK_MS);
-    write_state(&f, &mut w, TICK_MS);
-    assert_eq!((saved()["seen"]["parked"].clone(), saved()["seen"]["partners"].clone()), (serde_json::json!([Member::from("戊")]), serde_json::json!([Member::from("甲")])));
-    assert_eq!(pending_split(&f, TICK_MS).1, ["甲"], "收發室的名單不含 parked");
-    // 重開讀回來後換了服務：事故與接回的名單只看原本那份
-    let mut again = Watch::load(&f, None);
-    assert_eq!(again.seen.as_ref().map(|s| s.parked.clone()), Some(vec!["戊".into()]));
-    let inc = again.tick(&obs(Some(M2), &[]), 2 * TICK_MS).expect("換服務算事故");
-    assert_eq!(inc.partners, ["甲"]);
-    assert_eq!(again.lost, ["甲"]);
-    // 空的不寫出
-    write_state(&f, &mut again, 2 * TICK_MS);
-    assert!(saved()["seen"].is_object() && saved()["seen"].get("parked").is_none(), "{}", saved());
 }
 
 /// 寫不進去只在變壞的那一次記一行、恢復時再記一行；記的內容沒有夥伴名與路徑

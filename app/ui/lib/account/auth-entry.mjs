@@ -8,21 +8,22 @@ export const claudeStateOf = dev => [...(dev?.vendors ?? []), ...(dev?.missing ?
 
 export const authRouteOf = dev => (hasLoginPhone(dev?.caps) ? 'device' : 'legacy')
 
-export function authEntryOf(dev, { supported = true, account = null } = {}) {
+export function authEntryOf(dev, { supported = true, legacy = true, account = null } = {}) {
   if (!dev || dev.self === true || dev.phone === true || dev.cloud === true) return HIDDEN
   const state = claudeStateOf(dev)
   const row = account !== null
   const failed = row && account.loginFailed === true
-  const label = row ? ENTRY_TEXT.rowButton : ENTRY_TEXT.newButton
   const online = dev.online === true && dev.asnOnline === true
   const caps = hasLoginPhone(dev.caps)
-  const wanted = row ? true : NEEDS_AUTH.includes(state) || state === STATE.NOT_INSTALLED
+  const another = !row && supported && caps && state === STATE.LOGGED_IN
+  const label = row ? ENTRY_TEXT.rowButton : another ? ENTRY_TEXT.anotherButton : ENTRY_TEXT.newButton
+  const wanted = row || another || NEEDS_AUTH.includes(state) || state === STATE.NOT_INSTALLED
   if (!wanted) return HIDDEN
   const grey = reason => (row && !failed ? HIDDEN : { show: true, enabled: false, reason, route: '', label })
   if (!supported) return grey(ENTRY_TEXT.desktop)
   if (!online) return grey(ENTRY_TEXT.offline)
   if (state === STATE.NOT_INSTALLED) return grey(ENTRY_TEXT.notInstalled)
   if (caps) return { show: true, enabled: true, reason: '', route: 'device', label }
-  if (failed) return { show: true, enabled: true, reason: '', route: 'legacy', label }
+  if (failed) return legacy ? { show: true, enabled: true, reason: '', route: 'legacy', label } : grey(ENTRY_TEXT.desktop)
   return grey(ENTRY_TEXT.noCaps)
 }

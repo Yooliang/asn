@@ -27,6 +27,14 @@ fn wait(what: &str, mut ok: impl FnMut() -> bool) {
     }
 }
 
+fn wait_gone(what: &str, old: (u32, u64)) {
+    let t = Instant::now();
+    while !crate::heartbeat::old_process_gone(crate::heartbeat::pid_alive(old.0), crate::heartbeat::process_started_ms(old.0), old.1) {
+        assert!(t.elapsed() < LIMIT, "等了 {} 秒仍然不成立：{what}（編號 {} 現在是 {:?}，建立時間 {:?}，舊 mux 建立時間 {}）", LIMIT.as_secs(), old.0, crate::heartbeat::process_image(old.0), crate::heartbeat::process_started_ms(old.0), old.1);
+        std::thread::sleep(POLL);
+    }
+}
+
 fn sorted(mut v: Vec<String>) -> Vec<String> {
     v.sort();
     v
@@ -152,7 +160,6 @@ fn windows_real_mux_restart() {
     }
     // 是不是同一個 mux 要連建立時間一起比：Windows 會把結束掉的程序編號再配給新程序
     let first = rig.live().expect("第一個 mux 起來了");
-    let m1 = first.0;
     assert_eq!(rig.panes(), n, "舊 mux 裡有 {n} 個窗格");
     assert_eq!(rig.partners(), want, "名單上有 {n} 位");
     assert_eq!(mux_restart::pending_count(), 0);
@@ -161,7 +168,7 @@ fn windows_real_mux_restart() {
     let got = RefCell::new(Vec::new());
     let r = rig.svc.restart_mux(false, rig.resume(&got), |_| panic!("起得來就不該通知斷線"));
     assert_eq!(r, Ok(()), "(a) 正常重啟");
-    wait("(a) 舊 mux 程序已不在", || !crate::heartbeat::pid_alive(m1));
+    wait_gone("(a) 舊 mux 程序已不在", first);
     let second = rig.live().expect("(a) 新 mux 活著");
     let m2 = second.0;
     assert_ne!(first, second, "(a) 新 mux 不是舊的那一個");
@@ -180,7 +187,7 @@ fn windows_real_mux_restart() {
         mux_restart::notify_down(&rig.work(), d, crate::heartbeat::now_ms());
     });
     assert!(matches!(r, Err(RestartError::Down(_))), "(b) 起不來要回 Down：{r:?}");
-    wait("(b) 舊 mux 程序已不在", || !crate::heartbeat::pid_alive(m2));
+    wait_gone("(b) 舊 mux 程序已不在", second);
     assert!(rig.live().is_none(), "(b) 沒有新的 mux");
     assert!(got.borrow().is_empty(), "(b) 起不來不接回");
     assert_eq!(sorted(crate::launch::mux_watch::labels(&STASH.get())), want, "(b) STASH 存著 {n} 位");

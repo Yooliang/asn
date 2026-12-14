@@ -18,18 +18,21 @@ pub const SWITCH_FAILED_TEXT: &str = "切換沒有成功：這台電腦登入的
 
 /// 切換沒成功、而且還原檔案也失敗：畫面上的固定文字
 pub const SWITCH_ROLLBACK_FAILED_TEXT: &str = "切換沒有成功，而且登入檔沒能還原回切換前。請到 Claude 視窗確認目前登入的帳號，必要時用原本的帳號重新登入。";
-/// 家目錄之外，有設定資料夾環境變數時以那邊為準；沒有 `.claude.json` 才看家目錄
-pub fn live_json_path(home: &Path, cfg_env: Option<OsString>) -> PathBuf {
+pub fn live_config_dir(cfg_env: Option<OsString>) -> Option<PathBuf> {
     match cfg_env {
         Some(v) if !v.is_empty() => {
-            let p = PathBuf::from(v).join(".claude.json");
-            if p.exists() {
-                p
-            } else {
-                home.join(".claude.json")
-            }
+            let dir = PathBuf::from(v);
+            dir.join(".claude.json").exists().then_some(dir)
         }
-        _ => home.join(".claude.json"),
+        _ => None,
+    }
+}
+
+/// 家目錄之外，有設定資料夾環境變數時以那邊為準；沒有 `.claude.json` 才看家目錄
+pub fn live_json_path(home: &Path, cfg_env: Option<OsString>) -> PathBuf {
+    match live_config_dir(cfg_env) {
+        Some(dir) => dir.join(".claude.json"),
+        None => home.join(".claude.json"),
     }
 }
 

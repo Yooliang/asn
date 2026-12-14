@@ -33,6 +33,22 @@ pub(super) async fn perm_req_decide(app: State<'_, App>, auth: State<'_, auth::A
 
 #[cfg(feature = "gui")]
 #[tauri::command]
+pub(super) async fn secret_req_pending(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> Result<Value, String> {
+    let r = relay_of(&app)?;
+    let token = crate::account::signing_token(&auth).await;
+    crate::secret_remote::confirm::list_for_ui(r.as_ref(), token.as_deref()).await
+}
+
+#[cfg(feature = "gui")]
+#[tauri::command]
+pub(super) async fn secret_req_reply(app: State<'_, App>, auth: State<'_, auth::AuthState>, id: String, secret: Option<String>) -> Result<(), String> {
+    let r = relay_of(&app)?;
+    let token = crate::account::signing_token(&auth).await;
+    crate::secret_remote::confirm::answer_from_ui(r.as_ref(), token.as_deref(), &id, secret.map(zeroize::Zeroizing::new)).await
+}
+
+#[cfg(feature = "gui")]
+#[tauri::command]
 pub(super) async fn relay_list(app: State<'_, App>) -> Result<Value, String> {
     relay_of(&app)?.list().await
 }
@@ -102,8 +118,14 @@ pub(super) fn invite_pending(inbox: State<'_, InviteInbox>) -> Option<String> {
 
 /// 收到邀請連結：記下來並通知畫面（畫面沒載入也不會漏）。把名單視窗叫到前面
 #[cfg(feature = "gui")]
-pub(super) fn deliver_invite(app: &tauri::AppHandle, code: String) {
+pub(super) fn deliver_invite(app: &tauri::AppHandle, link: invite_link::InviteLink) {
     use tauri::{Emitter, Manager};
+    let code = link.payload().to_string();
+    if let invite_link::InviteLink::Malformed(raw) = &link {
+        if let Some(a) = app.try_state::<App>() {
+            ui_log::log_info(&a.work_dir, &format!("{}，已請畫面提示使用者", invite_link::malformed_note(raw)));
+        }
+    }
     if let Some(inbox) = app.try_state::<InviteInbox>() {
         if let Ok(mut g) = inbox.0.lock() {
             *g = Some(code.clone());
@@ -184,7 +206,7 @@ pub(super) async fn collect_and_report(relay: Arc<Relay>, work_dir: std::path::P
     // Codex 目前登入（只有 email／方案）；讀不到或沒登入就不放，不影響 Claude 的回報
     let codex = tauri::async_runtime::spawn_blocking(codex_accounts::codex_account_current).await.ok().and_then(|r| r.ok()).flatten();
     // 這台目前登入的 Claude 帳號剛向 Claude 查到的額度窗（查不到就是空的，帳號本身仍照常回報）
-    let quotas = tauri::async_runtime::spawn_blocking(|| claude_quota::report_windows(&claude_accounts::claude_home(), heartbeat::now_ms() as i64)).await.unwrap_or_default();
+    let quotas = tauri::async_runtime::spawn_blocking(|| claude_quota::report_windows(&claude_accounts::claude_home(), crate::claude_dirs::env_value(), heartbeat::now_ms() as i64)).await.unwrap_or_default();
     // Grok 帳號庫（email 與是否使用中）；沒有就是空的
     let grok = tauri::async_runtime::spawn_blocking(grok_accounts::local_list).await.unwrap_or_default();
     // Codex 的額度窗：橋的 Codex 引擎存在工作資料夾；帳號跟目前登入對得上才帶（沒開 Codex 橋接就沒有）
@@ -203,11 +225,12 @@ pub(super) async fn collect_and_report(relay: Arc<Relay>, work_dir: std::path::P
     // 訂閱狀態（#1646 E）：只對應目前登入的帳號；Unknown 不會被帶出去（見 acct_remote::with_sub_state）
     let sub = tauri::async_runtime::spawn_blocking(|| {
         let home = claude_accounts::claude_home();
-        (claude_accounts::current_email(&home), claude_quota::claude_subscription(&home).0)
+        let cfg_env = crate::claude_dirs::env_value();
+        (claude_quota::live_email(&home, cfg_env.clone()), claude_quota::claude_subscription(&home, cfg_env).0)
     })
     .await
     .unwrap_or((None, claude_accounts::Sub::Unknown));
     // 額度讀不到的原因與最後成功時間（#3196）：讀得到就是 None，回報跟以前一樣；手機帳號頁據此對這一台寫白話原因
-    let quota_fail = tauri::async_runtime::spawn_blocking(|| claude_quota::report_fail(&claude_accounts::claude_home(), heartbeat::now_ms() as i64)).await.unwrap_or(None);
+    let quota_fail = tauri::async_runtime::spawn_blocking(|| claude_quota::report_fail(&claude_accounts::claude_home(), crate::claude_dirs::env_value(), heartbeat::now_ms() as i64)).await.unwrap_or(None);
     acct_remote::report(relay.as_ref(), &list, codex.as_ref(), &quotas, &grok, &codex_windows, &gemini, login_failed, sub, quota_fail.as_ref(), write).await
 }

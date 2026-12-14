@@ -1,7 +1,6 @@
 // 手機看別台電腦夥伴的終端（PR④），以及在下方輸入框打字（#1378）。手機畫面**只能用這一份**，
 // 不能直接用電腦版 lib/core/tauri.mjs 的 remoteViewApi／remoteInputApi：
 // 守門測試鎖住 m.js、m.html、其他 mobile*.mjs 不准引用 remoteViewApi、remoteInputApi。
-// 打字的那台看有沒有開「允許遠端在這台打字」（0.2.33 起不再跳確認框），送字只送到 Rust 端登記過（那台接受過）的工作階段。
 import { invoke as tauriInvoke, makeKnownPeerApi, makeRemoteStartApi, remoteInputApi, remoteViewApi } from '../core/tauri.mjs'
 import { NO_LOCK_TEXT, confirmWithToken } from './mobile-confirm.mjs'
 import { normalizeList } from './mobile-known-peers.mjs'

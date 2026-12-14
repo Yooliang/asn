@@ -45,7 +45,8 @@ import { handleTermReqAction, TERM_REQ_ACTIONS, TERM_REQ_SIGNED_ACTIONS } from "
 import { handlePermReqAction, PERM_REQ_ACTIONS, PERM_REQ_SIGNED_ACTIONS } from "../_shared/perm_request.ts";
 import { FP_SHOW_ACTIONS, FP_SHOW_SIGNED_ACTIONS, handleFpShowAction } from "../_shared/fp_show.ts";
 import { handleReport, handleReportGet } from "../_shared/report.ts";
-import { DEVICE_PAIR_ACTIONS, DEVICE_PAIR_SIGNED_ACTIONS, handleDevicePairAction } from "../_shared/device_pair.ts";
+import { DEVICE_PAIR_ACTIONS, DEVICE_PAIR_SIGNABLE_ACTIONS, handleDevicePairAction } from "../_shared/device_pair.ts";
+import { deviceKeyTrusted } from "../_shared/device_trust.ts";
 import { handleTermViewAction, TERM_VIEW_ACTIONS, TERM_VIEW_SIGNED_ACTIONS } from "../_shared/term_view_ctl.ts";
 import { handlePushAction, notifyPush, PUSH_ACTIONS } from "../_shared/push_ctl.ts";
 import { handleNodeRotate, NODE_ROTATE_ACTION } from "../_shared/node_rotate.ts";
@@ -62,6 +63,7 @@ import { SIGN_HEADER, signedArgs, sigStateOf, signedUserId } from "../_shared/ow
 import { recordRoleOnly } from "../_shared/auth_observe.ts";
 import { requestReadSync } from "../_shared/read_sync.ts";
 import { approveCorsHeaders, DEVICE_CODE_ACTIONS, handleDeviceCodeAction, randomUserCode } from "../_shared/device_code.ts";
+import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleCloudChannelsReport } from "../_shared/cloud_channels.ts";
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
 import { announceWebLogin, gateWebRequest, handleWebAction, memoVerify, sessionIdOfToken, WEB_FORBIDDEN, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, withWebCors } from "../_shared/web_session.ts";
 
@@ -197,7 +199,7 @@ async function handle(req: Request): Promise<Response> {
     }
   } else {
     // 網頁登入的憑證只能走網頁路線，在網頁路線之外一律擋下
-    const tokens = webCredentialTokens(req, action, (a) => ACCOUNT_ACTIONS.has(a) || DEVICE_CODE_ACTIONS.has(a));
+    const tokens = webCredentialTokens(req, action, (a) => ACCOUNT_ACTIONS.has(a) || DEVICE_CODE_ACTIONS.has(a) || CLOUD_CHANNEL_ACCOUNT_ACTIONS.has(a));
     if (tokens.length > 0) {
       const kind = await webCredentialCheck({ verifyJwt: accountDeps.verifyJwt, rpc: async (fn, args) => await db.rpc(fn, args) }, tokens);
       if (kind === "web") return json(403, { error: WEB_FORBIDDEN });
@@ -251,7 +253,7 @@ async function handle(req: Request): Promise<Response> {
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
     const ip = (req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
     const r = await handleDeviceCodeAction(
-      { rpc: async (fn, args) => await db.rpc(fn, args), verifyJwt: accountDeps.verifyJwt, sha256Hex, newCodes: () => ({ userCode: randomUserCode(), deviceCode: b64u(32) }), newSecrets: accountDeps.newSecrets },
+      { rpc: async (fn, args) => await db.rpc(fn, args), verifyJwt: accountDeps.verifyJwt, sha256Hex, newCodes: () => ({ userCode: randomUserCode(), deviceCode: b64u(32) }), newSecrets: accountDeps.newSecrets, ring },
       action, { ip, authHeader: req.headers.get("authorization"), body: await req.json().catch(() => null) },
     );
     const res = json(r.status, r.body);
@@ -264,6 +266,14 @@ async function handle(req: Request): Promise<Response> {
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
     const raw = await req.json().catch(() => null);
     const r = await handleAccountAction(accountDeps, action, req.headers.get("authorization"), req.headers.get("x-relay-key"), raw);
+    return json(r.status, r.body);
+  }
+  if (action && CLOUD_CHANNEL_ACCOUNT_ACTIONS.has(action)) {
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+    const r = await handleCloudChannelAccountAction(
+      { rpc: accountDeps.rpc, verifyJwt: accountDeps.verifyJwt, sha256Hex, newSecrets: accountDeps.newSecrets, newJoinCode: () => b64u(32) },
+      action, { authHeader: req.headers.get("authorization"), body: await req.json().catch(() => null) },
+    );
     return json(r.status, r.body);
   }
 
@@ -364,6 +374,10 @@ async function handle(req: Request): Promise<Response> {
   if (action === "tts" && req.method === "POST") {
     const b = await req.json().catch(() => null);
     return await handleTts({ env: (k) => Deno.env.get(k), fetch, now: Date.now, limiter: ttsLimiter }, me.id, b);
+  }
+  if (action === "cloud_channels_report" && req.method === "POST") {
+    const r = await handleCloudChannelsReport({ rpc: async (fn, args) => await db.rpc(fn, args) }, me.id, await req.json().catch(() => null));
+    return json(r.status, r.body);
   }
   if (action === "roster" && req.method === "POST") {
     const b = await req.json().catch(() => null);
@@ -607,10 +621,10 @@ async function handle(req: Request): Promise<Response> {
       else if (s.data?.requested === true && typeof s.data?.requested_by === "string") {
         setup = { setup_requested: true, setup_requested_by: s.data.requested_by };
         if (typeof s.data.kind === "string" && s.data.kind !== "claude") setup.setup_kind = s.data.kind;
-        // #1592：重新登入多帶 setup_mode（install 不帶，舊版 ASN 看不到這個欄）
         if (s.data.mode === "relogin" || s.data.mode === "relogin_phone") setup.setup_mode = s.data.mode;
         if (typeof s.data.rid === "string") {
-          Object.assign(setup, { setup_rid: s.data.rid, setup_payload: s.data.payload, setup_sig: s.data.sig, setup_p_node: s.data.p_node, setup_p_sign_pub: s.data.p_sign_pub ?? null, setup_expires_at: s.data.expires_at });
+          const setup_p_signed = await deviceKeyTrusted(async (fn, args) => await db.rpc(fn, args), me.id, s.data.p_node, s.data.p_sign_pub);
+          Object.assign(setup, { setup_rid: s.data.rid, setup_payload: s.data.payload, setup_sig: s.data.sig, setup_p_node: s.data.p_node, setup_p_sign_pub: s.data.p_sign_pub ?? null, setup_p_signed, setup_expires_at: s.data.expires_at });
         }
       }
     }
@@ -847,7 +861,7 @@ async function handle(req: Request): Promise<Response> {
     const raw = req.method === "POST" ? await req.json().catch(() => null) : null;
     const params = { ...Object.fromEntries(url.searchParams), ...(raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) };
     // 本人簽章（選填）：手機與登入建立的電腦節點不是 owner 角色，靠簽章（資料庫再核對「節點與租戶都是這個人的」）證明本人；沒簽章＝與以前完全相同
-    const signedLaunch = (action === "launch" || action === "launchers") ? await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER)) : null;
+    const signedLaunch = (action === "launch" || action === "launchers" || action === "launch_cancel") ? await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER)) : null;
     const r = await handleNodeLaunchAction({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me, action, params, signedLaunch);
     return json(r.status, r.body);
   }
@@ -935,15 +949,13 @@ async function handle(req: Request): Promise<Response> {
     const r = await handleFpShowAction({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me, action, params, signedFp);
     return json(r.status, r.body);
   }
-  // 設備配對（見 _shared/device_pair.ts）：上傳公鑰用節點金鑰，其他都要本人簽章
   if (action && DEVICE_PAIR_ACTIONS.has(action)) {
     const raw = req.method === "POST" ? await req.json().catch(() => null) : null;
     const params = { ...Object.fromEntries(url.searchParams), ...(raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) };
-    const signedPair = DEVICE_PAIR_SIGNED_ACTIONS.has(action) ? await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER)) : null;
-    const r = await handleDevicePairAction({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me, action, params, signedPair);
+    const signedPair = DEVICE_PAIR_SIGNABLE_ACTIONS.has(action) ? await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER)) : null;
+    const r = await handleDevicePairAction({ rpc: async (fn, args) => await db.rpc(fn, args), ring, newUserCode: randomUserCode, sha256Hex }, me, action, params, signedPair);
     return json(r.status, r.body);
   }
-  // 手機換一把新的節點金鑰（見 _shared/node_rotate.ts）：用舊金鑰認證；節點一律取自金鑰，雜湊不寫 log
   if (action === NODE_ROTATE_ACTION) {
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
     const raw = await req.json().catch(() => null);

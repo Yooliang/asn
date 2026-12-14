@@ -80,7 +80,7 @@ test('m.html：設定分頁只列分類（每列一行摘要）加使用指引�
 
 test('開新夥伴畫面：只選廠牌，沒有「運行」（電腦版對話框與手機第 2 頁，#2354；原本的運行四選一 D1 #421 拿掉了）', () => {
   const list = fs.readFileSync(path.join(root, 'ui', 'pages/list/list.html'), 'utf8').replace(/\r\n/g, '\n')
-  const d = list.slice(list.indexOf('id="partner-dlg-title"'), list.indexOf('<!-- 終端：等你回答的提示框'))
+  const d = list.slice(list.indexOf('class="partner-dlg" title="開新夥伴"'), list.indexOf('<!-- 終端：等你回答的提示框'))
   assert.ok(d.length > 500, '截到對話框範圍')
   // 反向：畫面上不再有運行的任何東西（原本這裡是「運行存在」的正向斷言）
   for (const gone of ['<legend>運行</legend>', 'partner-run', 'partnerRun', 'partnerRunChoice', 'partnerRunModel', 'name="partner-run"', '運行']) assert.ok(!d.includes(gone), `電腦版對話框不該再有 ${gone}`)

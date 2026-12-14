@@ -111,9 +111,9 @@ test('#2863 固定版本檔的 linux_aarch64 表：兩個鍵寫死比對現值�
     assert.ok(Number.isInteger(v.size) && v.size > 0, `${key}：size`)
   }
   // 換 WezTerm 版本時，同一張 PR 要一起更新這裡
-  const name = d => `wezterm-20240203-110809-5046fc22-asn.4.${d}.aarch64.tar.xz`
+  const name = d => `wezterm-20240203-110809-5046fc22-asn.5.${d}.aarch64.tar.xz`
   assert.deepEqual(arm, {
-    'ubuntu-22.04': { tarball: name('Ubuntu22.04'), sha256: 'd8cdb9de751689cd2c71587e61f7574c631fbc47d35d4a7eaa98a41deb5077c3', size: 15190772 },
-    'debian-12': { tarball: name('Debian12'), sha256: '05b3fefdbf586432baa423e25595d11cccfa5207ed0295a3d73ee2a22a0313a5', size: 15172780 },
+    'ubuntu-22.04': { tarball: name('Ubuntu22.04'), sha256: '7e03be5afee292b57b28e3b30fc5b910dc3a3942ae5b82639b873e44af735d40', size: 15192448 },
+    'debian-12': { tarball: name('Debian12'), sha256: 'b132ac12781eb16c71020e2a91a1ff051da9affb20ff5cdcd0bf871b4969c03d', size: 15173872 },
   })
 })
