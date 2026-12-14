@@ -82,14 +82,11 @@ function makeReleaseRepo() {
     gitOut(authorDir, ['push', 'origin', `refs/tags/${TAG_SIDE}`])
     gitOut(authorDir, ['checkout', '-q', 'main'])
     const headOf = () => gitOut(wtDir, ['rev-parse', 'HEAD']).trim()
-    // over：選用，給了就先讓它回答（回 null 才走真的 git）；用來造「git 出錯」這種真 git 造不出來的情形
-    const prep = (platform, tag, over) => prepareWorktree({ git: (a) => over?.(a) ?? gitRun(wtDir, a), readFile: (p) => fs.readFileSync(p, 'utf8'), repoRoot: wtDir, log: () => {} }, { platform, tag })
-    // 真正的起手檢查（local_sign_publish 的第 0 步與第 1 步；--platform linux 時由它轉進 linux_publish）：git 全是真的，
-    // 只有 gh、firebase、簽章金鑰、貼群組是假的。gh 查 run 一律回「沒有」，所以順利的結果是停在第 1 步「找不到成功 run」，
-    // 也就是 HEAD 對標籤、標籤是 main 祖先、workflow 位元組相同這些 git 比對都過了。
-    const startCheck = (argv) => {
+    const prep = (platform, tag, over, releaseLine) => prepareWorktree({ git: (a) => over?.(a) ?? gitRun(wtDir, a), readFile: (p) => fs.readFileSync(p, 'utf8'), repoRoot: wtDir, log: () => {}, releaseLine }, { platform, tag })
+    const startCheck = (argv, releaseLine) => {
       const ghCalls = []
       const deps = {
+        releaseLine,
         git: (a) => gitOut(wtDir, a),
         gh: (a) => { ghCalls.push(a.join(' ')); return a[0] === 'auth' ? '' : JSON.stringify({ workflow_runs: [] }) },
         asnCli: async () => ({ status: 0, stdout: '', stderr: '' }),
@@ -99,7 +96,14 @@ function makeReleaseRepo() {
       }
       return localSignPublish(parseSignArgs(argv), deps).then((r) => ({ r, ghCalls }))
     }
-    return { shaA, shaB, shaSide, headOf, prep, startCheck, cleanup }
+    const cutLine = (version) => gitOut(authorDir, ['push', 'origin', `${shaA}:refs/heads/ship/${version}`])
+    const changeWorkflowsOnMain = () => {
+      for (const rel of ['.github/workflows/asn-release.yml', '.github/workflows/asn-release-linux.yml']) fs.appendFileSync(path.join(authorDir, ...rel.split('/')), '\n')
+      gitOut(authorDir, ['commit', '-am', '主線改了發版流程檔'])
+      gitOut(authorDir, ['push', 'origin', 'main'])
+      return gitOut(authorDir, ['rev-parse', 'HEAD']).trim()
+    }
+    return { shaA, shaB, shaSide, headOf, prep, startCheck, cutLine, changeWorkflowsOnMain, cleanup }
   } catch (e) {
     cleanup()
     throw e
@@ -190,5 +194,29 @@ test('#2817 Linux 剛跑完（HEAD 在最新 main）時，電腦版要切回標�
     assert.equal(fx.prep('android', 'android-v9.9.9').ok, false, '不認得的平台不猜')
     assert.equal(fx.prep('desktop', undefined).ok, false, '電腦版沒給標籤不猜')
     assert.equal(fx.headOf(), fx.shaB, '兩種失敗都沒動工作樹')
+  } finally { fx.cleanup() }
+})
+
+test('#3564 發布線開著：主線改了發版流程檔，兩個平台照樣停在發布線並過起手檢查；關著就停在流程檔不同', async () => {
+  const fx = makeReleaseRepo()
+  try {
+    fx.cutLine('9.9.9')
+    const mainSha = fx.changeWorkflowsOnMain()
+    const check = async (platform, tag, releaseLine) => {
+      const p = fx.prep(platform, tag, null, releaseLine)
+      assert.equal(p.ok, true, `${platform}：${p.cat}`)
+      const argv = platform === 'linux' ? ['--platform', 'linux', '--tag', tag, '--dry-run'] : ['--tag', tag, '--dry-run']
+      return (await fx.startCheck(argv, releaseLine)).r
+    }
+    for (const [platform, tag] of [['desktop', TAG_DESKTOP], ['linux', TAG_LINUX]]) {
+      const on = await check(platform, tag, true)
+      assert.equal(fx.headOf(), fx.shaA, `${platform}停在發布線`)
+      assert.match(on.error, /找不到這個標籤的成功 run/, `${platform}：${on.error}`)
+    }
+    for (const [platform, tag, head] of [['desktop', TAG_DESKTOP, fx.shaA], ['linux', TAG_LINUX, mainSha]]) {
+      const off = await check(platform, tag, false)
+      assert.equal(fx.headOf(), head)
+      assert.match(off.error, /與 origin\/main 上的不同/, `${platform}：${off.error}`)
+    }
   } finally { fx.cleanup() }
 })

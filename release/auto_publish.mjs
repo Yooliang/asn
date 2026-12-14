@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url'
 import { isMainScript } from '../build/lib/root.mjs'
 import { spawnSync } from 'node:child_process'
 import { startViaWmi } from './auto_publish_start.mjs'
-import { checkTagRefs, spawnAncestorProbe, notOnRefsDetail } from './release_line.mjs'
+import { checkTagRefs, spawnAncestorProbe, notOnRefsDetail, baseRefOfTag, RELEASE_LINE_ENABLED } from './release_line.mjs'
 import { checkAlive, writeHeartbeat, installStopHandlers } from './auto_publish_alive.mjs'
 import { decide, applyResult, seed, acknowledge, compareVersions, validateState, STALE_MS } from './auto_publish_core.mjs'
 import { makeAsnCli, asnCliFail, parsePostFailedMarker } from './asn_cli.mjs'
@@ -121,15 +121,6 @@ const rootOf = (deps) => deps.repoRoot ?? REPO_ROOT
 export const JUNK_UNTRACKED = [/^[^/\\]+\.stackdump$/]
 export const isJunkUntracked = (line) => line.startsWith('?? ') && JUNK_UNTRACKED.some((re) => re.test(line.slice(3).replace(/^"|"$/g, '')))
 
-// 跑 local_sign_publish 之前把工作樹整理乾淨；回 { ok, why, cat }
-// why 含 git 原文（可能帶 remote URL／token），只能進 log；cat 是固定的類別文案，群組只准貼這個
-// ⚠ 禁止用 git clean：專用 worktree 的 node_modules 可能是 junction，git clean 會順著刪掉主 checkout 的 node_modules
-//
-// 工作樹最後切到哪裡，依平台由這裡自己決定（#2817，呼叫端不要事後再切）：
-//   desktop：切到「標籤那個提交」（local_sign_publish 起手檢查要求 HEAD 等於標籤的提交；標籤之後主線再進提交也不能切 origin/main，0.2.117 試跑就是這樣失敗）。
-//     切之前先確認該提交是 origin/main 的祖先，不是就失敗、工作樹不動。跑完工作樹停在標籤的提交（磁碟上的本檔也是那一版，重啟會載入該版），Linux 那一步會切回最新 main。
-//   linux：切最新的 origin/main（linux_publish 起手檢查要求 HEAD 等於最新 origin/main 且工作樹乾淨；標籤可以落後 main）。
-// 沒給平台就當 linux（與改動前一致）；不認得的平台、電腦版沒給標籤直接失敗，不猜。網站檔髒檔的比對一律對 origin/main（髒檔是前一次發佈已提交回 main 的內容）。
 export function prepareWorktree(deps, { platform = 'linux', tag } = {}) {
   const { git, readFile } = deps
   const fail = (cat, why) => ({ ok: false, cat, why: why ?? cat })
@@ -139,9 +130,10 @@ export function prepareWorktree(deps, { platform = 'linux', tag } = {}) {
   if (f.status !== 0) return fail('git fetch 失敗', `git fetch origin 失敗（${String(f.stderr).trim().slice(0, 200)}）`)
   const t = git(['fetch', '--tags', 'origin'])
   if (t.status !== 0) return fail('標籤衝突（本機可能有衝突的舊標籤），不強制覆蓋，請人工處理', `git fetch --tags 被拒絕，不強制覆蓋（${String(t.stderr).trim().slice(0, 200)}）`)
-  // 電腦版：fetch 標籤之後、動工作樹之前先解出標籤的提交（peel 成 commit，附註標籤也能用）；找不到就在這裡停，什麼都還沒動
   let target = 'origin/main'
-  let checkoutFailCat = '切到 origin/main 失敗'
+  const lineSha = platform === 'linux' && tag && (deps.releaseLine ?? RELEASE_LINE_ENABLED) ? String(git(['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`]).stdout ?? '').trim() : ''
+  if (lineSha) target = baseRefOfTag(tag, spawnAncestorProbe(git, lineSha), true)
+  let checkoutFailCat = `切到 ${target} 失敗`
   if (platform === 'desktop') {
     const rp = git(['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`])
     const sha = String(rp.stdout ?? '').trim()
