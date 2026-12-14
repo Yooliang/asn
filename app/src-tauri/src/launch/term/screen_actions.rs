@@ -207,13 +207,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.wez(&dir).send_bytes(&snap.window.sock, snap.pane_id, &n.to_string())
     }
 
-    /// 傳到手機的框：只有文字和選項（#853）。全套檢查和本機相同
     pub(super) fn phone_offer_with(&self, partner: &PartnerId, session_pid: Option<u32>) -> Result<PhoneOffer, String> {
         let (snap, screen, p) = self.phone_checked(partner, session_pid)?;
-        Ok(phone_offer(&self.row_display(&snap.id), &screen, p, Some(&snap.cwd)))
+        let offer = phone_offer(&self.row_display(&snap.id), &screen, p.clone(), Some(&snap.cwd));
+        mismatch::note(&p, &offer);
+        Ok(offer)
     }
 
-    /// 同 `phone_answer_with`，送成了另外回按下的那一項要記哪一句對話小字（#3163）；先照同一份內容查種類
     pub(super) fn phone_answer_noting(&self, partner: &PartnerId, hash: &str, n: u32, session_pid: Option<u32>) -> Result<Option<&'static str>, String> {
         let code = self.phone_offer_with(partner, session_pid).ok().filter(|o| o.hash == hash).and_then(|o| {
             let picked = o.options_full.iter().find(|x| x.n == n)?;
@@ -227,11 +227,11 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let (snap, screen, p) = self.phone_checked(partner, session_pid)?;
         let want = prompt_hash(&p);
         let shown = self.row_display(&snap.id);
-        let offer = phone_offer(&shown, &screen, p, Some(&snap.cwd));
+        let offer = phone_offer(&shown, &screen, p.clone(), Some(&snap.cwd));
         if offer.hash != hash {
+            mismatch::report(hash, &p, &offer);
             return Err("提示內容變了，沒有送出".into());
         }
-        // 新手機按的是完整選項裡的編號（#1445），舊手機按的是舊的選項；兩份都是畫面上的數字鍵
         if !(1..=9).contains(&n) || !(offer.options.iter().any(|o| o.n == n) || offer.options_full.iter().any(|o| o.n == n)) {
             return Err("這個提示沒有這個選項".into());
         }
@@ -243,14 +243,17 @@ impl<R: Runner, F: Fs> TermService<R, F> {
 
     pub(super) fn window_phone_offer(&self, title: &str) -> Result<PhoneOffer, String> {
         let (snap, screen, p) = self.window_phone_checked(title)?;
-        Ok(phone_offer(&DisplayName::new(title), &screen, p, Some(&snap.cwd)))
+        let offer = phone_offer(&DisplayName::new(title), &screen, p.clone(), Some(&snap.cwd));
+        mismatch::note(&p, &offer);
+        Ok(offer)
     }
 
     pub(super) fn window_phone_answer(&self, title: &str, hash: &str, n: u32) -> Result<(), String> {
         let (snap, screen, p) = self.window_phone_checked(title)?;
         let shown = DisplayName::new(title);
-        let offer = phone_offer(&shown, &screen, p, Some(&snap.cwd));
+        let offer = phone_offer(&shown, &screen, p.clone(), Some(&snap.cwd));
         if offer.hash != hash {
+            mismatch::report(hash, &p, &offer);
             return Err("提示內容變了，沒有送出".into());
         }
         if !(1..=9).contains(&n) || !offer.options_full.iter().any(|o| o.n == n) {
