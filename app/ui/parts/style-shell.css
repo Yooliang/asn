@@ -115,7 +115,7 @@ html.toast-page,html.toast-page body{background:transparent}
 .msg{display:flex;gap:8px;align-items:flex-start}
 .msg.al-right{flex-direction:row-reverse}
 .m-av{flex:none;margin-top:2px}
-.m-main{min-width:0;display:flex;flex-direction:column;align-items:flex-start}
+.m-main{min-width:0;display:flex;flex-direction:column;align-items:flex-start;overflow-wrap:anywhere}
 .dp-inline .m-main{max-width:78%}
 .msg.al-right .m-main{align-items:flex-end}
 .msg.al-right .who{text-align:right}

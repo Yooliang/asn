@@ -11,9 +11,16 @@ export const LONG_WORD_MSGS = [
   { seq: 4, from: 'P~測試機', at: at(3), body: `**${LONG_ID}**\n\n\`\`\`\n${CODE_LINE}\n\`\`\``, relation: 'other', from_kind: 'ai', from_name: '測試機' },
   { seq: 5, from: 'P~測試機', at: at(4), body: `請依序處理 ${LONG_ID}`, relation: 'other', from_kind: 'ai', from_name: '測試機', wake_info: WAKE_INFO },
 ]
+export const LONG_SENDER = 'nightly-build-' + LONG_ID
+export const LONG_SENDER_MSGS = [
+  ...LONG_WORD_MSGS,
+  { seq: 6, from: 'P~nightly', at: at(5), body: '版本建好了。', relation: 'other', from_kind: 'ai', from_name: LONG_SENDER },
+  { seq: 7, from: 'me', at: at(6), body: '收到。', relation: 'mine', reply_to: { seq: 6, from: 'P~nightly', excerpt: '版本建好了。' } },
+]
 
-export const longWordProbeSource = () => `(async () => { try {
+export const longWordProbeSource = (sender = '') => `(async () => { try {
   const want = ${JSON.stringify(LONG_ID)};
+  const sender = ${JSON.stringify(sender)};
   ${SLEEP_JS}
   const vis = e => e && e.getClientRects().length > 0;
   ${CHATPANE_FN_JS}
@@ -23,13 +30,15 @@ export const longWordProbeSource = () => `(async () => { try {
   await sleep(300);
   const msgs = [...pane().querySelectorAll('.msgs')].find(vis);
   if (!msgs) return { ok: false, why: '找不到對話區' };
+  if (sender && ![...msgs.querySelectorAll('.who-name')].some(e => vis(e) && e.textContent.includes(sender))) return { ok: false, why: '沒有出現名字很長的發言者' };
+  if (sender && ![...msgs.querySelectorAll('.quote b')].some(e => vis(e) && e.textContent.includes(sender))) return { ok: false, why: '沒有出現引用名字很長的發言者的回覆' };
   const edge0 = msgs.getBoundingClientRect().left + msgs.clientWidth + 1;
   const name = e => e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).join('.') : '');
   const over = [...msgs.querySelectorAll('*')].filter(e => vis(e) && e.getBoundingClientRect().right > edge0 && !(e.parentElement && e.parentElement !== msgs && e.parentElement.getBoundingClientRect().right > edge0));
   if (msgs.scrollWidth > msgs.clientWidth + 1) return { ok: false, why: '對話區出現橫向捲動：內容寬 ' + msgs.scrollWidth + '／可見寬 ' + msgs.clientWidth + '；最先超出的：' + over.slice(0, 3).map(e => name(e) + '（寬 ' + Math.round(e.getBoundingClientRect().width) + '，上層 ' + name(e.parentElement) + '）').join('、') };
   if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: '整頁橫向溢出：' + document.documentElement.scrollWidth + '／' + innerWidth };
   const edge = msgs.getBoundingClientRect().right + 1;
-  for (const el of msgs.querySelectorAll('.m-body, .quote, .who, .m-act')) {
+  for (const el of msgs.querySelectorAll('.m-body, .quote, .quote b, .who, .l-name, .m-act')) {
     if (!vis(el)) continue;
     const r = el.getBoundingClientRect().right;
     if (r > edge) return { ok: false, why: '「' + el.textContent.trim().slice(0, 20) + '」超出對話區右緣 ' + Math.round(r - edge) + 'px（' + el.className + '）' };
@@ -62,12 +71,13 @@ export const longWordProbeSource = () => `(async () => { try {
   ${OK_CATCH_END_JS}`
 
 const desk = (skin, suffix) => ({ name: 'list-long-word' + suffix, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, longWord: true, ...(skin ? { skin } : {}) }, ready: '#app.win .actionbar', probe: { longWord: true }, shot: 'list-long-word' + suffix + '.png' })
+const narrow = (skin, suffix) => ({ name: 'list-long-word-360' + suffix, page: 'pages/list/list.html', width: 360, height: 640, state: { signedIn: true, groupTab: true, longWord: true, longSender: true, ...(skin ? { skin } : {}) }, ready: '#app.win .chat-area .m-chathead', probe: { longWord: { sender: LONG_SENDER } } })
 const phone = (skin, suffix) => ({ name: 'm-long-word-360' + suffix, page: 'pages/m/m.html', width: 360, state: { signedIn: true, mgroup: true, longWord: true, ...(skin ? { skin } : {}) }, ready: '#app.m .m-chat .chatpane', probe: { longWord: true }, shot: 'm-long-word-360' + suffix + '.png' })
 
 export default {
   key: 'longWord',
   kind: '群組長英數字不撐寬對話區',
-  source: () => longWordProbeSource(),
-  scenarios: [desk('', ''), desk('modern', '-modern'), desk('line', '-line'), phone('', ''), phone('modern', '-modern'), phone('line', '-line')],
-  table: scenario => (scenario.state.longWord ? { relay_room_read: { messages: LONG_WORD_MSGS }, android_room_read: { messages: LONG_WORD_MSGS } } : undefined),
+  source: probe => longWordProbeSource(probe?.longWord?.sender || ''),
+  scenarios: [desk('', ''), desk('modern', '-modern'), desk('line', '-line'), narrow('', ''), narrow('modern', '-modern'), narrow('line', '-line'), phone('', ''), phone('modern', '-modern'), phone('line', '-line')],
+  table: scenario => { if (!scenario.state.longWord) return undefined; const messages = scenario.state.longSender ? LONG_SENDER_MSGS : LONG_WORD_MSGS; return { relay_room_read: { messages }, android_room_read: { messages } } },
 }
