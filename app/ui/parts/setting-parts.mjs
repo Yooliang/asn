@@ -24,8 +24,6 @@ export const AsnToggle = {
   template: `<button type="button" role="switch" :class="['asn-toggle', { 'is-on': modelValue, 'is-disabled': disabled }]" :aria-checked="modelValue ? 'true' : 'false'" :aria-label="label || null" :disabled="disabled" @click="onClick"><span class="asn-toggle-track" aria-hidden="true"><span class="asn-toggle-knob"></span></span><span v-if="label">{{ label }}</span><slot></slot></button>`,
 }
 
-// ---------- 下拉 ----------
-/** 選項整理：只收有 value 與 label 的；value 一律轉成字串（原生下拉的值都是字串） */
 export function selectOptions(options) {
   return (Array.isArray(options) ? options : []).filter(o => o && o.value !== undefined && o.value !== null && typeof o.label === 'string')
     .map(o => ({ value: String(o.value), label: o.label }))
