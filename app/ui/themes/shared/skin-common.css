@@ -28,7 +28,7 @@
 :root[data-skin="modern"] .unread,:root[data-skin="line"] .unread,:root[data-skin="modern"] .rtab-count,:root[data-skin="line"] .rtab-count{background:var(--accent);box-shadow:none}
 :root[data-skin="modern"] .c-foot,:root[data-skin="line"] .c-foot{background:transparent}
 :root[data-skin="modern"] .ad,:root[data-skin="line"] .ad{border:1px solid var(--line);border-radius:12px;box-shadow:none}
-:root[data-skin="modern"] .aero-btn,:root[data-skin="line"] .aero-btn,:root[data-skin="modern"] .gs-btn,:root[data-skin="line"] .gs-btn,:root[data-skin="modern"] .pane-back,:root[data-skin="line"] .pane-back,:root[data-skin="modern"] .upd-btn,:root[data-skin="line"] .upd-btn,:root[data-skin="modern"] .login-btn,:root[data-skin="line"] .login-btn{
+:root[data-skin="modern"] .aero-btn,:root[data-skin="line"] .aero-btn,:root[data-skin="modern"] .gs-btn,:root[data-skin="line"] .gs-btn,:root[data-skin="modern"] .pane-back,:root[data-skin="line"] .pane-back,:root[data-skin="modern"] .upd-btn:not(.asn-btn),:root[data-skin="line"] .upd-btn:not(.asn-btn),:root[data-skin="modern"] .login-btn,:root[data-skin="line"] .login-btn{
   border:1px solid var(--line);border-radius:8px;background:var(--panel);box-shadow:none;color:var(--fg);text-shadow:none}
 :root[data-skin="modern"] .dlg,:root[data-skin="line"] .dlg{border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:0 12px 32px rgba(0,0,0,.14)}
 :root[data-skin="modern"] .dlg-head,:root[data-skin="line"] .dlg-head{background:transparent;border-bottom:1px solid var(--line);text-shadow:none}

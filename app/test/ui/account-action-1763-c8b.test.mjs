@@ -107,7 +107,7 @@ test('電腦（split）沒有登入顯示區：stage 填 show 也只畫進度區
 })
 
 // ---------------------------------------------------------------- 手機（stack）
-test('手機（stack）確認（安裝並登入）：根元素是 div.m-dv-setup，裡面 div.m-dv-confirm[role=alertdialog][aria-label=標題]；標題、說明、補充（m-fine）、按鈕列依序；確認在左、先不要在右', async () => {
+test('手機（stack）確認（安裝並登入）：根元素是 div.m-dv-setup，裡面 div.m-dv-confirm[role=alertdialog][aria-label=標題]；標題、說明、補充（m-fine）、按鈕列依序；先不要在左、確認在右', async () => {
   const m = await mountAction(SETUP_CONFIRM)
   try {
     const root = m.container.firstElementChild
@@ -121,9 +121,9 @@ test('手機（stack）確認（安裝並登入）：根元素是 div.m-dv-setup
     assert.deepEqual(tags(box), ['b', 'p', 'p.m-fine', 'div.m-dv-sbtns'])
     assert.deepEqual(texts(box).slice(0, 3), [SETUP_TEXT.confirmTitle('辦公室'), SETUP_TEXT.confirmBody, SETUP_TEXT.confirmNeed])
     const btns = m.findAll('.m-dv-sbtns > button', box)
-    assert.deepEqual(btns.map(b => b.textContent.trim()), [SETUP_TEXT.yes, SETUP_TEXT.no])
+    assert.deepEqual(btns.map(b => b.textContent.trim()), [SETUP_TEXT.no, SETUP_TEXT.yes])
     assert.ok(btns.every(b => b.className.startsWith('asn-btn ') && b.getAttribute('type') === 'button'))
-    assert.ok(btns[0].className.includes('lv-primary') && btns[1].className.includes('lv-secondary'), '確認主要級、先不要次要級')
+    assert.ok(btns[0].className.includes('lv-secondary') && btns[1].className.includes('lv-primary'), '先不要次要級、確認主要級')
     assertNoEl(m, '.dv-confirm', '沒有電腦版面的 class')
   } finally { m.unmount() }
 })
@@ -134,7 +134,7 @@ test('手機（stack）確認（登入 Codex）：同一個元件、同樣的標
     const box = m.find('.m-dv-setup > .m-dv-confirm')
     assert.equal(attr(box, 'aria-label'), LOGIN_TEXT.confirmTitle('辦公室', 'Codex'))
     assert.deepEqual(texts(box).slice(0, 3), [LOGIN_TEXT.confirmTitle('辦公室', 'Codex'), LOGIN_TEXT.confirmBody('Codex'), LOGIN_TEXT.confirmNeed])
-    assert.deepEqual(m.findAll('button', box).map(b => b.textContent.trim()), [LOGIN_TEXT.yes, LOGIN_TEXT.no])
+    assert.deepEqual(m.findAll('button', box).map(b => b.textContent.trim()), [LOGIN_TEXT.no, LOGIN_TEXT.yes])
   } finally { m.unmount() }
 })
 
@@ -218,7 +218,7 @@ test('確認鈕、取消鈕各發一次事件（電腦與手機都是），沒�
     const m = await mountAction(props)
     try {
       const [first, second] = m.findAll('button')
-      const yesBtn = props.layout === 'split' ? second : first, noBtn = props.layout === 'split' ? first : second
+      const yesBtn = second, noBtn = first
       await m.trigger(yesBtn, 'click')
       assert.deepEqual(m.emitted(), [['yes']], `${props.layout}：只按確認就只發 yes`)
       await m.trigger(noBtn, 'click')

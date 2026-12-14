@@ -51,7 +51,7 @@ export const AsnAccountAction = {
         <b>{{ title }}</b>
         <p>{{ body }}</p>
         <p class="m-fine" v-if="need">{{ need }}</p>
-        <div class="m-dv-sbtns"><asn-button level="primary" @click="$emit('yes')">{{ yes }}</asn-button><asn-button @click="$emit('no')">{{ no }}</asn-button></div>
+        <div class="m-dv-sbtns"><asn-button @click="$emit('no')">{{ no }}</asn-button><asn-button level="primary" @click="$emit('yes')">{{ yes }}</asn-button></div>
       </div>
       <div class="m-dv-login" role="region" :aria-label="title" v-else-if="stage === 'show'">
         <b>{{ title }}</b>

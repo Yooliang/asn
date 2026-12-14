@@ -24,10 +24,18 @@ test('#2105 重新登入提醒條：登入主要級、知道了次要級，定�
   assert.match(s, /<asn-button :class="variant === 'phone' \? 'm-upd-btn' : 'upd-btn'" @click\.stop="\$emit\('dismiss'\)">/)
 })
 
-test('#2105 帳號動作手機版：確認與開啟登入頁主要級、先不要與關閉次要級，順序與事件不變', () => {
+test('#2105 帳號動作手機版：確認與開啟登入頁主要級、先不要與關閉次要級，取消在左、確定在右', () => {
   const s = read('parts/account-action.mjs')
   const stack = s.slice(s.indexOf('<div class="m-dv-setup"'))
-  assert.match(stack, /<asn-button level="primary" @click="\$emit\('yes'\)">\{\{ yes \}\}<\/asn-button><asn-button @click="\$emit\('no'\)">\{\{ no \}\}<\/asn-button>/)
+  assert.match(stack, /<asn-button @click="\$emit\('no'\)">\{\{ no \}\}<\/asn-button><asn-button level="primary" @click="\$emit\('yes'\)">\{\{ yes \}\}<\/asn-button>/)
   assert.match(stack, /<asn-button level="primary" class="m-btn-big" @click="\$emit\('open'\)">\{\{ open \}\}<\/asn-button>/)
   assert.match(stack, /<asn-button @click="\$emit\('close'\)">\{\{ close \}\}<\/asn-button>/)
+})
+
+test('#2105 外觀檔的 upd-btn 規則不能套到共用按鈕，免得蓋掉主要級', () => {
+  for (const f of ['themes/shared/skin-common.css', 'themes/modern/modern.css', 'themes/line/line.css']) {
+    const s = read(f)
+    assert.ok(s.includes('.upd-btn:not(.asn-btn)'), `${f} 沒排除共用按鈕`)
+    assert.ok(!/\.upd-btn(?!:not\(\.asn-btn\))/.test(s), `${f} 還有會套到共用按鈕的 upd-btn 規則`)
+  }
 })
