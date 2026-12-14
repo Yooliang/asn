@@ -66,7 +66,7 @@ begin
   if v_signer is not null and v_old_pub is not null and v_old_pub <> p_sign_pub then
     v_res := public.asn_relay_send_notice(p_node, 'device_key',
       coalesce(nullif(v_me, ''), relay.device_label(p_node)) || '：換了裝置金鑰' || E'\n'
-        || '通常是重灌或重新安裝，更新過的設備會自動接受。不是你做的話，請檢查登入帳號的安全。',
+        || '通常是重灌或重新安裝。記住舊金鑰的電腦會先拒絕連線，請到那台設定頁「認得的電腦」按忘記再連一次。不是你做的話，請檢查登入帳號的安全。',
       30, interval '1 hour');
     if v_res ->> 'notify' = 'sent' then
       v_topics := coalesce(v_res -> 'bell_topics', '[]'::jsonb);
@@ -142,7 +142,8 @@ begin
   if exists (select 1 from relay.device_key_alerts where node = p_node and peer = p_peer and kind = p_kind and sent_at > now() - interval '1 day') then
     return jsonb_build_object('ok', true, 'notify', 'sent', 'bell_topics', '[]'::jsonb);
   end if;
-  select public.asn_device_key_trusted(p_node, k.node, k.sign_pub) into v_signed from relay.device_keys k where k.node = p_peer;
+  select public.asn_device_key_trusted(p_node, k.node, k.sign_pub) into v_signed from relay.device_keys k
+    where k.node = p_peer and left(encode(sha256(convert_to('asn-device-fp-v1' || E'\n' || k.sign_pub, 'UTF8')), 'hex'), 16) = left(p_fp, 16);
   if p_kind = 'first' then
     v_body := coalesce(nullif(v_me, ''), relay.device_label(p_node)) || '：「' || coalesce(nullif(v_peer, ''), relay.device_label(p_peer)) || '」第一次連到「' || coalesce(nullif(v_me, ''), relay.device_label(p_node)) || '」' || E'\n'
       || case when coalesce(v_signed, false)

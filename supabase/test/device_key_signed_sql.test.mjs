@@ -1,6 +1,7 @@
 import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 
 const DIR = new URL('../migrations/', import.meta.url)
@@ -14,7 +15,7 @@ const U1 = '11111111-1111-1111-1111-111111111111', U2 = '22222222-2222-2222-2222
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001', T2 = 'bbbbbbbb-0000-0000-0000-000000000002'
 const D = 'wrk9b2', Z = 'hom7a1', Q = 'qqq3c4'
 const A = 'a'.repeat(43), B = 'b'.repeat(43)
-const FP = '0123456789abcdef'
+const fpOf = pub => createHash('sha256').update(`asn-device-fp-v1\n${pub}`).digest('hex').slice(0, 16)
 
 closeAtEnd()
 
@@ -92,7 +93,25 @@ test('#4072 帶簽章換公鑰：接受、當下寄一封不含指紋的通知',
   const m = await mails(db)
   assert.equal(m.length, 1)
   assert.match(m[0], /^工作機：換了裝置金鑰/)
-  assert.doesNotMatch(m[0], /指紋|[0-9a-f]{16}/)
+  assert.doesNotMatch(m[0], /指紋|[0-9a-f]{16}|自動接受/)
+  assert.match(m[0], /認得的電腦」按忘記/)
+})
+
+test('#4072 沒登記平台的已簽章公鑰，之後沒簽章只補平台不掉簽章', { skip }, async () => {
+  const db = await boot()
+  await rpc(db, 'asn_relay_device_key_publish_signed', { p_node: D, p_sign_pub: A, p_platform: null, p_signed_user: U1 })
+  assert.equal((await unsigned(db, D, A)).ok, true)
+  assert.deepEqual((await db.query(`select platform, signed_by from relay.device_keys where node = '${D}'`)).rows[0], { platform: 'desktop', signed_by: U1 })
+})
+
+test('#4072 第一次連到：回報的指紋跟登記的公鑰對不上就照樣放指紋', { skip }, async () => {
+  const db = await boot()
+  await signed(db, D, A, U1)
+  await rpc(db, 'asn_relay_device_key_alert', { p_node: Z, p_peer: D, p_kind: 'first', p_fp: fpOf(B) })
+  const m = await mails(db)
+  assert.equal(m.length, 1)
+  assert.ok(m[0].includes(`指紋 ${fpOf(B)}`))
+  assert.doesNotMatch(m[0], /同一個帳號/)
 })
 
 test('#4072 帶不帶證明在讀的時候比：同主人、同一把公鑰才算', { skip }, async () => {
@@ -111,12 +130,12 @@ test('#4072 取公鑰帶 signed；第一次連到的通知對帶證明的對象�
   assert.deepEqual(await rpc(db, 'asn_device_key_get', { p_user: U1, p_node: D }), { sign_pub: A, signed: true })
   await unsigned(db, Z, B)
   assert.equal((await rpc(db, 'asn_device_key_get', { p_user: U1, p_node: Z })).signed, false)
-  await rpc(db, 'asn_relay_device_key_alert', { p_node: Z, p_peer: D, p_kind: 'first', p_fp: FP })
-  await rpc(db, 'asn_relay_device_key_alert', { p_node: D, p_peer: Z, p_kind: 'first', p_fp: FP })
+  await rpc(db, 'asn_relay_device_key_alert', { p_node: Z, p_peer: D, p_kind: 'first', p_fp: fpOf(A) })
+  await rpc(db, 'asn_relay_device_key_alert', { p_node: D, p_peer: Z, p_kind: 'first', p_fp: fpOf(B) })
   const m = await mails(db)
   assert.equal(m.length, 2)
   assert.doesNotMatch(m[0], /指紋/)
-  assert.match(m[1], /指紋 0123456789abcdef/)
+  assert.ok(m[1].includes(`指紋 ${fpOf(B)}`))
 })
 
 test('#4072 新函式只給 service_role', { skip }, async () => {
