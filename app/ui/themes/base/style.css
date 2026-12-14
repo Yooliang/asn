@@ -250,7 +250,6 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .msg.l-cont .m-av{visibility:hidden}
 .msg.l-cont .m-body.tone-them{border-top-left-radius:10px}
 .msg.l-cont .m-body.tone-me{border-top-right-radius:10px}
-/* ---- 訊息內文的 Markdown（lib/chat/markdown.mjs；issue #169）---- */
 .msg .m-body.md-on{white-space:normal;min-width:0}
 .m-body.md-on>:first-child{margin-top:0}.m-body.md-on>:last-child{margin-bottom:0}
 .m-body.md-on p{margin:.4em 0}
