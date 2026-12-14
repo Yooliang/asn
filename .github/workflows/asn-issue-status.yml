@@ -1,8 +1,7 @@
 name: ASN 單的狀態自動換
 
 on:
-  pull_request_target:
-    types: [closed]
+  push:
     branches: [main]
   issues:
     types: [labeled, closed]
@@ -13,11 +12,11 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: asn-issue-status-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: asn-issue-status-${{ github.event.issue.number || github.sha }}
 
 jobs:
   merged:
-    if: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.merged == true }}
+    if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -27,12 +26,9 @@ jobs:
       - name: 合併後把對應的單掛上等驗收
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT: merged
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-          PR_SHA: ${{ github.event.pull_request.merge_commit_sha }}
-          PR_MILESTONE: ${{ github.event.pull_request.milestone.title }}
+          EVENT: pushed
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
         run: node .github/scripts/issue-status.mjs
 
   fix-labeled:

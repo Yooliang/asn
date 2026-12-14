@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { LABEL_FIX, LABEL_VERIFY, applyPlan, ghTool, issuesFromPr, listUnmarked, runGh, mergedComment, planClosed, planFixLabeled, planMerged, runEvent } from '../../../.github/scripts/issue-status.mjs'
+import { LABEL_FIX, LABEL_VERIFY, applyPlan, ghTool, issuesFromPr, isPack, listUnmarked, packMembers, runGh, mergedComment, planClosed, planFixLabeled, planMerged, runEvent } from '../../../.github/scripts/issue-status.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
@@ -15,6 +15,7 @@ const fakeTool = issues => {
     add: (n, names) => calls.push(['add', n, ...names]),
     remove: (n, names) => calls.push(['remove', n, ...names]),
     comment: (n, body) => calls.push(['comment', n, body]),
+    pushedPrs: () => [],
   }
 }
 const open = (labels = []) => ({ state: 'open', labels: labels.map(name => ({ name })) })
@@ -55,7 +56,8 @@ test('#4017 改掛待修：拿掉等驗收，沒有就不動；關單：兩個�
 
 test('#4017 整段走一次：合併事件只動說明裡對應的單，留言寫哪張 PR、哪個提交', () => {
   const tool = fakeTool({ 2497: open(), 2498: open([LABEL_FIX]), 3994: { state: 'closed', labels: [] } })
-  const done = runEvent({ EVENT: 'merged', PR_NUMBER: '4003', PR_TITLE: real['4003'].title, PR_BODY: real['4003'].body, PR_SHA: 'abcdef0123456789', PR_MILESTONE: '0.3' }, tool)
+  tool.pushedPrs = () => [{ number: 4003, title: real['4003'].title, body: real['4003'].body, merge_commit_sha: 'abcdef0123456789', milestone: { title: '0.3' } }]
+  const done = runEvent({ EVENT: 'pushed', BEFORE: 'b', AFTER: 'a' }, tool)
   assert.deepEqual(done, [2497, 2498])
   assert.deepEqual(tool.calls.filter(c => c[0] === 'add').map(c => c[1]), [2497, 2498])
   assert.deepEqual(tool.calls.find(c => c[0] === 'remove'), ['remove', 2498, LABEL_FIX])
@@ -69,7 +71,8 @@ test('#4017 整段走一次：合併事件只動說明裡對應的單，留言�
 
 test('#4017 PR 自己的號不處理；事件不認得就什麼都不做', () => {
   const tool = fakeTool({ 7: open() })
-  assert.deepEqual(runEvent({ EVENT: 'merged', PR_NUMBER: '7', PR_TITLE: 'x（#7）', PR_BODY: '' }, tool), [])
+  tool.pushedPrs = () => [{ number: 7, title: 'x（#7）', body: '' }]
+  assert.deepEqual(runEvent({ EVENT: 'pushed', BEFORE: 'b', AFTER: 'a' }, tool), [])
   assert.deepEqual(runEvent({ EVENT: 'other' }, tool), [])
   assert.deepEqual(tool.calls, [])
 })
@@ -88,19 +91,19 @@ test('#4017 留言用白話：沒有里程碑就不寫那一段', () => {
   assert.doesNotMatch(mergedComment({ pr: 1, sha: 'abcdef0123' }), /里程碑/)
 })
 
-test('#4017 workflow：只在合併、掛上待修、關單時跑；不拿 PR 的程式、不把 PR 的字放進命令列、權限最小', () => {
+test('#4017 workflow：推送到主線、掛上待修、關單時跑；不用 pull_request_target、不拿 PR 的程式、不把 PR 的字放進命令列、權限最小', () => {
   const y = read('.github/workflows/asn-issue-status.yml')
-  assert.match(y, /pull_request_target:\n {4}types: \[closed\]\n {4}branches: \[main\]/)
+  assert.match(y, /push:\n {4}branches: \[main\]/)
   assert.match(y, /issues:\n {4}types: \[labeled, closed\]/)
-  assert.match(y, /github\.event\.pull_request\.merged == true/)
+  assert.doesNotMatch(y, /pull_request_target|pull_request:/)
+  assert.match(y, /if: \$\{\{ github\.event_name == 'push' \}\}/)
+  assert.match(y, /BEFORE: \$\{\{ github\.event\.before \}\}\n {10}AFTER: \$\{\{ github\.sha \}\}/)
   assert.match(y, /github\.event\.label\.name\s+==\s+'狀態-待修'/)
   assert.match(y, /permissions:\n {2}contents: read\n {2}issues: write\n {2}pull-requests: read/)
   assert.equal((y.match(/ref: \$\{\{ github\.event\.repository\.default_branch \}\}/g) ?? []).length, 3, '三個工作都只拿預設分支的程式')
   assert.doesNotMatch(y, /pull_request\.head/)
   for (const line of y.split('\n').filter(l => /^\s+run:/.test(l))) assert.doesNotMatch(line, /\$\{\{/, '命令列不插值')
   assert.doesNotMatch(y, /secrets\./)
-  assert.match(y, /PR_TITLE: \$\{\{ github\.event\.pull_request\.title \}\}/)
-  assert.match(y, /PR_BODY: \$\{\{ github\.event\.pull_request\.body \}\}/)
 })
 
 const httpError = (code, text) => Object.assign(new Error(`gh: ${text} (HTTP ${code})`), { stderr: `gh: ${text} (HTTP ${code})` })
@@ -119,7 +122,8 @@ test('#4017 一張單失敗：其他單照常處理，原文記進紀錄，最�
   const real = tool.issue
   tool.issue = n => { if (n === 2) throw httpError(403, 'API rate limit exceeded'); return real(n) }
   const logs = []
-  assert.throws(() => runEvent({ EVENT: 'merged', PR_NUMBER: '9', PR_TITLE: 'x', PR_BODY: '對應 #2、#3。' }, tool, t => logs.push(t)), /#2/)
+  tool.pushedPrs = () => [{ number: 9, title: 'x', body: '對應 #2、#3。' }]
+  assert.throws(() => runEvent({ EVENT: 'pushed', BEFORE: 'b', AFTER: 'a' }, tool, t => logs.push(t)), /#2/)
   assert.deepEqual(tool.calls.filter(c => c[0] === 'add').map(c => c[1]), [3])
   assert.match(logs.join('\n'), /#2 沒處理成：.*rate limit/)
 })
@@ -155,4 +159,51 @@ test('#4017 B 列清單的指令不改任何東西：腳本的 list 模式只印
 test('#4017 B 真倉庫的回應會超過 1 MiB：預設的 gh 呼叫不能因為緩衝不夠而失敗', () => {
   const out = runGh(['-e', 'process.stdout.write("x".repeat(3 * 1024 * 1024))'], undefined, process.execPath)
   assert.equal(out.length, 3 * 1024 * 1024)
+})
+
+const compareText = (shas, total = shas.length) => JSON.stringify({ total_commits: total, commits: shas.map(sha => ({ sha })) })
+const prRow = (number, extra = {}) => ({ number, title: `t${number}`, body: '', merged_at: '2026-12-14T00:00:00Z', base: { ref: 'main' }, ...extra })
+
+test('#4017 推送：範圍內每個提交都查它屬於哪張 PR，只留已合併、目標是主線的，同一張只算一次，按號碼排', () => {
+  const asked = []
+  const answers = { 'repos/o/r/compare/b...a?per_page=100&page=1': compareText(['c1', 'c2', 'c3']), 'repos/o/r/commits/c1/pulls?per_page=100': JSON.stringify([prRow(20), prRow(21, { merged_at: null })]), 'repos/o/r/commits/c2/pulls?per_page=100': JSON.stringify([prRow(20), prRow(5), prRow(30, { base: { ref: 'dev' } })]), 'repos/o/r/commits/c3/pulls?per_page=100': '[]' }
+  const run = args => { asked.push(args[1]); return answers[args[1]] ?? assert.fail(`沒預期的呼叫 ${args[1]}`) }
+  assert.deepEqual(ghTool('o/r', run).pushedPrs('b', 'a').map(p => p.number), [5, 20])
+  assert.equal(asked.length, 4)
+})
+
+test('#4017 推送：新分支第一次（前一個提交全零）只看那一個提交；提交太多讀不完就丟錯，不當成沒單', () => {
+  const run = args => (args[1].includes('/compare/') ? assert.fail('不該比較') : JSON.stringify([prRow(8)]))
+  assert.deepEqual(ghTool('o/r', run).pushedPrs('0000000000000000000000000000000000000000', 'a').map(p => p.number), [8])
+  const short = args => (args[1].includes('/compare/') ? compareText(['c1'], 300) : '[]')
+  assert.throws(() => ghTool('o/r', short).pushedPrs('b', 'a'), /只讀到 \d+ 個/)
+})
+
+test('#4017 推送：同一張 PR 已經掛過等驗收就不再留言；合併包一次進多張各自處理', () => {
+  assert.equal(planMerged(open([LABEL_VERIFY])), null)
+  assert.deepEqual(planMerged(open([LABEL_VERIFY, LABEL_FIX])).remove, [LABEL_FIX])
+  const tool = fakeTool({ 2: open(), 3: open([LABEL_VERIFY]), 4: open() })
+  tool.pushedPrs = () => [{ number: 10, title: 'a（#2）', body: '' }, { number: 11, title: 'b（#3）', body: '' }, { number: 12, title: 'c', body: '對應 #4。' }]
+  assert.deepEqual(runEvent({ EVENT: 'pushed', BEFORE: 'b', AFTER: 'a' }, tool), [2, 4])
+})
+
+test('#4017 合併包：不看包自己，展開說明裡每一行「- #N（」的原張 PR，用原張的標題與說明認單；展開不到（404）的略過', () => {
+  const body = '## 說明\n- #3992（`f962`）啟動設定（＃3981）\n- #4034（`8b96`）窄版（＃3284）\n- #9999（`0000`）不存在\n\nCloses #3981'
+  assert.equal(isPack({ title: '合併包 auto-20261214-124611： #3992 #4034' }), true)
+  assert.equal(isPack({ title: '正常的修正（#12）' }), false)
+  assert.deepEqual(packMembers({ body }), [3992, 4034, 9999])
+  const answers = {
+    'repos/o/r/compare/b...a?per_page=100&page=1': compareText(['c1']),
+    'repos/o/r/commits/c1/pulls?per_page=100': JSON.stringify([prRow(4060, { title: '合併包 auto-20261214-124611： #3992 #4034', body })]),
+    'repos/o/r/pulls/3992': JSON.stringify(prRow(3992, { title: '啟動設定（#3981）' })),
+    'repos/o/r/pulls/4034': JSON.stringify(prRow(4034, { title: '窄版（#3284）', merged_at: null })),
+  }
+  const run = args => { if (args[1] === 'repos/o/r/pulls/9999') throw httpError(404, 'Not Found'); return answers[args[1]] ?? assert.fail(`沒預期的呼叫 ${args[1]}`) }
+  assert.deepEqual(ghTool('o/r', run).pushedPrs('b', 'a').map(p => p.number), [3992])
+})
+
+test('#4017 合併包整段走一次：包裡原張 PR 的單掛等驗收，包自己的號與提示字不被當成單', () => {
+  const tool = fakeTool({ 3981: open(), 3284: open() })
+  tool.pushedPrs = () => [{ number: 3992, title: '啟動設定（#3981）', body: '', merge_commit_sha: 'f962f275aa' }, { number: 4034, title: '窄版', body: '## 說明\n對應 #3284。', merge_commit_sha: '8b96d33eaa' }]
+  assert.deepEqual(runEvent({ EVENT: 'pushed', BEFORE: 'b', AFTER: 'a' }, tool), [3981, 3284])
 })
