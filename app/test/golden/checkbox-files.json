@@ -4,10 +4,8 @@
   "ui/lib/launch/connect-tools.mjs": 2,
   "ui/lib/partner/partner-ops-ui.mjs": 1,
   "ui/lib/rooms/group-sheet.mjs": 1,
-  "ui/lib/settings/settings-panel.mjs": 2,
   "ui/pages/m/m.html": 1,
   "ui/parts/device-desk.mjs": 2,
-  "ui/parts/notify-panel.mjs": 3,
-  "ui/parts/other-account-auto.mjs": 2
+  "ui/parts/notify-panel.mjs": 3
  }
 }
