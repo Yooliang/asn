@@ -72,12 +72,10 @@ export async function submitPartnerDlg() {
       const request = localLaunchRequest(dlgAuto.value, { name: partnerDlg.name, cwd: partnerDlg.cwd, display, firstMessage: partnerDlg.firstMessage, foregroundOnly, model: launchModelPick.value, viaPi })
       showPartnerProgress(launchProgressView(null, false))
       const opened = await launchSetupApi.partnerLaunchLocal(request)
-      // 內建終端開不起來、改用一般視窗：後端只在 ASN 這次執行的第一次帶 note，這裡照實顯示
       if (opened?.existing) {
         existingHit = true
-        // 同名夥伴已在跑：後端沒有另開，只把原本那個切到前景；不會多出新的夥伴，所以拿掉啟動中列
         launchPending.value = launchPending.value.filter(p => p.id !== pend.id)
-        showLaunchNotice(existingPartnerNoticeText(partnerDlg.name, opened.reason, opened.initial_dropped, opened.model_note))
+        showLaunchNotice(existingPartnerNoticeText(partnerDlg.name, opened.reason, opened.initial_dropped, opened.model_note, opened.hint))
       } else if (opened?.note || opened?.model_note) {
         noticed = true
         showLaunchNotice(opened.note ? modelNotAppliedNoticeText(partnerDlg.name, opened.model_note, { title: '已改用一般視窗', body: opened.note }) : modelNotAppliedNoticeText(partnerDlg.name, opened.model_note))
