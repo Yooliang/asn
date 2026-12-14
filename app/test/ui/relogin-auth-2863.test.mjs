@@ -11,7 +11,7 @@ import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { DEFAULT_IMPLS, TRANSPORT_METHODS, missingMethods, transportsFor } from '../../ui/shells/transports.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
-import { makeAccountAuthApi, desktopAccountAuthApi } from '../../ui/lib/core/tauri.mjs'
+import { makeAccountAuthApi, makeDesktopAccountAuthApi, desktopAccountAuthApi } from '../../ui/lib/core/tauri.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { URL_OK, SID, mark, row, rig, ready, toOpen } from '../helpers/relogin-rig.mjs'
 
@@ -364,7 +364,7 @@ test('authorizeAction：有能力才給無視窗那條；舊的沒能力只在�
 const calls = []
 const fakeInvoke = async (cmd, args) => { calls.push([cmd, args]); return cmd === 'setup_node_state' ? { trusted: true, paired: false } : null }
 
-test('傳輸 accountAuth：手機送七支指令，電腦那份回 unsupported 而且什麼都不送', async () => {
+test('#3166 傳輸 accountAuth：電腦與手機的裝置授權走同一組指令；電腦版沒有「請本人操作」那條舊路', async () => {
   assert.ok(TRANSPORT_METHODS.accountAuth.includes('supported') && TRANSPORT_METHODS.accountAuth.length === 11)
   assert.deepEqual(missingMethods(DEFAULT_IMPLS.desktop), [])
   assert.deepEqual(missingMethods(DEFAULT_IMPLS.phone), [])
@@ -372,15 +372,23 @@ test('傳輸 accountAuth：手機送七支指令，電腦那份回 unsupported �
   const phone = transportsFor(capsAndroid).accountAuth
   const desk = transportsFor(capsDesktop).accountAuth
   assert.equal(phone.supported(), true)
-  assert.equal(desk.supported(), false)
-  for (const m of TRANSPORT_METHODS.accountAuth.filter(n => n !== 'supported')) await assert.rejects(() => desk[m]('x', 'y'), /unsupported/, m)
-  const api = makeAccountAuthApi(fakeInvoke)
-  await api.nodeState('H'); await api.nodeKey('H', '工作機'); await api.pairClear('H'); await api.deviceRequest('H', '7QK2'); await api.deviceRequest('H'); await api.deviceFetch('r1'); await api.deviceCancel('r1')
-  assert.deepEqual(calls, [
+  assert.equal(desk.supported(), true)
+  assert.deepEqual([phone.legacy, desk.legacy], [undefined, false])
+  await assert.rejects(() => desk.remoteRequest('x'), /unsupported/)
+  const sentBy = async api => {
+    calls.length = 0
+    await api.nodeState('H'); await api.nodeKey('H', '工作機'); await api.pairClear('H'); await api.deviceRequest('H', '7QK2'); await api.deviceRequest('H'); await api.deviceFetch('r1'); await api.deviceCancel('r1'); await api.remoteStatus()
+    await api.secretPending(); await api.secretReply('s1', 'code')
+    return [...calls]
+  }
+  const expected = [
     ['setup_node_state', { node: 'H' }], ['setup_node_key_fetch', { node: 'H', label: '工作機' }], ['setup_node_pair_clear', { node: 'H' }],
     ['setup_device_request', { node: 'H', vendor: 'claude', pairCode: '7QK2' }], ['setup_device_request', { node: 'H', vendor: 'claude', pairCode: null }],
-    ['setup_device_fetch', { rid: 'r1' }], ['setup_device_cancel', { rid: 'r1' }],
-  ])
+    ['setup_device_fetch', { rid: 'r1' }], ['setup_device_cancel', { rid: 'r1' }], ['setup_remote_status', undefined],
+    ['secret_req_pending', undefined], ['secret_req_reply', { id: 's1', secret: 'code' }],
+  ]
+  assert.deepEqual(await sentBy(makeAccountAuthApi(fakeInvoke)), expected)
+  assert.deepEqual(await sentBy(makeDesktopAccountAuthApi(fakeInvoke)), expected)
   assert.equal(Object.isFrozen(desktopAccountAuthApi), true)
 })
 
@@ -390,24 +398,33 @@ const slotsFor = (api, onAuthorize) => ({
 })
 const openAuth = async m => m.trigger(m.find('.dv-auth-tab'), 'click')
 
-test('電腦殼：按鈕灰掉、旁邊寫「請改用手機授權」，按了什麼請求都不送', async () => {
+test('#3166 電腦殼：那台支援裝置授權時，兩個入口都能按，按下去交給抽屜', async () => {
   const desk = transportsFor(capsDesktop).accountAuth
-  const spy = Object.fromEntries(Object.keys(desk).map(k => [k, (...a) => { sent.push([k, ...a]); return desk[k](...a) }]))
-  const sent = []
   const emitted = []
-  const m = mountComponent(AsnDeviceDetail, { dev: dev(lost, { caps: CAPS }) }, { slots: slotsFor(spy, p => emitted.push(p)) })
+  const m = mountComponent(AsnDeviceDetail, { dev: dev(lost, { caps: CAPS }) }, { slots: slotsFor(desk, p => emitted.push(p)) })
   try {
     await openAuth(m)
     const entries = m.findAll('.dv-auth-entry')
-    assert.equal(entries.length, 2, '新增入口一個、失效的帳號列一個')
+    assert.deepEqual(entries.map(e => e.querySelector('button').disabled), [false, false])
+    for (const e of entries) await m.trigger(e.querySelector('button'), 'click')
+    assert.deepEqual(emitted.map(p => [p.account, p.route]).sort(), [['', 'device'], ['a@x.test', 'device']])
+  } finally { m.unmount() }
+})
+
+test('#3166 電腦殼：那台沒有裝置授權能力時，舊路只能從手機走，按鈕灰掉、按了不交出去', async () => {
+  const desk = transportsFor(capsDesktop).accountAuth
+  const emitted = []
+  const m = mountComponent(AsnDeviceDetail, { dev: dev(lost) }, { slots: slotsFor(desk, p => emitted.push(p)) })
+  try {
+    await openAuth(m)
+    const entries = m.findAll('.dv-auth-entry')
+    assert.deepEqual(entries.map(e => e.querySelector('button').disabled), [true, true])
+    const row = entries.find(e => e.dataset.kind === 'row')
+    assert.ok(row.textContent.includes(ENTRY_TEXT.desktop))
     for (const e of entries) {
-      assert.ok(e.querySelector('button').disabled, '按鈕灰掉')
-      assert.ok(e.textContent.includes(ENTRY_TEXT.desktop))
-      await m.trigger(e.querySelector('button'), 'click')
       e.querySelector('button').removeAttribute('disabled')
       await m.trigger(e.querySelector('button'), 'click')
     }
-    assert.deepEqual(sent.filter(c => c[0] !== 'supported'), [], '灰掉的按鈕沒有送任何請求，連強行按下去也不送')
     assert.deepEqual(emitted, [])
   } finally { m.unmount() }
 })
@@ -426,7 +443,7 @@ test('手機殼：兩個插槽各放一個入口；按下去才交給外殼打�
   } finally { m.unmount() }
 })
 
-test('外殼接線：手機殼與電腦殼都在兩個插槽放同一個入口元件，手機殼交給抽屜、電腦殼交給電腦那份傳輸', () => {
+test('外殼接線：手機殼與電腦殼都在兩個插槽放同一個入口元件；電腦的寬窄兩版都交給同一個抽屜', () => {
   const mhtml = ui('pages/m/m.html')
   const panel = ui('lib/settings/settings-panel.mjs')
   for (const src of [mhtml, panel]) {
@@ -434,7 +451,11 @@ test('外殼接線：手機殼與電腦殼都在兩個插槽放同一個入口�
     assert.match(src, /<template #auth-row="\{ dev, account \}"><asn-auth-entry kind="row" :dev="dev" :account="account"/)
   }
   assert.match(panel, /:api="accountAuth"/)
-  assert.match(ui('pages/list/list.html'), /:account-auth="accountAuthApi"/)
+  const listHtml = ui('pages/list/list.html')
+  assert.equal(listHtml.split(':account-auth="narrowAccountAuth"').length - 1, 2)
+  assert.doesNotMatch(listHtml, /:account-auth="accountAuthApi"/)
+  assert.match(ui('pages/list/list.js'), /drawerEnabled: \(\) => accountAuthApi\?\.supported\?\.\(\) === true/)
+  assert.match(ui('pages/list/list.js'), /verifyApi: isPhone \? knownPeers : makeDeskPeerVerify\(\)/)
   assert.match(ui('pages/list/ops-transport.mjs'), /accountAuth: accountAuthApi/)
   const sw = ui('pages/m/use-account-switch.mjs')
   assert.match(sw, /authApi: accountAuth, verifyApi: knownPeers/)

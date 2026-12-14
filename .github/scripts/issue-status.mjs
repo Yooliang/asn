@@ -42,6 +42,8 @@ export const packMembers = pr => [...String(pr?.body ?? '').matchAll(/^- #(\d+)[
 
 const missing = e => /HTTP 404|Not Found/i.test(`${e?.stderr ?? ''}${e?.message ?? ''}`)
 
+const MERGED_PAGES = 30
+
 export const runGh = (args, input, bin = 'gh') => execFileSync(bin, args, { encoding: 'utf8', input, maxBuffer: 256 * 1024 * 1024 })
 
 export function ghTool(repo, run = runGh) {
@@ -82,12 +84,12 @@ export function ghTool(repo, run = runGh) {
     },
     mergedPrs: since => {
       const out = []
-      for (let page = 1; page <= 30; page++) {
+      for (let page = 1; page <= MERGED_PAGES; page++) {
         const rows = JSON.parse(run(['api', `repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`]))
         out.push(...rows.filter(p => p.merged_at && p.merged_at >= since))
-        if (rows.length < 100 || rows.every(p => p.updated_at < since)) break
+        if (rows.length < 100 || rows.every(p => p.updated_at < since)) return out
       }
-      return out
+      throw new Error(`翻滿 ${MERGED_PAGES} 頁（${MERGED_PAGES * 100} 張）還沒到起算日 ${since}，清單不完整；把起算日往後改再跑`)
     },
   }
 }

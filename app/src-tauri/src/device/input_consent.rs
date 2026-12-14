@@ -1,11 +1,3 @@
-//! 別台要在這台打字：紅條上的「誰」（名字＋指紋）與「允許替這台登入」的確認框。
-//!
-//! 遠端打字不再跳確認框，也沒有另外的打字開關：連得過去就能打字。
-//! 握手的驗章、公鑰比對（TOFU）、金鑰變了的處理都照舊（見 view_stream.rs 的 accept_request）。
-//!
-//! - 這裡只剩兩樣：紅條與連線紀錄用的「誰」（[`who_of`]、[`bar_label`]），和設定頁勾「允許這支手機替這台登入」之前的確認框（[`ask_login_ok`]）。
-//! - 「誰」的組法不掛 gui（無視窗版的紀錄用同一份，#2863）；確認框只有視窗版。
-//! - **框與紅條上的名字用後台現在給的設備名，並接上本機算出的指紋：** 名字不可信，像指紋的當沒有名字（寫辨認線索，見 [`crate::device_id::unnamed_clue`]），讓本人用指紋核對。
 use crate::device_id::{fingerprint, fp_grouped, KnownPeers, Tofu};
 #[cfg(feature = "gui")]
 use tauri::AppHandle;
@@ -97,9 +89,24 @@ fn allowed(r: &tauri_plugin_dialog::MessageDialogResult) -> bool {
 }
 
 #[cfg(feature = "gui")]
-/// 勾「允許替這台登入」前問本人。允許回 true；不要、取消、關掉、逾時都回 false。
-/// 同一時間只開一個框：已經有框開著就直接回 false
+pub fn known_ok_text(device: &str, node: &str, sign_pub: &str) -> String {
+    let name = clean(device, NAME_MAX);
+    let name = if name.is_empty() { format!("「{}」", crate::device_id::unnamed_clue(node, false)) } else { format!("「{name}」") };
+    format!("{name}（指紋 {}）\n\n記住以後，這台電腦可以向它發起授權。\n\n請先確認指紋和那台自己顯示的一樣，而且是你自己的電腦。要允許嗎？", fp_grouped(sign_pub))
+}
+
+#[cfg(feature = "gui")]
 pub async fn ask_login_ok(app: &AppHandle, device: &str, node: &str, sign_pub: &str) -> bool {
+    ask_allow(app, "ASN：允許手機替這台登入", login_ok_text(device, node, sign_pub)).await
+}
+
+#[cfg(feature = "gui")]
+pub async fn ask_known_ok(app: &AppHandle, device: &str, node: &str, sign_pub: &str) -> bool {
+    ask_allow(app, "ASN：記住這台電腦", known_ok_text(device, node, sign_pub)).await
+}
+
+#[cfg(feature = "gui")]
+async fn ask_allow(app: &AppHandle, title: &str, text: String) -> bool {
     use std::sync::atomic::{AtomicBool, Ordering};
     use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
     static ASKING: AtomicBool = AtomicBool::new(false);
@@ -115,8 +122,8 @@ pub async fn ask_login_ok(app: &AppHandle, device: &str, node: &str, sign_pub: &
     let _done = Done;
     let (tx, rx) = tokio::sync::oneshot::channel::<bool>();
     app.dialog()
-        .message(login_ok_text(device, node, sign_pub))
-        .title("ASN：允許手機替這台登入")
+        .message(text)
+        .title(title)
         .kind(MessageDialogKind::Warning)
         .buttons(buttons("先不要"))
         .show_with_result(move |r| {

@@ -8,7 +8,7 @@ export const claudeStateOf = dev => [...(dev?.vendors ?? []), ...(dev?.missing ?
 
 export const authRouteOf = dev => (hasLoginPhone(dev?.caps) ? 'device' : 'legacy')
 
-export function authEntryOf(dev, { supported = true, account = null } = {}) {
+export function authEntryOf(dev, { supported = true, legacy = true, account = null } = {}) {
   if (!dev || dev.self === true || dev.phone === true || dev.cloud === true) return HIDDEN
   const state = claudeStateOf(dev)
   const row = account !== null
@@ -24,6 +24,6 @@ export function authEntryOf(dev, { supported = true, account = null } = {}) {
   if (!online) return grey(ENTRY_TEXT.offline)
   if (state === STATE.NOT_INSTALLED) return grey(ENTRY_TEXT.notInstalled)
   if (caps) return { show: true, enabled: true, reason: '', route: 'device', label }
-  if (failed) return { show: true, enabled: true, reason: '', route: 'legacy', label }
+  if (failed) return legacy ? { show: true, enabled: true, reason: '', route: 'legacy', label } : grey(ENTRY_TEXT.desktop)
   return grey(ENTRY_TEXT.noCaps)
 }
