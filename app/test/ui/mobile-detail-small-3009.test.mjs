@@ -92,7 +92,7 @@ test('#3009 「確認指紋」失敗的句子緊接著指紋列，不隔著引�
 
 test('#3009 清單讀不到的狀態只由讀清單改：成功清掉、失敗記下', () => {
   const js = jsSource('ui/pages/m/m.js')
-  assert.match(js, /kp\.list = await knownPeers\.list\(\); kp\.loaded = true; kp\.error = kp\.listError = '' \}/)
+  assert.match(js, /kp\.list = await knownPeers\.list\(keepForgotten\); kp\.loaded = true; kp\.error = kp\.listError = '' \}/)
   assert.match(js, /kp\.error = kp\.listError = knownErrorText\(e\)/)
   assert.equal(js.match(/listError =/g).length, 2)
 })

@@ -1,0 +1,1 @@
+{"reason":"#4111 「遠端控制（Remote Control，/rc）」勾選框從啟動設定搬到進階設定 Claude 這台電腦：啟動設定頁底部少了勾選框與說明，頁面變短。","scenarios":["list-set-launch-aero","list-set-launch-modern","list-set-launch-line","list-set-narrow-launch-aero","list-set-narrow-launch-modern","list-set-narrow-launch-line"]}
