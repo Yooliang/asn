@@ -131,7 +131,6 @@
 :root[data-skin="line"] .m-chat.is-room .compose-main .mc-dict,:root[data-skin="line"] .m-chat .compose-row.is-term .mc-dict{display:none}
 :root[data-skin="line"] .compose-main .composer .composer-send{order:6;display:block;flex:none;align-self:flex-end;box-sizing:border-box;width:40px;height:40px;min-width:40px;min-height:40px;padding:0;border:0;border-radius:50%;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M6 11l6-6 6 6'/%3E%3C/svg%3E") center/18px 18px no-repeat var(--accent);color:transparent;font-size:0;line-height:0;overflow:hidden;box-shadow:none}
 :root[data-skin="line"] .compose-main .composer:has(textarea:placeholder-shown) .composer-send{display:none}
-/* 上方那排工具（表情、通話、震動、照片、檔案、截圖、錄音、對話／終端切換）：平常收起來，按「＋」才在膠囊上方展開成帶文字的小選單；按鈕與 handler 原封不動 */
 :root[data-skin="line"] .compose-main > .toolbar{display:none}
 :root[data-skin="line"] .compose-main > .toolbar .tool:hover:not(:disabled){background:var(--ls-hover)}
 :root[data-skin="line"] .compose-main > .toolbar .tool.dict,:root[data-skin="line"] .compose-main > .toolbar:not(.mc-has-dict) .tool.mic{display:none}
@@ -401,12 +400,9 @@
 :root[data-skin="line"] .m-chat .compose-main .mc-dict{width:40px;min-width:40px}
 :root[data-skin="line"] .m-chat .compose-main .mc-dict.rec{background:transparent;color:#e0352b}
 :root[data-skin="line"] .m-chat .compose-main .mc-dict.busy{opacity:1;background:transparent;color:#f3a29b}
-/* 準備中（等麥克風權限）：淡紅，按下去馬上有反應；開始聽才變正紅（#1541 審查） */
-/* 7. 綠色送出鈕在最右邊、麥克風在它左邊；沒打字時送出鈕不出現，最右邊就是麥克風 */
 :root[data-skin="line"] .m-chat .compose-main .mc-dict{order:6}
 :root[data-skin="line"] .m-chat .compose-main .composer .composer-send{order:7}
 :root[data-skin="line"] .m-dv-row.sel{background:var(--ls-soft);box-shadow:inset 3px 0 0 var(--accent)}
-/* 手機設備頁選中的那一列（#1539） */
 :root[data-skin="line"] .pin-dot{right:-2px;bottom:-2px;width:18px;height:18px;padding:2px;border:2px solid var(--panel);box-shadow:none}
 :root[data-skin="line"] .avb.xl .pin-dot{right:4px;bottom:4px;width:26px;height:26px;padding:5px;border-width:3px}
 

@@ -115,7 +115,6 @@
 :root[data-skin="modern"] .shell.merged:not(.only-chat) .compose-main{flex-wrap:wrap}
 :root[data-skin="modern"] .shell.merged:not(.only-chat) .compose-main .composer textarea{flex:1 1 72px;min-width:72px}
 :root[data-skin="modern"] .shell.merged:not(.only-chat) .compose-main .composer .composer-send{margin-left:auto}
-/* 左「＋」、右語音輸入：40px 圓鈕 */
 :root[data-skin="modern"] .compose-main .mc-plus,:root[data-skin="modern"] .compose-main .mc-dict{display:grid;place-items:center;flex:none;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:transparent;color:#6b706c;cursor:pointer;font:inherit}
 :root[data-skin="modern"] .compose-main .mc-plus{order:1}
 :root[data-skin="modern"] .compose-main .mc-dict{order:3;grid-auto-flow:column;gap:4px;width:auto;min-width:40px}
@@ -126,7 +125,6 @@
 :root[data-skin="modern"] .compose-main .mc-plus:focus-visible,:root[data-skin="modern"] .compose-main .mc-dict:focus-visible,:root[data-skin="modern"] .compose-main .composer .composer-send:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 :root[data-skin="modern"] .m-chat.is-room .compose-main .mc-dict,:root[data-skin="modern"] .m-chat .compose-row.is-term .mc-dict{display:none}
 :root[data-skin="modern"] .compose-main .composer .composer-send{order:4;display:block;flex:none;align-self:flex-end;box-sizing:border-box;width:40px;height:40px;min-width:40px;min-height:40px;padding:0;border:0;border-radius:50%;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M6 11l6-6 6 6'/%3E%3C/svg%3E") center/18px 18px no-repeat var(--accent);color:transparent;font-size:0;line-height:0;overflow:hidden;box-shadow:none}
-/* 上方那排工具（表情、通話、震動、照片、檔案、截圖、錄音、對話／終端切換）：平常收起來，按「＋」才在膠囊上方展開成帶文字的小選單；按鈕與 handler 原封不動 */
 :root[data-skin="modern"] .compose-main > .toolbar{display:none}
 :root[data-skin="modern"] .compose-main > .toolbar .tool:hover:not(:disabled){background:var(--modern-hover)}
 :root[data-skin="modern"] .compose-main > .toolbar .tool.dict,:root[data-skin="modern"] .compose-main > .toolbar:not(.mc-has-dict) .tool.mic{display:none}

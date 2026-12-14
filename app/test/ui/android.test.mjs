@@ -400,7 +400,7 @@ test('手機看電腦終端：五個指令手機也有（#1378 起手機也能�
   assert.match(input, /crate::view_d_input::send\(inputs\.inner\(\)/)
   assert.ok(input.indexOf('Want::Watching') < input.indexOf('view_d_input::send('), '先看畫面還在，再送')
   assert.match(lib, /#\[cfg\(all\(not\(desktop\), feature = "gui"\)\)\]\n\s*let builder = builder\.manage\(Arc::new\(view_remote::RemoteViews::default\(\)\)\)\.manage\(Arc::new\(view_d_input::RemoteInputs::default\(\)\)\)/, '手機登記開著的打字')
-  const noKnown = rs.replace(/pub (?:async )?fn android_known_(list|challenge|answer|token|confirm|forget|rename|scan_confirm)[\s\S]*?\n\}\n/g, '')
+  const noKnown = rs.replace(/pub (?:async )?fn android_known_(list|challenge|answer|token|confirm|forget|restore|rename|scan_confirm)[\s\S]*?\n\}\n/g, '')
   assert.doesNotMatch(noKnown, /device_id::/, 'android.rs 只有認得的電腦三個命令碰 device_id，不碰設備金鑰')
   const start = rs.split('pub async fn term_view_remote_start')[1].split('\n}\n')[0]
   assert.match(start, /parse_scope\(scope\.as_deref\(\)\)\?/, '手機的 start 先檢查範圍')

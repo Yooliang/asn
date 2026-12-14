@@ -161,7 +161,7 @@ export const resultToastProbeSource = mode => `(async () => {
   ${CATCH_END_JS}`
 
 const deskBar = (name, mode) => ({ name, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, bar: 'claude' }, ready: '#app.win .actionbar', probe: { resultToast: mode }, shot: `${name}.png` })
-const deskTerm = (name, mode, width, tabs) => ({ name, page: 'pages/list/list.html', width, height: 640, state: { signedIn: true, dterm: true, ...(tabs ? { dtermTabs: true } : {}) }, ready: width < 520 ? '#app.win .chat-area .m-chathead' : '#app.win .chatpane .actionbar', probe: { resultToast: mode }, shot: `${name}.png` })
+const deskTerm = (name, mode, width, tabs) => ({ name, page: 'pages/list/list.html', width, height: 640, state: { signedIn: true, dterm: true, ...(tabs ? { dtermTabs: true } : {}) }, ready: width < 780 ? '#app.win .chat-area .m-chathead' : '#app.win .chatpane .actionbar', probe: { resultToast: mode }, shot: `${name}.png` })
 const phone = (name, mode) => ({ name, page: 'pages/m/m.html', state: { signedIn: true, munread: true, mtab: 'list' }, ready: '#app.m .m-unread', probe: { resultToast: mode }, shot: `${name}.png` })
 
 export default {

@@ -48,6 +48,7 @@ const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 const T2 = 'bbbbbbbb-0000-0000-0000-000000000002'
 const W1 = 'wrk9b2', Q2 = 'qqq3c4', OFF = 'off5d6', INV = 'inv7e8', ALIEN = 'aln8f9'
 const OWNER_MIG = '20261027210000_site_writer_owner.sql'
+const KEY_MIG = '20261216070000_site_record_key.sql'
 
 async function boot({ mutate, writers = [T1] } = {}) {
   const db = track(new PGlite())
@@ -126,7 +127,8 @@ test('實跑：名單上的租戶裡，沒認領或別人認領的節點也不�
 })
 
 test('還原驗證：拿掉擁有者認領的檢查，邀請碼加入的節點就寫得進去（上面的測試會抓到）', { skip }, async () => {
-  const db = await boot({ mutate: { [OWNER_MIG]: s => s.replace('\n    and n.owner_user is not null and n.owner_user = t.owner_user', '') } })
+  const drop = s => s.replace('\n    and n.owner_user is not null and n.owner_user = t.owner_user', '')
+  const db = await boot({ mutate: { [OWNER_MIG]: drop, [KEY_MIG]: drop } })
   assert.equal((await release(db, REL, INV)).ok, true)
 })
 
@@ -270,7 +272,7 @@ test('實跑：同一租戶每小時最多 120 次寫入', { skip }, async () =>
 
 test('還原驗證：拿掉名單檢查，名單外的租戶就寫得進去（上面的測試會抓到）', { skip }, async () => {
   const drop = s => s.replace("join relay.site_writers w on w.tenant_id = n.tenant_id\n", '')
-  const db = await boot({ mutate: { [MIG]: drop, [OWNER_MIG]: drop } })
+  const db = await boot({ mutate: { [MIG]: drop, [OWNER_MIG]: drop, [KEY_MIG]: drop } })
   assert.equal((await release(db, REL, Q2)).ok, true)
 })
 

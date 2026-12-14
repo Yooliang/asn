@@ -64,7 +64,7 @@ const termSource = () => `(async () => {
   if (!gap || style.paddingLeft !== gap || style.paddingRight !== gap) return { ok: false, why: '終端畫面的輸入列和上方畫面沒有對齊：左右內距 ' + style.paddingLeft + '／' + style.paddingRight + '，應為 ' + gap };
   ${OK_CATCH_END_JS}`
 
-const scene = skin => ({ name: `list-merged-pane-520-${skin}`, page: 'pages/list/list.html', width: 520, height: 640, state: { signedIn: true, partnerTab: true, skin }, ready: '#app.win .top-tabs .ttab', probe: { mergedNarrowPane: 'narrow' }, shot: `list-merged-pane-520-${skin}.png` })
+const scene = skin => ({ name: `list-merged-pane-780-${skin}`, page: 'pages/list/list.html', width: 780, height: 640, state: { signedIn: true, partnerTab: true, skin }, ready: '#app.win .top-tabs .ttab', probe: { mergedNarrowPane: 'narrow' }, shot: `list-merged-pane-780-${skin}.png` })
 const termScene = { name: 'list-merged-pane-term-modern', page: 'pages/list/list.html', state: { signedIn: true, dtermLocal: true, skin: 'modern' }, ready: '#app.win .chatpane .actionbar', probe: { mergedNarrowPane: 'term' }, shot: 'list-merged-pane-term-modern.png' }
 
 export default {

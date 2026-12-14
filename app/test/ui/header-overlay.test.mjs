@@ -31,5 +31,5 @@ test('看圖檢視層：搬到 body、固定蓋滿視窗、層級高過頭部，
   const css = styleCss()
   const z = /\.photo-viewer\{position:fixed;inset:0;z-index:(\d+);/.exec(css)
   assert.ok(z && Number(z[1]) >= 1000)
-  assert.match(read('ui', 'themes/base/mobile.css'), /\.m-body \.photo-viewer \.aero-btn/)
+  assert.match(read('ui', 'themes/base/mobile.css'), /\.m-body \.photo-viewer \.pv-btn/)
 })

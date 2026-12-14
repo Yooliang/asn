@@ -31,7 +31,7 @@ test('名單列：終端掛在自己這台、id 有 term: 前綴、不跟信件�
 })
 
 test('輸入區：接手未解鎖＝locked；等你回答、忙碌、沒資料夾＝blocked；其餘 ready', () => {
-  assert.deepEqual(composerView(row('2')), { mode: 'locked', reason: '這個視窗還沒允許 ASN 代送文字', unlock: 'send' })
+  assert.deepEqual(composerView(row('2')), { mode: 'locked', reason: '這位夥伴還沒允許 ASN 代送文字', unlock: 'send' })
   assert.equal(composerView(row('3')).mode, 'blocked')
   assert.match(composerView(row('3')).reason, /忙碌/)
   assert.equal(composerView({ ...row('1'), state: 'waiting_user' }).mode, 'blocked')
