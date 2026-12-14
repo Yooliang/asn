@@ -16,7 +16,7 @@ export function issuesFromPr({ title = '', body = '' }) {
   return [...new Set([...fromTitle, ...claimed])].filter(n => !skip.has(n)).sort((a, b) => a - b)
 }
 
-const hasLabel = (issue, name) => (issue.labels ?? []).some(l => (typeof l === 'string' ? l : l.name) === name)
+const hasLabel = (issue, label) => (issue.labels ?? []).map(l => (typeof l === 'string' ? l : l.name)).includes(label)
 
 export function planMerged(issue) {
   if (!issue || issue.pull_request || issue.state !== 'open') return null
