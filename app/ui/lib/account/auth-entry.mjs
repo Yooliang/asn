@@ -13,10 +13,11 @@ export function authEntryOf(dev, { supported = true, account = null } = {}) {
   const state = claudeStateOf(dev)
   const row = account !== null
   const failed = row && account.loginFailed === true
-  const label = row ? ENTRY_TEXT.rowButton : ENTRY_TEXT.newButton
   const online = dev.online === true && dev.asnOnline === true
   const caps = hasLoginPhone(dev.caps)
-  const wanted = row ? true : NEEDS_AUTH.includes(state) || state === STATE.NOT_INSTALLED
+  const another = !row && supported && caps && state === STATE.LOGGED_IN
+  const label = row ? ENTRY_TEXT.rowButton : another ? ENTRY_TEXT.anotherButton : ENTRY_TEXT.newButton
+  const wanted = row || another || NEEDS_AUTH.includes(state) || state === STATE.NOT_INSTALLED
   if (!wanted) return HIDDEN
   const grey = reason => (row && !failed ? HIDDEN : { show: true, enabled: false, reason, route: '', label })
   if (!supported) return grey(ENTRY_TEXT.desktop)
