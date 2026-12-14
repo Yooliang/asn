@@ -1,6 +1,3 @@
-// 網頁核准頁的畫面程式。登入憑證只放在這個模組的變數（記憶體），不寫任何儲存空間；
-// 登入往返（跳去 Google／GitHub 再回來）只暫存「驗證碼、state、短碼、名字」，回來讀完就清掉。
-// 不寫 console。暴力防護由後台負責（每帳號輸錯 5 次鎖 15 分鐘），這裡只把後台的拒絕原樣告訴使用者，不自動重試。
 import * as L from './logic.mjs'
 
 const $ = id => document.getElementById(id)
@@ -11,6 +8,10 @@ let request = null
 let typed = false
 let peeking = null
 let shownCode = null
+let pressed = null
+let filledName = null
+const failed = new Map()
+const inflight = new Map()
 let unknownKind = false
 
 const stashRead = () => { try { return JSON.parse(sessionStorage.getItem(KEY) || 'null') } catch { return null } }
@@ -18,7 +19,7 @@ const stashClear = () => { try { sessionStorage.removeItem(KEY) } catch {} }
 const stashWrite = o => { try { sessionStorage.setItem(KEY, JSON.stringify(o)) } catch {} }
 
 function say(text) { $('msg').textContent = text; $('msg').hidden = !text }
-function show() {
+function show(keepShown = false) {
   $('login-box').hidden = !!token
   $('approve-box').hidden = !token
   const shown = token ? request : null
@@ -30,7 +31,8 @@ function show() {
   $('approve').textContent = L.approveLabel(shown)
   $('approve').hidden = unknownKind
   $('fields').hidden = !!shown?.bind
-  shownCode = shown?.forCode ?? null
+  $('warn').hidden = !!shown?.bind
+  if (!keepShown || shown) shownCode = shown?.forCode ?? null
   if (shown?.bind) shown.seen = true
 }
 function lock(on) { busy = on; for (const b of document.querySelectorAll('button')) b.disabled = on }
@@ -66,14 +68,25 @@ async function finishLogin(authCode, state) {
 }
 
 function look() {
-  peeking = peek()
-  return peeking
+  const code = L.normalizeUserCode($('code').value)
+  if (code && inflight.has(code)) return (peeking = inflight.get(code))
+  const p = peek().finally(() => { if (inflight.get(code) === p) inflight.delete(code) })
+  if (code) inflight.set(code, p)
+  peeking = p
+  return p
 }
 
 async function peek() {
   request = null
   unknownKind = false
+  if (filledName !== null && !$('name').dataset.edited) $('name').value = ''
+  filledName = null
   const asked = L.normalizeUserCode($('code').value)
+  show(true)
+  if (asked && failed.has(asked)) {
+    say(failed.get(asked))
+    return show()
+  }
   const req = L.buildPeekRequest({ token, userCode: $('code').value })
   if (!req) return show()
   const reply = await post(req.url, req.init)
@@ -86,12 +99,13 @@ async function peek() {
   } else if (res.ok) {
     request = res
     request.forCode = asked
-    if (res.cloud && res.name && !$('name').dataset.edited) $('name').value = res.name
+    if (res.cloud && res.name && !$('name').dataset.edited) { $('name').value = res.name; filledName = res.name }
   } else if (L.isLoginProblem(res.code)) {
     token = null
     say(res.text)
   } else if (res.code === 'invalid_code' || res.code === 'rate_limited' || res.code === 'unknown_kind') {
     unknownKind = res.code === 'unknown_kind'
+    if (res.code === 'invalid_code') failed.set(asked, res.text)
     say(res.text)
   }
   show()
@@ -108,10 +122,12 @@ async function submit() {
   say('')
   const seenAtClick = !!request?.seen
   const codeAtClick = L.normalizeUserCode($('code').value)
-  const shownAtClick = shownCode
+  const shownAtClick = pressed ? pressed.shown : shownCode
+  pressed = null
   if (peeking) await peeking
   if (unknownKind) return say(L.errorText('unknown_kind'))
   const codeNow = L.normalizeUserCode($('code').value)
+  if (codeNow && failed.has(codeNow)) return say(failed.get(codeNow))
   if ((shownAtClick !== null && shownAtClick !== codeAtClick) || codeNow !== codeAtClick || (request && request.forCode !== codeNow)) {
     await look()
     if (request) return say(L.errorText('code_changed'))
@@ -152,6 +168,8 @@ async function main() {
   $('code').addEventListener('input', () => { typed = true })
   $('name').addEventListener('input', () => { $('name').dataset.edited = '1' })
   for (const b of document.querySelectorAll('[data-provider]')) b.addEventListener('click', () => startLogin(b.dataset.provider))
+  $('approve').addEventListener('pointerdown', () => { pressed = { shown: shownCode } })
+  for (const t of ['pointerleave', 'pointercancel']) $('approve').addEventListener(t, () => { pressed = null })
   $('form').addEventListener('submit', approve)
 }
 main()
