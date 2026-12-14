@@ -54,7 +54,7 @@ import { badSenderName } from "../_shared/reserved_sender.ts";
 import { createFcm } from "../_shared/push_fcm.ts";
 import { handleSecretAction, SECRET_ACTIONS } from "../_shared/secret_remote.ts";
 import { handleUsageAction, USAGE_ACTIONS } from "../_shared/usage.ts";
-import { handleSiteAction, SITE_ACTIONS } from "../_shared/site_write.ts";
+import { handleSiteAction, handleSiteRecordWrite, SITE_ACTIONS } from "../_shared/site_write.ts";
 import {
   ACTIONS as ATTACH_ACTIONS, bindAttachments, handleAttachAction, parseAttachmentIds, prepareAttachments, reconcileAttachments, sendReply, type StorageDeps, withAttachments,
   withRoomAttachments,
@@ -207,6 +207,12 @@ async function handle(req: Request): Promise<Response> {
     }
   }
 
+  if (action === "site_record_write") {
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+    const r = await handleSiteRecordWrite({ rpc, sha256Hex }, req.headers.get("x-site-record-key"), await req.json().catch(() => null));
+    return json(r.status, r.body);
+  }
+
   if (action === "register" && req.method === "POST") {
     const b = await req.json().catch(() => null);
     const reissue = typeof b?.reissue === "string" && b.reissue;
@@ -253,7 +259,7 @@ async function handle(req: Request): Promise<Response> {
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
     const ip = (req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
     const r = await handleDeviceCodeAction(
-      { rpc: async (fn, args) => await db.rpc(fn, args), verifyJwt: accountDeps.verifyJwt, sha256Hex, newCodes: () => ({ userCode: randomUserCode(), deviceCode: b64u(32) }), newSecrets: accountDeps.newSecrets },
+      { rpc: async (fn, args) => await db.rpc(fn, args), verifyJwt: accountDeps.verifyJwt, sha256Hex, newCodes: () => ({ userCode: randomUserCode(), deviceCode: b64u(32) }), newSecrets: accountDeps.newSecrets, ring },
       action, { ip, authHeader: req.headers.get("authorization"), body: await req.json().catch(() => null) },
     );
     const res = json(r.status, r.body);
@@ -953,10 +959,9 @@ async function handle(req: Request): Promise<Response> {
     const raw = req.method === "POST" ? await req.json().catch(() => null) : null;
     const params = { ...Object.fromEntries(url.searchParams), ...(raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) };
     const signedPair = DEVICE_PAIR_SIGNABLE_ACTIONS.has(action) ? await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER)) : null;
-    const r = await handleDevicePairAction({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me, action, params, signedPair);
+    const r = await handleDevicePairAction({ rpc: async (fn, args) => await db.rpc(fn, args), ring, newUserCode: randomUserCode, sha256Hex }, me, action, params, signedPair);
     return json(r.status, r.body);
   }
-  // 手機換一把新的節點金鑰（見 _shared/node_rotate.ts）：用舊金鑰認證；節點一律取自金鑰，雜湊不寫 log
   if (action === NODE_ROTATE_ACTION) {
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
     const raw = await req.json().catch(() => null);

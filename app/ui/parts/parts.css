@@ -1,13 +1,3 @@
-/* 共用零件的樣式（#1763 F2，規格 1.5 節）。零件規則一律只用 --asn-* 變數，不寫死顏色與尺寸（有守門測試：test/ui/parts-u1.test.mjs）。
-   目前沒有任何頁面載入這個檔，也沒有任何頁面使用這些零件：加上它不會改變任何畫面。
-
-   token 與 #2105 的 kit.css 對齊：已經有的變數一律「指過去」（別名），不另外定義第二套；括號裡的第二個值是 Aero 現在的實際值，
-   只在 kit.css／style.css 沒載入時才會用到。
-     --asn-bg      → --panel        --asn-bg-soft → --panel-soft   --asn-fg    → --fg      --asn-muted → --muted
-     --asn-line    → --line         --asn-accent  → --accent       --asn-radius → --radius-1
-     --asn-gap     → --sp-3         --asn-gap-s   → --sp-2         --asn-fs    → --fs-2    --asn-fs-s  → --fs-1
-   外觀覆寫：S0（modern／line 共用部分抽出）還沒合併，#1763 規定合併前不動 modern.css／line.css，所以三套外觀各自的 token 區塊
-   （:root[data-skin="…"]{--asn-…}）等 S0 合併後再補；現在 modern、line 靠上面的別名自動跟著它們已有的 --panel／--fg 等變數走。 */
 :root{
   --asn-bg:var(--panel,#ffffff); --asn-bg-soft:var(--panel-soft,#eef5fc);
   --asn-fg:var(--fg,#1d2733); --asn-muted:var(--muted,#5b6d80);

@@ -95,7 +95,7 @@ export const ConnectStep = {
         <small v-if="loginMsg">{{ loginMsg }}</small>
         <small v-if="resultOf('pi')" :class="{ 'login-err': !resultOf('pi').ok }">{{ resultOf('pi').text }}</small></span></label>
       <label class="connect-card"><input type="checkbox" checked disabled><span><b>{{ T.modTitle }}</b><small>{{ T.modDesc }}</small><small v-if="resultOf('mod') && resultOf('mod').text" :class="{ 'login-err': !resultOf('mod').ok }">{{ resultOf('mod').text }}</small></span></label>
-      <asn-button level="primary" class="login-btn" v-if="!results" :disabled="busy" @click="submit">{{ busy ? T.running : T.done }}</asn-button>
-      <asn-button level="primary" class="login-btn" v-else @click="enter">{{ T.enter }}</asn-button>
+      <asn-button level="primary" v-if="!results" :disabled="busy" @click="submit">{{ busy ? T.running : T.done }}</asn-button>
+      <asn-button level="primary" v-else @click="enter">{{ T.enter }}</asn-button>
     </div>`,
 }

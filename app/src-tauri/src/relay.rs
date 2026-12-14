@@ -29,6 +29,7 @@ pub struct DeviceAsk {
     pub sig: String,
     pub p_node: String,
     pub p_sign_pub: Option<String>,
+    pub p_signed: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -50,7 +51,7 @@ pub fn setup_ask_of(v: &Value) -> Option<SetupAsk> {
         Some(k) => k.as_str().unwrap_or("").chars().take(16).collect(),
     };
     let device = match (s("setup_rid", 64), s("setup_payload", 1024), s("setup_sig", 128), s("setup_p_node", 64)) {
-        (Some(rid), Some(payload), Some(sig), Some(p_node)) => Some(DeviceAsk { rid, payload, sig, p_node, p_sign_pub: s("setup_p_sign_pub", 64) }),
+        (Some(rid), Some(payload), Some(sig), Some(p_node)) => Some(DeviceAsk { rid, payload, sig, p_node, p_sign_pub: s("setup_p_sign_pub", 64), p_signed: v.get("setup_p_signed").and_then(Value::as_bool) == Some(true) }),
         _ => None,
     };
     let mode = match v.get("setup_mode") {
