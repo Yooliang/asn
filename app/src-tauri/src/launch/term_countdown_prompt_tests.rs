@@ -133,3 +133,22 @@ fn 指令只差一個數字_選項換字_像倒數的別行_都不送() {
         assert!(sent(&rig).is_empty());
     }
 }
+
+fn iconed(clock: &str) -> String {
+    let dash = "╌".repeat(120);
+    format!(
+        "{}\n Bash command\n Remove the nonexistent directory C:/asn-3317-nonexistent\n{dash}\n rm -rf C:/asn-3317-nonexistent\n{dash}\n Dangerous rm operation on critical path: C:/asn-3317-nonexistent\n ⚠ Claude Code will automatically block this request in {clock}, to avoid holding up an unattended session\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n tab to amend · ctrl+x r to report unwanted prompt · esc to cancel\n",
+        "─".repeat(120)
+    )
+}
+
+#[test]
+fn 倒數行前面有警告符號的真框_秒數跳了手機照樣送出() {
+    let rig = showing(iconed("1:56"));
+    let offer = phone(&rig);
+    assert!(offer.text.contains("⚠ Claude Code will automatically block this request in 1:56"), "顯示照舊：{}", offer.text);
+    show(&rig, iconed("1:43"));
+    assert_eq!(phone(&rig).hash, offer.hash);
+    assert_eq!(rig.svc.phone_answer_with(&code_of("小乙"), &offer.hash, 2, Some(SESSION_PID)), Ok(()));
+    assert_eq!(sent(&rig), vec!["2"]);
+}
