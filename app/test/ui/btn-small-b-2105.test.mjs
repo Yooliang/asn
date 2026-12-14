@@ -27,13 +27,14 @@ test('#2105 電腦小檔 B：標註的取消在左、傳送在右（主要級）
   assert.match(read('lib/call/call-view.mjs'), /<asn-button state="danger" @click="\$emit\('hangup'\)">掛斷/)
 })
 
-test('#2105 電腦小檔 B：看大圖的文字鈕改共用按鈕；對話送出鈕（各外觀有自己的樣式）與兩顆圖示鈕留舊 class', () => {
+test('#2105 電腦小檔 B：看大圖的文字鈕改共用按鈕；對話送出鈕與兩顆圖示鈕也改共用按鈕、template 不再有舊 class', () => {
   const t = read('lib/chat/chatpane/template.mjs')
   assert.match(t, /<asn-button v-if="viewerOpen" @click="openSaved\(viewer\.id\)">開啟檔案/)
   assert.match(t, /<asn-button v-if="viewerHere" @click="revealSaved\(viewer\.id\)">開啟資料夾/)
-  const left = t.split('\n').filter(l => OLD.test(l))
-  assert.equal(left.length, 3)
-  for (const l of left) assert.match(l, /pv-btn pv-(save|close)|type="submit" :aria-label="sendLabel"/, '剩下的只能是看大圖的圖示鈕與送出鈕')
+  assert.ok(!OLD.test(t), 'template 還有舊按鈕 class')
+  assert.match(t, /<asn-button[^>]*class="composer-send" type="submit" :aria-label="sendLabel"/)
+  assert.match(t, /<asn-button[^>]*class="pv-btn pv-save"/)
+  assert.match(t, /<asn-button[^>]*class="pv-btn pv-close"/)
 })
 
 test('#2105 電腦小檔 B：沒人用的 .call-hang 樣式與手機通話鈕的舊 class 選擇器已刪', () => {
