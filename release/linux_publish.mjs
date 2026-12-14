@@ -13,7 +13,7 @@ import { verifyOnlineLinux } from './verify_online.mjs'
 import { listZip } from './zip_lite.mjs'
 import { asnCliFail } from './asn_cli.mjs'
 import { pushSiteToMain, checkoutSiteSha, redeployIfSiteMoved } from './site_to_main.mjs'
-import { checkTagRefs, gitAncestorProbe, notOnRefsMessage } from './release_line.mjs'
+import { checkTagRefs, gitAncestorProbe, notOnRefsMessage, baseRefOfTag, LINE_FETCH_ARGS, RELEASE_LINE_ENABLED } from './release_line.mjs'
 import { LINUX_PLATFORM, LATEST_PATH, INDEX_PATH, SITE_BASE, linuxTag, appImageName, debName, headlessNames, linuxUrl, mergeLinuxLatest, patchLinuxLinks, StepError, bad, trimmed } from './linux_latest_lib.mjs'
 
 export const LINUX_WORKFLOW = '.github/workflows/asn-release-linux.yml'
@@ -39,6 +39,7 @@ export async function linuxSignPublish(opts, deps) {
   const now = deps.now ?? Date.now
   const { tag, version, dryRun } = opts
   const room = opts.room ?? null
+  const releaseLine = deps.releaseLine ?? RELEASE_LINE_ENABLED
   const completed = []
   const st = { step: 0, name: '' }
   const S = {}
@@ -48,6 +49,7 @@ export async function linuxSignPublish(opts, deps) {
   const gitOk = args => { try { git(args); return true } catch { return false } }
   const showAt = (ref, rel) => git(['show', `${ref}:${rel}`])
   const blobOf = (ref, rel) => { try { return trimmed(git(['rev-parse', `${ref}:${rel}`])) } catch { return '' } }
+  const siteText = rel => (S.base === 'origin/main' ? fsx.readFileSync(path.join(repoRoot, ...rel.split('/')), 'utf8') : showAt('origin/main', rel))
   const post = async text => {
     if (dryRun) return
     let r
@@ -63,14 +65,14 @@ export async function linuxSignPublish(opts, deps) {
       if (!hist) bad('讀不到 site/ 的 git 歷史（git log -- site/ 失敗或沒有結果）：官網部署前檢查會靜默當成沒歷史，不繼續')
       if (!dryRun && !room) bad('沒有群組代號：用 --room 或環境變數 ASN_RELEASE_ROOM（失敗與完成都要貼群組）')
       git(['fetch', 'origin', 'main', '--tags', '--quiet'])
+      if (releaseLine) git(LINE_FETCH_ARGS)
       S.tagSha = trimmed(git(['rev-parse', `${tag}^{commit}`]))
       if (!/^[0-9a-f]{40}$/.test(S.tagSha)) bad(`讀不到標籤 ${tag} 的 commit`)
-      S.originMain = trimmed(git(['rev-parse', 'origin/main']))
-      // Linux 版要改網站檔：工作樹要正好在最新 origin/main 上、且完全乾淨（標籤可以落後 main，網站檔以 main 為底）
+      S.base = baseRefOfTag(tag, gitAncestorProbe(git, S.tagSha), releaseLine)
+      const baseSha = trimmed(git(['rev-parse', S.base]))
       const head = trimmed(git(['rev-parse', 'HEAD']))
-      // 這一種失敗只要重切一次工作樹就會過：做記號，讓結束碼分得出來（#2830）。這裡之前只有讀取和 fetch
-      S.headBehind = head !== S.originMain
-      if (S.headBehind) bad(`HEAD（${head.slice(0, 8)}）不是最新的 origin/main（${S.originMain.slice(0, 8)}）：Linux 版以最新 main 的網站檔為底，先切到 origin/main`)
+      S.headBehind = head !== baseSha
+      if (S.headBehind) bad(`HEAD（${head.slice(0, 8)}）不是最新的 ${S.base}（${baseSha.slice(0, 8)}）：先切到 ${S.base}`)
       const dirty = git(['status', '--porcelain']).split('\n').map(l => l.trimEnd()).filter(Boolean)
       if (dirty.length) bad(`工作樹不乾淨：${dirty.slice(0, 5).join('、')}${dirty.length > 5 ? ' 等' : ''}`)
       if (!trimmed(git(['branch', '-r', '--contains', S.tagSha]))) bad(`標籤 ${tag} 的 commit 還沒推上 origin`)
@@ -85,10 +87,10 @@ export async function linuxSignPublish(opts, deps) {
     })
 
     await step(1, '來源綁定', async () => {
-      { const res = checkTagRefs(tag, gitAncestorProbe(git, S.tagSha)); if (!res.ok) bad(notOnRefsMessage(tag, res.tried)) }
-      const a = blobOf(tag, LINUX_WORKFLOW), b = blobOf('origin/main', LINUX_WORKFLOW)
-      if (!a || !b) bad(`讀不到 ${LINUX_WORKFLOW}（標籤或 origin/main 上沒有）`)
-      if (a !== b) bad(`標籤上的 ${LINUX_WORKFLOW} 與 origin/main 上的不同（位元組不相同）`)
+      { const res = checkTagRefs(tag, gitAncestorProbe(git, S.tagSha), releaseLine); if (!res.ok) bad(notOnRefsMessage(tag, res.tried)) }
+      const a = blobOf(tag, LINUX_WORKFLOW), b = blobOf(S.base, LINUX_WORKFLOW)
+      if (!a || !b) bad(`讀不到 ${LINUX_WORKFLOW}（標籤或 ${S.base} 上沒有）`)
+      if (a !== b) bad(`標籤上的 ${LINUX_WORKFLOW} 與 ${S.base} 上的不同（位元組不相同）`)
       const okRun = r => r && (r.path === LINUX_WORKFLOW || r.path === `${LINUX_WORKFLOW}@refs/tags/${tag}`) && r.event === 'push' && r.head_sha === S.tagSha && (r.head_branch === undefined || r.head_branch === tag)
       let run
       if (opts.runId) {
@@ -116,8 +118,7 @@ export async function linuxSignPublish(opts, deps) {
       }
       if (!seen.has(LINUX_ARTIFACT)) bad(`沒有 ${LINUX_ARTIFACT} 這個 artifact`)
       S.artifact = seen.get(LINUX_ARTIFACT)
-      // 官網與 Release 的前提（簽章前就查，免得簽完才發現接不上）
-      S.latestBase = fsx.readFileSync(path.join(repoRoot, ...LATEST_PATH.split('/')), 'utf8')
+      S.latestBase = siteText(LATEST_PATH)
       let rel
       try { rel = releaseState(gh, version) } catch { bad(`讀不到 Release v${version} 的狀態`) }
       if (!rel) bad(`Release v${version} 不存在：Linux 版只附加到已發的電腦版 Release，請先發電腦版`)
@@ -198,7 +199,7 @@ export async function linuxSignPublish(opts, deps) {
       const chk = sigMatchesLatest({ sigText: S.sigText, latest: m.latest, platform: LINUX_PLATFORM })
       if (!chk.ok) bad(chk.problems.join('；'))
       let html
-      try { html = fsx.readFileSync(path.join(repoRoot, ...INDEX_PATH.split('/')), 'utf8') } catch { bad('讀不到 site/public/index.html') }
+      try { html = siteText(INDEX_PATH) } catch { bad('讀不到 site/public/index.html') }
       S.latest = m.latest; S.latestText = m.text
       S.indexText = patchLinuxLinks(html.replace(/\r\n/g, '\n'), version)
       const out = path.join(S.dir, 'site-out')

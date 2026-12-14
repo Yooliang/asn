@@ -1,5 +1,3 @@
-// release/local_sign_publish.mjs 的 Linux 模式（--platform linux，實作在 linux_publish.mjs）。
-// 風格同 local-sign-publish.test.mjs：全部注入假函式，不連網、不碰真金鑰；簽章用測試自己產的拋棄式金鑰。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
@@ -19,7 +17,6 @@ const SHA = 'a'.repeat(40)
 const ORIG = 'b'.repeat(40)
 const APP = `ASN_${V}_amd64.AppImage`
 const DEB = `ASN_${V}_amd64.deb`
-// 橋與指令列一起發（#2863）
 const BRIDGES = [`asn-bridge_${V}_linux_x86_64`, `asn-bridge_${V}_linux_aarch64`, `asn-cli_${V}_linux_x86_64`, `asn-cli_${V}_linux_aarch64`]
 const BRIDGE_ASSETS = BRIDGES.flatMap(n => [n, `${n}.sig`])
 const sha256 = b => crypto.createHash('sha256').update(b).digest('hex')
@@ -93,13 +90,13 @@ function world(mod = () => {}) {
     if (args[0] === 'fetch') { ev('git fetch', args); return '' }
     if (j === `rev-parse ${TAG}^{commit}`) return `${SHA}\n`
     if (j === 'rev-parse HEAD') return `${w.head}\n`
-    if (j === 'rev-parse origin/main') return `${ORIG}\n`
+    if (/^rev-parse origin\/(main|ship\/[\d.]+)$/.test(j)) return `${ORIG}\n`
     if (j === 'status --porcelain') return w.status
     if (args[0] === 'status' && args.includes('--')) return ' M site/public/update/latest.json\n M site/public/index.html'
     if (args[0] === 'branch') return w.contains
     if (args[0] === 'merge-base') { if (!w.ancestor) throw new Error('not ancestor'); return '' }
     if (j === `rev-parse ${TAG}:${LINUX_WORKFLOW}`) return `${w.wfBlob.tag}\n`
-    if (j === `rev-parse origin/main:${LINUX_WORKFLOW}`) return `${w.wfBlob.main}\n`
+    if (/^rev-parse origin\/\S+:\.github\//.test(j)) return `${w.wfBlob.main}\n`
     if (j === `show ${TAG}:app/src-tauri/tauri.conf.json`) return w.conf
     if (j === 'diff --cached --name-only') return ''
     throw new Error(`假 git 不認得：${j}`)
@@ -311,7 +308,6 @@ test('簽章後檔案被改動→第 3 步中止（簽章前後雜湊要一致�
   assert.deepEqual(published(x.w), [])
 })
 
-// ---- 驗簽不過就不附加
 for (const [name, mode] of Object.entries({ '簽章是別的檔案的': 'wrongFile', 'trusted comment 的 file: 不是這個 AppImage': 'wrongName', '演算法標記是 Ed': 'plainEd' })) {
   test(`驗簽不過就不附加、不部署：${name}`, async () => {
     const x = await run(w => { w.signMode = mode })
@@ -326,7 +322,6 @@ test('#2863 合併前的兩包（asn-linux-installers、asn-bridge-unsigned）�
   assert.deepEqual(x.w.events.filter(e => e.k === 'gh artifact').map(e => e.a[0]), [1])
 })
 
-// ---- #2863 無視窗橋：跟 AppImage 同一套核對、簽章、驗簽；latest.json 不因它多任何東西
 test('#2863 asn-bridge 不進 latest.json 與首頁：latest.json 逐位元組等於只合併 AppImage 的結果', async () => {
   const x = await run()
   assert.equal(x.r.ok, true, x.r.error)
@@ -346,7 +341,6 @@ for (const [name, mod, step, re] of [
   })
 }
 
-// ---- 來源綁定與簽章前檢查
 const bad = {
   '標籤 commit 不在 origin/main 上': w => { w.ancestor = false },
   '標籤上的 workflow 與 main 不同': w => { w.wfBlob.main = 'other' },
@@ -399,7 +393,6 @@ test('找不到 linux run／多個成功 run 就停；給 --run-id 用指定那�
   aborts(await run(w => { w.run.head_sha = 'c'.repeat(40) }, { runId: '555' }), 1, /不是這個標籤/)
 })
 
-// ---- dry-run
 test('--dry-run：只到簽章與驗簽（含暫存的網站檔產物），不附加、不部署、不貼群組、不寫工作樹', async () => {
   const x = await run(null, { dryRun: true })
   assert.equal(x.r.ok, true, x.r.error)
@@ -417,7 +410,6 @@ test('--dry-run 失敗也不貼群組', async () => {
   assert.ok(!kinds(x.w).includes('asn-cli send'))
 })
 
-// ---- 線上與提交
 test('線上版本不是這一版（電腦版沒部署）→第 6 步中止，不附加', async () => {
   const x = await run(w => { w.online = { ...LATEST, version: '0.2.37' } })
   aborts(x, 6, /電腦版還沒部署/)
@@ -493,4 +485,11 @@ test('#1999 Linux：順序換了——推主線用盡就中止在部署之前，
   aborts(x, 7, /連續被拒 3 次/)
   const posts = x.w.events.filter(e => e.k === 'asn-cli send').map(e => e.a[4])
   assert.ok(!posts.some(p => /線上已是/.test(p)), posts.join(' | '))
+})
+test('#3564 發布線開著：抓發布線，官網兩個檔讀主線的、不讀工作樹那份舊的', async () => {
+  const y = world(w => { fs.writeFileSync(path.join(w.repo, 'site/public/update/latest.json'), '{"version":"0.2.1","platforms":{}}\n') })
+  y.deps.releaseLine = true
+  const r = await localSignPublish(y.opts, y.deps)
+  assert.equal(r.ok, true, r.error)
+  assert.ok(y.w.events.some(e => e.k === 'git fetch' && e.a.join(' ').includes('refs/heads/ship/')))
 })
