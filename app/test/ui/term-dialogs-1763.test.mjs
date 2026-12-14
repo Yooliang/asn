@@ -287,7 +287,7 @@ test('#1763 R4b 終端清單的送字區：不能送時說原因、按不下去�
     const area = box(ready).querySelector('textarea')
     assert.equal(area.getAttribute('aria-label'), '要送進終端的文字')
     await ready.trigger(area, 'input', { value: '跑測試' })
-    await ready.trigger(box(ready).querySelector('.chk input'), 'change', { checked: false })
+    await ready.trigger(box(ready).querySelector('button[role="switch"][aria-label="送完後按 Enter"]'), 'click')
     assert.deepEqual([send.text, send.enter], ['跑測試', false])
     await clickLabel(ready, '送出')
     assert.equal(ready.emitted('ask').length, 1)

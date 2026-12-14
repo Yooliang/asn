@@ -74,7 +74,7 @@ test('#3494 寬版改名與永久移除沿用窄版同一套介面：同一個�
     await settle(m)
     const form = m.container.querySelector('.m-known-edit')
     assert.ok(form && !m.container.querySelector('.dv-rename'))
-    assert.deepEqual([...form.querySelectorAll('button')].map(b => b.textContent.trim()), ['儲存', '取消'])
+    assert.deepEqual([...form.querySelectorAll('button')].map(b => b.textContent.trim()), ['取消', '儲存'])
     await m.trigger(buttonOf(m.container, '取消'), 'click')
     await settle(m)
     const remove = buttonOf(m.container, DEVICE_TEXT.remove)

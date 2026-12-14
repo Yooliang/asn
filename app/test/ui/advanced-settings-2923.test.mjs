@@ -35,6 +35,7 @@ const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r =>
 const has = (m, sel) => m.find(sel) !== null
 const textOf = m => m.container.textContent
 const boxOf = (m, label) => m.find(`input[aria-label="${label}"]`)
+const switchOf = (m, label) => m.findAll('button.asn-toggle[role=switch]').find(e => e.getAttribute('aria-label') === label)
 const buttonTexts = m => m.findAll('button').map(b => b.textContent.trim())
 
 const BRIDGE = { compactHandoff: true, compactN: 4, compactQuotaPct: 98, screenWatch: false, permPhone: true, autoResume: true, remoteLaunch: true, busy: false, error: '' }
@@ -46,7 +47,7 @@ const stOf = (over = {}) => ({
   launch: { tools: [], maxPerHour: 6, cwdList: [], cwdSuggest: [], cwdMsg: '', msg: '' }, ...over,
 })
 const desk = (catKey, over) => mountComponent(SettingsPanel, { st: stOf(over), catKey, meAv: '' })
-const CLAUDE_BOXES = ['壓縮自動交接', '壓縮幾次', '總額度用到幾趴以前仍自動交接', '夥伴卡住時跳提示', '權限框傳到其他設備']
+const CLAUDE_BOXES = ['壓縮', '夥伴卡住時跳提示', '權限框傳到其他設備']
 
 test('#2923 分類排在「帳號」後面、手機也有；各家與副標照定案', () => {
   const keys = SETTING_CATS.map(c => c.key)
@@ -87,23 +88,23 @@ test('#2923 電腦 Claude 頁：換帳號開關、這台電腦三項、外掛狀
     await settle(m)
     assert.ok(boxOf(m, OTHER_ACCOUNT_AUTO_LABEL) !== null)
     assert.ok(textOf(m).includes(ADVANCED_TEXT.thisComputer))
-    assert.equal(boxOf(m, '壓縮自動交接').checked, true)
+    assert.equal(switchOf(m, '壓縮').getAttribute('aria-checked'), 'true')
     assert.equal(boxOf(m, '壓縮幾次').value, '4')
     assert.equal(boxOf(m, '總額度用到幾趴以前仍自動交接').value, '98', '#3915 總額度門檻在進階設定 Claude，預設 98')
-    assert.equal(boxOf(m, '夥伴卡住時跳提示').checked, false)
-    assert.equal(boxOf(m, '權限框傳到其他設備').checked, true)
+    assert.equal(switchOf(m, '夥伴卡住時跳提示').getAttribute('aria-checked'), 'false')
+    assert.equal(switchOf(m, '權限框傳到其他設備').getAttribute('aria-checked'), 'true')
     const off = desk('advanced:claude', { bridge: { ...BRIDGE, permPhone: false } })
-    try { assert.equal(boxOf(off, '權限框傳到其他設備').checked, false, '勾選值跟著這台的設定') } finally { off.unmount() }
+    try { assert.equal(switchOf(off, '權限框傳到其他設備').getAttribute('aria-checked'), 'false', '開關值跟著這台的設定') } finally { off.unmount() }
     assert.ok(textOf(m).includes('夥伴停著等你選的時候，你的手機和其他電腦開著 ASN 會跳出同一個框，可以直接在那裡回答。'), '這個開關管哪些設備能代你回答，不能只講手機（#2439）')
     assert.ok(textOf(m).includes('裡面可能有指令、路徑、帳號信箱或計畫內容。'), '傳出去的東西要講全：換帳號畫面會帶帳號信箱，計畫核准會帶整份計畫（#2439）')
     assert.ok(textOf(m).includes('上面的「換帳號後自動選繼續」開著時'), '說明裡的位置跟著改')
     assert.ok(!textOf(m).includes('帳號頁的'))
     assert.equal(m.find('section[aria-label="Claude 外掛"] small').textContent, '已安裝 v1.2.3，ASN 更新時會一起更新')
-    await m.trigger(boxOf(m, '壓縮自動交接'), 'change', { checked: false })
+    await m.trigger(switchOf(m, '壓縮'), 'click')
     await m.trigger(boxOf(m, '壓縮幾次'), 'change', { value: '5' })
     await m.trigger(boxOf(m, '總額度用到幾趴以前仍自動交接'), 'change', { value: '90' })
-    await m.trigger(boxOf(m, '夥伴卡住時跳提示'), 'change', { checked: true })
-    await m.trigger(boxOf(m, '權限框傳到其他設備'), 'change', { checked: false })
+    await m.trigger(switchOf(m, '夥伴卡住時跳提示'), 'click')
+    await m.trigger(switchOf(m, '權限框傳到其他設備'), 'click')
     assert.deepEqual(m.emitted('act'), [['bridge-compact', false], ['bridge-compact-n', 5], ['bridge-compact-quota', 90], ['bridge-screen-watch', true], ['bridge-perm-phone', false]])
   } finally { m.unmount() }
 })
@@ -111,12 +112,14 @@ test('#2923 電腦 Claude 頁：換帳號開關、這台電腦三項、外掛狀
 test('#2923 電腦 Claude 頁：忙碌時變灰、失敗原因看得到；讀不到這台的設定要說，不能整塊不見', () => {
   const busy = desk('advanced:claude', { bridge: { ...BRIDGE, busy: true, error: '沒有存成功，請稍後再試' } })
   try {
-    for (const label of CLAUDE_BOXES) assert.equal(boxOf(busy, label).disabled, true, label)
+    for (const label of CLAUDE_BOXES) assert.equal(switchOf(busy, label).disabled, true, label)
+    assert.equal(boxOf(busy, '壓縮幾次').disabled, true, '壓縮幾次')
+    assert.equal(boxOf(busy, '總額度用到幾趴以前仍自動交接').disabled, true, '總額度門檻')
     assert.ok(textOf(busy).includes('沒有存成功，請稍後再試'))
   } finally { busy.unmount() }
   const none = desk('advanced:claude', { bridge: null })
   try {
-    assert.equal(has(none, 'input[aria-label="夥伴卡住時跳提示"]'), false)
+    assert.equal(switchOf(none, '夥伴卡住時跳提示'), undefined)
     assert.ok(textOf(none).includes('暫時讀不到這台電腦的設定。'))
   } finally { none.unmount() }
 })
@@ -137,8 +140,8 @@ test('#2923 電腦 pi 頁：原本的互通區塊與按鈕；狀態讀不到要�
 test('#2923 原位置拿掉：視窗與系統匣沒有那三項、啟動設定沒有外掛與互通（其他項目照舊）', () => {
   const win = desk('window')
   try {
-    for (const label of CLAUDE_BOXES) assert.equal(boxOf(win, label) !== null, false, label)
-    assert.ok(boxOf(win, '電腦重開後自動接回夥伴') !== null)
+    for (const label of CLAUDE_BOXES) assert.equal(boxOf(win, label) !== null || switchOf(win, label) !== undefined, false, label)
+    assert.ok(win.find('button[aria-label="電腦重開後自動接回夥伴"]') !== null)
   } finally { win.unmount() }
   const launch = desk('launch')
   try {

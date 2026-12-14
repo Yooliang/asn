@@ -1,5 +1,6 @@
 import { AsnDialog } from '../lib/core/dialog.mjs'
 import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
+import { AsnToggle } from './setting-parts.mjs'
 import { ruleSegments } from '../lib/notice/perm-ask.mjs'
 import { TERM_CLOSE_NOTE } from '../lib/term/term-chat.mjs'
 import { SEND_MAX, UNLOCK_TEXT } from '../lib/term/term-panel.mjs'
@@ -35,7 +36,7 @@ export const AsnTermSendBody = {
 
 export const AsnTermSendForm = {
   name: 'AsnTermSendForm',
-  components: KIT,
+  components: { ...KIT, AsnToggle },
   props: {
     send: { type: Object, required: true },
     draft: { type: Object, required: true },
@@ -45,7 +46,7 @@ export const AsnTermSendForm = {
   emits: ['ask'],
   setup: () => ({ SEND_MAX }),
   template: `<textarea class="set-input" v-model="send.text" :rows="rows" :maxlength="SEND_MAX" :disabled="locked" placeholder="要送進這個終端的文字" aria-label="要送進終端的文字"></textarea>
-    <label class="chk"><input type="checkbox" v-model="send.enter" /><span>送完後按 Enter</span></label>
+    <asn-toggle :model-value="!!send.enter" label="送完後按 Enter" @change="v => send.enter = v"></asn-toggle>
     <asn-note v-if="send.text && !draft.ok">{{ draft.reason }}</asn-note>
     <asn-status kind="ok" v-if="send.note" :text="send.note"></asn-status>
     <asn-status kind="fail" v-if="send.error" :text="send.error"></asn-status>

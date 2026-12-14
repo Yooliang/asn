@@ -26,7 +26,7 @@ const TABLE = {
 }
 const baseState = (skin, extra = {}) => ({ skin, frame: 'custom', mode: 'merged', dpMode: 'right', toolbar: 'bottom', bubble: 'bubble', tabDim: 'engine', groupDim: 'device', ghRefs: true, ...extra })
 const shownOn = (m, key) => {
-  const sel = key === 'skin' ? '.skin-pick' : `select[aria-label="${MARK[key]}"]`
+  const sel = key === 'skin' ? '.skin-pick' : `.asn-segmented[aria-label="${MARK[key]}"]`
   return m.find(sel) !== null
 }
 
@@ -35,8 +35,7 @@ test('#1547 外觀分類顯示的選項：8 個選項 × 3 種外觀逐一對照
     const m = mountComponent(SettingsPanel, { st: baseState(skin), catKey: 'look' })
     try {
       for (const key of Object.keys(TABLE)) assert.equal(shownOn(m, key), TABLE[key][skin], `${skin} 下「${MARK[key]}」應${TABLE[key][skin] ? '顯示' : '藏起來'}`)
-      // 藏起來＝整個不在畫面上，不是變灰
-      assert.equal(m.findAll('select[disabled]').length, 0, `${skin}：不再有變灰的選單`)
+      assert.equal(m.findAll('.asn-seg[disabled]').length, 0, `${skin}：不再有變灰的選單`)
       assert.equal(m.findAll('input[type="checkbox"]').length, 0, `${skin}：外觀裡不再有「#編號連到 GitHub」勾選（#1776）`)
       assert.doesNotMatch(m.container.textContent, /GitHub/, `${skin}：外觀裡不再提 GitHub 連結`)
     } finally { m.unmount() }
@@ -47,7 +46,7 @@ test('#1547 外觀分類顯示的選項：8 個選項 × 3 種外觀逐一對照
 test('#1547 外觀分類裡選項的順序：外觀、視窗外框、視窗模式、頭像模式、工具列位置、文字底色、分頁依、分組依', () => {
   const m = mountComponent(SettingsPanel, { st: baseState('aero'), catKey: 'look' })
   try {
-    const labels = m.findAll('select, input[type="checkbox"], .skin-pick').map(el => (el.getAttribute('aria-label') ?? ''))
+    const labels = m.findAll('.asn-segmented, input[type="checkbox"], .skin-pick').map(el => (el.getAttribute('aria-label') ?? ''))
     assert.deepEqual(labels, [MARK.skin, MARK.frame, MARK.mode, MARK.dpMode, MARK.toolbar, MARK.bubble, MARK.tabDim, MARK.groupDim])
   } finally { m.unmount() }
 })
@@ -57,10 +56,9 @@ test('#1547 「分頁與分組」分類不存在；分頁依、分組依出現�
   assert.ok(!SETTING_CATS.some(c => c.title === '分頁與分組'))
   assert.ok(!/catKey === 'tabs'/.test(read('ui/lib/settings/settings-panel.mjs')), '設定表單不再有 tabs 區塊')
   const m = mountComponent(SettingsPanel, { st: baseState('aero'), catKey: 'look' })
-  try { assert.ok(m.find('select[aria-label="分頁依"]') && m.find('select[aria-label="分組依"]')) } finally { m.unmount() }
+  try { assert.ok(m.find('.asn-segmented[aria-label="分頁依"]') && m.find('.asn-segmented[aria-label="分組依"]')) } finally { m.unmount() }
 })
 
-// 模擬名單視窗的 applySetting：只實作跟外觀有關的幾個指令，寫法跟 list.js 一致（分頁依用真的 withTabDim）
 const applyOp = (save, op, value) => {
   switch (op) {
     case 'skin': return { ...save, skin: value }
@@ -104,14 +102,14 @@ test('#2077 LINE 下「分組依」不排除被藏起來的分頁依：三個選
   for (const tabDim of ['status', 'engine', 'device']) {
     const m = mountComponent(SettingsPanel, { st: baseState('line', { tabDim, groupDim: 'status' }), catKey: 'look' })
     try {
-      const opts = m.findAll('select[aria-label="分組依"] option').map(o => o.getAttribute('value'))
+      const opts = m.findAll('.asn-segmented[aria-label="分組依"] .asn-seg').map(o => o.getAttribute('data-value'))
       assert.deepEqual(opts, ['status', 'engine', 'device'], `LINE 下 tabDim=${tabDim} 時分組三個都可選`)
     } finally { m.unmount() }
   }
   for (const skin of ['aero', 'modern']) {
     const m = mountComponent(SettingsPanel, { st: baseState(skin, { tabDim: 'device', groupDim: 'status' }), catKey: 'look' })
     try {
-      const opts = m.findAll('select[aria-label="分組依"] option').map(o => o.getAttribute('value'))
+      const opts = m.findAll('.asn-segmented[aria-label="分組依"] .asn-seg').map(o => o.getAttribute('data-value'))
       assert.deepEqual(opts, ['status', 'engine'], `${skin} 下照舊排除分頁依 device`)
     } finally { m.unmount() }
   }

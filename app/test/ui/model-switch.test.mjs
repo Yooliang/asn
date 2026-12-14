@@ -141,6 +141,15 @@ test('確認窗：使用者自己開的視窗多一句說明終端機分頁會�
   assert.ok(!/node|pid|[A-Z]{2,}\d/i.test(own.points.join('')), '不顯示節點代號')
 })
 
+test('#4126 有外掛不關窗：確認框不說關窗；切換後目前模型照查詢結果顯示', () => {
+  const t = confirmText('擁有者', 'Sonnet', 'Opus', { viaPlugin: true })
+  assert.ok(!t.points.some(x => x.includes('會關掉原本的視窗') || x.includes('正在打的字會不見')))
+  assert.equal(t.ok, '切換')
+  assert.equal(modelMenuState({ ok: true, canSwitch: true, idle: true, model: 'claude-sonnet-4-5', viaPlugin: true }).current, 'Sonnet')
+  const list = jsSource('ui/pages/list/list.js')
+  assert.match(list, /viaPlugin: Boolean\(modelDlg\.st\?\.raw\?\.viaPlugin\)/)
+})
+
 test('列表右鍵把後端的 ownWindow 傳進確認窗', () => {
   const list = jsSource('ui/pages/list/list.js')
   assert.match(list, /confirmText\(modelDlg\.name[^\n]*ownWindow: Boolean\(modelDlg\.st\?\.raw\?\.ownWindow\)/)
