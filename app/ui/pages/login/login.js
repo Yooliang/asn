@@ -1,5 +1,3 @@
-// 登入畫面（沒登入時由名單視窗轉過來；舊電腦也要登入一次）：系統瀏覽器登入 → Rust 端換權杖並存好 →
-//   沒有節點金鑰：自動建立節點並重新啟動進入名單；已有節點金鑰：自動綁到帳號（失敗不擋）後直接進名單。
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { AsnButton, AsnToast } from '../../lib/core/ui-kit.mjs'
 import { LAST_USED_LABEL, bindNext, PROVIDERS, SKIP_LABEL, STILL_RUNNING_NOTE, canStart, errorText, phaseText, showSkip } from '../../lib/account/login.mjs'
