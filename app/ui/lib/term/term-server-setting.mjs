@@ -1,10 +1,7 @@
-// 設定頁「夥伴共用同一個終端服務」開關的說明文字（#868）。純函式，方便測試。
-// 給使用者看的字：不出現技術名詞（mux、WezTerm、環境變數名），只講「關掉會怎樣」「什麼時候生效」。
 
 export const TERM_SERVER_ON_NOTE = '開著：夥伴共用同一個在背景跑的終端服務，關掉畫面或關掉 ASN，夥伴都會繼續跑。'
-export const TERM_SERVER_OFF_NOTE = '關掉：新開的夥伴各自開一扇視窗，ASN 重開時夥伴不會繼續留著。'
+export const TERM_SERVER_OFF_NOTE = '關掉：新開的夥伴各自開一個終端，ASN 重開時夥伴不會繼續留著。'
 export const TERM_SERVER_RESTART_NOTE = '重開 ASN 後生效。已開著的夥伴不會被搬動，也不會被關掉。'
-/** 登入資料和設備金鑰怎麼保護（Windows 不顯示）：用「系統金鑰庫」這個說法，不寫技術名稱 */
 export const KEY_PROTECTION_NOTE = {
   keyring: '這台的登入資料和設備金鑰由系統金鑰庫保護。',
   file_only: '這台沒有系統金鑰庫，登入資料只靠檔案權限保護；別台電腦也不能看這台的畫面。',
