@@ -3,9 +3,6 @@
   "scenarios": [
     "list-long-word",
     "list-long-word-modern",
-    "list-long-word-line",
-    "m-long-word-360",
-    "m-long-word-360-modern",
-    "m-long-word-360-line"
+    "list-long-word-line"
   ]
 }
