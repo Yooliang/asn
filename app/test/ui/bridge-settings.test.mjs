@@ -45,7 +45,7 @@ test('舊版收發室橋在跑：顯示由舊版負責；開關放行才出現�
   assert.ok(ask.includes('要停掉舊版收發信小程式，改由 ASN 負責嗎？') && ask.includes('確定') && ask.includes('取消'))
 })
 
-test('允許其他設備替這台開新視窗：預設關，打開後開著；按下去送出 bridge-launch（#2718 開關）', async () => {
+test('允許其他設備替這台開新視窗：預設關，打開後開關亮起；按下去送出 bridge-launch', async () => {
   const off = await render({ ...base(), bridge: bridge() })
   assert.match(off, /role="switch"[^>]*aria-checked="false"[^>]*aria-label="允許我的其他設備替這台開新視窗"/)
   const on = await render({ ...base(), bridge: bridge({ enabled: true, running: true, remoteLaunch: true }) })

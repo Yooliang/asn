@@ -340,7 +340,7 @@ export const lineProbeSource = kind => `(async () => {
   }
 
   // #1785：通知有未讀時，數字徽章跟著通知圖示（掛在通知鈕上），通知與設定一起靠下
-  if (kind === 'desk-nav-notice' && innerWidth < 520) {
+  if (kind === 'desk-nav-notice' && innerWidth < 780) {
     const tabs = await wait(() => document.querySelector('.list-pane .m-tabs'));
     if (!tabs) return { ok: false, why: 'LINE 外觀：' + '窄版找不到手機分頁列' };
     const r = tabs.getBoundingClientRect();
@@ -428,7 +428,7 @@ export const lineProbeSource = kind => `(async () => {
   }
   // desk-settings
   if (!(await wait(() => radios().length === 3))) return { ok: false, why: 'LINE 外觀：' + '電腦外觀頁不是三選一：' + radios().length };
-  const sel = label => document.querySelector('.set-sel[aria-label="' + label + '"]');
+  const sel = label => document.querySelector('.asn-segmented[aria-label="' + label + '"]');
   // #1547：外觀頁依所選外觀把用不到的選項整個藏起來（不是變灰）：現代藏工具列位置；LINE 藏頭像模式、文字底色、分頁依
   const HIDE = { line: ['頭像模式', '文字底色', '分頁依'], modern: ['工具列位置'], aero: [] };
   const ALL = ['頭像模式', '工具列位置', '文字底色', '分頁依', '分組依'];
@@ -437,7 +437,7 @@ export const lineProbeSource = kind => `(async () => {
     const w = await pickSkin(v); if (w) return { ok: false, why: 'LINE 外觀：' + w };
     await sleep(300);
     if (stateOf() !== HIDE[v].join('、')) return { ok: false, why: 'LINE 外觀：' + '切到「' + v + '」後，被藏起來的選項應是「' + HIDE[v].join('、') + '」，實際是「' + stateOf() + '」' };
-    if (document.querySelectorAll('.set-sel[disabled]').length) return { ok: false, why: 'LINE 外觀：' + '外觀頁不該再有變灰的選單' };
+    if (document.querySelectorAll('.asn-seg[disabled]').length) return { ok: false, why: 'LINE 外觀：' + '外觀頁不該再有變灰的選單' };
   }
   return { ok: true, why: '' };
   } catch (e) { return { ok: false, why: 'LINE 外觀：' + '探測出錯：' + e.message } }
