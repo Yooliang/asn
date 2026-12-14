@@ -140,7 +140,7 @@ test('#2923 電腦 pi 頁：原本的互通區塊與按鈕；狀態讀不到要�
 test('#2923 原位置拿掉：視窗與系統匣沒有那三項、啟動設定沒有外掛與互通（其他項目照舊）', () => {
   const win = desk('window')
   try {
-    for (const label of CLAUDE_BOXES) assert.equal(boxOf(win, label) !== null, false, label)
+    for (const label of CLAUDE_BOXES) assert.equal(boxOf(win, label) !== null || switchOf(win, label) !== undefined, false, label)
     assert.ok(win.find('button[aria-label="電腦重開後自動接回夥伴"]') !== null)
   } finally { win.unmount() }
   const launch = desk('launch')
