@@ -63,13 +63,13 @@ test('設定頁（#1547）：被當前外觀用不到的選項整個藏起來，
   const st0 = { skin: 'line', frame: 'custom', mode: 'merged', dpMode: 'right', toolbar: 'bottom', bubble: 'color', tabDim: 'engine', groupDim: 'device' }
   const ml = mountComponent(SettingsPanel, { st: st0, catKey: 'look' })
   try {
-    for (const label of ['頭像模式', '文字底色', '分頁依']) assertNoEl(ml, `select[aria-label="${label}"]`, `${label} 在 LINE 下藏起來`)
-    for (const label of ['視窗外框', '視窗模式', '工具列位置', '分組依']) assert.ok(ml.find(`select[aria-label="${label}"]`), `${label} 在 LINE 下還在`)
+    for (const label of ['頭像模式', '文字底色', '分頁依']) assertNoEl(ml, `.asn-segmented[aria-label="${label}"]`, `${label} 在 LINE 下藏起來`)
+    for (const label of ['視窗外框', '視窗模式', '工具列位置', '分組依']) assert.ok(ml.find(`.asn-segmented[aria-label="${label}"]`), `${label} 在 LINE 下還在`)
   } finally { ml.unmount() }
   const ma = mountComponent(SettingsPanel, { st: { ...st0, skin: 'aero' }, catKey: 'look' })
   try {
-    assert.equal(ma.find('select[aria-label="頭像模式"]').value, 'right', '選單顯示存檔的原值（頭像模式）')
-    assert.equal(ma.find('select[aria-label="文字底色"]').value, 'color', '選單顯示存檔的原值（文字底色）')
+    assert.equal(ma.find('.asn-segmented[aria-label="頭像模式"] .asn-seg[aria-checked="true"]').getAttribute('data-value'), 'right', '選單顯示存檔的原值（頭像模式）')
+    assert.equal(ma.find('.asn-segmented[aria-label="文字底色"] .asn-seg[aria-checked="true"]').getAttribute('data-value'), 'color', '選單顯示存檔的原值（文字底色）')
   } finally { ma.unmount() }
   assert.match(read('ui/parts/look-panel.mjs'), /lookShows\(props\.skin, i\.key, props\.layout === 'stack'\)/, '藏起來的規則是 settings-cats 的 lookShows，沒有另寫一份')
   const st = { skin: 'line', dpMode: 'left', bubble: 'none' }
