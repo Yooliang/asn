@@ -604,10 +604,10 @@ export const desktopAccountAuthApi = Object.freeze({
 export const makeMobileStateApi = (call = invoke) => ({
   presence: (status, psm) => call('set_presence', { status, psm }),
   foreground: fg => call('set_foreground', { foreground: fg === true }),
-  invitePending: () => call('invite_pending'),   // → 開 App 時帶進來的邀請碼（沒有就空）
+  invitePending: () => call('invite_pending'),
+  invitePeek: () => call('invite_peek'),
 })
 export const mobileStateApi = makeMobileStateApi()
-// 在手機上替電腦開新夥伴（啟動器）：查可開的電腦與送出請求，都由 Rust 簽章
 export const makeMobileLaunchApi = (call = invoke) => ({
   launchers: ids => call('android_launchers', Array.isArray(ids) ? { ids } : {}),
   launch: body => call('android_launch', { body }),

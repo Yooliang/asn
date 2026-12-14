@@ -27,18 +27,16 @@
 <script src="../../themes/skin-boot.js"></script>
 </head>
 <body class="m-body">
-<!-- 開機畫面：放在 #app 外面，Vue 掛上去之前就看得到，掛上後由 m.js 移除（#app 在掛上前整個藏起來，不會露出樣板原文） -->
 <div id="splash" class="m-center"><img class="m-logo" src="../../img/logo.svg" alt=""><p>啟動中…</p></div>
 <div id="app" class="m" v-cloak>
-  <!-- 啟動中、無法啟動 -->
-  <section class="m-center" v-if="screen === 'fatal'"><img class="m-logo" src="../../img/logo.svg" alt=""><p role="alert">ASN 無法啟動：{{ fatal }}</p></section>
+  <section class="m-center" v-if="screen === 'fatal'"><img class="m-logo" src="../../img/logo.svg" alt=""><p role="alert">ASN 無法啟動：{{ fatal }}</p><p class="login-note" v-if="inviteHeld" role="status">{{ INVITE_HELD_TEXT }}</p></section>
 
-  <!-- 首次登入引導：帳號名稱（已有就跳過）＋這支手機的名稱 -->
   <section class="m-login" v-else-if="screen === 'onboard'">
     <div class="m-login-card">
       <div class="login-avatar is-logo"><img src="../../img/logo.svg" alt=""></div>
       <h1 class="login-h">{{ ONBOARD_TEXT.title }}</h1>
       <onboard-card :steps="onboard.steps" :device-default="info.window_name" :api="onboardApi" :mobile="true" @done="finishOnboard"></onboard-card>
+      <p class="login-note" v-if="inviteHeld" role="status">{{ INVITE_HELD_TEXT }}</p>
     </div>
   </section>
 
