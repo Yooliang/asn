@@ -594,7 +594,7 @@
     "app/src-tauri/src/launch/term_port.rs": 22,
     "app/src-tauri/src/launch/term_port_wez_tests.rs": 14,
     "app/src-tauri/src/launch/term_reclaim.rs": 83,
-    "app/src-tauri/src/launch/term_reclaim_tests.rs": 31,
+    "app/src-tauri/src/launch/term_reclaim_tests.rs": 30,
     "app/src-tauri/src/launch/term_restart_real.rs": 17,
     "app/src-tauri/src/launch/term_same_name_tests.rs": 11,
     "app/src-tauri/src/launch/term_sensitive_box_tests.rs": 9,
