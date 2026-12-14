@@ -262,7 +262,6 @@ fn 有游標_沒頁尾_沒輸入框_結尾是_more_lines_仍判成權限框_與�
 
 #[test]
 fn 只有認得的代號才傳到手機() {
-    for k in [ClaudeScreenKind::Login, ClaudeScreenKind::UsageLimit] {
-        assert!(!goes_to_phone(status_code(k)), "{k:?}");
-    }
+    assert!(!goes_to_phone(status_code(ClaudeScreenKind::UsageLimit)));
+    assert!(goes_to_phone(status_code(ClaudeScreenKind::Login)), "登入在能力閘門通過後才建請求，清單本身放行");
 }

@@ -94,12 +94,11 @@ export const ITEM_NEEDS = build(
   group(['guard'], 'guard', 'guard-resume'),
   group(['bridge'], 'bridge-launch', 'file.bridge.allow_remote_launch'),
   group(['bridge'], 'bridge-auto-resume', 'file.bridge.auto_resume_off'),
-  group(['bridge'], 'bridge-compact', 'bridge-compact-n', 'file.bridge.compact_handoff_off', 'file.bridge.compact_handoff_n'),
+  group(['bridge'], 'bridge-compact', 'bridge-compact-n', 'bridge-compact-quota', 'file.bridge.compact_handoff_off', 'file.bridge.compact_handoff_n', 'file.bridge.compact_handoff_quota_pct'),
   group(['bridge'], 'bridge-term-server', 'bridge-term-fetch-retry', 'file.bridge.term_server_off', 'file.bridge.term_server_on'),
   group(['bridge'], 'bridge-screen-watch', 'file.bridge.screen_watch_off'),
   group(['bridge'], 'bridge-perm-phone', 'file.bridge.perm_phone_off'),
   group(['bridge'], 'bridge-mobile-view', 'file.bridge.mobile_view_off'),
-  group(['bridge'], 'bridge-remote-input', 'file.bridge.remote_input_off'),
   group(['bridge'], 'bridge-unaddressed', 'file.bridge.unaddressed_to'),
   group(['bridge'], 'bridge-takeover', 'bridge-takeover-yes', 'bridge-takeover-no', 'file.bridge.allow_takeover'),
   // 九、啟動設定：本機開 AI 視窗、安裝與偵測 AI 工具

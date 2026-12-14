@@ -215,3 +215,15 @@ fn 截斷() {
     assert_eq!(clip("abcdef", 3), "abc…");
     assert_eq!(clip("ab", 3), "ab");
 }
+
+#[test]
+fn _2968_外框收回照目前設定_只有名單對話面板照設定() {
+    assert!(decorations_for("list", true));
+    assert!(decorations_for("chat-70616e656c2d", true));
+    assert!(decorations_for("panel-setting", true));
+    assert!(!decorations_for("list", false));
+    assert!(!decorations_for("chat-70616e656c2d", false));
+    assert!(!decorations_for("askpass-1", true));
+    assert!(!decorations_for("setup-progress", true));
+    assert!(!decorations_for("toast-0-1", true));
+}

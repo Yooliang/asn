@@ -234,20 +234,57 @@ pub fn queue_resume_notice(work_dir: &Path, broke: usize, failed: &[String], now
     }
     let failed: Vec<&String> = failed.iter().take(RESUME_NOTICE_MAX).collect();
     let broke = broke.clamp(failed.len(), RESUME_NOTICE_MAX);
-    let body = serde_json::json!({ "count": broke, "resumed": broke - failed.len(), "failed": failed, "at": now_ms });
+    write_resume_notice(work_dir, &serde_json::json!({ "count": broke, "resumed": broke - failed.len(), "failed": failed, "at": now_ms }));
+}
+
+fn write_resume_notice(work_dir: &Path, body: &serde_json::Value) {
     // 通知（不是信件）：掉了只是少一則提示，純狀態
     let _ = crate::settings::atomic::write(&work_dir.join(RESUME_NOTICE_FILE), body.to_string().as_bytes(), crate::settings::atomic::STATE);
 }
 
 /// 排著的接回結果：（斷了幾位, 接回幾位, 沒接回的名字, 完成時間）。沒有或壞掉的檔回 None（壞檔順手刪掉）
 pub fn read_resume_notice(work_dir: &Path) -> Option<(usize, usize, Vec<String>, u64)> {
+    read_resume_notice_full(work_dir).map(|n| (n.count, n.resumed, n.failed, n.at))
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ResumeNotice {
+    pub count: usize,
+    pub resumed: usize,
+    pub failed: Vec<String>,
+    pub at: u64,
+    pub reboot: bool,
+    pub resumed_names: Vec<String>,
+    pub reasons: Vec<String>,
+}
+
+pub fn queue_reboot_notice(work_dir: &Path, resumed: &[String], failed: &[String], reasons: &[&str], now_ms: u64) {
+    if work_dir.as_os_str().is_empty() || resumed.len() + failed.len() == 0 {
+        return;
+    }
+    let failed: Vec<&String> = failed.iter().take(RESUME_NOTICE_MAX).collect();
+    let resumed: Vec<&String> = resumed.iter().take(RESUME_NOTICE_MAX - failed.len()).collect();
+    write_resume_notice(work_dir, &serde_json::json!({ "count": resumed.len() + failed.len(), "resumed": resumed.len(), "failed": failed, "at": now_ms, "cause": "reboot", "resumed_names": resumed, "reasons": reasons }));
+}
+
+pub fn read_resume_notice_full(work_dir: &Path) -> Option<ResumeNotice> {
     let f = work_dir.join(RESUME_NOTICE_FILE);
     let text = std::fs::read_to_string(&f).ok()?;
     let parsed = serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|v| {
         let count = usize::try_from(v.get("count")?.as_u64()?).ok()?;
         let resumed = usize::try_from(v.get("resumed")?.as_u64()?).ok()?;
+        let names = |key: &str| -> Vec<String> { v.get(key).and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|n| n.as_str().map(String::from)).collect()).unwrap_or_default() };
         let failed: Vec<String> = v.get("failed")?.as_array()?.iter().filter_map(|n| n.as_str().map(String::from)).collect();
-        Some((count.min(RESUME_NOTICE_MAX), resumed.min(RESUME_NOTICE_MAX), failed, v.get("at").and_then(serde_json::Value::as_u64).unwrap_or(0)))
+        let reboot = v.get("cause").and_then(serde_json::Value::as_str) == Some("reboot");
+        Some(ResumeNotice {
+            count: count.min(RESUME_NOTICE_MAX),
+            resumed: resumed.min(RESUME_NOTICE_MAX),
+            failed,
+            at: v.get("at").and_then(serde_json::Value::as_u64).unwrap_or(0),
+            reboot,
+            resumed_names: if reboot { names("resumed_names") } else { Vec::new() },
+            reasons: if reboot { names("reasons") } else { Vec::new() },
+        })
     });
     if parsed.is_none() {
         let _ = std::fs::remove_file(&f);

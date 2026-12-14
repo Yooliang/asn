@@ -38,7 +38,7 @@ const WITH_PARTNERS = { relay_list: { members: DESK_MEMBERS } }
 const NO_PARTNERS = { relay_list: { members: [{ id: 'P', name: '測試機', agents: [] }] } }   // 這台還沒有夥伴：開新夥伴的入口在引導卡上
 
 // ---- 電腦：開新夥伴、開啟中 ----
-const DLG = '.partner-dlg-back .partner-dlg'
+const DLG = '.dlg-back .partner-dlg'
 const D_LAUNCH = [{ click: '.ttab-partners, .m-tabs [data-tab="list"]' }, { click: '.ng-card .ng-row[data-vendor="claude"] button' }, { wait: `${DLG} .lst-steps` }]
 const NEXT = { click: `${DLG} .partner-actions .aero-btn.primary`, text: '下一步' }
 const OPENING = [...D_LAUNCH, NEXT, { click: `${DLG} .partner-actions .aero-btn.primary`, text: '開始' }, { click: '.buddy.pending' }, { wait: '.open-wait .asn-btn' }]

@@ -93,13 +93,13 @@ async fn _2990_遠端操作中_自動交接延後_不寄信不耗掉這一輪_�
     r.ops.set_compact_store(file.clone());
     let me = r.ops.partner_of_session("sid-220").unwrap().to_string();
     assert_eq!(r.ops.take_turn(&me, "rename").1, Turn::First);
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     assert!(wait_for(|| ledger_entry(&file)["round"] == json!(0)).await, "這一輪不算叫過：{:?}", r.log.recent());
     assert_ne!(r.ops.compact_probe().0["sid-220"].state, "handing");
     assert!(r.env.told.lock().unwrap().is_empty() && got.lock().unwrap().is_empty(), "不動手、不寄信");
     r.ops.release(std::slice::from_ref(&me));
     r.ops.compact_rewind_throttle();
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     assert!(wait_for(|| got.lock().unwrap().len() == 1).await, "{:?}", r.log.recent());
     assert_eq!(got.lock().unwrap()[0]["kind"], json!("auto"));
 }
@@ -108,7 +108,7 @@ async fn _2990_遠端操作中_自動交接延後_不寄信不耗掉這一輪_�
 async fn press_through_patrol(r: &Rig) -> Result<bool, String> {
     let (reply, answer) = crate::bridge::compact::manual_pair();
     r.ops.compact_rewind_throttle();
-    r.ops.compact_round_with(vec![("sid-220".into(), vec![reply])], false, 2, quota_ok).await;
+    r.ops.compact_round_with(vec![("sid-220".into(), vec![reply])], false, 2, 80, quota_ok).await;
     crate::bridge::compact::manual_outcome("sid-220", answer, std::time::Duration::from_secs(10)).await
 }
 
@@ -130,7 +130,7 @@ async fn _2990_按交接_那位在忙回在忙_閒著回開始_沒有這個視�
     assert_eq!(press_through_patrol(&r).await, Ok(true), "交接中又按：{:?}", r.log.recent());
     hold.release();
     let (reply, answer) = crate::bridge::compact::manual_pair();
-    r.ops.compact_round_with(vec![("sid-沒有".into(), vec![reply])], false, 2, quota_ok).await;
+    r.ops.compact_round_with(vec![("sid-沒有".into(), vec![reply])], false, 2, 80, quota_ok).await;
     assert!(crate::bridge::compact::manual_outcome("sid-沒有", answer, std::time::Duration::from_secs(10)).await.is_err());
 }
 

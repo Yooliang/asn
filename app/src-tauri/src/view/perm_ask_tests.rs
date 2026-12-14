@@ -1,0 +1,152 @@
+use super::*;
+
+const NOW: u64 = 1_000_000;
+
+fn offer(key: &str, hash: &str) -> (String, String) {
+    (key.to_string(), hash.to_string())
+}
+
+fn create(key: &str, hash: &str) -> Action {
+    Action::Create { name: key.into(), hash: hash.into() }
+}
+
+#[test]
+fn 能力只經一個出口送_一個來源一個名字() {
+    let setup = include_str!("../lib/term_cmds.rs").replace("\r\n", "\n");
+    assert_eq!(setup.matches("set_caps_source(").count(), 1);
+    assert!(setup.contains("set_caps_source(perm_remote::ASK_SERVE_CAP, std::sync::Arc::new(perm_remote::serve_caps))"));
+    let me = include_str!("perm_remote.rs");
+    let me = me.split("#[cfg(test)]\nmod tests").next().unwrap();
+    assert_eq!(me.matches("set_caps_source(").count(), 0, "這個檔只提供來源，不自己註冊");
+}
+
+#[test]
+fn 能力名稱與後台三處一致() {
+    let edge = include_str!("../../../../supabase/functions/_shared/asn_presence.ts");
+    let migration = include_str!("../../../../supabase/migrations/20261215080000_perm_req_window_ask.sql");
+    let line = edge.lines().find(|l| l.contains("export const CAPS_KEYS")).expect("後台的能力名單");
+    assert!(line.contains(&format!("\"{ASK_SERVE_CAP}\"")), "{line}");
+    assert!(migration.contains(&format!("'{ASK_SERVE_CAP}'")));
+    assert!(migration.matches(&format!("relay.node_cap_fresh(p_node, '{ASK_SERVE_CAP}')")).count() == 1, "建請求那台要有這個能力");
+    assert!(ASK_SERVE_VERSION >= 1 && ASK_SERVE_VERSION <= 99, "後台只收 1 到 99 的整數");
+}
+
+#[test]
+fn 能力來源_開著帶_關著不帶_合起來只有一個物件() {
+    assert_eq!(serve_caps().unwrap(), serde_json::json!({ "ask_serve": 1 }));
+    let login = Some(serde_json::json!({ "login_phone": 2 }));
+    assert_eq!(crate::relay::merge_caps([login.clone(), serve_caps()]), Some(serde_json::json!({ "login_phone": 2, "ask_serve": 1 })));
+    assert_eq!(crate::relay::merge_caps([None, serve_caps()]), Some(serde_json::json!({ "ask_serve": 1 })));
+    assert_eq!(crate::relay::merge_caps([login, None]), Some(serde_json::json!({ "login_phone": 2 })));
+    assert_eq!(crate::relay::merge_caps([None, None]), None);
+    set_user_off(true);
+    let off = serve_caps();
+    set_user_off(false);
+    assert_eq!(off, None, "使用者關了「權限框傳到其他設備」就不報能力，後台不會把請求派給這台");
+    assert!(serve_caps().is_some());
+}
+
+#[test]
+fn 種類只有兩種_視窗與登入() {
+    assert_eq!(ask_kind(false, false), None);
+    assert_eq!(ask_kind(true, false), Some("window"));
+    assert_eq!(ask_kind(false, true), Some("login"));
+    assert_eq!(ask_kind(true, true), Some("login"));
+}
+
+#[test]
+fn 失敗原因碼只取最後的小寫詞_其餘一律是_error() {
+    for (e, code) in [
+        ("perm_req_create HTTP 409 no_viewer", "no_viewer"),
+        ("perm_req_create HTTP 409 unsupported", "unsupported"),
+        ("perm_req_create HTTP 409 busy", "busy"),
+        ("perm_req_create HTTP 429 rate_limited", "rate_limited"),
+        ("perm_req_create HTTP 404 not_found", "not_found"),
+        ("perm_req_create HTTP 500", "error"),
+        ("perm_req_create 連線失敗：timed out", "error"),
+        ("perm_req_create HTTP 400 https://claude.ai/oauth/authorize?code=abc", "error"),
+        ("", "error"),
+    ] {
+        assert_eq!(fail_code(e), code, "{e}");
+    }
+}
+
+const LAUNCH: &str = "0a1b2c3d-1111-4222-8333-444455556666";
+
+fn row(n: Option<u64>, hash: &str, launch: Option<&str>) -> serde_json::Value {
+    let mut r = serde_json::json!({ "id": "r1", "window_name": "小乙", "partner_id": null, "body_hash": hash });
+    if let Some(n) = n {
+        r["choice_n"] = n.into();
+    }
+    if let Some(l) = launch {
+        r["launch_id"] = l.into();
+    }
+    r
+}
+
+#[test]
+fn 領到決定_視窗那條對開窗編號_夥伴那條照舊() {
+    let here = |n: &str| (n == "小乙").then(|| LAUNCH.to_string());
+    assert_eq!(plan_taken("win:小乙", "h1", &row(Some(2), "h1", Some(LAUNCH)), &here), Ok(Taken::Window { name: "小乙".into(), hash: "h1".into(), n: 2 }));
+    assert_eq!(plan_taken("win:小乙", "h1", &row(Some(2), "h1", None), &here), Ok(Taken::Window { name: "小乙".into(), hash: "h1".into(), n: 2 }), "舊後台沒回開窗編號：只靠雜湊");
+    let other = "ffeeddcc-9999-4888-8777-666655554444";
+    assert_eq!(plan_taken("win:小乙", "h1", &row(Some(2), "h1", Some(other)), &here), Err(NOT_THE_SAME_WINDOW_TEXT), "同名的新視窗不是當初問的那一扇");
+    assert_eq!(plan_taken("win:小乙", "h1", &row(Some(2), "h1", Some(LAUNCH)), &|_| None), Err(NOT_THE_SAME_WINDOW_TEXT), "電腦已經不記得這扇視窗");
+    assert_eq!(plan_taken("win:小乙", "h1", &row(Some(2), "h2", Some(LAUNCH)), &here), Err(CHANGED_TEXT));
+    assert_eq!(plan_taken("win:小乙", "h1", &row(None, "h1", Some(LAUNCH)), &here), Err(NO_CHOICE_TEXT));
+    assert_eq!(plan_taken("win:小乙", "h1", &row(Some(99_999_999_999), "h1", Some(LAUNCH)), &here), Err(NO_CHOICE_TEXT));
+    let p = "p_00000000000000000007";
+    assert!(matches!(plan_taken(p, "h1", &row(Some(1), "h1", None), &here), Ok(Taken::Partner { n: 1, .. })));
+    assert_eq!(plan_taken("不是代號", "h1", &row(Some(1), "h1", None), &here), Err(GONE_TEXT));
+    assert!(matches!(plan_taken(p, "h1", &row(Some(1), "h1", Some("隨便")), &|_| None), Ok(Taken::Partner { .. })), "夥伴那條不看開窗編號");
+}
+
+#[test]
+fn 視窗的鍵不會和夥伴代號撞() {
+    assert_eq!(window_key("小乙"), "win:小乙");
+    assert!(!"p_00000000000000000007".starts_with(WINDOW_KEY));
+    let mut t = Tracker::default();
+    let both = [offer("p_00000000000000000007", "h1"), offer(&window_key("p_00000000000000000007"), "h1")];
+    assert_eq!(t.plan(&both, NOW).len(), 2, "同名的視窗與夥伴各算各的");
+}
+
+#[test]
+fn 建立失敗只在原因換了才說一次_並隔一分鐘再試() {
+    let mut t = Tracker::default();
+    let o = [offer(&window_key("甲"), "h1")];
+    t.plan(&o, NOW);
+    assert!(t.create_failed(&window_key("甲"), NOW, "no_viewer"), "第一次要記");
+    assert!(!t.create_failed(&window_key("甲"), NOW + RETRY_MS, "no_viewer"), "同一個原因不再重複記");
+    assert!(t.create_failed(&window_key("甲"), NOW + 2 * RETRY_MS, "unsupported"), "換了原因要記");
+    assert!(!t.create_failed("沒有這個鍵", NOW, "busy"));
+    t.created(&window_key("甲"), "r1", NOW);
+    t.plan(&[], NOW + 1);
+    assert!(t.create_failed(&window_key("甲"), NOW, "unsupported"), "建成之後再失敗是新的一次");
+}
+
+#[test]
+fn 後台說到期了_框還在就馬上重發_不用等滿十分鐘() {
+    let mut t = Tracker::default();
+    let o = [offer(&window_key("甲"), "h1")];
+    t.plan(&o, NOW);
+    t.created(&window_key("甲"), "r1", NOW);
+    assert_eq!(t.plan(&o, NOW + 3000), vec![]);
+    assert_eq!(t.closed("別的"), None);
+    assert_eq!(t.closed("r1"), Some(window_key("甲")));
+    assert_eq!(t.closed("r1"), None, "同一筆只處理一次");
+    assert!(!t.has_active());
+    assert_eq!(t.plan(&o, NOW + 6000), vec![create(&window_key("甲"), "h1")]);
+}
+
+#[test]
+fn 到期重發仍然最多六次() {
+    let mut t = Tracker::default();
+    let o = [offer(&window_key("甲"), "h1")];
+    for i in 0..MAX_SENDS {
+        assert_eq!(t.plan(&o, NOW + u64::from(i)), vec![create(&window_key("甲"), "h1")]);
+        t.created(&window_key("甲"), &format!("r{i}"), NOW + u64::from(i));
+        assert!(t.closed(&format!("r{i}")).is_some());
+    }
+    assert_eq!(t.plan(&o, NOW + 100), vec![]);
+}
+
