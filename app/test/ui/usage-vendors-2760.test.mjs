@@ -23,13 +23,18 @@ test('#2760 共用格式欄位與 usageOf 正規化結果一致', () => {
   }
 })
 
-test('#2760 其他廠牌只供部分資料也能畫，缺的區不出現、不放 0', () => {
+test('#2760 其他廠牌只供部分資料也能畫，有 usage 時內容與壓縮區都在、缺值不放 0', () => {
   const friend = { engine: 'codex', contextPct: 40, usage: usageOf({ total: 1200 }) }
   const v = usageView(friend, {})
   assert.notEqual(v.mode, 'none')
   assert.equal(v.ctx.pct, 40)
   assert.equal(v.compact.n, null)
   assert.equal(v.compact.text, '—')
+  const onlyTotal = usageView({ engine: 'codex', usage: usageOf({ total: 1200 }) }, {})
+  assert.equal(onlyTotal.ctxDetail.line, '目前讀不到這個視窗的內容用量')
+  assert.equal(onlyTotal.compactDetail.line, '壓縮次數目前不明')
+  assert.match(doc, /只要有 `usage`，內容用量區與壓縮區就一定在/)
+  assert.match(doc, /不送不等於畫面少一區/)
   const empty = usageView({ engine: 'grok', usage: null }, {})
   assert.equal(empty.mode, 'none')
   assert.equal(usageOf({ here: -1, compact: 'x' }), null)
