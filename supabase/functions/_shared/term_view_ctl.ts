@@ -1,10 +1,7 @@
-// 別台看畫面的控制面（#597 工作包 E）。資料庫函式見 migrations/20261107110000_term_views.sql。這支只做參數檢查與轉送：
-//   本人簽章（看的那台 D）：term_view_start、term_view_report
-//   節點金鑰（被看的那台 T，可能沒人在）：term_view_pending、term_view_accept、term_view_notice、term_view_stop
-// 沒有畫面內容，也沒有自由欄位：多餘的欄位一律丟掉。信任由兩端用本機記的公鑰判斷，後台不驗簽章。
 import { optionalPartnerId } from "./partners.ts";
 import { fail, type Json, type Reply, UUID_RE } from "./term_request.ts";
 import { rpcCall } from "./rpc_call.ts";
+import { deviceKeyTrusted } from "./device_trust.ts";
 
 export type TermViewDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json | null; error: unknown }>;
@@ -30,7 +27,11 @@ export async function handleTermViewAction(deps: TermViewDeps, me: { id: string 
   const b = params ?? {};
   if (action === "term_view_pending") {
     const r = await call(deps, "asn_relay_term_view_pending", { p_node: me.id });
-    return isReply(r) ? r : { status: 200, body: { requests: r.data.requests ?? [], active: r.data.active ?? [] } };
+    if (isReply(r)) return r;
+    const requests = await Promise.all((Array.isArray(r.data.requests) ? r.data.requests : []).map(async (q: Json) => (
+      { ...q, from_signed: await deviceKeyTrusted(deps.rpc, me.id, q.from_node, q.from_pub) }
+    )));
+    return { status: 200, body: { requests, active: r.data.active ?? [] } };
   }
   if (action === "term_view_accept") {
     if (typeof b.id !== "string" || !UUID_RE.test(b.id) || typeof b.t_eph_pub !== "string" || !PUB_RE.test(b.t_eph_pub) || typeof b.t_sig !== "string" || !T_SIG_RE.test(b.t_sig)) return fail("bad_request");
@@ -65,7 +66,8 @@ export async function handleTermViewAction(deps: TermViewDeps, me: { id: string 
     const r = await call(deps, "asn_relay_term_view_start", { p_actor: me.id, p_signed_user: signedUser, p_id: id, p_to_node: to_node, p_window_name: window_name, p_d_eph_pub: d_eph_pub, p_d_sig: d_sig, p_expires_at: expires_at, ...extra });
     if (isReply(r)) return r;
     if (typeof r.data.bell_topic === "string") await deps.ring(r.data.bell_topic);
-    return { status: 200, body: { id: r.data.id, topic: r.data.topic, to_pub: r.data.to_pub } };   // to_pub：看的那台要和本機記住的比（TOFU）
+    const to_signed = await deviceKeyTrusted(deps.rpc, me.id, to_node, r.data.to_pub);
+    return { status: 200, body: { id: r.data.id, topic: r.data.topic, to_pub: r.data.to_pub, to_signed } };
   }
   if (action === "term_view_report") {
     if (typeof b.id !== "string" || !UUID_RE.test(b.id) || (b.state != null && !REPORT_STATES.includes(b.state))) return fail("bad_request");

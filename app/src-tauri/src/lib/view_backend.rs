@@ -187,13 +187,44 @@ pub(super) async fn device_own_fingerprint_qr(app: State<'_, App>) -> Result<Val
     fp_scan::qr_rows(&app.node, &device_id::fingerprint(&k.public_b64()))
 }
 
-/// 啟動時上傳這台的設備公鑰，別台才能看這台（別台第一次連就記住它）。失敗就隔 10 分鐘再試，成功就停
 #[cfg(feature = "gui")]
 pub(super) fn start_device_key_publish(relay: std::sync::Arc<Relay>, data_dir: std::path::PathBuf) {
+    tauri::async_runtime::spawn(publish_signed_when_signed_in(relay.clone(), data_dir.clone()));
     tauri::async_runtime::spawn(async move { device_id::live::publish_until_ok(relay.as_ref(), &data_dir).await });
 }
 
-/// 別台正在看這台的觀看（#597）：編號 → （哪台、哪個夥伴、要不要停）
+#[cfg(feature = "gui")]
+async fn publish_signed_when_signed_in(relay: std::sync::Arc<Relay>, data_dir: std::path::PathBuf) {
+    let Some(app) = AUTH_APP.get() else {
+        elog!("沒有視窗控制把手，不上傳帶本人證明的設備公鑰");
+        return;
+    };
+    let mut done: Option<String> = None;
+    loop {
+        let auth = app.state::<auth::AuthState>();
+        let status = auth.status();
+        let account = status.signed_in.then(|| status.email.unwrap_or_default());
+        if account.is_none() {
+            done = None;
+        }
+        let mut wait = device_id::live::SIGNED_PUBLISH_CHECK;
+        if device_id::live::needs_signed_publish(done.as_deref(), account.as_deref()) {
+            let sent = match account::signing_token(auth.inner()).await {
+                Some(t) => device_id::live::publish_signed(relay.as_ref(), &data_dir, &t).await,
+                None => Err("拿不到登入憑證".to_string()),
+            };
+            match sent {
+                Ok(()) => done = account,
+                Err(e) => {
+                    elog!("上傳帶本人證明的設備公鑰失敗：{e}");
+                    wait = device_id::live::SIGNED_PUBLISH_RETRY;
+                }
+            }
+        }
+        tokio::time::sleep(wait).await;
+    }
+}
+
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[derive(Default)]
