@@ -404,10 +404,10 @@ export const PartnerOpDialog = {
   <template v-if="st.phase === 'form'">
     <p class="asn-lead" v-if="text.lead">{{ text.lead }}</p>
     <label class="op-field" v-if="isSelfPull">名字
-      <input class="set-input" type="text" v-model="form.newName" :maxlength="PARTNER_NAME_MAX" aria-label="接進收發室的名字" @keydown.enter.prevent="submit">
+      <input class="set-input" type="text" v-model="form.newName" :maxlength="PARTNER_NAME_MAX" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="接進收發室的名字" @keydown.enter.prevent="submit">
     </label>
     <label class="op-field" v-if="op === 'rename'">新名字
-      <input class="set-input" type="text" v-model="form.newName" :maxlength="PARTNER_NAME_MAX" aria-label="新名字" @keydown.enter.prevent="submit">
+      <input class="set-input" type="text" v-model="form.newName" :maxlength="PARTNER_NAME_MAX" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="新名字" @keydown.enter.prevent="submit">
     </label>
     <label class="op-field" v-if="op === 'model' && acpView.models.length">模型
       <select class="set-sel" v-model="form.model" aria-label="模型">
