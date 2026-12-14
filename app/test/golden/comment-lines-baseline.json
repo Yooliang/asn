@@ -2302,7 +2302,7 @@
     "supabase/functions/_shared/quota_read_test.ts": 1,
     "supabase/functions/_shared/read_sync.ts": 9,
     "supabase/functions/_shared/read_sync_test.ts": 2,
-    "supabase/functions/_shared/relay_entry_testkit.ts": 4,
+    "supabase/functions/_shared/relay_entry_testkit.ts": 3,
     "supabase/functions/_shared/relay_node_actions_test.ts": 4,
     "supabase/functions/_shared/remote_flags.ts": 5,
     "supabase/functions/_shared/remote_flags_test.ts": 1,
