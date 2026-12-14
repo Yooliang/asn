@@ -34,6 +34,15 @@ export function modelNotAppliedNoticeText(partnerName, modelNote, base = null) {
   return { title: '型號沒有套用', body: `「${name}」${note}。` }
 }
 
+export function firstMessageNotSentNoticeText(partnerName, detail = '') {
+  const name = String(partnerName ?? '').trim() || '夥伴'
+  const why = String(detail ?? '').trim() || '它還沒出現在名單上，或同名不只一位'
+  return {
+    title: '第一句話沒有送出',
+    body: `「${name}」已經開好了，但第一句話沒有送出（${why}）。請打開它的對話，自己再送一次。`,
+  }
+}
+
 export function launchFailedNoticeText(partnerName, detail) {
   const name = String(partnerName ?? '').trim() || '夥伴'
   const reason = String(detail ?? '').trim() || '原因不明'

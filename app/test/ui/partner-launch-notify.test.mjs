@@ -7,6 +7,7 @@ import {
   collectLaunchFailures,
   existingPartnerNoticeText,
   findBackgroundTimeouts,
+  firstMessageNotSentNoticeText,
   hasTrustNotice,
   launchFailedNoticeText,
   shouldRestoreForeground,
@@ -131,4 +132,24 @@ test('#884 守門：逾時切前台之前一定經過 partnerNoticesActive 與 s
   assert.match(seg, /partnerConsoleSet\(\{[^}]*launching: true/, '剛開、還沒有夥伴代號的請求要講明（#2479），沒講的請求不照名字找')
   assert.ok(!seg.includes('bridge.screenWatch'), '不能再用設定頁的值當依據')
   assert.ok(!/do you trust|trust this folder/i.test(seg), '不要在前端寫信任框文字比對')
+})
+
+test('#3945 第一句話沒送出要講清楚請自己送，不只寫紀錄', () => {
+  const n = firstMessageNotSentNoticeText('墊底夥伴')
+  assert.equal(n.title, '第一句話沒有送出')
+  assert.match(n.body, /「墊底夥伴」已經開好了，但第一句話沒有送出/)
+  assert.match(n.body, /還沒出現在名單上，或同名不只一位/)
+  assert.match(n.body, /請打開它的對話，自己再送一次/)
+  const failed = firstMessageNotSentNoticeText('墊底夥伴', '連不上後台')
+  assert.match(failed.body, /（連不上後台）/)
+  assert.match(failed.body, /自己再送一次/)
+})
+
+test('#3945 守門：本機第一句話送不出時跳提示，送出失敗也跳，不只寫紀錄', () => {
+  const src = jsSource('ui/pages/list/ads-terms.mjs')
+  const at = src.indexOf('partnerDlg.firstMessage.trim()')
+  assert.ok(at > 0, '找不到本機第一句話送出段')
+  const seg = src.slice(at, at + 900)
+  assert.match(seg, /if \(!target\) \{[^}]*showLaunchNotice\(firstMessageNotSentNoticeText\(first\.name\)\)/)
+  assert.match(seg, /catch \(e\) \{[^}]*showLaunchNotice\(firstMessageNotSentNoticeText\(first\.name, plainMessage\(e\)\)\)/)
 })
