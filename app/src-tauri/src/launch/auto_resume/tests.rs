@@ -928,8 +928,7 @@ fn _2498_q4_開關關著_只比現名_行為不變() {
         k.last_good_for(s)
     }));
     assert!(!called.get(), "開關關著連存檔都不查");
-    // 正式值固定關著：真實環境的檢查走的就是這一條
-    assert!(!crate::bridge::name_gate::display_effective());
+    assert!(crate::bridge::name_gate::display_effective(), "#2622 PR-3：正式值已打開");
 }
 
 /// 同一段對話自己的視窗不用 ASN 用的名字比（由對話編號的判斷擋，不算撞名）
