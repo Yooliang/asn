@@ -12,7 +12,6 @@
   "ui/parts/account-action.mjs": {"m-btn":4},
   "ui/parts/ask-box.css": {"aero-btn":1,"m-btn":6},
   "ui/parts/ask-box.mjs": {"m-btn":2},
-  "ui/parts/device-detail.mjs": {"m-btn":3},
   "ui/parts/known-peers.css": {"m-btn":1},
   "ui/parts/known-peers.mjs": {"m-btn":15},
   "ui/parts/notice-page.mjs": {"m-btn":1},
