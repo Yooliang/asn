@@ -213,6 +213,11 @@ impl PartnerOps {
         done
     }
 
+    pub(crate) fn plugin_model(&self, sid: &str, pid: u32) -> Option<Option<String>> {
+        let live = self.mod_live(sid, pid).filter(|l| l.fresh)?;
+        Some(live.status.get("model").and_then(Value::as_str).filter(|m| switch::valid_model(m)).map(String::from))
+    }
+
     pub(crate) fn local_model_guard(self: &Arc<Self>, partner: &PartnerId) -> Result<super::window_find::TurnGuard, Value> {
         self.turn_guard(partner.to_string()).ok_or_else(|| json!({ "ok": false, "stage": "check", "reason": LOCAL_BUSY_MODEL, "manual": "", "closed": false }))
     }

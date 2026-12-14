@@ -1,9 +1,6 @@
-// 測試共用：skin-common.css 把「現代」與「LINE 風格」逐字相同的規則寫成 `:root[data-skin="modern"] X,:root[data-skin="line"] X{…}`。
-// skinCss(skin, 專屬檔) 回傳該外觀「實際生效的全部規則」：共用檔裡只留該外觀的選擇器（先排）＋該外觀自己的檔（後排），
-// 讓測試照舊用 `:root[data-skin="modern"] X{…}` 的寫法比對，不必知道規則放在哪一份。
 import fs from 'node:fs'
 const rd = f => fs.readFileSync(new URL(`../ui/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-function splitTop(s) {
+export function splitTop(s) {
   const out = []; let d = 0, cur = '', q = ''
   for (const ch of s) {
     if (q) { cur += ch; if (ch === q) q = ''; continue }

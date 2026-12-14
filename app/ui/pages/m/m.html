@@ -246,9 +246,9 @@
               <asn-device-detail :layout="deviceDetailLayout" :dev="acctCur" :known="curKnown" :guided="guideOn" :asn-update="devUpdate" @asn-update="pressDevUpdate" :avatar-of="avOf" @buddy="openDeviceBuddy" v-model:name-model="dn.text" :renaming="dn.node === acctCur.key" :name-hint="dnHint" :name-err="dn.err" :name-busy="dn.busy" :rename-texts="{ label: KNOWN_TEXT.renameLabel, hint: KNOWN_TEXT.renameHint, save: KNOWN_TEXT.renameSave, cancel: KNOWN_TEXT.renameCancel }" :error="kp.error" :known-error="kp.listError" :note="vp.noteOwn ? vp.note : ''"
                 @rename-start="devRenameStart(acctCur)" @rename-save="devRenameSave" @rename-cancel="devRenameCancel" @show-back="acctShowBack" @remove-ask="acctAskRemove">
                 <template #block>
-                <!-- 被擋下的這台（指紋對不上）：最上面提示＋「重新認這台」（原位確認）；正常的設備什麼都不出（#1860） -->
                 <asn-peer-blocked v-if="curKnown && curKnown.blocked" :layout="peerBlockedLayout" :notice="KNOWN_TEXT.reacceptNotice(acctCur.identity.title)" :confirming="reaccept === curKnown.node" :confirm-text="KNOWN_TEXT.reacceptConfirm(acctCur.identity.title)" :cancel="KNOWN_TEXT.cancel" :yes="KNOWN_TEXT.reacceptYes" :reaccept="KNOWN_TEXT.reaccept" :busy="kp.busy"
                   @ask="reacceptAsk(curKnown.node)" @no="reacceptNo" @yes="reacceptYes"></asn-peer-blocked>
+                <asn-peer-forgotten v-if="curForgotten" :layout="peerBlockedLayout" :note="KNOWN_TEXT.forgottenNote" :restore="KNOWN_TEXT.restore" :busy="kp.busy" @restore="restoreKnown(acctCur.key)"></asn-peer-forgotten>
                 </template>
                 <template #fp>
                   <asn-peer-fingerprint v-if="!acctCur.self && curKnown" :known="curKnown" :caps="caps" :busy="kp.busy || vp.busy" :texts="KNOWN_TEXT" @confirm="confirmKnown(curKnown)"></asn-peer-fingerprint>
@@ -306,13 +306,9 @@
                   </asn-advanced-settings>
                 </template>
                 <template v-else-if="settingCat === 'cloud'">
-                  <!-- 雲端代理（#756）：邀請雲端代理、金鑰只顯示一次、清單與撤銷、核准無畫面主機。沒登入不能用 -->
-                  <!-- 畫面在共用元件 AsnCloudPanel（#1763 C6）；行為（建立、剪貼簿 60 秒清除、離開前詢問、撤銷二次確認）仍在 lib/mobile/mobile-cloud.mjs -->
-                  <asn-cloud-panel :layout="cloudLayout" :st="cloudSt" :joined="cloud.justJoined()" :text="CLOUD_TEXT" :copy-note="CLOUD_COPY_NOTE" :invite-note="CLOUD_INVITE_NOTE" @open-form="cloud.openForm()" @cancel-form="cloud.cancelForm" @create="cloud.create" @copy-key="cloud.copyKey" @copy-invite="cloud.copyInvite" @done="cloud.done" @revoke="cloud.revoke" @open-rename="cloud.openRename" @cancel-rename="cloud.cancelRename" @rename="cloud.rename" @open-approve="cloud.openApprove" @cancel-approve="cloud.cancelApprove" @approve="cloud.approve"></asn-cloud-panel>
+                  <asn-cloud-panel :layout="cloudLayout" :st="cloudSt" :joined="cloud.justJoined()" :text="CLOUD_TEXT" :copy-note="CLOUD_COPY_NOTE" :invite-note="CLOUD_INVITE_NOTE" @open-form="cloud.openForm()" @cancel-form="cloud.cancelForm" @create="cloud.create" @copy-key="cloud.copyKey" @copy-invite="cloud.copyInvite" @done="cloud.done" @revoke="cloud.revoke" @open-rename="cloud.openRename" @cancel-rename="cloud.cancelRename" @rename="cloud.rename" @open-approve="cloud.openApprove" @cancel-approve="cloud.cancelApprove" @approve="cloud.approve" @press="cloud.press" @unpress="cloud.unpress" @look="cloud.look"></asn-cloud-panel>
                 </template>
                 <template v-else-if="settingCat === 'look'">
-                      <!-- 外觀（0.2.18）：復古 Aero／現代二選一，同一份畫面只換樣式與圖示；選了馬上換，不用重開 -->
-                      <!-- 畫面在共用元件 AsnLookPanel（#1763 C3）；設定值清單：自訂選項手機「無（未做）」，所以 LOOK_CUSTOM.mobile 是 false，只有外觀三選一（test/ui/look-panel.test.mjs 比對清單） -->
                       <asn-look-panel :items="lookList" :skin="prefs.skin" :values="prefs" :layout="lookLayout" :usage-bar="usageBar" @skin="setSkin" @usage-bar="setUsageBar"></asn-look-panel>
                 </template>
                 <template v-else-if="settingCat === 'notify'">

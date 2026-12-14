@@ -43,11 +43,10 @@ pub const GRANT_TTL: Duration = Duration::from_secs(600);
 pub enum Action {
     Confirm,
     Forget,
-    /// 用相機掃電腦畫面上的 QR code 核對指紋（fp_scan.rs）
     Scan,
-    /// 在那台電腦的終端開始打字（#1378）：`term_view_remote_start` 帶 scope=input 時要用掉這個憑證
     Input,
     Screen,
+    Restore,
 }
 
 impl Action {
@@ -58,6 +57,7 @@ impl Action {
             "scan" => Some(Action::Scan),
             "input" => Some(Action::Input),
             "screen" => Some(Action::Screen),
+            "restore" => Some(Action::Restore),
             _ => None,
         }
     }
@@ -65,7 +65,7 @@ impl Action {
     pub fn token_ttl(self) -> Duration {
         match self {
             Action::Screen => SCREEN_TOKEN_TTL,
-            Action::Confirm | Action::Forget | Action::Scan | Action::Input => TOKEN_TTL,
+            Action::Confirm | Action::Forget | Action::Scan | Action::Input | Action::Restore => TOKEN_TTL,
         }
     }
 }
@@ -265,15 +265,14 @@ pub fn describe(action: Action, local_name: &str, node: &str, fp_grouped: &str) 
     let cleaned: String = crate::device_id::clean_owner_name(local_name).chars().take(NAME_SHOW_MAX).collect();
     let name = if cleaned.trim().is_empty() { format!("「{}」", crate::device_id::unnamed_clue(node, false)) } else { format!("「{}」", cleaned.trim()) };
     let fp: String = fp_grouped.chars().filter(|c| !c.is_control()).take(9).collect();
+    let tail = if fp.is_empty() { String::new() } else { format!("（{fp}）") };
     match action {
-        Action::Confirm => format!("記住{name}（{fp}）"),
-        Action::Forget => format!("忘記{name}（{fp}）"),
-        // 掃 QR code：最長 2＋34＋3＋1＋9＋1＝50 字，指紋一樣固定在最後
-        Action::Scan => format!("核對{name}的指紋（{fp}）"),
-        // 開始打字：最長 2＋34＋2＋1＋9＋1＝49 字
-        Action::Input => format!("在{name}打字（{fp}）"),
-        Action::Screen if fp.is_empty() => format!("開啟{name}的終端"),
-        Action::Screen => format!("開啟{name}的終端（{fp}）"),
+        Action::Confirm => format!("記住{name}{tail}"),
+        Action::Forget => format!("忘記{name}{tail}"),
+        Action::Scan => format!("核對{name}的指紋{tail}"),
+        Action::Input => format!("在{name}打字{tail}"),
+        Action::Screen => format!("開啟{name}的終端{tail}"),
+        Action::Restore => format!("重新記住{name}"),
     }
 }
 
@@ -694,7 +693,11 @@ mod tests {
         let forget = body_of(code, "android_known_forget");
         assert!(forget.find("consent::redeem(").expect("忘記要先用憑證") < forget.find("live::forget(").unwrap(), "先用憑證才忘記");
         assert!(forget.contains("Action::Forget"));
-        for name in ["android_known_token", "android_known_confirm", "android_known_forget", "android_known_rename", "android_known_scan_confirm"] {
+        let restore = body_of(code, "android_known_restore");
+        assert!(restore.find("consent::redeem(").expect("重新記住要先用憑證") < restore.find("live::allow_again(").unwrap(), "先用憑證才重新記住");
+        assert!(restore.contains("Action::Restore"));
+        assert!(body_of(code, "android_known_token").contains("Some(peer) if peer.signed => crate::consent::describe(act, crate::consent::prompt_name(peer), &peer.node, \"\")"), "帶本人證明的確認框不寫指紋");
+        for name in ["android_known_token", "android_known_confirm", "android_known_forget", "android_known_restore", "android_known_rename", "android_known_scan_confirm"] {
             let b = body_of(code, name);
             assert!(b.contains("label_ok(window.label())"), "{name} 要檢查視窗代號");
             let head = &code[code.find(&format!("pub fn {name}(")).or_else(|| code.find(&format!("pub async fn {name}("))).unwrap()..];
@@ -702,12 +705,10 @@ mod tests {
         }
         for (i, _) in code.match_indices("consent::") {
             let before = &code[..i];
-            // 比照 device_id.rs 的 owner_at：async 的命令也要認得
             let (start, len) = ["\npub async fn ", "\npub fn "].iter().filter_map(|p| before.rfind(p).map(|at| (at, p.len()))).max().unwrap();
             let owner: String = before[start + len..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
-            assert!(["android_known_token", "android_known_confirm", "android_known_forget", "android_known_rename", "android_known_scan_confirm", "term_view_remote_start", "term_view_remote_granted", "term_view_remote_revoke"].contains(&owner.as_str()), "{owner} 不能碰憑證");
+            assert!(["android_known_token", "android_known_confirm", "android_known_forget", "android_known_restore", "android_known_rename", "android_known_scan_confirm", "term_view_remote_start", "term_view_remote_granted", "term_view_remote_revoke"].contains(&owner.as_str()), "{owner} 不能碰憑證");
         }
-        // 開始打字（#1378）：先檢查視窗、用掉 input 憑證，才發起；憑證由參數帶進來，沒有「已驗證」這類布林參數
         let at = code.find("pub async fn term_view_remote_start(").expect("有手機的發起");
         let start = code[at..].split("\n}\n").next().unwrap();
         let sig = start.split(") ->").next().unwrap();
@@ -727,8 +728,7 @@ mod tests {
         assert!(scan.contains("Action::Scan") && scan.contains("fp_scan::run("));
         let sig = code[code.find("pub fn android_known_scan_confirm(").unwrap()..].split(") ->").next().unwrap();
         assert!(sig.contains("challenge: String") && !sig.contains("bool") && !sig.contains("text"), "不收掃到的字：{sig}");
-        // 確認、忘記、改名的畫面命令不收「已驗證」這類布林參數：驗證只認憑證檔
-        for name in ["android_known_confirm", "android_known_forget"] {
+        for name in ["android_known_confirm", "android_known_forget", "android_known_restore"] {
             let head = &code[code.find(&format!("pub fn {name}(")).unwrap()..];
             let sig = head.split(") ->").next().unwrap();
             assert!(sig.contains("challenge: String") && !sig.contains("bool"), "{name}：{sig}");

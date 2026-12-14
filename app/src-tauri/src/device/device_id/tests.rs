@@ -653,7 +653,7 @@ fn 上傳公鑰帶平台欄() {
     assert_eq!(b, serde_json::json!({ "sign_pub": "pk", "platform": "android" }));
     assert_eq!(publish_body("pk", platform())["platform"], platform());
     let src = include_str!("../device_id.rs");
-    let live = src.split("pub async fn publish(").nth(1).unwrap().split("\n    }").next().unwrap();
+    let live = src.split("pub async fn publish_reply(").nth(1).unwrap().split("\n    }").next().unwrap();
     assert!(live.contains("publish_body(") && live.contains("platform()"), "上傳時帶這台的平台");
 }
 
@@ -681,7 +681,7 @@ fn 守門_入口只有畫面的命令_橋_cli_手機都接不到() {
     let code = &crate::settings::src_scan::prod_source(&rs);
     for (i, _) in code.match_indices("device_id::") {
         let f = owner_at(code, i);
-        assert!(["android_known_list", "android_known_challenge", "android_known_answer", "android_known_token", "android_known_confirm", "android_known_forget", "android_known_rename", "android_known_scan_confirm"].contains(&f.as_str()), "不能從這裡碰設備金鑰：{f}");
+        assert!(["android_known_list", "android_known_challenge", "android_known_answer", "android_known_token", "android_known_confirm", "android_known_forget", "android_known_restore", "android_known_rename", "android_known_scan_confirm"].contains(&f.as_str()), "不能從這裡碰設備金鑰：{f}");
     }
     assert!(!code.contains("live::key"), "手機的命令不碰設備私鑰");
 }

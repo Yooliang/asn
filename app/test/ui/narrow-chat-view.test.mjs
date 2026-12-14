@@ -40,11 +40,12 @@ test('⋯ 選單：234 個真實情境，項目、順序、變灰原因逐格等
   assert.deepEqual(diffs.slice(0, 3), [], `共 ${diffs.length} 格不同`)
 })
 
-test('⋯ 選單：電腦窄版和手機只差一句字（剛開不久那句換成電腦版的），項目、順序、能不能按逐格相同', () => {
+test('⋯ 選單：電腦窄版和手機只差一句字（剛開不久那句換成電腦版的）與啟動中列的「移除這一列」（#4014，暫時列是這台電腦本機的，手機沒有），其餘項目、順序、能不能按逐格相同', () => {
   let swapped = 0
   for (const c of CASES) {
     const v = narrowOpsView({ friend: c.friend, ctx: c.ctx })
     const want = MATRIX[c.name].phone.map(s => s.replaceAll(NOT_PAIRED_YET_TEXT, NOT_PAIRED_YET_DESKTOP_TEXT))
+    if (c.friend.pending === true) want.splice(want.length - 1, 0, 'dismiss-pending|移除這一列|ok||')
     if (JSON.stringify(want) !== JSON.stringify(MATRIX[c.name].phone)) swapped++
     assert.deepEqual([...v.rows, ...v.groups].map(row), want, c.name)
     assert.doesNotMatch([...v.notes, ...v.rows.map(r => r.reason)].join('\n'), /從手機操作/, c.name)

@@ -406,7 +406,7 @@ test('換新電腦（手機）：m.html 的標籤把選誰、保留、取代接�
     await m.trigger(m.findByText('不是，兩台都留'), 'click'); await m.trigger(m.findByText('取代 舊機一'), 'click')
     assert.deepEqual(calls, [['pick', 'N1', 'O2'], ['keep', 'N1'], ['do', 'N1', 'O1']])
     assert.ok(m.find('p.m-note.m-dv-replace-note[role="status"]') && m.find('p.m-err.m-dv-replace-err[role="alert"]'))
-    assert.ok(m.findByText('取代 舊機一').className.includes('m-btn'), '#2105 還沒換的裸按鈕，樣子不變')
+    assert.ok(m.findByText('取代 舊機一').classList.contains('lv-primary'), '#2105 手機取代鈕走共用主要按鈕')
   } finally { m.unmount() }
   for (const layout of ['split', 'stack']) {
     const none = mountComponent(AsnDeviceReplace, { layout, cards: [] })

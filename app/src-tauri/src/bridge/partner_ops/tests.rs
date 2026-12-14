@@ -502,7 +502,7 @@ fn rig(o: Opt) -> Rig {
     let status = tmp.path().join("status");
     let control = tmp.path().join("control");
     let handoff = tmp.path().join("handoff");
-    let projects = tmp.path().join("projects"); std::fs::create_dir_all(projects.join("rig")).unwrap(); std::fs::write(projects.join("rig").join("sid-220.jsonl"), json!({ "type": "user", "cwd": work.to_string_lossy() }).to_string()).unwrap();
+    let projects = tmp.path().join("projects"); std::fs::create_dir_all(projects.join("D--Github-工作")).unwrap(); std::fs::write(projects.join("D--Github-工作").join("sid-220.jsonl"), json!({ "type": "user", "cwd": work.to_string_lossy() }).to_string()).unwrap();
     let log = Arc::new(BridgeLog::new(None));
     let relay = Arc::new(Relay::new("http://127.0.0.1:1/".into(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
     let protect: Arc<dyn Fn(&str, u32) -> bool + Send + Sync> = Arc::new(|name, pid| name == "T-收發室" || name == "T-ASN" || pid == 777);
@@ -719,7 +719,7 @@ fn 規則1_同名不只一個活視窗_不猜() {
 #[test]
 fn _2479_同名兩扇改名其中一扇_只動那一扇_終端對照表不照舊名改() {
     let r = rig(Opt::default());
-    write_session(&r.sessions, 232, "sid-232", "目標", "idle", r.work.to_str().unwrap()); std::fs::write(r.projects.join("rig").join("sid-232.jsonl"), json!({ "type": "user", "cwd": r.work.to_string_lossy() }).to_string()).unwrap();
+    write_session(&r.sessions, 232, "sid-232", "目標", "idle", r.work.to_str().unwrap()); std::fs::write(r.projects.join("D--Github-工作").join("sid-232.jsonl"), json!({ "type": "user", "cwd": r.work.to_string_lossy() }).to_string()).unwrap();
     r.os().alive.lock().unwrap().insert(232);
     r.os().table.lock().unwrap().push(p(232, 100, "claude.exe"));
     r.os().cmd.lock().unwrap().insert(232, "claude.exe -n 目標".into());
@@ -1473,7 +1473,7 @@ fn 換班接手_交接檔大小還在變_不算寫完_穩定了才算() {
 
 #[test]
 fn 換班接手_沒找到前任的對話紀錄_第一句話只指向交接檔() {
-    let r = rig(Opt::default()); std::fs::remove_file(r.projects.join("rig").join("sid-220.jsonl")).unwrap();
+    let r = rig(Opt::default()); std::fs::remove_file(r.projects.join("D--Github-工作").join("sid-220.jsonl")).unwrap();
     let res = r.run("handover", json!({}));
     assert_eq!(res.status, "ok", "{}", res.detail);
     let prompt = r.launched().remove(0).2.pop().unwrap();
