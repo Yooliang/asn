@@ -1,7 +1,5 @@
-//! 找 WezTerm 的執行檔：內附、環境變數指定、系統位置（Windows 與 Unix）。
 use super::*;
 
-/// 找到的 WezTerm 資料夾
 #[derive(Debug, Clone)]
 pub struct WezTermDir {
     pub gui: Option<PathBuf>,

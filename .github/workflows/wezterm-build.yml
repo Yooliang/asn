@@ -269,7 +269,7 @@ jobs:
           git -C "$WEZ_SRC" cat-file blob "${UPSTREAM_SHA}:LICENSE.md" > "$pkg/LICENSE.md"
           [ "$(sha256sum < "$pkg/LICENSE.md" | cut -d' ' -f1)" = "$LICENSE_SHA256" ] || { echo "::error::LICENSE.md 與 pins 的雜湊不符：$(sha256sum < "$pkg/LICENSE.md")（$(file -b "$pkg/LICENSE.md")）" >&2; exit 1; }
           cat > "$pkg/SOURCE.txt" <<TXT
-          WezTerm ${UPSTREAM_TAG}（ASN 自行建置，多套用上游 #7706 與 ASN 修補）
+          WezTerm ${UPSTREAM_TAG}（ASN 自行建置，多套用上游 PR 7706 與 ASN 修補）
           上游：https://github.com/wezterm/wezterm  tag ${UPSTREAM_TAG}  commit ${UPSTREAM_SHA}
           額外套用：上游 commit ${PATCH_SHA}（#7706，只改 procinfo/src/{linux,macos,windows}.rs）；ASN 修補 patches/wezterm/0001-procinfo-build-proc-iterative.patch（#1896，只改 procinfo/src/windows.rs：build_proc 改迭代、深度上限 64）、0002-procinfo-parent-start-time.patch（#1914，只改 procinfo/src/windows.rs：PID 被重用時不接錯父行程）、0003-mux-server-heartbeat.patch（#1897，只改 wezterm-mux-server/src/main.rs 並新增 asn_heartbeat.rs：設了環境變數 ASN_MUX_HEARTBEAT 才定時寫出存活訊號，內容不含使用者資料）、0004-mux-server-drop-subscription.patch（#2460，只改 wezterm-mux-server-impl/src/dispatch.rs：每條連線結束就放掉它向 mux 登記的通知訂閱與傳訊通道，不再每次連線留下約 130 KB）
           Rust：${RUST_VERSION}（cargo build --locked --release -p wezterm -p wezterm-mux-server，用 tag 自帶的 Cargo.lock）
@@ -305,7 +305,7 @@ jobs:
           ( cd "$pdbdir" && sha256sum *.pdb ) > "$pdbdir/PDB-SHA256SUMS.txt"
           cat "$pdbdir/EXE-SHA256SUMS.txt" "$pdbdir/PDB-SHA256SUMS.txt"
       - name: 上傳 PDB
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pdb-windows-${{ env.UPSTREAM_TAG }}-${{ env.ASN_SUFFIX }}
           path: C:/w/out/pdb/
