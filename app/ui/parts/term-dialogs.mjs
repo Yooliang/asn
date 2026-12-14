@@ -6,7 +6,7 @@ import { SEND_MAX, UNLOCK_TEXT } from '../lib/term/term-panel.mjs'
 
 const KIT = Object.freeze({ AsnDialog, AsnActions, AsnButton, AsnNote, AsnStatus })
 
-const NO_OPTIONS = '這個提示看不出選項，請直接在終端視窗裡處理。'
+const NO_OPTIONS = '這個提示看不出選項，請直接在終端裡處理。'
 
 export const AsnTermPromptText = {
   name: 'AsnTermPromptText',
@@ -65,7 +65,7 @@ export const AsnTermPaneAsk = {
   template: `<div class="tp-ask">
     <p class="tp-ask-title">{{ row.prompt.title }}</p>
     <asn-term-prompt-text :text="row.prompt.text"></asn-term-prompt-text>
-    <asn-note v-if="row.adopted && !row.answerUnlocked" action-label="允許…" @action="$emit('unlock', row, 'answer')">這個視窗還沒允許代答，請直接在終端視窗裡處理，或先</asn-note>
+    <asn-note v-if="row.adopted && !row.answerUnlocked" action-label="允許…" @action="$emit('unlock', row, 'answer')">這位夥伴還沒允許代答，請直接在終端裡處理，或先</asn-note>
     <asn-actions v-else-if="row.prompt.options.length"><asn-button v-for="o in row.prompt.options" :key="o.n" :disabled="busy" @click="$emit('answer', o.n)">{{ o.n }}. {{ o.label }}</asn-button></asn-actions>
     <asn-note v-else>{{ NO_OPTIONS }}</asn-note>
     <asn-status kind="fail" v-if="error" :text="error"></asn-status>
@@ -93,7 +93,7 @@ export const AsnTermPrompt = {
     <asn-status kind="ok" v-if="st.note" :text="st.note"></asn-status>
     <asn-status kind="fail" v-if="st.error" :text="st.error"></asn-status>
     <asn-actions>
-      <asn-button @click="$emit('dismiss')">我自己在視窗裡處理</asn-button>
+      <asn-button @click="$emit('dismiss')">我自己在終端裡處理</asn-button>
       <asn-button level="primary" :disabled="!st.selected || st.busy" @click="$emit('confirm')">{{ st.busy ? '送出中…' : '送出' }}</asn-button>
     </asn-actions>
   </asn-dialog>`,

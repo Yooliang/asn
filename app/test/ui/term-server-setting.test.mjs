@@ -28,7 +28,7 @@ test('說明文字：不出現技術名詞，講清楚關掉會怎樣', () => {
   for (const bad of ['mux', 'MUX', 'WezTerm', 'wezterm', '環境變數', 'ASN_TERM', 'server', '伺服器']) {
     assert.ok(!ALL_TEXT.includes(bad), `給使用者看的字不要出現「${bad}」`)
   }
-  assert.ok(TERM_SERVER_OFF_NOTE.includes('各自開一扇視窗') && TERM_SERVER_OFF_NOTE.includes('ASN 重開時夥伴不會繼續留著'), '關掉會怎樣要寫清楚')
+  assert.ok(TERM_SERVER_OFF_NOTE.includes('各自開一個終端') && TERM_SERVER_OFF_NOTE.includes('ASN 重開時夥伴不會繼續留著'), '關掉會怎樣要寫清楚')
   assert.ok(TERM_SERVER_RESTART_NOTE.includes('重開 ASN 後生效') && TERM_SERVER_RESTART_NOTE.includes('已開著的夥伴不會被搬動'), '什麼時候生效、已開著的夥伴怎麼樣')
 })
 

@@ -1,11 +1,5 @@
-// 裝置授權登入（給沒有畫面的主機）：主機 start 拿短碼與裝置碼 → 人在已登入的 ASN 輸入短碼 approve → 主機用裝置碼 poll 拿一次性的節點金鑰。
-// 規矩：
-//  - start、poll 不需要金鑰（主機還沒有）；approve 一定要登入憑證（Authorization: Bearer），沒過就不碰資料庫。
-//  - 短碼、裝置碼、金鑰的明文都不進資料庫、不進 log：資料庫只收雜湊。金鑰是 poll 核准後第一次回應時當場產生，只在那次回應出現。
-//  - 短碼 8 碼（去掉易混字元的 32 字母表）；核准時輸錯碼由資料庫按帳號限次（見 20261024120000_device_code.sql）。
-// 資料庫函式與錯誤碼見該 migration。
 import { type AuthUser, bearerToken, cleanDisplayName } from "./account.ts";
-import { NODE_ID_RE, UUID_RE as UUID } from "./id_format.ts";
+import { NODE_ID_RE, SIGN_PUB_RE, UUID_RE as UUID } from "./id_format.ts";
 import { cleanEmail } from "./account_switch.ts";
 
 export const DEVICE_CODE_ACTIONS = new Set(["device_code_start", "device_code_approve", "device_code_poll", "device_code_peek"]);
@@ -29,18 +23,19 @@ export const USER_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const USER_CODE_RE = /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/;
 export const EXPIRES_IN_SECONDS = 900;
 export const CLOUD_EXPIRES_IN_SECONDS = 600;
+export const BIND_EXPIRES_IN_SECONDS = 600;
 export const POLL_INTERVAL_SECONDS = 5;
 
-export const approveUrl = (userCode: string): string => `${WEB_APPROVE_ORIGIN}/link/?code=${userCode}`;
+export const approvePageUrl = (): string => `${WEB_APPROVE_ORIGIN}/link/`;
+export const approveUrl = (userCode: string): string => `${approvePageUrl()}?code=${userCode}`;
 
 export interface DeviceCodeDeps {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
   verifyJwt: (token: string) => Promise<AuthUser | null>;
   sha256Hex: (s: string) => Promise<string>;
-  /** 產生新的短碼（顯示格式 ABCD-2345）與裝置碼（長亂數） */
   newCodes: () => { userCode: string; deviceCode: string };
-  /** 產生新的節點金鑰與門鈴頻道 */
   newSecrets: () => { key: string; bellTopic: string };
+  ring?: (topic: string) => Promise<void>;
 }
 
 export interface DeviceCodeReply {
@@ -82,7 +77,8 @@ const ERR_STATUS: Record<string, number> = {
   account_mismatch: 409,
 };
 
-const userHash = (deps: DeviceCodeDeps, code: string) => deps.sha256Hex("dc-user:" + code);
+export const userCodeHash = (sha256Hex: (s: string) => Promise<string>, code: string) => sha256Hex("dc-user:" + code);
+const userHash = (deps: DeviceCodeDeps, code: string) => userCodeHash(deps.sha256Hex, code);
 export const deviceCodeHash = (sha256Hex: (s: string) => Promise<string>, code: string) => sha256Hex("dc-device:" + code);
 const deviceHash = (deps: DeviceCodeDeps, code: string) => deviceCodeHash(deps.sha256Hex, code);
 const internal = (): DeviceCodeReply => ({ status: 500, body: { error: "internal" } });
@@ -97,15 +93,19 @@ export function parseBind(v: unknown): CloudBind | null | "bad" {
   if (typeof b.vendor !== "string" || !(BIND_VENDORS as readonly string[]).includes(b.vendor) || !email) return "bad";
   return { vendor: b.vendor as CloudBind["vendor"], email };
 }
-export function parseStartClient(body: unknown): { kind: "cloud" | null; name: string | null; claimed: CloudBind | null } | null {
+export function parseStartClient(body: unknown): { kind: "cloud" | null; name: string | null; claimed: CloudBind | null; signPub: string | null } | null {
   const b = asObj(body);
   const claimed = parseBind(b.account);
   if (claimed === "bad") return null;
-  if (b.kind === undefined || b.kind === null) return claimed ? null : { kind: null, name: null, claimed: null };
+  if (b.kind === undefined || b.kind === null) {
+    if (claimed) return null;
+    if (b.sign_pub === undefined || b.sign_pub === null) return { kind: null, name: null, claimed: null, signPub: null };
+    return typeof b.sign_pub === "string" && SIGN_PUB_RE.test(b.sign_pub) ? { kind: null, name: null, claimed: null, signPub: b.sign_pub } : null;
+  }
   if (b.kind !== "cloud") return null;
-  if (b.name === undefined || b.name === null || (typeof b.name === "string" && b.name.trim() === "")) return { kind: "cloud", name: null, claimed };
+  if (b.name === undefined || b.name === null || (typeof b.name === "string" && b.name.trim() === "")) return { kind: "cloud", name: null, claimed, signPub: null };
   const name = cleanDisplayName(b.name);
-  return name === null ? null : { kind: "cloud", name, claimed };
+  return name === null ? null : { kind: "cloud", name, claimed, signPub: null };
 }
 
 const bindOf = (d: Record<string, unknown>): CloudBind | null =>
@@ -140,6 +140,7 @@ export async function handleDeviceCodeAction(
         p_ip_hash: ipHash, p_device_hash: await deviceHash(deps, deviceCode), p_user_hash: await userHash(deps, userCode), p_interval: POLL_INTERVAL_SECONDS,
         ...(client.kind ? { p_kind: client.kind, p_label: client.name } : {}),
         ...(client.claimed ? { p_claim_vendor: client.claimed.vendor, p_claim_account: client.claimed.email } : {}),
+        ...(client.signPub ? { p_sign_pub: client.signPub } : {}),
       });
       if (error) { console.error("device_code_start", error); return internal(); }
       const d = asObj(data);
@@ -170,9 +171,10 @@ export async function handleDeviceCodeAction(
     return {
       status: 200,
       body: {
-        kind: d.kind === "cloud" ? "cloud" : "host",
+        kind: d.kind === "cloud" ? "cloud" : d.kind === "bind" ? "bind" : "host",
         name: typeof d.name === "string" ? d.name : null,
         age_s: typeof d.age_s === "number" ? d.age_s : null,
+        ...(d.kind === "bind" ? { replaces_key: d.replaces_key === true } : {}),
         ...(claimed ? { claimed, account_state: d.account_state === "existing" ? "existing" : "new" } : {}),
       },
     };
@@ -195,11 +197,17 @@ export async function handleDeviceCodeAction(
     const { data, error } = await deps.rpc("asn_device_code_approve", {
       p_user: user.id, p_user_hash: await userHash(deps, code), p_node_id: nodeId, p_name: name, p_bell_topic: bellTopic,
       ...(bind ? { p_vendor: bind.vendor, p_account: bind.email } : {}),
+      ...(b.bind === true ? { p_bind: true } : {}),
     });
     if (error) { console.error("device_code_approve", error); return internal(); }
     const d = asObj(data);
     if (typeof d.error === "string") {
       return { status: ERR_STATUS[d.error] ?? 400, body: d.error === "bad_id_prefix" ? { error: d.error, prefix: d.prefix ?? null } : { error: d.error } };
+    }
+    if (d.kind === "bind") {
+      const topics = Array.isArray(d.bell_topics) ? d.bell_topics.filter((t: unknown): t is string => typeof t === "string") : [];
+      if (deps.ring) await Promise.all(topics.map((t) => deps.ring!(t)));
+      return { status: 200, body: { ok: true, id: d.id, name: d.name, kind: "bind", signed: true } };
     }
     const bound = bindOf(d);
     return { status: 200, body: { ok: true, id: d.id, name: d.name, kind: d.kind === "cloud" ? "cloud" : "host", ...(bound ? { account: bound } : {}) } };
