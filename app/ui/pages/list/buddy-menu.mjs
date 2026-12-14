@@ -251,7 +251,6 @@ export async function toggleBuddyConsole() {
   try {
     const r = await partnerConsoleApi?.partnerConsoleSet({ ...consoleReq(c, eng), visible: nextVis })
     if (r?.ok) buddyConsole.visible = Boolean(r.visible)
-    else if (r?.notify && r.reason) showLaunchNotice({ title: '開不了終端畫面', body: String(r.reason) })   // 共用終端服務的畫面開不起來（桌面沒人登入…）：夥伴照常在背景跑
   } catch (e) { console.info('[ASN] 主控台切換', e.message) }
   closeBuddyMenu()
 }
@@ -288,9 +287,10 @@ async function pollLaunchResults() {
       if (!shouldRestoreForeground({ watching, alerts, name: p.agent })) { console.info('[ASN] 背景啟動逾時但後端沒看到信任框，不切前台', p.agent); return }
       if (!watching) console.info('[ASN] 讀畫面這次沒在跑，照舊切前台', p.agent)
       const eng = engineForProfile(p.launchProfile || 'claude')
-      await partnerConsoleApi?.partnerConsoleSet({ engine: eng, name: p.agent, launching: true, visible: true })   // 剛開、名單上還沒有夥伴代號：照開窗時打的名字找
-      console.info('[ASN] 背景啟動卡在「信任此資料夾」，已改為前台顯示，請到 ASN 打開這個夥伴的終端自己選')
-      showLaunchNotice(backgroundRestoreNoticeText(p.agent))
+      let r = null
+      try { r = await partnerConsoleApi?.partnerConsoleSet({ engine: eng, name: p.agent, launching: true, visible: true }) } catch (e) { r = { reason: e?.message ?? e } }
+      console.info(r?.ok ? '[ASN] 背景啟動卡在「信任此資料夾」，已改為前台顯示' : '[ASN] 背景啟動卡在「信任此資料夾」，沒能改為前台顯示', String(r?.reason ?? ''))
+      showLaunchNotice(backgroundRestoreNoticeText(p.agent, r?.ok === true))
     })().catch(() => {})
   }
   launchPending.value = still
