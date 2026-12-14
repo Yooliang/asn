@@ -65,7 +65,6 @@ test('這台的詳情：「允許別台設備替這台切換帳號」在「連�
   assert.equal((html.match(/aria-label="允許別台設備替這台切換帳號"/g) ?? []).length, 1, '只出現一顆開關')
   assert.ok(!html.includes('允許切換帳號'), '舊位置、舊文字都沒有了')
   assert.match(html, /aria-checked="true" aria-label="允許別台設備替這台切換帳號"/, '目前值照 st.accounts.allowSwitch')
-  // 行為：開關照舊送 acct-allow-switch（值是布林），樞紐照舊接
   assert.ok(read('ui/parts/device-desk.mjs').includes("@change=\"v => act('acct-allow-switch', v)\""), '畫面在 AsnDeviceDesk（#3494），照舊送 acct-allow-switch')
   assert.ok(/<asn-device-detail\b[^>]*:accounts="st\.accounts"[^>]*@act="act"/.test(SettingsPanel.template.replace(/\s+/g, ' ')), '殼把 st.accounts 傳進元件，並把元件的 act 接回原本的 act')
   assert.ok(read('ui/pages/list/list.js').includes("case 'acct-allow-switch': await accounts.setAllowSwitch(value === true)"))
