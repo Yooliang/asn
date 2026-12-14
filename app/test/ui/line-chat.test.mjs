@@ -80,9 +80,9 @@ test('對話區：LINE 專用的節點都帶 isLine 條件，原本的名字列�
     if (cls === 'l-day') assert.doesNotMatch(hits[0], /isLine/, 'l-day 所有外觀都出')
     else assert.match(hits[0], /v-if="isLine/, `${cls} 要在 isLine 條件下才輸出`)
   }
-  assert.match(pane, /<div class="who" v-if="!isLine">/)
+  assert.match(pane, /<div class="who" v-if="!isLine && !\(lrows\[i\] && lrows\[i\]\.cont && actAt !== i\)">/)
   assert.match(pane, /v-if="!isLine && shownBody\(m\)\.text"/)
-  assert.match(pane, /'l-cont': isLine && lrows\[i\] && lrows\[i\]\.cont/)
+  assert.match(pane, /'l-cont': lrows\[i\] && lrows\[i\]\.cont \}/)
   assert.match(pane, /const lrows = computed\(\(\) => lineRows\(props\.log, \{ now: dayNow\.value/, '日期標籤所有外觀都算，且跟著過午夜的時鐘')
 })
 
