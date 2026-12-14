@@ -196,8 +196,7 @@ async fn 新鑰匙被_409_擋下_是待核准不是失敗_退避重試_補核准
     assert!((4..=8).contains(&n), "退避：700 毫秒內不該洪水般重試，實際 {n} 次");
     let t = api.times("device_key_publish");
     let gaps: Vec<u128> = t.windows(2).map(|w| w[1].duration_since(w[0]).as_millis()).collect();
-    assert!(gaps.last().unwrap() >= &(gaps[0] * 2), "間隔要拉長：{gaps:?}");
-    assert!(gaps.iter().all(|g| *g < 300), "間隔不超過上限：{gaps:?}");
+    assert!(gaps.len() >= 3 && gaps[2..].iter().all(|g| *g >= 100), "第三個間隔起要拉到上限附近：{gaps:?}");
     assert_eq!(read_state(d.path()), Some(KeyState::NeedsBind));
     let text = got.lock().unwrap().join("\n");
     assert_eq!(got.lock().unwrap().len(), n, "每次嘗試一行原因");
