@@ -1583,7 +1583,7 @@
     "app/test/ui/session-rooms.test.mjs": 1,
     "app/test/ui/session.test.mjs": 1,
     "app/test/ui/settings-css-breakpoint-3182.test.mjs": 11,
-    "app/test/ui/settings-dialog.test.mjs": 33,
+    "app/test/ui/settings-dialog.test.mjs": 30,
     "app/test/ui/settings-effects.test.mjs": 11,
     "app/test/ui/settings-form-style.test.mjs": 7,
     "app/test/ui/settings-kit-guard.test.mjs": 41,
