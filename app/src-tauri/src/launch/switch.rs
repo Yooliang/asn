@@ -472,6 +472,12 @@ pub(crate) fn plan_for(target: &Target, name: &str, argv: Vec<String>, in_wt: bo
 pub(crate) const NEVER_TALKED_MODEL: &str = "這位夥伴還沒講過話，沒有對話可以接著開，模型沒換；講一句話之後再切換";
 
 pub(crate) fn run_with(os: &dyn Os, dir: impl Into<crate::claude_dirs::Dirs>, req: &SwitchRunReq, launch: &dyn Fn(&Plan) -> Result<(), String>, t: &Timing) -> Value {
+    run_with_plugin(os, dir, req, &|_| None, launch, t)
+}
+
+pub(crate) type PluginSwitch = dyn Fn(&Target) -> Option<Value> + Send + Sync;
+
+pub(crate) fn run_with_plugin(os: &dyn Os, dir: impl Into<crate::claude_dirs::Dirs>, req: &SwitchRunReq, plugin: &dyn Fn(&Target) -> Option<Value>, launch: &dyn Fn(&Plan) -> Result<(), String>, t: &Timing) -> Value {
     let dir: crate::claude_dirs::Dirs = dir.into();
     if !valid_model(&req.model) {
         return fail("check", "模型名稱不合法", "", false);
@@ -483,13 +489,22 @@ pub(crate) fn run_with(os: &dyn Os, dir: impl Into<crate::claude_dirs::Dirs>, re
         Ok(_) => return fail("check", "這個夥伴的視窗已經換了，請重新操作", "", false),
         Err(e) => return fail("check", e, "", false),
     }
-    let target = match resolve(os, &dir, req.pid, Some(&req.session_id)) {
-        Ok(t) => t,
-        Err(e) => return fail("check", e, "", false),
+    let confirm = || match resolve(os, &dir, req.pid, Some(&req.session_id)) {
+        Ok(t) if is_idle(t.status.as_deref()) => Ok(t),
+        Ok(_) => Err(fail("check", "對話進行中，等它閒置再切換", "", false)),
+        Err(e) => Err(fail("check", e, "", false)),
     };
-    if !is_idle(target.status.as_deref()) {
-        return fail("check", "對話進行中，等它閒置再切換", "", false);
+    let target = match confirm() {
+        Ok(t) => t,
+        Err(v) => return v,
+    };
+    if let Some(done) = plugin(&target) {
+        return done;
     }
+    let target = match confirm() {
+        Ok(t) => t,
+        Err(v) => return v,
+    };
     let cwd = PathBuf::from(local::strip_verbatim_prefix(&target.cwd));
     if target.cwd.is_empty() || !cwd.is_dir() {
         return fail("check", format!("工作資料夾不存在：{}", target.cwd), "", false);
@@ -559,11 +574,10 @@ pub fn model_switch_query(req: SwitchQueryReq) -> Result<Value, String> {
     Ok(json!(query_with(&RealOs, crate::claude_dirs::session_dirs(), &req)))
 }
 
-pub fn model_switch_run(req: SwitchRunReq) -> Result<Value, String> {
-    Ok(run_with(&RealOs, crate::claude_dirs::session_dirs(), &req, &real_launch, &Timing::real()))
+pub fn model_switch_run(req: SwitchRunReq, plugin: &PluginSwitch) -> Result<Value, String> {
+    Ok(run_with_plugin(&RealOs, crate::claude_dirs::session_dirs(), &req, plugin, &real_launch, &Timing::real()))
 }
 
-/// 照計畫重開：走開窗點 local::start_window（0.2.0 起先開在 ASN 自帶的 WezTerm，找不到才用原生主控台；原本在 Windows Terminal 分頁裡的也一樣）
 pub(crate) fn real_launch(plan: &Plan) -> Result<(), String> {
     local::start_window_relaunch(&plan.name, &plan.argv[0], &plan.argv[1..], &plan.cwd).map(|_| ())
 }
