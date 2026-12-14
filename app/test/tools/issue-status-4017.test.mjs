@@ -96,7 +96,7 @@ test('#4017 workflow：推送到主線、掛上待修、關單時跑；不用 pu
   assert.match(y, /push:\n {4}branches: \[main\]/)
   assert.match(y, /issues:\n {4}types: \[labeled, closed\]/)
   assert.doesNotMatch(y, /pull_request_target|pull_request:/)
-  assert.match(y, /if: \$\{\{ github\.event_name == 'push' \}\}/)
+  assert.match(y, /if: \$\{\{ github\.event_name\s+==\s+'push' \}\}/)
   assert.match(y, /BEFORE: \$\{\{ github\.event\.before \}\}\n {10}AFTER: \$\{\{ github\.sha \}\}/)
   assert.match(y, /github\.event\.label\.name\s+==\s+'狀態-待修'/)
   assert.match(y, /permissions:\n {2}contents: read\n {2}issues: write\n {2}pull-requests: read/)
