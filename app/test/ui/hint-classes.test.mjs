@@ -265,6 +265,39 @@ test('#2425 搬家（紅）：兩個新檔寫同一個來源，來源減少量�
   assert.deepEqual(run(0).badSource, [], '來源減少 2、兩個目的地合計新增 2：綠')
   assert.deepEqual(run(1).badSource, [`m-err（${D1}、${D2} 合計新增 2 處，來源 ${A} 合計只減少 1 處）`], '來源只減少 1，靠別的檔消失讓總數不增加也不行')
 })
+test('#2425 搬家（紅）：別的來源多減不能替短少的來源補，來源要逐個分配', () => {
+  const A = 'ui/pages/m/m.html', B = 'ui/lib/b.mjs', C = 'ui/lib/c.mjs'
+  const D1 = 'ui/parts/one.mjs', D2 = 'ui/parts/two.mjs', D3 = 'ui/parts/three.mjs'
+  const base = G({ 'm-err': [A, B, C] })
+  const head = G({ 'm-err': [A, D1, D2, D3] }, {
+    [`m-err（${D1}）`]: NOTE,
+    [`m-err（${D2}）`]: NOTE,
+    [`m-err（${D3}）`]: { note: MOVE_NOTE, from: B },
+  })
+  const r = move({
+    base, head,
+    baseFiles: { 'm-err': { [A]: 2, [B]: 2, [C]: 1 } },
+    headFiles: { 'm-err': { [A]: 1, [D1]: 1, [D2]: 1, [D3]: 1 } },
+  })
+  assert.deepEqual(r.badSource, [`m-err（${D1}、${D2} 合計新增 2 處，來源 ${A} 合計只減少 1 處）`], '甲只少 1 卻供兩個新檔，乙多減不能補')
+})
+test('#2425 搬家（紅）：連通的一組總量夠，同一來源的減少量也不能被兩個目的地重複使用', () => {
+  const A = 'ui/pages/m/m.html', B = 'ui/lib/b.mjs', C = 'ui/lib/c.mjs', D = 'ui/lib/d.mjs'
+  const D1 = 'ui/parts/one.mjs', D2 = 'ui/parts/two.mjs', D3 = 'ui/parts/three.mjs', D4 = 'ui/parts/four.mjs'
+  const base = G({ 'm-err': [A, B, C, D] })
+  const head = G({ 'm-err': [A, D1, D2, D3, D4] }, {
+    [`m-err（${D1}）`]: NOTE,
+    [`m-err（${D2}）`]: NOTE,
+    [`m-err（${D3}）`]: { note: MOVE_NOTE, from: [A, B] },
+    [`m-err（${D4}）`]: { note: MOVE_NOTE, from: B },
+  })
+  const r = move({
+    base, head,
+    baseFiles: { 'm-err': { [A]: 2, [B]: 3, [C]: 1, [D]: 1 } },
+    headFiles: { 'm-err': { [A]: 1, [D1]: 1, [D2]: 1, [D3]: 1, [D4]: 1 } },
+  })
+  assert.deepEqual(r.badSource, [`m-err（${D1}、${D2} 合計新增 2 處，來源 ${A} 合計只減少 1 處）`], '甲乙合計減少 4 等於新增 4，但前兩個目的地只能用甲，甲只少 1')
+})
 test('#2425 搬家（紅）：註記對得上基準的檔、但註記文字寫錯，算孤兒註記', () => {
   const head = G({ 'm-err': ['ui/pages/m/m.html', 'ui/themes/base/mobile.css'] }, { 'm-err（ui/pages/m/m.html）': { note: '待換', from: 'ui/pages/m/m.html' } })
   assert.deepEqual(move({ head, headFiles: BASE_FILES }), { ...EMPTY, orphanNote: ['m-err（ui/pages/m/m.html）'] })

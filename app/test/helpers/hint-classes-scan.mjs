@@ -224,13 +224,76 @@ export function evaluateMoves({ baseGolden, headGolden, baseUses, headUses, base
     const dests = files.filter(f => !bc[k].includes(f) && f.startsWith(PARTS_PREFIX))
       .map(f => ({ f, e: hm[moveKey(k, f)] }))
       .filter(({ e }) => e?.note === MOVE_NOTE)
-      .map(({ f, e }) => ({ f, froms: Array.isArray(e.from) ? e.from : [e.from] }))
-      .filter(({ froms }) => froms.length > 0 && froms.every(x => typeof x === 'string' && x && bc[k].includes(x)))
-    if (dests.length < 2) continue
-    const gain = dests.reduce((a, { f }) => a + Math.max(0, fileUse(headByFile, k, f) - fileUse(baseByFile, k, f)), 0)
-    const sources = [...new Set(dests.flatMap(({ froms }) => froms))]
-    const drop = sources.reduce((a, x) => a + Math.max(0, fileUse(baseByFile, k, x) - fileUse(headByFile, k, x)), 0)
-    if (gain > drop) out.badSource.push(`${k}（${dests.map(({ f }) => f).join('、')} 合計新增 ${gain} 處，來源 ${sources.join('、')} 合計只減少 ${drop} 處）`)
+      .map(({ f, e }) => ({ f, froms: [...new Set(Array.isArray(e.from) ? e.from : [e.from])], gain: fileUse(headByFile, k, f) - fileUse(baseByFile, k, f) }))
+      .filter(({ froms, gain }) => gain > 0 && froms.length > 0 && froms.every(x => typeof x === 'string' && x && bc[k].includes(x)))
+    const seen = new Set()
+    for (const start of dests) {
+      if (seen.has(start)) continue
+      const group = []
+      const queue = [start]
+      seen.add(start)
+      while (queue.length) {
+        const dest = queue.shift()
+        group.push(dest)
+        for (const other of dests) {
+          if (seen.has(other) || !other.froms.some(x => dest.froms.includes(x))) continue
+          seen.add(other)
+          queue.push(other)
+        }
+      }
+      if (group.length < 2) continue
+      const sources = [...new Set(group.flatMap(({ froms }) => froms))]
+      const dropOf = new Map(sources.map(x => [x, Math.max(0, fileUse(baseByFile, k, x) - fileUse(headByFile, k, x))]))
+      const gain = group.reduce((a, dest) => a + dest.gain, 0)
+      const drop = [...dropOf.values()].reduce((a, b) => a + b, 0)
+      const nodeCount = group.length + sources.length + 2
+      const sink = nodeCount - 1
+      const capacity = Array.from({ length: nodeCount }, () => Array(nodeCount).fill(0))
+      group.forEach((dest, i) => {
+        capacity[0][i + 1] = dest.gain
+        for (const x of dest.froms) capacity[i + 1][group.length + 1 + sources.indexOf(x)] = gain + drop + 1
+      })
+      sources.forEach((x, i) => { capacity[group.length + 1 + i][sink] = dropOf.get(x) })
+      let allocated = 0
+      for (;;) {
+        const previous = Array(nodeCount).fill(-1)
+        previous[0] = 0
+        const waiting = [0]
+        while (waiting.length && previous[sink] < 0) {
+          const at = waiting.shift()
+          for (let next = 0; next < nodeCount; next++) {
+            if (previous[next] >= 0 || capacity[at][next] <= 0) continue
+            previous[next] = at
+            waiting.push(next)
+          }
+        }
+        if (previous[sink] < 0) break
+        let amount = Infinity
+        for (let at = sink; at !== 0; at = previous[at]) amount = Math.min(amount, capacity[previous[at]][at])
+        for (let at = sink; at !== 0; at = previous[at]) {
+          capacity[previous[at]][at] -= amount
+          capacity[at][previous[at]] += amount
+        }
+        allocated += amount
+      }
+      if (allocated >= gain) continue
+      const reached = Array(nodeCount).fill(false)
+      reached[0] = true
+      const waiting = [0]
+      while (waiting.length) {
+        const at = waiting.shift()
+        for (let next = 0; next < nodeCount; next++) {
+          if (reached[next] || capacity[at][next] <= 0) continue
+          reached[next] = true
+          waiting.push(next)
+        }
+      }
+      const shortDests = group.filter((_, i) => reached[i + 1])
+      const shortSources = sources.filter((_, i) => reached[group.length + 1 + i])
+      const shortGain = shortDests.reduce((a, dest) => a + dest.gain, 0)
+      const shortDrop = shortSources.reduce((a, x) => a + dropOf.get(x), 0)
+      out.badSource.push(`${k}（${shortDests.map(({ f }) => f).join('、')} 合計新增 ${shortGain} 處，來源 ${shortSources.join('、')} 合計只減少 ${shortDrop} 處）`)
+    }
   }
   for (const [key, e] of Object.entries(hm)) {
     const m = /^(.+)（(.+)）$/.exec(key)
