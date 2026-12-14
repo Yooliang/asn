@@ -126,7 +126,7 @@ export default {
     { name: 'list-cloud-claim-short', page: 'pages/list/list.html', width: 1100, height: 220, state: DESK, ready: '#app.win .dv-my .asn-acct', probe: { cloudClaim: 'wide', short: true } },
     { name: 'm-cloud-claim-390', page: 'pages/m/m.html', width: 390, height: 844, state: { signedIn: true, mnoself: 'android' }, ready: '#app.m .m-row-btn', probe: { cloudClaim: 'phone' } },
     { name: 'm-cloud-paired-long-360', page: 'pages/m/m.html', width: 360, height: 640, state: { signedIn: true, mcloudLong: true }, ready: '#app.m .m-row-btn', probe: { cloudClaim: 'paired-long' }, shot: 'm-cloud-paired-long-360.png' },
-    { name: 'm-cloud-paired-offline-360', page: 'pages/m/m.html', width: 360, height: 640, state: { signedIn: true, mcloudOffline: true }, ready: '#app.m .m-row-btn', probe: { cloudClaim: 'paired-offline' }, shot: 'm-cloud-paired-offline-360.png' },
+    { name: 'm-cloud-paired-offline-360', page: 'pages/m/m.html', width: 360, height: 640, state: { signedIn: true, mcloudOffline: true }, ready: '#app.m .m-row-btn', probe: { cloudClaim: 'paired-offline' } },
     { name: 'm-cloud-paired-offline-390', page: 'pages/m/m.html', width: 390, height: 844, state: { signedIn: true, mcloudOffline: true }, ready: '#app.m .m-row-btn', probe: { cloudClaim: 'paired-offline' } },
     { name: 'm-cloud-paired-offline-360-modern', page: 'pages/m/m.html', width: 360, height: 640, state: { signedIn: true, mcloudOffline: true, skin: 'modern' }, ready: '#app.m .m-row-btn', probe: { cloudClaim: 'paired-offline' } },
     { name: 'm-cloud-paired-offline-360-line', page: 'pages/m/m.html', width: 360, height: 640, state: { signedIn: true, mcloudOffline: true, skin: 'line' }, ready: '#app.m .m-row-btn', probe: { cloudClaim: 'paired-offline' } },

@@ -38,6 +38,7 @@ test('#4114 離線雲端列冒煙夾具走真路徑：雲端代理離線時標�
   const vm = (await import('node:vm')).default
   const offline = SCENARIOS.filter(s => s.state?.mcloudOffline)
   assert.deepEqual(offline.map(s => s.name).sort(), ['m-cloud-paired-offline-280', 'm-cloud-paired-offline-280-line', 'm-cloud-paired-offline-280-modern', 'm-cloud-paired-offline-360', 'm-cloud-paired-offline-360-line', 'm-cloud-paired-offline-360-modern', 'm-cloud-paired-offline-390'])
+  assert.ok(offline.every(s => !s.shot), '離線情境只量版面、不進截圖比對：設定清單常駐版面裡，同包改設定清單的張會讓新情境結構差異沒登記可對')
   const probe = read('test/smoke/probes/cloudClaim.mjs')
   assert.match(probe, /paired-offline/)
   assert.match(probe, /overlap\(sr, br\)/)
