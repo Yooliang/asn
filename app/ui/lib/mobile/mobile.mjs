@@ -236,20 +236,17 @@ function callBridge(win, b, log) {
   }
 }
 
-// 念出訊息的外殼橋（ReadAloud.kt）。事件走外殼事件入口的 shell:read。
-// voices() 取得這支手機的語音合成聲音與語言：{ voices:[{ id, name, lang, quality, needsNet }], langs:[語言標籤] }；
-// 取不到（外殼沒回應、引擎沒啟動、格式壞掉）一律回空清單並寫一行 log，不靜默失敗。
 export const VOICES_WAIT_MS = 5000
 function readBridge(win, b, { log = m => console.info('[ASN]', m) } = {}) {
   if (typeof b.readAvailable !== 'function') return null
   const run = bridgeCaller(b)
   if (run('readAvailable') !== true) return null
-  const empty = why => { log(`念出：取不到聲音清單（${why}）`); return { voices: [], langs: [] } }
+  const empty = (why, failed = true) => { log(`念出：取不到聲音清單（${why}）`); return failed ? { voices: [], langs: [], error: why } : { voices: [], langs: [] } }
   const parse = raw => {
     let o = null
     try { o = typeof raw === 'string' ? JSON.parse(raw) : raw } catch { return null }
-    if (!o || !Array.isArray(o.voices)) return null
-    return { voices: o.voices.filter(v => v && typeof v.id === 'string'), langs: Array.isArray(o.langs) ? o.langs.filter(x => typeof x === 'string') : [] }
+    if (!o || !Array.isArray(o.voices)) return o?.error ? { voices: [], langs: [], error: String(o.error) } : null
+    return { voices: o.voices.filter(v => v && typeof v.id === 'string'), langs: Array.isArray(o.langs) ? o.langs.filter(x => typeof x === 'string') : [], ...(o.error ? { error: String(o.error) } : {}) }
   }
   const subscribe = shellEvents(win, 'shell:read', log)
   return {
@@ -259,10 +256,10 @@ function readBridge(win, b, { log = m => console.info('[ASN]', m) } = {}) {
     voices() {
       const first = run('readVoices')
       if (first === undefined) return Promise.resolve(empty('外殼沒有回應'))
-      if (first !== 'pending') { const r = parse(first); return Promise.resolve(r && r.voices.length ? r : empty(r ? '清單是空的' : '格式不對')) }
-      return new Promise(resolve => {   // 引擎還在啟動：等外殼用 read-voices 事件送來
+      if (first !== 'pending') { const r = parse(first); return Promise.resolve(r && r.voices.length ? r : r?.error ? empty(r.error) : empty(r ? '清單是空的' : '格式不對', !r)) }
+      return new Promise(resolve => {
         const timer = setTimeout(() => { off(); resolve(empty('等太久')) }, VOICES_WAIT_MS)
-        const off = subscribe(e => { if (e?.t !== 'read-voices') return; clearTimeout(timer); off(); const r = e.error ? null : parse(e); resolve(r && r.voices.length ? r : empty(e.error || (r ? '清單是空的' : '格式不對'))) })
+        const off = subscribe(e => { if (e?.t !== 'read-voices') return; clearTimeout(timer); off(); const r = e.error ? null : parse(e); resolve(r && r.voices.length ? r : empty(e.error || r?.error || (r ? '清單是空的' : '格式不對'), !!(e.error || r?.error || !r))) })
       })
     },
   }

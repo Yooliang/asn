@@ -52,7 +52,8 @@ test('#3186 手機上的窄版設定首頁只列手機做得到的類別', () =>
   const t = view(true)
   try {
     assert.deepEqual(t.v.rows.value.map(r => r.key), PHONE_CATS)
-    for (const key of ['voice', 'window', 'launch', 'usage']) assert.ok(!t.v.rows.value.some(r => r.key === key), key)
+    for (const key of ['window', 'launch', 'usage']) assert.ok(!t.v.rows.value.some(r => r.key === key), key)
+    assert.ok(t.v.rows.value.some(r => r.key === 'voice'), '#2304 手機有語音類')
   } finally { t.env.unmount() }
 })
 
