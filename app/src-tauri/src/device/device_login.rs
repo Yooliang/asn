@@ -183,7 +183,6 @@ pub fn save_key_with(dir: &Path, id: &str, key: &str, aead: Option<&dyn crate::a
     Ok(())
 }
 
-/// 網頁核准頁（官網 site/public/link）。短碼放在網址的 code 參數；網址不帶任何別的資訊
 pub const APPROVE_PAGE: &str = "https://myasn.app/link/";
 
 fn unsaved_key_text(save_err: &str, retired: Result<(), String>) -> String {

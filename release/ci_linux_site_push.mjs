@@ -1,9 +1,3 @@
-// CI 發版（#2022 2022-5）：Linux 版把官網檔推回 main。重用 ci_site_push.mjs 的參數、git、重試與版本不退檢查，只換「怎麼改檔」：
-// 每一輪都在 main 最新內容上重做，不整檔覆蓋（否則電腦版同版重跑改了 windows 項，就會被這邊的舊內容洗掉）。
-//   latest.json：main 的 version 必須恰等於這次版本、必須已有 windows 項（沒有就說「請先發電腦版」）；只放入 artifact 的 linux-x86_64 項，其餘原樣。
-//   main 已有相同的 linux 項＝重跑，內容不變（run 回 pushed:false，不推空提交）；已有不同的 linux 項就停，不覆蓋。
-//   index.html：在 main 的版本上重做 patchLinuxLinks（可重複套用）。
-// 用法：node release/ci_linux_site_push.mjs --version <版本> --files <放 latest.json 與 index.html 的資料夾>；token 只從環境變數 GH_TOKEN 進來。
 import { isMainScript } from '../build/lib/root.mjs'
 import { parseArgs, realGit, run, SITE_FILES } from './ci_site_push.mjs'
 import { bad, patchLinuxLinks, LINUX_PLATFORM, linuxUrl, linuxUrlOld, appImageName } from './linux_latest_lib.mjs'

@@ -1,5 +1,3 @@
-//! 邀請連結：從網址取出邀請碼。支援 asn://invite/<碼>（電腦）與 https://myasn.app/i/<碼>（安卓 App Links；舊網域 asnmessenger.web.app 與 www.myasn.app 的連結照樣認，雙網域並存）。
-//! 只取碼，不做別的事；碼長什麼樣由 relay::valid_invite_code 決定。網址裡其他東西（查詢字串、片段、多餘路徑）一律忽略或拒絕。
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InviteLink {

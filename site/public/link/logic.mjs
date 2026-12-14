@@ -1,5 +1,3 @@
-// 網頁核准頁的純邏輯（不碰畫面、不碰網路，node 也能載入測試）。
-// 規矩：不寫 console；憑證只出現在請求標頭；短碼以外的東西不進網址。
 import { AUTH_BASE, RELAY_URL, SITE_ORIGIN, SITE_ORIGINS, ANON_KEY } from './config.mjs'
 
 const ALPHABET_RE = /^[A-HJ-NP-Z2-9]{8}$/
@@ -148,7 +146,6 @@ export async function challengeOf(verifier) {
   return b64u(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
 }
 
-// 登入完成導回的網址：不含短碼（短碼放在本頁的暫存裡）
 export const redirectTo = (state, origin = SITE_ORIGIN) => `${SITE_ORIGINS.includes(origin) ? origin : SITE_ORIGIN}/link/?state=${state}`
 
 export function buildAuthorizeUrl({ provider, state, challenge, origin }) {

@@ -1,5 +1,3 @@
-// 核准頁的固定設定。全部是公開資訊：後台網址，與 Supabase 的 anon 公開金鑰（任何網頁前端都看得到，
-// 與 app/src-tauri/src/device/identity.rs 的 DEFAULT_URL／BUILTIN_ANON 同值；supabase/test/approve_page.test.mjs 會比對兩邊一致）。
 export const SITE_ORIGIN = "https://myasn.app"
 export const SITE_ORIGINS = [SITE_ORIGIN, "https://www.myasn.app", "https://asnmessenger.web.app"]
 export const RELAY_URL = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"

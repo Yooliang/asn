@@ -108,10 +108,8 @@ export function signedRpc(
   };
 }
 
-/** 邀請連結：https://myasn.app/i/<碼>（舊網域 asnmessenger.web.app 的連結照樣能開，雙網域並存） */
 export const inviteLink = (code: string) => INVITE_LINK_BASE + code;
 
-/** 開頭紀錄則數：沒給用預設 40；整數；0～50（超過截成 50，負數截成 0） */
 export function clampSeed(v: unknown): number | null {
   if (v === undefined || v === null) return SEED_DEFAULT;
   if (typeof v !== "number" || !Number.isFinite(v)) return null;

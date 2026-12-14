@@ -1,5 +1,3 @@
-// Linux 版 latest.json 與首頁連結的合併邏輯（#2022 ③④）：本機腳本（linux_publish.mjs）與 CI（ci_linux_publish.mjs）共用同一份，不各抄一份。
-// 只有純函式與常數，不碰網路、不碰檔案、不讀金鑰。發版腳本共用的 StepError、bad、trimmed 也放這裡。
 import { SITE_BASE, SITE_UPDATE_OLD } from './github_release.mjs'
 
 export { SITE_BASE }
@@ -20,13 +18,10 @@ export const headlessNames = version => [bridgeName, cliName].flatMap(name => BR
 export const linuxUrl = (version, name) => `${SITE_BASE}/update/${encodeURIComponent(name)}`
 export const linuxUrlOld = (version, name) => `${SITE_UPDATE_OLD}${encodeURIComponent(name)}`
 
-// 兩邊的 catch 都用 instanceof StepError 分辨「預期內的白話錯誤」，所以一定要是同一個 class
 export class StepError extends Error {}
 export const bad = msg => { throw new StepError(msg) }
-// 外部指令的輸出去頭尾空白（空值當空字串）；發版腳本共用
 export const trimmed = s => String(s ?? '').trim()
 
-/** latest.json：既有內容原樣保留，只新增 platforms["linux-x86_64"]；版本不對、沒有電腦版項、已有 Linux 項都擋 */
 export function mergeLinuxLatest({ latestText, version, signature, url, allowSame = false, precheck = false }) {
   let old
   try { old = JSON.parse(latestText) } catch { bad('官網 latest.json 不是合法的 JSON') }
