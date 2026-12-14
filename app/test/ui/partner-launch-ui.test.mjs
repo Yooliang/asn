@@ -129,7 +129,7 @@ test('開新夥伴是三頁精靈（#351）：「＋」只留「新增夥伴…�
   const picker = html.slice(html.indexOf('class="av-menu launch-picker"'), html.indexOf('</ul>', html.indexOf('class="av-menu launch-picker"')))
   assert.ok(picker.includes('@click="openPartnerDlg()"'), '「＋」的「新增夥伴…」直接打開精靈')
   assert.ok(!picker.includes('launchDeviceRows'), '「＋」選單不再列設備')
-  const dlg = html.slice(html.indexOf('id="partner-dlg-title"'), html.indexOf('class="partner-actions"', html.indexOf('id="partner-dlg-title"')))
+  const dlg = html.slice(html.indexOf('class="partner-dlg" title="開新夥伴"'), html.indexOf('class="partner-actions"', html.indexOf('class="partner-dlg" title="開新夥伴"')))
   assert.ok(dlg.includes('<asn-launch-stage :form-step="partnerDlg.step"') && dlg.includes(':progress="partnerDlg.progress"'), '步驟條與小機器人跟手機用同一支元件（#2739）')
   for (const s of ['廠牌與運行', '名稱與路徑', 'partner-steps']) assert.ok(!dlg.includes(s), `舊的步驟名「${s}」不該還在（#2354、#2739）`)
   const at = step => dlg.indexOf(`v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === ${step}"`)

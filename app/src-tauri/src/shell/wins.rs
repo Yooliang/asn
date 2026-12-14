@@ -171,12 +171,16 @@ pub fn frame_native(frame: State<'_, Frame>) -> bool {
     frame.0.load(Ordering::Relaxed)
 }
 
+pub fn decorations_for(label: &str, native: bool) -> bool {
+    native && (label == "list" || label.starts_with("chat-") || is_panel_label(label))
+}
+
 /// 設定頁切換外框：名單、對話視窗立刻改，之後開的視窗也照這個；提示視窗永遠無邊框
 #[tauri::command]
 pub fn set_frame(app: AppHandle, frame: State<'_, Frame>, native: bool) {
     frame.0.store(native, Ordering::Relaxed);
     for (label, w) in app.webview_windows() {
-        if label == "list" || label.starts_with("chat-") || is_panel_label(&label) {
+        if decorations_for(&label, true) {
             let _ = w.set_decorations(native);
         }
     }

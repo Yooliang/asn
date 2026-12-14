@@ -241,8 +241,8 @@ pub(super) fn bridge_set_auto_resume(m: State<'_, bridge::Manager>, on: bool) ->
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) fn bridge_set_compact_handoff(m: State<'_, bridge::Manager>, on: bool, n: u32) -> Result<bridge::Status, String> {
-    m.set_compact_handoff(on, n)
+pub(super) fn bridge_set_compact_handoff(m: State<'_, bridge::Manager>, on: bool, n: u32, quota_pct: u32) -> Result<bridge::Status, String> {
+    m.set_compact_handoff(on, n, quota_pct)
 }
 
 /// 工作管理員的「交接」鈕（#1852）：畫面帶夥伴代號，入口問目錄那一位現在的對話編號並記下（同名的別位不受影響），
@@ -275,13 +275,6 @@ pub(super) fn bridge_set_mobile_view(m: State<'_, bridge::Manager>, on: bool) ->
     m.set_mobile_view(on)
 }
 
-/// 打開／關閉「允許遠端在這台打字」（預設開，#1745）。關掉後別台不能在這台打字；看畫面不受影響
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-#[tauri::command]
-pub(super) fn bridge_set_remote_input(m: State<'_, bridge::Manager>, on: bool) -> Result<bridge::Status, String> {
-    m.set_remote_input(on)
-}
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]

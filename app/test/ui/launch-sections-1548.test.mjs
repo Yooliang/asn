@@ -45,3 +45,20 @@ test('#1548 說明文字只寫使用者能動手的話：不出現解釋系統�
   assert.match(launch, /別的設備一小時最多替這台開/)   // 欄位文字寫明只限制別的設備
   assert.doesNotMatch(launch, /class="launch-note"/)
 })
+
+test('#3980 窄版「有新版」不被擠成直排：整段不拆字、放不下整段換行，工具名版本登入也不拆', () => {
+  const css = styleCss()
+  const rule = sel => {
+    const m = css.match(new RegExp(`\\.launch-tools \\.${sel}\\{([^}]*)\\}`))
+    assert.ok(m, `找不到 .launch-tools .${sel}`)
+    return m[1]
+  }
+  const latest = rule('launch-latest')
+  assert.match(latest, /white-space:nowrap/, '有新版整段不拆字')
+  assert.match(latest, /min-width:max-content/, '放不下時整段換行，不被壓成一字寬')
+  assert.doesNotMatch(latest, /min-width:0/, '不能再允許壓到比文字窄')
+  for (const sel of ['launch-name', 'launch-ver', 'launch-login']) {
+    assert.match(rule(sel), /white-space:nowrap/, `${sel} 不拆字`)
+  }
+  assert.match(css, /\.launch-tools li\{[^}]*flex-wrap:wrap/, '一列放不下要換行')
+})
