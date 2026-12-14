@@ -84,3 +84,59 @@ fn _3823_agy_自己的系統目錄才算可以請它換方法_登入資料與一
     assert!(!agy_internal_read(&[s(&other), s(&d.path().join(".ssh").join("id"))], &brain, base), "夾一個外面的就不算");
     assert!(!agy_internal_read(&[], &brain, base));
 }
+
+#[test]
+fn _3823_捷徑加點點_檢查的位置和實際開啟的位置一致才放行() {
+    let d = tempfile::tempdir().unwrap();
+    let brain = agy_brain(d.path());
+    let base = d.path();
+    let own = step_output(&brain, "c1", "1");
+    std::fs::write(&own, "c1").unwrap();
+    let other = step_output(&brain, "c2", "1");
+    std::fs::write(&other, "c2").unwrap();
+    let c2_steps = other.parent().unwrap().parent().unwrap();
+    std::fs::create_dir_all(c2_steps.join("999")).unwrap();
+    let steps = brain.join("c1").join(".system_generated").join("steps");
+    link(&steps.join("k"), &c2_steps.join("999"));
+    let tricky = [format!("{}/k/../1/output.txt", s(&steps))];
+    let opened = std::fs::read_to_string(&tricky[0]).unwrap();
+    assert_eq!(agy_own_step_output(&tricky, &brain, "c1", base), opened == "c1", "放行與否要跟實際開到的檔一致");
+    #[cfg(unix)]
+    {
+        assert_eq!(opened, "c2", "這台系統照捷徑解點點，實際開到別段");
+        assert!(!agy_internal_read(&tricky, &brain, base), "檢查與開啟的位置不一致就整輪中止，不降成換方法");
+    }
+}
+
+#[test]
+fn _3823_捷徑加點點_跳到登入資料不降成換方法() {
+    let d = tempfile::tempdir().unwrap();
+    let brain = agy_brain(d.path());
+    let base = d.path();
+    step_output(&brain, "c1", "1");
+    let creds = d.path().join(".gemini").join("x").join("y");
+    std::fs::create_dir_all(&creds).unwrap();
+    std::fs::write(creds.parent().unwrap().join("oauth_creds.json"), "secret").unwrap();
+    let steps = brain.join("c1").join(".system_generated").join("steps");
+    std::fs::write(steps.join("oauth_creds.json"), "inner").unwrap();
+    link(&steps.join("k"), &creds);
+    let tricky = format!("{}/k/../oauth_creds.json", s(&steps));
+    let opened = std::fs::read_to_string(&tricky).unwrap();
+    assert_eq!(agy_internal_read(&[tricky], &brain, base), opened == "inner", "只有實際開到 agy 自己的系統檔才給換方法");
+}
+
+#[cfg(unix)]
+#[test]
+fn _3823_長輸出是硬連結就不放行也不給換方法() {
+    let d = tempfile::tempdir().unwrap();
+    let brain = agy_brain(d.path());
+    let base = d.path();
+    let own = step_output(&brain, "c1", "2");
+    std::fs::remove_file(&own).unwrap();
+    let key = d.path().join(".ssh").join("id");
+    std::fs::create_dir_all(key.parent().unwrap()).unwrap();
+    std::fs::write(&key, "secret").unwrap();
+    std::fs::hard_link(&key, &own).unwrap();
+    assert!(!agy_own_step_output(&[s(&own)], &brain, "c1", base));
+    assert!(!agy_internal_read(&[s(&own)], &brain, base));
+}

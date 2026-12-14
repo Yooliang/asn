@@ -1,10 +1,15 @@
+use super::super::acp_sensitive::{multi_linked, opened_path};
 use super::{norm, real_path, valid_conv_id};
 use std::path::Path;
 
 fn parts_under_brain(p: &str, brain: &Path, base: &Path) -> Option<Vec<String>> {
     let real_brain = std::fs::canonicalize(brain).ok()?;
     let prefix = format!("{}/", norm(&real_brain).trim_end_matches('/'));
-    let n = norm(&real_path(base, p)?);
+    let opened = opened_path(base, p)?;
+    let n = norm(&opened);
+    if n != norm(&real_path(base, p)?) || multi_linked(&opened) {
+        return None;
+    }
     Some(n.strip_prefix(&prefix)?.split('/').map(str::to_string).collect())
 }
 
