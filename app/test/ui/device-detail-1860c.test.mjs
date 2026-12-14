@@ -61,7 +61,8 @@ test('這台的詳情：「允許別台設備替這台切換帳號」在「連�
   const card = /<div class="set-card dv-safety">[\s\S]*?<\/div><!---->|<div class="set-card dv-safety">[\s\S]*?(?=<div class="set-card)/.exec(html)?.[0] ?? ''
   assert.ok(card.includes('連線安全'), '有連線安全卡')
   assert.ok(card.includes('允許別台設備替這台切換帳號'), '設定在連線安全裡')
-  assert.ok(card.includes('勾了之後，手機或別台設備可以替這台切換 Claude 帳號。'))
+  assert.ok(card.includes('開了之後，手機或別台設備可以替這台切換 Claude 帳號。'))
+  assert.ok(!card.includes('勾了之後'), '開關下方說明不再叫使用者勾')
   assert.equal((html.match(/aria-label="允許別台設備替這台切換帳號"/g) ?? []).length, 1, '只出現一顆開關')
   assert.ok(!html.includes('允許切換帳號'), '舊位置、舊文字都沒有了')
   assert.match(html, /aria-checked="true" aria-label="允許別台設備替這台切換帳號"/, '目前值照 st.accounts.allowSwitch')

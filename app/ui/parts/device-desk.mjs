@@ -98,7 +98,7 @@ export const AsnDeviceDesk = {
       </dl>
       <template v-if="dev.self && accounts">
         <asn-toggle :model-value="accounts.allowSwitch" label="允許別台設備替這台切換帳號" @change="v => act('acct-allow-switch', v)"></asn-toggle>
-        <small>勾了之後，手機或別台設備可以替這台切換 Claude 帳號。</small>
+        <small>開了之後，手機或別台設備可以替這台切換 Claude 帳號。</small>
         <small class="pair-warn" v-if="accounts.msg" role="status">{{ accounts.msg }}</small>
       </template>
     </div>
