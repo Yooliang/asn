@@ -103,14 +103,15 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
                 host.log_line(&format!("{} info [ASN] {}", quota_core::iso_secs(auth::now_ms() as i64), view_log::line(view_log::Side::Target, &id, row_scope, &own_pub, &peer_pub, tofu, result, reason)));
             };
             let mut rej: &str = "rejected_other";
-            // 同一筆只能接受一次：驗章前先查，驗過、回覆接受前先記下；記不下來就拒絕（見 view_seen）
-            // D 的設備公鑰先和本機記住的比（TOFU）：換了就拒絕並通知本人；第一次看到的驗章通過才記住，並通知本人（只有 T 寄）
+            let from_node = row.get("from_node").and_then(Value::as_str).unwrap_or("");
+            let trial = if row.get("from_signed").and_then(Value::as_bool) == Some(true) { known.with_signed(from_node, &peer_pub, auth::now_ms()) } else { None };
+            let trusted = trial.as_ref().unwrap_or(&known);
             let verified = match view_seen::check_unseen(&data_dir, &id, now_s) {
                 Err(e) => {
                     rej = "replay_or_seen";
                     Err(e)
                 }
-                Ok(()) => match view_stream::accept_request(&row, &me_node, &known, &key, now_s, allow_mobile) {
+                Ok(()) => match view_stream::accept_request(&row, &me_node, trusted, &key, now_s, allow_mobile) {
                     Err(view_stream::Refused::KeyChanged { node, sign_pub }) => {
                         rej = "key_changed";
                         if let Err(e) = device_id::live::mark_blocked(&data_dir, &node, &sign_pub) {
@@ -146,21 +147,39 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
                     let _ = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": reason }))).await;
                 }
                 Ok(a) => {
-                    if a.tofu == device_id::Tofu::New {
-                        if device_id::live::see(&data_dir, &a.session.d_node, &a.from_name, &a.from_pub, auth::now_ms()).is_err() {
-                            hs(Some(a.tofu), "rejected", "see_failed");
-                            let _ = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": "rejected" }))).await;
-                            continue;
+                    let tofu_a = row_tofu.unwrap_or(a.tofu);
+                    let kept = if trial.is_some() {
+                        match device_id::live::trust_signed(&data_dir, &a.session.d_node, &a.from_name, &a.from_pub, auth::now_ms()) {
+                            Ok(out) => {
+                                if out == device_id::Accept::Added {
+                                    device_id::live::alert(&relay, &a.session.d_node, "first", &a.from_pub).await;
+                                }
+                                true
+                            }
+                            Err(e) => {
+                                elog!("[ASN] 記不下帶本人證明的設備：{e}");
+                                false
+                            }
                         }
-                        device_id::live::alert(&relay, &a.session.d_node, "first", &a.from_pub).await;
-                    } else if a.tofu == device_id::Tofu::Same && !a.from_name.trim().is_empty() {
-                        // #1388：記下後台現在的設備名（本人在任一台改名後，這台的設定頁跟著換）；只換名字，失敗不影響這次
-                        let _ = device_id::live::see(&data_dir, &a.session.d_node, &a.from_name, &a.from_pub, auth::now_ms());
+                    } else if a.tofu == device_id::Tofu::New {
+                        let seen = device_id::live::see(&data_dir, &a.session.d_node, &a.from_name, &a.from_pub, auth::now_ms()).is_ok();
+                        if seen {
+                            device_id::live::alert(&relay, &a.session.d_node, "first", &a.from_pub).await;
+                        }
+                        seen
+                    } else {
+                        if a.tofu == device_id::Tofu::Same && !a.from_name.trim().is_empty() {
+                            let _ = device_id::live::see(&data_dir, &a.session.d_node, &a.from_name, &a.from_pub, auth::now_ms());
+                        }
+                        true
+                    };
+                    if !kept {
+                        hs(Some(tofu_a), "rejected", "see_failed");
+                        let _ = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": "rejected" }))).await;
+                        continue;
                     }
-                    // 框上和紅條上的「誰」：後台的設備名（#1388，每台只有一個名字）＋指紋前 8 碼；名字不可信，像指紋的當未命名；第一次連線標示
-                    let who = host.who_label(&known, &a.session.d_node, &a.from_name, &a.from_pub, a.tofu);
+                    let who = host.who_label(&known, &a.session.d_node, &a.from_name, &a.from_pub, tofu_a);
                     let mobile = a.mobile;
-                    let tofu_a = a.tofu;
                     let view_stream::Accepted { session, t_eph, t_sig, key: session_key, .. } = a;
                     let (h, w) = (host.clone(), session.window.clone());
                     if !tokio::task::spawn_blocking(move || h.can_show(&w)).await.unwrap_or(false) {
@@ -539,6 +558,32 @@ pub(crate) mod tests {
         until("第三筆處理完", || rig.backend.count("term_view_stop") == 3).await;
         assert_eq!(kinds(&rig), vec!["first", "changed"], "相同公鑰不再發");
         assert_eq!(rig.backend.count("term_view_accept"), 2);
+        rig.task.abort();
+    }
+
+    #[tokio::test]
+    async fn 帶本人證明的請求_換公鑰照收_只有第一次見到發_first() {
+        let (_d1, a) = d_key();
+        let (_d2, b) = d_key();
+        let signed = |k: &device_id::DeviceKey, id: &str| {
+            let mut r = request_with(k, Scope::View, id);
+            r["from_signed"] = json!(true);
+            r
+        };
+        let ids = ["11111111-2222-3333-4444-000000000001", "11111111-2222-3333-4444-000000000002", "11111111-2222-3333-4444-000000000003"];
+        let rig = start(vec![vec![signed(&a, ids[0])], vec![signed(&b, ids[1])], vec![request_with(&a, Scope::View, ids[2])]], true);
+        let kinds = |rig: &Rig| rig.backend.bodies("device_key_alert").iter().map(|b| b["kind"].as_str().unwrap_or("").to_string()).collect::<Vec<_>>();
+        rig.wake.notify_one();
+        until("第一筆處理完", || rig.backend.count("term_view_stop") == 1).await;
+        assert_eq!(kinds(&rig), vec!["first"]);
+        rig.wake.notify_one();
+        until("第二筆處理完", || rig.backend.count("term_view_stop") == 2).await;
+        assert_eq!((rig.backend.count("term_view_accept"), kinds(&rig)), (2, vec!["first".to_string()]));
+        rig.wake.notify_one();
+        until("第三筆處理完", || rig.backend.count("term_view_stop") == 3).await;
+        assert_eq!((rig.backend.count("term_view_accept"), kinds(&rig)), (2, vec!["first".to_string(), "changed".to_string()]));
+        let known = device_id::live::known(rig.dir.path()).unwrap();
+        assert!(known.peer("d").is_some_and(|p| p.signed && p.sign_pub == b.public_b64()));
         rig.task.abort();
     }
 

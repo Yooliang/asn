@@ -48,6 +48,11 @@ impl view_d::ViewBackend for LiveBackend {
     fn see(&self, node: &str, name: &str, sign_pub: &str, now_ms: u64) -> Result<device_id::Tofu, String> {
         view_backend_see(&self.data_dir, node, name, sign_pub, now_ms)
     }
+    fn trust_signed(&self, node: &str, name: &str, sign_pub: &str) {
+        if let Err(e) = device_id::live::trust_signed(&self.data_dir, node, name, sign_pub, auth::now_ms()) {
+            elog!("[ASN] 記不下帶本人證明的設備：{e}");
+        }
+    }
     fn alert(&self, peer: &str, kind: &str, sign_pub: &str) -> impl std::future::Future<Output = ()> + Send {
         let (relay, peer, kind, sign_pub) = (self.relay.clone(), peer.to_string(), kind.to_string(), sign_pub.to_string());
         async move { device_id::live::alert(&relay, &peer, &kind, &sign_pub).await }
