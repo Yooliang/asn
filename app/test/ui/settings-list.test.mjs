@@ -61,6 +61,7 @@ const defaults = () => {
   return [
     { token: 'tabDim', includes: [dimLabel(DEFAULT_DIMS.tabDim)] },
     { token: 'groupDim', includes: [dimLabel(DEFAULT_DIMS.groupDim)] },
+    { token: 'file.me.groupOrder', includes: ['空清單'] },
     { token: 'skin', includes: [SKIN_LABEL[DEFAULT_SKIN]] },
     { token: 'avatar-style',startsWith: avatarStyleOf(undefined).name },
     { token: 'frame', includes: [FRAME_LABEL[normalizeFrame(undefined)]] },

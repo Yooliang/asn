@@ -1,0 +1,9 @@
+{
+  "reason": "#2105 第 11、12 項小片：手機設備詳情改名表單與換新電腦卡的按鈕由舊 m-btn 換成共用 AsnButton（取消／保留次要在左、儲存／取代主要在右；改名那列順序由儲存、取消改為取消、儲存），按鈕大小與間距跟共用規範走，畫面跟著變。",
+  "scenarios": [
+    "devname-m-rename-fail",
+    "devname-m-rename-fail-line",
+    "devname-m-rename-fail-modern",
+    "m-replace-card"
+  ]
+}
