@@ -102,7 +102,30 @@ pub(super) fn device_known_list(app: State<'_, App>) -> Result<Value, String> {
     device_id::live::view(&app.data_dir)
 }
 
-/// 本人在這台的設定頁按「重新認這台」（被擋下的那台）或已移除設備的「忘記」：下次那台再連就當第一次（會再通知本人）。**只有這個本機命令能忘記**（守門測試）
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) fn device_known_challenge(app: State<'_, App>, node: String) -> Result<Value, String> {
+    crate::known_ask::challenge(&app.data_dir, &node)
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) async fn device_known_answer(app: State<'_, App>, handle: AppHandle, id: String, pick: i64) -> Result<String, String> {
+    let node = crate::known_ask::node_of(&id);
+    let out = crate::known_ask::answer(&app.data_dir, &id, pick)?;
+    if out != "right" {
+        return Ok(out);
+    }
+    let known = device_id::live::known(&app.data_dir)?;
+    let Some(peer) = node.and_then(|n| known.peer(&n).cloned()) else { return Ok("not_ready".to_string()) };
+    let allowed = input_consent::ask_known_ok(&handle, &peer.name, &peer.node, &peer.sign_pub).await;
+    let kept = crate::known_ask::confirm_passed(&app.data_dir, &id, |_| allowed)?;
+    let said = if !allowed { "cancel" } else if kept { "done" } else { "not_ready" };
+    Ok(said.to_string())
+}
+
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]

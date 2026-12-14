@@ -207,3 +207,16 @@ test('#4017 合併包整段走一次：包裡原張 PR 的單掛等驗收，包�
   tool.pushedPrs = () => [{ number: 3992, title: '啟動設定（#3981）', body: '', merge_commit_sha: 'f962f275aa' }, { number: 4034, title: '窄版', body: '## 說明\n對應 #3284。', merge_commit_sha: '8b96d33eaa' }]
   assert.deepEqual(runEvent({ EVENT: 'pushed', BEFORE: 'b', AFTER: 'a' }, tool), [3981, 3284])
 })
+
+test('#4017 B 列清單翻頁：到起算日就停；翻滿上限還沒到起算日要丟錯，不能悄悄漏掉', () => {
+  const page = updated => JSON.stringify(Array.from({ length: 100 }, (_, i) => ({ number: i, merged_at: updated, updated_at: updated })))
+  const pages = []
+  const newer = args => { pages.push(args[1]); return page('2026-12-01T00:00:00Z') }
+  assert.throws(() => ghTool('o/r', newer).mergedPrs('2026-11-01'), /翻滿 30 頁.*還沒到起算日 2026-11-01/)
+  assert.equal(pages.length, 30)
+  const stops = []
+  const older = args => { stops.push(args[1]); return stops.length < 3 ? page('2026-12-01T00:00:00Z') : page('2026-10-01T00:00:00Z') }
+  assert.equal(ghTool('o/r', older).mergedPrs('2026-11-01').length, 200)
+  assert.equal(stops.length, 3)
+  assert.equal(ghTool('o/r', () => '[]').mergedPrs('2026-11-01').length, 0)
+})

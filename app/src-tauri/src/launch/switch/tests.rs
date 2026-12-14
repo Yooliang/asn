@@ -1,7 +1,7 @@
 use super::*;
 use std::cell::RefCell;
 
-mod by_window; mod fresh_session_2898; mod never_talked_4039;
+mod by_window; mod fresh_session_2898; mod mux_name_3816; mod never_talked_4039;
 
 fn v(a: &[&str]) -> Vec<String> {
     a.iter().map(|s| s.to_string()).collect()
