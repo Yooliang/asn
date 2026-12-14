@@ -76,7 +76,6 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   let profBtns
   try { profBtns = mpf.findAll('button.asn-btn').length; assert.equal(mpf.findAll('button').length, profBtns + mpf.findAll('button.asn-toggle[role=switch]').length, '「個人」畫出的按鈕全是共用按鈕或共用開關（#2718）'); assert.equal(mpf.findAll('button.asn-toggle[role=switch]').length, 1, '「顯示正在聽的歌」是共用開關') } finally { mpf.unmount() }
   assert.equal(profBtns, 3)
-  // 「設備列表」搬進 AsnDeviceList／AsnDeviceRow（#1763 C7a）：原本 settings-panel 裡的 4 顆（把手、詳情、恢復、忘記）同樣改算真的畫出幾顆；門檻 57 不放寬
   const mdl = mountComponent(AsnDeviceList, { layout: 'split', devs: [DEV_ROW], removed: DEV_REMOVED })
   let devBtns
   try { devBtns = mdl.findAll('button.asn-btn').length; assert.equal(mdl.findAll('button').length, devBtns, '「設備列表」畫出的按鈕全是共用按鈕') } finally { mdl.unmount() }

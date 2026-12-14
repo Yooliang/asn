@@ -76,10 +76,8 @@ export function mountComponent(Component, props = {}, { globals = {}, slots } = 
 
   const find = (sel, root = container) => root.querySelector(sel)
   const findAll = (sel, root = container) => [...root.querySelectorAll(sel)]
-  // 依可見文字找元素（預設找按鈕）：文字用「包含」比對，去掉前後空白
   const findByText = (text, sel = 'button', root = container) => findAll(sel, root).find((el) => el.textContent.includes(text)) ?? null
   const switchOf = (label, root = container) => find(`button[role="switch"][aria-label="${label}"]`, root)
-  // 觸發事件並等 Vue 更新完。init 裡的 checked／value 會先寫到元素上（模擬使用者改了它）再發事件；其餘欄位進事件本身。
   const trigger = async (el, type, init = {}) => {
     if (!el) throw new Error(`trigger(${type})：找不到元素`)
     const { checked, value, ...evInit } = init
@@ -103,10 +101,6 @@ export function mountComponent(Component, props = {}, { globals = {}, slots } = 
 
 export const isOn = (el) => el.getAttribute('aria-checked') === 'true'
 
-// 斷言「畫面上沒有這個元素」（asn#3219）。不要寫 assert.equal(m.find(選擇器), null)：失敗時 node 為了印差異，
-// 會把元素連同整棵畫面樹遞迴印出來（一個失敗案例吃數十 GB 記憶體，#3217 的事故就是這樣來的）。
-// root 可以是 mountComponent 回傳的物件（用它的 find）或一個元素（用 querySelector）；失敗只印選擇器、標籤名與說明，不印元素。
-// 「有這個元素」用 assert.ok(m.find(選擇器), 說明)；要比內容就先取 .textContent／.getAttribute(…) 再比。守門：ui/dom-assert-guard-3219.test.mjs。
 export function assertNoEl(root, selector, msg = '') {
   const el = typeof root.find === 'function' ? root.find(selector) : root.querySelector(selector)
   if (el) assert.fail(`${msg ? `${msg}：` : ''}不該有「${selector}」，但畫面上找到了 <${String(el.tagName).toLowerCase()}>`)

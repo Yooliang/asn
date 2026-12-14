@@ -125,7 +125,6 @@ test('守門：名單頁點大頭貼走上傳流程、設定頁兩處共用同�
 })
 
 test('守門：設定頁的通知是四個開關、視窗外框是下拉，不是一般按鈕', async () => {
-  // 通知那四個勾選已搬進共用元件 AsnNotifyPanel（#1763 C4）：改成真的掛載電腦設定頁，數畫出來的是四個勾選框、沒有任何按鈕，勾了會送 act('notify', { key, on })
   const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
   const { mountComponent } = await import('../helpers/render.mjs')
   const m = mountComponent(SettingsPanel, { st: { notify: { toast: true, msg: false, nudge: true, file: false } }, catKey: 'notify' })
@@ -138,7 +137,6 @@ test('守門：設定頁的通知是四個開關、視窗外框是下拉，不�
     await m.trigger(boxes[1], 'click')
     assert.deepEqual(m.emitted('act'), [['notify', { key: 'msg', on: true }]])
   } finally { m.unmount() }
-  // 視窗外框的下拉搬進共用元件 AsnLookPanel（#1763 C3）：改成真的掛載，視窗外框是下拉（select）不是按鈕
   const look = mountComponent(SettingsPanel, { st: { skin: 'aero', frame: 'custom' }, catKey: 'look' })
   try {
     assert.equal(look.findAll('select[aria-label="視窗外框"]').length, 1, '視窗外框是下拉')

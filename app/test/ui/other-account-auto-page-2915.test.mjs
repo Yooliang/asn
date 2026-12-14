@@ -31,12 +31,10 @@ const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8'
 const HTML = read('ui/pages/m/m.html'), MJS = read('ui/pages/m/m.js')
 const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 const ACCT = { list: [], current: null, busy: false, msg: '', allowSwitch: true }
-// 帳號清單讀不到：沒有 myAccounts、也沒有額度讀取器
 const mountDesk = catKey => mountComponent(SettingsPanel, { st: { devices: [], accounts: ACCT, myAccounts: null, avBusy: false, voice: { cfg: {} } }, catKey, meAv: '' })
 const reset = (over = {}) => { calls.length = 0; Object.assign(server, { signedIn: true, value: true, statusFail: '' }, over) }
 const boxOf = m => m.find(`button[role="switch"][aria-label="${OTHER_ACCOUNT_AUTO_LABEL}"]`)
 const isOn = b => b.getAttribute('aria-checked') === 'true'
-// 斷言只拿字串與布林比，不要把畫面節點交給 assert：斷言失敗時 Node 會展開整棵假 DOM 組訊息，記憶體吃到幾十 GB
 const has = (m, sel) => m.find(sel) !== null
 
 test('#2915／#2923 電腦 Claude 頁：帳號清單讀不到時開關照樣在，值照後台打勾；按了存進後台', async () => {

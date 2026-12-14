@@ -197,7 +197,7 @@ test('手機版沒有設定的帳號／設備分類：只做電腦版（手機�
 })
 
 test('帳號切換只剩一個開關「允許別台設備替這台切換帳號」，底下只有一行說明，舊的兩個勾與長說明都拿掉（#371；#1860 搬進連線安全）', () => {
-  const t = SettingsPanel.template + read('ui/parts/device-detail.mjs') + read('ui/parts/device-desk.mjs')   // 這個勾在 AsnDeviceDesk（#3494）
+  const t = SettingsPanel.template + read('ui/parts/device-detail.mjs') + read('ui/parts/device-desk.mjs')
   assert.ok(t.includes('label="允許別台設備替這台切換帳號"') && t.includes('<small>打開之後，手機或別台設備可以替這台切換 Claude 帳號。</small>'))
   for (const old of ['信任我自己的設備', '不用再到這台確認', '沒有本人簽章的要求', "act('acct-trust'"]) assert.ok(!t.includes(old), old)
 })

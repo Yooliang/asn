@@ -24,7 +24,6 @@ const VALUES = { toast: true, msg: false, nudge: true, file: false, vibrateNudge
 const switches = m => m.findAll('button[role="switch"]')
 const isOn = b => b.getAttribute('aria-checked') === 'true'
 
-// ---- 渲染 ----
 for (const [pname, caps, attrs] of PLATFORMS) {
   for (const skin of SKINS) {
     test(`AsnNotifyPanel 在 ${pname} × ${skin} 都能渲染，項目照 notifyItems 的順序、字與開關都對`, () => {

@@ -1,14 +1,3 @@
-// 「個人」頁共用元件 AsnProfilePanel（#1763 C5，規格 U7）：電腦設定（lib/settings/settings-panel.mjs 的 me 頁）與手機設定（m.html 的 settingCat === 'me'）都用這一個。
-// 這個元件只負責畫與發事件：不碰 Tauri、不存任何東西、不自己驗證。驗證與存檔全留在殼裡（沒有動）：
-//   名字：手機 m.js 的 commitName（onboard.checkName）；電腦在 lib/account/login-panel.mjs 的 LoginPanel（同一個 checkName）。
-//   登出：手機 m.js 的 doLogout；電腦在 LogoutPanel（二次確認照舊）。
-//   大頭貼：選檔後的裁切與上傳流程兩邊各留各的（電腦 panel.js、手機 m.js 的 pickAvatar）；元件只把 change 事件原封送出（pick-avatar）。
-// 版面照殼的 data-layout（shells/platform-attrs.mjs）：
-//   split＝電腦：登入狀態＋名字（LoginPanel，由殼用 login 插槽放進來）→ 大頭貼 → 正在聽的歌（電腦限定）→ 登出（LogoutPanel，logout 插槽）。
-//   stack＝手機：大頭貼卡（名字、換大頭貼）→ 名字與帳號卡 → 狀態與個人訊息卡 → 登出。
-// LoginPanel／LogoutPanel 自己呼叫 Rust 指令（lib/core/tauri.mjs），parts/ 不能 import 它，所以用插槽由電腦殼放進來，沒有重寫。
-// 這一張只搬不改：兩種版面的標籤、順序、字都跟搬家前逐字相同；沿用原本的 class（av-set、m-card-av 等），沒有搬動樣式，所以沒有 CSS 要搬。
-// 手機的輸入框原本是 v-model：這裡用 computed 的 get／set 包住（讀 props、寫就送 update 事件），仍是 v-model，不會多寫 HTML 屬性。
 import { AsnToggle } from './setting-parts.mjs'
 import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { autoAvatarDataUrl } from '../lib/avatar/avatar.mjs'
@@ -28,24 +17,24 @@ export const AsnProfilePanel = {
   name: 'AsnProfilePanel',
   components: { AsnButton, AsnNote, AsnStatus, AsnToggle },
   props: {
-    layout: { type: String, default: 'split' },                               // split＝電腦、stack＝手機（填別的值一律當 split）
-    meAv: { type: String, default: '' },                                      // 我的大頭貼圖片網址
-    avSelf: { type: String, default: '' },                                    // 我的代號（節點/視窗名）：頭像風格列的小圖用
-    status: { type: String, default: '' },                                    // 我的狀態（大頭貼外框顏色用）：電腦是 st.status，手機是 me.status
-    avBusy: { type: Boolean, default: false },                                // 大頭貼正在上傳或移除（按鈕變灰）
-    hasUpload: { type: Boolean, default: false },                             // 目前用的是不是自己上傳的大頭貼
-    avMsg: { type: String, default: '' },                                     // 大頭貼那一句結果
-    nowPlaying: { type: Boolean, default: false },                            // （電腦限定）「顯示正在聽的歌」現值
-    name: { type: String, default: '' },                                      // （手機）我的名字（大頭貼卡上顯示）
-    nameDraft: { type: String, default: '' },                                 // （手機）名字輸入框
-    nameErr: { type: String, default: '' },                                   // （手機）名字錯誤訊息
-    accountText: { type: String, default: '' },                               // （手機）「已登入：…」或「尚未登入」
+    layout: { type: String, default: 'split' },
+    meAv: { type: String, default: '' },
+    avSelf: { type: String, default: '' },
+    status: { type: String, default: '' },
+    avBusy: { type: Boolean, default: false },
+    hasUpload: { type: Boolean, default: false },
+    avMsg: { type: String, default: '' },
+    nowPlaying: { type: Boolean, default: false },
+    name: { type: String, default: '' },
+    nameDraft: { type: String, default: '' },
+    nameErr: { type: String, default: '' },
+    accountText: { type: String, default: '' },
     accountNotes: { type: Array, default: () => [] },
     accountError: { type: String, default: '' },
-    statusValue: { type: String, default: '' },                               // （手機）狀態下拉的現值
-    statusOptions: { type: Object, default: () => ({}) },                     // （手機）狀態下拉的選項 { 鍵: 字 }
-    psm: { type: String, default: '' },                                       // （手機）個人訊息
-    loggingOut: { type: Boolean, default: false },                            // （手機）正在登出（按鈕變灰）
+    statusValue: { type: String, default: '' },
+    statusOptions: { type: Object, default: () => ({}) },
+    psm: { type: String, default: '' },
+    loggingOut: { type: Boolean, default: false },
   },
   emits: ['pick-avatar', 'remove-avatar', 'open-avatar-style', 'now-playing','commit-name', 'logout','update:nameDraft', 'update:statusValue', 'update:psm'],
   setup(props, { emit }) {

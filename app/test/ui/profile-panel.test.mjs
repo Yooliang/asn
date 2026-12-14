@@ -170,7 +170,7 @@ test('版面接線（電腦殼）：真的掛載設定頁的「個人」頁，�
     assert.equal(isOn(m.find('.np-set button[role="switch"]')), true)
     await m.trigger(m.find('.np-set button[role="switch"]'), 'click')
     assert.deepEqual(m.emitted('act').at(-1), ['now-playing', false])
-    await m.trigger(m.findByText('移除，改回自動產生'), 'click')   // 沒上傳過：按不動
+    await m.trigger(m.findByText('移除，改回自動產生'), 'click')
     assert.equal(m.emitted('act').some(a => a[0] === 'avatar-remove'), false)
   } finally { m.unmount() }
   const m2 = mountComponent(SettingsPanel, { st: { ...st, hasUpload: true }, catKey: 'me', meAv: 'data:x' }, DOC)
