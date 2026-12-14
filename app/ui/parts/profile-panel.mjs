@@ -31,21 +31,21 @@ export const AsnProfilePanel = {
     layout: { type: String, default: 'split' },
     meAv: { type: String, default: '' },
     avSelf: { type: String, default: '' },
-    status: { type: String, default: '' },                                    // 我的狀態（大頭貼外框顏色用）：電腦是 st.status，手機是 me.status
-    avBusy: { type: Boolean, default: false },                                // 大頭貼正在上傳或移除（按鈕變灰）
-    hasUpload: { type: Boolean, default: false },                             // 目前用的是不是自己上傳的大頭貼
-    avMsg: { type: String, default: '' },                                     // 大頭貼那一句結果
-    nowPlaying: { type: Boolean, default: false },                            // （電腦限定）「顯示正在聽的歌」現值
-    name: { type: String, default: '' },                                      // （手機）我的名字（大頭貼卡上顯示）
-    nameDraft: { type: String, default: '' },                                 // （手機）名字輸入框
-    nameErr: { type: String, default: '' },                                   // （手機）名字錯誤訊息
-    accountText: { type: String, default: '' },                               // （手機）「已登入：…」或「尚未登入」
+    status: { type: String, default: '' },
+    avBusy: { type: Boolean, default: false },
+    hasUpload: { type: Boolean, default: false },
+    avMsg: { type: String, default: '' },
+    nowPlaying: { type: Boolean, default: false },
+    name: { type: String, default: '' },
+    nameDraft: { type: String, default: '' },
+    nameErr: { type: String, default: '' },
+    accountText: { type: String, default: '' },
     accountNotes: { type: Array, default: () => [] },
     accountError: { type: String, default: '' },
-    statusValue: { type: String, default: '' },                               // （手機）狀態下拉的現值
-    statusOptions: { type: Object, default: () => ({}) },                     // （手機）狀態下拉的選項 { 鍵: 字 }
-    psm: { type: String, default: '' },                                       // （手機）個人訊息
-    loggingOut: { type: Boolean, default: false },                            // （手機）正在登出（按鈕變灰）
+    statusValue: { type: String, default: '' },
+    statusOptions: { type: Object, default: () => ({}) },
+    psm: { type: String, default: '' },
+    loggingOut: { type: Boolean, default: false },
   },
   emits: ['pick-avatar', 'remove-avatar', 'open-avatar-style', 'now-playing','commit-name', 'logout','update:nameDraft', 'update:statusValue', 'update:psm'],
   setup(props, { emit }) {
