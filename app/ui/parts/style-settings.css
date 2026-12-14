@@ -255,9 +255,10 @@
 .term-view-latest{position:absolute;right:12px;bottom:12px;z-index:2;box-shadow:0 2px 8px rgba(0,0,0,.4)}
 .term-view-loading{position:absolute;top:6px;left:10px;z-index:2;margin:0;padding:2px 8px;font-size:12px;color:#ddd;background:rgba(0,0,0,.55);border-radius:3px;pointer-events:none}
 .term-view-paste{margin:6px 8px;font-size:12px;padding:6px 8px;border:1px solid var(--line,#c8d4e0);background:#fff8dc}
-.term-view-paste .aero-btn{margin-left:8px}
-.term-view-lost .aero-btn{margin-left:8px}
+.term-view-paste .asn-btn{margin-left:8px}
+.term-view-lost .asn-btn{margin-left:8px}
 .term-view-ask{margin:4px 8px;padding:4px 8px;font-size:13px;font-weight:600;background:#fff4ce;color:#5c4400;border-radius:3px}
+.term-view-ask .asn-btn{margin-left:8px}
 .set-h{margin:0;font-size:var(--fs-3)}
 .pair-fp{font-family:Consolas,monospace;font-size:15px;letter-spacing:.5px}
 .pair-btns{display:flex;gap:8px;flex-wrap:wrap}
