@@ -253,7 +253,7 @@ test('元件只畫與發事件：不碰 Tauri、不引入平台能力表、不�
   assert.doesNotMatch(code, /__TAURI__|invoke|caps-|fetch\(|localStorage|sessionStorage|console\./)
   assert.deepEqual([...code.matchAll(/^import .* from '(.+)'$/gm)].map(m => m[1]), ['../lib/core/ui-kit.mjs', './layout.mjs'], '只引共用按鈕與版面旗標')
   assert.doesNotMatch(code, /copy|clipboard|複製/i, '元件沒有複製代碼的做法')
-  const used = new Set([...code.matchAll(/(?<![:\w-])class="([^"]+)"/g)].flatMap(m => m[1].split(/\s+/)))   // 只看寫死的 class（:class 綁的 ok、bad、fail 是狀態名，另有測試守）
+  const used = new Set([...code.matchAll(/(?<![:\w-])class="([^"]+)"/g)].flatMap(m => m[1].split(/\s+/)))
   const ORIGINAL = ['dv-confirm', 'dv-devconfirm', 'dv-ibtns', 'dv-prog', 'note', 'm-dv-setup', 'm-dv-confirm', 'm-dv-sbtns', 'm-dv-login', 'm-dv-code', 'm-dv-prog', 'm-fine', 'm-err', 'm-btn-big']
   assert.deepEqual([...used].sort(), [...ORIGINAL].sort())
 })

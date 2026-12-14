@@ -143,9 +143,6 @@ test('#2105 手機帳號清單（AsnAccountList 的手機版面）：整塊沒�
   assert.match(HTML, /<asn-account-list[^>]*layout="stack"/)
 })
 
-// 「帳號動作」搬進 AsnAccountAction（#1763 C8b）：手機設備細部頁的「安裝並登入」「登入 Codex」確認、進度、登入顯示（都不在 SET 那一段），門檻 18 不變、不放寬。
-// 手機版面的按鈕本來就是 #2105 還沒換的裸 m-btn（樣子不准變，跟著元件一起搬）：確認的 2 顆（確認、先不要）、登入顯示的 1 顆（開啟登入頁）、進度的 1 顆（關閉），元件裡各一份、兩處（安裝並登入、登入 Codex）共用；沒有共用按鈕。
-// 搬家前 m.html 兩處各刻一份，合計 7 顆裸按鈕（安裝 3、登入 4）；現在元件 4 顆，m.html 一顆都不留。
 test('#2105 手機帳號動作（AsnAccountAction 的手機版面）：四顆都換共用按鈕、沒有裸按鈕；m.js 註冊元件、m.html 兩處都傳 stack 且不再自己刻', () => {
   const src = read('../../ui/parts/account-action.mjs')
   const stack = src.slice(src.indexOf('<div class="m-dv-setup"'))
