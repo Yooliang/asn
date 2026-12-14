@@ -1,14 +1,13 @@
-// CI 發版：Linux 版附加到既有 Release、產官網要用的 latest.json 與 index.html（#2022 ③④）。只寫到 --out 資料夾，不推 main、不部署官網。
-// 前提：同一版的電腦版已發好（Release 已公開、main 上的 latest.json 已是這一版且有 windows 項）。沒發好就「在任何上傳之前」停下來，沒有副作用；
-// 發好電腦版之後，在這次 run 按 Re-run failed jobs（checkout 取最新 main）。
-// 用法：node release/ci_linux_publish.mjs --version <版本> --signed-dir <asn-linux-signed> --unsigned-dir <asn-linux-unsigned> --index <site/public/index.html> --latest <site/public/update/latest.json> --out <資料夾>
-// 與本機版（linux_publish.mjs）共用 linux_latest_lib.mjs 的合併邏輯與 github_release.mjs 的 attachToRelease。不讀任何金鑰；GH_TOKEN 由環境帶入。
 import fs from 'node:fs'
 import path from 'node:path'
 import { isMainScript } from '../build/lib/root.mjs'
 import { attachToRelease, releaseState, realGh, realGhUpload, sha256 } from './github_release.mjs'
-import { StepError, bad, mergeLinuxLatest, patchLinuxLinks, appImageName, debName, headlessNames, linuxUrl, LINUX_PLATFORM } from './linux_latest_lib.mjs'
+import { StepError, DesktopPendingError, bad, mergeLinuxLatest, patchLinuxLinks, appImageName, debName, headlessNames, linuxUrl, LINUX_PLATFORM } from './linux_latest_lib.mjs'
+import { realGit } from './ci_site_push.mjs'
 
+export const WAIT_INTERVAL_MS = 60000
+export const WAIT_LIMIT = 40
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 const KEYS = ['--version', '--signed-dir', '--unsigned-dir', '--index', '--latest', '--out']
 const camel = k => k.slice(2).replace(/-(\w)/g, (_, c) => c.toUpperCase())
 
@@ -43,12 +42,28 @@ function checkDir(dir, names) {
   return out
 }
 
-/** 前提不成立就丟 StepError、不上傳任何東西。gh、attach 可注入（測試用假的） */
-export async function run(opts, { gh, ghUpload, fetchFn = fetch, attach = attachToRelease, log = () => {} } = {}) {
+export function refreshFromMain({ latest, index }, git = realGit({ token: process.env.GH_TOKEN })) {
+  git(['fetch', 'origin', 'main'], { auth: true })
+  git(['checkout', 'FETCH_HEAD', '--', latest, index])
+}
+
+async function mergeOnceDesktopPublished(opts, entry, { sleep, refresh, log }) {
+  for (let retry = 1; ; retry++) {
+    try {
+      return mergeLinuxLatest({ latestText: fs.readFileSync(opts.latest, 'utf8'), ...entry })
+    } catch (e) {
+      if (!(e instanceof DesktopPendingError) || retry > WAIT_LIMIT) throw e
+      log(`電腦版還沒寫到官網 latest.json，${WAIT_INTERVAL_MS / 1000} 秒後重讀最新 main（第 ${retry}／${WAIT_LIMIT} 次）`)
+      await sleep(WAIT_INTERVAL_MS)
+      refresh(opts)
+    }
+  }
+}
+
+export async function run(opts, { gh, ghUpload, fetchFn = fetch, attach = attachToRelease, log = () => {}, sleep = wait, refresh = refreshFromMain } = {}) {
   const { version } = opts
   if (!/^\d+\.\d+\.\d+$/.test(version)) bad(`版本號格式不對：${version}`)
   const app = appImageName(version), deb = debName(version), sigName = `${app}.sig`
-  // (a) 兩包各自核對 SHA256SUMS；簽章前後的 AppImage 要是同一個檔（簽章只多一個 .sig）
   const bridges = headlessNames(version)
   const signed = checkDir(opts.signedDir, [app, ...bridges])
   const unsigned = checkDir(opts.unsignedDir, [app, deb, ...bridges])
@@ -59,8 +74,7 @@ export async function run(opts, { gh, ghUpload, fetchFn = fetch, attach = attach
   for (const n of bridges) if (!fs.readFileSync(path.join(opts.signedDir, `${n}.sig`), 'utf8').trim()) bad(`${n}.sig 是空的`)
   const bridgeFiles = bridges.flatMap(n => [n, `${n}.sig`]).map(name => ({ name, file: path.join(opts.signedDir, name) }))
   const sigText = fs.readFileSync(path.join(opts.signedDir, sigName), 'utf8')
-  // (b) 純前提檢查：到這裡為止沒有任何副作用
-  const merged = mergeLinuxLatest({ latestText: fs.readFileSync(opts.latest, 'utf8'), version, signature: sigText, url: linuxUrl(version, app) })
+  const merged = await mergeOnceDesktopPublished(opts, { version, signature: sigText, url: linuxUrl(version, app) }, { sleep, refresh, log })
   const html = patchLinuxLinks(fs.readFileSync(opts.index, 'utf8').replace(/\r\n/g, '\n'), version)
   let rel
   try { rel = releaseState(gh, version) } catch { bad(`讀不到 Release v${version} 的狀態`) }
