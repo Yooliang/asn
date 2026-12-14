@@ -10,7 +10,6 @@ type Calls = Arc<Mutex<Vec<(String, String)>>>;
 
 const SID_A: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const SID_B: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-/// 外觀寫死：後台上限 60 字，這個 70 字、含空格
 fn long_alias() -> String {
     format!("my-partner-{}", "長".repeat(49))
 }

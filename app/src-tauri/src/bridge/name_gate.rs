@@ -1,21 +1,6 @@
-//! 「ASN 實際用哪個名字」的出口（#2498 PR-3a）。
-//!
-//! 夥伴視窗的名字（Claude 的 sessions 檔裡的 name）使用者可以隨便改：含空格、底線、超過名字上限（`names::PARTNER_NAME_MAX`）都收。
-//! ASN 自己（名單、各表、寄信、接回）只認 [`is_compliant`] 的名字；這個出口把「視窗現在的名字」（raw）
-//! 換成「ASN 實際用的名字」（name），規則只留這一份：
-//! - 合規 → 用 raw；
-//! - 不合規、有最後一個合規的名字 → 沿用那個舊名，標成「名字待改」；
-//! - 不合規、沒有舊名可沿用 → 還是照舊用 raw 對外（不讓使用者現在寄得到的視窗突然消失），標成「名字待改」。
-//!
-//! 3a 把規則（[`is_compliant`]）與最後合規名的來源接到「改名當下的通知」；3b-1 接上「同一個名字」的判斷（[`same_name`]）；
-//! 名單顯示、接回撞名與終端標題都問 [`display_effective`]（#2622 PR-3 已打開）：改用轉好的名字。
-//! 純函式、不讀檔、不寫 log。
-/// 為什麼「名字待改」
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pending {
-    /// 名字合規，沒有待改
     None,
-    /// 不合 ASN 的命名規則
     NotAsnRule,
 }
 
@@ -43,8 +28,6 @@ pub const fn display_effective() -> bool {
     true
 }
 
-/// 「同一個名字」只有這一份判斷：撞名判斷、送達比對、回報對回都用它，不要自己寫 `==`。
-/// 目前只認已實測確認的一條：全形空格（U+3000）與半形空格視為相同；大小寫、前後空白、全形半形英數字等待實測結果再加，不要先猜
 pub fn same_name(a: &str, b: &str) -> bool {
     fn canon(s: &str) -> std::borrow::Cow<'_, str> {
         if s.contains('\u{3000}') {
