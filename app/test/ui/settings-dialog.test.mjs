@@ -136,7 +136,7 @@ test('設定表單：照目前的值顯示（選中項、勾選、數字、文�
   const st = fullState()
   st.frame = 'native'; st.dpMode = 'right'; st.autostart.on = true; st.launch.maxPerHour = 9; st.hasUpload = true
   await withCat('look', st, (m) => {
-    assert.equal(m.find('select[aria-label="視窗外框"]').value, 'native')   // 選中值真的落在 select 上
+    assert.equal(m.find('select[aria-label="視窗外框"]').value, 'native')
     assert.equal(m.find('select[aria-label="頭像模式"]').value, 'right')
   })
   await withCat('window', st, (m) => assert.ok(m.findAll('button.asn-toggle[role=switch]').some((el) => el.getAttribute('aria-label') === '登入時自動啟動 ASN' && el.getAttribute('aria-checked') === 'true'), '登入時自動啟動開著（#2718）'))
@@ -334,7 +334,6 @@ test('視窗與系統匣：「ASN 意外關閉時自動重新開啟」預設關�
     assert.ok(html.includes('ASN 意外關閉時自動重新開啟'))
     assert.ok(html.includes('只在 ASN 意外關閉時重開，你自己按結束不會重開。'))
     assert.ok(!html.includes('恢復自動重開'))
-    // 預設關；勾起來會送 guard 指令
     const box = m.findAll('button.asn-toggle[role=switch]').find((el) => el.getAttribute('aria-label') === 'ASN 意外關閉時自動重新開啟')
     assert.equal(box.getAttribute('aria-checked'), 'false')
     await m.trigger(box, 'click')
