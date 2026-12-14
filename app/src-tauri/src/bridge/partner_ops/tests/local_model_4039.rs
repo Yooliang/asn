@@ -127,3 +127,13 @@ fn _4125_走外掛切一位夥伴的模型_外掛同時改了整台預設_切完
     assert_eq!(s["model"], "sonnet", "{s}");
     assert_eq!(s["theme"], "dark", "{s}");
 }
+
+#[test]
+fn _4126_查詢目前模型_有外掛照狀態檔_沒外掛回無() {
+    let r = rig(Opt::default());
+    assert!(r.ops.plugin_model(SID, 220).is_none());
+    r.status_file(SID, json!({ "sessionId": SID, "at": NOW, "state": "idle", "model": "claude-sonnet-4-5" }));
+    assert_eq!(r.ops.plugin_model(SID, 220), Some(Some("claude-sonnet-4-5".to_string())));
+    r.status_file(SID, json!({ "sessionId": SID, "at": NOW - crate::bridge::roster::MOD_STATUS_MAX_AGE_MS - 1, "state": "idle", "model": "claude-sonnet-4-5" }));
+    assert!(r.ops.plugin_model(SID, 220).is_none(), "狀態檔過期但程序還活著，確認框不能說不關窗");
+}

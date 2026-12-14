@@ -61,7 +61,7 @@ test('#3744 已配對名字很長：名字照舊顯示、標題與狀態都在�
   } finally { m.unmount() }
 })
 
-test('#3744 配對鈕靠右、與切換鈕同寬，窄寬不換行，長名字省略', () => {
+test('#3744 配對鈕靠右、與切換鈕同寬，放不下換行（#4114），長名字省略', () => {
   const m = mount('claude')
   try {
     const pair = m.container.querySelector('.asn-acct-cloudpair')
@@ -69,8 +69,7 @@ test('#3744 配對鈕靠右、與切換鈕同寬，窄寬不換行，長名字�
     assert.ok(pair.classList.contains('fixed') && sw.classList.contains('fixed'), '配對與切換都用固定寬鈕')
   } finally { m.unmount() }
   const css = read('ui/parts/account-card.css')
-  assert.match(rule(css, '.asn-acct-cloud'), /flex-wrap:nowrap/, '雲端列不換行，鈕不掉到下一行')
-  assert.doesNotMatch(css, /\.asn-acct-cloud\{flex-wrap:wrap\}/, '配對鈕不換行（擁有者定案），窄寬改卡片上下排')
+  assert.match(rule(css, '.asn-acct-cloud'), /flex-wrap:wrap/, '雲端列放不下就換行，標籤不壓鈕（#4114）')
   assert.match(css, /@container \(max-width: 340px\)\{\s*\.asn-acct-body\{grid-template-columns:minmax\(0,1fr\)\}/, '卡片 340 以下上下排，360 手機標題完整、設備列整寬')
   assert.match(rule(css, '.asn-acct .asn-acct-cloudpair'), /flex:none;margin-left:auto/, '配對鈕靠右端')
   assert.match(rule(css, '.asn-acct-cloudname'), /min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap/, '長名字省略不撐開')

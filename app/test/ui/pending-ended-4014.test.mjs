@@ -19,6 +19,7 @@ globalThis.__TAURI__ = { core: { invoke: async cmd => (cmd === 'startup_info' ? 
 
 const { DISMISS_PENDING_KEY, dismissPending, pendingFriend } = await import('../../ui/lib/partner/partner.mjs')
 const { buildPartnerMenu } = await import('../../ui/lib/partner/partner-menu.mjs')
+const { narrowOpsView } = await import('../../ui/lib/roster/narrow-chat-view.mjs')
 
 const ctx = { signedIn: true, loaded: true, supported: true, machines: { H: { online: true, launcher: true } } }
 const pend = () => pendingFriend({ node: 'H', device: '設備H', name: '測試夥伴', profileId: 'codex', mode: 'new', launchDisplay: 'foreground', t0: 1 })
@@ -40,6 +41,17 @@ test('#4014 一般夥伴沒有「移除這一列」；手機與管理入口也�
   assert.equal(buildPartnerMenu(pend(), ctx, 'phone').some(r => r.key === DISMISS_PENDING_KEY), false)
 })
 
+test('#4014 電腦窄版「⋯」選單有能按的「移除這一列」；手機與一般夥伴不放', () => {
+  const rows = narrowOpsView({ friend: pend(), ctx }).rows
+  const dismiss = rows.find(r => r.key === DISMISS_PENDING_KEY)
+  assert.ok(dismiss, '電腦窄版啟動中列要有移除這一列')
+  assert.equal(dismiss.label, '移除這一列')
+  assert.equal(dismiss.ok, true)
+  assert.equal(narrowOpsView({ friend: pend(), ctx, isPhone: true }).rows.some(r => r.key === DISMISS_PENDING_KEY), false, '手機沒有這台電腦的暫時列，不放')
+  const normal = { node: 'H', agent: '小武', nick: '小武', partnerId: 'p_00000000000000000001', status: 'idle', engine: 'claude' }
+  assert.equal(narrowOpsView({ friend: normal, ctx }).rows.some(r => r.key === DISMISS_PENDING_KEY), false, '一般夥伴不放')
+})
+
 test('#4014 移除只拿掉那一列，其他啟動中列留著', () => {
   const a = pend(), b = pend()
   assert.deepEqual(dismissPending([a, b], a.id), [b])
@@ -56,6 +68,17 @@ test('#4014 分派：點「移除這一列」真的拿掉啟動中列，不掉�
   menu.buddyMenuFriend.value = a
   Object.assign(menu.opDlg, { open: false, op: '', friend: null, item: null })
   menu.openPartnerOp({ key: DISMISS_PENDING_KEY, ok: true, reason: '' })
+  assert.deepEqual(launchPending.value, [b], '只拿掉點的那一列')
+  assert.equal(menu.opDlg.open, false, '不能掉進操作對話框')
+})
+
+test('#4014 窄版分派：照「⋯」選單那列的代號送出，真的拿掉啟動中列', () => {
+  const a = pend(), b = pend()
+  launchPending.value = [a, b]
+  const row = narrowOpsView({ friend: a, ctx }).rows.find(r => r.key === DISMISS_PENDING_KEY)
+  assert.ok(row, '窄版選單要有移除這一列')
+  Object.assign(menu.opDlg, { open: false, op: '', friend: null, item: null })
+  menu.openPartnerOpFor(a, row.key)
   assert.deepEqual(launchPending.value, [b], '只拿掉點的那一列')
   assert.equal(menu.opDlg.open, false, '不能掉進操作對話框')
 })

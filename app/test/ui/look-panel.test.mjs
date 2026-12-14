@@ -38,7 +38,7 @@ for (const [pname, caps, attrs, custom] of PLATFORMS) {
         assert.deepEqual(radios.map(r => r.checked), SKINS.map(k => k === skin))
         assert.deepEqual(m.findAll('.skin-mini').map(e => e.className.replace(/\s+/g, ' ')), SKINS.map(k => `skin-mini skin-mini-${k}`), '縮圖 skin-mini 兩邊共用')
         const want = items.filter(i => i.key !== 'skin' && !(LOOK_HIDDEN_BY_SKIN[skin] ?? []).includes(i.key)).map(i => LABEL[i.key])
-        assert.deepEqual(m.findAll('select').map(s => s.getAttribute('aria-label')), want)
+        assert.deepEqual(m.findAll('.asn-segmented').map(s => s.getAttribute('aria-label')), want)
         assert.ok(m.find(attrs.layout === 'stack' ? '.asn-look-skin.is-stack' : '.asn-look-skin.is-split'), '版面類別跟著 layout')
       } finally { m.unmount() }
     })
@@ -49,15 +49,15 @@ test('AsnSkinPicker 單獨渲染：兩種版面的結構、字與勾選', () => 
   const d = mountComponent(AsnSkinPicker, { skin: 'modern', layout: 'split' })
   try {
     assert.ok(d.find('fieldset.skin-pick[aria-label="外觀"] > legend'))
-    assert.deepEqual(d.findAll('label.skin-opt').map(l => l.textContent.trim()), SKINS.map(k => SKIN_LABEL[k]))
-    assert.deepEqual(d.findAll('label.skin-opt.on').map(l => l.textContent.trim()), [SKIN_LABEL.modern])
+    assert.deepEqual(d.findAll('label.skin-opt').map(l => l.textContent.trim().replace(/^✓\s*/, '')), SKINS.map(k => SKIN_LABEL[k]))
+    assert.deepEqual(d.findAll('label.skin-opt.on').map(l => l.textContent.trim().replace(/^✓\s*/, '')), [SKIN_LABEL.modern])
     assert.equal(d.findAll('.m-card').length, 0)
   } finally { d.unmount() }
   const s = mountComponent(AsnSkinPicker, { skin: 'line', layout: 'stack' })
   try {
     assert.ok(s.find('div.m-card.m-form.skin-pick[role="radiogroup"][aria-label="外觀"]'))
-    assert.deepEqual(s.findAll('label.m-check.skin-opt').map(l => l.textContent.trim()), SKINS.map(k => SKIN_LABEL[k]))
-    assert.deepEqual(s.findAll('label.skin-opt.on').map(l => l.textContent.trim()), [SKIN_LABEL.line])
+    assert.deepEqual(s.findAll('label.m-check.skin-opt').map(l => l.textContent.trim().replace(/^✓\s*/, '')), SKINS.map(k => SKIN_LABEL[k]))
+    assert.deepEqual(s.findAll('label.skin-opt.on').map(l => l.textContent.trim().replace(/^✓\s*/, '')), [SKIN_LABEL.line])
     assert.equal(s.findAll('fieldset').length, 0)
   } finally { s.unmount() }
   const none = mountComponent(AsnSkinPicker, { skin: '', layout: 'split' })
@@ -72,12 +72,12 @@ test('文字照搬家前：電腦八項（外觀加七個選單）、手機只�
   assert.deepEqual(lookItems(undefined, true).map(i => i.key), ['skin', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim'], '沒有能力表：視窗外框與視窗模式要 desktopWindow（會消失），其他自訂選項沒有能力需求')
   const m = mountComponent(AsnLookPanel, props(capsDesktop, ATTRS_DESKTOP, true, 'aero'))
   try {
-    const opts = label => m.find(`select[aria-label="${label}"]`).options ? [...m.find(`select[aria-label="${label}"]`).options].map(o => o.textContent) : []
+    const opts = label => [...m.find(`.asn-segmented[aria-label="${label}"]`).querySelectorAll('.asn-seg')].map(o => o.textContent)
     assert.deepEqual(opts('視窗外框'), ['自訂（Aero 風）', 'Windows 原生'])
     assert.deepEqual(opts('分頁依'), ['活躍度', '廠商', '設備'])
     assert.deepEqual(opts('分組依'), ['活躍度', '設備'], '分組依的選項排除分頁依已用的那個（engine）')
-    assert.equal(m.find('select[aria-label="視窗外框"]').value, 'custom')
-    assert.equal(m.find('select[aria-label="頭像模式"]').value, 'right')
+    assert.equal(m.find('.asn-segmented[aria-label="視窗外框"] .asn-seg[aria-checked="true"]').dataset.value, 'custom')
+    assert.equal(m.find('.asn-segmented[aria-label="頭像模式"] .asn-seg[aria-checked="true"]').dataset.value, 'right')
   } finally { m.unmount() }
 })
 
@@ -161,7 +161,7 @@ test('手機固定的三個值：清單 dpMode、toolbar、bubble 的手機欄�
 test('依外觀藏起來：LINE 藏「頭像模式」「文字底色」「分頁依」、現代藏「工具列位置」，藏起來是整個不在畫面上（不是變灰）；清單的說明跟程式一致', () => {
   const hidden = skin => {
     const m = mountComponent(AsnLookPanel, props(capsDesktop, ATTRS_DESKTOP, true, skin))
-    try { return { labels: m.findAll('select').map(s => s.getAttribute('aria-label')), disabled: m.findAll('select[disabled]').length } } finally { m.unmount() }
+    try { return { labels: m.findAll('.asn-segmented').map(s => s.getAttribute('aria-label')), disabled: m.findAll('.asn-seg[disabled]').length } } finally { m.unmount() }
   }
   const all = LOOK_OPTIONS.slice(1).map(k => LABEL[k])
   const line = hidden('line'), modern = hidden('modern'), aero = hidden('aero')
@@ -180,10 +180,10 @@ test('換外觀送 skin（外觀代號）、選單送 pick（{ key, value }）�
       for (const k of ['modern', 'line', 'aero']) await m.trigger(m.find(`input[value="${k}"]`), 'change', { checked: true })
       assert.deepEqual(m.emitted('skin'), [['modern'], ['line'], ['aero']])
       if (custom) {
-        await m.trigger(m.find('select[aria-label="視窗外框"]'), 'change', { value: 'native' })
-        await m.trigger(m.find('select[aria-label="分組依"]'), 'change', { value: 'status' })
+        await m.trigger(m.find('.asn-segmented[aria-label="視窗外框"] .asn-seg[data-value="native"]'), 'click')
+        await m.trigger(m.find('.asn-segmented[aria-label="分組依"] .asn-seg[data-value="status"]'), 'click')
         assert.deepEqual(m.emitted('pick'), [[{ key: 'frame', value: 'native' }], [{ key: 'groupDim', value: 'status' }]])
-      } else assert.equal(m.findAll('select').length, 0, '手機沒有任何選單')
+      } else assert.equal(m.findAll('.asn-segmented').length, 0, '手機沒有任何選單')
     } finally { m.unmount() }
   }
 })
@@ -196,9 +196,9 @@ test('版面接線：電腦殼真的掛載，「外觀」畫成 split（is-split
     assert.ok(m.find('fieldset.asn-look-skin.is-split'), '電腦的外觀要帶 is-split')
     assertNoEl(m, '.is-stack')
     assert.equal(m.findAll('.m-card').length, 0)
-    assert.equal(m.findAll('select').length, 7)
+    assert.equal(m.findAll('.asn-segmented').length, 7)
     await m.trigger(m.find('input[value="line"]'), 'change', { checked: true })
-    await m.trigger(m.find('select[aria-label="視窗模式"]'), 'change', { value: 'split' })
+    await m.trigger(m.find('.asn-segmented[aria-label="視窗模式"] .asn-seg[data-value="split"]'), 'click')
     assert.deepEqual(m.emitted('act'), [['skin', 'line'], ['mode', 'split']])
   } finally { m.unmount() }
   assert.equal(ATTRS_DESKTOP.layout, 'split')
@@ -231,10 +231,10 @@ test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給元件；
     assertNoEl(m, '.is-split')
     assert.equal(m.findAll('.skin-pick').length, 1)
     assert.equal(m.findAll('label.m-check.skin-opt').length, 3)
-    assert.equal(m.findAll('select').length, 0)
+    assert.equal(m.findAll('.asn-segmented').length, 0)
     assert.deepEqual(m.findAll('input').map(i => i.checked), [true, false, false])
     await m.trigger(m.find('input[value="line"]'), 'change', { checked: true })
     assert.deepEqual(m.findAll('input').map(i => i.checked), [false, false, true], '選了之後 prefs.skin 換成 line，勾選跟著動')
-    assert.deepEqual(m.findAll('label.skin-opt.on').map(l => l.textContent.trim()), [SKIN_LABEL.line])
+    assert.deepEqual(m.findAll('label.skin-opt.on').map(l => l.textContent.trim().replace(/^✓\s*/, '')), [SKIN_LABEL.line])
   } finally { m.unmount() }
 })

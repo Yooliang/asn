@@ -42,8 +42,7 @@
 .launch-cwd-list .launch-cwd-path{flex:1;min-width:0;overflow-wrap:anywhere}
 .launch-cwd-list .asn-btn{margin-left:auto}
 .launch-cwd-add{display:flex;justify-content:flex-start}
-@media (max-width:520px){.launch-cwd-add{justify-content:flex-end}}
-/* 設定「設備與帳號」：設備頁籤 → 廠商卡片 → 帳號列（只用上面的 CSS 變數，深色時跟著變） */
+@media (max-width:779px){.launch-cwd-add{justify-content:flex-end}}
 .dv-set{display:flex;flex-direction:column;gap:12px;min-width:0}
 .dv-set>.dv-list{container-type:inline-size}
 @container (max-width:240px){.dv-row{flex-wrap:wrap}.dv-row>.dv-row-go{flex:1 1 calc(100% - 48px)}.dv-row>.asn-btn{margin:0 0 8px auto}}
@@ -256,9 +255,10 @@
 .term-view-latest{position:absolute;right:12px;bottom:12px;z-index:2;box-shadow:0 2px 8px rgba(0,0,0,.4)}
 .term-view-loading{position:absolute;top:6px;left:10px;z-index:2;margin:0;padding:2px 8px;font-size:12px;color:#ddd;background:rgba(0,0,0,.55);border-radius:3px;pointer-events:none}
 .term-view-paste{margin:6px 8px;font-size:12px;padding:6px 8px;border:1px solid var(--line,#c8d4e0);background:#fff8dc}
-.term-view-paste .aero-btn{margin-left:8px}
-.term-view-lost .aero-btn{margin-left:8px}
+.term-view-paste .asn-btn{margin-left:8px}
+.term-view-lost .asn-btn{margin-left:8px}
 .term-view-ask{margin:4px 8px;padding:4px 8px;font-size:13px;font-weight:600;background:#fff4ce;color:#5c4400;border-radius:3px}
+.term-view-ask .asn-btn{margin-left:8px}
 .set-h{margin:0;font-size:var(--fs-3)}
 .pair-fp{font-family:Consolas,monospace;font-size:15px;letter-spacing:.5px}
 .pair-btns{display:flex;gap:8px;flex-wrap:wrap}
@@ -314,6 +314,11 @@
 .skin-pick legend{padding:0;margin-bottom:6px;font-weight:600}
 .skin-opt{display:flex;flex-direction:column;gap:6px;align-items:flex-start;padding:8px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
 .skin-opt.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.asn-look-check{color:var(--accent);font-weight:700;margin-right:4px}
+.asn-look-sec{margin:0 0 12px}
+.asn-look-sec-h{margin:10px 0 6px;font-size:var(--fs-3,14px);font-weight:700}
+.asn-look-opt{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0 4px 12px}
+.asn-look-opt-lab{flex:none}
 .skin-mini{position:relative;display:block;width:112px;height:66px;border-radius:6px;overflow:hidden;border:1px solid rgba(0,0,0,.15)}
 .skin-mini i,.skin-mini b{position:absolute;display:block}
 .skin-mini-aero{background:linear-gradient(180deg,#8fbfec,#c3def6 55%,#a9cdee)}

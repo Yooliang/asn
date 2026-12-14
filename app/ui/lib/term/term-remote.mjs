@@ -7,6 +7,7 @@ import { GRACE_ENDED_TEXT } from './term-grace.mjs'
 import { HUB_NOT_READY_CODE } from '../core/rust-bridge.mjs'
 import { attachTermCopy, copyNoteInto, drawUnlessSelecting } from './term-copy.mjs'
 import { createCursorFollow, cursorScrollTop } from './term-cursor.mjs'
+import { AsnButton } from '../core/ui-kit.mjs'
 const { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
 
 export function useScreenGrant({ api, shown, friendId }) {
@@ -135,22 +136,21 @@ export function startError(e) {
 }
 
 export const RemoteView = {
+  components: { AsnButton },
   props: {
-    api: { type: Object, required: true },        // lib/core/tauri.mjs 的 remoteViewApi
+    api: { type: Object, required: true },
     node: { type: String, required: true },
-    name: { type: String, required: true },       // 夥伴名（那台的視窗名）
-    machine: { type: String, default: '' },       // 那台電腦的名字
+    name: { type: String, required: true },
+    machine: { type: String, default: '' },
     active: { type: Boolean, default: true },
-    barInline: { type: Boolean, default: true },  // true＝狀態文字在終端上方一條（手機）；false＝交給外層放到視窗最下面的狀態列（電腦版，用 status 事件傳）
-    eventHub: { type: Object, required: true },   // 事件中心（#2038）：收畫面、收結束都走它
-    endedNote: { type: String, default: '' },     // 電腦版：一掛上就是「已結束」、寫這句、不發起（打字中離開分頁）；要再看，用外層的「終端」切換關掉再打開（條上沒有「重新看」鈕）
+    barInline: { type: Boolean, default: true },
+    eventHub: { type: Object, required: true },
+    endedNote: { type: String, default: '' },
   },
-  // cancel：本人取消了發起前的確認（手機，mobile-remote-view.mjs）。不顯示錯誤，交給外層切回訊息
-  // started：發起成功（帶 Rust 回的資料，手機用來顯示那台的確認狀態）；ended：這次觀看結束或被收掉
-  emits: ['cancel', 'status', 'started', 'ended', 'screen'],   // screen：最新一幅的字與欄數（#1512 B：複製畫面文字、找登入網址用）
+  emits: ['cancel', 'status', 'started', 'ended', 'screen'],
   setup(props, { emit }) {
     const host = ref(null), phase = ref(props.endedNote ? 'ended' : 'starting'), note = ref(props.endedNote), soon = ref(false), copyWarn = ref('')
-    const expired = ref(Boolean(props.endedNote))   // 電腦版：離開分頁而結束（終端那一格改寫「要再看，請把上面的『終端』關掉再打開」，條上沒有鈕）
+    const expired = ref(Boolean(props.endedNote))
     const stateView = computed(() => remoteStateView({ phase: phase.value, note: note.value, restartInBar: !props.barInline && expired.value }))
     const bar = computed(() => remoteBarState({ phase: phase.value, soon: soon.value, note: note.value, warn: copyWarn.value, main: { waiting: REMOTE_TEXT.waiting } }))
     watch(() => (bar.value ? bar.value.level + '|' + bar.value.text + '|' + expired.value : ''), () => { if (!props.barInline) emit('status', bar.value ? { ...bar.value, restartable: expired.value } : null) }, { immediate: true })
@@ -276,6 +276,6 @@ export const RemoteView = {
   <p class="term-view-lost" role="alert" v-if="barInline && copyWarn">{{ copyWarn }}</p>
   <div class="term-view-screen" data-toast-anchor="chat" data-toast-edge="top" ref="host" aria-label="別台電腦上的畫面" v-show="phase === 'waiting' || phase === 'watching'"></div>
   <div class="term-remote-state" role="status" v-if="stateView && phase !== 'ended'"><p class="term-remote-state-t">{{ stateView.title }}</p><p class="term-remote-state-h">{{ stateView.hint }}</p></div>
-  <p class="term-view-lost" role="status" v-if="phase === 'ended'">{{ stateView.title }}　{{ stateView.hint }}<button class="aero-btn" type="button" v-if="barInline || !expired" @click="again">{{ TEXT.again }}</button></p>
+  <p class="term-view-lost" role="status" v-if="phase === 'ended'">{{ stateView.title }}　{{ stateView.hint }}<asn-button v-if="barInline || !expired" @click="again">{{ TEXT.again }}</asn-button></p>
 </div>`,
 }

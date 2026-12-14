@@ -86,6 +86,19 @@ fn 寫進檔案_換掉之後讀回來還是新的那把() {
 }
 
 #[test]
+fn _4072_忘記過的按重新記住之後才又自動認回() {
+    let dir = tempfile::tempdir().unwrap();
+    live::trust_signed(dir.path(), "pc", "工作機", OLD, 1).unwrap();
+    live::forget(dir.path(), "pc").unwrap();
+    let phone = phone_known_view(&live::known(dir.path()).unwrap());
+    assert_eq!((phone["forgotten"][0].as_str(), live::view(dir.path()).unwrap()["forgotten"][0].as_str()), (Some("pc"), Some("pc")));
+    assert!(live::allow_again(dir.path(), "pc").unwrap());
+    assert!(!live::allow_again(dir.path(), "pc").unwrap(), "第二次沒有東西可改");
+    assert_eq!(live::trust_signed(dir.path(), "pc", "工作機", NEW, 2).unwrap(), Accept::Added);
+    assert!(live::view(dir.path()).unwrap().get("forgotten").is_none());
+}
+
+#[test]
 fn _4072_換了公鑰_舊的憑證和答題一起清掉_同一把照留() {
     let dir = tempfile::tempdir().unwrap();
     let node = "pc-4072-drop";
@@ -105,6 +118,19 @@ fn _4072_被擋下的按重新認之後_帶證明的照舊自動認回() {
     assert!(live::mark_blocked(dir.path(), "pc", NEW).unwrap());
     assert!(live::forget(dir.path(), "pc").unwrap());
     assert_eq!(live::trust_signed(dir.path(), "pc", "工作機", NEW, 2).unwrap(), Accept::Added);
+}
+
+#[test]
+fn _4072_帶本人證明的_兩份列表都不給指紋() {
+    let dir = tempfile::tempdir().unwrap();
+    live::trust_signed(dir.path(), "pc", "工作機", OLD, 1).unwrap();
+    let k = live::known(dir.path()).unwrap();
+    let (phone, desk) = (phone_known_view(&k), live::view(dir.path()).unwrap());
+    let fp = fingerprint(OLD);
+    for view in [&phone, &desk] {
+        assert_eq!(view["peers"][0]["signed"].as_bool(), Some(true));
+        assert!(!view.to_string().contains(&fp), "{view}");
+    }
 }
 
 #[test]
@@ -133,7 +159,7 @@ fn 手機要求登入帶不帶本人證明_只認後台明白說是() {
 #[test]
 fn 守門_自動認回只有四個收得到後台證明的地方能叫() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let (mut direct, mut by_request) = (vec![], vec![]);
+    let (mut direct, mut by_request, mut again) = (vec![], vec![], vec![]);
     let mut dirs = vec![root.clone()];
     while let Some(d) = dirs.pop() {
         for e in std::fs::read_dir(d).unwrap().flatten() {
@@ -147,10 +173,13 @@ fn 守門_自動認回只有四個收得到後台證明的地方能叫() {
                 continue;
             }
             let text = std::fs::read_to_string(&p).unwrap();
-            if !text.contains("trust_signed") {
+            if !text.contains("trust_signed") && !text.contains("allow_again") {
                 continue;
             }
             let code = crate::settings::src_scan::prod_source(&text);
+            for _ in code.matches("live::allow_again(") {
+                again.push(rel.clone());
+            }
             if code.contains("live::trust_signed(") {
                 direct.push(rel.clone());
             }
@@ -163,6 +192,16 @@ fn 守門_自動認回只有四個收得到後台證明的地方能叫() {
     by_request.sort();
     assert_eq!(direct, vec!["accounts/account/claude_auth.rs", "device/device_id/signed_peer.rs", "lib/view_backend.rs", "view/view_poll.rs"]);
     assert_eq!(by_request, vec!["device/device_id/signed_peer.rs", "lib/remote_setup.rs"]);
+    again.sort();
+    assert_eq!(again, vec!["android/android.rs", "lib/view_backend.rs"], "重新記住只有手機與電腦的設定頁命令能叫");
+}
+
+#[test]
+fn 守門_電腦版重新記住的命令與允許登入的確認框() {
+    let desk = include_str!("../../lib/view_backend.rs").replace("\r\n", "\n");
+    let restore = desk.split("fn device_known_restore(").nth(1).unwrap().split("\n}\n").next().unwrap();
+    assert!(restore.contains("live::allow_again("), "電腦版重新記住只能從設定頁的命令");
+    assert!(desk.contains("ask_login_ok(&handle, &peer.name, &peer.node, &peer.sign_pub, peer.signed)"), "允許登入的確認框要知道這台是不是帶本人證明");
 }
 
 #[test]
