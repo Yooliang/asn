@@ -2,12 +2,14 @@ import { CHATPANE_FN_JS, OK_CATCH_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs
 
 export const LONG_ID = 'A1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q7R8S9T0'
 const CODE_LINE = 'x'.repeat(30) + LONG_ID + LONG_ID
+const WAKE_INFO = Array.from({ length: 9 }, (_, i) => ({ key: 'P~wake' + i, label: '很長名字的夥伴' + i + '號機', rank: i }))
 const at = n => `2026-11-13T01:0${n}:00Z`
 export const LONG_WORD_MSGS = [
   { seq: 1, from: 'P~測試機', at: at(0), body: `訂單編號 ${LONG_ID} 已建立。`, relation: 'other', from_kind: 'ai', from_name: '測試機' },
   { seq: 2, from: 'P~測試機', at: at(1), body: `請核對 \`${LONG_ID}\` 這一筆。`, relation: 'other', from_kind: 'ai', from_name: '測試機' },
   { seq: 3, from: 'me', at: at(2), body: `↩ 回覆 測試機：${LONG_ID}${LONG_ID}\n收到，${LONG_ID}`, relation: 'mine' },
   { seq: 4, from: 'P~測試機', at: at(3), body: `**${LONG_ID}**\n\n\`\`\`\n${CODE_LINE}\n\`\`\``, relation: 'other', from_kind: 'ai', from_name: '測試機' },
+  { seq: 5, from: 'P~測試機', at: at(4), body: `請依序處理 ${LONG_ID}`, relation: 'other', from_kind: 'ai', from_name: '測試機', wake_info: WAKE_INFO },
 ]
 
 export const longWordProbeSource = () => `(async () => { try {
@@ -27,11 +29,14 @@ export const longWordProbeSource = () => `(async () => { try {
   if (msgs.scrollWidth > msgs.clientWidth + 1) return { ok: false, why: '對話區出現橫向捲動：內容寬 ' + msgs.scrollWidth + '／可見寬 ' + msgs.clientWidth + '；最先超出的：' + over.slice(0, 3).map(e => name(e) + '（寬 ' + Math.round(e.getBoundingClientRect().width) + '，上層 ' + name(e.parentElement) + '）').join('、') };
   if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: '整頁橫向溢出：' + document.documentElement.scrollWidth + '／' + innerWidth };
   const edge = msgs.getBoundingClientRect().right + 1;
-  for (const el of msgs.querySelectorAll('.m-body, .quote, .who')) {
+  for (const el of msgs.querySelectorAll('.m-body, .quote, .who, .m-act')) {
     if (!vis(el)) continue;
     const r = el.getBoundingClientRect().right;
     if (r > edge) return { ok: false, why: '「' + el.textContent.trim().slice(0, 20) + '」超出對話區右緣 ' + Math.round(r - edge) + 'px（' + el.className + '）' };
   }
+  const wake = [...msgs.querySelectorAll('.m-act .wake-tags')].find(vis);
+  if (wake && wake.scrollWidth <= wake.clientWidth) return { ok: false, why: '叫醒順序列沒有橫向超出，測試資料不夠長' };
+  if (wake && getComputedStyle(wake).overflowX !== 'auto') return { ok: false, why: '叫醒順序列不是自己左右捲：' + getComputedStyle(wake).overflowX };
   const pre = msgs.querySelector('pre.md-code');
   if (!pre) return { ok: false, why: '程式碼區塊沒有出現' };
   if (getComputedStyle(pre).overflowX !== 'auto') return { ok: false, why: '程式碼區塊不是自己左右捲：' + getComputedStyle(pre).overflowX };
