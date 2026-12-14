@@ -3,8 +3,8 @@ use crate::env_table::EnvVars;
 
 impl<R: Runner, F: Fs> TermService<R, F> {
     pub fn start(&self, profile: &str, cwd: &str, config: &LaunchConfig) -> Result<String, String> {
-        if super::win_term::panel_needs_service(cfg!(windows), self.use_mux) {
-            return Err(super::win_term::PANEL_NO_SERVICE.into());
+        if let Some(e) = super::win_term::panel_error(self.panel_service) {
+            return Err(e.into());
         }
         let command = resolve_command(profile, config)?;
         let cwd = authorize_cwd(config, cwd)?;

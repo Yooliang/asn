@@ -437,6 +437,7 @@ pub(super) fn live_with(data_dir: &Path, mux_base: Option<PathBuf>, background: 
     let (inside, limit) = super::mux::own_job();
     let earlier_mux = mux && svc.dir().ok().is_some_and(|d| svc.mux_handle(&d, BTreeMap::new()).is_ok_and(|m| m.live_pid().is_some()));
     let (mux, why_not) = super::mux::mux_after_job(mux, inside, limit, earlier_mux);
+    let blocked = why_not.is_some();
     if let Some(why) = why_not {
         elog!("終端服務：{why}");
         if let Some(Ok(paths)) = svc.mux_base.as_ref().map(|b| super::mux::paths(b)) {
@@ -445,6 +446,7 @@ pub(super) fn live_with(data_dir: &Path, mux_base: Option<PathBuf>, background: 
         let _ = MUX_OFF_REASON.set(why);
     }
     svc.set_use_mux(mux);
+    if background { svc.set_panel_service(super::win_term::service_for(cfg!(windows), mux, blocked || locked)); }
     if background { super::win_term::set_term_server_state(mux, locked); }   // 設定頁用：這次實際有沒有在用、是不是被系統設定固定關
     if let Err(e) = svc.reclaim() {
         elog!("終端對照表接手失敗（不中斷啟動）：{e}");

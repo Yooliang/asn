@@ -558,6 +558,7 @@ pub struct TermService<R, F> {
     agy_args: Option<AgyArgs>,
     /// B2b 開關（關著＝行為跟第 1 階段完全一樣）。開了就改開在共用的 mux 裡；正式由 live() 依 win_term::switches_from 設定，Windows 預設開
     use_mux: bool,
+    panel_service: win_term::Service,
     /// 隔離設定檔要不要帶 exit_behavior = "Hold"（0.2.0 第 1 階段的做法）。預設 false＝跟 0.1.113 一樣只寫空設定；
     /// 正式由 live() 在 ASN_TERM_WEZTERM=1 時設 true（#611）
     hold_config: bool,
@@ -622,6 +623,8 @@ thread_local! {
     static TEST_TERM_PID: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
 }
 
+#[cfg(test)]
+mod panel_service_tests;
 #[cfg(test)]
 mod remote_guard_tests;
 #[cfg(test)]

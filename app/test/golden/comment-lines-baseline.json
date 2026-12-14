@@ -568,7 +568,7 @@
     "app/src-tauri/src/launch/term/mux_ops.rs": 71,
     "app/src-tauri/src/launch/term/names.rs": 5,
     "app/src-tauri/src/launch/term/notices.rs": 40,
-    "app/src-tauri/src/launch/term/open.rs": 55,
+    "app/src-tauri/src/launch/term/open.rs": 53,
     "app/src-tauri/src/launch/term/open_wait.rs": 17,
     "app/src-tauri/src/launch/term/open_wait_tests.rs": 3,
     "app/src-tauri/src/launch/term/plan_file.rs": 6,

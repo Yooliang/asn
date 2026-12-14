@@ -27,6 +27,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             status_gap: STATUS_GAP,
             agy_args: None,
             use_mux: false,
+            panel_service: super::win_term::Service::On,
             hold_config: false,
             partner_shell: default_partner_shell(),
             session_names: default_session_names(),
@@ -119,6 +120,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
 
     pub fn set_use_mux(&mut self, on: bool) {
         self.use_mux = on;
+    }
+
+    pub(crate) fn set_panel_service(&mut self, service: super::win_term::Service) {
+        self.panel_service = service;
     }
 
     /// 這台是不是用終端服務（工作管理員再依存下的名單與上次重啟的失敗記號，決定要不要在服務沒在跑時列佔位，見 `mux_restart::placeholder_wanted`）
