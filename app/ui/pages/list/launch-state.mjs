@@ -67,11 +67,8 @@ export function showLaunchOkToast(ok) {
   void windowApi.showToast({ cid, title: t.title, line: t.line, status: f?.status ?? 'online', hue: hueOf(cid || ok.name), dp: initial(ok.name), av: null })
     .catch(e => console.info('[ASN] 開好的提示開不起來', String(e?.message ?? e)))
 }
-// 別台正在看這台（#597）：一定顯示（對話底部的紅字），只能結束。Rust 在傳第一幅之前就會通知這裡；名單放在 core-roster.mjs（跟著名單快照送給獨立對話視窗）
 export const stopBeingViewed = id => termRemoteApi.viewedStop(id).catch(e => console.info('[ASN] 結束觀看失敗', String(e?.message ?? e)))
-// 設定頁「認得的電腦」（#597）：判斷都在 Rust，這裡只讀本機紀錄。第一次記住和金鑰換了的通知由 Rust 寄信，不在這裡
 export const known = reactive({ peers: [], forgotten: [], busy: false, error: '', renameError: '', shown: false, ownFp: '' })
-// 這台自己的指紋（唯讀）：本人拿去和手機上顯示的比對。QR Code 不在設定頁：手機要核對時這台自動跳出視窗（#1863，panel.js）
 async function loadOwnFp() {
   try { known.ownFp = String(await knownDeviceApi.ownFingerprint() ?? '').slice(0, 16) } catch (e) { console.info('[ASN] 這台的指紋讀不到', String(e?.message ?? e)) }
 }
@@ -80,7 +77,6 @@ export async function refreshKnown() {
   void loadOwnFp()
   try { Object.assign(known, { forgotten: [] }, knownView(await knownDeviceApi.list()), { shown: true }) } catch (e) { console.info('[ASN] 認得的電腦讀不到', String(e?.message ?? e)); known.error = knownError(e); known.shown = true }
 }
-// 允許這支手機替這台登入（#933）：只有這台的設定頁能改，存在這台
 export async function setKnownLoginOk(node, on) {
   known.busy = true
   try { await knownDeviceApi.setLoginOk(node, on); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 允許替這台登入沒改成', String(e?.message ?? e)); known.error = knownError(e) } finally { known.busy = false }
