@@ -53,6 +53,7 @@ export const BIND_TEXT = {
   button: '確認',
 }
 const HOST_CONFIRM = '主機是新版時，核准後會一併登記為你本人的設備。'
+export const recheckText = (seen, code, bind) => (seen !== null && seen !== code ? errorText('code_changed') : bind ? BIND_TEXT.review : errorText('code_unreviewed'))
 export function errorText(code) {
   return TEXTS[code] ?? '沒有成功，請稍後再試'
 }

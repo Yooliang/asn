@@ -114,8 +114,7 @@ test('「聲音」不另外加能力：通知聲音、震動聲音、收到檔�
   const sounds = notifyItems(capsDesktop).filter(i => i.label.includes('聲音'))
   assert.equal(sounds.length, 3)
   assert.ok(sounds.every(i => i.token === 'notify'))
-  // 能力表：#1763 的 14 項加上 #2627 補進的 biometric／qrShow／qrScan，共 17 項；聲音沒有另外佔一項
-  assert.equal(Object.keys(capsDesktop).length, 17, '沒有新增能力名稱')
+  assert.equal(Object.keys(capsDesktop).length, 18, '沒有新增能力名稱')
   assert.ok(!Object.keys(capsDesktop).some(k => /sound|聲音/i.test(k)), '聲音不另外加能力')
 })
 

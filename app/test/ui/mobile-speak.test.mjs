@@ -121,7 +121,8 @@ test('聲音清單：取不到（外殼沒回應、格式壞、引擎沒啟動�
     const mk = readVoices => androidBridge({ AsnAndroid: { vibrate() {}, callAvailable: () => true, readAvailable: () => true, readVoices, readSpeak() {}, readStop() {} } })
     for (const bad of [() => '壞掉的{', () => JSON.stringify({ voices: [], langs: [], error: '引擎沒有啟動' })]) {
       logs.length = 0
-      assert.deepEqual(await mk(bad).read.voices(), { voices: [], langs: [] })
+      const got = await mk(bad).read.voices()
+      assert.deepEqual(got.voices, []); assert.ok(got.error, '讀取失敗要帶 error，畫面才能跟「沒有中文聲音」分開寫')
       assert.equal(logs.filter(l => /取不到聲音清單/.test(l)).length, 1, '剛好一行 log')
     }
     logs.length = 0

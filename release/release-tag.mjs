@@ -15,6 +15,7 @@ import { PLATFORMS, PLATFORM_LABEL, loadRules, collectFromTags, renderTable } fr
 import { changelogSections, draftFromChangelog } from './site_record_check.mjs'
 import { compareVersions } from './auto_publish_core.mjs'
 import { trimmed } from './linux_latest_lib.mjs'
+import { LINE_PREFIX, RELEASE_LINE_ENABLED } from './release_line.mjs'
 
 export const FILES = {
   packageJson: 'app/package.json',
@@ -165,6 +166,7 @@ export async function releaseTag(opts, deps) {
   const { git, readFile, writeFile, run } = deps
   const log = deps.log ?? (() => {})
   const now = deps.now ?? (() => new Date())
+  const line = (deps.releaseLine ?? RELEASE_LINE_ENABLED) ? `${LINE_PREFIX}${opts.version}` : ''
   const completed = []
   const state = { tags: [], tagList: [], mainPushed: false, committed: false, edited: false }
   let step = '前置檢查'
@@ -185,17 +187,20 @@ export async function releaseTag(opts, deps) {
     if (lsErr) {
       log(`  查不到遠端標籤（git ls-remote --tags origin 失敗：${lsErr}）；請自己執行 git ls-remote --tags origin 確認這一版的標籤 ${state.tagList.join('、')} 哪些已在遠端。`)
       log('  若要接續，請對還沒在遠端的標籤逐一執行 git push origin <標籤>；若要撤掉遠端標籤，執行 git push origin :refs/tags/<標籤>。')
+      if (line) log(`  這版開了發布線：${line} 要和標籤同一次推（git push --atomic）。`)
     } else {
       const left = state.tagList.filter(t => !remote.includes(t))
       log(`  遠端已有的標籤：${remote.length ? remote.join('、') : '（無）'}`)
       log(`  還沒推的標籤：${left.length ? left.join('、') : '（無）'}`)
       if (left.length) {
         log('接續指令（只列出來，不會自動執行，請人工確認 tag_check 的問題處理好後再下）：')
-        for (const t of left) log(`  git push origin ${t}`)
+        if (line) log(`  git push --atomic origin ${trimmed(git(['rev-parse', 'HEAD']))}:refs/heads/${line} ${left.join(' ')}`)
+        else for (const t of left) log(`  git push origin ${t}`)
       }
       if (remote.length) {
         log('若要撤掉遠端已有的標籤（只列出來，不會自動執行）：')
         for (const t of remote) log(`  git push origin :refs/tags/${t}`)
+        if (line) log(`  git push origin :refs/heads/${line}`)
       }
     }
     log(`注意：同一個版號（${opts.version}）不能再跑這個指令：前置檢查會因為標籤已存在、版號又不是目前版號加一而停下。請照上面的指令手動接續；不要強制推 main，要補修請找領隊決定。`)
@@ -244,6 +249,7 @@ export async function releaseTag(opts, deps) {
       const t = `${TAG_PREFIX[p]}${ver}`
       if (trimmed(git(['tag', '--list', t]))) problem(`標籤 ${t} 已經存在`)
     }
+    if (line && !opts.dryRun && trimmed(git(['ls-remote', '--heads', 'origin', line]))) stop(`遠端已經有發布線 ${line}`)
 
     if (!opts.itemsFile) stop('沒給 --items-file：條目要由人寫，這支程式不自動編')
     const items = loadItems(readFile, path.resolve(deps.cwd ?? process.cwd(), opts.itemsFile))
@@ -278,7 +284,7 @@ export async function releaseTag(opts, deps) {
 
     const steps = ['前置檢查', '改檔（五處版號＋CHANGELOG）', `提交（release: ${ver}，只含六個檔）`, `本機打標籤：${tagList.join('、')}`,
       '官網紀錄預檢（site_record_check）', '版本測試（app/test/ui/version.test.mjs）', '推 main（git push origin HEAD:main）',
-      `每個標籤跑 tag_check：${tagList.join('、')}`, `推標籤：${tagList.join('、')}`]
+      `每個標籤跑 tag_check：${tagList.join('、')}`, `${line ? `一次原子推送發布線 ${line} 與標籤` : '推標籤'}：${tagList.join('、')}`]
 
     if (opts.dryRun) {
       log('【dry-run】只印計畫，不改檔、不做 git 寫入')
@@ -367,11 +373,11 @@ export async function releaseTag(opts, deps) {
     }
     completed.push('標籤檢查')
 
-    // ---------- 9 推標籤 ----------
     step = '推標籤'
-    for (const t of tagList) git(['push', 'origin', t]) // 一個一個推，失敗時才分得清已推和未推
+    if (line) git(['push', '--atomic', 'origin', `HEAD:refs/heads/${line}`, ...tagList.map(t => `refs/tags/${t}`)])
+    else for (const t of tagList) git(['push', 'origin', t])
     completed.push('推標籤')
-    log(`發版完成：${ver}；已推標籤 ${tagList.join('、')}`)
+    log(`發版完成：${ver}；已推${line ? `發布線 ${line} 與` : ''}標籤 ${tagList.join('、')}`)
     return { ok: true, dryRun: false, failedStep: null, completed, version: ver, tags: tagList }
   } catch (e) {
     if (e instanceof Stop) return fail(e.message)
