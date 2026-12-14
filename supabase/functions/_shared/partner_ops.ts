@@ -7,6 +7,10 @@ type Json = any;
 
 import { LAUNCH_NAME_RE, NODE_ID_RE, type LaunchDeps, type Reply } from "./launch.ts";
 import { isReservedSender } from "./reserved_sender.ts";
+import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
+import { rpcCall } from "./rpc_call.ts";
+import { hasControl } from "./control_chars.ts";
+import { UUID_RE } from "./id_format.ts";
 
 export const PARTNER_OPS = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"] as const;
 export const NOTE_MAX = 1000;
@@ -14,15 +18,14 @@ export const RESULT_MAX_BYTES = 4096;
 // 模型字串：1～60 字，只允許英數與 . _ [ ] -（命令列旗標的值，不能夾空白、引號、分號）
 export const MODEL_RE = /^[A-Za-z0-9._\[\]-]{1,60}$/;
 // 階段代號：stage:handoff／closing／opening（detail 欄位只放這種固定格式，畫面依它顯示中文）
-const STAGE_RE = /^stage:[a-z]{1,20}$/;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const STAGE_RE = /^stage:[a-z]{1,20}(:[0-9]{1,3})?$/; // #1908：可帶件數，例如 stage:agents:3
 
 const ERROR_TEXT: Record<string, string> = {
   unauthorized: "請先登入，才能管理夥伴視窗",
   forbidden: "只有使用者本人能管理夥伴視窗",
   not_found: "找不到這個視窗（可能剛關掉，或這台電腦不在線）",
   no_launcher: "這台電腦沒有開放遠端管理視窗",
-  bad_name: "新名字只能用英數、連字號、中文，1～40 字，不能以連字號開頭",
+  bad_name: `新名字只能用英數、連字號、中文，1～${PARTNER_NAME_MAX} 字，不能以連字號開頭`,
   bad_model: "模型名稱只能用英數與 . _ [ ] -，1～60 字",
   bad_note: `補充的話最多 ${NOTE_MAX} 字`,
   name_taken: "這台電腦已經有同名的視窗（或剛用過），換個名字",
@@ -33,30 +36,44 @@ const ERROR_TEXT: Record<string, string> = {
   no_session: "這位夥伴沒有可接回的對話紀錄，只能開新的夥伴",
   not_claude: "這位夥伴用的引擎還不能喚醒",
   device_offline: "那台電腦的 ASN 沒有開著，叫不醒",
+  no_usage: "這位夥伴還沒有用量資料，沒辦法重新起算",
   bad_request: "資料格式不對",
   internal: "伺服器發生錯誤",
 };
 export const partnerOpErrorText = (code: string) => ERROR_TEXT[code] ?? "操作失敗";
 const STATUS: Record<string, number> = {
-  unauthorized: 401, forbidden: 403, protected: 403, not_found: 404, no_launcher: 409, name_taken: 409, busy: 409, already_online: 409, no_session: 409, not_claude: 409, device_offline: 409, rate_limited: 429, internal: 500,
+  unauthorized: 401, forbidden: 403, protected: 403, not_found: 404, no_launcher: 409, name_taken: 409, busy: 409, already_online: 409, no_session: 409, not_claude: 409, device_offline: 409, no_usage: 409, rate_limited: 429, internal: 500,
 };
 export const fail = (code: string): Reply => ({ status: STATUS[code] ?? 400, body: { error: code, detail: partnerOpErrorText(code) } });
 
 export type PartnerOpRequest = {
-  node: string; name: string; op: (typeof PARTNER_OPS)[number];
+  node: string; name: string | null; partner_id?: string; op: (typeof PARTNER_OPS)[number];
   new_name: string | null; model: string | null; note: string | null;
 };
 
-const hasControl = (s: string) => /[\u0000-\u001f\u007f]/.test(s);
+
+// 目標怎麼指（管理視窗與封存共用）：夥伴編號（有帶的話資料庫以它為準）或視窗名字，至少要有一個。
+// 編號格式不對整筆拒收，不退回用名字。
+function parseTarget(name: unknown, partnerId: unknown): { name: string | null; partner_id: string | null } | null {
+  const pid = partnerId == null || partnerId === "" ? null : partnerId;
+  if (pid !== null && (typeof pid !== "string" || !PARTNER_ID_RE.test(pid))) return null;
+  const nameOk = typeof name === "string" && name.length >= 1 && name.length <= 80 && !hasControl(name);
+  if (pid === null && !nameOk) return null;
+  return { name: nameOk ? name : null, partner_id: pid };
+}
 
 // 第一層格式檢查（不查資料庫）；多餘的欄位一律丟掉，只有該動作用得到的欄位會留下
 export function parsePartnerOp(b: Json): PartnerOpRequest | { error: string } {
   if (!b || typeof b !== "object" || Array.isArray(b)) return { error: "bad_request" };
-  const { node, name, op } = b;
+  const { node, name, partner_id, op } = b;
   if (typeof node !== "string" || !NODE_ID_RE.test(node)) return { error: "bad_request" };
-  if (typeof name !== "string" || name.length < 1 || name.length > 80 || hasControl(name)) return { error: "bad_request" };
+  const target = parseTarget(name, partner_id);
+  if (!target) return { error: "bad_request" };
   if (typeof op !== "string" || !(PARTNER_OPS as readonly string[]).includes(op)) return { error: "bad_request" };
-  const out: PartnerOpRequest = { node, name, op: op as PartnerOpRequest["op"], new_name: null, model: null, note: null };
+  const out: PartnerOpRequest = {
+    node, name: target.name, ...(target.partner_id ? { partner_id: target.partner_id } : {}),
+    op: op as PartnerOpRequest["op"], new_name: null, model: null, note: null,
+  };
   if (op === "rename") {
     if (typeof b.new_name !== "string" || !LAUNCH_NAME_RE.test(b.new_name) || isReservedSender(b.new_name)) return { error: "bad_name" }; // 寄件名保留字檢查（見 reserved_sender.ts）
     out.new_name = b.new_name;
@@ -72,15 +89,7 @@ export function parsePartnerOp(b: Json): PartnerOpRequest | { error: string } {
   return out;
 }
 
-async function call(deps: LaunchDeps, fn: string, args: Record<string, unknown>): Promise<{ data: Json } | Reply> {
-  const { data, error } = await deps.rpc(fn, args);
-  if (error) {
-    console.error(fn, error);
-    return fail("internal");
-  }
-  if (data && typeof data === "object" && !Array.isArray(data) && typeof data.error === "string") return fail(data.error);
-  return { data };
-}
+const call = rpcCall(fail);
 const isReply = (x: { data: Json } | Reply): x is Reply => "status" in x;
 
 // 下令：一定要本人簽章（沒有就 401，不打資料庫）。成功敲目標電腦的門鈴
@@ -91,6 +100,8 @@ export async function requestPartnerOp(deps: LaunchDeps, actor: string, raw: Jso
   const r = await call(deps, "asn_relay_partner_op", {
     p_actor: actor, p_signed_user: signedUser, p_node: req.node, p_name: req.name, p_op: req.op,
     p_new_name: req.new_name, p_model: req.model, p_note: req.note,
+    // 有帶才傳：只帶名字的要求，送給資料庫的參數和以前一樣
+    ...(req.partner_id ? { p_partner_id: req.partner_id } : {}),
   });
   if (isReply(r)) return r;
   await deps.ring(r.data.bell_topic);
@@ -120,12 +131,14 @@ export function sanitizeResult(v: Json): Json | null | { error: string } {
   return new TextEncoder().encode(s).length > RESULT_MAX_BYTES ? { error: "bad_request" } : v;
 }
 
-// 節點金鑰的動作（irori-relay）：
+// 節點金鑰的動作（relay）：
 //   partner_op／partner_ops：手機下令與查進度（要本人簽章，資料庫核對擁有關係）
+//   partner_archive／partner_usage_since：封存夥伴、重新起算用量（同樣要本人簽章）
 //   partner_op_pending／partner_op_result／partner_op_progress：電腦端內建收發室取走自己節點的待辦、回報結果與中途階段（只動得到自己節點的）
 export async function handleNodePartnerOpAction(deps: LaunchDeps, me: { id: string }, action: string, params: Json, signedUser: string | null = null): Promise<Reply> {
   if (action === "partner_op") return await requestPartnerOp(deps, me.id, params, signedUser);
   if (action === "partner_archive") return await requestPartnerArchive(deps, me.id, params, signedUser);
+  if (action === "partner_usage_since") return await requestPartnerUsageSince(deps, me.id, params, signedUser);
   if (action === "partner_ops") return await listPartnerOps(deps, me.id, params?.ids, signedUser);
   if (action === "partner_op_pending") {
     const r = await call(deps, "asn_relay_partner_op_pending", { p_node: me.id });
@@ -153,23 +166,40 @@ export async function handleNodePartnerOpAction(deps: LaunchDeps, me: { id: stri
   }
   return { status: 404, body: { error: "not_found" } };
 }
-export const PARTNER_OP_ACTIONS = new Set(["partner_op", "partner_ops", "partner_archive", "partner_op_pending", "partner_op_result", "partner_op_progress"]);
+export const PARTNER_OP_ACTIONS = new Set(["partner_op", "partner_ops", "partner_archive", "partner_usage_since", "partner_op_pending", "partner_op_result", "partner_op_progress"]);
+
+// ---- 重新起算用量（#2731，見 migrations/20261205163000_usage_since_reset.sql）----
+// partner_usage_since：要本人簽章（沒簽章 401、不打資料庫），資料庫核對「呼叫節點與目標節點都是簽章者的」、夥伴在目標節點上、而且有用量資料。
+// 只認夥伴 ID（沒有名字退路）：node 與 partner_id 兩個都要有、格式要對；多餘的欄位一律丟掉。不敲門鈴（只是記一個起算點）。
+export type PartnerUsageSinceRequest = { node: string; partner_id: string };
+export function parsePartnerUsageSince(b: Json): PartnerUsageSinceRequest | { error: string } {
+  if (!b || typeof b !== "object" || Array.isArray(b)) return { error: "bad_request" };
+  const { node, partner_id } = b;
+  if (typeof node !== "string" || !NODE_ID_RE.test(node)) return { error: "bad_request" };
+  if (typeof partner_id !== "string" || !PARTNER_ID_RE.test(partner_id)) return { error: "bad_request" };
+  return { node, partner_id };
+}
+export async function requestPartnerUsageSince(deps: LaunchDeps, actor: string, raw: Json, signedUser: string | null): Promise<Reply> {
+  if (!signedUser) return fail("unauthorized");
+  const req = parsePartnerUsageSince(raw);
+  if ("error" in req) return fail(req.error);
+  const r = await call(deps, "asn_relay_partner_usage_since", { p_actor: actor, p_signed_user: signedUser, p_node: req.node, p_partner_id: req.partner_id });
+  if (isReply(r)) return r;
+  return { status: 200, body: { ok: true, since_at: r.data?.since_at ?? null, since_total: r.data?.since_total ?? 0 } };
+}
 
 // ---- 封存夥伴（讓那一位從名單消失；記在帳號層，見 migrations/20261023010000_partner_archive.sql）----
 // partner_archive：要本人簽章（沒簽章 401、不打資料庫），資料庫核對「呼叫節點與目標節點都是簽章者的」。
 // 以夥伴 ID 為鍵；沒有夥伴 ID 的退而用「節點＋名字」。不需要那台電腦在線，也不敲門鈴（只是記一筆旗標）。
-const PARTNER_ID_RE = /^p_[0-9a-f]{20}$/;
 export type PartnerArchiveRequest = { node: string; name: string | null; partner_id: string | null; archived: boolean };
 export function parsePartnerArchive(b: Json): PartnerArchiveRequest | { error: string } {
   if (!b || typeof b !== "object" || Array.isArray(b)) return { error: "bad_request" };
   const { node, name, partner_id, archived } = b;
   if (typeof node !== "string" || !NODE_ID_RE.test(node)) return { error: "bad_request" };
   if (typeof archived !== "boolean") return { error: "bad_request" };
-  const pid = partner_id == null || partner_id === "" ? null : partner_id;
-  if (pid !== null && (typeof pid !== "string" || !PARTNER_ID_RE.test(pid))) return { error: "bad_request" };
-  const nameOk = typeof name === "string" && name.length >= 1 && name.length <= 80 && !hasControl(name);
-  if (pid === null && !nameOk) return { error: "bad_request" };
-  return { node, name: nameOk ? name : null, partner_id: pid, archived };
+  const target = parseTarget(name, partner_id);
+  if (!target) return { error: "bad_request" };
+  return { node, ...target, archived };
 }
 export async function requestPartnerArchive(deps: LaunchDeps, actor: string, raw: Json, signedUser: string | null): Promise<Reply> {
   if (!signedUser) return fail("unauthorized");

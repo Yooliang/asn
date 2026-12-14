@@ -1,0 +1,253 @@
+// list.js 的「夥伴啟動通知、已知設備、啟動偏好、CLI 狀態」（#2479 清債，只搬不改）：原本在 list.js 第 499～705 行。
+// 不 import list.js（互相 import 載入會卡住）；前面的段落由各檔 import 進來，後面的段落與主檔再從這裡 import。
+import { createToolInstall } from '../../lib/launch/tool-install.mjs'
+import { hueOf, initial } from '../../lib/chat/text.mjs'
+import { errorText as knownError, normalizeView as knownView } from '../../lib/device/known-peers.mjs'
+import { launchNoticeLogPath } from '../../lib/launch/auto-resume.mjs'
+import { plainMessage, rawMessage } from '../../lib/notice/plain-errors.mjs'
+import {
+  authApi, deviceReplaceApi, invoke, knownDeviceApi, logViewApi, termRemoteApi, store,
+  transport
+} from '../../lib/core/tauri.mjs'
+import { createStateLog } from '../../lib/core/state-log.mjs'
+import { launchApi, launchSetupApi, piLocalApi } from './ops-transport.mjs'
+import { piSetupError } from '../../lib/launch/pi-setup.mjs'
+import { cwdChoices, hasCwd, launchPrefsToSave, localCwds, normalizeLaunchPrefs } from '../../lib/launch/launch-prefs.mjs'
+import {
+  LAUNCHERS_HIDDEN_POLL_MS, LAUNCHERS_LIST_POLL_MS, isAuthDenied, nextLaunchersDelay, shouldRefreshOnBell
+} from '../../lib/launch/launcher-poll.mjs'
+import { createPacedQuery } from '../../lib/core/paced-query.mjs'
+import { bindPanelWins, listScreen } from './list-screen.mjs'
+import { launchOkToastText } from '../../lib/partner/partner-launch-notify.mjs'
+import { usedModelLabel } from '../../lib/launch/remote-launch-models.mjs'
+import { ONBOARD_STORE } from '../../lib/onboard/onboard.mjs'
+import { resolveTyped } from '../../lib/partner-id.mjs'
+import { singleFlight } from '../../lib/device/new-computer-guide.mjs'
+import { splitMachines } from '../../lib/device/remote-machines.mjs'
+import { platformOf, setNodePlatforms } from '../../lib/device/node-platform.mjs'
+import { caps, isPhone, windowPorts as windowApi } from '../../shells/current-shell.mjs'
+import { createReplaceFlow, newReplaceState, syncAfterReplace } from '../../lib/device/device-replace.mjs'
+import { followSelfRename, renameDeviceFromPage } from '../../lib/device/device-rename.mjs'
+import { reactive, ref, watch } from './boot.mjs'
+import { devSync, info, me, nickNotice, notifyPrefs, reloadReleases } from './startup-prefs.mjs'
+import { core, sess } from './core-roster.mjs'
+
+// 主視窗看不看得到（#2161）：縮到系統匣、最小化時網頁的可見狀態不會變，要問視窗本身；分開模式的指引、設定視窗開著也算看得到
+bindPanelWins(() => sess.panelWins.length > 0)
+export const listSeen = () => listScreen.visible() || sess.panelWins.length > 0
+const listShown = async () => { await listScreen.refresh(); return listSeen() }
+
+// ---------- 開新夥伴 ----------
+export const cliTools = ref({})
+export const remoteLaunchers = ref({})   // node → launcher 摘要
+// 別台電腦回報的 pi 模型清單（#443／#444）：有就給「切換模型」的下拉選單，沒有回 null（對話框退回輸入框）
+export function remotePiModelsFor(node) {
+  const pm = remoteLaunchers.value[node]?.pi_models
+  return Array.isArray(pm) && pm.length ? async () => pm : null
+}
+export const remoteMachines = ref({})   // node → { platform, launch_closed_reason }（0.2 H2：沒開放時說明怎麼開，或那台自己寫的原因）
+watch(remoteMachines, m => setNodePlatforms(m, { node: info.node, phone: isPhone }), { immediate: true })   // 手機還是電腦只有 node-platform.mjs 一份判斷（#1829）
+export const launchPending = ref([])     // 啟動中列
+export const launchTrack = ref([])       // { id, node, name, profile } 遠端 launch uuid
+export const launchNotice = reactive({ open: false, title: '', body: '', logPath: '' })
+const launchLogPaths = reactive({ bridgeLog: '', machineDir: '' })
+if (caps.bridge) void logViewApi.relayLogPaths().then(p => { if (p) Object.assign(launchLogPaths, p) }).catch(e => console.warn('[ASN] 讀不到記錄路徑', String(e?.message ?? e)))
+export function showLaunchNotice(notice) {
+  Object.assign(launchNotice, { open: true, logPath: launchNoticeLogPath(notice, launchLogPaths.bridgeLog), title: notice.title, body: notice.body })
+}
+export function closeLaunchNotice() { launchNotice.open = false }
+// 別台開好了、那台回報了實際型號：右下角提示（不蓋住畫面、幾秒後自己消失；點一下開那位的對話）。顯示名用那台摘要裡的清單查，查不到顯示代號（usedModelLabel 已寫 console）。
+// 使用者在設定裡關了「右下角通知」就不跳，只寫 console；提示開不起來也只寫 console，不再退回擋畫面的對話框（這則只是告知，不是要使用者處理的事）
+export function showLaunchOkToast(ok) {
+  const label = usedModelLabel(remoteLaunchers.value[ok.node], ok.modelUsed)
+  const t = launchOkToastText(ok.name, label)
+  if (notifyPrefs.value.toast === false) { console.info('[ASN] 右下角通知已關閉，不顯示開好的提示', t.title, label); return }
+  const f = resolveTyped([...core.friends.values()], ok.node, ok.name)   // 剛開好的夥伴：使用者打的名字 → 名單上那一位的代號
+  const cid = f?.id ?? ''   // 名單還沒出現它（或同名不只一位）就不帶對話鍵：提示照跳，點下去不會開錯人
+  void windowApi.showToast({ cid, title: t.title, line: t.line, status: f?.status ?? 'online', hue: hueOf(cid || ok.name), dp: initial(ok.name), av: null })
+    .catch(e => console.info('[ASN] 開好的提示開不起來', String(e?.message ?? e)))
+}
+export const stopBeingViewed = id => termRemoteApi.viewedStop(id).catch(e => console.info('[ASN] 結束觀看失敗', String(e?.message ?? e)))
+export const known = reactive({ peers: [], forgotten: [], busy: false, error: '', renameError: '', shown: false, ownFp: '' })
+async function loadOwnFp() {
+  try { known.ownFp = String(await knownDeviceApi.ownFingerprint() ?? '').slice(0, 16) } catch (e) { console.info('[ASN] 這台的指紋讀不到', String(e?.message ?? e)) }
+}
+export async function refreshKnown() {
+  if (isPhone) return
+  void loadOwnFp()
+  try { Object.assign(known, { forgotten: [] }, knownView(await knownDeviceApi.list()), { shown: true }) } catch (e) { console.info('[ASN] 認得的電腦讀不到', String(e?.message ?? e)); known.error = knownError(e); known.shown = true }
+}
+export async function setKnownLoginOk(node, on) {
+  known.busy = true
+  try { await knownDeviceApi.setLoginOk(node, on); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 允許替這台登入沒改成', String(e?.message ?? e)); known.error = knownError(e) } finally { known.busy = false }
+}
+// 新設備第一次連上時「是不是取代舊的」卡片（#1860 H；手機同一份流程 lib/device/device-replace.mjs）。取代後把後台回寫的「已移除」當成拉到的新版併入，不是本機改完再推
+export const replaceSt = reactive(newReplaceState())
+export const replaceFlow = createReplaceFlow({
+  state: replaceSt, api: deviceReplaceApi, log: (...a) => console.info(...a),
+  beforeReplace: () => devSync.flush(),
+  afterReplace: () => syncAfterReplace({ getPrefs: authApi.getDevicePrefs, devSync, refreshRoster: () => core.refreshRoster(), log: (...a) => console.info(...a) }),
+})
+export const replacePace = createPacedQuery({ run: () => replaceFlow.load(), shown: listShown, shownMs: 10 * 60_000, hiddenMs: 30 * 60_000 })   // 新設備很少出現：十分鐘一次（看不到時三十分鐘），打開設備頁與回到前景立刻補查
+// 替某台設備改名（名字只有一個、存在後台）：規則與送出都在 Rust，成功後重讀設備列表與認得的電腦
+export async function renameDevice(node, name) {
+  known.busy = true
+  let r
+  try {
+    r = await renameDeviceFromPage(invoke, store(ONBOARD_STORE), { node, name, phone: isPhone })
+    known.renameError = ''
+    if (node === info.node) followSelfRename({ info, core, me }, r, nickNotice)   // 改的是這台：本機視窗名 Rust 也換了，畫面就地跟上
+  } catch (e) {
+    console.info('[ASN] 改名沒成功', String(e?.message ?? e ?? ''))
+    known.renameError = String(e?.message ?? e ?? '') || '改名沒有成功，請稍後再試。'
+    known.busy = false
+    return null
+  }
+  known.busy = false
+  // 只有改名本身失敗才算失敗；之後重讀名單失敗只記 log（下一輪名單會帶到新名字）
+  try { await core.refreshRoster(); await refreshKnown() } catch (e) { console.info('[ASN] 改名後重讀名單沒成功', String(e?.message ?? e ?? '')) }
+  return r
+}
+export async function forgetKnown(node) {
+  known.busy = true
+  try { await knownDeviceApi.forget(node); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 忘記這台失敗', String(e?.message ?? e)); known.error = knownError(e) } finally { known.busy = false }
+}
+export async function restoreKnown(node) {
+  known.busy = true
+  try { await knownDeviceApi.restore(node); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 重新記住沒成功', String(e?.message ?? e)); known.error = knownError(e) } finally { known.busy = false }
+}
+export async function openLaunchLogFolder() {
+  try { await logViewApi.openMachineLogDir() } catch (e) { console.info('[ASN] 開啟記錄資料夾', e.message) }
+}
+// 設定頁「檢視記錄」：開 ui.log，開不了就退回開記錄資料夾；說明顯示在設定頁（#339）
+export const uiLogMsg = ref('')
+export const launchPrefs = reactive(normalizeLaunchPrefs(null))
+// 狀態變動記錄（#2104 B）：第一次記初始、之後只在值變了才記，寫進 ui.log
+export const stateLog = createStateLog(text => console.info('[ASN]', text))
+export const launchCwdMsg = ref('')   // 加入／移除資料夾失敗的白話原因，顯示在清單下面（原文進 log）
+// 同一時間只偵測一份（連按「重新檢查」、開對話框同時要求，都共用正在跑的那一份）
+export const refreshCliTools = singleFlight(async () => {
+  if (!launchSetupApi) return
+  try {
+    const r = await launchSetupApi.cliDetect()
+    const map = {}
+    for (const t of r?.tools ?? []) map[t.id] = t
+    cliTools.value = map
+    stateLog.aiCliDetect(r?.tools)
+  } catch (e) { console.info('[ASN] cli detect failed', e.message) }
+})
+// #380：被後台擋（401／403）就拉長下次查詢的間隔（最長 5 分鐘），查到恢復 60 秒；記錄只在狀態改變時寫一次
+let launchersDelay = LAUNCHERS_LIST_POLL_MS
+let launchersDenied = false
+export const launchersPace = createPacedQuery({ run: () => refreshLaunchers(), shown: listShown, hiddenMs: LAUNCHERS_HIDDEN_POLL_MS })
+export async function refreshLaunchers() {
+  launchersPace.mark()
+  let err = null
+  try {
+    const body = await launchApi.launchers()
+    const { launchers: map, machines: mach } = splitMachines(body)   // 沒開放（launcher 是 null）的不放進 map，照舊算沒開放
+    remoteLaunchers.value = map
+    remoteMachines.value = mach
+  } catch (e) { err = e }
+  const denied = !!err && isAuthDenied(err)
+  if (denied !== launchersDenied) console.info('[ASN] 查各電腦啟動設定', denied ? `被後台擋下，改成較長間隔重查：${err.message}` : '恢復正常')
+  launchersDenied = denied
+  launchersDelay = nextLaunchersDelay(launchersDelay, err)
+}
+let launchersBellAt = 0
+export function refreshLaunchersOnBell() {   // 門鈴（寄信也會敲）只在距上次刷新 30 秒以上才順便刷新
+  const now = Date.now()
+  if (!shouldRefreshOnBell(launchersBellAt, now)) return
+  launchersBellAt = now
+  void refreshLaunchers()
+}
+export async function launchersLoop() {
+  await launchersPace.tick()
+  setTimeout(() => void launchersLoop(), launchersDelay)
+}
+// pi 與 ASN 互通（#240 方案 A）：狀態在後端查；安裝與移除一定要使用者在設定頁按同意才會呼叫，沒有任何自動安裝
+export const piSetup = reactive({ raw: null, busy: false, confirm: false, msg: '' })
+export async function loadPiSetup() {
+  if (!piLocalApi) return
+  try { piSetup.raw = await piLocalApi.piSetupStatus() } catch { piSetup.raw = null }
+}
+export async function runPiSetup(call, doneText) {
+  if (piSetup.busy) return
+  piSetup.busy = true; piSetup.confirm = false; piSetup.msg = ''
+  try { piSetup.raw = await call(); piSetup.msg = doneText } catch (e) { piSetup.msg = piSetupError(e) } finally { piSetup.busy = false }
+}
+if (!info.shot) void reloadReleases()   // 啟動時先讀一次（讀成功的 Rust 端留 10 分鐘，之後開設定頁不重抓）
+export async function loadLaunchPrefs() {
+  if (!launchSetupApi) return
+  try {
+    const p = normalizeLaunchPrefs(await launchSetupApi.launchPrefsGet())
+    Object.assign(launchPrefs, p)
+  } catch (e) { console.info('[ASN] 讀不到啟動設定', String(e?.message ?? e)) }
+}
+export function defaultCwdAllowFromCli() {
+  return cwdChoices({ allow: [], recent: localCwds(launchPrefs.recentCwd, platformOf(info.node)) })
+}
+export const launchMsg = ref('')
+export async function saveLaunchPrefs() {
+  if (!launchSetupApi) return
+  const prefs = launchPrefsToSave(launchPrefs)   // 上限只寫設定頁改過的 maxPerHourSet；開新夥伴、記最近的資料夾都不寫上限
+  try { await launchSetupApi.launchPrefsSet(prefs); launchMsg.value = '' } catch (e) { console.info('[ASN] launch prefs', e.message); launchMsg.value = `啟動設定沒有存成功：${plainMessage(e)}` }
+}
+// 工作資料夾清單（#1548 ③）：加入、移除都由後端驗證（存在、是資料夾、不重複、不超過上限），這裡只顯示結果；不再提供自由打字
+export const cwdReason = rawMessage
+export async function addLaunchCwd() {
+  launchCwdMsg.value = ''
+  const before = [...launchPrefs.cwdAllow]
+  try {
+    const p = await launchSetupApi.launchCwdBrowse()
+    if (!p) return
+    await loadLaunchPrefs()
+    if (hasCwd(before, p)) launchCwdMsg.value = '這個資料夾已經在清單裡'
+    else stateLog.cwdAdded(p)
+  } catch (e) { console.info('[ASN] 加入工作資料夾', cwdReason(e)); stateLog.cwdRejected('加入', cwdReason(e)); launchCwdMsg.value = `加入資料夾沒有成功：${cwdReason(e)}` }
+}
+export async function addSuggestedCwd(p) {
+  launchCwdMsg.value = ''
+  const prev = [...launchPrefs.cwdAllow]
+  launchPrefs.cwdAllow = [...prev, p]
+  try { await launchSetupApi.launchPrefsSet(launchPrefsToSave(launchPrefs)); stateLog.cwdAdded(p) } catch (e) {
+    console.info('[ASN] 加入建議資料夾', cwdReason(e))
+    stateLog.cwdRejected('加入', cwdReason(e))
+    launchPrefs.cwdAllow = prev
+    launchCwdMsg.value = `加入資料夾沒有成功：${cwdReason(e)}`
+  }
+}
+export async function removeLaunchCwd(p) {
+  launchCwdMsg.value = ''
+  try { launchPrefs.cwdAllow = await launchSetupApi.launchCwdRemove(p); stateLog.cwdRemoved(p) } catch (e) {
+    console.info('[ASN] 移除工作資料夾', cwdReason(e))
+    stateLog.cwdRejected('移除', cwdReason(e))
+    launchCwdMsg.value = `移除沒有成功：${cwdReason(e)}`
+    await loadLaunchPrefs()
+  }
+}
+// 設定頁「已安裝的工具」的版本與登入狀態（#1548 ④）：打開啟動設定時查一次，「重新檢查」略過快取
+export const cliStatus = ref({})
+export const cliStatusBusy = ref(false)
+let cliStatusAgain = false   // 查的途中又按了「重新檢查」：這一輪查完再用「略過快取」補查一次，不吞掉那一下
+export const refreshCliStatus = async (force = false) => {
+  if (!launchSetupApi) return
+  if (cliStatusBusy.value) { if (force) cliStatusAgain = true; return }
+  cliStatusBusy.value = true
+  try {
+    const r = await launchSetupApi.cliStatus(force)
+    const map = {}
+    for (const t of r?.tools ?? []) map[t.id] = t
+    cliStatus.value = map
+    stateLog.aiCliStatus(r?.tools)
+  } catch (e) { console.info('[ASN] cli status failed', e?.message ?? e); cliStatus.value = {} }   // 查不到：畫面顯示「暫時查不到」，原因只進記錄
+  finally { cliStatusBusy.value = false }
+  if (cliStatusAgain) { cliStatusAgain = false; await refreshCliStatus(true) }
+}
+// Claude 那一列的「進行安裝／進行更新」（#1548 ⑤）：旗標與冒煙掛勾 __smokeLaunchInstallBtn 都在 lib/core/flags.mjs 的 launchInstallOn
+export const toolInstall = createToolInstall({
+  reactive,
+  install: id => launchSetupApi.cliInstall(id),
+  refresh: () => Promise.all([refreshCliTools(), refreshCliStatus(true)]),   // 完成（成功或失敗）後自動重跑狀態檢查
+  log: (m, raw) => console.info('[ASN]', m, raw),   // 原文只進記錄，畫面只顯示白話
+})

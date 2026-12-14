@@ -139,7 +139,7 @@ Deno.test("cloud_node_rename：憑證決定使用者；不是自己的雲端代�
 Deno.test("relay/index.ts：三個動作走帳號動作那一段（在節點金鑰驗證之前、只收 POST）", async () => {
   const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
   const acct = src.indexOf("ACCOUNT_ACTIONS.has(action)");
-  const nodeKey = src.search(/req\.headers\.get\("x-relay-key"\);\r?\n\s*if \(!key\)/);
+  const nodeKey = src.search(/const key = web \? null : req\.headers\.get\("x-relay-key"\);/); // 第 0 階段起這一行多了「網頁節點不用金鑰」的判斷（見 web_session.ts）
   assert(acct > 0 && nodeKey > acct);
   for (const a of ACTIONS) assert(!src.includes(`"${a}"`), `${a} 不該另外掛在節點金鑰那一側`);
 });
@@ -158,6 +158,6 @@ Deno.test("migration：函式只授權 service_role；撤銷讓金鑰與門鈴�
   assert(!list.includes("key_hash") && !list.includes("bell_topic"), "列表不含金鑰雜湊與門鈴頻道");
   assert(!/p_key\b[^_]/.test(sql.replace(/p_key_hash/g, "")), "資料庫函式不收金鑰明文，只收雜湊");
   assert(sql.includes("'cloud-invite'") && sql.includes("nodes_created_via_check"));
-  const down = await Deno.readTextFile(new URL("../../sql/rollback/20261022050000_cloud_agent_invite_down.sql", import.meta.url));
+  const down = await Deno.readTextFile(new URL("../../rollback/20261022050000_cloud_agent_invite_down.sql", import.meta.url));
   assert(down.includes("drop function if exists public.asn_cloud_node_create"));
 });

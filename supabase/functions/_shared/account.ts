@@ -4,13 +4,17 @@
 // 所有資料庫存取經 SECURITY DEFINER 函式（只授權 service_role）。見 docs/AUTH.md。
 import { parseSelfName } from "./node_name.ts";
 import { isReservedSender } from "./reserved_sender.ts";
+import { CONTROL_CHARS } from "./control_chars.ts";
+import { NODE_ID_RE, UUID_RE as UUID } from "./id_format.ts";
 
-export const ACCOUNT_ACTIONS = new Set(["account_bootstrap", "node_create", "node_claim", "node_update_request", "node_update_status", "node_setup_request", "node_setup_status", "node_setup_code_fetch", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "account_name", "account_settings", "account_device_prefs"]);
+export const ACCOUNT_ACTIONS = new Set(["account_bootstrap", "node_create", "node_claim", "node_update_request", "node_update_status", "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "account_name", "account_settings", "account_device_prefs", "account_chat_pins"]);
 
 export interface AuthUser {
   id: string;
   email: string | null;
   name: string | null;
+  /** 登入憑證裡的 session_id（UUID）；憑證沒有或格式不對就是 null／沒帶。網頁版靠它辨認是哪一個網頁登入（見 web_session.ts） */
+  sessionId?: string | null;
 }
 
 export interface AccountDeps {
@@ -27,7 +31,6 @@ export interface Reply {
   body: Record<string, unknown>;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEVICE_ID = /^[A-Za-z0-9_-]{16,64}$/;
 
 /** 取 Authorization 標頭的 Bearer 憑證；格式不對回 null */
@@ -75,14 +78,14 @@ const ERR_STATUS: Record<string, number> = {
   asn_outdated: 409,
   unsupported_platform: 409,
   rate_limited: 429,
+  too_large: 413,
 };
 
-const NODE_KEY = /^[A-Za-z0-9_-]{1,32}$/;
 function cleanKeyList(v: unknown): string[] | null {
   if (!Array.isArray(v) || v.length > 200) return null;
   const out: string[] = [];
   for (const k of v) {
-    if (typeof k !== "string" || !NODE_KEY.test(k) || out.includes(k)) return null;
+    if (typeof k !== "string" || !NODE_ID_RE.test(k) || out.includes(k)) return null;
     out.push(k);
   }
   return out;
@@ -97,12 +100,39 @@ export function cleanDevicePrefs(v: unknown): { order: string[]; shown: string[]
   return { order, shown, removed, rev: o.rev };
 }
 
+const CHAT_PINS_MAX = 50;
+const CHAT_UNPINNED_MAX = 200;
+const CHAT_ID_MAX = 200;
+// deno-lint-ignore no-control-regex
+function cleanChatPinList(v: unknown, max: number): { id: string; at: number }[] | null {
+  if (!Array.isArray(v) || v.length > max) return null;
+  const out: { id: string; at: number }[] = [];
+  for (const e of v) {
+    if (!e || typeof e !== "object" || Array.isArray(e)) return null;
+    const { id, at } = e as Record<string, unknown>;
+    if (typeof id !== "string" || id.length === 0 || id.length > CHAT_ID_MAX || CONTROL_CHARS.test(id)) return null;
+    if (typeof at !== "number" || !Number.isFinite(at) || at <= 0 || at > Number.MAX_SAFE_INTEGER) return null;
+    out.push({ id, at: Math.floor(at) });
+  }
+  return out;
+}
+/** 對話釘選：pins（最多 50）／unpinned（最多 200）各筆 { id, at }＋rev（遞增版本號，0～2^53 的整數）；
+ *  id 只擋空字串、控制字元、超過 200 字（中文與空白放行，不比用戶端嚴）；多餘欄位丟掉，任何一項不合格就整份拒絕（回 null） */
+export function cleanChatPins(v: unknown): { pins: { id: string; at: number }[]; unpinned: { id: string; at: number }[]; rev: number } | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  const pins = cleanChatPinList(o.pins, CHAT_PINS_MAX), unpinned = cleanChatPinList(o.unpinned, CHAT_UNPINNED_MAX);
+  if (!pins || !unpinned) return null;
+  if (typeof o.rev !== "number" || !Number.isSafeInteger(o.rev) || o.rev < 0) return null;
+  return { pins, unpinned, rev: o.rev };
+}
+
 function mapError(code: string): Reply {
   return { status: ERR_STATUS[code] ?? 400, body: { error: code } };
 }
 
 /**
- * 處理三個帳號動作。authHeader＝Authorization 標頭；relayKey＝x-relay-key 標頭（只有 node_claim 用）；body＝JSON 內容（可為 null）。
+ * 處理三個帳號動作。authHeader＝Authorization 標頭；relayKey＝x-relay-key 標頭（node_claim 用；node_setup_request 靠它認出發出請求的手機）；body＝JSON 內容（可為 null）。
  * 順序固定：先驗登入憑證，沒過就不碰資料庫。
  */
 export async function handleAccountAction(
@@ -172,8 +202,8 @@ export async function handleAccountAction(
     return { status: 200, body: { name: d.name } };
   }
 
-  // 帳號層設定（migration 20261023190000_group_ai_wake_limit.sql，範圍與預設見 20261029120000_ai_wake_limit_200.sql）：目前只有「AI 之間互相叫醒的上限」ai_wake_limit（0～200，預設 20）。
-  // body 帶 ai_wake_limit ＝改；沒帶＝讀。一律要本人的登入憑證（上面已驗過）。
+  // 帳號層設定（migration 20261023190000_group_ai_wake_limit.sql，範圍與預設見 20261029120000_ai_wake_limit_200.sql）：「AI 之間互相叫醒的上限」ai_wake_limit（0～200，預設 20）、
+  // 「換帳號後自動選繼續」other_account_auto（布林，預設開；20261207210000_other_account_auto.sql）。body 帶哪一項就改哪一項；都沒帶＝讀。一律要本人的登入憑證（上面已驗過）。
   if (action === "account_settings") {
     const o = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
     let limit: number | null = null;
@@ -183,11 +213,17 @@ export async function handleAccountAction(
       }
       limit = o.ai_wake_limit;
     }
-    const { data, error } = await deps.rpc("asn_account_settings", { p_user: user.id, p_ai_wake_limit: limit });
+    let auto: boolean | null = null;
+    if (o.other_account_auto !== undefined && o.other_account_auto !== null) {
+      if (typeof o.other_account_auto !== "boolean") return { status: 400, body: { error: "bad_request" } };
+      auto = o.other_account_auto;
+    }
+    // 沒有要改就不帶新參數：資料庫還沒套新版時，讀寫叫醒上限照常
+    const { data, error } = await deps.rpc("asn_account_settings", { p_user: user.id, p_ai_wake_limit: limit, ...(auto === null ? {} : { p_other_account_auto: auto }) });
     if (error) { console.error("account_settings", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    return { status: 200, body: { ai_wake_limit: d.ai_wake_limit } };
+    return { status: 200, body: { ai_wake_limit: d.ai_wake_limit, ...(typeof d.other_account_auto === "boolean" ? { other_account_auto: d.other_account_auto } : {}) } };
   }
 
   // 設備順序同步（migration 20261025010000_account_device_prefs.sql）：order／shown／removed 三個節點鍵陣列＋rev（毫秒時間戳）。
@@ -206,10 +242,27 @@ export async function handleAccountAction(
     return { status: 200, body: d?.stale === true ? { prefs: d.prefs ?? null, stale: true } : { prefs: d?.prefs ?? null } };
   }
 
+  // 對話釘選同步（migration 20261116100000_account_chat_pins.sql）：pins／unpinned／rev（遞增版本號）。
+  // body 帶 pins ＝寫（rev 必須是現有 rev＋1，否則不寫入、回現有的並帶 stale，由用戶端合併後重送）；沒帶＝讀（沒設過為 null）。
+  // 回應：{ pins, stale? }；rate_limited ＝ 429、too_large ＝ 413。一律要本人的登入憑證。
+  if (action === "account_chat_pins") {
+    const o = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+    let pins: Record<string, unknown> | null = null;
+    if (o.pins !== undefined && o.pins !== null) {
+      pins = cleanChatPins(o.pins);
+      if (!pins) return { status: 400, body: { error: "bad_request" } };
+    }
+    const { data, error } = await deps.rpc("asn_account_chat_pins", { p_user: user.id, p_pins: pins });
+    if (error) { console.error("account_chat_pins", error); return { status: 500, body: { error: "internal" } }; }
+    const d = data as Record<string, unknown>;
+    if (typeof d?.error === "string") return mapError(d.error);
+    return { status: 200, body: d?.stale === true ? { pins: d.pins ?? null, stale: true } : { pins: d?.pins ?? null } };
+  }
+
   // 遠端更新（見 supabase/migrations/20261021070000_asn_remote_update.sql）：只有自己帳號名下的節點；對別人的節點一律 not_found
   if (action === "node_update_request") {
     const node = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>).node : null;
-    if (typeof node !== "string" || !/^[A-Za-z0-9_-]{1,32}$/.test(node)) return { status: 400, body: { error: "bad_request" } };
+    if (typeof node !== "string" || !NODE_ID_RE.test(node)) return { status: 400, body: { error: "bad_request" } };
     const { data, error } = await deps.rpc("asn_update_request", { p_user: user.id, p_node: node });
     if (error) { console.error("node_update_request", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
@@ -224,23 +277,37 @@ export async function handleAccountAction(
   if (action === "node_setup_request") {
     const b = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
     const node = b.node;
-    if (typeof node !== "string" || !/^[A-Za-z0-9_-]{1,32}$/.test(node)) return { status: 400, body: { error: "bad_request" } };
+    if (typeof node !== "string" || !NODE_ID_RE.test(node)) return { status: 400, body: { error: "bad_request" } };
     const kind = b.kind ?? "claude";
     if (typeof kind !== "string" || !["claude", "codex", "agy", "grok"].includes(kind)) return { status: 400, body: { error: "bad_request" } };
+    // #1592：模式只有 install（安裝並登入，沒帶＝這個）與 relogin（只重新登入，電腦不會安裝任何東西）；重新登入只對 claude
+    const mode = b.mode ?? "install";
+    if (mode !== "install" && mode !== "relogin" && mode !== "relogin_phone") return { status: 400, body: { error: "bad_request" } };
+    if ((mode === "relogin" || mode === "relogin_phone") && kind !== "claude") return { status: 400, body: { error: "bad_request" } };
     const opt = (v: unknown, re: RegExp, max: number) => v == null ? null : (typeof v === "string" && v.length <= max && re.test(v) ? v : undefined);
     const payload = opt(b.payload, /^[\x20-\x7e]+$/, 1024);
     const sig = opt(b.sig, /^[A-Za-z0-9_-]{86}$/, 86);
-    const pNode = opt(b.p_node, /^[A-Za-z0-9_-]{1,32}$/, 32);
+    const pNode = opt(b.p_node, NODE_ID_RE, 32);
     if (payload === undefined || sig === undefined || pNode === undefined) return { status: 400, body: { error: "bad_request" } };
+    if (mode === "relogin_phone" && (payload === null || sig === null || pNode === null)) return { status: 400, body: { error: "bad_request" } };
     const args: Record<string, unknown> = { p_user: user.id, p_node: node };
     if (kind !== "claude" || payload !== null || sig !== null || pNode !== null) Object.assign(args, { p_kind: kind, p_payload: payload, p_sig: sig, p_p_node: pNode });
+    // 只有 relogin 才多帶 p_mode：安裝照舊的呼叫形狀（資料庫的預設值就是 install），後台還沒有新函式時舊流程不受影響
+    if (mode !== "install") Object.assign(args, { p_mode: mode });
+    // #1593：請求若帶節點金鑰（手機本機帶的），用金鑰認出是哪支手機，登入網址就只送給它。身分只認金鑰解出的節點，body 自填的一律不收；
+    // 節點是不是本人名下、有效的手機（不是電腦）由資料庫函式再檢查，不合格就不記；金鑰沒帶或認不出來＝照舊，不報錯
+    if (kind === "claude" && typeof relayKey === "string" && relayKey.length >= 8 && relayKey.length <= 200) {
+      const auth = await deps.rpc("asn_relay_auth", { p_key_hash: await deps.sha256Hex(relayKey) });
+      const me = !auth.error && Array.isArray(auth.data) ? (auth.data[0] as { id?: unknown } | undefined) : undefined;
+      if (typeof me?.id === "string" && NODE_ID_RE.test(me.id)) Object.assign(args, { p_requester_phone: me.id });
+    }
     const { data, error } = await deps.rpc("asn_setup_request", args);
     if (error) { console.error("node_setup_request", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
     // 這台已經有進行中的請求時，多帶那筆的種類（手機據此說「這台已經有一個進行中的請求」）
     const already = d?.already === true;
-    return { status: 200, body: { ok: true, already, state: d?.state, ...(already && typeof d?.kind === "string" ? { kind: d.kind } : {}) } };
+    return { status: 200, body: { ok: true, already, state: d?.state, ...(already && typeof d?.kind === "string" ? { kind: d.kind } : {}), ...(already && (d?.mode === "install" || d?.mode === "relogin" || d?.mode === "relogin_phone") ? { mode: d.mode } : {}) } };
   }
 
   // #933：手機取回電腦放的密文（本人；只回自己送出的那一筆；取一次就清）。
@@ -252,6 +319,19 @@ export async function handleAccountAction(
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
     return { status: 200, body: d };
+  }
+
+  if (action === "node_device_key") {
+    const node = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>).node : null;
+    if (typeof node !== "string" || !NODE_ID_RE.test(node)) return { status: 400, body: { error: "bad_request" } };
+    const { data, error } = await deps.rpc("asn_device_key_get", { p_user: user.id, p_node: node });
+    if (error) { console.error("node_device_key", error); return { status: 500, body: { error: "internal" } }; }
+    const d = data as Record<string, unknown>;
+    if (d?.error === "forbidden") return { status: 403, body: { error: "forbidden" } };
+    if (d?.error === "no_key") return { status: 404, body: { error: "no_key" } };
+    if (typeof d?.error === "string") return mapError(d.error);
+    if (typeof d?.sign_pub !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(d.sign_pub)) return { status: 404, body: { error: "no_key" } };
+    return { status: 200, body: { sign_pub: d.sign_pub, signed: d.signed === true } };
   }
 
   if (action === "node_setup_status") {
@@ -290,7 +370,7 @@ export async function handleAccountAction(
 
   if (action === "cloud_node_revoke") {
     const node = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>).node : null;
-    if (typeof node !== "string" || !/^[A-Za-z0-9_-]{1,32}$/.test(node)) return { status: 400, body: { error: "bad_request" } };
+    if (typeof node !== "string" || !NODE_ID_RE.test(node)) return { status: 400, body: { error: "bad_request" } };
     const { data, error } = await deps.rpc("asn_cloud_node_revoke", { p_user: user.id, p_node: node });
     if (error) { console.error("cloud_node_revoke", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
@@ -302,7 +382,7 @@ export async function handleAccountAction(
   if (action === "cloud_node_rename") {
     const b = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
     const name = cleanDisplayName(b.name);
-    if (typeof b.node !== "string" || !/^[A-Za-z0-9_-]{1,32}$/.test(b.node) || name === null) return { status: 400, body: { error: "bad_request" } };
+    if (typeof b.node !== "string" || !NODE_ID_RE.test(b.node) || name === null) return { status: 400, body: { error: "bad_request" } };
     const { data, error } = await deps.rpc("asn_cloud_node_rename", { p_user: user.id, p_node: b.node, p_name: name });
     if (error) { console.error("cloud_node_rename", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;

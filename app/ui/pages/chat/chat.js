@@ -1,0 +1,153 @@
+// 單一好友的對話視窗（分開模式）：只顯示，狀態與動作都交給名單視窗裡的樞紐（用事件溝通）。版面在 lib/chat/chatpane.mjs。
+import { LineIcon } from '../../lib/chat/line-icons.mjs'
+import { blockContextMenu } from '../../lib/core/nomenu.mjs'
+import { ChatPane } from '../../lib/chat/chatpane.mjs'
+import { AsnToast } from '../../lib/core/ui-kit.mjs'
+import { avatarSrc, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
+import { currentAvatarStyle, loadAvatarStyle, syncAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
+import { normalizeLook } from '../../lib/roster/merge.mjs'
+import { effectiveLook, initSkin, normalizeSkin } from '../../lib/settings/skin.mjs'
+import { plain } from '../../lib/chat/text.mjs'
+import { memberFriendId } from '../../lib/rooms/groups.mjs'
+import { createMic } from '../../lib/voice/mic.mjs'
+import { browserAudio } from '../../lib/voice/tts-player.mjs'
+import { createVoiceUi } from '../../lib/voice/voice-ui.mjs'
+import { CALL_BEAT_MS } from '../../lib/call/call-beats.mjs'
+import { usageAccountFromShare } from '../../lib/usage/usage-account.mjs'
+import { RESIZE_DIRS, createWindowHub, ctl, emit, initFrame, invoke, permAskApi, photoApi, resizeFrom, shotApi, termViewApi, usageApi, windowApi } from '../../lib/core/tauri.mjs'
+import { installUiLog } from '../../lib/core/ui-log.mjs'
+import { createDeskAsk } from '../../lib/notice/desk-ask.mjs'
+import { pendingHandover } from '../../lib/launch/open-wait.mjs'
+import { setForgetter } from '../../lib/partner/archive.mjs'
+import { AsnAskBox } from '../../parts/ask-box.mjs'
+import { pageScreen, windowScreen } from '../../shells/page-screen.mjs'
+import { caps } from '../../shells/current-shell.mjs'
+import { transportsFor } from '../../shells/transports.mjs'
+// 這個視窗的 [ASN] 記錄也寫進 ui.log（#2106 ⑥），行裡帶視窗名
+installUiLog({ source: 'chat' })
+
+const { createApp, ref, computed, onMounted, reactive, watch } = Vue
+const { deskAsk: deskAskApi, chatBar: chatBarApi } = transportsFor(caps).desktopOnly ?? {}
+await initFrame()
+const id = new URLSearchParams(location.search).get('id') ?? ''
+setForgetter(f => { void emit('asn:cmd', { op: 'forget', id: f.id }); return true })   // 名單在名單視窗手上：請它拿掉
+
+const app = createApp({
+  setup() {
+    const snap = ref(null), log = ref([])
+    const f = computed(() => snap.value?.friends.find(x => x.id === id) ?? null)
+    const roster = computed(() => snap.value?.friends ?? [])   // 名單上的夥伴：通話辨識偏向這些名字
+    // 暫時列的視窗（#3113）：那一列消失了就請名單視窗開那位夥伴的對話，這扇收掉
+    if (id.startsWith('pending:')) watch(f, (now, was) => {
+      if (now || !was) return
+      const to = pendingHandover([was], [], roster.value)[0].to
+      if (to && document.hasFocus()) void emit('asn:cmd', { op: 'open-chat', id: to })   // 人不在這扇窗就不另開，免得搶走正在打字的程式
+      ctl('close')
+    })
+    const me = computed(() => snap.value?.me ?? { nick: '我', status: 'online' })
+    // 外觀：開窗時讀一次，之後別的視窗改了會改 <html data-skin>（skin-boot.js），這裡跟著看；LINE 固定頭像在旁、底色自動（只在讀的時候覆寫，不寫回）
+    const skin = ref(initSkin())
+    new MutationObserver(() => { skin.value = normalizeSkin(document.documentElement.dataset.skin) }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-skin'] })
+    const look = computed(() => effectiveLook(skin.value, normalizeLook(snap.value?.ui)))   // 頭像模式／文字底色／收合：由樞紐（設定頁）決定
+    const avatars = ref({})   // 各設備上傳的大頭貼（節點 → data URL），由樞紐推送
+    const friendAv = computed(() => (f.value ? avatarSrc(f.value, { avatars: avatars.value }) : ''))
+    const meAv = computed(() => selfAvatarSrc({ selfNode: snap.value?.selfNode ?? '', windowName: snap.value?.windowName ?? '', avatars: avatars.value }))
+    const eventHub = createWindowHub()   // 終端畫面與語音共用同一座事件中心（#2038 PR-6）；tauri.mjs 與 initFrame 各自另有一座，只訂不相干的事件
+    const voice = createVoiceUi({ invoke, hub: eventHub, createMic, createAudio: browserAudio, reactive })   // 念出訊息＋語音輸入（金鑰與辨識都在 Rust 端）
+    // 視窗之間的事件（名單視窗的樞紐送來）：同一座事件中心，視窗關閉時一起消失，不單獨退訂
+    eventHub.subscribe('asn:avatars', a => { avatars.value = a ?? {} })
+    eventHub.subscribe('asn:avatar-style', syncAvatarStyle)
+    eventHub.subscribe('asn:state', s => { snap.value = s })
+    eventHub.subscribe('asn:log', p => { if (p.id === id) log.value = p.log })
+    const cards = ref([])   // 群組：待主持人確認的卡片（名單視窗的樞紐讀好推來）
+    eventHub.subscribe('asn:room', p => { if (p.id === id) cards.value = p.cards ?? [] })
+    // 先等四個接收處都向橋註冊完再跟名單視窗打招呼，回的快照才不會比接收處早到；掛不起來就記一行、照送（跟以前一樣不擋）
+    const sayHello = async () => {
+      try { await eventHub.readyFor(['asn:avatars', 'asn:state', 'asn:log', 'asn:room']) } catch (e) { console.warn(`[ASN] 對話視窗的事件沒掛好（asn:avatars／asn:state／asn:log／asn:room），照送 hello：${e?.message ?? e}`) }
+      emit('asn:cmd', { op: 'hello', id })
+    }
+    onMounted(() => {
+      void sayHello()
+      window.addEventListener('focus', () => emit('asn:cmd', { op: 'read', id }))
+    })
+    // 通話中每 20 秒告訴名單視窗一聲（它的「自動念」這時要暫停，免得回信念兩次）
+    let callTimer = null
+    const callState = active => {
+      clearInterval(callTimer); callTimer = null
+      emit('asn:call', { id, active })
+      if (active) callTimer = setInterval(() => emit('asn:call', { id, active: true }), CALL_BEAT_MS)
+    }
+    const selfNode = computed(() => snap.value?.selfNode ?? '')
+    // 用量列（#2708）：帳號信箱與自動交接次數上限由名單視窗算好、跟名單快照一起送來（同一份名冊查詢 usageAccountOf），這裡不另讀名冊；
+    // 本機自訂資料夾旗標只在視窗內合併後的夥伴上、快照看不到，所以交給 usageAccountFromShare 先看旗標再看快照
+    const usageAccount = fr => usageAccountFromShare(fr, snap.value?.usageAccounts)
+    const compactLimit = computed(() => snap.value?.compactLimit ?? null)
+    // 別台電腦連到這台的終端：只有名單視窗訂閱 Rust 的 term-being-viewed，跟著名單快照送來（開窗時的 hello 也會帶到目前有誰連著）；底部紅字由 ChatPane 自己寫
+    const beingViewed = computed(() => snap.value?.beingViewed ?? [])
+    // 往上捲到頂載入更舊的信：請名單視窗的樞紐代跑，等它回報（它補進記錄的更新會先經 asn:log 到這裡）
+    // opts.toSeq：群組訊息編號點了、往前補載到那一則（#1530）
+    const loadOlder = (fid, opts) => new Promise(resolve => {
+      let off = () => {}, timer = null, over = false
+      // 收到自己的回報或 60 秒逾時，兩者其一就退訂（退訂是同步的，橋還沒註冊完也能擋住）
+      const done = r => { if (over) return; over = true; clearTimeout(timer); off(); resolve(r) }
+      off = eventHub.subscribe('asn:older', r => { if (r?.id === fid) done(r) })
+      timer = setTimeout(() => done({ more: true, added: 0, error: true }), 60_000)
+      void (async () => {
+        // 先掛好再送，回報不會比接收處早到；掛不起來就記一行、照送（最差等到逾時）
+        try { await eventHub.readyFor(['asn:older']) } catch (e) { console.warn(`[ASN] 事件 asn:older 沒掛好，照送：${e?.message ?? e}`) }
+        if (!over) emit('asn:cmd', { op: 'older', id: fid, ...(Number.isInteger(opts?.toSeq) ? { toSeq: opts.toSeq } : {}) })
+      })()
+    })
+    // 群組裡點成員（#1515）：用成員的夥伴代號換成夥伴 id，在夥伴名單裡就請名單視窗照從名單點進去一樣開；找不到回 false（畫面自己說明）
+    const openMember = (key, partnerId) => {
+      const id = memberFriendId(key, partnerId, snap.value?.friends ?? [])
+      if (!id) return false
+      emit('asn:cmd', { op: 'open-chat', id })
+      return true
+    }
+    // 傳附件：請名單視窗的樞紐代送，等它回報這一張的結果（一次選多張時一張一張等，#1497）
+    let attachSeq = 0
+    const attach = async (photo, caption, done) => {
+      const token = `${Date.now().toString(36)}-${++attachSeq}`
+      let off = () => {}, timer = null, over = false
+      const finish = r => { if (over) return; over = true; clearTimeout(timer); off(); if (typeof done === 'function') done(r) }
+      off = eventHub.subscribe('asn:attach-done', r => { if (r?.token === token) finish({ ok: r.ok !== false, error: r.error ?? '' }) })
+      timer = setTimeout(() => finish({ ok: false, error: '等太久沒有結果，請看對話裡有沒有出現' }), 170_000)
+      try { await eventHub.readyFor(['asn:attach-done']) } catch (e) { console.warn(`[ASN] 事件 asn:attach-done 沒掛好，照送（聽不到就只能等逾時）：${e?.message ?? e}`) }
+      if (over) return   // 等的期間已經逾時結束
+      emit('asn:cmd', { op: 'attach', id, photo, caption, token })   // 先掛好再送，回報不會比接收處早到
+    }
+    const barRecord = e => emit('asn:cmd', { op: 'bar-record', id: e?.friendId || id, text: e?.text, rid: e?.rid, look: e?.look })   // 底部那一條要留的記錄：請名單視窗寫進這位夥伴對話尾端
+    // 對話裡的選項框（asn#2439）：和名單視窗的合併模式同一份
+    const paneEl = ref(null)
+    const paneScreen = windowScreen(pageScreen, () => windowApi.chatVisible(id))
+    const deskAsk = createDeskAsk({
+      friend: () => (f.value && !f.value.room ? f.value : null), friends: () => roster.value,
+      selfNode: () => selfNode.value, signedIn: () => snap.value?.signedIn === true, screen: paneScreen, pane: () => paneEl.value,
+      local: { offer: deskAskApi?.partnerAskOffer ?? (async () => null), choose: deskAskApi?.partnerAskChoose ?? (async () => null) }, remote: permAskApi, say: barRecord, hub: eventHub,
+    })
+    return {
+      ...deskAsk,
+      paneScreen,
+      paneEl,
+      openMember,
+      cards,
+      groupMenu: op => emit('asn:cmd', { op: 'group-menu', id, what: op }),
+      groupDecide: (cardId, approve) => emit('asn:cmd', { op: 'group-decide', id, cardId, approve }),
+      skin, termViewApi, eventHub, callState, f, roster, me, chatBarApi, selfNode, loadOlder, log, look, friendAv, meAv, voice, photoApi, shotApi, usageApi, usageAccount, compactLimit, beingViewed, plain, ctl, RESIZE_DIRS, resizeFrom,
+      viewedStop: vid => emit('asn:cmd', { op: 'viewed-stop', id: vid }),   // 本人在這個視窗切到「終端」：請名單視窗結束別台的連線
+      send: (text, opts) => emit('asn:cmd', { op: 'send', id, text, voice: opts?.voice === true, replySeq: opts?.replySeq }),
+      nudge: () => emit('asn:cmd', { op: 'nudge', id }),
+      barRecord,
+      attach,
+      toggleDp: () => emit('asn:cmd', { op: 'dp' }),
+    }
+  },
+})
+app.component('chat-pane', ChatPane)
+app.component('asn-ask-box', AsnAskBox)
+app.component('AsnToast', AsnToast)   // 結果提示（封存結果等）：頁面根部掛一個，呼叫端用 showResult
+app.component('line-icon', LineIcon)
+await loadAvatarStyle(currentAvatarStyle())
+app.mount('#app')
+blockContextMenu(document)

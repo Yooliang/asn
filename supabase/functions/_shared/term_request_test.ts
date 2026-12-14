@@ -80,6 +80,11 @@ Deno.test("relay/index.ts：終端請求動作在金鑰驗證之後、手機兩�
   assertEquals(block.includes("me, action, params, signedTerm"), true);
 });
 
+Deno.test("資料庫回空值：領取照樣回空清單，不當掉", async () => {
+  const m = mk(null as never);
+  assertEquals(await handleTermReqAction(m.deps, { id: "W" }, "term_req_take", {}), { status: 200, body: { requests: [], closed: [] } });
+});
+
 Deno.test("建立成功（新增一筆）才通知推播一次；busy／錯誤不推", async () => {
   const m = mk({ id: ID, expires_at: "t", bell_topic: "b" });
   const ids: string[] = [];

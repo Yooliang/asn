@@ -1,5 +1,7 @@
 # 內建收發室橋：其他引擎（Gemini／ACP 與 Codex）
 
+> 2026-11-30：舊 Node 橋（`relay/machine/`）已從程式庫刪除（#2614）；本文提到它的地方是設計當時的記錄。
+
 issue #12 內建橋第五期。`BRIDGE-RUST.md` 的第一至四段讓 ASN 內建橋能替 Claude 視窗收信、轉交、寄回；這一期讓同一座橋也能投遞給 **ACP 背景夥伴**（Gemini CLI 的 `--experimental-acp`、Antigravity `agy` 等）和 **Codex 視窗**，行為對齊舊 Node 橋（`relay/machine/bridge.mjs` 與 `engines/acp*.mjs`、`engines/codex*.mjs`）。目標：工作機換成內建橋之後，名單上的 Gemini、Codex 夥伴照樣收得到信、回得了信，名單回報的引擎名正確。
 
 ## 1. 各引擎怎麼投遞
@@ -20,7 +22,7 @@ issue #12 內建橋第五期。`BRIDGE-RUST.md` 的第一至四段讓 ASN 內建
 
 ## 2. 模組
 
-`relay/asn/src-tauri/src/bridge/engines/`：
+`app/src-tauri/src/bridge/engines/`：
 
 | 檔案 | 內容 | 對應舊橋 |
 |---|---|---|
@@ -30,7 +32,7 @@ issue #12 內建橋第五期。`BRIDGE-RUST.md` 的第一至四段讓 ASN 內建
 | `acp_config.rs` | `agents.json` 讀取與檢查（壞條目只跳過那一條） | `acp-config.mjs` |
 | `acp_policy.rs` | 權限政策（read／write／execute／network／other × allow／deny／ask、白名單資料夾）、錯誤分類、摘要遮蔽金鑰 | `acp-policy.mjs`、`acp-errors.mjs` |
 | `acp_approvals.rs` | 「問我」授權簿 | `acp-approvals.mjs` |
-| `acp_worker.rs` | 一位工作者：佇列、驅動、政策、問人、健康狀態、session 記憶 | `acp-worker.mjs` |
+| `acp_worker.rs` | 一位工作者：佇列、驅動、政策、問人、健康狀態；session 記憶在 `acp_worker/store.rs` | `acp-worker.mjs` |
 | `acp.rs` | ACP 引擎（含標準 ACP 驅動） | `acp.mjs`、`acp-driver-acp.mjs` |
 | `acp_agy.rs` | agy 原生 stream-json 驅動（絆線） | `acp-driver-agy.mjs` |
 | `codex.rs`、`codex_state.rs` | Codex 引擎；讀 `~/.codex` 的名單、鎖檔、權限設定 | `codex.mjs`、`codex-state.mjs`、`codex-bin.mjs` |
@@ -40,11 +42,11 @@ issue #12 內建橋第五期。`BRIDGE-RUST.md` 的第一至四段讓 ASN 內建
 ## 3. 設計決定
 
 1. **載入規則**：沒設 `ASN_ENGINES`（舊名 `IRORI_ENGINES`）時自動判斷——`agents.json`（或 `ASN_AGENTS_FILE`）存在才載 ACP、`~/.codex`（或 `CODEX_HOME`）資料夾存在才載 Codex。設了就照它（逗號分隔的 `acp`、`codex`；Claude 一律載入，`ASN_ENGINES=claude` 即關掉其他引擎）。舊橋預設只載 Claude、靠 `run-bridge.ps1 -Engines` 開；內建橋改成自動，是因為換手後使用者不該再去改啟動參數。環境變數名稱改為 `ASN_*`，舊名 `IRORI_*` 照樣能用（#14 第一期，見 ONBOARDING 第 5 節與 `envc.rs`）。
-2. **設定與狀態沿用舊檔**：`agents.json`、`machine-<ID>/acp-workers.json`（各工作者的 session 編號，換橋後接續同一段對話；指令或協定換了就不沿用）。換手時使用者不用搬任何東西。
+2. **設定與狀態沿用舊檔**：`agents.json`；各工作者的 session 編號記在 `machine-<ID>/acp-sessions.json`（以固定編號鍵為鍵，重開 ASN 後接續同一段對話；指令或協定換了就不沿用。舊的 `acp-workers.json` 不讀也不刪）。內建通道工作者要有固定編號鍵 `worker_id`（#2479）：「開新夥伴」與接手由 ASN 產生並記在名冊，手寫在 `agents.json` 的自己填。缺這一欄的舊筆與手寫條目**不載入**、不列成夥伴（名單上傳與夥伴同步都沒有它），寄給它的信照一般「找不到」處理（重開前在線過的先留最多 12 小時才退）。電腦版主畫面頂端出提示：名冊裡的舊筆可以按「移除全部舊筆」（確認後整批移除，記下的模型不動）；寫在 `agents.json` 的 ASN 不改檔，請本人改。開同名新夥伴（或接手出同名工作者）時，同名而缺這一欄的舊筆也會從那份名冊清掉；名冊裡有鍵的別位就算同名也留著，重啟時後記的那一筆拿到名字（見 [PARTNER-ID.md](PARTNER-ID.md) 的 `worker_id` 一節）。
 3. **子程序一律無視窗＋乾淨環境**（守門測試 `守門_引擎的每個子程序都先清環境…`）：
    - ACP（兩種驅動）：`env_clear` 後只套用白名單（`PATH`、`USERPROFILE`、`HOME`、`APPDATA`…），不帶任何 `*_KEY`／`*_TOKEN`；設定檔 `env_pass` 列的才多帶，且名稱像金鑰的會被拒絕。登入狀態讀各 CLI 自己的憑證檔。
    - Codex：`env_clear` 後套用過濾清單——清掉 `OPENAI_API_KEY`／`CODEX_API_KEY`（帳務要走使用者的 ChatGPT 登入額度）、繼承來的 `CODEX_THREAD_ID` 等視窗識別、`NO_COLOR`、`CLAUDE*`、仲介金鑰；保留 `CODEX_HOME`。
-4. **只關自己記下的 PID**：每個引擎子程序的 PID 寫進 `machine-<ID>/engine.pids`，結束時劃掉；ASN 正常結束只停這些（先關 stdin 讓對方收尾，1.5 秒後仍在才強制結束並連子孫一起收，Windows 上 codex 是 node 包原生程式）。ASN 被硬砍後，下次啟動只關「帳本記著、仍活著、父程序是上一個橋」的子程序。不用名稱比對、不 `taskkill /IM`。
+4. **只關自己記下的 PID**：每個引擎子程序的 PID 寫進 `machine-<ID>/engine.pids`，結束時劃掉；ASN 正常結束只停這些（先關 stdin 讓對方收尾，1.5 秒後仍在才強制結束並連子孫一起收，Windows 上 codex 是 node 包原生程式）。Linux／macOS 上每個引擎子程序與收發室 worker 各自開一個 session（process group），停止時整組先 SIGTERM、2 秒後還在的 SIGKILL；另開 session 的子孫（終端服務、tmux、夥伴視窗、刻意脫離的程序）不收，自己結束（沒有叫停）時也不收。Windows 的 Job Object 還沒做（#2376）。ASN 被硬砍後，下次啟動只關「帳本記著、仍活著、父程序是上一個橋」的子程序。不用名稱比對、不 `taskkill /IM`。
 5. **名單不卡住收信**：各引擎的名單由背景任務每 `ASN_ROSTER_MS`（預設 60 秒）重列並快取，核心回報名單時只讀快取；名單有變（新增／消失／狀態／引擎名）立刻補報一次。啟動時第一次回報最多等 8 秒讓引擎先列一次，才不會把 Gemini、Codex 漏在第一份名單外。Codex 讀名單可能要啟動 `codex app-server`，慢不會拖住門鈴與輪詢。
 6. **預設代收者**：沒指定收件人且預設視窗不在線時，ACP 背景工作者**不代收**（`no_fallback`，同舊橋）；Codex 視窗可以（依 `updatedAt` 排最近有活動的）。
 7. **往來記錄路徑行**（#108 的 `corrlog`）：ACP 工作者只能讀自己的工作資料夾，讀不到 `~/.asn/handoff`，所以信件最後不附那一行；記錄本身照常寫。Claude、Codex 照舊附。

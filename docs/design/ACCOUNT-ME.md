@@ -1,6 +1,6 @@
 # 以帳號為「我」（#108）設計筆記
 
-小良哥在家、公司、（之後）手機上用 ASN 跟同一位 AI 說話，對話不該被拆成三段。做法：登入後，「我」是帳號，不是這台設備。
+擁有者在家、公司、（之後）手機上用 ASN 跟同一位 AI 說話，對話不該被拆成三段。做法：登入後，「我」是帳號，不是這台設備。
 
 ## 一句話版
 
@@ -49,7 +49,7 @@ AI 寄給人代號（`to_agent` 等於租戶擁有者的人代號）時，資料
 - 「從哪台設備」：自己（本人）寄的信，寄出節點不是這台時，在名字旁小字標「從 Oppo 手機」（設備名優先取名單的，沒有就用後台帶的）；這台寄的、對方寄來的都不標；畫面不顯示節點代號。
 - 只認有 `person_user` 的信：沒登入時、舊版 ASN 寄的信不在後台往來記錄裡，仍在各自設備的本機記錄（不遷移，不重寫歷史）。
 
-ASN 端（`ui/lib/history.mjs` 的 `mergeHistory`）：
+ASN 端（`ui/lib/chat/history.mjs` 的 `mergeHistory`）：
 
 - 時機：打開對話；收到扇出回信後（人在別台說的話，這台才補得到）。同一位夥伴 20 秒內不重問（回信觸發除外）。
 - 只「補」本機沒有的信，不改、不刪本機已有的（含系統提示行）；補進來的不算未讀、不跳提示。
@@ -79,13 +79,13 @@ ASN 端（`ui/lib/history.mjs` 的 `mergeHistory`）：
 ## 已知限制與下一期
 
 - 扇出只送給「3 分鐘內有回報在線」的視窗；關機的設備靠打開對話時的往來記錄補看，不會有提示音。
-- AI 看到的人代號是 `u:xxxxxxxxxxxx`；信頭 `from=` 現在直接就是這個代號（不再掛在租戶主節點 XISU 底下），第二行 `寄件人：小良（本人，帳號簽章已驗證，從「Oppo 手機」寄出）` 說明是誰、從哪台寄；回信寫 `--to u:xxxxxxxxxxxx` 即可，舊寫法 `XISU/u:xxxx` 後台仍認。格式規格見 MAIL-HEADER.md。
+- AI 看到的人代號是 `u:xxxxxxxxxxxx`；信頭 `from=` 現在直接就是這個代號（不再掛在租戶主節點 XISU 底下），第二行 `寄件人：擁有者（本人，帳號簽章已驗證，從「Oppo 手機」寄出）` 說明是誰、從哪台寄；回信寫 `--to u:xxxxxxxxxxxx` 即可，舊寫法 `XISU/u:xxxx` 後台仍認。格式規格見 MAIL-HEADER.md。
 - 手機版／網頁版直接沿用 `as_person`＋`chat_history` 兩個動作即可。
 - 已讀同步、往來記錄分頁（超過 200 則）、舊記錄遷移（把沒有 `person_user` 的舊信認回人）留給下一期。
 
 ## 測試
 
-- SQL：`node --test tests/account_me_sql.test.mjs`（靜態檢查；有 `npm i --no-save @electric-sql/pglite` 時真的套用 migration 跑：以人寄出的條件、扇出與各自 ack、AI 看到同一個人、頻率限制、往來記錄、附件）。
+- SQL：`node --test supabase/test/account_me_sql.test.mjs`（靜態檢查；有 `npm i --no-save @electric-sql/pglite` 時真的套用 migration 跑：以人寄出的條件、扇出與各自 ack、AI 看到同一個人、頻率限制、往來記錄、附件）。
 - Edge Function：`cd supabase/functions && deno test -A _shared/account_me_test.ts`。
-- ASN 前端：`cd relay/asn && node --test test/account-me.test.mjs`。
-- ASN Rust：`cargo test --manifest-path relay/asn/src-tauri/Cargo.toml 以人寄出 往來記錄`。
+- ASN 前端：`cd app && node --test test/ui/account-me.test.mjs`。
+- ASN Rust：`cargo test --manifest-path app/src-tauri/Cargo.toml 以人寄出 往來記錄`。

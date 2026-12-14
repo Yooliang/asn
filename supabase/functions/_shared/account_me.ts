@@ -7,6 +7,9 @@
 //      但登入憑證只在 ASN 的 Rust 端，所以只有本人的 ASN 讀得到人與所有夥伴的往來。
 import type { AuthUser } from "./account.ts";
 import { signedUserId } from "./owner_sign.ts";
+import { PARTNER_ID_RE } from "./partner_name.ts";
+import { hasControl } from "./control_chars.ts";
+import { NODE_ID_RE as NODE_RE } from "./id_format.ts";
 
 export type RpcFn = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
 
@@ -54,7 +57,6 @@ export function bellTopicsOf(data: unknown): string[] {
   return [...new Set(list.filter((t): t is string => typeof t === "string" && t.length > 0))];
 }
 
-const NODE_RE = /^[A-Za-z0-9_-]{1,32}$/;
 export const HISTORY_DEFAULT = 100;
 export const HISTORY_MAX = 200;
 
@@ -68,7 +70,6 @@ export interface HistoryQuery {
   before?: string;
 }
 
-const PARTNER_ID_RE = /^p_[0-9a-f]{20}$/;
 const BEFORE_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
 
 /** 「早於」的時間：ISO 格式且是真的時間才收，標準化成 UTC 毫秒；其餘當沒帶（不拒絕整個請求） */
@@ -85,7 +86,7 @@ export function parseHistoryQuery(b: unknown): HistoryQuery | null {
   if (typeof o.node !== "string" || !NODE_RE.test(o.node)) return null;
   let agent: string | null = null;
   if (o.agent !== undefined && o.agent !== null && o.agent !== "") {
-    if (typeof o.agent !== "string" || o.agent.length > 100 || /[\u0000-\u001f\u007f]/.test(o.agent)) return null;
+    if (typeof o.agent !== "string" || o.agent.length > 100 || hasControl(o.agent)) return null;
     agent = o.agent;
   }
   let limit = HISTORY_DEFAULT;

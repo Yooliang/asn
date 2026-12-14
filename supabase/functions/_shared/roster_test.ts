@@ -11,8 +11,8 @@ Deno.test("roster：engine 合法就帶著，沒帶或格式不對＝null；多�
     { name: "D", engine: "codex" },
   ]);
   assertEquals(out.map((a) => a.engine), ["gemini", null, null, null, null, "codex"]);
-  assertEquals(out[0], { name: "Gemini", status: "idle", cwd_label: "工作者", engine: "gemini", detail: null, context_pct: null, mod_loaded: null, kind: "window", receivable: true, model: null, hidden: null, active_at: null });
-  assertEquals(out[1], { name: "H-Irori-2", status: "busy", cwd_label: null, engine: null, detail: null, context_pct: null, mod_loaded: null, kind: "window", receivable: true, model: null, hidden: null, active_at: null });
+  assertEquals(out[0], { name: "Gemini", status: "idle", cwd_label: "工作者", engine: "gemini", detail: null, context_pct: null, context_used: null, context_limit: null, mod_loaded: null, kind: "window", receivable: true, model: null, hidden: null, active_at: null, elevated: null });
+  assertEquals(out[1], { name: "H-Irori-2", status: "busy", cwd_label: null, engine: null, detail: null, context_pct: null, context_used: null, context_limit: null, mod_loaded: null, kind: "window", receivable: true, model: null, hidden: null, active_at: null, elevated: null });
 });
 
 Deno.test("roster：detail 選填，字串才收、去頭尾空白、截 80 字；非字串或空白＝null（舊版機器橋沒帶也不壞）", () => {
@@ -37,6 +37,16 @@ Deno.test("roster：context_pct 選填，0～100 的數字才收（四捨五入�
     { name: "G", context_pct: 0 },
   ]);
   assertEquals(out.map((a) => a.context_pct), [85, 93, null, null, null, null, 0]);
+});
+
+Deno.test("roster：context_used／context_limit 只收合格整數，其餘＝null", () => {
+  const out = normalizeRosterAgents([
+    { name: "A", context_used: 112000, context_limit: 400000 },
+    { name: "B", context_used: -1, context_limit: 0 },
+    { name: "C", context_used: 1.5, context_limit: "400000" },
+    { name: "D" },
+  ]);
+  assertEquals(out.map((a) => [a.context_used, a.context_limit]), [[112000, 400000], [null, null], [null, null], [null, null]]);
 });
 
 Deno.test("roster：kind／receivable／model 選填；舊版不帶＝window／true／null，壞值也當預設", () => {
@@ -65,4 +75,24 @@ Deno.test("roster：hidden 選填，只收布林；舊版不帶或壞值＝null�
 Deno.test("roster：active_at 選填（E2 #397），只收正整數毫秒；舊版不帶或壞值＝null", () => {
   const out = normalizeRosterAgents([{ name: "A", active_at: 1761631200000 }, { name: "B" }, { name: "C", active_at: "1761631200000" }, { name: "D", active_at: -5 }, { name: "E", active_at: 1.5 }, { name: "F", active_at: 1e300 }]);
   assertEquals(out.map((a) => a.active_at), [1761631200000, null, null, null, null, null]);
+});
+
+Deno.test("elevated（#1634）：只收布林 true；false、字串、數字、物件、沒帶一律 null；舊用戶端不帶也不壞", () => {
+  const out = normalizeRosterAgents([
+    { name: "A", elevated: true }, { name: "B", elevated: false }, { name: "C", elevated: "true" }, { name: "D", elevated: 1 },
+    { name: "E", elevated: { x: 1 } }, { name: "F" }, { name: "G", elevated: null }, { name: "H", elevated: [true] },
+  ]);
+  assertEquals(out.map((a) => a.elevated), [true, null, null, null, null, null, null, null]);
+  assertEquals(out.map((a) => a.name), ["A", "B", "C", "D", "E", "F", "G", "H"], "名單本身不受影響");
+});
+
+Deno.test("partner_id（#2479 看終端）：電腦宣告的編號（p_ 加 20 個小寫十六進位字元）才轉送；其餘不帶這個鍵，舊版橋的名單逐字不變", () => {
+  const id = "p_0123456789abcdef0123";
+  const out = normalizeRosterAgents([
+    { name: "A", partner_id: id }, { name: "B" }, { name: "C", partner_id: "t_abc123" }, { name: "D", partner_id: id.toUpperCase() },
+    { name: "E", partner_id: 5 }, { name: "F", partner_id: id + "0" }, { name: "G", partner_id: null }, { name: "H", partner_id: ` ${id}` },
+  ]);
+  assertEquals(out.map((a) => a.partner_id), [id, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
+  assertEquals(out.map((a) => "partner_id" in a), [true, false, false, false, false, false, false, false], "沒宣告就沒有這個鍵");
+  assertEquals(out.map((a) => a.name), ["A", "B", "C", "D", "E", "F", "G", "H"], "名單本身不受影響");
 });

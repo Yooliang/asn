@@ -1,10 +1,12 @@
 # 多引擎轉接：Gemini、Grok、pi，以及 ACP／AgentAPI 值不值得用
 
+> 2026-11-30：本文寫的是當時的 Node 版橋（`relay/machine/`），程式已從程式庫刪除（#2614）。現在的引擎在 `app/src-tauri/src/bridge/engines/`；下文的路徑與指令是歷史記錄，不能照做。
+
 > 2026-10-04 調研與原型。環境：Windows 11 原生、`agy 1.2.4`、`gemini 0.52.0`（舊版）、`codex-cli 0.154.0`、`claude 2.1.288`、`pi 0.84.4`、`grok`（社群版 `@vibe-kit/grok-cli 0.0.34`）。
 > 程式：`relay/machine/engines/acp-client.mjs`（最小 ACP 用戶端，無 npm 依賴）、`relay/machine/tools-acp-probe.mjs`（手動檢查）、`relay/machine/test/acp-client.test.mjs`＋`fake-acp-agent.mjs`（4 個測試，不碰真的 AI）。
 > 轉接器介面見 `relay/machine/README.md`「轉接器介面」；Codex 那一份見 `docs/archive/CODEX-ENGINE.md`。
 
-## 0. 給小良哥的白話摘要
+## 0. 給擁有者的白話摘要
 
 **你問的三件事：**
 
@@ -12,7 +14,7 @@
    - **接不到你已經開著的視窗。** 兩者的做法都是「由它們自己啟動 agent」：ACP 是「編輯器／程式把 agent 當子行程叫起來，用 stdio 講話」，AgentAPI 是「自己開一個模擬終端把 agent 包在裡面」。你自己在 Windows Terminal 開的 `claude`，兩者都碰不到。
    - 現在 Irori 能送進你開著的 Claude 視窗，靠的是 Claude Code 自己的「跨 session 訊息」（`ListAgents`／`SendMessage`，收發室用 `claude -p` 去呼叫它）。**這條路目前是唯一不改 Claude、又能進已開視窗的官方路**，不要拆。
    - **用「＋開新視窗」開的 Claude 視窗，本來就是一個真的互動式 Claude 視窗**（`Start-Process claude …`），所以 SendMessage 本來就接得到，**不需要為它改走 ACP**。改走 ACP 反而變成「看不見的背景工作」，還會碰到下一點的帳務規定。
-   - **對 Claude 用 ACP 有帳務風險（來源與限定範圍，2026-10-26 查證）**：ACP 的 Claude 轉接器是用 Anthropic 的 Agent SDK 寫的。Anthropic 官方〈[Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use)〉寫明：「開發產品或服務、包含用 Agent SDK 的，應使用 Claude Console 或支援的雲端廠商的 API 金鑰；Anthropic 不允許第三方開發者在自己的應用程式提供 Claude.ai 登入，或代使用者以 Free／Pro／Max 方案憑證發送請求」，也不得收集、儲存或轉手 Claude.ai 憑證。**但這不是「完全不能做」**：同一份文件說，使用者自己在未修改的 Claude Code 登入自己的訂閱沒有問題；另外〈[Use the Claude Agent SDK with your Claude plan](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)〉（Claude 說明中心）2026-10-07 更新寫「你仍可用 Claude Agent SDK、`claude -p` 與第三方 app 吃你的訂閱額度」，Max／Team 並含每月 API 額度，且 2026-06-15 曾暫停原先宣布的收緊。所以結論是**灰色地帶**：ASN 是對外發佈的產品，若由 ASN 的轉接器帶著使用者的訂閱登入去跑 Agent SDK，可能落入「第三方產品代為使用方案憑證」；使用者自己本機跑自己的登入則較沒問題，但規則仍在變。現行收發室用的是「沒改過的 `claude -p`＋你自己的訂閱登入」，文件允許。目前決定：**Claude 不走 ACP**（保守作法，要改需小良哥決定，必要時向 Anthropic 業務確認）。
+   - **對 Claude 用 ACP 有帳務風險（來源與限定範圍，2026-10-26 查證）**：ACP 的 Claude 轉接器是用 Anthropic 的 Agent SDK 寫的。Anthropic 官方〈[Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use)〉寫明：「開發產品或服務、包含用 Agent SDK 的，應使用 Claude Console 或支援的雲端廠商的 API 金鑰；Anthropic 不允許第三方開發者在自己的應用程式提供 Claude.ai 登入，或代使用者以 Free／Pro／Max 方案憑證發送請求」，也不得收集、儲存或轉手 Claude.ai 憑證。**但這不是「完全不能做」**：同一份文件說，使用者自己在未修改的 Claude Code 登入自己的訂閱沒有問題；另外〈[Use the Claude Agent SDK with your Claude plan](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)〉（Claude 說明中心）2026-10-07 更新寫「你仍可用 Claude Agent SDK、`claude -p` 與第三方 app 吃你的訂閱額度」，Max／Team 並含每月 API 額度，且 2026-06-15 曾暫停原先宣布的收緊。所以結論是**灰色地帶**：ASN 是對外發佈的產品，若由 ASN 的轉接器帶著使用者的訂閱登入去跑 Agent SDK，可能落入「第三方產品代為使用方案憑證」；使用者自己本機跑自己的登入則較沒問題，但規則仍在變。現行收發室用的是「沒改過的 `claude -p`＋你自己的訂閱登入」，文件允許。目前決定：**Claude 不走 ACP**（保守作法，要改需擁有者決定，必要時向 Anthropic 業務確認）。
    - AgentAPI 更不用考慮：它的 GitHub 專案 **2026-09-13 已封存、不再維護**。
 
 2. **「pi shell 會自動找到電腦上有的 AI 嗎？」**
@@ -73,7 +75,7 @@
   - `pi --mode rpc`：stdin／stdout 一行一則 JSON，指令有 `prompt`、`steer`、`follow_up`、`abort`、`get_state`、`get_last_assistant_text`、`new_session`、`switch_session`…，事件有 `agent_end`、`agent_settled`。**實測**：在 `irori-probe` 資料夾用白名單環境啟動，`get_state` 立即回傳（含 `sessionName`、`isStreaming`）。但這是「Irori 啟動的 pi 行程」，文件沒有附著到使用者已開的互動 pi 的方式（[rpc.md](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md)）。
   - `--mode json`（單次事件流）、TypeScript SDK、ACP 轉接器（社群 `pi-acp`，登錄表有）。
   - **擴充**（可以放進使用者自己開的互動視窗）：擴充 API 有 `pi.sendUserMessage()`（「像使用者打的一樣，一定觸發一輪」），官方範例 `examples/extensions/file-trigger.ts` 的註解就是「監看觸發檔，把內容注入對話。給外部系統對 agent 發訊息用」。所以做法是：寫一個 `irori-inbox` 擴充，`session_start` 時在 `~/.asn/…/pi-inbox/<視窗名>/` 登記並監看，收到信就 `sendUserMessage`，`agent_end` 時把最後回覆寫回。**這只是設計，我沒有實作也沒有跑**（跑了會花模型額度，且要動使用者的擴充設定）。
-  - **2026-10-24 更新（#135 第二期，已實作、單元與整合測試通過，尚未用真的 pi 實測）**：上面「只是設計」的 `irori-inbox` 已做成 `relay/pi-extension/` 的收信功能＋橋內建的 `pi` 引擎（`bridge/engines/pi.rs`）。對照本機 pi 1.4.0 型別確認可行：`session_start` 起計時器（`session_shutdown` 清）、`pi.sendMessage({customType,content,display},{triggerTurn,deliverAs})` 注入（閒置立刻開一輪，忙碌用 `followUp` 排在整輪之後）、`ctx.ui.notify/setStatus`、`ctx.sessionManager.getSessionId()`、`pi.getSessionName()`。做法：擴充每 60 秒寫 `~/.asn/pi-windows/<sessionId>.json`（名單用，含 pid、idle／busy），橋把信寫成 `~/.asn/pi-inbox/<sessionId>/<信件編號>.json`，擴充每 2 秒掃、注入後移到 `done/`（去重）；pi 用 `asn_send`（`reply_to`）自己回信，核心照 Claude 視窗的方式認直接回覆與提醒。同一個 pi 不再被程序掃描重複列成「僅顯示」。限制：只有互動（tui）與 rpc 模式能收；`-p`／json 單次執行不登記。細節見 `relay/pi-extension/README.md`。
+  - **2026-10-24 更新（#135 第二期，已實作、單元與整合測試通過，尚未用真的 pi 實測）**：上面「只是設計」的 `irori-inbox` 已做成 `plugins/pi/` 的收信功能＋橋內建的 `pi` 引擎（`bridge/engines/pi.rs`）。對照本機 pi 1.4.0 型別確認可行：`session_start` 起計時器（`session_shutdown` 清）、`pi.sendMessage({customType,content,display},{triggerTurn,deliverAs})` 注入（閒置立刻開一輪，忙碌用 `followUp` 排在整輪之後）、`ctx.ui.notify/setStatus`、`ctx.sessionManager.getSessionId()`、`pi.getSessionName()`。做法：擴充每 60 秒寫 `~/.asn/pi-windows/<sessionId>.json`（名單用，含 pid、idle／busy），橋把信寫成 `~/.asn/pi-inbox/<sessionId>/<信件編號>.json`，擴充每 2 秒掃、注入後移到 `done/`（去重）；pi 用 `asn_send`（`reply_to`）自己回信，核心照 Claude 視窗的方式認直接回覆與提醒。同一個 pi 不再被程序掃描重複列成「僅顯示」。限制：只有互動（tui）與 rpc 模式能收；`-p`／json 單次執行不登記。細節見 `plugins/pi/README.md`。
 - **「把 pi 當成 Irori 的一種引擎轉接器，是否比逐家整合省事？」**
   - 只在「視窗本來就是 pi」時才成立（你的公司 Aegis 流程正是這樣）。這時一個 `pi` 轉接器（RPC＋擴充）就同時涵蓋 pi 背後所有模型，包含 Grok 訂閱、ChatGPT 訂閱、Aegis 成員。
   - **不成立的地方**：它不能替代 Claude Code／Codex／agy 的視窗——那些是各家官方 harness，行為、外掛、記憶、帳務都不同。若想「全部改用 pi 開」，等於換掉使用者的日常工具，並讓 Claude 改按 token 另計，這不是轉接器的事，是產品決定。
@@ -122,7 +124,7 @@
   - **名稱衝突**：官方版和社群版都叫 `grok`。裝官方版前要先處理（解除社群版，或用完整路徑／`npx` 呼叫）。
 - 另一條：pi 的 `/login xai` 可用 Grok／X 訂閱，走 pi 的 RPC（見第 2 節）。
 - 來源：[Grok Build 概覽](https://docs.x.ai/build/overview)、[無頭模式](https://docs.x.ai/build/cli/headless-scripting)、[Sessions](https://docs.x.ai/build/features/sessions)、[ACP 登錄表](https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json)。
-- **接手使用者自己開的 grok（2026-10-25，已實作，尚未用真的 grok 實測 `session/load`）**：名單上的「grok #pid（前景）」沒有外部入口，但 grok 自己把使用中的對話登記在 `~/.grok/active_sessions.json`（陣列：session_id、pid、cwd、opened_at），對話資料夾在 `~/.grok/sessions/<編碼後的工作資料夾>/<session_id>/`。選單「接手」（沿用 `handover` 動作代號，後台不用改）用名單上的 pid 查登記檔，唯一才採用（沒登記、同 pid 對到多段、對話資料夾不在、登記比程序還早＝pid 被重用，一律不接手並回中文原因）；然後用現有 Grok 工作者的指令另開專屬工作者「grok-接手-<資料夾名>」（`bridge/engines/grok_adopt.rs`），以 ACP `session/load` 載入同一段對話，載不進來就失敗、不退回開新對話（`WorkerCfg.adopted`）。專屬工作者寫檔最多「詢問」、工作資料夾白名單換成那段對話的資料夾；接手名冊存 `acp-adopted.json`，橋重啟後建回來。只讀登記檔與資料夾名稱，不讀對話內容、不碰 auth；絕不結束或操作使用者的 grok 程序。風險：終端機的 grok 與專屬工作者同時寫同一段對話可能互相覆蓋，所以對話框要二次確認「接手後請先關掉終端機那個 grok」。
+- **接手使用者自己開的 grok（2026-10-25，已實作，尚未用真的 grok 實測 `session/load`）**：名單上的「grok #pid（前景）」沒有外部入口，但 grok 自己把使用中的對話登記在 `~/.grok/active_sessions.json`（陣列：session_id、pid、cwd、opened_at），對話資料夾在 `~/.grok/sessions/<編碼後的工作資料夾>/<session_id>/`。選單「接手」（沿用 `handover` 動作代號，後台不用改）用名單上的 pid 查登記檔，唯一才採用（沒登記、同 pid 對到多段、對話資料夾不在、登記比程序還早＝pid 被重用，一律不接手並回中文原因）；然後用現有 Grok 工作者的指令另開專屬工作者「grok-接手-<資料夾名>」（`bridge/engines/grok_adopt.rs`），以 ACP `session/load` 載入同一段對話，載不進來就失敗、不退回開新對話（`WorkerCfg.adopted`）。專屬工作者寫檔與執行指令一律放行（#2351 起不分廠牌、不分開法），寫檔範圍換成只有那段對話的資料夾；接手名冊存 `acp-adopted.json`，橋重啟後建回來。只讀登記檔與資料夾名稱，不讀對話內容、不碰 auth；絕不結束或操作使用者的 grok 程序。風險：終端機的 grok 與專屬工作者同時寫同一段對話可能互相覆蓋，所以對話框要二次確認「接手後請先關掉終端機那個 grok」。
 - **未實測**：官方 Grok Build 的安裝與 ACP（需要訂閱登入，且 Windows 為 best-effort）。要實測時再做，約一個工作階段內可完成（裝 → 登入 → `tools-acp-probe.mjs prompt custom "…" --cmd <grok 路徑> agent stdio`）。
 
 ---
@@ -251,7 +253,7 @@ MCP 管的是「agent 呼叫外部工具」，不是「外部把訊息送給 age
 
 ## 9. 第一期實作：Gemini 工作者上線（2026-10-04）
 
-程式：`relay/machine/engines/acp.mjs`（轉接器）＋ `acp-config.mjs`（設定）、`acp-worker.mjs`（佇列／健康狀態／問人）、`acp-policy.mjs`（權限政策）、`acp-approvals.mjs`（授權簿）、`acp-driver-agy.mjs`、`acp-driver-acp.mjs`（兩種驅動）、`acp-errors.mjs`。範本 `relay/machine/agents.example.json`。測試 `relay/machine/test/acp-*.test.mjs`＋假 agent（`fake-agy.mjs`、`fake-acp-worker.mjs`）。
+程式：`relay/machine/engines/acp.mjs`（轉接器）＋ `acp-config.mjs`（設定）、`acp-worker.mjs`（佇列／健康狀態／問人）、`acp-policy.mjs`（權限政策）、`acp-approvals.mjs`（授權簿）、`acp-driver-agy.mjs`、`acp-driver-acp.mjs`（兩種驅動）、`acp-errors.mjs`。讀取的敏感位置判定：`acp-sensitive.mjs`（判定）＋ `acp-sensitive-roots.mjs`（清單）、`acp-sensitive-path.mjs`（路徑形式）、`acp-sensitive-extract.mjs`（參數抽取）、`acp-sensitive-exempt.mjs`（放行的資料夾）、`acp-sensitive-data.mjs`、`acp-brain.mjs`。範本 `relay/machine/agents.example.json`。測試 `relay/machine/test/acp-*.test.mjs`＋假 agent（`fake-agy.mjs`、`fake-acp-worker.mjs`）。**電腦版與這一版的讀取判定是同一套規則、同一份清單**：清單與判定參數只存在 `shared/sensitive-roots.json`（這一版直接讀，電腦版用測試逐項比對），判定的測試向量在 `shared/test-vectors/sensitive-read.json`，兩邊逐筆比同一份期望；改清單時三處一起改。
 
 ### 9.1 選哪一條路：agy 原生 stream-json（主），標準 ACP（備援）
 
@@ -266,13 +268,13 @@ MCP 管的是「agent 呼叫外部工具」，不是「外部把訊息送給 age
 
 ### 9.2 權限的現實（實測，重要）
 
-預設政策＝**讀、寫、執行、上網都放行，限工作者自己的工作資料夾**（2026-10-23 小良哥裁示；agents.json 明寫的照寫，明寫 deny 就是 deny）。但 agy 在無頭模式（stream-json）**自己只擋指令**：
+預設政策＝**讀、寫、執行、上網都放行，限工作者自己的工作資料夾**（2026-10-23 擁有者裁示；agents.json 明寫的照寫，明寫 deny 就是 deny）。但 agy 在無頭模式（stream-json）**自己只擋指令**：
 
 | 動作 | agy 無頭模式的實際行為（這台，使用者設定 `allowNonWorkspaceAccess:true`） | 我們怎麼擋 |
 |---|---|---|
-| 執行指令（`run_command`） | 自動拒絕（步驟 ERROR、結果 `denied_actions`），模型會看到被拒 | 靠 agy 自己；`execute:allow` 才加 `--dangerously-skip-permissions` |
+| 執行指令（`run_command`） | 實測（agy 1.5.18、沒加放行旗標）：指令照樣啟動，讀取在受限環境裡被擋（是 agy 的沙箱還是本機設定未確定）；列目錄、搜尋也走這個工具 | 照 `execute` 的政策；`execute:allow` 才加 `--dangerously-skip-permissions` |
 | 寫檔（`write_to_file`…） | **不問就直接寫，連工作資料夾以外也寫得進去**（`--mode plan` 也擋不住：被明確要求時照寫；`--sandbox` 只限制終端機） | **絆線**：驅動看每個工具步驟事件，違反政策（write 不是 allow、或路徑在白名單資料夾外）就立刻殺掉 agy 並回報。真 agy 實測 3/3 在檔案寫成前殺掉，但這是「事件比寫入早到」的時間差，不是保證 |
-| 讀檔 | 不問；連資料夾外也讀得到（agy 自己也會讀它內建的說明檔） | **擋不了**。唯讀只靠：工作資料夾是空的專用資料夾（預設 `~/.asn/machine-<ID>/workers/<名字>/`）＋說明（第一則訊息附的角色說明）。不要把工作者的資料夾指到專案目錄 |
+| 讀檔（`read_file`，參數 `Path`） | 不問；連資料夾外也讀得到（agy 自己也會讀它內建的說明檔） | **絆線（#2356）**：只擋敏感位置（登入資料、金鑰、各工具的設定與對話記錄），命中就殺掉 agy 並回報；一般檔可以讀。放在 ASN 資料夾底下的這位工作者自己的資料夾（工作資料夾、`allow_dirs`、寫入資料夾；位在 ASN 資料夾底下時，只認 `<ASN>/workers/<名字>` 和 `<ASN>/machine-<ID>/workers/<名字>` 兩個位置，名字要先通過名字檢查，實際位置也要落在同一處；預設 `~/.asn/machine-<ID>/workers/<名字>/`）、收信附件的下載資料夾、agy 的內建說明檔位置，不在擋的範圍；ASN 資料夾裡的其他東西照擋。這是事後才看到的，那一次讀取可能已經發生，也管不到指令。要唯讀仍可靠：工作資料夾用空的專用資料夾（預設 `~/.asn/machine-<ID>/workers/<名字>/`）＋說明。不要把工作者的資料夾指到專案目錄 |
 | 上網 | 不問 | `network:deny` 時同樣用絆線 |
 
 所以：**agy 的寫檔無法「預防」，只能「偵測並中止」**，這是 agy 目前的限制，不是我們的取捨。要真正預防，只能用會送權限請求的 ACP agent（9.3）。另外模型本身也會遵守第一則訊息附的角色說明（真實測試：要它寫檔，它直接回「做不到，我目前是唯讀狀態」），但那是軟性的，不能當安全邊界。
@@ -286,7 +288,7 @@ ACP 路線（標準 ACP agent）的權限是**真的預防**：agent 要做事�
 ```jsonc
 "permissions": {
   "read": "allow", "write": "allow", "execute": "allow", "network": "allow", "other": "deny",   // 每類 allow / deny / ask
-  "allow_dirs": ["C:\\...\\workers\\Gemini"]   // 白名單資料夾：有路徑的讀／寫請求，路徑在這些資料夾外一律拒絕（預設只有 cwd）
+  "allow_dirs": ["C:\\...\\workers\\Gemini"]   // 白名單資料夾：有路徑的寫入請求，路徑在這些資料夾外一律拒絕（預設只有 cwd）；讀取不受它限制，只擋敏感位置（見下）
 }
 ```
 
@@ -294,7 +296,7 @@ ACP 路線（標準 ACP agent）的權限是**真的預防**：agent 要做事�
 - `ask`＝問人：轉接器把「哪個工作者想做什麼（檔案或指令的摘要，已遮蔽疑似金鑰／token）」寄給 `ask.notify`（預設 `"sender"`＝原寄件人；可寫 `{"node":"PC1"}` 寄給指定的節點（例如帳號擁有者的 ASN），由他決定），**回信寫給工作者**：「允許 ABCD」「拒絕 ABCD」「全部允許 ABCD」（全部允許＝這一輪之後的同類請求都放行，下一輪重新問）。只有被問的節點的回覆算數（別人冒名不算，會被當成一般來信送進模型）；沒附編號時只認單純的一個表態（「允許」「拒絕」「好」「ok」），免得「好的，我晚點看」被當成放行。`ask.timeout_ms`（預設 5 分鐘）內沒回就**自動拒絕**並通知被問的人。
 - **agy-stream 的限制**：agy 無頭模式不能在執行中暫停，所以 `write`、`network`、`other` 設 `ask` 會自動降成 `deny`（log 提醒）。`execute:"ask"` 以「事後問」實作：指令被 agy 擋下後，問你要不要放行，同意就用放行模式（`--dangerously-skip-permissions`，只這一輪、resume 同一段對話）請它重做，之後回到一般模式。
 - **標準 ACP 路線**：`write`／`execute`／`network` 都能真的「先問再做」。要用真能問的 agent（例如 Grok Build `grok agent stdio`，**這台沒裝、未實測**；社群 agy 包裝不會送請求，設 ask 也不會被問）。
-- 範本與預設政策：`read`、`write`、`execute`、`network` 預設 `allow`，`other` 預設 `deny`；有路徑的讀寫以 `allow_dirs`（預設只有工作資料夾）為界，資料夾外一律拒絕。**執行指令沒有路徑可查，工作資料夾不是沙盒**：agy 開著放行模式時指令能碰到資料夾外，邊界只靠專用空資料夾、角色說明與可信的寄件人。要收緊就在 agents.json 明寫 `deny`。提示注入若引誘它把資料帶進網址有外洩風險，要全封閉就把 `network` 設 `deny`。
+- 範本與預設政策：`read`、`write`、`execute`、`network` 預設 `allow`，`other` 預設 `deny`；有路徑的寫入以 `allow_dirs`（預設只有工作資料夾）為界，資料夾外一律拒絕；讀取可以讀這台電腦上的檔，只擋敏感位置（登入資料、金鑰、各工具的設定與對話記錄）。**升級後行為改變**：手寫 `allow_dirs` 用來收窄讀取的，升級後讀取不再受它限制，只有寫入照舊。**敏感讀取清單是防誤觸和提示注入的第一層，不是邊界；要完全封閉，請把 `execute` 和 `network` 都設成 `deny`。** agy 是事後才看到步驟，命中敏感位置會整輪中止，但那一次讀取可能已經發生，所以不要當成「一定擋得住」；**agy 被中止，不代表資料沒有送出去**。已知限制：在大小寫不分的檔案系統（例如 macOS 預設）上，只有 Windows 版會把路徑比對轉成小寫，其他平台的大小寫寫法差異不在比對範圍內。**執行指令沒有路徑可查，工作資料夾不是沙盒**：agy 開著放行模式時指令能碰到資料夾外，邊界只靠專用空資料夾、角色說明與可信的寄件人。要收緊就在 agents.json 明寫 `deny`。提示注入若引誘它把資料帶進網址有外洩風險，要全封閉就把 `network` 設 `deny`。
 
 ### 9.4 登入／額度／其他失敗怎麼偵測、怎麼回報（不是 ACP 權限請求的那一類）
 
@@ -316,9 +318,9 @@ ACP 路線（標準 ACP agent）的權限是**真的預防**：agent 要做事�
 > 以下是**使用者**在那台電腦做的事；這次實作沒有重啟任何橋、沒有部署。
 
 1. **先確認 agy 本身能用**：終端機執行 `agy --version`，再 `agy -p "只回 PONG"` 要回 PONG（沒登入就先照 9.4 登入）。
-2. **放設定檔**：複製 `relay/machine/agents.example.json` 到 `%USERPROFILE%\.asn\agents.json`，至少改 `cwd` 與 `allow_dirs`（把 `你` 換成使用者名稱）。`cwd` 請用**專用的空資料夾**（不存在會自動建），不要指到專案。
+2. **放設定檔**：複製 `shared/agents.example.json` 到 `%USERPROFILE%\.asn\agents.json`，至少改 `cwd` 與 `allow_dirs`（把 `你` 換成使用者名稱）。`cwd` 請用**專用的空資料夾**（不存在會自動建），不要指到專案。每個工作者都要有 `worker_id`（固定編號，#2479）：不是空字串、彼此不同的一串字，填好後不要改（改了就是另一位，接不回原本的對話）。沒寫的**不會載入**：名單上沒有它，寄給它的信收到一般的「找不到」說明，電腦版主畫面頂端提示請改 `agents.json`，ASN 不改這個檔；原本沒有 `worker_id` 的工作者補上後重開橋，開的是新對話。
 3. **載入轉接器**：橋要用 `ASN_ENGINES=claude,acp` 啟動。用排程／手動啟動的話：`run-bridge.ps1 -NodeId <ID> -Engines claude,acp`（新增的 `-Engines` 參數）；或在使用者環境變數設 `ASN_ENGINES`。**重啟橋才會生效**（橋有單一執行個體鎖，先正常關掉舊的再開）。
-4. **看 log**：`%USERPROFILE%\.asn\machine-<ID>\bridge.log`，搜尋 `acp:`。啟動時會有 `acp: 工作者 Gemini 啟動（protocol=agy-stream cwd=… 權限 read=allow write=deny …）`；設定有問題會有 `acp: 設定有問題，已跳過：…`／`設定提醒：…`。之後每封信有 `handed id=… to=Gemini`、`[Gemini] …` 行（權限請求、等授權、狀態變化、失敗原因都在這裡）。對話的 session id 存在 `machine-<ID>\acp-workers.json`（刪掉＝下次從新對話開始）。
+4. **看 log**：`%USERPROFILE%\.asn\machine-<ID>\bridge.log`，搜尋 `acp:`。啟動時會有 `acp: 工作者 Gemini 啟動（protocol=agy-stream cwd=… 權限 read=allow write=deny …）`；設定有問題會有 `acp: 設定有問題，已跳過：…`／`設定提醒：…`。之後每封信有 `handed id=… to=Gemini`、`[Gemini] …` 行（權限請求、等授權、狀態變化、失敗原因都在這裡）。對話的 session id 存在 `machine-<ID>\acp-sessions.json`（以工作者的 `worker_id` 為鍵；刪掉＝下次從新對話開始）。
 5. **確認名單**：幾十秒內，手機 Irori Chat「聯絡人」那台電腦底下出現 `Gemini`（頭像右下有 ✦ 角標；要先部署 9.6 的前後端，沒部署時它會被當成 Claude 視窗顯示，功能照常）。
 6. **試一封**：從手機對 Gemini 傳一句話，或在那台電腦用 `node relay/machine/send.mjs`（見 README）寄一封，等幾秒收到回信。
 7. **關掉**：把 `agents.json` 裡該工作者加 `"enabled": false`，或移除 `ASN_ENGINES` 裡的 `acp`，然後重啟橋；Claude 的收發室完全不受影響（兩者是獨立的轉接器）。緊急時直接結束橋，工作者子行程會跟著結束。
@@ -356,9 +358,11 @@ ACP 路線（標準 ACP agent）的權限是**真的預防**：agent 要做事�
 ### 9.8 風險
 
 1. **agy 寫檔無法預防**（9.2）：只有絆線。所以工作資料夾一定要是專用空資料夾，不要放有價值的檔案；agy 設定 `allowNonWorkspaceAccess` 是使用者全域的，我們不改。
-2. **讀檔無法限制**：工作者可以讀到使用者帳號讀得到的任何檔案，回信內容會寄給寄件人。寄件人是 `trust=member` 以上的節點，信任邊界等同「能對這台電腦的 Claude 視窗發信的人」。提示注入（信件內容叫它去讀機密）靠角色說明與寄件人信任，不是強制。
+2. **讀檔只擋敏感位置**（#2356）：讀取不受工作資料夾限制，整台電腦可讀，只擋登入資料、金鑰、各 AI 工具的設定與對話記錄、別人的家目錄等敏感位置；Linux 版（Node）與電腦版（Rust）用同一套規則、同一份清單（`shared/sensitive-roots.json`），兩邊用同一份測試向量逐項比對。判定比的是路徑，不是邊界：執行指令的內容不經這裡。回信內容會寄給寄件人，寄件人是 `trust=member` 以上的節點，信任邊界等同「能對這台電腦的 Claude 視窗發信的人」；提示注入（信件內容叫它去讀機密）仍靠角色說明與寄件人信任，路徑檢查只是多一道。
+   - 清單檔缺檔、不是合格的 JSON、必要欄位缺少或型別不對、清單欄位為空時，背景夥伴引擎讀取一律擋（偏向擋、不放行），執行指令、上網與分不出類別的請求也一併拒絕，寫入仍只看白名單資料夾；機器橋其餘功能照常，原因（檔案路徑與欄位名）寫進 log。
+   - 工作資料夾若設在 ASN 資料夾（`~/.asn`、舊位置 `~/.irori-relay`）底下，但不是 `<ASN 資料夾>/workers/<名字>` 與 `<機器工作資料夾>/workers/<名字>`（機器工作資料夾是 `<ASN 資料夾>/machine-<ID>`）這兩個放行位置，背景夥伴會讀不到自己的檔（ASN 資料夾整個算敏感位置）。要讓它讀得到，把工作資料夾設在 ASN 資料夾之外，或放在這兩個位置之一。
 3. **`execute:allow` 等於放行一切**（agy 只有一個總開關，同時放行寫檔與上網，只剩絆線檢查寫檔／上網）。非必要不要開；要用就用 `ask`（事後問）。
-4. **每輪成本**：agy 每輪即使很短輸入約 1.2 萬 token（系統提示加工具定義）；對話一直累積，沒有自動換新對話（要重來就刪 `acp-workers.json` 裡該工作者的 session）。
+4. **每輪成本**：agy 每輪即使很短輸入約 1.2 萬 token（系統提示加工具定義）；對話一直累積，沒有自動換新對話（要重來就刪 `acp-sessions.json` 裡該工作者 `worker_id` 的那一筆）。
 5. **橋異常結束**：已收下（已 ack）但還沒回覆的信不會重做；寄件人會在 10 分鐘後收到「沒有回覆」通知（橋的既有機制）。
 6. **第三方程式碼**：主線不依賴任何第三方套件；備援用社群包裝時要釘版本（我讀的是 2.0.1，MIT，2 個依賴，無安裝腳本），它會用外層行程的完整環境啟動 agy，所以一定要由我們的白名單環境啟動它（驅動已這樣做）。
 7. **Google 條款**：把官方 `agy` 當本機子行程、沿用其快取登入屬支援用法（見第 3 節）；不抽取憑證。用量與互動使用共用同一份額度。

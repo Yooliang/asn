@@ -30,7 +30,7 @@ const sample: Record<string, unknown> = {
   group_invite_preview: { code: "abcdefghijklmnopqrstuvwx" }, group_invite_accept: { code: "abcdefghijklmnopqrstuvwx" },
   group_upgrade: { agent: "財務", extra: ["H~同名"] }, group_leave: { room: "g1" }, group_ai_add: { room: "g1", keys: ["H~a"] },
   group_ai_remove: { room: "g1", key: "H~a" }, group_allow_others: { room: "g1", key: "H~a", allow: false },
-  group_confirm_decide: { room: "g1", id: ID, approve: true }, group_confirm_list: { room: "g1" },
+  group_confirm_decide: { room: "g1", id: ID, approve: true }, group_confirm_list: { room: "g1" }, group_rename: { room: "g1", name: "新名字" },
 };
 
 Deno.test("沒有本人簽章：每個人的動作都 401，而且完全不碰資料庫（AI 只有節點金鑰）", async () => {
@@ -101,6 +101,9 @@ Deno.test("輸入檢查：壞資料在打資料庫之前就 400", async () => {
     ["group_upgrade", { agent: "財務", extra: [] }], ["group_upgrade", { agent: "財務" }],
     ["group_leave", { room: "有 空白" }], ["group_ai_add", { room: "g1", keys: [] }], ["group_ai_add", { room: "g1", keys: ["~u:x"] }],
     ["group_allow_others", { room: "g1", key: "H~a", allow: "no" }], ["group_confirm_decide", { room: "g1", id: ID, approve: "yes" }],
+    ["group_rename", { room: "g1", name: "  " }], ["group_rename", { room: "g1", name: "x".repeat(61) }], ["group_rename", { room: "g1", name: "a\nb" }],
+    ["group_rename", { name: "沒給群組" }], ["group_rename", { room: "g1", name: "一 二" }],
+    ["group_create", { name: "一\n二" }], ["group_create", { name: "一 二" }], ["group_upgrade", { agent: "財務", extra: ["H~a"], name: "一\n二" }],
   ];
   for (const [action, body] of bad) {
     const t = mk();
@@ -113,10 +116,27 @@ Deno.test("輸入檢查：壞資料在打資料庫之前就 400", async () => {
   assertEquals(validWindowKey("a~b~c"), false);
 });
 
+Deno.test("#2988 名稱長度照字數算：60 個表情收、61 個退（建立、升級、改名一致）", async () => {
+  const bodies = (name: string): [string, unknown][] => [
+    ["group_create", { name }], ["group_upgrade", { agent: "財務", extra: ["H~a"], name }], ["group_rename", { room: "g1", name }],
+  ];
+  for (const [action, body] of bodies("🎉".repeat(60))) {
+    const t = mk();
+    const r = await handleGroupAction(t.deps, me, action, body);
+    assertEquals(r.status, 200, action + JSON.stringify(r.body));
+    assertEquals(t.calls.length, 1, action);
+  }
+  for (const [action, body] of bodies("🎉".repeat(61))) {
+    const t = mk();
+    assertEquals((await handleGroupAction(t.deps, me, action, body)).status, 400, action);
+    assertEquals(t.calls.length, 0, action);
+  }
+});
+
 Deno.test("錯誤碼對應狀態與中文；門鈴敲完且不外露在回應裡", async () => {
   const cases: [string, number][] = [
     ["forbidden", 403], ["not_member", 403], ["invalid_invite", 404], ["invite_used", 410], ["invite_expired", 410], ["invite_revoked", 410],
-    ["rate_limited", 429], ["room_limit", 409], ["host_must_transfer", 409], ["already_decided", 409], ["expired", 410],
+    ["rate_limited", 429], ["room_limit", 409], ["host_must_transfer", 409], ["already_decided", 409], ["expired", 410], ["not_host", 403],
   ];
   for (const [code, status] of cases) {
     const t = mk({ reply: { error: code } });
@@ -161,14 +181,14 @@ Deno.test("shouldRespond：開頭紀錄、系統訊息、超過額度的點名�
 
 Deno.test("parseMentions：同名的 AI 只認完整標示或成員鍵；不同名照舊", () => {
   const members = [
-    { key: "H~同名", name: "同名", label: "同名（小良）" },
+    { key: "H~同名", name: "同名", label: "同名（擁有者）" },
     { key: "x:abc", name: "同名", label: "同名（財務員）" },
-    { key: "H~財務", name: "財務", label: "財務（小良）" },
+    { key: "H~財務", name: "財務", label: "財務（擁有者）" },
     { key: "x:def", name: "財務員", label: "財務員" },
   ];
   assertEquals(parseMentions("@同名 你好", members), [], "只打夥伴名有歧義，不點任何人");
   assertEquals(parseMentions("@同名（財務員） 你好", members), ["x:abc"]);
-  assertEquals(parseMentions("@同名（小良） 請看 @財務 與 @財務員", members), ["H~同名", "H~財務", "x:def"]);
+  assertEquals(parseMentions("@同名（擁有者） 請看 @財務 與 @財務員", members), ["H~同名", "H~財務", "x:def"]);
   assertEquals(parseMentions("@x:abc 在嗎", members), ["x:abc"]);
 });
 
@@ -218,4 +238,23 @@ Deno.test("signedRpc：回覆版發言（asn_relay_room_post_reply）同樣帶�
   const f = signedRpc((fn, args) => { seen.push({ fn, args }); return Promise.resolve({ data: null, error: null }); }, U);
   await f("asn_relay_room_post_reply", { p_node: "H" });
   assertEquals([seen[0].fn, seen[0].args.p_signed_user], ["asn_relay_room_post_reply", U]);
+});
+
+Deno.test("#3073 bad_member：資料庫說的是哪一位要帶出去（scope＝成員鍵、說明寫名字不寫節點），不敲門鈴", async () => {
+  for (const action of ["group_create", "group_ai_add", "group_upgrade"]) {
+    const t = mk({ reply: { error: "bad_member", member: "k3j9x2~審稿 助理" } });
+    const r = await handleGroupAction(t.deps, me, action, sample[action]);
+    assertEquals(r, {
+      status: 400,
+      body: { error: "bad_member", scope: "k3j9x2~審稿 助理", detail: "「審稿 助理」不在你的名單裡，帶不進來" },
+    }, action);
+    assertEquals(t.rung, []);
+  }
+  // 沒帶或帶了不像成員鍵的東西：只回代碼與一般說明，不把原值送出去
+  for (const member of [undefined, 5, "沒有波浪", "a~b\n換行"]) {
+    const t = mk({ reply: { error: "bad_member", member } });
+    const r = await handleGroupAction(t.deps, me, "group_ai_add", sample.group_ai_add);
+    assertEquals(r.body, { error: "bad_member", detail: "這位夥伴不在你的名單裡，帶不進來" });
+  }
+  assert(!groupErrorText("bad_member").includes("上線"), "離線夥伴也能帶");
 });

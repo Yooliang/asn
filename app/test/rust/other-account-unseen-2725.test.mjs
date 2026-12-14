@@ -1,0 +1,19 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../src-tauri/src')
+const code = rel => fs.readFileSync(path.join(SRC, rel), 'utf8').split(/\r?\n/).filter(l => !l.trim().startsWith('//')).join('\n')
+
+test('換帳號畫面認不得時：背景監看寫最後幾行進 ui.log、走既有的通知（不新增種類），同一段只寫一次', () => {
+  const watch = code('launch/term/watch.rs')
+  const at = watch.indexOf('other_account_unseen(text)')
+  assert.ok(at > 0, '監看要呼叫 other_account_unseen')
+  const block = watch.slice(at, at + 1400)
+  assert.match(block, /account_unseen\.insert\(id\.clone\(\)\)/, '同一段停留只寫一次')
+  assert.match(block, /note\(now, &format!\("  \{l\}"\)\)/, '最後幾行逐行寫進 ui.log')
+  assert.match(block, /auto::push_notice\(auto::Notice \{[^}]*continued: false/, '走既有的換帳號停在選單通知')
+  assert.match(block, /account_unseen\.remove\(&id\)/, '畫面不見了就重置')
+})

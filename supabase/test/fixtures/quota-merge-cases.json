@@ -1,0 +1,79 @@
+{
+ "doc": [
+  "後台新規則（#1883）：同使用者、同廠牌、同帳號，每個窗各取讀取時間（read_at）最新的那筆。",
+  "進來的 read_at 比存著的早＝不收（older_read）；相等或較晚＝收。不看重置時間，也不看是哪一台送的。",
+  "秒數 offset_s 是相對於 now 的讀取時間（負數＝過去）。old 為 null 代表還沒有存過這一窗。"
+ ],
+ "reasons": {
+  "older_read": "進來的讀取時間比存著的早，不蓋"
+ },
+ "cases": [
+  {
+   "id": "n1",
+   "old": null,
+   "new": {
+    "left_pct": 40,
+    "offset_s": -60
+   },
+   "accept": true,
+   "reason": null,
+   "note": "第一次收"
+  },
+  {
+   "id": "n2",
+   "old": {
+    "left_pct": 50,
+    "offset_s": -600
+   },
+   "new": {
+    "left_pct": 40,
+    "offset_s": -60
+   },
+   "accept": true,
+   "reason": null,
+   "note": "較新的蓋"
+  },
+  {
+   "id": "n3",
+   "old": {
+    "left_pct": 50,
+    "offset_s": -60
+   },
+   "new": {
+    "left_pct": 90,
+    "offset_s": -600
+   },
+   "accept": false,
+   "reason": "older_read",
+   "note": "較舊的不蓋"
+  },
+  {
+   "id": "n4",
+   "old": {
+    "left_pct": 50,
+    "offset_s": -300
+   },
+   "new": {
+    "left_pct": 70,
+    "offset_s": -300
+   },
+   "accept": true,
+   "reason": null,
+   "note": "同一秒以進來的為準（同期回升也收）"
+  },
+  {
+   "id": "n5",
+   "old": {
+    "left_pct": 0,
+    "offset_s": -300
+   },
+   "new": {
+    "left_pct": 100,
+    "offset_s": -299
+   },
+   "accept": true,
+   "reason": null,
+   "note": "用完後重置，剩餘大幅回升照收"
+  }
+ ]
+}

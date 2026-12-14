@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
-  ATTACH_KINDS, type AttachDeps, bindAttachments, checkAttachInit, checkThumb, cleanName, handleAttachAction, parseAttachmentIds,
+  AI_QUOTA_BYTES, AI_QUOTA_COUNT, ATTACH_KINDS, type AttachDeps, bindAttachments, checkAttachInit, checkThumb, cleanName, handleAttachAction, parseAttachmentIds,
   prepareAttachments, reconcileAttachments, sendReply, QUOTA_BYTES, QUOTA_COUNT, sweepExpired, type StorageDeps, THUMB_MAX_CHARS, withAttachments, withRoomAttachments,
 } from "./attachments.ts";
 
@@ -257,9 +257,9 @@ Deno.test("relay/index.ts：附件動作在節點驗證之後；send 寄出前�
   const at = (s: string, from = 0) => src.indexOf(s, from);
   assert(at("ATTACH_ACTIONS.has(action)") > at("asn_relay_auth"), "附件動作要在金鑰驗證之後");
   const send = src.slice(at('action === "send"'), at("// 遠端開視窗"));
-  assert(send.includes("prepareAttachments") && send.includes("reconcileAttachments") && send.includes("ring(t)"));
+  assert(send.includes("prepareAttachments") && send.includes("reconcileAttachments") && send.includes("ring(t, MAIL_BELL)"));
   assert(send.indexOf("prepareAttachments") < send.indexOf("sendWithClientId("), "先驗附件再寄信");
-  assert(send.indexOf("const missing = await reconcileAttachments") < send.indexOf("ring(t)"), "先綁再敲門鈴");
+  assert(send.indexOf("const missing = await reconcileAttachments") < send.indexOf("ring(t, MAIL_BELL)"), "先綁再敲門鈴");
   assert(send.includes("me.id"), "綁定與驗證的節點是金鑰所屬節點");
   // #1205：lookup 命中、idem 回 duplicate、第一次寄，三條路都要補綁＋核對
   assertEquals((send.match(/reconcileAttachments[(]/g) ?? []).length, 3, "三條路都走補綁＋核對");
@@ -365,4 +365,81 @@ Deno.test("reconcileAttachments：核對函式不存在或失敗或回怪東西�
 Deno.test("sendReply：齊全只有 {id}（舊客戶端看到的形狀不變）；有缺才多 attachments_missing，仍是 200", () => {
   assertEquals(sendReply("m1", []), { status: 200, body: { id: "m1" } });
   assertEquals(sendReply("m1", [U(2)]), { status: 200, body: { id: "m1", attachments_missing: [U(2)] } });
+});
+
+Deno.test("額度常數：張數上限 50000、容量上限 500 MB", () => {
+  assertEquals(QUOTA_COUNT, 50000);
+  assertEquals(QUOTA_BYTES, 500 * 1024 * 1024);
+});
+
+// ---- #1723 額度依寄件人分開算 ----
+const INIT_BODY = { kind: "image", mime: "image/webp", name: "a.webp", bytes: 5 };
+const INIT_OK = { id: U(7), path: "t/H/x.webp", expires_at: "2026-11-19T00:00:00Z" };
+const initCalls = (calls: Call[]) => calls.filter((c) => c.fn === "asn_relay_attach_init");
+
+Deno.test("attach_init：有本人憑證才帶 p_signed_user；沒憑證、AI 上限為 null 時只傳原本 11 個參數", async () => {
+  const a = fakeDeps({ rpc: () => INIT_OK });
+  await handleAttachAction(a.deps, { id: "H" }, "attach_init", INIT_BODY, U(9));
+  assertEquals(initCalls(a.calls)[0].args.p_signed_user, U(9));
+  const b = fakeDeps({ rpc: () => INIT_OK });
+  b.deps.aiQuota = { bytes: null, count: null };
+  await handleAttachAction(b.deps, { id: "H" }, "attach_init", INIT_BODY);
+  const keys = Object.keys(initCalls(b.calls)[0].args).sort();
+  assertEquals(keys.length, 11);
+  assert(!keys.includes("p_signed_user") && !keys.includes("p_ai_quota_bytes") && !keys.includes("p_ai_quota_count"));
+});
+
+Deno.test("attach_init：身分只取自憑證標頭，body 裡偽造的身分欄位一律忽略", async () => {
+  const f = fakeDeps({ rpc: () => INIT_OK });
+  await handleAttachAction(f.deps, { id: "H" }, "attach_init", { ...INIT_BODY, p_signed_user: U(1), signed_user: U(1), sender_kind: "owner", p_ai_quota_bytes: 10_000_000_000 });
+  const args = initCalls(f.calls)[0].args;
+  assert(!("p_signed_user" in args) && !("sender_kind" in args), JSON.stringify(Object.keys(args)));
+  assertEquals(args.p_ai_quota_bytes, AI_QUOTA_BYTES); // body 的 10_000_000_000 不得蓋過 Edge 常數
+});
+
+Deno.test("attach_init：預設就帶 AI 上限 p_ai_quota_*＝300 MB／50000 個（階段二已啟用）", async () => {
+  assertEquals([AI_QUOTA_BYTES, AI_QUOTA_COUNT], [314572800, 50000]);
+  const f = fakeDeps({ rpc: () => INIT_OK });
+  await handleAttachAction(f.deps, { id: "H" }, "attach_init", INIT_BODY, null);
+  const args = initCalls(f.calls)[0].args;
+  assertEquals([args.p_ai_quota_bytes, args.p_ai_quota_count], [314572800, 50000]);
+});
+
+Deno.test("attach_init：後台還沒套用新版函式（PGRST202）→ 去掉新參數重試一次並成功；其他錯誤不重試", async () => {
+  let n = 0;
+  const f = fakeDeps({ rpc: () => (++n === 1 ? { __error: 1 } : INIT_OK) });
+  // fakeDeps 的錯誤是字串 "boom"，rpcMissing 認不得；這裡改用能被認出的錯誤
+  const calls: Call[] = [];
+  const deps: AttachDeps = {
+    storage: f.deps.storage,
+    rpc: (fn, args) => {
+      calls.push({ fn, args });
+      return Promise.resolve(calls.length === 1 ? { data: null, error: { code: "PGRST202", message: "Could not find the function" } } : { data: INIT_OK, error: null });
+    },
+  };
+  const r = await handleAttachAction(deps, { id: "H" }, "attach_init", INIT_BODY, U(9));
+  assertEquals(r.status, 200);
+  assertEquals(initCalls(calls).length, 2);
+  const ic = initCalls(calls);
+  assert("p_signed_user" in ic[0].args && !("p_signed_user" in ic[1].args));
+  // 沒有新參數時找不到函式不重試（直接回 500）
+  const c2: Call[] = [];
+  const d2: AttachDeps = { storage: f.deps.storage, aiQuota: { bytes: null, count: null }, rpc: (fn, args) => { c2.push({ fn, args }); return Promise.resolve({ data: null, error: { code: "PGRST202" } }); } };
+  assertEquals((await handleAttachAction(d2, { id: "H" }, "attach_init", INIT_BODY)).status, 500);
+  assertEquals(c2.length, 1);
+});
+
+Deno.test("attach_init：quota_exceeded 回應帶 scope（agent／device，沒給當 device）", async () => {
+  const q = async (data: unknown) => (await handleAttachAction(fakeDeps({ rpc: () => data }).deps, { id: "H" }, "attach_init", INIT_BODY)).body;
+  assertEquals((await q({ error: "quota_exceeded", scope: "agent", used_bytes: 1, used_count: 2 })).scope, "agent");
+  assertEquals((await q({ error: "quota_exceeded", scope: "device", used_bytes: 1, used_count: 2 })).scope, "device");
+  assertEquals((await q({ error: "quota_exceeded", used_bytes: 1, used_count: 2 })).scope, "device");
+});
+
+Deno.test("relay/index.ts：attach_init 只用憑證標頭驗出的使用者交給 handleAttachAction（不讀 body）", async () => {
+  const src = await read("../relay/index.ts");
+  const i = src.indexOf("ATTACH_ACTIONS.has(action)");
+  const blk = src.slice(i, src.indexOf("action === \"whoami\"", i));
+  assert(blk.includes("signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER))"));
+  assert(/handleAttachAction\(\{ rpc, storage \}, me, action, params, signedAttach\)/.test(blk));
 });

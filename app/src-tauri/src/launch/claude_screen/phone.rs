@@ -1,0 +1,276 @@
+//! 手機上顯示的選項與文字：固定代號、選項整理、完整選項、轉成手機文字。
+use super::*;
+
+/// 權限框傳到手機時給哪些選項（#853）。**只有這裡決定，** 要改就改這裡。
+/// 目前只給「只有這一次」和拒絕：其他選項（例如以後都允許）影響的不只這一次，留在電腦上決定。
+/// 內容不完整時本人看不到全部，只能拒絕。
+/// 選項框的單選題全部給；多選、一次多題看得到但不能按；內容不完整也不給。
+/// 權限框的按鈕字在手機上用中文（Claude 原文是英文的 Yes／No）；選項框的選項是夥伴自己寫的，照原文
+pub const PHONE_ALLOW_ONCE: &str = "只有這一次";
+
+pub const PHONE_DENY: &str = "拒絕";
+
+/// 外來訊息確認框的兩顆按鈕字。沒有「以後都放行」這類選項
+pub const PHONE_HELD_DENY: &str = "不放行";
+
+pub const PHONE_HELD_DELIVER: &str = "放行這一則";
+
+/// 額度用完選單裡不花錢的兩項給舊版手機的按鈕字（#1512）。新版照畫面原文給全部選項（見 `phone_options_full`）
+pub const PHONE_USAGE_STOP: &str = "停下來，等額度恢復";
+
+pub const PHONE_USAGE_WAIT: &str = "在這裡等，額度恢復後自動繼續";
+
+/// 信任資料夾、略過權限警告框裡一定有的開頭句：給本人看原文時從這裡開始
+const TRUST_HEAD: &str = "Accessing workspace:";
+const BYPASS_HEAD: &str = "WARNING: Claude Code running in Bypass Permissions mode";
+
+pub const LOGIN_ASKABLE: bool = true;
+
+pub const LOGIN_BUTTON: &str = "登入";
+
+pub const LOGIN_PHONE_TEXT: &str = "需要登入";
+
+pub const LOGIN_COMMAND: &str = "/login";
+
+const LOGIN_SUBSCRIPTION: &str = "Claude account with subscription";
+
+const LOGIN_BIND_MENU: &str = "login-menu";
+
+const LOGIN_BIND_COMMAND: &str = "login-command";
+
+pub fn login_needs_command(screen: &ClaudeScreen) -> bool {
+    screen.kind == ClaudeScreenKind::Login && screen.options.is_empty()
+}
+
+pub(super) fn login_choices(screen: &ClaudeScreen) -> Vec<ClaudeOption> {
+    if screen.kind != ClaudeScreenKind::Login {
+        return Vec::new();
+    }
+    let known = login_needs_command(screen) || screen.options.first().is_some_and(|o| o.n == 1 && o.label.starts_with(LOGIN_SUBSCRIPTION));
+    if known {
+        vec![ClaudeOption { n: 1, label: LOGIN_BUTTON.to_string() }]
+    } else {
+        Vec::new()
+    }
+}
+
+pub fn phone_options(screen: &ClaudeScreen, complete: bool) -> Vec<ClaudeOption> {
+    match screen.kind {
+        // 游標不在「不放行」上就只能看，不給按鈕：送鍵的算法只認游標在第一項
+        ClaudeScreenKind::HeldMessage if screen.cursor == 0 => vec![
+            ClaudeOption { n: 1, label: PHONE_HELD_DENY.to_string() },
+            ClaudeOption { n: 2, label: PHONE_HELD_DELIVER.to_string() },
+        ],
+        ClaudeScreenKind::Permission => screen
+            .options
+            .iter()
+            .filter_map(|o| {
+                let label = if Some(o.n) == screen.deny {
+                    PHONE_DENY
+                } else if complete && Some(o.n) == screen.allow_once {
+                    PHONE_ALLOW_ONCE
+                } else {
+                    return None;
+                };
+                Some(ClaudeOption { n: o.n, label: label.to_string() })
+            })
+            .collect(),
+        ClaudeScreenKind::Question if complete => screen.options.clone(),
+        ClaudeScreenKind::Login => login_choices(screen),
+        // 舊版手機沒有「按住」：認字給不花錢的兩顆，編號照畫面上的
+        ClaudeScreenKind::UsageMenu => screen
+            .options
+            .iter()
+            .filter_map(|o| usage_phone_label(&o.label).map(|label| ClaudeOption { n: o.n, label: label.to_string() }))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// 額度選單裡手機可以按的選項 → 按鈕字；其他回 None
+pub(super) fn usage_phone_label(label: &str) -> Option<&'static str> {
+    if label == USAGE_STOP {
+        Some(PHONE_USAGE_STOP)
+    } else if label.starts_with(USAGE_WAIT) {
+        Some(PHONE_USAGE_WAIT)
+    } else {
+        None
+    }
+}
+
+/// 選項的種類（#1445）：手機用來決定要不要按住一秒；舊手機看不到警告時，電腦端用它決定舊的選項只給拒絕。
+/// 只有權限框才判斷，而且選項是從底部的選項區依位置解析出來的（`menu_at_bottom`），本文裡像選項的行不算。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OptionKind {
+    /// 只放行這一次：編號 1、字就是 Claude 固定的「Yes」
+    AllowOnce,
+    /// 其他以「Yes」開頭的（以後都允許、改成自動模式等）：影響不只這一次
+    AllowAlways,
+    /// 拒絕：權限框判斷出來的那一項
+    Deny,
+    /// 認不出的
+    Other,
+}
+
+pub fn option_kind_code(k: OptionKind) -> &'static str {
+    match k {
+        OptionKind::AllowOnce => "allow_once",
+        OptionKind::AllowAlways => "allow_always",
+        OptionKind::Deny => "deny",
+        OptionKind::Other => "other",
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FullOption {
+    /// 畫面上的數字鍵（和 `phone_options` 同一套編號）
+    pub n: u32,
+    pub label: String,
+    pub kind: OptionKind,
+}
+
+/// 選項的字上限（和後台相同）
+pub(super) const FULL_LABEL_MAX: usize = 200;
+
+/// 照畫面原文的完整選項：權限框（#1445），以及信任資料夾、略過權限警告、換帳號、額度選單（#2439）。
+/// 其他框回空的（手機照舊用 `phone_options`）
+pub fn phone_options_full(screen: &ClaudeScreen) -> Vec<FullOption> {
+    let choices = if screen.kind == ClaudeScreenKind::Login { login_choices(screen) } else { screen.options.clone() };
+    choices
+        .iter()
+        // cap_chars 截斷時會補一個「…」，所以少留一個字
+        .filter_map(|o| Some(FullOption { n: o.n, kind: full_kind(screen, o)?, label: cap_chars(&strip_unsafe(&o.label), FULL_LABEL_MAX - 1) }))
+        .collect()
+}
+
+/// 這一項算哪一種（決定要不要按住）；這種框不給完整選項回 None。
+/// 權限框只靠「這是認得的權限框」加上 Claude 固定的字與位置判斷，夥伴寫的字不會變成放行類：
+/// - 編號 1 而且字恰好是「Yes」（而且權限框判斷的「允許這一次」就是它）才算 AllowOnce；
+/// - 權限框判斷的拒絕那一項算 Deny；
+/// - 其他以「Yes」開頭的一律算 AllowAlways（寧可多要求按住）。
+///
+/// 其他幾種：同意類、花錢的、會結束 Claude 的一律算 AllowAlways（舊版不用認新種類就會要求按住）；
+/// 只有額度選單裡不花錢的兩項點一下就好
+fn full_kind(screen: &ClaudeScreen, o: &ClaudeOption) -> Option<OptionKind> {
+    Some(match screen.kind {
+        ClaudeScreenKind::Permission => {
+            if o.n == 1 && o.label == "Yes" && screen.allow_once == Some(1) {
+                OptionKind::AllowOnce
+            } else if Some(o.n) == screen.deny {
+                OptionKind::Deny
+            } else if o.label.starts_with("Yes") {
+                OptionKind::AllowAlways
+            } else {
+                OptionKind::Other
+            }
+        }
+        ClaudeScreenKind::UsageMenu if usage_phone_label(&o.label).is_some() => OptionKind::Other,
+        // 略過權限警告的畫面沒有實測過：不是剛好兩項就不給按鈕
+        ClaudeScreenKind::BypassWarning if screen.options.len() != 2 => return None,
+        // 計畫核准只放同意類；「要改什麼」要打字，不放進框（#2439）
+        ClaudeScreenKind::PlanApproval if !o.label.starts_with("Yes, ") => return None,
+        ClaudeScreenKind::UsageMenu | ClaudeScreenKind::TrustFolder | ClaudeScreenKind::BypassWarning | ClaudeScreenKind::OtherAccount | ClaudeScreenKind::PlanApproval => OptionKind::AllowAlways,
+        ClaudeScreenKind::Attention if screen.pickable => OptionKind::Other,
+        ClaudeScreenKind::Login if o.n == 1 && o.label == LOGIN_BUTTON => OptionKind::Other,
+        _ => return None,
+    })
+}
+
+/// 這個狀態代號的內容要不要傳到手機（`status_code` 的值）
+pub fn goes_to_phone(code: &str) -> bool {
+    code == status_code(ClaudeScreenKind::Permission)
+        || code == status_code(ClaudeScreenKind::Question)
+        || code == status_code(ClaudeScreenKind::QuestionView)
+        || code == status_code(ClaudeScreenKind::HeldMessage)
+        || code == status_code(ClaudeScreenKind::UsageMenu)
+        || code == status_code(ClaudeScreenKind::TrustFolder)
+        || code == status_code(ClaudeScreenKind::BypassWarning)
+        || code == status_code(ClaudeScreenKind::OtherAccount)
+        || code == status_code(ClaudeScreenKind::PlanApproval)
+        || code == status_code(ClaudeScreenKind::Attention)
+        || (LOGIN_ASKABLE && code == status_code(ClaudeScreenKind::Login))
+}
+
+pub fn goes_to_window_ask(code: &str) -> bool {
+    code == status_code(ClaudeScreenKind::TrustFolder) || code == status_code(ClaudeScreenKind::BypassWarning) || code == status_code(ClaudeScreenKind::Login)
+}
+
+/// 選項列開頭（可以有縮排）的游標符號換成空格：游標在哪一列不算內容。**雜湊就是從這份文字算的**，建請求和送字前重查
+/// 都走 `phone_text`，所以只有這一處決定游標算不算（#921）。列的寬度不變，內容其餘部分一個字不動
+pub(super) fn hide_cursor(line: &str) -> String {
+    let body = line.trim_start();
+    match body.strip_prefix(CURSOR) {
+        Some(rest) => format!("{} {rest}", &line[..line.len() - body.len()]),
+        None => line.to_string(),
+    }
+}
+
+fn plain_prompt(text: String) -> PromptText {
+    PromptText { text, complete: true, only_too_long: false, bind: String::new(), countdown_allowed: false }
+}
+
+/// 整個框照原文給本人（信任資料夾的完整路徑、警告全文、換帳號的兩個帳號都在裡面）。
+/// 看不到開頭句、或框裡有被收掉的字，就當讀不到（不出框、不給按鈕）
+fn whole_box(screen: &str, heads: &[&str]) -> Option<PromptText> {
+    let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
+    let end = lines.iter().rposition(|l| !l.trim().is_empty())? + 1;
+    let start = lines[..end].iter().rposition(|l| heads.iter().any(|h| l.trim_start().starts_with(h)))?;
+    let kept: Vec<String> = lines[start..end].iter().map(|l| hide_cursor(&clean_prompt_line(l))).collect();
+    (!kept.iter().any(|l| l.contains('…') || is_elision_line(l))).then(|| plain_prompt(kept.join("\n")))
+}
+
+fn is_first_option(line: &str) -> bool {
+    let t = line.trim_start();
+    numbered(t.strip_prefix(CURSOR).map_or(t, str::trim_start)).is_some_and(|(n, _)| n == 1)
+}
+
+fn unknown_menu_box(screen: &str) -> Option<PromptText> {
+    let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
+    let end = lines.iter().rposition(|l| !l.trim().is_empty() && !is_rule(l))? + 1;
+    let first = lines[..end].iter().rposition(|l| is_first_option(l))?;
+    let floor = lines[..first].iter().rposition(|l| l.trim_start().starts_with(['●', '✻', '⎿', '⏺'])).map_or(0, |i| i + 1);
+    let ruled = lines[floor..first].iter().rposition(|l| is_rule(l) && l.trim().starts_with('─')).map(|i| floor + i + 1);
+    let mut top = ruled.unwrap_or(first);
+    if ruled.is_none() {
+        while top > floor && lines[top - 1].trim().is_empty() {
+            top -= 1;
+        }
+        while top > floor && first - top < OPTION_LOOKUP_LINES && !lines[top - 1].trim().is_empty() {
+            top -= 1;
+        }
+    }
+    let kept: Vec<String> = lines[top..end].iter().skip_while(|l| l.trim().is_empty()).map(|l| hide_cursor(&clean_prompt_line(l))).collect();
+    let complete = kept.len() <= PROMPT_TEXT_MAX_LINES && !kept.iter().any(|l| is_elision_line(l));
+    Some(PromptText { text: kept.join("\n"), complete, only_too_long: false, bind: String::new(), countdown_allowed: false })
+}
+
+/// 傳到手機的文字：權限框或選項框本身，不含上方的對話
+pub fn phone_text(screen: &str) -> Option<PromptText> {
+    let found = classify(screen)?;
+    match found.kind {
+        ClaudeScreenKind::Attention if found.pickable => unknown_menu_box(screen),
+        ClaudeScreenKind::Permission => permission_text(screen),
+        // 外來訊息只顯示整理過的摘要（寄件名、前幾行），不放畫面原文
+        ClaudeScreenKind::HeldMessage => Some(PromptText { text: held_phone_text(&held_view(screen)), complete: true, only_too_long: false, bind: held_bind(screen), countdown_allowed: false }),
+        // 額度選單照原文（游標不算）：選項或重置時間變了雜湊就不同，答不出去
+        ClaudeScreenKind::UsageMenu => usage_menu_bind(screen).map(plain_prompt),
+        ClaudeScreenKind::TrustFolder => whole_box(screen, &[TRUST_HEAD]),
+        ClaudeScreenKind::BypassWarning => whole_box(screen, &[BYPASS_HEAD]),
+        ClaudeScreenKind::OtherAccount => whole_box(screen, &OTHER_ACCOUNT_HEADS),
+        ClaudeScreenKind::Login => {
+            let bind = if login_needs_command(&found) { LOGIN_BIND_COMMAND } else { LOGIN_BIND_MENU };
+            Some(PromptText { text: LOGIN_PHONE_TEXT.to_string(), complete: true, only_too_long: false, bind: bind.to_string(), countdown_allowed: false })
+        }
+        ClaudeScreenKind::Question | ClaudeScreenKind::QuestionView => {
+            let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
+            let end = lines.iter().rposition(|l| !l.trim().is_empty())? + 1;
+            let q = question_box(&lines[..end])?;
+            // 自由輸入那一行（「N. Type something.」）手機沒有按鈕，內容也不放（#914）
+            let kept: Vec<String> = lines[q.top + 1..q.bottom].iter().filter(|l| !is_free_input_row(l)).map(|l| hide_cursor(&clean_prompt_line(l))).collect();
+            let complete = kept.len() <= PROMPT_TEXT_MAX_LINES;
+            Some(PromptText { text: kept.join("\n").trim().to_string(), complete, only_too_long: false, bind: String::new(), countdown_allowed: false })
+        }
+        // 計畫核准的全文在檔案裡，光看畫面組不出來（`term/plan_file.rs`）
+        _ => None,
+    }
+}

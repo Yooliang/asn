@@ -1,6 +1,8 @@
 # 系統通知集中成一個「通知」對話（#848）與手機通知分頁（#895）
 
-狀態：已定案（小良哥 2026-11-07 在群組 #3414 回覆 #3413：全部照建議，#425 不排這一輪）。依據 main `8f935812` 的盤點（asn40，2026-11-07）。
+> 2026-11-30：`relay/machine/`、`relay/cloud-agent/` 已從程式庫刪除（#2614）；本文提到它們的地方是設計當時的記錄。
+
+狀態：已定案（擁有者 2026-11-07 在群組 #3414 回覆 #3413：全部照建議，#425 不排這一輪）。依據 main `8f935812` 的盤點（asn40，2026-11-07）。
 
 ## 一、問題
 
@@ -14,7 +16,7 @@
   - 雲端設定收發室
   - 看畫面收發室
 - 每台電腦的橋另外用 `<節點>-收發室` 寄「找不到視窗」「先留著」「額度扣住」「轉交失敗」這類通知。
-- 用戶端（電腦和手機共用 `ui/lib/core.mjs` 的 `#incoming`）遇到沒見過的寄件人，會用 `routing.mjs` 的 `stubFriend` 建一列聯絡人。狀態寫死成 offline，而且會一直留著。所以名單上多出好幾個「離線」對話，看起來像夥伴。
+- 用戶端（電腦和手機共用 `ui/lib/core/core.mjs` 的 `#incoming`）遇到沒見過的寄件人，會用 `routing.mjs` 的 `stubFriend` 建一列聯絡人。狀態寫死成 offline，而且會一直留著。所以名單上多出好幾個「離線」對話，看起來像夥伴。
 - 「不回信」的判斷靠寄件名結尾是「收發室」，或內文開頭是 `[收發室]`。這個判斷散在 Rust 橋、Node 橋、雲端代理、UI 大約 15 處（見附錄）。
 
 ## 二、目標
@@ -32,7 +34,7 @@
 - **固定的寄件人**：`from_agent = 'ASN 通知'`。`from_node` 照舊用「出事的那台」，或後台的系統節點，讓舊用戶端照舊能顯示。
   - 名字裡不含「收發室」。過渡期內，舊用戶端會把它當成一位新聯絡人，所以要等新版普及後才切換（見 3.4）。
 - **新增信件類別** `kind`（文字，可以是 null）：
-  - 系統通知帶 `notice:<種類>`，例如 `notice:login`、`notice:quota`、`notice:mux_down`、`notice:waiting`、`notice:view`、`notice:device_key`、`notice:node_mismatch`、`notice:bridge`。
+  - 系統通知帶 `notice:<種類>`，例如 `notice:login`、`notice:quota`、`notice:mux_down`、`notice:waiting`、`notice:view`、`notice:device_key`、`notice:node_mismatch`、`notice:bridge`。種類清單以 [docs/通知種類.md](../通知種類.md) 為準，這裡只是舉例。
   - 一般信件是 null。
   - 用戶端判斷是不是系統通知**只信 `kind`**：開頭是 `notice:` 才算。寄件人名字（`ASN 通知`、結尾是「收發室」）和內文開頭 `[收發室]` 只用來相容**切換日期之前**的舊信，用信件的 `created_at` 切；切換日期定在 PR-C 上線那天，寫成用戶端的一個常數，PR-C 上線前先不設（照舊全部適用名字規則）。
   - `kind` 只能由後台寫：PR-C 的 Edge 寄信路徑（`send` 等用戶端可以呼叫的動作）一律把用戶端帶來的 `kind` 清成 null，只有後台的寄通知函式能寫 `notice:*`。
@@ -42,7 +44,7 @@
 
 ### 3.2 用戶端（PR-B，先發版）
 
-- **共用判斷**：新增 `ui/lib/notice.mjs`，提供 `isSystemNotice(mail)`，供 `core.mjs`、`text.mjs`、電腦和手機的畫面使用。
+- **共用判斷**：新增 `ui/lib/notice/notice.mjs`，提供 `isSystemNotice(mail)`，供 `core.mjs`、`text.mjs`、電腦和手機的畫面使用。
 - **Rust 和 Node 橋**：`is_mailbox_sender` 改名成 `is_system_notice`，判斷規則同 3.1（只信 `kind`，名字和內文開頭 `[收發室]` 只用於切換日期前的舊信）。呼叫點照舊。
 - **雲端代理**（`config.mjs:92,124`、`grok-agents.mjs:52`）也做同樣的改動。
 - **`core.mjs` 的 `#incoming`**：遇到系統通知不建 stub 好友，一律放進固定的對話 `notice:<帳號>`，畫面上顯示成「通知」。
@@ -104,14 +106,14 @@
 
 （#832 一個節點多個 bot、#746 舊名轉投，另見 #832 的計畫。#832 的「雲端設定」通知直接用 PR-C 的共用函式。）
 
-## 五、定案（小良哥，群組 #3413／#3414，2026-11-07）
+## 五、定案（擁有者，群組 #3413／#3414，2026-11-07）
 
-小良哥回「基本上都同意」，以下全部照建議：
+擁有者回「基本上都同意」，以下全部照建議：
 1. 整個帳號一個「通知」對話，內文第一行寫是哪一台。
 2. 舊的「○○收發室」對話由新版自動併進「通知」，舊的那幾列不再顯示。
 3. 新版用戶端發出去 7 天後，後台才改用新的寄件名寄。
 4. 「通知」對話不顯示上線狀態，也不能回信。
-5. Grok正見 合併不可逆，這一輪不動，另外排時段、小良哥明確同意才做。
+5. Grok正見 合併不可逆，這一輪不動，另外排時段、擁有者明確同意才做。
 6. 手機第四格「通知」沿用 3 分鐘逾時，要有未讀紅點。
 7. #425（各設備改新名）不併進這一輪。
 
@@ -130,7 +132,7 @@ asn真 直接定的技術細節：環境變數用 `ASN_CLOUD_AGENTS`；#746 舊�
   - `20261107110000_term_views.sql:219`、`20261108100000_term_view_scope.sql:125`：看畫面收發室（`asn_relay_term_view_notice`，兩支 migration 都定義了它，以後者為準）
   - `20261107130000_device_key_alert.sql:36`：看畫面收發室（`asn_relay_device_key_alert`，同一個寄件名、另一支函式）
 - **不回信，以及「收發室」名字的判斷**：
-  - Rust 橋 `relay/asn/src-tauri/src/bridge/`
+  - Rust 橋 `app/src-tauri/src/bridge/`
     - `core.rs`：
       - 預設寄件名在第 151 行（`{node}-收發室`）。
       - `is_mailbox_sender` 定義在第 1029–1030 行，呼叫點在第 923、963、1585、1601、1612、1731、1944、2581 行。
@@ -141,7 +143,7 @@ asn真 直接定的技術細節：環境變數用 `ASN_CLOUD_AGENTS`；#746 舊�
     - `partner_ops.rs:521`：受保護的名字
   - Rust 其他：
     - `src/relay.rs:560`：沒指定收件人的信會略過收發室寄來的
-    - `src/names.rs:30`：改名時禁止名字以「收發室」結尾。**這條要留著**，避免夥伴取到和系統通知一樣的名字。
+    - `src/mailroom/names.rs:30`：改名時禁止名字以「收發室」結尾。**這條要留著**，避免夥伴取到和系統通知一樣的名字。
   - Node 橋 `relay/machine/`
     - `bridge.mjs`：預設寄件名在第 35 行；`isMailboxSender` 在第 175 行，用在第 209、323、448 行。
     - `engines/acp.mjs:96`
@@ -149,14 +151,13 @@ asn真 直接定的技術細節：環境變數用 `ASN_CLOUD_AGENTS`；#746 舊�
   - 雲端代理 `relay/cloud-agent/`
     - `config.mjs:92,124`：從夥伴名單排除
     - `grok-agents.mjs:52`
-  - UI `relay/asn/ui/lib/`
-    - `text.mjs:101`：`noReplyNoticeOf`
+  - UI `app/ui/lib/`
     - `roster.mjs:22`：`isRelayRoom`，用在 `roster.mjs:95`、`groups.mjs:71`、`partner-ops.mjs:178`。這幾處把收發室排除在名單、群組候選和夥伴操作之外，改成新的判斷時也要一起改。
 - **名單**：
-  - `ui/lib/core.mjs`：第 13 行引入，第 351–353 行的 `#incoming` 用 `routeMail` 和 `stubFriend` 建出 stub 好友。
-  - `ui/lib/routing.mjs`：第 6 行 `routeMail`，第 15 行 `stubFriend`。
+  - `ui/lib/core/core.mjs`：第 13 行引入，第 351–353 行的 `#incoming` 用 `routeMail` 和 `stubFriend` 建出 stub 好友。
+  - `ui/lib/partner/routing.mjs`：第 6 行 `routeMail`，第 15 行 `stubFriend`。
 - **手機導覽**：
-  - `ui/lib/mobile.mjs:15,20`
+  - `ui/lib/mobile/mobile.mjs:15,20`
   - `mobile-fourth.mjs`
   - `mobile-nav.mjs`
   - `m.js` 的 `checkFourth` 和 `tabs`

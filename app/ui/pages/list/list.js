@@ -1,0 +1,683 @@
+// 好友名單視窗：同時是整個程式的「樞紐」——AsnCore 跑在這裡，對話視窗與提示視窗只顯示、用事件下指令。
+// 關掉這扇＝結束程式（Rust 端處理）。
+import { LineIcon } from '../../lib/chat/line-icons.mjs'
+import { caps, isPhone } from '../../shells/current-shell.mjs'
+export { caps } from '../../shells/current-shell.mjs'
+import { listTimeText } from '../../lib/chat/line-chat.mjs'
+import { blockContextMenu } from '../../lib/core/nomenu.mjs'
+import { normalizeSkin } from '../../lib/settings/skin.mjs'
+import { GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB } from '../../lib/mobile/mobile-guides.mjs'
+import { FIXED_TABS, TOP_TABS, TOP_TABS_LINE, groupHeading, adImageSrc, statusNote } from '../../lib/roster/tabs.mjs'
+import { GUIDES } from '../../lib/settings/guides.mjs'
+import { GuideDoc } from '../../lib/settings/guide-doc.mjs'
+import { buildLogView } from '../../lib/update/changelog.mjs'
+import { releasesNote } from '../../lib/update/releases.mjs'
+import { SettingsPanel } from '../../lib/settings/settings-panel.mjs'
+import { openUiLog } from '../../lib/settings/view-log.mjs'
+import { isAboutUrl } from '../../lib/update/about-info.mjs'
+import { PANEL_KINDS, isPanelTab, normalizePanelSize, panelTabId, panelTitle } from '../../lib/settings/panels.mjs'
+import { AsnDialog } from '../../lib/core/dialog.mjs'
+import { toolStatusView } from '../../lib/launch/tool-status.mjs'
+import { installRowView } from '../../lib/launch/tool-install.mjs'
+import { launchInstallOn } from '../../lib/core/flags.mjs'
+import { SETTING_CATS, normalizeCatKey } from '../../lib/settings/settings-cats.mjs'
+import { advancedVendorOf } from '../../lib/settings/advanced.mjs'
+import { DIMS, groupOptions } from '../../lib/roster/dims.mjs'
+import { createReportScheduler } from '../../lib/core/report-reload.mjs'
+import { emo, initial, plain } from '../../lib/chat/text.mjs'
+import { ChatPane } from '../../lib/chat/chatpane.mjs'
+import { TermView } from '../../lib/term/term-view.mjs'
+import { ActionBar } from '../../lib/chat/actionbar.mjs'
+import { AsnButton, AsnNote, AsnStatus, AsnToast, showResult } from '../../lib/core/ui-kit.mjs'
+import { AsnAvatar } from '../../lib/avatar/avatar-badge.mjs'
+import { GroupSheet } from '../../lib/rooms/group-sheet.mjs'
+import { AsnRoomAvatar } from '../../lib/avatar/room-avatar.mjs'
+import { isRoomChat, roomIdOf } from '../../lib/mobile/mobile-rooms.mjs'
+import { selfSeed, uploadAvatarFile } from '../../lib/avatar/avatar.mjs'
+import { currentAvatarStyle, loadAvatarStyle, setAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
+import { sampleSeeds } from '../../lib/avatar/avatar-styles.mjs'
+import {
+  BUBBLES, BUBBLE_LABEL, TOOLBARS, TOOLBAR_LABEL, DP_LABEL, DP_MODES, MODES, MODE_LABEL, normalizeBubble,
+  normalizeDpMode
+} from '../../lib/roster/merge.mjs'
+import { planRestore, sameSession } from '../../lib/chat/session.mjs'
+import { orderTabs } from '../../lib/roster/ctabs.mjs'
+import { nowPlayingLine } from '../../lib/roster/now-playing.mjs'
+import { CLOSE_CHOICES, CLOSE_LABEL, FRAMES, FRAME_LABEL, notifyWith } from '../../lib/settings/prefs.mjs'
+import { entryLabel } from '../../lib/term/term-chat.mjs'
+import { ruleSegments as ruleSegs } from '../../lib/notice/perm-ask.mjs'
+import { HOLD_TIP } from '../../lib/partner/partner-notice.mjs'
+import { usageAccountOf } from '../../lib/usage/usage-account.mjs'
+import {
+  RESIZE_DIRS, authApi, cliLoginApi, mobileAskApi, cloudApi, ctl, emit, invoke, linkApi, photoApi, resizeFrom, shellApi,
+  shotApi, store, termViewApi, usageApi
+} from '../../lib/core/tauri.mjs'
+import { useNarrowSettings } from '../../lib/roster/narrow-settings-view.mjs'
+import { AsnCloudClaim } from '../../parts/cloud-claim.mjs'
+import { AsnLeaveAsk } from '../../parts/leave-ask.mjs'
+import { AsnNarrowAsks } from '../../parts/narrow-asks.mjs'
+import { knownPeers, makeDeskPeerVerify } from '../../lib/mobile/mobile-known-peers.mjs'
+import { createCloudClaim } from '../../lib/account/cloud-claim.mjs'
+import { AsnAcctTabs, AsnSettingHome } from '../../parts/setting-home.mjs'
+import { AsnPageHead } from '../../parts/page-head.mjs'
+import { AsnGuidePage } from '../../parts/guide-page.mjs'
+import { RosterFailBar } from '../../lib/roster/roster-fail-bar.mjs'
+import { SysAlertBar } from '../../lib/notice/sys-alert-bar.mjs'
+import { PartnerSyncBar } from '../../lib/partner/partner-sync-bar.mjs'
+import { AsnNoticeList } from '../../lib/notice/notice-local.mjs'
+import {
+  ReloginBar, LOGIN_NOT_SAVED_TEXT, LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS
+} from '../../lib/account/relogin-bar.mjs'
+import { PI_SETUP_TEXT, piSetupError, piSetupView } from '../../lib/launch/pi-setup.mjs'
+import { CONNECT_TEXT, PI_DOC_URL } from '../../lib/launch/connect-tools.mjs'
+import { CWD_EMPTY_HINT, clampMaxPerHour, suggestCwds } from '../../lib/launch/launch-prefs.mjs'
+import { platformOf } from '../../lib/device/node-platform.mjs'
+import { DISPLAY_MODES } from '../../lib/partner/partner-launch-ui.mjs'
+import { PartnerOpDialog } from '../../lib/partner/partner-ops-ui.mjs'
+import { contextLabel } from '../../lib/account/context-usage.mjs'
+import { elevatedBadge } from '../../lib/partner/elevated.mjs'
+import {
+  NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_CAT_LABEL, NOTICE_CHAT_LEAD, NOTICE_ID, NOTICE_SCREEN_LABEL, NOTICE_TAB, noticeTime, withoutNoticeTabs
+} from '../../lib/notice/notice.mjs'
+import { backgroundRestoreNoticeText } from '../../lib/partner/partner-launch-notify.mjs'
+import { ONBOARD_STORE } from '../../lib/onboard/onboard.mjs'
+import { PinDot } from '../../lib/chat/pin-dot.mjs'
+import { vendorIconSvg } from '../../lib/roster/vendor-icons.mjs'
+import { PI_REMOTE_VERSION_NOTE } from '../../lib/mobile/mobile-launch.mjs'
+import { PARTNER_NAME_MAX } from '../../lib/partner/partner-name.mjs'
+import { accountLine, codexLine } from '../../lib/account/claude-accounts.mjs'
+import { createQuotaReaders, quotaReadersView } from '../../lib/account/quota-readers.mjs'
+import { installView } from '../../lib/launch/agent-install.mjs'
+import { reloginSnap } from '../../lib/account/relogin-flow.mjs'
+import { GUIDE_TEXT } from '../../lib/device/new-computer-guide.mjs'
+import { NewGuideCard } from '../../lib/device/new-computer-guide-view.mjs'
+import { accountDeviceRows, nodeLabelOf, rosterQuotaFor, rosterView, selfClaudeQuota } from '../../lib/account/account-roster.mjs'
+import {
+  isDeviceOnline, moveDevice, removeDevice, reorderDevice, restoreDevice, showDevice, visibleRows
+} from '../../lib/device/device-order.mjs'
+import { dialogTitle as deviceAcctTitle, dialogView as deviceAcctViewOf } from '../../lib/device/device-acct-dialog.mjs'
+import { deviceNameError, deviceNameOf } from '../../lib/device/device-known.mjs'
+import { alignDeviceName, syncPendingDeviceName } from '../../lib/device/device-rename.mjs'
+import { progressPct, progressText, updateNoticeText, updateStatus } from '../../lib/update/update.mjs'
+import {
+  AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL
+} from '../../lib/voice/voice-prefs.mjs'
+import { MY_STATUS_OPTIONS } from '../../lib/partner/partner-status.mjs'   // 「我的狀態」下拉的字來自唯一的對照表（#2441）
+import { createApp, reactive, ref, computed, watch } from './boot.mjs'
+import {
+  CONN_LABEL, autoAddClaude, autoCheck, autostart, bridge, checkUpdate, closeTo,
+  devPrefs, frame, guard, info, installUpdate, isChatPinned, me, nickNotice,
+  meStore, notifyPrefs, nowPlaying, releases, reloadReleases, savedMe, showNowPlaying, skin, trayOk, upd
+} from './startup-prefs.mjs'
+import { createPhonePush } from './phone-push.mjs'
+import { createPhoneVibrate, phonePrefsSaver } from './phone-vibrate.mjs'
+import { accountAuthApi, phoneUsageApi } from './ops-transport.mjs'
+import { chatBarApi, opDialogApi, piLocalApi } from './ops-transport.mjs'
+import {
+  asnBadge, asnMap, avOf, avatars, behindLatest, beingViewed, cloudOnline, conn,connWhy, core, dims, dismissNotSaved, dismissReloginBar,
+  askLocalNotice, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, loadOlder, localConfirm, localNotices, logs, lookNow, meAv, mineViewApi, nodeNames, openedRooms,
+  partnerSync, pollOpenWindows, pushLog, refreshRooms, reloginBar, remoteBtn, deskRemoteInput,
+  requestRemoteUpdate, retryPartnerSync, retryRoster, retrySysAlert, roomFriends, roomRows, roomsNote,
+  narrowBack, narrowFourth, narrowFourthSt, narrowLeave, narrowLeaveSt, narrowSetSt, narrowSheetNav, narrowSheetGate, pushNarrowSheet, rosterFail, sess, setOnSignedIn, sizes, sync, sysAlert, ui, usageShare
+} from './core-roster.mjs'
+import { listScreen } from './list-screen.mjs'
+import {
+  addLaunchCwd, addSuggestedCwd, cliStatus, cliStatusBusy, cliTools, closeLaunchNotice,
+  forgetKnown, restoreKnown, known, launchCwdMsg,launchMsg, launchNotice, launchPrefs, loadPiSetup, openLaunchLogFolder, piSetup,
+  refreshCliStatus, refreshCliTools, remotePiModelsFor, removeLaunchCwd, renameDevice, replaceFlow,
+  listSeen, replacePace, replaceSt, runPiSetup, saveLaunchPrefs, setKnownLoginOk, showLaunchNotice, stopBeingViewed,
+  toolInstall, uiLogMsg
+} from './launch-state.mjs'
+import {
+  browsePartnerCwd, closeLaunchPicker, closePartnerDlg, dismissPartnerDlg, dlgAuto, dlgModels, dlgPiPick, dlgRemote, dlgRow,
+  dlgVendors, focusSearch, launchDeviceRowsList, launchDisableReasonFor, launchModel, launchPicker,
+  launchPickerEl, launchPickerPos, launchToolRows, openPartnerDlg, partnerActions, partnerCanNext, partnerCanRun,
+  partnerChips, partnerCwdChoices, partnerDevKey, partnerDlg, partnerFgOnly, partnerModels, partnerNext,
+  partnerShowDisplay, piChoice, pickPartnerDevice, pickPartnerModel, refreshCwdCandidates,
+  reloadLaunchModels, searchInput, termOpSlotEl
+} from './partner-dialog.mjs'
+import {
+  buddyMenu, buddyMenuEl, buddyMenuPos, buddyMenuTitle, buddyMenuTogglePin, buddyMenuView, buddyModel,
+  buddyModelBtn, buddyModelItem, buddyModelLabel, buddyModelOp, buddyModelWhy, buddyOpItems,
+  buddyPinLabel, buddySlots, buddySubEl, buddySubEnabled, buddySubPos, buddyWhyOf, closeBuddyMenu,
+  closeModelDlg, closeOpDlg, copyModelManual, launchNewFromOp, modelDlg, modelDlgText, onOpRun, opNoteOf, chatOpenFor, chatOpenOf,
+  buddyOpsCtx, onPartnerOpDone, opDlg, opRun, opRunner, openBuddyMenu, openLaunchPicker, openPartnerOp, openPartnerOpFor, openRoomMenu, refreshOpsCtx,
+  pickBuddyModel, openModelConfirm, roomMenu, roomMenuEl, roomMenuItems, roomMenuPos, roomMenuTogglePin, roomPinLabel,
+  subEvent, submitModelDlg, toggleBuddyConsole
+} from './buddy-menu.mjs'
+import {
+  activateTab, addBarRecord, buddyMenuOpenChat, closeOneChatTab, closePanel, decideCard, goNotice, groupFlow, narrowGoto,
+  markAllNotices, noticeAll, noticeSelRow, noticeShown, noticeUnreadN, noticeView, nudgeTo, openChat,
+  openGroupMenu, openMember, openNoticeRow, openPanel, roomMenuPick, saveMe, sendAttachTo, sendMsg, setMode,
+  setPaneCall, taskMgr, voice, voiceCfg, phoneShell, readAloud, phoneDict, phoneCall, bellTaps
+} from './chat-open.mjs'
+import {
+  adI, adopt, adoptClose, adoptDo, adoptLoad, adoptRelease, adoptUnlockAsk, adoptUnlockCancel,
+  adoptUnlockConfirm, ads, answerPermission, closePermissionDlg, onTermBarOp, openTermTab,
+  openWaitingTerm, pages, permHold, permHoldKey, permHoldStart, permPress, permissionDlg,
+  partnerAct, permissionDlgView, selfDeviceName, setTabDim, shotTab, submitPartnerDlg, termBarApi,
+  termBarBlockedView, termBarOps, termClose, termCloseCancel, termCloseConfirm, termComposer,
+  termConfirm, termDismiss, termPane, termPaneActive, termPaneAnswer, termPaneFriend, termPaneRow,
+  termPick, termPrompt, termRoster, termSend, termSendAsk, termSendBack, termSendConfirm,
+  termSendConfirmView, termSendDraft, termSendOpen, termSendPhone, termSendRow, termTimeline,
+  termWaitCount, termWill, terms, termsClose
+} from './ads-terms.mjs'
+import { useTabsPrefs } from './use-tabs-prefs.mjs'
+import { useDevicesVoice } from './use-devices-voice.mjs'
+import { useDeskAsk } from './use-desk-ask.mjs'
+import { useNarrowChat } from './use-narrow-chat.mjs'
+import { useNarrowAsks } from './use-narrow-asks.mjs'
+import { useDevicePane } from '../../lib/device/use-device-pane.mjs'
+import { useWideDevice } from './use-wide-device.mjs'
+import { AsnNoticePage, useNarrowNotice } from '../../parts/notice-page.mjs'
+import { UsageSheet } from '../../lib/usage/usage-bar.mjs'
+import { AsnUrlsDrawer } from '../../parts/urls-drawer.mjs'
+import { AsnAskBox, AsnWaitHand } from '../../parts/ask-box.mjs'
+import { AsnPhoneChatHead, AsnPhoneHead, AsnPhoneOpsSheet, AsnPhonePlus, AsnPhoneTabs } from '../../parts/phone-frame.mjs'
+import { deskTabOf, narrowHeadKind, narrowPhoneCur, narrowPhoneDot, narrowPhoneIcon, narrowPhoneIndicator, narrowPhoneLabel, narrowPhoneTabs, narrowPlusPick } from '../../lib/roster/narrow-phone-frame.mjs'
+import { AsnLaunchStage } from '../../parts/launch-stage.mjs'
+import { AsnTermAdopt, AsnTermClose, AsnTermList, AsnTermPaneAsk, AsnTermPrompt, AsnTermSendBody, AsnTermSendConfirm, AsnTermSendForm, AsnTermUnlock } from '../../parts/term-dialogs.mjs'
+import { AsnAcctDone, AsnAcctIncoming, AsnDeviceAcct } from '../../parts/account-dialogs.mjs'
+import { AsnLaunchNotice, AsnModelDlg } from '../../parts/launch-dialogs.mjs'
+import { LAUNCH_ACTION_TEXT } from '../../lib/launch/launch-stage.mjs'
+
+const phonePrefs = reactive({ value: savedMe.mobilePrefs })
+const savePhonePrefs = phonePrefsSaver({ store: meStore, base: savedMe, resave: () => saveMe() })
+const phonePush = caps.push && !info.shot ? createPhonePush({ native: phoneShell?.push ?? null, prefs: phonePrefs, state: reactive({ value: 'unavailable' }), save: savePhonePrefs }) : null
+const phoneVibrate = caps.vibrate && !info.shot ? createPhoneVibrate({ prefs: phonePrefs, save: savePhonePrefs, bridge: phoneShell }) : null
+
+const app = createApp({
+  setup() {
+    const {
+      tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, goTop, chatQuery,
+      chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, shown, partnerGroups, emptyText, openAd,
+      avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setCloseTo,
+      setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact,
+      setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView,
+      setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide
+    } = useTabsPrefs()
+    const {
+      catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, pageSrc, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageMount, chatPeek, chatPeekStyle, pageDone, pageBroken,
+      tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel,
+      menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin,
+      chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, clearDeviceDrag, onDeviceDragStart,
+      onDeviceDragOver, onDeviceDrop, onDeviceTabKey, onTabDragStart, onTabDragEnd, onTabDragOver, onTabDrop,
+      tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage,
+      agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats,
+      guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct,
+      guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu,
+      openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack
+    } = useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPinned, shown, selfHasUpload, avMenu })
+    // 別台的帳號回報自動重讀（#2158）：設備／帳號頁開著時每分鐘檢查一次，讀失敗超過 1 分鐘的、讀成功超過 5 分鐘的再讀；頁面關掉就停。剛登入就立刻讀
+    // 離線中的設備讀過就不再重讀（讀取報錯時才不會每分鐘打一次）；App 在背景不排程，回到前景補一次（report-reload.mjs）
+    const deviceOnline = n => isDeviceOnline(n, friends.value, { selfNode: info.node, asn: asnMap.value, cloudOnline: cloudOnline.value })
+    const reportScheduler = createReportScheduler({ run: () => accounts.retryReports(otherDeviceNodes(), { isOnline: deviceOnline }), isOpen: devicesOpen, isVisible: () => listSeen(), onVisibleChange: fn => listScreen.onVisibility(fn) })
+    watch(devicesOpen, open => { if (open) reportScheduler.start(); else reportScheduler.stop() }, { immediate: true })
+    setOnSignedIn(() => void accounts.retryReports(otherDeviceNodes(), { force: true }))
+    const closeDeviceAcct = () => { deviceAcct.node = '' }
+    // 帳號列表裡的設備名（#374）：跟設備樹同一份名單
+    const rosterNodeLabel = computed(() => nodeLabelOf(friends.value, { selfNode: info.node, nodeNames: nodeNames.value }))
+    const deviceAcctView = computed(() => deviceAcctViewOf(accounts.state.remote, deviceAcct.selected, Date.now(), {
+      quotaOf: email => rosterQuotaFor(accounts.state.roster, accounts.state.remote.vendor, email, { nodeLabel: rosterNodeLabel.value }),
+    }))
+    // 設定「設備與帳號」最上面的「我的帳號」：後台讀不到時是 null，不顯示這一區
+    const myAccounts = computed(() => rosterView(accounts.state.roster, { nodeLabel: rosterNodeLabel.value }))
+    // 對話底部用量列（#2708）：帳號信箱查既有帳號列表（還沒讀到就先讀一次）、自動交接次數讀本機設定（設定還沒讀到或關掉就不亮琥珀）
+    void accounts.refreshRoster()
+    const usageAccount = f => usageAccountOf(f, accounts.state.roster)
+    const compactLimit = computed(() => (bridge.shown && bridge.compactHandoff ? bridge.compactN : null))
+    // 獨立對話視窗沒有名冊：名冊或名單或交接次數一變，就把每位夥伴的帳號與次數上限放進名單快照送過去
+    // 注意：sync() 自己會重新指派 friends，所以這裡只在算出來的內容真的變了才送，否則 sync → friends 變 → 再 sync 會無限迴圈（CI 的名單頁端到端測試因此全逾時）
+    let usageShareKey = JSON.stringify(usageShare.value)
+    watch([friends, () => accounts.state.roster, compactLimit], () => {
+      const next = { accounts: Object.fromEntries(friends.value.map(f => [f.id, usageAccountOf(f, accounts.state.roster)]).filter(([, a]) => a)), compactLimit: compactLimit.value }
+      const key = JSON.stringify(next)
+      if (key === usageShareKey) return
+      usageShareKey = key
+      usageShare.value = next
+      sync()
+    })
+    // 對話裡的選項框（asn#2439）：看著哪一位就回答哪一位。登入狀態變了，分開的對話視窗也要知道
+    const deskAsk = useDeskAsk({ view, ui, friends, selfNode: info.node, signedIn: () => reloginBar.signedIn, say: addBarRecord, hub: core.hub })
+    watch(() => reloginBar.signedIn, () => sync())
+    const { dev: wideDev, shown: wideDeviceShown } = useWideDevice({ ui, paneOnly, view, deviceTree, tabId: panelTabId('setting'), catOf: () => normalizeCatKey(ui.panel.setting) })
+    const narrowAsks = reactive(useNarrowAsks({
+      reactive, enabled: () => isPhone, drawerEnabled: () => accountAuthApi?.supported?.() === true, askApi: mobileAskApi, accountAuth: accountAuthApi, verifyApi: isPhone ? knownPeers : makeDeskPeerVerify(),
+      openLink: linkApi.openLink, notify: (text, kind = 'ok') => showResult(kind, text), readClipboard: () => navigator.clipboard.readText(), signedIn: () => reloginBar.signedIn, visible: () => listScreen.visible(),
+      deviceName: node => deviceNameOf(node, { nodeNames: nodeNames.value, friends: friends.value }), bellTaps, onAuthorized: () => { void accounts.refreshRoster() },
+      sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, onVisible: fn => listScreen.onVisibility(fn),
+    }))
+    const narrowAccountAuth = Object.freeze({ ...accountAuthApi, authorize: pick => narrowAsks.openRelogin(pick) })
+    const narrow = reactive(useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox: deskAsk.askBox, paneOf: deskAsk.paneOf, opsCtx: buddyOpsCtx, refreshOpsCtx, runOp: openPartnerOpFor, openGroup: openGroupMenu, voice: readAloud, isPhone, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, extraPhoneCss: () => paneOnly.value !== '', deviceCss: () => wideDeviceShown.value, dict: phoneDict, call: phoneCall, selfNode: () => info.node }))
+    core.on('notify', n => { if (n.shake) narrow.shakeFor(n.friend.id) })
+    chatOpenFor.check = id => chatOpenOf({ view: view.value, paneOnly: paneOnly.value, active: ui.active }, id)
+    if (phoneVibrate) core.on('notify', n => phoneVibrate.onNotice(n, view.value === 'chat' && paneOnly.value !== 'list' ? ui.active : ''))
+    const narrowNotice = reactive(useNarrowNotice({
+      paneOnly, tab, fourthViewing, friends, log: computed(() => logs[NOTICE_ID] ?? []), devices: deviceTree, roster: computed(() => accounts.state.roster),
+      unread: noticeUnreadN, markAllRead: markAllNotices, refreshRoster: () => accounts.refreshRoster(), screen: listScreen,
+    }))
+    const quotaReaders = createQuotaReaders({ invoke, onShareChanged: () => { void accounts.refreshRoster() }, reactive })
+    if (caps.quotaReader) void quotaReaders.load()
+    // 帳號卡設備列的「切換」：不跳框，結果在那一列下方原位顯示；成功後重讀列表，卡片頂端與設備列一起變（#2111 ③）
+    const switchAccountRow = v => {
+      const vendor = v?.vendor === 'grok' ? 'grok' : 'claude'
+      const email = String(v?.email ?? ''), node = String(v?.node ?? '')
+      if (!email || !node) return
+      const nowCurrent = () => {
+        const acc = (myAccounts.value?.vendors ?? []).find(x => x.key === vendor)?.accounts.find(a => String(a.account).trim().toLowerCase() === email.trim().toLowerCase())
+        return accountDeviceRows(deviceTree.value, vendor, email, acc?.usedOn).find(r => r.node === node)?.current === true
+      }
+      return accounts.switchRow({ vendor, email, node, label: String(v?.label ?? ''), self: node === info.node, synced: nowCurrent })
+    }
+    const deviceAcctTitleText = computed(() => deviceAcctTitle(deviceAcct.label))
+    const deviceAcctSubmit = () => { const v = deviceAcctView.value; if (v.canSwitch) void accounts.remoteSwitch(v.switchEmail) }
+    const installFromSettings = async () => {
+      voiceMsg.value = '正在下載…'
+      await voice.installStt()
+      voiceMsg.value = voice.state.note
+      void refreshVoice()
+    }
+    // ---------- 設定聊天窗的狀態快照與指令 ----------
+    // 設定的狀態與動作都留在這裡（名單視窗的樞紐）。整合模式的分頁直接讀這份快照；分離模式的設定視窗用 asn:settings 事件收同一份，
+    // 改了什麼用 asn:set 事件送回來，一律進同一個 applySetting。金鑰、存檔、Rust 指令都不離開這個視窗。
+    const settingsState = computed(() => ({
+      nowPlaying: { on: showNowPlaying.value, current: nowPlaying.value },
+      status: me.status, psm: me.psm, hasUpload: selfHasUpload.value, avBusy: avBusy.value, avMsg: avMsg.value,
+      avSelf: selfSeed(info.node, info.window_name), avMates: sampleSeeds(friends.value),
+      notify: phoneVibrate ? { ...notifyPrefs.value, ...phoneVibrate.values() } : notifyPrefs.value, skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble,
+      tabDim: dims.tabDim, groupDim: dims.groupDim,
+      voice: { cfg: { tts_voice: voiceCfg.tts_voice, tts_auto: voiceCfg.tts_auto, stt_lang: voiceCfg.stt_lang, stt_model: voiceCfg.stt_model }, enabled: ttsVoices.value.enabled, voices: ttsVoices.value.voices, sttReady: Boolean(sttSt.value?.ready), installBusy: voice.state.install.busy, note: voice.state.install.text || voiceMsg.value || sttText.value },
+      taskMgr: taskMgr.view(),
+      devices: deviceTree.value, myAccounts: myAccounts.value, quotaReaders: quotaReadersView(quotaReaders.state),
+      install: installView(agentInstall.state),
+      relogin: reloginSnap(reloginFlow.state),
+      accounts: {
+        list: accounts.state.list.map(a => ({ ...a, quota: selfClaudeQuota(accounts.state.quotaState, a.email, { current: a.current === true, roster: accounts.state.roster, nodeLabel: rosterNodeLabel.value }) })), current: accounts.state.current, codexLine: codexLine(accounts.state.codex, accounts.state.codexErr),
+        rowSwitch: { ...accounts.state.rowSwitch }, switchVendors: accounts.state.switchVendors,   // 帳號卡設備列的切換結果（#2111 ③）
+        busy: accounts.state.busy, confirmDel: accounts.state.confirmDel, msg: accounts.state.msg, mod: accounts.state.mod, allowSwitch: accounts.state.allowSwitch, autoAdd: autoAddClaude.value, autoNote: accounts.state.autoNote,
+        remote: { node: accounts.state.remote.node, devices: accounts.remoteNodes(), list: accounts.state.remote.list, loading: accounts.state.remote.loading, busy: accounts.state.remote.busy, msg: accounts.state.remote.msg },
+      },
+      closeTo: closeTo.value, trayOk: trayOk.value, autostart: { supported: autostart.supported, on: autostart.on, busy: autostart.busy, blocked: autostart.blocked, note: autostart.note }, guard: { supported: guard.supported, on: guard.on, busy: guard.busy, paused: guard.paused, blocked: guard.blocked },
+      replace: { cards: replaceFlow.view(), busy: replaceSt.busy, error: replaceSt.error, note: replaceSt.note },
+      known: known.shown ? { peers: known.peers, forgotten: known.forgotten, busy: known.busy, error: known.error, ownFp: known.ownFp } : null,
+      bridge: bridge.shown ? { compactHandoff: bridge.compactHandoff, compactN: bridge.compactN, compactQuotaPct: bridge.compactQuotaPct, enabled: bridge.enabled, running: bridge.running, legacy: bridge.legacy, takeoverAllowed: bridge.takeoverAllowed, remoteLaunch: bridge.remoteLaunch, autoResume: bridge.autoResume, screenWatch: bridge.screenWatch, permPhone: bridge.permPhone, mobileView: bridge.mobileView, termServer: bridge.termServer, termServerSupported: bridge.termServerSupported, termServerMissing: bridge.termServerMissing, keyProtection: bridge.keyProtection, termServerActive: bridge.termServerActive, termServerWhy: bridge.termServerWhy, envNotice: bridge.envNotice,termServerLocked: bridge.termServerLocked, termServerBackground: bridge.termServerBackground, termFetch: bridge.termFetch, termFetchKind: bridge.termFetchKind, termFetchDetail: bridge.termFetchDetail, unaddressedTo: bridge.unaddressedTo, error: bridge.error, busy: bridge.busy, confirm: bridge.confirm } : null,
+      autoCheck: autoCheck.value, upd: { checking: upd.checking, installing: upd.phase === 'installing', manual: upd.manual, status: updateStatus({ checking: upd.checking, phase: upd.phase, info: upd.info, lastCheck: upd.lastCheck, error: upd.checkErr, current: info.version }) },
+      usage: { loading: usage.state.loading, error: usage.state.error, data: usage.state.data, updated: usage.state.updated },
+      launch: { tools: launchToolRows.value.map(t => ({ ...t, view: toolStatusView(cliStatus.value[t.toolId ?? t.id], cliStatusBusy.value), install: installRowView({ enabled: launchInstallOn(), toolId: t.toolId ?? t.id, installAvail: cliTools.value[t.toolId ?? t.id]?.install_available, installed: t.installed, status: cliStatus.value[t.toolId ?? t.id], ui: toolInstall.state }) })), checking: cliStatusBusy.value, maxPerHour: launchPrefs.maxPerHour, claudeRemoteControl: launchPrefs.claudeRemoteControl === true, cwdList: launchPrefs.cwdAllow, cwdSuggest: suggestCwds(launchPrefs.cwdAllow, launchPrefs.recentCwd, 3, platformOf(info.node)), cwdMsg: launchCwdMsg.value, msg: launchMsg.value },
+      piSetup: piSetupView(piSetup.raw, piSetup),
+      version: info.version, deviceName: selfDeviceName.value, uiLogMsg: uiLogMsg.value,
+      log: buildLogView({ entries: releases.entries, current: info.version, available: upd.phase === 'idle' ? null : upd.info }),
+      logNote: releasesNote(releases), logRetry: releases.phase === 'error',
+      push: phonePush?.view(), releasePush: phonePush?.release,
+    }))
+    const applySetting = async (op, value) => {
+      switch (op) {
+        case 'notify': if (!phoneVibrate?.set(value?.key, value?.on)) notifyPrefs.value = notifyWith(notifyPrefs.value, value?.key, value?.on); break
+        case 'now-playing': showNowPlaying.value = value === true; break
+        case 'push': phonePush?.setOn(value === true); break
+        case 'me-status': if (Object.hasOwn(MY_STATUS_OPTIONS, value)) me.status = value; break
+        case 'me-psm': me.psm = typeof value === 'string' ? value.slice(0, 60) : me.psm; break
+        case 'frame': await setFrame(value); break
+        case 'mode': await setMode(value); break
+        case 'dpMode': ui.dpMode = normalizeDpMode(value); break
+        case 'toolbar': ui.toolbar = TOOLBARS.includes(value) ? value : ui.toolbar; break
+        case 'bubble': ui.bubble = normalizeBubble(value); break
+        case 'skin': skin.value = normalizeSkin(value); break
+        case 'avatar-style': setAvatarStyle(value, emit); break
+        case 'tabDim': setTabDim(value); break
+        case 'groupDim': dims.groupDim = value; break
+        case 'voice-save': await saveVoice(value); break
+        case 'voice-install': await installFromSettings(); break
+        case 'reload': await Promise.all([accounts.refresh(), accounts.refreshRoster(), accounts.loadReports(otherDeviceNodes())]); break
+        case 'acct-switch': await accounts.switchTo(value); break
+        case 'row-switch': await switchAccountRow(value); break
+        case 'acct-remove': await (value && typeof value === 'object' ? accounts.remove(String(value.email ?? ''), value.confirmed === true) : accounts.remove(value)); break   // 設備頁帳號行「⋯」的刪除：在那一行確認過就帶 confirmed
+        case 'acct-allow-switch': await accounts.setAllowSwitch(value === true); break
+        case 'quota-refresh': await quotaReaders.setRefresh(value); break
+        case 'quota-mm-add': await quotaReaders.addMinimax(value); break
+        case 'quota-mm-remove': await quotaReaders.removeMinimax(value); break
+        case 'quota-share': await quotaReaders.share(value); break
+        case 'quota-unshare': await quotaReaders.unshare(value); break
+        case 'quota-copy': await quotaReaders.copyCode(); break
+        case 'quota-close': quotaReaders.closeCode(); break
+        case 'quota-cancel': quotaReaders.cancelConfirm(); break
+        case 'install-ask': await agentInstall.ask(); break
+        case 'install-yes': await agentInstall.confirm(); break
+        case 'install-no': agentInstall.decline(); break
+        case 'install-cancel': await agentInstall.cancel(); break
+        case 'install-terminal': await agentInstall.openTerminal(); break
+        case 'install-close': agentInstall.dismiss(); break
+        case 'install-allow': await agentInstall.setRemoteAllow(value === true); break
+        case 'relogin-ask': reloginFlow.ask(String(value?.node ?? ''), value?.kind === 'local' ? 'local' : 'remote'); break
+        case 'relogin-yes': await reloginFlow.yes(); break
+        case 'relogin-no': reloginFlow.no(); break
+        case 'relogin-close': reloginFlow.close(); break
+        case 'grok-switch': await accounts.grokSwitch(String(value ?? '')); break
+        case 'device-move': devPrefs.deviceOrder = moveDevice(deviceTree.value.map(d => d.key), String(value?.node ?? ''), value?.dir === -1 ? -1 : 1, { selfNode: info.node, visible: visibleRows(deviceTree.value).map(d => d.key) }); break
+        case 'device-reorder': devPrefs.deviceOrder = reorderDevice(deviceTree.value.map(d => d.key), String(value?.drag ?? ''), String(value?.target ?? ''), value?.after === true, { selfNode: info.node }); break
+        case 'device-restore': devPrefs.deviceRemoved = restoreDevice(devPrefs.deviceRemoved, String(value ?? '')); break
+        case 'device-remove': devPrefs.deviceRemoved = removeDevice(devPrefs.deviceRemoved, String(value ?? ''), { selfNode: info.node }); break
+        case 'device-show': devPrefs.deviceShown = showDevice(devPrefs.deviceShown, String(value ?? '')); break
+        case 'device-switch': await (typeof value === 'object' && value ? openDeviceAcct(String(value.node ?? ''), String(value.email ?? ''), String(value.vendor ?? 'claude')) : openDeviceAcct(String(value ?? ''))); break
+        case 'closeTo': await setCloseTo(value); break
+        case 'autostart': await setAutostart(value === true); break
+        case 'guard': await setGuard(value === true); break
+        case 'guard-resume': await resumeGuard(); break
+        case 'bridge-launch': await setBridgeRemoteLaunch(value === true); break
+        case 'known-forget': if (value) await forgetKnown(value); break
+        case 'known-restore': if (value) await restoreKnown(value); break
+        case 'device-rename': if (value?.node) await renameDevice(value.node, value.name); break
+        case 'device-rename-clear': known.renameError = ''; break
+        case 'replace-pick': if (value?.node && value?.old) replaceFlow.choose(String(value.node), String(value.old)); break
+        case 'replace-do': if (value?.node && value?.old) await replaceFlow.replace(String(value.node), String(value.old)); break
+        case 'replace-keep': if (value) await replaceFlow.dismiss(String(value)); break
+        case 'known-login-ok': if (value?.node) await setKnownLoginOk(value.node, value.on); break
+        case 'bridge-auto-resume': await setBridgeAutoResume(value === true); break
+        case 'bridge-compact': await setBridgeCompact(value === true, bridge.compactN, bridge.compactQuotaPct); break
+        case 'bridge-compact-n': await setBridgeCompact(bridge.compactHandoff, value, bridge.compactQuotaPct); break
+        case 'bridge-compact-quota': await setBridgeCompact(bridge.compactHandoff, bridge.compactN, value); break
+        case 'bridge-term-server': await setBridgeTermServer(value === true); break
+        case 'bridge-term-fetch-retry': await retryBridgeTermFetch(); break
+        case 'bridge-screen-watch': await setBridgeScreenWatch(value === true); break
+        case 'bridge-perm-phone': await setBridgePermPhone(value === true); break
+        case 'bridge-mobile-view': await setBridgeMobileView(value === true); break
+        case 'bridge-unaddressed': await setBridgeUnaddressed(value); break
+        case 'bridge-takeover': bridge.confirm = true; break
+        case 'bridge-takeover-yes': await takeoverBridge(); break
+        case 'bridge-takeover-no': bridge.confirm = false; break
+        case 'launch-recheck': toolInstall.clear(); await Promise.all([refreshCliTools(), refreshCliStatus(true)]); break   // 重新偵測並略過快取
+        case 'launch-install-ask': toolInstall.ask(value); break
+        case 'launch-install-yes': await toolInstall.confirm(); break
+        case 'launch-install-no': toolInstall.decline(); break
+        case 'autoCheck': autoCheck.value = value === true; break
+        case 'check-update': await checkUpdate(true); break
+        case 'releases-retry': await reloadReleases(true); break
+        case 'usage-refresh': await usage.refresh(); break
+        case 'launch-max': launchPrefs.maxPerHourSet = launchPrefs.maxPerHour = clampMaxPerHour(value); await saveLaunchPrefs(); break   // 只有這裡寫 maxPerHourSet；夾在 1～20（跟 Rust 認的範圍一樣），不然存了也不算數
+        case 'launch-remote-control': launchPrefs.claudeRemoteControl = value === true; await saveLaunchPrefs(); break
+        case 'launch-cwd-add': await addLaunchCwd(); break
+        case 'launch-cwd-remove': await removeLaunchCwd(String(value ?? '')); break
+        case 'launch-cwd-suggest': await addSuggestedCwd(String(value ?? '')); break
+        case 'pi-setup-ask': piSetup.confirm = true; piSetup.msg = ''; break
+        case 'pi-setup-cancel': piSetup.confirm = false; break
+        case 'pi-setup-install': await runPiSetup(() => piLocalApi.piSetupInstall(), PI_SETUP_TEXT.installed); break
+        case 'pi-setup-remove': await runPiSetup(() => piLocalApi.piSetupRemove(), PI_SETUP_TEXT.removed); break
+        case 'pi-login': try { await cliLoginApi.login('pi'); piSetup.msg = CONNECT_TEXT.piLoginNote } catch (e) { piSetup.msg = piSetupError(e) } break
+        case 'open-link': if (isAboutUrl(value) || value === PI_DOC_URL) { try { await linkApi.openLink(value) } catch (e) { console.info('[ASN] 開啟連結失敗', String(e?.message ?? e)); if (value === PI_DOC_URL) piSetup.msg = CONNECT_TEXT.openFail } } break   // 只放行「關於」頁那幾個網址與 pi 的官方說明
+        case 'open-update': await narrowGoto.panel('setting', 'update'); break   // 版本紀錄在 App 內設定的「更新」
+        case 'open-guide': await narrowGoto.panel('guide', ui.panel.guide || GUIDES[0]?.key); break
+        case 'open-setting': await narrowGoto.panel('setting', String(value ?? '')); break   // 設定頁裡換到另一頁（進階設定的清單 ↔ 某一家，#2923）
+        case 'open-ui-log': uiLogMsg.value = ''; uiLogMsg.value = await openUiLog(invoke); break
+        case 'tm-open': taskMgr.open(); break
+        case 'tm-close': taskMgr.close(); break
+        case 'tm-ask': taskMgr.ask(String(value ?? '')); break
+        case 'tm-cancel': taskMgr.cancel(); break
+        case 'tm-confirm': await taskMgr.confirm(); break
+        case 'tm-view': taskMgr.openScreen(String(value ?? '')); break   // 視窗開著、在等你按確認的夥伴（#1635）：打開它的對話頁看終端
+        case 'tm-wake': await taskMgr.wake(String(value ?? '')); break
+        case 'tm-restart-ask': taskMgr.askRestart(String(value ?? '')); break   // 「重啟」：原位確認（#1860 F）
+        case 'tm-restart-cancel': taskMgr.cancelRestart(); break
+        case 'tm-restart-confirm': await taskMgr.confirmRestart(); break
+        case 'tm-handover': await taskMgr.handover(String(value ?? '')); break   // 「請交接」列的「交接」鈕（#1852）
+        case 'tm-adopt': void adoptLoad(); break   // 工作管理員「納入管理」（#1557）：打開跟以前同一個接手清單，安全檢查照舊
+        case 'avatar-remove': await removeAvatar(); break
+        case 'avatar-upload': avBusy.value = true; try { say((await uploadAvatarFile(value, { toDataUrl: async u => u, setAvatar: v => core.setSelfAvatar(v) })).message) } finally { avBusy.value = false } break   // 分離視窗已在自己那邊裁好圖，送來的是 data URL
+        default: break
+      }
+    }
+    // 分離模式的指引、設定視窗：開起來先問一聲（hello），樞紐回目前要顯示哪一篇與設定快照；之後設定一變就推新快照
+    const settingShown = k => {
+      if (normalizeCatKey(k) !== 'devices') taskMgr.close()   // 離開「設備」頁就不再更新工作管理員
+      if (k === 'usage') void usage.refresh()
+      if (normalizeCatKey(k) === 'launch') void refreshCliStatus(false)   // 打開「啟動設定」時查一次版本與登入（最新版 6 小時內不重抓）
+      if (advancedVendorOf(k) === 'pi') void loadPiSetup()   // 打開「進階設定 → pi」時重查一次：啟動那次沒查到的話，這一頁不能一直停在讀不到
+      if (k) void accounts.refreshQuota()   // 打開設定頁（或換頁籤）時重讀額度
+      if (['devices', 'accounts'].includes(normalizeCatKey(k))) void accounts.refreshRoster()   // 打開「設備」或「帳號」時讀一次帳號列表（#374）
+    }
+    watch(() => ui.panel.setting, settingShown, { immediate: true })
+    const narrowSet = reactive(useNarrowSettings({
+      fourth: narrowFourth, st: narrowFourthSt, setSt: narrowSetSt, summary: catSub, apply: applySetting,
+      wakeDevices: () => void replacePace.wake(), updateWaiting: () => upd.phase !== 'idle' && !!upd.info, phone: isPhone, settle: () => (narrowBack.busy() ? narrowBack.whenSettled() : null),
+    }))
+    const narrowDevice = useDevicePane({ panel: computed(() => narrowSet.panel), viewing: fourthViewing, deviceTree, openChat, rel: releases, loadRel: reloadReleases })
+    const wideDevice = useDevicePane({ panel: computed(() => ({ catKey: 'devices', dev: wideDev.value })), viewing: wideDeviceShown, deviceTree, openChat, rel: releases, loadRel: reloadReleases })
+    watch(() => narrowSet.panel?.catKey, k => { if (k) settingShown(k) })
+    const pushSettings = () => { if (ui.mode === 'split') emit('asn:settings', settingsState.value) }
+    watch(settingsState, pushSettings, { deep: true })
+    core.hub.on('asn:cmd', c => {
+      if (c.op !== 'panel-hello' || !PANEL_KINDS.includes(c.kind)) return
+      sync()   // 設定視窗的大頭貼要用 asn:state 裡的自己的節點與視窗名
+      emit('asn:panel', { kind: c.kind, key: ui.panel[c.kind] })
+      if (c.kind === 'setting') pushSettings()
+      emit('asn:avatars', avatars.value)
+    })
+    core.hub.on('asn:set', c => {
+      if (c.op === 'panel-size') { if (PANEL_KINDS.includes(c.kind)) sizes[c.kind] = normalizePanelSize({ w: c.w, h: c.h }) }
+      else void applySetting(c.op, c.value)
+    })
+    const phoneTabs = computed(() => narrowPhoneTabs(narrowFourthSt.fourth))
+    const phoneCur = computed(() => narrowPhoneCur(topShown.value, fourthViewing.value))
+    const phoneIndicator = computed(() => narrowPhoneIndicator(phoneTabs.value, phoneCur.value, swipe))
+    const phoneTabLabel = t => narrowPhoneLabel(t, fourthLabel.value)
+    const phoneTabIcon = t => narrowPhoneIcon(t, fourthPage.value, narrowSet.acctTab)
+    const phoneTabDot = t => narrowPhoneDot(t, { chats: chatsUnreadN.value, partners: partnersUnread.value, notice: noticeUnreadN.value, update: upd.phase === 'available' })
+    const pickPhoneTab = t => pickTop(deskTabOf(t))
+    const plusOpen = ref(false)
+    const pickPlus = op => { plusOpen.value = false; const pick = narrowPlusPick(op); if (pick === 'create') groupFlow.openCreate(); else if (pick === 'join') groupFlow.openJoin(); else if (pick === 'launch') openPartnerDlg() }
+    const narrowHead = computed(() => narrowHeadKind({ paneOnly: paneOnly.value, fourthViewing: fourthViewing.value, isDevice: isDevice.value, tab: tab.value }))
+    const narrowHeadSub = computed(() => (conn.value === 'on' ? MY_STATUS_OPTIONS[me.status] + (me.psm ? ' · ' + me.psm : '') : CONN_LABEL[conn.value]))
+    watch([paneOnly, narrowHead], () => { plusOpen.value = false })
+    const pickAvatarFile = file => uploadPicked(file)
+    return {
+      eventHub: core.hub,   // 終端畫面的事件走這座（#2038 PR-6）；不能叫 hub（上面已有群組的 hub）
+      ...deskAsk,   // askBox／askBody／openAskTerm／handOf／setPane
+      narrow,
+      narrowAsks, narrowAccountAuth,
+      narrowNotice,
+      termOpSlotEl,
+      version: info.version, skin, lookNow, paneOnly, sideFolded, sideLocked, backToList, pickTop, NOTICE_TAB, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageMount, chatPeek, chatPeekStyle, NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_CAT_LABEL, NOTICE_CHAT_LEAD, NOTICE_SCREEN_LABEL, noticeView, noticeShown, noticeAll, noticeUnreadN, noticeSelRow, goNotice,noticeTime, markAllNotices, openNoticeRow, accounts, accountLine, deviceMenu, deviceMenuPos, openDeviceMenu, closeDeviceMenu, deviceMenuSwitch, deviceAcct, deviceAcctView, deviceAcctTitleText, closeDeviceAcct, deviceAcctSubmit, voice, voiceCfg, ttsVoices, sttSt, sttText, voiceMsg, saveVoice, installFromSettings, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
+      upd, autoCheck, checkUpdate, installUpdate, updateNoticeText, progressText, progressPct,
+      reloginBar, LOGIN_NOT_SAVED_TEXT, LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS, dismissNotSaved, dismissReloginBar, goLogin: isPhone ? () => narrowGoto.panel('setting', 'me') : goLogin, rosterFail, retryRoster, sysAlert, retrySysAlert, partnerSync, retryPartnerSync, localNotices, localConfirm, dismissLocalNotice, askLocalNotice, cancelLocalNotice, confirmLocalNotice, roomsNote, refreshRooms,
+      frame, FRAMES, FRAME_LABEL, setFrame, closeTo, CLOSE_CHOICES, CLOSE_LABEL, setCloseTo, trayOk, autostart, setAutostart, RESIZE_DIRS, resizeFrom, avMenu,
+      contextLabel, avOf, elevatedBadge, meAv, avBusy, avMsg, avFile, selfHasUpload, pickAvatar, removeAvatar,
+      openMember, ui, MODES, MODE_LABEL, setMode, tabItems, mergedTabs, logs, sendTo: sendMsg, nudgeTo, addBarRecord, sendAttachTo, loadOlder, photoApi, shotApi, usageApi: phoneUsageApi ?? usageApi, usageAccount,compactLimit, activateTab, closeChatTab: closeOneChatTab, toggleDp, plain,
+      chatTabMenu, chatTabMenuPanel, chatTabMenuPos, openChatTabMenu, closeChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, menuCloseIdle, hasIdleTabs, setPaneCall, menuTogglePin, isChatTabPinned,
+      onTabDragStart, onTabDragEnd, onTabDragOver, onTabDrop, tabDragClass,
+      caps, MY_STATUS: MY_STATUS_OPTIONS, selfDeviceName, CONN_LABEL, connWhy, TOP_TABS_LINE, FIXED_TABS, TOP_TABS, top, goTop, chatRows, chatQuery, chatsUnreadN, partnersUnread, listTimeText, chatRowsPinned, isChatPinned, buddyMenuTitle, buddyPinLabel, buddyMenuTogglePin, roomMenu, roomMenuPos, roomMenuEl, roomMenuItems, roomPinLabel, openRoomMenu, roomMenuTogglePin, roomMenuPick, onPartnerOpDone, GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB, ads, adImageSrc, pageSrc, pageDone, pageBroken, DIMS, dims, setTabDim, groupOptions, dev, dimTab: computed(() => dims.tabDim), isDevice, moreOn, moreOpen, moreWrap, moreUnreadN, me, nowPlayingText: computed(() => nowPlayingLine(nowPlaying.value)), notifyPrefs, friends, conn, shown, query, collapsed,
+      deviceDrag, deviceDrop, onDeviceDragStart, onDeviceDragOver, onDeviceDrop, onDeviceTabKey, clearDeviceDrag,
+      GUIDE_TEXT, guideRechecking, guideRecheck, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, setGuideHidden, guideAct, guideSite,
+      tab, adI, hub, roomRows, groupFlow, openGroupMenu, decideCard, partnerGroups, emptyText, openAd, stepAd, jumpAd, groupHeading, statusNote, asnBadge, behindLatest, remoteBtn, requestRemoteUpdate,
+      narrowDevice, wideDev, wideDevice,
+      GUIDES, view, SETTING_CATS, catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
+      selfNode: info.node, opDialogApi, chatBarApi, piLocalApi, remotePiModelsFor, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
+      searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, launchDeviceRows: launchDeviceRowsList, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext,
+      DISPLAY_MODES, partnerShowDisplay,
+      terms, termPrompt, termWill, termPick, termConfirm, termDismiss,
+      termSend, termSendRow, termSendDraft, termSendConfirmView, termSendOpen, termsClose, termSendAsk, termSendPhone, termSendBack, termSendConfirm,
+      beingViewed, stopBeingViewed, termViewApi, remoteViewApi: mineViewApi, remoteInputApi: deskRemoteInput, termPane, termPaneRow, termPaneFriend, termBarApi, termBarBlocked: termBarBlockedView, termBarOps, onTermBarOp, termClose, termCloseCancel, termCloseConfirm,termPaneActive, termRoster, termComposer, openTermTab, termPaneAnswer, termTimeline, entryLabel,
+      dlgRow, dlgVendors, dlgRemote, PI_REMOTE_VERSION_NOTE, piChoice, dlgAuto, dlgPiPick, partnerCanRun, launchModel, reloadLaunchModels, termWaitCount, openWaitingTerm,
+      adopt, adoptLoad, adoptClose, adoptDo, adoptRelease, adoptUnlockAsk, adoptUnlockCancel, adoptUnlockConfirm,
+      partnerActions, partnerChips, partnerAct, LAUNCH_ACTION_TEXT,
+      openPartnerDlg, closePartnerDlg, dismissPartnerDlg, partnerDlg, PARTNER_NAME_MAX, partnerFgOnly, partnerModels, dlgModels, partnerCwdChoices, browsePartnerCwd, CWD_EMPTY_HINT, pickPartnerModel, submitPartnerDlg,
+      launchNotice, closeLaunchNotice, openLaunchLogFolder,
+      ruleSegs, permissionDlg, permissionDlgView, closePermissionDlg, answerPermission, permHold, permPress, permHoldStart, permHoldKey, HOLD_TIP,
+      opDlg, closeOpDlg, launchNewFromOp, opRun, opRunner, onOpRun, opNoteOf, buddyOpItems, openPartnerOp, buddyMenuEl, buddySubEl, buddyModelBtn, buddySubPos, buddySubEnabled, subEvent,
+      buddyMenu, buddyMenuPos, openBuddyMenu, closeBuddyMenu, buddySlots, buddyModelItem, buddyMenuOpenChat, toggleBuddyConsole,
+      buddyModel, buddyModelOp, buddyModelLabel, buddyModelWhy, buddyMenuView, buddyWhyOf, pickBuddyModel, openModelConfirm, modelDlg, modelDlgText, closeModelDlg, submitModelDlg, copyModelManual,
+      launchToolRows, launchPrefs, launchCwdMsg, saveLaunchPrefs,
+      narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, cloudClaim: createCloudClaim({ api: cloudApi, reactive }),
+      phoneTabs, phoneCur, phoneIndicator, phoneTabLabel, phoneTabIcon, phoneTabDot, pickPhoneTab, plusOpen, pickPlus, narrowHead, narrowHeadSub,
+    }
+  },
+})
+app.component('AsnCloudClaim', AsnCloudClaim)
+app.component('AsnLeaveAsk', AsnLeaveAsk)
+app.component('AsnNarrowAsks', AsnNarrowAsks)
+app.component('chat-pane', ChatPane)
+app.component('asn-ask-box', AsnAskBox)
+app.component('asn-phone-tabs', AsnPhoneTabs)
+app.component('asn-phone-head', AsnPhoneHead)
+app.component('asn-phone-plus', AsnPhonePlus)
+app.component('asn-launch-stage', AsnLaunchStage)
+app.component('asn-phone-chat-head', AsnPhoneChatHead)
+app.component('asn-phone-ops-sheet', AsnPhoneOpsSheet)
+app.component('asn-notice-page', AsnNoticePage)
+app.component('usage-sheet', UsageSheet)
+app.component('asn-urls-drawer', AsnUrlsDrawer)
+app.component('asn-term-prompt', AsnTermPrompt)
+app.component('asn-term-send-confirm', AsnTermSendConfirm)
+app.component('asn-term-list', AsnTermList)
+app.component('asn-term-adopt', AsnTermAdopt)
+app.component('asn-term-unlock', AsnTermUnlock)
+app.component('asn-term-close', AsnTermClose)
+app.component('asn-model-dlg', AsnModelDlg)
+app.component('asn-device-acct', AsnDeviceAcct)
+app.component('asn-acct-incoming', AsnAcctIncoming)
+app.component('asn-acct-done', AsnAcctDone)
+app.component('asn-launch-notice', AsnLaunchNotice)
+app.component('asn-term-pane-ask', AsnTermPaneAsk)
+app.component('asn-term-send-body', AsnTermSendBody)
+app.component('asn-term-send-form', AsnTermSendForm)
+app.component('asn-wait-hand', AsnWaitHand)   // 名單那一列右側的手（#3090）
+app.component('term-view', TermView)
+app.component('action-bar', ActionBar)
+app.component('AsnToast', AsnToast)   // 結果提示（封存結果、釘選滿）：頁面根部掛一個，呼叫端用 showResult
+app.component('asn-status', AsnStatus)
+app.component('asn-button', AsnButton)   // 共用按鈕：「這次登入沒能保存」橫幅的兩個動作用
+app.component('AsnNote', AsnNote)    // 一般說明（info 灰字）：開新夥伴第 2 頁 Codex 型號清單的說明（#2353）
+app.component('group-sheet', GroupSheet)
+app.component('asn-dialog', AsnDialog)
+app.component('asn-avatar', AsnAvatar)
+app.component('pin-dot', PinDot)
+app.component('asn-room-avatar', AsnRoomAvatar)   // 群組列的大頭像（#3003）
+app.component('new-guide-card', NewGuideCard)
+app.component('partner-op-dialog', PartnerOpDialog)
+app.component('guide-doc', GuideDoc)
+app.component('line-icon', LineIcon)
+app.component('settings-panel', SettingsPanel)
+app.component('asn-setting-home', AsnSettingHome)
+app.component('asn-guide-page', AsnGuidePage)
+app.component('asn-acct-tabs', AsnAcctTabs)
+app.component('asn-page-head', AsnPageHead)
+app.component('relogin-bar', ReloginBar)
+app.component('partner-sync-bar', PartnerSyncBar)   // 夥伴資料同步不上的橫幅（#2559）
+app.component('asn-notice-list', AsnNoticeList)   // 通知分頁最上面的本機通知（舊內建通道夥伴、還沒更新的電腦上的夥伴）
+app.component('sys-alert-bar', SysAlertBar)   // 自動發佈的告警沒能送到群組的橫幅（#2440）
+app.component('roster-fail-bar', RosterFailBar)   // 名單傳不上去的橫幅（#2504）
+await loadAvatarStyle(currentAvatarStyle())   // 選的是分檔的頭像風格就先載入，第一屏才不會先出別的樣子（#2826）
+const root = app.mount('#app')
+
+await core.start()
+phonePush?.start()
+if (!info.shot) void (async () => { await syncPendingDeviceName(invoke, store(ONBOARD_STORE), { info, core, me }, { node: info.node, phone: isPhone, notify: nickNotice }); await alignDeviceName(invoke, { info, core, me }, nickNotice) })()   // 啟動後對齊一次：本機視窗名以後台的設備名為準
+pushLog(NOTICE_ID)   // 「通知」分頁讀這份（之後有新通知時 core 的 log 事件會再推）
+sync()
+
+// 還原上次開著的分頁與對話視窗：要等 1 對 1 名單（夥伴 ID 才對得上）與群組列表都載入；名單一直連不上、或群組列表讀取失敗，
+// 就維持存檔不動，不會把它蓋掉（群組列表每 60 秒重抓，成功時再還原）
+const restorePlan = () => planRestore(sess.saved, { friends: core.friends, rooms: roomFriends.value, pinned: ui.pinnedChat, rosterLoaded: core.rosterLoaded, roomsLoaded: hub.st.loaded, roomsErr: hub.st.err })
+async function restoreOpenSession(r) {
+  if (JSON.stringify(r.pinned) !== JSON.stringify(ui.pinnedChat)) ui.pinnedChat = r.pinned
+  for (const k of PANEL_KINDS) if (!ui.panel[k]) ui.panel[k] = k === 'setting' ? normalizeCatKey(r.panel[k]) : r.panel[k]
+  let rooms = []
+  if (ui.mode === 'merged') {
+    const saved = withoutNoticeTabs(r.tabs)   // 舊存檔裡的「通知」對話分頁一律不還原（通知只在「通知」分頁看）
+    const tabs = orderTabs([...saved, ...ui.tabs.filter(id => !saved.includes(id))], ui.pinnedChat)
+    ui.tabs = tabs
+    if (!ui.active || !tabs.includes(ui.active)) ui.active = (tabs.includes(r.active) ? r.active : '') || (tabs.includes(savedMe.lastChat) ? savedMe.lastChat : '') || tabs.at(-1) || ''
+    rooms = tabs.filter(isRoomChat)
+    for (const id of rooms) openedRooms.add(id)   // 群組分頁要持續讀新訊息（不經 openRoomChat：它會把主視窗拉到前面）
+    for (const id of tabs) if (!isPanelTab(id)) pushLog(id)
+    if (ui.active && !isPanelTab(ui.active) && !isRoomChat(ui.active)) { core.markRead(ui.active); void core.syncHistory(ui.active) }
+  } else {
+    for (const id of withoutNoticeTabs(r.windows)) await openChat(id)
+    for (const kind of r.panelWindows) await openPanel(kind, ui.panel[kind])
+  }
+  sess.ready = true
+  sync()
+  // 整合模式的群組分頁讀進訊息：只有目前分頁照常標已讀，背景的分頁不標
+  for (const id of rooms) { await hub.open(roomIdOf(id), id === ui.active ? {} : { mark: false }); pushLog(id) }
+  if (rooms.length) sync()
+}
+if (!info.shot) {
+  let restoring = false
+  const go = () => { if (restoring) return; const r = restorePlan(); if (!r) return; restoring = true; void restoreOpenSession(r) }
+  go(); core.on('state', go)
+  watch(() => [hub.st.loaded, hub.st.err], go)   // 群組列表載完（或讀取失敗後重抓成功）也試一次
+  setInterval(() => void pollOpenWindows(), 3000)
+}
+
+// ---------- --shot 模式：開一個對話、寄一封信＋一個震動、彈一則提示，然後截圖並結束 ----------
+// 設定檔（asn-me.json）可帶：winMode（'merged' 才是整合模式，欄位名就是 winMode，不是 mode）、shotNoTabs（true＝不拍逐頁籤，只驗請求的測試用，#1991）、shotNoChat（true＝不開任何對話，
+// 整合模式停在「開始」大幅廣告）、shotAd（固定停在第幾則廣告）、shotTab（起始頁籤）、shotSetting（逐頁籤截圖時設定聊天窗顯示哪一類，預設 look）、shotSettingSet（[{ op, value }…]：在設定窗裡改值的模擬）、shotLaunchNotice（true＝只拍背景逾時通知對話框）、shotPartnerDlg（true＝只拍開新夥伴對話框）。
+if (info.shot) {
+  const sleep = ms => new Promise(r => setTimeout(r, ms))
+  const waitPaint = async (frames = 3) => {
+    for (let i = 0; i < frames; i++) await new Promise(r => requestAnimationFrame(r))
+    await sleep(350)
+  }
+  if (savedMe.shotPartnerDlg) {
+    // 開新夥伴對話框：三頁各拍一張，設備先選本機、不能開就選第一台能開的（候選來自 Rust 端的真實合併；截圖用暫存家目錄）
+    const shotNode = [info.node, ...launchDeviceRowsList.value.map(d => d.key)].find(k => k && !launchDisableReasonFor(k)) ?? ''
+    openPartnerDlg(shotNode)
+    await refreshCwdCandidates()
+    if (!partnerDlg.cwd) partnerDlg.cwd = partnerCwdChoices.value[0] ?? ''
+    await waitPaint()
+    await shellApi.showMain().catch(() => {})
+    await waitPaint()
+    await sleep(900)
+    await shellApi.captureUiReady('partner-dlg-ready')
+    await shellApi.takeShot('partner-dlg')   // 第 1 頁：設備
+    // 沒有能開的設備就不硬切到第 2、3 頁（會拍出空白的設備與灰掉的按鈕），只在記錄寫原因
+    if (partnerDlg.node) for (const n of [2, 3]) { partnerDlg.step = n; await waitPaint(); await shellApi.takeShot(`partner-dlg-${n}`) }
+    else console.info('[ASN] 截圖：沒有能開新夥伴的設備，只拍第 1 頁', launchDeviceRowsList.value.map(d => [d.key, launchDisableReasonFor(d.key)]))
+    closePartnerDlg()
+  } else if (savedMe.shotLaunchNotice) {
+    showLaunchNotice(backgroundRestoreNoticeText('夥伴-7'))
+    await waitPaint()
+    await shellApi.showMain().catch(() => {})
+    await waitPaint()
+    await shellApi.captureUiReady('launch-notice-ready')
+    await shellApi.takeShot('launch-notice')
+    closeLaunchNotice()
+  } else {
+  const all = core.snapshot().friends
+  const target = savedMe.shotNoChat ? null : (all.find(f => f.unread > 0) ?? all.find(f => f.status !== 'offline') ?? all[0])
+  if (target) {
+    await openChat(target.id)
+    if (ui.mode === 'merged') { const other = all.find(f => f.id !== target.id && f.status !== 'offline'); if (other) await openChat(other.id); await openChat(target.id) }
+    await sleep(600)
+    await core.send(target.id, '收到！我晚點看一下 :)')
+    await core.nudge(target.id)
+    await sleep(400)
+    core.emit('notify', { kind: 'login', friend: core.friends.get(target.id), line: '已經登入', toast: true })
+  }
+  await sleep(1500)
+  await shellApi.takeShot()
+  // 沒開對話的整合模式：再各拍一張別則大幅廣告（政見追蹤、招租＝按鈕不可點）
+  if (savedMe.shotNoChat && ui.mode === 'merged') {
+    for (const [name, i] of [['ad-policy', Math.max(0, ads.value.findIndex(a => a.key === 'policy'))], ['ad-rent', ads.value.length - 1]]) { adI.value = i; await sleep(700); await shellApi.takeShot(name) }
+    adI.value = Number.isInteger(savedMe.shotAd) ? savedMe.shotAd : 0
+  }
+  // 逐頁籤截圖：本機、第二台設備、對話（含群組）、使用指引（清單與一篇內容）、設定
+  const p = pages.value.all
+  // 指引、設定各拍一張「清單」與一張「點了一項之後的聊天窗」：整合模式＝右邊的分頁（拍名單視窗就看得到）；分離模式＝獨立視窗（另存 panel-*.png）
+  for (const [name, key] of savedMe.shotNoTabs ? [] : [['local', p[0]?.key], ['device', p[1]?.key], ['last', p.at(-1)?.key], ['chats', 'chats'], ['guide', 'guide'], ['guide-doc', 'guide'], ['settings', 'settings'], ['settings-doc', 'settings']]) {
+    if (!key) continue
+    shotTab.value = key
+    if (name === 'guide-doc') await root.openPanel('guide', 'bridge')
+    if (name === 'settings-doc') {
+      await root.openPanel('setting', savedMe.shotSetting || 'look')
+      // shotSettingSet：[{ op, value }…]，模擬在設定窗裡改值——走跟分離視窗一樣的 asn:set 事件（整合模式也一樣），驗證改了馬上生效、也寫進存檔
+      if (Array.isArray(savedMe.shotSettingSet)) for (const c of savedMe.shotSettingSet) { emit('asn:set', c); await sleep(400) }
+    }
+    await sleep(name.endsWith('-doc') ? 900 : 500)
+    await shellApi.takeShot(name)
+    if (name === 'guide-doc') await root.closePanel('guide')
+    if (name === 'settings-doc') await root.closePanel('setting')
+  }
+  }
+  await core.stop()
+  await shellApi.quitApp()
+}
+blockContextMenu(document)

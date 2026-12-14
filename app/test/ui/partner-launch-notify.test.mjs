@@ -1,0 +1,197 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import test from 'node:test'
+import {
+  BACKGROUND_LAUNCH_TIMEOUT_MS,
+  backgroundRestoreNoticeText,
+  collectLaunchFailures,
+  existingPartnerNoticeText,
+  findBackgroundTimeouts,
+  firstMessageNotSentNoticeText,
+  hasTrustNotice,
+  launchFailedNoticeText,
+  sendFirstMessageOrNotice,
+  shouldRestoreForeground,
+} from '../../ui/lib/partner/partner-launch-notify.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { AsnCore } from '../../ui/lib/core/core.mjs'
+import { memStore } from '../helpers.mjs'
+
+test('背景逾時通知文案', () => {
+  const n = backgroundRestoreNoticeText('夥伴-3')
+  assert.equal(n.title, '已改為前台顯示')
+  assert.match(n.body, /夥伴-3/)
+  assert.match(n.body, /信任此資料夾/)
+  assert.match(n.body, /記錄檔/)
+})
+
+test('遠端啟動失敗通知文案', () => {
+  const n = launchFailedNoticeText('小幫手', '工作資料夾不在允許清單')
+  assert.equal(n.title, '開新夥伴失敗')
+  assert.match(n.body, /小幫手/)
+  assert.match(n.body, /不在允許清單/)
+})
+
+test('findBackgroundTimeouts：只挑本機背景且逾時', () => {
+  const now = 100_000
+  const pOk = { launchDisplay: 'background', node: 'H', launchSince: now - 10_000, trustRestored: false }
+  const pLate = { launchDisplay: 'background', node: 'H', launchSince: now - BACKGROUND_LAUNCH_TIMEOUT_MS - 1, trustRestored: false }
+  const pFg = { launchDisplay: 'foreground', node: 'H', launchSince: now - 60_000, trustRestored: false }
+  const pRemote = { launchDisplay: 'background', node: 'W', launchSince: now - 60_000, trustRestored: false }
+  const pending = [pOk, pLate, pFg, pRemote]
+  const still = [pOk, pLate, pFg, pRemote]
+  const hit = findBackgroundTimeouts(pending, still, now, 'H')
+  assert.deepEqual(hit, [pLate])
+})
+
+test('collectLaunchFailures：對照追蹤列的名字', () => {
+  const track = [{ id: 'a', name: '夥伴-1', node: 'W' }]
+  const fails = collectLaunchFailures([
+    { id: 'a', status: 'failed', detail: '逾時' },
+    { id: 'b', status: 'ok' },
+  ], track)
+  assert.deepEqual(fails, [{ id: 'a', name: '夥伴-1', detail: '逾時' }])
+})
+
+test('同名夥伴已在跑的通知文案', () => {
+  const ok = existingPartnerNoticeText('B4正式')
+  assert.equal(ok.title, '夥伴已在跑')
+  assert.equal(ok.body, '「B4正式」已經在跑，已切到前景。')
+  const bad = existingPartnerNoticeText('B4正式', '找不到這個夥伴的主控台視窗')
+  assert.match(bad.body, /沒有另外開新的/)
+  assert.match(bad.body, /找不到這個夥伴的主控台視窗/)
+})
+
+test('同名夥伴已在跑：填了開場訊息要說沒送出', () => {
+  const n = existingPartnerNoticeText('B4正式', '', true)
+  assert.match(n.body, /已切到前景/)
+  assert.match(n.body, /開場訊息沒有送出/)
+  assert.doesNotMatch(existingPartnerNoticeText('B4正式').body, /開場訊息/)
+})
+
+test('#884 hasTrustNotice：後端說這位在信任框才算；別的代號、別的名字、空的都不算', () => {
+  assert.equal(hasTrustNotice([{ name: '墊底夥伴', code: 'trust' }], '墊底夥伴'), true)
+  assert.equal(hasTrustNotice([{ name: '墊底夥伴', code: 'permission' }], '墊底夥伴'), false)
+  assert.equal(hasTrustNotice([{ name: '別人', code: 'trust' }], '墊底夥伴'), false)
+  assert.equal(hasTrustNotice([], '墊底夥伴'), false)
+  assert.equal(hasTrustNotice(null, '墊底夥伴'), false)
+  assert.equal(hasTrustNotice([{ name: '', code: 'trust' }], ''), false)
+})
+
+test('#884 shouldRestoreForeground：讀畫面關著照舊切；開著只有信任框代號才切', () => {
+  const trust = [{ name: '墊底夥伴', code: 'trust' }]
+  assert.equal(shouldRestoreForeground({ watching: false, alerts: [], name: '墊底夥伴' }), true)
+  assert.equal(shouldRestoreForeground({ watching: undefined, alerts: [], name: '墊底夥伴' }), true)
+  assert.equal(shouldRestoreForeground({ watching: true, alerts: trust, name: '墊底夥伴' }), true)
+  assert.equal(shouldRestoreForeground({ watching: true, alerts: [], name: '墊底夥伴' }), false)
+  assert.equal(shouldRestoreForeground({ watching: true, alerts: [{ name: '墊底夥伴', code: 'permission' }], name: '墊底夥伴' }), false)
+  assert.equal(shouldRestoreForeground({ watching: true, alerts: trust, name: '別人' }), false)
+})
+
+test('#884 shouldRestoreForeground 逐條：剛開沒輸出（讀畫面在跑、沒有任何提示）不切前台', () => {
+  const me = '新夥伴'
+  // 讀畫面在跑、alerts 空：剛開還沒輸出，不能當卡住
+  assert.equal(shouldRestoreForeground({ watching: true, alerts: [], name: me }), false)
+  assert.equal(shouldRestoreForeground({ watching: true, alerts: undefined, name: me }), false)
+  // alerts 只有別人的 trust：不是我
+  assert.equal(shouldRestoreForeground({ watching: true, alerts: [{ name: '別人', code: 'trust' }], name: me }), false)
+  // alerts 有我、但狀態不是 trust：不切
+  for (const code of ['permission', 'attention', 'question', 'login', 'usage_limit', 'usage_menu', 'bypass_warning']) {
+    assert.equal(shouldRestoreForeground({ watching: true, alerts: [{ name: me, code }], name: me }), false, code)
+  }
+  // 別人是 trust、我是別的狀態：不切
+  assert.equal(shouldRestoreForeground({ watching: true, alerts: [{ name: '別人', code: 'trust' }, { name: me, code: 'attention' }], name: me }), false)
+  // 有我的 trust（夾在別人中間也算）：切
+  assert.equal(shouldRestoreForeground({ watching: true, alerts: [{ name: me, code: 'trust' }], name: me }), true)
+  assert.equal(shouldRestoreForeground({ watching: true, alerts: [{ name: '別人', code: 'permission' }, { name: me, code: 'trust' }], name: me }), true)
+  // 讀畫面沒在跑：照 #899 決定，照舊切前台（不論 alerts 是什麼）
+  assert.equal(shouldRestoreForeground({ watching: false, alerts: [], name: me }), true)
+  assert.equal(shouldRestoreForeground({ watching: false, alerts: [{ name: me, code: 'attention' }], name: me }), true)
+  // 名字空的不會被誤配
+  assert.equal(shouldRestoreForeground({ watching: true, alerts: [{ name: '', code: 'trust' }], name: '' }), false)
+})
+
+test('#884 表格：非 Windows 設定頁開著但讀畫面沒在跑（partnerNoticesActive 為 false 或查不到）→ 照舊切前台', () => {
+  // list.js 把 partnerNoticesActive 的結果當 watching；不是 true 一律 false，也不會去查 notices
+  const asWatching = r => r === true
+  const cases = [
+    { name: '非 Windows 沒設環境變數（設定頁顯示開）', active: false, alerts: [], want: true },
+    { name: '查詢丟錯', active: undefined, alerts: [], want: true },
+    { name: 'Windows 預設跑著、沒看到信任框', active: true, alerts: [], want: false },
+    { name: 'Windows 預設跑著、看到信任框', active: true, alerts: [{ name: '墊底夥伴', code: 'trust' }], want: true },
+    { name: '使用者在設定頁關掉', active: false, alerts: [], want: true },
+  ]
+  for (const c of cases) {
+    assert.equal(shouldRestoreForeground({ watching: asWatching(c.active), alerts: c.alerts, name: '墊底夥伴' }), c.want, c.name)
+  }
+})
+
+test('#884 守門：逾時切前台之前一定經過 partnerNoticesActive 與 shouldRestoreForeground，不看設定頁的值，不另寫文字比對', () => {
+  const src = jsSource('ui/pages/list/list.js')
+  const at = src.indexOf('findBackgroundTimeouts(launchPending.value')
+  assert.ok(at > 0, '找不到逾時處理')
+  const seg = src.slice(at, at + 1800)
+  const iW = seg.indexOf('partnerNoticeApi?.partnerNoticesActive()'), iN = seg.indexOf('partnerNoticeApi?.partnerNotices()'), iCheck = seg.indexOf('shouldRestoreForeground({'), iSet = seg.indexOf('partnerConsoleApi?.partnerConsoleSet')
+  assert.ok(iW > 0 && iN > iW && iCheck > iN && iSet > iCheck, '順序：partnerNoticesActive → partnerNotices → shouldRestoreForeground → 切前台')
+  assert.match(seg, /partnerConsoleSet\(\{[^}]*launching: true/, '剛開、還沒有夥伴代號的請求要講明（#2479），沒講的請求不照名字找')
+  assert.ok(!seg.includes('bridge.screenWatch'), '不能再用設定頁的值當依據')
+  assert.ok(!/do you trust|trust this folder/i.test(seg), '不要在前端寫信任框文字比對')
+})
+
+test('#3945 第一句話沒送出要講清楚請自己送，不只寫紀錄', () => {
+  const n = firstMessageNotSentNoticeText('墊底夥伴')
+  assert.equal(n.title, '第一句話沒有送出')
+  assert.match(n.body, /「墊底夥伴」已經開好了，但第一句話沒有送出/)
+  assert.match(n.body, /還沒出現在名單上，或同名不只一位/)
+  assert.match(n.body, /請打開它的對話，自己再送一次/)
+  const failed = firstMessageNotSentNoticeText('墊底夥伴', '連不上後台')
+  assert.match(failed.body, /（連不上後台）/)
+  assert.match(failed.body, /自己再送一次/)
+})
+
+test('#3945 守門：本機第一句話送不出時跳提示，送出失敗也跳，不只寫紀錄', async () => {
+  const src = jsSource('ui/pages/list/ads-terms.mjs')
+  assert.match(src, /import \{[^}]*sendFirstMessageOrNotice[^}]*\} from '\.\.\/\.\.\/lib\/partner\/partner-launch-notify\.mjs'/, 'ads-terms 要匯入送第一句話的出口')
+  const at = src.indexOf('partnerDlg.firstMessage.trim()')
+  assert.ok(at > 0, '找不到本機第一句話送出段')
+  assert.match(src.slice(at, at + 600), /sendFirstMessageOrNotice\(\{ target, name: first\.name, text: first\.text, send: \(id, text\) => core\.send\(id, text\), show: showLaunchNotice \}\)/)
+
+  const shown = []
+  await sendFirstMessageOrNotice({ target: null, name: '墊底夥伴', text: '你好', send: async () => ({ ok: true }), show: n => shown.push(n) })
+  assert.equal(shown.length, 1)
+  assert.match(shown[0].body, /還沒出現在名單上/)
+
+  const core = new AsnCore({ transport: { send: async () => { throw new Error('network down') } }, store: memStore(), selfNode: 'T', windowName: 'T-ASN', log: () => {} })
+  const id = 'T/p_0123456789abcdef0123'
+  core.friends.set(id, { id, node: 'T', agent: '墊底夥伴', nick: '墊底夥伴', partnerId: 'p_0123456789abcdef0123' })
+  const failed = []
+  const r = await sendFirstMessageOrNotice({ target: core.friends.get(id), name: '墊底夥伴', text: '你好', send: (fid, text) => core.send(fid, text), show: n => failed.push(n) })
+  assert.equal(r.ok, false, '前提：core.send 失敗回 ok:false、不丟例外')
+  assert.equal(failed.length, 1, '回 ok:false 也要跳提示')
+  assert.equal(failed[0].title, '第一句話沒有送出')
+  assert.match(failed[0].body, /自己再送一次/)
+
+  const okShown = []
+  await sendFirstMessageOrNotice({ target: { id }, name: '墊底夥伴', text: '你好', send: async () => ({ ok: true }), show: n => okShown.push(n) })
+  assert.deepEqual(okShown, [])
+})
+
+test('#4084 沒能改成前台顯示時不宣稱已改，改講卡住了請自己打開終端選', () => {
+  const n = backgroundRestoreNoticeText('小乙', false)
+  assert.equal(n.title, '背景啟動卡住了')
+  assert.doesNotMatch(n.body, /已改為前台顯示/)
+  assert.match(n.body, /請到 ASN 打開這個夥伴的終端/)
+  assert.match(backgroundRestoreNoticeText('小乙', true).body, /已改為前台顯示/)
+})
+
+test('#4084 守門：逾時處理照切換結果挑通知', () => {
+  const src = jsSource('ui/pages/list/list.js')
+  const at = src.indexOf('findBackgroundTimeouts(launchPending.value')
+  assert.ok(at > 0, '找不到逾時處理')
+  assert.match(src.slice(at, at + 1800), /showLaunchNotice\(backgroundRestoreNoticeText\(p\.agent, r\?\.ok === true\)\)/)
+})
+
+test('#4084 同名服務夥伴已在跑：照後端的提示講去哪裡看，不說已切到前景', () => {
+  const n = existingPartnerNoticeText('小乙', undefined, false, undefined, '在對話裡按「終端」看這位夥伴')
+  assert.equal(n.body, '「小乙」已經在跑，沒有另外開新的。在對話裡按「終端」看這位夥伴。')
+  assert.match(jsSource('ui/pages/list/ads-terms.mjs'), /existingPartnerNoticeText\(partnerDlg\.name, opened\.reason, opened\.initial_dropped, opened\.model_note, opened\.hint\)/)
+})

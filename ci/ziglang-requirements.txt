@@ -1,0 +1,4 @@
+# asn-release-linux.yml 交叉編譯 asn-bridge 用的 zig（PyPI 的 ziglang 套件），只給 GitHub 的 x86_64 Linux 執行器。
+# 換版本：版本號與雜湊一起換（雜湊取 https://pypi.org/pypi/ziglang/<版本>/json 的 manylinux x86_64 那個檔）。
+ziglang==0.15.2 \
+    --hash=sha256:806316453d1ede7174ed3fefb8e5348154629089c3bb5fe812dfd0e172fac130

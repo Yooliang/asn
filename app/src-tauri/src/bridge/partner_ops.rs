@@ -1,0 +1,702 @@
+//! 遠端管理夥伴視窗（電腦端執行）：手機對話頁「⋯」選單下令，後台排進 `partner_op_pending`，這裡取走、在本機執行、回報 `partner_op_result`。
+//! 設計與安全規則見 docs/design/PARTNER-OPS.md；外掛控制檔格式見該文件「外掛控制檔格式」一節。
+//!
+//! 動作：info（唯讀）、rename、model、close、handover（換班接手）、resume（喚醒：視窗已關，用同一個 sessionId 在原工作資料夾接回對話）。作業系統動作（讀命令列、列程序、結束、開視窗）全走
+//! `launch/switch.rs` 的 `Os` 介面與 `OpsEnv`，測試用假實作，不會真的開視窗或結束程序。
+//!
+//! 守門（每條都有單元測試與還原驗證）：
+//! 1. 只依 `~/.claude/sessions/<pid>.json` 對上名字與 sessionId 才動手，對不上回錯；
+//! 2. 絕不用名稱或命令列字串去找程序（命令列只拿來確認「這個已確認的 pid 看起來是 claude」與讀它的啟動參數）；
+//! 3. 使用者自己開的視窗（父殼不是 ASN 開的）只結束 claude 與子孫，留下終端機，不送關閉訊息；
+//! 4. 除 info 外，本機設定「允許遠端開視窗」必須開著，執行前與動手前各驗一次；
+//! 5. 收發室視窗與 ASN 自己的視窗、不是 claude 的程序一律不動；
+//! 6. 每個操作都寫內建收發室 log 與該夥伴的往來記錄。
+//! 喚醒另有四道守門：sessionId 格式不合就不碰任何檔案；已有活著的同名或同 sessionId 視窗不開；
+//! 對話紀錄只比對檔名＝sessionId，工作資料夾必須在本機啟動設定的允許清單內；本機開關關著不開。
+
+
+use super::core::BridgeLog;
+use super::corrlog::{CorrLog, Dir, Entry};
+use crate::partner::id::{DisplayName, PartnerId, RawName};
+use crate::partner::record::{Partner, ProcRef};
+use super::engines::acp_admin::AcpAdmin;
+use super::engines::acp_config::WorkerKey;
+use super::roster;
+use crate::bridge::name_gate::{is_compliant, same_name};
+use crate::launch::config::{canonical_launch_cwd, check_launch, LaunchConfig, LaunchReq};
+use crate::launch::console;
+use crate::launch::switch::{self, Os, Plan, Proc, SwitchRunReq, Timing};
+use crate::names::{partner_name_max, PARTNER_NAME_MAX};
+use crate::relay::Relay;
+use serde_json::{json, Value};
+use std::collections::HashSet;
+use std::io::BufRead;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+const KNOWN_OPS: [&str; 8] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"];
+pub(crate) const DETAIL_MAX: usize = 500;
+/// 改名的新名字不合規則時回的話
+const NEW_NAME_HINT: &str = concat!("新名字只能用英數、連字號、中文，1～", partner_name_max!(), " 字，不能以連字號開頭");
+pub(crate) const RESULT_MAX_BYTES: usize = 4096;
+pub(crate) const CONSENT_OFF: &str = super::launcher::TERM_NO_CONSENT; // 與 asn終端的閘門共用同一句
+pub(crate) const HANDOFF_SUBDIR: &str = "交接";
+/// 換班接手等前任寫完交接的上限（#1908）。畫面端的放棄上限（ui/lib/partner/partner-ops.mjs 的 HANDOVER_GIVE_UP_MS）必須比它長
+pub(crate) const HANDOFF_WAIT_MS: u64 = 3 * 60 * 60 * 1000;
+/// ACP 工作者（收發室自己跑的背景工作者）只支援詳情、重開、換班接手；其他操作與 Claude 以外的夥伴一律回這句
+pub(crate) const UNSUPPORTED: &str = "這類夥伴不支援這個操作";
+const PROTECTED: &str = "ASN 通知與 ASN 自己的視窗不能操作";
+/// 找 Claude 視窗失敗時回給手機的話（`find_target`）：指令沒帶夥伴代號、那一位現在沒有開著的視窗、對到不只一扇
+const NO_PARTNER_ID: &str = "找不到這個操作要對哪一位夥伴做，沒辦法執行。請回到夥伴頁，從那位夥伴身上重新操作一次；還是不行請告訴管理者。";
+const NO_PARTNER_WINDOW: &str = "找不到這位夥伴的視窗，可能已經關閉了。如果它還在，稍後再操作一次。";
+const MANY_PARTNER_WINDOWS: &str = "這位夥伴對到不只一個視窗，無法確定是哪一個，請先在電腦上處理";
+/// 換班接手要靠視窗名送交接請求：同名的活視窗不只一扇時不做
+const HANDOVER_SAME_NAME: &str = "有不只一個同名的視窗，沒辦法確定交接請求會送到這一個，請先改名再換班";
+/// pi 視窗的程序可能是哪個執行檔（npm 裝的 pi 由 node 跑；單檔版是 pi，也有人用 bun 跑）。關閉前登記的 pid 必須是其中之一
+const PI_PROC_STEMS: [&str; 3] = ["node", "pi", "bun"];
+/// 找 pi 視窗與內建通道工作者失敗時回給手機的話
+const PI_WINDOW_GONE: &str = "找不到這個 pi 視窗（可能已經關了）";
+const NO_WORKER: &str = "找不到這個工作者";
+const CHAIN_MAX: usize = 12;
+/// 等外掛回報時，狀態檔一直讀到「寫到一半」多久以內不算外掛沒了（#472）
+pub(crate) const TORN_READ_GRACE_MS: u64 = 2_000;
+
+/// 換班接手的第一句話：先讀前任最後一段對話紀錄（從最後往前看）和交接檔；沒寫完交接就明說；使用者補了話換行附上「前任交代：…」
+pub(crate) fn handover_prompt(shown: &DisplayName, note: &str, transcript: Option<&Path>, handoff: &Path, complete: bool) -> String {
+    let mut s = match transcript {
+        Some(t) => format!("你是『{shown}』的下一任，前任的上下文用完了。先讀前任最後一段對話紀錄 {}（從最後往前看）和交接檔 {}，接著把手上的工作做下去。", t.display(), handoff.display()),
+        None => format!("你是『{shown}』的下一任，前任的上下文用完了（找不到前任的對話紀錄檔）。先讀交接檔 {}，接著把手上的工作做下去。", handoff.display()),
+    };
+    if !complete {
+        s.push_str("\n注意：前任沒有寫完交接，上面的交接檔可能不存在或不完整，請以對話紀錄為主。");
+    }
+    s.push_str("\n交接檔裡若列有只存在前任視窗裡的排程（CronCreate 這類），第一件事先把它們排回去，再做別的。");
+    let note = note.trim();
+    if !note.is_empty() {
+        s.push_str("\n前任交代：");
+        s.push_str(&note.chars().take(1000).collect::<String>());
+    }
+    s
+}
+
+/// 夥伴 ID（沒有就用視窗名）轉成資料夾名：只留英數、中文、- 與 _，其他一律換成 _，最長 60 字
+/// 受保護的視窗：收發室、目前的 ASN 視窗名、ASN 自己的工作者程序（遠端管理不得關閉／清除）
+pub(crate) fn is_protected(name: &str, pid: u32, mailbox: &str, asn_window: &str, worker_pid: u32) -> bool {
+    name == mailbox || name == asn_window || (pid != 0 && pid == worker_pid)
+}
+
+fn safe_key(s: &str) -> String {
+    let k: String = s.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).take(60).collect();
+    if k.trim_matches('_').is_empty() { "partner".to_string() } else { k }
+}
+
+/// 交接檔位置：`<handoff>/交接/<夥伴ID或視窗名>/<yyyyMMdd-HHmmss>.md`。算出來的路徑一定在那個資料夾內，否則回 None
+pub(crate) fn handoff_path(base: &Path, key: &str, now_ms: u64) -> Option<PathBuf> {
+    let root = base.join(HANDOFF_SUBDIR);
+    let p = root.join(safe_key(key)).join(format!("{}.md", super::corrlog::stamp_compact(now_ms)));
+    let inside = p.starts_with(&root) && p.components().all(|c| !matches!(c, std::path::Component::ParentDir));
+    inside.then_some(p)
+}
+
+/// 作業系統與本機設定這一側（測試換成假的）
+pub(crate) trait OpsEnv: Send + Sync {
+    fn os(&self) -> &dyn Os;
+    /// 本機設定「允許我的其他設備替這台開新視窗」現在是開的嗎（每次現讀，不快取）
+    fn allow_remote(&self) -> bool;
+    /// 開視窗（乾淨環境）
+    fn launch(&self, plan: &Plan) -> Result<(), String>;
+    /// 剛才在這個執行緒開的視窗是不是退到了原生主控台、為什麼（`設定關掉`／`等不到服務`）；開在自帶終端或不知道就是 None（#1698）
+    fn launched_native(&self) -> Option<&'static str> {
+        None
+    }
+    /// 剛才在這個執行緒開窗回了 Err，但那是「開窗格逾時、窗格已記成暫時接不回、背景會自動接回」（#2358）：不是失敗，呼叫端要照常等新視窗出現。
+    /// 其餘的失敗（還沒啟動、已啟動之後才壞、一開就結束、分不出哪個窗格）一律 false。讀了就清掉
+    fn launch_parked(&self) -> bool {
+        false
+    }
+    /// 終端對照表（暫時接不回的和已接上的）已經沒有帶這段對話編號的列（#3065：逾時的窗格確定沒開成的依據之一）。
+    /// 預設 false：沒有終端服務就無從確認，當作列還在
+    fn parked_spawn_dropped(&self, _session: &str) -> bool {
+        false
+    }
+    /// 現在開不了新視窗的白話原因（#2863 3c）：「先關舊的再開新的」這類操作要在關**之前**問。
+    /// 只有沒有視窗版會有（它只能開在內建終端，沒有退路）；視窗版開不成會退回原生主控台，預設開得成
+    fn relaunch_blocked(&self) -> Option<String> {
+        None
+    }
+    /// 這台做不做「壓縮次數到上限自動交接」。沒有視窗版不做（#2863 3c）：它會關掉使用者自己開的 Claude 視窗，那一版也沒有開關可關
+    fn auto_handoff(&self) -> bool {
+        true
+    }
+    /// 沒有視窗版回「這台現在能不能被看畫面」，說明句照它換；視窗版是 None（照原句）
+    fn headless_viewable(&self) -> Option<bool> {
+        None
+    }
+    /// 工作資料夾不在允許清單時，接在原因後面的「怎麼辦」
+    fn allow_folder_hint(&self) -> &'static str {
+        "要先在電腦的設定加入，或到電腦前自己開"
+    }
+    fn now_ms(&self) -> u64;
+    fn timing(&self) -> Timing;
+    /// 等外掛回報的最長時間（外掛會排隊到視窗閒置才執行，預設 10 分鐘）
+    fn mod_wait_ms(&self) -> u64;
+    /// 狀態檔已過期的視窗：控制檔寫出後，外掛若完全沒有動靜（沒回報、狀態檔也沒更新），最多等這麼久就當外掛不在
+    fn mod_probe_ms(&self) -> u64;
+    /// 開視窗前登記「正在開」（見 launch/opening.rs）：別條路（開機接回、終端服務中斷接回、本人喚醒）剛登記過同一位就回 false。
+    /// 「這是誰」用夥伴代號（`Opener::Partner`），同名的別位各登記各的、不會互相擋。
+    /// 預設用全程序共用的登記，測試換成自己的
+    fn claim_opening(&self, session: &str, who: &PartnerId) -> bool {
+        crate::launch::opening::claim(session, who)
+    }
+    /// 開失敗或一直沒上線：解除登記，本人之後手動喚醒才不會被擋
+    fn release_opening(&self, session: &str, who: &PartnerId) {
+        crate::launch::opening::release(session, who)
+    }
+    fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen {
+        crate::launch::remote_control::Reopen::Strip
+    }
+    /// 本機啟動設定（profile、工作資料夾允許清單）；每次現讀。喚醒用它決定能不能在原資料夾開、怎麼開
+    fn launch_config(&self) -> Result<LaunchConfig, String>;
+    fn known_names(&self) -> Option<crate::bridge::known::Known> {
+        None
+    }
+    /// 把一段話當成信送進某個視窗（換班接手時請前任寫交接）。`to` 是寄信位址（收件人那一串字，現在是視窗現名）；失敗回原因
+    fn tell(&self, to: &str, text: &str) -> Result<(), String>;
+    /// 中途回報階段（只更新後台那筆的 detail，狀態仍是處理中）。失敗回原因：呼叫端只寫 log、操作照做（舊後台沒有這個動作）
+    fn progress(&self, op_id: &str, detail: &str) -> Result<(), String>;
+    /// 記「進行中的遠端換班」的檔（#2284）；None＝不記（本機發起的交接後台沒有那筆）
+    fn handover_record(&self) -> Option<PathBuf> {
+        None
+    }
+    /// 放換班接到一半紀錄（`bridge::handover_next`，#3070）的資料夾，開機接回讀同一個；本機發起的交接也要記
+    fn handover_next_dir(&self) -> Option<PathBuf> {
+        None
+    }
+    /// 等前任寫完交接檔的最長時間與輪詢間隔
+    fn handoff_wait_ms(&self) -> u64;
+    fn handoff_poll_ms(&self) -> u64;
+    /// 單調時鐘（毫秒，只能拿來算經過多久）：等交接的逾時與通知間隔都用它，測試換成假時鐘、不真的睡
+    fn mono_ms(&self) -> u64 {
+        static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        START.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64
+    }
+    /// 等前任太久：通知擁有者（後台 waiting_notice，kind=handoff_wait）。`agents`＝還在跑的子代理件數（不知道就 None）、`minutes`＝已等分鐘。
+    /// 回 Ok(說明) 或 Err(原因)，都只寫 log；舊後台不認得（400／404）算 Ok
+    fn handoff_wait_notice(&self, _shown: &DisplayName, _agents: Option<usize>, _minutes: u64) -> Result<String, String> {
+        Ok(String::new())
+    }
+    /// pi 視窗的登記檔與控制檔所在的使用者家目錄（測試換成暫存資料夾）
+    fn pi_home(&self) -> PathBuf {
+        crate::identity::home_dir()
+    }
+    /// 等 pi 擴充回報「切換模型」結果的最長時間（pi 忙碌時擴充不處理，不要硬等太久）與等待一次
+    fn pi_wait_ms(&self) -> u64 {
+        15_000
+    }
+    fn pi_sleep(&self, ms: u64) {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
+    /// pi 的設定資料夾（對話檔在它底下的 sessions）：`PI_CODING_AGENT_DIR` 優先，否則 `~/.pi/agent`（測試換成暫存資料夾）
+    fn pi_agent_dir(&self) -> PathBuf {
+        crate::launch::pi_setup::agent_dir(std::env::var("PI_CODING_AGENT_DIR").ok().as_deref(), &crate::identity::home_dir())
+    }
+    /// 接手（0.2 A5）：用本機 pi 的啟動設定，在 cwd 用 --session 開一個由 ASN 管理的 pi。回外層視窗 PID（測試換成假的）
+    fn launch_pi_session(&self, config: &LaunchConfig, name: &str, cwd: &str, session_file: &str) -> Result<u32, String> {
+        crate::launch::local::start_pi_session(config, name, cwd, session_file)
+    }
+    /// 終端對照表裡記著這個對話編號的夥伴視窗列（同編號兩列以上＝空）。喚醒被擋時用它分辨「是不是 ASN 開的、卡住的接回」。預設沒有
+    fn session_partners(&self, _session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
+        Vec::new()
+    }
+    /// 讀畫面（背景工作）對這一位的視窗目前判斷的畫面代號，只認 trust／bypass_warning；逾時訊息用它講清楚卡在哪。
+    /// 照夥伴代號找，同名的別位不會混進來。預設沒有
+    fn screen_code(&self, _partner: &PartnerId) -> Option<&'static str> {
+        None
+    }
+    /// 夥伴改名成功後，把終端對照表裡的名字（分頁標題）一起改掉（#2471）。沒有終端列就是空動作。預設什麼都不做
+    fn relabel_terminal(&self, _old: &str, _new: &str) {}
+}
+
+pub(crate) struct SystemOpsEnv {
+    pub data_dir: PathBuf,
+    pub relay: Arc<Relay>,
+}
+
+impl OpsEnv for SystemOpsEnv {
+    fn os(&self) -> &dyn Os {
+        &switch::RealOs
+    }
+    fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen {
+        crate::launch::remote_control::reopen_mode(&self.data_dir)
+    }
+    fn allow_remote(&self) -> bool {
+        super::remote_management_on(&self.data_dir)
+    }
+    fn launch(&self, plan: &Plan) -> Result<(), String> {
+        switch::real_launch(plan)
+    }
+    fn relaunch_blocked(&self) -> Option<String> {
+        crate::launch::local::relaunch_blocked()
+    }
+    fn auto_handoff(&self) -> bool {
+        cfg!(feature = "gui")
+    }
+    #[cfg(headless_term)]
+    fn headless_viewable(&self) -> Option<bool> {
+        Some(crate::headless_view::screen_viewable(&self.data_dir))
+    }
+    #[cfg(headless_term)]
+    fn allow_folder_hint(&self) -> &'static str {
+        "到那台進這個資料夾執行一次 claude 並按信任，再試一次"
+    }
+    fn launched_native(&self) -> Option<&'static str> {
+        crate::launch::win_term::take_native_why()
+    }
+    fn launch_parked(&self) -> bool {
+        crate::launch::win_term::take_parked()
+    }
+    fn parked_spawn_dropped(&self, session: &str) -> bool {
+        #[cfg(desktop)]
+        {
+            crate::launch::term::session_row_gone(session)
+        }
+        #[cfg(not(desktop))]
+        {
+            let _ = session;
+            false
+        }
+    }
+    fn now_ms(&self) -> u64 {
+        crate::heartbeat::now_ms()
+    }
+    fn timing(&self) -> Timing {
+        Timing::real()
+    }
+    fn mod_wait_ms(&self) -> u64 {
+        // 視窗忙碌時外掛會排隊等閒置：預設最多等 10 分鐘；環境變數 ASN_MOD_WAIT_MS（毫秒，1 秒到 1 小時）可調
+        // 預設值與範圍（600000、1000～3600000）寫在登記表（flags/table.rs），這裡只讀
+        crate::flags::ms("ASN_MOD_WAIT_MS")
+    }
+    fn mod_probe_ms(&self) -> u64 {
+        15_000
+    }
+    fn known_names(&self) -> Option<crate::bridge::known::Known> {
+        crate::bridge::known::Known::load_at(crate::launch::term::known_file().map(|f| f.as_path()))
+    }
+    fn launch_config(&self) -> Result<LaunchConfig, String> {
+        use super::launcher::LaunchEnv;
+        super::launcher::SystemEnv::new(self.data_dir.clone()).config(true)
+    }
+    fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
+        #[cfg(desktop)]
+        {
+            crate::launch::term::partner_by_session(session).into_iter().collect()
+        }
+        #[cfg(not(desktop))]
+        {
+            let _ = session;
+            Vec::new()
+        }
+    }
+    fn screen_code(&self, partner: &PartnerId) -> Option<&'static str> {
+        crate::launch::stuck_notice::current_code(partner)
+    }
+    fn relabel_terminal(&self, old: &str, new: &str) {
+        #[cfg(desktop)]
+        {
+            crate::launch::term::relabel_partner(old, new);
+        }
+        #[cfg(not(desktop))]
+        {
+            let _ = (old, new);
+        }
+    }
+    fn tell(&self, to: &str, text: &str) -> Result<(), String> {
+        // 走收發室既有的投遞：寄一封給自己這台電腦、指定那個視窗的信，橋收到後照一般來信轉進視窗
+        let body = json!({ "to_node": self.relay.node, "to_agent": to, "body": text, "from_agent": self.relay.window_name(), "expects_reply": false });
+        crate::rt::block_on(self.relay.api("send", Some(body))).map(|_| ())
+    }
+    fn progress(&self, op_id: &str, detail: &str) -> Result<(), String> {
+        crate::rt::block_on(self.relay.api("partner_op_progress", Some(json!({ "id": op_id, "detail": detail })))).map(|_| ())
+    }
+    fn handover_record(&self) -> Option<PathBuf> {
+        Some(self.data_dir.join(restart_left::RECORD_FILE))
+    }
+    fn handover_next_dir(&self) -> Option<PathBuf> {
+        Some(self.data_dir.clone())
+    }
+    fn handoff_wait_ms(&self) -> u64 {
+        // #1908：前任手上的子代理可能要跑很久，不設短逾時；3 小時是「真的卡死」的出口，到了也不會自動關舊視窗（只回報失敗）
+        HANDOFF_WAIT_MS
+    }
+    fn handoff_poll_ms(&self) -> u64 {
+        2_000
+    }
+    fn handoff_wait_notice(&self, shown: &DisplayName, agents: Option<usize>, minutes: u64) -> Result<String, String> {
+        // detail＝已等分鐘、tool＝子代理件數，都只送純數字（後台也只收純數字）；window 只是給擁有者看的顯示名
+        let body = json!({ "window": shown.to_string(), "kind": "handoff_wait", "detail": minutes.to_string(), "tool": agents.map(|n| n.to_string()) });
+        match crate::rt::block_on(self.relay.waiting_notice(body)) {
+            Ok((200, v)) => Ok(format!("notify={}", v.get("notify").and_then(Value::as_str).unwrap_or(""))),
+            Ok((status @ (400 | 404), _)) => Ok(format!("後台回 {status}，舊後台不認得這個種類，只留本機紀錄")),
+            Ok((status, _)) => Err(format!("後台回 {status}")),
+            Err(e) => Err(e),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct OpsDirs {
+    /// 各 Claude 設定資料夾的 sessions（`claude_dirs`）
+    pub sessions: crate::claude_dirs::Dirs,
+    /// ~/.asn/status（外掛寫）
+    pub status: PathBuf,
+    /// ~/.asn/control（橋寫、外掛讀）
+    pub control: PathBuf,
+    /// 各 Claude 設定資料夾的 projects（Claude 的對話紀錄；喚醒只讀、只比對檔名）
+    pub projects: crate::claude_dirs::Dirs,
+}
+
+/// 後台給的一筆待辦
+#[derive(Clone, Debug)]
+pub(crate) struct Op {
+    pub id: String,
+    pub name: String,
+    pub op: String,
+    pub new_name: String,
+    pub model: String,
+    pub session_id: String,
+    pub note: String,
+    pub by: String,
+    pub by_label: String,
+    pub created_at: String,
+    /// 後台帶的夥伴代號（沒有就是空的）
+    pub partner_id: String,
+    /// 請前任交接的信要說的現況（誰通知、用量、已壓縮幾次）；後台送來的換班沒有這些，用預設（使用者、都未知），本機的交接由 `run_handover` 填
+    pub ask: AskFacts,
+    /// 本機發起的交接（壓縮自動交接、工作管理員按「交接」）才有：等前任寫交接的時候，巡檢發現這個視窗的壓縮次數比叫它的時候多，
+    /// 就把它立起來，等待迴圈看到而且交接檔還沒出現就作罷（見 `compact_round`、`wait_for_handoff`）。
+    /// 後台送來的換班不知道叫的時候壓縮過幾次，一律是 None，照舊一直等到上限
+    pub abandon: Option<Arc<AtomicBool>>,
+}
+
+impl Op {
+    fn parse(v: &Value) -> Op {
+        let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
+        Op { id: s("id"), name: s("name"), op: s("op"), new_name: s("new_name"), model: s("model"), session_id: s("session_id"), note: s("note"), by: s("requested_by"), by_label: s("requested_by_label"), created_at: s("created_at"), partner_id: s("partner_id"), ask: AskFacts::default(), abandon: None }
+    }
+    fn who(&self) -> String {
+        let l = clean(&self.by_label, 40);
+        if l.is_empty() { "手機".to_string() } else { l }
+    }
+    fn what(&self) -> String {
+        match self.op.as_str() {
+            "info" => "查看詳情".into(),
+            "rename" => format!("改名為「{}」", clean(&self.new_name, PARTNER_NAME_MAX)),
+            "model" => format!("切換模型為 {}", clean(&self.model, 60)),
+            "close" => "關閉視窗".into(),
+            "handover" => "換班接手".into(),
+            "resume" => "喚醒視窗".into(),
+            "restart" => "重開".into(),
+            o => format!("不認得的動作 {}", clean(o, 20)),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct OpResult {
+    pub status: &'static str,
+    pub detail: String,
+    pub result: Option<Value>,
+}
+
+fn ok(detail: impl Into<String>, result: Option<Value>) -> OpResult {
+    OpResult { status: "ok", detail: detail.into(), result }
+}
+/// 喚醒退到系統終端（原生主控台）時，接在「視窗已喚醒」後面給人看的一句（#1698）
+pub(crate) const NATIVE_TERM_NOTE: &str = "（這次用系統終端開的）";
+/// 喚醒找不到對話紀錄（#593 拆成三句）
+/// 喚醒逾時（讀不到畫面時的原句）
+pub(crate) const WAKE_UNCONFIRMED: &str = "視窗已送出，但一直沒看到同名的視窗出現（可能卡在「是否信任此資料夾」，請到電腦前看一下）";
+const NO_RECORD: &str = "找不到原本的對話紀錄，只能開新的夥伴";
+/// 喚醒時後台帶來的對話編號不能用（空的、格式不對）
+const NO_SESSION_ID: &str = "這位夥伴沒有可接回的對話，只能開新的夥伴";
+/// 喚醒的對話在這台電腦記在另一位夥伴名下（#2706）；畫面端的 `SESSION_OWNED_TEXT` 與它逐字相同，測試會對照
+const SESSION_OWNED: &str = "這位夥伴的對話在這台電腦上屬於另一位夥伴，不能接回，請改開一位新夥伴";
+const PI_NEVER_TALKED: &str = "這段對話還沒講過話，pi 沒有留下紀錄檔（pi 要等第一句話才會存檔），沒有東西可以接回；請開新的夥伴";
+const PI_NO_AGENT_DIR: &str = "找不到 pi 的設定資料夾，沒辦法接回這段對話；如果 pi 的設定不在預設位置，請設定 PI_CODING_AGENT_DIR 後重開 ASN";
+
+/// pi 的對話編號是 UUIDv7（第三段以 7 開頭）；Claude 用的是隨機的 v4
+fn looks_like_pi_sid(sid: &str) -> bool {
+    let p: Vec<&str> = sid.split('-').collect();
+    sid.len() == 36 && p.iter().map(|x| x.len()).eq([8, 4, 4, 4, 12]) && p[2].starts_with('7') && sid.chars().all(|c| c == '-' || c.is_ascii_hexdigit())
+}
+
+fn failed(detail: impl Into<String>) -> OpResult {
+    OpResult { status: "failed", detail: detail.into(), result: None }
+}
+fn unconfirmed(detail: impl Into<String>) -> OpResult {
+    OpResult { status: "unconfirmed", detail: detail.into(), result: None }
+}
+/// 這一輪作罷（不算失敗、也不算成功）。只有本機發起的交接會有（見 `Op::abandon`），不會回報給後台：後台只收 ok／failed／unconfirmed 三種
+fn abandoned(detail: impl Into<String>) -> OpResult {
+    OpResult { status: "abandoned", detail: detail.into(), result: None }
+}
+
+/// 外掛回報的文字：保留換行（其他控制字元變空白）、去頭尾空白、截短
+fn keep_text(s: &str, max: usize) -> String {
+    s.replace("\r\n", "\n").chars().map(|c| if c == '\n' { c } else if c == '\r' { '\n' } else if c.is_control() { ' ' } else { c }).collect::<String>().replace("\n\n\n", "\n\n").trim().chars().take(max).collect()
+}
+
+/// 後台的模型欄位不收 `/`，所以畫面把「提供者/模型」寫成「提供者[模型]」送來；這裡還原。也接受直接帶斜線與只有模型
+fn pi_model_spec(wire: &str) -> String {
+    let w = wire.trim();
+    if let Some((p, rest)) = w.split_once('[') {
+        if let Some(m) = rest.strip_suffix(']') {
+            if !p.is_empty() && !m.is_empty() && !m.contains(['[', ']']) {
+                return format!("{p}/{m}");
+            }
+        }
+    }
+    w.to_string()
+}
+
+/// 等待時間的中文寫法（滿一分鐘用分鐘，否則秒）
+fn wait_text(ms: u64) -> String {
+    if ms >= 60_000 { format!("{} 分鐘", ms / 60_000) } else { format!("{} 秒", ms / 1000) }
+}
+
+enum Awaited {
+    Got(bool, String),
+    Lost,
+    Timeout,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum SubmitOutcome {
+    Resolved,
+    Refused(String),
+    Unsure(String),
+    Pending(String),
+    Skipped(String),
+}
+
+pub(crate) const SUBMIT_NO_RESEND: &str = "不重送";
+pub(crate) const SUBMIT_REMOVED: &str = "removed from the queue";
+pub(crate) const SUBMIT_WAIT_IDLE_MS: u64 = 10_000;
+pub(crate) const SUBMIT_WAIT_BUSY_MS: u64 = 3_000;
+
+/// 外掛狀態檔對「控制用途」的判斷（不同於名單顯示的 30 分鐘新鮮度）
+/// 讀一次狀態檔的結果
+enum StatusRead {
+    Live(ModLive),
+    /// 檔案在，但讀不到或內容不是完整的 JSON：外掛可能正在寫
+    Torn,
+    /// 沒有外掛：沒檔案、內容不對、外掛已結束，或過期且程序不在
+    Gone,
+}
+
+struct ModLive {
+    status: Value,
+    /// 狀態檔 `at` 在 30 分鐘內
+    fresh: bool,
+}
+
+impl ModLive {
+    /// 過期、且最後狀態是閒置：外掛只在狀態改變時才寫檔，閒置的視窗狀態檔本來就會老，
+    /// 這種情況外掛多半還活著，但也可能是外掛已經沒了，所以要用短逾時探測；回探測起點的 `at`。
+    /// 過期而最後狀態不是閒置（長時間忙碌）：外掛可能正在排隊，不能當它不在，照常等滿。
+    fn probe_baseline(&self) -> Option<u64> {
+        if self.fresh || self.status.get("state").and_then(Value::as_str) != Some("idle") {
+            return None;
+        }
+        self.status.get("at").and_then(Value::as_u64)
+    }
+}
+
+enum ModRes {
+    Done(OpResult),
+    Fallback,
+}
+
+/// 外掛回報文字的長度上限（/指令的輸出最多 1500 字）
+pub(crate) const COMMAND_DETAIL_MAX: usize = 1500;
+
+/// 去掉控制字元、截短（給 log、往來記錄、回報用）
+fn clean(s: &str, max: usize) -> String {
+    s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().trim().chars().take(max).collect()
+}
+
+/// 這個程序是不是掛在 wezterm-mux-server（共用終端服務）底下：往上 8 層內有沒有
+fn in_mux_server(table: &[crate::launch::switch::Proc], pid: u32) -> bool {
+    crate::launch::switch::ancestors(table, pid).into_iter().take(8).any(|a| table.iter().any(|p| p.pid == a && switch::is_mux_server(&p.name)))
+}
+
+/// 詳情的「開啟方式」與要不要放「終端」那一列，回 `(ASN 開的, 放終端列)`。
+/// `term_live`：`Some(true)`＝已登記或暫時接不回（算 ASN 開的、放終端列）；`Some(false)`＝在共用終端服務模式下確定不在；
+/// `None`＝沒有終端狀態可看（沒開共用終端模式、關掉伺服器終端、沒有畫面的建置）。
+/// 確定不在時照程序祖先鏈判斷開啟方式（「ASN 開的」和「重開一次就能在 ASN 裡看」可以並存）；
+/// 而且只有這位夥伴的視窗確實在終端服務裡（`in_mux`）才放終端列，自帶終端、舊式主控台的視窗不在終端服務裡，不放（叫人重開也沒用）
+fn info_open_view(term_live: Option<bool>, in_mux: impl FnOnce() -> bool, by_ancestors: impl FnOnce() -> bool) -> (bool, bool) {
+    match term_live {
+        Some(true) => (true, true),
+        Some(false) => (by_ancestors(), in_mux()),
+        None => (by_ancestors(), false),
+    }
+}
+
+/// 這台電腦上一扇活著的互動式 Claude 視窗（sessions 檔裡讀到的）
+struct LiveWin {
+    pid: u32,
+    session_id: String,
+    /// sessions 檔裡的現名：給保護名單與 `switch::resolve`
+    raw: String,
+    started_ms: u64,
+}
+
+/// 一封信裡的 /指令
+#[derive(Clone, Debug)]
+pub(crate) struct CommandJob {
+    pub mail_id: String,
+    /// 指令給哪一位：執行前照它再確認一次視窗
+    pub partner: PartnerId,
+    pub window: String,
+    pub command: String,
+    pub args: String,
+    /// 寄件人（回信對象）
+    pub from_node: String,
+    pub from_agent: String,
+    /// 寄件人說明（給往來記錄看）
+    pub sender: String,
+    /// 回信用的寄件視窗名（收發室）
+    pub reply_from: String,
+}
+
+pub(crate) struct PartnerOps {
+    relay: Arc<Relay>,
+    log: Arc<BridgeLog>,
+    corr: CorrLog,
+    handoff_dir: PathBuf,
+    env: Arc<dyn OpsEnv>,
+    dirs: OpsDirs,
+    /// (視窗名, pid) 是收發室視窗或 ASN 自己的視窗就回 true
+    protect: Arc<dyn Fn(&str, u32) -> bool + Send + Sync>,
+    off: AtomicBool,
+    warned: AtomicBool,
+    seen: Mutex<crate::key_tables::RequestIdSet>,
+    /// 正在處理操作的夥伴（鍵是夥伴代號，見 `lock_key`；名字或對照表怎麼變都是同一把）
+    inflight: Mutex<crate::key_tables::PartnerIdSet>,
+    /// 正在等前任寫交接的夥伴（鍵同 `inflight`，本機副本和原本那份共用）：這時本人按「關閉」要放行，才有「先關掉」的出口（#1908）
+    handing: Arc<Mutex<crate::key_tables::PartnerIdSet>>,
+    /// 從信件來的 /指令：信件編號 → 是否已做完（做完才可以重 ack；做到一半的信再看到不能再執行）
+    cmds: Mutex<crate::key_tables::MailIdTable<bool>>,
+    /// 夥伴目錄（跟收發橋同一份，只讀）：帶代號的操作靠它認人；沒接上收發橋就沒有
+    directory: Mutex<Option<crate::partner::directory::PartnerDirectory>>,
+    /// 收發室管理的 ACP 工作者（沒載入 ACP 引擎＝None）
+    acp: Mutex<Option<Arc<dyn AcpAdmin>>>,
+    /// grok 的資料夾（~/.grok）：接手時只讀裡面的使用中對話登記與 sessions 的資料夾名稱。沒設＝不能接手
+    grok_home: Mutex<Option<PathBuf>>,
+    /// 本人（從手機或電腦名單）下令關掉、也真的關掉了的視窗名字：收發室每輪取走，從「認得的夥伴」存檔拿掉，重開機後就不會接回（見 core/archive_sync.rs）
+    closed: Mutex<Vec<String>>,
+    /// 喚醒目錄沒有列的離線夥伴時，開窗前登記的「對話 → 代號」：收發橋每輪認人之前取走、寫進夥伴目錄（見 partner_ops/inherit.rs，#2706）
+    /// 本機副本（`local_twin`）和原本那份共用同一個清單：收發橋只讀原本那份
+    inherits: Arc<Mutex<Vec<(crate::partner::id::SessionId, PartnerId)>>>,
+    /// 手機開新夥伴時預留編號的那幾段對話（見 partner_ops/launch_inherit.rs，#2903）：收發橋取走後等視窗帶著它出現，期間不替新視窗向後台要號
+    launch_armed: Mutex<Vec<crate::partner::id::SessionId>>,
+    /// 壓縮 N 次自動交接的巡檢狀態（#1852，見 partner_ops/compact.rs）
+    compact: Mutex<compact::CompactState>,
+    /// 以前的程序留下的遠端換班回報到哪了（#2284，見 partner_ops/restart_left.rs）
+    record_left: Mutex<restart_left::Record>,
+}
+
+/// 記著還沒被收發室取走的關閉名字最多幾個（收發室不在時不會無限長大）
+const CLOSED_MAX: usize = 200;
+
+/// 同一位夥伴同時只處理一個操作：這一次輪到了沒有（#2498 3c-2、#2479）
+#[derive(Debug, PartialEq, Eq)]
+enum Turn {
+    /// 輪到了，做完要放掉
+    First,
+    /// 前面還有一件，但換班正在等前任寫交接、這次是本人按的「關閉」：放行（#1908）；不佔位，也不用放掉
+    CloseDuringHandoff,
+    /// 前面還有一件，請稍後再試
+    Busy,
+}
+
+/// 操作開始時算好的身分：互斥鍵，以及那位夥伴的視窗當時的現名（做完視窗可能已經關了，記關閉名字要用）
+struct WindowIdent {
+    /// 互斥鍵（`lock_key`）。`handing` 的鍵就是它
+    key: String,
+    /// 那位夥伴唯一一扇活視窗的現名；沒有、或不只一扇是 None
+    raw: Option<String>,
+}
+
+/// 夥伴目錄裡各種夥伴的引擎代號（照名單的 engine 欄）：Claude 視窗、pi 視窗、內建通道工作者
+const CLAUDE_ENGINE: &str = "claude";
+const PI_ENGINE: &str = "pi";
+const ACP_ENGINE: &str = "acp";
+
+/// 沒帶夥伴代號、或代號格式不對的指令認不出是哪一位：它們彼此共用這一把互斥鍵
+const NO_PARTNER_KEY: &str = "no-partner";
+
+/// 指令欄位的夥伴代號換成互斥鍵（#2479）：鍵就是代號本身。`inflight`、`handing` 的鍵只從代號來，指令帶的名字不參與
+fn lock_key(partner_id: &str) -> String {
+    partner_id.parse::<PartnerId>().map_or_else(|_| NO_PARTNER_KEY.to_string(), |id| id.to_string())
+}
+
+impl PartnerOps {
+
+    // ---- 輪詢 ------------------------------------------------------------------------------------
+
+    // ---- 執行（會等待，放在背景執行緒）------------------------------------------------------------
+
+    // ---- 外掛狀態檔與控制檔 -----------------------------------------------------------------------
+
+    // ---- 信件來的 /指令 ---------------------------------------------------------------------------
+
+    // ---- info ------------------------------------------------------------------------------------
+
+    // ---- close -----------------------------------------------------------------------------------
+
+    // ---- 重開（改名退路、轉交）-------------------------------------------------------------------
+
+    // ---- resume（喚醒）---------------------------------------------------------------------------
+
+}
+
+mod addressed;
+mod compact;
+mod dup;
+mod handoff_ask;
+mod handoff_wait;
+mod inherit;
+mod launch_inherit;
+mod restart_left;
+pub(crate) mod chat_note;
+
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod mux_name_3860_tests;
+#[cfg(test)]
+mod progress_report_tests;
+
+mod typed_name;
+use self::typed_name::NameScope;
+pub(crate) use self::handoff_ask::{ask_handoff_text, AskFacts, Notifier};
+mod window_find;
+mod engine_ops;
+mod dispatch;
+mod mod_ops;
+mod basic_ops;
+mod reopen_retry;
+mod resume_ops;
+mod transcripts;
+#[allow(unused_imports)]
+use self::transcripts::{first_cwd, is_alias, model_series, pick_handover_model, strip_suffix};
+#[allow(unused_imports)]
+pub(crate) use self::transcripts::{find_transcript, find_transcript_cwd, last_assistant_model, resume_argv};
+
+// 子模組裡原樣保留的 `super::X::…` 路徑（搬檔前這裡的 super 就是下面這些）
+use super::engines;
+use super::procscan;

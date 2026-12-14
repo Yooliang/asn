@@ -137,7 +137,7 @@ Deno.test("relay/index.ts：帳號動作只收 POST、交給 handleAccountAction
   const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
   const acct = src.indexOf("ACCOUNT_ACTIONS.has(action)");
   // Windows checkout 可能是 CRLF，所以用正規表示式找位置，不依賴換行字元
-  const nodeKey = src.search(/req\.headers\.get\("x-relay-key"\);\r?\n\s*if \(!key\)/);
+  const nodeKey = src.search(/const key = web \? null : req\.headers\.get\("x-relay-key"\);/); // 第 0 階段起這一行多了「網頁節點不用金鑰」的判斷（見 web_session.ts）
   assert(acct > 0 && nodeKey > acct, "帳號動作要排在節點金鑰驗證之前");
   const block = src.slice(acct, nodeKey);
   assert(block.includes('req.method !== "POST"'));
@@ -245,6 +245,25 @@ Deno.test("node_setup_request（#933）：帶種類與裝置碼型本文時照�
   }
 });
 
+Deno.test("node_setup_request（#1592）：mode 只有 install／relogin；沒帶＝照舊的兩參數；relogin 才多帶 p_mode；已有進行中的請求帶回那筆的 mode", async () => {
+  const old = fake({}, () => ({ ok: true }));
+  await handleAccountAction(old.deps, "node_setup_request", bearer, null, { node: "NEWPC", mode: "install" });
+  assertEquals(old.calls[0].args, { p_user: UID, p_node: "NEWPC" }, "install：和舊版手機同一個呼叫形狀");
+  const f = fake({}, () => ({ ok: true, already: false, state: "pending" }));
+  const r = await handleAccountAction(f.deps, "node_setup_request", bearer, null, { node: "NEWPC", mode: "relogin", p_mode: "evil" });
+  assertEquals(r.status, 200);
+  assertEquals(r.body, { ok: true, already: false, state: "pending" });
+  assertEquals(f.calls, [{ fn: "asn_setup_request", args: { p_user: UID, p_node: "NEWPC", p_mode: "relogin" } }]);
+  const a = fake({}, () => ({ ok: true, already: true, state: "taken", kind: "claude", mode: "relogin" }));
+  assertEquals((await handleAccountAction(a.deps, "node_setup_request", bearer, null, { node: "NEWPC", mode: "install" })).body, { ok: true, already: true, state: "taken", kind: "claude", mode: "relogin" });
+  const sig = "C".repeat(86);
+  for (const bad of [{ mode: "update" }, { mode: "" }, { mode: 5 }, { mode: "RELOGIN" }, { mode: "relogin", kind: "codex", payload: "{}", sig, p_node: "PHONE" }, { mode: "relogin", kind: "agy" }]) {
+    const g = fake();
+    assertEquals((await handleAccountAction(g.deps, "node_setup_request", bearer, null, { node: "NEWPC", ...bad })).status, 400, JSON.stringify(bad));
+    assertEquals(g.calls.length, 0);
+  }
+});
+
 Deno.test("node_setup_code_fetch（#933）：只用登入憑證的本人、rid 格式要對；資料庫的錯誤照對照表", async () => {
   const ready = { state: "ready", t_node: "NEWPC", t_sign_pub: "T".repeat(43), t_eph_pub: "B".repeat(43), cipher: "E".repeat(100), t_sig: "D".repeat(86) };
   const f = fake({}, () => ready);
@@ -300,4 +319,37 @@ Deno.test("node_setup_request（#933）：這台已經有進行中的請求時�
   assertEquals((await handleAccountAction(fresh.deps, "node_setup_request", bearer, null, { node: "NEWPC" })).body, { ok: true, already: false, state: "pending" });
   const odd = fake({}, () => ({ ok: true, already: true, state: "pending", kind: 5 }));
   assertEquals((await handleAccountAction(odd.deps, "node_setup_request", bearer, null, { node: "NEWPC" })).body, { ok: true, already: true, state: "pending" });
+});
+
+Deno.test("node_setup_request（#1593）：帶節點金鑰就用金鑰認出手機並傳 p_requester_phone；沒帶、認不出、不是 claude、body 自填都不傳", async () => {
+  const KEY = "phone-node-key-value";
+  const reply = (fn: string) => fn === "asn_relay_auth" ? [{ id: "PHONE1", bell_topic: "b", role: "member", can_invite: false, tenant_id: null }] : { ok: true, already: false, state: "pending" };
+  const f = fake({}, reply);
+  const r = await handleAccountAction(f.deps, "node_setup_request", bearer, KEY, { node: "NEWPC", mode: "relogin", p_requester_phone: "evil", requester_phone: "evil", phone: "evil" });
+  assertEquals(r.status, 200);
+  assertEquals(f.calls[0], { fn: "asn_relay_auth", args: { p_key_hash: "hash-" + [...KEY].reverse().join("") } });
+  assertEquals(f.calls[1], { fn: "asn_setup_request", args: { p_user: UID, p_node: "NEWPC", p_mode: "relogin", p_requester_phone: "PHONE1" } });
+  assertEquals(f.calls.length, 2);
+  // 沒帶金鑰：不查、不傳，body 自填的不收
+  const n = fake({}, reply);
+  await handleAccountAction(n.deps, "node_setup_request", bearer, null, { node: "NEWPC", p_requester_phone: "PHONE1" });
+  assertEquals(n.calls, [{ fn: "asn_setup_request", args: { p_user: UID, p_node: "NEWPC" } }]);
+  // 金鑰認不出來（空清單）、查詢出錯、回傳格式怪：都不傳，也不報錯
+  for (const bad of [[], null, [{ id: 5 }], [{ id: "a b" }], [{}]]) {
+    const g = fake({}, (fn) => fn === "asn_relay_auth" ? bad : { ok: true });
+    const res = await handleAccountAction(g.deps, "node_setup_request", bearer, KEY, { node: "NEWPC" });
+    assertEquals(res.status, 200, JSON.stringify(bad));
+    assertEquals(g.calls[g.calls.length - 1].args, { p_user: UID, p_node: "NEWPC" }, JSON.stringify(bad));
+  }
+  const e = fake({ rpc: async (fn, args) => fn === "asn_relay_auth" ? { data: null, error: { message: "x" } } : { data: { ok: true }, error: null } });
+  assertEquals((await handleAccountAction(e.deps, "node_setup_request", bearer, KEY, { node: "NEWPC" })).status, 200);
+  // 不是 claude 種類：不查金鑰
+  const k = fake({}, reply);
+  await handleAccountAction(k.deps, "node_setup_request", bearer, KEY, { node: "NEWPC", kind: "agy" });
+  assertEquals(k.calls.map((c) => c.fn), ["asn_setup_request"]);
+  assertEquals("p_requester_phone" in k.calls[0].args, false);
+  // 金鑰長度不合格：當沒帶
+  const s = fake({}, reply);
+  await handleAccountAction(s.deps, "node_setup_request", bearer, "short", { node: "NEWPC" });
+  assertEquals(s.calls.map((c) => c.fn), ["asn_setup_request"]);
 });

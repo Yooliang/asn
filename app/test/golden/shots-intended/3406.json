@@ -1,0 +1,29 @@
+{
+  "reason": "帳號卡標頭信箱改一列不換行、太長截斷加省略號，完整信箱放 title；有帳號卡的手機情境，結構快照裡信箱的樣式值與多出來的 title 跟著變，像素不變",
+  "scenarios": [
+    "acct-shot-aero-mobile",
+    "acct-shot-line-mobile",
+    "acct-shot-modern-mobile",
+    "m-acct-cards",
+    "m-acct-devbtn",
+    "m-acct-devbtn-360",
+    "m-acct-readtag",
+    "m-layout-accounts",
+    "m-layout-accounts-360",
+    "m-layout-accounts-big",
+    "m-noself-android",
+    "m-noself-noplat",
+    "m-relogin",
+    "m-relogin-already",
+    "m-relogin-done",
+    "m-relogin-failed",
+    "m-relogin-healthy",
+    "m-relogin-line",
+    "m-relogin-modern",
+    "m-relogin-noreply",
+    "m-relogin-wait",
+    "m-set-accounts-aero",
+    "m-set-accounts-line",
+    "m-set-accounts-modern"
+  ]
+}

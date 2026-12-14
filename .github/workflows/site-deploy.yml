@@ -1,0 +1,120 @@
+# 官網部署（#1947）：site-dryrun＝演練（PR 與 push 都跑，不碰金鑰、不部署）；
+# site-deploy＝真部署＋線上核對（#1947 ④），只在 main 的 push／手動觸發時跑，掛 environment site-deploy 取金鑰；
+# 失敗不另寫通知（擁有者 11-21：GitHub 上的失敗看 GitHub 日誌）；線上核對與重試保留，是確認部署真的生效。
+name: site-deploy
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'site/**'
+      - 'release/site_predeploy.mjs'
+      - 'release/legacy-installers.json'
+      - '.github/workflows/site-deploy.yml'
+  pull_request:
+    paths:
+      - 'site/**'
+      - 'release/site_predeploy.mjs'
+      - 'release/legacy-installers.json'
+      - '.github/workflows/site-deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# #1947-2：main 上的真部署不被後到的 run 取消（後到的排隊）；只有 PR 的演練才取消舊的
+concurrency:
+  group: site-deploy-dryrun-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  site-dryrun:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+
+      # 唯讀：下載線上的下載區 zip、對 GitHub 發 HEAD 核對舊版安裝檔；只寫 site/public/download/*.zip（已 gitignore）
+      - name: 部署前檢查（site_predeploy）
+        run: |
+          set -euo pipefail
+          node release/site_predeploy.mjs --site site
+
+      # firebase deploy --dry-run 要登入（Failed to authenticate），這一版沒有金鑰，所以不跑；
+      # 改驗：固定版本的 firebase-tools 抓得到、能執行；firebase.json 能解析、public 目錄存在
+      - name: firebase 設定檢查（不登入）
+        run: |
+          set -euo pipefail
+          FB_VER="$(grep -v '^#' release/FIREBASE_TOOLS_VERSION | tr -d '[:space:]')"
+          echo "firebase-tools 固定版本：$FB_VER"
+          test "$(npx --yes "firebase-tools@$FB_VER" --version)" = "$FB_VER"
+          node --input-type=module -e '
+            import fs from "node:fs"
+            import path from "node:path"
+            const cfg = JSON.parse(fs.readFileSync("site/firebase.json", "utf8"))
+            const h = cfg.hosting
+            if (!h || typeof h.public !== "string") throw new Error("firebase.json 沒有 hosting.public")
+            const dir = path.join("site", h.public)
+            if (!fs.statSync(dir).isDirectory()) throw new Error("public 目錄不存在：" + dir)
+            if (!fs.existsSync(path.join(dir, "update", "latest.json"))) throw new Error("缺 update/latest.json")
+            const rc = JSON.parse(fs.readFileSync("site/.firebaserc", "utf8"))
+            if (rc.projects?.default !== "asnmessenger") throw new Error(".firebaserc 的預設專案不是 asnmessenger")
+            console.log("firebase.json 可解析；public =", dir, "；redirects =", (h.redirects ?? []).length)
+          '
+
+  site-deploy:
+    needs: site-dryrun
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: site-deploy
+    concurrency:
+      group: site-deploy-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+
+      # 服務帳號 JSON 只經 env 進這一步，寫到 RUNNER_TEMP（權限 600），下一步起用 GOOGLE_APPLICATION_CREDENTIALS 指過去
+      - name: 寫入部署憑證暫存檔
+        env:
+          SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ASNMESSENGER }}
+        run: |
+          set -euo pipefail
+          test -n "$SA_JSON"
+          umask 077
+          printf '%s' "$SA_JSON" > "$RUNNER_TEMP/firebase-sa.json"
+          chmod 600 "$RUNNER_TEMP/firebase-sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-sa.json" >> "$GITHUB_ENV"
+
+      # site/firebase.json 的 predeploy 會自動跑 site_predeploy.mjs
+      - name: 部署到 Firebase Hosting
+        run: |
+          set -euo pipefail
+          FB_VER="$(grep -v '^#' release/FIREBASE_TOOLS_VERSION | tr -d '[:space:]')"
+          cd site
+          npx --yes "firebase-tools@$FB_VER" deploy --only hosting --project asnmessenger --non-interactive
+
+      # 失敗（含重試用完仍不一致）就讓 job 變紅
+      - name: 線上核對
+        run: |
+          set -euo pipefail
+          node release/site_verify_online.mjs --site site
+
+      - name: 刪除憑證暫存檔
+        if: always()
+        run: |
+          set -euo pipefail
+          rm -f "$RUNNER_TEMP/firebase-sa.json"

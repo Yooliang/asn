@@ -1,0 +1,16 @@
+ │ cd "$S/shots" && cat > shoot.mjs <<'EOF'
+ │ const results = []
+ │ for (const skin of ['modern', 'aero']) results.push(await shoot(skin))
+ │ console.log(results.join('\n'))
+ │ EOF
+ │ node shoot.mjs
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal.
+ │ Read the command, and don't go ahead if you can't tell what it does.
+
+Do you want to proceed?
+❯ 1. Yes
+  2. No
+↑76 more lines
+Tab to amend · ctrl+x r to report unwanted prompt
+────────────────────────────────────────────────────────────────────────────────

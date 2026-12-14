@@ -13,9 +13,9 @@
 | Claude 安裝 | **已有「驗過再執行」**：只連 `downloads.claude.ai`、不跟轉址；比對 sha256、鎖檔後重算、Authenticode 簽署者必須完全等於 `Anthropic, PBC`；執行驗過的同一個檔；裝完再驗一次 | `agent_setup/claude_install.rs`、`authenticode.rs`、`net.rs` |
 | Claude 登入 | **已有**（授權碼送回型）：`claude auth login --claudeai`，網址經 `secret_remote` 送到本人手機，授權碼加密回傳、只在記憶體、寫進標準輸入後清零；`claude auth status` 結束碼確認 | `agent_setup/{login,claude_login,phone,link,proc}.rs` |
 | 手機遠端觸發 | **已有，只限 Claude**：後台 `setup_requests`（`kind` 只收 `'claude'`）、要本人登入憑證才建得了請求；本機三道把關（開關預設關、ASN 已登入、同一個帳號） | `agent_setup/{remote,switch,setup}.rs`、`20261102140000_setup_requests.sql`、`functions/relay/index.ts:464` |
-| 畫面入口 | **藏著**：`AGENT_INSTALL_UI = false`（dde5b99b「真機跑過再開」） | `ui/lib/device-state.mjs:164`、`settings-panel.mjs:349,374`、`mobile-setup.mjs:72` |
+| 畫面入口 | **藏著**：`AGENT_INSTALL_UI = false`（dde5b99b「真機跑過再開」） | `ui/lib/device/device-state.mjs:164`、`settings-panel.mjs:349,374`、`mobile-setup.mjs:72` |
 | 其他三家安裝 | **舊路還在**：`ai_cli_install` 對 Claude 以外的工具仍是 `irm <網址> \| iex`（Windows）／`curl \| bash`（其他）／`npm install -g`。前端沒有呼叫，但 Tauri 指令仍註冊著 | `agent_tools/install.rs:67-120`、`lib.rs:2615` |
-| 偵測 | 只看 PATH；目錄與 JS 共用 | `agent_tools/{detect,catalog}.rs`、`relay/shared/agent-tools.catalog.json` |
+| 偵測 | 只看 PATH；目錄與 JS 共用 | `agent_tools/{detect,catalog}.rs`、`shared/agent-tools.catalog.json` |
 
 結論：Claude 的整條路已寫好、沒真機跑過；其他三家要補「驗過再執行」的安裝與各自的登入型，並先把舊的「執行網路腳本」那條路關掉。
 
@@ -58,7 +58,7 @@ Grok 的規則：實測結果若 `grok.exe` **沒有有效的 Authenticode 簽�
 ### PR-1 關掉舊的「執行網路腳本」安裝路（先做，獨立可合）
 - `agent_tools/install.rs`：刪掉 `irm | iex`、`curl | bash`、`npm install -g` 三段。Claude 照舊走 `claude_install`；其他工具回「這家還不能由 ASN 安裝，請到官網安裝」。
 - `agent_tools/mod.rs`：`ai_cli_install` 只接「驗過再執行」登記過的工具。
-- `relay/shared/agent-tools.catalog.json`：`install` 的 `ps1`、`sh`、`npm` 欄位**整個拿掉**，只剩 `kind`（`verified`／`manual`；認不得的當 `manual`）；`agent_tools/catalog.rs` 同步（#1156 實作）。
+- `shared/agent-tools.catalog.json`：`install` 的 `ps1`、`sh`、`npm` 欄位**整個拿掉**，只剩 `kind`（`verified`／`manual`；認不得的當 `manual`）；`agent_tools/catalog.rs` 同步（#1156 實作）。
 - 測試：
   - 原始碼守衛：`src-tauri/src` 不得出現 `| iex`、`irm `、`| bash`、`| sh`、`npm install -g`。
   - 呼叫 `ai_cli_install("codex")` 不會啟動任何子程序（假 Runner）。
@@ -138,14 +138,14 @@ Grok 的規則：實測結果若 `grok.exe` **沒有有效的 Authenticode 簽�
 - `setup_version_ok` 最低版本拉到這版，舊版 ASN 收不到新種類的請求，不會誤裝 Claude。
 - `asn_setup_request` 多收 `p_kind`。舊呼叫不帶時預設 `'claude'`，舊手機不壞。
 - presence 回應多回 `setup_kind`。舊版只讀 `setup_requested`，所以舊電腦收到非 Claude 的請求時，靠版本閘門擋在後台。
-- 回復檔：`supabase/sql/rollback/`。
+- 回復檔：`supabase/rollback/`。
 - SQL 測試：別人的節點、離線、舊版、未知 kind、頻率限制。
 - Rust `agent_setup/remote.rs`：照 `kind` 分派到各家流程，三道本機把關不變。
 
 ### PR-7 畫面（電腦＋手機）
 > 0.2.17 先開「手機替電腦登入 Codex」（只登入，不安裝）：手機入口 `DEVICE_LOGIN_UI` 打開，後台 Codex 最低版本改成 0.2.17（`20261113400000_setup_device_login_codex.sql`）。Grok 等驗證過的安裝（PR-9）、各家的安裝畫面（`AGENT_INSTALL_UI`）之後再開。
 
-- 共用文字與狀態模組：在 `ui/lib/agent-install.mjs` 擴充成四家，手機 `mobile-setup.mjs` 共用。
+- 共用文字與狀態模組：在 `ui/lib/launch/agent-install.mjs` 擴充成四家，手機 `mobile-setup.mjs` 共用。
 - 電腦：「設定 → 設備 → 這台」各家一列：
   - 狀態：未安裝、已安裝未登入、已登入、失敗。
   - 按鈕：安裝並登入、只登入、重試。
@@ -166,7 +166,7 @@ Grok 的規則：實測結果若 `grok.exe` **沒有有效的 Authenticode 簽�
   - 每家顯示偵測結果，可以勾選後一次裝並登入，或略過。
   - 略過的之後可在「設定 → 啟動設定」補做（同一份元件）。
 - 狀態存本機 `asn-setup.json` 的 CLI 部分（#343 方案），舊的 `done: true` 視為已完成姓名兩步。
-- 動到：`ui/lib/onboard.mjs`、引導頁、`settings-panel.mjs` 啟動設定區。
+- 動到：`ui/lib/onboard/onboard.mjs`、引導頁、`settings-panel.mjs` 啟動設定區。
 
 ### PR-9（視實測）Grok 安裝
 - 實測 `grok.exe` 有有效 Authenticode（簽署者確定）→ 照 PR-3 做，簽署者寫死。

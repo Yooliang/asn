@@ -1,0 +1,53 @@
+:root{
+  --asn-bg:var(--panel,#ffffff); --asn-bg-soft:var(--panel-soft,#eef5fc);
+  --asn-fg:var(--fg,#1d2733); --asn-muted:var(--muted,#5b6d80);
+  --asn-line:var(--line,#bcd2e8); --asn-accent:var(--accent,#1f7ad6);
+  --asn-radius:var(--radius-1,4px);
+  --asn-gap:var(--sp-3,12px); --asn-gap-s:var(--sp-2,8px);
+  --asn-fs:var(--fs-2,12px); --asn-fs-s:var(--fs-1,11px);
+  --asn-check:16px;
+  --asn-switch-w:44px; --asn-switch-h:26px; --asn-switch-knob:20px; --asn-switch-pad:3px;
+  --asn-switch-off:#8b929c; --asn-switch-on:#2f9a1a; --asn-switch-knob-bg:#ffffff;
+  --asn-switch-radius:4px; --asn-switch-knob-radius:3px;
+  --asn-card-pad:var(--sp-4,16px);
+  /* 最小點擊尺寸：沒設 data-input 時照指標（電腦）；觸控改成 44px，見下面兩條 */
+  --asn-hit:28px;
+}
+/* kit.css 在 .m-body 把字級改大一檔；var() 在定義的元素上就算完了，所以別名要在同一個選擇器上重設，手機才會拿到 14／12px
+   （有守門測試：kit.css 在非根元素改到的變數，這裡同一個選擇器也要重設對應的 --asn-*） */
+.m-body{--asn-fs:var(--fs-2,12px); --asn-fs-s:var(--fs-1,11px)}
+/* 平台屬性由殼設在 <html>（ui/shells/platform-attrs.mjs）：data-input 決定點擊尺寸，data-layout 決定少數間距 */
+:root[data-input="pointer"]{--asn-hit:28px}
+:root[data-input="touch"]{--asn-hit:44px}
+:root[data-skin="modern"]{--asn-switch-on:#2f8a5c; --asn-switch-radius:999px; --asn-switch-knob-radius:999px}
+:root[data-skin="line"]{--asn-switch-on:#17803f; --asn-switch-radius:999px; --asn-switch-knob-radius:999px}
+:root[data-layout="split"]{--asn-card-pad:var(--sp-4,16px)}
+:root[data-layout="stack"]{--asn-card-pad:var(--sp-3,12px)}
+
+/* ---- 設定卡片 ---- */
+.asn-card{box-sizing:border-box; display:flex; flex-direction:column; gap:var(--asn-gap); min-width:0; padding:var(--asn-card-pad); border:1px solid var(--asn-line); border-radius:var(--asn-radius); background:var(--asn-bg); color:var(--asn-fg)}
+.asn-card-title{margin:0; font-size:var(--asn-fs); font-weight:600}
+
+/* ---- 一列：左邊說明、右邊控制項；窄版放不下就換行 ---- */
+.asn-row{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--asn-gap-s); min-width:0; min-height:var(--asn-hit)}
+.asn-row-label{display:flex; flex-direction:column; min-width:0; flex:1 1 auto; font-size:var(--asn-fs); overflow-wrap:anywhere}
+.asn-row-hint{font-size:var(--asn-fs-s); color:var(--asn-muted)}
+.asn-row-ctl{display:flex; align-items:center; gap:var(--asn-gap-s); min-width:0; flex:0 1 auto}
+
+.asn-toggle{display:inline-flex; align-items:center; gap:var(--asn-gap-s); min-height:var(--asn-hit); padding:0; border:0; background:transparent; font:inherit; font-size:var(--asn-fs); color:var(--asn-fg); cursor:pointer; text-align:left}
+.asn-toggle-track{flex:none; display:inline-flex; align-items:center; box-sizing:border-box; width:var(--asn-switch-w); height:var(--asn-switch-h); padding:var(--asn-switch-pad); border-radius:var(--asn-switch-radius); background:var(--asn-switch-off)}
+.asn-toggle-knob{flex:none; width:var(--asn-switch-knob); height:var(--asn-switch-knob); border-radius:var(--asn-switch-knob-radius); background:var(--asn-switch-knob-bg); box-shadow:0 1px 2px var(--asn-line)}
+.asn-toggle.is-on .asn-toggle-track{background:var(--asn-switch-on)}
+.asn-toggle.is-on .asn-toggle-knob{transform:translateX(calc(var(--asn-switch-w) - var(--asn-switch-knob) - var(--asn-switch-pad) - var(--asn-switch-pad)))}
+.asn-toggle:focus-visible{outline:2px solid var(--asn-accent); outline-offset:2px}
+.asn-toggle.is-disabled{color:var(--asn-muted); cursor:default; opacity:.55}
+
+/* ---- 下拉與輸入框 ---- */
+.asn-select,.asn-text{box-sizing:border-box; min-width:0; min-height:var(--asn-hit); padding:0 var(--asn-gap-s); font:inherit; font-size:var(--asn-fs); color:var(--asn-fg); background:var(--asn-bg); border:1px solid var(--asn-line); border-radius:var(--asn-radius)}
+.asn-select:focus-visible,.asn-text:focus-visible{outline:2px solid var(--asn-accent); outline-offset:1px}
+.asn-select:disabled,.asn-text:disabled{color:var(--asn-muted); background:var(--asn-bg-soft)}
+
+/* ---- 按鈕：本體用 #2105 的 .asn-btn（三級與狀態不變），這裡只把最小高度換成點擊尺寸 ---- */
+.asn-btn.asn-part-btn{min-height:var(--asn-hit)}
+
+/* ---- 說明文字：AsnNote 已併入共用元件，樣式在 kit.css（#2425） ---- */

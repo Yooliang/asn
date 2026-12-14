@@ -1,0 +1,29 @@
+import { indicatorPos, tabDot, tabLabel, tabList } from '../mobile/mobile.mjs'
+import { PAGE_TAB, pageIcon } from '../mobile/mobile-fourth.mjs'
+import { tabIcon } from '../chat/line-icons.mjs'
+
+export const PHONE_TAB_OF_DESK = Object.freeze({ partners: 'list', chats: 'chats', settings: 'me', notice: 'notice' })
+export const DESK_TAB_OF_PHONE = Object.freeze({ list: 'partners', chats: 'chats', me: 'settings', notice: 'notice', [PAGE_TAB]: 'notice' })
+
+export const phoneTabOf = deskKey => PHONE_TAB_OF_DESK[deskKey] ?? 'list'
+export const deskTabOf = phoneKey => DESK_TAB_OF_PHONE[phoneKey] ?? 'partners'
+export const narrowPhoneTabs = fourth => tabList(fourth)
+export const narrowPhoneCur = (topShown, fourthViewing) => (fourthViewing ? PAGE_TAB : phoneTabOf(topShown))
+export const narrowPhoneIndicator = (tabs, cur, swipe) => indicatorPos(Math.max(0, tabs.indexOf(cur)), swipe?.dragging ? swipe.shift || 0 : 0, swipe?.width || 0, tabs.length)
+export const narrowPhoneLabel = (t, fourthLabel) => tabLabel(t, fourthLabel || '')
+export const narrowPhoneIcon = (t, fourthPage, acctTab) => (t === PAGE_TAB ? pageIcon(fourthPage, acctTab) : tabIcon(t))
+export const narrowPhoneDot = (t, { chats = 0, partners = false, notice = 0, update = false } = {}) => tabDot(t, { chats: chats + (partners ? 1 : 0), notice, update })
+export const narrowPlusPick = op => (['create', 'join', 'launch'].includes(op) ? op : '')
+
+export function narrowRosterPlan({ narrow, skin, groupDim, tab } = {}) {
+  const flat = Boolean(narrow) || skin === 'line'
+  return { flat, tabKey: flat ? null : tab, groupDim: narrow ? 'device' : groupDim }
+}
+
+export function narrowHeadKind({ paneOnly, fourthViewing, isDevice, tab } = {}) {
+  if (paneOnly !== 'list' || fourthViewing) return ''
+  if (isDevice) return 'partners'
+  if (tab === 'settings') return 'settings'
+  if (tab === 'chats') return 'chats'
+  return ''
+}

@@ -1,0 +1,217 @@
+import { expect, test } from 'claude-code/testing'
+
+const A = '11111111-2222-3333-4444-555555555555'
+const B = '22222222-2222-3333-4444-555555555555'
+const CLI = 'C:/ASN/asn-cli.exe'
+const OPT = { options: { asn_cli_path: CLI } }
+
+const mail = (id: string, from: string) =>
+  `[RELAY 來信] trust=member from=${from} to=T-甲 id=${id} engine=claude reply=yes\n寄件人：甲\n【要回信】回信位址=${from} 信件編號=${id}：請用 asn_send 寄回。\n假的內文`
+
+const rig = async ($: any, on: any, vars: Record<string, string> = {}) => {
+  const ran: string[][] = []
+  const prompts: string[] = []
+  const rows: string[] = []
+  on('env.get', (_: unknown, e: { name: string }) => ({ value: /^(ASN|IRORI)_/.test(e.name) ? vars[e.name] : 'C:/Users/u' }) as never)
+  on('session.id', () => ({ value: 's1' }) as never)
+  on('fs.read', () => ({ value: '{"version":"1.0.0"}' }) as never)
+  on('fs.write', () => ({ value: undefined }) as never)
+  on('clock.sleep', () => ({ value: undefined }) as never)
+  on('ui.log', () => ({ value: undefined }) as never)
+  on('tool.register', () => ({ value: { tool: 'mcp__asn__asn_send' } }) as never)
+  on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
+  on('turn.start', (_: unknown, e: { turnId: string }) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: '' }))
+  on('prompt.submit', (_: unknown, e: { text: string }) => {
+    prompts.push(e.text)
+    return { text: e.text } as never
+  })
+  on('session.append', (_: unknown, e: any, next: any) => {
+    rows.push(e.message.content.map((b: any) => b.text ?? '').join(''))
+    return next(e)
+  })
+  on('clock.every', () => ({ value: undefined }) as never)
+  on('classic.Stop', () => ({}) as never)
+  on('process.run', (_: unknown, e: { argv: string[] }) => {
+    if (e.argv.includes('--whoami')) return { value: { exitCode: 0, stdout: '假的判定過程\n機器節點判定：T\n', stderr: '' } } as never
+    ran.push([...e.argv])
+    return { value: { exitCode: 0, stdout: 'sent id=1\n', stderr: '' } } as never
+  })
+  on('tool.call', () => ({ result: 'ok' }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  return { ran, prompts, rows }
+}
+
+const queued = ($: any, text: string) =>
+  $.session.append({
+    message: { type: 'attachment', name: 'queued_command', role: 'user', content: [{ type: 'text', text }] },
+    door: 'attachment',
+    origin: { kind: 'engine' },
+    uuid: 'u1',
+  })
+const submit = ($: any, text: string) => $.prompt.submit({ text, turnId: 't1', wait: false, origin: { kind: 'composer' } })
+const done = ($: any, answer: string, turnId = 't1') => $.turn.complete({ answer, durationMs: 1, isAborted: false, turnId, reason: 'answer' })
+
+test('忙碌時併進當輪：不自動寄整段答案，指示附在併入的那一列，做完提醒逐封回', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await $.turn.start({ text: mail(A, 'W/甲'), turnId: 't1' })
+  await submit($, mail(B, 'u:ab12cd'))
+  await $.tool.call({ tool: 'Read', file_path: 'a' } as never)
+  await queued($, mail(B, 'u:ab12cd'))
+  expect(r.rows[0]).toContain(`reply_to=${A}`)
+  expect(r.rows[0]).toContain(`reply_to=${B}`)
+  await done($, '兩件的答案混在一起')
+  await Promise.resolve()
+  expect(r.ran.length).toBe(0)
+  expect(r.prompts.join('\n')).toContain('ASN 回信提醒')
+})
+
+const mergedThenStop = async ($: any, background: unknown[], crons: unknown[]) => {
+  await $.turn.start({ text: mail(A, 'W/甲'), turnId: 't1' })
+  await submit($, mail(B, 'u:ab12cd'))
+  await $.tool.call({ tool: 'Read', file_path: 'a' } as never)
+  await queued($, mail(B, 'u:ab12cd'))
+  await $.classic.Stop({ stop_hook_active: false, background_tasks: background, session_crons: crons } as never)
+  await done($, '兩件的答案混在一起')
+  await Promise.resolve()
+}
+
+test('只掛著排程的視窗：併入沒回的信照樣提醒', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await mergedThenStop($, [], [{ id: 'c' }])
+  expect(r.ran.length).toBe(0)
+  expect(r.prompts.join('\n')).toContain('ASN 回信提醒')
+})
+
+test('有背景工作：併入的信先不提醒', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await mergedThenStop($, [{ id: 'b' }], [])
+  expect(r.ran.length).toBe(0)
+  expect(r.prompts.join('\n')).not.toContain('ASN 回信提醒')
+})
+
+test('沒併信的一般輪次：掛著排程時照舊不自動寄', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await $.turn.start({ text: mail(A, 'W/甲'), turnId: 't1' })
+  await $.classic.Stop({ stop_hook_active: false, background_tasks: [], session_crons: [{ id: 'c' }] } as never)
+  await done($, '做完了')
+  expect(r.ran.length).toBe(0)
+})
+
+test('代送的信併進當輪：附註與提醒都含代送那封', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await $.turn.start({ text: mail(A, 'W/甲'), turnId: 't1' })
+  await $.tool.call({ tool: 'Read', file_path: 'a' } as never)
+  await queued($, `<cross-session-message from="x" from-name="T-收發室" from-mode="bypass">\n${mail(B, 'W/乙')}\n</cross-session-message>`)
+  expect(r.rows[0]).toContain(`to=W/乙 reply_to=${B}`)
+  await done($, '只回了甲')
+  await Promise.resolve()
+  expect(r.ran.length).toBe(0)
+  expect(r.prompts.join('\n')).toContain(`reply_to=${B}`)
+})
+
+const delivery = (inner: string, sender = 'T-收發室') =>
+  `Another Claude session sent a message:\n<cross-session-message from="uds:假位址" from-name="${sender}" from-mode="bypass">\n${inner}\n</cross-session-message>\n\n假的結尾說明`
+
+const promptRow = ($: any, text: string) =>
+  $.session.append({
+    message: { type: 'user', role: 'user', content: [{ type: 'text', text }] },
+    door: 'prompt',
+    origin: { kind: 'engine' },
+    uuid: 'u2',
+  })
+
+for (const [shape, wrap] of [['帶包裝', delivery], ['不帶包裝', (t: string) => t]] as const) {
+  test(`代送的信開一輪、只在視窗回答（${shape}）：寄件人收到一封`, OPT, async ($, on) => {
+    const r = await rig($, on)
+    await $.turn.start({ text: wrap(mail(A, 'W/甲')), turnId: 't1' })
+    await promptRow($, wrap(mail(A, 'W/甲')))
+    await done($, '做完了')
+    expect(r.ran).toEqual([[CLI, 'send', '--to', 'W/甲', '--body', '做完了', '--no-reply', '--reply-to', A]])
+  })
+}
+
+test('代送開頭那封又以併入列出現：仍只自動寄一封', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await $.turn.start({ text: delivery(mail(A, 'W/甲')), turnId: 't1' })
+  await queued($, delivery(mail(A, 'W/甲')))
+  await done($, '做完了')
+  await Promise.resolve()
+  expect(r.ran.length).toBe(1)
+  expect(r.prompts.length).toBe(0)
+})
+
+test('代送的信 AI 已用 asn_send 回過：不重複寄', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await $.turn.start({ text: delivery(mail(A, 'W/甲')), turnId: 't1' })
+  await $.tool.call({ tool: 'mcp__asn__asn_send', to: 'W/甲', body: '回覆', expects_reply: false, reply_to: A } as never)
+  await done($, '回過了')
+  expect(r.ran.length).toBe(1)
+})
+
+for (const [name, text] of [
+  ['打字內文中間貼的包裝', `幫我看這段\n${delivery(mail(A, 'W/甲'))}`],
+  ['別人訊息內文貼的抬頭', delivery(`別人的訊息\n${mail(A, 'W/甲')}`)],
+  ['巢狀包裝', delivery(`別人的訊息\n${delivery(mail(A, 'W/甲'))}`)],
+] as const) {
+  test(`${name}：不自動寄`, OPT, async ($, on) => {
+    const r = await rig($, on)
+    await $.turn.start({ text, turnId: 't1' })
+    await done($, '做完了')
+    expect(r.ran.length).toBe(0)
+  })
+}
+
+for (const [name, vars, sender, counted] of [
+  ['預設名', {}, 'T-收發室', true],
+  ['自訂名', { ASN_MAILBOX_NAME: '甲的信箱' }, '甲的信箱', true],
+  ['舊名變數', { IRORI_MAILBOX_NAME: '甲的信箱' }, '甲的信箱', true],
+  ['其他工作階段', {}, '別的視窗', false],
+  ['別台的收發室名', {}, 'W-收發室', false],
+  ['自訂後的預設名', { ASN_MAILBOX_NAME: '甲的信箱' }, 'T-收發室', false],
+] as const) {
+  test(`代送來信開一輪（${name}）`, OPT, async ($, on) => {
+    const r = await rig($, on, vars)
+    await $.turn.start({ text: delivery(mail(A, 'W/甲'), sender), turnId: 't1' })
+    await done($, '做完了')
+    expect(r.ran.length).toBe(counted ? 1 : 0)
+  })
+
+  test(`代送來信併進當輪（${name}）`, OPT, async ($, on) => {
+    const r = await rig($, on, vars)
+    await $.turn.start({ text: '使用者打的字', turnId: 't1' })
+    await queued($, delivery(mail(B, 'W/乙'), sender))
+    await done($, '做完了')
+    await Promise.resolve()
+    expect(r.prompts.join('\n').includes(`reply_to=${B}`)).toBe(counted)
+  })
+}
+
+test('忙碌時沒併入：原本那位照常自動回', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await $.turn.start({ text: mail(A, 'W/甲'), turnId: 't1' })
+  await submit($, mail(B, 'u:ab12cd'))
+  await done($, '第一件做完')
+  expect(r.ran).toEqual([[CLI, 'send', '--to', 'W/甲', '--body', '第一件做完', '--no-reply', '--reply-to', A]])
+  await $.turn.start({ text: mail(B, 'u:ab12cd'), turnId: 't2' })
+  await done($, '第二件做完', 't2')
+  expect(r.ran[1]).toEqual([CLI, 'send', '--to', 'u:ab12cd', '--body', '第二件做完', '--no-reply', '--reply-to', B])
+})
+
+test('併入的信在提醒輪用 PowerShell 命令列帶編號逐封回過：不再提醒、不寄沒回通知', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await $.turn.start({ text: mail(A, 'W/甲'), turnId: 't1' })
+  await submit($, mail(B, 'u:ab12cd'))
+  await $.tool.call({ tool: 'Read', file_path: 'a' } as never)
+  await queued($, mail(B, 'u:ab12cd'))
+  await done($, '兩件的答案混在一起')
+  await Promise.resolve()
+  expect(r.prompts.length).toBe(1)
+  await $.turn.start({ text: r.prompts[0], turnId: 't2' })
+  await $.tool.call({ tool: 'PowerShell', command: `& "C:\\ASN\\asn-cli.exe" send --to W/甲 --reply-to ${A} --body 回覆甲 --no-reply` } as never)
+  await $.tool.call({ tool: 'PowerShell', command: `$b = @"\n回覆乙\n"@\n& asn-cli send --to u:ab12cd --reply-to ${B} --body $b --no-reply` } as never)
+  await done($, '兩封都回了', 't2')
+  await Promise.resolve()
+  expect(r.ran.length).toBe(0)
+  expect(r.prompts.length).toBe(1)
+})

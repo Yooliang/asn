@@ -82,6 +82,13 @@ Deno.test("換存取權杖：JWT 簽章驗得過、範圍只有 firebase.messagi
   assert(await crypto.subtle.verify("RSASSA-PKCS1-v1_5", kp.publicKey, unb64(s), new TextEncoder().encode(`${h}.${c}`)), "簽章要用服務帳戶私鑰簽");
 });
 
+// 環境變數裡的 JSON 有時把換行多跳脫一次，private_key 拿到的是字面的反斜線 n；Realtime 那邊本來就認得，推播也要認得
+Deno.test("私鑰的換行是字面的 \\n：照樣換得到權杖、送得出去", async () => {
+  const escaped = JSON.stringify({ client_email: "push@asnmessenger.iam.gserviceaccount.com", private_key: PEM.replaceAll("\n", "\\n"), project_id: "asnmessenger" });
+  const { f } = fakeFetch();
+  assertEquals(await createFcm(env({ FCM_SERVICE_ACCOUNT: escaped }), f)!.send(DEVICE), { status: 200, invalid: false });
+});
+
 Deno.test("401：換一把存取權杖再試一次；只有明確的 UNREGISTERED 才算權杖失效（沒有錯誤碼的 404 不算）", async () => {
   let n = 0;
   const a = fakeFetch({ fcm: (i) => (i === 1 ? new Response("{}", { status: 401 }) : new Response("{}", { status: 200 })), token: () => new Response(JSON.stringify({ access_token: ACCESS + (++n), expires_in: 3600 })) });

@@ -2,9 +2,9 @@
 
 > **這是討論紀錄，已由 `docs/design/PLUGIN-PLAN.md` 取代，版號以該檔為準。**
 >
-> **狀態：已決（2026-11-06 方案 B；2026-11-07 插件化起點見 PLUGIN-PLAN），本 PR 僅文件、不改程式。** 小良哥拍板採 **方案 B**（自建輕量插件邊界，不以 DeepSeek Harness 當宿主）；實作版表與步驟見 **PLUGIN-PLAN**（0.2.18～0.2.27，#935、#937）。
+> **狀態：已決（2026-11-06 方案 B；2026-11-07 插件化起點見 PLUGIN-PLAN），本 PR 僅文件、不改程式。** 擁有者拍板採 **方案 B**（自建輕量插件邊界，不以 DeepSeek Harness 當宿主）；實作版表與步驟見 **PLUGIN-PLAN**（0.2.18～0.2.27，#935、#937）。
 >
-> 來源：小良哥 2026-11-06 語音討論與拍板；由 ASN會議（Grok_雲端）整理。PR #894 之 **Gemini審查** 意見亦贊同不採 dsh 當底層、走方案 B。
+> 來源：擁有者 2026-11-06 語音討論與拍板；由 ASN會議（Grok_雲端）整理。PR #894 之 **Gemini審查** 意見亦贊同不採 dsh 當底層、走方案 B。
 > 程式現況對照：`main` 於 `4810e5b`（對話功能一節，撰寫當日快照）。終端服務現況依 #830 與群組回報；**發版進度以 §7 與 PLUGIN-PLAN 為準。**
 
 ---
@@ -71,12 +71,12 @@ Linux／macOS 在 0.2.4 維持原狀（要明確設定才會開 mux）；Linux �
 
 | 層 | 位置（相對倉庫） | 觀察 |
 |---|---|---|
-| 電腦版中樞 | `relay/asn/ui/list.js` | 約 1889 行、約 80 個匯入；收信、名單、開窗、設定、終端、群組都綁在這裡；AsnCore 在此跑 |
-| 對話窗 | `relay/asn/ui/chat.js` + `relay/asn/ui/lib/chatpane.mjs`（ChatPane 約 526 行） | 只負責顯示與發事件，**不碰網路**（檔案註解也這樣寫） |
-| UI 函式庫 | `relay/asn/ui/lib/` 約 131 個 `.mjs` | 含 `core.mjs`、`roster.mjs`、`groups.mjs`、`group-flow.mjs`、`room-hub.mjs`、`markdown.mjs` 等 |
+| 電腦版中樞 | `app/ui/pages/list/list.js` | 約 1889 行、約 80 個匯入；收信、名單、開窗、設定、終端、群組都綁在這裡；AsnCore 在此跑 |
+| 對話窗 | `app/ui/pages/chat/chat.js` + `app/ui/lib/chat/chatpane.mjs`（ChatPane 約 526 行） | 只負責顯示與發事件，**不碰網路**（檔案註解也這樣寫） |
+| UI 函式庫 | `app/ui/lib/` 約 131 個 `.mjs` | 含 `core.mjs`、`roster.mjs`、`groups.mjs`、`group-flow.mjs`、`room-hub.mjs`、`markdown.mjs` 等 |
 | 手機 | `m.js` + `mobile-*.mjs` | 與電腦共用 AsnCore／ChatPane |
 | Rust 網路 | `src-tauri/src/relay.rs`（約 2033 行） | 金鑰只留在 Rust 記憶體 |
-| 前端 transport | `lib/tauri.mjs` 的 `transport` | 約 50 個方法，**混了**收發信、終端、啟動、語音 |
+| 前端 transport | `lib/core/tauri.mjs` 的 `transport` | 約 50 個方法，**混了**收發信、終端、啟動、語音 |
 | 後台 | `supabase/functions/relay/index.ts` + `_shared` 的 rooms／groups／partners／attachments | 存信、門鈴、群組叫醒等 |
 
 **寄信流程：** ChatPane 發出寄信事件 → AsnCore → `transport.send` → Rust `relay_send` → 後台存好 → 只對收件節點按門鈴（不帶內文）→ 收件端拉信、ack、顯示。
@@ -103,7 +103,7 @@ Linux／macOS 在 0.2.4 維持原狀（要明確設定才會開 mux）；Linux �
 1. **拆分 `transport`：** `mailTransport`（只放 AsnCore 收發信用的）與 `desktopExtras`（終端、啟動等）；另凍結 **AsnCore transport 契約**。
 2. **廠商適配：** 把分散的 **認畫面**、**判斷結束**、**判斷登入失效** 收斂成「一家一個適配器」；討論當日曾構想以 Claude 為第一個完整樣本。
 
-撰寫本文時曾把上述工作掛在 **0.2.7 終端小修空檔**；**0.2.7 已發且僅含終端小修，不含插件化。** **2026-11-07** 小良哥拍板：插件化自 **0.2.18** 開工（#935、#937）。**`docs/design/PLUGIN-PLAN.md`** 將 transport 拆分放在 **0.2.18**，廠商適配自 **0.2.19** 起逐家搬入（Claude 含上述三類判斷，排在 **0.2.22**）。**執行順序、各版範圍與驗收一律以 PLUGIN-PLAN 為準**，本節不再列版號。
+撰寫本文時曾把上述工作掛在 **0.2.7 終端小修空檔**；**0.2.7 已發且僅含終端小修，不含插件化。** **2026-11-07** 擁有者拍板：插件化自 **0.2.18** 開工（#935、#937）。**`docs/design/PLUGIN-PLAN.md`** 將 transport 拆分放在 **0.2.18**，廠商適配自 **0.2.19** 起逐家搬入（Claude 含上述三類判斷，排在 **0.2.22**）。**執行順序、各版範圍與驗收一律以 PLUGIN-PLAN 為準**，本節不再列版號。
 
 **行為完全不變，只改模組邊界與匯入。** UI 套件化（Markdown、ChatPane 等）是否另開版，見 PLUGIN-PLAN 末尾（0.2.27，視需要）。
 
@@ -158,7 +158,7 @@ DeepSeek 開源的 agent 執行層，指令 `dsh`，約 2026-08 公開預覽，M
 | 上游風險 | developer preview、可能不相容、未過安全稽核 | 無此依賴 |
 | 短期成本 | 換殼層／事件／打包，幾乎重寫（推斷） | Claude 適配＋拆 `transport`／契約，成本可控 |
 | 看到收益的速度 | 慢（先付遷移債） | 快（插件化自 PLUGIN-PLAN 所訂起點，見 §3.4） |
-| **決議（2026-11-06）** | **不採納當底層** | **小良哥拍板採方案 B**；可借用 dsh 的設計概念；Gemini審查（PR #894）同意不採 dsh 當宿主 |
+| **決議（2026-11-06）** | **不採納當底層** | **擁有者拍板採方案 B**；可借用 dsh 的設計概念；Gemini審查（PR #894）同意不採 dsh 當宿主 |
 
 比較表為決策前評估；**細節與落地順序見 §3.4、§7、§9 與 PLUGIN-PLAN**。
 
@@ -222,7 +222,7 @@ DeepSeek 開源的 agent 執行層，指令 `dsh`，約 2026-08 公開預覽，M
 
 ## 9. 決策紀錄與後續工作（實作另開 PR）
 
-1. **已決（2026-11-06）：** 小良哥採 **方案 B**（自建輕量插件邊界）；dsh 僅作設計參考，不作宿主。Gemini審查於 PR #894 亦同意不採 dsh 當底層、贊成方案 B。
+1. **已決（2026-11-06）：** 擁有者採 **方案 B**（自建輕量插件邊界）；dsh 僅作設計參考，不作宿主。Gemini審查於 PR #894 亦同意不採 dsh 當底層、贊成方案 B。
 2. **已決（2026-11-07）：** 插件化自 **0.2.18** 一版一事開工（#935、#937）；完整計畫已併入 **`docs/design/PLUGIN-PLAN.md`**（0.2.18～0.2.27）。討論定的技術內容（transport 拆分、廠商三類判斷收斂等）見 §3.4；**版號與順序勿以本文件為準**。
 3. 執行時以 PLUGIN-PLAN 為唯一版表；本文件僅保留架構評估與方案 B 決策脈絡。
 

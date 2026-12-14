@@ -12,9 +12,9 @@ supabase/
   functions/
     relay/index.ts            Edge Function（所有 HTTP 動作）
     _shared/*.ts              共用邏輯＋單元測試（房間、信箱、名單、啟動器、頭像、訊號、是否回信）
-    irori-relay/index.ts      舊後台用的函式，切換完成後移除
-  sql/                        舊後台用的編號 SQL，切換完成後移除（rollback/ 是對應回復檔）
-  provision_*.py              手動建立節點／邀請碼的備援腳本
+  rollback/                   migration 的回復檔
+  tools/                      發 relay 函式前的對帳（唯讀）
+  provision/provision_*.py    手動建立節點／邀請碼的備援腳本
 ```
 
 ### 資料表（schema `relay`，不暴露給 PostgREST）
@@ -36,7 +36,7 @@ supabase/
 ### 函式與權限
 
 - `relay` 內部輔助函式（schema `relay`）與 `public.asn_relay_*`（69 支）全部 SECURITY DEFINER，**只授權 service_role**。
-- 改名（#14 R6）：函式原名 `irori_relay_*`，migration `20261023040000_asn_relay_rename.sql` 改為 `asn_relay_*`，並在舊名留同簽章的薄包裝（只呼叫新名），讓舊版 Edge Function 在部署空檔照常運作；Edge Function 只准用新名（守門 `_shared/rpc_names_test.ts`）。部署順序：先套 migration、再部署 Edge Function、確認沒有舊名呼叫後另開 migration 刪舊名包裝。部署前用 `tools/migrate/list_irori_functions.sql` 對照線上清單。
+- 改名（#14 R6）：函式原名 `irori_relay_*`，migration `20261023040000_asn_relay_rename.sql` 改為 `asn_relay_*`，並在舊名留同簽章的薄包裝（只呼叫新名），讓舊版 Edge Function 在部署空檔照常運作；Edge Function 只准用新名（守門 `_shared/rpc_names_test.ts`）。部署順序：先套 migration、再部署 Edge Function、確認沒有舊名呼叫後另開 migration 刪舊名包裝。部署前用 `supabase/migrate/list_irori_functions.sql` 對照線上清單。
 - Edge Function `relay` 不驗 JWT（`verify_jwt = false`），自己用節點金鑰驗證；用 service role 呼叫上述函式。
 - 動作一覽（`?action=`）：`register`、`whoami`、`list`、`roster`、`set_avatar`、`avatar`、`leave`、`update`、`invite`、`reissue`、`inbox`、`ack`、`sent_status`、`send`、啟動器（`launch_*`）、群組（`room_list／room_read／room_post／room_pin_get` 等）。誰能用哪個動作以 `index.ts` 與 `_shared/` 為準。
 
@@ -62,9 +62,13 @@ supabase/
 
 `ASN_EDGE_TTS_URL`、`ASN_EDGE_TTS_SECRET`：念出訊息（見上）。
 
+`ASN_WEB_ORIGINS`：網頁版的網域（逗號分隔，確切網址，例如 `https://網頁版網域`）。沒設就是空：網頁分支整個停用（帶 `x-asn-web` 一律 403，不寫登入記錄、不建節點、不發通知），也不回任何跨來源許可。站點建好、設了網域才打開。見 [AUTH.md](AUTH.md) 的「網頁登入」。
+
 `IRORI_FIREBASE_DB_URL`、`IRORI_FIREBASE_SA`：Firebase 訊號（設計見 `docs/relay/SIGNAL.md`），兩者都設才啟用，未設則該功能關閉。新專案目前未設。
 
-## 部署與 migration（需維護者同意）
+## 部署與 migration（負責的 session 自行判斷）
+
+2026-10-22 擁有者授權：部署與套用 migration 由負責的 session 自行判斷執行，不需再徵求同意；部署前先跑完全套測試並確認舊版用戶端不會壞。花錢與不可回復的資料刪除仍要先問。
 
 工具：Supabase CLI（`npx supabase …`），需先 `supabase login`（個人存取權杖，不進 repo）。
 
@@ -75,6 +79,9 @@ npx supabase link --project-ref etccgmkrosbzpltudlgt
 # 套用 migration：一次只跑這次要上的那一支（路徑從 repo 根目錄算）
 npx supabase db query --linked -f supabase/migrations/<檔名>.sql
 
+# 部署 Edge Function 之前先對帳（唯讀），結束碼 0 才往下
+node supabase/tools/schema-check.mjs
+
 # 部署 Edge Function（G 碟上 Docker 打包會失敗，要加 --use-api）
 npx supabase functions deploy relay --project-ref etccgmkrosbzpltudlgt --no-verify-jwt --use-api
 
@@ -84,9 +91,12 @@ npx supabase db query --linked "select count(*) from relay.messages"
 
 守則：
 - **正式庫不要用 `supabase db push`，也不要用 `db pull`、`migration repair`**：記錄表 `schema_migrations` 不完整（只到 2026-10-20），`migration list` 和 push 看到的狀態都不準。要上哪一支就用上面的指令跑那一支，跑完查實際結果（函式、欄位是否如預期）。
-- migration 只新增檔案，已套用的不改；每個 migration 盡量附回復做法（見 `supabase/sql/rollback/` 的寫法）。
+- **發 relay 函式之前一定對帳**：在要部署的那個提交上跑 `node supabase/tools/schema-check.mjs`（要先 `supabase link`、裝 pglite：`npm i --no-save --no-package-lock @electric-sql/pglite@0.5.13`）。結束碼 0 才發；1＝它列出是哪幾支 migration 沒套齊，處理完重跑；2＝沒對成，一樣不發。它比 `public`、`relay` 的函式（本體、回傳型別、security definer、函式層級的設定）、欄位、索引、約束；只改資料、排程、觸發器、權限、RLS 的 migration 它看不到，那幾種套完自己查。
+- 手動套一支 migration 之後，在對應的 PR 或單上留一行「已套用（時間、驗證結果）」。
+- migration 只新增檔案，已套用的不改；每個 migration 盡量附回復做法（見 `supabase/rollback/` 的寫法）。
 - `supabase/.temp/` 是 CLI 的本機暫存，已列入 `.gitignore`。
 - 後端單元測試：`cd supabase/functions && deno test -A _shared/`。
+- 型別檢查（CI 也跑）：`cd supabase/functions && deno check */index.ts`。
 - 冒煙測試：用假金鑰與不帶金鑰呼叫 `?action=whoami`，兩者都應回 401。
 - 不要在 SQL 查詢或 log 中輸出 `key_hash`、金鑰或訊息內文。
 

@@ -7,12 +7,13 @@
 //  - 400 bad_request／bad_body、403 forbidden、500 internal
 // 舊後台沒有這個動作會回 404 not_found，橋收到 404 也照舊寄。
 
+import { UUID_RE as UUID } from "./id_format.ts";
+
 export type BridgeNoticeDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
   ring: (topic: string) => Promise<void>;
 };
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_BODY = 20000;
 
 /** 只收 reply_to 與 body；其他欄位（收件人、寄件名、kind）一律不看 */

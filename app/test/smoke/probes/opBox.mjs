@@ -1,0 +1,43 @@
+// 冒煙探測「還留框的夥伴操作進度，右下角按鈕只寫『關閉』」（probe.opBox，#1800 擁有者補充）。
+// 查詳情會在框裡列結果，所以框留著：進行中的框，右下角按鈕要寫「關閉」，不能是「不查了」或帶括號的說明。
+// 後台假資料：partner_ops 一直 pending（還在查）。
+import { opPartnerTables } from '../smoke-op-tables.mjs'
+import { SKIN_PAIRS } from '../smoke-skins.mjs'
+import { FIND_BY_TEXT_JS, NO_OPENER_GUARD_JS, OK_CATCH_END_JS, OPENER_JS, SLEEP_JS, VIS_STRICT_JS, phoneModeJs } from '../smoke-probe-js.mjs'
+
+export const opBoxProbeSource = ({ mode }) => `(async () => {
+  try {
+  ${SLEEP_JS}
+  ${phoneModeJs(mode)}
+  ${VIS_STRICT_JS}
+  ${FIND_BY_TEXT_JS}
+  ${OPENER_JS}
+  ${NO_OPENER_GUARD_JS}
+  opener.click();
+  const item = await find(phone ? '.m-ops-item:not(.off)' : '.ab-ops button:not(.off)', '詳情');
+  if (!item) return { ok: false, why: '管理選單裡找不到能按的「詳情」' };
+  item.click();
+  const bar = await find(phone ? '.m-ops .m-bar' : '.dlg .partner-actions');   // 進度框出現了（手機是進度條、電腦是按鈕列）
+  if (!bar) return { ok: false, why: '查詳情後沒有看到進度框' };
+  const btn = await find(phone ? '.m-ops .m-ops-cancel' : '.dlg .partner-actions button:last-child');
+  if (!btn) return { ok: false, why: '查詳情的框沒有右下角的按鈕' };
+  const label = btn.textContent.trim();
+  if (label !== '關閉') return { ok: false, why: '右下角按鈕只能寫「關閉」，現在是：' + label };
+  ${OK_CATCH_END_JS}`
+
+const scenarios = []
+for (const [skin, label] of SKIN_PAIRS) {
+  const s = skin ? { skin } : {}
+  scenarios.push(
+    { name: `list-opbox-${label}`, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, partnerTab: true, opBox: true, ...s }, ready: '#app.win .actionbar', probe: { opBox: { mode: 'desk' } }, shot: `list-opbox-${label}.png` },
+    { name: `m-opbox-${label}`, page: 'pages/m/m.html', state: { signedIn: true, mbar: 'claude', chatMsgs: true, opBox: true, ...s }, ready: '#app.m .m-chat .chatpane', probe: { opBox: { mode: 'phone' } }, shot: `m-opbox-${label}.png` },
+  )
+}
+
+export default {
+  key: 'opBox',
+  kind: '夥伴操作進度框的按鈕檢查',
+  source: probe => opBoxProbeSource(probe.opBox),
+  scenarios,
+  table: scenario => (scenario.state?.opBox ? opPartnerTables({ id: 'op-1', status: 'pending' }) : undefined),
+}

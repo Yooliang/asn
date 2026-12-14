@@ -3,7 +3,7 @@ import { assertEquals } from "jsr:@std/assert@1";
 import { isSilentAiMsg, postMessage, type RoomDeps, type RoomMember, unmatchedMentions } from "./rooms.ts";
 
 const MEMBERS: RoomMember[] = [
-  { key: "~owner", name: "啟良", role: "owner", kind: "owner", node_role: "owner" },
+  { key: "~owner", name: "擁有者", role: "owner", kind: "owner", node_role: "owner" },
   { key: "H~Gemini審查", name: "Gemini審查", kind: "window", node_role: "member", member_kind: "ai" },
   { key: "H~asn西川", name: "asn西川", kind: "window", node_role: "member", member_kind: "ai" },
   { key: "aegis", name: "牧陽 Aegis", kind: "claude", node_role: "member" },
@@ -17,6 +17,12 @@ Deno.test("unmatchedMentions：對不到成員的 @名字才回；對到的、em
   assertEquals(unmatchedMentions("只有 @ 一個", MEMBERS), []);
   assertEquals(unmatchedMentions("@墊底夥伴，請看 @墊底夥伴。也請 @asn西川", MEMBERS), ["墊底夥伴"], "去掉結尾句讀、不重複；對到的不列");
   assertEquals(unmatchedMentions("（@不在的人） 你好", MEMBERS), ["不在的人）"], "全形括號前的 @ 也認");
+});
+
+Deno.test("unmatchedMentions：點名取字取到夥伴名上限 60 字，超過才截", () => {
+  const name = "長".repeat(60);
+  assertEquals(unmatchedMentions(`@${name} 看一下`, MEMBERS), [name]);
+  assertEquals(unmatchedMentions(`@${name}尾 看一下`, MEMBERS), [name]);
 });
 
 Deno.test("isSilentAiMsg：AI 發言寫了 @名字 但對不到成員，不當成沒點名（不去叫醒別人）", () => {

@@ -1,0 +1,59 @@
+//! 遠端指定的型號怎麼用：型號欄位、型號方案、背景夥伴型號的確認。
+use super::*;
+
+/// 遠端指定的型號怎麼用（#2353 第③階段）
+#[derive(Debug, Clone, PartialEq)]
+pub enum RemoteModel {
+    /// 沒指定：行為跟以前完全相同
+    None,
+    /// Claude 視窗：開窗時帶單一參數 `--model=<值>`
+    Arg(String),
+    /// Gemini（agy）背景夥伴：型號放進佇列項目，工作者建起來時優先採用；工作者用它啟動成功才照固定編號鍵記下
+    Record(String),
+}
+
+/// 請求裡的 `model`：沒帶或 null＝沒指定；帶了就一定要是字串且符合統一規則，不合格回錯（不丟掉、不改成預設型號）
+pub fn remote_model_field(l: &Value) -> Result<Option<String>, String> {
+    match l.get("model") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if crate::model_id::valid_model_id(s) => Ok(Some(s.clone())),
+        Some(_) => Err(crate::launch::local::MODEL_BAD.into()),
+    }
+}
+
+/// 遠端指定型號 → 怎麼用。先驗格式（統一規則，不信任後台已驗過）、再依 profile 分流：
+/// pi 與 `pi_*` 欄位不並存；Claude 視窗（明寫 engine）→ Arg；Gemini 背景（先核對 agy 清單）→ Record；
+/// Grok、沒寫 engine 的自訂 profile、其他廠牌 → 回中文原因，不退回預設型號。
+/// agy_listed＝這台 agy 列不列得出這個型號（Err＝讀不到清單）
+pub fn remote_model_plan(l: &Value, profile_id: &str, p: &Profile, agy_listed: &dyn Fn(&str) -> Result<bool, String>) -> Result<RemoteModel, String> {
+    let Some(m) = remote_model_field(l)? else { return Ok(RemoteModel::None) };
+    let has = |k: &str| l.get(k).is_some_and(|v| !v.is_null() && v.as_str().is_none_or(|x| !x.trim().is_empty()));
+    if p.engine == "pi" || has("pi_provider") || has("pi_model") {
+        return Err(MODEL_WITH_PI.into());
+    }
+    if p.mode == LaunchMode::Background {
+        if profile_id != "gemini" {
+            return Err(MODEL_BG_UNSUPPORTED.into());
+        }
+        // 記下的模型載入時會濾掉不合窄規則的代號，所以先擋下，不讓它被無聲丟掉
+        if !bg_model_valid(&m) {
+            return Err(MODEL_BG_FORMAT.into());
+        }
+        return match agy_listed(&m)? {
+            true => Ok(RemoteModel::Record(m)),
+            false => Err(format!("這台電腦的 agy 沒有「{m}」這個型號（可能清單剛換過），請重新選一次")),
+        };
+    }
+    crate::launch::local::remote_model_args(&p.engine, &[], &m)?;
+    Ok(RemoteModel::Arg(m))
+}
+
+pub(super) fn bg_model_valid(m: &str) -> bool {
+    super::engines::acp_models::valid_model(m)
+}
+
+/// 工作者啟動成功後照它的固定編號鍵記下的型號，且跟請求指定的一致才算；沒有就 None
+pub fn confirmed_bg_model(work_dir: &Path, key: &WorkerKey, model: &str) -> Option<String> {
+    let rec = super::engines::acp_models::read(&work_dir.join(super::engines::acp_models::MODELS_FILE)).ok()?;
+    rec.get(key).filter(|m| m.as_str() == model).cloned()
+}

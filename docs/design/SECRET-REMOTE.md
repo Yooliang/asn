@@ -83,10 +83,10 @@
 ## 元件與位置
 
 - 後台：`supabase/migrations/20261023060000_secret_remote.sql`（資料表 `relay.secret_requests`、函式 `asn_relay_secret_purge／request／pending／reply／fetch`）；`supabase/functions/_shared/secret_remote.ts`（格式檢查、簽章把關、錯誤對應）；`supabase/functions/relay/index.ts` 分派四個動作 `secret_request／secret_fetch／secret_pending／secret_reply`。
-- 電腦與手機共用的 Rust：`relay/asn/src-tauri/src/secret_remote/`——`crypto.rs`（加解密）、`wire.rs`（後台往來的輸入整理）、`requester.rs`（請求端）、`confirm.rs`（確認端：查待確認→跳窗→加密→回覆）。
+- 電腦與手機共用的 Rust：`app/src-tauri/src/secret_remote/`——`crypto.rs`（加解密）、`wire.rs`（後台往來的輸入整理）、`requester.rs`（請求端）、`confirm.rs`（確認端：查待確認→跳窗→加密→回覆）。
 - 請求端的指令列：`asn-cli secret request --purpose <說明> [--program <名稱>] [--ttl <秒>]`，成功只把密碼印到標準輸出；失敗訊息在標準錯誤、標準輸出為空（`GIT_ASKPASS` 包裝腳本可以直接呼叫它）。
 - 電腦確認端：沿用第一期的確認窗（`askpass.html`），多顯示「請求設備」與「公鑰指紋」；ASN 收到門鈴後自動查待確認並跳窗。
-- 手機確認端：手機版畫面的「⋯」選單旁的密碼請求面板（`m.js`），指令 `android_secret_pending／android_secret_reply`；加密在 Rust 端，畫面只拿到說明與傳回「是否成功」。
+- 手機確認端：手機版畫面的「⋯」選單旁的密碼請求面板（`m.js`），指令 `secret_req_pending／secret_req_reply`（電腦版授權抽屜收授權碼也走這兩個）；加密在 Rust 端，畫面只拿到說明與傳回「是否成功」。
 
 ## 守門測試（每條都做過還原驗證）
 
@@ -109,6 +109,6 @@
 - 只做「密碼／通行片語」一種，上限 1024 位元組；沒有檔案或權杖的格式。
 - 公鑰指紋核對是人工的。第三期（保管箱）可改成裝置配對時一次性交換信任根（類似 Signal 的安全碼），之後不必每次核對。
 - 沒有「記住這個程式 30 分鐘」的白名單（屬第三期與 #23）。
-- 請求端目前只有 `asn-cli`（Windows／Linux 的 Rust 程式）；Node 版的收發室橋與雲端代理腳本（`relay/cloud-agent`）還沒有對應的請求指令，建議第三期補一個純 Node 的請求端（Node 內建 X25519／HKDF／AES-GCM，同一份密文格式）。
+- 請求端目前只有 `asn-cli`（Windows／Linux 的 Rust 程式）；照官網技能產生腳本的雲端代理沒有對應的請求指令（舊的 Node 版橋與雲端腳本已在 #2614 刪除）；要支援的話，建議第三期在技能裡補一個純 Node 的請求端（Node 內建 X25519／HKDF／AES-GCM，同一份密文格式）。
 - 手機尚未支援當請求端。
 - 後台沒有排程清理（靠每個動作開頭順手清）；沒人用時過期的列會留到下一次有人呼叫為止（密文也是），可在第三期加定時清理。

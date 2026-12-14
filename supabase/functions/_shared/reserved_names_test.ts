@@ -43,7 +43,8 @@ Deno.test("名單回報：保留名字的視窗不收進名單，其他視窗照
 
 Deno.test("夥伴同步與接班：保留名字的視窗不收；接班的新名字是保留的回 null", () => {
   const ws = parsePartnerSync({ windows: [{ name: "小乙" }, { name: "ASN 通知" }, { name: "H-收發室" }, { name: "登入通知收發室" }] }, "H");
-  assertEquals(ws?.map((w) => w.name), ["小乙", "H-收發室"]);
+  assertEquals(ws?.windows.map((w) => w.name), ["小乙", "H-收發室"]);
+  assertEquals(ws?.dropped, [], "保留的寄件名不收，但不算 dropped（既有行為）");
   const ok = { predecessor: "p_" + "0".repeat(20), node: "H", name: "小乙" };
   assertEquals(parseSucceed(ok)?.name, "小乙");
   assertEquals(parseSucceed({ ...ok, name: "ASN 通知" }), null);
@@ -68,19 +69,17 @@ Deno.test("開視窗與夥伴改名：名字是保留的回 bad_name", () => {
 Deno.test("帳號名稱（群組裡本人發言用的名字）、雲端代理名、登入帶來的名字：保留的回 null，其他不變", () => {
   for (const n of RESERVED) assertEquals(cleanDisplayName(n), null, n);
   assertEquals(cleanDisplayName("甲".repeat(37) + "收發室垃圾字元"), null, "截成 40 字之後結尾是收發室");
-  assertEquals(cleanDisplayName("  啟良 "), "啟良");
+  assertEquals(cleanDisplayName("  擁有者 "), "擁有者");
   assertEquals(cleanDisplayName("牧陽 Aegis"), "牧陽 Aegis");
   assertEquals(cleanDisplayName(""), null);
   assertEquals(cleanDisplayName(5), null);
 });
 
-Deno.test("守門：relay/index.ts 與舊 irori-relay 把金鑰決定的節點代號交給名字檢查", async () => {
+Deno.test("守門：relay/index.ts 把金鑰決定的節點代號交給名字檢查", async () => {
   const idx = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
-  for (const s of ["normalizeRosterAgents(b.agents, me.id)", "renamesFromRoster(b.agents, me.id)", "parseWindowRename(b?.from, b?.to, me.id)", "parseSelfName(b?.name, me.id)", "parseAsnPresence(await req.json().catch(() => null), me.id)"]) {
+  for (const s of ["normalizeRosterAgents(b.agents, me.id)", "planRosterGroupSync(b.agents, agents, dropped, data.count, me.id)", "parseWindowRename(b?.from, b?.to, me.id)", "parseSelfName(b?.name, me.id)", "parseAsnPresence(await req.json().catch(() => null), me.id)"]) {
     assertEquals(idx.includes(s), true, s);
   }
-  const old = await Deno.readTextFile(new URL("../irori-relay/index.ts", import.meta.url));
-  assertEquals(old.includes("normalizeRosterAgents(b.agents, me.id)"), true);
   const partners = await Deno.readTextFile(new URL("./partners.ts", import.meta.url));
   assertEquals(partners.includes("parsePartnerSync(body, me.id)"), true);
   assertEquals(partners.includes("parseSucceed(body, me.id)"), true);

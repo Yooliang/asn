@@ -1,0 +1,33 @@
+/* 「更新」頁共用元件（ui/parts/update-panel.mjs，#1763 C2）的樣式。
+   這張只搬不改：下面每一條都是原本 style.css（電腦：.settings .chlog、.chlog-*、.upd-status*）與 mobile.css（手機：.m-rel*）的原值與原優先序，畫面零差異。
+   顏色、尺寸暫時照原值，等「外觀」那一章再改成 --asn-* 變數。載入位置照原來的相對順序：電腦頁放在 style.css 之後，手機頁放在 mobile.css 之後。
+   電腦（is-split）原本優先序是 (0,1,0)～(0,2,0)，手機（is-stack）是 (0,1,0)～(0,1,1)：沒有「再加一層」的規則一律用 :where() 包住版面類別，不增加優先序。 */
+
+/* 電腦（split）：版本記錄 */
+.asn-update-log.is-split{display:flex;flex-direction:column;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.chlog-none{margin:0;font-size:12px;opacity:.7}
+.asn-update-log-item:where(.is-split){border:1px solid var(--line);border-radius:4px;padding:5px 8px;background:var(--panel)}
+.asn-update-log-item.current:where(.is-split){border-color:#7a9ec4;background:#eef5fc}
+.asn-update-log-item.update:where(.is-split){border-color:#d9c26a;background:#fff6d6}
+.asn-update-log-item:where(.is-split) header{display:flex;gap:6px;align-items:baseline}
+.asn-update-log-ver:where(.is-split){font-weight:700}
+.asn-update-log-item:where(.is-split) time{margin-left:auto;font-size:11px;opacity:.65}
+.asn-update-log-tag:where(.is-split){font-size:11px;padding:0 5px;border-radius:8px;background:#7a9ec4;color:#fff}
+.asn-update-log-tag.upd:where(.is-split){background:#c28a00}
+.asn-update-log-item:where(.is-split) ul{margin:3px 0 0;padding-left:18px;font-size:12px}
+
+/* 電腦（split）：檢查狀態（class 名稱照舊：它掛在 role="status" 上，是提示類 class，改名會被提示樣式守門擋下） */
+.upd-status{flex:1;min-width:150px;display:flex;flex-direction:column;gap:1px;font-size:12px;line-height:1.5}
+.upd-status b{font-weight:600}
+.upd-status small{color:var(--muted)}
+.upd-status.tone-ok b{color:#2a7a3a}
+.upd-status.tone-new b{color:#a86f00}
+.upd-status.tone-err b{color:var(--busy)}
+
+/* 手機（stack）：版本記錄 */
+.asn-update-log:where(.is-stack){gap:8px}
+.asn-update-log-item:where(.is-stack){border-top:1px solid var(--line);padding-top:6px;text-align:left}
+.asn-update-log-item:where(.is-stack) header{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.asn-update-log-ver:where(.is-stack){font-weight:600}
+.asn-update-log-tag:where(.is-stack),.asn-update-log-date:where(.is-stack){font-size:12px;color:var(--muted)}
+.asn-update-log-item:where(.is-stack) ul{margin:4px 0 0;padding-left:18px;font-size:13px}

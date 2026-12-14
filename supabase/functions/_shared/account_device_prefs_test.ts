@@ -2,14 +2,14 @@ import { assert, assertEquals } from "jsr:@std/assert@1";
 import { ACCOUNT_ACTIONS, type AccountDeps, cleanDevicePrefs, handleAccountAction } from "./account.ts";
 
 // 設備順序同步（migration 20261025010000_account_device_prefs.sql）：Edge 動作 account_device_prefs 與 migration 靜態檢查。
-// SQL 實跑在 tests/account_device_prefs_sql.test.mjs。
+// SQL 實跑在 supabase/test/account_device_prefs_sql.test.mjs。
 
 const UID = "11111111-1111-1111-1111-111111111111";
 const JWT = "j".repeat(40);
 function deps(reply: unknown) {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   const d: AccountDeps = {
-    verifyJwt: () => Promise.resolve({ id: UID, email: "a@b.c", name: "啟良" }),
+    verifyJwt: () => Promise.resolve({ id: UID, email: "a@b.c", name: "擁有者" }),
     rpc: (fn, args) => { calls.push({ fn, args }); return Promise.resolve({ data: reply, error: null }); },
     sha256Hex: () => Promise.resolve("h"),
     newSecrets: () => ({ key: "k", bellTopic: "t" }),

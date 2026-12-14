@@ -2,11 +2,13 @@
 //   節點金鑰的動作（電腦）：perm_req_create、perm_req_take、perm_req_result
 //   本人簽章的動作（手機）：perm_req_list、perm_req_decide；沒簽章一律 403
 // 手機只能選選項，不能建立、不能改內容，也沒有欄位能放要送的文字。通知只敲門鈴，不帶內容。
+import { optionalPartnerId } from "./partners.ts";
 import { fail, HASH_RE, type Json, type Reply, UUID_RE } from "./term_request.ts";
+import { rpcCall } from "./rpc_call.ts";
 
 export type PermReqDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json | null; error: unknown }>;
-  ring: (topic: string) => Promise<void>;
+  ring: (topic: string, payload?: Record<string, unknown>) => Promise<void>;
   /** 建立成功（新增了一筆）後呼叫，參數是請求編號；用來推播「需要你確認」。沒給就不推 */
   onCreated?: (id: string) => void;
 };
@@ -18,13 +20,53 @@ const OPTIONS_MAX = 9;
 const DETAIL_MAX = 200;
 const NOT_DONE: Reply = { status: 404, body: { error: "not_found" } };
 
-export type PermCreate = { window_name: string; prompt_text: string; complete: boolean; options: { n: number; label: string }[]; hash: string };
+/** 權限框的危險代碼（#1445）：要和電腦端 perm_risk::CODES、migration 20261114100000 的白名單一致 */
+export const RISK_CODES = ["delete_recursive", "git_destructive", "disk_system", "remote_exec", "secret_path", "privilege", "db_destructive", "outside_cwd"];
+const RISK_MAX = 8;
+const KINDS = ["allow_once", "allow_always", "deny", "other"];
+const FULL_LEN_MAX = 10_000_000;
+
+export type FullOption = { n: number; label: string; kind: string };
+export type Risk = { codes: string[]; uncertain: boolean };
+export type PermCreate = {
+  /** 有帶 partner_id 時可以是 null：資料庫用那位夥伴目前的名字 */
+  window_name: string | null; prompt_text: string; complete: boolean; options: { n: number; label: string }[]; hash: string;
+  /** #1445：權限框的完整原始選項；沒有就是舊格式（其他框、舊電腦） */
+  options_full: FullOption[] | null; risk: Risk | null; full_len: number | null;
+  /** 夥伴編號（選填；沒帶就沒有這個鍵） */
+  partner_id?: string;
+  launch_id?: string;
+  ask_kind?: AskKind;
+};
+
+export const ASK_KINDS = ["window", "login"] as const;
+export type AskKind = typeof ASK_KINDS[number];
+
+/** 危險代碼：白名單以外的丟掉並標 uncertain（不整筆拒收，asn真 拍板）；格式不對也當看不出全貌 */
+export function parseRisk(r: Json | null | undefined): Risk {
+  if (!r || typeof r !== "object" || Array.isArray(r)) return { codes: [], uncertain: true };
+  let uncertain = r.uncertain === true;
+  const codes: string[] = [];
+  if (Array.isArray(r.codes)) {
+    for (const c of r.codes) {
+      if (typeof c === "string" && RISK_CODES.includes(c)) { if (!codes.includes(c) && codes.length < RISK_MAX) codes.push(c); }
+      else uncertain = true;
+    }
+  } else if (r.codes !== undefined) uncertain = true;
+  return { codes, uncertain };
+}
 
 /** 電腦建立請求的參數檢查：只留認得的欄位，多餘的一律丟掉 */
 export function parseCreate(b: Json): PermCreate | null {
   if (!b || typeof b !== "object" || Array.isArray(b)) return null;
   const { window_name: name, prompt_text: text, complete, options, hash } = b;
-  if (typeof name !== "string" || name.length < 1 || name.length > WINDOW_MAX) return null;
+  const partner = optionalPartnerId(b.partner_id);
+  if (partner === false) return null;
+  const askKind = b.ask_kind === undefined || b.ask_kind === null ? null : ASK_KINDS.find(k => k === b.ask_kind) ?? false;
+  if (askKind === false) return null;
+  const launchId = typeof b.launch_id === "string" && UUID_RE.test(b.launch_id) ? b.launch_id.toLowerCase() : null;
+  const nameOk = typeof name === "string" && name.length >= 1 && name.length <= WINDOW_MAX;
+  if (!nameOk && !partner) return null;
   if (typeof text !== "string" || text.trim().length === 0 || text.length > TEXT_MAX) return null;
   if (typeof complete !== "boolean") return null;
   if (typeof hash !== "string" || !HASH_RE.test(hash)) return null;
@@ -34,18 +76,29 @@ export function parseCreate(b: Json): PermCreate | null {
     if (!o || typeof o !== "object" || !Number.isInteger(o.n) || o.n < 1 || o.n > 9 || typeof o.label !== "string" || o.label.trim().length === 0) return null;
     opts.push({ n: o.n, label: o.label.slice(0, LABEL_MAX) });
   }
-  return { window_name: name, prompt_text: text, complete, options: opts, hash };
+  let full: FullOption[] | null = null, risk: Risk | null = null, fullLen: number | null = null;
+  if (b.options_full !== undefined && b.options_full !== null) {
+    const of = b.options_full;
+    if (!Array.isArray(of) || of.length === 0 || of.length > OPTIONS_MAX) return null;
+    full = [];
+    for (const o of of) {
+      if (!o || typeof o !== "object" || !Number.isInteger(o.n) || o.n < 1 || o.n > 9 || typeof o.label !== "string" || o.label.trim().length === 0) return null;
+      if (full.some(x => x.n === o.n)) return null;
+      // 不認得的種類當「不再詢問」（要按住）：以後電腦端新增放行類的種類，舊後台也不會把它變成點一下就放行（調查員二審）
+      full.push({ n: o.n, label: o.label.slice(0, LABEL_MAX), kind: KINDS.includes(o.kind) ? o.kind : "allow_always" });
+    }
+    // 舊手機用的選項，編號要是完整選項的子集（兩份都是畫面上的數字鍵）
+    if (opts.some(o => !full!.some(x => x.n === o.n))) return null;
+    risk = parseRisk(b.risk);
+    if (b.full_len !== undefined && b.full_len !== null) {
+      if (!Number.isInteger(b.full_len) || b.full_len < 0 || b.full_len > FULL_LEN_MAX) return null;
+      fullLen = b.full_len;
+    }
+  }
+  return { window_name: nameOk ? name : null, prompt_text: text, complete, options: opts, hash, options_full: full, risk, full_len: fullLen, ...(partner ? { partner_id: partner } : {}), ...(launchId ? { launch_id: launchId } : {}), ...(askKind ? { ask_kind: askKind } : {}) };
 }
 
-async function call(deps: PermReqDeps, fn: string, args: Record<string, unknown>): Promise<{ data: Json } | Reply> {
-  const { data, error } = await deps.rpc(fn, args);
-  if (error) {
-    console.error(fn, error);   // 只記錯誤，不記參數：參數裡有權限框全文
-    return fail("internal");
-  }
-  if (data && typeof data === "object" && !Array.isArray(data) && typeof (data as Json).error === "string") return fail((data as Json).error);
-  return { data: data ?? {} };
-}
+const call = rpcCall(fail, true);
 const isReply = (x: { data: Json } | Reply): x is Reply => "status" in x;
 
 export async function handlePermReqAction(deps: PermReqDeps, me: { id: string }, action: string, params: Json, signedUser: string | null): Promise<Reply> {
@@ -54,11 +107,17 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
     if (!c) return fail("bad_request");
     const r = await call(deps, "asn_relay_perm_req_create", {
       p_node: me.id, p_window_name: c.window_name, p_prompt_text: c.prompt_text, p_complete: c.complete, p_options: c.options, p_hash: c.hash,
+      // #1445：新欄位一律帶（舊格式就是 null）；要先上 migration 20261114100000 才有這個九個參數的版本
+      p_options_full: c.options_full, p_risk: c.risk, p_full_len: c.full_len,
+      // 有帶才傳：沒帶夥伴編號的要求，送給資料庫的參數和以前一樣
+      ...(c.partner_id ? { p_partner_id: c.partner_id } : {}),
+      ...(c.launch_id ? { p_launch_id: c.launch_id } : {}),
+      ...(c.ask_kind ? { p_ask_kind: c.ask_kind } : {}),
     });
     if (isReply(r)) return r;
     const topics = Array.isArray(r.data.bell_topics) ? r.data.bell_topics.filter((t: unknown) => typeof t === "string") : [];
     await Promise.all(topics.map((t: string) => deps.ring(t)));
-    if (typeof r.data.id === "string") deps.onCreated?.(r.data.id);   // 重複的畫面會回 busy（上面已回傳），能走到這裡＝新增了一筆
+    if (typeof r.data.id === "string" && r.data.gated !== true) deps.onCreated?.(r.data.id);
     return { status: 200, body: { id: r.data.id, expires_at: r.data.expires_at } };
   }
   if (action === "perm_req_take") {
@@ -81,7 +140,11 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
     const { id, choice_n, hash } = params ?? {};
     if (typeof id !== "string" || !UUID_RE.test(id) || typeof hash !== "string" || !HASH_RE.test(hash) || !Number.isInteger(choice_n) || choice_n < 1 || choice_n > 9) return fail("bad_request");
     const r = await call(deps, "asn_relay_perm_req_decide", { p_actor: me.id, p_signed_user: signedUser, p_id: id, p_choice_n: choice_n, p_hash: hash });
-    return isReply(r) ? r : { status: 200, body: { ok: true, status: r.data.status } };
+    if (isReply(r)) return r;
+    // 敲「擁有這個權限框的那台電腦」的門鈴（payload 只有 kind，絕不帶 node：舊客戶端看到 kind＋node 會當成回報門鈴而不叫醒）。
+    // bell_topic 是門鈴頻道秘密：只在這裡用，不放進回給手機的內容。舊資料庫沒回這個鍵就不敲。ring 自己吞錯，不影響決定結果
+    if (typeof r.data.bell_topic === "string") await deps.ring(r.data.bell_topic, { kind: "perm_req" });
+    return { status: 200, body: { ok: true, status: r.data.status } };
   }
   return NOT_DONE;
 }

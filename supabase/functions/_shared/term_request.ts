@@ -3,16 +3,19 @@
 //   節點金鑰的動作（桌面）：term_req_create（建立）、term_req_take（領取已確認的）、term_req_result（回報結果）
 //   本人簽章的動作（手機）：term_req_list（列待確認）、term_req_decide（確認或拒絕）；沒簽章一律 forbidden
 // 手機只能「決定」，不能建立也不能改內容；雜湊由桌面算、手機原樣帶回，資料庫比對；預覽只放前 200 字且完成後清空。
+import { rpcCall } from "./rpc_call.ts";
+import { UUID_RE } from "./id_format.ts";
+
 export type Json = Record<string, any>;
 export type Reply = { status: number; body: Json };
 export type TermReqDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json | null; error: unknown }>;
-  ring: (topic: string) => Promise<void>;
+  ring: (topic: string, payload?: Record<string, unknown>) => Promise<void>;
   /** 建立成功（新增了一筆）後呼叫，參數是請求編號；用來推播「需要你確認」。沒給就不推 */
   onCreated?: (id: string) => void;
 };
 
-export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export { UUID_RE };
 export const HASH_RE = /^[0-9a-f]{64}$/;
 const TERM_ID_RE = /^[A-Za-z0-9_-]{1,16}$/;
 
@@ -24,19 +27,13 @@ const ERROR_TEXT: Record<string, string> = {
   hash_mismatch: "內容已經變了，請重新整理後再確認",
   busy: "這個終端還有一筆請求在處理中",
   rate_limited: "請求太多次了，請稍後再試",
+  unsupported: "這台的版本還不能把這種提示傳到別台",
+  no_viewer: "目前沒有能顯示這種提示的設備在線",
 };
-const STATUS: Record<string, number> = { forbidden: 403, not_found: 404, bad_request: 400, bad_choice: 400, hash_mismatch: 409, busy: 409, rate_limited: 429 };
+const STATUS: Record<string, number> = { forbidden: 403, not_found: 404, bad_request: 400, bad_choice: 400, hash_mismatch: 409, busy: 409, rate_limited: 429, unsupported: 409, no_viewer: 409 };
 export const fail = (code: string): Reply => ({ status: STATUS[code] ?? 400, body: { error: code, detail: ERROR_TEXT[code] ?? code } });
 
-async function call(deps: TermReqDeps, fn: string, args: Record<string, unknown>): Promise<{ data: Json } | Reply> {
-  const { data, error } = await deps.rpc(fn, args);
-  if (error) {
-    console.error(fn, error);
-    return fail("internal");
-  }
-  if (data && typeof data === "object" && !Array.isArray(data) && typeof (data as Json).error === "string") return fail((data as Json).error);
-  return { data: data ?? {} };
-}
+const call = rpcCall(fail, true);
 const isReply = (x: { data: Json } | Reply): x is Reply => "status" in x;
 
 // 桌面建立請求的參數檢查：只留認得的欄位，多餘的（command、token…）一律丟掉
@@ -95,7 +92,10 @@ export async function handleTermReqAction(deps: TermReqDeps, me: { id: string },
     if (typeof id !== "string" || !UUID_RE.test(id) || (decision !== "approve" && decision !== "deny") || typeof hash !== "string" || !HASH_RE.test(hash)) return fail("bad_request");
     if (choice_n != null && (!Number.isInteger(choice_n) || choice_n < 0 || choice_n > 99)) return fail("bad_request");
     const r = await call(deps, "asn_relay_term_req_decide", { p_actor: me.id, p_signed_user: signedUser, p_id: id, p_decision: decision, p_choice_n: choice_n ?? null, p_hash: hash });
-    return isReply(r) ? r : { status: 200, body: { ok: true, status: r.data.status } };
+    if (isReply(r)) return r;
+    // approve／deny 都敲「建立請求的那台電腦」的門鈴，讓它領回結果（payload 只有 kind，不帶 node；bell_topic 不回給手機）
+    if (typeof r.data.bell_topic === "string") await deps.ring(r.data.bell_topic, { kind: "term_req" });
+    return { status: 200, body: { ok: true, status: r.data.status } };
   }
   return { status: 404, body: { error: "not_found" } };
 }
