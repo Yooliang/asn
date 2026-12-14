@@ -653,7 +653,7 @@ fn 上傳公鑰帶平台欄() {
     assert_eq!(b, serde_json::json!({ "sign_pub": "pk", "platform": "android" }));
     assert_eq!(publish_body("pk", platform())["platform"], platform());
     let src = include_str!("../device_id.rs");
-    let live = src.split("pub async fn publish(").nth(1).unwrap().split("\n    }").next().unwrap();
+    let live = src.split("pub async fn publish_reply(").nth(1).unwrap().split("\n    }").next().unwrap();
     assert!(live.contains("publish_body(") && live.contains("platform()"), "上傳時帶這台的平台");
 }
 
