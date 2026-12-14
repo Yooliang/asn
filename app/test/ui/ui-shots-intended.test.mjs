@@ -6,7 +6,7 @@ import test from 'node:test'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { SCENARIOS } from '../smoke/smoke-lib.mjs'
-import { loadIntended, parseIntended } from '../smoke/shots/ui-shots-intended.mjs'
+import { baseSettingKeys, isNewSettingPage, loadIntended, parseIntended, setPageProblem } from '../smoke/shots/ui-shots-intended.mjs'
 import { formatReport, rowStatus, sampleScenarios, shotScenarios, strictFailed } from '../smoke/shots/ui-shots-lib.mjs'
 
 const KNOWN = new Set(['m-a', 'm-b'])
@@ -75,6 +75,39 @@ test('#3299 比對工具把清單接進每一列、報告與嚴格判定', () =>
   assert.match(tool, /intended: intended\.names\.get\(sc\.name\)\?\.file/)
   assert.match(tool, /formatReport\(\{ rows, meta, cjk, coverageMissing: cov\.missing, opts, intended \}\)/)
   assert.match(tool, /strictFailed\(\{ rows, cjk, opts, intended, /)
+})
+
+const setSc = (key, mode = 'phone') => ({ probe: { setPage: true, mode, key } })
+
+test('#4080 基準版沒有那一類設定：基準畫不出來不算錯；基準有那一類、讀不到清單、新版畫不出來照舊算錯', () => {
+  const keys = { desk: ['me', 'voice'], phone: ['me'] }
+  assert.equal(isNewSettingPage(setSc('voice'), keys), true)
+  assert.equal(setPageProblem(setSc('voice'), '找不到那一列', true), '')
+  assert.equal(isNewSettingPage(setSc('voice', 'desk'), keys), false, '電腦版和手機各看各的清單')
+  assert.equal(isNewSettingPage(setSc('me'), keys), false)
+  for (const none of [null, {}, { phone: [] }]) assert.equal(isNewSettingPage(setSc('voice'), none), false)
+  assert.equal(isNewSettingPage({ probe: { key: 'voice', mode: 'phone' } }, keys), false, '不是設定頁情境')
+  assert.match(setPageProblem(setSc('me'), '找不到那一列', false), /設定頁沒有畫出來（找不到那一列）/)
+  assert.equal(setPageProblem(setSc('me'), '', false), '')
+})
+
+test('#4080 分類清單讀的是指定那一份 ui；讀不到回 null', async t => {
+  const ui = tree(t)
+  const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(ui, rel)), { recursive: true }); fs.writeFileSync(path.join(ui, rel), text) }
+  put('lib/settings/settings-cats.mjs', "export const SETTING_CATS = [{ key: 'me' }, { key: 'old' }]\n")
+  put('lib/mobile/mobile-settings.mjs', "export const MOBILE_SETTING_KEYS = ['me']\n")
+  assert.deepEqual(await baseSettingKeys(ui), { desk: ['me', 'old'], phone: ['me'] })
+  const real = await baseSettingKeys(fileURLToPath(new URL('../../ui', import.meta.url)))
+  assert.ok(real.phone.includes('look') && real.desk.includes('look'))
+  assert.equal(await baseSettingKeys(tree(t)), null)
+})
+
+test('#4080 比對工具只有基準那一邊放過新分類，新版那一邊照舊', () => {
+  const tool = fs.readFileSync(new URL('../smoke/shots/ui-shots.mjs', import.meta.url), 'utf8')
+  assert.match(tool, /const baseKeys = await baseSettingKeys\(baseUi\)/)
+  assert.match(tool, /runShot\(cdp, sc, bases\[0\], \{ wantCjk: !cjk, isNew: isNewSettingPage\(sc, baseKeys\) \}\)/)
+  assert.match(tool, /const b = await runShot\(cdp, sc, bases\[1\]\)\r?\n/)
+  assert.match(tool, /const problem = setPageProblem\(sc, probeWhy, isNew\)\r?\n\s*if \(problem\) res\.problems\.push\(problem\)/)
 })
 
 test('#3797 --limit 60 抽樣沒抽到的登記情境，工具一律納入比對（窄版 390 三外觀選單）', t => {

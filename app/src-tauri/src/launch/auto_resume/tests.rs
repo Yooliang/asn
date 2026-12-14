@@ -987,9 +987,8 @@ fn 守門_接回的名字只問出口() {
     assert!(i < j, "要先查現名有沒有人用，才登記、開窗");
     let wake = body(&ops, "fn resume(&self, op: &Op)");
     assert!(wake.contains("ensure_name_free(") && wake.contains("!= Some(sid)"), "喚醒：現名再查一次，等上線比對話編號");
-    // 帶 -n 重開的四處入口都要先驗名字：換模型、換班（視窗現名）、改名（新名字）、接回（出口）；一律問名字出口 is_compliant
     let sw_all = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/switch.rs"));
-    assert!(body(&sw_all, "pub(crate) fn run_with(").contains("is_compliant(&target.name)"), "換模型入口要驗視窗現名");
+    assert!(body(&sw_all, "pub(crate) fn run_with_plugin(").contains("is_compliant(&target.name)"), "換模型入口要驗視窗現名");
     assert!(body(&ops, "fn handover(&self, op: &Op, t: switch::Target)").contains("is_compliant(&t.name)"), "換班入口要驗視窗現名");
     assert!(body(&ops, "fn rename(&self, op: &Op, t: switch::Target)").contains("is_compliant(new)"), "改名入口要驗新名字");
     assert!(body(&sw_all, "fn rewrite_args_with(").contains("is_compliant(name)"), "重組參數的保險層（#2898：本體是 rewrite_args_with，named／fresh_session 只經由它，守門在 bridge/name_gate.rs）");
