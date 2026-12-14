@@ -10,7 +10,7 @@ const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/
 const panel = read('../../ui/lib/settings/settings-panel.mjs'), list = jsSource('ui/pages/list/list.js'), bridgeRs = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs') + read('../../src-tauri/src/view/live_port.rs'), poll = read('../../src-tauri/src/view/view_poll.rs')
 
 
-test('設定頁：有「允許遠端在這台打字」勾選，說明寫清楚對話底部的提示與關掉的效果，沒有內部名詞', () => {
+test('設定頁：有「允許遠端在這台打字」開關，說明寫清楚對話底部的提示與關掉的效果，沒有內部名詞', () => {
   assert.ok(SETTING_OPS.includes('bridge-remote-input'), '動作清單有登記')
 })
 
@@ -33,8 +33,8 @@ test('結束原因的白話：告訴對方去哪裡打開，名稱要跟設定�
   const text = rs.match(/"input_off" => "([^"]*)"/)?.[1]
   assert.ok(text, '有 input_off 的白話')
   assert.ok(text.includes('設定 → 視窗與系統匣') && text.includes('允許遠端在這台打字'), text)
-  const before = panel.slice(0, panel.indexOf('aria-label="允許遠端在這台打字"'))
-  assert.equal([...before.matchAll(/catKey === '([a-z]+)'/g)].pop()[1], 'window', '勾選框就在「視窗與系統匣」那一區')
+  const before = panel.slice(0, panel.indexOf('label="允許遠端在這台打字"'))
+  assert.equal([...before.matchAll(/catKey === '([a-z]+)'/g)].pop()[1], 'window', '開關就在「視窗與系統匣」那一區')
 })
 
 test('Rust：存在 bridge.json 的 remote_input_off（預設開）；指令有登記；只有設定頁的命令能改', () => {
