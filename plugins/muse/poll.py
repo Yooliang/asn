@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+import argparse
+import fcntl
+import json
+import os
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import asn
+
+HELPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "asn.py")
+
+
+def run_helper(config_path, *args):
+    command = [sys.executable, HELPER]
+    if config_path:
+        command += ["--config", config_path]
+    command += list(args)
+    out = subprocess.run(command, capture_output=True, text=True, timeout=60)
+    try:
+        return json.loads(out.stdout)
+    except Exception:
+        return {"status": 0, "result": {"error": "unparsable",
+                                        "stdout": asn.redact_emails(out.stdout),
+                                        "stderr": asn.redact_emails(out.stderr)}}
+
+
+def read_jsonl(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return [json.loads(line) for line in f if line.strip()]
+    except FileNotFoundError:
+        return []
+
+
+def append_durable(path, record):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    with os.fdopen(fd, "a", encoding="utf-8") as f:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def write_json_durable(path, value):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(value, f, ensure_ascii=False)
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def subscription_detail_from_text(text):
+    parsed = asn.parse_subscription(text)
+    if parsed is None:
+        return None
+    detail = f"免費週額度已用 {parsed['used_pct']}%"
+    reset = parsed["reset"]
+    if reset and reset[0] in asn.MONTHS:
+        detail += f"，{asn.MONTHS[reset[0]]}/{reset[1]}重置"
+    return detail
+
+
+def subscription_detail(config):
+    try:
+        return subscription_detail_from_text(asn.subscription_status_text(config))
+    except Exception:
+        return None
+
+
+def mail_record(message):
+    record = {
+        "id": message.get("id"), "trust": message.get("trust"),
+        "from_node": message.get("from_node"), "from_agent": message.get("from_agent"),
+        "to_agent": message.get("to_agent"), "reply_to": message.get("reply_to"),
+        "created_at": message.get("created_at"),
+        "expects_reply": message.get("expects_reply"), "body": message.get("body"),
+    }
+    if message.get("attachments"):
+        record["attachments"] = message["attachments"]
+    return record
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="poll.py")
+    parser.add_argument("--config", default=None)
+    parser.add_argument("--fast", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        config = asn.load_config(config_path=args.config)
+    except Exception as exc:
+        print(json.dumps({"status": 400, "error": str(exc), "new": []}, ensure_ascii=False))
+        return 5
+    state_dir = config.resolved_state_dir()
+    inbox_path = os.path.join(state_dir, "inbox.jsonl")
+    rooms_path = os.path.join(state_dir, "rooms.json")
+    acct_state_path = os.path.join(state_dir, "acct_report.json")
+    halt_path = os.path.join(state_dir, "recv.halt")
+    if os.path.exists(halt_path):
+        print(json.dumps({"halted": True, "new": []}, ensure_ascii=False))
+        return 5
+    os.makedirs(state_dir, mode=0o700, exist_ok=True)
+    lock_fd = os.open(os.path.join(state_dir, "poll.lock"), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print(json.dumps({"status": 200, "skipped": "another poll is running", "new": []},
+                         ensure_ascii=False))
+        return 0
+    seen = {m.get("id") for m in read_jsonl(inbox_path)}
+    who = {"status": 200, "result": {}} if args.fast else run_helper(args.config, "whoami")
+    if who.get("status") == 401:
+        print(json.dumps({"status": 401, "error": "unauthorized", "new": []}, ensure_ascii=False))
+        return 5
+    detail = None if args.fast else subscription_detail(config)
+    if args.fast:
+        roster = {"result": {}}
+    elif detail:
+        roster = run_helper(args.config, "roster", "--detail", detail)
+    else:
+        roster = run_helper(args.config, "roster")
+    acct_report = None
+    if not args.fast:
+        try:
+            last = 0
+            try:
+                with open(acct_state_path, encoding="utf-8") as f:
+                    last = json.load(f).get("last_sent", 0) or 0
+            except Exception:
+                last = 0
+            now_ts = time.time()
+            if now_ts - last >= config.acct_interval_secs:
+                acct_report = run_helper(args.config, "acct_report")
+                if acct_report.get("status") == 200:
+                    write_json_durable(acct_state_path,
+                                       {"last_sent": now_ts, "result": acct_report.get("result")})
+        except Exception as exc:
+            acct_report = {"status": 0, "result": {"error": type(exc).__name__}}
+    inbox = run_helper(args.config, "inbox")
+    messages = inbox.get("result", {}).get("messages", []) if inbox.get("status") == 200 else []
+    new = []
+    ack_ids = []
+    for message in messages:
+        mid = message.get("id")
+        if not mid:
+            continue
+        if mid not in seen:
+            record = mail_record(message)
+            append_durable(inbox_path, record)
+            seen.add(mid)
+            new.append(record)
+        ack_ids.append(mid)
+    if ack_ids:
+        run_helper(args.config, "ack", *ack_ids[:100])
+    try:
+        with open(rooms_path, encoding="utf-8") as f:
+            cursors = json.load(f)
+    except Exception:
+        cursors = {}
+    dirty = False
+    rooms = run_helper(args.config, "room_list")
+    if rooms.get("status") == 200:
+        for room in rooms.get("result", {}).get("rooms", []) or []:
+            for mine in room.get("mine", []) or []:
+                key = f"{room.get('id')}|{mine.get('member')}"
+                if key not in cursors:
+                    cursors[key] = max(0, (room.get("last_seq") or 0) - 200)
+                    dirty = True
+                member = mine.get("member", "")
+                agent = member.split("~", 1)[1] if "~" in member else config.agent_name
+                result = run_helper(args.config, "room_read", "--room", str(room.get("id")),
+                                    "--since", str(cursors[key]), "--limit", "200",
+                                    "--as-agent", agent)
+                if result.get("status") != 200:
+                    continue
+                room_messages = result.get("result", {}).get("messages", []) or []
+                for message in room_messages:
+                    if not message.get("for_me"):
+                        continue
+                    rid = f"room:{room.get('id')}:{message.get('seq')}:{member}"
+                    if rid in seen:
+                        continue
+                    record = {
+                        "id": rid, "room": room.get("id"), "seq": message.get("seq"),
+                        "trust": message.get("trust"), "from_node": message.get("from"),
+                        "from_agent": message.get("from_name"), "to_agent": agent,
+                        "reply_to": None, "created_at": message.get("at"),
+                        "expects_reply": None, "body": message.get("body"),
+                    }
+                    append_durable(inbox_path, record)
+                    seen.add(rid)
+                    new.append(record)
+                if room_messages:
+                    cursors[key] = room_messages[-1]["seq"]
+                    dirty = True
+    if dirty:
+        write_json_durable(rooms_path, cursors)
+    print(json.dumps({
+        "status": 200,
+        "whoami": asn.sanitize(who.get("result", {})),
+        "roster": roster.get("result", {}),
+        "acct_report": acct_report.get("result", {}) if acct_report else None,
+        "inbox_count": len(messages),
+        "new": new,
+    }, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

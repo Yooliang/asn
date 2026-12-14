@@ -66,10 +66,9 @@ export const AsnDeviceDetail = {
     const curCanRemove = computed(() => canRemoveRow(props.dev))
     const curCanShowBack = computed(() => canShowBackRow(props.dev))
     const dnBad = computed(() => deviceNameError(props.nameModel))
-    // 手機版面的三個區段要不要畫（#2983）：雲端沒有 ASN 與指紋；在線但沒回報版本照樣畫、寫「沒有紀錄」（讀不到不整塊消失）
     const asnShown = computed(() => props.dev.cloud !== true)
-    const buddiesShown = computed(() => Boolean(props.dev.buddies) && !(props.guided && !props.dev.buddies.length))   // 引導卡已經講了沒有夥伴就不再講一次
-    const fingerShown = computed(() => !props.dev.self && props.dev.cloud !== true && Boolean(props.known || props.knownError))   // 讀不到也照樣畫、原因寫在原位（#3009）
+    const buddiesShown = computed(() => Boolean(props.dev.buddies) && !(props.guided && !props.dev.buddies.length))
+    const fingerShown = computed(() => !props.dev.self && props.dev.cloud !== true && Boolean(props.known || props.knownError) && !(props.knownSt && props.known?.signed))
     const allShown = ref(false)
     const picked = ref('info')
     const authShown = computed(() => showsAuth(props.dev))

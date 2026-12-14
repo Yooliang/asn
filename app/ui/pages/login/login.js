@@ -3,6 +3,7 @@
 // 這台已有節點金鑰時，另有小字連結「暫時不登入」照舊進名單。
 // 權杖與節點金鑰都只在 Rust 端，這裡只看得到「登入了沒」與錯誤文字。
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
+import { AsnToast } from '../../lib/core/ui-kit.mjs'
 import { LAST_USED_LABEL, bindNext, PROVIDERS, SKIP_LABEL, STILL_RUNNING_NOTE, canStart, errorText, phaseText, showSkip } from '../../lib/account/login.mjs'
 import { RESIZE_DIRS, authApi, ctl, resizeFrom, shellApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
@@ -54,6 +55,7 @@ const app = createApp({
     return { deviceNoun, STILL_RUNNING_NOTE, LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, canSkip, SKIP_LABEL, showSkip, start, skip, finish, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
   },
 })
+app.component('asn-toast', AsnToast)
 const vm = app.mount('#app')
 // 已登入但這台還沒有節點金鑰（例如上次建立節點中斷）：直接接著做，不用再登入一次
 const resumed = !info.can_skip_login && (await authApi.status().catch(() => null))?.signed_in ? vm.finish() : null

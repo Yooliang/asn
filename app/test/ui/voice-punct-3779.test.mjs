@@ -56,3 +56,25 @@ test('#3779 安卓 13 以上向系統要自動標點，舊版不帶', () => {
   const kt = fs.readFileSync(new URL('../../src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/CallVoice.kt', import.meta.url), 'utf8')
   assert.match(kt, /if \(Build\.VERSION\.SDK_INT >= Build\.VERSION_CODES\.TIRAMISU\) \{\s*putExtra\(RecognizerIntent\.EXTRA_ENABLE_FORMATTING, RecognizerIntent\.FORMATTING_OPTIMIZE_QUALITY\)/)
 })
+
+import { namesJsonOf, ENGLISH_BIAS_WORDS, NAME_HINT_MAX_NAMES } from '../../ui/lib/voice/stt-text.mjs'
+
+test('#3779 英文偏向詞：名字在前、英文詞在後，名字優先', () => {
+  assert.deepEqual(JSON.parse(namesJsonOf(() => ['芋圓', '湯圓'])), ['芋圓', '湯圓', ...ENGLISH_BIAS_WORDS])
+  assert.ok(ENGLISH_BIAS_WORDS.includes('issue'))
+})
+
+test('#3779 英文偏向詞：與名字共用上限，名字滿了就不擠掉名字', () => {
+  const names = Array.from({ length: NAME_HINT_MAX_NAMES }, (_, i) => `夥伴${i}`)
+  assert.deepEqual(JSON.parse(namesJsonOf(() => names)), names)
+  const almost = names.slice(0, NAME_HINT_MAX_NAMES - 2)
+  assert.deepEqual(JSON.parse(namesJsonOf(() => almost)), [...almost, ...ENGLISH_BIAS_WORDS.slice(0, 2)])
+})
+
+test('#3779 英文偏向詞：名字已有同詞不重複，壞輸入仍有英文詞', () => {
+  const got = JSON.parse(namesJsonOf(() => ['Issue', '芋圓']))
+  assert.equal(got.filter(x => x.toLowerCase() === 'issue').length, 1)
+  assert.equal(got[0], 'Issue')
+  assert.deepEqual(JSON.parse(namesJsonOf(() => { throw new Error('壞了') })), ENGLISH_BIAS_WORDS)
+  assert.deepEqual(JSON.parse(namesJsonOf(() => '不是陣列')), ENGLISH_BIAS_WORDS)
+})

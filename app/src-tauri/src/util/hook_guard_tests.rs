@@ -18,6 +18,7 @@ const HOOKS: &[(&str, &str, Hook, &str)] = &[
     ("src/agent_setup/login.rs", "WIPES", Hook::Record, "只在 wipe() 開頭加一，之後照舊清零；沒有任何判斷讀它（#2435）"),
     ("src/launch/term.rs", "TEST_NONCE", Hook::Inject, "只取代 new_nonce() 的亂數；呼叫端照正式版走（#2435）"),
     ("src/launch/term.rs", "TEST_LOG", Hook::Record, "只在 env_log 開頭把那一行存起來給測試看「原文有沒有進 ui.log」；env_log 後面照舊寫 log，沒有任何判斷讀它（#2485）"),
+    ("src/elog.rs", "CAPTURED", Hook::Record, "只在測試呼叫 capture 的那個執行緒裡把 elog 的一行存起來給測試看「有沒有寫這行記錄」，那一行就不再印到 stderr；沒有任何判斷讀它，正式版（不是測試）不編進這段（#3870）"),
     ("src/launch/term.rs", "TEST_REGISTRY_NAMES", Hook::Inject, "只取代 registry_env_names() 讀登錄檔的結果；後面的邏輯照正式版（#2435）"),
     ("src/launch/wezterm.rs", "OBSERVE_TICKS", Hook::Inject, "只取代「GUI 通訊檔出現後要再核對幾次」這個次數，迴圈內的判斷照正式版；測試預設 0＝測試裡預設不跑觀察迴圈，要驗觀察的測試自己設次數（#2435）"),
     ("src/settings/migrate.rs", "FAIL_RENAME", Hook::Inject, "只取代 do_rename() 裡 std::fs::rename 的結果；改名失敗後的處理照正式版（#2435）"),
@@ -35,6 +36,7 @@ const HOOKS: &[(&str, &str, Hook, &str)] = &[
     ("src/launch/term.rs", "test_clock_offset", Hook::Inject, "struct 欄位：只讓 meta_now() 回現在加偏移；逾時判斷照正式版（#2467）"),
     ("src/launch/term.rs", "test_launch_config", Hook::Inject, "struct 欄位：有值時取代讀啟動設定檔的結果；拿到之後怎麼用照正式版（#2467）"),
     ("src/quota/quota_readers.rs", "STORE", Hook::Inject, "只在測試時取代 Windows 憑證管理員的讀、寫、刪；呼叫端照正式版（#2467）"),
+    ("src/vendors/claude/claude_accounts/switching.rs", "_q", Hook::Lock, "struct 欄位：測試鎖，正式入口在測試建置拿共用 LOCK 前先排同一把隊、放掉 LOCK 後才放排隊鎖，讓用正式入口的測試與 lock_for_test 互斥；正式版不編進此欄位，拿鎖條件與順序照正式版（#3814）"),
 ];
 
 fn test_cfg_rest(line: &str) -> Option<&str> {

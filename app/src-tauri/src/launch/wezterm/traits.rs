@@ -72,32 +72,11 @@ pub trait Runner {
     fn alive(&self, _pid: u32) -> bool {
         true
     }
-    /// 這個程序的父程序編號（程序表裡沒有這個程序、或讀不到＝None；父程序已經結束時編號仍記在子程序上）。
-    /// 建立時間由呼叫端自己核對（編號可能被重用）。預設沒有（#2464：認領掃描判斷看畫面視窗是誰開的）
-    fn parent_of(&self, _pid: u32) -> Option<u32> {
-        None
-    }
-    /// 本機正在跑的 `wezterm-gui` 程序與命令列（#2309 重開 ASN 後認回看畫面的 GUI）。預設沒有
-    fn gui_procs(&self) -> Vec<(u32, Vec<String>)> {
-        Vec::new()
-    }
     fn sleep(&self, d: Duration);
-    /// 這個平台查得到「看畫面的 GUI 的視窗出現了沒」。查不到（Linux：X11／Wayland 沒有可靠的方法）就不等視窗，
-    /// 活過最短時間就算開好了。預設＝查得到（測試的假 runner 照舊）
-    fn can_see_windows(&self) -> bool {
-        true
-    }
-    /// 這個程序（看畫面的 GUI）的視窗已經出現。預設＝false（測試、沒有畫面的建置）
-    fn window_up(&self, _pid: u32) -> bool {
-        false
-    }
 }
 
-/// 檔案檢查介面
 pub trait Fs {
     fn exists(&self, p: &Path) -> bool;
-    /// 檔案大小（不是檔案或不存在＝None）。找 WezTerm 時大小為 0 的占位檔當找不到（build.rs 沒取過檔時放的空檔）。
-    /// 預設：存在就當有內容（測試的假檔案系統不用改）
     fn file_len(&self, p: &Path) -> Option<u64> {
         self.exists(p).then_some(1)
     }

@@ -34,8 +34,9 @@ Deno.test("看的那台的動作沒簽章一律 403，也不碰資料庫", async
 Deno.test("發起：只傳認得的欄位，敲對方門鈴，回應不帶門鈴主題", async () => {
   const m = mk({ id: ID, topic: "tv_x", bell_topic: "bell-t", to_pub: PUB });
   const r = await handleTermViewAction(m.deps, me, "term_view_start", { ...start, text: "rm -rf /", keys: "x" }, USER);
-  assertEquals(r.body, { id: ID, topic: "tv_x", to_pub: PUB });
+  assertEquals(r.body, { id: ID, topic: "tv_x", to_pub: PUB, to_signed: false });
   assertEquals(m.rung, ["bell-t"]);
+  assertEquals(m.calls[1], { fn: "asn_device_key_trusted", args: { p_asker: me.id, p_node: "hom7a1", p_sign_pub: PUB } });
   assertEquals(m.calls[0].args, { p_actor: me.id, p_signed_user: USER, p_id: ID, p_to_node: "hom7a1", p_window_name: "小乙", p_d_eph_pub: PUB, p_d_sig: D_SIG, p_expires_at: start.expires_at }, "看畫面不帶 p_scope：migration 沒上也照常");
 });
 
@@ -110,7 +111,10 @@ Deno.test("通知：T 只能指定哪一筆，文字在後台；敲門鈴；回 
 });
 
 Deno.test("領取、錯誤、不認得的動作", async () => {
-  assertEquals((await handleTermViewAction(mk({ requests: [1], active: [2] }).deps, me, "term_view_pending", {}, null)).body, { requests: [1], active: [2] });
+  const req = { id: ID, from_node: "hom7a1", from_pub: PUB };
+  assertEquals((await handleTermViewAction(mk({ requests: [req], active: [2] }).deps, me, "term_view_pending", {}, null)).body, { requests: [{ ...req, from_signed: false }], active: [2] });
+  const rows = (fn: string) => Promise.resolve({ data: (fn === "asn_device_key_trusted" ? true : { requests: [req] }) as never, error: null });
+  assertEquals((await handleTermViewAction({ rpc: rows, ring: () => Promise.resolve() }, me, "term_view_pending", {}, null)).body, { requests: [{ ...req, from_signed: true }], active: [] });
   assertEquals((await handleTermViewAction(mk({ error: "busy" }).deps, me, "term_view_start", start, USER)).status, 409);
   assertEquals((await handleTermViewAction(mk({}, new Error("x")).deps, me, "term_view_pending", {}, null)).body.error, "internal");
   assertEquals((await handleTermViewAction(mk().deps, me, "term_view_send", {}, USER)).status, 404);

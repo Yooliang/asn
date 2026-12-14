@@ -1,4 +1,4 @@
-// #2504：名單上傳連續失敗滿 3 分鐘，主畫面上方要有橫幅（位置 C），附「重試」；恢復就收掉；手機沒有這條路
+// #2504：名單上傳連續失敗滿 5 分鐘，主畫面上方要有橫幅（位置 C），附「重試」；恢復就收掉；手機沒有這條路
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -11,7 +11,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = p => fs.readFileSync(path.join(ROOT, p), 'utf8')
 const noWait = () => Promise.resolve()
 
-// 假的橋：failing＝橋回報名單失敗（滿 3 分鐘才成立）；retrying＝重傳進行中
+// 假的橋：failing＝橋回報名單失敗（滿 5 分鐘才成立）；retrying＝重傳進行中
 function fakeBridge() {
   const b = { failing: false, retrying: 0, retryCalls: 0, statusCalls: 0, status: null, retry: null }
   b.status = async () => { b.statusCalls++; return { roster_fail: b.failing, roster_retrying: b.retrying > 0 } }
@@ -23,14 +23,14 @@ function fakeBridge() {
   return b
 }
 
-test('橋回報失敗才出現、回報恢復就收掉；沒滿 3 分鐘（橋回 false）不出現', async () => {
+test('橋回報失敗才出現、回報恢復就收掉；沒滿 5 分鐘（橋回 false）不出現', async () => {
   const b = fakeBridge()
   const w = createRosterFailWatch({ status: b.status, retry: b.retry, delay: noWait })
   assert.equal(await w.refresh(), false, '一開始沒事不出現')
   b.failing = false
-  assert.equal(await w.refresh(), false, '失敗未滿 3 分鐘（橋還回 false）不出現')
+  assert.equal(await w.refresh(), false, '失敗未滿 5 分鐘（橋還回 false）不出現')
   b.failing = true
-  assert.equal(await w.refresh(), true, '橋說失敗滿 3 分鐘：出現')
+  assert.equal(await w.refresh(), true, '橋說失敗滿 5 分鐘：出現')
   assert.equal(w.st.show, true)
   b.failing = false
   assert.equal(await w.refresh(), false, '恢復成功：收掉')

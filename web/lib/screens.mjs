@@ -26,7 +26,7 @@ const shot = (base, id, title, state, steps = [], patch = null) => ({ ...base, i
 const narrow = (...steps) => steps.map(s => ({ ...s, below: SINGLE_PANE_BELOW }))
 const wide = (...steps) => steps.map(s => ({ ...s, from: SINGLE_PANE_BELOW }))
 const CHAT = [{ wait: '.actionbar, .m-back' }]
-const inSetting = (title, ready) => [{ wait: ready }, ...narrow({ click: '.ttab-settings' }, { click: '.m-row-btn', text: title }), { wait: ready }]
+const inSetting = (title, ready) => [{ wait: ready }, ...narrow({ click: '.ttab-settings, .m-tabs [data-tab="me"]' }, { click: '.m-row-btn', text: title }), { wait: ready }]
 
 // 冒煙情境沒給、缺了畫面會寫「操作沒有成功」的指令；情境自己有給的以情境為準
 export const DEFAULT_TABLE = Object.freeze({ android_known_list: { peers: [] }, device_known_list: { peers: [] } })
@@ -38,10 +38,10 @@ const WITH_PARTNERS = { relay_list: { members: DESK_MEMBERS } }
 const NO_PARTNERS = { relay_list: { members: [{ id: 'P', name: '測試機', agents: [] }] } }   // 這台還沒有夥伴：開新夥伴的入口在引導卡上
 
 // ---- 電腦：開新夥伴、開啟中 ----
-const DLG = '.partner-dlg-back .partner-dlg'
-const D_LAUNCH = [{ click: '.ttab-partners' }, { click: '.ng-card .ng-row[data-vendor="claude"] button' }, { wait: `${DLG} .partner-steps` }]
+const DLG = '.dlg-back .partner-dlg'
+const D_LAUNCH = [{ click: '.ttab-partners, .m-tabs [data-tab="list"]' }, { click: '.ng-card .ng-row[data-vendor="claude"] button' }, { wait: `${DLG} .lst-steps` }]
 const NEXT = { click: `${DLG} .partner-actions .aero-btn.primary`, text: '下一步' }
-const OPENING = [...D_LAUNCH, NEXT, { click: `${DLG} .partner-actions .aero-btn.primary`, text: '開始' }, { click: '.buddy.pending' }, { wait: '.open-wait .aero-btn' }]
+const OPENING = [...D_LAUNCH, NEXT, { click: `${DLG} .partner-actions .aero-btn.primary`, text: '開始' }, { click: '.buddy.pending' }, { wait: '.open-wait .asn-btn' }]
 const SLOW = [...OPENING, { advance: 61_000 }, { wait: '.open-wait', text: '超過 1 分鐘' }]
 const TERM_TEXT = ['', ' Claude Code', '', ' 要信任這個資料夾嗎？', ' D:/work', '', ' > 1. 是，信任並繼續', '   2. 否，離開'].join('\r\n')
 const OPENING_TABLE = {
@@ -107,12 +107,12 @@ export const SCREENS = Object.freeze([
   { id: 'd-list', title: '清單', states: [
     // 每一格只表達一件事：沒有夥伴的四格（引導卡）與有夥伴的三格不混在一起。有夥伴的都給這台電腦自己的夥伴，才不會跑出引導卡
     shot(DESK, 'partners', SAY.partners, { partnerTab: true, chatMsgs: true }, [...CHAT, ...narrow({ click: '.m-back' }, { wait: '.buddy' })]),
-    shot(DESK, 'unread', SAY.unread, { munread: true }, [{ click: '.ttab-partners' }, { wait: '.list .g-head', text: '未讀' }], WITH_PARTNERS),
+    shot(DESK, 'unread', SAY.unread, { munread: true }, [{ click: '.ttab-partners, .m-tabs [data-tab="list"]' }, { wait: '.list .g-head', text: '未讀' }], WITH_PARTNERS),
     shot(DESK, 'none-blank', SAY.noneBlank, { guideKind: 'blank' }, [{ wait: '.ng-card' }], NO_PARTNERS),
     shot(DESK, 'none-partial', SAY.nonePartial, { guideKind: 'partial' }, [{ wait: '.ng-card' }], NO_PARTNERS),
     shot(DESK, 'none-ready', SAY.noneReady, { guideKind: 'ready' }, [{ wait: '.ng-card' }], NO_PARTNERS),
     shot(DESK, 'none-pending', SAY.nonePending, { guideKind: 'pending' }, [{ wait: '.ng-card' }], NO_PARTNERS),
-    shot(DESK, 'chats', SAY.chats, { munread: true }, [{ click: '.ttab-chats' }, ...wide({ wait: '.buddy' }), ...narrow({ wait: '.empty-list', text: EMPTY_CHAT_TEXT })], WITH_PARTNERS),
+    shot(DESK, 'chats', SAY.chats, { munread: true }, [{ click: '.ttab-chats, .m-tabs [data-tab="chats"]' }, ...wide({ wait: '.buddy' }), ...narrow({ wait: '.empty-list', text: EMPTY_CHAT_TEXT })], WITH_PARTNERS),
   ] },
   { id: 'd-chat', title: '對話', states: [
     shot(DESK, 'online', SAY.chat, { partnerTab: true, chatMsgs: true }, CHAT),
@@ -139,7 +139,7 @@ export const SCREENS = Object.freeze([
     shot(DESK, 'vendor', SAY.pickVendor, { dlaunch: true }, D_LAUNCH, NO_PARTNERS),
     shot(DESK, 'setup', SAY.fill, { dlaunch: true }, [...D_LAUNCH, NEXT], NO_PARTNERS),
     // 這台電腦開不起來：按「開始」之後對話框不關、下面出現白話的錯誤
-    shot(DESK, 'rejected', SAY.rejected, { dlaunch: true }, [...D_LAUNCH, NEXT, { click: `${DLG} .partner-actions .aero-btn.primary`, text: '開始' }, { wait: `${DLG} .partner-err` }], { ...NO_PARTNERS, __fail: { partner_launch_local: '這個名字已經有一位夥伴在用了，請換一個名字' } }),
+    shot(DESK, 'rejected', SAY.rejected, { dlaunch: true }, [...D_LAUNCH, NEXT, { click: `${DLG} .partner-actions .aero-btn.primary`, text: '開始' }, { wait: `${DLG} .lst-reason`, text: '這個名字已經有一位夥伴在用了' }], { ...NO_PARTNERS, __fail: { partner_launch_local: '這個名字已經有一位夥伴在用了，請換一個名字' } }),
   ] },
   { id: 'd-settings', title: '設定', states: [
     shot(DESK, 'look', SAY.look, { lookPage: true }, inSetting('外觀', '.skin-pick'), WITH_PARTNERS),
@@ -150,6 +150,6 @@ export const SCREENS = Object.freeze([
   { id: 'd-opening', title: '開新夥伴', needs: 'lib/launch/open-wait.mjs', states: [
     opening('new', SAY.opened, OPENING),
     opening('slow', SAY.slow, SLOW),
-    opening('term', SAY.term, [...SLOW, { click: '.open-wait .aero-btn', text: '終端' }, { wait: '.open-wait .xterm' }]),
+    opening('term', SAY.term, [...SLOW, { click: '.open-wait .asn-btn', text: '終端' }, { wait: '.open-wait .xterm' }]),
   ] },
 ])

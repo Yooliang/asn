@@ -298,7 +298,7 @@ test('寄照片失敗：對話出現白話原因、不進「已送出」、沒�
 
 test('信已寄出但附件沒附上（#1205）：「我」那封照常顯示（不放沒附上的照片），下面加一行缺的檔名、不寫「沒有傳出去」；後台 fake 能回 attachments_missing，舊後台不帶就沒有這欄', async () => {
   const msg = '信已寄出，但 cat.webp 沒附上，請再寄一次這個附件'
-  const { relay, core } = await setup({ sendAttachment: async () => ({ id: U(901), attachment_id: U(78), name: 'cat.webp', bytes: 10, missing_note: msg }) })
+  let sentN = 900; const { relay, core } = await setup({ sendAttachment: async () => ({ id: U(++sentN), attachment_id: U(78), name: 'cat.webp', bytes: 10, missing_note: msg }) })
   await core.start()
   const r = await core.sendAttachment(ID, { name: 'cat.webp', data: 'UklG' }, '這張')
   assert.deepEqual(r, { ok: true, warning: msg })

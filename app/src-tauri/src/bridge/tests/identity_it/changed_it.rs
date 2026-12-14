@@ -63,7 +63,7 @@ async fn _2727_開窗完成記目錄給的編號_是不是暫時的_鍵種類() 
     put_bare_window(rig.sessions.path());
     let mut core = rig.core(T0);
     core.set_created(Arc::new(|_| None));
-    let ev = || Launched { id: "launch-1".into(), requested_by: "PC1".into(), name: "T-新".into(), first_message: None };
+    let ev = || Launched { id: "launch-1".into(), requested_by: "PC1".into(), name: "T-新".into(), first_message: None, partner_id: None };
     core.on_launched(ev(), T0).await;
     let lines: Vec<String> = core.log.recent().into_iter().filter(|l| l.contains("launch finished")).collect();
     assert_eq!(lines.len(), 1, "{lines:?}");
@@ -76,7 +76,7 @@ async fn _2727_開窗完成記目錄給的編號_是不是暫時的_鍵種類() 
     let b = code(&core);
     assert!(lines[1].contains(&format!("directory_partner_id={b} fleeting=false keys=[session] launch_result")), "{}", lines[1]);
     // 名單上沒有的視窗名：照記，編號寫 none
-    core.on_launched(Launched { id: "launch-2".into(), requested_by: "PC1".into(), name: "T-不在".into(), first_message: None }, T0 + 20_000).await;
+    core.on_launched(Launched { id: "launch-2".into(), requested_by: "PC1".into(), name: "T-不在".into(), first_message: None, partner_id: None }, T0 + 20_000).await;
     assert_eq!(core.log.count("directory_partner_id=none"), 1);
 }
 
@@ -90,7 +90,7 @@ async fn _2727_開窗完成同名兩位_不挑一位寫編號() {
     std::fs::write(rig.sessions.path().join(format!("{}.json", PID + 1)), other.to_string()).unwrap();
     let mut core = rig.core(T0);
     core.set_created(Arc::new(|_| None));
-    let ev = Launched { id: "launch-1".into(), requested_by: "PC1".into(), name: "T-新".into(), first_message: None };
+    let ev = Launched { id: "launch-1".into(), requested_by: "PC1".into(), name: "T-新".into(), first_message: None, partner_id: None };
     core.on_launched(ev, T0).await;
     let lines: Vec<String> = core.log.recent().into_iter().filter(|l| l.contains("launch finished")).collect();
     assert_eq!(lines.len(), 1, "{lines:?}");

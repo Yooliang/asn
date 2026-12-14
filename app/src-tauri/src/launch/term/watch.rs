@@ -49,44 +49,6 @@ pub fn start_background_partner_watch(terms: std::sync::Arc<LiveTerms>) {
     }
 }
 
-/// 認回重開前就開著的看畫面 GUI（#2309）的重試次數與間隔：夥伴名單接回要一小段時間，名單空的時候先等
-#[cfg_attr(not(feature = "gui"), allow(dead_code))]
-pub(super) const ADOPT_VIEWER_TRIES: u32 = 24;
-
-#[cfg_attr(not(feature = "gui"), allow(dead_code))]
-pub(super) const ADOPT_VIEWER_EVERY_SECS: u64 = 5;
-
-/// 啟動後在背景掃一次還開著的看畫面 GUI 並登記回去，不擋啟動；名單接回來（有夥伴）之後掃一次就結束
-#[cfg(feature = "gui")]
-pub fn start_viewer_adopt(terms: std::sync::Arc<LiveTerms>) {
-    if std::env::args().any(|a| a == "--shot") || !terms.use_mux {
-        return;
-    }
-    let spawned = std::thread::Builder::new().name("asn-adopt-viewers".into()).spawn(move || {
-        for _ in 0..ADOPT_VIEWER_TRIES {
-            let (known, n) = terms.adopt_viewers();
-            if known > 0 {
-                if n > 0 {
-                    elog!("重開後認回 {n} 個還開著的終端畫面");
-                }
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_secs(ADOPT_VIEWER_EVERY_SECS));
-        }
-        // 名單空著是因為終端列暫時接不回：不放棄，等重試接回（start_reclaim_retry）後會再掃一次
-        let waiting = terms.waiting_count();
-        if waiting > 0 {
-            view_log(&format!("mux-view adopt 暫時等不到夥伴名單（{waiting} 列還在等終端服務），夥伴接回後會再認一次"));
-        } else {
-            view_log("mux-view adopt 等不到夥伴名單，這次不認回");
-        }
-    });
-    if let Err(e) = spawned {
-        elog!("認回終端畫面的執行緒開不了（不影響啟動）：{e}");
-    }
-}
-
-/// 空記憶體（位元組）；讀不到回 None
 #[cfg(all(feature = "gui", windows))]
 pub(crate) fn free_memory_bytes() -> Option<u64> {
     #[repr(C)]
@@ -110,9 +72,25 @@ pub(crate) fn free_memory_bytes() -> Option<u64> {
     (unsafe { GlobalMemoryStatusEx(&mut m) } != 0).then_some(m.avail_phys)
 }
 
-#[cfg(all(term_host, not(windows)))]
+#[cfg(all(term_host, target_os = "linux"))]
+pub(crate) fn free_memory_bytes() -> Option<u64> {
+    mem_available_bytes(&std::fs::read_to_string("/proc/meminfo").ok()?)
+}
+
+#[cfg(all(term_host, not(any(windows, target_os = "linux"))))]
 pub(crate) fn free_memory_bytes() -> Option<u64> {
     None
+}
+
+#[cfg(any(all(term_host, target_os = "linux"), test))]
+pub(crate) fn mem_available_bytes(meminfo: &str) -> Option<u64> {
+    let line = meminfo.lines().find_map(|l| l.strip_prefix("MemAvailable:"))?;
+    let mut parts = line.split_whitespace();
+    let kib: u64 = parts.next()?.parse().ok()?;
+    match parts.next() {
+        Some("kB") => kib.checked_mul(1024),
+        _ => None,
+    }
 }
 
 /// 外掛狀態檔的 state（只拿來決定讀的頻率，讀不到就是 None）
@@ -370,22 +348,16 @@ pub(super) fn unix_inputs(headless: bool, user_on: bool, found: bool) -> (bool, 
 }
 
 #[cfg(term_host)]
-pub fn live(data_dir: &Path, work_dir: &Path) -> LiveTerms {
-    // 監看共用紀錄要早於 live_with 裡的認回與收空服務載入（#2578 P1a-2）；測試與截圖模式只留在記憶體
-    let ledger = if cfg!(test) || std::env::args().any(|a| a == "--shot") {
-        super::watch_ledger::WatchLedger::memory()
-    } else {
-        super::watch_ledger::WatchLedger::load(work_dir, super::auto_resume::boot_ms(crate::heartbeat::now_ms()))
-    };
+pub fn live(data_dir: &Path) -> LiveTerms {
     // 正式啟動：mux 用本機真的位置（default_base）；背景工作（取 WezTerm、收空 mux）照常開。
     // 測試編譯時 default_base 會回暫存資料夾、背景工作一律不開（見 live_with）
-    live_with(data_dir, super::mux::default_base(), !cfg!(test), std::sync::Arc::new(ledger))
+    live_with(data_dir, super::mux::default_base(), !cfg!(test), std::sync::Arc::new(super::watch_ledger::WatchLedger::new()))
 }
 
 /// 測試專用：mux 資料夾固定用新的暫存位置、不開任何背景工作、不改整個程序共用的開關。測試一律走這個，不直接呼叫 `live`（有原始碼守衛測試把關）
 #[cfg(all(test, feature = "gui"))]
 pub fn live_for_test(data_dir: &Path) -> LiveTerms {
-    live_with(data_dir, Some(crate::test_guard::mux_base()), false, std::sync::Arc::new(super::watch_ledger::WatchLedger::memory()))
+    live_with(data_dir, Some(crate::test_guard::mux_base()), false, std::sync::Arc::new(super::watch_ledger::WatchLedger::new()))
 }
 
 /// `live` 的本體：mux 的上層資料夾與「是否開背景工作」都由呼叫的人給。

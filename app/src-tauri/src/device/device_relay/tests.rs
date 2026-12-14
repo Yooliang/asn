@@ -76,6 +76,53 @@ fn 電腦_任何一條不過就拒絕() {
 }
 
 #[test]
+fn _4072_手機要求登入_帶本人證明而且內容全對才記公鑰() {
+    let w = world();
+    let (pending, payload, sig) = new_request(&w.p, "PC", "PH", "codex", NOW).unwrap();
+    let pk = w.p.public_b64();
+    let ask = |p_signed: bool, rid: &str, sig: &str| crate::relay::DeviceAsk { rid: rid.into(), payload: payload.clone(), sig: sig.into(), p_node: "PH".into(), p_sign_pub: Some(pk.clone()), p_signed };
+    let rid = pending.req.rid.as_str();
+    assert_eq!(signed_key_to_record(&ask(true, rid, &sig), "codex", "PC", NOW), Some(pk.as_str()));
+    let (_d, other) = key();
+    for (bad, kind, me, now) in [
+        (ask(false, rid, &sig), "codex", "PC", NOW),
+        (ask(true, "another-rid", &sig), "codex", "PC", NOW),
+        (ask(true, rid, &other.sign_b64(payload.as_bytes())), "codex", "PC", NOW),
+        (ask(true, rid, &sig), "codex", "PC2", NOW),
+        (ask(true, rid, &sig), "grok", "PC", NOW),
+        (ask(true, rid, &sig), "codex", "PC", NOW + MAX_LIFETIME_SECS),
+        (crate::relay::DeviceAsk { p_node: "PH2".into(), ..ask(true, rid, &sig) }, "codex", "PC", NOW),
+    ] {
+        assert_eq!(signed_key_to_record(&bad, kind, me, now), None, "{kind} {me} {now} {} {}", bad.p_node, bad.p_signed);
+    }
+}
+
+#[test]
+fn _4072_手機要求登入_記公鑰只走查過本人證明的那一個出口() {
+    let live = crate::settings::src_scan::prod_source(include_str!("../../lib/remote_setup.rs"));
+    assert!(live.contains("if let Some(pk) = device_relay::signed_key_to_record(d, &ask.kind, &relay.node, now)"), "記公鑰前要先查本人證明");
+    assert_eq!(live.matches("trust_signed_request(").count(), 1, "只有一個地方記");
+}
+
+#[test]
+fn _4072_手機要求登入_種類長度節點代號不合的_簽得再對也不記() {
+    let w = world();
+    let (pending, _, _) = new_request(&w.p, "PC", "PH", "codex", NOW).unwrap();
+    let pk = w.p.public_b64();
+    let record = |kind: &str, me: &str, p_node: &str| {
+        let req = Request { rid: pending.req.rid.clone(), t_node: me.into(), p_node: p_node.into(), vendor: kind.into(), p_eph_pub: pending.req.p_eph_pub.clone(), exp: pending.req.exp };
+        let payload = req.payload();
+        let sig = w.p.sign_b64(payload.as_bytes());
+        let ask = crate::relay::DeviceAsk { rid: req.rid.clone(), payload, sig, p_node: p_node.into(), p_sign_pub: Some(pk.clone()), p_signed: true };
+        signed_key_to_record(&ask, kind, me, NOW).is_some()
+    };
+    assert!(record("codex", "PC", "PH"), "對照組要記得下來");
+    assert!(!record("zzz", "PC", "PH"), "不支援的登入種類");
+    assert!(!record("codex", "PC", "P H"), "節點代號格式不對");
+    assert!(!record("codex", &"P".repeat(1100), "PH"), "本文超過上限");
+}
+
+#[test]
 fn 電腦_只認正規化的本文_多欄位或換寫法就算簽了也不收() {
     let w = world();
     let (pending, _, _) = new_request(&w.p, "PC", "PH", "codex", NOW).unwrap();
