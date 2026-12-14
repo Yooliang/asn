@@ -134,7 +134,7 @@ test('接線：term_answer 只在 termConfirm 裡呼叫一次；termConfirm 只�
   assert.ok(!js.includes('terms.selected = terms.rows') && !js.includes('selected = 1'), '沒有預設選項')
 })
 
-test('接線：提示框有選項清單（逐項按鈕）、說明「將選擇…」、「我自己在視窗裡處理」只關框；用語不出現「收發室」', () => {
+test('接線：提示框有選項清單（逐項按鈕）、說明「將選擇…」、「我自己在終端裡處理」只關框；用語不出現「收發室」', () => {
   const html = readUi('pages/list/list.html'), js = jsSource('ui/pages/list/list.js'), dlg = readUi('parts/term-dialogs.mjs')
   const a = html.indexOf('<asn-term-prompt ')
   assert.ok(a > 0 && html.indexOf('<asn-term-list ') > a)
