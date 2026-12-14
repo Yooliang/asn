@@ -103,10 +103,14 @@ pub async fn rename(client: &reqwest::Client, relay_url: &str, token: &str, node
     Ok(if shown.is_empty() { name } else { shown.to_string() })
 }
 
-/// 核准無畫面主機的短碼（主機上跑 asn-bridge login 會印出短碼）。用登入憑證呼叫 device_code_approve；
-/// 金鑰不經過這裡——主機自己輪詢拿，所以回傳只有節點代號與名字。
-pub async fn approve_device(client: &reqwest::Client, relay_url: &str, token: &str, code: &str, name: &str, node_id: &str) -> Result<Value, String> {
-    let body = crate::device_login::approve_body(code, name, node_id)?;
+
+pub fn approve_bind_body(raw_code: &str) -> Result<Value, String> {
+    let code = crate::device_login::user_code(raw_code).ok_or(CLAIM_CODE_HINT)?;
+    Ok(json!({ "user_code": code, "bind": true }))
+}
+
+pub async fn approve_device(client: &reqwest::Client, relay_url: &str, token: &str, code: &str, name: &str, node_id: &str, bind: bool) -> Result<Value, String> {
+    let body = if bind { approve_bind_body(code)? } else { crate::device_login::approve_body(code, name, node_id)? };
     let v = account::call(client, relay_url, token, "device_code_approve", None, body).await.map_err(err)?;
     let id = v.get("id").and_then(Value::as_str).unwrap_or("");
     if id.is_empty() {
@@ -155,15 +159,28 @@ pub fn claim_body(raw_code: &str, device_label: &str, vendor: &str, account: &st
     Ok(body)
 }
 
+fn unknown_kind_raw(kind: Option<&Value>) -> &str {
+    match kind.and_then(Value::as_str) {
+        Some(k) if (1..=20).contains(&k.len()) && k.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') => k,
+        _ => "other",
+    }
+}
+
 pub async fn peek_device(client: &reqwest::Client, relay_url: &str, token: &str, code: &str) -> Result<Value, String> {
     let code = crate::device_login::user_code(code).ok_or(CLAIM_CODE_HINT)?;
     let v = account::call(client, relay_url, token, "device_code_peek", None, json!({ "user_code": code })).await.map_err(claim_err)?;
-    let cloud = v.get("kind").and_then(Value::as_str) == Some("cloud");
-    Ok(json!({
-        "kind": if cloud { "cloud" } else { "host" },
+    let Some(kind @ ("cloud" | "host" | "bind")) = v.get("kind").and_then(Value::as_str) else {
+        return Ok(json!({ "kind": "unknown", "raw": unknown_kind_raw(v.get("kind")) }));
+    };
+    let mut out = json!({
+        "kind": kind,
         "name": v.get("name").and_then(Value::as_str),
         "age_s": v.get("age_s").and_then(Value::as_u64),
-    }))
+    });
+    if kind == "bind" {
+        out["replaces_key"] = json!(v.get("replaces_key").and_then(Value::as_bool) == Some(true));
+    }
+    Ok(out)
 }
 
 pub async fn claim_device(client: &reqwest::Client, relay_url: &str, token: &str, code: &str, device_label: &str, vendor: &str, account: &str) -> Result<Value, String> {
@@ -256,13 +273,12 @@ pub async fn cloud_agent_create(app: State<'_, App>, auth: State<'_, AuthState>,
     create(&c.client, &c.relay_url, &token, &name).await
 }
 
-/// 核准無畫面主機的短碼。→ { id, name }
 #[tauri::command]
-pub async fn cloud_agent_approve(app: State<'_, App>, auth: State<'_, AuthState>, code: String, name: String, node_id: Option<String>) -> Result<Value, String> {
+pub async fn cloud_agent_approve(app: State<'_, App>, auth: State<'_, AuthState>, code: String, name: String, node_id: Option<String>, bind: Option<bool>) -> Result<Value, String> {
     no_shot(&app)?;
     let c = account::ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
-    approve_device(&c.client, &c.relay_url, &token, &code, &name, node_id.as_deref().unwrap_or("")).await
+    approve_device(&c.client, &c.relay_url, &token, &code, &name, node_id.as_deref().unwrap_or(""), bind == Some(true)).await
 }
 
 #[tauri::command]
@@ -440,6 +456,59 @@ mod tests {
         let (bad, seen) = fake_server(400, r#"{"error":"invalid_code"}"#.into());
         assert_eq!(peek_device(&c, &bad, "tok", "ABCD-2345").await.unwrap_err(), claim_error_text("invalid_code"));
         assert!(peek_device(&c, &bad, "tok", "AB").await.is_err());
+        assert_eq!(seen.lock().unwrap().len(), 1, "設備碼不合格就不送出");
+    }
+
+    #[tokio::test]
+    async fn 預覽_4075_認得三種類型_綁定類型多回換金鑰旗標_認不出類型視為異常() {
+        let c = reqwest::Client::new();
+        let (url, _) = fake_server(200, r#"{"kind":"bind","name":"機房甲","age_s":125,"replaces_key":true,"fingerprint":"LEAK","pubkey":"LEAK"}"#.into());
+        assert_eq!(peek_device(&c, &url, "tok", "ABCD-2345").await.unwrap(), json!({ "kind": "bind", "name": "機房甲", "age_s": 125, "replaces_key": true }), "只留顯示用欄位，不帶指紋或公鑰");
+        let (url, _) = fake_server(200, r#"{"kind":"bind","name":"機房甲","age_s":5}"#.into());
+        assert_eq!(peek_device(&c, &url, "tok", "ABCD-2345").await.unwrap()["replaces_key"], json!(false));
+        let (url, _) = fake_server(200, r#"{"kind":"host","name":null,"age_s":30,"replaces_key":true}"#.into());
+        let v = peek_device(&c, &url, "tok", "ABCD-2345").await.unwrap();
+        assert_eq!(v, json!({ "kind": "host", "name": null, "age_s": 30 }));
+        let odd = [
+            (r#"{"name":"x","age_s":1}"#, "other"),
+            (r#"{"kind":"future_kind","name":"x","age_s":9}"#, "future_kind"),
+            (r#"{"kind":"Cloud","name":"x"}"#, "other"),
+            (r#"{"kind":"abcdefghijklmnopqrstu","name":"x"}"#, "other"),
+            (r#"{"kind":"has space"}"#, "other"),
+            (r#"{"kind":""}"#, "other"),
+            (r#"{"kind":7}"#, "other"),
+            (r#"{}"#, "other"),
+        ];
+        for (body, raw) in odd {
+            let (url, _) = fake_server(200, body.into());
+            assert_eq!(peek_device(&c, &url, "tok", "ABCD-2345").await.unwrap(), json!({ "kind": "unknown", "raw": raw }), "{body}");
+        }
+        let (url, _) = fake_server(400, r#"{"error":"invalid_code"}"#.into());
+        assert_eq!(peek_device(&c, &url, "tok", "ABCD-2345").await.unwrap_err(), claim_error_text("invalid_code"));
+    }
+
+    #[tokio::test]
+    async fn 核准_4075_綁定類型帶_bind_且不送名字與節點代號_其他類型不帶() {
+        let c = reqwest::Client::new();
+        assert_eq!(approve_bind_body(" abcd 2345 ").unwrap(), json!({ "user_code": "ABCD-2345", "bind": true }));
+        assert!(approve_bind_body("ABC").unwrap_err().contains("設備碼"));
+        let (url, seen) = fake_server(200, r#"{"ok":true,"id":"t5-box","name":"機房甲","kind":"bind","signed":true,"key":"LEAK"}"#.into());
+        let v = approve_device(&c, &url, "tok", "ABCD-2345", "不該送的名字", "t5-x", true).await.unwrap();
+        assert_eq!(v, json!({ "id": "t5-box", "name": "機房甲" }));
+        let req = seen.lock().unwrap()[0].clone();
+        assert!(req.starts_with("POST /relay?action=device_code_approve") && req.contains(r#""bind":true"#) && req.contains(r#""user_code":"ABCD-2345""#));
+        assert!(!req.contains("不該送的名字") && !req.contains("node_id"), "綁定類型不送名字與節點代號");
+        assert!(req.to_lowercase().contains("authorization: bearer tok"));
+
+        let (url, seen) = fake_server(200, r#"{"ok":true,"id":"t5-h","name":"機房乙","kind":"host"}"#.into());
+        approve_device(&c, &url, "tok", "ABCD-2345", "機房乙", "t5-h", false).await.unwrap();
+        let req = seen.lock().unwrap()[0].clone();
+        assert!(!req.contains("bind") && req.contains(r#""name":"機房乙""#) && req.contains(r#""node_id":"t5-h""#));
+
+        let (url, seen) = fake_server(400, r#"{"error":"invalid_code"}"#.into());
+        let e = approve_device(&c, &url, "tok", "ABCD-2345", "", "", true).await.unwrap_err();
+        assert!(e.contains("設備碼不對"), "{e}");
+        assert!(approve_device(&c, &url, "tok", "AB", "", "", true).await.is_err());
         assert_eq!(seen.lock().unwrap().len(), 1, "設備碼不合格就不送出");
     }
 

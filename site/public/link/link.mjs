@@ -25,7 +25,7 @@ function hold(on) {
   checking = on
   $('approve-box').classList.toggle('checking', on)
 }
-function show(keepShown = false) {
+function show() {
   if (finished || checking) return
   $('login-box').hidden = !!token
   $('approve-box').hidden = !token
@@ -39,7 +39,7 @@ function show(keepShown = false) {
   $('approve').hidden = unknownKind
   $('fields').hidden = !!shown?.bind
   $('warn').hidden = !!shown?.bind
-  if (!keepShown || shown) shownCode = shown?.forCode ?? null
+  shownCode = shown?.forCode ?? null
   if (shown?.bind) shown.seen = true
 }
 function lock(on) { busy = on; for (const b of document.querySelectorAll('button')) b.disabled = on }
@@ -88,19 +88,25 @@ function look() {
 async function peek() {
   request = null
   unknownKind = false
+  shownCode = null
   const asked = L.normalizeUserCode($('code').value)
   const cached = !!asked && failed.has(asked)
   const req = cached ? null : L.buildPeekRequest({ token, userCode: $('code').value })
   if (!req) {
     hold(false)
-    show(true)
     if (cached) say(failed.get(asked))
     return show()
   }
   hold(true)
   const reply = await post(req.url, req.init)
   if (finished) return
-  if (L.normalizeUserCode($('code').value) !== asked) return
+  const now = L.normalizeUserCode($('code').value)
+  if (now !== asked) {
+    if (inflight.has(now)) return
+    if (request?.forCode !== now) request = null
+    hold(false)
+    return show()
+  }
   hold(false)
   const res = L.readPeekReply(reply.status, reply.body)
   if (res.ok && res.bind) history.replaceState(null, '', '/link/')
@@ -120,6 +126,7 @@ async function peek() {
     if (res.code === 'invalid_code') failed.set(asked, res.text)
     say(res.text)
   }
+  if (pressed?.over) pressed = null
   show()
 }
 
@@ -170,6 +177,14 @@ async function submit() {
   show()
 }
 
+const onButton = ev => !!ev && $('approve').contains(ev.target)
+
+function release() {
+  if (!pressed) return
+  if (checking) pressed.over = true
+  else pressed = null
+}
+
 async function main() {
   const c = L.classifyReturn(location.search)
   if (c.kind === 'code') { $('code').value = c.userCode }
@@ -182,7 +197,11 @@ async function main() {
   $('name').addEventListener('input', () => { $('name').dataset.edited = '1' })
   for (const b of document.querySelectorAll('[data-provider]')) b.addEventListener('click', () => startLogin(b.dataset.provider))
   $('approve').addEventListener('pointerdown', () => { pressed = { shown: shownCode } })
-  $('approve').addEventListener('pointercancel', () => { pressed = null })
+  $('approve').addEventListener('pointercancel', release)
+  $('approve').addEventListener('contextmenu', release)
+  document.addEventListener('pointerup', ev => { if (!onButton(ev)) release() })
+  document.addEventListener('pointerdown', ev => { if (!onButton(ev)) pressed = null })
+  $('form').addEventListener('keydown', () => { pressed = null })
   $('form').addEventListener('submit', approve)
 }
 main()

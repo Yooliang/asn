@@ -110,15 +110,15 @@ test('核准無畫面主機：前端指令有登錄、走登入憑證、畫面�
   assert.ok(read('ui/lib/core/tauri.mjs').includes("invoke('cloud_agent_approve'"))
   assert.ok(srcModule('lib.rs').includes('cloud_invite::cloud_agent_approve'))
   const js = read('ui/lib/account/cloud-invite.mjs')
-  assert.ok(read('ui/parts/cloud-panel.mjs').includes('輸入設備碼核准主機') && js.includes('@open-approve="openApprove"') && js.includes('cloudApi.approve('))   // 畫面在共用元件（#1763 C6），接線在這個檔
-  const ap = js.slice(js.indexOf('const approve = async'), js.indexOf('const justJoined'))
+  assert.ok(read('ui/parts/cloud-panel.mjs').includes('輸入設備碼核准主機') && js.includes('@open-approve="openApprove"') && js.includes('createHostApprove({ s: st, api: cloudApi'))
+  const ap = read('ui/lib/account/host-approve.mjs')
   assert.ok(!/\.key\b/.test(ap), '核准流程不碰金鑰')
 })
 
 test('改名：電腦版有入口、走 cloudApi.rename、名字不合格不送、Rust 端有指令', () => {
   const js = read('ui/lib/account/cloud-invite.mjs')
-  assert.ok(js.includes('cloudApi.rename(') && js.includes('@open-rename="openRename"') && read('ui/parts/cloud-panel.mjs').includes("$emit('open-rename', r.id)"))   // 畫面在共用元件（#1763 C6）
-  const rn = js.slice(js.indexOf('const rename = async'), js.indexOf('// 核准無畫面主機'))
+  assert.ok(js.includes('cloudApi.rename(') && js.includes('@open-rename="openRename"') && read('ui/parts/cloud-panel.mjs').includes("$emit('open-rename', r.id)"))
+  const rn = js.slice(js.indexOf('const rename = async'), js.indexOf('const openForm'))
   assert.ok(rn.indexOf("if (!n)") < rn.indexOf('cloudApi.rename('), '先檢查名字才送')
   assert.ok(!/\.key\b/.test(rn), '改名流程不碰金鑰')
   assert.ok(read('ui/lib/core/tauri.mjs').includes("invoke('cloud_agent_rename'"))

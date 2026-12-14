@@ -207,6 +207,7 @@ html.toast-page,html.toast-page body{background:transparent}
 .buddy{align-items:center}
 .buddy .dp.xs{flex:none}
 .av-set{display:flex;flex-direction:column;gap:6px}
+.av-hold small,.av-hold .m-fine{visibility:hidden}
 .av-row{display:flex;gap:12px;align-items:center}
 .av-btns{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 
@@ -262,9 +263,6 @@ html.frame-native .titlebar,html.frame-native .rz{display:none}
   background:linear-gradient(180deg,rgba(255,255,255,.6),rgba(255,255,255,.08))}
 .login-h{margin:4px 0 0;font-size:20px;color:var(--title-fg)}
 .login-sub{margin:0 0 8px;text-wrap:balance;font-size:13px;color:var(--muted)}
-.login-btn{padding:9px 12px;font-size:14px;font-weight:600;border-radius:4px;border-color:#8aa7c4;
-  background:linear-gradient(#fff 0 48%,#e6eef7 52%,#f3f8fd);box-shadow:inset 0 0 0 1px rgba(255,255,255,.9),0 1px 2px rgba(30,70,120,.2)}
-.login-btn:hover:not(:disabled){border-color:#3c8bd9;background:linear-gradient(#fbfdff 0 48%,#cfe7fb 52%,#e2f1fd);box-shadow:inset 0 0 0 1px rgba(255,255,255,.9),0 0 6px rgba(80,160,230,.55)}
 .login-note{margin:0;font-size:12px}
 .login-err{margin:0;font-size:12px;color:#b3261e}
 .login-cancel{align-self:center}

@@ -1,7 +1,6 @@
-// 分頁依／分組依：維度計算、選項連動、舊設定轉換、廠商推斷。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DEFAULT_DIMS, groupItems, groupOptions, loadDims, normalizeDims, pageItems, pageTabs, withTabDim } from '../../ui/lib/roster/dims.mjs'
+import { DEFAULT_DIMS, groupItems, groupOptions, dimsToSave, loadDims, normalizeDims, pageItems, pageTabs, withTabDim } from '../../ui/lib/roster/dims.mjs'
 import { displayVendorKey, engineKey, groupHeading, groupInDevice } from '../../ui/lib/roster/tabs.mjs'
 import { rosterShownGroups } from '../../ui/lib/chat/search.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
@@ -172,4 +171,13 @@ test('#3301 組的先後是名單參數：groupOrder 照組鍵排、沒列的照
   const dev = [F('H', '家用機', 'a'), F('W', '工作機', 'b'), F('G', 'grok機', 'c'), F('A', '牧陽', 'd')]
   assert.deepEqual(groupItems(dev, 'device', { selfNode: 'H', deviceOrder: ['A', 'W'], groupOrder: ['device:G', 'device:W'] }).map(g => g.node), ['G', 'W', 'H', 'A'], '設備組：groupOrder 列了的在最前（壓過本機第一與 deviceOrder），沒列的照 deviceOrder 解完的原順序')
   assert.deepEqual(rosterShownGroups(SAMPLE, { tabDim: 'engine', tabKey: 'claude', groupDim: 'device', selfNode: 'H', groupOrder: ['device:W'], query: '', plainText: s => s }).map(g => g.node), ['W', 'H'], 'rosterShownGroups 把 groupOrder 傳到設備分組')
+})
+
+test('#3301 組的先後每台各自存：dimsToSave 寫回 groupOrder，讀回來同一份，清空也寫空清單', () => {
+  const cur = { tabDim: 'device', groupDim: 'engine', groupOrder: ['engine:grok', 'engine:claude'] }
+  assert.deepEqual(dimsToSave(cur), cur)
+  assert.deepEqual(loadDims(dimsToSave(cur)), cur)
+  assert.deepEqual(dimsToSave({ tabDim: 'device', groupDim: 'status' }), { tabDim: 'device', groupDim: 'status', groupOrder: [] })
+  assert.deepEqual(loadDims(dimsToSave({ tabDim: 'device', groupDim: 'status', groupOrder: [] })), { tabDim: 'device', groupDim: 'status' })
+  assert.deepEqual(dimsToSave({ tabDim: 'device', groupDim: 'engine', groupOrder: ['engine:grok', 'engine:grok', 1, ''] }).groupOrder, ['engine:grok'])
 })

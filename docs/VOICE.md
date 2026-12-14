@@ -70,7 +70,7 @@ ASN 前端 ──tts_speak(文字)──▶ Rust（reqwest，帶節點金鑰）
 3. **部署 `relay` 函式**（讓新的 `tts`、`tts_voices` 動作上線）：
 
    ```
-   npx supabase functions deploy relay --project-ref etccgmkrosbzpltudlgt
+   node release/backend_deploy.mjs fn
    ```
 
    不需要套用任何 migration（這一期沒有資料庫變更）。

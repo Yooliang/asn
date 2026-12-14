@@ -40,6 +40,7 @@ const TEXTS = {
   network: '連不上伺服器，請檢查網路後再試',
   unknown_kind: '這組碼無法辨認，請重新取得',
   code_changed: '設備碼剛剛改過，已經重新確認，請看清楚說明後再按一次。',
+  code_unreviewed: '還沒看過這組設備碼的說明，已經幫你查好了，請看清楚說明後再按一次。',
   code_unchecked: '設備碼剛剛改過，沒能重新確認，請檢查設備碼後再按一次。',
 }
 export const BIND_TEXT = {

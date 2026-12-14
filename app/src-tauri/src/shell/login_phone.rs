@@ -1,5 +1,7 @@
 #[path = "login_phone/agent.rs"]
 pub mod agent;
+#[path = "login_phone/bind_cmd.rs"]
+pub mod bind_cmd;
 #[path = "login_phone/binary.rs"]
 pub mod binary;
 #[path = "login_phone/pair_cmd.rs"]
@@ -33,6 +35,9 @@ mod binary_tests;
 #[cfg(all(test, unix))]
 #[path = "login_phone/pair_cmd_tests.rs"]
 mod pair_cmd_tests;
+#[cfg(all(test, unix))]
+#[path = "login_phone/bind_cmd_tests.rs"]
+mod bind_cmd_tests;
 #[cfg(all(test, unix))]
 #[path = "login_phone/fake_relay_tests.rs"]
 pub mod fake_relay;
