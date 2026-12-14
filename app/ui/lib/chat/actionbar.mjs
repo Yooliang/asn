@@ -466,8 +466,7 @@ export const ActionBar = {
     const termTip = computed(() => (termOn.value ? TERM_BACK_TIP : props.term?.tip || TERM_TIP))
     const termBtn = computed(() => termButtonView(termOn.value, props.term?.label || ''))
     const switcher = computed(() => (props.api ? createModelSwitcher({ transport: props.api, log: m => console.info('[ASN]', m) }) : null))
-    const dlgText = computed(() => confirmText(name.value, model.current, dlg.target?.label ?? ''))
-    // pi 的模型清單：本機的直接問 pi；別台的用名單視窗收到的回報（和名單右鍵同一份）
+    const dlgText = computed(() => confirmText(name.value, model.current, dlg.target?.label ?? '', { ownWindow: Boolean(model.st?.raw?.ownWindow), viaPlugin: Boolean(model.st?.raw?.viaPlugin) }))
     const piModels = computed(() => {
       const f = props.friend
       if (!f || !props.api) return null

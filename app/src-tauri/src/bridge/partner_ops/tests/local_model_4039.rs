@@ -63,3 +63,11 @@ fn _4039_電腦版本機切換_等外掛最久一百秒_比遠端的十分鐘短
     let reopen_worst_ms = 4_000 + 6_000 + 45_000 + 15_000 + 30_000;
     assert!(super::mod_ops::local_wait_ms(u64::MAX) + reopen_worst_ms <= crate::launch::MODEL_SWITCH_OUTER_SECS * 1000, "外掛等滿之後再退回重開，總共不能超過桌面命令的外層逾時");
 }
+
+#[test]
+fn _4126_查詢目前模型_有外掛照狀態檔_沒外掛回無() {
+    let r = rig(Opt::default());
+    assert!(r.ops.plugin_model(SID, 220).is_none());
+    r.status_file(SID, json!({ "sessionId": SID, "at": NOW, "state": "idle", "model": "claude-sonnet-4-5" }));
+    assert_eq!(r.ops.plugin_model(SID, 220), Some(Some("claude-sonnet-4-5".to_string())));
+}
