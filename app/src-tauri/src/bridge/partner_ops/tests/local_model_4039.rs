@@ -69,16 +69,16 @@ fn _4125_外掛切模型_整台預設模型不跟著改_其他設定保留() {
     let r = rig(Opt::default());
     let file = r.sessions.parent().unwrap().join("settings.json");
     std::fs::write(&file, json!({ "model": "sonnet", "theme": "dark" }).to_string()).unwrap();
-    let kept = super::mod_ops::keep_default_model(&crate::claude_dirs::Dirs::from(vec![file.clone()]));
+    let kept = super::mod_ops::keep_default_model(&crate::claude_dirs::Dirs::from(vec![file.clone()]), &r.log);
     std::fs::write(&file, json!({ "model": "opus", "theme": "light" }).to_string()).unwrap();
-    kept.restore();
+    kept.restore(&r.log);
     let v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(v["model"], "sonnet");
     assert_eq!(v["theme"], "light");
     std::fs::write(&file, json!({ "theme": "dark" }).to_string()).unwrap();
-    let kept = super::mod_ops::keep_default_model(&crate::claude_dirs::Dirs::from(vec![file.clone()]));
+    let kept = super::mod_ops::keep_default_model(&crate::claude_dirs::Dirs::from(vec![file.clone()]), &r.log);
     std::fs::write(&file, json!({ "model": "haiku", "theme": "dark" }).to_string()).unwrap();
-    kept.restore();
+    kept.restore(&r.log);
     let v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert!(v.get("model").is_none(), "{v}");
 }

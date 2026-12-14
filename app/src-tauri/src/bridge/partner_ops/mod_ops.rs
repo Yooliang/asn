@@ -9,18 +9,36 @@ pub(crate) const LOCAL_BUSY_MODEL: &str = "這位夥伴還有別的操作在做�
 
 pub(super) struct KeptDefaultModel(Vec<(std::path::PathBuf, Option<Value>)>);
 
-pub(super) fn keep_default_model(files: &crate::claude_dirs::Dirs) -> KeptDefaultModel {
+pub(super) fn keep_default_model(files: &crate::claude_dirs::Dirs, log: &BridgeLog) -> KeptDefaultModel {
     KeptDefaultModel(files.iter().filter_map(|f| {
-        let v: Value = serde_json::from_str(&std::fs::read_to_string(f).ok()?).ok()?;
+        let text = match std::fs::read_to_string(f) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+            Err(e) => { log.line(&format!("model: 讀不到設定檔、整台預設模型這次不還原 {}：{e}", f.display())); return None; }
+        };
+        let v: Value = match serde_json::from_str(&text) {
+            Ok(v) => v,
+            Err(e) => { log.line(&format!("model: 設定檔不是完整 JSON、整台預設模型這次不還原 {}：{e}", f.display())); return None; }
+        };
         v.is_object().then(|| (f.clone(), v.get("model").cloned()))
     }).collect())
 }
 
 impl KeptDefaultModel {
-    pub(super) fn restore(self) {
+    pub(super) fn restore(self, log: &BridgeLog) {
         for (file, model) in self.0 {
-            let Ok(mut v) = serde_json::from_str::<Value>(&std::fs::read_to_string(&file).unwrap_or_default()) else { continue };
-            let Some(obj) = v.as_object_mut() else { continue };
+            let text = match std::fs::read_to_string(&file) {
+                Ok(text) => text,
+                Err(e) => { log.line(&format!("model: 還原整台預設模型時讀不到設定檔 {}：{e}", file.display())); continue; }
+            };
+            let mut v: Value = match serde_json::from_str(&text) {
+                Ok(v) => v,
+                Err(e) => { log.line(&format!("model: 還原整台預設模型時設定檔不是完整 JSON {}：{e}", file.display())); continue; }
+            };
+            let Some(obj) = v.as_object_mut() else {
+                log.line(&format!("model: 還原整台預設模型時設定檔不是物件 {}，不動它", file.display()));
+                continue;
+            };
             if obj.get("model") == model.as_ref() {
                 continue;
             }
@@ -28,7 +46,13 @@ impl KeptDefaultModel {
                 Some(m) => { obj.insert("model".into(), m); }
                 None => { obj.remove("model"); }
             }
-            let _ = crate::settings::atomic::write(&file, serde_json::to_string_pretty(&v).unwrap_or_default().as_bytes(), crate::settings::atomic::SETTINGS);
+            let body = match serde_json::to_string_pretty(&v) {
+                Ok(body) => body,
+                Err(e) => { log.line(&format!("model: 還原整台預設模型時組不出設定內容 {}：{e}", file.display())); continue; }
+            };
+            if let Err(e) = crate::settings::atomic::write(&file, body.as_bytes(), crate::settings::atomic::SETTINGS) {
+                log.line(&format!("model: 整台預設模型寫不回設定檔 {}：{e}", file.display()));
+            }
         }
     }
 }
@@ -166,7 +190,7 @@ impl PartnerOps {
             return ModRes::Fallback;
         };
         let body = json!({ "id": id, "op": action, "arg": arg, "at": self.env.now_ms() });
-        let kept = (action == "model").then(|| keep_default_model(&self.dirs.sessions.sibling("settings.json")));
+        let kept = (action == "model").then(|| keep_default_model(&self.dirs.sessions.sibling("settings.json"), &self.log));
         if !self.write_control(&t.session_id, &body) {
             return ModRes::Fallback;
         }
@@ -180,11 +204,10 @@ impl PartnerOps {
             }),
         };
         if let Some(kept) = kept {
-            kept.restore();
+            kept.restore(&self.log);
         }
         done
     }
-
 
     pub(crate) fn local_model_guard(self: &Arc<Self>, partner: &PartnerId) -> Result<super::window_find::TurnGuard, Value> {
         self.turn_guard(partner.to_string()).ok_or_else(|| json!({ "ok": false, "stage": "check", "reason": LOCAL_BUSY_MODEL, "manual": "", "closed": false }))
