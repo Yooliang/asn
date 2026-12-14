@@ -205,7 +205,14 @@ pub(super) async fn model_switch_run(m: State<'_, bridge::Manager>, req: launch:
     let req = req.addressed(m.partner_directory().as_ref(), &heartbeat::process_started_ms);
     let model = req.model.clone();
     let ops = m.partner_ops();
-    launch::model_switch_run(req, std::sync::Arc::new(move |t: &launch::SwitchTarget| ops.as_ref().and_then(|o| o.model_via_plugin(t, &model)))).await
+    let guard = match ops.as_ref().map(|o| o.local_model_guard(&req.partner_id)).transpose() {
+        Ok(g) => g,
+        Err(busy) => return Ok(busy),
+    };
+    launch::model_switch_run(req, std::sync::Arc::new(move |t: &launch::SwitchTarget| {
+        let _held = &guard;
+        ops.as_ref().and_then(|o| o.model_via_plugin(t, &model))
+    })).await
 }
 
 #[cfg(feature = "gui")]

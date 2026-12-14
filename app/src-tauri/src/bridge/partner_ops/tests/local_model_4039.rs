@@ -38,3 +38,27 @@ fn _4039_電腦版本機切換_外掛回報失敗_照實說_不關視窗() {
     assert_eq!(v["closed"], false);
     assert!(r.terminated().is_empty() && r.launched().is_empty());
 }
+
+#[test]
+fn _4039_電腦版本機切換_同一位夥伴有別的操作在做就不動手_做完才放行() {
+    let r = rig(Opt::default());
+    let partner = crate::bridge::alert_key::test_partner("夥伴");
+    let key = vec![partner.to_string()];
+    assert!(r.ops.claim(&key));
+    let busy = r.ops.local_model_guard(&partner).err().expect("別的操作佔著時不能搶");
+    assert_eq!(busy["ok"], false);
+    assert_eq!(busy["reason"], super::mod_ops::LOCAL_BUSY_MODEL);
+    assert_eq!(busy["closed"], false);
+    r.ops.release(&key);
+    let guard = r.ops.local_model_guard(&partner).expect("放掉之後可以搶");
+    assert!(r.ops.local_model_guard(&partner).is_err(), "拿著時別人搶不到");
+    drop(guard);
+    assert!(r.ops.local_model_guard(&partner).is_ok(), "丟掉守衛就放掉");
+}
+
+#[test]
+fn _4039_電腦版本機切換_等外掛最久一百秒_比遠端的十分鐘短_也不放長短的設定() {
+    assert_eq!(super::mod_ops::local_wait_ms(600_000), 100_000);
+    assert_eq!(super::mod_ops::local_wait_ms(5_000), 5_000);
+    assert!(super::mod_ops::local_wait_ms(u64::MAX) < 120_000, "桌面命令外層逾時是一百二十秒，外掛等待要比它短");
+}
