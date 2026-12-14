@@ -317,7 +317,7 @@ export function autoRecurrence({ title = '', number, baseTitles = [], body = '',
   return { required: true, ok: false, hits, waived: '', why: `這張 PR 的${seen}。${lack}${ways}` }
 }
 
-export function evaluate({ title, number, body, headRef, labels = [], files = [], added = new Map(), baseTitles, comments }) {
+export function evaluate({ title, number, body, headRef, labels = [], files = [], added = new Map(), baseTitles, comments, pack = false }) {
   const errors = []
   const lines = []
   const ex = exemption({ title, headRef, labels, files })
@@ -350,7 +350,7 @@ export function evaluate({ title, number, body, headRef, labels = [], files = []
       if (os.ok) lines.push(`- ✅ 只改一邊：${os.why}`)
       else { lines.push(`- ❌ 只改一邊：${os.why}`); errors.push(os.why) }
     }
-    const sc = comments ? staleCommentCheck({ files, body, ...comments }) : null
+    const sc = comments ? staleCommentCheck({ files, body, pack, ...comments }) : null
     if (sc?.required) {
       if (sc.ok) lines.push(`- ✅ 改到的檔有舊註釋：${sc.why}`)
       else {
@@ -409,7 +409,7 @@ export const commentsWithin = (text, kind, ranges) => commentLines(text, kind).f
 
 const lineList = rows => rows.slice(0, 5).map(r => r.line).join('、') + (rows.length > 5 ? ` 等 ${rows.length} 行` : '')
 
-export function staleCommentCheck({ files = [], body = '', baseBaseline, headBaseline = {}, counts = {}, near = {} } = {}) {
+export function staleCommentCheck({ files = [], body = '', pack = false, baseBaseline, headBaseline = {}, counts = {}, near = {} } = {}) {
   if (!baseBaseline) return { required: false, ok: true, skipped: true, stale: [], problems: [], why: '' }
   const seen = files.filter(file => near[file])
   const had = seen.filter(file => near[file].was.length > 0)
@@ -417,7 +417,7 @@ export function staleCommentCheck({ files = [], body = '', baseBaseline, headBas
   const unsynced = had.filter(file => !left.includes(file) && (headBaseline[file] ?? 0) > (counts[file] ?? 0))
   const grew = files.filter(file => (headBaseline[file] ?? 0) > (baseBaseline[file] ?? 0))
   const problems = []
-  if (had.length) {
+  if (had.length && !pack) {
     const item = parseChecklist(body, [STALE_ITEM])[0]
     if (!item.ok) {
       const reason = item.found ? item.why : '說明裡沒有這一項（範本已新增第六項）'
@@ -436,8 +436,16 @@ export function staleCommentCheck({ files = [], body = '', baseBaseline, headBas
     const detail = grew.slice(0, 5).map(file => `${file}（${baseBaseline[file] ?? 0} 增為 ${headBaseline[file]}）`).join('、')
     problems.push(`基準檔的數字只准減少，這張 PR 改到的檔有增加：${detail}。`)
   }
-  const done = `核查 ${had.length} 個檔（${had.slice(0, 5).join('、')}${had.length > 5 ? ` 等 ${had.length} 個` : ''}），改到的行附近註釋都已清光；核查內容合不合理由簽核的人看`
+  const done = pack ? `合併包只有合併提交，附近原本的舊註釋由各成員 PR 核查過，這裡不再要求第六項；仍清掉的註釋、基準檔同步與數字增加照查`
+    : `核查 ${had.length} 個檔（${had.slice(0, 5).join('、')}${had.length > 5 ? ` 等 ${had.length} 個` : ''}），改到的行附近註釋都已清光；核查內容合不合理由簽核的人看`
   return { required: had.length > 0 || problems.length > 0, ok: problems.length === 0, stale: had, problems, why: problems.length ? problems.join(' ') : done }
+}
+
+export function isPurePack(base, headRef, cwd = process.cwd()) {
+  if (!headRef.startsWith('pack/')) return false
+  const first = git(['rev-list', '--first-parent', `${base}..HEAD`], cwd).split(/\r?\n/).filter(Boolean)
+  const direct = git(['rev-list', '--first-parent', '--no-merges', `${base}..HEAD`], cwd).split(/\r?\n/).filter(Boolean)
+  return first.length > 0 && direct.length === 0
 }
 
 export function staleCommentInput(base, files, cwd = process.cwd()) {
@@ -486,6 +494,12 @@ function main() {
   } catch (e) {
     missing.push(`取不到舊註釋的基準資料（${String(e.message).split('\n')[0]}）`)
   }
+  let pack = false
+  try {
+    pack = isPurePack(base, pr.head?.ref ?? '')
+  } catch (e) {
+    missing.push(`取不到這張 PR 的提交結構（${String(e.message).split('\n')[0]}）`)
+  }
   try {
     baseTitles = historyLines(base)
   } catch (e) {
@@ -499,7 +513,7 @@ function main() {
     return 1
   }
   const labels = (pr.labels ?? []).map(l => l.name)
-  const res = evaluate({ title: pr.title, number: pr.number, body: pr.body, headRef: pr.head?.ref ?? '', labels, files, added, baseTitles, comments })
+  const res = evaluate({ title: pr.title, number: pr.number, body: pr.body, headRef: pr.head?.ref ?? '', labels, files, added, baseTitles, comments, pack })
   const md = ['## PR 範本檢查', '', ...res.lines, '', res.pass ? '通過。' : '**沒通過**：到 PR 說明把五項必填檢查勾起來並寫說明（有新增共用東西的，另寫一行「先搜再寫：…」），其他紅的項目照那一項寫的做法處理（範本見 .github/pull_request_template.md）；只改文件／CI 的 PR 可加標籤「免檢查表」。', ''].join('\n')
   console.log(md)
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n')

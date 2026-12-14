@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { STALE_ITEM, changedFiles, evaluate, hunkRanges, parseChecklist, staleCommentCheck, staleCommentInput } from '../../../ci/pr-checklist.mjs'
+import { STALE_ITEM, changedFiles, evaluate, hunkRanges, isPurePack, parseChecklist, staleCommentCheck, staleCommentInput } from '../../../ci/pr-checklist.mjs'
 import { COMMENT_BASELINE_GIT, commentBaselineText, commentLines, scanComments } from '../../../ci/comment-lines.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
@@ -46,10 +46,16 @@ function makeRepo(setup) {
   g('checkout', '-q', '-b', 'work')
   const commit = () => { g('add', '-A'); g('commit', '-q', '-m', 'work') }
   const rebaseline = () => put(COMMENT_BASELINE_GIT, commentBaselineText(scanComments(dir)))
-  const evalWith = body => {
+  const evalWith = (body, headRef = 'work') => {
     const { files, added } = changedFiles('origin/main', dir)
     const comments = staleCommentInput('origin/main', files, dir)
-    return { files, res: evaluate({ title: '改一個檔', number: 9, body, headRef: 'work', labels: [], files, added, comments }) }
+    const pack = isPurePack('origin/main', headRef, dir)
+    return { files, pack, res: evaluate({ title: '改一個檔', number: 9, body, headRef, labels: [], files, added, comments, pack }) }
+  }
+  const makePack = (name = 'pack/auto-20261214-000000') => {
+    g('checkout', '-q', '-b', name, 'main')
+    g('merge', '-q', '--no-ff', '-m', 'Merge pull request #1 from work', 'work')
+    return name
   }
   const advanceMain = edit => {
     g('checkout', '-q', 'main')
@@ -60,7 +66,7 @@ function makeRepo(setup) {
     g('checkout', '-q', 'work')
   }
   const baselineWith = patch => put(COMMENT_BASELINE_GIT, commentBaselineText({ ...JSON.parse(fs.readFileSync(path.join(dir, COMMENT_BASELINE_GIT), 'utf8')).files, ...patch }))
-  return { dir, g, put, commit, rebaseline, advanceMain, baselineWith, evalWith, done: () => fs.rmSync(dir, { recursive: true, force: true }) }
+  return { dir, g, put, commit, makePack, rebaseline, advanceMain, baselineWith, evalWith, done: () => fs.rmSync(dir, { recursive: true, force: true }) }
 }
 
 const INSERT_AFTER = 38
@@ -349,5 +355,100 @@ test('#4023 直接執行 ci/pr-checklist.mjs 吃事件檔：附近沒清紅、�
     const green = run(FILLED)
     assert.equal(green.status, 0, green.stdout)
     assert.ok(green.stdout.includes('改到的檔有舊註釋：核查 1 個檔'))
+  } finally { r.done() }
+})
+
+const MERGE_BODY = [
+  '## 說明', '合併包：下面每張都已各自簽核、自己的檢查全綠。', '', '## 必填檢查',
+  '- [x] **手機和電腦一起改了嗎？** 說明：各張 PR 各自寫明並審過，這張只把它們併在一起',
+  '- [x] **測試用的是真資料或真路徑嗎？** 說明：各張 PR 各自的測試，這裡整包再跑一次',
+  '- [x] **有「舊程式會紅」的回歸測試嗎？** 測試名稱：見各張 PR 的說明，這張沒有新增測試',
+  '- [x] **有新增的共用東西嗎？** 說明：無',
+  '- [x] **這張少做了什麼？** 說明：無',
+  '', '## 復發單號', '不是復發：這是合併包，各張是不是復發由各自的 PR 檢查過', '',
+].join('\n')
+
+const memberCleaned = r => {
+  r.put(OTHER, nearCleaned())
+  r.baselineWith({ [OTHER]: realBaseline[OTHER] - NEAR.length })
+  r.commit()
+}
+
+test('#4023 合併包（pack/ 分支、只有合併提交）：成員已清掉附近的註釋，合併包說明沒有第六項也綠；同樣的內容換成一般分支就紅', () => {
+  const r = makeRepo()
+  try {
+    memberCleaned(r)
+    assert.equal(r.evalWith(MERGE_BODY).res.pass, false)
+    const name = r.makePack()
+    const ok = r.evalWith(MERGE_BODY, name)
+    assert.equal(ok.pack, true)
+    assert.equal(ok.res.pass, true, ok.res.errors.join('\n'))
+    assert.ok(ok.res.lines.some(l => l.includes('合併包只有合併提交')), ok.res.lines.join('\n'))
+    assert.equal(r.evalWith(MERGE_BODY, 'feat/pack-like').res.pass, false)
+  } finally { r.done() }
+})
+
+test('#4023 合併包只認「分支名 pack/ 開頭、且首條線上全是合併提交」：名字像、但中間夾了一個直接改程式的提交，照樣要第六項', () => {
+  const r = makeRepo()
+  try {
+    memberCleaned(r)
+    const name = r.makePack()
+    r.put(CLEAN, `${real(CLEAN)}\nexport const sneaked4023 = 1\n`)
+    r.commit()
+    const res = r.evalWith(MERGE_BODY, name)
+    assert.equal(res.pack, false)
+    assert.equal(res.res.pass, false)
+    assert.ok(res.res.errors.some(e => e.includes('說明裡沒有這一項')), res.res.errors.join('\n'))
+  } finally { r.done() }
+})
+
+test('#4023 合併包只免第六項的填寫：附近還有沒清的註釋、基準檔沒同步照樣紅', () => {
+  const r = makeRepo()
+  try {
+    r.put(OTHER, nearOnly())
+    r.commit()
+    const stale = r.evalWith(MERGE_BODY, r.makePack())
+    assert.equal(stale.pack, true)
+    assert.equal(stale.res.pass, false)
+    assert.ok(stale.res.errors.some(e => e.includes('還有註釋沒清掉') && e.includes(OTHER)), stale.res.errors.join('\n'))
+    assert.ok(stale.res.errors.every(e => !e.includes('說明裡沒有這一項')))
+  } finally { r.done() }
+})
+
+test('#4023 純刪除的區塊：用真的 git -U0 差異，刪除點的範圍含緊鄰的上一行與下一行', () => {
+  const r = makeRepo()
+  try {
+    r.put(OTHER, nearCleaned())
+    r.commit()
+    const diff = r.g('diff', '-U0', '--no-renames', 'origin/main...HEAD', '--', OTHER)
+    const { after } = hunkRanges(diff)
+    const above = NEAR[0] - 1
+    assert.ok(after.some(([lo, hi]) => lo <= above && hi >= above + 1), JSON.stringify(after))
+    const lines = fs.readFileSync(path.join(r.dir, OTHER), 'utf8').split('\n')
+    lines[above - 1] = '// 緊鄰上一行的舊註釋'
+    const hit = commentLines(lines.join('\n'), 'js').filter(c => after.some(([lo, hi]) => c.line >= lo && c.line <= hi)).map(c => c.line)
+    assert.ok(hit.includes(above), `緊鄰上一行的註釋要在範圍內：${hit.join('、')}`)
+  } finally { r.done() }
+})
+
+test('#4023 改前與改後行號不同：舊註釋只在改前的範圍裡，也要算進「原本有舊註釋」', () => {
+  const r = makeRepo()
+  try {
+    const T = FAR[1]
+    const P = 150
+    const pad = Array.from({ length: 10 }, (_, i) => `export const pad4023_${i} = ${i}`)
+    const lines = real(OTHER).split('\n').filter((_, i) => i + 1 !== T)
+    lines.splice(P, 0, ...pad)
+    r.put(OTHER, lines.join('\n'))
+    r.baselineWith({ [OTHER]: realBaseline[OTHER] - 1 })
+    r.commit()
+    const diff = r.g('diff', '-U3', '--no-renames', 'origin/main...HEAD', '--', OTHER)
+    const { before, after } = hunkRanges(diff)
+    const inRanges = (n, ranges) => ranges.some(([lo, hi]) => n >= lo && n <= hi)
+    assert.ok(inRanges(T, before) && !inRanges(T, after), JSON.stringify({ before, after }))
+    const res = r.evalWith(bodyFive).res
+    assert.equal(res.pass, false)
+    assert.ok(res.errors.some(e => e.includes(OTHER) && e.includes('說明裡沒有這一項')), res.errors.join('\n'))
+    assert.equal(r.evalWith(withSixth('核查了 ci/css-orphans.mjs 第 227 行，刪了 1 行，沒有要搬走的資訊')).res.pass, true)
   } finally { r.done() }
 })
