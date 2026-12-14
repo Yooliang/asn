@@ -640,7 +640,7 @@
     "app/src-tauri/src/lib/term_view_cmds.rs": 38,
     "app/src-tauri/src/lib/tests.rs": 1,
     "app/src-tauri/src/lib/usage_cmds.rs": 5,
-    "app/src-tauri/src/lib/view_backend.rs": 22,
+    "app/src-tauri/src/lib/view_backend.rs": 21,
     "app/src-tauri/src/lib/view_poller.rs": 23,
     "app/src-tauri/src/lib/window_front.rs": 6,
     "app/src-tauri/src/lib/window_name.rs": 6,
