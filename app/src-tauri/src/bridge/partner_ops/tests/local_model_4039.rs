@@ -82,3 +82,48 @@ fn _4125_外掛切模型_整台預設模型不跟著改_其他設定保留() {
     let v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert!(v.get("model").is_none(), "{v}");
 }
+
+#[test]
+fn _4125_切換時設定檔還不存在_外掛新建寫入模型_還原時拿掉() {
+    let r = rig(Opt::default());
+    let file = r.sessions.parent().unwrap().join("settings.json");
+    assert!(!file.exists());
+    let kept = super::mod_ops::keep_default_model(&crate::claude_dirs::Dirs::from(vec![file.clone()]), &r.log);
+    std::fs::write(&file, json!({ "model": "haiku" }).to_string()).unwrap();
+    kept.restore(&r.log);
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert!(v.get("model").is_none(), "{v}");
+}
+
+#[test]
+fn _4125_切換時設定檔不是物件_記log_不還原() {
+    let r = rig(Opt::default());
+    let file = r.sessions.parent().unwrap().join("settings.json");
+    std::fs::write(&file, "[]").unwrap();
+    let kept = super::mod_ops::keep_default_model(&crate::claude_dirs::Dirs::from(vec![file.clone()]), &r.log);
+    assert!(r.log.has("設定檔不是物件"), "{:?}", r.log.recent());
+    std::fs::write(&file, json!({ "model": "haiku" }).to_string()).unwrap();
+    kept.restore(&r.log);
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(v["model"], "haiku");
+}
+
+#[test]
+fn _4125_走外掛切一位夥伴的模型_外掛同時改了整台預設_切完改回原值() {
+    let r = rig(Opt { mod_wait: 5000, ..Opt::default() });
+    let file = r.sessions.parent().unwrap().join("settings.json");
+    std::fs::write(&file, json!({ "model": "sonnet", "theme": "dark" }).to_string()).unwrap();
+    r.status_file(SID, json!({ "sessionId": SID, "at": NOW - 10, "state": "idle" }));
+    let (control, status, settings) = (r.control.join(format!("{SID}.json")), r.status.join(format!("{SID}.json")), file.clone());
+    *r.os().on_sleep.lock().unwrap() = Some(Box::new(move || {
+        let c: Value = serde_json::from_str(&std::fs::read_to_string(&control).unwrap()).unwrap();
+        std::fs::write(&settings, json!({ "model": "haiku", "theme": "dark" }).to_string()).unwrap();
+        std::fs::write(&status, json!({ "sessionId": SID, "at": NOW, "state": "idle", "control": { "id": c["id"], "ok": true, "detail": "已切換" } }).to_string()).unwrap();
+    }));
+    let v = r.ops.model_via_plugin(&target(&r), "haiku").expect("有外掛不能退回重開");
+    assert_eq!(v["ok"], true, "{v}");
+    assert_eq!(v["model"], "haiku");
+    let s: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(s["model"], "sonnet", "{s}");
+    assert_eq!(s["theme"], "dark", "{s}");
+}

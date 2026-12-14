@@ -7,37 +7,41 @@ pub(crate) fn local_wait_ms(env_wait_ms: u64) -> u64 {
 }
 pub(crate) const LOCAL_BUSY_MODEL: &str = "這位夥伴還有別的操作在做（遠端操作、斜線指令或喚醒），模型沒換；等它做完再切換";
 
-pub(super) struct KeptDefaultModel(Vec<(std::path::PathBuf, Option<Value>)>);
+pub(super) struct KeptDefaultModel(Vec<(std::path::PathBuf, bool, Option<Value>)>);
+
+fn read_settings_obj(file: &std::path::Path) -> Result<Option<serde_json::Map<String, Value>>, String> {
+    let text = match std::fs::read_to_string(file) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("讀不到設定檔 {}：{e}", file.display())),
+    };
+    let text = text.trim_start_matches('\u{feff}');
+    if text.trim().is_empty() {
+        return Ok(Some(serde_json::Map::new()));
+    }
+    let v: Value = serde_json::from_str(text).map_err(|e| format!("設定檔不是完整 JSON {}：{e}", file.display()))?;
+    match v {
+        Value::Object(obj) => Ok(Some(obj)),
+        _ => Err(format!("設定檔不是物件 {}", file.display())),
+    }
+}
 
 pub(super) fn keep_default_model(files: &crate::claude_dirs::Dirs, log: &BridgeLog) -> KeptDefaultModel {
-    KeptDefaultModel(files.iter().filter_map(|f| {
-        let text = match std::fs::read_to_string(f) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
-            Err(e) => { log.line(&format!("model: 讀不到設定檔、整台預設模型這次不還原 {}：{e}", f.display())); return None; }
-        };
-        let v: Value = match serde_json::from_str(&text) {
-            Ok(v) => v,
-            Err(e) => { log.line(&format!("model: 設定檔不是完整 JSON、整台預設模型這次不還原 {}：{e}", f.display())); return None; }
-        };
-        v.is_object().then(|| (f.clone(), v.get("model").cloned()))
+    KeptDefaultModel(files.iter().filter_map(|f| match read_settings_obj(f) {
+        Ok(None) => Some((f.clone(), false, None)),
+        Ok(Some(v)) => Some((f.clone(), true, v.get("model").cloned())),
+        Err(e) => { log.line(&format!("model: 整台預設模型這次不還原，{e}")); None }
     }).collect())
 }
 
 impl KeptDefaultModel {
     pub(super) fn restore(self, log: &BridgeLog) {
-        for (file, model) in self.0 {
-            let text = match std::fs::read_to_string(&file) {
-                Ok(text) => text,
-                Err(e) => { log.line(&format!("model: 還原整台預設模型時讀不到設定檔 {}：{e}", file.display())); continue; }
-            };
-            let mut v: Value = match serde_json::from_str(&text) {
-                Ok(v) => v,
-                Err(e) => { log.line(&format!("model: 還原整台預設模型時設定檔不是完整 JSON {}：{e}", file.display())); continue; }
-            };
-            let Some(obj) = v.as_object_mut() else {
-                log.line(&format!("model: 還原整台預設模型時設定檔不是物件 {}，不動它", file.display()));
-                continue;
+        for (file, existed, model) in self.0 {
+            let mut obj = match read_settings_obj(&file) {
+                Ok(Some(obj)) => obj,
+                Ok(None) if !existed => continue,
+                Ok(None) => { log.line(&format!("model: 還原整台預設模型時設定檔不見了 {}，不動它", file.display())); continue; }
+                Err(e) => { log.line(&format!("model: 還原整台預設模型時{e}，不動它")); continue; }
             };
             if obj.get("model") == model.as_ref() {
                 continue;
@@ -46,7 +50,7 @@ impl KeptDefaultModel {
                 Some(m) => { obj.insert("model".into(), m); }
                 None => { obj.remove("model"); }
             }
-            let body = match serde_json::to_string_pretty(&v) {
+            let body = match serde_json::to_string_pretty(&Value::Object(obj)) {
                 Ok(body) => body,
                 Err(e) => { log.line(&format!("model: 還原整台預設模型時組不出設定內容 {}：{e}", file.display())); continue; }
             };
