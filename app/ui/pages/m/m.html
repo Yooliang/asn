@@ -306,9 +306,7 @@
                   </asn-advanced-settings>
                 </template>
                 <template v-else-if="settingCat === 'cloud'">
-                  <!-- 雲端代理（#756）：邀請雲端代理、金鑰只顯示一次、清單與撤銷、核准無畫面主機。沒登入不能用 -->
-                  <!-- 畫面在共用元件 AsnCloudPanel（#1763 C6）；行為（建立、剪貼簿 60 秒清除、離開前詢問、撤銷二次確認）仍在 lib/mobile/mobile-cloud.mjs -->
-                  <asn-cloud-panel :layout="cloudLayout" :st="cloudSt" :joined="cloud.justJoined()" :text="CLOUD_TEXT" :copy-note="CLOUD_COPY_NOTE" :invite-note="CLOUD_INVITE_NOTE" @open-form="cloud.openForm()" @cancel-form="cloud.cancelForm" @create="cloud.create" @copy-key="cloud.copyKey" @copy-invite="cloud.copyInvite" @done="cloud.done" @revoke="cloud.revoke" @open-rename="cloud.openRename" @cancel-rename="cloud.cancelRename" @rename="cloud.rename" @open-approve="cloud.openApprove" @cancel-approve="cloud.cancelApprove" @approve="cloud.approve"></asn-cloud-panel>
+                  <asn-cloud-panel :layout="cloudLayout" :st="cloudSt" :joined="cloud.justJoined()" :text="CLOUD_TEXT" :copy-note="CLOUD_COPY_NOTE" :invite-note="CLOUD_INVITE_NOTE" @open-form="cloud.openForm()" @cancel-form="cloud.cancelForm" @create="cloud.create" @copy-key="cloud.copyKey" @copy-invite="cloud.copyInvite" @done="cloud.done" @revoke="cloud.revoke" @open-rename="cloud.openRename" @cancel-rename="cloud.cancelRename" @rename="cloud.rename" @open-approve="cloud.openApprove" @cancel-approve="cloud.cancelApprove" @approve="cloud.approve" @press="cloud.press" @unpress="cloud.unpress" @look="cloud.look"></asn-cloud-panel>
                 </template>
                 <template v-else-if="settingCat === 'look'">
                       <asn-look-panel :items="lookList" :skin="prefs.skin" :values="prefs" :layout="lookLayout" :usage-bar="usageBar" @skin="setSkin" @usage-bar="setUsageBar"></asn-look-panel>

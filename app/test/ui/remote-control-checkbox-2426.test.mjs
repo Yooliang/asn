@@ -18,40 +18,38 @@ const state = launch => ({
   accounts: { list: [], current: null, remote: { devices: [], list: [] } },
   devices: [],
 })
-const box = m => m.findAll('input[type="checkbox"]').find(e => e.getAttribute('aria-label') === LABEL)
+const box = m => m.findAll('button.asn-toggle[role=switch]').find(e => e.getAttribute('aria-label') === LABEL)
 
-test('#4111 進階設定 Claude 這台電腦有遠端控制勾選框，沒存過就是沒勾；啟動設定不再有', () => {
+test('#4111 進階設定 Claude 這台電腦有遠端控制開關，沒存過就是關；啟動設定不再有（#2718）', () => {
   const m = mountComponent(SettingsPanel, { st: state({}), catKey: 'advanced:claude' })
   try {
-    assert.ok(box(m), '找得到勾選框')
-    assert.equal(box(m).checked, false)
-    assert.ok(m.findByText(LABEL, 'label span'))
+    assert.ok(box(m), '找得到開關')
+    assert.equal(box(m).getAttribute('aria-checked'), 'false')
+    assert.equal(m.findAll('input[type="checkbox"]').filter(e => e.getAttribute('aria-label') === LABEL).length, 0, '不再用勾選框（#2718）')
   } finally { m.unmount() }
 })
 
-test('#2426 存成開的就勾著；勾選與取消各送出 launch-remote-control 與結果', async () => {
+test('#2426 存成開的就開著；按開關各送出 launch-remote-control 與結果', async () => {
   const m = mountComponent(SettingsPanel, { st: state({ claudeRemoteControl: true }), catKey: 'advanced:claude' })
   try {
-    assert.equal(box(m).checked, true)
-    box(m).checked = false
-    await m.trigger(box(m), 'change')
+    assert.equal(box(m).getAttribute('aria-checked'), 'true')
+    await m.trigger(box(m), 'click')
     assert.deepEqual(m.emitted('act'), [['launch-remote-control', false]])
   } finally { m.unmount() }
   const n = mountComponent(SettingsPanel, { st: state({}), catKey: 'advanced:claude' })
   try {
-    box(n).checked = true
-    await n.trigger(box(n), 'change')
+    await n.trigger(box(n), 'click')
     assert.deepEqual(n.emitted('act'), [['launch-remote-control', true]])
   } finally { n.unmount() }
 })
 
-test('#4111 狀態還沒有 launch 時進階 Claude 頁照樣畫得出來，遠端控制沒勾', () => {
+test('#4111 狀態還沒有 launch 時進階 Claude 頁照樣畫得出來，遠端控制關著', () => {
   const s = state({})
   delete s.launch
   const m = mountComponent(SettingsPanel, { st: s, catKey: 'advanced:claude' })
   try {
-    assert.ok(box(m), '找得到勾選框')
-    assert.equal(box(m).checked, false)
+    assert.ok(box(m), '找得到開關')
+    assert.equal(box(m).getAttribute('aria-checked'), 'false')
   } finally { m.unmount() }
 })
 

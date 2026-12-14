@@ -320,26 +320,24 @@ export const SettingsPanel = {
           <small class="dv-none" v-else>{{ ROSTER_TEXT.noList }}</small>
         </div>
       </template>
-      <!-- 進階設定（#2923）：各家清單與各家頁面的畫面在共用元件 AsnAdvancedSettings；這裡放電腦上 Claude、pi 兩頁的內容 -->
       <asn-advanced-settings v-if="isAdvanced" :layout="advancedLayout" :vendor="advVendor" @open="v => act('open-setting', advancedKey(v))" @back="act('open-setting', ADVANCED_KEY)">
         <template #claude>
-          <!-- 換帳號後自動選繼續（#2725）：帳號層設定，同一個帳號的每台電腦一起生效 -->
           <other-account-auto-panel :layout="advancedLayout"></other-account-auto-panel>
           <template v-if="caps.bridge">
           <h3 class="dv-name">{{ ADVANCED_TEXT.thisComputer }}</h3>
           <section class="set-card" aria-label="這台電腦的 Claude 設定" v-if="st.bridge">
-            <label class="chk chk-num"><input type="checkbox" :checked="st.bridge.compactHandoff" :disabled="st.bridge.busy" @change="act('bridge-compact', $event.target.checked)" aria-label="壓縮自動交接" /><span>壓縮</span><input class="set-input num" type="number" min="2" max="10" :value="st.bridge.compactN" :disabled="st.bridge.busy" @change="act('bridge-compact-n', Number($event.target.value))" aria-label="壓縮幾次" /><span>次自動交接</span></label>
+            <div class="chk chk-num"><asn-toggle :model-value="!!st.bridge.compactHandoff" :disabled="st.bridge.busy" label="壓縮" @change="v => act('bridge-compact', v)"></asn-toggle><input class="set-input num" type="number" min="2" max="10" :value="st.bridge.compactN" :disabled="st.bridge.busy" @change="act('bridge-compact-n', Number($event.target.value))" aria-label="壓縮幾次" /><span>次自動交接</span></div>
             <label class="chk chk-num"><span>總額度用到</span><input class="set-input num" type="number" min="50" max="99" :value="st.bridge.compactQuotaPct" :disabled="st.bridge.busy" @change="act('bridge-compact-quota', Number($event.target.value))" aria-label="總額度用到幾趴以前仍自動交接" /><span>% 以前仍自動交接</span></label>
             <small>用量到 80% 時，如果這個 Claude 視窗已經壓縮過「數字減 1」次、5 小時與每週總額度又還沒用到上面填的百分比，就趕在下一次壓縮之前自動交給新視窗。例如填 2：壓縮過 1 次之後，用量再到 80% 就交接。額度用超過填的百分比、或讀不到額度，就只寄信提醒。取消勾選也只寄信提醒，不會自動交接。</small>
-            <label class="chk"><input type="checkbox" :checked="st.bridge.screenWatch" :disabled="st.bridge.busy" @change="act('bridge-screen-watch', $event.target.checked)" aria-label="夥伴卡住時跳提示" /><span>夥伴卡住時跳提示</span></label>
+            <asn-toggle :model-value="!!st.bridge.screenWatch" :disabled="st.bridge.busy" label="夥伴卡住時跳提示" @change="v => act('bridge-screen-watch', v)"></asn-toggle>
             <small>ASN 會定時看夥伴視窗的畫面，停在要你回答的地方時，在這台電腦跳提示；權限詢問可以直接按允許或拒絕。沒傳到其他設備的提示，那邊只看得到「等你回答：權限」這類固定字。目前只支援 Windows 上由 ASN 開的 Claude 夥伴。上面的「換帳號後自動選繼續」開著時，這裡關掉了仍會看畫面，只找換帳號那一種。</small>
-            <label class="chk"><input type="checkbox" :checked="st.bridge.permPhone" :disabled="st.bridge.busy" @change="act('bridge-perm-phone', $event.target.checked)" aria-label="權限框傳到其他設備" /><span>權限框傳到其他設備</span></label>
+            <asn-toggle :model-value="!!st.bridge.permPhone" :disabled="st.bridge.busy" label="權限框傳到其他設備" @change="v => act('bridge-perm-phone', v)"></asn-toggle>
             <small>夥伴停著等你選的時候，你的手機和其他電腦開著 ASN 會跳出同一個框，可以直接在那裡回答。框的內容和選項會經過 ASN 的伺服器、只傳給你登入的設備，回答或過期後就清掉；裡面可能有指令、路徑、帳號信箱或計畫內容。關掉就只在這台電腦上問你。</small>
             <small v-if="st.bridge.error">{{ st.bridge.error }}</small>
           </section>
           <asn-status v-else kind="unreadable" :text="ADVANCED_TEXT.unread"></asn-status>
           <section class="set-card" aria-label="遠端控制">
-            <label class="chk"><input type="checkbox" :checked="st.launch?.claudeRemoteControl === true" @change="act('launch-remote-control', $event.target.checked)" aria-label="遠端控制（Remote Control，/rc）" /><span>遠端控制（Remote Control，/rc）</span></label>
+            <asn-toggle :model-value="st.launch?.claudeRemoteControl === true" label="遠端控制（Remote Control，/rc）" @change="v => act('launch-remote-control', v)"></asn-toggle>
             <small id="set-note-launch-remote-control">只管這台之後新開或重開的 Claude 夥伴：打開後，它們會出現在 claude.ai/code 的最近項目，可以在 claude.ai 遠端接手；換過 Claude 帳號後同一位夥伴可能重複出現；已開著的視窗不受影響。</small>
           </section>
           <section class="set-card" aria-label="Claude 外掛" v-if="modLine(st.accounts && st.accounts.mod)">
