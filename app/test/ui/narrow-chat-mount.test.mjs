@@ -250,8 +250,8 @@ test('外觀頁：只有窄版把用量列開關交給設定頁，勾選改了�
   const narrow = mountComponent(SettingsPanel, { st: { skin: 'aero' }, catKey: 'look', usageBar: false })
   try {
     assertNoEl(wide, '.asn-look-usage')
-    assert.equal(narrow.find('.asn-look-usage input').checked, false)
-    await narrow.trigger(narrow.find('.asn-look-usage input'), 'change', { checked: true })
+    assert.equal(narrow.find('.asn-look-usage [role="switch"]').getAttribute('aria-checked'), 'false')
+    await narrow.trigger(narrow.find('.asn-look-usage [role="switch"]'), 'click')
     assert.deepEqual(narrow.emitted('usage-bar'), [[true]])
   } finally { wide.unmount(); narrow.unmount() }
   assert.match(read('pages/list/list.html'), /<settings-panel [^>]*:usage-bar="paneOnly !== '' \? narrow\.usageBar : null"[^>]*@usage-bar="narrow\.setUsageBar">/)

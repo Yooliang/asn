@@ -7,6 +7,60 @@ pub(crate) fn local_wait_ms(env_wait_ms: u64) -> u64 {
 }
 pub(crate) const LOCAL_BUSY_MODEL: &str = "這位夥伴還有別的操作在做（遠端操作、斜線指令或喚醒），模型沒換；等它做完再切換";
 
+pub(super) struct KeptDefaultModel(Vec<(std::path::PathBuf, bool, Option<Value>)>);
+
+fn read_settings_obj(file: &std::path::Path) -> Result<Option<serde_json::Map<String, Value>>, String> {
+    let text = match std::fs::read_to_string(file) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("讀不到設定檔 {}：{e}", file.display())),
+    };
+    let text = text.trim_start_matches('\u{feff}');
+    if text.trim().is_empty() {
+        return Ok(Some(serde_json::Map::new()));
+    }
+    let v: Value = serde_json::from_str(text).map_err(|e| format!("設定檔不是完整 JSON {}：{e}", file.display()))?;
+    match v {
+        Value::Object(obj) => Ok(Some(obj)),
+        _ => Err(format!("設定檔不是物件 {}", file.display())),
+    }
+}
+
+pub(super) fn keep_default_model(files: &crate::claude_dirs::Dirs, log: &BridgeLog) -> KeptDefaultModel {
+    KeptDefaultModel(files.iter().filter_map(|f| match read_settings_obj(f) {
+        Ok(None) => Some((f.clone(), false, None)),
+        Ok(Some(v)) => Some((f.clone(), true, v.get("model").cloned())),
+        Err(e) => { log.line(&format!("model: 整台預設模型這次不還原，{e}")); None }
+    }).collect())
+}
+
+impl KeptDefaultModel {
+    pub(super) fn restore(self, log: &BridgeLog) {
+        for (file, existed, model) in self.0 {
+            let mut obj = match read_settings_obj(&file) {
+                Ok(Some(obj)) => obj,
+                Ok(None) if !existed => continue,
+                Ok(None) => { log.line(&format!("model: 還原整台預設模型時設定檔不見了 {}，不動它", file.display())); continue; }
+                Err(e) => { log.line(&format!("model: 還原整台預設模型時{e}，不動它")); continue; }
+            };
+            if obj.get("model") == model.as_ref() {
+                continue;
+            }
+            match model {
+                Some(m) => { obj.insert("model".into(), m); }
+                None => { obj.remove("model"); }
+            }
+            let body = match serde_json::to_string_pretty(&Value::Object(obj)) {
+                Ok(body) => body,
+                Err(e) => { log.line(&format!("model: 還原整台預設模型時組不出設定內容 {}：{e}", file.display())); continue; }
+            };
+            if let Err(e) = crate::settings::atomic::write(&file, body.as_bytes(), crate::settings::atomic::SETTINGS) {
+                log.line(&format!("model: 整台預設模型寫不回設定檔 {}：{e}", file.display()));
+            }
+        }
+    }
+}
+
 impl PartnerOps {
     pub(super) fn mod_status(&self, sid: &str) -> Option<Value> {
         if !roster::valid_sid(sid) {
@@ -140,10 +194,11 @@ impl PartnerOps {
             return ModRes::Fallback;
         };
         let body = json!({ "id": id, "op": action, "arg": arg, "at": self.env.now_ms() });
+        let kept = (action == "model").then(|| keep_default_model(&self.dirs.sessions.sibling("settings.json"), &self.log));
         if !self.write_control(&t.session_id, &body) {
             return ModRes::Fallback;
         }
-        match self.await_control_within(wait_ms, false, &t.session_id, t.pid, id, live.probe_baseline(), on_slow) {
+        let done = match self.await_control_within(wait_ms, false, &t.session_id, t.pid, id, live.probe_baseline(), on_slow) {
             Awaited::Lost => ModRes::Fallback,
             Awaited::Timeout => ModRes::Done(failed(format!("等了 {} 視窗還在忙，沒有{}", wait_text(wait_ms), if action == "rename" { "改名" } else { "切換模型" }))),
             Awaited::Got(good, detail) => ModRes::Done(if good {
@@ -151,7 +206,16 @@ impl PartnerOps {
             } else {
                 failed(if detail.is_empty() { "視窗內的外掛回報失敗".to_string() } else { clean(&detail, 200) })
             }),
+        };
+        if let Some(kept) = kept {
+            kept.restore(&self.log);
         }
+        done
+    }
+
+    pub(crate) fn plugin_model(&self, sid: &str, pid: u32) -> Option<Option<String>> {
+        let live = self.mod_live(sid, pid).filter(|l| l.fresh)?;
+        Some(live.status.get("model").and_then(Value::as_str).filter(|m| switch::valid_model(m)).map(String::from))
     }
 
     pub(crate) fn local_model_guard(self: &Arc<Self>, partner: &PartnerId) -> Result<super::window_find::TurnGuard, Value> {

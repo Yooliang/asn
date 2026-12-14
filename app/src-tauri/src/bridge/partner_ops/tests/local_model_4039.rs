@@ -63,3 +63,77 @@ fn _4039_電腦版本機切換_等外掛最久一百秒_比遠端的十分鐘短
     let reopen_worst_ms = 4_000 + 6_000 + 45_000 + 15_000 + 30_000;
     assert!(super::mod_ops::local_wait_ms(u64::MAX) + reopen_worst_ms <= crate::launch::MODEL_SWITCH_OUTER_SECS * 1000, "外掛等滿之後再退回重開，總共不能超過桌面命令的外層逾時");
 }
+
+#[test]
+fn _4125_外掛切模型_整台預設模型不跟著改_其他設定保留() {
+    let r = rig(Opt::default());
+    let file = r.sessions.parent().unwrap().join("settings.json");
+    std::fs::write(&file, json!({ "model": "sonnet", "theme": "dark" }).to_string()).unwrap();
+    let kept = super::mod_ops::keep_default_model(&crate::claude_dirs::Dirs::from(vec![file.clone()]), &r.log);
+    std::fs::write(&file, json!({ "model": "opus", "theme": "light" }).to_string()).unwrap();
+    kept.restore(&r.log);
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(v["model"], "sonnet");
+    assert_eq!(v["theme"], "light");
+    std::fs::write(&file, json!({ "theme": "dark" }).to_string()).unwrap();
+    let kept = super::mod_ops::keep_default_model(&crate::claude_dirs::Dirs::from(vec![file.clone()]), &r.log);
+    std::fs::write(&file, json!({ "model": "haiku", "theme": "dark" }).to_string()).unwrap();
+    kept.restore(&r.log);
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert!(v.get("model").is_none(), "{v}");
+}
+
+#[test]
+fn _4125_切換時設定檔還不存在_外掛新建寫入模型_還原時拿掉() {
+    let r = rig(Opt::default());
+    let file = r.sessions.parent().unwrap().join("settings.json");
+    assert!(!file.exists());
+    let kept = super::mod_ops::keep_default_model(&crate::claude_dirs::Dirs::from(vec![file.clone()]), &r.log);
+    std::fs::write(&file, json!({ "model": "haiku" }).to_string()).unwrap();
+    kept.restore(&r.log);
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert!(v.get("model").is_none(), "{v}");
+}
+
+#[test]
+fn _4125_切換時設定檔不是物件_記log_不還原() {
+    let r = rig(Opt::default());
+    let file = r.sessions.parent().unwrap().join("settings.json");
+    std::fs::write(&file, "[]").unwrap();
+    let kept = super::mod_ops::keep_default_model(&crate::claude_dirs::Dirs::from(vec![file.clone()]), &r.log);
+    assert!(r.log.has("設定檔不是物件"), "{:?}", r.log.recent());
+    std::fs::write(&file, json!({ "model": "haiku" }).to_string()).unwrap();
+    kept.restore(&r.log);
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(v["model"], "haiku");
+}
+
+#[test]
+fn _4125_走外掛切一位夥伴的模型_外掛同時改了整台預設_切完改回原值() {
+    let r = rig(Opt { mod_wait: 5000, ..Opt::default() });
+    let file = r.sessions.parent().unwrap().join("settings.json");
+    std::fs::write(&file, json!({ "model": "sonnet", "theme": "dark" }).to_string()).unwrap();
+    r.status_file(SID, json!({ "sessionId": SID, "at": NOW - 10, "state": "idle" }));
+    let (control, status, settings) = (r.control.join(format!("{SID}.json")), r.status.join(format!("{SID}.json")), file.clone());
+    *r.os().on_sleep.lock().unwrap() = Some(Box::new(move || {
+        let c: Value = serde_json::from_str(&std::fs::read_to_string(&control).unwrap()).unwrap();
+        std::fs::write(&settings, json!({ "model": "haiku", "theme": "dark" }).to_string()).unwrap();
+        std::fs::write(&status, json!({ "sessionId": SID, "at": NOW, "state": "idle", "control": { "id": c["id"], "ok": true, "detail": "已切換" } }).to_string()).unwrap();
+    }));
+    let v = r.ops.model_via_plugin(&target(&r), "haiku").expect("有外掛不能退回重開");
+    assert_eq!(v["ok"], true, "{v}");
+    assert_eq!(v["model"], "haiku");
+    let s: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(s["model"], "sonnet", "{s}");
+    assert_eq!(s["theme"], "dark", "{s}");
+}
+
+#[test]
+fn _4126_查詢目前模型_有外掛照狀態檔_沒外掛回無() {
+    let r = rig(Opt::default());
+    assert!(r.ops.plugin_model(SID, 220).is_none());
+    r.status_file(SID, json!({ "sessionId": SID, "at": NOW, "state": "idle", "model": "claude-sonnet-4-5" }));
+    assert_eq!(r.ops.plugin_model(SID, 220), Some(Some("claude-sonnet-4-5".to_string())));
+    r.status_file(SID, json!({ "sessionId": SID, "at": NOW - crate::bridge::roster::MOD_STATUS_MAX_AGE_MS - 1, "state": "idle", "model": "claude-sonnet-4-5" }));
+    assert!(r.ops.plugin_model(SID, 220).is_none(), "狀態檔過期但程序還活著，確認框不能說不關窗");
+}
