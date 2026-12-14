@@ -258,6 +258,7 @@
 .term-view-paste .asn-btn{margin-left:8px}
 .term-view-lost .asn-btn{margin-left:8px}
 .term-view-ask{margin:4px 8px;padding:4px 8px;font-size:13px;font-weight:600;background:#fff4ce;color:#5c4400;border-radius:3px}
+.term-view-ask .asn-btn{margin-left:8px}
 .set-h{margin:0;font-size:var(--fs-3)}
 .pair-fp{font-family:Consolas,monospace;font-size:15px;letter-spacing:.5px}
 .pair-btns{display:flex;gap:8px;flex-wrap:wrap}

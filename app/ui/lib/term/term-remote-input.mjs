@@ -215,8 +215,8 @@ export const RemoteInput = {
   <p class="term-view-lost" role="status" v-if="barInline && soon && phase !== 'ended'">{{ TEXT.soon }}</p>
   <p class="term-view-lost" role="alert" v-if="barInline && warn">{{ warn }}</p>
   <p class="term-view-ask" role="alert" v-if="askPaste">{{ pasteSummary(askPaste, name) }}
-    <asn-button level="primary" @click="pasteYes">{{ PASTE_TEXT.yes }}</asn-button>
     <asn-button @click="pasteNo">{{ PASTE_TEXT.no }}</asn-button>
+    <asn-button level="primary" @click="pasteYes">{{ PASTE_TEXT.yes }}</asn-button>
   </p>
   <div class="term-wait-cover" role="status" v-if="snap !== null && (phase === 'starting' || phase === 'waiting')"><p class="term-wait-note">{{ TEXT.waitReply }}</p></div>
   <div class="term-view-screen" data-toast-anchor="chat" data-toast-edge="top" ref="host" aria-label="別台電腦上的畫面（可以打字）" v-show="hostShown"></div>
