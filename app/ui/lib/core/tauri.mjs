@@ -562,8 +562,8 @@ export const makePermAskApi = (call = invoke) => ({
 export const permAskApi = makePermAskApi()
 // 手機端的三種「電腦在等本人」請求：密碼詢問、權限詢問、終端請求。清單與回覆都由 Rust 簽章與加密
 export const makeMobileAskApi = (call = invoke) => ({
-  secretPending: () => call('android_secret_pending'),
-  secretReply: (id, secret) => call('android_secret_reply', { id, secret }),
+  secretPending: () => call('secret_req_pending'),
+  secretReply: (id, secret) => call('secret_req_reply', { id, secret }),
   ...makePermAskApi(call),
   termReqList: () => call('android_term_req_list'),
   termReqDecide: args => call('android_term_req_decide', { id: args.id, decision: args.decision, choiceN: args.choiceN, hash: args.hash }),
@@ -590,15 +590,20 @@ export const makeAccountAuthApi = (call = invoke) => ({
   deviceCancel: rid => call('setup_device_cancel', { rid }),
   remoteStatus: () => call('setup_remote_status'),
   remoteRequest: node => call('setup_remote_request', { node, mode: 'relogin' }),
-  secretPending: () => call('android_secret_pending'),
-  secretReply: (id, secret) => call('android_secret_reply', { id, secret }),
+  secretPending: () => call('secret_req_pending'),
+  secretReply: (id, secret) => call('secret_req_reply', { id, secret }),
 })
 export const mobileAccountAuthApi = makeAccountAuthApi()
 const unsupportedCall = async () => { throw new Error('unsupported') }
-export const desktopAccountAuthApi = Object.freeze({
-  supported: () => false,
-  nodeState: unsupportedCall, nodeKey: unsupportedCall, pairClear: unsupportedCall, deviceRequest: unsupportedCall, deviceFetch: unsupportedCall, deviceCancel: unsupportedCall,
-  remoteStatus: unsupportedCall, remoteRequest: unsupportedCall, secretPending: unsupportedCall, secretReply: unsupportedCall,
+export const makeDesktopAccountAuthApi = (call = invoke) => Object.freeze({
+  ...makeAccountAuthApi(call),
+  legacy: false,
+  remoteStatus: unsupportedCall, remoteRequest: unsupportedCall,
+})
+export const desktopAccountAuthApi = makeDesktopAccountAuthApi()
+export const makeDeskKnownPeerApi = (call = invoke) => ({
+  challenge: node => call('device_known_challenge', { node }),
+  answer: (id, pick) => call('device_known_answer', { id, pick }),
 })
 // 在線狀態與前景狀態：每次切換與定時續報都會呼叫，失敗時出口的 invoke 已記一行並去重，呼叫端不再多記
 export const makeMobileStateApi = (call = invoke) => ({

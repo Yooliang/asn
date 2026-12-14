@@ -56,7 +56,7 @@ import { useNarrowSettings } from '../../lib/roster/narrow-settings-view.mjs'
 import { AsnCloudClaim } from '../../parts/cloud-claim.mjs'
 import { AsnLeaveAsk } from '../../parts/leave-ask.mjs'
 import { AsnNarrowAsks } from '../../parts/narrow-asks.mjs'
-import { knownPeers } from '../../lib/mobile/mobile-known-peers.mjs'
+import { knownPeers, makeDeskPeerVerify } from '../../lib/mobile/mobile-known-peers.mjs'
 import { createCloudClaim } from '../../lib/account/cloud-claim.mjs'
 import { AsnAcctTabs, AsnSettingHome } from '../../parts/setting-home.mjs'
 import { AsnPageHead } from '../../parts/page-head.mjs'
@@ -241,7 +241,7 @@ const app = createApp({
     watch(() => reloginBar.signedIn, () => sync())
     const { dev: wideDev, shown: wideDeviceShown } = useWideDevice({ ui, paneOnly, view, deviceTree, tabId: panelTabId('setting'), catOf: () => normalizeCatKey(ui.panel.setting) })
     const narrowAsks = reactive(useNarrowAsks({
-      reactive, enabled: () => isPhone, askApi: mobileAskApi, accountAuth: accountAuthApi, verifyApi: knownPeers,
+      reactive, enabled: () => isPhone, drawerEnabled: () => accountAuthApi?.supported?.() === true, askApi: mobileAskApi, accountAuth: accountAuthApi, verifyApi: isPhone ? knownPeers : makeDeskPeerVerify(),
       openLink: linkApi.openLink, notify: (text, kind = 'ok') => showResult(kind, text), readClipboard: () => navigator.clipboard.readText(), signedIn: () => reloginBar.signedIn, visible: () => listScreen.visible(),
       deviceName: node => deviceNameOf(node, { nodeNames: nodeNames.value, friends: friends.value }), bellTaps, onAuthorized: () => { void accounts.refreshRoster() },
       sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, onVisible: fn => listScreen.onVisibility(fn),

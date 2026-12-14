@@ -2,7 +2,7 @@ import { createReloginDrawer } from '../../lib/account/relogin-drawer.mjs'
 import { SECRET_TEXT, createAskSheets } from '../../lib/notice/ask-sheets.mjs'
 import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
 
-export function useNarrowAsks({ reactive, enabled, askApi, accountAuth, verifyApi, openLink, notify, readClipboard, signedIn, visible, deviceName, bellTaps, onAuthorized, sheetNav, setIntervalFn = setInterval, onVisible = () => {} }) {
+export function useNarrowAsks({ reactive, enabled, drawerEnabled = enabled, askApi,accountAuth, verifyApi, openLink, notify, readClipboard, signedIn, visible, deviceName, bellTaps, onAuthorized, sheetNav, setIntervalFn = setInterval, onVisible = () => {} }) {
   const sheet = sheetNav
 
   const openPage = async (url, failText) => {
@@ -32,16 +32,20 @@ export function useNarrowAsks({ reactive, enabled, askApi, accountAuth, verifyAp
   bindSheetBack({ record: 'term-ask', nav: sheet.nav, push: () => {}, gate: sheet.gate, isOpen: () => !!asks.tq.cur, onBack: () => asks.laterTermReq() })
 
   const openRelogin = ({ node, label = '', account = '', route = '' } = {}) => {
-    if (!enabled() || !relogin.open()) return
+    if (!drawerEnabled() || !relogin.open()) return
     void reloginDrawer.open(node, label || deviceName(node) || node, account, { route })
   }
 
   const checkAll = () => { void asks.checkSecrets(); void asks.checkTermReqs() }
+  if (drawerEnabled()) {
+    onVisible(() => { void reloginDrawer.tick(); void reloginDrawer.poll() })
+    bellTaps.push(() => { void reloginDrawer.poll() })
+  }
   if (enabled()) {
-    onVisible(() => { void reloginDrawer.tick(); void reloginDrawer.poll(); checkAll() })
+    onVisible(checkAll)
     setIntervalFn(() => { void asks.checkSecrets() }, asks.pollMs.secret)
     setIntervalFn(() => { void asks.checkTermReqs() }, asks.pollMs.term)
-    bellTaps.push(() => { void reloginDrawer.poll(); checkAll() })
+    bellTaps.push(checkAll)
   }
 
   return { nav: sheet.nav, reloginDrawer, openRelogin, ...asks, SECRET_TEXT }

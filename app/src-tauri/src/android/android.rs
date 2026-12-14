@@ -212,24 +212,6 @@ pub async fn android_fp_show_end(app: State<'_, App>, auth: State<'_, crate::aut
     api_signed_by_owner(&app, &auth, "不能核對指紋", "fp_show_end", Some(serde_json::json!({ "id": id }))).await
 }
 
-// ---------- 遠端密碼請求的確認（#26 第二期；別台電腦／雲端代理要密碼，由手機本人確認；設計見 docs/design/SECRET-REMOTE.md） ----------
-
-/// 待確認的密碼請求（哪台電腦、哪個程式、要做什麼、公鑰指紋、剩幾秒；沒有任何機密）。要本人簽章；沒登入回錯，不打後台。回 { requests: [...] }
-#[tauri::command]
-pub async fn android_secret_pending(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>) -> Result<serde_json::Value, String> {
-    let r = relay_of(&app)?;
-    let token = crate::account::signing_token(&auth).await;
-    crate::secret_remote::confirm::list_for_ui(r.as_ref(), token.as_deref()).await
-}
-
-/// 本人按了確定（secret 有值）或取消（null）：在這裡（Rust 端）用請求公鑰加密後才送後台，畫面只拿到成功或失敗。要本人簽章；沒登入回錯，不打後台
-#[tauri::command]
-pub async fn android_secret_reply(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, id: String, secret: Option<String>) -> Result<(), String> {
-    let r = relay_of(&app)?;
-    let token = crate::account::signing_token(&auth).await;
-    crate::secret_remote::confirm::answer_from_ui(r.as_ref(), token.as_deref(), &id, secret.map(zeroize::Zeroizing::new)).await
-}
-
 // ---------- 群組對話（讀沿用電腦版的節點金鑰路徑；發言要本人簽章） ----------
 
 /// 讀群組訊息（限成員）：一定帶 since；mark＝讀完標已讀。回 { messages, last_seq }
@@ -327,53 +309,14 @@ pub fn android_known_list(app: State<'_, App>) -> Result<serde_json::Value, Stri
     crate::device_id::live::phone_view(&app.data_dir)
 }
 
-/// 出四選一的題目：只給題目編號與四個選項文字；正確的是哪一個只留在 Rust。那台要先記住（否則 not_ready）。
-/// 每台電腦的四個選項固定（第一次出題時產生並存檔），同一台同時只有一題；答錯過就回鎖住（還要等幾分鐘）或擋住。
-/// 回 { state:"ok", id, options, name } | { state:"locked", minutes } | { state:"blocked" }；name＝這支手機本機記的名字（可能是空字串）
 #[tauri::command]
 pub fn android_known_challenge(app: State<'_, App>, node: String) -> Result<serde_json::Value, String> {
-    use crate::device_id::PickGate;
-    let prep = crate::device_id::live::pick_prepare(&app.data_dir, &node, crate::auth::now_ms(), crate::known_pick::options_for)?.ok_or_else(|| "not_ready".to_string())?;
-    match prep.gate {
-        PickGate::Blocked => Ok(serde_json::json!({ "state": "blocked" })),
-        PickGate::Locked { minutes } => Ok(serde_json::json!({ "state": "locked", "minutes": minutes })),
-        PickGate::Open => {
-            let id = crate::known_pick::issue(&node, &prep.sign_pub, prep.answer)?;
-            let name = crate::device_id::live::local_name(&app.data_dir, &node)?.unwrap_or_default();
-            Ok(serde_json::json!({ "state": "ok", "id": id, "options": prep.options, "name": name }))
-        }
-    }
+    crate::known_ask::challenge(&app.data_dir, &node)
 }
 
-/// 回答四選一：pick 是第幾個（從 0 起），-1 是「都不一樣」。回 right／wrong／locked／blocked／none／expired。
-/// 答錯記在那台的紀錄上（第一次鎖 10 分鐘、第二次擋住）；「都不一樣」直接擋住；選對只是過關，這裡不會記住任何東西
 #[tauri::command]
 pub fn android_known_answer(app: State<'_, App>, id: String, pick: i64) -> Result<String, String> {
-    use crate::device_id::PickGate;
-    let Some(node) = crate::known_pick::node_of(&id) else { return Ok("expired".to_string()) };
-    match crate::device_id::live::pick_gate(&app.data_dir, &node, crate::auth::now_ms())? {
-        None => return Ok("expired".to_string()),
-        Some(PickGate::Blocked) => return Ok("blocked".to_string()),
-        Some(PickGate::Locked { .. }) => return Ok("locked".to_string()),
-        Some(PickGate::Open) => {}
-    }
-    let out = crate::known_pick::answer(&id, pick);
-    match out {
-        crate::known_pick::Outcome::Wrong => {
-            let now = crate::auth::now_ms();
-            crate::device_id::live::pick_record_wrong(&app.data_dir, &node, now)?;
-            // 第二次答錯：已經擋住，回 blocked（畫面顯示擋住的字，不是「10 分鐘後」）
-            if crate::device_id::live::pick_gate(&app.data_dir, &node, now)? == Some(PickGate::Blocked) {
-                return Ok("blocked".to_string());
-            }
-        }
-        crate::known_pick::Outcome::NoneMatch => {
-            crate::device_id::live::pick_block(&app.data_dir, &node)?;
-            elog!("本人表示手機上的指紋選項都和電腦不一樣，沒有記住");
-        }
-        _ => {}
-    }
-    Ok(out.as_str().to_string())
+    crate::known_ask::answer(&app.data_dir, &id, pick)
 }
 
 /// 要一個一次性的確認憑證（`action`＝confirm、forget、scan，或開始打字的 input，要對哪台電腦）：32 位元組亂數的十六進位字串，只能用一次。
@@ -411,18 +354,12 @@ pub fn android_known_token(window: tauri::WebviewWindow, app: State<'_, App>, ac
     Ok(challenge)
 }
 
-/// 選對之後才記住：先取走過關的題目（一次、60 秒內），再用那台的憑證（本人剛在這支手機上驗證過、30 秒內、一次）；
-/// 兩者都通過才用記住的那把公鑰重算指紋交給確認（成功會清掉答錯紀錄）。這期間那台被忘記、換了公鑰、或被鎖住就不記。回有沒有記到
 #[tauri::command]
 pub fn android_known_confirm(window: tauri::WebviewWindow, app: State<'_, App>, id: String, challenge: String) -> Result<bool, String> {
     if !crate::consent::label_ok(window.label()) {
         return Ok(false);
     }
-    let Some((node, sign_pub)) = crate::known_pick::take_passed(&id) else { return Ok(false) };
-    if !crate::consent::redeem(&app.data_dir, crate::consent::Action::Confirm, &node, &challenge) {
-        return Ok(false);
-    }
-    crate::device_id::live::confirm(&app.data_dir, &node, &crate::device_id::fingerprint(&sign_pub), crate::auth::now_ms())
+    crate::known_ask::confirm_passed(&app.data_dir, &id, |node| crate::consent::redeem(&app.data_dir, crate::consent::Action::Confirm, node, &challenge))
 }
 
 /// 用相機掃電腦設定頁上的 QR code 核對指紋（先用 `android_known_token` 要 scan 憑證，外殼掃描、本人驗證通過後才寫掃描檔與憑證檔）。

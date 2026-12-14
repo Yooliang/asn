@@ -67,7 +67,7 @@ export const reloginProbeSource = (kind = 'base') => `(async () => {
   const same = label => { const s = shape(); return Math.abs(s.h - base.h) <= 1 && Math.abs(s.y - base.y) <= 1 ? '' : label + '：抽屜高度或按鈕位置跟第 1 步不一樣 ' + JSON.stringify([base, s]) };
   if (KIND === 'base') {
     if (bottom() !== '取消 (上一步) (下一步)') return { ok: false, why: '第 1 步的按鈕：' + bottom() };
-    globalThis.__smokeOverride = { android_secret_pending: { requests: [REQUEST] } };
+    globalThis.__smokeOverride = { secret_req_pending: { requests: [REQUEST] } };
     if (!(await stepIs('open', 100))) return { ok: false, why: '登入頁到了沒有自動到第 2 步：' + drawer()?.textContent };
     if (bottom() !== '取消 (上一步) 下一步') return { ok: false, why: '第 2 步的按鈕：' + bottom() };
     const t = drawer().textContent;
@@ -83,14 +83,14 @@ export const reloginProbeSource = (kind = 'base') => `(async () => {
     await sleep(100);
     await tap(buttons()[2]);
     if (!(await stepIs('signing'))) return { ok: false, why: '送出後沒有到第 4 步：' + drawer()?.textContent };
-    const sentCode = calls('android_secret_reply');
+    const sentCode = calls('secret_req_reply');
     if (sentCode.length !== 1 || sentCode[0][1].id !== REQUEST.id || sentCode[0][1].secret !== 'SMOKE-CODE') return { ok: false, why: '授權碼沒有照實送出一次' };
     if (bottom() !== '先關掉 (上一步) (下一步)') return { ok: false, why: '第 4 步的按鈕：' + bottom() };
     if (same('第 4 步')) return { ok: false, why: same('第 4 步') };
     if ([...document.querySelectorAll('.m-ops-h')].some(h => vis(h) && h.textContent.includes('有程式在向你要密碼'))) return { ok: false, why: '抽屜管的請求又跳了一般的密碼框' };
     await tap(buttons()[0]);
     if (!(await wait(() => !drawer()))) return { ok: false, why: '「先關掉」沒有關掉抽屜' };
-    if (calls('android_secret_reply').length !== 1) return { ok: false, why: '「先關掉」不該回絕請求' };
+    if (calls('secret_req_reply').length !== 1) return { ok: false, why: '「先關掉」不該回絕請求' };
     // 截圖要留抽屜：再開一次，會接回進行中的第 4 步
     ${TAP_RELOGIN_JS}
     if (!(await stepIs('signing'))) return { ok: false, why: '再按「重新授權」沒有接回進行中的那一步' };

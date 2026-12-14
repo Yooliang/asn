@@ -121,13 +121,13 @@ impl Backend for Mem {
 }
 
 /// 假確認窗：依腳本回答，並記下它被問了幾次與問了什麼（沒有密碼）
-struct Script {
+pub(super) struct Script {
     verdict: Mutex<Option<Verdict>>,
     asked: AtomicUsize,
-    seen_req: Mutex<Vec<ConfirmRequest>>,
+    pub(super) seen_req: Mutex<Vec<ConfirmRequest>>,
 }
 impl Script {
-    fn new(v: Verdict) -> Script {
+    pub(super) fn new(v: Verdict) -> Script {
         Script { verdict: Mutex::new(Some(v)), asked: AtomicUsize::new(0), seen_req: Mutex::new(vec![]) }
     }
 }
@@ -483,7 +483,7 @@ fn 待確認清單的網址_官方網域留下_沒附是_none_不是官方網域
     }
 }
 
-struct OnlyPending(Value);
+pub(super) struct OnlyPending(pub(super) Value);
 impl Backend for OnlyPending {
     fn request(&self, _b: Value) -> BoxFut<'_, Result<Value, String>> {
         Box::pin(async { Err("x".to_string()) })

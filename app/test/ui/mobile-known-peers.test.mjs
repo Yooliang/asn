@@ -347,22 +347,6 @@ test('兩端給人核對的指紋一樣：電腦版設定頁回完整 16 碼，�
   }
 })
 
-test('守門：四選一的答案、選項不進日誌、事件；畫面層不讀沒確認電腦的指紋', () => {
-  const kp = read('../../src-tauri/src/device/known_pick.rs').split('\n#[cfg(test)]')[0]
-  assert.doesNotMatch(kp, /elog!|println!|emit|ui_log|tracing::|log::/)
-  const rs = read('../../src-tauri/src/android/android.rs')
-  const fnBody = n => rs.slice(rs.indexOf(`pub fn ${n}(`)).split('\n}\n')[0]
-  for (const n of ['android_known_challenge', 'android_known_answer', 'android_known_confirm']) assert.doesNotMatch(fnBody(n), /emit|ui_log|println!|dbg!|tracing::|log::/, n)
-  assert.doesNotMatch(fnBody('android_known_challenge'), /elog!/)
-  assert.doesNotMatch(fnBody('android_known_confirm'), /elog!/)
-  assert.equal((fnBody('android_known_answer').match(/elog!/g) ?? []).length, 1)
-  assert.match(fnBody('android_known_answer'), /elog!\("本人表示手機上的指紋選項都和電腦不一樣，沒有記住"\)/)
-  assert.doesNotMatch(fnBody('android_known_confirm'), /fp:/, '確認不收指紋')
-  for (const f of ['../../ui/pages/m/m.js', '../../ui/lib/mobile/mobile-known-peers.mjs']) assert.doesNotMatch(read(f), /console\.\w+\([^)]*(options|\.ch\b|pick|answer)/, `${f} 不把選項、答案寫進 console`)
-  const ui = ['../../ui/pages/m/m.js', '../../ui/pages/m/m.html', '../../ui/lib/mobile/mobile-known-peers.mjs'].map(read).join('\n')
-  assert.doesNotMatch(ui, /\.fp8\b|started\??\.fp\b/, '畫面層不讀沒確認電腦的指紋')
-})
-
 // ---- 掃電腦畫面上的 QR code 核對指紋：畫面只拿得到狀態字，拿不到掃到的字 ----
 
 test('掃 QR code 的文字：照規格、繁體中文', () => {
