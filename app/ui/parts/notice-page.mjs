@@ -2,9 +2,11 @@ import { isNoticeFriend, noticeGoRows } from '../lib/notice/notice.mjs'
 import { claudeLoginLostEither, claudeQuotaOutFromRoster } from '../lib/account/account-roster.mjs'
 import { chatStateIn } from '../lib/notice/ask-box.mjs'
 import { narrowChatPaneProps } from '../lib/roster/narrow-chat-view.mjs'
+import { AsnButton } from '../lib/core/ui-kit.mjs'
 
 export const AsnNoticePage = {
   name: 'AsnNoticePage',
+  components: { AsnButton },
   props: {
     rows: { type: Array, default: () => [] },
     confirm: { type: Object, default: null },
@@ -27,7 +29,7 @@ export const AsnNoticePage = {
   <chat-pane v-if="chat" :friend="chat" :me="me" :log="log" :friend-av="friendAv" :me-av="meAv" v-bind="pane" :photo-api="photoApi" :hint-names="hintNames" :load-older="loadOlder"></chat-pane>
   <div class="m-scroll" v-else-if="!rows.length"><div class="empty-list">還沒有通知。</div></div>
   <ul class="m-notice-go" data-toast-anchor="foot" v-if="gos.length" aria-label="待處理的通知">
-    <li v-for="r in gos" :key="r.key"><span class="m-notice-go-tx">{{ r.title }}</span><button type="button" class="m-btn" @click="$emit('go', r.go)">{{ r.go.label }}</button></li>
+    <li v-for="r in gos" :key="r.key"><span class="m-notice-go-tx">{{ r.title }}</span><asn-button @click="$emit('go', r.go)">{{ r.go.label }}</asn-button></li>
   </ul>`,
 }
 
