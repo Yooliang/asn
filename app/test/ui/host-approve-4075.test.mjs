@@ -19,6 +19,7 @@ test('與官網核准頁同文：文字常數、判斷與說明句逐筆相同�
   assert.equal(A.HOST_CONFIRM_TEXT, W.confirmText({ ok: true, cloud: false }))
   assert.equal(A.UNKNOWN_KIND_TEXT, W.errorText('unknown_kind'))
   assert.equal(A.CODE_CHANGED_TEXT, W.errorText('code_changed'))
+  assert.equal(A.CODE_UNREVIEWED_TEXT, W.errorText('code_unreviewed'))
   assert.equal(A.CODE_UNCHECKED_TEXT, W.errorText('code_unchecked'))
   for (const v of ['ABCD-2345', 'abcd2345', ' abcd 2345 ', 'ABCD-0123', 'ABC', '', null, 'ABCD-23456', 'ABCD--2345']) assert.equal(A.normalizeUserCode(v), W.normalizeUserCode(v), String(v))
   const bodies = [BIND, { ...BIND, replaces_key: true }, HOST, CLOUD, { kind: 'bind', name: '  ', age_s: 0 }, { kind: 'bind', name: 'x\u0007y', age_s: 59 }, { kind: 'host', age_s: -1 }, { kind: 'cloud', name: 'é'.repeat(60), age_s: 3600 }, { kind: 'x' }, {}, null, { name: 'a' }]

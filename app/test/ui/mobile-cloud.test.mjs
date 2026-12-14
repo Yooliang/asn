@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { CLIP_CLEAR_MS, CLOUD_KEY_KEEP_MS, CLOUD_LEAVE_TEXT, CLOUD_TEXT, createMobileCloud } from '../../ui/lib/mobile/mobile-cloud.mjs'
-import { CODE_CHANGED_TEXT, NEED_CODE_TEXT, NEED_NAME_TEXT } from '../../ui/lib/account/host-approve.mjs'
+import { CODE_UNREVIEWED_TEXT, NEED_CODE_TEXT, NEED_NAME_TEXT } from '../../ui/lib/account/host-approve.mjs'
 import { fourthExpired, fourthMsLeft, FOURTH_KEEP_MS } from '../../ui/lib/mobile/mobile-fourth.mjs'
 import { phoneGuideList } from '../../ui/lib/mobile/mobile-guides.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
@@ -292,7 +292,7 @@ test('核准無畫面主機：先預覽才能送；要名字與短碼才送；�
   assert.equal(m.s.msg, NEED_CODE_TEXT)
   m.s.code = 'ABCD-2345'; m.s.hostId = ' t5-host '
   await m.ui.approve()
-  assert.equal(m.s.msg, CODE_CHANGED_TEXT)
+  assert.equal(m.s.msg, CODE_UNREVIEWED_TEXT)
   assert.ok(!m.calls.some(c => c[0] === 'approve'), '沒有先看過說明就不送')
   await m.ui.approve()
   assert.deepEqual(m.calls.filter(c => c[0] === 'approve'), [['approve', 'ABCD-2345', '機房甲', 't5-host']])

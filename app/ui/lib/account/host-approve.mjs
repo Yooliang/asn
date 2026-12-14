@@ -11,6 +11,7 @@ export function normalizeUserCode(v) {
 export const STALE_CODE = /已經用過|已經過期/
 export const UNKNOWN_KIND_TEXT = '這組碼無法辨認，請重新取得'
 export const CODE_CHANGED_TEXT = '設備碼剛剛改過，已經重新確認，請看清楚說明後再按一次。'
+export const CODE_UNREVIEWED_TEXT = '還沒看過這組設備碼的說明，已經幫你查好了，請看清楚說明後再按一次。'
 export const CODE_UNCHECKED_TEXT = '設備碼剛剛改過，沒能重新確認，請檢查設備碼後再按一次。'
 export const BIND_TEXT = Object.freeze({
   review: '請先看清楚上面的說明，確認沒問題再按一次「確認」。',
@@ -21,6 +22,8 @@ export const BIND_TEXT = Object.freeze({
 export const HOST_CONFIRM_TEXT = '主機是新版時，核准後會一併登記為你本人的設備。'
 export const NEED_CODE_TEXT = '請輸入主機上顯示的 8 碼設備碼（例如 ABCD-2345）'
 export const NEED_NAME_TEXT = '請輸入這台主機的名字（1 到 40 個字）'
+
+const recheckText = (seen, code, bind) => (seen !== null && seen !== code ? CODE_CHANGED_TEXT : bind ? BIND_TEXT.review : CODE_UNREVIEWED_TEXT)
 
 const RAW_KIND = /^[a-z_]{1,20}$/
 
@@ -71,6 +74,7 @@ export const approveFields = () => ({ approveForm: false, code: '', hostName: ''
 export function createHostApprove({ s, api, errText, cleanName, now = () => Date.now() }) {
   let peeking = null
   let shownCode = null
+  let seenCode = null
   let pressed = null
   let filled = null
   const failed = new Map()
@@ -85,9 +89,11 @@ export function createHostApprove({ s, api, errText, cleanName, now = () => Date
     s.replaceText = replaceWarning(r)
     s.approveLabel = approveLabel(r)
     shownCode = r?.forCode ?? null
+    if (shownCode !== null) seenCode = shownCode
   }
 
   function clear() {
+    seenCode = null
     s.req = null; s.unknown = false; s.checking = false
     show()
   }
@@ -108,7 +114,7 @@ export function createHostApprove({ s, api, errText, cleanName, now = () => Date
   }
 
   async function peek() {
-    s.req = null; s.unknown = false
+    s.req = null; s.unknown = false; shownCode = null
     const asked = codeOf()
     if (!asked) { s.checking = false; return show() }
     if (failed.has(asked)) {
@@ -134,7 +140,7 @@ export function createHostApprove({ s, api, errText, cleanName, now = () => Date
     if (res.ok) {
       s.req = { ...res, forCode: asked }
       if (res.cloud && res.name && !String(s.hostName).trim()) { s.hostName = res.name; filled = res.name }
-      if (pressed && pressed.shown !== asked) s.msg = CODE_CHANGED_TEXT
+      if (pressed && pressed.shown !== asked) s.msg = recheckText(pressed.seen, asked, res.bind === true)
     } else {
       s.unknown = true
       s.msg = res.text
@@ -150,13 +156,14 @@ export function createHostApprove({ s, api, errText, cleanName, now = () => Date
   }
 
   const onChange = () => { s.msg = ''; return look() }
-  const press = () => { pressed = { code: codeOf(), shown: shownCode } }
+  const snapshot = () => ({ code: codeOf(), shown: shownCode, seen: shownCode ?? seenCode })
+  const press = () => { pressed = snapshot() }
   const unpress = e => { if (e?.type === 'pointercancel') pressed = null }
   const open = () => { s.msg = ''; s.approved = ''; pressed = null; clear(); s.approveForm = true }
   const cancel = () => { clear(); s.approveForm = false }
   const reset = () => { clear(); Object.assign(s, { approveForm: false, code: '', hostName: '', hostId: '', approved: '' }) }
 
-  async function submit({ code: codeAtClick, shown: shownAtClick }) {
+  async function submit({ code: codeAtClick, shown: shownAtClick, seen: seenAtClick }) {
     s.msg = ''
     if (peeking) await peeking
     if (s.unknown) { s.msg = UNKNOWN_KIND_TEXT; return }
@@ -164,7 +171,7 @@ export function createHostApprove({ s, api, errText, cleanName, now = () => Date
     if (!codeNow) { s.msg = NEED_CODE_TEXT; return }
     if (shownAtClick !== codeAtClick || codeNow !== codeAtClick || !s.req || s.req.forCode !== codeNow) {
       if (!(s.req && s.req.forCode === codeNow && codeNow === codeAtClick)) await look()
-      if (s.req) { s.msg = shownAtClick === null && s.req.bind === true ? BIND_TEXT.review : CODE_CHANGED_TEXT; return }
+      if (s.req) { s.msg = recheckText(seenAtClick, codeNow, s.req.bind === true); return }
       if (!s.msg) s.msg = CODE_UNCHECKED_TEXT
       return
     }
@@ -186,7 +193,7 @@ export function createHostApprove({ s, api, errText, cleanName, now = () => Date
 
   async function approve(e) {
     if (e?.type === 'keydown') pressed = null
-    const snap = pressed ?? { code: codeOf(), shown: shownCode }
+    const snap = pressed ?? snapshot()
     pressed = null
     if (s.busy) return
     s.busy = true

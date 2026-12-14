@@ -79,7 +79,7 @@ for (const [kind, body] of [['一般主機', HOST], ['雲端代理', CLOUD], ['�
     a.s.hostName = '機房乙'
     await a.flow.approve()
     assert.deepEqual(a.sent(), [])
-    assert.ok(a.s.msg === A.CODE_CHANGED_TEXT || a.s.msg === A.BIND_TEXT.review)
+    assert.equal(a.s.msg, body.kind === 'bind' ? A.BIND_TEXT.review : A.CODE_UNREVIEWED_TEXT)
     const gate = deferred()
     const b = make({ peek: () => gate.promise })
     b.s.code = CODE_A
@@ -333,3 +333,58 @@ test('說明顯示中改查另一組、查詢中又改別的字、那組回來�
   assert.deepEqual(m.sent(), [])
   assert.ok(m.s.msg)
 })
+
+for (const [kind, body] of [['一般主機', HOST], ['雲端代理', CLOUD], ['綁定短碼', BIND]]) {
+  const unreviewed = body.kind === 'bind' ? A.BIND_TEXT.review : A.CODE_UNREVIEWED_TEXT
+  for (const how of ['Enter', '直接點核准']) {
+    test(`${kind}：看過 A 的說明、改成 B 離開欄位（B 還在查）、改回 A、${how}——A 的查詢回來後不得送出，說明重新出現再按一次才送`, async () => {
+      const gateB = deferred()
+      const gateA = deferred()
+      let askedA = 0
+      const m = make({ peek: code => (code === CODE_B ? gateB.promise : ++askedA === 1 ? body : gateA.promise) })
+      m.s.hostName = '機房乙'
+      await preview(m)
+      assert.notEqual(m.s.reqText, '')
+      m.s.code = CODE_B
+      const lookB = m.flow.look()
+      m.s.code = CODE_A
+      const lookA = m.flow.look()
+      if (how !== 'Enter') m.flow.press()
+      const click = m.flow.approve(how === 'Enter' ? { type: 'keydown' } : { type: 'click' })
+      gateB.resolve(body)
+      gateA.resolve(body)
+      await Promise.all([lookB, lookA, click])
+      await settle()
+      assert.deepEqual(m.sent(), [], '不送出')
+      assert.equal(m.s.msg, unreviewed)
+      assert.notEqual(m.s.reqText, '', '說明重新出現')
+      m.flow.press()
+      await m.flow.approve()
+      assert.equal(m.sent().length, 1, '看過之後再按才送')
+      assert.equal(m.sent()[0][1], CODE_A)
+    })
+  }
+
+  test(`${kind}：預覽失敗後恢復，值沒變就按核准——重查、不送，提示是還沒看過說明；碼真的改過仍說改過`, async () => {
+    let down = true
+    const m = make({ peek: () => { if (down) throw new Error('連不上伺服器，請檢查網路後再試'); return body } })
+    m.s.hostName = '機房乙'
+    m.s.code = CODE_A
+    await m.flow.look()
+    assert.match(m.s.msg, /連不上/)
+    assert.equal(m.s.req, null)
+    down = false
+    m.flow.press()
+    await m.flow.approve()
+    assert.deepEqual(m.sent(), [])
+    assert.equal(m.calls.filter(c => c[0] === 'peek').length, 2, '按核准會重查')
+    assert.equal(m.s.msg, unreviewed)
+    assert.notEqual(m.s.msg, A.CODE_CHANGED_TEXT)
+    assert.notEqual(m.s.reqText, '')
+    m.s.code = CODE_B
+    m.flow.press()
+    await m.flow.approve()
+    assert.deepEqual(m.sent(), [])
+    assert.equal(m.s.msg, A.CODE_CHANGED_TEXT, '碼真的改過')
+  })
+}
