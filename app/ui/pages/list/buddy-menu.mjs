@@ -84,7 +84,7 @@ export const buddyOpItems = computed(() => partnerMenuItems(buddyMenuFriend.valu
 export const opDlg = reactive({ open: false, op: '', friend: null, item: null, taken: [] })
 export function openPartnerOp(it) {
   const f = buddyMenuFriend.value
-  if (!f || !it?.ok) return   // 反灰的項目：點了不送出任何動作，選單也不收起（可以接著讀說明）
+  if (!f || !it?.ok) return
   closeBuddyMenu()
   if (it.key === DISMISS_PENDING_KEY && f.pending === true) { launchPending.value = dismissPending(launchPending.value, f.id); showResult('ok', '已移除這一列；夥伴如果還在跑，出現在名單時會自己回來。', { at: 'list' }); return }
   if (it.key === 'archive' || it.key === 'unarchive') { void setArchived(f, it.key === 'archive'); return }
