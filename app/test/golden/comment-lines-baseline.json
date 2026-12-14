@@ -494,7 +494,7 @@
     "app/src-tauri/src/launch/codex_open/tests.rs": 39,
     "app/src-tauri/src/launch/codex_open/trust.rs": 15,
     "app/src-tauri/src/launch/codex_open/trust_tests.rs": 7,
-    "app/src-tauri/src/launch/config.rs": 37,
+    "app/src-tauri/src/launch/config.rs": 29,
     "app/src-tauri/src/launch/console.rs": 70,
     "app/src-tauri/src/launch/console/tests.rs": 16,
     "app/src-tauri/src/launch/console_resolve.rs": 35,
