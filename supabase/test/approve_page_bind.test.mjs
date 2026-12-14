@@ -1,0 +1,397 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+
+const L = await import('../../site/public/link/logic.mjs')
+const C = await import('../../site/public/link/config.mjs')
+
+const BIND_PEEK = { kind: 'bind', name: '書房小主機', age_s: 190, replaces_key: false }
+const BIND_PEEK_REPLACE = { ...BIND_PEEK, replaces_key: true }
+const HOST_PEEK = { kind: 'host', name: null, age_s: 5 }
+const RETURN = '?code=AUTHCODE1&state=STATE_OK_1234567890ab'
+const NOW = new Date(2026, 11, 16, 10, 30).getTime()
+
+test('綁定短碼預覽：顯示節點名稱與短碼出現的時間，不含指紋或公鑰', () => {
+  const p = L.readPeekReply(200, BIND_PEEK)
+  assert.deepEqual(p, { ok: true, cloud: false, name: '書房小主機', minutes: 3, bind: true, replacesKey: false })
+  const t = L.describeRequest(p, NOW)
+  assert.match(t, /你的設備「書房小主機」/)
+  assert.match(t, /3 分鐘前（約 10:27）出現/)
+  assert.doesNotMatch(JSON.stringify(p) + t + L.confirmText(p) + L.replaceWarning(p), /指紋|fingerprint|sign_pub|公鑰|[0-9a-f]{16}/i)
+  assert.match(L.describeRequest(L.readPeekReply(200, { ...BIND_PEEK, age_s: 4 }), NOW), /不到 1 分鐘前出現/)
+  assert.match(L.describeRequest(L.readPeekReply(200, { ...BIND_PEEK, name: null }), NOW), /你的一台設備/)
+})
+
+test('只有 replaces_key 為真才有換金鑰的警告句', () => {
+  assert.equal(L.replaceWarning(L.readPeekReply(200, BIND_PEEK)), '')
+  assert.match(L.replaceWarning(L.readPeekReply(200, BIND_PEEK_REPLACE)), /之前登記過另一把金鑰.*換成這次的/)
+  assert.equal(L.replaceWarning(L.readPeekReply(200, { ...BIND_PEEK, replaces_key: 'yes' })), '')
+})
+
+test('綁定確認說明與按鈕：登記為本人設備；不只一顆鈕，沒有說明就沒有確認字樣', () => {
+  const p = L.readPeekReply(200, BIND_PEEK)
+  assert.match(L.confirmText(p), /登記為你本人的設備/)
+  assert.equal(L.approveLabel(p), '確認')
+  assert.match(L.doneText({ name: '書房小主機', id: 'n1', bind: true }), /是你本人的設備/)
+})
+
+test('approve 帶 bind:true，且不送名字與節點代號；一般類型不帶 bind', () => {
+  const b = L.buildApproveRequest({ token: 'T', userCode: 'abcd 2345', name: '', nodeId: '', bind: true })
+  assert.equal(b.url, `${C.RELAY_URL}?action=device_code_approve`)
+  assert.deepEqual(JSON.parse(b.init.body), { user_code: 'ABCD-2345', bind: true })
+  assert.equal(b.init.headers.authorization, 'Bearer T')
+  const n = L.buildApproveRequest({ token: 'T', userCode: 'ABCD-2345', name: '盒子', nodeId: '' })
+  assert.deepEqual(JSON.parse(n.init.body), { user_code: 'ABCD-2345', name: '盒子' })
+  assert.match(L.buildApproveRequest({ token: 'T', userCode: 'ABC', bind: true }).error, /8 碼/)
+  assert.match(L.buildApproveRequest({ token: '', userCode: 'ABCD-2345', bind: true }).error, /登入/)
+})
+
+test('一般類型多一句有條件的本人設備說明；雲端代理不加', () => {
+  const p = L.readPeekReply(200, HOST_PEEK)
+  assert.equal(L.approveLabel(p), '核准')
+  assert.equal(L.replaceWarning(p), '')
+  assert.match(L.confirmText(p), /主機是新版時，核准後會一併登記為你本人的設備/)
+  assert.doesNotMatch(L.confirmText(p), /這台會登記為你本人的設備/)
+  assert.equal(L.confirmText(L.readPeekReply(200, { kind: 'cloud', name: '小真', age_s: 1 })), '')
+  assert.equal(L.confirmText(null), '')
+})
+
+test('預覽回應沒有可辨識的 kind 就是異常：不當一般類型，給白話提示', () => {
+  for (const body of [{ name: null, age_s: 5 }, { kind: 'weird' }, { kind: null }, {}]) {
+    const r = L.readPeekReply(200, body)
+    assert.equal(r.ok, false)
+    assert.equal(r.code, 'unknown_kind')
+    assert.match(r.text, /這組碼無法辨認，請重新取得/)
+  }
+  assert.equal(L.readPeekReply(200, HOST_PEEK).ok, true)
+  assert.equal(L.readPeekReply(200, null).ok, false)
+})
+
+test('綁定短碼被舊頁核准會失敗的白話：invalid_code 原樣轉成說明，不是無提示成功', () => {
+  const r = L.readApproveReply(404, { error: 'invalid_code' })
+  assert.equal(r.ok, false)
+  assert.match(r.text, /設備碼不對/)
+  assert.doesNotMatch(r.text, /invalid_code/)
+})
+
+function mount({ search, peekBodies, approveStatus = 200, gates = [], approveGate = null }) {
+  const els = {}
+  const el = id => (els[id] ??= {
+    id, value: '', textContent: '', hidden: false, disabled: false, dataset: {}, handlers: {},
+    addEventListener(t, f) { this.handlers[t] = f },
+  })
+  for (const id of ['code', 'name', 'nodeid', 'login-box', 'approve-box', 'who', 'request', 'confirm', 'replace-warn', 'approve', 'fields', 'msg', 'done', 'form', 'warn']) el(id)
+  els.name.value = '我的主機'
+  const calls = []
+  const urls = []
+  const store = {}
+  const btn = { dataset: { provider: 'google' }, disabled: false, handlers: {}, addEventListener(t, f) { this.handlers[t] = f } }
+  let peekCount = 0
+  const g = globalThis
+  const saved = Object.fromEntries(['document', 'location', 'history', 'sessionStorage', 'fetch'].map(k => [k, Object.getOwnPropertyDescriptor(g, k)]))
+  const set = (k, v) => Object.defineProperty(g, k, { value: v, configurable: true, writable: true })
+  set('document', { getElementById: el, querySelectorAll: q => (q === '[data-provider]' ? [btn] : q === 'button' ? [els.approve, btn] : []) })
+  set('location', { search, assign: u => calls.push({ assign: u }) })
+  set('history', { replaceState: (s, t, u) => urls.push(u) })
+  set('sessionStorage', { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v }, removeItem: k => { delete store[k] } })
+  set('fetch', async (url, init) => {
+    const body = init?.body ? JSON.parse(init.body) : null
+    calls.push({ url: String(url), body })
+    if (String(url).includes('/auth/v1/token')) return { status: 200, json: async () => ({ access_token: 'AT' }) }
+    if (String(url).includes('device_code_peek')) {
+      const n = peekCount++
+      if (gates[n]) await gates[n].promise
+      const b = peekBodies[n]
+      return { status: b?._status ?? 200, json: async () => b }
+    }
+    if (approveGate) await approveGate.promise
+    return approveStatus === 200
+      ? { status: 200, json: async () => ({ ok: true, id: 'n1', name: '書房小主機', kind: 'bind' }) }
+      : { status: approveStatus, json: async () => ({ error: 'invalid_code' }) }
+  })
+  const restore = () => { for (const [k, d] of Object.entries(saved)) { if (d) Object.defineProperty(g, k, d); else delete g[k] } }
+  return { els, calls, urls, store, btn, restore }
+}
+const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)) }
+let seq = 0
+const stashFor = (c, t) => JSON.stringify({ v: 'VERIF', s: 'STATE_OK_1234567890ab', c, n: '我的主機', i: '', t })
+
+test('網址帶綁定短碼、登入回來：不顯示核准、清掉欄位、要求手打；此時送出也不會核准', async () => {
+  const m = mount({ search: RETURN, peekBodies: [BIND_PEEK] })
+  m.store['asn-link-stash'] = stashFor('ABCD-2345', false)
+  await import(`../../site/public/link/link.mjs?run=${++seq}`)
+  await settle()
+  assert.ok(m.calls.some(c => c.url?.includes('device_code_peek')))
+  assert.equal(m.els.request.hidden, true, '不顯示綁定說明')
+  assert.equal(m.els.confirm.hidden, true)
+  assert.equal(m.els.code.value, '', '欄位清空，要自己輸入')
+  assert.match(m.els.msg.textContent, /自己輸入/)
+  assert.equal(m.els.approve.textContent, '核准')
+  await m.els.form.handlers.submit({ preventDefault() {} })
+  assert.equal(m.calls.filter(c => c.url?.includes('device_code_approve')).length, 0, '沒有送出任何核准')
+  m.restore()
+})
+
+test('自己輸入綁定短碼後：顯示節點名稱、時間、說明，按確認才送 approve 且帶 bind:true', async () => {
+  const m = mount({ search: RETURN, peekBodies: [BIND_PEEK_REPLACE] })
+  m.store['asn-link-stash'] = stashFor('ABCD-2345', true)
+  await import(`../../site/public/link/link.mjs?run=${++seq}`)
+  await settle()
+  assert.equal(m.els.code.value, 'ABCD-2345')
+  assert.match(m.els.request.textContent, /書房小主機/)
+  assert.match(m.els.confirm.textContent, /登記為你本人的設備/)
+  assert.match(m.els['replace-warn'].textContent, /換成這次的/)
+  assert.equal(m.els['replace-warn'].hidden, false)
+  assert.equal(m.els.approve.textContent, '確認')
+  assert.equal(m.els.fields.hidden, true)
+  assert.equal(m.calls.filter(c => c.url?.includes('device_code_approve')).length, 0, '還沒按確認不送')
+  await m.els.form.handlers.submit({ preventDefault() {} })
+  const sent = m.calls.filter(c => c.url?.includes('device_code_approve'))
+  assert.equal(sent.length, 1)
+  assert.deepEqual(sent[0].body, { user_code: 'ABCD-2345', bind: true })
+  assert.match(m.els.done.textContent, /是你本人的設備/)
+  m.restore()
+})
+
+test('一般類型：網址帶碼照舊預填並預覽，顯示本人設備說明，核准不帶 bind', async () => {
+  const m = mount({ search: RETURN, peekBodies: [HOST_PEEK] })
+  m.store['asn-link-stash'] = stashFor('ABCD-2345', false)
+  await import(`../../site/public/link/link.mjs?run=${++seq}`)
+  await settle()
+  assert.equal(m.els.code.value, 'ABCD-2345')
+  assert.match(m.els.confirm.textContent, /主機是新版時，核准後會一併登記為你本人的設備/)
+  assert.equal(m.els.approve.textContent, '核准')
+  assert.equal(m.els['replace-warn'].hidden, true)
+  await m.els.form.handlers.submit({ preventDefault() {} })
+  const sent = m.calls.filter(c => c.url?.includes('device_code_approve'))
+  assert.deepEqual(sent[0].body, { user_code: 'ABCD-2345', name: '我的主機' })
+  m.restore()
+})
+
+test('手打時預覽還沒回來就按確認：先顯示說明，不直接核准', async () => {
+  const m = mount({ search: RETURN, peekBodies: [BIND_PEEK, BIND_PEEK] })
+  m.store['asn-link-stash'] = stashFor('', false)
+  await import(`../../site/public/link/link.mjs?run=${++seq}`)
+  await settle()
+  m.els.code.value = 'abcd2345'
+  m.els.code.handlers.input()
+  m.els.code.handlers.change()
+  await m.els.form.handlers.submit({ preventDefault() {} })
+  assert.equal(m.calls.filter(c => c.url?.includes('device_code_approve')).length, 0)
+  assert.match(m.els.msg.textContent, /看清楚上面的說明/)
+  assert.match(m.els.request.textContent, /書房小主機/)
+  m.restore()
+})
+
+test('登入往返暫存會記住短碼是不是自己輸入的：網址帶來的不算，輸入過才算', async () => {
+  const m = mount({ search: '?code=abcd-2345', peekBodies: [] })
+  await import(`../../site/public/link/link.mjs?run=${++seq}`)
+  await settle()
+  assert.equal(m.els.code.value, 'ABCD-2345')
+  await m.btn.handlers.click()
+  assert.equal(JSON.parse(m.store['asn-link-stash']).t, false)
+  m.els.code.handlers.input()
+  await m.btn.handlers.click()
+  assert.equal(JSON.parse(m.store['asn-link-stash']).t, true)
+  m.restore()
+})
+
+const gate = () => { let open; const promise = new Promise(r => { open = r }); return { promise, open } }
+const approvals = m => m.calls.filter(c => c.url?.includes('device_code_approve'))
+const peekCalls = m => m.calls.filter(c => c.url?.includes('device_code_peek'))
+const submit = m => m.els.form.handlers.submit({ preventDefault() {} })
+const typeCode = (m, v) => { m.els.code.value = v; m.els.code.handlers.input(); m.els.code.handlers.change() }
+const loggedIn = async m => {
+  m.store['asn-link-stash'] = stashFor('', false)
+  await import(`../../site/public/link/link.mjs?run=${++seq}`)
+  await settle()
+}
+
+test('預覽還沒回來時連按兩次確認：核准請求只送一次，兩次都不會漏鎖', async () => {
+  const g = gate()
+  const m = mount({ search: RETURN, peekBodies: [HOST_PEEK], gates: [g] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  const first = submit(m)
+  await settle()
+  assert.equal(m.els.approve.disabled, true, '預覽等待中按鈕已變灰')
+  const second = submit(m)
+  g.open()
+  await Promise.all([first, second])
+  assert.equal(approvals(m).length, 1)
+  assert.equal(m.els.approve.disabled, false)
+  m.restore()
+})
+
+test('預覽回來是綁定類型而要求再按一次：解鎖，再按一次才送出', async () => {
+  const g = gate()
+  const m = mount({ search: RETURN, peekBodies: [BIND_PEEK], gates: [g] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  const first = submit(m)
+  g.open()
+  await first
+  assert.equal(approvals(m).length, 0)
+  assert.equal(m.els.approve.disabled, false)
+  assert.equal(m.btn.disabled, false)
+  await submit(m)
+  assert.equal(approvals(m).length, 1)
+  m.restore()
+})
+
+test('預覽失敗與欄位不合格的提早結束也會解鎖：之後還能再送', async () => {
+  const m = mount({ search: RETURN, peekBodies: [{ _status: 400, error: 'invalid_code' }], approveStatus: 404 })
+  await loggedIn(m)
+  await submit(m)
+  assert.equal(approvals(m).length, 0)
+  assert.equal(m.els.approve.disabled, false)
+  typeCode(m, 'abcd2345')
+  await settle()
+  await submit(m)
+  assert.equal(approvals(m).length, 1)
+  assert.equal(m.els.approve.disabled, false)
+  await submit(m)
+  assert.equal(approvals(m).length, 2)
+  m.restore()
+})
+
+test('較早的預覽晚回來：丟掉，不覆蓋較新那組碼的結果', async () => {
+  const older = gate(), newer = gate()
+  const m = mount({ search: RETURN, peekBodies: [{ kind: 'cloud', name: '舊的', age_s: 1 }, { kind: 'cloud', name: '新的', age_s: 1 }], gates: [older, newer] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  typeCode(m, 'wxyz6789')
+  newer.open()
+  await settle()
+  assert.match(m.els.request.textContent, /新的/)
+  older.open()
+  await settle()
+  assert.match(m.els.request.textContent, /新的/)
+  assert.doesNotMatch(m.els.request.textContent, /舊的/)
+  assert.equal(m.els.name.value, '新的')
+  m.restore()
+})
+
+test('預覽之後欄位改了碼：按確認不用舊預覽送出，重新預覽並提示', async () => {
+  const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, HOST_PEEK] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  m.els.code.value = 'wxyz6789'
+  await submit(m)
+  assert.equal(approvals(m).length, 0)
+  assert.equal(peekCalls(m).length, 2)
+  assert.match(m.els.msg.textContent, /剛剛改過，已經重新確認/)
+  assert.equal(m.els.approve.disabled, false)
+  await submit(m)
+  assert.deepEqual(approvals(m).map(c => c.body.user_code), ['WXYZ-6789'])
+  m.restore()
+})
+
+test('改碼後重新預覽失敗：畫面顯示失敗的真正原因，不是「已經重新確認」', async () => {
+  const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, { _status: 400, error: 'invalid_code' }] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  m.els.code.value = 'wxyz6789'
+  await submit(m)
+  assert.equal(approvals(m).length, 0)
+  assert.match(m.els.msg.textContent, /設備碼不對、已經用過/)
+  assert.doesNotMatch(m.els.msg.textContent, /已經重新確認/)
+  assert.equal(m.els.approve.disabled, false)
+  m.restore()
+})
+
+test('改碼後重新預覽失敗且沒有原因可說：也要告訴使用者沒能重新確認', async () => {
+  const m = mount({ search: RETURN, peekBodies: [HOST_PEEK] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  m.els.code.value = 'wxyz-'
+  await submit(m)
+  assert.equal(approvals(m).length, 0)
+  assert.match(m.els.msg.textContent, /沒能重新確認/)
+  m.restore()
+})
+
+test('按下核准後、預覽還沒回來前改了碼：不用新碼送出，重新預覽並提示', async () => {
+  const g = gate()
+  const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, HOST_PEEK, HOST_PEEK], gates: [g] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  const pending = submit(m)
+  await settle()
+  typeCode(m, 'wxyz6789')
+  await settle()
+  g.open()
+  await pending
+  assert.equal(approvals(m).length, 0)
+  assert.match(m.els.msg.textContent, /剛剛改過，已經重新確認/)
+  assert.equal(m.els.approve.disabled, false)
+  await submit(m)
+  assert.deepEqual(approvals(m).map(c => c.body.user_code), ['WXYZ-6789'])
+  m.restore()
+})
+
+test('核准前欄位已改成另一組碼（先失焦觸發改動再按核准）：不送出，重新預覽並提示', async () => {
+  const g = gate()
+  const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, HOST_PEEK, HOST_PEEK], gates: [undefined, g] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  assert.match(m.els.request.textContent, /加入|主機|設備/)
+  m.els.code.value = 'wxyz6789'
+  m.els.code.handlers.change()
+  const pending = submit(m)
+  await settle()
+  g.open()
+  await pending
+  assert.equal(approvals(m).length, 0)
+  assert.equal(peekCalls(m).length, 3)
+  assert.match(m.els.msg.textContent, /剛剛改過，已經重新確認/)
+  assert.equal(m.els.approve.disabled, false)
+  await submit(m)
+  assert.deepEqual(approvals(m).map(c => c.body.user_code), ['WXYZ-6789'])
+  m.restore()
+})
+
+test('核准請求還沒回來時改了碼又離開欄位：完成畫面仍依送出時的類型', async () => {
+  const g = gate()
+  const m = mount({ search: RETURN, peekBodies: [BIND_PEEK, HOST_PEEK], approveGate: g })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  const pending = submit(m)
+  await settle()
+  assert.equal(approvals(m).length, 1)
+  typeCode(m, 'wxyz6789')
+  await settle()
+  g.open()
+  await pending
+  assert.match(m.els.done.textContent, /是你本人的設備/)
+  assert.doesNotMatch(m.els.done.textContent, /已核准/)
+  m.restore()
+})
+
+test('預覽沒有可辨識的類型：提示白話、不顯示核准鈕、也送不出去', async () => {
+  const m = mount({ search: RETURN, peekBodies: [{ name: null, age_s: 5 }] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  assert.match(m.els.msg.textContent, /這組碼無法辨認，請重新取得/)
+  assert.equal(m.els.approve.hidden, true)
+  assert.equal(m.els.confirm.hidden, true)
+  await submit(m)
+  assert.equal(approvals(m).length, 0)
+  assert.match(m.els.msg.textContent, /無法辨認/)
+  m.restore()
+})
+
+test('判定為綁定類型後，網址列不再留著短碼', async () => {
+  const m = mount({ search: RETURN, peekBodies: [BIND_PEEK] })
+  m.store['asn-link-stash'] = stashFor('ABCD-2345', true)
+  await import(`../../site/public/link/link.mjs?run=${++seq}`)
+  await settle()
+  assert.ok(m.urls.some(u => /code=/.test(u)), '登入往返先把碼寫回網址')
+  assert.equal(m.urls.at(-1), '/link/')
+  m.restore()
+})
