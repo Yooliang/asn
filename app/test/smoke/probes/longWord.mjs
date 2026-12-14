@@ -39,6 +39,7 @@ export const longWordProbeSource = () => `(async () => { try {
   if (wake && getComputedStyle(wake).overflowX !== 'auto') return { ok: false, why: '叫醒順序列不是自己左右捲：' + getComputedStyle(wake).overflowX };
   const row = wake && wake.closest('.m-act');
   if (row && typeof Touch === 'function') {
+    row.style.pointerEvents = 'auto';
     const rr = row.getBoundingClientRect();
     const sx = Math.round(innerWidth * 0.8);
     const swipe = async (x0, y) => {
