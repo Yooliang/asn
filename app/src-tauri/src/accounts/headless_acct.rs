@@ -64,7 +64,7 @@ pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::Pa
     let (gate_dir, log3) = (data_dir.clone(), log.clone());
     let incoming = crate::acct_remote::run_incoming_gated(relay.clone(), data_dir, crate::acct_remote::ASK_NO_SCREEN, move |l| log2.line(&l), || {}, gate_of(gate_dir, move |l| log3.line(&l)));
     let quota_log = log.clone();
-    let quota = crate::claude_quota::run_loop(crate::claude_accounts::claude_home(), move |l| quota_log.line(&l));
+    let quota = crate::claude_quota::run_loop(crate::claude_accounts::claude_home(), crate::claude_dirs::env_value(), move |l| quota_log.line(&l));
     let auto_log = log.clone();
     let auto = claude_accounts::auto_loop_with(data_dir_auto, claude_accounts::AUTO_FIRST, claude_accounts::auto_every(), claude_accounts::claude_home, |_| {}, move |l| auto_log.line(&l));
     tokio::join!(report_loop(relay, log), incoming, quota, auto);
@@ -122,8 +122,9 @@ async fn report_loop(relay: Arc<Relay>, log: Arc<BridgeLog>) {
                 *last.lock().unwrap_or_else(|e| e.into_inner()) = now;
             }
             let (quotas, quota_fail) = tokio::task::spawn_blocking(|| {
-                let (home, now) = (claude_accounts::claude_home(), crate::heartbeat::now_ms() as i64);
-                (crate::claude_quota::report_windows(&home, now), crate::claude_quota::report_fail(&home, now))
+                let (home, cfg_env) = live_login_paths();
+                let now = crate::heartbeat::now_ms() as i64;
+                (crate::claude_quota::report_windows(&home, cfg_env.clone(), now), crate::claude_quota::report_fail(&home, cfg_env, now))
             })
             .await
             .unwrap_or_default();

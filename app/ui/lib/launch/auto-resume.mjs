@@ -1,3 +1,4 @@
+import { NAME_RULE_ERR } from '../mobile/mobile-launch.mjs'
 // 電腦重開後自動接回夥伴（#767）：後端的結果 → 要跳的提示。每個階段只跳一次；接不回來的一定列出名字與原因。
 export const AUTO_RESUME_POLL_MS = 15_000
 const MAX_LISTED = 10
@@ -34,7 +35,10 @@ export function autoResumeNotice(s) {
       // 接回了、但開在系統終端而不是共用的終端服務裡：講明是哪幾位，不能悄悄退回（#1867）
       const native = Array.isArray(s.native) ? s.native.filter(n => typeof n === 'string' && n) : []
       const sys = native.length ? `其中 ${native.length} 位開在系統終端，不在共用的終端服務裡：${native.slice(0, MAX_LISTED).map(n => `「${n}」`).join('、')}。要放回終端服務，請關掉那個視窗再按「喚醒」。` : ''
-      return { key: `done:${s.cause ?? ''}:${resumed}:${failed.length}:${native.length}`, title, body: [cause, lead, sys, rest].filter(Boolean).join('\n') }
+      const reset = Array.isArray(s.reset) ? s.reset.filter(n => typeof n === 'string' && n) : []
+      const resetMore = reset.length > MAX_LISTED ? `，還有 ${reset.length - MAX_LISTED} 位` : ''
+      const renamed = reset.length ? `其中 ${reset.length} 位的名字原本不合 ASN 的命名規則，接回時已改回「${reset.slice(0, MAX_LISTED).join('」、「')}」${resetMore}。要換名字，請到那個視窗改名：${NAME_RULE_ERR}。` : ''
+      return { key: `done:${s.cause ?? ''}:${resumed}:${failed.length}:${native.length}:${reset.length}`, title, body: [cause, lead, sys, renamed, rest].filter(Boolean).join('\n') }
     }
     default: return null
   }

@@ -17,7 +17,7 @@ import { launchModelView, pickedModel, remoteLaunchModelChoice } from '../../lib
 import { defaultPartnerName } from '../../lib/partner/partner.mjs'
 import { noticeGoRows } from '../../lib/notice/notice.mjs'
 import { chatStateIn } from '../../lib/notice/ask-box.mjs'
-import { claudeLoginLostEither, claudeQuotaOutFromRoster } from '../../lib/account/account-roster.mjs'
+import { claudeLoginLostEither, claudeQuotaOutFromRoster, rosterAccountCount } from '../../lib/account/account-roster.mjs'
 import { createReplaceFlow, newReplaceState, syncAfterReplace } from '../../lib/device/device-replace.mjs'
 import {
   authApi, cloudApi, deviceReplaceApi, makeFpShowApi, openLink
@@ -213,7 +213,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     // 登入失效、夥伴要重新登入、額度：開「設備與帳號」那台電腦的細部頁（「重新登入」在那裡）；那台不在清單裡就停在設備列表
     // 前往對話（#3083）：進那位的對話（畫面上還有沒抄下來的金鑰時照舊先問）
     const goNotice = go => { if (go?.page === 'devices') openSetting('devices'); else if (go?.page === 'acct') void openAcct({ tab: 'devices', node: go.node }); else if (go?.page === 'chat') askBeforeLeave(null, () => openChat(go.friendId)) }
-    const settingRows = computed(() => mobileSettingRows({ skin: prefs.skin, name: myName.value, hasUpload: selfHasUpload.value, vibrateNudge: prefs.vibrateNudge, vibrateMsg: prefs.vibrateMsg, playView: playView.value, version: info.version, devices: acctDevs.value, accountCount: (acctMy.value?.vendors ?? []).reduce((n, v) => n + v.accounts.length, 0) }))
+    const settingRows = computed(() => mobileSettingRows({ skin: prefs.skin, name: myName.value, hasUpload: selfHasUpload.value, vibrateNudge: prefs.vibrateNudge, vibrateMsg: prefs.vibrateMsg, playView: playView.value, version: info.version, devices: acctDevs.value, accountCount: rosterAccountCount(acctMy.value) }))
     const settingCat = computed(() => (fourthPage.value?.kind === 'setting' ? fourthPage.value.cat : ''))
     const settingTitle = computed(() => mobileSettingTitle(settingCat.value))
     // 進階設定（#2923）：清單 → 某一家是多一層（跟指引單篇一樣），系統返回鍵回清單
@@ -290,7 +290,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     // 官網、隱私權政策開瀏覽器（openAboutLink）；版本紀錄＝「更新」頁（openSetting('update')）、使用指引＝指引頁（openGuides），都在 App 內；事件在 m.html 的 asn-about-panel 上接
     const openGuides = () => askBeforeLeave(guidePage(), () => fourthNav.openPage(guidePage()))
     const leaveSt = reactive({ ask: null })
-    const leave = createLeaveAsk({ nav, st: leaveSt, go, back: () => history.back(), needs: next => !!cloudSt.created || needsLeaveAsk(fourthSt.fourth, next, { draft: lchDraft.value }) })
+    const leave = createLeaveAsk({ nav, st: leaveSt, go, back: () => fourthNav.backOnce(), needs: next => !!cloudSt.created || needsLeaveAsk(fourthSt.fourth, next, { draft: lchDraft.value }) })
     const askBeforeLeave = (next, run) => { leave.ask(next, () => { cloud.confirmLeave(); run() }) }   // 本人按了離開：丟掉金鑰不再另外提示
     const answerLeave = ok => leave.answer(ok)
     const leaveAsk = computed(() => leaveSt.ask)
@@ -299,7 +299,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     setKeyBackGuard(() => {
       if (!cloudSt.created || nav.sheet || fourthNav.busy()) return false
       history.pushState(fourthNav.state(), '')
-      leave.ask(null, () => { cloud.confirmLeave(); void cloud.leave(); history.back() })
+      leave.ask(null, () => { cloud.confirmLeave(); void cloud.leave(); fourthNav.backOnce() })
       return true
     })
     watch(() => nav.sheet, s => leave.onSheet(s))

@@ -40,7 +40,7 @@ impl PortShell for HeadlessShell {
     fn set_watching(&self, on: bool, id: &str, (who, window, _stop, typing, _partner): Watch) {
         let what = if typing { "看畫面並打字" } else { "看畫面" };
         self.log.line(&if on {
-            format!("view {id}: 「{who}」開始在「{window}」{what}；要馬上停止，執行 asn-bridge remote off（只停打字：asn-bridge remote input off）")
+            format!("view {id}: 「{who}」開始在「{window}」{what}；要馬上停止，執行 asn-bridge remote off")
         } else {
             format!("view {id}: 「{who}」在「{window}」的{what}結束了")
         });

@@ -22,7 +22,7 @@ import {
   backgroundRestoreNoticeText, collectLaunchFailures, collectLaunchModelUsed, findBackgroundTimeouts,
   launchFailedNoticeText, shouldRestoreForeground
 } from '../../lib/partner/partner-launch-notify.mjs'
-import { canOfferModelSwitch, confirmText, copyManualCommand, createModelSwitcher, submitSwitch } from '../../lib/launch/model-switch.mjs'
+import { canOfferModelSwitch, confirmText, copyManualCommand, createModelSwitcher, modelRecord, submitSwitch } from '../../lib/launch/model-switch.mjs'
 import {
   WINDOW_LABEL, barSlots, consoleBlock, groupMenuItems, modelViaPartnerOp, partnerMenuItems
 } from '../../lib/chat/actionbar.mjs'
@@ -158,7 +158,7 @@ export const buddyModelItem = computed(() => ({ key: 'model', label: '切換模�
 export const buddyWhyOf = key => buddyMenuView.value.rows.find(r => r.key === key)?.why ?? ''
 export const buddyModelLabel = computed(() => '切換模型 ▸')   // 文字固定，不隨狀態改字；不能用的原因寫在下面一行
 export const buddyModelWhy = computed(() => buddySlots.value?.model.reason ?? '')
-export const modelDlg = reactive({ open: false, name: '', target: null, current: '', busy: false, error: '', manual: '', done: '', copied: false, st: null })
+export const modelDlg = reactive({ open: false, name: '', friendId: '', target: null, current: '', busy: false, error: '', manual: '', done: '', copied: false, st: null })
 export const modelDlgText = computed(() => confirmText(modelDlg.name, modelDlg.current, modelDlg.target?.label ?? '', { ownWindow: Boolean(modelDlg.st?.raw?.ownWindow) }))
 export function closeModelDlg() { closeUnlessBusy(modelDlg) }
 const buddyConsoleState = () => buddyConsole.state
@@ -166,11 +166,11 @@ export function closeBuddyMenu() { clearTimeout(buddySubTimer); buddyMenu.value 
 async function loadBuddyModel(c) {
   buddyModel.state = 'checking'
   const st = await modelSwitcher.query(c.partnerId)
-  if (buddyMenuFriend.value !== c) return   // 使用者已經關掉或換開別人的選單
+  if (buddyMenuFriend.value?.id !== c.id) return
   Object.assign(buddyModel, { state: st.state, reason: st.reason, current: st.current, items: st.items, st })
 }
 export function openModelConfirm({ friend, item, st }) {
-  Object.assign(modelDlg, { open: true, name: friend.agent || friend.nick, target: item, current: st.current, busy: false, error: '', manual: '', done: '', copied: false, st })
+  Object.assign(modelDlg, { open: true, name: friend.agent || friend.nick, friendId: friend.id, target: item, current: st.current, busy: false, error: '', manual: '', done: '', copied: false, st })
 }
 export function pickBuddyModel(item) {
   const c = buddyMenuFriend.value
@@ -179,7 +179,10 @@ export function pickBuddyModel(item) {
   closeBuddyMenu()
 }
 export async function submitModelDlg() {
-  await submitSwitch(modelDlg, () => modelSwitcher.run(modelDlg.st, modelDlg.target.id))
+  const { friendId, name, st } = modelDlg, targetId = modelDlg.target.id
+  await submitSwitch(modelDlg, () => modelSwitcher.run(st, targetId), r => {
+    if (friendId && !isRoomChat(friendId)) core.addBarRecord(friendId, modelRecord(name, r).text, undefined, 'event')
+  })
 }
 export const copyModelManual = () => copyManualCommand(modelDlg)
 export const buddyMenuTitle = computed(() => plain(buddyMenuFriend.value?.nick ?? ''))   // 右鍵選單最上面：對話名稱
@@ -229,7 +232,7 @@ export async function openBuddyMenu(c, e) {
   buddyConsole.state = 'checking'
   buddyConsole.reason = ''
   const q = await withTimeout(partnerConsoleApi?.partnerConsoleQuery(consoleReq(c, eng)), CONSOLE_QUERY_TIMEOUT_MS)
-  if (buddyMenuFriend.value !== c) return   // 使用者已經關掉或換開別人的選單
+  if (buddyMenuFriend.value?.id !== c.id) return
   if (q?.can_toggle ?? q?.canToggle) {
     buddyConsole.state = 'toggle'
     buddyConsole.visible = Boolean(q.visible)

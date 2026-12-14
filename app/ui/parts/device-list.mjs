@@ -26,7 +26,7 @@ export const AsnDeviceRow = {
     blocked: { type: Boolean, default: false },                                // 這台被擋下了
     blockedText: { type: String, default: '' },                                // 「已擋下」的字
   },
-  emits: ['open', 'drag-start', 'drag-over', 'drag-drop', 'drag-end', 'grip-down', 'grip-move', 'grip-up', 'grip-key'],
+  emits: ['open', 'drag-start', 'drag-over', 'drag-drop', 'drag-end', 'grip-down', 'grip-move', 'grip-up', 'grip-cancel', 'grip-key'],
   setup(props) {
     const { computed } = globalThis.Vue
     const stack = useStack(props)
@@ -40,7 +40,7 @@ export const AsnDeviceRow = {
       <asn-button fixed :aria-label="DEVICE_TEXT.detailLabel(d.label)" @click.stop="$emit('open', d.key)">{{ DEVICE_TEXT.detail }}</asn-button>
     </li>
     <li v-else :data-dev="d.key" class="m-dv-row" :class="cls">
-      <button type="button" class="m-dv-grip" v-if="!d.self" :aria-label="DEVICE_TEXT.gripLabel(d.label)" @pointerdown="$emit('grip-down', d.key, $event)" @pointermove="$emit('grip-move', $event)" @pointerup="$emit('grip-up', $event)" @pointercancel="$emit('grip-up', $event)" @keydown="$emit('grip-key', d.key, $event)"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 6h.01M16 6h.01M8 12h.01M16 12h.01M8 18h.01M16 18h.01" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg></button>
+      <button type="button" class="m-dv-grip" v-if="!d.self" :aria-label="DEVICE_TEXT.gripLabel(d.label)" @pointerdown="$emit('grip-down', d.key, $event)" @pointermove="$emit('grip-move', $event)" @pointerup="$emit('grip-up', $event)" @pointercancel="$emit('grip-cancel', $event)" @keydown="$emit('grip-key', d.key, $event)"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 6h.01M16 6h.01M8 12h.01M16 12h.01M8 18h.01M16 18h.01" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg></button>
       <span class="m-dv-grip-gap" v-else aria-hidden="true"></span>
       <span class="m-dv-rowinfo">
         <span class="m-dv-dot" :class="d.online ? 'on' : 'off'" aria-hidden="true"></span>
@@ -69,7 +69,7 @@ export const AsnDeviceList = {
     forgetBusy: { type: Boolean, default: false },                             // 「忘記」處理中（殼的 known.busy）
     forgetNote: { type: String, default: null },                               // 手機版面：有「忘記」那種列時，摺疊區底下的說明（電腦版面沒有這一句）
   },
-  emits: ['open', 'drag-start', 'drag-over', 'drag-drop', 'drag-end', 'grip-down', 'grip-move', 'grip-up', 'grip-key', 'restore', 'forget'],
+  emits: ['open', 'drag-start', 'drag-over', 'drag-drop', 'drag-end', 'grip-down', 'grip-move', 'grip-up', 'grip-cancel', 'grip-key', 'restore', 'forget'],
   setup(props) {
     return { stack: useStack(props), DEVICE_TEXT }
   },
@@ -94,7 +94,7 @@ export const AsnDeviceList = {
       <p class="m-note" v-if="!devs.length">{{ DEVICE_TEXT.empty }}</p>
       <ul class="m-dv-list" aria-label="設備" v-else>
         <asn-device-row v-for="d in devs" :key="d.key" layout="stack" :d="d" :drag="drag" :line="rowLine(d)" :fp="fpOf(d)" :blocked="blockedOf(d)" :blocked-text="blockedText"
-          @open="k => $emit('open', k)" @grip-down="(k, e) => $emit('grip-down', k, e)" @grip-move="e => $emit('grip-move', e)" @grip-up="e => $emit('grip-up', e)" @grip-key="(k, e) => $emit('grip-key', k, e)"></asn-device-row>
+          @open="k => $emit('open', k)" @grip-down="(k, e) => $emit('grip-down', k, e)" @grip-move="e => $emit('grip-move', e)" @grip-up="e => $emit('grip-up', e)" @grip-cancel="e => $emit('grip-cancel', e)" @grip-key="(k, e) => $emit('grip-key', k, e)"></asn-device-row>
       </ul>
       <details class="m-dv-removed" v-if="removed.count">
         <summary>{{ DEVICE_TEXT.removedTitle(removed.count) }}</summary>

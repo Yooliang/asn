@@ -15,6 +15,7 @@ const BRIEF = new Map([
   [CLOSED_REASONS.noCwd, '那台白名單是空的'],
   [CLOSED_REASONS.headlessNoConsent, '那台沒開遠端管理'],
   [CLOSED_REASONS.headlessNoCwd, '那台白名單是空的'],
+  [CLOSED_REASONS.inboxMode, '那台是收件匣模式，不能管理'],
   [REASON.deviceOffline, '電腦不在線，叫不醒'],
   [REASON.cloud, '雲端代理，沒有視窗可管'],
   [REASON.otherEngine, '這個引擎暫不開放管理'],

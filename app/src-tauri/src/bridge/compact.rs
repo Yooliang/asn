@@ -15,7 +15,7 @@
 //! - 讀不到用量的視窗（沒有狀態檔、舊版外掛沒有讀取時間、沒有用量欄位）：退回壓縮完才叫——已壓縮次數 ≥ N 時，每一輪叫一次。
 //!   讀到過的視窗偶爾一兩次讀不到（檔案寫到一半、剛好過期）不算：連續讀不到滿 10 分鐘才退回，那段時間這一輪先不叫，見 `gauge.rs`。
 //! - 壓縮剛發生後，狀態檔的用量可能還是壓縮前的舊值：外掛記的讀取時間（`ctxAt`）必須比最近一筆壓縮標記晚才算數，讀數太舊就這一輪先不叫。
-//! - 叫了之後：設定勾選、且 5 小時與每週額度都剩 20% 以上才自動交接；額度不夠、讀不到（一律當不確定）、設定沒勾，都只提醒。
+//! - 叫了之後：設定勾選、且 5 小時與每週額度用到設定的百分比（預設 98%）以前才自動交接；額度不夠、讀不到（一律當不確定）、設定沒勾，都只提醒。
 //!   提醒不消耗該輪的「叫一次」，額度恢復後同一輪還能叫；提醒只出現在工作管理員那一欄與通知信（每一輪最多一封，寄過的輪數也存硬碟：
 //!   重開 ASN、視窗暫時不在名單上，同一輪都不會再寄第二封）。
 //!   提醒跟著條件走：條件不成立了（用量掉下來、進了下一輪）、或原因變了（設定改了），畫面上的提醒就跟著換掉或清掉，不會一直停著。
@@ -43,8 +43,16 @@ pub const N_DEFAULT: u32 = 3;
 /// 上下文用量到這個百分比（含）就叫夥伴交接。和畫面上紅色橫幅的門檻同一個數字（app/ui/lib/account/context-usage.mjs 的 CONTEXT_WARN_PCT），
 /// 守門測試會讀那個檔對照，兩邊不一致就紅
 pub const CONTEXT_CALL_PCT: u8 = 80;
-/// 5 小時與每週額度都要剩這麼多（%）以上才自動交接
-pub const QUOTA_MIN_PCT: f64 = 20.0;
+pub const QUOTA_USED_MIN: u32 = 50;
+pub const QUOTA_USED_MAX: u32 = 99;
+pub const QUOTA_USED_DEFAULT: u32 = 98;
+
+pub fn clamp_quota_used(v: Option<i64>) -> u32 {
+    match v {
+        Some(v) => v.clamp(QUOTA_USED_MIN as i64, QUOTA_USED_MAX as i64) as u32,
+        None => QUOTA_USED_DEFAULT,
+    }
+}
 /// 額度讀數超過這麼久沒更新就當讀不到（毫秒）
 pub const QUOTA_STALE_MS: i64 = 30 * 60_000;
 /// 額度資料沒有 5 小時窗、只看每週時，log 記的原因代碼（#2409 第 2 步）
@@ -243,7 +251,7 @@ pub fn quota_with_reason(v: &Value, custom: Option<&str>, view_why: Option<&str>
 #[derive(Clone, Debug, PartialEq)]
 pub enum Why {
     /// 額度不夠：哪一個窗（"5 小時"／"每週"）剩幾 %
-    Quota { which: &'static str, pct: u32 },
+    Quota { which: &'static str, pct: u32, limit: u32 },
     Unknown,
     /// 設定沒勾
     Off,
@@ -358,6 +366,7 @@ pub struct Input<'a> {
     pub wins: &'a [Win],
     pub enabled: bool,
     pub n: u32,
+    pub quota_used_pct: u32,
     pub quota: &'a Quota,
     /// 本人在工作管理員按了「交接」的視窗的對話編號（`Win::sid`）：同名的兩個視窗只交接按的那一個
     pub manual: &'a [String],
@@ -370,25 +379,26 @@ fn pct(v: f64) -> u32 {
 }
 
 /// 叫夥伴交接的時候，要自動交接還是只提醒（純判斷；額度不是 Known 一律不自動）
-pub fn judge(enabled: bool, quota: &Quota) -> Result<Option<u32>, Why> {
+pub fn judge(enabled: bool, quota: &Quota, quota_used_pct: u32) -> Result<Option<u32>, Why> {
     if !enabled {
         return Err(Why::Off);
     }
+    let limit = clamp_quota_used(Some(i64::from(quota_used_pct)));
+    let min_left = f64::from(100 - limit);
     match quota {
         Quota::Unknown => Err(Why::Unknown),
-        // 沒有 5 小時窗：每週的門檻跟原本一樣（剩 20% 以上才自動交接）
         Quota::WeeklyOnly { week } => {
-            if *week < QUOTA_MIN_PCT {
-                Err(Why::Quota { which: "每週", pct: pct(*week) })
+            if *week < min_left {
+                Err(Why::Quota { which: "每週", pct: pct(*week), limit })
             } else {
                 Ok(None)
             }
         }
         Quota::Known { five, week } => {
-            if *five < QUOTA_MIN_PCT {
-                Err(Why::Quota { which: "5 小時", pct: pct(*five) })
-            } else if *week < QUOTA_MIN_PCT {
-                Err(Why::Quota { which: "每週", pct: pct(*week) })
+            if *five < min_left {
+                Err(Why::Quota { which: "5 小時", pct: pct(*five), limit })
+            } else if *week < min_left {
+                Err(Why::Quota { which: "每週", pct: pct(*week), limit })
             } else {
                 Ok(Some(pct(*five)))
             }
@@ -480,7 +490,7 @@ impl Tracker {
             }
             // 這個視窗可能用自訂設定資料夾：額度不能代表它，當讀不到
             let q = if w.custom_config { &Quota::Unknown } else { i.quota };
-            let verdict = judge(i.enabled, q);
+            let verdict = judge(i.enabled, q, i.quota_used_pct);
             if verdict.is_ok() {
                 self.held.remove(&w.sid);
             }
@@ -699,7 +709,7 @@ pub fn row_json(sid: &str) -> Value {
 pub fn mail_fields(k: &MailKind) -> (&'static str, Option<&'static str>, Option<u32>) {
     match k {
         MailKind::Auto { pct5 } => ("auto", None, *pct5),
-        MailKind::Remind(Why::Quota { which, pct }) => ("remind_quota", Some(which), Some(*pct)),
+        MailKind::Remind(Why::Quota { which, pct, .. }) => ("remind_quota", Some(which), Some(*pct)),
         MailKind::Remind(Why::Unknown) => ("remind_unknown", None, None),
         MailKind::Remind(Why::Off) => ("remind_off", None, None),
         // 舊橋寄的種類：新橋失敗改寄下面那一種（每一輪叫了沒成功寄一封），後台仍認得它
@@ -712,7 +722,7 @@ pub fn mail_fields(k: &MailKind) -> (&'static str, Option<&'static str>, Option<
 /// 這一刻的額度：設備頁那份「目前登入帳號」的讀數（讀不到、過期、自訂設定資料夾都是 Unknown）
 pub fn quota_now(now_ms: i64) -> (Quota, Option<String>) {
     let home = crate::claude_accounts::claude_home();
-    let (view, why) = crate::claude_quota::state_view_why(&home);
+    let (view, why) = crate::claude_quota::state_view_why(&home, crate::claude_dirs::env_value());
     quota_with_reason(&view, custom_config_dir().then_some("custom_config_dir:asn_env"), why, now_ms)
 }
 

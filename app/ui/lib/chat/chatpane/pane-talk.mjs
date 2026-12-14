@@ -134,17 +134,31 @@ export function usePaneTalk({
     const MIC_TIP = { starting: '準備麥克風…按一下取消', recording: '聆聽中…停頓一下就出字，按一下結束（Esc 取消）', recognizing: '辨識中…按一下取消' }
     const micTip = computed(() => MIC_TIP[props.voice?.state.mic.phase] || '語音輸入（按一下開始說話）')
     // ---- 通話（#99）：每個面板自己一個通話；回信到達（log 變多）時交給通話念出來。換夥伴、切走分頁、關掉面板都自動掛斷 ----
-    const call = props.callApi?.newCall ? props.callApi.newCall({ hints: () => buildNameHints(props.friend, props.hintNames) }) : props.voice?.newCall ? props.voice.newCall({ send: (t, o) => emit('send', t, o), hints: () => buildNameHints(props.friend, props.hintNames) }) : null
+    const call = props.callApi?.newCall ? props.callApi.newCall({ hints: () => buildNameHints(props.friend, props.hintNames), friendId: () => props.friend?.id }) : props.voice?.newCall ? props.voice.newCall({ send: (t, o) => emit('send', t, o), hints: () => buildNameHints(props.friend, props.hintNames) }) : null
     const showCallBtn = computed(() => !!props.callApi && !!call && !isNotice.value && canCallPartner(props.friend))   // 手機：工具列的「通話」鈕，只有 AI 夥伴才有
     const callActive = computed(() => !!call && call.state.active)
     const startCall = () => { if (call && !call.state.active) void call.start(props.log) }
     const hangUp = () => { if (call) void call.end() }
+    let releaseCall = null, phoneCallShown = false
+    const phoneCallChanged = on => {
+      if (!props.callApi) return
+      phoneCallShown = on
+      props.callApi.keepAwake?.(on)
+      releaseCall?.()
+      releaseCall = on ? props.callApi.holdBack?.(hangUp) ?? null : null
+      if (on) props.speakApi?.stop?.()
+    }
     if (call) {
-      watch(callActive, a => emit('call-state', a))   // 分開模式：對話視窗廣播給名單視窗，通話中不重複自動念
+      watch(callActive, a => { emit('call-state', a); phoneCallChanged(a) })   // 分開模式：對話視窗廣播給名單視窗，通話中不重複自動念
       watch([() => props.log, () => props.log.length], () => call.onLog(props.log))
       watch(() => props.friend?.id, () => { void call.end() })
-      watch(() => props.active, a => { if (!a) void call.end() })
-      onBeforeUnmount(() => { void call.end() })
+      watch(() => props.viewActive ?? props.active, a => { if (!a) void call.end() })
+      onBeforeUnmount(() => {
+        void call.end()
+        if (!phoneCallShown) return
+        emit('call-state', false)
+        phoneCallChanged(false)
+      })
     }
     // ---- 語音輸入（手機）：邊講邊放進輸入框，不自動送出；通話中不給按（外殼的事件接收者只有一個） ----
     let dictShown = null, releaseBack = null, dictKey = ''

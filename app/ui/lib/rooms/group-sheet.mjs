@@ -3,7 +3,7 @@
 import { INVITE_NOTE, INVITE_HELP, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, aiRowInfo } from './groups.mjs'
 import { AsnActions, AsnButton, AsnHelp } from '../core/ui-kit.mjs'
 
-const { computed } = Vue
+const { computed, ref, watch, nextTick } = Vue
 const TITLE = { create: '建立群組', invite: '邀請別人加入', join: '加入群組', manage: '成員與設定' }
 
 export const GroupSheet = {
@@ -15,7 +15,11 @@ export const GroupSheet = {
     const title = computed(() => (s.view === 'manage' && s.roomName ? `${s.roomName}：成員與設定` : TITLE[s.view] ?? ''))
     const fmtTime = t => (t ? new Date(t).toLocaleString('zh-TW', { hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '')
     const onSeed = ev => props.flow.setSeed(ev.target.value)
-    return { s, title, fmtTime, onSeed, aiRowInfo, INVITE_NOTE, INVITE_HELP, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX }
+    const addHead = ref(null)
+    watch(() => [s.view, s.focusAdd], ([view, focusAdd]) => {
+      if (view === 'manage' && focusAdd) nextTick(() => addHead.value?.scrollIntoView({ block: 'start' }))
+    })
+    return { s, title, fmtTime, onSeed, addHead, aiRowInfo, INVITE_NOTE, INVITE_HELP, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX }
   },
   template: `
 <div class="gs-back" v-if="s.view" @click.self="flow.close()" @keydown.esc="flow.close()">
@@ -97,7 +101,7 @@ export const GroupSheet = {
           </li>
           <li class="gs-empty" v-if="!s.members.some(x => x.kind === 'ai')">還沒有 AI 夥伴。</li>
         </ul>
-        <h3 class="gs-h" :class="{ 'gs-focus': s.focusAdd }">加我的另一個 AI</h3>
+        <h3 class="gs-h" ref="addHead" :class="{ 'gs-focus': s.focusAdd }">加我的另一個 AI</h3>
         <ul class="gs-members">
           <li v-for="a in s.addable" :key="a.key"><span class="gs-av ai" aria-hidden="true">{{ a.label.slice(0, 1) }}</span><span class="gs-name">{{ a.label }}</span><small class="gs-sub" v-if="aiRowInfo(a).device">{{ aiRowInfo(a).device }}</small><small class="gs-sub off" v-if="aiRowInfo(a).offline">{{ aiRowInfo(a).offlineText }}</small><button class="gs-btn small" type="button" :disabled="s.busy" @click="flow.addAi(a.key)">帶進來</button></li>
           <li class="gs-empty" v-if="!s.addable.length">你名下沒有其他夥伴可以帶進來。</li>

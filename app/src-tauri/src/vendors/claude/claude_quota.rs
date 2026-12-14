@@ -24,7 +24,8 @@ use crate::quota_readers::{Failure, Gate};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::path::Path;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
@@ -249,16 +250,30 @@ fn query_usage(net: &dyn Net, cred: &[u8], now_ms: i64, email: String) -> Result
     Ok((email, windows))
 }
 
+pub fn live_email(home: &Path, cfg_env: Option<OsString>) -> Option<String> {
+    match crate::claude_login::read_login(&crate::claude_login::live_json_path(home, cfg_env)) {
+        crate::claude_login::Login::In(email) => Some(email),
+        _ => None,
+    }
+}
+
+fn live_cred_path(home: &Path, cfg_env: Option<OsString>) -> PathBuf {
+    match crate::claude_login::live_config_dir(cfg_env) {
+        Some(dir) => claude_accounts::cred_path_in(&dir),
+        None => claude_accounts::cred_path(home),
+    }
+}
+
 /// 讀一輪：回 (新狀態, 失敗類別（成功與沒有登入是 None，給記 log 與退避用）)，或這一輪不查的原因。
 /// `busy`＝帳號正在切換（正式是 `claude_accounts::switch_busy`）。這個函式只打兩次查詢，不做任何寫入。
-pub fn read_round(home: &Path, now_ms: i64, net: &dyn Net, busy: &dyn Fn() -> bool) -> Result<(State, Option<HttpFail>), Skip> {
+pub fn read_round(home: &Path, cfg_env: Option<OsString>, now_ms: i64, net: &dyn Net, busy: &dyn Fn() -> bool) -> Result<(State, Option<HttpFail>), Skip> {
     // 目前登入的帳號：只認 `.claude.json` 的 oauthAccount email
-    let Some(email) = claude_accounts::current_email(home) else { return Ok((State::none(None), None)) };
+    let Some(email) = live_email(home, cfg_env.clone()) else { return Ok((State::none(None), None)) };
     if busy() {
         return Err(Skip::Switching);
     }
     // 憑證：沒有、讀不出來、沒有 access token、本地看已過期，都是「登入過期」，不連網
-    let cred = std::fs::read(claude_accounts::cred_path(home)).unwrap_or_default();
+    let cred = std::fs::read(live_cred_path(home, cfg_env.clone())).unwrap_or_default();
     let token = token_of(&cred);
     if token.is_none() || expires_at_ms(&cred).is_some_and(|e| e <= now_ms) {
         return Ok((State::failed(&email, Status::LoginExpired), Some(HttpFail::Unauthorized)));
@@ -273,8 +288,8 @@ pub fn read_round(home: &Path, now_ms: i64, net: &dyn Net, busy: &dyn Fn() -> bo
         Err(QueryFail::NoAccount | QueryFail::Unreadable) => return failed(Status::Unavailable, HttpFail::Other),
     };
     // 查的當中登入變了（切換，或 Claude 自己換新權杖也算變）：這輪不記，下一輪再查
-    let now_cred = std::fs::read(claude_accounts::cred_path(home)).unwrap_or_default();
-    if busy() || claude_accounts::current_email(home).as_deref() != Some(email.as_str()) || token_of(&now_cred) != token {
+    let now_cred = std::fs::read(live_cred_path(home, cfg_env.clone())).unwrap_or_default();
+    if busy() || live_email(home, cfg_env.clone()).as_deref() != Some(email.as_str()) || token_of(&now_cred) != token {
         return Err(Skip::Changed);
     }
     if windows.is_empty() {
@@ -406,15 +421,15 @@ pub fn kick() {
 }
 
 /// 畫面看的狀態：記著的那一筆要是屬於現在登入的帳號才算數，否則（剛換帳號、還沒查）回「還沒讀」
-pub fn state_view(home: &Path) -> Value {
-    state_view_why(home).0
+pub fn state_view(home: &Path, cfg_env: Option<OsString>) -> Value {
+    state_view_why(home, cfg_env).0
 }
 
 /// 同 `state_view`，另外回「這份讀數為什麼是空的」的代碼（#2409，只給 log 用）：
 /// 沒登入 `no_login`、記憶體那筆屬於別的帳號 `account_mismatch`、根本還沒讀過 `never_read`；讀數屬於現在帳號回 None。
 /// 代碼是固定文字，不含 email
-pub fn state_view_why(home: &Path) -> (Value, Option<&'static str>) {
-    let email = claude_accounts::current_email(home);
+pub fn state_view_why(home: &Path, cfg_env: Option<OsString>) -> (Value, Option<&'static str>) {
+    let email = live_email(home, cfg_env);
     let st = STATE.lock().unwrap_or_else(|e| e.into_inner()).clone();
     match st {
         Some(s) if email.is_some() && s.email == email => (s.view(), None),
@@ -429,8 +444,8 @@ pub fn state_view_why(home: &Path) -> (Value, Option<&'static str>) {
 /// 這台目前登入帳號最近一次的訂閱狀態（給拆項 E 帶進回報用；這一張還沒送到任何地方）。
 /// 記著的那一筆要屬於現在登入的帳號才算數；還沒讀過、換了帳號、沒登入都回 `Unknown`（不明，不是失效）。
 /// 回 (狀態, 方案類型, 訂閱狀態)，後兩項是回應原值
-pub fn claude_subscription(home: &Path) -> (Sub, Option<String>, Option<String>) {
-    let email = claude_accounts::current_email(home);
+pub fn claude_subscription(home: &Path, cfg_env: Option<OsString>) -> (Sub, Option<String>, Option<String>) {
+    let email = live_email(home, cfg_env);
     let st = STATE.lock().unwrap_or_else(|e| e.into_inner()).clone();
     match st {
         Some(s) if email.is_some() && s.email == email => {
@@ -444,8 +459,8 @@ pub fn claude_subscription(home: &Path) -> (Sub, Option<String>, Option<String>)
 /// 這台目前登入帳號「額度讀不到」的原因與最後成功時間（#3196，給帳號回報帶出去）。
 /// 記著的那一筆要屬於現在登入的帳號、而且最近一輪是讀不到才有；讀到了、還沒讀過、換了帳號、沒登入都回 None（畫面當作正常）。
 /// 「這一輪沒查」（切換中等）不改狀態，所以維持上一輪的結果
-pub fn report_fail(home: &Path, now_ms: i64) -> Option<FailReport> {
-    let email = claude_accounts::current_email(home)?;
+pub fn report_fail(home: &Path, cfg_env: Option<OsString>, now_ms: i64) -> Option<FailReport> {
+    let email = live_email(home, cfg_env)?;
     let s = STATE.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
     if s.email.as_deref() != Some(email.as_str()) {
         return None;
@@ -456,8 +471,8 @@ pub fn report_fail(home: &Path, now_ms: i64) -> Option<FailReport> {
 }
 
 /// 隨帳號回報送出的額度窗（email → 窗）：只有剛讀到（Ok）、還在 `KEEP_MS` 內、而且屬於現在登入帳號的才送
-pub fn report_windows(home: &Path, now_ms: i64) -> HashMap<String, Vec<Value>> {
-    let email = claude_accounts::current_email(home);
+pub fn report_windows(home: &Path, cfg_env: Option<OsString>, now_ms: i64) -> HashMap<String, Vec<Value>> {
+    let email = live_email(home, cfg_env);
     let st = STATE.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let mut out = HashMap::new();
     if let (Some(s), Some(e)) = (st, email) {
@@ -472,7 +487,7 @@ pub fn report_windows(home: &Path, now_ms: i64) -> HashMap<String, Vec<Value>> {
 /// 前端讀這台目前登入帳號的額度讀取狀態。連網都在背景迴圈，這裡只讀記憶體與 `.claude.json`
 #[cfg_attr(feature = "gui", tauri::command(async))]
 pub fn claude_quota_state() -> Value {
-    state_view(&claude_accounts::claude_home())
+    state_view(&claude_accounts::claude_home(), crate::claude_dirs::env_value())
 }
 
 // ---------- 定時讀取 ----------
@@ -505,8 +520,8 @@ pub struct Loop {
 
 impl Loop {
     /// 憑證檔的修改時間當記號：登入過期後，憑證檔變了（Claude 自己換新了）才再試
-    fn mark(home: &Path) -> Option<i64> {
-        let t = std::fs::metadata(claude_accounts::cred_path(home)).ok()?.modified().ok()?;
+    fn mark(home: &Path, cfg_env: &Option<OsString>) -> Option<i64> {
+        let t = std::fs::metadata(live_cred_path(home, cfg_env.clone())).ok()?.modified().ok()?;
         t.duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_millis() as i64)
     }
 
@@ -523,21 +538,21 @@ impl Loop {
     }
 
     /// `kicks`＝切換叫過幾次（測試自己給，不受別的測試的切換影響）
-    fn tick_at(&mut self, kicks: u64, home: &Path, now_ms: i64, net: &dyn Net, busy: &dyn Fn() -> bool, log: &(impl Fn(String) + Sync)) -> bool {
+    fn tick_at(&mut self, kicks: u64, home: &Path, cfg_env: Option<OsString>, now_ms: i64, net: &dyn Net, busy: &dyn Fn() -> bool, log: &(impl Fn(String) + Sync)) -> bool {
         if kicks != self.seen_kicks {
             self.seen_kicks = kicks;
             self.gate = Gate::default();
             self.logged = None;
         }
-        let mark = Self::mark(home);
-        if self.no_login_mark.is_some_and(|m| m != mark || claude_accounts::current_email(home).is_some()) {
+        let mark = Self::mark(home, &cfg_env);
+        if self.no_login_mark.is_some_and(|m| m != mark || live_email(home, cfg_env.clone()).is_some()) {
             self.gate = Gate::default();
             self.no_login_mark = None;
         }
         if !self.gate.due(now_ms, mark) {
             return false;
         }
-        match read_round(home, now_ms, net, busy) {
+        match read_round(home, cfg_env, now_ms, net, busy) {
             // 沒查：不算失敗、不退避，下一分鐘再看
             Err(skip) => {
                 for line in self.skips.note(skip, now_ms, claude_accounts::lock_holder()) {
@@ -578,9 +593,9 @@ impl Loop {
 
 /// 背景迴圈：每分鐘看一次（查詢本身每 10 分鐘一次）。查詢在背景執行緒跑，不佔畫面。
 /// 一輪讀取超過 60 秒沒回來就記 log、迴圈照常繼續，不會卡死（#3197；細節見 `stall.rs`）
-pub async fn run_loop(home: std::path::PathBuf, log: impl Fn(String) + Sync + Send + 'static) {
+pub async fn run_loop(home: std::path::PathBuf, cfg_env: Option<OsString>, log: impl Fn(String) + Sync + Send + 'static) {
     let make_net: std::sync::Arc<dyn Fn() -> Box<dyn Net + Send> + Send + Sync> = std::sync::Arc::new(|| Box::new(HttpNet::real()));
-    stall::run_rounds(home, std::sync::Arc::new(log), stall::REAL, make_net, claude_accounts::switch_busy, || KICKS.load(Ordering::SeqCst), None).await
+    stall::run_rounds(home, cfg_env, std::sync::Arc::new(log), stall::REAL, make_net, claude_accounts::switch_busy, || KICKS.load(Ordering::SeqCst), None).await
 }
 
 #[path = "claude_quota/stall.rs"]
@@ -596,3 +611,6 @@ mod stall_tests;
 #[path = "claude_quota/fail_tests.rs"]
 #[cfg(test)]
 mod fail_tests;
+#[path = "claude_quota/config_dir_3456_tests.rs"]
+#[cfg(test)]
+mod config_dir_3456_tests;

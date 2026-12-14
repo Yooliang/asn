@@ -108,11 +108,11 @@ test('舊版呼叫（5 個參數、舊名 irori_ 包裝）照常能用', { skip 
   assert.ok((await row(db, PC)).fg_at, '舊呼叫視同前景')
 })
 
-test('offline 仍是刪列；不合法輸入照舊拒絕', { skip }, async () => {
+test('offline 不刪列、保留最後版本（#3882）；不合法輸入照舊拒絕', { skip }, async () => {
   const db = await boot()
   await setPresence(db, PH, { p_foreground: true })
   assert.deepEqual(await setPresence(db, PH, { p_status: 'offline', p_foreground: false }), { ok: true })
-  assert.equal((await db.query(`select count(*)::int n from relay.asn_presence`)).rows[0].n, 0)
+  assert.equal((await db.query(`select count(*)::int n from relay.asn_presence`)).rows[0].n, 1, '離線保留列（#3882）')
   assert.equal((await setPresence(db, PH, { p_version: 'x' })).error, 'bad_request')
   assert.equal((await setPresence(db, 'nope00')).error, 'not_found')
 })

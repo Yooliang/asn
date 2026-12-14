@@ -30,6 +30,13 @@ test('#3571 來源清單有一定失敗的第三方庫時，安裝仍成功且�
     }
     stub('sudo', 'exec "$@"')
     stub('dpkg', 'exit 0')
+    stub('curl', [
+      'for a in "$@"; do url=$a; done',
+      'case "$url" in',
+      '  *azure*) echo 0.10 ;;',
+      '  *) echo 0.30 ;;',
+      'esac',
+    ].join('\n'))
     stub('apt-get', [
       'for a in "$@"; do',
       '  if [ "$a" = update ]; then',

@@ -24,6 +24,7 @@ import { createNarrowBack } from '../../lib/roster/narrow-back.mjs'
 import { createNarrowFourth, narrowFourthState } from '../../lib/roster/narrow-fourth.mjs'
 import { createNarrowLeaveAsk, narrowLeaveState } from '../../lib/roster/narrow-leave-ask.mjs'
 import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
+import { createHangUpOnBack } from '../../lib/mobile/phone-call.mjs'
 import { normalizeSession, snapshotSession } from '../../lib/chat/session.mjs'
 import { normalizePinned } from '../../lib/roster/ctabs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
@@ -150,7 +151,7 @@ export const narrowBack = createNarrowBack({
   isNarrow: () => narrowNow().narrow,
   column: () => narrowNow().column,
   hasChat: () => ui.tabs.length > 0,
-  showList: () => { pane.showList = true },
+  showList: () => { pane.showList = true; void Promise.resolve().then(() => narrowBack.whenSettled()).then(() => narrowFourth.comeBack()) },
   showChat: () => { pane.showList = false },
   setSheet: record => { narrowSheetNav.sheet = record },
 })
@@ -171,13 +172,15 @@ export const narrowFourth = createNarrowFourth({
 })
 export const enterChatPane = () => {
   if (!narrowFourthSt.viewing) { narrowBack.enter(); return }
-  if (!narrowFourth.leave({ run: narrowBack.enter })) void narrowFourth.whenSettled().then(enterChatPane)
+  if (!narrowFourth.leave({ run: narrowBack.enter, returning: true })) void narrowFourth.whenSettled().then(enterChatPane)
 }
 export const narrowSheetGate = {
   busy: () => narrowBack.busy() || narrowFourth.busy(),
   whenSettled: () => Promise.all([narrowBack.whenSettled(), narrowFourth.whenSettled()]).then(() => {}),
 }
 export const pushNarrowSheet = record => narrowBack.pushSheet(record)
+export const narrowHangUpOnBack = createHangUpOnBack({ history: window.history, blocked: () => narrowSheetNav.sheet !== '' || narrowSheetGate.busy(), ensureRecord: () => narrowBack.enter() })
+window.addEventListener('popstate', e => { if (narrowHangUpOnBack.swallow()) e.stopImmediatePropagation() })
 window.addEventListener('popstate', e => { narrowBack.onPop(e.state); narrowFourth.onPop(e.state) })
 // 實際生效的頭像模式與文字底色（LINE 風格固定、其他外觀照使用者的值）。只用來「讀」；存檔與設定頁仍是 ui.dpMode／ui.bubble 自己的值，不會被洗掉
 export const lookNow = computed(() => effectiveLook(skin.value, { dpMode: ui.dpMode, bubble: ui.bubble }))
@@ -251,6 +254,7 @@ export const asnBadge = node => deviceAsn(asnMap.value[node])
 export const nodeFacts = ref({})   // 節點 → { createdMs, seenMs }（設備詳情辨認區）
 export const nodeNames = ref({})   // 節點 → 後台記的設備名（名單每個成員的 name，沒有夥伴的設備也有）
 export const asnMap = ref({})   // 節點 → 在線的 ASN 視窗（版本與狀態），名單設備分組標題旁的小綠點用
+export const asnLastMap = ref({})
 export const cloudOnline = ref([])   // 在線的雲端代理節點（#3147）：設備在線、隱藏、排序用
 export const conn = ref('connecting')
 export const rosterReady = ref(false)   // 名單讀到過了（新手引導卡要等這個，免得名單還沒到就說這台沒有視窗）
@@ -266,7 +270,7 @@ export const sync = () => {
   const s = core.snapshot()
   friends.value = s.friends
   nodeOrder.value = s.nodeOrder
-  asnMap.value = s.asn ?? {}; cloudOnline.value = s.cloudOnline ?? []
+  asnMap.value = s.asn ?? {}; asnLastMap.value = s.asnLast ?? {}; cloudOnline.value = s.cloudOnline ?? []
   nodeNames.value = s.nodeNames ?? {}
   nodeFacts.value = s.nodeFacts ?? {}
   conn.value = s.conn

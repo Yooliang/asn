@@ -668,10 +668,7 @@ mod viewer;
 mod mux_ops;
 mod status;
 mod screen_actions;
-mod type_mail;
 mod login_send;
-#[allow(unused_imports)]
-pub use self::type_mail::Typed;
 mod plan_file;
 mod store_ops;
 /// Linux 無視窗版啟動時接上內建終端服務（#2863）
@@ -728,9 +725,9 @@ use self::notices::{PARTNER_NOTICES, screen_watch_required};
 #[cfg(feature = "gui")]
 use self::notices::UNKNOWN_MENUS;
 #[cfg(feature = "gui")]
-pub use self::notices::{askable_partners, askable_window_notices};
+pub use self::notices::{askable_partners, askable_window_notices, remote_askable_partners};
 #[cfg(test)]
-pub use self::notices::{askable, askable_windows};
+pub use self::notices::{askable, askable_windows, remote_askable};
 #[allow(unused_imports)]
 pub use self::notices::{ATTENTION_CODE, DeskOption, DeskRisk, PartnerNotice, PermissionPrompt, PhoneOffer, attention_log_line, notice_for};
 #[allow(unused_imports)]
@@ -766,6 +763,9 @@ pub use self::watch::{set_background_partners_for_test};
 #[allow(unused_imports)]
 #[cfg(all(term_host, not(windows)))]
 pub(crate) use self::watch::{free_memory_bytes};
+#[allow(unused_imports)]
+#[cfg(test)]
+pub(crate) use self::watch::mem_available_bytes;
 #[allow(unused_imports)]
 #[cfg(all(feature = "gui", windows))]
 pub(crate) use self::watch::{free_memory_bytes};

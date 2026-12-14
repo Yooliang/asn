@@ -171,6 +171,8 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
             // 手機開新夥伴預留了編號（#2903）：遠端開窗在開視窗之前經這個入口登記「新對話是預留的編號」；沒有夥伴遠端操作就沒有這個入口，開窗照舊
             let ops2 = ops.clone();
             l.set_inherit(Arc::new(move |session, id| ops2.note_launch_inherit(session, &id)));
+            let ops4 = ops.clone();
+            l.set_paired(Arc::new(move |session| ops4.session_paired(session)));
             let ops3 = ops.clone();
             window_work.push(Arc::new(move || ops3.busy()));
             core.set_partner_ops(ops);
