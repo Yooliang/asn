@@ -7,7 +7,6 @@ export const NOTICE_POLL_MS = 15_000
 
 const NOTICES = new Map(STUCK_SCREENS.filter(s => s.notice).map(s => [s.code, s.notice]))
 
-/** 代號 → 要顯示的字；不認得的代號、不跳提醒的種類不顯示 */
 export function noticeText(item) {
   const n = NOTICES.get(item?.code)
   if (!n || typeof item.name !== 'string' || !item.name) return null

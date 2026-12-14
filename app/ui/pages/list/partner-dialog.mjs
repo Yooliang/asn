@@ -37,8 +37,6 @@ export const partnerDlg = reactive({ open: false, node: '', deviceLabel: '', pro
 export const partnerActions = computed(() => (partnerDlg.progress ? launchStage({ progress: partnerDlg.progress, canView: true }).actions : []))
 export const partnerFgOnly = computed(() => partnerDlg.node === info.node && foregroundOnlyProfile(partnerDlg.profile))
 export const dlgRow = computed(() => (partnerDlg.vendor && dlgVendors.value.find(m => m.id === partnerDlg.vendor)) || dlgModels.value.find(m => m.profileId === partnerDlg.profile))
-// 經 pi（#351）：這台 pi 列得到哪些模型、各提供者有沒有登入。打開對話框時才向後端查，60 秒內不重查；先拿模型清單，登入狀態晚一點回來再補原因
-// done＝兩個都查過了（沒查到之前不標「尚未登入」，不亂說）
 export const piInfo = reactive({ models: [], providers: {}, at: 0, done: false })
 async function loadPiInfo() {
   if (Date.now() - piInfo.at < 60_000) return
