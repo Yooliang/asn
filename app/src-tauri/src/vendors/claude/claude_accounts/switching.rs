@@ -133,7 +133,6 @@ impl Drop for LockGuard<'_> {
     }
 }
 
-/// 拿 `lock`（毒化照舊容忍）；拿的是 `LOCK` 就記下是誰拿的
 pub(super) fn lock_on<'a>(lock: &'a std::sync::Mutex<()>, who: &'static str) -> LockGuard<'a> {
     lock_on_queued(lock, who, false)
 }
@@ -163,16 +162,14 @@ fn queue_for_test() -> std::sync::MutexGuard<'static, ()> {
     ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// 拿 `LOCK`（所有帳號動作與背景同步的共用入口，`who` 是給 log 看的固定名字）
 pub(super) fn lock_as(who: &'static str) -> LockGuard<'static> {
     lock_on(&LOCK, who)
 }
 
-/// 測試用：從外面佔著 `LOCK`，並讓「看鎖的持有者」的測試排隊跑（全域的鎖與持有者記錄，同時測會互相看到）
 #[cfg(test)]
 pub(crate) fn lock_for_test(who: &'static str) -> (LockGuard<'static>, std::sync::MutexGuard<'static, ()>) {
     let q = queue_for_test();
-    (lock_on_queued(&LOCK, who, true), q) // 先放鎖、再放排隊的那把
+    (lock_on_queued(&LOCK, who, true), q)
 }
 
 pub(super) fn write_back_current(home: &Path, who: &dyn Fn(&[u8]) -> Lookup, old_cred: &Option<Vec<u8>>, cur: &Option<(String, String)>) -> R<()> {
