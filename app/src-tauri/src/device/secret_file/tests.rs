@@ -153,7 +153,7 @@ fn 節點金鑰_沒有金鑰庫_電腦版原樣() {
     #[cfg(all(not(target_os = "android"), not(windows)))]
     assert!(platform_aead().is_none(), "Linux 電腦版沒有這一層");
     #[cfg(all(windows, not(target_os = "android")))]
-    assert!(platform_aead().is_some(), "Windows 有 DPAPI（0.2.20 起，預設只讀得懂）");
+    assert!(platform_aead().is_some(), "Windows 有 DPAPI（預設加密）");
 }
 
 // account 模組只在有畫面的建置裡（headless 沒有）
@@ -687,9 +687,9 @@ fn 守門_兩個檔案只經這一層讀寫() {
     assert!(ds.contains("SealedLoginStore"), "手機的登入存檔走金鑰庫");
 }
 
-// ---------- 電腦版（desk-node-key-protect，0.2.20）：只讀得懂、預設不加密 ----------
+// ---------- 電腦版（desk-node-key-protect）：關掉開關（ASN_SEAL_NODE_KEY=0）時只讀得懂、不加密 ----------
 
-/// 只負責讀得懂的假金鑰庫（電腦版 0.2.20 預設）
+/// 只負責讀得懂的假金鑰庫（電腦版關掉開關時）
 struct ReadOnly(Strict);
 impl Aead for ReadOnly {
     fn seal(&self, aad: &[u8], plain: &[u8]) -> Result<Vec<u8>, String> {
@@ -720,7 +720,7 @@ fn 只讀得懂_已加密的檔照樣解得開_換節點解不開() {
     let d = tempfile::tempdir().unwrap();
     let f = d.path().join("n1.key");
     let s = Strict::default();
-    assert!(write_node_key(&f, "n1", KEY, Some(&s)).unwrap(), "先用會加密的寫一份（例如 0.2.21 或先打開開關的時候）");
+    assert!(write_node_key(&f, "n1", KEY, Some(&s)).unwrap(), "先用會加密的寫一份（預設加密時寫的）");
     assert!(std::fs::read(&f).unwrap().starts_with(PREFIX));
     let a = ReadOnly(s);
     assert_eq!(read_node_key(&f, "n1", Some(&a)).unwrap(), KEY, "關掉開關後照樣讀得懂");
@@ -740,8 +740,8 @@ fn 只讀得懂_寫新金鑰時回false_呼叫端寫明文() {
 }
 
 #[test]
-fn 加密開關_預設不加密_環境變數1開0關_其他值照預設() {
-    assert!(!SEAL_NODE_KEY_DEFAULT, "0.2.20 預設不加密（0.2.21 再翻）");
+fn 加密開關_預設加密_環境變數1開0關_其他值照預設() {
+    assert!(SEAL_NODE_KEY_DEFAULT, "電腦版預設改存加密");
     assert_eq!(SEAL_NODE_KEY_ENV, "ASN_SEAL_NODE_KEY");
     assert!(seal_node_key_from(Some("1")));
     assert!(seal_node_key_from(Some(" 1 ")));
@@ -800,10 +800,10 @@ fn windows_dpapi_節點代號大小寫不同也解得開() {
 
 #[cfg(windows)]
 #[test]
-fn windows_平台後端_預設只讀得懂() {
+fn windows_平台後端_沒設開關時照預設加密() {
     // 不改環境變數（測試會並行）：沒設 ASN_SEAL_NODE_KEY 時照預設
     if std::env::var(SEAL_NODE_KEY_ENV).is_err() {
         let a = platform_aead().expect("Windows 有 DPAPI 後端");
-        assert_eq!(a.sealing(), SEAL_NODE_KEY_DEFAULT);
+        assert!(a.sealing() && SEAL_NODE_KEY_DEFAULT, "沒設開關時 Windows 預設改存加密");
     }
 }

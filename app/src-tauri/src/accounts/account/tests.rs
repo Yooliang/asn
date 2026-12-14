@@ -144,7 +144,7 @@ fn 裝置識別第一次建立之後沿用() {
 fn 金鑰檔_格式沿用_讀回一致_並寫節點代號() {
     let d = tempfile::tempdir().unwrap();
     write_node_files(d.path(), "t5-ab12cd34", "KEY-value_1", |_| true).unwrap();
-    assert_eq!(std::fs::read_to_string(d.path().join("t5-ab12cd34.key")).unwrap(), "KEY-value_1");
+    assert_eq!(crate::secret_file::stored_node_key(d.path(), "t5-ab12cd34"), "KEY-value_1");
     assert_eq!(std::fs::read_to_string(d.path().join("node")).unwrap(), "t5-ab12cd34");
     // 新電腦的身分判定讀得到它
     assert_eq!(identity::machine_node(d.path(), None, |_| false).unwrap(), "t5-ab12cd34");
@@ -154,13 +154,13 @@ fn 金鑰檔_格式沿用_讀回一致_並寫節點代號() {
 #[test]
 fn 金鑰檔_限縮權限失敗就不留金鑰() {
     let d = tempfile::tempdir().unwrap();
-    let e = write_node_files(d.path(), "t5-ab12cd34", "SECRETKEY", |_| false).unwrap_err();
+    let e = write_node_files_with(d.path(), "t5-ab12cd34", "SECRETKEY", |_| false, None).unwrap_err();
     assert!(e.contains("只有你能讀"));
     assert!(!d.path().join("t5-ab12cd34.key").exists());
     assert!(!d.path().join("node").exists());
     // 限縮要在寫入內容「之前」：限縮時檔案還是空的
     let seen = std::cell::Cell::new(usize::MAX);
-    write_node_files(d.path(), "t5-ab12cd34", "SECRETKEY", |p| { seen.set(std::fs::metadata(p).unwrap().len() as usize); true }).unwrap();
+    write_node_files_with(d.path(), "t5-ab12cd34", "SECRETKEY", |p| { seen.set(std::fs::metadata(p).unwrap().len() as usize); true }, None).unwrap();
     assert_eq!(seen.get(), 0);
 }
 

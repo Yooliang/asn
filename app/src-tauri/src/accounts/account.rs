@@ -182,7 +182,7 @@ pub fn write_node_files(relay_home: &Path, node: &str, key: &str, restrict: impl
     write_node_files_with(relay_home, node, key, restrict, aead.as_deref())
 }
 
-/// 手機（aead 有值且要加密）：金鑰以金鑰庫加密、原子寫入；加密失敗就回錯誤、不寫任何檔。沒有金鑰庫或不加密的系統走下面原本的寫法
+/// 有金鑰庫且要加密（手機、Windows 電腦版）：金鑰以金鑰庫加密、原子寫入；加密失敗就回錯誤、不寫任何檔。沒有金鑰庫或不加密的系統走下面原本的寫法
 pub fn write_node_files_with(relay_home: &Path, node: &str, key: &str, restrict: impl Fn(&Path) -> bool, aead: Option<&dyn crate::android_keywrap::Aead>) -> Result<(), String> {
     if !identity::valid_id(node) || key.trim().is_empty() {
         return Err("後台回的節點資料格式不對".into());
