@@ -1,8 +1,0 @@
-{
-  "reason": "#2718 逐處替換：進階設定 Claude 頁「壓縮／夥伴卡住時跳提示／權限框傳到其他設備」與啟動設定「讓 claude.ai 能遠端接手這位夥伴」勾選框換成 AsnToggle 開關元件（疊在 #4053 parts.css 載入之上）。寬版啟動設定頁停在該頁、拍得到開關，登記三套外觀；進階設定寬版情境停在各家清單、拍不到 Claude 頁三顆開關，不登記。手機沒有這四項，不登記手機情境。其餘版面不變。",
-  "scenarios": [
-    "list-set-launch-aero",
-    "list-set-launch-modern",
-    "list-set-launch-line"
-  ]
-}

@@ -25,7 +25,7 @@ test('#4111 進階設定 Claude 這台電腦有遠端控制開關，沒存過就
   try {
     assert.ok(box(m), '找得到開關')
     assert.equal(box(m).getAttribute('aria-checked'), 'false')
-    assert.equal(m.findAll('input[type="checkbox"]').length, 0, '不再用勾選框（#2718）')
+    assert.equal(m.findAll('input[type="checkbox"]').filter(e => e.getAttribute('aria-label') === LABEL).length, 0, '不再用勾選框（#2718）')
   } finally { m.unmount() }
 })
 

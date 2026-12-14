@@ -52,7 +52,6 @@ import { TaskTree } from '../tasks/task-tree-view.mjs'
 import { LAUNCH_MAX_NOTE } from '../launch/launch-prefs.mjs'
 import { UI_KIT } from '../core/ui-kit.mjs'
 import { AsnAuthEntry } from '../../parts/auth-entry.mjs'
-import { AsnToggle } from '../../parts/setting-parts.mjs'
 import { TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote, termFetchLine, termServerNote } from '../term/term-server-setting.mjs'
 
 export const SETTING_OPS = [
