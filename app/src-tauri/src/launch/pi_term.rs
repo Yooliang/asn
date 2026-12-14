@@ -6,17 +6,14 @@ use super::win_term::WinOpenError;
 use crate::env_table::{ChildEnv, EnvVars};
 use std::path::{Path, PathBuf};
 
-/// 這台沒有 ASN 自帶的終端（找不到 WezTerm，或這個建置沒有畫面）
 pub(crate) const PI_TERM_NONE: &str = "這台沒有 ASN 自帶的終端，改用一般視窗開";
-/// 自帶的終端在，但這次開不起來
 pub(crate) const PI_TERM_FAILED: &str = "ASN 自帶的終端開不起來，改用一般視窗開";
 
-/// ASN 自帶的終端（正式＝TermService；測試換成假的）
 pub(crate) trait PiTermHost: Send + Sync {
-    /// 這台找得到自帶的終端
     fn available(&self) -> bool;
-    /// 在 cwd 開 argv（argv[0] 是 pi），GUI 只拿到 env；hidden＝開完立刻隱藏（背景開）。回承載 pi 的 GUI 程序編號
-    /// 失敗分兩種（見 win_term::WinOpenError）：還沒啟動才可以退回原生主控台
+    fn service(&self) -> super::win_term::Service {
+        super::win_term::Service::On
+    }
     fn start_pi(&self, cwd: &Path, argv: &[String], env: &EnvVars, hidden: bool) -> Result<u32, WinOpenError>;
 }
 
@@ -54,6 +51,14 @@ pub(crate) fn open_pi(
 ) -> Result<PiOpened, String> {
     let note = match host.filter(|h| h.available()) {
         None => PI_TERM_NONE,
+        Some(h) if h.service() == super::win_term::Service::TurnedOff => {
+            super::term::view_log("經 pi 開：終端服務設定成不使用，改用原生主控台");
+            return fallback().map(|pid| PiOpened { pid, note: None });
+        }
+        Some(h) if h.service() == super::win_term::Service::Unavailable => {
+            super::term::view_log("經 pi 開：這次啟動用不了終端服務，改用原生主控台");
+            PI_TERM_FAILED
+        }
         Some(h) => {
             let argv: Vec<String> = std::iter::once(command.to_string()).chain(args.iter().cloned()).collect();
             match h.start_pi(cwd, &argv, &pi_term_env(base_env, env), hidden) {
