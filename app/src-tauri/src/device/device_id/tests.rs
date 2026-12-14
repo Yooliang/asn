@@ -681,7 +681,7 @@ fn 守門_入口只有畫面的命令_橋_cli_手機都接不到() {
     let code = &crate::settings::src_scan::prod_source(&rs);
     for (i, _) in code.match_indices("device_id::") {
         let f = owner_at(code, i);
-        assert!(["android_known_list", "android_known_challenge", "android_known_answer", "android_known_token", "android_known_confirm", "android_known_forget", "android_known_rename", "android_known_scan_confirm"].contains(&f.as_str()), "不能從這裡碰設備金鑰：{f}");
+        assert!(["android_known_list", "android_known_challenge", "android_known_answer", "android_known_token", "android_known_confirm", "android_known_forget", "android_known_restore", "android_known_rename", "android_known_scan_confirm"].contains(&f.as_str()), "不能從這裡碰設備金鑰：{f}");
     }
     assert!(!code.contains("live::key"), "手機的命令不碰設備私鑰");
 }

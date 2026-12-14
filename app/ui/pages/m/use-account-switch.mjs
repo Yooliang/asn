@@ -40,6 +40,7 @@ import { cloudApi, mobileSetupApi, openLink } from '../../lib/core/tauri.mjs'
 import { createCloudClaim } from '../../lib/account/cloud-claim.mjs'
 import { readClipboard } from '../../lib/rooms/groups.mjs'
 import { knownPeers } from '../../lib/mobile/mobile-known-peers.mjs'
+import { isForgottenDevice } from '../../lib/device/known-peers.mjs'
 import { authRouteOf } from '../../lib/account/auth-entry.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
 import { capsAndroid } from '../../shells/caps-android.mjs'
@@ -88,21 +89,20 @@ export function useAccountSwitch({
     const acctRowFp = d => (!d.self ? phoneFpMark(joined.value.byNode[d.key]) || null : null)
     const acctRowBlocked = d => Boolean(joined.value.byNode[d.key] && joined.value.byNode[d.key].blocked)
     const curKnown = computed(() => (acctCur.value ? joined.value.byNode[acctCur.value.key] ?? null : null))
+    const curForgotten = computed(() => isForgottenDevice(acctCur.value, curKnown.value, kp.forgotten))
     const showHiddenDevice = key => { devPrefs.deviceShown = showDevice(devPrefs.deviceShown, key) }
-    // 細部頁：只有 page 是 detail 且那台還在列表裡才有（被移除或消失就退回列表）
-    const acctTitle = computed(() => acctPageTitle(acctCur.value ? 'devices' : acctSw.tab))   // 標題跟著分頁（看某台細部時是「設備」）
-    const acctHead = computed(() => acctHeadView(acctSw.tab, acctCur.value, DEVICE_TEXT.hiddenTag))   // 標題列：看某台細部時直接是「設備名＋狀態」，頁內不再重複（#1864）
+    const acctTitle = computed(() => acctPageTitle(acctCur.value ? 'devices' : acctSw.tab))
+    const acctHead = computed(() => acctHeadView(acctSw.tab, acctCur.value, DEVICE_TEXT.hiddenTag))
     const acctCur = computed(() => (acctSw.page === 'detail' ? acctDevs.value.find(d => d.key === acctSw.node) ?? null : null))
     const acctCanRemove = computed(() => canRemoveRow(acctCur.value))
-    const acctCanShowBack = computed(() => canShowBackRow(acctCur.value))   // 和電腦版同一個函式（#1829）
-    // 設備活過來（又有在線視窗或未讀）就自動從永久移除名單解除
+    const acctCanShowBack = computed(() => canShowBackRow(acctCur.value))
     watch([() => friends.value, () => devPrefs.deviceRemoved], () => { const next = pruneRemoved(devPrefs.deviceRemoved, friends.value, { selfNode: info.node, cloudOnline: nodeCloudOnline.value }); if (next.length !== devPrefs.deviceRemoved.length) devPrefs.deviceRemoved = next }, { deep: true })
     const acctRep = computed(() => acctSw.reports[acctCur.value?.key] ?? null)
-    let acctEpoch = 0   // 重開或離開設備與帳號就換：之前發出的讀取不再寫進畫面
+    let acctEpoch = 0
     async function loadAcct(node, force = false) {
       if (!acctNeedsLoad(acctDevs.value.find(d => d.key === node))) return
       const old = acctSw.reports[node]
-      if (!force && old && (old.loading || !old.msg)) return   // 讀過或正在讀就不重讀；上次失敗的再點一次會重試
+      if (!force && old && (old.loading || !old.msg)) return
       const epoch = acctEpoch
       acctSw.reports[node] = { loading: true, asnOnline: false, reportedAt: '', msg: '', list: [], failCount: old?.failCount ?? 0, ...(old?.countedAt ? { countedAt: old.countedAt } : {}) }
       try {
@@ -430,7 +430,7 @@ export function useAccountSwitch({
     const bindLate = v => { ({ pqDeviceName = pqDeviceName } = v) }
     return {
       acctRoster, acctKeys, acctSw, acctMy, acctAllDevs, acctDevs, joined, removedBlock, acctRowLine, deviceListLayout, claimFlow, openClaim, openPartners,
-      peerBlockedLayout, deviceDetailLayout, acctRowFp, acctRowBlocked, curKnown, acctTitle, acctHead,
+      peerBlockedLayout, deviceDetailLayout, acctRowFp, acctRowBlocked, curKnown, curForgotten, acctTitle, acctHead,
       acctCur, acctCanRemove, acctCanShowBack, acctRep, openAcct,
       openAcctInfo, setAcctTab, acctCanSwitchTo, acctDevRows, acctCloudSlot, acctLoginLostOf,
       acctLoginNotices, acctLoginTargets, acctLoginPress, acctReloginPress, acctCurLost, acctDevPress,

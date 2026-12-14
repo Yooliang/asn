@@ -44,3 +44,7 @@ pub fn adopt(dir: &Path, pending: &PendingKey, prot: &dyn crate::auth::Protector
     }
     Ok(Adopted::Written)
 }
+
+#[cfg(test)]
+#[path = "adopt_tests.rs"]
+mod adopt_tests;
