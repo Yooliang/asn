@@ -180,7 +180,7 @@ test('手機殼（真的掛載）：m.html 裡真的標籤：安裝並登入的�
   try {
     const box = a.m.find('.m-dv-setup > .m-dv-confirm')
     assert.equal(box.getAttribute('aria-label'), SETUP_TEXT.confirmTitle('辦公室'))
-    const [yes, no] = a.m.findAll('button', box)
+    const [no, yes] = a.m.findAll('button', box)
     await a.m.trigger(yes, 'click'); await a.m.trigger(no, 'click')
     assert.deepEqual(a.calls, ['setupYes', 'setupNo'])
     a.setupSt.stage = 'done'; a.setupSt.ok = false; a.setupSt.text = SETUP_TEXT.failed; a.setupSt.note = '舊的'
