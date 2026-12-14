@@ -77,6 +77,7 @@ function mount({ search, peekBodies, approveStatus = 200, gates = [], approveGat
   const els = {}
   const el = id => (els[id] ??= {
     id, value: '', textContent: '', hidden: false, disabled: false, dataset: {}, handlers: {}, classes: new Set(),
+    contains: n => n === els[id],
     classList: { toggle(c, on) { if (on) els[id].classes.add(c); else els[id].classes.delete(c) } },
     addEventListener(t, f) { this.handlers[t] = f },
   })
@@ -91,7 +92,8 @@ function mount({ search, peekBodies, approveStatus = 200, gates = [], approveGat
   const g = globalThis
   const saved = Object.fromEntries(['document', 'location', 'history', 'sessionStorage', 'fetch'].map(k => [k, Object.getOwnPropertyDescriptor(g, k)]))
   const set = (k, v) => Object.defineProperty(g, k, { value: v, configurable: true, writable: true })
-  set('document', { getElementById: el, querySelectorAll: q => (q === '[data-provider]' ? [btn] : q === 'button' ? [els.approve, btn] : []) })
+  const doc = {}
+  set('document', { addEventListener: (t, f) => { doc[t] = f }, getElementById: el, querySelectorAll: q => (q === '[data-provider]' ? [btn] : q === 'button' ? [els.approve, btn] : []) })
   set('location', { search, assign: u => calls.push({ assign: u }) })
   set('history', { replaceState: (s, t, u) => urls.push(u) })
   set('sessionStorage', { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v }, removeItem: k => { delete store[k] } })
@@ -111,7 +113,7 @@ function mount({ search, peekBodies, approveStatus = 200, gates = [], approveGat
       : { status: approveStatus, json: async () => ({ error: 'invalid_code' }) }
   })
   const restore = () => { for (const [k, d] of Object.entries(saved)) { if (d) Object.defineProperty(g, k, d); else delete g[k] } }
-  return { els, calls, urls, store, btn, restore }
+  return { els, calls, urls, store, btn, doc, restore }
 }
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)) }
 let seq = 0
@@ -820,4 +822,236 @@ test('補連字號的寫法後直接點核准：重查遇暫時性錯誤也不�
   assert.equal(approvals(m).length, 0)
   assert.match(m.els.msg.textContent, /伺服器暫時有問題|沒能重新確認/)
   m.restore()
+})
+
+const fireDoc = (m, type, ev) => m.doc[type]?.(ev)
+const OUTSIDE = { target: {} }
+const press = m => fire(m, 'pointerdown', { buttons: 1, target: m.els.approve })
+const keydown = m => m.els.form.handlers.keydown({ key: 'Enter' })
+const HINT = /剛剛改過，已經重新確認/
+
+test('看過 A 的說明、改成 B 離開欄位、B 還在查、改回 A：A 一查回來也不直接送出，不論按鍵盤或點按鈕', async () => {
+  for (const pointer of [false, true]) {
+    const gb = gate(), ga = gate()
+    const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, HOST_PEEK, HOST_PEEK], gates: [undefined, gb, ga] })
+    await loggedIn(m)
+    typeCode(m, 'abcd2345')
+    await settle()
+    typeCode(m, 'wxyz6789')
+    typeCode(m, 'abcd2345')
+    if (pointer) press(m)
+    const pending = submit(m)
+    ga.open()
+    await pending
+    assert.equal(approvals(m).length, 0, `${pointer ? '點按鈕' : '鍵盤'}：不送出`)
+    assert.match(m.els.msg.textContent, HINT)
+    gb.open()
+    await settle()
+    await submit(m)
+    assert.deepEqual(approvals(m).map(c => c.body.user_code), ['ABCD-2345'])
+    m.restore()
+  }
+})
+
+test('按下後拖開沒放在鈕上、改碼、再打回原碼，原碼還在查就按 Enter：鍵盤送出會清掉按下記的碼，不直接送出', async () => {
+  const g = gate()
+  const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, HOST_PEEK, HOST_PEEK], gates: [undefined, undefined, g] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  press(m)
+  typeCode(m, 'wxyz6789')
+  await settle()
+  typeCode(m, 'abcd2345')
+  keydown(m)
+  const pending = submit(m)
+  g.open()
+  await pending
+  assert.equal(approvals(m).length, 0)
+  assert.match(m.els.msg.textContent, HINT)
+  m.restore()
+})
+
+test('查詢中欄位已經換了碼、查詢回來碼對不上：占位一律解開並清掉舊說明；另有查詢在跑時不動', async () => {
+  for (const back of ['wxyz-', 'abcd2345', 'jklm4567']) {
+    const g = gate()
+    const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, CLOUD_PEEK], gates: [undefined, g] })
+    await loggedIn(m)
+    typeCode(m, 'abcd2345')
+    await settle()
+    assert.match(m.els.request.textContent, /無畫面主機/)
+    typeCode(m, 'wxyz6789')
+    assert.equal(m.els['approve-box'].classes.has('checking'), true)
+    m.els.code.value = back
+    g.open()
+    await settle()
+    assert.equal(m.els['approve-box'].classes.has('checking'), false, `${back}：占位解開`)
+    assert.equal(m.els.request.textContent, '', `${back}：舊說明清掉`)
+    await submit(m)
+    assert.equal(approvals(m).length, 0, `${back}：按核准仍擋`)
+    m.restore()
+  }
+  const gb = gate(), gc = gate()
+  const n = mount({ search: RETURN, peekBodies: [HOST_PEEK, HOST_PEEK, CLOUD_PEEK], gates: [undefined, gb, gc] })
+  await loggedIn(n)
+  typeCode(n, 'abcd2345')
+  await settle()
+  typeCode(n, 'wxyz6789')
+  typeCode(n, 'jklm4567')
+  gb.open()
+  await settle()
+  assert.equal(n.els['approve-box'].classes.has('checking'), true, '這組碼另有查詢在跑：不動')
+  gc.open()
+  await settle()
+  assert.equal(n.els['approve-box'].classes.has('checking'), false)
+  assert.match(n.els.request.textContent, /雲端代理「小真」/)
+  n.restore()
+})
+
+test('較早的查詢晚回來時畫面上已是別組碼的說明：換碼後說明不並排留在新碼旁', async () => {
+  const g = gate()
+  const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, HOST_PEEK, CLOUD_PEEK], gates: [undefined, g] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  typeCode(m, 'wxyz6789')
+  typeCode(m, 'jklm4567')
+  await settle()
+  assert.match(m.els.request.textContent, /雲端代理「小真」/)
+  m.els.code.value = 'efgh2345'
+  g.open()
+  await settle()
+  assert.equal(m.els.request.textContent, '')
+  m.restore()
+})
+
+test('按下後拖到別處放開、或點別處：按下記的碼清掉，之後用鍵盤改碼不會誤報剛剛改過；放在鈕上的不清', async () => {
+  const cases = [
+    ['放開在別處', m => fireDoc(m, 'pointerup', OUTSIDE), false],
+    ['點別處', m => fireDoc(m, 'pointerdown', OUTSIDE), false],
+    ['放開在鈕上', m => fireDoc(m, 'pointerup', { target: m.els.approve }), true],
+  ]
+  for (const [name, act, hinted] of cases) {
+    const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, HOST_PEEK] })
+    await loggedIn(m)
+    typeCode(m, 'abcd2345')
+    await settle()
+    press(m)
+    act(m)
+    typeCode(m, 'wxyz6789')
+    await settle()
+    assert.equal(HINT.test(m.els.msg.textContent), hinted, name)
+    assert.equal(approvals(m).length, 0)
+    m.restore()
+  }
+})
+
+test('長按跳出選單或按下被取消、沒有 click：預覽之後才回來，新說明旁仍有請再按一次的提示，也不送出', async () => {
+  const acts = {
+    contextmenu: m => fire(m, 'contextmenu', {}),
+    pointercancel: m => fire(m, 'pointercancel', {}),
+    拖到別處放開: m => fireDoc(m, 'pointerup', OUTSIDE),
+  }
+  for (const [name, act] of Object.entries(acts)) {
+    const g = gate()
+    const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, HOST_PEEK], gates: [undefined, g] })
+    await loggedIn(m)
+    typeCode(m, 'abcd2345')
+    await settle()
+    press(m)
+    typeCode(m, 'wxyz6789')
+    act(m)
+    g.open()
+    await settle()
+    assert.match(m.els.msg.textContent, HINT, name)
+    assert.match(m.els.request.textContent, /無畫面主機/, name)
+    assert.equal(approvals(m).length, 0, name)
+    await submit(m)
+    assert.deepEqual(approvals(m).map(c => c.body.user_code), ['WXYZ-6789'], `${name}：提示過後不再殘留按下記的碼`)
+    m.restore()
+  }
+})
+
+test('長按選單或取消發生時沒有查詢在跑：按下記的碼立即清掉，之後改碼不誤報', async () => {
+  for (const type of ['contextmenu', 'pointercancel']) {
+    const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, HOST_PEEK] })
+    await loggedIn(m)
+    typeCode(m, 'abcd2345')
+    await settle()
+    press(m)
+    fire(m, type, {})
+    typeCode(m, 'wxyz6789')
+    await settle()
+    assert.doesNotMatch(m.els.msg.textContent, HINT, type)
+    m.restore()
+  }
+})
+
+test('核准請求失敗時另一組碼正在查：不重畫，舊說明維持看不見但原樣，不被清空', async () => {
+  const ag = gate(), pg = gate()
+  const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, HOST_PEEK], gates: [undefined, pg], approveGate: ag, approveStatus: 404 })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  const pending = submit(m)
+  await settle()
+  typeCode(m, 'wxyz6789')
+  ag.open()
+  await pending
+  assert.equal(m.els['approve-box'].classes.has('checking'), true)
+  assert.match(m.els.request.textContent, /無畫面主機/)
+  pg.open()
+  await settle()
+  m.restore()
+})
+
+test('完成之後欄位又變動：畫面不被重畫回登入或核准；遲到的被拒預覽也不寫提示', async () => {
+  const a = mount({ search: RETURN, peekBodies: [HOST_PEEK] })
+  await loggedIn(a)
+  typeCode(a, 'abcd2345')
+  await settle()
+  await submit(a)
+  assert.equal(a.els.done.hidden, false)
+  assert.equal(a.els['login-box'].hidden, true)
+  typeCode(a, 'wxyz-')
+  assert.equal(a.els['login-box'].hidden, true, '完成後重畫會把登入區放回來')
+  a.restore()
+  const g = gate(), ag = gate()
+  const b = mount({ search: RETURN, peekBodies: [HOST_PEEK, REJECTED], gates: [undefined, g], approveGate: ag })
+  await loggedIn(b)
+  typeCode(b, 'abcd2345')
+  await settle()
+  const pending = submit(b)
+  await settle()
+  typeCode(b, 'wxyz6789')
+  ag.open()
+  await pending
+  g.open()
+  await settle()
+  assert.equal(b.els.done.hidden, false)
+  assert.equal(b.els.msg.textContent, '')
+  b.restore()
+})
+
+test('沒有要查的碼（欄位不合格、或這組碼已知被拒）：占位一律解開', async () => {
+  const g = gate()
+  const a = mount({ search: RETURN, peekBodies: [HOST_PEEK, HOST_PEEK], gates: [undefined, g] })
+  await loggedIn(a)
+  typeCode(a, 'abcd2345')
+  await settle()
+  typeCode(a, 'wxyz6789')
+  assert.equal(a.els['approve-box'].classes.has('checking'), true)
+  typeCode(a, 'wxyz-')
+  assert.equal(a.els['approve-box'].classes.has('checking'), false, '欄位不合格')
+  a.restore()
+  const h = gate()
+  const b = mount({ search: RETURN, peekBodies: [REJECTED, HOST_PEEK], gates: [undefined, h] })
+  await loggedIn(b)
+  typeCode(b, 'abcd2345')
+  await settle()
+  typeCode(b, 'wxyz6789')
+  assert.equal(b.els['approve-box'].classes.has('checking'), true)
+  typeCode(b, 'abcd2345')
+  assert.equal(b.els['approve-box'].classes.has('checking'), false, '已知被拒的碼')
+  b.restore()
 })

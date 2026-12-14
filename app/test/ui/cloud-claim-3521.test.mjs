@@ -144,7 +144,27 @@ test('#3521 配對失敗會說原因、改一格再填滿就再試；配對中�
   release()
   await flush()
   assert.equal(f.state.open, false, '成功後自己關掉')
-  assert.deepEqual(readPeek({ kind: 'x', age_s: -5 }), { cloud: false, label: '', ageS: null })
+  assert.deepEqual(readPeek({ kind: 'host', age_s: -5 }), { cloud: false, label: '', ageS: null })
+})
+
+test('#4075 認領畫面認不出類型：和核准畫面同一條異常路徑，白話提示、不當主機、不送、原值進記錄', async () => {
+  const old = console.info
+  const logs = []
+  console.info = (...a) => logs.push(a)
+  try {
+    assert.deepEqual(readPeek({ kind: 'unknown', raw: 'future_kind' }), { unknown: true, cloud: false, label: '', ageS: null })
+    const api = fakeApi({ peek: { kind: 'unknown', raw: 'future_kind' } })
+    const f = createCloudClaim({ api })
+    f.show(BIND)
+    f.input(0, 'ABCD-2345')
+    await flush()
+    assert.equal(f.state.msg, '這組碼無法辨認，請重新取得')
+    assert.notEqual(f.state.msg, CLAIM_TEXT.host)
+    assert.equal(f.state.stage, 'code')
+    assert.equal(f.state.req, null)
+    assert.equal(api.calls.length, 1)
+    assert.deepEqual(logs[0], ['[ASN] 設備碼預覽認不出類型', 'future_kind'])
+  } finally { console.info = old }
 })
 
 test('#3521 配對視窗：電腦開對話框，手機開底部抽屜，兩邊同一個元件；8 格設備碼', async () => {
