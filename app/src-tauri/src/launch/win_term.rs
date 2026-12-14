@@ -253,6 +253,14 @@ pub(crate) fn service_for(windows: bool, use_mux: bool, blocked: bool) -> Servic
     }
 }
 
+#[cfg_attr(not(term_host), allow(dead_code))]
+pub(crate) fn panel_needs_service(windows: bool, use_mux: bool) -> bool {
+    windows && !use_mux
+}
+
+#[cfg_attr(not(term_host), allow(dead_code))]
+pub(crate) const PANEL_NO_SERVICE: &str = "終端服務沒有在使用，agy／grok 終端面板開不了。請在設定打開終端服務，重新啟動 ASN 後再試";
+
 pub(crate) trait WinTermHost: Send + Sync {
     fn available(&self) -> bool;
     fn service(&self) -> Service {

@@ -1,11 +1,11 @@
-//! TermService：開窗（agy／grok／pi／夥伴視窗）、關閉 GUI、共用終端裡開窗格。
 use super::*;
 use crate::env_table::EnvVars;
 
 impl<R: Runner, F: Fs> TermService<R, F> {
-    /// 開一個終端。profile 只准 agy／grok，執行檔與工作資料夾都來自既有啟動設定，不接受呼叫端指定的指令。
-    /// 視窗帶 workspace `asn-{編號}`，分頁標題設成 `ASN:{編號}`。標題設不下去就結束剛開的視窗，不留沒有標記的孤兒。
     pub fn start(&self, profile: &str, cwd: &str, config: &LaunchConfig) -> Result<String, String> {
+        if super::win_term::panel_needs_service(cfg!(windows), self.use_mux) {
+            return Err(super::win_term::PANEL_NO_SERVICE.into());
+        }
         let command = resolve_command(profile, config)?;
         let cwd = authorize_cwd(config, cwd)?;
         let argv = self.argv_for(profile, command);

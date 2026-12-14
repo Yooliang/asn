@@ -104,6 +104,19 @@ fn 經_pi_開夥伴_服務沒在用就不開在自帶終端() {
 }
 
 #[test]
+fn _4085_agy_grok_面板_服務沒在用就明確回錯不開視窗程式() {
+    assert!(panel_needs_service(true, false));
+    assert!(!panel_needs_service(true, true));
+    assert!(!panel_needs_service(false, false));
+    assert!(PANEL_NO_SERVICE.contains("打開終端服務"), "{PANEL_NO_SERVICE}");
+    let open_rs = include_str!("../../term/open.rs");
+    let start = open_rs.split("pub fn start(&self").nth(1).expect("start 本體");
+    let gate = start.find("panel_needs_service(cfg!(windows), self.use_mux)").expect("面板入口要先擋服務沒在用");
+    let open = start.find("self.open(profile").expect("面板開啟");
+    assert!(gate < open, "擋的判斷要在真的開終端之前");
+}
+
+#[test]
 fn 服務狀態_只有_windows_會擋掉視窗程式那條路() {
     assert_eq!(service_for(true, true, false), Service::On);
     assert_eq!(service_for(true, false, false), Service::TurnedOff);
