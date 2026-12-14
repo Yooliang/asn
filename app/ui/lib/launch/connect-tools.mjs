@@ -1,10 +1,7 @@
-// 引導頁第 3 步「連接你的 AI 工具」（#343，只有電腦版）：pi 與 ASN 互通、Claude 外掛。（Claude 額度不在這裡設定：ASN 直接查目前登入的帳號，#1883）
-// 每一項各自勾選、按「完成」才依勾選執行；每項各自顯示結果，失敗不擋人進名單。沒勾的之後可以到「設定 → 進階設定」補做。
-// 純邏輯與元件放一起；這個檔在 node 也要能載入（測試），所以 Vue 只在 setup 裡取用。
 
 import { modStatusLine } from '../settings/mod-line.mjs'
+import { AsnButton } from '../core/ui-kit.mjs'
 
-// pi 的官方說明（寫死在程式裡，不從遠端讀）
 export const PI_DOC_URL = 'https://github.com/earendil-works/pi'
 
 export const CONNECT_TEXT = {
@@ -58,8 +55,9 @@ export async function runConnect(choice, ops, { piDetected = false } = {}) {
 }
 
 export const ConnectStep = {
+  components: { AsnButton },
   props: {
-    api: { type: Object, required: true },   // { piSetupStatus(), piInstall(), modInstall(), piLogin() }
+    api: { type: Object, required: true },
   },
   emits: ['done'],
   setup(props, { emit }) {
@@ -93,11 +91,11 @@ export const ConnectStep = {
       <label class="connect-card" :class="{ off: !piDetected }"><input type="checkbox" v-model="choice.pi" :disabled="busy || !!results || !piDetected"><span><b>{{ T.piTitle }}</b>
         <small v-if="piDetected">{{ T.piDesc }}</small>
         <small v-else>{{ T.piMissing }}（<a :href="PI_DOC_URL" @click.prevent="openDoc">{{ T.piDoc }}</a>）</small>
-        <button class="aero-btn" type="button" v-if="piDetected" @click.prevent="login">{{ T.piLogin }}</button>
+        <asn-button v-if="piDetected" @click.prevent="login">{{ T.piLogin }}</asn-button>
         <small v-if="loginMsg">{{ loginMsg }}</small>
         <small v-if="resultOf('pi')" :class="{ 'login-err': !resultOf('pi').ok }">{{ resultOf('pi').text }}</small></span></label>
       <label class="connect-card"><input type="checkbox" checked disabled><span><b>{{ T.modTitle }}</b><small>{{ T.modDesc }}</small><small v-if="resultOf('mod') && resultOf('mod').text" :class="{ 'login-err': !resultOf('mod').ok }">{{ resultOf('mod').text }}</small></span></label>
-      <button type="button" class="aero-btn login-btn" v-if="!results" :disabled="busy" @click="submit">{{ busy ? T.running : T.done }}</button>
-      <button type="button" class="aero-btn login-btn" v-else @click="enter">{{ T.enter }}</button>
+      <asn-button level="primary" class="login-btn" v-if="!results" :disabled="busy" @click="submit">{{ busy ? T.running : T.done }}</asn-button>
+      <asn-button level="primary" class="login-btn" v-else @click="enter">{{ T.enter }}</asn-button>
     </div>`,
 }
