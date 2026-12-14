@@ -12,8 +12,7 @@ const fake = ({ get = true, set = on => on } = {}) => {
   const answer = async v => { if (v instanceof Error) throw v; return v }
   return { calls, getOtherAccountAuto: () => answer(get), setOtherAccountAuto: on => { calls.push(on); return answer(set(on)) } }
 }
-/** 假勾選框：按下去瀏覽器會先把 checked 翻過去 */
-const clicked = state => ({ checked: !(state.on.value === true) })
+const clicked = state => !(state.on.value === true)
 
 test('#2725 讀不到：值是未知、寫原因，按了不送', async () => {
   const api = fake({ get: new Error('這項設定暫時讀不到，請稍後再試') })
@@ -21,13 +20,12 @@ test('#2725 讀不到：值是未知、寫原因，按了不送', async () => {
   await s.load()
   assert.equal(s.on.value, null)
   assert.equal(s.msg.value, '這項設定暫時讀不到，請稍後再試')
-  const el = clicked(s)
-  await s.toggle(el)
+  await s.toggle(clicked(s))
   assert.deepEqual(api.calls, [])
-  assert.equal(el.checked, false)
+  assert.equal(s.on.value, null)
 })
 
-test('#2725 存成了才改；存不成勾選框回到原狀並寫原因', async () => {
+test('#2725 存成了才改；存不成停在原值並寫原因', async () => {
   const ok = otherAccountAutoState(ref, fake(), text)
   await ok.load()
   await ok.toggle(clicked(ok))
@@ -35,10 +33,8 @@ test('#2725 存成了才改；存不成勾選框回到原狀並寫原因', async
 
   const bad = otherAccountAutoState(ref, fake({ set: () => new Error('這項設定沒有存成，請稍後再試') }), text)
   await bad.load()
-  const el = clicked(bad)
-  await bad.toggle(el)
-  assert.equal(bad.on.value, true)
-  assert.equal(el.checked, true, '畫面停在原本的值')
+  await bad.toggle(clicked(bad))
+  assert.equal(bad.on.value, true, '畫面停在原本的值')
   assert.equal(bad.msg.value, '這項設定沒有存成，請稍後再試')
   assert.equal(bad.busy.value, false)
 })

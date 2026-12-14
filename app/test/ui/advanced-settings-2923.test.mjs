@@ -86,7 +86,7 @@ test('#2923 電腦 Claude 頁：換帳號開關、這台電腦三項、外掛狀
   const m = desk('advanced:claude')
   try {
     await settle(m)
-    assert.ok(boxOf(m, OTHER_ACCOUNT_AUTO_LABEL) !== null)
+    assert.ok(switchOf(m, OTHER_ACCOUNT_AUTO_LABEL) !== undefined)
     assert.ok(textOf(m).includes(ADVANCED_TEXT.thisComputer))
     assert.equal(switchOf(m, '壓縮').getAttribute('aria-checked'), 'true')
     assert.equal(boxOf(m, '壓縮幾次').value, '4')
@@ -141,7 +141,7 @@ test('#2923 原位置拿掉：視窗與系統匣沒有那三項、啟動設定�
   const win = desk('window')
   try {
     for (const label of CLAUDE_BOXES) assert.equal(boxOf(win, label) !== null || switchOf(win, label) !== undefined, false, label)
-    assert.ok(win.find('button[aria-label="電腦重開後自動接回夥伴"]') !== null)
+    assert.ok(switchOf(win, '電腦重開後自動接回夥伴') !== undefined)
   } finally { win.unmount() }
   const launch = desk('launch')
   try {
@@ -175,10 +175,10 @@ test('#2923 手機清單與各家頁：Claude 只有帳號層那一項，pi 寫�
   } finally { list.m.unmount() }
   const claude = phone('claude').m
   try {
-    assert.equal(claude.findAll('input').length, 1, '手機只有換帳號那一個開關')
-    assert.equal(claude.find('label.m-check span').textContent, OTHER_ACCOUNT_AUTO_LABEL)
+    assert.equal(claude.findAll('button[role="switch"]').length, 1, '手機只有換帳號那一個開關')
+    assert.equal(claude.find('button[role="switch"]').textContent.trim(), OTHER_ACCOUNT_AUTO_LABEL)
     assert.ok(textOf(claude).includes('其他項目請在各台電腦上設定。'))
-    assert.equal(has(claude, 'button'), false, '返回鈕在內頁標頭，內容裡不重複')
+    assert.equal(claude.findAll('button:not([role="switch"])').length, 0, '返回鈕在內頁標頭，內容裡不重複')
   } finally { claude.unmount() }
   const pi = phone('pi').m
   try {

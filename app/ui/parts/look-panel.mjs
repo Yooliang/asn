@@ -14,6 +14,7 @@ import { DIMS, groupOptions } from '../lib/roster/dims.mjs'
 import { lookShows } from '../lib/settings/settings-cats.mjs'
 import { settingNeeds } from '../lib/settings/setting-needs.mjs'
 import { useStack } from './layout.mjs'
+import { AsnToggle } from './setting-parts.mjs'
 import { AsnSegmented } from '../lib/core/ui-kit.mjs'
 
 export const LOOK_LAYOUTS = Object.freeze(['split', 'stack'])
@@ -79,7 +80,7 @@ export const AsnSkinPicker = {
 
 export const AsnLookPanel = {
   name: 'AsnLookPanel',
-  components: { AsnSkinPicker, AsnSegmented },
+  components: { AsnSkinPicker, AsnToggle, AsnSegmented },
   props: {
     items: { type: Array, default: () => [] },
     skin: { type: String, default: '' },
@@ -105,10 +106,9 @@ export const AsnLookPanel = {
     </div>
   </section>
   <div v-if="usageBar !== null && usageBar !== undefined" class="m-card m-form asn-look-usage">
-    <label class="m-check asn-look-usage-row">
+    <asn-toggle class="m-check asn-look-usage-row" :model-value="usageBar" @change="v => $emit('usage-bar', v)">
       <span class="asn-look-usage-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 17a7.5 7.5 0 1 1 15 0"/><path d="M12 17l3.6-4.6"/></svg></span>
       <span class="asn-look-usage-txt"><b>對話底部顯示用量列</b><span class="m-fine">關掉後從「⋯」→「用量」查看</span></span>
-      <input type="checkbox" :checked="usageBar" @change="$emit('usage-bar', $event.target.checked)">
-    </label>
+    </asn-toggle>
   </div>`,
 }
