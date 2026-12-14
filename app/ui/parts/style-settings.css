@@ -43,7 +43,6 @@
 .launch-cwd-list .asn-btn{margin-left:auto}
 .launch-cwd-add{display:flex;justify-content:flex-start}
 @media (max-width:780px){.launch-cwd-add{justify-content:flex-end}}
-/* 設定「設備與帳號」：設備頁籤 → 廠商卡片 → 帳號列（只用上面的 CSS 變數，深色時跟著變） */
 .dv-set{display:flex;flex-direction:column;gap:12px;min-width:0}
 .dv-set>.dv-list{container-type:inline-size}
 @container (max-width:240px){.dv-row{flex-wrap:wrap}.dv-row>.dv-row-go{flex:1 1 calc(100% - 48px)}.dv-row>.asn-btn{margin:0 0 8px auto}}

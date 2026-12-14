@@ -1,5 +1,3 @@
-// 窄殼最少狀態（#3180 階段 1，總單 #3179）：是否窄版、選中的夥伴、名單／對話哪一欄、窄版分頁；跨過寬度門檻只留選中的夥伴。
-// 用真實的好友代號與整合視窗的真實門檻（780，#4095）；守門那組讀 pages/list 的原始碼，確認寬度只有一個來源。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -17,12 +15,12 @@ test('窄殼狀態：整合模式窄於門檻時一次只顯示一欄，選中�
   const at = (width, over = {}) => narrowShell({ mode: 'merged', width, active: 'W-網站', hasTabs: true, showList: false, ...over })
   assert.equal(SINGLE_PANE_BELOW, 780)
   assert.deepEqual(at(779), { narrow: true, selected: 'W-網站', column: 'chat', tab: 'chats' })
-  assert.deepEqual(at(780), { narrow: false, selected: 'W-網站', column: '', tab: 'chats' })   // 剛好等於門檻不算窄
-  assert.equal(at(519, { showList: true }).column, 'list')                                      // 按了返回名單
-  assert.equal(at(519, { hasTabs: false, active: '' }).column, 'list')                          // 沒有開著的對話就停在名單
+  assert.deepEqual(at(780), { narrow: false, selected: 'W-網站', column: '', tab: 'chats' })
+  assert.equal(at(519, { showList: true }).column, 'list')
+  assert.equal(at(519, { hasTabs: false, active: '' }).column, 'list')
   assert.equal(at(519, { hasTabs: false, active: '' }).selected, '')
-  assert.equal(at(300, { tab: 'notice' }).tab, 'notice')                                        // 窄版分頁照實帶出
-  assert.equal(at(300, { tab: '壞值' }).tab, 'chats')                                           // 壞值回到預設的對話分頁
+  assert.equal(at(300, { tab: 'notice' }).tab, 'notice')
+  assert.equal(at(300, { tab: '壞值' }).tab, 'chats')
 })
 
 test('窄殼狀態：分開模式任何寬度都不算窄（沿用 singlePane 的語意）', () => {
@@ -117,7 +115,7 @@ test('電腦端沒跨門檻：拖視窗邊緣的每一格都不重置；寬度�
     assert.equal(d.pane.showList, true, `${to}：沒跨門檻，旗標要留著`)
     assert.equal(d.column(), 'list')
   }
-  const wide = desktop('merged', 800)             // 並排下拖寬度也不動旗標（旗標本來就沒用到）
+  const wide = desktop('merged', 800)
   wide.pane.showList = true
   wide.resize(900)
   assert.equal(wide.pane.showList, true)
@@ -127,9 +125,9 @@ test('電腦端剛好在門檻：780 以上算並排，跨到 779 才重置', ()
   const d = desktop('merged', 780)
   d.pane.showList = true
   d.resize(781)
-  assert.equal(d.pane.showList, true)             // 780→781 都是並排
+  assert.equal(d.pane.showList, true)
   d.resize(779)
-  assert.equal(d.pane.showList, false)            // 並排→窄版：跨過門檻
+  assert.equal(d.pane.showList, false)
 })
 
 test('電腦端分開模式：任何寬度都不重置（分開模式沒有窄版）', () => {

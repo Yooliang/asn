@@ -58,7 +58,6 @@ const BASE_SCENARIOS = [
   { name: 'list-merged-780', page: 'pages/list/list.html', width: 780, state: { signedIn: true, devicesPage: true, roster: 'resets' }, ready: '#app.win .dv-my .asn-acct', probe: MPANE_PROBES.double, shot: 'list-merged-780.png' },
   { name: 'm-acct-devbtn', page: 'pages/m/m.html', state: { signedIn: true, mnoself: 'android' }, ready: '#app.m .m-row-btn', probe: DEVBTN_PROBES.mobile, shot: 'm-acct-devbtn-412.png' },
   { name: 'm-acct-devbtn-360', page: 'pages/m/m.html', width: 360, state: { signedIn: true, mnoself: 'android' }, ready: '#app.m .m-row-btn', probe: DEVBTN_PROBES.mobile, shot: 'm-acct-devbtn-360.png' },
-  // 帳號頁設備列的「額度回報」小標籤（#2243）：三套外觀＋手機各一張截圖
   { name: 'list-acct-readtag', page: 'pages/list/list.html', state: { signedIn: true, devicesPage: true, roster: 'resets', localAcct: true }, ready: '#app.win .dv-my .asn-acct', shot: 'list-acct-readtag-aero.png' },
   { name: 'list-acct-readtag-modern', page: 'pages/list/list.html', state: { signedIn: true, devicesPage: true, roster: 'resets', localAcct: true, skin: 'modern' }, ready: '#app.win .dv-my .asn-acct', shot: 'list-acct-readtag-modern.png' },
   { name: 'list-acct-readtag-line', page: 'pages/list/list.html', state: { signedIn: true, devicesPage: true, roster: 'resets', localAcct: true, skin: 'line' }, ready: '#app.win .dv-my .asn-acct', shot: 'list-acct-readtag-line.png' },

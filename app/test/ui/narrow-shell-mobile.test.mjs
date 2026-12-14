@@ -1,15 +1,3 @@
-// 手機端不自己判斷窄版（#3180 階段 1 第二張，總單 #3179）。
-// 窄版的判斷只有一處：lib/roster/merge.mjs 的 isNarrow（singlePane 也叫它），狀態在 lib/roster/narrow-shell.mjs 的 narrowShell。
-// 手機端（pages/m、lib/mobile）要是自己讀視窗寬度去比門檻、自己寫 matchMedia、或抄一份 780，之後門檻改了、
-// 或階段 5 換成合併根畫面，手機和電腦就會各說各話。要判斷窄版，一律走 isNarrow／narrowShell。
-//
-// 守門讀原始碼。白名單只有一處：左右滑手勢的共用控制器（lib/core/swipe-pager.mjs，#3248 起手機與電腦窄版共用）讀螢幕寬度（量邊緣、換算滑了幾分之幾），那不是判斷窄版；
-// 手機端自己一處都不讀；
-// 白名單用固定字樣比對，不用行號（行號一動就誤報）；每一條在指定的檔案裡必須剛好出現一次。
-// 最後一組是還原驗證：把各種「手機端自己判斷窄版」的寫法丟給掃描器，確認每一種都抓得到，正常的手勢計算不會被誤抓。
-//
-// resizeState（寬度跨過門檻時只留選中的夥伴）：電腦名單頁已在階段 3a 接上（narrow-shell.test.mjs 守著）；
-// 手機端還沒接，要到階段 5（手機根畫面）才有呼叫端，追蹤單 #3206；接的時候這支守門要一起改成新的行為。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -33,7 +21,6 @@ function sourcesIn(rel) {
 const mobileFiles = () => MOBILE_DIRS.flatMap(sourcesIn).sort()
 const read = rel => fs.readFileSync(path.join(UI, rel), 'utf8').replaceAll('\r\n', '\n')
 
-/** 拿掉註解再掃（註解裡可以提到 window.innerWidth、780）：區塊註解、HTML 註解、前面是行首或空白的 // 行尾註解（'https://' 不算） */
 function stripComments(text) {
   return text
     .replace(/<!--[\s\S]*?-->/g, '')
