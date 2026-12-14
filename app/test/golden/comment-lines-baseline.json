@@ -2014,7 +2014,7 @@
     "app/ui/pages/list/use-devices-voice.mjs": 57,
     "app/ui/pages/list/use-tabs-prefs.mjs": 29,
     "app/ui/pages/login/login.js": 11,
-    "app/ui/pages/m/boot.mjs": 89,
+    "app/ui/pages/m/boot.mjs": 85,
     "app/ui/pages/m/m.html": 51,
     "app/ui/pages/m/m.js": 35,
     "app/ui/pages/m/use-account-switch.mjs": 69,
