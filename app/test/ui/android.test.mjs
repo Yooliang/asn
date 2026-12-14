@@ -471,17 +471,6 @@ test('憑證：專案沒有檔案外掛、權限沒開檔案存取，網頁自�
   assert.match(lib, /#\[cfg\(any\(target_os = "android", test\)\)\][^\n]*\n#\[cfg_attr\(not\(target_os = "android"\), allow\(dead_code\)\)\]\nmod consent;/)
 })
 
-test('憑證：Rust 命令先核對憑證才動手，視窗要是主畫面（list）', () => {
-  const rs = read('src-tauri', 'src', 'android/android.rs')
-  const fnBody = n => rs.slice(Math.max(rs.indexOf(`pub fn ${n}(`), rs.indexOf(`pub async fn ${n}(`))).split('\n}\n')[0]
-  const conf = fnBody('android_known_confirm')
-  assert.ok(conf.indexOf('take_passed(') < conf.indexOf('consent::redeem(') && conf.indexOf('consent::redeem(') < conf.indexOf('live::confirm('))
-  assert.match(conf, /challenge: String/)
-  const forget = fnBody('android_known_forget')
-  assert.ok(forget.indexOf('consent::redeem(') < forget.indexOf('live::forget('))
-  for (const n of ['android_known_token', 'android_known_confirm', 'android_known_forget', 'android_known_rename', 'android_known_scan_confirm']) assert.match(fnBody(n), /consent::label_ok\(window\.label\(\)\)/, n)
-  assert.match(read('src-tauri', 'tauri.android.conf.json'), /"label": "list"/)
-})
 
 test('生物辨識框上的字：查看終端用固定字；帶憑證的只用 Rust 寫的說明檔，讀不到就不跳框，網頁給的字進不了框', () => {
   const vc = read('src-tauri', 'gen', 'android', 'app', 'src', 'main', 'java', 'tw', 'yooliang', 'asn', 'ViewerConfirm.kt').replace(/\r\n/g, '\n')

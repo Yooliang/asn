@@ -20,6 +20,7 @@ const hasLabel = (issue, label) => (issue.labels ?? []).map(l => (typeof l === '
 
 export function planMerged(issue) {
   if (!issue || issue.pull_request || issue.state !== 'open') return null
+  if (hasLabel(issue, LABEL_VERIFY) && !hasLabel(issue, LABEL_FIX)) return null
   return { add: [LABEL_VERIFY], remove: hasLabel(issue, LABEL_FIX) ? [LABEL_FIX] : [], comment: true }
 }
 
@@ -36,7 +37,12 @@ export function planClosed(issue) {
 export const mergedComment = ({ pr, sha, milestone }) =>
   `【自動】#${pr} 已合進主線（提交 ${String(sha).slice(0, 8)}${milestone ? `，里程碑 ${milestone}` : ''}），這張單改掛「${LABEL_VERIFY}」。請有空的人領來驗：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過，再修的 PR 合進主線後會自動回到「${LABEL_VERIFY}」。`
 
+export const isPack = pr => /^合併包/.test(String(pr?.title ?? ''))
+export const packMembers = pr => [...String(pr?.body ?? '').matchAll(/^- #(\d+)[（(]/gm)].map(m => Number(m[1]))
+
 const missing = e => /HTTP 404|Not Found/i.test(`${e?.stderr ?? ''}${e?.message ?? ''}`)
+
+const MERGED_PAGES = 30
 
 export const runGh = (args, input, bin = 'gh') => execFileSync(bin, args, { encoding: 'utf8', input, maxBuffer: 256 * 1024 * 1024 })
 
@@ -46,14 +52,44 @@ export function ghTool(repo, run = runGh) {
     add: (n, names) => { for (const name of names) run(['api', '-X', 'POST', `repos/${repo}/issues/${n}/labels`, '-f', `labels[]=${name}`]) },
     remove: (n, names) => { for (const name of names) { try { run(['api', '-X', 'DELETE', `repos/${repo}/issues/${n}/labels/${encodeURIComponent(name)}`]) } catch (e) { if (!missing(e)) throw e } } },
     comment: (n, body) => run(['issue', 'comment', String(n), '--repo', repo, '--body', body]),
+    pushedPrs: (before, after) => {
+      const zero = /^0+$/.test(String(before ?? ''))
+      const shas = []
+      if (zero) shas.push(after)
+      else {
+        let total = 0
+        for (let page = 1; page <= 10; page++) {
+          const cmp = JSON.parse(run(['api', `repos/${repo}/compare/${before}...${after}?per_page=100&page=${page}`]))
+          total = cmp.total_commits ?? 0
+          shas.push(...(cmp.commits ?? []).map(c => c.sha))
+          if (shas.length >= total || !(cmp.commits ?? []).length) break
+        }
+        if (shas.length < total) throw new Error(`這次推送有 ${total} 個提交，只讀到 ${shas.length} 個，不能確定漏沒漏單`)
+      }
+      const prs = new Map()
+      for (const sha of shas) {
+        for (const pr of JSON.parse(run(['api', `repos/${repo}/commits/${sha}/pulls?per_page=100`]))) {
+          if (pr.merged_at && pr.base?.ref === 'main') prs.set(pr.number, pr)
+        }
+      }
+      for (const pack of [...prs.values()].filter(p => isPack(p))) {
+        prs.delete(pack.number)
+        for (const n of packMembers(pack)) {
+          let pr
+          try { pr = JSON.parse(run(['api', `repos/${repo}/pulls/${n}`])) } catch (e) { if (missing(e)) continue; throw e }
+          if (pr.merged_at && pr.base?.ref === 'main') prs.set(pr.number, pr)
+        }
+      }
+      return [...prs.values()].sort((a, b) => a.number - b.number)
+    },
     mergedPrs: since => {
       const out = []
-      for (let page = 1; page <= 30; page++) {
+      for (let page = 1; page <= MERGED_PAGES; page++) {
         const rows = JSON.parse(run(['api', `repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`]))
         out.push(...rows.filter(p => p.merged_at && p.merged_at >= since))
-        if (rows.length < 100 || rows.every(p => p.updated_at < since)) break
+        if (rows.length < 100 || rows.every(p => p.updated_at < since)) return out
       }
-      return out
+      throw new Error(`翻滿 ${MERGED_PAGES} 頁（${MERGED_PAGES * 100} 張）還沒到起算日 ${since}，清單不完整；把起算日往後改再跑`)
     },
   }
 }
@@ -85,10 +121,11 @@ export function runEvent(env, tool, log = console.error) {
   const done = []
   const failed = []
   const attempt = (n, run) => { try { if (run()) done.push(n) } catch (e) { failed.push(n); log(`#${n} 沒處理成：${String(e?.stderr || e?.message || e).trim()}`) } }
-  if (env.EVENT === 'merged') {
-    const numbers = issuesFromPr({ title: env.PR_TITLE, body: env.PR_BODY }).filter(n => n !== Number(env.PR_NUMBER))
-    const body = mergedComment({ pr: env.PR_NUMBER, sha: env.PR_SHA, milestone: env.PR_MILESTONE })
-    for (const n of numbers) attempt(n, () => applyPlan(tool, n, planMerged(tool.issue(n)), body))
+  if (env.EVENT === 'pushed') {
+    for (const pr of tool.pushedPrs(env.BEFORE, env.AFTER)) {
+      const body = mergedComment({ pr: pr.number, sha: pr.merge_commit_sha, milestone: pr.milestone?.title })
+      for (const n of issuesFromPr({ title: pr.title, body: pr.body }).filter(n => n !== pr.number)) attempt(n, () => applyPlan(tool, n, planMerged(tool.issue(n)), body))
+    }
   } else if (env.EVENT === 'fix-labeled') {
     const n = Number(env.ISSUE_NUMBER)
     attempt(n, () => applyPlan(tool, n, planFixLabeled(tool.issue(n)), ''))
