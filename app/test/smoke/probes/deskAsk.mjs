@@ -67,7 +67,7 @@ const FLOWS = {
   if (!b) return bad('別台的夥伴在問，對話裡沒有出框');
   await sleep(900);
   if (opts().length !== 3 || !inView()) return bad('選項沒有齊或看不到：' + opts().length);
-  if (opts().some(x => getComputedStyle(x).minHeight !== '30px')) return bad('寬版框裡的按鈕要照舊用電腦版的樣式：' + opts().map(x => getComputedStyle(x).minHeight).join('、'));
+  if (opts().some(x => getComputedStyle(x).minHeight !== '28px')) return bad('寬版框裡的按鈕要用共用按鈕的電腦版高度（28px）：' + opts().map(x => getComputedStyle(x).minHeight).join('、'));
   if (calls('partner_ask_offer').length) return bad('別台的夥伴不該問這台的程式');
   opts()[0].click();
   if (!await until(() => calls('perm_req_decide').length, 30)) return bad('按了沒有走後台');
@@ -78,7 +78,7 @@ const FLOWS = {
   if (!await until(box)) return bad('窄版對話裡沒有出框');
   await sleep(900);
   if (opts().length !== 3) return bad('應該有三顆選項：' + opts().length);
-  const low = [...box().querySelectorAll('.m-btn')].filter(shown).map(x => Math.round(x.getBoundingClientRect().height)).filter(h => h < 44);
+  const low = [...box().querySelectorAll('.m-term-opt')].filter(shown).map(x => Math.round(x.getBoundingClientRect().height)).filter(h => h < 44);
   if (low.length) return bad('窄版框裡的按鈕要和手機一樣高（44）：' + low.join('、'));`,
   term: `
   if (!await until(box)) return bad('對話裡沒有出框');
