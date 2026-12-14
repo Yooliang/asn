@@ -39,7 +39,7 @@ test('間隔用 ROSTER_POLL_MS，不再寫死 5 * 60_000', () => {
   assert.ok(intervalLine.includes('ROSTER_POLL_MS'))
   assert.ok(!intervalLine.includes('5 * 60_000'))
   assert.equal(boot({ open: true, visible: true }).every, ROSTER_POLL_MS)
-  assert.match(src, /import \{ ROSTER_POLL_MS \} from '\.\.\/\.\.\/lib\/account\/account-roster\.mjs'/)
+  assert.match(src, /import \{[^}]*ROSTER_POLL_MS[^}]*\} from '\.\.\/\.\.\/lib\/account\/account-roster\.mjs'/)
 })
 
 test('listSeen 把開著的面板視窗也算看得到，且重讀判斷用它', () => {

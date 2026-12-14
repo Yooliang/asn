@@ -681,6 +681,6 @@ pub use self::held::{HELD_TITLE, HeldView, held_bind, held_view, is_held_message
 #[allow(unused_imports)]
 use self::phone::{FULL_LABEL_MAX, hide_cursor, usage_phone_label};
 #[allow(unused_imports)]
-pub use self::phone::{FullOption, OptionKind, PHONE_ALLOW_ONCE, PHONE_DENY, PHONE_HELD_DELIVER, PHONE_HELD_DENY, PHONE_USAGE_STOP, PHONE_USAGE_WAIT, LOGIN_ASKABLE, LOGIN_BUTTON, LOGIN_COMMAND, goes_to_phone, goes_to_window_ask, login_needs_command, option_kind_code, phone_options, phone_options_full, phone_text};
+pub use self::phone::{FullOption, OptionKind, PHONE_ALLOW_ONCE, PHONE_DENY, PHONE_HELD_DELIVER, PHONE_HELD_DENY, PHONE_USAGE_STOP, PHONE_USAGE_WAIT, LOGIN_ASKABLE, LOGIN_BUTTON, LOGIN_COMMAND, LOGIN_PHONE_TEXT, goes_to_phone, goes_to_window_ask, login_needs_command, option_kind_code, phone_options, phone_options_full, phone_text};
 #[allow(unused_imports)]
 use self::question::{QuestionBox, is_free_input_row, question_box, question_row};

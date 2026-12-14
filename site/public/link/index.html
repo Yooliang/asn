@@ -23,14 +23,16 @@
     <label for="code">設備碼</label>
     <input id="code" name="code" class="code" inputmode="text" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="ABCD-2345">
 
-    <label for="name">名字（顯示在你的設備清單）</label>
-    <input id="name" name="name" maxlength="40" value="我的主機">
+    <div id="fields">
+      <label for="name">名字（顯示在你的設備清單）</label>
+      <input id="name" name="name" maxlength="40" value="我的主機">
 
-    <details>
-      <summary>進階：指定節點代號</summary>
-      <label for="nodeid">節點代號（留空會自動取）</label>
-      <input id="nodeid" name="nodeid" maxlength="32" spellcheck="false" autocapitalize="off">
-    </details>
+      <details>
+        <summary>進階：指定節點代號</summary>
+        <label for="nodeid">節點代號（留空會自動取）</label>
+        <input id="nodeid" name="nodeid" maxlength="32" spellcheck="false" autocapitalize="off">
+      </details>
+    </div>
 
     <div id="login-box" hidden>
       <p class="step">先登入你的 ASN 帳號：</p>
@@ -43,6 +45,8 @@
     <div id="approve-box" hidden>
       <p class="step" id="who"></p>
       <p class="step" id="request" role="status" hidden></p>
+      <p class="step" id="confirm" hidden></p>
+      <p class="warn" id="replace-warn" hidden></p>
       <button type="submit" class="btn primary" id="approve">核准</button>
     </div>
   </form>

@@ -18,6 +18,7 @@
 //! - 遠端指定型號（`model`，#2353）：先驗統一規則再用；Claude 視窗帶單一參數 `--model=<值>`、Gemini 背景夥伴核對 agy 清單後把型號放進佇列項目，工作者建立時優先採用，
 //!   用它啟動成功後才照固定編號鍵記下；pi 改用 pi 的欄位、asn終端、Grok、沒寫引擎的自訂設定一律明確拒絕，不退回預設型號。開好後把實際採用的型號隨結果回報。
 use super::core::BridgeLog;
+use crate::launch::awaiting::Unmatched;
 use crate::launch::config::{check_launch, load_launch_config_from, Bootstrap, LaunchConfig, LaunchReq};
 use crate::launch::profiles::{LaunchMode, Profile};
 use super::engines::acp_config::WorkerKey;
@@ -43,6 +44,7 @@ pub struct Launched {
     pub requested_by: String,
     pub name: String,
     pub first_message: Option<String>,
+    pub partner_id: Option<String>,
 }
 
 /// 設定與「開視窗」這兩件事抽成介面，測試可換成假的（假設定、假視窗程式）
@@ -105,10 +107,14 @@ pub trait LaunchEnv: Send + Sync {
     fn peek_screen(&self, _name: &str) -> Option<crate::launch::stuck_notice::WhereStuck> {
         None
     }
+    fn late_window(&self, _session: &str) -> Option<bool> {
+        None
+    }
     /// 本機設定裡找得到這個 CLI（tool＝agy 或 grok）嗎：只看設定與檔案／PATH，不下載、不執行。預設找不到
     fn term_cli_found(&self, _config: &LaunchConfig, _tool: &str) -> bool {
         false
     }
+    fn close_unmatched(&self, _session: &str, _paired: &dyn Fn(&str) -> bool) -> Unmatched { crate::launch::awaiting::no_service() }
     /// 在 asn終端開 agy／grok，回終端編號。只收 tool、name、cwd，指令來自本機設定；config 的資料夾白名單是遠端設定的，不替資料夾補授權
     fn start_term(&self, _config: &LaunchConfig, _tool: &str, _name: &str, _cwd: &str) -> Result<String, String> {
         Err("這台電腦不能開 asn終端".into())
@@ -328,9 +334,13 @@ impl LaunchEnv for SystemEnv {
     fn peek_screen(&self, title: &str) -> Option<crate::launch::stuck_notice::WhereStuck> {
         stuck::system_peek(title)
     }
+    fn late_window(&self, session: &str) -> Option<bool> {
+        late::system_late_window(session)
+    }
     fn term_cli_found(&self, config: &LaunchConfig, tool: &str) -> bool {
         crate::launch::term::cli_detectable(config, tool)
     }
+    fn close_unmatched(&self, session: &str, paired: &dyn Fn(&str) -> bool) -> Unmatched { crate::launch::awaiting::close_unmatched_here(session, paired) }
     fn start_term(&self, config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<String, String> {
         // 用畫面那一層交進來的同一份終端服務（term::global）；不經本機點按的那條路，也不替資料夾補授權
         #[cfg(feature = "gui")]
@@ -388,9 +398,11 @@ pub struct Launcher {
     warned: Mutex<String>,
     /// 開窗前登記「新對話 → 預留編號」的入口（#2903，見 launcher/fresh.rs）；沒接上＝完全照舊
     inherit: Mutex<Option<fresh::InheritHook>>,
+    cancel: cancel::Cancels,
     confirm_ms: u64,
     late_ms: u64,
     poll_ms: u64,
+    bg_model_grace_ms: u64,
 }
 
 impl Launcher {
@@ -398,12 +410,15 @@ impl Launcher {
         Launcher::new_with(relay, log, work_dir, env, names, (WINDOW_CONFIRM_MS, 180_000, 2_000))
     }
 
-    /// timing＝（多久沒出現先回 unconfirmed，最久等多久，輪詢間隔），單位毫秒；測試用短的
     pub fn new_with(relay: Arc<Relay>, log: Arc<BridgeLog>, work_dir: PathBuf, env: Arc<dyn LaunchEnv>, names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync>, timing: (u64, u64, u64)) -> (Arc<Launcher>, mpsc::UnboundedReceiver<Launched>) {
+        Launcher::new_with_grace(relay, log, work_dir, env, names, timing, timing.1.min(BG_MODEL_GRACE_MS))
+    }
+
+    pub fn new_with_grace(relay: Arc<Relay>, log: Arc<BridgeLog>, work_dir: PathBuf, env: Arc<dyn LaunchEnv>, names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync>, timing: (u64, u64, u64), bg_model_grace_ms: u64) -> (Arc<Launcher>, mpsc::UnboundedReceiver<Launched>) {
         let (tx, rx) = mpsc::unbounded_channel();
         let l = Launcher {
-            relay, log, work_dir, env, names, tx, seen: Mutex::new(HashSet::new()), inflight: Mutex::new(HashSet::new()), warned: Mutex::new(String::new()), inherit: Mutex::new(None),
-            confirm_ms: timing.0, late_ms: timing.1, poll_ms: timing.2,
+            relay, log, work_dir, env, names, tx, seen: Mutex::new(HashSet::new()), inflight: Mutex::new(HashSet::new()), warned: Mutex::new(String::new()), inherit: Mutex::new(None), cancel: Default::default(),
+            confirm_ms: timing.0, late_ms: timing.1, poll_ms: timing.2, bg_model_grace_ms,
         };
         (Arc::new(l), rx)
     }
@@ -552,6 +567,7 @@ impl Launcher {
         for l in v.get("launches").and_then(Value::as_array).cloned().unwrap_or_default() {
             self.begin(l).await;
         }
+        self.cancel_all(&v).await;
     }
 
     async fn begin(self: &Arc<Self>, l: Value) {
@@ -613,14 +629,8 @@ impl Launcher {
             RemoteModel::Record(_) => None,
             RemoteModel::None => (pi_args.len() == 4).then(|| format!("{}/{}", pi_args[1], pi_args[3])).filter(|u| crate::model_id::valid_model_id(u)),
         };
-        let model_arg = match &model_plan {
-            RemoteModel::Arg(m) => Some(m.clone()),
-            _ => None,
-        };
-        let bg_model = match &model_plan {
-            RemoteModel::Record(m) => Some(m.clone()),
-            _ => None,
-        };
+        let model_arg = if let RemoteModel::Arg(m) = &model_plan { Some(m.clone()) } else { None };
+        let bg_model = if let RemoteModel::Record(m) = &model_plan { Some(m.clone()) } else { None };
         let mut h = self.read_history();
         h.push(now_ms());
         self.write_history(&h);
@@ -647,6 +657,8 @@ impl Launcher {
         }
         // #2903：後台預留了編號（指令帶 partner_id）而且開的是 Claude 視窗：先產新對話編號並登記，再開窗（順序不能顛倒），命令列帶 --session-id
         let fresh = self.plan_fresh_session(&l, !is_pi && claude_window);
+        self.note_opened(&l, fresh.clone());
+        let late_sid = fresh.clone();
         let started = tokio::task::spawn_blocking(move || match &fresh {
             Some(sid) => env.start_fresh(&cfg2, &p2, &n2, &c2, &pi_args, model_arg.as_deref(), sid),
             None => env.start(&cfg2, &p2, &n2, &c2, &pi_args, model_arg.as_deref()),
@@ -662,12 +674,16 @@ impl Launcher {
             }
         };
         self.record(&l, "spawned", &format!("pid={pid}"));
+        if claude_window { crate::launch::window_launch::bind(&name, &id); }
         let me = self.clone();
         tokio::spawn(async move {
             let hint = if is_pi { PI_HINT } else { TRUST_HINT.as_str() };
             let hint = if me.env.windowless() { headless_hint(hint, me.env.screen_viewable()) } else { hint };
-            me.wait_for_window(l, hint, used).await;
+            let late = me.wait_for_window(l, hint, used, late_sid).await;
             me.inflight.lock().unwrap().remove(&lower);
+            if let Some(t) = late {
+                me.watch_late(t).await;
+            }
         });
     }
 
@@ -708,27 +724,6 @@ impl Launcher {
         }
     }
 
-    async fn wait_for_window(&self, l: Value, hint: &str, used: Option<String>) {
-        let s = |k: &str| l.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-        let name = s("name");
-        let t0 = std::time::Instant::now();
-        let mut watch = stuck::Watch::default();
-        while t0.elapsed().as_millis() < self.late_ms as u128 {
-            tokio::time::sleep(std::time::Duration::from_millis(self.poll_ms)).await;
-            if (self.names)().map(|n| n.iter().any(|x| *x == name)).unwrap_or(false) {
-                self.report_used(&l, "ok", &format!("{name} 已開啟"), used.as_deref()).await;
-                let first = l.get("first_message").and_then(Value::as_str).map(str::trim).filter(|m| !m.is_empty()).map(String::from);
-                let _ = self.tx.send(Launched { id: s("id"), requested_by: s("requested_by"), name, first_message: first });
-                return;
-            }
-            if t0.elapsed().as_millis() >= self.confirm_ms as u128 {
-                self.watch_unconfirmed(&l, &name, hint, used.as_deref(), &mut watch, t0.elapsed().as_millis()).await;
-            }
-        }
-        self.record(&l, "gave-up", &format!("{} 分鐘內都沒出現在名單上", self.late_ms / 60_000));
-        self.report_gave_up(&l, &name, used.as_deref(), &watch).await;
-    }
-
     /// 背景夥伴：等引擎消化佇列。記進名冊＝開出來了（回 ok、通知核心刷新名單與送第一句話）；引擎記了失敗＝回中文原因
     /// model＝請求指定的型號：開好後不直接拿請求值回報，而是等工作者啟動成功照它的固定編號鍵記下的值（見 [`confirmed_bg_model`]），
     /// 寬限時間內等不到就照常回報 ok、不帶 model_used。失敗不寫型號紀錄（工作者沒啟動成功就沒寫過）
@@ -747,7 +742,7 @@ impl Launcher {
                     };
                     self.report_used(&l, "ok", &format!("{name} 已開啟"), used.as_deref()).await;
                     let first = l.get("first_message").and_then(Value::as_str).map(str::trim).filter(|m| !m.is_empty()).map(String::from);
-                    let _ = self.tx.send(Launched { id: s("id"), requested_by: s("requested_by"), name, first_message: first });
+                    let _ = self.tx.send(Launched { id: s("id"), requested_by: s("requested_by"), name, first_message: first, partner_id: None });
                     return;
                 }
                 Some(Err(e)) => return self.report(&l, "failed", &format!("開不起來：{e}")).await,
@@ -761,11 +756,9 @@ impl Launcher {
         self.record(&l, "gave-up", &format!("{} 分鐘內背景夥伴都沒開出來", self.late_ms / 60_000));
     }
 
-    /// 工作者開出來後，等它用指定型號啟動成功（它會照固定編號鍵把型號記下來）。最多等 BG_MODEL_GRACE_MS；
-    /// 等到就回工作者記下的值，等不到回 None（不拿請求值頂替）。name 只寫進 log
     async fn await_bg_model(&self, name: &str, key: &WorkerKey, model: &str) -> Option<String> {
         let t0 = std::time::Instant::now();
-        let grace = self.late_ms.min(BG_MODEL_GRACE_MS) as u128;
+        let grace = self.bg_model_grace_ms as u128;
         loop {
             if let Some(m) = confirmed_bg_model(&self.work_dir, key, model) {
                 return Some(m);
@@ -781,14 +774,16 @@ impl Launcher {
 
 #[cfg(test)]
 mod tests;
+pub(crate) mod cancel;
 mod fresh;
+mod late;
 mod remember;
 mod hints;
 mod remote_model;
 mod report;
 mod stuck;
 #[allow(unused_imports)]
-pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, AGY_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT, BG_CONFIRM_MS, WINDOW_CONFIRM_MS};
+pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, AGY_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, CLOSED_INBOX_MODE, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT, BG_CONFIRM_MS, WINDOW_CONFIRM_MS};
 #[allow(unused_imports)]
 use self::remote_model::{bg_model_valid};
 #[allow(unused_imports)]

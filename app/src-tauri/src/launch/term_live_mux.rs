@@ -196,9 +196,6 @@ fn 兩段式_2_認回並收乾淨() {
     elog!("RESULT 第二段：認回 2 個並收乾淨");
 }
 
-/// 畫面操作用（捲動、Ctrl+C、按 X、中文）：開一個真的 claude（haiku，會用到少量額度）留著，等外面操作。
-/// ASN_15Q_CLAUDE_MODE=window｜mux 選模式；ASN_15Q_FLAGS 是旗標資料夾：這裡寫 `opened`（內容＝編號、程序、種類、對話編號），
-/// 外面寫 `done` 才收尾。mux 模式順便開看畫面的 GUI。
 #[test]
 #[ignore]
 fn 真_claude_留給外面操作() {
@@ -212,9 +209,6 @@ fn 真_claude_留給外面操作() {
     let args = vec!["--model".to_string(), "haiku".to_string(), "--session-id".to_string(), "15e00000-0000-4000-8000-00000000abcd".to_string()];
     let spec = crate::launch::win_term::spec_for("測試claude", "claude", &args, false, env);
     let (id, pid) = s.start_window(&cwd, &spec).unwrap_or_else(|e| panic!("開 claude 失敗：{e:?}"));
-    if mode == "mux" {
-        s.view(&id).expect("開看畫面的 GUI");
-    }
     let row = s.inner.lock().unwrap().sessions.iter().find(|x| x.id == id).map(|x| (x.kind.clone(), x.session_id.clone()));
     std::fs::write(flags.join("opened"), format!("{id} {pid} {row:?}")).unwrap();
     elog!("RESULT 開好：{id} {pid} {row:?}");

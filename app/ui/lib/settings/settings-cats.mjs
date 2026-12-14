@@ -53,11 +53,11 @@ const onOff = v => (v ? '開' : '關')
 const dimLabel = k => DIMS.find(d => d.key === k)?.label ?? ''
 const join = parts => parts.filter(Boolean).join('、')
 
-// 帳號頁的摘要：本機 Claude 帳號庫
+// 帳號頁的摘要：各廠牌帳號總數（呼叫端加總，手機與電腦同一個出口）
 function accountSummary(s) {
   const n = Number.isInteger(s.accountCount) ? s.accountCount : 0
   if (!n) return s.accountCurrent ? `使用中：${s.accountCurrent}（還沒加入帳號庫）` : '還沒有加入過帳號'
-  return s.accountCurrent ? `${n} 個 Claude 帳號，使用中：${s.accountCurrent}` : `${n} 個 Claude 帳號`
+  return s.accountCurrent ? `${n} 個帳號，使用中：${s.accountCurrent}` : `${n} 個帳號`
 }
 
 // 一行目前值摘要。s＝目前設定的快照（欄位缺少時用保守的預設，不丟錯）。

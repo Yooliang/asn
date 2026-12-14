@@ -28,12 +28,12 @@ test('#3744 雲端列第一行依廠家寫雲端產品名，六家都在同一�
   assert.deepEqual(CLOUD_PAIR_VENDORS, ['claude', 'codex', 'grok'], '能配對的廠家範圍不變')
 })
 
-test('#3744 雲端列跟設備列同排法：第一行名稱、第二行小標籤三狀態，已配對的名字照舊在第二行', () => {
+test('#3744 雲端列跟設備列同排法：名稱與狀態小標籤同一行（同設備列時間標籤位置），已配對的名字照舊在第二行', () => {
   const empty = mount('claude')
   try {
     const row = empty.container.querySelector('.asn-acct-cloud')
     assert.ok(row.querySelector('.asn-acct-devname > .asn-acct-devn > .asn-acct-devlabel.asn-acct-cloudtitle'), '第一行照設備列名稱排法')
-    assert.equal(row.querySelector('.asn-acct-cloudsub > .asn-acct-cloudstate').textContent.trim(), '尚未配對')
+    assert.equal(row.querySelector('.asn-acct-devn > .asn-acct-cloudstate').textContent.trim(), '尚未配對')
     assertNoEl(row, '.asn-acct-cloudname', '沒配對不寫名字')
     assert.ok(row.querySelector('.asn-acct-cloudpair'), '沒配對有配對鈕')
   } finally { empty.unmount() }
@@ -42,7 +42,7 @@ test('#3744 雲端列跟設備列同排法：第一行名稱、第二行小標�
     try {
       const row = m.container.querySelector('.asn-acct-cloud')
       assert.ok(row.classList.contains(cls))
-      assert.equal(row.querySelector('.asn-acct-cloudsub > .asn-acct-cloudstate').textContent.trim(), text)
+      assert.equal(row.querySelector('.asn-acct-devn > .asn-acct-cloudstate').textContent.trim(), text)
       assert.equal(row.querySelector('.asn-acct-cloudsub > .asn-acct-cloudname').textContent.trim(), '小真', '已配對名字照舊')
       assertNoEl(row, '.asn-acct-cloudpair', '已配對不顯示配對鈕')
     } finally { m.unmount() }
@@ -98,6 +98,6 @@ test('#3744 已配對長名字冒煙夾具走真路徑：雲端代理回報 me@ 
   }
   const devs = buildDeviceTree({ friends, selfNode: 'P', reports, selfIsPhone: true })
   assert.deepEqual(accountCloudSlot(devs, 'claude', 'me@example.com', []),
-    { node: 'C', label: '名字很長很長的雲端夥伴裝置名稱測試用', online: true, text: '已連線' },
+    { node: 'C', label: '名字很長很長很長很長的雲端夥伴裝置名稱測試用來量省略號', online: true, text: '已連線' },
     '已配對雲端列要有長名字（雲端代理沒有 ASN 視窗，回報 asn_online 不能是 true）')
 })

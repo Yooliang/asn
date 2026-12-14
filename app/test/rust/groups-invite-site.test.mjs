@@ -22,6 +22,7 @@ test('firebase.json：/i/** 改寫到邀請頁、assetlinks 改寫到 wk/；/i/*
   assert.match(h('Content-Security-Policy'), /connect-src 'none'/, '邀請碼不能被頁面送出去'); assert.match(h('Content-Security-Policy'), /frame-ancestors 'none'/)
   assert.equal(h('Referrer-Policy'), 'no-referrer'); assert.equal(h('Cache-Control'), 'no-store')
   assert.ok(fb.hosting.ignore.includes('**/.*'), '仍然不公開隱藏檔；assetlinks 走改寫')
+  assert.equal(fb.hosting.appAssociation, 'NONE', 'AUTO 會動態產生空的 assetlinks.json 蓋掉改寫（#3966）')
 })
 
 test('邀請頁：只有同源腳本、不被索引；有「打開 ASN」、複製邀請碼、下載連結與一次性 24 小時說明', () => {

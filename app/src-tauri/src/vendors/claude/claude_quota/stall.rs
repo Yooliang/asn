@@ -142,7 +142,7 @@ fn watchdog(pulse: Arc<Mutex<Pulse>>, log: Arc<impl Fn(String) + Sync + Send + '
 /// 迴圈本體。`make_net`＝每一輪（在阻塞執行緒裡）造一個查詢介面；`busy`＝帳號是否正在切換；`rounds`＝最多跑幾輪（測試用，正式 None＝一直跑）。
 /// 每一輪的 `Loop` 交給阻塞執行緒；超過時限沒回來就記一行，把那個等待的把手留著：回來了就拿回 `Loop`（退避閘原封不動），
 /// 還沒回來就這一輪不另開執行緒，每 `note_every` 記一行
-pub(super) async fn run_rounds<L: Fn(String) + Sync + Send + 'static>(home: std::path::PathBuf, log: Arc<L>, t: Timing, make_net: Arc<dyn Fn() -> Box<dyn Net + Send> + Send + Sync>, busy: fn() -> bool, kicks: fn() -> u64, rounds: Option<u64>) {
+pub(super) async fn run_rounds<L: Fn(String) + Sync + Send + 'static>(home: std::path::PathBuf, cfg_env: Option<std::ffi::OsString>, log: Arc<L>, t: Timing, make_net: Arc<dyn Fn() -> Box<dyn Net + Send> + Send + Sync>, busy: fn() -> bool, kicks: fn() -> u64, rounds: Option<u64>) {
     let pulse = Arc::new(Mutex::new(Pulse { last_done: Instant::now(), running_since: None, gate: Gate::default() }));
     let _dog = watchdog(pulse.clone(), log.clone(), t, busy);
     let mut lp = Loop::default();
@@ -174,12 +174,12 @@ pub(super) async fn run_rounds<L: Fn(String) + Sync + Send + 'static>(home: std:
                 continue;
             }
         }
-        let (h, l, mk) = (home.clone(), log.clone(), make_net.clone());
+        let (h, c, l, mk) = (home.clone(), cfg_env.clone(), log.clone(), make_net.clone());
         pulse.lock().unwrap_or_else(|e| e.into_inner()).running_since = Some(Instant::now());
         let mut moved = std::mem::take(&mut lp);
         let mut task = tokio::task::spawn_blocking(move || {
             let net = mk();
-            moved.tick_at(kicks(), &h, crate::heartbeat::now_ms() as i64, &*net, &busy, &|s| l(s));
+            moved.tick_at(kicks(), &h, c, crate::heartbeat::now_ms() as i64, &*net, &busy, &|s| l(s));
             moved
         });
         match tokio::time::timeout(t.tick_limit, &mut task).await {

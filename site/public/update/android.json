@@ -3,6 +3,6 @@
   "versionCode": 1104,
   "url": "https://asnmessenger.web.app/update/ASN_0.1.104_android.apk",
   "sha256": "a4f1cc1bcc71d529bd941dedd1725507535b7d85edc6d094137651b1ccd321c7",
-  "notes": "請改從 Google Play 安裝（先移除這個版本，再到 Play 搜尋 ASN）\nhttps://play.google.com/store/apps/details?id=tw.yooliang.asn",
+  "notes": "手機版目前只開放受邀測試，尚未公開上架 Google Play，未受邀的帳號在 Play 搜尋不到。\n請不要先移除這個版本；想參加測試請向專案擁有者索取邀請，收到邀請後再依邀請說明安裝。",
   "bytes": 9493988
 }

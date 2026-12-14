@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="../../parts/style-shell.css">
 <link rel="stylesheet" href="../../parts/style-chat-media.css">
 <link rel="stylesheet" href="../../parts/style-settings.css">
+<link rel="stylesheet" href="../../parts/parts.css">
 <link rel="stylesheet" href="../../parts/about-panel.css">
 <link rel="stylesheet" href="../../parts/update-panel.css">
 <link rel="stylesheet" href="../../parts/account-card.css">
@@ -357,7 +358,7 @@
         <div class="pane panel-pane" v-if="view === 'chat' && ui.active === panelTabId(k) && ui.panel[k]">
           <guide-doc v-if="k === 'guide'" :guide="panelGuide"></guide-doc>
           <template v-else>
-            <settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState" :cat-key="ui.panel[k]" :me-av="meAv" device-stack :dev="wideDev" @dev="wideDev = $event" :device-update="wideDevice.devUpdate" :avatar-of="avOf" @device-update="wideDevice.pressDevUpdate" @buddy="wideDevice.openBuddy" @act="applySetting" @avatar-file="pickAvatarFile" :usage-bar="paneOnly !== '' ? narrow.usageBar : null" :account-auth="accountAuthApi" :cloud-claim="cloudClaim" :screen="listScreen" @usage-bar="narrow.setUsageBar"></settings-panel>
+            <settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState" :cat-key="ui.panel[k]" :me-av="meAv" device-stack :dev="wideDev" @dev="wideDev = $event" :device-update="wideDevice.devUpdate" :avatar-of="avOf" @device-update="wideDevice.pressDevUpdate" @buddy="wideDevice.openBuddy" @act="applySetting" @avatar-file="pickAvatarFile" :usage-bar="paneOnly !== '' ? narrow.usageBar : null" :account-auth="narrowAccountAuth" :cloud-claim="cloudClaim" :screen="listScreen" @usage-bar="narrow.setUsageBar"></settings-panel>
           </template>
         </div>
       </template>

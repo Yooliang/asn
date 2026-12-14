@@ -244,6 +244,19 @@ async fn 後台換了公鑰給已記住的那台_拒絕_不覆蓋_也不送請�
 }
 
 #[tokio::test]
+async fn 後台說帶本人證明_直接算信任_公鑰換了也換掉() {
+    let w = world();
+    w.trust();
+    let (_d, other) = key();
+    let sent = other.public_b64();
+    let f = fake(Arc::new(move |action, _| if action == "node_device_key" { (200, json!({ "sign_pub": sent, "signed": true }).to_string()) } else { (404, "{}".into()) }));
+    let out = fetch(&w, &f).await.unwrap();
+    assert_eq!(out.view["state"], "trusted");
+    assert!(out.changed_pub.is_none());
+    assert_eq!(w.known().peer(NODE).unwrap().sign_pub, other.public_b64());
+}
+
+#[tokio::test]
 async fn 後台各種回應對應成固定狀態() {
     let w = world();
     let cases: Vec<(u16, &str, Option<&str>)> = vec![

@@ -45,20 +45,10 @@ impl Runner for RealRunner {
             .map_err(|e| format!("無法啟動 {}：{e}", program.display()))
     }
 
-    #[cfg(all(windows, feature = "gui"))]
-    fn window_up(&self, pid: u32) -> bool {
-        !super::console::win::find_wez_windows(pid).is_empty()
-    }
-
     fn started_ms(&self, pid: u32) -> Option<u64> {
         crate::heartbeat::process_started_ms(pid)
     }
 
-    fn can_see_windows(&self) -> bool {
-        cfg!(windows)
-    }
-
-    /// Linux：/proc/<pid>/exe 指到的執行檔（結束不是剛起的程序前核對用）
     #[cfg(target_os = "linux")]
     fn exe_path(&self, pid: u32) -> Option<PathBuf> {
         std::fs::read_link(format!("/proc/{pid}/exe")).ok()
@@ -86,16 +76,7 @@ impl Runner for RealRunner {
         crate::heartbeat::pid_alive(pid)
     }
 
-    fn gui_procs(&self) -> Vec<(u32, Vec<String>)> {
-        crate::bridge::procscan::cmdlines_of_exe("wezterm-gui")
-    }
-
-    fn parent_of(&self, pid: u32) -> Option<u32> {
-        crate::bridge::orphans::process_table().get(&pid).copied()
-    }
-
     fn check_process_table(&self, mux: u32) -> Result<(), String> {
-        // process_table 讀取失敗時回空表（分不出「失敗」與「空」，兩者都不可信）
         let pids: Vec<u32> = crate::bridge::orphans::process_table().keys().copied().collect();
         table_check(Some(&pids), std::process::id(), mux)
     }

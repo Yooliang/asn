@@ -1,0 +1,62 @@
+name: ASN 單的狀態自動換
+
+on:
+  push:
+    branches: [main]
+  issues:
+    types: [labeled, closed]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: asn-issue-status-${{ github.event.issue.number || github.sha }}
+
+jobs:
+  merged:
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: 合併後把對應的單掛上等驗收
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: pushed
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: node .github/scripts/issue-status.mjs
+
+  fix-labeled:
+    if: ${{ github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == '狀態-待修' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: 改掛待修時拿掉等驗收
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: fix-labeled
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: node .github/scripts/issue-status.mjs
+
+  closed:
+    if: ${{ github.event_name == 'issues' && github.event.action == 'closed' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: 關單時拿掉狀態標籤
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: closed
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: node .github/scripts/issue-status.mjs
