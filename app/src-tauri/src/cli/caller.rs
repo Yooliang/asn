@@ -1,0 +1,371 @@
+//! 本機視窗身分：
+//! 寄件／收件視窗名不能自填，由「呼叫者所在的 Claude 視窗」決定——
+//! 1. 沿父行程鏈往上，第一個在 ~/.claude/sessions/<pid>.json 登記過的程序就是呼叫者所在的 claude 視窗；
+//! 2. 鏈上找不到（nohup／背景化後父行程已消失）時，用 Claude Code 對 Bash 指令匯出的 CLAUDE_CODE_MESSAGING_SOCKET
+//!    對上某個還活著的 session 的 messagingSocketPath。獨立啟動的程式沒有這個環境變數。
+//!
+//! 認出視窗之後，「這是哪一位夥伴」問橋每輪寫的目錄快照檔（程序 → 夥伴代號，見 `bridge::directory_snapshot`），不拿名字認人。
+use super::env::{Env, ProcTable};
+use super::{Fail, R};
+use crate::bridge::directory_snapshot;
+use crate::bridge::name_gate::same_name;
+use crate::partner::id::PartnerId;
+use crate::relay::Relay;
+use serde_json::Value;
+use std::path::Path;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Caller {
+    pub pid: u32,
+    /// 視窗名：寄件人、收件人要送給後端的字，和給人看的字（後端目前還收名字）。認人（節流、查詢）看 `partner_id`
+    pub name: String,
+    /// 這個程序是哪一位夥伴：橋的目錄快照檔對得上這個程序才有。認不到（沒有檔、對不上、橋不在、無人值守的收件匣）是 None，不拿名字猜
+    pub partner_id: Option<PartnerId>,
+    pub is_background: bool,
+}
+
+impl Caller {
+    /// 信上的收件位址指的是呼叫者自己：位址寫的是自己的代號，或自己的視窗名（寄信位址入口，位址原文可以是名字；
+    /// 「同一個名字」只有 `same_name` 一份判斷）
+    pub fn is_me(&self, address: &str) -> bool {
+        self.partner_id.as_ref().is_some_and(|id| id.to_string() == address) || same_name(&self.name, address)
+    }
+}
+
+/// Claude 視窗的呼叫者：視窗名取自 sessions 檔；夥伴代號問橋寫的目錄快照檔（讀不到、對不上就沒有代號，不猜）
+fn claude_caller(env: &Env, pid: u32, s: &Value) -> Caller {
+    Caller { pid, name: session_name(s), partner_id: partner_of(env, pid), is_background: false }
+}
+
+fn acp_caller(env: &Env, pid: u32) -> Option<Caller> {
+    let work_dir = identity(env, false).ok()?.work_dir;
+    let e = directory_snapshot::read(&work_dir, pid)?;
+    if !source_confirmed(env, &e, pid) {
+        return None;
+    }
+    let name = e.acp_sender?;
+    Some(Caller { pid, name, partner_id: Some(e.partner_id), is_background: true })
+}
+
+/// 這個程序是哪一位夥伴：問橋每輪寫的目錄快照檔（`bridge::directory_snapshot`）。
+/// 要全部成立才算：檔裡的程序編號就是這個程序、平台的程序建立時間可用、橋的程序還活著而且啟動時間相同、
+/// 這個視窗程序的啟動時間與檔裡記的相同（程序編號被別的程式重用就對不上），而且橋的程序確實是 asn 的執行檔。
+/// 任何一項缺、對不上或查不到都是 None
+fn partner_of(env: &Env, pid: u32) -> Option<PartnerId> {
+    let work_dir = identity(env, false).ok()?.work_dir;
+    let e = directory_snapshot::read(&work_dir, pid)?;
+    source_confirmed(env, &e, pid).then_some(e.partner_id)
+}
+
+fn source_confirmed(env: &Env, e: &directory_snapshot::Entry, pid: u32) -> bool {
+    env.started_confirm
+        && e.bridge_pid != 0
+        && e.bridge_started != 0
+        && e.window_started != 0
+        && (env.alive)(e.bridge_pid)
+        && (env.is_asn)(e.bridge_pid) == Some(true)
+        && (env.started)(e.bridge_pid) == Some(e.bridge_started)
+        && (env.started)(pid) == Some(e.window_started)
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct ChainItem {
+    pub pid: u32,
+    pub name: String,
+    /// 這個程序在 sessions 登記的視窗名（沒名字顯示「(無名)」）；沒登記＝None
+    pub session: Option<String>,
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct Evidence {
+    pub chain: Vec<ChainItem>,
+    pub table_error: Option<String>,
+    pub via_chain: Option<Caller>,
+    pub via_env: Option<Caller>,
+    pub env_socket: String,
+}
+
+/// 一個 session 檔：pid 要和檔名一致
+pub fn read_session(dirs: &crate::claude_dirs::Dirs, pid: u32) -> Option<Value> {
+    crate::claude_dirs::record_of(dirs, pid, |v| v.get("pid").and_then(Value::as_u64) == Some(pid as u64)).map(|r| r.value)
+}
+
+/// 各 sessions 資料夾裡出現過的程序編號（檔名），由小到大、不重複
+fn session_pids(dirs: &crate::claude_dirs::Dirs) -> std::collections::BTreeSet<u32> {
+    dirs.iter()
+        .flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten())
+        .filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_suffix(".json")).filter(|s| s.bytes().all(|b| b.is_ascii_digit())).and_then(|s| s.parse().ok()))
+        .collect()
+}
+
+/// session 檔的 pid 現在還是一個 claude 程序（pid 被別的程式用走了就不算）。
+/// 和名單、喚醒共用同一條規則（見 launch::live_process::live_claude_pid），不再拿 startedAt 去猜：
+/// 從舊對話接回的視窗，記錄的 startedAt 會比程序建立時間早很多
+fn session_is_current(env: &Env, pid: u32) -> bool {
+    (env.is_claude)(pid)
+}
+
+fn session_name(s: &Value) -> String {
+    s.get("name").and_then(Value::as_str).map(|n| n.trim().to_string()).unwrap_or_default()
+}
+
+/// pi 視窗：pi 擴充每分鐘在 ~/.asn/pi-windows 寫一份登記（含自己的 pid 與視窗名）。
+/// 父行程鏈上某個程序的 pid 正好是登記裡的 pid，它就是呼叫者所在的 pi 視窗。
+/// 這樣 pi 是從別的 Claude 視窗底下開的，寄件人也不會被算成那個 Claude 視窗。
+fn pi_window_name(dir: &Path, pid: u32) -> Option<String> {
+    for e in std::fs::read_dir(dir).ok()?.flatten() {
+        let p = e.path();
+        if p.extension().and_then(|x| x.to_str()) != Some("json") {
+            continue;
+        }
+        let Ok(raw) = std::fs::read_to_string(&p) else { continue };
+        let Ok(v) = serde_json::from_str::<Value>(&raw) else { continue };
+        if v.get("engine").and_then(Value::as_str) == Some("pi") && v.get("pid").and_then(Value::as_u64) == Some(pid as u64) {
+            let n = v.get("name").and_then(Value::as_str).map(str::trim).unwrap_or_default();
+            if !n.is_empty() {
+                return Some(n.to_string());
+            }
+        }
+    }
+    None
+}
+
+/// 這個名字現在是不是某個活著的 Claude 視窗或 pi 視窗在用（和名單那邊「同名不列」一致：既有的視窗優先）。
+/// 用在接進收發室的視窗登記：登記的名字不能和活著的視窗撞名（寄信位址入口）；「同名」只用 `same_name`
+fn name_in_use_by_live_window(env: &Env, name: &str) -> bool {
+    let claude = session_pids(&env.sessions_dir).into_iter().any(|pid| {
+        read_session(&env.sessions_dir, pid).is_some_and(|s| same_name(&session_name(&s), name) && (env.alive)(pid) && session_is_current(env, pid))
+    });
+    claude
+        || std::fs::read_dir(env.relay_home.join("pi-windows")).into_iter().flatten().flatten().any(|e| {
+            let Some(v) = std::fs::read_to_string(e.path()).ok().and_then(|raw| serde_json::from_str::<Value>(&raw).ok()) else { return false };
+            let pi_pid = v.get("pid").and_then(Value::as_u64).and_then(|p| u32::try_from(p).ok());
+            v.get("engine").and_then(Value::as_str) == Some("pi")
+                && v.get("name").and_then(Value::as_str).map(str::trim).is_some_and(|n| same_name(n, name))
+                && pi_pid.is_some_and(|p| (env.alive)(p))
+        })
+}
+
+pub fn inspect(env: &Env) -> Evidence {
+    let mut ev = Evidence { env_socket: env.socket.clone().unwrap_or_default(), ..Default::default() };
+    let table: Option<ProcTable> = match (env.procs)() {
+        Ok(t) => Some(t),
+        Err(e) => {
+            ev.table_error = Some(e);
+            None
+        }
+    };
+    if let Some(table) = &table {
+        let mut pid = table.get(&env.self_pid).map(|x| x.0).unwrap_or(0);
+        let mut hops = 0;
+        let self_dir = crate::self_windows::dir_in(&env.relay_home);
+        let started = env.started.clone();
+        while pid != 0 && hops < 40 {
+            // 本人接進收發室的視窗（各家轉接層第 2 步）：pid 和程序建立時間都對上登記才算
+            if let Some(e) = crate::self_windows::find_pid(&self_dir, pid, &|p| started(p)).filter(|e| !name_in_use_by_live_window(env, &e.name)) {
+                ev.chain.push(ChainItem { pid, name: table.get(&pid).map(|x| x.1.clone()).unwrap_or_else(|| "(已結束)".into()), session: Some(format!("{}（接進收發室的視窗）", e.name)) });
+                ev.via_chain = Some(Caller { pid, name: e.name, partner_id: partner_of(env, pid), is_background: false });
+                break;
+            }
+            if let Some(name) = pi_window_name(&env.relay_home.join("pi-windows"), pid) {
+                ev.chain.push(ChainItem { pid, name: table.get(&pid).map(|x| x.1.clone()).unwrap_or_else(|| "(已結束)".into()), session: Some(name.clone()) });
+                ev.via_chain = Some(Caller { pid, name, partner_id: partner_of(env, pid), is_background: false });
+                break;
+            }
+            if let Some(c) = acp_caller(env, pid) {
+                ev.chain.push(ChainItem { pid, name: table.get(&pid).map(|x| x.1.clone()).unwrap_or_else(|| "(已結束)".into()), session: Some(format!("{}（背景工作者）", c.name)) });
+                ev.via_chain = Some(c);
+                break;
+            }
+            let raw = read_session(&env.sessions_dir, pid);
+            let stale = raw.is_some() && !session_is_current(env, pid);
+            let s = raw.filter(|_| !stale);
+            ev.chain.push(ChainItem {
+                pid,
+                name: table.get(&pid).map(|x| x.1.clone()).unwrap_or_else(|| "(已結束)".into()),
+                session: if stale {
+                    Some("(舊的登記，程序已不是它，不算)".into())
+                } else {
+                    s.as_ref().map(|s| Some(session_name(s)).filter(|n| !n.is_empty()).unwrap_or_else(|| "(無名)".into()))
+                },
+            });
+            if let Some(s) = s {
+                ev.via_chain = Some(claude_caller(env, pid, &s));
+                break;
+            }
+            match table.get(&pid) {
+                Some(x) => pid = x.0,
+                None => break,
+            }
+            hops += 1;
+        }
+    }
+    if !ev.env_socket.is_empty() {
+        for pid in session_pids(&env.sessions_dir) {
+            if let Some(s) = read_session(&env.sessions_dir, pid) {
+                if s.get("messagingSocketPath").and_then(Value::as_str) == Some(ev.env_socket.as_str()) && (env.alive)(pid) && session_is_current(env, pid) {
+                    ev.via_env = Some(claude_caller(env, pid, &s));
+                    break;
+                }
+            }
+        }
+    }
+    ev
+}
+
+/// 認出呼叫者；what＝「寄信」「收信」「查群組」，只影響錯誤訊息的用詞
+pub fn find_caller(env: &Env, what: &str) -> R<Caller> {
+    let ev = inspect(env);
+    if let Some(hit) = ev.via_chain.clone().or(ev.via_env.clone()) {
+        if hit.is_background && what == "收信" {
+            return Err(Fail::new(2, "拒絕：背景夥伴的信由收發室直接轉交，不能用 asn-cli recv 收信（避免與橋搶信）"));
+        }
+        if hit.name.is_empty() {
+            let role = if what == "收信" { "收件人" } else { "寄件人" };
+            return Err(Fail::new(2, format!("找到 claude 視窗（pid {}）但它沒有名字，無法當{role}；請先 /rename", hit.pid)));
+        }
+        return Ok(hit);
+    }
+    // 無人值守的收件匣節點（Linux、環境變數與收件匣資料夾皆具備）：寄件視窗＝收件匣名，只准寄信與發言／查群組。
+    // 視窗名只取 ASN_INBOX_NAME（沒設＝節點代號），命令列沒有任何參數能改；收信（recv）不開放，免得和橋搶信。
+    if env.unattended && matches!(what, "寄信" | "查群組") {
+        let name = match env.inbox_name.clone() {
+            Some(n) => n,
+            None => identity(env, false)?.node,
+        };
+        return Ok(Caller { pid: env.self_pid, name, partner_id: None, is_background: false });
+    }
+    let why = ev.table_error.map(|e| format!("；讀行程表失敗：{e}")).unwrap_or_default();
+    Err(Fail::new(2, format!("拒絕：找不到呼叫者所屬的 Claude 視窗（只有在 Claude 視窗裡執行才能{what}）{why}\n除錯：加 --whoami 看父行程鏈與 session 對照")))
+}
+
+/// 機器節點、金鑰、後台網址、門鈴金鑰
+pub struct Ident {
+    pub node: String,
+    pub base_url: String,
+    pub key: String,
+    pub anon: Option<String>,
+    pub work_dir: std::path::PathBuf,
+}
+
+pub fn identity(env: &Env, need_key: bool) -> R<Ident> {
+    let alive = env.alive.clone();
+    let base_url = crate::identity::base_url(env.relay_url.clone());
+    // 主要位置找不到的項目回頭找後備位置（遷移被打斷時，Claude 外掛的 asn_send 走這裡，不能因此寄不出信）
+    let (node, key, anon) = crate::identity::resolve_parts(
+        &env.relay_home,
+        env.relay_home_fallback.as_deref(),
+        env.relay_id.clone(),
+        env.relay_key.clone(),
+        env.anon_key.clone(),
+        &base_url,
+        need_key,
+        &move |p| alive(p),
+    )
+    .map_err(|e| Fail::new(1, e))?;
+    let work_dir = crate::identity::work_dir(&env.relay_home, &node);
+    Ok(Ident { node, base_url, key, anon, work_dir })
+}
+
+/// 後端錯誤字串（形如「send HTTP 404 not_found」）→ 結束碼 4
+pub fn backend(e: String) -> Fail {
+    if crate::err_code::is_connect_failed(&e) {
+        Fail::new(4, format!("錯誤：{e}"))
+    } else {
+        Fail::new(4, e)
+    }
+}
+
+/// 從「action HTTP 403 forbidden」取狀態碼
+pub fn http_status(e: &str) -> Option<u16> {
+    let i = e.find("HTTP ")?;
+    e[i + 5..].split_whitespace().next()?.parse().ok()
+}
+
+pub fn relay(id: &Ident, window: &str) -> Relay {
+    Relay::new(id.base_url.clone(), id.key.clone(), id.node.clone(), window.to_string())
+}
+
+// ---- 行程表 ---------------------------------------------------------------------------------------------
+
+#[cfg(windows)]
+pub fn process_table() -> Result<ProcTable, String> {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
+    let mut out = ProcTable::new();
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == INVALID_HANDLE_VALUE {
+            return Err(format!("CreateToolhelp32Snapshot 失敗：{}", std::io::Error::last_os_error()));
+        }
+        let mut e: PROCESSENTRY32W = std::mem::zeroed();
+        e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut ok = Process32FirstW(snap, &mut e);
+        while ok != 0 {
+            let n = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
+            out.insert(e.th32ProcessID, (e.th32ParentProcessID, String::from_utf16_lossy(&e.szExeFile[..n])));
+            ok = Process32NextW(snap, &mut e);
+        }
+        CloseHandle(snap);
+    }
+    Ok(out)
+}
+
+#[cfg(not(windows))]
+pub fn process_table() -> Result<ProcTable, String> {
+    let mut out = ProcTable::new();
+    let rd = std::fs::read_dir("/proc").map_err(|e| e.to_string())?;
+    for e in rd.flatten() {
+        let Some(pid) = e.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
+        let Ok(stat) = std::fs::read_to_string(e.path().join("stat")) else { continue };
+        // 格式：pid (comm) state ppid …；comm 可能含空白與括號，以第一個「(」與最後一個「)」框住
+        let (Some(l), Some(r)) = (stat.find('('), stat.rfind(')')) else { continue };
+        if let Some(ppid) = stat[r + 1..].split_whitespace().nth(1).and_then(|s| s.parse::<u32>().ok()) {
+            out.insert(pid, (ppid, stat[l + 1..r].to_string()));
+        }
+    }
+    Ok(out)
+}
+
+/// --whoami 的輸出
+pub fn whoami(env: &Env, io: &mut super::Io) {
+    let ev = inspect(env);
+    let ppid = (env.procs)().ok().and_then(|t| t.get(&env.self_pid).map(|x| x.0)).unwrap_or(0);
+    io.outln(&format!("asn pid={} ppid={ppid} platform={} home={}", env.self_pid, std::env::consts::OS, crate::identity::home_dir().display()));
+    io.outln(&format!("CLAUDE_CODE_MESSAGING_SOCKET={}", if ev.env_socket.is_empty() { "(未設)" } else { &ev.env_socket }));
+    if let Some(e) = &ev.table_error {
+        io.outln(&format!("行程表讀取失敗：{e}"));
+    }
+    io.outln("父行程鏈（由近到遠）：");
+    for c in &ev.chain {
+        io.outln(&format!("  pid={} {}{}", c.pid, c.name, c.session.as_ref().map(|s| format!("  <== session「{s}」")).unwrap_or_default()));
+    }
+    let show = |c: &Option<Caller>| match c {
+        Some(c) => format!("pid={} name={}", c.pid, if c.name.is_empty() { "(無名)" } else { &c.name }),
+        None => "無".into(),
+    };
+    // 判定行的格式是代貼端解析的契約（release/post_pending_rules.mjs），夥伴代號另起一行，不接在判定行後面
+    let id_line = |c: &Option<Caller>| c.as_ref().and_then(|c| c.partner_id.as_ref()).map(|id| format!("  （夥伴代號：{id}）"));
+    io.outln(&format!("判定（行程鏈）：{}", show(&ev.via_chain)));
+    if let Some(l) = id_line(&ev.via_chain) {
+        io.outln(&l);
+    }
+    io.outln(&format!("判定（環境變數備援）：{}", show(&ev.via_env)));
+    if let Some(l) = id_line(&ev.via_env) {
+        io.outln(&l);
+    }
+    io.outln("Claude 的工作階段資料夾：");
+    for d in env.sessions_dir.iter() {
+        io.outln(&format!("  {}", d.display()));
+    }
+    for pid in session_pids(&env.sessions_dir) {
+        if let Some(s) = read_session(&env.sessions_dir, pid) {
+            let g = |k: &str| s.get(k).and_then(Value::as_str).unwrap_or("?").to_string();
+            io.outln(&format!("  pid={pid} name={} kind={} entrypoint={}", s.get("name").and_then(Value::as_str).unwrap_or("(無名)"), g("kind"), g("entrypoint")));
+        }
+    }
+    match identity(env, false) {
+        Ok(i) => io.outln(&format!("機器節點判定：{}", i.node)),
+        Err(e) => io.outln(&format!("機器節點判定失敗：{}", e.msg)),
+    }
+}

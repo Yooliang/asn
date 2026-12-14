@@ -16,6 +16,11 @@ const mk = (reply: Record<string, unknown> = {}, error: unknown = null) => {
 const ok = { window_name: "小乙", prompt_text: "Do you want to proceed?\nrm x", complete: true, options: [{ n: 1, label: "Yes" }, { n: 3, label: "No" }], hash: H };
 const me = { id: "wrk9b2" };
 
+Deno.test("資料庫回空值：領取照樣回空清單，不當掉", async () => {
+  const m = mk(null as never);
+  assertEquals(await handlePermReqAction(m.deps, me, "perm_req_take", {}, null), { status: 200, body: { requests: [], closed: [] } });
+});
+
 Deno.test("建立：只留認得的欄位，多餘的丟掉", () => {
   assertEquals(parseCreate({ ...ok, command: "calc.exe", token: "SECRET" }), { ...ok, options_full: null, risk: null, full_len: null });
 });
@@ -136,4 +141,26 @@ Deno.test("#1445 建立：新欄位帶給資料庫的九個參數版本（舊格
   const o = mk({ id: ID, expires_at: "t", bell_topics: [] });
   await handlePermReqAction(o.deps, me, "perm_req_create", ok, null);
   assertEquals([o.calls[0].args.p_options_full, o.calls[0].args.p_risk, o.calls[0].args.p_full_len], [null, null, null]);
+});
+
+Deno.test("#3867 建立：開窗編號格式不合只丟那一欄、種類不認得整則拒絕", () => {
+  const lid = "00000000-0000-4000-8000-000000000001";
+  assertEquals(parseCreate({ ...ok, launch_id: lid, ask_kind: "window" })?.launch_id, lid);
+  assertEquals(parseCreate({ ...ok, launch_id: lid, ask_kind: "login" })?.ask_kind, "login");
+  for (const bad of ["", "abc", 7, null]) assertEquals("launch_id" in (parseCreate({ ...ok, launch_id: bad }) ?? { launch_id: 1 }), false);
+  for (const bad of ["Window", "bogus", "", 1]) assertEquals(parseCreate({ ...ok, ask_kind: bad }), null);
+  assertEquals("ask_kind" in (parseCreate(ok) ?? { ask_kind: 1 }), false);
+});
+
+Deno.test("#3867 建立：新欄位有才傳給資料庫；閘門住的請求（gated）不發推播", async () => {
+  const lid = "00000000-0000-4000-8000-000000000001";
+  const pushed: string[] = [];
+  const m = mk({ id: ID, expires_at: "t", bell_topics: [], gated: true });
+  m.deps.onCreated = (id) => pushed.push(id);
+  assertEquals((await handlePermReqAction(m.deps, me, "perm_req_create", { ...ok, launch_id: lid, ask_kind: "window" }, null)).status, 200);
+  assertEquals([m.calls[0].args.p_launch_id, m.calls[0].args.p_ask_kind, pushed], [lid, "window", []]);
+  const plain = mk({ id: ID, expires_at: "t", bell_topics: [] });
+  plain.deps.onCreated = (id) => pushed.push(id);
+  await handlePermReqAction(plain.deps, me, "perm_req_create", ok, null);
+  assertEquals(["p_launch_id" in plain.calls[0].args, "p_ask_kind" in plain.calls[0].args, pushed], [false, false, [ID]]);
 });

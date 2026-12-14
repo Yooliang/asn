@@ -1,0 +1,28 @@
+{
+  "說明": "夥伴操作請求的合約：畫面（ui/lib/partner/partner-ops.mjs 的 buildOpRequest）送出的內容，Rust 這層（relay 的 build_partner_op_body）一定要原樣收得下。畫面端（test/ui/partner-op-contract.test.mjs）與 Rust 端（src-tauri/src/relay/partner_op_contract_tests.rs）各有一支測試讀這同一份檔：任何一邊改了形狀，另一邊的測試就紅。members 是後台名單回傳的樣子，畫面用真的 buildFriends 轉成好友；cases 的 friend 是好友的鍵，op 與 input 是畫面收到的操作與使用者填的東西，body 是畫面實際送出的內容。有夥伴代號的夥伴只送 partner_id、不送 name；程式掃描出來的條目本來就沒有代號，才送條目名。",
+  "members": [
+    {
+      "id": "H",
+      "name": "設備H",
+      "agents": [
+        { "name": "小文", "partner_id": "p_2e72c0eb51db5e04bc3e", "engine": "claude", "online": true, "status": "idle" },
+        { "name": "Gemini", "partner_id": "p_b798c144a919efdd6767", "engine": "gemini", "online": true, "status": "idle" },
+        { "name": "小丙", "partner_id": "p_3aec861563df02cc0b2d", "engine": "pi", "online": true, "status": "idle" },
+        { "name": "grok #65324（前景）", "kind": "process", "engine": "grok", "online": true, "receivable": false }
+      ]
+    }
+  ],
+  "cases": [
+    { "label": "詳情", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "info", "input": {}, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "info" } },
+    { "label": "改名（前後空白去掉）", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "rename", "input": { "newName": " 小文二號 " }, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "rename", "new_name": "小文二號" } },
+    { "label": "切換模型", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "model", "input": { "model": " opus[1m] " }, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "model", "model": "opus[1m]" } },
+    { "label": "關閉", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "close", "input": {}, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "close" } },
+    { "label": "換班接手（附補充的話）", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "handover", "input": { "note": " 接著做 " }, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "handover", "note": "接著做" } },
+    { "label": "換班接手（沒有補充的話）", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "handover", "input": { "note": "  " }, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "handover" } },
+    { "label": "喚醒（多填的欄位不送）", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "resume", "input": { "newName": "x", "note": "y" }, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "resume" } },
+    { "label": "重開（多填的欄位不送）", "friend": "H/p_b798c144a919efdd6767", "op": "restart", "input": { "newName": "x", "note": "y", "model": "z" }, "body": { "node": "H", "partner_id": "p_b798c144a919efdd6767", "op": "restart" } },
+    { "label": "移除", "friend": "H/p_b798c144a919efdd6767", "op": "remove", "input": {}, "body": { "node": "H", "partner_id": "p_b798c144a919efdd6767", "op": "remove" } },
+    { "label": "pi 切換模型（提供者與模型寫成一個字串）", "friend": "H/p_3aec861563df02cc0b2d", "op": "model", "input": { "model": " anthropic/claude-sonnet-5 " }, "body": { "node": "H", "partner_id": "p_3aec861563df02cc0b2d", "op": "model", "model": "anthropic[claude-sonnet-5]" } },
+    { "label": "接手前景程序條目（沒有夥伴代號，才送條目名）", "friend": "H/proc:65324", "op": "handover", "input": { "ack": true }, "body": { "node": "H", "name": "grok #65324（前景）", "op": "handover" } }
+  ]
+}

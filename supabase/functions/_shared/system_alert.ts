@@ -6,12 +6,13 @@
 //  - 400 bad_request／bad_body／unknown_code、403 forbidden、429 rate_limited／room_rate_limited、500 internal
 // 舊後台沒有這個動作會回 404 not_found。
 
+import { ROOM_ID_RE } from "./id_format.ts";
+
 export type SystemAlertDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
   ring: (topic: string) => Promise<void>;
 };
 
-const ROOM_ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const CODE_RE = /^[a-z_]{1,30}$/;
 const FIELD_RAW_MAX = 2000; // 進資料庫前的粗上限；真正的長度上限與清理在資料庫函式
 

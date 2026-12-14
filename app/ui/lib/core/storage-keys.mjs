@@ -1,0 +1,20 @@
+export const ME_DEVICE_FIELDS = Object.freeze(['deviceOrder', 'deviceShown', 'deviceRemoved', 'deviceRev', 'deviceSynced'])
+
+export const ME_FIELDS_DESKTOP = Object.freeze(['autoAddClaude', 'autoUpdate', 'bubble', 'chatPins', 'closeTo', 'dpCollapsed', 'dpMode', 'frame', 'groupDim', 'groupOrder', 'guideSize', 'me', 'mergedSize', 'notify', 'pinnedChat', 'session', 'settingSize', 'showNowPlaying', 'skin', 'splitSize', 'tabDim', 'toolbar', 'winMode', ...ME_DEVICE_FIELDS].sort())
+export const ME_FIELDS_MOBILE = Object.freeze(['lastChat', 'me', 'mobilePrefs', 'navChat', 'navTab', 'ownerName', ...ME_DEVICE_FIELDS].sort())
+export const ME_FIELDS_PENDING = Object.freeze(['pendingDeviceName', 'pendingDeviceNameBase'])
+
+export const ONBOARD_FIELDS = Object.freeze(['done'])
+
+export const LAUNCH_PREFS_FIELDS = Object.freeze(['claudeRemoteControl', 'cwdAllow', 'launchDisplay', 'maxPerHourSet', 'recentCwd', 'showAdvanced'])
+
+export const DOC_FIELDS = Object.freeze({
+  'acct-prefs': ['remote_trust_own', 'remote_trust_signed', 'remote_allow_switch'],
+  'agent-setup-prefs': ['remote_allow_install'],
+  bridge: ['enabled', 'allow_takeover', 'allow_remote_launch', 'unaddressed_to', 'auto_resume_off', 'term_server_off', 'term_server_on', 'screen_watch_off', 'perm_phone_off', 'mobile_view_off', 'compact_handoff_off', 'compact_handoff_n', 'compact_handoff_quota_pct', 'sys_alert_room', 'sys_alert_file'],
+  'launch-prefs': [],
+  'pi-auto': ['auto', 'done'],
+  'quota-readers': ['grok_usage', 'agy_usage', 'minimax', 'extra_claude_usage', 'extra_claude_refresh'],
+  settings: ['window_name', 'old_names'],
+  voice: ['tts_voice', 'tts_auto', 'stt_lang', 'stt_model'],
+})

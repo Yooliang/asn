@@ -71,7 +71,7 @@ Edge Function 沒有常駐程序，下面這些事都是「有裝置在問 `/upd
 | 前端唯一持有的憑證 | 使用者自己的 access／refresh token，存 `localStorage`（api.js:21-28） |
 | `web/chat/`、`web/js/phone/` | 一樣只用 `apiFetch`／`createInbox`，沒有任何 key |
 | Android | `Api.kt:16-17` 只有 `SUPABASE_URL`／`API_BASE`；`loginUrl()` 不帶 key；README 寫「App 裡不放任何金鑰」 |
-| 全文搜尋 | 在 `web/`、`android/`、`tools/`、`tests/`、`cloudflare/`、`relay/` 搜 `eyJ…`（JWT）、`sb_publishable`、`AIza…`、`apikey`、`anon`：只有 `web/relay/SKILL.md` 一句「不需要任何 JWT 或 apikey」、以及 `MainActivity.kt` 的 `elapsedRealtime` |
+| 全文搜尋 | 在 `web/`、`android/`、`tools/`、`tests/`、`cloudflare/`、`relay/` 搜 `eyJ…`（JWT）、`sb_publishable`、`AIza…`、`apikey`、`anon`：只有 `docs/skill/SKILL.md` 一句「不需要任何 JWT 或 apikey」、以及 `MainActivity.kt` 的 `elapsedRealtime` |
 | 本 repo 歷史 | `git log -S"apikey" -- web android` 只有上面那個 SKILL.md；沒有 `VITE_SUPABASE` |
 | `SUPABASE_ANON_KEY` 的使用處 | 只在後端環境變數：`index.ts:296`（換 token）、`inbox.ts:258`（函式內訂門鈴） |
 | 小尾巴 | `index.ts:36` 的 CORS 還允許 `apikey` 標頭，是舊設計遺留，無害 |

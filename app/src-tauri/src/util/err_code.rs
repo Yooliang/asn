@@ -1,0 +1,66 @@
+//! 給畫面分流用的錯誤代號（#2814）。有視窗與無視窗版都用得到
+
+/// 要本人登入卻沒登入。開頭的代號由畫面的 invoke 出口（ui/lib/core/tauri.mjs）拆到 err.code，畫面只認代號、不比對中文（#2814）。
+/// 「尚未登入」的錯誤一律由這支產生；`doing`＝接在後面的那半句，沒有就給空字串
+pub fn signed_out(doing: &str) -> String {
+    let sep = if doing.is_empty() { "" } else { "，" };
+    format!("[auth:signed_out] 尚未登入{sep}{doing}")
+}
+
+/// 語音辨識的引擎或模型還沒下載。畫面認代號顯示下載提示
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
+pub fn stt_missing() -> String {
+    "[stt:not_downloaded] 還沒下載語音辨識".into()
+}
+
+// 連不上／逾時不加代號（這幾句會流進命令列、橋的回報、再包一層的句子，代號拆不乾淨）：字樣只寫在這裡，
+// 產生與判斷都引用它；畫面端那一份在 ui/lib/notice/plain-errors.mjs，由 test/ui/offline-words-2814.test.mjs 守著兩邊一致
+pub const CONNECT_FAILED: &str = "連線失敗";
+pub const TIMED_OUT: &str = "逾時";
+pub const READ_BROKEN: &str = "讀回應中斷";
+/// 終端服務的指令沒有在時間內回來
+pub const CMD_TIMED_OUT: &str = "指令逾時";
+
+/// 傳輸層連不上後台：`<動作> 連線失敗：<原因>`
+pub fn connect_failed(action: &str, why: &str) -> String {
+    format!("{action} {CONNECT_FAILED}：{why}")
+}
+
+pub fn is_connect_failed(e: &str) -> bool {
+    e.contains(CONNECT_FAILED)
+}
+
+/// 只認傳輸層產生的那個格式（重寄安不安全看它）
+pub fn is_api_connect_failed(e: &str) -> bool {
+    e.contains(&connect_failed("", ""))
+}
+
+/// 拿掉開頭的 `[前綴:名稱]`。不經 invoke 出口、直接給人看的路徑（命令列等）要先過這支
+pub fn strip_code(e: &str) -> &str {
+    let code = |c: &str| c.split_once(':').is_some_and(|(a, b)| [a, b].iter().all(|s| !s.is_empty() && s.bytes().all(|x| x.is_ascii_lowercase() || x == b'_')));
+    match e.strip_prefix('[').and_then(|r| r.split_once(']')) {
+        Some((c, rest)) if code(c) => rest.trim_start(),
+        _ => e,
+    }
+}
+
+#[cfg(test)]
+mod error_code_tests {
+    use super::{signed_out, strip_code};
+
+    #[test]
+    fn 尚未登入帶代號_拿掉後是原本那句() {
+        assert_eq!(signed_out(""), "[auth:signed_out] 尚未登入");
+        assert_eq!(signed_out("無法使用群組"), "[auth:signed_out] 尚未登入，無法使用群組");
+        assert_eq!(strip_code(&signed_out("無法使用群組")), "尚未登入，無法使用群組");
+        assert_eq!(strip_code("[settings:write] 寫不進去"), "寫不進去");
+        assert_eq!(strip_code("[ASN 通知] 不是代號"), "[ASN 通知] 不是代號");
+        assert_eq!(strip_code("一般錯誤"), "一般錯誤");
+    }
+
+    #[test]
+    fn 命令列看得到的密碼請求錯誤不帶代號() {
+        let shown = crate::secret_remote::requester::Failure::Backend(signed_out("無法確認密碼請求")).to_string();
+        assert_eq!(shown, "尚未登入，無法確認密碼請求");
+    }
+}

@@ -7,7 +7,7 @@ ASN 電腦版有兩項語音功能，都是 ASN 自己的一份，不與 Irori �
 | 念出訊息 | 對話裡對方（AI）的每則訊息旁有喇叭鈕，按下去念出來；設定頁可開「收到新訊息自動念」（預設關）、選聲音 | **那則訊息的文字**經收發室後台送到 Cloudflare Worker，再送到微軟 Edge 的線上語音合成；回來的是 MP3 |
 | 語音輸入 | 輸入框旁的麥克風鈕，按一下開始說、再按一下結束；辨識結果填進輸入框，**讓你確認後自己按傳送，不會自動送出** | **錄音不離開這台電腦**：在本機用 whisper.cpp 辨識 |
 
-兩項功能的金鑰與網路都在 Rust 端（前端拿不到節點金鑰，也不直接連任何網址），守門測試 `relay/asn/test/voice-ui.test.mjs` 會檢查前端語音程式碼不含金鑰字樣、不呼叫 `fetch`。
+兩項功能的金鑰與網路都在 Rust 端（前端拿不到節點金鑰，也不直接連任何網址），守門測試 `app/test/ui/voice-ui.test.mjs` 會檢查前端語音程式碼不含金鑰字樣、不呼叫 `fetch`。
 
 ## 一、念出訊息（TTS）
 
@@ -45,9 +45,9 @@ ASN 前端 ──tts_speak(文字)──▶ Rust（reqwest，帶節點金鑰）
 - 設定存在資料夾的 `voice.json`（`%APPDATA%\tw.irori.asn\voice.json`），由 Rust 端讀寫並驗證；對話視窗與名單視窗讀同一份。
 - 後台沒啟用時，設定頁會顯示「念出訊息要由維護者在後台啟用」，按喇叭鈕會得到白話提示，不會壞掉。
 
-### 部署（維護者做；程式不會自己部署）
+### 部署（程式不會自己部署）
 
-需要：Cloudflare 帳號、Supabase 專案 `asn` 的管理權限。**以下每一步都是對外有影響的動作，先取得維護者同意。**
+需要：Cloudflare 帳號、Supabase 專案 `asn` 的管理權限。**以下每一步都是對外有影響的動作，由負責的 session 自行判斷執行，不需再徵求同意（2026-10-22 擁有者授權）；涉及花錢的步驟、不可回復的資料刪除仍要先問。**
 
 1. **部署 Worker**
 
@@ -70,7 +70,7 @@ ASN 前端 ──tts_speak(文字)──▶ Rust（reqwest，帶節點金鑰）
 3. **部署 `relay` 函式**（讓新的 `tts`、`tts_voices` 動作上線）：
 
    ```
-   npx supabase functions deploy relay --project-ref etccgmkrosbzpltudlgt
+   node release/backend_deploy.mjs fn
    ```
 
    不需要套用任何 migration（這一期沒有資料庫變更）。
@@ -86,7 +86,7 @@ Worker 的本機測試與維護（微軟改版導致 403 時怎麼更新）見 [
 ### 授權與風險（重要）
 
 - Edge TTS 走的是微軟 Edge「大聲朗讀」的**非公開介面**，不是微軟對外販售的語音服務，沒有服務條款保證，隨時可能被改掉或擋掉；Worker 內的 `TRUSTED_CLIENT_TOKEN` 是微軟客戶端的公開常數，所有 edge-tts 實作都內建。
-- 依 Irori 開源前整理的結論（`docs/OPEN-SOURCE.md` 第 9 點）：**開源版不預設啟用**，並標明「**僅個人用**」。ASN 的做法是：不設秘密變數就整個功能關閉；啟用與否由各部署者自己決定並自負其責；官方託管版若要給多人使用，應先換成有授權的服務（見後續選項）。
+- 依 Irori 開源前整理的結論（`docs/OPEN-SOURCE.md` 第 9 點）：**公開版不預設啟用**，並標明「**僅個人用**」。ASN 的做法是：不設秘密變數就整個功能關閉；啟用與否由各部署者自己決定並自負其責；官方託管版若要給多人使用，應先換成有授權的服務（見後續選項）。
 
 ## 二、語音輸入
 
@@ -108,7 +108,7 @@ Worker 的本機測試與維護（微軟改版導致 403 時怎麼更新）見 [
 麥克風（getUserMedia + WebAudio，WebView2）
    │ 按麥克風開始；再按一次結束，多錄 0.28 秒尾巴
    ▼
-前端 voice-input.mjs
+前端 voice-input.mjs（講話中停頓約 1 秒就先把那一句送去辨識、字先出現在輸入框，錄音不中斷；切句用 ui/lib/call/call-vad.mjs，與通話模式同一套）
    ├─ 整段太短（< 0.3 秒）或幾乎無聲（峰值 < 0.008）→ 不送，提示「沒聽到聲音」
    ├─ 人聲偵測（20 毫秒一格的 RMS，門檻同 Irori）：沒人聲不送
    ├─ 修掉頭尾的長段安靜（人聲前後各留 0.25 秒，至少留 1.2 秒）
@@ -121,11 +121,13 @@ Rust stt.rs：驗 WAV 規格 → 寫暫存檔 → whisper-cli.exe（無視窗、
 填進輸入框（接在原有文字後面），人確認後自己按傳送
 ```
 
-Irori 移植過來的部分（各有測試，位置 `relay/asn/test/`）：
+手機版走系統的語音辨識（`ui/lib/mobile/mobile-dictation.mjs`）：邊講邊把字放進輸入框；一句講完隔一下接著聽，安靜到系統回報沒聽到聲音、或再按一次才結束。講到一半自己改字或按傳送，就停止聽寫、改過的內容不動。聲音交給手機內建的辨識服務處理。
 
-- 幻覺字過濾 `ui/lib/stt-text.mjs`：整句都是「字幕製作:貝爾」「謝謝觀看」「請不吝點贊訂閱」「Amara.org 社群提供的字幕」這類片尾才丟掉；句子裡只是提到（「字幕太小了」「我在做字幕製作的工作」）不丟。測試 `stt-text.test.mjs` 是 Irori 的 15 句應丟、11 句應留的案例。
-- 簡轉繁表 `ui/lib/s2t-table.mjs`：OpenCC STCharacters（Apache-2.0）的一對一字表，2571 字，與 Irori 同一份。
-- 人聲偵測與頭尾修剪 `ui/lib/voice-activity.mjs`：門檻與測試案例同 Irori `VoiceActivity`。
+Irori 移植過來的部分（各有測試，位置 `app/test/`）：
+
+- 幻覺字過濾 `ui/lib/voice/stt-text.mjs`：整句都是「字幕製作:貝爾」「謝謝觀看」「請不吝點贊訂閱」「Amara.org 社群提供的字幕」這類片尾才丟掉；句子裡只是提到（「字幕太小了」「我在做字幕製作的工作」）不丟。測試 `stt-text.test.mjs` 是 Irori 的 15 句應丟、11 句應留的案例。
+- 簡轉繁表 `ui/lib/voice/s2t-table.mjs`：OpenCC STCharacters（Apache-2.0）的一對一字表，2571 字，與 Irori 同一份。
+- 人聲偵測與頭尾修剪 `ui/lib/voice/voice-activity.mjs`：門檻與測試案例同 Irori `VoiceActivity`。
 
 ### 首次使用與下載
 
@@ -146,7 +148,7 @@ Irori 移植過來的部分（各有測試，位置 `relay/asn/test/`）：
 1. WebView2 的麥克風授權：第一次按麥克風是否跳出授權、核准後能否錄到音（若 `getUserMedia` 被擋，錯誤訊息會指引到 Windows 隱私權設定）。
 2. 兩種視窗（分離模式的對話視窗、整合模式的分頁）都能錄音、辨識、填字。
 3. 按住麥克風期間、播放 TTS 的同時，聲音互相干擾的程度（目前沒做回音處理，只開了瀏覽器的回音消除）。
-4. 停得下來：錄音中再按麥克風一定會結束並辨識；準備中、辨識中按麥克風（或按 Esc）會取消，字不會出現；辨識中按鈕不是灰的，旁邊有「聆聽中／辨識中…按一下取消」的文字。取消後馬上再錄一段能正常辨識（不會出現「上一段還在辨識中」）。
+4. 停得下來：錄音中再按麥克風一定會結束並辨識；準備中、辨識中按麥克風（或按 Esc）會取消，還沒出現的字不會再出現（停頓時已經放進輸入框的字留著）；錄音中按傳送、換夥伴或關掉那個對話也會停止錄音，一輪的字只寫進按開始的那個輸入框；某一句沒辨識出來會當場提示；辨識中按鈕不是灰的，旁邊有「聆聽中／辨識中…按一下取消」的文字。取消後馬上再錄一段能正常辨識（不會出現「上一段還在辨識中」）。
 
 實測過的部分：用 Windows 內建合成語音產一段英文，走前端同一套修頭尾／16 kHz WAV 流程，再用真的 `whisper-cli.exe`（`b5454`＋`base` 模型，Rust 端同樣的參數）辨識，約 2.3 秒得到正確文字。
 
@@ -165,10 +167,10 @@ Irori 移植過來的部分（各有測試，位置 `relay/asn/test/`）：
 ## 四、測試
 
 ```
-cd relay/asn && npm ci && npm test           # 前端語音邏輯、與原有測試
-cd relay/asn && npm run test:rust            # stt／tts／voicecfg 的 Rust 測試（假 HTTP 伺服器只連 127.0.0.1）
+cd app && npm ci && npm test           # 前端語音邏輯、與原有測試
+cd app && npm run test:rust            # stt／tts／voicecfg 的 Rust 測試（假 HTTP 伺服器只連 127.0.0.1）
 cd supabase/functions && deno test -A _shared/   # tts_test.ts：請求檢查、限頻、Worker 失敗處理
-node --test tests/edge_tts_drm.test.mjs      # Worker 的 Sec-MS-GEC 簽章對 Python edge-tts 的標準答案
+node --test supabase/test/edge_tts_drm.test.mjs      # Worker 的 Sec-MS-GEC 簽章對 Python edge-tts 的標準答案
 ```
 
 所有測試只連 `127.0.0.1` 的假服務，不碰真實後端、Cloudflare、微軟、GitHub、Hugging Face。

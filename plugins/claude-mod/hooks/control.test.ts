@@ -1,0 +1,456 @@
+import { expect, test } from 'claude-code/testing'
+import { CONTROL_MAX_AGE_MS, controlPath, createControl, parseControl, SUBMIT_MAX_BYTES, validSessionId, type ControlIo } from './control'
+import { trackFromText } from './lib'
+import { contextOf, createStatus } from './status'
+
+// 不經引擎：直接用假的 Io 驅動 createControl＋createStatus，檢查寫出的狀態檔與有沒有執行指令
+const SID = 'sess-1'
+const NOW = 1_800_000_000_000
+type Doc = Record<string, unknown>
+
+const rig = (o: { control?: string | (() => string); sid?: string; runFails?: boolean; runText?: string; model?: string; usage?: unknown; now?: number; clock?: () => number; submit?: (text: string, mail?: { from: string; id: string }) => Promise<{ drop?: string } | undefined>; startedAt?: number } = {}) => {
+  const writes: Doc[] = []
+  const submits: string[] = []
+  const submitMails: ({ from: string; id: string } | undefined)[] = []
+  const reads: string[] = []
+  const runs: { command: string; args: string }[] = []
+  const st = createStatus()
+  const ctl = createControl(st, o.startedAt)
+  const io: ControlIo = {
+    home: async () => 'C:/Users/u',
+    sid: async () => o.sid ?? SID,
+    read: async (p: string) => {
+      reads.push(p)
+      if (p.endsWith('plugin.json')) return JSON.stringify({ version: '9.8.7' })
+      if (o.control === undefined) throw new Error('ENOENT')
+      return typeof o.control === 'function' ? o.control() : o.control
+    },
+    write: async (_p: string, t: string) => void writes.push(JSON.parse(t)),
+    log: () => undefined,
+    root: '/root',
+    model: o.model === undefined ? undefined : async () => o.model as string,
+    usage: o.usage === undefined ? undefined : async () => o.usage,
+    run: async (command: string, args: string) => {
+      runs.push({ command, args })
+      if (o.runFails) throw new Error('boom')
+      return { text: o.runText ?? '' }
+    },
+    submit: async (text: string, mail?: { from: string; id: string }) => {
+      submits.push(text)
+      submitMails.push(mail)
+      return o.submit ? o.submit(text, mail) : undefined
+    },
+    now: () => (o.clock ? o.clock() : o.now ?? NOW),
+  }
+  return { st, ctl, io, writes, reads, runs, submits, submitMails, last: () => writes[writes.length - 1] }
+}
+const req = (extra: Doc = {}) => JSON.stringify({ id: 'r1', op: 'rename', arg: '新名字', at: NOW - 1000, ...extra })
+
+test('純函式：sessionId 格式、路徑、解析', () => {
+  expect(validSessionId('abc-DEF_123')).toBe(true)
+  for (const bad of ['', '../x', 'a/b', 'a.b', 'a b', 'x'.repeat(129), 5, undefined]) expect(validSessionId(bad)).toBe(false)
+  expect(validSessionId('x'.repeat(128))).toBe(true)
+  expect(controlPath('C:\\Users\\u\\', 'a')).toBe('C:\\Users\\u/.asn/control/a.json')
+  expect(parseControl(req(), NOW)).toEqual({ kind: 'run', id: 'r1', op: 'rename', command: 'rename', args: '新名字' })
+  expect(parseControl('{壞掉', NOW)).toEqual({ kind: 'ignore' })
+  expect(parseControl('[]', NOW)).toEqual({ kind: 'ignore' })
+  expect(contextOf({ context: { tokens: 50, window: 200, percent: 25 } })).toEqual({ used: 50, limit: 200, percent: 25 })
+  expect(contextOf({ context: { tokens: 50, window: 200 } })).toEqual({ used: 50, limit: 200, percent: 25 })
+  expect(contextOf({ context: { window: 200 } })).toBeUndefined()
+  expect(contextOf(undefined)).toBeUndefined()
+})
+
+test('合法 rename：執行 /rename、狀態檔加 control，id 原樣回傳', async () => {
+  const r = rig({ control: req() })
+  await r.ctl.poll(r.io)
+  expect(r.runs).toEqual([{ command: 'rename', args: '新名字' }])
+  expect(r.reads[0].replace(/\\/g, '/')).toBe('C:/Users/u/.asn/control/sess-1.json')
+  expect(r.last()).toMatchObject({ sessionId: SID, control: { id: 'r1', ok: true } })
+  expect(String((r.last().control as { detail: string }).detail).length).toBeLessThanOrEqual(200)
+})
+
+test('合法 model：執行 /model', async () => {
+  const r = rig({ control: req({ id: 'm1', op: 'model', arg: 'opus[1m]' }) })
+  await r.ctl.poll(r.io)
+  expect(r.runs).toEqual([{ command: 'model', args: 'opus[1m]' }])
+  expect(r.last()).toMatchObject({ control: { id: 'm1', ok: true } })
+})
+
+test('過期的 at（超過 2 分鐘）：忽略，不執行、不寫檔', async () => {
+  const r = rig({ control: req({ at: NOW - CONTROL_MAX_AGE_MS - 1 }) })
+  await r.ctl.poll(r.io)
+  expect(r.runs).toEqual([])
+  expect(r.writes).toEqual([])
+  // 剛好 2 分鐘內仍有效
+  const ok = rig({ control: req({ at: NOW - CONTROL_MAX_AGE_MS }) })
+  await ok.ctl.poll(ok.io)
+  expect(ok.runs.length).toBe(1)
+})
+
+test('同一個 id 不重複執行（連續輪詢讀到同一份）', async () => {
+  const r = rig({ control: req() })
+  await r.ctl.poll(r.io)
+  await r.ctl.poll(r.io)
+  await r.ctl.poll(r.io)
+  expect(r.runs.length).toBe(1)
+  expect(r.writes.filter(w => w.control).length).toBe(1)
+})
+
+test('新的 id 會再執行', async () => {
+  let cur = req()
+  const r = rig({ control: () => cur })
+  await r.ctl.poll(r.io)
+  cur = req({ id: 'r2', arg: '另一個' })
+  await r.ctl.poll(r.io)
+  expect(r.runs.map(x => x.args)).toEqual(['新名字', '另一個'])
+  expect(r.last()).toMatchObject({ control: { id: 'r2', ok: true } })
+})
+
+test('壞 JSON、檔案不存在：安靜忽略，不拋錯', async () => {
+  for (const control of ['{"id":', '', 'null', undefined] as const) {
+    const r = rig({ control })
+    await r.ctl.poll(r.io)
+    expect(r.runs).toEqual([])
+    expect(r.writes).toEqual([])
+  }
+})
+
+test('非法 sessionId：連控制檔都不讀、不執行', async () => {
+  for (const sid of ['../evil', 'a/b', 'x'.repeat(129), '']) {
+    const r = rig({ sid, control: req() })
+    await r.ctl.poll(r.io)
+    expect(r.reads).toEqual([])
+    expect(r.runs).toEqual([])
+    expect(r.writes).toEqual([])
+  }
+})
+
+test('未知 op／參數不合法：回 ok:false 與中文 detail，不執行', async () => {
+  const cases: Doc[] = [{ op: 'delete' }, { op: undefined }, { arg: '' }, { arg: '   ' }, { arg: 5 }, { arg: 'a\nb' }, { arg: 'x'.repeat(101) }, { op: 'model', arg: 'bad model; rm -rf' }]
+  for (const [i, c] of cases.entries()) {
+    const r = rig({ control: req({ id: `bad${i}`, ...c }) })
+    await r.ctl.poll(r.io)
+    expect(r.runs).toEqual([])
+    const ctrl = r.last().control as { id: string; ok: boolean; detail: string }
+    expect(ctrl.id).toBe(`bad${i}`)
+    expect(ctrl.ok).toBe(false)
+    expect(ctrl.detail).toMatch(/[\u4e00-\u9fff]/)
+    expect(ctrl.detail.length).toBeLessThanOrEqual(200)
+  }
+})
+
+test('指令執行失敗：ok:false，detail 不超過 200 字', async () => {
+  const r = rig({ control: req(), runFails: true })
+  await r.ctl.poll(r.io)
+  const ctrl = r.last().control as { ok: boolean; detail: string }
+  expect(ctrl.ok).toBe(false)
+  expect(ctrl.detail).toContain('執行失敗')
+})
+
+test('狀態檔保留舊欄位、加上 control；之後的狀態更新仍保留 control', async () => {
+  const r = rig({ control: req(), model: 'claude-opus-5', usage: { context: { tokens: 1000, window: 200000, percent: 1 } } })
+  await r.st.write(r.io, 'busy', '做事中')
+  await r.ctl.poll(r.io)
+  expect(r.last()).toMatchObject({
+    sessionId: SID, state: 'busy', detail: '做事中', plugin: 'asn@9.8.7', model: 'claude-opus-5',
+    context: { used: 1000, limit: 200000, percent: 1 }, control: { id: 'r1', ok: true },
+  })
+  expect(typeof r.last().at).toBe('number')
+  await r.st.write(r.io, 'idle', '')
+  expect(r.last()).toMatchObject({ state: 'idle', control: { id: 'r1', ok: true } })
+})
+
+test('model／context 拿不到就不寫這兩欄', async () => {
+  const r = rig({ usage: { context: { window: 200000 } } })
+  await r.st.write(r.io, 'idle', '')
+  expect('model' in r.last()).toBe(false)
+  expect('context' in r.last()).toBe(false)
+  expect('control' in r.last()).toBe(false)
+})
+
+const cmd = (extra: Doc = {}) => JSON.stringify({ id: 'c1', op: 'command', command: 'status', at: NOW - 1000, ...extra })
+
+test('command：執行任意 / 指令，detail 放輸出文字（保留換行、截 1500 字）', async () => {
+  const r = rig({ control: cmd({ command: 'model', args: ' opus ' }), runText: '第一行\n第二行' })
+  await r.ctl.poll(r.io)
+  expect(r.runs).toEqual([{ command: 'model', args: 'opus' }])
+  expect(r.last()).toMatchObject({ control: { id: 'c1', ok: true, detail: '第一行\n第二行' } })
+  const long = rig({ control: cmd(), runText: '字'.repeat(3000) })
+  await long.ctl.poll(long.io)
+  expect(long.runs).toEqual([{ command: 'status', args: '' }])
+  expect([...(long.last().control as { detail: string }).detail].length).toBe(1500)
+  const quiet = rig({ control: cmd({ command: 'compact' }) })
+  await quiet.ctl.poll(quiet.io)
+  expect(quiet.last()).toMatchObject({ control: { ok: true, detail: '已執行 /compact' } })
+})
+
+test('command：指令被拒（未知指令）→ ok:false 帶原因', async () => {
+  const r = rig({ control: cmd({ command: 'nope' }), runFails: true })
+  await r.ctl.poll(r.io)
+  expect(r.last()).toMatchObject({ control: { id: 'c1', ok: false } })
+  expect((r.last().control as { detail: string }).detail).toContain('boom')
+})
+
+test('command：名稱或參數不合法 → ok:false，不執行', async () => {
+  const cases: Doc[] = [{ command: '/model' }, { command: '' }, { command: undefined }, { command: 'a b' }, { command: 'x'.repeat(65) }, { command: 'rm;ls' }, { args: 5 }, { args: 'a\u0007b' }, { args: 'x'.repeat(2001) }]
+  for (const [i, c] of cases.entries()) {
+    const r = rig({ control: cmd({ id: `cb${i}`, ...c }) })
+    await r.ctl.poll(r.io)
+    expect(r.runs).toEqual([])
+    expect(r.last()).toMatchObject({ control: { id: `cb${i}`, ok: false } })
+  }
+  const ok = rig({ control: cmd({ command: 'plugin:do-thing_2', args: 'x'.repeat(2000) }) })
+  await ok.ctl.poll(ok.io)
+  expect(ok.runs.length).toBe(1)
+})
+
+test('command：過期與重複 id 規則沿用', async () => {
+  const old = rig({ control: cmd({ at: NOW - CONTROL_MAX_AGE_MS - 1 }) })
+  await old.ctl.poll(old.io)
+  expect(old.runs).toEqual([])
+  const r = rig({ control: cmd() })
+  await r.ctl.poll(r.io)
+  await r.ctl.poll(r.io)
+  expect(r.runs.length).toBe(1)
+})
+
+// 模擬引擎：$.command.run 排到閒置才跑，真正執行前會經過外掛的 command.run hook（gate）
+const queued = (r: ReturnType<typeof rig>, before: () => void, after: () => void = () => undefined) => {
+  const ran: string[] = []
+  r.io.run = async (command: string, args: string) => {
+    before()
+    if (!(await r.ctl.gate(r.io, { command, args, origin: { kind: 'plugin' } }))) return { text: '沒有執行' }
+    ran.push(command)
+    after()
+    return { text: '輸出' }
+  }
+  return ran
+}
+
+test('執行前控制檔已被橋刪掉：不執行、不寫結果', async () => {
+  let file: string | undefined = cmd()
+  const r = rig({ control: () => { if (file === undefined) throw new Error('ENOENT'); return file } })
+  const ran = queued(r, () => { file = undefined })
+  await r.ctl.poll(r.io)
+  expect(ran).toEqual([])
+  expect(r.writes).toEqual([])
+})
+
+test('執行前控制檔換成別的 id：不執行、不寫結果', async () => {
+  let file = cmd()
+  const r = rig({ control: () => file })
+  const ran = queued(r, () => { file = cmd({ id: 'c2' }) })
+  await r.ctl.poll(r.io)
+  expect(ran).toEqual([])
+  expect(r.writes.filter(w => (w.control as { id?: string } | undefined)?.id === 'c1')).toEqual([])
+})
+
+test('執行中橋放棄（跑完控制檔已不在）：照樣寫結果，detail 開頭加註', async () => {
+  let file: string | undefined = req()
+  const r = rig({ control: () => { if (file === undefined) throw new Error('ENOENT'); return file } })
+  const ran = queued(r, () => undefined, () => { file = undefined })
+  await r.ctl.poll(r.io)
+  expect(ran).toEqual(['rename'])
+  const c = r.last().control as { id: string; ok: boolean; detail: string }
+  expect(c).toMatchObject({ id: 'r1', ok: true })
+  expect(c.detail.startsWith('（橋已放棄等待）')).toBe(true)
+})
+
+test('控制檔還在：正常執行，detail 不加註', async () => {
+  const r = rig({ control: cmd() })
+  const ran = queued(r, () => undefined)
+  await r.ctl.poll(r.io)
+  expect(ran).toEqual(['status'])
+  expect(r.last()).toMatchObject({ control: { id: 'c1', ok: true, detail: '輸出' } })
+})
+
+test('gate 只管自己排的那一筆：使用者自己打的、別的指令、沒有排隊中的一律放行', async () => {
+  const r = rig({ control: () => { throw new Error('ENOENT') } })
+  // 沒有排隊中的：控制檔不在也放行
+  expect(await r.ctl.gate(r.io, { command: 'status', args: '', origin: { kind: 'plugin' } })).toBe(true)
+  const c = rig({ control: cmd() })
+  let inner: boolean[] = []
+  c.io.run = async (command: string, args: string) => {
+    // 排隊中但控制檔已不在：只有「外掛來源＋同指令同參數」會被擋
+    c.io.read = async () => { throw new Error('ENOENT') }
+    inner = [
+      await c.ctl.gate(c.io, { command, args, origin: { kind: 'composer' } }),
+      await c.ctl.gate(c.io, { command: 'other', args, origin: { kind: 'plugin' } }),
+      await c.ctl.gate(c.io, { command, args: 'x', origin: { kind: 'plugin' } }),
+      await c.ctl.gate(c.io, { command, args, origin: { kind: 'plugin' } }),
+    ]
+    return { text: '' }
+  }
+  await c.ctl.poll(c.io)
+  expect(inner).toEqual([true, true, true, false])
+})
+
+const sub = (extra: Doc = {}) => JSON.stringify({ id: 's1', op: 'submit', text: '嗨', at: NOW - 1000, ...extra })
+const later = () => {
+  let go: (v?: { drop?: string }) => void = () => undefined
+  let fail: (e: Error) => void = () => undefined
+  const p = new Promise<{ drop?: string } | undefined>((res, rej) => {
+    go = res
+    fail = rej
+  })
+  return { p, go, fail }
+}
+const flush = async () => {
+  for (let i = 0; i < 200; i++) await Promise.resolve()
+}
+const ctrlOf = (r: ReturnType<typeof rig>, id: string) => r.writes.map(w => w.control as { id: string; ok: boolean; detail: string } | undefined).filter(c => c?.id === id)
+
+test('submit 解析：清理文字、不接受 wait／asUser 欄位', () => {
+  expect(parseControl(sub({ text: 'a\r\nb\rc\u0000\u001b\u007fd\te\n\n', wait: true, asUser: false }), NOW)).toEqual({ kind: 'submit', id: 's1', text: 'a\nb\ncd\te', at: NOW - 1000 })
+  for (const [i, c] of ([{ text: 5 }, { text: undefined }, { text: '' }, { text: ' \n\t ' }, { text: '\u0007\u001b' }, { text: 'x'.repeat(SUBMIT_MAX_BYTES + 1) }, { text: '字'.repeat(2731) }] as Doc[]).entries()) {
+    const q = parseControl(sub({ id: `b${i}`, ...c }), NOW)
+    expect(q).toMatchObject({ kind: 'reject', id: `b${i}` })
+    expect((q as { detail: string }).detail).toMatch(/[一-鿿]/)
+  }
+  expect(parseControl(sub({ text: 'x'.repeat(SUBMIT_MAX_BYTES) }), NOW).kind).toBe('submit')
+  expect(parseControl(sub({ text: '字'.repeat(2730) }), NOW).kind).toBe('submit')
+  expect(parseControl(sub({ at: NOW - CONTROL_MAX_AGE_MS - 1 }), NOW)).toEqual({ kind: 'ignore' })
+})
+
+test('submit：送出後回報 ok:true，detail 是固定格式，wait／asUser 固定', async () => {
+  let t = NOW
+  const r = rig({ control: sub({ wait: true, asUser: false }), clock: () => t, submit: async () => { t += 42; return undefined } })
+  await r.ctl.poll(r.io)
+  await flush()
+  expect(r.submits).toEqual(['嗨'])
+  expect(r.runs).toEqual([])
+  expect(ctrlOf(r, 's1')).toEqual([{ id: 's1', ok: true, detail: 'submit ms=42 wait=false asUser=true next=resolved' }])
+})
+
+test('submit：被引擎丟掉（drop）或拋錯：ok:false，原因進 detail', async () => {
+  const d = rig({ control: sub(), submit: async () => ({ drop: '有  別的\n指令' }) })
+  await d.ctl.poll(d.io)
+  await flush()
+  expect(ctrlOf(d, 's1')).toEqual([{ id: 's1', ok: false, detail: 'submit ms=0 wait=false asUser=true next=drop reason=有 別的 指令' }])
+  const e = rig({ control: sub(), submit: async () => { throw new Error('boom') } })
+  await e.ctl.poll(e.io)
+  await flush()
+  expect(ctrlOf(e, 's1')).toEqual([{ id: 's1', ok: false, detail: 'submit ms=0 wait=false asUser=true next=error boom' }])
+})
+
+test('submit 還沒回來時 poll 照樣處理下一筆控制檔（不 await）', async () => {
+  const slow = later()
+  let cur = sub()
+  const r = rig({ control: () => cur, submit: () => slow.p })
+  await r.ctl.poll(r.io)
+  expect(r.submits).toEqual(['嗨'])
+  expect(r.ctl.inFlight()).toBe(1)
+  expect(ctrlOf(r, 's1')).toEqual([])
+  cur = req({ id: 'r9', arg: '改名字' })
+  await r.ctl.poll(r.io)
+  expect(r.runs).toEqual([{ command: 'rename', args: '改名字' }])
+  expect(ctrlOf(r, 'r9')[0]).toMatchObject({ ok: true })
+  slow.go()
+  await flush()
+  expect(r.ctl.inFlight()).toBe(0)
+  expect(ctrlOf(r, 's1')[0]).toMatchObject({ ok: true })
+})
+
+test('同時有多筆 submit 在飛：各自回報自己的 id', async () => {
+  const a = later()
+  const b = later()
+  let cur = sub({ id: 'a', text: '甲' })
+  const r = rig({ control: () => cur, submit: text => (text === '甲' ? a.p : b.p) })
+  await r.ctl.poll(r.io)
+  cur = sub({ id: 'b', text: '乙' })
+  await r.ctl.poll(r.io)
+  expect(r.submits).toEqual(['甲', '乙'])
+  expect(r.ctl.inFlight()).toBe(2)
+  b.go({ drop: '先到' })
+  await flush()
+  expect(ctrlOf(r, 'b')[0]).toMatchObject({ ok: false })
+  expect(ctrlOf(r, 'a')).toEqual([])
+  a.go()
+  await flush()
+  expect(ctrlOf(r, 'a')[0]).toMatchObject({ ok: true })
+  expect(r.ctl.inFlight()).toBe(0)
+})
+
+test('submit：同 id 不重送（在飛中、回報後都一樣）', async () => {
+  const slow = later()
+  const r = rig({ control: sub(), submit: () => slow.p })
+  await r.ctl.poll(r.io)
+  await r.ctl.poll(r.io)
+  slow.go()
+  await flush()
+  await r.ctl.poll(r.io)
+  await r.ctl.poll(r.io)
+  expect(r.submits.length).toBe(1)
+  expect(ctrlOf(r, 's1').length).toBe(1)
+})
+
+test('submit：送出前橋已放棄（控制檔不在或換了 id）：不送、不寫結果', async () => {
+  let file: string | undefined = sub()
+  let n = 0
+  const r = rig({ control: () => { if (++n > 1) file = undefined; if (file === undefined) throw new Error('ENOENT'); return file } })
+  await r.ctl.poll(r.io)
+  await flush()
+  expect(r.submits).toEqual([])
+  expect(r.writes).toEqual([])
+  let m = 0
+  const o = rig({ control: () => (++m > 1 ? sub({ id: 's2' }) : sub()) })
+  await o.ctl.poll(o.io)
+  await flush()
+  expect(o.submits).toEqual([])
+  expect(o.writes).toEqual([])
+})
+
+test('submit：送出後橋才放棄：照樣回報，detail 開頭加註', async () => {
+  const slow = later()
+  let file: string | undefined = sub()
+  const r = rig({ control: () => { if (file === undefined) throw new Error('ENOENT'); return file }, submit: () => slow.p })
+  await r.ctl.poll(r.io)
+  file = undefined
+  slow.go()
+  await flush()
+  const c = ctrlOf(r, 's1')[0]
+  expect(c.ok).toBe(true)
+  expect(c.detail.startsWith('（橋已放棄等待）submit ms=')).toBe(true)
+})
+
+test('外掛重新載入前就寫好的 submit：不重送，回報 ok:false 讓橋當成待確認', async () => {
+  const r = rig({ control: sub({ at: NOW - 5000 }), startedAt: NOW - 1000 })
+  await r.ctl.poll(r.io)
+  await flush()
+  expect(r.submits).toEqual([])
+  const c = ctrlOf(r, 's1')[0]
+  expect(c.ok).toBe(false)
+  expect(c.detail).toContain('不重送')
+  const fresh = rig({ control: sub({ at: NOW - 500 }), startedAt: NOW - 1000 })
+  await fresh.ctl.poll(fresh.io)
+  await flush()
+  expect(fresh.submits).toEqual(['嗨'])
+})
+
+test('submit 的文字清理後仍認得來信標頭：寄件人不同的 reply=yes 照樣記下追蹤', () => {
+  const id = '11111111-2222-3333-4444-555555555555'
+  const mail = `[RELAY 來信] trust=owner from=u:3cda66252c34 to=T-乙 id=${id} engine=claude reply=yes\r\n寄件人：擁有者（本人，帳號簽章已驗證，從「Oppo 手機」寄出）\r\n【要回信】回信位址=u:3cda66252c34 信件編號=${id}：在視窗裡直接回答，對方看不到；請用 asn_send 寄回。\r\n做事\u0007\r\n`
+  const q = parseControl(sub({ text: mail }), NOW)
+  expect(q.kind).toBe('submit')
+  const text = (q as { text: string }).text
+  expect(text.startsWith('[RELAY 來信]')).toBe(true)
+  expect(text.includes('\r')).toBe(false)
+  expect(text.endsWith('做事')).toBe(true)
+  expect(trackFromText(text, 't1')).toEqual({ turnId: 't1', from: 'u:3cda66252c34', id })
+  const no = parseControl(sub({ text: mail.replace('reply=yes', 'reply=no') }), NOW) as { text: string }
+  expect(trackFromText(no.text, 't1')).toBeUndefined()
+})
+
+test('#3908 submit 只送內文、認信資訊另外帶：解析後交給送出那邊，不合法就拒絕不送', async () => {
+  const id = '11111111-2222-3333-4444-555555555555'
+  const mail = { from: 'u:3cda66252c34', id }
+  expect(parseControl(sub({ text: '幫我看一下', mail }), NOW)).toEqual({ kind: 'submit', id: 's1', text: '幫我看一下', at: NOW - 1000, mail })
+  for (const bad of [{ from: '', id }, { from: '有 空格', id }, { from: 'u:x', id: '不是編號' }, { from: 'u:x' }, 'u:x', null]) {
+    expect(parseControl(sub({ text: '幫我看一下', mail: bad }), NOW).kind).toBe('reject')
+  }
+  const r = rig({ control: sub({ text: '幫我看一下', mail }) })
+  await r.ctl.poll(r.io)
+  await flush()
+  expect(r.submits).toEqual(['幫我看一下'])
+  expect(r.submitMails).toEqual([mail])
+})

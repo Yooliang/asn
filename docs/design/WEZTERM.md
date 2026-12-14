@@ -2,7 +2,7 @@
 
 擁有者 2026-10-30 定案（群組 #1669，取代 #1664）：ASN 開的視窗全部改用 WezTerm（Windows 安裝檔已帶 wezterm，直接用那份）；claude 也要有「在等你回答」提醒與代答；對話視窗上排第 2 格固定按鈕（狀態表、用詞、跨設備）整包進 0.2.0。藍圖 todo-next-15q。
 
-本文件只定設計，不含程式。分工：asn雯 主筆；第五節遠端指令／後台由 asn西川 撰寫。行號以 main 1fb4934c 為準，路徑省略 `relay/asn/src-tauri/src/`。
+本文件只定設計，不含程式。分工：asn雯 主筆；第五節遠端指令／後台由 asn西川 撰寫。行號以 main 1fb4934c 為準，路徑省略 `app/src-tauri/src/`。
 
 ## 〇、先講現況（跟直覺不一樣的地方）
 
@@ -19,7 +19,7 @@
 
 | 路 | 進入點 | 改法 |
 |---|---|---|
-| 開新夥伴（本機） | `partner_launch_local`（`local.rs:11`） | 參數照舊由 `build_spawn_spec`／`apply_resume_real` 組；開窗改走 WezTerm |
+| 開新夥伴（本機） | `partner_launch_local`（`local.rs:11`） | 參數照舊由 `build_spawn_spec` 組（開新夥伴一律是新對話，不依名字接舊的）；開窗改走 WezTerm |
 | 開新夥伴（手機／遠端） | `bridge/launcher.rs:192` → `start_remote_window`（`local.rs:132`） | 同上 |
 | 接回對話（喚醒） | `bridge/partner_ops.rs:1342 resume` → `switch::real_launch` | 同上；`--resume <sid> -n 名字` 不變 |
 | 換模型重開、改名退路 | `switch::run_with`（`switch.rs:577`）、`partner_ops.rs:1227 reopen` | 關舊（見 1.3）後開新，開窗走 WezTerm |
@@ -48,7 +48,7 @@
 - **退場**：`start_window_windows` 的 conhost 腳本與 `window_launcher_args(_env)`、`build_window_script(_env)`、`parse_launcher_output`（`local.rs:244-333`）；`post_close` 送 `WM_CLOSE` 那段（`switch.rs:871`）；`launch/config.rs:284-286` 斷言「必須用 conhost」改寫成「Windows 開窗走 WezTerm」。
 - **`config.rs:283` 的 env_clear 斷言不能拿掉**：它要求 `local.rs` 三個開視窗路徑都 `env_clear`。改走 WezTerm 後，環境由 `wezterm.rs:117` 的 `env_clear().envs(env)` 處理，env 要由呼叫端先過 `child_env`（同 `pi_term.rs:75`）。斷言改寫成「Windows 開窗走 WezTerm、傳進去的環境經過 `child_env`」，**WezTerm 開窗與退路主控台兩條都要涵蓋**，免得 `ASN_RELAY_KEY` 等金鑰類變數漏進 claude 視窗。
 - **過渡期保留、第 4 階段才拿掉**：`is_asn_host_cmdline`／`asn_host_of`、`find_for` 的傳統主控台與 WT 分支、`in_windows_terminal`／`Plan.in_wt`。
-- **只當退路**：自帶 WezTerm 找不到或開不起來時，照舊開原生主控台（同 pi 現在的做法），畫面提示一次「內建終端開不起來，改用一般視窗」。
+- **只當退路**：自帶 WezTerm 找不到或開不起來時，照舊開原生主控台（同 pi 現在的做法），畫面提示一次「內建終端開不起來，改用一般終端」。
 - **順帶修**：`locate_with`（`wezterm.rs:164`）只看檔案存不存在，`build.rs:8-21` 的空檔占位會被當成可用；改成大小為 0 就當找不到。
 
 ### 1.6 `console_resolve` 與 `wt_launch` 的去留
@@ -71,7 +71,7 @@
 
 ### 2.3 代答（沿用 term.rs 的審查約束，一條不放寬）
 
-1. 只經 UI 確認：電腦版名單（`ui/list.js:1063`、`1094`）或手機確認流程（`term_remote.rs` 的 `offer_*`／`local_confirm_*`）。AI 夥伴的信不能觸發代答。
+1. 只經 UI 確認：電腦版名單（`ui/pages/list/list.js:1063`、`1094`）或手機確認流程（`term_remote.rs` 的 `offer_*`／`local_confirm_*`）。AI 夥伴的信不能觸發代答。
 2. 送前重讀畫面：提示還在、種類相符、選項合法才送（`answer`，`term.rs:611-654`）。按鍵只從固定對照表產生（`term.rs:1160-1184`）。
 3. 資料夾授權：要有授權記錄才可代送（`confirm_send`，`term.rs:425-448`、`656-674`）。
 
@@ -94,7 +94,7 @@
 
 ### 4.1 拿得到什麼
 
-- 這台電腦讀得到：`~/.claude/sessions/<pid>.json` 有 **claude 程序本身的 pid**（原生版 claude.exe、npm 版 node.exe，不是殼）、cwd、sessionId（`bridge/roster.rs:178-200`）。外掛狀態檔沒有 pid、cwd（`relay/claude-mod/hooks/status.ts:12-25`）。
+- 這台電腦讀得到：`~/.claude/sessions/<pid>.json` 有 **claude 程序本身的 pid**（原生版 claude.exe、npm 版 node.exe，不是殼）、cwd、sessionId（`bridge/roster.rs:178-200`）。外掛狀態檔沒有 pid、cwd（`plugins/claude-mod/hooks/status.ts:12-25`）。
 - **後台與別台拿不到**：名單只送 name、status、cwd 最後一段、engine…（`roster.rs:297-332`，後台白名單 `supabase/functions/_shared/roster.ts:5`），也沒有欄位分辨外部或 ASN 開的。
 - 所以：在哪台按都一樣，**實際判斷與執行都在夥伴所在那台**；別台只需要多一個旗標決定顯示哪個字（4.4）。
 
@@ -123,7 +123,7 @@
 ### 4.4 確認框與別台顯示
 
 - 確認框（#1677 定案，寫實際行為）：「會結束你原本視窗裡的 claude，改由 ASN 的視窗接著同一段對話。原本的終端視窗會留著。」
-- 名單加一欄 `managed`（`asn`／`self`，第 2 階段做；「支援的動作」清單留到第 3 階段，見 5.6），比照 `hidden` 的加法（`roster.rs:297-317`、`roster.ts`、migration 仿 `20261026000000_roster_hidden.sql`、`ui/lib/roster.mjs:104-112`）。舊版電腦不送 → 別台顯示反灰「請先更新那台」。
+- 名單加一欄 `managed`（`asn`／`self`，第 2 階段做；「支援的動作」清單留到第 3 階段，見 5.6），比照 `hidden` 的加法（`roster.rs:297-317`、`roster.ts`、migration 仿 `20261026000000_roster_hidden.sql`、`ui/lib/roster/roster.mjs:104-112`）。舊版電腦不送 → 別台顯示反灰「請先更新那台」。
 - 判斷盲點：npm 版 claude 外面多一層 node、或使用者自己用 WezTerm 開，`asn_host_of` 可能判錯；改用對照表後只會把「不認得的」當外部，不會把外部當成 ASN 開的。要實測（第九節）。
 
 ## 五、跨設備遠端指令（asn西川）
@@ -221,8 +221,8 @@
 
 反灰（滑過寫原因，20 字內）：「未開遠端」（那台沒允許遠端管理）、「電腦離線」、「檢查中…」；外部但不在線、或舊版電腦沒送 `managed` 時寫「請先更新那台」。
 
-- 跨設備：夥伴在別台（含從手機按）時一樣顯示上表，經遠端管理送到那台執行（第五節）。手機的 `barSlots` 第 2 格（`ui/lib/actionbar.mjs:120`，現在一律反灰）改成照上表。
-- 用詞一起改：「管理」選單、名單右鍵、手機「⋯」：喚醒→接回對話、重開→恢復運行、ACP 的關閉→停止運行（`ui/lib/partner-ops.mjs:17`、`93`；`actionbar.mjs:99-100`、`292`；`ui/list.html:281-288`；`ui/lib/partner-launch-ui.mjs:135`；對話框 `ui/lib/partner-ops-ui.mjs:63-100`）。
+- 跨設備：夥伴在別台（含從手機按）時一樣顯示上表，經遠端管理送到那台執行（第五節）。手機的 `barSlots` 第 2 格（`ui/lib/chat/actionbar.mjs:120`，現在一律反灰）改成照上表。
+- 用詞一起改：「管理」選單、名單右鍵、手機「⋯」：喚醒→接回對話、重開→恢復運行、ACP 的關閉→停止運行（`ui/lib/partner/partner-ops.mjs:17`、`93`；`actionbar.mjs:99-100`、`292`；`ui/pages/list/list.html:281-288`；`ui/lib/partner/partner-launch-ui.mjs:135`；對話框 `ui/lib/partner/partner-ops-ui.mjs:63-100`）。
 - 舊的「把這台電腦上開著的終端納入管理…」（`actionbar.mjs:202-212`）由接手管理取代；名單「＋」裡的「ASN 開的終端（進階）」照舊。
 
 ## 七、分階段與發版
@@ -344,19 +344,19 @@
 
 Linux 沒有安裝檔可以附帶 WezTerm。本人開了夥伴共用終端服務、而 `ASN_WEZTERM_DIR` 與 PATH 都找不到 wezterm 時，ASN 在背景從本 repo 自建的 GitHub release（上游版本加 ASN 修補，與 Windows 同一批）取得固定版本（`launch/wezterm_fetch.rs`），取好後重開 ASN 才會用上。
 
-- 版本與雜湊：唯一來源是 `relay/asn/scripts/wezterm-pins.json`（Windows 的 `fetch-wezterm.mjs`、Rust、CI 探測腳本都讀它或有測試核對）。
-- 發行版：讀 `/etc/os-release` 的 `ID`、`VERSION_ID`；Ubuntu 20.04／22.04／24.04、Debian 10／11／12，僅 x86_64。其他的不下載，回「請用套件管理員安裝 wezterm，或設定 ASN_WEZTERM_DIR」。
+- 版本與雜湊：唯一來源是 `build/wezterm-pins.json`（Windows 的 `fetch-wezterm.mjs`、Rust、CI 探測腳本都讀它或有測試核對）。
+- 發行版：讀 `/etc/os-release` 的 `ID`、`VERSION_ID`；Ubuntu 20.04／22.04／24.04、Debian 10／11／12（x86_64）；ARM 只有 Ubuntu 22.04／24.04 與 Debian 12。ARM（aarch64，uname 的 arm64 也認）的表是 `wezterm-pins.json` 的 `linux_aarch64`，與 `linux` 同形，目前有 ubuntu-22.04（24.04 也用它）與 debian-12 兩包（#2863），Ubuntu 20.04、Debian 10／11 的 ARM 還沒有支援；挑檔的唯一出口是 `wezterm_fetch/pick.rs` 的 `pin_key`，ARM 缺鍵就不下載、不退回 x64 的檔，安裝資料夾名稱多一段 `-aarch64`（x86_64 不變）。其他的不下載，回「請用套件管理員安裝 wezterm，或設定 ASN_WEZTERM_DIR」。
 - 流程：檢查磁碟空間 → 下載到私有暫存資料夾（只連官方 GitHub 主機、有逾時與大小上限）→ 核對 SHA-256（不符就刪檔、不重試）→ 解 xz → 只取 `wezterm`、`wezterm-mux-server` 兩個一般檔案 → 跑 `--version`（雜湊核對之後才執行）→ 原子改名到 `<資料目錄>/ASN/wezterm/<版本>-asn.<N>-<發行版>/`。任何失敗都清掉暫存資料夾。
 - 找程式的順序（`wezterm::locate`）：`ASN_WEZTERM_DIR`（設了就只認它）→ PATH → 這裡取得的。沒有 `wezterm-gui` 時 `WezTermDir.gui` 是 `None`，要開 GUI 的地方回「這台電腦沒有安裝 WezTerm 桌面版」。
-- 不做：自動更新版本、重試、預先下載、arm64／macOS／其他發行版。
+- 不做：自動更新版本、重試、預先下載、沒列出的 ARM 發行版／macOS／其他發行版。
 
 ### 取得失敗的顯示與退避（#893 第 4 張）
 
 - Linux 的網址取自本 repo 的自建 release（tag 為 `wezterm-<版本>-asn.<N>`，記在 `wezterm-pins.json` 的 `linux_tag`；包是平的結構，直接放 `wezterm`、`wezterm-mux-server`）；基底網址在 `release_base`。資料夾名稱帶 `asn.<N>`，換修補版時舊資料夾不會被沿用。Rust 端還會核對它必須等於程式內的常數，改了 json 也導不到別處。
-- Windows 安裝檔附的 WezTerm 改取本 repo 自建的 release（pins 的 `windows_bundle`：上游同版本加上上游 #7706 與 ASN 修補 0001、0002、0003，修 mux-server 的堆疊溢位與 PID 重用錯接，並加上定時寫存活訊號 heartbeat.json；0.2.45 起是 asn.2、0.2.46 起是 asn.3、asn.4 起含心跳補丁，修改清單見 [WEZTERM-自建修改清單.md](WEZTERM-自建修改清單.md)）。`fetch-wezterm.mjs` 先用 `gh attestation verify --repo Yooliang/asn --signer-workflow …/wezterm-build.yml --source-ref refs/heads/main` 驗建置來源證明，再核對 SHA-256 與大小，任何一項不符就刪快取、讓建置失敗，不退回上游。pins 頂層的 `windows_zip_sha256`／`windows_zip_size` 是上游官方壓縮檔，只給 CI 自建時核對現成檔用。
+- Windows 安裝檔附的 WezTerm 改取本 repo 自建的 release（pins 的 `windows_bundle`：上游同版本加上上游 #7706 與 ASN 修補 0001、0002、0003、0004，修 mux-server 的堆疊溢位與 PID 重用錯接，並加上定時寫存活訊號 heartbeat.json；0.2.45 起是 asn.2、0.2.46 起是 asn.3、asn.4 起含心跳補丁、asn.5 起含放掉閒置窗格訂閱的補丁 0004（#2460），修改清單見 [WEZTERM-自建修改清單.md](WEZTERM-自建修改清單.md)）。`fetch-wezterm.mjs` 先用 `gh attestation verify --repo Yooliang/asn --signer-workflow …/wezterm-build.yml --source-ref refs/heads/main` 驗建置來源證明，再核對 SHA-256 與大小，任何一項不符就刪快取、讓建置失敗，不退回上游。pins 頂層的 `windows_zip_sha256`／`windows_zip_size` 是上游官方壓縮檔，只給 CI 自建時核對現成檔用。
 - 大小核對：實收位元組數必須等於 pins 的 `size`（Windows 是 `windows_bundle.size`），不等就當失敗，和雜湊不符一樣刪檔、報錯。
 - 失敗會記下原因分類與時間（`<資料目錄>/ASN/wezterm/fetch-state.json`），一天內不自動重下；設定頁按「重試」才忽略退避。成功就清掉紀錄。
-- 原因分類（`network`／`disk`／`mismatch`／`unsupported`／`unrunnable`／`other`）各有一句給使用者看的話（`ui/lib/term-server-setting.mjs`）；網址、雜湊、錯誤碼只寫進 log。
+- 原因分類（`network`／`disk`／`mismatch`／`unsupported`／`unrunnable`／`other`）各有一句給使用者看的話（`ui/lib/term/term-server-setting.mjs`）；網址、雜湊、錯誤碼只寫進 log。
 - Linux 找不到 wezterm 但這台能自動取得時，設定頁照樣顯示「夥伴共用同一個終端服務」開關；打開後馬上在背景取得，狀態與重試鈕顯示在開關底下。Windows 的畫面不變。
 
 ### 缺少系統函式庫與中途斷線的分類（#893 第 5 張）

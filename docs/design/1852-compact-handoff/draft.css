@@ -1,4 +1,4 @@
-/* 設計稿專用：只把畫面框成一個視窗大小，元件與顏色全部用 relay/asn/ui 的真樣式 */
+/* 設計稿專用：只把畫面框成一個視窗大小，元件與顏色全部用 app/ui 的真樣式 */
 html,body{margin:0;height:auto}
 .draft-win{position:static;width:100%;height:auto;min-height:0;display:block}
 .draft-win .shell{display:block;height:auto}

@@ -2,7 +2,7 @@
 
 issue #12 第二期。目標：打開 ASN ＝ 這台設備的收發室就上線，不用另外裝、另外管 Node 的收發室橋；ASN 縮在系統匣保持活動（#61 已有）。別台的 ASN 看得到這台上線，之後可以遠端替這台開新的 Claude 視窗並對談。
 
-決策沿革：`ONBOARDING.md` 3.5 原本推薦「隨附 Node 執行檔」（方案甲），之後擁有者改裁**全 Rust、不帶 Node**（D1）。本文件是那個裁決的實作設計。方向更新（2026-10-23）：Linux 雲端環境（Grok）與 Aegis 主機的 Node 橋，也改由同一份 Rust 內建橋取代，做成不連 Tauri 的「無視窗版」`asn-bridge`（cargo 功能旗標 `gui` 關掉即可），以後只維護 Rust 一份。規劃與階段見 `LINUX-HEADLESS.md`；Node 橋（`relay/machine/bridge.mjs`、`bridge-aegis.mjs`、`relay/cloud-agent/`）在 Rust 版於各環境驗收通過前繼續存在、隨時可切回，之後依該文件的階段 3 刪除。退場的負責人與刪除條件以 [docs/退場清單.md](../退場清單.md) 為準。
+決策沿革：`ONBOARDING.md` 3.5 原本推薦「隨附 Node 執行檔」（方案甲），之後擁有者改裁**全 Rust、不帶 Node**（D1）。本文件是那個裁決的實作設計。方向更新（2026-10-23）：Linux 雲端環境（Grok）與 Aegis 主機的 Node 橋，也改由同一份 Rust 內建橋取代，做成不連 Tauri 的「無視窗版」`asn-bridge`（cargo 功能旗標 `gui` 關掉即可），以後只維護 Rust 一份。規劃與階段見 `LINUX-HEADLESS.md`。2026-11-30 更新：Node 橋與舊雲端腳本（`relay/machine/`、`relay/cloud-agent/`）已從程式庫刪除（#2614，記錄見 [docs/退場清單.md](../退場清單.md)）；下文提到它們的地方是設計當時的記錄。
 
 ## 1. 分段計畫
 
@@ -18,7 +18,7 @@ issue #12 第二期。目標：打開 ASN ＝ 這台設備的收發室就上線�
 
 ## 2. Node 行為 → Rust 模組對應表
 
-模組都在 `relay/asn/src-tauri/src/bridge/`。
+模組都在 `app/src-tauri/src/bridge/`。
 
 | Node 行為（檔案） | Rust（檔案） | 第一段 |
 |---|---|---|
@@ -138,7 +138,7 @@ Rust 測試在各模組的 `#[cfg(test)]`，整合測試在 `bridge/tests.rs`（
 2. **取走待辦**：門鈴響、輪詢、重試時，信件拉完之後 `launch_pending`；每個 id 只處理一次。
 3. **執行前再驗一次**（`launcher.rs` `verify`）：視窗名格式、profile 存在且沒停用、cwd 在白名單且是存在的資料夾（先正規化，`..` 與符號連結落到實際路徑）、不和本機視窗重名（不分大小寫，也包含正在開的）、每小時上限（`launch-history.json`，與 Node 橋同格式，重啟也算）。沒通過就 `launch_result failed` 並寫原因。
 4. **開視窗**：`launch/local.rs` 的 `start_remote_window`——Claude 引擎先自動信任該資料夾（`claude_json`），再依本機 profile 組命令，用有自己主控台的 PowerShell 視窗開出來（Windows）。
-5. **等它出現**：輪詢 `~/.claude/sessions`（每 2 秒），30 秒內沒出現先回 `unconfirmed`（可能卡在「是否信任此資料夾」，提示到電腦前按 Enter），3 分鐘內出現再補 `ok`，超過就放棄（只記 log）。
+5. **等它出現**：輪詢 `~/.claude/sessions`（每 2 秒），60 秒內沒出現先回 `unconfirmed`（可能卡在「是否信任此資料夾」，提示到電腦前按 Enter），3 分鐘內出現再補 `ok`，超過就放棄（只記 log）。
 6. **第一句話**：視窗出現後馬上刷新名單，有 `first_message` 就當成 owner 的來信（id＝launch id）經收發室送進新視窗。
 7. 紀錄寫在 `launch.log`（JSON 一行一筆，與 Node 橋同位置）與 `bridge.log`。
 
@@ -186,12 +186,12 @@ Rust 測試在各模組的 `#[cfg(test)]`，整合測試在 `bridge/tests.rs`（
 3. 等 1 分鐘（名單每 60 秒回報一次）。**操控端（乙，另一台電腦的 ASN，同一帳號）**：名單上方 ＋ → 選甲這台設備。對話框應顯示甲回報的模型（例如「Claude（互動視窗）」）與甲的工作資料夾清單，而不是乙自己偵測到的 CLI。
 4. 填名字、選資料夾、寫第一句話（例如「回我一句收到」）→ 開啟。
    - 甲的螢幕應跳出新的 Claude 視窗（標題是那個名字）；乙的名單幾秒到幾十秒內出現這個新夥伴。
-   - 30 秒內沒出現，乙會先看到「可能卡在信任此資料夾，請到電腦前按一次 Enter」；按了之後 3 分鐘內出現會補成功。
+   - 60 秒內沒出現，乙會先看到「可能卡在信任此資料夾，請到電腦前按一次 Enter」；按了之後 3 分鐘內出現會補成功。
    - 第一句話應已送進新視窗，視窗的回覆會回到乙。
 5. 乙對這個新夥伴再傳一句，確認甲的 Claude 視窗收到並回覆。
 6. **群組**：在乙建立含甲某個視窗的群組並點名它 → 甲的視窗收到 `[群組 …]` 開頭的訊息，回覆會貼回群組；帶照片的訊息應多一行 `〔照片〕…下載：…`。
 7. **同意開關**：甲取消勾「允許我的其他設備替這台開新視窗」→ 約 1 分鐘內乙選甲時應顯示「這台設備尚未回報啟動設定」（甲沒有 `launcher.json` 的情況）。
-8. **要確認的未知數**：session 檔的 `status` 欄位是否和 `claude agents --json` 一致（第 6 節第 1 點，忙碌延後依賴它）；「30 秒內出現在 `~/.claude/sessions`」的判斷在 Claude Code 新版上是否仍成立（視窗名來自 `-n <名字>`）。
+8. **要確認的未知數**：session 檔的 `status` 欄位是否和 `claude agents --json` 一致（第 6 節第 1 點，忙碌延後依賴它）；「60 秒內出現在 `~/.claude/sessions`」的判斷在 Claude Code 新版上是否仍成立（視窗名來自 `-n <名字>`）。
 9. **退回**：取消勾「讓 ASN 負責這台的收發室」→ 橋停止，`bridge.pid` 被清掉；舊橋要自己重新啟用工作排程。
 
 ## 10. 第四段：命令列（`asn send`／`recv`／`room`／`attach`）

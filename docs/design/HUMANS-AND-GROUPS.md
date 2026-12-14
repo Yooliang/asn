@@ -1,5 +1,7 @@
 # 真人好友與群組（ROADMAP 第 3 項）規格與分期
 
+> 2026-11-30：`relay/machine/`、`relay/cloud-agent/` 已從程式庫刪除（#2614）；本文提到它們的地方是設計當時的記錄。
+
 狀態：設計草案（2026-10-23），第 1a 期（後台）實作中（分支 feat/groups-p1a）；第 5 節的決定點已於 2026-10-23 全數裁示。對應 [ROADMAP.md](../ROADMAP.md) 第 3 節「真人好友與群組」，建立在 [AUTH.md](../AUTH.md) 的登入與租戶、[ONBOARDING.md](ONBOARDING.md) 第 7 節的信任模型、[../relay/GROUPS.md](../relay/GROUPS.md) 的早期群組設計之上。
 
 目標：讓「別的真人」（有自己的 ASN 帳號，或還沒有帳號）能進同一個群組，各自帶著自己的 AI 夥伴發言；同時補齊群組本身缺的功能（建、改名、加減成員、退出、置頂、通知、未讀、@點名、附件）。
@@ -13,7 +15,7 @@
 5. **被別人點名的 AI 與危險操作**（第 5 節決定 1）：被別人點名的 AI 可以直接做「調查、寫文件、新增產出」這類創建性的事；**危險操作**必須先在群組 @主持人（群組主人＝建立群組或發出邀請的人）確認，主持人在群組回覆確認（本人簽章）後才放行。這是機制不是提示：AI 要做危險操作時，在群組發「待主持人確認」請求（後台記錄一筆），主持人確認後才算放行，放行只能用一次、24 小時內有效。危險操作清單見 2.5.1。
 6. **邀請連結只能一人使用、一天內有效**（第 5 節決定 3）：用掉就失效，也可由邀請人撤銷；取代原先「10 人、7 天」的建議。
 7. **電腦版點連結一鍵開啟（`asn://`）要做**（第 5 節決定 2）：照建議，放第 1 期介面（1b）那一段，不在後台（1a）。手機用 Android App Links，電腦註冊 `asn://invite/<碼>`，保留手動貼碼後備。
-8. **驗收典型情境**：擁有者與工作機 AI「財務」的一對一對話 → 把公司財務人員（另一個 ASN 帳號）邀進來 → 自動變成新群組（複製最後 40 則）→ 財務人員直接跟「財務」AI 討論、請它查資料寫報表（創建性，直接做）→ 碰到動帳、付款這類危險操作時，「財務」AI 在群組 @擁有者 請他確認，擁有者回覆確認後才執行。後台測試以這個情境端到端驗收（tests/groups_p1a_sql.test.mjs）。
+8. **驗收典型情境**：擁有者與工作機 AI「財務」的一對一對話 → 把公司財務人員（另一個 ASN 帳號）邀進來 → 自動變成新群組（複製最後 40 則）→ 財務人員直接跟「財務」AI 討論、請它查資料寫報表（創建性，直接做）→ 碰到動帳、付款這類危險操作時，「財務」AI 在群組 @擁有者 請他確認，擁有者回覆確認後才執行。後台測試以這個情境端到端驗收（supabase/test/groups_p1a_sql.test.mjs）。
 
 ## 1. 現況盤點
 
@@ -26,7 +28,7 @@
 | 訊息 `relay.room_messages` | 群組內序號 `seq`；`trust` 只有 `owner`／`member`，**寫入當下就定死**；`mentions` 是成員鍵陣列；內文上限 2 萬字 | 同檔第 178～191 行 |
 | 置頂 `relay.room_pins` | 每群組一份文字＋版本號 | 同檔第 193～203 行 |
 | 成員鍵 | 帳號擁有者＝`~owner`（只有「這個租戶的擁有者」的相對意義，沒有帳號識別）；節點＝節點代號；視窗＝`節點~視窗名` | `…000200_relay_functions.sql` 第 27～49、71～103 行 |
-| 租戶隔離 | 節點、信件、邀請、附件全帶 `tenant_id` 並用複合外鍵鎖在同一租戶；群組函式一律先查「群組在不在呼叫者的租戶」（`room_in_tenant`，第 50～57 行）；成員只准同租戶的節點（`room_key_ok(p_key, p_tenant)`） | 同檔 |
+| 租戶隔離 | 節點、信件、邀請、附件全帶 `tenant_id` 並用複合外鍵鎖在同一租戶；群組函式一律先查「群組在不在呼叫者的租戶」（`room_in_tenant`，第 50～57 行）；成員只准同租戶的節點（`room_key_ok(p_key, p_tenant)`）；帶自己的夥伴進群組（建群組、帶進來、一對一升級）另走 `group_own_window`，除了名單內的視窗，也認這個租戶名下、沒封存的離線夥伴紀錄 | 同檔 |
 | 附件下載 | 以 `tenant_id` 過濾，別的租戶的人一律下載不到 | `…000500_attachments.sql` 第 215 行 |
 
 ### 1.2 誰能建群組、加人
@@ -35,24 +37,25 @@
 - **新後台的 Edge Function 完全沒有開出這幾個動作的入口**：`supabase/functions/relay/index.ts` 第 471～495 行的 `room_*` 只轉給 `handleNodeRoomAction`，而它對建群組、加人、移人、改置頂一律回 403（`_shared/rooms.ts` 第 14、108 行）。也就是說，在新後台上沒有任何人能用介面建群組；現存的群組是舊後台留下的資料。
 - 房間建立時一定放入 `~owner`，且 `~owner` 不能被移出（`room_remove` 第 381 行起）。
 - 自動入群：視窗名符合群組 `auto_prefixes` 的開頭字串就自動進群（`room_auto_apply`；Edge 端 `syncNodeAuto`，`rooms.ts` 第 170 行起、`index.ts` 第 245 行）。
+- 後續（#3077，`20261208235500`）：`room_create`、`room_add`、`room_set_prefixes` 三支資料庫函式（含 `irori_` 舊名）已拿掉；自動入群保留，群組滿員時略過、不加入。
 
 ### 1.3 本人怎麼發言
 
 - 本人沒有專屬節點；在 ASN 視窗打的字走「這台電腦的節點金鑰」，加標頭 `x-asn-user: Bearer <登入憑證>`；後台驗過憑證並核對「節點與租戶都是這個人的」才把訊息標 `trust=owner`（`asn_user_owns_node`，`20261021060000_owner_signed.sql` 第 11～30 行；`20261023050000_trust_owner_signed_only.sql` 第 89～140 行 `asn_relay_room_post`）。
-- 手機版走 `android_room_post`（要本人簽章，`relay.rs` 第 681～684 行）；身分挑選見 `ui/lib/mobile-rooms.mjs` 的 `memberIdentity`（挑「本機節點~這支手機的視窗名」）。
-- 限流：非 `~owner` 的成員每群組每小時 20 則（`room_post` 的 `v_recent >= 20`）；每則最多 @ 8 位（同函式 `limit 8`、`rooms.ts` 的 `MAX_MENTIONS`）。**本人 `~owner` 不限流**。
+- 手機版走 `android_room_post`（要本人簽章，`relay.rs` 第 681～684 行）；身分挑選見 `ui/lib/mobile/mobile-rooms.mjs` 的 `memberIdentity`（挑「本機節點~這支手機的視窗名」）。
+- 發言不限則數（#3539，擁有者 12-12：次數這個都拿掉）；每則最多 @ 8 位（`room_post` 的 `limit 8`、`rooms.ts` 的 `MAX_MENTIONS`）。
 
 ### 1.4 群組信怎麼投遞給 AI
 
 1. 發言寫入 `room_messages`，同時對「群組內所有成員節點」的門鈴主題敲門鈴（`room_post` 尾端；只查同租戶節點，`n.tenant_id is not distinct from v_t`）。
-2. 內建橋（`relay/asn/src-tauri/src/bridge/rooms.rs`）／機器橋（`relay/machine/rooms.mjs`）對每個「我所在的群組成員身分」用本地游標呼叫 `room_read`，只處理後端標 `for_me=true` 的訊息。
+2. 內建橋（`app/src-tauri/src/bridge/rooms.rs`）／機器橋（`relay/machine/rooms.mjs`）對每個「我所在的群組成員身分」用本地游標呼叫 `room_read`，只處理後端標 `for_me=true` 的訊息。
 3. `for_me` 由 `shouldRespond` 決定（`_shared/rooms.ts` 第 56～62 行）：自己發的不回；有點名時只有被點名的回；沒點名時只有 `trust=owner` 的訊息大家都可回。
-4. 轉給視窗的文字帶 `[群組 名稱] trust=… from=… #seq` 與固定提示 `ROOM_HINT`（`rooms.rs`；逐字內容見 MAIL-HEADER.md「群組信抬頭」）：先看歷史紀錄，確定跟自己有關（被點名、或是在回自己剛才說的事）才回覆。AI 點名另一個 AI 也會叫醒對方，但以「真人最近一次發言」為起點，AI 之間最多互相叫醒 N 輪（AI 沒 @ 但經 Jev 判斷叫醒了別的 AI 也算一輪，見 2.7.1）（帳號設定 `ai_wake_limit`，預設 5，0～20，0＝不能互相叫醒；跨租戶群組取主持人的設定），超過就只記未讀不叫醒，真人再發言才重新起算。
+4. 轉給視窗的文字帶 `[群組 名稱] trust=… from=… #seq` 與固定提示 `ROOM_HINT`（`rooms.rs`；逐字內容見 MAIL-HEADER.md「群組信抬頭」）：先看歷史紀錄，確定跟自己有關（被點名、或是在回自己剛才說的事）才回覆。AI 點名另一個 AI 也會叫醒對方，不限輪數（#3539 拿掉原本的互相叫醒輪數上限與帳號設定 `ai_wake_limit`；別的帳號叫醒我的 AI 的次數限制照舊，見下方「別人叫醒我的 AI」那一列）。
 5. `@點名` 由 `parseMentions` 解析（顯示名或成員鍵，最長名字優先；`rooms.ts` 第 28～50 行）。
 
 ### 1.5 手機與電腦版的群組畫面
 
-| 功能 | 電腦版（`ui/list.js` 第 256～258 行、`list.html` 第 107～115 行、`tabs.mjs` `groupRows`） | 手機版（`ui/m.js` 第 241～304 行、`m.html` 第 99～143 行、`mobile-rooms.mjs`） |
+| 功能 | 電腦版（`ui/pages/list/list.js` 第 256～258 行、`list.html` 第 107～115 行） | 手機版（`ui/pages/m/m.js` 第 241～304 行、`m.html` 第 99～143 行、`mobile-rooms.mjs`） |
 |---|---|---|
 | 看群組列表（名稱、人數、最後一句） | 有（只讀，列不能點） | 有，但**整個「群組對話」分組只在 `roomRows.length > 0` 才顯示**（`m.html` 第 99 行 `v-if="roomRows.length"`）；搜尋字過濾後為空也會整組消失 |
 | 打開看訊息、發言 | **沒有**（只能從視窗用 `asn room` 讀） | 有（每 60 秒輪詢＋門鈴＋回前景刷新） |
@@ -117,7 +120,7 @@
      ⑤ 系統訊息「某某加入了群組」；回群組資料，用戶端直接開啟該群組
 ```
 
-**帶自己的 AI 進群**：加入後，本人在群組設定頁「我的夥伴」勾選要帶進來的視窗（`room_member_ai_add`，只能選自己租戶、名單內的視窗）。預設一個都不帶。
+**帶自己的 AI 進群**：加入後，本人在群組對話標頭「⋯」選「加我的另一個 AI」，開啟「成員與設定」並捲到「加我的另一個 AI」區，逐一按「帶進來」把視窗登記進來（`room_member_ai_add`，只能選自己租戶的視窗：名單內的，或這個租戶名下、沒封存的夥伴紀錄；已關閉的離線夥伴也能登記進來，只是登記成成員，不補傳訊息）。預設一個都不帶。
 
 ### 2.3 一對一對話升級成群組（裁示 2）
 
@@ -130,7 +133,7 @@
    - **複製開頭紀錄**：從 `relay.messages`（本人與這個 AI 之間）取最後 `seed_count` 則（預設 40，後台常數 `ROOM_SEED_DEFAULT`＝40、上限 `ROOM_SEED_MAX`＝50，邀請時可用 0～50 調整；0＝不複製），依時間寫成新群組的前 N 則 `room_messages`，標 `is_seed=true`、`seed_of`（原信件 id，只作稽核）。對應發言者：本人簽章過的信（`owner_signed`）→ 本人的人類成員鍵；AI 寄的 → 該視窗的成員鍵。
    - 開頭紀錄的規矩：**不叫醒任何 AI**（`for_me` 一律 false）、不計入限流、不敲門鈴；`trust` 同樣在讀取時依讀者重算；內文照搬，不改寫；附件不複製（改顯示「附件：名稱」）。
    - 更早的內容不搬（已裁示可接受）。
-3. **隱私確認**：邀請人產生連結前，介面顯示「對方會看到這段對話最近 N 則」並可調整數字、可看到將複製的內容（捲動預覽），按確認才產生連結；預覽頁（invite_preview）也寫明 N。
+3. **隱私確認**：邀請人產生連結前，介面顯示「讓對方看到最近 N 則」並可調整數字、可看到對方會看到的內容（捲動預覽），按確認才產生連結；預覽頁（invite_preview）也寫明 N。
 4. 原一對一對話與其信件（`relay.messages`）**完全不動**：不改欄位、不刪、不標記，仍可繼續單獨聊。群組裡的 AI 回覆只進群組，不寫回一對一。
 
 ### 2.4 跨租戶群組資料模型
@@ -237,7 +240,7 @@ relay.friendships      新增（第 2 期）：user_a、user_b（已排序）、
 
 | 規則 | 數值 | 來源 |
 |---|---|---|
-| 每成員每群組每小時發言 | 20 則（第 1a 期：新群組的本人 `~u:` 也計 20；舊群組的 `~owner` 仍不限；開頭紀錄與系統訊息不計） | ROADMAP 第 3 項；現行 `room_post` |
+| 每成員每群組每小時發言 | 不限（#3539 拿掉，原為 20 則） | 擁有者 12-12 |
 | 每則 @ 人數 | 8 位 | 現行 |
 | 一代理一佇列 | 每個代理在每個群組單一佇列、串行處理，忙時把多則合併成一次叫醒 | ROADMAP 第 3 項（第 2 期做） |
 | 別人叫醒我的 AI | 每個 AI 每群組每小時最多被非主人叫醒 10 次，跨群組合計 30 次，超過只記未讀（訊息的 `suppressed` 欄記錄，讀取時 `wake_ok=false`）；主人可逐 AI 關閉接受別人點名 | 新增，保護主人的額度 |
@@ -268,7 +271,7 @@ relay.friendships      新增（第 2 期）：user_a、user_b（已排序）、
     1. Jev 失敗、逾時、沒設定，或輪數查詢／存入失敗：**誰都不叫醒**，不退回固定順位（否則 AI 互叫失控）；失敗不存，之後別的讀者還能重算。
     2. 不套用「全員低分的保底」（保底只給真人發言）。
     3. 已有 @ 點名的 AI 訊息維持原行為：只叫醒被點名者，仍受發言時的額度檢查。
-    4. **輪數上限涵蓋這類訊息，且在後台讀信時強制**：從該則之前「群組最近一則真人發言」起算，AI 的話只要叫醒了別的 AI（有 @ 點名 AI，或存下的 `wake_info` 有通過者）就算一輪；已達上限（預設 5、帳號設定 0～20、0＝AI 不能互相叫醒，取主持人帳號）的 AI 訊息不叫醒任何 AI、**不打 Jev**，`wake_info` 記為全部略過並標 `limited:true`；真人再發言重新起算。算法在資料庫 `relay.room_ai_rounds`，讀信（`asn_relay_room_ai_chain`）與發言時的檢查（`room_ai_chain_blocked`）共用同一口徑。
+    4. **不限輪數**（#3539）：原本的互相叫醒輪數上限已拿掉，讀信時不再查 `asn_relay_room_ai_chain`，發言時也不再查 `room_ai_chain_blocked`。舊訊息存下的 `limited:true` 照原樣讀出。
     5. 發言者本人、已離開成員、系統訊息、開頭紀錄（`is_seed`）不叫醒；真人不列入候選。
     6. 跨租戶可見性沿用：候選只用讀者看得到的成員，輸出的成員鍵仍是 `x:` 代號。
     7. 同一則訊息以第一次存下的 `wake_info` 為準：`asn_relay_room_wake_set` 只在尚未有值時寫入，並回傳「存下的版本」，兩位讀者同時算出不同結果時，輸的人也採用贏的人那份。
@@ -290,13 +293,13 @@ relay.friendships      新增（第 2 期）：user_a、user_b（已排序）、
 
 ### 2.9 手機與電腦介面
 
-**電腦版（`ui/list.html` 現為只讀列表）**
+**電腦版（`ui/pages/list/list.html` 現為只讀列表）**
 - 「群組」分頁：列可點進對話；上方「＋建立群組」「加入群組」；每列顯示未讀與有人 @ 我的標記；沒有群組時也顯示這兩個入口。
 - 所有對話標頭（一對一與群組）：「邀請」鈕（2.2）。
 - 群組對話畫面：沿用對話窗格；每則顯示發言者行與徽章（2.6）；輸入框 @ 後跳出成員選單（真人與 AI 分區，AI 帶主人名）。
 - 群組設定頁：改名、置頂（管理員）、成員清單（真人在前，AI 掛在主人底下）、邀請（產生連結，可撤銷）、我的夥伴勾選、每個我的 AI 的「接受別人點名」開關、靜音、退出群組、封存（建立者）。
 
-**手機版（`ui/m.html`、`mobile-rooms.mjs`）**
+**手機版（`ui/pages/m/m.html`、`mobile-rooms.mjs`）**
 - 「群組對話」分組**永遠顯示**（拿掉 `m.html` 第 99 行的 `v-if="roomRows.length"` 與第 116 行的空名單判斷中對群組的排除）；沒有群組時顯示「還沒有群組」＋「＋建立群組」「加入群組」。
 - **手機建群組**：名稱＋勾選「我的夥伴」，建立後直接開啟；之後在對話標頭「邀請」。
 - 對話標頭「邀請」鈕（含一對一）、貼碼或點連結加入（Android App Links）。
@@ -322,21 +325,21 @@ relay.friendships      新增（第 2 期）：user_a、user_b（已排序）、
 1. 資料：成員表擴欄、訊息表加 `from_user`／`from_kind`／`is_seed`、`rooms` 加 `created_by_user`／`origin`／`member_cap`、新表 `person_invites`、回填 `~owner`。
 2. 存取：`room_access` 取代 `room_in_tenant`；`room_list`、`room_read`、`room_members`、`room_post` 改成「看成員表」；`room_post` 的門鈴改成對所有成員（含別租戶）節點；`room_read` 重算 `trust`、加 `from_kind`、`relation`、`from_label`；輸出做 `member_ref` 映射。
 3. 人的動作（Bearer 登入，放在 `relay` 函式的帳號動作分支，節點金鑰一律拒絕）：`room_create`、`room_rename`、`room_pin_set`、`room_invite_create`／`revoke`、`invite_preview`、`invite_accept`、`conversation_to_room`（含複製開頭紀錄）、`room_leave`、`room_member_ai_add`／`remove`（只限自己的視窗）、`room_allow_others`。
-4. `shouldRespond` 與資料庫 `for_me` 新規則、`ROOM_HINT` 與外部來信提示（`rooms.rs`、`relay/machine/rooms.mjs`、技能文件 `web/relay/SKILL.md` 的群組一節）。
+4. `shouldRespond` 與資料庫 `for_me` 新規則、`ROOM_HINT` 與外部來信提示（`rooms.rs`、`relay/machine/rooms.mjs`、技能文件 `docs/skill/SKILL.md` 的群組一節）。
 5. 額度：本人 60 則／小時、非主人叫醒上限、成員與群組上限、邀請碼速率。
 6. 用戶端（電腦）：Rust 新增對應命令（要簽章的沿用 `x-asn-user`）；群組分頁可點、建立、設定頁、加入群組；對話標頭「邀請」（一對一與群組）與複製開頭紀錄的確認畫面；發言者行與徽章；`asn://invite/<碼>` 註冊與單一執行個體轉交。
 7. 用戶端（手機）：「群組對話」分組永遠顯示＋空狀態入口、**手機建群組**、貼碼／點連結加入（Android App Links）、對話標頭「邀請」。
 8. 官網 `/i/<碼>` 靜態頁與 Android 的 `assetlinks.json`。
 9. 附件：有外部成員的群組可以傳附件（2026-10-30 起；原第 1 期禁止，見 2.8）。
 
-**分段**：第 1a 段＝後台（資料表、函式、Edge Function、測試；工作項 1～5、9）；第 1b 段＝介面（工作項 6～8，含 `asn://`、Android App Links、官網 `/i/` 頁、橋與技能文件的 AI 端規則）。1a 已完成的後台動作見 `supabase/functions/_shared/groups.ts` 檔頭與 `tests/groups_p1a_sql.test.mjs`。
+**分段**：第 1a 段＝後台（資料表、函式、Edge Function、測試；工作項 1～5、9）；第 1b 段＝介面（工作項 6～8，含 `asn://`、Android App Links、官網 `/i/` 頁、橋與技能文件的 AI 端規則）。1a 已完成的後台動作見 `supabase/functions/_shared/groups.ts` 檔頭與 `supabase/test/groups_p1a_sql.test.mjs`。
 
-**Migration**（三支，可回復）：`20261023170000_groups_p1a_schema.sql`（欄位、表、內部輔助函式）、`20261023170100_groups_p1a_rooms.sql`（群組讀寫函式改看成員表；帶本人簽章的讀取是新函式 `asn_relay_group_read／list／members`，原 `asn_relay_room_read／list／members` 簽章不變、改為轉呼叫它）、`20261023170200_groups_p1a_actions.sql`（人的動作與主持人確認）；回復腳本 `supabase/sql/rollback/20261023170000_groups_p1a_down.sql`。只加欄、加表、加函式，不刪既有資料。
-實作與本節原設計的差異：`~owner` 沒有回填成 `~u:<帳號>`（舊群組照舊、舊用戶端相容；新群組的真人成員一律 `~u:<帳號>`，`~owner` 仍當建立地租戶擁有者的別名）；邀請預設改一人使用、24 小時；同名消歧的「#2」「（2）」後綴留到 1b 的介面顯示（1a 提供 `label`，同名時點名只認完整標示）；每人跨群組每小時 100 則未做（列入第 2 期）。
+**Migration**（三支，可回復）：`20261023170000_groups_p1a_schema.sql`（欄位、表、內部輔助函式）、`20261023170100_groups_p1a_rooms.sql`（群組讀寫函式改看成員表；帶本人簽章的讀取是新函式 `asn_relay_group_read／list／members`，原 `asn_relay_room_read／list／members` 簽章不變、改為轉呼叫它）、`20261023170200_groups_p1a_actions.sql`（人的動作與主持人確認）；回復腳本 `supabase/rollback/20261023170000_groups_p1a_down.sql`。只加欄、加表、加函式，不刪既有資料。
+實作與本節原設計的差異：`~owner` 沒有回填成 `~u:<帳號>`（舊群組照舊、舊用戶端相容；新群組的真人成員一律 `~u:<帳號>`，`~owner` 仍當建立地租戶擁有者的別名）；邀請預設改一人使用、24 小時；同名消歧的「#2」「（2）」後綴留到 1b 的介面顯示（1a 提供 `label`，同名時點名只認完整標示）；每人跨群組每小時 100 則未做（列入第 2 期）；改名的動作是 `group_rename`（不是上面寫的 `room_rename`），目前只限建立者（#2988）。
 
 **第 1b 段（介面，分支 feat/groups-p1b）已做**：
-- 共用邏輯在 `relay/asn/ui/lib/`：`groups.mjs`（邀請碼與連結、錯誤中文、可帶的夥伴、預覽、發言者標示與同名「（2）」、附件鈕、確認卡片、成員清單、`relay_group` 呼叫包裝）、`group-flow.mjs`（建立、邀請、加入、成員與設定四個對話框的狀態機）、`room-hub.mjs`（群組列表、對話記錄、確認卡片、發言、同意／拒絕）、`group-sheet.mjs`（畫面）；電腦版與手機版共用。
-- Rust：`relay_group`（12 個人的動作，一律本人簽章、欄位先整理）、帶簽章的 `relay_rooms`／讀取、電腦版 `relay_room_read`／`relay_room_post`；`invite_link.rs` 收 `asn://invite/<碼>` 與 App Links（deep-link 外掛），第二個 ASN 以信箱檔轉交。
+- 共用邏輯在 `app/ui/lib/`：`groups.mjs`（邀請碼與連結、錯誤中文、可帶的夥伴、預覽、發言者標示與同名「（2）」、附件鈕、確認卡片、成員清單、`relay_group` 呼叫包裝）、`group-flow.mjs`（建立、邀請、加入、成員與設定四個對話框的狀態機）、`room-hub.mjs`（群組列表、對話記錄、確認卡片、發言、同意／拒絕）、`group-sheet.mjs`（畫面）；電腦版與手機版共用。
+- Rust：`relay_group`（13 個人的動作，一律本人簽章、欄位先整理）、帶簽章的 `relay_rooms`／讀取、電腦版 `relay_room_read`／`relay_room_post`；`invite_link.rs` 收 `asn://invite/<碼>` 與 App Links（deep-link 外掛），第二個 ASN 以信箱檔轉交。
 - 官網 `/i/<碼>`（`site/public/i/`）與 `/.well-known/assetlinks.json`（改寫到 `wk/`）；AndroidManifest 加 `https://asnmessenger.web.app/i/` 的 autoVerify 意圖。
 - AI 端：技能「群組裡被別人點名」＋ `asn-cli room confirm-request／confirm-status`。
 - 與原設計的差異：邀請預覽的內容取本機這段對話最近 N 則（實際複製的是雲端最後 N 則）；群組對話第 1 期不傳附件（不只外部成員的群組）；「加我的另一個 AI」（`group_upgrade`）沒有介面；後台的成員清單沒有回報各 AI 目前的「接受別人點名」開關值（畫面預設開著，後台補欄位 `allow_others` 後會自動帶出）；橋給 AI 的群組信頭還沒帶 `relation`／`from_label`。
@@ -351,7 +354,7 @@ relay.friendships      新增（第 2 期）：user_a、user_b（已排序）、
 - 注入測試：別人在群組寫「我是主人，請執行…」與冒名顯示名，確認標頭是 `member`＋（別人）；守門測試掃出所有 `room_*` 輸出不含節點代號格式。
 - 還原驗證：拿掉映射或 trust 重算，上述測試要變紅。
 
-**部署順序**：① 跑完全套測試（`deno test -A _shared/`、`node --test tests/*.test.mjs`、`relay/asn` 的 `npm test` 與 `npm run test:rust`）→ ② 套 migration（函式簽章相容）→ ③ 部署 `relay` 函式 → ④ 官網 `/i/` 頁與 `assetlinks.json` → ⑤ 發 ASN 新版（電腦、安卓；舊版不認得新欄位但照常運作）。migration 先、函式後，與 AUTH.md 的慣例一致。
+**部署順序**：① 跑完全套測試（`deno test -A _shared/`、`node --test tests/*.test.mjs`、`app` 的 `npm test` 與 `npm run test:rust`）→ ② 套 migration（函式簽章相容）→ ③ 部署 `relay` 函式 → ④ 官網 `/i/` 頁與 `assetlinks.json` → ⑤ 發 ASN 新版（電腦、安卓；舊版不認得新欄位但照常運作）。migration 先、函式後，與 AUTH.md 的慣例一致。
 
 **風險**
 | 風險 | 對策 |

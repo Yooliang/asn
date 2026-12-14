@@ -3,9 +3,10 @@
 // deno-lint-ignore no-explicit-any
 type Json = any;
 import type { LaunchDeps, Reply } from "./launch.ts";
+import { PARTNER_ID_RE as PARTNER_ID_KEY } from "./partner_name.ts";
+import { hasControl } from "./control_chars.ts";
 
 export const READ_SYNC_MAX_MARKS = 100;
-const hasControl = (s: string) => /[\u0000-\u001f\u007f]/.test(s);
 const STATUS: Record<string, number> = { unauthorized: 401, forbidden: 403, rate_limited: 429, internal: 500 };
 const TEXT: Record<string, string> = {
   unauthorized: "請先登入，才能同步已讀",
@@ -34,20 +35,22 @@ export function parseReadSync(b: Json): ParsedReadSync | { error: string } {
     if (!m || typeof m !== "object" || Array.isArray(m)) { dropped.push("not_object"); continue; }
     const { key, at } = m;
     if (typeof key !== "string" || key.length < 3 || key.length > 140 || hasControl(key)) { dropped.push("bad_key"); continue; }
+    // #2479 B5：p_ 開頭是夥伴編號的專用寫法，格式不對的不可能對上任何夥伴（與資料庫 asn_relay_read_sync 同一條規則）
+    if (key.startsWith("p_") && !PARTNER_ID_KEY.test(key)) { dropped.push("bad_key"); continue; }
     if (typeof at !== "number" || !Number.isFinite(at) || at <= 0 || at > 4102444800000) { dropped.push("bad_at"); continue; }
     marks.push({ key, at: Math.floor(at) });
   }
   return { marks, dropped };
 }
 
-// 解析資料庫回的 dropped（筆數）與 dropped_reasons（原因代碼）：資料庫回應，不是外來輸入；形狀不對就當沒有
-function dbDropped(d: Json): { count: number; reasons: string[] } {
+// 解析資料庫回的 dropped（筆數）與 dropped_reasons（原因代碼）：資料庫回應，不是外來輸入；形狀不對就當沒有。用量回報（usage.ts）也用這兩支
+export function dbDropped(d: Json): { count: number; reasons: string[] } {
   const n = d?.dropped, r = d?.dropped_reasons;
   const count = typeof n === "number" && Number.isInteger(n) && n > 0 ? n : 0;
   const reasons = Array.isArray(r) ? r.filter((x): x is string => typeof x === "string").map((x) => [...x].slice(0, 30).join("")) : [];
   return { count, reasons };
 }
-const reasonCounts = (rs: string[]): Record<string, number> => rs.reduce((m: Record<string, number>, x) => ({ ...m, [x]: (m[x] ?? 0) + 1 }), {});
+export const reasonCounts = (rs: string[]): Record<string, number> => rs.reduce((m: Record<string, number>, x) => ({ ...m, [x]: (m[x] ?? 0) + 1 }), {});
 
 export async function requestReadSync(deps: LaunchDeps, actor: string, raw: Json, signedUser: string | null): Promise<Reply> {
   if (!signedUser) return fail("unauthorized");

@@ -3,3 +3,4 @@
 0001-procinfo-build-proc-iterative.patch	procinfo/src/windows.rs
 0002-procinfo-parent-start-time.patch	procinfo/src/windows.rs
 0003-mux-server-heartbeat.patch	wezterm-mux-server/src/asn_heartbeat.rs,wezterm-mux-server/src/main.rs
+0004-mux-server-drop-subscription.patch	wezterm-mux-server-impl/src/dispatch.rs

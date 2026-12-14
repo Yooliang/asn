@@ -2,7 +2,9 @@
 //   節點金鑰的動作（電腦）：perm_req_create、perm_req_take、perm_req_result
 //   本人簽章的動作（手機）：perm_req_list、perm_req_decide；沒簽章一律 403
 // 手機只能選選項，不能建立、不能改內容，也沒有欄位能放要送的文字。通知只敲門鈴，不帶內容。
+import { optionalPartnerId } from "./partners.ts";
 import { fail, HASH_RE, type Json, type Reply, UUID_RE } from "./term_request.ts";
+import { rpcCall } from "./rpc_call.ts";
 
 export type PermReqDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json | null; error: unknown }>;
@@ -27,10 +29,18 @@ const FULL_LEN_MAX = 10_000_000;
 export type FullOption = { n: number; label: string; kind: string };
 export type Risk = { codes: string[]; uncertain: boolean };
 export type PermCreate = {
-  window_name: string; prompt_text: string; complete: boolean; options: { n: number; label: string }[]; hash: string;
+  /** 有帶 partner_id 時可以是 null：資料庫用那位夥伴目前的名字 */
+  window_name: string | null; prompt_text: string; complete: boolean; options: { n: number; label: string }[]; hash: string;
   /** #1445：權限框的完整原始選項；沒有就是舊格式（其他框、舊電腦） */
   options_full: FullOption[] | null; risk: Risk | null; full_len: number | null;
+  /** 夥伴編號（選填；沒帶就沒有這個鍵） */
+  partner_id?: string;
+  launch_id?: string;
+  ask_kind?: AskKind;
 };
+
+export const ASK_KINDS = ["window", "login"] as const;
+export type AskKind = typeof ASK_KINDS[number];
 
 /** 危險代碼：白名單以外的丟掉並標 uncertain（不整筆拒收，asn真 拍板）；格式不對也當看不出全貌 */
 export function parseRisk(r: Json | null | undefined): Risk {
@@ -50,7 +60,13 @@ export function parseRisk(r: Json | null | undefined): Risk {
 export function parseCreate(b: Json): PermCreate | null {
   if (!b || typeof b !== "object" || Array.isArray(b)) return null;
   const { window_name: name, prompt_text: text, complete, options, hash } = b;
-  if (typeof name !== "string" || name.length < 1 || name.length > WINDOW_MAX) return null;
+  const partner = optionalPartnerId(b.partner_id);
+  if (partner === false) return null;
+  const askKind = b.ask_kind === undefined || b.ask_kind === null ? null : ASK_KINDS.find(k => k === b.ask_kind) ?? false;
+  if (askKind === false) return null;
+  const launchId = typeof b.launch_id === "string" && UUID_RE.test(b.launch_id) ? b.launch_id.toLowerCase() : null;
+  const nameOk = typeof name === "string" && name.length >= 1 && name.length <= WINDOW_MAX;
+  if (!nameOk && !partner) return null;
   if (typeof text !== "string" || text.trim().length === 0 || text.length > TEXT_MAX) return null;
   if (typeof complete !== "boolean") return null;
   if (typeof hash !== "string" || !HASH_RE.test(hash)) return null;
@@ -79,18 +95,10 @@ export function parseCreate(b: Json): PermCreate | null {
       fullLen = b.full_len;
     }
   }
-  return { window_name: name, prompt_text: text, complete, options: opts, hash, options_full: full, risk, full_len: fullLen };
+  return { window_name: nameOk ? name : null, prompt_text: text, complete, options: opts, hash, options_full: full, risk, full_len: fullLen, ...(partner ? { partner_id: partner } : {}), ...(launchId ? { launch_id: launchId } : {}), ...(askKind ? { ask_kind: askKind } : {}) };
 }
 
-async function call(deps: PermReqDeps, fn: string, args: Record<string, unknown>): Promise<{ data: Json } | Reply> {
-  const { data, error } = await deps.rpc(fn, args);
-  if (error) {
-    console.error(fn, error);   // 只記錯誤，不記參數：參數裡有權限框全文
-    return fail("internal");
-  }
-  if (data && typeof data === "object" && !Array.isArray(data) && typeof (data as Json).error === "string") return fail((data as Json).error);
-  return { data: data ?? {} };
-}
+const call = rpcCall(fail, true);
 const isReply = (x: { data: Json } | Reply): x is Reply => "status" in x;
 
 export async function handlePermReqAction(deps: PermReqDeps, me: { id: string }, action: string, params: Json, signedUser: string | null): Promise<Reply> {
@@ -101,11 +109,15 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
       p_node: me.id, p_window_name: c.window_name, p_prompt_text: c.prompt_text, p_complete: c.complete, p_options: c.options, p_hash: c.hash,
       // #1445：新欄位一律帶（舊格式就是 null）；要先上 migration 20261114100000 才有這個九個參數的版本
       p_options_full: c.options_full, p_risk: c.risk, p_full_len: c.full_len,
+      // 有帶才傳：沒帶夥伴編號的要求，送給資料庫的參數和以前一樣
+      ...(c.partner_id ? { p_partner_id: c.partner_id } : {}),
+      ...(c.launch_id ? { p_launch_id: c.launch_id } : {}),
+      ...(c.ask_kind ? { p_ask_kind: c.ask_kind } : {}),
     });
     if (isReply(r)) return r;
     const topics = Array.isArray(r.data.bell_topics) ? r.data.bell_topics.filter((t: unknown) => typeof t === "string") : [];
     await Promise.all(topics.map((t: string) => deps.ring(t)));
-    if (typeof r.data.id === "string") deps.onCreated?.(r.data.id);   // 重複的畫面會回 busy（上面已回傳），能走到這裡＝新增了一筆
+    if (typeof r.data.id === "string" && r.data.gated !== true) deps.onCreated?.(r.data.id);
     return { status: 200, body: { id: r.data.id, expires_at: r.data.expires_at } };
   }
   if (action === "perm_req_take") {

@@ -2,7 +2,8 @@
   "_說明": "別台看畫面：電腦端（Rust）從後台回傳讀的欄位。Edge 的回傳必須涵蓋這些鍵（term_view_ctl_test.ts），Rust 讀的鍵也不能超出這份（view_stream.rs 的契約測試）。改任一邊都要同步改這裡。",
   "term_view_start": [
     "topic",
-    "to_pub"
+    "to_pub",
+    "to_signed"
   ],
   "term_view_report": [
     "status",
@@ -19,8 +20,10 @@
     "from_node",
     "from_name",
     "from_pub",
+    "from_signed",
     "from_platform",
     "window_name",
+    "partner_id",
     "topic",
     "expires_s",
     "d_eph_pub",

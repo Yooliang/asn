@@ -8,9 +8,12 @@ type Json = any;
 
 import { recordAcct, recordBlocked } from "./auth_observe.ts";
 import type { SigState } from "./owner_sign.ts";
+import { contextPct as pctOrNull } from "./roster.ts";
+import { rpcCall } from "./rpc_call.ts";
+import { reasonCounts } from "./read_sync.ts";
+import { NODE_ID_RE, UUID_RE } from "./id_format.ts";
 
-export const NODE_ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export { NODE_ID_RE };
 // 跟 ASN 的 normalize_email、資料庫的 asn_relay_acct_email_ok 同一條規則（小寫、一個 @、不含空白／控制字元／檔名禁用字元）
 export const EMAIL_RE = /^[^@\s\p{Cc}/:*?"<>|\\]+@[^@\s\p{Cc}/:*?"<>|\\]+$/u;
 export const MAX_ACCOUNTS = 20;
@@ -34,10 +37,12 @@ const ERROR_TEXT: Record<string, string> = {
   unknown_account: "對方電腦的帳號庫裡沒有這個 email（請對方開著 ASN 讓清單更新）",
   busy: "對方電腦還有一個切換指令在處理中，請稍後再試",
   rate_limited: "這台電腦這個小時切換太多次了，稍後再試",
+  taken: "對方電腦已經收到這個指令，請在那台按同意或不同意",
+  done: "這個指令已經結束，不能取消",
   internal: "伺服器發生錯誤",
 };
 export const acctErrorText = (code: string) => ERROR_TEXT[code] ?? "操作失敗";
-const STATUS: Record<string, number> = { forbidden: 403, not_found: 404, asn_offline: 409, unknown_account: 409, busy: 409, rate_limited: 429, internal: 500 };
+const STATUS: Record<string, number> = { forbidden: 403, not_found: 404, asn_offline: 409, unknown_account: 409, busy: 409, taken: 409, done: 409, rate_limited: 429, internal: 500 };
 export const fail = (code: string): Reply => ({ status: STATUS[code] ?? 400, body: { error: code, detail: acctErrorText(code) } });
 
 // email 整理：去頭尾空白、轉小寫；不合格回 null
@@ -51,7 +56,10 @@ export function cleanEmail(v: unknown): string | null {
 export type QuotaWindow = { name: string; left_pct: number; resets_at: string | null; read_at: string };
 export type SubState = "active" | "lapsed" | "unknown";
 const SUB_STATES = new Set<string>(["active", "lapsed", "unknown"]);
-export type ReportedAccount = { vendor: "claude" | "codex" | "grok" | "gemini" | "minimax"; email: string; plan: string; current: boolean; extra?: true; login_failed?: true; login_incomplete?: true; sub_state?: SubState; usable_at?: string; five_hour_pct?: number; weekly_pct?: number; reset_at?: string; five_reset_at?: string; week_reset_at?: string; at?: string; windows?: QuotaWindow[] };
+// 額度讀不到的原因（#3196）：只有「這台目前登入的那個 Claude 帳號」那一列、額度讀不到時才帶，只收這四個值
+export type QuotaFail = "timeout" | "rate_limited" | "login_expired" | "unavailable";
+const QUOTA_FAILS = new Set<string>(["timeout", "rate_limited", "login_expired", "unavailable"]);
+export type ReportedAccount = { vendor: "claude" | "codex" | "grok" | "gemini" | "minimax" | "muse"; email: string; plan: string; current: boolean; extra?: true; login_failed?: true; login_incomplete?: true; sub_state?: SubState; usable_at?: string; quota_fail?: QuotaFail; quota_ok_at?: string; five_hour_pct?: number; weekly_pct?: number; reset_at?: string; five_reset_at?: string; week_reset_at?: string; at?: string; windows?: QuotaWindow[] };
 
 // 剩餘額度（#228，全部選填）：five_hour_pct／weekly_pct 是 0～100 的剩餘百分比，reset_at 是重置時間，at 是那台電腦記下數字的時間。
 // five_reset_at／week_reset_at（#374，選填）：兩條各自的重置時間（reset_at 是舊的、兩條共用一個，照收）。
@@ -64,7 +72,6 @@ function isoOrNull(v: unknown, maxFutureMs: number | null): string | null {
   if (maxFutureMs != null && t > Date.now() + maxFutureMs) return null;
   return new Date(t).toISOString();
 }
-const pctOrNull = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100 ? Math.round(v) : null);
 export function parseQuota(a: Json): Pick<ReportedAccount, "five_hour_pct" | "weekly_pct" | "reset_at" | "five_reset_at" | "week_reset_at" | "at"> {
   const five = pctOrNull(a.five_hour_pct), week = pctOrNull(a.weekly_pct);
   const at = isoOrNull(a.at, FUTURE_SLACK_MS);
@@ -94,6 +101,7 @@ const VENDOR_WINDOWS: Record<string, Set<string>> = {
   gemini: new Set(["five_hour", "weekly"]),
   minimax: new Set(["five_hour", "weekly"]),
   grok: new Set(["weekly"]),
+  muse: new Set(["weekly"]),
 };
 export function parseWindows(v: unknown, now = Date.now()): QuotaWindow[] {
   if (!Array.isArray(v)) return [];
@@ -118,7 +126,7 @@ export function parseWindows(v: unknown, now = Date.now()): QuotaWindow[] {
   return out;
 }
 // 回報的清單：每筆只留 vendor／email／plan／current（claude 另可帶額度四欄；各廠牌另可帶 windows）；不合格的那一筆只丟那一筆（#2510，見下）
-export const REPORT_VENDORS = new Set(["claude", "codex", "grok", "gemini", "minimax"]);
+export const REPORT_VENDORS = new Set(["claude", "codex", "grok", "gemini", "minimax", "muse"]);
 // 舊的 asn_relay_acct_report／relay.asn_accounts 不收 gemini、minimax（有一筆就整份退回），呼叫前要先拿掉（#1515）
 export const LEGACY_VENDORS = new Set(["claude", "codex", "grok"]);
 // 上次確認可用（#1512 C2）：只收 claude、UTC 到秒的 ISO 字串、在合理範圍內（2020 年以後、不超過現在 10 分鐘）；
@@ -166,8 +174,12 @@ function parseAccount(a: Json): ReportedAccount | string {
   const cleaned = allowed ? parsed.filter((w) => allowed.has(w.name)) : parsed;
   const windows = cleaned.length ? { windows: cleaned } : {};
   const usable = a.vendor === "claude" ? parseUsableAt(a.usable_at) : null;
+  // 額度讀不到的原因（#3196）：只收 claude；值不在四個白名單內就把這組欄位丟掉（不退回整列）；quota_ok_at 只在有 quota_fail 時才收，格式與範圍同 usable_at。
+  // 「只在有問題時才帶，沒帶就是恢復」：資料庫每次整列覆寫，所以這裡不沿用上次的值
+  const quotaFail = a.vendor === "claude" && typeof a.quota_fail === "string" && QUOTA_FAILS.has(a.quota_fail) ? (a.quota_fail as QuotaFail) : null;
+  const quotaOkAt = quotaFail ? parseUsableAt(a.quota_ok_at) : null;
   // 額外帳號（只有 Claude）：不在這台的帳號庫，不能切換，所以不進舊表，只進帳號列表
-  return { vendor: a.vendor, email, plan, current: a.current === true, ...(a.extra === true && a.vendor === "claude" ? { extra: true as const } : {}), ...(a.login_failed === true ? { login_failed: true as const } : {}), ...(a.login_incomplete === true ? { login_incomplete: true as const } : {}), ...(a.sub_state != null ? { sub_state: a.sub_state as SubState } : {}), ...(usable ? { usable_at: usable } : {}), ...(a.vendor === "claude" ? parseQuota(a) : {}), ...windows };
+  return { vendor: a.vendor, email, plan, current: a.current === true, ...(a.extra === true && a.vendor === "claude" ? { extra: true as const } : {}), ...(a.login_failed === true ? { login_failed: true as const } : {}), ...(a.login_incomplete === true ? { login_incomplete: true as const } : {}), ...(a.sub_state != null ? { sub_state: a.sub_state as SubState } : {}), ...(usable ? { usable_at: usable } : {}), ...(quotaFail ? { quota_fail: quotaFail, ...(quotaOkAt ? { quota_ok_at: quotaOkAt } : {}) } : {}), ...(a.vendor === "claude" ? parseQuota(a) : {}), ...windows };
 }
 export function parseReportEntries(b: Json): ParsedReport | null {
   if (!b || typeof b !== "object" || !Array.isArray(b.accounts) || b.accounts.length > MAX_ACCOUNTS) return null;
@@ -196,22 +208,14 @@ export function parseSwitch(b: Json): SwitchRequest | { error: string } {
   return { node: b.node, vendor: b.vendor, email }; // 多餘欄位（command、token…）一律丟掉
 }
 
-async function call(deps: AcctDeps, fn: string, args: Record<string, unknown>): Promise<{ data: Json } | Reply> {
-  const { data, error } = await deps.rpc(fn, args);
-  if (error) {
-    console.error(fn, error);
-    return fail("internal");
-  }
-  if (data && typeof data === "object" && !Array.isArray(data) && typeof data.error === "string") return fail(data.error);
-  return { data };
-}
+const call = rpcCall(fail);
 const isReply = (x: { data: Json } | Reply): x is Reply => "status" in x;
 
 // 帳號列表（#374）：舊回報寫完後再寫一份到 relay.asn_user_accounts。失敗只記 log（不含 email），不影響 acct_report 的回覆。
 // 回傳資料庫又丟掉的帳號（#2510；新資料庫才有，舊的沒有這兩個鍵＝空陣列）。
-async function rosterReport(deps: AcctDeps, node: string, accounts: ReportedAccount[]): Promise<DroppedAccount[]> {
+async function rosterReport(deps: AcctDeps, node: string, accounts: ReportedAccount[], complete: boolean): Promise<DroppedAccount[]> {
   try {
-    const { data, error } = await deps.rpc("asn_relay_acct_roster_report", { p_node: node, p_accounts: accounts });
+    const { data, error } = await deps.rpc("asn_relay_acct_roster_report", { p_node: node, p_accounts: accounts, p_complete: complete });
     if (error) {
       console.warn("asn_relay_acct_roster_report failed", node, error);
       return [];
@@ -232,7 +236,6 @@ async function rosterReport(deps: AcctDeps, node: string, accounts: ReportedAcco
 }
 // 回應多帶的兩個鍵（有丟才帶；沒丟的成功回應與改之前逐字相同，舊版電腦端只讀 ok／count）
 const droppedBody = (d: DroppedAccount[]): Record<string, string[]> => (d.length ? { dropped: d.map((x) => x.id), dropped_reasons: d.map((x) => x.reason) } : {});
-const reasonCounts = (d: DroppedAccount[]): Record<string, number> => d.reduce((m: Record<string, number>, x) => ({ ...m, [x.reason]: (m[x.reason] ?? 0) + 1 }), {});
 // 解析資料庫回的 dropped／dropped_reasons（資料庫回應，不是外來輸入：不是陣列就當沒有）
 function dbDropped(d: Json): DroppedAccount[] {
   const ids: unknown = d?.dropped, reasons: unknown = d?.dropped_reasons;
@@ -274,7 +277,7 @@ export async function handleAcctAction(deps: AcctDeps, me: { id: string }, actio
     // 全部都不合規（名單非空、收下的是空的）：不呼叫資料庫（不然會把這台已存的清單寫成空的），回成功並列出被丟的
     const sent = Array.isArray(params.accounts) ? params.accounts.length : 0;
     if (sent > 0 && accounts.length === 0) {
-      console.warn("acct_report_dropped", me.id, { dropped_total: parsed.dropped_total, reasons: reasonCounts(parsed.dropped), all_dropped: true });
+      console.warn("acct_report_dropped", me.id, { dropped_total: parsed.dropped_total, reasons: reasonCounts(parsed.dropped.map((x) => x.reason)), all_dropped: true });
       return { status: 200, body: { ok: true, count: 0, ...droppedBody(parsed.dropped) } };
     }
     // 舊的 asn_relay_acct_report 照舊（不帶 windows、拿掉 gemini，交給它的內容跟以前一模一樣）；gemini 只寫帳號列表
@@ -284,11 +287,11 @@ export async function handleAcctAction(deps: AcctDeps, me: { id: string }, actio
     const skipLegacy = sentLegacy && legacy.length === 0;
     const r = skipLegacy ? { data: {} as Json } : await call(deps, "asn_relay_acct_report", { p_node: me.id, p_accounts: legacy });
     if (isReply(r)) return r;
-    const rosterDropped = await rosterReport(deps, me.id, accounts);
+    const rosterDropped = await rosterReport(deps, me.id, accounts, parsed.dropped_total === 0);
     const dropped = [...parsed.dropped, ...dbDropped(r.data), ...rosterDropped].slice(0, DROPPED_MAX);
     // 有丟的那一輪留一行 log：只記節點、筆數、原因代碼，絕不記 email 原文
     if (parsed.dropped_total + dbDropped(r.data).length + rosterDropped.length > 0) {
-      console.warn("acct_report_dropped", me.id, { dropped_total: parsed.dropped_total + dbDropped(r.data).length + rosterDropped.length, reasons: reasonCounts(dropped) });
+      console.warn("acct_report_dropped", me.id, { dropped_total: parsed.dropped_total + dbDropped(r.data).length + rosterDropped.length, reasons: reasonCounts(dropped.map((x) => x.reason)) });
     }
     // 訂閱失效通知（#1646 拆項 G／H）：信已由資料庫寄出，這裡敲門鈴、再推手機。舊資料庫函式沒有這兩欄＝什麼都不做；任何失敗只記 log，不影響回報結果
     try {
@@ -356,6 +359,12 @@ export async function handleAcctAction(deps: AcctDeps, me: { id: string }, actio
     const r = await call(deps, "asn_relay_acct_switch_status", { p_actor: me.id, p_ids: list });
     return isReply(r) ? r : { status: 200, body: r.data };
   }
+  if (action === "acct_switch_cancel") {
+    const id = params?.id;
+    if (typeof id !== "string" || !UUID_RE.test(id)) return fail("bad_request");
+    const r = await call(deps, "asn_relay_acct_switch_cancel", { p_actor: me.id, p_id: id });
+    return isReply(r) ? r : { status: 200, body: { ok: true } };
+  }
   return { status: 404, body: { error: "not_found" } };
 }
-export const ACCT_ACTIONS = new Set(["acct_report", "acct_list", "acct_switch", "acct_switch_pending", "acct_switch_result", "acct_switch_status", "acct_roster", "acct_login_alert"]);
+export const ACCT_ACTIONS = new Set(["acct_report", "acct_list", "acct_switch", "acct_switch_pending", "acct_switch_result", "acct_switch_status", "acct_switch_cancel", "acct_roster", "acct_login_alert"]);

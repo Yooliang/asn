@@ -7,7 +7,7 @@
 // - 兩個 secret 都沒設（IRORI_FIREBASE_DB_URL、IRORI_FIREBASE_SA）→ 整個功能關閉，行為跟沒有這支檔案一樣。
 // - 前端零金鑰：讀取靠 RTDB Rules 公開讀「不可猜的路徑」，寫入只有這裡（服務帳戶身分，不受 Rules 限制）。
 //
-// irori-api 與 irori-relay 共用。純函式與可注入的 deps 讓測試不必打網路。
+// relay 使用。純函式與可注入的 deps 讓測試不必打網路。
 
 export const SCOPE = "https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email";
 export const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -71,27 +71,36 @@ export const enabled = (deps: Pick<Deps, "config"> = realDeps): boolean => deps.
 // ── 簽 JWT（RS256），換 access token ──
 
 const enc = new TextEncoder();
-const b64uBytes = (b: Uint8Array) => {
+export const b64uBytes = (b: Uint8Array) => {
   let s = "";
   for (const x of b) s += String.fromCharCode(x);
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 };
-const b64uText = (s: string) => b64uBytes(enc.encode(s));
+export const b64uText = (s: string) => b64uBytes(enc.encode(s));
 const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 // PEM（服務帳戶 JSON 的 private_key，換行可能是真的換行，或被多跳脫成字面的 \n）→ DER
-function pemToDer(pem: string): Uint8Array<ArrayBuffer> {
+export function pemToDer(pem: string): Uint8Array<ArrayBuffer> {
   const body = pem.replace(/\\n/g, "\n").replace(/-----(BEGIN|END)[^-]*-----/g, "").replace(/\s+/g, "");
   return Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
+}
+
+/** 服務帳戶私鑰 → RS256 簽章用的金鑰。快取由呼叫端自己決定 */
+export const importRs256Key = (pem: string): Promise<CryptoKey> =>
+  crypto.subtle.importKey("pkcs8", pemToDer(pem), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+
+/** 用匯入好的金鑰簽一張 RS256 的 JWT（推播也用這支） */
+export async function signRs256(claims: Record<string, unknown>, key: CryptoKey): Promise<string> {
+  const head = b64uText(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const body = b64uText(JSON.stringify(claims));
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, enc.encode(`${head}.${body}`));
+  return `${head}.${body}.${b64uBytes(new Uint8Array(sig))}`;
 }
 
 let keyMemo: { pem: string; key: Promise<CryptoKey> } | null = null;
 function signingKey(pem: string): Promise<CryptoKey> {
   if (keyMemo?.pem !== pem) {
-    keyMemo = {
-      pem,
-      key: crypto.subtle.importKey("pkcs8", pemToDer(pem), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]),
-    };
+    keyMemo = { pem, key: importRs256Key(pem) };
     keyMemo.key.catch(() => { keyMemo = null; }); // 匯入失敗不留著（下次重試會再報同樣的錯）
   }
   return keyMemo.key;
@@ -102,10 +111,7 @@ export const jwtClaims = (sa: ServiceAccount, nowS: number) => ({
 });
 
 export async function signJwt(sa: ServiceAccount, nowS: number): Promise<string> {
-  const head = b64uText(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-  const body = b64uText(JSON.stringify(jwtClaims(sa, nowS)));
-  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", await signingKey(sa.private_key), enc.encode(`${head}.${body}`));
-  return `${head}.${body}.${b64uBytes(new Uint8Array(sig))}`;
+  return await signRs256(jwtClaims(sa, nowS), await signingKey(sa.private_key));
 }
 
 // 記錄用：access token 會出現在請求網址，Deno 的連線錯誤訊息又會帶出網址，所以一律遮掉再記
@@ -255,15 +261,15 @@ export async function contentPath(owner: string, keyId: number, cfg: Config): Pr
   return "c/" + hex(await crypto.subtle.sign("HMAC", key, enc.encode(`irori-signal-c:${owner}:${keyId}`))).slice(0, 32);
 }
 
-// 仲介來信門鈴的節點 b/<32 碼>：sha256("irori-bell:" + 門鈴頻道名) 前 32 碼。頻道名本身是 irori-relay 發的隨機字串（不可猜）。
-// irori-relay 的 ring 與 irori-api 的 /updates 都用這支算，兩邊一定一致
+// 仲介來信門鈴的節點 b/<32 碼>：sha256("irori-bell:" + 門鈴頻道名) 前 32 碼。頻道名本身是仲介發的隨機字串（不可猜）。
+// relay 的 ring 與讀這個節點的前端都照這支的算法，兩邊要一致
 export async function bellPath(topic: string): Promise<string> {
   return "b/" + (await sha256Hex("irori-bell:" + topic)).slice(0, 32);
 }
 
 export const urlOf = (cfg: Config, path: string) => `${cfg.dbUrl}/${path}.json`;
 
-// irori-relay 每次敲門鈴時一併呼叫：寫 b/<hash> ＝ { at }（不帶任何內容）
+// relay 每次敲門鈴時一併呼叫：寫 b/<hash> ＝ { at }（不帶任何內容）
 export async function putBell(topic: string, deps: Deps = realDeps): Promise<boolean> {
   if (!deps.config()) return false;
   return await put(await bellPath(topic), { at: deps.now() }, deps);

@@ -1,5 +1,7 @@
 # 加入流程設計：ASN 內建收發室橋、登入認領、雲端代理技能文件、去 Irori 化
 
+> 2026-11-30：Node 版機器橋、舊雲端腳本與 Windows 下載包（`relay/machine/`、`relay/cloud-agent/`、`irori-windows.zip` 的打包程式）已從程式庫刪除（#2614）；本文提到它們的地方是設計當時的記錄。
+
 狀態：設計草案，待維護者裁決（第 9 節列出所有待決事項與推薦）。本文件只談設計，不含程式、部署與資料庫變更。
 前提：新後台（Supabase 專案 `asn`）尚未切換（見 [../MIGRATION.md](../MIGRATION.md)），本文件一律以新後台為準；登入設定見 [../AUTH.md](../AUTH.md)。
 與進行中的兩項工作（傳照片、同節點寄信解禁）相容：本文件不改信件格式與寄信欄位，只動「誰、如何取得節點與金鑰」以及「橋由誰啟動」；相容細節見第 8 節。
@@ -239,7 +241,7 @@ AUTH.md 已建議：人類動作不要塞進現有 `relay` 函式的金鑰驗證
 - **相關檔**：同目錄再放 `version.json`（`{"version":N,"sha256":"…"}`），代理可每週輕量檢查有沒有新版。
 - **怎麼發給代理**：設定頁產生的那段話（第 4.2 節）；另可在指引頁放同一段「通用邀請文字」（不含節點代號，供沒有 ASN 的人看）。
 - **怎麼更新**：改 repo 內的文件 → 合併 → 官網部署即生效。文件開頭要求代理「每週重新讀一次網址，版本變了就依新版調整腳本」，並在調整前先把舊腳本備份。破壞性變更（端點改了）另在設定頁「已加入的雲端代理」列顯示「技能文件有新版，請讓代理重新閱讀」（後端 `whoami` 回應帶 `skill_version`，代理呼叫時順帶得知）。
-- **檔案來源**：以 `site/public/skill/asn-cloud-agent.md` 為唯一正本；`web/relay/SKILL.md` 的雲端相關內容併入或指向它（見 4.7）。
+- **檔案來源**：以 `site/public/skill/asn-cloud-agent.md` 為唯一正本；`docs/skill/SKILL.md` 的雲端相關內容併入或指向它（見 4.7）。
 
 ### 4.5 節點認領流程（後端）
 
@@ -262,6 +264,18 @@ AUTH.md 已建議：人類動作不要塞進現有 `relay` 函式的金鑰驗證
 - **人要設的只有一個變數**：`ASN_RELAY_KEY`（秘密）。節點代號、後端網址、名字寫在貼給代理的說明裡（公開資訊），由代理寫進 `relay.env`。
 - **手機版**（#756）：設定分頁有「雲端代理」，流程與後台指令和電腦版相同（用登入憑證）；複製金鑰後 60 秒（頁面在前景時）、按「完成」、離開那一頁會把剪貼簿清成空白（不讀剪貼簿，因為 WebView 讀會跳權限詢問；Android 實機的行為還沒驗）。電腦版沒有自動清剪貼簿。
 - **尚未做**：電腦版複製金鑰後自動清剪貼簿、重發金鑰（目前做法＝撤銷後重新邀請）、技能文件新版提示（`whoami` 的 `skill_version`）。
+
+### 4.5.2 反向認領：代理自己申請、人輸入設備碼（#3521，2026-12-12）
+
+舊做法要人先在設定頁建節點、再把金鑰設成平台秘密環境變數。新做法反過來，沿用電腦登入用的設備碼流程，不另做一套：
+
+1. 代理跑技能文件的 `claim.mjs` → `relay?action=device_code_start {kind:'cloud', name}`，拿到 8 碼設備碼（`XXXX-XXXX`，10 分鐘內有效、只能用一次；主機登入的設備碼維持 15 分鐘）與官網核准網址，把設備碼交給叫它加入的人。
+2. 人在 ASN「帳號」頁，在這個雲端環境登入的那個帳號卡片上，「雲端」欄按「配對」，在 8 格輸入框貼上或逐格打字。電腦是對話框、手機是下方抽屜。入口只有這一個，設備頁沒有另外的加入鈕。
+3. 輸滿就先 `device_code_peek`（登入憑證）確認是雲端代理申請的（主機的設備碼直接拒絕，請人改用代理給的），只查不加入；接著顯示確認畫面（代理名稱、標明是對方自己填的，配對到哪個帳號，幾分鐘前提出），本人按「加入」才 `device_code_approve` 並帶 `account: {vendor, email}`（那張帳號卡）。按「加入」時先再 peek 一次，過期、被用掉或不是剛才那一筆就不送出；取消或關掉不消耗設備碼（查碼是唯讀）。設備名預設是「廠牌 雲端-四碼」（例如「Claude 雲端-7K2Q」，四碼亂數用設備碼同一組字母），同一個人有好幾個 Claude 帳號時設備頁才不會好幾台同名；之後可以在設備頁改名。peek 與 approve 共用每 15 分鐘 5 次的嘗試上限。
+4. 代理輪詢 `device_code_poll`，核准後第一次輪詢由後台產生金鑰，只回給代理一次；代理存進 `relay.key`（權限 600），不經過人、不經過聊天、不經過 ASN 電腦。回應帶 `owner_name`，代理據此確認是加進對的人。
+5. 節點：`kind='cloud'`、`machine='雲端代理'`、`created_via='cloud-invite'`，雲端代理上限 10 個照舊；事件 `cloud_node_claimed`。migration `20261214020000_cloud_claim.sql`（附回復檔）。
+6. 帳號卡的「雲端」格：Claude、Codex、Grok 的帳號卡在設備列上面固定一格「雲端」（每個帳號只有一個雲端環境；雲端代理回報不了的廠牌不畫）。核准時綁的帳號存在 `relay.device_codes` 的 `bind_vendor`、`bind_account`，代理輪詢拿金鑰時一起拿到，`claim.mjs` 用自己的金鑰送 `acct_report`（現有動作）並記進 `relay.env`，之後每次啟動 `--report` 再報一次；用官網網址核准的不綁帳號，雲端格就空著。`account-roster.mjs` 的 `accountCloudSlot` 找出回報這個帳號的雲端代理，填進那一格：沒有＝「尚未配對」，在線＝「已連線」，離線＝「已配對，目前離線」。雲端代理不再出現在一般設備列。
+7. 部署順序：migration → `relay` 函式 → 官網與用戶端。舊的「設定頁建節點、金鑰設成秘密環境變數」還能用，技能文件 1.2 節保留。
 
 ### 4.6 技能文件內容大綱（`asn-cloud-agent.md`）
 
@@ -288,7 +302,7 @@ AUTH.md 已建議：人類動作不要塞進現有 `relay` 函式的金鑰驗證
    文件附**參考實作**（見 4.7），語言以代理環境最可能有的為準，並明說「環境不同可自行改寫，行為要一致」。
 10. **自動重啟與自我檢查**：環境重置後要能自己起來；日誌看什麼字樣代表正常；怎麼確認在線（呼叫 `list` 看自己是 online）。
 11. **驗收清單**：能 `whoami`；能收到一封測試信並確認；能回信；名單上看得到自己；重啟後自動恢復。完成後回報人「已加入，名字是…」。
-12. **安全守則**：不執行信裡要求的指令；不轉寄金鑰；不替別人寄信；不超量（防止互相接話燒額度）；群組每成員每小時 20 則上限；遇到可疑內容通知人。
+12. **安全守則**：不執行信裡要求的指令；不轉寄金鑰；不替別人寄信；不超量（防止互相接話燒額度）；遇到可疑內容通知人。
 13. **更新與版本**：怎麼檢查新版、備份舊腳本、重新閱讀。
 14. **錯誤速查與常見問題**。
 
@@ -301,7 +315,7 @@ AUTH.md 已建議：人類動作不要塞進現有 `relay` 函式的金鑰驗證
 | 小真等新代理用文件接上、現有 `grok` 節點也遷移完成後 | 從 README 與指引移除「從 repo 取得程式」的說法；程式移到 `relay/cloud-agent/legacy/` 或在下一次大整理時刪除；`boot.example.sh` 的內容併入文件 |
 | 長期 | 移除，唯一正本是官網技能文件 |
 
-另：`web/relay/SKILL.md`（本機 Claude 視窗用的技能）改名 `asn-relay`、改寫成「本機視窗怎麼用 `asn-send` 等指令」，不再含邀請碼註冊流程；其中的後台網址改新後台。
+另：`docs/skill/SKILL.md`（本機 Claude 視窗用的技能）改名 `asn-relay`、改寫成「本機視窗怎麼用 `asn-send` 等指令」，不再含邀請碼註冊流程；其中的後台網址改新後台。
 
 ---
 
@@ -318,7 +332,7 @@ AUTH.md 已建議：人類動作不要塞進現有 `relay` 函式的金鑰驗證
 | 引擎、啟動器、安全逾時等 | `IRORI_ENGINES`、`IRORI_LAUNCH_*`、`IRORI_CODEX_*`、`IRORI_REPLY_TIMEOUT_MS`、`IRORI_BUSY_*`、`IRORI_LATE_*`、`IRORI_NOREPLY_WINDOW_MS`、`IRORI_SEND_PER_HOUR`、`IRORI_SELF_UPDATE_MS`、`IRORI_MAILBOX_*` … | 一律 `ASN_` 加原名 |
 | 後端函式秘密 | `IRORI_FIREBASE_DB_URL`、`IRORI_FIREBASE_SA`、`IRORI_SIGNAL_*` | `ASN_FIREBASE_*`、`ASN_SIGNAL_*`（新專案目前未設，直接用新名，不需相容） |
 | 邀請碼傳遞 | `IRORI_INVITE` | `ASN_INVITE` |
-| 使用者資料夾 | `~/.irori-relay`（Windows `%USERPROFILE%\.irori-relay`） | `~/.asn`；底下檔名（`<代號>.key`、`node`、`anon.key`、`machine-<代號>/`、`agents.json`、`launcher.json`、`send-rate.json`）不變 |
+| 使用者資料夾 | `~/.irori-relay`（Windows `%USERPROFILE%\.irori-relay`） | `~/.asn`；底下檔名（`<代號>.key`、`node`、`anon.key`、`machine-<代號>/`、`agents.json`、`launcher.json`）不變 |
 | 工作排程 | `IroriRelayMachine-<代號>` | 內建橋後不再有；仍需獨立安裝的環境（Linux 之外的獨立橋）用 `AsnBridge-<代號>` |
 | systemd 單元 | `irori-relay-aegis.service` | 移出 ASN repo（第 7.5 節） |
 | 程式識別 | `tw.irori.asn`（Tauri 識別、資料夾 `%APPDATA%\tw.irori.asn`）、套件名 `irori-asn` | 識別 `tw.yooliang.asn`、套件名 `asn`（識別名稱見第 9 節待決事項 D8） |
@@ -361,7 +375,7 @@ AUTH.md 已建議：人類動作不要塞進現有 `relay` 函式的金鑰驗證
 
 - 內容：字串陣列，只放**這個程序啟動後讀設定時，新名沒有值（沒設或只有空白）、退回舊名而且舊名有值**的環境變數**舊名**，例如 `["IRORI_RELAY_ID","IRORI_AEGIS_URL"]`。只送名字，絕不送值或路徑；排序去重；沒用到送 `[]`。
 - 新版一律帶這個欄位；**看不到這個欄位＝舊版用戶端**（0.1.104 以前）。後台只收 `^IRORI_[A-Z0-9_]{1,64}$` 而且在舊名白名單內的名字，最多 64 個。
-- 三邊都送，判定規則相同（共用向量 `relay/shared/test-vectors/legacy-env.json`）：
+- 三邊都送，判定規則相同（共用向量 `shared/test-vectors/legacy-env.json`）：
   - 電腦版與 Linux 無頭版：`envc.rs` 的 `get`／`get_os`／`get_pair` 與引擎環境快照的 `env_get` 退回舊名時記下；`mirror`／`mirror_vec`（交給子程序時新舊名都帶）不算。名單送出點在 `bridge/core.rs` 與 `inbox_mode.rs`（`roster::with_legacy_env`）。
   - Linux 機器橋與 Aegis 橋：`relay/machine/env-compat.mjs` 的 `envGet` 退回舊名時記下（`withBothNames` 不算），`bridge.mjs`、`bridge-aegis.mjs` 送名單時帶 `usedLegacyEnv()`。
   - 雲端代理：入口 `applyEnvCompat` 回傳的 `legacyNames`，由 `recv.mjs` 帶進名單。
@@ -375,22 +389,22 @@ AUTH.md 已建議：人類動作不要塞進現有 `relay` 函式的金鑰驗證
 |---|---|---|
 | `relay/machine/` | 約 21 個檔：身分、橋、收寄信、群組、引擎、啟動器、自更新、各工具；測試約 19 個檔 | 大 |
 | `relay/machine/installer/` | 安裝與解除安裝腳本、共用函式、使用說明（第 9.1 節期 6 會取代它們） | 中 |
-| `relay/asn/src-tauri/` | `identity.rs` 路徑與環境變數、`lib.rs` 資料夾與開網址白名單、`tauri.conf.json` 識別、`Cargo.toml`／`package.json` 名稱；Rust 測試 | 中 |
-| `relay/asn/` 其他 | `guides.mjs`、`tabs.mjs`、測試、`scripts/shot.mjs`、README | 中 |
+| `app/src-tauri/` | `identity.rs` 路徑與環境變數、`lib.rs` 資料夾與開網址白名單、`tauri.conf.json` 識別、`Cargo.toml`／`package.json` 名稱；Rust 測試 | 中 |
+| `app/` 其他 | `guides.mjs`、`tabs.mjs`、測試、`test/smoke/shots/shot.mjs`、README | 中 |
 | `relay/cloud-agent/` | 6 個程式檔、8 個測試檔、`boot.example.sh` 日誌前綴、README | 中 |
 | `relay/channel/` | 早期做法，已封存到 `archive/relay-channel/`（第 7.4 節、R8） | 小 |
 | `supabase/functions/` | `_shared` 約 11 個檔（函式名、註解）、`relay/index.ts`；`irori-relay/` 舊函式切換後移除 | 中 |
 | `supabase/migrations/` | 新增改名 migration（若 D9 採用）；舊 migration 不改 | 小 |
 | `supabase/sql/`、`irori-relay/` | 舊後台用，切換後整批移除（不改名） | 移除 |
-| `web/relay/`、`site/` | 技能文件改名搬到官網；官網不含 Irori 字樣（grep 無結果） | 小 |
+| `docs/skill/`、`site/` | 技能文件改名搬到官網；官網不含 Irori 字樣（grep 無結果） | 小 |
 | `docs/`、`README.md`、`CLAUDE.md`、`.gitignore` | 現行文件改用新名；`docs/relay/`、`docs/archive/`、`docs/research/` 是歷史文件，保留並在開頭加一行「早期設計，名稱已更新，以現行文件為準」 | 中 |
-| `tests/`、`tools/release/` | 約 5 個測試、打包工具；打包工具隨安裝包改版而改寫 | 中 |
+| `tests/`、`release/` | 約 5 個測試、打包工具；打包工具隨安裝包改版而改寫 | 中 |
 
 ---
 
 ## 6. 後端：要新增的 API 與 migration 清單
 
-全部需要維護者同意後才部署與套用（CLAUDE.md 守則）；本節只列清單。
+全部由負責的 session 自行判斷部署與套用，不需再徵求同意（CLAUDE.md 守則）；本節只列清單。
 
 ### 6.1 新函式 `account`（驗證登入憑證）
 
@@ -438,13 +452,13 @@ AUTH.md 已建議：人類動作不要塞進現有 `relay` 函式的金鑰驗證
 |---|---|
 | `relay/channel/channel.mjs` 第 53、67 行 | 「`trust=owner`：信來自主人，經希緒轉達」 |
 | `relay/machine/rooms.mjs` `ROOM_HINT` | 「只有被點名或主人／希緒發問才需要回」 |
-| `relay/asn/ui/lib/guides.mjs` | 「向希緒或管理者要邀請碼」「irori-windows.zip」「主人與希緒發問」 |
+| `app/ui/lib/settings/guides.mjs` | 「向希緒或管理者要邀請碼」「irori-windows.zip」「主人與希緒發問」 |
 | `relay/machine/register.mjs`、`installer/*` | 「請向希緒或管理者…」「連上希緒」 |
 | `relay/machine/send.mjs`、`agents.example.json` | 範例收件人 `XISU`（希緒的節點代號）、註解提到「希緒轉述」 |
 | `relay/machine/bridge-aegis.mjs` | 「這是希緒自己，不能自己問自己」、`xi-xu` 預設值——這是 Aegis 主機專用的轉接，屬於 Irori 生態 |
 | `supabase/functions/_shared/rooms.ts` | 點名別名「希緒」、擁有者鍵 `~owner`、註解「只有擁有者經 irori-api 能做」 |
 | `supabase/migrations/…_relay_functions.sql` | `~owner` 顯示名寫死個人名字；`role='owner'` 的節點＝希緒 |
-| `relay/asn/ui/lib/tabs.mjs`、`lib.rs` | 底部與「開始」頁廣告含「認識希緒」「開發日誌」，開網址白名單含 `irori.web.app` |
+| `app/ui/lib/roster/tabs.mjs`、`lib.rs` | 底部與「開始」頁廣告含「認識希緒」「開發日誌」，開網址白名單含 `irori.web.app` |
 
 ### 7.2 新的角色模型
 
@@ -516,7 +530,7 @@ Aegis 主機轉接橋服務的是 Irori 的 Aegis，與 ASN 產品無關，且�
 |---|---|---|---|
 | 0 | 切換到新後台（MIGRATION.md）；同一批發佈帶入第 1 期的改名相容層更划算 | 切換驗收清單 | 無 |
 | 1 | 去 Irori 化之一：改名相容層（環境變數、資料夾、排程名、識別、技能名、守門測試）、指引與提示文字改寫（不動信任資料模型）、廣告換內容 | 全部既有測試通過；新舊名都能啟動；守門測試（含還原驗證） | 無（建議與期 0 同批） |
-| 2 | 後端帳號基礎：migration 與 `account` 函式（`me`、`config`、`device_register`、`claim_node`、換金鑰、移除、稽核） | 單元測試；用測試帳號呼叫；冒煙測試 401 | 維護者同意部署與套用 |
+| 2 | 後端帳號基礎：migration 與 `account` 函式（`me`、`config`、`device_register`、`claim_node`、換金鑰、移除、稽核） | 單元測試；用測試帳號呼叫；冒煙測試 401 | 負責的 session 自行判斷部署與套用 |
 | 3 | ASN 登入與自動註冊：本機回呼登入、認證管理員、設備註冊寫金鑰檔、設定頁「我的設備」、仍沿用舊橋（外部安裝的橋照跑）。認領既有節點在此期做 | 全新電腦登入後名單出現；維護者認領 16 個節點；重裝接手 | 2 |
 | 4 | 雲端代理邀請與技能文件：官網技能文件、`cloud_node_create`、設定頁「邀請雲端代理」與清單、過期清理；以小真實際接上驗證；`relay/cloud-agent` 轉為參考實作＋文件測試 | 小真照文件從零接上、重啟後自動恢復；撤銷後金鑰失效 | 2、3（需登入） |
 | 5 | 內建橋：附帶 Node、Rust 子程序管理、系統匣與背景常駐、登入時自動啟動、`asn-send` 等指令、本機技能自動安裝、舊橋偵測與接手 | 乾淨電腦一路到收發；舊橋接手不掉信；關閉視窗後仍運作；重新開機自動起 | 3 |
@@ -571,12 +585,12 @@ Aegis 主機轉接橋服務的是 Irori 的 Aegis，與 ASN 產品無關，且�
 
 | 期 | 內容 | 狀態 |
 |---|---|---|
-| R1 | **環境變數改名相容**：`relay/machine`（`env-compat.mjs` 的 `envGet`）、`relay/asn`（`src-tauri/src/envc.rs`）、`relay/cloud-agent`（既有 `env-compat.mjs`，補對照表守門）、`relay/shared`（`mockBinDir`）一律「新名優先、沒有才讀舊名」；交給子程序的環境新舊名都帶；子程序環境清理同時擋新舊金鑰名（`ASN_RELAY_KEY`／`ASN_RELAY_ANON_KEY`／`IRORI_RELAY_KEY`／`IRORI_RELAY_ANON_KEY`）；給人看的文字去掉「希緒」「經希緒轉達」「管理者」「irori-windows.zip」等 Irori 專屬字眼（指引頁、群組提示、註冊錯誤訊息、安裝程式與說明、技能文件、README）。底部廣告已是 ASN 自己的內容，開網址白名單只有 `asnmessenger.web.app` 與 `policy-tw.web.app`，不用再動 | 已完成 |
-| R2 | 資料夾 `~/.irori-relay` → `~/.asn` 搬家與相容連結（第 5.3 節）；`ASN_HOME`；各處硬寫路徑（`identity.mjs`、`identity.rs`、`cli`、`bridge`、雲端腳本、安裝程式）一併改成經單一函式解析 | 已完成。**合併式遷移**（與 5.3 不同處：`~/.asn` 在使用者電腦上早就存在——內建收發室與 Claude 外掛已在用 `handoff`、`status`、`control`、`updater`、`play`——而金鑰、`node`、`anon.key`、`machine-<代號>/`、`agents.json`、`launcher.json` 還在 `~/.irori-relay`，所以不能整個資料夾改名）。做法：解析函式 `relay/machine/home.mjs`（Node）與 `relay/asn/src-tauri/src/home.rs`（Rust）、PowerShell `Get-AsnDataDir`／`run-bridge.ps1`，順序 `ASN_HOME`（舊名 `IRORI_HOME`）→ `~/.asn` 存在就用（舊的是連結或空資料夾時）→ 只有舊的就用舊的 → 都沒有用 `~/.asn`（由寫入的人建立，解析本身不建任何東西）；兩邊都在、舊的是有內容的真資料夾（還沒遷移）時，**主要位置用舊的、新的當後備**（身分解析的節點代號、金鑰、anon 各自找不到時回頭找後備），避免橋找不到金鑰。遷移只在 ASN 電腦版啟動時做一次（`home::migrate_at_startup`，截圖模式、有設 `ASN_HOME`、安卓都不做；獨立橋與雲端代理只讀不遷移）：舊位置是真資料夾、新位置不存在 → 整個改名（同 5.3）；新位置已存在 → 舊資料夾的項目逐項 rename 進 `~/.asn`，同名項目**不覆寫**，舊的那份搬到 `~/.asn\irori-relay-conflicts\` 並記進標記檔；全部成功後舊資料夾（此時已空）換成指向 `~/.asn` 的相容連結（Windows 目錄接合點，用 `mklink /J` 不開視窗、不需管理者；Linux 符號連結），寫標記檔 `~/.asn\.irori-relay-migrated.json`（只有項目檔名、時間）。遷移前先查舊資料夾根目錄與 `machine-*`／`aegis-*` 底下所有 `*.pid`（含 `bridge.pid`、`mailbox.pid`），記錄的程序還活著（或就是自己）就這次不遷移；只用同磁碟 rename，金鑰檔的 ACL 隨檔案保留，跨磁碟 rename 會失敗＝放棄。任何一步失敗（搬某項、清空舊資料夾、建連結）就依相反順序把已搬的項目倒回、不刪任何東西，舊位置照舊可用；倒回也有項目失敗時資料都還在，解析函式的後備機制找得到。標記檔只在全部成功後寫。其他：子程序環境新增 `ASN_HOME`／`IRORI_HOME` 兩個名字都帶（不是金鑰，清理清單不變，金鑰新舊四個名字仍一律擋）；給人看的路徑一律寫 `%USERPROFILE%\.asn`；守門測試掃原始碼，除解析函式外不得再寫死舊資料夾名；工作者範本與預設 profile 的 `workers` 路徑改 `.asn`。 |
-| R3 | 程式識別 `tw.irori.asn` → `tw.yooliang.asn`（D8）、套件名 `irori-asn` → `asn`；首次啟動把 `%APPDATA%\tw.irori.asn` 的聊天與設定複製過來。**不能直接改**：改了資料夾會換、設定會丟 | 已完成（程式與測試；待真機驗證後隨下一版發佈）。識別改 `tw.yooliang.asn`、npm 套件名改 `asn`（Cargo 與主程式名本來就是 `asn`）。**安裝位置路線：保持舊安裝路徑不變，只換資料資料夾。** Tauri 2 的 NSIS 以 `bundle.publisher`（沒設取識別第二段）組登錄機碼 `Software<廠商>ASN`（記安裝資料夾），升級時用它傳給舊解除安裝程式；識別一改廠商名就從 irori 變 yooliang，機碼對不上、升級流程拿到空資料夾。所以 `tauri.conf.json` 釘 `bundle.publisher = "irori"`：解除安裝機碼（只看產品名）、安裝資料夾 `%LOCALAPPDATA%ASN`、`HKCU...Run` 的 `ASN` 值、捷徑、Claude 外掛路徑（安裝資料夾下的 `claude-mod`）全部不變，更新後只剩一份、開機自啟原樣有效。廠商名「irori」之後若要改，等 R9 一併處理。資料夾：`src-tauri/src/datadir.rs`，首次以新識別啟動、新資料夾不存在而舊的存在時，**複製**（不是搬）`%APPDATA%	w.irori.asn` 與 `%LOCALAPPDATA%	w.irori.asn`（略過 `EBWebView`，桌面介面不用 localStorage）到新名，先進 `.migrating` 暫存、核對檔案清單與大小、寫標記檔 `.migrated-from-tw-irori-asn.json` 後才改名；失敗清暫存、這次照用舊資料夾、下次重試；舊資料夾保留到 R9。舊版 ASN 還在跑（心跳新鮮）時不遷移、沿用舊資料夾，兩邊共用同一視窗名與同一份 `~/.asn` 工作資料夾，後來的那個被「視窗名單一執行個體」擋掉，不會搶節點金鑰。 |
-| R4 | 獨立安裝版的排程名 `IroriRelayMachine-*` → `AsnBridge-*`（`bridge/handoff.rs` 要同時認得兩種）、PowerShell 函式 `Get-IroriHome`／`Stop-IroriBridge`／`Start-IroriTask`、`irori-common.ps1` 檔名、安裝包檔名 `irori-windows.zip` 與下載網址（`tools/release`、`docs/DOWNLOADS.md`）；安裝程式整體在期 6 退役，只做最小改名 | 已完成。排程名新建 `AsnBridge-*`；`handoff.rs` 接手時新舊兩個排程名都停用（`task_name`／`legacy_task_name`）；`install-task.ps1`、`uninstall.ps1`、`Stop-AsnBridge` 兩種名都處理，安裝時移除舊名排程。函式改 `Get-AsnHome`／`Stop-AsnBridge`／`Start-AsnTask`，舊名留別名；`irori-common.ps1` 改名 `asn-common.ps1`，舊檔名留只 dot-source 新檔的薄殼；打包同時產出 `asn-windows.zip` 與內容相同的舊檔名 `irori-windows.zip`（官網轉址表要補一條 `/download/asn-windows.zip`，舊條不刪）。 |
-| R5 | 其他字串：使用者代理字串 `irori-relay-installer/1`／`irori-relay-client/1`、Codex 標記 `irori-mail:`（兩種都讀、只寫新的）、日誌前綴 `[irori]`、暫存資料夾 `irori-probe-*`、ACP `clientInfo` 的 `irori-relay`、說明名稱 `irori-send`／`irori-recv`／`irori-room`；技能 `irori-relay` → `asn-relay`／`asn-cloud-agent`（D12） | 已完成。使用者代理字串改 `asn-installer/1`、`asn-client/1`（後台沒有依 UA 判斷的程式）；Codex 標記只寫 `asn-mail:`、讀取新舊兩種（Node `hasMark`、Rust `has_mark`）；暫存資料夾 `asn-probe-*`；ACP／Codex `clientInfo` 改 `asn`；說明名稱改 `asn-send`／`asn-recv`／`asn-room`（指令檔名 `send.mjs` 等本來就沒帶舊名）；公開技能 `web/relay` 改名 `asn-relay`（舊 `irori-relay` 資料夾已安裝者照常可用，`asn-cloud-agent` 本來就在官網 `/skill/`）。日誌前綴 `[irori]` 在程式內已不存在，無需改。 |
-| R6 | 資料庫函式 `irori_relay_*` → `asn_relay_*`（D9，共 69 支）。**零停機、舊版相容**：一個 migration（`20261023040000_asn_relay_rename.sql`，交易內、可重跑）先 `alter function … rename`，再把函式內部與 `relay` 結構描述裡的呼叫、排程指令改成新名，最後在舊名建同簽章（含預設值）的薄包裝（security definer、search_path 空、只呼叫新名）；新舊名都只授權 service_role。`supabase/functions/_shared`、`relay/index.ts` 全改新名，守門 `_shared/rpc_names_test.ts`、`tests/asn_relay_rename_sql.test.mjs`。部署前用 `tools/migrate/list_irori_functions.sql` 在線上比對清單。舊名包裝等舊後台移除後另開 migration 刪除；relay function 名稱（`irori-relay`、`irori-api`）隨舊後台移除 | 程式與測試完成，**已部署**（2026-10-28 唯讀查正式庫：`asn_relay_*` 117 支、舊名薄包裝 `irori_relay_*` 69 支；先 migration、後 Edge Function） |
+| R1 | **環境變數改名相容**：`relay/machine`（`env-compat.mjs` 的 `envGet`）、`app`（`src-tauri/src/util/envc.rs`）、`relay/cloud-agent`（既有 `env-compat.mjs`，補對照表守門）、`shared`（`mockBinDir`）一律「新名優先、沒有才讀舊名」；交給子程序的環境新舊名都帶；子程序環境清理同時擋新舊金鑰名（`ASN_RELAY_KEY`／`ASN_RELAY_ANON_KEY`／`IRORI_RELAY_KEY`／`IRORI_RELAY_ANON_KEY`）；給人看的文字去掉「希緒」「經希緒轉達」「管理者」「irori-windows.zip」等 Irori 專屬字眼（指引頁、群組提示、註冊錯誤訊息、安裝程式與說明、技能文件、README）。底部廣告已是 ASN 自己的內容，開網址白名單只有 `asnmessenger.web.app` 與 `policy-tw.web.app`，不用再動 | 已完成 |
+| R2 | 資料夾 `~/.irori-relay` → `~/.asn` 搬家與相容連結（第 5.3 節）；`ASN_HOME`；各處硬寫路徑（`identity.mjs`、`identity.rs`、`cli`、`bridge`、雲端腳本、安裝程式）一併改成經單一函式解析 | 已完成。**合併式遷移**（與 5.3 不同處：`~/.asn` 在使用者電腦上早就存在——內建收發室與 Claude 外掛已在用 `handoff`、`status`、`control`、`updater`、`play`——而金鑰、`node`、`anon.key`、`machine-<代號>/`、`agents.json`、`launcher.json` 還在 `~/.irori-relay`，所以不能整個資料夾改名）。做法：解析函式 `relay/machine/home.mjs`（Node）與 `app/src-tauri/src/paths/home.rs`（Rust）、PowerShell `Get-AsnDataDir`／`run-bridge.ps1`，順序 `ASN_HOME`（舊名 `IRORI_HOME`）→ `~/.asn` 存在就用（舊的是連結或空資料夾時）→ 只有舊的就用舊的 → 都沒有用 `~/.asn`（由寫入的人建立，解析本身不建任何東西）；兩邊都在、舊的是有內容的真資料夾（還沒遷移）時，**主要位置用舊的、新的當後備**（身分解析的節點代號、金鑰、anon 各自找不到時回頭找後備），避免橋找不到金鑰。遷移只在 ASN 電腦版啟動時做一次（`home::migrate_at_startup`，截圖模式、有設 `ASN_HOME`、安卓都不做；獨立橋與雲端代理只讀不遷移）：舊位置是真資料夾、新位置不存在 → 整個改名（同 5.3）；新位置已存在 → 舊資料夾的項目逐項 rename 進 `~/.asn`，同名項目**不覆寫**，舊的那份搬到 `~/.asn\irori-relay-conflicts\` 並記進標記檔；全部成功後舊資料夾（此時已空）換成指向 `~/.asn` 的相容連結（Windows 目錄接合點，用 `mklink /J` 不開視窗、不需管理者；Linux 符號連結），寫標記檔 `~/.asn\.irori-relay-migrated.json`（只有項目檔名、時間）。遷移前先查舊資料夾根目錄與 `machine-*`／`aegis-*` 底下所有 `*.pid`（含 `bridge.pid`、`mailbox.pid`），記錄的程序還活著（或就是自己）就這次不遷移；只用同磁碟 rename，金鑰檔的 ACL 隨檔案保留，跨磁碟 rename 會失敗＝放棄。任何一步失敗（搬某項、清空舊資料夾、建連結）就依相反順序把已搬的項目倒回、不刪任何東西，舊位置照舊可用；倒回也有項目失敗時資料都還在，解析函式的後備機制找得到。標記檔只在全部成功後寫。其他：子程序環境新增 `ASN_HOME`／`IRORI_HOME` 兩個名字都帶（不是金鑰，清理清單不變，金鑰新舊四個名字仍一律擋）；給人看的路徑一律寫 `%USERPROFILE%\.asn`；守門測試掃原始碼，除解析函式外不得再寫死舊資料夾名；工作者範本與預設 profile 的 `workers` 路徑改 `.asn`。 |
+| R3 | 程式識別 `tw.irori.asn` → `tw.yooliang.asn`（D8）、套件名 `irori-asn` → `asn`；首次啟動把 `%APPDATA%\tw.irori.asn` 的聊天與設定複製過來。**不能直接改**：改了資料夾會換、設定會丟 | 已完成（程式與測試；待真機驗證後隨下一版發佈）。識別改 `tw.yooliang.asn`、npm 套件名改 `asn`（Cargo 與主程式名本來就是 `asn`）。**安裝位置路線：保持舊安裝路徑不變，只換資料資料夾。** Tauri 2 的 NSIS 以 `bundle.publisher`（沒設取識別第二段）組登錄機碼 `Software<廠商>ASN`（記安裝資料夾），升級時用它傳給舊解除安裝程式；識別一改廠商名就從 irori 變 yooliang，機碼對不上、升級流程拿到空資料夾。所以 `tauri.conf.json` 釘 `bundle.publisher = "irori"`：解除安裝機碼（只看產品名）、安裝資料夾 `%LOCALAPPDATA%ASN`、`HKCU...Run` 的 `ASN` 值、捷徑、Claude 外掛路徑（安裝資料夾下的 `claude-mod`）全部不變，更新後只剩一份、開機自啟原樣有效。廠商名「irori」之後若要改，等 R9 一併處理。資料夾：`src-tauri/src/paths/datadir.rs`，首次以新識別啟動、新資料夾不存在而舊的存在時，**複製**（不是搬）`%APPDATA%	w.irori.asn` 與 `%LOCALAPPDATA%	w.irori.asn`（略過 `EBWebView`，桌面介面不用 localStorage）到新名，先進 `.migrating` 暫存、核對檔案清單與大小、寫標記檔 `.migrated-from-tw-irori-asn.json` 後才改名；失敗清暫存、這次照用舊資料夾、下次重試；舊資料夾保留到 R9。舊版 ASN 還在跑（心跳新鮮）時不遷移、沿用舊資料夾，兩邊共用同一視窗名與同一份 `~/.asn` 工作資料夾，後來的那個被「視窗名單一執行個體」擋掉，不會搶節點金鑰。 |
+| R4 | 獨立安裝版的排程名 `IroriRelayMachine-*` → `AsnBridge-*`（`bridge/handoff.rs` 要同時認得兩種）、PowerShell 函式 `Get-IroriHome`／`Stop-IroriBridge`／`Start-IroriTask`、`irori-common.ps1` 檔名、安裝包檔名 `irori-windows.zip` 與下載網址（`release`、`docs/DOWNLOADS.md`）；安裝程式整體在期 6 退役，只做最小改名 | 已完成。排程名新建 `AsnBridge-*`；`handoff.rs` 接手時新舊兩個排程名都停用（`task_name`／`legacy_task_name`）；`install-task.ps1`、`uninstall.ps1`、`Stop-AsnBridge` 兩種名都處理，安裝時移除舊名排程。函式改 `Get-AsnHome`／`Stop-AsnBridge`／`Start-AsnTask`，舊名留別名；`irori-common.ps1` 改名 `asn-common.ps1`，舊檔名留只 dot-source 新檔的薄殼；打包同時產出 `asn-windows.zip` 與內容相同的舊檔名 `irori-windows.zip`（官網轉址表要補一條 `/download/asn-windows.zip`，舊條不刪）。 |
+| R5 | 其他字串：使用者代理字串 `irori-relay-installer/1`／`irori-relay-client/1`、Codex 標記 `irori-mail:`（兩種都讀、只寫新的）、日誌前綴 `[irori]`、暫存資料夾 `irori-probe-*`、ACP `clientInfo` 的 `irori-relay`、說明名稱 `irori-send`／`irori-recv`／`irori-room`；技能 `irori-relay` → `asn-relay`／`asn-cloud-agent`（D12） | 已完成。使用者代理字串改 `asn-installer/1`、`asn-client/1`（後台沒有依 UA 判斷的程式）；Codex 標記只寫 `asn-mail:`、讀取新舊兩種（Node `hasMark`、Rust `has_mark`）；暫存資料夾 `asn-probe-*`；ACP／Codex `clientInfo` 改 `asn`；說明名稱改 `asn-send`／`asn-recv`／`asn-room`（指令檔名 `send.mjs` 等本來就沒帶舊名）；公開技能 `docs/skill` 改名 `asn-relay`（舊 `irori-relay` 資料夾已安裝者照常可用，`asn-cloud-agent` 本來就在官網 `/skill/`）。日誌前綴 `[irori]` 在程式內已不存在，無需改。 |
+| R6 | 資料庫函式 `irori_relay_*` → `asn_relay_*`（D9，共 69 支）。**零停機、舊版相容**：一個 migration（`20261023040000_asn_relay_rename.sql`，交易內、可重跑）先 `alter function … rename`，再把函式內部與 `relay` 結構描述裡的呼叫、排程指令改成新名，最後在舊名建同簽章（含預設值）的薄包裝（security definer、search_path 空、只呼叫新名）；新舊名都只授權 service_role。`supabase/functions/_shared`、`relay/index.ts` 全改新名，守門 `_shared/rpc_names_test.ts`、`supabase/test/asn_relay_rename_sql.test.mjs`。部署前用 `supabase/migrate/list_irori_functions.sql` 在線上比對清單。舊名包裝等舊後台移除後另開 migration 刪除；relay function 名稱（`irori-relay`、`irori-api`）隨舊後台移除 | 程式與測試完成，**已部署**（2026-10-28 唯讀查正式庫：`asn_relay_*` 117 支、舊名薄包裝 `irori_relay_*` 69 支；先 migration、後 Edge Function） |
 | R7 | **信任與角色模型**（D5）：`trust=owner` 真的代表人本人、`rooms.ts` 的點名別名「希緒」與 `~owner` 顯示名寫死、`role='owner'` 的 XISU 角色節點、測試與文件裡的範例收件人 `XISU`。R1 只改了提示文字，沒動資料模型 | 程式與測試完成，**已部署**（2026-10-28 唯讀查正式庫：`asn_relay_inbox`、`asn_relay_inbox_agent`、`asn_relay_room_post` 的定義已不含 `role = 'owner'` 判斷；先 migration `20261023050000_trust_owner_signed_only.sql`、後 Edge Function）。**與設計的差異**：不新增 `human` 節點與 `node_type` 欄位——本人簽章路徑（#108／#118／#158，ASN 與手機用登入憑證簽章，後台再核對「節點與租戶都是這個人的」）早已上線，比「金鑰藏在 Rust 端的 human 節點」少發一把金鑰，效果相同。做法：(1) `asn_relay_inbox`、`asn_relay_inbox_agent` 的 trust 只看 `owner_signed`（原為 `f.role = 'owner' or owner_signed`）；(2) `asn_relay_room_post` 的 trust 拿掉 `relay.room_actor_is_owner(p_node)`，`p_owner`（舊後台人登入路徑）與簽章照舊；(3) `relay.room_member_name` 的 `~owner` 備用名由「擁有者」「主人」改「帳號擁有者」（兩參數版本本來就取 `relay.tenants.owner_name`）；(4) `rooms.ts` 拿掉角色節點的「希緒」別名；(5) 範例收件人 `XISU` 改 `PC1`、人名「希緒」改中性字。**不影響現有使用**：資料不降級（`role='owner'` 的節點維持原值）；`role='owner'` 仍是特權動作（acct_list／acct_switch／acct_switch_status、invite、reissue、update、attach_sweep、launch／launchers 的舊判定）與群組 `~owner` 發言身分（`room_actor_is_owner`）的授權條件，這些動作目前沒有本人簽章路徑（launch／launchers 有），列為後續；唯一的行為變化是角色節點寄的信與群組發言不再被標 `trust=owner`。保留不改：`mail.rs`／橋測試中的 `XISU`（驗證舊位址與「信頭不出現舊名」）、`bridge-aegis.mjs` 與其測試（R8）、歷史文件 |
 | R8 | `relay/channel` 封存、`bridge-aegis.mjs` 與 `irori-relay-aegis.service` 移出本 repo（D11；共用的 `RELAY_*` 已走相容層，Aegis 專屬的 `AEGIS_*` 也已在 F4 走相容層：新名 `ASN_AEGIS_*` 優先、舊名照認） | 部分完成。channel 已封存到 `archive/relay-channel/`（含說明）；Aegis 橋與 service 因 Aegis 主機仍依賴，只標記「之後移出」並在第 7.5 節記下移出步驟，需在 Aegis 機器改部署來源後才能真的刪。 |
 | R9 | 移除相容層（D10：至少兩個正式版、切換後 90 天、日誌確認無舊名）：刪除三處對照表（`env-compat.mjs` ×2、`envc.rs`）、守門測試改成 repo 內（除歷史文件外）不得出現 `IRORI_`、`.irori-relay` | 待做 |
@@ -624,21 +638,21 @@ R1 的環境變數對照表（新名 ← 舊名）：一律把 `IRORI_` 換成 `
 |---|---|
 | `relay/machine/*.mjs`、`engines/*.mjs` | `IRORI_*` 環境變數（約 60 種，出現 400 次以上）、`~/.irori-relay` 路徑、使用者代理字串、日誌前綴、`irori-mail:` 標記、暫存資料夾名、`irori-send／irori-recv／irori-room` 說明名稱 |
 | `relay/machine/install-task.ps1`、`run-bridge.ps1`、`installer/*.ps1` | 排程名 `IroriRelayMachine-*`、函式 `Get-IroriHome`／`Stop-IroriBridge`／`Start-IroriTask`、`irori-common.ps1` 檔名（安裝程式整體在期 6 退役，期間僅最小改名） |
-| `relay/asn/src-tauri/src/identity.rs`、`lib.rs` | 環境變數、`.irori-relay`、`tw.irori.asn` 資料夾名 |
-| `relay/asn/src-tauri/tauri.conf.json`、`relay/asn/package.json`、`package-lock.json` | 識別 `tw.irori.asn`、套件名 `irori-asn` |
-| `relay/asn/scripts/shot.mjs`、`relay/asn/test/*` | 環境變數、測試資料中的 `H-Irori`、`room-irori` 名稱 |
+| `app/src-tauri/src/device/identity.rs`、`lib.rs` | 環境變數、`.irori-relay`、`tw.irori.asn` 資料夾名 |
+| `app/src-tauri/tauri.conf.json`、`app/package.json`、`package-lock.json` | 識別 `tw.irori.asn`、套件名 `irori-asn` |
+| `app/test/smoke/shots/shot.mjs`、`app/test/*` | 環境變數、測試資料中的 `H-Irori`、`room-irori` 名稱 |
 | `relay/cloud-agent/*.mjs`、`test/*`、`boot.example.sh` | `IRORI_CLOUD_*`、`IRORI_RELAY_*`、`[irori]` 日誌前綴 |
 | `supabase/functions/_shared/*.ts`（約 11 檔）、`relay/index.ts` | `irori_relay_*` 函式名（D9）、註解中的 `irori-relay`／`irori-api` 說明 |
-| `web/relay/SKILL.md`、`INSTALL.txt` | 技能名 `irori-relay`、網址 `irori.web.app`、舊後台網址（改名同時併入新技能文件） |
+| `docs/skill/SKILL.md`、`INSTALL.txt` | 技能名 `irori-relay`、網址 `irori.web.app`、舊後台網址（改名同時併入新技能文件） |
 | `relay/machine/launcher.example.json` | 範例路徑（`<irori 資料夾>`） |
 | `README.md`、`CLAUDE.md`、`.gitignore`、`docs/*.md`（現行文件） | 環境變數與路徑的說明 |
-| `tests/`、`tools/release/` | 測試與打包工具中的名稱 |
+| `tests/`、`release/` | 測試與打包工具中的名稱 |
 
 ### B. 要改語意
 
 | 位置 | 內容 | 改法 |
 |---|---|---|
-| `relay/asn/ui/lib/guides.mjs` | 「向希緒或管理者要邀請碼」「向希緒或管理者取得 irori-windows.zip」「主人與希緒發問」「把 relay/cloud-agent 程式放到雲端環境」 | 第 10 節整篇改寫 |
+| `app/ui/lib/settings/guides.mjs` | 「向希緒或管理者要邀請碼」「向希緒或管理者取得 irori-windows.zip」「主人與希緒發問」「把 relay/cloud-agent 程式放到雲端環境」 | 第 10 節整篇改寫 |
 | `relay/machine/rooms.mjs` `ROOM_HINT` | 「主人／希緒發問」 | 「帳號擁有者本人發問」 |
 | `relay/machine/register.mjs` | `invalid_invite` 訊息「請向希緒或管理者再要一組新的」 | 「請向帳號擁有者要一組新的」 |
 | `relay/machine/installer/*` 及使用說明.txt | 「連上希緒」「希緒那邊的名單」「向希緒或管理者要邀請碼」 | 隨安裝程式退役；過渡期改成「ASN 名單」「帳號擁有者」 |
@@ -649,8 +663,8 @@ R1 的環境變數對照表（新名 ← 舊名）：一律把 `IRORI_` 換成 `
 | `relay/machine/bridge-aegis.mjs` | `xi-xu` 預設值、「這是希緒自己」 | 隨移出 repo |
 | `supabase/functions/_shared/rooms.ts` | 點名別名「希緒」（`node_role=owner`）、`OWNER_KEY` 註解「擁有者本人」、權限註解「只有擁有者經 irori-api」 | 第 7.2 節：別名改為「帳號擁有者」顯示名；註解重寫 |
 | `supabase/migrations/…_relay_functions.sql`（以新 migration 修正） | `~owner` 顯示名寫死個人名字、`role=owner` 等同希緒 | 第 6.3 節第 5 項 |
-| `supabase/functions/_shared/relay_ops.ts` | 「身分是這個租戶的角色節點（希緒）」「irori-api」 | 舊後台的 `irori-api` 路徑在新後台不存在，註解與相關分支隨切換後整理移除 |
-| `relay/asn/ui/lib/tabs.mjs`、`src-tauri/src/lib.rs` | 「認識希緒」「開發日誌」廣告與 `irori.web.app` 白名單（及其 Rust 測試） | D6：換成 ASN 自己的內容與白名單 |
+| `supabase/functions/_shared/relay_ops.ts` | 「身分是這個租戶的角色節點（希緒）」「irori-api」 | 舊後台的 `irori-api` 路徑在新後台不存在；整支已移除（#2943），掛在上面的測試改打 `relay/index.ts` |
+| `app/ui/lib/roster/tabs.mjs`、`src-tauri/src/lib.rs` | 「認識希緒」「開發日誌」廣告與 `irori.web.app` 白名單（及其 Rust 測試） | D6：換成 ASN 自己的內容與白名單 |
 | `docs/ARCHITECTURE.md`、`README.md` 等 | 「owner＝主人的交辦」「建群組只有擁有者」 | 隨第 7.2 節更新 |
 
 ### C. 可保留
@@ -658,9 +672,9 @@ R1 的環境變數對照表（新名 ← 舊名）：一律把 `IRORI_` 換成 `
 | 位置 | 理由 |
 |---|---|
 | `docs/relay/*`（DESIGN、GROUPS、LAUNCHER、RTDB-CONTENT、SPEAKER、SYNC-OPTIONS 等）、`docs/archive/*`、`docs/research/*` | 歷史設計文件；開頭加一行「早期設計，名稱已更新，以現行文件為準」，內文不改 |
-| `supabase/functions/irori-relay/`、`supabase/sql/`、`supabase/sql/rollback/`、`tests/tenants_sql.test.mjs` 等舊後台專用 | 切換期間舊後台仍在用，切換後整批移除，不值得改名 |
+| `supabase/functions/irori-relay/`、`supabase/sql/`、`supabase/rollback/`、`tests/tenants_sql.test.mjs` 等舊後台專用 | 切換期間舊後台仍在用，切換後整批移除，不值得改名 |
 | `supabase/migrations/` 既有檔 | 已套用，不改；只以新 migration 修正（第 6.3 節） |
-| `tools/migrate/`（舊到新的複製腳本） | 一次性工具，連舊後台所以含舊名；用完移除 |
+| `supabase/migrate/`（舊到新的複製腳本） | 一次性工具，連舊後台所以含舊名；用完移除 |
 | 舊後台網址常數（`register.mjs` 的 `DEFAULT_URL` 等） | 切換時改成新後台，屬切換工作而非去 Irori 化 |
 | 相容層內的舊名對照表與測試 | 第 5.2 節刻意保留，期 8 移除 |
 | `relay/machine/bridge-aegis.mjs`、`irori-relay-aegis.service`（若 D11 決定暫不移出） | 與 Irori 的 Aegis 互通；不改名、不納入產品說明 |

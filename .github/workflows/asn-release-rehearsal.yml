@@ -45,23 +45,23 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: relay/asn/src-tauri -> target
+          workspaces: app/src-tauri -> target
           key: rehearsal-windows
           save-if: false
 
       # 冒煙、取 WezTerm（要驗來源證明，gh 用本次工作的權杖）、tauri build --locked 都在 release-ci.mjs 裡，不略過任何一項
       - name: 建置未簽章安裝檔
-        working-directory: relay/asn
+        working-directory: app
         env:
           GH_TOKEN: ${{ github.token }}
           ASN_SMOKE_SHOTS: ${{ runner.temp }}/asn-smoke-shots
-        run: node scripts/release-ci.mjs
+        run: node ../release/release-ci.mjs
 
       - name: 上傳安裝檔與 SHA256SUMS.txt
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: asn-rehearsal-installer-unsigned-${{ github.run_attempt }}
-          path: relay/asn/src-tauri/target/release-ci/*
+          path: app/src-tauri/target/release-ci/*
           if-no-files-found: error
           retention-days: 14
           overwrite: true
@@ -70,7 +70,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: asn-rehearsal-debug-${{ github.run_attempt }}
-          path: relay/asn/src-tauri/target/release-ci-debug/*
+          path: app/src-tauri/target/release-ci-debug/*
           if-no-files-found: warn
           retention-days: 14
           overwrite: true
@@ -116,7 +116,7 @@ jobs:
             echo "已有中文字型：$(fc-list :lang=zh | head -3)"
           else
             echo "runner 沒有中文字型，安裝 fonts-noto-cjk"
-            bash "$GITHUB_WORKSPACE/.github/scripts/apt-install.sh" --no-install-recommends fonts-noto-cjk
+            bash "$GITHUB_WORKSPACE/ci/apt-install.sh" --no-install-recommends fonts-noto-cjk
             fc-list :lang=zh | grep -q . || { echo "裝完仍然沒有中文字型" >&2; exit 1; }
           fi
 
@@ -129,7 +129,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: relay/asn/src-tauri -> target
+          workspaces: app/src-tauri -> target
           key: rehearsal-android
           save-if: false
 
@@ -155,20 +155,20 @@ jobs:
 
       - name: 確認沒有 google-services.json（演練不帶推播設定）
         run: |
-          if [ -e relay/asn/src-tauri/gen/android/app/google-services.json ]; then
+          if [ -e app/src-tauri/gen/android/app/google-services.json ]; then
             echo "google-services.json 不該存在於演練" >&2; exit 1
           fi
 
       # 不帶 --upload：release-play.mjs 只建置、簽章、驗簽。上傳金鑰資料夾是空的暫存目錄，
       # 腳本會產生「拋棄式」金鑰簽這顆 AAB，所以這顆 AAB 只能拿來看建得出來，不能上傳 Play。冒煙測試照跑。
       - name: 建置 AAB（拋棄式金鑰、不上傳）
-        working-directory: relay/asn
+        working-directory: app
         env:
           ASN_SMOKE_SHOTS: ${{ runner.temp }}/asn-smoke-shots
-        run: node scripts/release-play.mjs
+        run: node ../release/release-play.mjs
 
       - name: 算 AAB 的 SHA256
-        working-directory: relay/asn/src-tauri/target/play
+        working-directory: app/src-tauri/target/play
         run: sha256sum *.aab > SHA256SUMS.txt
 
       - name: 上傳 AAB 與 SHA256SUMS.txt
@@ -176,8 +176,8 @@ jobs:
         with:
           name: asn-rehearsal-aab-throwaway-key-${{ github.run_attempt }}
           path: |
-            relay/asn/src-tauri/target/play/*.aab
-            relay/asn/src-tauri/target/play/SHA256SUMS.txt
+            app/src-tauri/target/play/*.aab
+            app/src-tauri/target/play/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
           overwrite: true

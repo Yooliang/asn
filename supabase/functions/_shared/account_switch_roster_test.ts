@@ -95,7 +95,7 @@ Deno.test("acct_report：先照舊呼叫舊函式（不帶 windows），再呼�
   assertEquals(r, { status: 200, body: { ok: true, count: 1 } });
   assertEquals(calls.map((c) => c.fn), ["asn_relay_acct_report", "asn_relay_acct_roster_report"]);
   assertEquals(calls[0].args.p_accounts, [{ ...C, five_hour_pct: 40, at: AT }]);
-  assertEquals(calls[1].args, { p_node: "W", p_accounts: [{ ...C, five_hour_pct: 40, at: AT, windows: w }] });
+  assertEquals(calls[1].args, { p_node: "W", p_accounts: [{ ...C, five_hour_pct: 40, at: AT, windows: w }], p_complete: true });
 });
 
 // ---------- Gemini（#374，asn真 #1515）：relay 放行 gemini；舊回報函式不收 gemini，呼叫前拿掉 ----------
@@ -171,6 +171,22 @@ Deno.test("acct_roster：沒簽章回 forbidden、不呼叫資料庫；有簽章
   assertEquals((await handleAcctAction(c.deps, { id: "P" }, "acct_roster", {}, SIGNED)).status, 403);
 });
 
+Deno.test("acct_roster：後台回的 quota_fail／quota_ok_at 原樣傳給用戶端；沒有這兩個鍵的節點不多出任何鍵（#3196）", async () => {
+  const data = {
+    now: "2026-12-09T10:00:00Z",
+    accounts: [{ vendor: "claude", account: "a@x.test", nodes: [
+      { node: "W", current: true, reported_at: "2026-12-09T09:59:00Z", login_failed: false, login_incomplete: false, sub_state: "unknown", quota_fail: "rate_limited", quota_ok_at: "2026-12-09T08:00:00Z" },
+      { node: "Q", current: false, reported_at: "2026-12-09T09:59:00Z", login_failed: false, login_incomplete: false, sub_state: "unknown" },
+    ] }],
+  };
+  const { deps, calls } = fakeDeps(() => ({ data, error: null }));
+  const r = await handleAcctAction(deps, { id: "P" }, "acct_roster", {}, SIGNED);
+  assertEquals(r, { status: 200, body: data });
+  assertEquals(calls, [{ fn: "asn_relay_acct_roster", args: { p_actor: "P", p_signed_user: SIGNED } }]);
+  const nodes = (r.body as typeof data).accounts[0].nodes;
+  assert(!("quota_fail" in nodes[1]) && !("quota_ok_at" in nodes[1]), "舊式節點沒有這兩個鍵");
+});
+
 Deno.test("額外帳號：只有 Claude 能標；不進舊表、會進帳號列表；沒標的照舊", async () => {
   const r = parseReport({ accounts: [
     { ...C, email: "q@x.test", current: false, extra: true, windows: [{ name: "weekly", left_pct: 50, read_at: AT }] },
@@ -186,4 +202,18 @@ Deno.test("額外帳號：只有 Claude 能標；不進舊表、會進帳號列�
   assertEquals(legacy.map((a) => a.email), ["a@x.test"]);
   const roster = calls.find((c) => c.fn === "asn_relay_acct_roster_report")!.args.p_accounts as { email: string }[];
   assertEquals(roster.map((a) => a.email), ["q@x.test", "a@x.test"]);
+});
+
+Deno.test("#3409 帳號列表的回報有沒有完整：Edge 一筆都沒丟才告訴資料庫是完整的（可以拿掉這台沒報的帳號），丟了任一筆就只加不減", async () => {
+  const clean = fakeDeps();
+  await handleAcctAction(clean.deps, { id: "W" }, "acct_report", { accounts: [C, { ...C, email: "q@x.test", current: false, extra: true }] });
+  assertEquals(clean.calls.find((c) => c.fn === "asn_relay_acct_roster_report")!.args.p_complete, true);
+  const empty = fakeDeps();
+  await handleAcctAction(empty.deps, { id: "W" }, "acct_report", { accounts: [] });
+  assertEquals(empty.calls.find((c) => c.fn === "asn_relay_acct_roster_report")!.args.p_complete, true, "空名單＝這台現在沒有帳號，也是完整的");
+  const mixed = fakeDeps();
+  await handleAcctAction(mixed.deps, { id: "W" }, "acct_report", { accounts: [C, { vendor: "claude", email: "壞掉" }] });
+  const call = mixed.calls.find((c) => c.fn === "asn_relay_acct_roster_report")!;
+  assertEquals(call.args.p_complete, false);
+  assertEquals((call.args.p_accounts as { email: string }[]).map((a) => a.email), ["a@x.test"]);
 });

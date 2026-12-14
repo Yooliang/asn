@@ -75,13 +75,11 @@ Deno.test("帳號名稱（群組裡本人發言用的名字）、雲端代理名
   assertEquals(cleanDisplayName(5), null);
 });
 
-Deno.test("守門：relay/index.ts 與舊 irori-relay 把金鑰決定的節點代號交給名字檢查", async () => {
+Deno.test("守門：relay/index.ts 把金鑰決定的節點代號交給名字檢查", async () => {
   const idx = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
   for (const s of ["normalizeRosterAgents(b.agents, me.id)", "planRosterGroupSync(b.agents, agents, dropped, data.count, me.id)", "parseWindowRename(b?.from, b?.to, me.id)", "parseSelfName(b?.name, me.id)", "parseAsnPresence(await req.json().catch(() => null), me.id)"]) {
     assertEquals(idx.includes(s), true, s);
   }
-  const old = await Deno.readTextFile(new URL("../irori-relay/index.ts", import.meta.url));
-  assertEquals(old.includes("normalizeRosterAgents(b.agents, me.id)"), true);
   const partners = await Deno.readTextFile(new URL("./partners.ts", import.meta.url));
   assertEquals(partners.includes("parsePartnerSync(body, me.id)"), true);
   assertEquals(partners.includes("parseSucceed(body, me.id)"), true);

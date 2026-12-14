@@ -1,0 +1,22 @@
+{
+  "reason": "asn#3166：手機設備詳情多了「詳情｜授權」分頁列，下面的內容跟著下移",
+  "scenarios": [
+    "m-layout-devices",
+    "m-layout-devices-360",
+    "m-layout-devices-big",
+    "m-devsheet",
+    "m-devsheet-360",
+    "m-dvbuddy",
+    "m-dvbuddy-360",
+    "m-gjump-device",
+    "m-guide",
+    "m-fpshow-old-aero",
+    "m-fpshow-wait-aero",
+    "m-fpshow-wait-modern",
+    "m-fpshow-wait-line",
+    "m-fpshow-noreply-aero",
+    "m-fpshow-noreply-modern",
+    "m-fpshow-shown-aero",
+    "m-fpshow-shown-line"
+  ]
+}

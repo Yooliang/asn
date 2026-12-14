@@ -1,21 +1,40 @@
-MIT License
+保留所有權利 / All Rights Reserved
 
 Copyright (c) 2026 Yooliang
+All rights reserved. 保留所有權利。
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+【繁體中文】
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+本儲存庫的原始碼與相關文件（以下稱「本軟體」）公開僅供檢視。
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+1. 除 GitHub 服務條款賦予 GitHub 使用者的檢視與 fork 權利，以及官方發佈的安裝程式
+   可以安裝使用之外，不授予任何權利。除上述情形外，未經 Yooliang 事先書面同意，
+   不得使用、重製、修改、散布、再授權或販售本軟體的全部或一部分。
+2. 先前以 MIT 授權發布的版本，仍依 MIT 授權；本聲明不追溯收回已授予的權利。
+3. 本軟體所含的第三方元件依其各自的授權條款，不受本聲明限制，
+   見 THIRD_PARTY_NOTICES.md。
+4. 本軟體按「現狀」提供，不附任何明示或默示的擔保，包括但不限於適售性、
+   特定目的適用性與不侵權。在法律允許的範圍內，作者與著作權人不就因本軟體
+   或其使用所生的任何索賠、損害或其他責任負責。
+
+[English]
+
+The source code and related documentation in this repository (the "Software")
+are made publicly available for viewing only.
+
+1. No rights are granted other than the rights to view and fork that the
+   GitHub Terms of Service give to GitHub users, and the right to install and
+   use the officially published installers. Except as stated above, without
+   the prior written consent of Yooliang, you may not use, copy, modify,
+   distribute, sublicense, or sell the Software, in whole or in part.
+2. Versions previously released under the MIT License remain available under
+   the MIT License. This notice does not retroactively revoke rights already
+   granted.
+3. Third-party components included in the Software are governed by their own
+   licenses and are not restricted by this notice. See THIRD_PARTY_NOTICES.md.
+4. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. TO THE EXTENT
+   PERMITTED BY LAW, IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+   LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM, OUT OF OR IN
+   CONNECTION WITH THE SOFTWARE OR ITS USE.

@@ -1,0 +1,463 @@
+//! Relay：建構、在線與推播回報、設定結果回報、簽章呼叫與底層請求。
+use super::*;
+
+/// 關閉時回報離線的請求逾時
+pub(super) const OFFLINE_REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
+/// 請求逾時之外多給的寬限：連線失敗的重試、卡住的工作都不准拖住關閉（#3201）
+pub(super) const OFFLINE_GRACE: Duration = Duration::from_secs(2);
+
+impl Relay {
+    pub fn new(base: String, key: String, node: String, window: String) -> Relay {
+        Relay {
+            client: reqwest::Client::new(), base, key: std::sync::RwLock::new(key), node, window: Mutex::new(window), old: Mutex::new(vec![]), ack_agent: Mutex::new(HashMap::new()), unaddressed: Mutex::new(vec![]), unaddressed_acked: Mutex::new(vec![]), bridge_on: AtomicBool::new(false), connect_retry_ms: if cfg!(test) { &[][..] } else { &CONNECT_RETRY_MS[..] }, gateway_retry_ms: if cfg!(test) { &[][..] } else { &GATEWAY_RETRY_MS[..] }, log_sink: Mutex::new(None), owner_dir: Mutex::new(None),
+            presence: Mutex::new(("online".into(), String::new())), presence_slow: AtomicBool::new(false), presence_ok: AtomicBool::new(false), presence_closed: AtomicBool::new(false), update_requested: AtomicBool::new(false), setup_requested: Mutex::new(None), caps_sources: Mutex::new(Vec::new()),
+            presence_wake: tokio::sync::Notify::new(), foreground_ms: AtomicU64::new(0), reports_foreground: cfg!(target_os = "android"), now_playing: Default::default(),
+            ui_inbox_ms: AtomicU64::new(0), started_ms: crate::heartbeat::now_ms(), spool: Mutex::new(vec![]),
+        }
+    }
+
+    /// 測試用：打開唯讀動作遇到閘道暫時失敗的重試（單元測試預設不重試）
+    #[cfg(test)]
+    pub(crate) fn with_gateway_retry(mut self, ms: &'static [u64]) -> Relay {
+        self.gateway_retry_ms = ms;
+        self
+    }
+
+    /// 5xx 時把動作名、狀態碼與回應內容前 200 字寫進 ui.log（工作資料夾還沒設就只印 stderr）
+    pub(super) fn log_server_error(&self, name: &str, status: u16, attempt: usize, body: &str) {
+        self.log_line(&server_error_line(name, status, attempt, body));
+    }
+
+    /// 印到 stderr，接了記錄去處的話也寫進去
+    fn log_line(&self, line: &str) {
+        elog!("{line}");
+        let sink = self.log_sink.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        if let Some(f) = sink {
+            f(line);
+        }
+    }
+
+    /// 接上 5xx 記錄的去處（電腦版：寫進 ui.log）
+    pub fn set_log_sink(&self, f: std::sync::Arc<dyn Fn(&str) + Send + Sync>) {
+        *self.log_sink.lock().unwrap_or_else(|p| p.into_inner()) = Some(f);
+    }
+
+    /// 測試用：打開連線階段的重試（單元測試預設不重試）
+    #[cfg(test)]
+    pub(crate) fn with_connect_retry(mut self, ms: &'static [u64]) -> Relay {
+        self.connect_retry_ms = ms;
+        self
+    }
+
+    /// 前端改了狀態或個人訊息：記下來並叫醒回報迴圈立刻回報
+    pub fn set_presence(&self, status: &str, psm: &str) {
+        *self.presence.lock().unwrap() = (normalize_presence_status(status).to_string(), clean_presence_psm(psm));
+        self.presence_wake.notify_one();
+    }
+
+    /// 手機版：App 進前景／進背景。狀態有變就叫醒回報迴圈，立刻回報一次（不等下一輪 60 秒）；沒變就不動作
+    pub fn set_foreground(&self, fg: bool) {
+        self.set_foreground_at(fg, crate::heartbeat::now_ms());
+    }
+
+    /// 同上，時間由呼叫端給（測試用）。true＝記下時間（續命也走這裡，狀態沒變不叫醒）；false＝立刻清掉
+    pub(super) fn set_foreground_at(&self, fg: bool, now_ms: u64) {
+        let was = self.foreground_at(now_ms);
+        // 時間至少記 1，避免剛好 0 被當成沒有
+        self.foreground_ms.store(if fg { now_ms.max(1) } else { 0 }, Ordering::SeqCst);
+        if was != fg {
+            self.presence_wake.notify_one();
+        }
+    }
+
+    /// 現在算不算前景：最後一次前景告知在 [FG_TTL_MS] 之內
+    pub(super) fn foreground_at(&self, now_ms: u64) -> bool {
+        let t = self.foreground_ms.load(Ordering::SeqCst);
+        t != 0 && now_ms.saturating_sub(t) <= FG_TTL_MS
+    }
+
+    /// 這一次在線回報要帶的 foreground：手機版帶目前狀態，電腦版不帶
+    pub(super) fn presence_foreground(&self) -> Option<bool> {
+        self.presence_foreground_at(crate::heartbeat::now_ms())
+    }
+
+    pub(super) fn presence_foreground_at(&self, now_ms: u64) -> Option<bool> {
+        if self.reports_foreground { Some(self.foreground_at(now_ms)) } else { None }
+    }
+
+    /// 測試用：讓電腦上的測試也走手機版的 foreground 回報
+    #[cfg(test)]
+    pub(crate) fn with_foreground_report(mut self) -> Relay {
+        self.reports_foreground = true;
+        self
+    }
+
+    /// 回報一次在線狀態；回傳 false＝不用再回報了（已送過離線）。失敗只記 log，下一輪再試；
+    /// 404／400 另外記成「放慢」（只在進入與恢復時各寫一行），不停掉：這條回報還帶著遠端更新與安裝請求的取件（#3025）。
+    pub async fn report_presence(&self, version: &str, timeout: Duration) -> bool {
+        if self.presence_closed.load(Ordering::Relaxed) {
+            return false;
+        }
+        let (status, psm) = self.presence.lock().unwrap().clone();
+        let psm = crate::nowplaying::compose_psm(&psm, &self.now_playing.current());
+        let mut body = build_presence_body_fg(&self.window_name(), version, &status, &psm, self.presence_foreground());
+        if let Some(caps) = self.caps() {
+            body["caps"] = caps;
+        }
+        match self.api_with("asn_presence", Some(body), timeout).await {
+            Ok(v) => {
+                self.presence_ok.store(true, Ordering::Relaxed);
+                if self.presence_slow.swap(false, Ordering::Relaxed) {
+                    self.log_line("asn_presence recovered: back to normal interval");
+                }
+                if v.get("update_requested").and_then(Value::as_bool) == Some(true) {
+                    self.update_requested.store(true, Ordering::SeqCst);
+                }
+                if let Some(ask) = setup_ask_of(&v) {
+                    *self.setup_requested.lock().unwrap() = Some(ask);
+                }
+                true
+            }
+            Err(e) if set_name_unsupported(&e) => {
+                if !self.presence_slow.swap(true, Ordering::Relaxed) {
+                    self.log_line(&format!("asn_presence rejected, retrying slowly: {e}"));
+                }
+                true
+            }
+            Err(e) => {
+                elog!("asn_presence failed: {e}");
+                true
+            }
+        }
+    }
+
+    /// 上一次在線回報被後台回 404／400，回報迴圈要放慢
+    pub(super) fn presence_slowed(&self) -> bool {
+        self.presence_slow.load(Ordering::Relaxed)
+    }
+
+    /// 這次啟動以來有沒有成功回報過在線（推播註冊的前提）
+    pub fn presence_reported(&self) -> bool {
+        self.presence_ok.load(Ordering::Relaxed)
+    }
+
+    /// 手機把 FCM 權杖交給後台（#797）。**要先有一次在線回報成功**（後台靠它知道這台是手機，沒有就會被拒），還沒有回 not_ready，畫面稍後再試。
+    /// 權杖只在這裡經過：不寫 log，錯誤一律換成固定字串（不帶後台回應，也不帶權杖）。
+    pub async fn push_register(&self, token: &str) -> Result<(), String> {
+        if !push_token_ok(token) {
+            return Err("bad_token".into());
+        }
+        if !self.presence_reported() {
+            return Err("not_ready".into());
+        }
+        self.api("push_register", Some(json!({ "token": token }))).await.map(|_| ()).map_err(|_| "push_register_failed".to_string())
+    }
+
+    /// 登出、換帳號、移除裝置時先取消（連不上也沒關係，後台清除規則會補）
+    pub async fn push_unregister(&self) -> Result<(), String> {
+        // 逾時短一點（5 秒）：登出、關掉通知時按鈕不能卡 20 秒；沒取消成功也照樣刪 Firebase 權杖，後台靠失效回報或每天的清除收
+        self.api_with("push_unregister", Some(json!({})), Duration::from_secs(5)).await.map(|_| ()).map_err(|_| "push_unregister_failed".to_string())
+    }
+
+    /// 取走「要求更新」的旗標（有就回 true，並清掉，不會重複觸發）
+    pub fn take_update_request(&self) -> bool {
+        self.update_requested.swap(false, Ordering::SeqCst)
+    }
+
+    pub fn set_caps_source(&self, owner: &'static str, source: CapsSource) {
+        let mut all = self.caps_sources.lock().unwrap_or_else(|p| p.into_inner());
+        all.retain(|(o, _)| *o != owner);
+        all.push((owner, source));
+    }
+
+    fn caps(&self) -> Option<Value> {
+        let sources: Vec<CapsSource> = self.caps_sources.lock().unwrap_or_else(|p| p.into_inner()).iter().map(|(_, s)| s.clone()).collect();
+        merge_caps(sources.iter().map(|s| s()))
+    }
+
+    pub fn take_setup_request_for_mode(&self, mode: &str) -> Option<SetupAsk> {
+        let mut slot = self.setup_requested.lock().unwrap();
+        if slot.as_ref().is_some_and(|a| a.mode == mode) {
+            slot.take()
+        } else {
+            None
+        }
+    }
+
+    /// 取走「手機要這台安裝並登入」的請求（有就回請求內容，並清掉，不會重複觸發）
+    pub fn take_setup_request(&self) -> Option<SetupAsk> {
+        self.setup_requested.lock().unwrap().take()
+    }
+
+    /// #933：裝置碼型登入，把加密後的網址＋代碼與這台的設備簽章放回後台（只能放自己節點那一筆、放一次）。
+    /// 404＝這筆已經不在（過期、已放過、被新的請求蓋掉）：當成結束，不重試
+    pub async fn setup_code_put(&self, rid: &str, s: &crate::device_relay::Sealed) -> Result<(), CodePutErr> {
+        let body = json!({ "rid": rid, "t_eph_pub": s.t_eph_pub, "cipher": s.cipher, "t_sig": s.t_sig });
+        match self.api_with("asn_setup_code_put", Some(body), Duration::from_secs(15)).await {
+            Ok(_) => Ok(()),
+            // api_inner 的錯誤固定是「動作名 HTTP 狀態碼 錯誤代碼」
+            Err(e) if e == "asn_setup_code_put HTTP 404" || e.starts_with("asn_setup_code_put HTTP 404 ") => Err(CodePutErr::Gone),
+            Err(e) => Err(CodePutErr::Other(e)),
+        }
+    }
+
+    /// 安裝並登入的結果回報到手機：ok、固定句子的原因、重裝說明（後台各留前 200 字）。失敗只記 log
+    pub async fn report_setup_result(&self, ok: bool, detail: &str, replaced: Option<&str>) {
+        let _ = self.try_report_setup_result(ok, detail, replaced).await;
+    }
+
+    /// 同上，回報有沒有送到（#1592：重新登入要把「回報失敗」也寫進 ui.log）。失敗照樣記 log
+    pub async fn try_report_setup_result(&self, ok: bool, detail: &str, replaced: Option<&str>) -> bool {
+        let clean = |s: &str| s.chars().filter(|c| !c.is_control()).take(200).collect::<String>();
+        let body = json!({ "ok": ok, "detail": clean(detail), "replaced": replaced.map(clean) });
+        if let Err(e) = self.api_with("asn_setup_result", Some(body), Duration::from_secs(10)).await {
+            elog!("asn_setup_result failed: {e}");
+            return false;
+        }
+        true
+    }
+
+    /// 遠端更新的結果：ok＝不用更新（已是最新版）；失敗帶原因（後台只留前 200 字）。失敗只記 log
+    pub async fn report_update_result(&self, ok: bool, detail: &str) {
+        let _ = self.try_report_update_result(ok, detail).await;
+    }
+
+    /// 同上，回報有沒有送到（無視窗版換回舊版後要送到了才清掉記號，#2863）
+    pub async fn try_report_update_result(&self, ok: bool, detail: &str) -> bool {
+        let body = json!({ "ok": ok, "detail": detail.chars().filter(|c| !c.is_control()).take(200).collect::<String>() });
+        if let Err(e) = self.api_with("asn_update_result", Some(body), Duration::from_secs(10)).await {
+            elog!("asn_update_result failed: {e}");
+            return false;
+        }
+        true
+    }
+
+    /// 關閉時盡力回報一次離線（失敗、逾時都不擋關閉）；只送一次。在獨立執行緒裡跑，不論從哪個執行緒呼叫都安全。
+    /// 最多等 `OFFLINE_REQUEST_TIMEOUT + OFFLINE_GRACE`：請求自己有逾時，但連線失敗的重試與卡住的工作不准拖住關閉（#3201）
+    pub fn report_offline_blocking(self: &std::sync::Arc<Self>, version: &str) {
+        self.report_offline_within(version, OFFLINE_REQUEST_TIMEOUT, OFFLINE_REQUEST_TIMEOUT + OFFLINE_GRACE);
+    }
+
+    /// 同上，請求逾時與總共最多等的時間可以指定（測試用假網路永遠不回的情形）
+    pub(crate) fn report_offline_within(self: &std::sync::Arc<Self>, version: &str, request_timeout: Duration, limit: Duration) {
+        if self.presence_closed.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        let me = self.clone();
+        let body = build_presence_body(&self.window_name(), version, "offline", "");
+        let sent = crate::rt::run_bounded(limit, move || {
+            crate::rt::block_on(async move {
+                let _ = me.api_with("asn_presence", Some(body), request_timeout).await;
+            });
+        });
+        if sent == Err(crate::rt::Unfinished::TooLong) {
+            self.log_line(&format!("離線回報超過 {limit:?} 沒結束，不再等（不擋關閉）"));
+        }
+    }
+
+    pub fn window_name(&self) -> String {
+        self.window.lock().unwrap().clone()
+    }
+
+    pub fn old_names(&self) -> Vec<OldName> {
+        self.old.lock().unwrap().clone()
+    }
+
+    pub fn set_old_names(&self, v: Vec<OldName>) {
+        *self.old.lock().unwrap() = v;
+    }
+
+    /// 現在要收信（也要寫心跳）的名字：現用名在前，後面是還沒過期的舊名
+    pub fn active_names_at(&self, now: u64) -> Vec<String> {
+        let cur = self.window_name();
+        let mut v = vec![cur.clone()];
+        v.extend(prune(&self.old_names(), &cur, now).into_iter().map(|o| o.name));
+        v
+    }
+
+    pub fn active_names(&self) -> Vec<String> {
+        self.active_names_at(crate::heartbeat::now_ms())
+    }
+
+    pub fn base(&self) -> &str {
+        &self.base
+    }
+
+    /// `action` 可以帶 `&agent=…`（已編碼）。錯誤訊息只含動作名與 HTTP 狀態，不含金鑰。
+    pub async fn api(&self, action: &str, body: Option<Value>) -> Result<Value, String> {
+        self.api_with(action, body, Duration::from_secs(20)).await
+    }
+
+    pub async fn api_with(&self, action: &str, body: Option<Value>, timeout: Duration) -> Result<Value, String> {
+        self.api_inner(action, body, timeout, None).await
+    }
+
+    /// 本人簽章版：另外帶登入憑證（標頭 x-asn-user，值是 Bearer 憑證）。**只有 ASN 視窗的寄信指令會用**；
+    /// 橋、asn-cli 一律走 api／api_with（不帶憑證）。憑證不進 log、不進錯誤訊息。
+    pub async fn api_signed(&self, action: &str, body: Option<Value>, token: Option<&str>) -> Result<Value, String> {
+        self.api_inner(action, body, Duration::from_secs(20), token).await
+    }
+
+    /// 不把非 2xx 當錯誤：回（HTTP 狀態碼, 回應 JSON）。給需要後台中文說明（detail、field）的指令用（asn-cli site）。
+    /// 只有連線失敗才回 Err；錯誤訊息只含動作名，不含金鑰。
+    pub async fn api_status(&self, action: &str, body: Value) -> Result<(u16, Value), String> {
+        self.call_with_key(&self.key(), action, Some(body)).await
+    }
+
+    pub async fn retire_unsaved_node(base: &str, id: &str, key: &str) -> Result<(), String> {
+        let r = Relay::new(base.trim_end_matches('/').to_string(), key.to_string(), id.to_string(), String::new());
+        match r.call_with_key(key, "leave", Some(json!({}))).await? {
+            (200, _) => Ok(()),
+            (status, v) => Err(format!("leave {status} {}", v.get("error").and_then(Value::as_str).unwrap_or(""))),
+        }
+    }
+
+    /// 給擁有者的等待通知只走這一支（#3083）。帶了夥伴代號被退 400（後台不認得那個代號）就拿掉代號重送一次：
+    /// 通知寄得到比能不能跳回對話重要。回（HTTP 狀態碼, 回應 JSON）
+    pub async fn waiting_notice(&self, mut body: Value) -> Result<(u16, Value), String> {
+        let first = self.api_status("waiting_notice", body.clone()).await?;
+        if first.0 != 400 || body.as_object_mut().and_then(|o| o.remove("partner_id")).is_none() {
+            return Ok(first);
+        }
+        self.api_status("waiting_notice", body).await
+    }
+
+    /// 同上，只把 200 當成功
+    pub async fn waiting_notice_ok(&self, body: Value) -> Result<Value, String> {
+        match self.waiting_notice(body).await? {
+            (200, v) => Ok(v),
+            (status, _) => Err(format!("waiting_notice HTTP {status}")),
+        }
+    }
+
+    /// 目前使用的節點金鑰（複製一份；不要記進 log）
+    pub(super) fn key(&self) -> String {
+        self.key.read().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    /// 換上新的節點金鑰：之後的請求都帶新的（手機換鑰完成時呼叫，不必重啟）
+    pub fn set_key(&self, new_key: String) {
+        *self.key.write().unwrap_or_else(|p| p.into_inner()) = new_key;
+    }
+
+    /// 用指定的金鑰呼叫一個動作（有 body＝POST、沒有＝GET），不把非 2xx 當錯誤：回（HTTP 狀態碼, 回應 JSON）。
+    /// 手機換鑰要分別用舊金鑰、新金鑰各打一次，所以金鑰由呼叫端給。只有連線失敗才回 Err；錯誤訊息只含動作名，不含金鑰
+    pub async fn call_with_key(&self, key: &str, action: &str, body: Option<Value>) -> Result<(u16, Value), String> {
+        let url = format!("{}?action={}", self.base, action);
+        let name = action.split('&').next().unwrap_or(action);
+        let req = match &body {
+            Some(b) => self.client.post(&url).json(b),
+            None => self.client.get(&url),
+        };
+        let res = req.header("x-relay-key", key).timeout(Duration::from_secs(20)).send().await.map_err(|e| crate::err_code::connect_failed(name, &net_err(e)))?;
+        let status = res.status().as_u16();
+        let text = res.text().await.unwrap_or_default();
+        if status >= 500 {
+            self.log_server_error(name, status, 1, &text);
+        }
+        Ok((status, serde_json::from_str(&text).unwrap_or(Value::Null)))
+    }
+
+    pub(super) async fn api_inner(&self, action: &str, body: Option<Value>, timeout: Duration, user_token: Option<&str>) -> Result<Value, String> {
+        let url = format!("{}?action={}", self.base, action);
+        let name = action.split('&').next().unwrap_or(action);
+        // 寄信（#1135）：這一次寄信帶一個 client_id，重試之間沿用同一個（呼叫端已經帶了就用它的）；後台據此去重，所以「請求可能已送達」也能安全重試
+        let (body, idem) = with_client_id(name, body);
+        let mut attempt = 0;
+        // 唯讀動作遇到閘道暫時失敗時已經重試的次數（和上面連線階段的 attempt 分開算）
+        let mut gw_attempt = 0;
+        let (status, text) = loop {
+            let mut req = if let Some(b) = &body { self.client.post(&url).json(b) } else { self.client.get(&url) };
+            if let Some(t) = user_token.filter(|t| !t.is_empty()) {
+                req = req.header(SIGN_HEADER, format!("Bearer {t}"));
+            }
+            let wait = self.connect_retry_ms.get(attempt).copied();
+            match req.header("x-relay-key", self.key()).timeout(timeout).send().await {
+                Ok(r) => {
+                    let status = r.status();
+                    // 5xx：先讀回應內容寫進 ui.log（#1778：看是 WORKER_LIMIT、BOOT_ERROR 還是別的）。內容讀不到就當空字串；
+                    // 其餘（非 5xx、500）的後續處理與以前相同
+                    let mut pre_text: Option<Result<String, reqwest::Error>> = None;
+                    let mut r = Some(r);
+                    if status.is_server_error() {
+                        let t = r.take().expect("剛放進去").text().await;
+                        self.log_server_error(name, status.as_u16(), attempt + gw_attempt + 1, t.as_deref().unwrap_or(""));
+                        pre_text = Some(t);
+                    }
+                    // 閘道暫時回 502／503／504：寄信帶了 client_id 才重試（後台去重，不會寄兩封）
+                    if idem && matches!(status.as_u16(), 502..=504) && wait.is_some() {
+                        tokio::time::sleep(Duration::from_millis(wait.unwrap_or(0))).await;
+                        attempt += 1;
+                        continue;
+                    }
+                    // 唯讀動作：退避加抖動後重試，最多 gateway_retry_ms 的長度（#1778）；用完就照原本方式回報錯誤
+                    if is_safe_read(name) && matches!(status.as_u16(), 502..=504) {
+                        if let Some(base) = self.gateway_retry_ms.get(gw_attempt).copied() {
+                            tokio::time::sleep(Duration::from_millis(jittered_ms(base, jitter_rand()))).await;
+                            gw_attempt += 1;
+                            continue;
+                        }
+                    }
+                    let text_res = match pre_text {
+                        Some(t) => t,
+                        None => r.take().expect("沒讀過內容").text().await,
+                    };
+                    match text_res {
+                        Ok(t) => break (status, t),
+                        // 回應讀到一半斷了：後台可能已經寄出。有 client_id 就重送同一個，後台回第一次那封的 id
+                        Err(_) if idem && wait.is_some() => {
+                            tokio::time::sleep(Duration::from_millis(wait.unwrap_or(0))).await;
+                            attempt += 1;
+                        }
+                        // 重試用盡仍讀不到回應：帶 client_id 的寄信不能當成功（後台有沒有收下不知道），回暫時性錯誤，
+                        // 由呼叫端用同一個 client_id 再寄（後台去重）。其餘動作維持原行為
+                        Err(_) if idem => return Err(crate::err_code::connect_failed(name, crate::err_code::READ_BROKEN)),
+                        Err(_) => break (status, String::new()),
+                    }
+                }
+                // 連線還沒建起來就失敗＝請求根本沒送出去（例如 Windows 本機臨時埠被占滿，os error 10048）：
+                // 退避後再送一次是安全的，不會重複寄信、重複 ack（#1135）。
+                // 送出之後才失敗的（逾時、讀回應）：只有帶 client_id 的寄信才重試，其餘照舊不重試
+                Err(e) if (e.is_connect() || idem) && wait.is_some() => {
+                    tokio::time::sleep(Duration::from_millis(wait.unwrap_or(0))).await;
+                    attempt += 1;
+                }
+                Err(e) => return Err(crate::err_code::connect_failed(name, &net_err(e))),
+            }
+        };
+        let data: Option<Value> = serde_json::from_str(&text).ok();
+        if !status.is_success() {
+            let err = data.as_ref().and_then(|d| d.get("error")).and_then(Value::as_str).unwrap_or("");
+            // 後台有分範圍的錯誤（例如附件額度的 scope）：接在代碼後面「代碼:範圍」，其餘錯誤照舊
+            let scope = data.as_ref().and_then(|d| d.get("scope")).and_then(Value::as_str).filter(|s| !s.is_empty() && !err.is_empty());
+            let err = match scope {
+                Some(s) => format!("{err}:{s}"),
+                None => err.to_string(),
+            };
+            return Err(format!("{name} HTTP {} {err}", status.as_u16()).trim().to_string());
+        }
+        Ok(data.unwrap_or(Value::Null))
+    }
+
+    /// 回傳二進位內容的動作（念出訊息的音檔）：成功回（位元組，content-type）。超過 `max` 位元組算失敗。
+    /// 錯誤訊息只含動作名、狀態碼與後端的錯誤代碼，不含金鑰與內文。
+    pub async fn api_bytes(&self, action: &str, body: Value, max: usize, timeout: Duration) -> Result<(Vec<u8>, String), String> {
+        let url = format!("{}?action={}", self.base, action);
+        let name = action.split('&').next().unwrap_or(action);
+        let res = self.client.post(&url).json(&body).header("x-relay-key", self.key()).timeout(timeout).send().await.map_err(|e| crate::err_code::connect_failed(name, &net_err(e)))?;
+        let status = res.status();
+        let mime = res.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+        let bytes = res.bytes().await.map_err(|e| format!("{name} 讀取失敗：{}", net_err(e)))?;
+        if status.is_server_error() {
+            self.log_server_error(name, status.as_u16(), 1, &String::from_utf8_lossy(&bytes));
+        }
+        if !status.is_success() {
+            let err = serde_json::from_slice::<Value>(&bytes).ok().and_then(|d| d.get("error").and_then(Value::as_str).map(String::from)).unwrap_or_default();
+            return Err(format!("{name} HTTP {} {err}", status.as_u16()).trim().to_string());
+        }
+        if bytes.len() > max {
+            return Err(format!("{name} 回應太大"));
+        }
+        Ok((bytes.to_vec(), mime))
+    }
+}

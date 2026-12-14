@@ -1,5 +1,5 @@
 // AI 沒 @ 任何人的訊息也交給 Jev 判斷叫醒（#230）：過門檻者被叫醒並有順位、低分者略過；任何失敗誰都不叫醒；
-// 達輪數上限不打 Jev；不套用保底；已有 @ 點名的 AI 訊息維持原行為；同一則訊息以第一次存下的 wake_info 為準。
+// 不再查輪數上限（#3539）；不套用保底；已有 @ 點名的 AI 訊息維持原行為；同一則訊息以第一次存下的 wake_info 為準。
 // 執行：SUPABASE_URL=http://x SUPABASE_SERVICE_ROLE_KEY=x deno test -A supabase/functions/_shared/wake_ai_silent_test.ts
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { handleNodeRoomAction, type RoomDeps, type RoomMember } from "./rooms.ts";
@@ -15,7 +15,7 @@ const MEMBERS: RoomMember[] = [
 // 候選（不含發言者 aegis、不含真人）依標示排序：H-主線、W02
 const aiMsg = (extra: Record<string, unknown> = {}) => ({ seq: 5, from: "aegis", from_kind: "ai", trust: "member", body: "我整理好了，誰來接？", mentions: [] as string[], ...extra });
 
-type Opts = { messages?: unknown[]; chain?: unknown; chainError?: boolean; wakeSet?: "ok" | "error" | "legacy" };
+type Opts = { messages?: unknown[]; wakeSet?: "ok" | "error" | "legacy" };
 function fake(o: Opts = {}, reader = "w02") {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   const stored: Record<number, unknown> = {};
@@ -24,7 +24,6 @@ function fake(o: Opts = {}, reader = "w02") {
       calls.push({ fn, args });
       if (fn === "asn_relay_room_read") return Promise.resolve({ data: { key: reader, last_seq: 5, messages: o.messages ?? [aiMsg()] }, error: null });
       if (fn === "asn_relay_room_members") return Promise.resolve({ data: { key: reader, members: MEMBERS }, error: null });
-      if (fn === "asn_relay_room_ai_chain") return Promise.resolve(o.chainError ? { data: null, error: "no function" } : { data: o.chain ?? { count: 0, limit: 5 }, error: null });
       if (fn === "asn_relay_room_wake_set") {
         if (o.wakeSet === "error") return Promise.resolve({ data: null, error: "boom" });
         if (o.wakeSet === "legacy") return Promise.resolve({ data: { set: true }, error: null });
@@ -106,24 +105,19 @@ Deno.test("AI 無 @：全員低分也不套用保底；對照真人訊息同樣�
   assertEquals((await read(f2.deps)).body.messages[0].for_me, true);
 });
 
-Deno.test("AI 無 @：達輪數上限（含上限 0）不打 Jev、無人叫醒，wake_info 全部略過並標明輪數上限；未達上限則照常", async () => {
-  for (const chain of [{ count: 5, limit: 5 }, { count: 7, limit: 5 }, { count: 0, limit: 0 }]) {
-    const j = jev([0.9, 0.9]);
-    const f = fake({ chain });
-    f.deps.rank = j.rank;
-    const r = await read(f.deps);
-    assertEquals(r.body.messages[0].for_me, false);
-    assertEquals(j.count(), 0, "不打 Jev");
-    assertEquals(setCalls(f.calls)[0].args.p_info.map((e) => [e.hold, e.rank, e.lim]), [[true, 0, true], [true, 0, true]]);
-    assertEquals(f.calls.find((c) => c.fn === "asn_relay_room_ai_chain")!.args.p_seq, 5);
-  }
-  const f = fake({ chain: { count: 4, limit: 5 } });
-  f.deps.rank = jev([0.9, 0.9]).rank;
-  assertEquals((await read(f.deps)).body.messages[0].for_me, true);
+Deno.test("AI 無 @：不查輪數上限，前面已經很多輪也照 Jev 判斷叫醒（#3539）", async () => {
+  const j = jev([0.9, 0.9]);
+  const f = fake();
+  f.deps.rank = j.rank;
+  const r = await read(f.deps);
+  assertEquals(r.body.messages[0].for_me, true);
+  assertEquals(j.count(), 1);
+  assertEquals(f.calls.filter((c) => c.fn === "asn_relay_room_ai_chain").length, 0);
+  assertEquals(setCalls(f.calls)[0].args.p_info.map((e) => [e.hold, e.lim]), [[false, undefined], [false, undefined]]);
 });
 
-Deno.test("AI 無 @：輪數查詢失敗（舊後台）、存入失敗、舊版存入函式（不回存下的版本）→ 誰都不叫醒", async () => {
-  for (const o of [{ chainError: true }, { wakeSet: "error" as const }, { wakeSet: "legacy" as const }]) {
+Deno.test("AI 無 @：存入失敗、舊版存入函式（不回存下的版本）→ 誰都不叫醒", async () => {
+  for (const o of [{ wakeSet: "error" as const }, { wakeSet: "legacy" as const }]) {
     const f = fake(o);
     f.deps.rank = jev([0.9, 0.9]).rank;
     const r = await read(f.deps);

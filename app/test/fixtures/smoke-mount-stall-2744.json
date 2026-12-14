@@ -1,0 +1,17 @@
+{
+  "說明": "#2744：用偵錯協定把 list-dev-more-modern 頁面起步時的一個模組請求（lib/core/ui-kit.mjs）壓住 20 秒，等掛上等到 15 秒逾時時，當場抓到的原始輸出（埠號換成 PORT；頁面外殼文字與計時細節 appHead／nav／callsTail／resPending 略去，其餘欄位與值照原文）。",
+  "why": "Vue 還沒掛上（#app 仍有 v-cloak）",
+  "ms": 15282,
+  "errors": [],
+  "pending": ["http://127.0.0.1:PORT/lib/core/ui-kit.mjs"],
+  "failed": [],
+  "diag": {
+    "readyState": "interactive",
+    "path": "/pages/list/list.html",
+    "cloak": true,
+    "calls": 0,
+    "missing": [],
+    "res": 250
+  },
+  "con": []
+}

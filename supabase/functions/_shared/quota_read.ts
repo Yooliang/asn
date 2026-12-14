@@ -25,6 +25,7 @@ const LABELS: Record<string, Record<string, string>> = {
   gemini: { five_hour: "Gemini Models 5小時", weekly: "Gemini Models 每週" },
   grok: { weekly: "每週 Super 限制（已用）" },
   minimax: { five_hour: "5小時（已用）", weekly: "週（已用）" },
+  muse: { weekly: "本週" },
 };
 
 export type QuotaRow = { vendor: string; plan?: string | null; windows?: unknown };

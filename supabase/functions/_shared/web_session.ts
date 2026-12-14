@@ -13,58 +13,55 @@
 import { type AuthUser, bearerToken, type Reply } from "./account.ts";
 import { SIGN_HEADER } from "./owner_sign.ts";
 import { notifyPush, type PushDeps } from "./push_ctl.ts";
+import { UUID_RE as UUID } from "./id_format.ts";
 
 export const WEB_HEADER = "x-asn-web";
 export const WEB_FORBIDDEN = "web_forbidden";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const WEB_DEVICE = /^[A-Za-z0-9_-]{16,64}$/;
 
-/** 網頁節點可以做的動作。第 0 階段只放讀取類；回信、附件、群組等之後各階段再逐項加入 */
 export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
-  "list", // 名單（網頁節點自己傳 p_include_web，看得到其他網頁登入）
-  "whoami", // 自己的節點代號與門鈴頻道
-  "inbox", // 收自己這個網頁節點的信（只動自己的列）
-  "ack", // 確認收到自己的信（資料庫只認自己節點的列）
-  "chat_history", // 往來記錄（要本人簽章；資料庫對網頁節點再過濾一次通知類）
-  "read_sync", // 已讀位置同步（要本人簽章）
-  "avatar", // 看同租戶設備的頭像（唯讀）
-  "partner_avatar", // 看同租戶夥伴的頭像（唯讀）
-  "web_sessions_list", // 這個帳號的網頁登入清單
-  "web_logout_all", // 登出這個帳號所有網頁
+  "list",
+  "whoami",
+  "inbox",
+  "ack",
+  "chat_history",
+  "read_sync",
+  "avatar",
+  "partner_avatar",
+  "web_sessions_list",
+  "web_logout_all",
 ]);
 
-/** 網頁節點明確不能做的動作（其餘沒列的也一律拒絕；這份清單的用途是讓守門測試逼人對每個新動作表態） */
 export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
-  // 發節點、發金鑰、換金鑰、邀請、裝置授權
-  "register", "reissue", "invite", "node_create", "node_claim", "node_rotate_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename",
-  "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_update_request", "node_update_status",
-  "device_code_start", "device_code_poll", "device_code_approve", "device_key_publish", "device_key_alert", "device_rename", "leave",
-  // 設備取代（#1860 H）：資料庫的 asn_user_owns_node 不排除網頁節點，網頁不能做取代靠這份清單擋
+  "register", "reissue", "invite", "site_record_write", "node_create", "node_claim", "node_rotate_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "cloud_channel_list", "cloud_channel_invite", "cloud_channels_report",
+  "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "node_update_request", "node_update_status",
+  "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_alert", "device_key_bind_start", "device_rename", "leave",
   "device_replace_candidates", "device_replace", "device_replace_dismiss",
-  // 帳號層設定（之後依需要逐項開放）
   "account_bootstrap", "account_name", "account_settings", "account_device_prefs", "account_chat_pins",
-  // 需要本人在手機確認的決定類，與會洩漏請求內容的清單
+  "account_flags",
   "perm_req_create", "perm_req_take", "perm_req_result", "perm_req_list", "perm_req_decide",
   "term_req_create", "term_req_take", "term_req_result", "term_req_list", "term_req_decide",
   "secret_request", "secret_fetch", "secret_pending", "secret_reply",
   "group_confirm_decide", "group_confirm_list", "acct_login_alert",
   // 電腦端取件與回報、遠端開視窗與管理夥伴
-  "launch", "launchers", "launch_pending", "launch_result",
-  "partner_op", "partner_ops", "partner_archive", "partner_op_pending", "partner_op_result", "partner_op_progress", "partner_sync", "partner_list", "partner_succeed",
-  "acct_report", "acct_list", "acct_switch", "acct_switch_pending", "acct_switch_result", "acct_switch_status", "acct_roster",
+  "launch", "launchers", "launch_pending", "launch_result", "launch_cancel", "launch_cancel_result",
+  "partner_op", "partner_ops", "partner_archive", "partner_usage_since", "partner_op_pending", "partner_op_result", "partner_op_progress", "partner_sync", "partner_claim", "partner_list", "partner_succeed",
+  "acct_report", "acct_list", "acct_switch", "acct_switch_pending", "acct_switch_result", "acct_switch_status", "acct_switch_cancel", "acct_roster",
   "term_view_start", "term_view_report", "term_view_pending", "term_view_accept", "term_view_notice", "term_view_stop",
   "asn_setup_result", "asn_setup_code_put", "asn_update_result",
   // 分享、額度、用量、官網寫入、推播註冊
   "acct_share_create", "acct_share_revoke", "quota_read", "usage_report", "usage_list", "site_meeting_add", "site_release_upsert", "site_item_upsert", "push_register", "push_unregister",
   // 運維與通知回報（電腦端用節點金鑰打的）
-  "roster", "bridge_notice", "system_alert", "misroute_notice", "waiting_notice", "node_mismatch_notice", "mux_blind_notice", "mux_down_notice", "mux_resume_notice", "compact_notice", "outbox_bad_notice",
+  "roster", "bridge_notice", "system_alert", "misroute_notice", "waiting_notice", "node_mismatch_notice", "mux_blind_notice", "mux_down_notice", "mux_resume_notice", "compact_notice", "outbox_bad_notice", "app_crash_notice", "chat_note",
   "asn_presence", "set_name", "window_rename", "set_avatar", "set_partner_avatar", "tts", "tts_voices",
+  // 開發工具問 Jev 兩段函式是否同一件事（#2780）：只給白名單的一般節點
+  "jev_pair",
   // 回報匯流排（#2161 2b）：預設不開放網頁，之後要開再說
   "report", "report_get",
   // 寄信、附件、群組：第 2、3 階段再開放
   "send", "sent_status", "inbox_peek", "attach_init", "attach_commit", "attach_url", "attach_sweep",
-  "group_ai_add", "group_ai_remove", "group_allow_others", "group_create", "group_invite_accept", "group_invite_create", "group_invite_preview", "group_invite_revoke", "group_leave", "group_upgrade",
+  "group_ai_add", "group_ai_remove", "group_allow_others", "group_create", "group_invite_accept", "group_invite_create", "group_invite_preview", "group_invite_revoke", "group_leave", "group_rename", "group_upgrade",
   "room_list", "room_post", "room_read", "room_create", "room_add", "room_remove", "room_pin_set", "room_pin_get", "room_confirm_request", "room_confirm_status",
 ]);
 

@@ -52,7 +52,7 @@ Deno.test("守門：原始碼裡每一處吃陣列的檢查都登記在 batch_ac
   const found = scanSources();
   const reg = registered();
   const missing = [...found].filter(([k, n]) => (reg.get(k) ?? 0) < n).map(([k, n]) => `${show(k)}（原始碼 ${n} 處，登記 ${reg.get(k) ?? 0}）`);
-  assertEquals(missing, [], "有吃陣列的檢查沒登記：到 supabase/functions/_shared/batch_actions.ts 補一列，寫明壞一筆時是 drop_one／whole_batch／single_request／read_only／not_input");
+  assertEquals(missing, [], "有吃陣列的檢查沒登記：到 supabase/functions/_shared/batch_actions.ts 補一列，寫明壞一筆時是 drop_one／whole_batch／keep_whole／single_request／read_only／not_input");
 });
 
 Deno.test("守門：登記的每一列在原始碼裡都找得到（不留過期的登記）", () => {
@@ -86,4 +86,15 @@ Deno.test("守門：設備回報類（有 action）還是整批拒絕的，說�
   // 改好一個就把那列改成 drop_one，這裡自動不再要求它；新增的整批拒絕設備回報也要附單號
   const pending = BATCH_SITES.filter((s) => s.rule === "whole_batch" && ["read_sync", "usage_report", "mux_resume_notice"].includes(s.action ?? ""));
   for (const s of pending) assert(/^整批拒絕，待改 #\d+：/.test(s.note), `${s.action} 的說明要以「整批拒絕，待改 #單號：」開頭，實際：${s.note}`);
+});
+
+Deno.test("#2506 守門：剩下幾類都評估完了：沒有待改的整批拒絕；刻意整批的要寫理由與單號", () => {
+  const rules = (file: string) => BATCH_SITES.filter((s) => s.file === file).map((s) => s.rule);
+  assertEquals(BATCH_SITES.filter((s) => s.rule === "whole_batch").map((s) => s.label), []);
+  for (const s of BATCH_SITES.filter((s) => s.rule === "keep_whole")) assert(/^評估後維持（#\d+）：/.test(s.note), `${s.label} 的說明要以「評估後維持（#單號）：」開頭`);
+  assertEquals(BATCH_SITES.filter((s) => s.action === "ack").map((s) => s.rule), ["keep_whole", "keep_whole"]);
+  assertEquals(rules("_shared/account.ts"), ["keep_whole"]);
+  assertEquals(rules("_shared/groups.ts"), ["keep_whole"]);
+  assertEquals(rules("_shared/site_write.ts"), ["single_request", "single_request"]);
+  assert(BATCH_SITES.filter((s) => s.label.startsWith("啟動設定摘要")).every((s) => s.rule === "drop_one"));
 });

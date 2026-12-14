@@ -3,13 +3,13 @@
 //   節點金鑰的動作（電腦）：fp_show_take、fp_show_ack
 // 指紋與 QR 內容由電腦在本機產生，後台不經手：這裡沒有任何欄位能放它們。門鈴只帶 kind，不帶內容、不帶 node。
 import { fail, type Json, type Reply, UUID_RE } from "./term_request.ts";
+import { NODE_ID_RE as NODE_RE } from "./id_format.ts";
 
 export type FpShowDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json | null; error: unknown }>;
   ring: (topic: string, payload?: Record<string, unknown>) => Promise<void>;
 };
 
-const NODE_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const DETAIL_MAX = 200;
 const NOT_DONE: Reply = { status: 404, body: { error: "not_found" } };
 

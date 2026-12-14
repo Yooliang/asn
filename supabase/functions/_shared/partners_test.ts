@@ -1,15 +1,8 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import {
-  decidePartner, handlePartnerList, handlePartnerSucceed, handlePartnerSync, parsePartnerSync, parseSucceed, type PartnerRec,
-  resolvePartner, type RpcFn,
-} from "./partners.ts";
+import { handlePartnerClaim, handlePartnerList, handlePartnerSucceed, handlePartnerSync, parsePartnerSync, parseSucceed, type RpcFn } from "./partners.ts";
 
 const S1 = "sess-0001-aaaa";
 const S2 = "sess-0002-bbbb";
-const rec = (id: string, name: string | null, session: string | null, extra: Partial<PartnerRec> = {}): PartnerRec => ({
-  id, name, session, sessions: session ? [session] : [], oldNames: [], ...extra,
-});
-
 Deno.test("parsePartnerSync：整理名單；壞的 session／引擎／模型只當沒帶", () => {
   assertEquals(
     parsePartnerSync({ windows: [{ name: "甲", session_id: S1, engine: "claude", model: " opus " }, { name: "乙", session_id: "!!", engine: "Bad", model: "" }] }),
@@ -36,7 +29,7 @@ Deno.test("parsePartnerSync（#2507）：被丟的條目帶合規對話編號才
 Deno.test("parsePartnerSync：不是陣列或超過 100 筆整份拒絕；多餘欄位丟掉（不收節點）", () => {
   for (const b of [null, "x", {}, { windows: "x" }]) assertEquals(parsePartnerSync(b), null, JSON.stringify(b));
   assertEquals(parsePartnerSync({ windows: Array.from({ length: 101 }, (_, i) => ({ name: "n" + i })) }), null);
-  assertEquals(Object.keys(parsePartnerSync({ windows: [{ name: "甲", node: "別人", partner_id: "p_x" }] })!.windows[0]).sort(), ["engine", "model", "name", "session_id"]);
+  assertEquals(Object.keys(parsePartnerSync({ windows: [{ name: "甲", node: "別人" }] })!.windows[0]).sort(), ["engine", "model", "name", "session_id"]);
 });
 
 Deno.test("parsePartnerSync（#2505）：名字不合格的那一筆只丟那一筆、其餘照收，dropped 記原始名字", () => {
@@ -118,47 +111,45 @@ Deno.test("handlePartnerSync：資料庫還沒套用 migration＝404（橋靜默
   assertEquals((await handlePartnerSync({ rpc: mk(null, null) }, { id: "T" }, ok)).body, { ok: true, partners: [] });
 });
 
-Deno.test("規則 1：同 session、名字變了 → 改名（記舊名）", () => {
-  assertEquals(decidePartner([rec("p1", "甲", S1)], { name: "乙", session: S1 }), { kind: "rename", id: "p1", from: "甲" });
+Deno.test("#2479 B2 partner_id：格式對的原樣帶給資料庫；沒帶（沒有、null、空字串）就沒有這個鍵，視窗照收、不算 dropped（格式不對的整列丟掉，見 partners_id_drop_test.ts）", async () => {
+  const PID = "p_" + "a".repeat(20);
+  const windows = [
+    { name: "甲", partner_id: PID },
+    { name: "戊", partner_id: null },
+    { name: "己" },
+    { name: "庚", partner_id: "" },
+  ];
+  const calls: Record<string, unknown>[] = [];
+  const rpc: RpcFn = (_fn, args) => { calls.push(args); return Promise.resolve({ data: { partners: [] }, error: null }); };
+  const r = await handlePartnerSync({ rpc }, { id: "H" }, { windows });
+  assertEquals(r, { status: 200, body: { ok: true, partners: [] } });
+  const sent = calls[0].p_windows as Record<string, unknown>[];
+  assertEquals(sent.map((w) => w.name), ["甲", "戊", "己", "庚"]);
+  assertEquals(sent[0].partner_id, PID);
+  for (const w of sent.slice(1)) assertEquals("partner_id" in w, false, String(w.name));
 });
 
-Deno.test("規則 2：名字相同、session 換了 → 同一位換 session（交接）；沒帶 session＝不動", () => {
-  assertEquals(decidePartner([rec("p1", "甲", S1)], { name: "甲", session: S2 }), { kind: "handoff", id: "p1", from: S1 });
-  assertEquals(decidePartner([rec("p1", "甲", S1)], { name: "甲", session: null }), { kind: "same" });
-  assertEquals(decidePartner([rec("p1", "甲", null)], { name: "甲", session: S2 }), { kind: "handoff", id: "p1", from: null });
-  assertEquals(decidePartner([rec("p1", "甲", S1)], { name: "甲", session: S1 }), { kind: "same" });
+Deno.test("#2479 B2 沒帶 partner_id：送給資料庫的內容與以前完全相同", async () => {
+  const calls: Record<string, unknown>[] = [];
+  const rpc: RpcFn = (_fn, args) => { calls.push(args); return Promise.resolve({ data: { partners: [] }, error: null }); };
+  await handlePartnerSync({ rpc }, { id: "H" }, { windows: [{ name: "甲", session_id: "sess-0001-aaaa", engine: "claude" }] });
+  assertEquals(JSON.stringify(calls[0]), JSON.stringify({ p_node: "H", p_windows: [{ name: "甲", session_id: "sess-0001-aaaa", engine: "claude", model: null }] }));
 });
 
-Deno.test("規則 3：名字和 session 都換 → 新夥伴", () => {
-  assertEquals(decidePartner([rec("p1", "甲", S1)], { name: "乙", session: S2 }), { kind: "new" });
-  assertEquals(decidePartner([], { name: "乙", session: null }), { kind: "new" });
+Deno.test("#2479 舊做法的欄位不再轉給資料庫：seq、new_partner、new_key", () => {
+  const r = parsePartnerSync({ windows: [{ seq: 0, name: "甲", new_partner: true, new_key: "t_" + "b".repeat(20) }] })!;
+  assertEquals(r.dropped, []);
+  assertEquals(Object.keys(r.windows[0]).sort(), ["engine", "model", "name", "session_id"]);
 });
 
-Deno.test("規則 4：同一台兩個同名 → 擋（不處理）", () => {
-  assertEquals(decidePartner([rec("p1", "甲", S1)], { name: "甲", session: S2 }, true), { kind: "blocked" });
-});
-
-Deno.test("舊 session 被接回來（名字也變）仍是同一位；session 優先於名字", () => {
-  const p1 = rec("p1", "甲", S2, { sessions: [S1, S2] });
-  assertEquals(decidePartner([p1], { name: "乙", session: S1 }), { kind: "rename", id: "p1", from: "甲" });
-  assertEquals(decidePartner([p1], { name: "甲", session: S1 }), { kind: "handoff", id: "p1", from: S2 });
-  // 名字屬於另一位、但 session 屬於 p2 → 以 session 為準（p2 改名成這個名字，p1 讓出）
-  const p3 = rec("p3", "丙", S2);
-  assertEquals(decidePartner([rec("p1", "甲", S1), p3], { name: "甲", session: S2 }), { kind: "rename", id: "p3", from: "丙" });
-});
-
-Deno.test("resolvePartner：目前名字優先；7 天內的舊名也解析得到；過期或別台解析不到", () => {
-  const day = 86_400_000;
-  const now = 100 * day;
-  const p1 = rec("p1", "乙", S1, { oldNames: [{ name: "甲", at: now - 2 * day }, { name: "舊", at: now - 8 * day }] });
-  const p2 = rec("p2", "甲", S2); // 後來有別人用了「甲」：目前名字優先
-  assertEquals(resolvePartner([p1], "乙", now), "p1");
-  assertEquals(resolvePartner([p1], "甲", now), "p1");
-  assertEquals(resolvePartner([p1], "舊", now), null);
-  assertEquals(resolvePartner([p1, p2], "甲", now), "p2");
-  assertEquals(resolvePartner([p1], "沒這人", now), null);
-  const p3 = rec("p3", "丙", null, { oldNames: [{ name: "甲", at: now - 1 * day }] });
-  assertEquals(resolvePartner([p1, p3], "甲", now), "p3"); // 兩個舊名都在轉寄期：最近改的優先
+Deno.test("#2479 回應：資料庫的 replaced 原樣帶回；refused 只留格式對的、沒有就不帶這個鍵", async () => {
+  const A = "p_" + "a".repeat(20), B = "p_" + "b".repeat(20);
+  const partners = [{ name: "甲", partner_id: A, replaced: B }];
+  const mk = (data: unknown): RpcFn => () => Promise.resolve({ data, error: null });
+  const ok = { windows: [{ name: "甲", partner_id: B }] };
+  const r = await handlePartnerSync({ rpc: mk({ partners, refused: [B, "亂", 7] }) }, { id: "H" }, ok);
+  assertEquals(r.body, { ok: true, partners, refused: [B] });
+  assertEquals((await handlePartnerSync({ rpc: mk({ partners, refused: [] }) }, { id: "H" }, ok)).body, { ok: true, partners });
 });
 
 Deno.test("relay/index.ts：partner_sync 排在金鑰驗證之後，節點取自金鑰（me），不收 body 的節點", async () => {
@@ -241,4 +232,33 @@ Deno.test("relay/index.ts：partner_succeed／partner_list 排在金鑰驗證之
     const block = src.slice(at, src.indexOf("return json(r.status", at));
     if (!block.includes(fn) || !block.includes("me,") || !block.includes("SIGN_HEADER")) throw new Error(`${act} 要用 me 與 SIGN_HEADER`);
   }
+});
+
+// #2903 要號：節點取自 me.id、鍵格式先擋掉不打資料庫、資料庫沒這支函式回 404、成功只回 ok／partner_id／existing
+const CK = "c".repeat(32);
+Deno.test("handlePartnerClaim：節點取自 me.id；成功回 partner_id 與 existing；引擎模型不合只當沒帶", async () => {
+  const calls: Array<[string, Record<string, unknown>]> = [];
+  const rpc: RpcFn = (fn, args) => { calls.push([fn, args]); return Promise.resolve({ data: { ok: true, partner_id: "p_" + "1".repeat(20), existing: false, extra: 1 }, error: null }); };
+  const r = await handlePartnerClaim({ rpc }, { id: "T" }, { node: "別人", claim_key: CK, engine: "Bad", model: "opus" });
+  assertEquals(r, { status: 200, body: { ok: true, partner_id: "p_" + "1".repeat(20), existing: false } });
+  assertEquals(calls, [["asn_relay_partner_claim", { p_node: "T", p_claim_key: CK, p_engine: null, p_model: "opus" }]]);
+});
+
+Deno.test("handlePartnerClaim：鍵或 body 格式不對 400 且不打資料庫", async () => {
+  let n = 0;
+  const rpc: RpcFn = () => { n++; return Promise.resolve({ data: null, error: null }); };
+  for (const b of [null, [], "x", {}, { claim_key: 5 }, { claim_key: "C".repeat(32) }, { claim_key: "c".repeat(31) }, { claim_key: "c".repeat(33) }]) {
+    assertEquals(await handlePartnerClaim({ rpc }, { id: "T" }, b), { status: 400, body: { error: "bad_request" } });
+  }
+  assertEquals(n, 0);
+});
+
+Deno.test("handlePartnerClaim：資料庫沒有這支函式 404、其他錯 500、回應缺編號 500、資料庫回錯誤碼照對應", async () => {
+  const mk = (data: unknown, error: unknown): RpcFn => () => Promise.resolve({ data, error });
+  const b = { claim_key: CK };
+  assertEquals((await handlePartnerClaim({ rpc: mk(null, { code: "PGRST202" }) }, { id: "T" }, b)).status, 404);
+  assertEquals((await handlePartnerClaim({ rpc: mk(null, { code: "XX000", message: "boom" }) }, { id: "T" }, b)).status, 500);
+  assertEquals((await handlePartnerClaim({ rpc: mk({ ok: true }, null) }, { id: "T" }, b)).status, 500);
+  assertEquals((await handlePartnerClaim({ rpc: mk({ error: "not_found" }, null) }, { id: "T" }, b)).status, 404);
+  assertEquals((await handlePartnerClaim({ rpc: mk({ error: "bad_request" }, null) }, { id: "T" }, b)).status, 400);
 });

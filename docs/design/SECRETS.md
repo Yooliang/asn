@@ -69,7 +69,7 @@ git／ssh ──呼叫──▶ asn-askpass.exe "Password for 'https://…': "
 
 - 請求（`ConfirmRequest`）有 `kind`：`Secret`（輸入一段機密，第一期唯一用到的）與 `Permission`（只問允許／拒絕，沒有輸入欄，**預留給 #23**）。
 - 結果（`Verdict`）有 `Secret`、`Allow`、`Deny`、`Cancelled`、`TimedOut`。
-- 排隊、逾時、對方斷線時關窗，都在 `Broker` 做，與視窗長什麼樣無關；正式版的視窗（`askpass/dialog.rs` + `ui/askpass.html`）和測試用的假視窗都實作同一個介面。畫面的純邏輯（`ui/lib/askpass-dialog.mjs`）已經認得 `permission` 種類（按鈕「允許」「拒絕」）。
+- 排隊、逾時、對方斷線時關窗，都在 `Broker` 做，與視窗長什麼樣無關；正式版的視窗（`askpass/dialog.rs` + `ui/pages/askpass/askpass.html`）和測試用的假視窗都實作同一個介面。畫面的純邏輯（`ui/lib/notice/askpass-dialog.mjs`）已經認得 `permission` 種類（按鈕「允許」「拒絕」）。
 - 第一期的管道**不接受** `Permission`：請求端只能要密碼。#23 要用時，在 `Broker` 另開入口即可，不必改視窗與排隊。
 
 ### 威脅模型

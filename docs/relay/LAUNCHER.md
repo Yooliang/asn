@@ -1,5 +1,7 @@
 # 遠端開 Claude 視窗（手機 App「電腦」）規劃
 
+> 2026-11-30：本文的「機器橋」指當時的 Node 版（`relay/machine/`），已從程式庫刪除（#2614）；現在由 `app/src-tauri/src/bridge/launcher.rs` 做。
+
 2026-10-02 擁有者要求：裝了 #50 機器橋的電腦，要能從手機開一個新的 Claude 對話視窗；做成獨立的 App，每台電腦各自設定啟動方式。
 規劃：H-Irori（保留期內應擁有者要求撰寫）；實作由 H-Irori-2 排程。前提：#50 機器橋已安裝。
 
@@ -30,7 +32,7 @@
 ```
 
 - 家用機的 default 是擁有者給的指令**去掉** `--dangerously-load-development-channels server:irori-relay`（#50 機器橋已接手 H 節點收信，帶 channel 的視窗會搶同一把 H 金鑰的 inbox）；公司機在自己的 launcher.json 寫自己的。
-- `{name}` 是唯一允許的替換欄位，且必須符合 `^[A-Za-z0-9\-\u4e00-\u9fff]{1,40}$`；**工作資料夾只能從 cwd_allow 選**；第一句話不拼進指令列，改在視窗啟動後由收發室用 SendMessage 送進去。
+- `{name}` 是唯一允許的替換欄位，且必須符合 `^[A-Za-z0-9\-\u4e00-\u9fff]{1,60}$`；**工作資料夾只能從 cwd_allow 選**；第一句話不拼進指令列，改在視窗啟動後由收發室用 SendMessage 送進去。
 - 建議沿用 partner-relay 的 `spawn-partner.ps1` 的做法（清掉繼承的 `CLAUDE_*`、`NO_COLOR`，開 Remote Control），launcher 可以直接呼叫它。
 
 ### 明寫「這台不開放」（0.2 H2）
@@ -70,5 +72,5 @@
 - **介面改動（擁有者裁示）**：不做獨立的「電腦」App，改放在 Irori Chat「聯絡人」分頁——每個設備分組的標題列旁有「＋ 開新視窗」（只有機器橋回報了 launcher.json 的電腦才出現）。表單＝電腦（同設備多台才出現）、啟動設定、視窗名（依最近開過的「名字-數字」＋1）、工作資料夾、第一句話（選填）；下方列最近的啟動紀錄。送出後顯示進度，開好可直接「開啟對話」；新視窗出現在同一個列表。3D 房間手機與 /chat/ 共用同一份（`web/js/phone/app_chat.js`）。
 - 仲介：`supabase/sql/07_launch.sql`（`relay.launches`、`relay.nodes.launcher`；`irori_relay_set_launcher／launch／launch_pending／launch_result／launchers`）；`irori-relay` 動作 `launch`、`launchers`（owner 節點）、`launch_pending`、`launch_result`（機器節點），`roster` 可附 `launcher` 摘要；`irori-api` 的 `GET /launchers`、`POST /launch`（登入的擁有者，身分是 owner 節點，跟建群組同一條路）。共用邏輯 `supabase/functions/_shared/launch.ts`。
 - 機器橋：`relay/machine/launcher.mjs`（細節見 relay/machine/README.md「遠端開 Claude 視窗」），範本 `relay/machine/launcher.example.json`。
-- 跟規劃不同的地方：卡信任確認的判斷改成「30 秒內沒出現在 `claude agents` 名單」（回 `unconfirmed`，3 分鐘內出現仍補 `ok`），不列舉 node 子行程；第一句話在視窗出現後當成 owner 來信經收發室送進去，同時記進該視窗的往來紀錄（聊天裡看得到）。
+- 跟規劃不同的地方：卡信任確認的判斷改成「60 秒內沒出現在 `claude agents` 名單」（回 `unconfirmed`，3 分鐘內出現仍補 `ok`），不列舉 node 子行程；第一句話在視窗出現後當成 owner 來信經收發室送進去，同時記進該視窗的往來紀錄（聊天裡看得到）。
 - 沒做：第 4 期希緒的 `open_window` 工具（I-Irori-2 裁示這次不做）。

@@ -67,6 +67,38 @@ Deno.test("requestPartnerOp：通過就呼叫資料庫函式（帶簽章者）�
   assertEquals(rings, ["bell-H"]);
 });
 
+const PID = "p_0123456789abcdef0123";
+
+Deno.test("parsePartnerOp：收夥伴編號（名字可不帶）；沒帶編號時和以前一樣要有名字；編號格式不對整筆拒收", () => {
+  const rest = { new_name: null, model: null, note: null };
+  assertEquals(parsePartnerOp({ node: "H", partner_id: PID, op: "close" }), { node: "H", name: null, partner_id: PID, op: "close", ...rest });
+  assertEquals(parsePartnerOp({ ...OK, partner_id: PID }), { ...OK, partner_id: PID, ...rest });
+  // 帶了編號時名字不合格就不傳下去（資料庫本來就不看）
+  assertEquals(parsePartnerOp({ node: "H", name: "a\nb", partner_id: PID, op: "info" }), { node: "H", name: null, partner_id: PID, op: "info", ...rest });
+  for (const empty of [undefined, null, ""]) {
+    assertEquals(parsePartnerOp({ ...OK, partner_id: empty }), { ...OK, ...rest });
+    assertEquals(parsePartnerOp({ node: "H", partner_id: empty, op: "close" }), { error: "bad_request" });
+  }
+  for (const bad of ["p_1", "p_0123456789ABCDEF0123", `${PID}0`, 5, ["x"], {}]) {
+    assertEquals(parsePartnerOp({ ...OK, partner_id: bad }), { error: "bad_request" }, String(bad));
+  }
+});
+
+Deno.test("requestPartnerOp：有帶夥伴編號才多傳 p_partner_id", async () => {
+  const { deps, calls } = fakeDeps();
+  assertEquals((await requestPartnerOp(deps, "P", { node: "H", partner_id: PID, op: "close" }, USER)).status, 200);
+  assertEquals(calls, [{ fn: "asn_relay_partner_op", args: { p_actor: "P", p_signed_user: USER, p_node: "H", p_name: null, p_op: "close", p_new_name: null, p_model: null, p_note: null, p_partner_id: PID } }]);
+  await requestPartnerOp(deps, "P", OK, USER);
+  assertEquals("p_partner_id" in calls[1].args, false);
+});
+
+Deno.test("requestPartnerOp：帶夥伴編號喚醒、資料庫回 name_taken → 409 name_taken 原樣轉回，不敲門鈴", async () => {
+  const { deps, rings } = fakeDeps(() => ({ error: "name_taken" }));
+  const r = await requestPartnerOp(deps, "P", { node: "H", partner_id: PID, op: "resume" }, USER);
+  assertEquals(r, { status: 409, body: { error: "name_taken", detail: partnerOpErrorText("name_taken") } });
+  assertEquals(rings, []);
+});
+
 Deno.test("requestPartnerOp：資料庫拒絕時對應狀態碼與中文說明，不敲門鈴", async () => {
   for (const [code, status] of [["forbidden", 403], ["protected", 403], ["not_found", 404], ["no_launcher", 409], ["busy", 409], ["name_taken", 409], ["rate_limited", 429], ["bad_name", 400], ["already_online", 409], ["no_session", 409], ["device_offline", 409], ["not_claude", 409]] as const) {
     const { deps, rings } = fakeDeps(() => ({ error: code }));

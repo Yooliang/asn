@@ -1,0 +1,87 @@
+//! 收件名同時有兩個以上 Claude 視窗時的處理（#584，說明文字與規則見 bridge/dup_session.rs）。
+use super::*;
+use crate::bridge::dup_session::{self, Hold};
+
+impl Core {
+    /// 收件位址對到的這幾位裡，Claude 視窗有幾個（名單只收活著的程序，殘檔不算）
+    fn claude_count(&self, matched: &[PartnerId]) -> usize {
+        matched.iter().filter(|&id| self.engine_of(Some(id)) == "claude").count()
+    }
+
+    /// 回 Some(結果)＝這封信在這裡處理完（handle_mail_raw 直接回傳它）；None＝照常往下轉交。
+    /// `at`＝（收件的那一位, 收件名對到的同名那幾位）：收件人寫代號時那一位就是信上寫的，不是名單排第一的
+    pub(super) async fn dup_gate(&mut self, m: &Mail, at: (&PartnerId, &[PartnerId]), o: &Origin) -> Option<Option<String>> {
+        let po = self.partner_ops.clone()?;
+        let (first, matched) = at;
+        if self.engine_of(Some(first)) != "claude" || self.is_respond(Some(first)) {
+            return None;
+        }
+        // 說明與記錄裡寫的名字：這一位現在的視窗名
+        let shown = self.shown_of(first);
+        let target = shown.as_str();
+        // 本人按了「關掉」：只關指定的那一個（不管現在還是不是同名，交給 close_dup 判斷並回覆）
+        if let Some(cmd) = slash::parse(m).filter(|c| c.command == dup_session::CLOSE_CMD) {
+            return Some(self.close_dup_cmd(&po, m, (first, matched), &cmd.args).await);
+        }
+        if self.claude_count(matched) < 2 {
+            if self.dup_held.remove(&m.id).is_some() {
+                self.log.line(&format!("id={} to={target}: only one window now, delivering held mail", m.id));
+            }
+            return None;
+        }
+        match dup_session::hold_state(self.dup_held.get(&m.id).copied(), self.now) {
+            Hold::Waiting => Some(Some(target.to_string())),
+            Hold::Expired => {
+                self.dup_held.remove(&m.id);
+                self.log.line(&format!("id={} to={target}: still duplicate windows after waiting, gave up", m.id));
+                if !Self::is_system_notice(&o.from_agent) {
+                    self.send_back(o, &dup_session::expired_text(&DisplayName::new(target)), Some(first), None).await;
+                }
+                self.ack_ids(&[m.id.clone()]).await;
+                Some(None)
+            }
+            Hold::First => {
+                let same_name = matched.to_vec();
+                let wins = tokio::task::spawn_blocking(move || po.dup_windows(&same_name)).await.unwrap_or_default();
+                if wins.len() < 2 {
+                    return None; // 名單慢了一步，其實已經剩一個
+                }
+                self.dup_held.insert(m.id.clone().into(), self.now);
+                let pids: Vec<String> = wins.iter().map(|w| w.pid.to_string()).collect();
+                self.log.line(&format!("id={} to={target}: {} live windows share this name (pids {}), mail held until one is closed", m.id, wins.len(), pids.join(",")));
+                if !Self::is_system_notice(&o.from_agent) {
+                    let text = dup_session::notice_text(&DisplayName::new(target), &wins, self.now, mail::is_person_mail(m));
+                    self.send_back(o, &text, Some(first), None).await;
+                }
+                Some(Some(target.to_string()))
+            }
+        }
+    }
+
+    /// 本人寄來的 `/asn-close-dup <pid>`：背景關掉那一個，做完由 PartnerOps 回信並 ack。
+    /// `to`＝（收件那一位, 同名的那幾位）
+    async fn close_dup_cmd(&mut self, po: &Arc<PartnerOps>, m: &Mail, to: (&PartnerId, &[PartnerId]), args: &str) -> Option<String> {
+        let target = self.shown_of(to.0);
+        let target = target.as_str();
+        match po.command_state(&m.id) {
+            Some(true) => {
+                self.ack_ids(&[m.id.clone()]).await;
+                return None;
+            }
+            Some(false) => return Some(target.to_string()),
+            None => {}
+        }
+        let from_agent = m.from_agent.clone().unwrap_or_default();
+        let Some(pid) = dup_session::parse_close_args(args) else {
+            let o = Origin { id: m.id.clone(), from_node: m.from_node.clone(), from_agent };
+            self.send_back(&o, "沒關掉：不知道要關哪一個", Some(to.0), Some(false)).await;
+            self.ack_ids(&[m.id.clone()]).await;
+            return None;
+        };
+        self.log.line(&format!("id={} from={}/{from_agent}: owner asked to close duplicate window pid={pid} of {target}", m.id, m.from_node));
+        let sender = mail::sender_line(m).trim_start_matches("寄件人：").to_string();
+        let job = CommandJob { mail_id: m.id.clone(), partner: to.0.clone(), window: target.to_string(), command: dup_session::CLOSE_CMD.into(), args: pid.to_string(), from_node: m.from_node.clone(), from_agent, sender, reply_from: target.to_string() };
+        po.start_close_dup(job, to.1.to_vec(), pid);
+        Some(target.to_string())
+    }
+}

@@ -1,8 +1,8 @@
-// #2353 R3：Edge 的統一型號規則對共用向量（relay/shared/test-vectors/model-id.json）逐筆答對；字元集在 Edge 只能有一份。
+// #2353 R3：Edge 的統一型號規則對共用向量（shared/test-vectors/model-id.json）逐筆答對；字元集在 Edge 只能有一份。
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { isValidModelId, MODEL_ID_PATTERN } from "./model_id.ts";
 
-const V = JSON.parse(await Deno.readTextFile(new URL("../../../relay/shared/test-vectors/model-id.json", import.meta.url)));
+const V = JSON.parse(await Deno.readTextFile(new URL("../../../shared/test-vectors/model-id.json", import.meta.url)));
 
 Deno.test("#2353 MODEL_ID_PATTERN 與向量檔的 pattern 逐字相同", () => {
   assertEquals(MODEL_ID_PATTERN, V.pattern);

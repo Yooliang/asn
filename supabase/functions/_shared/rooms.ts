@@ -1,16 +1,18 @@
 // 群組（rooms）共用邏輯：節點（AI）用的 relay 函式與帳號擁有者登入用的路徑共用，規劃見 docs/relay/GROUPS.md（早期設計）。
-// 資料與權限的最後一道關在 supabase/sql/05_rooms.sql 的函式；這裡負責：解析 @點名、判定誰該回、節點動作的分派與拒絕。
+// 資料與權限的最後一道關在資料庫函式 asn_relay_room_*（見 supabase/migrations/）；這裡負責：解析 @點名、判定誰該回、節點動作的分派與拒絕。
 
 // deno-lint-ignore no-explicit-any
 type Json = any;
 import { noteHeld, type RankInput, type RoomRank } from "./wake_rank.ts";
 import { isReservedSender } from "./reserved_sender.ts";
+import { PARTNER_NAME_MAX } from "./partner_name.ts";
+import { ROOM_ID_RE, UUID_RE } from "./id_format.ts";
 
 export const OWNER_KEY = "~owner"; // 帳號擁有者本人的成員 key（節點代號不可能含 ~）；顯示名取租戶的帳號名稱
 export const WINDOW_SEP = "~";
 export const MAX_MENTIONS = 8;
 export const BODY_MAX = 20000;
-export const ROOM_ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
+export { ROOM_ID_RE };
 
 // 節點（AI）不准做的動作：建群組、改置頂、加人、移人。只有帳號擁有者本人（登入身分）能做
 export const OWNER_ONLY_ACTIONS = new Set(["room_create", "room_add", "room_remove", "room_pin_set"]);
@@ -18,8 +20,10 @@ export const OWNER_ONLY_ACTIONS = new Set(["room_create", "room_add", "room_remo
 // 危險操作類別（規格 2.5.1）：被別人點名的 AI 做這些之前，必須先請主持人在群組確認
 export const CONFIRM_KINDS = ["data_change", "deploy", "spend", "external_send", "account_config", "install_software", "other"] as const;
 
-// online：後台成員清單多帶的在線狀態（AI 視窗＝roster.seen_at 在 3 分鐘內；真人沒有這個欄位）。沒給（舊後台、真人）一律當在線（#1656）
-export type RoomMember = { key: string; name: string; role?: string; kind?: string; node_role?: string; label?: string; display_label?: string; member_kind?: string; online?: boolean };
+// online：後台成員清單多帶的在線狀態（AI 視窗＝roster.seen_at 在 5 分鐘內；真人沒有這個欄位）。沒給（舊後台、真人）一律當在線（#1656）
+export type RoomMember = { key: string; name: string; role?: string; kind?: string; node_role?: string; label?: string; display_label?: string; member_kind?: string; online?: boolean;
+  /** 視窗成員的夥伴編號（#2479 B6）：同租戶的讀者才有；真人、沒有夥伴資料的視窗、舊後台都沒有 */
+  partner_id?: string };
 export type RoomMessage = {
   seq: number; from: string; from_name?: string; trust: string; body: string; mentions: string[]; at: string;
   // 第 1a 期（多租戶群組）新增，舊後台沒有
@@ -68,7 +72,7 @@ export function parseMentions(body: string, members: RoomMember[], max = MAX_MEN
 }
 
 // #898：內文裡「@名字」對不到任何成員的那些名字（給發言者看「某某不在這個群組」）。
-// 只認開頭或空白、標點後面的 @（a@b.com 這種不算）；名字取到空白或句讀為止，最長 40 字；最多回 MAX_MENTIONS 個、不重複。
+// 只認開頭或空白、標點後面的 @（a@b.com 這種不算）；名字取到空白或句讀為止，最長 PARTNER_NAME_MAX 字；最多回 MAX_MENTIONS 個、不重複。
 const MENTION_START_OK = /[\s\p{P}\p{S}]/u;
 const MENTION_TAIL_PUNCT = /[，。、；：！？,.;:!?]+$/u;
 export function unmatchedMentions(body: string, members: RoomMember[], max = MAX_MENTIONS): string[] {
@@ -78,7 +82,7 @@ export function unmatchedMentions(body: string, members: RoomMember[], max = MAX
     const rest = body.slice(i + 1);
     let end = rest.search(/[\s，。、；：！？,;!?]/u); // 名字到空白或句讀為止（全形括號照留，例如「名字（設備）」）
     if (end < 0) end = rest.length;
-    const name = rest.slice(0, Math.min(end, 40)).replace(MENTION_TAIL_PUNCT, "");
+    const name = rest.slice(0, Math.min(end, PARTNER_NAME_MAX)).replace(MENTION_TAIL_PUNCT, "");
     if (!name) continue;
     // 這個位置有對到成員就不算（用同一套規則判斷：拿到下一個 @ 之前的這一段去解析，名字可以含空白）
     const nextAt = rest.indexOf("@");
@@ -120,7 +124,7 @@ const labelCmp = (a: RoomMember, b: RoomMember) => {
 /**
  * 退回叫醒（#1656）：真人發的訊息點名了某些 AI，但被點名的全是離線的 AI（沒有任何在線的 AI、也沒有點名真人）時，
  * 就改叫醒群組裡在線的 AI（發言者除外），免得「講完沒人回」。條件刻意收窄：
- * - 只有真人發的訊息（AI 發的不退回，避免 AI 互相叫來叫去；AI 之間另有輪數上限）；開頭紀錄、系統訊息不算
+ * - 只有真人發的訊息（AI 發的不退回，避免 AI 互相叫來叫去）；開頭紀錄、系統訊息不算
  * - 每一個被點名的鍵都對得到成員、而且都是離線的 AI（有點名真人、跨租戶對不到的、在線的 AI，都不退回）
  * - 沒有「純觀察」的成員種類（群組角色只有 owner／admin／member，AI 視窗都是一般成員），所以不另外排除
  */
@@ -138,7 +142,7 @@ export function fallbackWake(msg: WakeMsg, members: RoomMember[], selfKey = ""):
 export function wokenAis(msg: WakeMsg, members: RoomMember[], selfKey: string): RoomMember[] | null {
   if (msg.from === selfKey) return null;
   if (fallbackWake(msg, members, selfKey)) {
-    // 被點名的都離線：叫醒在線的 AI（不看 shouldRespond：沒有人被點到；真人發的訊息沒有輪數上限的問題）。讀者自己一定算在線
+    // 被點名的都離線：叫醒在線的 AI（不看 shouldRespond：沒有人被點到）。讀者自己一定算在線
     const on = [...new Map(members.filter((m) => isAiMember(m) && (isOnline(m) || m.key === selfKey) && m.key !== msg.from).map((m) => [m.key, m])).values()].sort(labelCmp);
     return on.some((m) => m.key === selfKey) ? on : null;
   }
@@ -207,8 +211,8 @@ export function wakeInfoOf(msg: WakeMsg, members: RoomMember[], selfKey: string,
 }
 
 // ── AI 發的、沒有 @ 任何人的訊息（#230）：交給排序判斷（Jev）對「發言者以外的 AI 成員」打分，≥ 門檻的才叫醒 ──
-// 安全規則：判斷失敗／逾時／沒設定、輪數查詢或存入失敗，一律誰都不叫醒（不退回固定順位）；不套用全員低分的保底；
-// 達輪數上限不打 Jev，wake_info 全部略過並標 lim；結果以第一次存下的 wake_info 為準。
+// 安全規則：判斷失敗／逾時／沒設定、存入失敗，一律誰都不叫醒（不退回固定順位）；不套用全員低分的保底；
+// 結果以第一次存下的 wake_info 為準；#3539 起沒有輪數上限，不再產生 lim 標記。
 type StoredWake = { key: string; label?: string; rank: number; hold: boolean }[];
 /** 這則是不是「AI 發的、沒點名任何人」的訊息（開頭紀錄、系統訊息、真人訊息都不是） */
 export function isSilentAiMsg(msg: { from: string; body?: string; mentions?: string[]; is_seed?: boolean; from_kind?: string }, members: RoomMember[]): boolean {
@@ -224,9 +228,8 @@ export function silentCandidates(msg: { from: string }, members: RoomMember[]): 
   const c = members.filter((m) => isAiMember(m) && isOnline(m) && m.key !== msg.from);
   return [...new Map(c.map((m) => [m.key, m])).values()].sort(labelCmp);
 }
-/** 分數 → 要存的 wake_info：≥ 門檻者依分數高到低（同分固定規則）排順位，其餘略過；沒有保底。scores 為 null＝輪數上限，全部略過並標 lim */
-export function silentWakeInfo(cands: RoomMember[], scores: Record<string, number> | null, min: number): WakeInfoEntry[] {
-  if (!scores) return cands.map((m) => ({ key: m.key, rank: 0, hold: true, lim: true as const }));
+/** 分數 → 要存的 wake_info：≥ 門檻者依分數高到低（同分固定規則）排順位，其餘略過；沒有保底 */
+export function silentWakeInfo(cands: RoomMember[], scores: Record<string, number>, min: number): WakeInfoEntry[] {
   const sc = (m: RoomMember) => scores[wakeSortKey(m)];
   const pass = cands.filter((m) => sc(m) >= min).sort((a, b) => sc(b) - sc(a) || labelCmp(a, b));
   const held = cands.filter((m) => !(sc(m) >= min));
@@ -295,11 +298,9 @@ export async function postMessage(
   if (isReply(res)) return res;
   if (deps.beforeRing) await deps.beforeRing(res.data.seq);
   await Promise.all((res.data.bell_topics ?? []).map((t: string) => deps.ring(t)));
-  // 達 AI 互相叫醒上限：這次點名沒有叫醒人，回給發言者知道（人數就好，不回成員鍵）
-  const notWoken = res.data.wake_limited === true && Array.isArray(res.data.suppressed) ? res.data.suppressed.length : 0;
   // #898：點名的名字不在這個群組，回給發言者（只回內文裡打的名字，不回成員鍵）
   const unmatched = unmatchedMentions(body, mem.data.members ?? []);
-  return { status: 200, body: { seq: res.data.seq, mentions, ...(notWoken > 0 ? { wake_limited: true, not_woken: notWoken } : {}), ...(unmatched.length ? { unmatched } : {}) } };
+  return { status: 200, body: { seq: res.data.seq, mentions, ...(unmatched.length ? { unmatched } : {}) } };
 }
 
 // 無 @ 的 AI 訊息的叫醒結果。任何一步失敗都回「不叫醒」
@@ -311,26 +312,17 @@ async function silentAiWake(
     const cands = silentCandidates(m, members);
     if (!cands.some((c) => c.key === selfKey)) return none;
     if (Array.isArray(m.wake_info)) return wakeFromStored(m.wake_info, selfKey); // 第一次存下的為準
-    // 輪數上限（後台讀信時強制）：從最近一則真人發言起算，AI 叫醒了別的 AI 的訊息算一輪
-    const ch = await deps.rpc("asn_relay_room_ai_chain", { p_node: node, p_agent: agent, p_room: room, p_seq: m.seq, p_owner: false });
-    const count = ch.data?.count, limit = ch.data?.limit;
-    if (ch.error || typeof count !== "number" || typeof limit !== "number") return none;
-    let entries: WakeInfoEntry[];
-    if (count >= limit) {
-      entries = silentWakeInfo(cands, null, 0);
-    } else {
-      const rk = deps.rank;
-      if (!rk) return none; // 沒開／沒設定：誰都不叫醒，也不存（開了之後下一位讀者還能算）
-      const input: RankInput = {
-        body: m.body,
-        recent: before.map((x) => ({ from: x.from_name ?? x.from, body: x.body })),
-        candidates: [...new Map(cands.map((x) => [wakeSortKey(x), { id: wakeSortKey(x), label: wakeSortKey(x) }])).values()],
-      };
-      const sc = await rk.score(`${room}:${m.seq}:silent:${input.candidates.map((c) => c.id).sort().join("|")}`, input);
-      if (!sc) return none; // 逾時／出錯：不退回固定順位
-      entries = silentWakeInfo(cands, sc, rk.cfg.min);
-    }
-    // 先存再決定：存不下來（舊後台、出錯）就不叫醒，免得輪數無法計算；兩人同時算時以資料庫存下的版本為準
+    const rk = deps.rank;
+    if (!rk) return none; // 沒開／沒設定：誰都不叫醒，也不存（開了之後下一位讀者還能算）
+    const input: RankInput = {
+      body: m.body,
+      recent: before.map((x) => ({ from: x.from_name ?? x.from, body: x.body })),
+      candidates: [...new Map(cands.map((x) => [wakeSortKey(x), { id: wakeSortKey(x), label: wakeSortKey(x) }])).values()],
+    };
+    const sc = await rk.score(`${room}:${m.seq}:silent:${input.candidates.map((c) => c.id).sort().join("|")}`, input);
+    if (!sc) return none; // 逾時／出錯：不退回固定順位
+    const entries = silentWakeInfo(cands, sc, rk.cfg.min);
+    // 先存再決定：存不下來（舊後台、出錯）就不叫醒；兩人同時算時以資料庫存下的版本為準
     const res = await deps.rpc("asn_relay_room_wake_set", { p_node: node, p_agent: agent, p_room: room, p_seq: m.seq, p_info: entries });
     if (res.error || !Array.isArray(res.data?.wake_info)) return none;
     return wakeFromStored(res.data.wake_info, selfKey);
@@ -366,7 +358,7 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
   if (action === "room_confirm_status") {
     if (!agent) return err(400, "bad_agent");
     const id = typeof params.id === "string" ? params.id : "";
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return err(400, "bad_request");
+    if (!UUID_RE.test(id)) return err(400, "bad_request");
     const r = await call(deps, "asn_relay_group_confirm_status", { p_node: me.id, p_agent: agent, p_id: id, p_consume: params.consume !== "0" && params.consume !== false });
     return isReply(r) ? r : { status: 200, body: r.data };
   }
@@ -386,7 +378,7 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     });
     if (isReply(r)) return r;
     const selfKey = r.data.key as string;
-    // AI 發的、沒點名任何人的訊息：for_me 先一律 false，要等成員名單與排序判斷（含輪數上限）算完才可能轉真（失敗＝誰都不叫醒）
+    // AI 發的、沒點名任何人的訊息：for_me 先一律 false，要等成員名單與排序判斷算完才可能轉真（失敗＝誰都不叫醒）
     const silentAi = (m: RoomMessage) => m.from_kind === "ai" && !(m.mentions ?? []).length;
     let messages = (r.data.messages ?? []).map((m: RoomMessage) => ({ ...m, for_me: shouldRespond(m, selfKey) && !silentAi(m) }));
     // 順位（#230）：有 for_me 的信才查成員名單；查不到就不附（橋當作第一順位，照舊立即處理）

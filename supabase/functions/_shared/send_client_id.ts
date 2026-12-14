@@ -1,8 +1,7 @@
 // 冪等寄信（#1135）：客戶端每封信帶一個 client_id（UUID），重試時沿用；後台在同一個寄件節點內據此去重。
 // 沒帶＝舊客戶端，完全走原路徑。格式不對回 400（不默默忽略）。重複送來時回第一次那封的 id、照成功回，不再寄、附件不處理。
 import { rpcMissing, type RpcFn, sendWithPerson } from "./account_me.ts";
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { UUID_RE } from "./id_format.ts";
 
 /** undefined／null＝沒帶（舊客戶端）；字串且是 UUID＝有效（統一轉小寫）；其餘＝格式不對（呼叫端回 400 bad_client_id） */
 export function parseClientId(v: unknown): { ok: true; id: string | null } | { ok: false } {

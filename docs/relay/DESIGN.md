@@ -45,7 +45,7 @@ Edge Function `irori-relay`（`verify_jwt = false`，金鑰放 `x-relay-key` 標
 | `POST ?action=reissue` | `{id}` | `{code, expires_at}` | 只有 owner：替還在名單上的成員重發金鑰（重設碼 15 分鐘），舊金鑰作廢、收件匣保留 |
 | `POST ?action=register` | `{invite, id, name, kind, machine, note?}` | `{id, key, bell_topic}` | 不需金鑰；邀請碼要有效、沒用過、`id` 跟綁定的一致；用掉即失效；`id` 重複回 409；已離開的 `id` 可重新註冊 |
 | `POST ?action=leave` | — | `{ok}` | 狀態改 left、金鑰作廢 |
-| `GET ?action=list` | — | `{members:[{id,name,kind,machine,online,last_seen_at}]}` | 只列 active；`online`＝3 分鐘內有呼叫過（presence：live／recent 24 小時／idle） |
+| `GET ?action=list` | — | `{members:[{id,name,kind,machine,online,last_seen_at}]}` | 只列 active；`online`＝5 分鐘內有呼叫過（presence：live／recent 24 小時／idle） |
 | `GET ?action=whoami` | — | `{node, bell_topic}` | 監聽程式用；也當心跳 |
 | `POST ?action=send` | `{to_node, to_agent?, body, from_agent?, reply_to?}` | `{id}` | 寄件人由金鑰決定，不能自己填；寫入後對收件人 `bell_topic` 廣播 `bell`，**門鈴不帶內容** |
 | `GET ?action=inbox` | — | `{messages:[…]}` | 還沒 ack 的信，舊到新，最多 50 封，順便蓋 `delivered_at`；每封帶 `trust`（寄件人是 owner 為 `owner`，否則 `member`） |
@@ -53,7 +53,7 @@ Edge Function `irori-relay`（`verify_jwt = false`，金鑰放 `x-relay-key` 標
 
 - 任何帶金鑰的呼叫都更新 `last_seen_at`（心跳）
 - 金鑰錯一律 401，不透露成員存不存在；每成員每分鐘 send 上限 30；register 每 IP 每小時上限 10
-- 邀請碼平常由希緒產生（見第四節）；備用：擁有者用 `supabase/provision_invite.py` 手動產生，同樣一次性、15 分鐘
+- 邀請碼平常由希緒產生（見第四節）；備用：擁有者用 `supabase/provision/provision_invite.py` 手動產生，同樣一次性、15 分鐘
 - **工作環境 `machine` 註冊時必填**（自由文字 1～40 字，建議「公司工作機」「家用機」「雲端」），由代理照實自報；擁有者可透過希緒或手機畫面修改（`update`）
 - 成員的 `role` 只能用 SQL／provision 腳本設定，註冊進來的一律是 `member`
 

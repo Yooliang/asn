@@ -1,6 +1,8 @@
 # ASN Linux 版（無視窗）規劃
 
-狀態（2026-11-27 對照主線更新；勘查日 2026-10-23）：程式已在主線，還沒部署到任何正式節點。已在主線的有：無視窗版執行檔 `asn-bridge`（`src/headless.rs`）、僅引擎模式、Aegis 引擎（`src/bridge/engines/aegis.rs`）、收件匣模式（`src/inbox_mode.rs`）與 `asn-cli inbox`、自動回信模式、`asn-bridge login`、Aegis 並行試跑的腳本與單元、本機交叉編譯，細節見最前面的「實作進度」與後面各節。真的還沒做的是：正式節點的部署、試跑（階段 1、2）、切換，以及刪除 Node 版（階段 3）；另外 `--check`（preflight）和 CI 的 musl 建置也還沒有。退場的負責人與刪除條件以 [docs/退場清單.md](../退場清單.md) 為準。
+狀態（2026-11-27 對照主線更新；勘查日 2026-10-23）：程式已在主線，還沒部署到任何正式節點。已在主線的有：無視窗版執行檔 `asn-bridge`（`src/headless.rs`）、僅引擎模式、Aegis 引擎（`src/bridge/engines/aegis.rs`）、收件匣模式（`src/inbox_mode.rs`）與 `asn-cli inbox`、自動回信模式、`asn-bridge login`、Aegis 並行試跑的腳本與單元、本機交叉編譯，細節見最前面的「實作進度」與後面各節。真的還沒做的是：正式節點的部署、試跑（階段 1、2）、切換；另外 `--check`（preflight）和 CI 的 musl 建置也還沒有。
+
+2026-11-30 更新：Node 版（`relay/machine/`、`relay/cloud-agent/`）已從程式庫刪除（#2614），退場記錄見 [docs/退場清單.md](../退場清單.md)。下文提到 Node 版的地方（含各階段「切回 Node 版」的退路與階段 3）是當時的規劃；主機上要退回舊版，只能用刪除前的提交。
 
 ## 0. 實作進度
 
@@ -11,17 +13,17 @@
 - `build.rs`：沒有 `gui` 時不呼叫 `tauri_build`，只補上原本由它宣告的 `desktop` 條件。
 - `lib.rs`：視窗、系統匣、invoke 指令、更新器、截圖、語音等模組與指令都掛 `#[cfg(feature = "gui")]`；`agent_tools`、`claude_mod`、`claude_accounts`、`codex_accounts` 這類「邏輯與指令混在一起」的檔案，指令改成 `cfg_attr(feature = "gui", tauri::command)`。
 - 新增 `Config.engine_only`（僅引擎模式）：不啟動 `claude -p` 收發室 worker；沒指定收件人的信照既有規則交給預設成員（`ASN_RELAY_DEFAULT_AGENT` 或 `bridge.json` 的 `unaddressed_to`）。測試：`bridge::tests::只有引擎模式_…`。
-- 新增執行檔 `asn-bridge`（`src/bin/asn_bridge.rs`，主體在 `src/headless.rs`）：`asn-bridge run [--engine-only]`、`--version`、`--help`。資料夾解析沿用 `home.rs`（與 `relay/machine/home.mjs` 同一套規則）；結束碼 0／2（設定錯）／3（另一個收信者在跑）。無視窗模式關閉主控台切換、UI 自動化、遠端開視窗、系統匣，並在 log 記一行。
+- 新增執行檔 `asn-bridge`（`src/bin/asn_bridge.rs`，主體在 `src/headless.rs`）：`asn-bridge run [--engine-only]`、`--version`、`--help`。資料夾解析沿用 `home.rs`；結束碼 0／2（設定錯）／3（另一個收信者在跑）。無視窗模式關閉主控台切換、UI 自動化、遠端開視窗、系統匣，並在 log 記一行。
 - TLS：Linux 一律改用 `rustls-tls-webpki-roots`（同安卓，不用 OpenSSL）。**注意：這會改變 Linux 電腦版（deb／AppImage）的憑證驗證來源**（由系統憑證改為內建根憑證）；Windows 與 macOS 維持系統內建加密連線。若要讓 Linux 視窗版繼續用系統憑證，要另拆功能旗標，需評估安卓建置（預設功能會一併開啟）。
 - 驗證：`cargo check --no-default-features --bin asn-bridge`、預設 `cargo check`、`--target x86_64-unknown-linux-gnu`（本機沒有 Linux C 交叉編譯器，`ring` 的建置腳本需要 C 編譯器，檢查時以假的 CC／AR 略過；真正連結留給 CI 的 ubuntu 與 musl）。Linux 目標的相依樹不含 tauri／webkit／openssl。
-- 尚未做（2026-11-27 對照主線更新）：正式節點的部署、試跑、切換、刪除 Node 版；`--check`（preflight）；CI 的 musl 建置與靜態連結檢查（CI 目前只對 `asn-bridge` 做 `cargo check`、跑無畫面測試，靜態連結的檢查在本機腳本 `npm run build:linux-bridge` 裡）。原本列在這裡的 Aegis 引擎已在主線（`src/bridge/engines/aegis.rs`，見 §5.3）。
+- 尚未做（2026-11-27 對照主線更新）：正式節點的部署、試跑、切換；`--check`（preflight）；PR 檢查的 musl 建置（PR 上只對 `asn-bridge` 做 `cargo check`、跑無畫面測試；靜態建置與連結檢查只在 Linux 發版流程跑，見「本機交叉編譯」一節）。原本列在這裡的 Aegis 引擎已在主線（`src/bridge/engines/aegis.rs`，見 §5.3）。
 
 收件匣模式（對應 §4 第 6～12、20 項；分支 `worktree-agent-a0167dc1ae690c409`，未部署）：
 
 - `asn-bridge run --inbox`（或環境變數 `ASN_BRIDGE_INBOX=1`；不能和 `--engine-only` 同用）：不啟動 claude worker、不需 Aegis。主體在 `src/inbox_mode.rs`（不依賴 Tauri）。
   - 收信：Realtime 門鈴＋每 2 分鐘補拉（`ASN_RELAY_POLL_MS`）；失敗退避 5/10/20/40/60 秒重試。每封信「先 append 到 `<ASN_HOME>/inbox/inbox.jsonl` 並 fsync，成功才 ack」；寫失敗不 ack（信留在收發室信箱）；以信件 id 去重，重啟時由檔案重建（ack 沒送達的信重啟後只補 ack、不重複寫）。壞行（寫到一半被砍斷）略過，下一筆自動補換行。
   - 檔案格式與 `cloud-agent/recv.mjs` 的 `recordOf` 相同（`id／trust／from_node／from_agent／to_agent／reply_to／created_at／expects_reply／body／received_at`，另有選填的 `sender_display／sender_device／sender_engine／voice`，附件只存 `id／kind／name／mime／bytes／width／height／expired`，不存縮圖），所以現有 Grok 的 `inbox.mjs` 過渡期也讀得懂。
-  - 名單：每 60 秒（`ASN_ROSTER_MS`）回報。內容＝收件匣視窗（`ASN_INBOX_NAME`，預設節點代號；引擎名 `ASN_INBOX_ENGINE`，預設 `claude`；狀態 idle）加本機執行中的 Claude 視窗（沿用電腦版的 `bridge/roster.rs`：讀 `~/.claude/sessions/<pid>.json`，只留互動式 CLI 視窗；Linux 以 `/proc/<pid>` 驗證 pid 還活著；外掛狀態檔 `~/.asn/status` 有效時一併帶出忙／閒、上下文百分比）。欄位與電腦版同一個函式產生（`name／status／cwd_label／engine`，選填 `detail／context_pct／mod_loaded`），所以電腦版介面不用改。名單回 403（節點沒有 `can_roster`）只記一次 log，之後每小時才試一次。
+  - 名單：每 60 秒（`ASN_ROSTER_MS`）回報。內容＝收件匣視窗（`ASN_INBOX_NAME`，預設節點代號；引擎名 `ASN_INBOX_ENGINE`，預設 `claude`；狀態 idle）加本機執行中的 Claude 視窗（沿用電腦版的 `bridge/roster.rs`：讀 `~/.claude/sessions/<pid>.json`，只留互動式 CLI 視窗；Linux 以 `/proc/<pid>` 驗證 pid 還活著；外掛狀態檔 `~/.asn/status` 有效時一併帶出忙／閒、上下文百分比）。欄位與電腦版同一個函式產生（`name／status／cwd_label／engine`，選填 `detail／context_pct／mod_loaded`），所以電腦版介面不用改。名單回 403（節點沒有 `can_roster`）只記一次 log，之後每小時才試一次。名單上傳成功之後，整份名單會再做一次夥伴編號的要號與同步（#2666、#3447：收件匣視窗用固定穩定鍵 `asn-inbox`，其他 Claude 視窗列和電腦版的橋一樣以程序（pid 與建立時間）、對話編號認人，同一個視窗換對話不換號，兩把都沒有的列這一輪不上報；目錄存檔 `partner-directory.json` 放在 `<ASN_HOME>/inbox`），所以名單上每一列在後台都有夥伴編號，重開後同一位不換號。
   - 結束碼沿用：0 正常、2 設定錯（找不到金鑰、建不了資料夾）、3 另一個收信者在跑。
 - `asn-cli inbox [--all|--unread|--json|--done <id>…]`：讀 `inbox.jsonl`、標記已處理（寫 `done.jsonl`，可給前 8 碼以上唯一前綴）。只讀本機檔案，不連後台。輸出格式照 `inbox.mjs`（抬頭、寄件人說明、內文跳脫、附件下載提示）。回信是代理自己呼叫 `asn-cli send --to <from_node>/<from_agent> --reply-to <id> … (--reply|--no-reply)`，橋不自動回。
 - 無人值守寄信（`ASN_CLI_UNATTENDED`）：收件匣節點上的 cron、腳本或 `claude -p` 沒有 Claude 視窗，原本 `asn-cli send` 會被「只有在 Claude 視窗裡執行才能寄信」擋下。三個條件**同時成立**才放行，預設全關：
@@ -30,9 +32,9 @@
   3. `<ASN_HOME>/inbox` 資料夾存在（跑過 `asn-bridge run --inbox` 才有，代表這台確實是收件匣節點）。
   - 放行範圍：`asn-cli send`（`--to`、`--room` 兩種，群組發言就是 `send --room`）與 `asn-cli room`（查群組）。`recv` 不開放（免得和橋搶信，收信用 `asn-cli inbox` 讀本機檔案）。
   - 寄件視窗名：只取 `ASN_INBOX_NAME`，沒設就是節點代號；命令列沒有任何參數能改（`--from-agent` 照舊是不認得的參數）。若行程鏈上找得到 Claude 視窗，仍以該視窗為準，不會被收件匣名蓋掉。
-  - 其餘規則不變：信頭由後端依金鑰與 `from_agent` 帶出、信任一律 member；寄給成員仍要 `--reply`／`--no-reply`；每視窗每小時上限（`ASN_SEND_PER_HOUR`，預設 30）照算；不能寄給自己這個視窗名。
+  - 其餘規則不變：信頭由後端依金鑰與 `from_agent` 帶出、信任一律 member；寄給成員仍要 `--reply`／`--no-reply`；寄信不限次數（#3539 拿掉每小時上限）；不能寄給自己這個視窗名。
   - 範例：`ASN_CLI_UNATTENDED=1 asn-cli send --room <群組id> --body "大家好，我是 <節點代號>"`。測試在 `cli/tests/unattended_tests.rs`。
-- 單元範本 `relay/asn/scripts/headless/asn-inbox.service`：使用者與路徑用 `<USER>／<HOME>／<NODE_ID>` 佔位；金鑰不在單元內；`Restart=on-failure`、`RestartPreventExitStatus=3 2`。
+- 單元範本 `deploy/linux-bridge/asn-inbox.service`：使用者與路徑用 `<USER>／<HOME>／<NODE_ID>` 佔位；金鑰不在單元內；`Restart=on-failure`、`RestartPreventExitStatus=3 2`。
 - 測試：`inbox_mode::tests`（去重、ack 當下信已在檔案、寫失敗不 ack 且修好後補收、重啟重建、壞行、紀錄格式與附件、名單內容、主迴圈端到端含門鈴喚醒與退避重試、403 只試一次、done 標記）、`cli::tests::inbox_tests`、`headless::tests::收件匣旗標與環境變數`。
 - 與 Windows 版名單的差異（勘查結果）：電腦版只回報「互動式、有名字的 Claude 視窗」（`~/.claude/sessions`）＋ ASN 自己的視窗＋ ACP／Codex／Aegis 這類**橋自己轉交的引擎**。`agent-tools-detect`／`agent_tools/detect.rs` 只查「PATH 上有沒有裝 claude／pi／codex／gemini」（給設定頁安裝與登入按鈕用），**不掃執行中的程序**；所以電腦版也看不到「正在跑的 pi」。`claude -p`（`entrypoint` 不是 `cli`、沒有名字）同樣不會出現在名單，這和電腦版一致。若要「查得到有多少 pi 之類的代理在跑」，需要新增程序掃描（`/proc/*/comm` 比對 pi／codex／gemini），並決定名單怎麼命名（名單上的名字同時是收信地址）；後來已做，見下一條。
 - 執行中代理偵測（`bridge/procscan.rs`，電腦版與 `--inbox` 共用；預設開，`ASN_ROSTER_PROCS=0` 才關）：每次名單回報（60 秒）掃本機程序，列出 claude、pi、codex、gemini（agy）、grok；這類條目只顯示、不能收信、不會被接管，格式 `{name:"pi #pid", status:"running", engine, kind:"process", receivable:false, detail}`，後台與名單畫面已支援（顯示「僅顯示，無法收信」）。Linux 只列與橋同一個使用者（uid）的程序，別的使用者的程序名稱與 PID 不送出；只看行程名稱與啟動時間：行程名稱是引擎名就直接認定；執行環境是 node／bun 這類時，才讀命令列開頭的執行檔與腳本路徑來判斷引擎，其餘內容立即丟棄、不回報；不讀環境變數，不顯示模型，也不分前景背景（名字不帶括號）。說明欄寫「偵測到，未接管」與程序啟動時間（UTC，月-日 時:分）；程序結束後，下一輪名單就不再出現。Windows 另外讀命令列的 `--model／-m／--provider`，只送正規化後的值：模型是「家族＋已知等級詞＋版本號」（`claude-opus-4-5` → `claude opus 4.5`、`gpt-4o-acme-prod` → `gpt 4o`），其他字一律丟掉；供應商只送已知名稱本身（`google-vertex-acme` → `google`）；家族或供應商是 minimax 的顯示 MiniMax；第一段不是已知家族、或供應商不認得的，一律顯示「其他模型」，原值不送。橋自己的後代、同引擎父子重複、已登記成可收信視窗的程序不列；最多 50 筆。
@@ -115,7 +117,7 @@
 
 ## 3. 現況：Rust 內建橋已有什麼（摘自程式）
 
-`relay/asn/src-tauri/src/`：
+`app/src-tauri/src/`：
 
 - `bridge/`：`core.rs`（核心：拉信、轉交、ack、pending 狀態機、逾時、遲到回覆、最近交辦者）、`worker.rs`（長駐 `claude -p` 收發室）、`mail.rs`（信頭格式）、`roster.rs`、`rooms.rs`、`lock.rs`（`bridge.pid` 鎖）、`pending.rs`、`orphans.rs`（孤兒清理，已有 Linux 分支，含 subreaper 處理）、`launcher.rs`（遠端開視窗）、`partner_ops*`、`engines/`（`Engine` 特徵：`list`／`deliver`／`start`／`stop`，事件 `Sent`／`Fail`／`Reply`／`RosterChanged`；已有 `acp`（Gemini／agy）、`codex`）。
 - `cli/` 與 `bin/asn-cli.rs`：`send`／`recv`／`room`／`attach`，console 子系統小執行檔，已是 Linux 可編的 Rust。
@@ -160,7 +162,8 @@
 - `windows-sys`、`windows`（Media_Control 等）：已是 `cfg(windows)` 目標相依，Linux 不編。
 - `nowin.rs`：`.no_window()` 在非 Windows 本來就空操作，無需處理。
 - `partner_ops`（遠端 Claude 帳號／夥伴操作）：需要視窗與本機 Claude，無視窗版不啟用。
-- `Config.sessions_dir`（`~/.claude/sessions`）：Aegis／雲端沒有 Claude 視窗，名單為空，不是錯誤。
+- Claude 帳號回報（#2856）：`build.rs` 在無視窗建置也會補上 `desktop` 條件，所以 `claude_accounts`、`claude_login`、`acct_remote` 其實有編進無視窗版，只是電腦版啟動回報迴圈的 `lib/setup.rs` 是 `gui` 專屬，無視窗版從來沒起過那個迴圈，後台沒有這台的帳號名冊，桌面版看這台夥伴的額度列就寫「帳號不明」。現在 `accounts/headless_acct.rs` 的 `run` 在 `run`、`run_inbox` 兩種模式都起迴圈（啟動後 5 秒、每 5 分鐘）：讀 `.claude.json` 的使用中 email（`CLAUDE_CONFIG_DIR` 優先，同電腦版；不開權杖檔、不上報任何權杖或帳號編號），連同帳號庫裡的帳號送 `acct_report`，並自己讀這台的 Claude 額度、隨帳號回報（#3454）；同一個函式也取別台送來的切換指令（遠端管理關著就不取）；沒登入或讀不到就送空名單，額度列維持「帳號不明」，讀不到的原因（固定字串）寫進 `bridge.log`，送出失敗走電腦版同一個 `ReportLog`。注意：帳號是用跑 `asn-bridge` 的那個使用者的家目錄找，Claude 若登入在別的使用者底下，要用 `ASN_CLAUDE_HOME` 指過去。
+- `Config.sessions_dir`（各 Claude 設定資料夾的 `sessions`，預設 `~/.claude/sessions`）：Aegis／雲端沒有 Claude 視窗，名單為空，不是錯誤。
 
 ## 5. 架構
 
@@ -194,7 +197,7 @@
 - 沒指定收件人的信：「僅引擎」模式下交給預設成員，不留在 inbox 給「本人」（沒有本人視窗）。
 - 契約測試：用假 Aegis（本機 127.0.0.1 的小 HTTP 伺服器，回 success／error／404／逾時）跑 `bridge` 主流程，覆蓋 §2.2 表的每一列；比照 Node 版 `test/engine-contract.test.mjs`、`bridge-aegis` 既有測試的案例清單，**逐條對照搬移**。
 
-**Rust 版與 Node 版的差異表**（共用向量 `relay/shared/test-vectors/aegis-bridge.json`，兩邊都讀、都要過）：
+**Rust 版與 Node 版的差異表**（共用向量 `shared/test-vectors/aegis-bridge.json`，兩邊都讀、都要過）：
 
 | 項目 | Node 版 | Rust 版 | 處置 |
 |---|---|---|---|
@@ -284,23 +287,24 @@
 
 ### 2-A 建立試跑節點與金鑰（金鑰不經過對話與 log）
 
-兩個動作需要人：(1) 開邀請碼（需要有開邀請權限的節點金鑰，例如帳號擁有者那台電腦的金鑰；後台 `invite` 動作，邀請碼 15 分鐘有效、只能用一次，後端只存雜湊）；(2) 把邀請碼交給 Aegis 去註冊。登入本人簽章（ASN 電腦版設定頁「新增無畫面主機」）是另一條路，但它由後台自動取代號（`n` 開頭加亂碼），不能指定 `aegis-rs`，只當備案。
+用 `asn-bridge login`（裝置授權登入，見後面「裝置授權登入與名單新欄位」一節）。需要帳號擁有者做的只有一個動作：在已登入的 ASN 核准主機印出的短碼。金鑰由主機自己領取、直接寫檔。
 
-正規流程（金鑰由 Aegis 自己產生、直接寫檔，從不離開 Aegis）：
+流程：
 
-1. 擁有者在有開邀請權限金鑰的電腦上，用管道把邀請碼直接送進 Aegis，邀請碼不印在畫面、不貼進對話：開邀請碼的小程式讀本機金鑰檔、呼叫 `?action=invite`、只把 `invite` 欄位寫到標準輸出，接上 `gcloud compute ssh aegis-tokyo --zone asia-northeast1-a --tunnel-through-iap --command "<第 2 步>"` 的標準輸入。（`relay/machine/tools-provision.mjs` 是同類寫法的參考，但它會在本機註冊；此處要改成只開邀請碼並送出。）
-2. Aegis 上執行（邀請碼從標準輸入讀進環境變數，不進命令列、不進 shell 歷史）：
-   `umask 077; mkdir -p /home/cwen0708/.asn-rs; ASN_HOME=/home/cwen0708/.asn-rs ASN_INVITE="$(cat)" /opt/node22/bin/node /home/cwen0708/asn/relay/machine/register.mjs --id aegis-rs --name "Aegis（試跑）" --machine aegis-tokyo --kind other --set-node`
-   `register.mjs` 只輸出一行不含金鑰的 JSON；金鑰寫進 `/home/cwen0708/.asn-rs/aegis-rs.key` 並設為 600（寫完讀回比對）。若回 `bad_id_prefix`，代號要加上回報的前綴（`register.mjs --suggest`）；回 `id_taken` 換名。
-3. 確認：`ASN_HOME=/home/cwen0708/.asn-rs node register.mjs --check --id aegis-rs`（只回 ok 與節點資訊）；`ls -l /home/cwen0708/.asn-rs` 應見 `aegis-rs.key` 為 `-rw-------`、資料夾 700。
-4. 另一個專用寄件節點（建議代號 `asn-tester`，不能有別的收信者，否則會搶信）用同樣流程在「跑對照腳本的那台電腦」註冊，金鑰存在該電腦的 `~/.asn/asn-tester.key`。
-5. 選配：節點預設沒有 `can_roster`，Rust 版回報名單會得到 403（只記一次 log，不影響收信）；要讓聯絡人看見「Aegis（試跑）」需帳號擁有者在後台開啟，屬寫後台動作，另行決定。
+1. 先讓 Aegis 上有執行檔：照 2-B 跑一次部署腳本。缺金鑰時它會停在檢查那一步，資料夾 `/home/cwen0708/.asn-rs`（權限 700）已建好，成品留在 `/tmp/asn-bridge.new`；在 Aegis 上 `chmod 755 /tmp/asn-bridge.new`。
+2. Aegis 上以服務使用者執行：
+   `sudo -u cwen0708 /tmp/asn-bridge.new login --home /home/cwen0708/.asn-rs`
+   它會印出網址與短碼，然後等待核准（15 分鐘內有效）。
+3. 擁有者打開網址（或在 ASN 電腦版「設定 → 帳號 → 雲端代理」按「輸入短碼核准主機」），確認短碼一致，名字填「Aegis（試跑）」，節點代號指定 `aegis-rs`（網頁在「進階：指定節點代號」）。代號被拒（已有人用、開頭不符）時換一個，之後部署腳本加 `--node <代號>`、對照腳本加 `--b <代號>`，單元與下文的 `aegis-rs` 一併換掉。
+4. 確認：金鑰寫進 `/home/cwen0708/.asn-rs/aegis-rs.key`（寫完讀回比對，不顯示）；`sudo ls -l /home/cwen0708/.asn-rs` 應見它是 `-rw-------`。
+5. 另一個專用寄件節點（建議代號 `asn-tester`，不能有別的收信者，否則會搶信）在「跑對照腳本的那台電腦」用同樣方式建立：`cargo run --manifest-path app/src-tauri/Cargo.toml --no-default-features --bin asn-bridge -- login`，核准時指定代號 `asn-tester`；金鑰存在該電腦的 `~/.asn/asn-tester.key`。
+6. 選配：節點預設沒有 `can_roster`，Rust 版回報名單會得到 403（只記一次 log，不影響收信）；要讓聯絡人看見「Aegis（試跑）」需帳號擁有者在後台開啟，屬寫後台動作，另行決定。
 
 ### 2-B 部署與對照
 
-- 部署（在 `relay/asn`）：`node scripts/aegis/deploy-shadow.mjs --dry-run` 先看指令；去掉 `--dry-run` 才真的執行：本機 `npm run build:linux-bridge` → `gcloud compute scp`（`--tunnel-through-iap`）到 `~/asn-bridge/` → 遠端驗 sha256、`chmod 755`、換檔 → 安裝 `asn-bridge-shadow.service` → `daemon-reload` → `enable --now`。遠端缺 `aegis-rs.key` 就停手。換新版用 `--restart`。腳本從不讀、傳、印金鑰，也不動 `irori-relay-aegis`。
-- 單元：`relay/asn/scripts/aegis/asn-bridge-shadow.service`（`ASN_HOME=/home/cwen0708/.asn-rs`、`ASN_ENGINES=aegis`、`ASN_AEGIS_ALLOW` 與正式單元相同、`Restart=on-failure`）。刻意沒有 `Conflicts=`，兩個單元可同時跑；兩個節點各用各的金鑰與資料夾，不違反「同一把金鑰只能一個收信者」。
-- 對照：`node scripts/aegis/compare-shadow.mjs --dry-run` 先看題目；實跑時對 `aegis` 與 `aegis-rs` 各寄同一組題（預設 3 題，`--questions 檔.json`、`--rounds N` 可加量），收回覆（以 `reply_to` 對應、收到即 ack），輸出對照表。比的項目：有沒有回、回幾封（拆分）、寄件人顯示名、有沒有內容完全相同的重複回、第一封耗時是否同量級（差 20 秒內或不超過 3 倍）；不比內容。結束碼 0＝全部一致。
+- 部署（在 `app`）：`node ../../plugins/aegis/deploy-shadow.mjs --dry-run` 先看指令；去掉 `--dry-run` 才真的執行：本機 `npm run build:linux-bridge` → `gcloud compute scp`（`--tunnel-through-iap`）到 `~/asn-bridge/` → 遠端驗 sha256、`chmod 755`、換檔 → 安裝 `asn-bridge-shadow.service` → `daemon-reload` → `enable --now`。遠端缺 `aegis-rs.key` 就停手。換新版用 `--restart`。腳本從不讀、傳、印金鑰，也不動 `irori-relay-aegis`。
+- 單元：`plugins/aegis/asn-bridge-shadow.service`（`ASN_HOME=/home/cwen0708/.asn-rs`、`ASN_ENGINES=aegis`、`ASN_AEGIS_ALLOW` 與正式單元相同、`Restart=on-failure`）。刻意沒有 `Conflicts=`，兩個單元可同時跑；兩個節點各用各的金鑰與資料夾，不違反「同一把金鑰只能一個收信者」。
+- 對照：`node ../../plugins/aegis/compare-shadow.mjs --dry-run` 先看題目；實跑時對 `aegis` 與 `aegis-rs` 各寄同一組題（預設 3 題，`--questions 檔.json`、`--rounds N` 可加量），收回覆（以 `reply_to` 對應、收到即 ack），輸出對照表。比的項目：有沒有回、回幾封（拆分）、寄件人顯示名、有沒有內容完全相同的重複回、第一封耗時是否同量級（差 20 秒內或不超過 3 倍）；不比內容。結束碼 0＝全部一致。
 
 ### 2-C 驗收標準
 
@@ -313,7 +317,14 @@
 
 ### 2-D 退路
 
-停掉試跑：`sudo systemctl disable --now asn-bridge-shadow`。Node 版從頭到尾沒被動過，不需任何還原。要徹底清掉：刪 `/etc/systemd/system/asn-bridge-shadow.service`、`~/asn-bridge`、`~/.asn-rs`，並請帳號擁有者讓 `aegis-rs` 節點離開名單（`register.mjs --leave`，金鑰立即作廢）。
+停掉試跑：`sudo systemctl disable --now asn-bridge-shadow`。Node 版從頭到尾沒被動過，不需任何還原。
+
+要徹底清掉時，順序是先離開名單、再刪檔（離開要用到金鑰檔）：
+
+1. 讓 `aegis-rs` 節點離開名單，金鑰立即作廢。`asn-bridge`、`asn-cli` 沒有離開的子命令，在 Aegis 上用節點金鑰呼叫後台的 `?action=leave`（同 [docs/skill/SKILL.md](../skill/SKILL.md) 的「離開」一節；金鑰走標準輸入，不進命令列）：
+   `sudo -u cwen0708 sh -c 'printf "x-relay-key: %s" "$(cat /home/cwen0708/.asn-rs/aegis-rs.key)" | curl -s -X POST -H @- "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay?action=leave"'`
+   回 `{"ok":true}` 才往下做。
+2. 刪 `/etc/systemd/system/asn-bridge-shadow.service`、`~/asn-bridge`、`~/.asn-rs`。
 
 ### 2-E 切換程序
 
@@ -367,7 +378,7 @@ WantedBy=multi-user.target
 | # | 風險 | 影響 | 對策 |
 |---|---|---|---|
 | 1 | **`tauri` 相依拆不乾淨**，headless 版仍連 webkit2gtk | 無法在 Aegis 執行（缺系統庫）或要在正式機裝一堆 GUI 套件 | 階段 0 的驗收項「無 webkit／gtk」用 `ldd` 與 `strings` 自動檢查，放進 CI |
-| 2 | 動到 `lib.rs`／`bridge` 的非同步執行環境，影響 Windows／安卓正式版 | 現有用戶回歸 | `rt` 版 `gui` 路徑原樣轉呼叫 `tauri::async_runtime`；Windows 全部 Rust 測試＋端到端必跑；安卓建置也要編過（已有 `cfg` 守門測試 `test/android.test.mjs`） |
+| 2 | 動到 `lib.rs`／`bridge` 的非同步執行環境，影響 Windows／安卓正式版 | 現有用戶回歸 | `rt` 版 `gui` 路徑原樣轉呼叫 `tauri::async_runtime`；Windows 全部 Rust 測試＋端到端必跑；安卓建置也要編過（已有 `cfg` 守門測試 `test/ui/android.test.mjs`） |
 | 3 | **ack 時機語意差異**（§5.3） | 橋當機時 Aegis 的信遺失，或重複問成員（每次問都會花成員帳號額度） | 引擎在寄回成功後才 ack；契約測試「ask 完成前殺行程→重啟後必須重問且不重複回覆」 |
 | 4 | Aegis API 沒有認證、且介面屬 OneStack 另一個專案（`app/api/agent_chat.py`），可能改版 | 橋靜默壞掉 | 契約測試固定回應格式；對 `status` 未知值照實回報（Node 版已如此）；在 Aegis 側加一條回報給 aegis 維護者的備忘：此介面有外部呼叫者 |
 | 5 | Grok 沙盒可能不允許執行外來二進位、或架構未知 | 階段 1 做不起來 | 階段 0 先驗證；失敗則 Grok 維持官網「技能自產腳本」路線 |
@@ -398,13 +409,15 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 | zig（當連結器，ring 的 C 程式也靠它編） | `pip install ziglang`（PyPI 官方包） | 0.16.0 |
 | cargo-zigbuild | `cargo install cargo-zigbuild`（crates.io） | 0.24.0 |
 
-指令（在 `relay/asn`）：`npm run build:linux-bridge`。可選參數：`--target <三元組>`（例如 `x86_64-unknown-linux-gnu.2.17`）、`--target-dir <路徑>`、`--skip-build`（只驗證既有產物）。cargo 目標資料夾可用環境變數 `CARGO_TARGET_DIR` 指定。找不到 `zig` 時腳本會自動從 Python 的 ziglang 套件找。
+指令（在 `app`）：`npm run build:linux-bridge`。可選參數：`--target <三元組>`（x86_64 或 aarch64，例如 `aarch64-unknown-linux-musl`；要先 `rustup target add` 同一個目標）、`--target-dir <路徑>`、`--skip-build`（只驗證既有產物）。cargo 目標資料夾可用環境變數 `CARGO_TARGET_DIR` 指定。找不到 `zig` 時腳本會自動從 Python 的 ziglang 套件找。
 
-等同的 cargo 指令：`cargo zigbuild --manifest-path relay/asn/src-tauri/Cargo.toml --release --no-default-features --bin asn-bridge --target x86_64-unknown-linux-musl`。
+等同的 cargo 指令：`cargo zigbuild --manifest-path app/src-tauri/Cargo.toml --release --no-default-features --bin asn-bridge --target x86_64-unknown-linux-musl`。
 
-產物：`relay/asn/src-tauri/target/linux/asn-bridge`（在忽略清單內，不進 git）。
+產物：`app/src-tauri/target/linux/asn-bridge`（aarch64 是 `asn-bridge-aarch64`；在忽略清單內，不進 git）。
 
-驗證（腳本內建，失敗就不複製產物）：讀 ELF 標頭確認是 x86-64、64 位元小端；程式標頭沒有 PT_INTERP 與 PT_DYNAMIC（即靜態連結）；檔內不含 webkit、gtk、libsoup、libssl 字串；最後印出大小與 sha256。本機（Windows）不執行它；實際執行請在 Linux 上以 `asn-bridge --version` 確認。
+發版（#2863）：`asn-release-linux.yml` 用同一支腳本建兩個架構，跟電腦版同一個版號，做來源證明與更新簽章，附加到 Release `v<版本>`，檔名 `asn-bridge_<版本>_linux_x86_64`／`_aarch64`（各附 `.sig`）。更新見下面的「遠端更新」一節。
+
+驗證（腳本內建，失敗就不複製產物）：讀 ELF 標頭確認機器型別與目標架構相符、64 位元小端；程式標頭沒有 PT_INTERP 與 PT_DYNAMIC（即靜態連結）；檔內不含 webkit、gtk、libsoup 字串，也沒有 libssl.so 或 OpenSSL 版本字串；最後印出大小與 sha256。本機（Windows）不執行它；實際執行請在 Linux 上以 `asn-bridge --version` 確認。
 
 首次實測（2026-10-23）：冷編約 2 分 30 秒，產物 3,352,880 位元組。
 
@@ -463,4 +476,92 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 `bridge::tests::respond_it`（9 項，假後端＋假 worker）、`bridge::worker::tests::自動回信_*`、`headless::tests::自動回信旗標與環境變數_*`。已做「拿掉路由確認測試轉紅」：分別拿掉名單注入、交給 worker 後的 `on_sent`、回覆 `from` 正規化、不提醒自己、沒指定收件人的預設落點，各有測試轉紅。
 
-單元範本：`relay/asn/scripts/headless/asn-respond.service`。
+單元範本：`deploy/linux-bridge/asn-respond.service`。
+
+## 在線與版本回報（#2865）
+
+無視窗版（`asn-bridge run` 與 `--inbox`、`--respond` 各模式，`run`／`run_inbox` 都啟動）會像電腦版一樣定時送在線與版本給後台（`asn_presence`，間隔 `ASN_PRESENCE_MS`，預設 60 秒，啟動 2 秒後第一次），手機名單上看得到這台是哪一版、是否在線。迴圈與電腦版共用同一份（`app/src-tauri/src/relay/presence_loop.rs` 的 `presence_loop`，登記在唯一出口表），停止時一併停掉。
+
+無視窗版可以從手機更新自己（下一節），也可以從手機授權 Claude 登入（「遠端管理開關與新裝預設」一節的 `asn-bridge remote pair` 與授權流程）；不能從手機遠端安裝。後台收到手機的請求後會記成已取走，不回報就要等 30 到 40 分鐘才逾時，所以遠端安裝的請求一律馬上明確回報「這台是無視窗版，暫時不能從遠端安裝，請在這台用 asn-bridge login 登入」（`relay/presence_loop.rs` 的 `HEADLESS_NO_SETUP`）。
+
+## 遠端更新（#2863）
+
+手機按「更新」後，`asn-bridge`（`run` 各模式）連同 `asn-cli` 一起換成官網目前那一版。程式在 `app/src-tauri/src/shell/self_update.rs`。後台與手機沿用電腦版的更新要求與狀態，沒有改。
+
+條件，缺一就回白話原因、什麼都不動：
+
+- 遠端管理開著（`asn-bridge remote on`）。
+- 由系統層的 systemd 服務啟動。使用者層服務、手動在終端執行、容器裡直接跑都不支援。
+- 安裝位置與服務設定搬好了（下面的腳本），服務是 `KillMode=process`（重啟不結束夥伴）、失敗會重啟。
+
+要在那台做一次（管理者身分）：`sudo sh deploy/linux-bridge/move-install.sh`（只需要帶這一個檔過去；其他服務名用 `--unit`）。它把兩個執行檔放到服務帳號的 `~/.local/lib/asn-bridge/`、`~/.local/bin` 放連結、在 `/usr/local/lib/asn-bridge/` 放換回上一版的腳本、替服務加一個覆寫檔並重啟；起不來會撤掉覆寫檔照原樣啟動。現在裝的版本還不能自己更新時，它從官方發版下載（來源與傳輸方式和第一次手動安裝相同；之後每次更新都由已裝好的程式驗章）。新的安裝位置屬於服務帳號，也就是夥伴使用的同一個帳號。
+
+下載與檢查：版號讀官網 `update/latest.json`，檔案抓同版 GitHub Release 的 `asn-bridge_<版本>_linux_<處理器>`、`asn-cli_<版本>_linux_<處理器>` 與 `.sig`；公鑰是 `tauri.conf.json` 那一把（編譯時嵌入）。版本與處理器只認簽章涵蓋的檔名註記，必須比現在新。電腦版先發、官網 `latest.json` 還沒有 Linux 那一項時，視為已是最新，不提示、不下載（#3492、#3526）；有那一項、但檔案抓不到時回「還沒發出」。換檔前試跑（`--version`，橋另跑 `selfcheck`）。
+
+換檔與退回：留 `.prev` → 寫 `update-pending` → 改名換上 → 結束碼 75 讓服務重新拉起。開窗、換班進行中先等（最多 10 分鐘）。新版第一次成功回報在線才清記號；3 分鐘內沒回報就自己離開。起不來時由服務單元的步驟換回：啟動前數次數（三次沒確認，第四次啟動前換回）；以不重啟的結束碼 2、3 離開時，停止後步驟立刻換回並再啟動。換回後舊版向手機回報「新版啟動不了，已換回原來的版本」。同一時間只有一個更新（`update.lock`）。
+
+限制：新版在進到程式本體之前就卡住（不結束也不執行）不會自動換回；後台或網路在新版啟動後持續連不上約十分鐘，好的版本也會被換回，之後再按一次更新即可。
+
+## 遠端管理開關與新裝預設（#2863）
+
+無視窗版沒有設定頁，遠端管理（同一個帳號的其他設備看這台的終端畫面、替這台開關視窗）的開關用子命令看與改：
+
+- `asn-bridge remote status`：白話列出兩項，每項「開／關」與怎麼改。遠端管理關著時，手機可看顯示「無作用（先 asn-bridge remote on）」。連得過去就能打字，沒有獨立的遠端打字開關（#3888）。
+- `asn-bridge remote on|off`：開或關遠端管理（總開關）。`on` 會先講清楚風險；`off` 會講清楚已經在看的連線不是當場斷掉，最多約 15 秒內結束（正在打字的，下一次按鍵就結束），新的連線馬上不收。不用重新啟動。
+- `asn-bridge remote mobile on|off`：手機可看（預設允許）。只有遠端管理開著才有作用。
+- `asn-bridge remote pair`：讓手機第一次替這台授權 Claude 登入。請在 SSH 或本機終端執行，不要在夥伴視窗裡執行（偵測到夥伴視窗會拒絕並說明原因）；要用跑 `asn-bridge` 的那個帳號執行，遠端管理要先開。會把這台的設備公鑰上傳、印出指紋與 16 個字元的配對碼（分四組，10 分鐘有效、只能用一次、輸入錯誤累計 5 次作廢）。手機核對指紋、輸入配對碼後，這台才記住那支手機可以授權；之後同一支手機不用再取碼。換了手機金鑰或這台的金鑰，就重新執行一次。那台被標為已擋下時，請到認得的電腦忘記它，再重新配對。
+- `asn-bridge remote fingerprint`：只印這台的指紋（唯讀，沒有金鑰時不會建立）。
+- `asn-bridge remote status` 最後列出這台已配對的手機（設備名、指紋、配對時間）；只被看過畫面、沒配對過的不列。
+- `asn-bridge remote forget-phone <手機>`（#3477）：忘記一支已配對的手機，`<手機>` 可以是 status 列出的設備名、指紋（前 4 碼以上，空白與大小寫不拘）或節點代號；符合的不只一支或找不到就不動任何一支。忘記之後那支手機要授權這台得重新配對（`asn-bridge remote pair`），其他已配對的手機不受影響。手機不用了或遺失時，先從帳號的設備清單移除那支手機，再到這台執行 forget-phone。
+- 授權 Claude 登入的流程：手機送簽章過的要求，這台用夥伴同一份環境開 `claude auth login --claudeai`，把授權頁網址加密送回手機，授權碼由手機加密回傳後只寫進該程序的標準輸入；結束後用同一份環境查登入狀態，登入到別的家目錄不算成功。開程序前會檢查 `claude` 執行檔（解開連結後的真實路徑；擁有者是服務帳號，或是 root 且整條路徑別人不能寫；檔案別人不能寫；上層資料夾別人不能寫，群組可寫只有在那個群組是服務帳號自己的主要群組、而且 `/etc/group` 裡沒有服務帳號以外的成員時才接受，所以 umask 是 0002 的一般機器（每人一個私人群組）不用改權限，群組有別人或不是主要群組才要收緊權限），開起來之後再核對實際執行的檔案。腳本式安裝（檔案開頭是 `#!`，例如 npm 的包裝腳本）不支援，會回固定句子請改用官方安裝方式。檢查沒過會把白話原因回到手機。
+- 手機這一半（#2863 B2）：授權抽屜依序做「配對說明（不送請求）→ 向後台取這台的公鑰當候選（`node_device_key`）→ 四選一核對指紋 → 輸入配對碼 → 送簽章過的要求（第一次帶以配對碼為鑰的證明，證明綁這台的公鑰與手機的公鑰）→ 等網址 → 開授權頁 → 貼授權碼」。後台給的公鑰只是候選，不核對就不送；已配對之後免碼。只認用途結尾帶這次短編號的那一筆「要密碼」請求。電腦殼目前不能發起，入口灰掉並說請改用手機。
+
+讀寫與設定頁同一條路（`bridge::read_settings`、`bridge::update_settings`，寫進工作資料夾的 `bridge.json`），子命令的程式在 `app/src-tauri/src/shell/headless_remote.rs`。已配對手機的清單讀工作資料夾裡記住的設備（`device_id::live::known`），忘記走 `device_id::live::forget`，這個檔只有 `forget_phone` 會叫（檔內守門測試）。
+
+新裝預設：全新的無視窗機器第一次 `run`（含 `--inbox`、`--respond`）時，遠端管理自動打開，與電腦版同一份判斷與標記（`first_run.rs`，沒有文件資料夾白名單那一半）。
+無視窗版是先 `login` 才 `run`，`login` 會把金鑰檔與節點代號檔寫進家目錄，所以判斷「全新」時把 `login` 自己寫的檔（`device_login::saved_names`）和工作資料夾本身排除；家目錄或工作資料夾裡有任何別的東西、標記壞掉、讀不到資料夾，一律當舊機器、不動設定。舊機器升級上來也不會被改。標記寫過一次就不再套，所以之後關掉的不會被再打開。
+`asn-bridge login` 成功後會多印一行提示（只提示、不改設定）：新機器提示「第一次 run 時會自動開啟」，已開啟的提示怎麼關，其餘提示怎麼開。
+
+看畫面與打字的接線見下面「無視窗版接上看畫面與遠端打字」；`remote off` 對「已經在看」的連線的說明，依據共用的看畫面迴圈（每 15 秒重讀一次設定）。
+
+## 無視窗版接上內建終端引擎（#2863 3b）
+
+擁有者決定：無頭機的終端引擎用 WezTerm（和電腦版同一套共用終端服務），不自己開 pty。
+
+- 條件定義在 `build.rs`：`term_host`（視窗版或 Linux 無視窗版，接內建終端服務）、`headless_term`（Linux 無視窗版）。
+- `asn-bridge run`（含 `--engine-only`）在橋啟動前建立終端服務（`launch/term/headless.rs`）；`--inbox` 沒有橋核心、不會開窗，不建；`--respond` 給沒有互動視窗的主機用，也不建（所以不會下載）。
+- 開夥伴視窗（含喚醒、重開、換班）一律開在終端服務（`launch/local/headless_open.rs`）。開不成回白話錯誤、原文寫 bridge.log；不找圖形終端，也不在沒有終端的情況下直接啟動程式。
+- 沒有「共用終端服務」開關：一律開啟。`ASN_TERM_WEZTERM=0`／`ASN_TERM_MUX=0` 照舊能關（關了就不開窗）。
+- 缺 WezTerm 時，只有遠端管理開著，才在 `run` 啟動時背景下載（沿用 `wezterm_fetch`，失敗一天內不重下）；下載好不用重啟。啟動後才 `remote on` 的，要重新啟動 `run` 才會下載。
+- 3b 沒做：終端服務掛掉自動接回、開機接回（看畫面後來接上，見下面）。
+
+## 無視窗版接上遠端開窗（#2863 3c）
+
+這個服務開出的夥伴，權限等於執行它的帳號。那個帳號能讀、能改、能刪的東西，夥伴都做得到；要縮小範圍，就用一個權限較少的專用帳號跑。
+
+- `asn-bridge run`（含 `--engine-only`）把本機啟動環境交給橋核心，遠端的詳情、開新夥伴、關閉、喚醒、改名、換模型、換班才有人執行；`--respond`、`--inbox` 不接。
+- 遠端管理（`asn-bridge remote on|off`）關著時，除詳情外一律拒絕。
+- 開不了新視窗（缺 WezTerm、下載中、被環境變數關掉、終端服務沒啟動，或關舊視窗前實際把終端服務起一次起不來）時，改名與換模型的重開、換班、接手 pi 都在關掉舊視窗之前就停下，舊視窗原樣留著。
+- 仍有的限制：終端服務確認起得來之後，開窗格那一步才失敗（磁碟剛好滿了、服務剛好死掉、程式一開就結束）時，舊視窗已經關了；結果文字照舊講沒開起來，這次不做自動接回。
+- asn終端（agy、grok 的終端版）無視窗版開不了，名單不放這兩項。
+- 可開新夥伴的資料夾：家目錄下的常用專案資料夾、claude 信任過或最近開過的資料夾。清單是空的時候，進到要用的資料夾執行一次 claude 並按信任。沒有設定用的子命令。
+- 無視窗版不做「壓縮次數到上限自動交接」（也不寄提醒），啟動時在 `bridge.log` 寫一行；它會關掉使用者自己開的 Claude 視窗，而這一版沒有開關可關。要換班從網頁或手機按「換班」。電腦版不變。
+- 服務單元：`deploy/linux-bridge/asn-bridge.service`。保留非 root 帳號與 `NoNewPrivileges`；不用 `ProtectSystem=strict`、`ReadWritePaths`、`PrivateTmp`（夥伴會繼承）。`KillMode=process`：停止或重啟橋不收掉終端服務與夥伴，橋再起來會認回；代價是停服務後它們仍在跑，要一起收掉得在服務執行中下 `sudo systemctl kill --kill-who=all asn-bridge.service`。
+- 另外兩個單元（`asn-inbox`、`asn-respond`）跑的模式不接終端服務，不需要為終端服務加可寫路徑。
+- 沒做：終端服務掛掉自動接回、開機接回。
+
+## 無視窗版接上看畫面與遠端打字（#2863 (4)）
+
+- `asn-bridge run`（含 `--engine-only`）起和電腦版同一個輪詢（`view/view_poll.rs`）與同一個 port（`view/live_port.rs`）；`--respond`、`--inbox` 不起。接線在 `view/headless_view.rs`。
+- 安全檢查全部沿用電腦版：端對端加密握手、設備公鑰比對（金鑰變了就拒絕並通知本人）、重放檢查、通知送不出去就不傳畫面、遠端管理／手機可看每次重讀、停在外來訊息確認框時遠端打字結束。
+- **無視窗版被看與遠端打字的條件**（`device/headless_view_gate.rs` 的 `can_be_viewed_headless`，由 `view/headless_view.rs` 宣告）：遠端管理開著，而且舊判斷（`device_id::can_be_viewed_here`：設備金鑰由系統金鑰庫保護）成立，或設備金鑰檔通過本機權限檢查，兩條路任一條通就放行；主機有系統金鑰庫時會優先使用。權限檢查：金鑰檔是一般檔（不是連結）、權限正好 0600、擁有者是目前執行的帳號；金鑰所在資料夾擁有者是目前帳號、同群組與其他人都不能寫；非 unix 系統沒有這條路，只走舊判斷。每一輪輪詢與每一筆看畫面請求接受前都重新檢查，不合格就拒絕；改好不用重啟。不合格時 `bridge.log` 寫白話原因（只在原因變了才寫），名單回報不能看。連得過去就能打字（沒有獨立的遠端打字開關，#3888），打字仍要同帳號本人簽章。
+- 只看得到、打得進 ASN 內建終端裡的夥伴；其他視窗在接受之前就拒絕。
+- 沒有紅條：誰開始看、誰在打字寫在 `bridge.log`（另有既有的通知信）。要馬上停止用 `asn-bridge remote off`。紀錄不寫打的字與畫面內容。
+- 金鑰變了的設備：無視窗版沒有「重新認這台」的操作，一直拒絕。
+
+## Linux 的行程查詢與結束（#2863）
+
+- 遠端關閉／喚醒（PartnerOps）問的是 `Os`。原本非 Windows 的 `RealOs` 程序表回空、判活一律假、結束一律失敗，所以 `guard` 在 Linux 必擋「這個程序不允許結束」。Linux 版現在放在 `app/src-tauri/src/launch/switch/linux_os.rs`（macOS 等其他非 Windows 維持原狀）。
+- 沒有另寫一份 `/proc` 讀法：程序表與命令列用 `term_ident.rs` 的 `ProcOs`，建立時間用 `heartbeat.rs` 的 `process_started_ms`（btime 加 starttime，只到秒），「是不是同一個程序」用 `proc_tree.rs` 的 `same_from`。
+- 只列自己 uid 的程序；`terminate` 先 SIGTERM、寬限（`proc_tree::GRACE`，2 秒）後仍是同一個程序且活著才 SIGKILL，送信號前核對建立時間，殭屍算已結束。pid 0／1／自己與別的使用者的程序一律不結束；其餘守門（保護名單、同意、後代範圍）仍在呼叫端 `guard`，這一層不放寬。
+- 沒做：`own_wez`／`stop_wez`（Linux 沒有 ASN 自帶的 WezTerm GUI 對照）、`close_window`（沒有主控台視窗）。
