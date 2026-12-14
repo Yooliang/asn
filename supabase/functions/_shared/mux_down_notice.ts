@@ -19,7 +19,29 @@ export function parseMuxDownNotice(body: unknown): MuxDownNotice | null {
 // 名字只用來顯示，資料庫函式會再清一次；這裡先擋掉不像名字的內容。沒接回的原因是技術細節，不收。
 const NAME_MAX = 64;
 
-export type MuxResumeNotice = { count: number; resumed: number; failed: string[] };
+export type MuxResumeNotice = { count: number; resumed: number; failed: string[]; cause?: "reboot"; resumedNames?: string[]; reasons?: string[]; at?: string };
+
+const REBOOT_REASONS = ["login", "memory", "launch"];
+const AT_PAST_MS = 24 * 3_600_000;
+const AT_FUTURE_MS = 10 * 60_000;
+
+function rebootExtras(b: Record<string, unknown>, resumed: number): Pick<MuxResumeNotice, "cause" | "resumedNames" | "reasons" | "at"> {
+  if (b.cause !== "reboot") return {};
+  const out: Pick<MuxResumeNotice, "cause" | "resumedNames" | "reasons" | "at"> = { cause: "reboot" };
+  const names = b.resumed_names;
+  if (Array.isArray(names) && names.length === resumed && names.every((n) => typeof n === "string" && n.length >= 1 && n.length <= NAME_MAX)) out.resumedNames = names as string[];
+  const reasons = b.reasons;
+  if (Array.isArray(reasons) && reasons.length <= REBOOT_REASONS.length * 2) {
+    const kept = [...new Set(reasons.filter((r): r is string => typeof r === "string" && REBOOT_REASONS.includes(r)))];
+    if (kept.length) out.reasons = kept;
+  }
+  const at = b.at;
+  if (typeof at === "number" && Number.isFinite(at)) {
+    const skew = at - Date.now();
+    if (skew <= AT_FUTURE_MS && skew >= -AT_PAST_MS) out.at = new Date(at).toISOString();
+  }
+  return out;
+}
 
 // 嚴格版：任何一個名字不合規就整份回 null（舊行為；Edge 實際用的是下面的 parseMuxResumeNoticeKeepGood，壞名字只丟那一個）
 export function parseMuxResumeNotice(body: unknown): MuxResumeNotice | null {
@@ -50,7 +72,7 @@ export function parseMuxResumeNoticeKeepGood(body: unknown): { notice: MuxResume
     if (dropped.length < DROPPED_MAX) dropped.push(typeof n === "string" ? [...n].slice(0, DROPPED_NAME_MAX).join("") : "");
     return "";
   });
-  return { notice: { count: b.count, resumed: b.resumed, failed }, dropped };
+  return { notice: { count: b.count, resumed: b.resumed, failed, ...rebootExtras(b, b.resumed) }, dropped };
 }
 
 export type MuxResumeDeps = { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }> };
@@ -69,7 +91,10 @@ export async function handleMuxResumeNotice(
   if (!parsed) return { status: 400, body: { error: "bad_request" }, bellTopics: [] };
   const { notice: p, dropped } = parsed;
   if (dropped.length) console.info("mux_resume_notice dropped", me.id, dropped.length, "bad_name");
-  const { data, error } = await deps.rpc("asn_relay_mux_resume_notice", { p_node: me.id, p_count: p.count, p_resumed: p.resumed, p_failed: p.failed });
+  const extra = p.cause
+    ? { p_cause: p.cause, ...(p.resumedNames ? { p_resumed_names: p.resumedNames } : {}), ...(p.reasons ? { p_reasons: p.reasons } : {}), ...(p.at ? { p_at: p.at } : {}) }
+    : {};
+  const { data, error } = await deps.rpc("asn_relay_mux_resume_notice", { p_node: me.id, p_count: p.count, p_resumed: p.resumed, p_failed: p.failed, ...extra });
   if (error) { console.error("mux_resume_notice rpc failed", me.id, (error as { code?: unknown } | null)?.code ?? "unknown"); return { status: 500, body: { error: "internal" }, bellTopics: [] }; }
   const d = data as { error?: string; notify?: string; bell_topics?: unknown } | null;
   if (d?.error === "forbidden") return { status: 403, body: { error: "forbidden" }, bellTopics: [] };

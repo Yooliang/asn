@@ -331,7 +331,7 @@ export async function handleAccountAction(
     if (d?.error === "no_key") return { status: 404, body: { error: "no_key" } };
     if (typeof d?.error === "string") return mapError(d.error);
     if (typeof d?.sign_pub !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(d.sign_pub)) return { status: 404, body: { error: "no_key" } };
-    return { status: 200, body: { sign_pub: d.sign_pub } };
+    return { status: 200, body: { sign_pub: d.sign_pub, signed: d.signed === true } };
   }
 
   if (action === "node_setup_status") {

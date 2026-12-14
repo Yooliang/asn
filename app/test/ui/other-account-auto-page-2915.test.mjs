@@ -156,6 +156,6 @@ test('#2915 手機「個人」頁（共用元件 stack 版面）沒有這個開�
   const m = mountComponent(AsnProfilePanel, { layout: 'stack', signedIn: true, meAv: 'data:x' })
   try {
     assert.ok(!m.container.textContent.includes(OTHER_ACCOUNT_AUTO_LABEL))
-    assert.equal(has(m, '.asn-switch'), false)
+    assert.equal(has(m, '.asn-toggle'), false)
   } finally { m.unmount() }
 })

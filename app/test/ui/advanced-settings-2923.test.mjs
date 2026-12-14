@@ -37,7 +37,7 @@ const textOf = m => m.container.textContent
 const boxOf = (m, label) => m.find(`input[aria-label="${label}"], button[role="switch"][aria-label="${label}"]`)
 const buttonTexts = m => m.findAll('button').map(b => b.textContent.trim())
 
-const BRIDGE = { compactHandoff: true, compactN: 4, screenWatch: false, permPhone: true, autoResume: true, remoteLaunch: true, busy: false, error: '' }
+const BRIDGE = { compactHandoff: true, compactN: 4, compactQuotaPct: 98, screenWatch: false, permPhone: true, autoResume: true, remoteLaunch: true, busy: false, error: '' }
 const MOD = { state: 'installed', version: '1.2.3' }
 const PI_ON = piSetupView({ pi: true, ext: true, installed: true, stale: 0, auto: true })
 const stOf = (over = {}) => ({
@@ -46,7 +46,7 @@ const stOf = (over = {}) => ({
   launch: { tools: [], maxPerHour: 6, cwdList: [], cwdSuggest: [], cwdMsg: '', msg: '' }, ...over,
 })
 const desk = (catKey, over) => mountComponent(SettingsPanel, { st: stOf(over), catKey, meAv: '' })
-const CLAUDE_BOXES = ['壓縮自動交接', '壓縮幾次', '夥伴卡住時跳提示', '權限框傳到其他設備']
+const CLAUDE_BOXES = ['壓縮自動交接', '壓縮幾次', '總額度用到幾趴以前仍自動交接', '夥伴卡住時跳提示', '權限框傳到其他設備']
 
 test('#2923 分類排在「帳號」後面、手機也有；各家與副標照定案', () => {
   const keys = SETTING_CATS.map(c => c.key)
@@ -89,6 +89,7 @@ test('#2923 電腦 Claude 頁：換帳號開關、這台電腦三項、外掛狀
     assert.ok(textOf(m).includes(ADVANCED_TEXT.thisComputer))
     assert.equal(isOn(boxOf(m, '壓縮自動交接')), true)
     assert.equal(boxOf(m, '壓縮幾次').value, '4')
+    assert.equal(boxOf(m, '總額度用到幾趴以前仍自動交接').value, '98', '#3915 總額度門檻在進階設定 Claude，預設 98')
     assert.equal(isOn(boxOf(m, '夥伴卡住時跳提示')), false)
     assert.equal(isOn(boxOf(m, '權限框傳到其他設備')), true)
     const off = desk('advanced:claude', { bridge: { ...BRIDGE, permPhone: false } })
@@ -100,9 +101,10 @@ test('#2923 電腦 Claude 頁：換帳號開關、這台電腦三項、外掛狀
     assert.equal(m.find('section[aria-label="Claude 外掛"] small').textContent, '已安裝 v1.2.3，ASN 更新時會一起更新')
     await m.trigger(boxOf(m, '壓縮自動交接'), 'click')
     await m.trigger(boxOf(m, '壓縮幾次'), 'change', { value: '5' })
+    await m.trigger(boxOf(m, '總額度用到幾趴以前仍自動交接'), 'change', { value: '90' })
     await m.trigger(boxOf(m, '夥伴卡住時跳提示'), 'click')
     await m.trigger(boxOf(m, '權限框傳到其他設備'), 'click')
-    assert.deepEqual(m.emitted('act'), [['bridge-compact', false], ['bridge-compact-n', 5], ['bridge-screen-watch', true], ['bridge-perm-phone', false]])
+    assert.deepEqual(m.emitted('act'), [['bridge-compact', false], ['bridge-compact-n', 5], ['bridge-compact-quota', 90], ['bridge-screen-watch', true], ['bridge-perm-phone', false]])
   } finally { m.unmount() }
 })
 
@@ -136,7 +138,7 @@ test('#2923 原位置拿掉：視窗與系統匣沒有那三項、啟動設定�
   const win = desk('window')
   try {
     for (const label of CLAUDE_BOXES) assert.equal(boxOf(win, label) !== null, false, label)
-    assert.ok(boxOf(win, '電腦重開後自動接回夥伴') !== null)
+    assert.ok(win.find('button[aria-label="電腦重開後自動接回夥伴"]') !== null)
   } finally { win.unmount() }
   const launch = desk('launch')
   try {

@@ -1,11 +1,3 @@
-//! 別台要在這台打字：紅條上的「誰」（名字＋指紋）與「允許替這台登入」的確認框。
-//!
-//! 遠端打字不再跳確認框，也沒有另外的打字開關：連得過去就能打字。
-//! 握手的驗章、公鑰比對（TOFU）、金鑰變了的處理都照舊（見 view_stream.rs 的 accept_request）。
-//!
-//! - 這裡只剩兩樣：紅條與連線紀錄用的「誰」（[`who_of`]、[`bar_label`]），和設定頁勾「允許這支手機替這台登入」之前的確認框（[`ask_login_ok`]）。
-//! - 「誰」的組法不掛 gui（無視窗版的紀錄用同一份，#2863）；確認框只有視窗版。
-//! - **框與紅條上的名字用後台現在給的設備名，並接上本機算出的指紋：** 名字不可信，像指紋的當沒有名字（寫辨認線索，見 [`crate::device_id::unnamed_clue`]），讓本人用指紋核對。
 use crate::device_id::{fingerprint, fp_grouped, KnownPeers, Tofu};
 #[cfg(feature = "gui")]
 use tauri::AppHandle;
@@ -37,17 +29,15 @@ fn clean(s: &str, max: usize) -> String {
     s.chars().map(|c| if bad(c) { ' ' } else { c }).collect::<String>().trim().chars().take(max).collect()
 }
 
-/// 框上要顯示的「誰」：名字一律是後台的設備名（#1388：每台只有一個名字）。這次請求帶的就是後台現在的名字，優先用它；
-/// 沒帶才用本機最近一次記下的。和本機記住的公鑰不一樣（第一次）就標示第一次連線。
-/// 名字不可信：像指紋或含「指紋」的名字當成沒有名字（顯示「未命名的電腦」＋完整指紋），名字後面一律接指紋
 pub fn who_of(known: &KnownPeers, node: &str, backend_name: &str, sign_pub: &str, tofu: Tofu) -> Who {
-    let local = if tofu == Tofu::Same { known.peer(node).map(|p| p.name.as_str()) } else { None };
+    let signed = known.peer(node).is_some_and(|p| p.signed && p.sign_pub == sign_pub);
+    let local = if signed || tofu == Tofu::Same { known.peer(node).map(|p| p.name.as_str()) } else { None };
     let raw = if backend_name.trim().is_empty() { local.unwrap_or("") } else { backend_name };
     let name = clean(raw, NAME_MAX);
     Who {
         name: if crate::device_id::display_name_ok(&name) { name } else { String::new() },
-        fp8: fingerprint(sign_pub).chars().take(8).collect(),
-        fp_full: fp_grouped(sign_pub),
+        fp8: if signed { String::new() } else { fingerprint(sign_pub).chars().take(8).collect() },
+        fp_full: if signed { String::new() } else { fp_grouped(sign_pub) },
         first: local.is_none(),
         node: node.to_string(),
     }
@@ -62,21 +52,22 @@ fn head_of(who: &Who) -> (String, &str, bool) {
     }
 }
 
-/// 紅條（有人在看／在打字）上的「誰」：名字＋指紋前 8 碼，第一次連線另外標示。畫面會在外面加「」
 pub fn bar_label(who: &Who) -> String {
     let (name, fp, _) = head_of(who);
+    if fp.is_empty() {
+        return name;
+    }
     let first = if who.first { "，第一次連線" } else { "" };
     format!("{name}（指紋 {fp}{first}）")
 }
 
 #[cfg(feature = "gui")]
-/// #933：本人在設定頁勾「允許這支手機替這台登入」之前的確認框文字：名字＋指紋前 8 碼（和紅條同一種），寫清楚勾了能做什麼
-pub fn login_ok_text(device: &str, node: &str, sign_pub: &str) -> String {
+pub fn login_ok_text(device: &str, node: &str, sign_pub: &str, signed: bool) -> String {
     let name = clean(device, NAME_MAX);
-    // 名字空白寫辨認線索「手機（代號末 4 碼）」，和介面同一套（#1882）
     let name = if name.is_empty() { format!("「{}」", crate::device_id::unnamed_clue(node, true)) } else { format!("「{name}」") };
     let fp8: String = fingerprint(sign_pub).chars().take(8).collect();
-    format!("{name}（指紋 {fp8}）\n\n勾了以後，這支手機可以讓這台電腦登入 Codex 等帳號：這台會開始登入，登入網址和代碼只會加密送到那支手機。\n\n請先確認指紋和那支手機設定頁顯示的一樣，而且是你自己的手機。要允許嗎？")
+    let (head, check) = if signed { (name, "請確認是你自己的手機。") } else { (format!("{name}（指紋 {fp8}）"), "請先確認指紋和那支手機設定頁顯示的一樣，而且是你自己的手機。") };
+    format!("{head}\n\n勾了以後，這支手機可以讓這台電腦登入 Codex 等帳號：這台會開始登入，登入網址和代碼只會加密送到那支手機。\n\n{check}要允許嗎？")
 }
 
 #[cfg(feature = "gui")]
@@ -97,9 +88,24 @@ fn allowed(r: &tauri_plugin_dialog::MessageDialogResult) -> bool {
 }
 
 #[cfg(feature = "gui")]
-/// 勾「允許替這台登入」前問本人。允許回 true；不要、取消、關掉、逾時都回 false。
-/// 同一時間只開一個框：已經有框開著就直接回 false
-pub async fn ask_login_ok(app: &AppHandle, device: &str, node: &str, sign_pub: &str) -> bool {
+pub fn known_ok_text(device: &str, node: &str, sign_pub: &str) -> String {
+    let name = clean(device, NAME_MAX);
+    let name = if name.is_empty() { format!("「{}」", crate::device_id::unnamed_clue(node, false)) } else { format!("「{name}」") };
+    format!("{name}（指紋 {}）\n\n記住以後，這台電腦可以向它發起授權。\n\n請先確認指紋和那台自己顯示的一樣，而且是你自己的電腦。要允許嗎？", fp_grouped(sign_pub))
+}
+
+#[cfg(feature = "gui")]
+pub async fn ask_login_ok(app: &AppHandle, device: &str, node: &str, sign_pub: &str, signed: bool) -> bool {
+    ask_allow(app, "ASN：允許手機替這台登入", login_ok_text(device, node, sign_pub, signed)).await
+}
+
+#[cfg(feature = "gui")]
+pub async fn ask_known_ok(app: &AppHandle, device: &str, node: &str, sign_pub: &str) -> bool {
+    ask_allow(app, "ASN：記住這台電腦", known_ok_text(device, node, sign_pub)).await
+}
+
+#[cfg(feature = "gui")]
+async fn ask_allow(app: &AppHandle, title: &str, text: String) -> bool {
     use std::sync::atomic::{AtomicBool, Ordering};
     use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
     static ASKING: AtomicBool = AtomicBool::new(false);
@@ -115,8 +121,8 @@ pub async fn ask_login_ok(app: &AppHandle, device: &str, node: &str, sign_pub: &
     let _done = Done;
     let (tx, rx) = tokio::sync::oneshot::channel::<bool>();
     app.dialog()
-        .message(login_ok_text(device, node, sign_pub))
-        .title("ASN：允許手機替這台登入")
+        .message(text)
+        .title(title)
         .kind(MessageDialogKind::Warning)
         .buttons(buttons("先不要"))
         .show_with_result(move |r| {
@@ -162,14 +168,25 @@ mod tests {
 
     #[test]
     fn 允許替這台登入的確認框_有名字與指紋前八碼_寫清楚能做什麼() {
-        let t = login_ok_text("我的手機", "n-q9z8", PUB);
+        let t = login_ok_text("我的手機", "n-q9z8", PUB, false);
         let fp8: String = fingerprint(PUB).chars().take(8).collect();
         assert!(t.starts_with(&format!("「我的手機」（指紋 {fp8}）")), "{t}");
         assert!(t.contains("可以讓這台電腦登入 Codex 等帳號"));
-        assert!(login_ok_text("", "n-q9z8", PUB).starts_with("「手機（Q9Z8）」（指紋 "));
+        assert!(login_ok_text("", "n-q9z8", PUB, false).starts_with("「手機（Q9Z8）」（指紋 "));
+        let same_account = login_ok_text("我的手機", "n-q9z8", PUB, true);
+        assert!(same_account.starts_with("「我的手機」\n") && !same_account.contains("指紋"), "{same_account}");
     }
 
-    /// 接線守門：打開「允許替這台登入」一定先問本人（確認框），按允許才寫入；關掉不用問
+    #[test]
+    fn _4072_帶本人證明的_紅條只寫名字_不寫指紋也不標第一次() {
+        let trial = KnownPeers::default().with_signed("d", PUB, 1).expect("試套用");
+        let w = who_of(&trial, "d", "工作機", PUB, Tofu::New);
+        assert_eq!((bar_label(&w).as_str(), w.first), ("工作機", false));
+        assert_eq!(bar_label(&who_of(&trial, "d", "", PUB, Tofu::New)), "電腦（D）");
+        let other = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE";
+        assert!(bar_label(&who_of(&trial, "d", "工作機", other, Tofu::Changed)).contains("指紋"), "換了一把沒帶證明的照舊寫指紋");
+    }
+
     #[test]
     fn 守門_勾允許替這台登入要先過確認框() {
         let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
@@ -249,10 +266,9 @@ mod tests {
     #[test]
     fn 守門_紅條的誰不直接用後台給的名字() {
         let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
-        // 紅條的誰：共用輪詢（view_poll，#2862）只呼叫 who_label；組法在桌面端的 DesktopPollHost::who_label
         let poll = include_str!("../view/view_poll.rs");
         assert!(!poll.contains(concat!("row.get(\"from", "_name\")")), "不能直接從後台的列拿名字");
-        assert!(poll.contains("host.who_label("), "輪詢的紅條名字要交給 who_label");
+        assert!(poll.contains("host.who_label(trusted,"), "輪詢的紅條名字要交給 who_label，而且用試套用後的紀錄");
         let f = lib.split("    fn who_label(&self").nth(1).expect("有 who_label").split("\n    }\n").next().unwrap();
         assert!(!f.contains(concat!("row.get(\"from", "_name\")")), "不能直接從後台的列拿名字");
         let who = f.find("input_consent::bar_label(&asker)").expect("紅條的誰要用 bar_label");

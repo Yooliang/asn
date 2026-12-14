@@ -38,8 +38,11 @@ fn rig_with(screen: String) -> Rig {
 }
 
 fn window_rig(screen: String, exe: &str, tagged: bool) -> Rig {
+    window_rig_in(mux_rig().0, screen, exe, tagged)
+}
+
+fn window_rig_in(rig: Rig, screen: String, exe: &str, tagged: bool) -> Rig {
     fix_nonce();
-    let (rig, _) = mux_rig();
     let spec = if exe.contains("codex") { super::super::win_term::WinSpec { kind: super::super::win_term::KIND_WINDOW, ..claude_spec(None) } } else { claude_spec(None) };
     let (id, _) = rig.svc.start_window(Path::new(&rig.cwd), &spec).unwrap();
     if tagged {
@@ -213,27 +216,71 @@ fn 登入失效_按了之後看不出送出_回報而不是當成功() {
 }
 
 #[test]
-fn 已在名單的夥伴停在登入_不產生請求_夥伴代號那條也取不到框() {
+fn 已在名單的夥伴停在登入_只有遠端請求那份名單算_本機對話框的名單不算() {
     for screen in [expired(""), method()] {
         let rig = tagged_rig_with(screen);
-        assert!(rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).is_err());
-        assert!(sent(&rig).is_empty());
+        rig.runner.inner.descendants.borrow_mut().push(SESSION_PID);
+        let o = rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).expect("夥伴代號那條也取得到登入框");
+        assert!(o.is_login());
+        assert_eq!(labels(&o), vec![(1, "登入")]);
+        assert!(sent(&rig).is_empty(), "取框不送任何鍵");
     }
     let notice = PartnerNotice { name: "小乙".into(), code: "login", partner_id: Some(code_of("小乙")) };
-    assert!(askable(&[notice], &[]).is_empty(), "登入不進對話框與請求的名單");
+    assert!(askable(&[notice.clone()], &[]).is_empty(), "本機對話框的名單不放登入（本機畫面還沒接登入框）");
+    assert_eq!(remote_askable(&[notice], &[]), vec![code_of("小乙")], "遠端請求的名單放登入");
 }
 
 #[test]
-fn 守門_登入在能力閘門之前不進定時請求() {
+fn 視窗與夥伴的框帶什麼種類_信任資料夾是視窗_登入是登入_夥伴的信任資料夾不帶() {
+    use crate::perm_remote::{Entry, Origin};
+    let launch = "0a1b2c3d-1111-4222-8333-444455556666".to_string();
+    let win = |o: PhoneOffer| Entry { origin: Origin::Window { notice: PartnerNotice { name: "小乙".into(), code: "trust", partner_id: None }, launch_id: launch.clone() }, offer: o };
+    let rig = rig_with(trust());
+    let body = win(offer(&rig).unwrap()).body();
+    assert_eq!((body["ask_kind"].as_str(), body["launch_id"].as_str()), (Some("window"), Some(launch.as_str())));
+    assert_eq!(body["window_name"], "小乙");
+    assert_eq!(body["options_full"].as_array().unwrap().len(), 2);
+    for screen in [method(), real_method(), expired("")] {
+        let rig = rig_with(screen);
+        let e = win(offer(&rig).unwrap());
+        assert_eq!(e.key(), "win:小乙");
+        let body = e.body();
+        assert_eq!(body["ask_kind"], "login");
+        assert_eq!(body["options_full"], serde_json::json!([{ "n": 1, "label": "登入", "kind": "other" }]));
+        assert_eq!(body["prompt_text"], "需要登入");
+        let text = body.to_string();
+        assert!(!text.contains("Console") && !text.contains("subscription") && !text.contains("http"), "{text}");
+    }
+    let rig = tagged_rig_with(trust());
+    rig.runner.inner.descendants.borrow_mut().push(SESSION_PID);
+    let partner = Entry { origin: Origin::Partner(code_of("小乙")), offer: rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).unwrap() };
+    assert!(partner.body().get("ask_kind").is_none() && partner.body().get("launch_id").is_none(), "名單上的夥伴問信任資料夾照舊，不進能力閘門");
+    assert_eq!(partner.key(), code_of("小乙").to_string());
+    let rig = tagged_rig_with(expired(""));
+    rig.runner.inner.descendants.borrow_mut().push(SESSION_PID);
+    let login = Entry { origin: Origin::Partner(code_of("小乙")), offer: rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).unwrap() };
+    assert_eq!(login.body()["ask_kind"], "login", "名單上的夥伴登入失效也要過能力閘門");
+    assert!(login.body().get("launch_id").is_none());
+}
+
+#[test]
+fn 守門_登入框只在遠端請求那份名單_進定時請求要過能力閘門() {
     let perm = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("view/perm_remote.rs"));
     let tick = perm.split("pub async fn tick(").nth(1).unwrap().split("\n    }\n").next().unwrap();
-    for banned in ["window_phone", "askable_window_notices", "current_window_offers", "LOGIN_COMMAND", "login_command_send"] {
-        assert!(!tick.contains(banned), "tick 不接 {banned}");
+    for need in ["current_offers(", "e.body()", "send_create(", "create_failed("] {
+        assert!(tick.contains(need), "tick 要用 {need}");
     }
-    assert!(tick.contains("askable_partners") || perm.contains("askable_partners()"), "tick 只問夥伴代號那份名單");
+    let offers = perm.split("async fn current_offers(").nth(1).unwrap().split("\n    }\n").next().unwrap();
+    assert!(offers.contains("remote_askable_partners()") && !offers.contains("term::askable_partners("), "夥伴那份用遠端請求的名單");
+    assert!(offers.contains("current_window_offers("));
+    let windows = perm.split("pub async fn current_window_offers(").nth(1).unwrap().split("\n    }\n").next().unwrap();
+    assert!(windows.contains("window_launch::lookup("), "沒有開窗編號的視窗不傳");
+    let local = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("view/ask_local.rs"));
+    assert!(!local.contains("remote_askable") && !local.contains("window_phone") && !local.contains("current_window_offers"), "本機對話框不接登入與視窗名那條");
     let phone = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/claude_screen/phone.rs"));
-    assert!(phone.contains("pub const LOGIN_ASKABLE: bool = false;"));
-    assert!(phone.contains("(LOGIN_ASKABLE && code == status_code(ClaudeScreenKind::Login))"), "登入進不進清單只有這一處決定");
+    assert!(phone.contains("pub const LOGIN_ASKABLE: bool = true;"));
+    assert_eq!(phone.matches("LOGIN_ASKABLE").count(), 2, "登入進不進清單只有這一處決定");
+    assert!(phone.contains("(LOGIN_ASKABLE && code == status_code(ClaudeScreenKind::Login))"));
 }
 
 #[test]
@@ -298,7 +345,7 @@ fn 守門_沒有夥伴代號的取框與送字只有遠端請求那一支叫得�
     let tests = root.join("launch/term_window_ask_tests.rs");
     for f in files.iter().filter(|f| !f.starts_with(&term_dir) && **f != term_rs && **f != perm && **f != tests) {
         let text = std::fs::read_to_string(f).unwrap();
-        for name in ["window_phone_offer", "window_phone_answer", "askable_window_notices", "login_command_send"] {
+        for name in ["window_phone_offer", "window_phone_answer", "askable_window_notices", "login_command_send", "remote_askable_partners"] {
             assert!(!text.contains(name), "{} 不能叫 {name}", f.display());
         }
     }
@@ -354,4 +401,52 @@ fn 視窗名那條同名兩扇照樣拒絕() {
     rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(None)).unwrap();
     let err = offer(&rig).unwrap_err();
     assert!(err.contains("兩個同名"), "{err}");
+}
+
+#[test]
+fn 視窗名那條取框與送字前都核對視窗的程序還在_不在了就不給框也不送() {
+    let rig = window_rig_in(make(default_profiles(), vec![]), trust(), "C:/bin/claude.exe", false);
+    let o = offer(&rig).expect("程序還在：取得到框");
+    *rig.runner.inner.proc_dead.borrow_mut() = true;
+    assert!(rig.svc.window_phone_answer("小乙", &o.hash, 2).unwrap_err().contains("已經結束"), "送字前核對");
+    assert!(sent(&rig).is_empty());
+    let rig = window_rig_in(make(default_profiles(), vec![]), trust(), "C:/bin/claude.exe", false);
+    *rig.runner.inner.proc_dead.borrow_mut() = true;
+    assert!(offer(&rig).unwrap_err().contains("已經結束"), "取框前核對");
+}
+
+#[test]
+fn 視窗名那條程序編號被別的程序用掉_也不給框也不送() {
+    let rig = window_rig_in(make(default_profiles(), vec![]), trust(), "C:/bin/claude.exe", false);
+    let o = offer(&rig).unwrap();
+    let pid = rig.svc.snapshot_p(&rig.svc.partner_term_id("小乙").unwrap(), true).unwrap().window.gui_pid;
+    rig.runner.inner.pid_started.borrow_mut().insert(pid, vec![Some(9_999_999)]);
+    assert!(rig.svc.window_phone_answer("小乙", &o.hash, 2).unwrap_err().contains("已經結束"));
+    assert!(sent(&rig).is_empty());
+}
+
+#[test]
+fn 登入送字那一步_兩次檢查之間換成另一種登入畫面_什麼都不送() {
+    let rig = rig_with(expired(""));
+    let o = offer(&rig).unwrap();
+    then(&rig, [login_checks(expired("")), checks(vec![method()])].concat());
+    assert!(rig.svc.window_phone_answer("小乙", &o.hash, 1).unwrap_err().contains("畫面變了"));
+    assert!(sent(&rig).is_empty());
+}
+
+#[test]
+fn 守門_登入送字前重核對雜湊_寫在送字之前() {
+    let send = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/term/login_send.rs")).replace("\r\n", "\n");
+    let guard = "phone_offer(&DisplayName::new(\"\"), &screen, prompt, Some(&now_snap.cwd)).hash != want";
+    assert!(send.contains(guard), "送字前要拿現在的畫面重算雜湊、和按下去的那一份比");
+    assert!(send.find(guard).unwrap() < send.find("send_input(").unwrap(), "先核對雜湊再送字");
+    assert!(send.find(guard).unwrap() > send.find("check()?").unwrap(), "核對的是剛重查的畫面");
+}
+
+#[test]
+fn 守門_視窗名那條取框與送字都經程序核對() {
+    let src = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/term/screen_actions.rs")).replace("\r\n", "\n");
+    let body = src.split("pub(super) fn window_screen_checked(").nth(1).unwrap().split("\n    }\n").next().unwrap();
+    assert!(body.contains("self.verify_window(&snap)?"), "取框與送字重查都走這一支，核對視窗的程序");
+    assert!(body.find("self.verify_window(").unwrap() < body.find("self.screen_of_live_window(").unwrap(), "先核對程序再讀畫面");
 }

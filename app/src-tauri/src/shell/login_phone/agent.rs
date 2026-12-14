@@ -105,7 +105,7 @@ impl Agent {
         let gate = crate::headless_acct::gate_with_lines(work_dir.clone(), GATE_ON_LINE, GATE_OFF_LINE, move |l| BridgeLog::new(Some(log_dir.join("bridge.log"))).line(&l));
         let agent = Arc::new(Agent { relay, work_dir, cfg, running: AtomicBool::new(false), busy: Arc::new(AtomicBool::new(false)), gate: Arc::new(gate) });
         let gate = agent.gate.clone();
-        agent.relay.set_caps_source(Arc::new(move || gate().then(|| json!({ "login_phone": CAP_VERSION }))));
+        agent.relay.set_caps_source("login_phone", Arc::new(move || gate().then(|| json!({ "login_phone": CAP_VERSION }))));
         agent
     }
 

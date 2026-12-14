@@ -1,6 +1,7 @@
 use super::PromptText;
 use std::ops::Range;
 
+const MARK: &str = "⚠ ";
 const HEAD: &str = "Claude Code will automatically block this request in ";
 const TAIL: &str = ", to avoid holding up an unattended session";
 const MAX_WRAPPED_ROWS: usize = 6;
@@ -11,7 +12,7 @@ fn is_clock(s: &str) -> bool {
 }
 
 fn is_countdown(sentence: &str) -> bool {
-    sentence.strip_prefix(HEAD).and_then(|r| r.strip_suffix(TAIL)).is_some_and(is_clock)
+    sentence.strip_prefix(MARK).unwrap_or(sentence).strip_prefix(HEAD).and_then(|r| r.strip_suffix(TAIL)).is_some_and(is_clock)
 }
 
 fn is_question(line: &str) -> bool {

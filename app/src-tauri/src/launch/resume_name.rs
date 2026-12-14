@@ -20,6 +20,22 @@ pub(crate) enum Source {
     Rejected,
 }
 
+thread_local! {
+    static RESET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(crate) fn clear_reset() {
+    RESET.with(|c| c.set(false));
+}
+
+pub(super) fn mark_reset() {
+    RESET.with(|c| c.set(true));
+}
+
+pub(crate) fn take_reset() -> bool {
+    RESET.with(|c| c.take())
+}
+
 /// 視窗現在的名字不合規則、因此不能重開時給使用者看的白話（不放名字原文）
 pub(crate) const NAME_RULE_TEXT: &str = concat!("這個視窗的名字不合 ASN 的命名規則，請先把它改成只用中文字、英文字母、數字和連字號（-）、最多 ", partner_name_max!(), " 字、第一個字不能是連字號，再試一次");
 
@@ -382,5 +398,14 @@ mod tests {
         let ops = include_str!("../bridge/partner_ops/resume_ops.rs").replace("\r\n", "\n");
         let (b, c) = (ops.find("live_seen_via(crate::bridge::name_gate::display_effective()"), ops.find("ensure_name_free(&live"));
         assert!(matches!((b, c), (Some(b), Some(c)) if b < c), "手機喚醒的撞名檢查也要先經同一個換算");
+    }
+
+    #[test]
+    fn _2498_旗標讀了就清_沒立過是假() {
+        clear_reset();
+        assert!(!take_reset());
+        mark_reset();
+        assert!(take_reset());
+        assert!(!take_reset(), "讀一次就清掉");
     }
 }

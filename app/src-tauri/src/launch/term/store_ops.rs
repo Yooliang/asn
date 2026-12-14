@@ -22,7 +22,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         };
         log_rows_removed(&removed, if live.is_none() { "操作前核對時查不到活著的終端服務" } else { "操作前核對時終端服務跟開窗格時記的不是同一個" });
         let _ = self.persist();
-        self.rows_removed(std::slice::from_ref(&snap.id), "核對時服務已換掉，拿掉對照表的列");
         Err(MUX_GONE.into())
     }
 

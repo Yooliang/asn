@@ -317,3 +317,35 @@ async fn t1818_接回結果_名字超長或空白_整理過再寄_寄得出去()
     assert_eq!(&names[1..], ["未命名夥伴", "未命名夥伴"], "空的寫未命名夥伴");
     assert!(mux_round::read_resume_notice(&dir).is_none(), "寄出後檔案刪掉");
 }
+
+#[tokio::test]
+async fn _3681_整台重開機的接回通知帶原因_接回名字_沒接回名字_原因種類_完成時間() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let dir = h.core.cfg.work_dir.clone();
+    let at = now();
+    mux_round::queue_reboot_notice(&dir, &["甲".to_string(), "丙".to_string()], &["乙".to_string()], &["login", "launch"], at);
+    h.core.mux_resume_notice_tick(T0).await;
+    let n = h.fr.mux_resume_notices();
+    assert_eq!(n.len(), 1, "同一波合成一則：{n:?}");
+    assert_eq!(n[0], json!({ "count": 3, "resumed": 2, "failed": ["乙"], "cause": "reboot", "resumed_names": ["甲", "丙"], "reasons": ["login", "launch"], "at": at }));
+    assert!(mux_round::read_resume_notice(&dir).is_none(), "寄出後檔案刪掉");
+}
+
+#[tokio::test]
+async fn _3681_重開機通知的名字也整理過_太長截短_空的補名字_終端服務中斷的通知不帶新欄位() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let dir = h.core.cfg.work_dir.clone();
+    let long = "長".repeat(80);
+    mux_round::queue_reboot_notice(&dir, &[long, "  ".to_string()], &[], &[], now());
+    h.core.mux_resume_notice_tick(T0).await;
+    let n = h.fr.mux_resume_notices();
+    let names = n[0]["resumed_names"].as_array().unwrap();
+    assert_eq!(names[0].as_str().unwrap().chars().count(), 64);
+    assert_eq!(names[1], "未命名夥伴");
+    mux_round::queue_resume_notice(&dir, 2, &["丙".to_string()], now());
+    h.core.mux_resume_notice_tick(T0 + 120_000).await;
+    let old = &h.fr.mux_resume_notices()[1];
+    for key in ["cause", "resumed_names", "reasons", "at"] {
+        assert!(old.get(key).is_none(), "{key} 不該出現在終端服務中斷的通知：{old}");
+    }
+}

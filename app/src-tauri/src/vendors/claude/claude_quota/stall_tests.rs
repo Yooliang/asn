@@ -87,7 +87,7 @@ impl Rig {
         });
         let w = self.lines.clone();
         let log = Arc::new(move |s: String| w.lock().unwrap().push(s));
-        tokio::time::timeout(Duration::from_secs(8), stall::run_rounds(self._home.path().to_path_buf(), log, t, make, never_busy, || 0, Some(rounds))).await.is_ok()
+        tokio::time::timeout(Duration::from_secs(8), stall::run_rounds(self._home.path().to_path_buf(), None, log, t, make, never_busy, || 0, Some(rounds))).await.is_ok()
     }
     fn with(&self, key: &str) -> usize {
         self.lines.lock().unwrap().iter().filter(|l| l.contains(key)).count()
@@ -175,7 +175,7 @@ fn 一直在切換中_第一次與每小時都記一行_附累計次數與連續
     let mut lp = Loop::default();
     let net = Hang { asked: Arc::new(AtomicUsize::new(0)), door: Door::new() };
     for m in 0..=125 {
-        assert!(!lp.tick_at(0, h.path(), T0 + m * 60_000, &net, &always_busy, &log));
+        assert!(!lp.tick_at(0, h.path(), None, T0 + m * 60_000, &net, &always_busy, &log));
     }
     let v = l.lock().unwrap().clone();
     assert_eq!(v.len(), 3, "第 0、60、120 分鐘各一行：{v:?}");
@@ -204,7 +204,7 @@ fn 切換中的略過行帶著是誰佔著鎖_真的鎖() {
     let mut lp = Loop::default();
     let net = Hang { asked: Arc::new(AtomicUsize::new(0)), door: Door::new() };
     let (_g, _q) = claude_accounts::lock_for_test("test_hold");
-    assert!(!lp.tick_at(0, h.path(), T0, &net, &claude_accounts::switch_busy, &log), "真的鎖被佔著：這一輪略過");
+    assert!(!lp.tick_at(0, h.path(), None, T0, &net, &claude_accounts::switch_busy, &log), "真的鎖被佔著：這一輪略過");
     let v = l.lock().unwrap().clone();
     assert_eq!(v.len(), 1, "{v:?}");
     assert!(v[0].contains("test_hold") && v[0].contains("已 0 秒"), "要寫出誰、多久：{}", v[0]);

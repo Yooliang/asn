@@ -15,7 +15,7 @@ async fn _3065_舊視窗已關又開不起來_自動交接寄沒確認到新視�
         *r.env.appear.lock().unwrap() = None;
         *r.env.launch_err.lock().unwrap() = Some(("開不起來".into(), parked));
         *r.env.dropped.lock().unwrap() = Some(Box::new(|_: &str| true));
-        r.ops.compact_round(true, 2, quota_ok).await;
+        r.ops.compact_round(true, 2, 80, quota_ok).await;
         assert!(wait_for(|| st.lock().unwrap().mails.len() == 1).await, "{:?}", r.log.recent());
         assert_eq!(st.lock().unwrap().mails[0]["kind"], json!("auto_noshow"), "parked={parked}");
         assert_eq!(r.launched().len(), if parked { 2 } else { 1 });

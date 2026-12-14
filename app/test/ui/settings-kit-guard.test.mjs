@@ -70,12 +70,11 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   const mu = mountComponent(AsnUpdatePanel, { items: updateItems(capsDesktop), layout: 'split', status: { tone: 'ok', head: 'x', lines: [] } })
   const ml = mountComponent(AsnReleaseLog, { log: [], note: 'x', retry: true, layout: 'split' })
   let updBtns
-  try { updBtns = mu.findAll('button.asn-btn').length + ml.findAll('button.asn-btn').length; assert.equal(mu.findAll('button').length + ml.findAll('button').length, updBtns + mu.findAll('button.asn-switch').length + ml.findAll('button.asn-switch').length, '「更新」畫出的按鈕全是共用按鈕或共用開關（#2718）') } finally { mu.unmount(); ml.unmount() }
+  try { updBtns = mu.findAll('button.asn-btn').length + ml.findAll('button.asn-btn').length; const toggles = mu.findAll('button.asn-toggle[role=switch]').length + ml.findAll('button.asn-toggle[role=switch]').length; assert.equal(toggles, 1, '「更新」正好一顆開關（自動檢查更新）'); assert.equal(mu.findAll('button').length + ml.findAll('button').length, updBtns + toggles, '「更新」畫出的按鈕全是共用按鈕或開關') } finally { mu.unmount(); ml.unmount() }
   assert.equal(updBtns, 2)
-  // 「個人」搬進 AsnProfilePanel（#1763 C5）：原本 settings-panel 裡大頭貼的 2 顆（選擇圖片、移除）同樣改算真的畫出幾顆；加上頭像風格的「更換」（#2826）共 3 顆；門檻 57 不放寬
   const mpf = mountComponent(AsnProfilePanel, { layout: 'split' })
   let profBtns
-  try { profBtns = mpf.findAll('button.asn-btn').length; assert.equal(mpf.findAll('button').length, profBtns + mpf.findAll('button.asn-switch').length, '「個人」畫出的按鈕全是共用按鈕或共用開關（#2718）'); assert.equal(mpf.findAll('button.asn-switch').length, 1, '「顯示正在聽的歌」是共用開關') } finally { mpf.unmount() }
+  try { profBtns = mpf.findAll('button.asn-btn').length; assert.equal(mpf.findAll('button').length, profBtns + mpf.findAll('button.asn-toggle[role=switch]').length, '「個人」畫出的按鈕全是共用按鈕或共用開關（#2718）'); assert.equal(mpf.findAll('button.asn-toggle[role=switch]').length, 1, '「顯示正在聽的歌」是共用開關') } finally { mpf.unmount() }
   assert.equal(profBtns, 3)
   // 「設備列表」搬進 AsnDeviceList／AsnDeviceRow（#1763 C7a）：原本 settings-panel 裡的 4 顆（把手、詳情、恢復、忘記）同樣改算真的畫出幾顆；門檻 57 不放寬
   const mdl = mountComponent(AsnDeviceList, { layout: 'split', devs: [DEV_ROW], removed: DEV_REMOVED })
@@ -91,7 +90,7 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   assert.equal(peerBtns, 3, '被擋下與忘記確認框電腦版面共 3 顆共用按鈕（搬家前後同數）')
   // 「帳號卡」搬進 AsnAccountCard（#2698）：原本在 settings-panel 設備列的 2 顆（切換、重新登入）只是換地方算；#2723 加手機的「取消切換」1 顆，門檻 57 不放寬
   const cardBtns = (accountCard.match(/<asn-button[\s>]/g) ?? []).length
-  assert.equal(cardBtns, 4, '帳號卡共 4 顆共用按鈕（切換、重新登入、取消切換，加上 #3521 雲端欄的配對）')
+  assert.equal(cardBtns, 5, '帳號卡共 5 顆共用按鈕（切換、重新登入、取消切換，加上 #3521 雲端欄的配對、#3534 配對後的加入夥伴）')
   // 「帳號動作」搬進 AsnAccountAction（#1763 C8b）：原本在 settings-panel 設備列下面的 3 顆（重新登入確認的先不要與確認、進度的關閉）只是換地方算，門檻 57 不放寬
   const actionBtns = (accountActionSplit.match(/<asn-button[\s>]/g) ?? []).length
   assert.equal(actionBtns, 3, '帳號動作電腦版面共 3 顆共用按鈕（先不要、確認、關閉；搬家前後同數）')

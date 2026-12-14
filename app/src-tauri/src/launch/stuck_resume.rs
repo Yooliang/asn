@@ -243,7 +243,7 @@ pub(crate) fn all_session_files() -> Option<Vec<LiveSess>> {
     Some(all)
 }
 
-#[cfg(all(feature = "gui", desktop))]
+#[cfg(all(term_host, desktop))]
 impl StopHost for super::term::LiveTerms {
     fn stop_partner(&self, id: &str) -> Result<(), String> {
         super::term::LiveTerms::stop_partner(self, id)

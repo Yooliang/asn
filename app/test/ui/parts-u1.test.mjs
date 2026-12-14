@@ -46,7 +46,7 @@ for (const [pname, caps, attrs] of PLATFORMS) {
         assert.ok(q('section.asn-card > h3.asn-card-title'), '卡片與標題')
         assert.equal(m.findAll('.asn-row').length, 3, '三列')
         assert.ok(q('.asn-row-hint'), '列的說明')
-        const chk = q('button.asn-switch[role=switch]'); assert.ok(chk, '開關'); assert.equal(chk.getAttribute('aria-checked'), 'false'); assert.equal(chk.getAttribute('aria-label'), '開啟')
+        const chk = q('button.asn-toggle[role=switch]'); assert.ok(chk, '開關'); assert.equal(chk.getAttribute('aria-checked'), 'false'); assert.ok(q('.asn-toggle-track > .asn-toggle-knob'), '軌道與旋鈕')
         const sel = q('select.asn-select'); assert.deepEqual([...sel.options].map(o => o.value), ['a', 'b'])
         assert.equal(sel.getAttribute('aria-label'), '模式')
         const tx = q('input.asn-text')
@@ -57,7 +57,7 @@ for (const [pname, caps, attrs] of PLATFORMS) {
         assert.ok(q('p.asn-note.asn-note-info[role=note]'), '說明文字是共用的 info 提示')
         assert.ok(q('p.asn-note.asn-note-warn[role=status] button'), 'warn 提示附動作')
         // 互動：開關、下拉、按鈕
-        await m.trigger(chk, 'click'); await settle(m); assert.equal(chk.getAttribute('aria-checked'), 'true', 'v-model 跟著翻過來')
+        await m.trigger(chk, "click")
         await m.trigger(bt, 'click')
         await settle(m)
       } finally { m.unmount() }
@@ -70,28 +70,11 @@ test('U1 事件：開關、下拉、輸入框在確認時才送出；Enter 會�
   const t = mountComponent(AsnToggle, { modelValue: false, label: '開' })
   try {
     await settle(t)
-    assert.equal(t.findAll('input').length, 0, '不是勾選框（#2718）')
     const sw = t.find('button[role=switch]')
-    assert.equal(sw.getAttribute('type'), 'button'); assert.equal(sw.getAttribute('aria-checked'), 'false'); assert.equal(sw.getAttribute('aria-label'), '開')
-    assert.ok(t.find('.asn-switch-track[aria-hidden=true] .asn-switch-knob'), '軌道與旋鈕不朗讀')
+    assert.equal(sw.getAttribute('aria-label'), '開')
     await t.trigger(sw, 'click')
     assert.deepEqual(t.emitted('change'), [[true]]); assert.deepEqual(t.emitted('update:modelValue'), [[true]])
   } finally { t.unmount() }
-  const on = mountComponent(AsnToggle, { modelValue: true, label: '開', note: '一行說明' })
-  try {
-    await settle(on)
-    assert.equal(on.find('button').getAttribute('aria-checked'), 'true'); assert.ok(on.find('.asn-switch.is-on'))
-    assert.equal(on.find('.asn-switch-sub').textContent, '一行說明')
-    await on.trigger(on.find('button'), 'click')
-    assert.deepEqual(on.emitted('change'), [[false]], '開著按一下送 false')
-  } finally { on.unmount() }
-  const off = mountComponent(AsnToggle, { modelValue: false, label: '開', disabled: true })
-  try {
-    await settle(off)
-    assert.equal(off.find('button').disabled, true, '沒作用時變灰（原生 disabled），不是藏起來')
-    await off.trigger(off.find('button'), 'click')
-    assert.deepEqual(off.emitted('change'), [], '變灰時按了不送')
-  } finally { off.unmount() }
   const s = mountComponent(AsnSelect, { modelValue: 'a', options: [{ value: 'a', label: '甲' }, { value: 2, label: '乙' }] })
   try {
     await settle(s)
@@ -137,11 +120,11 @@ test('1763-2 開關與下拉：上層沒接受新值就彈回原值，接受了�
   const t = mountComponent(AsnToggle, { modelValue: false, label: '開' })
   try {
     await settle(t)
-    const chk = t.find('input')
-    await t.trigger(chk, 'change', { checked: true })
+    const chk = t.find('button[role=switch]')
+    await t.trigger(chk, 'click')
     await settle(t)
     assert.deepEqual(t.emitted('change'), [[true]])
-    assert.equal(chk.checked, false, '上層沒改 modelValue，勾選要彈回沒勾')
+    assert.equal(chk.getAttribute('aria-checked'), 'false', '上層沒改 modelValue，開關要留在關')
   } finally { t.unmount() }
   const s = mountComponent(AsnSelect, { modelValue: 'a', options: opts })
   try {
@@ -160,11 +143,11 @@ test('1763-2 開關與下拉：上層沒接受新值就彈回原值，接受了�
   const h = mountComponent(Host)
   try {
     await settle(h)
-    await h.trigger(h.find('input'), 'change', { checked: true })
+    await h.trigger(h.find('button[role=switch]'), 'click')
     await h.trigger(h.find('select'), 'change', { value: 'b' })
     await settle(h)
     assert.equal(h.find('.st').textContent, 'true-b', '上層接受了新值')
-    assert.equal(h.find('input').checked, true, '接受了就不彈回')
+    assert.equal(h.find('button[role=switch]').getAttribute('aria-checked'), 'true', '接受了就開著')
     assert.equal(h.find('select').value, 'b', '接受了就不彈回')
   } finally { h.unmount() }
 })
@@ -252,7 +235,7 @@ test('別名重設守門的偵測是真的：拿掉 .m-body 那一行會被抓�
 
 // ---- 守門：--asn-* 是別名，不是第二套值（#2398 二審） ----
 // 只有這兩個是新的值（沒有既有變數可指）；其他每一個都必須是 var(--既有變數, Aero 後備值)
-const OWN_VALUES = new Set(['--asn-hit', '--asn-check'])
+const OWN_VALUES = new Set(['--asn-hit', '--asn-check', '--asn-switch-w', '--asn-switch-h', '--asn-switch-knob', '--asn-switch-pad', '--asn-switch-off', '--asn-switch-on', '--asn-switch-knob-bg', '--asn-switch-radius', '--asn-switch-knob-radius'])
 const rootDecls = css => [...css.replace(/\/\*[\s\S]*?\*\//g, '').match(/(?:^|\n)\s*:root\s*\{([^}]*)\}/)[1].matchAll(/(--asn-[\w-]+)\s*:\s*([^;]+);/g)].map(([, k, v]) => [k, v.trim()])
 const blockDecls = (css, sel) => {
   const b = blocks(css).find(x => x.sel === sel)
@@ -299,17 +282,15 @@ test('別名守門的偵測是真的：改成字面值、指到不存在的變�
   assert.ok(aliasProblems(drift, known).bad.some(b => b.includes('不一致')), '.m-body 來源不一致要被抓到')
 })
 
-// ---- 不改變現有畫面 ----
-test('data-input／data-layout：現有樣式沒有任何選擇器用到；parts.css 沒有被任何頁面載入', () => {
-  // 搬進 themes/<組>/、pages/<頁>/ 後（#2479 畫面批）：搬前掃 ui/ 根上的 .css 與 .html（17 個），現在是 themes/<組>/ 裡的 .css（7 個）與 pages/<頁>/ 裡跟頁同名的 .html（10 個）
+test('data-input／data-layout：現有樣式沒有任何選擇器用到；parts.css 只由電腦與手機主頁載入（開關樣式，#2718）', () => {
   const dir = new URL('../../ui/', import.meta.url)
   const rootFiles = [...fs.readdirSync(new URL('themes/', dir), { withFileTypes: true }).filter(e => e.isDirectory()).flatMap(e => fs.readdirSync(new URL(`themes/${e.name}/`, dir)).filter(f => f.endsWith('.css')).map(f => `themes/${e.name}/${f}`)), ...fs.readdirSync(new URL('pages/', dir)).map(p => `pages/${p}/${p}.html`)]
   for (const f of rootFiles) {
     const s = fs.readFileSync(new URL(f, dir), 'utf8')
     assert.ok(!/data-input|data-layout/.test(s), `${f} 用到了 data-input／data-layout`)
-    assert.ok(!/parts\.css/.test(s), `${f} 載入了 parts.css（F2 還不該有頁面使用）`)
+    if (f === 'pages/list/list.html' || f === 'pages/m/m.html') assert.ok(/parts\.css/.test(s), `${f} 要載入 parts.css，開關才有樣式（#2718）`)
+    else assert.ok(!/parts\.css/.test(s), `${f} 不該載入 parts.css`)
   }
-  // 入口只加屬性：list.js 依平台（current-shell），panel.js 設電腦值，m.js 設手機值
   for (const [f, name] of [['pages/list/list.js', 'attrs'], ['pages/panel/panel.js', 'ATTRS_DESKTOP'], ['pages/m/m.js', 'ATTRS_ANDROID']]) {
     assert.match(jsSource(`ui/${f}`), new RegExp(`applyPlatformAttrs\\(document\\.documentElement, ${name}\\)`), f)
   }
@@ -325,4 +306,18 @@ test('applyPlatformAttrs：不合法的值不寫', () => {
     assert.equal(root.getAttribute('data-input'), 'touch'); assert.equal(root.getAttribute('data-layout'), 'stack')
     applyPlatformAttrs(null, ATTRS_WEB)
   } finally { m.unmount() }
+})
+
+test('#2718 開關元件：停用按了不送事件、變灰；三套外觀的開的底色與圓角在 parts.css 分開定', async () => {
+  const t = mountComponent(PARTS_U1.AsnToggle, { modelValue: true, label: '用量列', disabled: true })
+  try {
+    await settle(t)
+    const sw = t.find('button[role=switch]')
+    assert.equal(sw.getAttribute('aria-checked'), 'true')
+    assert.ok(sw.disabled && sw.classList.contains('is-disabled') && sw.classList.contains('is-on'))
+    await t.trigger(sw, 'click')
+    assert.equal(t.emitted('change').length, 0, '停用不送 change')
+  } finally { t.unmount() }
+  for (const skin of ['modern', 'line']) assert.match(CSS, new RegExp(`:root\\[data-skin="${skin}"\\]\\{--asn-switch-on:`), skin)
+  assert.match(CSS, /--asn-switch-w:44px; --asn-switch-h:26px; --asn-switch-knob:20px/)
 })

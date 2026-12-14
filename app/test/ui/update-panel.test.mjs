@@ -33,9 +33,9 @@ for (const [pname, caps, attrs] of PLATFORMS) {
       const l = mountComponent(AsnReleaseLog, { log: LOG, layout: attrs.layout })
       try {
         m.document.documentElement.setAttribute('data-skin', skin)
-        assert.equal(m.findAll('button[role="switch"]').length, items.some(i => i.kind === 'toggle') ? 1 : 0)
-        assert.equal(m.findAll('input[type="checkbox"]').length, 0, '開／關改成開關（#2718）')
-        assert.equal(m.findAll('button:not([role="switch"])').length, items.some(i => i.kind === 'check') ? 1 : 0)
+        assert.equal(m.findAll('input[type="checkbox"]').length, 0, '開／關設定不再用勾選框（#2718）')
+        assert.equal(m.findAll('[role="switch"]').length, items.some(i => i.kind === 'toggle') ? 1 : 0)
+        assert.equal(m.findAll('button').length, (items.some(i => i.kind === 'check') ? 1 : 0) + (items.some(i => i.kind === 'toggle') ? 1 : 0))
         if (items.length) assert.ok(m.find(attrs.layout === 'stack' ? '.is-stack' : '.is-split'), '版面類別跟著 layout')
         assert.equal(l.findAll('article').length, 2)
         assert.deepEqual(l.findAll('li').map(x => x.textContent), ['甲', '乙', '丙'])
@@ -58,8 +58,8 @@ test('網頁（shellSelfUpdate 是 false）：updateItems 是空的，兩種版�
 test('文字與順序照搬家前：電腦「自動檢查更新」→「立即檢查」→ 狀態', () => {
   const d = mountComponent(AsnUpdatePanel, upProps(capsDesktop, ATTRS_DESKTOP))
   try {
-    assert.equal(d.find('button[role="switch"] .asn-switch-txt').textContent.trim(), '自動檢查更新')
-    assert.equal(isOn(d.switchOf('自動檢查更新')), true)
+    assert.equal(d.find('[role="switch"]').textContent, '自動檢查更新')
+    assert.equal(d.find('[role="switch"][aria-label="自動檢查更新"]').getAttribute('aria-checked'), 'true')
     assert.equal(d.findAll('.upd-row > *').length, 2)
     assert.equal(d.find('.upd-row button').textContent.trim(), '立即檢查')
     assert.equal(d.find('.upd-status b').textContent, '已是最新版')
@@ -72,16 +72,17 @@ test('按鈕與開關送對的事件：toggle 帶切換後的值、check 不帶�
   for (const [caps, attrs] of [[capsDesktop, ATTRS_DESKTOP]]) {
     const m = mountComponent(AsnUpdatePanel, upProps(caps, attrs))
     try {
-      await m.trigger(m.switchOf('自動檢查更新'), 'click')
-      await m.trigger(m.findByText('立即檢查'), 'click')
+      await m.trigger(m.find('[role="switch"]'), 'click')
+      await m.trigger(m.findAll('button').find(b => b.textContent.trim() === '立即檢查'), 'click')
       assert.deepEqual(m.emitted('toggle'), [[false]])
       assert.equal(m.emitted('check').length, 1)
     } finally { m.unmount() }
     for (const extra of [{ checking: true }, { busy: true }]) {
       const b = mountComponent(AsnUpdatePanel, upProps(caps, attrs, extra))
       try {
-        assert.equal(b.findByText('立即檢查').disabled, true, JSON.stringify(extra))
-        await b.trigger(b.findByText('立即檢查'), 'click')
+        const checkBtn = b.findAll('button').find(x => x.textContent.trim() === '立即檢查')
+        assert.equal(checkBtn.disabled, true, JSON.stringify(extra))
+        await b.trigger(checkBtn, 'click')
         assert.equal((b.emitted('check') ?? []).length, 0, '變灰就不送')
       } finally { b.unmount() }
     }

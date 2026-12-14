@@ -49,7 +49,7 @@ fn old_bridge(dir: &Path) -> BridgeSettings {
     let Ok(text) = std::fs::read_to_string(settings_path(dir)) else { return dflt };
     let Ok(v) = serde_json::from_str::<Value>(&text) else { return dflt };
     let flag = |k: &str| v.get(k).and_then(Value::as_bool).unwrap_or(false);
-    BridgeSettings { enabled: true, allow_takeover: flag("allow_takeover"), allow_remote_launch: flag("allow_remote_launch"), unaddressed_to: v.get("unaddressed_to").and_then(Value::as_str).unwrap_or("").trim().to_string(), auto_resume_off: flag("auto_resume_off"), term_server_off: flag("term_server_off"), term_server_on: flag("term_server_on"), screen_watch_off: flag("screen_watch_off"), perm_phone_off: flag("perm_phone_off"), mobile_view_off: flag("mobile_view_off"), compact_handoff_off: flag("compact_handoff_off"), compact_handoff_n: compact::clamp_n(v.get("compact_handoff_n").and_then(Value::as_i64)) }
+    BridgeSettings { enabled: true, allow_takeover: flag("allow_takeover"), allow_remote_launch: flag("allow_remote_launch"), unaddressed_to: v.get("unaddressed_to").and_then(Value::as_str).unwrap_or("").trim().to_string(), auto_resume_off: flag("auto_resume_off"), term_server_off: flag("term_server_off"), term_server_on: flag("term_server_on"), screen_watch_off: flag("screen_watch_off"), perm_phone_off: flag("perm_phone_off"), mobile_view_off: flag("mobile_view_off"), compact_handoff_off: flag("compact_handoff_off"), compact_handoff_n: compact::clamp_n(v.get("compact_handoff_n").and_then(Value::as_i64)), compact_handoff_quota_pct: compact::clamp_quota_used(v.get("compact_handoff_quota_pct").and_then(Value::as_i64)) }
 }
 
 const BAD: &[&str] = &["", "{壞掉", "null", "5", "[1,2]", "\"字串\"", "true"];
@@ -77,6 +77,7 @@ fn bridge_cases() -> Vec<String> {
             r#"{"compact_handoff_n":"5"}"#,
             r#"{"compact_handoff_n":null}"#,
             r#"{"compact_handoff_n":true}"#,
+            r#"{"compact_handoff_quota_pct":49}"#, r#"{"compact_handoff_quota_pct":98}"#, r#"{"compact_handoff_quota_pct":100}"#, r#"{"compact_handoff_quota_pct":"98"}"#,
             r#"{"version":1,"allow_remote_launch":true}"#,
             r#"{"version":"x","allow_remote_launch":true}"#,
             r#"{"version":99,"allow_remote_launch":true,"future":{"a":1}}"#,
@@ -125,13 +126,12 @@ fn bridge_預設值逐欄對照() {
         ("perm_phone_off", d.perm_phone_off.to_string(), s.perm_phone_off.to_string()),
         ("mobile_view_off", d.mobile_view_off.to_string(), s.mobile_view_off.to_string()),
         ("compact_handoff_off", d.compact_handoff_off.to_string(), s.compact_handoff_off.to_string()),
-        ("compact_handoff_n", d.compact_handoff_n.to_string(), s.compact_handoff_n.to_string()),
+        ("compact_handoff_n", d.compact_handoff_n.to_string(), s.compact_handoff_n.to_string()), ("compact_handoff_quota_pct", d.compact_handoff_quota_pct.to_string(), s.compact_handoff_quota_pct.to_string()),
     ];
-    assert_eq!(rows.len(), 12);
-    for (k, a, b) in rows {
+    assert_eq!(rows.len(), 13); for (k, a, b) in rows {
         assert_eq!(a, b, "{k} 的預設值");
     }
-    assert_eq!(s.compact_handoff_n, 3);
+    assert_eq!(s.compact_handoff_n, 3); assert_eq!(s.compact_handoff_quota_pct, 98);
     // 單一欄位型別不對、整份其餘照讀
     let dir = tempfile::tempdir().unwrap();
     put(dir.path(), "bridge.json", r#"{"allow_takeover":"是","mobile_view_off":true}"#);
@@ -288,7 +288,7 @@ fn bridge_八個設定同時改不同欄位_不互相蓋掉() {
                     match i {
                         0 => m.set_remote_launch(true).unwrap(),
                         1 => m.set_auto_resume(false).unwrap(),
-                        2 => m.set_compact_handoff(false, 6).unwrap(),
+                        2 => m.set_compact_handoff(false, 6, 98).unwrap(),
                         3 => m.set_perm_phone(false).unwrap(),
                         4 => m.set_mobile_view(false).unwrap(),
                         5 => m.set_screen_watch(false).unwrap(),

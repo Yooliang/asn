@@ -49,8 +49,7 @@ export const ITEM_NEEDS = build(
   group([], 'device-restore'),
   group([], 'device-rename', 'device-rename-clear', 'file.settings.window_name'),
   group([], 'replace-pick', 'replace-do', 'replace-keep'),
-  group([], 'known-forget'),
-  // 「允許別台設備對這台做事」這一類（信任手機直接登入、替這台切換帳號）跟收發信的橋同一個角色：接受遠端的要求
+  group([], 'known-forget', 'known-restore'),
   group(['hostAgents'], 'known-login-ok'),
   group(['taskManager'], 'tm-open', 'tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake', 'tm-adopt', 'tm-view', 'tm-handover', 'tm-restart-ask', 'tm-restart-cancel', 'tm-restart-confirm'),
   group([], 'row-switch'),
@@ -94,7 +93,7 @@ export const ITEM_NEEDS = build(
   group(['guard'], 'guard', 'guard-resume'),
   group(['bridge'], 'bridge-launch', 'file.bridge.allow_remote_launch'),
   group(['bridge'], 'bridge-auto-resume', 'file.bridge.auto_resume_off'),
-  group(['bridge'], 'bridge-compact', 'bridge-compact-n', 'file.bridge.compact_handoff_off', 'file.bridge.compact_handoff_n'),
+  group(['bridge'], 'bridge-compact', 'bridge-compact-n', 'bridge-compact-quota', 'file.bridge.compact_handoff_off', 'file.bridge.compact_handoff_n', 'file.bridge.compact_handoff_quota_pct'),
   group(['bridge'], 'bridge-term-server', 'bridge-term-fetch-retry', 'file.bridge.term_server_off', 'file.bridge.term_server_on'),
   group(['bridge'], 'bridge-screen-watch', 'file.bridge.screen_watch_off'),
   group(['bridge'], 'bridge-perm-phone', 'file.bridge.perm_phone_off'),

@@ -36,8 +36,9 @@ test('實跑：新 Edge 對新後台——手機簽章的授權請求走得通�
   await h.openGate()
   const log = []
   const deps = bridge(h, log)
-  assert.deepEqual(await act(deps, 'node_setup_request', phoneReq()), { status: 200, body: { ok: true, already: false, state: 'pending' } })
-  assert.deepEqual(log[0].args, { p_user: U1, p_node: 'PC', p_kind: 'claude', p_payload: bodyV2(), p_sig: SIG, p_p_node: 'PH', p_mode: 'relogin_phone' })
+  const sent = phoneReq()
+  assert.deepEqual(await act(deps, 'node_setup_request', sent), { status: 200, body: { ok: true, already: false, state: 'pending' } })
+  assert.deepEqual(log[0].args, { p_user: U1, p_node: 'PC', p_kind: 'claude', p_payload: sent.payload, p_sig: SIG, p_p_node: 'PH', p_mode: 'relogin_phone' })
   assert.deepEqual(await act(deps, 'node_setup_request', phoneReq({ payload: bodyV2({ rid: 'Z'.repeat(22) }) })),
     { status: 200, body: { ok: true, already: true, state: 'pending', kind: 'claude', mode: 'relogin_phone' } })
 })
@@ -95,7 +96,7 @@ test('實跑：讀公鑰動作——本人的節點回公鑰、別人的 403、�
   const h = await ready('mig')
   const log = []
   const deps = bridge(h, log)
-  assert.deepEqual(await act(deps, 'node_device_key', { node: 'PC', p_user: U2, user: U2 }), { status: 200, body: { sign_pub: 'T'.repeat(43) } })
+  assert.deepEqual(await act(deps, 'node_device_key', { node: 'PC', p_user: U2, user: U2 }), { status: 200, body: { sign_pub: 'T'.repeat(43), signed: false } })
   assert.deepEqual(log[0].args, { p_user: U1, p_node: 'PC' })
   assert.deepEqual(await handleAccountAction({ ...deps, verifyJwt: async () => ({ id: U2, email: null, name: null }) }, 'node_device_key', bearer, null, { node: 'PC' }), { status: 403, body: { error: 'forbidden' } })
   await h.node('NOKEY')
@@ -109,7 +110,7 @@ test('實跑：讀公鑰動作——本人的節點回公鑰、別人的 403、�
   const odd = { ...deps, rpc: async () => ({ data: { sign_pub: 'not-a-key' }, error: null }) }
   assert.deepEqual(await act(odd, 'node_device_key', { node: 'PC' }), { status: 404, body: { error: 'no_key' } })
   const wide = { ...deps, rpc: async () => ({ data: { sign_pub: 'T'.repeat(43), platform: 'linux', extra: 1 }, error: null }) }
-  assert.deepEqual((await act(wide, 'node_device_key', { node: 'PC' })).body, { sign_pub: 'T'.repeat(43) }, '只轉出公鑰')
+  assert.deepEqual((await act(wide, 'node_device_key', { node: 'PC' })).body, { sign_pub: 'T'.repeat(43), signed: false }, '只轉出公鑰')
 })
 
 test('在線回報：能力只收白名單鍵與 1 到 99 的整數，其餘丟掉、不拒絕整筆；沒帶就沒有這個欄位', () => {

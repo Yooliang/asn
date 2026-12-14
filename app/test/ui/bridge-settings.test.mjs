@@ -50,7 +50,7 @@ test('允許其他設備替這台開新視窗：預設關，打開後開關是�
   assert.match(off, /role="switch"[^>]*aria-checked="false"[^>]*aria-label="允許我的其他設備替這台開新視窗"/)
   const on = await render({ ...base(), bridge: bridge({ enabled: true, running: true, remoteLaunch: true }) })
   assert.match(on, /role="switch"[^>]*aria-checked="true"[^>]*aria-label="允許我的其他設備替這台開新視窗"/)
-  assert.ok(SettingsPanel.template.includes(`label="允許我的其他設備替這台開新視窗" @change="act('bridge-launch', $event)"`))
+  assert.ok(SettingsPanel.template.includes("act('bridge-launch', v)"))
 })
 
 test('錯誤訊息照實顯示', async () => {
