@@ -676,7 +676,12 @@ pub async fn setup_device_request(app: State<'_, App>, auth: State<'_, AuthState
     if vendor == crate::device_relay::PAIRED_VENDOR {
         let c = ctx()?;
         let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
-        return claude_auth::send_request(&c.client, &c.relay_url, &token, &known, &key, &node, &app.node, pair_code.as_deref(), now).await;
+        let out = claude_auth::send_request(&c.client, &c.relay_url, &token, &known, &key, &node, &app.node, pair_code.as_deref(), now).await?;
+        #[cfg(desktop)]
+        if out.get("rid").is_some() {
+            crate::login_phone::run::hold_code(&node, unix_now().max(0) as u64 + 900);
+        }
+        return Ok(out);
     }
     let (pending, payload, sig) = crate::device_relay::new_request(&key, &node, &app.node, &vendor, now).map_err(str::to_string)?;
     let c = ctx()?;

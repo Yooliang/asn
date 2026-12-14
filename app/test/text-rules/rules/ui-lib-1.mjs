@@ -230,9 +230,8 @@ export default {
     { op: 'notMatch', pat: /node_setup|setup_device/, why: '接線：電腦版指令清單補了兩個註冊（指令本身沒改）；畫面只在 Claude 區、有入口時出現；文字是人話', from: 'relogin-flow.test.mjs:144', msg: '不繞過原本的指令', lf: true },
   ],
   'app/ui/lib/core/swipe-pager.mjs': [
-    // 手勢本體在 #3248 從 pages/m/m.js 搬進共用控制器：這兩條原本守 m.js，變數 sw 改叫 state，其餘字樣不變
     { op: 'match', pat: /state\.dragging = false; state\.locked = ''\n[^\n]*\n\s+state\.shift = 0/, why: '接線：pager 掛 moving 與 transitionend；位移一變（不是手指拖動）就標 moving、排逾時；只認 pager 自己的 transform 轉場', from: 'pager-raster.test.mjs:32', lf: true },
-    { op: 'match', pat: /if \(inScrollableX\(e\.target\)\) return/, why: '接線守門：滑動起手會先問 inScrollableX；樣式有 md-tablewrap 橫向捲動', from: 'swipe-scrollx.test.mjs:21' },
+    { op: 'match', pat: /if \(inScrollableX\(e\.target\) \|\| inScrollableX\(elementAt\(env, e, t\)\)\) return/, why: '接線守門：滑動起手會先問 inScrollableX；樣式有 md-tablewrap 橫向捲動', from: 'swipe-scrollx.test.mjs:21' },
   ],
   'app/ui/lib/rooms/room-hub.mjs': [
     { op: 'match', pat: /api\.post\(/, why: '手機群組對話：讀走節點金鑰、發言走要本人簽章的專用指令；手機清單沒有電腦端模組；畫面不叫沒簽章的發言路徑', from: 'android.test.mjs:512', lf: true },
@@ -412,8 +411,8 @@ export default {
     { op: 'match', pat: /siteReleases: force => call\('site_releases', \{ force: force === true \}\)/, why: '接線：電腦版與手機版都走 site_releases 指令；介面不 fetch、不讀打包的 changelog', from: 'releases.test.mjs:56' },
     { op: 'match', pat: /invoke\('update_remote_request', \{ node \}\)/, why: '接線：「更新」鈕在「有新版」旁、點擊不展開分組、只呼叫 Rust 命令（不碰金鑰與憑證）', from: 'remote-update.test.mjs:56', lf: true },
     { op: 'match', pat: /invoke\('update_remote_status'\)/, why: '接線：「更新」鈕在「有新版」旁、點擊不展開分組、只呼叫 Rust 命令（不碰金鑰與憑證）', from: 'remote-update.test.mjs:57', lf: true },
-    { op: 'match', pat: /call\('android_secret_pending'\)/, why: '守門：手機面板接線——只呼叫兩個指令，密碼只進輸入欄與 invoke，不進儲存／網址／console', from: 'secret-ask.test.mjs:67', lf: true },
-    { op: 'match', pat: /secretReply: \(id, secret\) => call\('android_secret_reply', \{ id, secret \}\)/, why: '守門：手機面板接線——只呼叫兩個指令，密碼只進輸入欄與 invoke，不進儲存／網址／console', from: 'secret-ask.test.mjs:67', lf: true },
+    { op: 'match', pat: /call\('secret_req_pending'\)/, why: '守門：手機面板接線——只呼叫兩個指令，密碼只進輸入欄與 invoke，不進儲存／網址／console', from: 'secret-ask.test.mjs:67', lf: true },
+    { op: 'match', pat: /secretReply: \(id, secret\) => call\('secret_req_reply', \{ id, secret \}\)/, why: '守門：手機面板接線——只呼叫兩個指令，密碼只進輸入欄與 invoke，不進儲存／網址／console', from: 'secret-ask.test.mjs:67', lf: true },
     { op: 'match', pat: /call\('android_term_req_list'\)/, why: '守門：只呼叫兩個指令、只在本人按鈕時決定；預覽與雜湊不進儲存／網址／console；沒登入不打；Rust 端有註冊且是手機專用', from: 'term-ask.test.mjs:83', lf: true },
     { op: 'match', pat: /open: \(\{ id, partnerId \}\) => invoke\('term_view_open', \{ id: id \?\? null, partnerId: partnerId \|\| null \}\)/, why: '出口：看畫面三個指令與開畫面都送夥伴代號，不送名字', from: 'term-entry.test.mjs:131', lf: true },
     { op: 'match', pat: /available: partnerId => invoke\('term_view_available', \{ partnerId \}\)/, why: '出口：看畫面三個指令與開畫面都送夥伴代號，不送名字', from: 'term-entry.test.mjs:132', lf: true },

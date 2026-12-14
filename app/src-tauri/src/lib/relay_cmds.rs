@@ -33,6 +33,22 @@ pub(super) async fn perm_req_decide(app: State<'_, App>, auth: State<'_, auth::A
 
 #[cfg(feature = "gui")]
 #[tauri::command]
+pub(super) async fn secret_req_pending(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> Result<Value, String> {
+    let r = relay_of(&app)?;
+    let token = crate::account::signing_token(&auth).await;
+    crate::secret_remote::confirm::list_for_ui(r.as_ref(), token.as_deref()).await
+}
+
+#[cfg(feature = "gui")]
+#[tauri::command]
+pub(super) async fn secret_req_reply(app: State<'_, App>, auth: State<'_, auth::AuthState>, id: String, secret: Option<String>) -> Result<(), String> {
+    let r = relay_of(&app)?;
+    let token = crate::account::signing_token(&auth).await;
+    crate::secret_remote::confirm::answer_from_ui(r.as_ref(), token.as_deref(), &id, secret.map(zeroize::Zeroizing::new)).await
+}
+
+#[cfg(feature = "gui")]
+#[tauri::command]
 pub(super) async fn relay_list(app: State<'_, App>) -> Result<Value, String> {
     relay_of(&app)?.list().await
 }

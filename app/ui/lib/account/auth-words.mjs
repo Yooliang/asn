@@ -13,6 +13,7 @@ export const shortIdMark = id => `（編號 ${id}）`
 
 export const ENTRY_TEXT = Object.freeze({
   newButton: '授權 Claude',
+  anotherButton: '授權另一個帳號',
   rowButton: '重新授權',
   desktop: '請改用手機授權',
   noCaps: '那台需要更新，或還沒開遠端管理（請到那台執行 asn-bridge remote on）',
@@ -22,9 +23,9 @@ export const ENTRY_TEXT = Object.freeze({
 
 export const KEY_TEXT = Object.freeze({
   noKey: '那台還沒準備好：請確認那台的 ASN 已更新並正在執行，然後再試一次',
-  noneMatch: '手機拿到的金鑰和那台螢幕上的指紋對不上，已經停止。請確認你看的是同一台；如果確定沒錯，後台可能出了問題，請先不要繼續',
-  blocked: '這台已經被擋住。請先在手機的「認得的電腦」忘記這台，再重新配對',
-  changed: '那台的金鑰和這支手機記得的不一樣，已拒絕。如果你剛重裝過那台，請先在手機忘記這台，再到那台執行 asn-bridge remote pair 重新配對',
+  noneMatch: '拿到的金鑰和那台螢幕上的指紋對不上，已經停止。請確認你看的是同一台；如果確定沒錯，後台可能出了問題，請先不要繼續',
+  blocked: '這台已經被擋住。請先在「認得的電腦」忘記這台，再重新配對',
+  changed: '那台的金鑰和這邊記得的不一樣，已拒絕。如果你剛重裝過那台，請先在「認得的電腦」忘記這台，再到那台執行 asn-bridge remote pair 重新配對',
   unsupported: '後台還不支援，請稍後再試',
   notFound: '找不到這台設備（它不在你的帳號底下）',
   none: KNOWN_TEXT.noneOption,
@@ -40,7 +41,7 @@ export const FLOW_TEXT = Object.freeze({
   bad: '收到的內容驗不過，沒有顯示。請按重來；如果一直這樣，請告訴開發團隊',
   urlIncomplete: '授權頁的網址不完整，請按重來',
   several: '同時出現了好幾個一樣的授權要求，這次沒有送出任何東西，請按重來',
-  untrusted: '這支手機還沒核對過那台的指紋，請先核對',
+  untrusted: '還沒核對過那台的指紋，請先核對',
 })
 
 export const isNeedPair = text => text === NEED_PAIR_TEXT || text === OLD_KEY_TEXT
