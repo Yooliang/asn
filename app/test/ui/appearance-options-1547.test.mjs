@@ -35,7 +35,6 @@ test('#1547 外觀分類顯示的選項：8 個選項 × 3 種外觀逐一對照
     const m = mountComponent(SettingsPanel, { st: baseState(skin), catKey: 'look' })
     try {
       for (const key of Object.keys(TABLE)) assert.equal(shownOn(m, key), TABLE[key][skin], `${skin} 下「${MARK[key]}」應${TABLE[key][skin] ? '顯示' : '藏起來'}`)
-      // 藏起來＝整個不在畫面上，不是變灰
       assert.equal(m.findAll('.asn-seg[disabled]').length, 0, `${skin}：不再有變灰的選單`)
       assert.equal(m.findAll('input[type="checkbox"]').length, 0, `${skin}：外觀裡不再有「#編號連到 GitHub」勾選（#1776）`)
       assert.doesNotMatch(m.container.textContent, /GitHub/, `${skin}：外觀裡不再提 GitHub 連結`)
@@ -60,7 +59,6 @@ test('#1547 「分頁與分組」分類不存在；分頁依、分組依出現�
   try { assert.ok(m.find('.asn-segmented[aria-label="分頁依"]') && m.find('.asn-segmented[aria-label="分組依"]')) } finally { m.unmount() }
 })
 
-// 模擬名單視窗的 applySetting：只實作跟外觀有關的幾個指令，寫法跟 list.js 一致（分頁依用真的 withTabDim）
 const applyOp = (save, op, value) => {
   switch (op) {
     case 'skin': return { ...save, skin: value }

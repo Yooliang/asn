@@ -58,7 +58,6 @@ export const AsnSegmented = {
   template: `<span class="asn-segmented" role="radiogroup" :aria-label="label"><button v-for="o in items" :key="o.value" type="button" class="asn-btn asn-seg" :class="{ 'is-on': o.checked }" role="radio" :aria-checked="o.checked ? 'true' : 'false'" :data-value="o.value" @click="pick(o.value)">{{ o.label }}</button></span>`,
 }
 
-// ---------- 動作列 ----------
 export const AsnActions = {
   name: 'AsnActions',
   template: `<div class="asn-actions"><slot></slot></div>`,
@@ -405,5 +404,4 @@ export const AsnMoreMenu = {
   </span>`,
 }
 
-/** 要註冊進 app 的共用元件（電腦 list.js、手機 m.js 都用這一份） */
 export const UI_KIT = Object.freeze({ AsnButton, AsnSegmented, AsnActions, AsnConfirm, AsnStatus, AsnNote, AsnToast, AsnMoreMenu })

@@ -81,17 +81,16 @@ export const AsnLookPanel = {
   name: 'AsnLookPanel',
   components: { AsnSkinPicker, AsnSegmented },
   props: {
-    items: { type: Array, default: () => [] },                 // lookItems(caps, custom) 的結果
-    skin: { type: String, default: '' },                       // 目前的外觀：電腦是 st.skin，手機是 prefs.skin
-    values: { type: Object, default: () => ({}) },             // 各選單的現值：電腦是 st（frame、mode、dpMode、toolbar、bubble、tabDim、groupDim），手機是 prefs（沒有自訂選項時用不到）
-    layout: { type: String, default: 'split' },                // split＝電腦、stack＝手機
-    usageBar: { type: Boolean, default: null },                // 「對話底部顯示用量列」開關（#2708）：只有手機給（true／false）；電腦不給＝不顯示這一項
+    items: { type: Array, default: () => [] },
+    skin: { type: String, default: '' },
+    values: { type: Object, default: () => ({}) },
+    layout: { type: String, default: 'split' },
+    usageBar: { type: Boolean, default: null },
   },
   emits: ['skin', 'pick', 'usage-bar'],
   setup(props) {
     const { computed } = globalThis.Vue
     const hasSkin = computed(() => props.items.some(i => i.key === 'skin'))
-    // 自訂選項：依所選外觀藏起來用不到的（lookShows 傳原本的值，空的視同 aero，aero 什麼都不藏）
     const shown = computed(() => props.items.filter(i => i.key !== 'skin' && lookShows(props.skin, i.key, props.layout === 'stack')))
     const optionsOf = key => (key === 'groupDim' ? groupOptions(props.values.tabDim, props.skin).map(d => ({ value: d.key, label: d.label })) : OPTIONS[key]())
     const SECTIONS = [['視窗', ['frame', 'mode']], ['頭像、工具列與文字', ['dpMode', 'toolbar', 'bubble']], ['名單', ['tabDim', 'groupDim']]]
