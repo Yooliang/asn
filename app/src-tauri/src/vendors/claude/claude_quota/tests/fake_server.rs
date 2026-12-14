@@ -1,25 +1,25 @@
 use super::super::*;
 use std::sync::{Arc, Mutex as StdMutex};
 
-fn http(status: &str, body: &str) -> String {
+pub(super) fn http(status: &str, body: &str) -> String {
     format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
 }
 
-pub(super) struct Fake {
-    pub(super) net: HttpNet,
+pub(in super::super) struct Fake {
+    pub(in super::super) net: HttpNet,
     hits: Arc<StdMutex<Vec<String>>>,
 }
 
 impl Fake {
-    pub(super) fn count(&self) -> usize {
+    pub(in super::super) fn count(&self) -> usize {
         self.hits.lock().unwrap().len()
     }
-    pub(super) fn requests(&self) -> String {
+    pub(in super::super) fn requests(&self) -> String {
         self.hits.lock().unwrap().join("\n---\n")
     }
 }
 
-pub(super) fn serve(profile: String, usage: String) -> Fake {
+pub(in super::super) fn serve(profile: String, usage: String) -> Fake {
     use std::io::{Read, Write};
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", l.local_addr().unwrap());
@@ -46,11 +46,11 @@ pub(super) fn serve(profile: String, usage: String) -> Fake {
     Fake { net: HttpNet::at(&format!("{base}/api/oauth/profile"), &format!("{base}/api/oauth/usage")), hits }
 }
 
-pub(super) fn profile_ok(email: &str) -> String {
+pub(in super::super) fn profile_ok(email: &str) -> String {
     http("200 OK", &json!({ "account": { "uuid": "u-1", "email": email }, "organization": { "uuid": "o" } }).to_string())
 }
 
-pub(super) fn usage_ok() -> String {
+pub(in super::super) fn usage_ok() -> String {
     http(
         "200 OK",
         &json!({
