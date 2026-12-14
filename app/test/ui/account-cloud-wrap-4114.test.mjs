@@ -30,17 +30,18 @@ test('#4114 離線雲端列：廠家名、離線標籤、加入夥伴鈕都在�
   } finally { m.unmount() }
 })
 
-test('#4114 離線雲端列冒煙夾具走真路徑：雲端代理離線時標籤是「已配對，目前離線」，360／390 三套外觀情境量不重疊', async () => {
+test('#4114 離線雲端列冒煙夾具走真路徑：雲端代理離線時標籤是「已配對，目前離線」，280／360／390 三套外觀情境量不重疊', async () => {
   const { SCENARIOS, injectSource, tableFor } = await import('../smoke/smoke-lib.mjs')
   const { buildFriends } = await import('../../ui/lib/roster/roster.mjs')
   const { buildDeviceTree } = await import('../../ui/lib/device/device-tree.mjs')
   const { accountCloudSlot } = await import('../../ui/lib/account/account-roster.mjs')
   const vm = (await import('node:vm')).default
   const offline = SCENARIOS.filter(s => s.state?.mcloudOffline)
-  assert.deepEqual(offline.map(s => s.name).sort(), ['m-cloud-paired-offline-360', 'm-cloud-paired-offline-360-line', 'm-cloud-paired-offline-360-modern', 'm-cloud-paired-offline-390'])
+  assert.deepEqual(offline.map(s => s.name).sort(), ['m-cloud-paired-offline-280', 'm-cloud-paired-offline-280-line', 'm-cloud-paired-offline-280-modern', 'm-cloud-paired-offline-360', 'm-cloud-paired-offline-360-line', 'm-cloud-paired-offline-360-modern', 'm-cloud-paired-offline-390'])
   const probe = read('test/smoke/probes/cloudClaim.mjs')
   assert.match(probe, /paired-offline/)
   assert.match(probe, /overlap\(sr, br\)/)
+  assert.match(probe, /still < 3/, '量之前要等滑頁停下（鈕位置連續不變），不固定等秒數')
   const ctx = vm.createContext({}); ctx.globalThis = ctx
   vm.runInContext(injectSource(tableFor(offline[0])), ctx)
   const invoke = (cmd, args) => ctx.__TAURI__.core.invoke(cmd, args)

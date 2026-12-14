@@ -181,9 +181,9 @@ export const tableFor = scenario => {
   }
   if (scenario.state.taskmgr) {
     t.relay_list = { members: TASKMGR_MEMBERS }
-    t.relay_launchers = openLauncher('P')   // 這台開放遠端管理：停止才能按
+    t.relay_launchers = openLauncher('P')
     t.task_manager_list = taskmgrSnapshot()
-    t.term_stop = null   // 假後台：停止「接回中」那一列會呼叫它，參數記在 __smokeCalls
+    t.term_stop = null
     t.store_load = storeWithMe(t, TASKMGR_ME)
   }
   if (scenario.state.mroster) { t.android_acct_roster = scenario.state.mroster === 'cards' ? cardsRoster() : ROSTER_GEMINI; t.store_load = storeWithMe(t, MROSTER_ME) }
