@@ -454,29 +454,28 @@ export const SettingsPanel = {
         </div>
       </template>
       <template v-if="catKey === 'look'">
-        <!-- 外觀（0.2.18）：復古 Aero／現代，0.2.22 起加 LINE 風格（三選一），兩套是同一份畫面，只換樣式與圖示；切換馬上生效、不用重開。畫面在共用元件 AsnLookPanel（#1763 C3） -->
-        <asn-look-panel :items="lookList" :skin="st.skin" :values="st" :layout="lookLayout" @skin="k => act('skin', k)" @pick="p => act(p.key, p.value)" :usage-bar="usageBar" @usage-bar="on => $emit('usage-bar', on)"></asn-look-panel>
+          <asn-look-panel :items="lookList" :skin="st.skin" :values="st" :layout="lookLayout" @skin="k => act('skin', k)" @pick="p => act(p.key, p.value)" :usage-bar="usageBar" @usage-bar="on => $emit('usage-bar', on)"></asn-look-panel>
       </template>
       <template v-if="catKey === 'window'">
         <label>關閉視窗時
           <select class="set-sel" :value="st.closeTo" @change="act('closeTo', $event.target.value)" aria-label="關閉視窗時"><option v-for="c in CLOSE_CHOICES" :key="c" :value="c">{{ CLOSE_LABEL[c] }}</option></select>
         </label>
         <small v-if="!st.trayOk">這台電腦建不起系統匣圖示，關閉視窗一律結束程式。</small>
-        <label class="chk" v-if="st.autostart.supported"><input type="checkbox" :checked="st.autostart.on" :disabled="st.autostart.busy || (!!st.autostart.blocked && !st.autostart.on)" @change="act('autostart', $event.target.checked)" aria-label="登入時自動啟動 ASN" /><span>登入時自動啟動 ASN</span></label>
+        <asn-toggle v-if="st.autostart.supported" :model-value="!!st.autostart.on" :disabled="st.autostart.busy || (!!st.autostart.blocked && !st.autostart.on)" label="登入時自動啟動 ASN" @change="v => act('autostart', v)"></asn-toggle>
         <small v-if="st.autostart.supported && (st.autostart.blocked || st.autostart.note)" :class="{ 'autostart-blocked': !!st.autostart.blocked }">{{ st.autostart.blocked || st.autostart.note }}</small>
         <template v-if="st.guard && st.guard.supported">
-          <label class="chk"><input type="checkbox" :checked="st.guard.on" :disabled="st.guard.busy || (!!st.guard.blocked && !st.guard.on)" @change="act('guard', $event.target.checked)" aria-label="ASN 意外關閉時自動重新開啟" /><span>ASN 意外關閉時自動重新開啟</span></label>
+          <asn-toggle :model-value="!!st.guard.on" :disabled="st.guard.busy || (!!st.guard.blocked && !st.guard.on)" label="ASN 意外關閉時自動重新開啟" @change="v => act('guard', v)"></asn-toggle>
           <small>只在 ASN 意外關閉時重開，你自己按結束不會重開。</small>
           <small v-if="st.guard.blocked" class="autostart-blocked">{{ st.guard.blocked }}</small>
           <small v-if="st.guard.paused" class="guard-paused" role="status">{{ st.guard.paused }} <asn-button :disabled="st.guard.busy" @click="act('guard-resume')">恢復自動重開</asn-button></small>
         </template>
         <section class="set-card" aria-label="收發信功能" v-if="st.bridge">
-          <label class="chk"><input type="checkbox" :checked="st.bridge.remoteLaunch" :disabled="st.bridge.busy" @change="act('bridge-launch', $event.target.checked)" aria-label="允許我的其他設備替這台開新視窗" /><span>允許我的其他設備替這台開新視窗</span></label>
+          <asn-toggle :model-value="!!st.bridge.remoteLaunch" :disabled="st.bridge.busy" label="允許我的其他設備替這台開新視窗" @change="v => act('bridge-launch', v)"></asn-toggle>
           <small>新裝的電腦預設打開：你自己的其他設備（手機、別台電腦）可以替這台開新視窗。</small>
-          <label class="chk"><input type="checkbox" :checked="st.bridge.autoResume" :disabled="st.bridge.busy" @change="act('bridge-auto-resume', $event.target.checked)" aria-label="電腦重開後自動接回夥伴" /><span>電腦重開後自動接回夥伴</span></label>
+          <asn-toggle :model-value="!!st.bridge.autoResume" :disabled="st.bridge.busy" label="電腦重開後自動接回夥伴" @change="v => act('bridge-auto-resume', v)"></asn-toggle>
           <small>重開前還開著、由 ASN 開的夥伴，登入 Windows 後會接回原本的對話。權限和原本相同，收到信就會繼續工作，也會用到額度。關掉就要自己按「喚醒」。</small>
           <template v-if="st.bridge.termServerSupported">
-            <label class="chk"><input type="checkbox" :checked="st.bridge.termServer" :disabled="st.bridge.busy || st.bridge.termServerLocked" @change="act('bridge-term-server', $event.target.checked)" aria-label="夥伴共用同一個終端服務" /><span>夥伴共用同一個終端服務</span></label>
+            <asn-toggle :model-value="!!st.bridge.termServer" :disabled="st.bridge.busy || st.bridge.termServerLocked" label="夥伴共用同一個終端服務" @change="v => act('bridge-term-server', v)"></asn-toggle>
             <small>{{ termServerNote(st.bridge) }}</small>
             <small v-if="termServerWhyLine(st.bridge)" class="term-server-why" role="note">{{ termServerWhyLine(st.bridge) }}</small>
             <asn-note kind="info" data-env-notice v-if="st.bridge.envNotice">{{ st.bridge.envNotice }}</asn-note>
@@ -487,9 +486,9 @@ export const SettingsPanel = {
           </template>
           <small v-else-if="st.bridge.termServerMissing">{{ TERM_SERVER_MISSING_NOTE }}</small>
           <small v-if="keyProtectionNote(st.bridge.keyProtection)" role="note">{{ keyProtectionNote(st.bridge.keyProtection) }}</small>
-          <label class="chk"><input type="checkbox" :checked="st.bridge.mobileView" :disabled="st.bridge.busy" @change="act('bridge-mobile-view', $event.target.checked)" aria-label="允許移動設備查看終端" /><span>允許移動設備查看終端</span></label>
+          <asn-toggle :model-value="!!st.bridge.mobileView" :disabled="st.bridge.busy" label="允許移動設備查看終端" @change="v => act('bridge-mobile-view', v)"></asn-toggle>
           <small>關掉後，手機就不能看這台電腦上夥伴的終端。</small>
-          <label class="chk"><input type="checkbox" :checked="st.bridge.remoteInput" :disabled="st.bridge.busy" @change="act('bridge-remote-input', $event.target.checked)" aria-label="允許遠端在這台打字" /><span>允許遠端在這台打字</span></label>
+          <asn-toggle :model-value="!!st.bridge.remoteInput" :disabled="st.bridge.busy" label="允許遠端在這台打字" @change="v => act('bridge-remote-input', v)"></asn-toggle>
           <small>你登入的其他設備可以直接在這台電腦的夥伴視窗打字，不會再跳出確認；對話底部會顯示誰在遠端操控，你在這台打開那位夥伴的「終端」就能結束。關掉後，別台就不能在這台打字，看畫面不受影響。</small>
           <label>沒指定收件人的信交給
             <input class="set-sel" type="text" maxlength="100" :value="st.bridge.unaddressedTo" :disabled="st.bridge.busy" placeholder="留空＝交給我本人" @change="act('bridge-unaddressed', $event.target.value)" aria-label="沒指定收件人的信交給哪個視窗" />
