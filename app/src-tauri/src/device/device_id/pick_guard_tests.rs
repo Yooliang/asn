@@ -6,6 +6,16 @@ fn body_of<'a>(code: &'a str, func: &str) -> &'a str {
 }
 
 #[test]
+fn 守門_電腦版選對以後要本人按允許才記住() {
+    let rs = include_str!("../../lib/view_backend.rs").replace("\r\n", "\n");
+    let code = &crate::settings::src_scan::prod_source(&rs);
+    let body = code.split("fn device_known_answer(").nth(1).expect("有電腦版作答指令").split("\n}\n").next().unwrap();
+    let (ask, keep) = (body.find("ask_known_ok(").expect("要問本人"), body.find("confirm_passed(").expect("要確認"));
+    assert!(ask < keep, "問完才記住");
+    assert!(body.contains("|_| allowed"), "本人的回答要交給確認那一步");
+}
+
+#[test]
 fn 守門_四選一_先取走過關的題目才確認_回答不記住_答案不進日誌與事件() {
     let rs = include_str!("../known_ask.rs").replace("\r\n", "\n");
     let code = &crate::settings::src_scan::prod_source(&rs);
@@ -53,7 +63,7 @@ fn 守門_四選一_先取走過關的題目才確認_回答不記住_答案不�
     }
     for (i, _) in code.match_indices("known_pick::") {
         let f = owner_at(code, i);
-        assert!(["challenge", "answer", "confirm_passed"].contains(&f.as_str()), "{f}");
+        assert!(["challenge", "node_of", "answer", "confirm_passed"].contains(&f.as_str()), "{f}");
     }
     for (i, _) in phone.match_indices("known_pick::") {
         assert_eq!(owner_at(phone, i), "android_known_forget");

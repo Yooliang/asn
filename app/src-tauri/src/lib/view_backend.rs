@@ -112,13 +112,18 @@ pub(super) fn device_known_challenge(app: State<'_, App>, node: String) -> Resul
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) fn device_known_answer(app: State<'_, App>, id: String, pick: i64) -> Result<String, String> {
+pub(super) async fn device_known_answer(app: State<'_, App>, handle: AppHandle, id: String, pick: i64) -> Result<String, String> {
+    let node = crate::known_ask::node_of(&id);
     let out = crate::known_ask::answer(&app.data_dir, &id, pick)?;
     if out != "right" {
         return Ok(out);
     }
-    let kept = crate::known_ask::confirm_passed(&app.data_dir, &id, |_| true)?;
-    Ok(if kept { "done" } else { "not_ready" }.to_string())
+    let known = device_id::live::known(&app.data_dir)?;
+    let Some(peer) = node.and_then(|n| known.peer(&n).cloned()) else { return Ok("not_ready".to_string()) };
+    let allowed = input_consent::ask_known_ok(&handle, &peer.name, &peer.node, &peer.sign_pub).await;
+    let kept = crate::known_ask::confirm_passed(&app.data_dir, &id, |_| allowed)?;
+    let said = if !allowed { "cancel" } else if kept { "done" } else { "not_ready" };
+    Ok(said.to_string())
 }
 
 #[cfg(feature = "gui")]

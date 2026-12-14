@@ -112,7 +112,7 @@ const askChallenge = async (api, peer) => {
   return { state: 'ok', id: r.id, options: options.map(String), localName: typeof r.name === 'string' ? cleanName(r.name) : null }
 }
 
-const DESK_ANSWERS = Object.freeze(['done', 'wrong', 'none', 'expired', 'locked', 'blocked', 'not_ready'])
+const DESK_ANSWERS = Object.freeze(['done', 'cancel', 'wrong', 'none', 'expired', 'locked', 'blocked', 'not_ready'])
 
 export function makeDeskPeerVerify(invoke = tauriInvoke) {
   const api = makeDeskKnownPeerApi(invoke)

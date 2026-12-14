@@ -69,7 +69,7 @@ pub async fn run_round(be: &dyn Backend, token: Option<&str>, confirmer: &dyn Co
     seen.retain_only(&list);
     let mut round = Round::default();
     for req in list {
-        if crate::login_phone::run::code_held(&req.program) || !seen.first(&req.id) {
+        if crate::login_phone::run::code_held(&req.program, &req.node) || !seen.first(&req.id) {
             continue;
         }
         round.shown += 1;

@@ -3,13 +3,14 @@ import assert from 'node:assert/strict'
 import { mountComponent } from '../helpers/render.mjs'
 import { useNarrowAsks } from '../../ui/pages/list/use-narrow-asks.mjs'
 import { makeDeskPeerVerify } from '../../ui/lib/mobile/mobile-known-peers.mjs'
+import { makeDesktopAccountAuthApi } from '../../ui/lib/core/tauri.mjs'
 
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 const V = probe.Vue
 after(() => probe.unmount())
 const settle = async (n = 6) => { for (let i = 0; i < n; i++) { await new Promise(r => setTimeout(r, 0)); await V.nextTick() } }
 
-function rig({ enabled, drawerEnabled, narrowLayout = true, busy = false }) {
+function rig({ enabled, drawerEnabled, narrowLayout = true, busy = false, accountAuth = null }) {
   const asked = []
   const timers = []
   const pushed = []
@@ -17,7 +18,7 @@ function rig({ enabled, drawerEnabled, narrowLayout = true, busy = false }) {
   const narrow = V.reactive(useNarrowAsks({
     reactive: V.reactive, enabled: () => enabled, drawerEnabled: () => drawerEnabled,
     askApi: { secretPending: async () => { asked.push('secretPending'); return { requests: [] } }, secretReply: async () => {}, termReqList: async () => { asked.push('termReqList'); return { requests: [] } }, termReqDecide: async () => {} },
-    accountAuth: { nodeState: async node => { asked.push(`nodeState ${node}`); return { trusted: true, paired: true } }, deviceRequest: async node => { asked.push(`deviceRequest ${node}`); return {} }, deviceFetch: async () => ({}), deviceCancel: async () => ({}), secretPending: async () => ({ requests: [] }), secretReply: async () => ({}) },
+    accountAuth: accountAuth ?? { nodeState:async node => { asked.push(`nodeState ${node}`); return { trusted: true, paired: true } }, deviceRequest: async node => { asked.push(`deviceRequest ${node}`); return {} }, deviceFetch: async () => ({}), deviceCancel: async () => ({}), secretPending: async () => ({ requests: [] }), secretReply: async () => ({}) },
     verifyApi: {}, openLink: async () => {}, notify: () => {}, readClipboard: async () => '', signedIn: () => true, visible: () => true, deviceName: () => '工作機', bellTaps: [], onAuthorized() {},
     sheetNav: { nav, push: record => { if (!narrowLayout || busy) return false; pushed.push(record); nav.sheet = record; return true }, gate: { busy: () => busy } },
     setIntervalFn: (fn, ms) => { timers.push([fn, ms]); return timers.length },
@@ -35,6 +36,22 @@ test('#3166 電腦版：授權抽屜打得開並向那台發起；不替電腦�
   for (const [fn] of [...r.timers]) fn()
   await settle()
   assert.ok(!r.asked.includes('secretPending') && !r.asked.includes('termReqList'), r.asked.join('、'))
+  r.narrow.reloginDrawer.stop()
+})
+
+test('#3166 電腦版真傳輸：授權頁就緒後一直查得到那台的進度，不會自己判失敗', async () => {
+  const calls = []
+  const replies = {
+    setup_node_state: { trusted: true, paired: true }, setup_device_request: { rid: 'R'.repeat(22) },
+    setup_device_fetch: { state: 'ready', url: 'https://claude.ai/oauth/authorize?code_challenge=abc', code: '0123456789ab' },
+    secret_req_pending: { requests: [] }, setup_remote_status: { nodes: [] },
+  }
+  const r = rig({ enabled: false, drawerEnabled: true, accountAuth: makeDesktopAccountAuthApi(async cmd => { calls.push(cmd); return replies[cmd] ?? {} }) })
+  r.narrow.openRelogin({ node: 'DGX', label: 'DGX', account: '', route: 'device' })
+  for (let i = 0; i < 8; i++) { await settle(); for (const [fn] of [...r.timers]) fn() }
+  await settle()
+  assert.notEqual(r.narrow.reloginDrawer.state.step, 'fail', r.narrow.reloginDrawer.state.reason)
+  assert.ok(calls.filter(c => c === 'setup_remote_status').length >= 4, calls.join('、'))
   r.narrow.reloginDrawer.stop()
 })
 
@@ -70,5 +87,6 @@ test('#3166 電腦版核對指紋：出題與手機同一套整理，作答走�
   assert.deepEqual(calls, [['device_known_challenge', { node: 'DGX' }], ['device_known_answer', { id: 'q1', pick: 2 }]])
   state = { state: 'blocked' }
   assert.deepEqual(await verify.challenge({ node: 'DGX' }), { state: 'blocked' })
+  assert.equal(await makeDeskPeerVerify(async () => 'cancel').pick('q1', 0), 'cancel')
   await assert.rejects(() => makeDeskPeerVerify(async () => 'right').pick('q1', 0), /unexpected/)
 })

@@ -179,6 +179,6 @@ export default {
     const reportedAt = new Date(Math.floor((Date.now() - 5 * 60_000) / 60_000) * 60_000).toISOString()
     const kind = typeof scenario.state.relogin === 'string' ? scenario.state.relogin : 'base'
     const request = kind === 'already' ? { ok: true, already: true, state: 'taken' } : { ok: true }
-    return { android_acct_list: { ...list, values: { ...list.values, Q: { ...q, reported_at: reportedAt, accounts } } }, setup_remote_request: request, setup_remote_status: statusOf(kind), android_secret_pending: { requests: [] }, android_secret_reply: { ok: true } }
+    return { android_acct_list: { ...list, values: { ...list.values, Q: { ...q, reported_at: reportedAt, accounts } } }, setup_remote_request: request, setup_remote_status: statusOf(kind), secret_req_pending: { requests: [] }, secret_req_reply: { ok: true } }
   },
 }

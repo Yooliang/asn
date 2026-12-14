@@ -442,7 +442,7 @@
     "app/src-tauri/src/device/fp_scan.rs": 26,
     "app/src-tauri/src/device/fp_show.rs": 44,
     "app/src-tauri/src/device/identity.rs": 18,
-    "app/src-tauri/src/device/input_consent.rs": 35,
+    "app/src-tauri/src/device/input_consent.rs": 24,
     "app/src-tauri/src/device/keystore.rs": 57,
     "app/src-tauri/src/device/known_pick.rs": 33,
     "app/src-tauri/src/device/node_rotate.rs": 66,

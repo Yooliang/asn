@@ -15,6 +15,11 @@ pub fn challenge(dir: &Path, node: &str) -> Result<Value, String> {
     }
 }
 
+#[cfg(desktop)]
+pub fn node_of(id: &str) -> Option<String> {
+    crate::known_pick::node_of(id)
+}
+
 pub fn answer(dir: &Path, id: &str, pick: i64) -> Result<String, String> {
     let Some(node) = crate::known_pick::node_of(id) else { return Ok("expired".to_string()) };
     match crate::device_id::live::pick_gate(dir, &node, crate::auth::now_ms())? {

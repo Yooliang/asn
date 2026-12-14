@@ -11,20 +11,21 @@ use crate::secret_remote::requester::{request_secret, Failure, Opts};
 use crate::secret_remote::wire::{TTL_MAX, TTL_MIN};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub const PROGRAM: &str = "Claude Code 授權";
-static CODE_HELD_UNTIL: AtomicU64 = AtomicU64::new(0);
+static CODE_HELD: Mutex<Vec<(String, u64)>> = Mutex::new(Vec::new());
 
-pub fn hold_code(until: u64) {
-    CODE_HELD_UNTIL.store(until, Ordering::SeqCst);
+pub fn hold_code(node: &str, until: u64) {
+    let mut held = CODE_HELD.lock().unwrap_or_else(|e| e.into_inner());
+    held.retain(|(n, _)| n != node);
+    held.push((node.to_string(), until));
 }
 
-pub fn code_held(program: &str) -> bool {
+pub fn code_held(program: &str, node: &str) -> bool {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|t| t.as_secs()).unwrap_or(0);
-    program == PROGRAM && CODE_HELD_UNTIL.load(Ordering::SeqCst) > now
+    program == PROGRAM && CODE_HELD.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(n, until)| n == node && *until > now)
 }
 pub const URL_TIMEOUT_TEXT: &str = "那台沒有準備好授權頁，按重來";
 pub const TIMED_OUT_TEXT: &str = "等太久了，授權逾時，可以按重來";

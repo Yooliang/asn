@@ -374,17 +374,17 @@ test('#3166 傳輸 accountAuth：電腦與手機的裝置授權走同一組指�
   assert.equal(phone.supported(), true)
   assert.equal(desk.supported(), true)
   assert.deepEqual([phone.legacy, desk.legacy], [undefined, false])
-  for (const m of ['remoteStatus', 'remoteRequest']) await assert.rejects(() => desk[m]('x'), /unsupported/, m)
+  await assert.rejects(() => desk.remoteRequest('x'), /unsupported/)
   const sentBy = async api => {
     calls.length = 0
-    await api.nodeState('H'); await api.nodeKey('H', '工作機'); await api.pairClear('H'); await api.deviceRequest('H', '7QK2'); await api.deviceRequest('H'); await api.deviceFetch('r1'); await api.deviceCancel('r1')
+    await api.nodeState('H'); await api.nodeKey('H', '工作機'); await api.pairClear('H'); await api.deviceRequest('H', '7QK2'); await api.deviceRequest('H'); await api.deviceFetch('r1'); await api.deviceCancel('r1'); await api.remoteStatus()
     await api.secretPending(); await api.secretReply('s1', 'code')
     return [...calls]
   }
   const expected = [
     ['setup_node_state', { node: 'H' }], ['setup_node_key_fetch', { node: 'H', label: '工作機' }], ['setup_node_pair_clear', { node: 'H' }],
     ['setup_device_request', { node: 'H', vendor: 'claude', pairCode: '7QK2' }], ['setup_device_request', { node: 'H', vendor: 'claude', pairCode: null }],
-    ['setup_device_fetch', { rid: 'r1' }], ['setup_device_cancel', { rid: 'r1' }],
+    ['setup_device_fetch', { rid: 'r1' }], ['setup_device_cancel', { rid: 'r1' }], ['setup_remote_status', undefined],
     ['secret_req_pending', undefined], ['secret_req_reply', { id: 's1', secret: 'code' }],
   ]
   assert.deepEqual(await sentBy(makeAccountAuthApi(fakeInvoke)), expected)

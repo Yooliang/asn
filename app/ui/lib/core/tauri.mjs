@@ -597,7 +597,7 @@ const unsupportedCall = async () => { throw new Error('unsupported') }
 export const makeDesktopAccountAuthApi = (call = invoke) => Object.freeze({
   ...makeAccountAuthApi(call),
   legacy: false,
-  remoteStatus: unsupportedCall, remoteRequest: unsupportedCall,
+  remoteRequest: unsupportedCall,
 })
 export const desktopAccountAuthApi = makeDesktopAccountAuthApi()
 export const makeDeskKnownPeerApi = (call = invoke) => ({
