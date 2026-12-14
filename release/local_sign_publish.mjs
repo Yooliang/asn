@@ -139,7 +139,7 @@ export async function localSignPublish(opts, deps) {
     })
 
     await step(1, '來源綁定', async () => {
-      { const res = checkTagRefs(tag, gitAncestorProbe(git, S.tagSha)); if (!res.ok) bad(notOnRefsMessage(tag, res.tried)) }
+      { const res = checkTagRefs(tag, gitAncestorProbe(git, S.tagSha), releaseLine); if (!res.ok) bad(notOnRefsMessage(tag, res.tried)) }
       const base = baseRefOfTag(tag, gitAncestorProbe(git, S.tagSha), releaseLine)
       const a = blobOf(tag, WORKFLOW), b = blobOf(base, WORKFLOW)
       if (!a || !b) bad(`讀不到 ${WORKFLOW}（標籤或 ${base} 上沒有）`)

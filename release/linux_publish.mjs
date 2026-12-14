@@ -87,7 +87,7 @@ export async function linuxSignPublish(opts, deps) {
     })
 
     await step(1, '來源綁定', async () => {
-      { const res = checkTagRefs(tag, gitAncestorProbe(git, S.tagSha)); if (!res.ok) bad(notOnRefsMessage(tag, res.tried)) }
+      { const res = checkTagRefs(tag, gitAncestorProbe(git, S.tagSha), releaseLine); if (!res.ok) bad(notOnRefsMessage(tag, res.tried)) }
       const a = blobOf(tag, LINUX_WORKFLOW), b = blobOf(S.base, LINUX_WORKFLOW)
       if (!a || !b) bad(`讀不到 ${LINUX_WORKFLOW}（標籤或 ${S.base} 上沒有）`)
       if (a !== b) bad(`標籤上的 ${LINUX_WORKFLOW} 與 ${S.base} 上的不同（位元組不相同）`)

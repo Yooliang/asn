@@ -97,13 +97,25 @@ function makeReleaseRepo() {
       return localSignPublish(parseSignArgs(argv), deps).then((r) => ({ r, ghCalls }))
     }
     const cutLine = (version) => gitOut(authorDir, ['push', 'origin', `${shaA}:refs/heads/ship/${version}`])
+    const commitOnLine = (version) => {
+      gitOut(authorDir, ['checkout', '-q', '--detach', shaA])
+      fs.writeFileSync(path.join(authorDir, 'fix.txt'), '只在發布線的提交\n')
+      gitOut(authorDir, ['add', 'fix.txt'])
+      gitOut(authorDir, ['commit', '-m', '提交 F：只在發布線'])
+      const sha = gitOut(authorDir, ['rev-parse', 'HEAD']).trim()
+      gitOut(authorDir, ['tag', `v${version}`])
+      gitOut(authorDir, ['tag', `linux-v${version}`])
+      gitOut(authorDir, ['push', 'origin', `HEAD:refs/heads/ship/${version}`, `refs/tags/v${version}`, `refs/tags/linux-v${version}`])
+      gitOut(authorDir, ['checkout', '-q', 'main'])
+      return sha
+    }
     const changeWorkflowsOnMain = () => {
       for (const rel of ['.github/workflows/asn-release.yml', '.github/workflows/asn-release-linux.yml']) fs.appendFileSync(path.join(authorDir, ...rel.split('/')), '\n')
       gitOut(authorDir, ['commit', '-am', '主線改了發版流程檔'])
       gitOut(authorDir, ['push', 'origin', 'main'])
       return gitOut(authorDir, ['rev-parse', 'HEAD']).trim()
     }
-    return { shaA, shaB, shaSide, headOf, prep, startCheck, cutLine, changeWorkflowsOnMain, cleanup }
+    return { shaA, shaB, shaSide, headOf, prep, startCheck, cutLine, commitOnLine, changeWorkflowsOnMain, cleanup }
   } catch (e) {
     cleanup()
     throw e
@@ -197,17 +209,36 @@ test('#2817 Linux 剛跑完（HEAD 在最新 main）時，電腦版要切回標�
   } finally { fx.cleanup() }
 })
 
+async function prepThenCheck(fx, platform, tag, releaseLine) {
+  const p = fx.prep(platform, tag, null, releaseLine)
+  assert.equal(p.ok, true, `${platform}：${p.cat}`)
+  const argv = platform === 'linux' ? ['--platform', 'linux', '--tag', tag, '--dry-run'] : ['--tag', tag, '--dry-run']
+  return (await fx.startCheck(argv, releaseLine)).r
+}
+
+test('#3564 標籤提交只在發布線、不在主線：開關開著兩個平台都過，關著就被拒', async () => {
+  const fx = makeReleaseRepo()
+  try {
+    const sha = fx.commitOnLine('9.9.8')
+    for (const [platform, tag] of [['desktop', 'v9.9.8'], ['linux', 'linux-v9.9.8']]) {
+      const on = await prepThenCheck(fx, platform, tag, true)
+      assert.equal(fx.headOf(), sha, `${platform}停在發布線的提交`)
+      assert.match(on.error, /找不到這個標籤的成功 run/, `${platform}：${on.error}`)
+    }
+    const desk = fx.prep('desktop', 'v9.9.8', null, false)
+    assert.equal(desk.ok, false)
+    assert.match(desk.cat, /提交不在 main 上/)
+    const linux = await prepThenCheck(fx, 'linux', 'linux-v9.9.8', false)
+    assert.match(linux.error, /不是 origin\/main 的祖先/)
+  } finally { fx.cleanup() }
+})
+
 test('#3564 發布線開著：主線改了發版流程檔，兩個平台照樣停在發布線並過起手檢查；關著就停在流程檔不同', async () => {
   const fx = makeReleaseRepo()
   try {
     fx.cutLine('9.9.9')
     const mainSha = fx.changeWorkflowsOnMain()
-    const check = async (platform, tag, releaseLine) => {
-      const p = fx.prep(platform, tag, null, releaseLine)
-      assert.equal(p.ok, true, `${platform}：${p.cat}`)
-      const argv = platform === 'linux' ? ['--platform', 'linux', '--tag', tag, '--dry-run'] : ['--tag', tag, '--dry-run']
-      return (await fx.startCheck(argv, releaseLine)).r
-    }
+    const check = (platform, tag, releaseLine) => prepThenCheck(fx, platform, tag, releaseLine)
     for (const [platform, tag] of [['desktop', TAG_DESKTOP], ['linux', TAG_LINUX]]) {
       const on = await check(platform, tag, true)
       assert.equal(fx.headOf(), fx.shaA, `${platform}停在發布線`)

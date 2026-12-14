@@ -138,8 +138,7 @@ export function prepareWorktree(deps, { platform = 'linux', tag } = {}) {
     const rp = git(['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`])
     const sha = String(rp.stdout ?? '').trim()
     if (rp.status !== 0 || !/^[0-9a-f]{40}$/.test(sha)) return fail(`找不到標籤 ${tag}，請確認標籤已推上並抓到本機`, `解不出標籤 ${tag} 的提交（結束碼 ${rp.status}，${String(rp.stderr).trim().slice(0, 200)}）`)
-    // 動工作樹之前先確認標籤的提交是 origin/main 的祖先：結束碼 0 才放行；1（不是）與其他（git 出錯）一律當失敗
-    const res = checkTagRefs(tag, spawnAncestorProbe(git, sha))
+    const res = checkTagRefs(tag, spawnAncestorProbe(git, sha), deps.releaseLine)
     if (!res.ok) return fail(`標籤 ${tag} 的提交不在 main 上，不自動發佈`, notOnRefsDetail(tag, sha, res.tried))
     target = sha
     checkoutFailCat = `切到標籤 ${tag} 失敗`
