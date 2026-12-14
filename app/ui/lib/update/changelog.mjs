@@ -21,13 +21,14 @@ export const parseChangelog = text => {
 // 說明文字（latest.json 的 notes）轉成條列
 export const notesToLines = notes => String(notes ?? '').split(/\r?\n/).map(s => s.trim().replace(/^[-*]\s+/, '')).filter(Boolean)
 
-// 設定畫面的條目：新到舊；目前版本標 current；已查到比目前新的版本放最上面標 update（說明用 update_check 的 notes）。
-// 還沒發出去的版本（比目前版本新、又不是已查到的新版）不顯示。
+// 設定畫面的條目：新到舊；目前版本標 current；比目前新、且不超過已查到新版的版本全列出標 update，新版放最上面（說明用 update_check 的 notes）。
+// 還沒發出去的版本（比已查到的新版還新，或還沒查到新版時比目前版本新）不顯示。
 export const buildLogView = ({ entries = [], current = '', available = null } = {}) => {
+  const hasUpdate = Boolean(available?.version) && compareVersions(available.version, current) === 1
   const items = entries
-    .filter(e => compareVersions(e.version, current) !== 1)
-    .map(e => ({ version: e.version, date: e.date, lines: e.lines, tag: e.version === current ? 'current' : '' }))
-  if (available?.version && compareVersions(available.version, current) === 1) {
+    .filter(e => compareVersions(e.version, current) !== 1 || (hasUpdate && e.version !== available.version && compareVersions(e.version, available.version) !== 1))
+    .map(e => ({ version: e.version, date: e.date, lines: e.lines, tag: e.version === current ? 'current' : compareVersions(e.version, current) === 1 ? 'update' : '' }))
+  if (hasUpdate) {
     const known = entries.find(e => e.version === available.version)
     const lines = notesToLines(available.notes)
     items.unshift({ version: available.version, date: known?.date ?? '', lines: lines.length ? lines : (known?.lines ?? []), tag: 'update' })

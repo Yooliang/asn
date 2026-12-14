@@ -1,5 +1,4 @@
 // 在別台電腦上夥伴的畫面打字（0.2.10）。和「看畫面」（term-remote.mjs，只能看）分開：這裡才有打字的路。
-// 按下去就直接發起（11-08 起這台不再確認本人）；0.2.33 起那台也不再跳確認框，只看那台有沒有開「允許遠端在這台打字」。
 // 打的字在 Rust 端編序號、加密、補送；畫面這邊只把 xterm 收到的按鍵交給 remoteInputApi.send。
 // 多行的貼上先問一次；送不出去（太快、太多、網路不穩）就在畫面上說，不默默丟掉。
 import { frameToWrite, loadXterm, xtermOptions, pasteSummary, PASTE_TEXT } from './term-view.mjs'
@@ -7,10 +6,11 @@ import { FRAME_EVENT, END_EVENT, WARN_BEFORE_MS, REMOTE_TEXT, openTerm, drawRemo
 import { ENTER_DELAY_MS, createLineSender, pasteLines } from './term-line.mjs'
 import { KEYS_TEXT, droppedGrew, createKeyChain } from './term-keys.mjs'
 import { clearTermSelection, copyNoteInto } from './term-copy.mjs'
+import { AsnButton } from '../core/ui-kit.mjs'
 const { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
 
 export const INPUT_LABEL = '打字'
-export const INPUT_TIP = '在那台電腦上這位夥伴的視窗打字（那台要開著「允許遠端在這台打字」；2 分鐘沒打字會自動結束）'
+export const INPUT_TIP = '在那台電腦上這位夥伴的視窗打字（2 分鐘沒打字會自動結束）'
 
 // 正在打字時底部條不寫字（擁有者 2026-12-06：自己正在看、正在打別台的終端，本人知道）；底部條上只剩等待、送不出去、快到期、結束的說明
 export const INPUT_TEXT = {
@@ -40,9 +40,10 @@ export function sendError(e) {
 }
 
 export const RemoteInput = {
+  components: { AsnButton },
   props: {
-    api: { type: Object, required: true },        // lib/core/tauri.mjs 的 remoteInputApi
-    eventHub: { type: Object, required: true },   // 事件中心（#2038）：收畫面、收結束都走它
+    api: { type: Object, required: true },
+    eventHub: { type: Object, required: true },
     node: { type: String, required: true },
     name: { type: String, required: true },
     machine: { type: String, default: '' },
@@ -214,13 +215,13 @@ export const RemoteInput = {
   <p class="term-view-lost" role="status" v-if="barInline && soon && phase !== 'ended'">{{ TEXT.soon }}</p>
   <p class="term-view-lost" role="alert" v-if="barInline && warn">{{ warn }}</p>
   <p class="term-view-ask" role="alert" v-if="askPaste">{{ pasteSummary(askPaste, name) }}
-    <button class="aero-btn" type="button" @click="pasteYes">{{ PASTE_TEXT.yes }}</button>
-    <button class="aero-btn" type="button" @click="pasteNo">{{ PASTE_TEXT.no }}</button>
+    <asn-button @click="pasteNo">{{ PASTE_TEXT.no }}</asn-button>
+    <asn-button level="primary" @click="pasteYes">{{ PASTE_TEXT.yes }}</asn-button>
   </p>
   <div class="term-wait-cover" role="status" v-if="snap !== null && (phase === 'starting' || phase === 'waiting')"><p class="term-wait-note">{{ TEXT.waitReply }}</p></div>
   <div class="term-view-screen" data-toast-anchor="chat" data-toast-edge="top" ref="host" aria-label="別台電腦上的畫面（可以打字）" v-show="hostShown"></div>
   <p class="term-view-lost" role="status" v-if="phase === 'ended'">{{ barInline ? note : '' }}
-    <button class="aero-btn" type="button" @click="back">{{ TEXT.back }}</button>
+    <asn-button @click="back">{{ TEXT.back }}</asn-button>
   </p>
 </div>`,
 }

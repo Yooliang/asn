@@ -45,3 +45,13 @@ pub(crate) fn ask_handoff_text(who: Notifier, ctx_pct: Option<u8>, compactions: 
         path.display()
     )
 }
+
+pub(crate) fn hold_notice_text(why: &crate::bridge::compact::Why, compactions: u32, path: Option<&Path>) -> String {
+    use crate::bridge::compact::Why;
+    let reason = match why {
+        Why::Quota { which, pct, limit } => format!("{which}額度只剩 {pct}%，額度用到 {limit}% 以前才會自動換班"),
+        _ => "讀不到額度，不確定夠不夠".to_string(),
+    };
+    let at = path.map(|p| format!("，寫到 {}", p.display())).unwrap_or_default();
+    format!("（收發室）你已壓縮 {compactions} 次，照設定該換手了，但這次不會自動換班：{reason}。請先把交接寫好{at}，寫完不用回信。不要自己換班，等使用者按「換班接手」。\n{HANDOFF_DETAIL_RULES}")
+}

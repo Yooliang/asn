@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="../../parts/style-shell.css">
 <link rel="stylesheet" href="../../parts/style-chat-media.css">
 <link rel="stylesheet" href="../../parts/style-settings.css">
+<link rel="stylesheet" href="../../themes/base/kit.css">
 <link rel="stylesheet" href="../../themes/shared/skin-common.css">
 <link rel="stylesheet" href="../../themes/modern/modern.css">
 <link rel="stylesheet" href="../../themes/line/line.css">
@@ -42,13 +43,14 @@
       <h1 class="login-h">歡迎使用 ASN</h1>
       <p class="login-sub">登入後，{{ deviceNoun }}會自動出現在你的名單裡。</p>
       <p class="login-note" v-if="canSkip" role="status">{{ STILL_RUNNING_NOTE }}</p>
-      <button v-for="p in PROVIDERS" :key="p.key" class="aero-btn login-btn" type="button" :disabled="!canStart(phase)" @click="start(p.key)">{{ p.label }}<span class="login-last" v-if="lastProvider === p.key">{{ LAST_USED_LABEL }}</span></button>
+      <asn-button v-for="p in PROVIDERS" :key="p.key" class="login-btn" level="primary" :disabled="!canStart(phase)" @click="start(p.key)">{{ p.label }}<span class="login-last" v-if="lastProvider === p.key">{{ LAST_USED_LABEL }}</span></asn-button>
       <p class="login-note" v-if="note" role="status">{{ note }}</p>
-      <button class="aero-btn login-cancel" type="button" v-if="phase === 'waiting'" @click="cancel">取消</button>
+      <asn-button class="login-cancel" level="secondary" v-if="phase === 'waiting'" @click="cancel">取消</asn-button>
       <button class="login-skip" type="button" v-if="showSkip(canSkip, phase)" @click="skip">{{ SKIP_LABEL }}</button>
       <p class="login-err" v-if="phase === 'error' || phase === 'restart'" role="alert">{{ error }}</p>
     </div>
   </div>
+  <asn-toast></asn-toast>
 </div>
 <script src="../../vendor/vue.global.prod.js"></script>
 <script type="module" src="login.js"></script>

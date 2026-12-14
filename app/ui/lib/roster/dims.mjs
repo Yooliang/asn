@@ -1,5 +1,6 @@
 // 名單的「分頁依」與「分組依」：三個維度（狀態／廠商／設備）的純邏輯，node 與瀏覽器都能跑。
 import { isAsnWindow, withoutAsn } from './roster.mjs'
+import { uniqueStrings } from '../core/value.mjs'
 import { applyDeviceOrder } from '../device/device-order.mjs'
 import { deviceNameOf, unnamedLabelOf } from '../device/device-known.mjs'
 import { ACTIVITY_LEVELS, activityRank, levelOf, needsYouFirst } from './activity.mjs'
@@ -13,14 +14,16 @@ const KEYS = DIMS.map(d => d.key)
 const STATUS_LIST = ACTIVITY_LEVELS
 
 // 分組可選的維度：除了分頁用掉的那個，剩下兩個
-export const groupOptions = tabDim => DIMS.filter(d => d.key !== tabDim)
+export const groupOptions = (tabDim, skin) => (skin === 'line' ? DIMS : DIMS.filter(d => d.key !== tabDim))
 
 // 把任意設定值整理成合法組合：分組跟分頁相同時，自動改成剩下兩個裡的第一個
-export function normalizeDims({ tabDim, groupDim } = {}) {
+export const applyGroupOrder = (groups, groupOrder) => { const rank = new Map(uniqueStrings(groupOrder).map((k, i) => [k, i])); return rank.size ? groups.map((g, i) => ({ g, i })).sort((a, b) => (rank.get(a.g.key) ?? rank.size + a.i) - (rank.get(b.g.key) ?? rank.size + b.i)).map(x => x.g) : groups }
+export function normalizeDims({ tabDim, groupDim, skin, groupOrder } = {}) {
   const t = KEYS.includes(tabDim) ? tabDim : DEFAULT_DIMS.tabDim
-  const opts = groupOptions(t).map(d => d.key)
+  const opts = groupOptions(t, skin).map(d => d.key)
   const g = opts.includes(groupDim) ? groupDim : opts.includes(DEFAULT_DIMS.groupDim) ? DEFAULT_DIMS.groupDim : opts[0]
-  return { tabDim: t, groupDim: g }
+  const order = uniqueStrings(groupOrder)
+  return order.length ? { tabDim: t, groupDim: g, groupOrder: order } : { tabDim: t, groupDim: g }
 }
 // 讀存檔：新欄位優先；舊存檔只有 groupMode（status／engine）→ 分頁依設備，分組照舊值
 export function loadDims(saved) {
@@ -28,18 +31,15 @@ export function loadDims(saved) {
   if (s.tabDim || s.groupDim) return normalizeDims(s)
   return normalizeDims({ tabDim: 'device', groupDim: s.groupMode === 'engine' ? 'engine' : 'status' })
 }
-// 使用者改了分頁依：分組若撞到就自動換
 export const withTabDim = (cur, tabDim) => normalizeDims({ ...cur, tabDim })
+export const dimsToSave = (cur = {}) => ({ tabDim: cur.tabDim, groupDim: cur.groupDim, groupOrder: uniqueStrings(cur.groupOrder) })
 
-// 夥伴層級的「非離線」（左邊頁籤依引擎／狀態分時一位位夥伴的人數），不是設備在線：沒帶 status 的舊資料照舊算線上，所以不用設備層級的在線白名單（roster.mjs，#1830）
 const online = f => f.status !== 'offline'
-const sumTab = (t, friends) => { for (const f of friends) { t.total++; if (online(f)) t.online++; if (!isArchived(f)) t.unread += f.unread || 0 } return t }   // 已封存的不算進紅點（asn#3003）
+const sumTab = (t, friends) => { for (const f of friends) { t.total++; if (online(f)) t.online++; if (!isArchived(f)) t.unread += f.unread || 0 } return t }
 
-// 頁籤清單 { all, visible, more }；每項 { key, label, short, dot, unread, online, total, empty }
-// 設備：本機第一、照名單順序、消失但有紀錄的排最後；廠商：Claude、Gemini、Grok、Codex、DeepSeek、其他字母、「其他」最後；狀態：固定四個。
 export function pageTabs(friends, dim, { selfNode, selfName = '', nodeNames = null, nodeOrder = [], deviceOrder = [], shown = [], removed = [], max = DEVICE_TAB_MAX, cloudOnline = [] } = {}) {
   let all, hidden = []
-  const seen = friends   // 設備頁籤要看全部（ASN 視窗讓設備存在，但 deviceTabs 不計它）
+  const seen = friends
   if (dim !== 'device') friends = withoutAsn(friends)
   if (dim === 'status') {
     all = STATUS_LIST.map(([key, label]) => sumTab({ key, label, short: '', dot: key, unread: 0, online: 0, total: 0 }, friends.filter(f => levelOf(f) === key)))
@@ -69,7 +69,7 @@ export function pageItems(friends, dim, key, match = () => true, cmp = null) {
 
 // 頁籤裡的分組；設備組用設備名、本機那組排第一，其餘照設備名
 // deviceOrder＝帳號層的設備順序（和「分頁依設備」同一份）：設備分組也照它排，沒列在裡面的接在後面（照設備名）
-export function groupItems(items, groupDim, { selfNode, selfName = '', nodeNames = null, deviceOrder = [], cmp = null } = {}) {
+export function groupItems(items, groupDim, { selfNode, selfName = '', nodeNames = null, deviceOrder = [], groupOrder = [], cmp = null } = {}) {
   if (groupDim === 'device') {
     const by = new Map(), noName = new Set()
     const nameOf = (k, f) => (k === selfNode && selfName) || deviceNameOf(k, { nodeNames, fallback: f.device })
@@ -87,8 +87,8 @@ export function groupItems(items, groupDim, { selfNode, selfName = '', nodeNames
     const byLabel = [...by.values()].sort((a, b) => (b.node === selfNode) - (a.node === selfNode) || a.label.localeCompare(b.label, 'zh-Hant'))
     // applyDeviceOrder 認的是 key＝設備鍵，組的 key 是 device:設備鍵，所以包一層再拆開
     for (const g of byLabel) g.items.sort(needsYouFirst)
-    return applyDeviceOrder(byLabel.map(g => ({ key: g.node, g })), { selfNode, deviceOrder }).map(x => x.g)
+    return applyGroupOrder(applyDeviceOrder(byLabel.map(g => ({ key: g.node, g })), { selfNode, deviceOrder }).map(x => x.g), groupOrder)
       // node 留在組上：設備分組標題旁要用它查那台的 ASN 在線狀態
   }
-  return groupInDevice(items, groupDim, cmp)
+  return applyGroupOrder(groupInDevice(items, groupDim, cmp), groupOrder)
 }

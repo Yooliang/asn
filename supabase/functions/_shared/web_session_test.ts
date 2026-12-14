@@ -5,6 +5,7 @@ import { ACCOUNT_ACTIONS, type AuthUser } from "./account.ts";
 import { ACCT_ACTIONS } from "./account_switch.ts";
 import { ACTIONS as ATTACH_ACTIONS } from "./attachments.ts";
 import { DEVICE_CODE_ACTIONS } from "./device_code.ts";
+import { CLOUD_CHANNEL_ACCOUNT_ACTIONS } from "./cloud_channels.ts";
 import { DEVICE_PAIR_ACTIONS } from "./device_pair.ts";
 import { GROUP_ACTIONS } from "./groups.ts";
 import { LAUNCH_ACTIONS } from "./launch.ts";
@@ -330,7 +331,7 @@ const stripLineComments = (s: string) => s.replace(/^\s*\/\/.*$/gm, "").replace(
 /** index.ts 裡實際會分派的所有動作名：字面比對的、各模組匯出的動作集合、群組 room_ 開頭的 */
 function dispatchedActions(): Set<string> {
   const all = new Set<string>();
-  for (const s of [ACCOUNT_ACTIONS, ACCT_ACTIONS, ATTACH_ACTIONS, DEVICE_CODE_ACTIONS, DEVICE_PAIR_ACTIONS, GROUP_ACTIONS, LAUNCH_ACTIONS, PARTNER_OP_ACTIONS, PERM_REQ_ACTIONS,
+  for (const s of [ACCOUNT_ACTIONS, CLOUD_CHANNEL_ACCOUNT_ACTIONS, ACCT_ACTIONS, ATTACH_ACTIONS, DEVICE_CODE_ACTIONS, DEVICE_PAIR_ACTIONS, GROUP_ACTIONS, LAUNCH_ACTIONS, PARTNER_OP_ACTIONS, PERM_REQ_ACTIONS,
     PUSH_ACTIONS, QUOTA_SHARE_ACTIONS, SECRET_ACTIONS, SITE_ACTIONS, TERM_REQ_ACTIONS, TERM_VIEW_ACTIONS, USAGE_ACTIONS, OWNER_ONLY_ACTIONS]) for (const a of s) all.add(a);
   for (const m of stripLineComments(indexSrc).matchAll(/action === "([a-z_]+)"/g)) all.add(m[1]);
   for (const m of stripLineComments(roomsSrc).matchAll(/action === "(room_[a-z_]+)"/g)) all.add(m[1]);
@@ -356,7 +357,7 @@ Deno.test("守門：放行與禁止兩份清單不重疊；清單裡的動作名
 
 Deno.test("守門：第 0 階段的放行清單只有讀取類與網頁自己的動作（不含寄信、決定、發節點、開視窗）", () => {
   const sensitive = [...ACCOUNT_ACTIONS, ...PERM_REQ_ACTIONS, ...TERM_REQ_ACTIONS, ...SECRET_ACTIONS, ...LAUNCH_ACTIONS, ...PARTNER_OP_ACTIONS, ...TERM_VIEW_ACTIONS, ...GROUP_ACTIONS,
-    ...ACCT_ACTIONS, ...DEVICE_CODE_ACTIONS, ...DEVICE_PAIR_ACTIONS, ...QUOTA_SHARE_ACTIONS, ...PUSH_ACTIONS, "send", "register", "reissue", "invite", "node_rotate_key", "roster", "asn_presence"];
+    ...ACCT_ACTIONS, ...DEVICE_CODE_ACTIONS, ...CLOUD_CHANNEL_ACCOUNT_ACTIONS, "cloud_channels_report", ...DEVICE_PAIR_ACTIONS, ...QUOTA_SHARE_ACTIONS, ...PUSH_ACTIONS, "send", "register", "reissue", "invite", "node_rotate_key", "roster", "asn_presence"];
   assertEquals(sensitive.filter((a) => WEB_ALLOWED_ACTIONS.has(a)), []);
   assertEquals([...WEB_ALLOWED_ACTIONS].sort(), ["ack", "avatar", "chat_history", "inbox", "list", "partner_avatar", "read_sync", "web_logout_all", "web_sessions_list", "whoami"]);
 });

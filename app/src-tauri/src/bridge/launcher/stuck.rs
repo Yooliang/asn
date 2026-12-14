@@ -7,6 +7,7 @@ const PEEK_EVERY_MS: u64 = 15_000;
 
 pub(super) const GAVE_UP: &str = "已停止等待，視窗仍開著";
 pub(super) const FIRST_NOT_SENT: &str = "第一句話還沒送出，開好後請自己送";
+pub(super) const FIRST_LATER: &str = "第一句話還沒送出，按確認、視窗開好後會自動補送";
 
 #[derive(Default)]
 pub(super) struct Watch {
@@ -31,10 +32,10 @@ pub(super) fn system_peek(title: &str) -> Option<WhereStuck> {
     }
 }
 
-pub(super) fn gave_up_detail(has_first_message: bool, screen_message: Option<String>) -> String {
+pub(super) fn gave_up_detail(has_first_message: bool, later: bool, screen_message: Option<String>) -> String {
     let mut parts = vec![GAVE_UP.to_string()];
     if has_first_message {
-        parts.push(FIRST_NOT_SENT.to_string());
+        parts.push(if later { FIRST_LATER } else { FIRST_NOT_SENT }.to_string());
     }
     let head = parts.join("；");
     match screen_message {
@@ -83,7 +84,7 @@ impl Launcher {
         self.report_with(l, "unconfirmed", &detail, used, code).await;
     }
 
-    pub(super) async fn report_gave_up(&self, l: &Value, title: &str, used: Option<&str>, w: &Watch) {
+    pub(super) async fn report_gave_up(&self, l: &Value, title: &str, used: Option<&str>, w: &Watch, later: bool) {
         let peek = self.peek(title).await;
         let code = peek.as_ref().map(|p| p.code).or(w.last);
         if let Some(p) = peek.as_ref().filter(|p| Some(p.code) != w.last) {
@@ -91,7 +92,7 @@ impl Launcher {
         }
         let first = l.get("first_message").and_then(Value::as_str).is_some_and(|m| !m.trim().is_empty());
         let screen_message = message_for(&DisplayName::new(title), code.or_else(|| self.env.screen_code(title)));
-        let detail = gave_up_detail(first, screen_message);
+        let detail = gave_up_detail(first, later, screen_message);
         self.report_with(l, "unconfirmed", &detail, used, code).await;
     }
 }

@@ -82,6 +82,17 @@ test('#3564 標籤不在主線時的訊息跟著接受名單走：開關關著�
   assert.ok(!r.problems.some(p => /ship\/|release\/|發布線/.test(p)), r.problems.join('；'))
 })
 
+test('#3564 這次以哪條線為準：開著且發布線含標籤提交才用它，其餘一律主線', async () => {
+  const { baseRefOfTag } = await import('../../../release/release_line.mjs')
+  const yes = () => true
+  assert.equal(baseRefOfTag('linux-v0.3.22', yes, true), 'origin/ship/0.3.22')
+  assert.equal(baseRefOfTag('v0.3.22', yes, false), 'origin/main')
+  assert.equal(baseRefOfTag('v0.3.22', yes), 'origin/main')
+  assert.equal(baseRefOfTag('v0.3.22', () => false, true), 'origin/main')
+  assert.equal(baseRefOfTag('v0.3.22', () => { throw new Error('boom') }, true), 'origin/main')
+  assert.equal(baseRefOfTag('nightly', yes, true), 'origin/main')
+})
+
 test('#3564 兩條線都試：各條的結果分開記，發布線查不到（128）不會算到 origin/main 頭上', async () => {
   const { checkTagRefs, describeTried, notOnRefsMessage, gitAncestorProbe } = await import('../../../release/release_line.mjs')
   const res = checkTagRefs('v0.3.22', ref => (ref === 'origin/main' ? { ok: false, detail: '結束碼 1，' } : { ok: false, detail: '結束碼 128，fatal: Not a valid object name origin/ship/0.3.22' }), true)

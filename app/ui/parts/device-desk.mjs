@@ -1,9 +1,11 @@
 import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { TEXT as KNOWN } from '../lib/device/known-peers.mjs'
+import { AsnToggle } from './setting-parts.mjs'
+import { FP_MARK_TEXT } from '../lib/device/fp-mark.mjs'
 
 export const AsnDeviceDesk = {
   name: 'AsnDeviceDesk',
-  components: { AsnButton, AsnNote, AsnStatus },
+  components: { AsnButton, AsnNote, AsnStatus, AsnToggle },
   props: {
     dev: { type: Object, required: true },
     known: { type: Object, default: null },
@@ -24,7 +26,7 @@ export const AsnDeviceDesk = {
     const mmEmail = computed({ get: () => props.mmEmailModel, set: v => emit('update:mmEmailModel', v) })
     const mmKey = computed({ get: () => props.mmKeyModel, set: v => emit('update:mmKeyModel', v) })
     const QUOTA_TEXT = computed(() => props.quotaText)
-    return { act, mmOpen, mmEmail, mmKey, QUOTA_TEXT, KNOWN }
+    return { act, mmOpen, mmEmail, mmKey, QUOTA_TEXT, KNOWN, FP_MARK_TEXT }
   },
   template: `<div class="set-card dv-qread" v-if="dev.self && quota" :aria-label="QUOTA_TEXT.title">
       <h3 class="set-h">{{ QUOTA_TEXT.title }}</h3>
@@ -83,23 +85,27 @@ export const AsnDeviceDesk = {
       </template>
       <small role="status" v-if="quota.msg">{{ quota.msg }}</small>
     </div>
-    <div class="set-card dv-safety" v-if="deviceFp || (dev.self && accounts)">
+    <div class="set-card dv-safety" v-if="deviceFp || (known && known.signed) || (dev.self && accounts)">
       <h3 class="set-h">連線安全</h3>
-      <dl class="dv-kv" v-if="deviceFp">
-        <dt>{{ KNOWN.fingerprint }}</dt>
-        <dd><code class="pair-fp" :aria-label="KNOWN.fingerprint">{{ deviceFp }}</code></dd>
+      <details v-if="dev.self && deviceFp">
+        <summary>{{ KNOWN.ownFpToggle }}</summary>
+        <code class="pair-fp" :aria-label="KNOWN.fingerprint">{{ deviceFp }}</code>
+      </details>
+      <dl class="dv-kv" v-else-if="deviceFp || (known && known.signed)">
+        <template v-if="deviceFp"><dt>{{ KNOWN.fingerprint }}</dt><dd><code class="pair-fp" :aria-label="KNOWN.fingerprint">{{ deviceFp }}</code></dd></template>
+        <template v-else><dt>{{ KNOWN.trustKind }}</dt><dd>{{ FP_MARK_TEXT.signed }}</dd></template>
         <template v-if="known && known.firstSeen"><dt>第一次連線</dt><dd>{{ known.firstSeen }}</dd></template>
       </dl>
       <template v-if="dev.self && accounts">
-        <label class="chk"><input type="checkbox" :checked="accounts.allowSwitch" @change="act('acct-allow-switch', $event.target.checked)" /><span>允許別台設備替這台切換帳號</span></label>
-        <small>勾了之後，手機或別台設備可以替這台切換 Claude 帳號。</small>
+        <asn-toggle :model-value="accounts.allowSwitch" label="允許別台設備替這台切換帳號" @change="v => act('acct-allow-switch', v)"></asn-toggle>
+        <small>開了之後，手機或別台設備可以替這台切換 Claude 帳號。</small>
         <small class="pair-warn" v-if="accounts.msg" role="status">{{ accounts.msg }}</small>
       </template>
     </div>
     <div class="set-card" v-if="known && (dev.phone || known.loginOk)">
       <h3 class="set-h">信任</h3>
       <template v-if="dev.phone || known.loginOk">
-        <label class="chk"><input type="checkbox" :checked="known.loginOk" :disabled="knownSt.busy" @change="act('known-login-ok', { node: known.id, on: $event.target.checked }); $event.target.checked = known.loginOk" :aria-label="KNOWN.loginOk" /><span>{{ KNOWN.loginOk }}</span></label>
+        <asn-toggle :model-value="known.loginOk" :disabled="knownSt.busy" :label="KNOWN.loginOk" @change="v => act('known-login-ok', { node: known.id, on: v })"></asn-toggle>
         <small v-if="known.loginOk" class="pair-warn">{{ KNOWN.loginOkWarn }}</small>
       </template>
     </div>`,

@@ -252,6 +252,8 @@ export function rosterView(roster, opts = {}) {
   return { title: ROSTER_TEXT.title, empty: vendors.length ? '' : ROSTER_TEXT.empty, vendors }
 }
 
+export const rosterAccountCount = (view, fallback = 0) => (view ? (view.vendors ?? []).reduce((n, v) => n + v.accounts.length, 0) : fallback)
+
 // 某一台讀不到額度的原因（#3196）：後台 nodes[].quota_fail 四選一，各自一句白話（字在 account-quota.mjs 的 QUOTA_LINES）
 const QUOTA_FAIL_TEXT = Object.freeze({ timeout: QUOTA_LINES.failTimeout, rate_limited: QUOTA_LINES.failRateLimited, login_expired: QUOTA_LINES.failLoginExpired, unavailable: QUOTA_LINES.failUnavailable })
 const QUOTA_FAIL_CODES = Object.keys(QUOTA_FAIL_TEXT)
@@ -303,7 +305,7 @@ export const DEVICE_BUTTON_TEXT = { group: '用在哪幾台' }
 
 /** 帳號卡設備列：按鈕上的字（電腦、手機同一份，#2111）。readTip＝負責回報額度那台旁「N 天前」標籤被停住／長按時顯示的字（#2698，取代原本的「額度回報」標籤） */
 export const CLOUD_PAIR_VENDORS = Object.freeze(['claude', 'codex', 'grok'])
-export const CLOUD_SLOT_TEXT = Object.freeze({ title: '雲端', empty: '尚未配對', pair: '配對', online: '已連線', offline: '已配對，目前離線' })
+export const CLOUD_SLOT_TEXT = Object.freeze({ title: '雲端', empty: '尚未配對', pair: '配對', partners: '加入夥伴', online: '已連線', offline: '已配對，目前離線' })
 export const CLOUD_VENDOR_NAME = Object.freeze({ claude: 'Duet', codex: 'dots', gemini: 'Spark', grok: 'Grok Bot', minimax: 'MaxClaw', muse: 'Muse' })
 export const cloudTitleOf = vendor => { const name = CLOUD_VENDOR_NAME[String(vendor ?? '').toLowerCase()]; return name ? `${CLOUD_SLOT_TEXT.title} ${name}` : CLOUD_SLOT_TEXT.title }
 

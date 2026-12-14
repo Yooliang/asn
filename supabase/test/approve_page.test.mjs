@@ -142,6 +142,17 @@ test('頁面守門：沒有外部相依、沒有行內程式、說明要核對�
   assert.doesNotMatch(css, /@import/i)
 })
 
+test('樣式守門：重新查詢時舊說明用看不見但佔位的方式藏起來，三塊說明都在規則裡', () => {
+  const css = read('site/public/link/link.css')
+  const rule = css.match(/#approve-box\.checking[^{]*\{([^}]*)\}/)
+  assert.ok(rule, '缺少查詢中的隱藏規則')
+  assert.match(rule[0], /#approve-box\.checking #request/)
+  assert.match(rule[0], /#approve-box\.checking #confirm/)
+  assert.match(rule[0], /#approve-box\.checking #replace-warn/)
+  assert.match(rule[1], /visibility:\s*hidden/)
+  assert.doesNotMatch(rule[1], /display\s*:\s*none/)
+})
+
 test('腳本守門：不寫 console、不存憑證、儲存空間只放登入往返所需的非機密欄位', () => {
   for (const f of ['site/public/link/logic.mjs', 'site/public/link/link.mjs', 'site/public/link/config.mjs']) {
     const src = read(f)

@@ -1,6 +1,16 @@
 //! ack 失敗：下一輪補上、不再轉交一次；一直失敗有退避；清單有上限；重開後接著補。假後端、假 worker。
 use super::*;
 
+pub(super) async fn pull_served(h: &mut H, now: u64) {
+    for _ in 0..100 {
+        let served = h.fr.st.lock().unwrap().inbox_queries.len();
+        h.core.pull("test", now).await;
+        if h.fr.st.lock().unwrap().inbox_queries.len() > served { return; }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("拉信 10 秒都連不上假後端");
+}
+
 fn set_ack(h: &H, status: u16) {
     h.fr.st.lock().unwrap().ack_status = status;
 }

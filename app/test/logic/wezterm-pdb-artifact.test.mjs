@@ -23,14 +23,14 @@ const step = (src, title) => {
 test('#1896 ③ Windows 建置帶行號 PDB：export 在 cargo build 之前、同一個 run 區塊', () => {
   const b = step(job('build-windows'), '建置（需要 Strawberry Perl 給 openssl-sys）')
   const ex = b.indexOf('export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only')
-  const cb = b.indexOf('cargo build --locked --release -p wezterm -p wezterm-gui -p wezterm-mux-server')
+  const cb = b.indexOf('cargo build --locked --release -p wezterm -p wezterm-mux-server')
   assert.ok(ex >= 0, '要設 CARGO_PROFILE_RELEASE_DEBUG=line-tables-only')
   assert.ok(cb > ex, 'export 要在 cargo build 之前')
 })
 
-test('#1896 ③ 收集 PDB：三支 exe 都要有對應的 PDB，且 exe 裡記著那個 PDB 名稱；附 exe／PDB 的 SHA-256', () => {
+test('#1896 ③ 收集 PDB：兩支 exe 都要有對應的 PDB，且 exe 裡記著那個 PDB 名稱；附 exe／PDB 的 SHA-256', () => {
   const s = step(job('build-windows'), '收集 PDB（與打包的 exe 同一次建置）')
-  assert.match(s, /for e in wezterm wezterm-gui wezterm-mux-server; do/)
+  assert.match(s, /for e in wezterm wezterm-mux-server; do/)
   assert.match(s, /\[ -s "\$pdb" \] \|\| \{ echo "::error::/, '缺 PDB 或是空的要失敗')
   assert.match(s, /grep -qa "\$\{e\/\/-\/_\}\.pdb" "\$rel\/\$e\.exe" \|\| \{ echo "::error::/, 'exe 對不上 PDB 要失敗')
   assert.match(s, /EXE-SHA256SUMS\.txt/)

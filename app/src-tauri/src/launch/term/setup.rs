@@ -27,13 +27,14 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             status_gap: STATUS_GAP,
             agy_args: None,
             use_mux: false,
+            panel_service: super::win_term::Service::On,
             hold_config: false,
             partner_shell: default_partner_shell(),
             session_names: default_session_names(),
             asn_name_of: default_asn_name_of(),
             session_pids: term_ident::default_session_pids(),
             mux_base: super::mux::default_base(),
-            watch_ledger: std::sync::Arc::new(super::watch_ledger::WatchLedger::memory()),
+            watch_ledger: std::sync::Arc::new(super::watch_ledger::WatchLedger::new()),
             directory: Mutex::new(None),
             view_meta_cache: Mutex::new(BTreeMap::new()),
             #[cfg(test)]
@@ -53,8 +54,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 parked: Vec::new(),
                 parked_info: BTreeMap::new(),
                 opened_ms: BTreeMap::new(),
-                viewers: Vec::new(),
-                kept_view: Default::default(),
                 viewable: Vec::new(),
             }),
             #[cfg(test)]
@@ -121,7 +120,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.use_mux = on;
     }
 
-    /// 這台是不是用終端服務（工作管理員再依存下的名單與上次重啟的失敗記號，決定要不要在服務沒在跑時列佔位，見 `mux_restart::placeholder_wanted`）
+    pub(crate) fn set_panel_service(&mut self, service: super::win_term::Service) {
+        self.panel_service = service;
+    }
+
     pub fn mux_expected(&self) -> bool {
         self.use_mux
     }

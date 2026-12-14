@@ -235,50 +235,26 @@ pub(super) fn new_nonce() -> String {
 }
 
 const STATUS_LINES: i32 = 40;
-/// 兩次取樣的正式間隔。測試用 set_status_gap 注入更短的值。
 pub const STATUS_GAP: Duration = Duration::from_secs(1);
-/// 使用者給的那段標題（不含 ASN 前綴）最長幾個字：跟夥伴名字上限同一個數字，合規的夥伴名一定放得下。
-/// WezTerm 20240203 實機試過 60 個中文字加前綴，分頁標題原樣讀得回來（#2479 T05）
 pub const MAX_TITLE_CHARS: usize = crate::names::PARTNER_NAME_MAX;
 const STORE_VERSION: u32 = 1;
-/// mux 窗格操作前核對到 mux 已經不是開窗格時那一個
 const WINDOW_GONE: &str = "這個終端的視窗已經結束了（已從清單移除）";
 const MUX_GONE: &str = "終端服務重新啟動過，這個窗格已經跟著舊的服務結束了；請重新開";
-/// 看畫面的 GUI 剛起就結束（規格 11.2-9）：只影響「看」，夥伴不受影響。給人看的話，一個字都不能改
-pub(crate) const VIEW_NO_DESKTOP: &str = "這台電腦的桌面目前沒有人登入，開不了終端畫面；夥伴照常在背景執行";
-/// 看畫面的 GUI 起來後，這段時間內就結束算失敗
-const VIEW_FAIL_WINDOW: Duration = Duration::from_secs(3);
-const VIEW_POLL: Duration = Duration::from_millis(200);
-const VIEW_BIRTH_RETRIES: u32 = 5;
-/// 收掉看畫面的 GUI 之後，等它真的消失的次數（每次隔 `VIEW_POLL`）。Windows 結束程序是非同步的，立刻查可能還在
-const VIEW_GONE_RETRIES: u32 = 10;
-/// 看畫面的 GUI 至少要活過這麼久才算開成功：桌面沒人登入時它會先冒出視窗、約 0.3 秒後才崩潰（B4 工作機實測）
-const VIEW_MIN_ALIVE: Duration = Duration::from_secs(1);
+pub(crate) const VIEW_IN_APP: &str = "在對話裡按「終端」看這位夥伴";
 const TRUNC_MARK: &str = "…（已截斷）";
-/// grok 1.0.70 登入後閒置時，輸入框那一行的行首。空框後面可以是佔位「…」，那不算使用者正在打字。
 const GROK_INPUT_MARK: &str = "│ ❯";
-/// grok 第一次打開資料夾時的信任提問。畫面裡出現這句就回 waiting_user，絕不代送 y 或其他字。
 const GROK_TRUST_MARK: &str = "Do you trust the contents of this directory";
-/// grok 處理中：右側「22s ⇣25.2k [stop]」，底列換成含「Ctrl+c:cancel」。空輸入框仍在，不能單靠輸入框判閒置。
 const GROK_BUSY_STOP: &str = "[stop]";
 const GROK_BUSY_CANCEL: &str = "Ctrl+c:cancel";
-/// 回給前端的提問原文上限（字，不是位元組）。
 const PROMPT_TEXT_CHARS: usize = 500;
-/// 解析不出選單時，原文取畫面底部這幾行（與忙閒取樣同一扇窗）。
 const PROMPT_TEXT_LINES: usize = 40;
-/// 選單從目前游標往下，最多幾步。超過就拒絕，不送鍵。
 const MAX_MENU_DOWN: u32 = 20;
-/// 一次代答的按鍵數上限（含 Enter）。與往下步數分開算。
 const MAX_ANSWER_KEYS: usize = 32;
 
-/// `term_list` 的一列（型別搬到通用語意那一支，#2863）
 pub use super::term_port::TermListed;
 
-/// pi 的狀態說明：忙碌與閒置在名單上（pi 的 ASN 擴充回報），終端面板不另外判斷
 const PI_STATE_ELSEWHERE: &str = "pi 的忙碌與閒置請看名單";
 
-/// `term_status` 的結果。state 只會是 busy、idle、unknown、waiting_user。判斷不了就是 unknown，不會猜。
-/// waiting_user 才有 prompt；其他狀態 prompt 是空的。
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct TermStatus {
     pub state: String,
@@ -346,34 +322,17 @@ struct Inner {
     next: u64,
     sessions: Vec<Session>,
     adopted: Vec<AdoptedSession>,
-    /// 建立時間曾相符、但這次通訊檔不在（或 list 失敗），留在檔案裡下次再試。不放進可操作的對照表，也不對它們下 cli。
     parked: Vec<StoreTerm>,
-    /// parked 裡「暫時接不回」的列（終端編號 → 次數與原因，只放記憶體）：背景重試只動這些；有意先不碰的（開關關著）不在裡面（#2424）
     parked_info: TermIdMap<reclaim_rows::ParkInfo>,
-    /// 這次執行中開成的夥伴窗格 → 開成的時間（Unix 毫秒），畫面的 1 分鐘從這裡起算（#3113）
     opened_ms: TermIdMap<u64>,
-    /// 確定自己結束、已經收掉的夥伴，等監看拿走交給收發室（寄給它們的信馬上退回）
     exited: Vec<super::mux_watch::Member>,
-    /// 以當掉類結束碼結束、已經收掉的夥伴（誰, 結束碼），等監看拿走併進事故（接回或通知本人，#2578 S0）；不能放進 `exited`
     crashed: Vec<(super::mux_watch::Member, i32)>,
-    /// 上一輪讀服務的窗格清單時，屬於現行 mux、但清單裡沒有窗格的列（終端編號）。連續兩輪都沒有才收（#923）
     missing_once: TermIdKeys,
-    /// 上一輪 mux_snapshot 看到的現行 mux（程序編號＋建立時間）；找同名夥伴時用它分辨舊 mux 的列，不另外下 cli（#923）
     last_live: Option<(u32, u64)>,
     closing: TermIdMap<Instant>,
-    /// 重開認領剛讀過畫面、確認還活著的窗格：終端編號 → 讀的時刻。監看在 [`RECENT_PROBE`] 內不重讀它們（#897）
     probed: TermIdMap<Instant>,
-    /// 上一次真的讀服務窗格清單（`sweep_missing`）的時刻；沒到 [`SWEEP_MISSING_EVERY`] 這一輪就不讀
     last_sweep: Option<Instant>,
-    /// 終端服務心跳的記憶體狀態（#1897 ③，只讀不判）
     hb: super::mux_heartbeat::HbTracker,
-    /// B2c：看 mux 窗格的 GUI（只存記憶體；ASN 重啟後不認，使用者要看再開一個）
-    viewers: Vec<Viewer>,
-    /// 重啟終端服務時收掉看畫面視窗的舊編號（#2464）：舊的列被拿掉之前，仍視同「看畫面開著」回報給接回用的 hidden 判斷，
-    /// 否則名單更新會把它們記成背景，接回後就不重開畫面。列被拿掉（sweep_missing／verify_mux）時清掉
-    kept_view: TermIdKeys,
-    /// 只給本機看畫面的代號記錄（終端鍵, 代號），只放記憶體（#2479）：還在等本人按確認的視窗、暫時接不回的列。
-    /// 列上的代號是監看認人用的，這兩種不寫上去；由收發橋每次認列時整份換掉（`term_ident` 的 `note_partners`）
     viewable: Vec<(crate::partner::record::TermId, PartnerId)>,
 }
 
@@ -400,16 +359,6 @@ impl Inner {
             self.exited.push(who);
         }
     }
-}
-
-/// 看某個 mux 窗格的 GUI（`wezterm-gui connect`）。關它不影響窗格（B0 實測）；只認自己起的這一個程序（編號＋建立時間）
-#[derive(Clone)]
-struct Viewer {
-    id: String,
-    pid: u32,
-    started_ms: u64,
-    /// 正在起（還沒拿到程序編號）：同一個終端這時再要求看，直接當成已在處理
-    starting: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -553,57 +502,25 @@ pub struct TermService<R, F> {
     runner: R,
     fs: F,
     status_gap: Duration,
-    /// 開 agy 時另外帶的參數（#374：`--settings <檔>` 接上 Gemini 狀態列，見 gemini_session.rs）。
-    /// 正式由 live() 設定；沒設（測試、沒有畫面的建置）就照舊只跑執行檔。回空的＝這次不帶。
     agy_args: Option<AgyArgs>,
-    /// B2b 開關（關著＝行為跟第 1 階段完全一樣）。開了就改開在共用的 mux 裡；正式由 live() 依 win_term::switches_from 設定，Windows 預設開
     use_mux: bool,
-    /// 隔離設定檔要不要帶 exit_behavior = "Hold"（0.2.0 第 1 階段的做法）。預設 false＝跟 0.1.113 一樣只寫空設定；
-    /// 正式由 live() 在 ASN_TERM_WEZTERM=1 時設 true（#611）
+    panel_service: win_term::Service,
     hold_config: bool,
-    /// 夥伴窗格的包裝殼種類；正式＝`default_partner_shell()`，測試要驗哪一種就明確設
     partner_shell: PartnerShell,
-    /// 對話編號 → 這段對話現在的名字（#2475：名字的正本是 Claude 的 sessions 檔）。認回時以它為準；
-    /// 正式讀本機的 sessions 檔，測試換成假的（見 `set_session_names`）
     session_names: SessionNames,
-    /// 視窗現名 → ASN 用的名字（#2498 H2）。認回時標題寫 ASN 用的名字；開關關著＝原樣
     asn_name_of: AsnNameOf,
-    /// 有工作階段紀錄的程序編號：認「程序在哪個窗格」時，中途遇到就不算那個窗格的（見 `term_ident`）
     session_pids: term_ident::SessionPids,
-    /// mux 的檔案放在這底下的 ASN\m（正式＝%LOCALAPPDATA%；測試注入暫存資料夾）
     mux_base: Option<PathBuf>,
-    /// 和監看共用的紀錄（#2578 P1a-2）。建構時是記憶體版；正式啟動由 live() 在認回之前換成從工作資料夾載入的
     watch_ledger: std::sync::Arc<super::watch_ledger::WatchLedger>,
-    /// 夥伴目錄的唯讀把手（#2479 S1a）：收發橋啟動時交進來、停橋時收回；橋沒在跑＝None。後續各步認人一律拿代號問它
     directory: Mutex<Option<crate::partner::directory::PartnerDirectory>>,
     inner: Mutex<Inner>,
-    /// 看畫面用的游標與大小的短效快取：(通訊檔, 窗格編號) → (取得時刻, 內容)。
-    /// WezTerm 20240203 的 mux 在回答 `cli list` 時會走程序樹而當掉（upstream #7705），所以看畫面的路徑不能每幅都問
     view_meta_cache: Mutex<BTreeMap<(PathBuf, u64), (Instant, super::term_view::ViewMeta)>>,
-    /// 單元測試用的假時鐘：加在真實時間上的偏移
     #[cfg(test)]
     test_clock_offset: Mutex<Duration>,
-    /// 單元測試注入啟動設定，避免依賴本機 launcher.json。
     #[cfg(test)]
     test_launch_config: Mutex<Option<LaunchConfig>>,
 }
 
-impl<R: Runner, F: Fs> TermService<R, F> {
-
-    /// 同上的切換：叫到前台＝開畫面（`view`）、放到背景＝收掉畫面（`unview`）。失敗時 `notify` 要前端把原因顯示給使用者
-    pub fn console_set_mux(&self, id: &str, visible: bool) -> serde_json::Value {
-        let r = if visible { self.view(id) } else { self.unview(id) };
-        match r {
-            Ok(()) => serde_json::json!({ "ok": true, "visible": self.viewing(id) }),
-            Err(e) => serde_json::json!({ "ok": false, "reason": e, "notify": true }),
-        }
-    }
-
-    // reclaim（重開後認回先前的視窗）與暫時接不回的列的重試：見 term_reclaim.rs
-
-}
-
-/// 測試注入「使用者環境變數」的名字（每個測試自己的執行緒各一份）
 #[cfg(test)]
 thread_local! {
     static TEST_REGISTRY_NAMES: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -622,6 +539,8 @@ thread_local! {
     static TEST_TERM_PID: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
 }
 
+#[cfg(test)]
+mod panel_service_tests;
 #[cfg(test)]
 mod remote_guard_tests;
 #[cfg(test)]
@@ -652,7 +571,9 @@ mod tests;
 mod prompt;
 mod names;
 mod notices;
+mod mismatch;
 mod watch;
+mod account_watch;
 mod facade;
 mod helpers;
 mod early_exit;
@@ -664,13 +585,10 @@ mod lookup;
 mod open_wait;
 mod peek;
 pub use self::open_wait::OpenPane;
-mod viewer;
 mod mux_ops;
 mod status;
 mod screen_actions;
-mod type_mail;
-#[allow(unused_imports)]
-pub use self::type_mail::Typed;
+mod login_send;
 mod plan_file;
 mod store_ops;
 /// Linux 無視窗版啟動時接上內建終端服務（#2863）
@@ -718,7 +636,7 @@ pub(crate) use self::facade::{mux_row_of_process};
 #[cfg_attr(windows, allow(dead_code))]
 pub(crate) use self::facade::{mux_partner_named};
 #[allow(unused_imports)]
-use self::helpers::{OpenExtra, Sample, authorize_cwd, binary_stem, cap_output, doomed_rows, fail_close, id_ok, live_partner_label, log_rows_removed, mux_base_env, pane_is_ours, park_companion_row, partner_label, pick_pane, profile_reclaimable, reclaim_candidate, registry_env_names, resolve_command, row_member, session_to_store, title_marks, view_args, viewer_rows, viewer_to_front};
+use self::helpers::{OpenExtra, Sample, authorize_cwd, binary_stem, cap_output, doomed_rows, fail_close, id_ok, live_partner_label, log_rows_removed, mux_base_env, pane_is_ours, park_companion_row, partner_label, pick_pane, profile_reclaimable, reclaim_candidate, registry_env_names, resolve_command, row_member, session_to_store, title_marks};
 #[allow(unused_imports)]
 use self::notices::{PHONE_TEXT_MAX, desk_view, phone_offer};
 #[allow(unused_imports)]
@@ -727,14 +645,15 @@ use self::notices::{PARTNER_NOTICES, screen_watch_required};
 #[cfg(feature = "gui")]
 use self::notices::UNKNOWN_MENUS;
 #[cfg(feature = "gui")]
-pub use self::notices::askable_partners;
+pub use self::notices::{askable_partners, askable_window_notices, remote_askable_partners};
+pub(crate) use self::mismatch::logged_detail as mismatch_detail;
 #[cfg(test)]
-pub use self::notices::askable;
+pub use self::notices::{askable, askable_windows, remote_askable};
 #[allow(unused_imports)]
 pub use self::notices::{ATTENTION_CODE, DeskOption, DeskRisk, PartnerNotice, PermissionPrompt, PhoneOffer, attention_log_line, notice_for};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
-pub use self::notices::{partner_notices, partner_permission_answer, partner_permission_choose, partner_permission_prompt, partner_phone_answer, partner_phone_offer, screen_watch_active, screen_watch_set_user_off};
+pub use self::notices::{partner_notices, partner_permission_answer, partner_permission_choose, partner_permission_prompt, partner_phone_answer, partner_phone_offer, screen_watch_active, window_phone_answer, window_phone_offer, screen_watch_set_user_off};
 #[allow(unused_imports)]
 use self::prompt::{AnswerKey, HELD_CHANGED, HELD_HALF, HELD_STEP_TRIES, HELD_STEP_WAIT, HELD_STILL, InputBox, OTHER_ACCOUNT_HALF, OTHER_ACCOUNT_REMEMBER_AT, OTHER_ACCOUNT_SECOND_TRIES, OTHER_ACCOUNT_STEP_WAIT, PARTNER_ENDED, PLAN_UNREADABLE, PROMPT_GONE, PROMPT_TAIL_LINES, ScreenPrompt, USAGE_CHANGED, USAGE_HALF, USAGE_MAX_MOVES, USAGE_STEP_TRIES, USAGE_STEP_WAIT, USAGE_STILL, USAGE_UNSURE, at_bottom, block_around, cap_tail, classify_prompt, classify_prompt_for, clean_text, describe_keys, encode_key, encode_keys, grok_input_box, grok_processing, is_selected_marker, is_unselected_marker, menu_keys, nonblank_after, normalize_title, parse_menu_block, plain_sibling, prompt_hash, sibling_label, split_marker, trust_keys, unknown_status, waiting_status};
 #[allow(unused_imports)]
@@ -747,7 +666,7 @@ use self::watch::{live_with};
 use self::watch::{mod_state_of, write_screen_code};
 #[allow(unused_imports)]
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
-use self::watch::{ADOPT_VIEWER_EVERY_SECS, ADOPT_VIEWER_TRIES, BACKGROUND_PARTNER_POLL_SECS};
+use self::watch::BACKGROUND_PARTNER_POLL_SECS;
 #[allow(unused_imports)]
 pub use self::watch::{BG_NONE, BG_UNKNOWN, background_partners_cached};
 #[allow(unused_imports)]
@@ -758,13 +677,16 @@ pub use self::watch::{live_for_test};
 pub use self::watch::{LiveTerms, live};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
-pub use self::watch::{start_background_partner_watch, start_screen_watch, start_viewer_adopt};
+pub use self::watch::{start_background_partner_watch, start_screen_watch};
 #[allow(unused_imports)]
 #[cfg(test)]
 pub use self::watch::{set_background_partners_for_test};
 #[allow(unused_imports)]
 #[cfg(all(term_host, not(windows)))]
 pub(crate) use self::watch::{free_memory_bytes};
+#[allow(unused_imports)]
+#[cfg(test)]
+pub(crate) use self::watch::mem_available_bytes;
 #[allow(unused_imports)]
 #[cfg(all(feature = "gui", windows))]
 pub(crate) use self::watch::{free_memory_bytes};
@@ -786,7 +708,6 @@ use super::stuck_prompt;
 use super::stuck_resume;
 use super::switch;
 use super::term_view;
-use super::viewer_adopt;
 use super::watch_ledger;
 use super::wezterm_fetch;
 use super::win_term;

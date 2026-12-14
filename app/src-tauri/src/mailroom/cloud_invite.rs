@@ -105,10 +105,14 @@ pub async fn rename(client: &reqwest::Client, relay_url: &str, token: &str, node
     Ok(if shown.is_empty() { name } else { shown.to_string() })
 }
 
-/// 核准無畫面主機的短碼（主機上跑 asn-bridge login 會印出短碼）。用登入憑證呼叫 device_code_approve；
-/// 金鑰不經過這裡——主機自己輪詢拿，所以回傳只有節點代號與名字。
-pub async fn approve_device(client: &reqwest::Client, relay_url: &str, token: &str, code: &str, name: &str, node_id: &str) -> Result<Value, String> {
-    let body = crate::device_login::approve_body(code, name, node_id)?;
+
+pub fn approve_bind_body(raw_code: &str) -> Result<Value, String> {
+    let code = crate::device_login::user_code(raw_code).ok_or(CLAIM_CODE_HINT)?;
+    Ok(json!({ "user_code": code, "bind": true }))
+}
+
+pub async fn approve_device(client: &reqwest::Client, relay_url: &str, token: &str, code: &str, name: &str, node_id: &str, bind: bool) -> Result<Value, String> {
+    let body = if bind { approve_bind_body(code)? } else { crate::device_login::approve_body(code, name, node_id)? };
     let v = account::call(client, relay_url, token, "device_code_approve", None, body).await.map_err(err)?;
     let id = v.get("id").and_then(Value::as_str).unwrap_or("");
     if id.is_empty() {
@@ -157,15 +161,28 @@ pub fn claim_body(raw_code: &str, device_label: &str, vendor: &str, account: &st
     Ok(body)
 }
 
+fn unknown_kind_raw(kind: Option<&Value>) -> &str {
+    match kind.and_then(Value::as_str) {
+        Some(k) if (1..=20).contains(&k.len()) && k.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') => k,
+        _ => "other",
+    }
+}
+
 pub async fn peek_device(client: &reqwest::Client, relay_url: &str, token: &str, code: &str) -> Result<Value, String> {
     let code = crate::device_login::user_code(code).ok_or(CLAIM_CODE_HINT)?;
     let v = account::call(client, relay_url, token, "device_code_peek", None, json!({ "user_code": code })).await.map_err(claim_err)?;
-    let cloud = v.get("kind").and_then(Value::as_str) == Some("cloud");
-    Ok(json!({
-        "kind": if cloud { "cloud" } else { "host" },
+    let Some(kind @ ("cloud" | "host" | "bind")) = v.get("kind").and_then(Value::as_str) else {
+        return Ok(json!({ "kind": "unknown", "raw": unknown_kind_raw(v.get("kind")) }));
+    };
+    let mut out = json!({
+        "kind": kind,
         "name": v.get("name").and_then(Value::as_str),
         "age_s": v.get("age_s").and_then(Value::as_u64),
-    }))
+    });
+    if kind == "bind" {
+        out["replaces_key"] = json!(v.get("replaces_key").and_then(Value::as_bool) == Some(true));
+    }
+    Ok(out)
 }
 
 pub async fn claim_device(client: &reqwest::Client, relay_url: &str, token: &str, code: &str, device_label: &str, vendor: &str, account: &str) -> Result<Value, String> {
@@ -183,6 +200,66 @@ pub async fn claim_device(client: &reqwest::Client, relay_url: &str, token: &str
     Ok(out)
 }
 
+fn node_ok(node: &str) -> bool {
+    !node.is_empty() && node.len() <= 32 && node.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+fn channel_ok(key: &str) -> bool {
+    !key.is_empty() && key.len() <= 64 && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+pub fn channel_error_text(code: &str) -> String {
+    match code {
+        "self" => "這是代理自己所在的頻道，不用另外帶入".to_string(),
+        "already_joined" => "這個頻道已經加入 ASN 了".to_string(),
+        "rate_limited" => "帶入的次數太多，請過一小時再試".to_string(),
+        "not_found" => "找不到這個頻道，請代理重新回報頻道清單".to_string(),
+        _ => error_text(code),
+    }
+}
+fn channel_err(e: CallErr) -> String {
+    if e.code.is_empty() { e.text } else { channel_error_text(&e.code) }
+}
+
+pub async fn channels(client: &reqwest::Client, relay_url: &str, token: &str, node: &str) -> Result<Value, String> {
+    if !node_ok(node) {
+        return Err("代理資料不對".into());
+    }
+    let v = account::call(client, relay_url, token, "cloud_channel_list", None, json!({ "node": node })).await.map_err(channel_err)?;
+    let rows: Vec<Value> = v.get("channels").and_then(Value::as_array).map(|a| {
+        a.iter().filter_map(|c| {
+            let key = c.get("key").and_then(Value::as_str).filter(|k| channel_ok(k))?;
+            let name = c.get("name").and_then(Value::as_str)?;
+            let joined = c.get("joined").and_then(|j| {
+                let id = j.get("node").and_then(Value::as_str)?;
+                let state = if j.get("state").and_then(Value::as_str) == Some("waiting") { "waiting" } else { "joined" };
+                Some(json!({ "node": id, "name": j.get("name").and_then(Value::as_str).unwrap_or(""), "state": state }))
+            }).unwrap_or(Value::Null);
+            Some(json!({ "key": key, "name": name, "self": c.get("self").and_then(Value::as_bool).unwrap_or(false), "joined": joined }))
+        }).collect()
+    }).unwrap_or_default();
+    Ok(json!({ "channels": rows }))
+}
+
+pub async fn invite_channel(client: &reqwest::Client, relay_url: &str, token: &str, node: &str, channel: &str, raw_label: &str) -> Result<Value, String> {
+    if !node_ok(node) || !channel_ok(channel) {
+        return Err("頻道資料不對".into());
+    }
+    let label = clean_name(raw_label).ok_or("請輸入夥伴的名字（1 到 40 個字）")?;
+    let v = account::call(client, relay_url, token, "cloud_channel_invite", None, json!({ "node": node, "channel": channel, "label": label })).await.map_err(channel_err)?;
+    let id = v.get("id").and_then(Value::as_str).unwrap_or("");
+    let code = v.get("join_code").and_then(Value::as_str).unwrap_or("");
+    if id.is_empty() || code.is_empty() {
+        return Err("後台回的資料格式不對".into());
+    }
+    Ok(json!({
+        "id": id,
+        "name": v.get("name").and_then(Value::as_str).unwrap_or(&label),
+        "join_code": code,
+        "expires_in": v.get("expires_in").and_then(Value::as_u64).unwrap_or(600),
+    }))
+}
+
 // ---------- 指令 ----------
 
 fn no_shot(app: &App) -> Result<(), String> {
@@ -198,13 +275,12 @@ pub async fn cloud_agent_create(app: State<'_, App>, auth: State<'_, AuthState>,
     create(&c.client, &c.relay_url, &token, &name).await
 }
 
-/// 核准無畫面主機的短碼。→ { id, name }
 #[tauri::command]
-pub async fn cloud_agent_approve(app: State<'_, App>, auth: State<'_, AuthState>, code: String, name: String, node_id: Option<String>) -> Result<Value, String> {
+pub async fn cloud_agent_approve(app: State<'_, App>, auth: State<'_, AuthState>, code: String, name: String, node_id: Option<String>, bind: Option<bool>) -> Result<Value, String> {
     no_shot(&app)?;
     let c = account::ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
-    approve_device(&c.client, &c.relay_url, &token, &code, &name, node_id.as_deref().unwrap_or("")).await
+    approve_device(&c.client, &c.relay_url, &token, &code, &name, node_id.as_deref().unwrap_or(""), bind == Some(true)).await
 }
 
 #[tauri::command]
@@ -250,6 +326,22 @@ pub async fn cloud_agent_rename(app: State<'_, App>, auth: State<'_, AuthState>,
     let c = account::ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
     rename(&c.client, &c.relay_url, &token, &node, &name).await
+}
+
+#[tauri::command]
+pub async fn cloud_channel_list(app: State<'_, App>, auth: State<'_, AuthState>, node: String) -> Result<Value, String> {
+    no_shot(&app)?;
+    let c = account::ctx()?;
+    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    channels(&c.client, &c.relay_url, &token, &node).await
+}
+
+#[tauri::command]
+pub async fn cloud_channel_invite(app: State<'_, App>, auth: State<'_, AuthState>, node: String, channel: String, label: String) -> Result<Value, String> {
+    no_shot(&app)?;
+    let c = account::ctx()?;
+    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    invite_channel(&c.client, &c.relay_url, &token, &node, &channel, &label).await
 }
 
 #[cfg(test)]
@@ -370,6 +462,59 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn 預覽_4075_認得三種類型_綁定類型多回換金鑰旗標_認不出類型視為異常() {
+        let c = reqwest::Client::new();
+        let (url, _) = fake_server(200, r#"{"kind":"bind","name":"機房甲","age_s":125,"replaces_key":true,"fingerprint":"LEAK","pubkey":"LEAK"}"#.into());
+        assert_eq!(peek_device(&c, &url, "tok", "ABCD-2345").await.unwrap(), json!({ "kind": "bind", "name": "機房甲", "age_s": 125, "replaces_key": true }), "只留顯示用欄位，不帶指紋或公鑰");
+        let (url, _) = fake_server(200, r#"{"kind":"bind","name":"機房甲","age_s":5}"#.into());
+        assert_eq!(peek_device(&c, &url, "tok", "ABCD-2345").await.unwrap()["replaces_key"], json!(false));
+        let (url, _) = fake_server(200, r#"{"kind":"host","name":null,"age_s":30,"replaces_key":true}"#.into());
+        let v = peek_device(&c, &url, "tok", "ABCD-2345").await.unwrap();
+        assert_eq!(v, json!({ "kind": "host", "name": null, "age_s": 30 }));
+        let odd = [
+            (r#"{"name":"x","age_s":1}"#, "other"),
+            (r#"{"kind":"future_kind","name":"x","age_s":9}"#, "future_kind"),
+            (r#"{"kind":"Cloud","name":"x"}"#, "other"),
+            (r#"{"kind":"abcdefghijklmnopqrstu","name":"x"}"#, "other"),
+            (r#"{"kind":"has space"}"#, "other"),
+            (r#"{"kind":""}"#, "other"),
+            (r#"{"kind":7}"#, "other"),
+            (r#"{}"#, "other"),
+        ];
+        for (body, raw) in odd {
+            let (url, _) = fake_server(200, body.into());
+            assert_eq!(peek_device(&c, &url, "tok", "ABCD-2345").await.unwrap(), json!({ "kind": "unknown", "raw": raw }), "{body}");
+        }
+        let (url, _) = fake_server(400, r#"{"error":"invalid_code"}"#.into());
+        assert_eq!(peek_device(&c, &url, "tok", "ABCD-2345").await.unwrap_err(), claim_error_text("invalid_code"));
+    }
+
+    #[tokio::test]
+    async fn 核准_4075_綁定類型帶_bind_且不送名字與節點代號_其他類型不帶() {
+        let c = reqwest::Client::new();
+        assert_eq!(approve_bind_body(" abcd 2345 ").unwrap(), json!({ "user_code": "ABCD-2345", "bind": true }));
+        assert!(approve_bind_body("ABC").unwrap_err().contains("設備碼"));
+        let (url, seen) = fake_server(200, r#"{"ok":true,"id":"t5-box","name":"機房甲","kind":"bind","signed":true,"key":"LEAK"}"#.into());
+        let v = approve_device(&c, &url, "tok", "ABCD-2345", "不該送的名字", "t5-x", true).await.unwrap();
+        assert_eq!(v, json!({ "id": "t5-box", "name": "機房甲" }));
+        let req = seen.lock().unwrap()[0].clone();
+        assert!(req.starts_with("POST /relay?action=device_code_approve") && req.contains(r#""bind":true"#) && req.contains(r#""user_code":"ABCD-2345""#));
+        assert!(!req.contains("不該送的名字") && !req.contains("node_id"), "綁定類型不送名字與節點代號");
+        assert!(req.to_lowercase().contains("authorization: bearer tok"));
+
+        let (url, seen) = fake_server(200, r#"{"ok":true,"id":"t5-h","name":"機房乙","kind":"host"}"#.into());
+        approve_device(&c, &url, "tok", "ABCD-2345", "機房乙", "t5-h", false).await.unwrap();
+        let req = seen.lock().unwrap()[0].clone();
+        assert!(!req.contains("bind") && req.contains(r#""name":"機房乙""#) && req.contains(r#""node_id":"t5-h""#));
+
+        let (url, seen) = fake_server(400, r#"{"error":"invalid_code"}"#.into());
+        let e = approve_device(&c, &url, "tok", "ABCD-2345", "", "", true).await.unwrap_err();
+        assert!(e.contains("設備碼不對"), "{e}");
+        assert!(approve_device(&c, &url, "tok", "AB", "", "", true).await.is_err());
+        assert_eq!(seen.lock().unwrap().len(), 1, "設備碼不合格就不送出");
+    }
+
+    #[tokio::test]
     async fn 列出_只留顯示用欄位_撤銷_檢查代號格式() {
         let (url, seen) = fake_server(200, r#"{"nodes":[{"id":"t5-a","name":"小真","last_seen_at":null,"online":false,"key_hash":"LEAK","bell_topic":"LEAK"},{"name":"沒有代號"}]}"#.into());
         let c = reqwest::Client::new();
@@ -404,6 +549,41 @@ mod tests {
         assert_eq!(seen.lock().unwrap().len(), 1, "不合格就不送出");
         let (nf, _) = fake_server(404, r#"{"error":"not_found"}"#.into());
         assert!(rename(&c, &nf, "tok", "t5-a", "好").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn 頻道_3534_列出只留顯示用欄位_格式不對不送() {
+        let (url, seen) = fake_server(200, r#"{"channels":[{"key":"main","name":"Claude","self":false,"joined":{"node":"t5-b","name":"小華","state":"joined","key_hash":"LEAK"}},{"key":"asn-dev","name":"asn開發","self":true,"joined":null},{"key":"a b","name":"壞"}]}"#.into());
+        let c = reqwest::Client::new();
+        let v = channels(&c, &url, "tok", "t5-a").await.unwrap();
+        assert_eq!(v, json!({ "channels": [
+            { "key": "main", "name": "Claude", "self": false, "joined": { "node": "t5-b", "name": "小華", "state": "joined" } },
+            { "key": "asn-dev", "name": "asn開發", "self": true, "joined": null },
+        ] }));
+        let reqs = seen.lock().unwrap().clone();
+        assert!(reqs[0].starts_with("POST /relay?action=cloud_channel_list") && reqs[0].contains(r#""node":"t5-a""#));
+        assert!(channels(&c, &url, "tok", "../x").await.is_err());
+        assert_eq!(seen.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn 頻道_3534_帶入_送節點頻道名字_回加入碼_錯誤轉成白話() {
+        let (url, seen) = fake_server(200, r#"{"ok":true,"id":"t5-c","name":"小華","join_code":"JOINCODE","expires_in":600}"#.into());
+        let c = reqwest::Client::new();
+        let v = invite_channel(&c, &url, "tok", "t5-a", "main", " 小華 ").await.unwrap();
+        assert_eq!(v, json!({ "id": "t5-c", "name": "小華", "join_code": "JOINCODE", "expires_in": 600 }));
+        let reqs = seen.lock().unwrap().clone();
+        assert!(reqs[0].starts_with("POST /relay?action=cloud_channel_invite"));
+        assert!(reqs[0].contains(r#""channel":"main""#) && reqs[0].contains(r#""label":"小華""#));
+        assert!(invite_channel(&c, &url, "tok", "t5-a", "main", "  ").await.unwrap_err().contains("名字"));
+        assert!(invite_channel(&c, &url, "tok", "t5-a", "a b", "小華").await.is_err());
+        assert_eq!(seen.lock().unwrap().len(), 1, "不合格就不送出");
+        let (aj, _) = fake_server(409, r#"{"error":"already_joined","name":"小華"}"#.into());
+        assert!(invite_channel(&c, &aj, "tok", "t5-a", "main", "小明").await.unwrap_err().contains("已經加入"));
+        let (sf, _) = fake_server(409, r#"{"error":"self"}"#.into());
+        assert!(invite_channel(&c, &sf, "tok", "t5-a", "main", "小明").await.unwrap_err().contains("自己所在"));
+        let (nc, _) = fake_server(200, r#"{"ok":true,"id":"t5-c","name":"小華"}"#.into());
+        assert!(invite_channel(&c, &nc, "tok", "t5-a", "main", "小明").await.is_err(), "沒有加入碼不算成功");
     }
 
     #[test]

@@ -18,7 +18,11 @@ thread_local! {
 
 // ---------- 路徑與名稱 ----------
 pub(crate) fn cred_path(home: &Path) -> PathBuf {
-    home.join(".claude").join(CRED)
+    cred_path_in(&home.join(".claude"))
+}
+
+pub(crate) fn cred_path_in(dir: &Path) -> PathBuf {
+    dir.join(CRED)
 }
 
 pub(super) fn cj_path(home: &Path) -> PathBuf {

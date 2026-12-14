@@ -106,8 +106,7 @@ test('電腦（split）沒有登入顯示區：stage 填 show 也只畫進度區
   } finally { m.unmount() }
 })
 
-// ---------------------------------------------------------------- 手機（stack）
-test('手機（stack）確認（安裝並登入）：根元素是 div.m-dv-setup，裡面 div.m-dv-confirm[role=alertdialog][aria-label=標題]；標題、說明、補充（m-fine）、按鈕列依序；確認在左、先不要在右', async () => {
+test('手機（stack）確認（安裝並登入）：根元素是 div.m-dv-setup，裡面 div.m-dv-confirm[role=alertdialog][aria-label=標題]；標題、說明、補充（m-fine）、按鈕列依序；先不要在左、確認在右', async () => {
   const m = await mountAction(SETUP_CONFIRM)
   try {
     const root = m.container.firstElementChild
@@ -121,8 +120,9 @@ test('手機（stack）確認（安裝並登入）：根元素是 div.m-dv-setup
     assert.deepEqual(tags(box), ['b', 'p', 'p.m-fine', 'div.m-dv-sbtns'])
     assert.deepEqual(texts(box).slice(0, 3), [SETUP_TEXT.confirmTitle('辦公室'), SETUP_TEXT.confirmBody, SETUP_TEXT.confirmNeed])
     const btns = m.findAll('.m-dv-sbtns > button', box)
-    assert.deepEqual(btns.map(b => b.textContent.trim()), [SETUP_TEXT.yes, SETUP_TEXT.no])
-    assert.ok(btns.every(b => b.className === 'm-btn' && b.getAttribute('type') === 'button'))
+    assert.deepEqual(btns.map(b => b.textContent.trim()), [SETUP_TEXT.no, SETUP_TEXT.yes])
+    assert.ok(btns.every(b => b.className.startsWith('asn-btn ') && b.getAttribute('type') === 'button'))
+    assert.ok(btns[0].className.includes('lv-secondary') && btns[1].className.includes('lv-primary'), '先不要次要級、確認主要級')
     assertNoEl(m, '.dv-confirm', '沒有電腦版面的 class')
   } finally { m.unmount() }
 })
@@ -133,7 +133,7 @@ test('手機（stack）確認（登入 Codex）：同一個元件、同樣的標
     const box = m.find('.m-dv-setup > .m-dv-confirm')
     assert.equal(attr(box, 'aria-label'), LOGIN_TEXT.confirmTitle('辦公室', 'Codex'))
     assert.deepEqual(texts(box).slice(0, 3), [LOGIN_TEXT.confirmTitle('辦公室', 'Codex'), LOGIN_TEXT.confirmBody('Codex'), LOGIN_TEXT.confirmNeed])
-    assert.deepEqual(m.findAll('button', box).map(b => b.textContent.trim()), [LOGIN_TEXT.yes, LOGIN_TEXT.no])
+    assert.deepEqual(m.findAll('button', box).map(b => b.textContent.trim()), [LOGIN_TEXT.no, LOGIN_TEXT.yes])
   } finally { m.unmount() }
 })
 
@@ -159,7 +159,7 @@ test('手機（stack）結束（安裝並登入）：成功＝b.ok、關閉鈕�
     assert.equal(attr(prog, 'role'), 'status')
     assert.deepEqual(tags(prog), ['b.ok', 'p.m-fine', 'div.m-dv-sbtns'])
     assert.equal(prog.querySelector('p.m-fine').textContent, note)
-    await ok.trigger(ok.find('.m-dv-sbtns > button.m-btn'), 'click')
+    await ok.trigger(ok.find('.m-dv-sbtns > button.asn-btn'), 'click')
     assert.deepEqual(ok.emitted('close'), [[]])
   } finally { ok.unmount() }
   const bad = await mountAction({ layout: 'stack', alertOnFail: true, stage: 'done', ok: false, text: SETUP_TEXT.failed, close: SETUP_TEXT.close })
@@ -192,7 +192,7 @@ test('手機（stack）登入顯示：div.m-dv-login[role=region][aria-label=給
     const box = m.find('.m-dv-setup > .m-dv-login')
     assert.equal(attr(box, 'role'), 'region')
     assert.equal(attr(box, 'aria-label'), LOGIN_TEXT.forWhom('辦公室', 'Codex'))
-    assert.deepEqual(tags(box), ['b', 'button.m-btn.m-btn-big', 'p.m-fine', 'p.m-dv-code', 'p.m-fine'])
+    assert.deepEqual(tags(box), ['b', 'button.asn-btn.lv-primary.m-btn-big', 'p.m-fine', 'p.m-dv-code', 'p.m-fine'])
     assert.deepEqual(texts(box), [LOGIN_TEXT.forWhom('辦公室', 'Codex'), LOGIN_TEXT.open, LOGIN_TEXT.howTo, 'ABCD-EFGH', '剩下 12 分 34 秒'])
     assert.equal(attr(box.querySelector('.m-dv-code'), 'translate'), 'no')
     assert.equal(attr(box.lastElementChild, 'aria-live'), 'polite')
@@ -204,7 +204,7 @@ test('手機（stack）登入顯示：div.m-dv-login[role=region][aria-label=給
   const err = await mountAction({ ...props, error: LOGIN_TEXT.openFail })
   try {
     const box = err.find('.m-dv-login')
-    assert.deepEqual(tags(box), ['b', 'button.m-btn.m-btn-big', 'p.m-err', 'p.m-fine', 'p.m-dv-code', 'p.m-fine'])
+    assert.deepEqual(tags(box), ['b', 'button.asn-btn.lv-primary.m-btn-big', 'p.m-err', 'p.m-fine', 'p.m-dv-code', 'p.m-fine'])
     const e = box.querySelector('p.m-err')
     assert.equal(attr(e, 'role'), 'alert')
     assert.equal(e.textContent, LOGIN_TEXT.openFail)
@@ -217,7 +217,7 @@ test('確認鈕、取消鈕各發一次事件（電腦與手機都是），沒�
     const m = await mountAction(props)
     try {
       const [first, second] = m.findAll('button')
-      const yesBtn = props.layout === 'split' ? second : first, noBtn = props.layout === 'split' ? first : second
+      const yesBtn = second, noBtn = first
       await m.trigger(yesBtn, 'click')
       assert.deepEqual(m.emitted(), [['yes']], `${props.layout}：只按確認就只發 yes`)
       await m.trigger(noBtn, 'click')
@@ -252,8 +252,8 @@ test('元件只畫與發事件：不碰 Tauri、不引入平台能力表、不�
   assert.doesNotMatch(code, /__TAURI__|invoke|caps-|fetch\(|localStorage|sessionStorage|console\./)
   assert.deepEqual([...code.matchAll(/^import .* from '(.+)'$/gm)].map(m => m[1]), ['../lib/core/ui-kit.mjs', './layout.mjs'], '只引共用按鈕與版面旗標')
   assert.doesNotMatch(code, /copy|clipboard|複製/i, '元件沒有複製代碼的做法')
-  const used = new Set([...code.matchAll(/(?<![:\w-])class="([^"]+)"/g)].flatMap(m => m[1].split(/\s+/)))   // 只看寫死的 class（:class 綁的 ok、bad、fail 是狀態名，另有測試守）
-  const ORIGINAL = ['dv-confirm', 'dv-devconfirm', 'dv-ibtns', 'dv-prog', 'note', 'm-dv-setup', 'm-dv-confirm', 'm-dv-sbtns', 'm-dv-login', 'm-dv-code', 'm-dv-prog', 'm-fine', 'm-err', 'm-btn', 'm-btn-big']
+  const used = new Set([...code.matchAll(/(?<![:\w-])class="([^"]+)"/g)].flatMap(m => m[1].split(/\s+/)))
+  const ORIGINAL = ['dv-confirm', 'dv-devconfirm', 'dv-ibtns', 'dv-prog', 'note', 'm-dv-setup', 'm-dv-confirm', 'm-dv-sbtns', 'm-dv-login', 'm-dv-code', 'm-dv-prog', 'm-fine', 'm-err', 'm-btn-big']
   assert.deepEqual([...used].sort(), [...ORIGINAL].sort())
 })
 

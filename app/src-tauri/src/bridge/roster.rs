@@ -444,12 +444,12 @@ pub fn local_fingerprint(windows: &[Window]) -> String {
     v.join("\u{2}")
 }
 
-/// 本機兩個開關要回報的值（看畫面, 打字）。別台要看或打字，本機「允許其他設備替這台開新視窗」都要開著；打字另外看「允許遠端在這台打字」。
+/// 本機要回報的值（看畫面, 打字）。別台要看或打字，本機「允許其他設備替這台開新視窗」都要開著，兩者相同。
 /// **「看畫面」這個值不含移動設備的開關**（「允許移動設備查看終端」`mobile_view_off`）：那個開關只對手機這類移動設備的檢視要求生效，
 /// 所以手機能不能看這台，要另外判斷（被看的那台領請求時依本機設定決定），不能只靠這個值。
 /// 只是給後台與網頁的提示，握手時本機會自己再檢查一次，不以這裡為準
 pub fn remote_flags(s: &super::BridgeSettings) -> (bool, bool) {
-    (s.allow_remote_launch, s.allow_remote_launch && s.input_allowed())
+    (s.allow_remote_launch, s.allow_remote_launch)
 }
 
 /// 開關和上次成功回報的不同，要不要馬上補報（沒回報過、或讀不到設定都不算：頭一次回報跟著一般名單送）
@@ -775,7 +775,7 @@ pub fn parse_partner_answer(resp: &Value) -> PartnerAnswer {
 }
 
 mod mod_gate;
-pub use self::mod_gate::{mod_flight_view, mod_takes_submit, mod_takes_typed_mail, FlightView};
+pub use self::mod_gate::{mod_flight_view, mod_takes_submit, FlightView};
 
 #[cfg(test)]
 mod tests;

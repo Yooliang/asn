@@ -107,8 +107,12 @@ fn code_of(v: &Value) -> &str {
     v.get("error").and_then(Value::as_str).unwrap_or("")
 }
 
-pub async fn start(client: &reqwest::Client, url: &str) -> Result<Started, String> {
-    let (status, v) = post(client, url, "device_code_start", json!({})).await?;
+pub async fn start_with_pub(client: &reqwest::Client, url: &str, sign_pub: Option<&str>) -> Result<Started, String> {
+    let body = match sign_pub {
+        Some(p) => json!({ "sign_pub": p }),
+        None => json!({}),
+    };
+    let (status, v) = post(client, url, "device_code_start", body).await?;
     if status != 200 {
         return Err(error_text(code_of(&v)));
     }
@@ -201,6 +205,7 @@ pub fn approve_url(user_code: &str) -> String {
 pub fn instructions(user_code: &str, expires_in: u64) -> Vec<String> {
     vec![
         "要讓這台主機加入你的 ASN，請擇一核准（兩種都需要登入你的 ASN 帳號）：".to_string(),
+        "核准時會嘗試一併登記這台的設備金鑰；登記成功後，你的電腦和手機連它時不用再核對指紋（要後台支援才會成功，成不成功之後可用 asn-bridge remote status 確認）。".to_string(),
         "方法一：用手機或電腦的瀏覽器打開下面的網址，登入後按「核准」。".to_string(),
         format!("  {}", approve_url(user_code)),
         "方法二：在已登入的 ASN 電腦版，打開「設定 → 帳號 → 雲端代理」，按「輸入短碼核准主機」，輸入下面的短碼並為這台主機取名。".to_string(),
@@ -210,9 +215,36 @@ pub fn instructions(user_code: &str, expires_in: u64) -> Vec<String> {
     ]
 }
 
-/// 整個流程：start → 說明 → 輪詢 → 存金鑰。成功回節點代號。`say` 輸出給人看的話（不含金鑰）。
-pub async fn login(client: &reqwest::Client, url: &str, dir: &Path, say: &dyn Fn(&str)) -> Result<String, String> {
-    let st = start(client, url).await?;
+pub const KEY_SAVED_TEXT: &str = "這台的設備金鑰已存好（存在這台的資料夾裡，沒有顯示）。啟動後請用 asn-bridge remote status 確認它是否已登記為你本人的設備。";
+
+pub struct Keys {
+    pub load: crate::device_id::live::KeyLoader,
+    pub protect: fn(&Path) -> Box<dyn crate::auth::Protector>,
+}
+
+impl Keys {
+    pub fn real() -> Keys {
+        Keys { load: std::sync::Arc::new(crate::device_id::live::key), protect: crate::device_id::protector }
+    }
+}
+
+async fn adopt_device_key(url: &str, dir: &Path, id: &str, node_key: &str, pending: &crate::device_id::PendingKey, keys: &Keys, say: &dyn Fn(&str)) {
+    let work = crate::identity::work_dir(dir, id);
+    let prot = (keys.protect)(&work);
+    match crate::device_id::live::adopt(&work, pending, prot.as_ref()) {
+        Ok(crate::device_id::Adopted::Written) => say(KEY_SAVED_TEXT),
+        Ok(crate::device_id::Adopted::Kept) => {
+            say("這台的資料夾裡本來就有設備金鑰，沿用它，沒有覆蓋。接著用它上傳：");
+            let relay = crate::relay::Relay::new(url.trim_end_matches('/').to_string(), node_key.to_string(), id.to_string(), String::new());
+            crate::key_bind::publish_once(&relay, &work, keys.load.clone(), say).await;
+        }
+        Err(e) => say(&format!("設備金鑰沒有存成功：{e}。asn-bridge run 啟動時會自己產生一把，之後請執行 asn-bridge remote bind 登記")),
+    }
+}
+
+pub async fn login(client: &reqwest::Client, url: &str, dir: &Path, say: &dyn Fn(&str), keys: &Keys) -> Result<String, String> {
+    let pending = crate::device_id::generate_pending()?;
+    let st = start_with_pub(client, url, Some(pending.public_b64())).await?;
     for line in instructions(&st.user_code, st.expires_in) {
         say(&line);
     }
@@ -231,14 +263,18 @@ pub async fn login(client: &reqwest::Client, url: &str, dir: &Path, say: &dyn Fn
                     return Err(unsaved_key_text(&e, crate::relay::Relay::retire_unsaved_node(url, &id, &key).await));
                 }
                 say(&format!("已核准：節點代號 {id}，金鑰已存進 {}（沒有顯示）。接著執行 asn-bridge run。", dir.join(format!("{id}.key")).display()));
+                adopt_device_key(url, dir, &id, &key, &pending, keys, say).await;
                 return Ok(id);
             }
-            // 暫時連不上就繼續等，直到到期
             Err(e) if e.contains("連不上") || e.contains("讀不到") => {}
             Err(e) => return Err(e),
         }
     }
 }
+
+#[cfg(test)]
+#[path = "device_login_key_tests.rs"]
+mod key_tests;
 
 #[cfg(test)]
 mod tests {
@@ -273,7 +309,7 @@ mod tests {
     #[tokio::test]
     async fn 開始_回短碼和裝置碼_不帶任何金鑰() {
         let (url, seen) = fake_server(vec![(200, START_OK.into())]);
-        let st = start(&reqwest::Client::new(), &url).await.unwrap();
+        let st = start_with_pub(&reqwest::Client::new(), &url, None).await.unwrap();
         assert_eq!((st.user_code.as_str(), st.interval, st.expires_in), ("ABCD-2345", 0, 900));
         assert!(!format!("{st:?}").contains("DEVICECODE_secret"), "Debug 不印裝置碼");
         let reqs = seen.lock().unwrap().clone();
@@ -285,9 +321,9 @@ mod tests {
     #[tokio::test]
     async fn 開始_頻率限制與格式錯誤() {
         let (u, _) = fake_server(vec![(429, r#"{"error":"rate_limited"}"#.into())]);
-        assert!(start(&reqwest::Client::new(), &u).await.unwrap_err().contains("頻繁"));
+        assert!(start_with_pub(&reqwest::Client::new(), &u, None).await.unwrap_err().contains("頻繁"));
         let (u, _) = fake_server(vec![(200, r#"{"user_code":""}"#.into())]);
-        assert!(start(&reqwest::Client::new(), &u).await.unwrap_err().contains("格式不對"));
+        assert!(start_with_pub(&reqwest::Client::new(), &u, None).await.unwrap_err().contains("格式不對"));
     }
 
     #[tokio::test]
@@ -376,7 +412,7 @@ mod tests {
         ]);
         let d = tempfile::tempdir().unwrap();
         let said = Mutex::new(String::new());
-        let id = login(&reqwest::Client::new(), &url, d.path(), &|m| said.lock().unwrap().push_str(&format!("{m}\n"))).await.unwrap();
+        let id = login(&reqwest::Client::new(), &url, d.path(), &|m| said.lock().unwrap().push_str(&format!("{m}\n")), &crate::key_bind::tests::plain_keys()).await.unwrap();
         assert_eq!(id, "t1-box");
         assert_eq!(std::fs::read_to_string(d.path().join("t1-box.key")).unwrap(), "SECRETKEY_once_only");
         let out = said.lock().unwrap().clone();
@@ -390,7 +426,7 @@ mod tests {
     async fn 整個流程_過期不寫任何檔() {
         let (url, _) = fake_server(vec![(200, START_OK.into()), (410, r#"{"error":"expired"}"#.into())]);
         let d = tempfile::tempdir().unwrap();
-        let e = login(&reqwest::Client::new(), &url, d.path(), &|_| {}).await.unwrap_err();
+        let e = login(&reqwest::Client::new(), &url, d.path(), &|_| {}, &crate::key_bind::tests::plain_keys()).await.unwrap_err();
         assert!(e.contains("過期"), "{e}");
         assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 0);
     }
@@ -402,7 +438,7 @@ mod tests {
         let not_dir = d.path().join("occupied");
         std::fs::write(&not_dir, "x").unwrap();
         let said = Mutex::new(String::new());
-        let e = login(&reqwest::Client::new(), &url, &not_dir, &|m| said.lock().unwrap().push_str(m)).await.unwrap_err();
+        let e = login(&reqwest::Client::new(), &url, &not_dir, &|m| said.lock().unwrap().push_str(m), &crate::key_bind::tests::plain_keys()).await.unwrap_err();
         assert!(e.contains("建不了資料夾") && e.contains("已經從帳號撤掉"), "{e}");
         assert!(!e.contains("SECRETKEY_once_only") && !said.lock().unwrap().contains("SECRETKEY_once_only"));
         let reqs = seen.lock().unwrap().clone();
@@ -418,7 +454,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let not_dir = d.path().join("occupied");
         std::fs::write(&not_dir, "x").unwrap();
-        let e = login(&reqwest::Client::new(), &url, &not_dir, &|_| {}).await.unwrap_err();
+        let e = login(&reqwest::Client::new(), &url, &not_dir, &|_| {}, &crate::key_bind::tests::plain_keys()).await.unwrap_err();
         assert!(e.contains("建不了資料夾") && e.contains("設備清單把它移除"), "{e}");
         assert!(!e.contains("SECRETKEY_once_only") && e.contains("leave 401 unauthorized"), "原始原因要跟著印出來\n{e}");
         assert_eq!(seen.lock().unwrap().len(), 3);
@@ -428,7 +464,7 @@ mod tests {
     async fn 整個流程_存得下來就不撤_2613() {
         let (url, seen) = fake_server(vec![(200, START_OK.into()), (200, APPROVED.into()), (200, r#"{"ok":true}"#.into())]);
         let d = tempfile::tempdir().unwrap();
-        login(&reqwest::Client::new(), &url, d.path(), &|_| {}).await.unwrap();
+        login(&reqwest::Client::new(), &url, d.path(), &|_| {}, &crate::key_bind::tests::plain_keys()).await.unwrap();
         let reqs = seen.lock().unwrap().clone();
         assert_eq!(reqs.len(), 2, "存好了不打 leave");
         assert!(!reqs.iter().any(|r| r.contains("action=leave")));

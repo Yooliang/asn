@@ -1,5 +1,5 @@
 // 「這台的夥伴名單傳不上去」橫幅（#2504）：位置 C（視窗頂端橫幅），和「需要重新登入」「有新版」同一條橫幅帶。
-// 橋（Rust）連續上傳失敗滿 3 分鐘才算失敗，成功一次就恢復；畫面只讀橋的狀態（bridgeApi.status 的 roster_fail），不自己判斷時間。
+// 橋（Rust）連續上傳失敗滿 5 分鐘才算失敗，成功一次就恢復；畫面只讀橋的狀態（bridgeApi.status 的 roster_fail），不自己判斷時間。
 // 名單上傳只有電腦版的橋在做，手機沒有這條路，所以只有電腦的 list.html 掛這個元件。
 // 這個檔在 node 也要能載入（測試）：不取用 Vue；元件只用物件寫法，判斷邏輯與畫面分開。
 import { AsnButton, AsnNote } from '../core/ui-kit.mjs'

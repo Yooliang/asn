@@ -289,13 +289,14 @@ test('換大頭貼只出現一個提示：有自訂 data-tip 就不再加原生 
 
 test('窄視窗：整合模式放不下兩個窗格時一次只顯示一個（#1192）', () => {
   const at = (width, over = {}) => singlePane({ mode: 'merged', width, hasTabs: true, showList: false, ...over })
-  assert.equal(SINGLE_PANE_BELOW, 520)   // 300 + 6 + (20 + 108 + 72) + 14
+  assert.equal(SINGLE_PANE_BELOW, 780)
   assert.equal(at(280), 'chat')
   assert.equal(at(360), 'chat')
   assert.equal(at(500), 'chat')
-  assert.equal(at(519), 'chat')
-  assert.equal(at(520), '')
-  assert.equal(at(600), '')
+  assert.equal(at(600), 'chat')
+  assert.equal(at(779), 'chat')
+  assert.equal(at(780), '')
+  assert.equal(at(900), '')
   assert.equal(at(360, { showList: true }), 'list')
   assert.equal(at(360, { hasTabs: false }), 'list')
   assert.equal(at(360, { mode: 'split' }), '')

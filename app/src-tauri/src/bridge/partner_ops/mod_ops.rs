@@ -1,8 +1,67 @@
-//! PartnerOps：經 Claude 外掛下控制指令（讀狀態、等回應）與斜線指令的處理。
 use super::*;
 
+const LOCAL_MOD_WAIT_MS: u64 = 100_000;
+
+pub(crate) fn local_wait_ms(env_wait_ms: u64) -> u64 {
+    env_wait_ms.min(LOCAL_MOD_WAIT_MS)
+}
+pub(crate) const LOCAL_BUSY_MODEL: &str = "這位夥伴還有別的操作在做（遠端操作、斜線指令或喚醒），模型沒換；等它做完再切換";
+
+pub(super) struct KeptDefaultModel(Vec<(std::path::PathBuf, bool, Option<Value>)>);
+
+fn read_settings_obj(file: &std::path::Path) -> Result<Option<serde_json::Map<String, Value>>, String> {
+    let text = match std::fs::read_to_string(file) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("讀不到設定檔 {}：{e}", file.display())),
+    };
+    let text = text.trim_start_matches('\u{feff}');
+    if text.trim().is_empty() {
+        return Ok(Some(serde_json::Map::new()));
+    }
+    let v: Value = serde_json::from_str(text).map_err(|e| format!("設定檔不是完整 JSON {}：{e}", file.display()))?;
+    match v {
+        Value::Object(obj) => Ok(Some(obj)),
+        _ => Err(format!("設定檔不是物件 {}", file.display())),
+    }
+}
+
+pub(super) fn keep_default_model(files: &crate::claude_dirs::Dirs, log: &BridgeLog) -> KeptDefaultModel {
+    KeptDefaultModel(files.iter().filter_map(|f| match read_settings_obj(f) {
+        Ok(None) => Some((f.clone(), false, None)),
+        Ok(Some(v)) => Some((f.clone(), true, v.get("model").cloned())),
+        Err(e) => { log.line(&format!("model: 整台預設模型這次不還原，{e}")); None }
+    }).collect())
+}
+
+impl KeptDefaultModel {
+    pub(super) fn restore(self, log: &BridgeLog) {
+        for (file, existed, model) in self.0 {
+            let mut obj = match read_settings_obj(&file) {
+                Ok(Some(obj)) => obj,
+                Ok(None) if !existed => continue,
+                Ok(None) => { log.line(&format!("model: 還原整台預設模型時設定檔不見了 {}，不動它", file.display())); continue; }
+                Err(e) => { log.line(&format!("model: 還原整台預設模型時{e}，不動它")); continue; }
+            };
+            if obj.get("model") == model.as_ref() {
+                continue;
+            }
+            match model {
+                Some(m) => { obj.insert("model".into(), m); }
+                None => { obj.remove("model"); }
+            }
+            let body = match serde_json::to_string_pretty(&Value::Object(obj)) {
+                Ok(body) => body,
+                Err(e) => { log.line(&format!("model: 還原整台預設模型時組不出設定內容 {}：{e}", file.display())); continue; }
+            };
+            if let Err(e) = crate::settings::atomic::write(&file, body.as_bytes(), crate::settings::atomic::SETTINGS) {
+                log.line(&format!("model: 整台預設模型寫不回設定檔 {}：{e}", file.display()));
+            }
+        }
+    }
+}
+
 impl PartnerOps {
-    /// 外掛寫的狀態檔（有效才回）：存在、完整 JSON、sessionId 相符、沒過期、不是「已結束」
     pub(super) fn mod_status(&self, sid: &str) -> Option<Value> {
         if !roster::valid_sid(sid) {
             return None;
@@ -126,29 +185,52 @@ impl PartnerOps {
         crate::settings::atomic::write(&self.dirs.control.join(format!("{sid}.json")), body.to_string().as_bytes(), crate::settings::atomic::STATE).is_ok()
     }
 
-    /// 有外掛的視窗（改名、切換模型）：寫控制檔，等外掛在狀態檔回報 control:{id, ok, detail}，視窗忙碌就排隊等（回報 stage:queued）。
-    /// Fallback＝沒外掛或外掛真的沒回應，呼叫端退回重開；其餘都由外掛處理完（成功、明確失敗、等太久還在忙）。
     pub(super) fn via_mod(&self, op: &Op, t: &switch::Target, arg: &str) -> ModRes {
+        self.via_mod_with(&op.id, &op.op, t, arg, self.env.mod_wait_ms(), &mut || self.stage(op, "queued"))
+    }
+
+    pub(super) fn via_mod_with(&self, id: &str, action: &str, t: &switch::Target, arg: &str, wait_ms: u64, on_slow: &mut dyn FnMut()) -> ModRes {
         let Some(live) = self.mod_live(&t.session_id, t.pid) else {
             return ModRes::Fallback;
         };
-        let body = json!({ "id": op.id, "op": op.op, "arg": arg, "at": self.env.now_ms() });
+        let body = json!({ "id": id, "op": action, "arg": arg, "at": self.env.now_ms() });
+        let kept = (action == "model").then(|| keep_default_model(&self.dirs.sessions.sibling("settings.json"), &self.log));
         if !self.write_control(&t.session_id, &body) {
             return ModRes::Fallback;
         }
-        match self.await_control(&t.session_id, t.pid, &op.id, live.probe_baseline(), &mut || self.stage(op, "queued")) {
+        let done = match self.await_control_within(wait_ms, false, &t.session_id, t.pid, id, live.probe_baseline(), on_slow) {
             Awaited::Lost => ModRes::Fallback,
-            Awaited::Timeout => ModRes::Done(failed(format!("等了 {} 視窗還在忙，沒有{}", wait_text(self.env.mod_wait_ms()), if op.op == "rename" { "改名" } else { "切換模型" }))),
+            Awaited::Timeout => ModRes::Done(failed(format!("等了 {} 視窗還在忙，沒有{}", wait_text(wait_ms), if action == "rename" { "改名" } else { "切換模型" }))),
             Awaited::Got(good, detail) => ModRes::Done(if good {
                 ok(if detail.is_empty() { "已由視窗內的外掛完成".to_string() } else { clean(&detail, 200) }, Some(json!({ "pid": t.pid, "via": "mod" })))
             } else {
                 failed(if detail.is_empty() { "視窗內的外掛回報失敗".to_string() } else { clean(&detail, 200) })
             }),
+        };
+        if let Some(kept) = kept {
+            kept.restore(&self.log);
+        }
+        done
+    }
+
+    pub(crate) fn plugin_model(&self, sid: &str, pid: u32) -> Option<Option<String>> {
+        let live = self.mod_live(sid, pid).filter(|l| l.fresh)?;
+        Some(live.status.get("model").and_then(Value::as_str).filter(|m| switch::valid_model(m)).map(String::from))
+    }
+
+    pub(crate) fn local_model_guard(self: &Arc<Self>, partner: &PartnerId) -> Result<super::window_find::TurnGuard, Value> {
+        self.turn_guard(partner.to_string()).ok_or_else(|| json!({ "ok": false, "stage": "check", "reason": LOCAL_BUSY_MODEL, "manual": "", "closed": false }))
+    }
+
+    pub(crate) fn model_via_plugin(&self, t: &switch::Target, model: &str) -> Option<Value> {
+        let id = format!("local-model-{}-{}", t.pid, self.env.now_ms());
+        match self.via_mod_with(&id, "model", t, model, local_wait_ms(self.env.mod_wait_ms()), &mut || {}) {
+            ModRes::Fallback => None,
+            ModRes::Done(r) if r.status == "ok" => Some(json!({ "ok": true, "newPid": t.pid, "sessionId": t.session_id, "model": model, "manual": "", "via": "plugin" })),
+            ModRes::Done(r) => Some(json!({ "ok": false, "stage": "plugin", "reason": r.detail, "manual": "", "closed": false })),
         }
     }
 
-    /// 這一位現在能不能收 /指令：只有「照夥伴目錄找得到唯一一個活著的互動式 Claude 視窗，而且有有效的外掛狀態檔」才回它的 sessionId。
-    /// 收發室視窗與 ASN 自己的視窗一律不行。
     pub(crate) fn command_target(&self, partner: &PartnerId) -> Option<String> {
         let hits = self.partner_windows(std::slice::from_ref(partner));
         let [w] = hits.as_slice() else {
@@ -241,12 +323,12 @@ impl PartnerOps {
         }
     }
 
-    pub(crate) fn submit_owner_mail(&self, partner: &PartnerId, sid: &str, mail_id: &str, text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
+    pub(crate) fn submit_owner_mail(&self, partner: &PartnerId, sid: &str, mail_id: &str, reply_from: Option<&str>, text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
         let keys = [partner.to_string()];
         if !self.claim(&keys) {
             return SubmitOutcome::Skipped("同一個視窗還有別的外掛操作在做，這封信不等它".to_string());
         }
-        let out = self.submit_turn(partner, sid, mail_id, text, mark);
+        let out = self.submit_turn(partner, sid, mail_id, reply_from, text, mark);
         self.release(&keys);
         out
     }
@@ -255,14 +337,17 @@ impl PartnerOps {
         cap_ms.min(if idle { SUBMIT_WAIT_IDLE_MS } else { SUBMIT_WAIT_BUSY_MS })
     }
 
-    pub(super) fn submit_turn(&self, partner: &PartnerId, sid: &str, mail_id: &str, text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
+    pub(super) fn submit_turn(&self, partner: &PartnerId, sid: &str, mail_id: &str, reply_from: Option<&str>, text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
         if self.command_target(partner).as_deref() != Some(sid) {
             return SubmitOutcome::Skipped("視窗已經關了、換了，或外掛沒有回報".to_string());
         }
         if let Err(e) = mark() {
             return SubmitOutcome::Skipped(format!("記不下「已交給外掛」：{e}"));
         }
-        let body = json!({ "id": mail_id, "op": "submit", "text": text, "at": self.env.now_ms() });
+        let mut body = json!({ "id": mail_id, "op": "submit", "text": text, "at": self.env.now_ms() });
+        if let Some(from) = reply_from {
+            body["mail"] = json!({ "from": from, "id": mail_id });
+        }
         if !self.write_control(sid, &body) {
             return SubmitOutcome::Skipped("寫不出控制檔".to_string());
         }

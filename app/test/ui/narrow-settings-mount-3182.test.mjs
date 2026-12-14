@@ -97,7 +97,8 @@ test('窄版設定首頁的列：電腦的全部分類照順序，有圖示名�
   const rows = narrowSettingRows(key => `${key} 摘要`)
   assert.deepEqual(rows.map(r => r.key), ['me', 'devices', 'accounts', 'advanced', 'cloud', 'look', 'notify', 'voice', 'window', 'launch', 'usage', 'update', 'about'])
   assert.ok(rows.every(r => r.title && r.icon && r.lic && r.summary === `${r.key} 摘要`))
-  assert.ok(!narrowSettingRows(() => '', { phone: true }).some(r => r.key === 'voice'))
+  assert.ok(narrowSettingRows(() => '', { phone: true }).some(r => r.key === 'voice'), '#2304 手機有語音類')
+  for (const k of ['window', 'launch', 'usage']) assert.ok(!narrowSettingRows(() => '', { phone: true }).some(r => r.key === k), k)
 })
 
 test('底下那一層回上一層是「返回」，不是再疊一層', () => {

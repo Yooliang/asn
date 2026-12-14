@@ -144,7 +144,27 @@ test('#3521 配對失敗會說原因、改一格再填滿就再試；配對中�
   release()
   await flush()
   assert.equal(f.state.open, false, '成功後自己關掉')
-  assert.deepEqual(readPeek({ kind: 'x', age_s: -5 }), { cloud: false, label: '', ageS: null })
+  assert.deepEqual(readPeek({ kind: 'host', age_s: -5 }), { cloud: false, label: '', ageS: null })
+})
+
+test('#4075 認領畫面認不出類型：和核准畫面同一條異常路徑，白話提示、不當主機、不送、原值進記錄', async () => {
+  const old = console.info
+  const logs = []
+  console.info = (...a) => logs.push(a)
+  try {
+    assert.deepEqual(readPeek({ kind: 'unknown', raw: 'future_kind' }), { unknown: true, cloud: false, label: '', ageS: null })
+    const api = fakeApi({ peek: { kind: 'unknown', raw: 'future_kind' } })
+    const f = createCloudClaim({ api })
+    f.show(BIND)
+    f.input(0, 'ABCD-2345')
+    await flush()
+    assert.equal(f.state.msg, '這組碼無法辨認，請重新取得')
+    assert.notEqual(f.state.msg, CLAIM_TEXT.host)
+    assert.equal(f.state.stage, 'code')
+    assert.equal(f.state.req, null)
+    assert.equal(api.calls.length, 1)
+    assert.deepEqual(logs[0], ['[ASN] 設備碼預覽認不出類型', 'future_kind'])
+  } finally { console.info = old }
 })
 
 test('#3521 配對視窗：電腦開對話框，手機開底部抽屜，兩邊同一個元件；8 格設備碼', async () => {
@@ -428,7 +448,7 @@ test('#3521 審查：手機配對抽屜掛在頁面最上層、不在會位移�
   assert.ok(at > html.indexOf('<asn-relogin-drawer'), '和其他抽屜並列在最上層')
   assert.match(html, /<asn-relogin-drawer :flow="reloginDrawer"><\/asn-relogin-drawer>\s*<asn-cloud-claim :flow="claimFlow" layout="stack"><\/asn-cloud-claim>/, '緊接在重新登入抽屜後面')
   const sw = read('../../ui/pages/m/use-account-switch.mjs')
-  assert.match(read('../../ui/pages/m/m.js'), /claimFlow, openClaim, acctLoginTargets,/, 'setup 的 return 要交出 openClaim，模板才拿得到')
+  assert.match(read('../../ui/pages/m/m.js'), /claimFlow, openClaim, openPartners, acctLoginTargets,/, 'setup 的 return 要交出 openClaim，模板才拿得到')
   assert.match(sw, /go\(\{ tab: nav\.tab, sheet: 'claim' \}\)/)
   assert.match(sw, /s !== 'claim' && claimFlow\.state\.open\) claimFlow\.hide\(\)/)
   assert.match(sw, /!on && nav\.sheet === 'claim'\) history\.back\(\)/)

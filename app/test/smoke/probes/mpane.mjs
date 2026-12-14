@@ -68,7 +68,7 @@ export const mpaneChatProbeSource = ({ single, folded }) => `(async () => {
   for (let i = 0; i < 40 && !(box = q('.chat-area .compose-main textarea')); i++) await sleep(100);
   await sleep(300);
   const list = q('.shell > .list-pane'), chat = q('.shell > .chat-area');
-  const m = { W, list: R(list), chat: R(chat), side: R(q('.chat-area .dp-side')), main: R(q('.chat-area .chatpane-main')), conv: R(q('.chat-area .conv-main')), compose: R(q('.chat-area .compose-main')), ta: R(box), send: R(q('.chat-area .composer .aero-btn')), doc: document.documentElement.scrollWidth };
+  const m = { W, list: R(list), chat: R(chat), side: R(q('.chat-area .dp-side')), main: R(q('.chat-area .chatpane-main')), conv: R(q('.chat-area .conv-main')), compose: R(q('.chat-area .compose-main')), ta: R(box), send: R(q('.chat-area .composer .composer-send, .chat-area .composer .aero-btn')), doc: document.documentElement.scrollWidth };
   if (${JSON.stringify(process.env.ASN_MEASURE || '')}) return { ok: false, why: 'MEASURE ' + JSON.stringify(m) };
   ${NO_LIST_CHAT_GUARD_JS}
   if (!box) return { ok: false, why: '右邊沒有輸入框：' + JSON.stringify(m) };
@@ -77,7 +77,7 @@ export const mpaneChatProbeSource = ({ single, folded }) => `(async () => {
   if (!wantSingle && !both) return { ok: false, why: '寬 ' + W + ' 應該左右並排：' + JSON.stringify(m) };
   if (wantSingle && !tabsAbove()) return { ok: false, why: '寬 ' + W + ' 單窗格顯示對話時，上方要有四個大分頁（在對話上方、不超出視窗）：' + JSON.stringify(m) };
   if (document.documentElement.scrollWidth > W + 1 || document.body.scrollWidth > W + 1) return { ok: false, why: '寬 ' + W + ' 出現橫向捲動：' + JSON.stringify(m) };
-  const send = q('.chat-area .composer .aero-btn');
+  const send = q('.chat-area .composer .composer-send, .chat-area .composer .aero-btn');
   const cr = chat.getBoundingClientRect();
   for (const [name, e] of [['輸入框', box], ['傳送鈕', send]]) {
     if (!shown(e)) return { ok: false, why: name + '看不到：' + JSON.stringify(m) };

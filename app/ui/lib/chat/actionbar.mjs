@@ -9,14 +9,14 @@ import { headCallView } from '../call/head-call.mjs'
 import { isDisplayOnly } from '../partner/display-only.mjs'
 import { AsnDialog, closeUnlessBusy } from '../core/dialog.mjs'
 import { itemIcon, isDangerItem } from './line-icons.mjs'
-import { confirmText, copyManualCommand, createModelSwitcher, MODEL_SWITCHING_TEXT, modelSwitchBlock, submitSwitch } from '../launch/model-switch.mjs'
+import { confirmText, copyManualCommand, createModelSwitcher, MODEL_SWITCHING_TEXT, modelRecord, modelSwitchBlock, submitSwitch } from '../launch/model-switch.mjs'
 import { SUBAGENT_POLL_MS, subagentView } from '../tasks/subagents.mjs'
 import { idleCountOf, taskCountOf, taskView } from '../tasks/tasks.mjs'
 import { CONSOLE_QUERY_TIMEOUT_MS, consoleReq, engineForProfile, withTimeout } from '../partner/partner-launch-ui.mjs'
 import { opLineNote, runFor } from '../mobile/mobile-ops.mjs'
 import { WAKE_ENGINES, initialOpsCtx, menuItems, partnerEngine, sharedWhy } from '../partner/partner-ops.mjs'
 import { archiveResultText, runArchive } from '../partner/archive.mjs'
-import { showResult } from '../core/ui-kit.mjs'
+import { AsnButton, showResult } from '../core/ui-kit.mjs'
 import { briefWhy, buildPartnerMenu } from '../partner/partner-menu.mjs'
 import { AsnAvatar } from '../avatar/avatar-badge.mjs'
 import { PartnerOpDialog, PartnerOpStrip, createOpRunner, loadOpsContext } from '../partner/partner-ops-ui.mjs'
@@ -383,28 +383,28 @@ const WAKE_TIP = '叫醒這個夥伴，接回原本的對話'
 
 export const ActionBar = {
   name: 'ActionBar',
-  components: { AsnDialog, PartnerOpDialog, PartnerOpStrip, OpsMenuButton, MoreMenuButton, OfflineMenuButton, AsnAvatar },
+  components: { AsnButton, AsnDialog, PartnerOpDialog, PartnerOpStrip, OpsMenuButton, MoreMenuButton, OfflineMenuButton, AsnAvatar },
   props: {
-    opSlot: { type: Object, default: null },   // 夥伴操作狀態列要放的位置（終端分頁最下面，#1907）；沒給就留在功能列裡
-    opLine: { type: Boolean, default: false },   // 對話分頁：進度不另外畫一條，改由 op-note 事件交給對話最下面那條狀態列顯示（取代「上次接收訊息」，#2177）
+    opSlot: { type: Object, default: null },
+    opLine: { type: Boolean, default: false },
     friend: { type: Object, default: null },
     selfNode: { type: String, default: '' },
-    api: { type: Object, default: null },        // 要有 partnerConsoleQuery／partnerConsoleSet／modelSwitchQuery／modelSwitchRun（lib/core/tauri.mjs 的 transport）；沒給就不放一對一的 6 格
+    api: { type: Object, default: null },
     active: { type: Boolean, default: true },
-    callable: { type: Boolean, default: false },   // 這個視窗有語音功能（由對話區決定）
-    ops: { type: Array, default: () => [] },       // 一對一「管理」按鈕分隔線後的邀請（opsMenuItems）
-    group: { type: Array, default: () => [] },     // 群組對話「群組」按鈕的項目（groupMenuItems）；有給才放這顆
-    blocked: { type: Object, default: null },     // 簡版（ASN 直接開的終端分頁，#904）：{ 格子 key: 反灰原因 }；有給就不向任何後端查詢，列出的格子一律反灰並顯示原因
-    piModelsFor: { type: Function, default: null },   // 別台電腦的 pi 模型清單（名單視窗的 remotePiModelsFor）；沒給＝別台的 pi 退回輸入框
-    avatar: { type: String, default: '' },   // 現代外觀頂部名牌的大頭貼網址（由對話區給）；沒給就用預設頭像
-    skin: { type: String, default: '' },        // LINE 外觀（0.2.22）：只有 line 才多輸出返回鍵、人數、通話鍵
-    showBack: { type: Boolean, default: false },   // 窄視窗單窗格時才有返回鍵（LINE 外觀）
-    term: { type: Object, default: null },   // 終端（#902）：{ ready：在共用終端服務裡、第 2 格放「終端」, on：終端開著 }；按下發 term 事件，由對話區切換
+    callable: { type: Boolean, default: false },
+    ops: { type: Array, default: () => [] },
+    group: { type: Array, default: () => [] },
+    blocked: { type: Object, default: null },
+    piModelsFor: { type: Function, default: null },
+    avatar: { type: String, default: '' },
+    skin: { type: String, default: '' },
+    showBack: { type: Boolean, default: false },
+    term: { type: Object, default: null },
   },
-  emits: ['call', 'ops', 'term', 'back', 'member', 'launch-new', 'op-note', 'op-record'],   // launch-new：喚醒找不到對話紀錄，請畫面開「開新夥伴」（#1800）；member：點了群組「N 人離線」名單裡的人（#1515）
+  emits: ['call', 'ops', 'term', 'back', 'member', 'launch-new', 'op-note', 'op-record'],
   setup(props, { emit }) {
     const { ref, computed, reactive, watch, onMounted, onBeforeUnmount } = globalThis.Vue
-    const cons = reactive({ state: 'none', visible: true, busy: false, reason: '' })   // state：none／checking／toggle
+    const cons = reactive({ state: 'none', visible: true, busy: false, reason: '' })
     const model = reactive({ open: false, state: 'none', reason: '', current: '', items: [], st: null })
     const subs = reactive({ open: false, q: null })
     const tasks = reactive({ open: false, q: null, loading: false })
@@ -466,8 +466,7 @@ export const ActionBar = {
     const termTip = computed(() => (termOn.value ? TERM_BACK_TIP : props.term?.tip || TERM_TIP))
     const termBtn = computed(() => termButtonView(termOn.value, props.term?.label || ''))
     const switcher = computed(() => (props.api ? createModelSwitcher({ transport: props.api, log: m => console.info('[ASN]', m) }) : null))
-    const dlgText = computed(() => confirmText(name.value, model.current, dlg.target?.label ?? ''))
-    // pi 的模型清單：本機的直接問 pi；別台的用名單視窗收到的回報（和名單右鍵同一份）
+    const dlgText = computed(() => confirmText(name.value, model.current, dlg.target?.label ?? '', { ownWindow: Boolean(model.st?.raw?.ownWindow), viaPlugin: Boolean(model.st?.raw?.viaPlugin) }))
     const piModels = computed(() => {
       const f = props.friend
       if (!f || !props.api) return null
@@ -561,7 +560,8 @@ export const ActionBar = {
     }
     const closeDlg = () => closeUnlessBusy(dlg)
     async function submit() {
-      await submitSwitch(dlg, () => switcher.value.run(model.st, dlg.target.id))
+      const friendId = props.friend?.id, friendName = name.value, st = model.st, targetId = dlg.target.id
+      await submitSwitch(dlg, () => switcher.value.run(st, targetId), r => emit('op-record', { friendId, ...modelRecord(friendName, r) }))
     }
     const copyManual = () => copyManualCommand(dlg)
     function startCall() { if (slot.value.call.ok) emit('call') }
@@ -660,9 +660,9 @@ export const ActionBar = {
       <textarea class="model-manual" readonly rows="3" :value="dlg.manual" aria-label="手動重開指令"></textarea>
     </div>
     <div class="partner-actions">
-      <button class="aero-btn" type="button" v-if="dlg.manual" @click="copyManual">{{ dlg.copied ? '已複製' : '複製指令' }}</button>
-      <button class="aero-btn" type="button" :disabled="dlg.busy" @click="closeDlg">{{ dlg.done || dlg.error ? '關閉' : dlgText.cancel }}</button>
-      <button class="aero-btn primary" type="button" v-if="!dlg.done && !dlg.error" :disabled="dlg.busy" @click="submit">{{ dlgText.ok }}</button>
+      <asn-button v-if="dlg.manual" @click="copyManual">{{ dlg.copied ? '已複製' : '複製指令' }}</asn-button>
+      <asn-button :disabled="dlg.busy" @click="closeDlg">{{ dlg.done || dlg.error ? '關閉' : dlgText.cancel }}</asn-button>
+      <asn-button level="primary" v-if="!dlg.done && !dlg.error" :disabled="dlg.busy" @click="submit">{{ dlgText.ok }}</asn-button>
     </div>
   </asn-dialog>
 </div>

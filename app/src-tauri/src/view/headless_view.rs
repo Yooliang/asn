@@ -40,7 +40,7 @@ impl PortShell for HeadlessShell {
     fn set_watching(&self, on: bool, id: &str, (who, window, _stop, typing, _partner): Watch) {
         let what = if typing { "看畫面並打字" } else { "看畫面" };
         self.log.line(&if on {
-            format!("view {id}: 「{who}」開始在「{window}」{what}；要馬上停止，執行 asn-bridge remote off（只停打字：asn-bridge remote input off）")
+            format!("view {id}: 「{who}」開始在「{window}」{what}；要馬上停止，執行 asn-bridge remote off")
         } else {
             format!("view {id}: 「{who}」在「{window}」的{what}結束了")
         });
@@ -131,9 +131,15 @@ pub async fn serve<H: view_poll::ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, 
         }
         crate::view_wake::wait_next(std::time::Duration::from_secs(crate::view_wake::POLL_INTERVAL_SECS), &wake).await;
     }
-    let (r, d) = (relay.clone(), data_dir.clone());
-    let publish = tokio::spawn(async move { device_id::live::publish_until_ok(&r, &d).await });
-    // 這個工作被收掉（asn-bridge 收尾）時，上傳公鑰那一支一起收
+    let (r, d, h) = (relay.clone(), data_dir.clone(), host.clone());
+    let publish = tokio::spawn(async move {
+        let load: crate::device_id::live::KeyLoader = {
+            let h = h.clone();
+            std::sync::Arc::new(move |dir: &Path| h.load_key(dir))
+        };
+        let say = move |line: &str| h.log_line(&format!("{}{line}", crate::key_bind::LOG_PREFIX));
+        crate::key_bind::publish_until_known(&r, &d, load, &say, crate::key_bind::RETRY).await;
+    });
     struct Abort(tokio::task::AbortHandle);
     impl Drop for Abort {
         fn drop(&mut self) {

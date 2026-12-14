@@ -26,6 +26,14 @@ export const checkTagRefs = (tag, probe, enabled = RELEASE_LINE_ENABLED) => {
   return { ok: false, tried }
 }
 
+export const LINE_FETCH_ARGS = ['fetch', 'origin', `+refs/heads/${LINE_PREFIX}*:refs/remotes/origin/${LINE_PREFIX}*`, '--quiet']
+
+export const baseRefOfTag = (tag, probe, enabled = RELEASE_LINE_ENABLED) => {
+  const line = enabled ? lineRefOfTag(tag) : null
+  if (!line) return 'origin/main'
+  try { return normalize(probe(line)).ok ? line : 'origin/main' } catch { return 'origin/main' }
+}
+
 export const describeTried = tried => tried.map(t => `${t.ref}：${t.detail}`).join('；')
 
 export const tagOnAcceptedRef = (tag, isAncestorOf, enabled = RELEASE_LINE_ENABLED) => checkTagRefs(tag, isAncestorOf, enabled).ok

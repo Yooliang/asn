@@ -177,8 +177,7 @@ test('2 secrets：電腦版 workflow、演練檔與 .github/actions/ 沒有 envi
   assert.ok(others.includes(DESKTOP))
   for (const f of others) {
     const s = textOf(loadWorkflow(read(f), f).wf.doc)
-    // 電腦版與 Linux 版（#2022 ②-1）只准各自的簽章 job 掛 environment: release 一次
-    if (f === DESKTOP || f === '.github/workflows/asn-release-linux.yml') assert.deepEqual([...s.matchAll(/^environment\s*:\s*(\S+)/gm)].map(m => m[1]), ['release'], f)
+    if (f === DESKTOP || f === '.github/workflows/asn-release-linux.yml') assert.deepEqual([...s.matchAll(/^environment\s*:\s*(\S+)/gm)].map(m => m[1]), ['release', 'site-record'], f)
     if (f.includes('rehearsal')) assert.doesNotMatch(s, /^environment\s*:/m, f)
   }
   const actions = fs.readdirSync(new URL('.github/actions/', root), { recursive: true }).map(String).filter(f => /\.ya?ml$/.test(f))

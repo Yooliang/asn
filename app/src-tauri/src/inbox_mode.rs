@@ -259,7 +259,7 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut u6
         active: None,
         legacy_env: (cfg.legacy_env)(),
         remote: Some((false, false)),
-        meta: None,
+        meta: Some(crate::bridge::roster::UploadMeta { platform: crate::relay::platform_name(), launch_closed_reason: Some(crate::bridge::launcher::CLOSED_INBOX_MODE) }),
     });
     match api.call("roster", Some(body)).await {
         Ok(_) => {

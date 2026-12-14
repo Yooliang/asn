@@ -24,7 +24,11 @@ export const TEXT = {
     const g = String(fp ?? '').replace(/\s+/g, '').slice(0, 8).replace(/(.{4})(?=.)/, '$1 ')
     return `忘記${name ? `「${name}」` : '這台設備'}${g ? `（指紋 ${g}）` : ''}？之後這台再連上，要重新確認指紋。`
   },
-  // 「重新認這台」（#1860 C）：只有那台指紋對不上、被擋下時才出現；行為同「忘記」——清掉記住的指紋，下次當第一次
+  forgetSignedConfirm: label => `忘記${nameOf(label)}？之後這台再連上不會自動認回；要再認它，到它的設備詳情按「重新記住」。`,
+  ownFpToggle: '顯示這台的指紋',
+  trustKind: '認得方式',
+  forgottenNote: '你之前按了忘記，這台不會自動認回。',
+  restore: '重新記住',
   reaccept: '重新認這台',
   reacceptTitle: '重新認這台設備？',
   reacceptYes: '重新認',
@@ -38,7 +42,7 @@ export const TEXT = {
   fingerprint: '指紋',
   ownFp: fp => `這台電腦的指紋：${groupFp(fp)}`,
   loginOk: '允許這支手機替這台登入（Codex 等）',
-  loginOkWarn: '勾了之後，這支手機可以要求這台登入別家的 CLI；登入網址和代碼只會加密送到那支手機。只勾你自己的手機。',
+  loginOkWarn: '開了之後，這支手機可以要求這台登入別家的 CLI；登入網址和代碼只會加密送到那支手機。只開給你自己的手機。',
 }
 
 const ERR = [['紀錄壞了', '記住的設備紀錄壞了，請告訴開發團隊。']]
@@ -51,14 +55,9 @@ export function errorText(e) {
   return '操作沒有成功，請稍後再試。'
 }
 
-/**
- * 「忘記」先確認：ask 記下要忘記的那筆（box.value），yes 才送 known-forget、no 只關掉。
- * box 是 { value }（元件裡用 ref）；forget(id) 由設定頁接成 act('known-forget', id)。
- */
 export function createForgetConfirm({ box, forget }) {
   return {
-    ask: rec => { if (rec?.id) box.value = { id: rec.id, text: TEXT.forgetConfirm(rec.label, rec.fingerprint), title: TEXT.forgetTitle, yes: TEXT.forgetYes } },
-    // 被擋下的那台：同樣清掉記住的指紋，只是問法與按鈕字不同
+    ask: rec => { if (rec?.id) box.value = { id: rec.id, text: rec.signed ? TEXT.forgetSignedConfirm(rec.label) : TEXT.forgetConfirm(rec.label, rec.fingerprint), title: TEXT.forgetTitle, yes: TEXT.forgetYes } },
     askReaccept: rec => { if (rec?.id) box.value = { id: rec.id, text: TEXT.reacceptConfirm(rec.label), title: TEXT.reacceptTitle, yes: TEXT.reacceptYes } },
     yes: () => { const r = box.value; box.value = null; if (r) forget(r.id) },
     no: () => { box.value = null },
@@ -71,13 +70,19 @@ export function normalizeView(raw) {
   return {
     peers: arr(raw?.peers).filter(p => typeof p?.node === 'string' && p.node).map(p => ({
       node: p.node,
-      name: clean(p.name, NAME_MAX).trim(),   // 後台的設備名（可能是空的）
-      label: displayDeviceName(clean(p.name, NAME_MAX)) || unnamedLabelOf(p.node),   // 畫面上顯示的：像指紋的名字、舊的「未命名的電腦」都當沒名字，改寫辨認線索（#1829）
+      name: clean(p.name, NAME_MAX).trim(),
+      label: displayDeviceName(clean(p.name, NAME_MAX)) || unnamedLabelOf(p.node),
       fingerprint: clean(p.fingerprint, 32),
       loginOk: p.login_ok === true,
-      ...(p.blocked === true ? { blocked: true } : {}),   // 指紋對不上、已被擋下（Rust 在列表裡帶 blocked 才有；沒帶就是沒被擋）
+      ...(p.blocked === true ? { blocked: true } : {}),
+      ...(p.signed === true ? { signed: true } : {}),
       firstSeenMs: Number.isFinite(p.first_seen_ms) && p.first_seen_ms > 0 ? p.first_seen_ms : 0,
       firstSeen: Number.isFinite(p.first_seen_ms) && p.first_seen_ms > 0 ? new Date(p.first_seen_ms).toLocaleString('zh-TW', { hour12: false }) : '',
     })),
+    ...(forgottenNodes(raw).length ? { forgotten: forgottenNodes(raw) } : {}),
   }
 }
+
+export const forgottenNodes = raw => (Array.isArray(raw?.forgotten) ? raw.forgotten.filter(n => typeof n === 'string' && n) : [])
+
+export const isForgottenDevice = (dev, record, forgotten) => Boolean(dev?.key) && !dev.self && !record && Array.isArray(forgotten) && forgotten.includes(dev.key)

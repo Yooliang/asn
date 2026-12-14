@@ -18,7 +18,7 @@ pub enum Cmd {
     Login(LoginOpts),
     /// 自我檢查：讀得到節點設定就結束碼 0（換上新版之前試跑用，#2863）
     SelfCheck,
-    /// 遠端管理開關：on／off／status，以及遠端打字、手機可看（#2863）
+    /// 遠端管理開關：on／off／status，以及手機可看（#2863）
     Remote(crate::headless_remote::RemoteCmd),
 }
 
@@ -40,7 +40,7 @@ pub struct RunOpts {
     pub respond: bool,
 }
 
-const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respond]\n       asn-bridge login [--url <後端網址>] [--home <資料夾>]\n       asn-bridge remote status | on | off | input on|off | mobile on|off | pair | fingerprint | forget-phone <手機>\n\
+const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respond]\n       asn-bridge login [--url <後端網址>] [--home <資料夾>]\n       asn-bridge remote status | on | off | mobile on|off | pair | bind | fingerprint | forget-phone <手機>\n\
   login          還沒有金鑰時用：印出短碼，請人在已登入的 ASN 輸入核准，金鑰自動存進資料夾的 <代號>.key（權限 600，不會顯示）\n\
   run            讀資料夾（ASN_HOME，預設 ~/.asn，舊的 ~/.irori-relay 也認）裡的節點金鑰，啟動內建的收發信核心（收信、門鈴、名單回報）\n\
   --engine-only  只有引擎：不啟動 claude -p 的自動回信 worker（也可設環境變數 ASN_BRIDGE_ENGINE_ONLY=1）\n\
@@ -49,11 +49,11 @@ const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respon
   --respond      自動回信模式：沒有互動視窗的 Linux 主機，讓內建 claude -p 自己當一個可收信的視窗（名單回報、收信、群組叫醒都由它回答並寄回；需已登入 claude）\n\
                  （視窗名取 ASN_INBOX_NAME，預設節點代號；也可設環境變數 ASN_RESPOND=1；與 --inbox、--engine-only 互斥）\n\
   remote         遠端管理開關（這台沒有設定頁，用它看與改；不用重新啟動就生效）：\n\
-\x20\x20\x20\x20remote status         列出遠端管理、遠端打字、手機可看三項現在是開還是關、怎麼改，以及這台已配對的手機\n\
+\x20\x20\x20\x20remote status         列出遠端管理、手機可看兩項現在是開還是關、怎麼改，這台的設備金鑰是否已登記為你本人，以及這台已配對的手機\n\
 \x20\x20\x20\x20remote on|off         開或關遠端管理（同一個帳號的其他設備能不能看這台的終端畫面、替這台開關視窗）\n\
-\x20\x20\x20\x20remote input on|off   開或關遠端打字（要先開遠端管理才有作用；預設開）\n\
 \x20\x20\x20\x20remote mobile on|off  開或關手機可看（要先開遠端管理才有作用；預設開）\n\
 \x20\x20\x20\x20remote pair           印出這台的指紋與配對碼，讓手機第一次授權這台（請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
+\x20\x20\x20\x20remote bind           把這台的設備金鑰登記為你本人的設備：印出要打開的網頁與一組 8 碼短碼，請在已登入的 ASN 輸入核准，核准後你的電腦和手機連這台不用再核對指紋（請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
 \x20\x20\x20\x20remote fingerprint    只印這台的指紋（唯讀）\n\
 \x20\x20\x20\x20remote forget-phone <手機>  忘記一支已配對的手機（設備名、指紋或節點代號），它之後要授權這台得重新配對\n\
   selfcheck      檢查這個執行檔在這台讀得到節點設定（更新換檔前試跑用）\n\
@@ -170,7 +170,7 @@ fn login(o: LoginOpts) -> i32 {
         }
     };
     crate::rt::block_on(async move {
-        match crate::device_login::login(&client, &url, &dir, &say).await {
+        match crate::device_login::login(&client, &url, &dir, &say, &crate::device_login::Keys::real()).await {
             Ok(id) => {
                 say(&login_hint(&dir, &id));
                 0
@@ -191,13 +191,18 @@ fn login_written(node: &str) -> Vec<String> {
     v
 }
 
-/// 工作資料夾的準備：先套新裝預設（與電腦版同一份 `first_run`，沒有「文件」資料夾白名單那一半），再建資料夾。
-/// 判斷看的是工作資料夾本身與家目錄（排除 login 寫的檔，見 [`login_written`]）；判斷不了就當舊電腦、不動任何設定
+fn work_written(work_dir: &std::path::Path) -> Vec<String> {
+    let mut v = vec![crate::device_id::KEY_FILE.to_string(), crate::key_bind::KEY_STATE_FILE.to_string()];
+    if crate::key_bind::log_is_bind_only(&work_dir.join("bridge.log")) {
+        v.push("bridge.log".to_string());
+    }
+    v
+}
+
 fn prepare_work_dir(home: &crate::home::HomeInfo, node: &str, work_dir: &std::path::Path, now_ms: i64) -> Result<crate::first_run::Outcome, String> {
     let others: Vec<&std::path::Path> = std::iter::once(home.primary.as_path()).chain(home.fallback.as_deref()).collect();
-    let o = crate::first_run::run_at_startup_ignoring(work_dir, &others, &login_written(node), None, now_ms);
+    let o = crate::first_run::run_at_startup_ignoring(work_dir, &work_written(work_dir), &others, &login_written(node), None, now_ms);
     crate::private_fs::create_dir_all(work_dir).map_err(|e| e.to_string())?;
-    // 沒有文件資料夾白名單這回事，所以不用電腦版那句「文件資料夾不存在」
     let line = match &o {
         crate::first_run::Outcome::Fresh { switch: Ok(()), .. } => Some("新裝預設已套用（允許其他設備看這台的畫面與開關視窗）".to_string()),
         other => crate::first_run::log_line(other),
@@ -216,7 +221,7 @@ fn login_hint(dir: &std::path::Path, id: &str) -> String {
     if crate::bridge::remote_management_on(&work_dir) {
         return "遠端管理已開啟，要關閉請執行 asn-bridge remote off".into();
     }
-    if crate::first_run::decide_ignoring(&work_dir, &[dir], &login_written(id)) == crate::first_run::Decision::Fresh {
+    if crate::first_run::decide_ignoring(&work_dir, &work_written(&work_dir), &[dir], &login_written(id)) == crate::first_run::Decision::Fresh {
         return "這是新裝的機器：第一次執行 asn-bridge run 時會自動開啟遠端管理（同一個帳號的其他設備可看這台的終端畫面、替這台開關視窗）；不想開請之後執行 asn-bridge remote off".into();
     }
     "要從手機或電腦遠端管理這台，請執行 asn-bridge remote on".into()
@@ -544,8 +549,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         assert!(!view_gate_for(&respond)(d.path()));
         // 接線：run() 起輪詢只靠這個叫醒鈴；收件匣那條路不碰輪詢
-        let src = include_str!("headless.rs");
-        let prod = &src[..src.find("#[cfg(test)]\nmod tests").unwrap_or(src.len())];
+        let prod = &crate::settings::src_scan::prod_source(include_str!("headless.rs"));
         assert!(prod.contains("cfg.view_wake = view_wake_for(&o);") && prod.contains("view_wake.and_then(|wake| start_view("));
         assert_eq!(prod.matches("start_view(").count(), 2, "定義一次、呼叫一次");
         #[cfg(all(unix, headless_term))]
@@ -562,8 +566,7 @@ mod tests {
 
     #[test]
     fn _2862_輪詢啟動那一行傳的是無視窗專用的判斷_不是電腦版的() {
-        let src = include_str!("headless.rs");
-        let prod = &src[..src.find("#[cfg(test)]\nmod tests").unwrap_or(src.len())];
+        let prod = &crate::settings::src_scan::prod_source(include_str!("headless.rs"));
         let start = prod.split("fn start_view(").nth(1).unwrap().split("\n}\n").next().unwrap();
         assert!(start.contains("serve(") && start.contains("headless_view_gate::verdict"), "{start}");
         assert!(!start.contains("can_be_viewed_here"), "輪詢啟動不能改回電腦版的判斷");

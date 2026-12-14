@@ -51,9 +51,9 @@ export function acctReportEntry(prev, outcome, now = Date.now()) {
 // 詳情頁另外要的兩欄（#2983）：
 //   asnVersion：這台正在跑的 ASN 版本（asn＝名單帶的各節點 ASN 列；沒有回報＝空字串）
 //   buddies：這台上面的夥伴，過濾與順序和手機名單同一套（不套搜尋字；pins＝名單的釘選）；手機類設備不列＝null
-export function acctDeviceTree({ friends = [], nodeNames = null, nodeOrder = [], deviceOrder = [], shown = [], removed = [], selfNode = '', reports = {}, launchers = {}, machines = launchers, roster = null, now = Date.now(), cloudNodes = [], nodeFacts = null, asn = {}, cloudOnline = [], pins } = {}) {
+export function acctDeviceTree({ friends = [], nodeNames = null, nodeOrder = [], deviceOrder = [], shown = [], removed = [], selfNode = '', reports = {}, launchers = {}, machines = launchers, roster = null, now = Date.now(), cloudNodes = [], nodeFacts = null, asn = {}, cloudOnline = [], asnLast = {}, pins } = {}) {
   const rep = Object.fromEntries(Object.entries(reports).map(([k, r]) => [k, acctReportOf(r)]).filter(([, r]) => r))
-  const tree = buildDeviceTree({ friends, nodeNames, nodeOrder, deviceOrder, shown, removed, selfNode, launchers, machines, reports: rep, roster, selfIsPhone: true, now, cloudNodes, nodeFacts, asn, cloudOnline })
+  const tree = buildDeviceTree({ friends, nodeNames, nodeOrder, deviceOrder, shown, removed, selfNode, launchers, machines, reports: rep, roster, selfIsPhone: true, now, cloudNodes, nodeFacts, asn, cloudOnline, asnLast })
   return withDeviceBuddies(tree, { friends, selfNode, pins }).map(d => ({
     ...d,
     // 手機（本機與別支）只顯示，不提供切換，也不顯示「ASN 沒有在線」的提示

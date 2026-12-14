@@ -60,7 +60,7 @@ test('抽屜：三區順序、問號各自開關說明、沒有校準、重新�
 })
 
 test('其他廠牌無用量：只有無用量資料、沒有問號與鈕', () => {
-  const m = mountComponent(UsageSheet, { view: view(F({ engine: 'codex' }, null)) })
+  const m = mountComponent(UsageSheet, { view: view(F({ engine: 'codex', contextPct: null, contextUsed: null, contextLimit: null }, null)) })
   try {
     assert.match(m.find('.usage-sheet').textContent, /無用量資料/)
     assert.equal(m.findAll('.asn-help').length, 0)

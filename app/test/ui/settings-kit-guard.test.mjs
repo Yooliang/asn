@@ -26,16 +26,16 @@ const css = styleCss()
 const aboutPanel = read('../../ui/parts/about-panel.mjs')
 const aboutSplit = aboutPanel.slice(aboutPanel.indexOf('<template v-if="!stack">'), aboutPanel.indexOf('<template v-else>'))
 const aboutStack = aboutPanel.slice(aboutPanel.indexOf('<template v-else>'))
-const notifyPanel = read('../../ui/parts/notify-panel.mjs')   // 「提醒與聲音」（#1763 C4）也搬進共用元件：目前整頁只有勾選、沒有按鈕，按鈕總數不變（下限不動），只掃舊 class 與裸 button
-const lookPanel = read('../../ui/parts/look-panel.mjs')   // 「外觀」（#1763 C3）也搬進共用元件：整頁只有單選與下拉、沒有按鈕，按鈕總數不變，只掃舊 class 與裸 button
-const updatePanel = read('../../ui/parts/update-panel.mjs')   // 「更新」與版本記錄（#1763 C2）也搬進共用元件：電腦版面那一段（<template v-if="!stack"> 與 <section v-if="!stack"）
+const notifyPanel = read('../../ui/parts/notify-panel.mjs')
+const lookPanel = read('../../ui/parts/look-panel.mjs')
+const updatePanel = read('../../ui/parts/update-panel.mjs')
 const updateSplit = updatePanel.slice(updatePanel.indexOf('<template v-if="!stack">'), updatePanel.indexOf('<template v-else>')) + updatePanel.slice(updatePanel.indexOf('<section v-if="!stack"'), updatePanel.indexOf('<div v-else class="m-card'))
-const profilePanel = read('../../ui/parts/profile-panel.mjs')   // 「個人」（#1763 C5）也搬進共用元件：電腦版面那一段（<template v-if="!stack"> 到 <template v-else>），內有大頭貼的 2 顆按鈕；登入與登出在 login-panel.mjs（沒搬）
+const profilePanel = read('../../ui/parts/profile-panel.mjs')
 const profileSplit = profilePanel.slice(profilePanel.indexOf('<template v-if="!stack">'), profilePanel.indexOf('<template v-else>'))
-const deviceListPart = read('../../ui/parts/device-list.mjs')   // 「設備列表」（#1763 C7a）：電腦版面那一段（<template v-if="!stack"> 到 <template v-else>），含列元件的電腦那一份
+const deviceListPart = read('../../ui/parts/device-list.mjs')
 const deviceListSplit = deviceListPart.slice(deviceListPart.indexOf('<li v-if="!stack"'), deviceListPart.indexOf('<li v-else')) + deviceListPart.slice(deviceListPart.lastIndexOf('<template v-if="!stack">'), deviceListPart.lastIndexOf('<template v-else>'))
-const detailPart = read('../../ui/parts/device-detail.mjs')   // 「設備詳情」（#1763 C7b-1）：電腦版面那一段（<section class="dv-dev" v-if="!stack" 到 <section class="m-dv-node"），按鈕一顆沒少，只是從 settings-panel 搬進元件
-const deviceDetailSplit = detailPart.slice(detailPart.indexOf('<section class="dv-dev" v-if="!stack"'), detailPart.indexOf('<section class="m-dv-node"')) + '\n' + read('../../ui/parts/device-desk.mjs')// 「換新電腦」卡片（#1763 C7b-1，AsnDeviceReplace 和詳情元件同一個檔）：電腦版面那一段（<template v-if="!stack"> 到它後面的 <template v-else>），2 顆
+const detailPart = read('../../ui/parts/device-detail.mjs')
+const deviceDetailSplit = detailPart.slice(detailPart.indexOf('<section class="dv-dev" v-if="!stack"'), detailPart.indexOf('<section class="m-dv-node"')) + '\n' + read('../../ui/parts/device-desk.mjs')
 const replaceStart = detailPart.indexOf('<template v-if="!stack">')
 const deviceReplaceSplit = detailPart.slice(replaceStart, detailPart.indexOf('<template v-else>', replaceStart))
 assert.ok(replaceStart > detailPart.indexOf('<section class="m-dv-node"') && deviceReplaceSplit.includes('dv-replace'), '前提：切得到「換新電腦」電腦版面那一段')
@@ -70,14 +70,12 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   const mu = mountComponent(AsnUpdatePanel, { items: updateItems(capsDesktop), layout: 'split', status: { tone: 'ok', head: 'x', lines: [] } })
   const ml = mountComponent(AsnReleaseLog, { log: [], note: 'x', retry: true, layout: 'split' })
   let updBtns
-  try { updBtns = mu.findAll('button.asn-btn').length + ml.findAll('button.asn-btn').length; assert.equal(mu.findAll('button').length + ml.findAll('button').length, updBtns, '「更新」畫出的按鈕全是共用按鈕') } finally { mu.unmount(); ml.unmount() }
+  try { updBtns = mu.findAll('button.asn-btn').length + ml.findAll('button.asn-btn').length; const toggles = mu.findAll('button.asn-toggle[role=switch]').length + ml.findAll('button.asn-toggle[role=switch]').length; assert.equal(toggles, 1, '「更新」正好一顆開關（自動檢查更新）'); assert.equal(mu.findAll('button').length + ml.findAll('button').length, updBtns + toggles, '「更新」畫出的按鈕全是共用按鈕或開關') } finally { mu.unmount(); ml.unmount() }
   assert.equal(updBtns, 2)
-  // 「個人」搬進 AsnProfilePanel（#1763 C5）：原本 settings-panel 裡大頭貼的 2 顆（選擇圖片、移除）同樣改算真的畫出幾顆；加上頭像風格的「更換」（#2826）共 3 顆；門檻 57 不放寬
   const mpf = mountComponent(AsnProfilePanel, { layout: 'split' })
   let profBtns
-  try { profBtns = mpf.findAll('button.asn-btn').length; assert.equal(mpf.findAll('button').length, profBtns, '「個人」畫出的按鈕全是共用按鈕') } finally { mpf.unmount() }
+  try { profBtns = mpf.findAll('button.asn-btn').length; const toggles = mpf.findAll('button.asn-toggle[role=switch]').length; assert.equal(toggles, 1, '「個人」正好一顆開關（顯示正在聽的歌）'); assert.equal(mpf.findAll('button').length, profBtns + toggles, '「個人」畫出的按鈕全是共用按鈕或開關') } finally { mpf.unmount() }
   assert.equal(profBtns, 3)
-  // 「設備列表」搬進 AsnDeviceList／AsnDeviceRow（#1763 C7a）：原本 settings-panel 裡的 4 顆（把手、詳情、恢復、忘記）同樣改算真的畫出幾顆；門檻 57 不放寬
   const mdl = mountComponent(AsnDeviceList, { layout: 'split', devs: [DEV_ROW], removed: DEV_REMOVED })
   let devBtns
   try { devBtns = mdl.findAll('button.asn-btn').length; assert.equal(mdl.findAll('button').length, devBtns, '「設備列表」畫出的按鈕全是共用按鈕') } finally { mdl.unmount() }
@@ -91,7 +89,7 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   assert.equal(peerBtns, 3, '被擋下與忘記確認框電腦版面共 3 顆共用按鈕（搬家前後同數）')
   // 「帳號卡」搬進 AsnAccountCard（#2698）：原本在 settings-panel 設備列的 2 顆（切換、重新登入）只是換地方算；#2723 加手機的「取消切換」1 顆，門檻 57 不放寬
   const cardBtns = (accountCard.match(/<asn-button[\s>]/g) ?? []).length
-  assert.equal(cardBtns, 4, '帳號卡共 4 顆共用按鈕（切換、重新登入、取消切換，加上 #3521 雲端欄的配對）')
+  assert.equal(cardBtns, 5, '帳號卡共 5 顆共用按鈕（切換、重新登入、取消切換，加上 #3521 雲端欄的配對、#3534 配對後的加入夥伴）')
   // 「帳號動作」搬進 AsnAccountAction（#1763 C8b）：原本在 settings-panel 設備列下面的 3 顆（重新登入確認的先不要與確認、進度的關閉）只是換地方算，門檻 57 不放寬
   const actionBtns = (accountActionSplit.match(/<asn-button[\s>]/g) ?? []).length
   assert.equal(actionBtns, 3, '帳號動作電腦版面共 3 顆共用按鈕（先不要、確認、關閉；搬家前後同數）')

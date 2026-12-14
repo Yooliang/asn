@@ -80,8 +80,6 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
         }
         // 移動設備另外看「允許移動設備查看終端」（每一輪都重讀，不用快取）
         let allow_mobile = !settings.mobile_view_off;
-        // 「允許遠端在這台打字」（每一輪都重讀）：關著時，要打字的請求驗章通過後馬上拒絕，不等、不跳框（#1745）
-        let allow_input = settings.input_allowed();
         let Ok(known) = host.load_known(&data_dir) else { continue };
         let Ok(v) = relay.api("term_view_pending", Some(serde_json::json!({}))).await else { continue };
         let Ok(key) = ({
@@ -105,14 +103,15 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
                 host.log_line(&format!("{} info [ASN] {}", quota_core::iso_secs(auth::now_ms() as i64), view_log::line(view_log::Side::Target, &id, row_scope, &own_pub, &peer_pub, tofu, result, reason)));
             };
             let mut rej: &str = "rejected_other";
-            // 同一筆只能接受一次：驗章前先查，驗過、回覆接受前先記下；記不下來就拒絕（見 view_seen）
-            // D 的設備公鑰先和本機記住的比（TOFU）：換了就拒絕並通知本人；第一次看到的驗章通過才記住，並通知本人（只有 T 寄）
+            let from_node = row.get("from_node").and_then(Value::as_str).unwrap_or("");
+            let trial = if row.get("from_signed").and_then(Value::as_bool) == Some(true) { known.with_signed(from_node, &peer_pub, auth::now_ms()) } else { None };
+            let trusted = trial.as_ref().unwrap_or(&known);
             let verified = match view_seen::check_unseen(&data_dir, &id, now_s) {
                 Err(e) => {
                     rej = "replay_or_seen";
                     Err(e)
                 }
-                Ok(()) => match view_stream::accept_request_with(&row, &me_node, &known, &key, now_s, allow_mobile, allow_input) {
+                Ok(()) => match view_stream::accept_request(&row, &me_node, trusted, &key, now_s, allow_mobile) {
                     Err(view_stream::Refused::KeyChanged { node, sign_pub }) => {
                         rej = "key_changed";
                         if let Err(e) = device_id::live::mark_blocked(&data_dir, &node, &sign_pub) {
@@ -131,10 +130,6 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
                         rej = "mobile_off";
                         Err(view_stream::MOBILE_OFF.to_string())
                     }
-                    Err(view_stream::Refused::InputOff) => {
-                        rej = "input_off";
-                        Err(view_stream::INPUT_OFF.to_string())
-                    }
                     Ok(a) => match view_seen::record(&data_dir, &id, a.session.expires_s, now_s) {
                         Ok(()) => Ok(a),
                         Err(e) => {
@@ -148,31 +143,43 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
                 Err(e) => {
                     hs(row_tofu, "rejected", rej);
                     // 這台不允許移動設備查看：回報固定原因，手機那邊看到一句清楚的話；沒開始看，不跳紅條、不寄通知信
-                    let reason = if e == view_stream::MOBILE_OFF { view_stream::MOBILE_OFF } else if e == view_stream::INPUT_OFF { view_stream::INPUT_OFF } else { "rejected" };
-                    let r = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": reason }))).await;
-                    // 舊後台還不認得 input_off：改用 rejected 結束，不能讓這次掛著
-                    if reason == view_stream::INPUT_OFF && view_stream::stop_refused(&r) {
-                        let _ = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": "rejected" }))).await;
-                    }
+                    let reason = if e == view_stream::MOBILE_OFF { view_stream::MOBILE_OFF } else { "rejected" };
+                    let _ = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": reason }))).await;
                 }
                 Ok(a) => {
-                    if a.tofu == device_id::Tofu::New {
-                        if device_id::live::see(&data_dir, &a.session.d_node, &a.from_name, &a.from_pub, auth::now_ms()).is_err() {
-                            hs(Some(a.tofu), "rejected", "see_failed");
-                            let _ = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": "rejected" }))).await;
-                            continue;
+                    let tofu_a = row_tofu.unwrap_or(a.tofu);
+                    let kept = if trial.is_some() {
+                        match device_id::live::trust_signed(&data_dir, &a.session.d_node, &a.from_name, &a.from_pub, auth::now_ms()) {
+                            Ok(out) => {
+                                if out == device_id::Accept::Added {
+                                    device_id::live::alert(&relay, &a.session.d_node, "first", &a.from_pub).await;
+                                }
+                                true
+                            }
+                            Err(e) => {
+                                elog!("[ASN] 記不下帶本人證明的設備：{e}");
+                                false
+                            }
                         }
-                        device_id::live::alert(&relay, &a.session.d_node, "first", &a.from_pub).await;
-                    } else if a.tofu == device_id::Tofu::Same && !a.from_name.trim().is_empty() {
-                        // #1388：記下後台現在的設備名（本人在任一台改名後，這台的設定頁跟著換）；只換名字，失敗不影響這次
-                        let _ = device_id::live::see(&data_dir, &a.session.d_node, &a.from_name, &a.from_pub, auth::now_ms());
+                    } else if a.tofu == device_id::Tofu::New {
+                        let seen = device_id::live::see(&data_dir, &a.session.d_node, &a.from_name, &a.from_pub, auth::now_ms()).is_ok();
+                        if seen {
+                            device_id::live::alert(&relay, &a.session.d_node, "first", &a.from_pub).await;
+                        }
+                        seen
+                    } else {
+                        if a.tofu == device_id::Tofu::Same && !a.from_name.trim().is_empty() {
+                            let _ = device_id::live::see(&data_dir, &a.session.d_node, &a.from_name, &a.from_pub, auth::now_ms());
+                        }
+                        true
+                    };
+                    if !kept {
+                        hs(Some(tofu_a), "rejected", "see_failed");
+                        let _ = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": "rejected" }))).await;
+                        continue;
                     }
-                    // 框上和紅條上的「誰」：後台的設備名（#1388，每台只有一個名字）＋指紋前 8 碼；名字不可信，像指紋的當未命名；第一次連線標示
-                    let who = host.who_label(&known, &a.session.d_node, &a.from_name, &a.from_pub, a.tofu);
-                    // 打字（#1745）：同一個帳號底下的設備，本機「允許遠端在這台打字」開著（預設）就直接可以打，不問、不等；
-                    // 關著的在 accept_request_with 驗章之後就拒絕了。握手的驗章、公鑰比對（TOFU）、金鑰變了的處理都照舊。紅條照樣顯示誰在打字、有「結束」
+                    let who = host.who_label(trusted, &a.session.d_node, &a.from_name, &a.from_pub, tofu_a);
                     let mobile = a.mobile;
-                    let tofu_a = a.tofu;
                     let view_stream::Accepted { session, t_eph, t_sig, key: session_key, .. } = a;
                     let (h, w) = (host.clone(), session.window.clone());
                     if !tokio::task::spawn_blocking(move || h.can_show(&w)).await.unwrap_or(false) {
@@ -555,6 +562,47 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    async fn 帶本人證明的請求_換公鑰照收_只有第一次見到發_first() {
+        let (_d1, a) = d_key();
+        let (_d2, b) = d_key();
+        let signed = |k: &device_id::DeviceKey, id: &str| {
+            let mut r = request_with(k, Scope::View, id);
+            r["from_signed"] = json!(true);
+            r
+        };
+        let ids = ["11111111-2222-3333-4444-000000000001", "11111111-2222-3333-4444-000000000002", "11111111-2222-3333-4444-000000000003"];
+        let rig = start(vec![vec![signed(&a, ids[0])], vec![signed(&b, ids[1])], vec![request_with(&a, Scope::View, ids[2])]], true);
+        let kinds = |rig: &Rig| rig.backend.bodies("device_key_alert").iter().map(|b| b["kind"].as_str().unwrap_or("").to_string()).collect::<Vec<_>>();
+        rig.wake.notify_one();
+        until("第一筆處理完", || rig.backend.count("term_view_stop") == 1).await;
+        assert_eq!(kinds(&rig), vec!["first"]);
+        rig.wake.notify_one();
+        until("第二筆處理完", || rig.backend.count("term_view_stop") == 2).await;
+        assert_eq!((rig.backend.count("term_view_accept"), kinds(&rig)), (2, vec!["first".to_string()]));
+        rig.wake.notify_one();
+        until("第三筆處理完", || rig.backend.count("term_view_stop") == 3).await;
+        assert_eq!((rig.backend.count("term_view_accept"), kinds(&rig)), (2, vec!["first".to_string(), "changed".to_string()]));
+        let known = device_id::live::known(rig.dir.path()).unwrap();
+        assert!(known.peer("d").is_some_and(|p| p.signed && p.sign_pub == b.public_b64()));
+        rig.task.abort();
+    }
+
+    #[tokio::test]
+    async fn _4072_帶本人證明但簽章驗不過_公鑰不寫進紀錄() {
+        let (_d1, a) = d_key();
+        let (_d2, b) = d_key();
+        let mut row = request(&a, Scope::View);
+        row["from_signed"] = json!(true);
+        row["from_pub"] = json!(b.public_b64());
+        let rig = start(vec![vec![row]], true);
+        rig.wake.notify_one();
+        until("回報拒絕", || rig.backend.count("term_view_stop") == 1).await;
+        assert!(device_id::live::known(rig.dir.path()).unwrap().peer("d").is_none());
+        assert_eq!(rig.backend.count("device_key_alert") + rig.backend.count("term_view_accept"), 0);
+        rig.task.abort();
+    }
+
+    #[tokio::test]
     async fn 手機請求_mobile_旗標一路傳到_port() {
         let (_dd, a) = d_key();
         let mut phone = request_with(&a, Scope::View, "11111111-2222-3333-4444-000000000001");
@@ -573,6 +621,6 @@ pub(crate) mod tests {
         let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
         let f = lib.split("fn start_view_poller(").nth(1).expect("有 start_view_poller").split("\n}\n").next().unwrap();
         assert!(f.contains("view_poll::run_view_poller(") && f.contains("device_id::can_be_viewed_here"), "桌面輪詢要走共用主體，並傳入能不能被看的判斷");
-        assert!(!f.contains("view_wake::wait_next") && !f.contains("accept_request_with"), "桌面端不能再自己寫一份輪詢");
+        assert!(!f.contains("view_wake::wait_next") && !f.contains("accept_request_with") && !f.contains("input_allowed"), "桌面端不能再自己寫一份輪詢");
     }
 }

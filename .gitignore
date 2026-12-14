@@ -19,3 +19,7 @@ site/public/update/*.sig
 # 下載區：官網下載檔不進 git（舊的打包腳本已刪除，本機若留著舊檔也不提交）
 site/public/download/*.zip
 site/public/download/downloads.json
+
+# Python 快取不進 git
+__pycache__/
+*.pyc

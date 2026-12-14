@@ -22,14 +22,13 @@ export default {
     { op: 'match', pat: /<asn-button fixed class="dv-devbtn dv-relogin-btn" :state="b\.state" v-else-if="b\.state === 'relogin'"/, why: '#2105 黃色只給「重新登入」：重新登入鈕是 relogin 狀態，其他按鈕不用', from: 'settings-kit-guard.test.mjs:228', lf: true },
     { op: 'match', pat: /SUB_LAPSED_TEXT/, why: '#2111 #1646 電腦與手機一致：同一份判斷（rosterView 的 subLapsed）、同一份文字、同一組樣式；畫面層不自己判斷', from: 'sub-expired-2111.test.mjs:82', lf: true },
   ],
-  // 帳號動作共用元件（#1763 C8b）：手機「安裝並登入」「登入 Codex」的確認、進度、登入顯示原本寫在 m.html，搬進這個元件後，原測試守的標記改在這裡守（被搜的字改成元件裡的寫法，意思不變）
   'app/ui/parts/account-action.mjs': [
-    { op: 'match', pat: /v-else-if="stage === 'show'"[\s\S]{0,800}<button type="button" class="m-btn m-btn-big" @click="\$emit\('open'\)">/, why: '登入網址：畫面的連結只綁 fetchView 驗過的網址；Rust 交出去之前也再驗一次', from: 'mobile-device-login.test.mjs:76', lf: true },
+    { op: 'match', pat: /v-else-if="stage === 'show'"[\s\S]{0,800}<asn-button level="primary" class="m-btn-big" @click="\$emit\('open'\)">/, why: '登入網址：畫面的連結只綁 fetchView 驗過的網址；Rust 交出去之前也再驗一次', from: 'mobile-device-login.test.mjs:76', lf: true },
     { op: 'match', pat: /:role="fail \? 'alert' : 'status'" :aria-live="fail \? 'assertive' : 'polite'"/, why: '失敗要醒目：結果用 role="alert"，失敗時把設備卡捲到看得見；安裝不帶 mode；進行中的說明在畫面上', from: 'mobile-setup.test.mjs:154', lf: true },
     { op: 'match', pat: /fail: computed\(\(\) => props\.alertOnFail && done\.value && !props\.ok\)/, why: '失敗要醒目：失敗＝結束了而且沒成功（要用 alert 提示的才算），和搬家前 setupSt.stage === \'done\' && !setupSt.ok 同一個條件', from: 'mobile-setup.test.mjs:154', lf: true },
     { op: 'match', pat: /<p class="m-fine" v-if="lead">\{\{ lead \}\}<\/p>/, why: '失敗要醒目：結果用 role="alert"，失敗時把設備卡捲到看得見；安裝不帶 mode；進行中的說明在畫面上', from: 'mobile-setup.test.mjs:155', lf: true },
     { op: 'match', pat: /<p class="m-err" v-if="error" role="alert">\{\{ error \}\}<\/p>/, why: '③ 開失敗：框裡顯示白話、原文進 console.info、按鈕仍在', from: 'open-login-link.test.mjs:44', lf: true },
-    { op: 'match', pat: /<button type="button" class="m-btn" @click="\$emit\('yes'\)">\{\{ yes \}\}<\/button>/, why: '接線守門：先確認才送出、送出只在「確認安裝」、離開頁面就停止輪詢、手機註冊了兩個指令、文字是人話', from: 'mobile-setup.test.mjs:177', lf: true },
+    { op: 'match', pat: /<asn-button level=\"primary\" @click=\"\$emit\('yes'\)\">\{\{ yes \}\}<\/asn-button>/, why: '接線守門：先確認才送出、送出只在「確認安裝」、離開頁面就停止輪詢、手機註冊了兩個指令、文字是人話', from: 'mobile-setup.test.mjs:177', lf: true },
     { op: 'notMatch', pat: /__TAURI__|invoke\(|caps-|localStorage|fetch\(|clipboard|copy/i, why: '元件只畫與發事件：不碰 Tauri、不存、不呼叫後端，登入代碼不給複製', from: 'mobile-device-login.test.mjs:118', msg: '帳號動作元件不准碰 Tauri、儲存、後端、剪貼簿', lf: true },
   ],
   'app/ui/parts/account-dialogs.mjs': [
@@ -59,13 +58,13 @@ export default {
     { op: 'match', pat: /v-for="t in head\.tags"/, why: '#1707 同一份資料，手機和電腦的種類標籤都是「雲端」（同一個判斷函式，手機詳情頁頭也讀它）', from: 'device-cloud-1707.test.mjs:50', msg: '頁頭元件畫的是 acctHeadView 的標籤，手機與電腦窄版共用（#3494）' },
   ],
   'app/ui/parts/device-desk.mjs': [
-    { op: 'match', pat: /<template v-if="dev\.phone \|\| known\.loginOk">\s*<label class="chk"><input type="checkbox" :checked="known\.loginOk"/, why: '「允許替這台登入」：是手機、或已經勾過（不論是不是手機）都要顯示，勾過的一定取消得掉', from: 'device-known.test.mjs:33' },
-    { op: 'match', pat: /act\('known-login-ok', \{ node: known\.id, on: \$event\.target\.checked \}\); \$event\.target\.checked = known\.loginOk"/, why: '詳情的勾選框：送出後把勾選狀態還原成目前的值（按「先不要」不殘留打勾，#1367）', from: 'device-known.test.mjs:74' },
-    { op: 'notMatch', pat: /known-input-no-ask|inputNoAsk/, why: '詳情的勾選框：送出後把勾選狀態還原成目前的值（按「先不要」不殘留打勾，#1367）', from: 'device-known.test.mjs:75', msg: '打字不再問本人（#1745），那顆勾選框已經拿掉' },
-    { op: 'notMatch', pat: /act\('known-login-ok', \{[^}]*\}\)"/, why: '詳情的勾選框：送出後把勾選狀態還原成目前的值（按「先不要」不殘留打勾，#1367）', from: 'device-known.test.mjs:76', msg: '每一顆允許登入的勾選框都要還原' },
-    { op: 'match', pat: /act\('known-login-ok', \{ node: known\.id, on: \$event\.target\.checked \}\)/, why: '設定頁：勾選框在手機的詳情頁，送 known-login-ok（手機才能勾；已經勾過的不論哪一台都看得到、取消得掉）', from: 'device-login-ok.test.mjs:31' },
-    { op: 'match', pat: /<template v-if="dev\.phone \|\| known\.loginOk">\s*<label class="chk"><input type="checkbox" :checked="known\.loginOk"/, why: '設定頁：勾選框在手機的詳情頁，送 known-login-ok（手機才能勾；已經勾過的不論哪一台都看得到、取消得掉）', from: 'device-login-ok.test.mjs:32' },
-    { op: 'match', pat: /act\('known-login-ok', \{ node: known\.id, on: \$event\.target\.checked \}\); \$event\.target\.checked = known\.loginOk"/, why: '設定頁：按了勾選框先放回目前存的狀態，確認框按「先不要」後不會留著打勾（要按允許、重讀後才打勾）', from: 'device-login-ok.test.mjs:37' },
+    { op: 'match', pat: /<template v-if="dev\.phone \|\| known\.loginOk">\s*<asn-toggle :model-value="known\.loginOk"/, why: '「允許替這台登入」：是手機、或已經開過（不論是不是手機）都要顯示，開過的一定取消得掉', from: 'device-known.test.mjs:33' },
+    { op: 'match', pat: /@change="v => act\('known-login-ok', \{ node: known\.id, on: v \}\)"/, why: '詳情的開關：受控元件停在目前的值（按「先不要」不殘留開啟，#1367）', from: 'device-known.test.mjs:74' },
+    { op: 'notMatch', pat: /known-input-no-ask|inputNoAsk/, why: '詳情的開關：受控元件停在目前的值（按「先不要」不殘留開啟，#1367）', from: 'device-known.test.mjs:75', msg: '打字不再問本人（#1745），那顆勾選框已經拿掉' },
+    { op: 'notMatch', pat: /type="checkbox"[^>]*known\.loginOk/, why: '詳情的開關：受控元件停在目前的值（按「先不要」不殘留開啟，#1367）', from: 'device-known.test.mjs:76', msg: '允許登入改用開關元件，不留勾選框' },
+    { op: 'match', pat: /act\('known-login-ok', \{ node: known\.id, on: v \}\)/, why: '設定頁：開關在手機的詳情頁，送 known-login-ok（手機才能開；已經開過的不論哪一台都看得到、取消得掉）', from: 'device-login-ok.test.mjs:31' },
+    { op: 'match', pat: /<template v-if="dev\.phone \|\| known\.loginOk">\s*<asn-toggle :model-value="known\.loginOk"/, why: '設定頁：開關在手機的詳情頁，送 known-login-ok（手機才能開；已經開過的不論哪一台都看得到、取消得掉）', from: 'device-login-ok.test.mjs:32' },
+    { op: 'match', pat: /:model-value="known\.loginOk" :disabled="knownSt\.busy" :label="KNOWN\.loginOk"/, why: '設定頁：開關受控停在目前存的狀態，確認框按「先不要」後不會留著開啟（要按允許、重讀後才開啟）', from: 'device-login-ok.test.mjs:37' },
   ],
   'app/ui/parts/device-list.mjs': [
     { op: 'notMatch', pat: /asn-device-(list|row)["' ]*class|class="asn-device/, why: '元件只畫與發事件：沒有 invoke、儲存、剪貼簿、v-html、行內樣式 px；沒有寫死的 CSS；不新增 class', from: 'device-list.test.mjs:255', msg: '根元素不加新 class（沒有 CSS 要配）', lf: true },
@@ -80,7 +79,7 @@ export default {
     { op: 'match', pat: /\$emit\('yes'\)">\{\{ box\.yes \}\}/, why: '畫面接線：「忘記」與「重新認這台」都先問；確認框預設焦點在取消', from: 'forget-confirm.test.mjs:50', msg: '確認鈕的字跟著問的是哪一種', lf: true },
   ],
   'app/ui/parts/notify-panel.mjs': [
-    { op: 'match', pat: /<template v-if="pushItem && push\.show">\s*<label class="m-check asn-notify-push"><input type="checkbox" :checked="push\.checked" @change="\$emit\('push', \$event\.target\.checked\)"> \{\{ pushItem\.label \}\}<\/label>/, why: '設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', from: 'android-push.test.mjs:162', lf: true },
+    { op: 'match', pat: /<template v-if="pushItem && push\.show">\s*<asn-toggle class="asn-notify-push" :model-value="!!push\.checked" :label="pushItem\.label" @change="v => \$emit\('push', v\)"><\/asn-toggle>/, why: '設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', from: 'android-push.test.mjs:162', lf: true },
     { op: 'match', pat: /v-if="push\.denied"/, why: '設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', from: 'android-push.test.mjs:163', lf: true },
     { op: 'match', pat: /label: PUSH_TEXT\.label/, why: '設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', from: 'android-push.test.mjs:164', msg: '開關的字以 PUSH_TEXT.label 為準', lf: true },
   ],
@@ -92,7 +91,7 @@ export default {
   ],
   'app/ui/parts/update-panel.mjs': [
     { op: 'match', pat: /PLAY_BUTTON_LABEL/, why: '畫面接線：更新頁、設定列、分頁紅點', from: 'play-update.test.mjs:64' },
-    { op: 'match', pat: /:checked="autoCheck" @change="\$emit\('toggle', \$event\.target\.checked\)" aria-label="自動檢查更新"/, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:120' },
+    { op: 'match', pat: /<asn-toggle v-if="has\('toggle'\)" :model-value="autoCheck" label="自動檢查更新" @change="v => \$emit\('toggle', v\)">/, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:120' },
     { op: 'match', pat: /@click="\$emit\('check'\)"[^>]*>立即檢查</, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:121' },
   ],
   'app/ui/parts/phone-frame.mjs': [

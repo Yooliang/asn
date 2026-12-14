@@ -23,12 +23,14 @@ const listFiles = dir => {
 }
 const T = textOf
 
-// ---- 規格 3.2 的白名單表 ----
-const ALL_JOBS = ['guard', 'desktop', 'attest', 'desktop-sign', 'desktop-publish', 'site-publish', 'site-draft', 'notify']
-const NOTIFY_JOBS = ['guard', 'desktop', 'attest', 'site-draft'] // #2022 ②-1／②-2 不動 notify：desktop-sign、desktop-publish 還沒接進通知（④ 切換時一起處理）
+const ALL_JOBS = ['guard', 'desktop', 'attest', 'desktop-sign', 'desktop-publish', 'site-publish', 'site-draft', 'notify', 'site-record']
+const NOTIFY_JOBS = ['guard', 'desktop', 'attest', 'site-draft']
 const SIGN_JOB = 'desktop-sign'
-const PUBLISH_JOB = 'desktop-publish' // #2022 ②-2：休眠的發佈 job，全檔唯一可以 contents: write
-const SITE_PUBLISH_JOB = 'site-publish' // #2022 ②-3：把官網檔推回 main 並觸發部署；全檔唯一可以 actions: write（contents: write 與 desktop-publish 共用）
+const PUBLISH_JOB = 'desktop-publish'
+const SITE_PUBLISH_JOB = 'site-publish'
+const RECORD_JOB = 'site-record'
+const RECORD_SECRET = 'ASN_SITE_RECORD_KEY'
+const JOB_ENVIRONMENT = { [SIGN_JOB]: 'release', [RECORD_JOB]: 'site-record' }
 const PUBLISH_IF = "if: vars.ASN_CI_PUBLISH == 'true'"
 const SIGN_SECRETS = ['TAURI_SIGNING_PRIVATE_KEY', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD']
 const TABLE = {
@@ -40,35 +42,31 @@ const TABLE = {
   'site-publish': { perms: { contents: 'write', actions: 'write' } },
   'site-draft': { perms: { contents: 'read' } },
   notify: { perms: { contents: 'read', issues: 'write' } },
+  'site-record': { perms: { contents: 'read' } },
 }
 const AUTO_IF = "if: needs.guard.outputs.auto == 'true'"
-const AUTO_GATED = ['desktop', 'site-draft'] // attest 靠 needs: desktop 連帶略過；notify 是 always()
+const AUTO_GATED = ['desktop', 'site-draft']
 const GH_TOKEN_OK = st => isMap(st.env) && /^\$\{\{\s*github\.token\s*\}\}$/.test(String(st.env.GH_TOKEN))
 
-/** 簽章步驟：含 secrets. 的步驟 */
 const signStepsOf = job => stepsOf(job).filter(st => /secrets\./.test(T(st)))
-/** 這個 job 有沒有把私鑰落地成檔案（有就要 chmod 600＋if: always() 刪除） */
 const usesKeyFile = t => /signer\s+sign\b[^\n]*\s(?:-f|--private-key-path)\b/.test(t) || /(?:echo|printf|cat)[^\n]*TAURI_SIGNING_PRIVATE_KEY[^\n]*>/.test(t) || /RUNNER_TEMP[^\n]*\.key\b/.test(t)
-/** 依「先找到的字串」檢查順序：缺的回訊息、順序顛倒回訊息 */
 const orderProblems = (who, text, order) => order.flatMap((k, i) => {
   const at = text.indexOf(k)
   if (at < 0) return [`${who} 缺 ${k}`]
   return i > 0 && text.indexOf(order[i - 1]) >= 0 && at < text.indexOf(order[i - 1]) ? [`${who} 的順序不對：${k} 要在 ${order[i - 1]} 之後`] : []
 })
 
-/** #2022 desktop-sign 的專屬規則（secrets、environment、金鑰檔、步驟順序）；回違規訊息陣列 */
 const checkSign = jobs => {
   const bad = []
-  // environment：只有 desktop-sign，值是 release，剛好一次
   for (const [name, j] of Object.entries(jobs)) {
     const envs = T(j).split('\n').filter(l => /^environment\s*:/.test(l))
-    if (name === SIGN_JOB) { if (envs.join('|') !== 'environment: release' || envNameOf(j) !== 'release') bad.push('desktop-sign 要剛好有 environment: release，現在是 [' + envs.join(' | ') + ']') }
+    const want = JOB_ENVIRONMENT[name]
+    if (want) { if (envs.join('|') !== `environment: ${want}` || envNameOf(j) !== want) bad.push(name + ' 要剛好有 environment: ' + want + '，現在是 [' + envs.join(' | ') + ']') }
     else if (envs.length) bad.push('只有 desktop-sign 可以掛 environment，但 ' + name + ' 有（' + envs.join(' | ') + '）')
   }
-  // secrets：只有 desktop-sign 的簽章步驟，只准那兩個名字，且只在該步驟的 env: 區塊
   for (const [name, j] of Object.entries(jobs)) {
     if (name === SIGN_JOB) continue
-    for (const x of secretsOf(j)) bad.push('不准出現 secrets.' + x + '（只有 desktop-sign 的簽章步驟可以）')
+    for (const x of secretsOf(j)) if (!(name === RECORD_JOB && x === RECORD_SECRET)) bad.push('不准出現 secrets.' + x + '（只有 desktop-sign 的簽章步驟可以）')
     if (/TAURI_SIGNING/.test(T(j))) bad.push('TAURI_SIGNING_* 只能出現在 desktop-sign（' + name + ' 有）')
   }
   const sj = jobs[SIGN_JOB]
@@ -243,19 +241,20 @@ test('1 只吃標籤：on 只有 push＋tags 一條規則（至少命中 1 條�
   assert.deepEqual(tagTriggerProblems(loadWorkflow(release, RELEASE).wf, 'v*.*.*'), [])
 })
 
-test('2 secrets 與 environment：只有 desktop-sign（environment: release；secrets 只有 TAURI_SIGNING_* 兩個、只在簽章步驟的 env:）；其餘 5 個 job 都沒有；github.token 至少命中 3 次', () => {
+test('2 secrets 與 environment：只有 desktop-sign（environment: release；TAURI_SIGNING_* 兩個、只在簽章步驟的 env:）與 site-record（environment: site-record；版本紀錄金鑰）；其餘 job 都沒有；github.token 至少命中 3 次', () => {
   const src = T(loadWorkflow(release, RELEASE).wf.doc)
-  assert.deepEqual([...new Set([...src.matchAll(/secrets\.(?!GITHUB_TOKEN\b)[A-Za-z0-9_]+/g)].map(m => m[0]))].sort(), SIGN_SECRETS.map(k => 'secrets.' + k).sort())
-  assert.deepEqual([...allowedSecrets(RELEASE)].sort(), [...SIGN_SECRETS].sort())
-  assert.equal([...src.matchAll(/^environment\s*:/gm)].length, 1)
+  const every = [...SIGN_SECRETS, RECORD_SECRET]
+  assert.deepEqual([...new Set([...src.matchAll(/secrets\.(?!GITHUB_TOKEN\b)[A-Za-z0-9_]+/g)].map(m => m[0]))].sort(), every.map(k => 'secrets.' + k).sort())
+  assert.deepEqual([...allowedSecrets(RELEASE)].sort(), every.sort())
+  assert.equal([...src.matchAll(/^environment\s*:/gm)].length, 2)
   assert.doesNotMatch(src, /secrets\s*:\s*inherit/)
   const tokens = [...src.matchAll(/\$\{\{\s*github\.token\s*\}\}/g)]
   assert.ok(tokens.length >= 3, 'github.token 只找到 ' + tokens.length + ' 處，規則可能失效')
   const jobs = jobsOf(release)
-  for (const j of ALL_JOBS.filter(x => x !== SIGN_JOB)) { assert.deepEqual(secretsOf(jobs[j]), [], j); assert.equal(envNameOf(jobs[j]), null, j); assert.doesNotMatch(T(jobs[j]), /TAURI_SIGNING/, j) }
+  for (const j of ALL_JOBS.filter(x => !JOB_ENVIRONMENT[x])) { assert.deepEqual(secretsOf(jobs[j]), [], j); assert.equal(envNameOf(jobs[j]), null, j); assert.doesNotMatch(T(jobs[j]), /TAURI_SIGNING/, j) }
   assert.equal(envNameOf(jobs[SIGN_JOB]), 'release')
   assert.deepEqual(secretsOf(jobs[SIGN_JOB]), [...SIGN_SECRETS].sort())
-  // secrets 全部落在簽章那一步的 env: 底下
+  assert.deepEqual(secretsOf(jobs[RECORD_JOB]), [RECORD_SECRET])
   const st = signStepsOf(jobs[SIGN_JOB])
   assert.equal(st.length, 1)
   assert.ok(isMap(st[0].env))
@@ -496,10 +495,10 @@ test('2 secrets：除 asn-release-android.yml 外，其他 workflow 與 .github/
   }
 })
 
-test('3 權限白名單：逐 job 比對 3.2 表；頂層只有 contents: read；全檔 contents: write 只有 desktop-publish 與 site-publish 兩處（8 個 job 各一份 permissions）', () => {
+test('3 權限白名單：逐 job 比對 3.2 表；頂層只有 contents: read；全檔 contents: write 只有 desktop-publish 與 site-publish 兩處（9 個 job 各一份 permissions）', () => {
   const w = loadWorkflow(release, RELEASE).wf
   const jobs = w.jobs
-  assert.equal(Object.values(jobs).filter(j => j.permissions !== undefined).length, 8)
+  assert.equal(Object.values(jobs).filter(j => j.permissions !== undefined).length, 9)
   for (const j of ALL_JOBS) assert.equal(sorted(permsOf(jobs[j])), sorted(TABLE[j].perms), j)
   assert.deepEqual(w.perms, { contents: 'read' })
   assert.equal([...T(w.doc).matchAll(/contents:\s*write/g)].length, 2)

@@ -87,12 +87,6 @@
     "app/ui/lib/device/new-computer-guide.mjs": [
       "GUIDE_TEXT"
     ],
-    "app/ui/lib/device/node-platform.mjs": [
-      "isPhoneNode"
-    ],
-    "app/ui/lib/device/presence.mjs": [
-      "isCloudAgentDevice"
-    ],
     "app/ui/lib/launch/local-models.mjs": [
       "createModelLoader",
       "viewsSetter"
@@ -219,11 +213,6 @@
     ],
     "app/ui/lib/voice/tts-player.mjs": [
       "speakableText"
-    ],
-    "app/ui/lib/voice/voice-prefs.mjs": [
-      "AUTO_LABEL",
-      "STT_LANG_LABEL",
-      "normalizeCfg"
     ]
   },
   "notShared": {}

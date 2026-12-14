@@ -7,6 +7,7 @@ use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, Pi
 use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
+mod agy_steps_it;
 mod reply_id_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
@@ -112,21 +113,19 @@ pub(super) async fn eh(agents: Option<Value>, env: &[(&str, &str)], spec: &str, 
 }
 
 impl EH {
-    /// 橋重啟：同一個工作資料夾，引擎與核心重建
     async fn restart(&mut self) {
+        let old_pids: Vec<u32> = std::fs::read_to_string(self.work.path().join("engine.pids")).unwrap_or_default().lines().filter_map(|l| l.trim().parse().ok()).collect();
         self.set.stop();
+        let t0 = std::time::Instant::now();
+        while old_pids.iter().any(|p| crate::heartbeat::pid_alive(*p)) {
+            assert!(t0.elapsed() < std::time::Duration::from_secs(15), "重開前舊引擎子程序還沒結束：{:?}", old_pids.iter().filter(|p| crate::heartbeat::pid_alive(**p)).collect::<Vec<_>>());
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
         tokio::time::sleep(std::time::Duration::from_millis(300)).await;
         let (core, set, rx, notices, logs) = boot(&self.fr, self.work.path(), self.home.path(), self.sessions.path(), self.sink.clone(), &self.spec, &self.env).await;
-        self.core = core;
-        self.set = set;
-        self.rx = rx;
-        self.notices = notices;
-        self.logs = logs;
+        (self.core, self.set, self.rx, self.notices, self.logs) = (core, set, rx, notices, logs);
     }
-    fn log_text(&self) -> String {
-        self.logs.lock().unwrap().join("\n")
-    }
-    /// 一直處理引擎事件，直到條件成立（最多 90 秒；機器同時在編譯時子程序啟動會慢很多，條件一成立就立刻返回）
+    fn log_text(&self) -> String { self.logs.lock().unwrap().join("\n") }
     async fn wait(&mut self, what: &str, f: impl Fn(&EH) -> bool) {
         let t0 = std::time::Instant::now();
         loop {
@@ -678,10 +677,7 @@ async fn agy_子行程環境是白名單_金鑰不外洩_env_pass_才帶() {
     assert!(h.bodies()[2].contains("[env PATH=present]"), "白名單內的 PATH 要有：{}", h.bodies()[2]);
 }
 
-/// agy 用的使用者資料夾指到暫存資料夾（不碰真的 ~/.gemini）
-fn agy_home() -> tempfile::TempDir {
-    tempfile::tempdir().unwrap()
-}
+fn agy_home() -> tempfile::TempDir { tempfile::tempdir().unwrap() }
 
 #[tokio::test]
 async fn agy_資料夾外寫檔被絆線中止_接回同一段對話請它換位置_做完照常回覆_檔案沒寫成_下一封仍可用() {

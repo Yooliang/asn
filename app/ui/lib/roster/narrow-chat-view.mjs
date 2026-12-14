@@ -4,6 +4,7 @@ import { nameplateView, chatGroupItems, barSlots } from '../chat/actionbar.mjs'
 import { plateWaiting } from '../notice/ask-box.mjs'
 import { friendStatusText } from '../partner/partner-status.mjs'
 import { buildPartnerMenu } from '../partner/partner-menu.mjs'
+import { DISMISS_PENDING_KEY, DISMISS_PENDING_LABEL } from '../partner/partner.mjs'
 import { sharedWhy, partnerEngine } from '../partner/partner-ops.mjs'
 
 export const NARROW_CHAT_PANE_PROPS = Object.freeze({
@@ -42,9 +43,12 @@ const isOwnClaudeWindow = (friend, selfNode) => selfNode !== '' && friend.node =
 
 function narrowOpsRows(friend, ctx, isPhone, selfNode) {
   const rows = buildPartnerMenu(friend, { ...ctx, phone: isPhone }, 'phone')
-  if (isPhone || !isOwnClaudeWindow(friend, selfNode)) return rows
-  const wide = barSlots(friend, { ...ctx, selfNode, api: true, phone: false }).find(s => s.key === 'model')
-  return rows.map(row => (row.key === 'model' ? { ...row, ok: wide.ok, reason: wide.ok ? '' : wide.reason } : row))
+  const wide = !isPhone && isOwnClaudeWindow(friend, selfNode)
+    ? barSlots(friend, { ...ctx, selfNode, api: true, phone: false }).find(s => s.key === 'model')
+    : null
+  const withModel = wide ? rows.map(row => (row.key === 'model' ? { ...row, ok: wide.ok, reason: wide.ok ? '' : wide.reason } : row)) : rows
+  if (isPhone || friend?.pending !== true) return withModel
+  return [...withModel, { key: DISMISS_PENDING_KEY, label: DISMISS_PENDING_LABEL, ok: true, reason: '' }]
 }
 
 export function narrowOpsView({ friend, ctx = {}, usage = null, isPhone = false, selfNode = '' } = {}) {

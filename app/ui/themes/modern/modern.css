@@ -37,10 +37,8 @@
 :root[data-skin="modern"] .search-in svg circle,:root[data-skin="modern"] .search-in svg path{stroke-width:1.75}
 :root[data-skin="modern"] .buddy:hover,:root[data-skin="modern"] .room-btn:hover{background:var(--modern-hover);border-color:transparent}
 
-/* ---------- 按鈕、對話框 ---------- */
-:root[data-skin="modern"] .aero-btn:hover,:root[data-skin="modern"] .gs-btn:hover,:root[data-skin="modern"] .pane-back:hover,:root[data-skin="modern"] .upd-btn:hover,:root[data-skin="modern"] .login-btn:hover{background:var(--modern-hover)}
+:root[data-skin="modern"] .aero-btn:hover,:root[data-skin="modern"] .gs-btn:hover,:root[data-skin="modern"] .pane-back:hover,:root[data-skin="modern"] .upd-btn:not(.asn-btn):hover{background:var(--modern-hover)}
 
-/* ---------- 對話：分頁列、工具列、訊息、輸入框 ---------- */
 :root[data-skin="modern"] .ctab:hover{background:var(--modern-hover)}
 :root[data-skin="modern"] .ctab.on{border-color:var(--line);background:var(--panel)}
 :root[data-skin="modern"] .tool:hover{border-color:transparent;background:var(--modern-hover)}
@@ -114,8 +112,7 @@
 :root[data-skin="modern"] .shell.merged:not(.only-chat) .chatpane-main:not(:has(.term-view-screen)) .compose-row{padding-left:clamp(8px,calc((100vw - 600px) / 3),32px);padding-right:clamp(8px,calc((100vw - 600px) / 3),32px)}
 :root[data-skin="modern"] .shell.merged:not(.only-chat) .compose-main{flex-wrap:wrap}
 :root[data-skin="modern"] .shell.merged:not(.only-chat) .compose-main .composer textarea{flex:1 1 72px;min-width:72px}
-:root[data-skin="modern"] .shell.merged:not(.only-chat) .compose-main .composer .aero-btn{margin-left:auto}
-/* 左「＋」、右語音輸入：40px 圓鈕 */
+:root[data-skin="modern"] .shell.merged:not(.only-chat) .compose-main .composer .composer-send{margin-left:auto}
 :root[data-skin="modern"] .compose-main .mc-plus,:root[data-skin="modern"] .compose-main .mc-dict{display:grid;place-items:center;flex:none;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:transparent;color:#6b706c;cursor:pointer;font:inherit}
 :root[data-skin="modern"] .compose-main .mc-plus{order:1}
 :root[data-skin="modern"] .compose-main .mc-dict{order:3;grid-auto-flow:column;gap:4px;width:auto;min-width:40px}
@@ -123,11 +120,9 @@
 :root[data-skin="modern"] .compose-main .mc-plus[aria-expanded="true"]{background:var(--modern-soft);color:var(--accent)}
 :root[data-skin="modern"] .compose-main .mc-mic{width:40px}
 :root[data-skin="modern"] .compose-main .mc-dict:disabled{opacity:.45;cursor:default}
-:root[data-skin="modern"] .compose-main .mc-plus:focus-visible,:root[data-skin="modern"] .compose-main .mc-dict:focus-visible,:root[data-skin="modern"] .compose-main .composer .aero-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+:root[data-skin="modern"] .compose-main .mc-plus:focus-visible,:root[data-skin="modern"] .compose-main .mc-dict:focus-visible,:root[data-skin="modern"] .compose-main .composer .composer-send:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 :root[data-skin="modern"] .m-chat.is-room .compose-main .mc-dict,:root[data-skin="modern"] .m-chat .compose-row.is-term .mc-dict{display:none}
-/* 送出鈕：40px 實心主色圓＋白色向上箭頭 */
-:root[data-skin="modern"] .compose-main .composer .aero-btn{order:4;display:block;flex:none;align-self:flex-end;box-sizing:border-box;width:40px;height:40px;min-width:40px;min-height:40px;padding:0;border:0;border-radius:50%;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M6 11l6-6 6 6'/%3E%3C/svg%3E") center/18px 18px no-repeat var(--accent);color:transparent;font-size:0;line-height:0;overflow:hidden;box-shadow:none}
-/* 上方那排工具（表情、通話、震動、照片、檔案、截圖、錄音、對話／終端切換）：平常收起來，按「＋」才在膠囊上方展開成帶文字的小選單；按鈕與 handler 原封不動 */
+:root[data-skin="modern"] .compose-main .composer .composer-send{order:4;display:block;flex:none;align-self:flex-end;box-sizing:border-box;width:40px;height:40px;min-width:40px;min-height:40px;padding:0;border:0;border-radius:50%;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M6 11l6-6 6 6'/%3E%3C/svg%3E") center/18px 18px no-repeat var(--accent);color:transparent;font-size:0;line-height:0;overflow:hidden;box-shadow:none}
 :root[data-skin="modern"] .compose-main > .toolbar{display:none}
 :root[data-skin="modern"] .compose-main > .toolbar .tool:hover:not(:disabled){background:var(--modern-hover)}
 :root[data-skin="modern"] .compose-main > .toolbar .tool.dict,:root[data-skin="modern"] .compose-main > .toolbar:not(.mc-has-dict) .tool.mic{display:none}

@@ -33,8 +33,7 @@ pub(crate) mod prefs;
 pub(crate) mod profiles;
 pub(crate) mod remote_control;
 pub(crate) mod claude_screen;
-/// 換帳號畫面自動選「繼續」的判斷與交接（#2725）
-#[cfg_attr(not(all(feature = "gui", not(test))), allow(dead_code))]
+#[cfg_attr(not(all(term_host, not(test))), allow(dead_code))]
 pub(crate) mod auto_continue;
 #[cfg(test)]
 mod auto_continue_tests;
@@ -56,6 +55,7 @@ pub(crate) mod stuck_notice;
 pub(crate) mod stuck_prompt;
 #[cfg_attr(not(all(feature = "gui", desktop)), allow(dead_code))]
 pub(crate) mod awaiting;
+pub(crate) mod window_launch;
 pub mod auto_resume;
 #[cfg_attr(not(desktop), allow(dead_code))]
 pub(crate) mod exit_class;
@@ -65,7 +65,7 @@ pub mod mux_watch;
 pub mod watch_ledger;
 pub mod mux_heartbeat;
 pub mod mux_round;
-#[cfg(all(feature = "gui", not(test)))]
+#[cfg(all(term_host, not(test)))]
 pub use auto_resume::{boot_ms, probe_window};
 mod subagents;
 pub(crate) mod tasks;
@@ -99,9 +99,6 @@ mod term_adopt;
 #[cfg(desktop)]
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
 pub(crate) mod term_view;
-#[cfg(desktop)]
-#[cfg_attr(not(feature = "gui"), allow(dead_code))]
-pub(crate) mod viewer_adopt;
 #[cfg(desktop)]
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
 pub(crate) mod term;
@@ -215,8 +212,8 @@ pub async fn partner_console_query(req: PartnerConsoleReq) -> Result<Value, Stri
 pub use subagents::SubagentsReq;
 pub use tasks::TasksReq;
 pub use switch::{SwitchQueryReq, SwitchRunReq};
+pub(crate) use switch::Target as SwitchTarget;
 
-/// 這個 Claude 視窗正在跑哪些子代理（只讀對話記錄檔）
 pub async fn subagents_query(req: SubagentsReq) -> Result<Value, String> {
     blocking_timeout(move || subagents::subagents_query(req)).await
 }
@@ -231,9 +228,10 @@ pub async fn model_switch_query(req: SwitchQueryReq) -> Result<Value, String> {
     blocking_timeout(move || switch::model_switch_query(req)).await
 }
 
-/// 切換模型：關掉那一個視窗、照原參數重開、等新對話出現。最久約一分多鐘，所以不用 60 秒的一般逾時。
-pub async fn model_switch_run(req: SwitchRunReq) -> Result<Value, String> {
-    tokio::time::timeout(Duration::from_secs(120), tokio::task::spawn_blocking(move || switch::model_switch_run(req)))
+pub(crate) const MODEL_SWITCH_OUTER_SECS: u64 = 210;
+
+pub async fn model_switch_run(req: SwitchRunReq, plugin: std::sync::Arc<switch::PluginSwitch>) -> Result<Value, String> {
+    tokio::time::timeout(Duration::from_secs(MODEL_SWITCH_OUTER_SECS), tokio::task::spawn_blocking(move || switch::model_switch_run(req, plugin.as_ref())))
         .await
         .map_err(|_| "操作逾時".to_string())?
         .map_err(|e| format!("背景工作失敗：{e}"))?

@@ -61,6 +61,7 @@ const defaults = () => {
   return [
     { token: 'tabDim', includes: [dimLabel(DEFAULT_DIMS.tabDim)] },
     { token: 'groupDim', includes: [dimLabel(DEFAULT_DIMS.groupDim)] },
+    { token: 'file.me.groupOrder', includes: ['空清單'] },
     { token: 'skin', includes: [SKIN_LABEL[DEFAULT_SKIN]] },
     { token: 'avatar-style',startsWith: avatarStyleOf(undefined).name },
     { token: 'frame', includes: [FRAME_LABEL[normalizeFrame(undefined)]] },
@@ -88,7 +89,6 @@ const defaults = () => {
     bridgeOn('bridge-screen-watch', 'screen_watch_off'),
     bridgeOn('bridge-perm-phone', 'perm_phone_off'),
     bridgeOn('bridge-mobile-view', 'mobile_view_off'),
-    bridgeOn('bridge-remote-input', 'remote_input_off'),
     { ...bridgeOn('bridge-compact', 'compact_handoff_off'), includes: [`${rustConst(readFile('src-tauri/src/bridge/compact.rs'), 'N_DEFAULT')} 次`] },
     { token: 'bridge-unaddressed', startsWith: '空白', code: [[BRIDGE, /impl Default for BridgeSettings[\s\S]*?\bunaddressed_to: String::new\(\)/]] },
     // 設備順序、顯示、移除：存檔欄位讀進來都是 normalizeKeys，沒存過就是空陣列
@@ -313,7 +313,7 @@ test('還原驗證：表格結構——欄數不對、標記重複、列數太�
 })
 
 test('還原驗證：手機欄跟 MOBILE_SETTING_KEYS 不一致、標題不同、電腦欄不是「有」→ 報錯', () => {
-  assert.ok(kinds(doc, { ...T, mobileCats: [...MOBILE_SETTING_KEYS, 'voice'] }).has('cat-mobile'))
+  assert.ok(kinds(doc, { ...T, mobileCats: [...MOBILE_SETTING_KEYS, 'window'] }).has('cat-mobile'))
   assert.ok(kinds(doc, { ...T, mobileCats: MOBILE_SETTING_KEYS.filter(k => k !== 'me') }).has('cat-mobile'))
   assert.ok(kinds(editRow(doc, 'cat.me', '標題', '別的標題')).has('cat-title'))
   assert.ok(kinds(editRow(doc, 'cat.me', COLS.desktop, '無：假的原因')).has('cat-desktop'))
@@ -345,7 +345,7 @@ const withoutToken = (text, tok) => {
 
 test('#1853 存檔欄位：標準答案取得到（Rust 具名 Doc、asn-me.json、localStorage 都有東西）', () => {
   const f = T.files
-  assert.deepEqual(f.bridge.length, 15)   // 含 #2440 的 sys_alert_room、sys_alert_file
+  assert.deepEqual(f.bridge.length, 15)   // 含 #2440 的 sys_alert_room、sys_alert_file 與 #3915 的 compact_handoff_quota_pct
   assert.deepEqual(f.voice, ['tts_voice', 'tts_auto', 'stt_lang', 'stt_model'])
   assert.ok(f.me.includes('autoAddClaude') && f.me.includes('navTab') && f.me.includes('pendingDeviceName'))
   assert.deepEqual([...f.local], [...LOCAL_KEYS])
