@@ -7,26 +7,15 @@ use crate::env_table::{ChildEnv, EnvVars};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// 自帶的終端找不到或開不起來、改用原生主控台時，給使用者看的一句話（只講一次；技術細節只進 log）
-pub(crate) const WIN_TERM_FALLBACK: &str = "內建終端開不起來，改用一般視窗";
+pub(crate) const WIN_TERM_FALLBACK: &str = "內建終端開不起來，改用一般終端";
 
-/// 這次 ASN 執行期間有沒有講過「改用一般視窗」（只提示一次）
 static FALLBACK_NOTED: AtomicBool = AtomicBool::new(false);
 
-/// 0.2.0 第 1 階段的總開關（#611）：預設開（todo-next-15q）。關著＝Windows 開窗與 0.1.113 一樣（claude／codex 視窗開在原生主控台，
-/// 經 pi 只有前景開在自帶終端、背景開走原生主控台，關閉看承載 PowerShell）；開了才走自帶 WezTerm（本檔其餘部分）。
-/// 啟動時由 term::live() 讀一次環境變數後設定（同 ASN_TERM_MUX 的讀法），執行中不再變。
 static WEZTERM_WINDOWS: AtomicBool = AtomicBool::new(false);
 
-/// 開關環境變數名：預設走自帶 WezTerm，`ASN_TERM_WEZTERM=0` 才退回原生主控台
 pub(crate) const ENV_WEZTERM: &str = "ASN_TERM_WEZTERM";
-/// B2b 的開關環境變數名（#607）：預設開在共用 mux（伺服器終端，0.2.4），`ASN_TERM_MUX=0` 才關。它建立在 WezTerm 之上，見 [`switches_from`]
 pub(crate) const ENV_MUX: &str = "ASN_TERM_MUX";
 
-/// 兩個開關的關係（唯一定義處）：回（WezTerm 開窗, mux 模式）。
-/// - WezTerm 開窗：Windows 預設開，ASN_TERM_WEZTERM=0 才關（其他值都算開，打錯字不會悄悄退回舊路）。
-/// - mux 模式：Windows 預設開，ASN_TERM_MUX=0 才關；WezTerm 開窗關著時一定關（mux 只是 WezTerm 窗格的放法）。
-/// 預設開只限 Windows（自帶終端目前只打包 Windows）；其他平台照舊，要明講 `=1` 才開
 pub(crate) fn switches_from(wezterm: Option<&str>, mux: Option<&str>) -> (bool, bool) {
     switches_on(cfg!(windows), wezterm, mux)
 }
@@ -234,23 +223,17 @@ pub(crate) enum WinOpenError {
     Parked(String),
 }
 
-/// GUI 已經啟動之後失敗時，給使用者看的開頭（後面接原因）
-pub(crate) const STARTED_BUT_FAILED: &str = "內建終端已開，但沒能記下這扇視窗，為了不重複開同一段對話，沒有改用一般視窗";
+pub(crate) const STARTED_BUT_FAILED: &str = "內建終端已開，但沒能記下這個終端，為了不重複開同一段對話，沒有改用一般終端";
 
-/// ASN 自帶的終端（正式＝TermService；測試換成假的）
 pub(crate) trait WinTermHost: Send + Sync {
-    /// 這台找得到自帶的終端
     fn available(&self) -> bool;
-    /// 在 cwd 開 spec，寫進對照表；回 GUI 的程序編號
     fn open_window(&self, cwd: &Path, spec: &WinSpec) -> Result<u32, WinOpenError>;
-    /// 不開窗，先把開窗要用的終端服務真的起好（無視窗版關舊視窗之前問，#2863）
     #[cfg_attr(not(headless_term), allow(dead_code))]
     fn ensure_ready(&self) -> Result<(), String> {
         Ok(())
     }
 }
 
-/// 開好了：pid＝自帶終端的 GUI，或退路主控台的承載 PowerShell；note＝第一次改用一般視窗時給使用者看的話
 #[derive(Debug, PartialEq)]
 pub(crate) struct Opened {
     pub pid: u32,
@@ -309,10 +292,8 @@ pub(crate) fn spec_for(title: &str, command: &str, args: &[String], hidden: bool
     WinSpec { kind, title: title.to_string(), session_id: if kind == KIND_CLAUDE { session_id_of(args) } else { None }, argv, env, hidden }
 }
 
-/// 有自帶的終端就開在裡面，否則（或 GUI 還沒啟動就失敗）用 fallback 開原生主控台。改用一般視窗只在第一次回 note（noted 記這件事）。
-/// GUI 已經啟動之後才失敗：不走退路，照實回錯（不另外再開一份）
 pub(crate) fn open_window(host: Option<&dyn WinTermHost>, cwd: &Path, spec: &WinSpec, noted: &AtomicBool, fallback: &dyn Fn() -> Result<u32, String>) -> Result<Opened, String> {
-    clear_parked();   // 上一次沒被讀走的旗標不能串到這一次（#2358）
+    clear_parked();
     match host.filter(|h| h.available()) {
         None => {
             mark_native(NATIVE_NO_SERVICE);
@@ -410,7 +391,6 @@ pub(crate) fn open_window_real(cwd: &Path, spec: &WinSpec, fallback: &dyn Fn() -
     open_window_gated(wezterm_windows(), host.as_deref(), cwd, spec, &FALLBACK_NOTED, fallback)
 }
 
-/// 「改用一般視窗」這次執行還沒講過就回 true 並記下（pi 的退路也照這一套只提示一次）
 pub(crate) fn first_fallback_note() -> bool {
     !FALLBACK_NOTED.swap(true, Ordering::SeqCst)
 }

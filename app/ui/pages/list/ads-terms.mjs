@@ -72,19 +72,15 @@ export async function submitPartnerDlg() {
       const request = localLaunchRequest(dlgAuto.value, { name: partnerDlg.name, cwd: partnerDlg.cwd, display, firstMessage: partnerDlg.firstMessage, foregroundOnly, model: launchModelPick.value, viaPi })
       showPartnerProgress(launchProgressView(null, false))
       const opened = await launchSetupApi.partnerLaunchLocal(request)
-      // 內建終端開不起來、改用一般視窗：後端只在 ASN 這次執行的第一次帶 note，這裡照實顯示
       if (opened?.existing) {
         existingHit = true
-        // 同名夥伴已在跑：後端沒有另開，只把原本那個切到前景；不會多出新的夥伴，所以拿掉啟動中列
         launchPending.value = launchPending.value.filter(p => p.id !== pend.id)
         showLaunchNotice(existingPartnerNoticeText(partnerDlg.name, opened.reason, opened.initial_dropped, opened.model_note))
       } else if (opened?.note || opened?.model_note) {
         noticed = true
-        showLaunchNotice(opened.note ? modelNotAppliedNoticeText(partnerDlg.name, opened.model_note, { title: '已改用一般視窗', body: opened.note }) : modelNotAppliedNoticeText(partnerDlg.name, opened.model_note))
+        showLaunchNotice(opened.note ? modelNotAppliedNoticeText(partnerDlg.name, opened.model_note, { title: '已改用一般終端', body: opened.note }) : modelNotAppliedNoticeText(partnerDlg.name, opened.model_note))
       }
     } else {
-      // 經 pi：profile 一律 pi，帶那台清單裡的提供者與模型（不在清單裡就不送）；其他開法照舊
-      // 型號（#2355 P4）：選了卻已不在那台目前的清單裡（清單剛換）就請他重選，不偷偷改成不指定
       if (partnerDlg.model && !launchModelPick.value) throw new Error(MODEL_PICK_ERR)
       const body = remoteLaunchRequest({ node: partnerDlg.node, profile: partnerDlg.profile, name: partnerDlg.name, cwd: partnerDlg.cwd, first: partnerDlg.firstMessage, piModel: partnerDlg.piModel }, { run: dlgAuto.value.run, row: dlgRow.value, launcher: dlgRemoteLauncher.value, model: launchModelPick.value })
       if (!body) throw new Error('那台的 pi 模型清單裡沒有這個模型，請重新選一次')
@@ -188,7 +184,7 @@ watch(() => termPrompt.value, p => {
   void termRemoteApi.offerAnswer(req).catch(e => console.warn('[ASN] 代答沒送出', String(e?.message ?? e)))
 }, { immediate: true })
 export function termPick(n) { terms.selected = n; terms.error = '' }
-export function termDismiss() { const p = termPrompt.value; if (p) terms.dismissed[p.key] = true }   // 「我自己在視窗裡處理」：只關框，不送任何鍵
+export function termDismiss() { const p = termPrompt.value; if (p) terms.dismissed[p.key] = true }
 export async function termConfirm(given) {
   const p = given?.row && given?.pv ? given : termPrompt.value
   const req = p ? answerRequest(p.row.id, p.pv, terms.selected) : null

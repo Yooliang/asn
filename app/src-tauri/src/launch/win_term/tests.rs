@@ -78,7 +78,7 @@ fn 有自帶終端_開在裡面_環境經過_child_env_金鑰類一律不帶() {
     for k in ["ASN_RELAY_KEY", "IRORI_RELAY_KEY", "ASN_RELAY_ANON_KEY", "CLAUDECODE"] {
         assert!(!s.env.contains_key(k), "{k} 不能帶進 claude 視窗：{:?}", s.env);
     }
-    assert!(!noted.load(Ordering::SeqCst), "沒改用一般視窗就不算提示過");
+    assert!(!noted.load(Ordering::SeqCst), "沒改用一般終端就不算提示過");
 }
 
 #[test]
@@ -110,11 +110,10 @@ fn 自帶終端已啟動之後才失敗_不走退路_不開第二份() {
     .unwrap_err();
     assert_eq!(fb.get(), 0, "GUI 已經啟動就不能再開原生主控台（同一個 --resume 會有兩份）");
     assert!(e.starts_with(STARTED_BUT_FAILED) && e.contains("無法設定終端標題"), "照實說原因：{e}");
-    assert!(!noted.load(Ordering::SeqCst), "沒改用一般視窗");
+    assert!(!noted.load(Ordering::SeqCst), "沒改用一般終端");
     assert_eq!(h.got.lock().unwrap().len(), 1, "只開過一次");
 }
 
-/// 程式自己一開就結束：不走退路、不開第二份，字串原樣交給使用者，不套「沒能記下這扇視窗」那句（那句講的是另一件事）
 #[test]
 fn 夥伴一開就結束_不走退路_不套登記失敗那句() {
     let noted = AtomicBool::new(false);
