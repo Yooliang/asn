@@ -3455,7 +3455,6 @@ fn claude_的編號找不到紀錄_照舊一句() {
 mod owner_submit; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod lock_identity; mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039;
 
 
-/// #735：讀一次就判斷完。半份、空檔要算「正在寫」，不能算外掛沒了
 #[test]
 fn 讀狀態檔_半份和空檔算正在寫_沒檔和內容不對算沒有外掛() {
     let r = rig(Opt::default());

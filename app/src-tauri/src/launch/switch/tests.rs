@@ -586,7 +586,6 @@ fn env(status: &str) -> (Env, Fake) {
     let work = tmp.path().join("work dir 中文");
     std::fs::create_dir_all(&work).unwrap(); std::fs::create_dir_all(tmp.path().join("projects").join("p")).unwrap(); for sid in ["sid-220", "sid-231", "sid-300"] { std::fs::write(tmp.path().join("projects").join("p").join(format!("{sid}.jsonl")), "{\"type\":\"user\"}").unwrap(); }
     write_session(&dir, 220, "sid-220", "擁有者", status, work.to_str().unwrap());
-    // 別的視窗，名字不同
     write_session(&dir, 231, "sid-231", "別人", "idle", work.to_str().unwrap());
     let mut cmd = std::collections::HashMap::new();
     cmd.insert(220, r#""C:\Program Files\Claude\claude.exe" --dangerously-skip-permissions --model opus -n "擁有者" --remote-control "擁有者""#.to_string());
