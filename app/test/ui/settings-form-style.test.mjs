@@ -162,9 +162,9 @@ test('登入時自動啟動已換開關（#2718）；信任自己的設備仍是
   })
   const dev = state({ devices: [{ key: 'H', label: '家用機', self: true, kind: '電腦', online: true, onlineText: '在線', reportedText: '', empty: '', vendors: [] }].map(withIdentity) })
   await withMount('devices', dev, (m) => {
-    const l = m.findAll('label.chk').find((x) => x.textContent.includes('允許別台設備替這台切換帳號'))
-    assert.ok(l, '允許別台設備替這台切換帳號是 label.chk')
-    assert.ok(l.firstElementChild.matches('input[type=checkbox]') && l.lastElementChild.matches('span'))
-    assert.equal(m.cs(l).flexDirection, 'row')
+    assert.ok(!m.findAll('label.chk').some((x) => x.textContent.includes('允許別台設備替這台切換帳號')), '設備頁允許切換帳號已換開關（#2718）')
+    const sw = m.findAll('[role="switch"]').find((x) => x.getAttribute('aria-label') === '允許別台設備替這台切換帳號')
+    assert.ok(sw, '允許別台設備替這台切換帳號是開關')
+    assert.ok(sw.firstElementChild.matches('.asn-toggle-track') && sw.lastElementChild.matches('span'))
   }, { dev: 'H' })
 })
