@@ -4,7 +4,6 @@ use super::*;
 /// 找到的 WezTerm 資料夾
 #[derive(Debug, Clone)]
 pub struct WezTermDir {
-    /// 桌面版（wezterm-gui）。無畫面的 Linux 主機沒有它：None。Windows 一定是 Some
     pub gui: Option<PathBuf>,
     pub cli: PathBuf,
 }
@@ -59,18 +58,14 @@ pub fn locate_in(fs: &dyn Fs, fetched_base: Option<PathBuf>) -> Result<WezTermDi
     }
 }
 
-/// 其他平台：env 有設就只看它；沒設就照 PATH 的順序找 wezterm 和（wezterm-gui 或 wezterm-mux-server）都在的資料夾。
-/// **只認絕對路徑的 PATH 項目：** 空字串、「.」、其他相對路徑一律跳過，免得目前資料夾被放一支同名的就被拿去用。
-/// 回的路徑都是絕對路徑
-pub fn locate_unix(env: Option<PathBuf>, path_var: Option<&str>, fs: &dyn Fs) -> Result<WezTermDir, String> {
+fn pick_dir(fs: &dyn Fs, dir: &Path, gui: &str, cli: &str, server: &str) -> Option<WezTermDir> {
     let usable = |p: &Path| fs.file_len(p).is_some_and(|n| n > 0);
-    // 無畫面主機（沒有桌面）只裝 wezterm（cli）和 wezterm-mux-server，沒有 wezterm-gui：兩者有一支就算找到，
-    // 沒有 gui 就是 None，要開 GUI 的地方會回「沒有安裝桌面版」
-    let pick = |dir: &Path| {
-        let (gui, cli) = (dir.join(UNIX_GUI), dir.join(UNIX_CLI));
-        let server = dir.join(UNIX_MUX);
-        (usable(&cli) && (usable(&gui) || usable(&server))).then(|| WezTermDir { gui: usable(&gui).then_some(gui), cli })
-    };
+    let (gui, cli, server) = (dir.join(gui), dir.join(cli), dir.join(server));
+    (usable(&cli) && (usable(&gui) || usable(&server))).then(|| WezTermDir { gui: usable(&gui).then_some(gui), cli })
+}
+
+pub fn locate_unix(env: Option<PathBuf>, path_var: Option<&str>, fs: &dyn Fs) -> Result<WezTermDir, String> {
+    let pick = |dir: &Path| pick_dir(fs, dir, UNIX_GUI, UNIX_CLI, UNIX_MUX);
     if let Some(dir) = env.filter(|d| !d.as_os_str().is_empty()) {
         return pick(&dir).ok_or_else(|| NOT_FOUND_UNIX.to_string());
     }
@@ -86,16 +81,8 @@ pub fn locate_from(dir: Option<PathBuf>, fs: &dyn Fs) -> Result<WezTermDir, Stri
     locate_with(dir, None, fs)
 }
 
-/// env＝環境變數指的資料夾（空字串當沒設），bundled＝安裝檔附帶的資料夾。env 有設就只看它，不悄悄換成附帶的。
 pub fn locate_with(env: Option<PathBuf>, bundled: Option<PathBuf>, fs: &dyn Fs) -> Result<WezTermDir, String> {
     let env = env.filter(|d| !d.as_os_str().is_empty());
     let dir = env.or(bundled).ok_or_else(|| NOT_FOUND.to_string())?;
-    let gui = dir.join("wezterm-gui.exe");
-    let cli = dir.join("wezterm.exe");
-    // 大小為 0 的檔（build.rs 的占位空檔、被防毒清空的檔）當找不到，免得開到一半才失敗
-    let usable = |p: &Path| fs.file_len(p).is_some_and(|n| n > 0);
-    if !usable(&gui) || !usable(&cli) {
-        return Err(NOT_FOUND.to_string());
-    }
-    Ok(WezTermDir { gui: Some(gui), cli })
+    pick_dir(fs, &dir, "wezterm-gui.exe", "wezterm.exe", "wezterm-mux-server.exe").ok_or_else(|| NOT_FOUND.to_string())
 }

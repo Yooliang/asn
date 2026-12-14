@@ -33,12 +33,13 @@
 
 | 設定 | 為什麼 | 單號 |
 |---|---|---|
-| `cargo build --locked --release -p wezterm -p wezterm-gui -p wezterm-mux-server`，用 tag 自帶的 Cargo.lock | 跟上游鎖定的依賴一致 | — |
+| `cargo build --locked --release -p wezterm -p wezterm-mux-server`，用 tag 自帶的 Cargo.lock | 跟上游鎖定的依賴一致 | — |
+| Windows 不建也不附 `wezterm-gui` 與它的繪圖庫 `libEGL.dll`、`libGLESv2.dll` | 夥伴只開在終端服務；`wezterm.exe` 與 `wezterm-mux-server.exe` 的匯入表沒有這兩個繪圖庫 | #4087 |
 | Windows 建置設 `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only`，同一次建置產生帶行號的 PDB，存成 artifact `pdb-windows-…`（保留 90 天，不進 release） | 之前發佈版沒附 PDB，只能另外重建再比對位元組，也拿不到行號 | #1896（PR #1985） |
 
 ## 不是我們建的檔
 
-`conpty.dll`、`OpenConsole.exe`、`libEGL.dll`、`libGLESv2.dll` 直接取自上游 repo 的 `assets/windows`，沒有重建。建置時會跟官方壓縮檔裡的同名檔逐一比對 SHA-256。
+`conpty.dll`、`OpenConsole.exe` 直接取自上游 repo 的 `assets/windows`，沒有重建。建置時會跟官方壓縮檔裡的同名檔逐一比對 SHA-256。
 
 ## 驗證（守門）
 

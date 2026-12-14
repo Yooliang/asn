@@ -35,12 +35,9 @@ env:
   UPSTREAM_TAG: '20240203-110809-5046fc22'
   UPSTREAM_SHA: '5046fc225992db6ba2ef8812743fadfdfe4b184a'
   PATCH_SHA: '29d01fc8e53f4d0fe0c1cf4f31b64b49358a2ff8'
-  # 1.76.0：tag 自帶的 Cargo.lock 裡 time 0.3.31 在更新的 Rust 編不過
   RUST_VERSION: '1.76.0'
-  # 換新後綴＝發新的 release（同一個 tag 不重建）；pins 要等新 release 發出後再跟上（見 wezterm-bundle.test.mjs）
   ASN_SUFFIX: 'asn.5'
   RELEASE_TAG: 'wezterm-20240203-110809-5046fc22-asn.5'
-  # 上游官方 Windows 壓縮檔（用來核對四個現成的二進位檔）；與 build/wezterm-pins.json 的值相同
   OFFICIAL_ZIP_SHA256: '57e5d03b585303d81e8b8e96d1230362852eb39aca92b3b29c7a42cfb82f9ac4'
   OFFICIAL_ZIP_SIZE: '66162319'
   OFFICIAL_ZIP_URL: 'https://github.com/wezterm/wezterm/releases/download/20240203-110809-5046fc22/WezTerm-windows-20240203-110809-5046fc22.zip'
@@ -194,12 +191,10 @@ jobs:
           perl -v | grep -q MSWin32 || { echo "::error::抓到的 perl 不是 Strawberry Perl" >&2; perl -v; exit 1; }
           rustc --version
           case "$(rustc --version)" in "rustc ${RUST_VERSION} "*) ;; *) echo "::error::Rust 不是 ${RUST_VERSION}" >&2; exit 1;; esac
-          # 版本字串：wezterm-version 的 build.rs 會讀根目錄的 .tag（官方版是 "wezterm <tag>"）
           echo "$UPSTREAM_TAG" > "$WEZ_SRC/.tag"
           cd "$WEZ_SRC"
-          # #1896：同一次建置就產生帶行號的 PDB（只進 PDB，不改程式碼生成），之後的崩潰傾印可直接符號化，不必另外重建
           export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
-          cargo build --locked --release -p wezterm -p wezterm-gui -p wezterm-mux-server
+          cargo build --locked --release -p wezterm -p wezterm-mux-server
       - name: 版本與依賴（dumpbin）
         run: |
           set -euo pipefail
@@ -207,17 +202,14 @@ jobs:
           rel="$WEZ_SRC/target/release"
           dumpbin="$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -find '**/Hostx64/x64/dumpbin.exe' | head -1)"
           for e in wezterm wezterm-mux-server; do "$rel/$e.exe" --version | grep -q "$UPSTREAM_TAG" || { echo "::error::$e.exe 的版本字串不含 ${UPSTREAM_TAG}" >&2; exit 1; }; done
-          # wezterm-gui.exe 是視窗程式，--version 不會印到命令列；改檢查執行檔裡有內嵌版本字串
-          grep -qa "$UPSTREAM_TAG" "$rel/wezterm-gui.exe" || { echo "::error::wezterm-gui.exe 裡找不到版本字串 ${UPSTREAM_TAG}" >&2; exit 1; }
           [ -n "$dumpbin" ] || { echo "::error::找不到 dumpbin.exe" >&2; exit 1; }
           {
             echo '### Windows（windows-2022）'
             echo
             echo '```'
             for e in wezterm wezterm-mux-server; do "$rel/$e.exe" --version; done
-            echo "wezterm-gui.exe（視窗程式，--version 不輸出；執行檔內嵌版本字串：$(grep -qa "$UPSTREAM_TAG" "$rel/wezterm-gui.exe" && echo 有 || echo 無)）"
             echo '```'
-            for e in wezterm wezterm-gui wezterm-mux-server; do
+            for e in wezterm wezterm-mux-server; do
               echo
               echo "**dumpbin /dependents $e.exe**"
               echo
@@ -243,7 +235,7 @@ jobs:
         run: |
           rel="$WEZ_SRC/target/release"
           bash build/wezterm/wezterm-heartbeat-test.sh "$rel/wezterm.exe" "$rel/wezterm-mux-server.exe" "$WEZ_OUT/heartbeat" --windows
-      - name: 核對四個現成的二進位檔（與官方壓縮檔裡的同名檔逐一比對）
+      - name: 核對兩個現成的二進位檔（與官方壓縮檔裡的同名檔逐一比對）
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
@@ -259,7 +251,7 @@ jobs:
             echo
             echo '| 檔案 | SHA-256 | 結果 |'
             echo '|---|---|---|'
-            for pair in conhost/conpty.dll conhost/OpenConsole.exe angle/libEGL.dll angle/libGLESv2.dll; do
+            for pair in conhost/conpty.dll conhost/OpenConsole.exe; do
               f="$(basename "$pair")"
               a="$(sha256sum "$WEZ_SRC/assets/windows/$pair" | cut -d' ' -f1)"
               b="$(sha256sum "$top/$f" | cut -d' ' -f1)"
@@ -272,26 +264,24 @@ jobs:
           set -euo pipefail
           rel="$WEZ_SRC/target/release"
           pkg="$RUNNER_TEMP/winpkg"; rm -rf "$pkg"; mkdir -p "$pkg"
-          for e in wezterm wezterm-gui wezterm-mux-server; do cp "$rel/$e.exe" "$pkg/"; done
-          cp "$WEZ_SRC/assets/windows/conhost/conpty.dll" "$WEZ_SRC/assets/windows/conhost/OpenConsole.exe" \
-             "$WEZ_SRC/assets/windows/angle/libEGL.dll" "$WEZ_SRC/assets/windows/angle/libGLESv2.dll" "$pkg/"
+          for e in wezterm wezterm-mux-server; do cp "$rel/$e.exe" "$pkg/"; done
+          cp "$WEZ_SRC/assets/windows/conhost/conpty.dll" "$WEZ_SRC/assets/windows/conhost/OpenConsole.exe" "$pkg/"
           git -C "$WEZ_SRC" cat-file blob "${UPSTREAM_SHA}:LICENSE.md" > "$pkg/LICENSE.md"
-          # 從標準輸入算：檔名含反斜線時，sha256sum 會在輸出最前面加一個反斜線
           [ "$(sha256sum < "$pkg/LICENSE.md" | cut -d' ' -f1)" = "$LICENSE_SHA256" ] || { echo "::error::LICENSE.md 與 pins 的雜湊不符：$(sha256sum < "$pkg/LICENSE.md")（$(file -b "$pkg/LICENSE.md")）" >&2; exit 1; }
           cat > "$pkg/SOURCE.txt" <<TXT
           WezTerm ${UPSTREAM_TAG}（ASN 自行建置，多套用上游 #7706 與 ASN 修補）
           上游：https://github.com/wezterm/wezterm  tag ${UPSTREAM_TAG}  commit ${UPSTREAM_SHA}
           額外套用：上游 commit ${PATCH_SHA}（#7706，只改 procinfo/src/{linux,macos,windows}.rs）；ASN 修補 patches/wezterm/0001-procinfo-build-proc-iterative.patch（#1896，只改 procinfo/src/windows.rs：build_proc 改迭代、深度上限 64）、0002-procinfo-parent-start-time.patch（#1914，只改 procinfo/src/windows.rs：PID 被重用時不接錯父行程）、0003-mux-server-heartbeat.patch（#1897，只改 wezterm-mux-server/src/main.rs 並新增 asn_heartbeat.rs：設了環境變數 ASN_MUX_HEARTBEAT 才定時寫出存活訊號，內容不含使用者資料）、0004-mux-server-drop-subscription.patch（#2460，只改 wezterm-mux-server-impl/src/dispatch.rs：每條連線結束就放掉它向 mux 登記的通知訂閱與傳訊通道，不再每次連線留下約 130 KB）
-          Rust：${RUST_VERSION}（cargo build --locked --release -p wezterm -p wezterm-gui -p wezterm-mux-server，用 tag 自帶的 Cargo.lock）
+          Rust：${RUST_VERSION}（cargo build --locked --release -p wezterm -p wezterm-mux-server，用 tag 自帶的 Cargo.lock）
           建置環境：GitHub Actions windows-2022 runner（映像版本 ${ImageVersion:-未知}）
           建置紀錄：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          現成檔案：conpty.dll、OpenConsole.exe、libEGL.dll、libGLESv2.dll 取自上游 repo 的 assets/windows，沒有重建；
+          現成檔案：conpty.dll、OpenConsole.exe 取自上游 repo 的 assets/windows，沒有重建；
             已核對與官方壓縮檔（SHA-256 ${OFFICIAL_ZIP_SHA256}）裡的同名檔逐一一致。OpenConsole.exe 與 conpty.dll 來自 Microsoft Terminal（MIT）。
           授權：MIT（見 LICENSE.md，與上游 tag 的 LICENSE.md 逐位元組相同）
           TXT
           mkdir -p "$WEZ_OUT"
           zip="$WEZ_OUT/WezTerm-windows-${UPSTREAM_TAG}-${ASN_SUFFIX}.zip"
-          ( cd "$pkg" && 7z a -tzip -mx=9 "$(cygpath -w "$zip")" wezterm.exe wezterm-gui.exe wezterm-mux-server.exe conpty.dll OpenConsole.exe libEGL.dll libGLESv2.dll LICENSE.md SOURCE.txt > /dev/null )
+          ( cd "$pkg" && 7z a -tzip -mx=9 "$(cygpath -w "$zip")" wezterm.exe wezterm-mux-server.exe conpty.dll OpenConsole.exe LICENSE.md SOURCE.txt > /dev/null )
           7z l "$(cygpath -w "$zip")"
           sha256sum "$zip"
       - name: 上傳產物
@@ -305,17 +295,15 @@ jobs:
           set -euo pipefail
           rel="$WEZ_SRC/target/release"
           pdbdir="$WEZ_OUT/pdb"; rm -rf "$pdbdir"; mkdir -p "$pdbdir"
-          for e in wezterm wezterm-gui wezterm-mux-server; do
+          for e in wezterm wezterm-mux-server; do
             pdb="$rel/${e//-/_}.pdb"
             [ -s "$pdb" ] || { echo "::error::找不到或是空的：$pdb" >&2; exit 1; }
-            # exe 的偵錯目錄記著 PDB 檔名；對不上就不是同一次建置
             grep -qa "${e//-/_}.pdb" "$rel/$e.exe" || { echo "::error::$e.exe 裡沒有記 ${e//-/_}.pdb" >&2; exit 1; }
             cp "$pdb" "$pdbdir/"
           done
-          ( cd "$rel" && sha256sum wezterm.exe wezterm-gui.exe wezterm-mux-server.exe ) > "$pdbdir/EXE-SHA256SUMS.txt"
+          ( cd "$rel" && sha256sum wezterm.exe wezterm-mux-server.exe ) > "$pdbdir/EXE-SHA256SUMS.txt"
           ( cd "$pdbdir" && sha256sum *.pdb ) > "$pdbdir/PDB-SHA256SUMS.txt"
           cat "$pdbdir/EXE-SHA256SUMS.txt" "$pdbdir/PDB-SHA256SUMS.txt"
-      # PDB 不進 release、不進安裝檔；artifact 名稱刻意不叫 wezterm-*，發佈的 download pattern 不會撿到它
       - name: 上傳 PDB
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

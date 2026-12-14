@@ -445,6 +445,18 @@ fn locate_無畫面主機只有_cli_和_mux_server_也找得到() {
 }
 
 #[test]
+fn _4087_windows_安裝檔不附視窗程式_有指令工具和服務程式就找得到() {
+    let fs = FakeFs::default();
+    fs.files.borrow_mut().insert("B/wezterm.exe".into());
+    fs.files.borrow_mut().insert("B/wezterm-mux-server.exe".into());
+    let d = locate_with(None, Some("B".into()), &fs).expect("附帶的沒有視窗程式也要找得到");
+    assert_eq!((d.gui.clone(), d.cli.clone()), (None, PathBuf::from("B/wezterm.exe")));
+    assert_eq!(d.gui_path().unwrap_err(), NO_GUI);
+    fs.files.borrow_mut().remove(Path::new("B/wezterm.exe"));
+    assert!(locate_with(None, Some("B".into()), &fs).is_err(), "沒有指令工具不算找到");
+}
+
+#[test]
 fn locate_大小為0的占位檔當找不到() {
     let fs = FakeFs::default();
     fs.empty.borrow_mut().insert("B/wezterm.exe".into());
