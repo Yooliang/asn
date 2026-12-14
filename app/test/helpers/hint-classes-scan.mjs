@@ -219,6 +219,19 @@ export function evaluateMoves({ baseGolden, headGolden, baseUses, headUses, base
       else if (drop < gain) out.badSource.push(`${key}（來源 ${fromText} 減少 ${drop} 處，少於新增的 ${gain} 處）`)
     }
   }
+  for (const [k, files] of Object.entries(hc)) {
+    if (!(k in bc)) continue
+    const dests = files.filter(f => !bc[k].includes(f) && f.startsWith(PARTS_PREFIX))
+      .map(f => ({ f, e: hm[moveKey(k, f)] }))
+      .filter(({ e }) => e?.note === MOVE_NOTE)
+      .map(({ f, e }) => ({ f, froms: Array.isArray(e.from) ? e.from : [e.from] }))
+      .filter(({ froms }) => froms.length > 0 && froms.every(x => typeof x === 'string' && x && bc[k].includes(x)))
+    if (dests.length < 2) continue
+    const gain = dests.reduce((a, { f }) => a + Math.max(0, fileUse(headByFile, k, f) - fileUse(baseByFile, k, f)), 0)
+    const sources = [...new Set(dests.flatMap(({ froms }) => froms))]
+    const drop = sources.reduce((a, x) => a + Math.max(0, fileUse(baseByFile, k, x) - fileUse(headByFile, k, x)), 0)
+    if (gain > drop) out.badSource.push(`${k}（${dests.map(({ f }) => f).join('、')} 合計新增 ${gain} 處，來源 ${sources.join('、')} 合計只減少 ${drop} 處）`)
+  }
   for (const [key, e] of Object.entries(hm)) {
     const m = /^(.+)（(.+)）$/.exec(key)
     if (!m || !hc[m[1]]?.includes(m[2]) || e?.note !== MOVE_NOTE) out.orphanNote.push(key)

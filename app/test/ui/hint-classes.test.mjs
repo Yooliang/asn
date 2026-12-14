@@ -256,6 +256,19 @@ test('#2425 搬家（來源兩個檔）：減少量加總夠就綠；加總不�
   assert.deepEqual(run([B, B]).noFrom, [key], '同一個檔寫兩次：紅')
   assert.deepEqual(run([]).noFrom, [key], '空陣列：紅')
 })
+test('#2425 搬家（紅）：兩個新檔寫同一個來源，來源減少量要按來源加總，不能一處減少抵兩處新增', () => {
+  const A = 'ui/pages/m/m.html', B = 'ui/lib/b.mjs', C = 'ui/lib/c.mjs'
+  const D1 = 'ui/parts/one.mjs', D2 = 'ui/parts/two.mjs'
+  const base = G({ 'm-err': [A, B, C] })
+  const head = G({ 'm-err': [A, D1, D2] }, { [`m-err（${D1}）`]: NOTE, [`m-err（${D2}）`]: NOTE })
+  const run = aLeft => move({ base, head, baseFiles: { 'm-err': { [A]: 2, [B]: 1, [C]: 1 } }, headFiles: { 'm-err': { [A]: aLeft, [D1]: 1, [D2]: 1 } } })
+  assert.deepEqual(run(0).badSource, [], '來源減少 2、兩個目的地合計新增 2：綠')
+  assert.deepEqual(run(1).badSource, [`m-err（${D1}、${D2} 合計新增 2 處，來源 ${A} 合計只減少 1 處）`], '來源只減少 1，靠別的檔消失讓總數不增加也不行')
+})
+test('#2425 搬家（紅）：註記對得上基準的檔、但註記文字寫錯，算孤兒註記', () => {
+  const head = G({ 'm-err': ['ui/pages/m/m.html', 'ui/themes/base/mobile.css'] }, { 'm-err（ui/pages/m/m.html）': { note: '待換', from: 'ui/pages/m/m.html' } })
+  assert.deepEqual(move({ head, headFiles: BASE_FILES }), { ...EMPTY, orphanNote: ['m-err（ui/pages/m/m.html）'] })
+})
 test('#2425 接線：用假的 base／head 提交內容走一遍「掃描 → evaluateMoves」，C4 形狀綠；把用處數接錯就紅', () => {
   const html = n => Array.from({ length: n }, () => '<i class="m-err">x</i>').join('\n')
   const baseScan = scanSources([{ rel: 'ui/pages/m/m.html', text: html(25) }, { rel: 'ui/themes/base/mobile.css', text: '.m-err{color:red}' }])
