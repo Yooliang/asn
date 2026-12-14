@@ -1,9 +1,14 @@
 {
-  "reason": "#2718 設定的開／關改成 AsnToggle 開關元件：手機「提醒與聲音」頁的提醒項目（推播有顯示時含推播）由勾選框換成開關（軌道＋旋鈕＋文字），列的高度與間距跟著變。手機外觀頁「對話底部顯示用量列」交給 #4009，不在這張。其餘版面不變。",
+  "reason": "#2718 設定的開／關改成 AsnToggle 開關元件：手機「提醒與聲音」頁的提醒項目（推播有顯示時含推播）由勾選框換成開關（軌道＋旋鈕＋文字），列的高度與間距跟著變；電腦個人分類「顯示正在聽的歌」也由勾選框換成開關，電腦寬版個人分類（list-set-me 三套外觀）與 780 寬整合視窗（list-merged-pane-780 兩套外觀，探測最後停在個人分類）的差異是這一列造成的。手機外觀頁「對話底部顯示用量列」交給 #4009，不在這張。其餘版面不變。",
   "scenarios": [
     "m-set-notify-aero",
     "m-set-notify-modern",
     "m-set-notify-line",
-    "m-set-notify-360"
+    "m-set-notify-360",
+    "list-set-me-aero",
+    "list-set-me-modern",
+    "list-set-me-line",
+    "list-merged-pane-780-modern",
+    "list-merged-pane-780-line"
   ]
 }
