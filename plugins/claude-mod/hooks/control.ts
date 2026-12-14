@@ -221,8 +221,12 @@ export function createControl(st: Writer, startedAt?: number) {
           result = { id: req.id, ok: true, detail: raw ? clip(raw, MAX_OUTPUT) : `已執行 /${req.command}` }
         } else {
           const said = raw.replace(/\s+/g, ' ')
-          const base = req.op === 'rename' ? `已改名為「${clip(req.args, 60)}」` : `已切換模型為 ${req.args}`
-          result = { id: req.id, ok: true, detail: clip(said ? `${base}：${said}` : base) }
+          if (req.op === 'model' && /kept model as|model (?:is )?unchanged|switch.*cancel/i.test(said)) {
+            result = { id: req.id, ok: false, detail: clip(`沒有切換模型：${said}`) }
+          } else {
+            const base = req.op === 'rename' ? `已改名為「${clip(req.args, 60)}」` : `已切換模型為 ${req.args}`
+            result = { id: req.id, ok: true, detail: clip(said ? `${base}：${said}` : base) }
+          }
         }
       } catch (err) {
         if (p.abandoned) return
@@ -230,8 +234,8 @@ export function createControl(st: Writer, startedAt?: number) {
       } finally {
         pending = undefined
       }
-      // 已經送出無法取消：跑完才發現橋放棄了，照樣寫結果，detail 開頭加註讓橋之後看得出來
       if (!(await stillWanted(io, req.id))) {
+        if (req.op === 'model' && result.ok) result = { ...result, ok: false, detail: '無法確認有沒有切換模型' }
         result = { ...result, detail: clip(`（${ABANDONED_NOTE}）${result.detail}`, req.op === 'command' && result.ok ? MAX_OUTPUT : 200) }
       }
       await st.setControl(io, result)

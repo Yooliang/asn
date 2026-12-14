@@ -2110,7 +2110,7 @@
     "plugins/aegis/deploy-shadow.mjs": 21,
     "plugins/claude-mod/hooks/asn.test.ts": 6,
     "plugins/claude-mod/hooks/control.test.ts": 5,
-    "plugins/claude-mod/hooks/control.ts": 15,
+    "plugins/claude-mod/hooks/control.ts": 14,
     "plugins/claude-mod/hooks/lib.ts": 23,
     "plugins/claude-mod/hooks/register.ts": 14,
     "plugins/claude-mod/hooks/reply.test.ts": 6,

@@ -76,6 +76,12 @@ test('合法 model：執行 /model', async () => {
   expect(r.last()).toMatchObject({ control: { id: 'm1', ok: true } })
 })
 
+test('切換模型被取消（Claude 回維持原模型）：ok:false，不寫已切換', async () => {
+  const r = rig({ control: req({ id: 'm2', op: 'model', arg: 'haiku' }), runText: 'Kept model as Sonnet 5.5' })
+  await r.ctl.poll(r.io)
+  expect(r.last()).toMatchObject({ control: { id: 'm2', ok: false, detail: '沒有切換模型：Kept model as Sonnet 5.5' } })
+})
+
 test('過期的 at（超過 2 分鐘）：忽略，不執行、不寫檔', async () => {
   const r = rig({ control: req({ at: NOW - CONTROL_MAX_AGE_MS - 1 }) })
   await r.ctl.poll(r.io)
@@ -254,6 +260,15 @@ test('執行中橋放棄（跑完控制檔已不在）：照樣寫結果，detai
   const c = r.last().control as { id: string; ok: boolean; detail: string }
   expect(c).toMatchObject({ id: 'r1', ok: true })
   expect(c.detail.startsWith('（橋已放棄等待）')).toBe(true)
+})
+
+test('切換模型跑完橋已放棄：ok:false，無法確認有沒有切換', async () => {
+  let file: string | undefined = req({ id: 'm3', op: 'model', arg: 'haiku' })
+  const r = rig({ control: () => { if (file === undefined) throw new Error('ENOENT'); return file } })
+  const ran = queued(r, () => undefined, () => { file = undefined })
+  await r.ctl.poll(r.io)
+  expect(ran).toEqual(['model'])
+  expect(r.last()).toMatchObject({ control: { id: 'm3', ok: false, detail: '（橋已放棄等待）無法確認有沒有切換模型' } })
 })
 
 test('控制檔還在：正常執行，detail 不加註', async () => {
