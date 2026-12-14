@@ -122,7 +122,7 @@ test('複製失敗：畫面講白話、原文進記錄、選取留著可以再�
   assert.equal(t.hasSelection(), true)
 })
 
-test('#4010 選到字就直接複製，不用按快捷鍵；選取留著、同一段不重複寫', async () => {
+test('#4010 選到字就直接複製，不用按快捷鍵；選取留著', async () => {
   const { t, copied } = attached()
   t.select('一段字')
   await tick(); await tick()
@@ -130,27 +130,27 @@ test('#4010 選到字就直接複製，不用按快捷鍵；選取留著、同�
   assert.equal(t.hasSelection(), true, '選取不被清掉，還能繼續拖大')
   t.select('一段字')
   await tick()
-  assert.deepEqual(copied, ['一段字'], '同一段不重複寫剪貼簿')
+  assert.deepEqual(copied, ['一段字', '一段字'], '重選同一段照樣寫（剪貼簿可能已被別處改掉）')
   t.select('一段字再多一點')
   await tick(); await tick()
-  assert.deepEqual(copied, ['一段字', '一段字再多一點'], '拖大後複製的是最後選到的')
+  assert.deepEqual(copied, ['一段字', '一段字', '一段字再多一點'], '拖大後複製的是最後選到的')
   t.clearSelection()
   await tick()
-  assert.deepEqual(copied, ['一段字', '一段字再多一點'], '取消選取不複製空字串')
+  assert.deepEqual(copied, ['一段字', '一段字', '一段字再多一點'], '取消選取不複製空字串')
   t.select('一段字再多一點')
   await tick(); await tick()
-  assert.deepEqual(copied, ['一段字', '一段字再多一點', '一段字再多一點'], '取消後重選同一段要再複製（剪貼簿可能已被別的程式改掉）')
+  assert.deepEqual(copied, ['一段字', '一段字', '一段字再多一點', '一段字再多一點'], '取消後重選同一段要再複製（剪貼簿可能已被別的程式改掉）')
 })
 
-test('#4010 選字直接複製後再按 Ctrl+C：不重複寫、清掉選取、不送中斷', async () => {
+test('#4010 選字直接複製後、別處複製過再按 Ctrl+C：照樣寫回這段、清掉選取、不送中斷', async () => {
   const { t, copied } = attached()
   t.select('甲')
   await tick(); await tick()
   assert.deepEqual(copied, ['甲'])
   const e = key('c', { ctrlKey: true })
   assert.equal(t.handler(e), false)
-  await tick()
-  assert.deepEqual(copied, ['甲'])
+  await tick(); await tick()
+  assert.deepEqual(copied, ['甲', '甲'], '別處複製過之後按 Ctrl+C 要把這段寫回剪貼簿')
   assert.equal(t.hasSelection(), false)
 })
 
