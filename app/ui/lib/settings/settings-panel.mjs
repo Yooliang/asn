@@ -276,7 +276,7 @@ export const SettingsPanel = {
         <template #logout><logout-panel :autostart="caps.autostart" :before-logout="st.releasePush"></logout-panel></template>
       </asn-profile-panel>
       <asn-notify-panel v-if="catKey === 'notify'" :items="notifyList" :values="notifyValues" :layout="notifyLayout" :push="st.push" @toggle="notifyToggle" @push="on => act('push', on)"></asn-notify-panel>
-      <asn-voice-panel v-if="catKey === 'voice'" :items="voiceList" :cfg="st.voice.cfg" :voices="st.voice.voices" :enabled="st.voice.enabled" :note="st.voice.note" :install-busy="st.voice.installBusy" :stt-ready="st.voice.sttReady" :layout="voiceLayout" @save="patch => act('voice-save', patch)" @install="act('voice-install')"></asn-voice-panel>
+      <asn-voice-panel v-if="catKey === 'voice'" :items="voiceList" :cfg="st.voice.cfg" :voices="st.voice.voices" :enabled="st.voice.enabled === true" :note="st.voice.note" :install-busy="st.voice.installBusy" :stt-ready="st.voice.sttReady" :layout="voiceLayout" @save="patch => act('voice-save', patch)" @install="act('voice-install')"></asn-voice-panel>
       <template v-if="cat === 'cloud'">
         <cloud-invite-panel :layout="panelLayout" :text="CLOUD_TEXT" :screen="screen"></cloud-invite-panel>
       </template>

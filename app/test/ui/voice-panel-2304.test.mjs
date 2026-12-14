@@ -33,6 +33,7 @@ test('#2304 手機改自動念與聲音存回 prefs.voice，壞值退回預設',
 
 test('#2304 電腦與手機共用同一個語音設定元件，手機接 prefs.voice 與外殼聲音清單', () => {
   assert.match(src('lib/settings/settings-panel.mjs'), /<asn-voice-panel v-if="catKey === 'voice'"/)
+  assert.match(src('lib/settings/settings-panel.mjs'), /:enabled="st\.voice\.enabled === true"/, 'enabled 未定時要停用，不能套元件預設 true')
   assert.match(src('pages/m/m.html'), /settingCat === 'voice'/)
   assert.match(src('pages/m/m.html'), /<asn-voice-panel :items="voiceList" :cfg="prefs\.voice" :voices="voiceVoices"/)
   assert.match(src('pages/m/use-peers-settings.mjs'), /readVoices\(\)/)

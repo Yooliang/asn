@@ -236,9 +236,6 @@ function callBridge(win, b, log) {
   }
 }
 
-// 念出訊息的外殼橋（ReadAloud.kt）。事件走外殼事件入口的 shell:read。
-// voices() 取得這支手機的語音合成聲音與語言：{ voices:[{ id, name, lang, quality, needsNet }], langs:[語言標籤] }；
-// 取不到（外殼沒回應、引擎沒啟動、格式壞掉）回空清單加 error 原因並寫一行 log，不靜默失敗；清單真的空（沒有聲音）不帶 error，畫面才能分開寫。
 export const VOICES_WAIT_MS = 5000
 function readBridge(win, b, { log = m => console.info('[ASN]', m) } = {}) {
   if (typeof b.readAvailable !== 'function') return null
@@ -260,7 +257,7 @@ function readBridge(win, b, { log = m => console.info('[ASN]', m) } = {}) {
       const first = run('readVoices')
       if (first === undefined) return Promise.resolve(empty('外殼沒有回應'))
       if (first !== 'pending') { const r = parse(first); return Promise.resolve(r && r.voices.length ? r : r?.error ? empty(r.error) : empty(r ? '清單是空的' : '格式不對', !r)) }
-      return new Promise(resolve => {   // 引擎還在啟動：等外殼用 read-voices 事件送來
+      return new Promise(resolve => {
         const timer = setTimeout(() => { off(); resolve(empty('等太久')) }, VOICES_WAIT_MS)
         const off = subscribe(e => { if (e?.t !== 'read-voices') return; clearTimeout(timer); off(); const r = e.error ? null : parse(e); resolve(r && r.voices.length ? r : empty(e.error || r?.error || (r ? '清單是空的' : '格式不對'), !!(e.error || r?.error || !r))) })
       })
