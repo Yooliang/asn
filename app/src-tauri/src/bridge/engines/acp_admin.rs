@@ -87,23 +87,16 @@ pub fn keyed<'a>(ws: &'a [Slot], key: &WorkerKey) -> Option<&'a Slot> {
     position(ws, key).map(|i| &ws[i])
 }
 
-/// 找不到這個工作者
 pub const NOT_FOUND: &str = "找不到這個工作者";
 pub const KEY_SHARED: &str = "有兩位工作者的設定重複了，ASN 分不清是哪一位，請到那台電腦的設定裡改掉其中一位";
-/// 夥伴記錄暫時讀不到（被占用、權限）：這次什麼都沒動（細節記 log）
 pub const ROSTER_UNREADABLE: &str = "這台電腦暫時讀不到夥伴的記錄，什麼都沒動，請稍後再試";
 
-/// 改名被擋：這位是另外設定的（不是 ASN 開的）。前端辨認、Rust 測試對照都用這一句（句首同 `OUTSIDE_CONFIG_HEAD`）
 const RENAME_OUTSIDE_CONFIG: &str = "這位是另外設定的，請到那台電腦改名";
-/// 移除被擋：同上
 const REMOVE_OUTSIDE_CONFIG: &str = "這位是另外設定的，不能從這裡移除，請到那台電腦的設定裡移除";
-/// 移除做到一半失敗的三句畫面句（錯誤原文只進 log）。前端會把超過 80 字的換成「送出失敗，請稍後再試」，蓋掉「這位已經停掉了」，所以都要在 80 字內
-/// 工作者此時已從清單拿掉，再按一次只會得到「找不到這個工作者」，所以三句都不叫人重試；句首同前端 `REMOVE_HALF_HEAD`（測試對照）
 const REMOVE_HALF_PARTNERS: &str = "這位已經停掉了，但「開新夥伴」的記錄沒清乾淨";
 const REMOVE_HALF_ADOPTED: &str = "這位已經停掉了，但接手夥伴的記錄沒清乾淨";
 const REMOVE_HALF_MODEL: &str = "這位已經停掉了，但記下的模型沒清乾淨";
 
-/// 清單裡找不到「恰好一位」時要回的原因：是真的沒有，還是兩位以上共用同一個固定編號鍵
 fn missing_in(ws: &[Slot], key: &WorkerKey) -> &'static str {
     if ws.iter().filter(|s| s.key == *key).count() > 1 { KEY_SHARED } else { NOT_FOUND }
 }
@@ -729,7 +722,6 @@ mod tests {
         }
     }
 
-    // 還原驗證：把任一句改回內嵌錯誤原文的長句（加「（{e}）」長英文／路徑），或加到 80 字以上，這支會紅
     #[test]
     fn _2702_移除做到一半的畫面句_白話_不超過_80_字_說已停掉() {
         for m in [REMOVE_HALF_PARTNERS, REMOVE_HALF_ADOPTED, REMOVE_HALF_MODEL] {

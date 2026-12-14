@@ -398,10 +398,9 @@ pub(crate) const HEADLESS_OPEN_FAILED: &str = "內建終端服務開不起來，
 #[cfg_attr(not(headless_term), allow(dead_code))]
 pub(crate) const HEADLESS_STARTED_FAILED: &str = "視窗可能已經開了，但沒能記下來，為了不重複開同一段對話沒有再開一次。請看夥伴名單上有沒有出現，沒有再開一次";
 
-/// 開關的分岔點：關著＝直接用 fallback（0.1.113 的 start_window_windows：原生主控台、不提示、不碰自帶終端）；開著才走 [`open_window`]
 pub(crate) fn open_window_gated(on: bool, host: Option<&dyn WinTermHost>, cwd: &Path, spec: &WinSpec, noted: &AtomicBool, fallback: &dyn Fn() -> Result<u32, String>) -> Result<Opened, String> {
     if !on {
-        clear_parked();   // 關著不經 open_window：這條路的 fallback 回 Err 時，也不能讀到上一次沒讀走的旗標（#2358）
+        clear_parked();
         return fallback().map(|pid| Opened { pid, note: None });
     }
     open_window(host, cwd, spec, noted, fallback)

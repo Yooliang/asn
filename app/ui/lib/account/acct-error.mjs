@@ -28,5 +28,4 @@ export function acctErrorText(e) {
   return hasCjk(raw) ? raw : '操作失敗，請稍後再試。'
 }
 
-// 是不是後台的「沒有權限」（HTTP 403）
 export const isForbidden = e => /HTTP 403/.test(typeof e === 'string' ? e : e?.message || '')

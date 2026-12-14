@@ -120,7 +120,6 @@ test('_2702_找不到夥伴視窗與找不到對象_走完 opProgressView 加 ru
   assert.ok(isNoPartnerTarget('找不到這位夥伴的視窗，可能已經關閉了。'))
 })
 
-// 還原驗證：把 OUTSIDE_CONFIG_HEAD 從 isNoPartnerTarget 拿掉，改名與移除被擋那兩句會多出「，再按一次就會重試」而紅
 test('_2702_另外設定的夥伴改名與移除被擋_走完 opProgressView 加 runBanner 不接重試句、說去那台電腦的設定裡改', () => {
   const rs = read('src-tauri/src/bridge/engines/acp_admin.rs')
   const sentences = [...rs.matchAll(/const (?:RENAME|REMOVE)_OUTSIDE_CONFIG: &str = "(這位是另外設定的[^"]*)";/g)].map(m => m[1])
@@ -136,7 +135,6 @@ test('_2702_另外設定的夥伴改名與移除被擋_走完 opProgressView 加
   }
 })
 
-// 還原驗證：把 REMOVE_HALF_HEAD／KEY_SHARED_HEAD 從 NO_RETRY_HEADS 拿掉，這些句子會多出「，再按一次就會重試」而紅
 test('_2702_移除半途失敗與設定重複_走完 opProgressView 加 runBanner 不接重試句', () => {
   const admin = read('src-tauri/src/bridge/engines/acp_admin.rs')
   const half = [...admin.matchAll(/const REMOVE_HALF_\w+: &str = "([^"]+)";/g)].map(m => m[1])

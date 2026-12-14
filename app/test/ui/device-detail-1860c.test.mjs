@@ -102,7 +102,6 @@ test('電腦：正常的設備詳情沒有「忘記這台」也沒有「重新�
   assert.ok(blocked.includes('只有你剛重灌或換掉它時才按「重新認這台」。如果你沒動過它，不要按。'))
   assert.ok(blocked.indexOf('dv-block') < blocked.indexOf('class="dv-tabs"'), '提示在詳情最上面（分頁之前）')
   assert.ok(!blocked.includes('忘記這台'), '不再叫「忘記這台」')
-  // 沒有認得紀錄的設備（雲端、尚未連線過）也沒有這顆
   assert.ok(!(await render({ dev: 'W' }, st({ known: known([]) }))).includes('重新認這台'))
 })
 
