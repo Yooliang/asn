@@ -720,10 +720,21 @@ pub mod live {
         Ok(changed)
     }
 
-    /// 上傳這台的公鑰（沒有金鑰就先建）
     pub async fn publish(relay: &Relay, dir: &Path) -> Result<(), String> {
-        let k = key_async(dir).await?;
-        relay.api("device_key_publish", Some(publish_body(&k.public_b64(), platform()))).await.map(|_| ())
+        publish_reply(relay, dir, std::sync::Arc::new(key)).await.map(|_| ())
+    }
+
+    pub type KeyLoader = std::sync::Arc<dyn Fn(&Path) -> Result<DeviceKey, String> + Send + Sync>;
+
+    pub async fn publish_reply(relay: &Relay, dir: &Path, load: KeyLoader) -> Result<Value, String> {
+        let d = dir.to_path_buf();
+        let k = tokio::task::spawn_blocking(move || load(&d)).await.map_err(|e| e.to_string())??;
+        relay.api("device_key_publish", Some(publish_body(&k.public_b64(), platform()))).await
+    }
+
+    pub fn adopt(dir: &Path, pending: &PendingKey, prot: &dyn crate::auth::Protector) -> Result<Adopted, String> {
+        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        super::adopt::adopt(dir, pending, prot)
     }
 
     pub async fn publish_until_ok(relay: &Relay, dir: &Path) {
@@ -768,23 +779,21 @@ pub mod live {
         }
     }
 }
-
+#[path = "device_id/adopt.rs"]
+mod adopt;
+pub use adopt::{generate_pending, Adopted, PendingKey};
 #[path = "device_id/signed_peer.rs"]
 mod signed_peer;
 pub use signed_peer::{trust_signed_request, Accept};
-
 #[path = "device_id/tests.rs"]
 #[cfg(test)]
 mod tests;
-
 #[path = "device_id/signed_peer_tests.rs"]
 #[cfg(test)]
 mod signed_peer_tests;
-
 #[path = "device_id/auth_pick_tests.rs"]
 #[cfg(test)]
 mod auth_pick_tests;
-
 #[path = "device_id/signed_publish_tests.rs"]
 #[cfg(test)]
 mod signed_publish_tests;

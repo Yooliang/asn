@@ -100,13 +100,13 @@ pub fn execute(cmd: PairCmd, s: &Setup) -> Result<String, String> {
 }
 
 #[cfg(unix)]
-fn owner_uid(p: &Path) -> Option<u32> {
+pub(super) fn owner_uid(p: &Path) -> Option<u32> {
     use std::os::unix::fs::MetadataExt;
     std::fs::metadata(p).ok().map(|m| m.uid())
 }
 
 #[cfg(not(unix))]
-fn owner_uid(_p: &Path) -> Option<u32> {
+pub(super) fn owner_uid(_p: &Path) -> Option<u32> {
     None
 }
 
