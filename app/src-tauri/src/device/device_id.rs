@@ -703,12 +703,23 @@ pub mod live {
         relay.api("device_key_publish", Some(publish_body(&k.public_b64(), platform()))).await.map(|_| ())
     }
 
-    /// 上傳這台的公鑰，失敗隔 10 分鐘再試，成功就停（電腦版啟動時、無視窗版開始輪詢前用同一支）
     pub async fn publish_until_ok(relay: &Relay, dir: &Path) {
         while let Err(e) = publish(relay, dir).await {
             elog!("上傳設備公鑰失敗：{e}");
             tokio::time::sleep(std::time::Duration::from_secs(600)).await;
         }
+    }
+
+    pub const SIGNED_PUBLISH_CHECK: std::time::Duration = std::time::Duration::from_secs(60);
+    pub const SIGNED_PUBLISH_RETRY: std::time::Duration = std::time::Duration::from_secs(600);
+
+    pub fn needs_signed_publish(done: Option<&str>, account: Option<&str>) -> bool {
+        account.is_some() && done != account
+    }
+
+    pub async fn publish_signed(relay: &Relay, dir: &Path, token: &str) -> Result<(), String> {
+        let k = key_async(dir).await?;
+        relay.api_signed("device_key_publish", Some(publish_body(&k.public_b64(), platform())), Some(token)).await.map(|_| ())
     }
 
     pub fn pair_phone(dir: &Path, node: &str, label: &str, sign_pub: &str, now_ms: u64) -> Result<(), String> {

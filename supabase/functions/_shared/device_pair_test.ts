@@ -14,7 +14,24 @@ function mk(data: unknown = { ok: true }) {
 
 Deno.test("動作只剩上傳公鑰和通知，都用節點金鑰（不再手動配對）", () => {
   assertEquals([...DEVICE_PAIR_ACTIONS].sort(), ["device_key_alert", "device_key_publish"]);
-  assertEquals(DEVICE_PAIR_SIGNED_ACTIONS.size, 0);
+  assertEquals([...DEVICE_PAIR_SIGNED_ACTIONS], ["device_key_publish"]);
+});
+
+Deno.test("#4072 帶本人簽章的上傳走簽章版、敲門鈴；沒簽章照舊版函式、不擋", async () => {
+  const signed = mk({ ok: true, bell_topics: ["bell-x"] });
+  assertEquals((await handleDevicePairAction(signed.deps, me, "device_key_publish", { sign_pub: PUB }, "u-1")).status, 200);
+  assertEquals(signed.calls[0], { fn: "asn_relay_device_key_publish_signed", args: { p_node: me.id, p_sign_pub: PUB, p_platform: null, p_signed_user: "u-1" } });
+  assertEquals(signed.rung, ["bell-x"]);
+  const plain = mk();
+  assertEquals((await handleDevicePairAction(plain.deps, me, "device_key_publish", { sign_pub: PUB, platform: "desktop" }, null)).status, 200);
+  assertEquals(plain.calls[0].fn, "asn_relay_device_key_publish");
+});
+
+Deno.test("#4072 已帶證明的公鑰沒簽章換不掉：回 409 sign_required", async () => {
+  const m = mk({ error: "sign_required" });
+  const r = await handleDevicePairAction(m.deps, me, "device_key_publish", { sign_pub: PUB }, null);
+  assertEquals(r.status, 409);
+  assertEquals((r.body as { error: string }).error, "sign_required");
 });
 
 Deno.test("上傳公鑰：格式要對", async () => {

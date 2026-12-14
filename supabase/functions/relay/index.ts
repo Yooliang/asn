@@ -46,6 +46,7 @@ import { handlePermReqAction, PERM_REQ_ACTIONS, PERM_REQ_SIGNED_ACTIONS } from "
 import { FP_SHOW_ACTIONS, FP_SHOW_SIGNED_ACTIONS, handleFpShowAction } from "../_shared/fp_show.ts";
 import { handleReport, handleReportGet } from "../_shared/report.ts";
 import { DEVICE_PAIR_ACTIONS, DEVICE_PAIR_SIGNED_ACTIONS, handleDevicePairAction } from "../_shared/device_pair.ts";
+import { deviceKeyTrusted } from "../_shared/device_trust.ts";
 import { handleTermViewAction, TERM_VIEW_ACTIONS, TERM_VIEW_SIGNED_ACTIONS } from "../_shared/term_view_ctl.ts";
 import { handlePushAction, notifyPush, PUSH_ACTIONS } from "../_shared/push_ctl.ts";
 import { handleNodeRotate, NODE_ROTATE_ACTION } from "../_shared/node_rotate.ts";
@@ -620,10 +621,10 @@ async function handle(req: Request): Promise<Response> {
       else if (s.data?.requested === true && typeof s.data?.requested_by === "string") {
         setup = { setup_requested: true, setup_requested_by: s.data.requested_by };
         if (typeof s.data.kind === "string" && s.data.kind !== "claude") setup.setup_kind = s.data.kind;
-        // #1592：重新登入多帶 setup_mode（install 不帶，舊版 ASN 看不到這個欄）
         if (s.data.mode === "relogin" || s.data.mode === "relogin_phone") setup.setup_mode = s.data.mode;
         if (typeof s.data.rid === "string") {
-          Object.assign(setup, { setup_rid: s.data.rid, setup_payload: s.data.payload, setup_sig: s.data.sig, setup_p_node: s.data.p_node, setup_p_sign_pub: s.data.p_sign_pub ?? null, setup_expires_at: s.data.expires_at });
+          const setup_p_signed = await deviceKeyTrusted(async (fn, args) => await db.rpc(fn, args), me.id, s.data.p_node, s.data.p_sign_pub);
+          Object.assign(setup, { setup_rid: s.data.rid, setup_payload: s.data.payload, setup_sig: s.data.sig, setup_p_node: s.data.p_node, setup_p_sign_pub: s.data.p_sign_pub ?? null, setup_p_signed, setup_expires_at: s.data.expires_at });
         }
       }
     }
