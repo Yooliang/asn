@@ -210,4 +210,7 @@ test('#4214 同名夥伴已在跑：本機前台限定以外的開法沒把第�
   assert.equal(initialMessageDropped({ existing: true, initial_dropped: true }, fg, typed), true)
   assert.equal(initialMessageDropped({ existing: true }, bg, '  '), false)
   assert.match(existingPartnerNoticeText('小乙', '', initialMessageDropped({ existing: true }, bg, typed)).body, /開場訊息沒有送出/)
+  const src = jsSource('ui/pages/list/ads-terms.mjs')
+  assert.match(src, /const beforeIds = \[\.\.\.core\.friends\.keys\(\)\]/, '送出前先記下名單上已有的代號')
+  assert.match(src, /resolveNewTyped\(\[\.\.\.core\.friends\.values\(\)\], first\.node, first\.name, beforeIds\)/, '第一句話只送新出現的那位，不送同名舊夥伴')
 })
