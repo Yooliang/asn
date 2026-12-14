@@ -573,6 +573,7 @@ mod names;
 mod notices;
 mod mismatch;
 mod watch;
+mod account_watch;
 mod facade;
 mod helpers;
 mod early_exit;
