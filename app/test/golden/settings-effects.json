@@ -342,7 +342,8 @@
    "input": "按一下",
    "reveals": [
     "button|‹ 進階設定#1",
-    "checkbox|換帳號後自動選繼續#1"
+    "checkbox|換帳號後自動選繼續#1",
+    "checkbox|遠端控制（Remote Control，/rc）#1"
    ],
    "calls": [
     {
@@ -432,6 +433,37 @@
    "storage": [],
    "dialog": null,
    "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
+   "via": "button|詳情#1",
+   "kind": "checkbox",
+   "label": "遠端控制（Remote Control，/rc）",
+   "nth": 1,
+   "input": "勾選",
+   "calls": [
+    {
+     "cmd": "launch_prefs_set",
+     "args": {
+      "prefs": {
+       "claudeRemoteControl": true,
+       "cwdAllow": [],
+       "launchDisplay": "foreground",
+       "recentCwd": [],
+       "showAdvanced": false
+      }
+     },
+     "err": "command launch_prefs_set not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "launch-remote-control"
+   ],
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -1810,36 +1842,6 @@
    "dialog": null,
    "acts": [
     "launch-cwd-add"
-   ],
-   "platformOnly": "desk"
-  },
-  {
-   "platform": "desk",
-   "cat": "launch",
-   "kind": "checkbox",
-   "label": "讓 claude.ai 能遠端接手這位夥伴",
-   "nth": 1,
-   "input": "勾選",
-   "calls": [
-    {
-     "cmd": "launch_prefs_set",
-     "args": {
-      "prefs": {
-       "claudeRemoteControl": true,
-       "cwdAllow": [],
-       "launchDisplay": "foreground",
-       "recentCwd": [],
-       "showAdvanced": false
-      }
-     },
-     "err": "command launch_prefs_set not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "launch-remote-control"
    ],
    "platformOnly": "desk"
   },

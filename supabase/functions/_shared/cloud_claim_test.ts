@@ -48,7 +48,7 @@ Deno.test("#3521 start 種類或名字不合格：400，不碰資料庫", async 
     assertEquals(r.status, 400, JSON.stringify(body));
     assertEquals(log.length, 0);
   }
-  assertEquals(parseStartClient({ kind: "cloud" }), { kind: "cloud", name: null, claimed: null });
+  assertEquals(parseStartClient({ kind: "cloud" }), { kind: "cloud", name: null, claimed: null, signPub: null });
 });
 
 Deno.test("#3521 peek：要登入憑證；回種類、自報名字、申請多久了；錯碼照資料庫限次", async () => {

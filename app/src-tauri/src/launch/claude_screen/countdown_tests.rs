@@ -98,3 +98,16 @@ fn _3317_倒數句算進四十行上限_完整與否看原文不看排除後() {
     assert_eq!(without.text.split('\n').count(), 40);
     assert!(without.complete, "{}", without.text);
 }
+
+#[test]
+fn 警告符號後面接別的字_或符號不只一個_都不拿掉() {
+    for line in [
+        " ⚠ rm -rf d1",
+        " ⚠ ⚠ Claude Code will automatically block this request in 1:46, to avoid holding up an unattended session",
+        " ⚠ echo Claude Code will automatically block this request in 1:46, to avoid holding up an unattended session",
+    ] {
+        let text = format!("上\n{line}\n{ASK}");
+        assert_eq!(without_countdown(&text), text);
+    }
+}
+
