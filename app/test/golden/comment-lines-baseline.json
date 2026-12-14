@@ -473,7 +473,7 @@
     "app/src-tauri/src/launch/auto_resume.rs": 110,
     "app/src-tauri/src/launch/auto_resume/key_tests.rs": 13,
     "app/src-tauri/src/launch/auto_resume/tests.rs": 85,
-    "app/src-tauri/src/launch/awaiting.rs": 54,
+    "app/src-tauri/src/launch/awaiting.rs": 53,
     "app/src-tauri/src/launch/child_pipes.rs": 19,
     "app/src-tauri/src/launch/child_pipes_tests.rs": 4,
     "app/src-tauri/src/launch/claude_screen.rs": 98,
