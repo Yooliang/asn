@@ -1588,7 +1588,7 @@
     "app/test/ui/settings-dialog.test.mjs": 35,
     "app/test/ui/settings-effects.test.mjs": 11,
     "app/test/ui/settings-form-style.test.mjs": 7,
-    "app/test/ui/settings-kit-guard.test.mjs": 42,
+    "app/test/ui/settings-kit-guard.test.mjs": 41,
     "app/test/ui/settings-list.test.mjs": 33,
     "app/test/ui/settings-save-callers-2162.test.mjs": 6,
     "app/test/ui/settings-save.test.mjs": 14,
