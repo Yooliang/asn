@@ -59,3 +59,17 @@ test('#4041 查到之前就換開別人的選單：舊的查詢結果不套到�
   menu.closeBuddyMenu()
   held = null
 })
+
+test('#4041 主控台還沒查到就換開別人的選單：舊的結果不蓋掉新選單的「背景／前台切換」', async () => {
+  let release
+  held = { cmd: 'partner_console_query', id: 'p-甲', promise: new Promise(r => { release = r }) }
+  const late = open('p-甲')
+  await settle()
+  await open('p-乙')
+  assert.equal(menu.buddySlots.value.window.ok, true, menu.buddySlots.value.window.reason)
+  release({ can_toggle: false })
+  await late
+  assert.equal(menu.buddySlots.value.window.ok, true, menu.buddySlots.value.window.reason)
+  menu.closeBuddyMenu()
+  held = null
+})
