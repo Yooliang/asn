@@ -23,7 +23,7 @@ import { verifyOnline } from './verify_online.mjs'
 import { checkRecord } from './site_record_check.mjs'
 import { listZip } from './zip_lite.mjs'
 import { REPO, publishRelease as realPublishRelease, attachToRelease as realAttachToRelease, realGh, realGhDownload, realGhDownloadArtifact, realGhUpload, releaseState, reuseReleaseSig, sha256 } from './github_release.mjs'
-import { pushSiteToMain, checkoutSiteSha, redeployIfSiteMoved } from './site_to_main.mjs'
+import { pushSiteToMain, checkoutSiteSha, withDeploySite, redeployIfSiteMoved } from './site_to_main.mjs'
 import { linuxSignPublish } from './linux_publish.mjs'
 import { makeAsnCli, asnCliFail, formatPostFailedMarker } from './asn_cli.mjs'
 import { EXIT_HEAD_BEHIND } from './auto_publish_core.mjs'
@@ -140,10 +140,10 @@ export async function localSignPublish(opts, deps) {
 
     await step(1, '來源綁定', async () => {
       { const res = checkTagRefs(tag, gitAncestorProbe(git, S.tagSha), releaseLine); if (!res.ok) bad(notOnRefsMessage(tag, res.tried)) }
-      const base = baseRefOfTag(tag, gitAncestorProbe(git, S.tagSha), releaseLine)
-      const a = blobOf(tag, WORKFLOW), b = blobOf(base, WORKFLOW)
-      if (!a || !b) bad(`讀不到 ${WORKFLOW}（標籤或 ${base} 上沒有）`)
-      if (a !== b) bad(`標籤上的 ${WORKFLOW} 與 ${base} 上的不同（位元組不相同）`)
+      S.base = baseRefOfTag(tag, gitAncestorProbe(git, S.tagSha), releaseLine)
+      const a = blobOf(tag, WORKFLOW), b = blobOf(S.base, WORKFLOW)
+      if (!a || !b) bad(`讀不到 ${WORKFLOW}（標籤或 ${S.base} 上沒有）`)
+      if (a !== b) bad(`標籤上的 ${WORKFLOW} 與 ${S.base} 上的不同（位元組不相同）`)
       const okRun = r => r && (r.path === WORKFLOW || r.path === `${WORKFLOW}@refs/tags/${tag}`) && r.event === 'push' && r.head_sha === S.tagSha && (r.head_branch === undefined || r.head_branch === tag)
       let run
       if (opts.runId) {
@@ -341,20 +341,20 @@ export async function localSignPublish(opts, deps) {
           return { [SITE_FILES[0]]: out.latestText, [SITE_FILES[1]]: out.indexText }
         },
       })
-      checkoutSiteSha(git, r.sha)
+      checkoutSiteSha(git, r.sha, S.base)
       S.siteSha = r.sha
     })
 
-    // ---- 9 firebase 部署（predeploy 照舊由 firebase.json 觸發；部署的是主線的 site/）
     await step(9, 'firebase 部署', async () => {
-      await firebase({ version: S.firebaseVersion, args: ['deploy', '--only', 'hosting', '--project', FIREBASE_PROJECT], cwd: path.join(repoRoot, 'site') })
+      await withDeploySite({ git, mkTmp: deps.mkTmp, log, repoRoot, base: S.base, sha: S.siteSha }, cwd =>
+        firebase({ version: S.firebaseVersion, args: ['deploy', '--only', 'hosting', '--project', FIREBASE_PROJECT], cwd }))
       redeployIfSiteMoved({ git, gh, repo: REPO, sha: S.siteSha, log })
       await noteLinuxGap()
     })
 
-    // ---- 9 線上核對
     await step(10, '線上核對', async () => {
-      const skill = JSON.parse(fsx.readFileSync(path.join(repoRoot, 'site', 'public', 'skill', 'version.json'), 'utf8'))
+      const skillRel = 'site/public/skill/version.json'
+      const skill = JSON.parse(S.base === 'origin/main' ? fsx.readFileSync(path.join(repoRoot, ...skillRel.split('/')), 'utf8') : showAt(S.siteSha, skillRel))
       const r = await verifyOnline({
         expected: { version, notes: S.latest.notes, signature: S.latest.platforms[PLATFORM].signature, sigText: S.sigText, exeSha256: S.exeSha, exeSize: S.exeSize, skill },
         base: SITE_BASE, fetchFn, sleep, now, attempts: deps.onlineAttempts ?? 10, intervalMs: deps.onlineIntervalMs ?? 15000, log,

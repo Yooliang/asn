@@ -121,7 +121,6 @@ async function peek() {
     if (inflight.has(now)) return
     if (request?.forCode !== now) request = null
     putBack(now)
-    if (pressed?.over) pressed = null
     hold(false)
     if (pressed?.over) pressed = null
     return show()

@@ -99,7 +99,7 @@ const seen = (m) => {
   const attrs = m.findAll('[aria-label],[placeholder],[title]').flatMap((el) => ['aria-label', 'placeholder', 'title'].map((a) => el.getAttribute(a)).filter(Boolean))
   return `${m.container.textContent}\n${attrs.join('\n')}`
 }
-const checks = (m) => m.findAll('input[type=checkbox]').map((el) => [el.getAttribute('aria-label'), el.checked])
+const checks = (m) => m.findAll('[role="switch"]').map((el) => [el.getAttribute('aria-label'), el.getAttribute('aria-checked') === 'true'])
 
 test('設定表單：每一類都轉得出來，各類原本的項目都在', async () => {
   const want = {
@@ -168,7 +168,7 @@ test('設定表單：照目前的值顯示（選中項、勾選、數字、文�
   await withCat('voice', off, (m) => assert.ok(seen(m).includes('念出訊息要由維護者在後台啟用')))
 })
 
-test('設定表單：通知四個勾選照目前的值顯示', async () => {
+test('設定表單：通知四個開關照目前的值顯示', async () => {
   const st = fullState(); st.notify = { toast: false, msg: true, nudge: false, file: true }
   await withCat('notify', st, (m) => {
     assert.deepEqual(checks(m), [['右下角通知', false], ['通知聲音', true], ['震動聲音', false], ['收到檔案聲音', true]])
