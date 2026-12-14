@@ -1037,7 +1037,7 @@ fn 手機要求_種類與裝置碼型的內容_缺一個欄位就整組不帶_�
     let full = json!({ "setup_requested": true, "setup_requested_by": "u", "setup_kind": "codex", "setup_rid": "R", "setup_payload": "{}", "setup_sig": "S", "setup_p_node": "PH", "setup_p_sign_pub": "K" });
     let a = setup_ask_of(&full).unwrap();
     assert_eq!(a.kind, "codex");
-    assert_eq!(a.device, Some(DeviceAsk { rid: "R".into(), payload: "{}".into(), sig: "S".into(), p_node: "PH".into(), p_sign_pub: Some("K".into()) }));
+    assert_eq!(a.device, Some(DeviceAsk { rid: "R".into(), payload: "{}".into(), sig: "S".into(), p_node: "PH".into(), p_sign_pub: Some("K".into()), p_signed: false }));
     let mut miss = full.clone();
     miss.as_object_mut().unwrap().remove("setup_sig");
     assert_eq!(setup_ask_of(&miss).unwrap().device, None, "缺簽章就不帶，本機會拒絕");
