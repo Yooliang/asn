@@ -1,8 +1,6 @@
-//! PartnerOps：建構、一次只做一件的鎖、找活著的視窗。
 use super::*;
 
-/// 佔著的一個操作位；丟掉時自動放掉
-pub(super) struct TurnGuard {
+pub(crate) struct TurnGuard {
     ops: Arc<PartnerOps>,
     key: String,
 }
