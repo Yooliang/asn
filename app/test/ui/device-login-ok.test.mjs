@@ -22,6 +22,7 @@ test('列表：只有明確的 true 才算允許；沒帶（舊版）就是不�
   const v = normalizeView({ peers: [{ node: 'a', name: 'A', login_ok: true }, { node: 'b', name: 'B', login_ok: 'yes' }, { node: 'c', name: 'C' }] })
   assert.deepEqual(v.peers.map(p => p.loginOk), [true, false, false])
   assert.match(KNOWN.loginOk, /允許/)
-  assert.match(KNOWN.loginOkWarn, /只勾你自己的手機/)
+  assert.match(KNOWN.loginOkWarn, /開了之後.*只開給你自己的手機/)
+  assert.doesNotMatch(KNOWN.loginOkWarn, /勾/, '開關下方說明不再叫使用者勾')
 })
 
