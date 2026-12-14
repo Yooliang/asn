@@ -251,10 +251,23 @@ test('#4143 寫完開始之後發現別人也開始了就停下', () => withRepo
 
 test('#4143 時鐘比上一筆慢，新的一筆仍排在最後', () => withRepo(async r => {
   await r.baseline()
+  r.release()
   r.commit({ [RELAY]: 'export const v = 2' })
   const out = await r.deploy(['fn'], { now: () => new Date('2000-01-01T00:00:00Z') })
   assert.equal(out.code, 0, out.text)
-  assert.equal((await r.deploy(['fn'])).code, 0)
+  assert.deepEqual(r.gate(), { state: 'deployed', release: true })
+}))
+
+test('#4143 回退只收之前的提交與回復檔', () => withRepo(async r => {
+  const same = r.commit({ [DOWN]: 'select 0;' })
+  await r.baseline()
+  const notOlder = await r.deploy(['fn', '--rollback', same])
+  assert.equal(notOlder.code, 1)
+  assert.match(notOlder.text, /之前的提交/)
+  const wrongFile = await r.deploy(['db', '--rollback', r.first, M1])
+  assert.equal(wrongFile.code, 1)
+  assert.match(wrongFile.text, /不是 supabase\/rollback/)
+  assert.deepEqual([...notOlder.commands, ...wrongFile.commands], [])
 }))
 
 test('#4143 對帳不過、部署失敗、套用失敗都不寫完成', () => withRepo(async r => {
