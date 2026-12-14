@@ -1,4 +1,3 @@
-// 分頁依／分組依：維度計算、選項連動、舊設定轉換、廠商推斷。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DEFAULT_DIMS, groupItems, groupOptions, dimsToSave, loadDims, normalizeDims, pageItems, pageTabs, withTabDim } from '../../ui/lib/roster/dims.mjs'

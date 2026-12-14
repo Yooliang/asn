@@ -80,7 +80,6 @@ export const ITEM_NEEDS = build(
   group([], 'file.me.groupOrder'),
   group([], 'app.usage-bar', 'file.local.asnUsageBar'),
   group([], 'avatar-style', 'file.local.asnAvatarStyle'),
-  // 六、提醒與聲音
   group(['desktopToast'], 'notify', 'file.me.notify'),
   group(['vibrate'], 'prefs.vibrateNudge', 'file.me.mobilePrefs'),
   group(['vibrate'], 'prefs.vibrateMsg'),

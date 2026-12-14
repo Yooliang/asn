@@ -31,19 +31,15 @@ export function loadDims(saved) {
   if (s.tabDim || s.groupDim) return normalizeDims(s)
   return normalizeDims({ tabDim: 'device', groupDim: s.groupMode === 'engine' ? 'engine' : 'status' })
 }
-// 使用者改了分頁依：分組若撞到就自動換
 export const withTabDim = (cur, tabDim) => normalizeDims({ ...cur, tabDim })
 export const dimsToSave = (cur = {}) => ({ tabDim: cur.tabDim, groupDim: cur.groupDim, groupOrder: uniqueStrings(cur.groupOrder) })
 
-// 夥伴層級的「非離線」（左邊頁籤依引擎／狀態分時一位位夥伴的人數），不是設備在線：沒帶 status 的舊資料照舊算線上，所以不用設備層級的在線白名單（roster.mjs，#1830）
 const online = f => f.status !== 'offline'
-const sumTab = (t, friends) => { for (const f of friends) { t.total++; if (online(f)) t.online++; if (!isArchived(f)) t.unread += f.unread || 0 } return t }   // 已封存的不算進紅點（asn#3003）
+const sumTab = (t, friends) => { for (const f of friends) { t.total++; if (online(f)) t.online++; if (!isArchived(f)) t.unread += f.unread || 0 } return t }
 
-// 頁籤清單 { all, visible, more }；每項 { key, label, short, dot, unread, online, total, empty }
-// 設備：本機第一、照名單順序、消失但有紀錄的排最後；廠商：Claude、Gemini、Grok、Codex、DeepSeek、其他字母、「其他」最後；狀態：固定四個。
 export function pageTabs(friends, dim, { selfNode, selfName = '', nodeNames = null, nodeOrder = [], deviceOrder = [], shown = [], removed = [], max = DEVICE_TAB_MAX, cloudOnline = [] } = {}) {
   let all, hidden = []
-  const seen = friends   // 設備頁籤要看全部（ASN 視窗讓設備存在，但 deviceTabs 不計它）
+  const seen = friends
   if (dim !== 'device') friends = withoutAsn(friends)
   if (dim === 'status') {
     all = STATUS_LIST.map(([key, label]) => sumTab({ key, label, short: '', dot: key, unread: 0, online: 0, total: 0 }, friends.filter(f => levelOf(f) === key)))
