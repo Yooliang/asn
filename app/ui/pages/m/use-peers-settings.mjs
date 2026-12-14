@@ -41,7 +41,7 @@ import {
 } from '../../lib/update/releases.mjs'
 import { ABOUT_LOG_VIEWER, aboutView, isAboutUrl } from '../../lib/update/about-info.mjs'
 import { notifyItems } from '../../parts/notify-panel.mjs'
-import { voiceItems } from '../../parts/voice-panel.mjs'
+import { phoneVoices, voiceItems } from '../../parts/voice-panel.mjs'
 import { normalizeVoicePrefs } from '../../lib/mobile/mobile.mjs'
 import { lookItems } from '../../parts/look-panel.mjs'
 import { LOOK_CUSTOM, MOBILE_FIXED_LOOK } from '../../lib/settings/look-info.mjs'
@@ -208,17 +208,11 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     const replaceDo = (node, old) => void replaceFlow.replace(node, old)
     const replaceKeep = node => void replaceFlow.dismiss(node)
     void replaceFlow.load()
-    // 通知上的「查看設備」（#1860 H；去哪由 notice.mjs 的 noticeGoOf 決定，電腦同一份規則）：
-    // 每一則新設備通知各自一列（標題＋按鈕），不看最後一則是什麼，也不會因為後面來了別種通知就消失
-    // 現況＝設備樹與帳號列表一起看：任何一邊說失效就照列（設備樹離開「設備與帳號」頁後會停在舊值）、說已恢復才不列、兩邊都不知道照列（#2730）
     const noticeGos = computed(() => noticeGoRows(noticeLog.value, { now: Date.now(), loginLost: node => claudeLoginLostEither(acctDevs.value, acctRoster.value, node), quotaOut: (node, since) => claudeQuotaOutFromRoster(acctRoster.value, node, { since }), chatState: chatStateIn(friends.value) }))
-    // 登入失效、夥伴要重新登入、額度：開「設備與帳號」那台電腦的細部頁（「重新登入」在那裡）；那台不在清單裡就停在設備列表
-    // 前往對話（#3083）：進那位的對話（畫面上還有沒抄下來的金鑰時照舊先問）
     const goNotice = go => { if (go?.page === 'devices') openSetting('devices'); else if (go?.page === 'acct') void openAcct({ tab: 'devices', node: go.node }); else if (go?.page === 'chat') askBeforeLeave(null, () => openChat(go.friendId)) }
     const settingRows = computed(() => mobileSettingRows({ skin: prefs.skin, name: myName.value, hasUpload: selfHasUpload.value, vibrateNudge: prefs.vibrateNudge, vibrateMsg: prefs.vibrateMsg, ttsAuto: prefs.voice?.tts_auto === true, sttLang: prefs.voice?.stt_lang, playView: playView.value, version: info.version, devices: acctDevs.value, accountCount: rosterAccountCount(acctMy.value) }))
     const settingCat = computed(() => (fourthPage.value?.kind === 'setting' ? fourthPage.value.cat : ''))
     const settingTitle = computed(() => mobileSettingTitle(settingCat.value))
-    // 進階設定（#2923）：清單 → 某一家是多一層（跟指引單篇一樣），系統返回鍵回清單
     const advVendor = computed(() => advancedVendorOf(settingCat.value))
     const isAdvanced = computed(() => settingCat.value === ADVANCED_KEY || advVendor.value !== '')
     const advancedLayout = ATTRS_ANDROID.layout
@@ -279,22 +273,21 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     const openLoginPage = async (url, failText) => {
       try { await openLink(url); return '' } catch (e) { console.info('[ASN] 開啟登入頁失敗', String(e?.message ?? e).split(url).join('（網址略）')); return failText }
     }
-    const openAboutLink = url => { if (isAboutUrl(url)) openLink(url)?.catch(e => console.info('[ASN] 開啟連結失敗', String(e?.message ?? e))) }   // 交給系統瀏覽器（Rust 端 open_link 只放行 http／https）
-    const notifyList = notifyItems(capsAndroid), notifyLayout = ATTRS_ANDROID.layout   // 「提醒與聲音」頁的項目（由手機的能力表算出）與版面；prefs.vibrate*、推播開關的接線留在這裡（元件只發事件）
+    const openAboutLink = url => { if (isAboutUrl(url)) openLink(url)?.catch(e => console.info('[ASN] 開啟連結失敗', String(e?.message ?? e))) }
+    const notifyList = notifyItems(capsAndroid), notifyLayout = ATTRS_ANDROID.layout
     const setNotifyPref = ({ key, on }) => { prefs[key] = on === true }
     const voiceList = voiceItems(capsAndroid), voiceLayout = ATTRS_ANDROID.layout
-    const voiceVoices = ref([])
-    const loadVoiceVoices = async () => { const r = await readVoices().catch(() => null); voiceVoices.value = (r?.voices ?? []).map(v => ({ id: v.id, label: v.name || v.id })) }
+    const voiceVoices = ref(null)
+    const loadVoiceVoices = async () => {
+      voiceVoices.value = null
+      try { const r = await readVoices(); voiceVoices.value = phoneVoices(r?.voices) } catch (e) { console.info('[ASN] 讀聲音清單沒成功', String(e?.message ?? e)); voiceVoices.value = [] }
+    }
     watch(settingCat, c => { if (c === 'voice') void loadVoiceVoices() })
     const setVoicePref = patch => { prefs.voice = normalizeVoicePrefs({ ...prefs.voice, ...patch }) }
-    // 「外觀」頁：項目由手機的能力表與 LOOK_CUSTOM.mobile（設定值清單：自訂選項手機「無（未做）」，所以只有外觀三選一）算出；選外觀直接寫 prefs.skin。
-    // 對話窗固定的三個值（頭像模式、文字底色、工具列位置）原本寫死在 m.html，現在取自 MOBILE_FIXED_LOOK（值照舊）
     const lookList = lookItems(capsAndroid, LOOK_CUSTOM.mobile), lookLayout = ATTRS_ANDROID.layout, setSkin = k => { prefs.skin = k }, fixedLook = MOBILE_FIXED_LOOK
-    // 「更新」頁：手機由 Google Play 更新，只有 Play 那一項
     const updateList = PLAY_ITEMS, updateLayout = ATTRS_ANDROID.layout
-    const profileLayout = ATTRS_ANDROID.layout   // 「個人」頁版面（手機是 stack；大頭貼選檔後的流程仍在 pickAvatar，元件只畫畫面）
-    const aboutLayout = ATTRS_ANDROID.layout, aboutLogViewer = ABOUT_LOG_VIEWER.mobile   // 「關於」頁版面與「記錄」卡（手機沒有，見設定值清單 open-ui-log 那一列）
-    // 官網、隱私權政策開瀏覽器（openAboutLink）；版本紀錄＝「更新」頁（openSetting('update')）、使用指引＝指引頁（openGuides），都在 App 內；事件在 m.html 的 asn-about-panel 上接
+    const profileLayout = ATTRS_ANDROID.layout
+    const aboutLayout = ATTRS_ANDROID.layout, aboutLogViewer = ABOUT_LOG_VIEWER.mobile
     const openGuides = () => askBeforeLeave(guidePage(), () => fourthNav.openPage(guidePage()))
     const leaveSt = reactive({ ask: null })
     const leave = createLeaveAsk({ nav, st: leaveSt, go, back: () => fourthNav.backOnce(), needs: next => !!cloudSt.created || needsLeaveAsk(fourthSt.fourth, next, { draft: lchDraft.value }) })

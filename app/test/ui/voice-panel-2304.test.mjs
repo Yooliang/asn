@@ -5,7 +5,7 @@ import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
 import { MOBILE_SETTING_KEYS, mobileSettingRows } from '../../ui/lib/mobile/mobile-settings.mjs'
-import { voiceItems, VOICE_TEXT } from '../../ui/parts/voice-panel.mjs'
+import { phoneVoices, voiceItems, VOICE_PANEL_TEXT } from '../../ui/parts/voice-panel.mjs'
 import { normalizeVoicePrefs } from '../../ui/lib/mobile/mobile.mjs'
 
 const src = f => readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
@@ -22,7 +22,8 @@ test('#2304 手機語音頁只有自動念、聲音與固定辨識說明，電�
   assert.deepEqual(voiceItems(capsAndroid).map(i => i.kind), ['voice', 'auto', 'fixedStt'])
   assert.deepEqual(voiceItems(capsDesktop).map(i => i.kind), ['voice', 'auto', 'sttLang', 'sttModel', 'install'])
   assert.deepEqual(voiceItems(capsWeb), [])
-  assert.match(VOICE_TEXT.phoneStt, /中文（台灣）/)
+  assert.match(VOICE_PANEL_TEXT.phoneStt, /中文（台灣）/)
+  assert.match(VOICE_PANEL_TEXT.phoneStt, /可能會經過手機廠商的服務/)
 })
 
 test('#2304 手機改自動念與聲音存回 prefs.voice，壞值退回預設', () => {
@@ -36,4 +37,30 @@ test('#2304 電腦與手機共用同一個語音設定元件，手機接 prefs.v
   assert.match(src('pages/m/m.html'), /<asn-voice-panel :items="voiceList" :cfg="prefs\.voice" :voices="voiceVoices"/)
   assert.match(src('pages/m/use-peers-settings.mjs'), /readVoices\(\)/)
   assert.match(src('pages/m/use-peers-settings.mjs'), /prefs\.voice = normalizeVoicePrefs/)
+})
+
+test('#2304 手機聲音只留中文、台灣優先、名稱給人看得懂', () => {
+  const out = phoneVoices([
+    { id: 'en-us-x-sfg', name: 'en-us-x-sfg', lang: 'en-US', quality: 400 },
+    { id: 'zh-cn-x-ccc', name: 'zh-cn-x-ccc', lang: 'zh-CN', quality: 400 },
+    { id: 'zh-tw-x-ctc', name: 'zh-tw-x-ctc', lang: 'zh-TW', quality: 300 },
+    { id: 'zh-tw-x-tpd', name: 'zh-tw-x-tpd', lang: 'zh-TW', quality: 400, needsNet: true },
+    { id: 'ja-jp-x-abc', name: 'ja-jp-x-abc', lang: 'ja-JP', quality: 400 },
+    null, { name: 'zh-tw-no-id', lang: 'zh-TW' },
+  ])
+  assert.deepEqual(out.map(v => v.id), ['zh-tw-x-tpd', 'zh-tw-x-ctc', 'zh-cn-x-ccc'])
+  assert.deepEqual(out.map(v => v.label), ['中文（台灣）聲音 1（需要網路）', '中文（台灣）聲音 2', '中文（中國）聲音 1'])
+  assert.deepEqual(phoneVoices(null), [])
+  assert.deepEqual(phoneVoices([{ id: 'en', lang: 'en-US' }]), [])
+})
+
+test('#2304 手機語音頁四個值有接進 m.js，讀取中與沒有中文聲音分開寫', () => {
+  const m = src('pages/m/m.js')
+  for (const name of ['voiceList', 'voiceLayout', 'voiceVoices', 'setVoicePref']) {
+    assert.ok(m.split(name).length >= 3, `${name} 要出現在取值與交給樣板兩份清單`)
+  }
+  assert.match(VOICE_PANEL_TEXT.loadingVoices, /正在讀/)
+  assert.match(VOICE_PANEL_TEXT.noVoices, /沒有中文聲音/)
+  assert.match(src('pages/m/use-peers-settings.mjs'), /phoneVoices\(r\?\.voices\)/)
+  assert.match(src('pages/m/use-peers-settings.mjs'), /console\.info\('\[ASN\] 讀聲音清單沒成功'/)
 })
