@@ -15,6 +15,7 @@ import { currentAvatarStyle } from '../lib/avatar/avatar-style.mjs'
 import { AVATAR_STYLE_TEXT, avatarStyleOf } from '../lib/avatar/avatar-styles.mjs'
 import { NOW_PLAYING_TEXT } from '../lib/roster/now-playing.mjs'
 import { useStack } from './layout.mjs'
+import { AsnToggle } from './setting-parts.mjs'
 
 export const PROFILE_LAYOUTS = Object.freeze(['split', 'stack'])
 
@@ -25,26 +26,26 @@ const STYLE_ROW_INFO = `<span class="avs-pv"><img :src="styleThumb" alt=""></spa
 
 export const AsnProfilePanel = {
   name: 'AsnProfilePanel',
-  components: { AsnButton, AsnNote, AsnStatus },
+  components: { AsnButton, AsnNote, AsnStatus, AsnToggle },
   props: {
-    layout: { type: String, default: 'split' },                               // split＝電腦、stack＝手機（填別的值一律當 split）
-    meAv: { type: String, default: '' },                                      // 我的大頭貼圖片網址
-    avSelf: { type: String, default: '' },                                    // 我的代號（節點/視窗名）：頭像風格列的小圖用
-    status: { type: String, default: '' },                                    // 我的狀態（大頭貼外框顏色用）：電腦是 st.status，手機是 me.status
-    avBusy: { type: Boolean, default: false },                                // 大頭貼正在上傳或移除（按鈕變灰）
-    hasUpload: { type: Boolean, default: false },                             // 目前用的是不是自己上傳的大頭貼
-    avMsg: { type: String, default: '' },                                     // 大頭貼那一句結果
-    nowPlaying: { type: Boolean, default: false },                            // （電腦限定）「顯示正在聽的歌」現值
-    name: { type: String, default: '' },                                      // （手機）我的名字（大頭貼卡上顯示）
-    nameDraft: { type: String, default: '' },                                 // （手機）名字輸入框
-    nameErr: { type: String, default: '' },                                   // （手機）名字錯誤訊息
-    accountText: { type: String, default: '' },                               // （手機）「已登入：…」或「尚未登入」
+    layout: { type: String, default: 'split' },
+    meAv: { type: String, default: '' },
+    avSelf: { type: String, default: '' },
+    status: { type: String, default: '' },
+    avBusy: { type: Boolean, default: false },
+    hasUpload: { type: Boolean, default: false },
+    avMsg: { type: String, default: '' },
+    nowPlaying: { type: Boolean, default: false },
+    name: { type: String, default: '' },
+    nameDraft: { type: String, default: '' },
+    nameErr: { type: String, default: '' },
+    accountText: { type: String, default: '' },
     accountNotes: { type: Array, default: () => [] },
     accountError: { type: String, default: '' },
-    statusValue: { type: String, default: '' },                               // （手機）狀態下拉的現值
-    statusOptions: { type: Object, default: () => ({}) },                     // （手機）狀態下拉的選項 { 鍵: 字 }
-    psm: { type: String, default: '' },                                       // （手機）個人訊息
-    loggingOut: { type: Boolean, default: false },                            // （手機）正在登出（按鈕變灰）
+    statusValue: { type: String, default: '' },
+    statusOptions: { type: Object, default: () => ({}) },
+    psm: { type: String, default: '' },
+    loggingOut: { type: Boolean, default: false },
   },
   emits: ['pick-avatar', 'remove-avatar', 'open-avatar-style', 'now-playing','commit-name', 'logout','update:nameDraft', 'update:statusValue', 'update:psm'],
   setup(props, { emit }) {
@@ -76,7 +77,7 @@ export const AsnProfilePanel = {
     </div>
     <div class="np-set">
       <b>{{ NOW_PLAYING_TEXT.title }}</b>
-      <label class="chk"><input type="checkbox" :checked="nowPlaying" @change="$emit('now-playing', $event.target.checked)" :aria-label="NOW_PLAYING_TEXT.label" /><span>{{ NOW_PLAYING_TEXT.label }}</span></label>
+      <asn-toggle :model-value="nowPlaying" :label="NOW_PLAYING_TEXT.label" @change="v => $emit('now-playing', v)"></asn-toggle>
       <small>{{ NOW_PLAYING_TEXT.note }}</small>
     </div>
     <slot name="logout"></slot>

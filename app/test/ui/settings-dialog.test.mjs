@@ -136,8 +136,8 @@ test('設定表單：照目前的值顯示（選中項、勾選、數字、文�
   const st = fullState()
   st.frame = 'native'; st.dpMode = 'right'; st.autostart.on = true; st.launch.maxPerHour = 9; st.hasUpload = true
   await withCat('look', st, (m) => {
-    assert.equal(m.find('select[aria-label="視窗外框"]').value, 'native')   // 選中值真的落在 select 上
-    assert.equal(m.find('select[aria-label="頭像模式"]').value, 'right')
+    assert.equal(m.find('.asn-segmented[aria-label="視窗外框"] .asn-seg[aria-checked="true"]').getAttribute('data-value'), 'native')
+    assert.equal(m.find('.asn-segmented[aria-label="頭像模式"] .asn-seg[aria-checked="true"]').getAttribute('data-value'), 'right')
   })
   await withCat('window', st, (m) => assert.ok(m.findAll('input[type=checkbox]').some((el) => el.checked), '登入時自動啟動打勾'))
   await withCat('launch', st, (m) => {

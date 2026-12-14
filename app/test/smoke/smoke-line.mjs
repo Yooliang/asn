@@ -176,7 +176,7 @@ export const lineProbeSource = kind => `(async () => {
     const main = await wait(() => document.querySelector('.compose-main .composer textarea') && document.querySelector('.compose-main'));
     if (!main) return { ok: false, why: 'LINE 外觀：' + '找不到輸入列' };
     await sleep(500);
-    const ta = main.querySelector('.composer textarea'), plus = main.querySelector('.mc-plus'), photo = main.querySelector('.lc-photo'), emo = main.querySelector('.lc-emo'), send = main.querySelector('.composer .composer-send');
+    const ta = main.querySelector('.composer textarea'), plus = main.querySelector('.mc-plus'), photo = main.querySelector('.lc-photo'), emo = main.querySelector('.lc-emo'), send = main.querySelector('.composer .composer-send, .composer .aero-btn');
     if (!plus || !photo || !emo || !send) return { ok: false, why: 'LINE 外觀：' + '輸入列缺「＋」、圖片、表情或送出鈕' };
     // 排列：左邊「＋」「圖片」，中間輸入框，表情在框內右側
     const R = e => e.getBoundingClientRect(), pr = R(plus), hr = R(photo), tr = R(ta), er = R(emo);
@@ -428,7 +428,7 @@ export const lineProbeSource = kind => `(async () => {
   }
   // desk-settings
   if (!(await wait(() => radios().length === 3))) return { ok: false, why: 'LINE 外觀：' + '電腦外觀頁不是三選一：' + radios().length };
-  const sel = label => document.querySelector('.set-sel[aria-label="' + label + '"]');
+  const sel = label => document.querySelector('.asn-segmented[aria-label="' + label + '"]');
   // #1547：外觀頁依所選外觀把用不到的選項整個藏起來（不是變灰）：現代藏工具列位置；LINE 藏頭像模式、文字底色、分頁依
   const HIDE = { line: ['頭像模式', '文字底色', '分頁依'], modern: ['工具列位置'], aero: [] };
   const ALL = ['頭像模式', '工具列位置', '文字底色', '分頁依', '分組依'];
@@ -437,7 +437,7 @@ export const lineProbeSource = kind => `(async () => {
     const w = await pickSkin(v); if (w) return { ok: false, why: 'LINE 外觀：' + w };
     await sleep(300);
     if (stateOf() !== HIDE[v].join('、')) return { ok: false, why: 'LINE 外觀：' + '切到「' + v + '」後，被藏起來的選項應是「' + HIDE[v].join('、') + '」，實際是「' + stateOf() + '」' };
-    if (document.querySelectorAll('.set-sel[disabled]').length) return { ok: false, why: 'LINE 外觀：' + '外觀頁不該再有變灰的選單' };
+    if (document.querySelectorAll('.asn-seg[disabled]').length) return { ok: false, why: 'LINE 外觀：' + '外觀頁不該再有變灰的選單' };
   }
   return { ok: true, why: '' };
   } catch (e) { return { ok: false, why: 'LINE 外觀：' + '探測出錯：' + e.message } }

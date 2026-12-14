@@ -80,7 +80,7 @@ export const skinProbeSource = (probe = {}) => probe.line ? lineProbeSource(prob
     const wantH = mobile ? 50 : 52;
     if (Math.abs(box.height - wantH) > 1.5) return { ok: false, why: '輸入框膠囊一行的高度不對：' + box.height + '（要 ' + wantH + '）' };
     if (cs.borderTopLeftRadius !== (mobile ? '25px' : '26px') || cs.borderTopColor !== 'rgb(230, 228, 223)') return { ok: false, why: '輸入框膠囊的圓角或邊線不對：' + cs.borderTopLeftRadius + ' ' + cs.borderTopColor };
-    const sb = cm.querySelector('.composer .composer-send[type=submit]'), sbc = sb && getComputedStyle(sb), sbr = sb && sb.getBoundingClientRect();
+    const sb = cm.querySelector('.composer .composer-send[type=submit], .composer .aero-btn[type=submit]'), sbc = sb && getComputedStyle(sb), sbr = sb && sb.getBoundingClientRect();
     if (!sb || Math.round(sbr.width) !== 40 || Math.round(sbr.height) !== 40 || sbc.backgroundColor !== 'rgb(47, 122, 112)' || sbc.borderTopLeftRadius !== '50%') return { ok: false, why: '送出鈕不是 40px 實心主色圓' };
     if (!sb.getAttribute('aria-label') || sb.getAttribute('aria-label') !== sb.textContent.trim()) return { ok: false, why: '送出鈕的名字（aria-label）要等於原本的字：' + sb.getAttribute('aria-label') + ' / ' + sb.textContent.trim() };
     const plus = cm.querySelector('.mc-plus'), tb = cm.querySelector(':scope > .toolbar');

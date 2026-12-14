@@ -16,11 +16,10 @@ const view = read('../../ui/lib/term/term-view.mjs')
 test('按鈕字跟著模式：對話寫「傳送」、終端寫「送出」；提示字寫會打進誰的終端', () => {
   assert.equal(SEND_LABEL, '傳送')
   assert.equal(SEND_LABEL_TERM, '送出')
-  assert.equal(composeTermHint('小乙'), '直接輸入至終端 小乙')   // 句型 #2762（擁有者 2026-12-06 選定）：原本是「輸入的字會直接打進 小乙 的終端」
+  assert.equal(composeTermHint('小乙'), '直接輸入至終端 小乙')
   assert.equal(composeTermHint(''), '直接輸入至終端 這位夥伴')
   assert.equal(composeTermHint('小乙', '辦公室'), '直接輸入至終端 小乙（辦公室）')
   assert.match(pane, /<asn-button[^>]*class="composer-send" type="submit"[^>]*>\{\{ sendLabel \}\}<\/asn-button>/, '送出鈕的字看 sendLabel')
-  // 看別台：還沒打字是「看…，送出即打字」、打字中是新句型，兩句都帶同一份機器名；看本機不傳機器名（#2762，真掛載的驗證在 term-compose-hint-2762.test.mjs）
   assert.match(pane, /termCompose\.value \? \(remoteCompose\.value \? \(inputPhase\.value !== 'typing' \? composeRemoteHint\(termViewName\.value, termMachine\.value\) : composeTermHint\(termViewName\.value, termMachine\.value\)\) : composeTermHint\(termViewName\.value\)\)/, '終端畫面時換提示字')
 })
 

@@ -78,7 +78,7 @@ export const lineMProbeSource = part => part === 'swipe' ? lineMSwipeSource() : 
     if (bw < oldMax + 30) return { ok: false, why: '長句泡泡沒有比原本（68% 扣掉時間＝' + Math.round(oldMax) + 'px）明顯寬：' + Math.round(bw) + ' ／ ' + Math.round(rw) };
   }
   const main = pane.querySelector('.compose-main'), ta = main && main.querySelector('.composer textarea');
-  const send = main && main.querySelector('.composer .composer-send'), mic = main && main.querySelector('.mc-dict');
+  const send = main && main.querySelector('.composer .composer-send, .composer .aero-btn'), mic = main && main.querySelector('.mc-dict');
   const others = () => [...main.querySelectorAll('button')].filter(b => vis(b) && b !== mic && b !== send);
   if (${JSON.stringify(part)} === 'dict') {
     // 聽寫：真點麥克風 → 聆聽中。不出現「聆聽中…」字樣、麥克風變紅、按鈕大小不變、旁邊的東西不動

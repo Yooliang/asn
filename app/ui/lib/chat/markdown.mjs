@@ -67,7 +67,7 @@ const TITLE_ONLY_LINK = /^\[((?:\\.|[^\]\\])*)\]\(\s+(?:"[^"]*"|'[^']*')\s*\)/
 function inline(s, depth = 0) {
   spend(0)
   if (depth > MAX_DEPTH || (docMode && s.length > DOC_SEGMENT_MAX)) return textOut(s)
-  let out = '', buf = '', i = 0, nextClose = -2
+  let out = '', buf = '', i = 0, nextClose = -2, nextParen = -2
   const dead = new Set()
   const flush = () => { if (buf) { out += textOut(buf); buf = '' } }
   const n = s.length
@@ -89,10 +89,10 @@ function inline(s, depth = 0) {
       }
       buf += run; i = j; continue
     }
-    // 連結 [文字](網址 "標題")
     if (c === '[') {
       if (nextClose < i && nextClose !== -1) nextClose = s.indexOf(']', i)
-      const head = nextClose !== -1 && nextClose - i < 4000 ? s.slice(i, i + 4000) : ''
+      if (nextParen < i && nextParen !== -1) nextParen = s.indexOf(')', i)
+      const head = nextClose !== -1 && nextClose - i < 4000 && nextParen !== -1 && nextParen - i < 4000 ? s.slice(i, i + 4000) : ''
       const m = head && (LINK.exec(head) || TITLE_ONLY_LINK.exec(head))
       if (m) {
         const url = linkOf((m[2] ?? '').replace(/^<|>$/g, ''))
