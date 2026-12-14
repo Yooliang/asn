@@ -783,7 +783,7 @@
     "app/src-tauri/src/vendors/claude/claude_accounts/profile.rs": 40,
     "app/src-tauri/src/vendors/claude/claude_accounts/scan.rs": 11,
     "app/src-tauri/src/vendors/claude/claude_accounts/store.rs": 10,
-    "app/src-tauri/src/vendors/claude/claude_accounts/switching.rs": 44,
+    "app/src-tauri/src/vendors/claude/claude_accounts/switching.rs": 37,
     "app/src-tauri/src/vendors/claude/claude_accounts/tests.rs": 50,
     "app/src-tauri/src/vendors/claude/claude_dirs.rs": 42,
     "app/src-tauri/src/vendors/claude/claude_dirs/tests.rs": 21,
