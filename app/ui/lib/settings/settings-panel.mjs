@@ -369,6 +369,10 @@ export const SettingsPanel = {
             <b>Claude 外掛</b>
             <small role="status">{{ modLine(st.accounts && st.accounts.mod) }}</small>
           </section>
+          <section class="set-card" aria-label="遠端控制">
+            <label class="chk"><input type="checkbox" :checked="st.launch.claudeRemoteControl" @change="act('launch-remote-control', $event.target.checked)" aria-label="遠端控制（Remote Control，/rc）" /><span>遠端控制（Remote Control，/rc）</span></label>
+            <small id="set-note-launch-remote-control">只管這台之後新開或重開的 Claude 夥伴：打開後，它們會出現在 claude.ai/code 的最近項目，可以在 claude.ai 遠端接手；換過 Claude 帳號後同一位夥伴可能重複出現；已開著的視窗不受影響。</small>
+          </section>
           </template>
           <div class="m-card" v-else><asn-note>{{ ADVANCED_TEXT.phoneOthers }}</asn-note></div>
         </template>
@@ -551,8 +555,6 @@ export const SettingsPanel = {
             個新夥伴
           </label>
           <small class="set-note" id="set-note-launch-max">{{ LAUNCH_MAX_NOTE }}</small>
-          <label class="chk"><input type="checkbox" :checked="st.launch.claudeRemoteControl" @change="act('launch-remote-control', $event.target.checked)" aria-label="讓 claude.ai 能遠端接手這位夥伴" /><span>讓 claude.ai 能遠端接手這位夥伴</span></label>
-          <small class="set-note" id="set-note-launch-remote-control">只管這台之後新開或重開的 Claude 夥伴：打開後，它們會出現在 claude.ai/code 的最近項目，換過 Claude 帳號後同一位夥伴可能重複出現；已開著的視窗不受影響。</small>
         </div>
       </template>
       <template v-if="catKey === 'usage'">
