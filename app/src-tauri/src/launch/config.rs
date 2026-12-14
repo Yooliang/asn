@@ -255,23 +255,18 @@ pub fn child_env() -> ChildEnv {
     child_env_from(std::env::vars())
 }
 
-/// `child_env` 照樣放行的 CLAUDE* 變數：使用者自己設的，不是繼承來的「我是某個 Claude 的子程序」記號
 const CLAUDE_KEPT: [&str; 3] = ["CLAUDE_CONFIG_DIR", crate::compact_window::ENV_NAME, "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN"];
 
-/// `child_env` 會濾掉的名字：CLAUDE*（除了 `CLAUDE_KEPT`）、NO_COLOR、金鑰類（不分大小寫）
 pub fn env_filtered_out(name: &str) -> bool {
     let u = name.to_ascii_uppercase();
     !CLAUDE_KEPT.contains(&u.as_str()) && (u.starts_with("CLAUDE") || u == "NO_COLOR" || crate::envc::is_secret(&u))
 }
 
 pub fn child_env_from(vars: impl Iterator<Item = (String, String)>) -> ChildEnv {
-    // WEZTERM_* 一律不帶：ASN 若是從 WezTerm 裡開的，這些指著別的終端（包括 socket 位置）；mux 的 socket 只由
-    // mux::cli_env 加在下 cli 的那個程序上，窗格裡的由 WezTerm 自己設（接受的風險，見 mux.rs 檔頭）
     let mut out: ChildEnv = vars.filter(|(k, _)| !env_filtered_out(k) && !k.to_ascii_uppercase().starts_with("WEZTERM_")).collect();
     if !out.keys().any(|k| k.eq_ignore_ascii_case("CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN")) {
         out.insert("CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN".into(), "1".into());
     }
-    // 登記過的非金鑰變數新舊名都帶（沒更新的舊程式照樣讀得到）
     crate::envc::mirror(&mut out);
     out
 }
@@ -374,7 +369,6 @@ mod child_env_tests {
         let mut keys: Vec<_> = env.keys().cloned().collect();
         keys.sort();
         assert_eq!(keys, ["CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN", "CLAUDE_CONFIG_DIR", "PATH", "WT_SESSION", "claude_code_auto_compact_window"]);
-        // ASN 自己讀壓縮窗的環境變數與這裡放行的是同一個名字（#2835）：改了一邊另一邊跟著紅
         assert!(!env_filtered_out(crate::compact_window::ENV_NAME));
     }
 
@@ -399,8 +393,6 @@ mod child_env_tests {
         assert!(!env.contains_key("CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN"));
     }
 
-    /// 守門：每個開視窗的地方都要換成乾淨的環境（不然字會變純白，ASN_RELAY_KEY 等金鑰類變數也會漏進 claude 視窗）。
-    /// 0.2.0 起 Windows 開窗走 ASN 自帶的 WezTerm、退路才用原生主控台（conhost）：兩條都要涵蓋（設計 1.5、第十節 6）
     #[test]
     fn 守門_開視窗都用乾淨的環境() {
         let local = crate::settings::src_scan::module_source("launch/local.rs");
