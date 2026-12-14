@@ -12,7 +12,7 @@ import { verifyAll, sigMatchesLatest } from './verify_sig.mjs'
 import { verifyOnlineLinux } from './verify_online.mjs'
 import { listZip } from './zip_lite.mjs'
 import { asnCliFail } from './asn_cli.mjs'
-import { pushSiteToMain, checkoutSiteSha, redeployIfSiteMoved } from './site_to_main.mjs'
+import { pushSiteToMain, checkoutSiteSha, withDeploySite, redeployIfSiteMoved } from './site_to_main.mjs'
 import { checkTagRefs, gitAncestorProbe, notOnRefsMessage, baseRefOfTag, LINE_FETCH_ARGS, RELEASE_LINE_ENABLED } from './release_line.mjs'
 import { LINUX_PLATFORM, LATEST_PATH, INDEX_PATH, SITE_BASE, linuxTag, appImageName, debName, headlessNames, linuxUrl, mergeLinuxLatest, patchLinuxLinks, StepError, bad, trimmed } from './linux_latest_lib.mjs'
 
@@ -244,12 +244,13 @@ export async function linuxSignPublish(opts, deps) {
           return { [LATEST_PATH]: S.latestText, [INDEX_PATH]: S.indexText }
         },
       })
-      checkoutSiteSha(git, r.sha)
+      checkoutSiteSha(git, r.sha, S.base)
       S.siteSha = r.sha
     })
 
     await step(8, 'firebase 部署', async () => {
-      await firebase({ version: S.firebaseVersion, args: ['deploy', '--only', 'hosting', '--project', FIREBASE_PROJECT], cwd: path.join(repoRoot, 'site') })
+      await withDeploySite({ git, mkTmp: deps.mkTmp, log, repoRoot, base: S.base, sha: S.siteSha }, cwd =>
+        firebase({ version: S.firebaseVersion, args: ['deploy', '--only', 'hosting', '--project', FIREBASE_PROJECT], cwd }))
       redeployIfSiteMoved({ git, gh, repo: REPO, sha: S.siteSha, log })
     })
 
