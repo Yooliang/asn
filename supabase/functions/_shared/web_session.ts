@@ -20,32 +20,26 @@ export const WEB_FORBIDDEN = "web_forbidden";
 
 const WEB_DEVICE = /^[A-Za-z0-9_-]{16,64}$/;
 
-/** 網頁節點可以做的動作。第 0 階段只放讀取類；回信、附件、群組等之後各階段再逐項加入 */
 export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
-  "list", // 名單（網頁節點自己傳 p_include_web，看得到其他網頁登入）
-  "whoami", // 自己的節點代號與門鈴頻道
-  "inbox", // 收自己這個網頁節點的信（只動自己的列）
-  "ack", // 確認收到自己的信（資料庫只認自己節點的列）
-  "chat_history", // 往來記錄（要本人簽章；資料庫對網頁節點再過濾一次通知類）
-  "read_sync", // 已讀位置同步（要本人簽章）
-  "avatar", // 看同租戶設備的頭像（唯讀）
-  "partner_avatar", // 看同租戶夥伴的頭像（唯讀）
-  "web_sessions_list", // 這個帳號的網頁登入清單
-  "web_logout_all", // 登出這個帳號所有網頁
+  "list",
+  "whoami",
+  "inbox",
+  "ack",
+  "chat_history",
+  "read_sync",
+  "avatar",
+  "partner_avatar",
+  "web_sessions_list",
+  "web_logout_all",
 ]);
 
-/** 網頁節點明確不能做的動作（其餘沒列的也一律拒絕；這份清單的用途是讓守門測試逼人對每個新動作表態） */
 export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
-  // 發節點、發金鑰、換金鑰、邀請、裝置授權
   "register", "reissue", "invite", "node_create", "node_claim", "node_rotate_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "cloud_channel_list", "cloud_channel_invite", "cloud_channels_report",
   "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "node_update_request", "node_update_status",
-  "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_alert", "device_rename", "leave",
-  // 設備取代（#1860 H）：資料庫的 asn_user_owns_node 不排除網頁節點，網頁不能做取代靠這份清單擋
+  "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_alert", "device_key_bind_start", "device_rename", "leave",
   "device_replace_candidates", "device_replace", "device_replace_dismiss",
-  // 帳號層設定（之後依需要逐項開放）
   "account_bootstrap", "account_name", "account_settings", "account_device_prefs", "account_chat_pins",
-  "account_flags", // 電腦端查帳號開關（#2725），網頁用不到
-  // 需要本人在手機確認的決定類，與會洩漏請求內容的清單
+  "account_flags",
   "perm_req_create", "perm_req_take", "perm_req_result", "perm_req_list", "perm_req_decide",
   "term_req_create", "term_req_take", "term_req_result", "term_req_list", "term_req_decide",
   "secret_request", "secret_fetch", "secret_pending", "secret_reply",
