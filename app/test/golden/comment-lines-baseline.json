@@ -2049,7 +2049,7 @@
     "app/ui/parts/relogin-drawer.mjs": 3,
     "app/ui/parts/setting-parts.mjs": 6,
     "app/ui/parts/style-chat-media.css": 25,
-    "app/ui/parts/style-settings.css": 52,
+    "app/ui/parts/style-settings.css": 50,
     "app/ui/parts/style-shell.css": 30,
     "app/ui/parts/update-panel.css": 7,
     "app/ui/parts/update-panel.mjs": 6,
