@@ -251,12 +251,14 @@ pub fn expand_vars(s: &str, env: &ChildEnv) -> String {
 /// 開出去的視窗用的環境：清掉繼承來的 CLAUDE*（不然新視窗會被當成某個 Claude 的子程序）、NO_COLOR（字會變純白）、
 /// 收發室金鑰；只留使用者自己設的 CLAUDE_CONFIG_DIR 與壓縮窗（`CLAUDE_CODE_AUTO_COMPACT_WINDOW`，ASN 算用量時也讀同一個，
 /// 開出去的視窗要拿到同一個值，#2835）。ASN 若是從 Claude Code 裡被開起來的，這些都會帶在身上。
+/// Claude 夥伴預設不用替代畫面（`CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`，#4013）：全螢幕畫面不進終端服務的
+/// 捲動紀錄，App 內終端往回捲只讀得到目前畫面；經典畫面才有歷史可捲。使用者自己設了這個變數就照他的值。
 pub fn child_env() -> ChildEnv {
     child_env_from(std::env::vars())
 }
 
 /// `child_env` 照樣放行的 CLAUDE* 變數：使用者自己設的，不是繼承來的「我是某個 Claude 的子程序」記號
-const CLAUDE_KEPT: [&str; 2] = ["CLAUDE_CONFIG_DIR", crate::compact_window::ENV_NAME];
+const CLAUDE_KEPT: [&str; 3] = ["CLAUDE_CONFIG_DIR", crate::compact_window::ENV_NAME, "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN"];
 
 /// `child_env` 會濾掉的名字：CLAUDE*（除了 `CLAUDE_KEPT`）、NO_COLOR、金鑰類（不分大小寫）
 pub fn env_filtered_out(name: &str) -> bool {
@@ -268,6 +270,9 @@ pub fn child_env_from(vars: impl Iterator<Item = (String, String)>) -> ChildEnv 
     // WEZTERM_* 一律不帶：ASN 若是從 WezTerm 裡開的，這些指著別的終端（包括 socket 位置）；mux 的 socket 只由
     // mux::cli_env 加在下 cli 的那個程序上，窗格裡的由 WezTerm 自己設（接受的風險，見 mux.rs 檔頭）
     let mut out: ChildEnv = vars.filter(|(k, _)| !env_filtered_out(k) && !k.to_ascii_uppercase().starts_with("WEZTERM_")).collect();
+    if !out.keys().any(|k| k.eq_ignore_ascii_case("CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN")) {
+        out.insert("CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN".into(), "1".into());
+    }
     // 登記過的非金鑰變數新舊名都帶（沒更新的舊程式照樣讀得到）
     crate::envc::mirror(&mut out);
     out
@@ -370,7 +375,7 @@ mod child_env_tests {
         let env = child_env_from(vars.iter().map(|(k, v)| (k.to_string(), v.to_string())));
         let mut keys: Vec<_> = env.keys().cloned().collect();
         keys.sort();
-        assert_eq!(keys, ["CLAUDE_CONFIG_DIR", "PATH", "WT_SESSION", "claude_code_auto_compact_window"]);
+        assert_eq!(keys, ["CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN", "CLAUDE_CONFIG_DIR", "PATH", "WT_SESSION", "claude_code_auto_compact_window"]);
         // ASN 自己讀壓縮窗的環境變數與這裡放行的是同一個名字（#2835）：改了一邊另一邊跟著紅
         assert!(!env_filtered_out(crate::compact_window::ENV_NAME));
     }
@@ -381,9 +386,19 @@ mod child_env_tests {
         let env = child_env_from(vars.iter().map(|(k, v)| (k.to_string(), v.to_string())));
         let mut keys: Vec<_> = env.keys().cloned().collect();
         keys.sort();
-        assert_eq!(keys, ["ASN_RELAY_ID", "ASN_RELAY_URL", "IRORI_RELAY_ID", "IRORI_RELAY_URL", "PATH"]);
+        assert_eq!(keys, ["ASN_RELAY_ID", "ASN_RELAY_URL", "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN", "IRORI_RELAY_ID", "IRORI_RELAY_URL", "PATH"]);
         assert_eq!(env["IRORI_RELAY_ID"], "N");
         assert_eq!(env["ASN_RELAY_URL"], "http://127.0.0.1:1");
+    }
+
+    #[test]
+    fn _4013_claude夥伴預設不用替代畫面_使用者自己設的值照留() {
+        let env = child_env_from([("PATH", "p")].iter().map(|(k, v)| (k.to_string(), v.to_string())));
+        assert_eq!(env["CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN"], "1");
+        let vars = [("PATH", "p"), ("claude_code_disable_alternate_screen", "0")];
+        let env = child_env_from(vars.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+        assert_eq!(env["claude_code_disable_alternate_screen"], "0");
+        assert!(!env.contains_key("CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN"));
     }
 
     /// 守門：每個開視窗的地方都要換成乾淨的環境（不然字會變純白，ASN_RELAY_KEY 等金鑰類變數也會漏進 claude 視窗）。
@@ -437,8 +452,9 @@ mod child_env_tests {
     fn 開窗點的環境實際濾掉金鑰類變數() {
         let base = child_env_from([("PATH", "p"), ("ASN_RELAY_KEY", "k"), ("IRORI_RELAY_KEY", "k2"), ("asn_relay_anon_key", "a"), ("CLAUDECODE", "1")].iter().map(|(k, v)| (k.to_string(), v.to_string())));
         let env = super::super::win_term::term_env(base, &[]);
-        let keys: Vec<_> = env.keys().cloned().collect();
-        assert_eq!(keys, ["PATH"]);
+        let mut keys: Vec<_> = env.keys().cloned().collect();
+        keys.sort();
+        assert_eq!(keys, ["CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN", "PATH"]);
     }
 
     #[test]
