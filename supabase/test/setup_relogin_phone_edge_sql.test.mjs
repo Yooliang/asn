@@ -36,8 +36,9 @@ test('實跑：新 Edge 對新後台——手機簽章的授權請求走得通�
   await h.openGate()
   const log = []
   const deps = bridge(h, log)
-  assert.deepEqual(await act(deps, 'node_setup_request', phoneReq()), { status: 200, body: { ok: true, already: false, state: 'pending' } })
-  assert.deepEqual(log[0].args, { p_user: U1, p_node: 'PC', p_kind: 'claude', p_payload: bodyV2(), p_sig: SIG, p_p_node: 'PH', p_mode: 'relogin_phone' })
+  const sent = phoneReq()
+  assert.deepEqual(await act(deps, 'node_setup_request', sent), { status: 200, body: { ok: true, already: false, state: 'pending' } })
+  assert.deepEqual(log[0].args, { p_user: U1, p_node: 'PC', p_kind: 'claude', p_payload: sent.payload, p_sig: SIG, p_p_node: 'PH', p_mode: 'relogin_phone' })
   assert.deepEqual(await act(deps, 'node_setup_request', phoneReq({ payload: bodyV2({ rid: 'Z'.repeat(22) }) })),
     { status: 200, body: { ok: true, already: true, state: 'pending', kind: 'claude', mode: 'relogin_phone' } })
 })
