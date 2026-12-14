@@ -18,8 +18,9 @@ const RPC: Record<string, string> = {
 };
 const ARG: Record<string, string> = { site_meeting_add: "p_meeting", site_release_upsert: "p_release", site_item_upsert: "p_item" };
 
-const STATUS: Record<string, number> = { not_allowed: 403, rate_limited: 429, internal: 500 };
+const STATUS: Record<string, number> = { unauthorized: 401, not_allowed: 403, rate_limited: 429, internal: 500 };
 const TEXT: Record<string, string> = {
+  unauthorized: "金鑰無效或已撤銷",
   not_allowed: "這個節點不能寫官網內容（帳號不在官網寫入名單，請專案負責人把帳號加進名單）",
   bad_request: "資料格式不對",
   unsafe_content: "內容不能放上公開頁面：不收 HTML 標籤、電子郵件、本機路徑或金鑰（只用 **粗體**、`程式碼`、#123）",
@@ -166,9 +167,22 @@ export async function handleSiteAction(deps: Pick<LaunchDeps, "rpc">, me: { id: 
   if (!parse) return fail({ error: "bad_request" });
   const p = parse(body);
   if ("error" in p) return fail(p);
-  const { data, error } = await deps.rpc(RPC[action], { p_node: me.id, [ARG[action]]: p.data });
+  return written(RPC[action], await deps.rpc(RPC[action], { p_node: me.id, [ARG[action]]: p.data }));
+}
+
+export async function handleSiteRecordWrite(
+  deps: Pick<LaunchDeps, "rpc"> & { sha256Hex: (s: string) => Promise<string> }, key: string | null, body: Json,
+): Promise<Reply> {
+  if (!key) return fail({ error: "unauthorized" });
+  const p = parseRelease(body);
+  if ("error" in p) return fail(p);
+  const fn = "asn_relay_site_record_write";
+  return written(fn, await deps.rpc(fn, { p_key_hash: await deps.sha256Hex(key), p_release: p.data }));
+}
+
+function written(fn: string, { data, error }: { data: Json; error: unknown }): Reply {
   if (error) {
-    console.error(RPC[action], error);
+    console.error(fn, error);
     return fail({ error: "internal" });
   }
   if (isObj(data) && typeof data.error === "string") return fail({ error: data.error, field: typeof data.field === "string" ? data.field : undefined });

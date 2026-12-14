@@ -6,8 +6,8 @@ use super::win_term::WinOpenError;
 use crate::env_table::{ChildEnv, EnvVars};
 use std::path::{Path, PathBuf};
 
-pub(crate) const PI_TERM_NONE: &str = "這台沒有 ASN 自帶的終端，改用一般視窗開";
-pub(crate) const PI_TERM_FAILED: &str = "ASN 自帶的終端開不起來，改用一般視窗開";
+pub(crate) const PI_TERM_NONE: &str = "這台沒有 ASN 自帶的終端，改用一般終端開";
+pub(crate) const PI_TERM_FAILED: &str = "ASN 自帶的終端開不起來，改用一般終端開";
 
 pub(crate) trait PiTermHost: Send + Sync {
     fn available(&self) -> bool;
@@ -72,7 +72,6 @@ pub(crate) fn open_pi(
                     elog!("經 pi 開：自帶終端已啟動但後續失敗，不改用原生主控台：{e}");
                     return Err(format!("{}：{e}", super::win_term::STARTED_BUT_FAILED));
                 }
-                // pi 一開就結束：同樣不開第二份；字串已是白話，不套「沒能記下這扇視窗」那句
                 Err(WinOpenError::Exited(e)) => {
                     elog!("經 pi 開：程式一開就結束，不改用原生主控台：{e}");
                     return Err(e);
