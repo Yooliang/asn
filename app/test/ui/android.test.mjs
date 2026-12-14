@@ -210,7 +210,6 @@ test('手機開新夥伴：只走要本人簽章的指令；不用電腦版不�
 
 test('名單每列：廠商小徽章疊在頭像右下角（約 40%、白底圓角）；第三行最後一句話單行省略、色淡；補往來有節制', () => {
   const html = read('ui', 'pages/m/m.html'), css = read('ui', 'themes/base/mobile.css'), js = jsSource('ui/pages/m/m.js')
-  // 小徽章改用統一頭像 <asn-avatar size="sm">（#336），樣式是 style.css 的 .avb 那一套
   const base = styleCss()
   const v = [...base.matchAll(/\.avb-v\{([^}]*)\}/g)].map(m => m[1]).join(';')
   assert.match(v, /position:absolute/); assert.match(v, /right:-?\d+px/); assert.match(v, /bottom:-?\d+px/); assert.match(v, /background:#fff/); assert.match(v, /border-radius:\d+px/)
