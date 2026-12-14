@@ -68,6 +68,8 @@ async function finishLogin(authCode, state) {
 }
 
 function look() {
+  if (filledName !== null && !$('name').dataset.edited) $('name').value = $('name').defaultValue
+  filledName = null
   const code = L.normalizeUserCode($('code').value)
   if (code && inflight.has(code)) return (peeking = inflight.get(code))
   const p = peek().finally(() => { if (inflight.get(code) === p) inflight.delete(code) })
@@ -79,8 +81,6 @@ function look() {
 async function peek() {
   request = null
   unknownKind = false
-  if (filledName !== null && !$('name').dataset.edited) $('name').value = ''
-  filledName = null
   const asked = L.normalizeUserCode($('code').value)
   show(true)
   if (asked && failed.has(asked)) {
@@ -128,8 +128,8 @@ async function submit() {
   if (unknownKind) return say(L.errorText('unknown_kind'))
   const codeNow = L.normalizeUserCode($('code').value)
   if (codeNow && failed.has(codeNow)) return say(failed.get(codeNow))
-  if ((shownAtClick !== null && shownAtClick !== codeAtClick) || codeNow !== codeAtClick || (request && request.forCode !== codeNow)) {
-    await look()
+  if (shownAtClick !== codeNow || codeNow !== codeAtClick || (request && request.forCode !== codeNow)) {
+    if (!(request && request.forCode === codeNow)) await look()
     if (request) return say(L.errorText('code_changed'))
     if (!$('msg').textContent) say(L.errorText('code_unchecked'))
     return
@@ -169,7 +169,8 @@ async function main() {
   $('name').addEventListener('input', () => { $('name').dataset.edited = '1' })
   for (const b of document.querySelectorAll('[data-provider]')) b.addEventListener('click', () => startLogin(b.dataset.provider))
   $('approve').addEventListener('pointerdown', () => { pressed = { shown: shownCode } })
-  for (const t of ['pointerleave', 'pointercancel']) $('approve').addEventListener(t, () => { pressed = null })
+  $('approve').addEventListener('pointerleave', e => { if (e.buttons) pressed = null })
+  $('approve').addEventListener('pointercancel', () => { pressed = null })
   $('form').addEventListener('submit', approve)
 }
 main()
