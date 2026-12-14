@@ -342,7 +342,7 @@
     "app/src-tauri/src/bridge/tests/drain_it.rs": 11,
     "app/src-tauri/src/bridge/tests/e2e_real.rs": 32,
     "app/src-tauri/src/bridge/tests/elevated_it.rs": 4,
-    "app/src-tauri/src/bridge/tests/engines_it.rs": 181,
+    "app/src-tauri/src/bridge/tests/engines_it.rs": 179,
     "app/src-tauri/src/bridge/tests/engines_it/reply_id_it.rs": 2,
     "app/src-tauri/src/bridge/tests/exact_it.rs": 12,
     "app/src-tauri/src/bridge/tests/forward_exact_default_it.rs": 7,
