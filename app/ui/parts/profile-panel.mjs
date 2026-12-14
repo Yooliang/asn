@@ -15,6 +15,7 @@ import { currentAvatarStyle } from '../lib/avatar/avatar-style.mjs'
 import { AVATAR_STYLE_TEXT, avatarStyleOf } from '../lib/avatar/avatar-styles.mjs'
 import { NOW_PLAYING_TEXT } from '../lib/roster/now-playing.mjs'
 import { useStack } from './layout.mjs'
+import { AsnToggle } from './setting-parts.mjs'
 
 export const PROFILE_LAYOUTS = Object.freeze(['split', 'stack'])
 
@@ -25,11 +26,11 @@ const STYLE_ROW_INFO = `<span class="avs-pv"><img :src="styleThumb" alt=""></spa
 
 export const AsnProfilePanel = {
   name: 'AsnProfilePanel',
-  components: { AsnButton, AsnNote, AsnStatus },
+  components: { AsnButton, AsnNote, AsnStatus, AsnToggle },
   props: {
-    layout: { type: String, default: 'split' },                               // split＝電腦、stack＝手機（填別的值一律當 split）
-    meAv: { type: String, default: '' },                                      // 我的大頭貼圖片網址
-    avSelf: { type: String, default: '' },                                    // 我的代號（節點/視窗名）：頭像風格列的小圖用
+    layout: { type: String, default: 'split' },
+    meAv: { type: String, default: '' },
+    avSelf: { type: String, default: '' },
     status: { type: String, default: '' },                                    // 我的狀態（大頭貼外框顏色用）：電腦是 st.status，手機是 me.status
     avBusy: { type: Boolean, default: false },                                // 大頭貼正在上傳或移除（按鈕變灰）
     hasUpload: { type: Boolean, default: false },                             // 目前用的是不是自己上傳的大頭貼
@@ -76,7 +77,7 @@ export const AsnProfilePanel = {
     </div>
     <div class="np-set">
       <b>{{ NOW_PLAYING_TEXT.title }}</b>
-      <label class="chk"><input type="checkbox" :checked="nowPlaying" @change="$emit('now-playing', $event.target.checked)" :aria-label="NOW_PLAYING_TEXT.label" /><span>{{ NOW_PLAYING_TEXT.label }}</span></label>
+      <asn-toggle :model-value="nowPlaying" :label="NOW_PLAYING_TEXT.label" @change="v => $emit('now-playing', v)"></asn-toggle>
       <small>{{ NOW_PLAYING_TEXT.note }}</small>
     </div>
     <slot name="logout"></slot>
