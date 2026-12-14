@@ -289,7 +289,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .composer{display:flex;gap:8px;padding:4px 8px;position:relative}
 .composer textarea{flex:1;min-width:0;resize:none;height:64px;border:0;outline:none;background:transparent;border-radius:0;padding:4px 6px;font-size:14px}
 .composer textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.composer .aero-btn{align-self:stretch;padding:0 18px;font-weight:600}
+.composer .composer-send{align-self:stretch;padding:0 18px;font-weight:600}
 /* 現代外觀輸入框膠囊的「＋」與語音輸入鈕（#1421 B2）：復古 Aero 沒有，樣式在 modern.css */
 .mc-plus,.mc-dict{display:none}
 /* 對話最下面那一條（.typing）：只有額度列與訊息兩種內容，高度一律 --bar-h（含上邊線），電腦與手機一樣，換內容時不跳。

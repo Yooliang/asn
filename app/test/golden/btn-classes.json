@@ -3,7 +3,6 @@
  "files": {
   "ui/lib/account/relogin-bar.mjs": {"aero-btn":2,"m-btn":2},
   "ui/lib/chat/actionbar.mjs": {"aero-btn":3},
-  "ui/lib/chat/chatpane/template.mjs": {"aero-btn":3},
   "ui/lib/launch/connect-tools.mjs": {"aero-btn":3},
   "ui/lib/term/term-remote-input.mjs": {"aero-btn":3},
   "ui/lib/term/term-remote.mjs": {"aero-btn":1},
@@ -21,10 +20,10 @@
   "ui/parts/style-chat-media.css": {"aero-btn":1},
   "ui/parts/style-settings.css": {"aero-btn":2},
   "ui/themes/base/group.css": {"gs-btn":5},
-  "ui/themes/base/mobile.css": {"aero-btn":2,"m-btn":4},
-  "ui/themes/base/style.css": {"aero-btn":6},
-  "ui/themes/line/line.css": {"aero-btn":6,"gs-btn":2},
-  "ui/themes/modern/modern.css": {"aero-btn":5,"gs-btn":2},
-  "ui/themes/shared/skin-common.css": {"aero-btn":4,"gs-btn":2,"m-btn":3}
+  "ui/themes/base/mobile.css": {"m-btn":4},
+  "ui/themes/base/style.css": {"aero-btn":5},
+  "ui/themes/line/line.css": {"aero-btn":2,"gs-btn":2},
+  "ui/themes/modern/modern.css": {"aero-btn":2,"gs-btn":2},
+  "ui/themes/shared/skin-common.css": {"aero-btn":2,"gs-btn":2,"m-btn":3}
  }
 }

@@ -23,9 +23,9 @@ const paneSource = () => `(async () => {
   if (!await until(() => input())) return { ok: false, why: '左右並排時右欄沒有輸入框' };
   input().value = '好';
   input().dispatchEvent(new Event('input', { bubbles: true }));
-  if (!await until(() => all('.compose-main .composer .aero-btn').length > 0)) return { ok: false, why: '打了字之後沒有傳送鈕' };
+  if (!await until(() => all('.compose-main .composer .composer-send').length > 0)) return { ok: false, why: '打了字之後沒有傳送鈕' };
   if (input().getBoundingClientRect().width < ${INPUT_MIN_W - SLACK_PX}) return { ok: false, why: '輸入框被擠到只剩 ' + Math.round(input().getBoundingClientRect().width) + 'px' };
-  if (!inside(all('.compose-main .composer .aero-btn')[0])) return { ok: false, why: '傳送鈕超出右欄' };
+  if (!inside(all('.compose-main .composer .composer-send')[0])) return { ok: false, why: '傳送鈕超出右欄' };
   const tab = document.querySelector('.top-tabs .ttab-settings');
   if (!tab) return { ok: false, why: '找不到「設定」分頁' };
   tab.click();

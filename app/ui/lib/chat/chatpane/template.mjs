@@ -185,7 +185,7 @@ export const CHATPANE_TEMPLATE = `
         <button class="mc-dict mc-mic" :class="{ rec: voice && voice.state.mic.phase === 'recording', busy: voice && (voice.state.mic.phase === 'recognizing' || voice.state.mic.phase === 'starting') }" type="button" v-if="voice && !showDictBtn" @click="micClick" :aria-label="micTip" :aria-pressed="voice.state.mic.phase === 'recording'" :title="micTip">
           <line-icon name="mic"></line-icon>
         </button>
-        <button class="aero-btn" type="submit" :aria-label="sendLabel" :disabled="composeLocked || !draft.trim()">{{ sendLabel }}</button>
+        <asn-button level="primary" class="composer-send" type="submit" :aria-label="sendLabel" :disabled="composeLocked || !draft.trim()">{{ sendLabel }}</asn-button>
       </form>
     </div>
   </div>
@@ -223,14 +223,14 @@ export const CHATPANE_TEMPLATE = `
         <span class="pv-sub" v-if="viewer.at">{{ viewer.at }}</span>
       </div>
       <span class="pv-count" v-if="viewer.total > 1" role="status">第 {{ viewer.n }}／{{ viewer.total }} 張</span>
-      <button v-if="!viewerHere" class="aero-btn pv-btn pv-save" type="button" @click="saveViewer" :disabled="viewer.busy || !(viewer.src || viewer.doc)" aria-label="另存" title="另存">
+      <asn-button v-if="!viewerHere" class="pv-btn pv-save" @click="saveViewer" :disabled="viewer.busy || !(viewer.src || viewer.doc)" aria-label="另存" title="另存">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><defs><linearGradient id="pvgb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8ec5f2"/><stop offset="1" stop-color="#2f78bd"/></linearGradient></defs><circle cx="12" cy="12" r="10" fill="url(#pvgb)" stroke="#245f96" stroke-width="1.2"/><path d="M12 6.2v7.4M8.6 10.6l3.4 3.4 3.4-3.4M7.4 17h9.2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <line-icon name="save" :size="22"></line-icon>
-      </button>
-      <button class="aero-btn pv-btn pv-close" type="button" @click="closeViewer" aria-label="關閉" title="關閉（Esc）">
+      </asn-button>
+      <asn-button class="pv-btn pv-close" @click="closeViewer" aria-label="關閉" title="關閉（Esc）">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><defs><linearGradient id="pvgr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f09a90"/><stop offset="1" stop-color="#c0392b"/></linearGradient></defs><circle cx="12" cy="12" r="10" fill="url(#pvgr)" stroke="#8c2a20" stroke-width="1.2"/><path d="M8.2 8.2l7.6 7.6M15.8 8.2l-7.6 7.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
         <line-icon name="x" :size="22"></line-icon>
-      </button>
+      </asn-button>
     </div>
     <div class="pv-body" :class="{ 'pv-doc': viewer.doc && viewer.doc.html }" @click.self="closeViewer" @pointerdown="swipeDown" @pointerup="swipeUp" @pointercancel="swipeCancel">
       <div v-if="viewer.doc && viewer.doc.html" class="m-body md-on doc-paper" v-html="viewer.doc.html" @click="onBodyClick"></div>
