@@ -65,7 +65,7 @@ test('手機上登入失效的鈕與黃色列都寫「重新授權」，電腦�
 
 test('抽屜關掉後的提示指到真實的鈕名', () => {
   for (const text of [DRAWER_TEXT.notePartCode('家用'), DRAWER_TEXT.noteWrongCode('家用')]) {
-    assert.ok(text.includes(`「${ENTRY_TEXT.newButton}」或「${ENTRY_TEXT.rowButton}」`), text)
+    assert.ok(text.includes(`「${ENTRY_TEXT.newButton}」「${ENTRY_TEXT.anotherButton}」或「${ENTRY_TEXT.rowButton}」`), text)
     assert.ok(!text.includes('「授權」'), text)
   }
 })

@@ -54,8 +54,10 @@ Deno.test("node_setup_request：進行中的回應帶新模式；不認得的模
 Deno.test("node_device_key：只用登入憑證的本人；別人 403、沒金鑰 404、格式錯 400、沒憑證 401；只轉出公鑰", async () => {
   const f = fake(() => ({ sign_pub: PUB, platform: "linux" }));
   const r = await handleAccountAction(f.deps, "node_device_key", bearer, null, { node: "NEWPC", p_user: "evil", user: "evil" });
-  assertEquals(r, { status: 200, body: { sign_pub: PUB } });
+  assertEquals(r, { status: 200, body: { sign_pub: PUB, signed: false } });
   assertEquals(f.calls, [{ fn: "asn_device_key_get", args: { p_user: UID, p_node: "NEWPC" } }]);
+  const s = await handleAccountAction(fake(() => ({ sign_pub: PUB, signed: true })).deps, "node_device_key", bearer, null, { node: "NEWPC" });
+  assertEquals(s.body, { sign_pub: PUB, signed: true });
   assertEquals((await handleAccountAction(fake(() => ({ error: "forbidden" })).deps, "node_device_key", bearer, null, { node: "NEWPC" })).status, 403);
   assertEquals((await handleAccountAction(fake(() => ({ error: "no_key" })).deps, "node_device_key", bearer, null, { node: "NEWPC" })).status, 404);
   assertEquals((await handleAccountAction(fake(() => ({ sign_pub: "bad" })).deps, "node_device_key", bearer, null, { node: "NEWPC" })).status, 404);
