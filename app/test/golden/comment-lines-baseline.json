@@ -1752,7 +1752,7 @@
     "app/ui/lib/chat/history.mjs": 21,
     "app/ui/lib/chat/line-chat.mjs": 25,
     "app/ui/lib/chat/line-icons.mjs": 25,
-    "app/ui/lib/chat/markdown.mjs": 52,
+    "app/ui/lib/chat/markdown.mjs": 49,
     "app/ui/lib/chat/markup.mjs": 24,
     "app/ui/lib/chat/mention.mjs": 10,
     "app/ui/lib/chat/msg-ref.mjs": 28,
