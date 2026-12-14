@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { loadWorkflow, asList, isMap } from '../helpers/workflow-model.mjs'
-import { desktopRecord, linuxRecord, main } from '../../../release/ci_site_record.mjs'
+import { desktopRecord, linuxRecord, main, RETRY_INTERVAL_MS, RETRY_LIMIT } from '../../../release/ci_site_record.mjs'
 import { draftFromChangelog, changelogSections } from '../../../release/site_record_check.mjs'
 import { RELAY_URL } from '../../../site/public/link/config.mjs'
 
@@ -10,11 +10,11 @@ const root = new URL('../../../', import.meta.url)
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
 
 const run = line => ['set -euo pipefail', line, ''].join('\n')
-const pinned = (needs, middle, command) => ({
+const pinned = (needs, timeout, middle, command) => ({
   needs,
   if: "vars.ASN_CI_PUBLISH == 'true'",
   'runs-on': 'ubuntu-24.04',
-  'timeout-minutes': '20',
+  'timeout-minutes': timeout,
   environment: 'site-record',
   permissions: { contents: 'read' },
   defaults: { run: { shell: 'bash' } },
@@ -31,7 +31,8 @@ const CASES = [
     file: '.github/workflows/asn-release.yml',
     job: 'site-record',
     want: pinned(
-      ['desktop-publish', 'site-draft'],
+      ['site-publish', 'site-draft'],
+      '20',
       [{ uses: 'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093', with: { name: 'asn-site-draft', path: 'draft-in' } }],
       'node release/ci_site_record.mjs --version "${TAG#v}" --draft draft-in/site-record-draft.json',
     ),
@@ -39,7 +40,7 @@ const CASES = [
   {
     file: '.github/workflows/asn-release-linux.yml',
     job: 'linux-site-record',
-    want: pinned('linux-publish', [], 'node release/ci_site_record.mjs --version "${TAG#linux-v}" --linux'),
+    want: pinned('linux-site-publish', '30', [],'node release/ci_site_record.mjs --version "${TAG#linux-v}" --linux'),
   },
 ]
 
@@ -131,7 +132,42 @@ test('#2022 Linux：只送版號與 Linux，不蓋掉電腦版寫的日期、提
   assert.deepEqual(JSON.parse(r.sent[0].init.body), { version: '9.9.9', platforms: ['Linux'] })
 })
 
-test('#2022 失敗要紅並寫進日誌：沒金鑰、用法錯、後台拒收、回應看不懂；電腦版紀錄還沒寫時說明怎麼辦', async () => {
+const MISSING = [400, { error: 'missing_fields', field: 'released_on' }]
+const sequence = async (argv, replies) => {
+  const sleeps = []
+  const logs = []
+  let sent = 0
+  const code = await main(argv, {
+    env: { ASN_SITE_RECORD_KEY: KEY },
+    readFile: () => JSON.stringify(draft),
+    fetchImpl: async () => reply(...replies[Math.min(sent++, replies.length - 1)]),
+    sleep: async ms => { sleeps.push(ms) },
+    log: m => logs.push(m),
+  })
+  return { code, sent, sleeps, logs: logs.join('\n') }
+}
+
+test('#2022 Linux 比電腦版早到：紀錄還沒寫好就自己等著重試，寫到就綠', async () => {
+  const r = await sequence(['--version', '9.9.9', '--linux'], [MISSING, MISSING, [200, { ok: true, created: false }]])
+  assert.deepEqual([r.code, r.sent, r.sleeps], [0, 3, [RETRY_INTERVAL_MS, RETRY_INTERVAL_MS]])
+})
+
+test('#2022 重試有上限，總等待放得進 job 的時限；其他錯誤與電腦版都不重試', async () => {
+  const never = await sequence(['--version', '9.9.9', '--linux'], [MISSING])
+  assert.deepEqual([never.code, never.sent, never.sleeps.length], [1, RETRY_LIMIT + 1, RETRY_LIMIT])
+  assert.match(never.logs, /先讓電腦版的 site-record 成功/)
+  const minutes = (RETRY_LIMIT * RETRY_INTERVAL_MS) / 60000
+  const timeout = Number(loadWorkflow(read(CASES[1].file), CASES[1].file).wf.jobs[CASES[1].job]['timeout-minutes'])
+  assert.ok(minutes >= 10 && minutes + 5 <= timeout, `${minutes}／${timeout}`)
+  for (const other of [[401, { error: 'unauthorized' }], [400, { error: 'bad_request' }], [429, { error: 'rate_limited' }], [500, { error: 'internal' }], [200, {}]]) {
+    const r = await sequence(['--version', '9.9.9', '--linux'], [other])
+    assert.deepEqual([r.code, r.sent, r.sleeps.length], [1, 1, 0], JSON.stringify(other))
+  }
+  const desktop = await sequence(['--version', latest.version, '--draft', 'x.json'], [MISSING])
+  assert.deepEqual([desktop.code, desktop.sent, desktop.sleeps.length], [1, 1, 0])
+})
+
+test('#2022 失敗要紅並寫進日誌：沒金鑰、用法錯、後台拒收、回應看不懂', async () => {
   const noKey = await call(['--version', '9.9.9', '--linux'], { env: {} })
   assert.deepEqual([noKey.code, noKey.sent.length], [1, 0])
   for (const argv of [[], ['--version', 'v1', '--linux'], ['--version', '9.9.9'], ['--version', '9.9.9', '--draft'], ['--version', '9.9.9', '--linux', 'x']]) {
@@ -143,7 +179,4 @@ test('#2022 失敗要紅並寫進日誌：沒金鑰、用法錯、後台拒收�
   assert.match(limited.logs, /429.*rate_limited/)
   const odd = await call(['--version', '9.9.9', '--linux'], { body: {} })
   assert.equal(odd.code, 1)
-  const early = await call(['--version', '9.9.9', '--linux'], { status: 400, body: { error: 'missing_fields' } })
-  assert.equal(early.code, 1)
-  assert.match(early.logs, /先讓電腦版的 site-record 成功/)
 })

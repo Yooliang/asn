@@ -658,10 +658,10 @@ jobs:
           fi
 
   linux-site-record:
-    needs: linux-publish
+    needs: linux-site-publish
     if: vars.ASN_CI_PUBLISH == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     environment: site-record
     permissions:
       contents: read
