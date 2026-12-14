@@ -124,16 +124,17 @@ test('守門：名單頁點大頭貼走上傳流程、設定頁兩處共用同�
   assert.match(js, /removeAvatarUpload\(avApi\)/)
 })
 
-test('守門：設定頁的通知是四個勾選、視窗外框是分段鈕，不再是下拉', async () => {
+test('守門：設定頁的通知是四個開關、視窗外框是分段鈕，不再是下拉', async () => {
   const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
   const { mountComponent } = await import('../helpers/render.mjs')
   const m = mountComponent(SettingsPanel, { st: { notify: { toast: true, msg: false, nudge: true, file: false } }, catKey: 'notify' })
   try {
-    const boxes = m.findAll('input[type="checkbox"]')
-    assert.deepEqual(boxes.map(b => b.getAttribute('aria-label')), NOTIFY_ITEMS.map(i => i.label), '四個都是勾選框，字照 NOTIFY_ITEMS')
-    assert.equal(boxes.length, 4)
-    assert.equal(m.findAll('button').length, 0, '通知不再是按鈕')
-    await m.trigger(boxes[1], 'change', { checked: true })
+    const boxes = m.findAll('[role="switch"]')
+    assert.deepEqual(boxes.map(b => b.getAttribute('aria-label')), NOTIFY_ITEMS.map(i => i.label), '四個都是開關，字照 NOTIFY_ITEMS')
+    assert.deepEqual(boxes.map(b => b.getAttribute('aria-checked')), ['true', 'false', 'true', 'false'], '開關狀態照目前的值')
+    assert.equal(m.findAll('input[type="checkbox"]').length, 0, '不再用勾選框')
+    assert.equal(m.findAll('button').length, boxes.length, '通知頁的按鈕全是開關')
+    await m.trigger(boxes[1], 'click')
     assert.deepEqual(m.emitted('act'), [['notify', { key: 'msg', on: true }]])
   } finally { m.unmount() }
   const look = mountComponent(SettingsPanel, { st: { skin: 'aero', frame: 'custom' }, catKey: 'look' })
