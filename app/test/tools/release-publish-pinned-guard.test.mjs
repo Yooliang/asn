@@ -18,7 +18,7 @@ const SITE_DIR = '${{ runner.temp }}/linux-site-files'
 const DORMANT = { if: "vars.ASN_CI_PUBLISH == 'true'", 'runs-on': 'ubuntu-24.04', 'timeout-minutes': '20', defaults: { run: { shell: 'bash' } } }
 const PINNED = {
   [PUBLISH_JOB]: {
-    ...DORMANT, needs: 'linux-sign', permissions: { contents: 'write' },
+    ...DORMANT, 'timeout-minutes': '60', needs: 'linux-sign', permissions: { contents: 'write' },
     steps: [
       { uses: CHECKOUT, with: { ref: 'main', 'persist-credentials': 'false' } },
       SETUP_NODE,

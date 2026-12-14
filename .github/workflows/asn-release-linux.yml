@@ -521,7 +521,7 @@ jobs:
     needs: linux-sign
     if: vars.ASN_CI_PUBLISH == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 60
     permissions:
       contents: write
     defaults:
