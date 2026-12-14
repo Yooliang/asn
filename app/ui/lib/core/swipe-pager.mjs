@@ -32,16 +32,13 @@ export function swipeTarget({ index, dx, dt, width, count }) {
   return Math.max(0, Math.min(count - 1, index + (dx < 0 ? 1 : -1)))
 }
 
-// 手指按下的地方能不能開始滑：輸入框、下拉選單、可橫向捲動的工具列、放大看照片的畫面都不接手
-// 訊息裡橫向可捲動的區塊（寬表格、程式碼）：手指在上面橫向滑是要捲動它，不是換頁。只在「真的寬到需要捲」時才擋，沒溢出的表格照常可換頁
-export const SCROLLX_SELECTOR = '.md-tablewrap, .md-code'
+export const SCROLLX_SELECTOR = '.md-tablewrap, .md-code, .wake-tags'
+export const SCROLLX_ROW_SELECTOR = '.m-act'
 export function inScrollableX(target) {
-  const el = target?.closest?.(SCROLLX_SELECTOR)
+  const el = target?.closest?.(SCROLLX_SELECTOR) ?? target?.closest?.(SCROLLX_ROW_SELECTOR)?.querySelector?.(SCROLLX_SELECTOR)
   return !!el && Number(el.scrollWidth) > Number(el.clientWidth) + 1
 }
-// 終端畫面（看別台電腦的終端）：手指在上面橫向滑是要讓終端自己捲，不換分頁；沒有可捲內容也不換（整個區域不接手）
 export const SCROLL_TERM_SELECTOR = '.term-view-screen'
-// 一律不接手的元素（兩邊共同的部分）；各端自己多擋的（例如手機的拖排序把手）接在後面
 export const SWIPE_BLOCK_BASE = 'input, textarea, select, [contenteditable="true"], .toolbar, .photo-viewer, .picker'
 
 const browserEnv = {

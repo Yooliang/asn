@@ -37,6 +37,16 @@ export const longWordProbeSource = () => `(async () => { try {
   const wake = [...msgs.querySelectorAll('.m-act .wake-tags')].find(vis);
   if (wake && wake.scrollWidth <= wake.clientWidth) return { ok: false, why: '叫醒順序列沒有橫向超出，測試資料不夠長' };
   if (wake && getComputedStyle(wake).overflowX !== 'auto') return { ok: false, why: '叫醒順序列不是自己左右捲：' + getComputedStyle(wake).overflowX };
+  const row = wake && wake.closest('.m-act');
+  if (row && typeof Touch === 'function') {
+    const sx = Math.round(innerWidth * 0.8), sy = Math.round(innerHeight / 2);
+    const mk = (type, x) => { const t = new Touch({ identifier: 9, target: row, clientX: x, clientY: sy }); const end = type === 'touchend'; return new TouchEvent(type, { bubbles: true, cancelable: true, touches: end ? [] : [t], targetTouches: end ? [] : [t], changedTouches: [t] }) };
+    row.dispatchEvent(mk('touchstart', sx));
+    let grabbed = false;
+    for (const dx of [20, 40, 80, 120]) { const ev = mk('touchmove', sx - dx); row.dispatchEvent(ev); grabbed = grabbed || ev.defaultPrevented; await sleep(20) }
+    row.dispatchEvent(mk('touchend', sx - 120));
+    if (grabbed) return { ok: false, why: '在叫醒順序列上橫滑被滑頁手勢接手了（應該只捲列本身）' };
+  }
   const pre = msgs.querySelector('pre.md-code');
   if (!pre) return { ok: false, why: '程式碼區塊沒有出現' };
   if (getComputedStyle(pre).overflowX !== 'auto') return { ok: false, why: '程式碼區塊不是自己左右捲：' + getComputedStyle(pre).overflowX };

@@ -1785,7 +1785,7 @@
     "app/ui/lib/core/state-log.mjs": 14,
     "app/ui/lib/core/storage-keys.mjs": 14,
     "app/ui/lib/core/subscribers.mjs": 2,
-    "app/ui/lib/core/swipe-pager.mjs": 31,
+    "app/ui/lib/core/swipe-pager.mjs": 27,
     "app/ui/lib/core/sync-loop.mjs": 5,
     "app/ui/lib/core/tauri.mjs": 250,
     "app/ui/lib/core/ui-kit.mjs": 94,
