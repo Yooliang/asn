@@ -1,5 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { decideRelease, main, PACKS_PER_RELEASE, STOP_LABEL } from '../../../release/release_gate.mjs'
 import { MAIN_MUST_PASS } from '../../../release/tag_check.mjs'
 
@@ -58,13 +62,17 @@ test('#3790 找不到上一版標籤不發', () => {
 })
 
 const SHA = 'a'.repeat(40)
-function fakeRepo({ backend = [], held = [] } = {}) {
+function fakeRepo({ backend = [], held = [], remoteDown = false } = {}) {
   const calls = []
   const git = args => {
     calls.push(args[0])
     if (args[0] === 'fetch') return ''
     if (args[0] === 'rev-parse') return `${SHA}\n`
-    if (args[0] === 'tag') return 'v0.3.27\nv0.3.28\n'
+    if (args[0] === 'cat-file') return ''
+    if (args[0] === 'ls-remote') {
+      if (remoteDown) throw new Error('連不到遠端')
+      return `${'b'.repeat(40)}\trefs/tags/v0.3.9\n${'c'.repeat(40)}\trefs/tags/v0.3.28\n`
+    }
     if (args[0] === 'log') {
       const rows = [1, 2, 3, 4, 5].map(i => `c${i}\tMerge pull request #${4100 + i} from Yooliang/pack/auto-${i}`)
       return [...rows, 'd1\tMerge pull request #4094 from Yooliang/release/0.3.28', 'd2\tMerge pull request #3962: fix(ui): 單張'].join('\n')
@@ -87,7 +95,7 @@ test('#3790 指令只認合併包的合併提交，印出會發', () => {
   assert.equal(r.code, 0)
   assert.match(r.text, /這次會發/)
   assert.match(r.text, /算數的有 5 包（#4101、#4102、#4103、#4104、#4105）/)
-  assert.deepEqual([...new Set(r.calls)].sort(), ['api', 'diff', 'fetch', 'log', 'rev-parse', 'run', 'tag'])
+  assert.deepEqual([...new Set(r.calls)].sort(), ['api', 'cat-file', 'diff', 'fetch', 'log', 'ls-remote', 'rev-parse', 'run'])
 })
 
 test('#3790 指令：動到後台印無法確認、掛停發版標籤印出單號', () => {
@@ -102,4 +110,54 @@ test('#3790 指令查不成時當作不會發並回非 0', () => {
   const code = main({ git: () => { throw new Error('斷線') }, gh: () => '', log: s => out.push(s), warn: s => out.push(s) })
   assert.equal(code, 2)
   assert.match(out.join('\n'), /當作這次不會發[\s\S]*斷線/)
+})
+
+test('#3790 讀不到遠端標籤就無法確認、不發', () => {
+  const r = fakeRepo({ remoteDown: true })
+  assert.match(r.text, /這次不會發/)
+  assert.match(r.text, /［無法確認］合併包/)
+  assert.match(r.text, /［無法確認］後台/)
+  assert.match(r.text, /連不到遠端/)
+})
+
+const gitIn = cwd => args => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+
+test('#3790 本機標籤是舊的、遠端有新版：從遠端的新版起算，本機標籤不動', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-gate-3790-'))
+  try {
+    const at = name => path.join(dir, name)
+    gitIn(dir)(['init', '--quiet', '--bare', '--initial-branch=main', 'origin.git'])
+    gitIn(dir)(['clone', '--quiet', 'origin.git', 'other'])
+    const other = gitIn(at('other'))
+    const commit = subject => other(['commit', '--quiet', '--allow-empty', '-m', subject])
+    other(['checkout', '--quiet', '-B', 'main'])
+    commit('start')
+    other(['tag', 'v0.0.1'])
+    other(['push', '--quiet', 'origin', 'main', 'v0.0.1'])
+    gitIn(dir)(['clone', '--quiet', 'origin.git', 'work'])
+    const work = gitIn(at('work'))
+    work(['tag', 'v0.0.0'])
+    for (let i = 1; i <= PACKS_PER_RELEASE; i++) {
+      other(['checkout', '--quiet', '-b', `pack/${i}`, 'main'])
+      fs.mkdirSync(at('other/app/ui'), { recursive: true })
+      fs.writeFileSync(at(`other/app/ui/f${i}.mjs`), 'x')
+      other(['add', '.'])
+      commit(`change ${i}`)
+      other(['checkout', '--quiet', 'main'])
+      other(['merge', '--quiet', '--no-ff', `pack/${i}`, '-m', `Merge pull request #${i} from Yooliang/pack/${i}`])
+    }
+    other(['push', '--quiet', 'origin', 'main'])
+    other(['checkout', '--quiet', '-b', 'release/0.0.2'])
+    commit('release: 0.0.2')
+    other(['tag', '-a', 'v0.0.2', '-m', 'v0.0.2'])
+    other(['push', '--quiet', 'origin', 'v0.0.2'])
+
+    const before = work(['show-ref', '--tags'])
+    const out = []
+    main({ git: work, gh: () => '[]', log: s => out.push(s), warn: s => out.push(s) })
+    assert.match(out.join('\n'), /上一版：v0\.0\.2[\s\S]*算數的有 0 包/)
+    assert.equal(work(['show-ref', '--tags']), before)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })

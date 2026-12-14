@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process'
 import { isMainScript, repoRoot } from '../build/lib/root.mjs'
 import { isDocOrCi, isTestPath } from '../ci/pr-checklist.mjs'
-import { latestTag, TAG_PATTERN } from './platform_plan.mjs'
-import { DEFAULT_REPO, parentCheckProblems } from './tag_check.mjs'
+import { compareVersions } from './auto_publish_core.mjs'
+import { DEFAULT_REPO, parentCheckProblems, TAG_RE } from './tag_check.mjs'
 
 export const PACKS_PER_RELEASE = 5
 export const STOP_LABEL = '停發版'
@@ -17,7 +17,7 @@ const numbers = list => list.map(n => `#${n}`).join('、')
 const check = (name, state, text) => ({ name, state, text })
 
 function packCheck(lastTag, packs) {
-  if (!lastTag) return check('合併包', 'unknown', '找不到上一版的發版標籤')
+  if (!lastTag) return check('合併包', 'unknown', '讀不到遠端上一版的發版標籤')
   const counted = packs.filter(packCounts)
   const ignored = packs.filter(p => !packCounts(p))
   const skipped = ignored.length ? `；只有測試、CI、文件不算的 ${numbers(ignored.map(p => p.number))}` : ''
@@ -38,6 +38,7 @@ function backendCheck(backend) {
   if (backend?.state === 'none') return check('後台', 'ok', '上一版之後沒有動到資料庫與 relay')
   if (backend?.state === 'deployed') return check('後台', 'ok', `這一版需要的${touched}都已部署`)
   if (backend?.state === 'not-deployed') return check('後台', 'no', `這一版需要的${touched}還沒部署`)
+  if (!files.length) return check('後台', 'unknown', '查不出這一版要部署哪些後台改動')
   return check('後台', 'unknown', `這一版動到${touched}，程式查不出是否已部署`)
 }
 
@@ -67,13 +68,42 @@ export function renderReport({ lastTag, sha }, { release, checks }) {
 const changed = (git, from, to, paths = []) =>
   git(['diff', '--name-only', '--no-renames', '-z', from, to, '--', ...paths]).split('\0').filter(Boolean)
 
-function packsSince(git, tag, sha) {
-  const out = git(['log', '--first-parent', '--merges', '--format=%H%x09%s', `${tag}..${sha}`])
+function packsSince(git, from, sha) {
+  const out = git(['log', '--first-parent', '--merges', '--format=%H%x09%s', `${from}..${sha}`])
   return out.split('\n').flatMap(line => {
     const [commit, subject = ''] = line.split('\t')
     const hit = PACK_SUBJECT.exec(subject)
     return hit ? [{ number: Number(hit[1]), files: changed(git, `${commit}^1`, commit) }] : []
   })
+}
+
+function newestRemoteTag(git) {
+  const found = new Map()
+  for (const line of git(['ls-remote', '--tags', 'origin']).split('\n')) {
+    const [commit, ref = ''] = line.trim().split('\t')
+    const name = ref.replace(/^refs\/tags\//, '')
+    const tag = name.replace(/\^\{\}$/, '')
+    if (TAG_RE.test(tag) && (name !== tag || !found.has(tag))) found.set(tag, commit)
+  }
+  const tag = [...found.keys()].sort((a, b) => compareVersions(a.slice(1), b.slice(1))).at(-1)
+  return tag ? { tag, commit: found.get(tag) } : null
+}
+
+function lastRelease(git, warn) {
+  try {
+    const last = newestRemoteTag(git)
+    if (!last) return null
+    try {
+      git(['cat-file', '-e', `${last.commit}^{commit}`])
+    } catch {
+      git(['fetch', '--quiet', '--no-tags', 'origin', `refs/tags/${last.tag}`])
+      git(['cat-file', '-e', `${last.commit}^{commit}`])
+    }
+    return last
+  } catch (e) {
+    warn(`讀遠端的發版標籤失敗：${e?.stderr || e?.message || e}`)
+    return null
+  }
 }
 
 function mainState(sha, gh, repo) {
@@ -93,17 +123,16 @@ function stopState(gh, repo, warn) {
 }
 
 export function collectFacts({ git, gh, repo = DEFAULT_REPO, warn = () => {} }) {
-  git(['fetch', 'origin', 'main', '--quiet'])
+  git(['fetch', '--quiet', '--no-tags', 'origin', 'main'])
   const sha = git(['rev-parse', 'origin/main']).trim()
-  const lastTag = latestTag(git, TAG_PATTERN.desktop)
-  const files = lastTag ? changed(git, lastTag, sha, BACKEND_PATHS).filter(f => !isTestCiOrDoc(f)) : []
-  const state = !lastTag ? 'unknown' : files.length ? 'unknown' : 'none'
+  const last = lastRelease(git, warn)
+  const files = last ? changed(git, last.commit, sha, BACKEND_PATHS).filter(f => !isTestCiOrDoc(f)) : []
   return {
     sha,
-    lastTag,
-    packs: lastTag ? packsSince(git, lastTag, sha) : [],
+    lastTag: last?.tag ?? null,
+    packs: last ? packsSince(git, last.commit, sha) : [],
     main: mainState(sha, gh, repo),
-    backend: { state, files },
+    backend: { state: last && !files.length ? 'none' : 'unknown', files },
     stop: stopState(gh, repo, warn),
   }
 }
