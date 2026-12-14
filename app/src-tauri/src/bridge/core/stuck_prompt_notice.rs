@@ -1,17 +1,9 @@
-//! 夥伴視窗卡在確認框超過 5 分鐘的保底通知（#2256）：寄兩份。
-//! 判斷在 launch/stuck_prompt.rs（背景讀畫面放進佇列），這裡只負責送：
-//! - 給擁有者：後台 waiting_notice（kind=stuck_prompt，內文由後台寫「…卡在確認框超過 5 分鐘」，附擷取的那一段畫面，最多 600 字）。
-//! - 給夥伴本人：寄一封給自己這台電腦、指定那個視窗的信，橋收到後照一般來信轉進視窗（和 partner_ops 的 tell 同一條路）。
-//!   主代理不知道自己的子代理卡在確認框（確認框只顯示在終端上給人按），所以即使手機已經有權限確認，這份仍要寄。
-//! 兩份各自記有沒有送成：一份失敗只重試那一份，隔一分鐘再試，過一小時放棄；失敗原因只進 log。
 use super::super::login_alert::login_window_text;
 use super::*;
 use crate::launch::stuck_prompt::{StuckPrompt, PARTNER_SWITCH_TEXT, PARTNER_TEXT};
 
 const RETRY_MS: u64 = 60_000;
-/// 排了這麼久還沒送成就放棄（太晚的通知只會讓人困惑）
 const GIVE_UP_MS: u64 = 3_600_000;
-/// 等著送的最多幾筆
 const TODO_MAX: usize = 50;
 
 pub(super) struct StuckItem {

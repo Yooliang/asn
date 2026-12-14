@@ -41,6 +41,20 @@ async fn 兩份通知都送_擁有者帶畫面片段_夥伴收到白話() {
 }
 
 #[tokio::test]
+async fn 切換模型框_夥伴收到切換模型文字_不是一般確認框文字() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.core.stuck_prompt_enqueue(T0, StuckPrompt { excerpt: " Switch model?\n ❯ 1. Yes, switch to Sonnet\n   2. No, go back".into(), switch_model: true, ..prompt() });
+    h.core.stuck_prompt_send(T0).await;
+    let owner: Vec<Value> = h.fr.wait_notices().into_iter().filter(|b| b["kind"] == "stuck_prompt").collect();
+    assert_eq!(owner.len(), 1, "擁有者那份：{owner:?}");
+    assert!(owner[0]["detail"].as_str().unwrap().contains("Switch model?"), "要附看得到的那一段畫面");
+    let partner: Vec<Value> = h.fr.sent().into_iter().filter(|b| b["to_agent"] == "T-乙").collect();
+    assert_eq!(partner.len(), 1, "夥伴本人那份：{:?}", h.fr.sent());
+    assert_eq!(partner[0]["body"], crate::launch::stuck_prompt::PARTNER_SWITCH_TEXT);
+    assert_ne!(partner[0]["body"], PARTNER_TEXT);
+}
+
+#[tokio::test]
 async fn 送完就不再送_同一筆不會重複() {
     let mut h = harness(&[("T-乙", "idle")]).await;
     h.core.stuck_prompt_enqueue(T0, prompt());
