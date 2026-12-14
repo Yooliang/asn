@@ -187,8 +187,6 @@ export async function loadLaunchPrefs() {
 export function defaultCwdAllowFromCli() {
   return cwdChoices({ allow: [], recent: localCwds(launchPrefs.recentCwd, platformOf(info.node)) })
 }
-// 存的是 launchPrefs.cwdAllow（使用者真的改過的白名單），不是文字框：白名單是空的時候文字框先顯示「建議資料夾」，
-// 以前改個上限、或開新夥伴記最近的資料夾，就會把建議資料夾當成白名單存下去（#1548）。存不進去要讓人看得到
 export const launchMsg = ref('')
 export async function saveLaunchPrefs() {
   if (!launchSetupApi) return
