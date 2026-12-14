@@ -4,19 +4,21 @@ import { plainMessage } from '../notice/plain-errors.mjs'
 
 export const BACKGROUND_LAUNCH_TIMEOUT_MS = 30_000
 
-export function backgroundRestoreNoticeText(partnerName) {
+export function backgroundRestoreNoticeText(partnerName, restored = true) {
   const name = String(partnerName ?? '').trim() || '夥伴'
   const { yes } = STUCK_SCREENS.find(s => s.code === 'trust').confirm
   return {
-    title: '已改為前台顯示',
-    body: `「${name}」背景啟動沒有成功，已改為前台顯示。可能卡在 Claude 第一次問「是否信任此資料夾」。請到 ASN 打開這個夥伴的終端，選「${yes}」；詳細原因可以看記錄檔。`,
+    title: restored ? '已改為前台顯示' : '背景啟動卡住了',
+    body: `「${name}」背景啟動沒有成功，${restored ? '已改為前台顯示。' : ''}可能卡在 Claude 第一次問「是否信任此資料夾」。請到 ASN 打開這個夥伴的終端，選「${yes}」；詳細原因可以看記錄檔。`,
   }
 }
 
-export function existingPartnerNoticeText(partnerName, reason, initialDropped = false, modelNote = '') {
+export function existingPartnerNoticeText(partnerName, reason, initialDropped = false, modelNote = '', hint = '') {
   const name = String(partnerName ?? '').trim() || '夥伴'
   const why = String(reason ?? '').trim()
-  const base = why ? `「${name}」已經在跑，沒有另外開新的。切到前景沒成功：${why}` : `「${name}」已經在跑，已切到前景。`
+  const tip = String(hint ?? '').trim()
+  const reached = tip ? `「${name}」已經在跑，沒有另外開新的。${tip}。` : `「${name}」已經在跑，已切到前景。`
+  const base = why ? `「${name}」已經在跑，沒有另外開新的。切到前景沒成功：${why}` : reached
   const withDropped = initialDropped ? `${base}
 開場訊息沒有送出。` : base
   const note = String(modelNote ?? '').trim()
