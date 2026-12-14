@@ -282,7 +282,7 @@ test('電腦設定第一頁（真的渲染）——登入帳號資訊與我的�
   })
   const withIds = fullState(); withIds.devices = withIds.devices.map(withIdentity)
   await withCat('devices', withIds, (m) => {
-    assert.ok(m.findAll('label.chk').some((l) => l.textContent.includes('允許別台設備替這台切換帳號')), '切換帳號的允許選項在這台詳情的連線安全裡（#1860）')
+    assert.ok(m.findAll('.dv-safety [role="switch"]').some((l) => l.textContent.includes('允許別台設備替這台切換帳號')), '切換帳號的允許選項在這台詳情的連線安全裡（#1860；#2718 換開關）')
     assertNoEl(m, '.login-set')
     assertNoEl(m, '.logout-set')
   }, { dev: 'H' })
