@@ -50,7 +50,7 @@ export const TEXT = {
   confirmButton: '確認',
   fp: fp => `指紋 ${fp}`,
   forget: '忘記',
-  forgetNote: '只有你確定是那台重灌、換了電腦，或不想再看它時才按。忘記之後，下次連上去會當成第一次。',
+  forgetNote: `只有你確定是那台重灌、換了電腦，或不想再看它時才按。忘記之後，自動認得的設備不會自動認回（要到它的設備詳情按「${KNOWN_TEXT.restore}」），其他的下次連上去會當成第一次。`,
   notReady: '還沒記住這台電腦，請等畫面出來再按一次。',
   failed: KNOWN_PEER_FAILED_TEXT,
 }

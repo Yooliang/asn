@@ -3,7 +3,7 @@ use super::*;
 const SID: &str = "sid-220";
 
 fn never_talked(r: &Rig) {
-    std::fs::remove_file(r.projects.join("rig").join(format!("{SID}.jsonl"))).unwrap();
+    std::fs::remove_file(r.projects.join("D--Github-工作").join(format!("{SID}.jsonl"))).unwrap();
 }
 
 fn untouched(r: &Rig) {

@@ -23,18 +23,27 @@ test('#2760 共用格式欄位與 usageOf 正規化結果一致', () => {
   }
 })
 
-test('#2760 其他廠牌只供部分資料也能畫，有 usage 時內容與壓縮區都在、缺值不放 0', () => {
+test('#2760 沒帶壓縮欄位的廠牌不顯示壓縮區，帶了但值不明照舊顯示「—」', () => {
   const friend = { engine: 'codex', contextPct: 40, usage: usageOf({ total: 1200 }) }
+  assert.equal('compact' in friend.usage, false)
+  assert.equal('compactLimit' in friend.usage, false)
   const v = usageView(friend, {})
   assert.notEqual(v.mode, 'none')
   assert.equal(v.ctx.pct, 40)
-  assert.equal(v.compact.n, null)
-  assert.equal(v.compact.text, '—')
+  assert.equal(v.compact, null)
+  assert.equal(v.compactDetail, null)
+  assert.notEqual(v.tokens, null)
   const onlyTotal = usageView({ engine: 'codex', usage: usageOf({ total: 1200 }) }, {})
   assert.equal(onlyTotal.ctxDetail.line, '目前讀不到這個視窗的內容用量')
-  assert.equal(onlyTotal.compactDetail.line, '壓縮次數目前不明')
-  assert.match(doc, /只要有 `usage`，內容用量區與壓縮區就一定在/)
-  assert.match(doc, /不送不等於畫面少一區/)
+  assert.equal(onlyTotal.compactDetail, null)
+  const unknown = usageView({ engine: 'claude', usage: usageOf({ total: 1200, compact: null }) }, {})
+  assert.equal(unknown.compact.n, null)
+  assert.equal(unknown.compact.text, '—')
+  assert.equal(unknown.compactDetail.line, '壓縮次數目前不明')
+  const limitOnly = usageView({ engine: 'claude', usage: usageOf({ total: 1200, compact_limit: 4 }) }, {})
+  assert.equal(limitOnly.compact.limit, 4)
+  assert.equal(limitOnly.compact.text, '—')
+  assert.match(doc, /沒帶 `compact`／`compact_limit`.*壓縮區不出現/)
   const empty = usageView({ engine: 'grok', usage: null }, {})
   assert.equal(empty.mode, 'none')
   assert.equal(usageOf({ here: -1, compact: 'x' }), null)

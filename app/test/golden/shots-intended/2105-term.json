@@ -1,0 +1,6 @@
+{
+  "reason": "#2105 終端三檔改用共用 AsnButton：m-term-view-nolock 的「再看一次」由舊 aero-btn（86x32）變共用按鈕（94x40、圓角 4px），段落高度跟著變；文字、位置與點擊不變，其餘情境無差異（CI 手機畫面比對 4/6 報告核對，僅此一情境）。",
+  "scenarios": [
+    "m-term-view-nolock"
+  ]
+}

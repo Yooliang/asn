@@ -209,3 +209,45 @@ mod gate_log {
         assert!(log.has("現在可以讓同一個本人的別台看畫面與打字了"), "{:?}", log.recent());
     }
 }
+
+#[cfg(not(feature = "gui"))]
+mod key_state_tests {
+    use super::*;
+    use crate::key_bind::tests::FakeApi;
+    use crate::key_bind::{read_state, KeyState};
+
+    fn serve_with(api: &FakeApi) -> Rig {
+        let dir = tempfile::tempdir().unwrap();
+        bridge::update_settings(dir.path(), |s| s.allow_remote_launch = true).unwrap();
+        let relay = Arc::new(Relay::new(api.url.clone(), "k".into(), "t".into(), "w".into()));
+        let (log, wake) = (Arc::new(BridgeLog::new(None)), Arc::new(tokio::sync::Notify::new()));
+        let host = Arc::new(HeadlessPollHost { log: log.clone(), rt: tokio::runtime::Handle::current(), relay: relay.clone(), terms: empty_terms(dir.path()), data_dir: dir.path().into(), net: None, key: plain_key, gate_note: Default::default() });
+        let task = tokio::spawn(serve(host, relay, dir.path().into(), "t".into(), wake.clone(), |_| Ok(())));
+        wake.notify_one();
+        Rig { log, backend: crate::view_poll::tests::FakeBackend::start(vec![]), wake, task, dir }
+    }
+
+    #[tokio::test]
+    async fn 啟動上傳公鑰_signed_為假_bridge_log_寫提示_狀態檔記下_不自動要短碼() {
+        let api = FakeApi::start();
+        api.on("device_key_publish", 200, r#"{"ok":true,"signed":false}"#).on("term_view_pending", 200, r#"{"requests":[],"active":[]}"#);
+        let r = serve_with(&api);
+        until("提示", || r.log.has("asn-bridge remote bind")).await;
+        assert!(r.log.has("bind: 這台的設備金鑰還沒有登記為你本人"));
+        assert_eq!(read_state(r.dir.path()), Some(KeyState::Unsigned));
+        assert_eq!(api.count("device_key_bind_start"), 0);
+        r.task.abort();
+    }
+
+    #[tokio::test]
+    async fn 啟動上傳公鑰_被擋_當成待核准_bridge_log_寫原因_不洪水重試() {
+        let api = FakeApi::start();
+        api.on("device_key_publish", 409, r#"{"error":"sign_required"}"#).on("term_view_pending", 200, r#"{"requests":[],"active":[]}"#);
+        let r = serve_with(&api);
+        until("原因", || r.log.has("換過了")).await;
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert_eq!(api.count("device_key_publish"), 1, "第一次之後至少隔 10 分鐘才會再試");
+        assert_eq!(read_state(r.dir.path()), Some(KeyState::NeedsBind));
+        r.task.abort();
+    }
+}
