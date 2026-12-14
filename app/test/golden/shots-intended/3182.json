@@ -1,5 +1,5 @@
 {
-  "reason": "窄版第四格標題不折行（#3182）：分頁列按鈕改為彈性排版、字加單行省略、圖示不縮，所有顯示分頁列的手機畫面，分頁按鈕的排版與字距有細微像素差異；位置沒動，LINE 外觀開著對話時分頁列本來就隱藏，不在內",
+  "reason": "窄版第四格標題不折行（#3182）：分頁列按鈕改為彈性排版、字加單行省略、圖示不縮，所有顯示分頁列的手機畫面，分頁按鈕的排版與字距有細微像素差異；位置沒動，LINE 外觀的對話畫面也有同樣的細微差異（CI 比對實測）",
   "scenarios": [
     "m-acct-cards",
     "m-layout-devices",
@@ -100,6 +100,7 @@
     "m-group-offline-modern",
     "m-line-list",
     "m-line-nav",
+    "m-line-chat",
     "m-speak-aero",
     "m-speak-modern",
     "m-line-settings",
@@ -223,12 +224,10 @@
     "m-result-pin-full",
     "m-tall-photo",
     "m-term-keys",
-    "m-term-keys-line",
     "m-usage-drawer-390",
     "m-usage-drawer-hot-390",
     "m-usage-drawer-nonum-390",
     "m-usage-menu",
-    "m-usage-menu-line",
     "m-voice-aero",
     "m-voice-modern",
     "m-390-roster-aero",
