@@ -1,4 +1,3 @@
-// 只算畫面要顯示什麼；認哪一個窗在 Rust 端（launch/term/open_wait.rs），這裡不比對、不代按任何鍵。
 import { hasTyped, procPidOf, resolveTyped } from '../partner-id.mjs'
 import { STUCK_TEXT, stuckAskOf, stuckHintOf, stuckShortOf, stuckViewable } from './stuck-where.mjs'
 
@@ -16,7 +15,6 @@ export const REMOTE_NO_API_NOTE = '這裡看不了別台的畫面，請改用電
 export const REMOTE_AVAIL_RETRY_MS = 10_000
 const PANE_BY_PROCESS = ['codex', 'pi']
 
-// 剛消失的暫時列要交給誰：[{ from, to }]；名單上認得出那位就給他的 id，認不出（開不起來）給 null
 export const pendingHandover = (before, after, friends) =>
   (before ?? []).filter(p => !after.some(x => x.id === p.id)).map(p => ({ from: p.id, to: resolveTyped(friends, p.node, p.agent)?.id ?? null }))
 

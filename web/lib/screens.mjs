@@ -52,7 +52,6 @@ const OPENING_TABLE = {
   term_view_open: 7, term_view_close: null, term_view_set: null, term_view_input: null, term_view_history: null,
   __emitOn: { term_view_open: [{ event: 'term-view-frame', payload: { view_id: 7, seq: 1, text: TERM_TEXT, meta: { cursor_x: 3, cursor_y: 6, cols: 80, rows: 24 } } }] },
 }
-// sketch＝示意：畫面程式是真的，但這一格靠假資料與固定步驟湊出來（例如快轉時鐘、假終端），不是真機拍得到的樣子；目錄頁會在名稱後面標「示意」
 const opening = (id, title, steps) => ({ ...shot(DESK, id, title, { dlaunch: true }, steps, OPENING_TABLE), sketch: true })
 
 const OFFICE = { id: 'Q', name: '辦公室', agents: [agent('demo')] }
@@ -76,9 +75,6 @@ const stuckTable = code => ({
 })
 const stuck = (id, title, code) => ({ ...shot(DESK, id, title, { dlaunch: true }, [...OFFICE_OPEN, { wait: `${DLG} .partner-actions button`, text: '看畫面' }], stuckTable(code)), sketch: true })
 
-// ---- 電腦：設定（設備、帳號）與重新登入 ----
-// 設定頁的假資料用冒煙「設定頁基準情境」那一份（zSetPage）：設備有辦公室與兩支手機、帳號有已登入的 Claude。
-// 這台電腦在那份資料裡沒有夥伴，左邊會一直停在「正在檢查…」的引導卡；這裡給這台兩位夥伴，辦公室也給名字
 const SET_MEMBERS = [
   { id: 'P', name: '測試機', agents: [agent('demo'), agent('報表', { status: 'busy' })] },
   { id: 'Q', name: '辦公室', agents: [agent('審稿', { engine: 'gemini' })] },

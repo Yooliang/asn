@@ -1,4 +1,3 @@
-// 暫時列點進去的畫面、codex 僅顯示列上面那一段（#3113）：標題列右側「終端」、下面一行說明、按了在這裡看那個窗。
 import { OPEN_WAIT_POLL_MS, REMOTE_AVAIL_RETRY_MS, isRemotePending, openWaitQuery, openWaitView, probeOpenWait, remotePendingView } from '../launch/open-wait.mjs'
 import { RemoteView, askRemote, useScreenGrant } from './term-remote.mjs'
 import { INPUT_LABEL, INPUT_TEXT, INPUT_TIP, RemoteInput } from './term-remote-input.mjs'
@@ -57,7 +56,7 @@ export const OpenWaitPane = {
     }
     let busy = false, timer = 0
     async function probe() {
-      if (!props.active) return   // 不在畫面上的分頁還掛著（v-show），不查；切回來馬上問一次
+      if (!props.active) return
       tick.value = Date.now()
       void probeRemote()
       const q = query()

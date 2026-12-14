@@ -12,7 +12,7 @@ export const NOT_SEEN_TEXT = '還沒看到新視窗出現在名單上。可以�
 // vphase 'lost'：到上限時只是查不到，那台可能早就開好了，所以畫面不能給「再試一次」（再開一次會多出一位）
 export async function trackLaunch(t, { api, friends, launcherOf, refreshRoster, onUpdate, alive, now = Date.now, sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
   const stop = now() + LAUNCH_GIVE_UP_MS
-  let used = '', label = ''   // 那台回報的實際型號（model_used）：這一輪沒查到時沿用之前的，不拿選的值頂替；label＝它的顯示名（用那台的清單查，查不到就是代號本身）
+  let used = '', label = ''
   const poll = createPollMemory()
   let lastStuck = '', lastStuckText = ''
   try {

@@ -1,4 +1,3 @@
-// 對話區的模板字串（#2479 清債，只搬不改）：原本是 chatpane.mjs 裡 ChatPane 的 template，跳脫字元與 ${} 原樣保留。
 export const CHATPANE_TEMPLATE = `
 <open-wait-pane v-if="friend && friend.pending" :friend="friend" :friends="hintNames" :self-node="selfNode" :api="termViewApi" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi" :event-hub="eventHub" :confirm-note="confirmNote" :active="active" @screen="onRemoteScreen" @term="v => { pendingTerm = v }"><template #keys="k"><term-key-area v-if="noBar" :number-key-list="numberKeyList" :url-row="urlRow" :keys-usable="k.usable" :copy-note="copyNote" :phone="phone" @press="k.press" @copy="copyScreen" @url="onUrlRow"></term-key-area></template></open-wait-pane>
 <div class="pane chatpane" :class="classes" v-else-if="friend">
