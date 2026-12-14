@@ -1081,7 +1081,7 @@
     "app/test/smoke/shots/settings-effects-lib.mjs": 35,
     "app/test/smoke/shots/settings-effects.mjs": 16,
     "app/test/smoke/shots/shot.mjs": 32,
-    "app/test/smoke/shots/ui-shots-lib.mjs": 36,
+    "app/test/smoke/shots/ui-shots-lib.mjs": 30,
     "app/test/smoke/shots/ui-shots.mjs": 13,
     "app/test/smoke/smoke-agy.mjs": 12,
     "app/test/smoke/smoke-codes.mjs": 7,
