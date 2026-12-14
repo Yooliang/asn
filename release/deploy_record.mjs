@@ -27,7 +27,7 @@ export function remoteTags(git) {
     const [commit, ref = ''] = line.trim().split('\t')
     const name = ref.replace(/^refs\/tags\//, '')
     const tag = name.replace(/\^\{\}$/, '')
-    if (tag && (name !== tag || !found.has(tag))) found.set(tag, commit)
+    if (tag && (name.endsWith('^{}') || !found.has(tag))) found.set(tag, commit)
   }
   return found
 }
