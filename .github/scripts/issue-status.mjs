@@ -38,7 +38,9 @@ export const mergedComment = ({ pr, sha, milestone }) =>
 
 const missing = e => /HTTP 404|Not Found/i.test(`${e?.stderr ?? ''}${e?.message ?? ''}`)
 
-export function ghTool(repo, run = (args, input) => execFileSync('gh', args, { encoding: 'utf8', input })) {
+export const runGh = (args, input, bin = 'gh') => execFileSync(bin, args, { encoding: 'utf8', input, maxBuffer: 256 * 1024 * 1024 })
+
+export function ghTool(repo, run = runGh) {
   return {
     issue: n => { try { return JSON.parse(run(['api', `repos/${repo}/issues/${n}`])) } catch (e) { if (missing(e)) return null; throw e } },
     add: (n, names) => { for (const name of names) run(['api', '-X', 'POST', `repos/${repo}/issues/${n}/labels`, '-f', `labels[]=${name}`]) },
