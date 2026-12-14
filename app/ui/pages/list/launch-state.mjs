@@ -12,7 +12,7 @@ import {
 import { createStateLog } from '../../lib/core/state-log.mjs'
 import { launchApi, launchSetupApi, piLocalApi } from './ops-transport.mjs'
 import { piSetupError } from '../../lib/launch/pi-setup.mjs'
-import { cwdChoices, hasCwd, launchPrefsToSave, normalizeLaunchPrefs } from '../../lib/launch/launch-prefs.mjs'
+import { cwdChoices, hasCwd, launchPrefsToSave, localCwds, normalizeLaunchPrefs } from '../../lib/launch/launch-prefs.mjs'
 import {
   LAUNCHERS_HIDDEN_POLL_MS, LAUNCHERS_LIST_POLL_MS, isAuthDenied, nextLaunchersDelay, shouldRefreshOnBell
 } from '../../lib/launch/launcher-poll.mjs'
@@ -24,7 +24,7 @@ import { ONBOARD_STORE } from '../../lib/onboard/onboard.mjs'
 import { resolveTyped } from '../../lib/partner-id.mjs'
 import { singleFlight } from '../../lib/device/new-computer-guide.mjs'
 import { splitMachines } from '../../lib/device/remote-machines.mjs'
-import { setNodePlatforms } from '../../lib/device/node-platform.mjs'
+import { platformOf, setNodePlatforms } from '../../lib/device/node-platform.mjs'
 import { caps, isPhone, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { createReplaceFlow, newReplaceState, syncAfterReplace } from '../../lib/device/device-replace.mjs'
 import { followSelfRename, renameDeviceFromPage } from '../../lib/device/device-rename.mjs'
@@ -185,7 +185,7 @@ export async function loadLaunchPrefs() {
   } catch (e) { console.info('[ASN] 讀不到啟動設定', String(e?.message ?? e)) }
 }
 export function defaultCwdAllowFromCli() {
-  return cwdChoices({ allow: [], recent: launchPrefs.recentCwd })
+  return cwdChoices({ allow: [], recent: localCwds(launchPrefs.recentCwd, platformOf(info.node)) })
 }
 // 存的是 launchPrefs.cwdAllow（使用者真的改過的白名單），不是文字框：白名單是空的時候文字框先顯示「建議資料夾」，
 // 以前改個上限、或開新夥伴記最近的資料夾，就會把建議資料夾當成白名單存下去（#1548）。存不進去要讓人看得到
