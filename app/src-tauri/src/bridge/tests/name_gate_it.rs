@@ -10,7 +10,9 @@ type Calls = Arc<Mutex<Vec<(String, String)>>>;
 
 const SID_A: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const SID_B: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-/// 外觀寫死：後台上限 60 字，這個 70 字、含空格
+fn long_alias() -> String {
+    format!("my-partner-{}", "長".repeat(49))
+}
 fn long70() -> String {
     let n = format!("my partner {}", "長".repeat(59));
     assert_eq!(n.chars().count(), 70);
@@ -88,40 +90,34 @@ const TOO_LONG: &str = "改名之前其他設備看不到它"; // 不上傳那�
 const RULE: &str = "outside the ASN rule";
 const RULE_TEXT: &str = "不合 ASN 的命名規則";
 
-/// #2544：名字太長、沒有舊名、後台從沒認得這段對話（夥伴存檔裡沒有）→ 這一筆不上傳，其餘照傳；畫面一則、那個視窗一則，只講一次，log 不寫名字原文
 #[tokio::test]
-async fn _2544_後台從沒認得_70字沒有舊名_不上傳且只講一次_其他視窗照傳() {
+async fn _2622_後台從沒認得_70字沒有舊名_上傳轉好的名字_不叫人改短_其他視窗照傳() {
     let long = long70();
     let mut r = rig_ps(&[(5001, &long, SID_A), (5002, "T-乙", SID_B)], &[], &[], None, true).await;
-    // 第一輪：這次啟動還沒有同步成功過（名單上傳在同步之前），存檔空的不能當「後台沒認得過」→ 照傳、不通知
-    assert!(r.last_posted().contains(&long), "還沒同步成功過：照傳");
+    assert!(r.last_posted().contains(&long), "第一輪還沒同步、轉換名還沒分好：照原樣傳，不扣下");
     assert_eq!(r.h.core.log.count(TOO_LONG), 0);
     assert_eq!(r.tips("/rename"), 0);
-    // 同步成功一次之後、存檔仍沒有這段對話：扣下並通知
     r.h.core.refresh_roster(T0 + 1_000).await;
-    assert!(!r.last_posted().contains(&long), "這一筆不上傳");
+    assert!(r.last_posted().contains(&long_alias()));
     assert!(r.last_posted().contains(&"T-乙".to_string()), "名單其他照傳");
-    assert_eq!(r.h.core.log.count(TOO_LONG), 1, "畫面講一次");
-    assert_eq!(r.tips("改名之前其他設備看不到你"), 1, "那個視窗收到一則");
-    assert_eq!(r.tips("/rename"), 1);
+    assert_eq!(r.h.core.log.count(TOO_LONG), 0, "有轉好的名字就不講太長");
+    assert_eq!(r.tips("/rename"), 0, "不叫人改短");
     assert_eq!(r.h.core.log.count(&long), 0, "log 不寫名字原文");
-    // 之後每輪照樣不傳、不重複講
     for i in 2..=3u64 {
         r.h.core.refresh_roster(T0 + i * 1_000).await;
-        assert!(!r.last_posted().contains(&long));
+        assert!(r.last_posted().contains(&long_alias()), "每輪同一個轉換名");
     }
-    assert_eq!(r.h.core.log.count(TOO_LONG), 1);
-    assert_eq!(r.tips("/rename"), 1);
-    assert_eq!(r.h.core.log.count("手機和別台暫時看不到這位"), 0, "沒傳就沒有後台的 dropped 那一則，同一件事只講一次");
+    assert_eq!(r.h.core.log.count(TOO_LONG), 0);
+    assert_eq!(r.tips("/rename"), 0);
 }
 
-/// 後台認得過這段對話（存檔裡有夥伴編號）：照傳，交給後台 #2500 只丟那一筆，由 dropped 那支講（不另外講）
 #[tokio::test]
-async fn _2544_後台認得過_70字沒有舊名_照傳_由後台_dropped_那支講() {
+async fn _2622_後台認得過_70字沒有舊名_上傳轉好的名字_後台丟了才講() {
     let long = long70();
     let mut r = rig_ps(&[(5001, &long, SID_A)], &[], &[SID_A], None, true).await;
-    r.h.core.refresh_roster(T0 + 1_000).await; // 同步成功過一次之後仍然照傳
-    assert!(r.last_posted().contains(&long), "認得過：照傳（不傳會被當成離開）");
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert!(r.last_posted().contains(&long_alias()), "上傳轉好的名字，不會被當成離開");
+    assert!(!r.last_posted().contains(&long));
     assert_eq!(r.h.core.log.count(TOO_LONG), 0);
     assert_eq!(r.tips("/rename"), 0);
     r.h.fr.st.lock().unwrap().roster_resp = Some(json!({"ok": true, "dropped": [long.clone()]}));
@@ -130,70 +126,71 @@ async fn _2544_後台認得過_70字沒有舊名_照傳_由後台_dropped_那支
     assert_eq!(r.tips("/rename"), 1);
 }
 
-/// 沒超過上限（45 字，含空格不合規但不到 60）：照傳
 #[tokio::test]
-async fn _2544_沒超過上限_沒舊名也照傳() {
+async fn _2622_沒超過上限_含空格_上傳轉好的名字() {
     let n45 = format!("長 {}", "長".repeat(43));
     let mut r = rig_ps(&[(5001, &n45, SID_A)], &[], &[], None, true).await;
-    r.h.core.refresh_roster(T0 + 1_000).await; // 同步成功過之後
-    assert!(r.last_posted().contains(&n45));
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert!(r.last_posted().contains(&format!("長-{}", "長".repeat(43))));
+    assert!(!r.last_posted().contains(&n45));
     assert_eq!(r.h.core.log.count(TOO_LONG), 0);
 }
 
-/// 夥伴存檔壞掉（讀不到）：不猜，照現行照傳
 #[tokio::test]
-async fn _2544_存檔壞檔_不猜_照傳() {
+async fn _2622_存檔壞檔_不猜_上傳轉好的名字() {
     let long = long70();
     let mut r = rig_ps(&[(5001, &long, SID_A)], &[], &[], Some("壞掉了{"), true).await;
-    r.h.core.refresh_roster(T0 + 1_000).await; // 同步成功過之後存檔仍判斷不了
-    assert!(r.last_posted().contains(&long), "存檔讀不到：不能說後台沒認得過，照傳");
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert!(r.last_posted().contains(&long_alias()), "存檔讀不到也不扣下：有轉好的名字照傳");
+    assert!(!r.last_posted().contains(&long));
     assert_eq!(r.h.core.log.count(TOO_LONG), 0);
     assert_eq!(r.tips("/rename"), 0);
 }
 
-/// 這次啟動一直沒有同步成功過（後台沒這個動作）：存檔沒有這段對話也不能說後台沒認得過，每輪都照傳、不通知
 #[tokio::test]
-async fn _2544_重開後還沒同步成功過_存檔沒有這段對話_照傳不通知() {
+async fn _2622_重開後還沒同步成功過_每輪上傳轉好的名字_不通知() {
     let long = long70();
     let mut r = rig_ps(&[(5001, &long, SID_A)], &[], &[], None, false).await;
     for i in 1..=2u64 {
         r.h.core.refresh_roster(T0 + i * 1_000).await;
-        assert!(r.last_posted().contains(&long), "還沒同步成功過：照傳");
+        assert!(r.last_posted().contains(&long_alias()), "還沒同步成功過：照傳轉好的名字");
+        assert!(!r.last_posted().contains(&long));
     }
     assert_eq!(r.h.core.log.count(TOO_LONG), 0);
     assert_eq!(r.tips("/rename"), 0);
 }
 
-/// 改好名字之後不再擋
 #[tokio::test]
-async fn _2544_改好之後不再擋() {
+async fn _2622_改好之後照傳合規名_全程不講太長() {
     let long = long70();
     let mut r = rig_ps(&[(5001, &long, SID_A)], &[], &[], None, true).await;
     r.h.core.refresh_roster(T0 + 500).await;
-    assert!(!r.last_posted().contains(&long));
+    assert!(r.last_posted().contains(&long_alias()));
     r.rename_in_file(5001, "T-甲", SID_A);
     r.h.core.refresh_roster(T0 + 1_000).await;
     assert!(r.last_posted().contains(&"T-甲".to_string()), "改好：照傳");
-    assert_eq!(r.h.core.log.count(TOO_LONG), 1, "沒有再講");
+    assert_eq!(r.h.core.log.count(TOO_LONG), 0, "全程沒講太長");
 }
 
 #[tokio::test]
-async fn _2498_冷啟動_70字但同一段對話有舊名_照傳_行為同_2503() {
+async fn _2622_冷啟動_70字但同一段對話有舊名_上傳轉好的名字() {
     let long = long70();
     let r = rig(&[(5001, &long, SID_A)], &[("T-甲", SID_A)]).await;
-    assert!(r.last_posted().contains(&long), "有最後合規名：照傳，讓後台判斷、後台丟了再用 dropped 講");
+    assert!(r.last_posted().contains(&long_alias()), "轉好的名字優先於舊名");
+    assert!(!r.last_posted().contains(&long));
     assert_eq!(r.h.core.log.count(TOO_LONG), 0);
     assert_eq!(r.tips("改名之前其他設備看不到"), 0);
 }
 
 #[tokio::test]
-async fn _2498_開著時改成70字_有舊名_照傳_搬名字的行為不變_只講一次規則() {
+async fn _2622_開著時改成70字_有舊名_上傳轉好的名字_各表照搬原文() {
     let long = long70();
     let mut r = rig(&[(5000, "T-甲", SID_A)], &[]).await;
     r.rename_in_file(5000, &long, SID_A);
     r.h.core.refresh_roster(T0 + 1_000).await;
-    assert!(r.last_posted().contains(&long), "有舊名：照傳");
-    assert_eq!(r.calls(), vec![("T-甲".to_string(), long.clone())], "各表照舊照搬（3b 才改）");
+    assert!(r.last_posted().contains(&long_alias()), "上傳轉好的名字");
+    assert!(!r.last_posted().contains(&long));
+    assert_eq!(r.calls(), vec![("T-甲".to_string(), long.clone())], "本機各表照搬原文");
     assert_eq!(r.h.core.log.count(TOO_LONG), 0, "有舊名不是「看不到它」那一種");
     assert_eq!(r.h.core.log.count(RULE), 1);
 }
@@ -324,11 +321,12 @@ async fn _2622_名單輪到不合規的名字_同一輪裡先分好轉換名_連
 }
 
 #[tokio::test]
-async fn _2622_開關關著_名單上傳的名字照原樣() {
-    let r = rig(&[(5001, "my partner", SID_A)], &[]).await;
+async fn _2622_開關打開_名單上傳轉好的名字() {
+    let mut r = rig(&[(5001, "my partner", SID_A)], &[]).await;
     assert_eq!(alias_of_name(&r, "my partner").as_deref(), Some("my-partner"));
+    r.h.core.refresh_roster(T0 + 1_000).await;
     let posted = r.last_posted();
-    assert!(posted.contains(&"my partner".to_string()) && !posted.iter().any(|n| n.contains("my-partner")), "開關仍關：上傳的是視窗現名：{posted:?}");
+    assert!(posted.contains(&"my-partner".to_string()) && !posted.contains(&"my partner".to_string()), "開關打開：上傳的是轉好的名字：{posted:?}");
 }
 
 #[test]

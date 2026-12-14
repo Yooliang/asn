@@ -1,6 +1,7 @@
 import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { TEXT as KNOWN } from '../lib/device/known-peers.mjs'
 import { AsnToggle } from './setting-parts.mjs'
+import { FP_MARK_TEXT } from '../lib/device/fp-mark.mjs'
 
 export const AsnDeviceDesk = {
   name: 'AsnDeviceDesk',
@@ -25,7 +26,7 @@ export const AsnDeviceDesk = {
     const mmEmail = computed({ get: () => props.mmEmailModel, set: v => emit('update:mmEmailModel', v) })
     const mmKey = computed({ get: () => props.mmKeyModel, set: v => emit('update:mmKeyModel', v) })
     const QUOTA_TEXT = computed(() => props.quotaText)
-    return { act, mmOpen, mmEmail, mmKey, QUOTA_TEXT, KNOWN }
+    return { act, mmOpen, mmEmail, mmKey, QUOTA_TEXT, KNOWN, FP_MARK_TEXT }
   },
   template: `<div class="set-card dv-qread" v-if="dev.self && quota" :aria-label="QUOTA_TEXT.title">
       <h3 class="set-h">{{ QUOTA_TEXT.title }}</h3>
@@ -84,11 +85,15 @@ export const AsnDeviceDesk = {
       </template>
       <small role="status" v-if="quota.msg">{{ quota.msg }}</small>
     </div>
-    <div class="set-card dv-safety" v-if="deviceFp || (dev.self && accounts)">
+    <div class="set-card dv-safety" v-if="deviceFp || (known && known.signed) || (dev.self && accounts)">
       <h3 class="set-h">連線安全</h3>
-      <dl class="dv-kv" v-if="deviceFp">
-        <dt>{{ KNOWN.fingerprint }}</dt>
-        <dd><code class="pair-fp" :aria-label="KNOWN.fingerprint">{{ deviceFp }}</code></dd>
+      <details v-if="dev.self && deviceFp">
+        <summary>{{ KNOWN.ownFpToggle }}</summary>
+        <code class="pair-fp" :aria-label="KNOWN.fingerprint">{{ deviceFp }}</code>
+      </details>
+      <dl class="dv-kv" v-else-if="deviceFp || (known && known.signed)">
+        <template v-if="deviceFp"><dt>{{ KNOWN.fingerprint }}</dt><dd><code class="pair-fp" :aria-label="KNOWN.fingerprint">{{ deviceFp }}</code></dd></template>
+        <template v-else><dt>{{ KNOWN.trustKind }}</dt><dd>{{ FP_MARK_TEXT.signed }}</dd></template>
         <template v-if="known && known.firstSeen"><dt>第一次連線</dt><dd>{{ known.firstSeen }}</dd></template>
       </dl>
       <template v-if="dev.self && accounts">

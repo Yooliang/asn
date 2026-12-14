@@ -1,0 +1,35 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mountComponent } from '../helpers/render.mjs'
+import { AsnTermPaneAsk, AsnTermPrompt } from '../../ui/parts/term-dialogs.mjs'
+import { composerView } from '../../ui/lib/term/term-chat.mjs'
+import { TERM_SERVER_OFF_NOTE } from '../../ui/lib/term/term-server-setting.mjs'
+
+const idle = { selected: 0, busy: false, error: '', note: '' }
+
+test('#4088 終端提問框講終端不講視窗：看不出選項與自己處理的鈕', () => {
+  const prompt = { row: { id: 't1', title: '資料清洗', folder: 'proj' }, pv: { title: '要執行這個指令嗎？', text: 'npm test', options: [] } }
+  const m = mountComponent(AsnTermPrompt, { prompt, st: idle, will: '' })
+  try {
+    const box = m.document.body.querySelector('.dlg-back > .dlg')
+    assert.equal(box.querySelector('.asn-note').textContent.trim(), '這個提示看不出選項，請直接在終端裡處理。')
+    const labels = [...box.querySelectorAll('.asn-actions button')].map(b => b.textContent.trim())
+    assert.deepEqual(labels, ['我自己在終端裡處理', '送出'])
+    assert.ok(!box.textContent.includes('視窗'), '提問框不該再講視窗')
+  } finally { m.unmount() }
+})
+
+test('#4088 接手還沒允許代答講夥伴不講視窗', () => {
+  const row = { id: '4', adopted: true, answerUnlocked: false, prompt: { title: '要繼續嗎？', text: 'npm test', options: [{ n: 1, label: '允許' }] } }
+  const m = mountComponent(AsnTermPaneAsk, { row })
+  try {
+    const note = m.document.body.querySelector('.asn-note').textContent.trim()
+    assert.ok(note.startsWith('這位夥伴還沒允許代答，請直接在終端裡處理'), note)
+    assert.ok(!note.includes('視窗'), note)
+  } finally { m.unmount() }
+})
+
+test('#4088 代送未解鎖與終端服務關掉的說明講夥伴與終端', () => {
+  assert.equal(composerView({ adopted: true, sendUnlocked: false }).reason, '這位夥伴還沒允許 ASN 代送文字')
+  assert.equal(TERM_SERVER_OFF_NOTE, '關掉：新開的夥伴各自開一個終端，ASN 重開時夥伴不會繼續留著。')
+})

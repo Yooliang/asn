@@ -7,26 +7,15 @@ use crate::env_table::{ChildEnv, EnvVars};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// 自帶的終端找不到或開不起來、改用原生主控台時，給使用者看的一句話（只講一次；技術細節只進 log）
-pub(crate) const WIN_TERM_FALLBACK: &str = "內建終端開不起來，改用一般視窗";
+pub(crate) const WIN_TERM_FALLBACK: &str = "內建終端開不起來，改用一般終端";
 
-/// 這次 ASN 執行期間有沒有講過「改用一般視窗」（只提示一次）
 static FALLBACK_NOTED: AtomicBool = AtomicBool::new(false);
 
-/// 0.2.0 第 1 階段的總開關（#611）：預設開（todo-next-15q）。關著＝Windows 開窗與 0.1.113 一樣（claude／codex 視窗開在原生主控台，
-/// 經 pi 只有前景開在自帶終端、背景開走原生主控台，關閉看承載 PowerShell）；開了才走自帶 WezTerm（本檔其餘部分）。
-/// 啟動時由 term::live() 讀一次環境變數後設定（同 ASN_TERM_MUX 的讀法），執行中不再變。
 static WEZTERM_WINDOWS: AtomicBool = AtomicBool::new(false);
 
-/// 開關環境變數名：預設走自帶 WezTerm，`ASN_TERM_WEZTERM=0` 才退回原生主控台
 pub(crate) const ENV_WEZTERM: &str = "ASN_TERM_WEZTERM";
-/// B2b 的開關環境變數名（#607）：預設開在共用 mux（伺服器終端，0.2.4），`ASN_TERM_MUX=0` 才關。它建立在 WezTerm 之上，見 [`switches_from`]
 pub(crate) const ENV_MUX: &str = "ASN_TERM_MUX";
 
-/// 兩個開關的關係（唯一定義處）：回（WezTerm 開窗, mux 模式）。
-/// - WezTerm 開窗：Windows 預設開，ASN_TERM_WEZTERM=0 才關（其他值都算開，打錯字不會悄悄退回舊路）。
-/// - mux 模式：Windows 預設開，ASN_TERM_MUX=0 才關；WezTerm 開窗關著時一定關（mux 只是 WezTerm 窗格的放法）。
-/// 預設開只限 Windows（自帶終端目前只打包 Windows）；其他平台照舊，要明講 `=1` 才開
 pub(crate) fn switches_from(wezterm: Option<&str>, mux: Option<&str>) -> (bool, bool) {
     switches_on(cfg!(windows), wezterm, mux)
 }
@@ -234,7 +223,7 @@ pub(crate) enum WinOpenError {
     Parked(String),
 }
 
-pub(crate) const STARTED_BUT_FAILED: &str = "內建終端已開，但沒能記下這扇視窗，為了不重複開同一段對話，沒有改用一般視窗";
+pub(crate) const STARTED_BUT_FAILED: &str = "內建終端已開，但沒能記下這個終端，為了不重複開同一段對話，沒有改用一般終端";
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(not(term_host), allow(dead_code))]
@@ -253,6 +242,15 @@ pub(crate) fn service_for(windows: bool, use_mux: bool, blocked: bool) -> Servic
     }
 }
 
+#[cfg_attr(not(term_host), allow(dead_code))]
+pub(crate) fn panel_error(service: Service) -> Option<&'static str> {
+    match service {
+        Service::On => None,
+        Service::TurnedOff => Some("終端服務沒有在使用，agy／grok 終端面板開不了。請在設定打開終端服務，重新啟動 ASN 後再試"),
+        Service::Unavailable => Some("終端服務這次沒有在使用，agy／grok 終端面板開不了。請照設定頁的說明處理後，重新啟動 ASN 再試"),
+    }
+}
+
 pub(crate) trait WinTermHost: Send + Sync {
     fn available(&self) -> bool;
     fn service(&self) -> Service {
@@ -265,7 +263,6 @@ pub(crate) trait WinTermHost: Send + Sync {
     }
 }
 
-/// 開好了：pid＝自帶終端的 GUI，或退路主控台的承載 PowerShell；note＝第一次改用一般視窗時給使用者看的話
 #[derive(Debug, PartialEq)]
 pub(crate) struct Opened {
     pub pid: u32,
@@ -431,7 +428,6 @@ pub(crate) fn open_window_real(cwd: &Path, spec: &WinSpec, fallback: &dyn Fn() -
     open_window_gated(wezterm_windows(), host.as_deref(), cwd, spec, &FALLBACK_NOTED, fallback)
 }
 
-/// 「改用一般視窗」這次執行還沒講過就回 true 並記下（pi 的退路也照這一套只提示一次）
 pub(crate) fn first_fallback_note() -> bool {
     !FALLBACK_NOTED.swap(true, Ordering::SeqCst)
 }
