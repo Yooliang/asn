@@ -40,7 +40,7 @@
     "src-tauri/src/settings/bridge_prefs_tests.rs": 566,
     "src-tauri/src/settings/moved_tests.rs": 534,
     "src-tauri/src/vendors/claude/claude_accounts/tests.rs": 962,
-    "src-tauri/src/vendors/claude/claude_quota/tests.rs": 725,
+    "src-tauri/src/vendors/claude/claude_quota/tests.rs": 674,
     "src-tauri/src/view/view_stream/tests.rs": 810,
     "test/logic/auto-publish-daemon.test.mjs": 1072,
     "test/logic/post-pending-cmd.test.mjs": 759,
