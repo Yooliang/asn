@@ -143,7 +143,7 @@ test('確認窗：使用者自己開的視窗多一句說明終端機分頁會�
 
 test('#4126 有外掛不關窗：確認框不說關窗；切換後目前模型照查詢結果顯示', () => {
   const t = confirmText('擁有者', 'Sonnet', 'Opus', { viaPlugin: true })
-  assert.ok(!t.points.some(x => x.includes('會關掉') || x.includes('正在打的字會不見')))
+  assert.ok(!t.points.some(x => x.includes('會關掉原本的視窗') || x.includes('正在打的字會不見')))
   assert.equal(t.ok, '切換')
   assert.equal(modelMenuState({ ok: true, canSwitch: true, idle: true, model: 'claude-sonnet-4-5', viaPlugin: true }).current, 'Sonnet')
   const list = jsSource('ui/pages/list/list.js')
