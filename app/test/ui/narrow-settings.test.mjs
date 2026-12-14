@@ -163,14 +163,14 @@ test('借第 4 格：沒說是不是手機就是電腦；第 4 格的字用同�
 })
 
 const notifyPage = (props, st = {}) => mountComponent(SettingsPanel, { st: { ...ST, ...st }, catKey: 'notify', ...props })
-const npBox = m => m.findAll('label').find(l => l.textContent.includes(NOW_PLAYING_TEXT.label))?.querySelector('input') ?? null
+const npBox = m => m.find(`[role="switch"][aria-label="${NOW_PLAYING_TEXT.label}"]`)
 
 test('正在聽的歌：窄版（stack）放在「提醒與聲音」頁，連同說明；寬版（split）不放，仍在個人頁', () => {
   const narrow = notifyPage({ layout: 'stack' })
   try {
     assert.ok(npBox(narrow), '窄版的提醒與聲音頁要有這個開關')
     assert.ok(narrow.container.textContent.includes(NOW_PLAYING_TEXT.note), '連說明一起')
-    assert.equal(npBox(narrow).checked, false)
+    assert.equal(npBox(narrow).getAttribute('aria-checked'), 'false')
   } finally { narrow.unmount() }
   for (const props of [{}, { layout: 'split' }]) {
     const wide = notifyPage(props)
@@ -194,17 +194,17 @@ test('正在聽的歌：由「是不是手機」決定出不出現——phone=tr
   assert.ok(notifyItems(capsDesktop, { nowPlaying: true }).some(i => i.token === 'now-playing' && i.key === NOW_PLAYING_KEY))
 })
 
-test('正在聽的歌：現值跟著設定快照，勾選送 now-playing（不是 notify）', async () => {
+test('正在聽的歌：現值跟著設定快照，按開關送 now-playing（不是 notify）', async () => {
   const off = notifyPage({ layout: 'stack' }, { nowPlaying: { on: false } })
-  try { assert.equal(npBox(off).checked, false) } finally { off.unmount() }
+  try { assert.equal(npBox(off).getAttribute('aria-checked'), 'false') } finally { off.unmount() }
   const on = notifyPage({ layout: 'stack' }, { nowPlaying: { on: true } })
   try {
-    assert.equal(npBox(on).checked, true)
+    assert.equal(npBox(on).getAttribute('aria-checked'), 'true')
     on.clearEmitted()
-    await on.trigger(npBox(on), 'change', { checked: false })
+    await on.trigger(npBox(on), 'click')
     assert.deepEqual(on.emitted('act'), [['now-playing', false]])
     on.clearEmitted()
-    await on.trigger(on.findAll('label')[0].querySelector('input'), 'change', { checked: false })
+    await on.trigger(on.findAll('[role="switch"]')[0], 'click')
     assert.equal(on.emitted('act').length, 1)
     assert.equal(on.emitted('act')[0][0], 'notify')
   } finally { on.unmount() }
