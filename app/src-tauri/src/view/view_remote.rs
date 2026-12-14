@@ -274,7 +274,6 @@ mod tests {
         v.set_end("s3", "expired");
         v.remove("s3");
         assert_eq!(v.take_end("s3"), None);
-        // 白話：不帶英文代碼，要說發生什麼、可以怎麼做
         assert_eq!(end_text("read_failed"), "那台電腦暫時讀不到畫面，可以試著重新啟動那台的終端服務，或稍後再看一次");
         for code in ["read_failed", "seal_failed", "ctl_lost", "not_allowed", "session_gone", "input_idle", "input_stopped", "input_untrusted"] {
             let t = end_text(code);

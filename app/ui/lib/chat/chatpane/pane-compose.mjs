@@ -128,7 +128,6 @@ export function usePaneCompose({
       if (!typingShown.value) remoteTyping.value = true
       nextTick(() => { if (rinEl.value?.sendLine) rinEl.value.sendLine(text); else restoreDraft(text) })
     }
-    // 手機看別台終端時的按鍵列、複製畫面文字、登入網址（#1512 B）。按鍵跟輸入框同一條路：還沒在打字就先開始，開始了才送；
     const remoteScreen = ref({ text: '', cols: 0 })
     const onRemoteScreen = s => { if (s && typeof s.text === 'string') remoteScreen.value = s }
     const pendingTerm = ref(false)
@@ -142,11 +141,8 @@ export function usePaneCompose({
       nextTick(() => rinEl.value?.sendKey?.(k.seq))
     }
     const screenPlain = computed(() => joinWrapped(remoteScreen.value.text, remoteScreen.value.cols))
-    // 畫面停在 Claude 第一次的確認畫面（#1637）：只標出是哪一種、要選哪一項；原畫面照樣顯示，不代按
     const confirmNote = computed(() => (remoteShown.value || pendingTerm.value ? confirmNoteOf(confirmKindOf(screenPlain.value)) : ''))
-    const waitSnap = computed(() => remoteScreen.value.text)   // 送出後等那台連上時當底圖（#1647、#1762）：最後一幅畫面的原文（帶顏色）直接寫進打字用的 xterm，不轉純文字，等待時顏色不會不見
-    // 按鍵區第二列（#2738）：畫面上有編號選項就放數字鈕（前四個）；沒有才放網址長鈕（四格合併，一個網址直接開、兩個以上從下方滑出清單）。
-    // 兩種同時有時數字優先、網址不放
+    const waitSnap = computed(() => remoteScreen.value.text)
     const numberKeyList = computed(() => numberKeys(findNumberedOptions(screenPlain.value)))
     const urlRow = computed(() => urlRowView(numberKeyList.value.length ? [] : findLoginUrls(screenPlain.value)))
     const copyNote = ref('')

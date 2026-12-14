@@ -153,10 +153,8 @@ test('#2737 網址長鈕的樣板：一顆長鈕（一個網址＝簡短網域�
 test('#2738 複製畫面文字：圖示加「複製」兩字；aria-label 與長按提示都是「複製畫面文字」，結果提示走原本的 copyNote', () => {
   assert.equal(KEYS_TEXT.copy, '複製畫面文字'); assert.equal(KEYS_TEXT.copyLabel, '複製')
   const tpl = fs.readFileSync(path.join(root, 'ui/lib/chat/chatpane/template.mjs'), 'utf8') + fs.readFileSync(path.join(root, 'ui/lib/term/term-key-area.mjs'), 'utf8')
-  // 鈕裡面是線條圖示 copy 加看得見的字（字寫在 KEYS_TEXT.copyLabel），讀屏說法與長按提示仍是完整的「複製畫面文字」
   assert.match(tpl, /<button type="button" class="m-term-copy" :aria-label="KEYS_TEXT\.copy" :title="KEYS_TEXT\.copy" @click="copyScreen"><line-icon name="copy" :size="22"><\/line-icon>\{\{ KEYS_TEXT\.copyLabel \}\}<\/button>/)
   assert.ok(hasIcon('copy'), '線條圖示表裡有複製圖示')
-  // 復古外觀的 style.css 把 .lic 一律藏起來：複製鈕與網址長鈕在三種外觀都要看得到圖示，所以 mobile.css 單獨顯示它們
   const css = fs.readFileSync(path.join(root, 'ui/themes/base/mobile.css'), 'utf8').replace(/\r\n/g, '\n')
   assert.ok(css.split('\n').some(l => l === '.m-chat .m-term-copy .lic,.m-chat .m-term-login .lic{display:inline-block;flex:none}'))
   assert.match(tpl, /<span class="m-term-copied" role="status" v-if="copyNote">\{\{ copyNote \}\}<\/span>/)

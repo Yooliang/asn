@@ -5,18 +5,14 @@ import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
 import { fillName } from '../launch/stuck-where.mjs'
 export const NOTICE_POLL_MS = 15_000
 
-// 卡住畫面的種類、提醒與終端提示的字都在 Rust 的 SCREEN_CATALOG（src-tauri/src/launch/screen_catalog.rs），
-// stuck-screens.mjs 是它產出的檔案；這裡不准再自己列一份（#1813）。
 const NOTICES = new Map(STUCK_SCREENS.filter(s => s.notice).map(s => [s.code, s.notice]))
 
-/** 代號 → 要顯示的字；不認得的代號、不跳提醒的種類不顯示 */
 export function noticeText(item) {
   const n = NOTICES.get(item?.code)
   if (!n || typeof item.name !== 'string' || !item.name) return null
   return { title: n.title, body: fillName(n.body, item.name) }
 }
 
-/** 這一輪要新跳的提醒：上一輪沒有的才跳；回 { fresh, seen }，seen 是下一輪要帶的 */
 export function nextNotices(list, seen = new Set()) {
   const now = new Set(), fresh = [], freshItems = []
   for (const item of Array.isArray(list) ? list : []) {

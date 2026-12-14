@@ -22,31 +22,20 @@ pub const LOST_AFTER_MS: u64 = 90_000;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ctl {
     Active { paused: bool, viewer_stale: bool },
-    /// 這筆已經不在（結束了，或被新的取代）
     Gone,
 }
 
-/// T 為什麼停。對應後台的固定原因
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum End {
-    /// 本人在這台按了結束
     TargetEnded,
-    /// D 太久沒回報
     ViewerGone,
-    /// 通知送不出去、讀不到窗格、連不上
     Failed,
-    /// 到期
     Expired,
-    /// 控制面已經沒有這筆，不用再回報
     Gone,
-    /// 本人在這台關掉了「允許其他設備替這台開新視窗」
     NotAllowed,
-    /// 打字：太久沒有新的字
     InputIdle,
-    /// 打字：缺字太久（網路不穩）、太快太多、一直解不開。不跳過缺的字
     InputStopped,
     InputUntrusted,
-    /// 打字：窗格停在需要本人確認的外來訊息框（#1254），遠端輸入一律停止
     HeldPrompt,
 }
 

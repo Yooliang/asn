@@ -21,16 +21,10 @@ pub fn next_delay_ms(now_ms: u64, last_input_ms: u64) -> u64 {
     }
 }
 
-/// 單次送進窗格的字數上限（位元組）。`wezterm cli send-text` 的字是放在命令列參數裡，Windows 命令列有約 32 KB 的上限，
-/// 留一半以上的餘裕；超過的分段送，順序不變
 pub const INPUT_CHUNK_BYTES: usize = 8 * 1024;
 pub const VIEW_INPUT_UNTRUSTED: &str = "這個工作資料夾還沒有使用者的授權，不能打字";
-/// 等著送的字積壓到這麼多就先擋住（回錯給畫面），不丟字
 pub const INPUT_QUEUE_MAX_BYTES: usize = 512 * 1024;
 
-/// 貼上的字只留文字：拿掉 ESC 和其他控制字元（只留 Tab、換行），也拿掉 8 位元控制字元。
-/// 貼上是文字，不是按鍵：貼上的內容裡如果有 ESC（例如 `ESC[201~`，bracketed paste 的結尾），就可能讓窗格跳出貼上模式、
-/// 後面的字被當成按鍵執行。打字不一樣（xterm 送來的方向鍵、Ctrl 組合本來就要有 ESC 和控制字元），不經過這裡
 pub fn sanitize_paste(text: &str) -> String {
     text.chars()
         .filter(|&c| matches!(c, '\t' | '\n' | '\r') || !((c as u32) < 0x20 || (0x7f..=0x9f).contains(&(c as u32))))

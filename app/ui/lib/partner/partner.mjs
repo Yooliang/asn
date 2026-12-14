@@ -59,7 +59,6 @@ export function applyLaunchStuck(pending, tracks, rows) {
 
 export function injectPendingGroups(groups, pending) {
   if (!pending.length) return groups
-  // 分組依設備時放進那台的組；依狀態分組時放進「待處理」組（#3293）；依廠商分組時另立最上面的「待處理」組（#3113：以前整列不見；列上的狀態字仍是「開啟中」）
   const inGroup = (g, p) => (g.kind === 'device' && g.node === p.node) || g.key === 'status:pending'
   const loose = pending.filter(p => !groups.some(g => inGroup(g, p)))
   const out = groups.map(g => {
