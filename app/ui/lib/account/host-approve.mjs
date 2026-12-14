@@ -12,6 +12,7 @@ export const STALE_CODE = /已經用過|已經過期/
 export const UNKNOWN_KIND_TEXT = '這組碼無法辨認，請重新取得'
 export const CODE_CHANGED_TEXT = '設備碼剛剛改過，已經重新確認，請看清楚說明後再按一次。'
 export const CODE_UNREVIEWED_TEXT = '還沒看過這組設備碼的說明，已經幫你查好了，請看清楚說明後再按一次。'
+export const CODE_RECHECKED_TEXT = '這組設備碼剛剛重新確認過，請看清楚說明後再按一次。'
 export const CODE_UNCHECKED_TEXT = '設備碼剛剛改過，沒能重新確認，請檢查設備碼後再按一次。'
 export const BIND_TEXT = Object.freeze({
   review: '請先看清楚上面的說明，確認沒問題再按一次「確認」。',
@@ -23,7 +24,7 @@ export const HOST_CONFIRM_TEXT = '主機是新版時，核准後會一併登記�
 export const NEED_CODE_TEXT = '請輸入主機上顯示的 8 碼設備碼（例如 ABCD-2345）'
 export const NEED_NAME_TEXT = '請輸入這台主機的名字（1 到 40 個字）'
 
-const recheckText = (seen, code, bind) => (seen !== null && seen !== code ? CODE_CHANGED_TEXT : bind ? BIND_TEXT.review : CODE_UNREVIEWED_TEXT)
+const recheckText = (seen, code, bind) => (seen !== null && seen !== code ? CODE_CHANGED_TEXT : bind ? BIND_TEXT.review : seen === code ? CODE_RECHECKED_TEXT : CODE_UNREVIEWED_TEXT)
 
 const RAW_KIND = /^[a-z_]{1,20}$/
 
