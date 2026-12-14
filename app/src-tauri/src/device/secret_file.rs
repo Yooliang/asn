@@ -1,21 +1,3 @@
-//! 手機上的節點金鑰（`<節點>.key`）與登入資料（`login.bin`）改用系統金鑰庫加密保存（0.2.17）。
-//!
-//! - 安卓建置拿到金鑰庫（[`platform_aead`]）；登入資料只在安卓走這裡。
-//! - Windows 電腦版（0.2.20 起，desk-node-key-protect）拿到 DPAPI（目前使用者，entropy＝節點金鑰檔的 AAD），只用在節點金鑰：
-//!   **預設加密**（[`SEAL_NODE_KEY_DEFAULT`]；環境變數 `ASN_SEAL_NODE_KEY=0` 可以關掉，已加密的檔照樣讀得懂、只是不再改存）。
-//!   0.2.20 起的版本都讀得懂加密檔；裝回 0.2.19 以前的版本，舊版會把加密檔當金鑰、斷線要重新登入。
-//!   其他電腦系統（Linux）拿到 `None`，維持原樣（明文、權限 600）。
-//! - 核心邏輯都是「路徑＋`&dyn Aead`」的純函式，測試在任何平台都能用假的金鑰庫跑。
-//! - 檔案格式：[`PREFIX`]（`ak1:`，和設備金鑰同一個）＋金鑰庫加密後的位元組；各檔案用自己的 AAD，換成別的檔名或別的節點就解不開。
-//! - 讀到沒有加密前綴的檔：照樣讀出，順手改存成加密的（寫成同資料夾的暫存檔、寫完同步、再換名蓋掉原檔，
-//!   原檔的內容不會留下）。節點金鑰改存不了：原檔一律不動、下次再試。登入資料加密本身失敗：移除沒有加密前綴的檔、這次只用記憶體裡的；
-//!   加密成功但寫檔失敗：原檔保留、下次再試。log 只記失敗的步驟名稱。
-//! - 存新內容時加密失敗：回錯誤、不寫任何檔（和電腦版一致）；登入的新憑證由 auth 的 pending 留在記憶體，畫面提示「這次登入沒能保存」。
-//! - 節點金鑰解不開（金鑰庫裡的包裝金鑰不見了，例如備份還原到別支手機）：回明確的錯誤，畫面走「重新登入／重新配對」；
-//!   **不自動刪檔**，重新配對時才會寫新的金鑰檔。
-//! - 登入資料解不開：當作沒登入。包裝金鑰確定不見了（[`KEY_LOST`]）時，把檔案改名成 `login.bin.unreadable` 留著診斷
-//!   （重新登入存好新的、或登出時清掉）；其他錯誤可能只是金鑰庫暫時忙，檔案原地不動（下次啟動再試，重新登入時才會被蓋掉）。
-//! - 節點金鑰與登入資料的內容、金鑰都不進 log。
 #![cfg_attr(not(target_os = "android"), allow(dead_code))]
 use crate::android_keywrap::{Aead, KEY_LOST, PREFIX, SEAL_STEPS};
 use crate::auth::{decode_login, encode_login, StoredLogin, TokenStore};
@@ -82,9 +64,7 @@ pub fn node_key_aad(node: &str) -> Vec<u8> {
 #[cfg(not(target_os = "android"))]
 pub const NODE_KEY_UNSEAL_MSG: &str = "這台電腦上的節點金鑰解不開（可能換了 Windows 使用者，或密碼被重設過），請在 ASN 重新登入，讓這台電腦重新取得金鑰";
 
-/// Windows 電腦版預設要不要把節點金鑰改存成加密（0.2.20 起讀得懂加密檔）
 pub const SEAL_NODE_KEY_DEFAULT: bool = true;
-/// 開關：`ASN_SEAL_NODE_KEY=1` 加密、`=0` 不加密（只讀得懂）；其他值或沒設照預設（加密）
 pub const SEAL_NODE_KEY_ENV: &str = "ASN_SEAL_NODE_KEY";
 pub fn seal_node_key_from(v: Option<&str>) -> bool {
     match v.map(str::trim) {
@@ -119,8 +99,6 @@ impl Aead for DpapiAead {
     }
 }
 
-/// 這個系統的靜態加密後端（只用在節點金鑰；手機的登入資料直接用金鑰庫）：
-/// 安卓＝金鑰庫那把；Windows＝DPAPI（預設加密，開關關掉時只解不加）；其他系統沒有（維持原樣）
 pub fn platform_aead() -> Option<Box<dyn Aead>> {
     #[cfg(target_os = "android")]
     {
@@ -389,7 +367,6 @@ fn read_secret_hooked(path: &Path, aad: &[u8], aead: Option<&dyn Aead>, seal_fai
     if let Some(body) = raw.strip_prefix(PREFIX) {
         return a.open(aad, body).map_err(ReadErr::Unseal);
     }
-    // 只負責讀得懂（電腦版關掉開關時）：明文照舊讀出，不改存
     if !a.sealing() {
         return Ok(raw);
     }
@@ -419,9 +396,6 @@ pub fn read_node_key(path: &Path, node: &str, aead: Option<&dyn Aead>) -> Result
     String::from_utf8(raw).map_err(|_| ReadErr::Io("金鑰檔不是文字".to_string()))
 }
 
-/// 把節點金鑰以加密形式原子寫進 `path`。Ok(true)＝已寫好；
-/// Ok(false)＝這個系統沒有金鑰庫、或只讀得懂不加密（Linux、電腦版關掉開關時）：呼叫端照原本的寫法；
-/// Err＝要加密但加密或寫入失敗：不寫任何檔（記一行只有步驟名稱的 log），和電腦版登入存檔一致
 pub fn write_node_key(path: &Path, node: &str, key: &str, aead: Option<&dyn Aead>) -> Result<bool, String> {
     let Some(a) = aead.filter(|a| a.sealing()) else { return Ok(false) };
     let _g = lock();

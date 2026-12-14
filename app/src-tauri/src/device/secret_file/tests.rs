@@ -156,7 +156,6 @@ fn 節點金鑰_沒有金鑰庫_電腦版原樣() {
     assert!(platform_aead().is_some(), "Windows 有 DPAPI（預設加密）");
 }
 
-// account 模組只在有畫面的建置裡（headless 沒有）
 #[cfg(feature = "gui")]
 #[test]
 fn 節點金鑰_寫節點檔案走加密() {
@@ -687,9 +686,7 @@ fn 守門_兩個檔案只經這一層讀寫() {
     assert!(ds.contains("SealedLoginStore"), "手機的登入存檔走金鑰庫");
 }
 
-// ---------- 電腦版（desk-node-key-protect）：關掉開關（ASN_SEAL_NODE_KEY=0）時只讀得懂、不加密 ----------
 
-/// 只負責讀得懂的假金鑰庫（電腦版關掉開關時）
 struct ReadOnly(Strict);
 impl Aead for ReadOnly {
     fn seal(&self, aad: &[u8], plain: &[u8]) -> Result<Vec<u8>, String> {
@@ -801,7 +798,6 @@ fn windows_dpapi_節點代號大小寫不同也解得開() {
 #[cfg(windows)]
 #[test]
 fn windows_平台後端_沒設開關時照預設加密() {
-    // 不改環境變數（測試會並行）：沒設 ASN_SEAL_NODE_KEY 時照預設
     if std::env::var(SEAL_NODE_KEY_ENV).is_err() {
         let a = platform_aead().expect("Windows 有 DPAPI 後端");
         assert!(a.sealing() && SEAL_NODE_KEY_DEFAULT, "沒設開關時 Windows 預設改存加密");

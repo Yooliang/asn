@@ -30,7 +30,6 @@ pub const SEAL_STEPS: [&str; 6] = [STEP_NOT_READY, STEP_KEYSTORE, STEP_CREATE_KE
 pub trait Aead: Send + Sync {
     fn seal(&self, aad: &[u8], plain: &[u8]) -> Result<Vec<u8>, String>;
     fn open(&self, aad: &[u8], sealed: &[u8]) -> Result<Vec<u8>, String>;
-    /// 要不要把明文檔改存成加密、新寫的檔要不要加密。false＝只負責「讀得懂已加密的檔」（電腦版關掉開關時，見 secret_file.rs）
     fn sealing(&self) -> bool {
         true
     }
