@@ -4,7 +4,8 @@ import { PI_VIA_READY } from '../../lib/core/flags.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { launchSetupApi, modelsApi, piLocalApi } from './ops-transport.mjs'
 import { MODEL_CATALOG, cliInstalled, defaultPartnerName, modelUiRow } from '../../lib/partner/partner.mjs'
-import { cwdChoices, hasCwd, mergeCwdLists, withPickedCwd } from '../../lib/launch/launch-prefs.mjs'
+import { cwdChoices, hasCwd, localCwds, mergeCwdLists, withPickedCwd } from '../../lib/launch/launch-prefs.mjs'
+import { platformOf } from '../../lib/device/node-platform.mjs'
 import {
   launchDeviceRows, localProfileEngine, launchDisableReason, remoteModelRows, showDisplayModeChoice,
   foregroundOnlyProfile
@@ -122,7 +123,7 @@ export async function refreshCwdCandidates() {
 }
 export const partnerCwdChoices = computed(() => {
   if (partnerDlg.node === info.node) {
-    const fallback = cwdChoices({ allow: launchPrefs.cwdAllow.length ? launchPrefs.cwdAllow : defaultCwdAllowFromCli(), recent: launchPrefs.recentCwd })
+    const fallback = cwdChoices({ allow: launchPrefs.cwdAllow.length ? launchPrefs.cwdAllow : defaultCwdAllowFromCli(), recent: localCwds(launchPrefs.recentCwd, platformOf(info.node)) })
     return mergeCwdLists([localCwdList.value, fallback])
   }
   const allow = remoteLaunchers.value[partnerDlg.node]?.cwd_allow ?? []
