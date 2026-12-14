@@ -3,9 +3,6 @@
  "files": {
   "ui/lib/account/relogin-bar.mjs": {"aero-btn":2,"m-btn":2},
   "ui/lib/chat/chatpane/template.mjs": {"aero-btn":3},
-  "ui/lib/term/term-remote-input.mjs": {"aero-btn":3},
-  "ui/lib/term/term-remote.mjs": {"aero-btn":1},
-  "ui/lib/term/term-view.mjs": {"aero-btn":3},
   "ui/pages/list/list.html": {"aero-btn":12,"gs-btn":1},
   "ui/pages/login/login.html": {"aero-btn":2},
   "ui/pages/m/m.html": {"m-btn":36},
@@ -16,7 +13,6 @@
   "ui/parts/known-peers.css": {"m-btn":1},
   "ui/parts/known-peers.mjs": {"m-btn":15},
   "ui/parts/notice-page.mjs": {"m-btn":1},
-  "ui/parts/style-settings.css": {"aero-btn":2},
   "ui/themes/base/group.css": {"gs-btn":5},
   "ui/themes/base/mobile.css": {"aero-btn":2,"m-btn":4},
   "ui/themes/base/style.css": {"aero-btn":6},
