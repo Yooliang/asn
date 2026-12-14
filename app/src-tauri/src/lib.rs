@@ -600,16 +600,10 @@ pub fn run() {
     claude_login::set_log_dir(&work_dir);
     #[cfg(windows)]
     auth::set_dpapi_log_dir(&exit_log_dir);
-    // 共用終端服務（mux）掛掉要有人知道：偵測、通知、接回（#596 第 4 項）。沒開 mux 模式時什麼都不做
     #[cfg(desktop)]
     launch::mux_watch::start(terms.clone(), &work_dir, &term_data_dir, launch::mux_watch::ui_log_fn(&work_dir));
-    // 重開 ASN 後認回還開著的看畫面視窗（#2309）；背景執行，不擋啟動
-    #[cfg(desktop)]
-    launch::term::start_viewer_adopt(terms.clone());
-    // 重開後終端服務一時沒回應而暫存的夥伴列：背景定期重試接回，前台／後台鈕才會恢復（#2424）
     #[cfg(desktop)]
     launch::term::start_reclaim_retry(terms.clone());
-    // 電腦重開後自動接回夥伴（#767）：要在內建橋更新開機時間之前看存檔，所以放在橋啟動之前
     #[cfg(desktop)]
     if !is_shot && relay_obj.is_some() {
         launch::auto_resume::start(&work_dir, &term_data_dir, launch::mux_watch::ui_log_fn(&work_dir));

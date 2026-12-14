@@ -200,9 +200,7 @@ impl super::win_term::WinTermHost for LiveTerms {
     }
     fn open_window(&self, cwd: &Path, spec: &super::win_term::WinSpec) -> Result<u32, super::win_term::WinOpenError> {
         self.ensure_config().map_err(super::win_term::WinOpenError::NotStarted)?;
-        let (id, gui) = TermService::start_window(self, cwd, spec)?;
-        // 背景開的隱藏在 open_staged 裡（視窗一出現就藏）；mux 模式沒有自己的 GUI 視窗可藏
-        self.show_after_open(&id, spec.hidden);
+        let (_, gui) = TermService::start_window(self, cwd, spec)?;
         Ok(gui)
     }
 }
