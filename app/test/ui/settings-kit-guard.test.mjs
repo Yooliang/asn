@@ -70,7 +70,7 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   const mu = mountComponent(AsnUpdatePanel, { items: updateItems(capsDesktop), layout: 'split', status: { tone: 'ok', head: 'x', lines: [] } })
   const ml = mountComponent(AsnReleaseLog, { log: [], note: 'x', retry: true, layout: 'split' })
   let updBtns
-  try { updBtns = mu.findAll('button.asn-btn').length + ml.findAll('button.asn-btn').length; assert.equal(mu.findAll('button').length + ml.findAll('button').length, updBtns, '「更新」畫出的按鈕全是共用按鈕') } finally { mu.unmount(); ml.unmount() }
+  try { updBtns = mu.findAll('button.asn-btn').length + ml.findAll('button.asn-btn').length; const toggles = mu.findAll('button.asn-toggle[role=switch]').length + ml.findAll('button.asn-toggle[role=switch]').length; assert.equal(toggles, 1, '「更新」正好一顆開關（自動檢查更新）'); assert.equal(mu.findAll('button').length + ml.findAll('button').length, updBtns + toggles, '「更新」畫出的按鈕全是共用按鈕或開關') } finally { mu.unmount(); ml.unmount() }
   assert.equal(updBtns, 2)
   // 「個人」搬進 AsnProfilePanel（#1763 C5）：原本 settings-panel 裡大頭貼的 2 顆（選擇圖片、移除）同樣改算真的畫出幾顆；加上頭像風格的「更換」（#2826）共 3 顆；門檻 57 不放寬
   const mpf = mountComponent(AsnProfilePanel, { layout: 'split' })

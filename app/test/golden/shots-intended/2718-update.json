@@ -1,12 +1,8 @@
 {
-  "reason": "#2718 逐處替換：設定「更新」頁「自動檢查更新」勾選框換成 AsnToggle 開關元件，電腦與手機主頁載入 parts.css 取得開關樣式。電腦更新頁該列由勾選框變開關（軌道＋旋鈕＋文字）；手機更新頁雖沒有「自動檢查更新」，但同用 AsnUpdatePanel 的 asn-card 等 parts.css 規則，載入後卡片內距／邊框等跟著生效，所以 m-set-update 四種情境（360／aero／line／modern）一併登記。其餘版面不變。",
+  "reason": "#2718 逐處替換：設定「更新」頁「自動檢查更新」勾選框換成 AsnToggle 開關元件，電腦與手機主頁載入 parts.css 取得開關樣式。電腦更新頁該列由勾選框變開關（軌道＋旋鈕＋文字）；手機更新頁沒有「自動檢查更新」，載入 parts.css 後畫面未變，不登記手機情境。其餘版面不變。",
   "scenarios": [
     "list-set-narrow-update-aero",
     "list-set-narrow-update-modern",
-    "list-set-narrow-update-line",
-    "m-set-update-360",
-    "m-set-update-aero",
-    "m-set-update-line",
-    "m-set-update-modern"
+    "list-set-narrow-update-line"
   ]
 }
