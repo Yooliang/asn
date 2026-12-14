@@ -39,7 +39,7 @@ export const AsnButton = {
 
 export function segView(options, value) {
   const list = Array.isArray(options) ? options.filter(o => o && typeof o.value === 'string') : []
-  return list.map(o => ({ value: o.value, label: String(o.label ?? o.value), checked: o.value === value }))
+  return list.map(o => ({ value: o.value, label: String(o.label ?? o.value), checked: o.value === value, ...(o.disabled ? { disabled: true, title: String(o.title ?? '') } : {}) }))
 }
 
 export const AsnSegmented = {
@@ -55,7 +55,7 @@ export const AsnSegmented = {
     const items = computed(() => segView(props.options, props.value))
     return { items, pick: v => emit('pick', v) }
   },
-  template: `<span class="asn-segmented" role="radiogroup" :aria-label="label"><button v-for="o in items" :key="o.value" type="button" class="asn-btn asn-seg" :class="{ 'is-on': o.checked }" role="radio" :aria-checked="o.checked ? 'true' : 'false'" :data-value="o.value" @click="pick(o.value)">{{ o.label }}</button></span>`,
+  template: `<span class="asn-segmented" role="radiogroup" :aria-label="label"><button v-for="o in items" :key="o.value" type="button" class="asn-btn asn-seg" :class="{ 'is-on': o.checked }" role="radio" :aria-checked="o.checked ? 'true' : 'false'" :data-value="o.value" :disabled="o.disabled" :title="o.title || null" @click="pick(o.value)">{{ o.label }}</button></span>`,
 }
 
 export const AsnActions = {
