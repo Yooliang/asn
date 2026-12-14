@@ -67,7 +67,6 @@ export function suggestCwds(allow, recent, max = 3, platform = '') {
 
 export const hasCwd = (list, p) => (list ?? []).some(x => cwdKey(x) === cwdKey(p))
 
-/** 把多份清單依先後合併：去重（不同寫法算同一個）、最多 CWD_MAX 筆 */
 export function mergeCwdLists(lists, max = CWD_MAX) {
   const seen = new Set()
   const out = []

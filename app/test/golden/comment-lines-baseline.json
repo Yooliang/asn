@@ -1815,7 +1815,7 @@
     "app/ui/lib/launch/auto-resume.mjs": 10,
     "app/ui/lib/launch/auto-run.mjs": 36,
     "app/ui/lib/launch/connect-tools.mjs": 14,
-    "app/ui/lib/launch/launch-prefs.mjs": 10,
+    "app/ui/lib/launch/launch-prefs.mjs": 9,
     "app/ui/lib/launch/launcher-poll.mjs": 12,
     "app/ui/lib/launch/local-models.mjs": 16,
     "app/ui/lib/launch/model-catalog.mjs": 66,
