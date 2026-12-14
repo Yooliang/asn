@@ -1,5 +1,5 @@
 import { cloudErrorText } from './cloud-invite.mjs'
-import { STALE_CODE, UNKNOWN_KIND_TEXT, logUnknownKind } from './host-approve.mjs'
+import { ALPHABET_RE, PEEK_KINDS, STALE_CODE, UNKNOWN_KIND_TEXT, logUnknownKind } from './host-approve.mjs'
 import { createCloudChannels } from './cloud-channels.mjs'
 import { copyText, readClipboard } from '../rooms/groups.mjs'
 import { showResult } from '../core/ui-kit.mjs'
@@ -69,11 +69,9 @@ export function codeOfText(text) {
   return m ? [...m[1], ...m[2]] : codeChars(text)
 }
 
-const CODE_ONLY = /^[A-HJ-NP-Z2-9]{8}$/
-
 export const hasClaimCode = text => {
   const upper = String(text ?? '').toUpperCase()
-  return CODE_IN_TEXT.test(upper) || CODE_ONLY.test(upper.replace(/\s+/g, ''))
+  return CODE_IN_TEXT.test(upper) || ALPHABET_RE.test(upper.replace(/\s+/g, ''))
 }
 
 export function typedOf(old, value) {
@@ -103,8 +101,6 @@ export function backKey(boxes, at) {
 }
 
 export const claimCodeOf = boxes => (boxes.length === CODE_LEN && boxes.every(c => c && CODE_CHAR.test(c)) ? boxes.slice(0, 4).join('') + '-' + boxes.slice(4).join('') : '')
-
-const PEEK_KINDS = new Set(['cloud', 'host', 'bind'])
 
 export function readPeek(r) {
   if (!PEEK_KINDS.has(r?.kind)) {

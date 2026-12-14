@@ -1,4 +1,5 @@
-const ALPHABET_RE = /^[A-HJ-NP-Z2-9]{8}$/
+export const ALPHABET_RE = /^[A-HJ-NP-Z2-9]{8}$/
+export const PEEK_KINDS = new Set(['cloud', 'host', 'bind'])
 const hasControl = s => /[\u0000-\u001f\u007f-\u009f]/.test(s)
 
 export function normalizeUserCode(v) {
@@ -30,7 +31,7 @@ export function logUnknownKind(body) {
 
 export function readPeekBody(body) {
   const kind = body?.kind
-  if (body && (kind === 'cloud' || kind === 'host' || kind === 'bind')) {
+  if (body && PEEK_KINDS.has(kind)) {
     const name = typeof body.name === 'string' && body.name.trim() && !hasControl(body.name) ? [...body.name.trim()].slice(0, 40).join('') : null
     const minutes = Number.isFinite(body.age_s) && body.age_s >= 0 ? Math.floor(body.age_s / 60) : null
     const bind = kind === 'bind' ? { bind: true, replacesKey: body.replaces_key === true } : {}

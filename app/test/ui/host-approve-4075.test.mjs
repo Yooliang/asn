@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as W from '../../../site/public/link/logic.mjs'
 import * as A from '../../ui/lib/account/host-approve.mjs'
+import { hasClaimCode, readPeek } from '../../ui/lib/account/cloud-claim.mjs'
 import { settle, deferred, BIND, HOST, CLOUD, CODE_A, CODE_B, make, preview } from '../helpers/host-approve-flow.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -265,4 +266,27 @@ test('綁定短碼不經由連結帶入：深層連結只認邀請碼，核准�
   for (const f of ['app/src-tauri/src/mailroom/invite_link.rs', 'app/src-tauri/src/lib/setup.rs']) assert.ok(!/device_code|user_code/.test(read(f)), f)
   const src = read('app/ui/lib/account/host-approve.mjs')
   assert.ok(!/location|URLSearchParams|searchParams|clipboard/.test(src))
+})
+
+test('認領與核准共用同一份字母表與類型清單：不得各抄一份', () => {
+  const claim = read('app/ui/lib/account/cloud-claim.mjs'), approve = read('app/ui/lib/account/host-approve.mjs')
+  assert.ok(!/\^\[A-HJ-NP-Z2-9\]\{8\}\$/.test(claim), '認領檔不再自抄八碼字母表')
+  assert.ok(!/new Set\(\[\s*'cloud'/.test(claim) && !/kind === 'host'/.test(approve), '類型清單只在一處')
+  assert.equal(A.ALPHABET_RE.source, '^[A-HJ-NP-Z2-9]{8}$')
+  for (const c of ['ABCD2345', 'abcd 2345', 'ABCD0123', 'ABCD234I']) assert.equal(hasClaimCode(c), A.normalizeUserCode(c) !== null, c)
+  for (const k of A.PEEK_KINDS) {
+    assert.equal(A.readPeekBody({ kind: k, age_s: 60 }).ok, true, k)
+    assert.ok(!readPeek({ kind: k, age_s: 60 }).unknown, k)
+  }
+  for (const k of ['unknown', 'other', '']) {
+    assert.equal(A.readPeekBody({ kind: k }).ok, false, k)
+    assert.equal(readPeek({ kind: k }).unknown, true, k)
+  }
+})
+
+test('等待查詢的佔位樣式只在共用樣式檔一處，手機版與電腦版都載入它', () => {
+  const rule = /\.av-hold small,\.av-hold \.m-fine\{visibility:hidden\}/
+  assert.ok(rule.test(read('app/ui/parts/style-shell.css')))
+  assert.ok(!/\.av-hold/.test(read('app/ui/themes/base/mobile.css')))
+  for (const f of ['app/ui/pages/m/m.html', 'app/ui/pages/list/list.html']) assert.match(read(f), /parts\/style-shell\.css/, f)
 })
