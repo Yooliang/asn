@@ -250,3 +250,13 @@ test('手機「對話底部顯示用量列」用開關元件：role=switch、按
     assert.deepEqual(m.emitted('usage-bar'), [[false]])
   } finally { m.unmount() }
 })
+
+test('手機「對話底部顯示用量列」整列可點：點文字與圖示都切換、只送一次', async () => {
+  const m = mountComponent(AsnLookPanel, { items: lookItems(capsAndroid, LOOK_CUSTOM.mobile), skin: 'aero', values: { ...ST }, layout: 'stack', usageBar: true })
+  try {
+    await m.trigger(m.find('.asn-look-usage-txt b'), 'click')
+    assert.deepEqual(m.emitted('usage-bar'), [[false]], '點標題文字要切換一次')
+    await m.trigger(m.find('.asn-look-usage-ic'), 'click')
+    assert.deepEqual(m.emitted('usage-bar'), [[false], [false]], '點圖示也要切換一次，不雙重送')
+  } finally { m.unmount() }
+})

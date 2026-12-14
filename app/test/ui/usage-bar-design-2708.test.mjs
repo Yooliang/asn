@@ -162,7 +162,7 @@ test('手機頁：「⋯」選單的「用量」排第一項、用錢幣圖示�
   const m = mountComponent(AsnLookPanel, { items: [{ key: 'skin' }], skin: 'aero', layout: 'stack', usageBar: true })
   try {
     assert.ok(m.find('.asn-look-usage .asn-look-usage-row .asn-look-usage-ic svg')); assert.match(m.find('.asn-look-usage-txt').textContent, /對話底部顯示用量列關掉後從「⋯」→「用量」查看/)
-    assert.ok(m.find('.asn-look-usage-row [role="switch"]')); assert.equal(m.findAll('.asn-look-usage-row input[type=checkbox]').length, 0)
+    assert.ok(m.find('.asn-look-usage-row[role="switch"]')); assert.equal(m.findAll('.asn-look-usage-row input[type=checkbox]').length, 0)
     const shared = read('ui/parts/style-settings.css')
     assert.match(html, /href="\.\.\/\.\.\/parts\/style-settings\.css"/, '手機頁要載到這份樣式')
     assert.match(shared.replace(/\s+/g, ' '), /\.asn-look-usage-row\{[^}]*min-height:60px/); assert.match(shared, /\.asn-look-usage-ic\{[^}]*width:30px;height:30px/)
