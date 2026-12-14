@@ -124,8 +124,7 @@ test('守門：名單頁點大頭貼走上傳流程、設定頁兩處共用同�
   assert.match(js, /removeAvatarUpload\(avApi\)/)
 })
 
-test('守門：設定頁的通知是四個勾選、視窗外框是下拉，不再是按鈕', async () => {
-  // 通知那四個勾選已搬進共用元件 AsnNotifyPanel（#1763 C4）：改成真的掛載電腦設定頁，數畫出來的是四個勾選框、沒有任何按鈕，勾了會送 act('notify', { key, on })
+test('守門：設定頁的通知是四個勾選、視窗外框是分段鈕，不再是下拉', async () => {
   const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
   const { mountComponent } = await import('../helpers/render.mjs')
   const m = mountComponent(SettingsPanel, { st: { notify: { toast: true, msg: false, nudge: true, file: false } }, catKey: 'notify' })
@@ -137,11 +136,11 @@ test('守門：設定頁的通知是四個勾選、視窗外框是下拉，不�
     await m.trigger(boxes[1], 'change', { checked: true })
     assert.deepEqual(m.emitted('act'), [['notify', { key: 'msg', on: true }]])
   } finally { m.unmount() }
-  // 視窗外框的下拉搬進共用元件 AsnLookPanel（#1763 C3）：改成真的掛載，視窗外框是下拉（select）不是按鈕
   const look = mountComponent(SettingsPanel, { st: { skin: 'aero', frame: 'custom' }, catKey: 'look' })
   try {
-    assert.equal(look.findAll('select[aria-label="視窗外框"]').length, 1, '視窗外框是下拉')
-    assert.equal(look.findAll('button').length, 0)
+    assert.equal(look.findAll('.asn-segmented[aria-label="視窗外框"]').length, 1, '視窗外框是分段鈕一組')
+    assert.equal(look.findAll('select[aria-label="視窗外框"]').length, 0, '視窗外框不再是下拉')
+    assert.equal(look.find('.asn-segmented[aria-label="視窗外框"] .asn-seg[aria-checked="true"]').getAttribute('data-value'), 'custom', '選中段跟著 frame 值')
   } finally { look.unmount() }
   const html = read('ui/lib/settings/settings-panel.mjs') + read('ui/pages/list/list.html')
   assert.doesNotMatch(html, /aria-label="音效"/)

@@ -14,9 +14,23 @@ for (const k of ['setInterval', 'setTimeout']) {
 }
 for (const k of ['window', 'document', 'navigator']) Object.defineProperty(globalThis, k, { value: k === 'window' ? win : win[k], configurable: true, writable: true })
 globalThis.Vue = Vue
-globalThis.__TAURI__ = win.__TAURI__ = { core: { invoke: async cmd => (cmd === 'device_known_list' ? reply : cmd === 'startup_info' ? { node: 'self', version: 'test' } : null) } }
+const sent = []
+globalThis.__TAURI__ = win.__TAURI__ = { core: { invoke: async (cmd, args) => { sent.push([cmd, args]); return cmd === 'device_known_list' ? reply : cmd === 'startup_info' ? { node: 'self', version: 'test' } : null } } }
 
-const { known, refreshKnown } = await import('../../ui/pages/list/launch-state.mjs')
+const { known, refreshKnown, restoreKnown } = await import('../../ui/pages/list/launch-state.mjs')
+
+test('#4072 電腦版：按重新記住會叫後端、之後重讀名單', async () => {
+  reply = { peers: [], forgotten: ['old'] }
+  await refreshKnown()
+  sent.length = 0
+  reply = { peers: [] }
+  await restoreKnown('old')
+  const mine = sent.filter(([cmd]) => cmd.startsWith('device_known_'))
+  assert.deepEqual(mine.map(([cmd]) => cmd), ['device_known_restore', 'device_known_list'])
+  assert.deepEqual(mine[0][1], { node: 'old' })
+  assert.deepEqual(known.forgotten, [])
+  reply = { peers: [], forgotten: ['old'] }
+})
 
 test('#4072 電腦版：忘記過的節點傳到設定面板，重新記住後清掉', async () => {
   await refreshKnown()

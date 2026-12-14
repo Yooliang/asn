@@ -15,6 +15,7 @@ import { lookShows } from '../lib/settings/settings-cats.mjs'
 import { settingNeeds } from '../lib/settings/setting-needs.mjs'
 import { useStack } from './layout.mjs'
 import { AsnToggle } from './setting-parts.mjs'
+import { AsnSegmented } from '../lib/core/ui-kit.mjs'
 
 export const LOOK_LAYOUTS = Object.freeze(['split', 'stack'])
 
@@ -66,20 +67,20 @@ export const AsnSkinPicker = {
     <legend>外觀</legend>
     <label v-for="k in SKINS" :key="k" class="skin-opt asn-look-skin-opt" :class="{ on: cur === k }">
       <span class="skin-mini" :class="'skin-mini-' + k" aria-hidden="true"><i></i><b></b></span>
-      <span class="chk"><input type="radio" name="skin" :value="k" :checked="cur === k" @change="$emit('pick', k)" /><span>{{ SKIN_LABEL[k] }}</span></span>
+      <span class="chk"><span v-if="cur === k" class="asn-look-check" aria-hidden="true">✓</span><input type="radio" name="skin" :value="k" :checked="cur === k" @change="$emit('pick', k)" /><span>{{ SKIN_LABEL[k] }}</span></span>
     </label>
   </fieldset>
   <div v-else class="m-card m-form skin-pick asn-look-skin is-stack" role="radiogroup" aria-label="外觀">
     <label v-for="k in SKINS" :key="k" class="m-check skin-opt asn-look-skin-opt" :class="{ on: cur === k }">
       <span class="skin-mini" :class="'skin-mini-' + k" aria-hidden="true"><i></i><b></b></span>
-      <input type="radio" name="skin" :value="k" v-model="model"> {{ SKIN_LABEL[k] }}
+      <span v-if="cur === k" class="asn-look-check" aria-hidden="true">✓</span><input type="radio" name="skin" :value="k" v-model="model"> {{ SKIN_LABEL[k] }}
     </label>
   </div>`,
 }
 
 export const AsnLookPanel = {
   name: 'AsnLookPanel',
-  components: { AsnSkinPicker, AsnToggle },
+  components: { AsnSkinPicker, AsnToggle, AsnSegmented },
   props: {
     items: { type: Array, default: () => [] },
     skin: { type: String, default: '' },
@@ -91,15 +92,19 @@ export const AsnLookPanel = {
   setup(props) {
     const { computed } = globalThis.Vue
     const hasSkin = computed(() => props.items.some(i => i.key === 'skin'))
-    // 自訂選項：依所選外觀藏起來用不到的（lookShows 傳原本的值，空的視同 aero，aero 什麼都不藏）
     const shown = computed(() => props.items.filter(i => i.key !== 'skin' && lookShows(props.skin, i.key, props.layout === 'stack')))
     const optionsOf = key => (key === 'groupDim' ? groupOptions(props.values.tabDim, props.skin).map(d => ({ value: d.key, label: d.label })) : OPTIONS[key]())
-    return { hasSkin, shown, optionsOf }
+    const SECTIONS = [['視窗', ['frame', 'mode']], ['頭像、工具列與文字', ['dpMode', 'toolbar', 'bubble']], ['名單', ['tabDim', 'groupDim']]]
+    const sections = computed(() => SECTIONS.map(([title, keys]) => ({ title, items: shown.value.filter(i => keys.includes(i.key)) })).filter(x => x.items.length))
+    return { hasSkin, shown, sections, optionsOf }
   },
   template: `<asn-skin-picker v-if="hasSkin" :skin="skin" :layout="layout" @pick="k => $emit('skin', k)"></asn-skin-picker>
-  <label v-for="o in shown" :key="o.key" class="asn-look-opt is-split">{{ o.label }}
-    <select class="set-sel" :value="values[o.key]" @change="$emit('pick', { key: o.key, value: $event.target.value })" :aria-label="o.label"><option v-for="x in optionsOf(o.key)" :key="x.value" :value="x.value">{{ x.label }}</option></select>
-  </label>
+  <section v-for="sec in sections" :key="sec.title" class="asn-look-sec is-split">
+    <h3 class="asn-look-sec-h">{{ sec.title }}</h3>
+    <div v-for="o in sec.items" :key="o.key" class="asn-look-opt is-split"><span class="asn-look-opt-lab">{{ o.label }}</span>
+      <asn-segmented :options="optionsOf(o.key)" :value="values[o.key]" :label="o.label" @pick="v => $emit('pick', { key: o.key, value: v })"></asn-segmented>
+    </div>
+  </section>
   <div v-if="usageBar !== null && usageBar !== undefined" class="m-card m-form asn-look-usage">
     <asn-toggle class="m-check asn-look-usage-row" :model-value="usageBar" @change="v => $emit('usage-bar', v)">
       <span class="asn-look-usage-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 17a7.5 7.5 0 1 1 15 0"/><path d="M12 17l3.6-4.6"/></svg></span>

@@ -696,6 +696,7 @@ mod tests {
         let restore = body_of(code, "android_known_restore");
         assert!(restore.find("consent::redeem(").expect("重新記住要先用憑證") < restore.find("live::allow_again(").unwrap(), "先用憑證才重新記住");
         assert!(restore.contains("Action::Restore"));
+        assert!(body_of(code, "android_known_token").contains("Some(peer) if peer.signed => crate::consent::describe(act, crate::consent::prompt_name(peer), &peer.node, \"\")"), "帶本人證明的確認框不寫指紋");
         for name in ["android_known_token", "android_known_confirm", "android_known_forget", "android_known_restore", "android_known_rename", "android_known_scan_confirm"] {
             let b = body_of(code, name);
             assert!(b.contains("label_ok(window.label())"), "{name} 要檢查視窗代號");
