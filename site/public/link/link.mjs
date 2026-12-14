@@ -8,6 +8,8 @@ let request = null
 let typed = false
 let peeking = null
 let shownCode = null
+let seenCode = null
+const recent = new Map()
 let pressed = null
 let filledName = null
 const failed = new Map()
@@ -40,6 +42,7 @@ function show() {
   $('fields').hidden = !!shown?.bind
   $('warn').hidden = !!shown?.bind
   shownCode = shown?.forCode ?? null
+  if (shownCode !== null) seenCode = shownCode
   if (shown?.bind) shown.seen = true
 }
 function lock(on) { busy = on; for (const b of document.querySelectorAll('button')) b.disabled = on }
@@ -85,6 +88,15 @@ function look() {
   return p
 }
 
+function putBack(now) {
+  if (!now || request?.forCode === now || !recent.has(now)) return false
+  request = recent.get(now)
+  if (filledName !== null && !$('name').dataset.edited) $('name').value = $('name').defaultValue
+  filledName = null
+  if (request.cloud && request.name && !$('name').dataset.edited) { $('name').value = request.name; filledName = request.name }
+  return true
+}
+
 async function peek() {
   request = null
   unknownKind = false
@@ -102,8 +114,13 @@ async function peek() {
   if (finished) return
   const now = L.normalizeUserCode($('code').value)
   if (now !== asked) {
+    const late = L.readPeekReply(reply.status, reply.body)
+    if (late.ok && !late.bind) recent.set(asked, { ...late, forCode: asked })
+    else if (!late.ok) recent.clear()
     if (inflight.has(now)) return
     if (request?.forCode !== now) request = null
+    putBack(now)
+    if (pressed?.over) pressed = null
     hold(false)
     return show()
   }
@@ -116,15 +133,20 @@ async function peek() {
   } else if (res.ok) {
     request = res
     request.forCode = asked
+    recent.set(asked, request)
     if (res.cloud && res.name && !$('name').dataset.edited) { $('name').value = res.name; filledName = res.name }
-    if (pressed && pressed.shown !== asked) say(L.errorText('code_changed'))
+    if (pressed && pressed.shown !== asked) say(L.recheckText(pressed.seen, asked, res.bind === true))
   } else if (L.isLoginProblem(res.code)) {
     token = null
+    recent.clear()
     say(res.text)
   } else if (res.code === 'invalid_code' || res.code === 'rate_limited' || res.code === 'unknown_kind') {
     unknownKind = res.code === 'unknown_kind'
+    recent.clear()
     if (res.code === 'invalid_code') failed.set(asked, res.text)
     say(res.text)
+  } else {
+    recent.clear()
   }
   if (pressed?.over) pressed = null
   show()
@@ -142,6 +164,7 @@ async function submit() {
   const seenAtClick = !!request?.seen
   const codeAtClick = L.normalizeUserCode($('code').value)
   const shownAtClick = pressed ? pressed.shown : shownCode
+  const seenAtClickCode = pressed ? pressed.seen : (shownCode ?? seenCode)
   pressed = null
   if (peeking) await peeking
   if (unknownKind) return say(L.errorText('unknown_kind'))
@@ -149,7 +172,7 @@ async function submit() {
   if (codeNow && failed.has(codeNow)) return say(failed.get(codeNow))
   if (shownAtClick !== codeNow || codeNow !== codeAtClick || (codeNow && request?.forCode !== codeNow)) {
     if (!(request && request.forCode === codeNow)) await look()
-    if (request) return say(L.errorText('code_changed'))
+    if (request) return say(L.recheckText(seenAtClickCode, codeNow, request.bind === true))
     if (!$('msg').textContent) say(L.errorText('code_unchecked'))
     return
   }
@@ -193,15 +216,18 @@ async function main() {
   show()
   await look()
   $('code').addEventListener('change', () => { say(''); look() })
-  $('code').addEventListener('input', () => { typed = true })
+  $('code').addEventListener('input', () => {
+    typed = true
+    if (token && !checking && putBack(L.normalizeUserCode($('code').value))) { say(''); show() }
+  })
   $('name').addEventListener('input', () => { $('name').dataset.edited = '1' })
   for (const b of document.querySelectorAll('[data-provider]')) b.addEventListener('click', () => startLogin(b.dataset.provider))
-  $('approve').addEventListener('pointerdown', () => { pressed = { shown: shownCode } })
+  $('approve').addEventListener('pointerdown', () => { pressed = { shown: shownCode, seen: shownCode ?? seenCode } })
   $('approve').addEventListener('pointercancel', release)
   $('approve').addEventListener('contextmenu', release)
   document.addEventListener('pointerup', ev => { if (!onButton(ev)) release() })
   document.addEventListener('pointerdown', ev => { if (!onButton(ev)) pressed = null })
-  $('form').addEventListener('keydown', () => { pressed = null })
+  $('form').addEventListener('keydown', ev => { if (ev?.key === 'Enter' || ev?.key === ' ') pressed = null })
   $('form').addEventListener('submit', approve)
 }
 main()
