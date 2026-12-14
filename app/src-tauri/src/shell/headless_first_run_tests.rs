@@ -126,14 +126,13 @@ fn 測試d2_判斷不了_保守不開_讀不到家目錄或它是檔案() {
     let h = home_in(t.path());
     fs::write(&h.primary, "x").unwrap();
     let work = t.path().join("work");
-    assert_eq!(crate::first_run::decide_ignoring(&work, &[&h.primary], &login_written(NODE)), Decision::Existing);
-    // 家目錄沒有讀取權限（用 root 跑時權限不擋，這段略過）
+    assert_eq!(crate::first_run::decide_ignoring(&work, &work_written(&work), &[&h.primary], &login_written(NODE)), Decision::Existing);
     let t2 = tempfile::tempdir().unwrap();
     let h2 = home_in(t2.path());
     login_writes(&h2);
     fs::set_permissions(&h2.primary, fs::Permissions::from_mode(0o000)).unwrap();
     let blocked = fs::read_dir(&h2.primary).is_err();
-    let d = crate::first_run::decide_ignoring(&work_of(&h2), &[&h2.primary], &login_written(NODE));
+    let d = crate::first_run::decide_ignoring(&work_of(&h2), &work_written(&work_of(&h2)), &[&h2.primary], &login_written(NODE));
     fs::set_permissions(&h2.primary, fs::Permissions::from_mode(0o755)).unwrap();
     if blocked {
         assert_eq!(d, Decision::Existing, "讀不到就保守當舊機器");
@@ -149,4 +148,100 @@ fn 守門_run_先套新裝預設_才建工作資料夾_也在收件匣模式之�
     assert!(!run.contains("create_dir_all"), "run 自己不能先建資料夾");
     assert!(prep < run.find("run_inbox(").expect("有收件匣分支"), "收件匣模式也要先套新裝預設");
     assert!(prep < run.find("sweep_stale_in_background").unwrap(), "清暫存檔之前就要判斷完");
+}
+
+#[tokio::test]
+async fn 登記設備金鑰_login_把設備金鑰寫進工作資料夾後_仍判為全新_遠端管理打開() {
+    use crate::key_bind::tests::{plain_keys, FakeApi};
+    let api = FakeApi::start();
+    api.on("device_code_start", 200, r#"{"user_code":"ABCD-2345","device_code":"DEV","expires_in":900,"interval":0}"#);
+    api.on("device_code_poll", 200, r#"{"status":"approved","id":"box1","key":"KEY_for_test","bell_topic":"b"}"#);
+    let t = tempfile::tempdir().unwrap();
+    let h = home_in(t.path());
+    crate::device_login::login(&reqwest::Client::new(), &api.url, &h.primary, &|_| {}, &plain_keys()).await.unwrap();
+    let work = work_of(&h);
+    assert!(work.join(crate::device_id::KEY_FILE).exists(), "login 要把設備金鑰寫進工作資料夾");
+    let o = prepare_work_dir(&h, NODE, &work, NOW).unwrap();
+    assert!(matches!(o, Outcome::Fresh { switch: Ok(()), .. }), "{o:?}");
+    assert!(crate::bridge::read_settings(&work).allow_remote_launch);
+}
+
+#[test]
+fn 登記設備金鑰_工作資料夾除了設備金鑰還有別的東西_仍算舊機器() {
+    let t = tempfile::tempdir().unwrap();
+    let h = home_in(t.path());
+    let work = work_of(&h);
+    fs::create_dir_all(&work).unwrap();
+    fs::write(work.join(crate::device_id::KEY_FILE), "k").unwrap();
+    fs::write(work.join("bridge.json"), "{}").unwrap();
+    assert_eq!(crate::first_run::decide_ignoring(&work, &work_written(&work), &[&h.primary], &login_written(NODE)), Decision::Existing);
+}
+
+#[test]
+fn 登記設備金鑰_共用判斷預設不忽略設備金鑰檔_電腦版行為不變() {
+    let t = tempfile::tempdir().unwrap();
+    let work = t.path().join("data");
+    fs::create_dir_all(&work).unwrap();
+    fs::write(work.join(crate::device_id::KEY_FILE), "k").unwrap();
+    assert_eq!(crate::first_run::decide(&work, &[]), Decision::Existing);
+    assert_eq!(crate::first_run::decide_ignoring(&work, &[], &[], &[]), Decision::Existing);
+    assert_eq!(crate::first_run::decide_ignoring(&work, &work_written(&work), &[], &[]), Decision::Fresh);
+}
+
+#[tokio::test]
+async fn 登記設備金鑰_login_再_remote_bind_之後第一次_run_仍判為全新() {
+    use crate::key_bind::tests::{plain_keys, plain_loader, relay_of, FakeApi};
+    use crate::login_phone::bind_cmd::{execute, Setup};
+    let api = FakeApi::start();
+    api.on("device_code_start", 200, r#"{"user_code":"ABCD-2345","device_code":"DEV","expires_in":900,"interval":0}"#);
+    api.on("device_code_poll", 200, r#"{"status":"approved","id":"box1","key":"KEY_for_test","bell_topic":"b"}"#);
+    api.on("device_key_publish", 200, r#"{"ok":true,"signed":false}"#).on("device_key_publish", 200, r#"{"ok":true,"signed":true}"#);
+    api.on("device_key_bind_start", 200, r#"{"user_code":"ABCD-2345","expires_in":600}"#);
+    let t = tempfile::tempdir().unwrap();
+    let h = home_in(t.path());
+    crate::device_login::login(&reqwest::Client::new(), &api.url, &h.primary, &|_| {}, &plain_keys()).await.unwrap();
+    let work = work_of(&h);
+    let relay = relay_of(&api);
+    let owner_of = |_: &Path| None;
+    let setup = Setup { dir: &work, partner_window: false, service_uid: 0, owner_of: &owner_of, relay: &relay, load: plain_loader(), poll: std::time::Duration::from_millis(20) };
+    execute(&setup, &|_| {}).await.unwrap();
+    assert!(work.join(crate::key_bind::KEY_STATE_FILE).exists() && work.join("bridge.log").exists(), "bind 真的寫了狀態檔和 bridge.log");
+    assert_eq!(crate::first_run::decide_ignoring(&work, &[], &[&h.primary], &login_written(NODE)), Decision::Existing, "不傳忽略清單就會被誤判成舊機器");
+    assert!(login_hint(&h.primary, NODE).contains("第一次執行 asn-bridge run 時會自動開啟"));
+    let o = prepare_work_dir(&h, NODE, &work, NOW).unwrap();
+    assert!(matches!(o, Outcome::Fresh { switch: Ok(()), .. }), "{o:?}");
+    assert!(crate::bridge::read_settings(&work).allow_remote_launch);
+}
+
+#[test]
+fn 登記設備金鑰_真的跑過_run_的舊機器_有狀態檔也仍算舊機器() {
+    let t = tempfile::tempdir().unwrap();
+    let h = home_in(t.path());
+    let work = work_of(&h);
+    fs::create_dir_all(&work).unwrap();
+    fs::write(work.join(crate::device_id::KEY_FILE), "k").unwrap();
+    fs::write(work.join(crate::key_bind::KEY_STATE_FILE), "signed").unwrap();
+    fs::write(work.join("bridge.log"), "1800000000000 bind: x\n1800000000001 first-run: y\n").unwrap();
+    assert_eq!(crate::first_run::decide_ignoring(&work, &work_written(&work), &[&h.primary], &login_written(NODE)), Decision::Existing, "bridge.log 有 bind 以外的行就是跑過");
+    fs::write(work.join("bridge.log"), "1800000000000 bind: x\n").unwrap();
+    fs::write(work.join("ui.log"), "old\n").unwrap();
+    assert_eq!(crate::first_run::decide_ignoring(&work, &work_written(&work), &[&h.primary], &login_written(NODE)), Decision::Existing, "有別的檔就是舊機器");
+}
+
+#[test]
+fn 登記設備金鑰_bridge_log_只有_bind_行才不算舊痕跡() {
+    let t = tempfile::tempdir().unwrap();
+    let log = t.path().join("bridge.log");
+    let only = |body: &str| {
+        fs::write(&log, body).unwrap();
+        crate::key_bind::log_is_bind_only(&log)
+    };
+    assert!(only("1800000000000 bind: a\n1800000000001 bind: b\n"));
+    assert!(only(""));
+    assert!(!only("1800000000000 bind: a\n1800000000001 first-run: b\n"));
+    assert!(!only("bind: 沒有時間\n"));
+    assert!(!only("1800000000000 bind-x: a\n"));
+    fs::write(&log, [0xff, 0xfe]).unwrap();
+    assert!(!crate::key_bind::log_is_bind_only(&log));
+    assert!(!crate::key_bind::log_is_bind_only(&t.path().join("沒有")));
 }

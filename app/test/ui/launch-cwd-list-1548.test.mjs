@@ -105,5 +105,5 @@ test('Rust 接線：加入與整份存檔都經過驗證函式；使用時的三
 test('樣式：清單列、按鈕靠右（列內 margin-left:auto）、窄版加入鈕靠右', () => {
   const css = styleCss()
   assert.match(css, /\.launch-cwd-list \.asn-btn\{[^}]*margin-left:auto/)
-  assert.match(css, new RegExp(`@media \\(max-width:${SINGLE_PANE_BELOW}px\\)\\{\\.launch-cwd-add\\{justify-content:flex-end\\}\\}`))   // 斷點跟窄版門檻同一條線（#3182 階段 3b），不另開數字
+  assert.match(css, new RegExp(`@media \\(max-width:${SINGLE_PANE_BELOW - 1}px\\)\\{\\.launch-cwd-add\\{justify-content:flex-end\\}\\}`))
 })
