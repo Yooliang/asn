@@ -1,13 +1,8 @@
-// 「更新」頁共用元件 AsnUpdatePanel 與版本記錄 AsnReleaseLog（#1763 C2，規格 U4）：電腦設定（lib/settings/settings-panel.mjs）與手機設定（m.html）都用這兩個。
-// 電腦的項目由 updateItems(caps) 產生，只用 F1 定好的能力名稱（shells/caps-*.mjs）：shellSelfUpdate＝這個平台的 ASN 會自己檢查、下載、安裝新版；
-// 「自動檢查」與「立即檢查」都掛在它上面（lib/settings/setting-needs.mjs 的 autoCheck、check-update）。手機與網頁是 false，不出現這兩項。
-// 手機由 Google Play 更新：殼傳 PLAY_ITEMS（畫「到 Play 商店更新」或說明句），判斷與文字在 lib/update/play-update.mjs。
-// 這兩個元件只負責畫與發事件：不碰 Tauri、不存任何東西。勾選用 toggle（on）、檢查用 check、開 Play 商店用 open-play、版本記錄讀失敗的「重試」用 retry。
-// 版面照殼的 data-layout（shells/platform-attrs.mjs）：split＝電腦（一張設定卡＋狀態）、stack＝手機（卡片）。樣式在 ui/parts/update-panel.css。
 import { AsnButton } from '../lib/core/ui-kit.mjs'
 import { PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO, playNewText } from '../lib/update/play-update.mjs'
 import { RETRY_LABEL } from '../lib/update/releases.mjs'
 import { useLayout } from './layout.mjs'
+import { AsnToggle } from './setting-parts.mjs'
 
 export const UPDATE_LAYOUTS = Object.freeze(['split', 'stack'])
 
@@ -25,15 +20,15 @@ export function updateItems(caps) {
 
 export const AsnUpdatePanel = {
   name: 'AsnUpdatePanel',
-  components: { AsnButton },
+  components: { AsnButton, AsnToggle },
   props: {
-    items: { type: Array, default: () => [] },                                // updateItems(caps) 或 PLAY_ITEMS；空的整塊不顯示
-    layout: { type: String, default: 'split' },                               // split＝電腦、stack＝手機（填別的值一律當 split）
-    autoCheck: { type: Boolean, default: false },                             // 「自動檢查」的現值（電腦）
-    checking: { type: Boolean, default: false },                              // 正在檢查（按鈕變灰）
-    busy: { type: Boolean, default: false },                                  // 正在安裝（按鈕變灰）
-    status: { type: Object, default: () => ({ tone: '', head: '', lines: [] }) },   // 電腦的狀態：{ tone, head, lines }
-    play:{ type: Object, default: () => ({ kind: 'unknown' }) },             // Play 版的畫面狀態（playUpdateView 的結果）：new／latest／unknown
+    items: { type: Array, default: () => [] },
+    layout: { type: String, default: 'split' },
+    autoCheck: { type: Boolean, default: false },
+    checking: { type: Boolean, default: false },
+    busy: { type: Boolean, default: false },
+    status: { type: Object, default: () => ({ tone: '', head: '', lines: [] }) },
+    play:{ type: Object, default: () => ({ kind: 'unknown' }) },
   },
   emits: ['toggle', 'check', 'open-play'],
   setup(props) {
@@ -45,7 +40,7 @@ export const AsnUpdatePanel = {
   },
   template: `<template v-if="!stack">
     <section v-if="has('toggle') || has('check')" class="set-card asn-update-card" :class="lay" aria-label="更新">
-      <label v-if="has('toggle')" class="chk"><input type="checkbox" :checked="autoCheck" @change="$emit('toggle', $event.target.checked)" aria-label="自動檢查更新" /><span>自動檢查更新</span></label>
+      <asn-toggle v-if="has('toggle')" :model-value="autoCheck" label="自動檢查更新" @change="v => $emit('toggle', v)"></asn-toggle>
       <div v-if="has('check')" class="upd-row">
         <asn-button @click="$emit('check')" :disabled="checking || busy">立即檢查</asn-button>
         <div class="upd-status" :class="'tone-' + status.tone" role="status">

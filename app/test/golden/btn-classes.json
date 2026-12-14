@@ -5,7 +5,6 @@
   "ui/lib/chat/actionbar.mjs": {"aero-btn":3},
   "ui/lib/chat/chatpane/template.mjs": {"aero-btn":3},
   "ui/lib/launch/connect-tools.mjs": {"aero-btn":3},
-  "ui/lib/rooms/group-sheet.mjs": {"gs-btn":18},
   "ui/lib/term/term-remote-input.mjs": {"aero-btn":3},
   "ui/lib/term/term-remote.mjs": {"aero-btn":1},
   "ui/lib/term/term-view.mjs": {"aero-btn":3},
