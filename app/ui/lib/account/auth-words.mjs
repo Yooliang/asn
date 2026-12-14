@@ -13,6 +13,7 @@ export const shortIdMark = id => `（編號 ${id}）`
 
 export const ENTRY_TEXT = Object.freeze({
   newButton: '授權 Claude',
+  anotherButton: '授權另一個帳號',
   rowButton: '重新授權',
   desktop: '請改用手機授權',
   noCaps: '那台需要更新，或還沒開遠端管理（請到那台執行 asn-bridge remote on）',

@@ -294,7 +294,8 @@ const CAPS = { login_phone: 1 }
 test('入口條件表：每個狀態與灰掉的原因', () => {
   const entry = (d, extra) => authEntryOf(d, extra)
   const cases = [
-    ['已登入、有能力：新增入口隱藏', dev(logged, { caps: CAPS }), {}, { show: false }],
+    ['已登入、有能力：可以再授權另一個帳號', dev(logged, { caps: CAPS }), {}, { show: true, enabled: true, route: 'device', label: ENTRY_TEXT.anotherButton }],
+    ['已登入、沒有能力：新增入口隱藏', dev(logged), {}, { show: false }],
     ['失效、有能力：可按、走無視窗', dev(lost, { caps: CAPS }), {}, { show: true, enabled: true, route: 'device', label: ENTRY_TEXT.newButton }],
     ['沒帳號（沒授權）、有能力：可按', dev([], { caps: CAPS }), {}, { show: true, enabled: true, route: 'device' }],
     ['失效、沒有能力：新增入口灰，說要更新或開遠端管理', dev(lost), {}, { show: true, enabled: false, reason: ENTRY_TEXT.noCaps }],
@@ -317,7 +318,7 @@ test('入口：每個狀態（逐一列出）', () => {
   const base = { key: 'W', label: '工作機', online: true, asnOnline: true, caps: CAPS, self: false, phone: false, cloud: false }
   const withState = state => ({ ...base, vendors: [{ key: 'claude', state }], missing: [] })
   const exp = {
-    [STATE.LOGGED_IN]: { show: false },
+    [STATE.LOGGED_IN]: { show: true, enabled: true },
     [STATE.LOGIN_FAILED]: { show: true, enabled: true },
     [STATE.INSTALLED_LOGGED_OUT]: { show: true, enabled: true },
     [STATE.LOGGED_OUT]: { show: true, enabled: true },
