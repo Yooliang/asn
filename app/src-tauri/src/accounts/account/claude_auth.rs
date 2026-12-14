@@ -101,7 +101,12 @@ fn key_error(e: CallErr) -> Result<Value, String> {
 pub async fn fetch_node_key(client: &reqwest::Client, relay_url: &str, token: &str, dir: &Path, node: &str, label: &str, now_ms: u64) -> Result<Adopted, String> {
     match call(client, relay_url, token, "node_device_key", None, json!({ "node": node })).await {
         Ok(v) => match v.get("sign_pub").and_then(Value::as_str) {
-            Some(k) => adopt_key(dir, node, label, k, now_ms),
+            Some(k) => {
+                if v.get("signed").and_then(Value::as_bool) == Some(true) {
+                    device_id::live::trust_signed(dir, node, label, k, now_ms)?;
+                }
+                adopt_key(dir, node, label, k, now_ms)
+            }
             None => Ok(Adopted { view: json!({ "state": "no_key" }), changed_pub: None }),
         },
         Err(e) => key_error(e).map(|view| Adopted { view, changed_pub: None }),

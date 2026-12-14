@@ -18,11 +18,11 @@ fn both(count: u32) -> [Win; 2] {
 }
 
 fn step(t: &mut Tracker, wins: &[Win], manual: &[String], k: u64) -> Vec<String> {
-    t.step(&Input { wins, enabled: true, n: N, quota: &Quota::Known { five: 62.0, week: 55.0 }, manual, now: T0 + k * MIN })
+    t.step(&Input { wins, enabled: true, n: N, quota_used_pct: 80, quota: &Quota::Known { five: 62.0, week: 55.0 }, manual, now: T0 + k * MIN })
         .into_iter()
         .filter_map(|a| match a {
             Act::Handover { sid, .. } => Some(sid),
-            Act::Mail { .. } => None,
+            Act::Mail { .. } | Act::Hold { .. } => None,
         })
         .collect()
 }

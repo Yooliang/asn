@@ -514,7 +514,7 @@ fn 允許移動設備查看終端_開關與登記平台的組合() {
 #[test]
 fn 守門_移動設備被擋要在記住對方和驗章之前() {
     let src = include_str!("../view_stream.rs");
-    let f = src.split("pub fn accept_request_with(").nth(1).unwrap().split("\n}").next().unwrap();
+    let f = src.split("pub fn accept_request(").nth(1).unwrap().split("\n}").next().unwrap();
     let block = f.find("Refused::MobileOff").expect("有擋移動設備");
     assert!(block < f.find("known.check(").unwrap() && block < f.find("t_accept(").unwrap(), "先擋，再 TOFU、驗章");
 }
@@ -585,28 +585,22 @@ fn 移動設備的工作階段_查看照舊_打字也接受_允許移動設備�
 }
 
 #[test]
-fn 守門_打字不再問本人_電腦和手機同一套規則() {
-    // start_view_poller 打字的分支（#1745）：不問、不等、不記按過允許；不看是不是移動設備
+fn _3888_守門_打字不再問本人_也沒有另外的打字開關() {
     let lib = include_str!("../live_port.rs").replace("\r\n", "\n");
-    let poll_src = include_str!("../view_poll.rs").replace("\r\n", "\n"); let poller = poll_src.split("fn run_view_poller<").nth(1).expect("有 run_view_poller").split("\n}\n").next().unwrap();
+    let poll_src = include_str!("../view_poll.rs").replace("\r\n", "\n");
+    let poller = poll_src.split("fn run_view_poller<").nth(1).expect("有 run_view_poller").split("\n}\n").next().unwrap();
     assert!(!poller.contains("input_consent::ask(") && !poller.contains("confirm_input") && !poller.contains("view_still_pending"), "遠端打字不再有確認框");
-    assert!(poller.contains("accept_request_with(&row, &me_node, &known, &key, now_s, allow_mobile, allow_input)"), "打字開關跟驗章在同一個函式裡先後處理");
-    assert!(poller.contains("let allow_input = settings.input_allowed();"), "每一輪都重讀開關");
-    // 每次把字交給窗格前都重讀「允許移動設備」「允許遠端在這台打字」（關掉就結束）
+    assert!(poller.contains("accept_request(&row, &me_node, trusted, &key, now_s, allow_mobile)"));
+    assert!(!poller.contains("input_allowed") && !lib.contains("input_allowed"), "沒有另外的打字開關");
     let port = lib.split("    fn input(&mut self, now_ms: u64) -> Result<Option<u64>, view_stream::End> {").nth(1).expect("有 LiveTPort::input");
-    assert!(port.contains(".view_allowed(self.mobile)") && port.contains("!st.input_allowed()"));
-    let allowed = lib.split("    fn allowed(&mut self) -> bool {").nth(1).expect("有 LiveTPort::allowed").split("\n    }\n").next().unwrap();
-    assert!(allowed.contains("st.input_allowed()") && allowed.contains("self.input.is_none()"), "進行中的打字也看開關，看畫面的不受影響");
-    // 移動設備的範圍不再寫死只能查看
+    assert!(port.contains(".view_allowed(self.mobile)"));
     let me = include_str!("../view_stream.rs");
-    let f = me.split("pub fn accept_request_with(").nth(1).unwrap().split("\n}").next().unwrap();
+    let f = me.split("pub fn accept_request(").nth(1).unwrap().split("\n}").next().unwrap();
     assert!(!f.contains("Scope::View {"), "accept_request 不依設備種類限制範圍");
 }
 
-/// #1745：關著「允許遠端在這台打字」只擋打字，而且排在公鑰比對與驗章之後：
-/// 金鑰變了、驗章失敗的請求照舊用自己的原因被拒（不管開關開或關），不會被「沒開啟遠端打字」蓋掉
 #[test]
-fn 遠端打字開關_只擋打字_金鑰對不上仍然被拒() {
+fn _3888_沒有打字開關_打字直接接受_金鑰對不上仍然被拒() {
     use crate::view_handshake::Scope;
     use serde_json::json;
     let (dd, td, ed) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -624,38 +618,24 @@ fn 遠端打字開關_只擋打字_金鑰對不上仍然被拒() {
         row
     };
     let known = crate::device_id::KnownPeers::default();
-    // 開關開著（預設）：打字直接接受，不需要任何確認；看畫面也照常
     for scope in [Scope::View, Scope::Input] {
-        assert_eq!(accept_request_with(&row_of(scope, &d), "t", &known, &t, now, true, true).unwrap().session.scope, scope);
+        assert_eq!(accept_request(&row_of(scope, &d), "t", &known, &t, now, true).unwrap().session.scope, scope);
     }
-    // 開關關著：打字被拒（InputOff），看畫面照常
-    assert!(matches!(accept_request_with(&row_of(Scope::Input, &d), "t", &known, &t, now, true, false), Err(Refused::InputOff)));
-    assert_eq!(accept_request_with(&row_of(Scope::View, &d), "t", &known, &t, now, true, false).unwrap().session.scope, Scope::View);
-    // 預設的 accept_request（開關開著）和舊行為一樣
-    assert!(accept_request(&row_of(Scope::Input, &d), "t", &known, &t, now, true).is_ok());
-    // 本機已經記住 d 的公鑰；另一把金鑰冒名送來：不管開關開或關，都是 KeyChanged，不會變成 InputOff 或被接受
     let mut known = crate::device_id::KnownPeers::default();
     known.remember("d", "工作機", &d.public_b64(), 1).unwrap();
-    for allow_input in [true, false] {
-        let r = accept_request_with(&row_of(Scope::Input, &evil), "t", &known, &t, now, true, allow_input);
-        assert!(matches!(r, Err(Refused::KeyChanged { .. })), "金鑰變了照樣拒絕（allow_input={allow_input}）：{:?}", r.as_ref().err());
-    }
-    // 公鑰對得上、但簽章被改過（換了視窗名）：驗章失敗，同樣不是 InputOff
-    for allow_input in [true, false] {
-        let mut forged = row_of(Scope::Input, &d);
-        forged["window_name"] = json!("別的視窗");
-        let r = accept_request_with(&forged, "t", &known, &t, now, true, allow_input);
-        assert!(matches!(r, Err(Refused::Bad(_))), "驗章失敗照樣拒絕（allow_input={allow_input}）：{:?}", r.as_ref().err());
-    }
-    // 本機有記住且金鑰對得上、開關關著：才是 InputOff
-    assert!(matches!(accept_request_with(&row_of(Scope::Input, &d), "t", &known, &t, now, true, false), Err(Refused::InputOff)));
-    assert_eq!(INPUT_OFF, "input_off");
+    let r = accept_request(&row_of(Scope::Input, &evil), "t", &known, &t, now, true);
+    assert!(matches!(r, Err(Refused::KeyChanged { .. })), "金鑰變了照樣拒絕：{:?}", r.as_ref().err());
+    let mut forged = row_of(Scope::Input, &d);
+    forged["window_name"] = json!("別的視窗");
+    let r = accept_request(&forged, "t", &known, &t, now, true);
+    assert!(matches!(r, Err(Refused::Bad(_))), "驗章失敗照樣拒絕：{:?}", r.as_ref().err());
+    assert!(accept_request(&row_of(Scope::Input, &d), "t", &known, &t, now, true).is_ok());
 }
 
 #[test]
 fn 守門_移動設備被擋也在記住對方和驗章之前_查看打字都一樣() {
     let src = include_str!("../view_stream.rs");
-    let f = src.split("pub fn accept_request_with(").nth(1).unwrap().split("\n}").next().unwrap();
+    let f = src.split("pub fn accept_request(").nth(1).unwrap().split("\n}").next().unwrap();
     let block = f.find("if mobile && !allow_mobile {").expect("有擋移動設備");
     assert!(block < f.find("known.check(").unwrap() && block < f.find("t_accept(").unwrap(), "先擋，再 TOFU、驗章");
     assert!(!f[..block].contains("scope =="), "擋移動設備不看範圍");
@@ -807,7 +787,7 @@ fn 契約_電腦端讀的後台欄位都在共用清單裡() {
     let cases: [(&str, String); 6] = [
         ("term_view_start", fn_body(&include_str!("../view_d.rs").replace("\r\n", "\n"), "async fn begin_on<", false).to_string()),
         ("term_view_report", fn_body(&remote, "pub fn step_of(", false).to_string()),
-        ("term_view_pending.requests[]", fn_body(&me, "pub fn accept_request_with(", false).to_string()),
+        ("term_view_pending.requests[]", fn_body(&me, "pub fn accept_request(", false).to_string()),
         ("term_view_pending.active[]", fn_body(&me, "pub fn ctl_from_active(", false).to_string()),
         ("term_view_notice", fn_body(&lib, "    fn notify(&mut self)", true).to_string()),
         ("term_view_pending", fn_body(&lib, "    fn ctl(&mut self)", true).to_string()),

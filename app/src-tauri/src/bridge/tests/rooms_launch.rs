@@ -1,6 +1,6 @@
 //! 第二段（群組、附件、孤兒、舊橋退出後接手）與第三段（遠端開視窗）的整合測試。
 //! 只連 127.0.0.1 的假後端、假 worker、假視窗程式；工作資料夾都是暫存資料夾，不碰真的 bridge.pid。
-use super::*; mod headless_2863; mod stuck_3786;
+use super::*; mod headless_2863; mod stuck_3786; mod late_3815;
 use crate::nowin::NoWindow;
 use crate::bridge::launcher::{self, LaunchEnv, Launched, Launcher};
 use crate::bridge::rooms::{room_uuid, ROOM_HINT};
@@ -760,14 +760,15 @@ struct LH {
     proj: tempfile::TempDir,
 }
 
-async fn lharness(make: impl FnOnce(&Path, &Path) -> Arc<FakeEnv>, timing: (u64, u64, u64)) -> LH {
+async fn lharness(make: impl FnOnce(&Path, &Path) -> Arc<FakeEnv>, timing: (u64, u64, u64)) -> LH { lharness_grace(make, timing, timing.1.min(10_000)).await }
+async fn lharness_grace(make: impl FnOnce(&Path, &Path) -> Arc<FakeEnv>, timing: (u64, u64, u64), bg_model_grace_ms: u64) -> LH {
     let mut h = harness(&[("T-甲", "idle")]).await;
     let proj = tempfile::tempdir().unwrap();
     let env = make(h.sessions.path(), proj.path());
     let relay = Arc::new(Relay::new(h.fr.url.clone(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
     let sessions = h.sessions.path().to_path_buf();
     let names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync> = Arc::new(move || Some(super::super::roster::read_sessions(&sessions, |p| p < 90_000, 0, "T-收發室")?.into_iter().map(|w| w.name).collect()));
-    let (l, rx) = Launcher::new_with(relay, h.core.log.clone(), h.work.path().to_path_buf(), env.clone(), names, timing);
+    let (l, rx) = Launcher::new_with_grace(relay, h.core.log.clone(), h.work.path().to_path_buf(), env.clone(), names, timing, bg_model_grace_ms);
     h.core.set_launcher(l);
     LH { h, env, rx, proj }
 }
@@ -974,7 +975,7 @@ fn 守門_遠端終端路徑不碰本機授權與本機開窗入口_start_term_�
     assert!(!body.contains("grant_local_cwd"), "{body}");
     assert!(body.contains("terms.start(tool, cwd, config)"), "只把 tool、cwd、設定交給 TermService::start");
     // begin_term 開終端只呼叫 env.start_term，不碰 env.start／enqueue_background
-    let bt = launcher_src.split("async fn begin_term(").nth(1).unwrap().split("async fn wait_for_window(").next().unwrap();
+    let bt = launcher_src.split("async fn begin_term(").nth(1).unwrap().split("async fn wait_for_background(").next().unwrap();
     assert!(bt.contains("env.start_term(&cfg, tool, &n2, &cwd)") && !bt.contains("env.start(") && !bt.contains("enqueue_background"));
 }
 
@@ -1819,8 +1820,7 @@ async fn 遠端指定型號_gemini_背景夥伴_型號放進佇列項目_啟動�
 
 #[tokio::test]
 async fn 遠端指定型號_gemini_背景夥伴_拿不到工作者實際用的型號_照常_ok_但不帶_model_used() {
-    // 工作者沒記下型號（沒啟動成功）：寬限時間到了照常回 ok，但不能拿請求值頂替；原本的記錄不動
-    let mut l = lharness(|s, p| model_env(s, p, |e| e.bg_outcome = Some(Ok(()))), (30_000, 400, 20)).await;
+    let mut l = lharness_grace(|s, p| model_env(s, p, |e| e.bg_outcome = Some(Ok(()))), (30_000, 60_000, 20), 400).await;
     let before = record_old_partner(&l.h, "gemini-old");
     let cwd = l.proj.path().to_path_buf();
     l.h.fr.st.lock().unwrap().launches.push(lreq(1, "小格", &cwd, json!({"profile": "gemini", "model": "gemini-3.8-flash"})));
@@ -1835,18 +1835,11 @@ async fn 遠端指定型號_gemini_背景夥伴_拿不到工作者實際用的�
 
 #[tokio::test]
 async fn 遠端指定型號_同名舊夥伴記著同一個型號_只認這一位自己記下的() {
-    // 這次的工作者沒啟動成功（沒記）：別位記著的值剛好相同也不能帶
     for (records, want) in [(false, None), (true, Some("gemini-3.8-flash"))] {
-        let mut l = lharness(
-            |s, p| {
-                model_env(s, p, |e| {
-                    e.bg_outcome = Some(Ok(()));
-                    e.bg_worker_records = records;
-                })
-            },
-            (30_000, 400, 20),
-        )
-        .await;
+        let mut l = lharness_grace(|s, p| model_env(s, p, |e| {
+            e.bg_outcome = Some(Ok(()));
+            e.bg_worker_records = records;
+        }), (30_000, 60_000, 20), if records { 5_000 } else { 400 }).await;
         record_old_partner(&l.h, "gemini-3.8-flash");
         let cwd = l.proj.path().to_path_buf();
         l.h.fr.st.lock().unwrap().launches.push(lreq(1, "小格", &cwd, json!({"profile": "gemini", "model": "gemini-3.8-flash"})));

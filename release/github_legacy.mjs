@@ -15,7 +15,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isMainScript } from '../build/lib/root.mjs'
-import { REPO, SITE_UPDATE, download, githubUrl, realGh, sha256, tagOf } from './github_release.mjs'
+import { REPO, SITE_UPDATE, download, githubUrl, realGh, realGhUpload, sha256, tagOf } from './github_release.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 export { REPO, githubUrl }
@@ -76,7 +76,7 @@ function verifyBuf(buf, a, where) {
 }
 
 /** 照計畫做：先建 Release（不設 Latest），再一個個從官網下載、核對、上傳 */
-export async function apply(steps, { gh, fetchFn = fetch, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-legacy-')), log = () => {} }) {
+export async function apply(steps, { gh, ghUpload, fetchFn = fetch, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-legacy-')), log = () => {} }) {
   for (const s of steps) {
     if (s.create) {
       const notes = path.join(tmp, `notes-${s.version}.md`)
@@ -90,7 +90,7 @@ export async function apply(steps, { gh, fetchFn = fetch, tmp = fs.mkdtempSync(p
       const dir = fs.mkdtempSync(path.join(tmp, 'f-'))
       const file = path.join(dir, a.name)
       fs.writeFileSync(file, buf)
-      gh(['release', 'upload', tagOf(s.version), file, '--repo', REPO])
+      await (ghUpload ?? ((tag, w) => gh(['release', 'upload', tag, w.file, '--repo', REPO])))(tagOf(s.version), { name: a.name, file, size: buf.length })
       fs.rmSync(dir, { recursive: true, force: true })
       log(`已上傳 ${tagOf(s.version)}/${a.name}（${buf.length} 位元組）`)
     }
@@ -121,7 +121,7 @@ if (isMainScript(import.meta.url)) {
       const steps = plan(manifest, realGh)
       for (const s of steps) console.log(`${tagOf(s.version)}：${s.create ? '要建 Release、' : ''}要上傳 ${s.upload.length} 個${s.skip.length ? `、已經有 ${s.skip.length} 個` : ''}`)
       if (mode === '--apply') {
-        await apply(steps, { gh: realGh, log: m => console.log(m) })
+        await apply(steps, { gh: realGh, ghUpload: (tag, w) => realGhUpload(tag, w.file, { size: w.size, log: m => console.log(m) }), log: m => console.log(m) })
         console.log('做完了。接著跑 --verify 確認 GitHub 上的檔全部一致')
       } else console.log('這是預覽，什麼都沒改；加 --apply 才會照做')
     }

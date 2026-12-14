@@ -96,9 +96,9 @@ test('開窗結果的 model_note：接舊對話沒套用時顯示一句白話；
   const n =modelNotAppliedNoticeText('小乙', note)
   assert.equal(n.title, '型號沒有套用'); assert.equal(n.body, `「小乙」${note}。`)
   assert.doesNotMatch(n.body, /thread|resume|model/i, '畫面不放英文代號')
-  const merged = modelNotAppliedNoticeText('小乙', note, { title: '已改用一般視窗', body: '原本那句' })
-  assert.deepEqual(merged, { title: '已改用一般視窗', body: `原本那句\n${note}。` })
-  const base = { title: '已改用一般視窗', body: '原本那句' }
+  const merged = modelNotAppliedNoticeText('小乙', note, { title: '已改用一般終端', body: '原本那句' })
+  assert.deepEqual(merged, { title: '已改用一般終端', body: `原本那句\n${note}。` })
+  const base = { title: '已改用一般終端', body: '原本那句' }
   assert.equal(modelNotAppliedNoticeText('小乙', '', base), base)
   const ex = existingPartnerNoticeText('小乙', '', false, note)
   assert.equal(ex.title, '夥伴已在跑'); assert.ok(ex.body.endsWith(`${note}。`))

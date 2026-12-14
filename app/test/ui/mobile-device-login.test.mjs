@@ -91,7 +91,7 @@ test('給人看的文字純繁體中文，不帶英文代碼或網址', () => {
   }
 })
 
-test('守門（手機 Rust）：取回時驗章只用手機本機記住的電腦公鑰，不讀後台給的公鑰；兩個命令在手機的指令清單裡', () => {
+test('守門（授權 Rust）：取回時驗章只用本機記住的電腦公鑰，不讀後台給的公鑰；手機與電腦的指令清單都有（#3166）', () => {
   const acct = read('../../src-tauri/src/accounts/account.rs')
   const f = acct.slice(acct.indexOf('pub async fn setup_device_fetch('), acct.indexOf('\n}\n', acct.indexOf('pub async fn setup_device_fetch(')))
   assert.ok(f.includes('crate::device_id::live::known(&app.data_dir)'), '用本機記住的')
@@ -109,7 +109,7 @@ test('守門（手機 Rust）：取回時驗章只用手機本機記住的電腦
   assert.ok(phone.includes('account::setup_device_request') && phone.includes('account::setup_device_fetch') && phone.includes('account::setup_device_cancel'), '手機的指令清單要有')
   const desk = lib.slice(lib.indexOf('generate_handler!['), lib.indexOf('#[cfg(not(desktop))]\n    let builder = builder.invoke_handler('))
   assert.ok(desk.includes('generate_handler!'), '找得到電腦的指令清單')
-  for (const c of ['setup_device_request', 'setup_device_fetch', 'setup_device_cancel']) assert.ok(!desk.includes(c), `電腦的指令清單不能有 ${c}`)
+  for (const c of ['setup_device_request', 'setup_device_fetch', 'setup_device_cancel']) assert.ok(desk.includes(`account::${c}`), `電腦的指令清單要有 ${c}`)
 })
 
 test('守門（手機畫面）：代碼不給複製、不能選取；離開頁面與進背景就清；送出只在確認階段；不寫 log', () => {

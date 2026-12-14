@@ -21,5 +21,8 @@ export function createGripDrag({ drag, canStart, reorder }) {
       if (drag.key && drag.over) reorder(drag.key, drag.over, drag.after)
       Object.assign(drag, { key: '', over: '', after: false })
     },
+    cancel() {
+      Object.assign(drag, { key: '', over: '', after: false })
+    },
   }
 }

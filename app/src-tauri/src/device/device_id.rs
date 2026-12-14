@@ -213,14 +213,12 @@ pub struct KnownPeer {
     pub blocked_fp: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paired_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub signed: bool,
 }
 
-/// 本人替電腦取的名字最多幾個字
 pub const OWNER_NAME_MAX: usize = 40;
 
-/// 整理本人輸入的名字：控制字元、改變文字方向的字元、不可見的填充／組合／變體選擇／標籤字元換成空白，去頭尾空白，最多 40 個字（和後台設備名上限一致）。空字串＝沒有名字（畫面顯示「未命名的電腦」）
-/// 名字空白時的辨認線索：「電腦（X7K2）」「手機（Q9Z8）」（#1882）。和介面 `unnamedClue`（ui/lib/device/device-identity.mjs）同一套寫法：
-/// 節點代號只留英數字、取末 4 碼、轉大寫；沒有代號就只寫「電腦」「手機」。原生視窗（授權框、紅條）也走這一個，不另外發明名字
 pub fn unnamed_clue(node: &str, phone: bool) -> String {
     let kind = if phone { "手機" } else { "電腦" };
     let alnum: Vec<char> = node.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
@@ -336,37 +334,38 @@ pub fn fp_grouped(sign_pub: &str) -> String {
     fp.chunks(4).map(|c| c.iter().collect::<String>()).collect::<Vec<_>>().join(" ")
 }
 
-/// 手機設定頁「認得的電腦」的列表：名字、節點、有沒有確認過；**只有確認過的才帶完整指紋 fp**（沒確認的電腦，畫面不能知道它的指紋，不然四選一就沒意義）。**不含公鑰**
 pub fn phone_known_view(k: &KnownPeers) -> serde_json::Value {
-    serde_json::json!({ "peers": k.peers.iter().map(|p| {
+    let mut view = serde_json::json!({ "peers": k.peers.iter().map(|p| {
         let mut v = serde_json::json!({ "node": p.node, "name": p.name, "confirmed": p.confirmed_at.is_some(), "first_seen_ms": p.first_seen_ms });
-        if p.confirmed_at.is_some() {
+        if p.signed {
+            v["signed"] = serde_json::json!(true);
+        } else if p.confirmed_at.is_some() {
             v["fp"] = serde_json::json!(fingerprint(&p.sign_pub));
         }
-        // 被擋下（金鑰換了被拒絕，或四選一／掃描對不上而擋住）才帶：畫面出「重新認這台」；正常的不帶這個鍵
         if p.blocked_fp.is_some() || p.pick_wrong >= PICK_WRONG_LIMIT {
             v["blocked"] = serde_json::json!(true);
         }
         v
-    }).collect::<Vec<_>>() })
+    }).collect::<Vec<_>>() });
+    if !k.no_auto.is_empty() {
+        view["forgotten"] = serde_json::json!(k.no_auto);
+    }
+    view
 }
 
-/// 收到對方公鑰時的比對結果
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tofu {
-    /// 第一次看到這台
     New,
-    /// 和記住的一樣
     Same,
-    /// 和記住的不一樣：拒絕
     Changed,
 }
 
-/// 本機記住的電腦（TOFU）。純資料，不碰網路
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KnownPeers {
     #[serde(default)]
     pub peers: Vec<KnownPeer>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub no_auto: Vec<String>,
 }
 
 impl KnownPeers {
@@ -437,7 +436,7 @@ impl KnownPeers {
                 Ok(())
             }
             Tofu::New => {
-                self.peers.push(KnownPeer { node: node.to_string(), name: name.to_string(), sign_pub: sign_pub.to_string(), first_seen_ms: now_ms, login_ok: false, confirmed_at: None, pick: None, pick_wrong: 0, pick_lock_set_ms: None, pick_lock_until_ms: None, named_by_owner: false, blocked_fp: None, paired_at: None });
+                self.peers.push(KnownPeer { node: node.to_string(), name: name.to_string(), sign_pub: sign_pub.to_string(), first_seen_ms: now_ms, login_ok: false, confirmed_at: None, pick: None, pick_wrong: 0, pick_lock_set_ms: None, pick_lock_until_ms: None, named_by_owner: false, blocked_fp: None, paired_at: None, signed: false });
                 Ok(())
             }
         }
@@ -603,12 +602,29 @@ pub mod live {
         Ok(t)
     }
 
-    /// 忘記一台：**只有本機設定頁的命令能叫**（守門測試）
     pub fn forget(dir: &Path, node: &str) -> Result<bool, String> {
-        with_known(dir, |k| (k.forget(node), true))
+        with_known(dir, |k| (k.forget_by_owner(node), true))
     }
 
-    /// 後台改名成功後換本機記下的名字：**只有 device_rename、android_known_rename 能叫**（守門測試）
+    pub fn allow_again(dir: &Path, node: &str) -> Result<bool, String> {
+        with_known_if(dir, |k| k.allow_again(node))
+    }
+
+    pub fn trust_signed(dir: &Path, node: &str, label: &str, sign_pub: &str, now_ms: u64) -> Result<Accept, String> {
+        let out = with_known(dir, |k| {
+            let out = k.accept_signed(node, &clean_owner_name(label), sign_pub, now_ms);
+            (out, out != Accept::Declined)
+        })?;
+        if out == Accept::Replaced {
+            elog!("{}", super::signed_peer::replaced_line(node, sign_pub));
+            #[cfg(any(target_os = "android", feature = "gui", test))]
+            crate::known_pick::drop_node(node);
+            #[cfg(any(target_os = "android", test))]
+            crate::consent::drop_node(node);
+        }
+        Ok(out)
+    }
+
     pub fn rename_peer(dir: &Path, node: &str, name: &str) -> Result<bool, String> {
         with_known_if(dir, |k| k.rename_peer(node, name))
     }
@@ -670,19 +686,26 @@ pub mod live {
         with_known_if(dir, |k| k.set_login_ok(node, on, shown_pub))
     }
 
-    /// 設定頁要的列表：名字、指紋、第一次記住的時間、允不允許替這台登入
     pub fn view(dir: &Path) -> Result<Value, String> {
         let k = known(dir)?;
-        Ok(json!({ "peers": k.peers.iter().map(|p| {
-            let mut v = json!({ "node": p.node, "name": p.name, "fingerprint": fingerprint(&p.sign_pub), "first_seen_ms": p.first_seen_ms, "login_ok": p.login_ok });
+        let mut view = json!({ "peers": k.peers.iter().map(|p| {
+            let mut v = json!({ "node": p.node, "name": p.name, "first_seen_ms": p.first_seen_ms, "login_ok": p.login_ok });
+            if p.signed {
+                v["signed"] = json!(true);
+            } else {
+                v["fingerprint"] = json!(fingerprint(&p.sign_pub));
+            }
             if p.blocked_fp.is_some() {
-                v["blocked"] = json!(true);   // 金鑰換了被拒絕：畫面標「已擋下」、出「重新認這台」；沒被擋的不帶這個鍵
+                v["blocked"] = json!(true);
             }
             v
-        }).collect::<Vec<_>>() }))
+        }).collect::<Vec<_>>() });
+        if !k.no_auto.is_empty() {
+            view["forgotten"] = json!(k.no_auto);
+        }
+        Ok(view)
     }
 
-    /// 這台用另一把公鑰來連、已被拒絕：記一筆讓畫面標「已擋下」（不放行、不改記住的公鑰）。**只有已經拒絕連線的三處能叫**（守門測試）。回有沒有改到
     pub fn mark_blocked(dir: &Path, node: &str, new_pub: &str) -> Result<bool, String> {
         if !valid_sign_pub(new_pub) {
             elog!("[ASN] 公鑰格式不對，沒有記下已擋下的標記");
@@ -703,12 +726,23 @@ pub mod live {
         relay.api("device_key_publish", Some(publish_body(&k.public_b64(), platform()))).await.map(|_| ())
     }
 
-    /// 上傳這台的公鑰，失敗隔 10 分鐘再試，成功就停（電腦版啟動時、無視窗版開始輪詢前用同一支）
     pub async fn publish_until_ok(relay: &Relay, dir: &Path) {
         while let Err(e) = publish(relay, dir).await {
             elog!("上傳設備公鑰失敗：{e}");
             tokio::time::sleep(std::time::Duration::from_secs(600)).await;
         }
+    }
+
+    pub const SIGNED_PUBLISH_CHECK: std::time::Duration = std::time::Duration::from_secs(60);
+    pub const SIGNED_PUBLISH_RETRY: std::time::Duration = std::time::Duration::from_secs(600);
+
+    pub fn needs_signed_publish(done: Option<&str>, account: Option<&str>) -> bool {
+        account.is_some() && done != account
+    }
+
+    pub async fn publish_signed(relay: &Relay, dir: &Path, token: &str) -> Result<(), String> {
+        let k = key_async(dir).await?;
+        relay.api_signed("device_key_publish", Some(publish_body(&k.public_b64(), platform())), Some(token)).await.map(|_| ())
     }
 
     pub fn pair_phone(dir: &Path, node: &str, label: &str, sign_pub: &str, now_ms: u64) -> Result<(), String> {
@@ -735,10 +769,22 @@ pub mod live {
     }
 }
 
+#[path = "device_id/signed_peer.rs"]
+mod signed_peer;
+pub use signed_peer::{trust_signed_request, Accept};
+
 #[path = "device_id/tests.rs"]
 #[cfg(test)]
 mod tests;
 
+#[path = "device_id/signed_peer_tests.rs"]
+#[cfg(test)]
+mod signed_peer_tests;
+
 #[path = "device_id/auth_pick_tests.rs"]
 #[cfg(test)]
 mod auth_pick_tests;
+
+#[path = "device_id/signed_publish_tests.rs"]
+#[cfg(test)]
+mod signed_publish_tests;

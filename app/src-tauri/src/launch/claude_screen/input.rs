@@ -99,7 +99,7 @@ fn is_running_row(line: &str) -> bool {
     is_spinner_row(line) || RUNNING_MARKS.iter().any(|m| line.contains(m))
 }
 
-fn input_frame(lines: &[String], need_status_mark: bool) -> Option<Frame> {
+fn input_frame(lines: &[String], need_status_mark: bool, under_login: bool) -> Option<Frame> {
     let mut end = lines.len();
     while end > 0 && (lines[end - 1].is_empty() || is_agent_row(&lines[end - 1])) {
         end -= 1;
@@ -116,7 +116,7 @@ fn input_frame(lines: &[String], need_status_mark: bool) -> Option<Frame> {
     if blocked || (need_status_mark && !marked) {
         return None;
     }
-    if classify(&lines.join("\n")).is_some() {
+    if classify(&lines.join("\n")).is_some_and(|s| !(under_login && super::login_needs_command(&s))) {
         return None;
     }
     let running = footer.iter().any(|l| is_running_row(l)) || lines[top.saturating_sub(RUNNING_LOOKBACK)..top].iter().any(|l| is_running_row(l));
@@ -125,9 +125,17 @@ fn input_frame(lines: &[String], need_status_mark: bool) -> Option<Frame> {
 }
 
 pub fn empty_prompt(escaped: &str, cursor_x: i64, cursor_y: i64) -> bool {
+    empty_prompt_in(escaped, cursor_x, cursor_y, false)
+}
+
+pub fn empty_prompt_under_login(escaped: &str, cursor_x: i64, cursor_y: i64) -> bool {
+    empty_prompt_in(escaped, cursor_x, cursor_y, true)
+}
+
+fn empty_prompt_in(escaped: &str, cursor_x: i64, cursor_y: i64, under_login: bool) -> bool {
     let rows = parse(escaped);
     let lines = plain(&rows);
-    let Some(frame) = input_frame(&lines, true) else { return false };
+    let Some(frame) = input_frame(&lines, true, under_login) else { return false };
     let row = frame.top + 1;
     if (frame.running && frame.bypass != Some(true)) || frame.bottom != row + 1 || cursor_x != 2 || usize::try_from(cursor_y) != Ok(row) {
         return false;
@@ -154,10 +162,10 @@ fn is_paste_placeholder(boxed: &str, newlines: usize) -> bool {
     after_number == format!("+{newlines}lines]") || (newlines == 1 && after_number == "+1line]")
 }
 
-fn boxed_frame(escaped: &str) -> Option<(Frame, String)> {
+fn boxed_frame(escaped: &str, under_login: bool) -> Option<(Frame, String)> {
     let rows = parse(escaped);
     let lines = plain(&rows);
-    let frame = input_frame(&lines, false)?;
+    let frame = input_frame(&lines, false, under_login)?;
     let mut boxed = String::new();
     for (i, line) in lines[frame.top + 1..frame.bottom].iter().enumerate() {
         let body = if i == 0 { line.strip_prefix(CURSOR).unwrap_or(line) } else { line };
@@ -171,17 +179,25 @@ fn is_own(boxed: &str, text: &str) -> bool {
 }
 
 pub fn holds_only(escaped: &str, text: &str) -> bool {
-    boxed_frame(escaped).is_some_and(|(_, b)| is_own(&b, text))
+    boxed_frame(escaped, false).is_some_and(|(_, b)| is_own(&b, text))
 }
 
 pub fn released(escaped: &str, text: &str) -> bool {
-    boxed_frame(escaped).is_some_and(|(_, b)| !is_own(&b, text))
+    boxed_frame(escaped, false).is_some_and(|(_, b)| !is_own(&b, text))
 }
 
 pub fn shows_bypass(escaped: &str) -> bool {
-    boxed_frame(escaped).is_some_and(|(f, _)| f.bypass == Some(true))
+    boxed_frame(escaped, false).is_some_and(|(f, _)| f.bypass == Some(true))
 }
 
 pub fn ready_to_enter(escaped: &str, text: &str, bypass_before: bool) -> bool {
-    holds_only(escaped, text) && boxed_frame(escaped).is_some_and(|(f, _)| !f.running || f.bypass.unwrap_or(bypass_before))
+    holds_only(escaped, text) && boxed_frame(escaped, false).is_some_and(|(f, _)| !f.running || f.bypass.unwrap_or(bypass_before))
+}
+
+pub fn login_typed(escaped: &str) -> bool {
+    boxed_frame(escaped, true).is_some_and(|(f, b)| !f.running && is_own(&b, super::LOGIN_COMMAND))
+}
+
+pub fn login_released(escaped: &str) -> bool {
+    boxed_frame(escaped, true).is_some_and(|(_, b)| !is_own(&b, super::LOGIN_COMMAND))
 }

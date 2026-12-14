@@ -1,0 +1,218 @@
+import ast
+import hashlib
+import json
+import os
+import re
+import sys
+import tempfile
+import tokenize
+import unittest
+from datetime import datetime, timezone
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+import asn
+import bell_poll
+import poll
+
+
+def plugin_files():
+    found = []
+    for base, dirs, names in os.walk(ROOT):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
+        for name in names:
+            found.append(os.path.join(base, name))
+    return sorted(found)
+
+
+class SecretScanTest(unittest.TestCase):
+    def test_no_secret_shapes_in_plugin_files(self):
+        forbidden = [
+            "custom" + ".asn",
+            "asn" + "-relay",
+            "/home" + "/hatch",
+            "hsurr" + ":",
+            "芋" + "圓",
+        ]
+        patterns = [
+            re.compile(r"\bp_[0-9a-f]{16,}\b"),
+            re.compile(r"\bn[a-z0-9]{7,}\b(?=.*bell)", re.IGNORECASE),
+            re.compile(r"bell_topic\s*[:=]\s*[\"'][^\"']+[\"']"),
+            re.compile(r"(?i)(relay_key|api_key|password)\s*[:=]\s*[\"'][^\"']{8,}[\"']"),
+        ]
+        email_pattern = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+        allowed_email_suffixes = ("@example.com", ".asn.local")
+        for path in plugin_files():
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+            for needle in forbidden:
+                self.assertNotIn(needle, text, f"{path} contains {needle}")
+            for pattern in patterns:
+                self.assertIsNone(pattern.search(text), f"{path} matches {pattern.pattern}")
+            for email in email_pattern.findall(text):
+                self.assertTrue(email.endswith(allowed_email_suffixes),
+                                f"{path} contains email {email}")
+
+    def test_no_comments_in_python_files(self):
+        for path in plugin_files():
+            if not path.endswith(".py"):
+                continue
+            with open(path, "rb") as f:
+                tokens = list(tokenize.tokenize(f.readline))
+            comments = [t for t in tokens if t.type == tokenize.COMMENT
+                        and not (t.start[0] == 1 and t.string.startswith("#!"))]
+            self.assertEqual([], comments, f"{path} has comments")
+            with open(path, encoding="utf-8") as f:
+                tree = ast.parse(f.read())
+            docstrings = [node for node in ast.walk(tree)
+                          if isinstance(node, (ast.Module, ast.ClassDef,
+                                               ast.FunctionDef, ast.AsyncFunctionDef))
+                          and ast.get_docstring(node)]
+            self.assertEqual([], docstrings, f"{path} has a docstring")
+
+
+class ConfigTest(unittest.TestCase):
+    def test_env_overrides_file_and_defaults(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "config.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"agent_name": "檔案名", "state_dir": "~/state-x"}, f)
+            config = asn.load_config(env={"ASN_AGENT_NAME": "環境名"}, config_path=path)
+            self.assertEqual("環境名", config.agent_name)
+            self.assertTrue(config.resolved_state_dir().endswith("state-x"))
+            self.assertEqual("muse", config.engine)
+            self.assertEqual(300, config.acct_interval_secs)
+
+    def test_config_file_with_key_field_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "config.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"relay" + "_key": "should-not-be-here"}, f)
+            with self.assertRaises(ValueError):
+                asn.load_config(env={}, config_path=path)
+
+    def test_unknown_config_field_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "config.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"surprise": True}, f)
+            with self.assertRaises(ValueError):
+                asn.load_config(env={}, config_path=path)
+
+    def test_relay_url_must_be_https(self):
+        with self.assertRaises(ValueError):
+            asn.load_config(env={"ASN_RELAY_URL": "http://example.com/relay"})
+        config = asn.load_config(env={"ASN_RELAY_URL": "http://127.0.0.1:9/relay"})
+        self.assertEqual("127.0.0.1", config.relay_host())
+
+
+class CredentialTest(unittest.TestCase):
+    def test_env_key_is_attached_as_header_only(self):
+        config = asn.load_config(env={})
+        request = asn.build_request("whoami", config, env={"ASN_RELAY_KEY": "test-key-value"})
+        self.assertEqual("test-key-value", request.get_header("X-relay-key"))
+        self.assertNotIn("test-key-value", request.full_url)
+
+    def test_missing_credential_is_a_clear_error(self):
+        config = asn.load_config(env={})
+        with self.assertRaises(RuntimeError):
+            asn.build_request("whoami", config, env={})
+
+    def test_sanitize_drops_bell_topic_value(self):
+        cleaned = asn.sanitize({"node": "n1", "bell_topic": "secret-topic",
+                                "nested": [{"bell_topic": "secret-topic"}]})
+        self.assertNotIn("secret-topic", json.dumps(cleaned))
+        self.assertTrue(cleaned["bell_topic_present"])
+        self.assertNotIn("bell_topic", cleaned["nested"][0])
+
+
+class AcctReportTest(unittest.TestCase):
+    TEXT = "Usage: 25% of free weekly limit\nresets Jan 5 at 9:00 AM CST\n"
+
+    def test_builds_weekly_window_with_synthetic_email(self):
+        config = asn.load_config(env={"ASN_NODE_ID": "node123", "ASN_TIMEZONE": "Asia/Taipei"})
+        now = datetime(2026, 12, 13, tzinfo=timezone.utc)
+        body = asn.build_acct_body(self.TEXT, config, now=now)
+        account = body["accounts"][0]
+        self.assertEqual("muse", account["vendor"])
+        self.assertEqual("muse@node123.asn.local", account["email"])
+        self.assertEqual(75, account["windows"][0]["left_pct"])
+        self.assertTrue(account["windows"][0]["resets_at"].startswith("2027-01-05T09:00"))
+
+    def test_configured_email_wins(self):
+        config = asn.load_config(env={"ASN_ACCOUNT_EMAIL": "me@example.com"})
+        body = asn.build_acct_body(self.TEXT, config,
+                                   now=datetime(2026, 12, 13, tzinfo=timezone.utc))
+        self.assertEqual("me@example.com", body["accounts"][0]["email"])
+
+    def test_missing_email_and_node_is_an_error(self):
+        config = asn.load_config(env={})
+        with self.assertRaises(ValueError):
+            asn.build_acct_body(self.TEXT, config)
+
+    def test_unparsable_status_returns_none(self):
+        config = asn.load_config(env={"ASN_NODE_ID": "node123"})
+        self.assertIsNone(asn.build_acct_body("nothing here", config))
+
+    def test_subscription_detail(self):
+        self.assertEqual("免費週額度已用 25%，1/5重置",
+                         poll.subscription_detail_from_text(self.TEXT))
+
+
+class ParserTest(unittest.TestCase):
+    def test_send_requires_expects_reply(self):
+        config = asn.load_config(env={"ASN_AGENT_NAME": "夥伴甲"})
+        parser = asn.build_parser(config)
+        with self.assertRaises(SystemExit):
+            parser.parse_args(["send", "--to-node", "n2", "--body", "hi"])
+        args = parser.parse_args(["send", "--to-node", "n2", "--body", "hi",
+                                  "--expects-reply", "false"])
+        self.assertEqual("夥伴甲", args.from_agent)
+
+    def test_roster_defaults_come_from_config(self):
+        config = asn.load_config(env={"ASN_AGENT_NAME": "夥伴甲", "ASN_MODEL": "m1"})
+        args = asn.build_parser(config).parse_args(["roster"])
+        self.assertEqual("夥伴甲", args.name)
+        self.assertEqual("m1", args.model)
+
+    def test_claim_key_and_self_send(self):
+        expected = hashlib.sha256("node123/夥伴甲".encode("utf-8")).hexdigest()[:32]
+        self.assertEqual(expected, asn.claim_key("node123", "夥伴甲"))
+        self.assertTrue(asn.is_self_send("node123", "node123"))
+        self.assertFalse(asn.is_self_send("node999", "node123"))
+        self.assertFalse(asn.is_self_send("node123", ""))
+
+
+class BellTest(unittest.TestCase):
+    def bell(self, kind):
+        return {"event": "broadcast",
+                "payload": {"event": "bell", "payload": {"kind": kind}}}
+
+    def test_wakes_mail_kinds(self):
+        self.assertTrue(bell_poll.wakes_mail(self.bell("mail")))
+        self.assertFalse(bell_poll.wakes_mail(self.bell("roster")))
+        self.assertFalse(bell_poll.wakes_mail(self.bell("perm_req")))
+        self.assertFalse(bell_poll.wakes_mail({"event": "phx_reply"}))
+
+    def test_parse_public_config(self):
+        text = ('export const RELAY_URL = "https://abc.supabase.co/functions/v1/relay"\n'
+                'export const ANON_KEY = "public-anon"\n')
+        host, anon = bell_poll.parse_public_config(text)
+        self.assertEqual("abc.supabase.co", host)
+        self.assertEqual("public-anon", anon)
+        with self.assertRaises(RuntimeError):
+            bell_poll.parse_public_config('export const RELAY_URL = "https://x.example.com/r"')
+
+
+class PollStoreTest(unittest.TestCase):
+    def test_append_and_read_jsonl(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "inbox.jsonl")
+            poll.append_durable(path, {"id": "a", "body": "一"})
+            poll.append_durable(path, {"id": "b", "body": "二"})
+            self.assertEqual(["a", "b"], [m["id"] for m in poll.read_jsonl(path)])
+            self.assertEqual(0o600, os.stat(path).st_mode & 0o777)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -78,13 +78,20 @@ export async function copyManualCommand(dlg) {
 }
 
 /** 確認框的「關掉並切換」（名單右鍵與功能列共用）：dlg 要有 busy、done、error、manual；run() 是呼叫端接好名字、查詢結果與目標型號的那一步（→ resultView），同步呼叫、不另外等一輪。 */
-export async function submitSwitch(dlg, run) {
+export async function submitSwitch(dlg, run, onRecord = null) {
   if (dlg.busy || dlg.done) return
   dlg.busy = true; dlg.error = ''; dlg.manual = ''
   const r = await run()
   dlg.busy = false
   if (r.ok) dlg.done = r.message
   else { dlg.error = r.message; dlg.manual = r.manual }
+  if (onRecord) onRecord(r)
+}
+
+export function modelRecord(name, r) {
+  const n = String(name ?? '').trim()
+  const text = r?.ok ? r.message : `沒有成功：${r?.message || '切換失敗'}`
+  return { op: 'model', text: n ? `${n}：${text}` : text, tone: r?.ok ? 'ok' : 'fail', key: 'op', look: 'event' }
 }
 
 /** 後端回報整理成一句話與（失敗時）可複製的手動指令。 */
