@@ -2134,7 +2134,7 @@
     "release/github_release.mjs": 33,
     "release/linux_latest_lib.mjs": 7,
     "release/linux_publish.mjs": 19,
-    "release/local_sign_publish.mjs": 45,
+    "release/local_sign_publish.mjs": 43,
     "release/notify_run.mjs": 6,
     "release/notify_status.mjs": 18,
     "release/online_checks.mjs": 20,

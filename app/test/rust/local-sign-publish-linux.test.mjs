@@ -75,6 +75,7 @@ function world(mod = () => {}) {
       if (args[0] === 'add') { ev('git add', args); w.committed = Object.fromEntries(args.slice(2).map(f => [f, fs.readFileSync(path.join(inDir, ...f.split('/')), 'utf8')])); return '' }
       if (j === 'diff --cached --name-only') return w.siteChanged === '' ? '' : 'site/public/update/latest.json\nsite/public/index.html\n'
       if (args[0] === 'commit') { ev('git commit', args); return '' }
+      if (args[0] === 'restore') { ev('git restore', args); for (const [f, t] of Object.entries(w.committed)) { const p = path.join(inDir, ...f.split('/')); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, t) } return '' }
       if (j === 'rev-parse HEAD') return `${'f'.repeat(40)}\n`
       throw new Error(`假 git 不認得（-C）：${j}`)
     }
@@ -118,10 +119,11 @@ function world(mod = () => {}) {
     throw new Error(`假 gh 不認得：${j}`)
   }
   const siteUrl = n => `/update/${encodeURIComponent(n)}`
+  const served = rel => fs.readFileSync(path.join(w.deployCwd ? path.dirname(w.deployCwd) : repo, rel), 'utf8')
   const onlineFiles = () => ({
-    '/update/latest.json': fs.readFileSync(path.join(repo, 'site/public/update/latest.json'), 'utf8'),
+    '/update/latest.json': served('site/public/update/latest.json'),
     [siteUrl(APP)]: app, [siteUrl(DEB)]: deb, [`${siteUrl(APP)}.sig`]: w.sigText,
-    '/': fs.readFileSync(path.join(repo, 'site/public/index.html'), 'utf8'),
+    '/': served('site/public/index.html'),
   })
   const deps = {
     repoRoot: repo, git, gh, log: m => w.logs.push(m), now: () => Date.parse('2026-11-21T00:00:00Z'), sleep: async () => {}, onlineAttempts: 2, onlineIntervalMs: 1,
@@ -129,8 +131,9 @@ function world(mod = () => {}) {
     ghDownloadArtifact: (id, dest) => { ev('gh artifact', [id]); fs.writeFileSync(dest, w.zip) },
     ghDownload: () => {},
     asnCli: async args => { ev(`asn-cli ${args[0]}`, args); return { status: w.asnStatus[args[0]] ?? 0 } },
-    firebase: async ({ args }) => {
+    firebase: async ({ args, cwd }) => {
       ev(`firebase ${args[0]}`, args)
+      w.deployCwd = cwd
       if (args[0] === 'login:list') return w.fbWho
       if (w.firebaseDeployFails) throw new Error('deploy failed')
       w.deployed = true
@@ -492,4 +495,5 @@ test('#3564 發布線開著：抓發布線，官網兩個檔讀主線的、不�
   const r = await localSignPublish(y.opts, y.deps)
   assert.equal(r.ok, true, r.error)
   assert.ok(y.w.events.some(e => e.k === 'git fetch' && e.a.join(' ').includes('refs/heads/ship/')))
+  assert.ok(y.w.events.some(e => e.k === 'git restore') && y.w.deployCwd !== path.join(y.w.repo, 'site'), y.w.deployCwd)
 })
