@@ -28,12 +28,12 @@ test('modern.css：膠囊（單列 52／手機 50、26／25px 圓角、#e6e4df �
   assert.match(blk, /\.compose-main \.composer\{display:contents\}/)
   assert.match(blk, /\.compose-main > \.toolbar\{display:none\}/)
   assert.match(blk, /\.compose-main > \.toolbar\.mc-open\{display:flex;/)
-  assert.match(blk, /\.composer \.aero-btn\{[^}]*width:40px;height:40px[^}]*border-radius:50%[^}]*var\(--accent\)/)
+  assert.match(blk, /\.composer \.composer-send\{[^}]*width:40px;height:40px[^}]*border-radius:50%[^}]*var\(--accent\)/)
   assert.ok(blk.includes('%23fff') && blk.includes('M12 19V5M6 11l6-6 6 6'), '白色向上箭頭')
 })
 
 test('樣板：送出鈕的 aria-label 綁 sendLabel、字照舊；Enter／Shift+Enter／@ 選單的 handler 原樣；舊工具鈕與 handler 都還在', () => {
-  assert.match(form, /<button class="aero-btn" type="submit" :aria-label="sendLabel" :disabled="composeLocked \|\| !draft\.trim\(\)">\{\{ sendLabel \}\}<\/button>/)
+  assert.match(form, /<asn-button level="primary" class="composer-send" type="submit" :aria-label="sendLabel" :disabled="composeLocked \|\| !draft\.trim\(\)">\{\{ sendLabel \}\}<\/asn-button>/)
   assert.match(form, /<form class="composer" @submit\.prevent="send">/)
   assert.match(form, /@keydown="onComposeKey" @keydown\.enter\.exact="onEnter"/, 'Enter 送出、Shift+Enter 沒綁（照預設換行）')
   assert.match(pane, /function onEnter\(ev\) \{\n\s+if \(mention\.value\) \{ ev\.preventDefault\(\); pickMention\(\); return \}\n\s+if \(!props\.enterSends\) return\n\s+ev\.preventDefault\(\)\n\s+send\(\)/)

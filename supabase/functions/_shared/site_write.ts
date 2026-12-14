@@ -173,7 +173,7 @@ export async function handleSiteAction(deps: Pick<LaunchDeps, "rpc">, me: { id: 
 export async function handleSiteRecordWrite(
   deps: Pick<LaunchDeps, "rpc"> & { sha256Hex: (s: string) => Promise<string> }, key: string | null, body: Json,
 ): Promise<Reply> {
-  if (!key) return fail({ error: "unauthorized" });
+  if (!key || key.length < 32 || key.length > 200) return fail({ error: "unauthorized" });
   const p = parseRelease(body);
   if ("error" in p) return fail(p);
   const fn = "asn_relay_site_record_write";

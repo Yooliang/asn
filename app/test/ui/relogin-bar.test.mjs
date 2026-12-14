@@ -111,9 +111,9 @@ test('守門：電腦與手機都引用同一份元件，沒有各寫一份', ()
   assert.match(mj, /tellFg = fg => \{[^\n]*reloginWatch\.onForeground\(\)/, '手機回到前景要查')
 })
 
-test('電腦版紅條的外觀 class 維持原樣（元件樣板）', () => {
+test('電腦版紅條的外觀 class 維持原樣、鈕改共用按鈕（元件樣板）', () => {
   assert.match(ReloginBar.template, /:class="variant === 'phone' \? 'm-upd' : 'upd-bar'"/)
-  assert.match(ReloginBar.template, /'aero-btn upd-btn'/)
+  assert.match(ReloginBar.template, /<asn-button level="primary" :class="variant === 'phone' \? 'm-upd-btn' : 'upd-btn'"/)
   assert.match(ReloginBar.template, /'upd-text'/)
   assert.match(ReloginBar.template, /class="relogin-bar"/)
 })

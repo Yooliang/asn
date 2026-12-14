@@ -1,0 +1,12 @@
+{
+  "reason": "#2718 逐處替換：設定「提醒與聲音」頁電腦四項、手機震動兩項與推播勾選框換成 AsnToggle 開關元件。預期差異只有該頁各列由勾選框變開關（軌道＋旋鈕＋文字），其餘版面不變。",
+  "scenarios": [
+    "list-set-notify-aero",
+    "list-set-notify-modern",
+    "list-set-notify-line",
+    "m-set-notify-360",
+    "m-set-notify-aero",
+    "m-set-notify-modern",
+    "m-set-notify-line"
+  ]
+}

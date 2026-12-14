@@ -36,7 +36,7 @@
 
 ### 喚醒流程（電腦端，`resume`）
 
-後台（`partner_op`）：op＝`resume` 時目標**不能**在名單上（3 分鐘內在線回 `already_online` 409）；用「節點＋名字」從 `relay.partners` 找夥伴（現用名優先，其次 7 天內的舊名），取它的 `current_session` 寫進待辦的 `session_id`（沒有夥伴 `not_found` 404、不是 Claude `not_claude` 409、沒有 session `no_session` 409）；目標節點要開放遠端管理（`no_launcher`）且在線（節點心跳或名單 3 分鐘內有回報，否則 `device_offline` 409）。session 只由後台查，呼叫端傳的一律不收。`partner_op_pending` 多帶 `session_id`。
+後台（`partner_op`）：op＝`resume` 時目標**不能**在名單上（5 分鐘內在線回 `already_online` 409）；用「節點＋名字」從 `relay.partners` 找夥伴（現用名優先，其次 7 天內的舊名），取它的 `current_session` 寫進待辦的 `session_id`（沒有夥伴 `not_found` 404、不是 Claude `not_claude` 409、沒有 session `no_session` 409）；目標節點要開放遠端管理（`no_launcher`）且在線（節點心跳或名單 5 分鐘內有回報，否則 `device_offline` 409）。session 只由後台查，呼叫端傳的一律不收。`partner_op_pending` 多帶 `session_id`。
 
 電腦端執行（任何一關不過就什麼都不開）。要接回哪一位照指令帶的夥伴代號問夥伴目錄（沒帶或認不到就失敗），名字與 sessionId 用目錄記的，不用指令帶的（#2479）：
 1. 本機開關「允許我的其他設備替這台開新視窗」要開著（動手前再驗一次）；sessionId 先過 `roster::valid_sid`，不合格（含目錄沒記到）連資料夾都不碰；
@@ -61,7 +61,7 @@
 
 | 動作 | 誰呼叫 | 說明 |
 |---|---|---|
-| `partner_op` | 手機（帶 `x-asn-user` 本人簽章） | 資料庫函式核對：簽章的人擁有呼叫節點與目標節點（`asn_user_owns_node`）；目標節點有 `launcher`（＝打開了「允許我的其他設備替這台開新視窗」，同一個開關）；目標名字 3 分鐘內在名單上；改名的新名字過 `irori_relay_launch_name_ok`、不撞名；同一個視窗同時只能有一筆未完成（進行中的期限：換班接手 20 分鐘，其他 10 分鐘）；每小時上限與開視窗共用。成功敲門鈴、回 `{id}` |
+| `partner_op` | 手機（帶 `x-asn-user` 本人簽章） | 資料庫函式核對：簽章的人擁有呼叫節點與目標節點（`asn_user_owns_node`）；目標節點有 `launcher`（＝打開了「允許我的其他設備替這台開新視窗」，同一個開關）；目標名字 5 分鐘內在名單上；改名的新名字過 `irori_relay_launch_name_ok`、不撞名；同一個視窗同時只能有一筆未完成（進行中的期限：換班接手 20 分鐘，其他 10 分鐘）；每小時上限與開視窗共用。成功敲門鈴、回 `{id}` |
 | `partner_ops` | 手機 | 查進度（ids，最多 20） |
 | `partner_op_pending`／`partner_op_result` | 內建收發室 | 取走自己節點的待辦、回報結果（只動得到自己節點的） |
 
