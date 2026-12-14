@@ -65,3 +65,54 @@ test('#3785 在很長的叫醒順序列上真的左滑一段：不接手、不�
 test('#3785 叫醒順序列在可橫捲元件的清單裡', () => {
   assert.match(SCROLLX_SELECTOR, /\.wake-tags/)
 })
+
+const outside = at => ({ closest: () => null, at })
+const pagerAt = at => {
+  const state = {}, commits = []
+  const p = createSwipePager({ state, index: () => 1, count: () => 4, commit: t => commits.push(t), env: { width: () => 360, selection: () => '', ...(at ? { at } : {}) } })
+  return { state, commits, p }
+}
+const swipeLeft = (c, target) => { c.p.start(touch(target, 300, 400), 'touch'); c.p.move(touch(target, 120, 402)); c.p.end() }
+const body = { closest: () => null }
+
+test('#3785 起點回報成列外的鄰近元素、座標卻落在叫醒列內：列溢出時不接手也不換頁', () => {
+  const long = wakeRow({ scrollWidth: 1242, clientWidth: 156 })
+  const calls = []
+  const a = pagerAt((x, y) => { calls.push([x, y]); return long.tag })
+  swipeLeft(a, body)
+  assert.equal(a.state.mode, '')
+  assert.deepEqual(a.commits, [])
+  assert.deepEqual(calls, [[300, 400]])
+})
+
+test('#3785 座標落在叫醒列內但列沒溢出：照常換頁', () => {
+  const short = wakeRow({ scrollWidth: 156, clientWidth: 156 })
+  const b = pagerAt(() => short.tag)
+  swipeLeft(b, body)
+  assert.deepEqual(b.commits, [2])
+})
+
+test('#3785 查座標回 null、丟例外、env 沒有這個函式：退回只看起點，手勢照常', () => {
+  for (const at of [() => null, () => undefined, () => { throw new Error('x') }, undefined]) {
+    const c = pagerAt(at)
+    swipeLeft(c, body)
+    assert.deepEqual(c.commits, [2])
+  }
+})
+
+test('#3785 預設的查座標：用起點元素所屬的文件查；座標不是有限數就不查、退回只看起點', () => {
+  globalThis.window = { innerWidth: 360 }
+  try {
+    const long = wakeRow({ scrollWidth: 1242, clientWidth: 156 })
+    const calls = []
+    const target = { closest: () => null, ownerDocument: { elementFromPoint: (x, y) => { calls.push([x, y]); return long.tag } } }
+    const state = {}
+    const p = createSwipePager({ state, index: () => 1, count: () => 4, commit() {} })
+    p.start(touch(target, 300, 400), 'touch')
+    assert.deepEqual(calls, [[300, 400]])
+    assert.equal(state.mode, '')
+    p.start(touch(target, 300, NaN), 'touch')
+    assert.deepEqual(calls, [[300, 400]])
+    assert.equal(state.mode, 'touch')
+  } finally { delete globalThis.window }
+})

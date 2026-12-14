@@ -39,13 +39,21 @@ export const longWordProbeSource = () => `(async () => { try {
   if (wake && getComputedStyle(wake).overflowX !== 'auto') return { ok: false, why: '叫醒順序列不是自己左右捲：' + getComputedStyle(wake).overflowX };
   const row = wake && wake.closest('.m-act');
   if (row && typeof Touch === 'function') {
-    const sx = Math.round(innerWidth * 0.8), sy = Math.round(innerHeight / 2);
-    const mk = (type, x) => { const t = new Touch({ identifier: 9, target: row, clientX: x, clientY: sy }); const end = type === 'touchend'; return new TouchEvent(type, { bubbles: true, cancelable: true, touches: end ? [] : [t], targetTouches: end ? [] : [t], changedTouches: [t] }) };
-    row.dispatchEvent(mk('touchstart', sx));
-    let grabbed = false;
-    for (const dx of [20, 40, 80, 120]) { const ev = mk('touchmove', sx - dx); row.dispatchEvent(ev); grabbed = grabbed || ev.defaultPrevented; await sleep(20) }
-    row.dispatchEvent(mk('touchend', sx - 120));
-    if (grabbed) return { ok: false, why: '在叫醒順序列上橫滑被滑頁手勢接手了（應該只捲列本身）' };
+    const rr = row.getBoundingClientRect();
+    const sx = Math.round(innerWidth * 0.8);
+    const swipe = async (x0, y) => {
+      const hit = row.parentElement.querySelector('.m-body') || msgs;
+      const mk = (type, x) => { const t = new Touch({ identifier: 9, target: hit, clientX: x, clientY: y }); const end = type === 'touchend'; return new TouchEvent(type, { bubbles: true, cancelable: true, touches: end ? [] : [t], targetTouches: end ? [] : [t], changedTouches: [t] }) };
+      hit.dispatchEvent(mk('touchstart', x0));
+      let grabbed = false;
+      for (const dx of [20, 40, 80, 120]) { const ev = mk('touchmove', x0 - dx); hit.dispatchEvent(ev); grabbed = grabbed || ev.defaultPrevented; await sleep(20) }
+      hit.dispatchEvent(mk('touchend', x0 - 120));
+      return grabbed;
+    };
+    for (const off of [2, 3, 8, Math.round(rr.height / 2), Math.round(rr.height) - 2]) {
+      if (off < 0 || off >= rr.height) continue;
+      if (await swipe(sx, Math.round(rr.top + off))) return { ok: false, why: '在叫醒順序列上橫滑被滑頁手勢接手了（列上緣往下 ' + off + 'px；應該只捲列本身）' };
+    }
   }
   const pre = msgs.querySelector('pre.md-code');
   if (!pre) return { ok: false, why: '程式碼區塊沒有出現' };

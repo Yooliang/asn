@@ -44,21 +44,16 @@ export const SWIPE_BLOCK_BASE = 'input, textarea, select, [contenteditable="true
 const browserEnv = {
   width: () => window.innerWidth,
   selection: () => String(window.getSelection?.() ?? ''),
+  at: (x, y, target) => (Number.isFinite(x) && Number.isFinite(y) ? target?.ownerDocument?.elementFromPoint?.(x, y) : null),
 }
 
-/**
- * 建一組手勢處理：start／move／end 分別接觸控的 touchstart、touchmove、touchend（touchcancel 也接 end）。
- * @param {object} o
- * @param {object} o.state 手勢狀態（reactive 物件），控制器直接改它
- * @param {() => number} o.index 目前在第幾頁
- * @param {() => number} o.count 一共幾頁
- * @param {(target: number) => void} o.commit 放開時決定換頁，傳目標頁的序號（沒換頁就不叫）
- * @param {() => boolean} [o.blocked] 現在不接手（例如浮層開著）
- * @param {string} [o.blockSelector] 按下的地方在這些元素裡就不接手
- * @param {() => void} [o.onLock] 剛判定是左右滑動的那一下（例如叫掉下拉重整）
- * @param {() => number} [o.now] 時鐘（毫秒），測試用
- * @param {{ width: () => number, selection: () => string }} [o.env] 螢幕寬度與目前選取的文字，測試用
- */
+function elementAt(env, e, t) {
+  try { return env.at?.(t.clientX, t.clientY, e.target) ?? null } catch (err) {
+    console.warn('[ASN]', `滑頁起手查觸控落點失敗：${err?.message ?? err}`)
+    return null
+  }
+}
+
 export function createSwipePager({ state, index, count, commit, blocked = () => false, blockSelector = SWIPE_BLOCK_BASE, onLock = () => {}, now = () => Date.now(), env = browserEnv }) {
   function start(e, mode) {
     state.mode = ''; state.locked = ''
@@ -67,9 +62,9 @@ export function createSwipePager({ state, index, count, commit, blocked = () => 
     const width = env.width()
     if (!swipeStartOk(t.clientX, width)) return
     if (e.target?.closest?.(blockSelector)) return
-    if (e.target?.closest?.(SCROLL_TERM_SELECTOR)) return   // 在終端畫面上滑：交給終端自己捲，不換頁
-    if (inScrollableX(e.target)) return   // 在橫向可捲的表格／程式碼上滑：只捲它，不換頁
-    if (env.selection().length > 0) return   // 正在選文字
+    if (e.target?.closest?.(SCROLL_TERM_SELECTOR)) return
+    if (inScrollableX(e.target) || inScrollableX(elementAt(env, e, t))) return
+    if (env.selection().length > 0) return
     Object.assign(state, { mode, x0: t.clientX, y0: t.clientY, t0: now(), dx: 0, shift: 0, width })
   }
   function move(e) {
