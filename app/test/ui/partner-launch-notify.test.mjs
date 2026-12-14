@@ -174,3 +174,24 @@ test('#3945 守門：本機第一句話送不出時跳提示，送出失敗也�
   await sendFirstMessageOrNotice({ target: { id }, name: '墊底夥伴', text: '你好', send: async () => ({ ok: true }), show: n => okShown.push(n) })
   assert.deepEqual(okShown, [])
 })
+
+test('#4084 沒能改成前台顯示時不宣稱已改，改講卡住了請自己打開終端選', () => {
+  const n = backgroundRestoreNoticeText('小乙', false)
+  assert.equal(n.title, '背景啟動卡住了')
+  assert.doesNotMatch(n.body, /已改為前台顯示/)
+  assert.match(n.body, /請到 ASN 打開這個夥伴的終端/)
+  assert.match(backgroundRestoreNoticeText('小乙', true).body, /已改為前台顯示/)
+})
+
+test('#4084 守門：逾時處理照切換結果挑通知', () => {
+  const src = jsSource('ui/pages/list/list.js')
+  const at = src.indexOf('findBackgroundTimeouts(launchPending.value')
+  assert.ok(at > 0, '找不到逾時處理')
+  assert.match(src.slice(at, at + 1800), /showLaunchNotice\(backgroundRestoreNoticeText\(p\.agent, r\?\.ok === true\)\)/)
+})
+
+test('#4084 同名服務夥伴已在跑：照後端的提示講去哪裡看，不說已切到前景', () => {
+  const n = existingPartnerNoticeText('小乙', undefined, false, undefined, '在對話裡按「終端」看這位夥伴')
+  assert.equal(n.body, '「小乙」已經在跑，沒有另外開新的。在對話裡按「終端」看這位夥伴。')
+  assert.match(jsSource('ui/pages/list/ads-terms.mjs'), /existingPartnerNoticeText\(partnerDlg\.name, opened\.reason, opened\.initial_dropped, opened\.model_note, opened\.hint\)/)
+})
