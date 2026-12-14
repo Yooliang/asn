@@ -799,7 +799,7 @@
     "app/src-tauri/src/vendors/claude/claude_quota/fail_tests.rs": 10,
     "app/src-tauri/src/vendors/claude/claude_quota/stall.rs": 25,
     "app/src-tauri/src/vendors/claude/claude_quota/stall_tests.rs": 11,
-    "app/src-tauri/src/vendors/claude/claude_quota/tests.rs": 47,
+    "app/src-tauri/src/vendors/claude/claude_quota/tests.rs": 46,
     "app/src-tauri/src/vendors/claude/compact_window.rs": 42,
     "app/src-tauri/src/vendors/claude/compact_window/observed.rs": 22,
     "app/src-tauri/src/vendors/claude/compact_window/tests.rs": 13,

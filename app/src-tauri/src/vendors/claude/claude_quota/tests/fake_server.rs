@@ -1,4 +1,3 @@
-//! claude_quota 測試用的本機假伺服器（自 tests.rs 搬出，#3543）：依路徑回 profile／usage 的假回應。
 use super::super::*;
 use std::sync::{Arc, Mutex as StdMutex};
 
@@ -20,7 +19,6 @@ impl Fake {
     }
 }
 
-/// 本機假伺服器：依路徑回 profile／usage 的假回應，記下收到的請求
 pub(super) fn serve(profile: String, usage: String) -> Fake {
     use std::io::{Read, Write};
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
