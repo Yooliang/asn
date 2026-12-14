@@ -468,8 +468,8 @@ fn 統計_不改行為_有標來源與沒標來源的限流略過結果相同() 
 fn 統計守門_每個呼叫來源都有標記() {
     let term = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
     for need in [
-        "Source::ScreenWatch, || super::cli_gate::routine(|| terms.partner_screen_view(&id))",
-        "Source::ScreenWatch, || terms.other_account_continue(&id))", // 換帳號畫面代按（#2725）：本人要的動作，不算例行、不略過
+        "Source::ScreenWatch, || cli_gate::routine(|| terms.partner_screen_view(id))",
+        "Source::ScreenWatch, || terms.other_account_continue(id))",
         "Source::MuxWatch, || super::cli_gate::routine(|| w.pane_exit(sock, *pane, Some(nonce)))",
         "Source::View, || self.wez(&dir).get_text_escapes(",
         "Source::View, || w.get_text_escapes_history(",

@@ -1,0 +1,123 @@
+use super::*;
+use crate::launch::auto_continue as auto;
+
+pub(super) fn read_view<R: Runner, F: Fs>(terms: &TermService<R, F>, id: &str) -> Result<Option<(Option<&'static str>, String)>, String> {
+    use crate::launch::cli_gate;
+    cli_gate::source(cli_gate::Source::ScreenWatch, || cli_gate::routine(|| terms.partner_screen_view(id)))
+}
+
+#[derive(Default)]
+pub(super) struct AccountWatch {
+    menu: auto::AutoContinue,
+    unseen: crate::key_tables::TermIdKeys,
+}
+
+impl AccountWatch {
+    pub(super) fn take_answers(&mut self, now: u64) {
+        for (ask, answer) in auto::take_answers() {
+            self.menu.answered(&ask, answer, now);
+        }
+    }
+
+    pub(super) fn retain(&mut self, ids: &[&str]) {
+        self.menu.retain(ids);
+    }
+
+    pub(super) fn pending(&self, row: &str, now: u64) -> bool {
+        self.menu.pending(row, now)
+    }
+
+    pub(super) fn see<R: Runner, F: Fs>(&mut self, terms: &TermService<R, F>, (id, name): (&str, &str), noticed: &[(String, PartnerId)], text: &str, now: u64, note: &dyn Fn(u64, &str)) -> bool {
+        let partner_of = || noticed.iter().find(|(row, _)| row == id).map(|(_, partner)| partner.clone());
+        let mut auto_pressed = false;
+        match self.menu.observe(id, text, now) {
+            auto::Act::Ask(ask) => auto::push_ask(ask),
+            auto::Act::Press => {
+                let pressed = crate::launch::cli_gate::source(crate::launch::cli_gate::Source::ScreenWatch, || terms.other_account_continue(id));
+                auto_pressed = pressed.is_ok();
+                match &pressed {
+                    Ok(()) => note(now, &format!("終端 {id} 停在換帳號的畫面，已替本人選繼續")),
+                    Err(e) => note(now, &format!("終端 {id} 停在換帳號的畫面，沒有按完：{e}")),
+                }
+                auto::push_notice(auto::Notice { label: name.to_string(), partner_id: partner_of(), continued: pressed.is_ok() });
+            }
+            auto::Act::Nothing => {}
+        }
+        match crate::launch::claude_screen::other_account_unseen(text) {
+            Some(tail) => {
+                if self.unseen.insert(id.to_string()) {
+                    note(now, &format!("終端 {id} 停在換帳號的畫面但認不得，沒有按；最後 {} 行（帳號已遮成字母）：", tail.len()));
+                    for l in &tail {
+                        note(now, &format!("  {l}"));
+                    }
+                    auto::push_notice(auto::Notice { label: name.to_string(), partner_id: partner_of(), continued: false });
+                }
+            }
+            None => {
+                self.unseen.remove(id);
+            }
+        }
+        auto_pressed
+    }
+}
+
+#[cfg(any(headless_term, test))]
+#[derive(Default)]
+pub(super) struct HeadlessWatch {
+    account: AccountWatch,
+    schedule: crate::launch::screen_watch::Schedule,
+    refresh_at: u64,
+}
+
+#[cfg(any(headless_term, test))]
+impl HeadlessWatch {
+    pub(super) fn tick<R: Runner, F: Fs>(&mut self, terms: &TermService<R, F>, now: u64, wanted: bool, free_bytes: Option<u64>, note: &dyn Fn(u64, &str)) {
+        use crate::launch::{cli_gate, screen_watch::pace_of};
+        self.account.take_answers(now);
+        if now >= self.refresh_at {
+            auto::request_refresh();
+            self.refresh_at = now + auto::REFRESH_EVERY_MS;
+        }
+        if !wanted {
+            return;
+        }
+        let all = terms.watched_partners();
+        let ids: Vec<&str> = all.iter().map(|(id, _)| id.as_str()).collect();
+        self.account.retain(&ids);
+        let noticed = terms.notice_partners();
+        let pace = pace_of(None);
+        let windows: Vec<_> = all.iter().map(|(id, _)| (id.clone(), pace)).collect();
+        for id in self.schedule.due(now, &windows, free_bytes) {
+            let Some((_, name)) = all.iter().find(|(w, _)| *w == id) else { continue };
+            let view = read_view(terms, &id);
+            if matches!(&view, Err(e) if cli_gate::is_skipped(e)) {
+                self.schedule.skipped(&id, now);
+                continue;
+            }
+            if let Ok(Some((_, text))) = view.as_ref() {
+                self.account.see(terms, (&id, name), &noticed, text, now, note);
+            }
+            if let Some(line) = self.schedule.done(&id, pace, view.is_ok(), now) {
+                note(now, &line);
+            }
+        }
+    }
+}
+
+#[cfg(headless_term)]
+pub(super) fn start(terms: std::sync::Arc<super::watch::LiveTerms>) {
+    use crate::launch::screen_watch::{enabled, ENV_SCREEN_WATCH, TICK_MS};
+    if !enabled(crate::flags::switch_raw(ENV_SCREEN_WATCH).as_deref()) {
+        return;
+    }
+    let spawned = std::thread::Builder::new().name("asn-account-watch".into()).spawn(move || {
+        let mut watch = HeadlessWatch::default();
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(TICK_MS));
+            watch.tick(&*terms,crate::heartbeat::now_ms(), auto::wanted(), super::watch::free_memory_bytes(), &|_, line| super::headless::file_log(line));
+        }
+    });
+    if let Err(e) = spawned {
+        super::headless::file_log(&format!("讀畫面的背景工作開不了（不影響啟動）：{e}"));
+    }
+}
