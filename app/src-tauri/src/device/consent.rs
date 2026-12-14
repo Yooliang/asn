@@ -198,7 +198,6 @@ pub fn take_marker(data_dir: &Path, hash: &str) -> bool {
     std::fs::remove_file(&p).is_ok()
 }
 
-/// 發憑證（亂數取不到回錯誤）
 pub fn issue(action: Action, node: &str) -> Result<String, String> {
     let mut failed = false;
     let mut g = STORE.lock().unwrap_or_else(|e| e.into_inner());
@@ -336,6 +335,11 @@ pub fn take_scan(data_dir: &Path, challenge: &str) -> Option<String> {
 }
 
 drop_node_fn!(STORE);
+
+#[cfg(test)]
+pub(crate) fn pending_for(node: &str) -> usize {
+    STORE.lock().unwrap_or_else(|e| e.into_inner()).map.keys().filter(|(_, n)| n == node).count()
+}
 
 #[cfg(test)]
 mod tests {

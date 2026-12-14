@@ -31,7 +31,7 @@
     "src-tauri/src/launch/mux_watch/tests.rs": 852,
     "src-tauri/src/launch/switch/tests.rs": 1058,
     "src-tauri/src/launch/taskmgr/tests.rs": 709,
-    "src-tauri/src/launch/term/tests.rs": 5439,
+    "src-tauri/src/launch/term/tests.rs": 4919,
     "src-tauri/src/launch/wezterm/tests.rs": 742,
     "src-tauri/src/launch/wezterm_fetch/tests.rs": 662,
     "src-tauri/src/media/attach/tests.rs": 618,

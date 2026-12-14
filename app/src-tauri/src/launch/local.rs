@@ -118,16 +118,13 @@ pub fn partner_launch_local(_node: &str, work_dir: &Path, data_dir: &Path, req: 
     Ok(out)
 }
 
-/// 同名夥伴已在跑時的回覆；沒有（None）就照常開新的。
-/// `live`＝同名而且還活著的夥伴 pid；`bring` 把它切到前景，回 `{ok, reason?}`。
-/// 切前景失敗仍回 existing:true 並附原因，不另開一個。
 pub(crate) fn existing_partner_reply(live: Option<u32>, bring: impl FnOnce() -> Value) -> Option<Value> {
     let pid = live?;
     let r = bring();
     let mut out = json!({ "ok": true, "existing": true, "mode": "window", "pid": pid });
     if r.get("ok").and_then(Value::as_bool) != Some(true) {
         let why = r.get("reason").and_then(Value::as_str).unwrap_or("無法切到前景");
-        out["reason"] = json!(why);
+        out[if why == super::term::VIEW_IN_APP { "hint" } else { "reason" }] = json!(why);
     }
     Some(out)
 }
