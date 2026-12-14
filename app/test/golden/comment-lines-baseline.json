@@ -1921,7 +1921,7 @@
     "app/ui/lib/roster/now-playing.mjs": 3,
     "app/ui/lib/roster/recent.mjs": 21,
     "app/ui/lib/roster/roster-fail-bar.mjs": 14,
-    "app/ui/lib/roster/roster.mjs": 64,
+    "app/ui/lib/roster/roster.mjs": 63,
     "app/ui/lib/roster/row-press.mjs": 8,
     "app/ui/lib/roster/tabs.mjs": 46,
     "app/ui/lib/roster/unread-group.mjs": 3,

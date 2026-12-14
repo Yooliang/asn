@@ -20,7 +20,6 @@ export function modOf(m) {
 
 const usageNum = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null)
 const firstNum = (...vs) => { for (const v of vs) { const n = usageNum(v); if (n !== null) return n } return null }
-// 後台給的 ISO 時間字串 → 毫秒時間戳；沒有或壞值＝null。用在最後活動時間（#397）與重新起算的 first_at／since_at（#2731；舊後台沒有這些欄位＝全 null，畫面照舊）
 export const activeAtOf = v => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isFinite(t) && t > 0 ? t : null }
 export function usageOf(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
