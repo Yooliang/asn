@@ -23,7 +23,7 @@ import { MODEL_CATALOG, pendingFriend } from '../../lib/partner/partner.mjs'
 import { bumpRecentCwd } from '../../lib/launch/launch-prefs.mjs'
 import { foregroundOnlyProfile } from '../../lib/partner/partner-launch-ui.mjs'
 import { existingPartnerNoticeText, initialMessageDropped, modelNotAppliedNoticeText, sendFirstMessageOrNotice } from '../../lib/partner/partner-launch-notify.mjs'
-import { resolveTyped } from '../../lib/partner-id.mjs'
+import { resolveNewTyped, resolveTyped } from '../../lib/partner-id.mjs'
 import { piLaunchArgs } from '../../lib/launch/pi-models.mjs'
 import { FAIL_PREFIX, MODEL_PICK_ERR, buildLaunchRequest as remoteLaunchRequest, launchProgressView } from '../../lib/mobile/mobile-launch.mjs'
 import { trackLaunch } from '../../lib/mobile/launch-track.mjs'
@@ -58,6 +58,7 @@ export async function submitPartnerDlg() {
   const display = !foregroundOnly && partnerShowDisplay.value && partnerDlg.display === 'background' ? 'background' : 'foreground'
   const pend = pendingFriend({ node: partnerDlg.node, device: partnerDlg.deviceLabel, name: partnerDlg.name.trim(), profileId: partnerDlg.profile, mode, launchDisplay: display })
   launchPending.value = [...launchPending.value, pend]
+  const beforeIds = [...core.friends.keys()]
   let existingHit = false
   let noticed = false
   try {
@@ -102,7 +103,7 @@ export async function submitPartnerDlg() {
     if (partnerDlg.node === info.node && !foregroundOnly && !existingHit && partnerDlg.firstMessage.trim()) {
       const first = { node: partnerDlg.node, name: partnerDlg.name.trim(), text: partnerDlg.firstMessage.trim() }
       setTimeout(() => {
-        const target = resolveTyped([...core.friends.values()], first.node, first.name, { live: true })
+        const target = resolveNewTyped([...core.friends.values()], first.node, first.name, beforeIds)
         void sendFirstMessageOrNotice({ target, name: first.name, text: first.text, send: (id, text) => core.send(id, text), show: showLaunchNotice })
       }, 8000)
     }
