@@ -45,6 +45,16 @@ test('#2426 存成開的就勾著；勾選與取消各送出 launch-remote-contr
   } finally { n.unmount() }
 })
 
+test('#4111 狀態還沒有 launch 時進階 Claude 頁照樣畫得出來，遠端控制沒勾', () => {
+  const s = state({})
+  delete s.launch
+  const m = mountComponent(SettingsPanel, { st: s, catKey: 'advanced:claude' })
+  try {
+    assert.ok(box(m), '找得到勾選框')
+    assert.equal(box(m).checked, false)
+  } finally { m.unmount() }
+})
+
 test('#4111 啟動設定與手機進階設定都不顯示遠端控制', () => {
   const m = mountComponent(SettingsPanel, { st: state({}), catKey: 'launch' })
   try { assert.equal(box(m), undefined) } finally { m.unmount() }
