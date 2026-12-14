@@ -38,7 +38,7 @@ fn _4216_逾時後外掛才回報_整台預設模型再還原一次() {
     std::fs::write(status_path(&r), json!({ "sessionId": SID, "at": NOW, "state": "idle", "control": { "id": "late-1", "ok": true, "detail": "（橋已放棄等待）已切換" } }).to_string()).unwrap();
     handle.join().unwrap();
     assert_eq!(model_of(&file), "sonnet");
-    assert!(r.log.has("逾時後外掛才回報"), "{:?}", r.log.recent());
+    assert!(r.log.has("等不到回報之後外掛才回報"), "{:?}", r.log.recent());
 }
 
 #[test]
@@ -89,4 +89,20 @@ fn _4216_切模型等逾時_之後本人才按確認改了預設_外掛一回報
         std::thread::sleep(Duration::from_millis(50));
     }
     assert_eq!(model_of(&file), "sonnet");
+}
+
+#[test]
+fn _4216_外掛說本人沒有切換_不動預設模型_說無法確認才還原() {
+    let r = rig(Opt::default());
+    let file = settings(&r);
+    for (detail, restored) in [("（橋已放棄等待）沒有切換模型：Kept model as Sonnet", false), ("（橋已放棄等待）無法確認有沒有切換模型", true)] {
+        std::fs::write(&file, json!({ "model": "sonnet" }).to_string()).unwrap();
+        r.status_file(SID, json!({ "sessionId": SID, "at": NOW, "state": "idle" }));
+        let kept = kept_of(&r, &file);
+        let handle = watch(&r, kept, 5000);
+        std::fs::write(&file, json!({ "model": "opus" }).to_string()).unwrap();
+        std::fs::write(status_path(&r), json!({ "sessionId": SID, "at": NOW, "state": "idle", "control": { "id": "late-1", "ok": false, "detail": detail } }).to_string()).unwrap();
+        handle.join().unwrap();
+        assert_eq!(model_of(&file), if restored { "sonnet" } else { "opus" }, "{detail}");
+    }
 }

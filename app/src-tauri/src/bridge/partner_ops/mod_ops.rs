@@ -51,8 +51,13 @@ pub(super) fn restore_when_late_result(status: std::path::PathBuf, sid: String, 
         if v.get("sessionId").and_then(Value::as_str) != Some(sid.as_str()) || v.get("detail").and_then(Value::as_str).map(str::trim) == Some(roster::MOD_ENDED_DETAIL) {
             return;
         }
-        if v.get("control").and_then(|c| c.get("id")).and_then(Value::as_str) == Some(id.as_str()) {
-            log.line(&format!("model: 逾時後外掛才回報 {id}，再把整台預設模型還原一次"));
+        if let Some(c) = v.get("control").filter(|c| c.get("id").and_then(Value::as_str) == Some(id.as_str())) {
+            let said_no = c.get("ok").and_then(Value::as_bool) == Some(false) && c.get("detail").and_then(Value::as_str).is_some_and(|d| d.contains("沒有切換模型") && !d.contains("無法確認"));
+            if said_no {
+                log.line(&format!("model: 等不到回報之後外掛說 {id} 沒有切換，不再動整台預設模型"));
+                return;
+            }
+            log.line(&format!("model: 等不到回報之後外掛才回報 {id}，再把整台預設模型還原一次"));
             kept.restore(&log);
             return;
         }
@@ -244,7 +249,7 @@ impl PartnerOps {
                     restore_when_late_result(status, sid, id, later, log, std::time::Duration::from_millis(LATE_RESTORE_POLL_MS), std::time::Duration::from_millis(LATE_RESTORE_MAX_MS));
                 });
                 if let Err(e) = spawned {
-                    self.log.line(&format!("model: 逾時後的還原開不了背景工作：{e}"));
+                    self.log.line(&format!("model: 等不到回報之後的還原開不了背景工作：{e}"));
                 }
             }
             kept.restore(&self.log);
