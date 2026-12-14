@@ -7,8 +7,8 @@ import { installWideChars } from './term-width.mjs'
 import { HISTORY_LINES, atBottom, createHistory, historyScrollTop, historyToWrite, scrollWantsHistory, wheelWantsHistory } from './term-history.mjs'
 import { createLineSender } from './term-line.mjs'
 import { attachTermCopy, copyNoteInto, clearTermSelection, drawUnlessSelecting, hasTermSelection } from './term-copy.mjs'
+import { AsnButton } from '../core/ui-kit.mjs'
 import { createFollow, followScrollTo, followTarget, latestVisible } from './term-follow.mjs'
-/** 畫面上提示多久查一次 */
 export const HINT_POLL_MS = 3_000
 const { ref, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
 
@@ -268,17 +268,16 @@ export const xtermOptions = ({ cols, rows }) => ({
 
 export const TermView = {
   name: 'TermView',
+  components: { AsnButton },
   props: {
-    api: { type: Object, required: true },    // lib/core/tauri.mjs 的 termViewApi
-    eventHub: { type: Object, required: true },   // 事件中心（#2038）：收畫面、收結束、打字失敗都走它
-    id: { type: String, default: '' },        // 終端編號（ASN 開的 grok、agy）
-    name: { type: String, default: '' },      // 夥伴視窗名（Claude）：只用在畫面上的提示
-    partnerId: { type: String, default: '' },   // 夥伴代號：沒給終端編號時照它開畫面
-    active: { type: Boolean, default: true },   // 看不到時不讀窗格
-    keep: { type: Boolean, default: false },    // 電腦版：離開分頁時畫面與連線都留著（不停止、不關閉），切回來重畫一次；沒有時間上限（本機沒有對方的紅條、不用同意）
+    api: { type: Object, required: true },
+    eventHub: { type: Object, required: true },
+    id: { type: String, default: '' },
+    name: { type: String, default: '' },
+    partnerId: { type: String, default: '' },
+    active: { type: Boolean, default: true },
+    keep: { type: Boolean, default: false },
   },
-  // unsent：下方輸入框送來的那句沒送進去（多行按了取消、送失敗、畫面沒開著），交還給外層放回輸入框
-  // used：本人在終端上打了字、貼上或點了它（外層切回分頁時只有用過終端才把鍵盤交回來，asn#3005）
   emits: ['unsent', 'used'],
   setup(props, { emit }) {
     const host = ref(null), lostText = ref(''), inputError = ref(''), pendingPaste = ref(''), pasteNote = ref(''), askHint = ref(''), behind = ref(false), histLoading = ref(false), histCut = ref(false), histTop = ref(false)
@@ -489,9 +488,9 @@ export const TermView = {
   <div class="term-view-screen" data-toast-anchor="chat" data-toast-edge="top" ref="host" aria-label="終端畫面" @scroll.passive="onScroll" @wheel.passive="onPullUp" @click="onScreenClick" @paste.capture="onPaste" @keydown.capture="onKeyDown"></div>
   <p class="term-view-loading" v-if="histLoading" role="status">讀取更早的內容…</p>
   <p class="term-view-loading" style="background:#222" v-if="histCut && histTop" role="status">內容太多，只顯示最近的一部分</p>
-  <button class="aero-btn term-view-latest" type="button" v-if="behind" @click="jumpLatest">{{ TERM_VIEW_LATEST }}</button>
-  <p class="term-view-paste" v-if="pendingPaste" role="alert">{{ pasteNote }}<button class="aero-btn" type="button" @click="confirmPaste">{{ PASTE_TEXT.yes }}</button><button class="aero-btn" type="button" @click="cancelPaste">{{ PASTE_TEXT.no }}</button></p>
+  <asn-button class="term-view-latest" v-if="behind" @click="jumpLatest">{{ TERM_VIEW_LATEST }}</asn-button>
+  <p class="term-view-paste" v-if="pendingPaste" role="alert">{{ pasteNote }}<asn-button level="primary" @click="confirmPaste">{{ PASTE_TEXT.yes }}</asn-button><asn-button @click="cancelPaste">{{ PASTE_TEXT.no }}</asn-button></p>
   <p class="term-view-lost" v-if="inputError" role="status">{{ inputError }}</p>
-  <p class="term-view-lost" v-if="lostText" role="status">{{ lostText }}<button class="aero-btn" type="button" @click="retry">重試</button></p>
+  <p class="term-view-lost" v-if="lostText" role="status">{{ lostText }}<asn-button @click="retry">重試</asn-button></p>
 </div>`,
 }
