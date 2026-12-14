@@ -2152,7 +2152,7 @@
     "release/release-files.mjs": 7,
     "release/release-lib.mjs": 16,
     "release/release-play.mjs": 14,
-    "release/release-tag.mjs": 40,
+    "release/release-tag.mjs": 38,
     "release/release.mjs": 19,
     "release/setup_ci_secrets.mjs": 28,
     "release/site_files.mjs": 11,
