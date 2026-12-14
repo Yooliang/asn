@@ -129,21 +129,34 @@ impl PartnerOps {
     /// 有外掛的視窗（改名、切換模型）：寫控制檔，等外掛在狀態檔回報 control:{id, ok, detail}，視窗忙碌就排隊等（回報 stage:queued）。
     /// Fallback＝沒外掛或外掛真的沒回應，呼叫端退回重開；其餘都由外掛處理完（成功、明確失敗、等太久還在忙）。
     pub(super) fn via_mod(&self, op: &Op, t: &switch::Target, arg: &str) -> ModRes {
+        self.via_mod_with(&op.id, &op.op, t, arg, &mut || self.stage(op, "queued"))
+    }
+
+    pub(super) fn via_mod_with(&self, id: &str, op_name: &str, t: &switch::Target, arg: &str, on_slow: &mut dyn FnMut()) -> ModRes {
         let Some(live) = self.mod_live(&t.session_id, t.pid) else {
             return ModRes::Fallback;
         };
-        let body = json!({ "id": op.id, "op": op.op, "arg": arg, "at": self.env.now_ms() });
+        let body = json!({ "id": id, "op": op_name, "arg": arg, "at": self.env.now_ms() });
         if !self.write_control(&t.session_id, &body) {
             return ModRes::Fallback;
         }
-        match self.await_control(&t.session_id, t.pid, &op.id, live.probe_baseline(), &mut || self.stage(op, "queued")) {
+        match self.await_control(&t.session_id, t.pid, id, live.probe_baseline(), on_slow) {
             Awaited::Lost => ModRes::Fallback,
-            Awaited::Timeout => ModRes::Done(failed(format!("等了 {} 視窗還在忙，沒有{}", wait_text(self.env.mod_wait_ms()), if op.op == "rename" { "改名" } else { "切換模型" }))),
+            Awaited::Timeout => ModRes::Done(failed(format!("等了 {} 視窗還在忙，沒有{}", wait_text(self.env.mod_wait_ms()), if op_name == "rename" { "改名" } else { "切換模型" }))),
             Awaited::Got(good, detail) => ModRes::Done(if good {
                 ok(if detail.is_empty() { "已由視窗內的外掛完成".to_string() } else { clean(&detail, 200) }, Some(json!({ "pid": t.pid, "via": "mod" })))
             } else {
                 failed(if detail.is_empty() { "視窗內的外掛回報失敗".to_string() } else { clean(&detail, 200) })
             }),
+        }
+    }
+
+    pub(crate) fn model_via_plugin(&self, t: &switch::Target, model: &str) -> Option<Value> {
+        let id = format!("local-model-{}-{}", t.pid, self.env.now_ms());
+        match self.via_mod_with(&id, "model", t, model, &mut || {}) {
+            ModRes::Fallback => None,
+            ModRes::Done(r) if r.status == "ok" => Some(json!({ "ok": true, "newPid": t.pid, "sessionId": t.session_id, "model": model, "manual": "", "via": "plugin" })),
+            ModRes::Done(r) => Some(json!({ "ok": false, "stage": "plugin", "reason": r.detail, "manual": "", "closed": false })),
         }
     }
 

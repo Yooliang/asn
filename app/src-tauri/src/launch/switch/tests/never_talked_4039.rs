@@ -26,3 +26,27 @@ fn _4039_對話紀錄是空檔也算還沒講過話() {
     assert_eq!(r["reason"], NEVER_TALKED_MODEL, "{r}");
     assert!(f.terminated.borrow().is_empty());
 }
+
+#[test]
+fn _4039_外掛接手了就不關視窗不重開_連沒講過話也能切() {
+    let (e, f) = env("idle");
+    forget_conversation(&e);
+    let r = run_with_plugin(&f, &e.dir, &run_req(), &|t| Some(json!({ "ok": true, "newPid": t.pid, "via": "plugin" })), &|_| panic!("不該重開"), &quick());
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(r["via"], "plugin");
+    assert!(f.terminated.borrow().is_empty() && f.closed.borrow().is_empty());
+}
+
+#[test]
+fn _4039_外掛不接手才往下走重開() {
+    let (e, f) = env("idle");
+    let r = run_with_plugin(&f, &e.dir, &run_req(), &|_| None, &|_| Err("wt 壞了".into()), &quick());
+    assert_eq!(r["stage"], "launch", "{r}");
+}
+
+#[test]
+fn _4039_對話進行中連外掛都不問() {
+    let (e, f) = env("busy");
+    let r = run_with_plugin(&f, &e.dir, &run_req(), &|_| panic!("忙的時候不能問外掛"), &|_| panic!("不該重開"), &quick());
+    assert_eq!(r["reason"], "對話進行中，等它閒置再切換", "{r}");
+}

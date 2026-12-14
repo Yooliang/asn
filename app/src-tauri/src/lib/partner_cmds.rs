@@ -203,7 +203,9 @@ pub(super) async fn model_switch_query(m: State<'_, bridge::Manager>, req: launc
 #[tauri::command]
 pub(super) async fn model_switch_run(m: State<'_, bridge::Manager>, req: launch::SwitchRunReq) -> Result<Value, String> {
     let req = req.addressed(m.partner_directory().as_ref(), &heartbeat::process_started_ms);
-    launch::model_switch_run(req).await
+    let model = req.model.clone();
+    let ops = m.partner_ops();
+    launch::model_switch_run(req, std::sync::Arc::new(move |t: &launch::SwitchTarget| ops.as_ref().and_then(|o| o.model_via_plugin(t, &model)))).await
 }
 
 #[cfg(feature = "gui")]

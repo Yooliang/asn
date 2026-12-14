@@ -35,6 +35,7 @@ pub struct Running {
     pub(super) keyless: Arc<keyless::KeylessState>,
     /// 夥伴目錄的唯讀把手（#2479）：畫面命令照夥伴代號找人
     pub(super) directory: Option<crate::partner::directory::PartnerDirectory>,
+    pub(super) ops: Option<Arc<super::PartnerOps>>,
     /// 現在有沒有開窗、換班這類事做到一半（無視窗版自己更新要等它做完才重啟，#2863）
     pub(crate) window_busy: Arc<dyn Fn() -> bool + Send + Sync>,
 }
@@ -227,6 +228,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
     let directory_health = core.directory_health();
     let keyless = core.keyless_state();
     let directory = Some(core.directory_handle());
+    let ops = core.partner_ops_handle();
     // 終端服務也拿一份唯讀把手（#2479 S1a）；停橋時由 `Running::stop` 收回
     crate::launch::term::hand_directory(directory.clone());
     let mut tasks = vec![];
@@ -259,7 +261,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
         }
         None => log.line("no anon key: doorbell off, polling only"),
     }
-    Ok(Running { window_busy: Arc::new(move || window_work.iter().any(|f| f())), shutdown, worker: w, lock, tasks, engines: engine_set, log, loop_done, roster_health, sys_alert_health, partner_health, directory_health, keyless, directory })
+    Ok(Running { window_busy: Arc::new(move || window_work.iter().any(|f| f())), shutdown, worker: w, lock, tasks, engines: engine_set, log, loop_done, roster_health, sys_alert_health, partner_health, directory_health, keyless, directory, ops })
 }
 
 pub(super) fn now() -> u64 {
