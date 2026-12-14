@@ -34,17 +34,37 @@ const isCopyKey = e => {
   return k === 'c' || (k === 'insert' && !e.shiftKey)
 }
 
-/**
- * 接到一個 xterm 上。base：其他按鍵原本的處理（回 true＝xterm 照常處理）；
- * onNote(字)：複製失敗給畫面的白話，成功時給空字串；write：寫剪貼簿（測試可換）
- */
 export function attachTermCopy(term, { base = () => true, onNote, write = s => navigator.clipboard.writeText(s) } = {}) {
-  term.onSelectionChange?.(() => catchUpDraw(term))
-  let copying = false   // 按住不放重複出來的那幾下：選取清掉之後不能變成中斷
-  const copy = text => new Promise(res => res(write(text))).then(
-    () => { if (term.getSelection?.() === text) clearTermSelection(term); onNote?.('') },
-    e => { console.info('[ASN] 終端複製失敗', String(e?.message ?? e)); onNote?.(COPY_FAILED) },
-  )
+  let copying = false
+  let writing = null
+  let queued = null
+  const start = job => {
+    writing = job
+    Promise.resolve().then(() => write(job.text)).then(
+      () => {
+        const next = queued; queued = null; writing = null
+        if (job.clear && term.getSelection?.() === job.text) clearTermSelection(term)
+        onNote?.('')
+        if (next) start(next)
+      },
+      e => {
+        const next = queued; queued = null; writing = null
+        console.info('[ASN] 終端複製失敗', String(e?.message ?? e)); onNote?.(COPY_FAILED)
+        if (next) start(next)
+      },
+    )
+  }
+  const copy = (text, clear = false) => {
+    if (writing?.text === text) { writing.clear ||= clear; queued = null; return }
+    if (queued?.text === text) { queued.clear ||= clear; return }
+    if (writing) queued = { text, clear }
+    else start({ text, clear })
+  }
+  term.onSelectionChange?.(() => {
+    catchUpDraw(term)
+    const text = hasTermSelection(term) ? term.getSelection() : ''
+    if (text) copy(text); else queued = null
+  })
   term.attachCustomKeyEventHandler?.(e => {
     if (e.type !== 'keydown') return base(e)
     const wanted = isCopyKey(e)
@@ -54,7 +74,7 @@ export function attachTermCopy(term, { base = () => true, onNote, write = s => n
     if (!text) return base(e)
     e.preventDefault()
     copying = true
-    void copy(text)
+    void copy(text, true)
     return false
   })
 }

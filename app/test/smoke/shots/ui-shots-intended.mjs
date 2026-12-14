@@ -1,7 +1,26 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 export const INTENDED_DIR = '../test/golden/shots-intended'
+
+export const baseSettingKeys = async ui => {
+  const load = rel => import(pathToFileURL(path.join(ui, rel)).href)
+  try {
+    const [cats, mobile] = await Promise.all([load('lib/settings/settings-cats.mjs'), load('lib/mobile/mobile-settings.mjs')])
+    return { desk: cats.SETTING_CATS.map(c => c.key), phone: [...mobile.MOBILE_SETTING_KEYS] }
+  } catch (e) {
+    console.log(`::warning::讀不到基準版的設定分類清單，新分類的情境照舊算錯誤：${e.message}`)
+    return null
+  }
+}
+
+export const isNewSettingPage = (sc, keys) => {
+  const known = sc.probe?.setPage ? keys?.[sc.probe.mode] : null
+  return Boolean(known?.length) && !known.includes(sc.probe.key)
+}
+
+export const setPageProblem = (sc, why, isNew) => (why && sc.probe?.setPage && !isNew ? `設定頁沒有畫出來（${why}）` : '')
 
 const readList = ui => {
   const dir = path.resolve(ui, INTENDED_DIR)

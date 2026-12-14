@@ -358,7 +358,7 @@ mod live {
 
     async fn result(relay: &Relay, data_dir: &Path, id: &str, status: &str, hash: &str, detail: &str) {
         let _ = relay.api("perm_req_result", Some(json!({ "id": id, "status": status, "detail": detail }))).await;
-        crate::term_remote::log_event(data_dir, &format!("perm_{status}"), id, hash, 0, detail);
+        crate::term_remote::log_event(data_dir, &format!("perm_{status}"), id, hash, 0, &term::mismatch_detail(hash, detail));
     }
 
     async fn execute_taken(relay: &Relay, terms: &Arc<LiveTerms>, data_dir: &Path, tracker: &mut Tracker, row: &Value) {

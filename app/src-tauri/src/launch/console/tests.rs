@@ -107,6 +107,22 @@ fn 找不到視窗的原因_Windows_Terminal_要講清楚() {
 }
 
 #[test]
+fn _4084_服務裡的夥伴_查詢答案原樣帶到畫面_不能切並帶原因() {
+    let why = super::super::term::VIEW_IN_APP;
+    let q = mux_answer(&json!({ "ok": true, "can_toggle": false, "visible": false, "visible_for_resume": false, "reason": why }), Some(7));
+    assert_eq!((q.ok, q.can_toggle, q.visible, q.reason.as_deref(), q.pid), (true, Some(false), Some(false), Some(why), Some(7)));
+}
+
+#[test]
+fn _4084_同名服務夥伴已在跑_回覆放提示_不當成切到前景失敗() {
+    let why = super::super::term::VIEW_IN_APP;
+    let reply = crate::launch::local::existing_partner_reply(Some(7), || json!({ "ok": false, "reason": why })).unwrap();
+    assert_eq!((reply.get("hint").and_then(Value::as_str), reply.get("reason")), (Some(why), None));
+    let failed = crate::launch::local::existing_partner_reply(Some(7), || json!({ "ok": false, "reason": "找不到視窗" })).unwrap();
+    assert_eq!((failed.get("hint"), failed.get("reason").and_then(Value::as_str)), (None, Some("找不到視窗")));
+}
+
+#[test]
 fn 空名字_回說明_不當成找不到() {
     let q = query_console(&PartnerConsoleReq { engine: "claude".into(), ..Default::default() }).unwrap();
     assert!(!q.ok);

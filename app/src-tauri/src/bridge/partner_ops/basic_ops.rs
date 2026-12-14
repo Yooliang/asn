@@ -2,6 +2,8 @@
 use super::reopen_retry::{failed_after_close, NOT_OPENED_TWICE};
 use super::*;
 
+const NEVER_TALKED_RENAME: &str = "這位夥伴還沒講過話，沒有對話可以接著開，名字沒換；講一句話之後再改名";
+
 impl PartnerOps {
     pub(super) fn info(&self, t: &switch::Target) -> OpResult {
         let os = self.env.os();
@@ -248,6 +250,9 @@ impl PartnerOps {
             Ok(_) => return failed("這個視窗在等待期間換了，請重新操作"),
             Err(e) => return failed(e),
         };
+        if !crate::launch::resume::has_transcript(&self.dirs.projects, &t2.session_id, None) {
+            return failed(NEVER_TALKED_RENAME);
+        }
         let argv = switch::rewrite_args_opts(&t2.args, Some(&t2.session_id), new, switch::current_model(&t2.args).as_deref(), None);
         self.reopen(None, self.partner_of(&op.partner_id).as_ref(), &t2, new, argv, false, None)
     }

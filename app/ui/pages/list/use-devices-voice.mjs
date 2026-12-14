@@ -113,6 +113,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       if (paneOnly.value === '') goTop(key); else narrowFourth.whenIdle(() => pickNarrow(key))
     }
     const pickNarrow = key => {
+      if (key !== FOURTH_SLOT) narrowFourth.forget()
       if (key !== 'chats') chatTab.cancel()
       if (key === FOURTH_SLOT && narrowFourth.holds()) {
         if (paneOnly.value === 'chat') { backToList(); void narrowBack.whenSettled().then(narrowFourth.resume) } else narrowFourth.resume()
@@ -126,6 +127,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     onBeforeUnmount(() => { clearInterval(fourthTick); document.removeEventListener('visibilitychange', fourthVisible) })
     watch(noticeUnreadN, (n, before) => { if (n > before) narrowFourth.noticeArrived() })
     watch(tab, t => {
+      narrowFourth.forget()
       narrowFourth.check()
       if (narrowFourthSt.viewing) narrowFourth.leave({ run: () => { if (topOf(t) === FOURTH_SLOT) narrowFourthSt.fourth = null } })
     })

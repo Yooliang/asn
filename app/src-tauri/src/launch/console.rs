@@ -294,7 +294,6 @@ fn show_console_of_pid(pid: u32) -> bool {
     }
 }
 
-/// 把已在跑的同名夥伴切到前景（和夥伴清單的「前台」同一條：mux 開畫面、傳統主控台顯示視窗）。回傳 `{ok, reason?}`
 pub(crate) fn bring_partner_to_front(engine: &str, name: &str) -> Value {
     let req = PartnerConsoleReq { engine: engine.into(), name: name.into(), visible: Some(true), ..Default::default() };
     set_console_visible(&req, true).unwrap_or_else(|e| json!({ "ok": false, "reason": e }))
@@ -310,6 +309,10 @@ fn service_pane(req: &PartnerConsoleReq) -> Option<String> {
     }
 }
 
+fn mux_answer(q: &Value, pid: Option<u32>) -> ConsoleQuery {
+    ConsoleQuery { visible: q.get("visible").and_then(Value::as_bool), ..ConsoleQuery::no(q.get("reason").and_then(Value::as_str).unwrap_or("無法切換"), pid) }
+}
+
 fn query_console(req: &PartnerConsoleReq) -> Result<ConsoleQuery, String> {
     if !req.identifies() {
         return Ok(ConsoleQuery { ok: false, can_toggle: None, visible: None, reason: Some("缺少名字".into()), pid: None, hwnd: None });
@@ -318,15 +321,10 @@ fn query_console(req: &PartnerConsoleReq) -> Result<ConsoleQuery, String> {
     if let Some(Err(reason)) = &req.window {
         return Ok(ConsoleQuery::no(reason, None));
     }
-    // Linux：只有共用終端服務裡的夥伴能切：前台＝開看畫面的視窗、背景＝收掉它（夥伴照常跑）
     #[cfg(not(windows))]
     {
         if let Some(id) = service_pane(req) {
-            let q = super::term::mux_console_query(&id);
-            return Ok(match q.get("visible").and_then(Value::as_bool) {
-                Some(v) => ConsoleQuery { ok: true, can_toggle: Some(true), visible: Some(v), reason: None, pid: None, hwnd: None },
-                None => ConsoleQuery::no(q.get("reason").and_then(Value::as_str).unwrap_or("無法切換"), None),
-            });
+            return Ok(mux_answer(&super::term::mux_console_query(&id), None));
         }
         return Ok(ConsoleQuery::no(NOT_IN_SERVICE, None));
     }
@@ -334,11 +332,7 @@ fn query_console(req: &PartnerConsoleReq) -> Result<ConsoleQuery, String> {
     {
         use super::console_resolve::find_for;
         if let Some((pid, id)) = mux_target(req) {
-            let q = super::term::mux_console_query(&id);
-            return Ok(match q.get("visible").and_then(Value::as_bool) {
-                Some(v) => ConsoleQuery { ok: true, can_toggle: Some(true), visible: Some(v), reason: None, pid: Some(pid), hwnd: None },
-                None => ConsoleQuery::no(q.get("reason").and_then(Value::as_str).unwrap_or("無法切換"), Some(pid)),
-            });
+            return Ok(mux_answer(&super::term::mux_console_query(&id), Some(pid)));
         }
         let src = load_sources(req, Some(crate::claude_dirs::session_dirs()));
         let pid = match resolve_console_pid(req, &src, &win::pid_alive) {
@@ -365,7 +359,6 @@ fn set_console_visible(req: &PartnerConsoleReq, visible: bool) -> Result<Value, 
             return Ok(r);
         }
     }
-    // B2c：開在共用終端服務裡的夥伴沒有自己的視窗：前台＝開看畫面的 GUI、背景＝收掉它（窗格照常跑）
     #[cfg(windows)]
     if req.identifies() {
         let target = mux_target(req);
@@ -409,7 +402,6 @@ pub(crate) struct WindowSnapshot {
     pub own_wez: Vec<u32>,
     pub procs: Vec<super::switch::Proc>,
     pub own: u32,
-    /// 開在共用終端服務（mux）裡的夥伴：(名字, 看畫面的 GUI 是否開著)（#2307）
     pub mux_views: Vec<(String, bool)>,
 }
 
@@ -454,7 +446,6 @@ fn own_wezterm_pids() -> Vec<u32> {
     }
 }
 
-/// 開在共用終端服務裡的夥伴：(名字, 看畫面的 GUI 是否開著)。對照表裡 mux 的夥伴列逐一問 `mux_console_query`；問不到的不列（呼叫端當不知道）
 #[cfg(all(windows, not(test)))]
 fn mux_views() -> Vec<(String, bool)> {
     super::term::partner_rows()
@@ -464,7 +455,6 @@ fn mux_views() -> Vec<(String, bool)> {
         .collect()
 }
 
-/// 名單的 hidden 看 `visible_for_resume`（重啟收掉的舊畫面在列被拿掉前仍算開著，#2464）；沒有這欄才看 `visible`
 #[cfg_attr(not(all(windows, not(test))), allow(dead_code))]
 fn view_flag(q: &Value) -> Option<bool> {
     q.get("visible_for_resume").or_else(|| q.get("visible")).and_then(Value::as_bool)
