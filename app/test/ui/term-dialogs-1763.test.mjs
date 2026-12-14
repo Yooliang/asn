@@ -41,7 +41,7 @@ test('#1763 R4a 終端提問框走共用外殼與共用按鈕：沒選之前不�
   const m = openPrompt()
   try {
     assert.equal(box(m).getAttribute('aria-label'), '要執行這個指令嗎？')
-    assert.deepEqual(labels(m), ['我自己在視窗裡處理', '送出'])
+    assert.deepEqual(labels(m), ['我自己在終端裡處理', '送出'])
     assert.ok(buttons(m).every(b => b.classList.contains('asn-btn') && !b.classList.contains('aero-btn')))
     assert.equal(buttons(m)[1].disabled, true)
     assert.ok(!box(m).textContent.includes('將選擇'))
@@ -78,7 +78,7 @@ test('#1763 R4a 終端提問框的訊息走固定元件：看不出選項是提�
   } finally { m.unmount() }
 })
 
-test('#1763 R4a 提問框：✕ 與 Esc 只等於「我自己在視窗裡處理」；自己跳出來的框點框外不關', async () => {
+test('#1763 R4a 提問框：✕ 與 Esc 只等於「我自己在終端裡處理」；自己跳出來的框點框外不關', async () => {
   const m = openPrompt({ selected: 1 })
   try {
     m.clearEmitted()
@@ -184,7 +184,7 @@ test('#1763 R4d 終端分頁的提問：按選項就是代答那一項；忙碌�
   const none = mountComponent(AsnTermPaneAsk, { row: paneRow({ prompt: { title: '要繼續嗎？', text: '', options: [] } }) })
   try {
     assert.deepEqual(bodyLabels(none), [])
-    assert.equal(body(none).querySelector('.asn-note').textContent.trim(), '這個提示看不出選項，請直接在終端視窗裡處理。')
+    assert.equal(body(none).querySelector('.asn-note').textContent.trim(), '這個提示看不出選項，請直接在終端裡處理。')
   } finally { none.unmount() }
 })
 
