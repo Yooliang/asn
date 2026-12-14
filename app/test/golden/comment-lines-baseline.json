@@ -1906,7 +1906,7 @@
     "app/ui/lib/rooms/bell-rooms.mjs": 8,
     "app/ui/lib/rooms/group-flow.mjs": 12,
     "app/ui/lib/rooms/group-offline.mjs": 13,
-    "app/ui/lib/rooms/group-sheet.mjs": 3,
+    "app/ui/lib/rooms/group-sheet.mjs": 2,
     "app/ui/lib/rooms/groups.mjs": 48,
     "app/ui/lib/rooms/room-hub.mjs": 35,
     "app/ui/lib/rooms/room-poll-counter.mjs": 5,
