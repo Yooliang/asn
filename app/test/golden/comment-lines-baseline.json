@@ -1088,7 +1088,7 @@
     "app/test/smoke/smoke-desk-term.mjs": 13,
     "app/test/smoke/smoke-fixtures.mjs": 105,
     "app/test/smoke/smoke-gate.mjs": 4,
-    "app/test/smoke/smoke-inject.mjs": 41,
+    "app/test/smoke/smoke-inject.mjs": 40,
     "app/test/smoke/smoke-input.mjs": 31,
     "app/test/smoke/smoke-launch.mjs": 6,
     "app/test/smoke/smoke-lib.mjs": 19,
