@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { LABEL_FIX, LABEL_VERIFY, applyPlan, ghTool, issuesFromPr, mergedComment, planClosed, planFixLabeled, planMerged, runEvent } from '../../../.github/scripts/issue-status.mjs'
+import { LABEL_FIX, LABEL_VERIFY, applyPlan, ghTool, issuesFromPr, listUnmarked, mergedComment, planClosed, planFixLabeled, planMerged, runEvent } from '../../../.github/scripts/issue-status.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
@@ -130,4 +130,24 @@ test('#4017 標題寫「參考 #N」也排除；沒有「必填檢查」小標�
   assert.deepEqual(issuesFromPr({ title: 'x', body: '對應 #4。\n## 復發單號\n不是復發：對應 #60' }), [4])
   assert.deepEqual(issuesFromPr({ title: 'x', body: '對應 #4。\n- [ ] 少做\n  - 對應 #61' }), [4])
   assert.deepEqual(issuesFromPr({ title: 'y（#3988）', body: real['3994'].body.replace('## 必填檢查', '## 檢查').replace(/^## 復發單號[\s\S]*$/m, '## 復發單號\n不是復發：對應 #3999') }), [3988])
+})
+
+test('#4017 B 只列清單：合過 PR、單還開著、沒有狀態標籤的才列，已有狀態、已關、PR 的號、參考的不列；不改任何東西', () => {
+  const tool = fakeTool({ 10: { ...open(), title: '要驗' }, 11: open([LABEL_VERIFY]), 12: open([LABEL_FIX]), 13: { state: 'closed', labels: [] }, 14: { state: 'open', pull_request: {}, labels: [] } })
+  tool.mergedPrs = since => {
+    assert.equal(since, '2026-11-01')
+    return [
+      { number: 100, title: 'a（#10）', body: '' },
+      { number: 101, title: 'b', body: '對應 #10、#11、#12、#13、#14。\n參考 #15' },
+      { number: 102, title: 'c（#15）', body: '參考 #15' },
+    ]
+  }
+  assert.deepEqual(listUnmarked(tool, '2026-11-01'), [{ issue: 10, title: '要驗', prs: [100, 101] }])
+  assert.deepEqual(tool.calls, [])
+})
+
+test('#4017 B 列清單的指令不改任何東西：腳本的 list 模式只印出來', () => {
+  const src = read('.github/scripts/issue-status.mjs')
+  const body = src.slice(src.indexOf("process.env.EVENT === 'list'"), src.indexOf("process.exit(0)"))
+  assert.doesNotMatch(body, /\.(add|remove|comment)\(/)
 })

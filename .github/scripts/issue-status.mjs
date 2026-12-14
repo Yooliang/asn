@@ -44,6 +44,15 @@ export function ghTool(repo, run = (args, input) => execFileSync('gh', args, { e
     add: (n, names) => { for (const name of names) run(['api', '-X', 'POST', `repos/${repo}/issues/${n}/labels`, '-f', `labels[]=${name}`]) },
     remove: (n, names) => { for (const name of names) { try { run(['api', '-X', 'DELETE', `repos/${repo}/issues/${n}/labels/${encodeURIComponent(name)}`]) } catch (e) { if (!missing(e)) throw e } } },
     comment: (n, body) => run(['issue', 'comment', String(n), '--repo', repo, '--body', body]),
+    mergedPrs: since => {
+      const out = []
+      for (let page = 1; page <= 30; page++) {
+        const rows = JSON.parse(run(['api', `repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`]))
+        out.push(...rows.filter(p => p.merged_at && p.merged_at >= since))
+        if (rows.length < 100 || rows.every(p => p.updated_at < since)) break
+      }
+      return out
+    },
   }
 }
 
@@ -53,6 +62,21 @@ export function applyPlan(tool, n, plan, body) {
   if (plan.remove.length) tool.remove(n, plan.remove)
   if (plan.comment) tool.comment(n, body)
   return true
+}
+
+export function listUnmarked(tool, since) {
+  const found = new Map()
+  for (const pr of tool.mergedPrs(since)) {
+    for (const n of issuesFromPr({ title: pr.title, body: pr.body }).filter(n => n !== pr.number)) found.set(n, [...(found.get(n) ?? []), pr.number])
+  }
+  const rows = []
+  for (const [n, prs] of [...found].sort((a, b) => a[0] - b[0])) {
+    const issue = tool.issue(n)
+    if (!issue || issue.pull_request || issue.state !== 'open') continue
+    if (hasLabel(issue, LABEL_VERIFY) || hasLabel(issue, LABEL_FIX)) continue
+    rows.push({ issue: n, title: issue.title ?? '', prs })
+  }
+  return rows
 }
 
 export function runEvent(env, tool, log = console.error) {
@@ -76,6 +100,12 @@ export function runEvent(env, tool, log = console.error) {
 
 if (isMainScript(import.meta.url)) {
   try {
+    if (process.env.EVENT === 'list') {
+      const rows = listUnmarked(ghTool(process.env.GITHUB_REPOSITORY), process.env.LIST_SINCE || '2026-11-01')
+      for (const r of rows) console.log(`#${r.issue}\t${r.title}\t${r.prs.map(p => `#${p}`).join('、')}`)
+      console.log(`共 ${rows.length} 張合過 PR 但沒有狀態的開著的單（只列出，沒有改任何東西）`)
+      process.exit(0)
+    }
     const done = runEvent(process.env, ghTool(process.env.GITHUB_REPOSITORY))
     console.log(done.length ? `已處理：${done.map(n => `#${n}`).join('、')}` : '沒有要處理的單')
   } catch (e) {
