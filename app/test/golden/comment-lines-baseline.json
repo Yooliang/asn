@@ -2001,7 +2001,7 @@
     "app/ui/pages/chat/chat.js": 30,
     "app/ui/pages/list/ads-terms.mjs": 60,
     "app/ui/pages/list/boot.mjs": 4,
-    "app/ui/pages/list/buddy-menu.mjs": 46,
+    "app/ui/pages/list/buddy-menu.mjs": 44,
     "app/ui/pages/list/chat-open.mjs": 74,
     "app/ui/pages/list/core-roster.mjs": 75,
     "app/ui/pages/list/launch-state.mjs": 42,
