@@ -24,6 +24,7 @@ import { USAGE_NOTE } from '../account/usage.mjs'
 import { ABOUT_LOG_VIEWER, aboutView } from '../update/about-info.mjs'
 import { AsnAboutPanel } from '../../parts/about-panel.mjs'
 import { AsnNotifyPanel, NOW_PLAYING_KEY, notifyItems } from '../../parts/notify-panel.mjs'
+import { AsnVoicePanel, voiceItems } from '../../parts/voice-panel.mjs'
 import { narrowNowPlayingInNotify } from '../roster/narrow-settings.mjs'
 import { AsnLookPanel, lookItems } from '../../parts/look-panel.mjs'
 import { LOOK_CUSTOM } from './look-info.mjs'
@@ -65,7 +66,7 @@ export const SETTING_OPS = [
 ]
 
 export const SettingsPanel = {
-  components: { ...UI_KIT, AsnAvatarStylePage, AsnAboutPanel,AsnNotifyPanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnProfilePanel, NarrowProfile, AsnDeviceList, AsnAccountList, AsnAccountCard, AsnAccountAction, AsnDeviceDetail, AsnDeviceReplace, AsnPeerBlocked, AsnForgetConfirm, AsnDialog, LoginPanel, LogoutPanel, OtherAccountAutoPanel, CloudInvitePanel, FpMark, TaskTree, AsnAdvancedSettings, AsnAuthEntry },
+  components: { ...UI_KIT, AsnAvatarStylePage, AsnAboutPanel,AsnNotifyPanel, AsnVoicePanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnProfilePanel, NarrowProfile, AsnDeviceList, AsnAccountList, AsnAccountCard, AsnAccountAction, AsnDeviceDetail, AsnDeviceReplace, AsnPeerBlocked, AsnForgetConfirm, AsnDialog, LoginPanel, LogoutPanel, OtherAccountAutoPanel, CloudInvitePanel, FpMark, TaskTree, AsnAdvancedSettings, AsnAuthEntry },
   props: { title: { type: String, default: '' }, st: { type: Object, required: true }, catKey: { type: String, required: true }, meAv: { type: String, default: '' }, dev: { type: String, default: '' }, askRemove: { type: Boolean, default: false }, layout: { type: String, default: ATTRS_DESKTOP.layout }, deviceStack: { type: Boolean, default: false }, phone: { type: Boolean, default: false }, profileApi: { type: Object, default: null }, accountAuth: { type: Object, default: null }, usageBar: { type: Boolean, default: null }, installUi: { type: Boolean, default: AGENT_INSTALL_UI }, deviceUpdate: { type: Object, default: null }, avatarOf: { type: Function, default: null }, cloudClaim: { type: Object, default: null }, screen: { type: Object, default: null }, cloudKey: { type: Function, default: null } },
   emits: ['act', 'avatar-file', 'usage-bar', 'dev', 'device-update', 'buddy'],
   setup(props, { emit }) {
@@ -175,6 +176,7 @@ export const SettingsPanel = {
     const notifyList = computed(() => (props.phone ? notifyItems({ push: caps.push, vibrate: caps.vibrate }) : notifyItems(capsDesktop, { nowPlaying: narrowNowPlayingInNotify(panelLayout.value, { phone: props.phone }) }))), notifyLayout = panelLayout
     const notifyValues = computed(() => ({ ...props.st.notify, [NOW_PLAYING_KEY]: props.st.nowPlaying?.on === true }))
     const notifyToggle = p => (p?.key === NOW_PLAYING_KEY ? act('now-playing', p.on === true) : act('notify', p))
+    const voiceList = voiceItems(caps), voiceLayout = panelLayout
     const lookList = lookItems(caps, props.phone ? LOOK_CUSTOM.mobile : LOOK_CUSTOM.desktop), lookLayout = panelLayout
     const aboutLayout = panelLayout, aboutLogViewer = props.phone ? ABOUT_LOG_VIEWER.mobile : ABOUT_LOG_VIEWER.desktop
     // 帳號卡片的設備列（#2111 ②）：一台一列，列的狀態由共用的 accountDeviceRows 決定（手機同一個函式）。
@@ -258,7 +260,7 @@ export const SettingsPanel = {
     const installPanel = computed(() => (props.installUi ? installPanelProps(props.st.install) : null))
     return { installPanel, CLOUD_TEXT, panelLayout, detailLayout, deviceHead, peerBlockedLayout, renameTexts, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, blockedKey, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, deskFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, forgetBox, forget, gripKey, rowLine,
       accountLayout, QUOTA_TEXT, shareKey, mmEmail, mmKey, mmOpen, addMinimax, devRows, cloudSlotOf, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, loginLostOf, loginNotices, reloginHere, busyNow, pressDev,
-      act, profileLayout, updateList, updateLayout, notifyList, notifyLayout, notifyValues, notifyToggle, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerNote, termFetchLine, TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote,
+      act, profileLayout, updateList, updateLayout, notifyList, notifyLayout, notifyValues, notifyToggle, voiceList, voiceLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerNote, termFetchLine, TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote,
       rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, gripDown, gripMove, gripUp, gripCancel, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
       AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       lookList, lookLayout, caps,
@@ -276,30 +278,7 @@ export const SettingsPanel = {
         <template #logout><logout-panel :autostart="caps.autostart" :before-logout="st.releasePush"></logout-panel></template>
       </asn-profile-panel>
       <asn-notify-panel v-if="catKey === 'notify'" :items="notifyList" :values="notifyValues" :layout="notifyLayout" :push="st.push" @toggle="notifyToggle" @push="on => act('push', on)"></asn-notify-panel>
-      <template v-if="catKey === 'voice'">
-        <div class="voice-set">
-          <b>語音</b>
-          <label>念出訊息的聲音
-            <select class="set-sel" :value="st.voice.cfg.tts_voice" @change="act('voice-save', { tts_voice: $event.target.value })" aria-label="念出訊息的聲音" :disabled="!st.voice.enabled">
-              <option value="">預設</option>
-              <option v-for="v in st.voice.voices" :key="v.id" :value="v.id">{{ v.label }}</option>
-            </select>
-          </label>
-          <label>收到新訊息自動念
-            <select class="set-sel" :value="st.voice.cfg.tts_auto ? 'on' : 'off'" @change="act('voice-save', { tts_auto: $event.target.value === 'on' })" aria-label="收到新訊息自動念" :disabled="!st.voice.enabled"><option v-for="c in AUTO_CHOICES" :key="c" :value="c">{{ AUTO_LABEL[c] }}</option></select>
-          </label>
-          <small v-if="!st.voice.enabled">念出訊息要由維護者在後台啟用；對話裡每則對方的訊息旁有喇叭鈕，啟用後才念得出聲。</small>
-          <small v-else>念出訊息時，那則訊息的文字會經 ASN 送到語音代理合成（微軟 Edge 的非公開介面，僅個人用）。語音輸入則完全在這台電腦上辨識。</small>
-          <label>語音輸入的語言
-            <select class="set-sel" :value="st.voice.cfg.stt_lang" @change="act('voice-save', { stt_lang: $event.target.value })" aria-label="語音輸入的語言"><option v-for="l in STT_LANGS" :key="l" :value="l">{{ STT_LANG_LABEL[l] }}</option></select>
-          </label>
-          <label>語音辨識模型
-            <select class="set-sel" :value="st.voice.cfg.stt_model" @change="act('voice-save', { stt_model: $event.target.value })" aria-label="語音辨識模型"><option v-for="m in STT_MODELS" :key="m" :value="m">{{ STT_MODEL_LABEL[m] }}</option></select>
-          </label>
-          <div class="av-btns"><asn-button @click="act('voice-install')" :disabled="st.voice.installBusy || st.voice.sttReady">下載語音辨識</asn-button></div>
-          <small role="status">{{ st.voice.note }}</small>
-        </div>
-      </template>
+      <asn-voice-panel v-if="catKey === 'voice'" :items="voiceList" :cfg="st.voice.cfg" :voices="st.voice.voices" :enabled="st.voice.enabled" :note="st.voice.note" :install-busy="st.voice.installBusy" :stt-ready="st.voice.sttReady" :layout="voiceLayout" @save="patch => act('voice-save', patch)" @install="act('voice-install')"></asn-voice-panel>
       <template v-if="cat === 'cloud'">
         <cloud-invite-panel :layout="panelLayout" :text="CLOUD_TEXT" :screen="screen"></cloud-invite-panel>
       </template>

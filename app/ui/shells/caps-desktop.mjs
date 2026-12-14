@@ -10,6 +10,7 @@ export const capsDesktop = Object.freeze({
   guard: true,            // 自動重開：ASN 意外關閉時由排程重新開啟
   bridge: true,           // 收發信的橋：這台電腦替 AI 夥伴收發信、接受別台遠端開視窗與打字
   localSpeech: true,      // 本機語音引擎：下載的語音辨識引擎與模型、念出訊息（手機用系統辨識，不歸這一項）
+  readAloud: true,
   hostAgents: true,       // 本機 AI 視窗：在這台電腦上開 AI 視窗、安裝與偵測 AI 工具、工作資料夾白名單
   claudeLocalLogs: true,  // 本機 Claude 記錄：這台電腦上的 Claude 記錄，用量從這裡估算
   push: false,            // 推播：系統推播通知（只有安卓外殼）

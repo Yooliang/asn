@@ -65,6 +65,7 @@ import {
 } from '../../lib/account/relogin-bar.mjs'
 import { AsnAboutPanel } from '../../parts/about-panel.mjs'
 import { AsnNotifyPanel } from '../../parts/notify-panel.mjs'
+import { AsnVoicePanel } from '../../parts/voice-panel.mjs'
 import { AsnLookPanel } from '../../parts/look-panel.mjs'
 import { AsnReleaseLog, AsnUpdatePanel } from '../../parts/update-panel.mjs'
 import { AsnProfilePanel } from '../../parts/profile-panel.mjs'
@@ -362,6 +363,7 @@ app.component('asn-relogin-drawer', AsnReloginDrawer)
 app.component('asn-auth-entry', AsnAuthEntry)
 app.component('AsnAboutPanel', AsnAboutPanel)
 app.component('AsnNotifyPanel', AsnNotifyPanel)
+app.component('AsnVoicePanel', AsnVoicePanel)
 app.component('AsnLookPanel', AsnLookPanel)
 app.component('AsnUpdatePanel', AsnUpdatePanel)
 app.component('AsnProfilePanel', AsnProfilePanel)

@@ -41,6 +41,8 @@ import {
 } from '../../lib/update/releases.mjs'
 import { ABOUT_LOG_VIEWER, aboutView, isAboutUrl } from '../../lib/update/about-info.mjs'
 import { notifyItems } from '../../parts/notify-panel.mjs'
+import { voiceItems } from '../../parts/voice-panel.mjs'
+import { normalizeVoicePrefs } from '../../lib/mobile/mobile.mjs'
 import { lookItems } from '../../parts/look-panel.mjs'
 import { LOOK_CUSTOM, MOBILE_FIXED_LOOK } from '../../lib/settings/look-info.mjs'
 import { PLAY_ITEMS } from '../../parts/update-panel.mjs'
@@ -58,7 +60,7 @@ import { createLeaveAsk } from '../../lib/mobile/mobile-nav.mjs'
 import { followSelfRename } from '../../lib/device/device-rename.mjs'
 import {
   setFgListener, info, nav, fourthSt, fourthNav, me, prefs, friends, nodeOrder, nodeNames, nodeCloudOnline, devPrefs,
-  notifyResult, core, setKeyBackGuard, go, goTab, fourthKeepMs, setFourthKeepMs, setCheckFourth, releasesHook
+  notifyResult, core, setKeyBackGuard, go, goTab, fourthKeepMs, setFourthKeepMs, setCheckFourth, releasesHook, readVoices
 } from './boot.mjs'
 
 const { reactive, ref, computed, watch } = Vue
@@ -213,7 +215,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     // 登入失效、夥伴要重新登入、額度：開「設備與帳號」那台電腦的細部頁（「重新登入」在那裡）；那台不在清單裡就停在設備列表
     // 前往對話（#3083）：進那位的對話（畫面上還有沒抄下來的金鑰時照舊先問）
     const goNotice = go => { if (go?.page === 'devices') openSetting('devices'); else if (go?.page === 'acct') void openAcct({ tab: 'devices', node: go.node }); else if (go?.page === 'chat') askBeforeLeave(null, () => openChat(go.friendId)) }
-    const settingRows = computed(() => mobileSettingRows({ skin: prefs.skin, name: myName.value, hasUpload: selfHasUpload.value, vibrateNudge: prefs.vibrateNudge, vibrateMsg: prefs.vibrateMsg, playView: playView.value, version: info.version, devices: acctDevs.value, accountCount: rosterAccountCount(acctMy.value) }))
+    const settingRows = computed(() => mobileSettingRows({ skin: prefs.skin, name: myName.value, hasUpload: selfHasUpload.value, vibrateNudge: prefs.vibrateNudge, vibrateMsg: prefs.vibrateMsg, ttsAuto: prefs.voice?.tts_auto === true, sttLang: prefs.voice?.stt_lang, playView: playView.value, version: info.version, devices: acctDevs.value, accountCount: rosterAccountCount(acctMy.value) }))
     const settingCat = computed(() => (fourthPage.value?.kind === 'setting' ? fourthPage.value.cat : ''))
     const settingTitle = computed(() => mobileSettingTitle(settingCat.value))
     // 進階設定（#2923）：清單 → 某一家是多一層（跟指引單篇一樣），系統返回鍵回清單
@@ -280,6 +282,11 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     const openAboutLink = url => { if (isAboutUrl(url)) openLink(url)?.catch(e => console.info('[ASN] 開啟連結失敗', String(e?.message ?? e))) }   // 交給系統瀏覽器（Rust 端 open_link 只放行 http／https）
     const notifyList = notifyItems(capsAndroid), notifyLayout = ATTRS_ANDROID.layout   // 「提醒與聲音」頁的項目（由手機的能力表算出）與版面；prefs.vibrate*、推播開關的接線留在這裡（元件只發事件）
     const setNotifyPref = ({ key, on }) => { prefs[key] = on === true }
+    const voiceList = voiceItems(capsAndroid), voiceLayout = ATTRS_ANDROID.layout
+    const voiceVoices = ref([])
+    const loadVoiceVoices = async () => { const r = await readVoices().catch(() => null); voiceVoices.value = (r?.voices ?? []).map(v => ({ id: v.id, label: v.name || v.id })) }
+    watch(settingCat, c => { if (c === 'voice') void loadVoiceVoices() })
+    const setVoicePref = patch => { prefs.voice = normalizeVoicePrefs({ ...prefs.voice, ...patch }) }
     // 「外觀」頁：項目由手機的能力表與 LOOK_CUSTOM.mobile（設定值清單：自訂選項手機「無（未做）」，所以只有外觀三選一）算出；選外觀直接寫 prefs.skin。
     // 對話窗固定的三個值（頭像模式、文字底色、工具列位置）原本寫死在 m.html，現在取自 MOBILE_FIXED_LOOK（值照舊）
     const lookList = lookItems(capsAndroid, LOOK_CUSTOM.mobile), lookLayout = ATTRS_ANDROID.layout, setSkin = k => { prefs.skin = k }, fixedLook = MOBILE_FIXED_LOOK
@@ -408,7 +415,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
       peerSheetBody, replaceSt, replaceFlow, replaceCards, replacePick, replaceDo, replaceKeep, noticeGos,
       goNotice, settingRows, settingCat, settingTitle, rel, loadRel, relLog, relNote, playView, rowHasDot,
       openPlay, cloud, cloudSt, cloudLayout, openSetting, about, openLoginPage, openAboutLink, notifyList,
-      notifyLayout, setNotifyPref, lookList, lookLayout, setSkin, fixedLook, updateList, updateLayout,
+      notifyLayout, setNotifyPref, voiceList, voiceLayout, voiceVoices, setVoicePref, lookList, lookLayout, setSkin, fixedLook, updateList, updateLayout,
       profileLayout, aboutLayout, aboutLogViewer, openGuides, askBeforeLeave, answerLeave,
       leaveAsk, leaveText, openGuide, lch, lchData, acctSigned, lchCtx, lchDevices, lchElig, lchChoices,
       lchVendors, lchRow, lchPi, lchAuto, lchModelLoader, lchModelChoice, lchModel, reloadLchModels, lchReq,

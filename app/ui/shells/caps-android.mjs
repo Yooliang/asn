@@ -7,6 +7,7 @@ export const capsAndroid = Object.freeze({
   guard: false,            // 手機沒有自動重開排程
   bridge: false,           // 手機沒有收發信的橋（手機只是看的那一端）
   localSpeech: false,      // 手機的語音輸入用系統辨識，沒有本機語音引擎
+  readAloud: true,
   hostAgents: false,       // 手機不在本機開 AI 視窗，只能下指令請電腦開
   claudeLocalLogs: false,  // 手機上沒有 Claude 記錄可讀
   push: true,              // 安卓外殼有推播
