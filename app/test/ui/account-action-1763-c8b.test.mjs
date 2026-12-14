@@ -106,7 +106,6 @@ test('電腦（split）沒有登入顯示區：stage 填 show 也只畫進度區
   } finally { m.unmount() }
 })
 
-// ---------------------------------------------------------------- 手機（stack）
 test('手機（stack）確認（安裝並登入）：根元素是 div.m-dv-setup，裡面 div.m-dv-confirm[role=alertdialog][aria-label=標題]；標題、說明、補充（m-fine）、按鈕列依序；先不要在左、確認在右', async () => {
   const m = await mountAction(SETUP_CONFIRM)
   try {

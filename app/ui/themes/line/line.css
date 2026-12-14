@@ -33,10 +33,8 @@
 :root[data-skin="line"] .search-ic:hover{border-color:var(--line);background:var(--ls-hover);color:var(--fg)}
 :root[data-skin="line"] .buddy:hover,:root[data-skin="line"] .room-btn:hover{background:var(--ls-hover);border-color:transparent}
 
-/* ---------- 按鈕、對話框 ---------- */
-:root[data-skin="line"] .aero-btn:hover,:root[data-skin="line"] .gs-btn:hover,:root[data-skin="line"] .pane-back:hover,:root[data-skin="line"] .upd-btn:not(.asn-btn):hover,:root[data-skin="line"] .login-btn:hover{background:var(--ls-hover)}
+:root[data-skin="line"] .aero-btn:hover,:root[data-skin="line"] .gs-btn:hover,:root[data-skin="line"] .pane-back:hover,:root[data-skin="line"] .upd-btn:not(.asn-btn):hover{background:var(--ls-hover)}
 
-/* ---------- 對話：分頁列、工具列、訊息、輸入框 ---------- */
 :root[data-skin="line"] .ctab:hover{background:var(--ls-hover)}
 :root[data-skin="line"] .ctab.on{border-color:var(--line);background:var(--panel)}
 :root[data-skin="line"] .tool:hover{border-color:transparent;background:var(--ls-hover)}

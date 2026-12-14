@@ -22,6 +22,7 @@ test('#2105 重新登入提醒條：知道了次要級在左、登入主要級�
   const s = read('lib/account/relogin-bar.mjs')
   assert.match(s, /<asn-button level="primary" :class="variant === 'phone' \? 'm-upd-btn' : 'upd-btn'" @click\.stop="\$emit\('login'\)">/)
   assert.match(s, /<asn-button :class="variant === 'phone' \? 'm-upd-btn' : 'upd-btn'" @click\.stop="\$emit\('dismiss'\)">/)
+  assert.ok(s.indexOf("$emit('dismiss')") < s.indexOf("$emit('login')"), '知道了在登入左邊')
 })
 
 test('#2105 帳號動作手機版：確認與開啟登入頁主要級、先不要與關閉次要級，取消在左、確定在右', () => {

@@ -163,7 +163,7 @@ export const AsnDeviceDetail = {
             <small class="m-fine">{{ renameTexts.hint }}</small>
             <small class="m-err" v-if="nameHint" role="alert">{{ nameHint }}</small>
             <small class="m-err" v-if="nameErr" role="alert">{{ nameErr }}</small>
-            <span class="m-dv-btns"><button class="m-btn" type="submit" :disabled="nameBusy || !!dnBad">{{ renameTexts.save }}</button><button class="m-btn" type="button" :disabled="nameBusy" @click="$emit('rename-cancel')">{{ renameTexts.cancel }}</button></span>
+            <span class="m-dv-btns"><asn-button :disabled="nameBusy" @click="$emit('rename-cancel')">{{ renameTexts.cancel }}</asn-button><asn-button level="primary" type="submit" :disabled="nameBusy || !!dnBad">{{ renameTexts.save }}</asn-button></span>
           </form>
           <div class="m-dv-btns m-dv-actions" v-else>
             <button class="m-dv-refresh" type="button" :disabled="nameBusy" @click="$emit('rename-start')">{{ ACTION_TEXT.rename }}</button>
@@ -223,8 +223,8 @@ export const AsnDeviceReplace = {
         </ul>
         <p class="m-fine m-dv-replace-fine">{{ c.explain }}</p>
         <div class="m-dv-replace-btns">
-          <button type="button" class="m-btn" :disabled="Boolean(state.busy)" @click="$emit('keep', c.id)">{{ c.keepLabel }}</button>
-          <button type="button" class="m-btn" :disabled="Boolean(state.busy)" @click="$emit('replace', c.id, c.sel)">{{ state.busy === c.id ? REPLACE_TEXT.busy : c.replaceLabel }}</button>
+          <asn-button :disabled="Boolean(state.busy)" @click="$emit('keep', c.id)">{{ c.keepLabel }}</asn-button>
+          <asn-button level="primary" :disabled="Boolean(state.busy)" @click="$emit('replace', c.id, c.sel)">{{ state.busy === c.id ? REPLACE_TEXT.busy : c.replaceLabel }}</asn-button>
         </div>
       </section>
       <p class="m-note m-dv-replace-note" role="status" v-if="state.note">{{ state.note }}</p>

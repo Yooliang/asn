@@ -1,15 +1,3 @@
-// 通知種類登記表（docs/通知種類.md）的守門測試。
-// 由來：系統通知的種類散在後台、前端分類表、設計文件三處，各寫各的、對不上；收發室訊息的前綴有六種寫法混用。
-// 規則改成「種類只認登記表一份」，這支測試負責擋：
-//  1. 後台（supabase/migrations/*.sql）寄出的每一種通知，都登記在表一，狀態是「使用中」。
-//  2. 表一寫「使用中」的，後台真的有在寄。
-//  3. 表一每一列的分類，等於前端 noticeCategory 實際分到的結果。
-//  4. 前端分類表（notice.mjs 的 TOPIC_CAT）列出的每個鍵，都在表一。
-//  5. 前綴棘輪：五種舊前綴的實際次數不能超過表二登記的數字。
-//  6. 表格格式：種類代碼的寫法、不重複，分類與狀態的值在允許的清單內。
-// 標準答案一律從程式來源直接取得（讀檔或匯入），不在測試裡手抄一份種類清單。純讀檔，不連網路。
-// 每一項檢查都是「回傳錯誤清單」的純函式；本檔最後一段是還原驗證：把登記表故意改壞，確認每一種都會報錯。
-// 跑法：在 app 底下 node --test test/ui/notice-topics-registry.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -26,14 +14,15 @@ const RUST_DIRS = ['bridge', 'partner']   // 數前綴時掃 RUST_SRC 底下的�
 const read = rel => fs.readFileSync(path.join(REPO, rel), 'utf8').replace(/\r\n/g, '\n')
 const fail = errs => `\n${errs.join('\n')}`
 
-// ---------- 登記表的格式 ----------
-const TOPIC_HEAD = ['種類代碼', '分類', '誰寄出', '什麼時候寄（一句白話）', '狀態']
+const TOPIC_HEAD = ['種類代碼', '分類', '誰寄出', '什麼時候寄（一句白話）', '狀態', '預設層級']
 const PREFIX_HEAD = ['前綴寫法', '目前次數', '規則']
-const CODE_RE = /^[a-z_]{1,30}$/   // 和資料庫的檢查式同一個規則
+const CODE_RE = /^[a-z_]{1,30}$/
 const CAT_ZH = { stuck: '卡住', login: '登入', quota: '額度', security: '安全', handoff: '交接', other: '其他' }
 const CATS = Object.values(CAT_ZH)
 const USED = '使用中', OLD = '舊名'
 const STATUSES = [USED, OLD]
+const LEVEL_OFF = '關', LEVEL_PAGE = '只進通知頁', LEVEL_PUSH = '跳鎖屏'
+const LEVELS = [LEVEL_OFF, LEVEL_PAGE, LEVEL_PUSH]
 const RULE_NEW = '新訊息一律用這個', RULE_OLD = '舊寫法，只能減少，不准新增'
 
 const cellsOf = line => { const t = line.trim(); return t.length > 1 && t.startsWith('|') && t.endsWith('|') ? t.slice(1, -1).split('|').map(s => s.trim()) : null }
@@ -47,7 +36,7 @@ function tableOf(md, head) {
   for (let i = at + 2; i < lines.length && cellsOf(lines[i]); i++) rows.push({ cells: cellsOf(lines[i]), line: i + 1 })
   return rows
 }
-const topicRows = md => tableOf(md, TOPIC_HEAD)?.map(({ cells: c, line }) => ({ code: unquote(c[0]), raw: c[0], cat: c[1], sender: c[2], when: c[3], status: c[4], n: c.length, line }))
+const topicRows = md => tableOf(md, TOPIC_HEAD)?.map(({ cells: c, line }) => ({ code: unquote(c[0]), raw: c[0], cat: c[1], sender: c[2], when: c[3], status: c[4], level: c[5], n: c.length, line }))
 const prefixRows = md => tableOf(md, PREFIX_HEAD)?.map(({ cells: c, line }) => ({ form: unquote(c[0]), raw: c[0], count: c[1], rule: c[2], n: c.length, line }))
 const noTable = head => [`${DOC} 找不到表頭逐字是「| ${head.join(' | ')} |」的表`]
 
@@ -257,6 +246,9 @@ function checkTopicFormat(rows) {
     seen.add(r.code)
     if (!CATS.includes(r.cat)) errs.push(`${at}：分類「${r.cat}」不在允許的清單裡（${CATS.join('、')}）`)
     if (!STATUSES.includes(r.status)) errs.push(`${at}：狀態「${r.status}」不在允許的清單裡（${STATUSES.join('、')}）`)
+    if (!LEVELS.includes(r.level)) errs.push(`${at}：預設層級「${r.level}」不在允許的清單裡（${LEVELS.join('、')}）`)
+    else if (r.status === USED && r.level === LEVEL_OFF) errs.push(`${at}：${r.code} 是「${USED}」，預設層級不能寫「${LEVEL_OFF}」；真的不寄了就把狀態改成「${OLD}」`)
+    else if (r.status === OLD && r.level !== LEVEL_OFF) errs.push(`${at}：${r.code} 是「${OLD}」，預設層級要寫「${LEVEL_OFF}」，現在寫「${r.level}」`)
     if (!r.sender || !r.when) errs.push(`${at}：「誰寄出」和「什麼時候寄」不能空白`)
   }
   return errs
@@ -317,7 +309,7 @@ test('通知種類 5：前綴棘輪，五種舊寫法的實際次數不超過表
   }
 })
 
-test('通知種類 6：表一格式（種類代碼的寫法、不重複，分類與狀態在允許的清單內）', () => {
+test('通知種類 6：表一格式（種類代碼的寫法、不重複，分類、狀態與預設層級在允許的清單內）', () => {
   const errs = checkTopicFormat(ROWS)
   assert.equal(errs.length, 0, fail(errs))
 })
@@ -382,7 +374,7 @@ test('還原驗證：表二舊寫法的數字比實際少 1、程式裡舊前綴
   }
 })
 
-test('還原驗證：表一格式改壞（代碼大寫、重複、分類與狀態不在清單內），第 6 項都會報錯', { skip }, () => {
+test('還原驗證：表一格式改壞（代碼大寫、重複、分類、狀態與預設層級不在清單內、使用中寫關、舊名沒寫關），第 6 項都會報錯', { skip }, () => {
   const r = firstUsed()
   const bad = fn => checkTopicFormat(topicRows(editLine(r.line, fn)))
   assert.match(fail(bad(l => l.replace('`' + r.code + '`', '`Bad-Code`'))), /種類代碼「`Bad-Code`」不合規定/)
@@ -390,6 +382,10 @@ test('還原驗證：表一格式改壞（代碼大寫、重複、分類與狀�
   assert.match(fail(bad(l => `${l}\n${l}`)), new RegExp(`種類代碼 ${r.code} 重複登記`))
   assert.match(fail(bad(l => l.replace(`| ${r.cat} |`, '| 雜項 |'))), /分類「雜項」不在允許的清單裡/)
   assert.match(fail(bad(l => l.replace(`| ${USED} |`, '| 停用 |'))), /狀態「停用」不在允許的清單裡/)
+  assert.match(fail(bad(l => l.replace(/\| [^|]+ \|$/, '| 震動 |'))), /預設層級「震動」不在允許的清單裡/)
+  assert.match(fail(bad(l => l.replace(/\| [^|]+ \|$/, `| ${LEVEL_OFF} |`))), /預設層級不能寫「關」/)
+  const old = ROWS.find(r => r.status === OLD)
+  if (old) assert.match(fail(checkTopicFormat(topicRows(editLine(old.line, l => l.replace(/\| [^|]+ \|$/, `| ${LEVEL_PAGE} |`))))), /預設層級要寫「關」/)
 })
 
 test('取法驗證：後台三種寫法都抓得到；定義、授權、註解、比對用的值不算；看不懂的寫法會報錯', () => {

@@ -198,7 +198,7 @@ test('手機殼（真的掛載）：m.html 裡真的標籤：安裝並登入的�
     const box = l.m.find('.m-dv-setup > .m-dv-confirm')
     assert.equal(box.getAttribute('aria-label'), LOGIN_TEXT.confirmTitle('辦公室', 'Codex'))
     assert.equal(box.querySelectorAll('p')[0].textContent, LOGIN_TEXT.confirmBody('Codex'))
-    await l.m.trigger(l.m.findAll('button', box)[0], 'click')
+    await l.m.trigger(l.m.findAll('button', box)[1], 'click')
     assert.deepEqual(l.calls, ['loginYes'])
     Object.assign(l.loginSt, { stage: 'show', code: 'ABCD-EFGH', left: 61, name: '', openErr: '' })
     await settle(l.m)

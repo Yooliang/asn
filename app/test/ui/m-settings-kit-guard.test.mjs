@@ -87,23 +87,19 @@ test('#2105 手機：m.js 註冊共用元件、m.html 載入 kit.css', () => {
   assert.ok(MJS.indexOf('Object.entries(UI_KIT)') < MJS.indexOf("app.mount('#app')"), '註冊要在 mount 之前')
 })
 
-// 「設備詳情」「換新電腦」搬進 AsnDeviceDetail／AsnDeviceReplace（#1763 C7b-1）：同樣在設備與帳號頁（不在 SET 那一段），門檻 18 不變。
-// 手機版面的按鈕本來就是 #2105 還沒換的裸 m-btn／m-dv-refresh（樣子不准變，跟著元件一起搬），不是共用按鈕，所以這裡守：裸按鈕數量沒變、搬過來的沒有改成 asn-button，m.js 註冊兩個元件。
-test('#2105 手機設備詳情與換新電腦（AsnDeviceDetail／AsnDeviceReplace 的手機版面）：裸按鈕數量固定（詳情 4＋2、換新電腦 2）、共用按鈕只有版本區的「更新」；m.js 註冊元件', () => {
+test('#2105 手機設備詳情與換新電腦（AsnDeviceDetail／AsnDeviceReplace 的手機版面）：裸按鈕只剩動作列與夥伴列（詳情 4、換新電腦 0）、改名與換新電腦走共用按鈕；m.js 註冊元件', () => {
   const src = read('../../ui/parts/device-detail.mjs')
   const detailStack = src.slice(src.indexOf('<section class="m-dv-node"'), src.indexOf('// 「換新電腦」取代卡片共用元件'))
   const replaceStack = src.slice(src.lastIndexOf('<template v-else>'))
   assert.ok(detailStack.includes('m-dv-info') && replaceStack.includes('m-dv-replace'), '前提：切得到手機版面')
   const raw = s => (s.match(/<button[\s>]/g) ?? []).length
-  assert.equal(raw(detailStack), 6, '改名（儲存、取消，或改名）、顯示回名單、永久移除：表單 2 顆＋動作列 3 顆，兩條路只會出現一組；另外夥伴的「全部 N 位／收合」1 顆（#2983）')
-  assert.equal(raw(replaceStack), 2, '保留、取代')
-  assert.equal(buttons(detailStack).length, 2, '共用按鈕只有兩顆：版本區的「更新」（#2983），以及寬版才傳 head 時畫的返回鈕（#3494）')
+  assert.equal(raw(detailStack), 4, '動作列 3 顆（改名、顯示回名單、永久移除）＋夥伴的「全部 N 位／收合」1 顆（#2983）；改名表單的取消、儲存已換共用按鈕')
+  assert.equal(raw(replaceStack), 0, '保留、取代已換共用按鈕，沒有裸按鈕')
+  assert.equal(buttons(detailStack).length, 4, '共用按鈕四顆：改名表單的取消與儲存（#2105）、版本區的「更新」（#2983），以及寬版才傳 head 時畫的返回鈕（#3494）')
   assert.match(detailStack, /<div class="dv-dev-h" v-if="head">\s*<asn-button class="dv-back"/, '返回鈕只在傳了 head 時才畫，手機不傳，樣子不變')
-  assert.equal(buttons(replaceStack).length, 0, '換新電腦的手機版面沒有共用按鈕（#2105 另案換）')
+  assert.equal(buttons(replaceStack).length, 2, '換新電腦的保留、取代是共用按鈕（#2105）')
 })
 
-// 「被擋下的提示」「指紋列」搬進 AsnPeerBlocked／AsnPeerFingerprint（#1763 C7b-2a）：同樣在設備與帳號頁（不在 SET 那一段），門檻 18 不變。
-// 手機版面的按鈕本來就是 #2105 還沒換的裸 m-btn（樣子不准變，跟著元件一起搬）：被擋下 3 顆（重新認這台；確認中的取消、確定，兩條路只會出現一組）、指紋列 1 顆（確認），沒有共用按鈕。
 test('#2105 手機被擋下與指紋列（AsnPeerBlocked／AsnPeerFingerprint 的手機版面）：裸按鈕數量照搬（3＋1）、沒有共用按鈕；m.js 註冊元件、m.html 不再自己刻', () => {
   const src = read('../../ui/parts/known-peers.mjs')
   const blockedStack = src.slice(src.indexOf('<div class="m-dv-block"'), src.indexOf('export const AsnPeerFingerprint'))

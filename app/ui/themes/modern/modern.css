@@ -37,10 +37,8 @@
 :root[data-skin="modern"] .search-in svg circle,:root[data-skin="modern"] .search-in svg path{stroke-width:1.75}
 :root[data-skin="modern"] .buddy:hover,:root[data-skin="modern"] .room-btn:hover{background:var(--modern-hover);border-color:transparent}
 
-/* ---------- 按鈕、對話框 ---------- */
-:root[data-skin="modern"] .aero-btn:hover,:root[data-skin="modern"] .gs-btn:hover,:root[data-skin="modern"] .pane-back:hover,:root[data-skin="modern"] .upd-btn:not(.asn-btn):hover,:root[data-skin="modern"] .login-btn:hover{background:var(--modern-hover)}
+:root[data-skin="modern"] .aero-btn:hover,:root[data-skin="modern"] .gs-btn:hover,:root[data-skin="modern"] .pane-back:hover,:root[data-skin="modern"] .upd-btn:not(.asn-btn):hover{background:var(--modern-hover)}
 
-/* ---------- 對話：分頁列、工具列、訊息、輸入框 ---------- */
 :root[data-skin="modern"] .ctab:hover{background:var(--modern-hover)}
 :root[data-skin="modern"] .ctab.on{border-color:var(--line);background:var(--panel)}
 :root[data-skin="modern"] .tool:hover{border-color:transparent;background:var(--modern-hover)}
