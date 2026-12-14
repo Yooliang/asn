@@ -461,9 +461,13 @@ fn pi_model_spec(wire: &str) -> String {
     w.to_string()
 }
 
-/// 等待時間的中文寫法（滿一分鐘用分鐘，否則秒）
 fn wait_text(ms: u64) -> String {
-    if ms >= 60_000 { format!("{} 分鐘", ms / 60_000) } else { format!("{} 秒", ms / 1000) }
+    let (min, sec) = (ms / 60_000, ms % 60_000 / 1000);
+    match (min, sec) {
+        (0, _) => format!("{sec} 秒"),
+        (_, 0) => format!("{min} 分鐘"),
+        _ => format!("{min} 分 {sec} 秒"),
+    }
 }
 
 enum Awaited {
