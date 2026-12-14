@@ -36,6 +36,7 @@ const HOOKS: &[(&str, &str, Hook, &str)] = &[
     ("src/launch/term.rs", "test_clock_offset", Hook::Inject, "struct 欄位：只讓 meta_now() 回現在加偏移；逾時判斷照正式版（#2467）"),
     ("src/launch/term.rs", "test_launch_config", Hook::Inject, "struct 欄位：有值時取代讀啟動設定檔的結果；拿到之後怎麼用照正式版（#2467）"),
     ("src/quota/quota_readers.rs", "STORE", Hook::Inject, "只在測試時取代 Windows 憑證管理員的讀、寫、刪；呼叫端照正式版（#2467）"),
+    ("src/vendors/claude/claude_accounts/switching.rs", "_q", Hook::Lock, "struct 欄位：測試鎖，正式入口在測試建置拿共用 LOCK 前先排同一把隊、放掉 LOCK 後才放排隊鎖，讓用正式入口的測試與 lock_for_test 互斥；正式版不編進此欄位，拿鎖條件與順序照正式版（#3814）"),
 ];
 
 fn test_cfg_rest(line: &str) -> Option<&str> {
