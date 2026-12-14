@@ -217,6 +217,13 @@ fn 無頭版讀到換帳號畫面_帳號設定開著才替本人按完_認不得
     let stuck = auto::take_notices();
     assert_eq!(stuck.len(), 1);
     assert!(!stuck[0].continued);
+    watch.tick(&rig.svc, 1_240_000, true, None, &quiet);
+    assert!(auto::take_notices().is_empty(), "同一段停著只通知一次");
+    *rig.runner.inner.screen.borrow_mut() = SESSION_SCREEN.into();
+    watch.tick(&rig.svc, 1_300_000, true, None, &quiet);
+    *rig.runner.inner.screen.borrow_mut() = menu().replace("Exit Claude Code", "Leave Claude Code");
+    watch.tick(&rig.svc, 1_360_000, true, None, &quiet);
+    assert_eq!(auto::take_notices().len(), 1, "畫面消失後又出現要再通知");
 }
 
 #[test]
