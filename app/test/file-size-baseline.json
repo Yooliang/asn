@@ -8,7 +8,7 @@
     "src-tauri/src/agent_tools/models/tests.rs": 768,
     "src-tauri/src/askpass/tests.rs": 624,
     "src-tauri/src/bridge/engines/acp_sensitive/tests_form.rs": 730,
-    "src-tauri/src/bridge/engines/partner_queue/tests.rs": 1528,
+    "src-tauri/src/bridge/engines/partner_queue/tests.rs": 1526,
     "src-tauri/src/bridge/engines/rpc/tests.rs": 507,
     "src-tauri/src/bridge/forward_selftest.rs": 600,
     "src-tauri/src/bridge/partner_ops/tests.rs": 3694,
