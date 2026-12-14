@@ -46,6 +46,7 @@ export const CLOSED_REASONS = Object.freeze({
   // 沒有視窗的版本（asn-bridge）沒有設定頁
   headlessNoConsent: '到那台執行 asn-bridge remote on',
   headlessNoCwd: '到那台進要用的資料夾執行一次 claude 並按信任，約一分鐘後會自動更新',
+  inboxMode: '收件匣模式不提供遠端管理，請改用 asn-bridge run',
 })
 
 export const REASON = {
@@ -276,12 +277,15 @@ function gateReason(key, friend, ctx) {
   if (ctx.supported === false) return REASON.unsupported
   const machine = ctx.machines?.[friend.node]
   if (machine && machine.online === false) return REASON.offline
+  if (isInboxMachine(machine)) return closedWhy(machine)
   if (key !== 'info') {
     if (!ctx.loaded) return loadBlock(ctx)   // 沒查到設定時也不能確定開放了沒
     if (!machine?.launcher) return closedWhy(machine)
   }
   return ''
 }
+
+export const isInboxMachine = machine => typeof machine?.launch_closed_reason === 'string' && machine.launch_closed_reason.trim() === CLOSED_REASONS.inboxMode
 
 /** 那台沒開放遠端管理時的說明：認得的原因句照用；別的文字加前綴；沒帶（舊電腦）就是泛用說法 */
 export function closedWhy(machine) {

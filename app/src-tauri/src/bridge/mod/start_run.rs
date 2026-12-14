@@ -21,21 +21,14 @@ pub struct Running {
     pub(super) engines: Option<Arc<EngineSet>>,
     #[cfg_attr(not(test), allow(dead_code))]
     pub log: Arc<BridgeLog>,
-    /// 主迴圈（收信、送回信、ack 都在裡面依序處理）結束了：正常跑完、被 abort、panic 都會設（由 [`LoopDone`] 的 drop 設）
     pub(super) loop_done: Arc<std::sync::atomic::AtomicBool>,
-    /// 名單上傳的健康狀態（#2504）：和橋（Core）共用同一個，設定頁／主畫面的橫幅從這裡讀
     pub(super) roster_health: Arc<roster_health::RosterHealth>,
-    /// 系統告警代寄寄不出去的狀態（#2440）：主畫面橫幅從這裡讀（和名單橫幅同一種機制）
     pub(super) sys_alert_health: Arc<roster_health::SysAlertHealth>,
-    /// 夥伴資料同步連續失敗的狀態（#2559）：主畫面橫幅從這裡讀（同一種機制）
     pub(super) partner_health: Arc<roster_health::PartnerSyncHealth>,
-    /// 夥伴目錄存檔一直讀不成、收信暫停的狀態（#2479）：主畫面橫幅從這裡讀（同一種機制）
     pub(super) directory_health: Arc<roster_health::DirectoryHealth>,
-    /// 缺固定編號鍵的舊筆清單與整批移除的狀態（#2479）：主畫面橫幅從這裡讀
     pub(super) keyless: Arc<keyless::KeylessState>,
-    /// 夥伴目錄的唯讀把手（#2479）：畫面命令照夥伴代號找人
     pub(super) directory: Option<crate::partner::directory::PartnerDirectory>,
-    /// 現在有沒有開窗、換班這類事做到一半（無視窗版自己更新要等它做完才重啟，#2863）
+    pub(super) ops: Option<Arc<super::PartnerOps>>,
     pub(crate) window_busy: Arc<dyn Fn() -> bool + Send + Sync>,
 }
 
@@ -227,7 +220,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
     let directory_health = core.directory_health();
     let keyless = core.keyless_state();
     let directory = Some(core.directory_handle());
-    // 終端服務也拿一份唯讀把手（#2479 S1a）；停橋時由 `Running::stop` 收回
+    let ops = core.partner_ops_handle();
     crate::launch::term::hand_directory(directory.clone());
     let mut tasks = vec![];
     let loop_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -259,7 +252,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
         }
         None => log.line("no anon key: doorbell off, polling only"),
     }
-    Ok(Running { window_busy: Arc::new(move || window_work.iter().any(|f| f())), shutdown, worker: w, lock, tasks, engines: engine_set, log, loop_done, roster_health, sys_alert_health, partner_health, directory_health, keyless, directory })
+    Ok(Running { window_busy: Arc::new(move || window_work.iter().any(|f| f())), shutdown, worker: w, lock, tasks, engines: engine_set, log, loop_done, roster_health, sys_alert_health, partner_health, directory_health, keyless, directory, ops })
 }
 
 pub(super) fn now() -> u64 {
