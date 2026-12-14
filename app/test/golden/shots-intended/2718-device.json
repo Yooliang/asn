@@ -1,0 +1,11 @@
+{
+  "reason": "#2718 逐處替換：設備頁「允許別台設備替這台切換帳號」與「信任」允許登入勾選框換成 AsnToggle 開關元件。預期差異只有設備詳情該兩列由勾選框變開關（軌道＋旋鈕＋文字），其餘版面不變。",
+  "scenarios": [
+    "list-set-narrow-devices-aero",
+    "list-set-narrow-devices-modern",
+    "list-set-narrow-devices-line",
+    "m-set-devices-aero",
+    "m-set-devices-modern",
+    "m-set-devices-line"
+  ]
+}
