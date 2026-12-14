@@ -92,7 +92,7 @@ test('接線守門：切換用到純函式；方向鍵只在大圖開著時攔�
   assert.match(pane, /from '\.\.\/\.\.\/photo\/photo-nav\.mjs'/)
   assert.match(pane, /if \(viewer\.value\) \{\s*const dir = keyDir\(e\)/)
   assert.match(pane, /swipeDir\(/)
-  assert.match(pane, /class="aero-btn pv-btn pv-close"[\s\S]{0,120}aria-label="關閉"/)
+  assert.match(pane, /class="pv-btn pv-close"[\s\S]{0,120}aria-label="關閉"/)
   assert.match(pane, /class="pv-nav pv-prev"[\s\S]{0,160}stepViewer\(-1\)" aria-label="上一張"/)
   assert.match(pane, /class="pv-nav pv-next"[\s\S]{0,160}stepViewer\(1\)" aria-label="下一張"/)
 })

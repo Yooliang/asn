@@ -1,11 +1,4 @@
-// 手機版「雲端代理」（#756、todo-next-199）：把雲端代理加進好友名單——輸入名字、取得只顯示一次的金鑰與要貼給代理的說明、
-// 看到「已上線」、已加入的清單、移除、輸入短碼核准無畫面主機。流程與電腦版（lib/account/cloud-invite.mjs）相同，後台指令也是同一組
-// （cloud_agent_create／list／revoke／approve，用登入憑證，憑證只在 Rust 端；沒登入就不能用），手機沒有多拿任何權限。
-// 沒有「重發金鑰」：電腦版也沒有，金鑰弄丟就移除後重新邀請（真正的重發排在 todo-next-200，兩個平台一起做）。
-// 金鑰規矩：只存在這個物件的記憶體，按「完成」、離開這一頁都會丟掉；不寫本機偏好、不寫檔、不進任何記錄。
-// 剪貼簿：複製金鑰後 60 秒清掉（頁面還在前景時）；按「完成」、離開這一頁、回到前景發現已經過了 60 秒也清。
-// 讀剪貼簿在 WebView 會跳權限詢問，所以不讀：一律直接清成空白（本人 60 秒內又複製了別的，也會被清掉）。
-// 這個檔在 node 也要能載入（測試）：Vue、剪貼簿、計時器都由呼叫端傳進來。
+import { approveFields, createHostApprove } from '../account/host-approve.mjs'
 import { DEFAULT_NAME, cleanName, cloudErrorText as errText, joined, rowsFromList } from '../account/cloud-invite.mjs'
 
 export const CLIP_CLEAR_MS = 60_000
@@ -54,38 +47,27 @@ export const CLOUD_TEXT = {
   approveName: '主機的名字',
   approveId: '節點代號（可留空，系統自動取）',
   approveGo: '核准',
-  approveNeedName: '請輸入這台主機的名字（1 到 40 個字）',
-  approveNeedCode: '請輸入主機上顯示的設備碼',
-  approved: (name, id) => `已核准「${name}」（${id}），主機會自動拿到金鑰，不用再貼任何東西。`,
   loading: '讀取中…',
 }
 
-/**
- * deps：
- *   api       { list, create, revoke, rename, approve }（cloudApi）
- *   status    () → { signed_in }（authApi.status）
- *   clip      { write(text) }（navigator.clipboard 的包裝；不讀剪貼簿）
- *   now       () → 毫秒
- *   timer     { set(fn, ms) → id, clear(id) }
- *   reactive  讓畫面追蹤狀態（測試傳 o => o）
- */
 export function createMobileCloud({ api, status, clip, now = () => Date.now(), timer = { set: setTimeout, clear: clearTimeout }, reactive = o => o }) {
   const s = reactive({
-    signedIn: null,        // null＝還沒問到
+    signedIn: null,
     rows: [], loading: false, busy: false, msg: '',
-    stage: 'list',         // list｜form｜created
+    stage: 'list',
     name: DEFAULT_NAME,
-    approveForm: false, code: '', hostName: '', hostId: '', approved: '',
-    created: null,         // { id, name, key, invite } —— 只在記憶體，按「完成」就丟
+    ...approveFields(),
+    created: null,
     reveal: false, copiedKey: false, copiedInvite: false, clipNote: '',
     confirmId: '',
     renameId: '', renameName: '',
   })
+  const approveFlow = createHostApprove({ s, api, errText, cleanName })
   let clearTimerId = null, copiedAt = 0, copiedKeyText = ''
-  let loadMsg = ''   // 最近一次讀取失敗留在畫面上的提示（輪詢成功後要消掉，不能一直掛著）
-  let confirmedNext = false   // 下一次 leave 是本人在「要離開嗎」按了離開
-  let expireNext = false   // 下一次 leave 是因為保留時間到了（要明講金鑰丟了）
-  let epoch = 0   // 離開這一頁就加一：建立途中離開，回來的金鑰不保留（見 create）
+  let loadMsg = ''
+  let confirmedNext = false
+  let expireNext = false
+  let epoch = 0
 
   const stopClearTimer = () => { if (clearTimerId != null) { timer.clear(clearTimerId); clearTimerId = null } }
 
@@ -159,7 +141,7 @@ export function createMobileCloud({ api, status, clip, now = () => Date.now(), t
     epoch++
     const hadKey = !!s.created
     s.created = null; s.reveal = false; s.copiedKey = false; s.copiedInvite = false; s.stage = 'list'
-    s.confirmId = ''; s.renameId = ''; s.renameName = ''; s.msg = ''; s.approveForm = false; s.code = ''; s.hostName = ''; s.hostId = ''; s.approved = ''
+    s.confirmId = ''; s.renameId = ''; s.renameName = ''; s.msg = ''; approveFlow.reset()
     const expired = expireNext, confirmed = confirmedNext
     expireNext = false; confirmedNext = false
     await clearClipboard()
@@ -195,22 +177,6 @@ export function createMobileCloud({ api, status, clip, now = () => Date.now(), t
       await load()
     } catch (e) { s.msg = errText(e) } finally { s.busy = false }
   }
-  // 核准無畫面主機：主機上跑 asn-bridge login 會印出短碼；這裡輸入短碼、替主機取名。金鑰不經過這裡（主機自己輪詢拿）
-  async function approve() {
-    if (s.busy) return
-    const n = cleanName(s.hostName)
-    if (!n) { s.msg = CLOUD_TEXT.approveNeedName; return }
-    if (!String(s.code).trim()) { s.msg = CLOUD_TEXT.approveNeedCode; return }
-    s.busy = true; s.msg = ''; s.approved = ''
-    try {
-      const r = await api.approve(s.code, n, String(s.hostId).trim())
-      s.approved = CLOUD_TEXT.approved(r?.name || n, r?.id || '')
-      s.approveForm = false; s.code = ''; s.hostName = ''; s.hostId = ''
-    } catch (e) { s.msg = errText(e) } finally { s.busy = false }
-  }
-  const openApprove = () => { s.msg = ''; s.approved = ''; s.approveForm = true }
-  const cancelApprove = () => { s.approveForm = false }
-
   const justJoined = () => !!s.created && joined(s.rows, s.created.id)
-  return { state: s, markExpired, confirmLeave, load, openForm, cancelForm, create, copyKey, copyInvite, onVisible, done, leave, revoke, openRename, cancelRename, rename, approve, openApprove, cancelApprove, justJoined, clearClipboard }
+  return { state: s, markExpired, confirmLeave, load, openForm, cancelForm, create, copyKey, copyInvite, onVisible, done, leave, revoke, openRename, cancelRename, rename, approve: approveFlow.approve, press: approveFlow.press, unpress: approveFlow.unpress, look: approveFlow.look, openApprove: approveFlow.open, cancelApprove: approveFlow.cancel, justJoined, clearClipboard }
 }

@@ -502,37 +502,21 @@ pub struct TermService<R, F> {
     runner: R,
     fs: F,
     status_gap: Duration,
-    /// 開 agy 時另外帶的參數（#374：`--settings <檔>` 接上 Gemini 狀態列，見 gemini_session.rs）。
-    /// 正式由 live() 設定；沒設（測試、沒有畫面的建置）就照舊只跑執行檔。回空的＝這次不帶。
     agy_args: Option<AgyArgs>,
-    /// B2b 開關（關著＝行為跟第 1 階段完全一樣）。開了就改開在共用的 mux 裡；正式由 live() 依 win_term::switches_from 設定，Windows 預設開
     use_mux: bool,
-    /// 隔離設定檔要不要帶 exit_behavior = "Hold"（0.2.0 第 1 階段的做法）。預設 false＝跟 0.1.113 一樣只寫空設定；
-    /// 正式由 live() 在 ASN_TERM_WEZTERM=1 時設 true（#611）
+    panel_service: win_term::Service,
     hold_config: bool,
-    /// 夥伴窗格的包裝殼種類；正式＝`default_partner_shell()`，測試要驗哪一種就明確設
     partner_shell: PartnerShell,
-    /// 對話編號 → 這段對話現在的名字（#2475：名字的正本是 Claude 的 sessions 檔）。認回時以它為準；
-    /// 正式讀本機的 sessions 檔，測試換成假的（見 `set_session_names`）
     session_names: SessionNames,
-    /// 視窗現名 → ASN 用的名字（#2498 H2）。認回時標題寫 ASN 用的名字；開關關著＝原樣
     asn_name_of: AsnNameOf,
-    /// 有工作階段紀錄的程序編號：認「程序在哪個窗格」時，中途遇到就不算那個窗格的（見 `term_ident`）
     session_pids: term_ident::SessionPids,
-    /// mux 的檔案放在這底下的 ASN\m（正式＝%LOCALAPPDATA%；測試注入暫存資料夾）
     mux_base: Option<PathBuf>,
-    /// 和監看共用的紀錄（#2578 P1a-2）。建構時是記憶體版；正式啟動由 live() 在認回之前換成從工作資料夾載入的
     watch_ledger: std::sync::Arc<super::watch_ledger::WatchLedger>,
-    /// 夥伴目錄的唯讀把手（#2479 S1a）：收發橋啟動時交進來、停橋時收回；橋沒在跑＝None。後續各步認人一律拿代號問它
     directory: Mutex<Option<crate::partner::directory::PartnerDirectory>>,
     inner: Mutex<Inner>,
-    /// 看畫面用的游標與大小的短效快取：(通訊檔, 窗格編號) → (取得時刻, 內容)。
-    /// WezTerm 20240203 的 mux 在回答 `cli list` 時會走程序樹而當掉（upstream #7705），所以看畫面的路徑不能每幅都問
     view_meta_cache: Mutex<BTreeMap<(PathBuf, u64), (Instant, super::term_view::ViewMeta)>>,
-    /// 單元測試用的假時鐘：加在真實時間上的偏移
     #[cfg(test)]
     test_clock_offset: Mutex<Duration>,
-    /// 單元測試注入啟動設定，避免依賴本機 launcher.json。
     #[cfg(test)]
     test_launch_config: Mutex<Option<LaunchConfig>>,
 }
@@ -555,6 +539,8 @@ thread_local! {
     static TEST_TERM_PID: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
 }
 
+#[cfg(test)]
+mod panel_service_tests;
 #[cfg(test)]
 mod remote_guard_tests;
 #[cfg(test)]
@@ -587,6 +573,7 @@ mod names;
 mod notices;
 mod mismatch;
 mod watch;
+mod account_watch;
 mod facade;
 mod helpers;
 mod early_exit;

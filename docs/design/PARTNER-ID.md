@@ -65,7 +65,7 @@ migration `20261022060000_partner_succession.sql`（尚未套用）。四件事�
 `relay.messages_resolve_partner`（第一期的 before insert trigger）多做一步：收件人（`to_node`＋`to_agent`）解析到夥伴後，**同時成立**才改投——
 
 1. 解析是靠「7 天內改掉的舊名」（沒有夥伴現在叫這個名字）；
-2. `relay.roster` 裡沒有同名且 3 分鐘內回報過的在線視窗（名單與夥伴同步之間的空檔也算「有人用」）；
+2. `relay.roster` 裡沒有同名且 5 分鐘內回報過的在線視窗（名單與夥伴同步之間的空檔也算「有人用」）；
 3. 夥伴現在的名字存在、在同一個節點、和寫的不同。
 
 → `to_agent` 換成現在的名字，原本寫的記在 `forwarded_from`，`to_partner_id` 照第一期記下。名字現在有人用（夥伴現用或名單上有）就一個字不改；超過 7 天、別的節點、解析不到都不改。整段包在 `exception when others then null`，出事不擋寄信。誰收到信因此只在「確實是舊名、新名字存在、舊名沒人用」時才變。
@@ -87,7 +87,7 @@ migration `20261022060000_partner_succession.sql`（尚未套用）。四件事�
   - `partner_succeed`：body `{predecessor, node, name}`＝前任夥伴 ID、新視窗所在節點與名字。資料庫函式 `irori_relay_partner_succeed(p_user, p_caller, p_predecessor, p_node, p_name)`：
     - 簽章的人必須擁有「呼叫的節點」與「新視窗的節點」（`asn_user_owns_node`），前任必須在同一個租戶，否則 `forbidden`；沒簽章 401（Edge Function 就擋，不打資料庫）。
     - 新視窗必須已被 `partner_sync` 認進來（有自己的夥伴列），否則 `not_found`（橋剛啟動；介面會稍後再試）。
-    - 前任的視窗 3 分鐘內還在名單上 → `predecessor_live`（409）：兩個視窗不能同時用同一個夥伴 ID，請先把舊視窗關掉。
+    - 前任的視窗 5 分鐘內還在名單上 → `predecessor_live`（409）：兩個視窗不能同時用同一個夥伴 ID，請先把舊視窗關掉。
     - 併掉的那個編號記在接班紀錄（`replaced_id`），那台電腦下次同步還帶著它時照紀錄換成前任。
     - 成功：夥伴 ID 沿用前任；`node`／`current_name`／`current_session`／引擎／模型改成新視窗的；新夥伴的 session 與舊名紀錄併進前任（前任原本開著的 session 記結束時間，最多留 50 筆）；信上 `to_partner_id`／`from_partner_id` 指向新夥伴的全部改指前任；新視窗原本那筆夥伴刪除；同節點時前任原本的名字記成舊名（寄給它的信會轉到新名字）；寫一筆 `relay.partner_handovers`（稽核，跟著夥伴一起刪）。同一個新視窗重複送出沒有副作用。兩個節點的同步鎖按固定順序拿，接班期間 `partner_sync` 不會插進來。
 - **跨設備接班**：呼叫節點、新視窗節點、前任原本的節點可以是三台不同的設備（只要都是這個人的）；成功後夥伴的目前節點就是新視窗所在的設備。

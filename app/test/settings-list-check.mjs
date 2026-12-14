@@ -137,7 +137,6 @@ export function diffKeys(label, truthKeys, otherKeys) {
   return errs
 }
 
-// 從原始碼取出 `const f = { … }; void patchWithFallback` 的頂層欄位名（`...deviceFieldsToSave(devPrefs)` 展開成 deviceFields）
 export const topFields = (src, startRe, deviceFields) => {
   const m = startRe.exec(src)
   if (!m) throw new Error(`找不到存檔欄位那一行：${startRe}`)
@@ -153,6 +152,7 @@ export const topFields = (src, startRe, deviceFields) => {
   }
   return part.map(s => s.trim()).filter(Boolean).flatMap(s => {
     if (s.startsWith('...deviceFieldsToSave')) return deviceFields
+    if (s.startsWith('...dimsToSave')) return ['tabDim', 'groupDim', 'groupOrder']
     const name = /^([A-Za-z_$][\w$]*)\s*(:|$)/.exec(s)
     if (!name) throw new Error(`看不懂的存檔欄位：${s.slice(0, 40)}`)
     return [name[1]]

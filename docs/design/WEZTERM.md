@@ -149,7 +149,7 @@
 1. **Edge `relay`**：`requestPartnerOp` 沒有本人簽章（`signedUser` 為空）在打資料庫前就回 401；`PARTNER_OPS` 清單加入 `window`、`adopt`，`parsePartnerOp` 只留該動作用得到的欄位，其餘丟掉。
 2. **資料庫函式 `asn_relay_partner_op`**（security definer，ACL 維持只有 `postgres`、`service_role`）：
    - 呼叫節點與目標節點都要是簽章者名下、同租戶、狀態 active，否則 `forbidden`／`not_found`；
-   - 目標名字 3 分鐘內要在名單上，否則 `not_found`（這同時擋掉「電腦離線」，畫面灰掉寫「電腦離線」）；
+   - 目標名字 5 分鐘內要在名單上，否則 `not_found`（這同時擋掉「電腦離線」，畫面灰掉寫「電腦離線」）；
    - 收發室與 ASN 自己的視窗一律 `protected`；
    - 目標電腦沒開「允許我的其他設備替這台開新視窗」（`launcher` 為空）回 `no_launcher`，畫面灰掉寫「未開遠端」；
    - 同一視窗有未完成的操作回 `busy`；每台電腦每小時最多 30 次，回 `rate_limited`。

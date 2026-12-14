@@ -306,10 +306,10 @@
 .m-chat .tool.icon svg{width:26px;height:26px}
 .m-chat .composer{align-items:flex-end;padding:6px 8px;gap:8px}
 .m-chat .composer textarea{height:auto;min-height:44px;max-height:120px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel);font-size:16px;user-select:text;-webkit-user-select:text;field-sizing:content}
-.m-chat .composer .aero-btn{align-self:flex-end;min-width:68px;min-height:44px;border-radius:10px;font-size:16px}
+.m-chat .composer .composer-send{align-self:flex-end;min-width:68px;min-height:44px;border-radius:10px;font-size:16px}
 .m-chat .picker{grid-template-columns:repeat(6,1fr);left:8px;right:8px}
 .m-chat .picker button{height:44px;font-size:22px}
-.m-body .photo-viewer .aero-btn{min-height:44px;padding:0 16px}
+.m-body .photo-viewer .pv-btn{min-height:44px;padding:0 16px}
 .m-chat .filecard{min-height:44px}
 .m-chat .att-acts button{min-height:32px;padding:6px 10px}
 .m-chat .att-acts button:first-of-type{padding-left:0}

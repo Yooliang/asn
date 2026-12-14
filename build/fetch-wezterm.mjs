@@ -1,9 +1,3 @@
-// 把 ASN 自建的 WezTerm（固定版本，見 wezterm-pins.json 的 windows_bundle）取下來，只留 ASN 用得到的 7 個檔，放進 src-tauri/resources/wezterm/，
-// 讓 Tauri 隨 Windows 安裝檔一起打包（內建終端機用；裝好後在安裝資料夾的 wezterm 底下，ASN 預設從那裡找）。
-//   node build/fetch-wezterm.mjs           下載（有快取就用快取）→ 驗建置來源證明（attestation）→ 核對雜湊與大小 → 解出 7 個檔與授權文字
-//   ASN_SKIP_WEZTERM=1                       略過（不打包 WezTerm；例如只想快速試別的）。會清空 resources/wezterm；發版（release.mjs）不准略過
-// 來源是本 repo 的 wezterm-build.yml 建出來的 release（上游 20240203 加上上游 #7706 與 ASN 修補 0001（build_proc 改迭代、深度上限 64，修 mux-server 的堆疊溢位）、0002（父行程啟動時間要早於子行程，PID 重用不錯接）、0003（mux-server 定時寫存活訊號 heartbeat.json，供 ASN 判斷終端服務是否卡死）、0004（連線結束就放掉通知訂閱，記憶體不再隨連線次數增加）；清單見 docs/design/WEZTERM-自建修改清單.md）。
-// 來源證明、雜湊、大小任何一項不符都讓建置失敗，不退回上游官方版。驗來源證明要用 gh CLI（發版機本來就有）。只在 Windows 上做。
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -20,8 +14,7 @@ export const WEZTERM_SIGNER_WORKFLOW = BUNDLE.signer_workflow
 export const WEZTERM_ZIP_SHA256 = BUNDLE.sha256
 export const WEZTERM_ZIP_SIZE = BUNDLE.size
 export const WEZTERM_LICENSE_SHA256 = PINS.license_sha256
-// 只留這 7 個：視窗與命令列、mux-server（0.2.0 夥伴窗格改由它常駐）、終端機後端（conpty）、顯示用的 ANGLE。不附除錯檔、strip-ansi-escapes、mesa 軟體算圖
-export const WEZTERM_FILES = ['wezterm-gui.exe', 'wezterm.exe', 'wezterm-mux-server.exe', 'conpty.dll', 'OpenConsole.exe', 'libEGL.dll', 'libGLESv2.dll']
+export const WEZTERM_FILES = ['wezterm.exe', 'wezterm-mux-server.exe', 'conpty.dll', 'OpenConsole.exe']
 const ZIP_NAME = BUNDLE.zip
 export const WEZTERM_ZIP_URL = `https://github.com/${WEZTERM_BUNDLE_REPO}/releases/download/${WEZTERM_BUNDLE_TAG}/${ZIP_NAME}`
 
@@ -33,7 +26,7 @@ const SOURCE_TEXT = `WezTerm ${WEZTERM_VERSION}（ASN 自行建置，多套用�
 壓縮檔 SHA-256：${WEZTERM_ZIP_SHA256}
 建置來源證明：gh attestation verify <壓縮檔> -R ${WEZTERM_BUNDLE_REPO} --signer-workflow ${WEZTERM_SIGNER_WORKFLOW}
 授權：MIT（見同資料夾的 LICENSE.md）。OpenConsole.exe 與 conpty.dll 來自 Microsoft Terminal（MIT）。
-ASN 只取用其中 7 個檔（wezterm-gui.exe、wezterm.exe、wezterm-mux-server.exe、conpty.dll、OpenConsole.exe、libEGL.dll、libGLESv2.dll）；
+ASN 只取用其中 4 個檔（wezterm.exe、wezterm-mux-server.exe、conpty.dll、OpenConsole.exe）；
 各檔都出自上面那個壓縮檔，取用前先驗建置來源證明，再以壓縮檔的 SHA-256 與大小核對。這是固定版本，換版本前會重新驗證。
 `
 

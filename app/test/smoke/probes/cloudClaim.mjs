@@ -4,7 +4,7 @@ export const cloudClaimProbeSource = ({ cloudClaim, short = false }) => `(async 
   const short = ${JSON.stringify(short)};
   try {
   ${SLEEP_JS}
-  const phone = ${JSON.stringify(cloudClaim === 'phone' || cloudClaim === 'paired-long')}, narrow = ${JSON.stringify(cloudClaim === 'narrow')}, pairedLong = ${JSON.stringify(cloudClaim === 'paired-long')};
+  const phone = ${JSON.stringify(cloudClaim === 'phone' || cloudClaim === 'paired-long' || cloudClaim === 'paired-offline')}, narrow = ${JSON.stringify(cloudClaim === 'narrow')}, pairedLong = ${JSON.stringify(cloudClaim === 'paired-long')}, pairedOffline = ${JSON.stringify(cloudClaim === 'paired-offline')};
   const until = async f => { for (let i = 0; i < 50; i++) { if (f()) return true; await sleep(100) } return false };
   const shown = e => e.getClientRects().length > 0;
   if (narrow) {
@@ -31,6 +31,30 @@ export const cloudClaimProbeSource = ({ cloudClaim, short = false }) => `(async 
     const card = row.closest('.asn-acct'), q = card.querySelector('.asn-acct-quota').getBoundingClientRect(), d = card.querySelector('.asn-acct-devs').getBoundingClientRect();
     if (d.top < q.bottom - 1) return { ok: false, why: '360 寬帳號卡沒有上下排' };
     return { ok: true, why: '已配對長名字收成省略號、標題完整、上下排' };
+  }
+  if (pairedOffline) {
+    const stateEl = () => [...document.querySelectorAll('.asn-acct-cloudstate')].find(e => shown(e) && e.textContent.trim() === '已配對，目前離線');
+    if (!await until(() => stateEl())) return { ok: false, why: '離線雲端列沒有「已配對，目前離線」標籤' };
+    const row = stateEl().closest('.asn-acct-cloud'), btn = row.querySelector('.asn-acct-cloudpartners'), title = row.querySelector('.asn-acct-cloudtitle');
+    if (!btn || btn.textContent.trim() !== '加入夥伴') return { ok: false, why: '離線雲端列沒有「加入夥伴」鈕' };
+    let last = null, still = 0;
+    for (let i = 0; i < 50 && still < 3; i++) {
+      const b = btn.getBoundingClientRect(), at = b.left + ',' + b.top;
+      still = at === last ? still + 1 : 0;
+      last = at;
+      if (still < 3) await sleep(100);
+    }
+    if (still < 3) return { ok: false, why: '帳號頁滑入一直沒停下來，量不到離線雲端列' };
+    const rr = row.getBoundingClientRect(), sr = stateEl().getBoundingClientRect(), br = btn.getBoundingClientRect(), tr = title.getBoundingClientRect();
+    const overlap = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+    if (overlap(sr, br)) return { ok: false, why: '離線標籤和加入夥伴鈕疊在一起（標籤 ' + Math.round(sr.left) + ',' + Math.round(sr.top) + ' ' + Math.round(sr.width) + 'x' + Math.round(sr.height) + '；鈕 ' + Math.round(br.left) + ',' + Math.round(br.top) + ' ' + Math.round(br.width) + 'x' + Math.round(br.height) + '）' };
+    if (overlap(tr, br)) return { ok: false, why: '雲端標題和加入夥伴鈕疊在一起' };
+    for (const [what, r] of [['離線標籤', sr], ['加入夥伴鈕', br], ['雲端標題', tr]]) {
+      if (r.left < rr.left - 0.5 || r.right > rr.right + 0.5 || r.top < rr.top - 0.5 || r.bottom > rr.bottom + 0.5) return { ok: false, why: what + '超出雲端列' };
+      if (r.right > innerWidth + 0.5 || r.left < -0.5) return { ok: false, why: what + '超出畫面寬' };
+    }
+    if (stateEl().scrollWidth > stateEl().clientWidth + 1) return { ok: false, why: '離線標籤被截掉：' + stateEl().textContent.trim() };
+    return { ok: true, why: '離線標籤與加入夥伴鈕不重疊、都在雲端列內' };
   }
   const pairBtn = () => [...document.querySelectorAll('.asn-acct-cloudpair')].find(shown);
   const bodies = () => document.querySelectorAll('.cc-body').length;
@@ -102,6 +126,13 @@ export default {
     { name: 'list-cloud-claim-short', page: 'pages/list/list.html', width: 1100, height: 220, state: DESK, ready: '#app.win .dv-my .asn-acct', probe: { cloudClaim: 'wide', short: true } },
     { name: 'm-cloud-claim-390', page: 'pages/m/m.html', width: 390, height: 844, state: { signedIn: true, mnoself: 'android' }, ready: '#app.m .m-row-btn', probe: { cloudClaim: 'phone' } },
     { name: 'm-cloud-paired-long-360', page: 'pages/m/m.html', width: 360, height: 640, state: { signedIn: true, mcloudLong: true }, ready: '#app.m .m-row-btn', probe: { cloudClaim: 'paired-long' }, shot: 'm-cloud-paired-long-360.png' },
+    { name: 'm-cloud-paired-offline-360', page: 'pages/m/m.html', width: 360, height: 640, state: { signedIn: true, mcloudOffline: true }, ready: '#app.m .m-row-btn', probe: { cloudClaim: 'paired-offline' } },
+    { name: 'm-cloud-paired-offline-390', page: 'pages/m/m.html', width: 390, height: 844, state: { signedIn: true, mcloudOffline: true }, ready: '#app.m .m-row-btn', probe: { cloudClaim: 'paired-offline' } },
+    { name: 'm-cloud-paired-offline-360-modern', page: 'pages/m/m.html', width: 360, height: 640, state: { signedIn: true, mcloudOffline: true, skin: 'modern' }, ready: '#app.m .m-row-btn', probe: { cloudClaim: 'paired-offline' } },
+    { name: 'm-cloud-paired-offline-360-line', page: 'pages/m/m.html', width: 360, height: 640, state: { signedIn: true, mcloudOffline: true, skin: 'line' }, ready: '#app.m .m-row-btn', probe: { cloudClaim: 'paired-offline' } },
+    { name: 'm-cloud-paired-offline-280', page: 'pages/m/m.html', width: 280, height: 640, state: { signedIn: true, mcloudOffline: true }, ready: '#app.m .m-row-btn', probe: { cloudClaim: 'paired-offline' } },
+    { name: 'm-cloud-paired-offline-280-modern', page: 'pages/m/m.html', width: 280, height: 640, state: { signedIn: true, mcloudOffline: true, skin: 'modern' }, ready: '#app.m .m-row-btn', probe: { cloudClaim: 'paired-offline' } },
+    { name: 'm-cloud-paired-offline-280-line', page: 'pages/m/m.html', width: 280, height: 640, state: { signedIn: true, mcloudOffline: true, skin: 'line' }, ready: '#app.m .m-row-btn', probe: { cloudClaim: 'paired-offline' } },
     { name: 'list-cloud-claim-narrow', page: 'pages/list/list.html', width: 420, height: 800, state: DESK, ready: '#app.win', probe: { cloudClaim: 'narrow' } },
     { name: 'list-cloud-claim-wide', page: 'pages/list/list.html', width: 1100, height: 800, state: DESK, ready: '#app.win .dv-my .asn-acct', probe: { cloudClaim: 'wide' } },
   ],

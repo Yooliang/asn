@@ -42,7 +42,7 @@ export const TEXT = {
   fingerprint: '指紋',
   ownFp: fp => `這台電腦的指紋：${groupFp(fp)}`,
   loginOk: '允許這支手機替這台登入（Codex 等）',
-  loginOkWarn: '勾了之後，這支手機可以要求這台登入別家的 CLI；登入網址和代碼只會加密送到那支手機。只勾你自己的手機。',
+  loginOkWarn: '開了之後，這支手機可以要求這台登入別家的 CLI；登入網址和代碼只會加密送到那支手機。只開給你自己的手機。',
 }
 
 const ERR = [['紀錄壞了', '記住的設備紀錄壞了，請告訴開發團隊。']]

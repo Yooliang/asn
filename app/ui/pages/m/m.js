@@ -65,6 +65,7 @@ import {
 } from '../../lib/account/relogin-bar.mjs'
 import { AsnAboutPanel } from '../../parts/about-panel.mjs'
 import { AsnNotifyPanel } from '../../parts/notify-panel.mjs'
+import { AsnVoicePanel } from '../../parts/voice-panel.mjs'
 import { AsnLookPanel } from '../../parts/look-panel.mjs'
 import { AsnReleaseLog, AsnUpdatePanel } from '../../parts/update-panel.mjs'
 import { AsnProfilePanel } from '../../parts/profile-panel.mjs'
@@ -138,7 +139,7 @@ const app = createApp({
       peerSheetBody, replaceSt, replaceFlow, replaceCards, replacePick, replaceDo, replaceKeep, noticeGos,
       goNotice, settingRows, settingCat, settingTitle, rel, loadRel, relLog, relNote, playView, rowHasDot,
       openPlay, cloud, cloudSt, cloudLayout, openSetting, about, openLoginPage, openAboutLink, notifyList,
-      notifyLayout, setNotifyPref, lookList, lookLayout, setSkin, fixedLook, updateList, updateLayout,
+      notifyLayout, setNotifyPref, voiceList, voiceLayout, voiceVoices, voiceVoicesFailed, setVoicePref, lookList, lookLayout, setSkin, fixedLook, updateList, updateLayout,
       profileLayout, aboutLayout, aboutLogViewer, openGuides, askBeforeLeave, answerLeave,
       leaveAsk, leaveText, openGuide, lch, lchData, acctSigned, lchCtx, lchDevices, lchElig, lchChoices,
       lchVendors, lchRow, lchPi, lchAuto, lchModelLoader, lchModelChoice, lchModel, reloadLchModels, lchReq,
@@ -327,7 +328,7 @@ const app = createApp({
       leaveAsk, answerLeave, LEAVE_ASK_TEXT, leaveText,
       friends, callApi, dictApi, speakApi, readVoices, onCallState, openChat, openDeviceBuddy, chatBack, nameplateView, plain, back, openBanner, bannerHandover, contextLabel, elevatedBadge, sendTo, nudgeTo, addBarRecord, sendAttachTo, loadOlder, refreshAll,
       deviceListLayout, deviceDetailLayout, devUpdate, pressDevUpdate, acctRowFp, acctRowBlocked, cloud, cloudSt, cloudLayout, CLOUD_TEXT, CLOUD_COPY_NOTE, CLOUD_INVITE_NOTE,
-      settingRows, settingCat, settingTitle, openSetting, avSelf, avMates, openAvatarStyle, setAvatarStyle, AVATAR_STYLE_PAGE, advVendor, isAdvanced, advancedLayout, openAdvanced, ADVANCED_TEXT, replaceSt, replaceCards, replacePick, replaceDo, replaceKeep, REPLACE_TEXT, noticeGos, goNotice, noticeChat, noticeLog, tabHasDot, rel, relLog, relNote, loadRel, playView, rowHasDot, openPlay, updateList, updateLayout, profileLayout, avBusy, avMsg, selfHasUpload, pickAvatar, removeAvatar, accountText, loggingOut, doLogout,
+      settingRows, settingCat, settingTitle, openSetting, voiceList, voiceLayout, voiceVoices, voiceVoicesFailed, setVoicePref, avSelf, avMates, openAvatarStyle, setAvatarStyle, AVATAR_STYLE_PAGE, advVendor, isAdvanced, advancedLayout, openAdvanced, ADVANCED_TEXT, replaceSt, replaceCards, replacePick, replaceDo, replaceKeep, REPLACE_TEXT, noticeGos, goNotice, noticeChat, noticeLog, tabHasDot, rel, relLog, relNote, loadRel, playView, rowHasDot, openPlay, updateList, updateLayout, profileLayout, avBusy, avMsg, selfHasUpload, pickAvatar, removeAvatar, accountText, loggingOut, doLogout,
     }
   },
 })
@@ -363,6 +364,7 @@ app.component('asn-relogin-drawer', AsnReloginDrawer)
 app.component('asn-auth-entry', AsnAuthEntry)
 app.component('AsnAboutPanel', AsnAboutPanel)
 app.component('AsnNotifyPanel', AsnNotifyPanel)
+app.component('AsnVoicePanel', AsnVoicePanel)
 app.component('AsnLookPanel', AsnLookPanel)
 app.component('AsnUpdatePanel', AsnUpdatePanel)
 app.component('AsnProfilePanel', AsnProfilePanel)

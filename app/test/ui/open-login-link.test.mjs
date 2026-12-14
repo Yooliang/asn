@@ -24,9 +24,11 @@ const tagWith = (src, needle) => {
 test('① 重新登入頁與密碼請求框的「開啟登入頁」是按鈕，不是 target=_blank 的連結', () => {
   const login = tagWith(part, `$emit('open')`)
   const secret = tagWith(html, 'secOpenPage')
+  assert.match(login, /^<asn-button /)
+  assert.match(login, /class="m-btn-big"/)
+  assert.match(secret, /^<button type="button"/)
+  assert.match(secret, /m-btn m-btn-big/)
   for (const t of [login, secret]) {
-    assert.match(t, /^<button type="button"/)
-    assert.match(t, /m-btn m-btn-big/)
     assert.doesNotMatch(t, /target=/)
     assert.doesNotMatch(t, /href=/)
   }

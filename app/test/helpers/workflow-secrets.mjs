@@ -12,10 +12,9 @@ const STRIP = s => s.split('\n').map(l => l.replace(/(^|\s)#.*$/, '')).join('\n'
 const COUNT = t => (t.match(/\bsecrets\b/gi) ?? []).length
 const GOOD_TAIL = /^\.[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])/
 
-/** 每份 workflow 允許用到的 secret 名稱（唯一登記處）：沒登記的檔一個都不准；各守門的逐 job 表（誰用哪幾個）必須是這裡的子集 */
 export const SECRET_NAMES = {
-  '.github/workflows/asn-release.yml': ['TAURI_SIGNING_PRIVATE_KEY', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD'],
-  '.github/workflows/asn-release-linux.yml': ['TAURI_SIGNING_PRIVATE_KEY', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD'],
+  '.github/workflows/asn-release.yml': ['ASN_SITE_RECORD_KEY', 'TAURI_SIGNING_PRIVATE_KEY', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD'],
+  '.github/workflows/asn-release-linux.yml': ['ASN_SITE_RECORD_KEY', 'TAURI_SIGNING_PRIVATE_KEY', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD'],
   '.github/workflows/asn-release-android.yml': ['ASN_GOOGLE_SERVICES_JSON', 'ASN_PLAY_SA_JSON_B64', 'ASN_PLAY_UPLOAD_JKS', 'ASN_PLAY_UPLOAD_PASSWORD'],
   '.github/workflows/site-deploy.yml': ['FIREBASE_SERVICE_ACCOUNT_ASNMESSENGER'],
 }

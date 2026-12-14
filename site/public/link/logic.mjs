@@ -42,6 +42,8 @@ const TEXTS = {
   network: '連不上伺服器，請檢查網路後再試',
   unknown_kind: '這組碼無法辨認，請重新取得',
   code_changed: '設備碼剛剛改過，已經重新確認，請看清楚說明後再按一次。',
+  code_unreviewed: '還沒看過這組設備碼的說明，已經幫你查好了，請看清楚說明後再按一次。',
+  code_rechecked: '這組設備碼剛剛重新確認過，請看清楚說明後再按一次。',
   code_unchecked: '設備碼剛剛改過，沒能重新確認，請檢查設備碼後再按一次。',
 }
 export const BIND_TEXT = {
@@ -52,6 +54,7 @@ export const BIND_TEXT = {
   button: '確認',
 }
 const HOST_CONFIRM = '主機是新版時，核准後會一併登記為你本人的設備。'
+export const recheckText = (seen, code, bind) => (seen !== null && seen !== code ? errorText('code_changed') : bind ? BIND_TEXT.review : errorText(seen === code ? 'code_rechecked' : 'code_unreviewed'))
 export function errorText(code) {
   return TEXTS[code] ?? '沒有成功，請稍後再試'
 }

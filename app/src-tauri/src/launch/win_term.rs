@@ -242,6 +242,15 @@ pub(crate) fn service_for(windows: bool, use_mux: bool, blocked: bool) -> Servic
     }
 }
 
+#[cfg_attr(not(term_host), allow(dead_code))]
+pub(crate) fn panel_error(service: Service) -> Option<&'static str> {
+    match service {
+        Service::On => None,
+        Service::TurnedOff => Some("終端服務沒有在使用，agy／grok 終端面板開不了。請在設定打開終端服務，重新啟動 ASN 後再試"),
+        Service::Unavailable => Some("終端服務這次沒有在使用，agy／grok 終端面板開不了。請照設定頁的說明處理後，重新啟動 ASN 再試"),
+    }
+}
+
 pub(crate) trait WinTermHost: Send + Sync {
     fn available(&self) -> bool;
     fn service(&self) -> Service {

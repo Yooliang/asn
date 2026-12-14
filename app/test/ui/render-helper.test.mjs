@@ -38,7 +38,7 @@ test('change：開關切換會送出 act(autoCheck, false)；物件參數也原�
   } finally { m.unmount() }
   const n = panel('notify')
   try {
-    await n.trigger(n.find('input[aria-label="右下角通知"]'), 'change', { checked: false })
+    await n.trigger(n.find('[role="switch"][aria-label="右下角通知"]'), 'click')
     assert.deepEqual(n.emitted('act'), [['notify', { key: 'toast', on: false }]])
   } finally { n.unmount() }
 })
@@ -58,13 +58,13 @@ test('click：按鈕送指令；停用中的按鈕不送', async () => {
   } finally { d.unmount() }
 })
 
-test('radio 與 select：選外觀、選視窗外框', async () => {
+test('radio 與分段鈕：選外觀、選視窗外框', async () => {
   const m = panel('look')
   try {
     await m.trigger(m.find('input[type=radio][value="line"]'), 'change', { checked: true })
-    const sel = m.find('select[aria-label="視窗外框"]')
-    assert.deepEqual([...sel.options].map((o) => o.value), ['custom', 'native'])
-    await m.trigger(sel, 'change', { value: 'native' })
+    const segs = m.findAll('.asn-segmented[aria-label="視窗外框"] .asn-seg')
+    assert.deepEqual(segs.map((o) => o.getAttribute('data-value')), ['custom', 'native'])
+    await m.trigger(segs[1], 'click')
     assert.deepEqual(m.emitted('act'), [['skin', 'line'], ['frame', 'native']])
   } finally { m.unmount() }
 })

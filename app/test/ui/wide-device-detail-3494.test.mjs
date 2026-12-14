@@ -74,7 +74,7 @@ test('#3494 寬版改名與永久移除沿用窄版同一套介面：同一個�
     await settle(m)
     const form = m.container.querySelector('.m-known-edit')
     assert.ok(form && !m.container.querySelector('.dv-rename'))
-    assert.deepEqual([...form.querySelectorAll('button')].map(b => b.textContent.trim()), ['儲存', '取消'])
+    assert.deepEqual([...form.querySelectorAll('button')].map(b => b.textContent.trim()), ['取消', '儲存'])
     await m.trigger(buttonOf(m.container, '取消'), 'click')
     await settle(m)
     const remove = buttonOf(m.container, DEVICE_TEXT.remove)
@@ -107,7 +107,7 @@ test('#3494 寬版的本機（自己這台）詳情：額度讀取器、允許�
     const root = m.container
     assert.ok(root.querySelector('.m-dv-node > .dv-dev-h'))
     assert.ok(root.querySelector('.dv-qread'))
-    assert.ok(root.querySelector('.dv-safety input[type=checkbox]'))
+    assert.ok(root.querySelector('.dv-safety [role="switch"][aria-label="允許別台設備替這台切換帳號"]'))
     assert.ok(root.querySelector('.dv-safety .pair-fp'))
     assert.ok(root.querySelector('.dv-tabs .dv-tasks'), '工作管理員分頁')
     assert.ok(!root.querySelector('.dvid-actions'))

@@ -56,7 +56,6 @@ for (const [pname, caps, attrs] of PLATFORMS) {
         assert.ok(q('p.asn-note'))
         assert.ok(q('p.asn-note.asn-note-info[role=note]'), '說明文字是共用的 info 提示')
         assert.ok(q('p.asn-note.asn-note-warn[role=status] button'), 'warn 提示附動作')
-        // 互動：開關、下拉、按鈕
         await m.trigger(chk, "click")
         await m.trigger(bt, 'click')
         await settle(m)
@@ -233,8 +232,6 @@ test('別名重設守門的偵測是真的：拿掉 .m-body 那一行會被抓�
   assert.ok(miss.some(m => m.includes('--asn-fs')) && miss.some(m => m.includes('--asn-fs-s')), miss.join('\n'))
 })
 
-// ---- 守門：--asn-* 是別名，不是第二套值（#2398 二審） ----
-// 只有這兩個是新的值（沒有既有變數可指）；其他每一個都必須是 var(--既有變數, Aero 後備值)
 const OWN_VALUES = new Set(['--asn-hit', '--asn-check', '--asn-switch-w', '--asn-switch-h', '--asn-switch-knob', '--asn-switch-pad', '--asn-switch-off', '--asn-switch-on', '--asn-switch-knob-bg', '--asn-switch-radius', '--asn-switch-knob-radius'])
 const rootDecls = css => [...css.replace(/\/\*[\s\S]*?\*\//g, '').match(/(?:^|\n)\s*:root\s*\{([^}]*)\}/)[1].matchAll(/(--asn-[\w-]+)\s*:\s*([^;]+);/g)].map(([, k, v]) => [k, v.trim()])
 const blockDecls = (css, sel) => {
