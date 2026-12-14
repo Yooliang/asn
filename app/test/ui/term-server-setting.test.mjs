@@ -28,7 +28,7 @@ test('說明文字：不出現技術名詞，講清楚關掉會怎樣', () => {
   for (const bad of ['mux', 'MUX', 'WezTerm', 'wezterm', '環境變數', 'ASN_TERM', 'server', '伺服器']) {
     assert.ok(!ALL_TEXT.includes(bad), `給使用者看的字不要出現「${bad}」`)
   }
-  assert.ok(TERM_SERVER_OFF_NOTE.includes('各自開一扇視窗') && TERM_SERVER_OFF_NOTE.includes('ASN 重開時夥伴不會繼續留著'), '關掉會怎樣要寫清楚')
+  assert.ok(TERM_SERVER_OFF_NOTE.includes('各自開一個終端') && TERM_SERVER_OFF_NOTE.includes('ASN 重開時夥伴不會繼續留著'), '關掉會怎樣要寫清楚')
   assert.ok(TERM_SERVER_RESTART_NOTE.includes('重開 ASN 後生效') && TERM_SERVER_RESTART_NOTE.includes('已開著的夥伴不會被搬動'), '什麼時候生效、已開著的夥伴怎麼樣')
 })
 
@@ -54,7 +54,7 @@ test('畫面：Windows 顯示開關；固定時停用；其他平台不顯示', 
   assert.ok(on.includes('夥伴共用同一個終端服務'), on.slice(0, 200))
   assert.ok(/aria-label="夥伴共用同一個終端服務"/.test(on) && !/disabled[^>]*aria-label="夥伴共用同一個終端服務"|aria-label="夥伴共用同一個終端服務"[^>]*disabled/.test(on.replace(/<small[\s\S]*?<\/small>/g, '')), '一般狀態可以按')
   const locked = await render({ ...base(), bridge: bridge({ termServer: false, termServerActive: false, termServerLocked: true }) })
-  const box = locked.match(/<input[^>]*aria-label="夥伴共用同一個終端服務"[^>]*>/)?.[0] ?? ''
+  const box = locked.match(/<button[^>]*aria-label="夥伴共用同一個終端服務"[^>]*>/)?.[0] ?? ''
   assert.ok(box.includes('disabled'), '被系統設定固定：反灰：' + box)
   assert.ok(locked.includes('已由系統設定固定'))
   const other = await render({ ...base(), bridge: bridge({ termServerSupported: false }) })
@@ -63,7 +63,7 @@ test('畫面：Windows 顯示開關；固定時停用；其他平台不顯示', 
 
 test('畫面：忙碌時也停用，避免連按', async () => {
   const html = await render({ ...base(), bridge: bridge({ busy: true }) })
-  assert.ok((html.match(/<input[^>]*aria-label="夥伴共用同一個終端服務"[^>]*>/)?.[0] ?? '').includes('disabled'))
+  assert.ok((html.match(/<button[^>]*aria-label="夥伴共用同一個終端服務"[^>]*>/)?.[0] ?? '').includes('disabled'))
 })
 
 test('接線：指令在清單裡、樞紐會分派、前端只呼叫存檔的命令', () => {

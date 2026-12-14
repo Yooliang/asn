@@ -571,6 +571,7 @@ mod tests;
 mod prompt;
 mod names;
 mod notices;
+mod mismatch;
 mod watch;
 mod facade;
 mod helpers;
@@ -644,6 +645,7 @@ use self::notices::{PARTNER_NOTICES, screen_watch_required};
 use self::notices::UNKNOWN_MENUS;
 #[cfg(feature = "gui")]
 pub use self::notices::{askable_partners, askable_window_notices, remote_askable_partners};
+pub(crate) use self::mismatch::logged_detail as mismatch_detail;
 #[cfg(test)]
 pub use self::notices::{askable, askable_windows, remote_askable};
 #[allow(unused_imports)]

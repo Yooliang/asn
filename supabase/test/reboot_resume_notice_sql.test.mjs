@@ -66,7 +66,8 @@ async function boot({ down: undo = false, owns = true } = {}) {
 }
 
 const AT = new Date().toISOString()
-const hhmm = new Date(AT).toLocaleTimeString('en-GB', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false })
+const taipeiClock = t => new Date(t).toLocaleTimeString('en-GB', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false })
+const hhmm = taipeiClock(AT)
 
 test('實跑：舊版電腦只帶四個參數，照舊寫「終端服務中斷」，而且選得出函式', { skip }, async () => {
   const { old, last, count } = await boot()
@@ -95,12 +96,14 @@ test('實跑：格式不合的欄位丟掉、照收：未知原因、接回名�
   const { call, last } = await boot()
   await call(2, 1, ['乙'], { cause: '亂寫', names: ['甲'], at: AT })
   assert.equal((await last()).body, '30家用：終端服務中斷，部分夥伴還沒接回\n斷了 2 位，已接回 1 位。還沒接回：乙。請到「30家用」手動叫醒它們。')
+  const before = Date.now()
   await call(2, 1, ['乙'], { cause: 'reboot', names: ['甲', '多一位'], reasons: ['<script>', '含原因全文的一長串'], at: '2001-01-01T00:00:00Z' })
+  const after = Date.now()
   const b = (await last()).body
   assert.doesNotMatch(b, /已接回：/)
   assert.doesNotMatch(b, /script|全文/)
   assert.match(b, /原因：開不起來/)
-  assert.match(b, new RegExp(`完成時間：${hhmm}$`))
+  assert.ok([before, after].some(t => b.endsWith(`完成時間：${taipeiClock(t)}`)), b)
 })
 
 test('實跑：名字清過、超過 8 位寫等共 N 位；人數對不上仍回 bad_request', { skip }, async () => {
