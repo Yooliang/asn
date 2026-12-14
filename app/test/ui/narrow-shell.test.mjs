@@ -1,5 +1,5 @@
 // 窄殼最少狀態（#3180 階段 1，總單 #3179）：是否窄版、選中的夥伴、名單／對話哪一欄、窄版分頁；跨過寬度門檻只留選中的夥伴。
-// 用真實的好友代號與整合視窗的真實門檻（520）；守門那組讀 pages/list 的原始碼，確認寬度只有一個來源。
+// 用真實的好友代號與整合視窗的真實門檻（780，#4095）；守門那組讀 pages/list 的原始碼，確認寬度只有一個來源。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -15,9 +15,9 @@ const code = text => text.split('\n').map(l => l.replace(/\/\/.*$/, '')).join('\
 
 test('窄殼狀態：整合模式窄於門檻時一次只顯示一欄，選中的夥伴照實回報', () => {
   const at = (width, over = {}) => narrowShell({ mode: 'merged', width, active: 'W-網站', hasTabs: true, showList: false, ...over })
-  assert.equal(SINGLE_PANE_BELOW, 520)
-  assert.deepEqual(at(519), { narrow: true, selected: 'W-網站', column: 'chat', tab: 'chats' })
-  assert.deepEqual(at(520), { narrow: false, selected: 'W-網站', column: '', tab: 'chats' })   // 剛好等於門檻不算窄
+  assert.equal(SINGLE_PANE_BELOW, 780)
+  assert.deepEqual(at(779), { narrow: true, selected: 'W-網站', column: 'chat', tab: 'chats' })
+  assert.deepEqual(at(780), { narrow: false, selected: 'W-網站', column: '', tab: 'chats' })   // 剛好等於門檻不算窄
   assert.equal(at(519, { showList: true }).column, 'list')                                      // 按了返回名單
   assert.equal(at(519, { hasTabs: false, active: '' }).column, 'list')                          // 沒有開著的對話就停在名單
   assert.equal(at(519, { hasTabs: false, active: '' }).selected, '')
@@ -26,7 +26,7 @@ test('窄殼狀態：整合模式窄於門檻時一次只顯示一欄，選中�
 })
 
 test('窄殼狀態：分開模式任何寬度都不算窄（沿用 singlePane 的語意）', () => {
-  for (const width of [280, 360, 519, 900]) {
+  for (const width of [280, 360, 779, 900]) {
     const st = narrowShell({ mode: 'split', width, active: 'W-網站', hasTabs: true, showList: false })
     assert.equal(st.narrow, false)
     assert.equal(st.column, '')
@@ -46,14 +46,14 @@ test('isNarrow 與 singlePane 在每個寬度上說法一致（抽出共用判�
 
 test('寬度跨過門檻：只留選中的夥伴，返回名單的旗標與窄版分頁回到預設', () => {
   const st = Object.freeze({ selected: 'W-網站二', showList: true, tab: 'me' })
-  for (const [from, to] of [[520, 519], [519, 520], [900, 300], [300, 900]]) {
+  for (const [from, to] of [[780, 779], [779, 780], [900, 300], [300, 900]]) {
     assert.deepEqual(resizeState(st, { mode: 'merged', from, to }), { selected: 'W-網站二', showList: false, tab: 'chats' }, `${from}→${to}`)
   }
 })
 
 test('寬度沒跨過門檻：狀態原樣（拖視窗邊緣的每一格都不會重置）', () => {
   const st = { selected: 'W-網站二', showList: true, tab: 'me' }
-  for (const [from, to] of [[600, 700], [520, 900], [519, 300], [400, 519]]) {
+  for (const [from, to] of [[600, 700], [780, 900], [779, 300], [400, 779]]) {
     assert.deepEqual(resizeState(st, { mode: 'merged', from, to }), st, `${from}→${to}`)
   }
 })
@@ -117,18 +117,18 @@ test('電腦端沒跨門檻：拖視窗邊緣的每一格都不重置；寬度�
     assert.equal(d.pane.showList, true, `${to}：沒跨門檻，旗標要留著`)
     assert.equal(d.column(), 'list')
   }
-  const wide = desktop('merged', 700)             // 並排下拖寬度也不動旗標（旗標本來就沒用到）
+  const wide = desktop('merged', 800)             // 並排下拖寬度也不動旗標（旗標本來就沒用到）
   wide.pane.showList = true
   wide.resize(900)
   assert.equal(wide.pane.showList, true)
 })
 
-test('電腦端剛好在門檻：520 以上算並排，跨到 519 才重置', () => {
-  const d = desktop('merged', 520)
+test('電腦端剛好在門檻：780 以上算並排，跨到 779 才重置', () => {
+  const d = desktop('merged', 780)
   d.pane.showList = true
-  d.resize(521)
-  assert.equal(d.pane.showList, true)             // 520→521 都是並排
-  d.resize(519)
+  d.resize(781)
+  assert.equal(d.pane.showList, true)             // 780→781 都是並排
+  d.resize(779)
   assert.equal(d.pane.showList, false)            // 並排→窄版：跨過門檻
 })
 

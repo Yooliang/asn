@@ -1,5 +1,5 @@
-// 設定頁的 CSS 寬度斷點不得另開數字（階段 3b，#3182）：窄版門檻只有一個，lib/roster/merge.mjs 的 SINGLE_PANE_BELOW（現在是 520）。
-// 以前 style-settings.css 自己開了 560，電腦窗在 521～560 寬時設定頁的樣式跟窄版判斷對不上。
+// 設定頁的 CSS 寬度斷點不得另開數字（階段 3b，#3182）：窄版門檻只有一個，lib/roster/merge.mjs 的 SINGLE_PANE_BELOW（現在是 780）。
+// 以前 style-settings.css 自己開了 560，電腦窗在門檻附近寬時設定頁的樣式跟窄版判斷對不上。
 // 這支掃設定相關的樣式檔：每個 @media 的寬度條件，數字都得是門檻本身（max-width）或門檻加 1（min-width，是 max-width 的另一邊）。
 // 範圍：設定頁自己的樣式檔（SETTINGS_CSS）整份都掃；其他樣式檔只掃「裡面寫到設定頁類別」的 @media 區塊（例如外觀主題檔順手寫了設定頁的規則）。
 // 不碰跟設定頁無關的斷點（例如群組頁 themes/base/group.css 的 560，屬階段 3c）。
@@ -32,7 +32,7 @@ function widthMedia(css) {
     let depth = 1, i = re.lastIndex
     while (i < css.length && depth > 0) { if (css[i] === '{') depth++; else if (css[i] === '}') depth--; i++ }
     const body = css.slice(re.lastIndex, i - 1), cond = m[1].trim()
-    // (max-width:520px)、(min-width: 521px)；範圍寫法 (width < 520px)／(width >= 520px)／(520px > width) 任何比較符號，數字都要是門檻本身（跟程式裡的 width < 門檻 同一條線）
+    // (max-width:780px)、(min-width: 781px)；範圍寫法 (width < 520px)／(width >= 520px)／(520px > width) 任何比較符號，數字都要是門檻本身（跟程式裡的 width < 門檻 同一條線）
     for (const w of cond.matchAll(/\b(max|min)-width\s*:\s*([\d.]+)\s*(px|em|rem)\b/g)) out.push({ cond, kind: w[1], value: Number(w[2]), unit: w[3], body })
     for (const w of cond.matchAll(/\bwidth\s*(?:<=?|>=?)\s*([\d.]+)\s*(px|em|rem)\b/g)) out.push({ cond, kind: 'range', value: Number(w[1]), unit: w[2], body })
     for (const w of cond.matchAll(/([\d.]+)\s*(px|em|rem)\s*(?:<=?|>=?)\s*width\b/g)) out.push({ cond, kind: 'range', value: Number(w[1]), unit: w[2], body })

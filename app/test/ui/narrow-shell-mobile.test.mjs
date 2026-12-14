@@ -1,6 +1,6 @@
 // 手機端不自己判斷窄版（#3180 階段 1 第二張，總單 #3179）。
 // 窄版的判斷只有一處：lib/roster/merge.mjs 的 isNarrow（singlePane 也叫它），狀態在 lib/roster/narrow-shell.mjs 的 narrowShell。
-// 手機端（pages/m、lib/mobile）要是自己讀視窗寬度去比門檻、自己寫 matchMedia、或抄一份 520，之後門檻改了、
+// 手機端（pages/m、lib/mobile）要是自己讀視窗寬度去比門檻、自己寫 matchMedia、或抄一份 780，之後門檻改了、
 // 或階段 5 換成合併根畫面，手機和電腦就會各說各話。要判斷窄版，一律走 isNarrow／narrowShell。
 //
 // 守門讀原始碼。白名單只有一處：左右滑手勢的共用控制器（lib/core/swipe-pager.mjs，#3248 起手機與電腦窄版共用）讀螢幕寬度（量邊緣、換算滑了幾分之幾），那不是判斷窄版；
@@ -33,7 +33,7 @@ function sourcesIn(rel) {
 const mobileFiles = () => MOBILE_DIRS.flatMap(sourcesIn).sort()
 const read = rel => fs.readFileSync(path.join(UI, rel), 'utf8').replaceAll('\r\n', '\n')
 
-/** 拿掉註解再掃（註解裡可以提到 window.innerWidth、520）：區塊註解、HTML 註解、前面是行首或空白的 // 行尾註解（'https://' 不算） */
+/** 拿掉註解再掃（註解裡可以提到 window.innerWidth、780）：區塊註解、HTML 註解、前面是行首或空白的 // 行尾註解（'https://' 不算） */
 function stripComments(text) {
   return text
     .replace(/<!--[\s\S]*?-->/g, '')
@@ -48,7 +48,7 @@ const RULES = [
   { name: 'matchMedia', re: /\bmatchMedia\b/ },
   { name: '讀視窗寬度', re: /\b(?:innerWidth|outerWidth|visualViewport|screen\.(?:avail)?[wW]idth|documentElement\.clientWidth)\b/ },
   { name: '拿寬度跟門檻比', re: /\b\w*[wW]idth\s*[<>]=?\s*(?:\d{3,4}\b|[A-Z][A-Z0-9_]{3,}\b)|(?:\b\d{3,4}|\b[A-Z][A-Z0-9_]{3,})\s*[<>]=?\s*\w*[wW]idth\b/ },
-  { name: '抄了門檻 520', re: /\b520\b/ },
+  { name: '抄了門檻 780', re: /\b780\b/ },
   { name: '窄版門檻或判斷的名字', re: /\b(?:SINGLE_PANE_BELOW|singlePane)\b/ },
 ]
 
@@ -66,7 +66,7 @@ const ALLOWED = [
 const countOf = (text, re) => [...stripComments(text).matchAll(re)].length
 const withoutAllowed = (file, text) => ALLOWED.filter(a => a.file === file).reduce((t, a) => t.replace(a.re, ''), stripComments(text))
 
-test('守門：手機端（pages/m、lib/mobile）不自己判斷窄版——不寫 matchMedia、不讀視窗寬度去比門檻、不抄 520 或窄版判斷', () => {
+test('守門：手機端（pages/m、lib/mobile）不自己判斷窄版——不寫 matchMedia、不讀視窗寬度去比門檻、不抄 780 或窄版判斷', () => {
   const files = mobileFiles()
   assert.ok(files.length > 20, `掃到的檔案太少（${files.length}）：資料夾改名了？守門會變成什麼都沒掃`)
   assert.ok(files.includes('pages/m/m.js') && files.includes('lib/mobile/mobile.mjs'), '主要的手機檔不在掃描範圍內')
@@ -89,15 +89,15 @@ test('守門：讀視窗寬度只有左右滑手勢的共用控制器一處，�
 
 test('還原驗證：各種「手機端自己判斷窄版」的寫法掃描器都抓得到', () => {
   const bad = [
-    ["const narrow = window.matchMedia('(max-width: 520px)').matches", 'matchMedia'],
-    ['if (window.innerWidth < 520) return', '讀視窗寬度'],
+    ["const narrow = window.matchMedia('(max-width: 780px)').matches", 'matchMedia'],
+    ['if (window.innerWidth < 780) return', '讀視窗寬度'],
     ['const w = document.documentElement.clientWidth', '讀視窗寬度'],
     ['const w = window.visualViewport.width', '讀視窗寬度'],
-    ['const narrow = width < 520', '拿寬度跟門檻比'],
+    ['const narrow = width < 780', '拿寬度跟門檻比'],
     ['const small = win.width <= 600', '拿寬度跟門檻比'],
-    ['if (520 > width) wide = false', '拿寬度跟門檻比'],
+    ['if (780 > width) wide = false', '拿寬度跟門檻比'],
     ['const narrow = width < NARROW_BELOW', '拿寬度跟門檻比'],
-    ['const BELOW = 520', '抄了門檻 520'],
+    ['const BELOW = 780', '抄了門檻 780'],
     ["import { singlePane } from '../roster/merge.mjs'", '窄版門檻或判斷的名字'],
     ['if (w < SINGLE_PANE_BELOW) {}', '窄版門檻或判斷的名字'],
   ]
@@ -111,10 +111,10 @@ test('還原驗證：正常的手勢計算、元素可不可橫向捲動、註�
     'export const indicatorPos = (index, shift, width, count) => Math.max(0, Math.min(count - 1, index - (width > 0 ? shift / width : 0)))',
     'return !!el && Number(el.scrollWidth) > Number(el.clientWidth) + 1',
     "const url = 'https://example.com/a'",
-    '// 以前這裡寫 window.innerWidth < 520，現在走 isNarrow',
-    '/* 區塊註解也可以提 matchMedia 與 520 */',
+    '// 以前這裡寫 window.innerWidth < 780，現在走 isNarrow',
+    '/* 區塊註解也可以提 matchMedia 與 780 */',
     '<!-- 說明：不要在這裡寫 window.innerWidth -->',
-    'const t = width > 0 ? 1 : 0   // width < 520 才窄的舊寫法已拿掉',
+    'const t = width > 0 ? 1 : 0   // width < 780 才窄的舊寫法已拿掉',
   ]
   for (const src of good) assert.deepEqual(narrowJudgeHits(src), [], src)
 })

@@ -16,11 +16,12 @@ export function normalizeSize(raw, mode) {
   return ok(raw?.w, m.w) && ok(raw?.h, m.h) ? { w: Math.round(raw.w), h: Math.round(raw.h) } : { ...d }
 }
 
-// ---------- 窄視窗：一次只顯示一個窗格（#1192） ----------
-// 整合模式左邊名單固定 300px；右邊至少要排得下「收起大頭貼欄」的對話（#1227 後續，量測自 520 寬）：
-//   收起的大頭貼欄 20 ＋ 對話區與輸入區的內距、間隙、邊框 44 ＋ 傳送鈕 64 ＋ 輸入框至少 72 ＝ 200（設定標題與帳號卡也放得下）。
-// 兩個加間隙與視窗邊框放不下（寬度 < 520）就一次只顯示一個：
+// ---------- 窄視窗：一次只顯示一個窗格（#1192、#4095） ----------
+// 整合模式左邊名單固定 300px。窄版門檻 780（擁有者 2026-12-14 定，#4095）：
+// 寬度 < 780 就一次只顯示一個窗格（780 本身算並排）；
 // 有開著的分頁就顯示右邊（附「返回名單」），按返回或沒有分頁就顯示名單。
+// （舊門檻 520 是「名單 300 ＋ 間隙 6 ＋ 對話最小寬 200 ＋ 視窗邊框 14」的量測下限，
+//   對話最小寬的組成見下面 SIDE_FOLDED_W／CHAT_CHROME_W／INPUT_MIN_W。）
 export const LIST_PANE_W = 300
 export const PANE_GAP = 6
 export const SIDE_FOLDED_W = 20       // 收起後的大頭貼欄
@@ -29,9 +30,11 @@ export const CHAT_CHROME_W = 44 + 64   // 內距、間隙、邊框 ＋ 傳送鈕
 export const INPUT_MIN_W = 72
 export const CHAT_PANE_MIN_W = SIDE_FOLDED_W + CHAT_CHROME_W + INPUT_MIN_W
 export const WINDOW_CHROME_W = 14   // 視窗左右內距 6+6、外框 1+1
-export const SINGLE_PANE_BELOW = LIST_PANE_W + PANE_GAP + CHAT_PANE_MIN_W + WINDOW_CHROME_W
-// 左右並排時，展開大頭貼欄還能留給輸入框 100px 的最小視窗寬（量測：寬 600 展開時輸入框只剩 44px、520 時 12px 且傳送鈕被截掉）；
-// 比這窄就自動把大頭貼欄收起來（只影響畫面，不改使用者存的收合設定，放寬後恢復）
+export const SINGLE_PANE_BELOW = 780
+// 展開大頭貼欄還能留給輸入框 100px 的最小視窗寬（量測：寬 600 展開時輸入框只剩 44px、520 時 12px 且傳送鈕被截掉）；
+// 比這窄就自動把大頭貼欄收起來（只影響畫面，不改使用者存的收合設定，放寬後恢復）。
+// #4095 後此門檻（656）落在窄版範圍內：並排（≥780）時不會觸發，單欄顯示對話且寬度 < 656 時仍會收，
+// 讓輸入框有空間，所以保留不刪。
 export const SIDE_FOLD_BELOW = LIST_PANE_W + PANE_GAP + SIDE_OPEN_W + CHAT_CHROME_W + 100 + WINDOW_CHROME_W
 export const autoFoldSide = ({ mode, width }) => normalizeMode(mode) === 'merged' && width < SIDE_FOLD_BELOW
 // 大頭貼欄現在是否被「窗太窄」自動收起（使用者設定是展開的）；這時展開鈕要反灰，使用者自己收起的不算
