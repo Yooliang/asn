@@ -622,7 +622,7 @@
     "app/src-tauri/src/launch/wezterm_fetch/pick_tests.rs": 8,
     "app/src-tauri/src/launch/wezterm_fetch/tests.rs": 35,
     "app/src-tauri/src/launch/win_term.rs": 70,
-    "app/src-tauri/src/launch/win_term/tests.rs": 30,
+    "app/src-tauri/src/launch/win_term/tests.rs": 29,
     "app/src-tauri/src/launch/win_term/tests/live_2722.rs": 4,
     "app/src-tauri/src/launch/win_term/tests/parked_2358.rs": 5,
     "app/src-tauri/src/lib.rs": 98,
