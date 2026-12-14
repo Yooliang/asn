@@ -159,7 +159,7 @@ fn 手機要求登入帶不帶本人證明_只認後台明白說是() {
 #[test]
 fn 守門_自動認回只有四個收得到後台證明的地方能叫() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let (mut direct, mut by_request) = (vec![], vec![]);
+    let (mut direct, mut by_request, mut again) = (vec![], vec![], vec![]);
     let mut dirs = vec![root.clone()];
     while let Some(d) = dirs.pop() {
         for e in std::fs::read_dir(d).unwrap().flatten() {
@@ -173,10 +173,13 @@ fn 守門_自動認回只有四個收得到後台證明的地方能叫() {
                 continue;
             }
             let text = std::fs::read_to_string(&p).unwrap();
-            if !text.contains("trust_signed") {
+            if !text.contains("trust_signed") && !text.contains("allow_again") {
                 continue;
             }
             let code = crate::settings::src_scan::prod_source(&text);
+            if code.contains("live::allow_again(") {
+                again.push(rel.clone());
+            }
             if code.contains("live::trust_signed(") {
                 direct.push(rel.clone());
             }
@@ -189,6 +192,8 @@ fn 守門_自動認回只有四個收得到後台證明的地方能叫() {
     by_request.sort();
     assert_eq!(direct, vec!["accounts/account/claude_auth.rs", "device/device_id/signed_peer.rs", "lib/view_backend.rs", "view/view_poll.rs"]);
     assert_eq!(by_request, vec!["device/device_id/signed_peer.rs", "lib/remote_setup.rs"]);
+    again.sort();
+    assert_eq!(again, vec!["android/android.rs", "lib/view_backend.rs"], "重新記住只有手機與電腦的設定頁命令能叫");
 }
 
 #[test]
