@@ -33,6 +33,7 @@ function fakeBackend({ revoke = 'ok' } = {}) {
     if (cmd === 'cloud_agent_create') return { id: 'C9', name: args.name, key: FAKE_KEY, invite: FAKE_INVITE }
     if (cmd === 'cloud_agent_revoke') { if (revoke === 'fail') throw new Error('連線逾時，請稍後再試'); if (revoke === 'hang') return new Promise(() => {}); return {} }
     if (cmd === 'cloud_agent_rename') return args.name
+    if (cmd === 'cloud_agent_peek') return { kind: 'host', name: null, age_s: 30 }
     if (cmd === 'cloud_agent_approve') return { id: 'H1', name: args.name }
     return null
   }
@@ -59,7 +60,7 @@ async function phoneShell(opts) {
     components: { AsnCloudPanel },
     setup() {
       const { reactive } = globalThis.Vue
-      const cloud = createMobileCloud({ api: { list: () => be.invoke('cloud_agent_list'), create: name => be.invoke('cloud_agent_create', { name }), revoke: node => be.invoke('cloud_agent_revoke', { node }), rename: (node, name) => be.invoke('cloud_agent_rename', { node, name }), approve: (code, name, nodeId) => be.invoke('cloud_agent_approve', { code, name, nodeId }) },
+      const cloud = createMobileCloud({ api: { list: () => be.invoke('cloud_agent_list'), create: name => be.invoke('cloud_agent_create', { name }), revoke: node => be.invoke('cloud_agent_revoke', { node }), rename: (node, name) => be.invoke('cloud_agent_rename', { node, name }), peek: code => be.invoke('cloud_agent_peek', { code }), approve: (code, name, nodeId, bind) => be.invoke('cloud_agent_approve', { code, name, nodeId, bind }) },
         status: () => be.invoke('auth_status'), clip: { write: async t => { written.push(t) } }, reactive })
       void cloud.load()
       held = () => cloud.state.created
