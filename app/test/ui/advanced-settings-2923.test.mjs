@@ -138,7 +138,7 @@ test('#2923 原位置拿掉：視窗與系統匣沒有那三項、啟動設定�
   const win = desk('window')
   try {
     for (const label of CLAUDE_BOXES) assert.equal(boxOf(win, label) !== null, false, label)
-    assert.ok(boxOf(win, '電腦重開後自動接回夥伴') !== null)
+    assert.ok(win.find('button[aria-label="電腦重開後自動接回夥伴"]') !== null)
   } finally { win.unmount() }
   const launch = desk('launch')
   try {

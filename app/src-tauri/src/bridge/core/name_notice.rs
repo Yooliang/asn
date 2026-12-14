@@ -1,15 +1,3 @@
-//! 名字問題的通知（#2498 PR-3a）。判斷一律問出口 [`name_gate`]，這裡只做接線與通知：
-//! 1. 開著時被改成不合 ASN 命名規則的名字：只寫一行 log，不打擾使用者（名字照用，各表照舊）；
-//! 2. 改名後終端清單沒跟上（`Relabel::Rejected`）：把原因講一次。
-//!
-//! 3. 「名字太長又沒有舊名」（#2544，#2509 當初拿掉的那一種）：要先知道後台收下過這一位沒有（夥伴目錄記著，#2479）
-//!    才判斷得出後台是不是從沒認得他；不傳一個後台認得的夥伴會讓它被當成離開。所以只有「後台從沒認得」的那一筆在上傳前扣下
-//!    （判斷在 `name_gate::withhold_from_roster`），其餘照傳；後台認得過的超長名字照傳，由後台丟掉並回 `dropped`，走 `roster_notice` 的通知。
-//!    存檔讀不到或壞檔時不猜，一律照傳。
-//!
-//! 通知出口與 `roster_notice` 同一支（bridge.log 一行＋桌面版 ui.log＋視窗提醒），畫面只顯示名字前 20 字，log 不寫名字原文。
-//!
-//! 「這件事講過沒」的記錄鍵是夥伴代號（[`ToldKey`]），值是講過的那段內容：同一段不重講，內容變了才再講（#2479）。
 use super::roster_notice::show_name;
 use super::*;
 use crate::bridge::name_gate;
@@ -75,20 +63,14 @@ impl Core {
         session.and_then(|s| self.known.last_good_for(s))
     }
 
-    /// 名單上傳前：算出這一輪要扣下不傳的 Claude 夥伴（#2544，判斷問 `name_gate::withhold_from_roster`），新出現的講一次白話
-    /// （畫面一則、那個視窗一則）；不再符合（改好了、視窗不在了）的忘掉，之後再壞可再講。log 只寫名字前 20 字與字數
     pub(super) fn roster_withheld(&mut self) -> HashSet<PartnerId> {
         let created = self.created.clone();
-        // 這一輪要扣下的：（通知裡寫的名字, 程序編號, 夥伴代號）
         let mut held: Vec<(String, u32, PartnerId)> = Vec::new();
-        // 判斷看視窗現名（名字太長是現名的事、舊名才是退路）；回傳的是名單上那一列的夥伴代號，上傳過濾照代號比（#2479）
         for w in self.claude_roster.iter().filter(|w| w.engine == "claude") {
             let Some(sid) = w.session_id.as_deref() else { continue };
-            // 沒有代號（目錄存檔還沒讀成、或這個視窗不在名單上）：問不出後台收下過沒有，判斷本來就是「不猜、照傳」，
-            // 所以要扣的每一位一定有代號可以過濾
             let Some(id) = self.partner_of_pid(w.pid) else { continue };
             let good = self.prior_good(w.pid, created(w.pid), Some(sid));
-            if name_gate::withhold_from_roster(&w.name, good.as_deref(), self.identity.backend_knew(Some(&id))) {
+            if name_gate::withhold_from_roster(&w.name, good.as_deref(), self.known.alias_of(&id).as_deref(), self.identity.backend_knew(Some(&id))) {
                 held.push((w.name.clone(), w.pid, id));
             }
         }

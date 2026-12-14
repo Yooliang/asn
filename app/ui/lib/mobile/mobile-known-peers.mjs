@@ -4,10 +4,9 @@ import { KNOWN_PEER_FAILED_TEXT, knownPeerErrorText } from '../notice/plain-erro
 import { ONBOARD_STORE } from '../onboard/onboard.mjs'
 import { displayDeviceName, unnamedLabelOf } from '../device/device-known.mjs'
 import { renameDeviceFromPage } from '../device/device-rename.mjs'
-import { NAME_MAX, TEXT as KNOWN_TEXT, clean as cleanText } from '../device/known-peers.mjs'
+import { NAME_MAX, TEXT as KNOWN_TEXT, clean as cleanText, forgottenNodes } from '../device/known-peers.mjs'
 import { groupFp16 } from '../device/fp-show.mjs'
 
-// 清掉控制字元與雙向字元：和電腦版同一個（known-peers.mjs），手機多一步前後去空白
 const clean = (s, n = 80) => cleanText(s, Infinity).trim().slice(0, n)
 
 export const NO_LOCK_TEXT = '這支手機沒有設定螢幕鎖，請先設定再操作'
@@ -23,7 +22,8 @@ export const TEXT = {
   renameHint: '所有設備都會顯示這個名字',
   detail: '詳情',
   fpLabel: '指紋',
-  // 「重新認這台」：只有被擋下的才出現；字與電腦版同一份（known-peers.mjs）
+  forgottenNote: KNOWN_TEXT.forgottenNote,
+  restore: KNOWN_TEXT.restore,
   reaccept: KNOWN_TEXT.reaccept,
   reacceptYes: KNOWN_TEXT.reacceptYes,
   reacceptNotice: KNOWN_TEXT.reacceptNotice,
@@ -50,7 +50,7 @@ export const TEXT = {
   confirmButton: '確認',
   fp: fp => `指紋 ${fp}`,
   forget: '忘記',
-  forgetNote: '只有你確定是那台重灌、換了電腦，或不想再看它時才按。忘記之後，下次連上去會當成第一次。',
+  forgetNote: `只有你確定是那台重灌、換了電腦，或不想再看它時才按。忘記之後，自動認得的設備不會自動認回（要到它的設備詳情按「${KNOWN_TEXT.restore}」），其他的下次連上去會當成第一次。`,
   notReady: '還沒記住這台電腦，請等畫面出來再按一次。',
   failed: KNOWN_PEER_FAILED_TEXT,
 }
@@ -90,8 +90,7 @@ export function normalizeList(raw) {
     .map(p => {
       const confirmed = p.confirmed === true
       const name = cleanName(p.name)
-      // name＝記的名字（可能是空的）；label＝畫面上顯示的。沒名字顯示「未命名的電腦」，指紋只有確認過的才帶（沒確認的畫面不能知道）
-      return { node: p.node, name, label: displayDeviceName(name) || unnamedLabelOf(p.node), fpShow: confirmed ? groupFp16(p.fp) : '', confirmed, firstSeen: firstSeenText(p.first_seen_ms), firstSeenMs: Number.isFinite(p.first_seen_ms) && p.first_seen_ms > 0 ? p.first_seen_ms : 0, ...(p.blocked === true ? { blocked: true } : {}) }   // blocked＝指紋對不上、已被擋下（Rust 帶了才有）
+      return { node: p.node, name, label: displayDeviceName(name) || unnamedLabelOf(p.node), fpShow: confirmed && p.signed !== true ? groupFp16(p.fp) : '', confirmed, firstSeen: firstSeenText(p.first_seen_ms), firstSeenMs: Number.isFinite(p.first_seen_ms) && p.first_seen_ms > 0 ? p.first_seen_ms : 0, ...(p.blocked === true ? { blocked: true } : {}), ...(p.signed === true ? { signed: true } : {}) }
     })
 }
 
@@ -138,7 +137,18 @@ export function makeKnownPeers({ confirm = challenge => confirmWithToken(challen
     return null
   }
   return {
-    list: async () => normalizeList(await api.list()),
+    list: async onForgotten => {
+      const raw = await api.list()
+      onForgotten?.(forgottenNodes(raw))
+      return normalizeList(raw)
+    },
+    restore: async node => {
+      if (!node) return 'cancel'
+      const challenge = await gate('restore', node)
+      if (!challenge) return 'cancel'
+      await api.restore(node, challenge)
+      return 'done'
+    },
     challenge: peer => askChallenge(api, peer),
     pick: async (id, index, node) => {
       if (!id || !Number.isInteger(index) || index < -1 || index > 3) return 'expired'

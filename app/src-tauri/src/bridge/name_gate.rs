@@ -1,21 +1,6 @@
-//! 「ASN 實際用哪個名字」的出口（#2498 PR-3a）。
-//!
-//! 夥伴視窗的名字（Claude 的 sessions 檔裡的 name）使用者可以隨便改：含空格、底線、超過名字上限（`names::PARTNER_NAME_MAX`）都收。
-//! ASN 自己（名單、各表、寄信、接回）只認 [`is_compliant`] 的名字；這個出口把「視窗現在的名字」（raw）
-//! 換成「ASN 實際用的名字」（name），規則只留這一份：
-//! - 合規 → 用 raw；
-//! - 不合規、有最後一個合規的名字 → 沿用那個舊名，標成「名字待改」；
-//! - 不合規、沒有舊名可沿用 → 還是照舊用 raw 對外（不讓使用者現在寄得到的視窗突然消失），標成「名字待改」。
-//!
-//! 3a 把規則（[`is_compliant`]）與最後合規名的來源接到「改名當下的通知」；3b-1 接上「同一個名字」的判斷（[`same_name`]）；
-//! 名單顯示改用 `name` 要等 [`display_effective`] 打開（最後一張）；接回是 3c。
-//! 純函式、不讀檔、不寫 log。
-/// 為什麼「名字待改」
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pending {
-    /// 名字合規，沒有待改
     None,
-    /// 不合 ASN 的命名規則
     NotAsnRule,
 }
 
@@ -39,14 +24,10 @@ pub fn is_compliant(name: &str) -> bool {
 mod compliant;
 pub use compliant::to_compliant;
 
-/// 名單顯示、各表與寄信用的名字，要不要改用 [`effective`] 給的名字（#2498 最後一張小 PR 才打開；現在一律照原名）。
-/// 關著時 ASN 用的名字就是視窗現名，行為與以前相同
 pub const fn display_effective() -> bool {
-    false
+    true
 }
 
-/// 「同一個名字」只有這一份判斷：撞名判斷、送達比對、回報對回都用它，不要自己寫 `==`。
-/// 目前只認已實測確認的一條：全形空格（U+3000）與半形空格視為相同；大小寫、前後空白、全形半形英數字等待實測結果再加，不要先猜
 pub fn same_name(a: &str, b: &str) -> bool {
     fn canon(s: &str) -> std::borrow::Cow<'_, str> {
         if s.contains('\u{3000}') {
@@ -77,17 +58,12 @@ pub fn effective_assigned(raw: &str, last_good: Option<&str>, alias: Option<&str
     }
 }
 
-/// 名單上傳前，這個視窗這一筆要不要先扣下不傳（#2544）。三個條件同時成立才扣：
-/// ①現名超過後台名字上限（`roster::ROSTER_NAME_MAX`）；②沒有合規的舊名可用（[`effective`] 判成「待改」且不是沿用舊名）；
-/// ③後台從沒認得這段對話（`backend_knew == Some(false)`）。
-/// `backend_knew` 是 None（這次啟動還沒同步成功過、沒有代號或對話編號）就不猜，照傳；後台認得過的照傳，交給後台只丟那一筆（#2500），免得被當成離開。
-/// 純函式，判斷只有這一份，名單上傳與通知都問它
-pub fn withhold_from_roster(raw: &str, last_good: Option<&str>, backend_knew: Option<bool>) -> bool {
+pub fn withhold_from_roster(raw: &str, last_good: Option<&str>, alias: Option<&str>, backend_knew: Option<bool>) -> bool {
     if backend_knew != Some(false) || raw.chars().count() <= super::roster::ROSTER_NAME_MAX {
         return false;
     }
-    let e = effective(raw, last_good);
-    e.pending == Pending::NotAsnRule && !e.from_last_good
+    let e = effective_assigned(raw, last_good, alias);
+    e.pending == Pending::NotAsnRule && !e.from_last_good && !is_compliant(&e.name)
 }
 
 #[cfg(test)]
@@ -147,19 +123,21 @@ mod tests {
     #[test]
     fn _2544_名單上傳扣下一筆_三個條件缺一不扣() {
         let long = "長".repeat(61);
-        assert!(withhold_from_roster(&long, None, Some(false)), "超長、沒舊名、後台從沒認得：扣");
-        assert!(!withhold_from_roster(&long, None, Some(true)), "後台認得過：不扣");
-        assert!(!withhold_from_roster(&long, None, None), "判斷不了（存檔壞、沒有對話編號）：不猜，不扣");
-        assert!(!withhold_from_roster(&long, Some("T-甲"), Some(false)), "有合規舊名：不扣");
-        assert!(withhold_from_roster(&long, Some("also bad"), Some(false)), "舊名本身不合規則：當沒有");
-        assert!(!withhold_from_roster(&"長".repeat(60), None, Some(false)), "剛好 60 字：不超過");
-        assert!(!withhold_from_roster(&format!("a_{}", "長".repeat(43)), None, Some(false)), "不合規但沒超過上限：不扣");
-        assert!(!withhold_from_roster("T-甲", None, Some(false)), "合規：不扣");
+        assert!(withhold_from_roster(&long, None, None, Some(false)), "超長、沒舊名、後台從沒認得：扣");
+        assert!(!withhold_from_roster(&long, None, None, Some(true)), "後台認得過：不扣");
+        assert!(!withhold_from_roster(&long, None, None, None), "判斷不了（存檔壞、沒有對話編號）：不猜，不扣");
+        assert!(!withhold_from_roster(&long, Some("T-甲"), None, Some(false)), "有合規舊名：不扣");
+        assert!(withhold_from_roster(&long, Some("also bad"), None, Some(false)), "舊名本身不合規則：當沒有");
+        assert!(!withhold_from_roster(&"長".repeat(60), None, None, Some(false)), "剛好 60 字：不超過");
+        assert!(!withhold_from_roster(&format!("a_{}", "長".repeat(43)), None, None, Some(false)), "不合規但沒超過上限：不扣");
+        assert!(!withhold_from_roster("T-甲", None, None, Some(false)), "合規：不扣");
+        assert!(!withhold_from_roster(&long, None, Some("my-partner"), Some(false)), "有轉好的名字：上傳用轉好的，不扣");
+        assert!(withhold_from_roster(&long, None, Some("not ok"), Some(false)), "轉換結果不合規就不信，照扣");
     }
 
     #[test]
-    fn 名單顯示切換預設關著() {
-        assert!(!display_effective());
+    fn _2622_名單顯示用轉好的名字_開關打開() {
+        assert!(display_effective());
     }
 
     #[test]

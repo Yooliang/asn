@@ -32,14 +32,9 @@ export function termFriends(rows, { selfNode = '', device = '' } = {}) {
   })
 }
 
-/**
- * 對話視窗下方輸入區的狀態。回 { mode, reason, unlock }：
- * mode＝'locked'（接手的窗格還沒允許代送；unlock＝'send' 給「允許…」按鈕）／'blocked'（暫時不能送，reason 說明）／'ready'。
- * 比終端面板嚴：忙碌時也不能送（#331 安全底線「不在忙碌或等使用者回答時直接送」）。
- */
 export function composerView(row) {
   if (!row) return { mode: 'blocked', reason: '找不到這個終端（可能已經關掉）', unlock: '' }
-  if (row.adopted === true && row.sendUnlocked !== true) return { mode: 'locked', reason: '這個視窗還沒允許 ASN 代送文字', unlock: 'send' }
+  if (row.adopted === true && row.sendUnlocked !== true) return { mode: 'locked', reason: '這位夥伴還沒允許 ASN 代送文字', unlock: 'send' }
   if (row.state === 'waiting_user') return { mode: 'blocked', reason: '終端正在等你回答，請先處理上面的提示', unlock: '' }
   if (row.state === 'busy') return { mode: 'blocked', reason: '終端忙碌中，等它停下來再送', unlock: '' }
   if (!row.cwd) return { mode: 'blocked', reason: '這個終端沒有工作資料夾紀錄，不能代送', unlock: '' }

@@ -54,7 +54,7 @@ import { badSenderName } from "../_shared/reserved_sender.ts";
 import { createFcm } from "../_shared/push_fcm.ts";
 import { handleSecretAction, SECRET_ACTIONS } from "../_shared/secret_remote.ts";
 import { handleUsageAction, USAGE_ACTIONS } from "../_shared/usage.ts";
-import { handleSiteAction, SITE_ACTIONS } from "../_shared/site_write.ts";
+import { handleSiteAction, handleSiteRecordWrite, SITE_ACTIONS } from "../_shared/site_write.ts";
 import {
   ACTIONS as ATTACH_ACTIONS, bindAttachments, handleAttachAction, parseAttachmentIds, prepareAttachments, reconcileAttachments, sendReply, type StorageDeps, withAttachments,
   withRoomAttachments,
@@ -205,6 +205,12 @@ async function handle(req: Request): Promise<Response> {
       if (kind === "web") return json(403, { error: WEB_FORBIDDEN });
       if (kind === "error") return json(500, { error: "internal" });
     }
+  }
+
+  if (action === "site_record_write") {
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+    const r = await handleSiteRecordWrite({ rpc, sha256Hex }, req.headers.get("x-site-record-key"), await req.json().catch(() => null));
+    return json(r.status, r.body);
   }
 
   if (action === "register" && req.method === "POST") {
