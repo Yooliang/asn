@@ -80,10 +80,12 @@ Deno.test("舊的配對動作不在了", async () => {
 
 Deno.test("#4075 綁定短碼：只用節點代號與請求裡的公鑰；短碼只以雜湊交給資料庫；簽章標頭不影響", async () => {
   const m = mk({ expires_at: "x" });
-  const deps = { ...m.deps, newUserCode: () => "ABCD-2345", sha256Hex: async (s: string) => "H(" + s + ")" };
+  const hashed: string[] = [];
+  const deps = { ...m.deps, newUserCode: () => "ABCD-2345", sha256Hex: async (s: string) => { hashed.push(s); return "FIXED-HASH"; } };
   const r = await handleDevicePairAction(deps, me, "device_key_bind_start", { sign_pub: PUB, p_node: "別人", node: "別人" }, "u-1");
   assertEquals(r.status, 200);
-  assertEquals(m.calls[0], { fn: "asn_device_key_bind_start", args: { p_node: me.id, p_sign_pub: PUB, p_user_hash: "H(dc-user:ABCD-2345)" } });
+  assertEquals(m.calls[0], { fn: "asn_device_key_bind_start", args: { p_node: me.id, p_sign_pub: PUB, p_user_hash: "FIXED-HASH" } });
+  assertEquals(hashed, ["dc-user:ABCD-2345"]);
   assertEquals(JSON.stringify(m.calls[0].args).includes("ABCD"), false);
   assertEquals(r.body.user_code, "ABCD-2345");
   assertEquals(r.body.verify_url, "https://asnmessenger.web.app/link/");
