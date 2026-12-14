@@ -95,6 +95,7 @@ async function peek() {
   if (!req) {
     hold(false)
     if (cached) say(failed.get(asked))
+    if (pressed?.over) pressed = null
     return show()
   }
   hold(true)
@@ -105,6 +106,7 @@ async function peek() {
     if (inflight.has(now)) return
     if (request?.forCode !== now) request = null
     hold(false)
+    if (pressed?.over) pressed = null
     return show()
   }
   hold(false)
