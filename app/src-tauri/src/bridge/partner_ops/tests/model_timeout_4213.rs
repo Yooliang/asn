@@ -1,6 +1,6 @@
 use super::*;
 
-const NEW_SENTENCE: &str = "等了 0 秒 還沒收到回報，模型可能還沒換。Claude 可能正在問你要不要切換，請到那個視窗回答；按了同意之後仍會換。";
+const NEW_SENTENCE: &str = "等了 0 秒 還沒收到回報，模型可能還沒換。Claude 可能正在問你要不要切換，請到那個視窗回答；按了同意之後仍會換。沒看到確認框，就是視窗還在忙，這次沒換。";
 
 fn busy_rig() -> Rig {
     let r = rig(Opt { status: "busy", mod_wait: 30, ..Opt::default() });
@@ -9,15 +9,26 @@ fn busy_rig() -> Rig {
 }
 
 #[test]
-fn _4213_切換模型逾時_講可能沒換_叫人到那個視窗回答_不再說視窗還在忙() {
+fn _4213_切換模型逾時_講可能沒換_叫人到那個視窗回答_沒看到確認框才是視窗在忙() {
     let r = busy_rig();
     let res = r.run("model", json!({ "model": "sonnet" }));
     assert_eq!(res.status, "failed", "{}", res.detail);
     assert_eq!(res.detail, NEW_SENTENCE);
     assert!(res.detail.contains("可能") && res.detail.contains("請到那個視窗") && res.detail.contains("按了同意之後仍會換"), "{}", res.detail);
-    assert!(!res.detail.contains("視窗還在忙") && !res.detail.contains("沒有切換模型"), "{}", res.detail);
+    assert!(!res.detail.contains("沒有切換模型"), "{}", res.detail);
     assert!(!r.control.join("sid-220.json").exists(), "逾時後外掛不能再補做");
     assert!(r.launched().is_empty() && r.terminated().is_empty());
+}
+
+#[test]
+fn _4213_逾時句尾講明沒看到確認框就是視窗還在忙_這次沒換() {
+    let text = super::mod_ops::model_wait_text(30);
+    assert!(text.ends_with("沒看到確認框，就是視窗還在忙，這次沒換。"), "{text}");
+    assert!(text.contains("沒看到確認框") && text.contains("視窗還在忙") && text.contains("這次沒換"), "{text}");
+    assert!(text.chars().count() <= 200, "{}", text.chars().count());
+    let r = busy_rig();
+    let compact = r.ops.command_blocking(&job_for_220(&r, "compact", ""), "sid-220").1;
+    assert!(!compact.contains("沒看到確認框"), "{compact}");
 }
 
 #[test]

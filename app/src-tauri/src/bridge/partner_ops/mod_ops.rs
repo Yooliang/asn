@@ -6,7 +6,7 @@ pub(crate) fn local_wait_ms(env_wait_ms: u64) -> u64 {
     env_wait_ms.min(LOCAL_MOD_WAIT_MS)
 }
 pub(super) fn model_wait_text(wait_ms: u64) -> String {
-    format!("等了 {} 還沒收到回報，模型可能還沒換。Claude 可能正在問你要不要切換，請到那個視窗回答；按了同意之後仍會換。", wait_text(wait_ms))
+    format!("等了 {} 還沒收到回報，模型可能還沒換。Claude 可能正在問你要不要切換，請到那個視窗回答；按了同意之後仍會換。沒看到確認框，就是視窗還在忙，這次沒換。", wait_text(wait_ms))
 }
 
 pub(crate) const LOCAL_BUSY_MODEL: &str = "這位夥伴還有別的操作在做（遠端操作、斜線指令或喚醒），模型沒換；等它做完再切換";

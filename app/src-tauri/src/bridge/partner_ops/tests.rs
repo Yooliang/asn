@@ -2261,7 +2261,7 @@ fn 過期_最後狀態是忙碌_外掛可能在排隊_不探測_等滿後回失�
     stale_status(&r, "busy");
     let res = r.run("model", json!({ "model": "sonnet" }));
     assert_eq!(res.status, "failed");
-    assert!(res.detail.contains("可能還沒換") && res.detail.contains("請到那個視窗"), "{}", res.detail);
+    assert!(res.detail.contains("可能還沒換") && res.detail.contains("請到那個視窗") && res.detail.contains("沒看到確認框") && res.detail.contains("這次沒換"), "{}", res.detail);
     assert!(r.launched().is_empty() && r.terminated().is_empty(), "重開會打斷對話");
 }
 
