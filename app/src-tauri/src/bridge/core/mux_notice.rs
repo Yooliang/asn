@@ -112,7 +112,8 @@ impl Core {
             return;
         }
         let dir = self.cfg.work_dir.clone();
-        let Some((count, resumed, failed, at)) = crate::launch::mux_round::read_resume_notice(&dir) else { return };
+        let Some(notice) = crate::launch::mux_round::read_resume_notice_full(&dir) else { return };
+        let (count, resumed, failed, at) = (notice.count, notice.resumed, notice.failed.clone(), notice.at);
         if at > 0 && crate::heartbeat::now_ms().saturating_sub(at) > RESUME_GIVE_UP_MS {
             self.log.line(&format!("mux-resume-notice: 過了一小時，不再通知 count={count}"));
             crate::launch::mux_round::clear_resume_notice(&dir);
@@ -120,7 +121,16 @@ impl Core {
         }
         // 名字先整理：太長的截短、空的補名字，後台才不會整則回 400、通知寄不出去
         let failed: Vec<String> = failed.iter().map(|n| tidy_name(&DisplayName::new(n))).collect();
-        let body = json!({ "count": count, "resumed": resumed, "failed": failed });
+        let mut body = json!({ "count": count, "resumed": resumed, "failed": failed });
+        if notice.reboot {
+            let ok_names: Vec<String> = notice.resumed_names.iter().map(|n| tidy_name(&DisplayName::new(n))).collect();
+            body["cause"] = json!("reboot");
+            body["resumed_names"] = json!(ok_names);
+            body["reasons"] = json!(notice.reasons);
+            if at > 0 {
+                body["at"] = json!(at);
+            }
+        }
         match self.relay.api_status("mux_resume_notice", body).await {
             Ok((200, v)) => {
                 let notify = v.get("notify").and_then(Value::as_str).unwrap_or("");

@@ -18,7 +18,7 @@ fn win(sid: &str, count: u32, pct: u8) -> Win {
     Win { sid: sid.into(), name: "小悠".into(), count, custom_config: false, context: Some(Ctx { pct, at: marker + 30_000 }), last_compact_ms: marker }
 }
 fn go(t: &mut Tracker, wins: &[Win], now: u64) -> Vec<Act> {
-    t.step(&Input { wins, enabled: true, n: N, quota: &Quota::Known { five: 62.0, week: 55.0 }, manual: &[], now })
+    t.step(&Input { wins, enabled: true, n: N, quota_used_pct: 80, quota: &Quota::Known { five: 62.0, week: 55.0 }, manual: &[], now })
 }
 /// 重開 ASN：只剩硬碟上的紀錄
 fn reopen(file: &PathBuf) -> Tracker {
@@ -102,7 +102,7 @@ fn _2705_手動交接成功後舊視窗閃回名單也不再觸發_重開後也�
     let f = d.path().join(LEDGER_FILE);
     let mut t = Tracker::default();
     let man = [S1.to_string()];
-    t.step(&Input { wins: &[win(S1, 5, 20)], enabled: true, n: N, quota: &Quota::Unknown, manual: &man, now: T0 });
+    t.step(&Input { wins: &[win(S1, 5, 20)], enabled: true, n: N, quota_used_pct: 80, quota: &Quota::Unknown, manual: &man, now: T0 });
     assert_eq!(t.finish(S1, true, T0 + MIN), None, "手動交接不寄信");
     save(&mut t, &f);
     let mut b = reopen(&f);
@@ -125,7 +125,7 @@ fn _2705_視窗重新算過輪數_叫過的紀錄作廢_不用等輪數追過舊
 
 /// 額度不夠（5 小時只剩 8%）：用量到了也只提醒、不自動交接
 fn low(t: &mut Tracker, wins: &[Win], now: u64) -> Vec<Act> {
-    t.step(&Input { wins, enabled: true, n: N, quota: &Quota::Known { five: 8.0, week: 90.0 }, manual: &[], now })
+    t.step(&Input { wins, enabled: true, n: N, quota_used_pct: 80, quota: &Quota::Known { five: 8.0, week: 90.0 }, manual: &[], now })
 }
 fn reminders(a: &[Act]) -> usize {
     a.iter().filter(|x| matches!(x, Act::Mail { kind: MailKind::Remind(_), .. })).count()
@@ -200,7 +200,7 @@ fn _2705_交接成功的舊對話被喚醒_輪數從頭算_再到九十會再叫
     // 手動：沒叫過（round 是 0），按交接成功；同樣被喚醒、輪數倒退就能再叫
     let mut m = Tracker::default();
     let man = [S1.to_string()];
-    m.step(&Input { wins: &[win(S1, 5, 20)], enabled: true, n: N, quota: &Quota::Unknown, manual: &man, now: T0 });
+    m.step(&Input { wins: &[win(S1, 5, 20)], enabled: true, n: N, quota_used_pct: 80, quota: &Quota::Unknown, manual: &man, now: T0 });
     assert_eq!(m.finish(S1, true, T0 + MIN), None);
     assert!(go(&mut m, &[win(S1, 5, 99)], T0 + 5 * MIN).is_empty(), "成功之後舊視窗閃回名單：不觸發");
     assert!(go(&mut m, &[win(S1, 0, 30)], T0 + 60 * MIN).is_empty());

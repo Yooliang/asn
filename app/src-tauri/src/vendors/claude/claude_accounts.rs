@@ -293,7 +293,7 @@ pub use self::store::{claude_home, email_dir_name, normalize_email};
 #[cfg(test)]
 pub(crate) use self::store::TEST_HOME;
 #[allow(unused_imports)]
-pub(crate) use self::store::{cred_path};
+pub(crate) use self::store::{cred_path, cred_path_in};
 #[allow(unused_imports)]
 use self::switching::{ABSENT_CJ, ABSENT_CRED, LOCK, SWITCH_SEQ, bump_switch_seq, lock_as, lock_on, why_text};
 #[allow(unused_imports)]

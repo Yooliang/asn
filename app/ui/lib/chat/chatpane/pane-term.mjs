@@ -8,7 +8,7 @@ import { INPUT_TEXT } from '../../term/term-remote-input.mjs'
 import { viewedIdsOf } from '../../term/term-viewed.mjs'
 import {
   STUCK_POLL_MS, createWaitPoll, askTermService, mTermToggle, nextTermState, restoreTop, scrollMemo,
-  stuckCodeOf, stuckNote, termBaseOk, termEntry
+  createReprobe, stuckCodeOf, stuckNote, termBaseOk, termEntry
 } from '../../term/term-entry.mjs'
 import { isAsnWindow, showsWaiting } from '../../roster/roster.mjs'
 import { isBackgroundPartner } from '../../partner/partner-ops.mjs'
@@ -43,7 +43,8 @@ export function usePaneTerm({ props, emit, bar, say }) {
     // 電腦版由功能列回報（barNote，記著是哪位夥伴的，換對象就不認）；手機由 opNote 給
     const barNote = ref(null)
     const onOpNote = n => { barNote.value = n }
-    const onOpRecord = e => emit('bar-record', e)
+    let reprobeTerm = () => {}
+    const onOpRecord = e => { emit('bar-record', e); if (e?.op === 'model' && e?.tone === 'ok' && (!e.friendId || e.friendId === props.friend?.id)) reprobeTerm() }
     const opLine = computed(() => {
       if (props.opNote) return props.opNote
       const n = barNote.value
@@ -98,13 +99,14 @@ export function usePaneTerm({ props, emit, bar, say }) {
       const r = await askTermService(props.termViewApi, termPartnerId.value)
       if (sameFriend(props.friend, f)) termInService.value = nextTermState(termInService.value, r)
     }
-    // 暫時接不回時定期重問：背景接回後，終端那格自己亮起來（變 ok／gone、切換夥伴、離開畫面都會停掉計時器）
     const waitPoll = createWaitPoll({ probe: () => probeTerm() })
-    watch(() => [termInService.value, props.active, props.friend?.id].join('\n'), () => waitPoll.sync(termInService.value === 'waiting' && props.active === true), { immediate: true })
+    const reprobe = createReprobe({ probe: () => probeTerm() })
+    reprobeTerm = () => reprobe.start()
+    watch(() => props.friend?.id, () => reprobe.stop())
+    onBeforeUnmount(() => reprobe.stop())
+    watch(() => [termInService.value, termBase.value, termPartnerId.value, props.active, props.friend?.id].join('\n'), () => waitPoll.sync(props.active === true && termBase.value && termPartnerId.value !== '' && termInService.value !== 'ok'), { immediate: true })
     onBeforeUnmount(() => waitPoll.stop())
-    // 看別台電腦上的夥伴（#597）：那台在本人帳號底下、這台能發起才有入口，同樣放在第 2 格
     const remoteAvail = ref(null)
-    // 背景夥伴（內建通道的 Gemini、Grok）沒有終端畫面：看畫面入口、打字列、「送進終端」都不給（#2354）
     const canRemote = computed(() => !canTermView.value && !isBackgroundPartner(props.friend) && remoteEntry({ api: props.remoteViewApi, friend: props.friend, selfNode: props.selfNode, avail: remoteAvail.value }))
     const remoteOn = ref(false)
     const remoteShown = computed(() => remoteOn.value && canRemote.value)

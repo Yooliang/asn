@@ -28,7 +28,7 @@ import { NOTICE_TAB, isNoticeFriend } from '../../lib/notice/notice.mjs'
 import { activeFriends } from '../../lib/partner/archive.mjs'
 import { loggedOutFromCli, loggedOutFromStates, vendorStatesOf } from '../../lib/launch/auto-run.mjs'
 import { watchAccountEvents } from '../../lib/account/account-events.mjs'
-import { ROSTER_POLL_MS } from '../../lib/account/account-roster.mjs'
+import { ROSTER_POLL_MS, rosterAccountCount, rosterView } from '../../lib/account/account-roster.mjs'
 import { codexLine, createAccountsUi } from '../../lib/account/claude-accounts.mjs'
 import { createAgentInstall } from '../../lib/launch/agent-install.mjs'
 import { createReloginFlow } from '../../lib/account/relogin-flow.mjs'
@@ -46,7 +46,7 @@ import {
   autoCheck, autostart, chatPins, closeTo, devPrefs, frame, info, meStore, notifyPrefs, savedMe, showNowPlaying, skin, trayOk
 } from './startup-prefs.mjs'
 import {
-  asnMap, cloudOnline, conn, core, dims, friends,friendsAct, hub, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, nodeFacts, nodeNames, nodeOrder, pane, rosterReady,
+  asnLastMap, asnMap, cloudOnline, conn, core, dims, friends,friendsAct, hub, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, nodeFacts, nodeNames, nodeOrder, pane, rosterReady,
   tabFriend, ui, win
 } from './core-roster.mjs'
 import {
@@ -70,7 +70,7 @@ const dragState = () => {
 export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPinned, shown, selfHasUpload, avMenu }) {
     const catSub = key => catSummary(key, {
       devices: visibleRows(deviceTree.value),
-      hasUpload: selfHasUpload.value, nowPlayingOn: showNowPlaying.value, accountCount: accounts.state.list.length, accountCurrent: accounts.state.current?.email ?? '',
+      hasUpload: selfHasUpload.value, nowPlayingOn: showNowPlaying.value, accountCount: rosterAccountCount(rosterView(accounts.state.roster), accounts.state.list.length + accounts.state.grok.length + (accounts.state.codex ? 1 : 0)), accountCurrent: accounts.state.current?.email ?? '',
       skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble, tabDim: dims.tabDim, groupDim: dims.groupDim,
       notify: notifyPrefs.value, voiceEnabled: ttsVoices.value.enabled, ttsAuto: voiceCfg.tts_auto, sttLang: voiceCfg.stt_lang,
       closeTo: closeTo.value, trayOk: trayOk.value, autostartSupported: autostart.supported, autostartOn: autostart.on,
@@ -113,6 +113,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       if (paneOnly.value === '') goTop(key); else narrowFourth.whenIdle(() => pickNarrow(key))
     }
     const pickNarrow = key => {
+      if (key !== FOURTH_SLOT) narrowFourth.forget()
       if (key !== 'chats') chatTab.cancel()
       if (key === FOURTH_SLOT && narrowFourth.holds()) {
         if (paneOnly.value === 'chat') { backToList(); void narrowBack.whenSettled().then(narrowFourth.resume) } else narrowFourth.resume()
@@ -126,6 +127,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     onBeforeUnmount(() => { clearInterval(fourthTick); document.removeEventListener('visibilitychange', fourthVisible) })
     watch(noticeUnreadN, (n, before) => { if (n > before) narrowFourth.noticeArrived() })
     watch(tab, t => {
+      narrowFourth.forget()
       narrowFourth.check()
       if (narrowFourthSt.viewing) narrowFourth.leave({ run: () => { if (topOf(t) === FOURTH_SLOT) narrowFourthSt.fourth = null } })
     })
@@ -399,7 +401,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const cloudMem = ref(loadCloudNodes())   // 本機記住「上次判成雲端」的節點，離線時標示才不會消失
     const deviceTree = computed(() => withDeviceBuddies(buildDeviceTree({
       cloudNodes: cloudMem.value,
-      friends: friends.value, nodeNames: nodeNames.value, nodeFacts: nodeFacts.value, version: info.version ?? '', nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, selfNode: info.node, asn: asnMap.value, cloudOnline: cloudOnline.value, launchers: {
+      friends: friends.value, nodeNames: nodeNames.value, nodeFacts: nodeFacts.value, version: info.version ?? '', nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, selfNode: info.node, asn: asnMap.value, asnLast: asnLastMap.value, cloudOnline: cloudOnline.value, launchers: {
         ...remoteLaunchers.value,
         [info.node]: { profiles: partnerModels.value.filter(m => m.installed).map(m => ({ id: m.profileId ?? m.id })), detected: Object.keys(cliTools.value).length > 0 },
       }, machines: remoteMachines.value,

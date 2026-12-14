@@ -23,6 +23,27 @@ fn 帳號鎖_記得是誰佔著_放掉就清掉_忙碌看得到() {
 }
 
 #[test]
+fn 正式入口拿鎖的測試也要排隊_放掉鎖後持有者仍是空的() {
+    let (g, q) = lock_for_test("test_hold_queue");
+    let (about_tx, about_rx) = std::sync::mpsc::channel();
+    let (got_tx, got_rx) = std::sync::mpsc::channel();
+    let t = std::thread::spawn(move || {
+        let _ = about_tx.send(());
+        let held = lock_as("auto_loop");
+        let _ = got_tx.send(lock_holder().map(|h| h.who));
+        drop(held);
+    });
+    about_rx.recv().unwrap();
+    drop(g);
+    assert_eq!(lock_holder(), None, "放掉鎖就清掉持有者");
+    assert!(got_rx.recv_timeout(Duration::from_millis(300)).is_err(), "排隊的那把還沒放，auto_loop 不該先拿到鎖");
+    assert_eq!(lock_holder(), None, "對方還在排隊，持有者要是空的");
+    drop(q);
+    assert_eq!(got_rx.recv_timeout(Duration::from_secs(5)), Ok(Some("auto_loop")), "排隊的那把放掉後對方才拿到鎖");
+    t.join().unwrap();
+}
+
+#[test]
 fn 帳號鎖_只有被別人佔著才算忙碌_毒化不算() {
     use std::sync::{Arc, Mutex};
     let m = Arc::new(Mutex::new(()));

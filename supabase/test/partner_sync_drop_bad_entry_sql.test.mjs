@@ -237,18 +237,29 @@ test('實跑 ③c：讓出現名只動本機節點——另一台電腦有同一
   assert.notEqual(idN1, idN2)
 })
 
-test('實跑 ④：舊名紀錄去重——兩位夥伴名字來回換 10 輪，紀錄不隨上傳增加（改之前每輪多 2 筆）', { skip }, async () => {
+const clockMoved = async () => {
+  const at = Date.now()
+  while (Date.now() === at) await new Promise(r => setTimeout(r, 1))
+}
+const withCoarseClock = async (ms, run) => {
+  const real = Date.now
+  Date.now = () => Math.floor(real() / ms) * ms
+  try { return await run() } finally { Date.now = real }
+}
+
+test('實跑 ④：舊名紀錄去重——兩位夥伴名字來回換 10 輪，紀錄不隨上傳增加（改之前每輪多 2 筆）', { skip }, () => withCoarseClock(20, async () => {
   const swap = async db => {
-    await sync(db, [{ name: '甲', session_id: S1 }, { name: '乙', session_id: S2 }])
+    const upload = async ws => { await clockMoved(); await sync(db, ws) }
+    await upload([{ name: '甲', session_id: S1 }, { name: '乙', session_id: S2 }])
     for (let i = 0; i < 10; i++) {
-      await sync(db, [{ name: '乙', session_id: S1 }, { name: '甲', session_id: S2 }])
-      await sync(db, [{ name: '甲', session_id: S1 }, { name: '乙', session_id: S2 }])
+      await upload([{ name: '乙', session_id: S1 }, { name: '甲', session_id: S2 }])
+      await upload([{ name: '甲', session_id: S1 }, { name: '乙', session_id: S2 }])
     }
     return (await oldNames(db)).length
   }
   assert.ok(await swap(await boot()) <= 4, '兩位各兩個名字，最多 4 筆')
   assert.ok(await swap(await boot(false)) > 20, '改之前就會一直累積（確認這個測試抓得到問題）')
-})
+}))
 
 test('實跑：回復腳本把函式換回舊行為（有壞的一筆整份被拒）', { skip }, async () => {
   const db = await boot()

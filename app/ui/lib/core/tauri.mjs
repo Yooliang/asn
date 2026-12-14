@@ -215,6 +215,8 @@ export const cloudApi = {
   approve: (code, name, nodeId) => invoke('cloud_agent_approve', { code, name, nodeId: nodeId || null }),   // 核准無畫面主機的短碼 → { id, name }（金鑰不經過這裡）
   peek: code => invoke('cloud_agent_peek', { code }),
   claim: (code, label, bind) => invoke('cloud_agent_claim', { code, label: label || '', vendor: bind?.vendor || null, account: bind?.account || null }),
+  channels: node => invoke('cloud_channel_list', { node }),
+  invite: (node, channel, label) => invoke('cloud_channel_invite', { node, channel, label }),
 }
 // 存檔寫入改在背景執行緒跑之後（todo-next-191），兩支同時送出時後端不保證照順序寫完：同一個存檔名一支寫完才送下一支，
 // 內容在呼叫當下就轉成文字（之後改了資料不影響這一次）。前一支失敗不擋後一支
@@ -452,7 +454,7 @@ export const bridgeApi = {
   status: () => invoke('bridge_status'),
   setRemoteLaunch: on => invoke('bridge_set_remote_launch', { on }),
   setAutoResume: on => invoke('bridge_set_auto_resume', { on }),
-  setCompactHandoff: (on, n) => invoke('bridge_set_compact_handoff', { on, n }),
+  setCompactHandoff: (on, n, quotaPct) => invoke('bridge_set_compact_handoff', { on, n, quotaPct }),
   setTermServer: on => invoke('bridge_set_term_server', { on }),
   retryRoster: () => invoke('bridge_retry_roster'),   // 主畫面橫幅「名單傳不上去」的重試：橋馬上重傳一次名單，回傳新的狀態（#2504）
   retrySysAlert: () => invoke('bridge_retry_sys_alert'),   // 主畫面橫幅「系統告警寄不出去」的重試：橋馬上把寄不出去的告警再寄一次，回傳新的狀態（#2440）
@@ -462,7 +464,6 @@ export const bridgeApi = {
   retryTermFetch: () => invoke('bridge_retry_term_fetch'),
   setPermPhone: on => invoke('bridge_set_perm_phone', { on }),
   setMobileView: on => invoke('bridge_set_mobile_view', { on }),
-  setRemoteInput: on => invoke('bridge_set_remote_input', { on }),
   setScreenWatch: on => invoke('bridge_set_screen_watch', { on }),
   setUnaddressedTo: name => invoke('bridge_set_unaddressed_to', { name }),
   takeover: () => invoke('bridge_takeover', { confirmed: true }),
@@ -559,10 +560,9 @@ export const makePermAskApi = (call = invoke) => ({
   permReqDecide: args => call('perm_req_decide', { id: args.id, choiceN: args.choiceN, hash: args.hash }),
 })
 export const permAskApi = makePermAskApi()
-// 手機端的三種「電腦在等本人」請求：密碼詢問、權限詢問、終端請求。清單與回覆都由 Rust 簽章與加密
 export const makeMobileAskApi = (call = invoke) => ({
-  secretPending: () => call('android_secret_pending'),
-  secretReply: (id, secret) => call('android_secret_reply', { id, secret }),
+  secretPending: () => call('secret_req_pending'),
+  secretReply: (id, secret) => call('secret_req_reply', { id, secret }),
   ...makePermAskApi(call),
   termReqList: () => call('android_term_req_list'),
   termReqDecide: args => call('android_term_req_decide', { id: args.id, decision: args.decision, choiceN: args.choiceN, hash: args.hash }),
@@ -589,17 +589,21 @@ export const makeAccountAuthApi = (call = invoke) => ({
   deviceCancel: rid => call('setup_device_cancel', { rid }),
   remoteStatus: () => call('setup_remote_status'),
   remoteRequest: node => call('setup_remote_request', { node, mode: 'relogin' }),
-  secretPending: () => call('android_secret_pending'),
-  secretReply: (id, secret) => call('android_secret_reply', { id, secret }),
+  secretPending: () => call('secret_req_pending'),
+  secretReply: (id, secret) => call('secret_req_reply', { id, secret }),
 })
 export const mobileAccountAuthApi = makeAccountAuthApi()
 const unsupportedCall = async () => { throw new Error('unsupported') }
-export const desktopAccountAuthApi = Object.freeze({
-  supported: () => false,
-  nodeState: unsupportedCall, nodeKey: unsupportedCall, pairClear: unsupportedCall, deviceRequest: unsupportedCall, deviceFetch: unsupportedCall, deviceCancel: unsupportedCall,
-  remoteStatus: unsupportedCall, remoteRequest: unsupportedCall, secretPending: unsupportedCall, secretReply: unsupportedCall,
+export const makeDesktopAccountAuthApi = (call = invoke) => Object.freeze({
+  ...makeAccountAuthApi(call),
+  legacy: false,
+  remoteRequest: unsupportedCall,
 })
-// 在線狀態與前景狀態：每次切換與定時續報都會呼叫，失敗時出口的 invoke 已記一行並去重，呼叫端不再多記
+export const desktopAccountAuthApi = makeDesktopAccountAuthApi()
+export const makeDeskKnownPeerApi = (call = invoke) => ({
+  challenge: node => call('device_known_challenge', { node }),
+  answer: (id, pick) => call('device_known_answer', { id, pick }),
+})
 export const makeMobileStateApi = (call = invoke) => ({
   presence: (status, psm) => call('set_presence', { status, psm }),
   foreground: fg => call('set_foreground', { foreground: fg === true }),

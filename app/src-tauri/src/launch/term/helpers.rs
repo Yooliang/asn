@@ -114,25 +114,6 @@ pub(super) fn profile_reclaimable(profile: &str, kind: &str) -> bool {
     }
 }
 
-/// 看 mux 窗格的 GUI 的參數：`--config-file <mux.lua> --config initial_cols=120 --config initial_rows=40 connect asn --workspace asn-{編號}`
-/// （設定檔裡有 asn 這個 unix domain）。窗格的大小以終端視窗為準，xterm.js 照窗格實際大小畫；GUI 開窗時帶 120x40，
-/// 避免一連上就把 120x40 的窗格縮回 80x24（asn真 11-05 定）；使用者自己把視窗拖小就照他的
-pub(super) fn view_args(config: &Path, workspace: &str) -> Vec<String> {
-    vec![
-        "--config-file".into(),
-        config.to_string_lossy().into_owned(),
-        "--config".into(),
-        format!("initial_cols={}", super::mux::PANE_COLS),
-        "--config".into(),
-        format!("initial_rows={}", super::mux::PANE_ROWS),
-        "connect".into(),
-        "asn".into(),
-        "--workspace".into(),
-        workspace.to_string(),
-    ]
-}
-
-/// 起終端服務、下 cli 時給的基礎環境（白名單）：平常開窗格（`open_mux`）、收空服務、重啟都用這一份，不各寫各的
 pub(super) fn mux_base_env() -> EnvVars {
     super::config::child_env().into_iter().collect()
 }
@@ -177,27 +158,6 @@ pub(super) fn log_rows_removed(rows: &[String], why: &str) {
     }
 }
 
-pub(super) fn viewer_rows(viewers: &[Viewer]) -> Vec<(String, u32, u64, bool)> {
-    viewers.iter().map(|v| (v.id.clone(), v.pid, v.started_ms, v.starting)).collect()
-}
-
-/// 已經開著的看畫面 GUI：叫到最前面（找不到視窗就算了）
-pub(super) fn viewer_to_front(pid: u32) {
-    #[cfg(all(windows, feature = "gui", not(test)))]
-    {
-        for w in super::console::win::find_wez_windows(pid) {
-            if let Err(e) = super::console::win::set_visible(w.hwnd, true) {
-                elog!("叫回終端畫面失敗（{pid}）：{e}");
-            }
-        }
-    }
-    #[cfg(not(all(windows, feature = "gui", not(test))))]
-    {
-        let _ = pid;
-    }
-}
-
-/// open 的額外資料：夥伴視窗（開窗點開的）才有
 #[derive(Default)]
 pub(super) struct OpenExtra {
     pub(super) kind: String,

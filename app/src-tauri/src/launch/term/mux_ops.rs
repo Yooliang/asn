@@ -79,23 +79,9 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 }
             }
         };
-        // 「沒有服務在跑」＝已經停了（例如上次起新的失敗）：繼續起新的並接回
-        let stop = || {
-            let r = match m.stop() {
-                Err(e) if e == STOP_NOT_RUNNING => Ok(()),
-                other => other,
-            };
-            // 舊服務停掉了：連到它的看畫面視窗沒有用了，一起收（#2464）；停失敗時服務還在，不動
-            if r.is_ok() {
-                // 接回重開畫面看的是名單的 hidden，而 hidden 來自「看畫面開著沒」（roster::hidden_of_named）：
-                // 先記下原本開著畫面的舊編號，列被拿掉前一直回報「開著」，名單更新才不會把它們記成背景
-                // 注意：viewing 自己會拿 inner 的鎖，所以先把清單取出、放掉鎖，再逐個問（鎖不能重入）
-                let all: Vec<String> = self.inner.lock().unwrap().viewers.iter().filter(|v| !v.starting).map(|v| v.id.clone()).collect();
-                let ids: Vec<String> = all.iter().filter(|id| self.viewing(id)).cloned().collect();
-                self.inner.lock().unwrap().kept_view.extend(ids);
-                self.reap_viewers_of(&all, "重啟終端服務，舊服務已停");
-            }
-            r
+        let stop = || match m.stop() {
+            Err(e) if e == STOP_NOT_RUNNING => Ok(()),
+            other => other,
         };
         let resume = |list: Vec<super::mux_watch::Member>| {
             drop(guard.borrow_mut().take());
@@ -153,20 +139,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if due && live.is_some() {
             self.inner.lock().unwrap().last_sweep = Some(now);
         }
-        // 兩份名單在同一把鎖裡取：列在背景重試時從 parked 搬進 sessions，不會剛好兩邊都漏掉
-        let (partners, parked) = {
+        let partners = {
             let g = self.inner.lock().unwrap();
             // 現行的 mux 還活著時只算屬於它的夥伴（換掉的舊 mux 留下的列不算）；認人看列上的代號，同一位只留一筆，還沒認到代號的列不算
-            let in_table = super::mux_watch::first_of_each(g.sessions.iter().filter_map(|s| {
+            super::mux_watch::first_of_each(g.sessions.iter().filter_map(|s| {
                 live_partner_label(live, s.window.mux, &s.kind, (s.window.gui_pid, s.window.started_ms), &s.id, &s.title)?;
                 row_member(s.partner_id.as_ref(), &s.id, &s.title)
-            }));
-            // 暫時接不回的列（#2578 P1a-1）：條件同上，另外帶給監看，不併進上面那份
-            let waiting = super::mux_watch::first_of_each(g.parked.iter().filter_map(|t| {
-                live_partner_label(live, t.mux, &t.kind, (t.pid, t.started_ms), &t.id, &t.title)?;
-                row_member(t.partner_id.as_ref(), &t.id, &t.title)
-            }));
-            (in_table, waiting)
+            }))
         };
         // 名單收完再問一次服務：開頭讀完到這裡之間要下 cli（可能卡很久），服務可能在中間沒了、別的操作核對時
         // 已經把列拿掉。這時當成這一輪看不到服務，監看才不會用空名單蓋掉記住的那份（#2578）
@@ -177,7 +156,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             }
             same
         });
-        Some(super::mux_watch::Observed { live, partners, parked, keyless, stopped: super::mux::stopped_mark(&m.paths.dir), record: m.recorded(), hb, hb_at })
+        Some(super::mux_watch::Observed { live, partners, keyless, stopped: super::mux::stopped_mark(&m.paths.dir), record: m.recorded(), hb, hb_at })
     }
 
     /// 對照表裡開在 mux 的夥伴列（含暫時接不回的）中，認不出是哪位（`row_member` 回 None：還沒有代號或標題沒名字）的有幾列。
@@ -327,7 +306,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 elog!("終端：服務裡已經沒有這個窗格，拿掉對照表的列（編號 {id}）");
             }
             let _ = self.persist();
-            self.rows_removed(&gone, "對照表的列被拿掉（服務換過或窗格已不在）");
         }
         gone.len()
     }
@@ -422,10 +400,11 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         g.parked.iter().any(|t| t.session_id.as_deref() == Some(sid)) || g.sessions.iter().any(|s| s.session_id.as_deref() == Some(sid))
     }
 
-    /// 夥伴清單的「前台／背景」在 mux 視窗上的查詢：前台＝看畫面的 GUI 開著
-    pub fn console_query_mux(&self, id: &str) -> serde_json::Value {
-        // visible_for_resume：給名單的 hidden 用（接回時決定要不要重開畫面）；重啟收掉的舊視窗在列被拿掉前仍算開著（#2464）
-        let kept = self.inner.lock().unwrap().kept_view.contains(id);
-        serde_json::json!({ "ok": true, "can_toggle": true, "visible": self.viewing(id), "visible_for_resume": self.viewing(id) || kept })
+    pub fn console_query_mux(&self, _id: &str) -> serde_json::Value {
+        serde_json::json!({ "ok": true, "can_toggle": false, "visible": false, "visible_for_resume": false, "reason": VIEW_IN_APP })
+    }
+
+    pub fn console_set_mux(&self, _id: &str, _visible: bool) -> serde_json::Value {
+        serde_json::json!({ "ok": false, "reason": VIEW_IN_APP })
     }
 }

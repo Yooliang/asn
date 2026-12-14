@@ -11,7 +11,7 @@ const N: u32 = 2;
 const S1: &str = "sess-0001-aaaa";
 
 fn step(t: &mut Tracker, w: &Win, manual: &[String], now: u64) -> Vec<Act> {
-    t.step(&Input { wins: std::slice::from_ref(w), enabled: true, n: N, quota: &Quota::Known { five: 62.0, week: 55.0 }, manual, now })
+    t.step(&Input { wins: std::slice::from_ref(w), enabled: true, n: N, quota_used_pct: 80, quota: &Quota::Known { five: 62.0, week: 55.0 }, manual, now })
 }
 
 fn state(t: &Tracker) -> &'static str {
@@ -68,7 +68,7 @@ fn _2705_作罷只放開交接中的視窗_別的狀態與不認得的視窗不�
     assert!(t.view().is_empty());
     // 提醒中的視窗（額度不夠）不是交接中，作罷不碰它
     let low = Quota::Known { five: 8.0, week: 55.0 };
-    t.step(&Input { wins: &[win(1, 95)], enabled: true, n: N, quota: &low, manual: &[], now: T0 });
+    t.step(&Input { wins: &[win(1, 95)], enabled: true, n: N, quota_used_pct: 80, quota: &low, manual: &[], now: T0 });
     assert_eq!(state(&t), "remind");
     t.abandon(S1);
     assert_eq!(state(&t), "remind");

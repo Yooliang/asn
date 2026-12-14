@@ -38,7 +38,7 @@ test('摘要：照目前的值顯示', () => {
   assert.equal(catSummary('devices', { accountCount: 0 }), '還沒有設備')
   assert.equal(catSummary('accounts', { accountCount: 0 }), '還沒有加入過帳號')
   assert.equal(catSummary('devices', { devices: [{ online: true }], accountCount: 2, accountCurrent: 'a@x.test' }), '1 台設備，1 台在線')
-  assert.equal(catSummary('accounts', { devices: [{ online: true }], accountCount: 2, accountCurrent: 'a@x.test' }), '2 個 Claude 帳號，使用中：a@x.test')
+  assert.equal(catSummary('accounts', { devices: [{ online: true }], accountCount: 2, accountCurrent: 'a@x.test' }), '2 個帳號，使用中：a@x.test')
   const look = catSummary('look', { frame: 'native', mode: 'merged', dpMode: 'side', toolbar: 'top', bubble: 'bubble', tabDim: 'device', groupDim: 'status' })
   assert.ok(look.includes('Windows 原生'), look)
   assert.ok(look.includes('分頁依設備、分組依活躍度'), look)   // #1547：分頁依、分組依併進外觀的摘要
@@ -222,7 +222,7 @@ test('守門：設定不再用彈出對話框，點分類列表的一項就開�
   assert.ok(list.includes("openPanel('setting', c.key)") && list.includes('catSub(c.key)'))
   assert.ok(!/openSettingDlg|dlg\.kind|dlg\.key|closeDlg|dlgTitle/.test(html + js), '舊的對話框接線都拿掉了')
   const uses = [...html.matchAll(/<(asn-dialog|asn-term-close|asn-model-dlg|asn-device-acct|asn-acct-incoming|asn-acct-done|asn-launch-notice) v-if="([^"]+)"/g)].map(m => `${m[1]} ${m[2]}`)
-  assert.deepEqual(uses, ['asn-term-close termClose.open', 'asn-model-dlg modelDlg.open', 'asn-device-acct deviceAcct.node', 'asn-acct-incoming accounts.state.incoming.length', 'asn-acct-done accounts.state.done.length', 'asn-dialog permissionDlg.open', 'asn-launch-notice launchNotice.open'])
+  assert.deepEqual(uses, ['asn-term-close termClose.open', 'asn-model-dlg modelDlg.open', 'asn-device-acct deviceAcct.node', 'asn-acct-incoming accounts.state.incoming.length', 'asn-acct-done accounts.state.done.length', 'asn-dialog permissionDlg.open', 'asn-launch-notice launchNotice.open', 'asn-dialog partnerDlg.open'])
   assert.match(js, /app\.component\('asn-dialog', AsnDialog\)/)
   // 整合模式右邊的設定窗用同一個元件
   assert.ok(html.includes('<settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState"') && js.includes("app.component('settings-panel', SettingsPanel)"))

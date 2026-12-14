@@ -34,6 +34,13 @@ export const EXPECTED_STRUCTURE = {
   roster: page('夥伴', ['頭像', '標題', '副標', '＋'], ['搜尋框', '分組標題', '夥伴列']),
   settings: page('設定', ['頭像', '標題'], ['設定列', '使用指引列']),
   inner: page('個人', ['返回', '標題'], ['內頁內容'], ['夥伴', '對話', '設定', '個人']),
+  account: page('帳號', ['返回', '標題'], ['帳號卡'], ['夥伴', '對話', '設定', '帳號']),
+  device: page('設備', ['返回', '標題'], ['設備詳情'], ['夥伴', '對話', '設定', '設備']),
+  notice: page('通知', ['標題'], ['通知氣泡']),
+  swipe: Object.fromEntries(['aero', 'modern', 'line'].map(skin => {
+    const side = { swipe: { pages: TAB_LABELS, pager: '拖動中' } }
+    return [skin, { phone: side, narrow: side }]
+  })),
 }
 
 export const KNOWN_DIFFS = [
@@ -92,6 +99,11 @@ export const STRUCTURE_JS = `
       icons: tabBtns.filter(b => shownEl(b.querySelector('svg'))).length,
       cur: tabBtns.find(b => b.classList.contains('on'))?.querySelector('span')?.textContent.trim() ?? '',
     };
+    if (page === 'swipe') {
+      const pager = document.querySelector('.m-pager, .nsw-pager');
+      const pages = pager ? [...pager.querySelectorAll(':scope > section')].map(el => el.getAttribute('aria-label') || '') : [];
+      return { swipe: { pages, pager: pager && pager.classList.contains('dragging') ? '拖動中' : '沒拖動' } };
+    }
     if (page === 'plus') {
       const btn = [...document.querySelectorAll('.m-plus-wrap > button')].find(shownEl);
       const head = btn?.closest('.m-head');
@@ -100,7 +112,7 @@ export const STRUCTURE_JS = `
       return { plus: { place, items } };
     }
     const inViewX = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > 0 && r.left < window.innerWidth };
-    const headSel = page === 'chat' ? '.m-chathead' : page === 'inner' ? '.m-fourth .m-head, .nf-host .m-head' : '.m-head';
+    const headSel = page === 'chat' ? '.m-chathead' : ['inner', 'account', 'device'].includes(page) ? '.m-fourth .m-head, .nf-host .m-head' : '.m-head';
     const head = [...document.querySelectorAll(headSel)].find(el => shownEl(el) && inViewX(el));
     const has = sel => !!head && shownEl(head.querySelector(sel));
     const plateParts = [['.m-plate-pic', '頭像'], ['.m-plate-name', '名字'], ['.m-plate-sub', '副標'], ['.m-plate-count', '人數']]
@@ -123,6 +135,9 @@ export const STRUCTURE_JS = `
       roster: [['搜尋框', '.m-search input, .search input'], ['分組標題', '.m-ghead, .g-head'], ['夥伴列', '.m-buddy, .buddy']],
       settings: [['設定列', '.m-set-list .m-row-btn'], ['使用指引列', '.m-guide-entry .m-row-btn']],
       inner: [['內頁內容', '.m-fourth .m-sheet-body, .nf-host .nf-body']],
+      account: [['帳號卡', '.asn-acct']],
+      device: [['設備詳情', '.m-dv-info, .dvid']],
+      notice: [['通知氣泡', '.m-notice .msg, .nsw-pg[data-page="notice"] .msg']],
     }[page] || [];
     const blocks = blockSels.filter(([part, sel]) => [...document.querySelectorAll(sel)].some(el => shownEl(el) && inViewX(el) && (part !== '內頁內容' || el.textContent.trim()))).map(([part]) => part);
     return blockSels.length ? { tabs, head: dedup, blocks } : { tabs, head: dedup };
