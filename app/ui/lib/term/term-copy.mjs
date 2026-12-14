@@ -34,12 +34,8 @@ const isCopyKey = e => {
   return k === 'c' || (k === 'insert' && !e.shiftKey)
 }
 
-/**
- * 接到一個 xterm 上。base：其他按鍵原本的處理（回 true＝xterm 照常處理）；
- * onNote(字)：複製失敗給畫面的白話，成功時給空字串；write：寫剪貼簿（測試可換）
- */
 export function attachTermCopy(term, { base = () => true, onNote, write = s => navigator.clipboard.writeText(s) } = {}) {
-  let copying = false   // 按住不放重複出來的那幾下：選取清掉之後不能變成中斷
+  let copying = false
   let lastCopied = ''
   let writing = null
   let queued = null
