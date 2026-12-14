@@ -256,9 +256,14 @@ test('#3826 守門：通話入口不連續；兩邊的事件名一致', () => {
   assert.match(web, new RegExp(`case '${end[1]}': if \\(listening\\) onSessionEnd\\(\\)`))
 })
 
-test('#3826 守門：語音意圖不帶停頓長度、不帶連續聽旗標（帶了之後靜默時重開更頻繁）', () => {
+test('#3826 守門：連續聽靜默門檻至少 15 秒且傳整數，只在連續聽時帶；通話照舊不帶', () => {
   const kt = read('src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/CallVoice.kt')
-  assert.match(kt, /RecognizerIntent\.ACTION_RECOGNIZE_SPEECH/)
-  assert.doesNotMatch(kt, /EXTRA_SEGMENTED_SESSION/)
-  assert.doesNotMatch(kt, /SILENCE_LENGTH_MILLIS/)
+  const lines = kt.split('\n').filter(l => l.includes('putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,'))
+  assert.equal(lines.length, 1)
+  const ms = Number(lines[0].match(/EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, ([0-9]+)\)/)?.[1])
+  assert.ok(ms >= 15000, `靜默門檻 ${ms} 毫秒太短，靜默時會一直重開響提示音`)
+  const block = kt.match(/if \(segmented && Build\.VERSION\.SDK_INT >= Build\.VERSION_CODES\.TIRAMISU\) \{[^}]*\}/)
+  assert.ok(block)
+  assert.ok(block[0].includes(lines[0].trim()))
+  assert.ok(block[0].includes('putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS)'))
 })
