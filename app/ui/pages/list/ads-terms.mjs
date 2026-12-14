@@ -22,7 +22,7 @@ import { termRemoteApi, trayApi, shellApi } from '../../lib/core/tauri.mjs'
 import { MODEL_CATALOG, pendingFriend } from '../../lib/partner/partner.mjs'
 import { bumpRecentCwd } from '../../lib/launch/launch-prefs.mjs'
 import { foregroundOnlyProfile } from '../../lib/partner/partner-launch-ui.mjs'
-import { existingPartnerNoticeText, firstMessageNotSentNoticeText, modelNotAppliedNoticeText } from '../../lib/partner/partner-launch-notify.mjs'
+import { existingPartnerNoticeText, modelNotAppliedNoticeText, sendFirstMessageOrNotice } from '../../lib/partner/partner-launch-notify.mjs'
 import { resolveTyped } from '../../lib/partner-id.mjs'
 import { piLaunchArgs } from '../../lib/launch/pi-models.mjs'
 import { FAIL_PREFIX, MODEL_PICK_ERR, buildLaunchRequest as remoteLaunchRequest, launchProgressView } from '../../lib/mobile/mobile-launch.mjs'
@@ -105,17 +105,9 @@ export async function submitPartnerDlg() {
     }
     if (partnerDlg.node === info.node && !foregroundOnly && !existingHit && partnerDlg.firstMessage.trim()) {
       const first = { node: partnerDlg.node, name: partnerDlg.name.trim(), text: partnerDlg.firstMessage.trim() }
-      setTimeout(async () => {
+      setTimeout(() => {
         const target = resolveTyped([...core.friends.values()], first.node, first.name, { live: true })
-        if (!target) {
-          console.info('[ASN] 剛開的夥伴還沒出現在名單上（或同名不只一位），第一句話沒有送出', first.name)
-          showLaunchNotice(firstMessageNotSentNoticeText(first.name))
-          return
-        }
-        try { await core.send(target.id, first.text) } catch (e) {
-          console.warn('[ASN] 第一句話送出失敗', first.name, String(e?.message ?? e))
-          showLaunchNotice(firstMessageNotSentNoticeText(first.name, plainMessage(e)))
-        }
+        void sendFirstMessageOrNotice({ target, name: first.name, text: first.text, send: (id, text) => core.send(id, text), show: showLaunchNotice })
       }, 8000)
     }
   } catch (e) {

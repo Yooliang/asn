@@ -10,8 +10,11 @@ import {
   firstMessageNotSentNoticeText,
   hasTrustNotice,
   launchFailedNoticeText,
+  sendFirstMessageOrNotice,
   shouldRestoreForeground,
 } from '../../ui/lib/partner/partner-launch-notify.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { AsnCore } from '../../ui/lib/core/core.mjs'
+import { memStore } from '../helpers.mjs'
 
 test('背景逾時通知文案', () => {
   const n = backgroundRestoreNoticeText('夥伴-3')
@@ -145,11 +148,29 @@ test('#3945 第一句話沒送出要講清楚請自己送，不只寫紀錄', ()
   assert.match(failed.body, /自己再送一次/)
 })
 
-test('#3945 守門：本機第一句話送不出時跳提示，送出失敗也跳，不只寫紀錄', () => {
+test('#3945 守門：本機第一句話送不出時跳提示，送出失敗也跳，不只寫紀錄', async () => {
   const src = jsSource('ui/pages/list/ads-terms.mjs')
+  assert.match(src, /import \{[^}]*sendFirstMessageOrNotice[^}]*\} from '\.\.\/\.\.\/lib\/partner\/partner-launch-notify\.mjs'/, 'ads-terms 要匯入送第一句話的出口')
   const at = src.indexOf('partnerDlg.firstMessage.trim()')
   assert.ok(at > 0, '找不到本機第一句話送出段')
-  const seg = src.slice(at, at + 900)
-  assert.match(seg, /if \(!target\) \{[^}]*showLaunchNotice\(firstMessageNotSentNoticeText\(first\.name\)\)/)
-  assert.match(seg, /catch \(e\) \{[^}]*showLaunchNotice\(firstMessageNotSentNoticeText\(first\.name, plainMessage\(e\)\)\)/)
+  assert.match(src.slice(at, at + 600), /sendFirstMessageOrNotice\(\{ target, name: first\.name, text: first\.text, send: \(id, text\) => core\.send\(id, text\), show: showLaunchNotice \}\)/)
+
+  const shown = []
+  await sendFirstMessageOrNotice({ target: null, name: '墊底夥伴', text: '你好', send: async () => ({ ok: true }), show: n => shown.push(n) })
+  assert.equal(shown.length, 1)
+  assert.match(shown[0].body, /還沒出現在名單上/)
+
+  const core = new AsnCore({ transport: { send: async () => { throw new Error('network down') } }, store: memStore(), selfNode: 'T', windowName: 'T-ASN', log: () => {} })
+  const id = 'T/p_0123456789abcdef0123'
+  core.friends.set(id, { id, node: 'T', agent: '墊底夥伴', nick: '墊底夥伴', partnerId: 'p_0123456789abcdef0123' })
+  const failed = []
+  const r = await sendFirstMessageOrNotice({ target: core.friends.get(id), name: '墊底夥伴', text: '你好', send: (fid, text) => core.send(fid, text), show: n => failed.push(n) })
+  assert.equal(r.ok, false, '前提：core.send 失敗回 ok:false、不丟例外')
+  assert.equal(failed.length, 1, '回 ok:false 也要跳提示')
+  assert.equal(failed[0].title, '第一句話沒有送出')
+  assert.match(failed[0].body, /自己再送一次/)
+
+  const okShown = []
+  await sendFirstMessageOrNotice({ target: { id }, name: '墊底夥伴', text: '你好', send: async () => ({ ok: true }), show: n => okShown.push(n) })
+  assert.deepEqual(okShown, [])
 })
