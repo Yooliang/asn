@@ -1,0 +1,53 @@
+# 各廠牌用量盤點與共用格式（#2760）
+
+狀態：盤點與格式定版。畫面層已改成每區獨立判斷（#3937）：有資料的區才畫，沒有整區不出現、不放 0。各廠牌後端接資料不在這份的範圍，見最後一節。
+
+## 現在各廠牌能拿到什麼
+
+| 廠牌 | 內容用量（已用／上限／百分比） | 壓縮次數 | 累積 token | 快取讀取 | 帳號 | 來源 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Claude | 有 | 有 | 有 | 有 | 有 | 名單的 `context_pct`／`context_used`／`context_limit`（`bridge/roster.rs`）；累積與壓縮由橋巡檢 Claude 對話記錄（`bridge/core/usage_tick.rs` 的 `usage_targets` 只挑 `engine == "claude"`，算法在 `usage_totals`） |
+| Codex | 無 | 無 | 無 | 無 | 有（帳號清單） | `bridge/engines/codex.rs` 回報的 `context_pct`／`context_used`／`context_limit` 寫死 `None`；沒有巡檢它的用量記錄 |
+| Gemini（agy／ACP） | 無 | 無 | 無 | 無 | 有（帳號額度讀取） | `bridge/engines/acp.rs` 三個 context 欄位寫死 `None`；`quota/quota_readers/agy.rs` 讀的是帳號額度，不是單一視窗的內容用量 |
+| Grok | 無 | 無 | 無 | 無 | 有（帳號額度讀取） | `quota/quota_readers/readers.rs` 的 `read_grok` 讀帳號額度；沒有視窗層級的用量回報 |
+| pi | 無 | 無 | 無 | 無 | 依所接的模型帳號 | `bridge/engines/pi.rs` 三個 context 欄位寫死 `None` |
+| MiniMax | 無 | 無 | 無 | 無 | 有（帳號額度讀取） | quota readers 讀帳號額度；沒有視窗層級的用量回報 |
+
+「帳號額度」和「視窗用量」是兩件事：前者是這個帳號還剩多少額度（設定與帳號頁在用），後者是這一位夥伴的對話用了多少內容、累積多少 token（用量列與抽屜在用）。這份定的是後者的共用格式；前者不併進來。
+
+## 共用格式：名單帶的用量
+
+後台名單每一位夥伴可帶 `usage`（選填），畫面在 `ui/lib/roster/roster.mjs` 的 `usageOf` 正規化成 `friend.usage`，用量列與抽屜只吃正規化後的形狀，不再分廠牌寫死欄位。
+
+後台送的欄位（全部選填，缺的不要送 0、不要送空字串充數）：
+
+| 欄位 | 單位 | 意義 | 可缺 |
+| --- | --- | --- | --- |
+| `here` | token | 本視窗新送出＋輸出 | 可 |
+| `before` | token | 其他視窗合計 | 可 |
+| `total` | token | `here + before`；沒送時畫面用兩者相加 | 可 |
+| `cache_read` | token | 快取讀取，另列、不進 `total` | 可 |
+| `sub` | token | 子代理用量，另列、不進 `total` | 可 |
+| `compact` | 次 | 已壓縮次數；沒有壓縮概念的廠牌不要送 | 可 |
+| `compact_limit` | 次 | 自動交接次數設定；沒開就不要送 | 可 |
+| `age_s` | 秒 | 這份資料多舊 | 可 |
+| `device` | 文字 | 資料來自哪台設備 | 可 |
+| `first_at` | ISO 時間 | 有用量記錄的第一天 | 可 |
+| `since_at` | ISO 時間或 null | 最後一次「重新起算」；null＝從沒按過 | 可 |
+| `since_total` | token | 起算後的量 | 可 |
+| `custom_config` | 布林 | 這位用的是自訂設定 | 可 |
+
+內容用量不放在 `usage` 裡，走名單既有的三個欄位：`context_pct`（百分比，0～100 的整數）、`context_used`（token）、`context_limit`（token）。三個都沒有＝這一區不畫；只有百分比沒有已用／上限時，畫面只寫百分比。
+
+## 畫面規則
+
+- 三區（內容用量、壓縮、累積 token）各自獨立判斷：內容用量與累積 token 欄位都缺時整區不出現，不放空欄位、不放 0；壓縮在有用量資料但沒送 `compact` 時顯示「—」（目前不明），不放 0。
+- 某廠牌沒有某個概念（沒有壓縮、沒有快取、沒有累積記錄），就不送那個欄位，畫面自然少一區，不用為它寫特例。
+- `usage` 裡什麼數字都沒有（或格式不對）時，畫面走「無用量資料」，帳號那一區照樣顯示查得到的帳號。
+- 數字一律是非負有限值；壞值在 `usageOf` 被丟掉，不會畫成 0。
+
+## 還沒做的（追蹤在 #2760）
+
+- Codex、Gemini（agy）、pi 的視窗用量後端來源：各自的對話記錄或事件裡有沒有 token 與內容用量，要逐家查證後接進名單回報（`context_pct` 等三欄與 `usage`），畫面不用再改。
+- Grok、MiniMax 只有帳號額度、沒有視窗用量來源的證據；查證前不假裝有。
+- `usage_targets` 目前只巡 Claude；其他廠牌接上時，巡檢清單要跟著擴，測試要證明非 Claude 視窗也會被巡到。
