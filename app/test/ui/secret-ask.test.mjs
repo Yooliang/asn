@@ -67,10 +67,8 @@ test('守門：手機面板接線——只呼叫兩個指令，密碼只進輸�
     assert.ok(!block.includes(banned) && !lib.includes(banned), `密碼面板不能用「${banned}」`)
   }
   assert.match(block, /sec\.secret = ''/, '送出後立刻清空輸入欄')
-  // Rust 端有註冊、安卓限定
-  const rs = srcModule('lib.rs')
-  assert.match(rs, /android::android_secret_pending/); assert.match(rs, /android::android_secret_reply/)
-  assert.ok(!/^\s*(secret_pending|secret_reply|android_secret)/m.test(rs.slice(0, rs.indexOf('android::relay_attachment_save'))), '電腦版清單不放手機專用指令')
+  const rs = read('../../src-tauri/src/lib.rs')
+  for (const cmd of ['relay_cmds::secret_req_pending', 'relay_cmds::secret_req_reply']) assert.equal(rs.split(cmd).length - 1, 2, `${cmd} 電腦與手機清單各註冊一次（#3166 電腦版授權碼走密碼詢問送回）`)
 })
 
 test('守門：後台沒有登入時手機不打確認動作（Rust 端驗簽章，畫面也先看 signed_in）', () => {

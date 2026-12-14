@@ -178,18 +178,18 @@ test('窄版外觀設定不列沒作用的分頁依／分組依（#3498 第 2 �
   for (const skin of ['aero', 'modern', 'line']) {
     const narrow = mountComponent(AsnLookPanel, { items: lookItems(capsDesktop, true), skin, values: { ...st, skin }, layout: 'stack' })
     try {
-      assertNoEl(narrow, 'select[aria-label="分頁依"]', skin + ' 窄版不列分頁依')
-      assertNoEl(narrow, 'select[aria-label="分組依"]', skin + ' 窄版不列分組依')
+      assertNoEl(narrow, '.asn-segmented[aria-label="分頁依"]', skin + ' 窄版不列分頁依')
+      assertNoEl(narrow, '.asn-segmented[aria-label="分組依"]', skin + ' 窄版不列分組依')
     } finally { narrow.unmount() }
     assert.ok(!lookOptions(skin, true).includes('tabDim') && !lookOptions(skin, true).includes('groupDim'), skin)
     assert.doesNotMatch(catSummary('look', { ...st, skin }, { narrow: true }), /分頁依|分組依/, skin + ' 窄版摘要不列')
   }
   const wide = mountComponent(AsnLookPanel, { items: lookItems(capsDesktop, true), skin: 'aero', values: { ...st, skin: 'aero' }, layout: 'split' })
   try {
-    assert.equal(wide.find('select[aria-label="分頁依"]').value, 'engine', '拉寬後分頁依照舊、原值保留')
-    assert.equal(wide.find('select[aria-label="分組依"]').value, 'status', '拉寬後分組依照舊、原值保留')
+    assert.equal(wide.find('.asn-segmented[aria-label="分頁依"] .asn-seg[aria-checked="true"]').getAttribute('data-value'), 'engine', '拉寬後分頁依照舊、原值保留')
+    assert.equal(wide.find('.asn-segmented[aria-label="分組依"] .asn-seg[aria-checked="true"]').getAttribute('data-value'), 'status', '拉寬後分組依照舊、原值保留')
   } finally { wide.unmount() }
   assert.match(catSummary('look', { ...st, skin: 'aero' }), /分頁依廠商、分組依活躍度/, '寬版摘要照舊')
   assert.match(read('pages/list/use-devices-voice.mjs'), /\{ narrow: isNarrow\(\{ mode: ui\.mode, width: win\.width \}\) \}/, '摘要接窄版判斷、拉寬自動回來')
-  assert.match(fs.readFileSync(new URL('../smoke/smoke-set-narrow.mjs', import.meta.url), 'utf8'), /select\[aria-label="分頁依"\], select\[aria-label="分組依"\]/, '窄版設定探測量這兩列與摘要都不出現')
+  assert.match(fs.readFileSync(new URL('../smoke/smoke-set-narrow.mjs', import.meta.url), 'utf8'), /\.asn-segmented\[aria-label="分頁依"\], \.asn-segmented\[aria-label="分組依"\]/, '窄版設定探測量這兩列與摘要都不出現')
 })

@@ -402,6 +402,7 @@ pub struct Launcher {
     confirm_ms: u64,
     late_ms: u64,
     poll_ms: u64,
+    bg_model_grace_ms: u64,
 }
 
 impl Launcher {
@@ -409,12 +410,15 @@ impl Launcher {
         Launcher::new_with(relay, log, work_dir, env, names, (WINDOW_CONFIRM_MS, 180_000, 2_000))
     }
 
-    /// timing＝（多久沒出現先回 unconfirmed，最久等多久，輪詢間隔），單位毫秒；測試用短的
     pub fn new_with(relay: Arc<Relay>, log: Arc<BridgeLog>, work_dir: PathBuf, env: Arc<dyn LaunchEnv>, names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync>, timing: (u64, u64, u64)) -> (Arc<Launcher>, mpsc::UnboundedReceiver<Launched>) {
+        Launcher::new_with_grace(relay, log, work_dir, env, names, timing, timing.1.min(BG_MODEL_GRACE_MS))
+    }
+
+    pub fn new_with_grace(relay: Arc<Relay>, log: Arc<BridgeLog>, work_dir: PathBuf, env: Arc<dyn LaunchEnv>, names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync>, timing: (u64, u64, u64), bg_model_grace_ms: u64) -> (Arc<Launcher>, mpsc::UnboundedReceiver<Launched>) {
         let (tx, rx) = mpsc::unbounded_channel();
         let l = Launcher {
             relay, log, work_dir, env, names, tx, seen: Mutex::new(HashSet::new()), inflight: Mutex::new(HashSet::new()), warned: Mutex::new(String::new()), inherit: Mutex::new(None), cancel: Default::default(),
-            confirm_ms: timing.0, late_ms: timing.1, poll_ms: timing.2,
+            confirm_ms: timing.0, late_ms: timing.1, poll_ms: timing.2, bg_model_grace_ms,
         };
         (Arc::new(l), rx)
     }
@@ -752,11 +756,9 @@ impl Launcher {
         self.record(&l, "gave-up", &format!("{} 分鐘內背景夥伴都沒開出來", self.late_ms / 60_000));
     }
 
-    /// 工作者開出來後，等它用指定型號啟動成功（它會照固定編號鍵把型號記下來）。最多等 BG_MODEL_GRACE_MS；
-    /// 等到就回工作者記下的值，等不到回 None（不拿請求值頂替）。name 只寫進 log
     async fn await_bg_model(&self, name: &str, key: &WorkerKey, model: &str) -> Option<String> {
         let t0 = std::time::Instant::now();
-        let grace = self.late_ms.min(BG_MODEL_GRACE_MS) as u128;
+        let grace = self.bg_model_grace_ms as u128;
         loop {
             if let Some(m) = confirmed_bg_model(&self.work_dir, key, model) {
                 return Some(m);

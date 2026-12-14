@@ -151,7 +151,7 @@ export const narrowBack = createNarrowBack({
   isNarrow: () => narrowNow().narrow,
   column: () => narrowNow().column,
   hasChat: () => ui.tabs.length > 0,
-  showList: () => { pane.showList = true },
+  showList: () => { pane.showList = true; void Promise.resolve().then(() => narrowBack.whenSettled()).then(() => narrowFourth.comeBack()) },
   showChat: () => { pane.showList = false },
   setSheet: record => { narrowSheetNav.sheet = record },
 })
@@ -172,7 +172,7 @@ export const narrowFourth = createNarrowFourth({
 })
 export const enterChatPane = () => {
   if (!narrowFourthSt.viewing) { narrowBack.enter(); return }
-  if (!narrowFourth.leave({ run: narrowBack.enter })) void narrowFourth.whenSettled().then(enterChatPane)
+  if (!narrowFourth.leave({ run: narrowBack.enter, returning: true })) void narrowFourth.whenSettled().then(enterChatPane)
 }
 export const narrowSheetGate = {
   busy: () => narrowBack.busy() || narrowFourth.busy(),

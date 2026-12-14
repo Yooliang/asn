@@ -49,44 +49,6 @@ pub fn start_background_partner_watch(terms: std::sync::Arc<LiveTerms>) {
     }
 }
 
-/// 認回重開前就開著的看畫面 GUI（#2309）的重試次數與間隔：夥伴名單接回要一小段時間，名單空的時候先等
-#[cfg_attr(not(feature = "gui"), allow(dead_code))]
-pub(super) const ADOPT_VIEWER_TRIES: u32 = 24;
-
-#[cfg_attr(not(feature = "gui"), allow(dead_code))]
-pub(super) const ADOPT_VIEWER_EVERY_SECS: u64 = 5;
-
-/// 啟動後在背景掃一次還開著的看畫面 GUI 並登記回去，不擋啟動；名單接回來（有夥伴）之後掃一次就結束
-#[cfg(feature = "gui")]
-pub fn start_viewer_adopt(terms: std::sync::Arc<LiveTerms>) {
-    if std::env::args().any(|a| a == "--shot") || !terms.use_mux {
-        return;
-    }
-    let spawned = std::thread::Builder::new().name("asn-adopt-viewers".into()).spawn(move || {
-        for _ in 0..ADOPT_VIEWER_TRIES {
-            let (known, n) = terms.adopt_viewers();
-            if known > 0 {
-                if n > 0 {
-                    elog!("重開後認回 {n} 個還開著的終端畫面");
-                }
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_secs(ADOPT_VIEWER_EVERY_SECS));
-        }
-        // 名單空著是因為終端列暫時接不回：不放棄，等重試接回（start_reclaim_retry）後會再掃一次
-        let waiting = terms.waiting_count();
-        if waiting > 0 {
-            view_log(&format!("mux-view adopt 暫時等不到夥伴名單（{waiting} 列還在等終端服務），夥伴接回後會再認一次"));
-        } else {
-            view_log("mux-view adopt 等不到夥伴名單，這次不認回");
-        }
-    });
-    if let Err(e) = spawned {
-        elog!("認回終端畫面的執行緒開不了（不影響啟動）：{e}");
-    }
-}
-
-/// 空記憶體（位元組）；讀不到回 None
 #[cfg(all(feature = "gui", windows))]
 pub(crate) fn free_memory_bytes() -> Option<u64> {
     #[repr(C)]
@@ -437,6 +399,7 @@ pub(super) fn live_with(data_dir: &Path, mux_base: Option<PathBuf>, background: 
     let (inside, limit) = super::mux::own_job();
     let earlier_mux = mux && svc.dir().ok().is_some_and(|d| svc.mux_handle(&d, BTreeMap::new()).is_ok_and(|m| m.live_pid().is_some()));
     let (mux, why_not) = super::mux::mux_after_job(mux, inside, limit, earlier_mux);
+    let blocked = why_not.is_some();
     if let Some(why) = why_not {
         elog!("終端服務：{why}");
         if let Some(Ok(paths)) = svc.mux_base.as_ref().map(|b| super::mux::paths(b)) {
@@ -445,7 +408,8 @@ pub(super) fn live_with(data_dir: &Path, mux_base: Option<PathBuf>, background: 
         let _ = MUX_OFF_REASON.set(why);
     }
     svc.set_use_mux(mux);
-    if background { super::win_term::set_term_server_state(mux, locked); }   // 設定頁用：這次實際有沒有在用、是不是被系統設定固定關
+    if background { svc.set_panel_service(super::win_term::service_for(cfg!(windows), mux, blocked || locked)); }
+    if background { super::win_term::set_term_server_state(mux, locked); }
     if let Err(e) = svc.reclaim() {
         elog!("終端對照表接手失敗（不中斷啟動）：{e}");
     }

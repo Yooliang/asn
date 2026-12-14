@@ -71,7 +71,7 @@ test('「工作管理員」展開時，那排按鈕還在、工作管理員那�
 
 test('詳情：指紋、第一次連線；雲端節點寫「沒有設備指紋」，不寫「還沒連線過」，也不顯示帳號回報讀取失敗', async () => {
   const me = (await render({ dev: 'H' })).replace(/<!--.*?-->/g, '')
-  assert.match(me, /<dt>最後在線<\/dt>[\s\S]*<dt>指紋<\/dt>[\s\S]*AABB CCDD EEFF 0011 2233/)
+  assert.match(me, /<dt>最後在線<\/dt>[\s\S]*<details[^>]*><summary[^>]*>顯示這台的指紋<\/summary>[\s\S]*AABB CCDD EEFF 0011 2233/)
   const cloud = await render({ dev: 'C' })
   assert.ok(!cloud.includes('<dt>指紋</dt>'), '沒有指紋就不放這一列（使用者做不了什麼）')
   assert.ok(!cloud.includes('還沒連線過') && !cloud.includes('帳號回報讀取失敗'))

@@ -20,6 +20,7 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
   let held = 0
   let inflight = []
   let drained = []
+  let returning = false
 
   const sent = () => inflight.reduce((a, b) => a + b, 0)
   const busy = () => gate.busy() || inflight.length > 0
@@ -53,6 +54,7 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
   function finish(then) {
     if (then.close) st.fourth = null
     if (then.page) { st.fourth = { page: then.page, leftAt: 0 }; show() }
+    if (then.returning) returning = true
     if (then.run) then.run()
   }
 
@@ -92,8 +94,18 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
 
   function resume() {
     if (!st.fourth || st.viewing || busy() || !isNarrow() || column() !== 'list') return false
+    returning = false
     return show()
   }
+
+  function comeBack() {
+    if (!returning) return false
+    returning = false
+    whenIdle(resume)
+    return true
+  }
+
+  const forget = () => { returning = false }
 
   function back() {
     if (!st.viewing || gate.busy() || sent() >= held) return false
@@ -186,5 +198,5 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
 
   const holds = () => !!st.fourth
 
-  return { open, resume, back, close, leave, pushLayer, onPop, check, noticeArrived, holds, held: () => held, busy, whenSettled, whenIdle, SLOT: FOURTH_SLOT }
+  return { open, resume, comeBack, forget, back, close, leave, pushLayer, onPop, check, noticeArrived, holds, held: () => held, busy, whenSettled, whenIdle, SLOT: FOURTH_SLOT }
 }
