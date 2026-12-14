@@ -1,0 +1,25 @@
+{
+  "reason": "#4114 手機帳號卡雲端列：離線標籤「已配對，目前離線」在 360～420 寬壓到「加入夥伴」鈕、廠家名被截。雲端列改放不下就換行（鈕掉到下一行靠右）、名稱區最少留最長標籤寬度；窄寬帳號卡的雲端列可能變高、其後畫面往下推，三套外觀同一份樣式。",
+  "scenarios": [
+    "acct-shot-line-mobile",
+    "acct-shot-modern-mobile",
+    "m-acct-cards",
+    "m-acct-devbtn",
+    "m-acct-readtag",
+    "m-layout-accounts",
+    "m-noself-android",
+    "m-noself-noplat",
+    "m-relogin",
+    "m-relogin-already",
+    "m-relogin-done",
+    "m-relogin-failed",
+    "m-relogin-healthy",
+    "m-relogin-line",
+    "m-relogin-modern",
+    "m-relogin-noreply",
+    "m-relogin-wait",
+    "m-set-accounts-aero",
+    "m-set-accounts-line",
+    "m-set-accounts-modern"
+  ]
+}

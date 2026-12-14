@@ -2029,7 +2029,7 @@
     "app/ui/parts/about-panel.css": 7,
     "app/ui/parts/about-panel.mjs": 11,
     "app/ui/parts/account-action.mjs": 32,
-    "app/ui/parts/account-card.css": 16,
+    "app/ui/parts/account-card.css": 13,
     "app/ui/parts/account-card.mjs": 22,
     "app/ui/parts/account-list.mjs": 15,
     "app/ui/parts/advanced-settings.mjs": 6,
