@@ -1,7 +1,3 @@
-//! agy（Antigravity CLI）原生 stream-json 驅動：長駐一個 `agy --input-format stream-json --output-format stream-json`，
-//! 一行一則 NDJSON；每輪送 {"event":"user","message":{"content":"…"}}，讀到 {"event":"result"} 結束。同一個行程＝同一個 conversation。
-//! 對應 engines/acp-driver-agy.mjs。權限的現實（實測）：agy 無頭模式不能問人；沒加放行旗標時，指令照樣會啟動（讀取在受限環境裡被擋，是 agy 的沙箱還是本機設定未確定），
-//! 讀檔與寫檔不問就直接做，所以看每個工具步驟的事件，違反政策就立刻殺掉行程（絆線：能擋住後續動作並明確回報，但那一次讀取或寫入可能已經發生）。
 use super::acp_config::WorkerCfg;
 use super::acp_policy::{agy_brain, agy_internal_read, agy_own_step_output, agy_user_home, describe_agy_tool, is_registered_agy_tool, no_path_note, redact, sensitive_write, WorkerError};
 use super::acp_sensitive::ReadTool;
@@ -36,9 +32,7 @@ struct Cur {
     tx: Option<oneshot::Sender<Result<TurnResult, WorkerError>>>,
     denied: Vec<Denied>,
     seen: crate::key_tables::StepIdSet,
-    /// （原因, 摘要, 可以請它換位置再寫的路徑）
     violation: Option<(String, String, Option<String>, Option<String>)>,
-    /// 這一輪出現過任何工具步驟（含失敗的）：之後失敗時要告訴上層「已經動手了」
     tools: bool,
 }
 
@@ -185,15 +179,12 @@ fn on_step(sh: &Arc<Shared>, a: &DriverArgs, s: Value) {
         }
     }
     let home = agy_user_home(&a.env);
-    // 先過 check_tool：agy 自己的對話資料夾（brain/<編號>/ 底下，不含 .system_generated）的寫入在這裡就放行，不會走到下面的 sensitive_write。
-    // 只有 check_tool 不放行的才進到下面，那時寫到 .gemini 整個還是算敏感位置、整輪中止
     let brain = agy_brain(&home);
     let conv = sh.sid.lock().unwrap().clone();
     if info.category == "read" && info.read_tool == ReadTool::Single && agy_own_step_output(&info.paths, &brain, &conv, &a.cfg.cwd) {
         return;
     }
     if let Err(reason) = a.guard.check_tool(&info, state, a.full_access, Some(brain.as_path())) {
-        // 寫到不能寫、但不是放登入資料或金鑰的地方：上層接回同一段對話請它改寫到工作資料夾（#608）；寫到敏感位置或其他種類的違規照舊整輪中止
         let redirect = (info.category == "write" && !info.paths.is_empty() && !sensitive_write(&info.paths, &home, &a.cfg.cwd, a.cfg.permissions.sensitive.as_deref())).then(|| info.paths.join("、"));
         let reread = (info.category == "read" && agy_internal_read(&info.paths, &brain, &a.cfg.cwd)).then(|| info.paths.join("、"));
         if let Some(c) = sh.cur.lock().unwrap().as_mut() {

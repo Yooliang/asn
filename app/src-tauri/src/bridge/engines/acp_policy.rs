@@ -750,9 +750,7 @@ pub struct WorkerError {
     pub message: String,
     pub spawn_failed: bool,
     pub summary: Option<String>,
-    /// 這一輪失敗前已經有工具步驟（跑過指令、改過檔…）：不能把整封信重送，會做第二次
     pub had_steps: bool,
-    /// 寫到不能寫的位置、但不是敏感位置（#608）：帶那個路徑，上層接回同一段對話請它改寫到工作資料夾，一輪最多一次
     pub redirect: Option<String>,
     pub reread: Option<String>,
 }
@@ -760,7 +758,6 @@ impl WorkerError {
     pub fn new(code: &'static str, message: impl Into<String>) -> WorkerError {
         WorkerError { code, message: message.into(), spawn_failed: false, summary: None, had_steps: false, redirect: None, reread: None }
     }
-    /// 依錯誤文字分類（沒登入／額度），分不出來用 fallback 代碼
     pub fn classify(text: &str, fallback: &'static str, message: impl Into<String>) -> WorkerError {
         WorkerError::new(classify_failure(text).unwrap_or(fallback), message)
     }

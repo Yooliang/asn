@@ -677,7 +677,6 @@ async fn agy_子行程環境是白名單_金鑰不外洩_env_pass_才帶() {
     assert!(h.bodies()[2].contains("[env PATH=present]"), "白名單內的 PATH 要有：{}", h.bodies()[2]);
 }
 
-/// agy 用的使用者資料夾指到暫存資料夾（不碰真的 ~/.gemini）
 fn agy_home() -> tempfile::TempDir { tempfile::tempdir().unwrap() }
 
 #[tokio::test]

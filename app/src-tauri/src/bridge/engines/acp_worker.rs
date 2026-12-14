@@ -121,10 +121,8 @@ pub fn reread_note(path: &str) -> String {
     format!("（收發室）這個位置不能讀：{}。剛才那一步已被中止。你可以讀這段對話自己的指令長輸出（.system_generated/steps/<步>/output.txt），其他 .system_generated 底下的檔不行。請改用別的方法取得需要的內容（例如重新執行指令、只輸出需要的部分），然後繼續完成剛才的工作，最後照原本信件的要求回覆。", redact(path))
 }
 
-/// agy 能寫檔時的補充（#2351）：它自己的對話資料夾（brain 底下各段，含之前幾段留下的文件）也可以存、可以改，只有 .system_generated 不行
 const AGY_DOCS_NOTE: &str = "你自己的對話資料夾（~/.gemini/antigravity-cli/brain/ 底下各段對話的資料夾，包括之前幾段留下的文件）也可以存、可以改；裡面的 .system_generated 不要碰。";
 
-/// 開場說明裡「可以讀什麼」那一句：同一句寫在 shared/sensitive-roots.json，測試比對
 pub(super) const READ_OK: &str = "讀取這台電腦上的檔（登入資料、金鑰、各工具的設定等敏感檔除外）";
 
 pub fn preamble_for(cfg: &WorkerCfg) -> String {
