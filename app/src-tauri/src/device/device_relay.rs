@@ -176,25 +176,37 @@ pub(crate) fn pub_bytes(b64: &str) -> Option<[u8; PUB_LEN]> {
     (!a.iter().all(|b| *b == 0)).then_some(a)
 }
 
-/// T 收到請求：依序檢查，任何一條不過就拒絕。
-/// `p_node` 是後台說的發起手機；`p_sign_pub` 是後台這次給的手機公鑰（只用來判斷「變了」，驗章只用本機記住的那把）。
-/// rid 有沒有處理過不在這裡查：呼叫端驗章前查、驗過後先記下存檔才開始（見 lib.rs 的 run_remote_device_login）
 pub fn verify_request(payload: &str, sig: &str, kind: &str, me: &str, p_node: &str, p_sign_pub: Option<&str>, known: &KnownPeers, now: i64) -> Result<Request, Refuse> {
+    shape_ok(kind, payload, p_node)?;
+    let Some(peer) = known.peer(p_node) else { return Err(Refuse::UnknownPhone) };
+    if p_sign_pub.is_some_and(|k| k != peer.sign_pub) {
+        return Err(Refuse::KeyChanged);
+    }
+    if !peer.login_ok {
+        return Err(Refuse::NotAllowed);
+    }
+    check_signed(payload, sig, &peer.sign_pub, kind, me, p_node, now)
+}
+
+pub fn signed_key_to_record<'a>(ask: &'a crate::relay::DeviceAsk, kind: &str, me: &str, now: i64) -> Option<&'a str> {
+    let pk = ask.p_sign_pub.as_deref().filter(|_| ask.p_signed)?;
+    shape_ok(kind, &ask.payload, &ask.p_node).ok()?;
+    let req = check_signed(&ask.payload, &ask.sig, pk, kind, me, &ask.p_node, now).ok()?;
+    (req.rid == ask.rid).then_some(pk)
+}
+
+fn shape_ok(kind: &str, payload: &str, p_node: &str) -> Result<(), Refuse> {
     if vendor_hosts(kind).is_none() {
         return Err(Refuse::Bad("不支援的登入種類"));
     }
     if payload.len() > 1024 || !node_ok(p_node) {
         return Err(Refuse::Bad("要求的格式不對"));
     }
-    let Some(peer) = known.peer(p_node) else { return Err(Refuse::UnknownPhone) };
-    if p_sign_pub.is_some_and(|k| k != peer.sign_pub) {
-        return Err(Refuse::KeyChanged);
-    }
-    // 記住公鑰（例如看過畫面）不等於允許登入：要本人在這台的設定頁勾過
-    if !peer.login_ok {
-        return Err(Refuse::NotAllowed);
-    }
-    if !device_id::verify(&peer.sign_pub, payload.as_bytes(), sig) {
+    Ok(())
+}
+
+fn check_signed(payload: &str, sig: &str, sign_pub: &str, kind: &str, me: &str, p_node: &str, now: i64) -> Result<Request, Refuse> {
+    if !device_id::verify(sign_pub, payload.as_bytes(), sig) {
         return Err(Refuse::BadSignature);
     }
     let v: Value = serde_json::from_str(payload).map_err(|_| Refuse::Bad("要求的格式不對"))?;

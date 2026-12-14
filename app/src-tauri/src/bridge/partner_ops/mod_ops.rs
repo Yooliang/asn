@@ -1,8 +1,13 @@
-//! PartnerOps：經 Claude 外掛下控制指令（讀狀態、等回應）與斜線指令的處理。
 use super::*;
 
+const LOCAL_MOD_WAIT_MS: u64 = 100_000;
+
+pub(crate) fn local_wait_ms(env_wait_ms: u64) -> u64 {
+    env_wait_ms.min(LOCAL_MOD_WAIT_MS)
+}
+pub(crate) const LOCAL_BUSY_MODEL: &str = "這位夥伴還有別的操作在做（遠端操作、斜線指令或喚醒），模型沒換；等它做完再切換";
+
 impl PartnerOps {
-    /// 外掛寫的狀態檔（有效才回）：存在、完整 JSON、sessionId 相符、沒過期、不是「已結束」
     pub(super) fn mod_status(&self, sid: &str) -> Option<Value> {
         if !roster::valid_sid(sid) {
             return None;
@@ -126,19 +131,21 @@ impl PartnerOps {
         crate::settings::atomic::write(&self.dirs.control.join(format!("{sid}.json")), body.to_string().as_bytes(), crate::settings::atomic::STATE).is_ok()
     }
 
-    /// 有外掛的視窗（改名、切換模型）：寫控制檔，等外掛在狀態檔回報 control:{id, ok, detail}，視窗忙碌就排隊等（回報 stage:queued）。
-    /// Fallback＝沒外掛或外掛真的沒回應，呼叫端退回重開；其餘都由外掛處理完（成功、明確失敗、等太久還在忙）。
     pub(super) fn via_mod(&self, op: &Op, t: &switch::Target, arg: &str) -> ModRes {
+        self.via_mod_with(&op.id, &op.op, t, arg, self.env.mod_wait_ms(), &mut || self.stage(op, "queued"))
+    }
+
+    pub(super) fn via_mod_with(&self, id: &str, action: &str, t: &switch::Target, arg: &str, wait_ms: u64, on_slow: &mut dyn FnMut()) -> ModRes {
         let Some(live) = self.mod_live(&t.session_id, t.pid) else {
             return ModRes::Fallback;
         };
-        let body = json!({ "id": op.id, "op": op.op, "arg": arg, "at": self.env.now_ms() });
+        let body = json!({ "id": id, "op": action, "arg": arg, "at": self.env.now_ms() });
         if !self.write_control(&t.session_id, &body) {
             return ModRes::Fallback;
         }
-        match self.await_control(&t.session_id, t.pid, &op.id, live.probe_baseline(), &mut || self.stage(op, "queued")) {
+        match self.await_control_within(wait_ms, false, &t.session_id, t.pid, id, live.probe_baseline(), on_slow) {
             Awaited::Lost => ModRes::Fallback,
-            Awaited::Timeout => ModRes::Done(failed(format!("等了 {} 視窗還在忙，沒有{}", wait_text(self.env.mod_wait_ms()), if op.op == "rename" { "改名" } else { "切換模型" }))),
+            Awaited::Timeout => ModRes::Done(failed(format!("等了 {} 視窗還在忙，沒有{}", wait_text(wait_ms), if action == "rename" { "改名" } else { "切換模型" }))),
             Awaited::Got(good, detail) => ModRes::Done(if good {
                 ok(if detail.is_empty() { "已由視窗內的外掛完成".to_string() } else { clean(&detail, 200) }, Some(json!({ "pid": t.pid, "via": "mod" })))
             } else {
@@ -147,8 +154,19 @@ impl PartnerOps {
         }
     }
 
-    /// 這一位現在能不能收 /指令：只有「照夥伴目錄找得到唯一一個活著的互動式 Claude 視窗，而且有有效的外掛狀態檔」才回它的 sessionId。
-    /// 收發室視窗與 ASN 自己的視窗一律不行。
+    pub(crate) fn local_model_guard(self: &Arc<Self>, partner: &PartnerId) -> Result<super::window_find::TurnGuard, Value> {
+        self.turn_guard(partner.to_string()).ok_or_else(|| json!({ "ok": false, "stage": "check", "reason": LOCAL_BUSY_MODEL, "manual": "", "closed": false }))
+    }
+
+    pub(crate) fn model_via_plugin(&self, t: &switch::Target, model: &str) -> Option<Value> {
+        let id = format!("local-model-{}-{}", t.pid, self.env.now_ms());
+        match self.via_mod_with(&id, "model", t, model, local_wait_ms(self.env.mod_wait_ms()), &mut || {}) {
+            ModRes::Fallback => None,
+            ModRes::Done(r) if r.status == "ok" => Some(json!({ "ok": true, "newPid": t.pid, "sessionId": t.session_id, "model": model, "manual": "", "via": "plugin" })),
+            ModRes::Done(r) => Some(json!({ "ok": false, "stage": "plugin", "reason": r.detail, "manual": "", "closed": false })),
+        }
+    }
+
     pub(crate) fn command_target(&self, partner: &PartnerId) -> Option<String> {
         let hits = self.partner_windows(std::slice::from_ref(partner));
         let [w] = hits.as_slice() else {

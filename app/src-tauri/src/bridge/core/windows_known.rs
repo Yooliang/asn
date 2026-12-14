@@ -1,13 +1,22 @@
 //! Core：視窗資料、認得的夥伴、重開後等它接回的信。
 use super::*;
 
+pub(super) type WindowProbe = Arc<dyn Fn(u32) -> (bool, Vec<String>) + Send + Sync>;
+
+#[cfg(term_host)]
+pub(super) fn window_probe_when(on: bool) -> Option<WindowProbe> {
+    on.then(|| Arc::new(crate::launch::auto_resume::probe_window) as WindowProbe)
+}
+
+#[cfg(not(term_host))]
+pub(super) fn window_probe_when(_on: bool) -> Option<WindowProbe> {
+    None
+}
+
 impl Core {
     /// #767：查一個視窗程序是不是 ASN 開的、用了哪些權限旗標（正式版接真的程序表，測試與沒有桌面時為空）
-    pub(super) fn default_window_probe() -> Option<Arc<dyn Fn(u32) -> (bool, Vec<String>) + Send + Sync>> {
-        #[cfg(all(feature = "gui", not(test)))]
-        return Some(Arc::new(crate::launch::probe_window));
-        #[allow(unreachable_code)]
-        None
+    pub(super) fn default_window_probe() -> Option<WindowProbe> {
+        window_probe_when(!cfg!(test))
     }
 
     /// #767：把 Claude 視窗接回要用的資料記進存檔。程序編號沒變就不重查（查程序表有開銷）
@@ -180,5 +189,17 @@ impl Core {
         };
         let o = Origin { id: m.id.clone(), from_node: m.from_node.clone(), from_agent };
         self.send_back(&o, &text, None, Some(false)).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn _3681_有終端服務的建置都有視窗探測_不只電腦版() {
+        assert_eq!(window_probe_when(true).is_some(), cfg!(term_host));
+        assert!(window_probe_when(false).is_none());
+        assert!(Core::default_window_probe().is_none(), "測試裡預設不探測真的程序");
     }
 }

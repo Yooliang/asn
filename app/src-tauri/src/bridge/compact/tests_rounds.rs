@@ -22,7 +22,7 @@ fn dark(count: u32, marker: u64) -> Win {
     Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: None, last_compact_ms: marker }
 }
 fn go(t: &mut Tracker, w: &Win, now: u64) -> Vec<Act> {
-    t.step(&Input { wins: std::slice::from_ref(w), enabled: true, n: N, quota: &Quota::Known { five: 62.0, week: 55.0 }, manual: &[], now })
+    t.step(&Input { wins: std::slice::from_ref(w), enabled: true, n: N, quota_used_pct: 80, quota: &Quota::Known { five: 62.0, week: 55.0 }, manual: &[], now })
 }
 
 // ---------- 壓縮剛過、舊的高用量不觸發 ----------
@@ -155,7 +155,7 @@ fn _2705_讀數單元_讀到過沒有_連續讀不到多久() {
 fn _2705_手動交接帶出可信的用量_壓縮前的舊值不說() {
     let mut t = Tracker::default();
     let man = [S1.to_string()];
-    let manual = |t: &mut Tracker, w: &Win, now| t.step(&Input { wins: std::slice::from_ref(w), enabled: true, n: N, quota: &Quota::Unknown, manual: &man, now });
+    let manual = |t: &mut Tracker, w: &Win, now| t.step(&Input { wins: std::slice::from_ref(w), enabled: true, n: N, quota_used_pct: 80, quota: &Quota::Unknown, manual: &man, now });
     let compacted = T0 + 5 * MIN;
     // 壓縮之後重讀過的新讀數 40%：照說
     let a = manual(&mut t, &win(1, compacted, compacted + 30_000, 40), compacted + MIN);

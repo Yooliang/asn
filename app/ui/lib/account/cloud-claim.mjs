@@ -1,4 +1,5 @@
 import { cloudErrorText } from './cloud-invite.mjs'
+import { createCloudChannels } from './cloud-channels.mjs'
 import { copyText, readClipboard } from '../rooms/groups.mjs'
 import { showResult } from '../core/ui-kit.mjs'
 import { RELAY_URL } from '../../vendor/relay-url.mjs'
@@ -212,5 +213,5 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
     s.boxes = r.boxes; s.focus = r.focus; s.stage = 'code'; s.req = null; if (s.bind) s.msg = ''
   }
 
-  return { state: s, show, hide, input, back, pair, join, next, prev, copy: copyPaste, paste: pasteCode, ageMin: () => requestAgeMin(s.req, now()) }
+  return { state: s, show, hide, input, back, pair, join, next, prev, copy: copyPaste, paste: pasteCode, ageMin: () => requestAgeMin(s.req, now()), partners: createCloudChannels({ api, reactive }) }
 }

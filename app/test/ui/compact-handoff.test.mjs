@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { SETTING_OPS } from '../../ui/lib/settings/settings-panel.mjs'
-import { COMPACT_N_DEFAULT, COMPACT_N_MAX, COMPACT_N_MIN, clampCompactN } from '../../ui/lib/settings/compact-handoff.mjs'
+import { COMPACT_N_DEFAULT, COMPACT_N_MAX, COMPACT_N_MIN, COMPACT_QUOTA_DEFAULT, COMPACT_QUOTA_MAX, COMPACT_QUOTA_MIN, clampCompactN, clampCompactQuota } from '../../ui/lib/settings/compact-handoff.mjs'
 import { COLUMNS, DASH, TEXT, compactCell, createTaskManager, stopPlan, stopRequest, viewRow } from '../../ui/lib/tasks/task-manager.mjs'
 import { noticeCategory } from '../../ui/lib/notice/notice.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
@@ -30,6 +30,22 @@ test('次數夾在 2～10，缺值或不是數字用 3（和 Rust 同一個範�
   assert.equal(clampCompactN(NaN, 7), 7, '不是數字就維持原本的值')
   assert.equal(clampCompactN('', 7), 7)
   assert.equal(clampCompactN(null, 'x'), 3)
+})
+
+test('#3915 總額度門檻夾在 50～99，缺值或不是數字用 98（和 Rust 同一個範圍）', () => {
+  assert.deepEqual([COMPACT_QUOTA_MIN, COMPACT_QUOTA_MAX, COMPACT_QUOTA_DEFAULT], [50, 99, 98])
+  assert.equal(clampCompactQuota(10), 50)
+  assert.equal(clampCompactQuota(100), 99)
+  assert.equal(clampCompactQuota('90'), 90)
+  assert.equal(clampCompactQuota(90.6), 91)
+  assert.equal(clampCompactQuota(undefined), 98)
+  assert.equal(clampCompactQuota(NaN, 90), 90, '不是數字就維持原本的值')
+  assert.equal(clampCompactQuota('', 90), 90)
+  assert.equal(clampCompactQuota(null, 'x'), 98)
+})
+
+test('#3915 讀橋狀態時門檻照狀態的值，不是固定 98', () => {
+  assert.match(read('ui/pages/list/startup-prefs.mjs'), /compactQuotaPct: clampCompactQuota\(s\.compact_handoff_quota_pct, 98\)/, 'applyBridgeStatus 要讀狀態的 compact_handoff_quota_pct，缺欄位才用 98')
 })
 
 test('壓縮次數欄：位置在「狀態」之後、「運行位置」之前', () => {
@@ -124,17 +140,18 @@ test('設定頁：開關與次數放在「進階設定 → Claude」（#2923）�
   const at = ['aria-label="壓縮自動交接"', 'aria-label="壓縮幾次"', 'aria-label="夥伴卡住時跳提示"'].map(s => claude.indexOf(s))
   assert.ok(from > 0 && at[0] > 0 && at[1] > at[0] && at[2] > at[1], '開關、次數、卡住提示照順序在 Claude 頁')
   assert.equal(panel.split('aria-label="壓縮自動交接"').length, 2, '整頁只有一個')
-  for (const op of ['bridge-compact', 'bridge-compact-n', 'tm-handover']) assert.ok(SETTING_OPS.includes(op), op)
+  for (const op of ['bridge-compact', 'bridge-compact-n', 'bridge-compact-quota', 'tm-handover']) assert.ok(SETTING_OPS.includes(op), op)
 })
 
 test('接線：list.js、tauri 指令、Rust 設定與預設（缺欄位＝開、次數 3）', () => {
   const list = jsSource('ui/pages/list/list.js'), lib = srcModule('lib.rs'), mod = srcModule('bridge/mod.rs')
-  assert.match(list, /case 'bridge-compact': await setBridgeCompact\(value === true, bridge\.compactN\)/)
-  assert.match(list, /case 'bridge-compact-n': await setBridgeCompact\(bridge\.compactHandoff, value\)/)
+  assert.match(list, /case 'bridge-compact': await setBridgeCompact\(value === true, bridge\.compactN, bridge\.compactQuotaPct\)/)
+  assert.match(list, /case 'bridge-compact-n': await setBridgeCompact\(bridge\.compactHandoff, value, bridge\.compactQuotaPct\)/)
+  assert.match(list, /case 'bridge-compact-quota': await setBridgeCompact\(bridge\.compactHandoff, bridge\.compactN, value\)/, '#3915 總額度門檻跟開關、次數同一個存檔出口')
   assert.match(list, /case 'tm-handover': await taskMgr\.handover\(/)
   assert.match(list, /compactHandoff: s\.compact_handoff !== false/, '預設開：舊後端沒有這個欄位也顯示開著')
-  assert.match(list, /bridgeApi\.setCompactHandoff\(on, clampCompactN\(n, bridge\.compactN\)\)/)
-  assert.match(read('ui/lib/core/tauri.mjs'), /setCompactHandoff: \(on, n\) => invoke\('bridge_set_compact_handoff', \{ on, n \}\)/)
+  assert.match(list, /bridgeApi\.setCompactHandoff\(on, clampCompactN\(n, bridge\.compactN\), clampCompactQuota\(quotaPct, bridge\.compactQuotaPct\)\)/)
+  assert.match(read('ui/lib/core/tauri.mjs'), /setCompactHandoff: \(on, n, quotaPct\) => invoke\('bridge_set_compact_handoff', \{ on, n, quotaPct \}\)/)
   assert.match(read('ui/lib/core/tauri.mjs'), /compactHandoffRequest: partnerId => invoke\('compact_handoff_request', \{ partnerId \}\)/)
   const desktop = lib.slice(lib.indexOf('.invoke_handler('), lib.lastIndexOf('.invoke_handler('))
   assert.match(desktop, /[\s,]bridge_set_compact_handoff[\s,]/)
@@ -142,6 +159,7 @@ test('接線：list.js、tauri 指令、Rust 設定與預設（缺欄位＝開�
   assert.match(mod, /compact_handoff_off: d\.compact_handoff_off/, '記「關」：缺欄位＝開（逐欄容錯在 settings/docs.rs 的 BridgeDoc）')
   assert.match(read('src-tauri/src/settings/docs.rs'), /deserialize_with = "lenient"\)\]\s*pub compact_handoff_off: bool/, '逐欄容錯（型別不對＝預設，缺欄位＝開）：lenient 要在這個欄位上')
   assert.match(mod, /compact_handoff_n: compact::clamp_n\(/)
+  assert.match(mod, /compact_handoff_quota_pct: compact::clamp_quota_used\(/, '#3915 門檻讀進來夾在 50～99')
   assert.match(read('src-tauri/src/launch/taskmgr.rs'), /r\["compact"\] = crate::bridge::compact::row_json/)
 })
 

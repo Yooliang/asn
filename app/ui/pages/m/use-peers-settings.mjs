@@ -17,7 +17,7 @@ import { launchModelView, pickedModel, remoteLaunchModelChoice } from '../../lib
 import { defaultPartnerName } from '../../lib/partner/partner.mjs'
 import { noticeGoRows } from '../../lib/notice/notice.mjs'
 import { chatStateIn } from '../../lib/notice/ask-box.mjs'
-import { claudeLoginLostEither, claudeQuotaOutFromRoster } from '../../lib/account/account-roster.mjs'
+import { claudeLoginLostEither, claudeQuotaOutFromRoster, rosterAccountCount } from '../../lib/account/account-roster.mjs'
 import { createReplaceFlow, newReplaceState, syncAfterReplace } from '../../lib/device/device-replace.mjs'
 import {
   authApi, cloudApi, deviceReplaceApi, makeFpShowApi, openLink
@@ -65,14 +65,17 @@ const { reactive, ref, computed, watch } = Vue
 
 export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openChat }) {
     let acctMy, acctAllDevs, acctDevs, acctRoster, openAcct, selfHasUpload, acct, myName
-    // ---------- 使用指引：設定分頁的一個項目，點進去是暫佔第四格的內頁（先列篇目，再看內文），內容沿用電腦版的篇目 ----------
     const guides = phoneGuideList()
     const guideOpen = computed(() => (fourthPage.value?.kind === 'guide' ? phoneGuide(fourthPage.value.guide) : null))
-    // 設定分頁＝分類列表（每列一行目前值），點一列在設定分頁上打開該項的內頁（左上返回回設定）
-    // ---------- 認得的電腦：看電腦畫面時確認指紋（頂端條＋底部浮層）、設備頁（每台的詳情、舊設備紀錄）確認與忘記。確認、忘記前都先過本人確認（生物辨識或螢幕鎖） ----------
-    const kp = reactive({ list: [], loaded: false, error: '', listError: '', busy: false })   // listError＝清單讀不到（只有 loadKnown 改，換頁不清）；error 另外混著忘記失敗
+    const kp = reactive({ list: [], forgotten: [], loaded: false, error: '', listError: '', busy: false })
+    const keepForgotten = nodes => { kp.forgotten = nodes }
     const loadKnown = async () => {
-      try { kp.list = await knownPeers.list(); kp.loaded = true; kp.error = kp.listError = '' } catch (e) { console.info('[ASN] 認得的電腦讀不到', String(e?.message ?? e)); kp.error = kp.listError = knownErrorText(e) }
+      try { kp.list = await knownPeers.list(keepForgotten); kp.loaded = true; kp.error = kp.listError = '' } catch (e) { console.info('[ASN] 認得的電腦讀不到', String(e?.message ?? e)); kp.error = kp.listError = knownErrorText(e) }
+    }
+    const restoreKnown = async node => {
+      if (kp.busy) return
+      kp.busy = true; kp.error = ''
+      try { await knownPeers.restore(node); await loadKnown() } catch (e) { console.info('[ASN] 重新記住沒成功', String(e?.message ?? e)); kp.error = knownErrorText(e) } finally { kp.busy = false }
     }
     const forgetKnown = async node => {
       if (kp.busy) return
@@ -213,7 +216,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     // 登入失效、夥伴要重新登入、額度：開「設備與帳號」那台電腦的細部頁（「重新登入」在那裡）；那台不在清單裡就停在設備列表
     // 前往對話（#3083）：進那位的對話（畫面上還有沒抄下來的金鑰時照舊先問）
     const goNotice = go => { if (go?.page === 'devices') openSetting('devices'); else if (go?.page === 'acct') void openAcct({ tab: 'devices', node: go.node }); else if (go?.page === 'chat') askBeforeLeave(null, () => openChat(go.friendId)) }
-    const settingRows = computed(() => mobileSettingRows({ skin: prefs.skin, name: myName.value, hasUpload: selfHasUpload.value, vibrateNudge: prefs.vibrateNudge, vibrateMsg: prefs.vibrateMsg, playView: playView.value, version: info.version, devices: acctDevs.value, accountCount: (acctMy.value?.vendors ?? []).reduce((n, v) => n + v.accounts.length, 0) }))
+    const settingRows = computed(() => mobileSettingRows({ skin: prefs.skin, name: myName.value, hasUpload: selfHasUpload.value, vibrateNudge: prefs.vibrateNudge, vibrateMsg: prefs.vibrateMsg, playView: playView.value, version: info.version, devices: acctDevs.value, accountCount: rosterAccountCount(acctMy.value) }))
     const settingCat = computed(() => (fourthPage.value?.kind === 'setting' ? fourthPage.value.cat : ''))
     const settingTitle = computed(() => mobileSettingTitle(settingCat.value))
     // 進階設定（#2923）：清單 → 某一家是多一層（跟指引單篇一樣），系統返回鍵回清單
@@ -401,7 +404,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
       } = v)
     }
     return {
-      guides, guideOpen, kp, loadKnown, forgetKnown, reaccept, reacceptAsk, reacceptNo, reacceptYes, dn,
+      guides, guideOpen, kp, loadKnown, forgetKnown, restoreKnown, reaccept,reacceptAsk, reacceptNo, reacceptYes, dn,
       dnBad, dnHint, devRenameStart, devRenameCancel, devRenameSave, vp, onRemoteStarted, onRemoteEnded,
       peerStrip, openPeerSheet, openMethodSheet, closeMethodSheet, confirmKnown, methodPickInstead, scanPeer,
       fs, fpShowStart, fpShowRetry, fpShowEnd, fpShowScan, closePeerSheet, choosePeer, peerSheetTitle,

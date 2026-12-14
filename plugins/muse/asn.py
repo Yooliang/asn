@@ -1,0 +1,456 @@
+#!/usr/bin/env python3
+import argparse
+import base64
+import hashlib
+import json
+import os
+import platform
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+
+DEFAULT_RELAY_URL = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
+DEFAULT_PUBLIC_CONFIG_URL = "https://asnmessenger.web.app/link/config.mjs"
+DEFAULT_DYNAMIC_CREDENTIALS_DIR = "/opt/muse/skills/custom-connector-setup/bin"
+SECRET_CONFIG_FIELDS = {"relay_key", "api_key", "key", "token", "password", "cookie", "bell_topic"}
+REDACTED_FIELDS = {"bell_topic", "relay_key", "api_key", "x-relay-key", "anon_key"}
+CONFIG_FIELDS = {
+    "relay_url", "public_config_url", "agent_name", "engine", "node_id",
+    "account_email", "plan", "model", "cwd_label", "platform", "state_dir",
+    "credential_name", "dynamic_credentials_dir", "timezone",
+    "subscription_status_cmd", "acct_interval_secs",
+}
+ENV_FIELDS = {
+    "ASN_RELAY_URL": "relay_url",
+    "ASN_PUBLIC_CONFIG_URL": "public_config_url",
+    "ASN_AGENT_NAME": "agent_name",
+    "ASN_ENGINE": "engine",
+    "ASN_NODE_ID": "node_id",
+    "ASN_ACCOUNT_EMAIL": "account_email",
+    "ASN_PLAN": "plan",
+    "ASN_MODEL": "model",
+    "ASN_CWD_LABEL": "cwd_label",
+    "ASN_PLATFORM": "platform",
+    "ASN_STATE_DIR": "state_dir",
+    "ASN_CREDENTIAL_NAME": "credential_name",
+    "ASN_DYNAMIC_CREDENTIALS_DIR": "dynamic_credentials_dir",
+    "ASN_TIMEZONE": "timezone",
+    "ASN_SUBSCRIPTION_STATUS_CMD": "subscription_status_cmd",
+    "ASN_ACCT_INTERVAL_SECS": "acct_interval_secs",
+}
+
+
+@dataclass
+class Config:
+    relay_url: str = DEFAULT_RELAY_URL
+    public_config_url: str = DEFAULT_PUBLIC_CONFIG_URL
+    agent_name: str = "Muse"
+    engine: str = "muse"
+    node_id: str = ""
+    account_email: str = ""
+    plan: str = ""
+    model: str = ""
+    cwd_label: str = "cloud"
+    platform: str = ""
+    state_dir: str = ""
+    credential_name: str = ""
+    dynamic_credentials_dir: str = DEFAULT_DYNAMIC_CREDENTIALS_DIR
+    timezone: str = ""
+    subscription_status_cmd: str = "subscription-status"
+    acct_interval_secs: int = 300
+    extra: dict = field(default_factory=dict)
+
+    def resolved_platform(self):
+        if self.platform:
+            return self.platform
+        name = platform.system().lower()
+        return {"windows": "win32", "darwin": "darwin"}.get(name, name or "linux")
+
+    def resolved_state_dir(self):
+        raw = self.state_dir or os.path.join("~", ".local", "state", "asn-muse")
+        return os.path.abspath(os.path.expanduser(raw))
+
+    def relay_host(self):
+        return urllib.parse.urlparse(self.relay_url).hostname or ""
+
+
+def load_config(env=None, config_path=None):
+    env = os.environ if env is None else env
+    path = config_path or env.get("ASN_MUSE_CONFIG", "")
+    values = {}
+    if path:
+        with open(os.path.expanduser(path), encoding="utf-8") as f:
+            loaded = json.load(f)
+        if not isinstance(loaded, dict):
+            raise ValueError("設定檔必須是 JSON 物件")
+        secret_fields = sorted(SECRET_CONFIG_FIELDS.intersection(loaded))
+        if secret_fields:
+            raise ValueError("設定檔不准放金鑰欄位：" + ", ".join(secret_fields))
+        unknown = sorted(set(loaded) - CONFIG_FIELDS)
+        if unknown:
+            raise ValueError("設定檔有不認得的欄位：" + ", ".join(unknown))
+        values.update(loaded)
+    for env_name, field_name in ENV_FIELDS.items():
+        if env.get(env_name):
+            values[field_name] = env[env_name]
+    if "acct_interval_secs" in values:
+        values["acct_interval_secs"] = int(values["acct_interval_secs"])
+    config = Config(**{k: v for k, v in values.items() if k in CONFIG_FIELDS})
+    validate_relay_url(config.relay_url)
+    return config
+
+
+def validate_relay_url(url):
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme == "https" and parsed.hostname:
+        return url
+    if parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost", "::1"):
+        return url
+    raise ValueError("ASN_RELAY_URL 必須是 https 網址")
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        raise RuntimeError("redirect refused, verify the endpoint")
+
+
+def attach_credential(request, config, env=None):
+    env = os.environ if env is None else env
+    if config.credential_name:
+        if config.dynamic_credentials_dir and config.dynamic_credentials_dir not in sys.path:
+            sys.path.insert(0, config.dynamic_credentials_dir)
+        from dynamic_credentials import add_surrogate_to_request
+        add_surrogate_to_request(request, config.credential_name, allowed_hosts=[config.relay_host()])
+        return "surrogate"
+    key = env.get("ASN_RELAY_KEY", "")
+    if key:
+        request.add_header("x-relay-key", key)
+        return "env"
+    raise RuntimeError("尚未設定金鑰注入：設 ASN_CREDENTIAL_NAME 走安全保管，或由安全保管注入 ASN_RELAY_KEY 環境變數")
+
+
+def build_request(action, config, method="GET", body=None, query="", env=None):
+    url = f"{config.relay_url}?action={urllib.parse.quote(action)}{query}"
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    request = urllib.request.Request(url, data=data, method=method)
+    if data is not None:
+        request.add_header("content-type", "application/json")
+    attach_credential(request, config, env=env)
+    return request
+
+
+def read_response(response, config):
+    if config.credential_name:
+        if config.dynamic_credentials_dir and config.dynamic_credentials_dir not in sys.path:
+            sys.path.insert(0, config.dynamic_credentials_dir)
+        from dynamic_credentials import read_json_response
+        return read_json_response(response)
+    raw = response.read()
+    return json.loads(raw.decode("utf-8")) if raw else {}
+
+
+def api(action, method="GET", body=None, query="", config=None):
+    config = config or load_config()
+    request = build_request(action, config, method=method, body=body, query=query)
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(request, timeout=20) as response:
+            return response.status, read_response(response, config)
+    except urllib.error.HTTPError as e:
+        try:
+            payload = json.loads(e.read().decode("utf-8"))
+        except Exception:
+            payload = {"error": "unreadable"}
+        return e.code, payload
+
+
+def sanitize(value):
+    if isinstance(value, dict):
+        cleaned = {k: sanitize(v) for k, v in value.items() if k not in REDACTED_FIELDS}
+        if "bell_topic" in value:
+            cleaned["bell_topic_present"] = bool(value["bell_topic"])
+        return cleaned
+    if isinstance(value, list):
+        return [sanitize(v) for v in value]
+    return value
+
+
+def redact_emails(text):
+    return re.sub(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", "<email>", text or "")
+
+
+def claim_key(node_id, agent_name):
+    return hashlib.sha256(f"{node_id}/{agent_name}".encode("utf-8")).hexdigest()[:32]
+
+
+def is_self_send(to_node, own_node):
+    return bool(own_node) and to_node == own_node
+
+
+def own_node_id(config):
+    if config.node_id:
+        return config.node_id
+    status, out = api("whoami", config=config)
+    if status != 200 or not isinstance(out, dict) or not out.get("node"):
+        raise RuntimeError("查不到自己的節點編號，先設 ASN_NODE_ID 或確認金鑰")
+    return out["node"]
+
+
+MONTHS = {"Jan": 1, "Feb": 2, "Mar": 3, "Apr": 4, "May": 5, "Jun": 6,
+          "Jul": 7, "Aug": 8, "Sep": 9, "Oct": 10, "Nov": 11, "Dec": 12}
+
+
+def parse_subscription(text):
+    usage = re.search(r"Usage:\s*(\d+)% of free weekly limit", text or "")
+    if not usage:
+        return None
+    reset = re.search(r"resets\s+([A-Za-z]+)\s+(\d+)(?:\s+at\s+(\d+):(\d+)\s+(AM|PM)\s+(\S+))?", text or "")
+    return {"used_pct": int(usage.group(1)), "reset": reset.groups() if reset else None,
+            "has_subscription": "does not have a subscription" not in (text or "")}
+
+
+def reset_timezone(suffix, config):
+    if config.timezone:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo(config.timezone)
+    if suffix and suffix.upper().startswith("UTC"):
+        return timezone.utc
+    if suffix and suffix.upper() == "CST":
+        return timezone(timedelta(hours=8))
+    return datetime.now().astimezone().tzinfo
+
+
+def build_acct_body(text, config, now=None, email=None, plan=None, node_id=None):
+    parsed = parse_subscription(text)
+    if parsed is None:
+        return None
+    now = now or datetime.now(timezone.utc)
+    resets_at = None
+    reset = parsed["reset"]
+    if reset and reset[0] in MONTHS and reset[2] is not None:
+        hour = int(reset[2]) % 12 + (12 if reset[4] == "PM" else 0)
+        tz = reset_timezone(reset[5], config)
+        moment = datetime(now.year, MONTHS[reset[0]], int(reset[1]), hour, int(reset[3]), tzinfo=tz)
+        if moment < now:
+            moment = moment.replace(year=now.year + 1)
+        resets_at = moment.isoformat()
+    resolved_email = email or config.account_email
+    if not resolved_email:
+        resolved_node = node_id or config.node_id
+        if not resolved_node:
+            raise ValueError("額度回報缺帳號信箱：設 ASN_ACCOUNT_EMAIL，或設 ASN_NODE_ID 用合成信箱")
+        resolved_email = f"muse@{resolved_node}.asn.local"
+    resolved_plan = plan or config.plan or ("paid" if parsed["has_subscription"] else "free")
+    return {"accounts": [{
+        "vendor": "muse",
+        "email": resolved_email,
+        "plan": resolved_plan,
+        "current": True,
+        "windows": [{"name": "weekly", "left_pct": 100 - parsed["used_pct"],
+                     "resets_at": resets_at,
+                     "read_at": now.strftime("%Y-%m-%dT%H:%M:%SZ")}],
+    }]}
+
+
+def subscription_status_text(config):
+    env = dict(os.environ)
+    if config.timezone:
+        env["JARVIS_USER_TIMEZONE"] = config.timezone
+    result = subprocess.run([config.subscription_status_cmd, "status"],
+                            capture_output=True, text=True, timeout=15, env=env)
+    return result.stdout or ""
+
+
+def upload_attachments(paths, config):
+    if len(paths) > 4:
+        raise ValueError("too_many_attachments")
+    ids = []
+    labels = []
+    for path in paths:
+        name = os.path.basename(path)
+        with open(path, "rb") as f:
+            raw = f.read()
+        if not name.lower().endswith(".webp") or len(raw) > 5 * 1024 * 1024 \
+                or raw[:4] != b"RIFF" or raw[8:12] != b"WEBP":
+            raise ValueError(f"bad_attachment:{name}")
+        status, init = api("attach_init", method="POST", config=config,
+                           body={"kind": "image", "mime": "image/webp", "name": name, "bytes": len(raw)})
+        att_id = init.get("id") if isinstance(init, dict) else None
+        url = init.get("upload_url") if isinstance(init, dict) else None
+        host = urllib.parse.urlparse(url).hostname if url else None
+        if status >= 400 or not att_id or host != config.relay_host():
+            raise ValueError(f"attach_init_failed:{name}")
+        put = urllib.request.Request(url, data=raw, method="PUT")
+        put.add_header("content-type", "image/webp")
+        try:
+            with urllib.request.build_opener(NoRedirect()).open(put, timeout=60) as response:
+                if response.status >= 400:
+                    raise RuntimeError(response.status)
+        except Exception:
+            raise ValueError(f"attach_upload_failed:{name}")
+        status, _ = api("attach_commit", method="POST", config=config, body={"id": att_id})
+        if status >= 400:
+            raise ValueError(f"attach_commit_failed:{name}")
+        ids.append(att_id)
+        labels.append(f"〔照片〕{name}")
+    return ids, labels
+
+
+def build_parser(config):
+    parser = argparse.ArgumentParser(prog="asn.py")
+    parser.add_argument("--config", default=None)
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("whoami")
+    sub.add_parser("list")
+    sub.add_parser("room_list")
+    p = sub.add_parser("inbox")
+    p.add_argument("--agent", default=None)
+    p = sub.add_parser("ack")
+    p.add_argument("ids", nargs="+")
+    p = sub.add_parser("send")
+    p.add_argument("--to-node", required=True)
+    p.add_argument("--to-agent", default=None)
+    p.add_argument("--body", required=True)
+    p.add_argument("--reply-to", default=None)
+    p.add_argument("--expects-reply", choices=["true", "false"], required=True)
+    p.add_argument("--from-agent", default=config.agent_name)
+    p.add_argument("--attach", action="append", default=[])
+    p = sub.add_parser("roster")
+    p.add_argument("--status", default="idle")
+    p.add_argument("--detail", default=None)
+    p.add_argument("--model", default=config.model or None)
+    p.add_argument("--name", default=config.agent_name)
+    p = sub.add_parser("room_read")
+    p.add_argument("--room", required=True)
+    p.add_argument("--since", default=None)
+    p.add_argument("--limit", default="50")
+    p.add_argument("--as-agent", default=config.agent_name)
+    p = sub.add_parser("room_post")
+    p.add_argument("--room", required=True)
+    p.add_argument("--body", required=True)
+    p.add_argument("--as-agent", default=config.agent_name)
+    p = sub.add_parser("sent_status")
+    p.add_argument("ids", nargs="+")
+    p = sub.add_parser("partner_claim")
+    p.add_argument("--name", default=config.agent_name)
+    p.add_argument("--engine", default=config.engine)
+    p = sub.add_parser("partner_sync")
+    p.add_argument("--name", default=config.agent_name)
+    p.add_argument("--partner-id", required=True)
+    p.add_argument("--engine", default=config.engine)
+    p = sub.add_parser("set_partner_avatar")
+    p.add_argument("--agent", default=config.agent_name)
+    p.add_argument("--partner-id", required=True)
+    p.add_argument("--avatar-file", required=True)
+    p = sub.add_parser("acct_report")
+    p.add_argument("--plan", default=None)
+    p.add_argument("--email", default=None)
+    p.add_argument("--dry-run", action="store_true")
+    return parser
+
+
+def emit(status, result):
+    print(json.dumps({"status": status, "result": sanitize(result)}, ensure_ascii=False))
+    return 0 if status < 400 else 1
+
+
+def main(argv=None):
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--config", default=None)
+    known, _ = pre.parse_known_args(argv)
+    try:
+        config = load_config(config_path=known.config)
+    except Exception as exc:
+        return emit(400, {"error": str(exc)})
+    args = build_parser(config).parse_args(argv)
+    try:
+        if args.cmd == "whoami":
+            status, out = api("whoami", config=config)
+        elif args.cmd == "list":
+            status, out = api("list", config=config)
+        elif args.cmd == "room_list":
+            status, out = api("room_list", config=config)
+        elif args.cmd == "inbox":
+            query = f"&agent={urllib.parse.quote(args.agent)}" if args.agent else ""
+            status, out = api("inbox", query=query, config=config)
+        elif args.cmd == "ack":
+            status, out = api("ack", method="POST", body={"ids": args.ids[:100]}, config=config)
+        elif args.cmd == "send":
+            if is_self_send(args.to_node, own_node_id(config)):
+                return emit(400, {"error": "self_send_blocked"})
+            body = {"to_node": args.to_node, "body": args.body,
+                    "from_agent": args.from_agent,
+                    "expects_reply": args.expects_reply == "true"}
+            if args.to_agent:
+                body["to_agent"] = args.to_agent
+            if args.reply_to:
+                body["reply_to"] = args.reply_to
+            if args.attach:
+                ids, labels = upload_attachments(args.attach, config)
+                body["attachment_ids"] = ids
+                body["body"] = "\n".join(labels) + "\n" + body["body"]
+            status, out = api("send", method="POST", body=body, config=config)
+        elif args.cmd == "roster":
+            agent = {"name": args.name, "status": args.status,
+                     "cwd_label": config.cwd_label, "engine": config.engine}
+            if args.model:
+                agent["model"] = args.model
+            if args.detail:
+                agent["detail"] = args.detail[:80]
+            status, out = api("roster", method="POST", config=config,
+                              body={"agents": [agent], "platform": config.resolved_platform()})
+        elif args.cmd == "room_read":
+            query = (f"&room={urllib.parse.quote(args.room)}"
+                     f"&limit={urllib.parse.quote(args.limit)}"
+                     f"&as_agent={urllib.parse.quote(args.as_agent)}")
+            if args.since is not None:
+                query += f"&since={urllib.parse.quote(args.since)}"
+            status, out = api("room_read", query=query, config=config)
+        elif args.cmd == "room_post":
+            status, out = api("room_post", method="POST", config=config,
+                              body={"room": args.room, "body": args.body, "as_agent": args.as_agent})
+        elif args.cmd == "sent_status":
+            status, out = api("sent_status", method="POST", body={"ids": args.ids[:50]}, config=config)
+        elif args.cmd == "partner_claim":
+            key = claim_key(own_node_id(config), args.name)
+            status, out = api("partner_claim", method="POST", config=config,
+                              body={"claim_key": key, "engine": args.engine})
+        elif args.cmd == "partner_sync":
+            status, out = api("partner_sync", method="POST", config=config,
+                              body={"windows": [{"name": args.name, "partner_id": args.partner_id,
+                                                 "engine": args.engine}]})
+        elif args.cmd == "acct_report":
+            text = subscription_status_text(config)
+            node_id = None
+            if not (args.email or config.account_email or config.node_id):
+                node_id = own_node_id(config)
+            body = build_acct_body(text, config, email=args.email, plan=args.plan, node_id=node_id)
+            if body is None:
+                return emit(400, {"error": "subscription_status_unparsed",
+                                  "output": redact_emails(text)})
+            if args.dry_run:
+                return emit(0, {"dry_run": True, "body": body})
+            status, out = api("acct_report", method="POST", body=body, config=config)
+        elif args.cmd == "set_partner_avatar":
+            with open(args.avatar_file, "rb") as f:
+                raw = f.read()
+            mime = "image/png" if args.avatar_file.lower().endswith(".png") else "image/webp"
+            data_url = f"data:{mime};base64," + base64.b64encode(raw).decode("ascii")
+            status, out = api("set_partner_avatar", method="POST", config=config,
+                              body={"agent": args.agent, "partner_id": args.partner_id,
+                                    "avatar": data_url})
+        else:
+            return emit(400, {"error": "unknown command"})
+    except ValueError as exc:
+        return emit(400, {"error": str(exc)})
+    except RuntimeError as exc:
+        return emit(503, {"error": str(exc)})
+    return emit(status, out)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

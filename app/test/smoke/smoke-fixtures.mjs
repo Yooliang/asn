@@ -362,7 +362,7 @@ export const MCLOUD_MEMBERS = [
   { id: 'C', name: 'Claude 雲端', kind: 'other', machine: '雲端代理', agents: [{ name: '雲端Claude', status: 'idle', engine: 'claude', cwd_label: '' }] },
 ]
 export const mcloudAcctList = (now = SMOKE_NOW) => cloudAcctList(now, ['A', 'J', 'G', 'C'])
-export const MCLOUD_LONG_NAME = '名字很長很長的雲端夥伴裝置名稱測試用'
+export const MCLOUD_LONG_NAME = '名字很長很長很長很長的雲端夥伴裝置名稱測試用來量省略號'
 export const MCLOUD_LONG_MEMBERS = MCLOUD_MEMBERS.map(m => m.id === 'C' ? { ...m, name: MCLOUD_LONG_NAME } : m)
 export const mcloudLongAcctList = (now = SMOKE_NOW) => { const r = mcloudAcctList(now); r.values.C = { ...officeNode(now), asn_online: false, accounts: [{ vendor: 'claude', email: 'me@example.com', plan: 'claude_max', current: true }] }; return r }
 export const MCLOUD_PROBE = { mcloud: true }

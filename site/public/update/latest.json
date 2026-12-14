@@ -1,15 +1,15 @@
 {
-  "version": "0.3.26",
-  "notes": "- 新增：訊息裡連續幾行用「|」或全形「｜」隔開時，會排成表格\n- 新增：電腦視窗拉窄時，對話也能用語音輸入\n- 新增：電腦視窗拉窄時，雲端代理的金鑰還在畫面上就要離開，會先問你一聲\n- 改善：夥伴卡在「信任這個資料夾」、權限警告或要登入時，還沒進名單的視窗也會跳出讓你處理的框；要登入時只放一顆登入鈕\n- 改善：額度不夠、沒有自動換班時，夥伴本人也會收到通知，先把交接寫好\n- 改善：夥伴超過 5 分鐘沒動靜才算離線（原本 3 分鐘）\n- 改善：你寄給夥伴的信，夥伴視窗裡只出現你寫的內容\n- 改善：手機語音輸入比較聽得懂常用英文詞\n- 改善：版本更新記錄會列出中間跳過的版本\n- 改善：設定頁最下面沒有作用的「進階」拿掉了\n- 改善：從群組選「加我的另一個 AI」時，畫面直接捲到加人那一區\n- 修正：手機語音連按送出時，往來記錄不再多出一模一樣的一筆\n- 修正：手機語音輸入停頓時不再響提示音，上一版這項沒生效（Android 13 以上）\n- 修正：剛開還沒說話就中斷的夥伴，自動接回時會重新開一個，不再顯示開不起來\n- 修正：夥伴用命令列回過的信，不再被當成沒回而寄出提醒\n- 修正：拖曳排序設備到一半被來電之類打斷時，不會亂改順序\n- 修正：清新 Bubble 外觀下「分組依」的選項不再少一項\n- 修正：超長截圖做標註後匯出，不再先被壓窄\n- 修正：手機退出群組後，對話頁的群組清單不再變空",
-  "pub_date": "2026-12-13T18:19:39.009Z",
+  "version": "0.3.28",
+  "notes": "- 新增：App 內終端選到字就直接複製，不用再按快捷鍵\n- 新增：電腦版也能發起 Claude 授權，寬版窄版都有\n- 新增：已授權的無畫面機器，可以再授權另一個帳號\n- 改善：電腦版切換模型先請外掛送出 /model，送不成才關掉視窗重開\n- 改善：還沒講過話的夥伴切換模型或改名時，不再關掉原本的視窗\n- 改善：本機開新夥伴時第一句話沒送出，會跳提示請你自己送\n- 改善：啟動設定的「建議」只列這台電腦的資料夾，別台的路徑不再記進來\n- 改善：手機語音輸入連續聽寫時，靜默超過 15 秒才停，靜默中不再一直重開、響提示音\n- 改善：電腦交出設備公鑰時附上本人登入證明\n- 修正：名單右鍵切換模型、背景／前台切換時，不再卡在「檢查中…」\n- 修正：進對話時終端還沒認到夥伴，認到後「終端」鈕會自己出現\n- 修正：群組訊息的叫醒順序很長時，不再撐出整個清單的橫向捲軸；手機上橫滑那一列只捲它自己，不會換頁\n- 修正：窄版第四格借用的分頁標題不再折行，圖示不被擠出去\n- 修正：窄版從設備詳情進對話後按返回，回到設備詳情，跟手機一樣\n- 修正：沒有視窗的電腦開新夥伴時，同名但還沒進到對話的視窗也會擋下，不再重複開",
+  "pub_date": "2026-12-14T09:52:06.216Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnpMREFmbmNSOTZwM3YwZzN2N0JEaDJLbkxycTQxY2xWK0dPREg0MUkwZ2MxbnlPOEJDVFhPVUdlRlVGQkNOejZTeVczMVVsYmtuQ3dlWnRUc2hJVXdNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MTg1OTI4CWZpbGU6QVNOXzAuMy4yNl94NjQtc2V0dXAuZXhlCjNwY2wwbUVhenpaRHdzQUJWbHB6TEl5TWszdjBmSEZlTFFLNk1TQkMzUjNaVjFQU2Q3NFQzVml6YklaemZ3ZWFGbG5QNDZZOE1HdDJkKzMxWUYvMUJBPT0K",
-      "url": "https://myasn.app/update/ASN_0.3.26_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnhPOG10ZDVPTEpycno1azhCenpBN2toakFUREdqS215S0lFRkNSNzZNMXNMVTF3TWxVZ09kMExIYmkwaENFSHVLb2FPa3Q3WSt5RkxSS2p3aXBUSUFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjQxODk1CWZpbGU6QVNOXzAuMy4yOF94NjQtc2V0dXAuZXhlCm0zQzA5aVRsUUNEWVg4T1hzRVhuNWhRTkVOYmlaYlN5K3A4QThKcXVGSVB5UCtWcXpLUEsrZC9CLzU3ejBnMTd5ZTJ4TVZFS0xDZ082ZlhML3VoaUNnPT0K",
+      "url": "https://myasn.app/update/ASN_0.3.28_x64-setup.exe"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjYxMm5tWTA0SDAyOEpzQ2U3Rnkwb2FZRjROMlowSG0xS01rOFVWeGdZWlB0Rnk3L3hReE1ZTjF4bXFXRzB4ZnZMbHdWd3kyR0xwbDY5ODdHRkc2UXdJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MTg3MzU4CWZpbGU6QVNOXzAuMy4yNl9hbWQ2NC5BcHBJbWFnZQpBbHVXbTB3cUhUdjRLZDErSmc2TnVtY255czNiNzZOOXVRZ0s5VWFtZGxNUXN5dWhHNnhOQmpiaTFhUlpyN2pWQVRwMkordnVQakh4eVg0TzRRUGxEdz09Cg==",
-      "url": "https://myasn.app/update/ASN_0.3.26_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybjc3cnRUVXhFemJ6NW1DN0JxcWk0Q3JuUDdicCtYa2JMTlFTbzFJeUora2Q1WkNVV1VOSlpBMFJnV1dqd211TTkvUHBza0dqdnBubjFlSjNLZDBrandBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjQyNzU0CWZpbGU6QVNOXzAuMy4yOF9hbWQ2NC5BcHBJbWFnZQpLaXlLdzF1OWV1RE5CWGxlNjU0ZzdYOWpyQmd3cFV1cWd1YmJZY3N6d3NacUxTMHZTYlQ0RmVncTNMaFVucFB3eDhXYVJWbVlRb0Zrb1IyMFJSOWJCQT09Cg==",
+      "url": "https://myasn.app/update/ASN_0.3.28_amd64.AppImage"
     }
   }
 }

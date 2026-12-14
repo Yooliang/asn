@@ -1,7 +1,8 @@
 use super::*;
 use crate::auth::Protector;
+#[path = "pick_guard_tests.rs"]
+mod pick_guard;
 
-/// 假的保護層：看得出有沒有經過它
 struct Flip;
 impl Protector for Flip {
     fn protect(&self, p: &[u8]) -> Result<Vec<u8>, String> {
@@ -229,7 +230,16 @@ fn 守門_手機確認與忘記只有兩個命令能叫_橋_收發室不碰() {
     let code = &crate::settings::src_scan::prod_source(&rs);
     let owners = |pat: &str| -> Vec<String> { code.match_indices(pat).map(|(i, _)| owner_at(code, i)).collect() };
     let confirm = owners("live::confirm(");
-    assert!(!confirm.is_empty() && confirm.iter().all(|f| f == "android_known_confirm" || f == "android_known_scan_confirm"), "{confirm:?}");
+    assert!(!confirm.is_empty() && confirm.iter().all(|f| f == "android_known_scan_confirm"), "{confirm:?}");
+    let passed = owners("known_ask::confirm_passed(");
+    assert!(!passed.is_empty() && passed.iter().all(|f| f == "android_known_confirm"), "{passed:?}");
+    let desk = std::fs::read_to_string(root.join("lib/view_backend.rs")).unwrap().replace("\r\n", "\n");
+    let desk = &crate::settings::src_scan::prod_source(&desk);
+    assert!(!desk.contains("live::confirm(") && !desk.contains("known_pick::"), "電腦版只走共用的出題、回答、確認");
+    let desk_passed: Vec<String> = desk.match_indices("known_ask::confirm_passed(").map(|(i, _)| owner_at(desk, i)).collect();
+    assert!(!desk_passed.is_empty() && desk_passed.iter().all(|f| f == "device_known_answer"), "{desk_passed:?}");
+    let desk_answer = desk.split("fn device_known_answer(").nth(1).unwrap().split("\n}\n").next().unwrap();
+    assert!(desk_answer.find("if out != \"right\"").expect("答對才往下") < desk_answer.find("confirm_passed(").unwrap(), "沒答對不確認");
     let forget = owners("live::forget(");
     assert!(!forget.is_empty() && forget.iter().all(|f| f == "android_known_forget"), "{forget:?}");
     for f in ["bridge/mod.rs", "bridge/launcher.rs", "cli/mod.rs", "headless.rs", "view/view_d.rs", "view/view_remote.rs", "relay.rs"] {
@@ -490,7 +500,7 @@ fn 守門_答錯次數與鎖只有答題_確認_忘記三條路能寫_別的檔�
         let s = std::fs::read_to_string(&f).unwrap().replace("\r\n", "\n");
         let s = &crate::settings::src_scan::prod_source(&s);
         assert!(!s.contains(".pick_wrong") && !s.contains(".pick_lock") && !s.contains("pick_wrong:"), "{name} 不能碰答錯次數與鎖");
-        if name != "android.rs" {
+        if name != "android.rs" && name != "known_ask.rs" {
             assert!(!s.contains("pick_record_wrong(") && !s.contains("pick_block(") && !s.contains("pick_prepare("), "{name} 不能叫四選一的紀錄");
         }
     }
@@ -671,67 +681,10 @@ fn 守門_入口只有畫面的命令_橋_cli_手機都接不到() {
     let code = &crate::settings::src_scan::prod_source(&rs);
     for (i, _) in code.match_indices("device_id::") {
         let f = owner_at(code, i);
-        assert!(["android_known_list", "android_known_challenge", "android_known_answer", "android_known_token", "android_known_confirm", "android_known_forget", "android_known_rename", "android_known_scan_confirm"].contains(&f.as_str()), "不能從這裡碰設備金鑰：{f}");
+        assert!(["android_known_list", "android_known_challenge", "android_known_answer", "android_known_token", "android_known_confirm", "android_known_forget", "android_known_restore", "android_known_rename", "android_known_scan_confirm"].contains(&f.as_str()), "不能從這裡碰設備金鑰：{f}");
     }
     assert!(!code.contains("live::key"), "手機的命令不碰設備私鑰");
 }
-
-/// 函式本體（從 pub fn 名字到下一個空行加右大括號）
-fn body_of<'a>(code: &'a str, func: &str) -> &'a str {
-    let at = code.find(&format!("pub fn {func}(")).unwrap_or_else(|| panic!("找不到 {func}"));
-    code[at..].split("\n}\n").next().unwrap()
-}
-
-#[test]
-fn 守門_四選一_先取走過關的題目才確認_回答不記住_答案不進日誌與事件() {
-    let rs = include_str!("../../android/android.rs").replace("\r\n", "\n");
-    let code = &crate::settings::src_scan::prod_source(&rs);
-    let confirm = body_of(code, "android_known_confirm");
-    let (t, c) = (confirm.find("take_passed(").expect("要先取走過關的題目"), confirm.find("live::confirm(").expect("要確認"));
-    assert!(t < c, "take_passed 在 live::confirm 之前");
-    assert!(confirm.contains("fingerprint(&sign_pub)"), "指紋由記住的公鑰在 Rust 重算，不收畫面給的");
-    assert!(!confirm.contains("fp:"), "確認不收指紋參數");
-    let ans = body_of(code, "android_known_answer");
-    for bad in ["confirmed", "confirm(", "remember(", "live::confirm", "live::see", "live::known", "live::pick_prepare", "set_confirmed", "confirmed_at"] {
-        assert!(!ans.contains(bad), "回答不能記住任何東西：{bad}");
-    }
-    // 答錯、都不一樣的紀錄只有回答這條路寫；題目準備只有出題那條路叫
-    for (pat, only) in [("live::pick_record_wrong(", &["android_known_answer"][..]), ("live::pick_block(", &["android_known_answer", "android_known_scan_confirm"][..]), ("live::pick_prepare(", &["android_known_challenge"][..])] {
-        let o: Vec<String> = code.match_indices(pat).map(|(i, _)| owner_at(code, i)).collect();
-        assert!(!o.is_empty() && o.iter().all(|f| only.contains(&f.as_str())), "{pat} 只有 {only:?} 能叫：{o:?}");
-    }
-    assert!(ans.contains("pick_record_wrong(") && ans.contains("pick_block("), "回答要把答錯記到檔案");
-    assert!(ans.find("pick_gate(").unwrap() < ans.find("known_pick::answer(").unwrap(), "先看有沒有被鎖住、擋住，才判斷答案");
-    // 這四個命令：日誌只有「都不一樣」那一行；題目、選項、答案都不進任何日誌、事件、顯示
-    let chal = body_of(code, "android_known_challenge");
-    for (name, b) in [("challenge", chal), ("answer", ans), ("confirm", confirm)] {
-        for bad in ["emit", "ui_log", concat!("print", "ln!"), concat!("db", "g!"), "tracing::", "log::", "olog!", "format!"] {
-            assert!(!b.contains(bad), "android_known_{name} 不能有：{bad}");
-        }
-    }
-    assert_eq!(chal.matches("elog!").count() + confirm.matches("elog!").count(), 0);
-    assert_eq!(ans.matches("elog!").count(), 1);
-    let line = ans.split("elog!(").nth(1).unwrap().split(");").next().unwrap();
-    assert_eq!(line, "\"本人表示手機上的指紋選項都和電腦不一樣，沒有記住\"", "只有這一句，不帶任何變數");
-    assert!(chal.contains("prep.sign_pub") && !chal.contains("fingerprint"), "正確指紋由 known_pick 用記住的公鑰算");
-    // 出題的 JSON 只有狀態、編號、選項、分鐘；答案位置與紀錄上的次數、鎖都不出現
-    for bad in ["\"answer\"", "pick_wrong", "pick_lock", "\"pick\""] {
-        assert!(!chal.contains(bad), "android_known_challenge 的回傳不能有：{bad}");
-    }
-    assert!(chal.contains("\"options\": prep.options") && chal.contains("\"minutes\": minutes"));
-    // 四選一的模組：不寫日誌、不發事件，而且 known_pick 只被這幾個命令叫
-    let kp = include_str!("../known_pick.rs").replace("\r\n", "\n");
-    let kp = &crate::settings::src_scan::prod_source(&kp);
-    for bad in ["elog!", "olog!", concat!("print", "ln!"), concat!("db", "g!"), "log::", "tracing::", "emit", "ui_log"] {
-        assert!(!kp.contains(bad), "known_pick.rs 不能有：{bad}");
-    }
-    for (i, _) in code.match_indices("known_pick::") {
-        let f = owner_at(code, i);
-        assert!(["android_known_challenge", "android_known_answer", "android_known_confirm", "android_known_forget"].contains(&f.as_str()), "{f}");
-    }
-}
-
-// ---- 改名：本人取的名字、整理規則、不被後來連線蓋掉、只有兩個命令能叫 ----
 
 #[test]
 fn 整理名字_去控制字元與方向字元_去頭尾空白_最多三十二個字_空的可以() {

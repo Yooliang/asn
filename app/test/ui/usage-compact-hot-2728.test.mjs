@@ -111,5 +111,5 @@ test('電腦端送的鍵名與畫面讀的是同一個：usage_tick.rs 的 compa
   assert.match(prod, /\(!handoff_off\)\.then_some\(n\)/, '沒開自動交接要整個欄位不帶，不能改成帶 0')
   assert.match(prod, /crate::bridge::compact::clamp_n\(Some\(i64::from\(n\)\)\)/, '送出的次數要夾進設定頁的範圍（clamp_n）')
   assert.match(prod, /Some\(s\) => \(s\.compact_handoff_off, s\.compact_handoff_n\)/, '讀設定的方式與自動交接巡檢（compact_notice.rs）一致')
-  assert.match(read('src-tauri/src/bridge/core/compact_notice.rs'), /Some\(s\) => \(!s\.compact_handoff_off, s\.compact_handoff_n\)/, '自動交接巡檢讀設定的寫法變了：usage_tick.rs 的 compact_limit 要一起改')
+  assert.match(read('src-tauri/src/bridge/core/compact_notice.rs'), /Some\(s\) => \(!s\.compact_handoff_off, s\.compact_handoff_n, s\.compact_handoff_quota_pct\)/, '自動交接巡檢讀設定的寫法變了：usage_tick.rs 的 compact_limit 要一起改')
 })

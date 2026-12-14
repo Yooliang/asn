@@ -47,7 +47,7 @@ function phone({ V = Vue, tab = 'chats', page = null, friends = [], launch = asy
   const core = { rosterLoaded: true, snapshot: () => ({ friends: next, conn: 'on', unnumberedList: unnumberedList.value, nodeOrder: [], nodeNames: {} }) }
   const runSync = evaluate(
     /^ *const sync = \(\) => \{.*\}$/m.exec(source('pages/m/boot.mjs'))[0],
-    { core, friends: roster, conn: V.ref(), unnumberedList, localDismiss: boot.localDismiss, launchResultNotice: boot.launchResultNotice, nodeOrder: V.ref(), nodeNames, nodeFacts: V.ref(), nodeAsn: V.ref(), nodeCloudOnline: V.ref(), refreshLast() {} },
+    { core, friends: roster, conn: V.ref(), unnumberedList, localDismiss: boot.localDismiss, launchResultNotice: boot.launchResultNotice, nodeOrder: V.ref(), nodeNames, nodeFacts: V.ref(), nodeAsn: V.ref(), nodeAsnLast: V.ref(), nodeCloudOnline: V.ref(), refreshLast() {} },
     'sync')
   const sync = list => { next = list; runSync() }
 

@@ -1,6 +1,7 @@
 // use-chats：手機版主程式（ui/pages/m/m.js）setup() 本體的第 1 段（#2479 清債，只搬不改）。
 // 原本在 m.js 第 149～401 行；順序不變，前面段落宣告的名字由參數傳進來，後面段落用到的名字從回傳值拿。
 // 這段的函式執行時才會用到、但在後面段落才宣告的名字，原本同在一個 setup 裡；這裡先宣告成 let，主檔在那些名字宣告完之後呼叫 bindLate 補上。
+import { createInviteHold } from '../../lib/rooms/invite-hold.mjs'
 import { watchInvite } from '../../lib/notice/notice-events.mjs'
 import { tabIcon } from '../../lib/chat/line-icons.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
@@ -154,7 +155,12 @@ export function useChats() {
       }, 80)
     }
     // 邀請連結（Android App Links：https://myasn.app/i/<碼>（舊網域並存））：外殼收到後由 Rust 通知；啟動前就收到的用 invite_pending 補取
-    const onInviteCode = code => { if (typeof code === 'string' && code && screen.value === 'main') groupFlow.openJoin(code) }
+    const inviteHold = createInviteHold({
+      reactive, isMain: () => screen.value === 'main', open: code => groupFlow.openJoin(code),
+      takePending: () => mobileStateApi.invitePending(), log: m => console.info('[ASN]', m),
+    })
+    const onInviteCode = inviteHold.receive
+    watch(screen, () => inviteHold.settle())
     if (screen.value === 'main') {
       setInterval(() => { if (document.visibilityState === 'visible') void refreshRooms() }, ROOM_POLL_MS)
       watchInvite(core.hub, onInviteCode)   // #2038 PR-4：改走事件中心
@@ -348,6 +354,7 @@ export function useChats() {
       chatOffline, lineChat, offlineOpen, closeOffline, toggleOffline, onPhotoViewer, headTerm,
       toggleHeadTerm, chatLog, openMember, pickOffline, openRoom, openChat, openDeviceBuddy, chatBack, loadOlder, noticeChat, noticeLog,
       back, fourthPage, fourthTitle, tabIconOf, tabLabel, openBanner, bannerHandover, callApi,
-      dictApi, onCallState, sendTo, nudgeTo, addBarRecord, sendAttachTo, bindLate
+      dictApi, onCallState, sendTo, nudgeTo, addBarRecord, sendAttachTo, bindLate,
+      inviteHeld: computed(() => inviteHold.st.held)
     }
 }

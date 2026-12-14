@@ -576,7 +576,7 @@ fn _2470_重啟後快照帶這一次的接回結果() {
     use super::super::auto_resume::{Failed, Status};
     use super::super::mux_restart::{resume_id, run_steps, Stash};
     let before = resume_id().unwrap_or(0);
-    let stale = Status { state: "done", total: 1, resumed: vec!["舊".into()], failed: vec![], at: 1, cause: "重啟", native: vec![], skipped: vec![] };
+    let stale = Status { state: "done", total: 1, resumed: vec!["舊".into()], failed: vec![], at: 1, cause: "重啟", native: vec![], reset: vec![], skipped: vec![] };
     let status_of = std::cell::RefCell::new(serde_json::Value::Null);
     let r = run_steps(
         true,
@@ -588,7 +588,7 @@ fn _2470_重啟後快照帶這一次的接回結果() {
         |_names| {
             // 假的接回：照真的結果檔格式寫「接回 甲、乙；丙沒接回」，時間在識別之後
             let id = resume_id().expect("開始接回前要先蓋識別");
-            let st = Status { state: "done", total: 3, resumed: vec!["甲".into(), "乙".into()], failed: vec![Failed { name: "丙".into(), reason: "視窗名不能用，請手動喚醒".into() }], at: id + 5, cause: "重啟", native: vec![], skipped: vec![] };
+            let st = Status { state: "done", total: 3, resumed: vec!["甲".into(), "乙".into()], failed: vec![Failed { name: "丙".into(), reason: "視窗名不能用，請手動喚醒".into() }], at: id + 5, cause: "重啟", native: vec![], reset: vec![], skipped: vec![] };
             *status_of.borrow_mut() = serde_json::to_value(st).unwrap();
         },
         |_| {},
@@ -609,7 +609,7 @@ fn _2470_重啟後快照帶這一次的接回結果() {
     assert_eq!(out2["restart_result"]["state"], "running", "舊結果不算");
     assert_eq!(out2["restart_result"]["resumed"], serde_json::json!([]));
     // 別的原因寫的結果（終端服務中斷）也不算
-    let other = Status { state: "done", total: 1, resumed: vec!["丁".into()], failed: vec![], at: id + 9, cause: "共用的終端服務中斷了", native: vec![], skipped: vec![] };
+    let other = Status { state: "done", total: 1, resumed: vec!["丁".into()], failed: vec![], at: id + 9, cause: "共用的終端服務中斷了", native: vec![], reset: vec![], skipped: vec![] };
     let mut out3 = serde_json::json!({});
     add_restart_result(&mut out3, Some(id), &serde_json::to_value(other).unwrap());
     assert_eq!(out3["restart_result"]["resumed"], serde_json::json!([]));
@@ -640,7 +640,7 @@ fn _2470_collect_讀資料資料夾的接回結果檔() {
     use super::super::auto_resume::{write_status, Status};
     let (data, work) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let id = 1_000;
-    let st = Status { state: "done", total: 1, resumed: vec!["甲".into()], failed: vec![], at: id + 1, cause: "重啟", native: vec![], skipped: vec![] };
+    let st = Status { state: "done", total: 1, resumed: vec!["甲".into()], failed: vec![], at: id + 1, cause: "重啟", native: vec![], reset: vec![], skipped: vec![] };
     write_status(data.path(), &st);
     let mut ok = serde_json::json!({});
     add_restart_result_from_dir(&mut ok, Some(id), data.path());
@@ -666,14 +666,14 @@ fn _2470_collect_讀資料資料夾的接回結果檔() {
 fn _2470_這一次接回中_狀態是接回中() {
     use super::super::auto_resume::Status;
     let id = 5_000;
-    let st = Status { state: "running", total: 3, resumed: vec!["甲".into()], failed: vec![], at: id + 3, cause: "重啟", native: vec![], skipped: vec![] };
+    let st = Status { state: "running", total: 3, resumed: vec!["甲".into()], failed: vec![], at: id + 3, cause: "重啟", native: vec![], reset: vec![], skipped: vec![] };
     let mut out = serde_json::json!({});
     add_restart_result(&mut out, Some(id), &serde_json::to_value(st).unwrap());
     assert_eq!(out["restart_result"]["state"], "running");
     assert_eq!(out["restart_result"]["resumed"], serde_json::json!(["甲"]), "這一次的內容有帶出來，不是空的");
     // 等重新登入、等記憶體也都算還在接回
     for s in ["waiting_login", "paused_memory"] {
-        let st = Status { state: if s == "waiting_login" { "waiting_login" } else { "paused_memory" }, total: 1, resumed: vec![], failed: vec![], at: id, cause: "重啟", native: vec![], skipped: vec![] };
+        let st = Status { state: if s == "waiting_login" { "waiting_login" } else { "paused_memory" }, total: 1, resumed: vec![], failed: vec![], at: id, cause: "重啟", native: vec![], reset: vec![], skipped: vec![] };
         let mut o = serde_json::json!({});
         add_restart_result(&mut o, Some(id), &serde_json::to_value(st).unwrap());
         assert_eq!(o["restart_result"]["state"], "running", "{s}");
@@ -687,7 +687,7 @@ fn _2470_沒有重開的夥伴一起帶出() {
     use super::super::auto_resume::{Skipped, Status};
     let id = 7_000;
     let sk = |n: &str, r: &str| Skipped { name: n.into(), reason: r.into() };
-    let st = Status { state: "done", total: 1, resumed: vec![], failed: vec![], at: id + 1, cause: "重啟", native: vec![], skipped: vec![sk("小東", "已經開著"), sk("封存的", "本人封存")] };
+    let st = Status { state: "done", total: 1, resumed: vec![], failed: vec![], at: id + 1, cause: "重啟", native: vec![], reset: vec![], skipped: vec![sk("小東", "已經開著"), sk("封存的", "本人封存")] };
     let mut out = serde_json::json!({});
     add_restart_result(&mut out, Some(id), &serde_json::to_value(st).unwrap());
     assert_eq!(out["restart_result"]["skipped"], serde_json::json!([{ "name": "小東", "reason": "已經開著" }, { "name": "封存的", "reason": "本人封存" }]));

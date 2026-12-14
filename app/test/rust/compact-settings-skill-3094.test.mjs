@@ -21,9 +21,9 @@ test('#3094：壓縮窗的環境變數、下限、補寫值和 compact_window.rs
 test('#3094：自動交接的欄位、範圍、預設、檔案位置和程式一致', () => {
   const compact = src('bridge/compact.rs')
   const n = name => pick(compact, new RegExp(`const ${name}: u32 = (\\d+);`))
-  has(`${n('N_MIN')} 到 ${n('N_MAX')} 的整數`, `預設 ${n('N_DEFAULT')}`, `用量再到 ${pick(compact, /const CONTEXT_CALL_PCT: u8 = (\d+);/)}%`)
+  has(`${n('N_MIN')} 到 ${n('N_MAX')} 的整數`, `預設 ${n('N_DEFAULT')}`, `用量再到 ${pick(compact, /const CONTEXT_CALL_PCT: u8 = (\d+);/)}%`, `${n('QUOTA_USED_MIN')} 到 ${n('QUOTA_USED_MAX')} 的整數`, `預設 ${n('QUOTA_USED_DEFAULT')}`)
   const docs = src('settings/docs.rs')
-  for (const field of ['compact_handoff_n', 'compact_handoff_off']) {
+  for (const field of ['compact_handoff_n', 'compact_handoff_off', 'compact_handoff_quota_pct']) {
     assert.match(docs, new RegExp(`pub ${field}:`))
     has(`\`${field}\``)
   }
