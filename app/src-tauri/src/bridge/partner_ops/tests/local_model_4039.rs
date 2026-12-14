@@ -63,3 +63,22 @@ fn _4039_電腦版本機切換_等外掛最久一百秒_比遠端的十分鐘短
     let reopen_worst_ms = 4_000 + 6_000 + 45_000 + 15_000 + 30_000;
     assert!(super::mod_ops::local_wait_ms(u64::MAX) + reopen_worst_ms <= crate::launch::MODEL_SWITCH_OUTER_SECS * 1000, "外掛等滿之後再退回重開，總共不能超過桌面命令的外層逾時");
 }
+
+#[test]
+fn _4125_外掛切模型_整台預設模型不跟著改_其他設定保留() {
+    let r = rig(Opt::default());
+    let file = r.sessions.parent().unwrap().join("settings.json");
+    std::fs::write(&file, json!({ "model": "sonnet", "theme": "dark" }).to_string()).unwrap();
+    let kept = super::mod_ops::keep_default_model(&crate::claude_dirs::Dirs::from(vec![file.clone()]));
+    std::fs::write(&file, json!({ "model": "opus", "theme": "light" }).to_string()).unwrap();
+    kept.restore();
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(v["model"], "sonnet");
+    assert_eq!(v["theme"], "light");
+    std::fs::write(&file, json!({ "theme": "dark" }).to_string()).unwrap();
+    let kept = super::mod_ops::keep_default_model(&crate::claude_dirs::Dirs::from(vec![file.clone()]));
+    std::fs::write(&file, json!({ "model": "haiku", "theme": "dark" }).to_string()).unwrap();
+    kept.restore();
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert!(v.get("model").is_none(), "{v}");
+}

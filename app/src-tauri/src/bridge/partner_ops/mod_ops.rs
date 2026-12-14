@@ -7,6 +7,32 @@ pub(crate) fn local_wait_ms(env_wait_ms: u64) -> u64 {
 }
 pub(crate) const LOCAL_BUSY_MODEL: &str = "這位夥伴還有別的操作在做（遠端操作、斜線指令或喚醒），模型沒換；等它做完再切換";
 
+pub(super) struct KeptDefaultModel(Vec<(std::path::PathBuf, Option<Value>)>);
+
+pub(super) fn keep_default_model(files: &crate::claude_dirs::Dirs) -> KeptDefaultModel {
+    KeptDefaultModel(files.iter().filter_map(|f| {
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(f).ok()?).ok()?;
+        v.is_object().then(|| (f.clone(), v.get("model").cloned()))
+    }).collect())
+}
+
+impl KeptDefaultModel {
+    pub(super) fn restore(self) {
+        for (file, model) in self.0 {
+            let Ok(mut v) = serde_json::from_str::<Value>(&std::fs::read_to_string(&file).unwrap_or_default()) else { continue };
+            let Some(obj) = v.as_object_mut() else { continue };
+            if obj.get("model") == model.as_ref() {
+                continue;
+            }
+            match model {
+                Some(m) => { obj.insert("model".into(), m); }
+                None => { obj.remove("model"); }
+            }
+            let _ = crate::settings::atomic::write(&file, serde_json::to_string_pretty(&v).unwrap_or_default().as_bytes(), crate::settings::atomic::SETTINGS);
+        }
+    }
+}
+
 impl PartnerOps {
     pub(super) fn mod_status(&self, sid: &str) -> Option<Value> {
         if !roster::valid_sid(sid) {
@@ -140,10 +166,11 @@ impl PartnerOps {
             return ModRes::Fallback;
         };
         let body = json!({ "id": id, "op": action, "arg": arg, "at": self.env.now_ms() });
+        let kept = (action == "model").then(|| keep_default_model(&self.dirs.sessions.sibling("settings.json")));
         if !self.write_control(&t.session_id, &body) {
             return ModRes::Fallback;
         }
-        match self.await_control_within(wait_ms, false, &t.session_id, t.pid, id, live.probe_baseline(), on_slow) {
+        let done = match self.await_control_within(wait_ms, false, &t.session_id, t.pid, id, live.probe_baseline(), on_slow) {
             Awaited::Lost => ModRes::Fallback,
             Awaited::Timeout => ModRes::Done(failed(format!("等了 {} 視窗還在忙，沒有{}", wait_text(wait_ms), if action == "rename" { "改名" } else { "切換模型" }))),
             Awaited::Got(good, detail) => ModRes::Done(if good {
@@ -151,8 +178,13 @@ impl PartnerOps {
             } else {
                 failed(if detail.is_empty() { "視窗內的外掛回報失敗".to_string() } else { clean(&detail, 200) })
             }),
+        };
+        if let Some(kept) = kept {
+            kept.restore();
         }
+        done
     }
+
 
     pub(crate) fn local_model_guard(self: &Arc<Self>, partner: &PartnerId) -> Result<super::window_find::TurnGuard, Value> {
         self.turn_guard(partner.to_string()).ok_or_else(|| json!({ "ok": false, "stage": "check", "reason": LOCAL_BUSY_MODEL, "manual": "", "closed": false }))
