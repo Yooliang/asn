@@ -113,6 +113,8 @@ fn _4072_換金鑰那行記錄_只有節點和指紋前八碼() {
     let fp = fingerprint(NEW);
     assert!(line.contains("pc") && line.contains(&fp[..8]), "{line}");
     assert!(!line.contains(&fp) && !line.contains(NEW), "{line}");
+    let live = crate::settings::src_scan::prod_source(include_str!("../device_id.rs"));
+    assert!(live.contains("signed_peer::replaced_line(node, sign_pub)"), "換金鑰要寫進記錄");
 }
 
 #[test]
