@@ -1133,7 +1133,7 @@
     "app/test/tools/play-upload.test.mjs": 12,
     "app/test/tools/play-version.test.mjs": 1,
     "app/test/tools/recur-report.test.mjs": 13,
-    "app/test/tools/release-android-workflow-guard.test.mjs": 24,
+    "app/test/tools/release-android-workflow-guard.test.mjs": 23,
     "app/test/tools/release-checkout-guard.test.mjs": 3,
     "app/test/tools/release-linux-cli-2863.test.mjs": 3,
     "app/test/tools/release-linux-workflow-guard.test.mjs": 42,
