@@ -13,7 +13,7 @@ const specificity = sel => [
   (sel.replace(/[#.:][\w-]+(\([^)]*\))?|\[[^\]]+\]/g, ' ').match(/[a-zA-Z][\w-]*/g) ?? []).length,
 ]
 const cmpSpec = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]
-const flexRules = css => rules(css).filter(r => /flex-direction\s*:/.test(r.body) && r.sel.includes('.compose-main'))
+const flexRules = css => rules(css).filter(r => /flex-direction\s*:/.test(r.body) && r.sel.replace(/:where\((?:[^()]|\([^()]*\))*\)/g, '').split(/[>+~\s]+/).at(-1).includes('.compose-main'))
 const reverseRules = css => flexRules(css).filter(r => /flex-direction\s*:\s*column-reverse/.test(r.body))
 
 test('#1790 第 9 組：工具列位置看得到的外觀（Aero、LINE）都顯示，現代藏起來', () => {
