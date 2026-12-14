@@ -334,33 +334,32 @@ pub fn fp_grouped(sign_pub: &str) -> String {
     fp.chunks(4).map(|c| c.iter().collect::<String>()).collect::<Vec<_>>().join(" ")
 }
 
-/// 手機設定頁「認得的電腦」的列表：名字、節點、有沒有確認過；**只有確認過的才帶完整指紋 fp**（沒確認的電腦，畫面不能知道它的指紋，不然四選一就沒意義）。**不含公鑰**
 pub fn phone_known_view(k: &KnownPeers) -> serde_json::Value {
-    serde_json::json!({ "peers": k.peers.iter().map(|p| {
+    let mut view = serde_json::json!({ "peers": k.peers.iter().map(|p| {
         let mut v = serde_json::json!({ "node": p.node, "name": p.name, "confirmed": p.confirmed_at.is_some(), "first_seen_ms": p.first_seen_ms });
-        if p.confirmed_at.is_some() {
+        if p.signed {
+            v["signed"] = serde_json::json!(true);
+        } else if p.confirmed_at.is_some() {
             v["fp"] = serde_json::json!(fingerprint(&p.sign_pub));
         }
-        // 被擋下（金鑰換了被拒絕，或四選一／掃描對不上而擋住）才帶：畫面出「重新認這台」；正常的不帶這個鍵
         if p.blocked_fp.is_some() || p.pick_wrong >= PICK_WRONG_LIMIT {
             v["blocked"] = serde_json::json!(true);
         }
         v
-    }).collect::<Vec<_>>() })
+    }).collect::<Vec<_>>() });
+    if !k.no_auto.is_empty() {
+        view["forgotten"] = serde_json::json!(k.no_auto);
+    }
+    view
 }
 
-/// 收到對方公鑰時的比對結果
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tofu {
-    /// 第一次看到這台
     New,
-    /// 和記住的一樣
     Same,
-    /// 和記住的不一樣：拒絕
     Changed,
 }
 
-/// 本機記住的電腦（TOFU）。純資料，不碰網路
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KnownPeers {
     #[serde(default)]
@@ -607,6 +606,10 @@ pub mod live {
         with_known(dir, |k| (k.forget_by_owner(node), true))
     }
 
+    pub fn allow_again(dir: &Path, node: &str) -> Result<bool, String> {
+        with_known_if(dir, |k| k.allow_again(node))
+    }
+
     pub fn trust_signed(dir: &Path, node: &str, label: &str, sign_pub: &str, now_ms: u64) -> Result<Accept, String> {
         let out = with_known(dir, |k| {
             let out = k.accept_signed(node, &clean_owner_name(label), sign_pub, now_ms);
@@ -683,19 +686,26 @@ pub mod live {
         with_known_if(dir, |k| k.set_login_ok(node, on, shown_pub))
     }
 
-    /// 設定頁要的列表：名字、指紋、第一次記住的時間、允不允許替這台登入
     pub fn view(dir: &Path) -> Result<Value, String> {
         let k = known(dir)?;
-        Ok(json!({ "peers": k.peers.iter().map(|p| {
-            let mut v = json!({ "node": p.node, "name": p.name, "fingerprint": fingerprint(&p.sign_pub), "first_seen_ms": p.first_seen_ms, "login_ok": p.login_ok });
+        let mut view = json!({ "peers": k.peers.iter().map(|p| {
+            let mut v = json!({ "node": p.node, "name": p.name, "first_seen_ms": p.first_seen_ms, "login_ok": p.login_ok });
+            if p.signed {
+                v["signed"] = json!(true);
+            } else {
+                v["fingerprint"] = json!(fingerprint(&p.sign_pub));
+            }
             if p.blocked_fp.is_some() {
-                v["blocked"] = json!(true);   // 金鑰換了被拒絕：畫面標「已擋下」、出「重新認這台」；沒被擋的不帶這個鍵
+                v["blocked"] = json!(true);
             }
             v
-        }).collect::<Vec<_>>() }))
+        }).collect::<Vec<_>>() });
+        if !k.no_auto.is_empty() {
+            view["forgotten"] = json!(k.no_auto);
+        }
+        Ok(view)
     }
 
-    /// 這台用另一把公鑰來連、已被拒絕：記一筆讓畫面標「已擋下」（不放行、不改記住的公鑰）。**只有已經拒絕連線的三處能叫**（守門測試）。回有沒有改到
     pub fn mark_blocked(dir: &Path, node: &str, new_pub: &str) -> Result<bool, String> {
         if !valid_sign_pub(new_pub) {
             elog!("[ASN] 公鑰格式不對，沒有記下已擋下的標記");
