@@ -14,7 +14,8 @@ export const VOICE_PANEL_TEXT = Object.freeze({
   desktopNote: '念出訊息時，那則訊息的文字會經 ASN 送到語音代理合成（微軟 Edge 的非公開介面，僅個人用）。語音輸入則完全在這台電腦上辨識。',
   phoneStt: '語音輸入用這支手機系統的中文（台灣）辨識，沒有語言與模型可以選。用手機內建的語音辨識，可能會經過手機廠商的服務。',
   loadingVoices: '正在讀這支手機的聲音清單…',
-  noVoices: '這支手機沒有中文聲音可以選，聲音與自動念先不能改；念出訊息時用系統預設的聲音。',
+  noVoices: '這支手機沒有中文聲音可以選；自動念仍可改，念出訊息時用系統預設的聲音。',
+  voicesFailed: '聲音清單讀不到，暫時不能選聲音；自動念仍可改，念出訊息時用系統預設的聲音。',
 })
 
 export function voiceItems(caps) {
@@ -56,6 +57,7 @@ export const AsnVoicePanel = {
     items: { type: Array, default: () => [] },
     cfg: { type: Object, default: () => ({}) },
     voices: { type: Array, default: null },
+    voicesFailed: { type: Boolean, default: false },
     enabled: { type: Boolean, default: true },
     note: { type: String, default: '' },
     installBusy: { type: Boolean, default: false },
@@ -70,21 +72,22 @@ export const AsnVoicePanel = {
     const local = computed(() => has('install'))
     const voicesLoaded = computed(() => Array.isArray(props.voices))
     const voiceList = computed(() => (Array.isArray(props.voices) ? props.voices : []))
-    const phoneNoVoices = computed(() => !local.value && voicesLoaded.value && !voiceList.value.length)
+    const phoneNoVoices = computed(() => !local.value && !props.voicesFailed && voicesLoaded.value && !voiceList.value.length)
     return { stack, lay, has, local, voicesLoaded, voiceList, phoneNoVoices, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL, VOICE_PANEL_TEXT }
   },
-  template: `<div class="voice-set asn-voice" :class="lay">
-    <b>{{ VOICE_PANEL_TEXT.title }}</b>
+  template: `<div class="voice-set asn-voice" :class="[lay, stack ? 'm-card m-form' : '']">
+    <b v-if="!stack">{{ VOICE_PANEL_TEXT.title }}</b>
     <label v-if="has('voice')">{{ VOICE_PANEL_TEXT.voice }}
       <select class="set-sel" :value="cfg.tts_voice || ''" @change="$emit('save', { tts_voice: $event.target.value })" :aria-label="VOICE_PANEL_TEXT.voice" :disabled="!enabled || (!local && !voiceList.length)">
         <option value="">{{ VOICE_PANEL_TEXT.def }}</option>
         <option v-for="v in voiceList" :key="v.id" :value="v.id">{{ v.label || v.name || v.id }}</option>
       </select>
     </label>
-    <small v-if="!local && !voicesLoaded" role="status">{{ VOICE_PANEL_TEXT.loadingVoices }}</small>
+    <small v-if="!local && voicesFailed" role="status">{{ VOICE_PANEL_TEXT.voicesFailed }}</small>
+    <small v-else-if="!local && !voicesLoaded" role="status">{{ VOICE_PANEL_TEXT.loadingVoices }}</small>
     <small v-else-if="phoneNoVoices" role="status">{{ VOICE_PANEL_TEXT.noVoices }}</small>
     <label v-if="has('auto')">{{ VOICE_PANEL_TEXT.auto }}
-      <select class="set-sel" :value="cfg.tts_auto ? 'on' : 'off'" @change="$emit('save', { tts_auto: $event.target.value === 'on' })" :aria-label="VOICE_PANEL_TEXT.auto" :disabled="!enabled || phoneNoVoices"><option v-for="c in AUTO_CHOICES" :key="c" :value="c">{{ AUTO_LABEL[c] }}</option></select>
+      <select class="set-sel" :value="cfg.tts_auto ? 'on' : 'off'" @change="$emit('save', { tts_auto: $event.target.value === 'on' })" :aria-label="VOICE_PANEL_TEXT.auto" :disabled="!enabled"><option v-for="c in AUTO_CHOICES" :key="c" :value="c">{{ AUTO_LABEL[c] }}</option></select>
     </label>
     <small v-if="!enabled">{{ VOICE_PANEL_TEXT.disabled }}</small>
     <small v-else-if="local">{{ VOICE_PANEL_TEXT.desktopNote }}</small>

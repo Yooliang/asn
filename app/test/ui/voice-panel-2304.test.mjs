@@ -54,13 +54,25 @@ test('#2304 手機聲音只留中文、台灣優先、名稱給人看得懂', ()
   assert.deepEqual(phoneVoices([{ id: 'en', lang: 'en-US' }]), [])
 })
 
-test('#2304 手機語音頁四個值有接進 m.js，讀取中與沒有中文聲音分開寫', () => {
+test('#2304 手機語音頁五個值有接進 m.js，讀取中、讀取失敗與沒有中文聲音分開寫', () => {
   const m = src('pages/m/m.js')
-  for (const name of ['voiceList', 'voiceLayout', 'voiceVoices', 'setVoicePref']) {
+  for (const name of ['voiceList', 'voiceLayout', 'voiceVoices', 'voiceVoicesFailed', 'setVoicePref']) {
     assert.ok(m.split(name).length >= 3, `${name} 要出現在取值與交給樣板兩份清單`)
   }
   assert.match(VOICE_PANEL_TEXT.loadingVoices, /正在讀/)
   assert.match(VOICE_PANEL_TEXT.noVoices, /沒有中文聲音/)
+  assert.match(VOICE_PANEL_TEXT.voicesFailed, /讀不到/)
+  assert.doesNotMatch(VOICE_PANEL_TEXT.voicesFailed, /沒有中文聲音/)
+  assert.doesNotMatch(VOICE_PANEL_TEXT.noVoices, /自動念先不能改/)
   assert.match(src('pages/m/use-peers-settings.mjs'), /phoneVoices\(r\?\.voices\)/)
   assert.match(src('pages/m/use-peers-settings.mjs'), /console\.info\('\[ASN\] 讀聲音清單沒成功'/)
+})
+
+test('#2304 沒有聲音清單時自動念仍可改（開著的人關得掉），手機版面是卡片且不重複標題', () => {
+  const panel = src('parts/voice-panel.mjs')
+  assert.doesNotMatch(panel, /:disabled="!enabled \|\| phoneNoVoices"/, '自動念不隨聲音清單灰掉')
+  assert.match(panel, /stack \? 'm-card m-form'/, '手機（stack）要用卡片與留白，跟提醒頁同一套')
+  assert.match(panel, /<b v-if="!stack">/, '手機頁首已有「語音」標題，面板不再重複')
+  assert.match(src('pages/m/m.html'), /:voices-failed="voiceVoicesFailed"/)
+  assert.match(src('pages/m/use-peers-settings.mjs'), /voiceVoicesFailed\.value = !!r\?\.error/)
 })

@@ -22,6 +22,7 @@
   "m-set-cloud-aero",
   "m-set-look-aero",
   "m-set-notify-aero",
+  "m-set-voice-aero",
   "m-set-update-aero",
   "m-set-about-aero"
  ],
@@ -4907,6 +4908,38 @@
    "storage": [],
    "dialog": null,
    "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "voice",
+   "kind": "button",
+   "label": "返回",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "voice",
+   "kind": "select",
+   "label": "收到新訊息自動念",
+   "nth": 1,
+   "input": "選「開」",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "mobilePrefs.voice.tts_auto",
+     "to": true
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": "phone"
   }
  ]
 }

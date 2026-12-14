@@ -313,7 +313,7 @@
                       <asn-look-panel :items="lookList" :skin="prefs.skin" :values="prefs" :layout="lookLayout" :usage-bar="usageBar" @skin="setSkin" @usage-bar="setUsageBar"></asn-look-panel>
                 </template>
                 <template v-else-if="settingCat === 'voice'">
-                      <asn-voice-panel :items="voiceList" :cfg="prefs.voice" :voices="voiceVoices" :layout="voiceLayout" @save="setVoicePref"></asn-voice-panel>
+                      <asn-voice-panel :items="voiceList" :cfg="prefs.voice" :voices="voiceVoices" :voices-failed="voiceVoicesFailed" :layout="voiceLayout" @save="setVoicePref"></asn-voice-panel>
                 </template>
                 <template v-else-if="settingCat === 'notify'">
                       <asn-notify-panel :items="notifyList" :values="prefs" :push="pushView" :layout="notifyLayout" @toggle="setNotifyPref" @push="setPush"></asn-notify-panel>

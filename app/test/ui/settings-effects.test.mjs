@@ -78,7 +78,7 @@ test('每個設定分類都有紀錄：電腦 SETTING_CATS、手機 MOBILE_SETTI
 
 test('平台專屬標記：只有電腦有的分類全標電腦專屬；手機的項目不會被標成電腦專屬', () => {
   const deskOnlyCats = deskCats.filter(k => !MOBILE_SETTING_KEYS.includes(k))
-  assert.ok(deskOnlyCats.length >= 4, `電腦專屬的分類：${deskOnlyCats}`)
+  assert.deepEqual(deskOnlyCats, ['window', 'launch', 'usage'], `電腦專屬的分類（#2304 起語音手機也有）：${deskOnlyCats}`)
   for (const e of golden.entries) {
     if (e.platform === 'desk' && deskOnlyCats.includes(e.cat)) assert.equal(e.platformOnly, 'desk', entryId(e))
     if (e.platform === 'phone') assert.ok(e.platformOnly === null || e.platformOnly === 'phone', entryId(e))

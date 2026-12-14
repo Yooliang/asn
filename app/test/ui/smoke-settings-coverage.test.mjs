@@ -23,9 +23,9 @@ const stateNames = STATE_CATS.flatMap(c => STATES.filter(st => !(`${c}:${st}` in
 const NARROW_W = 360
 const narrowNames = SETTING_CATS.flatMap(c => SKINS.map(k => `list-set-narrow-${c.key}-${k}`))
 
-test('分類來源：電腦 13 類、手機 9 類、手機的類都在電腦那份裡（來源改了這支要跟著看）', () => {
+test('分類來源：電腦 13 類、手機 10 類、手機的類都在電腦那份裡（來源改了這支要跟著看）', () => {
   assert.equal(SETTING_CATS.length, 13)
-  assert.equal(MOBILE_SETTING_KEYS.length, 9)
+  assert.equal(MOBILE_SETTING_KEYS.length, 10)
   for (const k of MOBILE_SETTING_KEYS) assert.ok(SETTING_CATS.some(c => c.key === k), `手機的 ${k} 電腦那份沒有`)
   for (const k of PHONE_360) assert.ok(MOBILE_SETTING_KEYS.includes(k), `${k} 不是手機的設定類`)
   for (const k of STATE_CATS) assert.ok(SETTING_CATS.some(c => c.key === k) && MOBILE_SETTING_KEYS.includes(k), `${k} 電腦與手機都要有`)
@@ -33,7 +33,7 @@ test('分類來源：電腦 13 類、手機 9 類、手機的類都在電腦那�
 
 test('覆蓋清單：每一類 × 三套外觀（電腦 900、手機 412）、手機四類再加 360，都在 SCENARIOS 裡', () => {
   assert.equal(deskNames.length, 39)
-  assert.equal(phoneNames.length, 27)
+  assert.equal(phoneNames.length, 30)
   assert.equal(phone360.length, 4)
   const missing = [...deskNames, ...phoneNames, ...phone360].filter(n => !byName.has(n))
   assert.deepEqual(missing, [], `少了這些設定頁情境：${missing.join('、')}`)

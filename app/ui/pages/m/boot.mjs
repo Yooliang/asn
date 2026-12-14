@@ -162,7 +162,7 @@ export const setUsageBar = on => { usageBar.value = on !== false; writeUsageBar(
 export const speaker = bridge?.read ? createMobileSpeaker({ native: bridge.read, voice: () => prefs.voice?.tts_voice ?? '', reactive, log: m => console.info('[ASN]', m) }) : null
 export const speakApi = speaker
 // 手機的聲音清單與語言（第 2 張的設定頁用）：取不到回空清單並已寫 log
-export const readVoices = () => (bridge?.read ? bridge.read.voices() : Promise.resolve({ voices: [], langs: [] }))
+export const readVoices = () => (bridge?.read ? bridge.read.voices() : Promise.resolve({ voices: [], langs: [], error: '這支手機的外殼不支援讀聲音清單' }))
 export const unnumberedList = ref(null)   // 名單上在線、卻沒有夥伴代號的條目 [{ node, name }]（名單還沒載入前是 null）：沒辦法對話，通知分頁列出是哪幾位、在哪台電腦
 export const friends = ref([]), conn = ref('connecting'), nodeOrder = ref([]), nodeFacts = ref({}), nodeNames = ref({})   // nodeNames＝節點 → 後台記的設備名（手機自己沒有夥伴列，名字只在這裡）
 export const nodeAsn = ref({})   // 節點 → 正在跑的 ASN（版本、狀態）；設備詳情的版本與在線判斷用（#2983）

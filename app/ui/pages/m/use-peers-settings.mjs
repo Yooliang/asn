@@ -277,10 +277,10 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     const notifyList = notifyItems(capsAndroid), notifyLayout = ATTRS_ANDROID.layout
     const setNotifyPref = ({ key, on }) => { prefs[key] = on === true }
     const voiceList = voiceItems(capsAndroid), voiceLayout = ATTRS_ANDROID.layout
-    const voiceVoices = ref(null)
+    const voiceVoices = ref(null), voiceVoicesFailed = ref(false)
     const loadVoiceVoices = async () => {
-      voiceVoices.value = null
-      try { const r = await readVoices(); voiceVoices.value = phoneVoices(r?.voices) } catch (e) { console.info('[ASN] 讀聲音清單沒成功', String(e?.message ?? e)); voiceVoices.value = [] }
+      voiceVoices.value = null; voiceVoicesFailed.value = false
+      try { const r = await readVoices(); voiceVoicesFailed.value = !!r?.error; voiceVoices.value = phoneVoices(r?.voices) } catch (e) { console.info('[ASN] 讀聲音清單沒成功', String(e?.message ?? e)); voiceVoicesFailed.value = true; voiceVoices.value = [] }
     }
     watch(settingCat, c => { if (c === 'voice') void loadVoiceVoices() })
     const setVoicePref = patch => { prefs.voice = normalizeVoicePrefs({ ...prefs.voice, ...patch }) }
@@ -408,7 +408,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
       peerSheetBody, replaceSt, replaceFlow, replaceCards, replacePick, replaceDo, replaceKeep, noticeGos,
       goNotice, settingRows, settingCat, settingTitle, rel, loadRel, relLog, relNote, playView, rowHasDot,
       openPlay, cloud, cloudSt, cloudLayout, openSetting, about, openLoginPage, openAboutLink, notifyList,
-      notifyLayout, setNotifyPref, voiceList, voiceLayout, voiceVoices, setVoicePref, lookList, lookLayout, setSkin, fixedLook, updateList, updateLayout,
+      notifyLayout, setNotifyPref, voiceList, voiceLayout, voiceVoices, voiceVoicesFailed, setVoicePref, lookList, lookLayout, setSkin, fixedLook, updateList, updateLayout,
       profileLayout, aboutLayout, aboutLogViewer, openGuides, askBeforeLeave, answerLeave,
       leaveAsk, leaveText, openGuide, lch, lchData, acctSigned, lchCtx, lchDevices, lchElig, lchChoices,
       lchVendors, lchRow, lchPi, lchAuto, lchModelLoader, lchModelChoice, lchModel, reloadLchModels, lchReq,
