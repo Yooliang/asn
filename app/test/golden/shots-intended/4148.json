@@ -1,0 +1,14 @@
+{
+  "reason": "#2105 通知頁待處理列去處鈕由舊 m-btn（44px）換成共用 AsnButton（kit 40px），按鈕高度與列內排版是預期遷移差異；差異集中在通知情境（m-notice-tab/dot 與 m-390-notice 三外觀）。",
+  "scenarios": [
+    "m-notice-tab",
+    "m-notice-tab-360",
+    "m-notice-tab-big",
+    "m-notice-dot",
+    "m-notice-dot-360",
+    "m-notice-dot-big",
+    "m-390-notice-aero",
+    "m-390-notice-modern",
+    "m-390-notice-line"
+  ]
+}
