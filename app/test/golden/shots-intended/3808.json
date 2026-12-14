@@ -1,0 +1,32 @@
+{
+  "reason": "#3808：同一個人 10 分鐘內連發的訊息接成一串。Aero 與現代外觀的接續訊息不再顯示名字與時間那一行（點一下才出現）、頭像留位不畫、泡泡上緣靠近前一則；LINE 外觀只有接續間隔從 3 分鐘改成 10 分鐘，所以原本隔 3 到 10 分鐘的訊息也會接成一串。訊息列變矮，同一畫面能看到的訊息變多，跟著最新訊息與提醒列表的畫面因此整體上移；內容、按鈕與捲動到底的行為不變。",
+  "scenarios": [
+    "m-390-notice-aero",
+    "m-390-notice-line",
+    "m-390-notice-modern",
+    "m-ask-follow",
+    "m-follow-latest-aero",
+    "m-follow-latest-modern",
+    "m-inline-pics-conv-modern",
+    "m-inline-pics-states-modern",
+    "m-long-word-360",
+    "m-long-word-360-modern",
+    "m-msg-copy",
+    "m-msg-ref",
+    "m-msg-ref-modern",
+    "m-multi-photo",
+    "m-notice-dot",
+    "m-notice-dot-360",
+    "m-notice-dot-big",
+    "m-notice-legacy",
+    "m-notice-legacy-360",
+    "m-notice-legacy-lastchat",
+    "m-notice-tab",
+    "m-notice-tab-360",
+    "m-notice-tab-big",
+    "m-speak-aero",
+    "m-speak-modern",
+    "m-voice-aero",
+    "m-voice-modern"
+  ]
+}

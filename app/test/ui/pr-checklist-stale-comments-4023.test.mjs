@@ -311,3 +311,33 @@ test('#4023 改前與改後行號不同：舊註釋只在改前的範圍裡，�
     assert.equal(r.evalWith(withSixth('核查了 ci/css-orphans.mjs 第 227 行，刪了 1 行，沒有要搬走的資訊')).res.pass, true)
   } finally { r.done() }
 })
+
+test('#4023 改名又改到舊註釋附近：照改名前的檔核查，基準數字原樣搬過去不算增加', () => {
+  const RENAMED = 'ci/css-orphans-moved.mjs'
+  const moveBaseline = (r, count) => {
+    const files = { ...JSON.parse(fs.readFileSync(path.join(r.dir, COMMENT_BASELINE_GIT), 'utf8')).files }
+    delete files[OTHER]
+    files[RENAMED] = count
+    r.put(COMMENT_BASELINE_GIT, commentBaselineText(files))
+  }
+  const r = makeRepo()
+  try {
+    r.g('mv', OTHER, RENAMED)
+    r.put(RENAMED, nearOnly())
+    moveBaseline(r, realBaseline[OTHER])
+    r.commit()
+    const res = r.evalWith(bodyFive).res
+    assert.equal(res.pass, false)
+    assert.ok(res.errors.some(e => e.includes('還有註釋沒清掉') && e.includes(RENAMED)), res.errors.join('\n'))
+    assert.ok(!res.errors.some(e => e.includes('基準檔的數字只准減少')), res.errors.join('\n'))
+  } finally { r.done() }
+  const r2 = makeRepo()
+  try {
+    r2.g('mv', OTHER, RENAMED)
+    r2.put(RENAMED, nearCleaned())
+    moveBaseline(r2, realBaseline[OTHER] - NEAR.length)
+    r2.commit()
+    const res = r2.evalWith(withSixth('核查了改名後 ci/css-orphans-moved.mjs 改到的行附近，刪了 4 行，沒有要搬走的資訊')).res
+    assert.equal(res.pass, true, res.errors.join('\n'))
+  } finally { r2.done() }
+})
