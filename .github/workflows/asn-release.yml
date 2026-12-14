@@ -1,16 +1,5 @@
 name: ASN 發版（標籤觸發）
 
-# 這一版只接電腦版與官網；Play 拆到後續的單，不在這份 workflow 裡。
-# #1892 規格 2.1。只吃 v<主>.<次>.<修訂> 標籤；不加 workflow_dispatch（重跑用 Re-run failed jobs）。
-# 「只建一次」（11-20 決定）：這一輪 CI 就是正式建置，含冒煙與 npm test 都在這一份產物上做；
-# 全過之前不推 main、不發 Release、不部署（那些都在本機腳本，CI 沒有）。改 workflow 本身要驗證時用演練 workflow。
-# 簽章（#2022）：只有 desktop-sign 這一個 job 掛 environment: release，更新簽章的私鑰與密碼（TAURI_SIGNING_*）只從它簽章那一步的 env: 進來；
-# 其餘 job 沒有 secrets、沒有 environment（只用 github.token）。desktop-sign 只產 artifact，不建 Release、不動官網。
-# 發佈（#2022 ②-2）：desktop-publish 用 CI 建 GitHub Release、產 latest.json／index.html（artifact asn-site-files）；權限只有 contents: write，仍沒有 secrets、沒有 environment。
-# 官網檔回 main（#2022 ②-3）：site-publish（同一個休眠開關，needs desktop-publish）把 asn-site-files 推回 main 再觸發 site-deploy.yml；全檔只有它有 actions: write，contents: write 只有它與 desktop-publish。
-#   desktop-publish 本身仍不推 main、不部署。
-#   它是休眠的：只有 repo variable ASN_CI_PUBLISH 恰為 true 才跑（現在沒有這個變數＝略過，現行發版流程不變）；④ 退役本機常駐程式時才設。不推 main、不部署官網。
-# 開關：repo variable ASN_RELEASE_AUTO，只有值恰為 true 才開；未設定一律視為 false，下游全略過。
 on:
   push:
     tags:
@@ -272,9 +261,6 @@ jobs:
         with:
           subject-path: installer-in/ASN_*_x64-setup.exe
 
-  # ---- 2b. 電腦版簽章（#2022 ②-1）：整份 workflow 唯一有 environment 與 secrets 的 job；只簽、驗、上傳 artifact，不建 Release、不動官網 ----
-  # 私鑰與密碼只從「簽章」那一步的 env: 進來（tauri 直接讀 TAURI_SIGNING_PRIVATE_KEY／TAURI_SIGNING_PRIVATE_KEY_PASSWORD 環境變數，不寫成檔案、不放參數）。
-  # tauri cli 用 app 的 package-lock 鎖定的版本（npm ci --ignore-scripts），不用 npx 臨時抓最新版。
   desktop-sign:
     needs:
       - desktop
@@ -563,3 +549,38 @@ jobs:
           if ! gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/notify.md"; then
             echo "留言到發版紀錄 issue 失敗：通知只剩這份 step summary。" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  site-record:
+    needs:
+      - desktop-publish
+      - site-draft
+    if: vars.ASN_CI_PUBLISH == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: site-record
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: asn-site-draft
+          path: draft-in
+
+      - name: 寫官網版本紀錄（金鑰只在這一步的 env）
+        env:
+          ASN_SITE_RECORD_KEY: ${{ secrets.ASN_SITE_RECORD_KEY }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          node release/ci_site_record.mjs --version "${TAG#v}" --draft draft-in/site-record-draft.json
