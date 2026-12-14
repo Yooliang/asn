@@ -13,23 +13,20 @@ export const FP_MARK_TEXT = {
   phoneOff: '尚未確認指紋',
   deskOn: fp8 => (fp8 ? `已記住指紋 ${fp8}` : '已記住指紋'),
   deskOff: '還沒記住指紋',
+  signed: '同一個帳號，自動認得',
 }
 export const FP_KINDS = ['confirmed', 'unconfirmed', 'remembered', 'unknown']
-// 右下角的小記號：勾＝確認過；「!」＝還沒確認／還沒記住
 const BADGE = {
   confirmed: [['path', { d: 'M3.2 6.2l1.9 1.9 3.7-4' }]],
   unconfirmed: [['path', { d: 'M6 2.8v3.6' }], ['path', { d: 'M6 8.9v.1' }]],
   unknown: [['path', { d: 'M6 2.8v3.6' }], ['path', { d: 'M6 8.9v.1' }]],
 }
-const LONG_MS = 450   // 長按多久出現說明
-const SHOW_MS = 2500  // 說明出現多久
+const LONG_MS = 450
+const SHOW_MS = 2500
 
-/** 手機的設備列：known＝這台在「認得的電腦」裡的紀錄（沒有回 null，不畫） */
-export const phoneFpMark = known => (known ? (known.confirmed === true ? { kind: 'confirmed', label: FP_MARK_TEXT.phoneOn } : { kind: 'unconfirmed', label: FP_MARK_TEXT.phoneOff }) : null)
-/** 電腦的設備列（只有手機有指紋）：known＝記住的那支手機（沒有＝還沒記住）；fp8＝前 8 碼 */
-export const deskFpMark = (known, fp8) => (known ? { kind: 'remembered', label: FP_MARK_TEXT.deskOn(fp8) } : { kind: 'unknown', label: FP_MARK_TEXT.deskOff })
+export const phoneFpMark = known => (known ? (known.signed === true ? { kind: 'confirmed', label: FP_MARK_TEXT.signed } : known.confirmed === true ? { kind: 'confirmed', label: FP_MARK_TEXT.phoneOn } : { kind: 'unconfirmed', label: FP_MARK_TEXT.phoneOff }) : null)
+export const deskFpMark = (known, fp8) => (known ? { kind: 'remembered', label: known.signed === true ? FP_MARK_TEXT.signed : FP_MARK_TEXT.deskOn(fp8) } : { kind: 'unknown', label: FP_MARK_TEXT.deskOff })
 
-/** <fp-mark kind="confirmed" label="已確認指紋"> */
 export const FpMark = {
   name: 'FpMark',
   props: { kind: { type: String, required: true }, label: { type: String, required: true }, size: { type: [Number, String], default: 18 } },
