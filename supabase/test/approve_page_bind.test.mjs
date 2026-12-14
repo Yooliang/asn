@@ -7,6 +7,8 @@ const C = await import('../../site/public/link/config.mjs')
 const BIND_PEEK = { kind: 'bind', name: '書房小主機', age_s: 190, replaces_key: false }
 const BIND_PEEK_REPLACE = { ...BIND_PEEK, replaces_key: true }
 const HOST_PEEK = { kind: 'host', name: null, age_s: 5 }
+const UNREVIEWED = /還沒看過這組設備碼的說明，已經幫你查好了，請看清楚說明後再按一次/
+const RECHECKED = /這組設備碼剛剛重新確認過，請看清楚說明後再按一次/
 const RETURN = '?code=AUTHCODE1&state=STATE_OK_1234567890ab'
 const NOW = new Date(2026, 11, 16, 10, 30).getTime()
 
@@ -181,7 +183,7 @@ test('手打時預覽還沒回來就按確認：先顯示說明，不直接核�
   m.els.code.handlers.change()
   await m.els.form.handlers.submit({ preventDefault() {} })
   assert.equal(m.calls.filter(c => c.url?.includes('device_code_approve')).length, 0)
-  assert.match(m.els.msg.textContent, /已經重新確認，請看清楚說明後再按一次/)
+  assert.match(m.els.msg.textContent, /請先看清楚上面的說明/)
   assert.match(m.els.request.textContent, /書房小主機/)
   m.restore()
 })
@@ -338,7 +340,7 @@ test('按下核准後、預覽還沒回來前改了碼：不用新碼送出，�
   g.open()
   await pending
   assert.equal(approvals(m).length, 0)
-  assert.match(m.els.msg.textContent, /剛剛改過，已經重新確認/)
+  assert.match(m.els.msg.textContent, UNREVIEWED)
   assert.equal(m.els.approve.disabled, false)
   await submit(m)
   assert.deepEqual(approvals(m).map(c => c.body.user_code), ['WXYZ-6789'])
@@ -827,7 +829,7 @@ test('補連字號的寫法後直接點核准：重查遇暫時性錯誤也不�
 const fireDoc = (m, type, ev) => m.doc[type]?.(ev)
 const OUTSIDE = { target: {} }
 const press = m => fire(m, 'pointerdown', { buttons: 1, target: m.els.approve })
-const keydown = m => m.els.form.handlers.keydown({ key: 'Enter' })
+const keydown = (m, key = 'Enter') => m.els.form.handlers.keydown({ key })
 const HINT = /剛剛改過，已經重新確認/
 
 test('看過 A 的說明、改成 B 離開欄位、B 還在查、改回 A：A 一查回來也不直接送出，不論按鍵盤或點按鈕', async () => {
@@ -844,7 +846,7 @@ test('看過 A 的說明、改成 B 離開欄位、B 還在查、改回 A：A �
     ga.open()
     await pending
     assert.equal(approvals(m).length, 0, `${pointer ? '點按鈕' : '鍵盤'}：不送出`)
-    assert.match(m.els.msg.textContent, HINT)
+    assert.match(m.els.msg.textContent, RECHECKED)
     gb.open()
     await settle()
     await submit(m)
@@ -853,7 +855,7 @@ test('看過 A 的說明、改成 B 離開欄位、B 還在查、改回 A：A �
   }
 })
 
-test('按下後拖開沒放在鈕上、改碼、再打回原碼，原碼還在查就按 Enter：鍵盤送出會清掉按下記的碼，不直接送出', async () => {
+for (const key of ['Enter', ' ']) test(`按下後拖開沒放在鈕上、改碼、再打回原碼，原碼還在查就按${key === ' ' ? '空白鍵' : ' Enter'}：鍵盤送出會清掉按下記的碼，不直接送出`, async () => {
   const g = gate()
   const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, HOST_PEEK, HOST_PEEK], gates: [undefined, undefined, g] })
   await loggedIn(m)
@@ -863,17 +865,17 @@ test('按下後拖開沒放在鈕上、改碼、再打回原碼，原碼還在�
   typeCode(m, 'wxyz6789')
   await settle()
   typeCode(m, 'abcd2345')
-  keydown(m)
+  keydown(m, key)
   const pending = submit(m)
   g.open()
   await pending
   assert.equal(approvals(m).length, 0)
-  assert.match(m.els.msg.textContent, HINT)
+  assert.match(m.els.msg.textContent, RECHECKED)
   m.restore()
 })
 
 test('查詢中欄位已經換了碼、查詢回來碼對不上：占位一律解開並清掉舊說明；另有查詢在跑時不動', async () => {
-  for (const back of ['wxyz-', 'abcd2345', 'jklm4567']) {
+  for (const back of ['wxyz-', 'jklm4567']) {
     const g = gate()
     const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, CLOUD_PEEK], gates: [undefined, g] })
     await loggedIn(m)
@@ -906,6 +908,297 @@ test('查詢中欄位已經換了碼、查詢回來碼對不上：占位一律�
   assert.equal(n.els['approve-box'].classes.has('checking'), false)
   assert.match(n.els.request.textContent, /雲端代理「小真」/)
   n.restore()
+})
+
+test('多打的字在查詢回來後才刪掉、欄位回到原本看過說明的那組碼：說明直接回來，不多問後台；回到別組碼不回來', async () => {
+  const g = gate()
+  const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, CLOUD_PEEK], gates: [undefined, g] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  typeCode(m, 'wxyz6789')
+  m.els.code.value = 'abcd2345'
+  g.open()
+  await settle()
+  assert.equal(m.els['approve-box'].classes.has('checking'), false)
+  assert.match(m.els.request.textContent, /無畫面主機/)
+  assert.equal(peekCalls(m).length, 2)
+  m.restore()
+  const h = gate()
+  const n = mount({ search: RETURN, peekBodies: [HOST_PEEK, CLOUD_PEEK], gates: [undefined, h] })
+  await loggedIn(n)
+  typeCode(n, 'abcd2345')
+  await settle()
+  typeCode(n, 'wxyz6789')
+  n.els.code.value = 'efgh2345'
+  h.open()
+  await settle()
+  assert.equal(n.els.request.textContent, '')
+  n.restore()
+})
+
+for (const own of [false, true]) test(`雲端代理預覽帶入名字後改成別組碼、測試直接把欄位值改回原碼（不派事件）：說明放回、名字${own ? '是使用者自己打的、不被蓋掉' : '一併放回'}`, async () => {
+  const g = gate()
+  const m = mount({ search: RETURN, peekBodies: [CLOUD_PEEK, HOST_PEEK], gates: [undefined, g] })
+  await loggedIn(m)
+  if (own) { m.els.name.value = '我自己取的'; m.els.name.handlers.input() }
+  typeCode(m, 'abcd2345')
+  await settle()
+  assert.equal(m.els.name.value, own ? '我自己取的' : '小真')
+  typeCode(m, 'wxyz6789')
+  assert.equal(m.els.name.value, own ? '我自己取的' : '我的主機')
+  m.els.code.value = 'abcd2345'
+  g.open()
+  await settle()
+  assert.match(m.els.request.textContent, /雲端代理「小真」/)
+  assert.equal(m.els.name.value, own ? '我自己取的' : '小真')
+  assert.equal(peekCalls(m).length, 2)
+  m.restore()
+})
+
+const edit = (m, v) => { m.els.code.value = v; m.els.code.handlers.input() }
+
+for (const own of [false, true]) test(`欄位多打一字時回應才到、再刪回該碼只派輸入事件：說明放回、名字${own ? '是使用者自己打的、不被蓋掉' : '一併放回'}`, async () => {
+  const g = gate()
+  const m = mount({ search: RETURN, peekBodies: [CLOUD_PEEK], gates: [g] })
+  await loggedIn(m)
+  if (own) { m.els.name.value = '我自己取的'; m.els.name.handlers.input() }
+  typeCode(m, 'wxyz6789')
+  edit(m, 'wxyz67890')
+  g.open()
+  await settle()
+  assert.equal(m.els.request.textContent, '')
+  await submit(m)
+  assert.equal(approvals(m).length, 0)
+  edit(m, 'wxyz6789')
+  assert.match(m.els.request.textContent, /雲端代理「小真」/)
+  assert.equal(m.els.name.value, own ? '我自己取的' : '小真')
+  assert.equal(peekCalls(m).length, 1)
+  m.restore()
+})
+
+test('沒有查詢在跑時多打一字再刪掉：說明一直在；回應前就刪回：回應到時正常顯示', async () => {
+  const m = mount({ search: RETURN, peekBodies: [CLOUD_PEEK] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  edit(m, 'abcd23456')
+  assert.match(m.els.request.textContent, /雲端代理「小真」/)
+  edit(m, 'abcd2345')
+  assert.match(m.els.request.textContent, /雲端代理「小真」/)
+  m.restore()
+  const g = gate()
+  const n = mount({ search: RETURN, peekBodies: [CLOUD_PEEK], gates: [g] })
+  await loggedIn(n)
+  typeCode(n, 'abcd2345')
+  edit(n, 'abcd23456')
+  edit(n, 'abcd2345')
+  g.open()
+  await settle()
+  assert.match(n.els.request.textContent, /雲端代理「小真」/)
+  assert.equal(n.els.name.value, '小真')
+  n.restore()
+})
+
+test('另一組碼的查詢還在跑時欄位回到看過的碼：輸入事件不放回，等查詢結果回來才放回', async () => {
+  const g = gate()
+  const m = mount({ search: RETURN, peekBodies: [CLOUD_PEEK, HOST_PEEK], gates: [undefined, g] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  typeCode(m, 'wxyz6789')
+  edit(m, 'abcd2345')
+  assert.equal(m.els.name.value, '我的主機')
+  assert.equal(m.els['approve-box'].classes.has('checking'), true)
+  g.open()
+  await settle()
+  assert.match(m.els.request.textContent, /雲端代理「小真」/)
+  assert.equal(peekCalls(m).length, 2)
+  m.restore()
+})
+
+test('一般主機預覽放回說明時不帶名字：名字欄維持預設值', async () => {
+  const g = gate()
+  const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, CLOUD_PEEK], gates: [undefined, g] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  typeCode(m, 'wxyz6789')
+  m.els.code.value = 'abcd2345'
+  g.open()
+  await settle()
+  assert.match(m.els.request.textContent, /無畫面主機/)
+  assert.equal(m.els.name.value, '我的主機')
+  m.restore()
+})
+
+const sentName = m => approvals(m)[0].body.name
+
+for (const press of ['點', 'Enter']) test(`雲端代理與主機的碼來回改、不離開欄位就放回：送出的名字是預設值（按${press}）`, async () => {
+  const m = mount({ search: RETURN, peekBodies: [CLOUD_PEEK, HOST_PEEK] })
+  await loggedIn(m)
+  typeCode(m, 'clda2345')
+  await settle()
+  assert.equal(m.els.name.value, '小真')
+  typeCode(m, 'hstb6789')
+  await settle()
+  assert.equal(m.els.name.value, '我的主機')
+  edit(m, 'clda2345')
+  assert.equal(m.els.name.value, '小真')
+  edit(m, 'hstb6789')
+  assert.match(m.els.request.textContent, /無畫面主機/)
+  assert.equal(m.els.name.value, '我的主機')
+  if (press === '點') fire(m, 'pointerdown', { buttons: 1, target: m.els.approve })
+  else m.els.form.handlers.keydown({ key: 'Enter' })
+  await submit(m)
+  assert.equal(approvals(m).length, 1)
+  assert.equal(sentName(m), '我的主機')
+  assert.equal(peekCalls(m).length, 2)
+  m.restore()
+})
+
+test('雲端、主機、雲端、主機反覆放回：名字跟著類型走，最後一次放回主機時是預設值', async () => {
+  const m = mount({ search: RETURN, peekBodies: [CLOUD_PEEK, HOST_PEEK] })
+  await loggedIn(m)
+  typeCode(m, 'clda2345')
+  await settle()
+  typeCode(m, 'hstb6789')
+  await settle()
+  for (let i = 0; i < 3; i++) {
+    edit(m, 'clda2345')
+    assert.equal(m.els.name.value, '小真')
+    edit(m, 'hstb6789')
+    assert.equal(m.els.name.value, '我的主機')
+  }
+  m.restore()
+})
+
+test('使用者自己打的名字：放回主機或雲端代理的說明時都不蓋掉、也不清', async () => {
+  const m = mount({ search: RETURN, peekBodies: [CLOUD_PEEK, HOST_PEEK] })
+  await loggedIn(m)
+  typeCode(m, 'clda2345')
+  await settle()
+  typeCode(m, 'hstb6789')
+  await settle()
+  m.els.name.value = '我自己取的'
+  m.els.name.handlers.input()
+  edit(m, 'clda2345')
+  assert.equal(m.els.name.value, '我自己取的')
+  edit(m, 'hstb6789')
+  assert.equal(m.els.name.value, '我自己取的')
+  await submit(m)
+  assert.equal(approvals(m).length, 1)
+  assert.equal(sentName(m), '我自己取的')
+  m.restore()
+})
+
+test('欄位剛停在已知被拒的碼上、只派輸入事件放回別組碼的說明：「設備碼不對」的訊息一併清掉', async () => {
+  const m = mount({ search: RETURN, peekBodies: [REJECTED, CLOUD_PEEK] })
+  await loggedIn(m)
+  typeCode(m, 'badd2345')
+  await settle()
+  typeCode(m, 'clda2345')
+  await settle()
+  typeCode(m, 'badd2345')
+  await settle()
+  assert.notEqual(m.els.msg.textContent, '')
+  edit(m, 'clda2345')
+  assert.match(m.els.request.textContent, /雲端代理「小真」/)
+  assert.equal(m.els.msg.textContent, '')
+  assert.equal(m.els.msg.hidden, true)
+  m.restore()
+})
+
+for (const [kind, bad] of [['連線失敗', { _status: 0 }], ['伺服器錯誤', { _status: 500 }], ['被拒', REJECTED]]) {
+  test(`看過說明後別組碼的預覽${kind}：之後欄位回到原碼也不放回舊說明與名字`, async () => {
+    const g = gate()
+    const m = mount({ search: RETURN, peekBodies: [CLOUD_PEEK, bad, HOST_PEEK], gates: [undefined, undefined, g] })
+    await loggedIn(m)
+    typeCode(m, 'abcd2345')
+    await settle()
+    typeCode(m, 'wxyz6789')
+    await settle()
+    typeCode(m, 'efgh2345')
+    m.els.code.value = 'abcd2345'
+    g.open()
+    await settle()
+    assert.equal(m.els.request.textContent, '')
+    assert.equal(m.els.name.value, '我的主機')
+    m.restore()
+  })
+}
+
+for (const [kind, bad] of [['連線失敗', { _status: 0 }], ['伺服器錯誤', { _status: 500 }], ['被拒', REJECTED], ['登入失效', { _status: 401 }]]) {
+  test(`別組碼的預覽晚到才${kind}、當時欄位已是第三組碼：記錄照樣清掉，之後欄位回到原碼不放回舊說明與名字`, async () => {
+    const g = gate()
+    const m = mount({ search: RETURN, peekBodies: [CLOUD_PEEK, bad], gates: [undefined, g] })
+    await loggedIn(m)
+    typeCode(m, 'abcd2345')
+    await settle()
+    assert.equal(m.els.name.value, '小真')
+    typeCode(m, 'wxyz6789')
+    m.els.code.value = 'efgh2345'
+    g.open()
+    await settle()
+    assert.equal(m.els.request.textContent, '')
+    edit(m, 'abcd2345')
+    assert.equal(m.els.request.textContent, '')
+    assert.equal(m.els.name.value, '我的主機')
+    assert.equal(peekCalls(m).length, 2)
+    await submit(m)
+    assert.equal(approvals(m).length, 0)
+    m.restore()
+  })
+}
+
+test('晚到的失敗回應時欄位剛好回到原碼：舊說明也不放回', async () => {
+  const g = gate()
+  const m = mount({ search: RETURN, peekBodies: [CLOUD_PEEK, { _status: 500 }], gates: [undefined, g] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  typeCode(m, 'wxyz6789')
+  m.els.code.value = 'abcd2345'
+  g.open()
+  await settle()
+  assert.equal(m.els.request.textContent, '')
+  m.restore()
+})
+
+for (const [kind, body, expect] of [['主機', HOST_PEEK, RECHECKED], ['雲端代理', CLOUD_PEEK, RECHECKED], ['綁定', BIND_PEEK, /請先看清楚上面的說明/]]) {
+  test(`${kind}：說明放回後直接在欄位按 Enter：不送出，提示不說「還沒看過」，說明在畫面上`, async () => {
+    const g = gate()
+    const m = mount({ search: RETURN, peekBodies: [body, HOST_PEEK, body], gates: [undefined, g] })
+    m.store['asn-link-stash'] = stashFor('', true)
+    await import(`../../site/public/link/link.mjs?run=${++seq}`)
+    await settle()
+    typeCode(m, 'abcd2345')
+    await settle()
+    typeCode(m, 'wxyz6789')
+    m.els.code.value = 'abcd2345'
+    g.open()
+    await settle()
+    assert.notEqual(m.els.request.textContent, '')
+    m.els.form.handlers.keydown({ key: 'Enter' })
+    m.els.code.handlers.change()
+    await submit(m)
+    await settle()
+    assert.equal(approvals(m).length, 0)
+    assert.match(m.els.msg.textContent, expect)
+    assert.doesNotMatch(m.els.msg.textContent, /還沒看過|剛剛改過/)
+    assert.notEqual(m.els.request.textContent, '')
+    await submit(m)
+    assert.equal(approvals(m).length, 1)
+    m.restore()
+  })
+}
+
+test('提示文字的挑選：看過別組碼是剛剛改過、看過同一組碼是重新確認過、從沒看過才是還沒看過', () => {
+  assert.equal(L.recheckText('ABCD-2345', 'WXYZ-6789', false), L.errorText('code_changed'))
+  assert.equal(L.recheckText('ABCD-2345', 'ABCD-2345', false), L.errorText('code_rechecked'))
+  assert.equal(L.recheckText(null, 'ABCD-2345', false), L.errorText('code_unreviewed'))
+  assert.equal(L.recheckText('ABCD-2345', 'ABCD-2345', true), L.BIND_TEXT.review)
+  assert.doesNotMatch(L.errorText('code_rechecked'), /還沒看過|改過/)
 })
 
 test('較早的查詢晚回來時畫面上已是別組碼的說明：換碼後說明不並排留在新碼旁', async () => {
@@ -987,6 +1280,47 @@ test('長按選單或取消發生時沒有查詢在跑：按下記的碼立即�
   }
 })
 
+test('查詢回來時欄位已換成別組碼、沒有別的查詢在跑：取消過的按下記的碼清掉，之後改碼不誤報', async () => {
+  const g = gate()
+  const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, HOST_PEEK, HOST_PEEK], gates: [undefined, g] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  press(m)
+  typeCode(m, 'wxyz6789')
+  fire(m, 'pointercancel', {})
+  m.els.code.value = 'jklm4567'
+  g.open()
+  await settle()
+  typeCode(m, 'efgh2345')
+  await settle()
+  assert.match(m.els.request.textContent, /無畫面主機/)
+  assert.doesNotMatch(m.els.msg.textContent, HINT)
+  m.restore()
+})
+
+test('不取資料的查詢（被拒的碼已記住）：取消過的按下記的碼清掉，之後查詢回來不誤報', async () => {
+  const g = gate()
+  const m = mount({ search: RETURN, peekBodies: [REJECTED, HOST_PEEK, HOST_PEEK], gates: [undefined, undefined, g] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  typeCode(m, 'wxyz6789')
+  await settle()
+  press(m)
+  typeCode(m, 'jklm4567')
+  fire(m, 'pointercancel', {})
+  typeCode(m, 'abcd2345')
+  await settle()
+  assert.match(m.els.msg.textContent, /設備碼不對/)
+  m.els.code.value = 'jklm4567'
+  g.open()
+  await settle()
+  assert.match(m.els.request.textContent, /無畫面主機/)
+  assert.doesNotMatch(m.els.msg.textContent, HINT)
+  m.restore()
+})
+
 test('核准請求失敗時另一組碼正在查：不重畫，舊說明維持看不見但原樣，不被清空', async () => {
   const ag = gate(), pg = gate()
   const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, HOST_PEEK], gates: [undefined, pg], approveGate: ag, approveStatus: 404 })
@@ -1054,4 +1388,84 @@ test('沒有要查的碼（欄位不合格、或這組碼已知被拒）：占�
   typeCode(b, 'abcd2345')
   assert.equal(b.els['approve-box'].classes.has('checking'), false, '已知被拒的碼')
   b.restore()
+})
+
+test('滑鼠按住核准不放、用鍵盤改成別組碼：打字的按鍵不清按下記錄，新說明出來有提示，放開也不直接送新碼', async () => {
+  for (const key of ['a', 'Backspace', 'Tab', 'ArrowLeft', 'Shift']) {
+    const g = gate()
+    const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, CLOUD_PEEK], gates: [undefined, g] })
+    await loggedIn(m)
+    typeCode(m, 'abcd2345')
+    await settle()
+    press(m)
+    typeCode(m, 'wxyz6789')
+    keydown(m, key)
+    g.open()
+    await settle()
+    assert.match(m.els.msg.textContent, /剛剛改過，已經重新確認/, key)
+    assert.match(m.els.request.textContent, /雲端代理「小真」/, key)
+    fireDoc(m, 'pointerup', { target: m.els.approve })
+    await submit(m)
+    assert.equal(approvals(m).length, 0, `${key}：放開也不送`)
+    m.restore()
+  }
+})
+
+test('預覽回來碼對不上、又沒有別的查詢在跑：按下後放開的標記當場用掉，之後改碼不多出提示', async () => {
+  const g = gate()
+  const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, HOST_PEEK, HOST_PEEK], gates: [undefined, g] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  press(m)
+  typeCode(m, 'wxyz6789')
+  fireDoc(m, 'pointerup', OUTSIDE)
+  m.els.code.value = 'efgh2345'
+  g.open()
+  await settle()
+  assert.equal(m.els.msg.textContent, '')
+  typeCode(m, 'jklm4567')
+  await settle()
+  assert.equal(m.els.msg.textContent, '')
+  assert.match(m.els.request.textContent, /無畫面主機/)
+  assert.equal(approvals(m).length, 0)
+  m.restore()
+})
+
+for (const [kind, body, unreviewed] of [['主機', HOST_PEEK, UNREVIEWED], ['雲端代理', CLOUD_PEEK, UNREVIEWED], ['綁定', BIND_PEEK, /請先看清楚上面的說明/]]) {
+  test(`${kind}：斷網失敗後恢復，按核准會重查、不送，提示是還沒看過說明；碼真的改過仍是剛剛改過`, async () => {
+    const m = mount({ search: RETURN, peekBodies: [{ _status: 0 }, body, body, body] })
+    m.store['asn-link-stash'] = stashFor('', true)
+    await import(`../../site/public/link/link.mjs?run=${++seq}`)
+    await settle()
+    typeCode(m, 'abcd2345')
+    await settle()
+    assert.equal(m.els.request.textContent, '')
+    await submit(m)
+    assert.equal(approvals(m).length, 0)
+    assert.equal(peekCalls(m).length, 2)
+    assert.match(m.els.msg.textContent, unreviewed)
+    assert.doesNotMatch(m.els.msg.textContent, /剛剛改過/)
+    assert.notEqual(m.els.request.textContent, '')
+    m.els.code.value = 'wxyz6789'
+    await submit(m)
+    assert.equal(approvals(m).length, 0)
+    assert.match(m.els.msg.textContent, /剛剛改過，已經重新確認/)
+    m.restore()
+  })
+}
+
+test('沒看過任何說明就按下核准、按住期間改成別組碼：新說明出來的提示是還沒看過說明，不是剛剛改過', async () => {
+  const g = gate()
+  const m = mount({ search: RETURN, peekBodies: [{ _status: 0 }, HOST_PEEK], gates: [undefined, g] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  press(m)
+  typeCode(m, 'wxyz6789')
+  g.open()
+  await settle()
+  assert.match(m.els.msg.textContent, UNREVIEWED)
+  assert.equal(approvals(m).length, 0)
+  m.restore()
 })

@@ -1,4 +1,5 @@
 import { SITE_BASE, SITE_UPDATE_OLD } from './github_release.mjs'
+import { compareVersions } from './auto_publish_core.mjs'
 
 export { SITE_BASE }
 export const LINUX_PLATFORM = 'linux-x86_64'
@@ -19,14 +20,18 @@ export const linuxUrl = (version, name) => `${SITE_BASE}/update/${encodeURICompo
 export const linuxUrlOld = (version, name) => `${SITE_UPDATE_OLD}${encodeURIComponent(name)}`
 
 export class StepError extends Error {}
+export class DesktopPendingError extends StepError {}
 export const bad = msg => { throw new StepError(msg) }
+const pending = msg => { throw new DesktopPendingError(msg) }
 export const trimmed = s => String(s ?? '').trim()
+
+const isOlder = (have, want) => /^\d+\.\d+\.\d+$/.test(have) && compareVersions(have, want) < 0
 
 export function mergeLinuxLatest({ latestText, version, signature, url, allowSame = false, precheck = false }) {
   let old
   try { old = JSON.parse(latestText) } catch { bad('官網 latest.json 不是合法的 JSON') }
-  if (old?.version !== version) bad(`官網 latest.json 的版本是 ${old?.version}，不是 ${version}：Linux 版要接在同版的電腦版之後，請先發電腦版`)
-  if (!old.platforms?.['windows-x86_64']) bad('官網 latest.json 沒有 windows-x86_64 項：先發電腦版')
+  if (old?.version !== version) (isOlder(old?.version, version) ? pending : bad)(`官網 latest.json 的版本是 ${old?.version}，不是 ${version}：Linux 版要接在同版的電腦版之後，請先發電腦版`)
+  if (!old.platforms?.['windows-x86_64']) pending('官網 latest.json 沒有 windows-x86_64 項：先發電腦版')
   const sig = String(signature ?? '').trim()
   const have = old.platforms[LINUX_PLATFORM]
   if (have && !precheck) {

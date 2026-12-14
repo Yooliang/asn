@@ -106,10 +106,42 @@ export type ControlIo = Io & {
 
 type Writer = { setControl: (io: Io, r: ControlResult) => Promise<unknown> }
 
-// command.run hook 看到的那一筆（只用到這三欄）
 export type CommandRunLike = { command: string; args: string; origin?: { kind?: string } }
 
 export const ABANDONED_NOTE = '橋已放棄等待'
+
+const MODEL_FAMILIES = ['haiku', 'sonnet', 'opus', 'fable'] as const
+
+function modelFamily(name: string): string | undefined {
+  const s = name.toLowerCase()
+  if (s.includes('opusplan')) return undefined
+  return MODEL_FAMILIES.find(f => s.includes(f))
+}
+
+async function readModel(io: ControlIo): Promise<string> {
+  try {
+    const m = await io.model?.()
+    return typeof m === 'string' ? m.trim() : ''
+  } catch (err) {
+    io.log(`asn 目前模型讀不到：${err instanceof Error ? err.message : String(err)}`)
+    return ''
+  }
+}
+
+type ModelVerdict = { ok: boolean; confirmed: boolean }
+
+function modelVerdict(want: string, before: string, after: string, said: string): ModelVerdict {
+  if (before && after && before !== after) return { ok: true, confirmed: true }
+  if (before && after) {
+    if (/kept model as/i.test(said)) return { ok: false, confirmed: true }
+    const wantFamily = modelFamily(want)
+    const nowFamily = modelFamily(after)
+    if (wantFamily && nowFamily && wantFamily !== nowFamily) return { ok: false, confirmed: true }
+    return { ok: true, confirmed: !!wantFamily && wantFamily === nowFamily }
+  }
+  if (/kept model as|model (?:is )?unchanged|switch.*cancel/i.test(said)) return { ok: false, confirmed: true }
+  return { ok: true, confirmed: false }
+}
 
 export function createControl(st: Writer, startedAt?: number) {
   const seen: string[] = []
@@ -206,21 +238,33 @@ export function createControl(st: Writer, startedAt?: number) {
         return
       }
       let result: ControlResult
+      let verdict: ModelVerdict | undefined
+      let said = ''
+      const isModel = req.op === 'model' || (req.op === 'command' && req.command === 'model' && req.args !== '')
+      const before = isModel ? await readModel(io) : ''
+      let after = ''
       const p = { id: req.id, command: req.command, args: req.args, abandoned: false }
       pending = p
       try {
         const r = (await io.run(req.command, req.args)) as { text?: unknown } | undefined
-        // 執行前 gate 發現橋已放棄：指令沒跑，不寫結果
         if (p.abandoned) {
           io.log(`asn 控制檔 ${req.id}：${ABANDONED_NOTE}，未執行`)
           return
         }
         const raw = typeof r?.text === 'string' ? r.text.trim() : ''
+        said = raw.replace(/\s+/g, ' ')
+        if (isModel) {
+          after = await readModel(io)
+          verdict = modelVerdict(req.args, before, after, said)
+          if (!verdict.ok) io.log(`asn 控制檔 ${req.id}：沒有切換模型，Claude 回覆原文：${said || '（空）'}，切換前模型：${before || '（讀不到）'}，切換後模型：${after || '（讀不到）'}`)
+        }
         if (req.op === 'command') {
-          // 指令輸出原樣（保留換行）截 MAX_OUTPUT 字；沒有輸出文字就說已執行
-          result = { id: req.id, ok: true, detail: raw ? clip(raw, MAX_OUTPUT) : `已執行 /${req.command}` }
+          result = verdict && !verdict.ok
+            ? { id: req.id, ok: false, detail: clip(said ? `沒有切換模型：${said}` : `沒有切換模型（目前還是 ${after}）`) }
+            : { id: req.id, ok: true, detail: raw ? clip(raw, MAX_OUTPUT) : `已執行 /${req.command}` }
+        } else if (verdict && !verdict.ok) {
+          result = { id: req.id, ok: false, detail: clip(said ? `沒有切換模型：${said}` : `沒有切換模型（目前還是 ${after}）`) }
         } else {
-          const said = raw.replace(/\s+/g, ' ')
           const base = req.op === 'rename' ? `已改名為「${clip(req.args, 60)}」` : `已切換模型為 ${req.args}`
           result = { id: req.id, ok: true, detail: clip(said ? `${base}：${said}` : base) }
         }
@@ -230,8 +274,11 @@ export function createControl(st: Writer, startedAt?: number) {
       } finally {
         pending = undefined
       }
-      // 已經送出無法取消：跑完才發現橋放棄了，照樣寫結果，detail 開頭加註讓橋之後看得出來
       if (!(await stillWanted(io, req.id))) {
+        if (isModel && result.ok && verdict && !verdict.confirmed) {
+          io.log(`asn 控制檔 ${req.id}：${ABANDONED_NOTE}，無法確認有沒有切換模型，Claude 回覆原文：${said || '（空）'}，切換前模型：${before || '（讀不到）'}，切換後模型：${after || '（讀不到）'}`)
+          result = { ...result, ok: false, detail: '無法確認有沒有切換模型' }
+        }
         result = { ...result, detail: clip(`（${ABANDONED_NOTE}）${result.detail}`, req.op === 'command' && result.ok ? MAX_OUTPUT : 200) }
       }
       await st.setControl(io, result)

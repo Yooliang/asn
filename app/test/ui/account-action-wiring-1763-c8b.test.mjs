@@ -36,7 +36,7 @@ test('#1763 C8b 鎖：手機殼（m.html）不再有確認、進度、登入顯�
 })
 
 test('#1763 C8b 零差異：元件逐字用原本的 class（電腦 dv-*、手機 m-dv-*），沒有新增 class', () => {
-  for (const cls of [...PHONE_CLASSES, ...DESK_CLASSES, 'dv-ibtns', 'note', 'm-fine', 'm-err', 'm-btn', 'm-btn-big']) assert.ok(has(part, cls), `元件要有原本的 ${cls}`)
+  for (const cls of [...PHONE_CLASSES, ...DESK_CLASSES, 'dv-ibtns', 'note', 'm-fine', 'm-err', 'm-btn-big']) assert.ok(has(part, cls), `元件要有原本的 ${cls}`)
 })
 
 test('#1763 C8b 接線：電腦殼一個 <asn-account-action>（版面跟著面板）、手機殼兩個（stack）；元件有註冊', () => {
@@ -180,7 +180,7 @@ test('手機殼（真的掛載）：m.html 裡真的標籤：安裝並登入的�
   try {
     const box = a.m.find('.m-dv-setup > .m-dv-confirm')
     assert.equal(box.getAttribute('aria-label'), SETUP_TEXT.confirmTitle('辦公室'))
-    const [yes, no] = a.m.findAll('button', box)
+    const [no, yes] = a.m.findAll('button', box)
     await a.m.trigger(yes, 'click'); await a.m.trigger(no, 'click')
     assert.deepEqual(a.calls, ['setupYes', 'setupNo'])
     a.setupSt.stage = 'done'; a.setupSt.ok = false; a.setupSt.text = SETUP_TEXT.failed; a.setupSt.note = '舊的'
@@ -198,7 +198,7 @@ test('手機殼（真的掛載）：m.html 裡真的標籤：安裝並登入的�
     const box = l.m.find('.m-dv-setup > .m-dv-confirm')
     assert.equal(box.getAttribute('aria-label'), LOGIN_TEXT.confirmTitle('辦公室', 'Codex'))
     assert.equal(box.querySelectorAll('p')[0].textContent, LOGIN_TEXT.confirmBody('Codex'))
-    await l.m.trigger(l.m.findAll('button', box)[0], 'click')
+    await l.m.trigger(l.m.findAll('button', box)[1], 'click')
     assert.deepEqual(l.calls, ['loginYes'])
     Object.assign(l.loginSt, { stage: 'show', code: 'ABCD-EFGH', left: 61, name: '', openErr: '' })
     await settle(l.m)

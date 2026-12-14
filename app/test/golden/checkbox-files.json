@@ -1,0 +1,9 @@
+{
+ "note": "app/ui 每個檔 type=checkbox 的出現行數；只准降、不准升、不准新檔出現（#2718）。單一開／關設定要用開關元件 AsnToggle；保留勾選框的例外：多選挑選（group-sheet 選成員）、確認接手 ack（partner-ops-ui、m.html）、連接工具選擇卡（connect-tools）。其餘各檔是逐處替換還沒輪到的設定開關，換掉後把數字降下來。",
+ "files": {
+  "ui/lib/launch/connect-tools.mjs": 2,
+  "ui/lib/partner/partner-ops-ui.mjs": 1,
+  "ui/lib/rooms/group-sheet.mjs": 1,
+  "ui/pages/m/m.html": 1
+ }
+}

@@ -317,9 +317,52 @@
 .asn-look-check{color:var(--accent);font-weight:700;margin-right:4px}
 .asn-look-sec{margin:0 0 12px}
 .asn-look-sec-h{margin:10px 0 6px;font-size:var(--fs-3,14px);font-weight:700}
-.asn-look-opt{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0 4px 12px}
+.asn-look-sec-top{display:flex;flex-wrap:wrap;align-items:center;column-gap:var(--sp-2)}
+.asn-look-only{padding:0 var(--sp-2);border-radius:var(--sp-3);background:var(--panel-head);color:var(--muted);font-size:var(--fs-1)}
+.asn-look-sec-top .asn-help + .asn-note{justify-content:flex-start}
+.asn-look-opt{display:flex;flex-wrap:wrap;align-items:center;column-gap:var(--sp-1);row-gap:var(--sp-1);padding:var(--sp-1) 0 var(--sp-1) var(--sp-3)}
 .asn-look-opt-lab{flex:none}
-.skin-mini{position:relative;display:block;width:112px;height:66px;border-radius:6px;overflow:hidden;border:1px solid rgba(0,0,0,.15)}
+.asn-look-opt .asn-segmented{margin-left:auto}
+.asn-look-opt .asn-help + .asn-note{order:1;justify-content:flex-start}
+.asn-look-prev{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:var(--sp-3);padding:var(--sp-2) 0 var(--sp-1) var(--sp-3);color:var(--muted)}
+.asn-look-shot{display:flex;gap:var(--sp-3);padding:var(--sp-3);border:1px solid var(--line);border-radius:var(--sp-2);background:var(--panel-soft);color:var(--fg);max-width:100%;box-sizing:border-box}
+.look-win{overflow:hidden;background:var(--panel);font-size:var(--fs-1)}
+.look-win.is-split{width:calc(var(--sp-5)*4)}
+.look-win.is-merged{width:calc(var(--sp-5)*9)}
+.look-win.is-custom{border:1px solid #8ea9c8;border-radius:var(--sp-2) var(--sp-2) var(--radius-1) var(--radius-1)}
+.look-win.is-native{border:1px solid #777}
+.look-win-bar{display:flex;align-items:center;gap:var(--sp-1);height:var(--sp-4);padding:0 var(--sp-1)}
+.look-win.is-custom .look-win-bar{background:linear-gradient(#cfe3f8,#a9c8ea);color:#1d3a5c}
+.look-win.is-native .look-win-bar{background:#fff;color:#222;border-bottom:1px solid #ddd}
+:root[data-skin="modern"] .look-win.is-custom,:root[data-skin="line"] .look-win.is-custom{border-color:var(--line)}
+:root[data-skin="modern"] .look-win.is-custom .look-win-bar,:root[data-skin="line"] .look-win.is-custom .look-win-bar{background:var(--panel-head);color:var(--title-fg)}
+.look-win-name{flex:1}
+.look-win-bar i{font-style:normal;line-height:1}
+.look-win.is-custom .look-win-x{padding:0 var(--sp-1);border-radius:var(--radius-1);background:var(--close);color:#fff}
+.look-win-body{display:flex;height:calc(var(--sp-5)*3)}
+.look-win-list{display:flex;flex-direction:column;gap:var(--sp-1);width:calc(var(--sp-5)*2);flex:none;box-sizing:border-box;padding:var(--sp-1);border-right:1px solid var(--line);background:var(--panel-soft)}
+.look-win-list i{height:var(--sp-2);border-radius:var(--radius-1);background:var(--panel-head)}
+.look-win-main{display:flex;flex:1;flex-direction:column;min-width:0}
+.look-win-tabs{display:flex;gap:var(--sp-1);height:var(--sp-3);padding:var(--sp-1) var(--sp-1) 0;border-bottom:1px solid var(--line);background:var(--panel-soft)}
+.look-win-tabs i{width:var(--sp-5);border:1px solid var(--line);border-bottom:0;background:var(--panel)}
+.look-win-tabs i.is-on{background:var(--accent)}
+.look-win-talk{display:flex;flex-direction:column;gap:var(--sp-1);padding:var(--sp-2)}
+.look-win-talk i{width:60%;height:var(--sp-2);border-radius:var(--radius-1);background:var(--panel-head)}
+.look-win-talk i + i{width:40%;align-self:flex-end}
+.look-chat{display:flex;width:calc(var(--sp-5)*13);max-width:100%;border:1px solid var(--line);background:var(--panel);font-size:var(--fs-2)}
+.look-chat.look-side-left{flex-direction:row-reverse}
+.look-chat-log{display:flex;flex:1;flex-direction:column;gap:var(--sp-2);min-width:0;padding:var(--sp-2)}
+.look-chat .msg.al-right{flex-direction:row-reverse}
+.look-say{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+.look-chat .msg.al-right .look-say{align-items:flex-end}
+.look-who{color:var(--muted);font-size:var(--fs-1)}
+.look-face{display:grid;place-items:center;flex:none;width:var(--sp-5);height:var(--sp-5);border-radius:var(--radius-1);background:var(--panel-head);color:var(--title-fg);font-size:var(--fs-1)}
+.look-face.is-big{width:calc(var(--sp-5)*1.5);height:calc(var(--sp-5)*1.5);border:1px solid var(--line)}
+.look-chat-side{display:flex;flex:none;flex-direction:column;justify-content:space-between;gap:var(--sp-2);padding:var(--sp-2);background:var(--panel-soft);border-left:1px solid var(--line)}
+.look-side-left .look-chat-side{border-left:0;border-right:1px solid var(--line)}
+.look-side-one{display:flex;flex-direction:column;align-items:center;gap:var(--sp-1)}
+.look-fold{font-style:normal;color:var(--muted);line-height:1}
+.skin-mini{position:relative;display:block;width:96px;height:56px;border-radius:6px;overflow:hidden;border:1px solid rgba(0,0,0,.15)}
 .skin-mini i,.skin-mini b{position:absolute;display:block}
 .skin-mini-aero{background:linear-gradient(180deg,#8fbfec,#c3def6 55%,#a9cdee)}
 .skin-mini-aero i{left:6px;top:6px;width:30px;bottom:6px;background:linear-gradient(#ffffff,#e4f0fc);border:1px solid #a9c6e6;border-radius:3px}
@@ -327,16 +370,14 @@
 .skin-mini-modern{background:#f6f5f2}
 .skin-mini-modern i{left:8px;right:8px;top:8px;height:3px;background:#2f7a70;border-radius:2px;width:26px}
 .skin-mini-modern b{left:8px;right:8px;top:18px;bottom:8px;background:#fff;border:1px solid #e4e2dc;border-radius:8px}
-/* #1421 B：現代外觀才用的新節點，復古 Aero 一律不顯示（版面與像素不變）；現代的樣式在 modern.css 檔尾 */
 .mbar,.me-this,.search-plus{display:none}
-.asn-look-usage .asn-look-usage-row{display:flex;align-items:center;gap:var(--sp-3);min-height:60px}
+.asn-look-usage .asn-look-usage-row{display:flex;align-items:center;gap:var(--sp-3);min-height:60px;width:100%}
 .asn-look-usage .asn-look-usage-ic{display:flex;align-items:center;justify-content:center;width:30px;height:30px;flex:none;border-radius:50%;background:var(--panel-soft);color:var(--title-fg)}
 .asn-look-usage .asn-look-usage-txt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
 .asn-look-usage .asn-look-usage-txt b{font-size:14px;font-weight:700}
 .asn-look-usage .asn-look-usage-txt .m-fine{font-size:12px;font-weight:400;color:var(--muted);line-height:1.4}
-.asn-look-usage .asn-look-usage-row input{order:3}
+.asn-look-usage .asn-look-usage-row .asn-toggle-track{order:3}
 
-/* 設定「設備」→ 這台電腦 → 工作管理員（0.2.21；#1860 F 改成樹）：ASN ＞ 終端服務 ＞ 代理，一個節點一張卡，名字旁「重複」標記，最右是「停止」等按鈕。字級只用 --fs-*（#1864） */
 .tm{display:flex;flex-direction:column;gap:8px;min-width:0}
 .tm-tag{padding:1px var(--sp-2);border-radius:10px;font-size:var(--fs-1);background:var(--panel-head);color:var(--muted)}
 .tm-tag.dup{border:1px solid #d79a95;background:#fff4f3;color:#b3261e}

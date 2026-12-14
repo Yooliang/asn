@@ -1,4 +1,3 @@
-// 內建終端機用的 WezTerm 隨 Windows 安裝檔附帶：版本固定、雜湊核對、只取 7 個檔，設定與下載腳本要一致。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -105,8 +104,24 @@ test('雜湊與大小核對：任一項不符都丟錯', () => {
   assert.throws(() => checkBytes(b, '0'.repeat(64), 3, 't'), /雜湊不符/)
 })
 
-test('只附 7 個必要檔（含 mux-server；不附除錯檔、mesa 軟體算圖），加上授權與來源說明', () => {
-  assert.deepEqual([...WEZTERM_FILES].sort(), ['OpenConsole.exe', 'conpty.dll', 'libEGL.dll', 'libGLESv2.dll', 'wezterm-gui.exe', 'wezterm-mux-server.exe', 'wezterm.exe'])
+const RETIRED_FILES = ['libEGL.dll', 'libGLESv2.dll', 'wezterm-gui.exe']
+
+test('只附 4 個必要檔（指令工具、mux-server、conpty 兩個），不附視窗程式與它的繪圖庫', () => {
+  assert.deepEqual([...WEZTERM_FILES].sort(), ['OpenConsole.exe', 'conpty.dll', 'wezterm-mux-server.exe', 'wezterm.exe'])
+})
+
+test('#4087 建置占位、自建壓縮檔、建置指令、PDB 與安裝檔清單一致，都不含視窗程式', () => {
+  const bundled = [...WEZTERM_FILES, 'LICENSE.md', 'SOURCE.txt'].sort()
+  const placeholders = /for f in \[([^\]]*)\]/.exec(read('src-tauri', 'build.rs'))[1]
+  assert.deepEqual([...placeholders.matchAll(/"([^"]+)"/g)].map(m => m[1]).sort(), bundled)
+  const wf = read('..', '.github', 'workflows', 'wezterm-build.yml')
+  const zipped = /7z a -tzip -mx=9 "\$\(cygpath -w "\$zip"\)" (.+?) > \/dev\/null/.exec(wf)[1]
+  assert.deepEqual(zipped.split(' ').sort(), bundled)
+  const windows = wf.slice(wf.indexOf('  build-windows:'), wf.indexOf('  publish-dryrun:'))
+  for (const f of RETIRED_FILES) assert.ok(!windows.includes(f), `Windows 建置工作還提到 ${f}`)
+  assert.ok(!windows.includes('wezterm-gui'), 'Windows 建置工作還在建或檢查 wezterm-gui')
+  const sourceText = read('../build', 'fetch-wezterm.mjs').match(/const SOURCE_TEXT = `([^`]*)`/)[1]
+  for (const f of RETIRED_FILES) assert.ok(!sourceText.includes(f), `來源說明還列 ${f}`)
 })
 
 test('mux-server 與其他檔同一個壓縮檔、同一份雜湊核對：腳本取它、來源說明列它、缺檔會明確報錯、建置占位也有它', () => {
@@ -115,19 +130,17 @@ test('mux-server 與其他檔同一個壓縮檔、同一份雜湊核對：腳本
   const sourceText = src.match(/const SOURCE_TEXT = `([^`]*)`/)[1]
   assert.match(sourceText, /wezterm-mux-server\.exe/)
   assert.ok(sourceText.includes('${WEZTERM_ZIP_SHA256}'))
-  assert.match(sourceText, /7 個檔/)
+  assert.match(sourceText, /4 個檔/)
   assert.match(read('src-tauri', 'build.rs'), /"wezterm-mux-server\.exe"/)
 })
 
-test('安裝掛鉤：WEZTERM_FILES 每個檔更新前都改名（清單一致）；.old 刪不掉就輪替到 .old1～.old9；裝完與解除安裝清 .old*', () => {
+test('安裝掛鉤：附帶的檔與舊版裝過的視窗程式檔更新前都改名（還開著的舊視窗照跑）；.old 刪不掉就輪替到 .old1～.old9；裝完與解除安裝清 .old*', () => {
   const h = read('src-tauri', 'installer-hooks.nsh')
   const body = name => h.match(new RegExp(name + '\\n([\\s\\S]*?)!macroend'))[1]
   const pre = body('NSIS_HOOK_PREINSTALL')
-  // 掛鉤手寫的清單必須與 WEZTERM_FILES 完全一致（新增檔漏列、多列都會紅），編號不重複
   const rows = [...pre.matchAll(/!insertmacro ASN_ROTATE (\d+) (\S+)/g)].map(m => [m[1], m[2]])
-  assert.deepEqual(rows.map(r => r[1]).sort(), [...WEZTERM_FILES].sort())
+  assert.deepEqual(rows.map(r => r[1]).sort(), [...WEZTERM_FILES, ...RETIRED_FILES].sort())
   assert.equal(new Set(rows.map(r => r[0])).size, rows.length, '標籤編號不可重複')
-  // 輪替：先刪、刪不掉就試下一個名字（.old、.old1～.old9），只動 wezterm 資料夾
   const rot = h.match(/!macro ASN_ROTATE ID FILE\n([\s\S]*?)!macroend/)[1]
   const sufs = [...rot.matchAll(/ASN_TRY_OLD \$\{ID\} \$\{FILE\} (\.old\d?)/g)].map(m => m[1])
   assert.deepEqual(sufs, ['.old', ...Array.from({ length: 9 }, (_, i) => `.old${i + 1}`)])

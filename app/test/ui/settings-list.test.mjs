@@ -313,7 +313,7 @@ test('還原驗證：表格結構——欄數不對、標記重複、列數太�
 })
 
 test('還原驗證：手機欄跟 MOBILE_SETTING_KEYS 不一致、標題不同、電腦欄不是「有」→ 報錯', () => {
-  assert.ok(kinds(doc, { ...T, mobileCats: [...MOBILE_SETTING_KEYS, 'voice'] }).has('cat-mobile'))
+  assert.ok(kinds(doc, { ...T, mobileCats: [...MOBILE_SETTING_KEYS, 'window'] }).has('cat-mobile'))
   assert.ok(kinds(doc, { ...T, mobileCats: MOBILE_SETTING_KEYS.filter(k => k !== 'me') }).has('cat-mobile'))
   assert.ok(kinds(editRow(doc, 'cat.me', '標題', '別的標題')).has('cat-title'))
   assert.ok(kinds(editRow(doc, 'cat.me', COLS.desktop, '無：假的原因')).has('cat-desktop'))

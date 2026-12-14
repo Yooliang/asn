@@ -13,6 +13,11 @@ export function backgroundRestoreNoticeText(partnerName, restored = true) {
   }
 }
 
+export function initialMessageDropped(opened, request, typed) {
+  if (opened?.initial_dropped) return true
+  return String(typed ?? '').trim() !== '' && String(request?.first_message ?? '').trim() === ''
+}
+
 export function existingPartnerNoticeText(partnerName, reason, initialDropped = false, modelNote = '', hint = '') {
   const name = String(partnerName ?? '').trim() || '夥伴'
   const why = String(reason ?? '').trim()

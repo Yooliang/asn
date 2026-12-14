@@ -160,19 +160,18 @@ export function useChats() {
     })
     const onInviteCode = inviteHold.receive
     watch(screen, () => inviteHold.settle())
+    if (core) watchInvite(core.hub, onInviteCode)
     if (screen.value === 'main') {
       setInterval(() => { if (document.visibilityState === 'visible') void refreshRooms() }, ROOM_POLL_MS)
-      watchInvite(core.hub, onInviteCode)   // #2038 PR-4：改走事件中心
-      void mobileStateApi.invitePending().then(onInviteCode).catch(() => { /* 出口已留警告記錄；沒帶邀請碼進來照常使用 */ })
+      void mobileStateApi.invitePending().then(onInviteCode).catch(() => {})
       void refreshRooms()
+    } else {
+      void mobileStateApi.invitePeek().then(onInviteCode).catch(e => console.info('[ASN] 邀請碼只讀查詢失敗', String(e?.message ?? e)))
     }
-    const unreadTotal = computed(() => chatRowsUnread(unreadRows.value))   // 「夥伴」分頁的紅點（#1429）：和夥伴頁最上面的「未讀」那一組同一份（#1438）
+    const unreadTotal = computed(() => chatRowsUnread(unreadRows.value))
     const noticeDot = computed(() => noticeUnread(friends.value) + Number(launchResultNotice.st.unseen))
-    // Play 安裝的版本（不能自己下載更新）：版本紀錄裡 Play 上最新的版本比自己新 → 「設定」分頁與設定列表的「更新」那列亮紅點（#1437）
     const playNewVersion = computed(() => playUpdateVersion(rel, info.version))
     const tabHasDot = t => tabDot(t, { chats: unreadTotal.value, notice: noticeDot.value, update: playNewVersion.value !== '' })
-    // 內頁佔著第四格、人已經離開它（3 分鐘計時中）時有新通知進來：第四格馬上變回「通知」（#1429）。雲端代理的金鑰還在內頁上時不動（金鑰只顯示一次）
-    // 看通知最新一則的時間（不看未讀數：名單重載時未讀數會 0→N，不是新通知）
     watch(() => noticeLastAt(friends.value), (n, o) => { if (isNewNotice(o, n) && !cloudSt.created && !lchDraft.value) fourthNav.noticeArrived() })
     watch(() => launchResultNotice.st.unseen, on => { if (on && !cloudSt.created && !lchDraft.value) fourthNav.noticeArrived() })
     watch(() => [nav.tab, launchResultNotice.st.unseen], () => launchResultNotice.viewing(nav.tab))

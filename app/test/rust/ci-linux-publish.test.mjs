@@ -6,8 +6,10 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { run, parseArgs } from '../../../release/ci_linux_publish.mjs'
-import { StepError, mergeLinuxLatest } from '../../../release/linux_latest_lib.mjs'
+import { execFileSync } from 'node:child_process'
+import { run, parseArgs, WAIT_INTERVAL_MS, WAIT_LIMIT } from '../../../release/ci_linux_publish.mjs'
+import { StepError, mergeLinuxLatest, LATEST_PATH, INDEX_PATH } from '../../../release/linux_latest_lib.mjs'
+import { loadWorkflow } from '../helpers/workflow-model.mjs'
 
 const V = '0.2.38'
 const APP = `ASN_${V}_amd64.AppImage`
@@ -73,7 +75,7 @@ for (const [name, mk, want] of [
   test(`電腦版沒發：${name} → 丟白話錯誤，沒有任何上傳、也沒產任何檔`, async () => {
     const { fx, rel } = mk()
     const gh = fakeGh(rel)
-    await assert.rejects(run(fx.opts, { gh, fetchFn: fakeFetch }), e => e instanceof StepError && want.test(e.message))
+    await assert.rejects(run(fx.opts, { gh, fetchFn: fakeFetch, sleep: async () => {}, refresh: () => {} }), e => e instanceof StepError && want.test(e.message))
     assert.equal(gh.uploads(), 0)
     assert.ok(!fs.existsSync(fx.opts.out))
   })
@@ -150,3 +152,70 @@ for (const [name, over, want] of [
     assert.equal(gh.uploads(), 0)
   })
 }
+
+const realSite = rel => fs.readFileSync(new URL(`../../../site/public/${rel}`, import.meta.url), 'utf8')
+const desktopLatest = version => `${JSON.stringify({ ...JSON.parse(realSite('update/latest.json')), version, platforms: { 'windows-x86_64': JSON.parse(realSite('update/latest.json')).platforms['windows-x86_64'] } }, null, 2)}\n`
+
+function mainRepos() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-linux-wait-'))
+  const desk = path.join(root, 'desk'), job = path.join(root, 'job')
+  const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false', ...args], { cwd, stdio: 'pipe' })
+  const publish = (version, message) => {
+    fs.writeFileSync(path.join(desk, LATEST_PATH), desktopLatest(version))
+    git(desk, 'add', '-A'); git(desk, 'commit', '-m', message)
+  }
+  fs.mkdirSync(path.join(desk, path.dirname(LATEST_PATH)), { recursive: true })
+  fs.writeFileSync(path.join(desk, INDEX_PATH), realSite('index.html'))
+  git(desk, 'init', '-b', 'main')
+  publish('0.2.37', 'old')
+  git(root, 'clone', desk, job)
+  return { job, publish }
+}
+
+test('#4139 電腦版還沒寫到：每次重讀最新 main，電腦版寫上後照常發佈', async () => {
+  const { job, publish } = mainRepos()
+  const { opts } = fixture()
+  const waits = []
+  const sleep = async ms => { waits.push(ms); if (waits.length === 2) publish(V, 'desktop') }
+  const gh = fakeGh(PUBLIC)
+  const back = process.cwd()
+  process.chdir(job)
+  try {
+    const r = await run({ ...opts, latest: LATEST_PATH, index: INDEX_PATH }, { gh, fetchFn: fakeFetch, sleep })
+    assert.equal(r.latest.version, V)
+  } finally { process.chdir(back) }
+  assert.deepEqual(waits, [WAIT_INTERVAL_MS, WAIT_INTERVAL_MS])
+  assert.equal(gh.uploads(), 11)
+})
+
+test('#4139 電腦版一直沒寫到：等滿上限次數就失敗，沒有任何上傳', async () => {
+  const { opts } = fixture({ latest: { version: '0.2.37', platforms: {} } })
+  const gh = fakeGh(PUBLIC)
+  let waits = 0, refreshes = 0
+  await assert.rejects(run(opts, { gh, fetchFn: fakeFetch, sleep: async () => { waits++ }, refresh: () => { refreshes++ } }), /請先發電腦版/)
+  assert.deepEqual([waits, refreshes, gh.uploads()], [WAIT_LIMIT, WAIT_LIMIT, 0])
+})
+
+const windows = { signature: 'w', url: 'u' }
+for (const [name, latest, want] of [
+  ['官網版本比這次新', { version: '0.2.39', platforms: { 'windows-x86_64': windows } }, /版本是 0\.2\.39/],
+  ['版號不是三段數字', { version: 'next', platforms: { 'windows-x86_64': windows } }, /版本是 next/],
+  ['已有 Linux 項', { version: V, platforms: { 'windows-x86_64': windows, 'linux-x86_64': windows } }, /不覆蓋/],
+  ['不是合法的 JSON', null, /不是合法的 JSON/],
+]) {
+  test(`#4139 不是「電腦版還沒寫到」：${name} → 立刻失敗、不等`, async () => {
+    const { opts } = fixture(latest ? { latest } : {})
+    if (!latest) fs.writeFileSync(opts.latest, '{')
+    const gh = fakeGh(PUBLIC)
+    let waits = 0
+    await assert.rejects(run(opts, { gh, fetchFn: fakeFetch, sleep: async () => { waits++ }, refresh: () => {} }), want)
+    assert.deepEqual([waits, gh.uploads()], [0, 0])
+  })
+}
+
+test('#4139 linux-publish 的 job 時限容得下等滿上限再加原本的 20 分鐘', () => {
+  const file = '.github/workflows/asn-release-linux.yml'
+  const yml = fs.readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const minutes = Number(loadWorkflow(yml, file).wf.jobs['linux-publish']['timeout-minutes'])
+  assert.ok(minutes >= WAIT_LIMIT * WAIT_INTERVAL_MS / 60000 + 20, `timeout-minutes 只有 ${minutes}`)
+})

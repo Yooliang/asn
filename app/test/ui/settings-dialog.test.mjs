@@ -99,7 +99,7 @@ const seen = (m) => {
   const attrs = m.findAll('[aria-label],[placeholder],[title]').flatMap((el) => ['aria-label', 'placeholder', 'title'].map((a) => el.getAttribute(a)).filter(Boolean))
   return `${m.container.textContent}\n${attrs.join('\n')}`
 }
-const checks = (m) => m.findAll('input[type=checkbox]').map((el) => [el.getAttribute('aria-label'), el.checked])
+const checks = (m) => m.findAll('[role="switch"]').map((el) => [el.getAttribute('aria-label'), el.getAttribute('aria-checked') === 'true'])
 
 test('設定表單：每一類都轉得出來，各類原本的項目都在', async () => {
   const want = {
@@ -139,7 +139,7 @@ test('設定表單：照目前的值顯示（選中項、勾選、數字、文�
     assert.equal(m.find('.asn-segmented[aria-label="視窗外框"] .asn-seg[aria-checked="true"]').getAttribute('data-value'), 'native')
     assert.equal(m.find('.asn-segmented[aria-label="頭像模式"] .asn-seg[aria-checked="true"]').getAttribute('data-value'), 'right')
   })
-  await withCat('window', st, (m) => assert.ok(m.findAll('input[type=checkbox]').some((el) => el.checked), '登入時自動啟動打勾'))
+  await withCat('window', st, (m) => assert.ok(m.findAll('button.asn-toggle[role=switch]').some((el) => el.getAttribute('aria-label') === '登入時自動啟動 ASN' && el.getAttribute('aria-checked') === 'true'), '登入時自動啟動開著（#2718）'))
   await withCat('launch', st, (m) => {
     assert.equal(m.find('input[type=number]').value, '9')
     const text = m.container.textContent
@@ -168,7 +168,7 @@ test('設定表單：照目前的值顯示（選中項、勾選、數字、文�
   await withCat('voice', off, (m) => assert.ok(seen(m).includes('念出訊息要由維護者在後台啟用')))
 })
 
-test('設定表單：通知四個勾選照目前的值顯示', async () => {
+test('設定表單：通知四個開關照目前的值顯示', async () => {
   const st = fullState(); st.notify = { toast: false, msg: true, nudge: false, file: true }
   await withCat('notify', st, (m) => {
     assert.deepEqual(checks(m), [['右下角通知', false], ['通知聲音', true], ['震動聲音', false], ['收到檔案聲音', true]])
@@ -282,7 +282,7 @@ test('電腦設定第一頁（真的渲染）——登入帳號資訊與我的�
   })
   const withIds = fullState(); withIds.devices = withIds.devices.map(withIdentity)
   await withCat('devices', withIds, (m) => {
-    assert.ok(m.findAll('label.chk').some((l) => l.textContent.includes('允許別台設備替這台切換帳號')), '切換帳號的允許選項在這台詳情的連線安全裡（#1860）')
+    assert.ok(m.findAll('.dv-safety [role="switch"]').some((l) => l.textContent.includes('允許別台設備替這台切換帳號')), '切換帳號的允許選項在這台詳情的連線安全裡（#1860；#2718 換開關）')
     assertNoEl(m, '.login-set')
     assertNoEl(m, '.logout-set')
   }, { dev: 'H' })
@@ -334,10 +334,9 @@ test('視窗與系統匣：「ASN 意外關閉時自動重新開啟」預設關�
     assert.ok(html.includes('ASN 意外關閉時自動重新開啟'))
     assert.ok(html.includes('只在 ASN 意外關閉時重開，你自己按結束不會重開。'))
     assert.ok(!html.includes('恢復自動重開'))
-    // 預設關；勾起來會送 guard 指令
-    const box = m.find('input[aria-label="ASN 意外關閉時自動重新開啟"]')
-    assert.equal(box.checked, false)
-    await m.trigger(box, 'change', { checked: true })
+    const box = m.findAll('button.asn-toggle[role=switch]').find((el) => el.getAttribute('aria-label') === 'ASN 意外關閉時自動重新開啟')
+    assert.equal(box.getAttribute('aria-checked'), 'false')
+    await m.trigger(box, 'click')
     assert.deepEqual(m.emitted('act'), [['guard', true]])
   })
   st.guard = { ...st.guard, on: true, paused: 'ASN 最近反覆被關閉，已暫停自動重開。' }

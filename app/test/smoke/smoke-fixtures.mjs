@@ -40,6 +40,7 @@ export const fakeTable = ({ signedIn = true, needsLogin = false } = {}) => ({
   chat_visible: false,
   main_layout: null,
   invite_pending: null,
+  invite_peek: null,
   open_windows: [],
   acct_remote_list: { accounts: [] },
   claude_accounts_list: [],
@@ -365,10 +366,8 @@ export const mcloudAcctList = (now = SMOKE_NOW) => cloudAcctList(now, ['A', 'J',
 export const MCLOUD_LONG_NAME = '名字很長很長很長很長的雲端夥伴裝置名稱測試用來量省略號'
 export const MCLOUD_LONG_MEMBERS = MCLOUD_MEMBERS.map(m => m.id === 'C' ? { ...m, name: MCLOUD_LONG_NAME } : m)
 export const mcloudLongAcctList = (now = SMOKE_NOW) => { const r = mcloudAcctList(now); r.values.C = { ...officeNode(now), asn_online: false, accounts: [{ vendor: 'claude', email: 'me@example.com', plan: 'claude_max', current: true }] }; return r }
+export const MCLOUD_OFFLINE_MEMBERS = MCLOUD_MEMBERS.map(m => m.id === 'C' ? { ...m, agents: m.agents.map(a => ({ ...a, online: false })) } : m)
 export const MCLOUD_PROBE = { mcloud: true }
-// 手機「開新夥伴」第 2 步的廠牌卡（#2354）：夥伴 → ＋ → 開新夥伴 → 選辦公室 → 下一步；412、360 寬與大字型（1.3 倍）各一張。
-// 辦公室回報的啟動設定有 Claude、Gemini：卡片只寫名稱，右邊同一行放短標示（Gemini 無終端畫面；Grok、DeepSeek、MiniMax 尚未安裝，反灰不能選）；沒有「運行」。
-// 期待的字直接寫死（不從程式算出來，免得跟著程式一起錯）：名稱／標示／可不可選
 export const MLAUNCH_LAUNCHER = { profiles: [{ id: 'claude' }, { id: 'gemini' }], cwd_allow: ['D:/work'] }
 export const MLAUNCH_CARDS = ['Claude//可', 'Gemini/無終端畫面/可', 'Grok/尚未安裝/灰', 'DeepSeek/尚未安裝/灰', 'MiniMax/尚未安裝/灰']
 export const MLAUNCH_PROBES = {
