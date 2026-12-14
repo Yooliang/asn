@@ -102,7 +102,7 @@ git fetch origin main
 | 已經套過、只補紀錄 | `node release/backend_deploy.mjs db --record-only <檔…>`：清單規則相同，另外要對帳通過 |
 | 部署 relay 函式 | `node release/backend_deploy.mjs fn`：先對帳，部署後不帶金鑰呼叫一次，回 401 才記完成 |
 | 建第一筆基準 | 見下面「建第一筆基準」 |
-| 回退函式 | 在舊提交的工作目錄裡跑新版工具：`node <新版目錄>/release/backend_deploy.mjs fn --rollback <舊提交>` |
+| 回退函式 | 在舊提交的工作目錄裡跑新版工具：`node <新版目錄>/release/backend_deploy.mjs fn --rollback <舊提交>`。不對帳（資料庫仍是新的，舊提交一定對不上），部署後一樣要回 401 |
 | 回退資料庫 | `node release/backend_deploy.mjs db --rollback <舊提交> supabase/rollback/<回復檔>.sql`：照列出的順序跑，記完舊提交後自動撤銷，資料庫那邊變成「無法確認」 |
 | 線上和紀錄對不起來 | `node release/backend_deploy.mjs revoke db`（或 `fn`）：讓那一邊變成「無法確認」 |
 
@@ -130,7 +130,7 @@ node <新版目錄>/release/backend_deploy.mjs fn --record-only
 
 守則：
 - **正式庫不要用 `supabase db push`，也不要用 `db pull`、`migration repair`**：記錄表 `schema_migrations` 不完整（只到 2026-10-20），`migration list` 和 push 看到的狀態都不準。要上哪一支就用部署指令跑那一支，跑完查實際結果（函式、欄位是否如預期）。
-- **發 relay 函式之前一定對帳**：部署指令會先跑 `node supabase/tools/schema-check.mjs`（要先 `supabase link`、裝 pglite，見上面的準備）。結束碼 0 才發；1＝它列出是哪幾支 migration 沒套齊，處理完重跑；2＝沒對成，一樣不發。它比 `public`、`relay` 的函式（本體、回傳型別、security definer、函式層級的設定）、欄位、索引、約束；只改資料、排程、觸發器、權限、RLS 的 migration 它看不到，那幾種套完自己查。
+- **發 relay 函式之前一定對帳**：部署指令會先跑 `node supabase/tools/schema-check.mjs`（回退除外；要先 `supabase link`、裝 pglite，見上面的準備）。結束碼 0 才發；1＝它列出是哪幾支 migration 沒套齊，處理完重跑；2＝沒對成，一樣不發。它比 `public`、`relay` 的函式（本體、回傳型別、security definer、函式層級的設定）、欄位、索引、約束；只改資料、排程、觸發器、權限、RLS 的 migration 它看不到，那幾種套完自己查。
 - 套一支 migration 之後，在對應的 PR 或單上留一行「已套用（時間、驗證結果）」。
 - migration 只新增檔案，已套用的不改；每個 migration 盡量附回復做法（見 `supabase/rollback/` 的寫法）。
 - `supabase/.temp/` 是 CLI 的本機暫存，已列入 `.gitignore`。

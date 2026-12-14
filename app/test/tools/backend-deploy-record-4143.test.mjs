@@ -254,6 +254,20 @@ test('#4143 缺 pglite 時套 migration 之前就停下', () => withRepo(async r
   assert.equal(r.records('db').length, 2)
 }))
 
+test('#4143 回退函式不對帳：資料庫比舊提交新、沒裝 pglite 也能回退', () => withRepo(async r => {
+  await r.baseline()
+  r.commit({ [M2]: 'select 2;', [RELAY]: 'export const v = 2' })
+  assert.equal((await r.deploy(['db', M2])).code, 0)
+  assert.equal((await r.deploy(['fn'])).code, 0)
+  r.git(['checkout', '--quiet', '--detach', r.first])
+  fs.rmSync(path.join(r.work, 'node_modules'), { recursive: true })
+  const out = await r.deploy(['fn', '--rollback', r.first], { fail: SCHEMA_CHECK })
+  assert.equal(out.code, 0, out.text)
+  assert.deepEqual(out.commands, [FUNCTION_DEPLOY])
+  assert.deepEqual(out.probes, [PROBE_URL])
+  assert.equal(r.records('fn').filter(x => x === `done:${r.first}`).length, 2)
+}))
+
 test('#4143 回退函式要在舊提交的工作目錄裡跑', () => withRepo(async r => {
   r.commit({ [RELAY]: 'export const v = 2' })
   await r.baseline()

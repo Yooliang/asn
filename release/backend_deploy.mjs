@@ -156,8 +156,8 @@ async function deploy(opts, { git, root, run, probe, now, log }) {
   const record = readRecord(git, side)
   checkRecord(git, opts, record, sha)
   const files = opts.command === 'db' ? migrationFiles(git, opts, record.done, sha) : []
-  checkTools(root, !(opts.command === 'db' && opts.rollback))
-  if (opts.command === 'fn' || opts.recordOnly) run(SCHEMA_CHECK)
+  checkTools(root, !opts.rollback)
+  if (!opts.rollback && (opts.command === 'fn' || opts.recordOnly)) run(SCHEMA_CHECK)
   const time = startRecord(git, side, record, sha, now)
   if (!opts.recordOnly) {
     if (opts.command === 'db') {
