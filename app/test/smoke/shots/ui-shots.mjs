@@ -14,7 +14,7 @@ import { SCENARIOS, findBrowser, probeKind, probeSource } from '../smoke-lib.mjs
 import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, shotScenarioSource, waitQuiet, widenProbe, SHOT_QUIET_MS, SHOT_QUIET_CAP_MS } from '../lib/scenario-page.mjs'
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from '../smoke-input.mjs'
 import { MOBILE_TOLERANCE, shardScenarios, cjkProbeSource, cjkVerdict, toolBroken, compareImages, coverage, decodePng, diffLines, encodePng, formatReport, freezeSource, isMonochrome, parseShotArgs, rowStatus, sampleScenarios, scenarioSkin, scenarioWidth, shotScenarios, sideBySide, snapshotSource, strictFailed, UNSTABLE_SCENARIOS, isPassing } from './ui-shots-lib.mjs'
-import { loadIntended } from './ui-shots-intended.mjs'
+import { baseSettingKeys, isNewSettingPage, loadIntended, setPageProblem } from './ui-shots-intended.mjs'
 import { applyRepeatProbe, diffMask, diffStats, exactScenarios, formatRepeatReport, repeatStateSource } from './ui-shots-repeat.mjs'
 
 const fatal = m => { console.error(`畫面截圖比對無法執行：${m}`); process.exit(2) }
@@ -57,6 +57,7 @@ for (const [label, dir] of [['--base', baseUi], ['--new', newUi]]) {
   if (!fs.existsSync(path.join(dir, 'pages/m/m.html'))) fatal(`${label} ${dir} 不像 ui 資料夾（找不到 m.html）`)
   if (!fs.existsSync(path.join(dir, 'vendor', 'vue.global.prod.js'))) fatal(`${label} ${dir} 沒有 vendor/（先在那份程式碼裡執行 node ../release/prep.mjs）`)
 }
+const baseKeys = await baseSettingKeys(baseUi)
 for (const d of ['base', 'new', 'diff']) fs.rmSync(path.join(out, d), { recursive: true, force: true })
 for (const p of intended.problems) console.log(`::error::「故意的差異」清單：${p}`)
 
@@ -64,10 +65,7 @@ for (const p of intended.problems) console.log(`::error::「故意的差異」�
 const SMOKE_FILES = makeSmokeFiles('asn-shots-files-')
 const session = makeBrowserSession({ dirs: [baseUi, newUi], files: () => [SMOKE_FILES] })
 
-// 假後台表固定時間、每個情境只組一次，基準與新版用同一份：見 scenario-page.mjs 的 tableAt
-
-// 跑一個情境（流程同 smoke-ui 的 runScenario：開頁→假 Tauri→等掛上→探測→widen→等滑頁停→截圖），再凍住畫面取結構快照
-async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
+async function runShot(cdp, sc, base, { wantCjk = false, isNew = false } = {}) {
   const errors = []
   const { targetId, sessionId, S } = await openTarget(cdp)
   const chooserWaiters = []
@@ -90,7 +88,8 @@ async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
       await sleep(300)
     }
     if (probeWhy) res.probeWhy = `${probeKind(sc.probe)}：${probeWhy}`
-    if (probeWhy && sc.probe?.setPage) res.problems.push(`設定頁沒有畫出來（${probeWhy}）`)   // 基準與新版同樣畫不出來也不能算「一致」（R9 假綠）
+    const problem = setPageProblem(sc, probeWhy, isNew)
+    if (problem) res.problems.push(problem)
     const settled = await pagerSettleResult(S)
     if (!settled.ok) res.notes.push(`截圖前：${settled.thrown ? settled.thrown.message : (settled.why || '等滑頁停下來時沒有回結果')}`)
     const fz = await evalValue(S, freezeSource(), true)
@@ -167,8 +166,7 @@ async function shootAll(cdp, bases) {
     const ts = Date.now()
     const row = { name: sc.name, page: sc.page.split('?')[0], width: scenarioWidth(sc), skin: scenarioSkin(sc), intended: intended.names.get(sc.name)?.file }
     try {
-      // 基準與新版一個接一個跑（同時開兩頁會讓靠計時器的探測讀到不同時間點的畫面，同一份程式碼也會誤報差異）
-      const a = await runShot(cdp, sc, bases[0], { wantCjk: !cjk })
+      const a = await runShot(cdp, sc, bases[0], { wantCjk: !cjk, isNew: isNewSettingPage(sc, baseKeys) })
       const b = await runShot(cdp, sc, bases[1])
       save('base', sc.name, a); save('new', sc.name, b)
       if (a.cjk) cjk = a.cjk

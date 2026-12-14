@@ -291,6 +291,10 @@ impl Manager {
         self.inner.lock().unwrap().running.as_ref().and_then(|r| r.directory.clone())
     }
 
+    pub(crate) fn partner_ops(&self) -> Option<Arc<PartnerOps>> {
+        self.inner.lock().unwrap().running.as_ref().and_then(|r| r.ops.clone())
+    }
+
     fn legacy(&self) -> bool {
         !self.node.is_empty() && matches!(handoff::legacy_status(&self.work_dir, std::process::id(), lock::holder_alive(&self.work_dir)), handoff::Legacy::Running { .. })
     }
