@@ -3,7 +3,7 @@ use super::*;
 use crate::launch::stuck_prompt::{StuckPrompt, PARTNER_TEXT};
 
 fn prompt() -> StuckPrompt {
-    StuckPrompt { name: "T-乙".into(), excerpt: " Do you want to proceed?\n ❯ 1. Yes\n   2. No".into(), partner: None }
+    StuckPrompt { name: "T-乙".into(), excerpt: " Do you want to proceed?\n ❯ 1. Yes\n   2. No".into(), partner: None, switch_model: false }
 }
 
 const WHO: &str = "p_aabbccddeeff00112233";
@@ -38,6 +38,19 @@ async fn 兩份通知都送_擁有者帶畫面片段_夥伴收到白話() {
     assert_eq!(p.len(), 1, "夥伴本人那份：{:?}", h.fr.sent());
     assert_eq!(p[0]["to_agent"], "T-乙", "寄進它自己的視窗");
     assert!(PARTNER_TEXT.contains("超過 5 分鐘") && PARTNER_TEXT.contains("停掉它"));
+}
+
+#[tokio::test]
+async fn 切換模型框_夥伴收到切換模型文字_不是一般確認框文字() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.core.stuck_prompt_enqueue(T0, StuckPrompt { excerpt: " Switch model?\n ❯ 1. Yes, switch to Sonnet\n   2. No, go back".into(), switch_model: true, ..prompt() });
+    h.core.stuck_prompt_send(T0).await;
+    let owner: Vec<Value> = h.fr.wait_notices().into_iter().filter(|b| b["kind"] == "stuck_prompt").collect();
+    assert_eq!(owner.len(), 1, "擁有者那份：{owner:?}");
+    assert!(owner[0]["detail"].as_str().unwrap().contains("Switch model?"), "要附看得到的那一段畫面");
+    let partner: Vec<Value> = h.fr.sent().into_iter().filter(|b| b["body"] == crate::launch::stuck_prompt::PARTNER_SWITCH_TEXT).collect();
+    assert_eq!(partner.len(), 1, "夥伴本人那份：{:?}", h.fr.sent());
+    assert_ne!(partner[0]["body"], PARTNER_TEXT);
 }
 
 #[tokio::test]
