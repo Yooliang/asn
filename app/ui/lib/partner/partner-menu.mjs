@@ -5,6 +5,7 @@
 import { REASON, CLOSED_REASONS, isNotPairedYetText } from './partner-ops.mjs'
 import { manageItems } from './archive.mjs'
 import { phoneOpApplies, phoneOpsRows } from '../mobile/mobile-ops.mjs'
+import { DISMISS_PENDING_KEY, DISMISS_PENDING_LABEL } from './partner.mjs'
 
 // ---------- 反灰原因（20 字內） ----------
 export const WHY_MAX = 20
@@ -58,10 +59,12 @@ function moreRow(item, slots) {
 
 // 右鍵與 Aero「管理」：其他項目每一種夥伴都列（用不到的變灰），拿掉「切換模型」（大按鈕與右鍵各有自己那一格）。
 // 喚醒只在用得到時才列（#1557：離線、而且不是內建通道的工作者；在線時不再顯示灰色的「不需要喚醒」），規則跟手機、「更多」同一條（phoneOpApplies）
-function deskRows(friend, ctx) {
-  return manageItems(friend, ctx)
+function deskRows(friend, ctx, surface) {
+  const rows = manageItems(friend, ctx)
     .filter(i => i.key !== 'model' && (i.key !== 'resume' || phoneOpApplies('resume', friend)))
     .map(i => ({ key: `p:${i.key}`, label: `${i.label}${NO_DOTS.includes(i.key) ? '' : '…'}`, ok: i.ok, reason: i.ok ? '' : briefWhy(i.reason) }))
+  if (surface === 'context' && friend?.pending === true) rows.push({ key: `p:${DISMISS_PENDING_KEY}`, label: DISMISS_PENDING_LABEL, ok: true, reason: '' })
+  return rows
 }
 
 /**
@@ -72,8 +75,8 @@ function deskRows(friend, ctx) {
  * - phone：用不到的藏起來，喚醒、切換模型排最前，說明是完整長句，key 不加前綴
  */
 export function buildPartnerMenu(friend, ctx = {}, surface, opts = {}) {
-  if (surface === 'context') return deskRows(friend, ctx)
-  if (surface === 'panel') return deskRows(friend, ctx).filter(i => i.key !== 'p:resume')
+  if (surface === 'context') return deskRows(friend, ctx, surface)
+  if (surface === 'panel') return deskRows(friend, ctx, surface).filter(i => i.key !== 'p:resume')
   if (surface === 'phone') return phoneOpsRows(manageItems(friend, { ...ctx, phone: ctx.phone !== false }), friend)
   if (surface === 'more') return phoneOpsRows(manageItems(friend, ctx), friend).map(i => moreRow(i, opts.slots ?? {}))
   throw new Error(`不認得的選單入口：${surface}`)

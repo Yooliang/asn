@@ -6,7 +6,7 @@ import { opLineNote, runFor } from '../../lib/mobile/mobile-ops.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
 import { authApi } from '../../lib/core/tauri.mjs'
 import { chatBarApi, launchApi, localTermApi, opsApi, partnerConsoleApi, partnerNoticeApi } from './ops-transport.mjs'
-import { resolvePending } from '../../lib/partner/partner.mjs'
+import { DISMISS_PENDING_KEY, dismissPending, resolvePending } from '../../lib/partner/partner.mjs'
 import { loadEnvNotice } from '../../lib/notice/env-notice.mjs'
 import {
   BUDDY_CONSOLE_LABEL, CONSOLE_QUERY_TIMEOUT_MS, consoleReq, engineForProfile, withTimeout
@@ -86,6 +86,7 @@ export function openPartnerOp(it) {
   const f = buddyMenuFriend.value
   if (!f || !it?.ok) return   // 反灰的項目：點了不送出任何動作，選單也不收起（可以接著讀說明）
   closeBuddyMenu()
+  if (it.key === DISMISS_PENDING_KEY && f.pending === true) { launchPending.value = dismissPending(launchPending.value, f.id); showResult('ok', '已移除這一列；夥伴如果還在跑，出現在名單時會自己回來。', { at: 'list' }); return }
   if (it.key === 'archive' || it.key === 'unarchive') { void setArchived(f, it.key === 'archive'); return }
   Object.assign(opDlg, { open: true, op: it.key, friend: f, item: it, taken: friends.value.filter(x => x && x.node === f.node && x.agent).map(x => String(x.agent)) })
 }
