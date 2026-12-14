@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { isMainScript } from '../build/lib/root.mjs'
-import { COMMENT_BASELINE_GIT, commentCountOf, commentLines, isScannedFile, kindOfFile, readCommentBaseline } from './comment-lines.mjs'
+import { COMMENT_BASELINE_GIT, commentCountOf, commentLines, isScannedFile, kindOfFile, readCommentBaseline, renamedSince } from './comment-lines.mjs'
 import { existsAt, showAt } from '../app/test/helpers/pr-base.mjs'
 
 export const ITEMS = [
@@ -453,17 +453,19 @@ export function staleCommentInput(base, files, cwd = process.cwd()) {
   const baseBaseline = existsAt(cwd, mergeBase, COMMENT_BASELINE_GIT) ? JSON.parse(showAt(cwd, mergeBase, COMMENT_BASELINE_GIT)).files : null
   const headFile = path.join(cwd, COMMENT_BASELINE_GIT)
   const headBaseline = fs.existsSync(headFile) ? readCommentBaseline(headFile) : {}
+  const renames = renamedSince(cwd, mergeBase)
+  if (baseBaseline) for (const [file, from] of renames) if (!(file in baseBaseline) && from in baseBaseline) baseBaseline[file] = baseBaseline[from]
   const counts = {}
   const near = {}
   for (const file of files) {
     const n = commentCountOf(file, cwd)
     if (n !== null) counts[file] = n
-    if (!isScannedFile(file) || !existsAt(cwd, mergeBase, file) || !existsAt(cwd, 'HEAD', file)) continue
-    const ranges = hunkRanges(git(['diff', '-U3', '--no-renames', '--no-color', '--no-ext-diff', mergeBase, 'HEAD', '--', file], cwd))
-    const kind = kindOfFile(file)
+    const from = renames.get(file) ?? file
+    if (!isScannedFile(file) || !existsAt(cwd, mergeBase, from) || !existsAt(cwd, 'HEAD', file)) continue
+    const ranges = hunkRanges(git(['diff', '-U3', '-M', '--no-color', '--no-ext-diff', mergeBase, 'HEAD', '--', ...new Set([from, file])], cwd))
     near[file] = {
-      was: commentsWithin(showAt(cwd, mergeBase, file), kind, ranges.before),
-      now: commentsWithin(showAt(cwd, 'HEAD', file), kind, ranges.after),
+      was: commentsWithin(showAt(cwd, mergeBase, from), kindOfFile(from), ranges.before),
+      now: commentsWithin(showAt(cwd, 'HEAD', file), kindOfFile(file), ranges.after),
     }
   }
   return { baseBaseline, headBaseline, counts, near }
