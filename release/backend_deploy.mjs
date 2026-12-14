@@ -156,13 +156,14 @@ async function deploy(opts, { git, root, run, probe, now, log }) {
   const record = readRecord(git, side)
   checkRecord(git, opts, record, sha)
   const files = opts.command === 'db' ? migrationFiles(git, opts, record.done, sha) : []
-  const needSchemaCheck = opts.command === 'fn' || opts.recordOnly
-  checkTools(root, needSchemaCheck)
-  if (needSchemaCheck) run(SCHEMA_CHECK)
+  checkTools(root, !(opts.command === 'db' && opts.rollback))
+  if (opts.command === 'fn' || opts.recordOnly) run(SCHEMA_CHECK)
   const time = startRecord(git, side, record, sha, now)
   if (!opts.recordOnly) {
-    if (opts.command === 'db') for (const file of files) run(migrationCommand(file))
-    else {
+    if (opts.command === 'db') {
+      for (const file of files) run(migrationCommand(file))
+      if (!opts.rollback) run(SCHEMA_CHECK)
+    } else {
       run(FUNCTION_DEPLOY)
       const status = await probe(PROBE_URL)
       if (status !== 401) refuse(`部署後不帶金鑰呼叫 relay 應該回 401，實際回 ${status}；沒有記成完成`)

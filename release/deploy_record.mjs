@@ -68,9 +68,10 @@ export function sideChanges(git, side, from, to) {
   return changes
 }
 
-function sideState(git, tags, side, sha) {
+function sideState(git, tags, side, sha, touched) {
   const latest = recordGroups(tags, side).at(-1)
-  if (!latest?.done) return 'unknown'
+  if (!latest) return touched ? 'unknown' : 'none'
+  if (!latest.done) return 'unknown'
   ensureCommit(git, latest.done, tagName(side, latest.time, 'done'))
   return git(['diff', '--name-only', '--no-renames', '-z', latest.done, sha, '--', side.dir])
     .split('\0').some(f => f && !isTestCiOrDoc(f)) ? 'not-deployed' : 'deployed'
@@ -79,8 +80,6 @@ function sideState(git, tags, side, sha) {
 export function recordedState(git, sha, files) {
   const tags = remoteTags(git)
   const states = Object.values(SIDES)
-    .filter(side => files.some(f => f.startsWith(`${side.dir}/`)))
-    .map(side => sideState(git, tags, side, sha))
-  if (!states.length) return 'unknown'
-  return ['unknown', 'not-deployed'].find(s => states.includes(s)) ?? 'deployed'
+    .map(side => sideState(git, tags, side, sha, files.some(f => f.startsWith(`${side.dir}/`))))
+  return ['unknown', 'not-deployed'].find(s => states.includes(s)) ?? (files.length ? 'deployed' : 'none')
 }

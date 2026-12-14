@@ -37,7 +37,7 @@ function backendCheck(backend) {
   if (backend?.state === 'none') return check('後台', 'ok', '上一版之後沒有動到資料庫與 relay')
   if (backend?.state === 'deployed') return check('後台', 'ok', `這一版需要的${touched}都已部署`)
   if (backend?.state === 'not-deployed') return check('後台', 'no', `這一版需要的${touched}還沒部署`)
-  if (!files.length) return check('後台', 'unknown', '查不出這一版要部署哪些後台改動')
+  if (!files.length) return check('後台', 'unknown', '後台的部署紀錄無法確認（沒做完、撤銷過或讀不到）')
   return check('後台', 'unknown', `這一版動到${touched}，程式查不出是否已部署`)
 }
 
@@ -96,7 +96,6 @@ function lastRelease(git, warn) {
 
 function backendState(git, last, sha, files, warn) {
   if (!last) return 'unknown'
-  if (!files.length) return 'none'
   try {
     return recordedState(git, sha, files)
   } catch (e) {

@@ -114,7 +114,7 @@ test('#4143 閘：兩邊都部署了才放行，只部署一邊或落後不放�
 
   const db = await r.deploy(['db', M2])
   assert.equal(db.code, 0, db.text)
-  assert.deepEqual(db.commands, [migrationCommand(M2)])
+  assert.deepEqual(db.commands, [migrationCommand(M2), SCHEMA_CHECK])
   assert.deepEqual(r.gate(), { state: 'not-deployed', release: false })
 
   const fn = await r.deploy(['fn'])
@@ -198,6 +198,60 @@ test('#4143 回退函式後，上一版之後函式有改動就擋下', () => wi
   assert.equal((await r.deploy(['fn', '--rollback', r.first])).code, 0)
   r.git(['checkout', '--quiet', 'main'])
   assert.deepEqual(r.gate(), { state: 'not-deployed', release: false })
+}))
+
+test('#4143 上一版以來沒改後台：沒有紀錄照放行，撤銷過就擋', () => withRepo(async r => {
+  r.release()
+  assert.deepEqual(r.gate(), { state: 'none', release: true })
+  await r.baseline()
+  assert.deepEqual(r.gate(), { state: 'none', release: true })
+  for (const side of ['db', 'fn']) {
+    assert.equal((await r.deploy(['revoke', side])).code, 0)
+    assert.deepEqual(r.gate(), { state: 'unknown', release: false }, side)
+    assert.equal((await r.deploy([side, '--record-only', '--take-over'])).code, side === 'db' ? 0 : 1)
+  }
+}))
+
+test('#4143 上一版以來沒改後台：回退函式就擋', () => withRepo(async r => {
+  await r.baseline()
+  r.commit({ [RELAY]: 'export const v = 2' })
+  assert.equal((await r.deploy(['fn'])).code, 0)
+  r.release()
+  assert.deepEqual(r.gate(), { state: 'none', release: true })
+  r.git(['checkout', '--quiet', '--detach', r.first])
+  assert.equal((await r.deploy(['fn', '--rollback', r.first])).code, 0)
+  r.git(['checkout', '--quiet', 'main'])
+  assert.deepEqual(r.gate(), { state: 'not-deployed', release: false })
+}))
+
+test('#4143 上一版以來沒改後台：回退資料庫就擋', () => withRepo(async r => {
+  await r.baseline()
+  r.commit({ [M2]: 'select 2;', [DOWN]: 'select 0;' })
+  assert.equal((await r.deploy(['db', M2])).code, 0)
+  r.release()
+  assert.deepEqual(r.gate(), { state: 'none', release: true })
+  assert.equal((await r.deploy(['db', '--rollback', r.first, DOWN])).code, 0)
+  assert.deepEqual(r.gate(), { state: 'unknown', release: false })
+}))
+
+test('#4143 套完 migration 對帳不過就不寫完成', () => withRepo(async r => {
+  await r.baseline()
+  r.commit({ [M2]: 'select 2;' })
+  const out = await r.deploy(['db', M2], { fail: SCHEMA_CHECK })
+  assert.equal(out.code, 2)
+  assert.deepEqual(out.commands, [migrationCommand(M2), SCHEMA_CHECK])
+  assert.equal(r.records('db').filter(x => x.startsWith('done:')).length, 1)
+}))
+
+test('#4143 缺 pglite 時套 migration 之前就停下', () => withRepo(async r => {
+  await r.baseline()
+  r.commit({ [M2]: 'select 2;' })
+  fs.rmSync(path.join(r.work, 'node_modules'), { recursive: true })
+  const out = await r.deploy(['db', M2])
+  assert.equal(out.code, 1)
+  assert.match(out.text, /pglite/)
+  assert.deepEqual(out.commands, [])
+  assert.equal(r.records('db').length, 2)
 }))
 
 test('#4143 回退函式要在舊提交的工作目錄裡跑', () => withRepo(async r => {
@@ -312,7 +366,7 @@ test('#4143 照檔名順序一支一支套', () => withRepo(async r => {
   await r.baseline()
   r.commit({ [M2]: 'select 2;', [M3]: 'select 3;' })
   const out = await r.deploy(['db', M3, M2])
-  assert.deepEqual(out.commands, [migrationCommand(M2), migrationCommand(M3)])
+  assert.deepEqual(out.commands, [migrationCommand(M2), migrationCommand(M3), SCHEMA_CHECK])
 }))
 
 test('#4143 舊的 migration 被改過就不能直接套', () => withRepo(async r => {

@@ -98,17 +98,33 @@ git fetch origin main
 
 | 要做什麼 | 指令 |
 |---|---|
-| 套新增的 migration | `node release/backend_deploy.mjs db <檔…>`（路徑從倉庫根算）：清單要剛好等於上一次完成之後新增的那幾支，照檔名順序一支一支跑 |
+| 套新增的 migration | `node release/backend_deploy.mjs db <檔…>`（路徑從倉庫根算）：清單要剛好等於上一次完成之後新增的那幾支，照檔名順序一支一支跑；套完再對帳，通過才記完成 |
 | 已經套過、只補紀錄 | `node release/backend_deploy.mjs db --record-only <檔…>`：清單規則相同，另外要對帳通過 |
 | 部署 relay 函式 | `node release/backend_deploy.mjs fn`：先對帳，部署後不帶金鑰呼叫一次，回 401 才記完成 |
-| 建第一筆基準 | 在已部署的那個提交上跑 `db --record-only` 和 `fn --record-only`（不用列檔案） |
+| 建第一筆基準 | 見下面「建第一筆基準」 |
 | 回退函式 | 在舊提交的工作目錄裡跑新版工具：`node <新版目錄>/release/backend_deploy.mjs fn --rollback <舊提交>` |
 | 回退資料庫 | `node release/backend_deploy.mjs db --rollback <舊提交> supabase/rollback/<回復檔>.sql`：照列出的順序跑，記完舊提交後自動撤銷，資料庫那邊變成「無法確認」 |
 | 線上和紀錄對不起來 | `node release/backend_deploy.mjs revoke db`（或 `fn`）：讓那一邊變成「無法確認」 |
 
+#### 建第一筆基準
+
+和回退一樣：紀錄要指向實際部署的那個提交，不是 `main`（主線可能已有還沒部署的改動）。舊提交裡沒有這支工具時，在舊提交的工作目錄裡跑新版目錄的腳本。以下在新版目錄（倉庫根）開始，目前的 relay 與 migration 對應提交 `e60016bc`：
+
+```
+git fetch origin main
+git worktree add --detach ../asn-baseline e60016bc
+cd ../asn-baseline
+npx -y supabase@2 link --project-ref etccgmkrosbzpltudlgt
+npm i --no-save --no-package-lock @electric-sql/pglite@0.5.13 supabase@2
+node <新版目錄>/release/backend_deploy.mjs db --record-only
+node <新版目錄>/release/backend_deploy.mjs fn --record-only
+```
+
+不用列檔案。`<新版目錄>` 換成含這支工具的工作目錄路徑。
+
 - 工具只部署已經在 `origin/main` 上、而且是上一次完成那個提交的後代；`supabase/` 有沒提交的改動就拒絕。
 - 最新一筆只有 `start`（有人正在部署、上次失敗，或撤銷過）就拒絕；查清楚之後加 `--take-over`。
-- migration 套到一半失敗：已經套上的那幾支不會自動還原。先查正式庫，能重跑就加 `--take-over` 重跑；不能重跑的，處理到對帳通過後用 `db --record-only --take-over <這次全部新增的檔>`。
+- migration 套到一半失敗，或套完對帳不過：已經套上的那幾支不會自動還原。先查正式庫，能重跑就加 `--take-over` 重跑；不能重跑的，處理到對帳通過後用 `db --record-only --take-over <這次全部新增的檔>`。
 - 舊的 migration 被改或刪掉時 `db` 會拒絕，查清楚後用 `--record-only`。
 - 紀錄不包含念出訊息的 Cloudflare Worker，也不包含函式的環境變數。
 
