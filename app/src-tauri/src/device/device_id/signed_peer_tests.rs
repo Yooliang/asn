@@ -177,7 +177,7 @@ fn 守門_自動認回只有四個收得到後台證明的地方能叫() {
                 continue;
             }
             let code = crate::settings::src_scan::prod_source(&text);
-            if code.contains("live::allow_again(") {
+            for _ in code.matches("live::allow_again(") {
                 again.push(rel.clone());
             }
             if code.contains("live::trust_signed(") {
@@ -194,6 +194,14 @@ fn 守門_自動認回只有四個收得到後台證明的地方能叫() {
     assert_eq!(by_request, vec!["device/device_id/signed_peer.rs", "lib/remote_setup.rs"]);
     again.sort();
     assert_eq!(again, vec!["android/android.rs", "lib/view_backend.rs"], "重新記住只有手機與電腦的設定頁命令能叫");
+}
+
+#[test]
+fn 守門_電腦版重新記住的命令與允許登入的確認框() {
+    let desk = include_str!("../../lib/view_backend.rs").replace("\r\n", "\n");
+    let restore = desk.split("fn device_known_restore(").nth(1).unwrap().split("\n}\n").next().unwrap();
+    assert!(restore.contains("live::allow_again("), "電腦版重新記住只能從設定頁的命令");
+    assert!(desk.contains("ask_login_ok(&handle, &peer.name, &peer.node, &peer.sign_pub, peer.signed)"), "允許登入的確認框要知道這台是不是帶本人證明");
 }
 
 #[test]

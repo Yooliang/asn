@@ -242,8 +242,6 @@ fn 守門_手機確認與忘記只有兩個命令能叫_橋_收發室不碰() {
     assert!(desk_answer.find("if out != \"right\"").expect("答對才往下") < desk_answer.find("confirm_passed(").unwrap(), "沒答對不確認");
     let forget = owners("live::forget(");
     assert!(!forget.is_empty() && forget.iter().all(|f| f == "android_known_forget"), "{forget:?}");
-    let restore = owners("live::allow_again(");
-    assert!(!restore.is_empty() && restore.iter().all(|f| f == "android_known_restore"), "{restore:?}");
     for f in ["bridge/mod.rs", "bridge/launcher.rs", "cli/mod.rs", "headless.rs", "view/view_d.rs", "view/view_remote.rs", "relay.rs"] {
         if let Ok(s) = std::fs::read_to_string(root.join(f)) {
             let s = crate::settings::src_scan::prod_source(&s).to_string();
@@ -280,9 +278,6 @@ fn 守門_忘記只有本機設定頁能叫_記住只有收到請求時() {
             .collect()
     };
     assert!(fns("device_id::live::forget(").iter().all(|f| f == "device_known_forget"), "忘記只能從設定頁的命令");
-    let again = fns("device_id::live::allow_again(");
-    assert!(!again.is_empty() && again.iter().all(|f| f == "device_known_restore"), "重新記住只能從設定頁的命令：{again:?}");
-    assert!(lib.contains("ask_login_ok(&handle, &peer.name, &peer.node, &peer.sign_pub, peer.signed)"), "允許登入的確認框要知道這台是不是帶本人證明");
     let login_ok = fns("device_id::live::set_login_ok(");
     assert!(!login_ok.is_empty() && login_ok.iter().all(|f| f == "device_known_login_ok"), "允許替這台登入只能從設定頁的命令：{login_ok:?}");
     assert_eq!(lib.matches("set_login_ok(").count(), 2, "lib.rs 只有設定頁的命令會改（打開、關掉各一處）");
