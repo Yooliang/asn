@@ -1480,7 +1480,7 @@
     "app/test/ui/partner-menu.test.mjs": 2,
     "app/test/ui/partner-notice.test.mjs": 1,
     "app/test/ui/partner-op-contract.test.mjs": 6,
-    "app/test/ui/partner-op-lastrecv-2177.test.mjs": 15,
+    "app/test/ui/partner-op-lastrecv-2177.test.mjs": 12,
     "app/test/ui/partner-ops-cloudnode-2871.test.mjs": 4,
     "app/test/ui/partner-ops-ui.test.mjs": 3,
     "app/test/ui/partner-ops.test.mjs": 11,
