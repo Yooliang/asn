@@ -86,6 +86,36 @@ fn 寫進檔案_換掉之後讀回來還是新的那把() {
 }
 
 #[test]
+fn _4072_換了公鑰_舊的憑證和答題一起清掉_同一把照留() {
+    let dir = tempfile::tempdir().unwrap();
+    let node = "pc-4072-drop";
+    live::trust_signed(dir.path(), node, "工作機", OLD, 1).unwrap();
+    crate::consent::issue(crate::consent::Action::Input, node).unwrap();
+    let quiz = crate::known_pick::issue(node, OLD, 0).unwrap();
+    live::trust_signed(dir.path(), node, "", OLD, 2).unwrap();
+    assert_eq!((crate::consent::pending_for(node), crate::known_pick::node_of(&quiz).is_some()), (1, true));
+    live::trust_signed(dir.path(), node, "", NEW, 3).unwrap();
+    assert_eq!((crate::consent::pending_for(node), crate::known_pick::node_of(&quiz)), (0, None));
+}
+
+#[test]
+fn _4072_被擋下的按重新認之後_帶證明的照舊自動認回() {
+    let dir = tempfile::tempdir().unwrap();
+    live::trust_signed(dir.path(), "pc", "工作機", OLD, 1).unwrap();
+    assert!(live::mark_blocked(dir.path(), "pc", NEW).unwrap());
+    assert!(live::forget(dir.path(), "pc").unwrap());
+    assert_eq!(live::trust_signed(dir.path(), "pc", "工作機", NEW, 2).unwrap(), Accept::Added);
+}
+
+#[test]
+fn _4072_換金鑰那行記錄_只有節點和指紋前八碼() {
+    let line = super::signed_peer::replaced_line("pc", NEW);
+    let fp = fingerprint(NEW);
+    assert!(line.contains("pc") && line.contains(&fp[..8]), "{line}");
+    assert!(!line.contains(&fp) && !line.contains(NEW), "{line}");
+}
+
+#[test]
 fn 手機要求登入帶不帶本人證明_只認後台明白說是() {
     let ask = |v: serde_json::Value| {
         let mut body = serde_json::json!({ "setup_requested": true, "setup_rid": "R", "setup_payload": "{}", "setup_sig": "S", "setup_p_node": "PH", "setup_p_sign_pub": "K" });

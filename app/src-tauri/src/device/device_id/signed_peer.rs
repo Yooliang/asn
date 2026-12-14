@@ -1,5 +1,10 @@
-use super::{live, valid_sign_pub, verify, KnownPeers, Tofu};
+use super::{fingerprint, live, valid_sign_pub, verify, KnownPeers, Tofu};
 use std::path::Path;
+
+pub(super) fn replaced_line(node: &str, sign_pub: &str) -> String {
+    let fp8: String = fingerprint(sign_pub).chars().take(8).collect();
+    format!("[ASN] 帶本人證明換了金鑰：{node} {fp8}")
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Accept {
@@ -49,7 +54,7 @@ impl KnownPeers {
     }
 
     pub fn forget_by_owner(&mut self, node: &str) -> bool {
-        if self.peer(node).is_some_and(|p| p.signed) && !self.no_auto.iter().any(|n| n == node) {
+        if self.peer(node).is_some_and(|p| p.signed && p.blocked_fp.is_none()) && !self.no_auto.iter().any(|n| n == node) {
             self.no_auto.push(node.to_string());
         }
         self.forget(node)
