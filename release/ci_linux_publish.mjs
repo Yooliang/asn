@@ -6,7 +6,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { isMainScript } from '../build/lib/root.mjs'
-import { attachToRelease, releaseState, realGh, sha256 } from './github_release.mjs'
+import { attachToRelease, releaseState, realGh, realGhUpload, sha256 } from './github_release.mjs'
 import { StepError, bad, mergeLinuxLatest, patchLinuxLinks, appImageName, debName, headlessNames, linuxUrl, LINUX_PLATFORM } from './linux_latest_lib.mjs'
 
 const KEYS = ['--version', '--signed-dir', '--unsigned-dir', '--index', '--latest', '--out']
@@ -44,7 +44,7 @@ function checkDir(dir, names) {
 }
 
 /** 前提不成立就丟 StepError、不上傳任何東西。gh、attach 可注入（測試用假的） */
-export async function run(opts, { gh, fetchFn = fetch, attach = attachToRelease, log = () => {} } = {}) {
+export async function run(opts, { gh, ghUpload, fetchFn = fetch, attach = attachToRelease, log = () => {} } = {}) {
   const { version } = opts
   if (!/^\d+\.\d+\.\d+$/.test(version)) bad(`版本號格式不對：${version}`)
   const app = appImageName(version), deb = debName(version), sigName = `${app}.sig`
@@ -74,12 +74,12 @@ export async function run(opts, { gh, fetchFn = fetch, attach = attachToRelease,
   log(`已產 latest.json 與 index.html（版本 ${version}，加 ${LINUX_PLATFORM}）`)
   // (d) 最後才上傳（同名檔已存在就停、不建 Release、不轉正式；上傳後匿名下載比對雜湊）
   const files = [{ name: deb, file: path.join(opts.unsignedDir, deb) }, { name: app, file: path.join(opts.signedDir, app) }, { name: sigName, file: path.join(opts.signedDir, sigName) }, ...bridgeFiles]
-  await attach({ version, files, gh, fetchFn, log })
+  await attach({ version, files, gh, ghUpload, fetchFn, log })
   return { latest: merged.latest }
 }
 
 if (isMainScript(import.meta.url)) {
-  try { await run(parseArgs(process.argv.slice(2)), { gh: realGh, log: m => console.log(m) }) } catch (e) {
+  try { await run(parseArgs(process.argv.slice(2)), { gh: realGh, ghUpload: (tag, w) => realGhUpload(tag, w.file, { size: w.size, log: m => console.log(m) }), log: m => console.log(m) }) } catch (e) {
     console.error(`Linux 發佈中止：${e.message}${e instanceof StepError ? '' : '（非預期錯誤）'}`)
     process.exit(1)
   }

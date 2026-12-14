@@ -282,8 +282,8 @@ fn 兩個開關的關係_mux_要_wezterm_也開才算() {
 
 #[test]
 fn 守門_開關預設關_開窗與關閉的分岔點都看同一個開關() {
-    assert!(!wezterm_windows(), "沒人設定時預設關");
     let wt = &crate::settings::src_scan::prod_source(include_str!("../win_term.rs"));
+    assert!(wt.contains("static WEZTERM_WINDOWS: AtomicBool = AtomicBool::new(false);"), "沒人設定時預設關");
     assert!(wt.contains("open_window_gated(wezterm_windows(),"), "open_window_real 用開關決定");
     let term = crate::settings::src_scan::module_source("launch/term.rs");
     let live = term.split("fn live_with(").nth(1).unwrap().split("#[cfg(feature = \"gui\")]").next().unwrap();
@@ -399,10 +399,9 @@ fn 守門_重開的四條路都經_real_launch() {
     assert!(body("reopen").contains("self.env.launch(&plan)"), "改名的退路與換班接手共用的重開");
     assert!(body("rename").contains("self.reopen("), "改名的退路走 reopen");
     assert!(body("handover").contains("self.reopen("), "換班接手走 reopen");
-    assert!(switch.contains("run_with(&RealOs, crate::claude_dirs::session_dirs(), &req, &real_launch,"), "本機換模型重開也用 real_launch");
+    assert!(switch.contains("run_with_plugin(&RealOs, crate::claude_dirs::session_dirs(), &req, plugin, &real_launch,"), "本機換模型重開也用 real_launch");
 }
 
-// ---- #868：設定頁的「夥伴共用同一個終端服務」開關
 
 #[test]
 fn 伺服器終端_設定頁與環境變數的判斷表() {
@@ -469,3 +468,4 @@ fn 伺服器終端_這次啟動的結果記得住_給設定頁判斷改了還沒
 
 mod parked_2358;
 mod live_2722;
+mod service_only_4083;

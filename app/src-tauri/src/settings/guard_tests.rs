@@ -71,6 +71,7 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("paths/home.rs", 1),                       // MARKER：舊資料夾搬遷完成的標記檔（一次性標記）
     ("accounts/lastlogin.rs", 1),                  // last-login.json：上次登入的記憶（狀態；寫入已走 atomic::write(STATE)，讀取是直接讀）
     ("launch/auto_resume.rs", 1),         // STATUS_FILE auto-resume.json：自動接回的狀態（狀態）
+    ("launch/auto_resume/pending.rs", 2),
     ("launch/mux_round.rs", 1),           // RESUME_NOTICE_FILE mux-resume-notice.json：接回通知（狀態）
     ("bridge/handover_next.rs", 1),       // FILE handover-next.json：換班接到一半的紀錄（狀態；寫入走 atomic::write(STATE)，讀取是直接讀，#3070）
     ("launch/mux_watch/blind_notice.rs", 2),        // 計到的是 BLIND_FILE（mux-blind.json 盲區紀錄）與 NOTICE_FILE（mux-notice.json 服務停通知）各一處 read_to_string（狀態）；STATE_FILE（mux-watch.json）的路徑由 state_file 函式回傳、以參數傳進讀寫，守門沒計到（已知限制 7）；寫入走 atomic::write，不算

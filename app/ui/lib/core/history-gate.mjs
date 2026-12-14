@@ -17,6 +17,7 @@ export function createHistoryGate(history) {
   const wait = then => { pending = then }
   // 記下要等的事，再退一筆
   const back = then => { pending = then; history.back() }
+  const backOnce = () => { if (pending) return false; pending = { once: true }; history.back(); return true }
   // 記下要等的事，再一次退 delta 筆（delta 是負數，同 history.go）
   const go = (then, delta) => { pending = then; history.go(delta) }
   // 取走在等的事並清空（沒有就回 null）
@@ -25,5 +26,5 @@ export function createHistoryGate(history) {
   const settle = () => { if (pending) return; const w = waiters; waiters = []; for (const f of w) f() }
   // 沒有事在等就馬上完成，有就等到 settle() 放行
   const whenSettled = () => (pending ? new Promise(r => waiters.push(r)) : Promise.resolve())
-  return { pending: pendingNow, busy, wait, back, go, take, settle, whenSettled }
+  return { pending: pendingNow, busy, wait, back, backOnce, go, take, settle, whenSettled }
 }

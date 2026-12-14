@@ -71,6 +71,7 @@ Deno.test("節點動作：launch_pending／launch_result 只帶自己的節點�
   assertEquals((await handleNodeLaunchAction(deps, { id: "H" }, "launch_result", { id: "nope", status: "ok" })).status, 400);
   assertEquals(calls, [
     { fn: "asn_relay_launch_pending", args: { p_node: "H" } },
+    { fn: "asn_relay_launch_cancels_pending", args: { p_node: "H" } },
     { fn: "asn_relay_launch_result", args: { p_node: "H", p_id: id, p_status: "ok", p_detail: "已開啟" } },
   ]);
 });
@@ -395,4 +396,28 @@ Deno.test("#2903 開窗回應與取件指令帶預留的夥伴編號：格式合
   assertEquals(await handleNodeLaunchAction(p.deps, { id: "H" }, "launch_pending", {}), {
     status: 200, body: { launches: [{ id: "1", name: "a", partner_id: PID }, { id: "2", name: "b" }, { id: "3", name: "c" }, { id: "4" }] },
   });
+});
+
+Deno.test("節點動作：launch_pending 有取消才帶 cancels（只留編號格式對的）；取消清單查失敗不影響 launches", async () => {
+  const id = "33333333-3333-3333-3333-333333333333";
+  const a = fakeDeps(({ fn }) => (fn === "asn_relay_launch_cancels_pending" ? [{ id, requested_by: "P1" }, { id: "x" }] : []));
+  assertEquals(await handleNodeLaunchAction(a.deps, { id: "H" }, "launch_pending", {}), { status: 200, body: { launches: [], cancels: [{ id, requested_by: "P1" }] } });
+  const deps: LaunchDeps = { rpc: (fn) => Promise.resolve(fn === "asn_relay_launch_cancels_pending" ? { data: null, error: { message: "沒有這支函式" } } : { data: [], error: null }), ring: () => Promise.resolve() };
+  assertEquals(await handleNodeLaunchAction(deps, { id: "H" }, "launch_pending", {}), { status: 200, body: { launches: [] } });
+});
+
+Deno.test("節點動作：launch_cancel 驗編號、新要求才敲門鈴、不洩出門鈴；launch_cancel_result 驗結果值", async () => {
+  const id = "44444444-4444-4444-4444-444444444444";
+  const a = fakeDeps(() => ({ ok: true, cancel_status: "pending", bell_topic: "bell-W" }));
+  assertEquals(await handleNodeLaunchAction(a.deps, { id: "P1" }, "launch_cancel", { id }), { status: 200, body: { ok: true, cancel_status: "pending" } });
+  assertEquals(a.rings, ["bell-W"]);
+  assertEquals(a.calls, [{ fn: "asn_relay_launch_cancel", args: { p_actor: "P1", p_id: id } }]);
+  assertEquals((await handleNodeLaunchAction(a.deps, { id: "P1" }, "launch_cancel", { id: "x" })).status, 400);
+  const b = fakeDeps(() => ({ ok: true, cancel_status: "taken", bell_topic: "bell-W" }));
+  await handleNodeLaunchAction(b.deps, { id: "P1" }, "launch_cancel", { id }, "U1");
+  assertEquals([b.rings, b.calls[0].args.p_signed_user], [[], "U1"]);
+  const c = fakeDeps(() => ({ ok: true }));
+  assertEquals((await handleNodeLaunchAction(c.deps, { id: "W" }, "launch_cancel_result", { id, outcome: "closed", detail: "已取消" })).status, 200);
+  assertEquals((await handleNodeLaunchAction(c.deps, { id: "W" }, "launch_cancel_result", { id, outcome: "x" })).status, 400);
+  assertEquals(c.calls.length, 1);
 });

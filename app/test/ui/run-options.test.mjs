@@ -70,7 +70,7 @@ test('畫面上沒有「運行」：規則還在（上面的測試），但手�
   const fs = await import('node:fs')
   const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
   const mLaunch = read('pages/m/m.html').slice(read('pages/m/m.html').indexOf('class="m-pgin m-lch"'), read('pages/m/m.html').indexOf('<!-- /內頁 -->'))
-  const dlg = read('pages/list/list.html').slice(read('pages/list/list.html').indexOf('id="partner-dlg-title"'), read('pages/list/list.html').indexOf('<!-- 終端：等你回答的提示框'))
+  const dlg = read('pages/list/list.html').slice(read('pages/list/list.html').indexOf('class="partner-dlg" title="開新夥伴"'), read('pages/list/list.html').indexOf('<!-- 終端：等你回答的提示框'))
   assert.ok(mLaunch.length > 1000 && dlg.length > 1000, '截到兩個畫面的範圍')
   for (const [name, html] of [['手機第 2 頁', mLaunch], ['電腦版對話框', dlg]]) {
     for (const label of Object.values(RUN_OPTION_LABEL)) assert.ok(!html.includes(label), `${name} 不該出現「${label}」`)

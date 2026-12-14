@@ -65,7 +65,7 @@ test('#2425 P9 接線：記錄由操作執行器完成時寫，電腦名單右�
   assert.match(read('../../ui/pages/list/buddy-menu.mjs'), /onRecord: e => \{ if \(!isRoomChat\(e\.friendId\)\) core\.addBarRecord\(e\.friendId, e\.text, e\.rid, e\.look\) \}/)
   assert.match(read('../../ui/pages/m/use-ops-requests.mjs'), /onRecord: e => \{ if \(!isRoomChat\(e\.friendId\)\) core\.addBarRecord\(e\.friendId, e\.text, e\.rid, e\.look\) \}/)
   assert.match(read('../../ui/lib/chat/actionbar.mjs'), /onRecord: e => emit\('op-record', e\)/)
-  assert.match(read('../../ui/lib/chat/chatpane/pane-term.mjs'), /const onOpRecord = e => emit\('bar-record', e\)/)
+  assert.match(read('../../ui/lib/chat/chatpane/pane-term.mjs'), /const onOpRecord = e => \{ emit\('bar-record', e\); if \(e\?\.op === 'model' && e\?\.tone === 'ok' && \(!e\.friendId \|\| e\.friendId === props\.friend\?\.id\)\) reprobeTerm\(\) \}/)
   assert.match(read('../../ui/lib/chat/chatpane/pane-bar.mjs'), /seconds: 0, record: false \}\)/)
   assert.match(read('../../ui/pages/chat/chat.js'), /rid: e\?\.rid, look: e\?\.look/)
   assert.match(read('../../ui/pages/list/chat-open.mjs'), /core\.addBarRecord\(c\.id, c\.text, c\.rid, c\.look\)/)

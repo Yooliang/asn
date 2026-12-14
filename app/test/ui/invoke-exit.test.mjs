@@ -118,9 +118,9 @@ test('設定頁出口：指令名與參數形狀不變', async () => {
   await m.settingsApi.setFrame(true); await m.settingsApi.setCloseToTray(false); await m.settingsApi.trayAvailable()
   await m.settingsApi.guardGet(); await m.settingsApi.guardSet(true); await m.settingsApi.guardResume()
   await m.autostartApi.supported(); await m.autostartApi.get(); await m.autostartApi.blocked(); await m.autostartApi.note(); await m.autostartApi.set(true)
-  await m.bridgeApi.status(); await m.bridgeApi.setRemoteLaunch(true); await m.bridgeApi.setAutoResume(false); await m.bridgeApi.setCompactHandoff(true, 4)
+  await m.bridgeApi.status(); await m.bridgeApi.setRemoteLaunch(true); await m.bridgeApi.setAutoResume(false); await m.bridgeApi.setCompactHandoff(true, 4, 98)
   await m.bridgeApi.setTermServer(true); await m.bridgeApi.retryTermFetch(); await m.bridgeApi.setPermPhone(true); await m.bridgeApi.setMobileView(false)
-  await m.bridgeApi.setRemoteInput(true); await m.bridgeApi.setScreenWatch(true); await m.bridgeApi.setUnaddressedTo('x'); await m.bridgeApi.takeover()
+  await m.bridgeApi.setScreenWatch(true); await m.bridgeApi.setUnaddressedTo('x'); await m.bridgeApi.takeover()
   await m.updateApi.check(); await m.updateApi.install(); await m.updateApi.remoteStatus(); await m.updateApi.remoteRequest('N1')
   await m.logViewApi.openMachineLogDir()
   await m.voiceApi.ttsVoices(); await m.voiceApi.sttStatus(); await m.voiceApi.cfgGet(); await m.voiceApi.cfgSet({ a: 1 })
@@ -128,9 +128,9 @@ test('設定頁出口：指令名與參數形狀不變', async () => {
     ['set_frame', { native: true }], ['set_close_to_tray', { tray: false }], ['tray_available', undefined],
     ['guard_get', undefined], ['guard_set', { on: true }], ['guard_resume', undefined],
     ['autostart_supported', undefined], ['autostart_get', undefined], ['autostart_blocked', undefined], ['autostart_note', undefined], ['autostart_set', { on: true }],
-    ['bridge_status', undefined], ['bridge_set_remote_launch', { on: true }], ['bridge_set_auto_resume', { on: false }], ['bridge_set_compact_handoff', { on: true, n: 4 }],
+    ['bridge_status', undefined], ['bridge_set_remote_launch', { on: true }], ['bridge_set_auto_resume', { on: false }], ['bridge_set_compact_handoff', { on: true, n: 4, quotaPct: 98 }],
     ['bridge_set_term_server', { on: true }], ['bridge_retry_term_fetch', undefined], ['bridge_set_perm_phone', { on: true }], ['bridge_set_mobile_view', { on: false }],
-    ['bridge_set_remote_input', { on: true }], ['bridge_set_screen_watch', { on: true }], ['bridge_set_unaddressed_to', { name: 'x' }], ['bridge_takeover', { confirmed: true }],
+ ['bridge_set_screen_watch', { on: true }], ['bridge_set_unaddressed_to', { name: 'x' }], ['bridge_takeover', { confirmed: true }],
     ['update_check', undefined], ['update_install', undefined], ['update_remote_status', undefined], ['update_remote_request', { node: 'N1' }],
     ['open_machine_log_dir', undefined],
     ['tts_voices', undefined], ['stt_status', undefined], ['voice_cfg_get', undefined], ['voice_cfg_set', { cfg: { a: 1 } }],
@@ -233,7 +233,7 @@ test('手機出口：指令名與參數形狀不變', async () => {
     ['relay_attachment_fetch', { id: 'id1', expiresAt: null }], ['relay_attachment_fetch', { id: 'id2', expiresAt: 99 }], ['relay_attachment_save', { id: 'id3', name: 'n.png' }],
     ['relay_attachment_saved_state', { ids: ['id4', 'id5'] }], ['relay_attachment_saved_record', { id: 'id6', label: '下載/ASN/n.png', uri: null }],
     ['relay_attachment_saved_record', { id: 'id7', label: '下載/ASN/m.png', uri: 'content://media/external/downloads/77' }],
-    ['android_secret_pending', undefined], ['android_secret_reply', { id: 's1', secret: 'pw' }], ['android_secret_reply', { id: 's2', secret: null }],
+    ['secret_req_pending', undefined], ['secret_req_reply', { id: 's1', secret: 'pw' }], ['secret_req_reply', { id: 's2', secret: null }],
     ['perm_req_list', undefined], ['perm_req_decide', { id: 'q1', choiceN: 2, hash: 'h' }],
     ['android_term_req_list', undefined], ['android_term_req_decide', { id: 't1', decision: 'allow', choiceN: 1, hash: 'h2' }],
   ])
@@ -261,12 +261,11 @@ test('m.js 第一批：已搬的指令不再直接 invoke、走具名出口', ()
   const s = jsSource('ui/pages/m/m.js')
   const moved = ['relay_list', 'relay_inbox', 'relay_ack', 'relay_send', 'relay_chat_history', 'relay_sent_status', 'relay_read_sync', 'relay_avatar', 'relay_partner_avatar',
     'relay_set_avatar', 'relay_send_attachment', 'android_partner_op', 'android_partner_ops', 'android_partner_archive', 'relay_attachment_fetch', 'relay_attachment_save', 'relay_attachment_saved_state', 'relay_attachment_saved_record',
-    'android_secret_pending', 'android_secret_reply', 'perm_req_list', 'perm_req_decide', 'android_term_req_list', 'android_term_req_decide']
+    'secret_req_pending', 'secret_req_reply', 'perm_req_list', 'perm_req_decide', 'android_term_req_list', 'android_term_req_decide']
   for (const c of moved) assert.ok(!s.includes(`'${c}'`), `${c} 還在 m.js 直接呼叫`)
-  for (const api of ['const { relay: transport, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: opsTransport } = transportsFor(capsAndroid)', 'mobilePhotoApi.fetch(id, expiresAt)', 'createPhoneSaved({\n  api: mobilePhotoApi,',   // 存檔位置的 save／savedState／savedRecord 經 createPhoneSaved（lib/mobile/mobile-saved.mjs）才打到 mobilePhotoApi
+  for (const api of ['const { relay: transport, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: opsTransport } = transportsFor(capsAndroid)', 'mobilePhotoApi.fetch(id, expiresAt)', 'createPhoneSaved({\n  api: mobilePhotoApi,',
     'mobileAskApi.secretPending()', 'mobileAskApi.secretReply(cur.id, value)', 'api: mobileAskApi,', 'mobileAskApi.termReqDecide(args)']) assert.ok(s.includes(api), api)
   assert.equal((s.match(/mobileAskApi\.termReqList\(\)/g) ?? []).length, 1)
-  // 權限框的清單與決定在共用的 lib/notice/ask-session.mjs（asn#2439）：手機頁把出口整個交給它
   const ask = src(path.join(UI, 'lib/notice/ask-session.mjs'))
   assert.equal((ask.match(/api\.permReqList\(\)/g) ?? []).length, 3)
   assert.equal((ask.match(/api\.permReqDecide\(args\)/g) ?? []).length, 1)

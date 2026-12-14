@@ -33,7 +33,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             asn_name_of: default_asn_name_of(),
             session_pids: term_ident::default_session_pids(),
             mux_base: super::mux::default_base(),
-            watch_ledger: std::sync::Arc::new(super::watch_ledger::WatchLedger::memory()),
+            watch_ledger: std::sync::Arc::new(super::watch_ledger::WatchLedger::new()),
             directory: Mutex::new(None),
             view_meta_cache: Mutex::new(BTreeMap::new()),
             #[cfg(test)]
@@ -53,8 +53,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 parked: Vec::new(),
                 parked_info: BTreeMap::new(),
                 opened_ms: BTreeMap::new(),
-                viewers: Vec::new(),
-                kept_view: Default::default(),
                 viewable: Vec::new(),
             }),
             #[cfg(test)]
