@@ -116,7 +116,7 @@ export const ReloginBar = {
   },
   template: `<div class="relogin-bar" :class="variant === 'phone' ? 'm-upd' : 'upd-bar'" v-if="show" role="status">
     <span :class="variant === 'phone' ? 'm-upd-tx' : 'upd-text'" :title="RELOGIN_BAR_HINT">{{ text() }}</span>
-    <asn-button level="primary" :class="variant === 'phone' ? 'm-upd-btn' : 'upd-btn'" @click.stop="$emit('login')">{{ RELOGIN_BAR_ACTION }}</asn-button>
     <asn-button :class="variant === 'phone' ? 'm-upd-btn' : 'upd-btn'" @click.stop="$emit('dismiss')">{{ RELOGIN_BAR_DISMISS }}</asn-button>
+    <asn-button level="primary" :class="variant === 'phone' ? 'm-upd-btn' : 'upd-btn'" @click.stop="$emit('login')">{{ RELOGIN_BAR_ACTION }}</asn-button>
   </div>`,
 }

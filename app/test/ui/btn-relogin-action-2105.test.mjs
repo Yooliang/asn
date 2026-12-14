@@ -18,7 +18,7 @@ test('#2105 重新登入提醒條與帳號動作手機版：不再有舊按鈕 c
   }
 })
 
-test('#2105 重新登入提醒條：登入主要級、知道了次要級，定位 class 與事件不變', () => {
+test('#2105 重新登入提醒條：知道了次要級在左、登入主要級在右，定位 class 與事件不變', () => {
   const s = read('lib/account/relogin-bar.mjs')
   assert.match(s, /<asn-button level="primary" :class="variant === 'phone' \? 'm-upd-btn' : 'upd-btn'" @click\.stop="\$emit\('login'\)">/)
   assert.match(s, /<asn-button :class="variant === 'phone' \? 'm-upd-btn' : 'upd-btn'" @click\.stop="\$emit\('dismiss'\)">/)
