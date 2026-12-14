@@ -447,7 +447,7 @@ pub(super) fn live_with(data_dir: &Path, mux_base: Option<PathBuf>, background: 
     }
     svc.set_use_mux(mux);
     if background { svc.set_panel_service(super::win_term::service_for(cfg!(windows), mux, blocked || locked)); }
-    if background { super::win_term::set_term_server_state(mux, locked); }   // 設定頁用：這次實際有沒有在用、是不是被系統設定固定關
+    if background { super::win_term::set_term_server_state(mux, locked); }
     if let Err(e) = svc.reclaim() {
         elog!("終端對照表接手失敗（不中斷啟動）：{e}");
     }

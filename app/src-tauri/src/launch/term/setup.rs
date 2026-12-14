@@ -126,7 +126,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.panel_service = service;
     }
 
-    /// 這台是不是用終端服務（工作管理員再依存下的名單與上次重啟的失敗記號，決定要不要在服務沒在跑時列佔位，見 `mux_restart::placeholder_wanted`）
     pub fn mux_expected(&self) -> bool {
         self.use_mux
     }
