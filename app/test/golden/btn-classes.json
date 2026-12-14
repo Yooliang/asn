@@ -4,7 +4,6 @@
   "ui/lib/account/relogin-bar.mjs": {"aero-btn":2,"m-btn":2},
   "ui/lib/chat/chatpane/template.mjs": {"aero-btn":3},
   "ui/pages/list/list.html": {"aero-btn":12,"gs-btn":1},
-  "ui/pages/login/login.html": {"aero-btn":2},
   "ui/pages/m/m.html": {"m-btn":36},
   "ui/parts/account-action.mjs": {"m-btn":4},
   "ui/parts/ask-box.css": {"aero-btn":1,"m-btn":6},
