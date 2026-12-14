@@ -16,9 +16,13 @@ const ruleOf = (css, selector) => {
 }
 
 test('#3785 訊息欄裡的發言者那一行可以在任何字元折行（很長的英數字名字不把對話區撐出橫捲）', () => {
-  const body = ruleOf(read('parts/style-shell.css'), '.m-main')
-  assert.match(body, /min-width:0/)
-  assert.match(body, /overflow-wrap:anywhere/)
+  const css = read('parts/style-shell.css')
+  assert.match(ruleOf(css, '.m-main'), /min-width:0/)
+  for (const sel of ['.m-main>.who', '.m-main>.l-name', '.m-main>.m-dev']) assert.match(ruleOf(css, sel), /overflow-wrap:anywhere/)
+})
+
+test('#3785 折行只放在發言者那幾行，不整個訊息欄繼承（附件、引用列、動作列的版面不跟著變）', () => {
+  assert.doesNotMatch(ruleOf(read('parts/style-shell.css'), '.m-main'), /overflow-wrap/)
 })
 
 test('#3785 回覆引用列的作者名字最多佔六成，太長時截斷加刪節號，不擠出引用列', () => {
