@@ -168,8 +168,8 @@ test('updateItems 的每一項，在三張能力表下有沒有，跟設定值�
   }
 })
 
-test('沒有新增能力名稱：三張表都是 17 個（#2627 加了 biometric、qrShow、qrScan），更新用的是既有的 shellSelfUpdate', () => {
-  for (const c of [capsDesktop, capsAndroid, capsWeb]) assert.equal(Object.keys(c).length, 17)
+test('能力名稱：三張表都是 18 個（#2627 加了 biometric、qrShow、qrScan；#2304 加 readAloud），更新用的是既有的 shellSelfUpdate', () => {
+  for (const c of [capsDesktop, capsAndroid, capsWeb]) assert.equal(Object.keys(c).length, 18)
   assert.deepEqual([capsDesktop.shellSelfUpdate, capsAndroid.shellSelfUpdate, capsWeb.shellSelfUpdate], [true, false, false])
   assert.ok(!Object.keys(capsAndroid).some(k => /play|store|selfUpdate$/i.test(k) && k !== 'shellSelfUpdate'))
   assert.match(jsSource('ui/pages/m/m.js'), /updateList = PLAY_ITEMS\b/, '手機固定傳 Play 那一項')
