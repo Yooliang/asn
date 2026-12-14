@@ -8,6 +8,7 @@ const BIND_PEEK = { kind: 'bind', name: '書房小主機', age_s: 190, replaces_
 const BIND_PEEK_REPLACE = { ...BIND_PEEK, replaces_key: true }
 const HOST_PEEK = { kind: 'host', name: null, age_s: 5 }
 const UNREVIEWED = /還沒看過這組設備碼的說明，已經幫你查好了，請看清楚說明後再按一次/
+const RECHECKED = /這組設備碼剛剛重新確認過，請看清楚說明後再按一次/
 const RETURN = '?code=AUTHCODE1&state=STATE_OK_1234567890ab'
 const NOW = new Date(2026, 11, 16, 10, 30).getTime()
 
@@ -845,7 +846,7 @@ test('看過 A 的說明、改成 B 離開欄位、B 還在查、改回 A：A �
     ga.open()
     await pending
     assert.equal(approvals(m).length, 0, `${pointer ? '點按鈕' : '鍵盤'}：不送出`)
-    assert.match(m.els.msg.textContent, UNREVIEWED)
+    assert.match(m.els.msg.textContent, RECHECKED)
     gb.open()
     await settle()
     await submit(m)
@@ -869,7 +870,7 @@ for (const key of ['Enter', ' ']) test(`按下後拖開沒放在鈕上、改碼�
   g.open()
   await pending
   assert.equal(approvals(m).length, 0)
-  assert.match(m.els.msg.textContent, UNREVIEWED)
+  assert.match(m.els.msg.textContent, RECHECKED)
   m.restore()
 })
 
@@ -1126,6 +1127,79 @@ for (const [kind, bad] of [['連線失敗', { _status: 0 }], ['伺服器錯誤',
     m.restore()
   })
 }
+
+for (const [kind, bad] of [['連線失敗', { _status: 0 }], ['伺服器錯誤', { _status: 500 }], ['被拒', REJECTED], ['登入失效', { _status: 401 }]]) {
+  test(`別組碼的預覽晚到才${kind}、當時欄位已是第三組碼：記錄照樣清掉，之後欄位回到原碼不放回舊說明與名字`, async () => {
+    const g = gate()
+    const m = mount({ search: RETURN, peekBodies: [CLOUD_PEEK, bad], gates: [undefined, g] })
+    await loggedIn(m)
+    typeCode(m, 'abcd2345')
+    await settle()
+    assert.equal(m.els.name.value, '小真')
+    typeCode(m, 'wxyz6789')
+    m.els.code.value = 'efgh2345'
+    g.open()
+    await settle()
+    assert.equal(m.els.request.textContent, '')
+    edit(m, 'abcd2345')
+    assert.equal(m.els.request.textContent, '')
+    assert.equal(m.els.name.value, '我的主機')
+    assert.equal(peekCalls(m).length, 2)
+    await submit(m)
+    assert.equal(approvals(m).length, 0)
+    m.restore()
+  })
+}
+
+test('晚到的失敗回應時欄位剛好回到原碼：舊說明也不放回', async () => {
+  const g = gate()
+  const m = mount({ search: RETURN, peekBodies: [CLOUD_PEEK, { _status: 500 }], gates: [undefined, g] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  typeCode(m, 'wxyz6789')
+  m.els.code.value = 'abcd2345'
+  g.open()
+  await settle()
+  assert.equal(m.els.request.textContent, '')
+  m.restore()
+})
+
+for (const [kind, body, expect] of [['主機', HOST_PEEK, RECHECKED], ['雲端代理', CLOUD_PEEK, RECHECKED], ['綁定', BIND_PEEK, /請先看清楚上面的說明/]]) {
+  test(`${kind}：說明放回後直接在欄位按 Enter：不送出，提示不說「還沒看過」，說明在畫面上`, async () => {
+    const g = gate()
+    const m = mount({ search: RETURN, peekBodies: [body, HOST_PEEK, body], gates: [undefined, g] })
+    m.store['asn-link-stash'] = stashFor('', true)
+    await import(`../../site/public/link/link.mjs?run=${++seq}`)
+    await settle()
+    typeCode(m, 'abcd2345')
+    await settle()
+    typeCode(m, 'wxyz6789')
+    m.els.code.value = 'abcd2345'
+    g.open()
+    await settle()
+    assert.notEqual(m.els.request.textContent, '')
+    m.els.form.handlers.keydown({ key: 'Enter' })
+    m.els.code.handlers.change()
+    await submit(m)
+    await settle()
+    assert.equal(approvals(m).length, 0)
+    assert.match(m.els.msg.textContent, expect)
+    assert.doesNotMatch(m.els.msg.textContent, /還沒看過|剛剛改過/)
+    assert.notEqual(m.els.request.textContent, '')
+    await submit(m)
+    assert.equal(approvals(m).length, 1)
+    m.restore()
+  })
+}
+
+test('提示文字的挑選：看過別組碼是剛剛改過、看過同一組碼是重新確認過、從沒看過才是還沒看過', () => {
+  assert.equal(L.recheckText('ABCD-2345', 'WXYZ-6789', false), L.errorText('code_changed'))
+  assert.equal(L.recheckText('ABCD-2345', 'ABCD-2345', false), L.errorText('code_rechecked'))
+  assert.equal(L.recheckText(null, 'ABCD-2345', false), L.errorText('code_unreviewed'))
+  assert.equal(L.recheckText('ABCD-2345', 'ABCD-2345', true), L.BIND_TEXT.review)
+  assert.doesNotMatch(L.errorText('code_rechecked'), /還沒看過|改過/)
+})
 
 test('較早的查詢晚回來時畫面上已是別組碼的說明：換碼後說明不並排留在新碼旁', async () => {
   const g = gate()

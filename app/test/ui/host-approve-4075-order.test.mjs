@@ -336,6 +336,7 @@ test('說明顯示中改查另一組、查詢中又改別的字、那組回來�
 
 for (const [kind, body] of [['一般主機', HOST], ['雲端代理', CLOUD], ['綁定短碼', BIND]]) {
   const unreviewed = body.kind === 'bind' ? A.BIND_TEXT.review : A.CODE_UNREVIEWED_TEXT
+  const rechecked = body.kind === 'bind' ? '請先看清楚上面的說明，確認沒問題再按一次「確認」。' : '這組設備碼剛剛重新確認過，請看清楚說明後再按一次。'
   for (const how of ['Enter', '直接點核准']) {
     test(`${kind}：看過 A 的說明、改成 B 離開欄位（B 還在查）、改回 A、${how}——A 的查詢回來後不得送出，說明重新出現再按一次才送`, async () => {
       const gateB = deferred()
@@ -356,7 +357,8 @@ for (const [kind, body] of [['一般主機', HOST], ['雲端代理', CLOUD], ['�
       await Promise.all([lookB, lookA, click])
       await settle()
       assert.deepEqual(m.sent(), [], '不送出')
-      assert.equal(m.s.msg, unreviewed)
+      assert.equal(m.s.msg, rechecked)
+      assert.doesNotMatch(m.s.msg, /還沒看過|剛剛改過/)
       assert.notEqual(m.s.reqText, '', '說明重新出現')
       m.flow.press()
       await m.flow.approve()
