@@ -59,4 +59,10 @@ impl KnownPeers {
         }
         self.forget(node)
     }
+
+    pub fn allow_again(&mut self, node: &str) -> bool {
+        let before = self.no_auto.len();
+        self.no_auto.retain(|n| n != node);
+        self.no_auto.len() != before
+    }
 }
