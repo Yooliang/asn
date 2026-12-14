@@ -73,7 +73,7 @@ test('綁定短碼被舊頁核准會失敗的白話：invalid_code 原樣轉成�
   assert.doesNotMatch(r.text, /invalid_code/)
 })
 
-function mount({ search, peekBodies, approveStatus = 200, gates = [] }) {
+function mount({ search, peekBodies, approveStatus = 200, gates = [], approveGate = null }) {
   const els = {}
   const el = id => (els[id] ??= {
     id, value: '', textContent: '', hidden: false, disabled: false, dataset: {}, handlers: {},
@@ -103,6 +103,7 @@ function mount({ search, peekBodies, approveStatus = 200, gates = [] }) {
       const b = peekBodies[n]
       return { status: b?._status ?? 200, json: async () => b }
     }
+    if (approveGate) await approveGate.promise
     return approveStatus === 200
       ? { status: 200, json: async () => ({ ok: true, id: 'n1', name: '書房小主機', kind: 'bind' }) }
       : { status: approveStatus, json: async () => ({ error: 'invalid_code' }) }
@@ -328,6 +329,46 @@ test('按下核准後、預覽還沒回來前改了碼：不用新碼送出，�
   assert.equal(m.els.approve.disabled, false)
   await submit(m)
   assert.deepEqual(approvals(m).map(c => c.body.user_code), ['WXYZ-6789'])
+  m.restore()
+})
+
+test('核准前欄位已改成另一組碼（先失焦觸發改動再按核准）：不送出，重新預覽並提示', async () => {
+  const g = gate()
+  const m = mount({ search: RETURN, peekBodies: [HOST_PEEK, HOST_PEEK, HOST_PEEK], gates: [undefined, g] })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  assert.match(m.els.request.textContent, /加入|主機|設備/)
+  m.els.code.value = 'wxyz6789'
+  m.els.code.handlers.change()
+  const pending = submit(m)
+  await settle()
+  g.open()
+  await pending
+  assert.equal(approvals(m).length, 0)
+  assert.equal(peekCalls(m).length, 3)
+  assert.match(m.els.msg.textContent, /剛剛改過，已經重新確認/)
+  assert.equal(m.els.approve.disabled, false)
+  await submit(m)
+  assert.deepEqual(approvals(m).map(c => c.body.user_code), ['WXYZ-6789'])
+  m.restore()
+})
+
+test('核准請求還沒回來時改了碼又離開欄位：完成畫面仍依送出時的類型', async () => {
+  const g = gate()
+  const m = mount({ search: RETURN, peekBodies: [BIND_PEEK, HOST_PEEK], approveGate: g })
+  await loggedIn(m)
+  typeCode(m, 'abcd2345')
+  await settle()
+  const pending = submit(m)
+  await settle()
+  assert.equal(approvals(m).length, 1)
+  typeCode(m, 'wxyz6789')
+  await settle()
+  g.open()
+  await pending
+  assert.match(m.els.done.textContent, /是你本人的設備/)
+  assert.doesNotMatch(m.els.done.textContent, /已核准/)
   m.restore()
 })
 

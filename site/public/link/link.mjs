@@ -10,6 +10,7 @@ let busy = false
 let request = null
 let typed = false
 let peeking = null
+let shownCode = null
 let unknownKind = false
 
 const stashRead = () => { try { return JSON.parse(sessionStorage.getItem(KEY) || 'null') } catch { return null } }
@@ -29,6 +30,7 @@ function show() {
   $('approve').textContent = L.approveLabel(shown)
   $('approve').hidden = unknownKind
   $('fields').hidden = !!shown?.bind
+  shownCode = shown?.forCode ?? null
   if (shown?.bind) shown.seen = true
 }
 function lock(on) { busy = on; for (const b of document.querySelectorAll('button')) b.disabled = on }
@@ -106,10 +108,11 @@ async function submit() {
   say('')
   const seenAtClick = !!request?.seen
   const codeAtClick = L.normalizeUserCode($('code').value)
+  const shownAtClick = shownCode
   if (peeking) await peeking
   if (unknownKind) return say(L.errorText('unknown_kind'))
   const codeNow = L.normalizeUserCode($('code').value)
-  if (codeNow !== codeAtClick || (request && request.forCode !== codeNow)) {
+  if ((shownAtClick !== null && shownAtClick !== codeAtClick) || codeNow !== codeAtClick || (request && request.forCode !== codeNow)) {
     await look()
     if (request) return say(L.errorText('code_changed'))
     if (!$('msg').textContent) say(L.errorText('code_unchecked'))
@@ -119,7 +122,8 @@ async function submit() {
     show()
     return say(L.BIND_TEXT.review)
   }
-  const req = L.buildApproveRequest({ token, userCode: $('code').value, name: $('name').value, nodeId: $('nodeid').value, bind: request?.bind === true })
+  const sent = request
+  const req = L.buildApproveRequest({ token, userCode: $('code').value, name: $('name').value, nodeId: $('nodeid').value, bind: sent?.bind === true })
   if (req.error) return say(req.error)
   const reply = await post(req.url, req.init)
   const res = L.readApproveReply(reply.status, reply.body)
@@ -127,7 +131,7 @@ async function submit() {
     token = null
     $('form').hidden = true
     $('warn').hidden = true
-    $('done').textContent = L.doneText({ cloud: !!request?.cloud, name: res.name, id: res.id, bind: request?.bind === true })
+    $('done').textContent = L.doneText({ cloud: !!sent?.cloud, name: res.name, id: res.id, bind: sent?.bind === true })
     $('done').hidden = false
     history.replaceState(null, '', '/link/')
     return
