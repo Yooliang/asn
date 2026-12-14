@@ -6,6 +6,18 @@ use super::*;
 const UP: &str = "\u{1b}[A";
 const DOWN: &str = "\u{1b}[B";
 const ENTER: &str = "\r";
+static QUEUE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn queue_guard() -> std::sync::MutexGuard<'static, ()> {
+    use crate::launch::auto_continue as auto;
+    let guard = QUEUE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    auto::take_asks();
+    auto::take_notices();
+    auto::take_answers();
+    auto::take_refresh();
+    guard
+}
+
 const SESSION_SCREEN: &str = "● 接著做\n\n──────\n❯ \n──────\n";
 
 fn menu() -> String {
@@ -182,6 +194,7 @@ fn 沒有結束暗號的視窗不按() {
 
 #[test]
 fn 無頭版讀到換帳號畫面_帳號設定開著才替本人按完_認不得的變體只通知() {
+    let _queue = queue_guard();
     use super::super::super::account_watch::HeadlessWatch;
     use crate::launch::auto_continue as auto;
     let rig = permission_rig();
@@ -217,6 +230,13 @@ fn 無頭版讀到換帳號畫面_帳號設定開著才替本人按完_認不得
     let stuck = auto::take_notices();
     assert_eq!(stuck.len(), 1);
     assert!(!stuck[0].continued);
+    watch.tick(&rig.svc, 1_240_000, true, None, &quiet);
+    assert!(auto::take_notices().is_empty(), "同一段停著只通知一次");
+    *rig.runner.inner.screen.borrow_mut() = SESSION_SCREEN.into();
+    watch.tick(&rig.svc, 1_300_000, true, None, &quiet);
+    *rig.runner.inner.screen.borrow_mut() = menu().replace("Exit Claude Code", "Leave Claude Code");
+    watch.tick(&rig.svc, 1_360_000, true, None, &quiet);
+    assert_eq!(auto::take_notices().len(), 1, "畫面消失後又出現要再通知");
 }
 
 #[test]
@@ -225,4 +245,59 @@ fn 無頭版啟動就掛上讀換帳號畫面_收發室那一端拿得到佇列(
     assert!(start.contains("account_watch::start(terms.clone())"));
     let mail = crate::settings::src_scan::prod_source(include_str!("../bridge/core/auto_continue_notice.rs"));
     assert!(mail.contains("cfg(all(term_host, not(test)))"));
+}
+
+fn 按失敗的組裝(rig: &Rig) {
+    *rig.runner.inner.screen.borrow_mut() = menu();
+    *rig.runner.inner.fail_substr.borrow_mut() = Some("send-text".into());
+}
+
+#[test]
+fn 無頭版按換帳號畫面時送鍵失敗_通知寫沒有繼續_紀錄寫沒有按完() {
+    let _queue = queue_guard();
+    use super::super::super::account_watch::HeadlessWatch;
+    use crate::launch::auto_continue as auto;
+    let rig = permission_rig();
+    *rig.runner.inner.screen.borrow_mut() = menu();
+    let lines = std::cell::RefCell::new(Vec::<String>::new());
+    let note = |_: u64, line: &str| lines.borrow_mut().push(line.to_string());
+    let mut watch = HeadlessWatch::default();
+    watch.tick(&rig.svc, 1_060_000, true, None, &note);
+    let asks = auto::take_asks();
+    assert_eq!(asks.len(), 1);
+    auto::push_answer(asks[0].clone(), auto::Answer::Yes);
+    按失敗的組裝(&rig);
+    lines.borrow_mut().clear();
+    watch.tick(&rig.svc, 1_120_000, true, None, &note);
+    let notices = auto::take_notices();
+    assert_eq!(notices.len(), 1);
+    assert!(!notices[0].continued, "按失敗不能告訴本人已經繼續");
+    assert!(lines.borrow().iter().any(|l| l.contains("沒有按完")), "{:?}", lines.borrow());
+    assert!(!lines.borrow().iter().any(|l| l.contains("已替本人選繼續")));
+}
+
+#[test]
+fn 視窗版共用的判斷按失敗_通知寫沒有繼續_紀錄寫沒有按完_回傳沒按成() {
+    let _queue = queue_guard();
+    use super::super::super::account_watch::AccountWatch;
+    use crate::launch::auto_continue as auto;
+    let rig = permission_rig();
+    let id = rig.svc.watched_partners()[0].0.clone();
+    let lines = std::cell::RefCell::new(Vec::<String>::new());
+    let note = |_: u64, line: &str| lines.borrow_mut().push(line.to_string());
+    let mut watch = AccountWatch::default();
+    let text = menu();
+    watch.see(&rig.svc, (&id, "小乙"), &[], &text, 1_000_000, &note);
+    let asks = auto::take_asks();
+    assert_eq!(asks.len(), 1);
+    auto::push_answer(asks[0].clone(), auto::Answer::Yes);
+    watch.take_answers(1_060_000);
+    按失敗的組裝(&rig);
+    lines.borrow_mut().clear();
+    let pressed = watch.see(&rig.svc, (&id, "小乙"), &[], &text, 1_120_000, &note);
+    assert!(!pressed, "按失敗不能算按過");
+    let notices = auto::take_notices();
+    assert_eq!(notices.len(), 1);
+    assert!(!notices[0].continued);
+    assert!(lines.borrow().iter().any(|l| l.contains("沒有按完")), "{:?}", lines.borrow());
 }

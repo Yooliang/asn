@@ -33,7 +33,7 @@
 :root[data-skin="line"] .search-ic:hover{border-color:var(--line);background:var(--ls-hover);color:var(--fg)}
 :root[data-skin="line"] .buddy:hover,:root[data-skin="line"] .room-btn:hover{background:var(--ls-hover);border-color:transparent}
 
-:root[data-skin="line"] .aero-btn:hover,:root[data-skin="line"] .gs-btn:hover,:root[data-skin="line"] .pane-back:hover,:root[data-skin="line"] .upd-btn:hover{background:var(--ls-hover)}
+:root[data-skin="line"] .aero-btn:hover,:root[data-skin="line"] .gs-btn:hover,:root[data-skin="line"] .pane-back:hover,:root[data-skin="line"] .upd-btn:not(.asn-btn):hover{background:var(--ls-hover)}
 
 :root[data-skin="line"] .ctab:hover{background:var(--ls-hover)}
 :root[data-skin="line"] .ctab.on{border-color:var(--line);background:var(--panel)}
