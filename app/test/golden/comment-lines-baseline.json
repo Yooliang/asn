@@ -288,7 +288,7 @@
     "app/src-tauri/src/bridge/partner_ops/tests/chat_note_3163.rs": 3,
     "app/src-tauri/src/bridge/partner_ops/tests/chat_note_3201.rs": 4,
     "app/src-tauri/src/bridge/partner_ops/tests/claude_dirs_3061.rs": 4,
-    "app/src-tauri/src/bridge/partner_ops/tests/compact.rs": 42,
+    "app/src-tauri/src/bridge/partner_ops/tests/compact.rs": 41,
     "app/src-tauri/src/bridge/partner_ops/tests/compact/abandon.rs": 19,
     "app/src-tauri/src/bridge/partner_ops/tests/compact/calibrate.rs": 15,
     "app/src-tauri/src/bridge/partner_ops/tests/compact/chat_note.rs": 2,
