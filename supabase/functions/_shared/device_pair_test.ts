@@ -1,5 +1,5 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { DEVICE_PAIR_ACTIONS, DEVICE_PAIR_SIGNED_ACTIONS, handleDevicePairAction } from "./device_pair.ts";
+import { DEVICE_PAIR_ACTIONS, DEVICE_PAIR_SIGNABLE_ACTIONS, handleDevicePairAction } from "./device_pair.ts";
 
 const me = { id: "wrk9b2" };
 const PUB = "a".repeat(43);
@@ -12,9 +12,26 @@ function mk(data: unknown = { ok: true }) {
   };
 }
 
-Deno.test("動作只剩上傳公鑰和通知，都用節點金鑰（不再手動配對）", () => {
-  assertEquals([...DEVICE_PAIR_ACTIONS].sort(), ["device_key_alert", "device_key_publish"]);
-  assertEquals(DEVICE_PAIR_SIGNED_ACTIONS.size, 0);
+Deno.test("動作只有上傳公鑰、通知、要綁定短碼，都用節點金鑰（不再手動配對）", () => {
+  assertEquals([...DEVICE_PAIR_ACTIONS].sort(), ["device_key_alert", "device_key_bind_start", "device_key_publish"]);
+  assertEquals([...DEVICE_PAIR_SIGNABLE_ACTIONS], ["device_key_publish"]);
+});
+
+Deno.test("#4072 帶本人簽章的上傳走簽章版、敲門鈴；沒簽章照舊版函式、不擋", async () => {
+  const signed = mk({ ok: true, bell_topics: ["bell-x"] });
+  assertEquals((await handleDevicePairAction(signed.deps, me, "device_key_publish", { sign_pub: PUB }, "u-1")).status, 200);
+  assertEquals(signed.calls[0], { fn: "asn_relay_device_key_publish_signed", args: { p_node: me.id, p_sign_pub: PUB, p_platform: null, p_signed_user: "u-1" } });
+  assertEquals(signed.rung, ["bell-x"]);
+  const plain = mk();
+  assertEquals((await handleDevicePairAction(plain.deps, me, "device_key_publish", { sign_pub: PUB, platform: "desktop" }, null)).status, 200);
+  assertEquals(plain.calls[0].fn, "asn_relay_device_key_publish");
+});
+
+Deno.test("#4072 已帶證明的公鑰沒簽章換不掉：回 409 sign_required", async () => {
+  const m = mk({ error: "sign_required" });
+  const r = await handleDevicePairAction(m.deps, me, "device_key_publish", { sign_pub: PUB }, null);
+  assertEquals(r.status, 409);
+  assertEquals((r.body as { error: string }).error, "sign_required");
 });
 
 Deno.test("上傳公鑰：格式要對", async () => {
@@ -59,4 +76,21 @@ Deno.test("舊的配對動作不在了", async () => {
   for (const a of ["device_pair_start", "device_pair_list", "device_pair_decide", "device_pair_close"]) {
     assertEquals((await handleDevicePairAction(mk().deps, me, a, {}, "u")).status, 404, a);
   }
+});
+
+Deno.test("#4075 綁定短碼：只用節點代號與請求裡的公鑰；短碼只以雜湊交給資料庫；簽章標頭不影響", async () => {
+  const m = mk({ expires_at: "x" });
+  const hashed: string[] = [];
+  const deps = { ...m.deps, newUserCode: () => "ABCD-2345", sha256Hex: async (s: string) => { hashed.push(s); return "FIXED-HASH"; } };
+  const r = await handleDevicePairAction(deps, me, "device_key_bind_start", { sign_pub: PUB, p_node: "別人", node: "別人" }, "u-1");
+  assertEquals(r.status, 200);
+  assertEquals(m.calls[0], { fn: "asn_device_key_bind_start", args: { p_node: me.id, p_sign_pub: PUB, p_user_hash: "FIXED-HASH" } });
+  assertEquals(hashed, ["dc-user:ABCD-2345"]);
+  assertEquals(JSON.stringify(m.calls[0].args).includes("ABCD"), false);
+  assertEquals(r.body.user_code, "ABCD-2345");
+  assertEquals(r.body.verify_url, "https://asnmessenger.web.app/link/");
+  assertEquals(String(r.body.verify_url).includes("ABCD"), false);
+  const bad = mk();
+  assertEquals((await handleDevicePairAction({ ...bad.deps, newUserCode: () => "ABCD-2345", sha256Hex: async (s: string) => s }, me, "device_key_bind_start", { sign_pub: "x" }, null)).status, 400);
+  assertEquals(bad.calls.length, 0);
 });

@@ -442,22 +442,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     }
 }
 
-/// 等終端服務的暫停結束時，最多連續等幾次（每次等到暫停結束），免得暫停一直延長時這條執行緒永遠卡在等
 const PAUSE_WAITS_MAX: usize = 12;
 
-/// 重試迴圈的本體（背景執行緒與測試共用，等待與每輪的動作都由呼叫端給）：
-/// 先等 [`RETRY_FIRST`]；每輪之前若終端服務還在暫停（剛逾時）就先等暫停結束，**不叫任何指令**，這樣的等待不算一輪、不改間隔；
-/// 一輪有接回任何一列就從頭算間隔，否則加倍（最長 [`RETRY_MAX`]）；接回後呼叫 `on_restored`；沒有等待中的列就結束。
-/// 每輪的動作 panic 只記 log、下一輪再試，不讓這條執行緒悄悄死掉
-///
-/// `sleep` 可以被叫醒（見 [`RetryWake`]）；`kicked` 取走「有人叫過」的旗標。睡到一半被叫醒（新列剛放進來）就不等滿，
-/// 馬上進下一輪，這一輪之後的間隔也重設成 [`RETRY_FIRST`]，不讓新列等舊的長間隔
 pub fn run_retry_loop(
     sleep: &mut dyn FnMut(Duration),
     kicked: &dyn Fn() -> bool,
     pause_left: &dyn Fn() -> Option<Duration>,
     round: &mut dyn FnMut() -> RetryReport,
-    on_restored: &mut dyn FnMut(),
     waiting: &dyn Fn() -> usize,
     log: &dyn Fn(&str),
 ) {
@@ -475,9 +466,6 @@ pub fn run_retry_loop(
             log("終端對照表：背景重試時發生內部錯誤，這一輪略過，稍後再試");
             RetryReport::default()
         });
-        if r.restored > 0 {
-            on_restored();
-        }
         wait = if woken { RETRY_FIRST } else { next_wait(wait, r.restored) };
         if waiting() == 0 {
             return;
@@ -485,8 +473,6 @@ pub fn run_retry_loop(
     }
 }
 
-/// 啟動後在背景定期重試暫時接不回的列：沒有這種列就馬上結束（不留執行緒）；有就 30 秒後第一次，之後每輪沒有進展就加倍、最長 20 分鐘。
-/// 終端服務剛逾時（指令閘門暫停中）就先等，不去敲它。接回任何一列之後掃一次還開著的看畫面視窗（啟動時那一輪若因名單還空著而放棄，這裡接手）。全部處理完就結束
 #[cfg(term_host)]
 pub fn start_reclaim_retry(terms: std::sync::Arc<super::LiveTerms>) {
     use std::sync::atomic::Ordering;
@@ -504,12 +490,6 @@ pub fn start_reclaim_retry(terms: std::sync::Arc<super::LiveTerms>) {
                 &|| RETRY_WAKE.take(),
                 &|| crate::launch::cli_gate::global().longest_cooldown(),
                 &mut || terms.retry_parked(),
-                &mut || {
-                    let (_, n) = terms.adopt_viewers();
-                    if n > 0 {
-                        view_log(&format!("終端對照表：接回後認回 {n} 個還開著的終端畫面"));
-                    }
-                },
                 &|| terms.waiting_count(),
                 &|l| view_log(l),
             );

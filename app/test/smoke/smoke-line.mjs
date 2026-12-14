@@ -340,7 +340,7 @@ export const lineProbeSource = kind => `(async () => {
   }
 
   // #1785：通知有未讀時，數字徽章跟著通知圖示（掛在通知鈕上），通知與設定一起靠下
-  if (kind === 'desk-nav-notice' && innerWidth < 520) {
+  if (kind === 'desk-nav-notice' && innerWidth < 780) {
     const tabs = await wait(() => document.querySelector('.list-pane .m-tabs'));
     if (!tabs) return { ok: false, why: 'LINE 外觀：' + '窄版找不到手機分頁列' };
     const r = tabs.getBoundingClientRect();

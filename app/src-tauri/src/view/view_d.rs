@@ -24,23 +24,15 @@ pub const LOST_AFTER_MS: u64 = 90_000;
 pub const FRAME_EVENT: &str = "term-view-remote-frame";
 pub const END_EVENT: &str = "term-view-remote-end";
 
-/// 發起與回報要用的外部動作
 pub trait ViewBackend: Send + Sync + 'static {
-    /// 本人簽章的權杖；沒登入回錯
     fn token(&self) -> impl Future<Output = Result<String, String>> + Send;
-    /// 這台的設備金鑰
     fn key(&self) -> impl Future<Output = Result<DeviceKey, String>> + Send;
-    /// 帶權杖打後台
     fn api(&self, action: &str, body: Value, token: &str) -> impl Future<Output = Result<Value, String>> + Send;
-    /// 本機記住的電腦
     fn known(&self) -> Result<KnownPeers, String>;
-    /// 驗過 T 的簽章後記住它（第一次看到的才需要）
     fn see(&self, node: &str, name: &str, sign_pub: &str, now_ms: u64) -> Result<Tofu, String>;
-    /// 通知本人（公鑰換了）
+    fn trust_signed(&self, node: &str, label: &str, sign_pub: &str);
     fn alert(&self, peer: &str, kind: &str, sign_pub: &str) -> impl Future<Output = ()> + Send;
-    /// 公鑰換了、已經拒絕之後，記一筆讓畫面標「已擋下」（#1860 C）。只記不放行；預設不做（測試用的假後台）
     fn block(&self, _node: &str, _sign_pub: &str) {}
-    /// 寫一行握手紀錄（#1700，只有雜湊前 6 碼與固定代號，見 view_log）。預設不寫（測試用的假後台）
     fn log(&self, _line: String) {}
 }
 
@@ -136,8 +128,9 @@ async fn begin_on<B: ViewBackend>(b: &B, views: &RemoteViews, inputs: &RemoteInp
         release();
         return Err("沒有發起成功，請稍後再試".into());
     };
-    // 那台的設備公鑰先和本機記住的比（TOFU）：換了就不開始、通知本人（兩邊都寄 changed）
-    // remembered：這支手機自己記住的名字與那把公鑰（金鑰變了的說明只用這份，不用後台這次給的名字）
+    if started.as_ref().and_then(|v| v.get("to_signed")).and_then(Value::as_bool) == Some(true) {
+        b.trust_signed(&to_node, &machine, &to_pub);
+    }
     let (tofu, confirmed, remembered) = match b.known() {
         Ok(k) => {
             let t = k.check(&to_node, &to_pub);
@@ -380,11 +373,12 @@ mod tests {
         calls: Mutex<Vec<(String, Value)>>,
         alerts: Mutex<Vec<(String, String)>>,
         logs: Mutex<Vec<String>>,
+        trusted: Mutex<Vec<(String, String)>>,
     }
 
     impl Fake {
         fn new(started: Option<Value>, known: KnownPeers) -> Fake {
-            Fake { dir: tempfile::tempdir().unwrap(), started, known, calls: Mutex::new(vec![]), alerts: Mutex::new(vec![]), logs: Mutex::new(vec![]) }
+            Fake { dir: tempfile::tempdir().unwrap(), started, known, calls: Mutex::new(vec![]), alerts: Mutex::new(vec![]), logs: Mutex::new(vec![]), trusted: Mutex::new(vec![]) }
         }
         fn actions(&self) -> Vec<String> {
             self.calls.lock().unwrap().iter().map(|c| c.0.clone()).collect()
@@ -405,10 +399,17 @@ mod tests {
             async move { out }
         }
         fn known(&self) -> Result<KnownPeers, String> {
-            Ok(self.known.clone())
+            let mut k = self.known.clone();
+            for (node, sign_pub) in self.trusted.lock().unwrap().iter() {
+                k.accept_signed(node, "", sign_pub, NOW);
+            }
+            Ok(k)
         }
         fn see(&self, _: &str, _: &str, _: &str, _: u64) -> Result<Tofu, String> {
             Ok(Tofu::New)
+        }
+        fn trust_signed(&self, node: &str, _name: &str, sign_pub: &str) {
+            self.trusted.lock().unwrap().push((node.to_string(), sign_pub.to_string()));
         }
         fn alert(&self, peer: &str, kind: &str, _sign_pub: &str) -> impl Future<Output = ()> + Send {
             self.alerts.lock().unwrap().push((peer.to_string(), kind.to_string()));
@@ -619,6 +620,22 @@ mod tests {
         let got = run(start_view(&b, &RemoteViews::default(), &RemoteInputs::default(), "phone", "pc".into(), "夥伴".into(), None, Some("view"), NOW)).unwrap();
         assert_eq!((got.session.scope, got.target.confirmed), (Scope::View, false));
         assert_eq!(b.calls.lock().unwrap()[0].1["scope"], "view");
+    }
+
+    #[test]
+    fn 帶本人證明的那台_金鑰換了自動認_手機打字不必比指紋_沒帶的照舊擋() {
+        let (old, new) = ("AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE", "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI");
+        let reply = |signed: bool| Some(json!({ "topic": "t1", "to_pub": new, "to_signed": signed }));
+        let b = Fake::new(reply(true), known_with("pc", old));
+        let got = run(start_view(&b, &RemoteViews::default(), &RemoteInputs::default(), "phone", "pc".into(), "夥伴".into(), None, None, NOW)).unwrap();
+        assert_eq!((got.target.tofu, got.target.confirmed), (Tofu::Same, true));
+        assert!(b.alerts.lock().unwrap().is_empty());
+        let typed = run(start_view(&b, &RemoteViews::default(), &RemoteInputs::default(), "phone", "pc".into(), "夥伴".into(), None, Some("input"), NOW)).unwrap();
+        assert_eq!(typed.session.scope, Scope::Input);
+        let plain = Fake::new(reply(false), known_with("pc", old));
+        assert!(run(start_view(&plain, &RemoteViews::default(), &RemoteInputs::default(), "phone", "pc".into(), "夥伴".into(), None, None, NOW)).is_err());
+        assert_eq!(plain.alerts.lock().unwrap().clone(), vec![("pc".to_string(), "changed".to_string())]);
+        assert!(plain.trusted.lock().unwrap().is_empty());
     }
 
     #[test]

@@ -119,8 +119,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.stop_p(id, false)
     }
 
-    /// B2c：關共用 mux 裡的夥伴視窗（claude／window）：關它的窗格＋收掉看它的 GUI。只動這個窗格，絕不結束 mux。
-    /// 不在共用 mux 裡的夥伴視窗（第 1 階段自己的 GUI）不走這裡，仍由 `stop_gui` 收
     pub fn stop_partner(&self, id: &str) -> Result<(), String> {
         let in_mux = self.inner.lock().unwrap().sessions.iter().any(|s| s.id == id && s.window.mux && !s.kind.is_empty());
         if !in_mux {
@@ -143,11 +141,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             return Ok(());
         }
         let snap = match self.snapshot_p(id, partner_ok).and_then(|s| if s.adopted.is_some() { Err("沒有這個終端（只能操作這次由 ASN 開啟的）".to_string()) } else { Ok(s) }) {
-            // mux 已經換過：窗格跟著舊 mux 沒了，verify_mux 也已經把這一列移除，視為關好（同第 1 階段「視窗早已不在」）
-            Err(e) if e == MUX_GONE => {
-                let _ = self.unview(id);
-                return Ok(());
-            }
+            Err(e) if e == MUX_GONE => return Ok(()),
             r => r?,
         };
         let dir = self.dir()?;
@@ -176,8 +170,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         };
         log_rows_removed(&removed, "收到關閉要求，窗格或視窗已關掉（或原本就不在了）");
         self.forget_meta(&snap.window.sock, snap.pane_id);
-        // 窗格都沒了，看它的 GUI 也一起收（只收自己起的那一個，見 unview）
-        let _ = self.unview(id);
         self.persist()?;
         if snap.window.mux {
             self.collect_empty_mux(&dir, "最後一個夥伴關了");
@@ -185,17 +177,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         Ok(())
     }
 
-    /// mux 模式開窗格不會有畫面：選了前台顯示就開看畫面的 GUI。開不了只記下來：夥伴已經在背景跑，不算開窗失敗
-    pub(super) fn show_after_open(&self, id: &str, hidden: bool) {
-        if !self.use_mux || hidden {
-            return;
-        }
-        if let Err(e) = self.view(id) {
-            elog!("開夥伴視窗：夥伴已在背景執行，但開不了畫面：{e}");
-        }
-    }
-
-    /// 沒有夥伴就收掉空的 mux（判斷與保險都在 `Mux::stop_if_empty`）
     pub(super) fn collect_empty_mux(&self, dir: &WezTermDir, reason: &str) {
         if let Ok(m) = self.mux_handle(dir, mux_base_env()) {
             m.stop_if_empty(reason);

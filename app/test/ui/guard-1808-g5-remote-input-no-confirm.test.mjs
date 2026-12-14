@@ -37,7 +37,8 @@ test('#1303 #1703 #1745 系統確認框（message dialog）只在兩個地方出
 
 test('#1305 #1703 唯一還在的確認框：同時只開一個，但位子由 Drop 放開（不靠框被關掉），而且逾時會回 false', () => {
   const src = prod(path.join(root, 'src-tauri/src/device/input_consent.rs'))
-  const fn = src.split('pub async fn ask_login_ok(')[1] ?? ''
+  for (const name of ['ask_login_ok', 'ask_known_ok']) assert.match(src.split(`pub async fn ${name}(`)[1]?.split('\n}\n')[0] ?? '', /ask_allow\(app, /, `${name} 走同一個框`)
+  const fn = src.split('async fn ask_allow(')[1] ?? ''
   assert.match(fn, /impl Drop for Done \{[\s\S]*ASKING\.store\(false/, '位子在 Drop 時放開：函式一結束（含逾時）就放，框還留在畫面上也不會卡住下一次')
   assert.match(fn, /tokio::time::timeout\(std::time::Duration::from_secs\(ASK_SECS\), rx\)/, '有逾時')
   assert.match(fn, /Ok\(Ok\(true\)\)\)\s*\n\}/, '逾時、關掉、取消都回 false；只有按「允許」才是 true')

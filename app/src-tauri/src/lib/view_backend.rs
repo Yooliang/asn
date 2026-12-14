@@ -48,6 +48,11 @@ impl view_d::ViewBackend for LiveBackend {
     fn see(&self, node: &str, name: &str, sign_pub: &str, now_ms: u64) -> Result<device_id::Tofu, String> {
         view_backend_see(&self.data_dir, node, name, sign_pub, now_ms)
     }
+    fn trust_signed(&self, node: &str, label: &str, sign_pub: &str) {
+        if let Err(e) = device_id::live::trust_signed(&self.data_dir, node, label, sign_pub, auth::now_ms()) {
+            elog!("[ASN] 記不下帶本人證明的設備：{e}");
+        }
+    }
     fn alert(&self, peer: &str, kind: &str, sign_pub: &str) -> impl std::future::Future<Output = ()> + Send {
         let (relay, peer, kind, sign_pub) = (self.relay.clone(), peer.to_string(), kind.to_string(), sign_pub.to_string());
         async move { device_id::live::alert(&relay, &peer, &kind, &sign_pub).await }
@@ -102,7 +107,30 @@ pub(super) fn device_known_list(app: State<'_, App>) -> Result<Value, String> {
     device_id::live::view(&app.data_dir)
 }
 
-/// 本人在這台的設定頁按「重新認這台」（被擋下的那台）或已移除設備的「忘記」：下次那台再連就當第一次（會再通知本人）。**只有這個本機命令能忘記**（守門測試）
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) fn device_known_challenge(app: State<'_, App>, node: String) -> Result<Value, String> {
+    crate::known_ask::challenge(&app.data_dir, &node)
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) async fn device_known_answer(app: State<'_, App>, handle: AppHandle, id: String, pick: i64) -> Result<String, String> {
+    let node = crate::known_ask::node_of(&id);
+    let out = crate::known_ask::answer(&app.data_dir, &id, pick)?;
+    if out != "right" {
+        return Ok(out);
+    }
+    let known = device_id::live::known(&app.data_dir)?;
+    let Some(peer) = node.and_then(|n| known.peer(&n).cloned()) else { return Ok("not_ready".to_string()) };
+    let allowed = input_consent::ask_known_ok(&handle, &peer.name, &peer.node, &peer.sign_pub).await;
+    let kept = crate::known_ask::confirm_passed(&app.data_dir, &id, |_| allowed)?;
+    let said = if !allowed { "cancel" } else if kept { "done" } else { "not_ready" };
+    Ok(said.to_string())
+}
+
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
@@ -164,13 +192,44 @@ pub(super) async fn device_own_fingerprint_qr(app: State<'_, App>) -> Result<Val
     fp_scan::qr_rows(&app.node, &device_id::fingerprint(&k.public_b64()))
 }
 
-/// 啟動時上傳這台的設備公鑰，別台才能看這台（別台第一次連就記住它）。失敗就隔 10 分鐘再試，成功就停
 #[cfg(feature = "gui")]
 pub(super) fn start_device_key_publish(relay: std::sync::Arc<Relay>, data_dir: std::path::PathBuf) {
+    tauri::async_runtime::spawn(publish_signed_when_signed_in(relay.clone(), data_dir.clone()));
     tauri::async_runtime::spawn(async move { device_id::live::publish_until_ok(relay.as_ref(), &data_dir).await });
 }
 
-/// 別台正在看這台的觀看（#597）：編號 → （哪台、哪個夥伴、要不要停）
+#[cfg(feature = "gui")]
+async fn publish_signed_when_signed_in(relay: std::sync::Arc<Relay>, data_dir: std::path::PathBuf) {
+    let Some(app) = AUTH_APP.get() else {
+        elog!("沒有視窗控制把手，不上傳帶本人證明的設備公鑰");
+        return;
+    };
+    let mut done: Option<String> = None;
+    loop {
+        let auth = app.state::<auth::AuthState>();
+        let status = auth.status();
+        let account = status.signed_in.then(|| status.email.unwrap_or_default());
+        if account.is_none() {
+            done = None;
+        }
+        let mut wait = device_id::live::SIGNED_PUBLISH_CHECK;
+        if device_id::live::needs_signed_publish(done.as_deref(), account.as_deref()) {
+            let sent = match account::signing_token(auth.inner()).await {
+                Some(t) => device_id::live::publish_signed(relay.as_ref(), &data_dir, &t).await,
+                None => Err("拿不到登入憑證".to_string()),
+            };
+            match sent {
+                Ok(()) => done = account,
+                Err(e) => {
+                    elog!("上傳帶本人證明的設備公鑰失敗：{e}");
+                    wait = device_id::live::SIGNED_PUBLISH_RETRY;
+                }
+            }
+        }
+        tokio::time::sleep(wait).await;
+    }
+}
+
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[derive(Default)]

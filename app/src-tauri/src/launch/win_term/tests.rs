@@ -78,7 +78,7 @@ fn 有自帶終端_開在裡面_環境經過_child_env_金鑰類一律不帶() {
     for k in ["ASN_RELAY_KEY", "IRORI_RELAY_KEY", "ASN_RELAY_ANON_KEY", "CLAUDECODE"] {
         assert!(!s.env.contains_key(k), "{k} 不能帶進 claude 視窗：{:?}", s.env);
     }
-    assert!(!noted.load(Ordering::SeqCst), "沒改用一般視窗就不算提示過");
+    assert!(!noted.load(Ordering::SeqCst), "沒改用一般終端就不算提示過");
 }
 
 #[test]
@@ -110,11 +110,10 @@ fn 自帶終端已啟動之後才失敗_不走退路_不開第二份() {
     .unwrap_err();
     assert_eq!(fb.get(), 0, "GUI 已經啟動就不能再開原生主控台（同一個 --resume 會有兩份）");
     assert!(e.starts_with(STARTED_BUT_FAILED) && e.contains("無法設定終端標題"), "照實說原因：{e}");
-    assert!(!noted.load(Ordering::SeqCst), "沒改用一般視窗");
+    assert!(!noted.load(Ordering::SeqCst), "沒改用一般終端");
     assert_eq!(h.got.lock().unwrap().len(), 1, "只開過一次");
 }
 
-/// 程式自己一開就結束：不走退路、不開第二份，字串原樣交給使用者，不套「沒能記下這扇視窗」那句（那句講的是另一件事）
 #[test]
 fn 夥伴一開就結束_不走退路_不套登記失敗那句() {
     let noted = AtomicBool::new(false);
@@ -399,10 +398,9 @@ fn 守門_重開的四條路都經_real_launch() {
     assert!(body("reopen").contains("self.env.launch(&plan)"), "改名的退路與換班接手共用的重開");
     assert!(body("rename").contains("self.reopen("), "改名的退路走 reopen");
     assert!(body("handover").contains("self.reopen("), "換班接手走 reopen");
-    assert!(switch.contains("run_with(&RealOs, crate::claude_dirs::session_dirs(), &req, &real_launch,"), "本機換模型重開也用 real_launch");
+    assert!(switch.contains("run_with_plugin(&RealOs, crate::claude_dirs::session_dirs(), &req, plugin, &real_launch,"), "本機換模型重開也用 real_launch");
 }
 
-// ---- #868：設定頁的「夥伴共用同一個終端服務」開關
 
 #[test]
 fn 伺服器終端_設定頁與環境變數的判斷表() {
@@ -469,3 +467,4 @@ fn 伺服器終端_這次啟動的結果記得住_給設定頁判斷改了還沒
 
 mod parked_2358;
 mod live_2722;
+mod service_only_4083;

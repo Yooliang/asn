@@ -53,8 +53,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 parked: Vec::new(),
                 parked_info: BTreeMap::new(),
                 opened_ms: BTreeMap::new(),
-                viewers: Vec::new(),
-                kept_view: Default::default(),
                 viewable: Vec::new(),
             }),
             #[cfg(test)]

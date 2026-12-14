@@ -1,8 +1,12 @@
-//! #1883 的守門測試：一律用暫存家目錄、假憑證（帶有特徵的假 token）、本機假伺服器；不碰真的 ~/.claude、不連外。
 use super::*;
 use std::sync::{Arc, Mutex as StdMutex};
+#[path = "tests/segmented_3543_tests.rs"]
+mod segmented_3543_tests;
+#[path = "tests/fake_server.rs"]
+mod fake_server;
+use fake_server::http;
+pub(super) use fake_server::{profile_ok, serve, usage_ok, Fake};
 
-// 2026-10-24T12:00:00Z
 pub(super) const NOW: i64 = 1_792_843_200_000;
 const TOKEN: &str = "FAKE-ACCESS-SENTINEL-7f3a91";
 const REFRESH: &str = "FAKE-REFRESH-SENTINEL-9c1d44";
@@ -25,61 +29,6 @@ pub(super) fn home(email: &str, expires_at: i64) -> tempfile::TempDir {
     std::fs::write(claude_accounts::cred_path(d.path()), cred_json(expires_at)).unwrap();
     login(d.path(), email);
     d
-}
-
-fn http(status: &str, body: &str) -> String {
-    format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
-}
-
-pub(super) struct Fake {
-    pub(super) net: HttpNet,
-    hits: Arc<StdMutex<Vec<String>>>,
-}
-
-impl Fake {
-    pub(super) fn count(&self) -> usize {
-        self.hits.lock().unwrap().len()
-    }
-    fn requests(&self) -> String {
-        self.hits.lock().unwrap().join("\n---\n")
-    }
-}
-
-/// 本機假伺服器：依路徑回 profile／usage 的假回應，記下收到的請求
-pub(super) fn serve(profile: String, usage: String) -> Fake {
-    use std::io::{Read, Write};
-    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let base = format!("http://{}", l.local_addr().unwrap());
-    let hits = Arc::new(StdMutex::new(vec![]));
-    let h2 = hits.clone();
-    std::thread::spawn(move || {
-        for s in l.incoming() {
-            let Ok(mut s) = s else { break };
-            let mut buf = [0u8; 4096];
-            let n = s.read(&mut buf).unwrap_or(0);
-            let req = String::from_utf8_lossy(&buf[..n]).to_string();
-            let reply = if req.contains("/profile") { profile.clone() } else { usage.clone() };
-            h2.lock().unwrap().push(req);
-            let _ = s.write_all(reply.as_bytes());
-        }
-    });
-    Fake { net: HttpNet::at(&format!("{base}/api/oauth/profile"), &format!("{base}/api/oauth/usage")), hits }
-}
-
-pub(super) fn profile_ok(email: &str) -> String {
-    http("200 OK", &json!({ "account": { "uuid": "u-1", "email": email }, "organization": { "uuid": "o" } }).to_string())
-}
-
-pub(super) fn usage_ok() -> String {
-    http(
-        "200 OK",
-        &json!({
-            "five_hour": { "utilization": 38.0, "resets_at": "2026-10-24T14:00:00.123456+00:00" },
-            "seven_day": { "utilization": 20, "resets_at": "2026-10-30T00:00:00Z" },
-            "seven_day_opus": { "utilization": 99 },
-        })
-        .to_string(),
-    )
 }
 
 pub(super) fn idle() -> bool {
