@@ -5,19 +5,12 @@ import { UNSTABLE_SCENARIOS, shotScenarios } from '../smoke/shots/ui-shots-lib.m
 
 const NAMES = ['m-photo-back', 'm-photo-back-modern', 'm-photo-back-line']
 
-test('#3261 看大圖返回情境：modern 待連跑證據先留在不穩定清單，其餘預設就比對', () => {
+test('#3261 看大圖返回的三個情境都在預設比對裡，不能放回不穩定清單', () => {
   const picked = new Set(shotScenarios(SCENARIOS, [], { page: 'm' }).map(s => s.name))
-  const withUnstable = new Set(shotScenarios(SCENARIOS, [], { page: 'm', includeUnstable: true }).map(s => s.name))
   for (const n of NAMES) {
-    assert.ok(SCENARIOS.some(s => [n].includes(s.name) && s.shot), `${n} 要存在`)
-    assert.ok(withUnstable.has(n), `${n} 要在手機組情境裡`)
-    if (n === 'm-photo-back-modern') {
-      assert.ok(n in UNSTABLE_SCENARIOS, `${n} 連跑全綠證據未齊前要留在不穩定清單`)
-      assert.ok(!picked.has(n), `${n} 在清單期間預設不比對`)
-    } else {
-      assert.ok(!(n in UNSTABLE_SCENARIOS), `${n} 不能放回不穩定清單`)
-      assert.ok(picked.has(n), `${n} 要在手機組預設會比的情境裡`)
-    }
+    assert.ok(new Set(SCENARIOS.filter(s => s.shot).map(s => s.name)).has(n), `${n} 要存在`)
+    assert.ok(!(n in UNSTABLE_SCENARIOS), `${n} 不能放回不穩定清單`)
+    assert.ok(picked.has(n), `${n} 要在手機組預設會比的情境裡`)
   }
 })
 
