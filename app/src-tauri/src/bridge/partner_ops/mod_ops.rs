@@ -1,12 +1,15 @@
 use super::*;
 
 const LOCAL_MOD_WAIT_MS: u64 = 100_000;
+pub(super) const LATE_RESTORE_POLL_MS: u64 = 500;
+pub(super) const LATE_RESTORE_MAX_MS: u64 = 60 * 60 * 1000;
 
 pub(crate) fn local_wait_ms(env_wait_ms: u64) -> u64 {
     env_wait_ms.min(LOCAL_MOD_WAIT_MS)
 }
 pub(crate) const LOCAL_BUSY_MODEL: &str = "這位夥伴還有別的操作在做（遠端操作、斜線指令或喚醒），模型沒換；等它做完再切換";
 
+#[derive(Clone)]
 pub(super) struct KeptDefaultModel(Vec<(std::path::PathBuf, bool, Option<Value>)>);
 
 fn read_settings_obj(file: &std::path::Path) -> Result<Option<serde_json::Map<String, Value>>, String> {
@@ -32,6 +35,33 @@ pub(super) fn keep_default_model(files: &crate::claude_dirs::Dirs, log: &BridgeL
         Ok(Some(v)) => Some((f.clone(), true, v.get("model").cloned())),
         Err(e) => { log.line(&format!("model: 整台預設模型這次不還原，{e}")); None }
     }).collect())
+}
+
+pub(super) fn restore_when_late_result(status: std::path::PathBuf, sid: String, id: String, kept: KeptDefaultModel, log: Arc<BridgeLog>, poll: std::time::Duration, max: std::time::Duration) {
+    let started = std::time::Instant::now();
+    while started.elapsed() < max {
+        std::thread::sleep(poll);
+        let Ok(text) = std::fs::read_to_string(&status) else {
+            if !status.exists() {
+                return;
+            }
+            continue;
+        };
+        let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
+        if v.get("sessionId").and_then(Value::as_str) != Some(sid.as_str()) || v.get("detail").and_then(Value::as_str).map(str::trim) == Some(roster::MOD_ENDED_DETAIL) {
+            return;
+        }
+        if let Some(c) = v.get("control").filter(|c| c.get("id").and_then(Value::as_str) == Some(id.as_str())) {
+            let said_no = c.get("ok").and_then(Value::as_bool) == Some(false) && c.get("detail").and_then(Value::as_str).is_some_and(|d| d.contains("沒有切換模型") && !d.contains("無法確認"));
+            if said_no {
+                log.line(&format!("model: 等不到回報之後外掛說 {id} 沒有切換，不再動整台預設模型"));
+                return;
+            }
+            log.line(&format!("model: 等不到回報之後外掛才回報 {id}，再把整台預設模型還原一次"));
+            kept.restore(&log);
+            return;
+        }
+    }
 }
 
 impl KeptDefaultModel {
@@ -198,9 +228,13 @@ impl PartnerOps {
         if !self.write_control(&t.session_id, &body) {
             return ModRes::Fallback;
         }
+        let mut timed_out = false;
         let done = match self.await_control_within(wait_ms, false, &t.session_id, t.pid, id, live.probe_baseline(), on_slow) {
             Awaited::Lost => ModRes::Fallback,
-            Awaited::Timeout => ModRes::Done(failed(format!("等了 {} 視窗還在忙，沒有{}", wait_text(wait_ms), if action == "rename" { "改名" } else { "切換模型" }))),
+            Awaited::Timeout => {
+                timed_out = true;
+                ModRes::Done(failed(format!("等了 {} 視窗還在忙，沒有{}", wait_text(wait_ms), if action == "rename" { "改名" } else { "切換模型" })))
+            }
             Awaited::Got(good, detail) => ModRes::Done(if good {
                 ok(if detail.is_empty() { "已由視窗內的外掛完成".to_string() } else { clean(&detail, 200) }, Some(json!({ "pid": t.pid, "via": "mod" })))
             } else {
@@ -208,6 +242,16 @@ impl PartnerOps {
             }),
         };
         if let Some(kept) = kept {
+            if timed_out {
+                let (status, sid, id, log) = (self.dirs.status.join(format!("{}.json", t.session_id)), t.session_id.clone(), id.to_string(), self.log.clone());
+                let later = kept.clone();
+                let spawned = std::thread::Builder::new().name("asn-model-late-restore".into()).spawn(move || {
+                    restore_when_late_result(status, sid, id, later, log, std::time::Duration::from_millis(LATE_RESTORE_POLL_MS), std::time::Duration::from_millis(LATE_RESTORE_MAX_MS));
+                });
+                if let Err(e) = spawned {
+                    self.log.line(&format!("model: 等不到回報之後的還原開不了背景工作：{e}"));
+                }
+            }
             kept.restore(&self.log);
         }
         done
