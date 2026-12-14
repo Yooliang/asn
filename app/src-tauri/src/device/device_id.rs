@@ -753,3 +753,7 @@ mod tests;
 #[path = "device_id/auth_pick_tests.rs"]
 #[cfg(test)]
 mod auth_pick_tests;
+
+#[path = "device_id/signed_publish_tests.rs"]
+#[cfg(test)]
+mod signed_publish_tests;

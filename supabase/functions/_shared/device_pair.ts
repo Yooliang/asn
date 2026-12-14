@@ -58,4 +58,4 @@ export async function handleDevicePairAction(deps: DevicePairDeps, me: { id: str
 }
 
 export const DEVICE_PAIR_ACTIONS = new Set(["device_key_publish", "device_key_alert"]);
-export const DEVICE_PAIR_SIGNED_ACTIONS = new Set<string>(["device_key_publish"]);
+export const DEVICE_PAIR_SIGNABLE_ACTIONS = new Set<string>(["device_key_publish"]);

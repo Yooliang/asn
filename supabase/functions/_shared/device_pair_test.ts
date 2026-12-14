@@ -1,5 +1,5 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { DEVICE_PAIR_ACTIONS, DEVICE_PAIR_SIGNED_ACTIONS, handleDevicePairAction } from "./device_pair.ts";
+import { DEVICE_PAIR_ACTIONS, DEVICE_PAIR_SIGNABLE_ACTIONS, handleDevicePairAction } from "./device_pair.ts";
 
 const me = { id: "wrk9b2" };
 const PUB = "a".repeat(43);
@@ -14,7 +14,7 @@ function mk(data: unknown = { ok: true }) {
 
 Deno.test("動作只剩上傳公鑰和通知，都用節點金鑰（不再手動配對）", () => {
   assertEquals([...DEVICE_PAIR_ACTIONS].sort(), ["device_key_alert", "device_key_publish"]);
-  assertEquals([...DEVICE_PAIR_SIGNED_ACTIONS], ["device_key_publish"]);
+  assertEquals([...DEVICE_PAIR_SIGNABLE_ACTIONS], ["device_key_publish"]);
 });
 
 Deno.test("#4072 帶本人簽章的上傳走簽章版、敲門鈴；沒簽章照舊版函式、不擋", async () => {

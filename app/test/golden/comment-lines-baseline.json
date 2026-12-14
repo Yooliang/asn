@@ -2352,7 +2352,7 @@
     "supabase/functions/_shared/web_session.ts": 70,
     "supabase/functions/_shared/web_session_test.ts": 21,
     "supabase/functions/_shared/window_rename.ts": 6,
-    "supabase/functions/relay/index.ts": 133,
+    "supabase/functions/relay/index.ts": 132,
     "supabase/gen-sql/gen-cf-ranges.mjs": 9,
     "supabase/migrate/copy_relay_data.py": 4,
     "supabase/migrate/list_irori_functions.sql": 6,

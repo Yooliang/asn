@@ -1,4 +1,4 @@
-import { track, fastPGlite } from './_pglite_close.mjs'
+import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -15,6 +15,8 @@ const T1 = 'aaaaaaaa-0000-0000-0000-000000000001', T2 = 'bbbbbbbb-0000-0000-0000
 const D = 'wrk9b2', Z = 'hom7a1', Q = 'qqq3c4'
 const A = 'a'.repeat(43), B = 'b'.repeat(43)
 const FP = '0123456789abcdef'
+
+closeAtEnd()
 
 async function boot() {
   const db = track(new PGlite())
