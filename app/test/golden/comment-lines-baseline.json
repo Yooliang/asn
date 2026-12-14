@@ -577,7 +577,7 @@
     "app/src-tauri/src/launch/term/prompt.rs": 41,
     "app/src-tauri/src/launch/term/read.rs": 19,
     "app/src-tauri/src/launch/term/remote_guard_tests.rs": 15,
-    "app/src-tauri/src/launch/term/screen_actions.rs": 55,
+    "app/src-tauri/src/launch/term/screen_actions.rs": 52,
     "app/src-tauri/src/launch/term/setup.rs": 19,
     "app/src-tauri/src/launch/term/status.rs": 22,
     "app/src-tauri/src/launch/term/store_ops.rs": 12,
