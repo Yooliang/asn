@@ -211,3 +211,23 @@ test('說明用設計稿的字，不提別家產品（#3308）', () => {
   assert.match(LOOK_HELP.bubble, /^訊息文字的底色。/)
   assert.doesNotMatch(Object.values(LOOK_HELP).join(''), /LINE/)
 })
+
+test('分段鈕每顆最小 92、有段間直線、選中是淡強調色；高與字級不覆寫（#3308）', () => {
+  const kit = fs.readFileSync(new URL('../../ui/themes/base/kit.css', import.meta.url), 'utf8')
+  const seg = kit.match(/\.asn-segmented \.asn-seg\{([^}]*)\}/)[1]
+  assert.match(seg, /min-width:calc\(var\(--sp-5\)\*4 - var\(--sp-1\)\)/)
+  assert.match(seg, /border-left:1px solid var\(--line\)/)
+  assert.doesNotMatch(seg, /height|font-size/)
+  assert.match(kit, /\.asn-seg\.is-on\{background:color-mix\(in srgb,var\(--accent\)/)
+})
+
+test('兩張小圖照設計稿的尺寸：視窗 230 與 104、對話 300×196（#3308）', () => {
+  assert.match(sheet(), /\.look-win\.is-split\{width:104px\}/)
+  assert.match(sheet(), /\.look-win\.is-merged\{width:230px\}/)
+  assert.match(sheet(), /\.look-chat\{display:flex;width:300px;height:196px/)
+})
+
+test('自訂視窗小圖的標題列三套外觀都是藍色，跟原生分得出來（#3308）', () => {
+  assert.doesNotMatch(sheet(), /data-skin="(modern|line)"\] \.look-win/)
+  assert.match(sheet(), /\.look-win\.is-custom \.look-win-bar\{background:linear-gradient/)
+})
