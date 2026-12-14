@@ -80,9 +80,9 @@ test('對話區：LINE 專用的節點都帶 isLine 條件，原本的名字列�
     if (cls === 'l-day') assert.doesNotMatch(hits[0], /isLine/, 'l-day 所有外觀都出')
     else assert.match(hits[0], /v-if="isLine/, `${cls} 要在 isLine 條件下才輸出`)
   }
-  assert.match(pane, /<div class="who" v-if="!isLine">/)
+  assert.match(pane, /<div class="who" v-if="!isLine && !\(lrows\[i\] && lrows\[i\]\.cont && actAt !== i\)">/)
   assert.match(pane, /v-if="!isLine && shownBody\(m\)\.text"/)
-  assert.match(pane, /'l-cont': isLine && lrows\[i\] && lrows\[i\]\.cont/)
+  assert.match(pane, /'l-cont': lrows\[i\] && lrows\[i\]\.cont \}/)
   assert.match(pane, /const lrows = computed\(\(\) => lineRows\(props\.log, \{ now: dayNow\.value/, '日期標籤所有外觀都算，且跟著過午夜的時鐘')
 })
 
@@ -146,12 +146,10 @@ test('輸入列：圖片鈕、框內表情鈕只在 LINE 輸出；原本的按�
   assert.match(linesWith(pane, /class="lc-photo"/)[0], /@click="fileEl && fileEl\.click\(\)" :disabled="photoBusy"/, '圖片鈕沿用既有的選檔 input 與 disabled 條件')
   assert.match(linesWith(pane, /class="lc-emo"/)[0], /pickerOpen = !pickerOpen/, '表情鈕沿用 pickerOpen')
   assert.match(pane, /<div class="picker" v-if="pickerOpen && \(!isLine \|\| plusOpen \|\| lineRow\)"/, '非 LINE 時選單的條件等於原本的 pickerOpen（LINE 電腦版的按鈕區直接開，#1527）')
-  // 原本工具列上的按鈕一顆都沒拿掉（LINE 下都收在「＋」選單裡）
   for (const label of ['表情符號', '通話', '語音輸入', '傳送震動', '傳照片', '傳送檔案', '截圖']) assert.ok(pane.includes(`aria-label="${label}"`), `原本的「${label}」還在`)
   assert.match(pane, /@click="startShot"/); assert.match(pane, /@click="nudge"/); assert.match(pane, /@click="startCall"/); assert.match(pane, /@click="dictClick"/); assert.match(pane, /@click="micClick"/)
-  // 送出鈕的樣板一個字不動（「有字才出現」純靠 line.css 的 :placeholder-shown）；輸入框高度只在 LINE 才寫 style
-  assert.match(pane, /<button class="aero-btn" type="submit" :aria-label="sendLabel" :disabled="composeLocked \|\| !draft\.trim\(\)">/)
-  assert.match(read('ui/themes/line/line.css'), /\.composer:has\(textarea:placeholder-shown\) \.aero-btn\{display:none\}/)
+  assert.match(pane, /<asn-button level="primary" class="composer-send" type="submit" :aria-label="sendLabel" :disabled="composeLocked \|\| !draft\.trim\(\)">/)
+  assert.match(read('ui/themes/line/line.css'), /\.composer:has\(textarea:placeholder-shown\) \.composer-send\{display:none\}/)
   assert.match(pane, /if \(!isLine\.value\) \{ if \(el\.style\.height \|\| el\.style\.overflowY\)/, '其他外觀不寫輸入框的 style')
 })
 

@@ -50,6 +50,7 @@ test('在名單上收到邀請：照舊馬上開框、不暫存', async () => {
   const t = await setup()
   t.fire(CODE)
   assert.equal(t.flow.state.view, 'join'); assert.equal(t.hold.st.held, false); assert.deepEqual(t.logs, [])
+  assert.deepEqual(t.taken, [1], '直接開框也要取走外殼那一份，重載才不會再開一次')
 })
 
 test('暫存期間又收到新的：以最後一個為準；回名單只開一次', async () => {
@@ -77,7 +78,11 @@ test('空的或不是字串的邀請碼不暫存', async () => {
   assert.equal(t.hold.st.held, false)
 })
 
-test('手機接線：use-chats 用暫存出口並監看畫面；登入頁顯示提示', () => {
+test('手機與電腦接線：都用暫存出口；手機監看畫面、登入頁顯示提示', () => {
+  const desk = read('ui/pages/list/chat-open.mjs')
+  assert.match(desk, /createInviteHold\(\{\s*\n\s*reactive, isMain: \(\) => true,/)
+  assert.match(desk, /takePending: \(\) => linkApi\.invitePending\(\)/)
+  assert.match(desk, /const onInviteCode = inviteHold\.receive/)
   const src = read('ui/pages/m/use-chats.mjs')
   assert.match(src, /createInviteHold\(/)
   assert.match(src, /watch\(screen, \(\) => inviteHold\.settle\(\)\)/)
@@ -85,4 +90,25 @@ test('手機接線：use-chats 用暫存出口並監看畫面；登入頁顯示�
   assert.doesNotMatch(src, /screen\.value === 'main'\) groupFlow\.openJoin/)
   assert.match(read('ui/pages/m/m.html'), /v-if="inviteHeld"[^>]*>\{\{ INVITE_HELD_TEXT \}\}/)
   assert.match(INVITE_HELD_TEXT, /回到名單/)
+  assert.ok(src.includes('if (core) watchInvite(core.hub, onInviteCode)') && src.indexOf('if (core) watchInvite') < src.indexOf("if (screen.value === 'main')"), '未登入 core 為 null 不可直接訂閱，登入頁要掛得上')
+  assert.ok(src.indexOf('mobileStateApi.invitePeek().then(onInviteCode)') > src.indexOf("if (screen.value === 'main')"), '非名單畫面只讀查詢邀請碼、不取走')
+  assert.equal(src.match(/mobileStateApi\.invitePending\(\)\.then/g).length, 1, '取走只在名單畫面那一處')
+  assert.match(read('ui/lib/core/tauri.mjs'), /invitePeek: \(\) => call\('invite_peek'\)/)
+  assert.match(read('src-tauri/src/lib/relay_cmds.rs'), /fn invite_peek[\s\S]*?g\.clone\(\)/)
+  assert.doesNotMatch(read('src-tauri/src/lib/relay_cmds.rs').match(/fn invite_peek[\s\S]*?\n}/)[0], /take\(\)/, '只讀查詢不可清掉外殼那一份')
+  assert.equal(read('ui/pages/m/m.html').match(/v-if="inviteHeld"/g).length, 3, '登入、引導、無法啟動三個畫面都要顯示提示')
+})
+
+test('冷啟動停在引導、重載後回名單：只讀查詢不取走，邀請不遺失', async () => {
+  let shell = CODE
+  const peek = async () => shell
+  const take = async () => { const c = shell; shell = null; return c }
+  const first = await setup({ startScreen: 'onboard' })
+  first.hold.receive(await peek())
+  assert.equal(first.hold.st.held, true, '引導畫面先亮提示')
+  assert.equal(shell, CODE, '只讀查詢後外殼那一份還在，重載不會遺失')
+  const reloaded = await setup({ startScreen: 'main' })
+  reloaded.hold.receive(await take())
+  assert.equal(reloaded.flow.state.view, 'join'); assert.equal(reloaded.flow.state.input, CODE)
+  assert.equal(shell, null, '名單取走後外殼清掉，不會重開一次')
 })

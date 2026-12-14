@@ -1,5 +1,3 @@
-//! 換帳號畫面自動選「繼續」（#2725 ②）的收發室這一端：問後台的帳號設定、把按完／按不完的通知寄給本人。
-//! 判斷與交接在 launch/auto_continue.rs；按鍵在背景讀畫面那邊（launch/term/watch.rs），這裡不碰終端
 use super::super::login_alert::login_window_text;
 use super::*;
 use crate::launch::auto_continue as auto;
@@ -41,9 +39,8 @@ impl Core {
         }
     }
 
-    /// 背景讀畫面排進佇列的事；沒有桌面或測試時為空
     fn auto_pending() -> (Vec<auto::Ask>, bool, Vec<auto::Notice>) {
-        #[cfg(all(feature = "gui", not(test)))]
+        #[cfg(all(term_host, not(test)))]
         {
             return (auto::take_asks(), auto::take_refresh(), auto::take_notices());
         }

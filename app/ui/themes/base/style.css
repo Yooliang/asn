@@ -195,6 +195,10 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .msg .who .from-dev{margin-left:6px;font-size:11px;opacity:.75}
 .msg .who .voice-tag{margin-left:6px;font-size:11px;opacity:.75}
 .msg .m-body{max-width:100%;padding-left:12px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+.msg.l-cont{margin-top:-5px}
+.msg.l-cont .m-av{visibility:hidden}
+.msg.l-cont .m-body.tone-them{border-top-left-radius:10px}
+.msg.l-cont .m-body.tone-me{border-top-right-radius:10px}
 .msg .m-body.md-on{white-space:normal;min-width:0}
 .m-body.md-on>:first-child{margin-top:0}.m-body.md-on>:last-child{margin-bottom:0}
 .m-body.md-on p{margin:.4em 0}
@@ -233,7 +237,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .composer{display:flex;gap:8px;padding:4px 8px;position:relative}
 .composer textarea{flex:1;min-width:0;resize:none;height:64px;border:0;outline:none;border-radius:0;padding:4px 6px;font-size:14px}
 .composer textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.composer .aero-btn{align-self:stretch;padding:0 18px;font-weight:600}
+.composer .composer-send{align-self:stretch;padding:0 18px;font-weight:600}
 .mc-plus,.mc-dict{display:none}
 :root{--bar-h:32px}
 .typing{height:var(--bar-h);flex:none;display:flex;align-items:center;padding:0 14px;font-size:12px;color:var(--muted);border-top:1px solid var(--line);background:var(--panel-soft);white-space:nowrap;overflow:hidden}

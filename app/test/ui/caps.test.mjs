@@ -14,8 +14,7 @@ import { normalizeQr } from '../../ui/lib/device/fp-qr.mjs'; import { jsSource }
 import { bindShellEvents } from '../../ui/lib/mobile/shell-events.mjs'
 import { createEventHub } from '../../ui/lib/core/event-hub.mjs'
 
-// 11-26 依調查員審查定案，之後不改（#1853 會引用）
-const NAMES = ['tray', 'desktopWindow', 'autostart', 'guard', 'bridge', 'localSpeech', 'hostAgents', 'claudeLocalLogs', 'push', 'shellSelfUpdate', 'vibrate', 'desktopToast', 'quotaReader', 'taskManager', 'biometric', 'qrShow', 'qrScan']
+const NAMES = ['tray', 'desktopWindow', 'autostart', 'guard', 'bridge', 'localSpeech', 'readAloud', 'hostAgents', 'claudeLocalLogs', 'push', 'shellSelfUpdate', 'vibrate', 'desktopToast', 'quotaReader', 'taskManager', 'biometric', 'qrShow', 'qrScan']
 const catKeys = SETTING_CATS.map(c => c.key)
 const src = f => readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
 
@@ -38,6 +37,7 @@ test('電腦與手機的能力互補（這幾個本來就一邊有一邊沒有�
   for (const k of ['push', 'vibrate']) {
     assert.equal(capsDesktop[k], false, `電腦 ${k}`); assert.equal(capsAndroid[k], true, `手機 ${k}`)
   }
+  assert.equal(capsDesktop.readAloud, true, '電腦 readAloud'); assert.equal(capsAndroid.readAloud, true, '手機 readAloud'); assert.equal(capsWeb.readAloud, false, '網頁 readAloud')
   assert.equal(capsDesktop.shellSelfUpdate, true, '電腦 shellSelfUpdate')
   assert.equal(capsAndroid.shellSelfUpdate, false, '手機 shellSelfUpdate（由 Google Play 更新）')
   assert.equal(capsWeb.shellSelfUpdate, false, '網頁 shellSelfUpdate')
@@ -72,8 +72,8 @@ test('沒登記就紅：SETTING_CATS 每一類都要在類別需求表明確出�
   assert.ok(isRegistered('frame') && isRegistered('mode') && !isRegistered('不存在的指令'), '需求是 [] 也算登記')
 })
 
-test('手機的設定類別由 caps-android 算出來，等於 9 類（F1 之前的 8 類加 #2923 的進階設定，順序固定）', () => {
-  assert.deepEqual(MOBILE_SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'cloud', 'look', 'notify', 'update', 'about'])
+test('手機的設定類別由 caps-android 算出來，等於 10 類（F1 之前的 8 類加 #2923 的進階設定、#2304 的語音，順序固定）', () => {
+  assert.deepEqual(MOBILE_SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'cloud', 'look', 'notify', 'voice', 'update', 'about'])
   assert.deepEqual(catsFor(capsAndroid, catKeys), MOBILE_SETTING_KEYS)
 })
 

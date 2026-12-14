@@ -1,19 +1,3 @@
-; 安裝程式的掛勾（Tauri 的 NSIS 範本會在對應時機呼叫這幾個巨集）。
-;
-; 命令列 asn-cli.exe 可能正在被 Claude 視窗跑著（asn-cli recv --watch 掛在 Monitor 上、長駐）。
-; Windows 不允許覆蓋正在執行的檔案，但允許改名：更新前先把它改名成 asn-cli.old，新版再放進來；
-; 舊的行程跑到結束為止不受影響，裝完後能刪的就順手刪掉（還在跑的下次安裝再清）。
-; 密碼小幫手 asn-askpass.exe（git／ssh 要密碼時才被呼叫）同樣處理，原因相同。
-; 只動我們自己的 asn-cli 與 asn-askpass，不碰其他程序。
-;
-; 0.2.0 起附帶 WezTerm（$INSTDIR\wezterm 底下 7 個檔，清單與 build/fetch-wezterm.mjs 的 WEZTERM_FILES 一致，測試會核對）。
-; 夥伴的窗格跑在 mux-server 底下、ASN 關掉也不停，所以更新時 mux-server、conpty.dll、OpenConsole.exe 多半還被占用；
-; 看畫面的 wezterm-gui.exe 與 EGL dll 也可能被占用。處理方式同上：改名成 .old 再放新檔，舊的程序繼續跑到下次重開
-; （見 docs/design/WEZTERM.md 第十一節第 8 點）。
-; 規則：只改 $INSTDIR\wezterm 裡的檔；改名前先刪舊的 .old；刪不掉（舊程序還在跑）就依序改用 .old1、.old2 … .old9，
-; 全都被占用就放棄這個檔的改名；任何失敗都不中止安裝（NSIS 的 Delete、Rename 失敗只設錯誤旗標）。不殺任何程序。
-
-; 試一個備份名：先刪，刪不掉（還在）就跳過下面兩行去試下一個；刪掉了就改名並結束
 !macro ASN_TRY_OLD ID FILE SUF
   Delete "$INSTDIR\wezterm\${FILE}${SUF}"
   IfFileExists "$INSTDIR\wezterm\${FILE}${SUF}" +3 0

@@ -22,7 +22,7 @@ import { termRemoteApi, trayApi, shellApi } from '../../lib/core/tauri.mjs'
 import { MODEL_CATALOG, pendingFriend } from '../../lib/partner/partner.mjs'
 import { bumpRecentCwd } from '../../lib/launch/launch-prefs.mjs'
 import { foregroundOnlyProfile } from '../../lib/partner/partner-launch-ui.mjs'
-import { existingPartnerNoticeText, modelNotAppliedNoticeText, sendFirstMessageOrNotice } from '../../lib/partner/partner-launch-notify.mjs'
+import { existingPartnerNoticeText, initialMessageDropped, modelNotAppliedNoticeText, sendFirstMessageOrNotice } from '../../lib/partner/partner-launch-notify.mjs'
 import { resolveTyped } from '../../lib/partner-id.mjs'
 import { piLaunchArgs } from '../../lib/launch/pi-models.mjs'
 import { FAIL_PREFIX, MODEL_PICK_ERR, buildLaunchRequest as remoteLaunchRequest, launchProgressView } from '../../lib/mobile/mobile-launch.mjs'
@@ -75,7 +75,7 @@ export async function submitPartnerDlg() {
       if (opened?.existing) {
         existingHit = true
         launchPending.value = launchPending.value.filter(p => p.id !== pend.id)
-        showLaunchNotice(existingPartnerNoticeText(partnerDlg.name, opened.reason, opened.initial_dropped, opened.model_note, opened.hint))
+        showLaunchNotice(existingPartnerNoticeText(partnerDlg.name, opened.reason, initialMessageDropped(opened, request, partnerDlg.firstMessage), opened.model_note, opened.hint))
       } else if (opened?.note || opened?.model_note) {
         noticed = true
         showLaunchNotice(opened.note ? modelNotAppliedNoticeText(partnerDlg.name, opened.model_note, { title: '已改用一般終端', body: opened.note }) : modelNotAppliedNoticeText(partnerDlg.name, opened.model_note))
