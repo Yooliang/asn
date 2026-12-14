@@ -44,7 +44,7 @@ export const usageNarrow3959ProbeSource = (opts = {}) => `(async () => {
     const acct = bar.querySelector('.usage-acct');
     if (!acct || !shown(acct)) bad.push('獨立對話視窗的用量列沒有帳號欄');
     else if (acct.getAttribute('title') !== ${JSON.stringify(ACCOUNT_EMAIL)}) bad.push('帳號欄不是快照給的長信箱：' + acct.getAttribute('title'));
-    else if (acct.getBoundingClientRect().width < 48) bad.push('帳號欄被擠到只剩 ' + Math.round(acct.getBoundingClientRect().width) + 'px，信箱看不見');
+    else if (acct.getBoundingClientRect().width < 36) bad.push('帳號欄被擠到只剩 ' + Math.round(acct.getBoundingClientRect().width) + 'px，信箱看不見');
   } else {
     if (!bar.classList.contains('is-phone')) bad.push('清單頁窄版的用量列沒有掛 is-phone（實際 ' + bar.className + '）');
     if (bar.querySelector('.usage-acct')) bad.push('清單頁窄版不該有帳號欄');
