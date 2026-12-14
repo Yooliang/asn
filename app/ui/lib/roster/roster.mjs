@@ -18,11 +18,6 @@ export function modOf(m) {
   }
 }
 
-// 後台給的用量（a.usage，選填，#2708）→ 畫面用的 friend.usage。定案形狀全在 usage 頂層：{ here, before, total, cache_read, sub, compact, age_s, device }
-// （here＝本視窗新送出＋輸出，before＝其他視窗合計，total＝here+before，cache_read 與 sub 另列不進 total；沒有 tokens 子物件；compact_limit＝電腦端設定的自動交接次數，#2728 起隨用量送出，沒開自動交接就沒有這一項）。
-// #2731 再多三個：first_at（有用量記錄的第一天）、since_at（擁有者最後一次按「重新起算」；null＝從沒按過）、since_total（起算後的量）→ firstAt／sinceAt／sinceTotal。
-// 舊容錯照留：tokens{total,here,before,sub,cache_read} 子物件、舊寫法 age_sec；頂層優先。
-// 舊後台沒有 a.usage、格式不對、或裡面什麼數字都沒有 → null（畫面走「無用量資料」）。帳號信箱不在這裡（畫面從既有帳號對照取）；內容用量百分比用名單的 contextPct；自動交接次數（compactLimit）讀後台帶來的 compact_limit，沒有（舊電腦端、沒開自動交接）才由畫面從本機設定補。
 const usageNum = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null)
 const firstNum = (...vs) => { for (const v of vs) { const n = usageNum(v); if (n !== null) return n } return null }
 // 後台給的 ISO 時間字串 → 毫秒時間戳；沒有或壞值＝null。用在最後活動時間（#397）與重新起算的 first_at／since_at（#2731；舊後台沒有這些欄位＝全 null，畫面照舊）
@@ -35,8 +30,9 @@ export function usageOf(raw) {
   const tokens = total === null ? null : { total, here, before, sub: firstNum(raw.sub, tk?.sub), cacheRead: firstNum(raw.cache_read, tk?.cache_read) }
   const compact = usageNum(raw.compact)
   if (compact === null && !tokens) return null
+  const compactFields = 'compact' in raw || 'compact_limit' in raw ? { compact, compactLimit: usageNum(raw.compact_limit) } : {}
   return {
-    has: true, account: null, ctxPct: null, compact, compactLimit: usageNum(raw.compact_limit), tokens,
+    has: true, account: null, ctxPct: null, ...compactFields, tokens,
     ageSec: usageNum(raw.age_s ?? raw.age_sec), device: typeof raw.device === 'string' ? raw.device.trim().slice(0, 60) : '',
     calc: 'idle', calcError: '',
     firstAt: activeAtOf(raw.first_at), sinceAt: activeAtOf(raw.since_at), sinceTotal: usageNum(raw.since_total),
