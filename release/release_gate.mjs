@@ -1,16 +1,15 @@
 import { execFileSync } from 'node:child_process'
 import { isMainScript, repoRoot } from '../build/lib/root.mjs'
-import { isDocOrCi, isTestPath } from '../ci/pr-checklist.mjs'
 import { compareVersions } from './auto_publish_core.mjs'
+import { ensureCommit, isTestCiOrDoc, recordedState, remoteTags, SIDES } from './deploy_record.mjs'
 import { DEFAULT_REPO, parentCheckProblems, TAG_RE } from './tag_check.mjs'
 
 export const PACKS_PER_RELEASE = 5
 export const STOP_LABEL = '停發版'
-export const BACKEND_PATHS = ['supabase/migrations', 'supabase/functions']
+export const BACKEND_PATHS = Object.values(SIDES).map(side => side.dir)
 const PACK_SUBJECT = /^Merge pull request #(\d+) from [^/\s]+\/pack\//
 const BACKEND_OK = new Set(['none', 'deployed'])
 
-export const isTestCiOrDoc = file => isTestPath(file) || isDocOrCi(file) || file.startsWith('ci/')
 export const packCounts = pack => pack.files.some(f => !isTestCiOrDoc(f))
 
 const numbers = list => list.map(n => `#${n}`).join('、')
@@ -38,7 +37,7 @@ function backendCheck(backend) {
   if (backend?.state === 'none') return check('後台', 'ok', '上一版之後沒有動到資料庫與 relay')
   if (backend?.state === 'deployed') return check('後台', 'ok', `這一版需要的${touched}都已部署`)
   if (backend?.state === 'not-deployed') return check('後台', 'no', `這一版需要的${touched}還沒部署`)
-  if (!files.length) return check('後台', 'unknown', '查不出這一版要部署哪些後台改動')
+  if (!files.length) return check('後台', 'unknown', '後台的部署紀錄無法確認（沒做完、撤銷過或讀不到）')
   return check('後台', 'unknown', `這一版動到${touched}，程式查不出是否已部署`)
 }
 
@@ -78,14 +77,8 @@ function packsSince(git, from, sha) {
 }
 
 function newestRemoteTag(git) {
-  const found = new Map()
-  for (const line of git(['ls-remote', '--tags', 'origin']).split('\n')) {
-    const [commit, ref = ''] = line.trim().split('\t')
-    const name = ref.replace(/^refs\/tags\//, '')
-    const tag = name.replace(/\^\{\}$/, '')
-    if (TAG_RE.test(tag) && (name.endsWith('^{}') || !found.has(tag))) found.set(tag, commit)
-  }
-  const tag = [...found.keys()].sort((a, b) => compareVersions(a.slice(1), b.slice(1))).at(-1)
+  const found = remoteTags(git)
+  const tag = [...found.keys()].filter(t => TAG_RE.test(t)).sort((a, b) => compareVersions(a.slice(1), b.slice(1))).at(-1)
   return tag ? { tag, commit: found.get(tag) } : null
 }
 
@@ -93,16 +86,21 @@ function lastRelease(git, warn) {
   try {
     const last = newestRemoteTag(git)
     if (!last) return null
-    try {
-      git(['cat-file', '-e', `${last.commit}^{commit}`])
-    } catch {
-      git(['fetch', '--quiet', '--no-tags', 'origin', `refs/tags/${last.tag}`])
-      git(['cat-file', '-e', `${last.commit}^{commit}`])
-    }
+    ensureCommit(git, last.commit, last.tag)
     return last
   } catch (e) {
     warn(`讀遠端的發版標籤失敗：${e?.stderr || e?.message || e}`)
     return null
+  }
+}
+
+function backendState(git, last, sha, files, warn) {
+  if (!last) return 'unknown'
+  try {
+    return recordedState(git, sha, files)
+  } catch (e) {
+    warn(`讀後台的部署紀錄失敗：${e?.stderr || e?.message || e}`)
+    return 'unknown'
   }
 }
 
@@ -132,7 +130,7 @@ export function collectFacts({ git, gh, repo = DEFAULT_REPO, warn = () => {} }) 
     lastTag: last?.tag ?? null,
     packs: last ? packsSince(git, last.commit, sha) : [],
     main: mainState(sha, gh, repo),
-    backend: { state: last && !files.length ? 'none' : 'unknown', files },
+    backend: { state: backendState(git, last, sha, files, warn), files },
     stop: stopState(gh, repo, warn),
   }
 }

@@ -155,7 +155,7 @@ impl PartnerOps {
     }
 
     pub(crate) fn plugin_model(&self, sid: &str, pid: u32) -> Option<Option<String>> {
-        let live = self.mod_live(sid, pid)?;
+        let live = self.mod_live(sid, pid).filter(|l| l.fresh)?;
         Some(live.status.get("model").and_then(Value::as_str).filter(|m| switch::valid_model(m)).map(String::from))
     }
 
