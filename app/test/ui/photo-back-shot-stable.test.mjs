@@ -8,7 +8,7 @@ const NAMES = ['m-photo-back', 'm-photo-back-modern', 'm-photo-back-line']
 test('#3261 看大圖返回的三個情境都在預設比對裡，不能放回不穩定清單', () => {
   const picked = new Set(shotScenarios(SCENARIOS, [], { page: 'm' }).map(s => s.name))
   for (const n of NAMES) {
-    assert.ok(SCENARIOS.some(s => s.name === n && s.shot), `${n} 要存在`)
+    assert.ok(new Set(SCENARIOS.filter(s => s.shot).map(s => s.name)).has(n), `${n} 要存在`)
     assert.ok(!(n in UNSTABLE_SCENARIOS), `${n} 不能放回不穩定清單`)
     assert.ok(picked.has(n), `${n} 要在手機組預設會比的情境裡`)
   }
