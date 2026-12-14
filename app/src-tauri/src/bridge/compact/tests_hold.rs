@@ -7,7 +7,7 @@ const MIN: u64 = 60_000;
 const S1: &str = "sess-0001-aaaa";
 
 fn step(t: &mut Tracker, count: u32, enabled: bool, q: &Quota, now: u64) -> Vec<Act> {
-    t.step(&Input { wins: &[win(count, 95)], enabled, n: 2, quota: q, manual: &[], now })
+    t.step(&Input { wins: &[win(count, 95)], enabled, n: 2, quota_used_pct: 80, quota: q, manual: &[], now })
 }
 fn holds(a: &[Act]) -> Vec<Why> {
     a.iter().filter_map(|x| if let Act::Hold { why, .. } = x { Some(why.clone()) } else { None }).collect()
@@ -27,7 +27,7 @@ fn _3820_額度不夠不自動換班_夥伴本人也收到一則_帶原因與壓
     let mut t = Tracker::default();
     let a = step(&mut t, 1, true, &low_five(), T0);
     assert_eq!(mails(&a), 1, "給擁有者的提醒照舊：{a:?}");
-    assert!(a.contains(&Act::Hold { sid: S1.into(), name: "小悠".into(), count: 1, why: Why::Quota { which: "5 小時", pct: 8 } }), "{a:?}");
+    assert!(a.contains(&Act::Hold { sid: S1.into(), name: "小悠".into(), count: 1, why: Why::Quota { which: "5 小時", pct: 8, limit: 80 } }), "{a:?}");
 }
 
 #[test]
@@ -54,7 +54,7 @@ fn _3820_原因變了再告訴一次_讀不到與額度不夠互換() {
     let mut t = Tracker::default();
     assert_eq!(holds(&step(&mut t, 1, true, &Quota::Unknown, T0)), vec![Why::Unknown]);
     assert!(holds(&step(&mut t, 2, true, &Quota::Unknown, T0 + 20 * MIN)).is_empty());
-    assert_eq!(holds(&step(&mut t, 3, true, &low_five(), T0 + 40 * MIN)), vec![Why::Quota { which: "5 小時", pct: 8 }]);
+    assert_eq!(holds(&step(&mut t, 3, true, &low_five(), T0 + 40 * MIN)), vec![Why::Quota { which: "5 小時", pct: 8, limit: 80 }]);
     assert_eq!(holds(&step(&mut t, 4, true, &Quota::Unknown, T0 + 60 * MIN)), vec![Why::Unknown]);
 }
 
@@ -81,7 +81,7 @@ fn _3820_自動換班或設定沒勾_夥伴不收這一則() {
 
 #[test]
 fn _3820_只有額度不夠與讀不到算數() {
-    assert_eq!(Hold::of(&Why::Quota { which: "每週", pct: 3 }), Some(Hold::Quota));
+    assert_eq!(Hold::of(&Why::Quota { which: "每週", pct: 3, limit: 80 }), Some(Hold::Quota));
     assert_eq!(Hold::of(&Why::Unknown), Some(Hold::Unknown));
     assert_eq!(Hold::of(&Why::Off), None);
     assert_eq!(Hold::of(&Why::Failed), None);

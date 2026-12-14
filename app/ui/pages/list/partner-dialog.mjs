@@ -4,7 +4,8 @@ import { PI_VIA_READY } from '../../lib/core/flags.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { launchSetupApi, modelsApi, piLocalApi } from './ops-transport.mjs'
 import { MODEL_CATALOG, cliInstalled, defaultPartnerName, modelUiRow } from '../../lib/partner/partner.mjs'
-import { cwdChoices, mergeCwdLists, withPickedCwd } from '../../lib/launch/launch-prefs.mjs'
+import { cwdChoices, hasCwd, localCwds, mergeCwdLists, withPickedCwd } from '../../lib/launch/launch-prefs.mjs'
+import { platformOf } from '../../lib/device/node-platform.mjs'
 import {
   launchDeviceRows, localProfileEngine, launchDisableReason, remoteModelRows, showDisplayModeChoice,
   foregroundOnlyProfile
@@ -20,6 +21,7 @@ import { autoRunFor, vendorCards } from '../../lib/launch/auto-run.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { launchChips, launchStage } from '../../lib/launch/launch-stage.mjs'
 import { caps } from '../../shells/current-shell.mjs'
+import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import { devPrefs, info } from './startup-prefs.mjs'
 import { asnMap, cloudOnline, friends, nodeNames, nodeOrder } from './core-roster.mjs'
@@ -121,10 +123,11 @@ export async function refreshCwdCandidates() {
 }
 export const partnerCwdChoices = computed(() => {
   if (partnerDlg.node === info.node) {
-    const fallback = cwdChoices({ allow: launchPrefs.cwdAllow.length ? launchPrefs.cwdAllow : defaultCwdAllowFromCli(), recent: launchPrefs.recentCwd })
+    const fallback = cwdChoices({ allow: launchPrefs.cwdAllow.length ? launchPrefs.cwdAllow : defaultCwdAllowFromCli(), recent: localCwds(launchPrefs.recentCwd, platformOf(info.node)) })
     return mergeCwdLists([localCwdList.value, fallback])
   }
-  return mergeCwdLists([cwdChoices({ allow: remoteLaunchers.value[partnerDlg.node]?.cwd_allow ?? [], recent: launchPrefs.recentCwd })])
+  const allow = remoteLaunchers.value[partnerDlg.node]?.cwd_allow ?? []
+  return mergeCwdLists([cwdChoices({ allow, recent: launchPrefs.recentCwd.filter(p => hasCwd(allow, p)) })])
 })
 // 「瀏覽…」：Rust 端開選擇資料夾對話框，選好的已寫進本機白名單；這裡加進候選並選取
 export async function browsePartnerCwd() {
@@ -194,6 +197,7 @@ export function pickPartnerDevice(nodeKey) {
   }
 }
 export function closePartnerDlg() { partnerDlg.open = false; partnerDlg.error = '' }
+export function dismissPartnerDlg() { closeUnlessBusy(partnerDlg) }
 // 對話框打開時本機的 CLI 可能還沒查完（本機暫時不能開、沒被預先選起來）：查完後還停在第 1 頁、還沒選設備，就補選本機
 watch(launchCtx, () => {
   if (partnerDlg.open && partnerDlg.step === 1 && !partnerDlg.node && !launchDisableReasonFor(info.node)) pickPartnerDevice(info.node)

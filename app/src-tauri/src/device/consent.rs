@@ -679,8 +679,13 @@ mod tests {
         let rs = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join("android/android.rs")).unwrap().replace("\r\n", "\n");
         let code = &crate::settings::src_scan::prod_source(&rs);
         let confirm = body_of(code, "android_known_confirm");
-        let (t, r, c) = (confirm.find("take_passed(").unwrap(), confirm.find("consent::redeem(").expect("確認要先用憑證"), confirm.find("live::confirm(").unwrap());
-        assert!(t < r && r < c, "先取走過關的題目、再用憑證、最後才記住");
+        assert!(confirm.contains("known_ask::confirm_passed(") && confirm.contains("consent::redeem("), "確認走共用那一份，本人確認用憑證");
+        assert!(!confirm.contains("live::confirm("), "不能繞過共用的確認自己記");
+        let ask = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join("device/known_ask.rs")).unwrap().replace("\r\n", "\n");
+        let passed = body_of(&crate::settings::src_scan::prod_source(&ask), "confirm_passed").to_string();
+        let (t, r, c) = (passed.find("take_passed(").unwrap(), passed.find("verified(&node)").expect("確認要先過本人確認"), passed.find("live::confirm(").unwrap());
+        assert!(t < r && r < c, "先取走過關的題目、再過本人確認、最後才記住");
+        assert!(passed.contains("if !verified(&node) {\n        return Ok(false);"), "沒過就不記");
         assert!(confirm.contains("Action::Confirm"));
         let forget = body_of(code, "android_known_forget");
         assert!(forget.find("consent::redeem(").expect("忘記要先用憑證") < forget.find("live::forget(").unwrap(), "先用憑證才忘記");

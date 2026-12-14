@@ -11,7 +11,7 @@ const ERR_BODY: &str = "SECRET-ERROR-BODY-5e5e";
 /// 會碰全域狀態（最近一次的讀取狀態）的測試排隊跑
 pub(super) static GUARD: StdMutex<()> = StdMutex::new(());
 
-fn cred_json(expires_at: i64) -> String {
+pub(super) fn cred_json(expires_at: i64) -> String {
     json!({ "claudeAiOauth": { "accessToken": TOKEN, "refreshToken": REFRESH, "expiresAt": expires_at, "subscriptionType": "max" } }).to_string()
 }
 
@@ -87,7 +87,7 @@ pub(super) fn idle() -> bool {
 }
 
 fn round(h: &Path, f: &Fake) -> Result<(State, Option<HttpFail>), Skip> {
-    read_round(h, NOW, &f.net, &idle)
+    read_round(h, None, NOW, &f.net, &idle)
 }
 
 // ---------- 三步之一：查 ----------
@@ -170,7 +170,7 @@ fn 憑證查出來的帳號跟登入檔對不上_這一輪不查用量_不記到
 fn 正在切換_這一輪完全不查() {
     let h = home("a@x.test", NOW + 3_600_000);
     let f = serve(profile_ok("a@x.test"), usage_ok());
-    assert_eq!(read_round(h.path(), NOW, &f.net, &|| true).unwrap_err(), Skip::Switching);
+    assert_eq!(read_round(h.path(), None, NOW, &f.net, &|| true).unwrap_err(), Skip::Switching);
     assert_eq!(f.count(), 0);
 }
 
@@ -184,7 +184,7 @@ fn 查的過程中切換進行到一半_這輪的數字不記() {
         calls.set(calls.get() + 1);
         calls.get() >= 2
     };
-    assert_eq!(read_round(h.path(), NOW, &f.net, &busy).unwrap_err(), Skip::Changed);
+    assert_eq!(read_round(h.path(), None, NOW, &f.net, &busy).unwrap_err(), Skip::Changed);
     // 查完發現登入的帳號換了、或憑證換了，一樣不記
     struct Swap<'a>(&'a Path, HttpNet);
     impl Net for Swap<'_> {
@@ -199,7 +199,7 @@ fn 查的過程中切換進行到一半_這輪的數字不記() {
     }
     let f = serve(profile_ok("a@x.test"), usage_ok());
     let swap = Swap(h.path(), f.net);
-    assert_eq!(read_round(h.path(), NOW, &swap, &idle).unwrap_err(), Skip::Changed, "查的當中 .claude.json 換成別的帳號");
+    assert_eq!(read_round(h.path(), None, NOW, &swap, &idle).unwrap_err(), Skip::Changed, "查的當中 .claude.json 換成別的帳號");
     let h2 = home("a@x.test", NOW + 3_600_000);
     let f2 = serve(profile_ok("a@x.test"), usage_ok());
     struct NewToken<'a>(&'a Path, HttpNet);
@@ -213,7 +213,7 @@ fn 查的過程中切換進行到一半_這輪的數字不記() {
             r
         }
     }
-    assert_eq!(read_round(h2.path(), NOW, &NewToken(h2.path(), f2.net), &idle).unwrap_err(), Skip::Changed, "查的當中憑證被換掉");
+    assert_eq!(read_round(h2.path(), None, NOW, &NewToken(h2.path(), f2.net), &idle).unwrap_err(), Skip::Changed, "查的當中憑證被換掉");
 }
 
 // ---------- 排程：10 分鐘、切換後立刻、失敗退避不加速 ----------
@@ -230,11 +230,11 @@ fn 排程_成功後十分鐘才再查_切換叫一聲就立刻查() {
     let f = serve(profile_ok("a@x.test"), usage_ok());
     let (_, log) = lines();
     let mut lp = Loop::default();
-    assert!(lp.tick_at(0, h.path(), NOW, &f.net, &idle, &log));
-    assert_eq!(state_view(h.path())["status"], "ok");
-    assert!(!lp.tick_at(0, h.path(), NOW + 9 * 60_000, &f.net, &idle, &log), "9 分鐘不查");
-    assert!(lp.tick_at(0, h.path(), NOW + 10 * 60_000, &f.net, &idle, &log), "10 分鐘查");
-    assert!(lp.tick_at(1, h.path(), NOW + 10 * 60_000 + 1, &f.net, &idle, &log), "切換叫過：立刻查");
+    assert!(lp.tick_at(0, h.path(), None, NOW, &f.net, &idle, &log));
+    assert_eq!(state_view(h.path(), None)["status"], "ok");
+    assert!(!lp.tick_at(0, h.path(), None, NOW + 9 * 60_000, &f.net, &idle, &log), "9 分鐘不查");
+    assert!(lp.tick_at(0, h.path(), None, NOW + 10 * 60_000, &f.net, &idle, &log), "10 分鐘查");
+    assert!(lp.tick_at(1, h.path(), None, NOW + 10 * 60_000 + 1, &f.net, &idle, &log), "切換叫過：立刻查");
     assert_eq!(f.count(), 6);
 }
 
@@ -245,25 +245,25 @@ fn 排程_429_退避加倍_不加速_登入過期要等憑證檔變了才再查(
     let f = serve(http("429 Too Many Requests", ERR_BODY), usage_ok());
     let (l, log) = lines();
     let mut lp = Loop::default();
-    assert!(lp.tick_at(0, h.path(), NOW, &f.net, &idle, &log));
-    assert_eq!(state_view(h.path())["status"], "rate_limited");
-    assert!(!lp.tick_at(0, h.path(), NOW + 9 * 60_000, &f.net, &idle, &log));
-    assert!(lp.tick_at(0, h.path(), NOW + 10 * 60_000, &f.net, &idle, &log));
-    assert!(!lp.tick_at(0, h.path(), NOW + 29 * 60_000, &f.net, &idle, &log), "第二次失敗後退避 20 分鐘，不會更頻繁");
-    assert!(lp.tick_at(0, h.path(), NOW + 30 * 60_000, &f.net, &idle, &log));
+    assert!(lp.tick_at(0, h.path(), None, NOW, &f.net, &idle, &log));
+    assert_eq!(state_view(h.path(), None)["status"], "rate_limited");
+    assert!(!lp.tick_at(0, h.path(), None, NOW + 9 * 60_000, &f.net, &idle, &log));
+    assert!(lp.tick_at(0, h.path(), None, NOW + 10 * 60_000, &f.net, &idle, &log));
+    assert!(!lp.tick_at(0, h.path(), None, NOW + 29 * 60_000, &f.net, &idle, &log), "第二次失敗後退避 20 分鐘，不會更頻繁");
+    assert!(lp.tick_at(0, h.path(), None, NOW + 30 * 60_000, &f.net, &idle, &log));
     assert_eq!(l.lock().unwrap().len(), 1, "同一種失敗只記一次 log");
     // 登入過期：憑證檔沒變就一直不再查
     let h2 = home("a@x.test", NOW - 1);
     let mut lp = Loop::default();
-    assert!(lp.tick_at(0, h2.path(), NOW, &f.net, &idle, &log));
-    assert_eq!(state_view(h2.path())["status"], "login_expired");
-    assert!(!lp.tick_at(0, h2.path(), NOW + 3_600_000, &f.net, &idle, &log), "憑證檔沒變，不重打");
+    assert!(lp.tick_at(0, h2.path(), None, NOW, &f.net, &idle, &log));
+    assert_eq!(state_view(h2.path(), None)["status"], "login_expired");
+    assert!(!lp.tick_at(0, h2.path(), None, NOW + 3_600_000, &f.net, &idle, &log), "憑證檔沒變，不重打");
     std::fs::write(claude_accounts::cred_path(h2.path()), cred_json(NOW + 86_400_000) + " ").unwrap();
     let f2 = serve(profile_ok("a@x.test"), usage_ok());
     // 檔案修改時間要真的不同：直接把記號改成不同值
     lp.gate = Gate::default();
-    assert!(lp.tick_at(0, h2.path(), NOW + 3_600_001, &f2.net, &idle, &log), "Claude 自己換新後憑證檔變了就再查");
-    assert_eq!(state_view(h2.path())["status"], "ok");
+    assert!(lp.tick_at(0, h2.path(), None, NOW + 3_600_001, &f2.net, &idle, &log), "Claude 自己換新後憑證檔變了就再查");
+    assert_eq!(state_view(h2.path(), None)["status"], "ok");
 }
 
 #[test]
@@ -273,15 +273,15 @@ fn 畫面狀態只認現在登入的帳號_回報只送剛讀到的那一個() {
     let f = serve(profile_ok("a@x.test"), usage_ok());
     let (_, log) = lines();
     let mut lp = Loop::default();
-    lp.tick_at(0, h.path(), NOW, &f.net, &idle, &log);
-    let w = report_windows(h.path(), NOW + 60_000);
+    lp.tick_at(0, h.path(), None, NOW, &f.net, &idle, &log);
+    let w = report_windows(h.path(), None, NOW + 60_000);
     assert_eq!(w.keys().collect::<Vec<_>>(), vec!["a@x.test"]);
     assert_eq!(w["a@x.test"].len(), 2);
-    assert!(report_windows(h.path(), NOW + KEEP_MS + 1).is_empty(), "放太久不送");
-    assert!(report_windows(h.path(), NOW - 10 * 60_000).is_empty(), "時鐘被往前撥過也不送");
+    assert!(report_windows(h.path(), None, NOW + KEEP_MS + 1).is_empty(), "放太久不送");
+    assert!(report_windows(h.path(), None, NOW - 10 * 60_000).is_empty(), "時鐘被往前撥過也不送");
     login(h.path(), "b@x.test"); // 換帳號：還沒查之前，不能把 a 的數字當 b 的
-    assert!(report_windows(h.path(), NOW + 60_000).is_empty());
-    assert_eq!(state_view(h.path()), json!({ "email": "b@x.test", "status": "none", "read_at": null, "windows": [] }));
+    assert!(report_windows(h.path(), None, NOW + 60_000).is_empty());
+    assert_eq!(state_view(h.path(), None), json!({ "email": "b@x.test", "status": "none", "read_at": null, "windows": [] }));
 }
 
 // ---------- 憑證與回應原文不外洩（延伸 acct_remote 的欄位黑名單測試） ----------
@@ -294,10 +294,10 @@ fn 假權杖跑完整條路_log_畫面狀態_回報內容都不含權杖_標頭_
         let h = home("a@x.test", NOW + 86_400_000);
         let f = serve(p, u);
         let mut lp = Loop::default();
-        lp.tick_at(0, h.path(), NOW, &f.net, &idle, &log);
-        seen += &state_view(h.path()).to_string();
-        seen += &serde_json::to_string(&report_windows(h.path(), NOW)).unwrap();
-        let report = crate::acct_remote::build_report_with_quota(&[crate::claude_accounts::AccountInfo { email: "a@x.test".into(), ..Default::default() }], None, &report_windows(h.path(), NOW));
+        lp.tick_at(0, h.path(), None, NOW, &f.net, &idle, &log);
+        seen += &state_view(h.path(), None).to_string();
+        seen += &serde_json::to_string(&report_windows(h.path(), None, NOW)).unwrap();
+        let report = crate::acct_remote::build_report_with_quota(&[crate::claude_accounts::AccountInfo { email: "a@x.test".into(), ..Default::default() }], None, &report_windows(h.path(), None, NOW));
         seen += &report.to_string();
     }
     seen += &l.lock().unwrap().join("\n");
@@ -353,9 +353,9 @@ fn e2e_1_假憑證加假查詢回應_產生送後台的回報_跟黃金檔一致
     let f = serve(profile_ok("a@x.test"), usage_ok());
     let (l, log) = lines();
     let mut lp = Loop::default();
-    assert!(lp.tick_at(0, h.path(), NOW, &f.net, &idle, &log));
+    assert!(lp.tick_at(0, h.path(), None, NOW, &f.net, &idle, &log));
     let acct = crate::claude_accounts::AccountInfo { email: "a@x.test".into(), plan: "max".into(), current: true, saved: true, ..Default::default() };
-    let report = crate::acct_remote::build_report_with_quota(&[acct], None, &report_windows(h.path(), NOW));
+    let report = crate::acct_remote::build_report_with_quota(&[acct], None, &report_windows(h.path(), None, NOW));
     let golden: Value = serde_json::from_str(include_str!("../../../../../../supabase/test/fixtures/claude-quota-report.golden.json")).unwrap();
     assert_eq!(report, golden, "送後台的回報跟黃金檔不一致：{report}");
     assert!(l.lock().unwrap().is_empty(), "成功時不寫 log");
@@ -573,12 +573,12 @@ fn log_同一個原因連續發生只記一次_原因改變或恢復後才再記
     let (l, log) = lines();
     let mut lp = Loop::default();
     for i in 0..5 {
-        assert!(!lp.tick_at(0, h.path(), NOW + i * 60_000, &bad.net, &idle, &log), "對不上：每分鐘仍會試，但不算查過");
+        assert!(!lp.tick_at(0, h.path(), None, NOW + i * 60_000, &bad.net, &idle, &log), "對不上：每分鐘仍會試，但不算查過");
     }
     assert_eq!(l.lock().unwrap().len(), 1, "連續對不上只記一次");
-    assert!(lp.tick_at(0, h.path(), NOW + 6 * 60_000, &ok.net, &idle, &log), "恢復");
+    assert!(lp.tick_at(0, h.path(), None, NOW + 6 * 60_000, &ok.net, &idle, &log), "恢復");
     assert_eq!(l.lock().unwrap().len(), 1, "恢復不另寫");
-    assert!(!lp.tick_at(0, h.path(), NOW + 17 * 60_000, &bad.net, &idle, &log));
+    assert!(!lp.tick_at(0, h.path(), None, NOW + 17 * 60_000, &bad.net, &idle, &log));
     assert_eq!(l.lock().unwrap().len(), 2, "恢復後又發生才再記");
 }
 
@@ -591,13 +591,13 @@ fn 沒登入時每分鐘只在本機看一眼_登入了就立刻查_不用等十
     let f = serve(profile_ok("a@x.test"), usage_ok());
     let (_, log) = lines();
     let mut lp = Loop::default();
-    assert!(lp.tick_at(0, h.path(), NOW, &f.net, &idle, &log), "沒登入：記成沒有狀態");
-    assert!(!lp.tick_at(0, h.path(), NOW + 60_000, &f.net, &idle, &log), "沒變就不動");
+    assert!(lp.tick_at(0, h.path(), None, NOW, &f.net, &idle, &log), "沒登入：記成沒有狀態");
+    assert!(!lp.tick_at(0, h.path(), None, NOW + 60_000, &f.net, &idle, &log), "沒變就不動");
     assert_eq!(f.count(), 0, "沒登入不連網");
     login(h.path(), "a@x.test");
     std::fs::write(claude_accounts::cred_path(h.path()), cred_json(NOW + 86_400_000)).unwrap();
-    assert!(lp.tick_at(0, h.path(), NOW + 2 * 60_000, &f.net, &idle, &log), "登入了（第 2 分鐘）就查，不等十分鐘");
-    assert_eq!(state_view(h.path())["status"], "ok");
+    assert!(lp.tick_at(0, h.path(), None, NOW + 2 * 60_000, &f.net, &idle, &log), "登入了（第 2 分鐘）就查，不等十分鐘");
+    assert_eq!(state_view(h.path(), None)["status"], "ok");
 }
 
 // ---------- #1646 拆項 C：訂閱失效偵測（只偵測與記 log） ----------
@@ -659,13 +659,13 @@ fn 訂閱_介面只認現在登入的帳號_不進畫面狀態與回報() {
     let f = serve(profile_org("a@x.test", json!({ "organization_type": "claude_free", "subscription_status": "canceled" })), usage_ok());
     let (_, log) = lines();
     let mut lp = Loop::default();
-    assert!(lp.tick_at(0, h.path(), NOW, &f.net, &idle, &log));
-    assert_eq!(claude_subscription(h.path()), (Sub::Lapsed, Some("claude_free".into()), Some("canceled".into())));
-    let view = state_view(h.path()).to_string();
+    assert!(lp.tick_at(0, h.path(), None, NOW, &f.net, &idle, &log));
+    assert_eq!(claude_subscription(h.path(), None), (Sub::Lapsed, Some("claude_free".into()), Some("canceled".into())));
+    let view = state_view(h.path(), None).to_string();
     assert!(!view.contains("claude_free") && !view.contains("canceled"), "這張不帶進畫面：{view}");
-    assert!(!report_windows(h.path(), NOW).values().any(|w| w.iter().any(|x| x.to_string().contains("free"))));
+    assert!(!report_windows(h.path(), None, NOW).values().any(|w| w.iter().any(|x| x.to_string().contains("free"))));
     login(h.path(), "b@x.test");
-    assert_eq!(claude_subscription(h.path()), (Sub::Unknown, None, None), "換了帳號：不拿舊帳號的結果");
+    assert_eq!(claude_subscription(h.path(), None), (Sub::Unknown, None, None), "換了帳號：不拿舊帳號的結果");
 }
 
 #[test]
@@ -681,7 +681,7 @@ fn 訂閱_log_只在狀態改變時寫_暫時失敗不洗版_恢復也寫_不含
     let mut t = NOW;
     let mut go = |net: &HttpNet, lp: &mut Loop| {
         t += step;
-        assert!(lp.tick_at(0, h.path(), t, net, &idle, &log));
+        assert!(lp.tick_at(0, h.path(), None, t, net, &idle, &log));
         l.lock().unwrap().iter().filter(|x| x.contains("訂閱")).cloned().collect::<Vec<_>>()
     };
     assert!(go(&active.net, &mut lp).is_empty(), "第一次就正常：不記");

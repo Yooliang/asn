@@ -22,6 +22,12 @@ impl PartnerOps {
     }
 
     /// 收發橋每輪取走新登記的「等視窗出現」
+    pub(crate) fn session_paired(&self, session: &str) -> bool {
+        let Some(directory) = self.directory.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return true };
+        let Ok(sid) = session.parse::<SessionId>() else { return true };
+        directory.list().iter().any(|p| p.session.as_ref() == Some(&sid) && p.presence != crate::partner::record::Presence::AwaitingConfirm)
+    }
+
     pub(crate) fn take_launch_armed(&self) -> Vec<SessionId> {
         std::mem::take(&mut *self.launch_armed.lock().unwrap_or_else(|e| e.into_inner()))
     }

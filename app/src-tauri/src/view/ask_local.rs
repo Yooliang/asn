@@ -38,7 +38,7 @@ pub(crate) async fn partner_ask_choose(app: State<'_, crate::App>, terms: State<
         Ok(_) => ("perm_local_done", ""),
         Err(e) => ("perm_local_failed", e.as_str()),
     };
-    crate::term_remote::log_event(&app.data_dir, event, &id, &want, 0, detail);
+    crate::term_remote::log_event(&app.data_dir, event, &id, &want, 0, &launch::term::mismatch_detail(&want, detail));
     let code = sent?;
     Ok(match &app.relay {
         Some(relay) => super::note_answer(relay, &id, code).await,

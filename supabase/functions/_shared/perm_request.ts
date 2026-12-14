@@ -35,7 +35,12 @@ export type PermCreate = {
   options_full: FullOption[] | null; risk: Risk | null; full_len: number | null;
   /** 夥伴編號（選填；沒帶就沒有這個鍵） */
   partner_id?: string;
+  launch_id?: string;
+  ask_kind?: AskKind;
 };
+
+export const ASK_KINDS = ["window", "login"] as const;
+export type AskKind = typeof ASK_KINDS[number];
 
 /** 危險代碼：白名單以外的丟掉並標 uncertain（不整筆拒收，asn真 拍板）；格式不對也當看不出全貌 */
 export function parseRisk(r: Json | null | undefined): Risk {
@@ -57,6 +62,9 @@ export function parseCreate(b: Json): PermCreate | null {
   const { window_name: name, prompt_text: text, complete, options, hash } = b;
   const partner = optionalPartnerId(b.partner_id);
   if (partner === false) return null;
+  const askKind = b.ask_kind === undefined || b.ask_kind === null ? null : ASK_KINDS.find(k => k === b.ask_kind) ?? false;
+  if (askKind === false) return null;
+  const launchId = typeof b.launch_id === "string" && UUID_RE.test(b.launch_id) ? b.launch_id.toLowerCase() : null;
   const nameOk = typeof name === "string" && name.length >= 1 && name.length <= WINDOW_MAX;
   if (!nameOk && !partner) return null;
   if (typeof text !== "string" || text.trim().length === 0 || text.length > TEXT_MAX) return null;
@@ -87,7 +95,7 @@ export function parseCreate(b: Json): PermCreate | null {
       fullLen = b.full_len;
     }
   }
-  return { window_name: nameOk ? name : null, prompt_text: text, complete, options: opts, hash, options_full: full, risk, full_len: fullLen, ...(partner ? { partner_id: partner } : {}) };
+  return { window_name: nameOk ? name : null, prompt_text: text, complete, options: opts, hash, options_full: full, risk, full_len: fullLen, ...(partner ? { partner_id: partner } : {}), ...(launchId ? { launch_id: launchId } : {}), ...(askKind ? { ask_kind: askKind } : {}) };
 }
 
 const call = rpcCall(fail, true);
@@ -103,11 +111,13 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
       p_options_full: c.options_full, p_risk: c.risk, p_full_len: c.full_len,
       // 有帶才傳：沒帶夥伴編號的要求，送給資料庫的參數和以前一樣
       ...(c.partner_id ? { p_partner_id: c.partner_id } : {}),
+      ...(c.launch_id ? { p_launch_id: c.launch_id } : {}),
+      ...(c.ask_kind ? { p_ask_kind: c.ask_kind } : {}),
     });
     if (isReply(r)) return r;
     const topics = Array.isArray(r.data.bell_topics) ? r.data.bell_topics.filter((t: unknown) => typeof t === "string") : [];
     await Promise.all(topics.map((t: string) => deps.ring(t)));
-    if (typeof r.data.id === "string") deps.onCreated?.(r.data.id);   // 重複的畫面會回 busy（上面已回傳），能走到這裡＝新增了一筆
+    if (typeof r.data.id === "string" && r.data.gated !== true) deps.onCreated?.(r.data.id);
     return { status: 200, body: { id: r.data.id, expires_at: r.data.expires_at } };
   }
   if (action === "perm_req_take") {

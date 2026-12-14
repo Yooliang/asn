@@ -7,7 +7,7 @@ const A: &str = "sess-0001-aaaa";
 
 /// 開始後第 `secs` 秒巡檢一次，回有沒有叫人交接
 fn called(t: &mut Tracker, wins: &[Win], manual: &[String], secs: u64) -> bool {
-    t.step(&Input { wins, enabled: true, n: 2, quota: &Quota::Known { five: 62.0, week: 55.0 }, manual, now: T0 + secs * 1000 })
+    t.step(&Input { wins, enabled: true, n: 2, quota_used_pct: 80, quota: &Quota::Known { five: 62.0, week: 55.0 }, manual, now: T0 + secs * 1000 })
         .iter()
         .any(|a| matches!(a, Act::Handover { .. }))
 }

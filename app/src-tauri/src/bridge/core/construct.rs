@@ -42,7 +42,7 @@ impl Core {
         if c.cfg.forward_exact && c.cfg.forward_exact_unverified {
             c.log.line("forward-exact forced on: 未驗證（沒有通過自我測試，只給開發機用）");
         }
-        #[cfg(all(feature = "gui", not(test)))]
+        #[cfg(all(term_host, not(test)))]
         c.known.set_boot(crate::launch::boot_ms(now));
         c
     }
@@ -165,7 +165,10 @@ impl Core {
         self.partner_ops = Some(p);
     }
 
-    /// 接上遠端開視窗（第三段）。沒接＝名單回報 launcher 送 null、不處理 launch_pending
+    pub(in crate::bridge) fn partner_ops_handle(&self) -> Option<Arc<PartnerOps>> {
+        self.partner_ops.clone()
+    }
+
     pub fn set_mod_source(&mut self, f: Arc<dyn Fn() -> Option<Value> + Send + Sync>) {
         self.mod_src = f;
     }

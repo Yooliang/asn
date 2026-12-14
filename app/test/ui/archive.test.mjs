@@ -124,7 +124,7 @@ test('接線：電腦版右鍵與手機「⋯」只用 manageItems；已封存�
   assert.match(list, /partnerMenuItems\(buddyMenuFriend\.value/)
   assert.match(m, /rosterGroups\(activeFriends\(friends\.value\), o\)/, '手機名單只放沒封存的')
   assert.match(m, /collapsed = reactive\(\{ \[ARCHIVE_GROUP_KEY\]: true \}\)/)
-  assert.match(m, /op === 'archive' \|\| op === 'unarchive'\) \{ history\.back\(\); void setArchived\(opsFriend\.value, op === 'archive'\)/)
+  assert.match(m, /op === 'archive' \|\| op === 'unarchive'\) \{ if \(fourthNav\.backOnce\(\)\) void setArchived\(opsFriend\.value, op === 'archive'\)/)
   assert.match(read('ui/lib/core/tauri.mjs'), /partnerArchive: body => invoke\('relay_partner_archive', \{ body \}\)/)
   assert.match(read('ui/lib/core/tauri.mjs'), /partnerArchive: body => call\('android_partner_archive', \{ body \}\)/)   // 指令名在出口（#2106 ⑩）
   assert.match(m, /partnerOps: opsTransport \} = transportsFor\(capsAndroid\)/)
