@@ -5,7 +5,6 @@
   "ui/lib/partner/partner-ops-ui.mjs": 1,
   "ui/lib/rooms/group-sheet.mjs": 1,
   "ui/pages/m/m.html": 1,
-  "ui/parts/device-desk.mjs": 2,
   "ui/parts/notify-panel.mjs": 3
  }
 }
