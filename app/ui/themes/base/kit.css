@@ -122,3 +122,6 @@
 .asn-hover-host:hover>.asn-hover-tip,.asn-hover-host:focus-within>.asn-hover-tip{display:block}
 .asn-frost{isolation:isolate; backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px)}
 .asn-frost::before{content:''; position:absolute; inset:0; z-index:-1; background:var(--panel-soft); opacity:.86; pointer-events:none}
+.asn-segmented{display:inline-flex;flex-wrap:wrap;gap:calc(var(--sp-1)/2);padding:calc(var(--sp-1)/2);border:1px solid var(--line);border-radius:var(--sp-2);background:var(--panel-soft)}
+.asn-segmented .asn-seg{min-width:calc(var(--sp-5)*3);border:0;background:transparent}
+.asn-segmented .asn-seg.is-on{background:var(--panel);box-shadow:0 0 0 1px var(--line);font-weight:700}
