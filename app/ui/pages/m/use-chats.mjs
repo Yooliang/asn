@@ -1,6 +1,7 @@
 // use-chats：手機版主程式（ui/pages/m/m.js）setup() 本體的第 1 段（#2479 清債，只搬不改）。
 // 原本在 m.js 第 149～401 行；順序不變，前面段落宣告的名字由參數傳進來，後面段落用到的名字從回傳值拿。
 // 這段的函式執行時才會用到、但在後面段落才宣告的名字，原本同在一個 setup 裡；這裡先宣告成 let，主檔在那些名字宣告完之後呼叫 bindLate 補上。
+import { createInviteHold } from '../../lib/rooms/invite-hold.mjs'
 import { watchInvite } from '../../lib/notice/notice-events.mjs'
 import { tabIcon } from '../../lib/chat/line-icons.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
@@ -133,7 +134,7 @@ export function useChats() {
     })
     watch(() => groupFlow.state.view, v => {
       if (v && nav.sheet !== 'group') go({ tab: nav.tab, sheet: 'group' })
-      else if (!v && nav.sheet === 'group') history.back()
+      else if (!v && nav.sheet === 'group') fourthNav.backOnce()
     })
     watch(() => nav.sheet, s => { if (s !== 'group' && groupFlow.state.view) groupFlow.close() })
     // 對話標頭「⋯」多出的項目：一對一對話「邀請別人加入」；群組再加「成員與設定」
@@ -145,7 +146,7 @@ export function useChats() {
     function pickGroup(key) {
       const f = opsFriend.value
       if (!f) return
-      history.back()   // 先收起「⋯」選單，再開群組對話框
+      if (!fourthNav.backOnce()) return
       setTimeout(() => {
         if (key === 'manage' && f.room) groupFlow.openManage(roomIdOf(f.id))
         else if (key === 'addai' && f.room) groupFlow.openManage(roomIdOf(f.id), { focusAdd: true })
@@ -153,21 +154,24 @@ export function useChats() {
         else groupFlow.openInvite({ type: 'friend', friend: f })
       }, 80)
     }
-    // 邀請連結（Android App Links：https://asnmessenger.web.app/i/<碼>）：外殼收到後由 Rust 通知；啟動前就收到的用 invite_pending 補取
-    const onInviteCode = code => { if (typeof code === 'string' && code && screen.value === 'main') groupFlow.openJoin(code) }
+    const inviteHold = createInviteHold({
+      reactive, isMain: () => screen.value === 'main', open: code => groupFlow.openJoin(code),
+      takePending: () => mobileStateApi.invitePending(), log: m => console.info('[ASN]', m),
+    })
+    const onInviteCode = inviteHold.receive
+    watch(screen, () => inviteHold.settle())
+    if (core) watchInvite(core.hub, onInviteCode)
     if (screen.value === 'main') {
       setInterval(() => { if (document.visibilityState === 'visible') void refreshRooms() }, ROOM_POLL_MS)
-      watchInvite(core.hub, onInviteCode)   // #2038 PR-4：改走事件中心
-      void mobileStateApi.invitePending().then(onInviteCode).catch(() => { /* 出口已留警告記錄；沒帶邀請碼進來照常使用 */ })
+      void mobileStateApi.invitePending().then(onInviteCode).catch(() => {})
       void refreshRooms()
+    } else {
+      void mobileStateApi.invitePeek().then(onInviteCode).catch(e => console.info('[ASN] 邀請碼只讀查詢失敗', String(e?.message ?? e)))
     }
-    const unreadTotal = computed(() => chatRowsUnread(unreadRows.value))   // 「夥伴」分頁的紅點（#1429）：和夥伴頁最上面的「未讀」那一組同一份（#1438）
+    const unreadTotal = computed(() => chatRowsUnread(unreadRows.value))
     const noticeDot = computed(() => noticeUnread(friends.value) + Number(launchResultNotice.st.unseen))
-    // Play 安裝的版本（不能自己下載更新）：版本紀錄裡 Play 上最新的版本比自己新 → 「設定」分頁與設定列表的「更新」那列亮紅點（#1437）
     const playNewVersion = computed(() => playUpdateVersion(rel, info.version))
     const tabHasDot = t => tabDot(t, { chats: unreadTotal.value, notice: noticeDot.value, update: playNewVersion.value !== '' })
-    // 內頁佔著第四格、人已經離開它（3 分鐘計時中）時有新通知進來：第四格馬上變回「通知」（#1429）。雲端代理的金鑰還在內頁上時不動（金鑰只顯示一次）
-    // 看通知最新一則的時間（不看未讀數：名單重載時未讀數會 0→N，不是新通知）
     watch(() => noticeLastAt(friends.value), (n, o) => { if (isNewNotice(o, n) && !cloudSt.created && !lchDraft.value) fourthNav.noticeArrived() })
     watch(() => launchResultNotice.st.unseen, on => { if (on && !cloudSt.created && !lchDraft.value) fourthNav.noticeArrived() })
     watch(() => [nav.tab, launchResultNotice.st.unseen], () => launchResultNotice.viewing(nav.tab))
@@ -206,7 +210,7 @@ export function useChats() {
     function onPhotoViewer(open) {
       photoShown = open
       if (open) { if (nav.tab === HOME_TAB && !nav.sheet && !fourthNav.busy()) go(photoNav()) }
-      else if (nav.sheet === 'photo' && !fourthNav.busy()) history.back()
+      else if (nav.sheet === 'photo') fourthNav.backOnce()
     }
     watch(() => nav.sheet, s => { if (s !== 'photo' && photoShown) chatPaneEl.value?.closeViewer?.() })
     window.addEventListener('keydown', e => { if (e.key === 'Escape') closeOffline() })
@@ -266,7 +270,7 @@ export function useChats() {
       fourthNav.layJump(to, { jumpFrom: id, jumpTo: id })
     }
     // 對話左上「返回」：從設備詳情點進來的回那台（跟系統返回鍵同一步），其他回「夥伴」分頁
-    const chatBack = () => { if (history.state?.jumpBack === true && pageJumpActive()) history.back(); else goTab('list') }
+    const chatBack = () => { if (history.state?.jumpBack === true && pageJumpActive()) fourthNav.backOnce(); else goTab('list') }
     // 對話往上捲到頂：載入更舊的信；群組訊息編號點了、那一則還沒載入（opts.toSeq，#1530）：往前補載到那一則
     const loadOlder = (id, opts) => (isRoomChat(id) && Number.isInteger(opts?.toSeq) ? hub.loadBack(roomIdOf(id), opts.toSeq) : core.loadOlder(id))
     // 對話分頁正在顯示某位：標已讀、補往來。切到對話分頁、換了最後使用的那位、名單載入完都會跑
@@ -285,7 +289,7 @@ export function useChats() {
     const noticeShown = computed(() => nav.tab === 'notice' && !nav.sheet && !!noticeChat.value)
     function showNotice() { if (!noticeShown.value) return; core.markRead(NOTICE_ID); pushLog(NOTICE_ID) }
     watch([noticeShown, () => noticeChat.value?.unread, () => noticeLog.value.length], showNotice, { immediate: true })
-    const back = () => history.back()
+    const back = () => fourthNav.backOnce()
     // 內頁：目前的內頁與標題（標題在內頁自己的頂端）
     const fourthPage = computed(() => fourthSt.fourth?.page ?? null)
     const fourthTitle = computed(() => (fourthPage.value?.kind === 'acct' ? acctTitle.value : pageTitle(fourthPage.value)))
@@ -348,6 +352,7 @@ export function useChats() {
       chatOffline, lineChat, offlineOpen, closeOffline, toggleOffline, onPhotoViewer, headTerm,
       toggleHeadTerm, chatLog, openMember, pickOffline, openRoom, openChat, openDeviceBuddy, chatBack, loadOlder, noticeChat, noticeLog,
       back, fourthPage, fourthTitle, tabIconOf, tabLabel, openBanner, bannerHandover, callApi,
-      dictApi, onCallState, sendTo, nudgeTo, addBarRecord, sendAttachTo, bindLate
+      dictApi, onCallState, sendTo, nudgeTo, addBarRecord, sendAttachTo, bindLate,
+      inviteHeld: computed(() => inviteHold.st.held)
     }
 }

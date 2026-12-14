@@ -13,7 +13,7 @@ const root = new URL('../../../', import.meta.url)
 const FILE = '.github/workflows/asn-release-linux.yml'
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
 
-const JOBS_WANT = ['guard', 'linux', 'linux-bridge', 'attest-linux', 'linux-sign', 'linux-publish', 'linux-site-publish', 'notify']
+const JOBS_WANT = ['guard', 'linux', 'linux-bridge', 'attest-linux', 'linux-sign', 'linux-publish', 'linux-site-publish', 'notify', 'linux-site-record']
 const TABLE = {
   guard: { contents: 'read', actions: 'read' },
   linux: { contents: 'read' },
@@ -23,32 +23,32 @@ const TABLE = {
   'linux-publish': { contents: 'write' },
   'linux-site-publish': { contents: 'write', actions: 'write' },
   notify: { contents: 'read', issues: 'write' },
+  'linux-site-record': { contents: 'read' },
 }
 const SIGN_JOB = 'linux-sign'
 const PUBLISH_JOB = 'linux-publish'
 const SITE_JOB = 'linux-site-publish'
 const WRITE_RE = /^\s*contents:\s*write\b/
-const SIGN_SECRETS = allowedSecrets(FILE)
+const SIGN_SECRETS = allowedSecrets(FILE).filter(k => k.startsWith('TAURI_'))
+const RECORD_JOB = 'linux-site-record'
+const JOB_ENVIRONMENT = { [SIGN_JOB]: 'release', [RECORD_JOB]: 'site-record' }
 const AUTO_IF = "needs.guard.outputs.auto == 'true'"
-/** 這個 job 有沒有把私鑰落地成檔案（比照電腦版：Linux 版一律不准） */
 const usesKeyFile = t => /signer\s+sign\b[^\n]*\s(?:-f|--private-key-path)\b/.test(t) || /(?:echo|printf|cat)[^\n]*TAURI_SIGNING_PRIVATE_KEY[^\n]*>/.test(t) || /RUNNER_TEMP[^\n]*\.key\b/.test(t)
 
-/** #2022 ②-1 linux-sign 的專屬規則（secrets、environment、金鑰檔、needs、權限、步驟順序、AppImage 剛好一個）；回違規訊息陣列 */
 const checkSign = wf => {
   const bad = []
   const jobs = wf.jobs
-  // environment：整檔剛好 1 次、值是 release、只在 linux-sign
   const envCount = [...textOf(wf.doc).matchAll(/^environment\s*:/gm)].length
-  if (envCount !== 1) bad.push(`environment 整檔要剛好 1 次，現在是 ${envCount} 次`)
+  if (envCount !== 2) bad.push(`environment 整檔要剛好 2 次，現在是 ${envCount} 次`)
   for (const [jobId, j] of Object.entries(jobs)) {
     const envs = [...textOf(j).matchAll(/^environment\s*:.*$/gm)].map(m => m[0].trim())
-    if (jobId === SIGN_JOB) { if (envs.join('|') !== 'environment: release' || envNameOf(j) !== 'release') bad.push(`linux-sign 要剛好有 environment: release，現在是 [${envs.join(' | ')}]`) }
+    const want = JOB_ENVIRONMENT[jobId]
+    if (want) { if (envs.join('|') !== `environment: ${want}` || envNameOf(j) !== want) bad.push(`${jobId} 要剛好有 environment: ${want}，現在是 [${envs.join(' | ')}]`) }
     else if (envs.length) bad.push(`只有 linux-sign 可以掛 environment，但 ${jobId} 有（${envs.join(' | ')}）`)
   }
-  // secrets：只有 linux-sign 的簽章步驟，只准那兩個名字
   for (const [jobId, j] of Object.entries(jobs)) {
     if (jobId === SIGN_JOB) continue
-    for (const x of secretsOf(j)) bad.push(`不准出現 secrets.${x}（只有 linux-sign 的簽章步驟可以）`)
+    for (const x of secretsOf(j)) if (!(jobId === RECORD_JOB && x === 'ASN_SITE_RECORD_KEY')) bad.push(`不准出現 secrets.${x}（只有 linux-sign 的簽章步驟可以）`)
     if (/TAURI_SIGNING/.test(textOf(j))) bad.push(`TAURI_SIGNING_* 只能出現在 linux-sign（${jobId} 有）`)
   }
   const sj = jobs[SIGN_JOB]
@@ -413,8 +413,7 @@ test('8 guard 步驟名與 GUARD_STEPS 一一對應：workflow 輸出的每個�
   assert.deepEqual([...new Set(names)].sort(), ['其他', '別的發版 run 在跑', '標籤與版本檔'].sort())
   for (const n of names) assert.ok(GUARD_STEPS.includes(n), `「${n}」不在 GUARD_STEPS`)
   assert.ok(![...wf.replace('name="標籤與版本檔"', 'name="標籤檢查"').matchAll(/name="([^"]+)"/g)].every(m => GUARD_STEPS.includes(m[1])))
-  // linux-sign、linux-publish、linux-site-publish 刻意不接進通知（比照電腦版 desktop-sign、desktop-publish），所以不要求 ALL_JOBS 認得它們
-  const real = JOBS_WANT.filter(j => j !== 'guard' && j !== 'notify' && j !== SIGN_JOB && j !== PUBLISH_JOB && j !== SITE_JOB)
+  const real = JOBS_WANT.filter(j => !['guard', 'notify', SIGN_JOB, PUBLISH_JOB, SITE_JOB, RECORD_JOB].includes(j))
   assert.deepEqual(real.filter(j => !ALL_JOBS.includes(j)), [], 'notify_status 認不得 workflow 的 job')
 })
 

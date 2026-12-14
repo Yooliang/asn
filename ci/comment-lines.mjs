@@ -114,6 +114,12 @@ const readText = (repoDir, file) => {
   try { return fs.readFileSync(path.join(repoDir, file), 'utf8') } catch (e) { if (e.code === 'ENOENT') return null; throw e }
 }
 
+export function commentCountOf(file, repoDir = repoRoot) {
+  if (!isScannedFile(file)) return null
+  const text = readText(repoDir, file)
+  return text === null ? null : countCommentLines(text, kindOfFile(file))
+}
+
 export function scanComments(repoDir = repoRoot, options = {}) {
   const out = {}
   for (const file of scannedFiles(repoDir, options)) {

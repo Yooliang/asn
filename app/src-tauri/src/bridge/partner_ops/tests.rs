@@ -502,7 +502,7 @@ fn rig(o: Opt) -> Rig {
     let status = tmp.path().join("status");
     let control = tmp.path().join("control");
     let handoff = tmp.path().join("handoff");
-    let projects = tmp.path().join("projects");
+    let projects = tmp.path().join("projects"); std::fs::create_dir_all(projects.join("D--Github-工作")).unwrap(); std::fs::write(projects.join("D--Github-工作").join("sid-220.jsonl"), json!({ "type": "user", "cwd": work.to_string_lossy() }).to_string()).unwrap();
     let log = Arc::new(BridgeLog::new(None));
     let relay = Arc::new(Relay::new("http://127.0.0.1:1/".into(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
     let protect: Arc<dyn Fn(&str, u32) -> bool + Send + Sync> = Arc::new(|name, pid| name == "T-收發室" || name == "T-ASN" || pid == 777);
@@ -719,7 +719,7 @@ fn 規則1_同名不只一個活視窗_不猜() {
 #[test]
 fn _2479_同名兩扇改名其中一扇_只動那一扇_終端對照表不照舊名改() {
     let r = rig(Opt::default());
-    write_session(&r.sessions, 232, "sid-232", "目標", "idle", r.work.to_str().unwrap());
+    write_session(&r.sessions, 232, "sid-232", "目標", "idle", r.work.to_str().unwrap()); std::fs::write(r.projects.join("D--Github-工作").join("sid-232.jsonl"), json!({ "type": "user", "cwd": r.work.to_string_lossy() }).to_string()).unwrap();
     r.os().alive.lock().unwrap().insert(232);
     r.os().table.lock().unwrap().push(p(232, 100, "claude.exe"));
     r.os().cmd.lock().unwrap().insert(232, "claude.exe -n 目標".into());
@@ -1473,7 +1473,7 @@ fn 換班接手_交接檔大小還在變_不算寫完_穩定了才算() {
 
 #[test]
 fn 換班接手_沒找到前任的對話紀錄_第一句話只指向交接檔() {
-    let r = rig(Opt::default());
+    let r = rig(Opt::default()); std::fs::remove_file(r.projects.join("D--Github-工作").join("sid-220.jsonl")).unwrap();
     let res = r.run("handover", json!({}));
     assert_eq!(res.status, "ok", "{}", res.detail);
     let prompt = r.launched().remove(0).2.pop().unwrap();
@@ -3452,10 +3452,9 @@ fn claude_的編號找不到紀錄_照舊一句() {
     assert_eq!(resume(&r, "離線夥伴", "aaaaaaaa-1111-4222-8333-444444444444").detail, NO_RECORD, "不是 pi 的編號就不提 pi");
 }
 
-mod owner_submit; mod dup; mod compact; mod names; mod resume_names; mod lock_identity; mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv};
+mod owner_submit; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod lock_identity; mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod model_wiring_4188;
 
 
-/// #735：讀一次就判斷完。半份、空檔要算「正在寫」，不能算外掛沒了
 #[test]
 fn 讀狀態檔_半份和空檔算正在寫_沒檔和內容不對算沒有外掛() {
     let r = rig(Opt::default());

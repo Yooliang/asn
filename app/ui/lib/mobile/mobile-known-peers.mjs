@@ -1,19 +1,12 @@
-// 手機上的「認得的電腦」：看電腦畫面時確認那台的指紋；設備頁（每台的詳情、舊設備紀錄）列出並忘記。
-// 判斷（指紋對不對、記住哪一把）都在 Rust（device_id.rs、android.rs）；這裡只有要顯示的字、整理資料，和「確認、忘記之前先過本人確認」的流程。
-// 本人確認＝生物辨識，沒設就用螢幕鎖（mobile-confirm.mjs 的 confirmWithToken）：先向 Rust 要一次性憑證（android_known_token），
-// 外殼驗證通過才寫憑證檔，再帶著憑證叫 android_known_confirm／android_known_forget；Rust 核對憑證檔才動手。畫面只拿得到憑證字串，寫不了憑證檔。
-// 另一條路是掃電腦設定頁上的 QR code（scan）：外殼開相機掃、本人確認後把掃到的字存進 App 私有資料夾，**畫面只拿得到狀態字，拿不到掃到的字**；
-// 格式、節點與指紋由 Rust 判斷（android_known_scan_confirm 只收節點與憑證）。
 import { confirmWithToken, scanFingerprint } from './mobile-confirm.mjs'
-import { invoke as tauriInvoke, makeKnownPeerApi, store as tauriStore } from '../core/tauri.mjs'
+import { invoke as tauriInvoke, makeDeskKnownPeerApi, makeKnownPeerApi, store as tauriStore } from '../core/tauri.mjs'
 import { KNOWN_PEER_FAILED_TEXT, knownPeerErrorText } from '../notice/plain-errors.mjs'
 import { ONBOARD_STORE } from '../onboard/onboard.mjs'
 import { displayDeviceName, unnamedLabelOf } from '../device/device-known.mjs'
 import { renameDeviceFromPage } from '../device/device-rename.mjs'
-import { NAME_MAX, TEXT as KNOWN_TEXT, clean as cleanText } from '../device/known-peers.mjs'
+import { NAME_MAX, TEXT as KNOWN_TEXT, clean as cleanText, forgottenNodes } from '../device/known-peers.mjs'
 import { groupFp16 } from '../device/fp-show.mjs'
 
-// 清掉控制字元與雙向字元：和電腦版同一個（known-peers.mjs），手機多一步前後去空白
 const clean = (s, n = 80) => cleanText(s, Infinity).trim().slice(0, n)
 
 export const NO_LOCK_TEXT = '這支手機沒有設定螢幕鎖，請先設定再操作'
@@ -29,7 +22,8 @@ export const TEXT = {
   renameHint: '所有設備都會顯示這個名字',
   detail: '詳情',
   fpLabel: '指紋',
-  // 「重新認這台」：只有被擋下的才出現；字與電腦版同一份（known-peers.mjs）
+  forgottenNote: KNOWN_TEXT.forgottenNote,
+  restore: KNOWN_TEXT.restore,
   reaccept: KNOWN_TEXT.reaccept,
   reacceptYes: KNOWN_TEXT.reacceptYes,
   reacceptNotice: KNOWN_TEXT.reacceptNotice,
@@ -56,7 +50,7 @@ export const TEXT = {
   confirmButton: '確認',
   fp: fp => `指紋 ${fp}`,
   forget: '忘記',
-  forgetNote: '只有你確定是那台重灌、換了電腦，或不想再看它時才按。忘記之後，下次連上去會當成第一次。',
+  forgetNote: `只有你確定是那台重灌、換了電腦，或不想再看它時才按。忘記之後，自動認得的設備不會自動認回（要到它的設備詳情按「${KNOWN_TEXT.restore}」），其他的下次連上去會當成第一次。`,
   notReady: '還沒記住這台電腦，請等畫面出來再按一次。',
   failed: KNOWN_PEER_FAILED_TEXT,
 }
@@ -96,21 +90,44 @@ export function normalizeList(raw) {
     .map(p => {
       const confirmed = p.confirmed === true
       const name = cleanName(p.name)
-      // name＝記的名字（可能是空的）；label＝畫面上顯示的。沒名字顯示「未命名的電腦」，指紋只有確認過的才帶（沒確認的畫面不能知道）
-      return { node: p.node, name, label: displayDeviceName(name) || unnamedLabelOf(p.node), fpShow: confirmed ? groupFp16(p.fp) : '', confirmed, firstSeen: firstSeenText(p.first_seen_ms), firstSeenMs: Number.isFinite(p.first_seen_ms) && p.first_seen_ms > 0 ? p.first_seen_ms : 0, ...(p.blocked === true ? { blocked: true } : {}) }   // blocked＝指紋對不上、已被擋下（Rust 帶了才有）
+      return { node: p.node, name, label: displayDeviceName(name) || unnamedLabelOf(p.node), fpShow: confirmed && p.signed !== true ? groupFp16(p.fp) : '', confirmed, firstSeen: firstSeenText(p.first_seen_ms), firstSeenMs: Number.isFinite(p.first_seen_ms) && p.first_seen_ms > 0 ? p.first_seen_ms : 0, ...(p.blocked === true ? { blocked: true } : {}), ...(p.signed === true ? { signed: true } : {}) }
     })
 }
 
-// 轉白話集中在 plain-errors.mjs；這裡照舊匯出原名字
 export const errorText = knownPeerErrorText
 
-/**
- * 確認、忘記要做的事。confirm、invoke 可以注入（測試用）。
- * 每次都先過本人確認（'ok' 才繼續；'cancel' 什麼都不送；'no_lock' 丟沒設螢幕鎖的說明），不記住上一次的結果。
- */
+const askChallenge = async (api, peer) => {
+  if (!peer?.node) return null
+  let r
+  try { r = await api.challenge(peer.node) } catch (e) {
+    if (String(e?.message ?? e) === 'not_ready') return null
+    throw e
+  }
+  if (r?.state === 'blocked') return { state: 'blocked' }
+  if (r?.state === 'locked') return { state: 'locked', minutes: Number.isInteger(r.minutes) && r.minutes > 0 ? r.minutes : 10 }
+  if (r?.state !== 'ok') return null
+  const options = Array.isArray(r?.options) ? r.options : []
+  if (typeof r?.id !== 'string' || !r.id || options.length !== 4 || !options.every(o => OPTION.test(String(o)))) return null
+  return { state: 'ok', id: r.id, options: options.map(String), localName: typeof r.name === 'string' ? cleanName(r.name) : null }
+}
+
+const DESK_ANSWERS = Object.freeze(['done', 'cancel', 'wrong', 'none', 'expired', 'locked', 'blocked', 'not_ready'])
+
+export function makeDeskPeerVerify(invoke = tauriInvoke) {
+  const api = makeDeskKnownPeerApi(invoke)
+  return Object.freeze({
+    challenge: peer => askChallenge(api, peer),
+    pick: async (id, index) => {
+      if (!id || !Number.isInteger(index) || index < -1 || index > 3) return 'expired'
+      const r = await api.answer(id, index)
+      if (!DESK_ANSWERS.includes(r)) throw new Error('unexpected')
+      return r
+    },
+  })
+}
+
 export function makeKnownPeers({ confirm = challenge => confirmWithToken(challenge), scan = challenge => scanFingerprint(challenge), invoke = tauriInvoke, pendingStore = null } = {}) {
-  const api = makeKnownPeerApi(invoke)   // 後端呼叫一律走 tauri.mjs 的具名出口；invoke 仍可注入（測試用）
-  // 回憑證字串（本人驗證過）或 null（取消）；沒設螢幕鎖丟說明。憑證每次都重要，不記住上一次的
+  const api = makeKnownPeerApi(invoke)
   const gate = async (action, node) => {
     const challenge = await api.token(action, node)
     if (typeof challenge !== 'string' || !challenge) throw new Error('no_token')
@@ -120,31 +137,19 @@ export function makeKnownPeers({ confirm = challenge => confirmWithToken(challen
     return null
   }
   return {
-    list: async () => normalizeList(await api.list()),
-    /**
-     * 出四選一的題目：回 { state:'ok', id, options:[4 組分組指紋] }｜{ state:'locked', minutes }（答錯過一次，鎖住中）｜{ state:'blocked' }（答錯兩次，要忘記那台才能重來）；
-     * 那台還沒記住或格式不對回 null。四個選項對同一台電腦每次都一樣，由 Rust 固定
-     */
-    challenge: async peer => {
-      if (!peer?.node) return null
-      let r
-      try { r = await api.challenge(peer.node) } catch (e) {
-        if (String(e?.message ?? e) === 'not_ready') return null
-        throw e
-      }
-      if (r?.state === 'blocked') return { state: 'blocked' }
-      if (r?.state === 'locked') return { state: 'locked', minutes: Number.isInteger(r.minutes) && r.minutes > 0 ? r.minutes : 10 }
-      if (r?.state !== 'ok') return null
-      const options = Array.isArray(r?.options) ? r.options : []
-      if (typeof r?.id !== 'string' || !r.id || options.length !== 4 || !options.every(o => OPTION.test(String(o)))) return null
-      // name＝這支手機本機記的名字：有就用它（可能是空字串＝未命名），沒有這欄才退回畫面上原有的名字
-      return { state: 'ok', id: r.id, options: options.map(String), localName: typeof r.name === 'string' ? cleanName(r.name) : null }
+    list: async onForgotten => {
+      const raw = await api.list()
+      onForgotten?.(forgottenNodes(raw))
+      return normalizeList(raw)
     },
-    /**
-     * 本人選了第 index 個（-1＝都不一樣）。回 'wrong'｜'none'｜'expired'（題目已收掉）｜'locked'｜'blocked'（Rust 說現在不能答）｜
-     * 選對時先過本人確認：'cancel'（取消，沒記住）｜'done'（記住了）｜'not_ready'（Rust 沒記到：金鑰換了、被忘記、過了 60 秒、憑證不對）。
-     * 哪一個是對的只有 Rust 知道，這裡只送選了第幾個（node＝這台電腦的節點，要憑證用）
-     */
+    restore: async node => {
+      if (!node) return 'cancel'
+      const challenge = await gate('restore', node)
+      if (!challenge) return 'cancel'
+      await api.restore(node, challenge)
+      return 'done'
+    },
+    challenge: peer => askChallenge(api, peer),
     pick: async (id, index, node) => {
       if (!id || !Number.isInteger(index) || index < -1 || index > 3) return 'expired'
       const r = await api.answer(id, index)

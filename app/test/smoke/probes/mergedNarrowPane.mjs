@@ -23,9 +23,9 @@ const paneSource = () => `(async () => {
   if (!await until(() => input())) return { ok: false, why: '左右並排時右欄沒有輸入框' };
   input().value = '好';
   input().dispatchEvent(new Event('input', { bubbles: true }));
-  if (!await until(() => all('.compose-main .composer .aero-btn').length > 0)) return { ok: false, why: '打了字之後沒有傳送鈕' };
+  if (!await until(() => all('.compose-main .composer .composer-send, .compose-main .composer .aero-btn').length > 0)) return { ok: false, why: '打了字之後沒有傳送鈕' };
   if (input().getBoundingClientRect().width < ${INPUT_MIN_W - SLACK_PX}) return { ok: false, why: '輸入框被擠到只剩 ' + Math.round(input().getBoundingClientRect().width) + 'px' };
-  if (!inside(all('.compose-main .composer .aero-btn')[0])) return { ok: false, why: '傳送鈕超出右欄' };
+  if (!inside(all('.compose-main .composer .composer-send, .compose-main .composer .aero-btn')[0])) return { ok: false, why: '傳送鈕超出右欄' };
   const tab = document.querySelector('.top-tabs .ttab-settings');
   if (!tab) return { ok: false, why: '找不到「設定」分頁' };
   tab.click();
@@ -64,7 +64,7 @@ const termSource = () => `(async () => {
   if (!gap || style.paddingLeft !== gap || style.paddingRight !== gap) return { ok: false, why: '終端畫面的輸入列和上方畫面沒有對齊：左右內距 ' + style.paddingLeft + '／' + style.paddingRight + '，應為 ' + gap };
   ${OK_CATCH_END_JS}`
 
-const scene = skin => ({ name: `list-merged-pane-520-${skin}`, page: 'pages/list/list.html', width: 520, height: 640, state: { signedIn: true, partnerTab: true, skin }, ready: '#app.win .top-tabs .ttab', probe: { mergedNarrowPane: 'narrow' }, shot: `list-merged-pane-520-${skin}.png` })
+const scene = skin => ({ name: `list-merged-pane-780-${skin}`, page: 'pages/list/list.html', width: 780, height: 640, state: { signedIn: true, partnerTab: true, skin }, ready: '#app.win .top-tabs .ttab', probe: { mergedNarrowPane: 'narrow' }, shot: `list-merged-pane-780-${skin}.png` })
 const termScene = { name: 'list-merged-pane-term-modern', page: 'pages/list/list.html', state: { signedIn: true, dtermLocal: true, skin: 'modern' }, ready: '#app.win .chatpane .actionbar', probe: { mergedNarrowPane: 'term' }, shot: 'list-merged-pane-term-modern.png' }
 
 export default {

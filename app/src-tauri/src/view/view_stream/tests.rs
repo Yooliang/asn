@@ -590,7 +590,7 @@ fn _3888_守門_打字不再問本人_也沒有另外的打字開關() {
     let poll_src = include_str!("../view_poll.rs").replace("\r\n", "\n");
     let poller = poll_src.split("fn run_view_poller<").nth(1).expect("有 run_view_poller").split("\n}\n").next().unwrap();
     assert!(!poller.contains("input_consent::ask(") && !poller.contains("confirm_input") && !poller.contains("view_still_pending"), "遠端打字不再有確認框");
-    assert!(poller.contains("accept_request(&row, &me_node, &known, &key, now_s, allow_mobile)"));
+    assert!(poller.contains("accept_request(&row, &me_node, trusted, &key, now_s, allow_mobile)"));
     assert!(!poller.contains("input_allowed") && !lib.contains("input_allowed"), "沒有另外的打字開關");
     let port = lib.split("    fn input(&mut self, now_ms: u64) -> Result<Option<u64>, view_stream::End> {").nth(1).expect("有 LiveTPort::input");
     assert!(port.contains(".view_allowed(self.mobile)"));

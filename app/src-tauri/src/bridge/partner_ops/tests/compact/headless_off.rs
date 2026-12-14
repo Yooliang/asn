@@ -10,7 +10,7 @@ async fn _2863_3c_這台不做自動交接_定時巡檢什麼都不碰_手動換
         write_status(&r, Some(100.0), NOW + 60_000);
         r.env.auto_off.store(off, Ordering::SeqCst);
         r.env.write_on_tell.store(false, Ordering::SeqCst);
-        r.ops.compact_patrol(true, 2, quota_ok).await;
+        r.ops.compact_patrol(true, 2, 80, quota_ok).await;
         let told = wait_for(|| !r.env.told.lock().unwrap().is_empty()).await;
         assert_eq!(told, !off, "開著的照叫、沒有視窗版不叫：{:?}", r.log.recent());
         if off {

@@ -48,11 +48,16 @@ struct PH {
 }
 
 async fn pharness(script: Vec<Option<WhereStuck>>, appear_after_ms: Option<u64>, timing: (u64, u64, u64)) -> PH {
+    pharness_with(script, appear_after_ms, timing, false).await
+}
+
+async fn pharness_with(script: Vec<Option<WhereStuck>>, appear_after_ms: Option<u64>, timing: (u64, u64, u64), extra_profiles: bool) -> PH {
     let mut h = harness(&[("T-甲", "idle")]).await;
     let proj = tempfile::tempdir().unwrap();
     let base = FakeEnv::with(h.sessions.path(), proj.path(), |e| {
         e.appear = appear_after_ms.is_some();
         e.appear_after_ms = appear_after_ms.unwrap_or(0);
+        e.extra_profiles = extra_profiles;
     });
     let env = PeekEnv::new(base, script);
     let relay = Arc::new(Relay::new(h.fr.url.clone(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
@@ -194,4 +199,22 @@ async fn _3786_只有判不出來的畫面才把摘錄寫進_log() {
     let mut q = pharness(vec![seen("unknown")], None, (100, 500, 20)).await;
     let _ = run_one(&mut q, "T-誌2", json!({}), 900).await;
     assert!(q.h.core.log.has("stuck code=unknown excerpt=\"畫面摘錄 unknown\""), "{:?}", q.h.core.log.recent());
+}
+
+#[tokio::test]
+async fn _3867_開窗後記下開窗編號_沒進名單就一直記著_進了名單就忘掉() {
+    let mut p = pharness(vec![seen("trust")], None, (100, 500, 20)).await;
+    run_one(&mut p, "T-卡編號", json!({}), 700).await;
+    assert_eq!(crate::launch::window_launch::lookup("T-卡編號"), Some(uid(1)), "逾時放棄後視窗還開著，編號還在，才能把框接到那一扇");
+    let mut q = pharness(vec![seen("trust")], Some(0), (500, 2_000, 20)).await;
+    run_one(&mut q, "T-編號快", json!({}), 700).await;
+    assert_eq!(crate::launch::window_launch::lookup("T-編號快"), None, "進了名單就有夥伴代號，不再用開窗編號");
+}
+
+#[tokio::test]
+async fn _3867_不是_claude_視窗_不記開窗編號() {
+    let mut p = pharness_with(vec![seen("trust")], None, (100, 500, 20), true).await;
+    let r = run_one(&mut p, "T-別的引擎", json!({"profile": "pi"}), 700).await;
+    assert!(p.env.base.started.lock().unwrap().iter().any(|s| s.0 == "pi"), "前提：pi 視窗真的開了：{r:?}");
+    assert_eq!(crate::launch::window_launch::lookup("T-別的引擎"), None);
 }

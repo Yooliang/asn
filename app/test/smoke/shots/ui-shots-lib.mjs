@@ -50,19 +50,12 @@ export const parseShotArgs = argv => {
   return o
 }
 
-// ---------- 情境挑選 ----------
 export const scenarioWidth = s => s.width ?? (s.page.startsWith('pages/m/m.html') ? 412 : 1100)
 export const scenarioSkin = s => s.state?.skin ?? 'aero'
-// 設定頁基準情境（#1763 T3）自成一組：不然它們都落在「電腦 900 aero」之類的大組裡，--limit 60 輪流各取時永遠輪不到
 export const scenarioGroup = s => `${s.page.split('?')[0]}|${scenarioWidth(s)}|${scenarioSkin(s)}${s.probe?.setPage ? '|設定頁' : ''}`
-// 種子＝既有情境裡帶 shot 的子集；--only 是名稱片段（逗號分隔，任一符合）
-// 已知「同一份程式碼每次畫面都不同」的情境（量到才加，要寫原因）：預設排除，報告頂端會列出；--include-unstable 才跑
-export const UNSTABLE_SCENARIOS = {
-  'm-photo-back-modern': '頁頭那顆「頭像＋名字」膠囊的左右邊緣整條差約半個像素（結構 0、像素 0.017%，數值每次一樣），同一份程式碼實跑 8 次紅 4 次（run 48970326914、48972119619 等）；#3563 把固定等 1 秒改成等畫面安靜之後才開始出現，原因還在查（疑似探測捏合縮放看大圖後返回的殘留），查出來再移出本表（查因在 #3607）',
-}
-export const pageOf = s => s.page.split('?')[0].split('/')[1] ?? ''   // pages/m/m.html -> m
+export const UNSTABLE_SCENARIOS = {}
+export const pageOf = s => s.page.split('?')[0].split('/')[1] ?? ''
 export const shotScenarios = (all, only = [], { includeUnstable = false, page = '' } = {}) => all.filter(s => s.shot && (!page || pageOf(s) === page) && (includeUnstable || !(s.name in UNSTABLE_SCENARIOS)) && (!only.length || only.some(f => s.name.includes(f))))
-// --limit：照「頁面×寬度×外觀」輪流各取一個，再取第二個…，限量時矩陣也盡量涵蓋；must 是 shots-intended 登記的情境全名，沒被抽到也一律補上、加在 limit 之外（抽到的那批不被擠掉，矩陣涵蓋不變），不在 list 裡的不硬加；回傳依原順序排列
 export const sampleScenarios = (list, n, must = []) => {
   if (!n || n >= list.length) return list
   const groups = new Map()

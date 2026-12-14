@@ -16,14 +16,14 @@ export const AsnCloudPanel = {
   name: 'AsnCloudPanel',
   components: { AsnButton, AsnActions },
   props: {
-    st: { type: Object, required: true },                                     // 殼的狀態（見檔頭）
-    layout: { type: String, default: 'split' },                               // split＝電腦、stack＝手機（填別的值一律當 split）
-    joined: { type: Boolean, default: false },                                // 剛建立的代理已經連上來了（殼算：justJoined）
-    copyNote: { type: String, default: '' },                                  // 金鑰只會顯示一次的說明（lib/account/cloud-invite.mjs 的 COPY_NOTE）
-    inviteNote: { type: String, default: '' },                                // 給代理的說明沒有金鑰的說明（INVITE_NOTE）
-    text: { type: Object, default: () => ({}) },                              // 手機版面用的字（lib/mobile/mobile-cloud.mjs 的 CLOUD_TEXT）；電腦版面的字直接寫在樣板裡
+    st: { type: Object, required: true },
+    layout: { type: String, default: 'split' },
+    joined: { type: Boolean, default: false },
+    copyNote: { type: String, default: '' },
+    inviteNote: { type: String, default: '' },
+    text: { type: Object, default: () => ({}) },
   },
-  emits: ['open-form', 'cancel-form', 'create', 'copy-key', 'copy-invite', 'done', 'revoke', 'open-rename', 'cancel-rename', 'rename', 'open-approve', 'cancel-approve', 'approve'],
+  emits: ['open-form', 'cancel-form', 'create', 'copy-key', 'copy-invite', 'done', 'revoke', 'open-rename', 'cancel-rename', 'rename', 'open-approve', 'cancel-approve', 'approve', 'press', 'unpress', 'look'],
   setup(props) {
     return useLayout(props)
   },
@@ -58,19 +58,22 @@ export const AsnCloudPanel = {
           </asn-actions>
         </div>
         <div v-else class="av-btns"><asn-button :disabled="st.busy" @click="$emit('open-form')">邀請雲端代理</asn-button></div>
-        <div v-if="st.approveForm" class="cloud-form">
+        <div v-if="st.approveForm" class="cloud-form" :class="{ 'av-hold': st.checking }">
           <label>主機上顯示的設備碼
-            <input class="set-sel" type="text" v-model="st.code" maxlength="12" placeholder="ABCD-2345" aria-label="設備碼" autocomplete="off" spellcheck="false" @keydown.enter.prevent="$emit('approve')">
+            <input class="set-sel" type="text" v-model="st.code" maxlength="12" placeholder="ABCD-2345" aria-label="設備碼" autocomplete="off" spellcheck="false" @change="$emit('look')" @keydown.enter.prevent="$emit('look')">
           </label>
-          <label>主機的名字
-            <input class="set-sel" type="text" v-model="st.hostName" maxlength="40" aria-label="主機的名字" @keydown.enter.prevent="$emit('approve')">
+          <small v-if="st.reqText" role="status">{{ st.reqText }}</small>
+          <small v-if="st.confirmText">{{ st.confirmText }}</small>
+          <small v-if="st.replaceText" role="alert">{{ st.replaceText }}</small>
+          <label v-if="!st.bindMode">主機的名字
+            <input class="set-sel" type="text" v-model="st.hostName" maxlength="40" aria-label="主機的名字" @keydown.enter.prevent="$emit('approve', $event)">
           </label>
-          <label>節點代號（可留空，系統自動取）
-            <input class="set-sel" type="text" v-model="st.hostId" maxlength="32" aria-label="節點代號" autocomplete="off" spellcheck="false" @keydown.enter.prevent="$emit('approve')">
+          <label v-if="!st.bindMode">節點代號（可留空，系統自動取）
+            <input class="set-sel" type="text" v-model="st.hostId" maxlength="32" aria-label="節點代號" autocomplete="off" spellcheck="false" @keydown.enter.prevent="$emit('approve', $event)">
           </label>
           <asn-actions>
             <asn-button :disabled="st.busy" @click="$emit('cancel-approve')">取消</asn-button>
-            <asn-button level="primary" :disabled="st.busy" @click="$emit('approve')">核准</asn-button>
+            <asn-button v-if="!st.unknown" level="primary" :disabled="st.busy" @pointerdown="$emit('press')" @pointercancel="$emit('unpress', $event)" @click="$emit('approve')">{{ st.approveLabel || '核准' }}</asn-button>
           </asn-actions>
         </div>
         <div v-else class="av-btns"><asn-button :disabled="st.busy" @click="$emit('open-approve')">輸入設備碼核准主機</asn-button></div>
@@ -129,14 +132,17 @@ export const AsnCloudPanel = {
         </div>
         <template v-else>
           <div class="m-cloud-btns"><asn-button :disabled="st.busy" @click="$emit('open-form')">{{ text.invite }}</asn-button></div>
-          <div class="m-cloud-form" v-if="st.approveForm">
+          <div class="m-cloud-form" :class="{ 'av-hold': st.checking }" v-if="st.approveForm">
             <b>{{ text.approveTitle }}</b>
-            <label>{{ text.approveCode }}<input class="set-input" v-model="st.code" maxlength="12" placeholder="ABCD-2345" autocomplete="off" autocapitalize="characters" spellcheck="false" :aria-label="text.approveCode"></label>
-            <label>{{ text.approveName }}<input class="set-input" v-model="st.hostName" maxlength="40" :aria-label="text.approveName"></label>
-            <label>{{ text.approveId }}<input class="set-input" v-model="st.hostId" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" :aria-label="text.approveId"></label>
+            <label>{{ text.approveCode }}<input class="set-input" v-model="st.code" maxlength="12" placeholder="ABCD-2345" autocomplete="off" autocapitalize="characters" spellcheck="false" :aria-label="text.approveCode" @change="$emit('look')" @keydown.enter.prevent="$emit('look')"></label>
+            <p class="m-fine" v-if="st.reqText" role="status">{{ st.reqText }}</p>
+            <p class="m-fine" v-if="st.confirmText">{{ st.confirmText }}</p>
+            <p class="m-fine" v-if="st.replaceText" role="alert">{{ st.replaceText }}</p>
+            <label v-if="!st.bindMode">{{ text.approveName }}<input class="set-input" v-model="st.hostName" maxlength="40" :aria-label="text.approveName"></label>
+            <label v-if="!st.bindMode">{{ text.approveId }}<input class="set-input" v-model="st.hostId" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" :aria-label="text.approveId"></label>
             <asn-actions>
               <asn-button :disabled="st.busy" @click="$emit('cancel-approve')">{{ text.cancel }}</asn-button>
-              <asn-button level="primary" :disabled="st.busy" @click="$emit('approve')">{{ text.approveGo }}</asn-button>
+              <asn-button v-if="!st.unknown" level="primary" :disabled="st.busy" @pointerdown="$emit('press')" @pointercancel="$emit('unpress', $event)" @click="$emit('approve')">{{ st.approveLabel || text.approveGo }}</asn-button>
             </asn-actions>
           </div>
           <div class="m-cloud-btns" v-else><asn-button :disabled="st.busy" @click="$emit('open-approve')">{{ text.approveBtn }}</asn-button></div>

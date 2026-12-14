@@ -84,6 +84,8 @@ impl<'a> WezTerm<'a> {
 mod tests;
 #[cfg(test)]
 mod exec_hold_tests;
+#[cfg(test)]
+mod installed_layout_tests;
 
 mod traits;
 mod real_runner;
@@ -114,11 +116,8 @@ pub(crate) use self::real_runner::{env_block, quote_arg};
 #[allow(unused_imports)]
 pub use self::traits::{Fs, PaneProbe, RealFs, RunOutput, Runner};
 
-// 子模組裡原樣保留的 `super::X::…` 路徑（搬檔前這裡的 super 就是下面這些）
 use super::cli_gate;
-use super::console;
 use super::mux;
-// 只有非 Windows 的結束程序樹用到（Windows 走 taskkill）
 #[allow(unused_imports)]
 use super::proc_tree;
 use super::term;

@@ -33,8 +33,9 @@ for (const [pname, caps, attrs] of PLATFORMS) {
       const l = mountComponent(AsnReleaseLog, { log: LOG, layout: attrs.layout })
       try {
         m.document.documentElement.setAttribute('data-skin', skin)
-        assert.equal(m.findAll('input[type="checkbox"]').length, items.some(i => i.kind === 'toggle') ? 1 : 0)
-        assert.equal(m.findAll('button').length, items.some(i => i.kind === 'check') ? 1 : 0)
+        assert.equal(m.findAll('input[type="checkbox"]').length, 0, '開／關設定不再用勾選框（#2718）')
+        assert.equal(m.findAll('[role="switch"]').length, items.some(i => i.kind === 'toggle') ? 1 : 0)
+        assert.equal(m.findAll('button').length, (items.some(i => i.kind === 'check') ? 1 : 0) + (items.some(i => i.kind === 'toggle') ? 1 : 0))
         if (items.length) assert.ok(m.find(attrs.layout === 'stack' ? '.is-stack' : '.is-split'), '版面類別跟著 layout')
         assert.equal(l.findAll('article').length, 2)
         assert.deepEqual(l.findAll('li').map(x => x.textContent), ['甲', '乙', '丙'])
@@ -57,8 +58,8 @@ test('網頁（shellSelfUpdate 是 false）：updateItems 是空的，兩種版�
 test('文字與順序照搬家前：電腦「自動檢查更新」→「立即檢查」→ 狀態', () => {
   const d = mountComponent(AsnUpdatePanel, upProps(capsDesktop, ATTRS_DESKTOP))
   try {
-    assert.equal(d.find('label.chk span').textContent, '自動檢查更新')
-    assert.equal(d.find('input[aria-label="自動檢查更新"]').checked, true)
+    assert.equal(d.find('[role="switch"]').textContent, '自動檢查更新')
+    assert.equal(d.find('[role="switch"][aria-label="自動檢查更新"]').getAttribute('aria-checked'), 'true')
     assert.equal(d.findAll('.upd-row > *').length, 2)
     assert.equal(d.find('.upd-row button').textContent.trim(), '立即檢查')
     assert.equal(d.find('.upd-status b').textContent, '已是最新版')
@@ -67,20 +68,21 @@ test('文字與順序照搬家前：電腦「自動檢查更新」→「立即�
   } finally { d.unmount() }
 })
 
-test('按鈕與勾選送對的事件：toggle 帶勾選後的值、check 不帶值；檢查中或安裝下載中變灰', async () => {
+test('按鈕與開關送對的事件：toggle 帶切換後的值、check 不帶值；檢查中或安裝下載中變灰', async () => {
   for (const [caps, attrs] of [[capsDesktop, ATTRS_DESKTOP]]) {
     const m = mountComponent(AsnUpdatePanel, upProps(caps, attrs))
     try {
-      await m.trigger(m.find('input'), 'change', { checked: false })
-      await m.trigger(m.find('button'), 'click')
+      await m.trigger(m.find('[role="switch"]'), 'click')
+      await m.trigger(m.findAll('button').find(b => b.textContent.trim() === '立即檢查'), 'click')
       assert.deepEqual(m.emitted('toggle'), [[false]])
       assert.equal(m.emitted('check').length, 1)
     } finally { m.unmount() }
     for (const extra of [{ checking: true }, { busy: true }]) {
       const b = mountComponent(AsnUpdatePanel, upProps(caps, attrs, extra))
       try {
-        assert.equal(b.find('button').disabled, true, JSON.stringify(extra))
-        await b.trigger(b.find('button'), 'click')
+        const checkBtn = b.findAll('button').find(x => x.textContent.trim() === '立即檢查')
+        assert.equal(checkBtn.disabled, true, JSON.stringify(extra))
+        await b.trigger(checkBtn, 'click')
         assert.equal((b.emitted('check') ?? []).length, 0, '變灰就不送')
       } finally { b.unmount() }
     }
@@ -166,8 +168,8 @@ test('updateItems 的每一項，在三張能力表下有沒有，跟設定值�
   }
 })
 
-test('沒有新增能力名稱：三張表都是 17 個（#2627 加了 biometric、qrShow、qrScan），更新用的是既有的 shellSelfUpdate', () => {
-  for (const c of [capsDesktop, capsAndroid, capsWeb]) assert.equal(Object.keys(c).length, 17)
+test('能力名稱：三張表都是 18 個（#2627 加了 biometric、qrShow、qrScan；#2304 加 readAloud），更新用的是既有的 shellSelfUpdate', () => {
+  for (const c of [capsDesktop, capsAndroid, capsWeb]) assert.equal(Object.keys(c).length, 18)
   assert.deepEqual([capsDesktop.shellSelfUpdate, capsAndroid.shellSelfUpdate, capsWeb.shellSelfUpdate], [true, false, false])
   assert.ok(!Object.keys(capsAndroid).some(k => /play|store|selfUpdate$/i.test(k) && k !== 'shellSelfUpdate'))
   assert.match(jsSource('ui/pages/m/m.js'), /updateList = PLAY_ITEMS\b/, '手機固定傳 Play 那一項')

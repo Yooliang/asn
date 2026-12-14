@@ -35,19 +35,18 @@ const api = (opStatus, sent = []) => ({
   partnerOps: async () => ({ ops: [{ id: 'op1', status: opStatus.value, result: {} }] }),
 })
 const mount = async (propsFn) => { const m = mountComponent(ChatPane, propsFn); await settle(m); return m }
-// 假時鐘：狀態列「成功 4 秒／未確認 15 秒後消失」的計時器收進 pending（不真的等），測試自己決定何時觸發；
-// 後台輪詢的間隔（3 秒）直接改成立刻到。runner 的 setTimer／clearTimer 預設就是全域的 setTimeout／clearTimeout
 function fakeTimers() {
   const real = { st: globalThis.setTimeout, ct: globalThis.clearTimeout }
   const pending = new Map(), armed = []
   let seq = 0
   globalThis.setTimeout = (f, ms, ...a) => {
     if (ms === OP_POLL_MS) return real.st(f, 0, ...a)
-    if ((ms > OP_DONE_HIDE_MS - 1500 && ms <= OP_DONE_HIDE_MS) || (ms > 5000 && ms <= 12000) || ms === OP_UNCONFIRMED_HIDE_MS) { const id = `fake-${++seq}`; pending.set(id, f); armed.push(ms); return id }
+    if ((ms > OP_DONE_HIDE_MS - 1500 && ms <= OP_DONE_HIDE_MS) || (ms > 5000 && ms <= 12000) || ms === OP_UNCONFIRMED_HIDE_MS) { const id = `fake-${++seq}`; pending.set(id, { f, ms }); armed.push(ms); return id }
     return real.st(f, ms, ...a)
   }
   globalThis.clearTimeout = id => { if (typeof id === 'string' && pending.has(id)) pending.delete(id); else real.ct(id) }
-  return { pending, armed, fire: () => { const fs_ = [...pending.values()]; pending.clear(); fs_.forEach(f => f()) }, restore: () => { globalThis.setTimeout = real.st; globalThis.clearTimeout = real.ct } }
+  const fire = onlyMs => { for (const [id, t] of [...pending]) if (onlyMs === undefined || t.ms === onlyMs) { pending.delete(id); t.f() } }
+  return { pending, armed, fire, restore: () => { globalThis.setTimeout = real.st; globalThis.clearTimeout = real.ct } }
 }
 function holdPolls() {
   const real = globalThis.setTimeout, ids = []
@@ -82,12 +81,13 @@ test('#2177 電腦：操作結束、結果顯示完後，那一行恢復成「�
   const m = await mount(V => basePane(V, friend('小文'), api(status)))
   try {
     assert.ok(m.find('.usage-bar'))
+    setTimeout(() => {}, 9798)
     await wake(m)
     await until(m, () => /已喚醒/.test(text(m)))
     assertNoEl(m, '.usage-bar', '結果還在顯示，還是同一條')
     assert.equal(lines(m).length, 1)
-    assert.deepEqual(ft.armed, [OP_DONE_HIDE_MS], '成功排了 4 秒後消失')
-    ft.fire(); await settle(m)   // 「成功 4 秒後自己消失」的時間到
+    assert.deepEqual(ft.armed.filter(ms => ms === OP_DONE_HIDE_MS), [OP_DONE_HIDE_MS], '成功排了 4 秒後消失（別的元件排的計時器不算，#2314）')
+    ft.fire(OP_DONE_HIDE_MS); await settle(m)
     assert.ok(m.find('.typing .usage-bar'), '恢復成用量列')
     assertNoEl(m, '.typing.typing-op')
   } finally { ft.restore(); m.unmount() }

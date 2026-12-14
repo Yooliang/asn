@@ -1,8 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CLAUDE_ALIAS_MODELS as CLAUDE_MODELS } from '../../ui/lib/launch/model-catalog.mjs'
-import { MODEL_QUERY_TIMEOUT_MS, canOfferModelSwitch, confirmText, createModelSwitcher, currentModelLabel, modelFamily, modelMenuState, resultView } from '../../ui/lib/launch/model-switch.mjs'
+import { MODEL_QUERY_TIMEOUT_MS, canOfferModelSwitch, confirmText, createModelSwitcher, currentModelLabel, modelFamily, modelMenuState, modelRecord, resultView, submitSwitch } from '../../ui/lib/launch/model-switch.mjs'
+import fs from 'node:fs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+const readUi = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8')
 
 const PID = 'p_0123456789abcdef0123'
 
@@ -139,7 +141,56 @@ test('確認窗：使用者自己開的視窗多一句說明終端機分頁會�
   assert.ok(!/node|pid|[A-Z]{2,}\d/i.test(own.points.join('')), '不顯示節點代號')
 })
 
+test('#4126 有外掛不關窗：確認框不說關窗；切換後目前模型照查詢結果顯示', () => {
+  const t = confirmText('擁有者', 'Sonnet', 'Opus', { viaPlugin: true })
+  assert.ok(!t.points.some(x => x.includes('會關掉原本的視窗') || x.includes('正在打的字會不見')))
+  assert.equal(t.ok, '切換')
+  assert.equal(modelMenuState({ ok: true, canSwitch: true, idle: true, model: 'claude-sonnet-4-5', viaPlugin: true }).current, 'Sonnet')
+  const list = jsSource('ui/pages/list/list.js')
+  assert.match(list, /viaPlugin: Boolean\(modelDlg\.st\?\.raw\?\.viaPlugin\)/)
+})
+
 test('列表右鍵把後端的 ownWindow 傳進確認窗', () => {
   const list = jsSource('ui/pages/list/list.js')
   assert.match(list, /confirmText\(modelDlg\.name[^\n]*ownWindow: Boolean\(modelDlg\.st\?\.raw\?\.ownWindow\)/)
+})
+
+test('#2036 本機切換模型留記錄：成功與失敗各一行，形狀和夥伴操作執行器的記錄相同', () => {
+  assert.deepEqual(modelRecord('小書', { ok: true, message: '已切換為 Sonnet' }),
+    { op: 'model', text: '小書：已切換為 Sonnet', tone: 'ok', key: 'op', look: 'event' })
+  assert.deepEqual(modelRecord('小書', { ok: false, message: '原視窗沒有關掉' }),
+    { op: 'model', text: '小書：沒有成功：原視窗沒有關掉', tone: 'fail', key: 'op', look: 'event' })
+  assert.equal(modelRecord('', null).text, '沒有成功：切換失敗')
+})
+
+test('#2036 submitSwitch 只在真的送出過才留記錄：忙碌或已完成再按不重複留', async () => {
+  const got = []
+  const dlg = { busy: false, done: '', error: '', manual: '' }
+  await submitSwitch(dlg, async () => ({ ok: true, message: '已切換為 Sonnet', manual: '' }), r => got.push(r))
+  assert.equal(dlg.done, '已切換為 Sonnet')
+  assert.equal(got.length, 1)
+  await submitSwitch(dlg, async () => ({ ok: true, message: 'x', manual: '' }), r => got.push(r))
+  assert.equal(got.length, 1, '已完成再按不重複留')
+  const fail = { busy: false, done: '', error: '', manual: '' }
+  await submitSwitch(fail, async () => ({ ok: false, message: '不行', manual: 'cmd' }), r => got.push(r))
+  assert.equal(fail.error, '不行')
+  assert.equal(got.length, 2, '失敗也留一行')
+})
+
+test('#2036 接線：本機切換模型兩條路（名單右鍵、對話功能列）都留記錄，成功後對話區重查終端狀態', () => {
+  assert.match(readUi('pages/list/buddy-menu.mjs'), /const \{ friendId, name, st \} = modelDlg[\s\S]*?core\.addBarRecord\(friendId, modelRecord\(name, r\)\.text, undefined, 'event'\)/)
+  assert.match(readUi('lib/chat/actionbar.mjs'), /const friendId = props\.friend\?\.id, friendName = name\.value[\s\S]*?emit\('op-record', \{ friendId, \.\.\.modelRecord\(friendName, r\) \}\)/)
+  assert.match(readUi('lib/chat/chatpane/pane-term.mjs'), /if \(e\?\.op === 'model' && e\?\.tone === 'ok' && \(!e\.friendId \|\| e\.friendId === props\.friend\?\.id\)\) reprobeTerm\(\)/)
+  assert.match(readUi('lib/chat/chatpane/pane-term.mjs'), /createReprobe\(\{ probe: \(\) => probeTerm\(\) \}\)/)
+})
+
+test('#2036 接線細節：兩條路都用送出前存好的查詢結果，記錄帶夥伴編號、群組不寫，重查換夥伴與離開畫面都停', () => {
+  const bar = readUi('lib/chat/actionbar.mjs')
+  assert.match(bar, /const friendId = props\.friend\?\.id, friendName = name\.value, st = model\.st, targetId = dlg\.target\.id\n\s*await submitSwitch\(dlg, \(\) => switcher\.value\.run\(st, targetId\)/)
+  const menu = readUi('pages/list/buddy-menu.mjs')
+  assert.match(menu, /if \(friendId && !isRoomChat\(friendId\)\) core\.addBarRecord\(friendId, modelRecord\(name, r\)\.text, undefined, 'event'\)/)
+  const pane = readUi('lib/chat/chatpane/pane-term.mjs')
+  assert.match(pane, /reprobeTerm = \(\) => reprobe\.start\(\)/)
+  assert.match(pane, /watch\(\(\) => props\.friend\?\.id, \(\) => reprobe\.stop\(\)\)/)
+  assert.match(pane, /onBeforeUnmount\(\(\) => reprobe\.stop\(\)\)/)
 })

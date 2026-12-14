@@ -40,7 +40,21 @@ const TEXTS = {
   bad_request: '送出的內容不合格，請檢查設備碼與名字',
   internal: '伺服器暫時有問題，請稍後再試',
   network: '連不上伺服器，請檢查網路後再試',
+  unknown_kind: '這組碼無法辨認，請重新取得',
+  code_changed: '設備碼剛剛改過，已經重新確認，請看清楚說明後再按一次。',
+  code_unreviewed: '還沒看過這組設備碼的說明，已經幫你查好了，請看清楚說明後再按一次。',
+  code_rechecked: '這組設備碼剛剛重新確認過，請看清楚說明後再按一次。',
+  code_unchecked: '設備碼剛剛改過，沒能重新確認，請檢查設備碼後再按一次。',
 }
+export const BIND_TEXT = {
+  retype: '這是一組綁定短碼。為了確認是你本人在操作，請不要從連結帶入，改在上面的欄位自己輸入那台設備上顯示的 8 碼。',
+  review: '請先看清楚上面的說明，確認沒問題再按一次「確認」。',
+  confirm: '按下「確認」後，這台設備會被登記為你本人的設備。不是你剛剛在操作的那台，請不要確認。',
+  replaces: '這台之前登記過另一把金鑰，核准後會換成這次的。',
+  button: '確認',
+}
+const HOST_CONFIRM = '主機是新版時，核准後會一併登記為你本人的設備。'
+export const recheckText = (seen, code, bind) => (seen !== null && seen !== code ? errorText('code_changed') : bind ? BIND_TEXT.review : errorText(seen === code ? 'code_rechecked' : 'code_unreviewed'))
 export function errorText(code) {
   return TEXTS[code] ?? '沒有成功，請稍後再試'
 }
@@ -56,25 +70,40 @@ export function buildPeekRequest({ token, userCode }) {
 }
 
 export function readPeekReply(status, body) {
-  if (status === 200 && body && (body.kind === 'cloud' || body.kind === 'host')) {
+  const kind = body?.kind
+  if (status === 200 && body && (kind === 'cloud' || kind === 'host' || kind === 'bind')) {
     const name = typeof body.name === 'string' && body.name.trim() && !hasControl(body.name) ? [...body.name.trim()].slice(0, 40).join('') : null
     const minutes = Number.isFinite(body.age_s) && body.age_s >= 0 ? Math.floor(body.age_s / 60) : null
-    return { ok: true, cloud: body.kind === 'cloud', name, minutes }
+    const bind = kind === 'bind' ? { bind: true, replacesKey: body.replaces_key === true } : {}
+    return { ok: true, cloud: kind === 'cloud', name, minutes, ...bind }
   }
-  const code = typeof body?.error === 'string' ? body.error : status === 401 ? 'unauthorized' : status === 0 ? 'network' : status >= 500 ? 'internal' : ''
+  const code = typeof body?.error === 'string' ? body.error : status === 200 ? 'unknown_kind' : status === 401 ? 'unauthorized' : status === 0 ? 'network' : status >= 500 ? 'internal' : ''
   return { ok: false, code, text: errorText(code) }
 }
 
-export function describeRequest(peek) {
+const clock = t => `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`
+
+export function describeRequest(peek, now = Date.now()) {
   if (!peek?.ok) return ''
+  if (peek.bind) {
+    const node = peek.name ? `你的設備「${peek.name}」` : '你的一台設備'
+    const at = peek.minutes === null ? '' : peek.minutes < 1 ? '，不到 1 分鐘前出現' : `，${peek.minutes} 分鐘前（約 ${clock(new Date(now - peek.minutes * 60000))}）出現`
+    return `這組綁定短碼來自${node}${at}。確認那是你剛剛在操作的那台。`
+  }
   const when = peek.minutes === null ? '' : peek.minutes < 1 ? '，不到 1 分鐘前提出' : `，${peek.minutes} 分鐘前提出`
   const who = peek.cloud ? (peek.name ? `雲端代理「${peek.name}」` : '一個雲端代理') : '一台無畫面主機'
   const check = peek.cloud ? '只有在你剛請自己的代理申請、設備碼也和代理在對話裡給你的一樣時，才按核准。' : '確認設備碼和主機畫面上顯示的一樣，再按核准。'
   return `申請加入的是${who}${when}。${check}`
 }
 
-export function doneText({ cloud, name, id }) {
+export const confirmText = peek => (peek?.ok && !peek.cloud ? (peek.bind ? BIND_TEXT.confirm : HOST_CONFIRM) : '')
+export const replaceWarning = peek => (peek?.ok && peek.bind && peek.replacesKey ? BIND_TEXT.replaces : '')
+export const approveLabel = peek => (peek?.ok && peek.bind ? BIND_TEXT.button : '核准')
+export const needsTyping = (peek, typed) => !!(peek?.ok && peek.bind && !typed)
+
+export function doneText({ cloud, name, id, bind }) {
   const shown = name || id
+  if (bind) return `已確認「${shown}」（節點代號 ${id}）是你本人的設備。回到那台設備，幾秒內會自動完成；這個頁面可以關掉了。`
   return cloud
     ? `已讓雲端代理「${shown}」加入（節點代號 ${id}）。代理幾秒內會自己完成設定，之後會出現在你的雲端代理清單；這個頁面可以關掉了。`
     : `已核准「${shown}」（節點代號 ${id}）。回到主機畫面，幾秒內會自動完成；這個頁面可以關掉了。`
@@ -82,11 +111,16 @@ export function doneText({ cloud, name, id }) {
 
 const hasControl = s => /[\u0000-\u001f\u007f-\u009f]/.test(s)
 
-// 核准請求：憑證只放標頭；網址與內容只有短碼、名字、可選代號。不合格回 { error }
-export function buildApproveRequest({ token, userCode, name, nodeId }) {
+export function buildApproveRequest({ token, userCode, name, nodeId, bind }) {
   if (!token) return { error: '請先登入' }
   const uc = normalizeUserCode(userCode)
   if (!uc) return { error: '請輸入主機上顯示的 8 碼設備碼（例如 ABCD-2345）' }
+  if (bind === true) {
+    return {
+      url: `${RELAY_URL}?action=device_code_approve`,
+      init: { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ user_code: uc, bind: true }) },
+    }
+  }
   const nm = String(name ?? '').trim()
   const n = [...nm].length
   if (n < 1 || n > 40 || hasControl(nm)) return { error: '請輸入這台主機的名字（1 到 40 個字）' }
@@ -100,7 +134,6 @@ export function buildApproveRequest({ token, userCode, name, nodeId }) {
   }
 }
 
-// 後台回應 → { ok, id, name } 或 { ok:false, code, text }。status 0＝連不上
 export function readApproveReply(status, body) {
   if (status === 0) return { ok: false, code: 'network', text: errorText('network') }
   if (status === 200 && body && typeof body.id === 'string' && body.id) return { ok: true, id: body.id, name: typeof body.name === 'string' ? body.name : '' }

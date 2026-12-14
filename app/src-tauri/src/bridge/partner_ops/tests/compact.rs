@@ -6,9 +6,8 @@ mod abandon; mod calibrate; mod headless_off;
 mod flush;
 mod gauge;
 mod handoff_text;
-mod notice_count; mod shared_with_original; mod chat_note; mod old_closed_mail_3065; mod hold_notice;
+mod notice_count; mod shared_with_original; mod chat_note; mod old_closed_mail_3065; mod hold_notice; mod one_transcript_4164;
 
-/// 把 sid-220 的對話紀錄寫進 projects：n 個開窗之後的壓縮標記，另有 1 個開窗之前的
 fn write_compacts(r: &Rig, after: usize) {
     let dir = r.projects.join("D--Github-工作");
     std::fs::create_dir_all(&dir).unwrap();
@@ -266,7 +265,7 @@ async fn _2705_用量超過一百_觸發判斷與名單顯示都夾成一百() {
         let file = r.tmp.path().join(LEDGER_FILE);
         r.ops.set_compact_store(file.clone());
         r.env.write_on_tell.store(false, Ordering::SeqCst);
-        r.ops.compact_round(true, 2, quota_ok).await;
+        r.ops.compact_round(true, 2, 80, quota_ok).await;
         assert_eq!(ledger_entry(&file)["round"], json!(2), "讀到 {over}：第 2 輪用量到頂，照叫");
         assert!(wait_for(|| r.env.told.lock().unwrap().len() == 1).await, "讀到 {over}：請視窗寫交接：{:?}", r.log.recent());
     }
@@ -283,12 +282,12 @@ async fn _2705_巡檢裡出了意外_這一輪略過_寫進_log_下一輪照常(
     }
     let r = rig_notice(Opt::default(), Arc::new(Mutex::new(Vec::new())));
     write_compacts(&r, 3); // 輪數到了 N，會去讀額度
-    r.ops.compact_round(true, 2, quota_boom).await;
+    r.ops.compact_round(true, 2, 80, quota_boom).await;
     assert!(r.log.has("巡檢出了意外"), "不准靜默地吞：{:?}", r.log.recent());
     assert!(r.env.told.lock().unwrap().is_empty(), "這一輪略過：沒有請視窗寫交接");
     // 下一輪（限速歸零）照常巡、照常叫
     r.ops.compact_rewind_throttle();
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     assert!(wait_for(|| !r.env.told.lock().unwrap().is_empty()).await, "下一輪要能正常交接：{:?}", r.log.recent());
 }
 
@@ -301,7 +300,7 @@ async fn _2705_第二輪到門檻就叫_沒成功寄失敗信_信裡帶設定的
     r.env.write_on_tell.store(false, Ordering::SeqCst); // 舊視窗忙，交接檔一直沒寫出來
     let file = r.tmp.path().join(LEDGER_FILE);
     r.ops.set_compact_store(file.clone());
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     // 叫的當下就存了（第 2 輪），不用等交接做完
     assert_eq!(ledger_entry(&file), json!({ "round": 2, "at": NOW, "done": false }));
     assert!(wait_for(|| got.lock().unwrap().len() == 1).await, "{:?} / {:?}", got.lock().unwrap(), r.log.recent());
@@ -319,7 +318,7 @@ async fn _2705_讀不到用量的視窗_壓縮了十六次才叫_信裡的次數
     r.env.write_on_tell.store(false, Ordering::SeqCst);
     let file = r.tmp.path().join(LEDGER_FILE);
     r.ops.set_compact_store(file.clone());
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     assert_eq!(ledger_entry(&file), json!({ "round": 17, "at": NOW, "done": false }));
     assert!(wait_for(|| got.lock().unwrap().len() == 1).await, "{:?}", r.log.recent());
     let b = got.lock().unwrap()[0].clone();
@@ -333,7 +332,7 @@ async fn _2705_交接成功的信也帶設定的次數_紀錄記成已交接() {
     write_compacts(&r, 3);
     let file = r.tmp.path().join(LEDGER_FILE);
     r.ops.set_compact_store(file.clone());
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     assert!(wait_for(|| got.lock().unwrap().len() == 1).await, "{:?}", r.log.recent());
     let b = got.lock().unwrap()[0].clone();
     assert_eq!((b["kind"].as_str(), b["count"].as_u64(), b["n"].as_u64(), b["pct"].as_u64()), (Some("auto"), Some(3), Some(2), Some(62)), "{b}");
@@ -350,7 +349,7 @@ async fn _2705_上一輪叫過沒成功_進下一輪到門檻照叫_每一輪失
     let file = r.tmp.path().join(LEDGER_FILE);
     seed_ledger(&file, 2, NOW - 3 * 60 * MIN); // 上次是在第 2 輪叫的（重開 ASN 後讀回來）
     r.ops.set_compact_store(file.clone());
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     assert_eq!(ledger_entry(&file)["round"], json!(3), "第 3 輪到門檻：照叫");
     assert!(wait_for(|| got.lock().unwrap().len() == 1).await, "第 3 輪沒成功也寄一封：{:?}", r.log.recent());
     assert_eq!(got.lock().unwrap()[0]["kind"], json!("remind_failed_retry"));
@@ -369,7 +368,7 @@ async fn _2705_同一輪叫過就不再叫_重開_asn_後也一樣() {
     let file = r.tmp.path().join(LEDGER_FILE);
     seed_ledger(&file, 2, NOW - 60 * MIN);
     r.ops.set_compact_store(file.clone());
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     assert_eq!(ledger_entry(&file), json!({ "round": 2, "at": NOW - 60 * MIN, "done": false }), "紀錄原封不動");
     assert!(r.env.told.lock().unwrap().is_empty(), "這一輪已經叫過：沒有請視窗寫交接");
     let mails = got.lock().unwrap().clone();
@@ -393,7 +392,7 @@ async fn _2705_輪數沒到或用量不到門檻或讀數是壓縮前的舊值_�
         write_status(&r, Some(pct), at);
         let file = r.tmp.path().join(LEDGER_FILE);
         r.ops.set_compact_store(file.clone());
-        r.ops.compact_round(true, 2, quota_ok).await;
+        r.ops.compact_round(true, 2, 80, quota_ok).await;
         assert!(r.env.told.lock().unwrap().is_empty(), "{what}：沒有請視窗寫交接");
         assert!(!file.exists(), "{what}：沒叫就沒有紀錄");
         let mails = got.lock().unwrap().clone();
@@ -413,7 +412,7 @@ async fn _2705_讀不到用量退回壓縮完才叫_狀態檔過期也算讀不�
         }
         let file = r.tmp.path().join(LEDGER_FILE);
         r.ops.set_compact_store(file.clone());
-        r.ops.compact_round(true, 2, quota_ok).await;
+        r.ops.compact_round(true, 2, 80, quota_ok).await;
         assert_eq!(file.exists(), want, "已壓縮 {n} 次、狀態檔過期={stale}");
         if want {
             assert_eq!(ledger_entry(&file)["round"], json!(n + 1), "叫的是第 {} 輪", n + 1);
@@ -432,7 +431,7 @@ async fn _2705_額度不夠只提醒_不消耗該輪() {
     write_status(&r, Some(94.0), NOW + 60_000);
     let file = r.tmp.path().join(LEDGER_FILE);
     r.ops.set_compact_store(file.clone());
-    r.ops.compact_round(true, 2, quota_low).await;
+    r.ops.compact_round(true, 2, 80, quota_low).await;
     assert!(wait_for(|| got.lock().unwrap().len() == 1).await, "{:?}", r.log.recent());
     let b = got.lock().unwrap()[0].clone();
     assert_eq!((b["kind"].as_str(), b["reason"].as_str(), b["pct"].as_u64()), (Some("remind_quota"), Some("5 小時"), Some(8)), "{b}");
@@ -450,7 +449,7 @@ async fn _2705_存檔壞了當沒有_記進_log_照常交接並重寫一份好�
     std::fs::write(&file, "{壞掉的").unwrap();
     r.ops.set_compact_store(file.clone());
     assert!(r.log.has("存檔壞了，當作都還沒叫過"), "{:?}", r.log.recent());
-    r.ops.compact_round(true, 3, quota_ok).await;
+    r.ops.compact_round(true, 3, 80, quota_ok).await;
     assert_eq!(ledger_entry(&file)["round"], json!(4), "當作新的：照常叫（已壓縮 3 次＝第 4 輪），並重寫成好的檔");
 }
 
@@ -466,7 +465,7 @@ async fn _2705_存檔暫時讀不到_記一句_log_照常用記憶體交接_但�
     let busy = |_: &Path| -> std::io::Result<String> { Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)) };
     r.ops.set_compact_store_with(file.clone(), Ledger::load_with(&file, &busy));
     assert!(r.log.has("暫時讀不到") && r.log.has("不覆蓋"), "不准靜默：{:?}", r.log.recent());
-    r.ops.compact_round(true, 3, quota_ok).await;
+    r.ops.compact_round(true, 3, 80, quota_ok).await;
     assert!(wait_for(|| r.log.has("交接「目標」完成")).await, "存檔讀不到也要照常交接：{:?}", r.log.recent());
     // 交接收尾那一次存檔也跑完了才往下看：收尾存完才寄「已自動交接」那封信，信的 log 一出現就是收尾做完了
     assert!(wait_for(|| r.log.has("compact-notice")).await, "收尾沒做完：{:?}", r.log.recent());
@@ -493,7 +492,7 @@ async fn _2705_存不下來只記一次_不擋交接() {
     let blocker = r.tmp.path().join("擋路的檔案");
     std::fs::write(&blocker, "x").unwrap();
     r.ops.set_compact_store(blocker.join(LEDGER_FILE));
-    r.ops.compact_round(true, 3, quota_ok).await;
+    r.ops.compact_round(true, 3, 80, quota_ok).await;
     assert!(wait_for(|| r.log.has("交接「目標」完成")).await, "存不下來也要照常交接：{:?}", r.log.recent());
     assert_eq!(r.log.count("存不下「自動交接叫過哪一輪」的紀錄"), 1, "同一個毛病只記一次：{:?}", r.log.recent());
     assert!(!r.terminated().is_empty(), "舊視窗照樣關了");

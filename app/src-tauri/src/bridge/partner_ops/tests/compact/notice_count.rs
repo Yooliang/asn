@@ -9,7 +9,7 @@ async fn _2705_壓縮超過一百次的視窗_通知信的次數夾在一百_信
         let r = rig_notice(Opt::default(), got.clone());
         write_compacts(&r, done); // 沒有狀態檔：退回壓縮完才叫
         r.env.write_on_tell.store(false, Ordering::SeqCst); // 交接沒做成，寄失敗信
-        r.ops.compact_round(true, 2, quota_ok).await;
+        r.ops.compact_round(true, 2, 80, quota_ok).await;
         assert!(wait_for(|| got.lock().unwrap().len() == 1).await, "已壓縮 {done} 次：要寄一封信：{:?}", r.log.recent());
         let b = got.lock().unwrap()[0].clone();
         assert_eq!((b["kind"].as_str(), b["count"].as_u64()), (Some("remind_failed_retry"), Some(want)), "已壓縮 {done} 次：後台只收 1～100：{b}");

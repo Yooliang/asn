@@ -1,16 +1,5 @@
 name: ASN Linux 發版（標籤觸發）
 
-# 第三條獨立管線（電腦版是 asn-release.yml 的 v*.*.*、手機是 android-v*）：Linux 版接 deb、AppImage 與無視窗橋 asn-bridge（x86_64、aarch64 靜態檔，#2863）。
-# 只吃 linux-v<主>.<次>.<修訂> 標籤（例如 linux-v0.2.38）；不加 workflow_dispatch（重跑用 Re-run failed jobs）。
-# 做法比照電腦版：CI 簽 AppImage 與 asn-bridge（linux-sign，#2022 ②-1），但不發 Release、不部署；發 Release 仍在本機腳本（Linux 檔附加到同版的 GitHub Release）。
-# asn-bridge 在自己的 job（linux-bridge）建，attest-linux 併進未簽章那一包。
-# 只有 linux-sign 有 environment（release）與 secrets（簽章那一步的 env 裡兩個 TAURI_SIGNING_*）；其餘 job 都沒有 secrets、沒有 environment（只用 github.token）。
-# 開關：repo variable ASN_RELEASE_AUTO（與電腦版共用），只有值恰為 true 才開；未設定一律視為 false，下游全略過。
-#
-# 與電腦版的差異：
-# 1) 不檢查「同版的 GitHub Release 已公開」：電腦版 v<版本> 的 Release 通常先發，Linux 檔是之後附加到同一個 Release，所以已公開是正常情況。
-# 2) 不跑官網紀錄預檢與草稿：官網紀錄是電腦版那條線的事；CHANGELOG 第一段是否合格仍由 tag_check 檢查。
-# 3) 標籤 commit 是否在 main 上，查的是 linux-v 標籤本身（tag_check --prefix linux-v，整個標籤名交給它），不是 v<版本> 那顆。
 on:
   push:
     tags:
@@ -386,10 +375,6 @@ jobs:
           retention-days: 14
           overwrite: true
 
-  # ---- 2b. Linux 簽章（#2022 ②-1）：整份 workflow 唯一有 environment 與 secrets 的 job；簽 AppImage 與兩個 asn-bridge（deb 不簽）、驗、上傳 artifact，不建 Release、不動官網、不動 latest.json ----
-  # 私鑰與密碼只從「簽章」那一步的 env: 進來（tauri 直接讀 TAURI_SIGNING_PRIVATE_KEY／TAURI_SIGNING_PRIVATE_KEY_PASSWORD 環境變數，不寫成檔案、不放參數）。
-  # tauri cli 用 app 的 package-lock 鎖定的版本（npm ci --ignore-scripts），不用 npx 臨時抓最新版。
-  # notify 不接這個 job（跟電腦版 desktop-sign 一樣）；簽章失敗只會讓該次標籤的 run 變紅，不影響正式服務（Linux 發佈仍走本機腳本）。
   linux-sign:
     needs:
       - linux
@@ -521,7 +506,7 @@ jobs:
     needs: linux-sign
     if: vars.ASN_CI_PUBLISH == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 60
     permissions:
       contents: write
     defaults:
@@ -671,3 +656,31 @@ jobs:
           if ! gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/notify.md"; then
             echo "留言到發版紀錄 issue 失敗：通知只剩這份 step summary。" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  linux-site-record:
+    needs: linux-site-publish
+    if: vars.ASN_CI_PUBLISH == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: site-record
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - name: 寫官網版本紀錄（金鑰只在這一步的 env）
+        env:
+          ASN_SITE_RECORD_KEY: ${{ secrets.ASN_SITE_RECORD_KEY }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          node release/ci_site_record.mjs --version "${TAG#linux-v}" --linux

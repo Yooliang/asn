@@ -31,8 +31,7 @@ const SET_WANT_DESK = {
   me: ['我的名字'], devices: ['運作中'], accounts: ['Claude'], advanced: ['Claude', '換帳號、交接、提示、外掛', '與 ASN 互通'], cloud: ['邀請雲端代理'], look: ['復古 Aero', '清新 Bubble', '分組依'], notify: ['通知聲音'],
   voice: ['念出訊息的聲音'], window: ['關閉視窗時'], launch: ['別的設備一小時最多替這台開'], usage: ['重新整理'], update: ['自動檢查更新'], about: ['隱私權政策'],
 }
-const SET_WANT_PHONE = { me: ['我的名字'], devices: ['運作中'], accounts: ['Claude'], advanced: ['Claude', '換帳號、交接、提示、外掛', '與 ASN 互通'], cloud: ['邀請雲端代理'], look: ['復古 Aero', '現代 Flat', '清新 Bubble'], notify: ['收到新訊息時輕輕震一下'], update: ['版本紀錄'], about: ['隱私權政策'] }
-// 狀態類情境的代表字：空／錯誤／忙碌各自該看到的字（沒列的代表只驗標題與內容非空）
+const SET_WANT_PHONE = { me: ['我的名字'], devices: ['運作中'], accounts: ['Claude'], advanced: ['Claude', '換帳號、交接、提示、外掛', '與 ASN 互通'], cloud: ['邀請雲端代理'], look: ['復古 Aero', '現代 Flat', '清新 Bubble'], notify: ['收到新訊息時輕輕震一下'], voice: ['念出訊息的聲音', '收到新訊息自動念'], update: ['版本紀錄'], about: ['隱私權政策'] }
 const SET_WANT_STATE = {
   'desk:devices': { empty: ['運作中'], error: ['運作中'] },
   'desk:accounts': { empty: ['還沒有帳號回報'], error: ['現在讀不到帳號列表'] },

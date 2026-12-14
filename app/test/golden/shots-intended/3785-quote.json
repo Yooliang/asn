@@ -1,0 +1,8 @@
+{
+  "reason": "#3785：回覆引用列的作者上限改成固定寬 16em、超過截斷加刪節號（.quote b 加 max-width、overflow:hidden）。現有情境裡只有長編號這組帶引用列，作者名字很短不會截斷；CI 量到這三個情境各差 2 個像素（推測是作者框改成裁切後的字形邊緣），版面與位置不變；其他情境沒有引用列，不受影響。",
+  "scenarios": [
+    "m-long-word-360",
+    "m-long-word-360-line",
+    "m-long-word-360-modern"
+  ]
+}

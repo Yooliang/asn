@@ -1,8 +1,6 @@
-/* 群組（真人好友與群組 1b）：對話框（建立、邀請、加入、成員與設定）、待主持人確認卡片、發言者徽章、對話上方的「⋯」。電腦版與手機版共用。
-   顏色沿用 style.css 的變數；窄視窗（手機、窄的名單視窗）對話框從底部升起，寬視窗置中。 */
 .gs-back{position:fixed;z-index:var(--z-mask);inset:0;display:flex;align-items:flex-end;justify-content:center;background:rgba(15,30,50,.45)}
 .gs-panel{display:flex;flex-direction:column;width:100%;max-width:440px;max-height:88dvh;background:var(--panel);color:var(--fg);border-radius:14px 14px 0 0;border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(0,0,0,.25);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (min-width:520px){.gs-back{align-items:center}.gs-panel{border-radius:10px;border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,30,70,.35)}}
+@media (min-width:780px){.gs-back{align-items:center}.gs-panel{border-radius:10px;border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,30,70,.35)}}
 .gs-head{flex:none;display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:linear-gradient(var(--panel-soft),var(--panel-head));border-radius:inherit}
 .gs-title{flex:1;margin:0;font-size:15px;font-weight:700;color:var(--title-fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gs-x{flex:none;border:0;background:none;font-size:16px;line-height:1;padding:6px;cursor:pointer;color:var(--muted)}
@@ -39,12 +37,10 @@
 .gs-av,.spk-av{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;font-size:12px;font-weight:700;color:#fff;vertical-align:middle}
 .gs-av.human,.spk-av.is-human{border-radius:50%;background:#3b82c4}
 .gs-av.ai,.spk-av.is-ai{border-radius:7px;background:#7b6bc9}
-/* 針對某則訊息回覆：回覆鈕平時淡淡的，滑過那則才明顯（觸控裝置一直看得到）；引用列在內文上方 */
 .reply-btn{border:0;background:none;padding:0 4px;color:var(--muted);cursor:pointer}
 .msg .reply-btn,.msg .act-sep,.msg .att-acts,.msg .att-acts button{font-size:var(--fs-1)}
-/* 訊息下方的操作列（叫醒順序＋回覆）：平常隱藏（仍佔位，不跳版），滑過、鍵盤聚焦、手機點該則才出現 */
-.m-act{display:flex;flex-wrap:nowrap;align-items:center;gap:0 6px;margin:0 0 0 12px;height:18px;overflow:hidden;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s}
-.m-act .wake-tags{flex:0 1 auto;min-width:0;overflow:hidden;flex-wrap:nowrap}.m-act .reply-btn{flex:none}
+.m-act{display:flex;flex-wrap:nowrap;align-items:center;gap:0 6px;margin:0 0 0 12px;max-width:calc(100% - 12px);height:18px;overflow:hidden;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s}
+.m-act .wake-tags{flex:0 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;flex-wrap:nowrap}.m-act .wake-tags::-webkit-scrollbar{display:none}.m-act .reply-btn{flex:none}
 .msg:hover .m-act,.msg:focus-within .m-act{opacity:1;pointer-events:auto}
 .m-act .wake-tags{margin:0}
 .reply-btn:hover,.att-acts:not(.off) button:hover{color:var(--accent);text-decoration:underline}
@@ -55,7 +51,7 @@
 .dup-close:hover:not(:disabled){background:rgba(201,138,138,.28)}
 .dup-close:disabled{opacity:.5;cursor:default}
 .quote{display:flex;align-items:baseline;gap:6px;max-width:calc(100% - 12px);margin:2px 0 0 12px;padding:2px 8px;border:0;border-left:3px solid #7aa7d6;border-radius:3px;background:rgba(122,167,214,.16);color:var(--muted);font-size:12px;line-height:1.5;text-align:left;cursor:pointer}
-.quote b{flex:none;color:var(--title-fg);font-weight:600}
+.quote b{flex:none;max-width:16em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--title-fg);font-weight:600}
 .quote span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .quote:hover{background:rgba(122,167,214,.28)}
 .msg.flash{animation:msg-flash 1.4s ease-out}

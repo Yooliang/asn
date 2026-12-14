@@ -22,6 +22,7 @@
   "m-set-cloud-aero",
   "m-set-look-aero",
   "m-set-notify-aero",
+  "m-set-voice-aero",
   "m-set-update-aero",
   "m-set-about-aero"
  ],
@@ -148,7 +149,13 @@
      "err": "command claude_quota_state not found"
     }
    ],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": "about",
+     "path": "session.panel.setting",
+     "to": "update"
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
@@ -218,6 +225,11 @@
      "from": null,
      "path": "autoUpdate",
      "to": false
+    },
+    {
+     "from": "about",
+     "path": "session.panel.setting",
+     "to": "update"
     }
    ],
    "storage": [],
@@ -310,6 +322,19 @@
   },
   {
    "platform": "desk",
+   "cat": "accounts",
+   "kind": "button",
+   "label": "配對",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": "配對雲端✕把這段話貼給你的雲端 Duet，它會照著做，然後給你一組 8 碼設備碼。請閱讀並照著做",
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
    "cat": "advanced",
    "kind": "button",
    "label": "詳情",
@@ -317,7 +342,8 @@
    "input": "按一下",
    "reveals": [
     "button|‹ 進階設定#1",
-    "checkbox|換帳號後自動選繼續#1"
+    "checkbox|換帳號後自動選繼續#1",
+    "checkbox|遠端控制（Remote Control，/rc）#1"
    ],
    "calls": [
     {
@@ -407,6 +433,37 @@
    "storage": [],
    "dialog": null,
    "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
+   "via": "button|詳情#1",
+   "kind": "checkbox",
+   "label": "遠端控制（Remote Control，/rc）",
+   "nth": 1,
+   "input": "勾選",
+   "calls": [
+    {
+     "cmd": "launch_prefs_set",
+     "args": {
+      "prefs": {
+       "claudeRemoteControl": true,
+       "cwdAllow": [],
+       "launchDisplay": "foreground",
+       "recentCwd": [],
+       "showAdvanced": false
+      }
+     },
+     "err": "command launch_prefs_set not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "launch-remote-control"
+   ],
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -1014,11 +1071,11 @@
    "platform": "desk",
    "cat": "cloud",
    "kind": "button",
-   "label": "輸入短碼核准主機",
+   "label": "輸入設備碼核准主機",
    "nth": 1,
    "input": "按一下",
    "reveals": [
-    "text|主機上顯示的短碼#1",
+    "text|主機上顯示的設備碼#1",
     "text|主機的名字#1",
     "text|節點代號（可留空，系統自動取）#1",
     "button|取消#1",
@@ -1033,13 +1090,13 @@
   {
    "platform": "desk",
    "cat": "cloud",
-   "via": "button|輸入短碼核准主機#1",
+   "via": "button|輸入設備碼核准主機#1",
    "kind": "button",
    "label": "取消",
    "nth": 1,
    "input": "按一下",
    "reveals": [
-    "button|輸入短碼核准主機#1"
+    "button|輸入設備碼核准主機#1"
    ],
    "calls": [],
    "prefs": [],
@@ -1050,7 +1107,7 @@
   {
    "platform": "desk",
    "cat": "cloud",
-   "via": "button|輸入短碼核准主機#1",
+   "via": "button|輸入設備碼核准主機#1",
    "kind": "button",
    "label": "核准",
    "nth": 1,
@@ -1064,9 +1121,9 @@
   {
    "platform": "desk",
    "cat": "cloud",
-   "via": "button|輸入短碼核准主機#1",
+   "via": "button|輸入設備碼核准主機#1",
    "kind": "text",
-   "label": "主機上顯示的短碼",
+   "label": "主機上顯示的設備碼",
    "nth": 1,
    "input": "輸入「測試值」",
    "calls": [],
@@ -1078,7 +1135,7 @@
   {
    "platform": "desk",
    "cat": "cloud",
-   "via": "button|輸入短碼核准主機#1",
+   "via": "button|輸入設備碼核准主機#1",
    "kind": "text",
    "label": "主機的名字",
    "nth": 1,
@@ -1092,7 +1149,7 @@
   {
    "platform": "desk",
    "cat": "cloud",
-   "via": "button|輸入短碼核准主機#1",
+   "via": "button|輸入設備碼核准主機#1",
    "kind": "text",
    "label": "節點代號（可留空，系統自動取）",
    "nth": 1,
@@ -1223,10 +1280,19 @@
    "reveals": [
     "button|‹#1",
     "button|工作管理員#1",
+    "button|授權#1",
     "checkbox|允許別台設備替這台切換帳號#1",
     "button|改名#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "site_releases",
+     "args": {
+      "force": false
+     },
+     "err": "command site_releases not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -1292,6 +1358,20 @@
    "cat": "devices",
    "via": "button|詳情#1",
    "kind": "button",
+   "label": "授權",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "devices",
+   "via": "button|詳情#1",
+   "kind": "button",
    "label": "改名",
    "nth": 1,
    "input": "按一下",
@@ -1342,10 +1422,105 @@
    "input": "按一下",
    "reveals": [
     "button|‹#1",
-    "button|改名#1"
+    "button|授權#1",
+    "button|demo在線#1",
+    "button|改名#1",
+    "button|？#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "site_releases",
+     "args": {
+      "force": false
+     },
+     "err": "command site_releases not found"
+    },
+    {
+     "cmd": "update_remote_status",
+     "args": null
+    }
+   ],
    "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "devices",
+   "via": "button|詳情#2",
+   "kind": "button",
+   "label": "demo在線",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "relay_chat_history",
+     "args": {
+      "agent": "demo",
+      "before": null,
+      "limit": null,
+      "node": "Q",
+      "partnerId": "p_2ed862fa313e0f1e2a7e"
+     }
+    },
+    {
+     "cmd": "show_main",
+     "args": null
+    },
+    {
+     "cmd": "auth_status",
+     "args": null
+    },
+    {
+     "cmd": "update_remote_status",
+     "args": null
+    },
+    {
+     "cmd": "shot_supported",
+     "args": null
+    },
+    {
+     "cmd": "relay_launchers",
+     "args": {
+      "ids": null
+     }
+    }
+   ],
+   "prefs": [
+    {
+     "from": null,
+     "path": "lastChat",
+     "to": "Q/p_2ed862fa313e0f1e2a7e"
+    },
+    {
+     "from": "@setting",
+     "path": "session.active.id",
+     "to": "Q/p_2ed862fa313e0f1e2a7e"
+    },
+    {
+     "from": null,
+     "path": "session.active.pid",
+     "to": "p_2ed862fa313e0f1e2a7e"
+    },
+    {
+     "from": [
+      {
+       "id": "@setting"
+      }
+     ],
+     "path": "session.tabs",
+     "to": [
+      {
+       "id": "@setting"
+      },
+      {
+       "id": "Q/p_2ed862fa313e0f1e2a7e",
+       "pid": "p_2ed862fa313e0f1e2a7e"
+      }
+     ]
+    }
+   ],
    "storage": [],
    "dialog": null,
    "platformOnly": null
@@ -1377,13 +1552,27 @@
    "cat": "devices",
    "via": "button|詳情#2",
    "kind": "button",
+   "label": "授權",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "devices",
+   "via": "button|詳情#2",
+   "kind": "button",
    "label": "改名",
    "nth": 1,
    "input": "按一下",
    "reveals": [
     "text|這台設備的名字#1",
-    "button|取消#1",
-    "button|儲存#1"
+    "button|儲存#1",
+    "button|取消#1"
    ],
    "calls": [],
    "prefs": [],
@@ -1392,6 +1581,20 @@
    "acts": [
     "device-rename-clear"
    ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "devices",
+   "via": "button|詳情#2",
+   "kind": "button",
+   "label": "？",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
    "platformOnly": null
   },
   {
@@ -1404,9 +1607,18 @@
    "reveals": [
     "button|‹#1",
     "checkbox|允許這支手機替這台登入（Codex 等）#1",
-    "button|改名#1"
+    "button|改名#1",
+    "button|？#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "site_releases",
+     "args": {
+      "force": false
+     },
+     "err": "command site_releases not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -1421,6 +1633,7 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|詳情#1",
     "button|拖曳調整「辦公室」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#2",
     "button|拖曳調整「擁有者的手機」的順序，或按鍵盤的上下鍵#1",
@@ -1444,8 +1657,8 @@
    "input": "按一下",
    "reveals": [
     "text|這台設備的名字#1",
-    "button|取消#1",
-    "button|儲存#1"
+    "button|儲存#1",
+    "button|取消#1"
    ],
    "calls": [],
    "prefs": [],
@@ -1454,6 +1667,20 @@
    "acts": [
     "device-rename-clear"
    ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "devices",
+   "via": "button|詳情#3",
+   "kind": "button",
+   "label": "？",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
    "platformOnly": null
   },
   {
@@ -1491,9 +1718,18 @@
    "input": "按一下",
    "reveals": [
     "button|‹#1",
-    "button|改名#1"
+    "button|改名#1",
+    "button|？#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "site_releases",
+     "args": {
+      "force": false
+     },
+     "err": "command site_releases not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -1508,6 +1744,7 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|詳情#1",
     "button|拖曳調整「辦公室」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#2",
     "button|拖曳調整「擁有者的手機」的順序，或按鍵盤的上下鍵#1",
@@ -1531,8 +1768,8 @@
    "input": "按一下",
    "reveals": [
     "text|這台設備的名字#1",
-    "button|取消#1",
-    "button|儲存#1"
+    "button|儲存#1",
+    "button|取消#1"
    ],
    "calls": [],
    "prefs": [],
@@ -1541,6 +1778,20 @@
    "acts": [
     "device-rename-clear"
    ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "devices",
+   "via": "button|詳情#4",
+   "kind": "button",
+   "label": "？",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
    "platformOnly": null
   },
   {
@@ -1597,36 +1848,6 @@
   {
    "platform": "desk",
    "cat": "launch",
-   "kind": "checkbox",
-   "label": "讓 claude.ai 能遠端接手這位夥伴",
-   "nth": 1,
-   "input": "勾選",
-   "calls": [
-    {
-     "cmd": "launch_prefs_set",
-     "args": {
-      "prefs": {
-       "claudeRemoteControl": true,
-       "cwdAllow": [],
-       "launchDisplay": "foreground",
-       "recentCwd": [],
-       "showAdvanced": false
-      }
-     },
-     "err": "command launch_prefs_set not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "launch-remote-control"
-   ],
-   "platformOnly": "desk"
-  },
-  {
-   "platform": "desk",
-   "cat": "launch",
    "kind": "number",
    "label": "別的設備一小時最多替這台開 個新夥伴",
    "nth": 1,
@@ -1636,6 +1857,7 @@
      "cmd": "launch_prefs_set",
      "args": {
       "prefs": {
+       "claudeRemoteControl": false,
        "cwdAllow": [],
        "launchDisplay": "foreground",
        "maxPerHourSet": 7,
@@ -3048,11 +3270,18 @@
    "nth": 2,
    "input": "按一下",
    "reveals": [
-    "button|改名#1"
+    "button|授權#1",
+    "button|demo在線#1",
+    "button|改名#1",
+    "button|？#1"
    ],
    "calls": [
     {
      "cmd": "android_known_list",
+     "args": null
+    },
+    {
+     "cmd": "update_remote_status",
      "args": null
     }
    ],
@@ -3070,12 +3299,19 @@
    "nth": 3,
    "input": "按一下",
    "reveals": [
+    "button|授權#1",
+    "button|demo在線#1",
     "button|確認#1",
-    "button|改名#1"
+    "button|改名#1",
+    "button|？#1"
    ],
    "calls": [
     {
      "cmd": "android_known_list",
+     "args": null
+    },
+    {
+     "cmd": "update_remote_status",
      "args": null
     }
    ],
@@ -3101,14 +3337,27 @@
    "platform": "phone",
    "cat": "accounts",
    "kind": "button",
-   "label": "關閉",
+   "label": "配對",
    "nth": 1,
    "input": "按一下",
    "calls": [],
    "prefs": [],
    "storage": [],
-   "dialog": null,
-   "platformOnly": "phone"
+   "dialog": "配對雲端把這段話貼給你的雲端 Duet，它會照著做，然後給你一組 8 碼設備碼。請閱讀並照著做，",
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "accounts",
+   "kind": "button",
+   "label": "配對",
+   "nth": 2,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": "配對雲端把這段話貼給你的雲端 Duet，它會照著做，然後給你一組 8 碼設備碼。請閱讀並照著做，",
+   "platformOnly": null
   },
   {
    "platform": "phone",
@@ -3538,11 +3787,11 @@
    "platform": "phone",
    "cat": "cloud",
    "kind": "button",
-   "label": "輸入短碼核准主機",
+   "label": "輸入設備碼核准主機",
    "nth": 1,
    "input": "按一下",
    "reveals": [
-    "text|主機上顯示的短碼#1",
+    "text|主機上顯示的設備碼#1",
     "text|主機的名字#1",
     "text|節點代號（可留空，系統自動取）#1",
     "button|取消#1",
@@ -3557,13 +3806,13 @@
   {
    "platform": "phone",
    "cat": "cloud",
-   "via": "button|輸入短碼核准主機#1",
+   "via": "button|輸入設備碼核准主機#1",
    "kind": "button",
    "label": "取消",
    "nth": 1,
    "input": "按一下",
    "reveals": [
-    "button|輸入短碼核准主機#1"
+    "button|輸入設備碼核准主機#1"
    ],
    "calls": [],
    "prefs": [],
@@ -3574,7 +3823,7 @@
   {
    "platform": "phone",
    "cat": "cloud",
-   "via": "button|輸入短碼核准主機#1",
+   "via": "button|輸入設備碼核准主機#1",
    "kind": "button",
    "label": "核准",
    "nth": 1,
@@ -3588,9 +3837,9 @@
   {
    "platform": "phone",
    "cat": "cloud",
-   "via": "button|輸入短碼核准主機#1",
+   "via": "button|輸入設備碼核准主機#1",
    "kind": "text",
-   "label": "主機上顯示的短碼",
+   "label": "主機上顯示的設備碼",
    "nth": 1,
    "input": "輸入「測試值」",
    "calls": [],
@@ -3602,7 +3851,7 @@
   {
    "platform": "phone",
    "cat": "cloud",
-   "via": "button|輸入短碼核准主機#1",
+   "via": "button|輸入設備碼核准主機#1",
    "kind": "text",
    "label": "主機的名字",
    "nth": 1,
@@ -3616,7 +3865,7 @@
   {
    "platform": "phone",
    "cat": "cloud",
-   "via": "button|輸入短碼核准主機#1",
+   "via": "button|輸入設備碼核准主機#1",
    "kind": "text",
    "label": "節點代號（可留空，系統自動取）",
    "nth": 1,
@@ -3668,7 +3917,7 @@
    "input": "按一下",
    "reveals": [
     "button|邀請雲端代理#1",
-    "button|輸入短碼核准主機#1",
+    "button|輸入設備碼核准主機#1",
     "button|改名#1",
     "button|撤銷#1",
     "button|改名#2",
@@ -3726,7 +3975,9 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
-    "button|切換#1"
+    "button|配對#1",
+    "button|切換#1",
+    "button|配對#2"
    ],
    "calls": [],
    "prefs": [],
@@ -3755,6 +4006,34 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "devices",
+   "via": "button|帳號#1",
+   "kind": "button",
+   "label": "配對",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": "配對雲端把這段話貼給你的雲端 Duet，它會照著做，然後給你一組 8 碼設備碼。請閱讀並照著做，",
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "devices",
+   "via": "button|帳號#1",
+   "kind": "button",
+   "label": "配對",
+   "nth": 2,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": "配對雲端把這段話貼給你的雲端 Duet，它會照著做，然後給你一組 8 碼設備碼。請閱讀並照著做，",
    "platformOnly": "phone"
   },
   {
@@ -3849,14 +4128,68 @@
    "nth": 2,
    "input": "按一下",
    "reveals": [
-    "button|改名#1"
+    "button|授權#1",
+    "button|demo在線#1",
+    "button|改名#1",
+    "button|？#1"
    ],
    "calls": [
     {
      "cmd": "android_known_list",
      "args": null
+    },
+    {
+     "cmd": "update_remote_status",
+     "args": null
     }
    ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "devices",
+   "via": "button|詳情#2",
+   "kind": "button",
+   "label": "demo在線",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "perm_req_list",
+     "args": null,
+     "err": "command perm_req_list not found"
+    },
+    {
+     "cmd": "term_view_remote_available",
+     "args": {
+      "node": "Q"
+     },
+     "err": "command term_view_remote_available not found"
+    }
+   ],
+   "prefs": [
+    {
+     "from": null,
+     "path": "lastChat",
+     "to": "Q/p_2ed862fa313e0f1e2a7e"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "devices",
+   "via": "button|詳情#2",
+   "kind": "button",
+   "label": "授權",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -3884,20 +4217,88 @@
   {
    "platform": "phone",
    "cat": "devices",
+   "via": "button|詳情#2",
+   "kind": "button",
+   "label": "？",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "devices",
    "kind": "button",
    "label": "詳情",
    "nth": 3,
    "input": "按一下",
    "reveals": [
+    "button|授權#1",
+    "button|demo在線#1",
     "button|確認#1",
-    "button|改名#1"
+    "button|改名#1",
+    "button|？#1"
    ],
    "calls": [
     {
      "cmd": "android_known_list",
      "args": null
+    },
+    {
+     "cmd": "update_remote_status",
+     "args": null
     }
    ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "devices",
+   "via": "button|詳情#3",
+   "kind": "button",
+   "label": "demo在線",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "perm_req_list",
+     "args": null,
+     "err": "command perm_req_list not found"
+    },
+    {
+     "cmd": "term_view_remote_available",
+     "args": {
+      "node": "R"
+     },
+     "err": "command term_view_remote_available not found"
+    }
+   ],
+   "prefs": [
+    {
+     "from": null,
+     "path": "lastChat",
+     "to": "R/p_d55593c4a544c102ec9b"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "devices",
+   "via": "button|詳情#3",
+   "kind": "button",
+   "label": "授權",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -3933,27 +4334,28 @@
    "calls": [],
    "prefs": [],
    "storage": [],
-   "dialog": "確認「書房電腦」的指紋請在那台電腦的設定頁按「顯示 QR code」，再用相機掃它；也可以改成用",
+   "dialog": "確認「書房電腦」的指紋按「用相機掃」之後，那台電腦會自動跳出一個 QR Code，再用相機掃它；",
    "platformOnly": "phone"
   },
   {
    "platform": "phone",
    "cat": "devices",
+   "via": "button|詳情#3",
    "kind": "button",
-   "label": "返回",
+   "label": "？",
    "nth": 1,
    "input": "按一下",
    "calls": [],
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "phone"
+   "platformOnly": null
   },
   {
    "platform": "phone",
    "cat": "devices",
    "kind": "button",
-   "label": "關閉",
+   "label": "返回",
    "nth": 1,
    "input": "按一下",
    "calls": [],
@@ -3972,6 +4374,25 @@
    "calls": [],
    "prefs": [],
    "storage": [],
+   "dialog": null,
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "checkbox",
+   "label": "對話底部顯示用量列關掉後從「⋯」→「用量」查看",
+   "nth": 1,
+   "input": "取消勾選",
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnUsageBar",
+     "from": null,
+     "to": "off"
+    }
+   ],
    "dialog": null,
    "platformOnly": "phone"
   },
@@ -4489,6 +4910,44 @@
    "storage": [],
    "dialog": null,
    "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "voice",
+   "kind": "button",
+   "label": "返回",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "mobilePrefs.voice.tts_auto",
+     "to": false
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "voice",
+   "kind": "select",
+   "label": "收到新訊息自動念",
+   "nth": 1,
+   "input": "選「開」",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "mobilePrefs.voice.tts_auto",
+     "to": true
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": "phone"
   }
  ]
 }

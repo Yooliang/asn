@@ -1,8 +1,3 @@
-// 設定表單的統一風格與「更新」頁的排版：
-// 1. 勾選框那條規則（label.chk）原本沒生效，是因為權重輸給設定表單的 label 規則——改成「真的掛載元件、把 style.css 放進文件、
-//    查實際計算出來的樣式」，不再自己算權重；以後有人把規則改輸掉，計算出來的排法會變，測試會紅。
-// 2. 更新頁是一張卡片：勾選框＋文字同一行、下一行「立即檢查」＋狀態、再下面是更新記錄（用 DOM 順序查，不切字串）。
-// （#1763 T5：原本讀 style.css 做正規表示式＋自算權重、再把 SSR 輸出的字串切開。尺寸、溢出等 node 算不出來的由 smoke 探針負責。）
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -47,21 +42,20 @@ const probe = (m, html) => {
 }
 
 test('計算樣式的探測方法本身：同一個設定表單裡，一般 label 是直排、label.chk 是橫排——兩條規則真的在互相競爭', async () => {
-  await withMount('update', state(), (m) => {
+  await withMount('window', { ...state(), autostart: { supported: true, on: false, busy: false }, closeTo: 'tray', trayOk: true }, (m) => {
     const plain = probe(m, '<label><span>名稱</span><input type="text"></label>')
     assert.equal(m.cs(plain).flexDirection, 'column', '一般 label 照設定表單規則直排')
-    const chk = m.find('label.chk')
-    assert.ok(chk, '更新頁有 label.chk')
+    const chk = probe(m, '<label class="chk"><input type="checkbox"><span>名稱</span></label>')
+    assert.ok(chk, 'label.chk 探測元素（視窗頁已換開關，#2718）')
     assert.equal(m.cs(chk).flexDirection, 'row', 'label.chk 贏過直排規則')
-    // 探測方法有效：拿掉 chk 這個 class，同一個 label 就掉回直排
     chk.classList.remove('chk')
     assert.equal(m.cs(chk).flexDirection, 'column', '沒有 chk class 時回到直排（證明排法來自 label.chk 規則）')
   })
 })
 
 test('勾選框那行（label.chk）的排版，實際計算出來要贏過設定表單的直排 label 規則', async () => {
-  await withMount('update', state(), (m) => {
-    const chk = m.find('label.chk')
+  await withMount('window', { ...state(), autostart: { supported: true, on: false, busy: false }, closeTo: 'tray', trayOk: true }, (m) => {
+    const chk = probe(m, '<label class="chk"><input type="checkbox"><span>名稱</span></label>')
     const s = m.cs(chk)
     assert.equal(s.display, 'flex')
     assert.equal(s.flexDirection, 'row', '勾選框與文字同一行')
@@ -74,8 +68,8 @@ test('勾選框那行（label.chk）的排版，實際計算出來要贏過設�
 })
 
 test('勾選框不被 `.settings input` 的 flex:1／外框撐開：實際算出來是固定 16px、不伸縮、沒有外框', async () => {
-  await withMount('update', state(), (m) => {
-    const box = m.find('label.chk input[type=checkbox]')
+  await withMount('window', { ...state(), autostart: { supported: true, on: false, busy: false }, closeTo: 'tray', trayOk: true }, (m) => {
+    const box = probe(m, '<label class="chk"><input type="checkbox"><span>名稱</span></label>').querySelector('input[type=checkbox]')
     const s = m.cs(box)
     assert.equal(s.width, '16px')
     assert.equal(s.height, '16px')
@@ -111,33 +105,28 @@ test('表單元件統一：下拉、文字輸入、多行輸入同一套外框',
   }, {})
 })
 
-// ---------- 更新頁的版面 ----------
-// a 在 b 前面（文件順序）
-const before = (a, b) => Boolean(a.compareDocumentPosition(b) & 4)   // DOCUMENT_POSITION_FOLLOWING
+const before = (a, b) => Boolean(a.compareDocumentPosition(b) & 4)
 
-test('更新頁：一張卡片——勾選框與文字同一個 label、下一行立即檢查＋狀態、最後才是更新記錄', async () => {
+test('更新頁：一張卡片——開關與文字同一個按鈕、下一行立即檢查＋狀態、最後才是更新記錄', async () => {
   await withMount('update', state(), (m) => {
-    const card = m.find('section.set-card.asn-update-card')   // 更新頁搬進共用元件 AsnUpdatePanel（#1763 C2），專屬 class 由 upd-card 改名 asn-update-card
+    const card = m.find('section.set-card.asn-update-card')
     assert.ok(card, '更新頁是一張 set-card asn-update-card')
-    const label = m.find('label.chk', card)
-    assert.ok(label, '勾選框在卡片裡')
-    const box = m.find('input[type=checkbox]', label)
-    const text = m.find('span', label)
-    assert.ok(box && text && text.textContent === '自動檢查更新', '勾選框在左、文字在右，同一個 label')
-    assert.ok(before(box, text))
+    const label = m.find('[role="switch"]', card)
+    assert.ok(label, '開關在卡片裡')
+    assert.equal(m.findAll('input[type=checkbox]', card).length, 0, '不再用勾選框（#2718）')
+    const track = m.find('.asn-toggle-track', label)
+    assert.ok(track && label.textContent === '自動檢查更新', '軌道在左、文字在右，同一個開關按鈕')
+    assert.ok(before(track, label.lastChild))
     const row = m.find('.upd-row', card)
     const btn = m.findByText('立即檢查', 'button', row)
     const status = m.find('.upd-status', row)
     assert.ok(row && btn && status, '按鈕與狀態在同一行容器裡，且都在卡片裡面')
-    assert.ok(before(label, btn) && before(btn, status), '勾選框 → 立即檢查 → 狀態')
-    // 含這段字的最內層元素（findByText 的 '*' 會先抓到最外層）
+    assert.ok(before(label, btn) && before(btn, status), '開關 → 立即檢查 → 狀態')
     const logTitle = m.findAll('*').filter((x) => x.textContent.includes('版本更新記錄')).at(-1)
     assert.ok(logTitle, '有版本更新記錄')
     assert.ok(!card.contains(logTitle), '更新記錄不在卡片裡')
     assert.ok(before(status, logTitle), '更新記錄在最後')
-    // 實際排法：卡片直排、勾選框那行橫排、按鈕＋狀態那行橫排
     assert.equal(m.cs(card).flexDirection, 'column')
-    assert.equal(m.cs(label).flexDirection, 'row')
     assert.equal(m.cs(row).display, 'flex')
     assert.notEqual(m.cs(row).flexDirection, 'column', '按鈕與狀態同一行（不直排）')
   })
@@ -161,21 +150,21 @@ test('更新頁狀態文字：目前版本、最後檢查時間、已是最新�
   assert.equal(formatCheckTime(NaN, now), '')
 })
 
-test('其他有勾選框的設定（登入時自動啟動、信任自己的設備）也用同一種排法', async () => {
+test('登入時自動啟動已換開關（#2718）；信任自己的設備仍是 label.chk 排法', async () => {
   await withMount('update', state(), (m) => {
-    assert.equal(m.findAll('label.chk').length, 1)
+    assert.equal(m.findAll('label.chk').length, 0, '更新頁自動檢查已換開關（#2718）')
+    assert.equal(m.findAll('[role="switch"]').length, 1)
   })
   await withMount('window', { ...state(), autostart: { supported: true, on: false, busy: false }, closeTo: 'tray', trayOk: true }, (m) => {
-    const l = m.findAll('label.chk').find((x) => x.textContent.trim() === '登入時自動啟動 ASN')
-    assert.ok(l, '登入時自動啟動是 label.chk（checkbox 在左、文字在右）')
-    assert.ok(l.firstElementChild.matches('input[type=checkbox]') && l.lastElementChild.matches('span'))
-    assert.equal(m.cs(l).flexDirection, 'row')
+    const l = m.findAll('button.asn-toggle[role=switch]').find((x) => x.getAttribute('aria-label') === '登入時自動啟動 ASN')
+    assert.ok(l, '登入時自動啟動是開關（#2718）')
+    assert.equal(m.findAll('input[type=checkbox]').length, 0, '視窗頁不再用勾選框（#2718）')
   })
   const dev = state({ devices: [{ key: 'H', label: '家用機', self: true, kind: '電腦', online: true, onlineText: '在線', reportedText: '', empty: '', vendors: [] }].map(withIdentity) })
   await withMount('devices', dev, (m) => {
-    const l = m.findAll('label.chk').find((x) => x.textContent.includes('允許別台設備替這台切換帳號'))
-    assert.ok(l, '允許別台設備替這台切換帳號是 label.chk')
-    assert.ok(l.firstElementChild.matches('input[type=checkbox]') && l.lastElementChild.matches('span'))
-    assert.equal(m.cs(l).flexDirection, 'row')
+    assert.ok(!m.findAll('label.chk').some((x) => x.textContent.includes('允許別台設備替這台切換帳號')), '設備頁允許切換帳號已換開關（#2718）')
+    const sw = m.findAll('[role="switch"]').find((x) => x.getAttribute('aria-label') === '允許別台設備替這台切換帳號')
+    assert.ok(sw, '允許別台設備替這台切換帳號是開關')
+    assert.ok(sw.firstElementChild.matches('.asn-toggle-track') && sw.lastElementChild.matches('span'))
   }, { dev: 'H' })
 })

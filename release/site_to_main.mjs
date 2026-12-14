@@ -5,6 +5,7 @@ import { compareVersions } from './site_files.mjs'
 export const SITE_FILES = ['site/public/update/latest.json', 'site/public/index.html']
 
 const readAt = (git, ref, rel) => { try { return git(['show', `${ref}:${rel}`]) } catch { return null } }
+const removeWorktree = (git, wt, log) => { try { git(['worktree', 'remove', '--force', wt]) } catch { log(`暫存 worktree 沒清掉：${wt}（可手動 git worktree remove）`) } }
 
 export async function pushSiteToMain({ git, fsx, mkTmp, log, version, build, message, runTests, isPublic, maxTries = 3, files = SITE_FILES }) {
   let pub = false
@@ -42,7 +43,7 @@ export async function pushSiteToMain({ git, fsx, mkTmp, log, version, build, mes
         sha = trimmed(git(['-C', wt, 'rev-parse', 'HEAD']))
       }
     } finally {
-      try { git(['worktree', 'remove', '--force', wt]) } catch { log(`暫存 worktree 沒清掉：${wt}（可手動 git worktree remove）`) }
+      removeWorktree(git, wt, log)
     }
     if (!sha) { log('最新 origin/main 上的兩個網站檔已是這次的內容，不需要提交'); return { sha: base, pushed: false } }
     try { git(['push', 'origin', `${sha}:main`]); return { sha, pushed: true } } catch (e) {
@@ -53,7 +54,19 @@ export async function pushSiteToMain({ git, fsx, mkTmp, log, version, build, mes
   bad(`推送回 main 連續被拒 ${maxTries} 次（有人一直在推 main）：請人工處理，不強推`)
 }
 
-export const checkoutSiteSha = (git, sha) => { git(['checkout', '--detach', sha]) }
+export const checkoutSiteSha = (git, sha, base = 'origin/main') => { if (base === 'origin/main') git(['checkout', '--detach', sha]) }
+
+export async function withDeploySite({ git, mkTmp, log, repoRoot, base, sha }, run) {
+  if (base === 'origin/main') return run(path.join(repoRoot, 'site'))
+  const wt = mkTmp()
+  git(['worktree', 'add', '--detach', wt, base])
+  try {
+    git(['-C', wt, 'restore', `--source=${sha}`, '--staged', '--worktree', '--', 'site'])
+    return await run(path.join(wt, 'site'))
+  } finally {
+    removeWorktree(git, wt, log)
+  }
+}
 
 export const SITE_DEPLOY_WORKFLOW = 'site-deploy.yml'
 

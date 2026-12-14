@@ -55,8 +55,8 @@ export function modelMenuState(q, models = CLAUDE_ALIAS_MODELS) {
   }
 }
 
-/** 確認視窗的文字（會關掉原視窗、正在打的字會不見、對話會接續）。 */
-export function confirmText(name, currentLabel, targetLabel, { ownWindow = false } = {}) {
+export function confirmText(name, currentLabel, targetLabel, { ownWindow = false, viaPlugin = false } = {}) {
+  if (viaPlugin) return { title: '切換模型', lead: `要把「${name}」從 ${currentLabel} 切換成 ${targetLabel} 嗎？`, points: ['不會關掉視窗，直接在這個視窗裡切換。', '對話內容會接續，名字與工作資料夾不變。'], ok: '切換', cancel: '取消' }
   return {
     title: '切換模型',
     lead: `要把「${name}」從 ${currentLabel} 切換成 ${targetLabel} 嗎？`,
@@ -64,7 +64,6 @@ export function confirmText(name, currentLabel, targetLabel, { ownWindow = false
       '會關掉原本的視窗，再開一個新的。',
       '這個視窗裡正在打的字會不見。',
       '對話內容會接續，名字與工作資料夾不變。',
-      // 使用者自己開的視窗：只結束裡面的 Claude，原本的終端機分頁會留著
       ...(ownWindow ? ['這是你自己開的視窗：原本的終端機分頁會留下，可以自己關掉；新視窗開在另一個分頁或視窗。'] : []),
     ],
     ok: '關掉並切換',
@@ -78,13 +77,20 @@ export async function copyManualCommand(dlg) {
 }
 
 /** 確認框的「關掉並切換」（名單右鍵與功能列共用）：dlg 要有 busy、done、error、manual；run() 是呼叫端接好名字、查詢結果與目標型號的那一步（→ resultView），同步呼叫、不另外等一輪。 */
-export async function submitSwitch(dlg, run) {
+export async function submitSwitch(dlg, run, onRecord = null) {
   if (dlg.busy || dlg.done) return
   dlg.busy = true; dlg.error = ''; dlg.manual = ''
   const r = await run()
   dlg.busy = false
   if (r.ok) dlg.done = r.message
   else { dlg.error = r.message; dlg.manual = r.manual }
+  if (onRecord) onRecord(r)
+}
+
+export function modelRecord(name, r) {
+  const n = String(name ?? '').trim()
+  const text = r?.ok ? r.message : `沒有成功：${r?.message || '切換失敗'}`
+  return { op: 'model', text: n ? `${n}：${text}` : text, tone: r?.ok ? 'ok' : 'fail', key: 'op', look: 'event' }
 }
 
 /** 後端回報整理成一句話與（失敗時）可複製的手動指令。 */

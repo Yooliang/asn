@@ -9,6 +9,7 @@ import { AsnCloudPanel } from '../../parts/cloud-panel.mjs'
 import { ATTRS_DESKTOP } from '../../shells/platform-attrs.mjs'
 import { authApi, cloudApi } from '../core/tauri.mjs'
 import { msgOf } from '../notice/plain-errors.mjs'
+import { approveFields, createHostApprove } from './host-approve.mjs'
 
 export const CLOUD_KEY_REPORT = 'asnCloudKeyReport'
 
@@ -140,34 +141,18 @@ export const CloudInvitePanel = {
         await refresh()
       } catch (e) { msg.value = errText(e) } finally { busy.value = false }
     }
-    // 核准無畫面主機：主機上跑 asn-bridge login 會印出短碼；這裡輸入短碼、替主機取名。金鑰不經過這裡（主機自己輪詢拿）
-    const approveForm = ref(false), code = ref(''), hostName = ref(''), hostId = ref(''), approved = ref('')
-    const approve = async () => {
-      if (busy.value) return
-      const n = cleanName(hostName.value)
-      if (!n) { msg.value = '請輸入這台主機的名字（1 到 40 個字）'; return }
-      if (!code.value.trim()) { msg.value = '請輸入主機上顯示的設備碼'; return }
-      busy.value = true; msg.value = ''; approved.value = ''
-      try {
-        const r = await cloudApi.approve(code.value, n, hostId.value.trim())
-        approved.value = '已核准「' + (r?.name || n) + '」（' + (r?.id || '') + '），主機會自動拿到金鑰，不用再貼任何東西。'
-        approveForm.value = false; code.value = ''; hostName.value = ''; hostId.value = ''
-      } catch (e) { msg.value = errText(e) } finally { busy.value = false }
-    }
     const openForm = () => { form.value = true }
     const cancelForm = () => { form.value = false }
-    const openApprove = () => { approveForm.value = true; approved.value = '' }
-    const cancelApprove = () => { approveForm.value = false }
     const justJoined = computed(() => !!created.value && joined(rows.value, created.value.id))
-    // 交給共用元件畫的狀態：欄位名稱跟手機一致；stage 由 created／form 算出來（有金鑰優先，跟搬家前的 v-if 順序相同）
-    const st = reactive({ signedIn, rows, busy, msg, stage: computed(() => (created.value ? 'created' : form.value ? 'form' : 'list')), created, reveal, copiedKey, copiedInvite, name, approveForm, code, hostName, hostId, approved, renameId, renameName, confirmId })
+    const st = reactive({ signedIn, rows, busy, msg, stage: computed(() => (created.value ? 'created' : form.value ? 'form' : 'list')), created, reveal, copiedKey, copiedInvite, name, renameId, renameName, confirmId, ...approveFields() })
+    const flow = createHostApprove({ s: st, api: cloudApi, errText, cleanName })
     onMounted(() => { refresh(); stopPoll = startCloudPoll({ load: refresh, screen: props.screen }) })
     const reportKey = inject(CLOUD_KEY_REPORT, null)
     watch(created, c => { reportKey?.(!!c) })
     onUnmounted(() => { stopPoll?.(); created.value = null; reportKey?.(false) })
     const layout = computed(() => (props.layout === 'stack' ? 'stack' : 'split'))
     const text = computed(() => (layout.value === 'stack' ? props.text : {}))
-    return { st, layout, text, signedIn, rows, busy, msg, form, name, created, reveal, copiedKey, copiedInvite, confirmId, justJoined, COPY_NOTE, INVITE_NOTE, create, copyKey, copyInvite, done, revoke, openForm, cancelForm, renameId, renameName, openRename, cancelRename, rename, approveForm, code, hostName, hostId, approved, openApprove, cancelApprove, approve }
+    return { st, layout, text, signedIn, rows, busy, msg, form, name, created, reveal, copiedKey, copiedInvite, confirmId, justJoined, COPY_NOTE, INVITE_NOTE, create, copyKey, copyInvite, done, revoke, openForm, cancelForm, renameId, renameName, openRename, cancelRename, rename, openApprove: flow.open, cancelApprove: flow.cancel, approve: flow.approve, press: flow.press, unpress: flow.unpress, look: flow.look }
   },
-  template: `<asn-cloud-panel :layout="layout" :st="st" :text="text" :joined="justJoined" :copy-note="COPY_NOTE" :invite-note="INVITE_NOTE" @open-form="openForm" @cancel-form="cancelForm" @create="create" @copy-key="copyKey" @copy-invite="copyInvite" @done="done" @revoke="revoke" @open-rename="openRename" @cancel-rename="cancelRename" @rename="rename" @open-approve="openApprove" @cancel-approve="cancelApprove" @approve="approve"></asn-cloud-panel>`,
+  template: `<asn-cloud-panel :layout="layout" :st="st" :text="text" :joined="justJoined" :copy-note="COPY_NOTE" :invite-note="INVITE_NOTE" @open-form="openForm" @cancel-form="cancelForm" @create="create" @copy-key="copyKey" @copy-invite="copyInvite" @done="done" @revoke="revoke" @open-rename="openRename" @cancel-rename="cancelRename" @rename="rename" @open-approve="openApprove" @cancel-approve="cancelApprove" @approve="approve" @press="press" @unpress="unpress" @look="look"></asn-cloud-panel>`,
 }

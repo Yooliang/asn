@@ -214,6 +214,16 @@ pub fn platform_name() -> Option<&'static str> {
 /// 前景告知的有效時間（毫秒）：網頁在前景時每 30 秒續命一次，容許漏兩次；超過就當背景（#1281）
 pub const FG_TTL_MS: u64 = 90_000;
 
+pub fn merge_caps(parts: impl IntoIterator<Item = Option<Value>>) -> Option<Value> {
+    let mut out = Map::new();
+    for part in parts {
+        if let Some(Value::Object(m)) = part {
+            out.extend(m);
+        }
+    }
+    (!out.is_empty()).then(|| Value::Object(out))
+}
+
 pub fn build_presence_body(window: &str, version: &str, status: &str, psm: &str) -> Value {
     build_presence_body_fg(window, version, status, psm, None)
 }

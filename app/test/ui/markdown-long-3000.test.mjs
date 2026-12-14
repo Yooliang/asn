@@ -24,6 +24,37 @@ for (const [name, [render, src]] of Object.entries(LONG)) {
   })
 }
 
+test('#3964 找不到結尾的「[」不再每個都掃 4000 字，顯示照舊', () => {
+  const src = '[a '.repeat(19_999)
+  const t0 = performance.now()
+  assert.equal(renderMarkdown(src), `<p>${src.trimEnd()}</p>`)
+  const ms = Math.round(performance.now() - t0)
+  assert.ok(ms < 300, `花了 ${ms} ms`)
+  assert.match(renderMarkdown('[a [甲](https://a.tw)'), /<a href="https:\/\/a\.tw"/)
+})
+
+const linkTries = render => {
+  const exec = RegExp.prototype.exec
+  let tries = 0
+  RegExp.prototype.exec = function (str) {
+    if (this.source.startsWith('^\\[((?:')) tries++
+    return exec.call(this, str)
+  }
+  try { return { html: render(), tries } } finally { RegExp.prototype.exec = exec }
+}
+
+test('#4162 後面沒有「)」的「[文字](」不再每個都試連結，顯示照舊', () => {
+  const src = '[a]('.repeat(14_800)
+  const none = linkTries(() => renderMarkdown(src))
+  assert.equal(none.html, `<p>${src}</p>`)
+  assert.equal(none.tries, 0)
+  const far = linkTries(() => renderMarkdown(`${src}${' '.repeat(4000)})`))
+  assert.ok(far.tries < 2000, `試了 ${far.tries} 次`)
+  const near = linkTries(() => renderMarkdown('[a]( x [甲](https://a.tw)'))
+  assert.match(near.html, /<p>\[a\]\( x <a href="https:\/\/a\.tw" rel="noopener noreferrer nofollow">甲<\/a><\/p>/)
+  assert.ok(near.tries > 0)
+})
+
 const table = (cols, rows) => `${'a|'.repeat(cols)}\n${'-|'.repeat(cols)}\n${'|\n'.repeat(rows)}`
 
 test('表格格數太多就整則原樣顯示；上限內照樣是表格，前一則超過不影響下一則', () => {

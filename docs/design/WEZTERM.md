@@ -48,7 +48,7 @@
 - **退場**：`start_window_windows` 的 conhost 腳本與 `window_launcher_args(_env)`、`build_window_script(_env)`、`parse_launcher_output`（`local.rs:244-333`）；`post_close` 送 `WM_CLOSE` 那段（`switch.rs:871`）；`launch/config.rs:284-286` 斷言「必須用 conhost」改寫成「Windows 開窗走 WezTerm」。
 - **`config.rs:283` 的 env_clear 斷言不能拿掉**：它要求 `local.rs` 三個開視窗路徑都 `env_clear`。改走 WezTerm 後，環境由 `wezterm.rs:117` 的 `env_clear().envs(env)` 處理，env 要由呼叫端先過 `child_env`（同 `pi_term.rs:75`）。斷言改寫成「Windows 開窗走 WezTerm、傳進去的環境經過 `child_env`」，**WezTerm 開窗與退路主控台兩條都要涵蓋**，免得 `ASN_RELAY_KEY` 等金鑰類變數漏進 claude 視窗。
 - **過渡期保留、第 4 階段才拿掉**：`is_asn_host_cmdline`／`asn_host_of`、`find_for` 的傳統主控台與 WT 分支、`in_windows_terminal`／`Plan.in_wt`。
-- **只當退路**：自帶 WezTerm 找不到或開不起來時，照舊開原生主控台（同 pi 現在的做法），畫面提示一次「內建終端開不起來，改用一般視窗」。
+- **只當退路**：自帶 WezTerm 找不到或開不起來時，照舊開原生主控台（同 pi 現在的做法），畫面提示一次「內建終端開不起來，改用一般終端」。
 - **順帶修**：`locate_with`（`wezterm.rs:164`）只看檔案存不存在，`build.rs:8-21` 的空檔占位會被當成可用；改成大小為 0 就當找不到。
 
 ### 1.6 `console_resolve` 與 `wt_launch` 的去留
@@ -149,7 +149,7 @@
 1. **Edge `relay`**：`requestPartnerOp` 沒有本人簽章（`signedUser` 為空）在打資料庫前就回 401；`PARTNER_OPS` 清單加入 `window`、`adopt`，`parsePartnerOp` 只留該動作用得到的欄位，其餘丟掉。
 2. **資料庫函式 `asn_relay_partner_op`**（security definer，ACL 維持只有 `postgres`、`service_role`）：
    - 呼叫節點與目標節點都要是簽章者名下、同租戶、狀態 active，否則 `forbidden`／`not_found`；
-   - 目標名字 3 分鐘內要在名單上，否則 `not_found`（這同時擋掉「電腦離線」，畫面灰掉寫「電腦離線」）；
+   - 目標名字 5 分鐘內要在名單上，否則 `not_found`（這同時擋掉「電腦離線」，畫面灰掉寫「電腦離線」）；
    - 收發室與 ASN 自己的視窗一律 `protected`；
    - 目標電腦沒開「允許我的其他設備替這台開新視窗」（`launcher` 為空）回 `no_launcher`，畫面灰掉寫「未開遠端」；
    - 同一視窗有未完成的操作回 `busy`；每台電腦每小時最多 30 次，回 `rate_limited`。

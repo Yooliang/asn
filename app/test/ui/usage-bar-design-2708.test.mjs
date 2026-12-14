@@ -106,14 +106,14 @@ test('停住提示（電腦）：黑底圓角提示框，元件用 aria-describe
 })
 
 test('沒有用量資料那一列：電腦左邊一定有帳號那一格（查不到寫「帳號不明」，Codex 用終端機圖示）、右邊「無用量資料」', () => {
-  const codex = usageView(F({ engine: 'codex' }))   // 沒給帳號
+  const codex = usageView(F({ engine: 'codex', contextPct: null }, null))   // #2760：沒供資料才 none   // 沒給帳號
   assert.deepEqual(codex.account, { vendor: 'codex', email: '帳號不明', unknown: true })
   const d = mountComponent(UsageBar, { view: codex })
   try {
     assert.ok(d.find('.usage-acct .usage-ic-vendor')); assert.equal(d.find('.usage-mail').textContent, '帳號不明'); assert.ok(d.find('.usage-none'))
     const kids = [...d.find('.usage-bar').children].map(e => e.className.split(' ')[0]); assert.ok(kids.indexOf('usage-acct') < kids.indexOf('usage-none'))
   } finally { d.unmount() }
-  assert.equal(usageView(F({ engine: 'codex' }), { account: { vendor: 'codex', email: MAIL } }).account.email, MAIL, '查得到就放信箱')
+  assert.equal(usageView(F({ engine: 'codex', contextPct: null }, null), { account: { vendor: 'codex', email: MAIL } }).account.email, MAIL, '查得到就放信箱')
 })
 
 // ---- 設計稿色碼與尺寸（asn佩驗收差異表 #3、8、10～21、24、27、33）----
@@ -153,7 +153,7 @@ test('燒橘 Claude 圖示、抽屜頂端把手、抽屜字級列高照設計稿
   } finally { s.unmount(); plain.unmount() }
 })
 
-test('手機頁：「⋯」選單的「用量」排第一項、用錢幣圖示；設定→外觀的開關列是卡片內一列（圖示＋標題說明＋勾選框），說明用設計稿短句', () => {
+test('手機頁：「⋯」選單的「用量」排第一項、用錢幣圖示；設定→外觀的開關列是卡片內一列（圖示＋標題說明＋開關），說明用設計稿短句', () => {
   const html = read('ui/pages/m/m.html')
   const frame = read('ui/parts/phone-frame.mjs')
   const menu = frame.slice(frame.indexOf('<template v-if="menu">')), iUsage = menu.indexOf('v-if="view.usage"'), iPin = menu.indexOf('v-if="pin"')
@@ -162,7 +162,7 @@ test('手機頁：「⋯」選單的「用量」排第一項、用錢幣圖示�
   const m = mountComponent(AsnLookPanel, { items: [{ key: 'skin' }], skin: 'aero', layout: 'stack', usageBar: true })
   try {
     assert.ok(m.find('.asn-look-usage .asn-look-usage-row .asn-look-usage-ic svg')); assert.match(m.find('.asn-look-usage-txt').textContent, /對話底部顯示用量列關掉後從「⋯」→「用量」查看/)
-    assert.ok(m.find('.asn-look-usage-row input[type=checkbox]'))
+    assert.ok(m.find('.asn-look-usage-row[role="switch"]')); assert.equal(m.findAll('.asn-look-usage-row input[type=checkbox]').length, 0)
     const shared = read('ui/parts/style-settings.css')
     assert.match(html, /href="\.\.\/\.\.\/parts\/style-settings\.css"/, '手機頁要載到這份樣式')
     assert.match(shared.replace(/\s+/g, ' '), /\.asn-look-usage-row\{[^}]*min-height:60px/); assert.match(shared, /\.asn-look-usage-ic\{[^}]*width:30px;height:30px/)
@@ -287,7 +287,7 @@ test('無用量資料的夥伴（Codex、Gemini）的帳號：用同一份名冊
   assert.deepEqual(usageAccountOf({ node: 'M4', engine: 'codex' }, roster), { vendor: 'codex', email: '', unknown: true }, '只被這台讀過、不是使用中的 Codex 帳號不算（拿掉「使用中」篩選就會顯示信箱）')
   assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'codex' }, roster), { vendor: 'codex', email: 'x@example.test' }, '同台另有只被讀過的舊帳號：只看使用中那一個，不因多一個而變帳號不明')
   assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'codex', usage: { customConfig: true } }, roster), { vendor: 'codex', email: 'x@example.test' }, '自訂資料夾旗標只對 Claude')
-  const v = usageView(F({ engine: 'codex' }), { account: usageAccountOf({ node: 'M1', engine: 'codex' }, roster) })
+  const v = usageView(F({ engine: 'codex', contextPct: null }, null), { account: usageAccountOf({ node: 'M1', engine: 'codex' }, roster) })
   assert.equal(v.mode, 'none'); assert.equal(v.account.email, 'x@example.test')
   const m = mountComponent(UsageBar, { view: v }); try { assert.ok(m.find('.usage-acct .usage-ic-vendor')); assert.equal(m.find('.usage-mail').textContent, 'x@example.test') } finally { m.unmount() }
 })
@@ -343,4 +343,17 @@ test('小項：壓縮膠囊貼著數字、帳號格上限 220、百分比與壓�
     assert.equal(p.find('.usage-ctx').getAttribute('tabindex'), null)
     assert.doesNotMatch(read('ui/lib/usage/usage-bar.mjs'), /'is-none' : '',/)
   } finally { d.unmount(); p.unmount() }
+})
+
+test('電腦版窄版用量列不溢出（#3959）：帳號先縮、進度條可縮；並排右欄 520 寬時窄版規則省下的寬度蓋過審查量到的 47px 溢出（拿掉就紅）', () => {
+  const b = styleCss().replace(/\s+/g, ' ')
+  assert.match(b, /\.usage-bar\.is-desk \.usage-acct\{flex-shrink:10\}/, '窄版先縮帳號信箱，不先吃進度條')
+  assert.match(b, /\.usage-bar\.is-desk \.usage-ctx\{flex:0 1 auto;min-width:0\}/, '進度條那格可縮，百分比才不會被推出右緣')
+  assert.doesNotMatch(LINE + MODERN, /\.usage-ctx|\.usage-meter|\.usage-acct/, '另外兩套外觀只換色票變數，窄版規則在共用樣式就三套都吃到')
+  const px = re => Number(b.match(re)?.[1])
+  const gap = px(/@media \(max-width:640px\)\{.*?\.usage-bar\.is-desk\{gap:(\d+)px\}/)
+  const meterMin = px(/@media \(max-width:640px\)\{.*\.usage-ctx \.usage-meter\{min-width:(\d+)px\}/)
+  const pad = px(/@media \(max-width:640px\)\{\.usage-strip\{padding:0 (\d+)px\}/)
+  const saved = (px(/\.usage-bar\{[^}]*gap:(\d+)px/) - gap) * 3 + (px(/\.usage-bar\.is-desk \.usage-ctx \.usage-meter\{flex:0 1 auto;min-width:(\d+)px\}/) - meterMin) + (px(/\.usage-strip\{padding:0 (\d+)px/) - pad) * 2
+  assert.ok(saved >= 47, `窄版規則共省 ${saved}px，要蓋過並排 520 寬量到的 47px 溢出，百分比右緣才進得了右欄`)
 })
