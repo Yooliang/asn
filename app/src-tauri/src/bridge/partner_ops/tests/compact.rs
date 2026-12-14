@@ -6,9 +6,8 @@ mod abandon; mod calibrate; mod headless_off;
 mod flush;
 mod gauge;
 mod handoff_text;
-mod notice_count; mod shared_with_original; mod chat_note; mod old_closed_mail_3065; mod hold_notice;
+mod notice_count; mod shared_with_original; mod chat_note; mod old_closed_mail_3065; mod hold_notice; mod one_transcript_4164;
 
-/// 把 sid-220 的對話紀錄寫進 projects：n 個開窗之後的壓縮標記，另有 1 個開窗之前的
 fn write_compacts(r: &Rig, after: usize) {
     let dir = r.projects.join("D--Github-工作");
     std::fs::create_dir_all(&dir).unwrap();

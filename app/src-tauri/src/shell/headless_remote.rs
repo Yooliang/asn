@@ -20,6 +20,7 @@ pub enum RemoteCmd {
     Status,
     Set(Which, bool),
     Pair(crate::login_phone::pair_cmd::PairCmd),
+    Bind,
     ForgetPhone(String),
 }
 
@@ -35,6 +36,7 @@ pub fn parse(args: &[String]) -> Result<RemoteCmd, String> {
         [] => Err("remote 後面要接 on、off 或 status".into()),
         ["status"] => Ok(RemoteCmd::Status),
         ["pair"] => Ok(RemoteCmd::Pair(crate::login_phone::pair_cmd::PairCmd::Pair)),
+        ["bind"] => Ok(RemoteCmd::Bind),
         ["fingerprint"] => Ok(RemoteCmd::Pair(crate::login_phone::pair_cmd::PairCmd::Fingerprint)),
         ["on" | "off"] => Ok(RemoteCmd::Set(Which::Manage, onoff(a[0])?)),
         ["mobile", v] => Ok(RemoteCmd::Set(Which::Mobile, onoff(v)?)),
@@ -102,6 +104,8 @@ pub fn forget_phone(dir: &Path, who: &str) -> Result<String, String> {
 
 pub const PAIR_NEEDS_BACKEND: &str = "配對要連後台，請直接執行 asn-bridge remote pair";
 
+pub const BIND_NEEDS_BACKEND: &str = "登記設備金鑰要連後台，請直接執行 asn-bridge remote bind";
+
 const NEED_MANAGE: &str = "先 asn-bridge remote on";
 
 fn word(on: bool) -> &'static str {
@@ -147,10 +151,12 @@ pub fn execute(data_dir: &Path, cmd: RemoteCmd) -> Result<String, String> {
                 elog!("asn-bridge：讀記住的設備失敗：{e}");
                 PHONES_UNREADABLE.to_string()
             });
-            Ok(format!("{}\n{phones}", status_text(&bridge::read_settings(data_dir))))
+            let key_line = crate::key_bind::status_line(crate::key_bind::read_state(data_dir));
+            Ok(format!("{}\n{key_line}\n{phones}", status_text(&bridge::read_settings(data_dir))))
         }
         RemoteCmd::ForgetPhone(who) => forget_phone(data_dir, &who),
         RemoteCmd::Pair(_) => Err(PAIR_NEEDS_BACKEND.to_string()),
+        RemoteCmd::Bind => Err(BIND_NEEDS_BACKEND.to_string()),
         RemoteCmd::Set(which, on) => {
             bridge::update_settings(data_dir, |s| match which {
                 Which::Manage => s.allow_remote_launch = on,
@@ -176,6 +182,9 @@ pub fn work_dir() -> Result<std::path::PathBuf, String> {
 pub fn run(cmd: RemoteCmd) -> i32 {
     if let RemoteCmd::Pair(p) = cmd {
         return crate::login_phone::pair_cmd::run(p);
+    }
+    if let RemoteCmd::Bind = cmd {
+        return crate::login_phone::bind_cmd::run();
     }
     let dir = match work_dir() {
         Ok(d) => d,

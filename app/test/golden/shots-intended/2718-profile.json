@@ -1,0 +1,8 @@
+{
+  "reason": "#2718 逐處替換：個人頁「顯示正在聽的歌」勾選框換成 AsnToggle 開關元件。預期差異只有個人頁該列由勾選框變開關，登記寬版 list-set-me-aero／modern／line（停在個人頁拍得到開關；窄版探測檢查完按返回停在設定清單，拍不到，同 #4053 教訓不登記窄版）。其餘版面不變。",
+  "scenarios": [
+    "list-set-me-aero",
+    "list-set-me-modern",
+    "list-set-me-line"
+  ]
+}
