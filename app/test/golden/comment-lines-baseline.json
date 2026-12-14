@@ -2041,7 +2041,6 @@
     "app/ui/parts/device-list.mjs": 23,
     "app/ui/parts/known-peers.mjs": 25,
     "app/ui/parts/layout.mjs": 4,
-    "app/ui/parts/look-panel.mjs": 15,
     "app/ui/parts/notify-panel.mjs": 13,
     "app/ui/parts/parts.css": 9,
     "app/ui/parts/profile-panel.mjs": 13,

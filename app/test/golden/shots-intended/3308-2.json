@@ -1,0 +1,9 @@
+{
+  "reason": "#3308 電腦外觀頁加視窗、頭像與文字兩張預覽小圖、各項「？」說明與「僅電腦版」標示，主題卡縮圖縮小；這幾個情境畫面與舊版一定不同",
+  "scenarios": [
+    "list-set-look-aero",
+    "list-set-look-modern",
+    "list-set-look-line",
+    "list-line-settings"
+  ]
+}
