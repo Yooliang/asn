@@ -110,11 +110,83 @@ test('原本的按鍵處理照舊：貼上鍵還是交給瀏覽器、一般鍵�
 
 test('複製失敗：畫面講白話、原文進記錄、選取留著可以再按', async () => {
   const { t, notes } = attached({ write: async () => { throw new Error('Document is not focused') } })
-  t.select('甲')
-  const got = await logs(async () => { t.handler(key('c', { ctrlKey: true })); await tick(); await tick() })
-  assert.deepEqual(notes, [COPY_FAILED])
-  assert.equal(got.filter(l => l.startsWith('[ASN]') && l.includes('Document is not focused')).length, 1)
+  const got = await logs(async () => {
+    t.select('甲')
+    await tick(); await tick()
+    assert.deepEqual(notes, [COPY_FAILED], '選到字就直接複製，失敗當場講')
+    t.handler(key('c', { ctrlKey: true }))
+    await tick(); await tick()
+  })
+  assert.deepEqual(notes, [COPY_FAILED, COPY_FAILED], '再按 Ctrl+C 會重試、再失敗再講一次')
+  assert.equal(got.filter(l => l.startsWith('[ASN]') && l.includes('Document is not focused')).length, 2)
   assert.equal(t.hasSelection(), true)
+})
+
+test('#4010 選到字就直接複製，不用按快捷鍵；選取留著、同一段不重複寫', async () => {
+  const { t, copied } = attached()
+  t.select('一段字')
+  await tick(); await tick()
+  assert.deepEqual(copied, ['一段字'])
+  assert.equal(t.hasSelection(), true, '選取不被清掉，還能繼續拖大')
+  t.select('一段字')
+  await tick()
+  assert.deepEqual(copied, ['一段字'], '同一段不重複寫剪貼簿')
+  t.select('一段字再多一點')
+  await tick(); await tick()
+  assert.deepEqual(copied, ['一段字', '一段字再多一點'], '拖大後複製的是最後選到的')
+  t.clearSelection()
+  await tick()
+  assert.deepEqual(copied, ['一段字', '一段字再多一點'], '取消選取不複製空字串')
+  t.select('一段字再多一點')
+  await tick(); await tick()
+  assert.deepEqual(copied, ['一段字', '一段字再多一點', '一段字再多一點'], '取消後重選同一段要再複製（剪貼簿可能已被別的程式改掉）')
+})
+
+test('#4010 選字直接複製後再按 Ctrl+C：不重複寫、清掉選取、不送中斷', async () => {
+  const { t, copied } = attached()
+  t.select('甲')
+  await tick(); await tick()
+  assert.deepEqual(copied, ['甲'])
+  const e = key('c', { ctrlKey: true })
+  assert.equal(t.handler(e), false)
+  await tick()
+  assert.deepEqual(copied, ['甲'])
+  assert.equal(t.hasSelection(), false)
+})
+
+test('#4010 自動複製還在寫就按 Ctrl+C：等寫成功才清選取，寫失敗選取留著可重試', async () => {
+  let settle, fail = true
+  const copied = []
+  const { t, notes } = attached({ write: s => new Promise((res, rej) => { settle = () => { if (fail) rej(new Error('Document is not focused')); else { copied.push(s); res() } } }) })
+  t.select('甲')
+  await tick()
+  assert.equal(t.handler(key('c', { ctrlKey: true })), false)
+  assert.equal(t.hasSelection(), true, '寫入還沒完成不能先清選取')
+  await logs(async () => { settle(); await tick(); await tick() })
+  assert.deepEqual(notes, [COPY_FAILED])
+  assert.equal(t.hasSelection(), true, '寫失敗選取還在，可以再按 Ctrl+C 重試')
+  fail = false
+  assert.equal(t.handler(key('c', { ctrlKey: true })), false)
+  await tick(); settle(); await tick(); await tick()
+  assert.deepEqual(copied, ['甲'], '重試寫的是同一段，不重複寫兩次')
+  assert.equal(t.hasSelection(), false, '寫成功才清選取')
+})
+
+test('#4010 慢寫入時拖選：還沒開始寫的只寫最新一段，最後剪貼簿是最後選到的', async () => {
+  const copied = [], settlers = []
+  const { t } = attached({ write: s => new Promise(res => settlers.push(() => { copied.push(s); res() })) })
+  t.select('第一段')
+  await tick()
+  t.select('第二段')
+  t.select('第三段')
+  await tick()
+  assert.deepEqual(copied, [], '第一段還在寫，後面的不能搶先寫完蓋掉順序')
+  settlers.shift()()
+  await tick(); await tick()
+  assert.equal(settlers.length, 1, '只補寫最新一段，第二段不依序補寫')
+  settlers.shift()()
+  await tick(); await tick()
+  assert.deepEqual(copied, ['第一段', '第三段'], '最後寫進剪貼簿的是最後選到的')
 })
 
 test('選取中不重畫、只留最新一幅，取消選取後補畫一次', () => {
@@ -316,6 +388,7 @@ for (const [name, Comp] of [['看別台', RemoteView], ['別台打字', RemoteIn
     rh.fire(FRAME_EVENT, { id: 'r1', text: '第一幅', meta: { cols: 120, rows: 40 } })
     const n = t.writes.length
     assert.ok(n >= 1, '前提：平常會畫')
+    clip.splice(0)
     t.select('第一')
     rh.fire(FRAME_EVENT, { id: 'r1', text: '第二幅', meta: { cols: 120, rows: 40 } })
     assert.equal(t.writes.length, n)
