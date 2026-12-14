@@ -81,11 +81,11 @@ export const AsnLookPanel = {
   name: 'AsnLookPanel',
   components: { AsnSkinPicker, AsnToggle },
   props: {
-    items: { type: Array, default: () => [] },                 // lookItems(caps, custom) 的結果
-    skin: { type: String, default: '' },                       // 目前的外觀：電腦是 st.skin，手機是 prefs.skin
-    values: { type: Object, default: () => ({}) },             // 各選單的現值：電腦是 st（frame、mode、dpMode、toolbar、bubble、tabDim、groupDim），手機是 prefs（沒有自訂選項時用不到）
-    layout: { type: String, default: 'split' },                // split＝電腦、stack＝手機
-    usageBar: { type: Boolean, default: null },                // 「對話底部顯示用量列」開關（#2708）：只有手機給（true／false）；電腦不給＝不顯示這一項
+    items: { type: Array, default: () => [] },
+    skin: { type: String, default: '' },
+    values: { type: Object, default: () => ({}) },
+    layout: { type: String, default: 'split' },
+    usageBar: { type: Boolean, default: null },
   },
   emits: ['skin', 'pick', 'usage-bar'],
   setup(props) {
