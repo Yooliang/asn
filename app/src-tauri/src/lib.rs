@@ -710,7 +710,6 @@ pub fn run() {
             cloud_invite::cloud_agent_create, cloud_invite::cloud_agent_list, cloud_invite::cloud_agent_revoke, cloud_invite::cloud_agent_rename, cloud_invite::cloud_agent_approve, cloud_invite::cloud_agent_peek, cloud_invite::cloud_agent_claim, cloud_invite::cloud_channel_list, cloud_invite::cloud_channel_invite,
             site_releases::site_releases, tray::set_close_to_tray, tray::set_tray_unread, tray::tray_available, tray::autostart_supported, tray::autostart_get, tray::autostart_blocked, tray::autostart_note, guard::guard_get, guard::guard_set, guard::guard_resume, tray::autostart_set, updater::update_check, updater::update_install, perm_remote::ask_local::partner_ask_offer, perm_remote::ask_local::partner_ask_choose, relay_cmds::perm_req_list, relay_cmds::perm_req_decide, relay_cmds::secret_req_pending, relay_cmds::secret_req_reply,
         ]);
-    // 手機只開放單欄名單與對話需要的指令；電腦端的指令（開視窗、橋、用量……）手機上根本不存在
     #[cfg(not(desktop))]
     let builder = builder.invoke_handler(tauri::generate_handler![
         startup_info, relay_cmds::relay_list, relay_cmds::relay_inbox, relay_cmds::relay_ack, relay_cmds::relay_rooms, relay_cmds::relay_group, relay_cmds::invite_pending, relay_ui_cmds::relay_send, relay_ui_cmds::relay_chat_history, relay_ui_cmds::relay_read_sync, relay_ui_cmds::relay_sent_status, relay_ui_cmds::relay_send_attachment, relay_ui_cmds::relay_attachment_fetch, relay_ui_cmds::relay_avatar, relay_ui_cmds::relay_partner_avatar, relay_ui_cmds::relay_set_avatar,

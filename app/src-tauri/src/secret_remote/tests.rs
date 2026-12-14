@@ -120,7 +120,6 @@ impl Backend for Mem {
     }
 }
 
-/// 假確認窗：依腳本回答，並記下它被問了幾次與問了什麼（沒有密碼）
 pub(super) struct Script {
     verdict: Mutex<Option<Verdict>>,
     asked: AtomicUsize,

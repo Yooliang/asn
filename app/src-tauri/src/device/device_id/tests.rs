@@ -3,7 +3,6 @@ use crate::auth::Protector;
 #[path = "pick_guard_tests.rs"]
 mod pick_guard;
 
-/// 假的保護層：看得出有沒有經過它
 struct Flip;
 impl Protector for Flip {
     fn protect(&self, p: &[u8]) -> Result<Vec<u8>, String> {
@@ -686,8 +685,6 @@ fn 守門_入口只有畫面的命令_橋_cli_手機都接不到() {
     }
     assert!(!code.contains("live::key"), "手機的命令不碰設備私鑰");
 }
-
-// ---- 改名：本人取的名字、整理規則、不被後來連線蓋掉、只有兩個命令能叫 ----
 
 #[test]
 fn 整理名字_去控制字元與方向字元_去頭尾空白_最多三十二個字_空的可以() {

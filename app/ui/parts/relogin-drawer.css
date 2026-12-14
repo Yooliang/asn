@@ -1,5 +1,3 @@
-/* 手機「重新登入」抽屜（ui/parts/relogin-drawer.mjs，#2557）。底層浮層沿用 mobile.css 的 .m-ops／.m-ops-panel，顏色沿用各外觀的變數。
-   版面照設計稿：每一步同高、最下方三顆等寬按鈕固定不動；中間放不下時只有中間捲動。 */
 .m-ops-panel.m-rl{box-sizing:border-box;width:100%;max-width:520px;margin-inline:auto;height:min(600px,92dvh);max-height:92dvh;overflow:hidden;gap:16px;padding:12px 20px calc(20px + env(safe-area-inset-bottom,0px));border-radius:22px 22px 0 0}
 .m-rl-grip{flex:none;align-self:center;width:44px;height:5px;border-radius:3px;background:var(--line)}
 .m-rl-steps{flex:none;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}

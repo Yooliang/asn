@@ -347,8 +347,6 @@ test('兩端給人核對的指紋一樣：電腦版設定頁回完整 16 碼，�
   }
 })
 
-// ---- 掃電腦畫面上的 QR code 核對指紋：畫面只拿得到狀態字，拿不到掃到的字 ----
-
 test('掃 QR code 的文字：照規格、繁體中文', () => {
   assert.equal(TEXT.scanButton, '用相機掃電腦上的 QR Code')
   assert.equal(TEXT.scanFallback, '沒辦法掃，改用選的')

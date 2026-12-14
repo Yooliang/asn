@@ -560,7 +560,6 @@ export const makePermAskApi = (call = invoke) => ({
   permReqDecide: args => call('perm_req_decide', { id: args.id, choiceN: args.choiceN, hash: args.hash }),
 })
 export const permAskApi = makePermAskApi()
-// 手機端的三種「電腦在等本人」請求：密碼詢問、權限詢問、終端請求。清單與回覆都由 Rust 簽章與加密
 export const makeMobileAskApi = (call = invoke) => ({
   secretPending: () => call('secret_req_pending'),
   secretReply: (id, secret) => call('secret_req_reply', { id, secret }),
@@ -605,7 +604,6 @@ export const makeDeskKnownPeerApi = (call = invoke) => ({
   challenge: node => call('device_known_challenge', { node }),
   answer: (id, pick) => call('device_known_answer', { id, pick }),
 })
-// 在線狀態與前景狀態：每次切換與定時續報都會呼叫，失敗時出口的 invoke 已記一行並去重，呼叫端不再多記
 export const makeMobileStateApi = (call = invoke) => ({
   presence: (status, psm) => call('set_presence', { status, psm }),
   foreground: fg => call('set_foreground', { foreground: fg === true }),

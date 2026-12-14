@@ -212,9 +212,6 @@ pub async fn android_fp_show_end(app: State<'_, App>, auth: State<'_, crate::aut
     api_signed_by_owner(&app, &auth, "不能核對指紋", "fp_show_end", Some(serde_json::json!({ "id": id }))).await
 }
 
-// ---------- 群組對話（讀沿用電腦版的節點金鑰路徑；發言要本人簽章） ----------
-
-/// 讀群組訊息（限成員）：一定帶 since；mark＝讀完標已讀。回 { messages, last_seq }
 #[tauri::command]
 pub async fn android_room_read(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, room: String, agent: Option<String>, since: u64, limit: Option<u64>, mark: bool) -> Result<serde_json::Value, String> {
     let token = crate::account::signing_token(&auth).await;
@@ -319,8 +316,6 @@ pub fn android_known_answer(app: State<'_, App>, id: String, pick: i64) -> Resul
     crate::known_ask::answer(&app.data_dir, &id, pick)
 }
 
-/// 要一個一次性的確認憑證（`action`＝confirm、forget、scan，或開始打字的 input，要對哪台電腦）：32 位元組亂數的十六進位字串，只能用一次。
-/// 畫面拿它請外殼跳生物辨識；外殼驗證通過才寫出對應的憑證檔，之後的確認、忘記帶著它回來才算數（見 consent.rs）。只接受主畫面（手機只有一個畫面，這條主要是防將來多視窗時誤用）
 #[tauri::command]
 pub fn android_known_token(window: tauri::WebviewWindow, app: State<'_, App>, action: String, node: String) -> Result<String, String> {
     if !crate::consent::label_ok(window.label()) {
@@ -362,10 +357,6 @@ pub fn android_known_confirm(window: tauri::WebviewWindow, app: State<'_, App>, 
     crate::known_ask::confirm_passed(&app.data_dir, &id, |node| crate::consent::redeem(&app.data_dir, crate::consent::Action::Confirm, node, &challenge))
 }
 
-/// 用相機掃電腦設定頁上的 QR code 核對指紋（先用 `android_known_token` 要 scan 憑證，外殼掃描、本人驗證通過後才寫掃描檔與憑證檔）。
-/// 掃到的字不經過畫面：這裡先用憑證（本人驗證過）、再讀出並刪掉掃描檔，格式、節點、指紋由 Rust 判斷（fp_scan.rs），
-/// 指紋是用這支手機記住的公鑰重算的。一樣就記住（清掉答錯紀錄）；不一樣就擋住（和「都不一樣」同一種），不是 ASN 的 QR code 什麼都不動。
-/// 回 ok／mismatch／bad_qr／not_verified／blocked／locked
 #[tauri::command]
 pub fn android_known_scan_confirm(window: tauri::WebviewWindow, app: State<'_, App>, node: String, challenge: String) -> Result<String, String> {
     use crate::device_id::PickGate;
