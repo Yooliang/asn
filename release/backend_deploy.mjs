@@ -62,22 +62,22 @@ function readRecord(git, side) {
   return { groups, latest: groups.at(-1) ?? null, done: done?.done ?? null }
 }
 
-function targetCommit(git, opts) {
+function shaToDeploy(git, opts) {
   const head = git(['rev-parse', 'HEAD']).trim()
   if (!opts.rollback) return head
-  const target = git(['rev-parse', '--verify', `${opts.rollback}^{commit}`]).trim()
-  if (opts.command === 'fn' && target !== head) refuse(`回退函式要在舊提交的工作目錄裡跑：現在是 ${head.slice(0, 8)}，要回到 ${target.slice(0, 8)}`)
-  return target
+  const sha = git(['rev-parse', '--verify', `${opts.rollback}^{commit}`]).trim()
+  if (opts.command === 'fn' && sha !== head) refuse(`回退函式要在舊提交的工作目錄裡跑：現在是 ${head.slice(0, 8)}，要回到 ${sha.slice(0, 8)}`)
+  return sha
 }
 
-function checkRecord(git, opts, record, target) {
+function checkRecord(git, opts, record, sha) {
   const { side } = opts
   if (record.latest && !record.latest.done && !opts.takeOver) {
     refuse(`${side.label}最新一筆紀錄（${record.latest.time}）只有開始、沒有完成：有人正在部署，或上一次失敗了。確認過之後加 --take-over 接手`)
   }
   if (opts.rollback) {
     if (!record.done) refuse(`${side.label}還沒有完成的紀錄，沒有東西可以回退`)
-    if (target === record.done || !isAncestor(git, target, record.done)) refuse(`回退目標 ${target.slice(0, 8)} 不是上一次部署 ${record.done.slice(0, 8)} 之前的提交`)
+    if (sha === record.done || !isAncestor(git, sha, record.done)) refuse(`回退目標 ${sha.slice(0, 8)} 不是上一次部署 ${record.done.slice(0, 8)} 之前的提交`)
     return
   }
   if (!record.done) {
@@ -85,7 +85,7 @@ function checkRecord(git, opts, record, target) {
     return
   }
   if (opts.command === 'fn' && opts.recordOnly) refuse('relay 函式已經有紀錄，--record-only 只用來建第一筆基準')
-  if (!isAncestor(git, record.done, target)) refuse(`要部署的 ${target.slice(0, 8)} 不是上一次部署 ${record.done.slice(0, 8)} 的後代；要回到舊版請用 --rollback`)
+  if (!isAncestor(git, record.done, sha)) refuse(`要部署的 ${sha.slice(0, 8)} 不是上一次部署 ${record.done.slice(0, 8)} 的後代；要回到舊版請用 --rollback`)
 }
 
 function rollbackFiles(git, files) {
@@ -97,13 +97,13 @@ function rollbackFiles(git, files) {
   return files
 }
 
-function migrationFiles(git, opts, done, target) {
+function migrationFiles(git, opts, done, sha) {
   if (opts.rollback) return rollbackFiles(git, opts.rest)
   if (!done) {
     if (opts.rest.length) refuse('建第一筆基準不用列檔案')
     return []
   }
-  const changes = sideChanges(git, SIDES.db, done, target)
+  const changes = sideChanges(git, SIDES.db, done, sha)
   const rewritten = changes.filter(c => c.status !== 'A').map(c => c.file)
   if (rewritten.length && !opts.recordOnly) refuse(`上一次部署之後有舊的 migration 被改或刪掉：${rewritten.join('、')}。查清楚正式庫的狀態後用 --record-only`)
   const added = changes.filter(c => c.status === 'A').map(c => c.file).sort()
@@ -150,16 +150,16 @@ function startRecord(git, side, record, commit, now) {
 async function deploy(opts, { git, root, run, probe, now, log }) {
   git(['fetch', '--quiet', '--no-tags', 'origin', 'main'])
   if (git(['status', '--porcelain', '--untracked-files=all', '--', 'supabase']).trim()) refuse('supabase/ 有還沒提交的改動，先提交或還原再部署')
-  const target = targetCommit(git, opts)
-  if (!isAncestor(git, target, 'origin/main')) refuse(`${target.slice(0, 8)} 不在 origin/main 上，只部署已經合進主線的提交`)
+  const sha = shaToDeploy(git, opts)
+  if (!isAncestor(git, sha, 'origin/main')) refuse(`${sha.slice(0, 8)} 不在 origin/main 上，只部署已經合進主線的提交`)
   const { side } = opts
   const record = readRecord(git, side)
-  checkRecord(git, opts, record, target)
-  const files = opts.command === 'db' ? migrationFiles(git, opts, record.done, target) : []
+  checkRecord(git, opts, record, sha)
+  const files = opts.command === 'db' ? migrationFiles(git, opts, record.done, sha) : []
   const needSchemaCheck = opts.command === 'fn' || opts.recordOnly
   checkTools(root, needSchemaCheck)
   if (needSchemaCheck) run(SCHEMA_CHECK)
-  const time = startRecord(git, side, record, target, now)
+  const time = startRecord(git, side, record, sha, now)
   if (!opts.recordOnly) {
     if (opts.command === 'db') for (const file of files) run(migrationCommand(file))
     else {
@@ -168,8 +168,8 @@ async function deploy(opts, { git, root, run, probe, now, log }) {
       if (status !== 401) refuse(`部署後不帶金鑰呼叫 relay 應該回 401，實際回 ${status}；沒有記成完成`)
     }
   }
-  writeMark(git, side, time, 'done', target)
-  log(`已記錄：${side.label}部署到 ${target}（${tagName(side, time, 'done')}）`)
+  writeMark(git, side, time, 'done', sha)
+  log(`已記錄：${side.label}部署到 ${sha}（${tagName(side, time, 'done')}）`)
   if (opts.rollback && opts.command === 'db') {
     revoke(side, { git, now, log })
   }
