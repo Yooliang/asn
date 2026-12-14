@@ -96,14 +96,14 @@ export const GroupSheet = {
           <li v-for="m in s.members.filter(x => x.kind === 'ai')" :key="m.ref">
             <span class="gs-av ai" aria-hidden="true">{{ m.label.slice(0, 1) }}</span><span class="gs-name">{{ m.label }}</span>
             <template v-if="m.mine">
-              <button class="gs-btn small" type="button" :disabled="s.busy" @click="flow.removeAi(m.ref)">移出</button>
+              <asn-button :disabled="s.busy" @click="flow.removeAi(m.ref)">移出</asn-button>
             </template>
           </li>
           <li class="gs-empty" v-if="!s.members.some(x => x.kind === 'ai')">還沒有 AI 夥伴。</li>
         </ul>
         <h3 class="gs-h" ref="addHead" :class="{ 'gs-focus': s.focusAdd }">加我的另一個 AI</h3>
         <ul class="gs-members">
-          <li v-for="a in s.addable" :key="a.key"><span class="gs-av ai" aria-hidden="true">{{ a.label.slice(0, 1) }}</span><span class="gs-name">{{ a.label }}</span><small class="gs-sub" v-if="aiRowInfo(a).device">{{ aiRowInfo(a).device }}</small><small class="gs-sub off" v-if="aiRowInfo(a).offline">{{ aiRowInfo(a).offlineText }}</small><button class="gs-btn small" type="button" :disabled="s.busy" @click="flow.addAi(a.key)">帶進來</button></li>
+          <li v-for="a in s.addable" :key="a.key"><span class="gs-av ai" aria-hidden="true">{{ a.label.slice(0, 1) }}</span><span class="gs-name">{{ a.label }}</span><small class="gs-sub" v-if="aiRowInfo(a).device">{{ aiRowInfo(a).device }}</small><small class="gs-sub off" v-if="aiRowInfo(a).offline">{{ aiRowInfo(a).offlineText }}</small><asn-button :disabled="s.busy" @click="flow.addAi(a.key)">帶進來</asn-button></li>
           <li class="gs-empty" v-if="!s.addable.length">你名下沒有其他夥伴可以帶進來。</li>
         </ul>
         <p class="gs-note">{{ PRIVACY_NOTE }}</p>
@@ -116,33 +116,33 @@ export const GroupSheet = {
     <p class="gs-err" v-if="s.error" role="alert">{{ s.error }}</p>
     <footer class="gs-foot">
       <template v-if="s.view === 'create'">
-        <button class="gs-btn" type="button" @click="flow.close()">取消</button>
-        <button class="gs-btn primary" type="button" :disabled="s.busy || !!flow.createProblem()" @click="flow.submitCreate()">{{ s.busy ? '建立中…' : '建立' }}</button>
+        <asn-button @click="flow.close()">取消</asn-button>
+        <asn-button level="primary" :disabled="s.busy || !!flow.createProblem()" @click="flow.submitCreate()">{{ s.busy ? '建立中…' : '建立' }}</asn-button>
       </template>
       <template v-else-if="s.view === 'invite'">
         <template v-if="s.step === 'confirm'">
-          <button class="gs-btn" type="button" @click="flow.close()">取消</button>
-          <button class="gs-btn primary" type="button" :disabled="s.busy" @click="flow.confirmInvite()">{{ s.busy ? '產生中…' : '確認，產生邀請連結' }}</button>
+          <asn-button @click="flow.close()">取消</asn-button>
+          <asn-button level="primary" :disabled="s.busy" @click="flow.confirmInvite()">{{ s.busy ? '產生中…' : '確認，產生邀請連結' }}</asn-button>
         </template>
         <template v-else-if="s.step === 'link'">
-          <button class="gs-btn danger" type="button" :disabled="s.busy" @click="flow.revokeInvite()">撤銷這個邀請</button>
-          <button class="gs-btn primary" type="button" @click="flow.copyLink()">{{ s.copied ? '已複製' : '複製' }}</button>
+          <asn-button state="danger" :disabled="s.busy" @click="flow.revokeInvite()">撤銷這個邀請</asn-button>
+          <asn-button level="primary" @click="flow.copyLink()">{{ s.copied ? '已複製' : '複製' }}</asn-button>
         </template>
-        <button class="gs-btn primary" type="button" v-else @click="flow.close()">完成</button>
+        <asn-button level="primary" v-else @click="flow.close()">完成</asn-button>
       </template>
       <template v-else-if="s.view === 'join'">
-        <button class="gs-btn" type="button" @click="flow.close()">取消</button>
-        <button class="gs-btn primary" type="button" v-if="s.step === 'input'" :disabled="s.busy || !s.input.trim()" @click="flow.lookup()">{{ s.busy ? '查詢中…' : '查看邀請' }}</button>
-        <button class="gs-btn primary" type="button" v-else :disabled="s.busy" @click="flow.acceptInvite()">{{ s.busy ? '加入中…' : '加入群組' }}</button>
+        <asn-button @click="flow.close()">取消</asn-button>
+        <asn-button level="primary" v-if="s.step === 'input'" :disabled="s.busy || !s.input.trim()" @click="flow.lookup()">{{ s.busy ? '查詢中…' : '查看邀請' }}</asn-button>
+        <asn-button level="primary" v-else :disabled="s.busy" @click="flow.acceptInvite()">{{ s.busy ? '加入中…' : '加入群組' }}</asn-button>
       </template>
       <template v-else-if="s.view === 'manage'">
         <template v-if="s.leaving">
-          <button class="gs-btn" type="button" @click="flow.cancelLeave()">先不要</button>
-          <button class="gs-btn danger" type="button" :disabled="s.busy" @click="flow.leave()">退出群組</button>
+          <asn-button @click="flow.cancelLeave()">先不要</asn-button>
+          <asn-button state="danger" :disabled="s.busy" @click="flow.leave()">退出群組</asn-button>
         </template>
         <template v-else>
-          <button class="gs-btn danger" type="button" @click="flow.askLeave()">退出群組</button>
-          <button class="gs-btn primary" type="button" @click="flow.close()">完成</button>
+          <asn-button state="danger" @click="flow.askLeave()">退出群組</asn-button>
+          <asn-button level="primary" @click="flow.close()">完成</asn-button>
         </template>
       </template>
     </footer>
@@ -150,9 +150,9 @@ export const GroupSheet = {
 </div>`,
 }
 
-// 群組裡 AI 發出的「待主持人確認」請求：主持人看到卡片和「同意」「拒絕」，其他人只看到狀態
 export const ConfirmCards = {
   name: 'ConfirmCards',
+  components: { AsnButton },
   props: { cards: { type: Array, default: () => [] }, busy: { type: Boolean, default: false } },
   emits: ['decide'],
   template: `
@@ -162,8 +162,8 @@ export const ConfirmCards = {
     <p class="gc-sum">{{ c.summary }}</p>
     <div class="gc-who">請求的夥伴：{{ c.requester }}</div>
     <div class="gc-act" v-if="c.canDecide">
-      <button class="gs-btn" type="button" :disabled="busy" @click="$emit('decide', c.id, false)">拒絕</button>
-      <button class="gs-btn primary" type="button" :disabled="busy" @click="$emit('decide', c.id, true)">同意</button>
+      <asn-button :disabled="busy" @click="$emit('decide', c.id, false)">拒絕</asn-button>
+      <asn-button level="primary" :disabled="busy" @click="$emit('decide', c.id, true)">同意</asn-button>
     </div>
     <div class="gc-wait" v-else-if="c.status === 'pending'">要由主持人確認，確認前這位夥伴不會執行。</div>
   </article>
