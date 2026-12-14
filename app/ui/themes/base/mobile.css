@@ -228,6 +228,7 @@
 .m-card:first-child{align-items:center}
 .m-av-big{border:0;background:none;padding:0;line-height:0;cursor:pointer;display:grid;place-items:center}
 .m-who{margin:0;font-size:18px;font-weight:700;color:var(--title-fg);text-align:center}
+.av-hold small,.av-hold .m-fine{visibility:hidden}
 .m-fine{font-size:12px;font-weight:400;color:var(--muted);line-height:1.4}
 .m-hint,.m-note,.m-ver{margin:0;font-size:13px;color:var(--muted);text-align:center}
 .m-err{margin:0;font-size:13px;color:var(--busy)}

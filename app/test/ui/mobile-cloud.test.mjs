@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { CLIP_CLEAR_MS, CLOUD_KEY_KEEP_MS, CLOUD_LEAVE_TEXT, CLOUD_TEXT, createMobileCloud } from '../../ui/lib/mobile/mobile-cloud.mjs'
+import { CODE_CHANGED_TEXT, NEED_CODE_TEXT, NEED_NAME_TEXT } from '../../ui/lib/account/host-approve.mjs'
 import { fourthExpired, fourthMsLeft, FOURTH_KEEP_MS } from '../../ui/lib/mobile/mobile-fourth.mjs'
 import { phoneGuideList } from '../../ui/lib/mobile/mobile-guides.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
@@ -19,9 +20,10 @@ function make({ signedIn = true, nodes = [], createErr = null } = {}) {
     create: async name => { calls.push(['create', name]); if (createErr) throw new Error(createErr); return { id: 't5-new', name, key: KEY, invite: `請閱讀並照著做：https://x.test/skill.md\n你的節點代號：t5-new\n名字：${name}` } },
     revoke: async id => { calls.push(['revoke', id]) },
     rename: async (id, name) => { calls.push(['rename', id, name]); return name },
+    peek: async code => { calls.push(['peek', code]); return { kind: 'host', name: null, age_s: 30 } },
     approve: async (code, name, nodeId) => { calls.push(['approve', code, name, nodeId]); return { id: 't5-host', name } },
   }
-  const clip = { write: async t => { written.push(t) } }   // 刻意沒有 read：不讀剪貼簿
+  const clip = { write: async t => { written.push(t) } }
   const timer = { set: (fn, ms) => { timers.push({ fn, ms }); return timers.length - 1 }, clear: id => { if (timers[id]) timers[id].cleared = true } }
   const ui = createMobileCloud({ api, status: async () => ({ signed_in: signedIn }), clip, now: () => now, timer })
   return { ui, s: ui.state, calls, written, timers, tick: ms => { now += ms }, setNodes: n => { nodes = n } }
@@ -276,16 +278,22 @@ test('撤銷：第一次點只是確認、第二次才送；成功後清單重�
   assert.deepEqual(m.s.rows, [])
 })
 
-test('核准無畫面主機：要名字與短碼才送；送出後清掉輸入、金鑰不經過這裡', async () => {
+test('核准無畫面主機：先預覽才能送；要名字與短碼才送；送出後清掉輸入、金鑰不經過這裡', async () => {
   const m = make()
   await m.ui.load(); m.ui.openApprove()
   m.s.code = 'ABCD-2345'; m.s.hostName = ''
+  await m.ui.look()
+  assert.deepEqual(m.calls.filter(c => c[0] === 'peek'), [['peek', 'ABCD-2345']])
   await m.ui.approve()
-  assert.equal(m.s.msg, CLOUD_TEXT.approveNeedName)
+  assert.equal(m.s.msg, NEED_NAME_TEXT)
   m.s.hostName = '機房甲'; m.s.code = '  '
+  await m.ui.look()
   await m.ui.approve()
-  assert.equal(m.s.msg, CLOUD_TEXT.approveNeedCode)
+  assert.equal(m.s.msg, NEED_CODE_TEXT)
   m.s.code = 'ABCD-2345'; m.s.hostId = ' t5-host '
+  await m.ui.approve()
+  assert.equal(m.s.msg, CODE_CHANGED_TEXT)
+  assert.ok(!m.calls.some(c => c[0] === 'approve'), '沒有先看過說明就不送')
   await m.ui.approve()
   assert.deepEqual(m.calls.filter(c => c[0] === 'approve'), [['approve', 'ABCD-2345', '機房甲', 't5-host']])
   assert.match(m.s.approved, /已核准「機房甲」（t5-host）/)

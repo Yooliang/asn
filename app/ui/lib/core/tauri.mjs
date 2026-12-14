@@ -181,38 +181,35 @@ export const shotApi = {
     return bytes.length ? new Blob([bytes], { type: 'image/png' }) : null
   },
 }
-// 帳號登入：權杖與節點金鑰都只在 Rust 端，這裡只拿得到狀態與文字
 export const authApi = {
-  status: () => invoke('auth_status'),                       // → { signed_in, email }
-  login: provider => { shownPhotos.clear(); return invoke('auth_login', { provider }) },     // 開系統瀏覽器登入，等回呼（最久 5 分鐘）→ 狀態
+  status: () => invoke('auth_status'),
+  login: provider => { shownPhotos.clear(); return invoke('auth_login', { provider }) },
   cancel: () => invoke('auth_cancel'),
-  logout: (stop = false) => { shownPhotos.clear(); return invoke('auth_logout', { stop: stop === true }) },   // 只清登入權杖，不刪節點金鑰；之後自動重新啟動，回到登入畫面（收發信照常）；stop＝true 是本人選了「一併停止」：登出後直接結束 ASN
-  accountInfo: () => invoke('auth_account_info'),            // → { email, created, node_count, this_node_mine }
-  setAccountName: name => invoke('auth_account_name_set', { name }),   // 改帳號名稱（我的名字，所有設備共用）→ 存好的名字
-  getOtherAccountAuto: () => invoke('auth_other_account_auto_get'),   // 帳號設定：換帳號後自動選繼續（預設開）
-  setOtherAccountAuto: on => invoke('auth_other_account_auto_set', { on }),   // 改開關 → 存好的值
-  getDevicePrefs: () => invoke('auth_device_prefs_get'),   // 帳號層設備順序：→ { prefs: { order, shown, removed, rev } | null }
-  getChatPins: () => invoke('auth_chat_pins_get'),   // 帳號層對話釘選：→ { pins: { pins, unpinned, rev } | null }
-  setChatPins: pins => invoke('auth_chat_pins_set', { pins }),   // 寫（rev 必須是後台現有＋1）→ { pins, stale, rate_limited }；stale＝沒寫入、pins 是後台現有那份
-  setDevicePrefs: prefs => invoke('auth_device_prefs_set', { prefs }),   // 寫（整份以 rev 較新為準）→ { prefs, stale }；stale＝後台比較新、沒覆蓋
-  bind: () => invoke('auth_bind'),                           // 登入後自動處理金鑰 → { state: created | bound | pending, note }；created 時稍後自動重新啟動
-  setLastAvatar: avatar => invoke('last_login_set_avatar', { avatar }),   // 這台大頭貼有變 → 同步到「上次登入」的記憶
-  skip: () => invoke('auth_skip_login'),                     // 「暫時不登入」（這台已有節點金鑰時才准）
+  logout: (stop = false) => { shownPhotos.clear(); return invoke('auth_logout', { stop: stop === true }) },
+  accountInfo: () => invoke('auth_account_info'),
+  setAccountName: name => invoke('auth_account_name_set', { name }),
+  getOtherAccountAuto: () => invoke('auth_other_account_auto_get'),
+  setOtherAccountAuto: on => invoke('auth_other_account_auto_set', { on }),
+  getDevicePrefs: () => invoke('auth_device_prefs_get'),
+  getChatPins: () => invoke('auth_chat_pins_get'),
+  setChatPins: pins => invoke('auth_chat_pins_set', { pins }),
+  setDevicePrefs: prefs => invoke('auth_device_prefs_set', { prefs }),
+  bind: () => invoke('auth_bind'),
+  setLastAvatar: avatar => invoke('last_login_set_avatar', { avatar }),
+  skip: () => invoke('auth_skip_login'),
 }
-// 新設備第一次連上時「是不是取代舊的」（#1860 H，電腦與手機同一組命令；要本人簽章，Rust 端沒憑證就不送）。call 可注入
 export const makeDeviceReplaceApi = (call = invoke) => ({
-  candidates: () => call('relay_device_replace_candidates'),            // → { cards: [{ node, name, platform, created_at, candidates: [{ node, name, last_seen }] }] }
-  replace: (newNode, oldNode) => call('relay_device_replace', { new: newNode, old: oldNode }),   // → { ok, already, renamed }
-  dismiss: newNode => call('relay_device_replace_dismiss', { new: newNode }),                    // → { ok }
+  candidates: () => call('relay_device_replace_candidates'),
+  replace: (newNode, oldNode) => call('relay_device_replace', { new: newNode, old: oldNode }),
+  dismiss: newNode => call('relay_device_replace_dismiss', { new: newNode }),
 })
 export const deviceReplaceApi = makeDeviceReplaceApi()
-// 邀請雲端代理（設定頁）：登入憑證在 Rust 端。create 的結果裡有一次性的金鑰，只給畫面顯示一次，不存任何地方
 export const cloudApi = {
-  create: name => invoke('cloud_agent_create', { name }),   // → { id, name, key, invite }
-  list: () => invoke('cloud_agent_list'),                    // → { nodes: [{ id, name, last_seen_at, online }] }
+  create: name => invoke('cloud_agent_create', { name }),
+  list: () => invoke('cloud_agent_list'),
   revoke: node => invoke('cloud_agent_revoke', { node }),
-  rename: (node, name) => invoke('cloud_agent_rename', { node, name }),   // → 後台確認後的名字（只改設備名）
-  approve: (code, name, nodeId) => invoke('cloud_agent_approve', { code, name, nodeId: nodeId || null }),   // 核准無畫面主機的短碼 → { id, name }（金鑰不經過這裡）
+  rename: (node, name) => invoke('cloud_agent_rename', { node, name }),
+  approve: (code, name, nodeId, bind) => invoke('cloud_agent_approve', { code, name, nodeId: nodeId || null, bind: bind === true }),
   peek: code => invoke('cloud_agent_peek', { code }),
   claim: (code, label, bind) => invoke('cloud_agent_claim', { code, label: label || '', vendor: bind?.vendor || null, account: bind?.account || null }),
   channels: node => invoke('cloud_channel_list', { node }),

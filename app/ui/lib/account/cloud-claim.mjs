@@ -1,4 +1,5 @@
 import { cloudErrorText } from './cloud-invite.mjs'
+import { STALE_CODE, UNKNOWN_KIND_TEXT, logUnknownKind } from './host-approve.mjs'
 import { createCloudChannels } from './cloud-channels.mjs'
 import { copyText, readClipboard } from '../rooms/groups.mjs'
 import { showResult } from '../core/ui-kit.mjs'
@@ -48,7 +49,6 @@ export const CLAIM_TEXT = Object.freeze({
 export const CLAIM_PLATFORM = Object.freeze({ claude: 'Claude', codex: 'Codex', grok: 'Grok' })
 export const claimTargetOf = bind => (bind ? `${CLAIM_PLATFORM[bind.vendor] ?? bind.vendor} 帳號「${bind.account}」` : '')
 export const requestAgeMin = (req, nowMs) => (req && Number.isFinite(req.ageS) ? Math.max(0, Math.floor((req.ageS + Math.max(0, nowMs - req.at) / 1000) / 60)) : null)
-const STALE_CODE = /已經用過|已經過期/
 
 export const CLOUD_NAME_PREFIX = Object.freeze({ claude: 'Claude 雲端', codex: 'Codex 雲端', grok: 'Grok 雲端' })
 const NAME_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -104,7 +104,13 @@ export function backKey(boxes, at) {
 
 export const claimCodeOf = boxes => (boxes.length === CODE_LEN && boxes.every(c => c && CODE_CHAR.test(c)) ? boxes.slice(0, 4).join('') + '-' + boxes.slice(4).join('') : '')
 
+const PEEK_KINDS = new Set(['cloud', 'host', 'bind'])
+
 export function readPeek(r) {
+  if (!PEEK_KINDS.has(r?.kind)) {
+    logUnknownKind(r)
+    return { unknown: true, cloud: false, label: '', ageS: null }
+  }
   const age = Number(r?.age_s)
   return { cloud: r?.kind === 'cloud', label: typeof r?.name === 'string' ? r.name : '', ageS: Number.isFinite(age) && age >= 0 ? Math.floor(age) : null }
 }
@@ -166,6 +172,7 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
     try {
       const req = readPeek(await api.peek(code))
       if (mine !== ask) return
+      if (req.unknown) { s.msg = UNKNOWN_KIND_TEXT; s.stage = 'code'; return }
       if (!req.cloud) { s.msg = CLAIM_TEXT.host; failed.set(code, s.msg); s.stage = 'code'; return }
       s.req = { code, label: req.label, ageS: req.ageS, at: now() }
       s.stage = 'confirm'
