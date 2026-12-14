@@ -2096,6 +2096,7 @@
     "ci/apt-install.sh": 21,
     "ci/css-orphans.mjs": 51,
     "ci/fixed-sleeps.mjs": 17,
+    "ci/pr-checklist.mjs": 76,
     "ci/premerge-check.mjs": 40,
     "ci/recur-report.mjs": 21,
     "ci/retry-external.sh": 8,
