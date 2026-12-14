@@ -334,6 +334,8 @@
 .look-win-bar{display:flex;align-items:center;gap:var(--sp-1);height:var(--sp-4);padding:0 var(--sp-1)}
 .look-win.is-custom .look-win-bar{background:linear-gradient(#cfe3f8,#a9c8ea);color:#1d3a5c}
 .look-win.is-native .look-win-bar{background:#fff;color:#222;border-bottom:1px solid #ddd}
+:root[data-skin="modern"] .look-win.is-custom,:root[data-skin="line"] .look-win.is-custom{border-color:var(--line)}
+:root[data-skin="modern"] .look-win.is-custom .look-win-bar,:root[data-skin="line"] .look-win.is-custom .look-win-bar{background:var(--panel-head);color:var(--title-fg)}
 .look-win-name{flex:1}
 .look-win-bar i{font-style:normal;line-height:1}
 .look-win.is-custom .look-win-x{padding:0 var(--sp-1);border-radius:var(--radius-1);background:var(--close);color:#fff}

@@ -140,3 +140,11 @@ test('主題卡縮圖比原本的 112×66 小（#3308）', () => {
   const [, w, h] = css.match(/\.skin-mini\{[^}]*?width:(\d+)px;height:(\d+)px/)
   assert.ok(Number(w) < 112 && Number(h) < 66, `${w}×${h}`)
 })
+
+test('現代與清新外觀的自訂視窗小圖用外觀自己的標題列顏色，不是 Aero 藍（#3308）', () => {
+  const css = fs.readFileSync(new URL('../../ui/parts/style-settings.css', import.meta.url), 'utf8')
+  for (const skin of ['modern', 'line']) {
+    const bar = css.match(new RegExp(`:root\\[data-skin="${skin}"\\] \\.look-win\\.is-custom \\.look-win-bar[^{]*\\{([^}]*)\\}`))?.[1] ?? ''
+    assert.match(bar, /background:var\(--panel-head\);color:var\(--title-fg\)/, skin)
+  }
+})
