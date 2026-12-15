@@ -19,7 +19,7 @@ test('標題列色調：忙碌疊黃、離線疊灰，其餘維持原樣', () =>
 test('離線疊灰：手機標題列與電腦收件人列都掛 is-offline，樣式是半透明灰、沒有 url 背景；暫離不受影響', () => {
   assert.match(read('lib/roster/narrow-chat-view.mjs'), /const tone = headTone\(friend\.status, friend\)[\s\S]*?'is-offline': !room && tone === 'offline'/)
   assert.match(read('parts/phone-frame.mjs'), /<header class="m-head m-chathead" :class="view\.rootClass">/)
-  assert.match(read('pages/m/m.js'), /narrowHeadView\(\{ friend: chatFriend\.value/)
+  assert.match(read('pages/list/use-narrow-chat.mjs'), /narrowHeadView\(\{ friend: friend\.value/)
   const css = read('themes/base/mobile.css')
   const rule = css.match(/\.m-chathead\.is-offline\{([^}]*)\}/)?.[1] ?? ''
   assert.match(rule, /background:rgba\(120,128,140,\.\d+\)/); assert.doesNotMatch(rule, /url\(/)
@@ -43,7 +43,9 @@ test('提醒條（手機版 hideBusy）：只拿掉忙碌，暫離與離線照�
 })
 
 test('接線守門：手機版傳 hide-busy-warn、標題列掛 is-busy、樣式存在；共用元件用 warnKind 且預設不隱藏', () => {
-  assert.match(read('pages/m/m.js'), /headTone/)
+  const view = read('lib/roster/narrow-chat-view.mjs')
+  assert.match(view, /hideBusyWarn: true/)
+  assert.match(view, /const tone = headTone\(friend\.status, friend\)[\s\S]*?'is-busy': tone === 'busy'/)
   assert.match(read('themes/base/mobile.css'), /\.m-chathead\.is-busy\{background:rgba\(255,213,74,\.\d+\)/)
   const cp = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(cp, /hideBusyWarn: \{ type: Boolean, default: false \}/)

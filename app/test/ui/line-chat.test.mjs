@@ -97,8 +97,9 @@ test('標題列：返回、人數、通話鍵只在 LINE；通話鍵走既有的
   const call = linesWith(m, /m-head-call/)[0]
   assert.match(call, /v-if="view\.call"/); assert.match(call, /@click="\$emit\('call'\)"/)
   assert.match(read('ui/lib/roster/narrow-chat-view.mjs'), /call: line && call\?\.show === true/)
-  assert.match(read('ui/pages/m/m.html'), /@call="chatPaneEl && chatPaneEl\.startCall\(\)"/)
   const list = read('ui/pages/list/list.html')
+  assert.match(list, /@call="narrow\.startCall"/)
+  assert.match(jsSource('ui/pages/list/use-narrow-chat.mjs'), /const startCall = \(\) => pane\.value\?\.startCall\?\.\(\)/)
   assert.match(linesWith(list, /ttab-ic/)[0], /v-if="skin === 'line'"/)
 })
 
@@ -153,22 +154,20 @@ test('輸入列：圖片鈕、框內表情鈕只在 LINE 輸出；原本的按�
 })
 
 test('清單列：最後時間只在 LINE 才輸出，來源是既有的 lastAt／at，未讀圓圈仍是原本的 .unread', () => {
-  const list = read('ui/pages/list/list.html'), m = read('ui/pages/m/m.html')
-  const lt = linesWith(list, /class="l-time"/), mt = linesWith(m, /class="l-time"/)
-  assert.equal(lt.length, 3); assert.equal(mt.length, 4)
+  const list = read('ui/pages/list/list.html')
+  const lt = linesWith(list, /class="l-time"/)
+  assert.equal(lt.length, 3)
   for (const l of lt) assert.match(l, /v-if="skin === 'line' && listTimeText\(/)
-  for (const l of mt) assert.match(l, /v-if="prefs\.skin === 'line' && listTimeText\(/)
   assert.equal(linesWith(list, /class="unread" v-if="(c|x\.room|x\.friend)\.unread"/).length, 3, '電腦清單的未讀徽章沒被改')
-  assert.equal(linesWith(m, /class="unread" v-if="(c|r|x\.room|x\.friend)\.unread"/).length, 4, '手機清單的未讀徽章沒被改')
 })
 
 test('標題列人數：電腦與手機都顯示同一份 psm（「N 位成員」），離線人數兩邊都走 offlineView', () => {
   assert.equal(roomPseudoFriend({ chatId: 'g1', name: '測試群', count: 3 }).psm, '3 位成員')
-  const bar = read('ui/lib/chat/actionbar.mjs'), m = read('ui/parts/phone-frame.mjs'), mjs = jsSource('ui/pages/m/m.js')
+  const bar = read('ui/lib/chat/actionbar.mjs'), m = read('ui/parts/phone-frame.mjs'), mjs = jsSource('ui/pages/list/use-narrow-chat.mjs')
   assert.match(linesWith(bar, /class="mbar-count"/)[0], /\{\{ friend\.psm \}\}/)
   assert.match(linesWith(m, /class="m-plate-count"/)[0], /\{\{ view\.plate\.count \}\}/)
   assert.match(read('ui/lib/roster/narrow-chat-view.mjs'), /count: line && room \? text\(friend\.psm\) : ''/)
-  assert.match(bar, /offlineView\(props\.names\)/); assert.match(mjs, /offlineView\(chatFriend\.value\.offline\)/)
+  assert.match(bar, /offlineView\(props\.names\)/); assert.match(mjs, /offlineView\(friend\.value\.offline\)/)
 })
 
 test('LINE 外觀：空白的系統提示不畫成一條小橫槓', () => {

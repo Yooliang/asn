@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { POLL_MS, TEXT, clean, decideArgs, errorText, normalizeList } from '../../ui/lib/term/term-ask.mjs'
 import { countdownText, nextToAsk } from '../../ui/lib/notice/secret-ask.mjs'
 import { normalizeNav, termReqNav } from '../../ui/lib/mobile/mobile.mjs'
-import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { srcModule } from '../helpers/rs-module.mjs'
 
 const read = rel => fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-10-27T00:00:00Z')
@@ -79,17 +79,19 @@ test('導覽：termreq 是合法的底部浮層，重整後還原', () => {
 })
 
 test('守門：只呼叫兩個指令、只在本人按鈕時決定；預覽與雜湊不進儲存／網址／console；沒登入不打；Rust 端有註冊且是手機專用', () => {
-  const js = jsSource('ui/pages/m/m.js'), html = read('../../ui/pages/m/m.html'), lib = read('../../ui/lib/term/term-ask.mjs'), rs = srcModule('lib.rs'), and = read('../../src-tauri/src/android/android.rs')
-  const ex = read('../../ui/lib/core/tauri.mjs')   // 指令名在出口（#2106 ⑩）
-  assert.match(js, /mobileAskApi\.termReqList\(\)/)
-  assert.equal((js.match(/mobileAskApi\.termReqDecide\(/g) ?? []).length, 1, 'decide 只有一處呼叫')
+  const asks = read('../../ui/lib/notice/ask-sheets.mjs'), sheet = read('../../ui/parts/term-req-sheet.mjs'), lib = read('../../ui/lib/term/term-ask.mjs'), rs = srcModule('lib.rs'), and = read('../../src-tauri/src/android/android.rs')
+  const ex = read('../../ui/lib/core/tauri.mjs')
+  assert.match(asks, /askApi\.termReqList\(\)/)
+  assert.equal((asks.match(/askApi\.termReqDecide\(/g) ?? []).length, 1, 'decide 只有一處呼叫')
   assert.equal((ex.match(/call\('android_term_req_decide', \{ id: args\.id, decision: args\.decision, choiceN: args\.choiceN, hash: args\.hash \}\)/g) ?? []).length, 1)
-  const from = js.indexOf('電腦要往終端送字／代答提問'), block = js.slice(from, js.indexOf("core?.hub.on('relay-bell', () => { void checkTermReqs() })", from))
-  assert.ok(block.length > 800)
-  for (const banned of ['localStorage', 'sessionStorage', 'clipboard', 'console.', 'indexedDB', 'cookie', 'location.']) assert.ok(!block.includes(banned) && !lib.includes(banned), `待確認面板不能用「${banned}」`)
-  assert.match(js, /async function checkTermReqs\(\) \{\s*if \(tq\.busy \|\| tq\.cur \|\| sec\.cur \|\| nav\.sheet \|\| !acct\.value\.signed_in/)
-  assert.match(block, /decideTermReq\(decision\)[\s\S]*tqDecideArgs\(/, '送出前先過 decideArgs')
-  assert.equal((html.match(/decideTermReq\('approve'\)/g) ?? []).length, 1)
+  for (const banned of ['localStorage', 'sessionStorage', 'clipboard', 'indexedDB', 'cookie', 'location.']) assert.ok(!asks.includes(banned) && !sheet.includes(banned) && !lib.includes(banned), `待確認面板不能用「${banned}」`)
+  assert.ok(!sheet.includes('console.') && !lib.includes('console.'), '待確認面板不能用「console.」')
+  const logs = [...asks.matchAll(/console\.\w+\(([^\n]*)\)/g)].map(m => m[1])
+  assert.ok(logs.length > 0 && logs.every(a => /^'\[ASN\][^']*', String\(e\?\.message \?\? e\)$/.test(a)), '記錄只放固定的一句與錯誤訊息，不放預覽與雜湊')
+  assert.match(asks, /const idle = \(\) => [^\n]*!tq\.busy[^\n]*!tq\.cur[^\n]*signedIn\(\)/)
+  assert.match(asks, /async function checkTermReqs\(\) \{\s*if \(!idle\(\)\) return/)
+  assert.match(asks, /async function decideTermReq\(decision\) \{[\s\S]*?decideArgs\(cur, decision, tq\.choice\)[\s\S]*?askApi\.termReqDecide\(args\)/, '送出前先過 decideArgs')
+  assert.equal((sheet.match(/decideTermReq\('approve'\)/g) ?? []).length, 1)
   assert.match(rs, /android::android_term_req_list/); assert.match(rs, /android::android_term_req_decide/)
   assert.ok(!/^\s*(term_req_|android_term_req)/m.test(rs.slice(0, rs.indexOf('android::relay_attachment_save'))), '電腦版清單不放手機專用指令')
   assert.ok(TEXT.note.includes('不等於授權這個資料夾'))

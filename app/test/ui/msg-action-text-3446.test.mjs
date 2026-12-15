@@ -16,20 +16,20 @@ const sheetsOf = (rel, { narrow = false } = {}) => [...page(rel).matchAll(/<link
 const px = v => Number.parseFloat(v)
 
 const PAGES = [
-  { name: '手機', css: sheetsOf('m/m.html'), body: 'm-body', wrap: ['m', 'm-pg m-chat'] },
+  { name: '手機', css: sheetsOf('list/list.html', { narrow: true }), body: '', wrap: ['chat-stack m-chat'], phone: true },
   { name: '電腦', css: sheetsOf('list/list.html'), body: '', wrap: ['chat-stack'] },
   { name: '電腦窄版', css: sheetsOf('list/list.html', { narrow: true }), body: '', wrap: ['chat-stack m-chat'] },
   { name: '對話視窗', css: sheetsOf('chat/chat.html'), body: '', wrap: [] },
 ]
 
 async function mountIn(pg, skin, { phase = null } = {}) {
-  const b = backend({ phone: pg.body === 'm-body' })
+  const b = backend({ phone: pg.phone === true })
   const log = [
     { k: 'them', text: '明天早上九點開會，記得帶電費單', t: 1, id: 'm1' },
     { k: 'them', text: '', t: 2, id: 'm2', photos: [IMG_C, FILE_A] },
   ]
   const extra = V => (phase ? { dictApi: { newDictation: () => ({ state: V.reactive({ phase, note: '' }), toggle: async () => {}, stop: () => {} }) } } : {})
-  const m = await mountPane(b, [], { log, phone: pg.body === 'm-body', extra })
+  const m = await mountPane(b, [], { log, phone: pg.phone === true, extra })
   const doc = m.document
   doc.documentElement.dataset.skin = skin
   doc.body.className = pg.body

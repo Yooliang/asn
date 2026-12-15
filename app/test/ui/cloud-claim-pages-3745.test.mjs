@@ -225,7 +225,8 @@ test('#3745 沒指定讀法時走共用的 readClipboard', async () => {
     if (had) Object.defineProperty(globalThis, 'navigator', had)
     else delete globalThis.navigator
   }
-  assert.match(fs.readFileSync(new URL('../../ui/pages/m/use-account-switch.mjs', import.meta.url), 'utf8'), /import \{ readClipboard \} from '\.\.\/\.\.\/lib\/rooms\/groups\.mjs'/)
+  assert.match(fs.readFileSync(new URL('../../ui/lib/account/cloud-claim.mjs', import.meta.url), 'utf8'), /import \{ copyText, readClipboard \} from '\.\.\/rooms\/groups\.mjs'[\s\S]*read = readClipboard, notify/)
+  assert.match(fs.readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8'), /createCloudClaim\(\{ api: cloudApi, reactive \}\)/)
 })
 
 test('#3745 底部三顆等寬；面板視窗也掛得出「已配對」提示', () => {
