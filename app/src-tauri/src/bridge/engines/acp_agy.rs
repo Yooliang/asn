@@ -85,7 +85,7 @@ impl AgyDriver {
         let brain = agy_brain(&agy_user_home(&self.a.env));
         let conv = self.sh.sid.lock().unwrap().clone();
         let Some(at) = agy_quiet::subagents_last_write_ms(&brain, &conv) else { return false };
-        if at <= self.quiet_since() || now_ms() >= at.saturating_add(timeout_ms) {
+        if now_ms() >= at.saturating_add(timeout_ms) {
             return false;
         }
         self.sh.last_activity.store(at, Ordering::SeqCst);

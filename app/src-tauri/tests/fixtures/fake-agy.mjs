@@ -201,10 +201,10 @@ async function handle(line) {
     }
     return resultOf('sub-done')
   }
-  if ((t = /@@TIMER\s+(\d+)\s+(\d+)/.exec(body))) {
+  if ((t = /@@TIMER\s+(\d+)\s+(\d+)(\s+error)?/.exec(body))) {
     const si = step++
     const tool = { name: 'schedule', parameters: { DurationSeconds: t[1], TimerCondition: 'any' } }
-    for (const state of ['ACTIVE', 'DONE']) out({ event: 'step_update', step_update: { conversation_id: conv, step_index: si, state, step_type: 'tool', tool_name: 'schedule', tool_info: tool } })
+    for (const state of t[3] ? ['ERROR'] : ['ACTIVE', 'DONE']) out({ event: 'step_update', step_update: { conversation_id: conv, step_index: si, state, step_type: 'tool', tool_name: 'schedule', tool_info: tool } })
     out({ event: 'step_update', step_update: { conversation_id: conv, step_index: step++, state: 'DONE', step_type: 'agent_response', text_delta: 'waiting' } })
     await sleep(Number(t[2]))
     return resultOf('timer-done')

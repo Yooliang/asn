@@ -107,6 +107,53 @@ async fn _3865_agy_定時器響過還是沒動靜_中止() {
 }
 
 #[tokio::test]
+async fn _3865_agy_定時器步驟回報失敗_不延長期限() {
+    let uh = agy_home();
+    let (reply, log) = quiet_turn(&uh, "@@TIMER 30 20000 error", "太久沒有動靜").await;
+    assert!(!reply.contains("timer-done"), "{reply}");
+    assert!(!log.contains("定時器"), "{log}");
+}
+
+#[test]
+fn _3865_agy_只有_schedule_才算定時器() {
+    let p = json!({"DurationSeconds": "300"});
+    assert_eq!(engines::agy_quiet::timer_wait_ms("schedule", Some(&p)), Some(300_000));
+    assert_eq!(engines::agy_quiet::timer_wait_ms("run_command", Some(&p)), None);
+}
+
+#[test]
+fn _3865_agy_子代理清單裡不像編號的不跟() {
+    let uh = agy_home();
+    let list = uh.path().join("conv").join(".system_generated").join("subagents");
+    std::fs::create_dir_all(&list).unwrap();
+    for (file, id) in [("a.json", "../other"), ("b.json", "x/y"), ("c.json", "child-1")] {
+        std::fs::write(list.join(file), json!({ "conversationId": id }).to_string()).unwrap();
+    }
+    assert_eq!(engines::agy_quiet::subagent_convs(uh.path(), "conv"), vec!["child-1".to_string()]);
+}
+
+#[tokio::test]
+async fn _3865_agy_寫自己的記錄資料夾_中止且沒寫成() {
+    let uh = agy_home();
+    let up = uh.path().display().to_string();
+    let brain = uh.path().join(".gemini").join("antigravity-cli").join("brain");
+    let dir = brain.join("conv-x").join(".system_generated").join("subagents");
+    std::fs::create_dir_all(&dir).unwrap();
+    let inside = dir.join("added.json");
+    let perms = json!({"permissions": {"write": "allow", "allow_dirs": [brain.display().to_string()]}});
+    let gate = WriteGate::new();
+    let gd = gate.dir();
+    let mut h = eh(Some(json!([worker("Gemini", "agy-stream", perms)])), &[("USERPROFILE", &up), ("FAKE_AGY_WRITE_GATE", &gd)], "acp", &[]).await;
+    h.put_pull(to_agent(1, "Gemini", &format!("@@WRITE {}", inside.display()))).await;
+    h.wait("寫入被中止", |h| h.bodies().iter().any(|b| b.contains("想做不被允許的事"))).await;
+    gate.killed_before_write(&inside, "寫 agy 記錄資料夾").await;
+    let plain = brain.join("conv-x").join("notes.md");
+    gate.open(&plain);
+    h.put_pull(to_agent(2, "Gemini", &format!("@@WRITE {}", plain.display()))).await;
+    h.wait("一般檔照常寫", |_| plain.exists()).await;
+}
+
+#[tokio::test]
 async fn _3865_agy_讀子代理那段對話的長輸出_照常做完_不中止() {
     let uh = agy_home();
     let up = uh.path().display().to_string();
