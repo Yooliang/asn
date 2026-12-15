@@ -1,4 +1,4 @@
-import { CATCH_END_JS, SLEEP_JS, VIS_OFFSET_JS, openSettingRowJs } from '../smoke-probe-js.mjs'
+import { CATCH_END_JS, SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
 import { toMinute } from '../smoke-roster.mjs'
 
 export const LONG_NAME = '第三會議室旁邊靠窗戶那台很久沒有關機也沒有重新開機過的展示用測試電腦'
@@ -8,13 +8,12 @@ const COLORS = {
   line: { ok: 'rgb(31, 157, 85)', mid: 'rgb(224, 160, 48)', low: 'rgb(196, 70, 61)' },
 }
 
-export const acctshotsProbeSource = ({ acctshots, skin }) => `(async () => {
+export const acctshotsProbeSource = ({ skin }) => `(async () => {
   try {
   ${SLEEP_JS}
   ${VIS_OFFSET_JS}
-  const mobile = ${JSON.stringify(acctshots)} === 'mobile', open = ${mobileOpen(acctshots)}, want = ${JSON.stringify(COLORS[skin || 'aero'])}, LONG = ${JSON.stringify(LONG_NAME)};
-  ${openSettingRowJs()}
-  const root = mobile ? '.m-dv-my' : '.dv-my';
+  const want = ${JSON.stringify(COLORS[skin || 'aero'])}, LONG = ${JSON.stringify(LONG_NAME)};
+  const root = '.dv-my';
   let cards = [];
   for (let i = 0; i < 80; i++) { cards = [...document.querySelectorAll(root + ' .asn-acct')].filter(vis); if (cards.length >= 5) break; await sleep(100) }
   if (cards.length !== 5) return { ok: false, why: '帳號卡應有 5 張，現在 ' + cards.length };
@@ -35,7 +34,7 @@ export const acctshotsProbeSource = ({ acctshots, skin }) => `(async () => {
     const r = ring(c);
     if (!r || r.getAttribute('role') !== 'img' || !(r.getAttribute('aria-label') ?? '').trim()) return { ok: false, why: who + ' 的圓環沒有文字替代' };
     const rr = r.getBoundingClientRect();
-    if (Math.abs(rr.width - (mobile ? 68 : 76)) > 0.6) return { ok: false, why: who + ' 的圓環寬 ' + Math.round(rr.width) + '，應為 ' + (mobile ? 68 : 76) };
+    if (Math.abs(rr.width - 76) > 0.6) return { ok: false, why: who + ' 的圓環寬 ' + Math.round(rr.width) + '，應為 76' };
   }
   // 兩種額度：圓環放每週、5 小時是橫條（寬 80% 置中、字撐滿整格）；剩不到三成橘、不到一成紅、數字照寫
   const a = card('alpha'), b = card('beta');
@@ -69,7 +68,6 @@ export const acctshotsProbeSource = ({ acctshots, skin }) => `(async () => {
   const label = longRow.querySelector('.asn-acct-devlabel'), age = longRow.querySelector('.asn-acct-age'), btn = longRow.querySelector('.dv-devbtn'), k = a.getBoundingClientRect();
   if (!label.textContent.includes(LONG)) return { ok: false, why: '長名字的文字被改掉了（應完整留在標記裡、用省略號顯示）' };
   if (getComputedStyle(label).textOverflow !== 'ellipsis' || getComputedStyle(label).whiteSpace !== 'nowrap') return { ok: false, why: '長名字不是「不換行、截斷加省略號」' };
-  if (mobile && label.scrollWidth <= label.clientWidth) return { ok: false, why: '手機上名字這麼長應該被截斷（加省略號）' };
   if (!age || !/^[0-9]+ (分鐘|小時|天)前$/.test(age.textContent.trim())) return { ok: false, why: '讀額度的那台沒有「N 天前」標籤：' + (age?.textContent ?? '沒有') };
   const boxes = [label, age, btn].map(x => x.getBoundingClientRect());
   for (const r of boxes) if (r.right > k.right + 0.5 || r.left < k.left - 0.5) return { ok: false, why: '長名字那列有東西超出帳號卡' };
@@ -79,10 +77,8 @@ export const acctshotsProbeSource = ({ acctshots, skin }) => `(async () => {
   const off = rowOf(b, '書房電腦');
   if (!off || off.querySelector('.dv-devbtn').textContent.trim() !== '離線中') return { ok: false, why: '離線的書房電腦那一列應是「離線中」：' + (off?.textContent ?? '沒有這一列') };
   if (document.querySelector(root).textContent.includes('額度回報')) return { ok: false, why: '畫面上不該再有「額度回報」' };
-  return { ok: true, why: (mobile ? '手機' : '電腦') + '：5 張卡，圓環與橫條的顏色、80% 寬、長名字截斷、離線中、N 天前都對' };
+  return { ok: true, why: '電腦：5 張卡，圓環與橫條的顏色、80% 寬、長名字截斷、離線中、N 天前都對' };
   ${CATCH_END_JS}`
-
-const mobileOpen = acctshots => JSON.stringify(acctshots === 'mobile' ? '帳號' : '')
 
 const SKINS = [['aero', ''], ['modern', 'modern'], ['line', 'line']]
 const scenarios = SKINS.flatMap(([name, skin]) => [

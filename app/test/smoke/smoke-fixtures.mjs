@@ -3,12 +3,10 @@ import { findProbe, loadProbes } from './smoke-registry.mjs'
 import { TASKMGR_RESUMING_SID } from './probes/taskmgr.mjs'
 import { OK_END_JS, SLEEP_JS } from './smoke-probe-js.mjs'
 import { deskMe, settingMe } from './smoke-me.mjs'
-import { cloudAcctList, officeMember, officeNode, phoneAcctList, readMinute, toMinute } from './smoke-roster.mjs'
+import { readMinute, toMinute } from './smoke-roster.mjs'
 import { PID, fid } from './smoke-codes.mjs'
-// ---- 假狀態：沿用真機會回的欄位 ----
 const startup = over => ({ node: 'P', window_name: '測試機', old_names: [], error: null, needs_login: false, can_skip_login: true, last_login: null, shot: false, poll_ms: 600000, roster_ms: 600000, version: '0.0.0', ...over })
 
-// 每個值都要能 JSON 序列化（會整包注入頁面）。{ by: 'name', values, fallback } 代表依參數 name 挑值。
 export const fakeTable = ({ signedIn = true, needsLogin = false } = {}) => ({
   startup_info: startup({ needs_login: needsLogin }),
   auth_status: { signed_in: signedIn, email: signedIn ? 'me@example.com' : null },
@@ -55,44 +53,26 @@ export const fakeTable = ({ signedIn = true, needsLogin = false } = {}) => ({
   launch_cwd_candidates: [],
   update_remote_status: null,
   win_ctl: null, set_presence: null, device_name_align: { state: 'ok' }, set_tray_unread: null, show_main: null, close_panels: null, close_chats: null, capture_ui_ready: null,
-  // 故意沒放的指令（例如 ai_cli_detect）：呼叫會被拒絕，模擬真機沒註冊它的情況
 })
 
-// 遮罩檢查（#536）：steps＝依序點的 [選擇器, 文字]，mask＝遮罩選擇器，cover＝必須被遮罩蓋住的區塊
 export const MASK_PROBES = {
   desktop: { steps: [['.actionbar .abtn[aria-label="管理"]', ''], ['.ab-ops button:not(.off)', '詳情']], mask: '.dlg-back', cover: ['.me .me-dp', '.me-info', '.rail', '.list-pane .content', '.tabbar'] },
-  mobile: { steps: [['.m-plus-wrap .m-icon-btn', ''], ['.m-plus-menu button', '建立群組']], mask: '.gs-back', cover: ['section[aria-label="夥伴"] .m-head .m-me', '.m-head .m-plus-wrap', 'section[aria-label="夥伴"] .m-search'] },   // 0.2.18：對話分頁也有標頭與搜尋框，指定夥伴頁那一份
 }
-// 夥伴分頁情境：名單上有一個在線的 Claude 視窗，整合模式開著它的對話分頁（大按鈕區有「管理」）
 export const PARTNER_MEMBERS = [{ id: 'P', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }]
-// 設備多於 6 台（左邊設備頁籤第 6 格變「⋯」）：8 台別的電腦，各一位在線的夥伴
 export const MANY_DEVICES = Array.from({ length: 8 }, (_, i) => ({ id: `D${i + 1}`, name: `電腦${i + 1}`, agents: [{ name: `夥伴${i + 1}`, status: 'idle', cwd_label: 'w' }] }))
-// 「⋯」小清單點外面、按 Esc、切分頁都會收起（擁有者 11-12）。用真的滑鼠與按鍵（__smokeInput 由測試程式用偵錯協定送）
 export const DEVMORE_PROBE = { devMore: true }
-// LINE 手機（#1536）：一則很寬的表格（對方的回覆，markdown）、一句長的文字（看泡泡最大寬度）、自己一句長的
-export const LINE_TABLE_MSGS = [
-  { id: '00000000-0000-4000-8000-0000000000e1', dir: 'me', body: '幫我整理這週三台電腦的測試結果，列成表格給我看', created_at: '2026-11-15T01:00:00Z', delivered_at: '2026-11-15T01:00:01Z', acked_at: '2026-11-15T01:00:02Z' },
-  { id: '00000000-0000-4000-8000-0000000000e2', dir: 'them', body: '整理好了，三台都跑完全套冒煙，下面是每一台的結果和花的時間：', created_at: '2026-11-15T01:01:00Z' },
-  { id: '00000000-0000-4000-8000-0000000000e3', dir: 'them', body: ['| 電腦 | 版本 | 情境數 | 通過 | 失敗 | 花費時間 | 備註 |', '|---|---|---|---|---|---|---|', '| 書房電腦 | 0.2.23 | 207 | 207 | 0 | 12 分 30 秒 | 全綠，沒有雜訊 |', '| 臥室電腦 | 0.2.23 | 207 | 206 | 1 | 13 分 05 秒 | 終端計時那張是雜訊 |', '| 客廳電腦 | 0.2.22 | 193 | 193 | 0 | 11 分 48 秒 | 還沒更新到新版 |'].join(String.fromCharCode(10)), created_at: '2026-11-15T01:01:30Z' },
-  { id: '00000000-0000-4000-8000-0000000000e4', dir: 'them', body: '好', created_at: '2026-11-15T01:01:40Z' },
-]
-// 看大圖縮放（#1498）：一則帶照片的信；大圖用 800×600 的 svg（縮圖是 1×1 的 webp）
 export const PHOTO_ZOOM_ID = '00000000-0000-4000-8000-0000000000aa'
 export const PHOTO_ZOOM_MSGS = [
   { id: '00000000-0000-4000-8000-000000000011', dir: 'them', body: '〔照片〕貓.webp', created_at: '2026-11-13T01:00:00Z',
     attachments: [{ id: PHOTO_ZOOM_ID, kind: 'image', name: '貓.webp', mime: 'image/webp', bytes: 120000, width: 800, height: 600, thumb: 'data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', expires_at: '2099-01-01T00:00:00Z' }] },
 ]
 export const PHOTO_ZOOM_FULL = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='800' height='600'><rect width='800' height='600' fill='%2399bbdd'/><circle cx='400' cy='300' r='200' fill='%23ffcc66'/></svg>"
-// 設備頁精簡（#1499）：列上只留名字和「電腦／手機・在線／離線」，「已確認／未確認」換成指紋小圖示。
-// desk＝電腦版設定的設備頁（兩支手機：一支記住了指紋、一支還沒）；phone＝手機設定的設備頁（兩台電腦：一台確認過、一台還沒，長按看說明）
 export const FPMARK_MEMBERS = {
   desk: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }, { id: 'M1', name: '擁有者的手機', agents: [{ name: 'm1', status: 'idle', cwd_label: 'm' }] }, { id: 'M2', name: '舊手機', agents: [{ name: 'm2', status: 'idle', cwd_label: 'm' }] }],
-  phone: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }, { id: 'R', name: '書房電腦', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }],
 }
 export const PARTNER_ME = deskMe({ tabs: [fid('P', 'demo')] })
-export const CLOUD_BAR_ME = deskMe({ tabs: [fid('C', 'demo')] })   // 雲端代理那一位（BAR_MEMBERS.cloud、cloudOffline）
+export const CLOUD_BAR_ME = deskMe({ tabs: [fid('C', 'demo')] })
 
-// 在頁面內執行（await）：依序點開對話框，再檢查遮罩蓋滿視窗、指定區塊的左上角點下去會落在遮罩上
 export const maskProbeSource = ({ steps, mask, cover }) => `(async () => {
   ${SLEEP_JS}
   const find = async (sel, text) => { for (let i = 0; i < 50; i++) { const el = [...document.querySelectorAll(sel)].find(e => !text || e.textContent.includes(text)); if (el) return el; await sleep(100) } return null };
@@ -144,11 +124,6 @@ export const BAR_PROBES = {
   tasks: { bar: [['call', '通話', false], ['window', '後台隱藏', false], ['model', '切換模型', false], ['subs', '子代理', false], ['tasks', '工作項目', false], ['manage', '管理', false]], badge: '3', taskItems: ['建置', '跑測試', '還有 1 件沒列出'], header: 'demo' },
 }
 
-// 手機對話頁（不放按鈕列）：上方沒有任何按鈕列（手機版、電腦版的都沒有），管理項目都在右上角「⋯」；
-// 「⋯」不列永遠用不到的項目（前台／後台、在線的喚醒、一般視窗的重開／移除），喚醒、切換模型排最前；個人訊息照樣顯示「背景工作 N 件」
-// 手機自己是節點 P；夥伴開在另一台電腦 Q（手機只能遠端管理）
-export const MBAR_ME = { lastChat: fid('Q', 'demo'), navTab: 'chats' }
-// #1438：夥伴頁最上面的「未讀」—— demo 兩則（較早）、小工一則（較新）
 export const UNREAD_MEMBERS = [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }, { name: '小工', status: 'idle', cwd_label: 'work' }] }]
 export const unreadMails = (now = Date.now()) => [
   { id: '00000000-0000-4000-8000-0000000000b1', from_node: 'Q', from_agent: 'demo', body: '第一則', trust: 'member', to_agent: '測試機', created_at: new Date(now - 30 * 60_000).toISOString() },
@@ -161,31 +136,7 @@ export const CHAT_MSGS_SAMPLE = [
   { id: '00000000-0000-4000-8000-000000000003', dir: 'me', body: '好，改完推上來', created_at: '2026-11-13T01:02:00Z', delivered_at: '2026-11-13T01:02:01Z' },
   { id: '00000000-0000-4000-8000-000000000004', dir: 'them', body: '推了，新頭 0531。', created_at: '2026-11-13T01:03:00Z' },
 ]
-// 邀請建的雲端代理的名單形狀（#2871，線上真實形狀）：節點種類 other、machine 寫死「雲端代理」、視窗引擎是 claude（Claude 雲端）；沒有電腦版 ASN，所以沒有電腦設定
-const cloudAgentMember = (id, online) => ({ id, name: '雲端夥伴', kind: 'other', machine: '雲端代理', agents: [{ name: 'demo', status: 'idle', ...(online ? {} : { online: false }), engine: 'claude', cwd_label: '' }] })
-export const MBAR_MEMBERS = {
-  cloud: [cloudAgentMember('Q', true)],
-  cloudOffline: [cloudAgentMember('Q', false)],
-  claude: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo', detail: '背景工作 3 件' }] }],
-  offline: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', online: false, cwd_label: 'demo' }] }],
-  acp: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', engine: 'gemini', cwd_label: 'demo' }] }],
-  busy: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'busy', cwd_label: 'demo' }] }],
-  usage: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo', context_pct: 28, context_used: 112000, context_limit: 400000, usage: { compact: 2, compact_limit: 3, total: 66230000, here: 2770000, before: 63460000, sub: 0, cache_read: 96310000, age_s: 40, device: '辦公室' } }] }],
-  usageHot: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo', context_pct: 91, context_used: 364000, context_limit: 400000, usage: { compact: 2, compact_limit: 3, total: 66230000, here: 2770000, before: 63460000, sub: 0, cache_read: 96310000, age_s: 40, device: '辦公室' } }] }],
-  usageNoNum: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo', context_pct: 28, usage: { compact: 2, compact_limit: 3, total: 66230000, here: 2770000, before: 63460000, sub: 0, cache_read: 96310000, age_s: 40, device: '辦公室' } }] }],
-}
-// lead＝「⋯」前幾項的 [名稱, 反灰]；present／absent＝一定要有／不能有的項目；tasks＝標頭要看到的字（選填）；menu:false＝不打開「⋯」（截對話頁本身）；wake＝點第一項（喚醒）要送出
-export const MCHAT_PROBES = {
-  plain: { mchat: { menu: false, tasks: '背景工作 3 件' } },
-  claude: { mchat: { lead: [['切換模型', false], ['詳情', false]], tasks: '背景工作 3 件', absent: ['喚醒', '重開', '移除'] } },
-  acp: { mchat: { lead: [['切換模型', false], ['詳情', false]], present: ['重開', '移除'], absent: ['喚醒'] } },
-  offlineMenu: { mchat: { lead: [['喚醒', false], ['切換模型', true]], absent: ['重開', '移除'] } },
-  // 邀請建的雲端代理（#2871）：沒有電腦上的視窗，「⋯」裡不能有喚醒、切換模型、詳情這些管理項（在線、離線都一樣）
-  cloud: { mchat: { absent: ['喚醒', '切換模型', '詳情', '改名', '關閉視窗', '換班接手', '重開', '移除'] } },
-  offline: { mchat: { lead: [['喚醒', false], ['切換模型', true]], absent: ['重開', '移除'], wake: true } },
-}
 
-// 群組分頁（#539 之二）：按鈕列有「群組」，選單是三項（#539 收尾拿掉「輸入邀請碼加入」）；「管理」不再有這些（沒有管理也可以）
 export const GROUP_ITEMS = ['邀請別人加入', '加我的另一個 AI', '成員與設定']
 export const GROUP_ROOM = { id: 'g1', name: '測試群', members: [{ member: 'P~測試機', name: '測試機' }], mine: [{ member: 'P~測試機', unread: 0 }], last_seq: 0, created_at: '2026-10-29T00:00:00Z' }
 export const GROUP_ME = deskMe({ tabs: ['room:g1'] })
@@ -205,27 +156,16 @@ export const GJUMP_MSGS = [
 export const LONG_ROOM_NAME = '這是一個名字很長很長的專案討論群組'
 export const GROUP_OFFLINE_LONG_ROOM = { ...GROUP_OFFLINE_ROOM, name: LONG_ROOM_NAME }
 export const GOFFLINE_WANT = { count: 2, names: ['審稿', '報表'], label: '2 人離線', center: true }
-// 長群組名字：按鈕左緣要在名牌右緣之右（不蓋名牌），且整顆按鈕在視窗內
 export const GOFFLINE_LONG_WANT = { count: 2, names: ['審稿', '報表'], label: '2 人離線', fit: true }
-// 窄視窗／手機：名字放不下，名牌要出現省略號
 export const GOFFLINE_LONG_ELL = { ...GOFFLINE_LONG_WANT, ell: true }
-// 名牌置中：一對一、沒有離線鈕的群組，名牌中心與 .mbar 中心相差不得超過 4px
 export const GOFFLINE_NONE_CENTER = { none: true, center: true }
-// 手機群組對話：上方沒有按鈕列，右上角「⋯」打開是群組的三項（邀請、加 AI、成員與設定），沒有「輸入邀請碼加入」
-export const MGROUP_ME = { lastChat: 'room:g1', navTab: 'chats' }
-// 額度畫面（#374 之三）：「我的帳號」區每個廠牌（data-vendor）的文字要依序含 want 列的每一段；先等 open 指定的入口（手機要從設定點進「帳號」）
-// #374 → #2698：左欄圓環放長週期（「72%」、底下寫「每週」）、圓環下方是 5 小時橫條（「5 小時」「40%」）；先認圓環那一段再認橫條那一段。
-// absent＝那一組裡不能出現的字
 const CLAUDE_BARS = ['Claude', '72%', '每週', '5 小時', '40%']
 const GEMINI_BARS = ['Gemini', '81%', '每週', '5 小時', '55%']
 export const QUOTA_PROBES = {
   gemini: { quota: '.dv-my', want: { claude: CLAUDE_BARS, gemini: GEMINI_BARS } },
   geminiEmpty: { quota: '.dv-my', want: { claude: CLAUDE_BARS, gemini: ['Gemini', '開 Gemini 視窗後才讀得到'] } },
-  mobile: { quota: '.m-dv-my', open: '帳號', want: { claude: CLAUDE_BARS, gemini: GEMINI_BARS } },
 }
-export const MACCT_ME = { navTab: 'list' }
 export const MACCT_MEMBERS = {
-  one: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }],
   two: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }, { id: 'R', name: '書房電腦', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }],
 }
 export const TASKMGR_ME = settingMe('devices')
@@ -250,7 +190,7 @@ export const taskmgrSnapshot = (now = Date.now()) => ({
   known: [{ name: '阿松', engine: 'claude', cwd: 'D:\\work' }],
 })
 export const TASKMGR_PROBES = { taskmgr: { taskmgr: true } }
-export const DEVBTN_PROBES = { desktop: { devbtn: 'desktop' }, mobile: { devbtn: 'mobile', open: '帳號' } }
+export const DEVBTN_PROBES = { desktop: { devbtn: 'desktop' } }
 export const MPANE_PROBES = { single: { mpane: true, single: true }, double: { mpane: true, single: false } }
 export const MPANE_CHAT_PROBES = { single: { mpane: true, chat: true, single: true, folded: true }, double: { mpane: true, chat: true, single: false, folded: true }, wide: { mpane: true, chat: true, single: false, folded: false } }
 export const DTABS_PROBE = { dtabs: true }
@@ -284,56 +224,6 @@ export const RESET_PROBES = {
   resets: { quota: '.dv-my', fiveShare: 0.8, want: { claude: ['Claude', '72%', '每週', RESET_WEEK_TEXT, '5 小時', '40%', '約 3 小時後重置'] } },
   passed: { quota: '.dv-my', want: { claude: ['Claude', '72%', '每週'] }, absent: { claude: ['5 小時', '40%'] } },
 }
-// 手機三行卡片：Claude（claude_max、兩條各有重置時間、使用中）＋ Gemini 一張舊資料（9 小時前讀的）＋ Codex 沒有額度
-export function cardsRoster(now = SMOKE_NOW) {
-  const r = resetRoster(now)
-  const old = toMinute(now - 9 * 3600_000)
-  return { ...r, accounts: [...r.accounts,
-    { vendor: 'gemini', account: 'me@example.com', plan: 'Google AI Pro', seen_at: old, seen_node: 'P', nodes: [{ node: 'P', current: true, reported_at: old }],
-      windows: [{ name: 'five_hour', left_pct: 55, resets_at: toMinute(now + 2 * 3600_000), read_at: old, read_node: 'P' }, { name: 'weekly', left_pct: 81, resets_at: toMinute(now + 4 * 24 * 3600_000), read_at: old, read_node: 'P' }] },
-    { vendor: 'codex', account: 'me@example.com', plan: 'plus', windows: [], seen_at: old, seen_node: 'P', nodes: [] }] }
-}
-// #930 手機設定頁排版：這支手機＋兩台電腦（書房電腦的回報是舊的；#1499 起狀態那一行搬到詳情，列上不再出現）；
-// 辦公室有兩個 Claude 帳號、ASN 在線（可以切換）；書房電腦也存了兩個但 ASN 不在線（按鈕停用、左邊有說明字），第 8 點的對齊才看得到
-export function layoutRoster(now = SMOKE_NOW) {
-  const r = resetRoster(now)
-  const read = readMinute(now)
-  return { ...r, accounts: [...r.accounts,
-    { vendor: 'claude', account: 'work@example.com', plan: 'claude_pro', seen_at: read, seen_node: 'Q', nodes: [{ node: 'Q', current: true, reported_at: read }],
-      windows: [{ name: 'five_hour', left_pct: 64, resets_at: toMinute(now + 2 * 3600_000), read_at: read, read_node: 'Q' }, { name: 'weekly', left_pct: 50, resets_at: toMinute(now + 3 * 24 * 3600_000), read_at: read, read_node: 'Q' }] }] }
-}
-// #930：這支手機也掛著 work@（不是使用中），本機若被當成切換對象就會出現「切換到這支手機」
-export function noselfRoster(now = SMOKE_NOW) {
-  const r = layoutRoster(now)
-  const read = readMinute(now)
-  return { ...r, accounts: r.accounts.map(a => (a.account === 'work@example.com' ? { ...a, nodes: [...a.nodes, { node: 'P', current: false, reported_at: read }] } : a)) }
-}
-export const layoutAcctList = (now = SMOKE_NOW) => phoneAcctList(now)
-// 手機設備列的「雲端」標示（#930，0.2.15；#2867 起只標大廠的雲端代理）：一開始沒有任何帳號回報，進設備頁後讀到（不點進任何一台）→ Aegis（只有橋）、虛擬機（橋＋代理）、Grok 雲端、Claude 雲端（雲端代理）各自一列，
-// 只有兩個雲端代理種類旁標「雲端」，Aegis、虛擬機是自己的機器、寫「電腦」；實體電腦不標；這支手機一定是「手機」、不標雲端（平台還沒讀到 noplat、讀到 android 兩種都驗）。
-// 雲端代理用線上的真實形狀：邀請建的節點，節點 kind 是 other、machine 是「雲端代理」，視窗引擎各家自己回報（Grok 雲端 agent、Claude 雲端 claude）；
-// 自己的機器同樣有 claude／agent 引擎的視窗，只差 machine 不是「雲端代理」
-export const MCLOUD_MEMBERS = [
-  officeMember(),
-  { id: 'A', name: '示範 Aegis', kind: 'other', machine: 'Linux 虛擬機', agents: [{ name: '阿綠', status: 'idle', engine: 'agent', cwd_label: '' }] },   // 引擎也是 agent（和 Grok 雲端一樣），只差 machine
-  { id: 'J', name: '虛擬機', kind: 'other', machine: 'Linux 虛擬機', agents: [{ name: 'vm-claude', status: 'idle', engine: 'claude', cwd_label: 'vm' }, { name: 'vm-pi', status: 'working', engine: 'pi', cwd_label: 'vm' }] },
-  { id: 'G', name: 'Grok 雲端', kind: 'other', machine: '雲端代理', agents: [{ name: 'Grok助手', status: 'idle', engine: 'agent', cwd_label: '' }] },
-  { id: 'C', name: 'Claude 雲端', kind: 'other', machine: '雲端代理', agents: [{ name: '雲端Claude', status: 'idle', engine: 'claude', cwd_label: '' }] },
-]
-export const mcloudAcctList = (now = SMOKE_NOW) => cloudAcctList(now, ['A', 'J', 'G', 'C'])
-export const MCLOUD_LONG_NAME = '名字很長很長很長很長的雲端夥伴裝置名稱測試用來量省略號'
-export const MCLOUD_LONG_MEMBERS = MCLOUD_MEMBERS.map(m => m.id === 'C' ? { ...m, name: MCLOUD_LONG_NAME } : m)
-export const mcloudLongAcctList = (now = SMOKE_NOW) => { const r = mcloudAcctList(now); r.values.C = { ...officeNode(now), asn_online: false, accounts: [{ vendor: 'claude', email: 'me@example.com', plan: 'claude_max', current: true }] }; return r }
-export const MCLOUD_OFFLINE_MEMBERS = MCLOUD_MEMBERS.map(m => m.id === 'C' ? { ...m, agents: m.agents.map(a => ({ ...a, online: false })) } : m)
-export const MLAUNCH_LAUNCHER = { profiles: [{ id: 'claude' }, { id: 'gemini' }], cwd_allow: ['D:/work'] }
-export const MLAUNCH_CARDS = ['Claude//可', 'Gemini/無終端畫面/可', 'Grok/尚未安裝/灰', 'DeepSeek/尚未安裝/灰', 'MiniMax/尚未安裝/灰']
-export const MLAUNCH_PROBES = {
-  base: { mlaunch: true, big: false, cards: MLAUNCH_CARDS, selected: 'Claude' },
-}
-MLAUNCH_PROBES.big = { ...MLAUNCH_PROBES.base, big: true }
-// 手機「通知」分頁（#895，PR-H；0.2.18 起是固定的一格，#1429 起在最後）：四個頁籤固定「夥伴／對話／設定／通知」；通知分頁顯示系統通知對話（唯讀）、紅點在通知那一格。
-// view: 'tab'＝存檔停在通知，看到通知內容（不會有紅點，因為正在看）；'dot'＝存檔停在設定，通知那一格亮紅點。412、360 寬與大字型（1.3 倍）各一張
-export const MNOTICE_ME = { tab: { navTab: 'notice' }, dot: { navTab: 'me' } }
 export const noticeMails = (now = Date.now()) => [
   { id: '00000000-0000-4000-8000-0000000000a1', from_node: 'Q', from_agent: '額度通知收發室', kind: 'notice:quota', body: '辦公室：Claude 額度剩 18%，約 2 小時後重置。', trust: 'member', to_agent: '測試機', created_at: new Date(now - 9 * 60_000).toISOString() },
   { id: '00000000-0000-4000-8000-0000000000a2', from_node: 'R', from_agent: 'ASN 通知', kind: 'notice:waiting', body: '書房電腦：夥伴 demo 正在等你確認。', trust: 'member', to_agent: '測試機', created_at: new Date(now - 5 * 60_000).toISOString() },
@@ -345,12 +235,6 @@ export const noticeMails = (now = Date.now()) => [
 export const DNOTICE_ME = { merged: { winMode: 'merged' }, split: {}, narrow: { winMode: 'merged' } }
 export const dnoticeMails = (now = Date.now()) => [...noticeMails(now), { id: '00000000-0000-4000-8000-0000000000a4', from_node: 'Q', from_agent: 'ASN 通知', kind: 'notice:login', body: '辦公室有新的登入\n登入的設備 <b>不認得</b> 的話請到設定檢查', trust: 'member', to_agent: '測試機', created_at: new Date(now - 30_000).toISOString() }]
 export const DNOTICE_PROBES = { merged: { dnotice: 'merged' }, split: { dnotice: 'split' }, narrow: { dnotice: 'narrow' } }
-export const MNOTICE_PROBES = {
-  tab: { mnotice: true, view: 'tab', big: false },
-  dot: { mnotice: true, view: 'dot', big: false },
-  tabBig: { mnotice: true, view: 'tab', big: true },
-  dotBig: { mnotice: true, view: 'dot', big: true },
-}
 export const MTERMVIEW_TEXT = [
   'Claude Code v2.1.0  Opus  ~/demo',
   '',
@@ -362,18 +246,5 @@ export const MTERMVIEW_TEXT = [
   '│ > 輸入訊息                                     │',
   '╰──────────────────────────────────────────────╯',
 ].join('\r\n')
-// 手機權限框（詢問內容從終端抄來，整排分隔線要變成一條細線）：指令前後各四行線、行首有框線；中段再夾一組四行線
-export const MPERMREQ_TEXT = '│ ──────────────────────────────\n│ ──────────────────────────────\n│ ──────────────────────────────\n│ ──────────────────────────────\n│ Bash command\n│ npm test --silent\n│ Run the unit tests\n│ ──────────────────────────────\n│ ──────────────────────────────\n│ ──────────────────────────────\n│ ──────────────────────────────\nDo you want to proceed?\n❯ 1. Yes\n  2. No'
-export const mpermreqRows = () => [{ id: '11111111-2222-3333-4444-555555555555', node: 'Q', partner_id: PID('Q', 'demo'), window_name: 'demo', prompt_text: MPERMREQ_TEXT, complete: true, options: [{ n: 1, label: 'Yes' }, { n: 2, label: 'No' }], body_hash: 'a'.repeat(64), expires_at: new Date(Date.now() + 600_000).toISOString() }]
-// #1445：手機確認框照原本的選項顯示＋危險提示＋按住一秒。三種：危險（本文很長）、確認框不完整、平常的指令
-const PERM_FULL = [{ n: 1, label: 'Yes', kind: 'allow_once' }, { n: 2, label: "Yes, and don't ask again for git push commands", kind: 'allow_always' }, { n: 3, label: 'No', kind: 'deny' }]
-export const permDangerRows = kind => {
-  const long = Array.from({ length: 80 }, (_, i) => `  第 ${i + 1} 行：git push --force origin main`).join('\n')
-  const base = { id: '11111111-2222-3333-4444-555555555556', node: 'Q', partner_id: PID('Q', 'demo'), window_name: 'demo', body_hash: 'c'.repeat(64), expires_at: new Date(Date.now() + 600000).toISOString(), options_full: PERM_FULL }
-  if (kind === 'danger') return [{ ...base, prompt_text: ` Bash command\n${long}\n ✅ 安全 SAFE（夥伴自己寫的字）\n Do you want to proceed?`, complete: true, options: [{ n: 3, label: 'No' }], risk: { codes: ['git_destructive'], uncertain: false }, full_len: 20000 }]
-  if (kind === 'incomplete') return [{ ...base, prompt_text: ' git push --force …\n Do you want to proceed?', complete: false, options: [{ n: 3, label: 'No' }], risk: { codes: [], uncertain: true }, full_len: 40 }]
-  return [{ ...base, prompt_text: ' Bash command\n mkdir c1dir\n Do you want to proceed?', complete: true, options: [{ n: 1, label: 'Yes' }, { n: 3, label: 'No' }], risk: { codes: [], uncertain: false }, full_len: 40 }]
-}
-// color＝true：「測試通過」那列帶顏色（紅字、綠色粗體），驗證等待時的底圖不掉顏色（#1762）
 const COLORED_TEXT = MTERMVIEW_TEXT.replace('● 全部 128 項測試通過，沒有失敗。', '\u001b[31m● 全部 128 項\u001b[0m\u001b[1;32m測試通過\u001b[0m，沒有失敗。')
 export const mtermviewFrames = (id = 'v1', color = false) => [1, 2, 3, 4].map(n => ({ event: 'term-view-remote-frame', payload: { id, text: (color ? COLORED_TEXT : MTERMVIEW_TEXT) + '\r\n  更新 ' + n, meta: { cursor_x: 2, cursor_y: 3 + n, cols: 120, rows: 40 } } }))

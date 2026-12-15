@@ -575,19 +575,22 @@ pub fn roster_body_with_procs(windows: &[Window], asn_window: Option<&str>, laun
                 o["context_limit"] = json!(l);
             }
             if w.mod_loaded {
-                o["mod_loaded"] = json!(true); // 可選欄位：這個視窗有載入外掛；舊後台會丟掉，舊用戶端略過
+                o["mod_loaded"] = json!(true);
             }
             if let Some(m) = &w.model {
-                o["model"] = json!(m); // 可選欄位：背後的模型；後台名單本來就收 model，舊用戶端略過
+                o["model"] = json!(m);
             }
             if let Some(h) = w.hidden {
-                o["hidden"] = json!(h); // 可選欄位：主控台視窗是否隱藏；舊後台會丟掉，舊用戶端略過
+                o["hidden"] = json!(h);
             }
             if w.elevated {
-                o["elevated"] = json!(true); // 可選欄位：視窗是系統管理員身分開的、收發室轉不進去；舊後台會丟掉，舊用戶端略過
+                o["elevated"] = json!(true);
             }
             if let Some(k) = &w.kind {
-                o["kind"] = json!(k); // 只能自己收信的視窗（selfpull）；後台收任意小寫種類，仍是可收信的條目
+                o["kind"] = json!(k);
+            }
+            if let Some(id) = &w.partner_id {
+                o["partner_id"] = json!(id);
             }
             o
         })
