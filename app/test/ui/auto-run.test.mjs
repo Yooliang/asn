@@ -176,6 +176,6 @@ test('背景夥伴（Gemini、Grok 的內建通道）沒有看畫面入口；終
   assert.match(src, /const canRemote = computed\(\(\) => !canTermView\.value && !isBackgroundPartner\(props\.friend\) && remoteEntry\(/)
   assert.match(src, /const mSwitch = computed\(\(\) => props\.noBar && canRemote\.value\)/)
   assert.match(src, /const remoteShown = computed\(\(\) => remoteOn\.value && canRemote\.value\)/)
-  assert.match(src, /const keyRowShown = computed\(\(\) => props\.noBar && remoteShown\.value\)/)
+  assert.match(src, /const keyRowShown = computed\(\(\) => props\.noBar && \(remoteShown\.value \|\| pendingTerm\.value\)\)/)
   assert.match(src, /\(canRemote\.value \? \{ ready: true, on: remoteShown\.value, label: REMOTE_LABEL/)
 })

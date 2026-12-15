@@ -131,7 +131,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         };
         let snap = self.view_snapshot(id)?;
         if !snap.send_granted || snap.cwd.trim().is_empty() {
-            return Err("這個工作資料夾還沒有使用者的授權，不能打字".into());
+            return Err(super::term_view::VIEW_INPUT_UNTRUSTED.into());
         }
         let dir = self.dir()?;
         let w = self.wez(&dir);

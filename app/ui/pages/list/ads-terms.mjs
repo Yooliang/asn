@@ -87,7 +87,7 @@ export async function submitPartnerDlg() {
       if (!body) throw new Error('那台的 pi 模型清單裡沒有這個模型，請重新選一次')
       const r = await launchApi.launch(body)
       if (!r?.id) throw new Error('送出失敗')
-      launchTrack.value = [...launchTrack.value, { id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), profile: partnerDlg.profile, model: body.model ?? '' }]
+      launchTrack.value = [...launchTrack.value, { id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), profile: partnerDlg.profile, model: body.model ?? '', pendingId: pend.id }]
       showPartnerProgress(launchProgressView(null, false), r.id)
       followPartnerLaunch({ id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), model: body.model ?? '' }, launchApi)
     }
@@ -133,6 +133,12 @@ function followPartnerLaunch(t, api) {
   }).then(appeared => { if (appeared && run === followSeq) partnerDlg.friendId = resolveTyped([...core.friends.values()], t.node, t.name, { live: true })?.id ?? '' })
 }
 export function partnerAct(a) {
+  if (a === 'view') {
+    const pendingId = launchTrack.value.find(t => t.id === partnerDlg.progress?.id)?.pendingId
+    closePartnerDlg()
+    if (pendingId) void openChat(pendingId)
+    return
+  }
   if (a === 'retry') { followSeq++; Object.assign(partnerDlg, { progress: null, step: 3, error: '' }); return }
   const id = partnerDlg.friendId
   closePartnerDlg()

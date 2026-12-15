@@ -274,7 +274,7 @@ test('#2604 結構：手機每一個底部浮層（m-ops-panel）都掛 sheet �
 })
 
 test('#2604 結構：對話輸入列與終端按鍵列只在手機掛 foot 錨點（電腦的 DOM 不多出屬性）', () => {
-  const t = read('lib/chat/chatpane/template.mjs')
+  const t = read('lib/chat/chatpane/template.mjs') + read('lib/term/term-key-area.mjs')
   const line = re => t.split('\n').find(l => re.test(l)) ?? ''
   assert.match(line(/class="compose-row"/), /:data-toast-anchor="phone \? 'foot' : null"/, '輸入列：手機才是 foot 錨點')
   assert.match(line(/class="m-term-keys"/), /:data-toast-anchor="phone \? 'foot' : null"/, '終端按鍵列：手機才是 foot 錨點')

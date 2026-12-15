@@ -157,6 +157,7 @@ pub fn end_text(reason: &str) -> &'static str {
         "expired" => "時間到了，要再看請再按一次",
         "viewer_ended" | "ended" => "已經結束",
         "bad_frames" => "收到的畫面一直解不開，已經結束",
+        "input_untrusted" => "這位夥伴的工作資料夾在那台還沒有授權，不能從別台打字。把它「關閉視窗」再「喚醒」一次就可以了。",
         "input_stalled" | "input_stopped" => "網路不穩，打字已經停止，最後幾個字可能沒送到",
         "read_failed" => "那台電腦暫時讀不到畫面，可以試著重新啟動那台的終端服務，或稍後再看一次",
         "seal_failed" => "那台電腦這次沒能把畫面傳過來，請稍後再看一次；一直這樣的話，請重新啟動那台的 ASN",
@@ -249,6 +250,9 @@ mod tests {
         assert_ne!(end_text("busy"), end_text("rejected"), "忙碌要有自己的一句話，不能和沒接受混在一起");
         assert_eq!(end_text("input_off"), "那台的版本還關著遠端打字，請先更新那台的 ASN，再重新開始");
         assert_ne!(end_text("input_off"), end_text("rejected"), "舊版關著遠端打字要有自己的一句話");
+        assert_eq!(end_text("input_untrusted"), "這位夥伴的工作資料夾在那台還沒有授權，不能從別台打字。把它「關閉視窗」再「喚醒」一次就可以了。");
+        assert_ne!(end_text("input_untrusted"), end_text("input_stopped"), "沒授權和網路不穩各講各的");
+        assert!(end_text("input_stopped").contains("網路不穩"), "舊版那台回的舊原因照舊");
         assert!(end_text("held_prompt").starts_with("對方畫面出現需要本人確認的框，這次觀看和遠端輸入都已經結束"));
     }
 
@@ -270,9 +274,8 @@ mod tests {
         v.set_end("s3", "expired");
         v.remove("s3");
         assert_eq!(v.take_end("s3"), None);
-        // 白話：不帶英文代碼，要說發生什麼、可以怎麼做
         assert_eq!(end_text("read_failed"), "那台電腦暫時讀不到畫面，可以試著重新啟動那台的終端服務，或稍後再看一次");
-        for code in ["read_failed", "seal_failed", "ctl_lost", "not_allowed", "session_gone", "input_idle", "input_stopped"] {
+        for code in ["read_failed", "seal_failed", "ctl_lost", "not_allowed", "session_gone", "input_idle", "input_stopped", "input_untrusted"] {
             let t = end_text(code);
             assert_ne!(t, end_text("沒有這個代碼"), "{code} 要有自己的一句話");
             assert!(!t.contains('_') && t.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "{t}");
@@ -289,6 +292,9 @@ mod tests {
         assert_eq!(receive_end(&mut rx, "end", &json!({ "x": w })), None);
         assert_eq!(receive_end(&mut rx, "end", &json!({ "w": "亂寫的" })), None);
         assert_eq!(receive_end(&mut rx, "end", &json!({ "w": w })).as_deref(), Some("read_failed"));
+        let untrusted = crate::view_frame::seal_end(&a, "s1", 5, "input_untrusted").unwrap();
+        let got = receive_end(&mut rx, "end", &json!({ "w": untrusted })).unwrap();
+        assert!(end_text(&got).contains("還沒有授權"), "端對端加密通道裡的新原因碼，D 端換成授權那一句");
         let forged = crate::view_frame::seal_end(&test_key(9), "s1", 9, "read_failed").unwrap();
         assert_eq!(receive_end(&mut rx, "end", &json!({ "w": forged })), None, "別人偽造的不算");
     }

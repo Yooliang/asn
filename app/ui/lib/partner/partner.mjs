@@ -2,6 +2,7 @@
 import { MODEL_CATALOG } from '../launch/model-catalog.mjs'
 import { hasTyped } from '../partner-id.mjs'
 import { OPENING_TEXT } from '../launch/open-wait.mjs'
+import { stuckFromRow, stuckShortOf } from '../launch/stuck-where.mjs'
 
 export { MODEL_CATALOG } from '../launch/model-catalog.mjs'
 
@@ -37,9 +38,27 @@ export function pendingFriend({ node, device, name, profileId, mode, launchDispl
   }
 }
 
+export function applyLaunchStuck(pending, tracks, rows) {
+  let changed = false
+  const next = pending.map(p => {
+    const t = tracks.find(x => x.pendingId === p.id)
+    const row = t ? rows.find(r => r.id === t.id) : null
+    const s = row ? stuckFromRow(row) : null
+    if (!s) {
+      if (!p.stuck || !row || (row.status !== 'ok' && row.status !== 'unconfirmed')) return p
+      changed = true
+      return { ...p, stuck: '', gaveUp: false, firstNotSent: false, psm: OPENING_TEXT }
+    }
+    const code = s.code || 'unknown'
+    if (p.stuck === code && p.gaveUp === s.gaveUp && p.firstNotSent === s.firstNotSent) return p
+    changed = true
+    return { ...p, stuck: code, gaveUp: s.gaveUp, firstNotSent: s.firstNotSent, psm: stuckShortOf(code) }
+  })
+  return changed ? next : pending
+}
+
 export function injectPendingGroups(groups, pending) {
   if (!pending.length) return groups
-  // 分組依設備時放進那台的組；依狀態分組時放進「待處理」組（#3293）；依廠商分組時另立最上面的「待處理」組（#3113：以前整列不見；列上的狀態字仍是「開啟中」）
   const inGroup = (g, p) => (g.kind === 'device' && g.node === p.node) || g.key === 'status:pending'
   const loose = pending.filter(p => !groups.some(g => inGroup(g, p)))
   const out = groups.map(g => {
