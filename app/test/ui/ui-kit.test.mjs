@@ -254,6 +254,9 @@ test('#4445 共用按鈕觸控高度：觸控輸入 44px，滑鼠照舊 28px，�
   const voice = read('../../ui/parts/voice-panel.mjs')
   assert.match(voice, /<asn-button @click="\$emit\('preview'\)"/, '試聽鈕是共用按鈕')
   assert.match(voice, /<asn-button @click="\$emit\('mic-settings'\)"/, '到系統設定開啟鈕是共用按鈕')
+  assert.match(read('../../ui/parts/parts.css'), /:root\[data-input="touch"\] \.chat-area\.m-body\{--btn-h:44px\}/, '窄版對話區掛 m-body 把鈕高設回 40px，觸控時要拉回 44px')
+  assert.match(read('../../ui/pages/list/list.html'), /class="chat-area" :class="\{ 'm-body': narrow\.on \}"/, '窄版對話區確實掛 m-body')
+  assert.match(read('../../ui/lib/chat/chatpane/template.mjs'), /<asn-button level="primary" class="composer-send"/, '傳送鈕是共用按鈕，吃得到這條規則')
 })
 
 test('#2105 三個頁面都載入 kit.css（電腦主視窗、手機、分離的對話視窗）', () => {
