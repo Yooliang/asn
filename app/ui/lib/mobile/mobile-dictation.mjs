@@ -107,7 +107,7 @@ export function createMobileDictation({
 
   function hear() {
     listening = true
-    try { native.listen(namesJsonOf(hints), true, 'zh-TW'); return true } catch (e) { log(`語音輸入開始聽失敗：${e?.message}`); end(DICT_NOTES.other); return false }
+    try { native.listen(namesJsonOf(hints), true, phoneSttLangTag(lang())); return true } catch (e) { log(`語音輸入開始聽失敗：${e?.message}`); end(DICT_NOTES.other); return false }
   }
 
   function again(ms) {
