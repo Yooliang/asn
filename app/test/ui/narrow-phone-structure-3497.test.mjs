@@ -169,8 +169,6 @@ test('#3497 丙還原驗證：四項任一邊多一處沒登記差異會紅，�
     c[page].aero.narrow.blocks = []
     assert.ok(knownDiffProblems(c).some(p => p.includes(page + '/aero/blocks')), page)
   }
-  const probe = fs.readFileSync(new URL('../smoke/probes/width390.mjs', import.meta.url), 'utf8')
-  for (const branch of ["kind === 'phone-account'", "kind === 'phone-device'", "kind === 'phone-notice'", "kind === 'phone-swipe'"]) assert.ok(probe.includes(branch), branch)
   const base = { store_load: { values: { me: '{}' } } }
   const t = width390.table({ probe: { width390: 'account' } }, base)
   assert.equal(JSON.parse(t.store_load.values.me).winMode, 'merged')

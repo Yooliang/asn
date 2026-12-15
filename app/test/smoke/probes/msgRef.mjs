@@ -1,9 +1,3 @@
-// 冒煙探測「訊息裡的編號可以點檢查」（probe.msgRef，#1530、#1776）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-// 群組裡有一則「請看 #3880 和 #1512；Yooliang/asn#1751；回 #3850 說的。`#3881` 不動，https://example.com/#3882 也不動」，畫面上已載入第 3871～3920 則：
-//   #3880＝範圍內→群組；#1512＝範圍外的單獨編號→普通文字（群組裡要連 GitHub 一律寫全名）；Yooliang/asn#1751＝全名→顯示「asn#1751」連 GitHub；
-//   #3850＝範圍外但寫成「回 #3850」→群組；程式碼與網址裡的不處理。
-// 用真的點擊：點「asn#1751」開 https://github.com/Yooliang/asn/issues/1751（open_link）；點 #3880 跳到那一則並標亮；
-// 點 #3850 先往前載入（since 3849）再跳過去標亮。手機另外長按「asn#1751」：下方顯示「開啟 GitHub Yooliang/asn#1751」、不開網頁。探測原始碼是字串，裡面不寫反斜線
 import { AT_JS, CHATPANE_FN_JS, OK_CATCH_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, pollJs } from '../smoke-probe-js.mjs'
 
 export const REF_LAST = 3920
@@ -13,10 +7,8 @@ const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i)
 export const REF_RECENT = [...range(REF_LAST - 49, REF_LAST - 1).map(s => msg(s, `第 ${s} 則`)), msg(REF_LAST, REF_BODY)]
 export const REF_OLDER = range(3850, REF_LAST - 50).map(s => msg(s, `第 ${s} 則`))
 
-export const msgRefProbeSource = ({ msgRef }) => `(async () => {
+export const msgRefProbeSource = () => `(async () => {
   try {
-  const want = ${JSON.stringify(msgRef)};
-  const phone = want.mode === 'phone';
   ${SLEEP_JS}
   const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
   ${AT_JS}
@@ -39,17 +31,6 @@ export const msgRefProbeSource = ({ msgRef }) => `(async () => {
   const refEl = t => [...host.querySelectorAll('.msg-ref')].find(e => e.textContent === t);
   const calls = () => (globalThis.__smokeCalls || []);
   const opens = () => calls().filter(c => c[0] === 'open_link');
-  const bar = () => [...document.querySelectorAll('.typing')].find(vis);
-  // 手機：長按全名只顯示提示，不開網頁
-  if (phone) {
-    const n0 = opens().length;
-    await real(refEl('asn#1751'), { hold: [...at(refEl('asn#1751')), 800] });
-    const tip = await wait(() => (bar()?.textContent || '').includes('開啟 GitHub Yooliang/asn#1751'), 20);
-    if (!tip) return { ok: false, why: '長按 asn#1751 沒有顯示提示：' + (bar()?.textContent || '（下方沒有提示列）') };
-    await sleep(400);
-    if (opens().length !== n0) return { ok: false, why: '長按 asn#1751 卻開了網頁' };
-    await sleep(3200);
-  }
   // 1. 點全名：用 open_link 開固定的 github.com 網址
   const n1 = opens().length;
   await real(refEl('asn#1751'));
@@ -93,7 +74,7 @@ const desk = (name, skin) => ({ name, page: 'pages/list/list.html', width: 900, 
 export default {
   key: 'msgRef',
   kind: '訊息裡的編號可以點檢查',
-  source: probe => msgRefProbeSource(probe),
+  source: () => msgRefProbeSource(),
   scenarios: [
     desk('list-msg-ref'), desk('list-msg-ref-modern', 'modern'), desk('list-msg-ref-line', 'line'),
   ],
