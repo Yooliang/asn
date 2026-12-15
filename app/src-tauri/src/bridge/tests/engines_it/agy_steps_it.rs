@@ -62,3 +62,66 @@ async fn _3823_agy_讀登入資料_不給換方法_直接中止() {
     h.wait("讀取被中止", |h| h.bodies().iter().any(|b| b.contains("想做不被允許的事"))).await;
     assert!(!h.log_text().contains("接回同一段對話"), "{}", h.log_text());
 }
+
+async fn quiet_turn(uh: &tempfile::TempDir, message: &str, want: &str) -> (String, String) {
+    let up = uh.path().display().to_string();
+    let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({"turn_timeout_ms": 3000}))])), &[("USERPROFILE", &up)], "acp", &[]).await;
+    h.put_pull(to_agent(1, "Gemini", message)).await;
+    h.wait(want, |h| h.bodies().iter().any(|b| b.contains(want))).await;
+    (h.bodies().remove(0), h.log_text())
+}
+
+fn subagent_message(uh: &tempfile::TempDir, ms: u64, mode: &str) -> String {
+    let brain = uh.path().join(".gemini").join("antigravity-cli").join("brain");
+    format!("@@SUBAGENT {} {ms} {mode}", brain.display())
+}
+
+#[tokio::test]
+async fn _3865_agy_主輸出安靜但子代理還在寫記錄_超過安靜上限也不中止() {
+    let uh = agy_home();
+    let (reply, log) = quiet_turn(&uh, &subagent_message(&uh, 7000, "busy"), "sub-done").await;
+    assert!(!reply.contains("太久沒有動靜"), "{reply}");
+    assert!(log.contains("子代理還在寫記錄"), "{log}");
+}
+
+#[tokio::test]
+async fn _3865_agy_子代理也沒再寫記錄_照原本中止() {
+    let uh = agy_home();
+    let (reply, _) = quiet_turn(&uh, &subagent_message(&uh, 20000, "silent"), "太久沒有動靜").await;
+    assert!(!reply.contains("sub-done"), "{reply}");
+}
+
+#[tokio::test]
+async fn _3865_agy_排了定時器_等它響的這段不中止() {
+    let uh = agy_home();
+    let (reply, log) = quiet_turn(&uh, "@@TIMER 5 5000", "timer-done").await;
+    assert!(!reply.contains("太久沒有動靜"), "{reply}");
+    assert!(log.contains("定時器"), "{log}");
+}
+
+#[tokio::test]
+async fn _3865_agy_定時器響過還是沒動靜_中止() {
+    let uh = agy_home();
+    let (reply, _) = quiet_turn(&uh, "@@TIMER 1 20000", "太久沒有動靜").await;
+    assert!(!reply.contains("timer-done"), "{reply}");
+}
+
+#[tokio::test]
+async fn _3865_agy_讀子代理那段對話的長輸出_照常做完_不中止() {
+    let uh = agy_home();
+    let up = uh.path().display().to_string();
+    let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[("USERPROFILE", &up)], "acp", &[]).await;
+    h.put_pull(to_agent(1, "Gemini", "先開對話")).await;
+    h.wait("第一輪", |h| h.bodies().len() == 1).await;
+    let sid = session_of(&h, "wid-Gemini");
+    let brain = uh.path().join(".gemini").join("antigravity-cli").join("brain");
+    let list = brain.join(&sid).join(".system_generated").join("subagents");
+    std::fs::create_dir_all(&list).unwrap();
+    std::fs::write(list.join("conv-child.json"), json!({"conversationId": "conv-child"}).to_string()).unwrap();
+    let out = step_out(&brain, "conv-child", "3");
+    h.put_pull(to_agent(2, "Gemini", &read_tool(&out))).await;
+    h.wait("讀完回覆", |h| h.bodies().len() == 2).await;
+    let b = h.bodies().remove(1);
+    assert!(b.contains("tool-done: read_file"), "{b}");
+    assert!(!h.log_text().contains("接回同一段對話"), "{}", h.log_text());
+}

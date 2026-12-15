@@ -181,6 +181,34 @@ async function handle(line) {
   if (/@@QUOTA/.test(body)) return fail('RESOURCE_EXHAUSTED: quota exceeded for this account', 1)
   if (/@@CRASH/.test(body)) { process.stderr.write('fatal: boom\n'); process.exit(3) }
   if (/@@SLEEP/.test(body)) { out({ event: 'step_update', step_update: { conversation_id: conv, step_index: step++, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'zzz' } }); return }
+  if ((t = /@@SUBAGENT\s+(\S+)\s+(\d+)\s+(busy|silent)/.exec(body))) {
+    const [, brain, ms, mode] = t
+    const link = (parent, child) => {
+      const dir = path.join(brain, parent, '.system_generated', 'subagents')
+      fs.mkdirSync(dir, { recursive: true })
+      fs.writeFileSync(path.join(dir, `${child}.json`), JSON.stringify({ conversationId: child, state: 'SUBAGENT_STATE_ALIVE' }))
+    }
+    link(conv, 'sub-a')
+    link('sub-a', 'sub-b')
+    const logs = path.join(brain, 'sub-b', '.system_generated', 'logs')
+    fs.mkdirSync(logs, { recursive: true })
+    const log = path.join(logs, 'transcript.jsonl')
+    fs.writeFileSync(log, '{}\n')
+    const end = Date.now() + Number(ms)
+    while (Date.now() < end) {
+      await sleep(200)
+      if (mode === 'busy') fs.appendFileSync(log, '{}\n')
+    }
+    return resultOf('sub-done')
+  }
+  if ((t = /@@TIMER\s+(\d+)\s+(\d+)/.exec(body))) {
+    const si = step++
+    const tool = { name: 'schedule', parameters: { DurationSeconds: t[1], TimerCondition: 'any' } }
+    for (const state of ['ACTIVE', 'DONE']) out({ event: 'step_update', step_update: { conversation_id: conv, step_index: si, state, step_type: 'tool', tool_name: 'schedule', tool_info: tool } })
+    out({ event: 'step_update', step_update: { conversation_id: conv, step_index: step++, state: 'DONE', step_type: 'agent_response', text_delta: 'waiting' } })
+    await sleep(Number(t[2]))
+    return resultOf('timer-done')
+  }
   if ((t = /@@ENV\s+(\S+)/.exec(body))) return resultOf(`[env ${t[1]}=${process.env[t[1]] ? 'present' : 'absent'}]`)
   const hadPreamble = content.includes('ASN 收發室替你啟動的背景工作者')
   out({ event: 'step_update', step_update: { conversation_id: conv, step_index: step++, state: 'DONE', step_type: 'agent_response', text_delta: 'x' } })
