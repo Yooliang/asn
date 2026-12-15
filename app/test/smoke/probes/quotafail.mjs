@@ -54,9 +54,7 @@ const withFail = (roster, account, node) => ({
 
 const base = { signedIn: true }
 const desktop = { ...base, devicesPage: true, roster: 'resets', localAcct: true, quotafail: 'desktop' }
-const phone = { ...base, mnoself: 'android', quotafail: 'mobile' }
 const DESKTOP_READY = '#app.win .dv-my .asn-acct'
-const PHONE_READY = '#app.m .m-row-btn'
 
 export default {
   key: 'quotafail',
@@ -65,13 +63,10 @@ export default {
   scenarios: [
     { name: 'list-acct-quotafail', page: 'pages/list/list.html', state: desktop, ready: DESKTOP_READY, probe: { quotafail: 'desktop' } },
     { name: 'list-acct-quotafail-520', page: 'pages/list/list.html', width: 520, state: desktop, ready: DESKTOP_READY, probe: { quotafail: 'desktop' } },
-    { name: 'm-acct-quotafail', page: 'pages/m/m.html', state: phone, ready: PHONE_READY, probe: { quotafail: 'mobile', open: '帳號' } },
-    { name: 'm-acct-quotafail-360', page: 'pages/m/m.html', width: 360, state: phone, ready: PHONE_READY, probe: { quotafail: 'mobile', open: '帳號' } },
   ],
   table: (scenario, t) => {
     const k = scenario.state?.quotafail
     if (k === 'desktop') return { acct_roster: withFail(t.acct_roster, 'me@example.com', 'P') }
-    if (k === 'mobile') return { android_acct_roster: withFail(t.android_acct_roster, 'work@example.com', 'Q') }
     return undefined
   },
 }

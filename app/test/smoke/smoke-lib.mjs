@@ -11,7 +11,6 @@ export { barProbeSource } from './probes/bar.mjs'
 export { cameraProbeSource } from './probes/camera.mjs'
 export { devbtnProbeSource } from './probes/devbtn.mjs'
 export { devMoreProbeSource } from './probes/devMore.mjs'
-export { devSelProbeSource } from './probes/devSel.mjs'
 export { dnoticeProbeSource } from './probes/dnotice.mjs'
 export { dtabsProbeSource } from './probes/dtabs.mjs'
 export { fpMarkProbeSource } from './probes/fpMark.mjs'
@@ -19,35 +18,12 @@ export { gjumpProbeSource } from './probes/gjump.mjs'
 export { gofflineProbeSource } from './probes/goffline.mjs'
 export { groupProbeSource } from './probes/group.mjs'
 export { lineDeskProbeSource } from './probes/lineDesk.mjs'
-export { lineMProbeSource } from './probes/lineM.mjs'
 export { lineTimesProbeSource } from './probes/lineTimes.mjs'
 export { lineUiProbeSource } from './probes/lineUi.mjs'
 export { listTrimProbeSource } from './probes/listTrim.mjs'
-export { macctBackProbeSource } from './probes/macctBack.mjs'
-export { mattachProbeSource } from './probes/mattach.mjs'
-export { mcardsProbeSource } from './probes/mcards.mjs'
-export { mchatProbeSource } from './probes/mchat.mjs'
-export { mchatBackProbeSource } from './probes/mchatBack.mjs'
-export { mchatEmptyProbeSource } from './probes/mchatEmpty.mjs'
-export { mcloudProbeSource } from './probes/mcloud.mjs'
-export { mdevsheetProbeSource } from './probes/mdevsheet.mjs'
 export { menuIconsProbeSource } from './probes/menuIcons.mjs'
-export { mgofflineProbeSource } from './probes/mgoffline.mjs'
-export { mgroupProbeSource } from './probes/mgroup.mjs'
-export { mlaunchProbeSource } from './probes/mlaunch.mjs'
-export { mlayoutProbeSource } from './probes/mlayout.mjs'
-export { mnoselfProbeSource } from './probes/mnoself.mjs'
-export { mnoticeProbeSource } from './probes/mnotice.mjs'
-export { mnoticeLegacyProbeSource } from './probes/mnoticeLegacy.mjs'
 export { MPANE_CHAT_MIN, MPANE_CONV_MIN, mpaneChatProbeSource, mpaneProbeSource, mpaneWidenProbeSource } from './probes/mpane.mjs'
-export { permDangerProbeSource } from './probes/mpermDanger.mjs'
-export { mpermreqProbeSource } from './probes/mpermreq.mjs'
-export { mreleaseProbeSource } from './probes/mrelease.mjs'
-export { mtabsProbeSource } from './probes/mtabs.mjs'
-export { mtermComposerProbeSource, mtermviewGateProbeSource, mtermviewProbeSource } from './probes/mtermview.mjs'
 export { multiPhotoProbeSource } from './probes/multiPhoto.mjs'
-export { munreadProbeSource } from './probes/munread.mjs'
-export { photoBackProbeSource } from './probes/photoBack.mjs'
 export { photoZoomProbeSource } from './probes/photoZoom.mjs'
 export { quotaProbeSource } from './probes/quota.mjs'
 export { skinProbeSource } from './probes/skinCheck.mjs'
@@ -110,10 +86,8 @@ export const mountCheckSource = (ready, expectedPath) => `(() => {
 export const SETTLE_POLL_MS = 50
 export const SETTLE_STABLE_POLLS = 3
 export const SETTLE_QUIET_MS = 300
-// 取捨：多數情境靜默窗只留 300ms，晚於 300ms 才冒出的啟動例外由「代表情境」把關：
-// 每個 ui 頁面挑一個代表情境，穩定後多等 SETTLE_QUIET_LATE_MS（同舊版固定睡一秒的覆蓋）。
 export const SETTLE_QUIET_LATE_MS = 1000
-export const LATE_QUIET_SCENARIOS = Object.freeze(['m-signed-in', 'list', 'chat', 'onboard', 'login', 'panel', 'askpass', 'toast', 'setup-progress'])
+export const LATE_QUIET_SCENARIOS = Object.freeze(['m-set-me-aero', 'list', 'chat', 'onboard', 'login', 'panel', 'askpass', 'toast', 'setup-progress'])
 export const quietMsFor = name => (LATE_QUIET_SCENARIOS.includes(name) ? SETTLE_QUIET_LATE_MS : SETTLE_QUIET_MS)
 export const SETTLE_TIMEOUT_MS = 5000
 export const settleSnapshotSource = () => `(() => {

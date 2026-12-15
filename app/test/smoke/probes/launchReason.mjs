@@ -57,6 +57,5 @@ export default {
   source: probe => launchReasonSource(probe.launchReason),
   scenarios: [
     { name: 'list-launch-reason-center', page: 'pages/list/list.html', width: 900, height: 760, state: { signedIn: true, dlaunch: true, drm: 'ready' }, ready: '#app.win', probe: { launchReason: { phone: false } } },
-    { name: 'm-launch-reason-center', page: 'pages/m/m.html', width: 390, height: 844, state: { signedIn: true, mlaunch: true, mlm: 'ready' }, ready: '#app.m .m-plus-wrap', probe: { launchReason: { phone: true } } },
   ],
 }

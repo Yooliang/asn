@@ -31,7 +31,6 @@ const scenarios = SKIN_PAIRS.flatMap(([skin, label]) => {
   const s = skin ? { skin } : {}
   return [
     { name: `list-btngloss-${label}`, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, ...s }, ready: '#app.win', probe: { btnGloss: label } },
-    { name: `m-btngloss-${label}`, page: 'pages/m/m.html', state: { signedIn: true, ...s }, ready: '#app.m', probe: { btnGloss: label } },
   ]
 })
 

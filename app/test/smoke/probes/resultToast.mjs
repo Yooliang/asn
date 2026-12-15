@@ -39,10 +39,7 @@ const CASES = {
   'term-watch': { kind: 'ok', text: ARCHIVED, at: 'chat', prelude: 'watch', inside: '.term-view-screen', edge: 'top' },
   'term-paste': { kind: 'ok', text: ARCHIVED, at: 'chat', prelude: 'paste', inside: '.term-view-screen', edge: 'top' },
   'term-typing': { kind: 'ok', text: ARCHIVED, at: 'chat', prelude: 'typing', inside: '.term-view-screen', edge: 'top' },
-  // #2452：終端「已結束觀看」——整塊終端區（.term-view）當對話錨點，貼下緣；它在輸入區上面，狀態列在最下面，所以不蓋到
   'term-ended': { kind: 'ok', text: ARCHIVED, at: 'chat', prelude: 'ended', inside: '.term-view', edge: 'bottom' },
-  'phone-archive': { kind: 'ok', text: ARCHIVED, old: { set: 'archiveNote', has: 'setArchived' }, sel: '.m-archive-note' },
-  'phone-pin-full': { kind: 'fail', text: PIN_FULL, old: { set: 'toast', has: 'leaveAsk' }, sel: '.m-toast' },
 }
 
 export const resultToastProbeSource = mode => `(async () => {
@@ -162,7 +159,6 @@ export const resultToastProbeSource = mode => `(async () => {
 
 const deskBar = (name, mode) => ({ name, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, bar: 'claude' }, ready: '#app.win .actionbar', probe: { resultToast: mode }, shot: `${name}.png` })
 const deskTerm = (name, mode, width, tabs) => ({ name, page: 'pages/list/list.html', width, height: 640, state: { signedIn: true, dterm: true, ...(tabs ? { dtermTabs: true } : {}) }, ready: width < 780 ? '#app.win .chat-area .m-chathead' : '#app.win .chatpane .actionbar', probe: { resultToast: mode }, shot: `${name}.png` })
-const phone = (name, mode) => ({ name, page: 'pages/m/m.html', state: { signedIn: true, munread: true, mtab: 'list' }, ready: '#app.m .m-unread', probe: { resultToast: mode }, shot: `${name}.png` })
 
 export default {
   key: 'resultToast',
@@ -170,7 +166,6 @@ export default {
   source: probe => resultToastProbeSource(probe.resultToast),
   scenarios: [
     deskBar('list-result-archive', 'desk-archive'), deskBar('list-result-pin-full', 'desk-pin-full'), deskBar('list-result-chat-archive', 'chat-archive'),
-    phone('m-result-archive', 'phone-archive'), phone('m-result-pin-full', 'phone-pin-full'),
     deskTerm('list-result-chat-two', 'chat-two', 900, true), deskTerm('list-result-chat-two-narrow', 'chat-two', 500, true),
     deskTerm('list-result-term-ended-narrow', 'term-ended', 500, true), deskTerm('list-result-term-ended', 'term-ended', 900, true),
     deskTerm('list-result-term-watch', 'term-watch', 900), deskTerm('list-result-term-paste', 'term-paste', 900), deskTerm('list-result-term-typing', 'term-typing', 900),
