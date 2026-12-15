@@ -247,11 +247,14 @@ function checkPriority(r, at) {
   return []
 }
 
+const DANGER_CODES = new Set(MESSAGES.filter(m => m.backend && m.level === 'danger').map(m => m.backend))
+
 function checkAdjustFlag(r, at) {
   const acts = r.status === OLD ? [NO_PRIORITY] : ACTS
   if (!acts.includes(r.act)) return [`${at}：等級「${r.act}」只能填「${acts.join('」「')}」`]
-  const want = r.status === OLD || r.act === ACT_NOW ? ADJ_NO : ADJ_YES
-  return r.adjustable === want ? [] : [`${at}：${r.code} 的等級是「${r.act}」，可調要寫「${want}」，現在寫「${r.adjustable}」`]
+  const danger = DANGER_CODES.has(r.code)
+  const want = r.status === OLD || r.act === ACT_NOW || danger ? ADJ_NO : ADJ_YES
+  return r.adjustable === want ? [] : [`${at}：${r.code} 的等級是「${r.act}」${danger ? '、訊息表標「危險」' : ''}，可調要寫「${want}」，現在寫「${r.adjustable}」`]
 }
 
 function checkAdjustableMatches(rows, messages) {
@@ -434,6 +437,8 @@ test('還原驗證：優先序與可調改壞，第 6、7 項都會報錯', { sk
   assert.match(bad(page, '優先序', ''), /要是 0 到/)
   assert.match(bad(page, '可調', '可以'), /可調要寫/)
   assert.match(bad(page, '等級', '很急'), /等級「很急」只能填/)
+  assert.ok(DANGER_CODES.size > 0, '訊息表沒有任何危險又帶後台代碼的列，下一行等於沒做')
+  assert.match(bad(ROWS.find(r => DANGER_CODES.has(r.code)), '可調', ADJ_YES), /訊息表標「危險」，可調要寫「否」/)
   assert.match(bad(ROWS.find(r => r.adjustable === ADJ_YES), '等級', ACT_NOW), /可調要寫「否」/)
   const old = ROWS.find(r => r.status === OLD)
   assert.match(bad(old, '優先序', '10'), /優先序要寫/)
