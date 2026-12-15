@@ -113,7 +113,6 @@ export const AsnStatus = {
 }
 
 export const NOTE_KINDS = Object.freeze(['info', 'warn'])
-/** 提示的畫法：種類不合法退回 info；warn 沒有動作時 valid 是 false（元件會 console.warn，守門測試會擋）。純函式，測試直接用 */
 export function noteView(kind = 'info', hasAction = false, banner = false) {
   const kindOk = NOTE_KINDS.includes(kind)
   const k = kindOk ? kind : 'info'
