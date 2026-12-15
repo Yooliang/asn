@@ -31,16 +31,14 @@ const members = testMachine([
 ])
 
 const desk = (name, skin) => ({ name, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, elevated: true, ...(skin ? { skin } : {}) }, ready: '#app.win .buddy', probe: { elevated: 'desk' }, shot: `${name}.png` })
-const phone = (name, skin) => ({ name, page: 'pages/m/m.html', state: { signedIn: true, mtab: 'list', elevated: true, ...(skin ? { skin } : {}) }, ready: '#app.m .m-buddy', probe: { elevated: 'phone' }, shot: `${name}.png` })
 
 export default {
   key: 'elevated',
   kind: '系統管理員視窗「收不到信」標記檢查',
   source: probe => elevatedProbeSource(probe.elevated),
-  scenarios: [desk('list-elevated'), desk('list-elevated-modern', 'modern'), phone('m-elevated'), phone('m-elevated-modern', 'modern')],
-  // 電腦版：後台名單不帶標記（它不認得這個欄位），由本機現讀補上；手機：只有後台名單
+  scenarios: [desk('list-elevated'), desk('list-elevated-modern', 'modern')],
   table: scenario => (scenario.state?.elevated
-    ? { relay_list: { members: scenario.page === 'pages/list/list.html' ? members.map(m => ({ ...m, agents: m.agents.map(({ elevated, ...a }) => a) })) : members },
-        ...(scenario.page === 'pages/list/list.html' ? { local_windows: [{ name: 'admin-win', status: 'idle', detail: null, context_pct: null, elevated: true }, { name: 'normal-win', status: 'idle', detail: null, context_pct: null }] } : {}) }
+    ? { relay_list: { members: members.map(m => ({ ...m, agents: m.agents.map(({ elevated, ...a }) => a) })) },
+        local_windows: [{ name: 'admin-win', status: 'idle', detail: null, context_pct: null, elevated: true }, { name: 'normal-win', status: 'idle', detail: null, context_pct: null }] }
     : undefined),
 }

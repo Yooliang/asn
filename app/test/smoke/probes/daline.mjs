@@ -59,15 +59,10 @@ export default {
   source: probe => dalineProbeSource(probe),
   scenarios: [
     { name: 'list-device-aline', page: 'pages/list/list.html', state: { signedIn: true, roster: 'resets', localAcct: true, daline: 'desktop' }, ready: '#app.win .dv-set', probe: { daline: 'desktop' } },
-    { name: 'm-device-aline', page: 'pages/m/m.html', state: { signedIn: true, mnoself: 'android', daline: 'mobile' }, ready: '#app.m .m-row-btn', probe: { daline: 'mobile' } },
   ],
   table: (scenario, t) => {
     const k = scenario.state?.daline
     if (k === 'desktop') return { store_load: storeWithMe(t, ME_DEVICES), acct_remote_allow_set: null }
-    if (k === 'mobile') {
-      const at = new Date().toISOString().slice(0, 16) + ':00.000Z'
-      return { android_acct_list: { by: 'node', values: { Q: { asn_online: true, reported_at: at, accounts: [{ vendor: 'claude', email: 'me@example.com', plan: 'claude_max', current: true }] } }, fallback: null } }
-    }
     return undefined
   },
 }

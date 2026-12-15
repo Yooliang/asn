@@ -42,10 +42,10 @@ test('畫面比對開頁時帶著依情境外觀的預寫腳本', () => {
   assert.match(driver, /source: shotScenarioSource\(sc\)/)
 })
 
-test('手機與電腦窄版的 390 寬，三套外觀都有畫面比對情境', () => {
+test('電腦窄版的 390 寬，三套外觀都有畫面比對情境', () => {
   const at390 = shotScenarios(SCENARIOS).filter(s => scenarioWidth(s) === 390)
   const have = new Set(at390.map(s => `${s.name}|${scenarioSkin(s)}|${s.page.split('/')[1]}`))
-  const want = { m: ['roster', 'chat', 'notice', 'settings'], list: ['roster', 'notice', 'chat-ops'] }
+  const want = { list: ['roster', 'notice', 'chat-ops'] }
   for (const [page, screens] of Object.entries(want)) {
     for (const screen of screens) {
       for (const skin of ['aero', 'modern', 'line']) {

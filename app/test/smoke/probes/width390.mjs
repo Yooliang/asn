@@ -8,17 +8,9 @@ export const CHAT_MEMBERS = [{ id: 'Q', name: '辦公室', agents: [{ name: 'dem
 export const CHAT_LAUNCHERS = { machines: [{ node: 'Q', online: true, launcher: { profiles: [] } }] }
 
 const WIDTH = 390
-const phone = { page: 'pages/m/m.html', width: WIDTH }
 const desk = { page: 'pages/list/list.html', width: WIDTH, height: 780 }
 
 const SCREENS = [
-  { ...phone, key: 'm-390-roster', state: { mbar: 'claude', mtab: 'list' }, ready: '#app.m section[aria-label="夥伴"] .m-buddy', probe: { width390: 'phone-plus' } },
-  { ...phone, key: 'm-390-chat', state: { mbar: 'offline', chatMsgs: true }, ready: '#app.m .m-chat .chatpane', probe: { width390: 'phone-chat' } },
-  { ...phone, key: 'm-390-notice', state: { mnotice: 'tab' }, ready: '#app.m .m-notice .msg', probe: { width390: 'phone-notice' } },
-  { ...phone, key: 'm-390-account', state: { mtab: 'me', mnoself: 'android' }, ready: '#app.m .m-row-btn', probe: { width390: 'phone-account' } },
-  { ...phone, key: 'm-390-device', state: { mtab: 'me', mnoself: 'android' }, ready: '#app.m .m-row-btn', probe: { width390: 'phone-device' } },
-  { ...phone, key: 'm-390-swipe', state: { mbar: 'claude', mtab: 'list' }, ready: '#app.m .m-tabs', probe: { width390: 'phone-swipe' } },
-  { ...phone, key: 'm-390-settings', state: { mtab: 'me' }, ready: '#app.m .m-pager .m-search', probe: { width390: 'phone-settings' } },
   { ...desk, key: 'list-390-roster', state: { munread: true }, ready: '#app.win .buddy', probe: { width390: 'roster' } },
   { ...desk, key: 'list-390-chat', state: { partnerTab: true }, ready: '#app.win .chat-area .compose-main', probe: { width390: 'chat' } },
   { ...desk, key: 'list-390-chat-ops', state: { partnerTab: true, chatMsgs: true }, ready: '#app.win .chat-area .m-chathead', probe: { width390: 'chat-ops' } },
@@ -233,13 +225,12 @@ const source = probe => `(async () => {
 })()`
 
 const table = (scenario, base) => {
-  if (['phone-account', 'account'].includes(scenario.probe?.width390)) {
+  if (scenario.probe?.width390 === 'account') {
     const roster = acctshotsRoster()
     const members = [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }]
     const me = { ...JSON.parse(base.store_load.values.me ?? '{}'), winMode: 'merged' }
     return { acct_roster: roster, android_acct_roster: roster, relay_list: { members }, store_load: { ...base.store_load, values: { ...base.store_load.values, me: JSON.stringify(me) } } }
   }
-  if (scenario.probe?.width390 === 'phone-chat') return { relay_list: { members: CHAT_MEMBERS }, android_launchers: CHAT_LAUNCHERS, relay_launchers: CHAT_LAUNCHERS }
   if (!['roster', 'settings', 'inner', 'plus', 'chat', 'account', 'device'].includes(scenario.probe?.width390)) return undefined
   const me = { ...JSON.parse(base.store_load.values.me ?? '{}'), winMode: 'merged' }
   if (scenario.probe.width390 === 'chat' && me.session) {

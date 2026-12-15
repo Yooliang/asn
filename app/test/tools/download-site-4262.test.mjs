@@ -139,8 +139,10 @@ async function world() {
     stub('getent', 'echo "asn:x:1000:1000::$ASN_TEST_DIR/home:/bin/sh"')
     stub('sleep', 'exit 0')
     stub('claude', 'exit 0')
-    stub('systemctl', String.raw`u="$ASN_TEST_DIR/units/asn-bridge.service"
-d="$ASN_TEST_DIR/units/asn-bridge.service.d/50-asn-self-update.conf"
+    stub('systemctl', String.raw`n=asn-bridge.service
+case "$1" in show | cat) n=$2 ;; esac
+u="$ASN_TEST_DIR/units/$n"
+d="$ASN_TEST_DIR/units/$n.d/50-asn-self-update.conf"
 both() { cat "$u" "$d" 2>/dev/null; }
 case "$1" in
   show-environment) exit ${systemd ? 0 : 1} ;;
@@ -150,7 +152,7 @@ case "$1" in
       --property=FragmentPath) [ ! -f "$u" ] || echo "$u" ;;
       --property=User) sed -n 's/^User=//p' "$u" ;;
       --property=Restart) both | sed -n 's/^Restart=//p' | tail -n 1 ;;
-      --property=ExecStart) p=$(both | sed -n 's/^ExecStart=\(.*\) run$/\1/p' | tail -n 1); [ -z "$p" ] || echo "{ path=$p ; argv[]=$p run ; ignore_errors=no ; pid=0 }" ;;
+      --property=ExecStart) l=$(both | sed -n 's/^ExecStart=\(\/[^ ]* run.*\)$/\1/p' | tail -n 1); [ -z "$l" ] || echo "{ path=$(echo "$l" | cut -d' ' -f1) ; argv[]=$l ; ignore_errors=no ; pid=0 }" ;;
       --property=ExecStartPre) both | sed -n 's/^ExecStartPre=-\(.*\)$/{ path=guard ; argv[]=\1 ; ignore_errors=yes }/p' ;;
       *) sed -n 's/^Environment=//p' "$u" | tr '\n' ' '; echo ;;
     esac
@@ -428,12 +430,70 @@ test('install.sh：沒有 systemd 時照樣安裝與登入，印出手動啟動�
   assert.equal(w.read('units/asn-bridge.service'), '')
 })
 
+const OTHER_TEMPLATE = fileURLToPath(new URL('../../../deploy/linux-bridge/asn-inbox.service', import.meta.url))
+
+function otherUnit(w, exec, user = 'asn') {
+  const text = fs.readFileSync(OTHER_TEMPLATE, 'utf8').replace(/\r\n/g, '\n').replaceAll('<USER>', user).replaceAll('<HOME>', w.home).replaceAll('<NODE_ID>', 'n-inbox')
+  fs.writeFileSync(path.join(w.dir, 'units', 'asn-inbox.service'), text.replace('/usr/local/bin/asn-bridge', exec))
+  fs.mkdirSync(path.join(w.home, '.asn'), { recursive: true })
+  fs.writeFileSync(path.join(w.home, '.asn', 'node'), 'n-inbox')
+  fs.writeFileSync(path.join(w.home, '.asn', 'n-inbox.key'), 'INBOXKEY')
+}
+
 test('install.sh：收件匣或自動回信服務正在跑時不動服務', { skip }, async () => {
   const w = await world()
+  otherUnit(w, `${w.dir}/dest/asn-bridge`)
   const r = w.run({ activeOther: 'asn-inbox.service' })
   assert.equal(r.status, 0, r.stderr)
   assert.doesNotMatch(r.calls, /systemctl enable|systemctl restart/)
   assert.match(r.stdout, /執行檔已換成 9\.8\.7，但 asn-inbox\.service 正在跑/)
+})
+
+test('#4299 install.sh：收件匣服務已用 move-install.sh 搬到服務帳號的位置時，重跑換到它在用的那一份，訊息與實際一致', { skip }, async () => {
+  const w = await world()
+  otherUnit(w, `${w.dir}/dest/asn-bridge`)
+  const from = path.join(w.dir, 'old')
+  fs.mkdirSync(from)
+  fs.writeFileSync(path.join(from, 'asn-bridge'), `${w.read('site/9.8.7/asn-bridge_9.8.7_linux_x86_64')}true\n`)
+  fs.writeFileSync(path.join(from, 'asn-cli'), '舊版 asn-cli')
+  const moved = w.run({ activeOther: 'asn-inbox.service', script: `sh '${MOVE}' --unit asn-inbox.service --from '${from}' </dev/null\n` })
+  assert.equal(moved.status, 0, moved.stderr)
+  assert.match(w.read('units/asn-inbox.service.d/50-asn-self-update.conf'), new RegExp(`^ExecStart=${w.lib}/asn-bridge run --inbox$`, 'm'))
+  assert.equal(w.read(`${w.libRel}/asn-cli`), '舊版 asn-cli')
+  fs.rmSync(path.join(w.dir, 'active'), { force: true })
+  const r = w.run({ activeOther: 'asn-inbox.service' })
+  assert.equal(r.status, 0, r.stderr)
+  for (const name of ['asn-bridge', 'asn-cli']) assert.ok(sameAsSite(w, name), name)
+  assert.deepEqual(fs.readdirSync(path.join(w.dir, 'dest')), [])
+  assert.doesNotMatch(r.calls, /bridge login|systemctl enable|systemctl restart|move-install/)
+  assert.equal(w.read('units/asn-bridge.service'), '')
+  assert.ok(r.stdout.includes(`asn-inbox.service 在用的是 ${w.lib} 裡的那一份，已換成 9.8.7；它重新啟動後才會用新版：sudo systemctl restart asn-inbox.service。`), r.stdout)
+  assert.doesNotMatch(r.stdout, /執行檔已換成/)
+  const again = w.run({ activeOther: 'asn-inbox.service' })
+  assert.equal(again.status, 0, again.stderr)
+  assert.ok(again.stdout.includes(`asn-inbox.service 在用的是 ${w.lib} 裡的那一份，已經是 9.8.7，沒有換。`), again.stdout)
+})
+
+test('#4299 install.sh：收件匣服務跑的不是這次換的那一份時，明講沒換到它、要怎麼做，它在用的檔不動', { skip }, async () => {
+  const cases = [
+    { exec: w => `${w.dir}/opt/asn-bridge`, who: {}, how: /請先執行 curl -fsSL https:\/\/asnmessenger\.web\.app\/move-install\.sh \| sudo sh -s -- --unit asn-inbox\.service/ },
+    { exec: w => `${w.lib}/asn-bridge`, who: { name: 'bob' }, how: /它是帳號 asn 的服務，要換它在用的那一份，請執行 curl -fsSL https:\/\/asnmessenger\.web\.app\/install\.sh \| sudo ASN_USER=asn sh/ },
+  ]
+  for (const { exec, who, how } of cases) {
+    const w = await world()
+    const bin = exec(w)
+    otherUnit(w, bin)
+    fs.mkdirSync(path.dirname(bin), { recursive: true })
+    fs.writeFileSync(bin, '原本的 asn-bridge')
+    const r = w.run({ activeOther: 'asn-inbox.service', ...who })
+    assert.equal(r.status, 0, r.stderr)
+    assert.equal(fs.readFileSync(bin, 'utf8'), '原本的 asn-bridge')
+    assert.ok(sameAsSite({ ...w, libRel: 'dest' }, 'asn-bridge'))
+    assert.ok(r.stdout.includes(`執行檔已裝到 ${w.dir}/dest（9.8.7），但 asn-inbox.service 在用的不是這一份（${bin}），所以它沒有換到新版。`), r.stdout)
+    assert.match(r.stdout, how)
+    assert.doesNotMatch(r.stdout, /執行檔已換成|重新啟動後才會用新版/)
+    assert.doesNotMatch(r.calls, /systemctl enable|systemctl restart/)
+  }
 })
 
 test('install.sh：sha256 對不上就停，一個檔都不裝', { skip }, async () => {

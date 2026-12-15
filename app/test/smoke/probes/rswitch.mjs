@@ -1,8 +1,4 @@
-// 冒煙探測「帳號卡設備列切換結果原位顯示」（probe.rswitch，#2111 ③、#2110）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-// 用假後台走一次成功與失敗：按那一列的「切換」→ 鈕變「切換中…」→ 結果句出現在「那一列正下方」（成功綠、失敗紅），沒有跳框；
-// 成功時卡片頂端出現「使用中」、那一列的鈕變「使用中」。不放截圖（不進 ui-shots-diff）。
 import { CATCH_END_JS, SLEEP_JS, VIS_OFFSET_JS, openSettingRowJs } from '../smoke-probe-js.mjs'
-import { BAD_REQUEST_TEXT, OFFLINE_TEXT } from '../../../ui/lib/notice/plain-errors.mjs'
 
 export const rswitchProbeSource = ({ rswitch, mode, mail, label, open = '', say = '' }) => `(async () => {
   try {
@@ -76,40 +72,19 @@ export const rswitchProbeSource = ({ rswitch, mode, mail, label, open = '', say 
 
 const base = { signedIn: true }
 const desk = (name, mode) => ({ name, page: 'pages/list/list.html', state: { ...base, devicesPage: true, roster: 'resets', rswitch: 'desktop-' + mode }, ready: '#app.win .dv-my .asn-acct', probe: { rswitch: 'desktop', mode, mail: 'me@example.com' } })
-const phone = (name, mode) => ({ name, page: 'pages/m/m.html', state: { ...base, mnoself: 'android', rswitch: 'mobile-' + mode }, ready: '#app.m .m-row-btn', probe: { rswitch: 'mobile', mode, mail: 'me@example.com', open: '帳號' } })
-
-// 手機另外三種失敗（#2721）：後台沒回切換編號、送出的內容不合格、連線中斷。畫面只能是白話，不能露出動作名與英文原因
-const PHONE_ERRORS = {
-  noid: { reply: { android_acct_switch: {} }, say: '後台沒有收到這次切換，請稍後再試。' },
-  badreq: { reply: { __fail: { android_acct_switch: 'acct_switch HTTP 400 bad_request' } }, say: BAD_REQUEST_TEXT },
-  offline: { reply: { __fail: { android_acct_switch: 'acct_switch 連線失敗：error sending request（連線階段：tcp connect error: os error 10061）' } }, say: `${OFFLINE_TEXT}。` },
-}
-const phoneError = ([key, e]) => {
-  const s = phone(`m-acct-switch-${key}`, 'fail')
-  return { ...s, state: { ...s.state, rswitch: `mobile-${key}` }, probe: { ...s.probe, say: e.say } }
-}
 
 export default {
   key: 'rswitch',
   kind: '帳號卡設備列切換結果原位顯示檢查',
   source: probe => rswitchProbeSource(probe),
-  scenarios: [desk('list-acct-switch-ok', 'ok'), desk('list-acct-switch-fail', 'fail'), phone('m-acct-switch-ok', 'ok'), phone('m-acct-switch-fail', 'fail'), ...Object.entries(PHONE_ERRORS).map(phoneError)],
+  scenarios: [desk('list-acct-switch-ok', 'ok'), desk('list-acct-switch-fail', 'fail')],
   table: scenario => {
     const k = scenario.state?.rswitch
     if (!k) return undefined
-    if (k.startsWith('desktop-')) {
-      // 本機有兩個帳號：you@ 在用、me@ 不在用 → me@ 卡上本機那一列是「切換」
-      return {
-        claude_accounts_list: [{ email: 'me@example.com', plan: 'claude_max', current: false }, { email: 'you@example.com', plan: 'claude_pro', current: true }],
-        claude_account_switch: { email: 'me@example.com' },
-        ...(k === 'desktop-fail' ? { __fail: { claude_account_switch: '找不到這個帳號的登入檔' } } : {}),
-      }
-    }
     return {
-      android_acct_switch: { id: 's1' },
-      android_acct_status: { switches: [{ id: 's1', status: 'ok' }] },
-      ...(k === 'mobile-fail' ? { __fail: { android_acct_switch: 'android_acct_switch HTTP 409 asn_offline' } } : {}),
-      ...(PHONE_ERRORS[k.slice('mobile-'.length)]?.reply ?? {}),
+      claude_accounts_list: [{ email: 'me@example.com', plan: 'claude_max', current: false }, { email: 'you@example.com', plan: 'claude_pro', current: true }],
+      claude_account_switch: { email: 'me@example.com' },
+      ...(k === 'desktop-fail' ? { __fail: { claude_account_switch: '找不到這個帳號的登入檔' } } : {}),
     }
   },
 }

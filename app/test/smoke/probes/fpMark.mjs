@@ -1,5 +1,4 @@
-// 冒煙探測「設備列指紋圖示檢查」（probe.fpMark）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { AT_JS, DEVICE_ROWS_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_RECT_JS, deviceBtnJs, openPhoneDevicesJs, phoneModeJs, realRetJs } from '../smoke-probe-js.mjs'
+import { AT_JS, DEVICE_ROWS_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_RECT_JS, openPhoneDevicesJs, phoneModeJs, realRetJs } from '../smoke-probe-js.mjs'
 
 export const fpMarkProbeSource = mode => `(async () => {
   try {

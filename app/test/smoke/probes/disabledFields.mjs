@@ -1,7 +1,7 @@
 import { SLEEP_JS } from '../smoke-probe-js.mjs'
 
 const FIELDS = [['input', 'set-input'], ['textarea', 'set-input'], ['textarea', 'set-area'], ['select', 'set-sel']]
-const WRAPPERS = { phone: [['m-field'], ['m-form']], desk: [[], ['partner-dlg', 'dlg-body', 'partner-step']] }
+const WRAPPERS = { desk: [[], ['partner-dlg', 'dlg-body', 'partner-step']] }
 
 export const disabledFieldsSource = ({ platform, skin }) => `(async () => {
   ${SLEEP_JS}
@@ -36,7 +36,6 @@ export const disabledFieldsSource = ({ platform, skin }) => `(async () => {
 
 const PAGES = [
   { platform: 'desk', prefix: 'list', page: 'pages/list/list.html', ready: '#app.win', width: 900, height: 760 },
-  { platform: 'phone', prefix: 'm', page: 'pages/m/m.html', ready: '#app.m', width: 412, height: 800 },
 ]
 
 export default {

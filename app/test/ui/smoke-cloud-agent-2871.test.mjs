@@ -15,22 +15,21 @@ const invokeIn = async (scenario, cmd) => {
   return ctx.__TAURI__.core.invoke(cmd)
 }
 
-test('雲端代理的四個冒煙情境都在，電腦版與手機版、在線與離線各一，都附截圖', () => {
-  for (const n of ['list-bar-cloud', 'list-bar-cloud-offline', 'm-chat-cloud', 'm-chat-cloud-offline']) {
+test('雲端代理的兩個冒煙情境都在，電腦版在線與離線各一，都附截圖', () => {
+  for (const n of ['list-bar-cloud', 'list-bar-cloud-offline']) {
     const s = byName(n)
     assert.ok(s, `缺情境 ${n}`)
     assert.equal(s.shot, `${n}.png`, `${n} 要存截圖（改前改後對照用）`)
     assert.doesNotThrow(() => new vm.Script(probeSource(s.probe)), n)
   }
   assert.equal(probeKind(byName('list-bar-cloud').probe), '大按鈕檢查')
-  assert.equal(probeKind(byName('m-chat-cloud').probe), '手機對話頁檢查')
   assert.ok(byName('list-bar-own-menu'), '自己電腦上的 Claude 視窗的對照情境')
 })
 
 test('雲端代理的假名單是線上真實形狀，轉成夥伴就帶 cloudNode；沒有任何電腦設定', async () => {
-  for (const [name, call, listCmd] of [['list-bar-cloud', 'relay_launchers', 'relay_list'], ['list-bar-cloud-offline', 'relay_launchers', 'relay_list'], ['m-chat-cloud', 'android_launchers', 'relay_list'], ['m-chat-cloud-offline', 'android_launchers', 'relay_list']]) {
+  for (const [name, call, listCmd] of [['list-bar-cloud', 'relay_launchers', 'relay_list'], ['list-bar-cloud-offline', 'relay_launchers', 'relay_list']]) {
     const s = byName(name)
-    assert.equal(JSON.stringify((await invokeIn(s, call)).machines), '[]', `${name}：雲端代理沒有電腦版 ASN，查不到電腦設定`)   // 假頁面是另一個 vm 環境，陣列不同源，不能直接 deepEqual
+    assert.equal(JSON.stringify((await invokeIn(s, call)).machines), '[]', `${name}：雲端代理沒有電腦版 ASN，查不到電腦設定`)
     const m = (await invokeIn(s, listCmd)).members[0]
     assert.equal(m.machine, '雲端代理', name)
     assert.equal(m.kind, 'other', name)

@@ -68,8 +68,6 @@ export const voiceScreenProbeSource = () => `(async () => {
   if (heights.size < 4) return fail('音波沒有跟著音量變：' + [...heights].join());
   ${OK_END_JS}`
 
-const scenario = skin => ({ name: `m-voice-${skin}`, page: 'pages/m/m.html', width: 360, state: { signedIn: true, mbar: 'offline', lineMsgs: true, lineDict: true, skin }, ready: '#app.m .m-chat .chatpane', probe: { voiceScreen: true }, shot: `m-voice-${skin}.png` })
-
 const listNarrow = { name: 'list-voice-narrow', page: 'pages/list/list.html', width: 360, height: 760, state: { signedIn: true, partnerTab: true, chatMsgs: true, lineDict: true }, ready: '#app.win', probe: { voiceScreen: true, phoneList: true }, shot: 'list-voice-narrow.png' }
 
 export default {
@@ -77,5 +75,5 @@ export default {
   kind: '手機語音輸入整個畫面檢查',
   source: () => voiceScreenProbeSource(),
   table: s => (s.probe?.phoneList ? { __phoneShell: true } : undefined),
-  scenarios: [...['aero', 'modern', 'line'].map(scenario), listNarrow],
+  scenarios: [listNarrow],
 }

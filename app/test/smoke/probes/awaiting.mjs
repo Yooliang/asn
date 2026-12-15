@@ -28,12 +28,11 @@ const members = testMachine([
 ])
 
 const desk = (name, skin) => ({ name, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, awaiting: true, ...(skin ? { skin } : {}) }, ready: '#app.win .buddy', probe: { awaiting: 'desk' }, shot: `${name}.png` })
-const phone = (name, skin) => ({ name, page: 'pages/m/m.html', state: { signedIn: true, mtab: 'list', awaiting: true, ...(skin ? { skin } : {}) }, ready: '#app.m .m-buddy', probe: { awaiting: 'phone' }, shot: `${name}.png` })
 
 export default {
   key: 'awaiting',
   kind: '等你按確認的夥伴顯示檢查',
   source: probe => awaitingProbeSource(probe.awaiting),
-  scenarios: [desk('list-awaiting'), phone('m-awaiting')],
+  scenarios: [desk('list-awaiting')],
   table: scenario => (scenario.state?.awaiting ? { relay_list: { members } } : undefined),
 }

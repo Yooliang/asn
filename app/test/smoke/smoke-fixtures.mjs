@@ -1,8 +1,5 @@
-// 冒煙測試的假資料（自 smoke-lib.mjs 搬出，#2479 清債，只搬不改）：假回應表、各探測的參數、假名冊、通知與終端畫面樣本。
-// 這支不 import smoke-lib.mjs：smoke-lib 會用 export * 把這裡轉出去，互相 import 載入時會卡住。
 import { resetWhen } from '../../ui/lib/account/account-quota.mjs'
 import { findProbe, loadProbes } from './smoke-registry.mjs'
-import { LEGACY_SENDERS } from './probes/mnoticeLegacy.mjs'
 import { TASKMGR_RESUMING_SID } from './probes/taskmgr.mjs'
 import { OK_END_JS, SLEEP_JS } from './smoke-probe-js.mjs'
 import { deskMe, settingMe } from './smoke-me.mjs'
@@ -158,9 +155,6 @@ export const unreadMails = (now = Date.now()) => [
   { id: '00000000-0000-4000-8000-0000000000b2', from_node: 'Q', from_agent: 'demo', body: '第二則', trust: 'member', to_agent: '測試機', created_at: new Date(now - 20 * 60_000).toISOString() },
   { id: '00000000-0000-4000-8000-0000000000b3', from_node: 'Q', from_agent: '小工', body: '新的一則', trust: 'member', to_agent: '測試機', created_at: new Date(now - 5 * 60_000).toISOString() },
 ]
-export const MUNREAD_PROBE = { munread: true }
-export const MCHAT_EMPTY_PROBE = { mchatEmpty: true }
-// 對話記錄樣本（後台 relay_chat_history 的格式）：一來一回，含一則長一點的
 export const CHAT_MSGS_SAMPLE = [
   { id: '00000000-0000-4000-8000-000000000001', dir: 'me', body: '幫我看一下 CI 為什麼紅了', created_at: '2026-11-13T01:00:00Z', delivered_at: '2026-11-13T01:00:01Z', acked_at: '2026-11-13T01:00:02Z' },
   { id: '00000000-0000-4000-8000-000000000002', dir: 'them', body: '看過了，是 e2e 那一項在找舊的截圖名稱，改成新的名字就會過。', created_at: '2026-11-13T01:01:00Z' },
@@ -229,29 +223,11 @@ export const QUOTA_PROBES = {
   geminiEmpty: { quota: '.dv-my', want: { claude: CLAUDE_BARS, gemini: ['Gemini', '開 Gemini 視窗後才讀得到'] } },
   mobile: { quota: '.m-dv-my', open: '帳號', want: { claude: CLAUDE_BARS, gemini: GEMINI_BARS } },
 }
-// 手機「設備與帳號」帳號卡（#374）：每張固定三行（帳號＋右邊固定位置的「使用中」／「切換」、方案、額度）；
-// 方案寫 Max 這類、沒有底線；額度兩條各有重置時間；舊資料額度區改淡色（不寫標籤）且不是斜體；頁內沒有第二個返回；說明在最下面
-export const MCARDS_PROBE = { mcards: true, open: '帳號' }
-// 手機「設備與帳號」返回（修返回鍵退不回設備列表）：從夥伴列表某台設備旁「選項」進來（直接開那台細部）或從設定進來（先看列表），
-// 按系統返回鍵一層一層退：細部 → 設備列表 → 收起整頁；兩種進法、一台或多台設備都要。列表＝有 .m-dv-list，細部＝內頁開著但沒有列表
-export const MACCT_BACK_PROBE = { macctBack: true }
 export const MACCT_ME = { navTab: 'list' }
 export const MACCT_MEMBERS = {
   one: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }],
   two: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }, { id: 'R', name: '書房電腦', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }],
 }
-// 手機設定頁排版（#930）：設定 → 設備／帳號，412、360 寬與大字型（字放大 1.3 倍，模擬手機系統的大字型）各一張。
-// 檢查：分頁鈕的字沒被切、每列三行都在列內、「這支手機」的圓點和別列對齊、設備頁沒有額度註腳；
-// 帳號頁註腳在、沒有「這台沒有存這個帳號」、切換鈕右緣對齊且字沒被切
-export const MLAYOUT_PROBES = {
-  devices: { mlayout: true, tab: 'devices', big: false },
-  accounts: { mlayout: true, tab: 'accounts', big: false },
-  devicesBig: { mlayout: true, tab: 'devices', big: true },
-  accountsBig: { mlayout: true, tab: 'accounts', big: true },
-}
-// 帳號卡片的設備按鈕（擁有者 11-09）：用過這個帳號的每台一顆；使用中＝黃色、選中（aria-pressed）、有勾與「使用中」（不能只靠顏色）、
-// 不停用但按了不做事（不發出任何切換指令）；「用在：」一行與「切換到…」按鈕都拿掉；按鈕不超出卡片；手機不能切換自己
-// 工作管理員（0.2.21）：設定 → 設備 → 這台電腦 → 工作管理員。兩個同名的阿青（重複）、一般視窗、pi、內建工作者、自己開的前景程式、終端服務、ASN 本體
 export const TASKMGR_ME = settingMe('devices')
 export const TASKMGR_MEMBERS = [{ id: 'P', agents: [
   { name: '阿青', status: 'idle', cwd_label: 'asn' }, { name: '阿藍', status: 'busy', cwd_label: 'asn' },
@@ -275,31 +251,13 @@ export const taskmgrSnapshot = (now = Date.now()) => ({
 })
 export const TASKMGR_PROBES = { taskmgr: { taskmgr: true } }
 export const DEVBTN_PROBES = { desktop: { devbtn: 'desktop' }, mobile: { devbtn: 'mobile', open: '帳號' } }
-// 手機設備細部頁（設備 → 點某台電腦）：整個詳情區塊與底下的廠商卡片、關閉鈕、註腳不能互疊、不能超出視窗、卡片不被水平切掉
-export const MDEVSHEET_PROBES = { mobile: { mdevsheet: true } }
-// #930 帳號永遠不能切到這支手機自己：noplat＝這支手機的平台還沒讀到（設備樹會先把它當成電腦）；android＝讀到了
-export const MNOSELF_PROBES = { noplat: { mnoself: 'noplat' }, android: { mnoself: 'android' } }
-// 整合模式窄視窗（#1192）：兩個窗格放不下時一次只顯示一個，右窗格開著時要有「返回名單」回到名單；放得下就維持左右並排。
-// single=true：這個寬度必須是單窗格；single=false：必須是兩窗格且右邊夠寬。共通：不橫向捲動、標題不直排、帳號卡看得到
 export const MPANE_PROBES = { single: { mpane: true, single: true }, double: { mpane: true, single: false } }
-// 整合模式窄視窗、右邊開著對話（#1227 後續）：量右窗格各層寬度，輸入框、傳送鈕要完整看得到。
-// 左右並排（single=false）時：對話區（.conv-main）至少 CHAT_CONV_MIN 寬、輸入框與傳送鈕在右窗格內、不橫向溢出；
-// 單窗格（single=true）時：只顯示右邊，同樣檢查輸入框完整可見。
 export const MPANE_CHAT_PROBES = { single: { mpane: true, chat: true, single: true, folded: true }, double: { mpane: true, chat: true, single: false, folded: true }, wide: { mpane: true, chat: true, single: false, folded: false } }
-// 手機四個分頁（0.2.18；#1429 改順序與第四格；#1438 對話分頁直接是那一則）：開 App 先看「對話」＝上次那一則（沒有清單）；設定裡打開「關於」，內頁暫時佔第四格（字換成「關於」），
-// 切到夥伴、再點第四格回到內頁；分頁列的字與順序和電腦版一樣
-export const MTABS_PROBE = { mtabs: true }
-// 手機對話頂端左上的「返回」（0.2.21 擁有者拍板加回來）：一對一、群組都有；現代外觀名牌照樣置中、不和返回鈕重疊；按下去切到「夥伴」分頁
-export const MCHAT_BACK_PROBE = { mchatBack: true }
 export const DTABS_PROBE = { dtabs: true }
-// 外觀「現代」（0.2.18）：存檔選了現代，畫面一開就是現代（<html data-skin="modern">、主色變青綠），而且沒有橫向捲動；截圖給人看整體樣子
 export const SKIN_PROBE = { skinCheck: true }
-// #1461：現代外觀打開電腦的「更多」或手機的「⋯」，每一項前面都有線條圖示（同一個 key 同一個圖）；移除是紅色。探測完選單留著，截圖看得到
 export const MENU_ICONS_PROBE = { menuIcons: true }
-// 電腦版「關於」區（#1439）：簡介、版本、四個按鈕（官網、版本紀錄、隱私權政策、使用指引）、記錄、出品都在，且不撐破設定窗寬度
 export const ABOUT_PROBE = { aboutCheck: true }
 export const SKIN_KEYS_PROBE = { skinCheck: true, keys: true }
-// 探測登記表（#1540）：每個探測一個檔，放在 test/smoke/probes/，載入時自動收集；情境的 probe 對不到任何登記就是遮罩檢查
 export const PROBES = await loadProbes()
 export const probeEntry = probe => findProbe(PROBES, probe)
 export const probeKind = probe => { const e = probeEntry(probe); return e ? (typeof e.kind === 'function' ? e.kind(probe) : e.kind) : '遮罩檢查' }
@@ -367,7 +325,6 @@ export const MCLOUD_LONG_NAME = '名字很長很長很長很長的雲端夥伴�
 export const MCLOUD_LONG_MEMBERS = MCLOUD_MEMBERS.map(m => m.id === 'C' ? { ...m, name: MCLOUD_LONG_NAME } : m)
 export const mcloudLongAcctList = (now = SMOKE_NOW) => { const r = mcloudAcctList(now); r.values.C = { ...officeNode(now), asn_online: false, accounts: [{ vendor: 'claude', email: 'me@example.com', plan: 'claude_max', current: true }] }; return r }
 export const MCLOUD_OFFLINE_MEMBERS = MCLOUD_MEMBERS.map(m => m.id === 'C' ? { ...m, agents: m.agents.map(a => ({ ...a, online: false })) } : m)
-export const MCLOUD_PROBE = { mcloud: true }
 export const MLAUNCH_LAUNCHER = { profiles: [{ id: 'claude' }, { id: 'gemini' }], cwd_allow: ['D:/work'] }
 export const MLAUNCH_CARDS = ['Claude//可', 'Gemini/無終端畫面/可', 'Grok/尚未安裝/灰', 'DeepSeek/尚未安裝/灰', 'MiniMax/尚未安裝/灰']
 export const MLAUNCH_PROBES = {
@@ -393,47 +350,6 @@ export const MNOTICE_PROBES = {
   dot: { mnotice: true, view: 'dot', big: false },
   tabBig: { mnotice: true, view: 'tab', big: true },
   dotBig: { mnotice: true, view: 'dot', big: true },
-}
-const LEGACY_NODE = 'Q'
-const LEGACY_T = Date.parse('2026-11-05T08:00:00Z')
-export const legacyMembers = () => [
-  { id: LEGACY_NODE, name: '客廳電腦', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }, { name: '小工', status: 'idle', cwd_label: 'work' }] },
-  { id: 'R', name: '書房電腦', agents: [{ name: 'alpha', status: 'idle', cwd_label: 'alpha' }] },
-]
-// 本機存檔只認「節點/夥伴代號」的鍵（舊的「節點/名字」鍵載入時一律忽略），所以這份假存檔也用代號鍵、列上帶 partnerId：
-// 這樣「舊版自動長出來的收發室列併進通知」那段合併邏輯才還被驗到
-export const legacyChats = () => ({
-  friends: LEGACY_SENDERS.map((s, i) => ({ id: fid(LEGACY_NODE, s.agent), node: LEGACY_NODE, partnerId: PID(LEGACY_NODE, s.agent), agent: s.agent, nick: s.agent, psm: '', engine: null, known: true, onRoster: false, lastAt: LEGACY_T + i * 60_000 })),
-  logs: Object.fromEntries(LEGACY_SENDERS.map((s, i) => [fid(LEGACY_NODE, s.agent), [{ k: 'them', text: s.text, t: LEGACY_T + i * 60_000, id: `00000000-0000-4000-8000-00000000b0${i}1` }]])),
-})
-export const legacyMails = (now = Date.now()) => [
-  { id: '00000000-0000-4000-8000-00000000c001', from_node: LEGACY_NODE, from_agent: 'ASN 通知', kind: 'notice:device_key', body: '客廳電腦：這台的設備金鑰剛換過。', trust: 'member', to_agent: '測試機', created_at: new Date(now - 120_000).toISOString() },
-  { id: '00000000-0000-4000-8000-00000000c002', from_node: LEGACY_NODE, from_agent: 'H-收發室', body: 'H 設備：舊寄件名、沒有類別的新信。', trust: 'member', to_agent: '測試機', created_at: new Date(now - 60_000).toISOString() },
-]
-export const legacyMe = view => (view === 'lastchat' ? { navTab: 'list', lastChat: fid(LEGACY_NODE, LEGACY_SENDERS[0].agent) } : { navTab: 'list' })
-// 手機（Play 版，沒有自動更新）設定分頁的新版紅點（#1501）：啟動讀到的舊清單沒有新版→紅點不亮；清單過期（時鐘撥快 31 分鐘）後外殼告知回前景（__asnFgEvent，外殼真實的介面）→ 重讀到新版→「設定」那一格亮紅點
-export const MRELEASE_PROBE = { mrelease: true }
-
-export const MNOTICE_LEGACY_PROBES = { list: { mnoticeLegacy: true, view: 'list' }, lastchat: { mnoticeLegacy: true, view: 'lastchat' } }
-// ---- 手機看別台電腦夥伴的終端（PR④，只能看）：對話頁頂端「訊息／終端」切換 ----
-// 手機是節點 P，夥伴開在另一台電腦 Q；手機端的 Rust 指令之後才有，這裡用假資料驗畫面
-export const MTERMVIEW_PROBES = {
-  cursor: { mtermview: true, cursor: true },
-  base: { mtermview: true, big: false },
-  big: { mtermview: true, big: true },
-  cancel: { mtermview: true, gate: 'cancel' },
-  noLock: { mtermview: true, gate: 'no_lock' },
-  late: { mtermview: true, gate: 'late' },
-  // 停在對話畫面截圖：看切換鈕在這排最後面、寫「終端」、沒有選中樣式（擁有者 11-10）
-  toggle: { mtermview: true, big: false, stayChat: true },
-  // 看終端時輸入框要照樣在最下面（擁有者 11-10）；kb＝鍵盤開著（視窗高度縮小、輸入框取得焦點）
-  composer: { mtermview: true, composer: true, kb: false },
-  composerKb: { mtermview: true, composer: true, kb: true },
-  follow: { mtermview: true, follow: true },
-  // 提示在最下面的狀態列、終端上方沒有那一條（0.2.17）；終端區內水平拖動不換分頁、區外照舊換頁
-  // 旗標不能叫 bar：smoke-ui.test.mjs 用 probe.bar 篩大按鈕情境（#539）
-  statusLine: { mtermview: true, statusLine: true },
-  swipe: { mtermview: true, swipe: true },
 }
 export const MTERMVIEW_TEXT = [
   'Claude Code v2.1.0  Opus  ~/demo',
