@@ -37,7 +37,9 @@ for (const [pname, caps, attrs, custom] of PLATFORMS) {
         assert.deepEqual(radios.map(r => r.value), SKINS, '外觀三選一，順序照 SKINS')
         assert.deepEqual(radios.map(r => r.checked), SKINS.map(k => k === skin))
         assert.deepEqual(m.findAll('.skin-mini').map(e => e.className.replace(/\s+/g, ' ')), SKINS.map(k => `skin-mini skin-mini-${k}`), '縮圖 skin-mini 兩邊共用')
-        const want = items.filter(i => i.key !== 'skin' && !(LOOK_HIDDEN_BY_SKIN[skin] ?? []).includes(i.key)).map(i => LABEL[i.key])
+        const ROSTER = ['tabDim', 'groupDim']
+        const shown = items.filter(i => i.key !== 'skin' && !(LOOK_HIDDEN_BY_SKIN[skin] ?? []).includes(i.key))
+        const want = [...shown.filter(i => ROSTER.includes(i.key)), ...shown.filter(i => !ROSTER.includes(i.key))].map(i => LABEL[i.key])
         assert.deepEqual(m.findAll('.asn-segmented').map(s => s.getAttribute('aria-label')), want)
         assert.ok(m.find(attrs.layout === 'stack' ? '.asn-look-skin.is-stack' : '.asn-look-skin.is-split'), '版面類別跟著 layout')
       } finally { m.unmount() }
@@ -45,19 +47,22 @@ for (const [pname, caps, attrs, custom] of PLATFORMS) {
   }
 }
 
+const skinName = l => (l.querySelector('.skin-opt-name') ?? l).textContent.replace('✓', '').trim()
+
 test('AsnSkinPicker 單獨渲染：兩種版面的結構、字與勾選', () => {
   const d = mountComponent(AsnSkinPicker, { skin: 'modern', layout: 'split' })
   try {
-    assert.ok(d.find('fieldset.skin-pick[aria-label="外觀"] > legend'))
-    assert.deepEqual(d.findAll('label.skin-opt').map(l => l.textContent.trim().replace(/^✓\s*/, '')), SKINS.map(k => SKIN_LABEL[k]))
-    assert.deepEqual(d.findAll('label.skin-opt.on').map(l => l.textContent.trim().replace(/^✓\s*/, '')), [SKIN_LABEL.modern])
+    assert.ok(d.find('fieldset.skin-pick[aria-label="外觀"]'))
+    assert.equal(d.find('.asn-look-sec-h').textContent, '主題')
+    assert.deepEqual(d.findAll('label.skin-opt').map(skinName), SKINS.map(k => SKIN_LABEL[k]))
+    assert.deepEqual(d.findAll('label.skin-opt.on').map(skinName), [SKIN_LABEL.modern])
     assert.equal(d.findAll('.m-card').length, 0)
   } finally { d.unmount() }
   const s = mountComponent(AsnSkinPicker, { skin: 'line', layout: 'stack' })
   try {
     assert.ok(s.find('div.m-card.m-form.skin-pick[role="radiogroup"][aria-label="外觀"]'))
-    assert.deepEqual(s.findAll('label.m-check.skin-opt').map(l => l.textContent.trim().replace(/^✓\s*/, '')), SKINS.map(k => SKIN_LABEL[k]))
-    assert.deepEqual(s.findAll('label.skin-opt.on').map(l => l.textContent.trim().replace(/^✓\s*/, '')), [SKIN_LABEL.line])
+    assert.deepEqual(s.findAll('label.m-check.skin-opt').map(skinName), SKINS.map(k => SKIN_LABEL[k]))
+    assert.deepEqual(s.findAll('label.skin-opt.on').map(skinName), [SKIN_LABEL.line])
     assert.equal(s.findAll('fieldset').length, 0)
   } finally { s.unmount() }
   const none = mountComponent(AsnSkinPicker, { skin: '', layout: 'split' })
@@ -74,8 +79,9 @@ test('文字照搬家前：電腦八項（外觀加七個選單）、手機只�
   try {
     const opts = label => [...m.find(`.asn-segmented[aria-label="${label}"]`).querySelectorAll('.asn-seg')].map(o => o.textContent)
     assert.deepEqual(opts('視窗外框'), ['自訂（Aero 風）', 'Windows 原生'])
-    assert.deepEqual(opts('分頁依'), ['活躍度', '廠商', '設備'])
-    assert.deepEqual(opts('分組依'), ['活躍度', '設備'], '分組依的選項排除分頁依已用的那個（engine）')
+    assert.deepEqual(opts('分頁依'), ['狀態', '廠商', '設備'])
+    assert.deepEqual(opts('分組依'), ['狀態', '廠商', '設備'])
+    assert.equal(m.find('.asn-segmented[aria-label="分組依"] .asn-seg[data-value="engine"]').disabled, true, '分頁依已用的那個（engine）不能按')
     assert.equal(m.find('.asn-segmented[aria-label="視窗外框"] .asn-seg[aria-checked="true"]').dataset.value, 'custom')
     assert.equal(m.find('.asn-segmented[aria-label="頭像模式"] .asn-seg[aria-checked="true"]').dataset.value, 'right')
   } finally { m.unmount() }
@@ -161,18 +167,18 @@ test('手機固定的三個值：清單 dpMode、toolbar、bubble 的手機欄�
 test('依外觀藏起來：LINE 藏「頭像模式」「文字底色」「分頁依」、現代藏「工具列位置」，藏起來是整個不在畫面上（不是變灰）；清單的說明跟程式一致', () => {
   const hidden = skin => {
     const m = mountComponent(AsnLookPanel, props(capsDesktop, ATTRS_DESKTOP, true, skin))
-    try { return { labels: m.findAll('.asn-segmented').map(s => s.getAttribute('aria-label')), disabled: m.findAll('.asn-seg[disabled]').length } } finally { m.unmount() }
+    try { return { labels: m.findAll('.asn-segmented').map(s => s.getAttribute('aria-label')), disabled: m.findAll('.asn-seg[disabled]').length - m.findAll('.asn-segmented[aria-label="分組依"] .asn-seg[disabled]').length } } finally { m.unmount() }
   }
-  const all = LOOK_OPTIONS.slice(1).map(k => LABEL[k])
+  const all = ['分頁依', '分組依', '視窗外框', '視窗模式', '頭像模式', '工具列位置', '文字底色']
+  assert.deepEqual([...all].sort(), LOOK_OPTIONS.slice(1).map(k => LABEL[k]).sort())
   const line = hidden('line'), modern = hidden('modern'), aero = hidden('aero')
   assert.deepEqual(aero.labels, all)
   assert.deepEqual(modern.labels, all.filter(l => l !== '工具列位置'))
   assert.deepEqual(line.labels, all.filter(l => !['頭像模式', '文字底色', '分頁依'].includes(l)))
   assert.equal(line.disabled + modern.disabled + aero.disabled, 0, '不再有變灰的選單')
-  assert.ok(!/set-note|disabled/.test(read('../../ui/parts/look-panel.mjs')), '元件裡沒有變灰與說明的殘留')
+  assert.ok(!/set-note/.test(read('../../ui/parts/look-panel.mjs')), '元件裡沒有說明列的殘留')
 })
 
-// ---- 事件 ----
 test('換外觀送 skin（外觀代號）、選單送 pick（{ key, value }），兩種版面一樣', async () => {
   for (const [caps, attrs, custom] of [[capsDesktop, ATTRS_DESKTOP, true], [capsAndroid, ATTRS_ANDROID, false]]) {
     const m = mountComponent(AsnLookPanel, props(caps, attrs, custom, 'aero'))
@@ -235,6 +241,28 @@ test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給元件；
     assert.deepEqual(m.findAll('input').map(i => i.checked), [true, false, false])
     await m.trigger(m.find('input[value="line"]'), 'change', { checked: true })
     assert.deepEqual(m.findAll('input').map(i => i.checked), [false, false, true], '選了之後 prefs.skin 換成 line，勾選跟著動')
-    assert.deepEqual(m.findAll('label.skin-opt.on').map(l => l.textContent.trim().replace(/^✓\s*/, '')), [SKIN_LABEL.line])
+    assert.deepEqual(m.findAll('label.skin-opt.on').map(skinName), [SKIN_LABEL.line])
+  } finally { m.unmount() }
+})
+
+test('手機「對話底部顯示用量列」用開關元件：role=switch、按了送 usage-bar 新值，沒有勾選框', async () => {
+  const m = mountComponent(AsnLookPanel, { items: lookItems(capsAndroid, LOOK_CUSTOM.mobile), skin: 'aero', values: { ...ST }, layout: 'stack', usageBar: true })
+  try {
+    const sw = m.find('.asn-look-usage [role="switch"]')
+    assert.ok(sw, '用量列開關要是 role=switch')
+    assert.equal(sw.getAttribute('aria-checked'), 'true')
+    assert.equal(m.findAll('.asn-look-usage input[type="checkbox"]').length, 0)
+    await m.trigger(sw, 'click')
+    assert.deepEqual(m.emitted('usage-bar'), [[false]])
+  } finally { m.unmount() }
+})
+
+test('手機「對話底部顯示用量列」整列可點：點文字與圖示都切換、只送一次', async () => {
+  const m = mountComponent(AsnLookPanel, { items: lookItems(capsAndroid, LOOK_CUSTOM.mobile), skin: 'aero', values: { ...ST }, layout: 'stack', usageBar: true })
+  try {
+    await m.trigger(m.find('.asn-look-usage-txt b'), 'click')
+    assert.deepEqual(m.emitted('usage-bar'), [[false]], '點標題文字要切換一次')
+    await m.trigger(m.find('.asn-look-usage-ic'), 'click')
+    assert.deepEqual(m.emitted('usage-bar'), [[false], [false]], '點圖示也要切換一次，不雙重送')
   } finally { m.unmount() }
 })

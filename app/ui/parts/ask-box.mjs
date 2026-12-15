@@ -4,21 +4,20 @@
 import { BOX_TEXT, splitOptions } from '../lib/notice/ask-box.mjs'
 import { HELD_HINT } from '../lib/notice/held.mjs'
 import { TEXT, ruleSegments } from '../lib/notice/perm-ask.mjs'
-import { AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
+import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { LineIcon } from '../lib/chat/line-icons.mjs'
 
 export const AsnAskBody = {
   name: 'AsnAskBody',
   props: {
-    ask: { type: Object, required: true },        // { cur, busy, armed, error, waiting, result }
-    view: { type: Object, required: true },       // { opts, risk, trunc, held }
-    holding: { type: Number, default: null },     // 正在按住的選項編號
-    acts: { type: Object, required: true },       // { press, holdStart, holdEnd, holdKey, holdKeyUp }
+    ask: { type: Object, required: true },
+    view: { type: Object, required: true },
+    holding: { type: Number, default: null },
+    acts: { type: Object, required: true },
   },
-  components: { AsnNote, AsnStatus },
+  components: { AsnButton, AsnNote, AsnStatus },
   setup: () => ({ TEXT, HELD_HINT, ruleSegments }),
   computed: {
-    // #3088：按鈕在畫面上、內容讀完整時，摘錄裡的選項只留在按鈕；對不起來就照原樣
     shown() {
       const { cur, result, waiting } = this.ask
       const buttons = !result && !waiting && this.view.opts.length && cur.complete
@@ -39,26 +38,26 @@ export const AsnAskBody = {
     <asn-status :kind="ask.result.ok ? 'ok' : 'fail'" v-if="ask.result" :text="ask.result.text"></asn-status>
     <asn-status kind="busy" v-else-if="ask.waiting" :text="TEXT.waiting"></asn-status>
     <div class="m-term-opts" v-else-if="view.opts.length" role="group" :aria-label="TEXT.optionLabel">
-      <button type="button" class="m-btn m-term-opt" v-for="o in view.opts" :key="o.n" :class="{ 'm-hold': o.hold, holding: holding === o.n, 'm-opt-deny': o.kind === 'deny', 'm-has-desc': shown.notes[o.n] }" :disabled="ask.busy || !ask.armed" :aria-describedby="o.hold ? 'perm-hold-tip-' + o.n : null"
+      <asn-button class="m-term-opt" v-for="o in view.opts" :key="o.n" :class="{ 'm-hold': o.hold, holding: holding === o.n, 'm-opt-deny': o.kind === 'deny', 'm-has-desc': shown.notes[o.n] }" :disabled="ask.busy || !ask.armed" :aria-describedby="o.hold ? 'perm-hold-tip-' + o.n : null"
         @click="acts.press(o)" @pointerdown="acts.holdStart(o)" @pointerup="acts.holdEnd()" @pointerleave="acts.holdEnd()" @pointercancel="acts.holdEnd()" @contextmenu.prevent
-        @keydown="acts.holdKey(o, $event)" @keyup="acts.holdKeyUp($event)"><span class="m-hold-fill" v-if="o.hold" aria-hidden="true"></span><span class="m-opt-t">{{ o.label }}</span><small class="m-opt-desc" v-if="shown.notes[o.n]">{{ shown.notes[o.n] }}</small><small class="m-hold-tip" v-if="o.hold" :id="'perm-hold-tip-' + o.n">{{ TEXT.holdTip }}</small></button>
+        @keydown="acts.holdKey(o, $event)" @keyup="acts.holdKeyUp($event)"><span class="m-hold-fill" v-if="o.hold" aria-hidden="true"></span><span class="m-opt-t">{{ o.label }}</span><small class="m-opt-desc" v-if="shown.notes[o.n]">{{ shown.notes[o.n] }}</small><small class="m-hold-tip" v-if="o.hold" :id="'perm-hold-tip-' + o.n">{{ TEXT.holdTip }}</small></asn-button>
     </div>`,
 }
 
 export const AsnAskBox = {
   name: 'AsnAskBox',
-  components: { AsnAskBody, AsnNote, LineIcon },
+  components: { AsnAskBody, AsnButton, AsnNote, LineIcon },
   props: {
-    box: { type: Object, required: true },        // boxView() 的結果
-    body: { type: Object, default: null },        // 有請求時給 AsnAskBody 的資料；只有名單看得出在等時是 null
+    box: { type: Object, required: true },
+    body: { type: Object, default: null },
   },
-  emits: ['open'],                                // 開啟終端（「開啟終端選擇」與「查看完整畫面」都是這一件事）
+  emits: ['open'],
   template: `<section class="asn-askbox" :class="{ 'is-danger': box.tone === 'danger' }" :aria-label="box.title">
       <h3 class="asn-askbox-h"><line-icon name="hand" :size="18"></line-icon><span>{{ box.title }}</span></h3>
       <div class="asn-askbox-bd">
         <asn-ask-body v-if="body" v-bind="body"></asn-ask-body>
         <asn-note v-if="box.away">{{ box.away }}</asn-note>
-        <button type="button" class="m-btn asn-askbox-go" v-if="box.open" @click="$emit('open')">{{ box.open }}</button>
+        <asn-button class="asn-askbox-go" v-if="box.open" @click="$emit('open')">{{ box.open }}</asn-button>
         <button type="button" class="asn-askbox-link" v-if="box.see" @click="$emit('open')">{{ box.see }}</button>
       </div>
     </section>`,

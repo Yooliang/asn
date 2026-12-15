@@ -195,7 +195,16 @@ pub(super) async fn tasks_query(m: State<'_, bridge::Manager>, req: launch::Task
 #[tauri::command]
 pub(super) async fn model_switch_query(m: State<'_, bridge::Manager>, req: launch::SwitchQueryReq) -> Result<Value, String> {
     let req = req.addressed(m.partner_directory().as_ref(), &heartbeat::process_started_ms);
-    launch::model_switch_query(req).await
+    let mut v = launch::model_switch_query(req).await?;
+    if let (Some(ops), Some(sid), Some(pid)) = (m.partner_ops(), v.get("sessionId").and_then(Value::as_str).map(String::from), v.get("pid").and_then(Value::as_u64)) {
+        if let Some(model) = ops.plugin_model(&sid, pid as u32) {
+            v["viaPlugin"] = Value::Bool(true);
+            if let Some(model) = model {
+                v["model"] = Value::String(model);
+            }
+        }
+    }
+    Ok(v)
 }
 
 #[cfg(feature = "gui")]

@@ -1,7 +1,6 @@
-// LINE 外觀對話區的純邏輯（#1449 第二張）：時間、已讀、日期膠囊、連續訊息。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clockLabel, dayPillText, sentStateText, lineRows, CONT_GAP_MS } from '../../ui/lib/chat/line-chat.mjs'
+import { clockLabel, sysLine, dayPillText, sentStateText, lineRows, CONT_GAP_MS } from '../../ui/lib/chat/line-chat.mjs'
 import { skinCss } from '../skin-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const at = (y, mo, d, h, mi) => new Date(y, mo - 1, d, h, mi).getTime()
@@ -80,9 +79,9 @@ test('對話區：LINE 專用的節點都帶 isLine 條件，原本的名字列�
     if (cls === 'l-day') assert.doesNotMatch(hits[0], /isLine/, 'l-day 所有外觀都出')
     else assert.match(hits[0], /v-if="isLine/, `${cls} 要在 isLine 條件下才輸出`)
   }
-  assert.match(pane, /<div class="who" v-if="!isLine">/)
+  assert.match(pane, /<div class="who" v-if="!isLine && !\(lrows\[i\] && lrows\[i\]\.cont && actAt !== i\)">/)
   assert.match(pane, /v-if="!isLine && shownBody\(m\)\.text"/)
-  assert.match(pane, /'l-cont': isLine && lrows\[i\] && lrows\[i\]\.cont/)
+  assert.match(pane, /'l-cont': lrows\[i\] && lrows\[i\]\.cont \}/)
   assert.match(pane, /const lrows = computed\(\(\) => lineRows\(props\.log, \{ now: dayNow\.value/, '日期標籤所有外觀都算，且跟著過午夜的時鐘')
 })
 
@@ -146,12 +145,10 @@ test('輸入列：圖片鈕、框內表情鈕只在 LINE 輸出；原本的按�
   assert.match(linesWith(pane, /class="lc-photo"/)[0], /@click="fileEl && fileEl\.click\(\)" :disabled="photoBusy"/, '圖片鈕沿用既有的選檔 input 與 disabled 條件')
   assert.match(linesWith(pane, /class="lc-emo"/)[0], /pickerOpen = !pickerOpen/, '表情鈕沿用 pickerOpen')
   assert.match(pane, /<div class="picker" v-if="pickerOpen && \(!isLine \|\| plusOpen \|\| lineRow\)"/, '非 LINE 時選單的條件等於原本的 pickerOpen（LINE 電腦版的按鈕區直接開，#1527）')
-  // 原本工具列上的按鈕一顆都沒拿掉（LINE 下都收在「＋」選單裡）
   for (const label of ['表情符號', '通話', '語音輸入', '傳送震動', '傳照片', '傳送檔案', '截圖']) assert.ok(pane.includes(`aria-label="${label}"`), `原本的「${label}」還在`)
   assert.match(pane, /@click="startShot"/); assert.match(pane, /@click="nudge"/); assert.match(pane, /@click="startCall"/); assert.match(pane, /@click="dictClick"/); assert.match(pane, /@click="micClick"/)
-  // 送出鈕的樣板一個字不動（「有字才出現」純靠 line.css 的 :placeholder-shown）；輸入框高度只在 LINE 才寫 style
-  assert.match(pane, /<button class="aero-btn" type="submit" :aria-label="sendLabel" :disabled="composeLocked \|\| !draft\.trim\(\)">/)
-  assert.match(read('ui/themes/line/line.css'), /\.composer:has\(textarea:placeholder-shown\) \.aero-btn\{display:none\}/)
+  assert.match(pane, /<asn-button level="primary" class="composer-send" type="submit" :aria-label="sendLabel" :disabled="composeLocked \|\| !draft\.trim\(\)">/)
+  assert.match(read('ui/themes/line/line.css'), /\.composer:has\(textarea:placeholder-shown\) \.composer-send\{display:none\}/)
   assert.match(pane, /if \(!isLine\.value\) \{ if \(el\.style\.height \|\| el\.style\.overflowY\)/, '其他外觀不寫輸入框的 style')
 })
 
@@ -224,4 +221,11 @@ test('#1785：通知鈕用 margin-top:auto 把通知與設定一起推到欄底�
   assert.equal(hit.length, 1)
   assert.ok(hit[0].startsWith(':root[data-skin="line"] '), '選擇器要掛在 LINE 外觀底下')
   for (const f of ['ui/themes/base/style.css', 'ui/themes/modern/modern.css', 'ui/themes/shared/skin-common.css']) assert.doesNotMatch(read(f), /ttab-notice\{[^}]*margin-top:auto/, `${f} 不能動到其他外觀`)
+})
+
+test('系統小字的時間固定四位數 00:00，一位數的小時補零', () => {
+  assert.equal(sysLine({ text: '已換班', t: at(2026, 11, 14, 0, 5) }, false), '00:05　已換班')
+  assert.equal(sysLine({ text: '已換班', t: at(2026, 11, 14, 9, 55) }, false), '09:55　已換班')
+  assert.equal(sysLine({ text: '已換班', t: at(2026, 11, 14, 18, 46) }, false), '18:46　已換班')
+  assert.equal(sysLine({ text: '已換班', t: at(2026, 11, 14, 9, 5) }, true), '上午 9:05　已換班')
 })

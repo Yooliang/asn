@@ -1,12 +1,9 @@
-//! agy（Antigravity CLI）原生 stream-json 驅動：長駐一個 `agy --input-format stream-json --output-format stream-json`，
-//! 一行一則 NDJSON；每輪送 {"event":"user","message":{"content":"…"}}，讀到 {"event":"result"} 結束。同一個行程＝同一個 conversation。
-//! 對應 engines/acp-driver-agy.mjs。權限的現實（實測）：agy 無頭模式不能問人；沒加放行旗標時，指令照樣會啟動（讀取在受限環境裡被擋，是 agy 的沙箱還是本機設定未確定），
-//! 讀檔與寫檔不問就直接做，所以看每個工具步驟的事件，違反政策就立刻殺掉行程（絆線：能擋住後續動作並明確回報，但那一次讀取或寫入可能已經發生）。
 use super::acp_config::WorkerCfg;
-use super::acp_policy::{agy_brain, agy_user_home, describe_agy_tool, is_registered_agy_tool, no_path_note, redact, sensitive_write, WorkerError};
+use super::acp_policy::{agy_brain, agy_internal_read, agy_own_step_output, agy_user_home, describe_agy_tool, is_registered_agy_tool, no_path_note, redact, sensitive_write, WorkerError};
+use super::acp_sensitive::ReadTool;
 use super::acp_worker::{Denied, Driver, DriverArgs, TurnResult};
 use super::rpc::{Rpc, SpawnOpts, UnparsedLine};
-use super::{acp_clean_env, BoxFut};
+use super::{acp_clean_env, agy_quiet, BoxFut};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -35,10 +32,9 @@ struct Cur {
     tx: Option<oneshot::Sender<Result<TurnResult, WorkerError>>>,
     denied: Vec<Denied>,
     seen: crate::key_tables::StepIdSet,
-    /// （原因, 摘要, 可以請它換位置再寫的路徑）
-    violation: Option<(String, String, Option<String>)>,
-    /// 這一輪出現過任何工具步驟（含失敗的）：之後失敗時要告訴上層「已經動手了」
+    violation: Option<(String, String, Option<String>, Option<String>)>,
     tools: bool,
+    wait_until: u64,
 }
 
 struct Shared {
@@ -79,15 +75,33 @@ impl AgyDriver {
     fn kill(&self, why: &'static str) {
         kill_with(&self.sh, why);
     }
+
+    fn quiet_since(&self) -> u64 {
+        let timer = self.sh.cur.lock().unwrap().as_ref().map_or(0, |c| c.wait_until);
+        self.sh.last_activity.load(Ordering::SeqCst).max(timer)
+    }
+
+    fn subagents_still_writing(&self, timeout_ms: u64) -> bool {
+        let brain = agy_brain(&agy_user_home(&self.a.env));
+        let conv = self.sh.sid.lock().unwrap().clone();
+        let Some(at) = agy_quiet::subagents_last_write_ms(&brain, &conv) else { return false };
+        if now_ms() >= at.saturating_add(timeout_ms) {
+            return false;
+        }
+        self.sh.last_activity.store(at, Ordering::SeqCst);
+        (self.a.log)("agy 主輸出安靜、子代理還在寫記錄，繼續等".to_string());
+        true
+    }
 }
 
 fn kill_with(sh: &Arc<Shared>, why: &'static str) {
     let violation = sh.cur.lock().unwrap().as_ref().and_then(|c| c.violation.clone());
     let err = match (why, violation) {
-        ("violation", Some((reason, summary, redirect))) => {
+        ("violation", Some((reason, summary, redirect, reread))) => {
             let mut e = WorkerError::new("violation", reason);
             e.summary = Some(summary);
             e.redirect = redirect;
+            e.reread = reread;
             e
         }
         ("stop", _) => WorkerError::new("stopped", "工作者被停止"),
@@ -134,7 +148,7 @@ fn on_event(sh: &Arc<Shared>, a: &DriverArgs, ev: Value) {
 fn on_unparsed(sh: &Arc<Shared>, a: &DriverArgs, u: UnparsedLine) {
     let mut g = sh.cur.lock().unwrap();
     let Some(c) = g.as_mut() else { return };
-    c.violation = Some(("工具步驟無法解讀，這一輪已中止".to_string(), "無法解讀的工具步驟".to_string(), None));
+    c.violation = Some(("工具步驟無法解讀，這一輪已中止".to_string(), "無法解讀的工具步驟".to_string(), None, None));
     drop(g);
     (a.log)(format!("policy violation: 輸出第 {} 行無法解讀（{}）→ kill agy", u.line_no, u.kind));
     kill_with(sh, "violation");
@@ -145,6 +159,17 @@ fn on_step(sh: &Arc<Shared>, a: &DriverArgs, s: Value) {
         let mut g = sh.sid.lock().unwrap();
         if g.is_empty() {
             *g = conv.to_string();
+        }
+    }
+    if let Some(ms) = agy_quiet::timer_wait_ms(s.get("tool_name").and_then(Value::as_str).unwrap_or(""), s.pointer("/tool_info/parameters")).filter(|_| s.get("state").and_then(Value::as_str) != Some("ERROR")) {
+        let until = now_ms().saturating_add(ms);
+        let longer = sh.cur.lock().unwrap().as_mut().is_some_and(|c| {
+            let longer = until > c.wait_until.saturating_add(10_000);
+            c.wait_until = c.wait_until.max(until);
+            longer
+        });
+        if longer {
+            (a.log)(format!("agy 排了 {} 秒的定時器，沒動靜的期限從它響的時候起算", ms / 1000));
         }
     }
     if s.get("step_type").and_then(Value::as_str) != Some("tool") {
@@ -183,13 +208,17 @@ fn on_step(sh: &Arc<Shared>, a: &DriverArgs, s: Value) {
         }
     }
     let home = agy_user_home(&a.env);
-    // 先過 check_tool：agy 自己的對話資料夾（brain/<編號>/ 底下，不含 .system_generated）的寫入在這裡就放行，不會走到下面的 sensitive_write。
-    // 只有 check_tool 不放行的才進到下面，那時寫到 .gemini 整個還是算敏感位置、整輪中止
-    if let Err(reason) = a.guard.check_tool(&info, state, a.full_access, Some(agy_brain(&home).as_path())) {
-        // 寫到不能寫、但不是放登入資料或金鑰的地方：上層接回同一段對話請它改寫到工作資料夾（#608）；寫到敏感位置或其他種類的違規照舊整輪中止
+    let brain = agy_brain(&home);
+    let conv = sh.sid.lock().unwrap().clone();
+    let own_output = |c: &str| agy_own_step_output(&info.paths, &brain, c, &a.cfg.cwd);
+    if info.category == "read" && info.read_tool == ReadTool::Single && (own_output(conv.as_str()) || agy_quiet::subagent_convs(&brain, &conv).iter().any(|c| own_output(c.as_str()))) {
+        return;
+    }
+    if let Err(reason) = a.guard.check_tool(&info, state, a.full_access, Some(brain.as_path())) {
         let redirect = (info.category == "write" && !info.paths.is_empty() && !sensitive_write(&info.paths, &home, &a.cfg.cwd, a.cfg.permissions.sensitive.as_deref())).then(|| info.paths.join("、"));
+        let reread = (info.category == "read" && agy_internal_read(&info.paths, &brain, &a.cfg.cwd)).then(|| info.paths.join("、"));
         if let Some(c) = sh.cur.lock().unwrap().as_mut() {
-            c.violation = Some((reason.clone(), info.summary.clone(), redirect));
+            c.violation = Some((reason.clone(), info.summary.clone(), redirect, reread));
         }
         (a.log)(format!("policy violation: {} ({reason}) → kill agy", info.summary));
         kill_with(sh, "violation");
@@ -205,10 +234,11 @@ fn on_result(sh: &Arc<Shared>, r: Value) {
         let Some(c) = g.as_ref() else { return };
         (c.violation.clone(), c.denied.clone())
     };
-    if let Some((reason, summary, redirect)) = violation {
+    if let Some((reason, summary, redirect, reread)) = violation {
         let mut e = WorkerError::new("violation", reason);
         e.summary = Some(summary);
         e.redirect = redirect;
+        e.reread = reread;
         return sh.finish(Err(e));
     }
     for d in r.get("denied_actions").and_then(Value::as_array).into_iter().flatten() {
@@ -302,7 +332,7 @@ impl Driver for AgyDriver {
                 if g.is_some() {
                     return Err(WorkerError::new("agent", "上一輪還沒結束"));
                 }
-                *g = Some(Cur { tx: Some(tx), denied: vec![], seen: HashSet::new(), violation: None, tools: false });
+                *g = Some(Cur { tx: Some(tx), denied: vec![], seen: HashSet::new(), violation: None, tools: false, wait_until: 0 });
             }
             let started = now_ms();
             self.touch();
@@ -310,13 +340,12 @@ impl Driver for AgyDriver {
                 self.sh.finish(Err(WorkerError::new("crash", e)));
             }
             loop {
-                let last = self.sh.last_activity.load(Ordering::SeqCst);
-                let wait = (last + timeout_ms).min(started + max_ms).saturating_sub(now_ms()).max(1);
+                let wait = self.quiet_since().saturating_add(timeout_ms).min(started + max_ms).saturating_sub(now_ms()).max(1);
                 tokio::select! {
                     r = &mut rx => return r.unwrap_or_else(|_| Err(WorkerError::new("crash", "agy 通道關閉"))),
                     _ = tokio::time::sleep(std::time::Duration::from_millis(wait)) => {
-                        let (n, last) = (now_ms(), self.sh.last_activity.load(Ordering::SeqCst));
-                        if n >= started + max_ms || n >= last + timeout_ms { self.kill("timeout") }
+                        let n = now_ms();
+                        if n >= started + max_ms || (n >= self.quiet_since().saturating_add(timeout_ms) && !self.subagents_still_writing(timeout_ms)) { self.kill("timeout") }
                     }
                 }
             }
@@ -341,7 +370,7 @@ pub(crate) fn run_events_for_test(a: &DriverArgs, events: Vec<Value>) -> Option<
 pub(crate) fn run_lines_for_test(a: &DriverArgs, lines: Vec<Result<Value, UnparsedLine>>) -> Option<WorkerError> {
     let sh = Arc::new(Shared { sid: Mutex::new(String::new()), resume_lost: AtomicBool::new(false), rpc: Mutex::new(None), cur: Mutex::new(None), last_activity: AtomicU64::new(0) });
     let (tx, mut rx) = oneshot::channel();
-    *sh.cur.lock().unwrap() = Some(Cur { tx: Some(tx), denied: vec![], seen: HashSet::new(), violation: None, tools: false });
+    *sh.cur.lock().unwrap() = Some(Cur { tx: Some(tx), denied: vec![], seen: HashSet::new(), violation: None, tools: false, wait_until: 0 });
     for l in lines {
         match l {
             Ok(ev) => on_event(&sh, a, ev),

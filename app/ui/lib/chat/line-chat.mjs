@@ -4,7 +4,7 @@ import { readLabel } from '../mobile/mobile-rooms.mjs'
 import { tierOf } from './sent-status.mjs'
 import { fmt } from './text.mjs'
 
-export const CONT_GAP_MS = 3 * 60 * 1000   // 同一個人連發，間隔超過這麼久就重新顯示頭像與名字
+export const CONT_GAP_MS = 10 * 60 * 1000
 const WEEK = ['日', '一', '二', '三', '四', '五', '六']
 const num = t => (typeof t === 'number' ? t : Date.parse(t))
 const dayKey = t => { const d = new Date(num(t)); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate() }
@@ -17,12 +17,11 @@ export function clockLabel(t) {
   return `${h < 12 ? '上午' : '下午'} ${h % 12 || 12}:${m}`
 }
 
-const timed = t => num(t) > 0   // 沒有 t、t 為 0、不是時間：都當沒有時間
+const timed = t => num(t) > 0
 
-/** 對話裡系統小字那一行（#3093）：前面帶時間，格式跟訊息泡泡一致；沒有時間或沒有字就照原樣 */
 export function sysLine(m, isLine) {
   if (!m.text || !timed(m.t)) return m.text
-  return `${isLine ? clockLabel(m.t) : fmt(m.t)}　${m.text}`
+  return `${isLine ? clockLabel(m.t) : fmt(m.t).padStart(5, '0')}　${m.text}`
 }
 
 export function dayPillText(t, now = Date.now()) {

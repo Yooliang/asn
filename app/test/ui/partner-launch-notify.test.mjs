@@ -9,10 +9,12 @@ import {
   findBackgroundTimeouts,
   firstMessageNotSentNoticeText,
   hasTrustNotice,
+  initialMessageDropped,
   launchFailedNoticeText,
   sendFirstMessageOrNotice,
   shouldRestoreForeground,
 } from '../../ui/lib/partner/partner-launch-notify.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { localLaunchRequest } from '../../ui/lib/launch/auto-run.mjs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { memStore } from '../helpers.mjs'
 
@@ -193,5 +195,24 @@ test('#4084 守門：逾時處理照切換結果挑通知', () => {
 test('#4084 同名服務夥伴已在跑：照後端的提示講去哪裡看，不說已切到前景', () => {
   const n = existingPartnerNoticeText('小乙', undefined, false, undefined, '在對話裡按「終端」看這位夥伴')
   assert.equal(n.body, '「小乙」已經在跑，沒有另外開新的。在對話裡按「終端」看這位夥伴。')
-  assert.match(jsSource('ui/pages/list/ads-terms.mjs'), /existingPartnerNoticeText\(partnerDlg\.name, opened\.reason, opened\.initial_dropped, opened\.model_note, opened\.hint\)/)
+  assert.match(jsSource('ui/pages/list/ads-terms.mjs'), /existingPartnerNoticeText\(partnerDlg\.name, opened\.reason, initialMessageDropped\(opened, request, partnerDlg\.firstMessage\), opened\.model_note, opened\.hint\)/)
+})
+
+test('#4214 同名夥伴已在跑：本機前台限定以外的開法沒把第一句話交給後端，也要說沒送出', () => {
+  const claude = { run: 'claude', profile: 'claude' }
+  const typed = '幫我看一下進度'
+  const bg = localLaunchRequest(claude, { name: '小乙', cwd: 'C:/w', display: 'background', firstMessage: typed, foregroundOnly: false })
+  assert.equal(bg.first_message, '')
+  assert.equal(initialMessageDropped({ existing: true }, bg, typed), true)
+  const fg = localLaunchRequest(claude, { name: '小乙', cwd: 'C:/w', display: 'foreground', firstMessage: typed, foregroundOnly: true })
+  assert.equal(fg.first_message, typed)
+  assert.equal(initialMessageDropped({ existing: true }, fg, typed), false)
+  assert.equal(initialMessageDropped({ existing: true, initial_dropped: true }, fg, typed), true)
+  assert.equal(initialMessageDropped({ existing: true }, bg, '  '), false)
+  assert.match(existingPartnerNoticeText('小乙', '', initialMessageDropped({ existing: true }, bg, typed)).body, /開場訊息沒有送出/)
+  const src = jsSource('ui/pages/list/ads-terms.mjs')
+  assert.match(src, /const beforeIds = \[\.\.\.core\.friends\.keys\(\)\]/, '送出前先記下名單上已有的代號')
+  const iBefore = src.indexOf('const beforeIds = [...core.friends.keys()]'), iLaunch = src.indexOf('partnerLaunchLocal(request)')
+  assert.ok(iBefore > 0 && iLaunch > iBefore, '順序：先記下已有代號，再開新夥伴；挪到開窗之後，新夥伴會被當成舊夥伴漏送第一句話')
+  assert.match(src, /resolveNewTyped\(\[\.\.\.core\.friends\.values\(\)\], first\.node, first\.name, beforeIds\)/, '第一句話只送新出現的那位，不送同名舊夥伴')
 })

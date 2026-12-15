@@ -23,19 +23,15 @@ import { verifyOnline } from './verify_online.mjs'
 import { checkRecord } from './site_record_check.mjs'
 import { listZip } from './zip_lite.mjs'
 import { REPO, publishRelease as realPublishRelease, attachToRelease as realAttachToRelease, realGh, realGhDownload, realGhDownloadArtifact, realGhUpload, releaseState, reuseReleaseSig, sha256 } from './github_release.mjs'
-import { pushSiteToMain, checkoutSiteSha, redeployIfSiteMoved } from './site_to_main.mjs'
+import { pushSiteToMain, checkoutSiteSha, withDeploySite, redeployIfSiteMoved } from './site_to_main.mjs'
 import { linuxSignPublish } from './linux_publish.mjs'
 import { makeAsnCli, asnCliFail, formatPostFailedMarker } from './asn_cli.mjs'
 import { EXIT_HEAD_BEHIND } from './auto_publish_core.mjs'
 import { StepError, bad, keepSameVersionLinux, trimmed } from './linux_latest_lib.mjs'
-import { checkTagRefs, gitAncestorProbe, notOnRefsMessage } from './release_line.mjs'
+import { checkTagRefs, gitAncestorProbe, notOnRefsMessage, baseRefOfTag, LINE_FETCH_ARGS, RELEASE_LINE_ENABLED } from './release_line.mjs'
 
 export const WORKFLOW = '.github/workflows/asn-release.yml'
-// asn-installer-signed：#2024 起 CI 的 desktop-sign 會多產這一包（GitHub 上簽好的安裝檔）。這裡只允許它存在、不使用，
-// 本機照舊下載 asn-installer-unsigned 自己簽（#2061）
 export const ARTIFACT_WHITELIST = ['asn-installer-unsigned', 'asn-installer-signed', 'asn-site-draft', 'asn-aab', 'asn-debug']
-// asn-e2e-shots-<重跑次數>：e2e 提示視窗截圖疑似空白時只留警告、照樣上傳截圖（#2033、#2049），名字帶 run_attempt。
-// 這裡只允許它存在、不下載不使用（0.2.56 曾因此卡在第 1 步）
 export const ARTIFACT_PATTERNS = [/^asn-e2e-shots-\d+$/]
 export const isAllowedArtifact = name => ARTIFACT_WHITELIST.includes(name) || ARTIFACT_PATTERNS.some(re => re.test(name))
 export const SITE_FILES = ['site/public/update/latest.json', 'site/public/index.html']
@@ -92,9 +88,10 @@ export async function localSignPublish(opts, deps) {
   const now = deps.now ?? Date.now
   const { tag, version, dryRun } = opts
   const room = opts.room ?? null
+  const releaseLine = deps.releaseLine ?? RELEASE_LINE_ENABLED
   const completed = []
   const st = { step: 0, name: '' }
-  const S = {} // 各步之間傳遞的東西
+  const S = {}
 
   const step = async (n, name, fn) => {
     st.step = n; st.name = name
@@ -122,6 +119,7 @@ export async function localSignPublish(opts, deps) {
       if (!hist) bad('讀不到 site/ 的 git 歷史（git log -- site/ 失敗或沒有結果）：官網部署前檢查會靜默當成沒歷史，不繼續')
       if (!dryRun && !room) bad('沒有群組代號：用 --room 或環境變數 ASN_RELEASE_ROOM（失敗與完成都要貼群組）')
       git(['fetch', 'origin', 'main', '--tags', '--quiet'])
+      if (releaseLine) git(LINE_FETCH_ARGS)
       S.tagSha = trimmed(git(['rev-parse', `${tag}^{commit}`]))
       if (!/^[0-9a-f]{40}$/.test(S.tagSha)) bad(`讀不到標籤 ${tag} 的 commit`)
       const head = trimmed(git(['rev-parse', 'HEAD']))
@@ -140,13 +138,12 @@ export async function localSignPublish(opts, deps) {
       if (!k?.ok) bad('簽章金鑰檔不在或是空的（只檢查存在與大小）')
     })
 
-    // ---- 1 來源綁定（簽章前全部要過）
     await step(1, '來源綁定', async () => {
-      { const res = checkTagRefs(tag, gitAncestorProbe(git, S.tagSha)); if (!res.ok) bad(notOnRefsMessage(tag, res.tried)) }
-      const a = blobOf(tag, WORKFLOW), b = blobOf('origin/main', WORKFLOW)
-      if (!a || !b) bad(`讀不到 ${WORKFLOW}（標籤或 origin/main 上沒有）`)
-      if (a !== b) bad(`標籤上的 ${WORKFLOW} 與 origin/main 上的不同（位元組不相同）`)
-      // 找 run
+      { const res = checkTagRefs(tag, gitAncestorProbe(git, S.tagSha), releaseLine); if (!res.ok) bad(notOnRefsMessage(tag, res.tried)) }
+      S.base = baseRefOfTag(tag, gitAncestorProbe(git, S.tagSha), releaseLine)
+      const a = blobOf(tag, WORKFLOW), b = blobOf(S.base, WORKFLOW)
+      if (!a || !b) bad(`讀不到 ${WORKFLOW}（標籤或 ${S.base} 上沒有）`)
+      if (a !== b) bad(`標籤上的 ${WORKFLOW} 與 ${S.base} 上的不同（位元組不相同）`)
       const okRun = r => r && (r.path === WORKFLOW || r.path === `${WORKFLOW}@refs/tags/${tag}`) && r.event === 'push' && r.head_sha === S.tagSha && (r.head_branch === undefined || r.head_branch === tag)
       let run
       if (opts.runId) {
@@ -344,20 +341,20 @@ export async function localSignPublish(opts, deps) {
           return { [SITE_FILES[0]]: out.latestText, [SITE_FILES[1]]: out.indexText }
         },
       })
-      checkoutSiteSha(git, r.sha)
+      checkoutSiteSha(git, r.sha, S.base)
       S.siteSha = r.sha
     })
 
-    // ---- 9 firebase 部署（predeploy 照舊由 firebase.json 觸發；部署的是主線的 site/）
     await step(9, 'firebase 部署', async () => {
-      await firebase({ version: S.firebaseVersion, args: ['deploy', '--only', 'hosting', '--project', FIREBASE_PROJECT], cwd: path.join(repoRoot, 'site') })
+      await withDeploySite({ git, mkTmp: deps.mkTmp, log, repoRoot, base: S.base, sha: S.siteSha }, cwd =>
+        firebase({ version: S.firebaseVersion, args: ['deploy', '--only', 'hosting', '--project', FIREBASE_PROJECT], cwd }))
       redeployIfSiteMoved({ git, gh, repo: REPO, sha: S.siteSha, log })
       await noteLinuxGap()
     })
 
-    // ---- 9 線上核對
     await step(10, '線上核對', async () => {
-      const skill = JSON.parse(fsx.readFileSync(path.join(repoRoot, 'site', 'public', 'skill', 'version.json'), 'utf8'))
+      const skillRel = 'site/public/skill/version.json'
+      const skill = JSON.parse(S.base === 'origin/main' ? fsx.readFileSync(path.join(repoRoot, ...skillRel.split('/')), 'utf8') : showAt(S.siteSha, skillRel))
       const r = await verifyOnline({
         expected: { version, notes: S.latest.notes, signature: S.latest.platforms[PLATFORM].signature, sigText: S.sigText, exeSha256: S.exeSha, exeSize: S.exeSize, skill },
         base: SITE_BASE, fetchFn, sleep, now, attempts: deps.onlineAttempts ?? 10, intervalMs: deps.onlineIntervalMs ?? 15000, log,

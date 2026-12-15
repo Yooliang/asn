@@ -38,7 +38,7 @@ test('change：開關切換會送出 act(autoCheck, false)；物件參數也原�
   } finally { m.unmount() }
   const n = panel('notify')
   try {
-    await n.trigger(n.find('input[aria-label="右下角通知"]'), 'change', { checked: false })
+    await n.trigger(n.find('[role="switch"][aria-label="右下角通知"]'), 'click')
     assert.deepEqual(n.emitted('act'), [['notify', { key: 'toast', on: false }]])
   } finally { n.unmount() }
 })

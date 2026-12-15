@@ -12,7 +12,7 @@ export const CAT_NEEDS = Object.freeze({
   'cat.cloud': [],
   'cat.look': [],
   'cat.notify': [],
-  'cat.voice': ['localSpeech'],
+  'cat.voice': ['readAloud'],
   'cat.window': ['tray', 'desktopWindow'],
   'cat.launch': ['hostAgents'],
   'cat.usage': ['claudeLocalLogs'],

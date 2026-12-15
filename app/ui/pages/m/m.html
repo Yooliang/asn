@@ -28,18 +28,16 @@
 <script src="../../themes/skin-boot.js"></script>
 </head>
 <body class="m-body">
-<!-- 開機畫面：放在 #app 外面，Vue 掛上去之前就看得到，掛上後由 m.js 移除（#app 在掛上前整個藏起來，不會露出樣板原文） -->
 <div id="splash" class="m-center"><img class="m-logo" src="../../img/logo.svg" alt=""><p>啟動中…</p></div>
 <div id="app" class="m" v-cloak>
-  <!-- 啟動中、無法啟動 -->
-  <section class="m-center" v-if="screen === 'fatal'"><img class="m-logo" src="../../img/logo.svg" alt=""><p role="alert">ASN 無法啟動：{{ fatal }}</p></section>
+  <section class="m-center" v-if="screen === 'fatal'"><img class="m-logo" src="../../img/logo.svg" alt=""><p role="alert">ASN 無法啟動：{{ fatal }}</p><p class="login-note" v-if="inviteHeld" role="status">{{ INVITE_HELD_TEXT }}</p></section>
 
-  <!-- 首次登入引導：帳號名稱（已有就跳過）＋這支手機的名稱 -->
   <section class="m-login" v-else-if="screen === 'onboard'">
     <div class="m-login-card">
       <div class="login-avatar is-logo"><img src="../../img/logo.svg" alt=""></div>
       <h1 class="login-h">{{ ONBOARD_TEXT.title }}</h1>
       <onboard-card :steps="onboard.steps" :device-default="info.window_name" :api="onboardApi" :mobile="true" @done="finishOnboard"></onboard-card>
+      <p class="login-note" v-if="inviteHeld" role="status">{{ INVITE_HELD_TEXT }}</p>
     </div>
   </section>
 
@@ -212,18 +210,12 @@
               <asn-phone-head chat back @back="back"><asn-page-head :head="acctHead"></asn-page-head></asn-phone-head>
           <div class="m-sheet-body m-dv">
             <template v-if="acctSw.phase === 'pick' && !acctCur">
-              <!-- 上方兩個分頁（#650）：設備＝設備列表；帳號＝我的帳號（用在哪幾台、切換到…） -->
               <asn-acct-tabs :tab="acctSw.tab" @pick="setAcctTab"></asn-acct-tabs>
-              <!-- 我的帳號（#374）：按廠牌列出本人全部帳號；後台讀不到（acctMy 是 null）就寫提示 -->
               <p class="m-fine" v-if="acctSw.tab === 'accounts' && !acctMy">{{ ROSTER_TEXT.noList }}</p>
-              <!-- 帳號清單（#1763 C8a）：按廠牌分區與登入失效條的畫面在共用元件 AsnAccountList（和電腦同一個元件，這裡傳 stack）；這裡只接資料與插槽。
-                   帳號卡（#2698）：畫面在共用元件 AsnAccountCard（和電腦同一個元件，這裡傳 stack）：標頭只有信箱與方案，左欄額度圓環、右欄設備列（一台一列、鈕在右端）；
-                   按鈕行為不變：「切換」走 acctDevPress、「重新登入」走 acctReloginPress，結果在那一列下方原位顯示 -->
               <asn-account-list v-if="acctSw.tab === 'accounts' && acctMy" layout="stack" :title="acctMy.title" :empty="acctMy.empty" :notices="acctLoginNotices" :vendors="acctMy.vendors">
                 <template #card="{ vendor: v, acct: a }">
                   <asn-account-card :vendor="v.key" :acct="a" :rows="acctDevRows(v.key, a)" :cloud="acctCloudSlot(v.key, a)" pairable foot-anchor :login-lost="acctLoginLostOf(v.key, a)" layout="stack" :relogin-label="LOGIN_LOST_TEXT.authButton" :result-of="node => acctRowResult(v.key, a, node)" @switch="b => acctDevPress(b, a)" @relogin="b => acctReloginPress(b, a.account)" @pair="openClaim" @partners="openPartners"></asn-account-card>
                 </template>
-                <!-- 還沒登入 Codex 的電腦：從這裡替它登入（#1860：原本在設備詳情裡的常駐按鈕搬到帳號頁）。按下去進那台的詳情，確認與進度在那裡原位顯示（放在元件的預設插槽：所有廠牌區段後面、還在整塊裡面） -->
                 <ul class="m-dv-logins" v-if="acctLoginTargets.length">
                   <li class="m-dv-loginrow" v-for="t in acctLoginTargets" :key="t.node + t.vendor" :data-login="t.node + '|' + t.vendor">
                     <span class="m-dv-devname"><span class="m-dv-devn">{{ t.label }}</span><small class="m-fine">{{ LOGIN_TEXT.pending(LOGIN_VENDORS[t.vendor]) }}</small></span>
@@ -306,14 +298,13 @@
                   </asn-advanced-settings>
                 </template>
                 <template v-else-if="settingCat === 'cloud'">
-                  <!-- 雲端代理（#756）：邀請雲端代理、金鑰只顯示一次、清單與撤銷、核准無畫面主機。沒登入不能用 -->
-                  <!-- 畫面在共用元件 AsnCloudPanel（#1763 C6）；行為（建立、剪貼簿 60 秒清除、離開前詢問、撤銷二次確認）仍在 lib/mobile/mobile-cloud.mjs -->
-                  <asn-cloud-panel :layout="cloudLayout" :st="cloudSt" :joined="cloud.justJoined()" :text="CLOUD_TEXT" :copy-note="CLOUD_COPY_NOTE" :invite-note="CLOUD_INVITE_NOTE" @open-form="cloud.openForm()" @cancel-form="cloud.cancelForm" @create="cloud.create" @copy-key="cloud.copyKey" @copy-invite="cloud.copyInvite" @done="cloud.done" @revoke="cloud.revoke" @open-rename="cloud.openRename" @cancel-rename="cloud.cancelRename" @rename="cloud.rename" @open-approve="cloud.openApprove" @cancel-approve="cloud.cancelApprove" @approve="cloud.approve"></asn-cloud-panel>
+                  <asn-cloud-panel :layout="cloudLayout" :st="cloudSt" :joined="cloud.justJoined()" :text="CLOUD_TEXT" :copy-note="CLOUD_COPY_NOTE" :invite-note="CLOUD_INVITE_NOTE" @open-form="cloud.openForm()" @cancel-form="cloud.cancelForm" @create="cloud.create" @copy-key="cloud.copyKey" @copy-invite="cloud.copyInvite" @done="cloud.done" @revoke="cloud.revoke" @open-rename="cloud.openRename" @cancel-rename="cloud.cancelRename" @rename="cloud.rename" @open-approve="cloud.openApprove" @cancel-approve="cloud.cancelApprove" @approve="cloud.approve" @press="cloud.press" @unpress="cloud.unpress" @look="cloud.look"></asn-cloud-panel>
                 </template>
                 <template v-else-if="settingCat === 'look'">
-                      <!-- 外觀（0.2.18）：復古 Aero／現代二選一，同一份畫面只換樣式與圖示；選了馬上換，不用重開 -->
-                      <!-- 畫面在共用元件 AsnLookPanel（#1763 C3）；設定值清單：自訂選項手機「無（未做）」，所以 LOOK_CUSTOM.mobile 是 false，只有外觀三選一（test/ui/look-panel.test.mjs 比對清單） -->
                       <asn-look-panel :items="lookList" :skin="prefs.skin" :values="prefs" :layout="lookLayout" :usage-bar="usageBar" @skin="setSkin" @usage-bar="setUsageBar"></asn-look-panel>
+                </template>
+                <template v-else-if="settingCat === 'voice'">
+                      <asn-voice-panel :items="voiceList" :cfg="prefs.voice" :voices="voiceVoices" :voices-failed="voiceVoicesFailed" :layout="voiceLayout" @save="setVoicePref"></asn-voice-panel>
                 </template>
                 <template v-else-if="settingCat === 'notify'">
                       <asn-notify-panel :items="notifyList" :values="prefs" :push="pushView" :layout="notifyLayout" @toggle="setNotifyPref" @push="setPush"></asn-notify-panel>

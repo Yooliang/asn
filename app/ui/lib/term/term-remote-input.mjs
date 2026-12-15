@@ -6,6 +6,7 @@ import { FRAME_EVENT, END_EVENT, WARN_BEFORE_MS, REMOTE_TEXT, openTerm, drawRemo
 import { ENTER_DELAY_MS, createLineSender, pasteLines } from './term-line.mjs'
 import { KEYS_TEXT, droppedGrew, createKeyChain } from './term-keys.mjs'
 import { clearTermSelection, copyNoteInto } from './term-copy.mjs'
+import { AsnButton } from '../core/ui-kit.mjs'
 const { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
 
 export const INPUT_LABEL = '打字'
@@ -39,9 +40,10 @@ export function sendError(e) {
 }
 
 export const RemoteInput = {
+  components: { AsnButton },
   props: {
-    api: { type: Object, required: true },        // lib/core/tauri.mjs 的 remoteInputApi
-    eventHub: { type: Object, required: true },   // 事件中心（#2038）：收畫面、收結束都走它
+    api: { type: Object, required: true },
+    eventHub: { type: Object, required: true },
     node: { type: String, required: true },
     name: { type: String, required: true },
     machine: { type: String, default: '' },
@@ -213,13 +215,13 @@ export const RemoteInput = {
   <p class="term-view-lost" role="status" v-if="barInline && soon && phase !== 'ended'">{{ TEXT.soon }}</p>
   <p class="term-view-lost" role="alert" v-if="barInline && warn">{{ warn }}</p>
   <p class="term-view-ask" role="alert" v-if="askPaste">{{ pasteSummary(askPaste, name) }}
-    <button class="aero-btn" type="button" @click="pasteYes">{{ PASTE_TEXT.yes }}</button>
-    <button class="aero-btn" type="button" @click="pasteNo">{{ PASTE_TEXT.no }}</button>
+    <asn-button @click="pasteNo">{{ PASTE_TEXT.no }}</asn-button>
+    <asn-button level="primary" @click="pasteYes">{{ PASTE_TEXT.yes }}</asn-button>
   </p>
   <div class="term-wait-cover" role="status" v-if="snap !== null && (phase === 'starting' || phase === 'waiting')"><p class="term-wait-note">{{ TEXT.waitReply }}</p></div>
   <div class="term-view-screen" data-toast-anchor="chat" data-toast-edge="top" ref="host" aria-label="別台電腦上的畫面（可以打字）" v-show="hostShown"></div>
   <p class="term-view-lost" role="status" v-if="phase === 'ended'">{{ barInline ? note : '' }}
-    <button class="aero-btn" type="button" @click="back">{{ TEXT.back }}</button>
+    <asn-button @click="back">{{ TEXT.back }}</asn-button>
   </p>
 </div>`,
 }

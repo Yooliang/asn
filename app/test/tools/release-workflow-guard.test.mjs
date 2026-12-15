@@ -23,12 +23,14 @@ const listFiles = dir => {
 }
 const T = textOf
 
-// ---- 規格 3.2 的白名單表 ----
-const ALL_JOBS = ['guard', 'desktop', 'attest', 'desktop-sign', 'desktop-publish', 'site-publish', 'site-draft', 'notify']
-const NOTIFY_JOBS = ['guard', 'desktop', 'attest', 'site-draft'] // #2022 ②-1／②-2 不動 notify：desktop-sign、desktop-publish 還沒接進通知（④ 切換時一起處理）
+const ALL_JOBS = ['guard', 'desktop', 'attest', 'desktop-sign', 'desktop-publish', 'site-publish', 'site-draft', 'notify', 'site-record']
+const NOTIFY_JOBS = ['guard', 'desktop', 'attest', 'site-draft']
 const SIGN_JOB = 'desktop-sign'
-const PUBLISH_JOB = 'desktop-publish' // #2022 ②-2：休眠的發佈 job，全檔唯一可以 contents: write
-const SITE_PUBLISH_JOB = 'site-publish' // #2022 ②-3：把官網檔推回 main 並觸發部署；全檔唯一可以 actions: write（contents: write 與 desktop-publish 共用）
+const PUBLISH_JOB = 'desktop-publish'
+const SITE_PUBLISH_JOB = 'site-publish'
+const RECORD_JOB = 'site-record'
+const RECORD_SECRET = 'ASN_SITE_RECORD_KEY'
+const JOB_ENVIRONMENT = { [SIGN_JOB]: 'release', [RECORD_JOB]: 'site-record' }
 const PUBLISH_IF = "if: vars.ASN_CI_PUBLISH == 'true'"
 const SIGN_SECRETS = ['TAURI_SIGNING_PRIVATE_KEY', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD']
 const TABLE = {
@@ -40,35 +42,31 @@ const TABLE = {
   'site-publish': { perms: { contents: 'write', actions: 'write' } },
   'site-draft': { perms: { contents: 'read' } },
   notify: { perms: { contents: 'read', issues: 'write' } },
+  'site-record': { perms: { contents: 'read' } },
 }
 const AUTO_IF = "if: needs.guard.outputs.auto == 'true'"
-const AUTO_GATED = ['desktop', 'site-draft'] // attest 靠 needs: desktop 連帶略過；notify 是 always()
+const AUTO_GATED = ['desktop', 'site-draft']
 const GH_TOKEN_OK = st => isMap(st.env) && /^\$\{\{\s*github\.token\s*\}\}$/.test(String(st.env.GH_TOKEN))
 
-/** 簽章步驟：含 secrets. 的步驟 */
 const signStepsOf = job => stepsOf(job).filter(st => /secrets\./.test(T(st)))
-/** 這個 job 有沒有把私鑰落地成檔案（有就要 chmod 600＋if: always() 刪除） */
 const usesKeyFile = t => /signer\s+sign\b[^\n]*\s(?:-f|--private-key-path)\b/.test(t) || /(?:echo|printf|cat)[^\n]*TAURI_SIGNING_PRIVATE_KEY[^\n]*>/.test(t) || /RUNNER_TEMP[^\n]*\.key\b/.test(t)
-/** 依「先找到的字串」檢查順序：缺的回訊息、順序顛倒回訊息 */
 const orderProblems = (who, text, order) => order.flatMap((k, i) => {
   const at = text.indexOf(k)
   if (at < 0) return [`${who} 缺 ${k}`]
   return i > 0 && text.indexOf(order[i - 1]) >= 0 && at < text.indexOf(order[i - 1]) ? [`${who} 的順序不對：${k} 要在 ${order[i - 1]} 之後`] : []
 })
 
-/** #2022 desktop-sign 的專屬規則（secrets、environment、金鑰檔、步驟順序）；回違規訊息陣列 */
 const checkSign = jobs => {
   const bad = []
-  // environment：只有 desktop-sign，值是 release，剛好一次
   for (const [name, j] of Object.entries(jobs)) {
     const envs = T(j).split('\n').filter(l => /^environment\s*:/.test(l))
-    if (name === SIGN_JOB) { if (envs.join('|') !== 'environment: release' || envNameOf(j) !== 'release') bad.push('desktop-sign 要剛好有 environment: release，現在是 [' + envs.join(' | ') + ']') }
+    const want = JOB_ENVIRONMENT[name]
+    if (want) { if (envs.join('|') !== `environment: ${want}` || envNameOf(j) !== want) bad.push(name + ' 要剛好有 environment: ' + want + '，現在是 [' + envs.join(' | ') + ']') }
     else if (envs.length) bad.push('只有 desktop-sign 可以掛 environment，但 ' + name + ' 有（' + envs.join(' | ') + '）')
   }
-  // secrets：只有 desktop-sign 的簽章步驟，只准那兩個名字，且只在該步驟的 env: 區塊
   for (const [name, j] of Object.entries(jobs)) {
     if (name === SIGN_JOB) continue
-    for (const x of secretsOf(j)) bad.push('不准出現 secrets.' + x + '（只有 desktop-sign 的簽章步驟可以）')
+    for (const x of secretsOf(j)) if (!(name === RECORD_JOB && x === RECORD_SECRET)) bad.push('不准出現 secrets.' + x + '（只有 desktop-sign 的簽章步驟可以）')
     if (/TAURI_SIGNING/.test(T(j))) bad.push('TAURI_SIGNING_* 只能出現在 desktop-sign（' + name + ' 有）')
   }
   const sj = jobs[SIGN_JOB]
@@ -171,7 +169,7 @@ const checkPerms = (wf, jobs) => {
     else if (sorted(p) !== sorted(want.perms)) bad.push(`job ${name} 的 permissions 要是 {${sorted(want.perms)}}，現在是 {${sorted(p)}}`)
     const tm = String(j['timeout-minutes'] ?? '')
     if (!/^\d+$/.test(tm)) bad.push(`job ${name} 缺 timeout-minutes`)
-    else if (Number(tm) !== (name === 'desktop' ? 90 : 20)) bad.push(`job ${name} 的 timeout-minutes 是 ${tm}，不是規格的值`)
+    else if (Number(tm) !== (name === 'desktop' ? 120 : 20)) bad.push(`job ${name} 的 timeout-minutes 是 ${tm}，不是規格的值`)
   }
   for (const [k, only] of [['id-token', 'attest'], ['attestations', 'attest'], ['issues', 'notify'], ['actions', 'guard']]) {
     for (const [name, j] of Object.entries(jobs)) if (name !== only && !(k === 'actions' && name === SITE_PUBLISH_JOB) && new RegExp(`^${k}:`, 'm').test(T(j))) bad.push(`${k} 只能在 ${only}，但 ${name} 有`)
@@ -243,19 +241,20 @@ test('1 只吃標籤：on 只有 push＋tags 一條規則（至少命中 1 條�
   assert.deepEqual(tagTriggerProblems(loadWorkflow(release, RELEASE).wf, 'v*.*.*'), [])
 })
 
-test('2 secrets 與 environment：只有 desktop-sign（environment: release；secrets 只有 TAURI_SIGNING_* 兩個、只在簽章步驟的 env:）；其餘 5 個 job 都沒有；github.token 至少命中 3 次', () => {
+test('2 secrets 與 environment：只有 desktop-sign（environment: release；TAURI_SIGNING_* 兩個、只在簽章步驟的 env:）與 site-record（environment: site-record；版本紀錄金鑰）；其餘 job 都沒有；github.token 至少命中 3 次', () => {
   const src = T(loadWorkflow(release, RELEASE).wf.doc)
-  assert.deepEqual([...new Set([...src.matchAll(/secrets\.(?!GITHUB_TOKEN\b)[A-Za-z0-9_]+/g)].map(m => m[0]))].sort(), SIGN_SECRETS.map(k => 'secrets.' + k).sort())
-  assert.deepEqual([...allowedSecrets(RELEASE)].sort(), [...SIGN_SECRETS].sort())
-  assert.equal([...src.matchAll(/^environment\s*:/gm)].length, 1)
+  const every = [...SIGN_SECRETS, RECORD_SECRET]
+  assert.deepEqual([...new Set([...src.matchAll(/secrets\.(?!GITHUB_TOKEN\b)[A-Za-z0-9_]+/g)].map(m => m[0]))].sort(), every.map(k => 'secrets.' + k).sort())
+  assert.deepEqual([...allowedSecrets(RELEASE)].sort(), every.sort())
+  assert.equal([...src.matchAll(/^environment\s*:/gm)].length, 2)
   assert.doesNotMatch(src, /secrets\s*:\s*inherit/)
   const tokens = [...src.matchAll(/\$\{\{\s*github\.token\s*\}\}/g)]
   assert.ok(tokens.length >= 3, 'github.token 只找到 ' + tokens.length + ' 處，規則可能失效')
   const jobs = jobsOf(release)
-  for (const j of ALL_JOBS.filter(x => x !== SIGN_JOB)) { assert.deepEqual(secretsOf(jobs[j]), [], j); assert.equal(envNameOf(jobs[j]), null, j); assert.doesNotMatch(T(jobs[j]), /TAURI_SIGNING/, j) }
+  for (const j of ALL_JOBS.filter(x => !JOB_ENVIRONMENT[x])) { assert.deepEqual(secretsOf(jobs[j]), [], j); assert.equal(envNameOf(jobs[j]), null, j); assert.doesNotMatch(T(jobs[j]), /TAURI_SIGNING/, j) }
   assert.equal(envNameOf(jobs[SIGN_JOB]), 'release')
   assert.deepEqual(secretsOf(jobs[SIGN_JOB]), [...SIGN_SECRETS].sort())
-  // secrets 全部落在簽章那一步的 env: 底下
+  assert.deepEqual(secretsOf(jobs[RECORD_JOB]), [RECORD_SECRET])
   const st = signStepsOf(jobs[SIGN_JOB])
   assert.equal(st.length, 1)
   assert.ok(isMap(st[0].env))
@@ -355,10 +354,8 @@ test('#2022 ②-2 壞例子：desktop-publish 的每條規則都會紅（休眠�
   assert.ok(hit(mutate('    permissions:\n      contents: write\n', '    permissions:\n      contents: read\n'), /desktop-publish 的權限|job desktop-publish 的 permissions/))
   assert.ok(hit(mutate('    permissions:\n      contents: write\n', '    permissions:\n      contents: write\n      id-token: write\n'), /desktop-publish 的權限|id-token 只能在 attest/))
   assert.ok(hit(mutate('    permissions:\n      contents: write\n', '    permissions:\n      contents: write\n      issues: write\n'), /desktop-publish 的權限|issues 只能在 notify/))
-  // 只有 desktop-publish 能 contents: write
-  assert.ok(hit(mutate('    timeout-minutes: 90\n    permissions:\n      contents: read', '    timeout-minutes: 90\n    permissions:\n      contents: write'), /只有 desktop-publish 與 site-publish 可以/))
+  assert.ok(hit(mutate('    timeout-minutes: 120\n    permissions:\n      contents: read', '    timeout-minutes: 120\n    permissions:\n      contents: write'), /只有 desktop-publish 與 site-publish 可以/))
   assert.ok(hit(mutate('permissions:\n  contents: read\n\n# 每個標籤', 'permissions:\n  contents: write\n\n# 每個標籤'), /只有 desktop-publish 與 site-publish 可以/))
-  // secrets、environment
   assert.ok(hit(mutate('          TARGET: ${{ github.sha }}\n', '          TARGET: ${{ github.sha }}\n          K: ${{ secrets.ASN_X }}\n'), /desktop-publish 不准用 secrets|不准出現 secrets/))
   assert.ok(hit(mutate('          TARGET: ${{ github.sha }}\n', '          TARGET: ${{ github.sha }}\n          K: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}\n'), /desktop-publish 不准用 secrets|不准出現 secrets/))
   assert.ok(hit(mutate(IF, IF + '    environment: release\n'), /desktop-publish 不准掛 environment|只有 desktop-sign 可以掛 environment/))
@@ -429,12 +426,10 @@ test('#2022 ②-3 壞例子：site-publish 的每條規則都會紅，desktop-pu
   assert.ok(hit(sub('      actions: write\n', ''), /site-publish 的權限/))
   assert.ok(hit(sub('      actions: write\n', '      actions: write\n      issues: write\n'), /site-publish 的權限/))
   assert.ok(hit(sub('      contents: write\n', '      contents: read\n'), /site-publish 的權限/))
-  // 只有 site-publish 能 actions: write；contents: write 只有兩個 job
   assert.ok(hit(release.replace('    permissions:\n      contents: write\n    defaults', '    permissions:\n      contents: write\n      actions: write\n    defaults'), /actions: write 只有 site-publish/))
-  assert.ok(hit(mutate('    timeout-minutes: 90\n    permissions:\n      contents: read', '    timeout-minutes: 90\n    permissions:\n      contents: read\n      actions: write'), /actions: write 只有 site-publish/))
-  assert.ok(hit(mutate('    timeout-minutes: 90\n    permissions:\n      contents: read', '    timeout-minutes: 90\n    permissions:\n      contents: write'), /只有 desktop-publish 與 site-publish 可以/))
+  assert.ok(hit(mutate('    timeout-minutes: 120\n    permissions:\n      contents: read', '    timeout-minutes: 120\n    permissions:\n      contents: read\n      actions: write'), /actions: write 只有 site-publish/))
+  assert.ok(hit(mutate('    timeout-minutes: 120\n    permissions:\n      contents: read', '    timeout-minutes: 120\n    permissions:\n      contents: write'), /只有 desktop-publish 與 site-publish 可以/))
   assert.ok(hit(mutate('permissions:\n  contents: read\n\n# 每個標籤', 'permissions:\n  contents: read\n  actions: write\n\n# 每個標籤'), /頂層 permissions|頂層不准 actions: write/))
-  // secrets、environment、job 層 env
   assert.ok(hit(sub('          VERSION: ${{ steps.ver.outputs.version }}\n', '          VERSION: ${{ steps.ver.outputs.version }}\n          K: ${{ secrets.ASN_X }}\n'), /site-publish 不准用 secrets|不准出現 secrets/))
   assert.ok(hit(sub(IF, IF + '    environment: release\n'), /site-publish 不准掛 environment|只有 desktop-sign 可以掛 environment/))
   assert.ok(hit(sub(IF, IF + '    env:\n      GH_TOKEN: ${{ github.token }}\n'), /site-publish 不准在 job 層放 env/))
@@ -496,10 +491,10 @@ test('2 secrets：除 asn-release-android.yml 外，其他 workflow 與 .github/
   }
 })
 
-test('3 權限白名單：逐 job 比對 3.2 表；頂層只有 contents: read；全檔 contents: write 只有 desktop-publish 與 site-publish 兩處（8 個 job 各一份 permissions）', () => {
+test('3 權限白名單：逐 job 比對 3.2 表；頂層只有 contents: read；全檔 contents: write 只有 desktop-publish 與 site-publish 兩處（9 個 job 各一份 permissions）', () => {
   const w = loadWorkflow(release, RELEASE).wf
   const jobs = w.jobs
-  assert.equal(Object.values(jobs).filter(j => j.permissions !== undefined).length, 8)
+  assert.equal(Object.values(jobs).filter(j => j.permissions !== undefined).length, 9)
   for (const j of ALL_JOBS) assert.equal(sorted(permsOf(jobs[j])), sorted(TABLE[j].perms), j)
   assert.deepEqual(w.perms, { contents: 'read' })
   assert.equal([...T(w.doc).matchAll(/contents:\s*write/g)].length, 2)
@@ -515,9 +510,9 @@ test('3 權限白名單：逐 job 比對 3.2 表；頂層只有 contents: read�
   assert.equal(permsOf(jobs.guard).actions, 'read')
 })
 
-test('3 timeout：desktop 90 分鐘，其餘 6 個 job 各 20 分鐘', () => {
+test('3 timeout：desktop 120 分鐘，其餘 6 個 job 各 20 分鐘', () => {
   const jobs = jobsOf(release)
-  for (const j of ALL_JOBS) assert.equal(Number(jobs[j]['timeout-minutes']), j === 'desktop' ? 90 : 20, j)
+  for (const j of ALL_JOBS) assert.equal(Number(jobs[j]['timeout-minutes']), j === 'desktop' ? 120 : 20, j)
 })
 
 test('4 action 釘 SHA：asn-release.yml 的 uses: 至少 10 個、全是 40 位 commit 或 ./.github/actions/', () => {
@@ -648,9 +643,8 @@ test('壞例子 2：任何 job 加 secrets.ASN_X、加 environment: release、se
   const tagStep = '          TAG: ${{ github.ref_name }}\n        run: |\n          set -euo pipefail\n          node release/tag_check.mjs'
   assert.ok(flagged(mutate(tagStep, tagStep.replace('        run: |', '          X: ${{ secrets.ASN_X }}\n        run: |')), /不准出現 secrets\.ASN_X/))
   assert.ok(flagged(mutate('          set -euo pipefail\n          node ../release/release-ci.mjs', '          set -euo pipefail\n          echo ${{ secrets.ASN_X }}\n          node ../release/release-ci.mjs'), /不准出現 secrets\.ASN_X/))
-  // 名稱白名單（#2782）：連簽章 job 也不能引用登記表以外的名字
   assert.ok(flagged(mutate('TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.ASN_X }}'), /不准引用 secrets\.ASN_X/))
-  assert.ok(flagged(mutate('    timeout-minutes: 90\n', '    environment: release\n    timeout-minutes: 90\n'), /只有 desktop-sign 可以掛 environment/))
+  assert.ok(flagged(mutate('    timeout-minutes: 120\n', '    environment: release\n    timeout-minutes: 120\n'), /只有 desktop-sign 可以掛 environment/))
   assert.ok(flagged(mutate('  notify:\n    needs:', '  notify:\n    environment: release\n    needs:'), /只有 desktop-sign 可以掛 environment/))
   assert.ok(flagged(`${release}\n    secrets: inherit\n`, /secrets: inherit/))
   assert.ok(!flagged(`${release}\n# secrets.ASN_X environment: release 只是註解\n`, /secrets|environment/), '註解裡的不算')
@@ -667,17 +661,17 @@ test('壞例子 2：演練檔與 actions 加 secrets／environment: release／co
 
 test('壞例子 3：加 contents: write、id-token 放到別的 job、issues: write 放到別處、少寫 contents: read 都會紅', () => {
   assert.ok(flagged(mutate('permissions:\n  contents: read\n\n# 每個標籤', 'permissions:\n  contents: write\n\n# 每個標籤'), /contents: write|頂層 permissions/))
-  assert.ok(flagged(mutate('    timeout-minutes: 90\n    permissions:\n      contents: read', '    timeout-minutes: 90\n    permissions:\n      contents: write'), /contents: write|job desktop 的 permissions/))
-  assert.ok(flagged(mutate('    timeout-minutes: 90\n    permissions:\n      contents: read', '    timeout-minutes: 90\n    permissions:\n      contents: read\n      id-token: write'), /id-token 只能在 attest|job desktop 的 permissions/))
+  assert.ok(flagged(mutate('    timeout-minutes: 120\n    permissions:\n      contents: read', '    timeout-minutes: 120\n    permissions:\n      contents: write'), /contents: write|job desktop 的 permissions/))
+  assert.ok(flagged(mutate('    timeout-minutes: 120\n    permissions:\n      contents: read', '    timeout-minutes: 120\n    permissions:\n      contents: read\n      id-token: write'), /id-token 只能在 attest|job desktop 的 permissions/))
   assert.ok(flagged(mutate('      attestations: write\n', '      attestations: write\n      actions: read\n'), /job attest 的 permissions/))
   assert.ok(flagged(mutate('      contents: read\n      issues: write', '      issues: write'), /job notify 的 permissions/))
   assert.ok(flagged(mutate('      contents: read\n      actions: read', '      contents: read'), /job guard 的 permissions/))
 })
 
 test('壞例子 3：timeout 拿掉或改錯會紅', () => {
-  assert.ok(flagged(mutate('    timeout-minutes: 90\n', ''), /desktop 缺 timeout-minutes/))
-  assert.ok(flagged(mutate('    timeout-minutes: 90\n', '    timeout-minutes: 20\n'), /desktop 的 timeout-minutes/))
-  assert.ok(flagged(mutate('    needs: desktop\n    runs-on: ubuntu-24.04\n    timeout-minutes: 20\n', '    needs: desktop\n    runs-on: ubuntu-24.04\n    timeout-minutes: 90\n'), /attest 的 timeout-minutes/))
+  assert.ok(flagged(mutate('    timeout-minutes: 120\n', ''), /desktop 缺 timeout-minutes/))
+  assert.ok(flagged(mutate('    timeout-minutes: 120\n', '    timeout-minutes: 20\n'), /desktop 的 timeout-minutes/))
+  assert.ok(flagged(mutate('    needs: desktop\n    runs-on: ubuntu-24.04\n    timeout-minutes: 20\n', '    needs: desktop\n    runs-on: ubuntu-24.04\n    timeout-minutes: 120\n'), /attest 的 timeout-minutes/))
 })
 
 test('壞例子 4：action 改 @v4、換成短 SHA、本地路徑不在 .github/actions/ 都會紅', () => {
@@ -710,15 +704,14 @@ test('壞例子：auto 開關接線拿掉、改成 != false、下游 job 沒看 
   assert.ok(flagged(mutate("    needs: guard\n    if: needs.guard.outputs.auto == 'true'\n    runs-on: ubuntu-24.04", '    needs: guard\n    runs-on: ubuntu-24.04'), /job site-draft 要有 if/))
 })
 
-// #2782 ①：舊的逐行比對只看第一個 permissions:，後面重複寫的（含引號寫成同一個 key）會漏掉（這兩個壞例子在舊版是綠的）；真的解析之後，重複的 key 直接紅燈。
 test('#2782 結構判斷：同一個 job 重複寫 permissions（含引號寫成同一個 key）會紅，不會只看第一個', () => {
-  const head = '    timeout-minutes: 90\n    permissions:\n      contents: read\n'
+  const head = '    timeout-minutes: 120\n    permissions:\n      contents: read\n'
   for (const dup of ['    permissions:\n      packages: write\n', '    "permissions":\n      packages: write\n']) assert.match(parseFailure(checkRelease(mutate(head, head + dup))) ?? '', /YAML 解析失敗（.*asn-release\.yml，第 \d+ 行）：重複的 key：permissions/, dup)
 })
 
 test('壞例子：縮排有 tab 或奇數空白會紅（這兩種寫法解析器本來就不收，排版規則另外點名）', () => {
-  assert.ok(checkRelease(mutate('    timeout-minutes: 90\n', '\ttimeout-minutes: 90\n')).some(m => /有 tab/.test(m)))
-  assert.ok(checkRelease(mutate('    timeout-minutes: 90\n', '   timeout-minutes: 90\n')).some(m => /縮排不是 2 的倍數/.test(m)))
+  assert.ok(checkRelease(mutate('    timeout-minutes: 120\n', '\ttimeout-minutes: 120\n')).some(m => /有 tab/.test(m)))
+  assert.ok(checkRelease(mutate('    timeout-minutes: 120\n', '   timeout-minutes: 120\n')).some(m => /縮排不是 2 的倍數/.test(m)))
 })
 
 test('guard 的「記錄卡在哪一步」輸出的每個名字都在通知的固定白名單裡（不然 notify 會悄悄丟掉步驟名）', () => {
@@ -791,7 +784,7 @@ test('#2022 壞例子：secret 寫進 run、secret 出現在簽章步驟 env 以
 })
 
 test('#2022 壞例子：environment 掛到 desktop／別的 job、desktop-sign 少了或改值、權限變大都會紅', () => {
-  assert.ok(hit(mutate('    timeout-minutes: 90\n', '    environment: release\n    timeout-minutes: 90\n'), /只有 desktop-sign 可以掛 environment，但 desktop 有/))
+  assert.ok(hit(mutate('    timeout-minutes: 120\n', '    environment: release\n    timeout-minutes: 120\n'), /只有 desktop-sign 可以掛 environment，但 desktop 有/))
   assert.ok(hit(mutate('  site-draft:\n    needs: guard', '  site-draft:\n    environment: release\n    needs: guard'), /只有 desktop-sign 可以掛 environment，但 site-draft 有/))
   assert.ok(hit(mutate('    environment: release\n', ''), /desktop-sign 要剛好有 environment: release/))
   assert.ok(hit(mutate('    environment: release\n', '    environment: staging\n'), /desktop-sign 要剛好有 environment: release/))

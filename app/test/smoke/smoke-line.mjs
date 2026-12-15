@@ -176,7 +176,7 @@ export const lineProbeSource = kind => `(async () => {
     const main = await wait(() => document.querySelector('.compose-main .composer textarea') && document.querySelector('.compose-main'));
     if (!main) return { ok: false, why: 'LINE 外觀：' + '找不到輸入列' };
     await sleep(500);
-    const ta = main.querySelector('.composer textarea'), plus = main.querySelector('.mc-plus'), photo = main.querySelector('.lc-photo'), emo = main.querySelector('.lc-emo'), send = main.querySelector('.composer .aero-btn');
+    const ta = main.querySelector('.composer textarea'), plus = main.querySelector('.mc-plus'), photo = main.querySelector('.lc-photo'), emo = main.querySelector('.lc-emo'), send = main.querySelector('.composer .composer-send, .composer .aero-btn');
     if (!plus || !photo || !emo || !send) return { ok: false, why: 'LINE 外觀：' + '輸入列缺「＋」、圖片、表情或送出鈕' };
     // 排列：左邊「＋」「圖片」，中間輸入框，表情在框內右側
     const R = e => e.getBoundingClientRect(), pr = R(plus), hr = R(photo), tr = R(ta), er = R(emo);
@@ -437,7 +437,7 @@ export const lineProbeSource = kind => `(async () => {
     const w = await pickSkin(v); if (w) return { ok: false, why: 'LINE 外觀：' + w };
     await sleep(300);
     if (stateOf() !== HIDE[v].join('、')) return { ok: false, why: 'LINE 外觀：' + '切到「' + v + '」後，被藏起來的選項應是「' + HIDE[v].join('、') + '」，實際是「' + stateOf() + '」' };
-    if (document.querySelectorAll('.asn-seg[disabled]').length) return { ok: false, why: 'LINE 外觀：' + '外觀頁不該再有變灰的選單' };
+    if ([...document.querySelectorAll('.asn-seg[disabled]')].some(b => b.closest('.asn-segmented').getAttribute('aria-label') !== '分組依')) return { ok: false, why: 'LINE 外觀：' + '外觀頁不該再有變灰的選單' };
   }
   return { ok: true, why: '' };
   } catch (e) { return { ok: false, why: 'LINE 外觀：' + '探測出錯：' + e.message } }

@@ -6,7 +6,7 @@ import { DTERM_ME, DTERM_ME2, DTERM_MEMBERS, DTERM_MEMBERS2, DTERM_NODE, LTERM_M
 import {
   BAR_MEMBERS, cardsRoster, CHAT_MSGS_SAMPLE, CLOUD_BAR_ME, DNOTICE_ME, dnoticeMails, fakeTable, FPMARK_MEMBERS, GJUMP_MEMBERS, GJUMP_MSGS, GROUP_ME,
   GROUP_OFFLINE_LONG_ROOM, GROUP_OFFLINE_ROOM, GROUP_ROOM, layoutAcctList, layoutRoster, legacyChats, legacyMails, legacyMe, legacyMembers,
-  LINE_TABLE_MSGS, MACCT_ME, MACCT_MEMBERS, MANY_DEVICES, MBAR_ME, MBAR_MEMBERS, MCLOUD_LONG_MEMBERS, MCLOUD_MEMBERS, mcloudAcctList, mcloudLongAcctList, MGROUP_ME, MLAUNCH_LAUNCHER, MNOTICE_ME,
+  LINE_TABLE_MSGS, MACCT_ME, MACCT_MEMBERS, MANY_DEVICES, MBAR_ME, MBAR_MEMBERS, MCLOUD_LONG_MEMBERS, MCLOUD_MEMBERS, MCLOUD_OFFLINE_MEMBERS, mcloudAcctList, mcloudLongAcctList, MGROUP_ME, MLAUNCH_LAUNCHER, MNOTICE_ME,
   mpermreqRows, MTERMVIEW_TEXT, mtermviewFrames, noselfRoster, noticeMails, PARTNER_ME, PARTNER_MEMBERS, permDangerRows, PHOTO_ZOOM_FULL,
   PHOTO_ZOOM_MSGS, PROBES, TASKMGR_ME, TASKMGR_MEMBERS, taskmgrSnapshot, TASKS_SAMPLE, UNREAD_MEMBERS, unreadMails
 } from './smoke-fixtures.mjs'
@@ -175,11 +175,15 @@ export const tableFor = scenario => {
     setRoster(t, MCLOUD_LONG_MEMBERS, MROSTER_ME)
     setAndroidAcct(t, phoneMachines(), ROSTER_SAMPLE, mcloudLongAcctList())
   }
+  if (scenario.state.mcloudOffline) {
+    setRoster(t, MCLOUD_OFFLINE_MEMBERS, MROSTER_ME)
+    setAndroidAcct(t, phoneMachines(), ROSTER_SAMPLE, mcloudLongAcctList())
+  }
   if (scenario.state.taskmgr) {
     t.relay_list = { members: TASKMGR_MEMBERS }
-    t.relay_launchers = openLauncher('P')   // 這台開放遠端管理：停止才能按
+    t.relay_launchers = openLauncher('P')
     t.task_manager_list = taskmgrSnapshot()
-    t.term_stop = null   // 假後台：停止「接回中」那一列會呼叫它，參數記在 __smokeCalls
+    t.term_stop = null
     t.store_load = storeWithMe(t, TASKMGR_ME)
   }
   if (scenario.state.mroster) { t.android_acct_roster = scenario.state.mroster === 'cards' ? cardsRoster() : ROSTER_GEMINI; t.store_load = storeWithMe(t, MROSTER_ME) }

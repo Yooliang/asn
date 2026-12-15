@@ -84,17 +84,16 @@ fn read_marker(data_dir: &Path) -> Option<Option<Kind>> {
 }
 
 pub fn decide(data_dir: &Path, others: &[&Path]) -> Decision {
-    decide_ignoring(data_dir, others, &[])
+    decide_ignoring(data_dir, &[], others, &[])
 }
 
-/// `ignore`：只對 `others` 裡的資料夾生效（data_dir 本身有任何東西都算舊電腦）
-pub fn decide_ignoring(data_dir: &Path, others: &[&Path], ignore: &[String]) -> Decision {
+pub fn decide_ignoring(data_dir: &Path, data_ignore: &[String], others: &[&Path], ignore: &[String]) -> Decision {
     match read_marker(data_dir) {
         Some(Some(k)) => return Decision::AlreadyDecided(k),
-        Some(None) => return Decision::Existing, // 標記壞了：保守，當舊電腦
+        Some(None) => return Decision::Existing,
         None => {}
     }
-    if !dir_has_entries(data_dir) && others.iter().all(|w| !dir_has_entries_except(w, ignore)) {
+    if !dir_has_entries_except(data_dir, data_ignore) && others.iter().all(|w| !dir_has_entries_except(w, ignore)) {
         Decision::Fresh
     } else {
         Decision::Existing
@@ -105,16 +104,13 @@ fn write_marker(data_dir: &Path, body: &Value) -> Result<(), String> {
     crate::settings::atomic::write(&data_dir.join(MARKER), body.to_string().as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string())
 }
 
-/// 啟動時呼叫一次（要在任何東西寫進 data_dir／work_dir 之前）。
-/// `documents`：「文件」資料夾（沒有就 None）；`now_ms`：現在的毫秒時間，只用來記在標記裡。
 pub fn run_at_startup(data_dir: &Path, others: &[&Path], documents: Option<PathBuf>, now_ms: i64) -> Outcome {
-    run_at_startup_ignoring(data_dir, others, &[], documents, now_ms)
+    run_at_startup_ignoring(data_dir, &[], others, &[], documents, now_ms)
 }
 
-/// 同 [`run_at_startup`]，另外讓 `others` 裡名字在 `ignore` 的項目不算「有東西」（無視窗橋排除 login 寫的檔）
-pub fn run_at_startup_ignoring(data_dir: &Path, others: &[&Path], ignore: &[String], documents: Option<PathBuf>, now_ms: i64) -> Outcome {
+pub fn run_at_startup_ignoring(data_dir: &Path, data_ignore: &[String], others: &[&Path], ignore: &[String], documents: Option<PathBuf>, now_ms: i64) -> Outcome {
     let at = crate::quota_core::iso_secs(now_ms);
-    match decide_ignoring(data_dir, others, ignore) {
+    match decide_ignoring(data_dir, data_ignore, others, ignore) {
         Decision::AlreadyDecided(k) => Outcome::AlreadyDecided(k),
         Decision::Existing => {
             let _ = write_marker(data_dir, &json!({ "kind": "existing", "at": at }));

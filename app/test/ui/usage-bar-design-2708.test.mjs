@@ -153,7 +153,7 @@ test('燒橘 Claude 圖示、抽屜頂端把手、抽屜字級列高照設計稿
   } finally { s.unmount(); plain.unmount() }
 })
 
-test('手機頁：「⋯」選單的「用量」排第一項、用錢幣圖示；設定→外觀的開關列是卡片內一列（圖示＋標題說明＋勾選框），說明用設計稿短句', () => {
+test('手機頁：「⋯」選單的「用量」排第一項、用錢幣圖示；設定→外觀的開關列是卡片內一列（圖示＋標題說明＋開關），說明用設計稿短句', () => {
   const html = read('ui/pages/m/m.html')
   const frame = read('ui/parts/phone-frame.mjs')
   const menu = frame.slice(frame.indexOf('<template v-if="menu">')), iUsage = menu.indexOf('v-if="view.usage"'), iPin = menu.indexOf('v-if="pin"')
@@ -162,7 +162,7 @@ test('手機頁：「⋯」選單的「用量」排第一項、用錢幣圖示�
   const m = mountComponent(AsnLookPanel, { items: [{ key: 'skin' }], skin: 'aero', layout: 'stack', usageBar: true })
   try {
     assert.ok(m.find('.asn-look-usage .asn-look-usage-row .asn-look-usage-ic svg')); assert.match(m.find('.asn-look-usage-txt').textContent, /對話底部顯示用量列關掉後從「⋯」→「用量」查看/)
-    assert.ok(m.find('.asn-look-usage-row input[type=checkbox]'))
+    assert.ok(m.find('.asn-look-usage-row[role="switch"]')); assert.equal(m.findAll('.asn-look-usage-row input[type=checkbox]').length, 0)
     const shared = read('ui/parts/style-settings.css')
     assert.match(html, /href="\.\.\/\.\.\/parts\/style-settings\.css"/, '手機頁要載到這份樣式')
     assert.match(shared.replace(/\s+/g, ' '), /\.asn-look-usage-row\{[^}]*min-height:60px/); assert.match(shared, /\.asn-look-usage-ic\{[^}]*width:30px;height:30px/)
