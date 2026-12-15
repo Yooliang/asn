@@ -8,7 +8,7 @@ import { INPUT_TEXT } from '../../term/term-remote-input.mjs'
 import { viewedIdsOf } from '../../term/term-viewed.mjs'
 import {
   STUCK_POLL_MS, createWaitPoll, askTermService, mTermToggle, nextTermState, restoreTop, scrollMemo,
-  createReprobe, stuckCodeOf, stuckNote, termBaseOk, termEntry
+  createReprobe, stuckCodeOf, termBaseOk, termEntry
 } from '../../term/term-entry.mjs'
 import { isAsnWindow, showsWaiting } from '../../roster/roster.mjs'
 import { isBackgroundPartner } from '../../partner/partner-ops.mjs'
@@ -69,11 +69,9 @@ export function usePaneTerm({ props, emit, bar, say }) {
     const termBase = computed(() => termBaseOk({ hasApi: !!props.termViewApi, canOffer: canOfferConsole(props.friend, props.selfNode), status: props.friend?.status, stuck: stuckCode.value }))
     const termViewName = computed(() => props.friend?.awaitName || props.friend?.agent || props.friend?.nick || '')   // 畫面上寫的夥伴名；視窗開著、還沒進到對話的夥伴（#1635）名單條目名字不是視窗名，用夥伴名
     const termPartnerId = computed(() => props.friend?.partnerId || '')   // 本機看畫面認人用名單帶的夥伴代號；名單沒帶代號的條目看不到畫面
-    const termInService = ref(null)   // 'ok'／'waiting'／'gone'／null（還沒查或查不到）
+    const termInService = ref(null)
     const termEntryView = computed(() => termEntry(termBase.value, termInService.value))
     const canTermView = computed(() => termEntryView.value.term)
-    // 還沒進到對話的夥伴（awaiting）由對話裡的選項框講（asn#2439）；這一行只給名單看不出在等、框出不來的離線卡住
-    const stuckNoteText = computed(() => (props.friend?.status === 'offline' ? stuckNote(stuckCode.value, canTermView.value) : ''))
     async function probeStuck() {
       const f = props.friend
       if (!props.termViewApi?.notices || !f || f.status !== 'offline' || !canOfferConsole(f, props.selfNode)) { stuckCode.value = ''; return }
@@ -157,10 +155,9 @@ export function usePaneTerm({ props, emit, bar, say }) {
       const f = props.friend
       if (!props.remoteViewApi || !f?.node || f.node === props.selfNode || !remoteLive.value) return
       const r = await askRemote(props.remoteViewApi, f.node)
-      // 正在看的時候一時問不到（null），不要把這一格收掉：收掉會中斷剛開始的觀看
       if (sameFriend(props.friend, f) && !(r === null && remoteOn.value)) remoteAvail.value = r
     }
-    const termBar = computed(() => (canRemote.value ? { ready: true, on: remoteShown.value, label: REMOTE_LABEL, tip: REMOTE_TIP } : { ready: canTermView.value, on: termShown.value, stuck: Boolean(stuckNoteText.value), waiting: termEntryView.value.waiting, note: termEntryView.value.note }))
+    const termBar = computed(() => (canRemote.value ? { ready: true, on: remoteShown.value, label: REMOTE_LABEL, tip: REMOTE_TIP } : { ready: canTermView.value, on: termShown.value, stuck: props.friend?.status === 'offline' && Boolean(stuckCode.value), waiting: termEntryView.value.waiting, note: termEntryView.value.note }))
     const toggleTerm = () => {
       if (canRemote.value) { remoteOn.value = !remoteOn.value; remoteTyping.value = false; return }
       if (canTermView.value) termViewOn.value = !termViewOn.value
@@ -186,7 +183,7 @@ export function usePaneTerm({ props, emit, bar, say }) {
     return {
       draft, draftKey, drafts, pickerOpen, nudgeCooling, plusOpen, onToolbarClick, replying, msgsEl, composeEl, onOpNote, onOpRecord, opLine,
       opHold, opRelease, opPressHold, opPressRelease, isRoom, opsItems, groupItems, pickMenu, isAsn,
-      termViewName, termPartnerId, termEntryView, canTermView, stuckNoteText, termViewOn, termShown, canRemote,
+      termViewName, termPartnerId, termEntryView, canTermView, termViewOn, termShown, canRemote,
       remoteOn, remoteShown, remoteTyping, remoteBar, rinEl, setRemoteBar, canRemoteInput,
       typingShown, paneTermShown, remoteLive, rvEl, typingEndedNote, inputPhase, onInputRefused,
       mSwitch, mToggle, showMsgs, showTerm, termBar, toggleTerm, showWaiting, sideCol
