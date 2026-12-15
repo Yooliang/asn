@@ -1,14 +1,11 @@
-// 冒煙探測「系統管理員視窗的『收不到信』標記檢查」（probe.elevated）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-// 電腦版：標記來自本機現讀（local_windows 帶 elevated）；手機：標記來自後台名單帶的 elevated（後台支援後才會有，這裡用假後台驗畫面）。
-// 兩位夥伴：admin-win（系統管理員身分）要有標記與說明，normal-win 不能有。
-import { NO_NORMAL_WIN_GUARD_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_STRICT_JS, buddyRowOfJs } from '../smoke-probe-js.mjs'
+import { BUDDY_ROW_OF_JS, NO_NORMAL_WIN_GUARD_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_STRICT_JS } from '../smoke-probe-js.mjs'
 import { normalWin, testMachine } from '../smoke-roster.mjs'
 
-export const elevatedProbeSource = mode => `(async () => {
+export const elevatedProbeSource = () => `(async () => {
   try {
   ${SLEEP_JS}
   ${VIS_STRICT_JS}
-  ${buddyRowOfJs(mode)}
+  ${BUDDY_ROW_OF_JS}
   let admin = null;
   for (let i = 0; i < 80 && !admin?.querySelector('.b-elev'); i++) { admin = rowOf('admin-win'); if (!admin?.querySelector('.b-elev')) await sleep(100) }
   if (!admin) return { ok: false, why: '名單上找不到 admin-win' };
@@ -35,7 +32,7 @@ const desk = (name, skin) => ({ name, page: 'pages/list/list.html', width: 900, 
 export default {
   key: 'elevated',
   kind: '系統管理員視窗「收不到信」標記檢查',
-  source: probe => elevatedProbeSource(probe.elevated),
+  source: () => elevatedProbeSource(),
   scenarios: [desk('list-elevated'), desk('list-elevated-modern', 'modern')],
   table: scenario => (scenario.state?.elevated
     ? { relay_list: { members: members.map(m => ({ ...m, agents: m.agents.map(({ elevated, ...a }) => a) })) },

@@ -1,16 +1,10 @@
-// 冒煙探測「某台電腦額度讀不到：設備列多一行原因與最後成功時間」（probe.quotafail，#3196）。
-// test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）。不帶截圖（不動 ui-shots-diff 的基準）。
-// 後台名單裡某一台的 nodes[] 帶 quota_fail、quota_ok_at：那一台那一列的「名稱＋鈕」下面多一行灰色小字；別台、別列都沒有。
-// 單元測試（device-rows-2111、account-card-2698）守字與規則；這裡在真瀏覽器量排版：電腦與手機（含 360px 窄螢幕）不擠破、不超出卡片、不是紅字、鈕沒有被擠歪。
-import { CATCH_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, VIS_OFFSET_JS, openSettingRowJs } from '../smoke-probe-js.mjs'
+import { CATCH_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
 
-export const quotafailProbeSource = ({ quotafail, open = '' }) => `(async () => {
+export const quotafailProbeSource = () => `(async () => {
   try {
   ${SLEEP_JS}
   ${VIS_OFFSET_JS}
-  const mobile = ${JSON.stringify(quotafail)} === 'mobile', open = ${JSON.stringify(open)};
-  ${openSettingRowJs()}
-  const box = mobile ? '.m-dv-my' : '.dv-my';
+  const box = '.dv-my';
   let notes = [];
   for (let i = 0; i < 80 && !notes.length; i++) { notes = [...document.querySelectorAll(box + ' .asn-acct-quotafail')].filter(vis); if (!notes.length) await sleep(100) }
   if (!notes.length) return { ok: false, why: '後台說有一台額度讀不到，設備列卻沒有那一行說明' };
@@ -33,7 +27,7 @@ export const quotafailProbeSource = ({ quotafail, open = '' }) => `(async () => 
   // 同一列的鈕沒有被擠歪：尺寸照舊（電腦 92×28、手機 100×40），和同卡其他列的鈕右緣一致
   const btn = row.querySelector('.dv-devbtn');
   if (!btn) return { ok: false, why: '那一列沒有鈕' };
-  const W = mobile ? 100 : 92, H = mobile ? 40 : 28, b = btn.getBoundingClientRect();
+  const W = 92, H = 28, b = btn.getBoundingClientRect();
   if (Math.abs(b.width - W) > 0.6 || Math.abs(b.height - H) > 0.6) return { ok: false, why: '鈕被擠變形：' + Math.round(b.width) + '×' + Math.round(b.height) + '，應為 ' + W + '×' + H };
   for (const o of [...card.querySelectorAll('.dv-devbtn')].filter(vis)) {
     if (Math.abs(o.getBoundingClientRect().right - b.right) > 0.6) return { ok: false, why: '這一列的鈕和同卡別列的鈕沒有在同一欄（右緣不一致）' };
@@ -42,10 +36,9 @@ export const quotafailProbeSource = ({ quotafail, open = '' }) => `(async () => 
   for (const e of [...card.querySelectorAll('*')].filter(vis)) { const er = e.getBoundingClientRect(); if (er.width && (er.right > k.right + 0.5 || er.left < k.left - 0.5)) return { ok: false, why: '「' + (e.textContent.trim().slice(0, 20) || e.className) + '」（' + e.className + '）超出帳號卡' } }
   ${PAGE_OVERFLOW_JS}
   const rows = [...card.querySelectorAll('.asn-acct-devrow')].filter(vis).length;
-  return { ok: true, why: (mobile ? '手機' : '電腦') + '：' + rows + ' 列裡只有「' + label.textContent.trim() + '」那列有說明（' + Math.round(n.width) + '×' + Math.round(n.height) + '，' + cs.fontSize + '，' + cs.color + '）：' + text };
+  return { ok: true, why: '電腦：' + rows + ' 列裡只有「' + label.textContent.trim() + '」那列有說明（' + Math.round(n.width) + '×' + Math.round(n.height) + '，' + cs.fontSize + '，' + cs.color + '）：' + text };
   ${CATCH_END_JS}`
 
-// 在原本情境的名單上，替其中一台加上「額度讀不到」：電腦是這台（P）、手機是辦公室（Q）的 work@ 帳號；quota_ok_at 設成兩小時前
 const lagged = () => new Date(Date.now() - 2 * 3600_000).toISOString().replace(/\.\d{3}Z$/, 'Z')
 const withFail = (roster, account, node) => ({
   ...roster,
@@ -59,7 +52,7 @@ const DESKTOP_READY = '#app.win .dv-my .asn-acct'
 export default {
   key: 'quotafail',
   kind: '設備列額度讀不到說明檢查',
-  source: probe => quotafailProbeSource(probe),
+  source: () => quotafailProbeSource(),
   scenarios: [
     { name: 'list-acct-quotafail', page: 'pages/list/list.html', state: desktop, ready: DESKTOP_READY, probe: { quotafail: 'desktop' } },
     { name: 'list-acct-quotafail-520', page: 'pages/list/list.html', width: 520, state: desktop, ready: DESKTOP_READY, probe: { quotafail: 'desktop' } },

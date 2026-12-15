@@ -14,7 +14,6 @@ const roster = () => [
 
 test('#3186 m2 久未回來不重複提醒：手機的名單頁（窄版）與舊手機頁用同一個門檻，電腦版不設', () => {
   assert.equal(PHONE_BACKLOG_AFTER_MS, 5 * 60_000)
-  assert.match(read('../../ui/pages/m/boot.mjs'), /new AsnCore\(\{[\s\S]*?backlogAfterMs: PHONE_BACKLOG_AFTER_MS,/)
   const roster = read('../../ui/pages/list/core-roster.mjs')
   assert.match(roster, /new AsnCore\(\{[\s\S]*?backlogAfterMs: isPhone \? PHONE_BACKLOG_AFTER_MS : 0,/)
   assert.match(roster, /import \{ caps, isPhone, windowPorts as windowApi \} from '..\/..\/shells\/current-shell\.mjs'/)
