@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { packBody, parseMode } from '../collector/pack-lib.mjs';
+import { mergeMessage, packBody, parseMode } from '../collector/pack-lib.mjs';
 import { M0, mainCommit, overview, pass, pr, say, sha, world } from '../test-helpers/pack-world.mjs';
 
 const N = 'ASN Node 測試';
@@ -95,6 +95,14 @@ test('PR 說明：有每張的編號與完整 head、Closes，各張的「只改
   assert.ok(body.includes('\n只改一邊：#11 電腦沒有這個畫面；#12 手機才有這顆按鈕\n'));
   assert.equal(body.match(/- \[x\]/g).length, 5);
   assert.ok(!packBody([{ n: 13, head: sha(3), title: '丙', body: '', closes: [] }]).includes('只改一邊'));
+});
+
+test('PR 說明與提交說明都不帶對話連結', () => {
+  const body = packBody([{ n: 11, head: sha(1), title: '甲', body: '說明', closes: [] }]);
+  assert.ok(!/claude\.ai\/code/.test(body), 'PR 說明帶了對話連結');
+  assert.ok(!/Claude-Session/.test(body), 'PR 說明帶了 Claude-Session');
+  const msg = mergeMessage({ n: 11, title: '甲' });
+  assert.ok(!/claude\.ai\/code|Claude-Session/.test(msg), '提交說明帶了對話連結');
 });
 
 
