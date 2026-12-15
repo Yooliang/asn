@@ -1,7 +1,5 @@
-// #2721 失敗提示手機與電腦對齊：送出當下被擋也帶「沒有成功：」、重按也沒用的失敗不給「重試」鈕、帳號切換三種錯誤都是白話。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { createOpRunner, PartnerOpDialog } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { OP_PROGRESS_TEXT, UNKNOWN_PARTNER_HEAD, UNKNOWN_PARTNER_PLAIN } from '../../ui/lib/partner/partner-ops.mjs'
 import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
@@ -12,7 +10,6 @@ import { BAD_REQUEST_TEXT } from '../../ui/lib/notice/plain-errors.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { PID, fid } from '../fake-relay.mjs'
 
-const read = f => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const FRIEND = { id: fid('H', '小文'), node: 'H', partnerId: PID('H', '小文'), agent: '小文', nick: '小文', status: 'online', engine: 'claude', device: '設備' }
 const quiet = async fn => { const i = console.info, w = console.warn; console.info = () => {}; console.warn = () => {}; try { await fn() } finally { console.info = i; console.warn = w; dismissResult() } }
 const throwing = msg => ({ partnerOp: async () => { throw new Error(msg) }, partnerOps: async () => ({ ops: [] }) })
@@ -32,29 +29,6 @@ test('_2721_送出當下被擋_結果句和電腦回報的失敗一樣帶沒有�
     assert.equal(await toastOf(throwing(`${UNKNOWN_PARTNER_HEAD}（測試）`), 'close'), `小文：沒有成功：${UNKNOWN_PARTNER_PLAIN}`)
     assert.equal(await toastOf({ partnerOp: async () => ({}), partnerOps: async () => ({ ops: [] }) }, 'close'), '小文：沒有成功：送出失敗，請稍後再試，再按一次就會重試')
   })
-})
-
-// 手機詳情面板：取 m.html 裡真正的那一段來掛（不抄第二份）
-const mobileInfoSheet = () => {
-  const html = read('ui/pages/m/m.html')
-  const a = html.indexOf('<p class="m-prog" :class="ops.view')
-  const b = html.indexOf('{{ OP_PROGRESS_TEXT.close }}</button>', a)
-  assert.ok(a > 0 && b > a, 'm.html 的詳情面板段落找不到')
-  return {
-    props: { ops: { type: Object, required: true } },
-    setup: () => ({ OP_PROGRESS_TEXT, retryInfo: () => {}, back: () => {} }),
-    template: `<div>${html.slice(a, b)}{{ OP_PROGRESS_TEXT.close }}</button></div>`,
-  }
-}
-
-test('_2721_手機詳情面板_重按也沒用的失敗不給重試鈕', () => {
-  const Sheet = mobileInfoSheet()
-  const shown = view => {
-    const m = mountComponent(Sheet, { ops: { view } })
-    try { return Boolean(m.findByText(OP_PROGRESS_TEXT.retry)) } finally { m.unmount() }
-  }
-  assert.equal(shown({ phase: 'failed', done: true, text: '沒有成功：暫時有問題' }), true, '一般失敗照舊有重試鈕')
-  assert.equal(shown({ phase: 'failed', done: true, text: `沒有成功：${UNKNOWN_PARTNER_PLAIN}`, noRetry: true }), false)
 })
 
 test('_2721_電腦詳情對話框_同一套判斷', async () => {

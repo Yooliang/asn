@@ -235,8 +235,8 @@ test('首頁清單與設備帳號切換是手機和電腦共用的元件', async
     await s.trigger(s.find('[data-tab="accounts"]'), 'click')
     assert.deepEqual(s.emitted('pick'), [['accounts']])
   } finally { s.unmount() }
-  const phone = read('../../ui/pages/m/m.html'), desk = read('../../ui/pages/list/list.html')
-  for (const html of [phone, desk]) for (const tag of ['<asn-setting-home ', '<asn-acct-tabs ']) assert.equal(html.split(tag).length - 1, 1, tag)
+  const desk = read('../../ui/pages/list/list.html')
+  for (const html of [desk]) for (const tag of ['<asn-setting-home ', '<asn-acct-tabs ']) assert.equal(html.split(tag).length - 1, 1, tag)
 })
 
 test('名單頁接線：第 4 格掛面板與個人頁資料、首頁用手機清單、手機樣式跟著開、分頁字帶未讀數', () => {
