@@ -20,6 +20,9 @@ site/public/update/*.sig
 site/public/download/*.zip
 site/public/download/downloads.json
 
+download-site/public/
+download-site/.firebase/
+
 # Python 快取不進 git
 __pycache__/
 *.pyc

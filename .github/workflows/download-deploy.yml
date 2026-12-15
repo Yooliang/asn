@@ -1,0 +1,81 @@
+name: download-deploy
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'site/public/update/latest.json'
+      - 'download-site/**'
+      - 'release/download_site.mjs'
+      - '.github/workflows/download-deploy.yml'
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: download-deploy
+  cancel-in-progress: false
+
+jobs:
+  download-deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: site-deploy
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - name: 從 Release 抓檔、驗簽、組下載站目錄
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            node release/download_site.mjs --skip-if-current
+          else
+            node release/download_site.mjs
+          fi
+
+      - name: 寫入部署憑證暫存檔
+        if: steps.build.outputs.deploy == 'true'
+        env:
+          SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ASNMESSENGER }}
+        run: |
+          set -euo pipefail
+          test -n "$SA_JSON"
+          umask 077
+          printf '%s' "$SA_JSON" > "$RUNNER_TEMP/firebase-sa.json"
+          chmod 600 "$RUNNER_TEMP/firebase-sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-sa.json" >> "$GITHUB_ENV"
+
+      - name: 部署下載站
+        if: steps.build.outputs.deploy == 'true'
+        run: |
+          set -euo pipefail
+          FB_VER="$(grep -v '^#' release/FIREBASE_TOOLS_VERSION | tr -d '[:space:]')"
+          cd download-site
+          npx --yes "firebase-tools@$FB_VER" deploy --only hosting:asn-download --project asnmessenger --non-interactive
+
+      - name: 線上核對
+        if: steps.build.outputs.deploy == 'true'
+        run: |
+          set -euo pipefail
+          node release/download_site.mjs --verify-online
+
+      - name: 刪除憑證暫存檔
+        if: always()
+        run: |
+          set -euo pipefail
+          rm -f "$RUNNER_TEMP/firebase-sa.json"

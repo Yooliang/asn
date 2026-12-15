@@ -1,0 +1,55 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { secretUsageProblems, allowedSecrets } from '../helpers/workflow-secrets.mjs'
+import { loadWorkflow, stepsOf, textOf, envNameOf, topPermsProblems, usesProblems, checkoutProblems, pipefailProblems, runBlocks } from '../helpers/workflow-model.mjs'
+
+const root = new URL('../../../', import.meta.url)
+const FILE = '.github/workflows/download-deploy.yml'
+const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
+
+const check = raw => {
+  const bad = [...secretUsageProblems(raw, allowedSecrets(FILE))]
+  const { wf, error } = loadWorkflow(raw, FILE)
+  if (error) return [...bad, error]
+  if (Object.keys(wf.on).join() !== 'push,schedule,workflow_dispatch') bad.push('觸發事件只能是 push、schedule、workflow_dispatch')
+  if (String(wf.on.push?.branches) !== 'main') bad.push('push 只能收 main')
+  if (Object.keys(wf.jobs).join() !== 'download-deploy') bad.push('job 清單不對')
+  const job = wf.jobs['download-deploy'] ?? {}
+  if (job.if !== "github.ref == 'refs/heads/main'") bad.push('部署要限定 main')
+  if (envNameOf(job) !== 'site-deploy') bad.push('environment 要是 site-deploy')
+  if (job.permissions !== undefined) bad.push('job 層 permissions 不准另設')
+  bad.push(...topPermsProblems(wf), ...usesProblems(wf, { min: 2 }), ...checkoutProblems(wf, 1), ...pipefailProblems(wf))
+  if (runBlocks(wf).some(r => r.body.includes('${{'))) bad.push('run 區塊裡不准有 ${{')
+  const runs = stepsOf(job).map(s => String(s.run ?? ''))
+  const build = runs.findIndex(r => r.includes('node release/download_site.mjs'))
+  const deploy = runs.findIndex(r => r.includes('deploy --only hosting:asn-download --project asnmessenger'))
+  const verify = runs.findIndex(r => r.includes('node release/download_site.mjs --verify-online'))
+  if (!(build >= 0 && build < deploy && deploy < verify)) bad.push('順序要是：組目錄驗簽、部署下載站、線上核對')
+  if (runs.join('\n').split(' deploy --only ').length !== 2) bad.push('只准部署一次、只准下載站')
+  if (!textOf(job).includes('FIREBASE_TOOLS_VERSION')) bad.push('firebase-tools 版本要來自 FIREBASE_TOOLS_VERSION')
+  if (!stepsOf(job).some(s => s.if === 'always()' && String(s.run).includes('rm -f "$RUNNER_TEMP/firebase-sa.json"'))) bad.push('要刪憑證暫存檔')
+  if (/continue-on-error|\|\|\s*true\b|set \+e/.test(textOf(wf.doc))) bad.push('不准吞掉失敗')
+  return bad
+}
+
+const wf = read(FILE)
+const mutate = (from, to) => { assert.ok(wf.includes(from), `壞例子替換目標不存在：${from}`); return wf.replace(from, to) }
+
+test('下載站部署 workflow 通過守門', () => {
+  assert.deepEqual(check(wf), [])
+})
+
+test('壞例子：部署到別的站、拿掉組目錄驗簽、不限定 main、多用一個 secret 都會紅', () => {
+  for (const bad of [
+    mutate('--only hosting:asn-download', '--only hosting'),
+    mutate('            node release/download_site.mjs --skip-if-current\n          else\n            node release/download_site.mjs\n', '            true\n          else\n            true\n'),
+    mutate("    if: github.ref == 'refs/heads/main'\n", ''),
+    mutate('          SA_JSON: ', '          X: ${{ secrets.OTHER }}\n          SA_JSON: '),
+  ]) assert.ok(check(bad).length >= 1)
+})
+
+test('下載站的 Firebase 設定只指向 asn-download，官網設定沒有指向它', () => {
+  assert.equal(JSON.parse(read('download-site/firebase.json')).hosting.site, 'asn-download')
+  assert.equal(JSON.parse(read('site/firebase.json')).hosting.site, undefined)
+})
