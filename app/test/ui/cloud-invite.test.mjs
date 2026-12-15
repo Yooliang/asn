@@ -102,7 +102,7 @@ test('Rust 端：只用登入憑證（Authorization）呼叫後台三個動作�
   const rs = read('src-tauri/src/mailroom/cloud_invite.rs')
   const prod = rs.slice(0, rs.indexOf('#[cfg(test)]'))
   for (const a of ['cloud_node_create', 'cloud_node_list', 'cloud_node_revoke', 'cloud_node_rename']) assert.ok(prod.includes(`"${a}"`), a)
-  assert.ok(prod.includes('https://asnmessenger.web.app/skill/asn-cloud-agent.md'))
+  assert.ok(prod.includes('https://myasn.app/skill/asn-cloud-agent.md'))
   assert.ok(!prod.includes('x-relay-key') && !prod.includes('Some(&id.key)'), '雲端代理邀請不碰節點金鑰')
 })
 

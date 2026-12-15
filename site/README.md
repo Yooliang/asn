@@ -1,6 +1,6 @@
 # ASN 官方網站（site）
 
-純靜態網站（HTML／CSS，不用前端框架；只有「共用版面」要在改完後跑一支產生腳本。例外：藍圖與開發日誌兩頁用外部腳本從資料庫讀內容），放在 Firebase Hosting（Google Cloud 專案 `asnmessenger`，預設網址 https://asnmessenger.web.app）。
+純靜態網站（HTML／CSS，不用前端框架；只有「共用版面」要在改完後跑一支產生腳本。例外：藍圖與開發日誌兩頁用外部腳本從資料庫讀內容），放在 Firebase Hosting（Google Cloud 專案 `asnmessenger`，正式網址 https://myasn.app（www.myasn.app 並存；Firebase 預設網址 https://asnmessenger.web.app 保留不關，舊版 App 寫死它））。
 同時是 Google 登入同意畫面要求的「應用程式首頁、隱私權政策、服務條款」。
 
 | 頁面 | 檔案 |
@@ -8,7 +8,7 @@
 | 首頁 | `public/index.html` |
 | 隱私權政策 | `public/privacy.html`（網址 `/privacy`） |
 | 服務條款 | `public/terms.html`（網址 `/terms`） |
-| 主機核准頁 | `public/link/`（`/link/?code=ABCD-2345`；測試 `supabase/test/approve_page.test.mjs`；Supabase Redirect URLs 要加 `https://asnmessenger.web.app/link/`） |
+| 主機核准頁 | `public/link/`（`/link/?code=ABCD-2345`；測試 `supabase/test/approve_page.test.mjs`；Supabase Redirect URLs 要加 `https://myasn.app/link/`、`https://www.myasn.app/link/` 與 `https://asnmessenger.web.app/link/`（加新不刪舊）） |
 | 藍圖 | `public/roadmap.html`（`/roadmap`；內容在資料庫，見下方；測試 `supabase/test/roadmap_page.test.mjs`） |
 | 開發日誌 | `public/log.html`（`/log`；會議與發版合成一條時間軸，內容在資料庫） |
 | 邀請加入頁 | `public/i/`（`/i/…`，有自己的腳本與較嚴的 CSP） |

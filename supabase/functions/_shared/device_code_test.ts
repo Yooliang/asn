@@ -123,15 +123,19 @@ Deno.test("守門：index.ts 在節點金鑰驗證之前接上三個動作；sen
 });
 
 Deno.test("網頁核准頁的跨來源許可：只有官網網域、只有 approve 動作；其他一律不給", () => {
-  const ok = approveCorsHeaders("https://asnmessenger.web.app", "device_code_approve");
+  const ok = approveCorsHeaders("https://myasn.app", "device_code_approve");
   assert(ok !== null);
-  assertEquals(ok!["access-control-allow-origin"], "https://asnmessenger.web.app");
+  assertEquals(ok!["access-control-allow-origin"], "https://myasn.app");
+  assertEquals(approveCorsHeaders("https://www.myasn.app", "device_code_approve")!["access-control-allow-origin"], "https://www.myasn.app");
+  assertEquals(approveCorsHeaders("https://asnmessenger.web.app", "device_code_approve")!["access-control-allow-origin"], "https://asnmessenger.web.app");
   assertEquals(ok!["access-control-allow-headers"], "authorization, content-type");
   assertEquals(ok!["access-control-allow-methods"], "POST, OPTIONS");
   assertEquals(ok!["vary"], "origin");
   assert(!("access-control-allow-credentials" in ok!), "不帶 cookie 憑證");
   assertEquals(approveCorsHeaders("https://evil.example", "device_code_approve"), null);
   assertEquals(approveCorsHeaders("https://asnmessenger.web.app.evil.example", "device_code_approve"), null);
+  assertEquals(approveCorsHeaders("https://myasn.app.evil.example", "device_code_approve"), null);
+  assertEquals(approveCorsHeaders("https://sub.myasn.app", "device_code_approve"), null);
   assertEquals(approveCorsHeaders(null, "device_code_approve"), null);
   assertEquals(approveCorsHeaders("https://asnmessenger.web.app", "device_code_start"), null, "start 不開網頁");
   assertEquals(approveCorsHeaders("https://asnmessenger.web.app", "device_code_poll"), null, "poll 會回金鑰，絕不開網頁");

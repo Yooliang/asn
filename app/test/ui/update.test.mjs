@@ -85,7 +85,7 @@ test('latest.json：欄位、網址固定 https 且編碼、時間 RFC 3339', ()
     version: '0.1.9',
     notes: '修好了',
     pub_date: '2026-10-21T08:00:00.000Z',
-    platforms: { 'windows-x86_64': { signature: 'c2ln', url: 'https://asnmessenger.web.app/update/ASN_0.1.9_x64-setup.exe' } },
+    platforms: { 'windows-x86_64': { signature: 'c2ln', url: 'https://myasn.app/update/ASN_0.1.9_x64-setup.exe' } },
   })
   assert.equal(PLATFORM, 'windows-x86_64')
   assert.equal(installerName('0.1.9'), 'ASN_0.1.9_x64-setup.exe')

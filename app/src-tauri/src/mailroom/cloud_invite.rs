@@ -11,10 +11,8 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::State;
 
-/// 給代理讀的技能說明網址（公開、不含機密；官網 site/public/skill/asn-cloud-agent.md）
-pub const SKILL_URL: &str = "https://asnmessenger.web.app/skill/asn-cloud-agent.md";
+pub const SKILL_URL: &str = "https://myasn.app/skill/asn-cloud-agent.md";
 
-/// 建立結果。key 只出現這一次；Debug 不印金鑰（避免有人不小心把整個結構印進 log）
 #[derive(Serialize)]
 pub struct Created {
     pub id: String,

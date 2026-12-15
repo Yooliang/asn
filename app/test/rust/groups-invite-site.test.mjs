@@ -53,5 +53,7 @@ test('Android App Links：manifest 有 autoVerify 的 https 邀請網址；asset
   const al = JSON.parse(read('site', 'public', 'wk', 'assetlinks.json'))
   assert.equal(al[0].target.package_name, 'tw.yooliang.asn'); assert.deepEqual(al[0].relation, ['delegate_permission/common.handle_all_urls'])
   const conf = JSON.parse(read('app/src-tauri', 'tauri.conf.json')).plugins['deep-link']
-  assert.deepEqual(conf.desktop.schemes, ['asn']); assert.equal(conf.mobile[0].host, 'asnmessenger.web.app'); assert.deepEqual(conf.mobile[0].pathPrefix, ['/i/'])
+  const manifest = read('app/src-tauri', 'gen/android/app/src/main/AndroidManifest.xml')
+  for (const host of ['myasn.app', 'www.myasn.app', 'asnmessenger.web.app']) assert.ok(manifest.includes(`android:host="${host}"`), host)
+  assert.deepEqual(conf.desktop.schemes, ['asn']); assert.deepEqual(conf.mobile.map(m => m.host), ['myasn.app', 'www.myasn.app', 'asnmessenger.web.app']); assert.ok(conf.mobile.every(m => m.appLink === true && m.pathPrefix.length === 1 && m.pathPrefix[0] === '/i/'))
 })
