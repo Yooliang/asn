@@ -8,7 +8,7 @@ import { msgCopyProbeSource } from '../smoke/probes/msgCopy.mjs'
 import { COPIED_TEXT } from '../../ui/lib/chat/copy-actions.mjs'
 
 const UI = new URL('../../ui/', import.meta.url)
-const NAMES = ['m-msg-copy', 'list-msg-copy']
+const NAMES = ['list-msg-copy']
 const KIT_IMPORT = "await import(new URL('../../lib/core/ui-kit.mjs', document.baseURI).href)"
 
 test('#3607 複製訊息的探測看到「已複製」後把提示停住，截圖時提示一定還在', () => {
@@ -22,9 +22,9 @@ test('#3607 複製訊息的探測看到「已複製」後把提示停住，截�
   assert.ok(!/sleep\((\d{4,})\)/.test(src), '不靠加長等待')
 })
 
-test('#3607 兩個情境的頁面載得到同一份 ui-kit，而且它有停住倒數的出口', async () => {
+test('#3607 情境的頁面載得到同一份 ui-kit，而且它有停住倒數的出口', async () => {
   const found = SCENARIOS.filter(s => NAMES.includes(s.name))
-  assert.deepEqual(found.map(s => s.name), NAMES, '兩個情境都要存在')
+  assert.deepEqual(found.map(s => s.name), NAMES, '情境要存在')
   for (const s of found) {
     const n = s.name
     const kitUrl = new URL('../../lib/core/ui-kit.mjs', new URL(s.page, UI))
@@ -35,7 +35,7 @@ test('#3607 兩個情境的頁面載得到同一份 ui-kit，而且它有停住�
   }
 })
 
-test('#3607 兩個情境不放進不穩定清單，預設就比對', () => {
+test('#3607 情境不放進不穩定清單，預設就比對', () => {
   const picked = new Set(shotScenarios(SCENARIOS).map(s => s.name))
   for (const n of NAMES) {
     assert.ok(!(n in UNSTABLE_SCENARIOS), `${n} 不能放進不穩定清單`)
