@@ -179,7 +179,6 @@ test('依外觀藏起來：LINE 藏「頭像模式」「文字底色」「分頁
   assert.ok(!/set-note/.test(read('../../ui/parts/look-panel.mjs')), '元件裡沒有說明列的殘留')
 })
 
-// ---- 事件 ----
 test('換外觀送 skin（外觀代號）、選單送 pick（{ key, value }），兩種版面一樣', async () => {
   for (const [caps, attrs, custom] of [[capsDesktop, ATTRS_DESKTOP, true], [capsAndroid, ATTRS_ANDROID, false]]) {
     const m = mountComponent(AsnLookPanel, props(caps, attrs, custom, 'aero'))
