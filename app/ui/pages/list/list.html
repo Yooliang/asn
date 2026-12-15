@@ -124,7 +124,7 @@
             <button class="search-plus" type="button" v-if="paneOnly === ''" :title="termWaitCount ? `新增（${termWaitCount} 個終端等你回答）` : '新增'" :aria-label="termWaitCount ? `新增，${termWaitCount} 個終端等你回答` : '新增'" @click.stop="openLaunchPicker"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="term-badge" v-if="termWaitCount" aria-hidden="true">{{ termWaitCount }}</span></button>
           </div>
           <ptr-zone v-if="paneOnly !== ''" :ptr="narrowPtr.ptr"></ptr-zone>
-          <div class="list" :ref="el => (narrowPtr.ptr.el = el)" @touchstart.passive="narrowPtr.start" @touchmove="narrowPtr.move" @touchend="narrowPtr.end" @touchcancel="narrowPtr.end">
+          <div class="list" :ref="el => (narrowPtr.ptr.el = el)" @touchstart.passive="narrowPtr.start" @touchmove="narrowPtr.move" @touchend="narrowPtr.end" @touchcancel="narrowPtr.cancel">
             <div class="gl-pad" v-if="paneOnly !== '' && roomsNote"><asn-status :kind="hub.st.err ? 'fail' : 'empty'" :text="roomsNote"></asn-status></div>
             <button class="rooms-retry" type="button" v-if="paneOnly !== '' && hub.st.err" @click="refreshRooms()">重試</button>
             <div v-for="g in partnerGroups" :key="g.key">

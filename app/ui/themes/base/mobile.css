@@ -222,6 +222,16 @@
 @keyframes m-ptr-shadow{from{transform:scaleX(1);opacity:.9}to{transform:scaleX(.6);opacity:.4}}
 @media (prefers-reduced-motion:reduce){.m-ptr,.m-ptr-bot{transition:none;animation:none!important}.m-ptr.loading::after,.m-ptr.loading .m-ptr-eyes{animation:none!important}}
 
+.narrow-ptr{flex:none;position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;height:0;margin:0;background:var(--panel-soft);color:var(--muted);font-size:13px;transition:height .26s cubic-bezier(.2,.8,.3,1);will-change:height}
+.narrow-ptr.is-dragging{transition:none}
+.narrow-ptr-bot{flex:none;display:block;width:44px;height:50px;margin-bottom:0;transform:translateY(calc((1 - var(--p,0)) * 14px)) rotate(calc((var(--p,0) - .5) * 10deg)) scale(calc(.6 + var(--p,0) * .4));transform-origin:50% 90%;opacity:calc(.25 + var(--p,0) * .75)}
+.narrow-ptr-tx{flex:none;padding-bottom:6px;line-height:1.2}
+.narrow-ptr-eyes,.narrow-ptr-smile{transform-box:fill-box;transform-origin:center}
+.narrow-ptr.ready .narrow-ptr-bot{animation:m-ptr-hop .5s ease-in-out infinite alternate}
+.narrow-ptr.loading .narrow-ptr-bot{transform:none;opacity:1;animation:m-ptr-bounce .7s cubic-bezier(.45,0,.55,1) infinite alternate}
+.narrow-ptr.loading .narrow-ptr-eyes{animation:m-ptr-blink 1.4s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.narrow-ptr,.narrow-ptr-bot{transition:none;animation:none!important}.narrow-ptr.loading .narrow-ptr-eyes{animation:none!important}}
+
 /* 我 */
 .m-meview{padding:0;display:flex;flex-direction:column;gap:0}
 .m-card{display:flex;flex-direction:column;align-items:stretch;gap:10px;padding:16px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:var(--panel-soft)}
