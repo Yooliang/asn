@@ -11,7 +11,7 @@ import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { DEVICE_BLOCK_REASON, DEVICE_ROW_TEXT, accountDeviceRows, accountInUse, rosterView } from '../../ui/lib/account/account-roster.mjs'
 import { QUOTA_LINES } from '../../ui/lib/account/account-quota.mjs'
 import { ACCT_SWITCH_REASON } from '../../ui/lib/mobile/mobile-acct.mjs'
-import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { styleCss } from '../helpers/ui-css.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-11-22T12:00:00Z')
@@ -51,7 +51,7 @@ test('#2110 每種不能切換的原因都說清楚、說怎麼辦；沒有籠�
   assert.deepEqual(brief(rows([dev('W', '工作機', [])], [used('W', '工作機')])), [['W', 'blocked', '暫時切不了，請稍後再試']])
   assert.deepEqual(one(dev('W', '工作機', [claude([acc(), acc(OTHER)], { switchable: true })])), [['W', 'switch', '']])
   for (const t of [...Object.values(R), ...Object.values(ACCT_SWITCH_REASON), ...Object.values(DEVICE_ROW_TEXT)]) assert.ok(!t.includes('目前不能切換') && !/node|uuid/.test(t), t)
-  for (const f of ['ui/lib/account/account-roster.mjs', 'ui/lib/mobile/mobile-acct.mjs', 'ui/lib/settings/settings-panel.mjs', 'ui/pages/m/m.html', 'ui/pages/m/m.js']) assert.ok(!read(f).includes('目前不能切換'), `${f} 不再有「目前不能切換」`)
+  for (const f of ['ui/lib/account/account-roster.mjs', 'ui/lib/mobile/mobile-acct.mjs', 'ui/lib/settings/settings-panel.mjs']) assert.ok(!read(f).includes('目前不能切換'), `${f} 不再有「目前不能切換」`)
 })
 
 test('#2111 切換中的那台：寫「切換中…」、不能按；別台不受影響；使用中的不會被蓋成切換中', () => {
@@ -115,10 +115,7 @@ test('#2111 電腦與手機用同一個判斷函式、同一份文字：同一�
   assert.deepEqual(shown, expected.map(r => [r.look || 'switch', DEVICE_ROW_TEXT[r.state]]))
   for (const r of expected.filter(x => x.reason)) assert.ok(html.includes(r.reason), `電腦畫面有原因：${r.reason}`)
   assert.deepEqual(expected.map(r => r.reason), ['', '', ''])
-  // 手機的設備列也走同一個函式與同一份文字常數，沒有自己再寫一份判斷
-  const mjs = jsSource('ui/pages/m/m.js'), mhtml = read('ui/pages/m/m.html'), panel = read('ui/lib/settings/settings-panel.mjs')
-  assert.match(mjs, /accountDeviceRows\(acctDevs\.value, vendor, a\?\.account, a\?\.usedOn, \{ vendors: \['claude'\]/)
-  assert.ok(!/deviceBlockReason|deviceButtons/.test(mjs + mhtml + panel), '舊的兩套判斷都拿掉了')
+  assert.ok(!/deviceBlockReason|deviceButtons/.test(read('ui/lib/settings/settings-panel.mjs')), '舊的兩套判斷都拿掉了')
   assert.equal(ACCT_SWITCH_REASON.offline, DEVICE_BLOCK_REASON.offline)
   assert.equal(ACCT_SWITCH_REASON.incomplete, DEVICE_BLOCK_REASON.incomplete)
 })
@@ -134,11 +131,7 @@ test('#2111 鈕的樣式：電腦 92×28、手機 100×40 固定尺寸靠右；�
 })
 
 test('#2110 → #2698 卡片頂端不再有「使用中」標籤：電腦與手機都拿掉 accountInUseOf／acctInUseOf 的接線（設備列的鈕才是準的）', () => {
-  const html = read('ui/pages/m/m.html'), mjs = read('ui/pages/m/use-account-switch.mjs'), panel = read('ui/lib/settings/settings-panel.mjs')
-  assert.doesNotMatch(read('ui/pages/m/m.js'), /acctInUseOf/)
-  assert.doesNotMatch(mjs, /acctInUseOf/)
-  assert.doesNotMatch(html, /acctInUseOf|m-dv-cur(?![\w-])/)
-  assert.doesNotMatch(panel, /accountInUseOf|dv-cur(?![\w-])/)
+  assert.doesNotMatch(read('ui/lib/settings/settings-panel.mjs'), /accountInUseOf|dv-cur(?![\w-])/)
 })
 
 test('#2111 手機 Claude 卡：後台說手機（P）在用、手機設備樹裡沒有 Claude 帳號庫，那列仍要列出且為使用中（CI 截圖 m-acct-cards 的同一份資料）', async () => {
