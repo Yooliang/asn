@@ -351,9 +351,7 @@ test('通知種類 7：訊息表帶後台代碼的列，可不可調和表一一
   assert.equal(errs.length, 0, fail(errs))
 })
 
-// ---------- 還原驗證：把登記表或來源故意改壞，確認每一種都會報錯 ----------
-// 只看「改壞之後多出來的錯」（fresh），所以登記表本身有錯時，紅的只有上面那幾項，這一段不會跟著亂紅。
-const firstUsed = () => ROWS.find(r => r.status === USED && SQL.sent.has(r.code))   // 第一個後台真的有在寄的使用中種類
+const firstUsed = () => ROWS.find(r => r.status === USED && SQL.sent.has(r.code))
 const READY = Boolean(ROWS && PROWS && FRONT?.length && firstUsed() && PREFIXES.every(p => /^\d+$/.test(PROWS.find(r => r.form === p.form)?.count ?? '')))
 const skip = READY ? false : '登記表或前端分類表讀不出來，先修好上面幾項'
 const lines = doc.split('\n')
