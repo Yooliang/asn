@@ -37,3 +37,4 @@ patches/wezterm/*.patch text eol=lf
 app/src-tauri/tests/fixtures/self_update/* binary
 # 在 Linux 主機上執行的腳本
 deploy/linux-bridge/*.sh text eol=lf
+site/public/install.sh text eol=lf
