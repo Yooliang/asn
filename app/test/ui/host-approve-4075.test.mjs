@@ -35,6 +35,15 @@ test('與官網核准頁同文：文字常數、判斷與說明句逐筆相同�
   }
 })
 
+test('雲端代理有自報帳號：設定頁核准只加入不綁，說明句講明要綁請在帳號頁配對（existing 與 new 都一樣）', async () => {
+  for (const [state, lead] of [['existing', '這個帳號已經在帳號頁上了'], ['new', '帳號頁上還沒有這個帳號']]) {
+    const m = make({ peek: () => ({ kind: 'cloud', name: '麻糬', age_s: 60, claimed: { vendor: 'muse', email: 'mochi@example.test' }, account_state: state }) })
+    await preview(m)
+    assert.match(m.s.reqText, new RegExp(`${lead}；按核准只會加入、不會綁帳號，要綁請在帳號頁配對。`), state)
+    assert.doesNotMatch(m.s.reqText, /會再綁一個雲端對話|綁定後，代理回報時會長出卡片/, state)
+  }
+})
+
 test('綁定類型預覽：節點名稱、幾分鐘前出現、確認說明；沒有指紋；按鈕字是「確認」；名字與節點代號欄隱藏', async () => {
   const m = make({ peek: () => ({ ...BIND, fingerprint: 'AA:BB:CC', pubkey: 'PUBKEYDATA' }) })
   await preview(m)

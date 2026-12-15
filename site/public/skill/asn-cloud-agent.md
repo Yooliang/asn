@@ -672,6 +672,7 @@ function setEnvFile(pairs) {
   try { lines = fs.readFileSync(cfg.envFile, 'utf8').split('\n').filter(l => l !== '') } catch {}
   for (const [k, v] of Object.entries(pairs)) {
     const at = lines.findIndex(l => new RegExp(`^\\s*(export\\s+)?${k}=`).test(l))
+    if (v === null) { if (at >= 0) lines.splice(at, 1); continue }
     const line = `${k}=${quote(v)}`
     if (at >= 0) lines[at] = line; else lines.push(line)
   }
@@ -749,7 +750,7 @@ async function joinWithCode(code, rawName) {
     if (r.status === 200 && r.data.status === 'approved' && typeof r.data.key === 'string' && r.data.key) {
       writeAtomic(cfg.keyFile, r.data.key)
       try { fs.chmodSync(cfg.keyFile, 0o600) } catch {}
-      setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ASN_CLOUD_NAMES: name, ASN_CLOUD_JOINED: '1' })
+      setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ASN_CLOUD_NAMES: name, ASN_CLOUD_JOINED: '1', ASN_CLOUD_VENDOR: null, ASN_CLOUD_ACCOUNT: null })
       console.log(`JOINED id=${r.data.id} owner=${r.data.owner_name ?? '（後台沒給）'}`)
       return
     }
@@ -799,10 +800,10 @@ async function main() {
     if (r.status === 200 && r.data.status === 'approved' && typeof r.data.key === 'string' && r.data.key) {
       writeAtomic(cfg.keyFile, r.data.key)
       try { fs.chmodSync(cfg.keyFile, 0o600) } catch {}
-      setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ...(readEnvFile().ASN_CLOUD_NAMES ? {} : { ASN_CLOUD_NAMES: c.name }) })
+      const mine = accountFrom(r.data.account?.vendor, r.data.account?.email)
+      setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ...(mine ? {} : { ASN_CLOUD_VENDOR: null, ASN_CLOUD_ACCOUNT: null }), ...(readEnvFile().ASN_CLOUD_NAMES ? {} : { ASN_CLOUD_NAMES: c.name }) })
       fs.rmSync(cfg.claim, { force: true })
       console.log(`JOINED id=${r.data.id} owner=${r.data.owner_name ?? '（後台沒給）'}`)
-      const mine = accountFrom(r.data.account?.vendor, r.data.account?.email)
       if (mine) await reportAccount(base, mine)
       else console.log(c.claimed ? '這次核准沒有帶帳號，不照自報身分回報，帳號卡的「雲端」欄會空著' : '這次核准沒有指定帳號，你也沒有自報身分，帳號卡的「雲端」欄會空著')
       return

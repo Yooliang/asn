@@ -502,11 +502,12 @@ test('#3835 claim.mjs 自報身分：--vendor muse --account 進申請、核准�
   } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
 })
 
-test('#3835 claim.mjs 核准沒帶帳號就不回報：有自報也不退回用自報做 acct_report／記 relay.env', async () => {
+test('#3835 claim.mjs 核准沒帶帳號就不回報：有自報也不退回用自報做 acct_report／記 relay.env；relay.env 舊帳號值一併清掉', async () => {
   const st = await startFakeRelay({ node: 'cloudn' })
   const d = tmp()
   try {
     install(d)
+    fs.writeFileSync(path.join(d, 'relay.env'), "ASN_CLOUD_VENDOR='claude'\nASN_CLOUD_ACCOUNT='old@example.com'\n")
     const env = cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url })
     const r = await runNode([path.join(d, 'claim.mjs'), '--name', '麻糬', '--vendor', 'muse', '--account', 'mochi@example.com'], env)
     assert.equal(r.status, 0, r.stderr)
@@ -514,7 +515,10 @@ test('#3835 claim.mjs 核准沒帶帳號就不回報：有自報也不退回用�
     assert.match(r.stdout, /核准沒有帶帳號，不照自報身分回報/)
     assert.doesNotMatch(r.stdout, /ACCOUNT_REPORTED/)
     assert.equal(st.reqs.filter(q => q.action === 'acct_report').length, 0, '核准沒帶帳號不回報')
-    assert.doesNotMatch(fs.readFileSync(path.join(d, 'relay.env'), 'utf8'), /ASN_CLOUD_ACCOUNT|ASN_CLOUD_VENDOR/, '自報不記進 relay.env')
+    assert.doesNotMatch(fs.readFileSync(path.join(d, 'relay.env'), 'utf8'), /ASN_CLOUD_ACCOUNT|ASN_CLOUD_VENDOR/, '自報不記進 relay.env，舊帳號值也清掉')
+    const rep = await runNode([path.join(d, 'claim.mjs'), '--report'], env)
+    assert.equal(rep.status, 0, rep.stderr)
+    assert.equal(st.reqs.filter(q => q.action === 'acct_report').length, 0, '清掉舊值後 --report 不拿舊帳號亂報')
   } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
 })
 
@@ -574,6 +578,7 @@ test('#3534 claim.mjs --join：用加入碼一次拿到金鑰（只存 relay.key
   const d = tmp()
   try {
     install(d)
+    fs.writeFileSync(path.join(d, 'relay.env'), "ASN_CLOUD_VENDOR='claude'\nASN_CLOUD_ACCOUNT='old@example.com'\n")
     const env = cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url })
     const bad = await runNode([path.join(d, 'claim.mjs'), '--join', JOIN_CODE], env)
     assert.equal(bad.status, 2, '沒給名字')
@@ -592,6 +597,7 @@ test('#3534 claim.mjs --join：用加入碼一次拿到金鑰（只存 relay.key
     assert.match(envFile, /^ASN_RELAY_ID='cloudj-ch'$/m)
     assert.match(envFile, /^ASN_CLOUD_NAMES='小明'\\''s'$/m)
     assert.match(envFile, /^ASN_CLOUD_JOINED='1'$/m)
+    assert.doesNotMatch(envFile, /ASN_CLOUD_ACCOUNT|ASN_CLOUD_VENDOR/, '加入碼核准沒帶帳號，舊帳號值清掉')
     assert.ok(!envFile.includes(JOIN_CODE) && !envFile.includes(ISSUED_KEY), 'relay.env 不放加入碼與金鑰')
     const again = await runNode([path.join(d, 'claim.mjs'), '--join', JOIN_CODE, '--name', '小明'], env)
     assert.equal(again.status, 3, '已有金鑰就不覆蓋')

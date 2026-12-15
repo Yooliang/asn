@@ -211,7 +211,7 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
     input(s.focus, text)
   }
 
-  const description = () => (s.req ? describeRequest(s.req, now(), ADD_TEXT.done) : '')
+  const description = () => (s.req ? describeRequest(s.req, now(), ADD_TEXT.done, Boolean(s.account)) : '')
   const bindNote = () => confirmLine(s.req)
   const warning = () => replaceWarning(s.req)
   const confirmLabel = () => approveLabel(s.req) || ADD_TEXT.done

@@ -146,7 +146,12 @@ test('#3835 自報 existing／new 與未經驗證措辭照定案', () => {
   const body = { kind: 'cloud', name: '麻糬', age_s: 60, claimed: { vendor: 'muse', email: 'mochi@example.test' }, account_state: 'existing' }
   const peek = readPeekBody(body)
   assert.deepEqual(peek.claimed, { vendor: 'muse', account: 'mochi@example.test' })
-  assert.match(describeRequest(peek, NOW, '完成'), /代理自報的帳號是 Muse「mochi@example\.test」。廠牌與信箱是代理自己填的，未經驗證，請核對是不是你的帳號。這個帳號已經在帳號頁上了；按完成會再綁一個雲端對話到它。/)
+  assert.match(describeRequest(peek, NOW, '完成', true), /代理自報的帳號是 Muse「mochi@example\.test」。廠牌與信箱是代理自己填的，未經驗證，請核對是不是你的帳號。這個帳號已經在帳號頁上了；按完成會再綁一個雲端對話到它。/, '真的會綁才講會綁')
+  assert.match(describeRequest(peek, NOW), /這個帳號已經在帳號頁上了；按核准只會加入、不會綁帳號，要綁請在帳號頁配對。/, 'host-approve 核准不綁，說明句同官網口徑')
+  assert.doesNotMatch(describeRequest(peek, NOW), /會再綁一個雲端對話/)
+  const fresh = readPeekBody({ ...body, account_state: 'new' })
+  assert.match(describeRequest(fresh, NOW), /帳號頁上還沒有這個帳號；按核准只會加入、不會綁帳號，要綁請在帳號頁配對。/)
+  assert.match(describeRequest(fresh, NOW, '完成', true), /帳號頁上還沒有這個帳號；按完成綁定後，代理回報時會長出卡片。/)
   assert.deepEqual(W.readPeekReply(200, body), peek, '網頁核准頁與 App 同一份解析')
   assert.match(W.describeRequest(peek, NOW), /官網按核准只會加入、不會綁帳號/, '官網核准不綁，說明句要講明')
   assert.doesNotMatch(W.describeRequest(peek, NOW), /會再綁一個雲端對話/)
@@ -216,7 +221,10 @@ test('#3835 電腦新增設備流程：廠商框加號不帶帳號、自報預�
     assert.ok(sel, '自報存在時下拉不藏')
     assert.deepEqual([...sel.options].map(o => o.textContent), ['不掛帳號', 'Muse・mochi@example.test'], '不掛帳號可選')
   } finally { shown.unmount() }
+  assert.match(flow3.description(), /按完成綁定後，代理回報時會長出卡片。/, '選自報帳號維持會綁的現文')
   flow3.state.account = null
+  assert.match(flow3.description(), /按完成只會加入、不會綁帳號，要綁請在帳號頁配對。/, '選不掛帳號就講只加入不綁')
+  assert.doesNotMatch(flow3.description(), /綁定後|會再綁/)
   await flow3.confirm()
   assert.deepEqual(api3.calls.at(-1), ['approve', 'ABCD-2345', '麻糬', '', false], '選不掛帳號就只加入不綁')
   assert.equal(api3.calls.filter(c => c[0] === 'claim').length, 0)
