@@ -67,6 +67,17 @@ export const cloudClaimProbeSource = ({ cloudClaim, short = false }) => `(async 
   const sw = [...cloudRow.closest('.asn-acct').querySelectorAll('.dv-devbtn')].find(shown);
   if (sw && Math.abs(sw.getBoundingClientRect().width - br.width) > 1) return { ok: false, why: '配對鈕與切換鈕寬度不同' };
   pairBtn().click();
+  if (!phone) {
+    const page = () => [...document.querySelectorAll('.ad-page[data-add="agent"]')].find(shown);
+    if (!await until(() => page())) return { ok: false, why: '按「配對」沒有到「雲端代理」那一頁' };
+    if (!page().textContent.includes('配對到帳號')) return { ok: false, why: '雲端代理頁沒寫要配對到哪個帳號' };
+    if (bodies()) return { ok: false, why: '電腦版不該再出現配對框' };
+    const next = page().querySelector('.ad-next'), cancel = page().querySelector('.ad-cancel');
+    if (!next || !cancel) return { ok: false, why: '雲端代理頁少了「下一步」或「取消」' };
+    cancel.click();
+    if (!await until(() => pairBtn())) return { ok: false, why: '按「取消」沒有回到帳號頁' };
+    return { ok: true, why: '按「配對」到雲端代理頁、寫明帳號，取消回帳號頁' };
+  }
   if (!await until(() => bodies() > 0)) return { ok: false, why: '按「配對」沒有出現配對框' };
   await sleep(500);
   if (bodies() !== 1) return { ok: false, why: '配對框應該只有一份，實際 ' + bodies() + ' 份' };
