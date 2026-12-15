@@ -260,22 +260,19 @@ test('深色模式：新樣式只用主題變數，紅色的「永久移除」�
   assert.doesNotMatch(css, /prefers-color-scheme/, 'ASN 只有亮色外觀，不跟著系統深色走（#2189）')
 })
 
-// ---------- 手機「選項」頁 ----------
 test('手機列表：每列右邊直接一顆「詳情」（不展開、沒有上移／下移，#1860），左邊保留排序把手（不拖時不影響捲動）', () => {
-  const html = read('ui/pages/m/m.html'), css = read('ui/themes/base/mobile.css')
-  const shellPane = /<section class="m-pg m-fourth"[\s\S]*?<!-- \/內頁 -->/.exec(html)[0]
-  // 畫面搬進 AsnDeviceList／AsnDeviceRow（#1763 C7a）：列的手機版面（stack）在元件裡，殼只接事件；兩處一起掃
+  const css = read('ui/themes/base/mobile.css')
+  const shellPane = /<asn-device-list [\s\S]*?<\/asn-device-list>/.exec(read('ui/lib/settings/settings-panel.mjs'))[0]
   const rowStack = AsnDeviceRow.template.slice(AsnDeviceRow.template.indexOf('<li v-else'))
   const listStack = AsnDeviceList.template.slice(AsnDeviceList.template.indexOf('<template v-else>'))
   assert.ok(rowStack.includes('class="m-dv-row"') && listStack.includes('m-dv-list'), '前提：切得到元件的手機版面')
   const pane = `${shellPane}\n${listStack}\n${rowStack}`
-  assert.match(shellPane, /<asn-device-list :layout="deviceListLayout" :devs="acctDevs"/)
+  assert.match(shellPane, /<asn-device-list :layout="deviceListLayout"\s*:devs="devs"/)
   assert.match(rowStack, /class="m-dv-row"/)
-  // 資訊區只是文字，不是按鈕；詳情是每列右邊固定的一顆（#1860）
   assert.doesNotMatch(pane, /class="m-dv-go"|devRowTap|devSel|m-dv-rowbtns/, '不再點一列才展開按鈕')
   assert.doesNotMatch(pane, /DEVICE_TEXT\.moveUp|KNOWN_TEXT\.moveUp|acctMove\(d\.key/, '沒有上移／下移')
   assert.match(rowStack, /<asn-button fixed class="m-dv-detail" :aria-label="DEVICE_TEXT\.detailLabel\(d\.label\)" @click="\$emit\('open', d\.key\)">\{\{ DEVICE_TEXT\.detail \}\}<\/asn-button>/)
-  assert.match(shellPane, /@open="openAcctInfo"/)
+  assert.match(shellPane, /@open="openInfo"/)
   assert.doesNotMatch(pane, /class="m-dv-own"|KNOWN_TEXT\.ownNameLabel/, '列表最上面沒有「這支手機的名字」改名區塊')
   assert.match(rowStack, /class="m-dv-grip"[^>]*v-if="!d\.self"/, '本機沒有把手＝固定第一列不可拖')
   assert.match(rowStack, /@pointerdown="\$emit\('grip-down', d\.key, \$event\)"[^>]*@pointermove="\$emit\('grip-move', \$event\)"[^>]*@pointerup="\$emit\('grip-up', \$event\)"[^>]*@pointercancel="\$emit\('grip-cancel', \$event\)"/)
@@ -293,56 +290,11 @@ test('手機列表：每列右邊直接一顆「詳情」（不展開、沒有�
   for (const gone of ['重新整理', 'refreshAcct', 'm-dv-hidden', '已隱藏的設備（', 'm-dv-tabs']) assert.ok(!pane.includes(gone) && !css.includes(gone === 'm-dv-hidden' ? '.m-dv-hidden' : '@@'), `手機不該還有「${gone}」`)
 })
 
-test('手機細部頁：標題列返回鍵先回列表（頁內不再另放「‹ 返回」，#374）；從夥伴列表「選項」進來直接開那一台', () => {
-  const html = read('ui/pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
-  const pane = /<section class="m-pg m-fourth"[\s\S]*?<!-- \/內頁 -->/.exec(html)[0]
-  assert.doesNotMatch(pane, /class="m-dv-back"/, '只留標題列那一個返回')
-  assert.match(pane, /<asn-phone-head chat back @back="back">/)
-  assert.match(pane, /v-else-if="acctSw\.phase === 'pick'"/)
-  assert.match(js, /const acctBackToList = \(\) => back\(\)/, '#461：細部是內頁的一層，「‹ 返回」、標題列返回、系統返回鍵都退一筆記錄')
-  assert.match(js, /fourthNav\.pushLayer\(acctPage\(key\), \{ replace: stale \}\)/, '點一台進細部＝多一層')
-  assert.match(js, /acctSw\.node = g\.node; acctSw\.page = 'detail'/)
-  assert.match(js, /const acctCur = computed\(\(\) => \(acctSw\.page === 'detail' \?/, '細部頁的那台不在了就退回列表')
-})
-
 test('手機被隱藏設備：細部頁兩個動作；永久移除走獨立的確認畫面（rm）；確認字與電腦版相同；恢復', () => {
-  const html = read('ui/pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
-  const pane = /<section class="m-pg m-fourth"[\s\S]*?<!-- \/內頁 -->/.exec(html)[0]
-  // 顯示回來／永久移除兩顆搬進 AsnDeviceDetail 的手機版面（#1763 C7b-1）：條件與順序照舊（顯示回來在前、移除在後），殼接到原本的 acctShowBack／acctAskRemove
   const detailStack = read('ui/parts/device-detail.mjs'); const stackPart = detailStack.slice(detailStack.indexOf('<section class="m-dv-node"'))
   assert.match(stackPart, /v-if="curCanShowBack" @click="\$emit\('show-back'\)">\{\{ DEVICE_TEXT\.showBack \}\}[\s\S]*?:disabled="!curCanRemove" @click="\$emit\('remove-ask'\)">\{\{ DEVICE_TEXT\.remove \}\}/)
-  assert.match(pane, /@show-back="acctShowBack" @remove-ask="acctAskRemove"/)
-  assert.match(js, /const acctCanRemove = computed\(\(\) => canRemoveRow\(acctCur\.value\)\)/)
-  assert.match(pane, /acctSw\.phase === 'rm'[\s\S]*?acctRemoveText[\s\S]*?acctRemoveNow[\s\S]*?DEVICE_TEXT\.removeYes[\s\S]*?DEVICE_TEXT\.cancel/)
-  assert.ok(!/@click="acctRemoveNow"/.test(pane.split("phase === 'rm'")[0]), '確認畫面之前沒有直接移除的入口')
-  assert.match(js, /acctAskRemove = \(\) => \{ if \(acctSw\.phase === 'pick' && acctCanRemove\.value\) acctSw\.phase = 'rm' \}/)
-  assert.match(js, /if \(acctSw\.phase !== 'rm' \|\| !acctCanRemove\.value\) return/, '沒進過確認畫面就移除不了')
-  assert.match(js, /removeDevice\(devPrefs\.deviceRemoved, acctCur\.value\.key, \{ selfNode: info\.node \}\)/)
-  assert.match(js, /restoreDevice\(devPrefs\.deviceRemoved, key\)/)
-  assert.match(js, /DEVICE_TEXT\.confirmRemove\(acctCur\.value\?\.identity\?\.title\)/)
-  // 「已移除的設備」搬進 AsnDeviceList（#1763 C7a）：元件的手機版面送 restore／forget，殼接到原本的 acctRestore／forgetKnown
   const listStack = AsnDeviceList.template.slice(AsnDeviceList.template.indexOf('<template v-else>'))
   assert.match(listStack, /v-if="removed\.count"[\s\S]*?DEVICE_TEXT\.removedTitle\(removed\.count\)[\s\S]*?\$emit\('restore', r\)[\s\S]*?\$emit\('forget', r\)/)
-  assert.match(pane, /:removed="removedBlock"/)
-  assert.match(pane, /@restore="r => acctRestore\(r\.key\)" @forget="r => forgetKnown\(r\.key\)"/)
-})
-
-test('手機自動解除與存檔：活過來就解除、舊存檔相容、被移除的設備不再有「選項」入口', () => {
-  const js = jsSource('ui/pages/m/m.js')
-  assert.match(js, /pruneRemoved\(devPrefs\.deviceRemoved, friends\.value, \{ selfNode: info\.node, cloudOnline: nodeCloudOnline\.value \}\)/)
-  assert.match(js, /reactive\(\{ deviceOrder: \[\], deviceShown: \[\], deviceRemoved: \[\], deviceRev: 0, deviceSynced: false \}\)/)
-  assert.match(js, /Object\.assign\(devPrefs, deviceFieldsFromSaved\(saved\)\)/)
-  assert.match(js, /removed: devPrefs\.deviceRemoved, selfNode: info\.node, reports: acctSw\.reports/)
-  assert.match(js, /filter\(g => !devPrefs\.deviceRemoved\.includes\(g\.node\)\)/)
-  assert.match(js, /moveDevice\(acctOrderKeys\(\), key, dir, \{ selfNode: info\.node, visible: acctVisibleKeys\(\) \}\)/)
-  assert.match(js, /reorderDevice\(acctOrderKeys\(\), drag, over, after, \{ selfNode: info\.node \}\)/)
-  assert.match(js, /canStart: key => key !== info\.node && acctSw\.phase === 'pick'/)
-})
-
-test('安卓編譯：只動 ui 與 JS，沒有新增 Rust 呼叫給手機', () => {
-  const js = jsSource('ui/pages/m/m.js')
-  assert.ok(!/invoke\('(device|dev)_/.test(js))
-  assert.deepEqual([...js.matchAll(/invoke\('([a-z_]+)'/g)].map(m => m[1]).filter(n => /remov|restor|device_order/.test(n)), [])
 })
 
 test('細部頁：離線但沒被自動隱藏的設備（還有夥伴或未讀）也有「永久移除」，沒有「顯示回名單」；在線的設備沒有', async () => {

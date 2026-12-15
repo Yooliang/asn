@@ -278,17 +278,12 @@ test('搜尋時釘選照搜尋條件過濾、仍在最上面（手機與電腦�
   assert.deepEqual(run('不存在'), [])
 })
 
-// ---- 接線（讀檔檢查）----
 test('接線：電腦與手機都接上同步；手機搜尋時不再藏起釘選那一組；封存優先', () => {
-  const list = jsSource('ui/pages/list/list.js'), m = jsSource('ui/pages/m/m.js'), tauri = read('ui/lib/core/tauri.mjs'), rs = srcModule('lib.rs')
+  const list = jsSource('ui/pages/list/list.js'), tauri = read('ui/lib/core/tauri.mjs'), rs = srcModule('lib.rs')
   assert.match(list, /createPinsSync\(\{ getPins: \(\) => chatPins\.value/)
   assert.match(list, /watch\(chatPins, \(\) => pinsSync\.noteLocal\(\)/)
   assert.match(list, /if \(!info\.shot\) pinsSync\.start\(\)/, '截圖模式不動後台')
-  assert.match(m, /createPinsSync\(\{ getPins: \(\) => prefs\.chatPins/)
-  assert.match(m, /watch\(\(\) => prefs\.chatPins, \(\) => pinsSync\.noteLocal\(\)/)
-  assert.doesNotMatch(m, /pinnedRowsM\.value\.length > 0 && !searching/, '搜尋時釘選那一組不再整組藏起來')
-  assert.match(m, /return q \? out\.filter\(x => friendMatchesQuery\(x\.kind === 'room' \? \{ nick: x\.room\.name \} : x\.friend, q, plain\)\) : out/, '釘選那幾列照搜尋條件過濾')
-  assert.match(m, /pinnedTargets\(prefs\.chatPins, activeFriends\(friends\.value\)/, '封存優先')
+  assert.match(list, /return filterChatRows\(out, normalizeSearchQuery\(chatQuery\.value\), \(f, q\) => friendMatchesQuery\(f, q, plain\)\)/, '釘選那幾列照搜尋條件過濾，搜尋時釘選那一組不再整組藏起來')
   assert.match(list, /pinnedTargets\(chatPins\.value, activeFriends\(friendsAct\.value\)/, '封存優先')
   assert.equal((rs.match(/account::auth_chat_pins_get, account::auth_chat_pins_set/g) ?? []).length, 2, '電腦與手機兩份指令清單都要登記')
 })
