@@ -11,6 +11,11 @@ export const STUCK_TEXT = Object.freeze({
   subView: '要你處理才會繼續。按「看畫面」就能在這裡回答。',
   subLook: '要你處理才會繼續。按「看畫面」可以看它停在哪。',
   subAway: '要你處理才會繼續，請到那台設備上按。',
+  subBlank: '可能還在啟動，再等一下看看。',
+  subReadFailed: '暫時讀不到它的畫面，再等一下；一直沒變就到名單看它還在不在。',
+  subNoWindow: '這個視窗可能已經結束了。到名單看它還在不在。',
+  subUsageLimit: '等額度恢復後才能繼續。',
+  subHeld: '要你處理才會繼續。請用跳出的提示框，或到那台設備上處理。',
 })
 
 export const fillName = (text, name) => text.replaceAll('{name}', () => name)
@@ -32,7 +37,17 @@ export const stuckAskOf = (code, name) => {
   const hint = stuckEntryOf(code).hint
   return hint ? hint.split('：')[0] + '。' : stuckLineOf(code, name)
 }
-export const stuckSubOf = (code, canView) => (!canView ? STUCK_TEXT.subAway : code === 'unknown' ? STUCK_TEXT.subLook : STUCK_TEXT.subView)
+export function stuckSubOf(code, canView) {
+  switch (stuckEntryOf(code).code) {
+    case 'blank': return STUCK_TEXT.subBlank
+    case 'read_failed': return STUCK_TEXT.subReadFailed
+    case 'no_window': return STUCK_TEXT.subNoWindow
+    case 'usage_limit': return STUCK_TEXT.subUsageLimit
+    case 'held_message': return STUCK_TEXT.subHeld
+    case 'unknown': return canView ? STUCK_TEXT.subLook : STUCK_TEXT.subAway
+    default: return canView ? STUCK_TEXT.subView : STUCK_TEXT.subAway
+  }
+}
 
 export function stuckFromRow(row) {
   if (row?.status !== 'unconfirmed') return null
