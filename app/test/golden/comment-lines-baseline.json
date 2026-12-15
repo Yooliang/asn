@@ -1586,7 +1586,7 @@
     "app/test/ui/test-audit.test.mjs": 8,
     "app/test/ui/text-sweep-2713.test.mjs": 30,
     "app/test/ui/text-sweep-2720.test.mjs": 3,
-    "app/test/ui/title-font-levels-1864.test.mjs": 6,
+    "app/test/ui/title-font-levels-1864.test.mjs": 5,
     "app/test/ui/title.test.mjs": 2,
     "app/test/ui/toast-foot-anchor.test.mjs": 28,
     "app/test/ui/tool-install.test.mjs": 10,
