@@ -167,6 +167,8 @@ import { useDevicesVoice } from './use-devices-voice.mjs'
 import { useDeskAsk } from './use-desk-ask.mjs'
 import { useNarrowChat } from './use-narrow-chat.mjs'
 import { useNarrowAsks } from './use-narrow-asks.mjs'
+import { createBackfill, createNarrowPtr, makePtrZone } from '../../lib/mobile/pull-refresh.mjs'
+import { lastWords } from '../../lib/mobile/mobile.mjs'
 import { useDevicePane } from '../../lib/device/use-device-pane.mjs'
 import { useWideDevice } from './use-wide-device.mjs'
 import { withCloudKeys } from '../../lib/settings/wide-device.mjs'
@@ -238,6 +240,12 @@ const app = createApp({
       usageShare.value = next
       sync()
     })
+    const narrowPtr = createNarrowPtr({ reactive, enabled: () => paneOnly.value !== '', locked: () => swipe.locked === 'h', refreshAll: () => Promise.all([core.refreshRoster(), core.pull('manual')]) })
+    const backfillLast = createBackfill({
+      order: () => { const own = new Set(friends.value.map(f => f.id)); return partnerGroups.value.flatMap(g => g.items).filter(f => own.has(f.id) && !isRoomChat(f.id)) },
+      lastOf: id => lastWords(core.viewOf(id) ?? []), syncHistory: id => core.syncHistory(id), signedIn: () => reloginBar.signedIn && paneOnly.value !== ''
+    })
+    watch([partnerGroups, () => reloginBar.signedIn], () => { void backfillLast() }, { immediate: true })
     const deskAsk = useDeskAsk({ view, ui, friends, selfNode: info.node, signedIn: () => reloginBar.signedIn, say: addBarRecord, hub: core.hub })
     watch(() => reloginBar.signedIn, () => sync())
     const cloudClaim = createCloudClaim({ api: cloudApi, reactive })
@@ -470,10 +478,11 @@ const app = createApp({
     watch([paneOnly, narrowHead], () => { plusOpen.value = false })
     const pickAvatarFile = file => uploadPicked(file)
     return {
-      eventHub: core.hub,   // 終端畫面的事件走這座（#2038 PR-6）；不能叫 hub（上面已有群組的 hub）
-      ...deskAsk,   // askBox／askBody／openAskTerm／handOf／setPane
+      eventHub: core.hub,
+      askBox: deskAsk.askBox, askBody: deskAsk.askBody, openAskTerm: deskAsk.openAskTerm, handOf: deskAsk.handOf, setPane: deskAsk.setPane,
       narrow,
       narrowAsks, narrowAccountAuth,
+      narrowPtr,
       narrowNotice,
       termOpSlotEl,
       version: info.version, skin, lookNow, paneOnly, sideFolded, sideLocked, backToList, pickTop, NOTICE_TAB, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageMount, chatPeek, chatPeekStyle, NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_CAT_LABEL, NOTICE_CHAT_LEAD, NOTICE_SCREEN_LABEL, noticeView, noticeShown, noticeAll, noticeUnreadN, noticeSelRow, goNotice,noticeTime, markAllNotices, openNoticeRow, accounts, accountLine, deviceMenu, deviceMenuPos, openDeviceMenu, closeDeviceMenu, deviceMenuSwitch, deviceAcct, deviceAcctView, deviceAcctTitleText, closeDeviceAcct, deviceAcctSubmit, voice, voiceCfg, ttsVoices, sttSt, sttText, voiceMsg, saveVoice, installFromSettings, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
@@ -532,6 +541,7 @@ app.component('asn-term-adopt', AsnTermAdopt)
 app.component('asn-term-unlock', AsnTermUnlock)
 app.component('asn-term-close', AsnTermClose)
 app.component('asn-model-dlg', AsnModelDlg)
+app.component('ptr-zone', makePtrZone({ computed }))
 app.component('asn-device-acct', AsnDeviceAcct)
 app.component('asn-acct-incoming', AsnAcctIncoming)
 app.component('asn-acct-done', AsnAcctDone)
