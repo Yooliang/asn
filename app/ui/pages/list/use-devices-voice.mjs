@@ -58,6 +58,7 @@ import {
   openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel
 } from './partner-dialog.mjs'
 import { buddyMenu, buddyModel, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
+import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
 import { applyChatTabClose, callBeats, callTick, mergedCalls, narrowGoto, noticeUnreadN, openChat, phoneVoice, setDeviceShown, voiceCfg } from './chat-open.mjs'
 import { adI, ads, isTermTab, pageFail, termTabItem, terms } from './ads-terms.mjs'
 
@@ -383,12 +384,14 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       deviceMenu.value = g.node
     }
     const closeDeviceMenu = () => { deviceMenu.value = '' }
-    // 打開「切換這台的 Claude 帳號」專屬對話框（名單右鍵與設定的「設備」分類共用）
+    const headTabPress = createRowPress({ onLong: (t, at) => (t.tab ? openChatTabMenu(t.tab, at) : openDeviceMenu(t.group, at)) })
+    const groupHeadPressOf = g => (g.kind === 'archived' ? { onContextmenu: e => e.preventDefault() } : rowPressBind(headTabPress, { group: g }))
+    const chatTabPressOf = id => rowPressBind(headTabPress, { tab: id })
     const openDeviceAcct = async (node, email = '', vendor = 'claude') => {
       if (!node) return
-      deviceAcct.node = node; deviceAcct.label = deviceTree.value.find(d => d.key === node)?.label ?? accounts.remoteNodes().find(d => d.key === node)?.label ?? ''; deviceAcct.selected = email   // 設備頁籤上點某個帳號的「切換」＝預先選好那個帳號，仍要在對話框按送出
+      deviceAcct.node = node; deviceAcct.label = deviceTree.value.find(d => d.key === node)?.label ?? accounts.remoteNodes().find(d => d.key === node)?.label ?? ''; deviceAcct.selected = email
       void shellApi.showMain().catch(() => {})
-      if (!accounts.state.roster) void accounts.refreshRoster()   // 從名單右鍵直接開、還沒讀過帳號列表：讀一次讓各帳號帶額度
+      if (!accounts.state.roster) void accounts.refreshRoster()
       await accounts.remoteSelect(node, vendor)
     }
     const deviceMenuSwitch = async () => {
@@ -428,5 +431,5 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       const missing = otherDeviceNodes().filter(k => !accounts.state.reports[k])
       if (missing.length) void accounts.loadReports(missing)
     }, { immediate: true })
-  return { catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageMount, chatPeek, chatPeekStyle, pageSrc, pageDone, pageBroken, tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, clearDeviceDrag, onDeviceDragStart, onDeviceDragOver, onDeviceDrop, onDeviceTabKey, onTabDragStart, onTabDragEnd, onTabDragOver, onTabDrop, tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack }
+  return { catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageMount, chatPeek, chatPeekStyle, pageSrc, pageDone, pageBroken, tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, clearDeviceDrag, onDeviceDragStart, onDeviceDragOver, onDeviceDrop, onDeviceTabKey, onTabDragStart, onTabDragEnd, onTabDragOver, onTabDrop, tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack }
 }
