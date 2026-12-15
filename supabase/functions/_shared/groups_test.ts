@@ -66,8 +66,8 @@ Deno.test("邀請碼：只在建立當下回給呼叫者，資料庫只收到雜
   const t = mk({ reply: { id: ID, kind: "room", expires_at: "x", uses: 1 } });
   const r = await handleGroupAction(t.deps, me, "group_invite_create", { kind: "room", room: "g1" });
   assertEquals(r.body.code, "abcdefghijklmnopqrstuvwx");
-  assertEquals(r.body.link, "https://asnmessenger.web.app/i/abcdefghijklmnopqrstuvwx");
-  assertEquals(inviteLink("zz"), "https://asnmessenger.web.app/i/zz");
+  assertEquals(r.body.link, "https://myasn.app/i/abcdefghijklmnopqrstuvwx");
+  assertEquals(inviteLink("zz"), "https://myasn.app/i/zz");
   const sent = JSON.stringify(t.calls[0].args);
   assert(!sent.includes("abcdefghijklmnopqrstuvwx"), "原碼不得送進資料庫");
   assertEquals((t.calls[0].args.p_code_hash as string).length, 64);

@@ -103,8 +103,8 @@
 | 群組邀請（來源是既有群組） | **一人使用、24 小時** | 主持人或管理員產生，產生者可隨時撤銷 |
 | 好友邀請 | 一次性、24 小時（第 2 期） | 設定頁「加好友」 |
 
-**連結形式**：`https://asnmessenger.web.app/i/<邀請碼>`（官網靜態頁）。頁面顯示「某某邀請你加入群組『名稱』」（只有邀請人名字與群組名，**不顯示成員名單與一對一對話的任何內容**）、「在 ASN 開啟」鈕、「複製邀請碼」、下載與登入說明。**點連結就加入**的做法：
-- 手機：Android App Links（網址 `asnmessenger.web.app/i/*` 直接開 ASN，已安裝時不經瀏覽器）。
+**連結形式**：`https://myasn.app/i/<邀請碼>`（舊網域 asnmessenger.web.app 與 www.myasn.app 的連結照樣能開，雙網域並存）（官網靜態頁）。頁面顯示「某某邀請你加入群組『名稱』」（只有邀請人名字與群組名，**不顯示成員名單與一對一對話的任何內容**）、「在 ASN 開啟」鈕、「複製邀請碼」、下載與登入說明。**點連結就加入**的做法：
+- 手機：Android App Links（網址 `myasn.app/i/*` 直接開 ASN，舊網域同路徑並存，已安裝時不經瀏覽器）。
 - 電腦：Windows 註冊 `asn://invite/<碼>`，由單一執行個體機制轉給執行中的 ASN（AUTH.md 為 OAuth 回呼選了本機回送位址，這裡情況不同：只是「開啟並帶一組碼」，不涉及權杖，被搶也只是讓別的程式拿到一組公開邀請碼）。
 - 後備：設定→「加入群組」手動貼碼；沒有 ASN 的人先下載、登入，24 小時內碼仍有效。
 
@@ -340,7 +340,7 @@ relay.friendships      新增（第 2 期）：user_a、user_b（已排序）、
 **第 1b 段（介面，分支 feat/groups-p1b）已做**：
 - 共用邏輯在 `app/ui/lib/`：`groups.mjs`（邀請碼與連結、錯誤中文、可帶的夥伴、預覽、發言者標示與同名「（2）」、附件鈕、確認卡片、成員清單、`relay_group` 呼叫包裝）、`group-flow.mjs`（建立、邀請、加入、成員與設定四個對話框的狀態機）、`room-hub.mjs`（群組列表、對話記錄、確認卡片、發言、同意／拒絕）、`group-sheet.mjs`（畫面）；電腦版與手機版共用。
 - Rust：`relay_group`（13 個人的動作，一律本人簽章、欄位先整理）、帶簽章的 `relay_rooms`／讀取、電腦版 `relay_room_read`／`relay_room_post`；`invite_link.rs` 收 `asn://invite/<碼>` 與 App Links（deep-link 外掛），第二個 ASN 以信箱檔轉交。
-- 官網 `/i/<碼>`（`site/public/i/`）與 `/.well-known/assetlinks.json`（改寫到 `wk/`）；AndroidManifest 加 `https://asnmessenger.web.app/i/` 的 autoVerify 意圖。
+- 官網 `/i/<碼>`（`site/public/i/`）與 `/.well-known/assetlinks.json`（改寫到 `wk/`）；AndroidManifest 加 `https://myasn.app/i/` 的 autoVerify 意圖（舊網域與 www 並存）。
 - AI 端：技能「群組裡被別人點名」＋ `asn-cli room confirm-request／confirm-status`。
 - 與原設計的差異：邀請預覽的內容取本機這段對話最近 N 則（實際複製的是雲端最後 N 則）；群組對話第 1 期不傳附件（不只外部成員的群組）；「加我的另一個 AI」（`group_upgrade`）沒有介面；後台的成員清單沒有回報各 AI 目前的「接受別人點名」開關值（畫面預設開著，後台補欄位 `allow_others` 後會自動帶出）；橋給 AI 的群組信頭還沒帶 `relation`／`from_label`。
 **Edge Function**：`relay`（新增人的動作與 `room_read` 輸出）；`_shared/rooms.ts` 新規則與測試。

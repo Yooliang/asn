@@ -9,12 +9,9 @@ use serde::Serialize;
 use serde_json::Value;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// 官網上的廣告清單
-/// 官網網址前綴（圖片與大頁都只准這個站、/ads/ 底下）
-pub const SITE: &str = "https://asnmessenger.web.app";
-pub const ADS_URL: &str = "https://asnmessenger.web.app/ads.json";
-/// 可點網址的主機允許清單（完全比對主機名稱；子網域不算）：ASN 官網與正見官網
-pub const ALLOWED_HOSTS: [&str; 2] = ["asnmessenger.web.app", "policy-tw.web.app"];
+pub const SITE: &str = "https://myasn.app";
+pub const ADS_URL: &str = "https://myasn.app/ads.json";
+pub const ALLOWED_HOSTS: [&str; 4] = ["myasn.app", "www.myasn.app", "asnmessenger.web.app", "policy-tw.web.app"];
 const MAX_BYTES: usize = 64 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_ADS: usize = 10;
@@ -47,11 +44,8 @@ pub struct Ad {
     pub cta: String,
     pub url: String,
     pub hue: u32,
-    /// 小輪播的圖：Rust 端下載驗證後的 data URI；沒有或失敗＝空字串（前端退回樣板）
     pub small_image: String,
-    /// 大幅輪播的網頁：已驗證、組好的 https://asnmessenger.web.app/ads/… 網址；沒有＝空字串
     pub page: String,
-    /// 圖片在官網上的路徑（驗證過）；只在 ads_fetch 內部用來下載，不送給前端
     #[serde(skip)]
     image_path: String,
 }
@@ -241,6 +235,9 @@ mod tests {
     #[test]
     fn 網址只准_https_加允許清單的網域() {
         for ok in [
+            "https://myasn.app/",
+            "https://myasn.app/privacy",
+            "https://www.myasn.app/privacy",
             "https://asnmessenger.web.app/",
             "https://asnmessenger.web.app/privacy",
             "https://asnmessenger.web.app/update/latest.json?x=1",
@@ -257,6 +254,9 @@ mod tests {
             "https://asnmessenger.web.app.evil.example/",
             "https://evil-asnmessenger.web.app/",
             "https://sub.asnmessenger.web.app/",
+            "https://myasn.app.evil.example/",
+            "https://sub.myasn.app/",
+            "https://evil-myasn.app/",
             "https://user:pw@asnmessenger.web.app/",
             "https://user@asnmessenger.web.app/",
             "https://asnmessenger.web.app@evil.example/",
@@ -361,7 +361,7 @@ mod tests {
     fn 圖片與大頁路徑只准官網_ads_底下() {
         let ok = parse_ads(&one(r#","smallImage":"/ads/policy-small.png","page":"/ads/policy.html""#), TODAY);
         assert_eq!(ok.len(), 1);
-        assert_eq!(ok[0].page, "https://asnmessenger.web.app/ads/policy.html");
+        assert_eq!(ok[0].page, "https://myasn.app/ads/policy.html");
         assert_eq!(ok[0].image_path, "/ads/policy-small.png");
         assert!(ok[0].small_image.is_empty(), "解析階段還沒下載");
         for extra in [

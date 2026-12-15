@@ -26,7 +26,7 @@ export type GroupDeps = {
   newCode: () => string;
 };
 
-export const INVITE_LINK_BASE = "https://asnmessenger.web.app/i/";
+export const INVITE_LINK_BASE = "https://myasn.app/i/";
 export const INVITE_CODE_RE = /^[A-Za-z0-9_-]{16,64}$/;
 export const SEED_DEFAULT = 40;
 export const SEED_MAX = 50;
@@ -108,10 +108,8 @@ export function signedRpc(
   };
 }
 
-/** 邀請連結：https://asnmessenger.web.app/i/<碼> */
 export const inviteLink = (code: string) => INVITE_LINK_BASE + code;
 
-/** 開頭紀錄則數：沒給用預設 40；整數；0～50（超過截成 50，負數截成 0） */
 export function clampSeed(v: unknown): number | null {
   if (v === undefined || v === null) return SEED_DEFAULT;
   if (typeof v !== "number" || !Number.isFinite(v)) return null;

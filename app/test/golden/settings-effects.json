@@ -85,7 +85,7 @@
     {
      "cmd": "open_link",
      "args": {
-      "url": "https://asnmessenger.web.app/"
+      "url": "https://myasn.app/"
      },
      "err": "command open_link not found"
     }
@@ -249,7 +249,7 @@
     {
      "cmd": "open_link",
      "args": {
-      "url": "https://asnmessenger.web.app/privacy"
+      "url": "https://myasn.app/privacy"
      },
      "err": "command open_link not found"
     }
@@ -2582,7 +2582,7 @@
     {
      "cmd": "open_link",
      "args": {
-      "url": "https://asnmessenger.web.app/"
+      "url": "https://myasn.app/"
      },
      "err": "command open_link not found"
     }
@@ -2654,7 +2654,7 @@
     {
      "cmd": "open_link",
      "args": {
-      "url": "https://asnmessenger.web.app/privacy"
+      "url": "https://myasn.app/privacy"
      },
      "err": "command open_link not found"
     }

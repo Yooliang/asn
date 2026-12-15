@@ -3,7 +3,7 @@
 ## 現況
 
 - 新後台（Supabase `asn`）已啟用 **Google** 與 **GitHub** 登入（Supabase Auth）；同一個電子郵件的兩種登入自動連結成同一個帳號（D4）。
-- Google：OAuth 同意畫面已發布；需要的「應用程式首頁、隱私權政策、服務條款」由官網提供（`https://asnmessenger.web.app`、`/privacy`、`/terms`）。
+- Google：OAuth 同意畫面已發布；需要的「應用程式首頁、隱私權政策、服務條款」由官網提供（`https://myasn.app`、`/privacy`、`/terms`；舊網域 asnmessenger.web.app 並存，授權網域加新不刪舊）。
 - **第一期「登入與認領」已實作**（見下一節）：ASN 桌面版一鍵登入、每個帳號一個租戶（D3）、新電腦自動建立節點與金鑰、舊電腦登入後自動綁定現有節點、管理者一次性認領舊租戶。內建收發室橋是之後幾期，這期沒有。
 - 還沒做：真人好友、我的設備清單頁（改名、換金鑰、移除）、邀請雲端代理（見 [design/ONBOARDING.md](design/ONBOARDING.md)）。
 - 雲端代理也可以自己申請：代理拿到 8 碼設備碼（10 分鐘內有效、只能用一次）交給人，人在帳號頁那個帳號卡片的「雲端」欄按「配對」貼上，就核准並綁到那個帳號；金鑰只發給代理（#3521，見 [design/ONBOARDING.md](design/ONBOARDING.md) 4.5.2）。
@@ -65,6 +65,10 @@ http://127.0.0.1:49200/callback
 http://127.0.0.1:49201/callback
 …（依序到）…
 http://127.0.0.1:49219/callback
+https://myasn.app/link/
+https://myasn.app/link/**
+https://www.myasn.app/link/
+https://www.myasn.app/link/**
 https://asnmessenger.web.app/link/
 https://asnmessenger.web.app/link/**
 ```

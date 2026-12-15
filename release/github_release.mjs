@@ -1,16 +1,3 @@
-// 發一版電腦版安裝檔到 GitHub Release（#1585）：官網不再放安裝檔（Firebase 免費方案不准再上傳新的 .exe），
-// latest.json 與首頁照舊寫官網路徑 https://asnmessenger.web.app/update/ASN_<版本>_x64-setup.exe，由 site/firebase.json 302 轉到這裡。
-// 順序（任何一步失敗就停，不寫也不部署 latest.json）：
-//   1. 建草稿 Release v<版本>（指向目前的 commit，這個 commit 要已經推上 GitHub）
-//   2. 上傳安裝檔與 .sig（不覆蓋：同名已存在且大小不同就停）
-//   3. 用這台電腦的 gh 登入把草稿裡的檔下載回來比對 sha256（草稿不公開，匿名下載不到）
-//   4. 轉正式、設成 Latest
-//   5. 不登入、匿名從公開網址下載比對 sha256；不一致就退回草稿並報錯
-// 用法（repo 根目錄，發版腳本產完檔、提交並推上去之後）：
-//   node release/github_release.mjs --version 0.2.26 --exe <安裝檔> --sig <.sig> [--notes-file <更新說明>] [--target <40 位 commit>]
-// --target（#2022 ②-2，CI 用）：直接指定 tag 要掛的 commit（CI 上是觸發的 github.sha，標籤本身就在 GitHub 上），
-//   不再用本機的 git 判斷「目前的 commit 有沒有推上去」（CI 的淺層 checkout 沒有遠端分支可查）。沒給就照舊：取 HEAD，並要求已推上 GitHub。
-// 不讀也不印任何權杖：gh 用這台電腦現有的登入。
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -19,20 +6,19 @@ import { execFileSync, spawn } from 'node:child_process'
 import { isMainScript } from '../build/lib/root.mjs'
 
 export const REPO = 'Yooliang/asn'
-export const SITE_BASE = 'https://asnmessenger.web.app'
+export const SITE_BASE = 'https://myasn.app'
 export const SITE_UPDATE = `${SITE_BASE}/update/`
 export const tagOf = v => `v${v}`
 export const githubUrl = (v, name) => `https://github.com/${REPO}/releases/download/${tagOf(v)}/${encodeURIComponent(name)}`
 export const installerFiles = v => [`ASN_${v}_x64-setup.exe`, `ASN_${v}_x64-setup.exe.sig`]
 export const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex')
 
-// 官網 update/ 底下的安裝檔路徑 → GitHub Release 的網址（跟 site/firebase.json 的轉址規則同一套；認不得的回 null）
-// 檔名：ASN_<版本>_x64-setup.exe、ASN_<版本>_x64-setup.exe.sig、ASN_<版本>_android.apk、
-//       Linux：ASN_<版本>_amd64.AppImage、ASN_<版本>_amd64.AppImage.sig、ASN_<版本>_amd64.deb
 export const INSTALLER_FILE_RE = /^ASN_(\d+\.\d+\.\d+)_(?:x64-setup\.exe(?:\.sig)?|android\.apk|amd64\.(?:AppImage(?:\.sig)?|deb))$/
+export const SITE_UPDATE_OLD = 'https://asnmessenger.web.app/update/'
 export function githubUrlForSite(url) {
-  if (typeof url !== 'string' || !url.startsWith(SITE_UPDATE)) return null
-  const name = decodeURIComponent(url.slice(SITE_UPDATE.length))
+  const prefix = typeof url === 'string' ? [SITE_UPDATE, SITE_UPDATE_OLD].find(p => url.startsWith(p)) : null
+  if (!prefix) return null
+  const name = decodeURIComponent(url.slice(prefix.length))
   const m = INSTALLER_FILE_RE.exec(name)
   return m ? githubUrl(m[1], name) : null
 }

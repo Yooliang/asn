@@ -249,7 +249,7 @@ test('端到端（真的 Edge 處理函式＋資料庫）：要碼、預覽、�
   const s = await handleDevicePairAction(pairDeps, { id: H }, 'device_key_bind_start', { sign_pub: A, node: Q, p_node: Q }, null)
   assert.equal(s.status, 200)
   assert.equal(s.body.user_code, 'ABCD-2345')
-  assert.equal(s.body.verify_url, 'https://asnmessenger.web.app/link/')
+  assert.equal(s.body.verify_url, 'https://myasn.app/link/')
   assert.ok(!JSON.stringify(s.body.verify_url).includes('ABCD'), '網址不帶短碼')
   assert.ok(!/code=/.test(s.body.verify_url))
   assert.equal(s.body.expires_in, 600)

@@ -27,7 +27,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src https://asnmessenger.web.app; media-src 'self' blob:; connect-src ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src https://myasn.app https://www.myasn.app https://asnmessenger.web.app; media-src 'self' blob:; connect-src ipc: http://ipc.localhost"
     }
   },
   "bundle": {
@@ -60,7 +60,7 @@
   "plugins": {
     "deep-link": {
       "desktop": { "schemes": ["asn"] },
-      "mobile": [{ "scheme": ["https"], "host": "asnmessenger.web.app", "pathPrefix": ["/i/"], "appLink": true }]
+      "mobile": [{ "scheme": ["https"], "host": "myasn.app", "pathPrefix": ["/i/"], "appLink": true }, { "scheme": ["https"], "host": "www.myasn.app", "pathPrefix": ["/i/"], "appLink": true }, { "scheme": ["https"], "host": "asnmessenger.web.app", "pathPrefix": ["/i/"], "appLink": true }]
     },
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlGQUJFMDU0NDRGQkRCNzkKUldSNTIvdEVWT0Nybno3OW9iTXQ1aFhab2lIYmVJRkplSzBOZFhxVVVvZHVRZy9IMEFSdkdkdnAK",
