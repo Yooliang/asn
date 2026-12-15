@@ -1192,7 +1192,7 @@
     "app/test/ui/device-cloud-restore.test.mjs": 7,
     "app/test/ui/device-cloud-shapes.test.mjs": 6,
     "app/test/ui/device-cloud.test.mjs": 7,
-    "app/test/ui/device-detail-1860c.test.mjs": 8,
+    "app/test/ui/device-detail-1860c.test.mjs": 7,
     "app/test/ui/device-detail.test.mjs": 4,
     "app/test/ui/device-identity.test.mjs": 12,
     "app/test/ui/device-kind-label.test.mjs": 2,
