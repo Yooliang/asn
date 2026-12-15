@@ -479,7 +479,7 @@ const app = createApp({
     const pickAvatarFile = file => uploadPicked(file)
     return {
       eventHub: core.hub,
-      ...deskAsk,
+      askBox: deskAsk.askBox, askBody: deskAsk.askBody, openAskTerm: deskAsk.openAskTerm, handOf: deskAsk.handOf, setPane: deskAsk.setPane,
       narrow,
       narrowAsks, narrowAccountAuth,
       narrowPtr,
