@@ -68,6 +68,8 @@ const PREVIEW_TABLE = [
   ['冒煙零件', ['app/test/smoke/lib/cdp-lib.mjs'], true],
   ['prep 與相依清單', ['release/prep.mjs', 'app/package-lock.json'], true],
   ['建置共用檔', ['build/lib/vendor-files.mjs'], true],
+  ['打包入口', ['build/dicebear-entry.mjs'], true],
+  ['實機樣本', ['app/src-tauri/tests/fixtures/agy-models/sample.txt'], true],
   ['只動文件', ['docs/開發紀律.md'], false],
   ['只動 Rust', ['app/src-tauri/src/bridge/core.rs'], false],
   ['只動節點測試', ['app/test/tools/web-preview-vendor-3486.test.mjs'], false],
@@ -78,6 +80,21 @@ const PREVIEW_TABLE = [
 test('#3486 預覽站瀏覽器檢查的範圍：動到 web/、畫面與預覽站讀的檔才跑；web/ 不連帶觸發畫面比對', () => {
   for (const [label, files, want] of PREVIEW_TABLE) assert.equal(scopeOf(files).preview, want, label)
   assert.deepEqual({ shots: scopeOf(['web/check.mjs']).shots, effects: scopeOf(['web/check.mjs']).effects }, { shots: false, effects: false })
+})
+
+test('#4379 預覽站建置帶入的每一項，改到底下的檔都要跑預覽站檢查', () => {
+  const src = fs.readFileSync(new URL('web/lib/source.mjs', repo), 'utf8')
+  const needed = src.match(/const NEEDED = \[([^\]]+)\]/)[1].match(/'[^']+'/g).map(s => s.slice(1, -1))
+  assert.ok(needed.length >= 5, '帶入清單讀不到')
+  for (const entry of needed) {
+    if (entry === 'app/test') {
+      assert.equal(scopeOf(['app/test/smoke/lib/cdp-lib.mjs']).preview, true, entry)
+      assert.equal(scopeOf(['app/test/fake-relay.mjs']).preview, true, entry)
+      continue
+    }
+    const sample = entry.includes('.') ? entry : `${entry}/x.txt`
+    assert.equal(scopeOf([sample]).preview, true, entry)
+  }
 })
 
 test('#3398 畫面工具真的會匯入的檔，全部都判為全跑（匯入推導，改了匯入關係這條會紅）', () => {
