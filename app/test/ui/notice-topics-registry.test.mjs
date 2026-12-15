@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { NOTICE_CATS, NOTICE_CAT_ALL, noticeCategory } from '../../ui/lib/notice/notice.mjs'
+import { MESSAGES, PUSH_THRESHOLD, ADJUST_MAX } from '../../ui/lib/notice/message-table.mjs'
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url))
 const DOC = 'docs/通知種類.md'
@@ -14,7 +15,11 @@ const RUST_DIRS = ['bridge', 'partner']   // 數前綴時掃 RUST_SRC 底下的�
 const read = rel => fs.readFileSync(path.join(REPO, rel), 'utf8').replace(/\r\n/g, '\n')
 const fail = errs => `\n${errs.join('\n')}`
 
-const TOPIC_HEAD = ['種類代碼', '分類', '誰寄出', '什麼時候寄（一句白話）', '狀態', '預設層級']
+const TOPIC_HEAD = ['種類代碼', '分類', '誰寄出', '什麼時候寄（一句白話）', '狀態', '預設層級', '優先序', '等級', '可調']
+const ADJ_YES = '是', ADJ_NO = '否'
+const NO_PRIORITY = '—'
+const ACT_NOW = '要你動手'
+const ACTS = [ACT_NOW, '知道就好', '只留紀錄']
 const PREFIX_HEAD = ['前綴寫法', '目前次數', '規則']
 const CODE_RE = /^[a-z_]{1,30}$/
 const CAT_ZH = { stuck: '卡住', login: '登入', quota: '額度', security: '安全', handoff: '交接', other: '其他' }
@@ -36,7 +41,7 @@ function tableOf(md, head) {
   for (let i = at + 2; i < lines.length && cellsOf(lines[i]); i++) rows.push({ cells: cellsOf(lines[i]), line: i + 1 })
   return rows
 }
-const topicRows = md => tableOf(md, TOPIC_HEAD)?.map(({ cells: c, line }) => ({ code: unquote(c[0]), raw: c[0], cat: c[1], sender: c[2], when: c[3], status: c[4], level: c[5], n: c.length, line }))
+const topicRows = md => tableOf(md, TOPIC_HEAD)?.map(({ cells: c, line }) => ({ code: unquote(c[0]), raw: c[0], cat: c[1], sender: c[2], when: c[3], status: c[4], level: c[5], priority: c[6], act: c[7], adjustable: c[8], n: c.length, line }))
 const prefixRows = md => tableOf(md, PREFIX_HEAD)?.map(({ cells: c, line }) => ({ form: unquote(c[0]), raw: c[0], count: c[1], rule: c[2], n: c.length, line }))
 const noTable = head => [`${DOC} 找不到表頭逐字是「| ${head.join(' | ')} |」的表`]
 
@@ -233,7 +238,32 @@ function checkPrefixes(rows, counts) {
   return errs
 }
 
-// 第 6 項：表一的格式
+function checkPriority(r, at) {
+  if (r.status === OLD) return r.priority === NO_PRIORITY ? [] : [`${at}：${r.code} 是「${OLD}」，優先序要寫「${NO_PRIORITY}」，現在寫「${r.priority}」`]
+  const n = Number(r.priority)
+  if (!/^\d+$/.test(r.priority) || n > ADJUST_MAX) return [`${at}：優先序「${r.priority}」要是 0 到 ${ADJUST_MAX} 的整數`]
+  if (r.level === LEVEL_PUSH && n < PUSH_THRESHOLD) return [`${at}：${r.code} 預設「${LEVEL_PUSH}」，優先序要大於等於推送門檻 ${PUSH_THRESHOLD}，現在是 ${n}`]
+  if (r.level === LEVEL_PAGE && n >= PUSH_THRESHOLD) return [`${at}：${r.code} 預設「${LEVEL_PAGE}」，優先序要低於推送門檻 ${PUSH_THRESHOLD}，現在是 ${n}`]
+  return []
+}
+
+function checkAdjustFlag(r, at) {
+  const acts = r.status === OLD ? [NO_PRIORITY] : ACTS
+  if (!acts.includes(r.act)) return [`${at}：等級「${r.act}」只能填「${acts.join('」「')}」`]
+  const want = r.status === OLD || r.act === ACT_NOW ? ADJ_NO : ADJ_YES
+  return r.adjustable === want ? [] : [`${at}：${r.code} 的等級是「${r.act}」，可調要寫「${want}」，現在寫「${r.adjustable}」`]
+}
+
+function checkAdjustableMatches(rows, messages) {
+  const byCode = new Map(rows.map(r => [r.code, r]))
+  return messages.filter(m => m.backend).flatMap(m => {
+    const r = byCode.get(m.backend)
+    if (!r) return [`訊息表 ${m.key} 的後台代碼 ${m.backend} 不在 ${DOC} 表一`]
+    const want = m.adjustable ? ADJ_YES : ADJ_NO
+    return r.adjustable === want ? [] : [`${DOC} 第 ${r.line} 行：${r.code} 的「可調」是「${r.adjustable}」，訊息表 ${m.key} 是「${want}」，兩邊要一致`]
+  })
+}
+
 function checkTopicFormat(rows) {
   if (!rows) return noTable(TOPIC_HEAD)
   const errs = rows.length ? [] : [`${DOC} 表一是空的`]
@@ -250,6 +280,7 @@ function checkTopicFormat(rows) {
     else if (r.status === USED && r.level === LEVEL_OFF) errs.push(`${at}：${r.code} 是「${USED}」，預設層級不能寫「${LEVEL_OFF}」；真的不寄了就把狀態改成「${OLD}」`)
     else if (r.status === OLD && r.level !== LEVEL_OFF) errs.push(`${at}：${r.code} 是「${OLD}」，預設層級要寫「${LEVEL_OFF}」，現在寫「${r.level}」`)
     if (!r.sender || !r.when) errs.push(`${at}：「誰寄出」和「什麼時候寄」不能空白`)
+    errs.push(...checkPriority(r, at), ...checkAdjustFlag(r, at))
   }
   return errs
 }
@@ -314,6 +345,12 @@ test('通知種類 6：表一格式（種類代碼的寫法、不重複，分類
   assert.equal(errs.length, 0, fail(errs))
 })
 
+test('通知種類 7：訊息表帶後台代碼的列，可不可調和表一一致', () => {
+  assert.ok(MESSAGES.some(m => m.backend), '訊息表裡沒有任何帶後台代碼的列，這項比對等於沒做')
+  const errs = checkAdjustableMatches(ROWS, MESSAGES)
+  assert.equal(errs.length, 0, fail(errs))
+})
+
 // ---------- 還原驗證：把登記表或來源故意改壞，確認每一種都會報錯 ----------
 // 只看「改壞之後多出來的錯」（fresh），所以登記表本身有錯時，紅的只有上面那幾項，這一段不會跟著亂紅。
 const firstUsed = () => ROWS.find(r => r.status === USED && SQL.sent.has(r.code))   // 第一個後台真的有在寄的使用中種類
@@ -322,6 +359,7 @@ const skip = READY ? false : '登記表或前端分類表讀不出來，先修�
 const lines = doc.split('\n')
 const editLine = (n, fn) => lines.map((l, i) => (i === n - 1 ? fn(l) : l)).filter(l => l !== null).join('\n')
 const fresh = (errs, base) => errs.filter(e => !base.includes(e))
+const setCell = (line, head, value) => `| ${cellsOf(line).map((c, i) => (i === TOPIC_HEAD.indexOf(head) ? value : c)).join(' | ')} |`
 
 test('還原驗證：表一少一個使用中的種類、狀態寫成舊名，第 1 項都會報錯', { skip }, () => {
   const r = firstUsed(), base = checkSentRegistered(ROWS, SQL.sent)
@@ -382,10 +420,31 @@ test('還原驗證：表一格式改壞（代碼大寫、重複、分類、狀�
   assert.match(fail(bad(l => `${l}\n${l}`)), new RegExp(`種類代碼 ${r.code} 重複登記`))
   assert.match(fail(bad(l => l.replace(`| ${r.cat} |`, '| 雜項 |'))), /分類「雜項」不在允許的清單裡/)
   assert.match(fail(bad(l => l.replace(`| ${USED} |`, '| 停用 |'))), /狀態「停用」不在允許的清單裡/)
-  assert.match(fail(bad(l => l.replace(/\| [^|]+ \|$/, '| 震動 |'))), /預設層級「震動」不在允許的清單裡/)
-  assert.match(fail(bad(l => l.replace(/\| [^|]+ \|$/, `| ${LEVEL_OFF} |`))), /預設層級不能寫「關」/)
+  assert.match(fail(bad(l => setCell(l, '預設層級', '震動'))), /預設層級「震動」不在允許的清單裡/)
+  assert.match(fail(bad(l => setCell(l, '預設層級', LEVEL_OFF))), /預設層級不能寫「關」/)
   const old = ROWS.find(r => r.status === OLD)
-  if (old) assert.match(fail(checkTopicFormat(topicRows(editLine(old.line, l => l.replace(/\| [^|]+ \|$/, `| ${LEVEL_PAGE} |`))))), /預設層級要寫「關」/)
+  if (old) assert.match(fail(checkTopicFormat(topicRows(editLine(old.line, l => setCell(l, '預設層級', LEVEL_PAGE))))), /預設層級要寫「關」/)
+})
+
+test('還原驗證：優先序與可調改壞，第 6、7 項都會報錯', { skip }, () => {
+  const push = ROWS.find(r => r.status === USED && r.level === LEVEL_PUSH)
+  const page = ROWS.find(r => r.status === USED && r.level === LEVEL_PAGE)
+  const bad = (row, col, value) => fail(checkTopicFormat(topicRows(editLine(row.line, l => setCell(l, col, value)))))
+  assert.match(bad(push, '優先序', PUSH_THRESHOLD - 1), /優先序要大於等於推送門檻/)
+  assert.match(bad(page, '優先序', PUSH_THRESHOLD), /優先序要低於推送門檻/)
+  assert.match(bad(page, '優先序', ADJUST_MAX + 1), /要是 0 到/)
+  assert.match(bad(page, '優先序', ''), /要是 0 到/)
+  assert.match(bad(page, '可調', '可以'), /可調要寫/)
+  assert.match(bad(page, '等級', '很急'), /等級「很急」只能填/)
+  assert.match(bad(ROWS.find(r => r.adjustable === ADJ_YES), '等級', ACT_NOW), /可調要寫「否」/)
+  const old = ROWS.find(r => r.status === OLD)
+  assert.match(bad(old, '優先序', '10'), /優先序要寫/)
+  assert.match(bad(old, '可調', ADJ_YES), /可調要寫/)
+  const msg = MESSAGES.find(m => m.backend)
+  const row = ROWS.find(r => r.code === msg.backend)
+  const flipped = topicRows(editLine(row.line, l => setCell(l, '可調', msg.adjustable ? ADJ_NO : ADJ_YES)))
+  assert.match(fail(checkAdjustableMatches(flipped, MESSAGES)), /兩邊要一致/)
+  assert.match(fail(checkAdjustableMatches(ROWS.filter(r => r.code !== msg.backend), MESSAGES)), /不在/)
 })
 
 test('取法驗證：後台三種寫法都抓得到；定義、授權、註解、比對用的值不算；看不懂的寫法會報錯', () => {
