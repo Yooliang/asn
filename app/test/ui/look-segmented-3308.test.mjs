@@ -139,6 +139,7 @@ test('LINE 外觀藏了頭像模式與文字底色，就不畫那張小圖（#33
 })
 
 const sheet = () => fs.readFileSync(new URL('../../ui/parts/style-settings.css', import.meta.url), 'utf8')
+const aeroSheet = () => fs.readFileSync(new URL('../../ui/themes/aero/aero.css', import.meta.url), 'utf8')
 
 test('主題卡縮圖照設計稿 114×62（#3308）', () => {
   assert.match(sheet(), /\n\.skin-mini\{[^}]*?width:114px;height:62px/)
@@ -230,5 +231,5 @@ test('兩張小圖照設計稿的尺寸：視窗 230 與 104、對話 300×196�
 
 test('自訂視窗小圖的標題列三套外觀都是藍色，跟原生分得出來（#3308）', () => {
   assert.doesNotMatch(sheet(), /data-skin="(modern|line)"\] \.look-win/)
-  assert.match(sheet(), /\.look-win\.is-custom \.look-win-bar\{background:linear-gradient/)
+  assert.match(aeroSheet(), /\.look-win\.is-custom \.look-win-bar\{background:linear-gradient/)
 })
