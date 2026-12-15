@@ -1,11 +1,3 @@
-//! 視窗壓縮 N 次自動交接（#1852）的執行端：定時巡檢本機的 Claude 視窗、數壓縮次數、照 `bridge/compact.rs` 的規則決定
-//! 自動交接或只提醒；交接重用現有的「換班接手」（`handover`），不另寫一套。
-//!
-//! 「本機發起」的安全邊界：現有的 `execute` 在動手前會檢查「允許我的其他設備替這台開新視窗」，那個開關管的是別台設備下令。
-//! 本機自己按「交接」鈕、或本機設定勾了「壓縮 N 次自動交接」，不算別台設備下令，所以走另一個 `PartnerOps` 副本（`local_twin`），
-//! 它的環境只有 `allow_remote` 回 true 這一處不同。**後台佇列（`pull`）只會餵進原本那個、照開關檢查的實例**；
-//! `Op` 本身沒有「本機」欄位，佇列送來的任何內容（包括假造的 `local` 欄位）都帶不出這個副本。
-//! 其餘安全檢查（受保護視窗、同名、sessionId 重驗、只關那一棵）完全沿用。
 use super::*;
 use crate::bridge::compact::{self, Act, Input, Progress, Tracker, Win};
 use crate::key_tables::SessionIdTable;

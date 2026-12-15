@@ -2249,14 +2249,14 @@ fn live_adopt_existing_window() {
         assert!(svc2.list().is_empty(), "重啟後不認回接手");
         Ok(())
     })();
-    // 只結束自己開的那個視窗（記下的程序編號）
     let _ = std::process::Command::new("taskkill").no_window().args(["/T", "/F", "/PID", &gui_pid.to_string()]).output();
     let _ = gui.wait();
     let _ = std::fs::remove_dir_all(&tmp);
     result.expect("真機驗收失敗");
 }
 
-/// B2b：開在共用 mux 裡的行為。開關預設關（其餘測試全部是關著跑的），這裡才打開
+mod old_window;
+
 mod mux_mode {
     use super::*;
     use crate::launch::mux;

@@ -1,16 +1,3 @@
-//! 新裝電腦的預設值（#1617）：只在「全新安裝的第一次啟動」套用兩項，之後、以及舊電腦一律不動。
-//! - bridge.json 的 allow_remote_launch＝true（允許自己的其他設備替這台開新視窗）
-//! - launch-prefs.json 的 cwdAllow 加入「文件」資料夾（資料夾存在才加）
-//!
-//! 電腦版與無視窗橋（asn-bridge，#2863）共用這一份決定與標記：無視窗橋沒有「文件」資料夾白名單，documents 傳 None 就只套第一項。
-//! 無視窗橋是先 login（會把 <節點>.key、node 寫進家目錄）才 run，所以判斷時要能把 login 自己寫的檔排除（`*_ignoring`），
-//! 不然每一台新機器都會因為 login 而被當成舊電腦。
-//! 怎麼認「全新」：資料資料夾（data_dir）、工作資料夾（work_dir）與家目錄的 ASN 資料夾（~/.asn）都不存在或是空的。
-//! 多看 ~/.asn：沒有節點時 work_dir 是空的，舊電腦的 ~/.asn 仍有東西，不能因此被當成新裝。
-//! 只看「有沒有東西」，不開、不讀任何檔案（除了我們自己的標記檔）。
-//! 決定一次就寫標記檔 `first-run-defaults.json`：先寫標記、再套預設，之後每次啟動看標記就好，
-//! 所以使用者之後把開關關掉、或把白名單改掉，都不會被再套一次。
-//! 只有一個 ui.log 也算舊電腦（保守：寧可不套，也不要動到舊電腦的設定）。
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
@@ -147,9 +134,9 @@ pub fn log_line(o: &Outcome) -> Option<String> {
         Outcome::AlreadyDecided(_) => return None,
         Outcome::Existing => "舊電腦，不套用新裝預設".into(),
         Outcome::Fresh { switch, whitelist } => match (switch, whitelist) {
-            (Ok(()), Whitelist::Added) => "新裝預設已套用（允許其他設備開新視窗、白名單加入文件資料夾）".into(),
-            (Ok(()), Whitelist::NoDocuments) => "新裝預設已套用（允許其他設備開新視窗；文件資料夾不存在，白名單沒加）".into(),
-            (Ok(()), Whitelist::Failed(e)) => format!("新裝預設已套用（允許其他設備開新視窗；白名單沒加成功：{e}）"),
+            (Ok(()), Whitelist::Added) => "新裝預設已套用（允許其他設備開新夥伴、白名單加入文件資料夾）".into(),
+            (Ok(()), Whitelist::NoDocuments) => "新裝預設已套用（允許其他設備開新夥伴；文件資料夾不存在，白名單沒加）".into(),
+            (Ok(()), Whitelist::Failed(e)) => format!("新裝預設已套用（允許其他設備開新夥伴；白名單沒加成功：{e}）"),
             (Err(e), _) => format!("新裝預設沒套成功：{e}"),
         },
         Outcome::MarkerFailed(e) => format!("新裝預設沒套用（記號寫不進去：{e}）"),
