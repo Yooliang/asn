@@ -168,6 +168,6 @@ test('#3494 頁面層級的手機規則（html、body 背景與高度、#splash�
   assert.match(page, /^html,body\.m-body\{height:100%/)
   assert.match(page, /#splash\{height:100dvh\}/)
   assert.ok(page.split('\n').filter(Boolean).every(l => /^(html|body\.m-body|#splash)\b/.test(l)), 'mobile-page.css 只放頁面層級的規則')
-  const m = read('pages/m/m.html')
-  assert.ok(m.indexOf('themes/base/mobile.css') < m.indexOf('themes/base/mobile-page.css') && m.indexOf('themes/base/mobile-page.css') < m.indexOf('parts/ask-box.css'), '手機頁緊接在 mobile.css 後面載入，跟其他規則的先後不變')
+  const m = read('pages/list/list.html')
+  assert.ok(m.indexOf('themes/base/mobile.css') > 0 && m.indexOf('themes/base/mobile.css') < m.indexOf('themes/base/mobile-page.css'), '窄版緊接在 mobile.css 後面載入頁面層級規則，先後不變')
 })

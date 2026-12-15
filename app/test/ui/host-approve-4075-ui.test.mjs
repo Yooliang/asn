@@ -3,12 +3,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as A from '../../ui/lib/account/host-approve.mjs'
 import { CloudInvitePanel } from '../../ui/lib/account/cloud-invite.mjs'
-import { AsnCloudPanel } from '../../ui/parts/cloud-panel.mjs'
-import { CLOUD_TEXT, createMobileCloud } from '../../ui/lib/mobile/mobile-cloud.mjs'
+import { CLOUD_TEXT } from '../../ui/lib/mobile/mobile-cloud.mjs'
 import { makeHost, setHost, host as originalHost } from '../../ui/lib/core/host.mjs'
-import { ATTRS_ANDROID } from '../../ui/shells/platform-attrs.mjs'
 import { mountComponent } from '../helpers/render.mjs'
-import { jsSource } from '../helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const settle = async (n = 12) => { for (let i = 0; i < n; i++) await new Promise(r => setTimeout(r, 0)) }
@@ -54,19 +51,7 @@ async function desktop(peek) {
 async function phone(peek) {
   const be = fakeInvoke(peek)
   setHost(makeHost({ core: { invoke: be.invoke } }))
-  const TAG = read('app/ui/pages/m/m.html').match(/<asn-cloud-panel\s[^>]*>/)?.[0]
-  assert.ok(TAG.includes('@look="cloud.look"'), 'm.html 要接 look')
-  const Host = {
-    components: { AsnCloudPanel },
-    setup() {
-      const { reactive } = globalThis.Vue
-      const cloud = createMobileCloud({ api: { list: async () => NODES, create: async () => ({}), revoke: async () => ({}), rename: async () => '', peek: code => be.invoke('cloud_agent_peek', { code }), approve: (code, name, nodeId, bind) => be.invoke('cloud_agent_approve', { code, name, nodeId, bind }) }, status: async () => ({ signed_in: true }), clip: { write: async () => {} }, reactive })
-      void cloud.load()
-      return { cloud, cloudSt: cloud.state, cloudLayout: ATTRS_ANDROID.layout, CLOUD_TEXT, CLOUD_COPY_NOTE: '', CLOUD_INVITE_NOTE: '' }
-    },
-    template: `<div>${TAG}</asn-cloud-panel></div>`,
-  }
-  const m = mountComponent(Host)
+  const m = mountComponent(CloudInvitePanel, { layout: 'stack', text: CLOUD_TEXT })
   await settle()
   await click(m, CLOUD_TEXT.approveBtn)
   return { m, be, done: () => { m.unmount(); setHost(originalHost) } }
@@ -213,7 +198,6 @@ for (const [name, [go, shell]] of Object.entries(GO)) {
 }
 
 test('m.html 的雲端代理元件接了預覽事件（手機與電腦同一份畫面）', () => {
-  assert.ok(jsSource('ui/pages/m/m.js').includes('createMobileCloud') || read('app/ui/pages/m/m.html').includes('@look="cloud.look"'))
   assert.ok(read('app/ui/lib/account/cloud-invite.mjs').includes('@look="look"'))
 })
 

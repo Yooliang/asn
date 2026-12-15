@@ -22,9 +22,9 @@ test('逾時保險比轉場（0.28 秒）長，但不會久到停很久還開著
 })
 
 test('接線：pager 掛 moving 與 transitionend；位移一變（不是手指拖動）就標 moving、排逾時；只認 pager 自己的 transform 轉場', () => {
-  const html = rd('pages/m/m.html'), js = rd('pages/m/m.js')
-  assert.match(js, /function pagerMoved\(e\) \{ if \(e\.target === e\.currentTarget && e\.propertyName === 'transform' && !sw\.dragging\) pagerSettled\(\) \}/)
-  // 放開手指時先關 dragging 再歸零位移，吸附回去的那段轉場才會被標成 moving
+  const html = rd('pages/list/list.html'), js = rd('pages/list/use-devices-voice.mjs')
+  assert.match(html, /class="content nsw-pager" :class="\{ dragging: swipe\.dragging, moving: swipe\.moving \}"[^>]*@transitionend="pagerMoved"/)
+  assert.match(js, /const pagerMoved = e => \{ if \(e\.target === e\.currentTarget && e\.propertyName === 'transform' && !swipe\.dragging\) swipeSettled\(\) \}/)
 })
 
 test('冒煙截圖前等滑頁停下來：沒有 pager 直接過；動畫跑完、will-change 拿掉才截；一直沒停算失敗', async () => {
