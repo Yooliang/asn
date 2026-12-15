@@ -7,6 +7,10 @@ pub(super) const LATE_RESTORE_MAX_MS: u64 = 60 * 60 * 1000;
 pub(crate) fn local_wait_ms(env_wait_ms: u64) -> u64 {
     env_wait_ms.min(LOCAL_MOD_WAIT_MS)
 }
+pub(super) fn model_wait_text(wait_ms: u64) -> String {
+    format!("等了 {} 還沒收到回報，模型可能還沒換。Claude 可能正在問你要不要切換，請到那個視窗回答；按了同意之後仍會換。沒看到確認框，就是視窗還在忙，這次沒換。", wait_text(wait_ms))
+}
+
 pub(crate) const LOCAL_BUSY_MODEL: &str = "這位夥伴還有別的操作在做（遠端操作、斜線指令或喚醒），模型沒換；等它做完再切換";
 
 #[derive(Clone)]
@@ -233,7 +237,8 @@ impl PartnerOps {
             Awaited::Lost => ModRes::Fallback,
             Awaited::Timeout => {
                 timed_out = true;
-                ModRes::Done(failed(format!("等了 {} 視窗還在忙，沒有{}", wait_text(wait_ms), if action == "rename" { "改名" } else { "切換模型" })))
+                self.log.line(&format!("control timeout id={id} op={action} sid={} waited_ms={wait_ms}", t.session_id));
+                ModRes::Done(failed(if action == "model" { model_wait_text(wait_ms) } else { format!("等了 {} 視窗還在忙，沒有改名", wait_text(wait_ms)) }))
             }
             Awaited::Got(good, detail) => ModRes::Done(if good {
                 ok(if detail.is_empty() { "已由視窗內的外掛完成".to_string() } else { clean(&detail, 200) }, Some(json!({ "pid": t.pid, "via": "mod" })))
@@ -363,7 +368,11 @@ impl PartnerOps {
             Awaited::Got(true, d) => (true, if d.is_empty() { format!("已執行 {cmd}") } else { d }),
             Awaited::Got(false, d) => (false, format!("沒執行 {cmd}：{}", if d.is_empty() { "視窗的外掛回報失敗".to_string() } else { d })),
             Awaited::Lost => (false, format!("沒執行 {cmd}：視窗的外掛已經沒有回應")),
-            Awaited::Timeout => (false, format!("等了 {} 視窗還在忙，沒執行 {cmd}", wait_text(self.env.mod_wait_ms()))),
+            Awaited::Timeout => {
+                let wait_ms = self.env.mod_wait_ms();
+                self.log.line(&format!("control timeout id={} op=command command={} sid={sid} waited_ms={wait_ms}", job.mail_id, job.command));
+                (false, if job.command == "model" && !job.args.is_empty() { model_wait_text(wait_ms) } else { format!("等了 {} 視窗還在忙，沒執行 {cmd}", wait_text(wait_ms)) })
+            }
         }
     }
 
