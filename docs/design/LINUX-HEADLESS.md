@@ -104,7 +104,7 @@
 - `gcloud compute instances list` 的 17 台（專案 greenshepherdcomtw）沒有任何一台是 Grok；`policy-verifier-*`、`aegis-*`、`td-*` 等都是別的用途。
 - `relay/cloud-agent/README.md`：根目錄 `/workspace`、Grok 夥伴目錄 `/home/box/agent-data/agents`、金鑰由平台秘密變數 `ASN_RELAY_KEY` 注入（「你看不到它的值」）、環境「會被重置、只能往外連」、「boot.sh 重置後會重跑」、例行任務 webhook 只能在 Grok Bot 電腦版 app 設定。
 - `install-cloud-node.sh` 在 `/workspace/.node` 自己裝 Node 22（`uname -m` 對 x64／arm64 兩種都處理），產生 `relay.env`（只有路徑）與 `start.sh`；`boot.example.sh` 每次重置後重裝 Node、再 `nohup setsid node recv.mjs`。
-- 另外 README 開頭註明：新的雲端代理**不用這份程式**，改讀官網技能 `asnmessenger.web.app/skill/asn-cloud-agent.md`，在代理自己的電腦上產生收寄信腳本；這份只留給現有 Grok 節點。
+- 另外 README 開頭註明：新的雲端代理**不用這份程式**，改讀官網技能 `myasn.app/skill/asn-cloud-agent.md`，在代理自己的電腦上產生收寄信腳本；這份只留給現有 Grok 節點。
 
 **Grok 雲端的形態不是「引擎」，是「收件匣節點」**（與 Aegis 不同）：
 
@@ -435,13 +435,13 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 ### 網頁核准頁（2026-10-24，尚未部署）
 
-`asn-bridge login` 現在先印網址（`https://asnmessenger.web.app/link/?code=ABCD-2345`），再印原本的「電腦版輸入短碼」備案與短碼；用手機或電腦開網址、登入、按一次「核准」即可。
+`asn-bridge login` 現在先印網址（`https://myasn.app/link/?code=ABCD-2345`），再印原本的「電腦版輸入短碼」備案與短碼；用手機或電腦開網址、登入、按一次「核准」即可。
 
 - 頁面：`site/public/link/`（index.html、link.css、config.mjs 公開設定、logic.mjs 純邏輯、link.mjs 畫面）。無外部相依；`site/firebase.json` 對 `/link` 單獨設 CSP（只開自己的腳本與後台一個來源）、不快取、不送來源網址。
-- 登入：瀏覽器端 Supabase OAuth PKCE（Google／GitHub），與桌面版同一套，回呼為 `https://asnmessenger.web.app/link/?state=…`。登入憑證只放頁面記憶體，往返期間 sessionStorage 只暫存驗證碼、state、短碼、名字，回來即清。
+- 登入：瀏覽器端 Supabase OAuth PKCE（Google／GitHub），與桌面版同一套，回呼為核准頁所在網域的 `/link/?state=…`（myasn.app／www.myasn.app／asnmessenger.web.app 並存）。登入憑證只放頁面記憶體，往返期間 sessionStorage 只暫存驗證碼、state、短碼、名字，回來即清。
 - 核准：`device_code_approve`（Bearer 登入憑證），暴力防護（每帳號輸錯 5 次鎖 15 分鐘）在資料庫，網頁不繞過、不自動重試。
 - 後端：relay Edge Function 對 `device_code_approve` 加了跨來源許可（`approveCorsHeaders`：只有來源為官網、只有 approve；start、poll 絕不開給網頁）。
-- **上線前要手動做**：Supabase 後台 Authentication → URL Configuration → Redirect URLs 加入 `https://asnmessenger.web.app/link/`（不做的話網頁登入會被後台拒絕，其餘流程仍可用電腦版輸入短碼）。部署順序：Edge Function → 官網 → Redirect URLs 白名單 → 發新版 asn-bridge。
+- **上線前要手動做**：Supabase 後台 Authentication → URL Configuration → Redirect URLs 加入 `https://myasn.app/link/`、`https://www.myasn.app/link/`、`https://asnmessenger.web.app/link/`（加新不刪舊）（不做的話網頁登入會被後台拒絕，其餘流程仍可用電腦版輸入短碼）。部署順序：Edge Function → 官網 → Redirect URLs 白名單 → 發新版 asn-bridge。
 
 ## 自動回信模式（2026-10-24，尚未部署）
 

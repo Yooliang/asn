@@ -17,7 +17,7 @@ ASN 從 Irori 專案（github.com/cwen0708/irori）拆出，保留 git 歷史。
 | 新後台 | Supabase 專案 `asn`（東京，專案代號 `etccgmkrosbzpltudlgt`）；Edge Function `relay`，網址 `https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay`；資料已從舊後台複製（筆數見 [MIGRATION.md](MIGRATION.md)）；舊節點金鑰在新後台可直接使用（後端只存雜湊） |
 | 切換 | 2026-10-21 完成（#7）：程式預設網址已指向新後台，各設備收發室橋與雲端代理已在新後台，切換後補同步 0 筆遺漏。Irori 自己的節點交給 Irori repo 處理；舊後台保留中，停用前要先確認 |
 | 登入 | 新後台已開 Google（已發布）與 GitHub 登入；`relay.nodes.owner_user` 只有欄位，登入與認領流程還沒做（見 [AUTH.md](AUTH.md)） |
-| 官網 | https://asnmessenger.web.app（首頁、隱私權政策、服務條款），Firebase Hosting；下載區尚未開放 |
+| 官網 | https://myasn.app（首頁、隱私權政策、服務條款），Firebase Hosting；舊網址 https://asnmessenger.web.app 並存不關（舊版 App 寫死） |
 | 訊息保存 | 90 天自動刪除排程（每天 03:17 UTC）新舊後台都已建立 |
 | 授權 | 保留所有權利（2026-12-08 起，先前版本仍依 MIT；見 [LICENSE](../LICENSE)）；第三方元件與例外檔案見 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。公開現況見 [README](../README.md) 的「公開狀態」 |
 

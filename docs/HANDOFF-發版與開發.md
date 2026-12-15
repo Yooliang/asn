@@ -21,7 +21,7 @@
 2. `npm run release -- --notes "<中文更新說明>"`（桌面版；會自動升版號、打包、簽章）。如果手機端有改，再跑 `npm run release:play -- --upload`（安卓需要環境變數：`JAVA_HOME`＝Android Studio 的 jbr、`ANDROID_HOME`＝Sdk、`NDK_HOME`＝Sdk\ndk\28.2.13676358）。
    - 版號改了以後、推任何東西之前，再跑一次 `npm test`。main 的 CI 測的是舊版號，看不到版號本身造成的紅（0.2.0 踩過：changelog 測試只認 0.1.x，安裝檔發了才發現合回 main 的 PR 紅了）。要換次版號（例如 0.2.x → 0.3.0）時，先用 `node ../release/bump.mjs minor` 改版號，再跑 `npm run release -- --no-bump --notes "…"`。
 3. 官網內容：藍圖、待辦、支援總表、發版與會議記錄都在資料庫（`public.asn_site_*`，寫法見 `site/README.md`），**發版不用再改官網頁面**。發完用 `asn-cli site release --version <版本> --date <YYYY-MM-DD> --commit <短碼> --item "…" --platform 官網 --platform 家用機` 加這一版，再用 `asn-cli site item --key <項目代號> --status released --version <版本>` 把待辦的狀態更新（`npm run release` 結束時會印出這行指令；用法見 `site/README.md`）。只有在官網寫入名單（`relay.site_writers`，以帳號／租戶為單位）上的帳號能寫，名單要有專案負責人的租戶。支援總表這一期還沒有指令，仍由維護者下 SQL。只有改了選單或版面才需要 `node site/make-layout.mjs` 與 `node --test supabase/test/site_layout.test.mjs`。
-4. 提交版本檔與 `site/public/update/*`，推上去。官網檔進 main 之後，`site-deploy` 流程（`.github/workflows/site-deploy.yml`）會自動部署並做線上核對，不用再手動 `firebase deploy`。跑完用 `curl https://asnmessenger.web.app/update/latest.json` 確認版本；部署或核對失敗怎麼重跑看 [自動發佈運行手冊](release/自動發佈運行手冊.md) 第 10 節；緊急手動部署的前提看 `site/README.md` 的「部署」一節。
+4. 提交版本檔與 `site/public/update/*`，推上去。官網檔進 main 之後，`site-deploy` 流程（`.github/workflows/site-deploy.yml`）會自動部署並做線上核對，不用再手動 `firebase deploy`。跑完用 `curl https://myasn.app/update/latest.json` 確認版本（舊網域同路徑並存）；部署或核對失敗怎麼重跑看 [自動發佈運行手冊](release/自動發佈運行手冊.md) 第 10 節；緊急手動部署的前提看 `site/README.md` 的「部署」一節。
 5. 在自己這台安裝：先**只關自己記下的 ASN 程序**，再 `MSYS_NO_PATHCONV=1 ./ASN_<版本>_x64-setup.exe /S`（Git Bash 會把 `/S` 當路徑，必須加那個環境變數），然後用 PowerShell `Start-Process "$env:LOCALAPPDATA\ASN\asn.exe"` 啟動。
 6. 在群組貼：版本、主線 commit、合併了哪些 PR（含 SHA）、測試數、沒驗證的事。
 
@@ -88,6 +88,6 @@
 
 ## 五、資料與位置速查
 - Supabase 專案 ref `etccgmkrosbzpltudlgt`，唯讀查詢（先照 [BACKEND.md](BACKEND.md)「部署與 migration」link 好專案）：`npx supabase db query --linked "<SQL>"`（`db query` 不帶 `--project-ref`，現在的 CLI 不認得；只看時間與狀態，不要選金鑰欄位、不要看信件內文）。
-- 官網 https://asnmessenger.web.app；Firebase 專案 `asnmessenger`。
+- 官網 https://myasn.app（舊網址 https://asnmessenger.web.app 並存）；Firebase 專案 `asnmessenger`。
 - 家用機 ASN 安裝在 `%LOCALAPPDATA%\ASN`（含 `asn-cli.exe`、`wezterm`）。
 - pi 1.4.0：`pi --list-models` 只列已設憑證的提供者；`pi auth check --provider X --json --no-refresh` 不會印憑證；Qwen 這版沒有。
