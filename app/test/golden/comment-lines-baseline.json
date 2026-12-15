@@ -255,7 +255,7 @@
     "app/src-tauri/src/bridge/launcher/tests.rs": 12,
     "app/src-tauri/src/bridge/lock.rs": 32,
     "app/src-tauri/src/bridge/login_alert.rs": 24,
-    "app/src-tauri/src/bridge/mail.rs": 86,
+    "app/src-tauri/src/bridge/mail.rs": 85,
     "app/src-tauri/src/bridge/mail_id.rs": 2,
     "app/src-tauri/src/bridge/mod.rs": 108,
     "app/src-tauri/src/bridge/mod/start_run.rs": 25,
