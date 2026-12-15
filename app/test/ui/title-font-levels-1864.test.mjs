@@ -92,7 +92,7 @@ test('#1864 設備頁（電腦、手機）的字級全走 --fs-*，沒有寫死�
   const GLYPH = ['.m-dv-chev']   // 列右邊的「›」符號，不是文字字級
   const bad = [...desk, ...phone].filter(r => !GLYPH.includes(r.sel) && /font-size:\s*[\d.]+px/.test(r.body)).map(r => r.sel)
   assert.deepEqual(bad, [], '這些選擇器還寫死 px 字級')
-  const get = (rules, sel) => rules.find(r => r.sel === sel)?.body ?? ''
+  const get = (rules, sel) => rules.filter(r => r.sel === sel).map(r => r.body).join(';')
   assert.match(get(desk, '.dv-dev-h .dv-name'), /font-size:var\(--fs-4\)/, '細部頁標題＝頁標題檔')
   assert.match(get(desk, '.dv-name'), /font-size:var\(--fs-3\)/, '列上的設備名＝區塊標題檔')
   assert.match(get(desk, '.set-h'), /font-size:var\(--fs-3\)/, '區塊標題')
