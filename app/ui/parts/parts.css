@@ -15,6 +15,7 @@
 .m-body{--asn-fs:var(--fs-2,12px); --asn-fs-s:var(--fs-1,11px)}
 :root[data-input="pointer"]{--asn-hit:28px}
 :root[data-input="touch"]{--asn-hit:44px}
+:root[data-input="touch"]{--btn-h:44px}
 :root[data-skin="modern"]{--asn-switch-on:#2f8a5c; --asn-switch-radius:999px; --asn-switch-knob-radius:999px}
 :root[data-skin="line"]{--asn-switch-on:#17803f; --asn-switch-radius:999px; --asn-switch-knob-radius:999px}
 :root[data-layout="split"]{--asn-card-pad:var(--sp-4,16px)}

@@ -24,7 +24,7 @@
 .m-body{
   --fs-1:12px; --fs-2:14px; --fs-3:16px; --fs-4:18px;
   --btn-h:40px; --menu-h:44px; --btn-px:14px;
-  --toast-bottom:calc(env(safe-area-inset-bottom,0px) + var(--sp-5));   /* 手機：找不到底部控制項（錨點）時才用的預設位置，貼著底邊；底部有分頁列（line 外觀）時另外加高，見 line.css */
+  --toast-bottom:calc(env(safe-area-inset-bottom,0px) + var(--sp-5));
 }
 
 /* ---- 按鈕：三級（primary／secondary／text），尺寸固定，不依所在位置覆寫 ---- */
@@ -64,7 +64,7 @@
 .asn-status.k-busy,.asn-status.k-empty,.asn-status.k-unreadable{color:var(--muted)}
 .asn-status.k-ok{color:var(--kit-ok)}
 .asn-status.k-fail{color:var(--kit-fail)}
-.is-stack .asn-status .asn-status-retry{--btn-h:40px}
+.is-stack .asn-status .asn-status-retry{--btn-h:44px}
 .asn-lead{margin:0; line-height:1.45; white-space:pre-line; min-width:0; overflow-wrap:anywhere}
 .asn-note{display:flex; align-items:center; flex-wrap:wrap; gap:var(--sp-2); margin:0; font-size:var(--fs-2); line-height:1.5; min-width:0; overflow-wrap:anywhere}
 .asn-note-text{min-width:0}
