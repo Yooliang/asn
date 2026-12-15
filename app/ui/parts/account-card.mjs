@@ -26,7 +26,7 @@ export const AsnAccountCard = {
   components: { AsnButton },
   props: {
     vendor: { type: String, required: true },
-    acct: { type: Object, required: true },                                      // 一個帳號（rosterView 的一列：account、plan、quota、subLapsed…）
+    acct: { type: Object, required: true },
     rows: { type: Array, default: () => [] },
     loginLost: { type: Boolean, default: false },
     busy: { type: Boolean, default: false },
