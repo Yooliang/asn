@@ -2,7 +2,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { loadOpsContext, opDialogText, runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
+import { PartnerOpDialog, loadOpsContext, opDialogText, runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
+import { mountComponent } from '../helpers/render.mjs'
+import { PENDING_INTERVAL_MS } from '../../ui/lib/launch/local-models.mjs'
+import { PENDING_TEXT } from '../../ui/lib/launch/remote-models.mjs'
 import { sameFriend, wakeButtonView } from '../../ui/lib/chat/actionbar.mjs'
 import { REASON, initialOpsCtx, loginBlock, menuItems } from '../../ui/lib/partner/partner-ops.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
@@ -247,4 +250,53 @@ test('pi 改名（0.2 A4）的對話框：寫明不關視窗、重開後名字�
   const all = t.points.join('\n')
   for (const re of [/視窗不會關/, /重開、接回同一段對話後名字還在/, /排隊/, /新版的 pi ASN 擴充/]) assert.match(all, re)
   assert.deepEqual(opDialogText('rename', '小甲', '', 'claude').points, [])
+})
+
+const GEM_READY = { vendor: 'gemini', status: 'ok', models: [{ id: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)' }, { id: 'gemini-3.8-flash-low', name: 'Gemini 3.8 Flash (Low)' }] }
+const GEM_OTHER = { vendor: 'gemini', status: 'ok', models: [{ id: 'gemini-5-neon-medium', name: 'Gemini 5 Neon (Medium)' }] }
+const GEM_PENDING = { vendor: 'gemini', status: 'pending', models: [] }
+const launchersOf = (node, entry) => ({ machines: [{ node, online: true, launcher: { launch_model: true, models: [entry] } }] })
+const geminiOn = (node, agent) => F(node, agent, { engine: 'gemini' })
+const openModelDialog = (friend, api) => mountComponent(PartnerOpDialog, { friend, op: 'model', selfNode: 'P', api })
+const flushDialog = async m => { for (let i = 0; i < 4; i++) { await new Promise(done => setImmediate(done)); await m.nextTick() } }
+const modelOptions = m => [...m.document.querySelectorAll('select[aria-label="模型"] option')].map(o => o.textContent.trim())
+const dialogText = m => m.document.body.textContent
+
+test('切換模型的對話框（別台的 Gemini 內建通道）：關掉對話框就停止讀取，等待中的再問不會在關掉之後又去向後台問', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let asked = 0
+  const m = openModelDialog(geminiOn('Q', '小格'), { launchers: async () => { asked++; return launchersOf('Q', GEM_PENDING) } })
+  try {
+    await flushDialog(m)
+    assert.equal(asked, 1, '一打開就向後台問一次')
+    assert.ok(dialogText(m).includes(PENDING_TEXT), '那台還在讀取：畫面寫「正在讀取」')
+    t.mock.timers.tick(PENDING_INTERVAL_MS)
+    await flushDialog(m)
+    assert.equal(asked, 2, '對話框還開著：隔一段時間會再問一次')
+    m.unmount()
+    t.mock.timers.tick(PENDING_INTERVAL_MS * 3)
+    await flushDialog(m)
+    assert.equal(asked, 2, '關掉之後等待中的再問被取消，不再去問')
+  } finally { m.unmount() }
+})
+
+test('切換模型的對話框（別台的 Gemini 內建通道）：換開另一位夥伴的對話框，不沿用上一位的清單，讀到之前先寫「正在讀取」', async () => {
+  const first = openModelDialog(geminiOn('Q', '小格'), { launchers: async () => launchersOf('Q', GEM_READY) })
+  try {
+    await flushDialog(first)
+    assert.deepEqual(modelOptions(first), ['Gemini 4 Argon (High)', 'Gemini 3.8 Flash (Low)'])
+  } finally { first.unmount() }
+  let release = () => {}
+  const held = new Promise(done => { release = done })
+  const second = openModelDialog(geminiOn('R', '小武'), { launchers: async () => { await held; return launchersOf('R', GEM_OTHER) } })
+  try {
+    await flushDialog(second)
+    assert.deepEqual(modelOptions(second), [], '還沒讀到：不拿上一位的清單頂替')
+    assert.ok(dialogText(second).includes(PENDING_TEXT), '讀到之前寫「正在讀取」')
+    assert.doesNotMatch(dialogText(second), /Argon|Flash/)
+    release()
+    await flushDialog(second)
+    assert.deepEqual(modelOptions(second), ['Gemini 5 Neon (Medium)'])
+    assert.doesNotMatch(dialogText(second), /Argon|Flash/)
+  } finally { second.unmount() }
 })

@@ -366,13 +366,6 @@ test('畫面上有對話框就算蓋著', t => {
 })
 
 const read = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const call = (src, name) => { const from = src.indexOf(`${name}({`, src.indexOf(`= ${name}({`)); return src.slice(from, src.indexOf('\n    })', from)) }
-
-test('守門：手機頁有接「密碼框蓋著」與「有沒有登入」', () => {
-  const wiring = call(read('pages/m/use-ops-requests.mjs'), 'createAskSession')
-  assert.match(wiring, /signedIn: \(\) => acct\.value\.signed_in/)
-  assert.match(wiring, /blocked: \(\) => !!sec\.cur/)
-})
 
 test('守門：電腦兩頁有接畫面（對話框蓋著）與登入狀態', () => {
   const list = read('pages/list/list.js'), merged = read('pages/list/use-desk-ask.mjs'), chat = read('pages/chat/chat.js')

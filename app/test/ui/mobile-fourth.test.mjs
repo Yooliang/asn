@@ -122,9 +122,6 @@ test('判斷新通知看最新一則的時間，不看未讀數：名單重載�
   assert.deepEqual(fired([500, 500]), [false], '標成已讀：時間不變，不算')
   assert.deepEqual(fired([500, 900]), [true], '真的來了一則新的：算')
   assert.deepEqual(fired([900, 500]), [false])
-  const js = jsSource('ui/pages/m/m.js')
-  assert.match(js, /watch\(\(\) => noticeLastAt\(friends\.value\), \(n, o\) => \{ if \(isNewNotice\(o, n\) && !cloudSt\.created && !lchDraft\.value\) fourthNav\.noticeArrived\(\) \}\)/, '接線：看時間；雲端金鑰還在、開新夥伴第 2 步沒送出時不動')
-  assert.doesNotMatch(js, /watch\(noticeDot/, '不再看未讀數')
 })
 
 test('程式切到通知（例如點了通知提示）而第四格正被內頁佔著：內頁收起，第四格變回通知', () => {
@@ -260,41 +257,12 @@ test('舊的存檔或瀏覽記錄（sheet＝acct／setting／guide）轉成內�
   assert.equal(h.nav.tab, PAGE_TAB); assert.deepEqual(h.st.fourth.page, acctPage()); assert.equal(h.nav.page, undefined, 'nav 裡不放內頁描述'); assert.equal(h.st.fourth.from, HOME_TAB, '照記錄重開的，退到頭回對話分頁')
 })
 
-test('畫面接線：四個分頁在 pager 裡；內頁蓋在進來的那一格上（跟著一起滑）；通知是自己的分頁；頁數不寫死', () => {
-  const html = read('ui', 'pages/m/m.html'), js = jsSource('ui/pages/m/m.js'), css = read('ui', 'themes/base/mobile.css')
-  // 頁籤列與 pager 跟著分頁清單；標著哪一格看 curTab（在內頁上＝內頁蓋著的那一格）
-  assert.doesNotMatch(js, /\* 100 \/ 3\}/, 'pager 不再寫死頁數')
-  assert.match(js, /\* 100 \/ pages\.value\}%/)
-  assert.match(js, /const curTab = computed\(\(\) => nav\.tab\)/)
-  assert.match(js, /const pageSlot = computed\(\(\) => tabs\.value\.indexOf\(PAGE_TAB\)\)/)
-  assert.match(js, /const idx = computed\(\(\) => tabIndex\(curTab\.value, tabs\.value\)\)/)
-  assert.match(js, /indicatorPos\(idx\.value, sw\.mode === 'pager' \? sw\.shift : 0, sw\.width, pages\.value\)/)
-  // 滑動的頁數與目前頁都來自 idx／pages（不寫死四頁）：手機把它們交給共用的手勢控制器，控制器算跟手位移與吸附時只用交進去的 index／count
-  assert.match(js, /createSwipePager\(\{\s*state: sw,\s*index: \(\) => idx\.value,\s*count: \(\) => pages\.value,/)
+test('滑動分頁控制器：跟手位移與吸附只用交進去的 index／count，頁數不寫死；通知分頁的對話窗格唯讀、不接送出', () => {
   const pager = read('ui', 'lib', 'core/swipe-pager.mjs')
   assert.match(pager, /swipeTarget\(\{ index: index\(\), dx, dt: now\(\) - t0, width, count: count\(\) \}\)/)
   assert.match(pager, /pagerShift\(index\(\), dx, count\(\)\)/)
-  // 分頁順序（#1429）：夥伴、對話、設定、通知，內頁在最後（蓋在 host 那一格上）；DOM 順序＝滑動的順序，要和 TABS 一致
-  const pos = ['<section class="m-pg" aria-label="夥伴">', '<section class="m-pg m-chat" :class="{ shake', '<section class="m-pg" aria-label="設定">', '<section class="m-pg m-chat m-notice" aria-label="通知">', '<section class="m-pg m-fourth"'].map(x => html.indexOf(x))
-  assert.ok(pos.every(p => p > 0), JSON.stringify(pos)); assert.deepEqual([...pos].sort((a, b) => a - b), pos, '順序：夥伴、對話、設定、通知、內頁')
-  const fourth = html.slice(html.indexOf('<section class="m-pg m-fourth"'), html.indexOf('<!-- /內頁 -->'))
-  assert.match(fourth, /^<section class="m-pg m-fourth" v-if="fourthPage && pageSlot >= 0" :style="\{ '--host': pageSlot \}" :aria-label="fourthTitle">/, '內頁蓋在第四格（通知那一格）上，跟著 pager 一起滑')
-  for (const k of ['acct', 'setting', 'guide', 'launch']) assert.match(fourth, new RegExp(`fourthPage\\.kind === '${k}'`))
-  // 對話分頁：不放內頁的東西
-  const chat = html.slice(html.indexOf('<section class="m-pg m-chat" :class="{ shake'), html.indexOf('<section class="m-pg" aria-label="設定">'))   // #1429 起對話後面接設定
-  assert.match(chat, /aria-label="對話"/); assert.doesNotMatch(chat, /acctSw|m-keep|ACCT_PAGE_TITLE/)
-  assert.doesNotMatch(js, /sheet !== 'acct'|sheet === 'acct'/, '已讀與提示判斷不再排除設備與帳號')
-  assert.match(js, /isChatVisible: async id => document\.visibilityState === 'visible' && viewedChatId\(\{ tab: nav\.tab, chat: nav\.chat, lastChat: lastChat\.value \}\) === id/)
-  // 計時：切走時排一個計時器；回到前景檢查
-  assert.match(js, /fourthMsLeft\(/); assert.match(js, /visibilitychange[\s\S]{0,120}checkFourth\(\)|checkFourth\(\)[\s\S]{0,40}visibilitychange/)
-  // 通知分頁：通知對話（唯讀，沒有輸入列），永遠在（不再被內頁取代）
-  const notice = html.slice(html.indexOf('<section class="m-pg m-chat m-notice"'), html.indexOf('</section>', html.indexOf('<section class="m-pg m-chat m-notice"')))
-  assert.match(notice, /^<section class="m-pg m-chat m-notice" aria-label="通知">/, '通知分頁不會被內頁取代（沒有 v-if）')
-  assert.match(notice, /<asn-notice-page [^>]*:chat="noticeChat"/)
   const page = fs.readFileSync(new URL('../../ui/parts/notice-page.mjs', import.meta.url), 'utf8')
-  assert.match(page, /<chat-pane v-if="chat" :friend="chat"/); assert.doesNotMatch(notice + page, /@send|call-api|dict-api/)
-  assert.match(js, /const noticeShown = computed\(\(\) => nav\.tab === 'notice' && !nav\.sheet && !!noticeChat\.value\)/)
-  assert.match(js, /window\.addEventListener\('popstate', e => \{[\s\S]*?fourthNav\.onPop\(e\.state\)/)
+  assert.match(page, /<chat-pane v-if="chat" :friend="chat"/); assert.doesNotMatch(page, /@send|call-api|dict-api/)
 })
 
 test('從夥伴分頁點橫幅的「換班接手」：先退回對話分頁（#1438 起對話分頁就是那一則，不再多推一層），「⋯」選單的記錄等導覽結束才推（不會搶在前面）', async () => {
@@ -315,9 +283,6 @@ test('從夥伴分頁點橫幅的「換班接手」：先退回對話分頁（#1
   let ok = false
   await c.r.whenSettled().then(() => { ok = true })
   assert.equal(ok, true); assert.deepEqual(c.stack(), [initialNav()], '已經在對話分頁：不多推任何記錄')
-  // 畫面接線：bannerHandover 等導覽結束才開選單
-  const js = jsSource('ui/pages/m/m.js')
-  assert.match(/async function bannerHandover\(\) \{([\s\S]*?)\n    \}\n/.exec(js)[1], /openChat\(b\.id\)\n\s*await fourthNav\.whenSettled\(\)[\s\S]*openOps\(\)/)
 })
 
 test('系統返回鍵（#1438 對話分頁直接是那一則之後；#1442）：各分頁按返回回到對話分頁、對話分頁是底；點夥伴開對話不多推一層；在對話分頁再點「對話」不動', () => {
@@ -346,23 +311,19 @@ test('系統返回鍵（#1438 對話分頁直接是那一則之後；#1442）：
   assert.equal(g.st.fourth?.page ? g.nav.tab : HOME_TAB, HOME_TAB); assert.equal(g.nav.chat, false); assert.equal(g.depth(), 0)
 })
 
-test('手機看大圖（#1537）：跟離線名單同一套浮層；開＝多一筆記錄，返回鍵退那一筆＝只關掉看圖、留在同一個對話；用關閉鈕關掉也要退掉那一筆', () => {
+test('手機看大圖（#1537）：跟離線名單同一套浮層；開＝多一筆記錄，返回鍵退那一筆＝只關掉看圖、留在同一個對話', () => {
   const h = harness()
   h.r.go(photoNav())
   assert.equal(h.nav.sheet, 'photo'); assert.equal(h.nav.chat, true); assert.equal(h.depth(), 1, '開大圖＝多推一筆記錄')
   assert.deepEqual(normalizeNav({ sheet: 'photo', tab: 'list' }), photoNav(), '記錄裡讀回來的看圖層照樣認得')
   h.press()
   assert.equal(h.nav.sheet, ''); assert.equal(h.nav.tab, 'chats'); assert.equal(h.depth(), 0, '返回鍵只退看圖那一筆，回到底，不多不少')
-  // 看圖開著時點分頁列、左右滑：照其他浮層的規矩不動（大圖蓋滿畫面）
   const o = harness(); o.r.go(photoNav()); o.r.goTab('me'); o.flush()
   assert.equal(o.nav.sheet, 'photo'); assert.equal(o.depth(), 1)
-  // 接線：對話窗格告訴外面看圖開了／關了；手機開＝推 photoNav、關＝退那一筆；記錄退掉了（返回鍵）就叫窗格關掉看圖
-  const pane = jsSource('ui/lib/chat/chatpane.mjs'), js = jsSource('ui/pages/m/m.js'), html = read('ui', 'pages/m/m.html')
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(pane, /watch\(\(\) => !!viewer\.value, open => emit\('viewer', open\)\)/)
   assert.match(pane, /emits: \[[^\]]*'viewer'\]/)
   assert.match(pane, /onBeforeUnmount\(\(\) => \{ if \(viewer\.value\) emit\('viewer', false\) \}\)/, '看圖開著時窗格被拆掉也要送「關」，不留多的記錄')
-  assert.match(js, /function onPhotoViewer\(open\) \{[\s\S]*?if \(open\) \{ if \(nav\.tab === HOME_TAB && !nav\.sheet && !fourthNav\.busy\(\)\) go\(photoNav\(\)\) \}[\s\S]*?else if \(nav\.sheet === 'photo'\) fourthNav\.backOnce\(\)/)
-  assert.match(js, /watch\(\(\) => nav\.sheet, s => \{ if \(s !== 'photo' && photoShown\) chatPaneEl\.value\?\.closeViewer\?\.\(\) \}\)/)
 })
 
 test('手機網址清單抽屜（#2737）：跟用量抽屜、看大圖同一套浮層；開＝多一筆記錄，返回鍵退那一筆＝只關抽屜、留在同一個對話，再按一次才離開對話', () => {

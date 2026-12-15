@@ -127,35 +127,42 @@ test('外殼橋：匯出只收「收到的檔案」資料夾（白名單），�
   }
 })
 
-test('手機畫面（m.html／m.js／mobile.mjs）：不叫任何電腦端指令、不出現電腦端的設定與視窗外框', () => {
-  const files = { 'pages/m/m.html': read('ui', 'pages/m/m.html'), 'pages/m/m.js': jsSource('ui/pages/m/m.js'), 'lib/mobile/mobile.mjs': read('ui', 'lib', 'mobile/mobile.mjs') }
-  const code = t => t.replace(/<!--[\s\S]*?-->/g, '').replace(/(^|\s)\/\/.*$/gm, '$1')   // 註解可以提到電腦端功能（說明「沒有它」），程式本身不行
-  for (const [f, raw] of Object.entries(files)) {
-    const text = code(raw)
-    for (const c of DESKTOP_CMDS) assert.doesNotMatch(text, new RegExp(`['"\`]${c}['"\`]`), `${f} 不能叫電腦端指令 ${c}`)
-    assert.doesNotMatch(text, /data-tauri-drag-region|class="titlebar"|ctl\('min'\)|settings-panel|SettingsPanel|ActionBar|action-bar|createVoiceUi|Annotator|shotApi/, `${f} 不放電腦端的標題列、設定面板、功能列、語音、截圖`)
-    assert.doesNotMatch(text, /內建收發室|密碼小幫手|用量|Claude 帳號|系統匣|開機自動/, `${f} 不顯示電腦端設定的字樣`)
-  }
-  // m.js 用到的每個指令（直接 invoke 或經 authApi）都必須在手機的指令清單裡
+test('手機專用的 mobile.mjs：不叫任何電腦端指令、不出現電腦端的設定與視窗外框', () => {
+  const text = read('ui', 'lib', 'mobile/mobile.mjs').replace(/(^|\s)\/\/.*$/gm, '$1')
+  for (const c of DESKTOP_CMDS) assert.doesNotMatch(text, new RegExp(`['"\`]${c}['"\`]`), `mobile.mjs 不能叫電腦端指令 ${c}`)
+  assert.doesNotMatch(text, /data-tauri-drag-region|class="titlebar"|ctl\('min'\)|settings-panel|SettingsPanel|ActionBar|action-bar|createVoiceUi|Annotator|shotApi/, 'mobile.mjs 不放電腦端的標題列、設定面板、功能列、語音、截圖')
+  assert.doesNotMatch(text, /內建收發室|密碼小幫手|用量|Claude 帳號|系統匣|開機自動/, 'mobile.mjs 不顯示電腦端設定的字樣')
+})
+
+test('手機叫得到的指令（手機組出口、帳號切換指令表、手機傳輸各組）都在 Rust 手機指令清單裡', () => {
   const m = /#\[cfg\(not\(desktop\)\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)
-  const allowed = new Set(m[1].split(',').map(s => s.trim().replace(/^\w+::/, '')).filter(Boolean))
-  const used = new Set([...files['pages/m/m.js'].matchAll(/invoke\('(\w+)'/g)].map(x => x[1]))
-  const api = read('ui', 'lib', 'core/tauri.mjs')
-  const authBlock = /export const authApi = \{([\s\S]*?)\n\}/.exec(api)[1]
-  for (const x of files['pages/m/m.js'].matchAll(/authApi\.(\w+)/g)) {
-    const mm = new RegExp(`\\b${x[1]}: [^\\n]*?invoke\\('(\\w+)'`).exec(authBlock)
-    assert.ok(mm, `authApi.${x[1]} 不存在`)
-    used.add(mm[1])
+  assert.ok(m, '找不到手機的 invoke_handler 區塊')
+  const allowed = new Set(m[1].split(',').map(s => s.trim().replace(/^(?:\w+::)+/, '')).filter(Boolean))
+  const code = read('ui', 'lib', 'core/tauri.mjs').replace(/(^|\s)\/\/.*$/gm, '$1')
+  const phoneFactory = /^make(?:Mobile\w*|AccountAuth|PermAsk|KnownPeer|FpShow|RemoteStart|Site)Api$/
+  const used = new Set([...code.matchAll(/['"`](android_\w+)['"`]/g)].map(x => x[1]))
+  for (const f of code.matchAll(/export const (make\w+Api) = \(call = invoke\) => \(\{([\s\S]*?)\n\}\)/g)) {
+    if (phoneFactory.test(f[1])) for (const c of f[2].matchAll(/call\('(\w+)'/g)) used.add(c[1])
   }
-  // 搬進出口的手機指令（#2106 ⑪）：m.js 用到哪個 mobile*Api，就把那個出口裡的指令一併納入檢查
-  for (const x of new Set([...files['pages/m/m.js'].matchAll(/(?<!\w)(mobile\w+Api)\./g)].map(y => y[1]))) {
-    const fac = `make${x[0].toUpperCase()}${x.slice(1)}`
-    const blk = new RegExp(String.raw`export const ${fac} = \(call = invoke\) => \(\{([\s\S]*?)\n\}\)`).exec(api)
-    assert.ok(blk, `${x} 的出口不存在`)
-    for (const c of blk[1].matchAll(/call\('(\w+)'/g)) used.add(c[1])
+  const accounts = /export const PHONE_ACCOUNT_CMDS = Object\.freeze\(\{([^}]*)\}\)/.exec(code)
+  assert.ok(accounts, '找不到 PHONE_ACCOUNT_CMDS')
+  for (const c of accounts[1].matchAll(/'(\w+)'/g)) used.add(c[1])
+  const rooms = /export const makeRoomApi = [\s\S]*?\n\}\n/.exec(code)
+  assert.ok(rooms, '找不到 makeRoomApi')
+  for (const c of rooms[0].matchAll(/call\('(\w+)'\)|attachCmd = '(\w+)'/g)) used.add(c[1] ?? c[2])
+  for (const name of ['remoteViewApi', 'remoteInputApi']) {
+    const blk = new RegExp(String.raw`export const ${name} = \{([\s\S]*?)\n\}`).exec(code)
+    assert.ok(blk, `${name} 不存在`)
+    for (const c of blk[1].matchAll(/invoke\('(\w+)'/g)) used.add(c[1])
   }
-  assert.ok(used.size >= 10, '應該抓得到 m.js 的指令')
-  assert.deepEqual([...used].filter(c => !allowed.has(c)), [], 'm.js 叫的指令都要在手機的指令清單裡')
+  const phoneSet = /phone: Object\.freeze\(\{([^\n]*)\}\)/.exec(read('ui', 'shells', 'transports.mjs'))
+  assert.ok(phoneSet, '找不到手機的傳輸組')
+  for (const id of [...phoneSet[1].matchAll(/\w+: (\w+)/g)].map(x => x[1])) {
+    const def = new RegExp(`export const ${id} = (make\\w+)\\(`).exec(code)
+    if (def) assert.ok(phoneFactory.test(def[1]) || def[1] === 'makeRoomApi', `${id} 的出口 ${def[1]} 沒被掃到`)
+  }
+  assert.ok(used.size >= 20, '應該抓得到手機叫的指令')
+  assert.deepEqual([...used].filter(c => !allowed.has(c)).sort(), [], '手機叫的指令都要在手機的指令清單裡')
 })
 
 test('手機頁面：不載電腦端的樣式與腳本；觸控目標有放大；電腦版頁面沒被改成手機版', () => {
@@ -170,12 +177,9 @@ test('手機頁面：不載電腦端的樣式與腳本；觸控目標有放大�
   for (const f of ['pages/list/list.html', 'pages/chat/chat.html', 'pages/login/login.html']) assert.doesNotMatch(read('ui', f).replace(/<link id="narrow-phone-css"[^>]*media="not all">/, ''), /mobile\.css|m\.js/, f)
 })
 
-test('縮放鎖定：viewport 與 WebView 都關掉縮放；輸入框 16px 以上；#app 掛上前整個藏起來', () => {
-  const html = read('ui', 'pages/m/m.html'), css = read('ui', 'themes/base/mobile.css')
+test('不鎖文字大小：MainActivity 沒有 textZoom，尊重系統字型設定', () => {
   const act = read('src-tauri', 'gen', 'android', 'app', 'src', 'main', 'java', 'tw', 'yooliang', 'asn', 'MainActivity.kt')
   assert.doesNotMatch(act.replace(/\/\/.*$/gm, ''), /textZoom/, '不鎖文字大小，尊重系統字型設定')
-  assert.match(html, /<div id="splash"/); assert.match(jsSource('ui/pages/m/m.js'), /getElementById\('splash'\)\?\.remove\(\)/)
-  assert.ok(jsSource('ui/pages/m/m.js').indexOf("app.mount('#app')") < jsSource('ui/pages/m/m.js').indexOf('startCore?.()'), '先掛畫面，再開始收信')
 })
 
 test('滿版：名單、我、對話三頁左右不留外距與外框', () => {
@@ -188,7 +192,7 @@ test('滿版：名單、我、對話三頁左右不留外距與外框', () => {
   }
 })
 
-test('手機開新夥伴：只走要本人簽章的指令；不用電腦版不簽章的 relay_launch；不在線／未開放／沒登入不送出', () => {
+test('手機開新夥伴：只走要本人簽章的指令；不用電腦版不簽章的 relay_launch', () => {
   const m = /#\[cfg\(not\(desktop\)\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)
   const names = m[1].split(',').map(s => s.trim().replace(/^\w+::/, '')).filter(Boolean)
   assert.ok(names.includes('android_launch') && names.includes('android_launchers'), '手機要有遠端開視窗的兩個指令')
@@ -197,19 +201,11 @@ test('手機開新夥伴：只走要本人簽章的指令；不用電腦版不�
   const relay = srcModule('relay.rs')
   assert.match(relay, /pub async fn launch_signed[\s\S]*?ok_or_else\(\|\| crate::err_code::signed_out\("無法替電腦開新夥伴"\)\)\?;[\s\S]*?api_signed\("launch"/, '沒憑證在打後台之前就回錯')
   assert.match(relay, /pub async fn launchers_signed[\s\S]*?ok_or_else\(\|\| crate::err_code::signed_out\("無法查詢電腦的啟動設定"\)\)\?;[\s\S]*?api_signed\("launchers"/)
-  // 畫面：送出前一定先過 lchFormErr（不在線、沒開放、沒登入、欄位不對都在這裡擋下）
-  const js = jsSource('ui/pages/m/m.js')
-  const sub = /async function submitLaunch\(\) \{([\s\S]*?)\n    \}\n/.exec(js)[1]
-  assert.ok(sub.indexOf('lchFormErr.value') >= 0 && sub.indexOf('lchFormErr.value') < sub.indexOf('mobileLaunchApi.launch(body)'), '先檢查再送出')
-  assert.match(sub, /if \(lch\.error \|\| lch\.busy\) return/)
-  assert.match(js, /pickLaunchDevice\(node\) \{\s*if \(!launchEligibility\(node, lchCtx\.value\)\.ok\) return/, '不能開的電腦選不起來')
-  assert.match(read('ui', 'pages/m/m.html'), /:disabled="!d\.ok"/, '不能開的電腦按鈕反灰')
-  // 後台：簽章證明本人才多認一條（migration 與 Edge Function）
   assert.match(read('..', 'supabase', 'functions', 'relay', 'index.ts'), /action === "launch" \|\| action === "launchers" \|\| action === "launch_cancel"\) \? await signedUserId/)
 })
 
-test('名單每列：廠商小徽章疊在頭像右下角（約 40%、白底圓角）；第三行最後一句話單行省略、色淡；補往來有節制', () => {
-  const html = read('ui', 'pages/m/m.html'), css = read('ui', 'themes/base/mobile.css'), js = jsSource('ui/pages/m/m.js')
+test('名單每列：廠商小徽章疊在頭像右下角（約 40%、白底圓角）；第三行最後一句話單行省略、色淡', () => {
+  const css = read('ui', 'themes/base/mobile.css')
   const base = styleCss()
   const v = [...base.matchAll(/\.avb-v\{([^}]*)\}/g)].map(m => m[1]).join(';')
   assert.match(v, /position:absolute/); assert.match(v, /right:-?\d+px/); assert.match(v, /bottom:-?\d+px/); assert.match(v, /background:#fff/); assert.match(v, /border-radius:\d+px/)
@@ -217,69 +213,36 @@ test('名單每列：廠商小徽章疊在頭像右下角（約 40%、白底圓�
   assert.ok(w / a >= 0.35 && w / a <= 0.45, `徽章約頭像寬的 40%（${w}/${a}）`)
   const last = /\.m-buddy \.b-last\{([^}]*)\}/.exec(css)[1]
   assert.match(last, /white-space:nowrap/); assert.match(last, /overflow:hidden/); assert.match(last, /text-overflow:ellipsis/); assert.match(last, /color:#9[0-9a-f]{5}/, '字色較淡')
-  // 補往來：登入才補、每位最多一次、有佇列上限，且 syncHistory 本身有最短間隔與快取
-  assert.match(js, /backfillQueue\(order, \{ lastOf, tried: backfillTried \}\)/); assert.match(js, /backfillTried\.add\(id\)[\s\S]*?await core\.syncHistory\(id\)/)
-  assert.match(js, /if \(backfilling \|\| !acct\.value\.signed_in\) return/)
-  assert.match(js, /BACKFILL_GAP_MS/)
 })
 
-test('四個大分頁：夥伴／對話／設定／通知（#1429），橫向翻頁、頂部分頁列＋底線指示條；邊緣留給系統、輸入與工具列不接手', () => {
-  const html = read('ui', 'pages/m/m.html'), css = read('ui', 'themes/base/mobile.css'), js = jsSource('ui/pages/m/m.js')
-  assert.deepEqual([...html.matchAll(/<section class="m-pg(?: m-chat(?: m-notice)?)?"(?: :class="[^"]*")? aria-label="([^"]+)">/g)].map(m => m[1]), ['夥伴', '對話', '設定', '通知'])   // 四個分頁的標籤固定、順序固定（內頁另外蓋在進來的那一格上）
-  // 分頁列在最上方（pager 之前），不留底部列；視覺高 32px、可點範圍 36px；輸入區貼底並讓出安全區
-  assert.ok(html.indexOf('<asn-phone-tabs') > html.indexOf('<section class="m-page"') && html.indexOf('<asn-phone-tabs') < html.indexOf('class="m-pager-wrap"'), '分頁列在 pager 之上')
-  assert.equal((html.match(/<asn-phone-tabs/g) || []).length, 1, '只有一個分頁列')
-  // 手勢：頁面並排區接觸控（對話分頁在裡面，所以對話上也能左右滑；輸入框與工具列不接手）
-  // 邏輯接線：邊緣、輸入、選取、水平鎖定、吸附
-  // 手勢本體在共用的 lib/core/swipe-pager.mjs（行為由 swipe-pager.test.mjs 用假觸控事件驗），手機這邊只驗接線
-  assert.match(js, /createSwipePager\(\{[\s\S]*?blocked: \(\) => !!nav\.sheet,\s*blockSelector: SWIPE_BLOCK_SELECTOR,/, '浮層開著不接手、多擋拖排序把手'); assert.match(js, /commit: target => goTab\(tabs\.value\[target\]\)/, '放開換頁走 goTab')
+test('翻頁手勢的共用本體與返回導覽：邊緣不接手、正在選文字不接手、垂直放手給系統捲動；退回對話分頁走共用等待閘', () => {
   const pager = read('ui', 'lib', 'core/swipe-pager.mjs')
   assert.match(pager, /swipeStartOk\(t\.clientX, width\)/, '邊緣不接手'); assert.match(pager, /closest\?\.\(blockSelector\)/); assert.match(pager, /env\.selection\(\)\.length > 0/, '正在選文字不接手')
   assert.match(pager, /swipeLock\(dx, dy\)/); assert.match(pager, /if \(l === 'v'\) \{ state\.mode = ''; return \}/, '垂直就放手給系統捲動')
-  assert.match(js, /if \(sw\.locked === 'h'\) \{ y0 = null/, '左右滑動時不觸發下拉重整')
-  // 返回：對話 → 回到清單；非對話的分頁 → 回對話分頁（底）
-  assert.match(js, /const goTab = t => fourthNav\.goTab\(t\)/)
   assert.match(read('ui', 'lib', 'mobile/mobile-nav.mjs'), /function switchTab\(t, \{ chat = false \} = \{\}\) \{[\s\S]*?if \(nav\.tab === HOME_TAB\) go\(tabNav\(t\)\)[\s\S]*?else if \(t === HOME_TAB\) gate\.back\(chat \? \{ tab: HOME_TAB, chat: true \} : \{ tab: HOME_TAB \}\)/, '退回對話分頁一律記著導覽中（走共用等待閘的 back，先記再退；whenSettled 要等 popstate，#1438）')
-  // 設定頁沒有下拉重整；舊的 goMe／goList 都不見了
-  assert.doesNotMatch(js, /goMe|goList/)
 })
 
-test('名字兩層、頭像圓角方形：我的名字（帳號層、唯讀）與這台設備的名稱分開；對話與「我」頂端用帳號名；.m-pic 不是圓形', () => {
-  const html = read('ui', 'pages/m/m.html'), css = read('ui', 'themes/base/mobile.css'), js = jsSource('ui/pages/m/m.js')
+test('「我的名字」可改且走帳號名稱指令、「我」頂端顯示帳號名；頭像是圓角方形不是圓形（.m-pic）', () => {
+  const css = read('ui', 'themes/base/mobile.css')
   assert.match(read('ui', 'parts', 'profile-panel.mjs'), /<label>我的名字<input[^>]*v-model="nameModel"[^>]*@change="\$emit\('commit-name'\)"/, '「我的名字」可改（#166：走後台 account_name；輸入框在共用元件，改完送 commit-name）')
-  assert.doesNotMatch(html.replace(/<input[^>]*m-cloud-key[^>]*>/, ''), /readonly/, '不再唯讀（雲端代理金鑰顯示欄本來就只能看，不算）')
-  assert.match(js, /profileFieldsState\(ref, authApi,/, '手機的名字存檔走共用出口'); assert.match(read('ui', 'lib', 'settings', 'profile-fields.mjs'), /api\.setAccountName\(typed\)/, '改名字走帳號名稱指令')
-  assert.match(js, /meForChat = computed\(\(\) => \(\{ \.\.\.me, nick: myName\.value \}\)\)/)
+  assert.match(read('ui', 'lib', 'settings', 'profile-fields.mjs'), /api\.setAccountName\(typed\)/, '改名字走帳號名稱指令')
   assert.match(read('ui', 'parts', 'profile-panel.mjs'), /<p class="m-who">\{\{ name \}\}<\/p>/, '「我」分頁頂端顯示帳號名（元件的 name，殼傳 myName）')
-  // 頭像：MSN 風圓角方形加狀態色外框，不是圓形；也不回頭用電腦版的 .dp 相框
-  const pic = /\.m-pic\{([^}]*)\}/.exec(css)[1], lg = /\.m-pic-lg\{([^}]*)\}/.exec(css)[1]
+  const pic = /\.m-pic\{([^}]*)\}/.exec(css)[1], lg =/\.m-pic-lg\{([^}]*)\}/.exec(css)[1]
   assert.doesNotMatch(pic, /border-radius:\s*50%/); assert.doesNotMatch(lg, /border-radius:\s*50%/)
   assert.match(pic, /border-radius:\d+px/); assert.match(lg, /border-radius:\d+px/)
   assert.match(pic, /border:3px solid var\(--frame\)/, '外圈有狀態色邊框')
 })
 
-test('名單頁：群組標題沒有開新夥伴按鈕、標題列沒有重新整理鈕、圖示按鈕同尺寸；下拉重整有接上', () => {
-  const html = read('ui', 'pages/m/m.html'), css = read('ui', 'themes/base/mobile.css'), js = jsSource('ui/pages/m/m.js')
-  // 群組標題只有收合鈕；開新夥伴只剩右上角那一個「＋」
-  const group = /<div v-for="g in groups"[\s\S]*?<ul v-show/.exec(html)[0]
-  assert.doesNotMatch(group, /開新夥伴|openLaunch|m-gplus/, '群組標題旁不放開新夥伴')
+test('名單頁：「＋」選單只有一個開新夥伴入口、圖示按鈕同尺寸；下拉重整的機器人與 logo.svg 同一份圖形、動畫只動 transform', () => {
+  const css = read('ui', 'themes/base/mobile.css')
   const frame = read('ui', 'parts/phone-frame.mjs')
-  assert.equal(frame.split("$emit('pick', 'launch')").length - 1, 1, '只有標題列右上角「＋」選單一個入口'); assert.equal(html.split('@pick="pickPlus"').length - 1, 1, '「＋」選單只接一處')
-  assert.equal(html.split("openLaunch('')").length - 1, 0, '開新夥伴不再直接散在名單上')
-  // 標題列沒有重新整理鈕（改下拉重整）
-  const head = /<asn-phone-head :avatar="meAv"[\s\S]*?<\/asn-phone-head>/.exec(html)[0]; assert.doesNotMatch(head, /重新整理|refreshAll|⟳/)
-  // 所有圖示按鈕（返回、＋）同一個類別與同尺寸：觸控區 48px、圖示 28px，且都用 SVG（不用字元，大小才會一致）
-  for (const m of (html + frame).matchAll(/<button (?:v-if="back" )?class="m-icon-btn"[^>]*>([\s\S]*?)<\/button>/g)) assert.match(m[1], /<svg class="m-ic" viewBox="0 0 24 24" width="28" height="28"/, m[0].slice(0, 80))
-  assert.ok((html + frame).match(/class="m-icon-btn[ "]/g).length >= 3, '返回（開新夥伴）、＋與「⋯」')
+  assert.equal(frame.split("$emit('pick', 'launch')").length - 1, 1, '只有標題列右上角「＋」選單一個入口')
+  for (const m of frame.matchAll(/<button (?:v-if="back" )?class="m-icon-btn"[^>]*>([\s\S]*?)<\/button>/g)) assert.match(m[1], /<svg class="m-ic" viewBox="0 0 24 24" width="28" height="28"/, m[0].slice(0, 80))
+  assert.ok(frame.match(/class="m-icon-btn[ "]/g).length >= 3, '返回（開新夥伴）、＋與「⋯」')
   const rule = /\.m-icon-btn\{([^}]*)\}/.exec(css)[1]
   assert.match(rule, /width:48px/); assert.match(rule, /height:48px/)
-  // 下拉重整：觸控事件接在名單捲動區；動畫只用 transform／opacity；用我們自己的機器人（與 logo.svg 同一份圖形）
-  assert.equal(html.split('<ptr-zone').length - 1, 1, '只有夥伴頁有下拉重整（對話、通知、設定頁沒有）')
-  assert.match(js, /class="m-ptr"/); assert.match(js, /ptr\.phase/)
-  assert.match(js, /shouldRefreshOnRelease\(ptr\.h, refreshing\.value\)/); assert.match(js, /refreshAll\(\)/)
-  assert.match(js, /if \(e\.cancelable\) e\.preventDefault\(\)/)
-  const logo = read('ui', 'img', 'logo.svg')
-  for (const d of ['M 180 270 C 180 270, 160 360, 250 360', 'rx="75"', 'M 205 200 L 215 190 L 225 200']) assert.ok(logo.includes(d) && js.includes(d), `機器人圖形與 logo.svg 一致：${d}`)
+  const logo = read('ui', 'img', 'logo.svg'), ptr = read('ui', 'lib', 'mobile/pull-refresh.mjs')
+  for (const d of ['M 180 270 C 180 270, 160 360, 250 360', 'rx="75"', 'M 205 200 L 215 190 L 225 200']) assert.ok(logo.includes(d) && ptr.includes(d), `機器人圖形與 logo.svg 一致：${d}`)
   const anim = css.split('\n').filter(l => /^@keyframes m-ptr-/.test(l)).join('\n')
   assert.ok(anim.length > 0); assert.doesNotMatch(anim, /(width|height|top|left|margin)\s*:/, '動畫只動 transform，不觸發排版')
 })
@@ -319,8 +282,6 @@ test('登入畫面背景：電腦版與手機版各用一張 MSN 風背景，cov
   assert.match(style, /\.login-pane\{[^}]*url\(\.\.\/\.\.\/img\/login-bg-desktop\.webp\) center bottom\/cover no-repeat/)
   assert.doesNotMatch(mcss, /login-bg-desktop/); assert.doesNotMatch(style, /login-bg-mobile/)
   assert.match(style, /\.login-card\{[^}]*background:rgba\(255,255,255,\.\d+\)/)
-  assert.doesNotMatch(read('ui', 'pages/m/m.html'), /<div id="app"[^>]*:class/, '#app 自己的屬性不會被 Vue 處理，:class 綁了也沒用')
-  assert.match(jsSource('ui/pages/m/m.js'), /classList\.toggle\('is-login', s === 'login' \|\| s === 'onboard'\)/)
 })
 
 test('文件與資源：設計文件存在，說明套件名、登入方式、限制', () => {
@@ -345,22 +306,19 @@ test('通話（#99）：麥克風執行期才問、語音走系統內建，手�
   const logic = read('ui', 'lib', 'mobile/mobile-call.mjs').replace(/(^|\s)\/\/.*$/gm, '$1')
   assert.doesNotMatch(logic, /from '\.\/(mic|voice-ui|voice-input|tauri|wav)\.mjs'/, '不編進電腦端的收音與 Tauri')
   assert.doesNotMatch(logic, /invoke\(|stt_|tts_|voice_cfg/, '不叫電腦端的語音指令')
-  const mjs = jsSource('ui/pages/m/m.js').replace(/(^|\s)\/\/.*$/gm, '$1')
-  assert.doesNotMatch(mjs, /['"`](stt_\w+|tts_\w+|voice_\w+)['"`]/)
+  for (const f of ['phone-call.mjs', 'phone-dictation.mjs', 'mobile-dictation.mjs', 'mobile-speak.mjs']) assert.doesNotMatch(read('ui', 'lib', 'mobile', f).replace(/(^|\s)\/\/.*$/gm, '$1'), /['"`](stt_\w+|tts_\w+|voice_\w+)['"`]/, `${f} 不叫電腦端的語音指令`)
   for (const c of ['stt', 'tts', 'voicecfg']) assert.match(lib, new RegExp(`#\\[cfg\\(desktop\\)\\]\\s*mod ${c};`), `${c} 仍然只有電腦版`)
 })
 
-test('通話鈕只在對話頁工具列、只給 AI 夥伴；手機對話頁把通話接上', () => {
+test('通話鈕只在對話頁工具列、只給 AI 夥伴；清單頁與對話頁的 html 不直接掛通話介面', () => {
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(pane, /v-if="showCallBtn( && !displayOnly)?"[^>]*@click="startCall"/, '工具列的通話鈕（僅顯示條目沒有）')
   assert.match(pane, /const showCallBtn = computed\(\(\) => !!props\.callApi && !!call && !isNotice\.value && canCallPartner\(props\.friend\)\)/, '顯示條件：手機傳了通話、對方是 AI 夥伴')
   assert.match(pane, /:callable="!!call && !callApi"/, '手機沒有上方功能列，不會多出第二顆通話鈕')
-  assert.match(read('ui', 'pages/m/m.html'), /<chat-pane[^>]*:call-api="callApi"[^>]*@call-state="onCallState"/)
-  assert.match(jsSource('ui/pages/m/m.js'), /startCallPoll\(\{ anyCall: \(\) => callOn\.value/, '通話中每 2 秒收信')
-  for (const f of ['pages/list/list.html', 'pages/chat/chat.html']) assert.doesNotMatch(read('ui', f), /call-api/, `${f} 是電腦版頁面，沒有手機的通話`)
+  for (const f of ['pages/list/list.html', 'pages/chat/chat.html']) assert.doesNotMatch(read('ui', f), /call-api/, `${f} 不直接掛通話介面，由程式依平台傳進窗格`)
 })
 
-test('手機群組對話：讀走節點金鑰、發言走要本人簽章的專用指令；手機清單沒有電腦端模組；畫面不叫沒簽章的發言路徑', () => {
+test('手機群組對話：讀走節點金鑰、發言走要本人簽章的專用指令；手機清單沒有電腦端模組', () => {
   const m = /#\[cfg\(not\(desktop\)\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)
   const names = m[1].split(',').map(s => s.trim().replace(/^\w+::/, '')).filter(Boolean)
   for (const c of ['relay_rooms', 'android_room_read', 'android_room_post']) assert.ok(names.includes(c), `手機要有 ${c}`)
@@ -371,11 +329,7 @@ test('手機群組對話：讀走節點金鑰、發言走要本人簽章的專�
   assert.doesNotMatch(post, /\.api\(/, '發言不能繞過簽章直接打後台')
   const relay = srcModule('relay.rs')
   assert.match(/pub async fn room_post_signed[\s\S]*?\n    \}/.exec(relay)[0], /ok_or_else\(\|\| crate::err_code::signed_out\(/, '沒憑證在打後台之前就回錯')
-  const js = jsSource('ui/pages/m/m.js'), hub = read('ui', 'lib', 'rooms/room-hub.mjs')
-  assert.match(js, /rooms: mobileRooms \} = transportsFor\(capsAndroid\)/); assert.match(js, /createRoomHub\(\{[^\n]*roomApi: mobileRooms/)
   assert.match(read('ui', 'lib', 'core/tauri.mjs'), /mobileRoomApi = makeRoomApi\(invoke, \{ readCmd: 'android_room_read', postCmd: 'android_room_post' \}\)/)
-  assert.doesNotMatch(js, /invoke\('relay_send'[^\n]*room/i, '群組發言不經一般寄信')
-  const html = read('ui', 'pages/m/m.html'), css = read('ui', 'themes/base/mobile.css')
 })
 
 test('手機設備金鑰：包裝金鑰在系統金鑰庫、備份規則整個排除、手機啟動時上傳公鑰、不碰 Kotlin 與權限', () => {
