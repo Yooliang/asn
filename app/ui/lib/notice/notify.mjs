@@ -40,9 +40,9 @@ export function createNotify({ table = MESSAGES, thresholds = D_THRESHOLDS, sink
     const msg = { key, text: filled.text, level: row.level, priority: eff, seconds: noticeSeconds(row, filled.text), friendId, rid: ctx.rid, action: row.action ?? '', onAction: ctx.onAction }
     const shown = []
     const away = !foreground()
-    if (away && row.background) {
-      if (seen(row.background, msg, ctx)) { sink(row.background).show(msg, ctx); shown.push(row.background) }
-    } else {
+    const stays = row.seconds === 0
+    if (away && row.background && seen(row.background, msg, ctx)) { sink(row.background).show(msg, ctx); shown.push(row.background) }
+    if (!(away && row.background) || stays) {
       const primary = row.place.find(p => seen(p, msg, ctx))
       if (primary) { sink(primary).show(msg, ctx); shown.push(primary) }
       if (row.entry && !seen(row.place[0], msg, ctx) && seen(row.entry, msg, ctx)) { sink(row.entry).show({ ...msg, entry: true }, ctx); shown.push(row.entry) }

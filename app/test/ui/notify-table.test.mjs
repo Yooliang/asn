@@ -176,8 +176,20 @@ test('#4361 notify：選項框看不到時，頂端入口出現；ASN 不在前�
   assert.deepEqual(r.notify('k', { peer: 'x' }).shown, ['A'])
   assert.equal(A.calls[0][1].entry, true)
   front = false
-  assert.deepEqual(r.notify('k', { peer: 'x' }).shown, ['系統通知'])
-  assert.equal(A.calls.length, 1, '不在前面時不另外出入口')
+  assert.deepEqual(r.notify('k', { peer: 'x' }).shown, ['系統通知', 'A'])
+  assert.equal(A.calls.length, 2, '秒數 0 的列背景是額外加的，回到 ASN 時入口已經在')
+})
+
+test('#4361 notify：ASN 不在前面時，會自己消失的列改走背景通道，秒數 0 的列（選項框）背景通道是額外加的，選項框照常出現', () => {
+  const E = fakeSink(), 系統通知 = fakeSink(), C = fakeSink(), 推播 = fakeSink()
+  let front = false
+  const r = rig([row({ key: 'e', place: ['E'], entry: 'A', background: '系統通知', level: 'warn', priority: 80, seconds: 0, backend: 'waiting', action: '前往' }), row({ key: 'c', place: ['C'], background: '推播', seconds: 4 })], { E, 系統通知, C, 推播 }, { foreground: () => front })
+  assert.deepEqual(r.notify('e', { peer: 'x' }).shown, ['系統通知', 'E'])
+  assert.equal(E.calls.filter(c => c[0] === 'show').length, 1)
+  assert.deepEqual(r.notify('c', { peer: 'x' }).shown, ['推播'])
+  assert.equal(C.calls.length, 0, '會自己消失的列：背景取代位置')
+  front = true
+  assert.deepEqual(r.notify('e', { peer: 'x' }).shown, ['E'])
 })
 
 test('#4361 notify：同時 B 另外留記錄；撤回清掉各位置並標記通知分頁那則已結束', () => {

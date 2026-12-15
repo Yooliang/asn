@@ -78,8 +78,9 @@ test('#4361 notify(鍵) 的鍵都要在訊息表裡；沒人用的鍵記進基�
   assert.deepEqual(unknown, [], '呼叫了訊息表沒有的鍵')
   const unused = MESSAGES.map(r => r.key).filter(k => !used.has(k)).sort()
   const base = golden(UNUSED)
-  assert.deepEqual(unused.filter(k => !base.includes(k)), [], '訊息表新增的鍵要同一張 PR 就有人呼叫；暫時沒人用的記進 app/test/golden/notify-unused.json 要有理由（只准減少）')
-  assert.deepEqual(base.filter(k => !unused.includes(k)), [], '這些鍵現在有人用了，請從 app/test/golden/notify-unused.json 刪掉')
+  assert.deepEqual(Object.entries(base).filter(([, why]) => typeof why !== 'string' || !why.trim()).map(([k]) => k), [], '每個沒人用的鍵都要寫一句理由（哪一張單搬進來）')
+  assert.deepEqual(unused.filter(k => !(k in base)), [], '訊息表新增的鍵要同一張 PR 就有人呼叫；暫時沒人用的記進 app/test/golden/notify-unused.json 要有理由（只准減少）')
+  assert.deepEqual(Object.keys(base).filter(k => !unused.includes(k)), [], '這些鍵現在有人用了，請從 app/test/golden/notify-unused.json 刪掉')
 })
 
 test('#4361 掃描器本身：抓得到新增的繞過與不在表裡的鍵', () => {
