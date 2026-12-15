@@ -2103,7 +2103,7 @@
     "release/release.mjs": 10,
     "release/setup_ci_secrets.mjs": 28,
     "release/site_files.mjs": 11,
-    "release/site_predeploy.mjs": 22,
+    "release/site_predeploy.mjs": 19,
     "release/site_record_check.mjs": 19,
     "release/site_record_platforms.mjs": 16,
     "release/site_verify_online.mjs": 4,
