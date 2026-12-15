@@ -329,6 +329,20 @@ async fn _2622_開關打開_名單上傳轉好的名字() {
     assert!(posted.contains(&"my-partner".to_string()) && !posted.contains(&"my partner".to_string()), "開關打開：上傳的是轉好的名字：{posted:?}");
 }
 
+#[tokio::test]
+async fn _2622_轉好的名字_夥伴同步與名單都帶同一個編號() {
+    let mut r = rig_ps(&[(5001, "my partner", SID_A)], &[], &[], None, true).await;
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    r.h.core.refresh_roster(T0 + 2_000).await;
+    let sync = r.h.fr.st.lock().unwrap().partner_posts.last().cloned().unwrap();
+    let synced = sync["windows"].as_array().unwrap().iter().find(|w| w["session_id"] == SID_A).unwrap();
+    assert_eq!(synced["name"], "my-partner", "夥伴同步送轉好的名字，後台那一列才認得：{sync}");
+    let id = synced["partner_id"].as_str().expect("夥伴同步帶編號");
+    let roster = r.h.fr.rosters().last().cloned().unwrap();
+    let agent = roster["agents"].as_array().unwrap().iter().find(|a| a["name"] == "my-partner").expect("名單有轉好的名字");
+    assert_eq!(agent["partner_id"], id, "名單宣告同一個編號，後台才列得出來：{roster}");
+}
+
 #[test]
 fn _2622_名單上傳在組好之後換成轉好的名字_問的是名單顯示開關() {
     let src = include_str!("../core/roster_upload.rs");
