@@ -1753,7 +1753,7 @@
     "app/ui/lib/launch/local-models.mjs": 16,
     "app/ui/lib/launch/model-catalog.mjs": 66,
     "app/ui/lib/launch/model-id.mjs": 6,
-    "app/ui/lib/launch/model-switch.mjs": 22,
+    "app/ui/lib/launch/model-switch.mjs": 20,
     "app/ui/lib/launch/open-wait.mjs": 8,
     "app/ui/lib/launch/pi-models.mjs": 22,
     "app/ui/lib/launch/pi-setup.mjs": 12,

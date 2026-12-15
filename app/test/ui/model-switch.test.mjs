@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CLAUDE_ALIAS_MODELS as CLAUDE_MODELS } from '../../ui/lib/launch/model-catalog.mjs'
-import { MODEL_QUERY_TIMEOUT_MS, canOfferModelSwitch, confirmText, createModelSwitcher, currentModelLabel, modelFamily, modelMenuState, modelRecord, resultView, submitSwitch } from '../../ui/lib/launch/model-switch.mjs'
+import { MODEL_QUERY_TIMEOUT_MS, MODEL_SWITCHING_PLUGIN_TEXT, MODEL_SWITCHING_TEXT, canOfferModelSwitch, confirmText, createModelSwitcher, currentModelLabel, modelFamily, modelMenuState, modelRecord, resultView, submitSwitch } from '../../ui/lib/launch/model-switch.mjs'
 import fs from 'node:fs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 const readUi = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8')
@@ -148,6 +148,15 @@ test('#4126 有外掛不關窗：確認框不說關窗；切換後目前模型�
   assert.equal(modelMenuState({ ok: true, canSwitch: true, idle: true, model: 'claude-sonnet-4-5', viaPlugin: true }).current, 'Sonnet')
   const list = jsSource('ui/pages/list/list.js')
   assert.match(list, /viaPlugin: Boolean\(modelDlg\.st\?\.raw\?\.viaPlugin\)/)
+})
+
+test('#4126 切換中的進度文字跟著確認框走：有外掛不說關窗，沒外掛照舊說會關窗', () => {
+  const plugin = confirmText('擁有者', 'Sonnet', 'Haiku', { viaPlugin: true }).busy
+  assert.equal(plugin, MODEL_SWITCHING_PLUGIN_TEXT)
+  assert.ok(!plugin.includes('舊視窗關掉') && !plugin.includes('新視窗'), plugin)
+  assert.ok(plugin.includes('不會關掉視窗'))
+  for (const o of [{}, { ownWindow: true }]) assert.equal(confirmText('擁有者', 'Sonnet', 'Haiku', o).busy, MODEL_SWITCHING_TEXT)
+  assert.match(MODEL_SWITCHING_TEXT, /舊視窗關掉/)
 })
 
 test('列表右鍵把後端的 ownWindow 傳進確認窗', () => {
