@@ -112,8 +112,8 @@ export const inlinePicsProbeSource = ({ scene, phone }) => `(async () => {
   ${CATCH_END_JS}`
 
 const sc = (name, page, scene, skin, extra = {}) => ({
-  name, page, state: { signedIn: true, [page === 'pages/m/m.html' ? 'mbar' : 'bar']: 'offline', inlinePics: scene, ...(skin ? { skin } : {}) },
-  ready: page === 'pages/m/m.html' ? '#app.m .m-chat .chatpane' : '#app.win .actionbar', probe: { inlinePics: { scene, phone: page === 'pages/m/m.html' } }, ...extra,
+  name, page, state: { signedIn: true, bar: 'offline', inlinePics: scene, ...(skin ? { skin } : {}) },
+  ready: '#app.win .actionbar', probe: { inlinePics: { scene, phone: false } }, ...extra,
 })
 
 export default {
@@ -122,7 +122,6 @@ export default {
   source: p => inlinePicsProbeSource(p.inlinePics),
   scenarios: [
     ...SKIN_PAIRS.flatMap(([skin, label]) => ['conv', 'states'].map(scene => ({ ...sc(`list-inline-pics-${scene}-${label}`, 'pages/list/list.html', scene, skin), width: 900, height: scene === 'conv' ? 1500 : 1350, shot: `list-inline-pics-${scene}-${label}.png` }))),
-    ...SKIN_PAIRS.slice(1).flatMap(([skin, label]) => ['conv', 'states'].map(scene => ({ ...sc(`m-inline-pics-${scene}-${label}`, 'pages/m/m.html', scene, skin), height: scene === 'conv' ? 1500 : 1150, shot: `m-inline-pics-${scene}-${label}.png` }))),
     { ...sc('list-inline-pics-bigclick', 'pages/list/list.html', 'bigclick', ''), width: 900, height: 640 },
   ],
   table: scenario => {

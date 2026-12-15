@@ -496,6 +496,8 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 用官網一行安裝（`site_official/public/install.sh`）裝的主機，安裝時就做好了，不用另外做；重跑那一行換的是服務實際在用的那一份（#4271）。自己照範本裝服務的主機，要在那台做一次（管理者身分）：從官網下載 `move-install.sh`（`site_official/public/move-install.sh`）後執行 `sudo sh move-install.sh`（只需要帶這一個檔過去；其他服務名用 `--unit`）。它把兩個執行檔放到服務帳號的 `~/.local/lib/asn-bridge/`、`~/.local/bin` 放連結、在 `/usr/local/lib/asn-bridge/` 放換回上一版的腳本、替服務加一個覆寫檔並重啟；起不來會撤掉覆寫檔照原樣啟動。現在裝的版本還不能自己更新時，它從官方發版下載（來源與傳輸方式和第一次手動安裝相同；之後每次更新都由已裝好的程式驗章）。新的安裝位置屬於服務帳號，也就是夥伴使用的同一個帳號。
 
+收件匣或自動回信服務（`asn-inbox.service`、`asn-respond.service`）正在跑時，重跑那一行不動服務，只看它的啟動指令：已經用 `move-install.sh --unit` 搬到同一個帳號的 `~/.local/lib/asn-bridge/`，就換那一份並提示重新啟動它；跑的是 `/usr/local/bin` 那一份就換那一份；其他位置或別的帳號，明講沒換到它、要怎麼做（#4299）。
+
 下載與檢查：版號讀官網 `update/latest.json`，檔案抓同版 GitHub Release 的 `asn-bridge_<版本>_linux_<處理器>`、`asn-cli_<版本>_linux_<處理器>` 與 `.sig`；公鑰是 `tauri.conf.json` 那一把（編譯時嵌入）。版本與處理器只認簽章涵蓋的檔名註記，必須比現在新。電腦版先發、官網 `latest.json` 還沒有 Linux 那一項時，視為已是最新，不提示、不下載（#3492、#3526）；有那一項、但檔案抓不到時回「還沒發出」。換檔前試跑（`--version`，橋另跑 `selfcheck`）。
 
 換檔與退回：留 `.prev` → 寫 `update-pending` → 改名換上 → 結束碼 75 讓服務重新拉起。開窗、換班進行中先等（最多 10 分鐘）。新版第一次成功回報在線才清記號；3 分鐘內沒回報就自己離開。起不來時由服務單元的步驟換回：啟動前數次數（三次沒確認，第四次啟動前換回）；以不重啟的結束碼 2、3 離開時，停止後步驟立刻換回並再啟動。換回後舊版向手機回報「新版啟動不了，已換回原來的版本」。同一時間只有一個更新（`update.lock`）。

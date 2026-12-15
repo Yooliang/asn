@@ -1,11 +1,5 @@
-// 冒煙探測「電腦對話裡的選項框檢查」（probe.deskAsk，asn#2439）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-// 情境（正在看 demo 的對話）：
-//  own  ＝自己這台的夥伴在問（合併模式）：框接在對話裡、只問這台不問後台、按了送本機一次、框收掉、對話留一行
-//  remote＝別台的夥伴在問：問後台，按了走後台簽章那一支，不碰本機送鍵
-//  chat ＝分開的對話視窗（快照由探測送），自己這台的夥伴，同 own
-//  term ＝切到終端時框不放出來
 import { OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
-import { LTERM_ME, LTERM_MEMBERS, LTERM_NODE, LTERM_PARTNERS, DTERM_ME, DTERM_MEMBERS, DTERM_NODE } from '../smoke-desk-term.mjs'
+import { LTERM_NODE, LTERM_PARTNERS, DTERM_ME, DTERM_MEMBERS, DTERM_NODE } from '../smoke-desk-term.mjs'
 import { storeWithMe } from '../smoke-me.mjs'
 import { PID } from '../smoke-codes.mjs'
 

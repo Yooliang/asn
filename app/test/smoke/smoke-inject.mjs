@@ -5,7 +5,7 @@ import { LINE_CHAT_MSGS, LINE_GROUP_MSGS, LINE_LOOK_ME } from './smoke-line.mjs'
 import { DTERM_ME, DTERM_ME2, DTERM_MEMBERS, DTERM_MEMBERS2, DTERM_NODE, LTERM_ME, LTERM_MEMBERS } from './smoke-desk-term.mjs'
 import {
   BAR_MEMBERS, cardsRoster, CHAT_MSGS_SAMPLE, CLOUD_BAR_ME, DNOTICE_ME, dnoticeMails, fakeTable, FPMARK_MEMBERS, GJUMP_MEMBERS, GJUMP_MSGS, GROUP_ME,
-  GROUP_OFFLINE_LONG_ROOM, GROUP_OFFLINE_ROOM, GROUP_ROOM, layoutAcctList, layoutRoster, legacyChats, legacyMails, legacyMe, legacyMembers,
+  GROUP_OFFLINE_LONG_ROOM, GROUP_OFFLINE_ROOM, GROUP_ROOM, layoutAcctList, layoutRoster,
   LINE_TABLE_MSGS, MACCT_ME, MACCT_MEMBERS, MANY_DEVICES, MBAR_ME, MBAR_MEMBERS, MCLOUD_LONG_MEMBERS, MCLOUD_MEMBERS, MCLOUD_OFFLINE_MEMBERS, mcloudAcctList, mcloudLongAcctList, MGROUP_ME, MLAUNCH_LAUNCHER, MNOTICE_ME,
   mpermreqRows, MTERMVIEW_TEXT, mtermviewFrames, noselfRoster, noticeMails, PARTNER_ME, PARTNER_MEMBERS, permDangerRows, PHOTO_ZOOM_FULL,
   PHOTO_ZOOM_MSGS, PROBES, TASKMGR_ME, TASKMGR_MEMBERS, taskmgrSnapshot, TASKS_SAMPLE, UNREAD_MEMBERS, unreadMails
@@ -120,12 +120,6 @@ export const tableFor = scenario => {
     const rows = v => [{ version: v, date: '', lines: [], platforms: ['官網', 'Play'] }]
     t.site_releases = []
     t.__releasesSeq = [rows('0.0.0'), rows('99.0.0')]
-  }
-  if (scenario.state.mnoticeLegacy) {
-    t.relay_list = { members: legacyMembers() }
-    t.relay_inbox = { messages: legacyMails() }
-    markAcked(t)
-    t.store_load = storeWithMe(t, legacyMe(scenario.state.mnoticeLegacy), { chats: JSON.stringify(legacyChats()) })
   }
   if (scenario.state.mtermview) {
     setRoster(t, MBAR_MEMBERS.claude, MBAR_ME)

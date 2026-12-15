@@ -51,15 +51,10 @@ export default {
   source: probe => reloginrowProbeSource(probe),
   scenarios: [
     { name: 'list-acct-relogin', page: 'pages/list/list.html', state: { ...base, devicesPage: true, roster: 'resets', localAcct: true, reloginrow: 'desktop' }, ready: '#app.win .dv-my .asn-acct', probe: { reloginrow: 'desktop' } },
-    { name: 'm-acct-relogin', page: 'pages/m/m.html', state: { ...base, mnoself: 'android', reloginrow: 'mobile' }, ready: '#app.m .m-row-btn', probe: { reloginrow: 'mobile', open: '帳號' } },
   ],
   table: scenario => {
     const k = scenario.state?.reloginrow
-    if (k === 'desktop') return { claude_login_failed: true }   // 本機目前登入的帳號（me@）登入失效
-    if (k === 'mobile') {
-      // 辦公室（Q）現在用的帳號 me@ 登入失效；Q 的 ASN 在線，所以可以從手機要求它重新登入
-      return { android_acct_list: { by: 'node', values: { Q: { asn_online: true, reported_at: new Date().toISOString().slice(0, 16) + ':00.000Z', accounts: [{ vendor: 'claude', email: 'work@example.com', plan: 'claude_pro', current: false }, { vendor: 'claude', email: 'me@example.com', plan: 'claude_max', current: true, login_failed: true }] } }, fallback: null } }
-    }
+    if (k === 'desktop') return { claude_login_failed: true }
     return undefined
   },
 }

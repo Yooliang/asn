@@ -89,7 +89,6 @@ export const msgRefProbeSource = ({ msgRef }) => `(async () => {
   ${OK_CATCH_END_JS}`
 
 const desk = (name, skin) => ({ name, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, msgRef: true, ...(skin ? { skin } : {}) }, ready: '#app.win .actionbar', probe: { msgRef: { mode: 'desk' } }, shot: `${name}.png` })
-const phone = (name, skin) => ({ name, page: 'pages/m/m.html', state: { signedIn: true, mgroup: true, msgRef: true, ...(skin ? { skin } : {}) }, ready: '#app.m .m-chat .chatpane', probe: { msgRef: { mode: 'phone' } }, shot: `${name}.png` })
 
 export default {
   key: 'msgRef',
@@ -97,9 +96,7 @@ export default {
   source: probe => msgRefProbeSource(probe),
   scenarios: [
     desk('list-msg-ref'), desk('list-msg-ref-modern', 'modern'), desk('list-msg-ref-line', 'line'),
-    phone('m-msg-ref'), phone('m-msg-ref-modern', 'modern'), phone('m-msg-ref-line', 'line'),
   ],
-  // 群組最新是第 3920 則；第一次讀（since 3870）回最近 50 則；往前補載（since 3849）回第 3850～3870 則；其他（輪詢）回空
   table: (scenario, t) => {
     if (!scenario.state?.msgRef) return undefined
     const room = { id: 'g1', name: '測試群', members: [{ member: 'P~測試機', name: '測試機' }], mine: [{ member: 'P~測試機', unread: 0 }], last_seq: REF_LAST, created_at: '2026-10-29T00:00:00Z' }

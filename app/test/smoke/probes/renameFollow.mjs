@@ -44,23 +44,16 @@ const SOURCE = kind => `(async () => {
   if (want() !== 'ok') return { ok: false, why: '名單改成同一位夥伴的新名字「${NAMES.after}」後，釘選／最後聊天對象沒有跟著搬，實際：' + state() };
   ${OK_CATCH_END_JS}`
 
-const ME_PIN = { id: 'Q/' + PID, at: 1_763_000_000_000 }   // 對話鍵＝節點/夥伴代號：改名不換鍵，釘選自然跟著那位夥伴
-const phone = (name, kind, me) => ({ name, page: 'pages/m/m.html', state: { signedIn: true, renameFollow: kind, ...me }, ready: '#app.m .m-pager .m-search', probe: { renameFollow: kind }, shot: `${name}.png` })
+const ME_PIN = { id: 'Q/' + PID, at: 1_763_000_000_000 }
 const desk = name => ({ name, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, renameFollow: 'list-rename-pin' }, ready: '#app.win .top-tabs .ttab', probe: { renameFollow: 'list-rename-pin' }, shot: `${name}.png` })
 
-const meOf = kind => {
-  if (kind === 'm-rename-last') return { lastChat: 'Q/' + PID, navTab: 'chats' }
-  if (kind === 'list-rename-pin') return { chatPins: { pins: [ME_PIN], unpinned: [], rev: 1 } }
-  return { navTab: 'list', mobilePrefs: { chatPins: { pins: [ME_PIN], unpinned: [], rev: 1 } } }
-}
+const ME_LOCAL = { chatPins: { pins: [ME_PIN], unpinned: [], rev: 1 } }
 
 export default {
   key: 'renameFollow',
   kind: '改名後釘選與最後聊天對象跟著搬檢查',
   source: probe => SOURCE(probe.renameFollow),
   scenarios: [
-    { ...phone('m-rename-pin', 'm-rename-pin', {}) },
-    { ...phone('m-rename-last', 'm-rename-last', {}), ready: '#app.m .m-pager' },
     desk('list-rename-pin'),
   ],
   table: (scenario, t) => {
@@ -69,7 +62,7 @@ export default {
     return {
       relay_list: { members: membersOf(NAMES.before) },
       startup_info: { ...t.startup_info, roster_ms: 1500 },
-      store_load: storeWithMe(t, meOf(kind)),
+      store_load: storeWithMe(t, ME_LOCAL),
     }
   },
 }

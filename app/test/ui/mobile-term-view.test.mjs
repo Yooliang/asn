@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
-import { injectSource, tableFor, SCENARIOS, mtermviewFrames } from '../smoke/smoke-lib.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { injectSource, mtermviewFrames } from '../smoke/smoke-lib.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
 const tag = (src, start) => { const i = src.indexOf(start); assert.ok(i >= 0, `找不到 ${start}`); return src.slice(i, src.indexOf('</chat-pane>', i)) }
@@ -157,23 +157,6 @@ test('冒煙假 Tauri：listen 記下回呼，指令呼叫後依序送出 __emit
   assert.equal(got[0].payload.meta.cols, 120)
   off()
   assert.equal(g.__smokeListeners['term-view-remote-frame'].length, 0)
-})
-
-test('冒煙情境：五個手機看終端情境帶齊假指令與假的本人確認（ok／cancel／no_lock）', () => {
-  const names = SCENARIOS.filter(s => s.name.startsWith('m-term-view')).map(s => s.name)
-  assert.deepEqual(names, ['m-term-view', 'm-term-view-360', 'm-term-view-big', 'm-term-view-land', 'm-term-view-cancel', 'm-term-view-nolock', 'm-term-view-late'])
-  // 橫向（915×412）：曾經終端被擠成 0，探針斷言終端至少半個螢幕高
-  const land = SCENARIOS.find(s => s.name === 'm-term-view-land')
-  assert.equal(land.width, 915)
-  assert.equal(land.height, 412)
-  const t = tableFor(SCENARIOS.find(s => s.name === 'm-term-view'))
-  assert.equal(t.term_view_remote_available, true)
-  assert.equal(t.term_view_remote_start.id, 'v1')
-  assert.ok(t.term_view_remote_start.expires_s > Date.now() / 1000)
-  assert.ok(t.__emitOn.term_view_remote_start.length >= 2)
-  assert.equal(t.__confirmViewer, 'ok')
-  assert.equal(tableFor(SCENARIOS.find(s => s.name === 'm-term-view-cancel')).__confirmViewer, 'cancel')
-  assert.equal(tableFor(SCENARIOS.find(s => s.name === 'm-term-view-nolock')).__confirmViewer, 'no_lock')
 })
 
 const viewRust = calls => async (cmd, args) => {

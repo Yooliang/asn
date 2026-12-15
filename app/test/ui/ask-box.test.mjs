@@ -1,5 +1,3 @@
-// 對話裡的選項框（asn#2439）：什麼時候出框、框裡給什麼、按過之後寫哪一行。
-// 整條流程（真瀏覽器）在 test/smoke/probes/askBox.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { BOX_TEXT, askFor, barFor, boxView, plateWaiting, recordText, waitsChoice } from '../../ui/lib/notice/ask-box.mjs'

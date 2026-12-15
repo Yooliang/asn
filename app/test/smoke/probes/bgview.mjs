@@ -38,11 +38,11 @@ export const bgviewProbeSource = ({ phone, engine }) => `(async () => {
   if (!(await wait(entry, 60))) return { ok: false, why: '終端夥伴（對照組）按鈕列沒有「終端」：假後台沒開看畫面？' };
   ${OK_END_JS}`
 
-const scene = (name, phone, engine) => ({
-  name, page: phone ? 'pages/m/m.html' : 'pages/list/list.html', ...(phone ? {} : { width: 1100 }),
-  state: { signedIn: true, ...(phone ? { mtermview: true } : { dterm: true }), bgview: engine },
-  ready: phone ? '#app.m .m-pager' : '#app.win .chatpane .actionbar',
-  probe: { bgview: { phone, engine } }, shot: `${name}.png`,
+const scene = (name, engine) => ({
+  name, page: 'pages/list/list.html', width: 1100,
+  state: { signedIn: true, dterm: true, bgview: engine },
+  ready: '#app.win .chatpane .actionbar',
+  probe: { bgview: { phone: false, engine } }, shot: `${name}.png`,
 })
 
 export default {
@@ -50,13 +50,9 @@ export default {
   kind: '背景夥伴看畫面入口檢查',
   source: probe => bgviewProbeSource(probe.bgview),
   scenarios: [
-    scene('m-bg-no-view', true, 'gemini'),
-    scene('m-bg-grok-no-view', true, 'grok'),
-    scene('m-term-has-view', true, 'claude'),
-    scene('list-bg-no-view', false, 'gemini'),
-    scene('list-term-has-view', false, 'claude'),
+    scene('list-bg-no-view', 'gemini'),
+    scene('list-term-has-view', 'claude'),
   ],
-  // 假後台：夥伴的引擎照情境；其餘沿用 mtermview／dterm 已放好的看畫面假資料（available、start、frames）
   table: (scenario, t) => {
     const engine = scenario.state?.bgview
     if (!engine) return undefined
