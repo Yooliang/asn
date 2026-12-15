@@ -1,0 +1,9 @@
+{
+  "reason": "#2425 更新頁的檢查結果、版本記錄提示與 Play 更新提示由舊樣式換成共用的狀態行與提示元件：字級、顏色與間距跟共用規範走，舊手機頁 m.html 也掛同一個更新面板，所以四個外觀情境跟著變；只有提示樣式與位置變，文字與行為不變。",
+  "scenarios": [
+    "m-set-update-360",
+    "m-set-update-aero",
+    "m-set-update-line",
+    "m-set-update-modern"
+  ]
+}
