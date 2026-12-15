@@ -130,6 +130,7 @@ export const ITEM_NEEDS = build(
   group([], 'file.me.pendingDeviceName', 'file.me.pendingDeviceNameBase'),
   group([], 'file.local.asnCloudNodes'),
   group([], 'file.local.asnNoticeDismissedBatch'),
+  group([], 'file.local.asnNoticeNotified'),
   group([], 'file.onboard.done'),
   group([], 'file.settings.old_names'),
   group(['quotaReader'], 'file.quota-readers.grok_usage', 'file.quota-readers.agy_usage', 'file.quota-readers.extra_claude_usage'),

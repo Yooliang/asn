@@ -47,13 +47,13 @@ import { setDeviceNameOnboard, syncPendingDeviceName } from '../../lib/device/de
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 
 
-applyPlatformAttrs(document.documentElement, ATTRS_ANDROID)   // data-input／data-layout（#1763 F2）；目前沒有樣式用到
+applyPlatformAttrs(document.documentElement, ATTRS_ANDROID)
 import { buildLocalNotices, createLocalNoticeStore } from '../../lib/notice/notice-local.mjs'
+import { installNoticeD } from '../../lib/notice/notify-sinks.mjs'
 import { createLaunchNotice } from '../../lib/launch/launch-notice.mjs'
 const { createApp, reactive, ref, computed, watch } = Vue
-let fgListener = null   // 版本紀錄的重讀（#1501）掛在這裡：外殼的前景事件與 visibilitychange 都會走到 tellFg，不另掛一套監聽
+let fgListener = null
 export function setFgListener(v) { fgListener = v }
-// 手機的 [ASN] 記錄也寫進 App 自己資料夾的 ui.log（#2129 ①，規則同電腦版）；越早裝越好，啟動過程的失敗也記得到
 installUiLog({ source: 'mobile' })
 export const CONN_LABEL = { connecting: '連線中…', on: '已連線', off: '連線中斷，重試中' }
 const shellHub = createWindowHub()
@@ -167,10 +167,10 @@ export const nodeAsnLast = ref({})
 export const nodeCloudOnline = ref([])
 export const localDismiss = createLocalNoticeStore({ reactive })
 export const launchResultNotice = createLaunchNotice({ reactive, goRoster: () => goTab('list') })
-export const localNotices = computed(() => buildLocalNotices({ launch: launchResultNotice.st.pending, unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st }))
+export const mobileNoticeD = installNoticeD({ reactive })
+export const localNotices = computed(() => buildLocalNotices({ launch: launchResultNotice.st.pending, unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st, notified: mobileNoticeD.st.list }))
 export const dismissLocalNotice = row => { localDismiss.dismiss(row); launchResultNotice.dismiss(row) }
 export const actLocalNotice = (row, id) => launchResultNotice.act(row, id)
-// 設備順序與手動顯示的隱藏設備：存在這支手機自己的設定（asn-me.json 的 deviceOrder／deviceShown／deviceRemoved）當離線快取，有登入就與帳號層同步（lib/device/device-sync.mjs）
 export const devPrefs = reactive({ deviceOrder: [], deviceShown: [], deviceRemoved: [], deviceRev: 0, deviceSynced: false })
 export const logs = reactive({})
 export const avatars = ref({})

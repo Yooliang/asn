@@ -37,6 +37,7 @@ import { createRosterFailWatch } from '../../lib/roster/roster-fail-bar.mjs'
 import { createSysAlertWatch } from '../../lib/notice/sys-alert-bar.mjs'
 import { createPartnerSyncWatch } from '../../lib/partner/partner-sync-bar.mjs'
 import { createKeylessWatch, listedHere } from '../../lib/partner/keyless-watch.mjs'
+import { installNoticeD } from '../../lib/notice/notify-sinks.mjs'
 import { buildLocalNotices, confirmOf, createLocalNoticeStore, runLocalConfirm } from '../../lib/notice/notice-local.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
 import { createReloginWatch, roomsNoteText } from '../../lib/account/relogin-bar.mjs'
@@ -83,15 +84,15 @@ if (!info.shot && caps.bridge) {
   void sysAlertWatch.refresh()
   void partnerSyncWatch.refresh()
   void keylessWatch.refresh()
-  setInterval(() => void rosterFailWatch.refresh(), 60_000)   // 登入提醒那行有守門測試逐字釘住，不能合併，所以名單橫幅另掛同節奏一條
-  setInterval(() => void sysAlertWatch.refresh(), 60_000)   // 同上，系統告警橫幅另掛一條
-  setInterval(() => void partnerSyncWatch.refresh(), 60_000)   // 同上，夥伴資料同步橫幅另掛一條
-  setInterval(() => void keylessWatch.refresh(), 60_000)   // 同上，舊內建通道夥伴的通知另掛一條
+  setInterval(() => void rosterFailWatch.refresh(), 60_000)
+  setInterval(() => void sysAlertWatch.refresh(), 60_000)
+  setInterval(() => void partnerSyncWatch.refresh(), 60_000)
+  setInterval(() => void keylessWatch.refresh(), 60_000)
 }
-// 通知分頁最上面的本機通知（位置 G）：舊內建通道夥伴（等級 A）、還沒更新的電腦上的夥伴（等級 C）。關掉的記錄存在這台的本機設定
 export const localDismiss = createLocalNoticeStore({ reactive })
-export const localNotices = computed(() => buildLocalNotices({ keyless, unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st }))
-export const localConfirm = ref(null)   // 按了動作、等使用者確認的那一則：{ key, id, text, yes, danger }
+export const noticeD = installNoticeD({ reactive })
+export const localNotices = computed(() => buildLocalNotices({ keyless, unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st, notified: noticeD.st.list }))
+export const localConfirm = ref(null)
 export const dismissLocalNotice = row => { localDismiss.dismiss(row); if (localConfirm.value?.key === row.key) localConfirm.value = null }
 export const askLocalNotice = (row, id) => { localConfirm.value = { key: row.key, id, ...confirmOf(id, keyless) } }
 export const cancelLocalNotice = () => { localConfirm.value = null }

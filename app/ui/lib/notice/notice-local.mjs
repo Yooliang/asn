@@ -6,8 +6,8 @@ import { AsnButton, AsnConfirm } from '../core/ui-kit.mjs'
 import { getLocal, setLocal } from '../settings/local-prefs.mjs'
 import { LAUNCH_ACTION_TEXT } from '../launch/launch-stage.mjs'
 import { hasCjk } from './plain-errors.mjs'
+import { noticeTime } from './notice.mjs'
 
-/** 存「關掉的是哪一批」的本機設定鍵（電腦版與手機版各存各的） */
 export const DISMISSED_KEY = 'asnNoticeDismissedBatch'
 export const KEYLESS_KIND = 'keyless'
 export const UNNUMBERED_KIND = 'unnumbered'
@@ -48,15 +48,25 @@ export const hasNewMember = (recorded, members) => { const old = new Set(String(
 export function readDismissed(storage = undefined) {
   const out = { [KEYLESS_KIND]: '', [UNNUMBERED_KIND]: '' }
   try {
-    const raw = getLocal(DISMISSED_KEY, storage)   // 本機偏好的唯一出口（讀不到回 null、不丟錯）
+    const raw = getLocal(DISMISSED_KEY, storage)
     const v = raw ? JSON.parse(raw) : null
     if (v && typeof v === 'object') for (const k of Object.keys(out)) if (typeof v[k] === 'string') out[k] = v[k]
-  } catch { /* 讀不到：當沒關掉過 */ }
+  } catch (e) { console.info('[ASN] 本機通知：關掉的記錄讀不出來，當沒關掉過', String(e?.message ?? e)) }
   return out
 }
-/** 寫回去；寫不進去（私密視窗、被擋）就算了，只是下次開啟會再出現一次 */
 export function writeDismissed(dismissed, storage = undefined) {
-  setLocal(DISMISSED_KEY, JSON.stringify({ [KEYLESS_KIND]: dismissed?.[KEYLESS_KIND] ?? '', [UNNUMBERED_KIND]: dismissed?.[UNNUMBERED_KIND] ?? '' }), storage)   // 存不進去 setLocal 自己吞掉
+  setLocal(DISMISSED_KEY, JSON.stringify({ [KEYLESS_KIND]: dismissed?.[KEYLESS_KIND] ?? '', [UNNUMBERED_KIND]: dismissed?.[UNNUMBERED_KIND] ?? '' }), storage)
+}
+
+export const NOTIFY_KIND = 'notify'
+export const NOTIFY_ENDED = '已結束'
+export const notifyCount = n => (n > 1 ? `，共 ${n} 次` : '')
+
+export function notifiedRows(list, now = Date.now()) {
+  return (Array.isArray(list) ? list : []).filter(e => e && typeof e.text === 'string' && Number.isFinite(e.at)).sort((a, b) => b.at - a.at).map(e => ({
+    key: `local:${NOTIFY_KIND}:${e.dkey}`, kind: NOTIFY_KIND, level: e.level, batch: e.dkey, title: e.text, lines: [], text: e.text,
+    note: `${noticeTime(e.at, now)}${notifyCount(e.count)}${e.ended ? `（${NOTIFY_ENDED}）` : ''}`, actions: [], dismissible: false, t: e.at, ended: e.ended === true,
+  }))
 }
 
 const launchRow = ({ id, name }) => {
@@ -64,11 +74,10 @@ const launchRow = ({ id, name }) => {
   return { key: `local:${LAUNCH_KIND}`, kind: LAUNCH_KIND, level: 'A', batch: id, title, lines: [], text: title, note: '', actions: [{ id: 'roster', label: LAUNCH_ACTION_TEXT.roster, disabled: false }], dismissible: true }
 }
 
-/** 通知列的內容。keyless＝{ removable, config, removing, filling, failed }；unnumberedList＝[{ node, name }]；nodeNames＝節點 → 電腦名；dismissed＝readDismissed 的結果 */
-export function buildLocalNotices({ launch = null, keyless = null, unnumberedList = [], nodeNames = {}, dismissed = {} } = {}) {
+export function buildLocalNotices({ launch = null, keyless = null, unnumberedList = [], nodeNames = {}, dismissed = {}, notified = [], now = Date.now() } = {}) {
   const rows = launch ? [launchRow(launch)] : []
   const removable = [...new Set(keyless?.removable ?? [])], config = [...new Set(keyless?.config ?? [])], sameName = [...new Set(keyless?.sameName ?? [])]
-  const stuck = keyless?.stuck && Array.isArray(keyless.stuck.names) ? keyless.stuck : null   // 設定補好了、但還沒回到名單的那幾位：通知留著
+  const stuck = keyless?.stuck && Array.isArray(keyless.stuck.names) ? keyless.stuck : null
   const all = [...new Set([...removable, ...config, ...sameName, ...(stuck?.names ?? [])])]
   if (all.length) {
     const batch = keylessBatchKey(removable, [...config, ...sameName, ...(stuck?.names ?? [])])
@@ -107,14 +116,12 @@ export function buildLocalNotices({ launch = null, keyless = null, unnumberedLis
       })
     }
   }
-  return rows
+  return [...rows, ...notifiedRows(notified, now)]
 }
 
-/** 原因已經不在的那一種，把「關掉」的記錄清掉（之後又出現同一批，就是新的狀況，要再提醒）；回新物件。
- *  還不知道（keyless、unnumberedList 給 null：狀態還沒讀到、名單還沒載入）的那一種不動，免得一開機就把記錄洗掉 */
 export function pruneDismissed(dismissed, { keyless = null, unnumberedList = null } = {}) {
   const out = { ...readEmpty(), ...dismissed }
-  if (keyless && !(keyless.removable?.length || keyless.config?.length || keyless.sameName?.length) && !keyless.stuck) out[KEYLESS_KIND] = ''   // 補好但還沒放回名單（stuck）的那則還在，關掉的記錄不能清
+  if (keyless && !(keyless.removable?.length || keyless.config?.length || keyless.sameName?.length) && !keyless.stuck) out[KEYLESS_KIND] = ''
   else if (keyless) out[KEYLESS_KIND] = shrinkRecord(out[KEYLESS_KIND], [...(keyless.removable ?? []), ...(keyless.config ?? []), ...(keyless.sameName ?? []), ...(keyless.stuck?.names ?? [])])
   if (Array.isArray(unnumberedList) && !unnumberedList.length) out[UNNUMBERED_KIND] = ''
   else if (Array.isArray(unnumberedList)) out[UNNUMBERED_KIND] = shrinkRecord(out[UNNUMBERED_KIND], unnumberedMembers(unnumberedList))
