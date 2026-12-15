@@ -9,21 +9,13 @@
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
-/// 改前備份最多留幾份
 const FILL_BACKUPS_KEEP: usize = 3;
-/// 備份檔名前綴（同資料夾）
 const FILL_BACKUP_PREFIX: &str = "agents.json.bak-";
-/// 補編號失敗給畫面看的白話（原因與檔案路徑寫進 log）
 const FILL_FAILED: &str = "沒有補成功，原本的設定沒有被改動，請稍後再試。";
-/// 補編號寫進去了但驗證不過、已還原
 const FILL_RESTORED: &str = "補設定時出了問題，已恢復成原本的樣子，請稍後再試。";
-/// 補編號後驗證不過又沒能還原
-const FILL_HALF: &str = "補設定做到一半出了問題，而且沒能完全恢復。請先關閉再重新開啟 ASN；還是不對的話請告訴管理者。";
-/// 設定本身壞了（不是 JSON、不是 UTF-8、含註解或尾逗號、缺少 workers 陣列）：重試不會好，要講使用者能做的事（不出現檔名與「設定檔」）
-const FILL_BAD_FORMAT: &str = "ASN 的設定有格式問題，ASN 不會去動它，請告訴管理者處理。";
-/// 備份之後、寫入之前，設定被別人改過：放棄這次，不蓋掉對方的修改（再按一次會好）
+const FILL_HALF: &str = "補設定做到一半出了問題，而且沒能完全恢復。請關閉再重新開啟 ASN。";
+const FILL_BAD_FORMAT: &str = "ASN 的設定有格式問題，ASN 不會去動它，請到那台電腦把設定改對再試。";
 const FILL_CHANGED: &str = "ASN 的設定剛剛被改動過，這次沒有寫入，請再按一次。";
-/// 備份檔名前綴後面接的時間戳位數（`{ms:016}`）；只有「前綴＋這麼多位數字」才算 ASN 自己的備份
 const FILL_BACKUP_STAMP_LEN: usize = 16;
 
 fn json_skip_ws(b: &[u8], mut i: usize) -> usize {

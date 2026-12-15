@@ -42,7 +42,9 @@ export function releasesOf(versions, key, content = name => `內容 ${name}`) {
 }
 
 export const hasSh = spawnSync('sh', ['-c', 'command -v sha256sum'], { encoding: 'utf8' }).status === 0
-export const skip = !hasSh && '找不到 sh 與 sha256sum'
+export const SKIP_WINDOWS = '這批測試模擬 Linux 安裝，只在 Linux、macOS 跑'
+export const skipReason = (platform, shFound) => (platform === 'win32' ? SKIP_WINDOWS : !shFound && '找不到 sh 與 sha256sum')
+export const skip = skipReason(process.platform, hasSh)
 
 export const BRIDGE = `#!/bin/sh
 echo "bridge $1 $(cat | wc -c | tr -d ' ')" >> "$ASN_TEST_DIR/calls"
