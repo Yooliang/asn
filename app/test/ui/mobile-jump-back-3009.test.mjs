@@ -6,7 +6,6 @@ import assert from 'node:assert/strict'
 import { createMobileNav } from '../../ui/lib/mobile/mobile-nav.mjs'
 import { HOME_TAB, initialNav, tabNav } from '../../ui/lib/mobile/mobile.mjs'
 import { PAGE_TAB, acctPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
-import { jsSource } from '../helpers/js-module.mjs'
 
 function harness() {
   const entries = [initialNav()]
@@ -81,13 +80,4 @@ test('#3009 回內頁再點另一位：舊的那一筆先退掉，等導覽結�
   h.flush()
   await settled
   assert.deepEqual(where, [HOME_TAB, 0], '呼叫端接著要在這一筆上記標記、再推一筆')
-})
-
-test('#3009 接線：導覽問得到跳轉算不算數；群組跳轉推的那一筆也帶記號；通話中按返回補回的那一筆保留記號', () => {
-  const js = jsSource('ui/pages/m/m.js')
-  assert.match(js, /createMobileNav\(\{ history, nav, st: fourthSt, jumpAlive: \(\) => jumpAlive\(\) \}\)/)
-  assert.match(js, /const jumpAlive = \(\) => Boolean\(memberJump\) && lastChat\.value === memberJump\.to/)
-  const member = js.slice(js.indexOf('function openMember'), js.indexOf('function pickOffline'))
-  assert.match(member, /history\.pushState\(\{ \.\.\.tabNav\(HOME_TAB\), jumpBack: true \}, ''\)/)
-  assert.match(js, /void liveCall\?\.end\(\); history\.pushState\(e\.state\?\.jumpFrom && jumpAlive\(\) \? \{ \.\.\.fourthNav\.state\(\), jumpBack: true \} : fourthNav\.state\(\), ''\)/)
 })

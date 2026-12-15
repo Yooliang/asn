@@ -107,10 +107,10 @@ import { createApp, reactive, ref, computed, watch } from './boot.mjs'
 import {
   CONN_LABEL, autoAddClaude, autoCheck, autostart, bridge, checkUpdate, closeTo,
   devPrefs, frame, guard, info, installUpdate, isChatPinned, me, nickNotice,
-  meStore, notifyPrefs, nowPlaying, releases, reloadReleases, savedMe, showNowPlaying, skin, trayOk, upd
+  notifyPrefs, nowPlaying, releases, reloadReleases, savedMe, showNowPlaying, skin, trayOk, upd
 } from './startup-prefs.mjs'
 import { createPhonePush } from './phone-push.mjs'
-import { createPhoneVibrate, phonePrefsSaver } from './phone-vibrate.mjs'
+import { createPhoneVibrate } from './phone-vibrate.mjs'
 import { accountAuthApi, phoneUsageApi } from './ops-transport.mjs'
 import { chatBarApi, opDialogApi, piLocalApi } from './ops-transport.mjs'
 import {
@@ -149,7 +149,7 @@ import {
   activateTab, addBarRecord, buddyMenuOpenChat, closeOneChatTab, closePanel, decideCard, goNotice, groupFlow, narrowGoto,
   markAllNotices, noticeAll, noticeSelRow, noticeShown, noticeUnreadN, noticeView, nudgeTo, openChat,
   openGroupMenu, openMember, openNoticeRow, openPanel, roomMenuPick, saveMe, sendAttachTo, sendMsg, setMode,
-  setPaneCall, taskMgr, voice, voiceCfg, phoneShell, readAloud, phoneDict, phoneCall, bellTaps
+  setPaneCall, taskMgr, voice, voiceCfg, phoneShell, readAloud, phoneDict, phoneCall, bellTaps, phonePrefs, savePhonePrefs, phoneVoice
 } from './chat-open.mjs'
 import {
   adI, adopt, adoptClose, adoptDo, adoptLoad, adoptRelease, adoptUnlockAsk, adoptUnlockCancel,
@@ -184,8 +184,6 @@ import { AsnAcctDone, AsnAcctIncoming, AsnDeviceAcct } from '../../parts/account
 import { AsnLaunchNotice, AsnModelDlg } from '../../parts/launch-dialogs.mjs'
 import { LAUNCH_ACTION_TEXT } from '../../lib/launch/launch-stage.mjs'
 
-const phonePrefs = reactive({ value: savedMe.mobilePrefs })
-const savePhonePrefs = phonePrefsSaver({ store: meStore, base: savedMe, resave: () => saveMe() })
 const phonePush = caps.push && !info.shot ? createPhonePush({ native: phoneShell?.push ?? null, prefs: phonePrefs, state: reactive({ value: 'unavailable' }), save: savePhonePrefs }) : null
 const phoneVibrate = caps.vibrate && !info.shot ? createPhoneVibrate({ prefs: phonePrefs, save: savePhonePrefs, bridge: phoneShell }) : null
 
@@ -295,7 +293,7 @@ const app = createApp({
       avSelf: selfSeed(info.node, info.window_name), avMates: sampleSeeds(friends.value),
       notify: phoneVibrate ? { ...notifyPrefs.value, ...phoneVibrate.values() } : notifyPrefs.value, skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble,
       tabDim: dims.tabDim, groupDim: dims.groupDim,
-      voice: { cfg: { tts_voice: voiceCfg.tts_voice, tts_auto: voiceCfg.tts_auto, stt_lang: voiceCfg.stt_lang, stt_model: voiceCfg.stt_model }, enabled: ttsVoices.value.enabled, voices: ttsVoices.value.voices, sttReady: Boolean(sttSt.value?.ready), installBusy: voice.state.install.busy, note: voice.state.install.text || voiceMsg.value || sttText.value },
+      voice: isPhone ? phoneVoice.view() : { cfg: { tts_voice: voiceCfg.tts_voice, tts_auto: voiceCfg.tts_auto, stt_lang: voiceCfg.stt_lang, stt_model: voiceCfg.stt_model }, enabled: ttsVoices.value.enabled, voices: ttsVoices.value.voices, sttReady: Boolean(sttSt.value?.ready), installBusy: voice.state.install.busy, note: voice.state.install.text || voiceMsg.value || sttText.value },
       taskMgr: taskMgr.view(),
       devices: deviceTree.value, myAccounts: myAccounts.value, quotaReaders: quotaReadersView(quotaReaders.state),
       install: installView(agentInstall.state),
@@ -335,7 +333,7 @@ const app = createApp({
         case 'avatar-style': setAvatarStyle(value, emit); break
         case 'tabDim': setTabDim(value); break
         case 'groupDim': dims.groupDim = value; break
-        case 'voice-save': await saveVoice(value); break
+        case 'voice-save': if (isPhone) phoneVoice.set(value); else await saveVoice(value); break
         case 'voice-install': await installFromSettings(); break
         case 'reload': await Promise.all([accounts.refresh(), accounts.refreshRoster(), accounts.loadReports(otherDeviceNodes())]); break
         case 'acct-switch': await accounts.switchTo(value); break
@@ -448,6 +446,7 @@ const app = createApp({
       fourth: narrowFourth, st: narrowFourthSt, setSt: narrowSetSt, summary: catSub, apply: applySetting,
       wakeDevices: () => void replacePace.wake(), updateWaiting: () => upd.phase !== 'idle' && !!upd.info, phone: isPhone, settle: () => (narrowBack.busy() ? narrowBack.whenSettled() : null),
     }))
+    watch(() => isPhone && (narrowSet.panel?.catKey === 'voice' || normalizeCatKey(ui.panel.setting) === 'voice'), on => { if (on) void phoneVoice.load() }, { immediate: true })
     const narrowDevice = useDevicePane({ panel: computed(() => narrowSet.panel), viewing: fourthViewing, deviceTree, openChat, rel: releases, loadRel: reloadReleases })
     const wideDevice = useDevicePane({ panel: computed(() => ({ catKey: 'devices', dev: wideDev.value })), viewing: wideDeviceShown, deviceTree, openChat, rel: releases, loadRel: reloadReleases })
     watch(() => narrowSet.panel?.catKey, k => { if (k) settingShown(k) })

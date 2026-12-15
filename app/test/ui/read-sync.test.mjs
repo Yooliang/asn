@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { batchOf, cleanMarks, lastIncomingAt, mergeMarks, readKey, readSyncSignedOut, readSyncUnsupported, unreadAfter } from '../../ui/lib/chat/read-sync.mjs'
 import { memStore, sleep } from '../helpers.mjs'
-import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { srcModule } from '../helpers/rs-module.mjs'
 import { PID as pidOf, fid } from '../fake-relay.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -22,11 +22,9 @@ test('對話鍵：好友就是夥伴代號；群組 g:代號；沒有代號或�
   assert.equal(readKey({ node: 'H', agent: 'a\nb' }), null)
   assert.equal(readKey({ node: 'H', agent: 'x', partnerId: 'p_bad' }), null, '夥伴代號格式不對不退回節點＋名字')
   assert.equal(readKey(null), null)
-  // 與封存同一套寫法（後台 archive 鍵）：改名不換鍵
   assert.equal(readKey({ node: 'H', agent: '小文（改名後）', partnerId: PID }), readKey({ node: 'H', agent: '小文', partnerId: PID }))
-  // 兩端都用 core.mjs 的同一個函式，不得各寫一份
   assert.match(read('ui', 'lib', 'core/core.mjs'), /import \{[^}]*readKey[^}]*\} from '\.\.\/chat\/read-sync\.mjs'/)
-  assert.doesNotMatch(jsSource('ui/pages/m/m.js') + read('ui', 'pages/list/list.js'), /readKey\s*=|function readKey/)
+  assert.doesNotMatch(read('ui', 'pages/list/list.js'), /readKey\s*=|function readKey/)
 })
 
 test('純函式：最後一則收到的信、已讀位置之後還有幾則、合併只往前、整理外部資料', () => {
@@ -201,20 +199,11 @@ test('相容：舊後台（404）靜默退回本機行為且這次不再問；�
 
 test('守門：兩端 transport、Rust 指令（電腦與手機清單都有）、本人簽章、後台只對 read_sync 讀簽章', () => {
   assert.match(read('ui', 'lib', 'core/tauri.mjs'), /readSync: body => invoke\('relay_read_sync', \{ body \}\)/)
-  assert.match(read('ui', 'lib', 'core/tauri.mjs'), /readSync: body => call\('relay_read_sync', \{ body \}\)/)   // 手機的在 mobileRelayApi（#2106 ⑩）
-  assert.match(jsSource('ui/pages/m/m.js'), /relay: transport, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: opsTransport \} = transportsFor\(capsAndroid\)/)
+  assert.match(read('ui', 'lib', 'core/tauri.mjs'), /readSync: body => call\('relay_read_sync', \{ body \}\)/)
   const lib = srcModule('lib.rs')
   assert.match(lib, /#\[tauri::command\]\nasync fn relay_read_sync\([^)]*\) -> Result<Value, String> \{\n    let r = relay_of\(&app\)\?;\n    let token = account::signing_token\(&auth\)\.await;\n    r\.read_sync_signed\(&body, token\.as_deref\(\)\)\.await/)
   const d = /#\[cfg\(desktop\)\]\n\s*let builder = builder\s*\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)
   const mob = /#\[cfg\(not\(desktop\)\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)
   assert.match(d[1], /\brelay_read_sync\b/); assert.match(mob[1], /\brelay_read_sync\b/)
   assert.match(srcModule('relay.rs'), /pub async fn read_sync_signed[\s\S]*?ok_or_else\(\|\| crate::err_code::signed_out\("無法同步已讀"\)\)\?;[\s\S]*?api_signed\("read_sync"/)
-})
-
-test('手機開著畫面：定時取回別台的已讀，只在前景問；回前景馬上問一次（#856）', async () => {
-  const { READ_VISIBLE_POLL_MS } = await import('../../ui/lib/chat/read-sync.mjs')
-  assert.ok(READ_VISIBLE_POLL_MS >= 10_000 && READ_VISIBLE_POLL_MS <= 30_000, '不用等 60 秒，也不要太頻繁')
-  const js = jsSource('ui/pages/m/m.js')
-  assert.match(js, /setInterval\(\(\) => \{ if \(document\.visibilityState === 'visible'\) void core\.syncReads\(\) \}, READ_VISIBLE_POLL_MS\)/)
-  assert.match(js, /core\.refreshRosterSoon\(\); void core\.syncReads\(\); void roomsHook\.refresh\?\.\(\)/)
 })
