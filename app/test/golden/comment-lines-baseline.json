@@ -1856,7 +1856,6 @@
     "app/ui/lib/settings/advanced.mjs": 5,
     "app/ui/lib/settings/compact-handoff.mjs": 2,
     "app/ui/lib/settings/guides.mjs": 1,
-    "app/ui/lib/settings/local-prefs.mjs": 2,
     "app/ui/lib/settings/look-info.mjs": 7,
     "app/ui/lib/settings/mod-line.mjs": 4,
     "app/ui/lib/settings/other-account-auto.mjs": 2,
