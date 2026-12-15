@@ -44,7 +44,7 @@ export const AsnAddDevice = {
     }
     const options = computed(() => addAccountOptions(props.accounts, st.value.account))
     const pickAccount = e => { const o = options.value.find(x => x.value === e.target.value); props.flow.state.account = o ? { vendor: o.vendor, account: o.account } : null }
-    const cancel = () => { const bind = st.value.bind; props.flow.close(); emit('cancel', bind) }
+    const cancel = () => { const bind = st.value.bind, vendor = st.value.vendor; props.flow.close(); emit('cancel', bind, vendor) }
     const signedOut = computed(() => st.value.signedIn === false)
     const joinedName = computed(() => props.flow.secretJoined())
     const desc = computed(() => props.flow.description())
@@ -132,7 +132,7 @@ export const AsnAddDevice = {
         <template v-if="!st.req.bind">
           <label class="cch-field"><span class="cch-label">{{ T.nameLabel }}</span><input class="cch-input ad-name" type="text" maxlength="40" v-model="st.name" :disabled="st.busy" @keydown.enter.prevent></label>
           <asn-note v-if="st.req.cloud">{{ T.nameNote }}</asn-note>
-          <label class="cch-field" v-if="st.req.cloud && !st.req.claimed"><span class="cch-label">{{ T.accountLabel }}</span>
+          <label class="cch-field" v-if="st.req.cloud"><span class="cch-label">{{ T.accountLabel }}</span>
             <select class="cch-input ad-account" :value="accountValue(st.account)" :disabled="st.busy" @change="pickAccount">
               <option value="">{{ T.noAccount }}</option>
               <option v-for="o in options" :key="o.value" :value="o.value">{{ o.label }}</option>

@@ -182,7 +182,7 @@ async function submit() {
     return say(L.BIND_TEXT.review)
   }
   const sent = request
-  const req = L.buildApproveRequest({ token, userCode: $('code').value, name: $('name').value, nodeId: $('nodeid').value, bind: sent?.bind === true, account: sent?.claimed ?? null })
+  const req = L.buildApproveRequest({ token, userCode: $('code').value, name: $('name').value, nodeId: $('nodeid').value, bind: sent?.bind === true })
   if (req.error) return say(req.error)
   const reply = await post(req.url, req.init)
   const res = L.readApproveReply(reply.status, reply.body)
@@ -191,7 +191,7 @@ async function submit() {
     token = null
     $('form').hidden = true
     $('warn').hidden = true
-    $('done').textContent = L.doneText({ cloud: !!sent?.cloud, name: res.name, id: res.id, bind: sent?.bind === true, account: sent?.claimed ?? null })
+    $('done').textContent = L.doneText({ cloud: !!sent?.cloud, name: res.name, id: res.id, bind: sent?.bind === true })
     $('done').hidden = false
     history.replaceState(null, '', '/link/')
     return

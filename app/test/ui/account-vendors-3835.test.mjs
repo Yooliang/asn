@@ -7,7 +7,7 @@ import { createAddDevice } from '../../ui/lib/account/add-device.mjs'
 import { CLAIM_PLATFORM, describeRequest, readPeekBody } from '../../ui/lib/account/host-approve.mjs'
 import { AsnAccountList } from '../../ui/parts/account-list.mjs'
 import { AsnAccountCard } from '../../ui/parts/account-card.mjs'
-import { addAccountOptions } from '../../ui/parts/add-device.mjs'
+import { AsnAddDevice, addAccountOptions } from '../../ui/parts/add-device.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import * as W from '../../../site/public/link/logic.mjs'
 
@@ -148,9 +148,13 @@ test('#3835 自報 existing／new 與未經驗證措辭照定案', () => {
   assert.deepEqual(peek.claimed, { vendor: 'muse', account: 'mochi@example.test' })
   assert.match(describeRequest(peek, NOW, '完成'), /代理自報的帳號是 Muse「mochi@example\.test」。廠牌與信箱是代理自己填的，未經驗證，請核對是不是你的帳號。這個帳號已經在帳號頁上了；按完成會再綁一個雲端對話到它。/)
   assert.deepEqual(W.readPeekReply(200, body), peek, '網頁核准頁與 App 同一份解析')
-  assert.equal(W.describeRequest(peek, NOW), describeRequest(peek, NOW), '網頁與 App 說明句同文')
-  const req = W.buildApproveRequest({ token: 't', userCode: 'ABCD-2345', name: '麻糬', nodeId: '', account: peek.claimed })
-  assert.deepEqual(JSON.parse(req.init.body).account, { vendor: 'muse', email: 'mochi@example.test' }, '網頁核准帶自報身分才綁')
+  assert.match(W.describeRequest(peek, NOW), /官網按核准只會加入、不會綁帳號/, '官網核准不綁，說明句要講明')
+  assert.doesNotMatch(W.describeRequest(peek, NOW), /會再綁一個雲端對話/)
+  const req = W.buildApproveRequest({ token: 't', userCode: 'ABCD-2345', name: '麻糬', nodeId: '' })
+  assert.equal(JSON.parse(req.init.body).account, undefined, '官網核准不帶自報帳號綁定')
+  assert.doesNotMatch(W.doneText({ cloud: true, name: '麻糬', id: 'n-1' }), /綁到/)
+  const link = read('../../../site/public/link/link.mjs')
+  assert.doesNotMatch(link, /claimed/, '官網核准頁不把自報帶進 approve')
   assert.equal(W.errorText('account_mismatch'), CLAIM_TEXT.mismatch)
 })
 
@@ -184,7 +188,7 @@ test('#3835 沒自報的新增雲端：按完成只加入不綁帳號', async ()
   assert.deepEqual(api.calls.at(-1), ['claim', 'ABCD-2345', 'muse-cloud', null])
 })
 
-test('#3835 電腦新增設備流程：廠商框加號不帶帳號、自報預選綁定、不一致擋下', async () => {
+test('#3835 電腦新增設備流程：廠商框加號不帶帳號、自報預選但可選不掛帳號、不一致擋下', async () => {
   const peek = { kind: 'cloud', name: '麻糬', age_s: 60, claimed: { vendor: 'muse', email: 'mochi@example.test' }, account_state: 'new' }
   const api = { ...fakeApi(peek), approve: async () => { throw new Error('不該走不綁核准') } }
   const flow = createAddDevice({ api, status: async () => ({ signed_in: true }) })
@@ -198,6 +202,24 @@ test('#3835 電腦新增設備流程：廠商框加號不帶帳號、自報預�
   assert.match(flow.description(), /代理自報的帳號是 Muse「mochi@example\.test」/)
   await flow.confirm()
   assert.deepEqual(api.calls.at(-1), ['claim', 'ABCD-2345', '麻糬', { vendor: 'muse', account: 'mochi@example.test' }, ''])
+  const api3 = { ...fakeApi(peek), approve: async (code, name, nodeId, bind) => { api3.calls.push(['approve', code, name, nodeId, bind]); return { id: 'n-2', name } } }
+  const flow3 = createAddDevice({ api: api3, status: async () => ({ signed_in: true }) })
+  flow3.start('agent')
+  flow3.toCode()
+  flow3.input(0, 'ABCD2345')
+  await flush()
+  assert.deepEqual(flow3.state.account, { vendor: 'muse', account: 'mochi@example.test' }, '自報預選')
+  const shown = mountComponent(AsnAddDevice, { flow: flow3, accounts: rosterView({ accounts: [entry('muse', 'mochi@example.test')] }, { now: NOW }) })
+  await flush(shown)
+  try {
+    const sel = shown.find('select.ad-account')
+    assert.ok(sel, '自報存在時下拉不藏')
+    assert.deepEqual([...sel.options].map(o => o.textContent), ['不掛帳號', 'Muse・mochi@example.test'], '不掛帳號可選')
+  } finally { shown.unmount() }
+  flow3.state.account = null
+  await flow3.confirm()
+  assert.deepEqual(api3.calls.at(-1), ['approve', 'ABCD-2345', '麻糬', '', false], '選不掛帳號就只加入不綁')
+  assert.equal(api3.calls.filter(c => c[0] === 'claim').length, 0)
   const api2 = { ...fakeApi({ ...peek, claimed: { vendor: 'claude', email: 'me@example.test' } }), approve: async () => ({}) }
   const flow2 = createAddDevice({ api: api2, status: async () => ({ signed_in: true }) })
   flow2.start('agent', { vendor: 'muse' })

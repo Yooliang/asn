@@ -20,11 +20,9 @@ const entry = (vendor, account, plan = 'max') => ({
   vendor, account, plan, windows: [{ name: 'weekly', left_pct: 72, resets_at: null, read_at: iso(NOW - 3 * H), read_node: NODE }],
   seen_at: iso(NOW - H), seen_node: NODE, nodes: [{ node: NODE, current: true, reported_at: iso(NOW - H) }],
 })
-// 兩個廠牌：Claude 兩個帳號、Codex 一個帳號（rosterView 真的算出來的 { title, empty, vendors }）
 const MY = rosterView({ now: iso(NOW), accounts: [entry('claude', 'one@x.test'), entry('claude', 'two@x.test', 'pro'), entry('codex', 'c@x.test', 'plus')] }, { nodeLabel, now: NOW })
 const EMPTY_MY = rosterView({ now: iso(NOW), accounts: [] }, { nodeLabel, now: NOW })
 const SECTIONS = MY.vendors
-// 登入失效條：用真的 loginLostNotices，餵一台登入失效的設備列
 const NOTICES = loginLostNotices(MY.vendors, (vendor, a) => (vendor === 'claude' && a.account === 'one@x.test' ? [{ node: NODE, label: '家用機', self: true, loginFailed: true }] : []))
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')

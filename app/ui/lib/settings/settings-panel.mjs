@@ -120,7 +120,7 @@ export const SettingsPanel = {
     const startAdd = page => { backToList(); add.value.start(page) }
     const pairCloud = b => { add.value.start('agent', { bind: b }); act('open-setting', 'devices') }
     const addCloud = vendor => { add.value.start('agent', { vendor }); act('open-setting', 'devices') }
-    const addCancel = bind => { if (bind) act('open-setting', 'accounts') }
+    const addCancel = (bind, vendor) => { if (bind || vendor) act('open-setting', 'accounts') }
     const curDev = computed(() => devs.value.find(d => d.key === picked.value) ?? null)
     const view = ref('info')
     const openInfo = key => { if (addSt.value) addSt.value.listMsg = ''; picked.value = key; view.value = 'info'; askRemove.value = false; renaming.value = false }

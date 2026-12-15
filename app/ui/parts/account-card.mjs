@@ -66,7 +66,7 @@ export const AsnAccountCard = {
     const hoverIn = (node, ev) => { if (ev?.pointerType === 'mouse' || ev?.pointerType === undefined) holdThen(node) }
     const hoverOut = ev => { if (ev?.pointerType === 'mouse' || ev?.pointerType === undefined) hideTip() }
     const pressDown = (node, ev) => { if (ev?.pointerType !== 'mouse') holdThen(node, () => { hideTimer = setTimeout(hideTip, SHOW_MS) }) }
-    const pressUp = () => { clearTimeout(holdTimer); holdTimer = 0 }   // 放開只取消「還沒到的長按」，已顯示的留著到時間自己收
+    const pressUp = () => { clearTimeout(holdTimer); holdTimer = 0 }
     onBeforeUnmount(clearTimers)
     const pairableVendor = computed(() => CLOUD_PAIR_VENDORS.includes(props.vendor))
     const hasCloud = computed(() => Boolean(props.cloud) || pairableVendor.value)

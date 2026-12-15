@@ -143,6 +143,7 @@
 
 :root[data-skin="line"] .tm-tag{background:var(--ls-soft);color:var(--accent)}
 :root[data-skin="line"] .toolbar .tool{color:var(--muted)}
+:root[data-skin="line"] .dv-vempty{color:var(--muted)}
 :root[data-skin="line"] .more-menu button > .mi-ic{grid-row:1 / span 2}
 :root[data-skin="line"] .more-menu button > :not(.mi-ic){grid-column:2}
 :root[data-skin="line"] .m-ops-item:has(> .mi-ic) > :not(.mi-ic){grid-column:2}

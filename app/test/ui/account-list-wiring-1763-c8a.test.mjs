@@ -27,7 +27,6 @@ test('#1763 C8a 鎖：電腦殼（settings-panel.mjs）與手機殼（m.html）�
 
 test('#1763 C8a／#3835：元件逐字用原本的 class（電腦 dv-*、手機 m-dv-*），新增 class 只有加號、手風琴與空狀態那八個', () => {
   for (const cls of LIST_CLASSES) assert.ok(has(list, cls), `元件要有原本的 ${cls}`)
-  // 元件裡所有 class 屬性值的字都在原本的集合裡（加上原本電腦與手機空清單句用的 m-fine）
   const used = new Set([...list.matchAll(/class="([^"]+)"/g)].flatMap(m => m[1].split(/\s+/)))
   assert.deepEqual([...used].filter(c => !LIST_CLASSES.includes(c)).sort(), ['m-fine'], '元件沒有清單外的新增 class')
 })

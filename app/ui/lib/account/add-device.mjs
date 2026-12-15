@@ -223,7 +223,8 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
     const name = bind ? '' : cleanName(s.name)
     if (!bind && !name) { s.msg = NEED_NAME_TEXT; return }
     if (seen.cloud && claimMismatch(s.bind, s.vendor, seen.claimed)) { s.msg = CLAIM_TEXT.mismatch; return }
-    const account = seen.cloud ? (seen.claimed ?? s.account) : null
+    if (seen.cloud && seen.claimed && s.account && !sameAccount(s.account, seen.claimed)) { s.msg = CLAIM_TEXT.mismatch; return }
+    const account = seen.cloud ? s.account : null
     const nodeId = bind ? '' : String(s.nodeId).trim()
     const mine = ++ask
     s.busy = true; s.msg = ''

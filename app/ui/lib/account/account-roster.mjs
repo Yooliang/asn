@@ -304,7 +304,6 @@ export const usedOnText = row => (row?.usedOn ?? []).map(n => (n.current ? `${n.
 
 export const DEVICE_BUTTON_TEXT = { group: '用在哪幾台' }
 
-/** 帳號卡設備列：按鈕上的字（電腦、手機同一份，#2111）。readTip＝負責回報額度那台旁「N 天前」標籤被停住／長按時顯示的字（#2698，取代原本的「額度回報」標籤） */
 export const CLOUD_PAIR_VENDORS = Object.freeze(['claude', 'codex', 'grok', 'muse'])
 export const ROSTER_VENDORS = Object.freeze(['claude', 'codex', 'gemini', 'grok', 'minimax', 'muse'])
 export const ACCOUNT_LIST_TEXT = Object.freeze({ empty: '還沒有帳號', emptyPair: '還沒有帳號，按右上角的「＋」新增雲端', add: '＋', addLabel: label => `新增雲端到${label}`, expand: label => `展開${label}帳號`, collapse: label => `收起${label}帳號` })

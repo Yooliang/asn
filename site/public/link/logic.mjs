@@ -71,8 +71,8 @@ export function buildPeekRequest({ token, userCode }) {
 export const CLAIM_PLATFORM = { claude: 'Claude', codex: 'Codex', grok: 'Grok', muse: 'Muse' }
 export const CLAIMED_TEXT = {
   note: '廠牌與信箱是代理自己填的，未經驗證，請核對是不是你的帳號。',
-  existing: go => `這個帳號已經在帳號頁上了；按${go}會再綁一個雲端對話到它。`,
-  fresh: go => `帳號頁上還沒有這個帳號；按${go}綁定後，代理回報時會長出卡片。`,
+  existing: go => `這個帳號已經在帳號頁上了；官網按${go}只會加入、不會綁帳號，要綁請在 ASN 帳號頁配對。`,
+  fresh: go => `帳號頁上還沒有這個帳號；官網按${go}只會加入、不會綁帳號，要綁請在 ASN 帳號頁按廠商框「＋」。`,
   mismatch: '代理自報的帳號和要綁的不一樣，沒有加入。請核對後重新申請。',
   none: go => `這個代理沒有自報帳號，按${go}只會加入、不會綁帳號，帳號頁可能不會出現新卡片。`,
 }
@@ -123,18 +123,17 @@ export const replaceWarning = peek => (peek?.ok && peek.bind && peek.replacesKey
 export const approveLabel = peek => (peek?.ok && peek.bind ? BIND_TEXT.button : '核准')
 export const needsTyping = (peek, typed) => !!(peek?.ok && peek.bind && !typed)
 
-export function doneText({ cloud, name, id, bind, account }) {
+export function doneText({ cloud, name, id, bind }) {
   const shown = name || id
   if (bind) return `已確認「${shown}」（節點代號 ${id}）是你本人的設備。回到那台設備，幾秒內會自動完成；這個頁面可以關掉了。`
-  const claimed = cleanClaimed(account)
   return cloud
-    ? `已讓雲端代理「${shown}」加入（節點代號 ${id}）${claimed ? `，並綁到 ${CLAIM_PLATFORM[claimed.vendor] ?? claimed.vendor} 帳號「${claimed.account}」` : ''}。代理幾秒內會自己完成設定，之後會出現在你的雲端代理清單；這個頁面可以關掉了。`
+    ? `已讓雲端代理「${shown}」加入（節點代號 ${id}）。代理幾秒內會自己完成設定，之後會出現在你的雲端代理清單；這個頁面可以關掉了。`
     : `已核准「${shown}」（節點代號 ${id}）。回到主機畫面，幾秒內會自動完成；這個頁面可以關掉了。`
 }
 
 const hasControl = s => /[\u0000-\u001f\u007f-\u009f]/.test(s)
 
-export function buildApproveRequest({ token, userCode, name, nodeId, bind, account }) {
+export function buildApproveRequest({ token, userCode, name, nodeId, bind }) {
   if (!token) return { error: '請先登入' }
   const uc = normalizeUserCode(userCode)
   if (!uc) return { error: '請輸入主機上顯示的 8 碼設備碼（例如 ABCD-2345）' }
@@ -150,8 +149,6 @@ export function buildApproveRequest({ token, userCode, name, nodeId, bind, accou
   const id = String(nodeId ?? '').trim()
   if (id && !NODE_ID_RE.test(id)) return { error: '節點代號只能用英文、數字、-、_，最多 32 個字' }
   const body = { user_code: uc, name: nm }
-  const claimed = cleanClaimed(account)
-  if (claimed) body.account = { vendor: claimed.vendor, email: claimed.account }
   if (id) body.node_id = id
   return {
     url: `${RELAY_URL}?action=device_code_approve`,

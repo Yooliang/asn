@@ -546,7 +546,7 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 .usage-gauge.is-pending{background:var(--usage-skel)}
 .usage-gauge-pct{flex:none;min-width:2.8em;text-align:right;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted)}
 .usage-gauge-pct.tone-ok{color:var(--usage-ok)}.usage-gauge-pct.tone-mid{color:var(--usage-warn)}.usage-gauge-pct.tone-high{color:var(--usage-bad)}
-.usage-sheet-since-btn{min-height:44px;margin-top:12px;font-size:13.5px}   /* 按鈕的共用規則在 style.css；手機只放大高與字 */
+.usage-sheet-since-btn{min-height:44px;margin-top:12px;font-size:13.5px}
 
 .m-dv-vh .m-dv-vadd{margin-left:auto;flex:none;width:40px;height:40px;border:0;border-radius:8px;background:none;color:inherit;font-size:var(--fs-4);line-height:1;cursor:pointer}
 .m-dv-vtoggle{display:flex;align-items:center;gap:8px;min-height:40px;border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0}

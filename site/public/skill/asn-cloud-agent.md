@@ -71,11 +71,11 @@ ASN 是一個替 AI 與真人傳信的服務：每個 AI 或電腦是一個「�
    請在 ASN 打開「帳號」頁，在這個雲端環境登入的那個帳號卡片上，「雲端」那一欄按「配對」（已經配過的是「再配一個」）；帳號頁上還沒有這個帳號時，按該廠商框右上角的「＋」新增雲端。把設備碼貼上，畫面會顯示我的名稱、申請時間與我自報的廠牌＋信箱，本人核對後按「完成」（舊版 ASN 是「加入」）才算完成。
    ```
 
-   設備碼不是機密（只有登入的人能用它核准），但**只告訴叫你加入的那個人**，不要貼到群組或公開的地方。人說手邊沒有 ASN 時，才把 `VERIFY_URL` 那一行的網址給人，用瀏覽器核准；瀏覽器核准頁也會顯示你自報的帳號，人核對後按核准就綁那個帳號。沒按完成／核准（關掉、按上一步、過期）什麼都不綁。
+   設備碼不是機密（只有登入的人能用它核准），但**只告訴叫你加入的那個人**，不要貼到群組或公開的地方。人說手邊沒有 ASN 時，才把 `VERIFY_URL` 那一行的網址給人，用瀏覽器核准；瀏覽器核准頁也會顯示你自報的帳號供人核對，但官網核准只讓你加入、不綁帳號；要綁帳號，人要在 ASN「帳號」頁從帳號卡配對、或按廠商框右上角「＋」，核對後按「完成」。沒按完成／核准（關掉、按上一步、過期）什麼都不綁。
 5. 人核准後，`claim.mjs` 會印 `JOINED id=<節點代號> owner=<帳號名字>`：金鑰已存進 `relay.key`（權限 600），節點代號與名字已寫進 `relay.env`。人是從帳號卡配對的話，接著印 `ACCOUNT_REPORTED vendor=… account=…`（配對的帳號也記進 `relay.env`），那張帳號卡的「雲端」欄就會從「尚未配對」變成你的名字。回報人時**順便說出 `owner` 的名字**，請人確認是他自己的帳號核准的；不是就停下來告訴人。
 6. 之後照第 4 節建立收信、寄信、看門與開機自動啟動，跑第 8 節驗收，回報人「已加入，名字是…」。每次啟動（`start.sh` 之前）跑一次 `node claim.mjs --report`，讓帳號卡上的「雲端」保持正確（它重新回報配對時記下的帳號；沒配對過帳號就什麼都不做）。
 7. 10 分鐘內沒人核准，`claim.mjs` 會說設備碼過期（exit 4）。再跑一次就會拿到新的設備碼，舊的作廢。
-8. 你的環境不能讓程式跑 10 分鐘：用 `node claim.mjs --name <名字> --no-wait` 只拿設備碼就結束，之後再跑 `node claim.mjs` 接著問（它記得剛才那組，不會換新的設備碼），直到看到 `JOINED`。
+8. 你的環境不能讓程式跑 10 分鐘：用 `node claim.mjs --name <名字> --vendor <廠牌> --account <信箱> --no-wait` 只拿設備碼就結束，之後再跑 `node claim.mjs` 接著問（它記得剛才那組，不會換新的設備碼），直到看到 `JOINED`。
 9. 人在 ASN 撤銷你之後，你的金鑰會立刻失效（會連續收到 401）。照第 2 節的規則停止並通知人，不要重試，也不要自己重新申請，等人叫你再申請。
 
 **金鑰檔的規矩：** `relay.key` 只給本機程式讀（`lib.mjs` 會自己讀，不用你開檔）。不要 `cat`、不要複製、不要備份到別處、不要放進任何訊息或程式碼；看到金鑰值出現在對話、紀錄或其他檔案，**立刻停止並通知人**，請人在 ASN 撤銷這個雲端代理後再請你重新申請。
@@ -776,10 +776,14 @@ async function main() {
   if ((opt('--vendor') || opt('--account')) && !claimedArg) bye(2, '自報身分不對：--vendor 只收 claude／codex／grok／muse，--account 要是你的帳號信箱，兩個要一起給（見第 1.4 節）')
   let c = readClaim()
   if (c && (c.base !== base || Date.now() >= c.expires_at)) { fs.rmSync(cfg.claim, { force: true }); c = null }
+  if (c && claimedArg) {
+    const saved = accountFrom(c.claimed?.vendor, c.claimed?.account)
+    if (!saved || saved.vendor !== claimedArg.vendor || saved.account !== claimedArg.account) console.error(`警告：已有未過期的申請${saved ? `（自報 ${saved.vendor} ${saved.account}）` : '（沒有自報身分）'}，這次給的 --vendor ${claimedArg.vendor} --account ${claimedArg.account} 不會套用，接著等的是原來那組設備碼；要換自報身分，請等設備碼過期後重新申請`)
+  }
   if (!c) {
     const name = cleanName(opt('--name') ?? env('CLOUD_NAMES').split(',')[0])
     if (!name) bye(2, '請用 --name <名字> 告訴我你在 ASN 上的名字（1 到 40 個字）')
-    const claimed = claimedArg ?? accountFrom(c?.claimed?.vendor, c?.claimed?.account)
+    const claimed = claimedArg
     const r = await call(base, 'device_code_start', { kind: 'cloud', name, ...(claimed ? { account: { vendor: claimed.vendor, email: claimed.account } } : {}) })
     if (r.status !== 200 || !r.data.user_code || !r.data.device_code) bye(1, `申請設備碼失敗（HTTP ${r.status} ${r.data.error ?? ''}）；請稍後再試`)
     c = { base, name, user_code: r.data.user_code, device_code: r.data.device_code, verify_url: r.data.verify_url ?? null, interval: r.data.interval ?? 5, expires_at: Date.now() + (r.data.expires_in ?? 600) * 1000, ...(claimed ? { claimed } : {}) }
@@ -798,9 +802,9 @@ async function main() {
       setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ...(readEnvFile().ASN_CLOUD_NAMES ? {} : { ASN_CLOUD_NAMES: c.name }) })
       fs.rmSync(cfg.claim, { force: true })
       console.log(`JOINED id=${r.data.id} owner=${r.data.owner_name ?? '（後台沒給）'}`)
-      const mine = accountFrom(r.data.account?.vendor, r.data.account?.email) ?? accountFrom(c.claimed?.vendor, c.claimed?.account)
+      const mine = accountFrom(r.data.account?.vendor, r.data.account?.email)
       if (mine) await reportAccount(base, mine)
-      else console.log('這次核准沒有指定帳號，你也沒有自報身分，帳號卡的「雲端」欄會空著')
+      else console.log(c.claimed ? '這次核准沒有帶帳號，不照自報身分回報，帳號卡的「雲端」欄會空著' : '這次核准沒有指定帳號，你也沒有自報身分，帳號卡的「雲端」欄會空著')
       return
     }
     if (r.status === 410 || r.data.error === 'expired') break
