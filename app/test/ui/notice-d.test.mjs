@@ -75,6 +75,32 @@ test('#4362 通知分頁顯示：排在本機要你動手的通知後面，一�
   } finally { m.unmount() }
 })
 
+test('#4362 兩個視窗各自安裝：寫前先重讀，後寫的不蓋掉先寫的；別的視窗寫了，聽到儲存事件就重讀', () => {
+  const s = memory(), hooks = []
+  const watchStorage = h => { hooks.push(h); return () => {} }
+  const a = createNoticeDStore({ storage: s, now: () => 1_000_100, watchStorage, ...quiet })
+  const b = createNoticeDStore({ storage: s, now: () => 1_000_100, watchStorage, ...quiet })
+  a.sink.write(entry({ dkey: 'a', text: 'A 寫的' }))
+  b.sink.write(entry({ dkey: 'b', text: 'B 寫的' }))
+  assert.deepEqual(readEntries(s, 1_000_100).map(e => e.dkey).sort(), ['a', 'b'], '兩視窗各寫一則，都在')
+  assert.equal(a.st.list.length, 1, '沒收到事件前 A 的畫面還是舊的')
+  for (const h of hooks) h()
+  assert.deepEqual(a.st.list.map(e => e.dkey).sort(), ['a', 'b'], '收到儲存事件 A 重讀')
+  b.sink.write(entry({ dkey: 'a', text: 'A 寫的' }))
+  assert.equal(readEntries(s, 1_000_100).find(e => e.dkey === 'a').count, 2, '同一則在另一個視窗再寫，次數接著累加')
+})
+
+test('#4362 名單頁與手機頁都接上：各自安裝 D 出口，並把寫進來的通知交給 buildLocalNotices', async () => {
+  const fs = await import('node:fs')
+  for (const f of ['../../ui/pages/m/boot.mjs', '../../ui/pages/list/core-roster.mjs']) {
+    const src = fs.readFileSync(new URL(f, import.meta.url), 'utf8')
+    assert.match(src, /installNoticeD\(\{ reactive \}\)/, f)
+    assert.match(src, /buildLocalNotices\(\{[^\n]*notified: \w*[nN]oticeD\.st\.list/, f)
+  }
+  const rows = buildLocalNotices({ launch: null, unnumberedList: [], notified: [entry({ at: 5 })], now: 5 })
+  assert.deepEqual(rows.map(r => r.kind), ['notify'])
+})
+
 test('#4362 端到端：notify 一則真的表上的資訊以上訊息，進通知分頁，再叫一次累加，撤回標已結束', () => {
   const table = [{ ...MESSAGES[0], key: 'x', place: ['C', 'A'], level: 'warn', priority: 60, text: '{peer} 好了', slots: { peer: '夥伴名' }, action: '看' }]
   const st = createNoticeDStore({ storage: memory(), now: () => 1_000_000, ...quiet })

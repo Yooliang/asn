@@ -22,25 +22,36 @@ export function readEntries(storage = undefined, now = Date.now()) {
   }
 }
 
-export function createNoticeDStore({ reactive = x => x, storage = undefined, now = () => Date.now(), log = (...a) => console.info(...a) } = {}) {
+const defaultWatch = handler => {
+  if (typeof globalThis.addEventListener !== 'function') return () => {}
+  const on = ev => { if (ev?.key === D_KEY || ev?.key === null) handler() }
+  globalThis.addEventListener('storage', on)
+  return () => globalThis.removeEventListener('storage', on)
+}
+
+export function createNoticeDStore({ reactive = x => x, storage = undefined, now = () => Date.now(), watchStorage = defaultWatch, log = (...a) => console.info(...a) } = {}) {
   const st = reactive({ list: readEntries(storage, now()) })
+  const reload = () => { st.list = readEntries(storage, now()) }
+  const stop = watchStorage(reload)
   const save = () => {
     try { setLocal(D_KEY, JSON.stringify(st.list), storage) } catch (e) { log('[ASN] 通知分頁：存不進本機', String(e?.message ?? e)) }
   }
   const sink = {
     write(e) {
       if (!clean(e)) { log('[ASN] 通知分頁：這一則格式不對，不寫入'); return }
+      reload()
       const prev = st.list.find(x => x.dkey === e.dkey)
       const entry = { dkey: e.dkey, key: e.key, text: e.text, level: e.level, priority: e.priority, friendId: e.friendId ?? '', at: e.at, count: (prev?.count ?? 0) + 1, ended: false }
       st.list = pruneEntries([...st.list.filter(x => x.dkey !== e.dkey), entry], now())
       save()
     },
     end(dkey) {
+      reload()
       const hit = st.list.find(x => x.dkey === dkey)
       if (!hit || hit.ended) return
       st.list = st.list.map(x => (x.dkey === dkey ? { ...x, ended: true } : x))
       save()
     },
   }
-  return { st, sink, save }
+  return { st, sink, save, reload, stop }
 }

@@ -1939,7 +1939,7 @@
     "app/ui/pages/list/use-devices-voice.mjs": 56,
     "app/ui/pages/list/use-tabs-prefs.mjs": 29,
     "app/ui/pages/login/login.js": 6,
-    "app/ui/pages/m/boot.mjs": 85,
+    "app/ui/pages/m/boot.mjs": 81,
     "app/ui/pages/m/m.html": 39,
     "app/ui/pages/m/m.js": 35,
     "app/ui/pages/m/use-account-switch.mjs": 61,
