@@ -390,6 +390,14 @@ mod tests {
     }
 
     #[test]
+    fn _4085_舊視窗與服務裡的夥伴同時在_只有舊視窗那個切自帶終端() {
+        let t = vec![p(1, 0, "asn.exe"), p(4000, 1, "wezterm-gui.exe"), p(4100, 4000, "node.exe"), p(7000, 1, "wezterm-mux-server.exe"), p(7100, 7000, "node.exe")];
+        let o = FakeOs { own_wez: vec![4000], wez: vec![(4000, WEZ_W)], ..os(t, vec![]) };
+        assert_eq!(find_for(4100, &o), Ok((4000, WEZ_W)), "舊視窗夥伴：切 ASN 開的那扇");
+        assert_eq!(find_for(7100, &o), Err(super::super::console::no_window_reason(false).into()), "服務裡的夥伴沒有自己的主控台視窗，不能切到舊視窗那扇");
+    }
+
+    #[test]
     fn asn_開的_wezterm_有不只一扇或找不到視窗_不猜() {
         let two = wez_os(vec![4000], vec![(4000, WEZ_W), (4000, ConsoleWin { hwnd: 4445, visible: true })]);
         assert_eq!(find_for(4100, &two), Err(WEZ_SHARED_REASON.into()));
