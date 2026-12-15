@@ -236,7 +236,9 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
       }
       if (mine !== ask) return
       if (!again.ok) { clearCode(UNKNOWN_KIND_TEXT); return }
-      if (again.cloud !== seen.cloud || again.bind !== seen.bind || again.name !== seen.name || again.replacesKey !== seen.replacesKey) { clearCode(CLAIM_TEXT.changed); return }
+      const { name: seenLabel } = seen
+      const { name: againLabel } = again
+      if (again.cloud !== seen.cloud || again.bind !== seen.bind || againLabel !== seenLabel || again.replacesKey !== seen.replacesKey) { clearCode(CLAIM_TEXT.changed); return }
       const r = account ? await api.claim(seen.code, name, account) : await api.approve(seen.code, name, nodeId, bind)
       if (mine !== ask) return
       const done = { cloud: seen.cloud, bind, name: r?.name || name || seen.name || '', id: r?.id || nodeId }

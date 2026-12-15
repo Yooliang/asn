@@ -114,7 +114,7 @@ export const AsnDeviceDetail = {
             <asn-button @click="$emit('rename-start')">{{ ACTION_TEXT.rename }}</asn-button>
             <template v-if="!dev.self">
               <asn-button v-if="curCanShowBack && !askRemove" @click="$emit('show-back')">{{ DEVICE_TEXT.showBack }}</asn-button>
-              <asn-button state="danger" v-if="!askRemove && !dev.cloudOnly" :disabled="!curCanRemove" @click="$emit('remove-ask')">{{ DEVICE_TEXT.remove }}</asn-button>
+              <template v-if="!dev.cloudOnly"><asn-button state="danger" v-if="!askRemove" :disabled="!curCanRemove" @click="$emit('remove-ask')">{{ DEVICE_TEXT.remove }}</asn-button></template>
               <asn-button state="danger" class="dv-revoke" v-if="revocable && !askRevoke" :disabled="revokeBusy" @click="$emit('revoke-ask')">{{ ADD_TEXT.revoke }}</asn-button>
             </template>
           </div>
@@ -176,7 +176,7 @@ export const AsnDeviceDetail = {
           <div class="m-dv-btns m-dv-actions" v-else>
             <button class="m-dv-refresh" type="button" :disabled="nameBusy" @click="$emit('rename-start')">{{ ACTION_TEXT.rename }}</button>
             <button type="button" class="m-dv-refresh" v-if="curCanShowBack" @click="$emit('show-back')">{{ DEVICE_TEXT.showBack }}</button>
-            <button type="button" class="m-dv-refresh m-dv-danger" v-if="!dev.self && !dev.cloudOnly" :disabled="!curCanRemove" @click="$emit('remove-ask')">{{ DEVICE_TEXT.remove }}</button>
+            <template v-if="!dev.cloudOnly"><button type="button" class="m-dv-refresh m-dv-danger" v-if="!dev.self" :disabled="!curCanRemove" @click="$emit('remove-ask')">{{ DEVICE_TEXT.remove }}</button></template>
             <asn-button state="danger" class="dv-revoke" v-if="revocable && !askRevoke" :disabled="revokeBusy" @click="$emit('revoke-ask')">{{ ADD_TEXT.revoke }}</asn-button>
             <asn-help v-if="!dev.self && !dev.cloudOnly && !curCanRemove" :key="dev.key" :text="ACTION_TEXT.removeAfterOffline"></asn-help>
           </div>

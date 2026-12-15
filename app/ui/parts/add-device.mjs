@@ -144,7 +144,7 @@ export const AsnAddDevice = {
       <asn-status v-if="st.checking || st.busy" kind="busy" :text="st.busy ? T.joining : T.checking"></asn-status>
       <asn-status v-if="st.msg" kind="fail" :text="st.msg"></asn-status>
       <asn-note v-if="!st.req">{{ T.safety }}</asn-note>
-      <asn-actions><asn-button class="ad-prev" :disabled="st.busy" @click="flow.fromCode()">{{ T.prev }}</asn-button><asn-button class="ad-read" :disabled="st.busy || Boolean(st.req)" @click="flow.paste()">{{ T.paste }}</asn-button><asn-button level="primary" class="ad-confirm" :disabled="!st.req || st.busy" @click="flow.confirm()">{{ flow.confirmLabel() }}</asn-button></asn-actions>
+      <asn-actions><asn-button class="ad-prev" :disabled="st.busy" @click="flow.fromCode()">{{ T.prev }}</asn-button><asn-button class="ad-read" :disabled="st.busy || Boolean(st.req)" @click="flow.paste()">{{ T.paste }}</asn-button><asn-button level="primary" class="ad-submit" :disabled="!st.req || st.busy" @click="flow.confirm()">{{ flow.confirmLabel() }}</asn-button></asn-actions>
     </template>
 
     <template v-else-if="st.page === 'joined'">
