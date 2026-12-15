@@ -48,10 +48,10 @@ export const hasNewMember = (recorded, members) => { const old = new Set(String(
 export function readDismissed(storage = undefined) {
   const out = { [KEYLESS_KIND]: '', [UNNUMBERED_KIND]: '' }
   try {
-    const raw = getLocal(DISMISSED_KEY, storage)   // 本機偏好的唯一出口（讀不到回 null、不丟錯）
+    const raw = getLocal(DISMISSED_KEY, storage)
     const v = raw ? JSON.parse(raw) : null
     if (v && typeof v === 'object') for (const k of Object.keys(out)) if (typeof v[k] === 'string') out[k] = v[k]
-  } catch { /* 讀不到：當沒關掉過 */ }
+  } catch (e) { console.info('[ASN] 本機通知：關掉的記錄讀不出來，當沒關掉過', String(e?.message ?? e)) }
   return out
 }
 export function writeDismissed(dismissed, storage = undefined) {

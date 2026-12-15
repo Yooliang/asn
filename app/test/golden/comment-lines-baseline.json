@@ -1789,7 +1789,7 @@
     "app/ui/lib/notice/held.mjs": 5,
     "app/ui/lib/notice/hold-press.mjs": 9,
     "app/ui/lib/notice/notice-events.mjs": 5,
-    "app/ui/lib/notice/notice-local.mjs": 20,
+    "app/ui/lib/notice/notice-local.mjs": 18,
     "app/ui/lib/notice/notice.mjs": 67,
     "app/ui/lib/notice/perm-ask.mjs": 39,
     "app/ui/lib/notice/plain-errors.mjs": 37,
