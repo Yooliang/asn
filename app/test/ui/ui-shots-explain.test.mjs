@@ -99,3 +99,17 @@ test('#4306 截圖與量測用的分頁一律當作有焦點：輸入框會不�
   assert.deepEqual(calls.find(([m]) => m === 'Emulation.setFocusEmulationEnabled'), ['Emulation.setFocusEmulationEnabled', { enabled: true }])
   assert.ok(calls.some(([m]) => m === 'Emulation.setTimezoneOverride') && calls.some(([m]) => m === 'Emulation.setEmulatedMedia'))
 })
+
+test('#4306 窄版左右滑情境拖之前先讓隔壁對話頁的輸入框失去焦點：LINE 外觀的工具鈕不再一次收成「＞」、一次展開', async () => {
+  const { default: width390 } = await import('../smoke/probes/width390.mjs')
+  const src = width390.source({ width390: 'swipe' })
+  const start = src.indexOf("tabOf('list')?.click()")
+  const blur = src.indexOf('document.activeElement?.blur?.()', start)
+  const typing = src.indexOf("!q('.compose-main.lc-typing')", start)
+  const drag = src.indexOf("el.dispatchEvent(mk('touchstart'", start)
+  assert.ok(start >= 0 && drag > start, '找不到左右滑那段')
+  assert.ok(blur > start && blur < drag, '拖動前沒有先讓輸入框失去焦點')
+  assert.ok(typing > blur && typing < drag, '拖動前沒有等輸入框收起打字狀態')
+  const compose = fs.readFileSync(new URL('../../ui/lib/chat/chatpane/pane-compose.mjs', import.meta.url), 'utf8')
+  assert.match(compose, /const lcTyping = computed\(\(\) => isLine\.value && !lineRow\.value && \(draft\.value !== '' \|\| \(props\.noBar && composeFocus\.value\)\)/)
+})
