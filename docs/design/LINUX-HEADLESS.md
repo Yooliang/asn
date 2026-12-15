@@ -437,7 +437,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 `asn-bridge login` 現在先印網址（`https://myasn.app/link/?code=ABCD-2345`），再印原本的「電腦版輸入短碼」備案與短碼；用手機或電腦開網址、登入、按一次「核准」即可。
 
-- 頁面：`site/public/link/`（index.html、link.css、config.mjs 公開設定、logic.mjs 純邏輯、link.mjs 畫面）。無外部相依；`site/firebase.json` 對 `/link` 單獨設 CSP（只開自己的腳本與後台一個來源）、不快取、不送來源網址。
+- 頁面：`site_official/public/link/`（index.html、link.css、config.mjs 公開設定、logic.mjs 純邏輯、link.mjs 畫面）。無外部相依；`site_official/firebase.json` 對 `/link` 單獨設 CSP（只開自己的腳本與後台一個來源）、不快取、不送來源網址。
 - 登入：瀏覽器端 Supabase OAuth PKCE（Google／GitHub），與桌面版同一套，回呼為核准頁所在網域的 `/link/?state=…`（myasn.app／www.myasn.app／asnmessenger.web.app 並存）。登入憑證只放頁面記憶體，往返期間 sessionStorage 只暫存驗證碼、state、短碼、名字，回來即清。
 - 核准：`device_code_approve`（Bearer 登入憑證），暴力防護（每帳號輸錯 5 次鎖 15 分鐘）在資料庫，網頁不繞過、不自動重試。
 - 後端：relay Edge Function 對 `device_code_approve` 加了跨來源許可（`approveCorsHeaders`：只有來源為官網、只有 approve；start、poll 絕不開給網頁）。
@@ -494,7 +494,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 - 由系統層的 systemd 服務啟動。使用者層服務、手動在終端執行、容器裡直接跑都不支援。
 - 安裝位置與服務設定搬好了（下面的腳本），服務是 `KillMode=process`（重啟不結束夥伴）、失敗會重啟。
 
-用官網一行安裝（`site/public/install.sh`）裝的主機，安裝時就做好了，不用另外做；重跑那一行換的是服務實際在用的那一份（#4271）；那一份比下載站新（例如剛從手機更新過、下載站還沒同步）就保留不換、不重新啟動（#4298）。自己照範本裝服務的主機，要在那台做一次（管理者身分）：從官網下載 `move-install.sh`（`site/public/move-install.sh`）後執行 `sudo sh move-install.sh`（只需要帶這一個檔過去；其他服務名用 `--unit`）。它把兩個執行檔放到服務帳號的 `~/.local/lib/asn-bridge/`、`~/.local/bin` 放連結、在 `/usr/local/lib/asn-bridge/` 放換回上一版的腳本、替服務加一個覆寫檔並重啟；起不來會撤掉覆寫檔照原樣啟動。現在裝的版本還不能自己更新時，它從官方發版下載（來源與傳輸方式和第一次手動安裝相同；之後每次更新都由已裝好的程式驗章）。新的安裝位置屬於服務帳號，也就是夥伴使用的同一個帳號。
+用官網一行安裝（`site_official/public/install.sh`）裝的主機，安裝時就做好了，不用另外做；重跑那一行換的是服務實際在用的那一份（#4271）；那一份比下載站新（例如剛從手機更新過、下載站還沒同步）就保留不換、不重新啟動（#4298）。自己照範本裝服務的主機，要在那台做一次（管理者身分）：從官網下載 `move-install.sh`（`site_official/public/move-install.sh`）後執行 `sudo sh move-install.sh`（只需要帶這一個檔過去；其他服務名用 `--unit`）。它把兩個執行檔放到服務帳號的 `~/.local/lib/asn-bridge/`、`~/.local/bin` 放連結、在 `/usr/local/lib/asn-bridge/` 放換回上一版的腳本、替服務加一個覆寫檔並重啟；起不來會撤掉覆寫檔照原樣啟動。現在裝的版本還不能自己更新時，它從官方發版下載（來源與傳輸方式和第一次手動安裝相同；之後每次更新都由已裝好的程式驗章）。新的安裝位置屬於服務帳號，也就是夥伴使用的同一個帳號。
 
 收件匣或自動回信服務（`asn-inbox.service`、`asn-respond.service`）正在跑時，重跑那一行不動服務，只看它的啟動指令：已經用 `move-install.sh --unit` 搬到同一個帳號的 `~/.local/lib/asn-bridge/`，就換那一份並提示重新啟動它；跑的是 `/usr/local/bin` 那一份就換那一份；其他位置或別的帳號，明講沒換到它、要怎麼做（#4299）。
 

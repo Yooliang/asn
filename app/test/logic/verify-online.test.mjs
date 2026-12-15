@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import { verifyOnline } from '../../../release/verify_online.mjs'
-import { skillVersionInfo } from '../../../site/make-skill-version.mjs'
+import { skillVersionInfo } from '../../../site_official/make-skill-version.mjs'
 
 const V = '0.2.37'
 const BASE = 'https://site.test'

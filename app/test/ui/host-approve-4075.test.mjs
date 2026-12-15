@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import * as W from '../../../site/public/link/logic.mjs'
+import * as W from '../../../site_official/public/link/logic.mjs'
 import * as A from '../../ui/lib/account/host-approve.mjs'
 import { hasClaimCode, readPeek } from '../../ui/lib/account/cloud-claim.mjs'
 import { settle, deferred, BIND, HOST, CLOUD, CODE_A, CODE_B, make, preview } from '../helpers/host-approve-flow.mjs'

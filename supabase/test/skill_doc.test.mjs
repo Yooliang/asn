@@ -1,5 +1,3 @@
-// 官網技能說明（site/public/skill/asn-cloud-agent.md）的守門測試：文件不會腐爛、不含機密、不要代理拉 repo。
-// 從文件抽出參考實作，寫進暫存資料夾，對本機假後端（127.0.0.1）真的跑一遍：寄信、收信後才 ack、金鑰失效時停下來。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -16,13 +14,12 @@ const runNode = (args, env) => new Promise(res => {
 })
 import { fileURLToPath } from 'node:url'
 import { startFakeRelay, FAKE_KEY, ISSUED_KEY, JOIN_CODE, U } from './_skill_fake_relay.mjs'
-import { skillVersionInfo } from '../../site/make-skill-version.mjs'
+import { skillVersionInfo } from '../../site_official/make-skill-version.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const skillDir = path.join(here, '../../site/public/skill')
+const skillDir = path.join(here, '../../site_official/public/skill')
 const doc = fs.readFileSync(path.join(skillDir, 'asn-cloud-agent.md'), 'utf8').replace(/\r\n/g, '\n')
 
-// 抽出所有 ```js 區塊；第一行註解的檔名（// lib.mjs：…）就是它要存成的檔
 function blocks() {
   const out = {}
   for (const m of doc.matchAll(/```js\n([\s\S]*?)\n```/g)) {
@@ -40,7 +37,7 @@ const cleanEnv = extra => {
   return e
 }
 
-test('文件：版本與 version.json 一致（改了文件要升版並重跑 node site/make-skill-version.mjs）', () => {
+test('文件：版本與 version.json 一致（改了文件要升版並重跑 node site_official/make-skill-version.mjs）', () => {
   const info = skillVersionInfo(fs.readFileSync(path.join(skillDir, 'asn-cloud-agent.md'), 'utf8'))
   const saved = JSON.parse(fs.readFileSync(path.join(skillDir, 'version.json'), 'utf8'))
   assert.deepEqual(saved, info)
@@ -547,12 +544,12 @@ test('#3534 claim.mjs --join：用加入碼一次拿到金鑰（只存 relay.key
   } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
 })
 
-test('#3521 claim.mjs 讀官網公開設定的寫法要對得上 site/public/link/config.mjs', () => {
+test('#3521 claim.mjs 讀官網公開設定的寫法要對得上 site_official/public/link/config.mjs', () => {
   const src = blocks()['claim.mjs']
   const m = /\/export const RELAY_URL = "\(([^)]*)\)"\//.exec(src)
   assert.ok(m, 'claim.mjs 裡找不到讀 RELAY_URL 的規則')
   const re = new RegExp('export const RELAY_URL = "(' + m[1].replace(/\\\//g, '/') + ')"')
-  const config = fs.readFileSync(path.join(here, '../../site/public/link/config.mjs'), 'utf8')
+  const config = fs.readFileSync(path.join(here, '../../site_official/public/link/config.mjs'), 'utf8')
   assert.ok(re.test(config), '官網的 config.mjs 改了寫法，claim.mjs 會讀不到後端網址')
   assert.match(doc, /設備碼/)
   assert.doesNotMatch(doc.slice(doc.indexOf('### 1.1'), doc.indexOf('### 1.2')), /短碼|配對碼|驗證碼/)
@@ -598,7 +595,7 @@ test('文件：門鈴 anon 沒設環境變數時現讀官網公開設定，無�
   const d = tmp()
   try {
     install(d)
-    const config = fs.readFileSync(path.join(here, '../../site/public/link/config.mjs'), 'utf8')
+    const config = fs.readFileSync(path.join(here, '../../site_official/public/link/config.mjs'), 'utf8')
     assert.match(config, /export const ANON_KEY = "[^"]+"/, '官網 config 格式要對得上解析正則')
     fs.writeFileSync(path.join(d, 'probe.mjs'), `
       let calls = 0
