@@ -61,7 +61,6 @@ import { buddyMenu, buddyModel, closeBuddyMenu, closeRoomMenu, roomMenu } from '
 import { applyChatTabClose, callBeats, callTick, mergedCalls, narrowGoto, noticeUnreadN, openChat, phoneVoice, setDeviceShown, voiceCfg } from './chat-open.mjs'
 import { adI, ads, isTermTab, pageFail, termTabItem, terms } from './ads-terms.mjs'
 
-// 拖放排序的狀態（左邊設備頁籤與上方聊天分頁共用）：drag＝正在拖的是誰；drop＝拖到哪一個上面、左半還是右半（右半＝插在它後面，才放得到最後一個）；clear＝放掉或取消時全部清空
 const dragState = () => {
   const drag = ref(''), drop = reactive({ over: '', after: false })
   return { drag, drop, clear: () => { drag.value = ''; drop.over = ''; drop.after = false } }
