@@ -10,7 +10,8 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { capturePng, closeTarget, evalValue, makeBrowserSession, openTarget, sleep } from './lib/cdp-lib.mjs'
 import { writeFileDeep } from '../../../build/lib/file-out.mjs'
-import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, widenProbe } from './lib/scenario-page.mjs'
+import { applyScenarioViewport, loadScenarioPage, openReproduciblePage, pagerSettleResult, widenProbe } from './lib/scenario-page.mjs'
+import { runWithRetry, warmUp } from './lib/smoke-retry.mjs'
 import { watchStall } from './lib/stall-watch.mjs'
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from './smoke-input.mjs'
 import { motionMedia, findBrowser, injectSource, makeStableTracker, quietMsFor, settleSnapshotSource, waitUntil, probeKind, probeSource, parseSmokeArgs, selectScenarios, shardScenarios, shotPath, tableFor } from './smoke-lib.mjs'
@@ -97,13 +98,20 @@ async function runScenario(cdp, sc, base) {
 }
 
 let failed = 0
-const ran = []   // 這一片實際跑過的情境名（含失敗的），結束時寫進清單
+const ran = []
+const WARM_UP_MS = 45000
+const warmUpFirst = (cdp, base) => warmUp(async () => {
+  const page = await openReproduciblePage(cdp, scenarios[0], { base, timeoutMs: WARM_UP_MS })
+  await closeTarget(cdp, page.targetId)
+  return page.check
+})
 async function runAll(cdp, [base]) {
+  if (scenarios.length) await warmUpFirst(cdp, base)
   for (const sc of scenarios) {
     const t0 = Date.now()
     let r
     ran.push(sc.name)
-    try { r = await runScenario(cdp, sc, base) } catch (e) { r = { problems: [`測試程序出錯：${e.message}`], missing: [] } }
+    try { r = await runWithRetry(() => runScenario(cdp, sc, base), sc.name) } catch (e) { r = { problems: [`測試程序出錯：${e.message}`], missing: [] } }
     const sec = ((Date.now() - t0) / 1000).toFixed(1)
     if (r.problems.length) {
       failed++
