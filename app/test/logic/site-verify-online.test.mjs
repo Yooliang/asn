@@ -61,7 +61,7 @@ test('首頁找不到安裝檔連結：失敗；連不上：失敗', async () =>
 const files = (l = latest) => p => JSON.stringify(/[\\/]skill[\\/]version\.json$/.test(p) ? SKILL : l)
 
 test('假的本機檔只認路徑結尾：倉庫放在名字含 skill 的資料夾，latest.json 仍回 latest（#3099）', () => {
-  const repo = 'C:\\work\\skills\\asn\\site\\public'
+  const repo = 'C:\\work\\skills\\asn\\site_official\\public'
   assert.deepEqual(JSON.parse(files()(`${repo}\\update\\latest.json`)), latest)
   assert.deepEqual(JSON.parse(files()(`${repo}\\skill\\version.json`)), SKILL)
   assert.deepEqual(JSON.parse(files()('/home/u/skill/asn/site/public/update/latest.json')), latest)

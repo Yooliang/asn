@@ -95,7 +95,7 @@ test('#3564 官網檔推主線：測試沒過、推送用盡都不動工作樹�
   }
 })
 
-test('#3564 部署後主線的 site/ 又動了→觸發一次 site-deploy；沒動不觸發；觸發失敗要報錯不當成功', async () => {
+test('#3564 部署後主線的 site_official/ 又動了→觸發一次 site-deploy；沒動不觸發；觸發失敗要報錯不當成功', async () => {
   const { redeployIfSiteMoved } = await import('../../../release/site_to_main.mjs')
   const c = mkWorld()
   const pushed = await callPush(c)
@@ -104,7 +104,7 @@ test('#3564 部署後主線的 site/ 又動了→觸發一次 site-deploy；沒�
   assert.equal(redeployIfSiteMoved({ git: c.git, gh, repo: 'o/r', sha: pushed.sha, log: () => {} }), false)
   assert.equal(calls.length, 0)
   c.run(c.other, 'pull', '-q', 'origin', 'main')
-  c.put(c.other, 'site/public/new.html', 'x'); c.run(c.other, 'add', '-A'); c.run(c.other, 'commit', '-q', '-m', 'site'); c.run(c.other, 'push', '-q', 'origin', 'main')
+  c.put(c.other, 'site_official/public/new.html', 'x'); c.run(c.other, 'add', '-A'); c.run(c.other, 'commit', '-q', '-m', 'site'); c.run(c.other, 'push', '-q', 'origin', 'main')
   assert.equal(redeployIfSiteMoved({ git: c.git, gh, repo: 'o/r', sha: pushed.sha, log: () => {} }), true)
   assert.deepEqual(calls[0], ['workflow', 'run', 'site-deploy.yml', '--repo', 'o/r', '--ref', 'main'])
   assert.throws(() => redeployIfSiteMoved({ git: c.git, gh: () => { throw new Error('nope') }, repo: 'o/r', sha: pushed.sha, log: () => {} }), /觸發 site-deploy\.yml 失敗/)

@@ -391,7 +391,7 @@ jobs:
           VERSION: ${{ steps.files.outputs.version }}
         run: |
           set -euo pipefail
-          node release/ci_site_files.mjs --version "$VERSION" --sig "signed-in/ASN_${VERSION}_x64-setup.exe.sig" --changelog app/CHANGELOG.md --index site/public/index.html --out "$RUNNER_TEMP/site-files" --notes-out "$RUNNER_TEMP/notes.md"
+          node release/ci_site_files.mjs --version "$VERSION" --sig "signed-in/ASN_${VERSION}_x64-setup.exe.sig" --changelog app/CHANGELOG.md --index site_official/public/index.html --out "$RUNNER_TEMP/site-files" --notes-out "$RUNNER_TEMP/notes.md"
 
       - name: 建 GitHub Release（草稿 → 上傳 → 比對 → 轉正式 → 匿名下載再比對）
         env:

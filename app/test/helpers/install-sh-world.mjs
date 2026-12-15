@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url'
 import { pickReleases, buildSite } from '../../../release/download_site.mjs'
 import { headlessNames } from '../../../release/linux_latest_lib.mjs'
 
-export const INSTALL = fileURLToPath(new URL('../../../site/public/install.sh', import.meta.url))
-export const MOVE = fileURLToPath(new URL('../../../site/public/move-install.sh', import.meta.url))
+export const INSTALL = fileURLToPath(new URL('../../../site_official/public/install.sh', import.meta.url))
+export const MOVE = fileURLToPath(new URL('../../../site_official/public/move-install.sh', import.meta.url))
 export const hex = b => crypto.createHash('sha256').update(b).digest('hex')
 export const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'asn-dl-'))
 

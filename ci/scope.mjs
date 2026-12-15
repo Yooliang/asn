@@ -3,7 +3,7 @@ import { isMainScript } from '../build/lib/root.mjs'
 
 export const SHOTS_RULES = [
   [/^\.github\/pull_request_template\.md$/, 'none'],
-  [/^web\//, 'none'],
+  [/^site_demo\//, 'none'],
   [/^\.github\//, 'all'],
   [/^ci\//, 'all'],
   [/^app\/test\/smoke\//, 'all'],
@@ -22,12 +22,12 @@ export const SHOTS_RULES = [
   [/^release\//, 'none'],
   [/^build\/(lib\/|dicebear-entry\.mjs$)/, 'all'],
   [/^build\//, 'none'],
-  [/^site\/public\/link\/config\.mjs$/, 'all'],
-  [/^(supabase|docs|site|deploy|plugins|cloudflare|patches|archive)\//, 'none'],
+  [/^site_official\/public\/link\/config\.mjs$/, 'all'],
+  [/^(supabase|docs|site_official|deploy|plugins|cloudflare|patches|archive)\//, 'none'],
   [/^(README|AGENTS|CLAUDE|SECURITY|THIRD_PARTY_NOTICES)\.md$|^LICENSE$/, 'none'],
 ]
 
-export const PREVIEW_RE = /^(web\/|app\/ui\/|app\/test\/smoke\/|app\/test\/fake-relay\.mjs$|app\/package(-lock)?\.json$|release\/prep\.mjs$|build\/lib\/|build\/dicebear-entry\.mjs$|app\/src-tauri\/tests\/|site\/public\/link\/config\.mjs$|\.github\/workflows\/asn-ui-shots\.yml$|ci\/scope\.mjs$)/
+export const PREVIEW_RE = /^(site_demo\/|app\/ui\/|app\/test\/smoke\/|app\/test\/fake-relay\.mjs$|app\/package(-lock)?\.json$|release\/prep\.mjs$|build\/lib\/|build\/dicebear-entry\.mjs$|app\/src-tauri\/tests\/|site_official\/public\/link\/config\.mjs$|\.github\/workflows\/asn-ui-shots\.yml$|ci\/scope\.mjs$)/
 
 export const kindOf = file => {
   for (const [re, kind] of SHOTS_RULES) if (re.test(file)) return kind

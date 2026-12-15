@@ -51,9 +51,7 @@ function isEventSelfCompare(before, after) {
   return new RegExp(`^\\s*${left[1].replace(/\$/g, '\\$')}\\??\\.${other}(?![\\w$]|\\s*(?:\\??\\.|[(\\[]))`).test(after)
 }
 
-// ── 畫面與官網的全域 window：前面沒有 .、引號的 window，以及 window.name ──
-const PAGE_ROOTS = Object.freeze(['app/ui/', 'site/'])
-/** 這個檔裡的 window 是不是瀏覽器的全域物件 */
+const PAGE_ROOTS = Object.freeze(['app/ui/', 'site_official/'])
 export const isPageFile = file => PAGE_ROOTS.some(root => file.startsWith(root))
 const bareAt = (code, i) => !/[.\w$"']/.test(code[i - 1] ?? ' ')
 const isGlobalWindow = (code, start, word) => (word === 'window' && bareAt(code, start)) ||

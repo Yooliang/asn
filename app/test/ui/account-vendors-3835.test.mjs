@@ -9,7 +9,7 @@ import { AsnAccountList } from '../../ui/parts/account-list.mjs'
 import { AsnAccountCard } from '../../ui/parts/account-card.mjs'
 import { AsnAddDevice, addAccountOptions } from '../../ui/parts/add-device.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
-import * as W from '../../../site/public/link/logic.mjs'
+import * as W from '../../../site_official/public/link/logic.mjs'
 
 const NOW = Date.parse('2026-12-16T12:00:00Z')
 const iso = ms => new Date(ms).toISOString()
@@ -158,7 +158,7 @@ test('#3835 自報 existing／new 與未經驗證措辭照定案', () => {
   const req = W.buildApproveRequest({ token: 't', userCode: 'ABCD-2345', name: '麻糬', nodeId: '' })
   assert.equal(JSON.parse(req.init.body).account, undefined, '官網核准不帶自報帳號綁定')
   assert.doesNotMatch(W.doneText({ cloud: true, name: '麻糬', id: 'n-1' }), /綁到/)
-  const link = read('../../../site/public/link/link.mjs')
+  const link = read('../../../site_official/public/link/link.mjs')
   assert.doesNotMatch(link, /claimed/, '官網核准頁不把自報帶進 approve')
   assert.equal(W.errorText('account_mismatch'), CLAIM_TEXT.mismatch)
 })
@@ -248,7 +248,7 @@ test('#3835 兩個殼都接上：電腦設定頁與手機帳號頁的加號開�
 })
 
 test('#3835 雲端技能文件：claim 收 muse、自報身分、共用流程加各廠商段落、Muse 用自己的信箱', () => {
-  const doc = read('../../../site/public/skill/asn-cloud-agent.md')
+  const doc = read('../../../site_official/public/skill/asn-cloud-agent.md')
   assert.match(doc, /const VENDORS = \['claude', 'codex', 'grok', 'muse'\]/)
   assert.match(doc, /--vendor <廠牌> --account <信箱>/)
   assert.match(doc, /account: \{ vendor: claimed\.vendor, email: claimed\.account \}/)
