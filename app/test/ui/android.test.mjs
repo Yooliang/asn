@@ -74,14 +74,14 @@ test('Cargo：系統匣、自動更新、系統加密連線只在非安卓；安
   assert.doesNotMatch(android, /native-tls|tray-icon|updater/, '安卓不用 OpenSSL（交叉編譯很痛）、沒有系統匣與自動更新')
 })
 
-test('設定：電腦版識別與視窗不變；安卓套件名固定 tw.yooliang.asn、首頁是 m.html、不帶電腦端的打包資源與更新器', () => {
+test('設定：電腦版識別與視窗不變；安卓套件名固定 tw.yooliang.asn、首頁與電腦版同一份（#3186）、不帶電腦端的打包資源與更新器', () => {
   const desk = JSON.parse(read('src-tauri', 'tauri.conf.json'))
   assert.equal(desk.identifier, 'tw.yooliang.asn', '電腦版識別（資料夾靠它；安裝位置靠 publisher 釘住，見 identifier-migration.test.mjs）')
   assert.equal(desk.app.windows[0].url, 'pages/list/list.html')
   const and = JSON.parse(read('src-tauri', 'tauri.android.conf.json'))
   assert.equal(and.identifier, 'tw.yooliang.asn', '上架後不能改的套件名')
   assert.equal(and.app.windows.length, 1)
-  assert.equal(and.app.windows[0].url, 'pages/m/m.html')
+  assert.equal(and.app.windows[0].url, desk.app.windows[0].url, '手機與電腦載同一個根畫面（#3186）')
   assert.equal(and.bundle.resources, null, '電腦端的收發室外掛資源不進手機')
   assert.equal(and.bundle.createUpdaterArtifacts, false)
   assert.equal(and.plugins.updater, null, '手機走應用程式商店，不用自動更新器')
