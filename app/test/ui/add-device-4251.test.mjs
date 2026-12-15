@@ -79,14 +79,14 @@ test('#4251 送出前那次發現代碼用掉了或內容換了：不送出、�
   }
 })
 
-test('#4251 從帳號頁配對：掛到那個帳號走 claim，不帶節點代號；主機的碼不收', async () => {
+test('#4251 從帳號頁配對：掛到那個帳號走 claim，填了節點代號一起帶（#4270）；主機的碼不收', async () => {
   const a = flowOf()
   await atCheck(a.flow, 'agent', { bind: BIND })
   assert.deepEqual(a.flow.state.account, BIND)
   a.flow.state.nodeId = 'N1'
   await a.flow.confirm()
   assert.deepEqual(a.names(), ['peek', 'peek', 'claim'])
-  assert.deepEqual(a.calls[2].slice(1), ['ABCD-2345', '夥伴甲', BIND])
+  assert.deepEqual(a.calls[2].slice(1), ['ABCD-2345', '夥伴甲', BIND, 'N1'])
 
   const h = flowOf({ peek: async () => ({ kind: 'host', name: '主機甲', requested_ms: 1 }) })
   await atCheck(h.flow, 'agent', { bind: BIND })
@@ -160,6 +160,26 @@ test('#4251 雲端代理頁：兩個分頁第一步都是貼說明；下一步�
     assert.ok(m.find('.ad-name'))
     assert.ok(m.find('.ad-account'))
     assertNoEl(m, '.ad-back-none')
+  } finally { m.unmount() }
+})
+
+test('#4270 核對頁選了掛到帳號：節點代號欄仍可填，送出時一起帶', async () => {
+  let h
+  const m = mountComponent(AsnAddDevice, Vue => { h = flowIn(Vue); h.flow.start('agent', { bind: BIND }); return { flow: h.flow } })
+  try {
+    await settle(m)
+    await click(m, '.ad-way-code')
+    await click(m, '.ad-next')
+    h.flow.input(0, CODE)
+    await settle(m)
+    assert.equal(h.flow.state.account?.account, BIND.account)
+    assert.ok(m.find('.ad-node'), '節點代號欄要在')
+    assert.equal(m.find('.ad-node').disabled, false)
+    assert.doesNotMatch(m.container.textContent, /掛到帳號時節點代號/)
+    h.flow.state.nodeId = 't1-cloud'
+    await click(m, '.ad-submit')
+    const sent = h.calls.find(c => c[0] === 'claim')
+    assert.equal(sent?.[4], 't1-cloud')
   } finally { m.unmount() }
 })
 
