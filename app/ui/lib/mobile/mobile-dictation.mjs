@@ -1,10 +1,5 @@
-// 手機版的語音輸入（純輸入法）：按一下開始聽，邊講邊把字放進輸入框，安靜多久都繼續聽、由使用者自己停，不自動送出。
-// 聽用的是通話同一套外殼（CallVoice.kt 的 SpeechRecognizer，zh-TW，含名字偏向）；權限沿用 RECORD_AUDIO，沒有就先詢問。
-// 不限對象（AI 夥伴與人都能用）。不碰瀏覽器、不碰 Tauri，也完全不認識「寄信」：沒有 send 可呼叫，結果只會交給 onText（放進輸入框）。
-// 外殼同一時間只有一個事件接收者，所以語音輸入與通話互斥（畫面上通話中不給按、語音輸入中不給通話）。
-//   native：與 mobile-call.mjs 相同的外殼橋 { available(), micState(), requestMic(), listen(namesJson), stopListen(), end(), onEvent(fn) → 取消訂閱 }
-// 階段（phase）：idle｜starting 等權限｜listening 聆聽中
 import { namesJsonOf, normalize } from '../voice/stt-text.mjs'
+import { phoneSttLangTag } from '../voice/voice-prefs.mjs'
 import { createMicPermission } from '../voice/mic-permission.mjs'
 import { setNote } from '../voice/voice-note.mjs'
 import { BUSY_RELISTEN_MS, RELISTEN_MS } from './mobile-call.mjs'
@@ -17,7 +12,7 @@ export const DICT_NOTES = {
   busy:'語音辨識服務忙碌中，請稍後再試。',
   denied: DICT_DENIED,
   network: '語音辨識連不上網路，請稍後再試。',
-  language: '這支手機的語音辨識不支援中文（台灣）。',
+  language: '這支手機的語音辨識不支援所選的語言，請在設定 → 語音換一個語言。',
   other: '語音辨識出了問題，請再試一次。',
 }
 export const DICT_BACKGROUND = '語音輸入已停止（螢幕關閉或切到其他程式）。'
@@ -59,7 +54,7 @@ export function closeSentence(text) {
 }
 
 export function createMobileDictation({
-  native, onText, hints = () => [], reactive = x => x,
+  native, onText, hints = () => [], lang = () => 'zh', reactive = x => x,
   setTimer = (f, ms) => setTimeout(f, ms), clearTimer = id => clearTimeout(id), log = () => {},
 }) {
   const state = reactive({ phase: 'idle', note: '', noteFail: false, heard: '', done: '', levels: [], interrupted: false })
@@ -112,7 +107,7 @@ export function createMobileDictation({
 
   function hear() {
     listening = true
-    try { native.listen(namesJsonOf(hints), true); return true } catch (e) { log(`語音輸入開始聽失敗：${e?.message}`); end(DICT_NOTES.other); return false }
+    try { native.listen(namesJsonOf(hints), true, phoneSttLangTag(lang())); return true } catch (e) { log(`語音輸入開始聽失敗：${e?.message}`); end(DICT_NOTES.other); return false }
   }
 
   function again(ms) {

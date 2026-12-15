@@ -71,3 +71,25 @@ test('存放區壞掉或不存在：讀回 null、寫與刪都不丟錯', () => 
     assert.doesNotThrow(() => removeLocal('asnSkin', st))
   }
 })
+
+test('#4366 本機偏好讀、寫、刪失敗要記 log，不能靜默吞掉', () => {
+  const boom = () => { throw new Error('denied') }
+  const broken = { getItem: boom, setItem: boom, removeItem: boom }
+  const lines = []
+  const orig = console.warn
+  console.warn = (...a) => lines.push(a.join(' '))
+  try {
+    assert.equal(getLocal('asnSkin', broken), null)
+    assert.equal(setLocal('asnSkin', 'aero', broken), false)
+    assert.equal(removeLocal('asnSkin', broken), false)
+  } finally { console.warn = orig }
+  assert.equal(lines.length, 3)
+  assert.match(lines[0], /本機偏好讀不到.*asnSkin.*denied/)
+  assert.match(lines[1], /本機偏好存不進去.*asnSkin.*denied/)
+  assert.match(lines[2], /本機偏好刪不掉.*asnSkin.*denied/)
+  const st = fake()
+  assert.equal(setLocal('asnSkin', 'modern', st), true)
+  assert.equal(removeLocal('asnSkin', st), true)
+  assert.equal(setLocal('asnSkin', 'modern', null), false)
+  assert.equal(removeLocal('asnSkin', null), false)
+})

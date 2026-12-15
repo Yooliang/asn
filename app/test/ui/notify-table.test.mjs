@@ -7,7 +7,7 @@ import { MESSAGES, PLACES, LEVELS, BACKGROUNDS, SLOT_TYPES, D_THRESHOLDS, PUSH_T
 import { createNotify, enterD, fillText, effectivePriority, pushLevel, cleanAdjust } from '../../ui/lib/notice/notify.mjs'
 import { createBannerHost, AsnBannerHost } from '../../ui/lib/notice/banner-host.mjs'
 import { barSink, bannerSink } from '../../ui/lib/notice/notify-sinks.mjs'
-import { createBarStatus } from '../../ui/lib/status/bar-status.mjs'
+import { BAR_TONES, createBarStatus } from '../../ui/lib/status/bar-status.mjs'
 import { renderMessageTable, DOC_PATH } from '../../../ci/gen-message-table.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
@@ -38,6 +38,10 @@ export function tableErrors(table, thresholds = D_THRESHOLDS, codes = backendCod
     if (!Number.isInteger(r.priority) || r.priority < 0 || r.priority > 99) errs.push(`${w}：優先序要是 0～99 的整數`)
     if (r.level === 'danger' && r.priority < DANGER_MIN_PRIORITY) errs.push(`${w}：危險的優先序要 ${DANGER_MIN_PRIORITY} 以上`)
     if (!(r.seconds === SECONDS_AUTO || (typeof r.seconds === 'number' && r.seconds >= 0))) errs.push(`${w}：秒數要是 0（不自己消失）、正數或 auto`)
+    if (r.tone !== undefined && !Object.hasOwn(BAR_TONES, r.tone)) errs.push(`${w}：樣式只准 ${Object.keys(BAR_TONES).join('、')}`)
+    if (r.group !== undefined && !/^[a-z][a-z0-9_]*$/.test(r.group)) errs.push(`${w}：底部條的分組要是小寫英文、數字、底線`)
+    if (r.record !== undefined && typeof r.record !== 'boolean') errs.push(`${w}：留記錄只准 true、false 或不寫`)
+    if (r.place?.length === 1 && r.place[0] === 'C' && !r.tone) errs.push(`${w}：放底部條的列要寫樣式`)
     if (typeof r.adjustable !== 'boolean') errs.push(`${w}：可調要填是或否`)
     if (r.adjustable && r.level === 'danger') errs.push(`${w}：危險的不給使用者調；要你動手的種類（權限詢問、重新登入、卡在確認框）在表裡手填可調＝否`)
     if (r.adjustable && !r.backend) errs.push(`${w}：第一版只有後台寄的通知種類可調`)
@@ -84,6 +88,10 @@ test('#4361 訊息表守門：每一條規則拿掉都抓得到', () => {
   assert.ok(bad({ adjustable: true, level: 'danger', priority: 90 }) > 0, '危險的列可調必須為否')
   assert.ok(bad({ adjustable: true, level: 'info', priority: 50, backend: '', place: ['C', 'A'], entry: '', background: '', seconds: 5, slots: { peer: '夥伴名' } }) > 0, '畫面提示（沒有後台已寄）不可調')
   assert.ok(bad({ adjustable: 'yes' }) > 0, '可調要是布林')
+  assert.ok(bad({ tone: 'purple' }) > 0, '樣式不認得')
+  assert.ok(bad({ group: 'Bad Key' }) > 0, '分組寫法不對')
+  assert.ok(bad({ record: 'no' }) > 0, '留記錄不是布林')
+  assert.ok(tableErrors([{ ...base, place: ['C'], entry: '', background: '', backend: '', level: 'warn', priority: 60, seconds: 4, action: '', adjustable: false, slots: { peer: '夥伴名' } }]).some(e => e.includes('樣式')), '底部條的列沒寫樣式')
   assert.equal(bad({ adjustable: true, level: 'info', priority: 50, place: ['C', 'A'], entry: '', background: '', backend: 'waiting', seconds: 5, slots: { peer: '夥伴名' } }), 0, '資訊類的後台列可調')
   assert.ok(tableErrors(MESSAGES, D_THRESHOLDS, backendCodes(), 100).length > 0, '推送門檻超出')
   assert.ok(tableErrors(MESSAGES, D_THRESHOLDS, backendCodes(), 59).length > 0, '推送門檻低於資訊門檻')
@@ -133,12 +141,12 @@ test('#4361 notify：備援序取第一個看得到的；都看不到就用收�
 
 test('#4361 notify：進通知分頁看每一級的門檻；一般 20 不進、警告 60 進、危險 0 一定進', () => {
   const C = fakeSink(), D = fakeSink()
-  const rows = [row({ key: 'a', level: 'plain', priority: 20 }), row({ key: 'b', level: 'warn', priority: 60 }), row({ key: 'c', level: 'danger', priority: 80, place: ['C'] }), row({ key: 'd', level: 'plain', priority: 95 })]
+  const rows = [row({ key: 'a', level: 'plain', priority: 20 }), row({ key: 'b', level: 'warn', priority: 60 }), row({ key: 'c', level: 'danger', priority: 80, place: ['C'] }), row({ key: 'd', level: 'plain', priority: 99 })]
   const r = rig(rows, { C, D })
   const wrote = k => r.notify(k, { peer: 'x' }).wroteD
   assert.deepEqual(['a', 'b', 'c', 'd'].map(wrote), [false, true, true, true])
   const r2 = rig(rows, { C, D }, { thresholds: { danger: 0, warn: 70, info: 80, plain: 99 } })
-  assert.deepEqual(['a', 'b', 'c', 'd'].map(k => r2.notify(k, { peer: 'x' }).wroteD), [false, false, true, false])
+  assert.deepEqual(['a', 'b', 'c', 'd'].map(k => r2.notify(k, { peer: 'x' }).wroteD), [false, false, true, true])
 })
 
 test('#4361 notify：只在訊息串留記錄（位置 B）的訊息不進通知分頁', () => {
@@ -281,7 +289,7 @@ test('#4361 notify：使用者關掉（-100）就完全不顯示、不寫通知�
   assert.equal(logs.length, 1)
   v = 0
   assert.equal(r.notify('k', { peer: 'x' }).wroteD, false, '一般 50 沒到 90')
-  v = 45
-  assert.equal(r.notify('k', { peer: 'x' }).wroteD, true, '50+45=95 跨過一般的門檻 90')
-  assert.equal(D.calls.at(-1)[1].priority, 95)
+  v = 49
+  assert.equal(r.notify('k', { peer: 'x' }).wroteD, true, '50+49=99 跨過一般的門檻 99')
+  assert.equal(D.calls.at(-1)[1].priority, 99)
 })

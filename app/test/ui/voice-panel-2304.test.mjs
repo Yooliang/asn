@@ -18,17 +18,24 @@ test('#2304 手機設定清單有語音類，摘要寫自動念與輸入語言',
   assert.match(row.summary, /輸入語言：中文/)
 })
 
-test('#2304 手機語音頁只有自動念、聲音與固定辨識說明，電腦另有語言模型與下載，網頁沒有', () => {
-  assert.deepEqual(voiceItems(capsAndroid).map(i => i.kind), ['voice', 'auto', 'fixedStt'])
+test('#2304 手機語音頁有自動念、聲音、試聽、語音輸入語言與麥克風狀態，電腦另有模型與下載，網頁沒有', () => {
+  assert.deepEqual(voiceItems(capsAndroid).map(i => i.kind), ['voice', 'auto', 'preview', 'sttLang', 'mic'])
   assert.deepEqual(voiceItems(capsDesktop).map(i => i.kind), ['voice', 'auto', 'sttLang', 'sttModel', 'install'])
   assert.deepEqual(voiceItems(capsWeb), [])
-  assert.match(VOICE_PANEL_TEXT.phoneStt, /中文（台灣）/)
+  assert.match(VOICE_PANEL_TEXT.phoneStt, /沒有自動判斷/)
   assert.match(VOICE_PANEL_TEXT.phoneStt, /可能會經過手機廠商的服務/)
+  const panel = src('parts/voice-panel.mjs')
+  assert.match(panel, /local\.value \? STT_LANGS : PHONE_STT_LANGS/, '手機語言選項只給中文（台灣）與英文，不假裝自動判斷')
+  assert.match(panel, /has\('preview'\) && preview !== null/, '沒有接試聽的頁面不出現死按鈕')
+  assert.match(panel, /micState === 'ask'/, '沒麥克風權限要寫說明')
+  assert.match(panel, /micState === 'granted'/, '有麥克風權限也要寫狀態')
+  assert.match(panel, /\$emit\('mic-settings'\)/, '附到系統設定開啟')
 })
 
 test('#2304 手機改自動念與聲音存回 prefs.voice，壞值退回預設', () => {
   assert.deepEqual(normalizeVoicePrefs({ tts_voice: 'v1', tts_auto: true, stt_lang: 'en' }), { tts_voice: 'v1', tts_auto: true, stt_lang: 'en' })
   assert.deepEqual(normalizeVoicePrefs({ tts_voice: 3, tts_auto: 'yes', stt_lang: 'xx' }), { tts_voice: '', tts_auto: false, stt_lang: 'zh' })
+  assert.equal(normalizeVoicePrefs({ stt_lang: 'auto' }).stt_lang, 'zh', '手機不支援自動判斷，舊值退回中文，不假裝支援')
 })
 
 test('#2304 電腦與手機共用同一個語音設定元件，手機接 prefs.voice 與外殼聲音清單', () => {

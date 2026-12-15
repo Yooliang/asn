@@ -225,6 +225,6 @@ test('#2751 接線：手機頁的「開啟資料夾」走 openDownloadsOnPhone�
   walk(path.join(root, 'ui'))
   assert.deepEqual(callers, ['lib/mobile/mobile.mjs'], '只有外殼橋的 openDownloads 包裝與 openDownloadsOnPhone 在叫外殼的 openDownloads')
   const pane = readUi('lib/chat/chatpane/pane-photo.mjs')
-  assert.match(pane, /const failBar = \(key, e, owner\) => say\(\{ key, text: plainMessage\(e\), tone: 'fail'/, '失敗走底部那一條，字是 plainMessage(e)')
+  assert.match(pane, /const failBar = \(key, e, owner\) => tell\(key === 'save' \? 'save_failed' : 'photo_failed', \{ text: plainMessage\(e\) \}/, '失敗走底部那一條，字是 plainMessage(e)')
   assert.match(pane, /try \{ await call\(id\) \} catch \(e\) \{ failBar\('save', e, owner\)/, '開資料夾失敗走 failBar，不是空吞')
 })

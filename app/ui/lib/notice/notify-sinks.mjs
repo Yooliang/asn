@@ -7,8 +7,8 @@ export const LEVEL_TONE = Object.freeze({ danger: 'danger', warn: 'warn', info: 
 export function barSink(bar, { isOpen = () => true } = {}) {
   return {
     visible: (msg, ctx) => isOpen(msg.friendId || ctx?.friendId || ''),
-    show: msg => bar.show({ key: msg.key, text: msg.text, seconds: msg.seconds, priority: msg.priority, friendId: msg.friendId, tone: LEVEL_TONE[msg.level] ?? 'plain', record: false, rid: msg.rid }),
-    withdraw: key => bar.withdraw(key),
+    show: msg => bar.show({ key: msg.group, text: msg.text, seconds: msg.seconds, priority: msg.priority, friendId: msg.friendId, tone: msg.tone || LEVEL_TONE[msg.level] || 'plain', record: msg.record, rid: msg.rid, tail: msg.tail || undefined, look: msg.look }),
+    withdraw: group => bar.withdraw(group),
   }
 }
 

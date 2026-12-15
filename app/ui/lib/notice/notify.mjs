@@ -23,11 +23,14 @@ export const enterD = (row, thresholds = D_THRESHOLDS, priority = row.priority) 
 
 export const noticeSeconds = (row, text) => (row.seconds === SECONDS_AUTO ? toastDuration('fail', text) / 1000 : row.seconds)
 
+export const barKeyOf = (row, ctx) => (row.group ?? row.key) + (typeof ctx?.id === 'string' && ctx.id ? ':' + ctx.id : '')
+
 export function createNotify({ table = MESSAGES, thresholds = D_THRESHOLDS, sinks = {}, adjust = () => 0, foreground = () => true, now = () => Date.now(), log = (...a) => console.info(...a) } = {}) {
   const rows = new Map(table.map(r => [r.key, r]))
   const dEntries = new Map()
-  const sink = p => sinks[p] ?? null
-  const seen = (p, msg, ctx) => { const s = sink(p); return !!s && (typeof s.visible !== 'function' || s.visible(msg, ctx) === true) }
+  const sink = (p, ctx) => ctx?.sinks?.[p] ?? sinks[p] ?? null
+  const groupOf = barKeyOf
+  const seen = (p, msg, ctx) => { const s = sink(p, ctx); return !!s && (typeof s.visible !== 'function' || s.visible(msg, ctx) === true) }
 
   function notify(key, slots = {}, ctx = {}) {
     const row = rows.get(key)
@@ -37,17 +40,17 @@ export function createNotify({ table = MESSAGES, thresholds = D_THRESHOLDS, sink
     const eff = effectivePriority(row, adjust)
     if (eff < 0) { log('[ASN] 通知：使用者已調低到不通知', key); return { ok: true, shown: [], wroteD: false, muted: true } }
     const friendId = typeof ctx.friendId === 'string' ? ctx.friendId : ''
-    const msg = { key, text: filled.text, level: row.level, priority: eff, seconds: noticeSeconds(row, filled.text), friendId, rid: ctx.rid, action: row.action ?? '', onAction: ctx.onAction }
+    const msg = { key, group: groupOf(row, ctx), tone: row.tone ?? '', record: ctx.record !== undefined ? ctx.record : row.record, tail: typeof ctx.tail === 'string' ? ctx.tail : '', look: ctx.look, text: filled.text, level: row.level, priority: eff, seconds: noticeSeconds(row, filled.text), friendId, rid: ctx.rid, action: row.action ?? '', onAction: ctx.onAction }
     const shown = []
     const away = !foreground()
     const stays = row.seconds === 0
-    if (away && row.background && seen(row.background, msg, ctx)) { sink(row.background).show(msg, ctx); shown.push(row.background) }
+    if (away && row.background && seen(row.background, msg, ctx)) { sink(row.background, ctx).show(msg, ctx); shown.push(row.background) }
     if (!(away && row.background) || stays) {
       const primary = row.place.find(p => seen(p, msg, ctx))
-      if (primary) { sink(primary).show(msg, ctx); shown.push(primary) }
-      if (row.entry && !seen(row.place[0], msg, ctx) && seen(row.entry, msg, ctx)) { sink(row.entry).show({ ...msg, entry: true }, ctx); shown.push(row.entry) }
+      if (primary) { sink(primary, ctx).show(msg, ctx); shown.push(primary) }
+      if (row.entry && !seen(row.place[0], msg, ctx) && seen(row.entry, msg, ctx)) { sink(row.entry, ctx).show({ ...msg, entry: true }, ctx); shown.push(row.entry) }
     }
-    for (const p of row.also) if (seen(p, msg, ctx)) { sink(p).show(msg, ctx); shown.push(p) }
+    for (const p of row.also) if (seen(p, msg, ctx)) { sink(p, ctx).show(msg, ctx); shown.push(p) }
     let wroteD = false
     if (enterD(row, thresholds, eff) && sink('D')?.write) {
       const dkey = [key, friendId, msg.text].join('\x00')
@@ -65,7 +68,7 @@ export function createNotify({ table = MESSAGES, thresholds = D_THRESHOLDS, sink
     const row = rows.get(key)
     if (!row) { log('[ASN] 通知：撤回的鍵不在訊息表裡', String(key)); return false }
     const places = new Set([...row.place, ...row.also, row.entry, row.background].filter(Boolean))
-    for (const p of places) if (p !== 'D') sink(p)?.withdraw?.(key, ctx)
+    for (const p of places) if (p !== 'D') sink(p, ctx)?.withdraw?.(groupOf(row, ctx), ctx)
     for (const [dkey, e] of dEntries) if (e.key === key && (!ctx.friendId || e.friendId === ctx.friendId)) { e.ended = true; sink('D')?.end?.(dkey) }
     return true
   }

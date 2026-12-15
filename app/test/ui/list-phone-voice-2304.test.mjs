@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { createPhoneVoice } from '../../ui/pages/list/phone-voice.mjs'
+import { PREVIEW_FAIL_TEXT, PREVIEW_TEXT, createPhoneVoice } from '../../ui/pages/list/phone-voice.mjs'
 import { voiceItems } from '../../ui/parts/voice-panel.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 
@@ -9,9 +9,9 @@ const read = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'ut
 const NOW = 1_800_000_000_000
 const msg = extra => ({ kind: 'msg', friend: { id: 'A' }, line: '哈囉', at: NOW - 1000, ...extra })
 
-function rig(value, read) {
+function rig(value, read, call) {
   const saved = [], prefs = { value }
-  return { saved, prefs, voice: createPhoneVoice({ prefs, save: p => saved.push(p), read }) }
+  return { saved, prefs, voice: createPhoneVoice({ prefs, save: p => saved.push(p), read, call }) }
 }
 
 test('#2304 清單頁手機語音：改聲音與自動念存進手機自己的偏好，震動等其他偏好原樣留著', () => {
@@ -53,10 +53,67 @@ test('#2304 清單頁手機自動念看手機自己的設定：關著不念；�
   assert.equal(on.voice.autoSpeak(msg(), { now: NOW, calling: true }), false, '通話中')
 })
 
+test('#2304 清單頁手機語音：試聽用選好的聲音念一句，再按停止，念完或失敗都回到可按', () => {
+  const spoken = [], stopped = []
+  let handler = null
+  const read = { speak: (id, text, voiceId) => spoken.push([id, text, voiceId]), stop: () => stopped.push(1), onEvent: fn => { handler = fn; return () => {} } }
+  const { voice } = rig({ voice: { tts_voice: 'zh-TW-x-a' } }, read)
+  assert.equal(voice.view().preview, false)
+  assert.equal(voice.preview(), true)
+  assert.deepEqual(spoken, [[spoken[0][0], PREVIEW_TEXT, 'zh-TW-x-a']])
+  assert.equal(voice.view().preview, true)
+  handler({ t: 'read-done', id: '別人的' })
+  assert.equal(voice.view().preview, true, '別人的念完事件不能停掉試聽狀態')
+  assert.equal(voice.preview(), false, '再按是停止')
+  assert.equal(stopped.length, 1)
+  assert.equal(voice.preview(), true)
+  handler({ t: 'read-error', id: spoken[1][0], message: '引擎壞了' })
+  assert.equal(voice.view().preview, false)
+  assert.equal(voice.view().note, PREVIEW_FAIL_TEXT)
+  const none = rig({}, undefined)
+  assert.equal(none.voice.view().previewOff, true)
+  assert.equal(none.voice.preview(), false)
+  assert.equal(none.voice.view().note, PREVIEW_FAIL_TEXT)
+})
+
+test('#2304 清單頁手機語音：麥克風權限狀態進 view，到系統設定開啟失敗要講白話', async () => {
+  let mic = 'ask', opened = 0
+  const call = { micState: () => mic, openMicSettings: () => { opened++; return true } }
+  const { voice } = rig({}, { voices: async () => ({ voices: [] }) }, call)
+  await voice.load()
+  assert.equal(voice.view().micState, 'ask')
+  assert.equal(voice.view().micSettings, true)
+  assert.equal(voice.openMicSettings(), true)
+  assert.equal(opened, 1)
+  mic = 'granted'
+  voice.refreshMic()
+  assert.equal(voice.view().micState, 'granted', '從系統設定回來重讀')
+  const stuck = rig({}, undefined, { micState: () => 'ask', openMicSettings: () => false })
+  assert.equal(stuck.voice.openMicSettings(), false)
+  assert.match(stuck.voice.view().note, /打不開系統設定/)
+  const none = rig({}, undefined, undefined)
+  await none.voice.load()
+  assert.equal(none.voice.view().micState, '', '讀不到狀態就不假裝沒權限')
+})
+
+test('#2304 清單頁手機語音：語音輸入語言存進 prefs.voice，自動判斷退回中文', () => {
+  const { voice, prefs } = rig({})
+  voice.set({ stt_lang: 'en' })
+  assert.equal(prefs.value.voice.stt_lang, 'en')
+  voice.set({ stt_lang: 'auto' })
+  assert.equal(prefs.value.voice.stt_lang, 'zh')
+})
+
 test('#2304 守門：清單頁在手機上的語音設定接到手機偏好，不走電腦的 voice_cfg_set', () => {
   assert.ok(voiceItems(capsAndroid).some(i => i.kind === 'voice'), '手機能力表有語音設定')
   const open = read('pages/list/chat-open.mjs'), list = read('pages/list/list.js'), sub = read('pages/list/use-devices-voice.mjs'), panel = read('lib/settings/settings-panel.mjs')
-  assert.match(open, /export const phoneVoice = createPhoneVoice\(\{ prefs: phonePrefs, save: savePhonePrefs, read: phoneShell\?\.read,/)
+  assert.match(open, /export const phoneVoice = createPhoneVoice\(\{ prefs: phonePrefs, save: savePhonePrefs, read: phoneShell\?\.read, call: phoneShell\?\.call,/)
+  assert.match(open, /lang: \(\) => phoneVoice\.cfg\(\)\.stt_lang/, '語音輸入與通話都用設定頁選的語言')
+  assert.match(list, /case 'voice-preview': if \(isPhone\) phoneVoice\.preview\(\)/)
+  assert.match(list, /case 'voice-mic-settings': if \(isPhone\) phoneVoice\.openMicSettings\(\)/)
+  assert.match(panel, /@preview="act\('voice-preview'\)"/)
+  assert.match(panel, /@mic-settings="act\('voice-mic-settings'\)"/)
+  assert.match(panel, /:mic-state="st\.voice\.micState \|\| ''"/)
   assert.match(open, /voice: \(\) => phoneVoice\.cfg\(\)\.tts_voice/, '念的聲音和設定頁同一份')
   assert.match(open, /if \(isPhone \? phoneVoice\.autoSpeak\(n, \{ foreground: document\.visibilityState === 'visible', calling: callBeats\.anyCall\(\) \}\) : shouldAutoSpeak\(n, voiceCfg, me\.status\)/)
   assert.match(list, /case 'voice-save': if \(isPhone\) phoneVoice\.set\(value\); else await saveVoice\(value\)/)

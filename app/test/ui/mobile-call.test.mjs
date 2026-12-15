@@ -191,7 +191,7 @@ test('辨識錯誤：沒權限／不支援中文立刻結束；連線問題連�
 
   const l = make(); await l.call.start([])
   l.native.emit({ t: 'error', kind: 'language' })
-  assert.equal(l.call.state.active, false); assert.match(l.call.state.note, /不支援中文/)
+  assert.equal(l.call.state.active, false); assert.match(l.call.state.note, /不支援所選的語言/)
 
   const n = make(); await n.call.start([])
   for (let i = 0; i < MAX_ERRORS - 1; i++) { n.native.emit({ t: 'error', kind: 'network' }); n.c.advance(1000) }
@@ -321,6 +321,25 @@ test('外殼橋：事件用字串推進來；外殼太舊沒有通話方法就�
   off(); win.__asnCallEvent('{"t":"result","text":"再見"}')
   assert.deepEqual(got, [{ t: 'result', text: '你好' }], '退訂之後收不到')
   assert.equal(androidBridge({ AsnAndroid: { vibrate() {} } }).call, null)
+})
+
+test('#2304 外殼橋：聽寫語言走新入口、舊外殼退回中文並寫記錄；麥克風狀態與到系統設定開啟', () => {
+  const got = [], logs = []
+  const win = { AsnAndroid: { vibrate() {}, callAvailable: () => true, callMicState: () => 'ask', callListenLang: (n, l) => got.push(['listen', n, l]), callListenSegmentedLang: (n, l) => got.push(['segmented', n, l]), callOpenMicSettings: () => true } }
+  bindShellEvents(win, createEventHub())
+  const b = androidBridge(win, { log: m => logs.push(m) })
+  b.call.listen('[]', false, 'en-US')
+  b.call.listen('[]', true, 'en-US')
+  b.call.listen('[]', true, 'klingon')
+  assert.deepEqual(got, [['listen', '[]', 'en-US'], ['segmented', '[]', 'en-US'], ['segmented', '[]', 'zh-TW']], '不認得的語言退回中文（台灣）')
+  assert.equal(b.call.micState(), 'ask')
+  assert.equal(b.call.openMicSettings(), true)
+  const old = androidBridge({ AsnAndroid: { vibrate() {}, callAvailable: () => true, callListen: n => got.push(['old', n]) } }, { log: m => logs.push(m) })
+  assert.equal(old.call.micState(), 'unknown', '舊外殼讀不到權限狀態，不假裝沒權限')
+  assert.equal(old.call.openMicSettings(), false)
+  old.call.listen('[]', false, 'en-US')
+  assert.deepEqual(got.at(-1), ['old', '[]'])
+  assert.ok(logs.some(m => /外殼太舊/.test(m)), '退回中文要寫記錄，不靜默')
 })
 
 test('手機通話：開始聽時把名字加常用英文詞（JSON 陣列字串）交給外殼；沒給名字就只有英文詞（#3779）', async () => {

@@ -46,12 +46,18 @@ export function scanBypass(files, read = f => fs.readFileSync(f, 'utf8')) {
   return found
 }
 
-export function scanNotifyKeys(files, read = f => fs.readFileSync(f, 'utf8')) {
+const CHAT_DIRS = ['ui/lib/chat/', 'ui/lib/usage/']
+
+export function scanNotifyKeys(files, read = f => fs.readFileSync(f, 'utf8'), known = new Set(MESSAGES.map(r => r.key))) {
   const used = new Map()
+  const add = (k, f) => used.set(k, [...(used.get(k) ?? []), rel(f)])
   for (const f of files) {
     const src = read(f)
-    if (!importsOf(src).some(s => /notice\/notify\.mjs$|^\.\/notify\.mjs$/.test(s))) continue
-    for (const m of src.matchAll(/\bnotify\(\s*['"]([^'"]+)['"]/g)) used.set(m[1], [...(used.get(m[1]) ?? []), rel(f)])
+    const chat = CHAT_DIRS.some(d => rel(f).startsWith(d))
+    const imports = importsOf(src).some(s => /notice\/notify\.mjs$|^\.\/notify\.mjs$/.test(s))
+    if (!imports && !chat) continue
+    for (const m of src.matchAll(chat ? /\b(?:notify|tell|untell)\(\s*['"]([^'"]+)['"]/g : /\bnotify\(\s*['"]([^'"]+)['"]/g)) add(m[1], f)
+    if (chat) for (const m of src.matchAll(/['"]([a-z][a-z0-9_]*)['"]/g)) if (known.has(m[1]) && !(used.get(m[1]) ?? []).includes(rel(f))) add(m[1], f)
   }
   return used
 }
@@ -74,7 +80,7 @@ test('#4361 畫提示的底層只准通知函式匯入：現有呼叫點記進�
 test('#4361 notify(鍵) 的鍵都要在訊息表裡；沒人用的鍵記進基準，只准減少', () => {
   const used = scanNotifyKeys(files())
   const keys = new Set(MESSAGES.map(r => r.key))
-  const unknown = [...used.keys()].filter(k => !keys.has(k))
+  const unknown = [...scanNotifyKeys(files(), undefined, new Set()).keys()].filter(k => !keys.has(k))
   assert.deepEqual(unknown, [], '呼叫了訊息表沒有的鍵')
   const unused = MESSAGES.map(r => r.key).filter(k => !used.has(k)).sort()
   const base = golden(UNUSED)
