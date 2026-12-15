@@ -81,3 +81,13 @@ test('#4306 比對主程式用連拍穩定後的截圖', () => {
   assert.match(src, /const shot = await captureSettled\(\(\) => capturePng\(S\), \{ sleep \}\)\n\s*res\.png = shot\.png\n\s*if \(settledShotNote\(shot\)\) res\.notes\.push\(settledShotNote\(shot\)\)/)
   assert.doesNotMatch(src, /res\.png = await capturePng\(S\)/)
 })
+
+test('#4306 截圖與量測用的瀏覽器關掉部分重畫：同一份程式在 256 像素格線上不會一次全畫、一次只補畫而差 1 色差', async () => {
+  const { FIXED_RENDER_ARGS } = await import('../smoke/lib/cdp-lib.mjs')
+  assert.ok(FIXED_RENDER_ARGS.includes('--disable-partial-raster'), FIXED_RENDER_ARGS.join(' '))
+  assert.ok(FIXED_RENDER_ARGS.includes('--force-device-scale-factor=1') && FIXED_RENDER_ARGS.includes('--font-render-hinting=none'))
+  const src = fs.readFileSync(new URL('../smoke/lib/cdp-lib.mjs', import.meta.url), 'utf8')
+  assert.match(src, /\.\.\.\(fixedScale \? FIXED_RENDER_ARGS : \[\]\)/)
+  const shots = fs.readFileSync(new URL('../smoke/shots/ui-shots.mjs', import.meta.url), 'utf8')
+  assert.match(shots, /launch: \{ fixedScale: true, detailed: true \}/)
+})

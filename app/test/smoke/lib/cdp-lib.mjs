@@ -30,17 +30,10 @@ export const listenLocal = async server => {
   return `http://127.0.0.1:${server.address().port}`
 }
 
-// ---- 啟動無頭瀏覽器 ----
-// 回傳 { child, ready }：child 是瀏覽器行程（呼叫端要記下它的 PID 好收尾）；ready 在偵錯連線檔出現並讀好時給 { port, wsPath }。
-// 四支腳本的差異用參數帶：
-//   fixedScale：加 --force-device-scale-factor=1、--font-render-hinting=none（截圖與量測要固定縮放與字型微調；smoke-ui 不加）
-//   detailed：smoke-ui、ui-shots 要的完整版——藏視窗（windowsHide）、記下瀏覽器 stderr 最後 2000 字、行程被訊號結束也不再等、
-//             失敗訊息帶結束碼／訊號／stderr（#752）；不開時（hit-targets、settings-effects）只看結束碼，失敗訊息只有一句
-//   exitNote：detailed 失敗訊息裡「（」後面、結束碼前的補充說明（smoke-ui 是「無頭模式啟動失敗；」）
-// fatal：瀏覽器行程本身啟動不起來（找不到執行檔之類）時，呼叫端的「無法執行」處理
+export const FIXED_RENDER_ARGS = Object.freeze(['--force-device-scale-factor=1', '--font-render-hinting=none', '--disable-partial-raster'])
 export function launchBrowser({ browserPath, profile, fatal, fixedScale = false, detailed = false, exitNote = '' }) {
   const args = ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking',
-    ...(fixedScale ? ['--force-device-scale-factor=1', '--font-render-hinting=none'] : []),
+    ...(fixedScale ? FIXED_RENDER_ARGS : []),
     `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank']
   const child = spawn(browserPath, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: detailed })
   let browserErr = ''
