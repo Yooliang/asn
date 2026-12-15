@@ -233,7 +233,6 @@ test('守門：元件依 paneClasses／msgLayout／foldArrow 排版；樞紐用 
   assert.ok(/\.ctab-menu\{position:fixed/.test(styleCss()), '分頁選單要 position:fixed')
   assert.ok(/\.buddy-menu[\s\S]*position:fixed/.test(styleCss()), '名單右鍵選單要 position:fixed')
   assert.ok(!htmlTab.includes('g-launch') && !htmlTab.includes('開新夥伴…'), '組標題旁與右鍵不保留舊入口')
-  // 「＋」在個人訊息右邊（#349），搜尋列只留搜尋
   const psmRow = htmlTab.slice(htmlTab.indexOf('class="me-psm-row"'), htmlTab.indexOf('class="me-np"'))
   assert.ok(psmRow.includes('psm-input') && psmRow.includes('@click.stop="openLaunchPicker"'), '個人訊息右邊要有「＋」')
   const searchBar = htmlTab.slice(htmlTab.indexOf('<div class="search">'), htmlTab.indexOf('<div class="list"')).replace(/<button class="search-plus"[\s\S]*?<\/button>/, '')
