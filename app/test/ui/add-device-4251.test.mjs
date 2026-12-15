@@ -292,17 +292,18 @@ test('#4251 帳號卡按「配對」跳到雲端代理頁、寫明帳號；取�
 
 test('#4251 窄版：開「帳號」類的要求換到同一頁的分頁，不另開雲端代理頁', async () => {
   const { useNarrowSettings } = await import('../../ui/lib/roster/narrow-settings-view.mjs')
+  const opened = []
+  let setSt
   const host = mountComponent({ props: ['run'], setup: p => { p.run(); return () => null } }, { run: () => {
     const Vue = globalThis.Vue
-    const opened = []
-    const setSt = Vue.reactive({ acctTab: 'accounts' })
+    setSt = Vue.reactive({ acctTab: 'accounts' })
     const st = Vue.reactive({ fourth: { page: { kind: 'acct', node: '' } } })
     const v = useNarrowSettings({ fourth: { open: p => opened.push(p), pushLayer: p => opened.push(p), back() {} }, st, setSt, summary: () => '', apply: () => {}, wakeDevices: () => {}, updateWaiting: () => false })
     v.act('open-setting', 'devices')
-    assert.equal(setSt.acctTab, 'devices')
-    assert.deepEqual(opened, [])
   } })
   host.unmount()
+  assert.equal(setSt?.acctTab, 'devices')
+  assert.deepEqual(opened, [])
 })
 
 test('#4251 只在雲端清單裡的那一台開詳情，寬窄頁面仍認得它（手機樣式表才會載入）', async () => {
@@ -325,4 +326,17 @@ test('#4251 雲端代理在設備詳情改名：走雲端改名指令再重讀�
   assert.ok(f.state.listMsg)
   const { readFileSync } = await import('node:fs')
   assert.match(readFileSync(new URL('../../ui/lib/settings/settings-panel.mjs', import.meta.url), 'utf8'), /if \(revocable\.value\) void add\.value\.rename\(node, renameText\.value\)/)
+})
+
+test('#4251 永久移除的確認框：同時能撤銷的雲端代理多一句說明，其他設備維持原文；兩種版面都一樣', async () => {
+  const { DEVICE_TEXT } = await import('../../ui/lib/device/device-order.mjs')
+  const added = '移除只是不再顯示，不會撤銷；要讓它的連線密碼失效請按撤銷。'
+  for (const layout of ['split', 'stack']) for (const revocable of [true, false]) {
+    const m = mountComponent(AsnDeviceDetail, { dev: DEV('C1', '小真', { cloud: revocable }), layout, revocable, askRemove: true })
+    try {
+      const text = m.container.textContent
+      assert.ok(text.includes(DEVICE_TEXT.confirmRemove('小真')), `${layout} ${revocable} 原文`)
+      assert.equal(text.includes(added), revocable, `${layout} ${revocable}`)
+    } finally { m.unmount() }
+  }
 })

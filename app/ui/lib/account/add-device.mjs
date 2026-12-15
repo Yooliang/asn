@@ -66,6 +66,7 @@ export const ADD_TEXT = Object.freeze({
   droppedSecret: '離開了這一頁，連線密碼已丟棄。還沒設到代理平台的話，請撤銷後重新建立。',
   lostSecret: '建立時離開了這一頁，連線密碼沒有留下。請撤銷後重新建立。',
   revoke: '撤銷',
+  removeKeeps: '移除只是不再顯示，不會撤銷；要讓它的連線密碼失效請按撤銷。',
   revokeConfirm: name => `撤銷「${name}」？它的連線密碼立刻失效，好友名單上也會消失。撤銷後無法復原。`,
   revoked: '已撤銷，這個代理的連線密碼立刻失效。',
   waitingRow: '雲端 · 等代理上線',
