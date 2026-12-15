@@ -206,7 +206,7 @@
     "app/ui/lib/rooms/room-hub.mjs": 5,
     "app/ui/lib/rooms/room-poll-counter.mjs": 2,
     "app/ui/lib/roster/roster-fail-bar.mjs": 1,
-    "app/ui/lib/settings/local-prefs.mjs": 4,
+    "app/ui/lib/settings/local-prefs.mjs": 1,
     "app/ui/lib/settings/skin.mjs": 2,
     "app/ui/lib/term/term-panel.mjs": 2,
     "app/ui/lib/term/term-remote.mjs": 3,
