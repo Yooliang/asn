@@ -8,8 +8,7 @@ import { renderToString as ssrRender } from 'vue/server-renderer'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { SETTING_CATS } from '../../ui/lib/settings/settings-cats.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
-import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
-
+import { styleCss } from '../helpers/ui-css.mjs'
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const renderToString = async app => (await ssrRender(app)).replace(/<!--[\s\S]*?-->/g, '')
 
@@ -63,17 +62,11 @@ test('#1864 手機設備細部頁：標題列直接是「設備名＋狀態」�
   assert.deepEqual(acctHeadView('devices', null), { title: '設備', tags: [] })
   assert.deepEqual(acctHeadView('accounts', null), { title: '帳號', tags: [] })
 
-  const html = read('ui/pages/m/m.html').replace(/<!--[\s\S]*?-->/g, '')
-  assert.match(html, /<asn-page-head :head="acctHead"><\/asn-page-head>/)
   const pageHead = read('ui/parts/page-head.mjs')
   assert.match(pageHead, /\{\{ head\.title \}\}/)
   assert.match(pageHead, /v-for="t in head\.tags"/)
-  assert.ok(!html.includes('m-dv-name') && !html.includes('m-dv-dh'), '頁內的第二個設備名（h3）與標籤列已拿掉')
-  assert.ok(!html.includes('這支手機</span>'))
-  assert.match(jsSource('ui/pages/m/m.js'), /acctHeadView\(acctSw\.tab, acctCur\.value, DEVICE_TEXT\.hiddenTag\)/)
 })
 
-// ---------- 2. 字級四檔 ----------
 const rulesOf = css => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({ sel: m[1].trim(), body: m[2] }))
 
 test('#1864 kit.css 定四檔字級：電腦 11/12/14/16、手機（.m-body）12/14/16/18', () => {

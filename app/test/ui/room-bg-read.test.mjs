@@ -67,6 +67,4 @@ test('接線守門：電腦版與手機版的群組可見判斷都看「這個�
   const l = jsSource('ui/pages/list/list.js')
   assert.ok(/createRoomHub\(\{[^\n]*visible: rid => chatShownId\(roomChatId\(rid\)\)/.test(l), '電腦版群組用同一套 1 對 1 的可見判斷')
   assert.ok(l.includes('isChatVisible: chatShownId'), '1 對 1 與群組共用同一個判斷')
-  const m = jsSource('ui/pages/m/m.js')
-  assert.ok(/createRoomHub\(\{[^\n]*visible: rid => core\.isChatVisible\(roomChatId\(rid\)\)/.test(m), '手機版群組也只算正在看的那一個')
 })

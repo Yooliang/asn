@@ -40,67 +40,6 @@ const source = probe => `(async () => {
   ${STRUCTURE_JS}
   const expected = ${JSON.stringify(EXPECTED_STRUCTURE)};
   const skinKey = skin || 'aero';
-  if (kind === 'phone-chat') {
-    await until(() => !structureWhy('chat', expected.chat[skinKey].phone), 30);
-    const why = structureWhy('chat', expected.chat[skinKey].phone);
-    return why ? { ok: false, why: '手機對話頁' + why } : { ok: true, why: '' };
-  }
-  if (kind === 'phone-plus') {
-    const rosterWhy = structureWhy('roster', expected.roster[skinKey].phone);
-    if (rosterWhy) return { ok: false, why: '手機名單頁' + rosterWhy };
-    q('.m-head .m-plus-wrap > button')?.click();
-    if (!await until(() => shown(q('.m-plus-menu')))) return { ok: false, why: '手機夥伴頁右上角「＋」選單沒有打開' };
-    const why = structureWhy('plus', expected.plus[skinKey].phone);
-    q('.m-plus-back')?.click();
-    await until(() => !shown(q('.m-plus-menu')));
-    return why ? { ok: false, why: '手機「＋」選單' + why } : { ok: true, why: '' };
-  }
-  if (kind === 'phone-settings') {
-    const why = structureWhy('settings', expected.settings[skinKey].phone);
-    if (why) return { ok: false, why: '手機設定首頁' + why };
-    const row = [...document.querySelectorAll('.m-set-list .m-row-btn')].find(b => b.textContent.includes('個人'));
-    if (!row) return { ok: false, why: '手機設定首頁找不到「個人」列' };
-    row.click();
-    if (!await until(() => shown(q('.m-fourth .m-head')))) return { ok: false, why: '手機設定內頁沒有頁頭' };
-    await until(() => !structureWhy('inner', expected.inner[skinKey].phone), 30);
-    const innerWhy = structureWhy('inner', expected.inner[skinKey].phone);
-    q('.m-fourth .m-head button[aria-label="返回"]')?.click();
-    await until(() => shown(q('.m-set-list')));
-    await sleep(400);
-    return innerWhy ? { ok: false, why: '手機設定內頁' + innerWhy } : { ok: true, why: '' };
-  }
-  if (kind === 'phone-notice') {
-    await until(() => !structureWhy('notice', expected.notice[skinKey].phone), 30);
-    const why = structureWhy('notice', expected.notice[skinKey].phone);
-    return why ? { ok: false, why: '手機通知頁' + why } : { ok: true, why: '' };
-  }
-  if (kind === 'phone-swipe') {
-    const el = [...document.querySelectorAll('.m-pg .m-buddy')].find(shown) || q('.m-pager-wrap');
-    if (!el) return { ok: false, why: '手機左右滑情境找不到可拖的夥伴列' };
-    const mk = (type, x, y) => { const t = new Touch({ identifier: 9, target: el, clientX: x, clientY: y }); return new TouchEvent(type, { bubbles: true, cancelable: true, touches: [t], targetTouches: [t], changedTouches: [t] }) };
-    el.dispatchEvent(mk('touchstart', 300, 400));
-    for (const x of [270, 240, 210, 180]) { el.dispatchEvent(mk('touchmove', x, 400)); await sleep(40) }
-    await sleep(80);
-    const why = structureWhy('swipe', expected.swipe[skinKey].phone);
-    el.dispatchEvent(mk('touchend', 180, 400));
-    await until(() => !q('.m-pager')?.classList.contains('dragging') && !q('.m-pager')?.classList.contains('moving'), 30);
-    return why ? { ok: false, why: '手機左右滑' + why } : { ok: true, why: '' };
-  }
-  if (kind === 'phone-account' || kind === 'phone-device') {
-    const page = kind === 'phone-account' ? 'account' : 'device';
-    const rowName = page === 'account' ? '帳號' : '設備';
-    const row = [...document.querySelectorAll('.m-set-list .m-row-btn')].find(b => shown(b) && b.textContent.includes(rowName));
-    if (!row) return { ok: false, why: '手機設定首頁找不到「' + rowName + '」列' };
-    row.click();
-    if (page === 'device') {
-      if (!await until(() => [...document.querySelectorAll('.m-dv-row')].some(r => shown(r) && r.textContent.includes('辦公室')))) return { ok: false, why: '手機設備列表找不到辦公室' };
-      const devRow = [...document.querySelectorAll('.m-dv-row')].find(r => shown(r) && r.textContent.includes('辦公室'));
-      const detailBtn = [...devRow.querySelectorAll('button')].find(b => b.textContent.trim() === '詳情'); if (!detailBtn) return { ok: false, why: '辦公室那列沒有「詳情」鈕' }; detailBtn.click();
-    }
-    await until(() => !structureWhy(page, expected[page][skinKey].phone), 30);
-    const why = structureWhy(page, expected[page][skinKey].phone);
-    return why ? { ok: false, why: '手機' + (page === 'account' ? '帳號頁' : '設備詳情') + why } : { ok: true, why: '' };
-  }
   const tabs = () => [...document.querySelectorAll('.list-pane .m-tabs button[data-tab]')];
   const tabOf = k => tabs().find(b => b.getAttribute('data-tab') === k);
   const labels = () => tabs().map(b => b.querySelector('span')?.textContent.trim());

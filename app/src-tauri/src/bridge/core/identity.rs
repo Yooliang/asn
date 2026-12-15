@@ -191,12 +191,19 @@ impl Core {
         let hits = match self.resolved(to_id, address) {
             Resolve::One(id) => vec![id],
             Resolve::Ambiguous(ids) => ids,
+            Resolve::NotFound if crate::bridge::name_gate::display_effective() => self.known.partners_by_alias(address),
             Resolve::NotFound => Vec::new(),
         };
         self.roster.iter().filter_map(|w| w.partner_id.as_ref()).filter(|id| hits.contains(id)).cloned().collect()
     }
 
-    /// 同 [`Core::partners_at`]，同名時取名單上排在前面的那一位
+    pub(super) fn alias_only_partner(&self, address: &str) -> Option<PartnerId> {
+        if !crate::bridge::name_gate::display_effective() || !matches!(self.resolved(None, address), Resolve::NotFound) {
+            return None;
+        }
+        self.partners_at(None, address).into_iter().next()
+    }
+
     pub(super) fn partner_at(&self, address: &str) -> Option<PartnerId> {
         self.partners_at(None, address).into_iter().next()
     }
@@ -294,14 +301,12 @@ impl Core {
         self.identity.directory.clone()
     }
 
-    /// 回報夥伴同步用的名單：沒有任何可認鍵的視窗（下一輪就會換代號）整列不放進去（#2727）。
-    /// 只拿掉代號、仍上報這一列的話，後台會替沒代號的列自己另發一個，之後手機拿後台的代號操作、電腦認不得。
-    /// 等它有鍵、代號穩定的那一輪才帶電腦發的代號上報；名單上傳（`roster`）不受影響，視窗照樣列出、本來就不帶代號
     pub(super) fn reportable_windows(&self) -> Vec<Window> {
-        self.roster.iter().filter(|w| !w.partner_id.as_ref().is_some_and(|id| self.identity.is_unreported(id))).cloned().collect()
+        let mut windows: Vec<Window> = self.roster.iter().filter(|w| !w.partner_id.as_ref().is_some_and(|id| self.identity.is_unreported(id))).cloned().collect();
+        self.known.display_windows(&mut windows, crate::bridge::name_gate::display_effective());
+        windows
     }
 
-    /// ASN 自己的視窗的代號
     pub(super) fn asn_partner_id(&self) -> Option<PartnerId> {
         self.identity.asn.clone()
     }

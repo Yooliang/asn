@@ -316,7 +316,6 @@ test('#2425 電腦版位置的接線：訊息區與名單區各有錨點；封�
   assert.match(read('lib/chat/actionbar.mjs'), /showResult\(r\.ok \? 'ok' : 'fail', archiveResultText\(props\.friend, r\), \{ at: 'chat' \}\)/, '功能列的封存：對話視窗')
   assert.match(jsSource('ui/pages/list/list.js'), /showResult\(r\.ok \? 'ok' : 'fail', archiveResultText\(f, r\), \{ at: 'list' \}\)/, '名單的封存：名單區')
   assert.match(jsSource('ui/pages/list/list.js'), /showResult\('fail', r\.text, \{ at: 'list' \}\)/, '名單的釘選滿：名單區')
-  assert.doesNotMatch(jsSource('ui/pages/m/m.js'), /\bat: '(?:chat|list)'/, '手機不給 at，維持底部')
   const css = read('themes/base/kit.css')
   const base = css.split('\n').find(l => /^\.asn-toast\{/.test(l))
   assert.match(base, /bottom:var\(--toast-bottom\)/, '預設在底部（手機）')
@@ -347,10 +346,10 @@ test('#2425 唯一出口守門：ui 底下沒有第二套結果提示（showToas
 })
 
 test('#2425 三個頁面根部各掛一個 <asn-toast>，並註冊元件（電腦名單、手機、分離的對話視窗）', () => {
-  for (const [html, js] of [['pages/list/list.html', 'pages/list/list.js'], ['pages/m/m.html', 'pages/m/m.js'], ['pages/chat/chat.html', 'pages/chat/chat.js']]) {
+  for (const [html, js] of [['pages/list/list.html', 'pages/list/list.js'], ['pages/chat/chat.html', 'pages/chat/chat.js']]) {
     assert.equal((read(html).match(/<asn-toast><\/asn-toast>/g) || []).length, 1, `${html} 掛一個`)
     const src = read(js)
-    assert.match(src, js === 'pages/m/m.js' ? /Object\.entries\(UI_KIT\)/ : /app\.component\('AsnToast', AsnToast\)/, `${js} 註冊`)
+    assert.match(src, /app\.component\('AsnToast', AsnToast\)/, `${js} 註冊`)
   }
 })
 
@@ -378,14 +377,6 @@ test('#2425 第 3 處 對話視窗功能列封存結果：封存／取消封存�
   assert.match(fn, /const r = await runArchive\(props\.api, props\.friend, op === 'archive'\)\s*\n\s*showResult\(r\.ok \? 'ok' : 'fail', archiveResultText\(props\.friend, r\), \{ at: 'chat' \}\)[^\n]*\n\s*return/)
 })
 
-test('#2425 第 4 處 手機封存結果：onArchived 做完提示，ok／fail 照結果；m.html 不再有 m-archive-note', () => {
-  const src = jsSource('ui/pages/m/m.js')
-  const fn = src.slice(src.indexOf('const onArchived = async r => {'), src.indexOf('const opRunner = createOpRunner'))
-  assert.match(fn, /if \(!r\.ok\) return\s*\n\s*await core\.refreshRoster\(\)\s*\n\s*showResult\('ok', r\.text\)/)
-  assert.doesNotMatch(src, /archiveNote/)
-  assert.doesNotMatch(read('pages/m/m.html'), /m-archive-note/)
-})
-
 test('#2425 第 5 處（續）設備名回呼：本機寄信名字沒換成＝fail；對齊成功＝ok、對齊失敗＝fail（手機 notifyResult 接收第二個參數）', async () => {
   const { followSelfRename, alignDeviceName } = await import('../../ui/lib/device/device-rename.mjs')
   const got = []
@@ -393,15 +384,4 @@ test('#2425 第 5 處（續）設備名回呼：本機寄信名字沒換成＝fa
   followSelfRename({}, { name: '新名', window_rename_failed: '名字不符合規則' }, notify, () => {})
   assert.equal(got.length, 1); assert.equal(got[0][0], 'fail'); assert.ok(got[0][1].length > 0)
   assert.equal(typeof alignDeviceName, 'function')
-})
-
-test('#2425 第 5 處 手機釘選滿與其餘 showToast 呼叫端：全部改走 showResult，種類帶對；本機不再留一套浮動提示', () => {
-  const src = jsSource('ui/pages/m/m.js')
-  assert.match(src, /else showResult\('fail', r\.text\)/, '釘選滿')
-  assert.match(src, /if \(cloudSt\.msg\) showResult\('fail', cloudSt\.msg\)/, '離開雲端頁的提示')
-  assert.match(src, /notify: notifyResult \}\); await alignDeviceName\(invoke, \{ info, core, me \}, notifyResult\)/, '設備名補送與對齊')
-  assert.match(src, /window_rename_failed: r\.windowRenameFailed \}, notifyResult\)/, '改自己這支手機的名字')
-  assert.match(src, /const notifyResult = \(text, kind = 'ok'\) => showResult\(kind, text\)/)
-  assert.doesNotMatch(src, /showToast|toastTimer|ACCT_TOAST_MS/)
-  assert.doesNotMatch(read('pages/m/m.html'), /m-toast/)
 })

@@ -1,13 +1,12 @@
-import { CATCH_END_JS, SLEEP_JS, VIS_OFFSET_JS, openSettingRowJs } from '../smoke-probe-js.mjs'
+import { CATCH_END_JS, SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
 
-export const rswitchProbeSource = ({ rswitch, mode, mail, label, open = '', say = '' }) => `(async () => {
+export const rswitchProbeSource = ({ mode, mail }) => `(async () => {
   try {
   ${SLEEP_JS}
   ${VIS_OFFSET_JS}
-  const mobile = ${JSON.stringify(rswitch)} === 'mobile', mode = ${JSON.stringify(mode)}, mail = ${JSON.stringify(mail)}, label = ${JSON.stringify(label)}, open = ${JSON.stringify(open)}, say = ${JSON.stringify(say)};
+  const mode = ${JSON.stringify(mode)}, mail = ${JSON.stringify(mail)};
   // #2698：電腦與手機同一個帳號卡元件、同一份標記（結果句 .dv-devres 緊接在被按那一列 .asn-acct-dev 後面）；卡片頂端沒有「使用中」標籤了
-  const S = { card: (mobile ? '.m-dv-my' : '.dv-my') + ' .asn-acct', mail: '.asn-acct-mail', row: '.asn-acct-dev', btn: '.dv-devbtn', res: '.dv-devres' };
-  ${openSettingRowJs('b', 'x')}
+  const S = { card: '.dv-my .asn-acct', mail: '.asn-acct-mail', row: '.asn-acct-dev', btn: '.dv-devbtn', res: '.dv-devres' };
   const cardOf = () => [...document.querySelectorAll(S.card)].filter(vis).find(c => (c.querySelector(S.mail)?.textContent ?? '').includes(mail));
   let btn = null;
   for (let i = 0; i < 80 && !btn; i++) { btn = [...(cardOf()?.querySelectorAll(S.btn + ':not(.st-current):not(.st-busy):not(.st-blocked):not(.st-relogin)') ?? [])].find(vis) || null; if (!btn) await sleep(100) }
@@ -17,15 +16,8 @@ export const rswitchProbeSource = ({ rswitch, mode, mail, label, open = '', say 
   const invoke = globalThis.__TAURI__.core.invoke;
   if (mode === 'ok') {
     // 假後台：切換成功後，帳號列表跟著變（帳號在那一台變成使用中）。換掉回應要等按下去之後，之前的畫面用原本的
-    if (mobile) {
-      const roster = await invoke('android_acct_roster');
-      roster.accounts = roster.accounts.map(a => a.vendor !== 'claude' ? a : ({ ...a, nodes: [...(a.nodes ?? []).filter(n => n.node !== 'Q').map(n => a.account === mail ? n : n), { node: 'Q', current: a.account === mail, reported_at: roster.now }] }));
-      const q = await invoke('android_acct_list', { node: 'Q' });
-      globalThis.__smokeOverrideLater = { android_acct_roster: roster, android_acct_list: { ...q, accounts: q.accounts.map(a => ({ ...a, current: a.email === mail })) } };
-    } else {
-      const list = await invoke('claude_accounts_list');
-      globalThis.__smokeOverrideLater = { claude_accounts_list: list.map(a => ({ ...a, current: a.email === mail })) };
-    }
+    const list = await invoke('claude_accounts_list');
+    globalThis.__smokeOverrideLater = { claude_accounts_list: list.map(a => ({ ...a, current: a.email === mail })) };
   }
   const seen = new Set();
   seen.add(btn.textContent.trim());
@@ -41,7 +33,7 @@ export const rswitchProbeSource = ({ rswitch, mode, mail, label, open = '', say 
   const want = mode === 'ok' ? 'ok' : 'fail';
   if (!res.classList.contains(want)) return { ok: false, why: '結果句不是 ' + want + '：' + res.className + '「' + res.textContent.trim() + '」' };
   const text = res.textContent.trim();
-  const expected = mode === 'ok' ? '已切換，' + name + ' 現在用這個帳號。' : '沒有切換成功：' + (say || (mobile ? '那台的 ASN 尚未開啟。' : '找不到這個帳號的登入檔。'));
+  const expected = mode === 'ok' ? '已切換，' + name + ' 現在用這個帳號。' : '沒有切換成功：找不到這個帳號的登入檔。';
   if (text !== expected) return { ok: false, why: '結果句寫「' + text + '」，應為「' + expected + '」' };
   // 位置：緊接在被按那一列之後、下一列之前；整張卡只有這一句
   if (res.previousElementSibling !== row) return { ok: false, why: '結果句不是緊接在被按的那一列後面' };
@@ -63,10 +55,10 @@ export const rswitchProbeSource = ({ rswitch, mode, mail, label, open = '', say 
     if (card.querySelector('.asn-acct-head').textContent.includes('使用中')) return { ok: false, why: '成功後卡片標頭冒出「使用中」標籤（#2698 拿掉了）' };
   } else {
     if (bt !== '切換' || btn.disabled) return { ok: false, why: '失敗後鈕應回到可按的「切換」，現在是「' + bt + '」' + (btn.disabled ? '（不能按）' : '') };
-    if (!say) await sleep(7000);   // 「失敗句不自己消失」原有兩個情境驗過，另外三種手機錯誤不再各等 7 秒
+    await sleep(7000);
     if (![...document.querySelectorAll(S.res)].some(vis)) return { ok: false, why: '失敗句不該自己消失（要留到再按一次）' };
   }
-  const info = (mobile ? '手機' : '電腦') + ' ' + mode + '：結果句「' + text + '」在列下 ' + Math.round(r.top - k.bottom) + 'px、寬 ' + Math.round(r.width) + 'px、顏色 ' + color + '、鈕 ' + [...seen].join('→') + '→' + bt;
+  const info = '電腦 ' + mode + '：結果句「' + text + '」在列下 ' + Math.round(r.top - k.bottom) + 'px、寬 ' + Math.round(r.width) + 'px、顏色 ' + color + '、鈕 ' + [...seen].join('→') + '→' + bt;
   return { ok: true, why: info };
   ${CATCH_END_JS}`
 

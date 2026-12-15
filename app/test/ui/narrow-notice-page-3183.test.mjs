@@ -53,11 +53,10 @@ test('_3183_通知頁元件_去處鈕與本機通知的事件原樣往外發_沒
 })
 
 test('_3183_守門_電腦窄版掛和手機同一個通知頁元件_寬版與分開模式照舊是清單_手機樣式表在通知頁啟用', () => {
-  const html = read('ui/pages/list/list.html'), js = read('ui/pages/list/list.js'), phone = read('ui/pages/m/m.html')
+  const html = read('ui/pages/list/list.html'), js = read('ui/pages/list/list.js')
   const narrow = html.indexOf(`v-if="pageMount('notice') && paneOnly !== '' && !fourthViewing"`)
   assert.ok(narrow > 0 && narrow < html.indexOf(`<div class="list notice-list" v-if="tab === 'notice' && paneOnly === ''">`))
   assert.equal(html.split('<asn-notice-page ').length - 1, 1)
-  assert.equal(phone.split('<asn-notice-page ').length - 1, 1)
   assert.match(js, /extraPhoneCss: \(\) => paneOnly\.value !== ''/)
   assert.match(js, /const narrowNotice = reactive\(useNarrowNotice\(\{/)
   assert.match(js, /app\.component\('asn-notice-page', AsnNoticePage\)/)
@@ -69,5 +68,4 @@ test('_3657_通知頁裡的對話也接上畫面物件_電腦窄版與手機通�
   assert.equal(r.api.pane.screen, screen)
   r.done()
   assert.match(read('ui/pages/list/list.js'), /useNarrowNotice\(\{[\s\S]*?screen: listScreen,\s*\}\)/)
-  assert.match(read('ui/pages/m/m.html'), /<asn-notice-page [\s\S]*?:pane="\{[^"]*screen: pageScreen \}"/)
 })

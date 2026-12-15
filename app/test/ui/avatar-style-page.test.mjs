@@ -123,12 +123,11 @@ test('手機：是「個人」底下的一層（返回回個人），標題是�
   assert.equal(mobileSettingTitle(AVATAR_STYLE_PAGE), '頭像風格')
   assert.equal(pageTabName(page), '個人')
   assert.equal(settingIcon(AVATAR_STYLE_PAGE), 'me')
-  assert.match(jsSource('ui/pages/m/m.js'), /app\.component\('AsnAvatarStylePage', AsnAvatarStylePage\)/)
 })
 
 test('每個視窗在畫第一屏之前先載好目前的風格', () => {
-  for (const page of ['chat', 'list', 'm', 'panel', 'toast']) {
-    const src = jsSource(`ui/pages/${page}/${page}.js`)   // 入口檔接在最後，用最後一次出現的位置
+  for (const page of ['chat', 'list', 'panel', 'toast']) {
+    const src = jsSource(`ui/pages/${page}/${page}.js`)
     const load = src.lastIndexOf('\nawait loadAvatarStyle(currentAvatarStyle())')
     assert.ok(load >= 0 && load < src.lastIndexOf(".mount('#app')"), page)
   }

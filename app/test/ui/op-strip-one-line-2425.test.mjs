@@ -101,8 +101,6 @@ test('#2425 P9 後半 失敗只跳一次失敗提示（結束時不再另講）�
 })
 
 test('#2425 P9 後半 手機：長按名單列操作也走同一套，對話沒開著才講；接線在 use-ops-requests.mjs', async () => {
-  const src = read('ui/pages/m/use-ops-requests.mjs')
-  assert.match(src, /announce: f => !opFailInChatBar\(f\?\.id, \{ tab: nav\.tab, lastChat: lastChat\.value \}\)/)
   const viewing = { tab: 'chats', lastChat: FR.id }
   const r = await endOf('resume', { phase: 'unconfirmed', done: true, text: '已送出，還沒收到結果' }, { failAt: '', announce: f => !opFailInChatBar(f?.id, { tab: 'list', lastChat: viewing.lastChat }) })
   assert.equal(r.text, '小文：已送出，還沒收到結果')

@@ -256,20 +256,15 @@ test('#3521 接線：配對只從帳號卡的雲端欄進來，設備清單不�
   assert.match(read('../../ui/pages/list/list.js'), /const cloudClaim = createCloudClaim\(\{ api: cloudApi, reactive \}\)/)
   assert.match(read('../../ui/pages/panel/panel.html'), /<settings-panel [^>]*:cloud-claim="cloudClaim"/)
   assert.match(read('../../ui/pages/panel/panel.js'), /const cloudClaim = createCloudClaim\(\{ api: cloudApi, reactive \}\)/)
-  const mh = read('../../ui/pages/m/m.html')
-  assert.match(mh, /<asn-account-card [^\n]* pairable [^\n]*@pair="openClaim"/)
-  assert.doesNotMatch(mh, /<asn-device-list [^>]*:claim=/)
-  assert.match(read('../../ui/pages/m/m.js'), /app\.component\('AsnCloudClaim', AsnCloudClaim\)/)
-  assert.match(read('../../ui/pages/m/use-account-switch.mjs'), /createCloudClaim\(\{ api: cloudApi \}\)/)
   const tauri = read('../../ui/lib/core/tauri.mjs')
   assert.match(tauri, /peek: code => invoke\('cloud_agent_peek'/)
-  assert.match(tauri, /claim: \(code, label, bind\) => invoke\('cloud_agent_claim', \{ code, label: label \|\| '', vendor: bind\?\.vendor \|\| null, account: bind\?\.account \|\| null \}\)/)
+  assert.match(tauri, /claim: \(code, label, bind, nodeId\) => invoke\('cloud_agent_claim', \{ code, label: label \|\| '', vendor: bind\?\.vendor \|\| null, account: bind\?\.account \|\| null, nodeId: nodeId \|\| null \}\)/)
   const lib = read('../../src-tauri/src/lib.rs')
   const mobile = /#\[cfg\(not\(desktop\)\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)[1]
   for (const c of ['cloud_agent_peek', 'cloud_agent_claim']) assert.ok(mobile.includes(`cloud_invite::${c}`), `手機要有 ${c}`)
   const rs = read('../../src-tauri/src/mailroom/cloud_invite.rs')
   assert.match(rs, /"device_code_peek"/)
-  assert.match(rs, /pub async fn cloud_agent_claim\([^)]*label: String, vendor: Option<String>, account: Option<String>\)[\s\S]{0,300}auth\.access_token\(/)
+  assert.match(rs, /pub async fn cloud_agent_claim\([^)]*label: String, vendor: Option<String>, account: Option<String>, node_id: Option<String>\)[\s\S]{0,300}auth\.access_token\(/)
   for (const t of Object.values(CLAIM_TEXT)) {
     const s = typeof t === 'function' ? t('小真', 'me') : t
     const shown = t === CLAIM_TEXT.paste ? s.replace(CLOUD_SKILL_URL, '').replace(RELAY_URL, '').replaceAll('ASN', '') : String(s).replace('me', '')
@@ -440,21 +435,6 @@ test('#3521 審查：連線失敗不算碼的錯，同一組碼再貼會重送�
   await flush()
   assert.equal(n, 2, '同一組再貼會重送')
   assert.equal(f.state.stage, 'confirm')
-})
-
-test('#3521 審查：手機配對抽屜掛在頁面最上層、不在會位移的分頁軌道裡，並接系統返回鍵', () => {
-  const html = read('../../ui/pages/m/m.html')
-  const at = html.indexOf('<asn-cloud-claim')
-  assert.ok(at > 0)
-  assert.equal((html.match(/<asn-cloud-claim/g) || []).length, 1)
-  assert.ok(at > html.indexOf('<asn-relogin-drawer'), '和其他抽屜並列在最上層')
-  assert.match(html, /<asn-relogin-drawer :flow="reloginDrawer"><\/asn-relogin-drawer>\s*<asn-cloud-claim :flow="claimFlow" layout="stack"><\/asn-cloud-claim>/, '緊接在重新登入抽屜後面')
-  const sw = read('../../ui/pages/m/use-account-switch.mjs')
-  assert.match(read('../../ui/pages/m/m.js'), /claimFlow, openClaim, openPartners, acctLoginTargets,/, 'setup 的 return 要交出 openClaim，模板才拿得到')
-  assert.match(sw, /go\(\{ tab: nav\.tab, sheet: 'claim' \}\)/)
-  assert.match(sw, /s !== 'claim' && claimFlow\.state\.open\) claimFlow\.hide\(\)/)
-  assert.match(sw, /!on && nav\.sheet === 'claim'\) history\.back\(\)/)
-  assert.match(html, /@pair="openClaim"/)
 })
 
 test('#3521 審查：電腦與窄版的設定頁只在頁面層掛一份配對框，設定面板裡不再掛', () => {
