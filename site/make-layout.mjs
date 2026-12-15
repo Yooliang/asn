@@ -24,7 +24,7 @@ export const FOOTER_NAV = ['home', 'roadmap', 'log', 'privacy', 'terms']
 
 // 要套用的頁面（相對 site/public）：current 是選單要高亮的項目（null＝沒有對應項目）；parts 是要產生的區段
 export const PAGES = {
-  'index.html': { current: 'home', parts: ['head', 'header', 'footer'] },
+  'index.html': { current: null, parts: ['head'] },   // 首頁有自己的版面（home.css：頁首、頁尾都是首頁專用），只套網站圖示
   'privacy.html': { current: 'privacy', parts: ['head', 'header', 'footer'] },
   'terms.html': { current: 'terms', parts: ['head', 'header', 'footer'] },
   'roadmap.html': { current: 'roadmap', parts: ['head', 'header', 'footer'] },   // 內容從資料庫讀（timeline/roadmap.mjs）

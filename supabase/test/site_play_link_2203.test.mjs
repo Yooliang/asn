@@ -17,28 +17,26 @@ const windows = (html, version = '0.9.9') =>
   buildSiteFiles({ version, sigText: SIG, changelog: CHANGELOG.replaceAll('0.9.9', version), indexHtml: html, pubDate: new Date(0), date: '2026-11-30' }).indexText
 const downloadSection = html => html.slice(html.indexOf('<section id="download">'), html.indexOf('</section>', html.indexOf('<section id="download">')))
 
-test('首頁：上方主下載區旁與下載區各有一個 Google Play 連結，文案不寫技術說明', () => {
-  assert.equal(count(index, `href="${PLAY}"`), 2)
-  assert.ok(downloadSection(index).includes(`<a class="btn" href="${PLAY}">Android：到 Google Play 安裝</a>`))
-  assert.match(index, /手機版請到 <a href="[^"]+">Google Play<\/a>/)
+test('首頁：下載區的 Android 卡有一個 Google Play 連結，文案不寫技術說明', () => {
+  assert.equal(count(index, `href="${PLAY}"`), 1)
+  assert.ok(downloadSection(index).includes(`<a class="btn white" href="${PLAY}">到 Google Play 安裝</a>`))
   assert.doesNotMatch(index, /內部測試|封閉測試|closed testing/i)
 })
 
 test('發版重寫首頁（電腦版）之後，Play 連結仍在、按鈕文字不變', () => {
   const r = windows(index)
-  assert.equal(count(r, `href="${PLAY}"`), 2)
-  assert.match(downloadSection(r), /Android：到 Google Play 安裝/)
-  assert.match(r, /手機版請到/)
+  assert.equal(count(r, `href="${PLAY}"`), 1)
+  assert.match(downloadSection(r), /到 Google Play 安裝/)
 })
 
 test('發版重寫首頁（Linux）之後，Play 連結仍在；連續重寫（電腦版→Linux→下一版電腦版→下一版 Linux）也不掉', () => {
-  const noLinux = index.replace(/\n\s*<p>Linux（64 位元）：.*<\/p>/, '') // 模擬第一次 Linux 發版前的首頁
+  const noLinux = index.replace(/<a class="btn white" href="[^"]*_amd64\.(?:AppImage|deb)">[^<]*<\/a>/g, '') // 模擬第一次 Linux 發版前的首頁
   let h = windows(noLinux)
   h = patchLinuxLinks(h, '0.9.9')
-  assert.equal(count(h, `href="${PLAY}"`), 2, '第一次加入 Linux 連結後')
+  assert.equal(count(h, `href="${PLAY}"`), 1, '第一次加入 Linux 連結後')
   h = windows(h, '0.9.10')
   h = patchLinuxLinks(h, '0.9.10')
-  assert.equal(count(h, `href="${PLAY}"`), 2, '下一版重寫後')
+  assert.equal(count(h, `href="${PLAY}"`), 1, '下一版重寫後')
   assert.match(h, /ASN_0\.9\.10_amd64\.deb/)
-  assert.match(downloadSection(h), /Android：到 Google Play 安裝/)
+  assert.match(downloadSection(h), /到 Google Play 安裝/)
 })
