@@ -59,7 +59,6 @@ test('Gemini：後台有 nodes 時只列在使用中那台、標使用中；沒�
   assert.deepEqual(rosterView(roster, { now: NOW }).vendors.find(v => v.key === 'gemini').accounts.map(a => a.current), [true, true])
   const old = { accounts: [gem('g1@x.test', []), gem('g2@x.test', [], { seen_node: 'Q', windows: [{ ...w('five_hour', 50, null), read_node: 'Q' }] })] }
   assert.deepEqual(rosterAccountsOn(old, 'gemini', 'W', { now: NOW }).map(a => [a.email, a.current]), [['g1@x.test', false]])
-  // 時間後面不加「讀的」（#558）
   assert.doesNotMatch(rosterQuota(gem('g1@x.test', []), { now: NOW }).meta, /讀的/)
 })
 

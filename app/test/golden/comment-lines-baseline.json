@@ -1452,7 +1452,7 @@
     "app/test/ui/quota-bars.test.mjs": 3,
     "app/test/ui/quota-readers-move-2111.test.mjs": 1,
     "app/test/ui/quota-readers.test.mjs": 5,
-    "app/test/ui/quota-reset-times.test.mjs": 4,
+    "app/test/ui/quota-reset-times.test.mjs": 3,
     "app/test/ui/quota-ring-2698.test.mjs": 3,
     "app/test/ui/read-receipts.test.mjs": 2,
     "app/test/ui/read-sync.test.mjs": 6,
