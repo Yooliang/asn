@@ -122,7 +122,4 @@ test('接線：窄版入口走第 4 格，寬版仍開右邊窗格；手機與�
   assert.match(html, /<asn-setting-home [^>]*@guides="narrowSet\.openGuides">/)
   assert.match(html, /@click="openPanel\('guide', g\.key\)"/)
   assert.match(read('../../ui/pages/list/list.js'), /case 'open-guide': await narrowGoto\.panel\('guide'/)
-  const phone = read('../../ui/pages/m/m.html')
-  assert.equal(phone.split('<asn-guide-page ').length - 1, 1)
-  assert.ok(!phone.includes('m-guide-list'), '手機頁不再自己畫篇目')
 })

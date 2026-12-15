@@ -91,8 +91,6 @@ test('橫幅用既有元件 AsnNote 的 warn 橫幅版、附真的有作用的�
 test('接線：電腦版 list.html 掛橫幅、緊接在重新登入條旁；手機 m.html 沒有（名單上傳只有電腦的橋做）', () => {
   const html = read('ui/pages/list/list.html')
   assert.ok(html.indexOf('<relogin-bar') < html.indexOf('<roster-fail-bar') && html.indexOf('<roster-fail-bar') < html.indexOf('class="upd-bar"'), '放在既有橫幅帶裡')
-  const m = read('ui/pages/m/m.html') + read('ui/pages/m/m.js')
-  assert.doesNotMatch(m, /roster-fail|rosterFail|retryRoster|bridge_retry_roster/)
 })
 
 test('接線：list.js 沿用登入提醒那條每分鐘的定時、不另開計時器；重試走 bridgeApi.retryRoster', () => {

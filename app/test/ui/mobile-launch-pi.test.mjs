@@ -77,8 +77,6 @@ test('舊版電腦提醒與開好時寫出實際模型（asn真 審 #471）', as
   assert.equal(launchProgressView(null, true, '小皮', 'minimax/MiniMax-M3').text, '「小皮」已經開好了（型號：minimax/MiniMax-M3），可以直接對話。')
   assert.equal(launchProgressView(null, true, '小皮').text, '「小皮」已經開好了，可以直接對話。', '沒回報模型：照舊')
   const fs = await import('node:fs')
-  const m = fs.readFileSync(new URL('../../ui/pages/m/m.html', import.meta.url), 'utf8')
   const l = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8')
-  assert.ok(m.includes(`<p class="m-note" v-if="lchAuto.run === 'pi' && lchPi.ok">{{ PI_REMOTE_VERSION_NOTE }}</p>`), '手機：選經 pi 時寫提醒')
   assert.ok(l.includes('dlgRemote">{{ PI_REMOTE_VERSION_NOTE }}</p>'), '電腦版替別台開也寫')
 })

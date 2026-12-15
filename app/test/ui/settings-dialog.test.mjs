@@ -284,29 +284,29 @@ test('電腦設定第一頁（真的渲染）——登入帳號資訊與我的�
 })
 
 test('守門：手機設定頁——分類列表在上、使用指引在列表後；登出在「個人」內頁最下面（#1093）；帳號在名字下（個人頁）、版本在關於頁', () => {
-  const html = fs.readFileSync(new URL('../../ui/pages/m/m.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-  const a = html.indexOf('<section class="m-pg" aria-label="設定">')
-  const b = html.indexOf('<div class="m-pgin m-set"', a)   // #461：分類頁是內頁
-  const list = html.slice(a, b)
+  const html = read('pages/list/list.html')
+  const a = html.indexOf('<div class="list m-meview nf-home"')
+  const list = html.slice(a, html.indexOf('</div>', a))
   const part = fs.readFileSync(new URL('../../ui/parts/setting-home.mjs', import.meta.url), 'utf8')
   const listAt = part.indexOf('v-for="r in rows"'), guideAt = part.indexOf('m-guide-entry')
-  assert.ok(list.includes('<asn-setting-home :rows="settingRows"') && listAt > 0 && guideAt > listAt, '列表 → 使用指引')
+  assert.ok(a > 0 && list.includes('<asn-setting-home :rows="narrowSet.rows"') && listAt > 0 && guideAt > listAt, '列表 → 使用指引')
   assert.ok(!list.includes('doLogout') && !list.includes('m-logout') && !list.includes('登出'), '#1093：設定列表不再有登出鈕')
-  const detail = html.slice(b, html.indexOf('</section>', b))
-  // 登出鈕在「個人」內頁（settingCat === 'me' 那一塊）最下面、自成一塊；其他分類頁沒有
-  // 「個人」頁改由共用元件 AsnProfilePanel 畫（#1763 C5）：登出鈕與名字、帳號的先後順序看元件的手機版面（stack），殼只負責把 doLogout 接給元件
-  const me = detail.slice(detail.indexOf("settingCat === 'me'"), detail.indexOf("settingCat === 'notify'"))
-  assert.ok(me.includes('<asn-profile-panel') && me.includes('@logout="doLogout"'), '手機殼把 doLogout 接給個人元件')
+  const profile = read('lib/roster/narrow-profile.mjs')
+  const panelSrc = read('lib/settings/settings-panel.mjs')
+  assert.ok(profile.includes('<asn-profile-panel :layout="LAYOUT"') && profile.includes('<template #logout><div class="m-logout"'), '窄版個人頁把登出放進個人元件的登出插槽')
+  assert.ok(panelSrc.includes(`<narrow-profile v-if="catKey === 'me' && profileLayout === 'stack' && profileApi"`), '窄版設定的個人頁用窄版個人元件')
   const comp = fs.readFileSync(new URL('../../ui/parts/profile-panel.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   const stackPart = comp.slice(comp.indexOf('<template v-else>'))
   const outAt = stackPart.indexOf(`@click="$emit('logout')">登出</asn-button>`)
   assert.ok(outAt > stackPart.indexOf('個人訊息<input') && stackPart.slice(stackPart.lastIndexOf('</div>', outAt), outAt).includes('class="m-logout"'), '登出在個人內頁的最後、自成一塊')
-  assert.equal((html.match(/doLogout/g) || []).length, 1, '手機整頁只有一處接登出（沒有直接放登出鈕）')
+  assert.equal((profile.match(/<logout-panel/g) || []).length, 1, '窄版個人頁只有一處接登出（沒有直接放登出鈕）')
+  assert.ok(!/logout|登出/i.test(html), '清單頁本身不放登出')
   assert.equal((comp.match(/>登出<\/asn-button>/g) || []).length, 1, '元件的手機版面只有一顆登出鈕')
   const nameAt = stackPart.indexOf('我的名字<input'), acctAt = stackPart.indexOf('{{ accountText }}')
   assert.ok(nameAt > 0 && acctAt > nameAt && stackPart.slice(nameAt, acctAt).indexOf('m-card') < 0, '帳號文字緊接在我的名字之後、同一張卡')
-  const updAt = detail.indexOf('<asn-update-panel'), verAt = detail.indexOf(':version="info.version"')   // 版本號改由共用元件 AsnAboutPanel 畫（#1763 C1），手機把 info.version 傳進去
-  assert.ok(updAt > 0 && verAt > updAt && verAt > detail.indexOf("settingCat === 'about'"), '檢查更新（共用元件 AsnUpdatePanel，「檢查更新」字樣在元件裡）在「更新」頁、版本號在「關於」頁')
+  const updPage = panelSrc.indexOf(`<template v-if="catKey === 'update'">`), aboutPage = panelSrc.indexOf(`<template v-if="catKey === 'about'">`)
+  const updAt = panelSrc.indexOf('<asn-update-panel'), verAt = panelSrc.indexOf(':version="st.version"')
+  assert.ok(updPage > 0 && updAt > updPage && aboutPage > updAt && verAt > aboutPage, '檢查更新（共用元件 AsnUpdatePanel，「檢查更新」字樣在元件裡）在「更新」頁、版本號在「關於」頁')
   assert.match(fs.readFileSync(new URL('../../ui/themes/base/mobile.css', import.meta.url), 'utf8'), /\.m-logout\{[^}]*margin-top:(2[4-9]|[3-9]\d)px/)
 })
 

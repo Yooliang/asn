@@ -1,6 +1,3 @@
-// 守門（#2105 搬頁面：手機設定頁——登出、雲端邀請、檢查更新）：
-// 這一段一律用共用按鈕——不再出現 m-btn；取消在左、主要在右、同在一個動作列；登出與撤銷是危險鈕；m.js 要註冊共用元件。
-// 規範見 docs/畫面規範.md 第二、四節。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -9,14 +6,11 @@ import { AsnProfilePanel } from '../../ui/parts/profile-panel.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const HTML = read('../../ui/pages/m/m.html')
-const MJS = read('../../ui/pages/m/m.js')
-const A = HTML.indexOf(`fourthPage.kind === 'setting'`)
-const B = HTML.indexOf(`fourthPage.kind === 'guide'`)
-const SET = HTML.slice(A, B)
-const EXPECTED_BUTTONS = 17   // 原本 18；#3034 拿掉手機的「檢查更新」鈕少 1 顆（下面註解寫的「門檻 18」是各次搬家當時的數字）
+const HTML = read('../../ui/pages/list/list.html')
+const SET = read('../../ui/lib/settings/settings-panel.mjs')
+const NARROW_PROFILE = read('../../ui/lib/roster/narrow-profile.mjs')
+const EXPECTED_BUTTONS = 17
 
-// 「雲端代理」頁搬進共用元件 AsnCloudPanel（#1763 C6）：m.html 裡原本的 14 顆按鈕現在在 parts/cloud-panel.mjs 的手機（stack）那一段樣板
 const CLOUD_PANEL = read('../../ui/parts/cloud-panel.mjs')
 const CLOUD_STACK = CLOUD_PANEL.slice(CLOUD_PANEL.indexOf('<div v-else class="m-card m-form m-cloud'))
 
@@ -39,7 +33,7 @@ const mountedUpdateButtons = () => {
 const mountedProfileButtons = () => { const m = mountComponent(AsnProfilePanel, { layout: 'stack', hasUpload: true }); try { return m.findAll('button.asn-btn').length } finally { m.unmount() } }
 
 test('#2105 手機設定頁：切得到那一段，沒有 m-btn、沒有裸 <button class="m-btn">', () => {
-  assert.ok(A > 0 && B > A && SET.length > 3000, '有取到設定頁那一段')
+  assert.ok(SET.includes('panel-set') && SET.length > 3000, '有取到設定頁那一段')
   assert.ok(!/\bm-btn\b/.test(SET), '設定頁還有舊 m-btn')
   const moved = mountedUpdateButtons(), profile = mountedProfileButtons()
   assert.equal(moved, 2, '「更新」元件真的畫出 2 顆共用按鈕')
@@ -47,7 +41,7 @@ test('#2105 手機設定頁：切得到那一段，沒有 m-btn、沒有裸 <but
   const cloud = buttons(CLOUD_STACK).length
   assert.equal(cloud, 14, '「雲端代理」元件的手機樣板有 14 顆共用按鈕（搬家前 m.html 裡就是 14 顆）')
   assert.ok(!/<button[\s>]/.test(CLOUD_STACK) && !/\bm-btn\b/.test(CLOUD_STACK), '雲端代理元件沒有裸 button、沒有 m-btn')
-  assert.ok(buttons(SET).length + moved + profile + cloud >= EXPECTED_BUTTONS, `共用按鈕至少 ${EXPECTED_BUTTONS} 顆（m.html ${buttons(SET).length} 顆＋更新元件 ${moved} 顆＋個人元件 ${profile} 顆＋雲端代理元件 ${cloud} 顆）`)
+  assert.ok(moved + profile + cloud >= EXPECTED_BUTTONS, `共用按鈕至少 ${EXPECTED_BUTTONS} 顆（更新元件 ${moved} 顆＋個人元件 ${profile} 顆＋雲端代理元件 ${cloud} 顆）`)
 })
 
 test('#2105 手機設定頁：雲端邀請三組確認，取消在左、主要在右，同一個動作列', () => {
@@ -75,16 +69,11 @@ test('#2105 手機設定頁：登出與撤銷是危險鈕，其他不是；文�
   } finally { mp.unmount() }
   const ml = mountComponent(AsnProfilePanel, { layout: 'stack', loggingOut: true })
   try { assert.equal(ml.findAll('button.asn-btn')[0].disabled, true, '登出中變灰') } finally { ml.unmount() }
-  const ptag = HTML.match(/<asn-profile-panel\s[^>]*>/)?.[0] ?? ''
-  assert.match(ptag, /:logging-out="loggingOut"/)
-  assert.match(ptag, /@logout="doLogout"/)
+  assert.match(NARROW_PROFILE, /<asn-profile-panel :layout="LAYOUT"/)
+  assert.match(NARROW_PROFILE, /<template #logout><div class="m-logout" data-toast-anchor="foot"><logout-panel [^>]*><\/logout-panel><\/div><\/template>/)
   assert.match(find("$emit('revoke', r.id)", CLOUD_STACK).attrs, /state="danger"/)
   for (const click of ["$emit('open-rename', r.id)", "$emit('create')", "$emit('cancel-form')"]) assert.ok(!/state="danger"/.test(find(click, CLOUD_STACK).attrs), `${click} 不該是危險鈕`)
   assert.equal(find("$emit('revoke', r.id)", CLOUD_STACK).text, '{{ st.confirmId === r.id ? text.revokeSure : text.revoke }}')
-})
-
-test('#2105 手機：m.js 註冊共用元件、m.html 載入 kit.css', () => {
-  assert.ok(MJS.indexOf('Object.entries(UI_KIT)') < MJS.indexOf("app.mount('#app')"), '註冊要在 mount 之前')
 })
 
 test('#2105 手機設備詳情與換新電腦（AsnDeviceDetail／AsnDeviceReplace 的手機版面）：裸按鈕只剩動作列與夥伴列（詳情 4、換新電腦 0）、改名與換新電腦走共用按鈕；m.js 註冊元件', () => {
@@ -109,11 +98,9 @@ test('#2105 手機被擋下與指紋列（AsnPeerBlocked／AsnPeerFingerprint �
   assert.equal(raw(blockedStack), 3, '重新認這台、確認中的取消與確定')
   assert.equal(raw(fpPart), 1, '確認指紋')
   assert.equal(buttons(blockedStack).length + buttons(fpPart).length, 0, '手機版面沒有共用按鈕（#2105 另案換）')
-  assert.equal((HTML.match(/m-dv-block|m-dv-fprow/g) ?? []).length, 0, 'm.html 不再自己刻被擋下與指紋列的樣板')
+  assert.equal((HTML.match(/m-dv-block|m-dv-fprow/g) ?? []).length, 0, 'list.html 不自己刻被擋下與指紋列的樣板')
 })
 
-// 「設備列表」搬進 AsnDeviceList／AsnDeviceRow（#1763 C7a）：設備與帳號頁（kind === 'acct'）本來就不在上面算的「設定頁」那一段（SET），所以門檻 18 不變、不用放寬。
-// 這一段另外守：手機版面的三顆共用按鈕（詳情、恢復、忘記）、沒有舊 m-btn；排序把手本來就是裸 button（m-dv-grip，要自己擋瀏覽器捲動），不是共用按鈕，不算。
 test('#2105 手機設備列表（AsnDeviceList／AsnDeviceRow 的手機版面）：共用按鈕 3 顆、沒有 m-btn；忘記是危險鈕；m.js 註冊元件', () => {
   const dl = read('../../ui/parts/device-list.mjs')
   const row = dl.slice(dl.indexOf('<li v-else'), dl.indexOf('</li>', dl.indexOf('<li v-else')))
@@ -126,17 +113,14 @@ test('#2105 手機設備列表（AsnDeviceList／AsnDeviceRow 的手機版面）
   for (const click of ["$emit('open', d.key)", "$emit('restore', r)"]) assert.ok(!/state="danger"/.test(find(click, src).attrs), `${click} 不該是危險鈕`)
 })
 
-// 「帳號清單」搬進 AsnAccountList（#1763 C8a）：帳號頁（kind === 'acct'）本來就不在上面算的「設定頁」那一段（SET），門檻 18 不變、不放寬。
-// 這一段另外守：手機版面（stack）整塊沒有按鈕（帳號卡的「切換」「重新登入」在 AsnAccountCard；還沒登入 Codex 的那一列 m-btn 本來就在 m.html 的預設插槽裡、沒動）、
-// 沒有舊 m-btn、沒有裸 <button>；m.js 註冊元件；m.html 的標籤傳 stack。
 test('#2105 手機帳號清單（AsnAccountList 的手機版面）：整塊沒有按鈕、沒有 m-btn；m.js 註冊元件、m.html 傳 stack', () => {
   const src = read('../../ui/parts/account-list.mjs')
   const stack = src.slice(src.indexOf('<section v-else class="m-dv-my"'))
   assert.ok(stack.includes('m-dv-my-v') && stack.includes('m-dv-accts'), '前提：切得到手機版面')
   assert.equal(buttons(stack).length, 0, '手機帳號清單沒有共用按鈕')
   assert.ok(!/<button[\s>]/.test(stack) && !/\bm-btn\b/.test(stack), '沒有裸 <button>、沒有舊 m-btn')
-  assert.match(MJS, /app\.component\('AsnAccountList', AsnAccountList\)/)
-  assert.match(HTML, /<asn-account-list[^>]*layout="stack"/)
+  assert.match(SET, /components: \{[^}]*\bAsnAccountList\b/)
+  assert.match(SET, /<asn-account-list [^>]*:layout="accountLayout"/)
 })
 
 test('#2105 手機帳號動作（AsnAccountAction 的手機版面）：四顆都換共用按鈕、沒有裸按鈕；m.js 註冊元件、m.html 兩處都傳 stack 且不再自己刻', () => {
@@ -146,7 +130,7 @@ test('#2105 手機帳號動作（AsnAccountAction 的手機版面）：四顆都
   assert.equal((stack.match(/<button[\s>]/g) ?? []).length, 0, '沒有裸按鈕')
   assert.equal(buttons(stack).length, 4, '確認、先不要、開啟登入頁、關閉都是共用按鈕')
   assert.equal((stack.match(/(?<![\w-])m-btn(?![\w-])/g) ?? []).length, 0, '舊 m-btn 歸零（開啟登入頁保留 m-btn-big 尺寸）')
-  assert.match(MJS, /app\.component\('AsnAccountAction', AsnAccountAction\)/)
-  assert.equal((HTML.match(/<asn-account-action[^>]*layout="stack"/g) ?? []).length, 2, '安裝並登入、登入 Codex 兩處都傳 stack')
-  assert.equal((HTML.match(/m-dv-(setup|confirm|prog|login|code|sbtns)(?![\w-])/g) ?? []).length, 0, 'm.html 不再自己刻確認、進度、登入顯示的樣板')
+  assert.match(SET, /components: \{[^}]*\bAsnAccountAction\b/)
+  assert.equal((SET.match(/<asn-account-action[^>]*:layout="accountLayout"/g) ?? []).length, 2, '重新登入、安裝並登入兩處都傳版面')
+  assert.equal(((SET + HTML).match(/m-dv-(setup|confirm|prog|login|code|sbtns)(?![\w-])/g) ?? []).length, 0, '設定面板與清單頁不再自己刻確認、進度、登入顯示的樣板')
 })

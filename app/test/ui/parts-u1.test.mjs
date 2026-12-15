@@ -288,7 +288,7 @@ test('data-input／data-layout：現有樣式沒有任何選擇器用到；parts
     if (f === 'pages/list/list.html' || f === 'pages/m/m.html') assert.ok(/parts\.css/.test(s), `${f} 要載入 parts.css，開關才有樣式（#2718）`)
     else assert.ok(!/parts\.css/.test(s), `${f} 不該載入 parts.css`)
   }
-  for (const [f, name] of [['pages/list/list.js', 'attrs'], ['pages/panel/panel.js', 'ATTRS_DESKTOP'], ['pages/m/m.js', 'ATTRS_ANDROID']]) {
+  for (const [f, name] of [['pages/list/list.js', 'attrs'], ['pages/panel/panel.js', 'ATTRS_DESKTOP']]) {
     assert.match(jsSource(`ui/${f}`), new RegExp(`applyPlatformAttrs\\(document\\.documentElement, ${name}\\)`), f)
   }
 })

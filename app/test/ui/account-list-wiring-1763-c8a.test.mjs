@@ -1,38 +1,25 @@
-// 「帳號清單」搬進共用元件 AsnAccountList（#1763 C8a）的殼接線與鎖：
-//  ① 舊 class 放不回殼裡：電腦 lib/settings/settings-panel.mjs 與手機 pages/m/m.html 不准再出現帳號清單自己的 class，那些 class 只在元件裡（零差異靠它：元件逐字用原本的 class）。
-//  ② 兩個殼都只剩一個 <asn-account-list> 標籤加 card 插槽；元件有註冊；沒搬的東西（帳號頁上方的登入狀態、沒帳號時的提示、還沒登入 Codex 的那一列、各種處理函式與資料）仍在殼。
-//  ③ 兩個殼真的掛載：電腦掛 SettingsPanel、手機用 m.html 裡真的那一段標籤，插槽裡的帳號卡接得到原本的資料與按鈕行為。
-// 元件本身（版面、插槽位置、各種資料）見 account-list-1763-c8a.test.mjs。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { AsnAccountList } from '../../ui/parts/account-list.mjs'
-import { AsnAccountCard } from '../../ui/parts/account-card.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
-import { LOGIN_LOST_TEXT, ROSTER_TEXT, accountDeviceRows, rosterView } from '../../ui/lib/account/account-roster.mjs'
-import { LOGIN_TEXT, VENDORS as LOGIN_VENDORS } from '../../ui/lib/mobile/mobile-device-login.mjs'
+import { ROSTER_TEXT, accountDeviceRows, loginLostNotices, rosterView } from '../../ui/lib/account/account-roster.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-// 頁面原始碼：拿掉 HTML 註解與整行的 // 註解（註解裡提到舊名字不算）
 const noMarkupComments = s => s.replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*\/\/.*$/gm, '')
-const PANEL = read('ui/lib/settings/settings-panel.mjs'), HTML = read('ui/pages/m/m.html'), MJS = read('ui/pages/m/m.js'), LIST = read('ui/parts/account-list.mjs')
-const panel = noMarkupComments(PANEL), mhtml = noMarkupComments(HTML), list = noMarkupComments(LIST)
-const has = (src, cls) => new RegExp(`(?<![\\w-])${cls}(?![\\w-])`).test(src)   // 整個類別名比對（dv-my 不算 m-dv-my、dv-accts 不算 dv-acctpage）
+const PANEL = read('ui/lib/settings/settings-panel.mjs'), HTML = read('ui/pages/list/list.html'), LISTJS = read('ui/pages/list/list.js'), NARROW = read('ui/lib/roster/narrow-settings.mjs'), LIST = read('ui/parts/account-list.mjs')
+const panel = noMarkupComments(PANEL), lhtml = noMarkupComments(HTML), list = noMarkupComments(LIST)
+const has = (src, cls) => new RegExp(`(?<![\\w-])${cls}(?![\\w-])`).test(src)
 const settle = async m => { for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 
-// 帳號清單自己的 class：搬進元件之後，只准出現在元件裡
 const LIST_CLASSES = ['dv-my', 'dv-my-v', 'dv-vh', 'dv-vicon', 'dv-lostnotes', 'dv-accts', 'm-dv-my', 'm-dv-my-v', 'm-dv-vh', 'm-dv-vi', 'm-dv-lostnotes', 'm-dv-accts']
-// 不屬於這一張、留在殼裡的：電腦帳號頁的版面與上方登入狀態、沒帳號時的提示；手機還沒登入 Codex 的那一列
 const STAY_DESK = ['dv-acctpage', 'dv-acctnotes', 'dv-none']
-const STAY_PHONE = ['m-dv-logins', 'm-dv-loginrow', 'm-dv-devname']
 
 test('#1763 C8a 鎖：電腦殼（settings-panel.mjs）與手機殼（m.html）不再有帳號清單自己的 class', () => {
   for (const cls of LIST_CLASSES) {
     assert.ok(!has(panel, cls), `settings-panel.mjs 不該再有 ${cls}（搬進 ui/parts/account-list.mjs 了）`)
-    assert.ok(!has(mhtml, cls), `m.html 不該再有 ${cls}（搬進 ui/parts/account-list.mjs 了）`)
+    assert.ok(!has(lhtml, cls), `list.html 不該再有 ${cls}（搬進 ui/parts/account-list.mjs 了）`)
   }
-  // 連註解掉的也不留舊的 class 標記字串（整份原文，含註解）；元件的說明文字可以提 class 名，殼不行
   for (const cls of ['class="dv-my"', 'class="m-dv-my"', 'class="dv-accts"', 'class="m-dv-accts"', 'class="dv-lostnotes"', 'class="m-dv-lostnotes"']) {
     assert.ok(!PANEL.includes(cls) && !HTML.includes(cls), `殼的原文不該有 ${cls}`)
   }
@@ -47,39 +34,29 @@ test('#1763 C8a 零差異：元件逐字用原本的 class（電腦 dv-*、手�
 
 test('#1763 C8a 接線：兩個殼各只剩一個 <asn-account-list>（含 card 插槽、裡面是帳號卡），元件有註冊', () => {
   assert.equal((panel.match(/<asn-account-list[\s>]/g) ?? []).length, 1)
-  assert.equal((mhtml.match(/<asn-account-list[\s>]/g) ?? []).length, 1)
-  // 電腦：版面照殼的 ATTRS（accountLayout＝split）；沒有帳號列表時退回「讀不到」提示（v-if／v-else 接在元件標籤上）
+  assert.equal((lhtml.match(/<asn-account-list[\s>]/g) ?? []).length, 0, '窄版（list.html）不自己掛帳號清單，走 settings-panel 那一個')
   assert.match(panel, /<asn-account-list v-if="st\.myAccounts" :layout="accountLayout"/)
   assert.match(panel, /<\/asn-account-list>\s*<small class="dv-none" v-else>\{\{ ROSTER_TEXT\.noList \}\}<\/small>/)
   assert.match(panel, /:vendors="st\.myAccounts\.vendors"/)
   assert.match(panel, /:notices="loginNotices"/)
   assert.match(panel, /<asn-account-list[\s\S]*?<template #card="\{ vendor: v, acct: a \}">\s*<asn-account-card /)
-  // 手機：傳 stack
-  assert.match(mhtml, /<asn-account-list v-if="acctSw\.tab === 'accounts' && acctMy" layout="stack" :title="acctMy\.title" :empty="acctMy\.empty" :notices="acctLoginNotices" :vendors="acctMy\.vendors">/)
-  assert.match(mhtml, /<asn-account-list[^>]*>\s*<template #card="\{ vendor: v, acct: a \}">\s*<asn-account-card /)
-  // 註冊
+  assert.match(HTML, /<settings-panel v-if="narrowSet\.panel" v-bind="narrowSet\.panel"/)
+  assert.match(NARROW, /export const NARROW_PANEL_LAYOUT = 'stack'/)
+  assert.match(NARROW, /layout: panelLayoutFor\(catKey, phone\)/)
+  assert.match(PANEL, /const accountLayout = panelLayout/)
   assert.match(PANEL, /import \{ AsnAccountList \} from '\.\.\/\.\.\/parts\/account-list\.mjs'/)
   assert.match(PANEL, /components: \{[^}]*\bAsnAccountList\b/)
-  assert.match(MJS, /import \{ AsnAccountList \} from '\.\.\/\.\.\/parts\/account-list\.mjs'/)
-  assert.match(MJS, /app\.component\('AsnAccountList', AsnAccountList\)/)
+  assert.match(LISTJS, /app\.component\('settings-panel', SettingsPanel\)/)
 })
 
 test('#1763 C8a 沒搬的仍在殼裡：登入狀態與沒帳號提示在電腦殼；還沒登入 Codex 的那一列在手機殼、放在元件預設插槽裡；處理函式與資料一行沒動', () => {
   for (const cls of STAY_DESK) assert.ok(has(panel, cls), `settings-panel.mjs 還要有 ${cls}`)
-  for (const cls of STAY_PHONE) assert.ok(has(mhtml, cls), `m.html 還要有 ${cls}`)
-  const phoneList = /<asn-account-list[\s\S]*?<\/asn-account-list>/.exec(mhtml)[0]
-  assert.ok(phoneList.includes('<ul class="m-dv-logins" v-if="acctLoginTargets.length">'), '還沒登入 Codex 的那一列在元件的預設插槽裡（所有廠牌區段之後、還在整塊裡面）')
-  assert.ok(phoneList.indexOf('</template>') < phoneList.indexOf('m-dv-logins'), '預設插槽排在 card 插槽之後')
   const deskList = /<asn-account-list[\s\S]*?<\/asn-account-list>/.exec(panel)[0]
   assert.ok(!deskList.includes('dv-acctnotes'), '電腦上方的登入狀態在元件外面')
-  // 處理函式與資料還在各殼（只是接進元件的 props／插槽）
   for (const fn of ['loginNotices', 'devRows', 'pickMenu', 'pressDev', 'loginLostOf', 'rowResult', 'reloginHere', 'pressShareYes']) assert.ok(panel.includes(fn), `settings-panel.mjs 還在用 ${fn}`)
-  for (const fn of ['acctMy', 'acctLoginNotices', 'acctDevRows', 'acctLoginLostOf', 'acctRowResult', 'acctDevPress', 'acctReloginPress', 'acctLoginTargets', 'acctLoginPress']) assert.ok(mhtml.includes(fn), `m.html 還在用 ${fn}`)
-  // 廠牌圖示改由元件引入：殼裡沒有人再用的 vendorIcon／vendorIconSvg 一起拿掉（avatar 等別處的圖示不受影響）
-  assert.ok(!/vendorIcon/.test(panel) && !/vendorIconSvg/.test(mhtml) && !/vendorIconSvg/.test(MJS), '殼裡沒有只為這一塊留下的廠牌圖示接線')
+  assert.ok(!/vendorIcon/.test(panel), '殼裡沒有只為這一塊留下的廠牌圖示接線')
 })
 
-// ---- 電腦殼：真的掛載 SettingsPanel ----
 const NOW = Date.parse('2026-12-06T12:00:00Z')
 const iso = ms => new Date(ms).toISOString()
 const NODE_H = 'aaaaaaaa-0000-4000-8000-000000000001', NODE_W = 'bbbbbbbb-0000-4000-8000-000000000002'
@@ -147,32 +124,11 @@ test('電腦殼（真的掛載）：插槽裡帳號卡的按鈕行為照舊：�
   } finally { m.unmount() }
 })
 
-// ---- 手機殼：用 m.html 裡真的那一段 <asn-account-list …> 標籤，處理函式換成記錄呼叫的假函式 ----
-const TAG = /<asn-account-list[\s\S]*?<\/asn-account-list>/.exec(HTML)?.[0] ?? ''
-const phoneHost = ({ my = MY(), notices = [], targets = [], rows = () => [] } = {}) => {
-  const calls = []
-  const rec = name => (...a) => { calls.push([name, ...a.map(x => (x && x.account ? `帳號:${x.account}` : x))]) }
-  return {
-    calls,
-    Host: {
-      components: { AsnAccountList, AsnAccountCard },
-      setup() {
-        return {
-          acctSw: { tab: 'accounts' }, LOGIN_LOST_TEXT, acctMy: my, acctLoginNotices: notices, acctLoginTargets: targets, LOGIN_TEXT, LOGIN_VENDORS,
-          acctDevRows: rows, acctCloudSlot: () => null, claimFlow: { show: rec('pair') }, acctLoginLostOf: () => false, acctRowResult: () => null, acctDevPress: rec('switch'), acctReloginPress: rec('relogin'), acctLoginPress: rec('login'),
-        }
-      },
-      template: `<div>${TAG}</div>`,
-    },
-  }
-}
-const SWITCH_ROW = { node: NODE_H, label: '家用機', self: true, state: 'switch', look: 'switch', reason: '', current: false }
-const rowsOf = (vendor, a) => accountDeviceRows([dev(NODE_H, true, [{ email: a.account, plan: 'pro', current: false }])], vendor, a.account, a.usedOn)
+const mountNarrow = st => mountComponent(SettingsPanel, { st: { devices: DEVICES(), accounts: ACCT, ...st }, catKey: 'accounts', meAv: '', layout: 'stack' })
+const loginLostDevices = () => DEVICES().map((d, i) => (i === 0 ? { ...d, vendors: [{ ...d.vendors[0], accounts: d.vendors[0].accounts.map(a => (a.email === 'one@x.test' ? { ...a, loginFailed: true } : a)) }] } : d))
 
 test('手機殼（真的掛載）：m.html 裡真的標籤畫出 section.m-dv-my（role=region），帳號卡走 stack 版面，沒有電腦版面的 class', async () => {
-  assert.ok(TAG.includes('<asn-account-card'), '前提：取到手機殼那一段標籤')
-  const { Host } = phoneHost()
-  const m = mountComponent(Host)
+  const m = mountNarrow({ myAccounts: MY() })
   try {
     await settle(m)
     const sec = m.find('section.m-dv-my')
@@ -180,40 +136,37 @@ test('手機殼（真的掛載）：m.html 裡真的標籤畫出 section.m-dv-my
     assert.deepEqual(m.findAll('.m-dv-my-v').map(s => s.getAttribute('data-vendor')), ['claude', 'codex'])
     assert.equal(m.findAll('.m-dv-accts > li.asn-acct.is-stack').length, 3, '三張帳號卡都是手機版面')
     assert.ok(!/(^|[^\w-])dv-(my|vh|accts|lostnotes)/.test(m.container.innerHTML), '沒有電腦版面的 class')
-    assertNoEl(m, '.m-dv-logins', '沒有還沒登入的電腦就不畫那一列')
     assertNoEl(m, '.m-dv-lostnotes')
   } finally { m.unmount() }
 })
 
 test('手機殼（真的掛載）：登入失效條、還沒登入 Codex 的電腦（預設插槽）都在整塊裡面、廠牌區段之後；按鈕行為照舊', async () => {
-  const notices = [{ key: 'claude|one@x.test|N', text: '家用機的 Claude 登入已失效' }]
-  const targets = [{ node: NODE_W, vendor: 'codex', label: '工作機' }]
-  const { Host, calls } = phoneHost({ notices, targets, rows: () => [SWITCH_ROW] })
-  const m = mountComponent(Host)
+  const devices = loginLostDevices()
+  const my = MY()
+  const notices = loginLostNotices(my.vendors, (key, a) => accountDeviceRows(devices, key, a.account, a.usedOn))
+  assert.equal(notices.length, 1, '前提：帳號 one 在家用機登入失效，算得出一條失效條')
+  const m = mountNarrow({ devices, myAccounts: my })
   try {
     await settle(m)
     const sec = m.find('section.m-dv-my')
     assert.deepEqual([...m.find('ul.m-dv-lostnotes').querySelectorAll('li')].map(li => li.textContent), notices.map(n => n.text))
     const kids = [...sec.children].map(c => c.className)
-    assert.deepEqual(kids, ['m-dv-lostnotes', 'm-dv-my-v', 'm-dv-my-v', 'm-dv-logins'], '失效條 → 廠牌區段 → 還沒登入的電腦')
-    const row = m.find('li.m-dv-loginrow')
-    assert.equal(row.getAttribute('data-login'), `${NODE_W}|codex`)
-    assert.equal(row.querySelector('small.m-fine').textContent, LOGIN_TEXT.pending(LOGIN_VENDORS.codex))
-    await m.trigger(row.querySelector('button.m-btn'), 'click')
-    assert.deepEqual(calls.at(-1), ['login', { node: NODE_W, vendor: 'codex', label: '工作機' }])
-    // 帳號卡的「切換」走 acctDevPress（帶那一列與那個帳號）
-    const first = m.find('.m-dv-accts .asn-acct')
-    await m.trigger([...first.querySelectorAll('button.dv-devbtn')].find(b => b.textContent.trim() === '切換'), 'click')
-    assert.deepEqual(calls.at(-1), ['switch', SWITCH_ROW, '帳號:one@x.test'])
+    assert.deepEqual(kids, ['m-dv-lostnotes', 'm-dv-my-v', 'm-dv-my-v'], '失效條 → 廠牌區段')
+    const card = m.find('[data-acct-card="claude|two@x.test"]')
+    assert.ok(card && sec.contains(card), '前提：找得到帳號 two 的卡，在整塊裡面')
+    const btn = [...card.querySelectorAll('button.dv-devbtn')].find(b => b.textContent.trim() === '切換' && !b.disabled)
+    assert.ok(btn, '帳號 two 在家用機不是使用中，有一顆能按的「切換」')
+    await m.trigger(btn, 'click'); await settle(m)
+    const sent = m.emitted('act').find(e => e[0] === 'row-switch')
+    assert.ok(sent, '送出 row-switch')
+    assert.equal(sent[1].vendor, 'claude')
+    assert.equal(sent[1].email, 'two@x.test')
+    assert.equal(sent[1].node, NODE_H)
   } finally { m.unmount() }
-  const ghost = phoneHost({ rows: rowsOf })
-  const g = mountComponent(ghost.Host)
-  try { await settle(g); assert.equal(g.findAll('.m-dv-accts .asn-acct').length, 3, '真的設備列函式算出來的資料也畫得出來') } finally { g.unmount() }
 })
 
 test('手機殼（真的掛載）：帳號一個都沒有時寫空清單句（p.m-fine，整塊第一個），不畫廠牌區段', async () => {
-  const { Host } = phoneHost({ my: rosterView({ now: iso(NOW), accounts: [] }, { nodeLabel: label, now: NOW }) })
-  const m = mountComponent(Host)
+  const m = mountNarrow({ myAccounts: rosterView({ now: iso(NOW), accounts: [] }, { nodeLabel: label, now: NOW }) })
   try {
     await settle(m)
     const first = m.find('section.m-dv-my').firstElementChild

@@ -84,6 +84,4 @@ test('守門：呼叫端真的把 machines 與偵測旗標傳進來（不是只�
   assert.match(list, /machines: remoteMachines\.value/, '電腦版要傳 remoteMachines')
   assert.match(list, /detected: Object\.keys\(cliTools\.value\)\.length > 0/, '電腦版要傳本機偵測有沒有跑完')
   assert.match(list, /const \{ launchers: map, machines: mach \} = splitMachines\(body\)/, '遠端電腦設定走共用的 splitMachines')
-  const m = jsSource('ui/pages/m/m.js')
-  assert.match(m, /launchers: lchData\.machines, machines: lchData\.machines/, '手機版要傳 machinesByNode')
 })

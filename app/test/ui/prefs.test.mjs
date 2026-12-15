@@ -160,7 +160,8 @@ test('守門：整合模式分頁列和對話區之間沒有間隙，選中的�
   assert.match(css, /\.chat-area\{[^}]*\}/)
   assert.doesNotMatch(css.match(/\.chat-area\{[^}]*\}/)[0], /gap/, '分頁列與對話區不能有 gap')
   assert.match(css, /\.tabbar\{[^}]*margin-bottom:-1px/)
-  assert.match(css, /\.ctab\.on\{[^}]*margin-bottom:-1px[^}]*background:var\(--panel-head\)/)
+  assert.match(css, /\.ctab\.on\{[^}]*margin-bottom:-1px/)
+  assert.match(css, /\.ctab\.on\{[^}]*background:var\(--panel-head\)/)
 })
 
 test('守門：拖邊緣調整大小需要的權限有開', () => {

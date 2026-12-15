@@ -101,10 +101,8 @@ test('接手的對話框：講明先關掉終端機那個 grok、兩邊同時用
 })
 
 test('接手：桌面與手機對話框都用 dialogEngine 選文字、都有勾選確認的欄位', () => {
-  for (const f of ['ui/lib/partner/partner-ops-ui.mjs', 'ui/pages/m/m.js']) assert.match(jsSource(f), /dialogEngine\(/, f)
+  assert.match(jsSource('ui/lib/partner/partner-ops-ui.mjs'), /dialogEngine\(/)
   assert.match(read('ui/lib/partner/partner-ops-ui.mjs'), /v-model="form\.ack"/)
-  assert.match(read('ui/pages/m/m.html'), /v-model="ops\.ack"/)
-  assert.match(jsSource('ui/pages/m/m.js'), /ack: ops\.ack/)
 })
 
 test('喚醒按鈕：只有離線的 AI 夥伴才顯示；條件與右鍵選單同一套，不能按就反灰並寫原因', () => {
@@ -127,7 +125,7 @@ test('接線：名單右鍵用 menuItems（不另寫判斷、不重複切換模�
   assert.match(js, /const buddyOpsCtx = computed\(\(\) => \(\{ \.\.\.opsCtx, friends: friends\.value, asn: asnMap\.value \}\)\)/)
   assert.match(js, /buddyOpItems = computed\(\(\) => partnerMenuItems\(buddyMenuFriend\.value, buddyOpsCtx\.value\)/)
   assert.match(js, /app\.component\('partner-op-dialog', PartnerOpDialog\)/)
-  for (const f of ['ui/pages/list/list.js', 'ui/pages/list/list.html', 'ui/pages/m/m.js', 'ui/pages/m/m.html', 'ui/lib/core/tauri.mjs']) assert.doesNotMatch((f === 'ui/pages/list/list.js' ? jsSource(f) : read(f)), /這是誰的接班|succeed|Succession|successor|partnerList|relay_partner_list/i, f)
+  for (const f of ['ui/pages/list/list.js', 'ui/pages/list/list.html', 'ui/lib/core/tauri.mjs']) assert.doesNotMatch((f === 'ui/pages/list/list.js' ? jsSource(f) : read(f)), /這是誰的接班|succeed|Succession|successor|partnerList|relay_partner_list/i, f)
   assert.ok(!fs.existsSync(new URL('../ui/lib/succession.mjs', import.meta.url)))
 })
 
@@ -187,8 +185,6 @@ test('三個畫面都用「未知」當初始值，不再寫死 signedIn:false',
     assert.ok(t.includes('initialOpsCtx()'), f)
     assert.ok(!/signedIn:\s*false/.test(t), `${f} 不可把初始登入狀態寫成 false`)
   }
-  const m = jsSource('ui/pages/m/m.js')
-  assert.ok(m.includes('acctSigned()') && !/signedIn:\s*acct\.value\.signed_in/.test(m), '手機版要區分「還沒查到」')
   assert.ok(!/props\.friend [!=]== f/.test(read('ui/lib/chat/actionbar.mjs')), '查詢回來要比夥伴 ID，不能比物件')
 })
 
@@ -225,7 +221,7 @@ test('移除（0.2 B3）的對話框：寫明會結束程序、對話清掉、�
   for (const re of [/結束它的程序/, /對話會清掉/, /工作資料夾裡的檔案留著/]) assert.match(all, re)
   assert.doesNotMatch(`${t.lead}\n${all}`, /管理者/, '客戶端軟體沒有管理者可找')
   assert.match(fs.readFileSync(new URL('../../ui/themes/base/style.css', import.meta.url), 'utf8'), /\.aero-btn\.danger\{/)
-  assert.match(fs.readFileSync(new URL('../../ui/pages/m/m.html', import.meta.url), 'utf8'), /'m-danger': ops\.phase === 'close' \|\| opsText\.danger/)
+  assert.match(read('ui/lib/partner/partner-ops-ui.mjs'), /:state="text\.danger \? 'danger' : ''"/)
 })
 
 test('已停止（0.2 B3）：名單狀態 stopped 不當成線上；內建通道的工作者只能詳情、重開、移除，其餘寫明先重開', async () => {
