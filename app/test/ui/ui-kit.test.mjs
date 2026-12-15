@@ -232,6 +232,20 @@ test('#2105 設計變數守門：kit.css 的字級、間距、鈕高都走變數
   assert.equal((css.match(/--fs-\d:/g) || []).length >= 4, true)
 })
 
+test('#4354 狀態行重試鈕：手機版面（is-stack）維持 40px 觸控高度，電腦版照舊', async () => {
+  const css = read('../../ui/themes/base/kit.css')
+  assert.match(css, /\.is-stack \.asn-status \.asn-status-retry\{--btn-h:40px\}/, '窄版／stack 版面下重試鈕高拉到規範的最小觸控目標')
+  assert.doesNotMatch(css, /(?:^|\n)\.asn-status \.asn-status-retry\{/, '電腦版不另外放大，照 --btn-h 的 28px')
+  assert.match(css, /\.m-body\{[^}]*--btn-h:40px/, '舊手機頁整頁本來就是 40px')
+  const unread = mountComponent(AsnStatus, { kind: 'unreadable', text: '讀不到版本記錄', retry: true })
+  try {
+    await settle(unread)
+    const retry = unread.find('button')
+    assert.ok(retry.className.includes('asn-status-retry'), '重試鈕帶專屬 class，樣式才找得到它')
+    assert.ok(retry.className.includes('lv-text'), '仍是文字鈕，只放大點擊面積')
+  } finally { unread.unmount() }
+})
+
 test('#2105 三個頁面都載入 kit.css（電腦主視窗、手機、分離的對話視窗）', () => {
   for (const f of ['pages/list/list.html', 'pages/chat/chat.html']) assert.match(read(`../../ui/${f}`), /<link rel="stylesheet" href="\.\.\/\.\.\/themes\/base\/kit\.css">/, f)
 })

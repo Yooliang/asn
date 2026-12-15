@@ -2,6 +2,15 @@
   --chat-gap:8px;
   --font-ui:"Segoe UI",Tahoma,"Microsoft JhengHei","Noto Sans TC",sans-serif;
   --z-mask:1000;
+  --busy:#d9302b;
+  --away:#f0a020;
+  --offline:#9aa5b1;
+  --warn-bg:#fff5bf;
+  --warn-line:#e3cf72;
+  --usage-claude:#b8532f;
+  --usage-dot:#d98c00;
+  --usage-hot-fg:#7a4d00;
+  --close:#c8352b;
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;overflow:hidden}
