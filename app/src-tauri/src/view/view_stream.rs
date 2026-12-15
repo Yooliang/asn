@@ -79,9 +79,7 @@ pub trait TPort {
     fn frame(&mut self) -> Result<Frame, String>;
     fn ctl(&mut self) -> Result<Ctl, String>;
     fn send(&mut self, wire: &str) -> Result<(), String>;
-    /// 本人按了結束
     fn stop_requested(&mut self) -> bool;
-    /// 本機現在還允許別台看嗎（「允許其他設備替這台開新視窗」）。每次查控制面時一起查
     fn allowed(&mut self) -> bool;
     fn now_ms(&mut self) -> u64;
     fn sleep_ms(&mut self, ms: u64);
