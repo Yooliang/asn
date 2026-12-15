@@ -20,10 +20,9 @@ export const REMOVE_BUSY = '移除中…'
 export const DISMISS_ACTION = '關掉'
 export const DISMISS_NOTE = '關掉後，這幾位不會再提醒；之後有別的夥伴也不在名單上，或這幾位修好後又壞了，才會再提醒。'
 export const DISMISS_NOTE_ONE = '關掉後，這一位不會再提醒；之後有別的夥伴也不在名單上，或這一位修好後又壞了，才會再提醒。'
-/** 單複數分開寫：只有 1 位時不能說「這幾位」 */
 export const dismissNote = n => (n === 1 ? DISMISS_NOTE_ONE : DISMISS_NOTE)
-const UNNUMBERED_NOTE = '這幾位現在不在名單上，也不能對話。可能是它們所在電腦的 ASN 版本太舊：一般電腦請更新到最新版，雲端代理請告訴管理者換成新版。'
-const UNNUMBERED_NOTE_ONE = '這一位現在不在名單上，也不能對話。可能是它所在電腦的 ASN 版本太舊：一般電腦請更新到最新版，雲端代理請告訴管理者換成新版。'
+const UNNUMBERED_NOTE = '這幾位現在不在名單上，也不能對話。可能是它們所在電腦的 ASN 版本太舊：一般電腦請更新到最新版，雲端代理請叫它換成新版。'
+const UNNUMBERED_NOTE_ONE = '這一位現在不在名單上，也不能對話。可能是它所在電腦的 ASN 版本太舊：一般電腦請更新到最新版，雲端代理請叫它換成新版。'
 const KEYLESS_FAIL_LINE = '上次移除沒成功，可以再按一次。'
 const UNKNOWN_NODE = '另一台電腦'
 const SEP = '\u0002'
