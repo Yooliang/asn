@@ -33,7 +33,7 @@ const SET_WANT_DESK = {
 const SET_WANT_PHONE = { me: ['我的名字'], devices: ['運作中'], accounts: ['Claude'], advanced: ['Claude', '換帳號、交接、提示、外掛', '與 ASN 互通'], cloud: ['邀請雲端代理'], look: ['復古 Aero', '現代 Flat', '清新 Bubble'], notify: ['收到新訊息時輕輕震一下'], voice: ['念出訊息的聲音', '收到新訊息自動念'], update: ['版本紀錄'], about: ['隱私權政策'] }
 const SET_WANT_STATE = {
   'desk:devices': { empty: ['運作中'], error: ['運作中'] },
-  'desk:accounts': { empty: ['還沒有帳號回報'], error: ['現在讀不到帳號列表'] },
+  'desk:accounts': { empty: ['還沒有帳號，按右上角的「＋」新增雲端'], error: ['現在讀不到帳號列表'] },
   'phone:devices': { empty: ['運作中'], error: ['操作沒有成功'] },
   'phone:accounts': { empty: ['帳號'], error: ['現在讀不到帳號列表'] },
   'phone:cloud': { empty: ['還沒有邀請過雲端代理'], error: ['連線逾時，請稍後再試'], busy: ['代理的名字'] },

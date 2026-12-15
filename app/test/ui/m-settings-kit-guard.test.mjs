@@ -113,11 +113,11 @@ test('#2105 手機設備列表（AsnDeviceList／AsnDeviceRow 的手機版面）
   for (const click of ["$emit('open', d.key)", "$emit('restore', r)"]) assert.ok(!/state="danger"/.test(find(click, src).attrs), `${click} 不該是危險鈕`)
 })
 
-test('#2105 手機帳號清單（AsnAccountList 的手機版面）：整塊沒有按鈕、沒有 m-btn；m.js 註冊元件、m.html 傳 stack', () => {
+test('#2105／#3835 手機帳號清單（AsnAccountList 的手機版面）：只有加號與手風琴兩顆共用按鈕、沒有 m-btn；m.js 註冊元件、m.html 傳 stack', () => {
   const src = read('../../ui/parts/account-list.mjs')
   const stack = src.slice(src.indexOf('<section v-else class="m-dv-my"'))
   assert.ok(stack.includes('m-dv-my-v') && stack.includes('m-dv-accts'), '前提：切得到手機版面')
-  assert.equal(buttons(stack).length, 0, '手機帳號清單沒有共用按鈕')
+  assert.equal(buttons(stack).length, 2, '#3835 手機帳號清單只有手風琴標題與加號兩顆共用按鈕')
   assert.ok(!/<button[\s>]/.test(stack) && !/\bm-btn\b/.test(stack), '沒有裸 <button>、沒有舊 m-btn')
   assert.match(SET, /components: \{[^}]*\bAsnAccountList\b/)
   assert.match(SET, /<asn-account-list [^>]*:layout="accountLayout"/)
