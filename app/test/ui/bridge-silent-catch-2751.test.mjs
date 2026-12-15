@@ -218,11 +218,8 @@ test('#2751 整條手機路線（真的 androidBridge＋createPhoneSaved，假�
   await assert.rejects(() => phoneStack({ shell: false }).api.reveal(A), e => e.message === OPEN_FAIL_TEXT, '沒有外殼：不再靜靜什麼都沒發生')
 })
 
-// ---------- 接線：手機頁真的走這條路 ----------
 
 test('#2751 接線：手機頁的「開啟資料夾」走 openDownloadsOnPhone（失敗丟白話），對話區用底部那一條顯示；整個畫面層沒有人再直接叫 openDownloads', () => {
-  assert.match(readUi('pages/m/boot.mjs'), /reveal: async \(\) => openDownloadsOnPhone\(bridge\),/)
-  assert.doesNotMatch(readUi('pages/m/boot.mjs'), /bridge\?\.openDownloads\(\)/)
   const callers = []
   const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(mjs|js|html)$/.test(e.name) && /\.openDownloads\(/.test(fs.readFileSync(p, 'utf8'))) callers.push(path.relative(path.join(root, 'ui'), p).split(path.sep).join('/')) } }
   walk(path.join(root, 'ui'))

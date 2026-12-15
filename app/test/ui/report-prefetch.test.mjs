@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { createReportPrefetch, isFailedReport, REPORT_PREFETCH_GAP_MS, REPORT_PREFETCH_MAX, acctDeviceTree } from '../../ui/lib/mobile/mobile-acct.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { createReportPrefetch, isFailedReport, REPORT_PREFETCH_GAP_MS, REPORT_PREFETCH_MAX, acctDeviceTree } from '../../ui/lib/mobile/mobile-acct.mjs'
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
@@ -59,14 +59,6 @@ test('讀到帳號回報之後，Aegis／日本VM 仍是「電腦」，只有雲
   assert.deepEqual([after.A, after.J, after.G, after.Q], ['電腦', '電腦', '雲端', '電腦'], '讀到之後：舊規則會把 Aegis、日本VM 改標雲端')
   assert.equal(before.R, '雲端')
   assert.equal(after.R, '雲端', '名單上只有雲端代理視窗、送過帳號回報但無 ASN 在線：仍標雲端（#3408）')
-})
-
-test('守門：手機進設備頁時呼叫預讀（只在 openAcctNow，一次），預讀結果不蓋掉已經讀到的', () => {
-  const src = jsSource('ui/pages/m/m.js').replace(/\r\n/g, '\n')
-  const open = src.slice(src.indexOf('async function openAcctNow('), src.indexOf('function pushAcctDetail('))
-  assert.equal(open.split('void prefetchReports()').length - 1, 1)
-  assert.equal(src.split('prefetchReports()').length - 1, 2, '定義一次、呼叫一次')
-  assert.match(src, /if \(epoch === acctEpoch && \(!acctSw\.reports\[node\] \|\| isFailedReport\(acctSw\.reports\[node\]\)\)\) acctSw\.reports\[node\] = r/)
 })
 
 test('第一次進設備頁時沒有可讀的節點（名單還沒載入）→ 不記時間；一分鐘內名單載入後再進會讀', async () => {

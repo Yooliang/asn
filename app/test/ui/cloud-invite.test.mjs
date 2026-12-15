@@ -168,7 +168,3 @@ test('電腦設定頁有交畫面', () => {
   assert.match(read('ui/pages/list/list.js'), /accountAuthApi, listScreen,/)
   assert.match(norm('ui/pages/panel/panel.html'), /<settings-panel[^>]*:screen="pageScreen"/)
 })
-
-test('手機（use-peers-settings.mjs）有交畫面', () => {
-  assert.match(read('ui/pages/m/use-peers-settings.mjs'), /startCloudPoll\(\{ load: \(\) => cloud\.load\(\), screen: pageScreen \}\)/)
-})

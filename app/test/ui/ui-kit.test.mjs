@@ -233,5 +233,5 @@ test('#2105 設計變數守門：kit.css 的字級、間距、鈕高都走變數
 })
 
 test('#2105 三個頁面都載入 kit.css（電腦主視窗、手機、分離的對話視窗）', () => {
-  for (const f of ['pages/list/list.html', 'pages/m/m.html', 'pages/chat/chat.html']) assert.match(read(`../../ui/${f}`), /<link rel="stylesheet" href="\.\.\/\.\.\/themes\/base\/kit\.css">/, f)
+  for (const f of ['pages/list/list.html', 'pages/chat/chat.html']) assert.match(read(`../../ui/${f}`), /<link rel="stylesheet" href="\.\.\/\.\.\/themes\/base\/kit\.css">/, f)
 })

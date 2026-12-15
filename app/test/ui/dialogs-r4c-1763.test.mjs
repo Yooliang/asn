@@ -5,7 +5,7 @@ import { mountComponent } from '../helpers/render.mjs'
 import { AsnTermClose } from '../../ui/parts/term-dialogs.mjs'
 import { AsnAcctDone, AsnAcctIncoming, AsnDeviceAcct } from '../../ui/parts/account-dialogs.mjs'
 import { AsnLaunchNotice, AsnModelDlg } from '../../ui/parts/launch-dialogs.mjs'
-import { MODEL_SWITCHING_TEXT } from '../../ui/lib/launch/model-switch.mjs'
+import { MODEL_SWITCHING_PLUGIN_TEXT, MODEL_SWITCHING_TEXT, confirmText } from '../../ui/lib/launch/model-switch.mjs'
 import { PartnerOpDialog, opStatusKind } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { OP_POLL_MS } from '../../ui/lib/partner/partner-ops.mjs'
 import { dialogView } from '../../ui/lib/device/device-acct-dialog.mjs'
@@ -69,7 +69,7 @@ test('#1763 R4c 關閉終端確認框：關閉中兩顆鈕鎖住；失敗用狀�
   assert.equal(box(m).querySelector('.asn-status.k-fail').textContent.trim(), '沒有關掉')
 }))
 
-const modelText = { title: '切換「小格」的模型', lead: '要換成 Opus 嗎？', points: ['視窗會重開'], cancel: '先不要', ok: '切換' }
+const modelText = { title: '切換「小格」的模型', lead: '要換成 Opus 嗎？', points: ['視窗會重開'], busy: MODEL_SWITCHING_TEXT, cancel: '先不要', ok: '切換' }
 const modelState = { busy: false, done: '', error: '', manual: '', copied: false }
 
 test('#1763 R4c 切換模型框：確認前有說明與兩顆鈕', using(AsnModelDlg, { dlg: modelState, text: modelText }, async m => {
@@ -89,6 +89,18 @@ test('#1763 R4c 切換模型框：切換中是忙碌狀態行、兩顆鈕鎖住'
   assert.ok(status.querySelector('.asn-spin'))
   assert.ok(buttons(m).every(b => b.disabled))
 }))
+
+test('#4126 清單頁切換模型框：有外掛不關窗，切換中的那一句也不說關窗；沒外掛照舊', async () => {
+  const shown = async viaPlugin => {
+    const m = mountComponent(AsnModelDlg, { dlg: { ...modelState, busy: true }, text: confirmText('小格', 'Sonnet', 'Haiku', { viaPlugin }) })
+    await m.nextTick()
+    try { return box(m).querySelector('.asn-status.k-busy').textContent.trim() } finally { m.unmount() }
+  }
+  const plugin = await shown(true)
+  assert.equal(plugin, MODEL_SWITCHING_PLUGIN_TEXT)
+  assert.ok(!/關掉|關窗|新視窗/.test(plugin.replace('不會關掉視窗', '')), plugin)
+  assert.equal(await shown(false), MODEL_SWITCHING_TEXT)
+})
 
 test('#1763 R4c 切換模型框：成功只剩「關閉」', using(AsnModelDlg, { dlg: { ...modelState, done: '已換成 Opus' }, text: modelText }, async m => {
   assert.equal(box(m).querySelector('.asn-status.k-ok').textContent.trim(), '已換成 Opus')

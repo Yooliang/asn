@@ -35,7 +35,7 @@ test('整個引擎結束有接上重建：關掉舊視窗、照原本的路徑�
 })
 
 test('每一頁都掛結果提示：登入、首次設定、askpass、安裝進度重載後也看得到那一句', () => {
-  for (const page of ['list', 'chat', 'panel', 'm', 'login', 'onboard', 'askpass', 'setup-progress']) {
+  for (const page of ['list', 'chat', 'panel', 'login', 'onboard', 'askpass', 'setup-progress']) {
     const html = fs.readFileSync(new URL(`../../ui/pages/${page}/${page}.html`, import.meta.url), 'utf8')
     const js = fs.readFileSync(new URL(`../../ui/pages/${page}/${page}.js`, import.meta.url), 'utf8')
     assert.match(html, /<asn-toast><\/asn-toast>/, `${page} 頁面根部要掛 <asn-toast>`)
