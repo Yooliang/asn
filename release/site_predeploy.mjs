@@ -1,6 +1,3 @@
-//      還沒搬就全部 404。每個檔送一次 HEAD（跟著轉址走），全部 200、大小也對才放行；不然擋，請先跑 github_legacy --apply、--verify
-//   3. 下載區（download/downloads.json：收發室橋的 zip，不是安裝檔）照舊：Firebase 每次部署都把整個網站換成這台電腦上的內容，
-//      zip 不進 git，本機沒有就從線上目前的版本補上並核對，核對不符或下載失敗就擋
 // 安裝檔清單（update/latest.json、update/android.json）的網址一律要寫官網 update/ 底下（#1585 甲案：檔案放 GitHub Release，
 // 官網路徑由 firebase.json 轉址過去）。以前遇到別的主機會靜默略過、不補也不核對，等於帶著沒檢查的網址部署；現在直接擋下。
 // android.json 是歷史檔（官網 APK 已停發），但手機上裝著的舊版仍照自己的網址白名單檢查它，不合格會整份拒絕，所以規則照舊版固定住。
