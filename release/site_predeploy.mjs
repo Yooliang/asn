@@ -1,4 +1,4 @@
-// 官網部署前檢查（site/firebase.json 的 hosting.predeploy 會呼叫）。
+// 官網部署前檢查（site_official/firebase.json 的 hosting.predeploy 會呼叫）。
 // 安裝檔（電腦版 exe、.sig、手機 APK）從 #1585 起不放官網：放在 GitHub Release v<版本>，官網的 update/ASN_<版本>_… 由 firebase.json 302 轉過去
 // （Firebase 免費方案不准再上傳新的 .exe）。所以這裡：
 //   1. 官網目錄的 update/ 底下不准有安裝檔（exe、sig、apk），有就擋：會被轉址蓋過、白佔空間，新的 exe 也上傳不了
@@ -21,7 +21,7 @@ import { isMainScript } from '../build/lib/root.mjs'
 import { INSTALLER_FILE_RE, SITE_BASE as DEFAULT_BASE, SITE_UPDATE_OLD, githubUrl, githubUrlForSite, sha256 } from './github_release.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-export const DEFAULT_SITE = path.resolve(here, '..', 'site')
+export const DEFAULT_SITE = path.resolve(here, '..', 'site_official')
 
 const readJson = file => {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return null }

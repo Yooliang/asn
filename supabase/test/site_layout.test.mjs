@@ -1,15 +1,15 @@
 // 官網各頁共用版面（頁首選單＋Logo、頁尾連結、網站圖示）的守門測試：node --test --test-force-exit --test-timeout=120000 supabase/test/site_layout.test.mjs
-// 共用內容只在 site/make-layout.mjs 寫一份；改了選單或 Logo 要重跑 node site/make-layout.mjs。
+// 共用內容只在 site_official/make-layout.mjs 寫一份；改了選單或 Logo 要重跑 node site_official/make-layout.mjs。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { NAV, BRAND, PAGES, applyLayout, renderHeader, renderHead, markers } from '../../site/make-layout.mjs'
+import { NAV, BRAND, PAGES, applyLayout, renderHeader, renderHead, markers } from '../../site_official/make-layout.mjs'
 import { UPDATE_BASE, INSTALLER_HREF_RE, installerUrl, patchDownloadLink } from '../../release/release-lib.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const pub = p => path.join(root, 'site/public', p)
+const pub = p => path.join(root, 'site_official/public', p)
 const read = p => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n')   // Windows 工作樹是 CRLF，統一成 LF 再比對
 const section = (html, name) => {
   const { start, end } = markers(name)
@@ -18,7 +18,7 @@ const section = (html, name) => {
   return html.slice(a + start.length, b)
 }
 const files = Object.keys(PAGES)
-const pageHtml = f => read(`site/public/${f}`)
+const pageHtml = f => read(`site_official/public/${f}`)
 
 const externalRefs = html => [...html.matchAll(/<([a-z][a-z0-9]*)\b[^>]*?\s(src|href)="(https?:\/\/[^"]*)"/gi)]
   .map(m => ({ tag: m[1].toLowerCase(), attr: m[2].toLowerCase(), url: m[3] }))
@@ -30,7 +30,7 @@ const PLAY_ONLINE_URL = 'https://asnmessenger-app.web.app/'
 const isPlayLink = r => r.tag === 'a' && r.attr === 'href' && (r.url === PLAY_URL || r.url === PLAY_ONLINE_URL)
 const disallowedExternal = html => externalRefs(html).filter(r => !isInstallerLink(r) && !isLinuxLink(r) && !isPlayLink(r))
 
-test('各頁的共用區段與 make-layout.mjs 產生的一致（改了選單要重跑 node site/make-layout.mjs）', () => {
+test('各頁的共用區段與 make-layout.mjs 產生的一致（改了選單要重跑 node site_official/make-layout.mjs）', () => {
   for (const f of files) {
     const html = pageHtml(f)
     assert.equal(applyLayout(html, PAGES[f]), html, `${f} 與共用版面不一致`)
@@ -77,7 +77,7 @@ test('Logo 是圖檔（有 alt），來源是 App 的 ui/img/logo.svg，圖檔�
   const png = f => fs.readFileSync(pub(f))
   assert.equal(png('img/apple-touch-icon.png').readUInt32BE(16), 180)
   assert.equal(png('img/favicon-32.png').readUInt32BE(16), 32)
-  assert.ok(!/brand-mark/.test(read('site/public/style.css')), '舊的 CSS 方塊 Logo 要拿掉')
+  assert.ok(!/brand-mark/.test(read('site_official/public/style.css')), '舊的 CSS 方塊 Logo 要拿掉')
 })
 
 test('每頁都有 favicon 與 apple-touch-icon 連結，連結指到存在的檔案', () => {
@@ -122,12 +122,12 @@ test('頁尾連結各頁一致，用語不出現舊名詞', () => {
   assert.equal(foot.length, 4)
   for (const h of foot) assert.equal(h, foot[0])
   for (const f of files) assert.ok(!pageHtml(f).includes('收發室'), f)
-  assert.ok(!read('site/make-layout.mjs').split('\n').some(l => l.includes('收發室') && !l.startsWith('//')))
+  assert.ok(!read('site_official/make-layout.mjs').split('\n').some(l => l.includes('收發室') && !l.startsWith('//')))
 })
 
 test('首頁自帶頁首頁尾：用 home.css、不外連、站內連結與資源的目標都存在', () => {
   const html = pageHtml('index.html')
-  const css = read('site/public/home.css')
+  const css = read('site_official/public/home.css')
   assert.match(html, /<link rel="stylesheet" href="\/home\.css">/)
   assert.doesNotMatch(html, /href="\/style\.css"/)
   assert.equal((html.match(/<header[\s>]/g) ?? []).length, 1, '首頁恰好一個 header')

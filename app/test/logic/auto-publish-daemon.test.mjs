@@ -121,12 +121,12 @@ test('殘留的鎖（pid 已死）：接手繼續，寫 log，結束後鎖已還
   assert.equal(e.fsMap.has(LOCK), false)
 })
 
-const siteDirty = (extra = '') => ({ 'status --porcelain': () => ({ status: 0, stdout: ` M site/public/index.html\n M site/public/update/latest.json\n${extra}`, stderr: '' }) })
+const siteDirty = (extra = '') => ({ 'status --porcelain': () => ({ status: 0, stdout: ` M site_official/public/index.html\n M site_official/public/update/latest.json\n${extra}`, stderr: '' }) })
 
 test('site 兩個檔跟 origin/main 不一致：停下回報，不跑 local_sign_publish', async () => {
   const e = env({
     desktopRows: [row('v0.2.45')],
-    files: { 'site/public/index.html': 'AAA', 'site/public/update/latest.json': 'BBB' },
+    files: { 'site_official/public/index.html': 'AAA', 'site_official/public/update/latest.json': 'BBB' },
     gitOver: { ...siteDirty(), 'show origin/main:': () => ({ status: 0, stdout: 'DIFFERENT', stderr: '' }) },
   })
   const r = await runOnce(opts, e.deps)
@@ -151,16 +151,16 @@ test('其他未提交改動：停下回報', async () => {
 test('site 只有換行不同：restore 之後照常跑', async () => {
   const e = env({
     desktopRows: [row('v0.2.45')],
-    files: { 'site/public/index.html': 'a\r\nb\r\n', 'site/public/update/latest.json': '{"x":1}\r\n' },
+    files: { 'site_official/public/index.html': 'a\r\nb\r\n', 'site_official/public/update/latest.json': '{"x":1}\r\n' },
     gitOver: {
       ...siteDirty(),
-      'show origin/main:site/public/index.html': () => ({ status: 0, stdout: 'a\nb\n', stderr: '' }),
-      'show origin/main:site/public/update/latest.json': () => ({ status: 0, stdout: '{"x":1}\n', stderr: '' }),
+      'show origin/main:site_official/public/index.html': () => ({ status: 0, stdout: 'a\nb\n', stderr: '' }),
+      'show origin/main:site_official/public/update/latest.json': () => ({ status: 0, stdout: '{"x":1}\n', stderr: '' }),
     },
   })
   const r = await runOnce(opts, e.deps)
   assert.equal(r.outcome, 'dryRun')
-  const iR = e.calls.git.indexOf('restore site')
+  const iR = e.calls.git.indexOf('restore site_official')
   const iC = e.calls.git.indexOf(`checkout --detach ${'c'.repeat(40)}`) // #2817：電腦版切標籤的提交（不再是 origin/main），順序照舊：先 restore 再切
   assert.ok(iR >= 0 && iC > iR)
   assert.equal(e.calls.spawn.length, 1)

@@ -11,7 +11,7 @@ const root = new URL('../../../', import.meta.url)
 const FILE = '.github/workflows/site-deploy.yml'
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
 const SECRET = allowedSecrets(FILE)[0]
-const PATHS = ['site/**', 'release/site_predeploy.mjs', 'release/legacy-installers.json', '.github/workflows/site-deploy.yml']
+const PATHS = ['site_official/**', 'release/site_predeploy.mjs', 'release/legacy-installers.json', '.github/workflows/site-deploy.yml']
 const IF_MAIN = "(github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'"
 
 /** 回違規訊息陣列，空陣列＝通過 */
@@ -58,7 +58,7 @@ export const checkSite = raw => {
   if (/\bdeploy\b/.test(dryText) && /firebase/.test(dryText)) bad.push('site-dryrun 不准 firebase deploy')
   if (!/npx --yes "firebase-tools@\$FB_VER" deploy --only hosting --project asnmessenger --non-interactive/.test(depText)) bad.push('site-deploy 要跑固定版本 firebase-tools 的 deploy --only hosting --project asnmessenger --non-interactive')
   if (!/FIREBASE_TOOLS_VERSION/.test(depText)) bad.push('site-deploy 的 firebase-tools 版本要來自 FIREBASE_TOOLS_VERSION')
-  if (!depText.includes('node release/site_verify_online.mjs --site site')) bad.push('site-deploy 要跑 site_verify_online.mjs 線上核對')
+  if (!depText.includes('node release/site_verify_online.mjs --site site_official')) bad.push('site-deploy 要跑 site_verify_online.mjs 線上核對')
   if (!depText.includes('GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/') || !depText.includes('chmod 600')) bad.push('憑證要寫到 RUNNER_TEMP、chmod 600、設 GOOGLE_APPLICATION_CREDENTIALS')
   if (!stepsOf(dep).some(s => s.if === 'always()' && typeof s.run === 'string' && s.run.split('\n').some(l => l.startsWith('rm -f "$RUNNER_TEMP/firebase-sa.json"')))) bad.push('site-deploy 要有 if: always() 的刪憑證暫存檔步驟')
   bad.push(...usesProblems(wf, { min: 2 }), ...checkoutProblems(wf, 1))
@@ -69,7 +69,7 @@ export const checkSite = raw => {
   if (runs.length < 2) bad.push(`run 區塊數太少：${runs.length}`)
   for (const r of runs) if (r.body.includes('${{')) bad.push(`run 區塊裡不准有 \${{：${r.body.trim().slice(0, 40)}`)
   bad.push(...pipefailProblems(wf))
-  if (!dryText.includes('node release/site_predeploy.mjs --site site')) bad.push('site-dryrun 要跑 site_predeploy.mjs --site site')
+  if (!dryText.includes('node release/site_predeploy.mjs --site site_official')) bad.push('site-dryrun 要跑 site_predeploy.mjs --site site_official')
   return bad
 }
 
@@ -99,7 +99,7 @@ test('1 觸發：只有 main 的 push、pull_request、workflow_dispatch；paths
   assert.ok(flagged(mutate('  workflow_dispatch:\n', '  workflow_dispatch:\n  schedule:\n    - cron: "0 0 * * *"\n'), /觸發事件/))
   assert.ok(flagged(mutate('    branches:\n      - main\n', '    branches:\n      - main\n      - dev\n'), /push 只能收 main/))
   assert.ok(flagged(mutate("      - 'release/legacy-installers.json'\n", ''), /paths/))
-  assert.ok(flagged(mutate("      - 'site/**'\n", "      - 'site/**'\n      - '**'\n"), /paths/))
+  assert.ok(flagged(mutate("      - 'site_official/**'\n", "      - 'site_official/**'\n      - '**'\n"), /paths/))
 })
 
 test('2 權限只有頂層 contents: read；壞例子會紅', () => {
@@ -136,18 +136,18 @@ test('4 secret／environment／真部署只在 site-deploy：壞例子會紅，�
   assert.ok(flagged(mutate('cancel-in-progress: false', 'cancel-in-progress: true'), /concurrency/))
   assert.ok(flagged(mutate('    needs: site-dryrun\n', ''), /needs: site-dryrun/))
   assert.ok(flagged(mutate('--project asnmessenger ', ''), /deploy --only hosting/))
-  assert.ok(flagged(mutate('          node release/site_verify_online.mjs --site site\n', '          true\n'), /線上核對/))
+  assert.ok(flagged(mutate('          node release/site_verify_online.mjs --site site_official\n', '          true\n'), /線上核對/))
   assert.ok(flagged(mutate('        if: always()\n', ''), /always\(\)/))
   assert.ok(flagged(mutate('rm -f "$RUNNER_TEMP/firebase-sa.json"', 'true'), /always\(\)/))
   assert.ok(flagged(mutate('chmod 600', 'chmod 644'), /chmod 600/))
   // 演練 job 不准 deploy
-  assert.ok(flagged(mutate('          node release/site_predeploy.mjs --site site', '          node release/site_predeploy.mjs --site site\n          npx firebase-tools@1.0.0 deploy --only hosting'), /site-dryrun 不准 firebase deploy/))
+  assert.ok(flagged(mutate('          node release/site_predeploy.mjs --site site_official', '          node release/site_predeploy.mjs --site site_official\n          npx firebase-tools@1.0.0 deploy --only hosting'), /site-dryrun 不准 firebase deploy/))
   assert.ok(!flagged(`${wf}\n# secrets.X environment: y\n`, /secrets|environment/))
 })
 
 test('5 run 區塊：不准 ${{、|| true、set +e、continue-on-error；壞例子會紅', () => {
-  assert.ok(flagged(mutate('          node release/site_predeploy.mjs --site site', '          echo ${{ github.ref }}\n          node release/site_predeploy.mjs --site site'), /run 區塊裡不准有/))
-  assert.ok(flagged(mutate('          node release/site_predeploy.mjs --site site', '          node release/site_predeploy.mjs --site site || true'), /\|\| true/))
+  assert.ok(flagged(mutate('          node release/site_predeploy.mjs --site site_official', '          echo ${{ github.ref }}\n          node release/site_predeploy.mjs --site site_official'), /run 區塊裡不准有/))
+  assert.ok(flagged(mutate('          node release/site_predeploy.mjs --site site_official', '          node release/site_predeploy.mjs --site site || true'), /\|\| true/))
   assert.ok(flagged(mutate('          set -euo pipefail\n          node release', '          set +e\n          node release'), /set \+e|set -euo/))
   assert.ok(flagged(mutate('    timeout-minutes: 15\n', '    timeout-minutes: 15\n    continue-on-error: true\n'), /continue-on-error/))
 })
@@ -192,6 +192,6 @@ test('7 workflow 層級不取消 main 上的真部署（#1947-2）；壞例子�
 })
 
 test('6 步驟內容：跑 site_predeploy、固定版本 firebase-tools 來自 FIREBASE_TOOLS_VERSION；壞例子會紅', () => {
-  assert.ok(flagged(mutate('node release/site_predeploy.mjs --site site', 'true'), /site_predeploy/))
+  assert.ok(flagged(mutate('node release/site_predeploy.mjs --site site_official', 'true'), /site_predeploy/))
   assert.ok(fs.existsSync(new URL('release/FIREBASE_TOOLS_VERSION', root)))
 })

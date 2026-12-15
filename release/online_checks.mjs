@@ -3,7 +3,7 @@
 // 只放「從網路取一個東西、跟預期比」的零件：取文字或位元組、.sig 比對、安裝檔大小與雜湊比對、技能說明檔核對、串流下載算雜湊，以及整批重試。
 // 不碰檔案系統、不碰金鑰；fetch 由呼叫端注入（測試不連網）；訊息只寫哪一項不符，不貼內容。
 import crypto from 'node:crypto'
-import { skillVersionInfo } from '../site/make-skill-version.mjs'
+import { skillVersionInfo } from '../site_official/make-skill-version.mjs'
 import { sha256 } from './github_release.mjs'
 
 export { sha256 }

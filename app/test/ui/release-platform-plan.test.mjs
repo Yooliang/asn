@@ -101,20 +101,20 @@ test('CLI：依據超過 10 個檔寫「等 N 個」', () => {
   const git = args => args[0] === 'tag' ? (args[2] === 'v*' ? 'v1.0.0' : '') : args[0] === 'log' ? '\x1e改畫面\n\n' + Array.from({ length: 12 }, (_, i) => `app/ui/f${i}.js`).join('\n') : ''
   assert.match(renderTable(collectFromTags(git, rules)), /等 12 個/)
 })
-test('#1979 官網檔（site/）和後台（supabase/）不發版：發版後才提交的網站檔不能把下一版拖成三個都打', () => {
-  const r = plan([{ file: 'site/public/update/latest.json' }, { file: 'site/public/index.html' }, { file: 'supabase/migrations/20261120200000_compact_notice.sql' }])
+test('#1979 官網檔（site_official/）和後台（supabase/）不發版：發版後才提交的網站檔不能把下一版拖成三個都打', () => {
+  const r = plan([{ file: 'site_official/public/update/latest.json' }, { file: 'site_official/public/index.html' }, { file: 'supabase/migrations/20261120200000_compact_notice.sql' }])
   assert.deepEqual(tagged(r), [])
   assert.deepEqual(r.unknown, [])
-  assert.deepEqual(tagged(plan([{ file: 'site/public/index.html' }, { file: 'app/ui/pages/m/m.html' }])), [...PLATFORMS], '混到共用畫面照樣三個都打')
+  assert.deepEqual(tagged(plan([{ file: 'site_official/public/index.html' }, { file: 'app/ui/pages/m/m.html' }])), [...PLATFORMS], '混到共用畫面照樣三個都打')
 })
 test('#3745 官網的後端網址設定檔會產進安裝檔：改它三個平台都打', () => {
-  assert.deepEqual(tagged(plan([{ file: 'site/public/link/config.mjs' }])), [...PLATFORMS])
+  assert.deepEqual(tagged(plan([{ file: 'site_official/public/link/config.mjs' }])), [...PLATFORMS])
 })
 test('#1979 領隊 #4501 的歸類：claude-mod、pi-extension＝電腦＋Linux；package*.json、shared＝三個；web、cloudflare 維持判斷不出來', () => {
   assert.deepEqual(tagged(plan([{ file: 'relay/claude-mod/hooks/lib.ts' }])), ['desktop', 'linux'])
   assert.deepEqual(tagged(plan([{ file: 'relay/pi-extension/index.ts' }])), ['desktop', 'linux'])
   for (const f of ['app/package.json', 'app/package-lock.json', 'relay/shared/x.mjs']) assert.deepEqual(tagged(plan([{ file: f }])), [...PLATFORMS], f)
-  for (const f of ['web/relay/x.html', 'cloudflare/edge-tts/w.js']) {
+  for (const f of ['site_demo/relay/x.html', 'cloudflare/edge-tts/w.js']) {
     const r = plan([{ file: f }])
     assert.deepEqual(r.unknown, [f], `${f} 還沒人查證，要落到判斷不出來`)
     assert.deepEqual(tagged(r), [...PLATFORMS])
@@ -135,15 +135,15 @@ test('#2479 目錄整理後的新位置：plugins/claude-mod、plugins/pi、shar
 test('#1979 版號提交（release: x.y.z）不算改動：手機上一版沒發，不能被電腦版的版號提交拖成要發', () => {
   // 手機停在 android-v0.2.41；之後只有 0.2.42 的版號提交（動 package.json、tauri.conf.json…）和 site 檔
   const log = '\x1erelease: 0.2.42（版號＋CHANGELOG）\n\napp/package.json\napp/src-tauri/tauri.conf.json\napp/src-tauri/Cargo.toml\napp/src-tauri/Cargo.lock\nrelay/claude-mod/.claude-plugin/plugin.json\napp/CHANGELOG.md\n'
-    + '\x1e發版 v0.2.42：網站檔\n\nsite/public/update/latest.json\n'
+    + '\x1e發版 v0.2.42：網站檔\n\nsite_official/public/update/latest.json\n'
     + '\x1eMerge pull request #1\n\n'
-  assert.deepEqual(changedFilesSince(() => log, 'android-v0.2.41'), ['site/public/update/latest.json'])
+  assert.deepEqual(changedFilesSince(() => log, 'android-v0.2.41'), ['site_official/public/update/latest.json'])
   const git = args => args[0] === 'tag' ? ({ 'v*': 'v0.2.42', 'linux-v*': 'linux-v0.2.42', 'android-v*': 'android-v0.2.41' })[args[2]] : args[0] === 'log' ? log : ''
   const r = collectFromTags(git, rules)
   assert.equal(r.perPlatform.android.plan.platforms.android.tag, false, '只剩版號提交和網站檔，手機不發')
   // 同一個檔若在一般提交裡也動到，照樣算
   const log2 = log + '\x1e改依賴\n\napp/package.json\n'
-  assert.deepEqual(changedFilesSince(() => log2, 'x').sort(), ['app/package.json', 'site/public/update/latest.json'])
+  assert.deepEqual(changedFilesSince(() => log2, 'x').sort(), ['app/package.json', 'site_official/public/update/latest.json'])
 })
 
 test('#1979 二審：標題像版號提交、但夾帶版號六檔以外的檔 → 整筆照算，不能漏發', () => {

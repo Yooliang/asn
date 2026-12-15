@@ -17,7 +17,7 @@ export const SECURITY_NOTE = '修正：安全性問題'
 export const branchOf = version => `release/${version}`
 export const titleOf = version => `release: ${version}`
 
-const SHIPPED = /^(?:app|plugins|shared|site\/public)\//
+const SHIPPED = /^(?:app|plugins|shared|site_official\/public)\//
 const SECURITY = /安全|漏洞|security|CVE-\d/i
 const PACK_HEAD = /^Merge pull request #\d+ from [^/\s]+\/pack\//
 const BRANCH_MERGE = /^Merge pull request #(\d+) from [^/\s]+\/(\S+)/

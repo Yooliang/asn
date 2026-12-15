@@ -15,7 +15,7 @@ const ADS_EMPTY = /^export const ADS = \[\s*\]/m
 export const clearAds = (source, where = ADS_FILE) => {
   if (ADS_EMPTY.test(source)) return source
   if (!ADS_ARRAY.test(source)) {
-    throw new Error(`預覽建置找不到廣告資料（${where} 裡的 export const ADS = [ … ]，陣列要從這一行開始、到某一行行首的 ] 結束）：app 的寫法改了，請更新 web/lib/ads.mjs，否則廣告字串會原樣進預覽站`)
+    throw new Error(`預覽建置找不到廣告資料（${where} 裡的 export const ADS = [ … ]，陣列要從這一行開始、到某一行行首的 ] 結束）：app 的寫法改了，請更新 site_demo/lib/ads.mjs，否則廣告字串會原樣進預覽站`)
   }
   return source.replace(ADS_ARRAY, 'export const ADS = []')
 }
@@ -23,7 +23,7 @@ export const clearAds = (source, where = ADS_FILE) => {
 // appDir＝輸出裡 app 資料夾（app/ui 複製過去的地方）
 export const clearAdsIn = appDir => {
   const file = path.join(appDir, ADS_FILE)
-  if (!fs.existsSync(file)) throw new Error(`預覽建置找不到廣告資料所在的檔（app/ui/${ADS_FILE}）：app 的檔案搬了，請更新 web/lib/ads.mjs`)
+  if (!fs.existsSync(file)) throw new Error(`預覽建置找不到廣告資料所在的檔（app/ui/${ADS_FILE}）：app 的檔案搬了，請更新 site_demo/lib/ads.mjs`)
   const before = fs.readFileSync(file, 'utf8')
   const after = clearAds(before)
   if (after !== before) fs.writeFileSync(file, after)

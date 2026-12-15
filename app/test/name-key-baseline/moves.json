@@ -3166,6 +3166,12 @@
    "from": "app/src-tauri/src/bridge/launcher.rs",
    "to": "app/src-tauri/src/bridge/launcher/late.rs",
    "reason": "#3815 開窗等待 wait_for_window 搬到 launcher/late.rs，跟晚開好的偵測放一起，只搬不改"
+  },
+  {
+   "from": "site/tools/extract-roadmap-seed.mjs",
+   "to": "site_official/tools/extract-roadmap-seed.mjs",
+   "countOnly": true,
+   "reason": "官網資料夾改名（#4292），檔案內容不變"
   }
  ]
 }

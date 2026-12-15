@@ -39,7 +39,7 @@ export const WORKFLOWS = [
   { platform: 'desktop', file: 'asn-release.yml', re: /^v(\d+\.\d+\.\d+)$/ },
   { platform: 'linux', file: 'asn-release-linux.yml', re: /^linux-v(\d+\.\d+\.\d+)$/ },
 ]
-export const SITE_FILES = ['site/public/index.html', 'site/public/update/latest.json']
+export const SITE_FILES = ['site_official/public/index.html', 'site_official/public/update/latest.json']
 // 不放 %LOCALAPPDATA%/ASN（安裝資料夾，重裝會被清）也不放 ~/.asn；放專用資料夾
 const DEFAULT_STATE = path.join(process.env.LOCALAPPDATA || os.homedir(), 'asn-auto-publish', 'state.json')
 // 連續被鎖住超過這段時間就貼一次群組（鎖超過 STALE_MS 會被當殘留接手，這裡是接手之前的告警）
@@ -166,8 +166,8 @@ export function prepareWorktree(deps, { platform = 'linux', tag } = {}) {
     }
   }
   if (dirty.length) {
-    const r = git(['restore', 'site'])
-    if (r.status !== 0) return fail('git restore site 失敗')
+    const r = git(['restore', 'site_official'])
+    if (r.status !== 0) return fail('git restore site_official 失敗')
   }
   const c = git(['checkout', '--detach', target])
   if (c.status !== 0) return fail(checkoutFailCat, `${checkoutFailCat}（${target}）（${String(c.stderr).trim().slice(0, 200)}）`)

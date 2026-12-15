@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
 const read = rel => fs.readFileSync(new URL(`../../${rel}`, import.meta.url), 'utf8')
-const firebase = JSON.parse(read('site/firebase.json'))
+const firebase = JSON.parse(read('site_official/firebase.json'))
 const tauri = JSON.parse(read('app/src-tauri/tauri.conf.json'))
 
 // 逐字鎖住：要改得先改這裡，並說明已安裝的舊版怎麼辦
@@ -41,8 +41,8 @@ test('#1947 更新外掛讀的網址不變：tauri.conf.json 的 updater endpoin
 })
 
 test('#1947 latest.json 真的在官網目錄裡、而且不會被部署排除', () => {
-  assert.ok(fs.existsSync(new URL('../../site/public/update/latest.json', import.meta.url)), 'site/public/update/latest.json 要存在')
-  const latest = JSON.parse(read('site/public/update/latest.json'))
+  assert.ok(fs.existsSync(new URL('../../site_official/public/update/latest.json', import.meta.url)), 'site_official/public/update/latest.json 要存在')
+  const latest = JSON.parse(read('site_official/public/update/latest.json'))
   assert.match(latest.version, /^\d+\.\d+\.\d+$/)
   // firebase 的 ignore 是 glob；逐條確認沒有一條會蓋到 update/latest.json
   const glob = g => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\//g, '(?:.*/)?').replace(/\*\*/g, '.*').replace(/\*/g, '[^/]*') + '$')

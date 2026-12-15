@@ -1,8 +1,8 @@
 *.bat text eol=crlf
 
 # 官網的雲端代理技能說明：version.json 記的是 LF 版的雜湊，在 Windows 部署也要一致
-site/public/skill/*.md text eol=lf
-site/public/skill/*.json text eol=lf
+site_official/public/skill/*.md text eol=lf
+site_official/public/skill/*.json text eol=lf
 
 # 安卓專案的 gradlew 在 Linux／macOS 上直接執行：一律 LF（gradlew.bat 照 *.bat 規則用 CRLF）
 app/src-tauri/gen/android/gradlew text eol=lf
@@ -27,8 +27,8 @@ app/src-tauri/src/launch/wezterm_fetch_fixtures/* binary
 app/test/fixtures/sig/* binary
 
 # 發版本機腳本會在 Windows 上改寫、提交這兩個網站檔：一律 LF，免得換行污染讓雜湊與 diff 對不上（#1892）
-site/public/update/latest.json text eol=lf
-site/public/index.html text eol=lf
+site_official/public/update/latest.json text eol=lf
+site_official/public/index.html text eol=lf
 
 # ASN 修補檔一律 LF（git apply 對 CRLF 很敏感）
 patches/wezterm/*.patch text eol=lf
@@ -37,4 +37,4 @@ patches/wezterm/*.patch text eol=lf
 app/src-tauri/tests/fixtures/self_update/* binary
 # 在 Linux 主機上執行的腳本
 deploy/linux-bridge/*.sh text eol=lf
-site/public/install.sh text eol=lf
+site_official/public/install.sh text eol=lf

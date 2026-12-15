@@ -2,7 +2,7 @@
 // 假的有四塊：官網（site.test：latest.json、首頁、安裝檔與 .sig、技能說明）、首頁連結指到的真網址（只回狀態）、GitHub Release 的檔案清單 API。
 import crypto from 'node:crypto'
 import { Readable } from 'node:stream'
-import { skillVersionInfo } from '../../../site/make-skill-version.mjs'
+import { skillVersionInfo } from '../../../site_official/make-skill-version.mjs'
 
 export const BASE = 'https://site.test'
 const REAL = 'https://myasn.app/update/'

@@ -8,7 +8,7 @@ import { verifyAll } from './verify_sig.mjs'
 
 export const DOWNLOAD_BASE = 'https://asn-download.web.app'
 export const KEEP_VERSIONS = 3
-export const DEFAULT_OUT = path.resolve(root, '..', 'download-site', 'public')
+export const DEFAULT_OUT = path.resolve(root, '..', 'site_download', 'public')
 export const DEFAULT_CONF = path.resolve(root, 'src-tauri', 'tauri.conf.json')
 
 const versionOrder = (a, b) => {

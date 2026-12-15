@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { loadWorkflow, asList, isMap } from '../helpers/workflow-model.mjs'
 import { desktopRecord, linuxRecord, main, RETRY_INTERVAL_MS, RETRY_LIMIT } from '../../../release/ci_site_record.mjs'
 import { draftFromChangelog, changelogSections } from '../../../release/site_record_check.mjs'
-import { RELAY_URL } from '../../../site/public/link/config.mjs'
+import { RELAY_URL } from '../../../site_official/public/link/config.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')

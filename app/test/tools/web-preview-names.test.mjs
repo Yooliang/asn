@@ -1,6 +1,6 @@
-// 網頁預覽版（web/）會把畫面程式與冒煙假資料公開放上靜態網站：
+// 網頁預覽版（site_demo/）會把畫面程式與冒煙假資料公開放上靜態網站：
 //   通用檢查（本機路徑、信箱、內網位址、站外網址）一定做；站外網址建置時換成 https://example.com，換不掉的建置失敗、不留 dist。
-//   像真的人名、設備名、專案名只有本機才知道，放在本機私有換名表（web/lib/names.local.mjs，不進版控）：有就套用，沒有就只做通用檢查。
+//   像真的人名、設備名、專案名只有本機才知道，放在本機私有換名表（site_demo/lib/names.local.mjs，不進版控）：有就套用，沒有就只做通用檢查。
 // 這支測試只用通用假樣本，不放任何真的名稱。
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -10,15 +10,15 @@ import path from 'node:path'
 import vm from 'node:vm'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { loadRules, planPlatforms } from '../../../release/platform_plan.mjs'
-import { buildPreview } from '../../../web/build.mjs'
-import { ADS_FILE, clearAds, clearAdsIn } from '../../../web/lib/ads.mjs'
-import { isVendorPath, listFiles, renameTree, scanTree } from '../../../web/lib/files.mjs'
-import { loadNameRules } from '../../../web/lib/local-names.mjs'
-import { GENERIC_FORBIDDEN, findForbidden, renameText } from '../../../web/lib/names.mjs'
-import { LINKS_JS, pageShimSource } from '../../../web/lib/page-shim.mjs'
-import { previewPage } from '../../../web/lib/pages.mjs'
+import { buildPreview } from '../../../site_demo/build.mjs'
+import { ADS_FILE, clearAds, clearAdsIn } from '../../../site_demo/lib/ads.mjs'
+import { isVendorPath, listFiles, renameTree, scanTree } from '../../../site_demo/lib/files.mjs'
+import { loadNameRules } from '../../../site_demo/lib/local-names.mjs'
+import { GENERIC_FORBIDDEN, findForbidden, renameText } from '../../../site_demo/lib/names.mjs'
+import { LINKS_JS, pageShimSource } from '../../../site_demo/lib/page-shim.mjs'
+import { previewPage } from '../../../site_demo/lib/pages.mjs'
 
-const webDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'web')
+const webDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'site_demo')
 const quiet = () => {}
 const tmp = t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-web-names-'))
@@ -198,17 +198,17 @@ test('預覽頁擋站外連結：站外 <a> 攔下、站內照舊、window.open 
   assert.ok(shim.includes(LINKS_JS) && shim.indexOf(LINKS_JS) < shim.indexOf('/* backend */'))
 })
 
-// 平台規則：web/ 底下每個檔都要有明列的規則、不發版；web/relay/ 這類沒查證的路徑照舊判斷不出來（#1979）
-test('發版平台規則：web/ 的檔都不發版，沒列的路徑仍判斷不出來', () => {
+// 平台規則：site_demo/ 底下每個檔都要有明列的規則、不發版；site_demo/relay/ 這類沒查證的路徑照舊判斷不出來（#1979）
+test('發版平台規則：site_demo/ 的檔都不發版，沒列的路徑仍判斷不出來', () => {
   const rules = loadRules()
-  const files = listFiles(webDir).map(f => `web/${path.relative(webDir, f).split(path.sep).join('/')}`)
-    .filter(f => !f.startsWith('web/dist/') && f !== 'web/lib/names.local.mjs')
-  assert.ok(files.length > 8, '要真的掃到 web/ 的檔')
+  const files = listFiles(webDir).map(f => `site_demo/${path.relative(webDir, f).split(path.sep).join('/')}`)
+    .filter(f => !f.startsWith('site_demo/dist/') && f !== 'site_demo/lib/names.local.mjs')
+  assert.ok(files.length > 8, '要真的掃到 site_demo/ 的檔')
   const r = planPlatforms({ changes: files.map(file => ({ file })), rules })
-  assert.deepEqual(r.unknown, [], 'web/ 底下的檔都要在 release/platform-rules.json 列規則')
+  assert.deepEqual(r.unknown, [], 'site_demo/ 底下的檔都要在 release/platform-rules.json 列規則')
   assert.deepEqual(Object.values(r.platforms).filter(p => p.tag), [], '預覽站只部署網頁，不進任何安裝檔')
-  const other = planPlatforms({ changes: [{ file: 'web/relay/x.html' }], rules })
-  assert.deepEqual(other.unknown, ['web/relay/x.html'])
+  const other = planPlatforms({ changes: [{ file: 'site_demo/relay/x.html' }], rules })
+  assert.deepEqual(other.unknown, ['site_demo/relay/x.html'])
 })
 
 test('實建一次：沒有本機換名表也建得成、輸出是乾淨的；額外擋的字換不掉就建置失敗、不留 dist；換掉就過', async t => {

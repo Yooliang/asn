@@ -78,7 +78,7 @@ const checkSign = wf => {
   if (!/if-no-files-found:\s*error/.test(signed)) bad.push('asn-linux-signed 找不到檔要紅（if-no-files-found: error）')
   if (/contents:\s*write|write-all|id-token|attestations/.test(st)) bad.push('linux-sign 的權限只有 contents: read')
   if (needsOf(sj).slice().sort().join() !== 'attest-linux,linux') bad.push('linux-sign 的 needs 要剛好是 linux、attest-linux')
-  if (/gh release|create-release|action-gh-release|site\/public|firebase/.test(st)) bad.push('linux-sign 不建 Release、不動官網')
+  if (/gh release|create-release|action-gh-release|site_official\/public|firebase/.test(st)) bad.push('linux-sign 不建 Release、不動官網')
   // 只簽 AppImage：glob 要「剛好 1 個」，0 個或多個都明確失敗
   if (!/files=\(ASN_\*_amd64\.AppImage\)/.test(st) || !/\[ "\$\{#files\[@\]\}" -ne 1 \]; then[^\n]*exit 1/.test(st)) bad.push('linux-sign 要檢查 AppImage 剛好 1 個（0 個或多個都要失敗並說明）')
   if (/\.deb\b/.test(st)) bad.push('linux-sign 只簽 AppImage，不碰 deb')
@@ -133,7 +133,7 @@ const checkSitePublish = wf => {
   if (!steps.some(s => isCheckout(s) && isMap(s.with) && s.with.ref === 'main' && s.with['persist-credentials'] === 'false')) bad.push('linux-site-publish 的 checkout 要 ref: main 與 persist-credentials: false')
   const gw = steps.filter(s => typeof s.run === 'string').flatMap(s => s.run.match(/gh\s+workflow\s+run[^\n]*/g) ?? [])
   if (gw.join('|') !== 'gh workflow run site-deploy.yml --ref main') bad.push('linux-site-publish 只准一個 gh workflow run site-deploy.yml --ref main')
-  if (/git\s+(?:push|tag|commit)|--force|--tags|site\/public/.test(t)) bad.push('linux-site-publish 的 workflow 不准 git push／tag／commit／強推，也不自己動 site 檔（推送只在腳本裡）')
+  if (/git\s+(?:push|tag|commit)|--force|--tags|site_official\/public/.test(t)) bad.push('linux-site-publish 的 workflow 不准 git push／tag／commit／強推，也不自己動 site 檔（推送只在腳本裡）')
   const runHas = str => s => typeof s.run === 'string' && s.run.includes(str)
   const order = [
     ['uses: actions/checkout@', isCheckout],

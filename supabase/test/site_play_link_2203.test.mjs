@@ -1,5 +1,5 @@
 // #2203 官網首頁的 Google Play 連結：發版腳本每次都會重寫首頁，連結不能被洗掉。
-// 用真的 site/public/index.html，跑真的重寫函式：電腦版（site_files.buildSiteFiles，本機與 CI 共用）、Linux（linux_publish.patchLinuxLinks）。
+// 用真的 site_official/public/index.html，跑真的重寫函式：電腦版（site_files.buildSiteFiles，本機與 CI 共用）、Linux（linux_publish.patchLinuxLinks）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -9,7 +9,7 @@ import { buildSiteFiles } from '../../release/site_files.mjs'
 import { patchLinuxLinks } from '../../release/linux_publish.mjs'
 
 const PLAY = 'https://play.google.com/store/apps/details?id=tw.yooliang.asn'
-const index = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../..', 'site', 'public', 'index.html'), 'utf8')
+const index = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../..', 'site_official', 'public', 'index.html'), 'utf8')
 const count = (html, s) => html.split(s).length - 1
 const SIG = 'dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZQpGSVhFRC1TSUctVEVTVA==\n'
 const CHANGELOG = '# 記錄\n\n## 0.9.9（2026-11-30）\n- 測試。\n'

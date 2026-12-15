@@ -34,7 +34,7 @@ export const WORKFLOW = '.github/workflows/asn-release.yml'
 export const ARTIFACT_WHITELIST = ['asn-installer-unsigned', 'asn-installer-signed', 'asn-site-draft', 'asn-aab', 'asn-debug']
 export const ARTIFACT_PATTERNS = [/^asn-e2e-shots-\d+$/]
 export const isAllowedArtifact = name => ARTIFACT_WHITELIST.includes(name) || ARTIFACT_PATTERNS.some(re => re.test(name))
-export const SITE_FILES = ['site/public/update/latest.json', 'site/public/index.html']
+export const SITE_FILES = ['site_official/public/update/latest.json', 'site_official/public/index.html']
 export const SITE_BASE = SHARED_SITE_BASE
 const FIREBASE_PROJECT = 'asnmessenger'
 
@@ -115,8 +115,8 @@ export async function localSignPublish(opts, deps) {
     await step(0, '起手檢查', async () => {
       if (trimmed(git(['rev-parse', '--is-shallow-repository'])) !== 'false') bad('這是淺複製（shallow clone），git 歷史不完整：改用完整複製再跑')
       let hist = ''
-      try { hist = trimmed(git(['log', '-n1', '--format=%H', '--', 'site/'])) } catch { hist = '' }
-      if (!hist) bad('讀不到 site/ 的 git 歷史（git log -- site/ 失敗或沒有結果）：官網部署前檢查會靜默當成沒歷史，不繼續')
+      try { hist = trimmed(git(['log', '-n1', '--format=%H', '--', 'site_official/'])) } catch { hist = '' }
+      if (!hist) bad('讀不到 site_official/ 的 git 歷史（git log -- site_official/ 失敗或沒有結果）：官網部署前檢查會靜默當成沒歷史，不繼續')
       if (!dryRun && !room) bad('沒有群組代號：用 --room 或環境變數 ASN_RELEASE_ROOM（失敗與完成都要貼群組）')
       git(['fetch', 'origin', 'main', '--tags', '--quiet'])
       if (releaseLine) git(LINE_FETCH_ARGS)
@@ -132,7 +132,7 @@ export async function localSignPublish(opts, deps) {
       const verFile = fsx.readFileSync(path.join(repoRoot, 'release', 'FIREBASE_TOOLS_VERSION'), 'utf8')
       S.firebaseVersion = verFile.split(/\r?\n/).map(l => l.trim()).find(l => l && !l.startsWith('#'))
       if (!/^\d+\.\d+\.\d+$/.test(S.firebaseVersion ?? '')) bad('release/FIREBASE_TOOLS_VERSION 讀不到固定版本（x.y.z）')
-      const who = trimmed(await firebase({ version: S.firebaseVersion, args: ['login:list'], cwd: path.join(repoRoot, 'site') }))
+      const who = trimmed(await firebase({ version: S.firebaseVersion, args: ['login:list'], cwd: path.join(repoRoot, 'site_official') }))
       if (!who || /no authorized accounts/i.test(who)) bad('firebase 沒有登入（firebase login:list 沒有帳號）')
       const k = await signer.check()
       if (!k?.ok) bad('簽章金鑰檔不在或是空的（只檢查存在與大小）')
@@ -269,7 +269,7 @@ export async function localSignPublish(opts, deps) {
       let changelog
       try { changelog = showAt(tag, 'app/CHANGELOG.md') } catch { bad('讀不到標籤上的 CHANGELOG.md') }
       let html
-      try { html = showAt(tag, 'site/public/index.html') } catch { bad('讀不到標籤上的 site/public/index.html') }
+      try { html = showAt(tag, 'site_official/public/index.html') } catch { bad('讀不到標籤上的 site_official/public/index.html') }
       // 產檔邏輯與 CI 版共用（site_files.mjs）；它丟的 SiteFilesError 是自己寫的訊息，照舊轉成 StepError
       let built
       try { built = buildSiteFiles({ version, sigText: S.sigText, changelog, indexHtml: html, pubDate: new Date(now()), date: S.record.date }) } catch (e) { if (e instanceof SiteFilesError) bad(e.message); throw e }
@@ -353,7 +353,7 @@ export async function localSignPublish(opts, deps) {
     })
 
     await step(10, '線上核對', async () => {
-      const skillRel = 'site/public/skill/version.json'
+      const skillRel = 'site_official/public/skill/version.json'
       const skill = JSON.parse(S.base === 'origin/main' ? fsx.readFileSync(path.join(repoRoot, ...skillRel.split('/')), 'utf8') : showAt(S.siteSha, skillRel))
       const r = await verifyOnline({
         expected: { version, notes: S.latest.notes, signature: S.latest.platforms[PLATFORM].signature, sigText: S.sigText, exeSha256: S.exeSha, exeSize: S.exeSize, skill },

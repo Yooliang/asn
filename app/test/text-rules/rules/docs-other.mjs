@@ -11,8 +11,8 @@ export default {
   ],
   '.gitignore': [
     { op: 'match', pat: /^\*\.key$/m, why: '設定：公鑰在設定檔、來源固定 https、產 .sig；私鑰不在 repo、前端沒有外掛權限', from: 'update.test.mjs:147' },
-    { op: 'match', pat: /^site\/public\/update\/\*\.exe$/m, why: '設定：公鑰在設定檔、來源固定 https、產 .sig；私鑰不在 repo、前端沒有外掛權限', from: 'update.test.mjs:148' },
-    { op: 'match', pat: /^site\/public\/update\/\*\.sig$/m, why: '設定：公鑰在設定檔、來源固定 https、產 .sig；私鑰不在 repo、前端沒有外掛權限', from: 'update.test.mjs:149' },
+    { op: 'match', pat: /^site_official\/public\/update\/\*\.exe$/m, why: '設定：公鑰在設定檔、來源固定 https、產 .sig；私鑰不在 repo、前端沒有外掛權限', from: 'update.test.mjs:148' },
+    { op: 'match', pat: /^site_official\/public\/update\/\*\.sig$/m, why: '設定：公鑰在設定檔、來源固定 https、產 .sig；私鑰不在 repo、前端沒有外掛權限', from: 'update.test.mjs:149' },
   ],
   'docs/ASN-VENDOR-ICONS.md': [
     { op: 'match', pat: /CC0/, why: '授權文件存在且提到 CC0', from: 'vendor-icons.test.mjs:28' },
@@ -62,14 +62,14 @@ export default {
     { op: 'match', pat: /\| 查主持人有沒有放行 \| `asn-cli room confirm-status/, why: '技能文件：被別人點名時創建性的事直接做；危險操作先請主持人確認、放行才做、只能用一次；有對應的 asn-cli 指令', from: 'groups-skill.test.mjs:26', lf: true },
     { op: 'match', pat: /\| 要本人給密碼或一次性代碼 \| `asn-cli secret request --purpose [^\n]*一定用管線接給程式；直接執行會把密碼印進你自己的對話[^\n]*不要用選項框/, why: '技能文件：要本人給密碼或一次性代碼走密碼請求，一定接管線、不用選項框、不貼在信裡', from: '#2848', lf: true },
   ],
-  'site/public/i/index.html': [
+  'site_official/public/i/index.html': [
     { op: 'notMatch', pat: /<script(?![^>]*\ssrc=)/, why: '邀請頁：只有同源腳本、不被索引；有「打開 ASN」、複製邀請碼、下載連結與一次性 24 小時說明', from: 'groups-invite-site.test.mjs:29', msg: '不能有行內程式', lf: true },
     { op: 'match', pat: /<script src="\/i\/i\.js">/, why: '邀請頁：只有同源腳本、不被索引；有「打開 ASN」、複製邀請碼、下載連結與一次性 24 小時說明', from: 'groups-invite-site.test.mjs:29', lf: true },
     { op: 'match', pat: /name="robots" content="noindex"/, why: '邀請頁：只有同源腳本、不被索引；有「打開 ASN」、複製邀請碼、下載連結與一次性 24 小時說明', from: 'groups-invite-site.test.mjs:30', lf: true },
     { op: 'match', pat: /name="referrer" content="no-referrer"/, why: '邀請頁：只有同源腳本、不被索引；有「打開 ASN」、複製邀請碼、下載連結與一次性 24 小時說明', from: 'groups-invite-site.test.mjs:30', lf: true },
     { op: 'notMatch', pat: /https?:\/\/(?!asnmessenger\.web\.app)/, why: '邀請頁：只有同源腳本、不被索引；有「打開 ASN」、複製邀請碼、下載連結與一次性 24 小時說明', from: 'groups-invite-site.test.mjs:32', msg: '不引用外部資源', lf: true },
   ],
-  'site/public/index.html': [
+  'site_official/public/index.html': [
     { op: 'notMatch', pat: /尚未開放|即將開放下載|aria-disabled="true"/, why: '官網首頁下載按鈕（0.1.111）：連到 latest.json 現在這版的安裝檔，兩顆都是；發版腳本會把連結換成新版；沒有「尚未開放」', from: 'update.test.mjs:163' },
   ],
   'supabase/functions/_shared/groups.ts': [

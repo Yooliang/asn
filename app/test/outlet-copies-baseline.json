@@ -58,7 +58,7 @@
  "plugins/pi/index.ts": 1,
  "release/bump.mjs": 1,
  "release/release.mjs": 2,
- "site/public/move-install.sh": 1,
+ "site_official/public/move-install.sh": 1,
  "supabase/functions/_shared/device_pair.ts": 1,
  "supabase/functions/_shared/device_replace.ts": 1,
  "supabase/functions/_shared/fp_show.ts": 1,

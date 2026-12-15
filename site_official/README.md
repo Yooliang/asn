@@ -18,7 +18,7 @@
 
 每一頁的頁首（Logo＋選單）、頁尾連結、網站圖示 `<link>` 都只在 `make-layout.mjs` 寫一份（`NAV`、`BRAND`、`FOOTER_NAV`、`PAGES`），再寫進各頁標記區段 `<template data-layout="header:start"></template>` 到 `<template data-layout="header:end"></template>`（另有 `head`、`footer` 兩種）之間。**區段內不要手改。**
 
-- **改選單**：編輯 `make-layout.mjs` 的 `NAV`，執行 `node site/make-layout.mjs`。順序固定：首頁、功能、畫面、下載、藍圖、開發日誌、隱私權政策、服務條款；首頁的錨點在別的頁要寫完整連結（`/#features`）。目前頁自動加 `aria-current="page"` 並高亮。
+- **改選單**：編輯 `make-layout.mjs` 的 `NAV`，執行 `node site_official/make-layout.mjs`。順序固定：首頁、功能、畫面、下載、藍圖、開發日誌、隱私權政策、服務條款；首頁的錨點在別的頁要寫完整連結（`/#features`）。目前頁自動加 `aria-current="page"` 並高亮。
 - **新增一頁**：在 `PAGES` 加一筆（`current` 是要高亮的項目，沒有對應項目就填 `null`），頁面裡放好標記區段（可抄 `privacy.html`），再執行腳本。
 - **Logo**：`public/img/logo.svg`，與 App 的 `app/ui/img/logo.svg`（小機器人，電腦版與安卓圖示都由它而來）相同；`img/favicon-32.png`、`img/apple-touch-icon.png`（180，淺藍底）與 `favicon.ico` 由 App 的 `src-tauri/icons/icon.png` 縮出。
 - 窄螢幕的排版在 `style.css`（`.top`、`.nav`）；高亮不改字重，避免各頁寬度不同而換行位置不一樣。
@@ -27,7 +27,7 @@
 
 ## 藍圖與開發日誌：內容在資料庫
 
-2026-10-27 起，藍圖頁（`/roadmap`）與開發日誌頁（`/log`）的內容**不再寫在 HTML 裡**，改放 Supabase 的公開唯讀表；頁面只剩骨架，由 `public/timeline/` 的外部腳本讀資料、用時間軸畫出來。之前的 `make-roadmap-page.mjs`、`site/meetings.json` 已拿掉，`app/CHANGELOG.md` 仍是 App 內「更新」記錄的來源，但官網不再讀它。
+2026-10-27 起，藍圖頁（`/roadmap`）與開發日誌頁（`/log`）的內容**不再寫在 HTML 裡**，改放 Supabase 的公開唯讀表；頁面只剩骨架，由 `public/timeline/` 的外部腳本讀資料、用時間軸畫出來。之前的 `make-roadmap-page.mjs`、`site_official/meetings.json` 已拿掉，`app/CHANGELOG.md` 仍是 App 內「更新」記錄的來源，但官網不再讀它。
 
 | 表（`public` schema） | 內容 | 顯示在 |
 |---|---|---|
@@ -36,11 +36,11 @@
 | `asn_site_lanes`、`asn_site_roadmap_items` | 藍圖三欄與待辦三欄的欄位與項目（狀態 released／doing／planned／decide，可綁版本） | 藍圖時間軸（現在、未來）與「待辦與優先順序」 |
 | `asn_site_matrix_columns`、`_rows`、`_cells` | 各家 AI 支援總表（欄＝功能、列＝AI、格＝狀態＋說明） | 「各家 AI 支援總表」 |
 
-- 表定義：`supabase/migrations/20261027100000_site_content.sql`（欄位說明寫在 SQL 註解）；搬家時的全部內容：`20261027100100_site_content_seed.sql`，由 `site/tools/extract-roadmap-seed.mjs` 從凍結快照 `site/tools/seed-source/` 產生（只在搬家時用，之後以資料庫為準，不要再改快照）。
+- 表定義：`supabase/migrations/20261027100000_site_content.sql`（欄位說明寫在 SQL 註解）；搬家時的全部內容：`20261027100100_site_content_seed.sql`，由 `site_official/tools/extract-roadmap-seed.mjs` 從凍結快照 `site_official/tools/seed-source/` 產生（只在搬家時用，之後以資料庫為準，不要再改快照）。
 - **內文格式**：不存 HTML。只有 `**粗體**`、`` `程式碼` ``、`#123`（議題編號的文字樣式），以換行開頭的「- 」行是子項目；項目的 `refs` 欄會在頁面上連到 GitHub 的議題頁。頁面一律用 textContent 建節點，資料庫內容不會被當 HTML。
 - **現在怎麼更新（第二期，#400）**：用 `asn-cli site` 指令，經 relay Edge Function（節點金鑰認證）寫入，不用再手下 SQL（anon 仍然只能讀）：
   - 發版：`asn-cli site release --version 0.1.96 --date 2026-10-28 --commit abc1234 --item "新增：…" --item "修正：…" --platform 官網 --platform 家用機`。依版本新增或更新；已有的版本只改有給的欄位（`--commit ""`、`--notes ""` 清掉）。
-  - 小會議：`asn-cli site meeting --file meeting.json`。檔案格式同以前的 `site/meetings.json`：`time`（台北時間 `2026-10-28 08:00`）、`attendees`、`progress`、`decisions`、`assignments`、`improvements`（字串或字串陣列，一行一項，沒內容寫「無」）；同一時間再送一次＝整筆覆寫。
+  - 小會議：`asn-cli site meeting --file meeting.json`。檔案格式同以前的 `site_official/meetings.json`：`time`（台北時間 `2026-10-28 08:00`）、`attendees`、`progress`、`decisions`、`assignments`、`improvements`（字串或字串陣列，一行一項，沒內容寫「無」）；同一時間再送一次＝整筆覆寫。
   - 藍圖與待辦：`asn-cli site item --key todo-next-15b --section todo --lane next --title "…" --body "…" --ref 400 --status doing`（新項目要 section、lane、body、status）；之後改狀態只要 `asn-cli site item --key todo-next-15b --status released --version 0.1.96`。這一期不能刪除，要下架就改狀態。
   - 誰能寫：只有官網寫入名單 `relay.site_writers`（以帳號／租戶為單位）上的帳號；名單外回「不在官網寫入名單」。migration 不放任何一列，**要由負責人把專案擁有者的租戶加進去**：`insert into relay.site_writers (tenant_id, note) values ('<租戶 id>', '專案負責人');`。每次寫入記在 `relay.site_write_log`（不公開）；每個帳號每小時最多 120 次。
   - 後台會擋：HTML 標籤、電子郵件、本機路徑、金鑰樣式（頁面是公開的），以及不合表格限制的長度與格式。後端：`supabase/migrations/20261027200000_site_write.sql`、`supabase/functions/_shared/site_write.ts`。
@@ -52,24 +52,24 @@
 ## 本機預覽
 
 ```
-npx --yes http-server site/public -p 5179
+npx --yes http-server site_official/public -p 5179
 ```
 
 開 http://127.0.0.1:5179 。
 
 ## 部署
 
-**平常不用手動部署。** 官網檔（`site/` 底下）進 main 之後，GitHub 的 `site-deploy` 流程（`.github/workflows/site-deploy.yml`）會自動做部署前檢查、部署、線上核對；失敗怎麼看、怎麼重跑，寫在 `docs/release/自動發佈運行手冊.md` 第 10 節。發版腳本目前仍會在本機多部署一次，隨 #2022 的 2022-8 拆掉。
+**平常不用手動部署。** 官網檔（`site_official/` 底下）進 main 之後，GitHub 的 `site-deploy` 流程（`.github/workflows/site-deploy.yml`）會自動做部署前檢查、部署、線上核對；失敗怎麼看、怎麼重跑，寫在 `docs/release/自動發佈運行手冊.md` 第 10 節。發版腳本目前仍會在本機多部署一次，隨 #2022 的 2022-8 拆掉。
 
 只有 GitHub 的流程跑不起來、又必須馬上更新官網時，才在本機手動部署：
 
 ```
-cd site
+cd site_official
 firebase deploy --only hosting --project asnmessenger
 ```
 
 手動部署的前提：
-- `site/` 的內容要和 main 一致（先 `git pull`、沒有未提交的官網改動）；Firebase 每次部署都把整個網站換成這台電腦上的內容，內容比 main 舊或多了沒進 main 的東西，會把線上洗成那個樣子。
+- `site_official/` 的內容要和 main 一致（先 `git pull`、沒有未提交的官網改動）；Firebase 每次部署都把整個網站換成這台電腦上的內容，內容比 main 舊或多了沒進 main 的東西，會把線上洗成那個樣子。
 - 部署前檢查（`release/site_predeploy.mjs`）會自動跑；沒過就是有問題，不要繞過。
 - 部署完要補一次線上核對：`node release/site_verify_online.mjs`；手動部署的改動也要提交進 main，否則下一次自動部署會蓋掉。
 - 部署前要擁有者確認（本節原本的規矩）。注意：這和專案守則 `CLAUDE.md` 所說「官網部署由負責的 session 自行判斷」不同，以哪個為準交給領隊與擁有者決定，本節先保留原文。

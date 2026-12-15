@@ -5,8 +5,8 @@ on:
     branches:
       - main
     paths:
-      - 'site/public/update/latest.json'
-      - 'download-site/**'
+      - 'site_official/public/update/latest.json'
+      - 'site_download/**'
       - 'release/download_site.mjs'
       - '.github/workflows/download-deploy.yml'
   schedule:
@@ -66,7 +66,7 @@ jobs:
         run: |
           set -euo pipefail
           FB_VER="$(grep -v '^#' release/FIREBASE_TOOLS_VERSION | tr -d '[:space:]')"
-          cd download-site
+          cd site_download
           npx --yes "firebase-tools@$FB_VER" deploy --only hosting:asn-download --project asnmessenger --non-interactive
 
       - name: 線上核對

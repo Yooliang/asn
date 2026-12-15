@@ -1,5 +1,5 @@
--- 官網內容第一期的種子資料：搬家前 site/public/roadmap.html 與 site/meetings.json 的全部內容。
--- 由 site/tools/extract-roadmap-seed.mjs 從 site/tools/seed-source/ 的快照產生，不要手改；守門測試會比對。
+-- 官網內容第一期的種子資料：搬家前 site_official/public/roadmap.html 與 site_official/meetings.json 的全部內容。
+-- 由 site_official/tools/extract-roadmap-seed.mjs 從 site_official/tools/seed-source/ 的快照產生，不要手改；守門測試會比對。
 -- 用自然鍵 on conflict do nothing，重跑不會重複，也不會蓋掉之後在資料庫裡改過的內容。
 -- 筆數：發版 10、會議 8、藍圖與待辦欄位 6、項目 47、總表欄 6、總表列 6、總表格 36
 begin;

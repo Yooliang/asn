@@ -186,7 +186,7 @@ test('真 git 整合（本機 bare 當遠端，不碰網路）：推得上去、
   fs.mkdirSync(remote); sh(remote, 'init', '--bare', '-b', 'main')
   sh(tmp, 'clone', remote, work)
   sh(work, 'config', 'user.name', 't'); sh(work, 'config', 'user.email', 't@x')
-  fs.mkdirSync(path.join(work, 'site/public/update'), { recursive: true })
+  fs.mkdirSync(path.join(work, 'site_official/public/update'), { recursive: true })
   fs.writeFileSync(path.join(work, SITE_FILES[0]), latestText('0.2.47')); fs.writeFileSync(path.join(work, SITE_FILES[1]), 'OLD')
   sh(work, 'add', '-A'); sh(work, 'commit', '-m', 'init'); sh(work, 'push', 'origin', 'HEAD:main')
   fs.mkdirSync(inDir); fs.writeFileSync(path.join(inDir, 'latest.json'), latestText('0.2.48')); fs.writeFileSync(path.join(inDir, 'index.html'), 'NEW')
@@ -195,7 +195,7 @@ test('真 git 整合（本機 bare 當遠端，不碰網路）：推得上去、
   // 輸入檔在 work 之外：用絕對路徑
   const r1 = await run({ version: '0.2.48', files: inDir }, deps)
   assert.equal(r1.pushed, true)
-  assert.equal(sh(remote, 'show', 'main:site/public/index.html'), 'NEW')
+  assert.equal(sh(remote, 'show', 'main:site_official/public/index.html'), 'NEW')
   assert.equal(sh(remote, 'log', '-1', '--format=%an|%s', 'main').trim(), 'github-actions[bot]|發版 v0.2.48：更新 latest.json 與首頁下載連結')
   const head = sh(remote, 'rev-parse', 'main').trim()
   const r2 = await run({ version: '0.2.48', files: inDir }, { ...deps, fetchFn: onlineFetch('0.2.48') })

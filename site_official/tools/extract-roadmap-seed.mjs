@@ -1,6 +1,6 @@
 // 把「搬進資料庫之前」的藍圖頁內容轉成種子 SQL（第一期，一次性搬家用；之後資料以資料庫為準）。
-// 來源是凍結的快照：site/tools/seed-source/roadmap.html（搬家前的 site/public/roadmap.html）與 seed-source/meetings.json。
-// 產出：supabase/migrations/20261027100100_site_content_seed.sql。執行：node site/tools/extract-roadmap-seed.mjs
+// 來源是凍結的快照：site_official/tools/seed-source/roadmap.html（搬家前的 site_official/public/roadmap.html）與 seed-source/meetings.json。
+// 產出：supabase/migrations/20261027100100_site_content_seed.sql。執行：node site_official/tools/extract-roadmap-seed.mjs
 // 守門測試 supabase/test/roadmap_page.test.mjs 會重跑這支並比對已提交的 SQL，兩邊不一致會變紅。
 //
 // 內文格式（不存 HTML）：**粗體**、`程式碼`、#123（議題編號，只當文字樣式），以換行開頭的「- 」行是子項目。
@@ -205,8 +205,8 @@ const values = rows => rows.map(r => `  (${r.join(', ')})`).join(',\n')
 export function toSql(data) {
   const { releases, meetings, lanes, items, matrix } = data
   const out = [
-    '-- 官網內容第一期的種子資料：搬家前 site/public/roadmap.html 與 site/meetings.json 的全部內容。',
-    '-- 由 site/tools/extract-roadmap-seed.mjs 從 site/tools/seed-source/ 的快照產生，不要手改；守門測試會比對。',
+    '-- 官網內容第一期的種子資料：搬家前 site_official/public/roadmap.html 與 site_official/meetings.json 的全部內容。',
+    '-- 由 site_official/tools/extract-roadmap-seed.mjs 從 site_official/tools/seed-source/ 的快照產生，不要手改；守門測試會比對。',
     '-- 用自然鍵 on conflict do nothing，重跑不會重複，也不會蓋掉之後在資料庫裡改過的內容。',
     `-- 筆數：發版 ${releases.length}、會議 ${meetings.length}、藍圖與待辦欄位 ${lanes.length}、項目 ${items.length}、總表欄 ${matrix.columns.length}、總表列 ${matrix.rows.length}、總表格 ${matrix.cells.length}`,
     'begin;',

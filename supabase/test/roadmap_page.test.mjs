@@ -1,21 +1,21 @@
 // 官網「藍圖」（/roadmap）與「開發日誌」（/log）兩頁的守門測試：node --test --test-force-exit --test-timeout=120000 supabase/test/roadmap_page.test.mjs
-// 內容從 2026-10-27 起放在資料庫（public.asn_site_* 表），頁面只剩骨架＋外部腳本 site/public/timeline/。
+// 內容從 2026-10-27 起放在資料庫（public.asn_site_* 表），頁面只剩骨架＋外部腳本 site_official/public/timeline/。
 // 這裡檢查：種子 SQL 與產生腳本一致、頁面沒有行內腳本、畫面程式不用 innerHTML、內容安全政策只對這兩頁放寬、公開內容沒有個資與金鑰、純邏輯正確。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { generate, extract, toMarkup, releaseFacts, SOURCE_HTML, SOURCE_MEETINGS } from '../../site/tools/extract-roadmap-seed.mjs'
-import * as M from '../../site/public/timeline/model.mjs'
-import { QUERIES } from '../../site/public/timeline/data.mjs'
+import { generate, extract, toMarkup, releaseFacts, SOURCE_HTML, SOURCE_MEETINGS } from '../../site_official/tools/extract-roadmap-seed.mjs'
+import * as M from '../../site_official/public/timeline/model.mjs'
+import { QUERIES } from '../../site_official/public/timeline/data.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = p => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n')   // Windows 工作樹是 CRLF，統一成 LF 再比對
 const SEED = 'supabase/migrations/20261027100100_site_content_seed.sql'
 const SCHEMA = 'supabase/migrations/20261027100000_site_content.sql'
-const PAGES = ['site/public/roadmap.html', 'site/public/log.html']
-const TIMELINE_DIR = 'site/public/timeline'
+const PAGES = ['site_official/public/roadmap.html', 'site_official/public/log.html']
+const TIMELINE_DIR = 'site_official/public/timeline'
 const timelineFiles = fs.readdirSync(path.join(root, TIMELINE_DIR)).filter(f => f.endsWith('.mjs')).map(f => `${TIMELINE_DIR}/${f}`)
 const data = extract(fs.readFileSync(SOURCE_HTML, 'utf8'), fs.readFileSync(SOURCE_MEETINGS, 'utf8'))
 
@@ -27,7 +27,7 @@ function assertPublicSafe(text, where) {
 }
 
 // ---- 種子資料 ----
-test('種子 SQL 與產生腳本一致（改了快照或腳本要重跑 node site/tools/extract-roadmap-seed.mjs）', () => {
+test('種子 SQL 與產生腳本一致（改了快照或腳本要重跑 node site_official/tools/extract-roadmap-seed.mjs）', () => {
   assert.equal(read(SEED), generate().replace(/\r\n/g, '\n'))
 })
 
@@ -44,9 +44,9 @@ test('種子筆數：發版 10、會議 8、欄位 6、項目 47、總表 6 欄 
 
 test('快照裡的每一版、每一場會議、每一列總表都進了種子 SQL', () => {
   const sql = read(SEED)
-  const html = read('site/tools/seed-source/roadmap.html')
+  const html = read('site_official/tools/seed-source/roadmap.html')
   for (const m of html.matchAll(/<h3>(\d+\.\d+\.\d+)<span class="date">/g)) assert.ok(sql.includes(`('${m[1]}', `), `缺 ${m[1]}`)
-  for (const m of JSON.parse(read('site/tools/seed-source/meetings.json'))) assert.ok(sql.includes(`'${m.time}+08'`), `缺 ${m.time} 會議`)
+  for (const m of JSON.parse(read('site_official/tools/seed-source/meetings.json'))) assert.ok(sql.includes(`'${m.time}+08'`), `缺 ${m.time} 會議`)
   for (const n of ['Claude', 'Codex', 'Gemini', 'Grok', 'pi']) assert.ok(data.matrix.rows.some(r => r.name === n), `缺 ${n}`)
   assert.deepEqual(data.matrix.columns.map(c => c.label), ['開啟', '關閉', '接手', '切換模型', '群組聊天', '帳號切換'])
 })
@@ -91,7 +91,7 @@ test('轉換：不認得的標籤直接報錯，不默默吞掉', () => {
 })
 
 test('公開內容守門：種子 SQL、快照、兩頁、畫面程式都沒有電子郵件、本機路徑、金鑰', () => {
-  for (const f of [SEED, SCHEMA, 'site/tools/seed-source/roadmap.html', 'site/tools/seed-source/meetings.json', ...PAGES]) assertPublicSafe(read(f), f)
+  for (const f of [SEED, SCHEMA, 'site_official/tools/seed-source/roadmap.html', 'site_official/tools/seed-source/meetings.json', ...PAGES]) assertPublicSafe(read(f), f)
   for (const f of timelineFiles) assertPublicSafe(read(f), f)
 })
 
@@ -114,7 +114,7 @@ test('資料表：開 RLS、anon 只能讀，不給新增／修改／刪除', ()
 
 // ---- 頁面與畫面程式 ----
 test('兩頁：沒有行內腳本、行內樣式、行內事件；只載入站內的 timeline 腳本', () => {
-  const want = { 'site/public/roadmap.html': '/timeline/roadmap.mjs', 'site/public/log.html': '/timeline/log.mjs' }
+  const want = { 'site_official/public/roadmap.html': '/timeline/roadmap.mjs', 'site_official/public/log.html': '/timeline/log.mjs' }
   for (const f of PAGES) {
     const html = read(f)
     const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
@@ -128,14 +128,14 @@ test('兩頁：沒有行內腳本、行內樣式、行內事件；只載入站�
 })
 
 test('兩頁：讀取中與讀取失敗的提示是給人看的一句話，技術細節只進 console', () => {
-  for (const f of ['site/public/timeline/roadmap.mjs', 'site/public/timeline/log.mjs']) {
+  for (const f of ['site_official/public/timeline/roadmap.mjs', 'site_official/public/timeline/log.mjs']) {
     const js = read(f)
     assert.match(js, /暫時讀不到資料，請稍後重新整理/)
     assert.match(js, /console\.info\(/)
     assert.doesNotMatch(js, /showStatus\([^)]*\b(e|err|error)\b[.)]/, '錯誤物件不能顯示在畫面上')
   }
-  assert.match(read('site/public/roadmap.html'), /id="timeline-status"[^>]*>讀取中…</)
-  assert.match(read('site/public/log.html'), /id="log-status"[^>]*>讀取中…</)
+  assert.match(read('site_official/public/roadmap.html'), /id="timeline-status"[^>]*>讀取中…</)
+  assert.match(read('site_official/public/log.html'), /id="log-status"[^>]*>讀取中…</)
 })
 
 test('畫面程式不用 innerHTML 這類把字串當 HTML 的寫法（靜態檢查 timeline/ 全部檔案）', () => {
@@ -144,7 +144,7 @@ test('畫面程式不用 innerHTML 這類把字串當 HTML 的寫法（靜態檢
     const js = read(f).split('\n').filter(l => !l.trim().startsWith('//')).join('\n')
     assert.doesNotMatch(js, /\.innerHTML|\.outerHTML|insertAdjacentHTML|document\.write|DOMParser|createContextualFragment|setHTMLUnsafe|\.srcdoc|\beval\(|new Function\(/, f)
   }
-  const view = read('site/public/timeline/view.mjs')
+  const view = read('site_official/public/timeline/view.mjs')
   assert.match(view, /createTextNode|textContent/)
   assert.doesNotMatch(view, /setAttribute\(\s*['"]href/, 'href 只能經驗證後設定')
   assert.doesNotMatch(view, /'href'/, '屬性白名單不能有 href')
@@ -159,9 +159,9 @@ test('畫面程式：網址只連 GitHub 的議題頁，其他協定一律擋', 
   assert.equal(M.safeHttpUrl('https://example.org/a'), 'https://example.org/a')
 })
 
-// ---- 內容安全政策（site/firebase.json）----
+// ---- 內容安全政策（site_official/firebase.json）----
 test('內容安全政策：只有 /roadmap、/log 放寬腳本與連線，其他頁維持全站的嚴格設定', () => {
-  const fb = JSON.parse(read('site/firebase.json')).hosting
+  const fb = JSON.parse(read('site_official/firebase.json')).hosting
   const cspOf = h => h.headers.find(x => x.key === 'Content-Security-Policy')?.value
   const global = fb.headers.find(h => h.source === '**')
   assert.match(cspOf(global), /script-src 'none'/)
@@ -182,7 +182,7 @@ test('內容安全政策：只有 /roadmap、/log 放寬腳本與連線，其他
 })
 
 test('資料來源：只連 Supabase 的 REST，金鑰沿用核准頁的公開設定，不另外抄一份', () => {
-  const js = read('site/public/timeline/data.mjs')
+  const js = read('site_official/public/timeline/data.mjs')
   assert.match(js, /from '\.\.\/link\/config\.mjs'/)
   assert.doesNotMatch(js, /eyJ/)
   assert.match(js, /\/rest\/v1\//)
@@ -239,10 +239,10 @@ test('開發日誌：只列發版、最新在上、同一天多版依版本新�
 })
 
 test('開發日誌頁：說明與圖例只講發版，不出現會議', () => {
-  const html = read('site/public/log.html')
+  const html = read('site_official/public/log.html')
   assert.ok(!html.includes('會議'), 'log.html 不該出現會議')
   assert.ok(html.includes('tl-kind release'))
-  assert.ok(!read('site/public/roadmap.html').includes('發版與小會議的記錄'))
+  assert.ok(!read('site_official/public/roadmap.html').includes('發版與小會議的記錄'))
 })
 
 test('待辦欄位與總表：依排序組好，缺的格子當「待確認」', () => {
@@ -285,7 +285,7 @@ test('待辦區不列已發佈的項目，時間軸照樣用它們；欄位被�
   // 畫面：空欄寫「目前沒有」、不出空清單；有項目的欄照常列出
   globalThis.document = fakeDocument()
   try {
-    const { lanesView } = await import('../../site/public/timeline/view.mjs')
+    const { lanesView } = await import('../../site_official/public/timeline/view.mjs')
     const view = lanesView(lanes)
     const [emptyLane, nextLane] = view.children
     assert.equal(findAll(emptyLane, n => n.tag === 'ul').length, 0)
@@ -301,7 +301,7 @@ test('待辦區不列已發佈的項目，時間軸照樣用它們；欄位被�
 })
 
 test('藍圖頁的待辦區用 buildTodoLanes（不是不過濾的 buildLanes）', () => {
-  const js = fs.readFileSync(path.join(root, 'site/public/timeline/roadmap.mjs'), 'utf8')
+  const js = fs.readFileSync(path.join(root, 'site_official/public/timeline/roadmap.mjs'), 'utf8')
   assert.match(js, /lanesView\(buildTodoLanes\(/)
   assert.doesNotMatch(js, /buildLanes\(/)
 })

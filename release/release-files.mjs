@@ -15,8 +15,8 @@ export const consistentVersion = (root, fail) => {
   return version
 }
 
-// 官網放更新資訊的資料夾（app 往上兩層的 site/public/update）
-export const siteUpdateDir = root => path.join(root, '..', 'site', 'public', 'update')
+// 官網放更新資訊的資料夾（app 往上兩層的 site_official/public/update）
+export const siteUpdateDir = root => path.join(root, '..', 'site_official', 'public', 'update')
 
 export const changelogPath = root => path.join(root, 'CHANGELOG.md')
 // CHANGELOG.md 全文；沒有這個檔回空字串

@@ -6,7 +6,7 @@ import { CLOUD_SKILL_URL } from '../../ui/lib/account/cloud-invite.mjs'
 import { CLOUD_VENDOR_NAME } from '../../ui/lib/account/account-roster.mjs'
 import { AsnCloudClaim } from '../../ui/parts/cloud-claim.mjs'
 import { mountComponent } from '../helpers/render.mjs'
-import { RELAY_URL } from '../../../site/public/link/config.mjs'
+import { RELAY_URL } from '../../../site_official/public/link/config.mjs'
 import { relayUrlSource } from '../../../build/lib/relay-url.mjs'
 
 const BIND = { vendor: 'claude', account: 'me@example.test' }

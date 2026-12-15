@@ -8,13 +8,13 @@ on:
     branches:
       - main
     paths:
-      - 'site/**'
+      - 'site_official/**'
       - 'release/site_predeploy.mjs'
       - 'release/legacy-installers.json'
       - '.github/workflows/site-deploy.yml'
   pull_request:
     paths:
-      - 'site/**'
+      - 'site_official/**'
       - 'release/site_predeploy.mjs'
       - 'release/legacy-installers.json'
       - '.github/workflows/site-deploy.yml'
@@ -41,11 +41,11 @@ jobs:
         with:
           node-version: '22'
 
-      # 唯讀：下載線上的下載區 zip、對 GitHub 發 HEAD 核對舊版安裝檔；只寫 site/public/download/*.zip（已 gitignore）
+      # 唯讀：下載線上的下載區 zip、對 GitHub 發 HEAD 核對舊版安裝檔；只寫 site_official/public/download/*.zip（已 gitignore）
       - name: 部署前檢查（site_predeploy）
         run: |
           set -euo pipefail
-          node release/site_predeploy.mjs --site site
+          node release/site_predeploy.mjs --site site_official
 
       # firebase deploy --dry-run 要登入（Failed to authenticate），這一版沒有金鑰，所以不跑；
       # 改驗：固定版本的 firebase-tools 抓得到、能執行；firebase.json 能解析、public 目錄存在
@@ -58,13 +58,13 @@ jobs:
           node --input-type=module -e '
             import fs from "node:fs"
             import path from "node:path"
-            const cfg = JSON.parse(fs.readFileSync("site/firebase.json", "utf8"))
+            const cfg = JSON.parse(fs.readFileSync("site_official/firebase.json", "utf8"))
             const h = cfg.hosting
             if (!h || typeof h.public !== "string") throw new Error("firebase.json 沒有 hosting.public")
-            const dir = path.join("site", h.public)
+            const dir = path.join("site_official", h.public)
             if (!fs.statSync(dir).isDirectory()) throw new Error("public 目錄不存在：" + dir)
             if (!fs.existsSync(path.join(dir, "update", "latest.json"))) throw new Error("缺 update/latest.json")
-            const rc = JSON.parse(fs.readFileSync("site/.firebaserc", "utf8"))
+            const rc = JSON.parse(fs.readFileSync("site_official/.firebaserc", "utf8"))
             if (rc.projects?.default !== "asnmessenger") throw new Error(".firebaserc 的預設專案不是 asnmessenger")
             console.log("firebase.json 可解析；public =", dir, "；redirects =", (h.redirects ?? []).length)
           '
@@ -99,19 +99,19 @@ jobs:
           chmod 600 "$RUNNER_TEMP/firebase-sa.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-sa.json" >> "$GITHUB_ENV"
 
-      # site/firebase.json 的 predeploy 會自動跑 site_predeploy.mjs
+      # site_official/firebase.json 的 predeploy 會自動跑 site_predeploy.mjs
       - name: 部署到 Firebase Hosting
         run: |
           set -euo pipefail
           FB_VER="$(grep -v '^#' release/FIREBASE_TOOLS_VERSION | tr -d '[:space:]')"
-          cd site
+          cd site_official
           npx --yes "firebase-tools@$FB_VER" deploy --only hosting --project asnmessenger --non-interactive
 
       # 失敗（含重試用完仍不一致）就讓 job 變紅
       - name: 線上核對
         run: |
           set -euo pipefail
-          node release/site_verify_online.mjs --site site
+          node release/site_verify_online.mjs --site site_official
 
       - name: 刪除憑證暫存檔
         if: always()
