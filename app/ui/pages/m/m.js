@@ -63,6 +63,7 @@ import { GroupSheet } from '../../lib/rooms/group-sheet.mjs'
 import {
   ReloginBar, LOGIN_NOT_SAVED_TEXT, LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS
 } from '../../lib/account/relogin-bar.mjs'
+import { installBanner } from '../../lib/notice/notify-sinks.mjs'
 import { AsnAboutPanel } from '../../parts/about-panel.mjs'
 import { AsnNotifyPanel } from '../../parts/notify-panel.mjs'
 import { AsnVoicePanel } from '../../parts/voice-panel.mjs'
