@@ -99,15 +99,13 @@ export const ChatPane = {
     function jumpMember(key) {
       if (!key || !props.openMember) return
       let ok = false
-      try { ok = props.openMember(key, props.friend?.partners?.[key]) !== false } catch { ok = false }   // 群組偽夥伴（roomPseudoFriend）帶著「成員鍵 → 夥伴代號」，後台沒給代號的成員查不到＝不跳（#2479）
-      if (!ok) say({ key: 'member', text: MEMBER_NOT_FRIEND, priority: BAR_PRIORITY.other, record: false })   // 不跳，用輸入列下方那一行說明（跳轉類不留記錄）
+      try { ok = props.openMember(key, props.friend?.partners?.[key]) !== false } catch { ok = false }
+      if (!ok) say({ key: 'member', text: MEMBER_NOT_FRIEND, priority: BAR_PRIORITY.other, record: false })
     }
-    // 名字、頭像本身被點（不讓整則訊息的點擊（回覆選單）接著觸發）
     function onSpk(m, ev) { if (!canJump(m)) return; ev?.stopPropagation(); ev?.preventDefault(); jumpMember(m.fk) }
-    // 用量列（#2708）：閒著時（沒有任何訊息要說）佔用最下面那一條；手機關掉開關時閒著就整條不顯示
     const { usageV, usageShown, usageRecalc, usageSince, usageSinceReset } = usePaneUsage({ props, isRoom, isNotice })
-    const viewedLine = computed(() => viewedBarLine(props.beingViewed))   // 別台電腦連到這台的終端：誰、看還是打字（沒人連回 null）
-    useBarSources({ bar, say, fid, opLine, voiceNote, voiceFail, showWaiting, visible: remoteLive, viewedLine })   // 會自己變化的來源（夥伴操作進度、語音提示、等回信、別台連到這台）：字串變了就說、沒了就撤回
+    const viewedLine = computed(() => viewedBarLine(props.beingViewed))
+    useBarSources({ bar, say, fid, opLine, voiceNote, voiceFail, showWaiting, visible: remoteLive, viewedLine })
     const barLook = useBarLook({ props, barMsg, usageShown })
     const toPsm = computed(() => (props.friend?.room === true || props.noBar ? props.friend?.psm ?? '' : headerPsm(props.friend?.psm)))
     const waitTermOn = ref(false)

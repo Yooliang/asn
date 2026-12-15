@@ -58,17 +58,14 @@ export function usePaneTerm({ props, emit, bar, say }) {
     const opPressHold = e => { if (e?.pointerType !== 'mouse') opHold() }
     const opPressRelease = e => { if (e?.pointerType !== 'mouse') opRelease() }
     const isRoom = computed(() => props.friend?.room === true)
-    const opsItems = computed(() => (props.groupMenu ? opsMenuItems(props.friend) : []))   // 大按鈕區「管理」選單裡的邀請（一對一）
-    const groupItems = computed(() => (props.groupMenu ? groupMenuItems(props.friend) : []))   // 群組對話的「群組」按鈕選單
+    const opsItems = computed(() => (props.groupMenu ? opsMenuItems(props.friend) : []))
+    const groupItems = computed(() => (props.groupMenu ? groupMenuItems(props.friend) : []))
     const pickMenu = op => emit('group-menu', op)
     const isAsn = computed(() => isAsnWindow(props.friend))
-    // 終端（#900／#901／#902）：這台電腦上、在共用終端服務裡的夥伴才有入口（上面那排第 2 格「終端」）；
-    // 更新前開的舊夥伴照舊是前台／後台，下面常駐一行小字請本人重新開一次。打開時終端占滿訊息區，輸入框留著
-    // 例外（#1632）：讀畫面看到它卡在「信任資料夾／略過權限同意」的夥伴還沒有 session 檔、名單上是離線，也要給「終端」入口，讓本人自己在 Claude 的畫面上選
     const stuckCode = ref('')
     const termBase = computed(() => termBaseOk({ hasApi: !!props.termViewApi, canOffer: canOfferConsole(props.friend, props.selfNode), status: props.friend?.status, stuck: stuckCode.value }))
-    const termViewName = computed(() => props.friend?.awaitName || props.friend?.agent || props.friend?.nick || '')   // 畫面上寫的夥伴名；視窗開著、還沒進到對話的夥伴（#1635）名單條目名字不是視窗名，用夥伴名
-    const termPartnerId = computed(() => props.friend?.partnerId || '')   // 本機看畫面認人用名單帶的夥伴代號；名單沒帶代號的條目看不到畫面
+    const termViewName = computed(() => props.friend?.awaitName || props.friend?.agent || props.friend?.nick || '')
+    const termPartnerId = computed(() => props.friend?.partnerId || '')
     const termInService = ref(null)
     const termEntryView = computed(() => termEntry(termBase.value, termInService.value))
     const canTermView = computed(() => termEntryView.value.term)
