@@ -335,8 +335,6 @@
 .tm-tag.cmp-go{border-width:1px;border-style:solid}
 .chk-num{display:flex;flex-direction:row;align-items:center;gap:6px}
 .chk-num .num{width:56px;flex:none;text-align:center}
-.tm-warn{margin:0;padding:6px 10px;border:1px solid #e0c36b;border-radius:6px;background:#fff7dc;color:#6b4f00;font-size:12px}
-.tm-err{margin:0;color:#b3261e;font-size:12px}
 .tm-tree{display:flex;flex-direction:column;gap:var(--sp-2);min-width:0}
 .tm-kids{display:flex;flex-direction:column;gap:var(--sp-2);min-width:0;margin-left:var(--sp-4);padding-left:var(--sp-3);border-left-width:1px;border-left-style:solid}
 .tm-kids.top{margin-left:0;padding-left:0;border-left:0}
@@ -359,7 +357,6 @@
 .tm-act{flex:none;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:var(--sp-2);max-width:50%}
 .tm-reason{display:block;font-size:var(--fs-1)}
 .tm-why{display:block;color:var(--muted);font-size:var(--fs-1);max-width:100%;text-align:right}
-.tm-line{margin:0;font-size:12px}
 .tm-known ul{list-style:none;margin:6px 0;padding:0;display:flex;flex-direction:column;gap:4px}
 .tm-known li{display:flex;align-items:center;gap:8px}
 .tm-facts{padding:8px 10px;border-radius:6px;margin-bottom:8px}
