@@ -311,11 +311,10 @@ export function useChats() {
     const callApi = bridge?.call?.available() ? {
       phaseText: MOBILE_PHASE_TEXT,
       newCall: ({ hints } = {}) => setLiveCall(createMobileCall({
-        hints, native: bridge.call, reactive, log: m => console.info('[ASN]', m),
-        send: async (text, opts) => { const r = await core.send(lastChat.value, text, opts); if (!r.ok) throw new Error(r.error || '寄信失敗') },   // 寄給目前這位；換人時通話會先掛斷
+        hints, lang: () => prefs.voice?.stt_lang, native: bridge.call, reactive, log: m => console.info('[ASN]', m),
+        send: async (text, opts) => { const r = await core.send(lastChat.value, text, opts); if (!r.ok) throw new Error(r.error || '寄信失敗') },
       })),
     } : null
-    // 語音輸入（純輸入法，不限對象）：同一套外殼；這支手機沒有語音辨識服務就不給（畫面不出現按鈕）
     const voiceHeld = ref(false)
     let voiceOnBack = null
     const voiceSheet = bindSheetBack({ record: 'voice', nav, push: sheet => go({ tab: nav.tab, chat: nav.chat, sheet }), gate: fourthNav, isOpen: () => voiceHeld.value, onBack: () => voiceOnBack?.() })
@@ -326,7 +325,7 @@ export function useChats() {
       return () => { voiceOnBack = null; voiceHeld.value = false }
     }
     const dictApi = canDictate(bridge?.call) ? {
-      newDictation: ({ hints, onText } = {}) => createMobileDictation({ hints, onText, native: bridge.call, reactive, log: m => console.info('[ASN]', m) }),
+      newDictation: ({ hints, onText } = {}) => createMobileDictation({ hints, onText, lang: () => prefs.voice?.stt_lang, native: bridge.call, reactive, log: m => console.info('[ASN]', m) }),
       holdBack,
       keepAwake: on => bridge?.keepAwake(on),
     } : null

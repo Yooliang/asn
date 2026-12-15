@@ -13,10 +13,10 @@ export function createVoiceHold({ nav, push, gate }) {
   }
 }
 
-export function createPhoneDictApi({ shell, reactive, log }) {
+export function createPhoneDictApi({ shell, reactive, log, lang }) {
   if (!canDictate(shell?.call)) return null
   return {
-    newDictation: ({ hints, onText } = {}) => createMobileDictation({ hints, onText, native: shell.call, reactive, log }),
+    newDictation: ({ hints, onText } = {}) => createMobileDictation({ hints, onText, lang, native: shell.call, reactive, log }),
     keepAwake: on => shell.keepAwake(on),
   }
 }

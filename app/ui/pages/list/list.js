@@ -344,6 +344,8 @@ const app = createApp({
         case 'groupDim': dims.groupDim = value; break
         case 'voice-save': if (isPhone) phoneVoice.set(value); else await saveVoice(value); break
         case 'voice-install': await installFromSettings(); break
+        case 'voice-preview': if (isPhone) phoneVoice.preview(); break
+        case 'voice-mic-settings': if (isPhone) phoneVoice.openMicSettings(); break
         case 'reload': await Promise.all([accounts.refresh(), accounts.refreshRoster(), accounts.loadReports(otherDeviceNodes())]); break
         case 'acct-switch': await accounts.switchTo(value); break
         case 'row-switch': await switchAccountRow(value); break
@@ -457,6 +459,7 @@ const app = createApp({
       wakeDevices: () => void replacePace.wake(), updateWaiting: () => upd.phase !== 'idle' && !!upd.info, phone: isPhone, settle: () => (narrowBack.busy() ? narrowBack.whenSettled() : null),
     }))
     watch(() => isPhone && (narrowSet.panel?.catKey === 'voice' || normalizeCatKey(ui.panel.setting) === 'voice'), on => { if (on) void phoneVoice.load() }, { immediate: true })
+    document.addEventListener('visibilitychange', () => { if (isPhone && document.visibilityState === 'visible') phoneVoice.refreshMic() })
     const narrowDevice = useDevicePane({ panel: computed(() => narrowSet.panel), viewing: fourthViewing, deviceTree, openChat, rel: releases, loadRel: reloadReleases, playView: phonePlay.view, openPlay: phonePlay.open })
     const wideDevice = useDevicePane({ panel: computed(() => ({ catKey: 'devices', dev: wideDev.value })), viewing: wideDeviceShown, deviceTree, openChat, rel: releases, loadRel: reloadReleases, playView: phonePlay.view, openPlay: phonePlay.open })
     watch(() => narrowSet.panel?.catKey, k => { if (k) settingShown(k) })

@@ -1,7 +1,8 @@
-// 語音設定頁的純邏輯（介面與測試共用）。設定本身存在 Rust 端的 voice.json（voice_cfg_get／voice_cfg_set），
-// 這裡只放選項、標籤與「收到新訊息要不要自動念」的判斷。
 export const STT_LANGS = ['zh', 'auto', 'en']
 export const STT_LANG_LABEL = { zh: '中文', auto: '自動判斷', en: '英文' }
+export const PHONE_STT_LANGS = ['zh', 'en']
+export const PHONE_STT_LANG_LABEL = { zh: '中文（台灣）', en: '英文' }
+export const phoneSttLangTag = lang => (lang === 'en' ? 'en-US' : 'zh-TW')
 export const STT_MODELS = ['small', 'base']
 export const STT_MODEL_LABEL = { small: '較準（約 190 MB）', base: '較快（約 60 MB）' }
 export const AUTO_CHOICES = ['off', 'on']

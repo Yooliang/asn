@@ -240,7 +240,7 @@ test('#3186 l1 LINE 外觀的通話鈕在標題列：窗格能通話才有、按
 
 test('#3186 l1 清單頁窄版有接上：只有手機給介面、返回鍵先問通話、傳進窗格、標題列的鈕有作用、手機通話中不另外自動念', () => {
   const open = read('pages/list/chat-open.mjs')
-  assert.match(open, /export const phoneCall = isPhone \? createPhoneCallApi\(\{ shell: phoneShell, send: \(id, text, opts\) => core\.send\(id, text, opts\),[^\n]+holdBack: narrowHangUpOnBack\.hold \}\) : null/)
+  assert.match(open, /export const phoneCall = isPhone \? createPhoneCallApi\(\{ shell: phoneShell, send: \(id, text, opts\) => core\.send\(id, text, opts\),[^\n]+holdBack: narrowHangUpOnBack\.hold, lang: \(\) => phoneVoice\.cfg\(\)\.stt_lang \}\) : null/)
   assert.match(open, /isLocalCall: \(\) => isCallActive\(\) \|\| \(isPhone && Object\.keys\(mergedCalls\)\.length > 0\)/)
   assert.match(read('pages/list/core-roster.mjs'), /addEventListener\('popstate', e => \{ if \(narrowHangUpOnBack\.swallow\(\)\) e\.stopImmediatePropagation\(\) \}\)\r?\nwindow\.addEventListener\('popstate', e => \{ narrowBack\.onPop/)
   assert.match(read('pages/list/core-roster.mjs'), /blocked: \(\) => narrowSheetNav\.sheet !== '' \|\| narrowSheetGate\.busy\(\), ensureRecord: \(\) => narrowBack\.enter\(\)/)

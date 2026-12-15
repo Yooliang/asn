@@ -1,17 +1,6 @@
-// 手機版的偽通話（#99 的安卓做法）。畫面（CallView）、念出前的整理（speakableText）、分段（speech-split）、
-// 每封信前面附的標記與「對方回信怎麼認」都沿用電腦版的共用純邏輯；不一樣的只有「聽」和「念」：
-//   聽：安卓內建的語音辨識（SpeechRecognizer，zh-TW），一次聽一句，句子辨識好直接給文字；
-//   念：安卓內建的語音合成（TextToSpeech，zh-TW）。電腦版的念出（tts.rs 經後台）是電腦端模組，不能編進手機，所以手機用系統的。
-// 兩者都在 Kotlin 外殼（CallVoice.kt），經 window.AsnAndroid 交給網頁；外殼的事件用 native.onEvent 收。
-// 這個檔案不碰瀏覽器、不碰 Tauri：外殼（native）、寄信（send）、計時都從外面注入，好測（見 test/ui/mobile-call.test.mjs）。
-//   native：{ available(), micState(), requestMic(), listen(), stopListen(), speak(id, text), stopSpeak(), end(), onEvent(fn) → 取消訂閱 }
-//   外殼事件：{t:'perm',granted} {t:'level',v} {t:'partial',text} {t:'result',text} {t:'error',kind}
-//             {t:'tts-done',id} {t:'tts-error',id,message} {t:'background'}
-//   error 的 kind：silence（沒聽到話）｜busy｜denied（沒權限）｜network｜language（不支援中文）｜other
-// 階段（phase）：starting 準備｜listening 聽你說｜sending 傳送中｜waiting 等回覆｜speaking 念出中
-// 收音規則：只有「聽你說」這一段才開辨識；傳送、等回覆、念出時都不收音（不會聽到自己，也不會一直嗶嗶響）；靜音時不收音。
 import { CALL_MARKER, CALL_SPEAK_MAX, ECHO_GUARD_MS, REPLY_TIMEOUT_MS, logKey, makeRefresh } from '../call/call-session.mjs'
 import { namesJsonOf, normalize } from '../voice/stt-text.mjs'
+import { phoneSttLangTag } from '../voice/voice-prefs.mjs'
 import { speakableText } from '../voice/tts-player.mjs'
 import { speechSegments } from '../voice/speech-split.mjs'
 import { engineKey } from '../roster/tabs.mjs'
@@ -50,13 +39,13 @@ export function canCallPartner(friend) {
 
 const KIND_NOTE = {
   network: '語音辨識連不上網路，通話已結束。',
-  language: '這支手機的語音辨識不支援中文（台灣），通話已結束。',
+  language: '這支手機的語音辨識不支援所選的語言，通話已結束。請在設定 → 語音換一個語言。',
   other: '語音辨識出了問題，通話已結束。',
   busy: '語音辨識服務忙碌中，通話已結束。',
 }
 
 export function createMobileCall({
-  native, send, reactive = x => x,
+  native, send, lang = () => 'zh', reactive = x => x,
   setTimer = (f, ms) => setTimeout(f, ms), clearTimer = id => clearTimeout(id),
   setTick = (f, ms) => setInterval(f, ms), clearTick = id => clearInterval(id), now = () => Date.now(), log = () => {},
   canStart = () => '',
@@ -79,7 +68,7 @@ export function createMobileCall({
   function listenIfDue() {
     if (listening || !canListen()) return
     listening = true
-    try { native.listen(namesJsonOf(hints)) } catch (e) { listening = false; log(`通話開始聽失敗：${e?.message}`) }
+    try { native.listen(namesJsonOf(hints), false, phoneSttLangTag(lang())) } catch (e) { listening = false; log(`通話開始聽失敗：${e?.message}`) }
   }
   function stopListening() {
     if (!listening) return
