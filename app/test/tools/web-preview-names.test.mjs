@@ -1,7 +1,3 @@
-// 網頁預覽版（site_demo/）會把畫面程式與冒煙假資料公開放上靜態網站：
-//   通用檢查（本機路徑、信箱、內網位址、站外網址）一定做；站外網址建置時換成 https://example.com，換不掉的建置失敗、不留 dist。
-//   像真的人名、設備名、專案名只有本機才知道，放在本機私有換名表（site_demo/lib/names.local.mjs，不進版控）：有就套用，沒有就只做通用檢查。
-// 這支測試只用通用假樣本，不放任何真的名稱。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -198,7 +194,6 @@ test('預覽頁擋站外連結：站外 <a> 攔下、站內照舊、window.open 
   assert.ok(shim.includes(LINKS_JS) && shim.indexOf(LINKS_JS) < shim.indexOf('/* backend */'))
 })
 
-// 平台規則：site_demo/ 底下每個檔都要有明列的規則、不發版；site_demo/relay/ 這類沒查證的路徑照舊判斷不出來（#1979）
 test('發版平台規則：site_demo/ 的檔都不發版，沒列的路徑仍判斷不出來', () => {
   const rules = loadRules()
   const files = listFiles(webDir).map(f => `site_demo/${path.relative(webDir, f).split(path.sep).join('/')}`)

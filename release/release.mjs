@@ -1,11 +1,3 @@
-// 發版：bump 版本 → prep → tauri build（帶更新簽章環境變數）→ 產生 latest.json（寫進官網 update 目錄）→ 安裝檔與 .sig 放到 src-tauri/target/release-publish/。
-// 安裝檔不再放官網（#1585：Firebase 免費方案不准再上傳新的 .exe）：提交、推上去之後用 release/github_release.mjs 發到 GitHub Release v<版本>，
-// 官網的 update/ASN_<版本>_x64-setup.exe 由 site_official/firebase.json 302 轉過去；latest.json 與首頁照舊寫官網路徑。
-// 只在本機產檔，不部署（部署官網由人做）。用法：
-//   npm run release -- --notes "這版改了什麼"      正式發版（版本加一、寫進 site_official/public/update/）
-//   npm run release -- --dry-run                   演練：不改版本號，產物放 target/release-dry/，不碰官網目錄
-// 更新簽章私鑰在 %USERPROFILE%\.asn\updater\（asn.key、asn.key.password）；這支腳本只把「檔案路徑」（TAURI_SIGNING_PRIVATE_KEY 可填路徑）與「密碼」交給 tauri 的環境變數，
-// 不讀私鑰內容、不印密碼。環境變數 ASN_UPDATER_KEY_DIR 可改資料夾。
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -98,5 +90,4 @@ else {
   console.log(`     （建草稿 → 上傳 → 登入下載比對 → 轉正式 → 匿名下載比對；安裝檔放在 GitHub Release v${version}）`)
   console.log('  3. 部署官網：在 site_official/ 底下 firebase deploy --only hosting（部署前檢查會確認 GitHub 上真的有這版、官網目錄沒有安裝檔）')
 }
-// 官網的藍圖與開發日誌從 2026-10-27 起讀資料庫（public.asn_site_releases 等），這支腳本不寫官網頁面；發版記錄用 asn-cli site release 寫入（#400，限官網寫入名單上的帳號）
 if (!opts.dryRun) console.log(`提醒：用 asn-cli site release --version ${version} --date <YYYY-MM-DD> --commit <短碼> --item "…" --platform 官網 加這一版，再用 asn-cli site item --key … --status released --version ${version} 更新待辦（用法見 site_official/README.md），官網的藍圖與開發日誌才會出現。`)

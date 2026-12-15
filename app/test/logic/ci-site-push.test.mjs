@@ -192,7 +192,6 @@ test('真 git 整合（本機 bare 當遠端，不碰網路）：推得上去、
   fs.mkdirSync(inDir); fs.writeFileSync(path.join(inDir, 'latest.json'), latestText('0.2.48')); fs.writeFileSync(path.join(inDir, 'index.html'), 'NEW')
   const real = realGit({ token: 'tok', cwd: work, out: () => {} })
   const deps = { git: real, fetchFn: onlineFetch('0.2.47'), log: () => {}, readFile: p => fs.readFileSync(path.resolve(work, p), 'utf8').replace(/^/, ''), writeFile: (p, t) => fs.writeFileSync(path.resolve(work, p), t), exists: p => fs.existsSync(path.resolve(work, p)) }
-  // 輸入檔在 work 之外：用絕對路徑
   const r1 = await run({ version: '0.2.48', files: inDir }, deps)
   assert.equal(r1.pushed, true)
   assert.equal(sh(remote, 'show', 'main:site_official/public/index.html'), 'NEW')

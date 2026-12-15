@@ -15,11 +15,9 @@ export const consistentVersion = (root, fail) => {
   return version
 }
 
-// 官網放更新資訊的資料夾（app 往上兩層的 site_official/public/update）
 export const siteUpdateDir = root => path.join(root, '..', 'site_official', 'public', 'update')
 
 export const changelogPath = root => path.join(root, 'CHANGELOG.md')
-// CHANGELOG.md 全文；沒有這個檔回空字串
 export const readChangelog = root => (fs.existsSync(changelogPath(root)) ? fs.readFileSync(changelogPath(root), 'utf8') : '')
 
 // 打包前先過啟動冒煙測試；沒過就呼叫 fail。canSkip＝這支腳本收不收 --skip-smoke（影響提示文字）

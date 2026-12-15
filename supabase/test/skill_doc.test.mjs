@@ -1,5 +1,3 @@
-// 官網技能說明（site_official/public/skill/asn-cloud-agent.md）的守門測試：文件不會腐爛、不含機密、不要代理拉 repo。
-// 從文件抽出參考實作，寫進暫存資料夾，對本機假後端（127.0.0.1）真的跑一遍：寄信、收信後才 ack、金鑰失效時停下來。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -22,7 +20,6 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const skillDir = path.join(here, '../../site_official/public/skill')
 const doc = fs.readFileSync(path.join(skillDir, 'asn-cloud-agent.md'), 'utf8').replace(/\r\n/g, '\n')
 
-// 抽出所有 ```js 區塊；第一行註解的檔名（// lib.mjs：…）就是它要存成的檔
 function blocks() {
   const out = {}
   for (const m of doc.matchAll(/```js\n([\s\S]*?)\n```/g)) {

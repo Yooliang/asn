@@ -1,12 +1,12 @@
 -- 官網內容搬進資料庫（第一期）：藍圖頁（/roadmap）與開發日誌頁（/log）的內容改從這幾張表讀。
--- 之前這些內容寫死在 site_official/public/roadmap.html、site_official/meetings.json，每次發版都要開 PR 改頁面，常常落後主線。
+-- 之前這些內容寫死在 site/public/roadmap.html、site/meetings.json，每次發版都要開 PR 改頁面，常常落後主線。
 -- 設計：
 --   * 全部是公開內容，任何人（anon）都能讀；anon／authenticated 不能新增、修改、刪除。
 --   * 第一期由維護者直接下 SQL 寫入（service role／資料庫擁有者）；第二期會改走 relay Edge Function，帶節點簽章，並提供 asn-cli 指令。
 --   * 內文不存 HTML：只用極小的標記——**粗體**、`程式碼`、#123（議題編號，只是文字樣式），以換行開頭的「- 」行是子項目。
 --     頁面一律用 textContent 建節點，不會把資料庫內容當 HTML 插進頁面。
 --   * 頁面是公開的：不要寫電子郵件、本機路徑或金鑰。
--- 種子資料在下一個 migration（20261027100100_site_content_seed.sql，由 site_official/tools/extract-roadmap-seed.mjs 產生）。
+-- 種子資料在下一個 migration（20261027100100_site_content_seed.sql，由 site/tools/extract-roadmap-seed.mjs 產生）。
 -- 回復：drop 這七張表。
 begin;
 

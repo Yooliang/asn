@@ -1,12 +1,3 @@
-// 官網部署後的線上核對（#1947 ④、1947-3）：部署完從網路上再看一遍，確認這一版真的上線。
-// 核對：1. 線上 update/latest.json 的 JSON 內容等於 repo 的 site_official/public/update/latest.json
-//       2. 首頁裡所有指向 /update/ASN_*（安裝檔）的連結，跟著轉址之後回 200
-//       3. latest.json 每個平台的安裝檔：線上（官網路徑轉到 GitHub Release）下載回來的 sha256 與大小，等於 GitHub 這一版 Release 記載的；
-//          線上 .sig 等於 repo latest.json 的 signature
-//       4. 線上 skill/version.json 等於 repo 的 site_official/public/skill/version.json，線上技能說明檔換成 LF 的雜湊等於它記的
-// 安裝檔的預期雜湊從哪來：CI 上沒有安裝檔，官網也不放安裝檔（只轉址到 GitHub Release）；repo 裡沒有記安裝檔雜湊，
-//   所以取 GitHub 這一版 Release 的檔案清單（匿名讀公開 API，不需要金鑰）：每個檔有 GitHub 上傳時算的大小與 sha256。
-//   這一項核對的是「官網路徑轉過去拿到的檔，跟 Release 上的是同一個」（CDN、轉址、半截下載都會被抓到）；
 //   安裝檔是否就是建置出來的那個，由發版流程的簽章前後雜湊與驗簽負責，不在這裡。
 // 一律帶 ?t= 與 cache-control: no-cache；CDN 慢，整批重試 attempts 次（已核對過的安裝檔不重抓）。fetch／sleep 皆可注入，測試不真的等。
 // 取檔、.sig、雜湊、技能說明檔的判斷都在 online_checks.mjs（本機發版後的 verify_online.mjs 共用同一份）。訊息只寫哪一項不符，不貼內容。
@@ -106,7 +97,6 @@ export async function checkOnce({ expectedLatest, expectedSkill, base, fetchFn, 
   return problems
 }
 
-/** 回 { ok, attempts, problems, installers（核對過雜湊的安裝檔檔名） }。expectedSkill＝repo 的 skill/version.json（{ version, sha256 }），一定要給 */
 export async function verifySiteOnline({ expectedLatest, expectedSkill, base = DEFAULT_BASE, fetchFn = fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now, attempts = 10, intervalMs = 15000, downloadTimeoutMs = 120000, log = () => {} }) {
   if (!Number.isInteger(expectedSkill?.version) || !/^[0-9a-f]{64}$/.test(String(expectedSkill?.sha256 ?? ''))) throw new Error('缺少預期的技能說明版本與雜湊（site_official/public/skill/version.json）')
   const ctx = { passed: new Set(), releases: new Map() }
@@ -114,7 +104,6 @@ export async function verifySiteOnline({ expectedLatest, expectedSkill, base = D
   return { ...r, installers: [...ctx.passed] }
 }
 
-// 薄 CLI：node release/site_verify_online.mjs [--site site] [--base 網址] [--attempts N] [--interval 毫秒]
 export async function main(argv = process.argv.slice(2), { readFile = p => fs.readFileSync(p, 'utf8'), log = console.log, fetchFn = fetch, sleep } = {}) {
   const arg = k => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined }
   const site = arg('--site') ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'site_official')

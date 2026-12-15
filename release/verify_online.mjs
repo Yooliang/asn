@@ -101,8 +101,6 @@ export async function checkLinuxOnce({ expected: e, base, fetchFn, t }) {
   return problems
 }
 
-// ---- 薄 CLI：node release/verify_online.mjs --version <版本> --exe <安裝檔> --sig <.sig> [--site <site 資料夾>] [--base <網址>]
-// 預期值取本機：site_official/public/update/latest.json（notes、signature）、安裝檔、.sig、site_official/public/skill/version.json
 export async function main(argv = process.argv.slice(2), { readFile = p => fs.readFileSync(p), log = console.log, fetchFn = fetch, sleep } = {}) {
   const arg = k => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined }
   const version = arg('--version'), exeFile = arg('--exe'), sigFile = arg('--sig')

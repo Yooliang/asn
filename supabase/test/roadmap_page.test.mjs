@@ -1,6 +1,3 @@
-// 官網「藍圖」（/roadmap）與「開發日誌」（/log）兩頁的守門測試：node --test --test-force-exit --test-timeout=120000 supabase/test/roadmap_page.test.mjs
-// 內容從 2026-10-27 起放在資料庫（public.asn_site_* 表），頁面只剩骨架＋外部腳本 site_official/public/timeline/。
-// 這裡檢查：種子 SQL 與產生腳本一致、頁面沒有行內腳本、畫面程式不用 innerHTML、內容安全政策只對這兩頁放寬、公開內容沒有個資與金鑰、純邏輯正確。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -11,7 +8,7 @@ import * as M from '../../site_official/public/timeline/model.mjs'
 import { QUERIES } from '../../site_official/public/timeline/data.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const read = p => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n')   // Windows 工作樹是 CRLF，統一成 LF 再比對
+const read = p => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n')
 const SEED = 'supabase/migrations/20261027100100_site_content_seed.sql'
 const SCHEMA = 'supabase/migrations/20261027100000_site_content.sql'
 const PAGES = ['site_official/public/roadmap.html', 'site_official/public/log.html']
@@ -26,7 +23,6 @@ function assertPublicSafe(text, where) {
   assert.ok(!/eyJ[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|service_role/.test(text), `${where}：不放金鑰`)
 }
 
-// ---- 種子資料 ----
 test('種子 SQL 與產生腳本一致（改了快照或腳本要重跑 node site_official/tools/extract-roadmap-seed.mjs）', () => {
   assert.equal(read(SEED), generate().replace(/\r\n/g, '\n'))
 })
@@ -112,7 +108,6 @@ test('資料表：開 RLS、anon 只能讀，不給新增／修改／刪除', ()
   for (const q of Object.values(QUERIES)) assert.ok(tables.includes(q.split('?')[0]), q)
 })
 
-// ---- 頁面與畫面程式 ----
 test('兩頁：沒有行內腳本、行內樣式、行內事件；只載入站內的 timeline 腳本', () => {
   const want = { 'site_official/public/roadmap.html': '/timeline/roadmap.mjs', 'site_official/public/log.html': '/timeline/log.mjs' }
   for (const f of PAGES) {
@@ -159,7 +154,6 @@ test('畫面程式：網址只連 GitHub 的議題頁，其他協定一律擋', 
   assert.equal(M.safeHttpUrl('https://example.org/a'), 'https://example.org/a')
 })
 
-// ---- 內容安全政策（site_official/firebase.json）----
 test('內容安全政策：只有 /roadmap、/log 放寬腳本與連線，其他頁維持全站的嚴格設定', () => {
   const fb = JSON.parse(read('site_official/firebase.json')).hosting
   const cspOf = h => h.headers.find(x => x.key === 'Content-Security-Policy')?.value
@@ -282,7 +276,6 @@ test('待辦區不列已發佈的項目，時間軸照樣用它們；欄位被�
   assert.ok(pastItems.length > 0 && pastItems.every(i => i.status === 'released'))
   assert.deepEqual(tl, M.buildRoadmapTimeline(d.releases, d.items), '時間軸結果跟加這些待辦前一樣')
 
-  // 畫面：空欄寫「目前沒有」、不出空清單；有項目的欄照常列出
   globalThis.document = fakeDocument()
   try {
     const { lanesView } = await import('../../site_official/public/timeline/view.mjs')

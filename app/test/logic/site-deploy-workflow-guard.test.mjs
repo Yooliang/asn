@@ -14,7 +14,6 @@ const SECRET = allowedSecrets(FILE)[0]
 const PATHS = ['site_official/**', 'release/site_predeploy.mjs', 'release/legacy-installers.json', '.github/workflows/site-deploy.yml']
 const IF_MAIN = "(github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'"
 
-/** 回違規訊息陣列，空陣列＝通過 */
 export const checkSite = raw => {
   const bad = [...secretUsageProblems(raw, allowedSecrets(FILE))]
   const { wf, error } = loadWorkflow(raw, FILE)
@@ -140,7 +139,6 @@ test('4 secret／environment／真部署只在 site-deploy：壞例子會紅，�
   assert.ok(flagged(mutate('        if: always()\n', ''), /always\(\)/))
   assert.ok(flagged(mutate('rm -f "$RUNNER_TEMP/firebase-sa.json"', 'true'), /always\(\)/))
   assert.ok(flagged(mutate('chmod 600', 'chmod 644'), /chmod 600/))
-  // 演練 job 不准 deploy
   assert.ok(flagged(mutate('          node release/site_predeploy.mjs --site site_official', '          node release/site_predeploy.mjs --site site_official\n          npx firebase-tools@1.0.0 deploy --only hosting'), /site-dryrun 不准 firebase deploy/))
   assert.ok(!flagged(`${wf}\n# secrets.X environment: y\n`, /secrets|environment/))
 })

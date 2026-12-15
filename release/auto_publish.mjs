@@ -40,11 +40,8 @@ export const WORKFLOWS = [
   { platform: 'linux', file: 'asn-release-linux.yml', re: /^linux-v(\d+\.\d+\.\d+)$/ },
 ]
 export const SITE_FILES = ['site_official/public/index.html', 'site_official/public/update/latest.json']
-// 不放 %LOCALAPPDATA%/ASN（安裝資料夾，重裝會被清）也不放 ~/.asn；放專用資料夾
 const DEFAULT_STATE = path.join(process.env.LOCALAPPDATA || os.homedir(), 'asn-auto-publish', 'state.json')
-// 連續被鎖住超過這段時間就貼一次群組（鎖超過 STALE_MS 會被當殘留接手，這裡是接手之前的告警）
 export const BLOCKED_NOTICE_MS = 30 * 60 * 1000
-// gh 連續失敗（含 403 rate limit）超過這段時間就貼一次群組
 export const GH_FAIL_NOTICE_MS = 30 * 60 * 1000
 
 export const ALERT_CAUSES = ['post-failed', 'already-running', 'bad-state', 'gh-failed', 'prep-failed', 'pending-bad', 'pending-write-failed', 'daemon-stopped', 'daemon-dead', 'daemon-start-failed', 'daemon-startup-failed', PLATFORMS_FAILED]

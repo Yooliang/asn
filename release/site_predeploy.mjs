@@ -1,7 +1,3 @@
-// 官網部署前檢查（site_official/firebase.json 的 hosting.predeploy 會呼叫）。
-// 安裝檔（電腦版 exe、.sig、手機 APK）從 #1585 起不放官網：放在 GitHub Release v<版本>，官網的 update/ASN_<版本>_… 由 firebase.json 302 轉過去
-// （Firebase 免費方案不准再上傳新的 .exe）。所以這裡：
-//   1. 官網目錄的 update/ 底下不准有安裝檔（exe、sig、apk），有就擋：會被轉址蓋過、白佔空間，新的 exe 也上傳不了
 //   2. 這次的 update/latest.json、update/android.json 指的安裝檔，轉到 GitHub 之後真的下載得到：
 //      電腦版的 .sig 要等於 latest.json 裡的簽章、安裝檔要回 200；手機 APK 要回 200、大小等於 android.json 記的。下載不到就擋（不帶著壞連結部署）
 //   2b. 舊版安裝檔（release/legacy-installers.json 的 41 個）也要都在 GitHub 上：firebase.json 一部署，所有舊的 exe、sig、apk 連結都轉到 GitHub，

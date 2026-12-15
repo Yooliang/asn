@@ -108,8 +108,6 @@ export async function run({ argv, gh, asnCli, readPlatforms, log = console.log }
   return 0
 }
 
-// 這支用 gh 只做唯讀查詢。下面是公開唯讀讀取：官網前端用的 anon 公開金鑰，取自 site_official/public/link/config.mjs
-// 逾時：自動發佈常駐程式也在叫（#2726），這支卡住會拖住整個發版
 export const READ_PLATFORMS_TIMEOUT_MS = 15000
 export const realReadPlatforms = async (version, { fetchImpl = fetch, timeoutMs = READ_PLATFORMS_TIMEOUT_MS } = {}) => {
   const here = path.dirname(fileURLToPath(import.meta.url))

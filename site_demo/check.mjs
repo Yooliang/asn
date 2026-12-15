@@ -1,7 +1,3 @@
-// 用無頭瀏覽器把 site_demo/dist 的每個畫面、每個狀態、每套外觀打開一次：畫得出來、主控台沒有錯誤、沒有任何對外連線；
-// 每套外觀另外挑一個畫面驗證站外連結一律被擋（window.open 空操作、點站外連結不導覽、不開新分頁）。
-//   node site_demo/check.mjs [--only 畫面代號,…] [--skin aero,…] [--shots 資料夾] [--browser 路徑]
-// --shots：另外存截圖（每個狀態、每種版面一張在 states/，目錄頁每套外觀、手機與桌面、左邊每一列各一張）。要先跑過 node site_demo/build.mjs。
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'

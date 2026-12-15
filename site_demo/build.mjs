@@ -1,6 +1,3 @@
-// 建網頁預覽版：app/ui 的真畫面＋冒煙測試的假後台 → site_demo/dist（純靜態檔）。
-//   node site_demo/build.mjs                    建目前分支的畫面
-//   node site_demo/build.mjs --with <分支>      建「目前分支的最新提交＋那支分支」的畫面（不動工作樹）
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

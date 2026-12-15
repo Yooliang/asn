@@ -1,5 +1,3 @@
-// 本機看 site_demo/dist：套上 site_demo/firebase.json 裡同一組標頭（安全政策弄壞畫面時，本機就看得出來）。只開在 127.0.0.1。
-//   node site_demo/serve.mjs [埠號]
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'

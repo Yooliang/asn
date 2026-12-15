@@ -41,14 +41,11 @@ jobs:
         with:
           node-version: '22'
 
-      # 唯讀：下載線上的下載區 zip、對 GitHub 發 HEAD 核對舊版安裝檔；只寫 site_official/public/download/*.zip（已 gitignore）
       - name: 部署前檢查（site_predeploy）
         run: |
           set -euo pipefail
           node release/site_predeploy.mjs --site site_official
 
-      # firebase deploy --dry-run 要登入（Failed to authenticate），這一版沒有金鑰，所以不跑；
-      # 改驗：固定版本的 firebase-tools 抓得到、能執行；firebase.json 能解析、public 目錄存在
       - name: firebase 設定檢查（不登入）
         run: |
           set -euo pipefail
@@ -99,7 +96,6 @@ jobs:
           chmod 600 "$RUNNER_TEMP/firebase-sa.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-sa.json" >> "$GITHUB_ENV"
 
-      # site_official/firebase.json 的 predeploy 會自動跑 site_predeploy.mjs
       - name: 部署到 Firebase Hosting
         run: |
           set -euo pipefail
@@ -107,7 +103,6 @@ jobs:
           cd site_official
           npx --yes "firebase-tools@$FB_VER" deploy --only hosting --project asnmessenger --non-interactive
 
-      # 失敗（含重試用完仍不一致）就讓 job 變紅
       - name: 線上核對
         run: |
           set -euo pipefail

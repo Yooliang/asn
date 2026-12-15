@@ -1,4 +1,3 @@
-// 網頁核准頁（site_official/public/link）的純邏輯與守門測試：node --test --test-force-exit --test-timeout=120000 supabase/test/approve_page.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

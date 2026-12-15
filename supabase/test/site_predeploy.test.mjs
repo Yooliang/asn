@@ -192,7 +192,6 @@ test('下載區：要求不壓縮；伺服器還是回壓縮就略過長度比�
   await assert.rejects(predeploy({ legacy: [], siteDir: makeSite(), base: BASE, fetchFn: withHeaders(cut), history: [] }), /伺服器說/)
 })
 
-// ---- 4. firebase.json：掛著部署前檢查、轉址規則跟程式同一套 ----
 const firebase = () => JSON.parse(fs.readFileSync(new URL('../../site_official/firebase.json', import.meta.url), 'utf8'))
 
 test('firebase.json 有掛部署前檢查', () => {

@@ -298,7 +298,6 @@ test('多個成功 run：中止並要求 --run-id；給了 --run-id 就用那一
   aborts(await run(w => { w.run.head_sha = 'd'.repeat(40) }, { runId: '555' }), 1, /head_sha/)
 })
 
-// ---- 起手檢查
 const startBad = {
   '淺複製': [w => { w.shallow = true }, /淺複製/],
   'site_official/ 歷史讀不到': [w => { w.hist = '' }, /git 歷史/],

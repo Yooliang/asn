@@ -90,7 +90,6 @@ const checkSign = jobs => {
   if (/contents:\s*write|id-token|attestations/.test(t)) bad.push('desktop-sign 的權限只有 contents: read')
   if (needsOf(sj).slice().sort().join() !== 'attest,desktop') bad.push('desktop-sign 的 needs 要剛好是 desktop、attest')
   if (/gh release|create-release|action-gh-release|site_official\/public|firebase/.test(t)) bad.push('desktop-sign 不建 Release、不動官網')
-  // 金鑰如果落地成檔：chmod 600，且之後有 if: always() 的刪除步驟
   if (usesKeyFile(t)) {
     if (!/chmod\s+600\b/.test(t)) bad.push('私鑰暫存檔要 chmod 600')
     if (!/RUNNER_TEMP/.test(t)) bad.push('私鑰暫存檔要放在 RUNNER_TEMP')
@@ -456,11 +455,9 @@ test('#2022 ②-3 壞例子：site-publish 的每條規則都會紅，desktop-pu
   assert.ok(hit(sub(RUN_PUSH, RUN_PUSH + '          x || true\n'), /\|\| true/))
   assert.ok(hit(sub(RUN_PUSH, RUN_PUSH + '          set +e\n'), /set \+e/))
   assert.ok(hit(sub(IF, IF + '    continue-on-error: true\n'), /continue-on-error/))
-  // 順序、腳本名稱、不自己動網站檔
   assert.ok(hit(sub('release/ci_site_push.mjs', 'release/other.mjs'), /缺 release\/ci_site_push\.mjs/))
   assert.ok(hit(sub('name: asn-site-files', 'name: asn-site-filez'), /site-publish 缺 name: asn-site-files/))
   assert.ok(hit(sub(RUN_PUSH, RUN_PUSH + '          cp x site_official/public/index.html\n'), /不自己動網站檔/))
-  // desktop-publish 原本的規則保留：不准 git push、不准 workflow run
   const anchor = '          set -euo pipefail\n          version="${TAG#v}"\n          if ! [[ "$version" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then echo "標籤格式不對：$TAG" >&2; exit 1; fi\n          sha256sum'
   assert.ok(release.includes(anchor))
   assert.ok(hit(mutate(anchor, anchor.replace('sha256sum', 'git push origin HEAD:main\n          sha256sum')), /desktop-publish 不准 git push/))

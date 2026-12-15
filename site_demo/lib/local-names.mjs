@@ -1,7 +1,3 @@
-// 本機私有換名表：site_demo/lib/names.local.mjs（在 site_demo/.gitignore，不進版控）。
-// 有這個檔就套用，沒有就只做通用檢查（見 names.mjs）。檔案匯出兩個陣列，資料形狀如下：
-//   RENAMES          [[正規表示式, 取代字串], …]    建置時換掉
-//   EXTRA_FORBIDDEN  [{ label, re }, …]              輸出裡不准出現（通用檢查之外再加的）
 // 兩個都可以省略一個，但不能兩個都沒有；形狀不對就丟錯，不默默略過。
 import fs from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'

@@ -1,6 +1,3 @@
-// 從資料庫讀官網內容（Supabase PostgREST，公開唯讀的 asn_site_* 表）。
-// 用的是 Supabase 的 anon 公開金鑰（任何網頁前端都看得到），與核准頁共用同一份設定（/link/config.mjs），不另外抄一份。
-// 頁面的內容安全政策只對 /roadmap 與 /log 開放連到這個網址（site_official/firebase.json）。
 import { AUTH_BASE, ANON_KEY } from '../link/config.mjs'
 
 const REST = `${AUTH_BASE}/rest/v1/`

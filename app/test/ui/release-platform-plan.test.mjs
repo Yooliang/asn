@@ -133,7 +133,6 @@ test('#2479 目錄整理後的新位置：plugins/claude-mod、plugins/pi、shar
   assert.deepEqual(changedFilesSince(() => log, 'android-v0.2.42'), [])
 })
 test('#1979 版號提交（release: x.y.z）不算改動：手機上一版沒發，不能被電腦版的版號提交拖成要發', () => {
-  // 手機停在 android-v0.2.41；之後只有 0.2.42 的版號提交（動 package.json、tauri.conf.json…）和 site 檔
   const log = '\x1erelease: 0.2.42（版號＋CHANGELOG）\n\napp/package.json\napp/src-tauri/tauri.conf.json\napp/src-tauri/Cargo.toml\napp/src-tauri/Cargo.lock\nrelay/claude-mod/.claude-plugin/plugin.json\napp/CHANGELOG.md\n'
     + '\x1e發版 v0.2.42：網站檔\n\nsite_official/public/update/latest.json\n'
     + '\x1eMerge pull request #1\n\n'
@@ -141,7 +140,6 @@ test('#1979 版號提交（release: x.y.z）不算改動：手機上一版沒發
   const git = args => args[0] === 'tag' ? ({ 'v*': 'v0.2.42', 'linux-v*': 'linux-v0.2.42', 'android-v*': 'android-v0.2.41' })[args[2]] : args[0] === 'log' ? log : ''
   const r = collectFromTags(git, rules)
   assert.equal(r.perPlatform.android.plan.platforms.android.tag, false, '只剩版號提交和網站檔，手機不發')
-  // 同一個檔若在一般提交裡也動到，照樣算
   const log2 = log + '\x1e改依賴\n\napp/package.json\n'
   assert.deepEqual(changedFilesSince(() => log2, 'x').sort(), ['app/package.json', 'site_official/public/update/latest.json'])
 })

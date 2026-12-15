@@ -270,7 +270,6 @@ export async function localSignPublish(opts, deps) {
       try { changelog = showAt(tag, 'app/CHANGELOG.md') } catch { bad('讀不到標籤上的 CHANGELOG.md') }
       let html
       try { html = showAt(tag, 'site_official/public/index.html') } catch { bad('讀不到標籤上的 site_official/public/index.html') }
-      // 產檔邏輯與 CI 版共用（site_files.mjs）；它丟的 SiteFilesError 是自己寫的訊息，照舊轉成 StepError
       let built
       try { built = buildSiteFiles({ version, sigText: S.sigText, changelog, indexHtml: html, pubDate: new Date(now()), date: S.record.date }) } catch (e) { if (e instanceof SiteFilesError) bad(e.message); throw e }
       S.notes = built.notes

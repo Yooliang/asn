@@ -1,5 +1,3 @@
-// #2203 官網首頁的 Google Play 連結：發版腳本每次都會重寫首頁，連結不能被洗掉。
-// 用真的 site_official/public/index.html，跑真的重寫函式：電腦版（site_files.buildSiteFiles，本機與 CI 共用）、Linux（linux_publish.patchLinuxLinks）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'

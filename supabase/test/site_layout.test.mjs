@@ -1,5 +1,3 @@
-// 官網各頁共用版面（頁首選單＋Logo、頁尾連結、網站圖示）的守門測試：node --test --test-force-exit --test-timeout=120000 supabase/test/site_layout.test.mjs
-// 共用內容只在 site_official/make-layout.mjs 寫一份；改了選單或 Logo 要重跑 node site_official/make-layout.mjs。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -10,7 +8,7 @@ import { UPDATE_BASE, INSTALLER_HREF_RE, installerUrl, patchDownloadLink } from 
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const pub = p => path.join(root, 'site_official/public', p)
-const read = p => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n')   // Windows 工作樹是 CRLF，統一成 LF 再比對
+const read = p => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n')
 const section = (html, name) => {
   const { start, end } = markers(name)
   const a = html.indexOf(start), b = html.indexOf(end)

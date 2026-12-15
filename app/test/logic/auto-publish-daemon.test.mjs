@@ -161,7 +161,7 @@ test('site 只有換行不同：restore 之後照常跑', async () => {
   const r = await runOnce(opts, e.deps)
   assert.equal(r.outcome, 'dryRun')
   const iR = e.calls.git.indexOf('restore site_official')
-  const iC = e.calls.git.indexOf(`checkout --detach ${'c'.repeat(40)}`) // #2817：電腦版切標籤的提交（不再是 origin/main），順序照舊：先 restore 再切
+  const iC = e.calls.git.indexOf(`checkout --detach ${'c'.repeat(40)}`)
   assert.ok(iR >= 0 && iC > iR)
   assert.equal(e.calls.spawn.length, 1)
 })

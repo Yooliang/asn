@@ -20,7 +20,6 @@ export const clearAds = (source, where = ADS_FILE) => {
   return source.replace(ADS_ARRAY, 'export const ADS = []')
 }
 
-// appDir＝輸出裡 app 資料夾（app/ui 複製過去的地方）
 export const clearAdsIn = appDir => {
   const file = path.join(appDir, ADS_FILE)
   if (!fs.existsSync(file)) throw new Error(`預覽建置找不到廣告資料所在的檔（app/ui/${ADS_FILE}）：app 的檔案搬了，請更新 site_demo/lib/ads.mjs`)

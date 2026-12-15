@@ -61,7 +61,6 @@ jobs:
       - name: Edge Function 型別檢查（deno check）
         run: deno check */index.ts
 
-  # 官網雲端代理技能（site_official/public/skill/）：版本一致、不含機密，並把文件裡的參考實作抽出來對假後端跑一遍
   cloud-skill-doc:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

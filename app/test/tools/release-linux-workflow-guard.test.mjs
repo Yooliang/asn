@@ -79,7 +79,6 @@ const checkSign = wf => {
   if (/contents:\s*write|write-all|id-token|attestations/.test(st)) bad.push('linux-sign 的權限只有 contents: read')
   if (needsOf(sj).slice().sort().join() !== 'attest-linux,linux') bad.push('linux-sign 的 needs 要剛好是 linux、attest-linux')
   if (/gh release|create-release|action-gh-release|site_official\/public|firebase/.test(st)) bad.push('linux-sign 不建 Release、不動官網')
-  // 只簽 AppImage：glob 要「剛好 1 個」，0 個或多個都明確失敗
   if (!/files=\(ASN_\*_amd64\.AppImage\)/.test(st) || !/\[ "\$\{#files\[@\]\}" -ne 1 \]; then[^\n]*exit 1/.test(st)) bad.push('linux-sign 要檢查 AppImage 剛好 1 個（0 個或多個都要失敗並說明）')
   if (/\.deb\b/.test(st)) bad.push('linux-sign 只簽 AppImage，不碰 deb')
   return bad
