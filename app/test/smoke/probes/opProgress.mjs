@@ -6,23 +6,23 @@ import { opPartnerTables } from '../smoke-op-tables.mjs'
 import { SKIN_PAIRS } from '../smoke-skins.mjs'
 import { FIND_BY_TEXT_JS, NO_OPENER_GUARD_JS, OK_CATCH_END_JS, OPENER_JS, SLEEP_JS, VIS_STRICT_JS } from '../smoke-probe-js.mjs'
 
-export const opProgressProbeSource = ({ mode, want }) => `(async () => {
+export const opProgressProbeSource = ({ want }) => `(async () => {
   try {
   ${SLEEP_JS}
-  const phone = ${JSON.stringify(mode)} === 'phone', want = ${JSON.stringify(want)};
+  const want = ${JSON.stringify(want)};
   ${VIS_STRICT_JS}
   ${FIND_BY_TEXT_JS}
-  const blocker = () => phone ? document.querySelector('.m-ops, .gs-back') : document.querySelector('.dlg-back');
+  const blocker = () => document.querySelector('.dlg-back');
   const boxSel = '.chatpane .typing.typing-op';   // #2177：進度就是對話最下面那條狀態列（取代「上次接收訊息」），電腦與手機同一條
   // 一、打開「管理」→「關閉視窗」→ 確認
   ${OPENER_JS}
   ${NO_OPENER_GUARD_JS}
   opener.click();
   const label = want === 'agents' ? '換班接手' : '關閉視窗';   // #1908：換班接手等子代理時的進度行
-  const item = await find(phone ? '.m-ops-item:not(.off)' : '.ab-ops button:not(.off)', label);
+  const item = await find('.ab-ops button:not(.off)', label);
   if (!item) return { ok: false, why: '管理選單裡找不到能按的「' + label + '」' };
   item.click();
-  const ok = await find(phone ? '.m-ops-panel .m-btn-big' : '.dlg .partner-actions button:last-child');
+  const ok = await find('.dlg .partner-actions button:last-child');
   if (!ok) return { ok: false, why: '找不到確認鈕' };
   ok.click();
   // 二、送出後擋畫面的框一定要收起來（不管進行中、成功或失敗）
@@ -47,7 +47,7 @@ export const opProgressProbeSource = ({ mode, want }) => `(async () => {
   if (!box) return { ok: false, why: '送出後畫面上沒有就地的進度' };
   // 位置與只有一行（#2177）：進度直接顯示在最下面那條狀態列，取代「上次接收訊息」；對話窗裡不能再多一條獨立的進度列
   const pane = box.closest('.chatpane');
-  if (!pane || pane.querySelectorAll(':scope .typing').length !== 1) return { ok: false, why: (phone ? '手機' : '電腦') + '的對話窗最下面只該有一條狀態列' };
+  if (!pane || pane.querySelectorAll(':scope .typing').length !== 1) return { ok: false, why: '電腦的對話窗最下面只該有一條狀態列' };
   if (pane.querySelector('.op-strip-row, .op-slot, .m-ops-run')) return { ok: false, why: '進度不該另外多一條獨立的進度列' };
   if (/上次接收訊息/.test(box.textContent)) return { ok: false, why: '進度中這一行不該同時寫「上次接收訊息」' };
   const text = () => (document.querySelector(boxSel)?.textContent ?? '').replace(/\\s+/g, ' ').trim();

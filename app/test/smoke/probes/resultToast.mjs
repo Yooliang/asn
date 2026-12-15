@@ -98,33 +98,31 @@ export const resultToastProbeSource = mode => `(async () => {
         if (c.prelude === 'typing' && !(await wait(() => (globalThis.__smokeCalls || []).filter(x => x[0] === 'term_view_remote_input').length >= 2))) return { ok: false, why: '送出後打字沒有開始：字沒有送進終端' };
       }
     }
-    kit.showResult(c.kind, c.text, c.at ? { at: c.at } : undefined);
+    kit.showResult(c.kind, c.text, { at: c.at });
     await sleep(300);
     const t = document.querySelector('.asn-toast');
     if (!vis(t)) return { ok: false, why: '沒有出現結果提示' };
     if (!t.classList.contains('k-' + c.kind)) return { ok: false, why: '種類不對：' + t.className };
     if ((t.querySelector('.asn-toast-text')?.textContent || '') !== c.text) return { ok: false, why: '字不對' };
     // 電腦版（二審原則）：提示不准蓋住控制項——按鈕、輸入框、下拉選單、分頁、功能列、搜尋框、輸入區；訊息、名單列這類內容列可以短暫被蓋。手機維持底部，不在這裡量
-    if (c.at) {
-      const tr = t.getBoundingClientRect();
-      const hit = r => r.width > 0 && r.height > 0 && r.left < tr.right && r.right > tr.left && r.top < tr.bottom && r.bottom > tr.top;
-      const bad = [];
-      // 只檢查「控制項」（畫面規範〈四之一〉D：按鈕、輸入框、下拉選單、分頁、功能列、搜尋框）；訊息、名單列這類內容列可以短暫被蓋，不在檢查範圍
-      // 終端類畫面再加：打字中的狀態列、貼上確認列、游標所在的那一格（xterm 的 DOM 繪製才有 .xterm-cursor；用畫布畫的量不到，只靠「貼在畫面上緣」的設計）
-      const sel = 'button, input, textarea, select, a[href], [role="tab"], [role="button"], .actionbar, .top-tabs, .tabbar, .compose-row, .composer, .search, .typing, .term-remote-bar, .term-view-ask, .xterm-cursor';
-      for (const e of document.querySelectorAll(sel)) {
-        if (t.contains(e) || !vis(e)) continue;
-        if (hit(e.getBoundingClientRect())) bad.push((e.className && String(e.className).split(' ')[0]) || e.tagName.toLowerCase());
-      }
-      if (bad.length) return { ok: false, why: '提示蓋到了控制項：' + [...new Set(bad)].join('、') };
-      // 位置要在指定的錨點裡：訊息區（貼下緣）、終端畫面（貼上緣）；選錯錨點（例如藏起來的那個）會落在別處
-      if (c.inside) {
-        const box = visAll(c.inside)[0];
-        if (!box) return { ok: false, why: '找不到看得到的 ' + c.inside };
-        const b = box.getBoundingClientRect();
-        if (tr.left < b.left - 1 || tr.right > b.right + 1) return { ok: false, why: '提示的左右跑出 ' + c.inside + '：提示 ' + Math.round(tr.left) + '～' + Math.round(tr.right) + '，錨點 ' + Math.round(b.left) + '～' + Math.round(b.right) };
-        if (c.edge === 'top' ? (tr.top < b.top - 1 || tr.top > b.top + 40) : (tr.bottom > b.bottom + 1 || tr.bottom < b.bottom - 40)) return { ok: false, why: '提示沒有貼在 ' + c.inside + (c.edge === 'top' ? ' 的上緣' : ' 的下緣') + '：提示 ' + Math.round(tr.top) + '～' + Math.round(tr.bottom) + '，錨點 ' + Math.round(b.top) + '～' + Math.round(b.bottom) };
-      }
+    const tr = t.getBoundingClientRect();
+    const hit = r => r.width > 0 && r.height > 0 && r.left < tr.right && r.right > tr.left && r.top < tr.bottom && r.bottom > tr.top;
+    const bad = [];
+    // 只檢查「控制項」（畫面規範〈四之一〉D：按鈕、輸入框、下拉選單、分頁、功能列、搜尋框）；訊息、名單列這類內容列可以短暫被蓋，不在檢查範圍
+    // 終端類畫面再加：打字中的狀態列、貼上確認列、游標所在的那一格（xterm 的 DOM 繪製才有 .xterm-cursor；用畫布畫的量不到，只靠「貼在畫面上緣」的設計）
+    const sel = 'button, input, textarea, select, a[href], [role="tab"], [role="button"], .actionbar, .top-tabs, .tabbar, .compose-row, .composer, .search, .typing, .term-remote-bar, .term-view-ask, .xterm-cursor';
+    for (const e of document.querySelectorAll(sel)) {
+      if (t.contains(e) || !vis(e)) continue;
+      if (hit(e.getBoundingClientRect())) bad.push((e.className && String(e.className).split(' ')[0]) || e.tagName.toLowerCase());
+    }
+    if (bad.length) return { ok: false, why: '提示蓋到了控制項：' + [...new Set(bad)].join('、') };
+    // 位置要在指定的錨點裡：訊息區（貼下緣）、終端畫面（貼上緣）；選錯錨點（例如藏起來的那個）會落在別處
+    if (c.inside) {
+      const box = visAll(c.inside)[0];
+      if (!box) return { ok: false, why: '找不到看得到的 ' + c.inside };
+      const b = box.getBoundingClientRect();
+      if (tr.left < b.left - 1 || tr.right > b.right + 1) return { ok: false, why: '提示的左右跑出 ' + c.inside + '：提示 ' + Math.round(tr.left) + '～' + Math.round(tr.right) + '，錨點 ' + Math.round(b.left) + '～' + Math.round(b.right) };
+      if (c.edge === 'top' ? (tr.top < b.top - 1 || tr.top > b.top + 40) : (tr.bottom > b.bottom + 1 || tr.bottom < b.bottom - 40)) return { ok: false, why: '提示沒有貼在 ' + c.inside + (c.edge === 'top' ? ' 的上緣' : ' 的下緣') + '：提示 ' + Math.round(tr.top) + '～' + Math.round(tr.bottom) + '，錨點 ' + Math.round(b.top) + '～' + Math.round(b.bottom) };
     }
     return { ok: true, why: '' };
   }
