@@ -338,3 +338,11 @@ footer .foot{display:flex;justify-content:space-between;align-items:flex-start;g
 .s-on{background:#35c277}.s-busy{background:#f29b1d}.s-off{background:#9aa5b8}.s-bad{background:#dd3b34}
 .av-a{background:#f0a400}.av-b{background:#3949ab}.av-c{background:#0aa0b5}
 .prog i.w30{width:30%}
+
+@media (max-width:860px){
+  header .bar{position:relative}
+  header nav .btn.go{display:inline-flex;position:absolute;top:15px;right:0;min-height:38px;padding:2px 18px}
+}
+@media (max-width:480px){
+  .intro p.pill{font-size:clamp(12px,3.6vw,15px);padding:6px 12px;gap:8px;white-space:nowrap}
+}
