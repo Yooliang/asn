@@ -9,7 +9,7 @@ import { PAGE_TAB, normalizePage } from './mobile-fourth.mjs'
 import { DEFAULT_SKIN, normalizeSkin } from '../settings/skin.mjs'
 import { totalUnread } from '../settings/prefs.mjs'
 import { EMPTY_PINS, normalizePins } from '../chat/chat-pins.mjs'
-import { normalizeCfg } from '../voice/voice-prefs.mjs'
+import { PHONE_STT_LANGS, normalizeCfg } from '../voice/voice-prefs.mjs'
 import { onShellEvent } from './shell-events.mjs'
 import { SWIPE_BLOCK_BASE } from '../core/swipe-pager.mjs'
 import { OPEN_FAIL_TEXT, exportFailText, parseExportResult, parseOpenResult, parseStillThere } from './mobile-saved.mjs'
@@ -145,17 +145,13 @@ export function accountDisplayName(ownerName, email = '') {
 export const PTR_THRESHOLD = 64, PTR_MAX = 96, PTR_LOADING_H = 84
 export const pullHeight = dy => (dy > 0 ? Math.min(PTR_MAX, Math.round(dy * 0.5)) : 0)
 export const pullRatio = h => Math.max(0, Math.min(1, h / PTR_THRESHOLD))
-// pull＝還沒到門檻（下拉重新整理）、ready＝到了（放開重新整理）、loading＝更新中
 export const pullPhase = (h, loading = false) => (loading ? 'loading' : h >= PTR_THRESHOLD ? 'ready' : h > 0 ? 'pull' : 'idle')
 export const PULL_TEXT = { idle: '', pull: '下拉重新整理', ready: '放開重新整理', loading: '更新中…' }
-// 放開時要不要更新：只有到門檻（且沒在更新）才更新
 export const shouldRefreshOnRelease = (h, loading) => !loading && h >= PTR_THRESHOLD
 
-// ---------- 提示 ----------
 export const DEFAULT_PREFS = { vibrateMsg: false, vibrateNudge: true, push: true, skin: DEFAULT_SKIN, chatPins: EMPTY_PINS, voice: normalizeVoicePrefs(null) }
-// 手機的語音設定（#2304）：欄位名與電腦的 voice.json 相同、驗證用同一支 normalizeCfg；手機只存這三項（沒有語音辨識模型），自動念預設關
-export function normalizeVoicePrefs(raw) { const { tts_voice, tts_auto, stt_lang } = normalizeCfg(raw); return { tts_voice, tts_auto, stt_lang } }
-export const normalizePrefs = raw => ({ vibrateMsg: raw?.vibrateMsg === true, vibrateNudge: raw?.vibrateNudge !== false, push: raw?.push !== false, skin: normalizeSkin(raw?.skin), chatPins: normalizePins(raw?.chatPins), voice: normalizeVoicePrefs(raw?.voice) })   // skin＝外觀（lib/settings/skin.mjs）；舊存檔裡的 ghRefs（已拿掉的設定，#1776）讀到就忽略
+export function normalizeVoicePrefs(raw) { const { tts_voice, tts_auto, stt_lang } = normalizeCfg(raw); return { tts_voice, tts_auto, stt_lang: PHONE_STT_LANGS.includes(stt_lang) ? stt_lang : 'zh' } }
+export const normalizePrefs = raw => ({ vibrateMsg: raw?.vibrateMsg === true, vibrateNudge: raw?.vibrateNudge !== false, push: raw?.push !== false, skin: normalizeSkin(raw?.skin), chatPins: normalizePins(raw?.chatPins), voice: normalizeVoicePrefs(raw?.voice) })
 export const NUDGE_VIBRATE_MS = 300
 export const MSG_VIBRATE_MS = 60
 export const vibratePhone = (bridge, ms, nav = globalThis.navigator) => { if (!ms) return; if (bridge) bridge.vibrate(ms); else nav?.vibrate?.(ms) }
@@ -222,10 +218,15 @@ function callBridge(win, b, log) {
   const run = bridgeCaller(b)
   return {
     available: () => run('callAvailable') === true,
-    micState: () => (run('callMicState') === 'granted' ? 'granted' : 'ask'),
+    micState: () => (typeof b.callMicState !== 'function' ? 'unknown' : run('callMicState') === 'granted' ? 'granted' : 'ask'),
     requestMic: () => run('callRequestMic'),
-    listen: (names, continuous) => {
+    openMicSettings: () => typeof b.callOpenMicSettings === 'function' && run('callOpenMicSettings') === true,
+    listen: (names, continuous, lang) => {
       const list = typeof names === 'string' ? names : '[]'
+      const tag = lang === 'en-US' ? 'en-US' : 'zh-TW'
+      if (continuous === true && typeof b.callListenSegmentedLang === 'function') return run('callListenSegmentedLang', list, tag)
+      if (continuous !== true && typeof b.callListenLang === 'function') return run('callListenLang', list, tag)
+      if (tag !== 'zh-TW') log('外殼太舊，語音輸入語言只能用中文（台灣）')
       return continuous === true && typeof b.callListenSegmented === 'function' ? run('callListenSegmented', list) : run('callListen', list)
     },
     stopListen: () => run('callStopListen'),

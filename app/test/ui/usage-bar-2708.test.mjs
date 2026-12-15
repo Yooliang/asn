@@ -8,7 +8,7 @@ import { usageView } from '../../ui/lib/usage/usage-model.mjs'
 import { AsnLookPanel } from '../../ui/parts/look-panel.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'
-import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
+import { paneResult, tellProbe } from '../helpers/pane-result.mjs'
 
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
@@ -97,14 +97,15 @@ test('失敗：條上數字照舊、不放紅字（原因走結果提示，抽�
 })
 
 test('非本機夥伴：明細裡的「校準數字」變灰，點了用結果提示說「要在這位夥伴所在的電腦上才能校準」，不發事件；旁邊也寫同一句；重新起算照樣能按', async () => {
-  const m = mountComponent(UsageBar, { view: view(F(), { isLocal: false }) })
+  const probe = tellProbe()
+  const m = mountComponent(UsageBar, { view: view(F(), { isLocal: false }) }, { provide: probe.provide })
   try {
     const b = m.find('.usage-calib'); assert.ok(b.className.includes('st-blocked')); assert.equal(b.getAttribute('aria-disabled'), 'true')
     assert.match(m.find('.usage-pop-calib .usage-calib-aside').textContent, /要在這位夥伴所在的電腦上才能校準/)
     await m.trigger(b, 'click'); assert.equal((m.emitted('recalc') ?? []).length, 0)
-    assert.deepEqual([currentResult().kind, currentResult().text], ['ok', '要在這位夥伴所在的電腦上才能校準'], '用結果提示說明（非本機是這版的限制，不是出錯，用一般提示色），不靜默')
-    dismissResult(); await m.trigger(m.find('.usage-pop-since-btn'), 'click'); assert.equal(m.emitted('since').length, 1, '重新起算不受夥伴在哪台電腦限制'); assert.equal(currentResult().text, '')
-  } finally { m.unmount(); dismissResult() }
+    assert.deepEqual(probe.calls, [['usage_hint_ok', '要在這位夥伴所在的電腦上才能校準']], '用底部條說明（非本機是這版的限制，不是出錯，用一般提示色），不靜默')
+    probe.calls.length = 0; await m.trigger(m.find('.usage-pop-since-btn'), 'click'); assert.equal(m.emitted('since').length, 1, '重新起算不受夥伴在哪台電腦限制'); assert.deepEqual(probe.calls, [])
+  } finally { m.unmount() }
 })
 
 test('電腦：條上沒有任何鈕；明細浮層裡的「重新起算」發 since、最底下的「校準數字」發 recalc；停住在累積那格才有明細浮層（沒有子代理那一行）；條上按其他地方什麼都不發', async () => {
@@ -207,7 +208,7 @@ test('ChatPane：按「校準數字」走 usageApi.usageRecalc(夥伴代號)，�
   } finally { m.unmount() }
   const quiet = console.info; console.info = () => {}
   const n = await mountPane(V => V.reactive({ friend: F(), log: [], noBar: true, selfNode: 'M1' }))
-  try { await n.trigger(n.find('.usage-calib'), 'click'); await settle(n); assertNoEl(n, '.usage-bad'); assert.deepEqual([currentResult().kind, currentResult().text], ['fail', '目前還不能校準數字'], '失敗走結果提示'); dismissResult() } finally { n.unmount(); console.info = quiet }
+  try { await n.trigger(n.find('.usage-calib'), 'click'); await settle(n); assertNoEl(n, '.usage-bad'); assert.deepEqual([paneResult(n).kind, paneResult(n).text], ['fail', '目前還不能校準數字'], '失敗走底部條') } finally { n.unmount(); console.info = quiet }
 })
 
 test('ChatPane：帳號從 usageAccount 取，沒給就不顯示、不寫死', async () => {
@@ -313,8 +314,8 @@ test('ChatPane：非本機夥伴不讀本機命令、用後台那份；「校準
     assert.equal(m.find('.usage-calib').getAttribute('aria-disabled'), 'true')
     assert.match(m.find('.usage-pop-calib .usage-calib-aside').textContent, /要在這位夥伴所在的電腦上才能校準/)
     await m.trigger(m.find('.usage-calib'), 'click'); await settle(m); assert.equal(called, 0)
-    assert.deepEqual([currentResult().kind, currentResult().text], ['ok', '要在這位夥伴所在的電腦上才能校準'], '非本機按灰鈕：結果提示說原因（一般提示色，不是紅邊），不靜默')
-  } finally { m.unmount(); dismissResult() }
+    assert.deepEqual([paneResult(m).kind, paneResult(m).text], ['ok', '要在這位夥伴所在的電腦上才能校準'], '非本機按灰鈕：底部條說原因（一般提示色，不是紅邊），不靜默')
+  } finally { m.unmount() }
 })
 
 test('ChatPane：自動交接次數從本機設定（compactLimit）補，只對本機夥伴；沒給就不亮琥珀；用量低（#2728）也不亮', async () => {

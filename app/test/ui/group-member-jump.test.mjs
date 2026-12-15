@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { MESSAGES } from '../../ui/lib/notice/message-table.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
 
@@ -11,9 +12,9 @@ test('chatpane：只有群組裡別人的訊息、有成員鍵才能點；名字
   assert.match(p, /openMember: \{ type: Function, default: null \}/)
   assert.match(p, /const canJump = m => !!\(isRoom\.value && props\.openMember && m && m\.k === 'them' && m\.fk\)/, '自己的訊息、一對一、沒有成員鍵都不能點')
   assert.match(p, /ok = props\.openMember\(key, props\.friend\?\.partners\?\.\[key\]\) !== false/, '#2479 點成員要把後台給的夥伴代號一起交出去（電腦、手機、分開視窗都從這裡出）')
-  assert.match(p, /if \(!ok\) say\(\{ key: 'member', text: MEMBER_NOT_FRIEND, priority: BAR_PRIORITY\.other, record: false \}\)/, '跳轉類的提示一律不留記錄')
+  assert.match(p, /if \(!ok\) tell\('member_not_friend'\)/, '跳轉類的提示一律不留記錄')
+  assert.equal(MESSAGES.find(r => r.key === 'member_not_friend').record, false, '跳轉類的提示一律不留記錄')
   assert.match(p, /function onSpk\(m, ev\) \{ if \(!canJump\(m\)\) return; ev\?\.stopPropagation\(\); ev\?\.preventDefault\(\); jumpMember\(m\.fk\) \}/, '不讓整則訊息的點擊（回覆選單）接著觸發')
-  // 頭像、兩種名字（.who 與 LINE 的 .l-name）都接上
   assert.equal((p.match(/:role="canJump\(m\) \? 'button' : null" :tabindex="canJump\(m\) \? 0 : null" :aria-label="canJump\(m\) \? jumpLabel\(m\) : null" @click="onSpk\(m, \$event\)" @keydown\.enter="onSpk\(m, \$event\)" @keydown\.space="onSpk\(m, \$event\)"/g) ?? []).length, 3)
   assert.match(p, /<template v-if="m\.k === 'me'">\{\{ plain\(me\.nick\) \}\}<\/template><span class="who-name" v-else/, '自己的名字不包成可點的')
   assert.match(p, /@back="\$emit\('back'\)" @member="jumpMember"><\/action-bar>/, '電腦頂部「N 人離線」名單點的人也走同一條')

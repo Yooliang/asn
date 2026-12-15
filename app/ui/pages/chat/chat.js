@@ -17,6 +17,7 @@ import { usageAccountFromShare } from '../../lib/usage/usage-account.mjs'
 import { RESIZE_DIRS, createWindowHub, ctl, emit, initFrame, invoke, permAskApi, photoApi, resizeFrom, shotApi, termViewApi, usageApi, windowApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 import { createDeskAsk } from '../../lib/notice/desk-ask.mjs'
+import { installNoticeD } from '../../lib/notice/notify-sinks.mjs'
 import { pendingHandover } from '../../lib/launch/open-wait.mjs'
 import { setForgetter } from '../../lib/partner/archive.mjs'
 import { AsnAskBox } from '../../parts/ask-box.mjs'
@@ -30,7 +31,9 @@ const { createApp, ref, computed, onMounted, reactive, watch } = Vue
 const { deskAsk: deskAskApi, chatBar: chatBarApi } = transportsFor(caps).desktopOnly ?? {}
 await initFrame()
 const id = new URLSearchParams(location.search).get('id') ?? ''
-setForgetter(f => { void emit('asn:cmd', { op: 'forget', id: f.id }); return true })   // 名單在名單視窗手上：請它拿掉
+setForgetter(f => { void emit('asn:cmd', { op: 'forget', id: f.id }); return true })
+
+installNoticeD({ reactive })
 
 const app = createApp({
   setup() {

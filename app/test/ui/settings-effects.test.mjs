@@ -34,6 +34,7 @@ export const UNDRIVEN = {
   '提醒與聲音頁的推播開關只有手機外殼支援推播時才畫，效果紀錄掃的是電腦版設定頁；接線由 phone-push-3186.test.mjs 守': ['push'],
   '更新頁的「到 Play 商店更新」只在手機、Play 上有比手上新的版本時才畫，效果紀錄掃的是電腦版設定頁；接線由 list-play-update-4291.test.mjs 守': ['open-play'],
   '窄版「個人」頁的狀態與個人訊息：效果紀錄只掃寬版設定頁，寬版這兩項在名單上方、不在設定頁；窄版的接線由 narrow-profile.test.mjs 守': ['me-status', 'me-psm'],
+  '語音頁的試聽與麥克風權限到系統設定開啟只有手機外殼才畫，效果紀錄掃的是電腦版設定頁；接線由 list-phone-voice-2304.test.mjs 守': ['voice-preview', 'voice-mic-settings'],
 }
 const undriven = Object.values(UNDRIVEN).flat()
 const driven = new Set(golden.entries.flatMap(e => e.acts ?? []))

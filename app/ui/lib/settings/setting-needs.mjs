@@ -83,10 +83,10 @@ export const ITEM_NEEDS = build(
   group(['vibrate'], 'prefs.vibrateMsg'),
   group(['push'], 'prefs.push', 'push'),
   group([], 'prefs.voice'),
-  // 七、語音
   group(['localSpeech'], 'voice-save', 'file.voice.tts_voice', 'file.voice.tts_auto', 'file.voice.stt_lang', 'file.voice.stt_model'),
   group(['localSpeech'], 'voice-install'),
-  // 八、視窗與系統匣
+  group([], 'voice-preview'),
+  group([], 'voice-mic-settings'),
   group(['tray'], 'closeTo', 'file.me.closeTo'),
   group(['autostart'], 'autostart'),
   group(['guard'], 'guard', 'guard-resume'),

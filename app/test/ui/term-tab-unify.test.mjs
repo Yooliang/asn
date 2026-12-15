@@ -11,7 +11,7 @@ import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../h
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8')
 const html = read('ui/pages/list/list.html')
-const pane = html.slice(html.indexOf('<div class="pane term-pane"'), html.indexOf('<!-- 指引、設定的聊天窗'))
+const pane = html.slice(html.indexOf('<div class="pane term-pane"'), html.indexOf('<template v-for="k in PANEL_KINDS"'))
 const compose = pane.slice(pane.indexOf('<div class="tp-compose"'))
 
 test('終端分頁：自己開的分頁有 term-view，舊輸入框只在接手來的窗格出現', () => {

@@ -149,6 +149,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .op-strip-bar{flex:0 0 36px;height:4px;border-radius:2px;animation:op-strip-run 1.2s linear infinite}
 @keyframes op-strip-run{from{background-position:100% 0}to{background-position:-100% 0}}
 .op-slot{flex:none}
+.tp-status{flex:none;margin:0;padding:4px 14px}
 .op-slot:empty{display:none}
 .op-slot .op-strip{margin:0;gap:0}
 .op-slot .op-strip-row{border-radius:0;padding:3px 14px;font-size:12px;border-top:1px solid}

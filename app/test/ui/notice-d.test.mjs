@@ -90,6 +90,43 @@ test('#4362 兩個視窗各自安裝：寫前先重讀，後寫的不蓋掉先�
   assert.equal(readEntries(s, 1_000_100).find(e => e.dkey === 'a').count, 2, '同一則在另一個視窗再寫，次數接著累加')
 })
 
+test('#4363 對話視窗也裝 D 出口：chat.js 在建立畫面前安裝，視窗裡的通知才進得了通知分頁', async () => {
+  const fs = await import('node:fs')
+  const src = fs.readFileSync(new URL('../../ui/pages/chat/chat.js', import.meta.url), 'utf8')
+  assert.match(src, /^installNoticeD\(\{ reactive \}\)$/m)
+  assert.ok(src.indexOf('installNoticeD({ reactive })') < src.indexOf('createApp({'), '要在建立畫面之前')
+})
+
+test('#4363 end() 開頭先重讀：別的視窗剛寫的那則，這邊標已結束也不會把它丟掉', () => {
+  const s = memory(), hooks = []
+  const watchStorage = h => { hooks.push(h); return () => {} }
+  const a = createNoticeDStore({ storage: s, now: () => 1_000_100, watchStorage, ...quiet })
+  const b = createNoticeDStore({ storage: s, now: () => 1_000_100, watchStorage, ...quiet })
+  b.sink.write(entry({ dkey: 'b', text: 'B 寫的' }))
+  assert.equal(a.st.list.length, 0, 'A 還沒重讀')
+  a.sink.end('b')
+  assert.equal(readEntries(s, 1_000_100).find(e => e.dkey === 'b').ended, true, 'A 標已結束時先重讀，才找得到 B 寫的那則')
+})
+
+test('#4363 聽儲存事件只認自己的鍵：別的鍵不重讀，自己的鍵與整個清掉（鍵為空）才重讀', () => {
+  const s = memory(), handlers = []
+  const real = { add: globalThis.addEventListener, remove: globalThis.removeEventListener }
+  globalThis.addEventListener = (n, h) => { if (n === 'storage') handlers.push(h) }
+  globalThis.removeEventListener = () => {}
+  try {
+    const a = createNoticeDStore({ storage: s, now: () => 1_000_100, ...quiet })
+    s.setItem(D_KEY, JSON.stringify([entry({ dkey: 'x' })]))
+    assert.equal(handlers.length, 1)
+    handlers[0]({ key: 'asnOtherKey' })
+    assert.equal(a.st.list.length, 0, '別的鍵變了不重讀')
+    handlers[0]({ key: D_KEY })
+    assert.equal(a.st.list.length, 1, '自己的鍵變了就重讀')
+    s.removeItem(D_KEY)
+    handlers[0]({ key: null })
+    assert.equal(a.st.list.length, 0, '整個清掉（鍵為空）也重讀')
+  } finally { globalThis.addEventListener = real.add; globalThis.removeEventListener = real.remove }
+})
+
 test('#4362 名單頁與手機頁都接上：各自安裝 D 出口，並把寫進來的通知交給 buildLocalNotices', async () => {
   const fs = await import('node:fs')
   for (const f of ['../../ui/pages/m/boot.mjs', '../../ui/pages/list/core-roster.mjs']) {
