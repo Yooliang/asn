@@ -3,7 +3,7 @@
  "rules": {
   "R1": {
    "app/src-tauri/src/bridge/core/rename.rs": 1,
-   "app/src-tauri/src/bridge/name_gate.rs": 9
+   "app/src-tauri/src/bridge/name_gate.rs": 7
   },
   "R2": {
    "app/src-tauri/src/agent_tools/models/parse.rs": 1,
