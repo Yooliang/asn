@@ -166,7 +166,7 @@ export const AsnLookPanel = {
       return DIMS.map(d => ({ value: d.key, label: dimLabel(d), disabled: !free.includes(d.key), title: free.includes(d.key) ? '' : LOOK_USED_BY_TAB }))
     }
     const optionsOf = key => (key === 'groupDim' ? groupChoices() : OPTIONS[key]())
-    const SECTIONS = [['名單', ['tabDim', 'groupDim']], ['視窗', ['frame', 'mode'], 'win'], ['頭像與文字', ['dpMode', 'toolbar', 'bubble'], 'chat']]
+    const SECTIONS = [['名單', ['tabDim', 'groupDim']], ['視窗', ['frame', 'mode'], 'win'], ['對話框設置', ['dpMode', 'toolbar', 'bubble'], 'chat']]
     const previewOf = (kind, items) => (kind && items.some(i => PREVIEW_OF[kind].includes(i.key)) ? kind : '')
     const sections = computed(() => SECTIONS.map(([title, keys, kind]) => {
       const items = shown.value.filter(i => keys.includes(i.key))
