@@ -11,6 +11,8 @@ import { isRoomChat, roomIdOf } from '../../lib/mobile/mobile-rooms.mjs'
 import { androidBridge } from '../../lib/mobile/mobile.mjs'
 import { bindShellEvents } from '../../lib/mobile/shell-events.mjs'
 import { speakerFor } from '../../lib/mobile/mobile-speak.mjs'
+import { phonePrefsSaver } from './phone-vibrate.mjs'
+import { createPhoneVoice } from './phone-voice.mjs'
 import { avatarFor } from '../../lib/avatar/avatar.mjs'
 import { normalizeSize, sideAutoFolded, switchMode, toggleCollapsed } from '../../lib/roster/merge.mjs'
 import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
@@ -69,7 +71,10 @@ export const taskMgr = createTaskManager({ api: taskManagerApi, getFriends: () =
 export const voice = createVoiceUi({ invoke, hub: core.hub, createMic, createAudio: browserAudio, reactive })
 bindShellEvents(window, core.hub)
 export const phoneShell = androidBridge(window)
-export const readAloud = speakerFor({ isPhone, phoneRead: phoneShell?.read, desktop: voice, voice: () => savedMe.mobilePrefs?.voice?.tts_voice ?? '', reactive, log: m => console.info('[ASN]', m) })
+export const phonePrefs = reactive({ value: savedMe.mobilePrefs })
+export const savePhonePrefs = phonePrefsSaver({ store: meStore, base: savedMe, resave: () => saveMe() })
+export const phoneVoice = createPhoneVoice({ prefs: phonePrefs, save: savePhonePrefs, read: phoneShell?.read, reactive, log: m => console.info('[ASN]', m) })
+export const readAloud = speakerFor({ isPhone, phoneRead: phoneShell?.read, desktop: voice, voice: () => phoneVoice.cfg().tts_voice, reactive, log: m => console.info('[ASN]', m) })
 export const phoneDict = isPhone ? createPhoneDictApi({ shell: phoneShell, reactive, log: m => console.info('[ASN]', m) }) : null
 export const phoneCall = isPhone ? createPhoneCallApi({ shell: phoneShell, send: (id, text, opts) => core.send(id, text, opts), reactive, log: m => console.info('[ASN]', m), holdBack: narrowHangUpOnBack.hold }) : null
 export const callTick = ref(0)                 // 通話狀態變動時加一，讓「關閉閒置」的可用判斷重算
@@ -82,7 +87,7 @@ export const voiceCfg = reactive(normalizeCfg(caps.localSpeech ? await voiceApi.
 core.on('notify', n => {
   const plan = notifyPlan(n, notifyPrefs.value, me.status, { desktop: caps.desktopToast })
   if (plan.sound) SOUNDS[plan.sound]?.()
-  if (shouldAutoSpeak(n, voiceCfg, me.status) && !callBeats.anyCall()) readAloud?.speakAuto(`auto:${n.friend.id}:${Date.now()}`, n.line)   // 預設關
+  if (isPhone ? phoneVoice.autoSpeak(n, { foreground: document.visibilityState === 'visible', calling: callBeats.anyCall() }) : shouldAutoSpeak(n, voiceCfg, me.status) && !callBeats.anyCall()) readAloud?.speakAuto(`auto:${n.friend.id}:${Date.now()}`, n.line)   // 預設關
   if (n.shake) void windowApi.shake(n.friend.id, ui.mode === 'merged')   // 整合模式抖整個主視窗
   if (plan.toast) void windowApi.showToast({ cid: n.friend.id, title: plain(n.friend.nick), line: n.line, status: n.friend.status, hue: n.friend.hue, dp: n.friend.dp, av: (a => (a.kind === 'upload' ? a.src : null))(avatarFor(n.friend, { avatars: avatars.value })) })
 })
