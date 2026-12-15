@@ -343,6 +343,24 @@ async fn _2622_轉好的名字_夥伴同步與名單都帶同一個編號() {
     assert_eq!(agent["partner_id"], id, "名單宣告同一個編號，後台才列得出來：{roster}");
 }
 
+#[tokio::test]
+async fn _2622_待編號臨時號_夥伴同步沒有它_名單列出但不宣告編號() {
+    let mut r = rig_ps(&[(5001, "my partner", SID_A)], &[], &[], None, true).await;
+    let bare = json!({"pid": 5002, "name": "T-新", "cwd": "D:/x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 1});
+    std::fs::write(r.h.sessions.path().join("5002.json"), bare.to_string()).unwrap();
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    r.h.core.refresh_roster(T0 + 2_000).await;
+    assert!(r.h.core.roster.iter().find(|w| w.pid == 5002).and_then(|w| w.partner_id.as_ref()).is_some(), "待編號視窗本機有臨時號");
+    let sync = r.h.fr.st.lock().unwrap().partner_posts.last().cloned().unwrap();
+    assert!(sync["windows"].as_array().unwrap().iter().all(|w| w["name"] != "T-新"), "夥伴同步沒有待編號視窗：{sync}");
+    let roster = r.h.fr.rosters().last().cloned().unwrap();
+    let agents = roster["agents"].as_array().unwrap();
+    let fresh = agents.iter().find(|a| a["name"] == "T-新").expect("名單列出待編號視窗");
+    assert!(fresh.get("partner_id").is_none(), "待編號臨時號不宣告：{roster}");
+    let renamed = agents.iter().find(|a| a["name"] == "my-partner").expect("名單有轉好的名字");
+    assert!(renamed["partner_id"].is_string(), "有正式編號的照宣告：{roster}");
+}
+
 #[test]
 fn _2622_名單上傳在組好之後換成轉好的名字_問的是名單顯示開關() {
     let src = include_str!("../core/roster_upload.rs");
