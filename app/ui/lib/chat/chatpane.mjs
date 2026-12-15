@@ -15,7 +15,6 @@ import { ActionBar } from './actionbar.mjs'
 import { TermView } from '../term/term-view.mjs'
 import { RemoteView } from '../term/term-remote.mjs'
 import { RemoteInput, INPUT_LABEL, INPUT_TIP } from '../term/term-remote-input.mjs'
-import { TERM_KEYS, KEYS_TEXT } from '../term/term-keys.mjs'
 import { TERM_BTN_MSG, TERM_BTN_TERM } from '../term/term-entry.mjs'
 import { viewedBarLine } from '../term/term-viewed.mjs'
 import { headerPsm } from '../tasks/tasks.mjs'
@@ -41,6 +40,7 @@ import { UsageBar } from '../usage/usage-bar.mjs'
 import { CHATPANE_PROPS } from './chatpane/props.mjs'
 import { CHATPANE_TEMPLATE } from './chatpane/template.mjs'
 import { OpenWaitPane } from '../term/open-wait-pane.mjs'
+import { TermKeyArea } from '../term/term-key-area.mjs'
 import { VoiceScreen } from '../../parts/voice-screen.mjs'
 
 const { computed, ref, watch } = Vue
@@ -48,7 +48,7 @@ const STATUS = STATUS_LABEL   // 狀態字來自 partner-status.mjs 的唯一對
 
 export const ChatPane = {
   name: 'ChatPane',
-  components: { ...UI_KIT, UsageBar, Annotator, ActionBar, CallView, ConfirmCards, AsnAvatar, TermView, RemoteView, RemoteInput, AttActions, AttPhoto, OpenWaitPane, VoiceScreen },
+  components: { ...UI_KIT, UsageBar, Annotator, ActionBar, CallView, ConfirmCards, AsnAvatar, TermView, RemoteView, RemoteInput, AttActions, AttPhoto, OpenWaitPane, TermKeyArea, VoiceScreen },
   props: CHATPANE_PROPS,
   emits: ['send', 'nudge', 'toggle-dp', 'attach', 'call-state', 'group-decide', 'group-menu', 'remote-started', 'remote-ended', 'back', 'op-hold', 'op-release', 'usage-open', 'urls-open', 'bar-record', 'viewed-stop', 'viewer'],
   setup(props, { emit }) {
@@ -66,7 +66,7 @@ export const ChatPane = {
       composeLocked, tvEl, onTermUsed, abEl, canReopen, reopenPartner, termCompose, composeHint, composeTitle, sendLabel,
       collapsed, classes, side, displayOnly, loginText, isNotice, warn, barArrow, foldLocked, foldTip, lay,
       isLine, lineRow, lrows, scrollDown, followTail, showLatest, getKeep, setKeep, setHoldUntil, noteText, onScroll, onRemoteScreen,
-      keyRowShown, keysUsable, pressKey, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
+      keyRowShown, pendingTerm, keysUsable, pressKey, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
       restoreDraft, send, mention, menuEl, mentionMore, syncMore, bodyHtml, composeFocus, lcToolsOpen,
       lcTyping, openLcTools, onComposeFocus, onComposeBlur, onDraftInput, pickMention, onComposeKey, onEnter,
       nudge
@@ -110,7 +110,7 @@ export const ChatPane = {
     const toPsm = computed(() => (props.friend?.room === true || props.noBar ? props.friend?.psm ?? '' : headerPsm(props.friend?.psm)))
     const waitTermOn = ref(false)
     watch(() => props.friend?.id, () => { waitTermOn.value = false })
-    return { waitTermOn, usageV, usageShown, usageRecalc, usageSince, usageSinceReset, barMsg, barLook, bar, say, abEl, canReopen, reopenPartner, opHold, opRelease, opPressHold, opPressRelease, onOpNote, onOpRecord, TERM_KEYS, KEYS_TEXT, keyRowShown, keysUsable, pressKey, copyScreen, copyNote, numberKeyList, urlRow, onUrlRow, openLogin, onRemoteScreen, lineRow, composeFocus, lcToolsOpen, lcTyping, openLcTools, onComposeFocus, onComposeBlur, camEl, openCamera, pickCamera, cameraMissed, cameraCancelled, canJump, jumpLabel, jumpMember, onSpk, isLine, lrows, clockLabel, sysLine, sentStateText, plusOpen, onToolbarClick, sendLabel, termCompose, inputPhase, waitSnap, onInputRefused, restoreDraft, tvEl, onTermUsed, rvEl, typingEndedNote, rinEl, setRemoteBar, remoteLive, mSwitch, mToggle, showMsgs, showTerm, TERM_BTN_MSG, TERM_BTN_TERM, paneTermShown, remoteTyping, canRemoteInput, typingShown, INPUT_LABEL, INPUT_TIP, canRemote, remoteOn, remoteShown, termBar, canTermView, termViewOn, termShown, termEntryView, toggleTerm, termViewName, termPartnerId, dupCloseLabel, closeDup, dupPressed, toPsm, displayOnly, composeLocked, DISPLAY_ONLY_TAG, actAt, tapMsg, replying, canReply, startReply, copyMsg, cancelReply, msgQuote, jumpTo, mention, menuEl, mentionMore, syncMore, MENTION_MORE_HINT, bodyHtml, onDraftInput, pickMention, onComposeKey, speakerAv, spkOff, spkVendorKey, isRoom, opsItems, groupItems, pickMenu, isVoiceMsg, showDictBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody,CALL_END_NOTE, showCallBtn, isAsn, isNotice, noticeDevOf, warn, loginText, renderMarkdown, onBodyClick, onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, onEnter, call, callActive, startCall, hangUp, micClick, msgKey, msgTier, msgStatusTip, readLabel, readTitle, spk, speaking, speakTip, speak, micTip, docEl, FILE_ACCEPT, formatBytes, STATUS, EMO, sideCol, side, composeHint, composeTitle, collapsed, classes, lay, barArrow, foldTip, draft, pickerOpen, nudgeCooling, msgsEl, composeEl, noteText, onScroll, showLatest, toLatest: scrollDown, scrollDown: followTail, emo, plain, initial, fmt, fmtDate, send, nudge, insertEmo, fileEl, shotOk, annot, startShot, annotDone, annotCancel, photoBusy, revealSaved, openSaved, pickPhoto, onPaste, viewer, viewerHere, viewerOpen, expired, openPhoto, saveViewer, closeViewer, stepViewer, swipeDown, swipeUp, swipeCancel, photoTitle,foldLocked, zoom, zoomer, pvStyle, pvTall, onPvLoad, imgsOf, filesOf, picState, picSrc, picBox, picActs, picNote, picBig, gridCellPx, attItems, fileItems, fileHint, actPhoto, useGrid, wantInline, NOTICE_SCREEN_LABEL }
+    return { waitTermOn, usageV, usageShown, usageRecalc, usageSince, usageSinceReset, barMsg, barLook, bar, say, abEl, canReopen, reopenPartner, opHold, opRelease, opPressHold, opPressRelease, onOpNote, onOpRecord, keyRowShown, pendingTerm, keysUsable, pressKey, copyScreen, copyNote, numberKeyList, urlRow, onUrlRow, openLogin, onRemoteScreen, lineRow, composeFocus, lcToolsOpen, lcTyping, openLcTools, onComposeFocus, onComposeBlur, camEl, openCamera, pickCamera, cameraMissed, cameraCancelled, canJump, jumpLabel, jumpMember, onSpk, isLine, lrows, clockLabel, sysLine, sentStateText, plusOpen, onToolbarClick, sendLabel, termCompose, inputPhase, waitSnap, onInputRefused, restoreDraft, tvEl, onTermUsed, rvEl, typingEndedNote, rinEl, setRemoteBar, remoteLive, mSwitch, mToggle, showMsgs, showTerm, TERM_BTN_MSG, TERM_BTN_TERM, paneTermShown, remoteTyping, canRemoteInput, typingShown, INPUT_LABEL, INPUT_TIP, canRemote, remoteOn, remoteShown, termBar, canTermView, termViewOn, termShown, termEntryView, toggleTerm, termViewName, termPartnerId, dupCloseLabel, closeDup, dupPressed, toPsm, displayOnly, composeLocked, DISPLAY_ONLY_TAG, actAt, tapMsg, replying, canReply, startReply, copyMsg, cancelReply, msgQuote, jumpTo, mention, menuEl, mentionMore, syncMore, MENTION_MORE_HINT, bodyHtml, onDraftInput, pickMention, onComposeKey, speakerAv, spkOff, spkVendorKey, isRoom, opsItems, groupItems, pickMenu, isVoiceMsg, showDictBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody,CALL_END_NOTE, showCallBtn, isAsn, isNotice, noticeDevOf, warn, loginText, renderMarkdown, onBodyClick, onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, onEnter, call, callActive, startCall, hangUp, micClick, msgKey, msgTier, msgStatusTip, readLabel, readTitle, spk, speaking, speakTip, speak, micTip, docEl, FILE_ACCEPT, formatBytes, STATUS, EMO, sideCol, side, composeHint, composeTitle, collapsed, classes, lay, barArrow, foldTip, draft, pickerOpen, nudgeCooling, msgsEl, composeEl, noteText, onScroll, showLatest, toLatest: scrollDown, scrollDown: followTail, emo, plain, initial, fmt, fmtDate, send, nudge, insertEmo, fileEl, shotOk, annot, startShot, annotDone, annotCancel, photoBusy, revealSaved, openSaved, pickPhoto, onPaste, viewer, viewerHere, viewerOpen, expired, openPhoto, saveViewer, closeViewer, stepViewer, swipeDown, swipeUp, swipeCancel, photoTitle,foldLocked, zoom, zoomer, pvStyle, pvTall, onPvLoad, imgsOf, filesOf, picState, picSrc, picBox, picActs, picNote, picBig, gridCellPx, attItems, fileItems, fileHint, actPhoto, useGrid, wantInline, NOTICE_SCREEN_LABEL }
   },
   template: CHATPANE_TEMPLATE,
 }

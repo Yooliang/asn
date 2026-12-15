@@ -8,6 +8,7 @@ export const AsnLaunchStage = {
     formStep: { type: Number, default: 1 },
     picked: { type: Boolean, default: false },
     progress: { type: Object, default: null },
+    canView: { type: Boolean, default: false },
     chips: { type: Array, default: () => [] },
   },
   setup(props) {
@@ -17,7 +18,7 @@ export const AsnLaunchStage = {
     const onVisibility = () => { paused.value = hidden() }
     globalThis.document?.addEventListener?.('visibilitychange', onVisibility)
     onBeforeUnmount(() => globalThis.document?.removeEventListener?.('visibilitychange', onVisibility))
-    const stage = computed(() => launchStage({ formStep: props.formStep, picked: props.picked, progress: props.progress }))
+    const stage = computed(() => launchStage({ formStep: props.formStep, picked: props.picked, progress: props.progress, canView: props.canView }))
     const toneOf = i => (i + 1 < stage.value.step ? 'done' : i + 1 > stage.value.step ? '' : stage.value.tone)
     return { LAUNCH_STEPS, paused, stage, toneOf }
   },

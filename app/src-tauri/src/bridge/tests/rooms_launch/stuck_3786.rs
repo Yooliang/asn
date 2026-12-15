@@ -95,6 +95,14 @@ async fn _3786_開窗逾時_讀一次回報代號_代號變了才重報_沒變�
 }
 
 #[tokio::test]
+async fn _3786_畫面不是每個輪詢都讀_要隔一段時間才再讀一次() {
+    let mut p = pharness(vec![seen("trust")], None, (100, 1_000, 20)).await;
+    run_one(&mut p, "T-節流", json!({}), 1_400).await;
+    let reads = p.env.reads.load(std::sync::atomic::Ordering::SeqCst);
+    assert!((4..=14).contains(&reads), "輪詢每 20 毫秒一次，讀畫面應該每 100 毫秒才一次（約 10 次），實際 {reads} 次");
+}
+
+#[tokio::test]
 async fn _3786_代號一直沒變_只回報兩次_第一次與放棄() {
     let mut p = pharness(vec![seen("unknown")], None, (100, 700, 20)).await;
     let r = run_one(&mut p, "T-卡2", json!({}), 1100).await;
