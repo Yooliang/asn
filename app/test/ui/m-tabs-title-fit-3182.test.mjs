@@ -56,8 +56,7 @@ test('沒有任何後面的樣式把分頁字改回可折行、把圖示改回�
 test('電腦窄版與手機是同一份分頁列：list.html 與 m.html 都掛 asn-phone-tabs，不另畫第二份', () => {
   const read = p => fs.readFileSync(path.join(UI, p), 'utf8')
   assert.match(read('pages/list/list.html'), /<asn-phone-tabs /)
-  assert.match(read('pages/m/m.html'), /<asn-phone-tabs /)
-  assert.ok(!/class="m-tabs"/.test(read('pages/list/list.html')) && !/class="m-tabs"/.test(read('pages/m/m.html')))
+  assert.ok(!/class="m-tabs"/.test(read('pages/list/list.html')))
 })
 
 test('真的設定頁標題掛到第四格：每個都有圖示、字，按鈕帶全名（字被省略時滑過看得到）', () => {

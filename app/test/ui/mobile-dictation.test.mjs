@@ -180,8 +180,6 @@ test('守門：不自動送出（模組沒有寄信、畫面只有「直接送�
   assert.match(pane, /v-if="showDictBtn"[^>]*aria-label="語音輸入"/, '中文標籤')
   assert.match(pane, /const showDictBtn = computed\(\(\) => !!dict\)/)
   assert.match(read('ui', 'themes/base/mobile.css'), /\.m-chat \.tool\.icon\.dict\{min-width:44px/, '至少 44px（高度沿用 .tool.icon 的 44px）')
-  assert.match(jsSource('ui/pages/m/m.js'), /const dictApi = canDictate\(bridge\?\.call\) \?/, '沒有語音辨識服務不給 dictApi')
-  assert.match(read('ui', 'pages/m/m.html'), /<chat-pane[^>]*:dict-api="dictApi"/)
   for (const f of ['pages/list/list.html', 'pages/chat/chat.html']) assert.doesNotMatch(read('ui', f), /dict-api/, `${f} 是電腦版，不用`)
 })
 

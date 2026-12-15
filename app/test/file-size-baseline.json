@@ -52,7 +52,7 @@
     "test/ui/android.test.mjs": 566,
     "test/ui/event-gate.test.mjs": 566,
     "test/ui/name-key-guard.test.mjs": 772,
-    "test/ui/photo.test.mjs": 530,
+    "test/ui/photo.test.mjs": 526,
     "test/ui/pr-checklist.test.mjs": 795
   }
 }

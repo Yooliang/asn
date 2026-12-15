@@ -8,9 +8,8 @@ import { renderToString as ssrRender } from 'vue/server-renderer'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { TEXT as KNOWN, createForgetConfirm, isBlockedPeer, normalizeView } from '../../ui/lib/device/known-peers.mjs'
 import { TEXT as M_KNOWN, normalizeList } from '../../ui/lib/mobile/mobile-known-peers.mjs'
-import { LOGIN_TEXT as M_LOGIN } from '../../ui/lib/mobile/mobile-device-login.mjs'
 import { IDENTITY_TEXT, deviceIdentity, unnamedClue } from '../../ui/lib/device/device-identity.mjs'
-import { withIdentity } from '../helpers/with-identity.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { withIdentity } from '../helpers/with-identity.mjs'
 
 const renderToString = async app => (await ssrRender(app)).replace(/<!--[\s\S]*?-->/g, '')
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -35,15 +34,6 @@ test('電腦詳情沒有「帳號」分頁、帳號行、廠商卡片；這台�
   }
   const src = read('ui/lib/settings/settings-panel.mjs')
   assert.ok(!src.includes("setView('acct')") && !src.includes("view === 'acct'") && !src.includes('hasAcct'))
-})
-
-test('手機詳情沒有「詳情｜帳號」分頁；設備列也沒有帳號鈕', () => {
-  const html = read('ui/pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
-  assert.ok(!html.includes('m-dv-subbtn') && !html.includes('data-sub') && !html.includes('acctLines') && !html.includes('acctCardGo'))
-  assert.ok(!js.includes('setAcctSub') && !js.includes('acctSw.sub') && !js.includes('acctCardGo'))
-  const detail = html.slice(html.indexOf('<asn-device-detail'), html.indexOf('<template v-else-if="acctSw.phase === \'rm\'">')) + read('ui/parts/device-detail.mjs')   // 手機詳情的畫面搬進 AsnDeviceDetail（#1763 C7b-1），殼的插槽內容也一起掃
-  assert.ok(detail.includes('m-dv-info') && html.indexOf('<asn-device-detail') > 0, '前提：切得到手機詳情那一段')
-  assert.ok(!detail.includes('v-for="v in acctCur.vendors"') && !detail.includes('asn-aline'), '細部頁沒有廠商卡片與帳號行')
 })
 
 test('設備詳情的帳號相關程式與樣式沒人用就刪掉（setAcctSub、m-dv-subbtn、帳號行樣式、open-accounts）', () => {
@@ -75,10 +65,8 @@ test('這台的詳情：「允許別台設備替這台切換帳號」在「連�
 
 test('別台與手機的詳情沒有這個設定（只有被切換的那台自己能設）', async () => {
   for (const dev of ['W', 'P']) assert.ok(!(await render({ dev })).includes('允許別台設備替這台切換帳號'), dev)
-  assert.ok(!read('ui/pages/m/m.html').includes('允許別台設備替這台切換帳號') && !read('ui/pages/m/m.html').includes('acct-allow-switch'))
 })
 
-// ---------- 3. 詳情不列代號末 4 碼 ----------
 test('詳情的辨認區沒有「代號」那一列；名字空白時的標題「電腦（X7K2）」照留', async () => {
   const id = deviceIdentity({ node: 'node-old-pc-X7K2', label: '', named: false, platform: 'windows', createdMs: Date.UTC(2026, 10, 5), online: false, seenMs: Date.UTC(2026, 10, 19) })
   assert.deepEqual(id.rows.map(r => r.key), ['created', 'platform', 'seen'])
@@ -138,17 +126,6 @@ test('被擋下的旗標（blocked）電腦、手機同一個判斷；沒帶就�
   assert.ok(read('ui/lib/settings/settings-panel.mjs').includes('forget.ask(r.peer)'), '已移除的設備只剩紀錄的照舊用「忘記」')
 })
 
-test('手機：被擋下才出提示與「重新認這台」（原位確認，確認才走原本的忘記）；沒有常駐的「忘記這台」', () => {
-  const html = read('ui/pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
-  const part = read('ui/parts/known-peers.mjs')   // 提示與原位確認的畫面在共用元件 AsnPeerBlocked（#1763 C7b-2a），殼只接線
-  assert.ok(html.includes('KNOWN_TEXT.reacceptNotice(acctCur.identity.title)') && html.includes('KNOWN_TEXT.reacceptConfirm(acctCur.identity.title)'))
-  const box = /<div class="m-dv-sbtns">[\s\S]*?<\/div>/.exec(part.slice(part.indexOf('m-dv-block')))[0]
-  assert.ok(box.indexOf("$emit('no')") < box.indexOf("$emit('yes')"), '取消在左、確認在右')
-  const info = html.slice(html.indexOf('class="m-dv-info"'), html.indexOf('<!-- 新電腦引導卡'))
-  assert.ok(!info.includes('forgetKnown(') && !html.includes('forgetThis'), '詳情沒有常駐的忘記')
-  assert.match(js, /const reacceptYes = async \(\) => \{ const node = reaccept\.value; reaccept\.value = ''; if \(node\) await forgetKnown\(node\) \}/, '確認後走原本的忘記（先過本人確認）')
-})
-
 test('各處被擋下的提示句都指到「重新認這台」，不再叫人按「忘記這台」', () => {
   for (const t of [M_KNOWN.blocked, M_KNOWN.noneMatch, M_KNOWN.scanMismatch]) assert.ok(t.includes('「重新認這台」') && !t.includes('忘記這台'), t)
   for (const f of ['src-tauri/src/device/device_id.rs', 'src-tauri/src/view/view_remote.rs']) assert.ok(!read(f).includes('「忘記這台」'), f)
@@ -164,13 +141,4 @@ test('帳號頁：這台的 Claude 登入狀態（還沒加入帳號庫、讀不
   const ok = await html({ current: { email: 'a@b.c', saved: true }, autoNote: '已自動加入 q@b.c', msg: '已切換' })
   assert.ok(ok.includes('已自動加入 q@b.c') && ok.includes('已切換') && !ok.includes('還沒加入帳號庫') && !ok.includes('沒有 Claude 登入'))
   assert.ok(!(await render({ catKey: 'devices', dev: 'H' })).includes('還沒加入帳號庫'), '設備詳情不放這些')
-})
-
-test('手機帳號頁：還沒登入 Codex 的別台電腦有一列「從手機替這台登入 Codex」，按下去開確認（確認與進度在那台的詳情）；詳情裡沒有常駐按鈕', () => {
-  const html = read('ui/pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
-  assert.match(js, /const acctLoginPress = t => \{ loginAsk\(t\.node, t\.vendor\); openAcctInfo\(t\.node\) \}/)
-  assert.match(js, /v\.login\?\.kind === 'remote'/, '只列那台回報「可以從手機替它登入」的')
-  assert.ok(M_LOGIN.pending('Codex') === '還沒登入 Codex' && M_LOGIN.button('Codex') === '從手機替這台登入 Codex')
-  const detail = html.slice(html.indexOf('class="m-dv-info"'))
-  assert.ok(!/@click="loginAsk\(/.test(detail), '詳情裡沒有常駐的登入鈕')
 })

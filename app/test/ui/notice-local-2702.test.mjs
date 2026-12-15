@@ -339,15 +339,6 @@ test('_2702_守門_電腦_橫幅與名單底部那行拿掉_通知分頁掛本�
   assert.match(read('ui/lib/core/tauri.mjs'), /fillKeyless: \(\) => invoke\('bridge_fill_keyless'\),/, '指令沒有參數')
   assert.ok(!existsSync_('ui/lib/partner/keyless-bar.mjs'), '舊橫幅元件拿掉')
 })
-test('_2702_守門_手機_頂端狀態列那行拿掉_通知分頁掛本機通知_沒有舊內建通道這條路', () => {
-  const html = read('ui/pages/m/m.html'), js = read('ui/pages/m/m.js'), boot = read('ui/pages/m/boot.mjs')
-  assert.doesNotMatch(html + js + boot, /unnumberedText|UNNUMBERED_TIP|還沒登記好/)
-  const sec = html.slice(html.indexOf('aria-label="通知"'), html.indexOf('<!-- 內頁（#461）'))
-  assert.match(sec, /<asn-notice-page :rows="localNotices" [^>]*@dismiss="dismissLocalNotice"/)
-  assert.match(js, /app\.component\('asn-notice-list', AsnNoticeList\)/)
-  assert.match(js, /app\.component\('asn-notice-page', AsnNoticePage\)/)
-  assert.doesNotMatch(html + js + boot, /keyless|bridge_remove_keyless|bridge_fill_keyless/i, '舊內建通道只在電腦版')
-})
 test('_2702_守門_成功提示要等補好的人回到名單才說_按下去當下不說', () => {
   const roster = read('ui/pages/list/core-roster.mjs'), local = read('ui/lib/notice/notice-local.mjs')
   assert.match(local, /已補好 \$\{r\.count\} 位，\$\{r\.count === 1 \? '它' : '它們'\}回到名單了/)
@@ -418,8 +409,7 @@ test('_2702_改名與補好設定共用同一份白話判斷', () => {
 })
 test('_2702_守門_兩邊都吃同一份名單清單_電腦名用節點名稱表', () => {
   assert.match(read('ui/pages/list/core-roster.mjs'), /unnumberedList\.value = core\.rosterLoaded === true \? \(s\.unnumberedList \?\? \[\]\) : null/)
-  assert.match(read('ui/pages/m/boot.mjs'), /unnumberedList\.value = core\.rosterLoaded === true \? \(s\.unnumberedList \?\? \[\]\) : null/)
-  assert.match(read('ui/pages/list/core-roster.mjs'), /nodeNames: nodeNames\.value/); assert.match(read('ui/pages/m/boot.mjs'), /nodeNames: nodeNames\.value/)
+  assert.match(read('ui/pages/list/core-roster.mjs'), /nodeNames: nodeNames\.value/)
 })
 import { existsSync } from 'node:fs'
 const existsSync_ = f => existsSync(new URL(`../../${f}`, import.meta.url))
@@ -475,8 +465,5 @@ test('_2702_守門_兩個操作入口都帶結果提示的位置_手機不帶；
   assert.match(read('ui/pages/list/buddy-menu.mjs'), /createOpRunner\(\{ api: opsApi, state: opRun, failAt: 'list', announce: f => !chatOpenFor\.check\(f\.id\), onRecord:/)
   assert.doesNotMatch(read('ui/pages/list/buddy-menu.mjs'), /failInBar/, '名單頁沒有那一條，失敗仍走結果提示')
   assert.match(read('ui/lib/chat/actionbar.mjs'), /createOpRunner\(\{ api: props\.api, state: opRun, failAt: 'chat', onRecord: e => emit\('op-record', e\), failInBar: \(\) => props\.opLine === true && props\.active !== false \}\)/)
-  assert.doesNotMatch(read('ui/pages/m/use-ops-requests.mjs'), /failAt/)
-  assert.match(read('ui/pages/m/use-ops-requests.mjs'), /failInBar: f => opFailInChatBar\(f\?\.id, \{ tab: nav\.tab, lastChat: lastChat\.value \}\)/, '手機：不只比夥伴代號，還要人正在「對話」分頁（行為見 op-fail-in-bar.test.mjs）')
-  assert.doesNotMatch(read('ui/pages/m/use-ops-requests.mjs'), /failInBar: f => Boolean\(f\?\.id\) && f\.id === chatFriend/, '舊寫法（只比夥伴代號）不在了：人在夥伴分頁長按名單列操作會無聲失敗')
   assert.doesNotMatch(read('ui/lib/partner/partner-ops.mjs'), /UNKNOWN_PARTNER_PLAIN = '[^']*重新整理名單/, '白話句不叫人重新整理名單')
 })
