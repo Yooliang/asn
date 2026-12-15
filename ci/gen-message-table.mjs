@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 import { MESSAGES, D_THRESHOLDS, PUSH_THRESHOLD, LEVEL_NAME, LEVELS, PLACE_NAME } from '../app/ui/lib/notice/message-table.mjs'
 import { enterD, pushLevel } from '../app/ui/lib/notice/notify.mjs'
 
@@ -33,7 +34,7 @@ export function renderMessageTable(table = MESSAGES, thresholds = D_THRESHOLDS, 
 }
 
 const here = fileURLToPath(import.meta.url)
-if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === pathToFileURL(here).href) {
+if (isMainScript(import.meta.url)) {
   const out = path.join(path.dirname(here), '..', DOC_PATH)
   fs.writeFileSync(out, renderMessageTable())
   console.log('已寫入', DOC_PATH)

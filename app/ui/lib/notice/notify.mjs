@@ -1,4 +1,4 @@
-import { MESSAGES, D_THRESHOLDS, PUSH_THRESHOLD, ADJUST_OFF, ADJUST_MAX, SECONDS_AUTO } from './message-table.mjs'
+import { MESSAGES, D_THRESHOLDS, PUSH_THRESHOLD, ADJUST_MUTE, ADJUST_MAX, SECONDS_AUTO } from './message-table.mjs'
 import { toastDuration } from '../core/ui-kit.mjs'
 
 const TOKEN = /\{([a-zA-Z]+)\}/g
@@ -12,7 +12,7 @@ export function fillText(row, slots = {}) {
   return { ok: true, text: row.text.replace(TOKEN, (_, k) => String(slots[k])) }
 }
 
-export const cleanAdjust = v => (Number.isInteger(v) && v >= ADJUST_OFF && v <= ADJUST_MAX ? v : 0)
+export const cleanAdjust = v => (Number.isInteger(v) && v >= ADJUST_MUTE && v <= ADJUST_MAX ? v : 0)
 
 export const effectivePriority = (row, adjust = () => 0) => (row.adjustable ? row.priority + cleanAdjust(adjust(row.key)) : row.priority)
 

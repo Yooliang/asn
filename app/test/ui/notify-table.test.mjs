@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { MESSAGES, PLACES, LEVELS, BACKGROUNDS, SLOT_TYPES, D_THRESHOLDS, PUSH_THRESHOLD, ADJUST_OFF, ADJUST_MAX, DANGER_MIN_PRIORITY, SECONDS_AUTO } from '../../ui/lib/notice/message-table.mjs'
+import { MESSAGES, PLACES, LEVELS, BACKGROUNDS, SLOT_TYPES, D_THRESHOLDS, PUSH_THRESHOLD, ADJUST_MUTE, ADJUST_MAX, DANGER_MIN_PRIORITY, SECONDS_AUTO } from '../../ui/lib/notice/message-table.mjs'
 import { createNotify, enterD, fillText, effectivePriority, pushLevel, cleanAdjust } from '../../ui/lib/notice/notify.mjs'
 import { createBannerHost, AsnBannerHost } from '../../ui/lib/notice/banner-host.mjs'
 import { barSink, bannerSink } from '../../ui/lib/notice/notify-sinks.mjs'
@@ -251,17 +251,17 @@ test('#4361 頂端橫幅宿主：真的掛載，文字、動作鈕、關閉鈕�
 const adj = (over = {}) => row({ level: 'info', priority: 50, adjustable: true, backend: '', ...over })
 
 test('#4361 分數：實際分數＝基礎加使用者調整，關＝-100 一定低於 0，不可調的列不受影響', () => {
-  assert.equal(ADJUST_OFF, -100)
-  for (const r of [adj({ priority: 30 }), adj({ priority: 99 }), adj({ priority: 0 })]) assert.ok(effectivePriority(r, () => ADJUST_OFF) < 0, '關掉任何基礎分都低於 0')
+  assert.equal(ADJUST_MUTE, -100)
+  for (const r of [adj({ priority: 30 }), adj({ priority: 99 }), adj({ priority: 0 })]) assert.ok(effectivePriority(r, () => ADJUST_MUTE) < 0, '關掉任何基礎分都低於 0')
   assert.equal(effectivePriority(adj(), () => 10), 60)
-  assert.equal(effectivePriority(adj({ adjustable: false }), () => ADJUST_OFF), 50, '不可調的列忽略調整值')
-  assert.deepEqual([cleanAdjust(5), cleanAdjust(1.5), cleanAdjust('5'), cleanAdjust(-101), cleanAdjust(ADJUST_MAX + 1), cleanAdjust(ADJUST_OFF)], [5, 0, 0, 0, 0, -100])
+  assert.equal(effectivePriority(adj({ adjustable: false }), () => ADJUST_MUTE), 50, '不可調的列忽略調整值')
+  assert.deepEqual([cleanAdjust(5), cleanAdjust(1.5), cleanAdjust('5'), cleanAdjust(-101), cleanAdjust(ADJUST_MAX + 1), cleanAdjust(ADJUST_MUTE)], [5, 0, 0, 0, 0, -100])
   assert.deepEqual([pushLevel(-1), pushLevel(0), pushLevel(PUSH_THRESHOLD - 1), pushLevel(PUSH_THRESHOLD)], ['off', 'page', 'page', 'push'])
 })
 
 test('#4361 notify：使用者關掉（-100）就完全不顯示、不寫通知分頁、有 log；調高會跨過門檻', () => {
   const C = fakeSink(), D = fakeSink(), logs = []
-  let v = ADJUST_OFF
+  let v = ADJUST_MUTE
   const r = rig([adj({ place: ['C'], level: 'plain', priority: 50 })], { C, D }, { adjust: () => v, log: (...a) => logs.push(a.join(' ')) })
   const res = r.notify('k', { peer: 'x' })
   assert.deepEqual([res.ok, res.muted, res.shown, res.wroteD], [true, true, [], false])
