@@ -5,7 +5,6 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { INPUT_TEXT, INPUT_TIP } from '../../ui/lib/term/term-remote-input.mjs'
 import { composeRemoteHint } from '../../ui/lib/chat/compose.mjs'
-import * as CK from '../../ui/lib/notice/confirm-kind.mjs'
 import { stripAnsi, joinWrapped } from '../../ui/lib/term/term-keys.mjs'
 import * as TK from '../../ui/lib/term/term-keys.mjs'
 import { frameToWrite } from '../../ui/lib/term/term-view.mjs'
@@ -82,7 +81,6 @@ test('新說法：等待、輸入框提示、INPUT_TIP 都是白話；「那台�
   assert.equal(INPUT_TEXT.waitReply, '正在連到那台電腦')
   assert.equal(composeRemoteHint('小乙', '辦公室'), '看辦公室「小乙」，送出即打字')
   assert.doesNotMatch(INPUT_TIP, /允許遠端在這台打字/)
-  assert.equal(CK.AWAITING_CONSENT_HINT, undefined)
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.ok(!pane.includes('consentHint') && !pane.includes('AWAITING_CONSENT_HINT'))
 })

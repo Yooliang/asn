@@ -9,7 +9,6 @@ import { foldBarArrow, SIDE_FOLD_LOCK_TIP, isCollapsed, msgLayout, paneClasses, 
 import { composeReply } from '../reply-quote.mjs'
 import { applyMention, markMentions, mentionOptions, mentionQuery } from '../mention.mjs'
 import { KEYS_TEXT, joinWrapped, findLoginUrls, findNumberedOptions, numberKeys, urlRowView } from '../../term/term-keys.mjs'
-import { confirmKindOf, confirmNoteOf } from '../../notice/confirm-kind.mjs'
 import { loginNote, warnKind } from '../../call/head-tone.mjs'
 import { displayOnlyHint, isDisplayOnly, remoteComposeOn } from '../../partner/display-only.mjs'
 import { keepScroll, olderNote, rearmed, wantsOlder } from '../scrollback.mjs'
@@ -141,11 +140,7 @@ export function usePaneCompose({
       nextTick(() => rinEl.value?.sendKey?.(k.seq))
     }
     const screenPlain = computed(() => joinWrapped(remoteScreen.value.text, remoteScreen.value.cols))
-    // 畫面停在 Claude 第一次的確認畫面（#1637）：只標出是哪一種、要選哪一項；原畫面照樣顯示，不代按
-    const confirmNote = computed(() => (remoteShown.value ? confirmNoteOf(confirmKindOf(screenPlain.value)) : ''))
-    const waitSnap = computed(() => remoteScreen.value.text)   // 送出後等那台連上時當底圖（#1647、#1762）：最後一幅畫面的原文（帶顏色）直接寫進打字用的 xterm，不轉純文字，等待時顏色不會不見
-    // 按鍵區第二列（#2738）：畫面上有編號選項就放數字鈕（前四個）；沒有才放網址長鈕（四格合併，一個網址直接開、兩個以上從下方滑出清單）。
-    // 兩種同時有時數字優先、網址不放
+    const waitSnap = computed(() => remoteScreen.value.text)
     const numberKeyList = computed(() => numberKeys(findNumberedOptions(screenPlain.value)))
     const urlRow = computed(() => urlRowView(numberKeyList.value.length ? [] : findLoginUrls(screenPlain.value)))
     const copyNote = ref('')
@@ -265,7 +260,7 @@ export function usePaneCompose({
       composeLocked, tvEl, onTermUsed, abEl, canReopen, reopenPartner, termCompose, composeHint, composeTitle, sendLabel,
       collapsed, classes, side, displayOnly, loginText, isNotice, warn, barArrow, foldLocked, foldTip, lay,
       isLine, lineRow, lrows, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, setHoldUntil, noteText, onScroll, onRemoteScreen,
-      keyRowShown, keysUsable, pressKey, confirmNote, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
+      keyRowShown, keysUsable, pressKey, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
       restoreDraft, send, mention, menuEl, mentionMore, syncMore, bodyHtml, composeFocus, lcToolsOpen,
       lcTyping, openLcTools, onComposeFocus, onComposeBlur, onDraftInput, pickMention, onComposeKey, onEnter,
       nudge
