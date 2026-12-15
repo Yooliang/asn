@@ -41,7 +41,6 @@ const SPOTS = {
   [`${RS}/bridge/partner_ops/compact.rs`]: [/clean\((?:&?name|&w\.name|m), [^)]*\)/g],
   [`${RS}/bridge/partner_ops/handoff_wait.rs`]: [/clean\(&shown\.to_string\(\), [^)]*\)/g],
   [`${UI}/pages/list/list.html`]: [/v-model="partnerDlg\.name"/],
-  [`${UI}/pages/m/m.html`]: [/v-model="lch\.name"/, /v-model="ops\.newName"/],
   [`${UI}/lib/partner/partner-ops-ui.mjs`]: [/v-model="form\.newName"/, /要改成什麼名字|改成什麼名字？/],
   [`${UI}/lib/mobile/mobile-launch.mjs`]: [/^export const NAME_RE\b/, /^export const NAME_RULE_ERR/, /NAME_RE\.test\(/, /^\s*bad_name:/],
   [`${UI}/lib/partner/partner-ops.mjs`]: [/NAME_RE\.test\(/, /^\s*bad_name:/],

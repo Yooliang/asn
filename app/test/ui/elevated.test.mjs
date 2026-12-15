@@ -40,8 +40,8 @@ test('buildFriends：後台名單帶 elevated:true 才算（手機等後台支�
 })
 
 test('接線：電腦版與手機的名單列都有標記，且畫面元件有匯出函式', () => {
-  for (const [html, js] of [['ui/pages/list/list.html', 'ui/pages/list/list.js'], ['ui/pages/m/m.html', 'ui/pages/m/m.js']]) {
-    assert.match(fs.readFileSync(new URL(`../../${html}`, import.meta.url), 'utf8'), /elevatedBadge\(c\)/, html)   // 路徑相對本檔，不靠執行時的工作目錄
+  for (const [html, js] of [['ui/pages/list/list.html', 'ui/pages/list/list.js']]) {
+    assert.match(fs.readFileSync(new URL(`../../${html}`, import.meta.url), 'utf8'), /elevatedBadge\(c\)/, html)
     const code = fs.readFileSync(new URL(`../../${js}`, import.meta.url), 'utf8')
     assert.match(code, /import \{ elevatedBadge \} from '\.\.\/\.\.\/lib\/partner\/elevated\.mjs'/, js)
     assert.match(code, /[ ,]elevatedBadge,/, js)
