@@ -1,20 +1,3 @@
-//! 遠端管理夥伴視窗（電腦端執行）：手機對話頁「⋯」選單下令，後台排進 `partner_op_pending`，這裡取走、在本機執行、回報 `partner_op_result`。
-//! 設計與安全規則見 docs/design/PARTNER-OPS.md；外掛控制檔格式見該文件「外掛控制檔格式」一節。
-//!
-//! 動作：info（唯讀）、rename、model、close、handover（換班接手）、resume（喚醒：視窗已關，用同一個 sessionId 在原工作資料夾接回對話）。作業系統動作（讀命令列、列程序、結束、開視窗）全走
-//! `launch/switch.rs` 的 `Os` 介面與 `OpsEnv`，測試用假實作，不會真的開視窗或結束程序。
-//!
-//! 守門（每條都有單元測試與還原驗證）：
-//! 1. 只依 `~/.claude/sessions/<pid>.json` 對上名字與 sessionId 才動手，對不上回錯；
-//! 2. 絕不用名稱或命令列字串去找程序（命令列只拿來確認「這個已確認的 pid 看起來是 claude」與讀它的啟動參數）；
-//! 3. 使用者自己開的視窗（父殼不是 ASN 開的）只結束 claude 與子孫，留下終端機，不送關閉訊息；
-//! 4. 除 info 外，本機設定「允許遠端開視窗」必須開著，執行前與動手前各驗一次；
-//! 5. 收發室視窗與 ASN 自己的視窗、不是 claude 的程序一律不動；
-//! 6. 每個操作都寫內建收發室 log 與該夥伴的往來記錄。
-//! 喚醒另有四道守門：sessionId 格式不合就不碰任何檔案；已有活著的同名或同 sessionId 視窗不開；
-//! 對話紀錄只比對檔名＝sessionId，工作資料夾必須在本機啟動設定的允許清單內；本機開關關著不開。
-
-
 use super::core::BridgeLog;
 use super::corrlog::{CorrLog, Dir, Entry};
 use crate::partner::id::{DisplayName, PartnerId, RawName};
@@ -92,14 +75,10 @@ pub(crate) fn handoff_path(base: &Path, key: &str, now_ms: u64) -> Option<PathBu
     inside.then_some(p)
 }
 
-/// 作業系統與本機設定這一側（測試換成假的）
 pub(crate) trait OpsEnv: Send + Sync {
     fn os(&self) -> &dyn Os;
-    /// 本機設定「允許我的其他設備替這台開新視窗」現在是開的嗎（每次現讀，不快取）
     fn allow_remote(&self) -> bool;
-    /// 開視窗（乾淨環境）
     fn launch(&self, plan: &Plan) -> Result<(), String>;
-    /// 剛才在這個執行緒開的視窗是不是退到了原生主控台、為什麼（`設定關掉`／`等不到服務`）；開在自帶終端或不知道就是 None（#1698）
     fn launched_native(&self) -> Option<&'static str> {
         None
     }
@@ -454,9 +433,13 @@ fn pi_model_spec(wire: &str) -> String {
     w.to_string()
 }
 
-/// 等待時間的中文寫法（滿一分鐘用分鐘，否則秒）
 fn wait_text(ms: u64) -> String {
-    if ms >= 60_000 { format!("{} 分鐘", ms / 60_000) } else { format!("{} 秒", ms / 1000) }
+    let (min, sec) = (ms / 60_000, ms % 60_000 / 1000);
+    match (min, sec) {
+        (0, _) => format!("{sec} 秒"),
+        (_, 0) => format!("{min} 分鐘"),
+        _ => format!("{min} 分 {sec} 秒"),
+    }
 }
 
 enum Awaited {

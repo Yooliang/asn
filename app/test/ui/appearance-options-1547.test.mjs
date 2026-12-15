@@ -35,7 +35,7 @@ test('#1547 外觀分類顯示的選項：8 個選項 × 3 種外觀逐一對照
     const m = mountComponent(SettingsPanel, { st: baseState(skin), catKey: 'look' })
     try {
       for (const key of Object.keys(TABLE)) assert.equal(shownOn(m, key), TABLE[key][skin], `${skin} 下「${MARK[key]}」應${TABLE[key][skin] ? '顯示' : '藏起來'}`)
-      assert.equal(m.findAll('.asn-seg[disabled]').length, 0, `${skin}：不再有變灰的選單`)
+      assert.equal(m.findAll('.asn-seg[disabled]').length, skin === 'line' ? 0 : 1, `${skin}：只有分組依裡分頁依用掉的那一顆變灰，藏起來的選項不變灰`)
       assert.equal(m.findAll('input[type="checkbox"]').length, 0, `${skin}：外觀裡不再有「#編號連到 GitHub」勾選（#1776）`)
       assert.doesNotMatch(m.container.textContent, /GitHub/, `${skin}：外觀裡不再提 GitHub 連結`)
     } finally { m.unmount() }
@@ -43,11 +43,11 @@ test('#1547 外觀分類顯示的選項：8 個選項 × 3 種外觀逐一對照
   }
 })
 
-test('#1547 外觀分類裡選項的順序：外觀、視窗外框、視窗模式、頭像模式、工具列位置、文字底色、分頁依、分組依', () => {
+test('#3308 外觀分類裡選項的順序：外觀、分頁依、分組依、視窗外框、視窗模式、頭像模式、工具列位置、文字底色', () => {
   const m = mountComponent(SettingsPanel, { st: baseState('aero'), catKey: 'look' })
   try {
     const labels = m.findAll('.asn-segmented, input[type="checkbox"], .skin-pick').map(el => (el.getAttribute('aria-label') ?? ''))
-    assert.deepEqual(labels, [MARK.skin, MARK.frame, MARK.mode, MARK.dpMode, MARK.toolbar, MARK.bubble, MARK.tabDim, MARK.groupDim])
+    assert.deepEqual(labels, [MARK.skin, MARK.tabDim, MARK.groupDim, MARK.frame, MARK.mode, MARK.dpMode, MARK.toolbar, MARK.bubble])
   } finally { m.unmount() }
 })
 
@@ -98,7 +98,7 @@ test('#1547 切外觀的後台寫法：skin 指令只改 skin，不碰分頁依�
   assert.ok(list.includes('const setTabDim = v => Object.assign(dims, withTabDim(dims, v))') && list.includes("case 'tabDim': setTabDim(value); break"), '只有使用者自己改分頁依才連帶調分組依')
 })
 
-test('#2077 LINE 下「分組依」不排除被藏起來的分頁依：三個選項都可選；其他外觀照舊排除', () => {
+test('#2077 LINE 下「分組依」不排除被藏起來的分頁依：三個選項都可選；其他外觀分頁依用掉的那個不能按', () => {
   for (const tabDim of ['status', 'engine', 'device']) {
     const m = mountComponent(SettingsPanel, { st: baseState('line', { tabDim, groupDim: 'status' }), catKey: 'look' })
     try {
@@ -109,8 +109,8 @@ test('#2077 LINE 下「分組依」不排除被藏起來的分頁依：三個選
   for (const skin of ['aero', 'modern']) {
     const m = mountComponent(SettingsPanel, { st: baseState(skin, { tabDim: 'device', groupDim: 'status' }), catKey: 'look' })
     try {
-      const opts = m.findAll('.asn-segmented[aria-label="分組依"] .asn-seg').map(o => o.getAttribute('data-value'))
-      assert.deepEqual(opts, ['status', 'engine'], `${skin} 下照舊排除分頁依 device`)
+      const opts = m.findAll('.asn-segmented[aria-label="分組依"] .asn-seg:not([disabled])').map(o => o.getAttribute('data-value'))
+      assert.deepEqual(opts, ['status', 'engine'], `${skin} 下分頁依 device 不能按`)
     } finally { m.unmount() }
   }
 })

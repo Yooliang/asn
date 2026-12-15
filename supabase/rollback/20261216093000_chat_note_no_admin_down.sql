@@ -14,7 +14,7 @@ as $function$
     when 'ask_allowed_always' then '已同意，之後不再詢問'
     when 'ask_denied' then '已拒絕'
     when 'op_failed' then '：沒有成功'
-    when 'fail_consent' then '：沒有成功：這台電腦沒有開啟「允許我的其他設備替這台開新視窗」，再按一次就會重試'
+    when 'fail_consent' then '：沒有成功：這台電腦沒有開啟「允許我的其他設備替這台開新夥伴」，再按一次就會重試'
     when 'fail_protected' then '：沒有成功：ASN 通知與 ASN 自己的視窗不能操作，再按一次就會重試'
     when 'fail_unsupported' then '：沒有成功：這類夥伴不支援這個操作，再按一次就會重試'
     when 'fail_no_window' then '：沒有成功：找不到這位夥伴的視窗，可能已經關閉了。如果它還在，稍後再操作一次。'
@@ -41,7 +41,7 @@ as $function$
     when 'fail_folder_gone' then '：沒有成功：原本的工作資料夾已經不存在了，再按一次就會重試'
     when 'fail_folder_blocked' then '：沒有成功：原本的工作資料夾不在這台電腦允許的清單內，不能從遠端喚醒，再按一次就會重試'
     when 'fail_no_pi' then '：沒有成功：這台電腦的啟動設定裡沒有 pi，無法喚醒，再按一次就會重試'
-    when 'fail_unseen' then '：沒有成功：暫時讀不到這段對話有沒有開著，沒有開新視窗（持續如此請到那台電腦檢查），再按一次就會重試'
+    when 'fail_unseen' then '：沒有成功：暫時讀不到這段對話有沒有開著，沒有開新夥伴（持續如此請到那台電腦檢查），再按一次就會重試'
     when 'fail_pi_never_talked' then '：沒有成功：這段對話還沒講過話，pi 沒有留下紀錄檔（pi 要等第一句話才會存檔），沒有東西可以接回；請開新的夥伴，再按一次就會重試'
   end;
 $function$;
