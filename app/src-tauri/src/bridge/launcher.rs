@@ -1,9 +1,3 @@
-//! 遠端開 Claude 視窗（第三段）：設計見 docs/relay/LAUNCHER.md。
-//! - 摘要（profile 名與標籤、cwd 白名單、每小時上限；**不含指令**）附在名單回報，別台的「開新夥伴」才有下拉選單；
-//! - 門鈴／輪詢時 `launch_pending` 取走待辦 → 執行前再驗一次（profile、名字格式、不重名、cwd 白名單、每小時上限）
-//!   遠端只能給 profile、名稱、資料夾（不收模型、型號、第一句話）；指令來自本機設定。
-//! - 遠端指定型號（`model`，#2353）：先驗統一規則再用；Claude 視窗帶單一參數 `--model=<值>`、Gemini 背景夥伴核對 agy 清單後把型號放進佇列項目，工作者建立時優先採用，
-//!   用它啟動成功後才照固定編號鍵記下；pi 改用 pi 的欄位、asn終端、Grok、沒寫引擎的自訂設定一律明確拒絕，不退回預設型號。開好後把實際採用的型號隨結果回報。
 use super::core::BridgeLog;
 use crate::launch::awaiting::Unmatched;
 use crate::launch::config::{check_launch, load_launch_config_from, Bootstrap, LaunchConfig, LaunchReq};

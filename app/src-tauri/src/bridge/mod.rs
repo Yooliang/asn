@@ -194,7 +194,6 @@ pub fn write_settings(data_dir: &Path, s: BridgeSettings) -> Result<(), String> 
 pub struct Status {
     /// 設定：讓 ASN 負責這台的收發室
     pub enabled: bool,
-    /// 內建橋正在跑
     pub running: bool,
     pub legacy: bool,
     pub takeover_allowed: bool,

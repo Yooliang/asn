@@ -92,7 +92,6 @@ export const PI_REMOTE_NO_PI = '那台電腦沒有偵測到 pi'
 export const PI_REMOTE_VERSION_NOTE = '那台的 ASN 版本較舊時，會改用 pi 的預設模型開；開好後會寫出實際用的模型'
 export const PI_ONLY_CHANNELS = { acp: { status: 'no', why: '不支援' }, pi: { status: 'ok', why: '只能用 asn終端（pi shell）開' }, term: { status: 'no', why: '只能用 asn終端（pi shell）開' } }
 
-// 那台的 pi：有沒有 pi 的啟動設定、回報了哪些模型
 export function remotePi(launcher) {
   const installed = remoteModelRows(launcher).some(r => r.profileId === 'pi')
   return { installed, models: installed ? cleanPiModels(launcher?.pi_models) : [] }
