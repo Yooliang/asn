@@ -137,8 +137,7 @@ export const AsnAddDevice = {
               <option v-for="o in options" :key="o.value" :value="o.value">{{ o.label }}</option>
             </select>
           </label>
-          <label class="cch-field"><span class="cch-label">{{ T.idLabel }}</span><input class="cch-input ad-node" type="text" maxlength="32" autocomplete="off" spellcheck="false" v-model="st.nodeId" :disabled="st.busy || Boolean(st.req.cloud && st.account)" @keydown.enter.prevent></label>
-          <asn-note v-if="st.req.cloud && st.account">{{ T.idByAccount }}</asn-note>
+          <label class="cch-field"><span class="cch-label">{{ T.idLabel }}</span><input class="cch-input ad-node" type="text" maxlength="32" autocomplete="off" spellcheck="false" v-model="st.nodeId" :disabled="st.busy" @keydown.enter.prevent></label>
         </template>
       </template>
       <asn-status v-if="st.checking || st.busy" kind="busy" :text="st.busy ? T.joining : T.checking"></asn-status>
