@@ -26,13 +26,12 @@ test('畫面程序監看有接上：電腦版註冊外掛，Windows 與 Linux �
 })
 
 test('整個引擎結束有接上重建：關掉舊視窗、照原本的路徑建回來，重建中不讓程式結束', () => {
-  const rebuild = fs.readFileSync(new URL('../../src-tauri/src/shell/webview_rebuild.rs', import.meta.url), 'utf8')
-  assert.match(watch, /if kind\.0 == rebuild::BROWSER_EXITED \{[\s\S]*?rebuild::claim\([\s\S]*?rebuild::start\(webview\.app_handle\(\)\.clone\(\), action/, '整個引擎結束走重建，不走重新載入')
+  assert.match(watch, /if kind\.0 == rebuild::BROWSER_EXITED \{[\s\S]*?rebuild::claim\([\s\S]*?start_rebuild\(webview\.app_handle\(\)\.clone\(\), action/, '整個引擎結束走重建，不走重新載入')
   assert.match(watch, /RunEvent::ExitRequested \{ code, api, \.\. \}[\s\S]*?rebuild::keeps_app_alive\(\*code\)[\s\S]*?api\.prevent_exit\(\)/, '最後一扇視窗關掉時程式不能跟著結束')
-  assert.match(rebuild, /crate::shot::end_shot\(app[\s\S]*?snapshot\(label, &w\)/, '正在截圖時先結束截圖，視窗叫回來才記位置與顯示狀態，免得重建出一扇藏著的視窗')
-  assert.match(rebuild, /w\.destroy\(\)[\s\S]*?note_reload\(&s\.label\)[\s\S]*?build\(app, s, kind\)[\s\S]*?restore\(&w, s\)/, '先關掉舊的、記下待提示，再建回來並還原位置大小')
-  assert.match(rebuild, /from_config\(app, conf\)/, '名單視窗照設定檔建，瀏覽器參數與拖放設定才一致')
-  assert.match(rebuild, /crate::wins::open_chat\([\s\S]*?crate::wins::open_panel\(/, '對話與指引、設定視窗走原本的建窗路徑')
+  assert.match(watch, /crate::shot::end_shot\(app[\s\S]*?snapshot\(label, &w\)/, '正在截圖時先結束截圖，視窗叫回來才記位置與顯示狀態，免得重建出一扇藏著的視窗')
+  assert.match(watch, /w\.destroy\(\)[\s\S]*?note_reload\(&s\.label\)[\s\S]*?build_window\(app, s, kind\)[\s\S]*?restore\(&w, s\)/, '先關掉舊的、記下待提示，再建回來並還原位置大小')
+  assert.match(watch, /from_config\(app, conf\)/, '名單視窗照設定檔建，瀏覽器參數與拖放設定才一致')
+  assert.match(watch, /crate::wins::open_chat\([\s\S]*?crate::wins::open_panel\(/, '對話與指引、設定視窗走原本的建窗路徑')
 })
 
 test('每一頁都掛結果提示：登入、首次設定、askpass、安裝進度重載後也看得到那一句', () => {
