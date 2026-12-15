@@ -354,10 +354,8 @@ test('#2022 ②-2 壞例子：desktop-publish 的每條規則都會紅（休眠�
   assert.ok(hit(mutate('    permissions:\n      contents: write\n', '    permissions:\n      contents: read\n'), /desktop-publish 的權限|job desktop-publish 的 permissions/))
   assert.ok(hit(mutate('    permissions:\n      contents: write\n', '    permissions:\n      contents: write\n      id-token: write\n'), /desktop-publish 的權限|id-token 只能在 attest/))
   assert.ok(hit(mutate('    permissions:\n      contents: write\n', '    permissions:\n      contents: write\n      issues: write\n'), /desktop-publish 的權限|issues 只能在 notify/))
-  // 只有 desktop-publish 能 contents: write
   assert.ok(hit(mutate('    timeout-minutes: 120\n    permissions:\n      contents: read', '    timeout-minutes: 120\n    permissions:\n      contents: write'), /只有 desktop-publish 與 site-publish 可以/))
   assert.ok(hit(mutate('permissions:\n  contents: read\n\n# 每個標籤', 'permissions:\n  contents: write\n\n# 每個標籤'), /只有 desktop-publish 與 site-publish 可以/))
-  // secrets、environment
   assert.ok(hit(mutate('          TARGET: ${{ github.sha }}\n', '          TARGET: ${{ github.sha }}\n          K: ${{ secrets.ASN_X }}\n'), /desktop-publish 不准用 secrets|不准出現 secrets/))
   assert.ok(hit(mutate('          TARGET: ${{ github.sha }}\n', '          TARGET: ${{ github.sha }}\n          K: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}\n'), /desktop-publish 不准用 secrets|不准出現 secrets/))
   assert.ok(hit(mutate(IF, IF + '    environment: release\n'), /desktop-publish 不准掛 environment|只有 desktop-sign 可以掛 environment/))
@@ -428,12 +426,10 @@ test('#2022 ②-3 壞例子：site-publish 的每條規則都會紅，desktop-pu
   assert.ok(hit(sub('      actions: write\n', ''), /site-publish 的權限/))
   assert.ok(hit(sub('      actions: write\n', '      actions: write\n      issues: write\n'), /site-publish 的權限/))
   assert.ok(hit(sub('      contents: write\n', '      contents: read\n'), /site-publish 的權限/))
-  // 只有 site-publish 能 actions: write；contents: write 只有兩個 job
   assert.ok(hit(release.replace('    permissions:\n      contents: write\n    defaults', '    permissions:\n      contents: write\n      actions: write\n    defaults'), /actions: write 只有 site-publish/))
   assert.ok(hit(mutate('    timeout-minutes: 120\n    permissions:\n      contents: read', '    timeout-minutes: 120\n    permissions:\n      contents: read\n      actions: write'), /actions: write 只有 site-publish/))
   assert.ok(hit(mutate('    timeout-minutes: 120\n    permissions:\n      contents: read', '    timeout-minutes: 120\n    permissions:\n      contents: write'), /只有 desktop-publish 與 site-publish 可以/))
   assert.ok(hit(mutate('permissions:\n  contents: read\n\n# 每個標籤', 'permissions:\n  contents: read\n  actions: write\n\n# 每個標籤'), /頂層 permissions|頂層不准 actions: write/))
-  // secrets、environment、job 層 env
   assert.ok(hit(sub('          VERSION: ${{ steps.ver.outputs.version }}\n', '          VERSION: ${{ steps.ver.outputs.version }}\n          K: ${{ secrets.ASN_X }}\n'), /site-publish 不准用 secrets|不准出現 secrets/))
   assert.ok(hit(sub(IF, IF + '    environment: release\n'), /site-publish 不准掛 environment|只有 desktop-sign 可以掛 environment/))
   assert.ok(hit(sub(IF, IF + '    env:\n      GH_TOKEN: ${{ github.token }}\n'), /site-publish 不准在 job 層放 env/))
@@ -647,7 +643,6 @@ test('壞例子 2：任何 job 加 secrets.ASN_X、加 environment: release、se
   const tagStep = '          TAG: ${{ github.ref_name }}\n        run: |\n          set -euo pipefail\n          node release/tag_check.mjs'
   assert.ok(flagged(mutate(tagStep, tagStep.replace('        run: |', '          X: ${{ secrets.ASN_X }}\n        run: |')), /不准出現 secrets\.ASN_X/))
   assert.ok(flagged(mutate('          set -euo pipefail\n          node ../release/release-ci.mjs', '          set -euo pipefail\n          echo ${{ secrets.ASN_X }}\n          node ../release/release-ci.mjs'), /不准出現 secrets\.ASN_X/))
-  // 名稱白名單（#2782）：連簽章 job 也不能引用登記表以外的名字
   assert.ok(flagged(mutate('TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.ASN_X }}'), /不准引用 secrets\.ASN_X/))
   assert.ok(flagged(mutate('    timeout-minutes: 120\n', '    environment: release\n    timeout-minutes: 120\n'), /只有 desktop-sign 可以掛 environment/))
   assert.ok(flagged(mutate('  notify:\n    needs:', '  notify:\n    environment: release\n    needs:'), /只有 desktop-sign 可以掛 environment/))
@@ -709,7 +704,6 @@ test('壞例子：auto 開關接線拿掉、改成 != false、下游 job 沒看 
   assert.ok(flagged(mutate("    needs: guard\n    if: needs.guard.outputs.auto == 'true'\n    runs-on: ubuntu-24.04", '    needs: guard\n    runs-on: ubuntu-24.04'), /job site-draft 要有 if/))
 })
 
-// #2782 ①：舊的逐行比對只看第一個 permissions:，後面重複寫的（含引號寫成同一個 key）會漏掉（這兩個壞例子在舊版是綠的）；真的解析之後，重複的 key 直接紅燈。
 test('#2782 結構判斷：同一個 job 重複寫 permissions（含引號寫成同一個 key）會紅，不會只看第一個', () => {
   const head = '    timeout-minutes: 120\n    permissions:\n      contents: read\n'
   for (const dup of ['    permissions:\n      packages: write\n', '    "permissions":\n      packages: write\n']) assert.match(parseFailure(checkRelease(mutate(head, head + dup))) ?? '', /YAML 解析失敗（.*asn-release\.yml，第 \d+ 行）：重複的 key：permissions/, dup)

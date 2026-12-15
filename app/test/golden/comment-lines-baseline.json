@@ -1139,7 +1139,7 @@
     "app/test/tools/release-play-key.test.mjs": 3,
     "app/test/tools/release-publish-pinned-guard.test.mjs": 5,
     "app/test/tools/release-smoke-shots-guard.test.mjs": 21,
-    "app/test/tools/release-workflow-guard.test.mjs": 81,
+    "app/test/tools/release-workflow-guard.test.mjs": 75,
     "app/test/tools/script-bare-imports.test.mjs": 4,
     "app/test/tools/smoke-input-order-2957.test.mjs": 4,
     "app/test/tools/smoke-load-expiry-2981.test.mjs": 4,
