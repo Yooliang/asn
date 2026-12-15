@@ -49,7 +49,7 @@ def run_poll(config_path, fast=False):
         proc = subprocess.run(command, capture_output=True, text=True, timeout=90)
         data = json.loads(proc.stdout)
     except Exception as exc:
-        return {"new": [], "error": type(exc).__name__,
+        return {"new": [], "status": 0, "error": type(exc).__name__,
                 "poll_ms": int((time.monotonic() - started) * 1000)}
     new = []
     for mail in data.get("new", []) or []:
@@ -67,6 +67,11 @@ def run_poll(config_path, fast=False):
         "error": data.get("error"),
         "poll_ms": int((time.monotonic() - started) * 1000),
     }
+
+
+def result_failed(result):
+    return bool(result.get("halted") or result.get("error")
+                or result.get("status") not in (None, 200))
 
 
 def metrics_path(config):
@@ -306,9 +311,7 @@ def main(argv=None):
         metrics["updated_at"] = datetime.now(timezone.utc).isoformat()
         save_metrics(config, metrics)
         print(json.dumps(asn.sanitize(result), ensure_ascii=False))
-        failed = result.get("halted") or (
-            result.get("status") not in (None, 200))
-        return 5 if failed else 0
+        return 5 if result_failed(result) else 0
 
     try:
         host, anon = public_config(config)

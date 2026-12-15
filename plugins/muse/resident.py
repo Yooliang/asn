@@ -90,6 +90,7 @@ def main(argv=None):
                    poll_interval=max(5, args.poll_interval))
     print(json.dumps(summary, ensure_ascii=False))
     failed = (summary["doorbell"] == "error" or summary["halted"]
+              or summary.get("error")
               or summary.get("status") not in (None, 200))
     return 1 if failed else 0
 

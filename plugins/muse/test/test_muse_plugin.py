@@ -343,6 +343,74 @@ class ResidentTest(unittest.TestCase):
             self.assertFalse(os.path.exists(
                 os.path.join(tmp, "state", "recv.halt")))
 
+    def test_poll_only_inbox_failure_is_not_reported_as_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config_file(tmp)
+            out = io.StringIO()
+
+            def helper(config_path, *args):
+                if args[0] == "inbox":
+                    return {"status": 500, "result": {}}
+                return {"status": 200, "result": {"messages": [], "rooms": []}}
+
+            with mock.patch.object(poll, "run_helper", side_effect=helper):
+                with contextlib.redirect_stdout(out):
+                    code = poll.main(["--config", config, "--fast"])
+            data = json.loads(out.getvalue())
+            self.assertEqual(5, code)
+            self.assertEqual(500, data["status"])
+            self.assertEqual("inbox failed", data["error"])
+            self.assertFalse(data["halted"])
+            self.assertFalse(os.path.exists(
+                os.path.join(tmp, "state", "recv.halt")))
+
+    def test_poll_only_room_list_failure_is_not_reported_as_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config_file(tmp)
+            out = io.StringIO()
+
+            def helper(config_path, *args):
+                if args[0] == "room_list":
+                    return {"status": 500, "result": {}}
+                return {"status": 200, "result": {"messages": [], "rooms": []}}
+
+            with mock.patch.object(poll, "run_helper", side_effect=helper):
+                with contextlib.redirect_stdout(out):
+                    code = poll.main(["--config", config, "--fast"])
+            data = json.loads(out.getvalue())
+            self.assertEqual(5, code)
+            self.assertEqual(500, data["status"])
+            self.assertEqual("room_list failed", data["error"])
+
+    def test_bell_poll_crash_and_error_count_as_failure(self):
+        with mock.patch.object(
+                bell_poll.subprocess, "run",
+                side_effect=bell_poll.subprocess.TimeoutExpired("poll.py", 90)):
+            result = bell_poll.run_poll(None)
+        self.assertEqual([], result["new"])
+        self.assertEqual(0, result["status"])
+        self.assertEqual("TimeoutExpired", result["error"])
+        self.assertTrue(bell_poll.result_failed(result))
+        self.assertTrue(bell_poll.result_failed(
+            {"new": [], "error": "JSONDecodeError"}))
+        self.assertTrue(bell_poll.result_failed(
+            {"new": [], "halted": True}))
+        self.assertTrue(bell_poll.result_failed(
+            {"new": [], "status": 500, "error": "room_list failed"}))
+        self.assertFalse(bell_poll.result_failed(
+            {"new": [], "status": 200, "error": None}))
+
+    def test_main_returns_nonzero_on_error_only_summary(self):
+        summary = {"new_count": 0, "doorbell": "fallback",
+                   "halted": False, "heartbeat_started": True,
+                   "error": "JSONDecodeError"}
+        out = io.StringIO()
+        with mock.patch.object(resident, "tick", return_value=summary):
+            with contextlib.redirect_stdout(out):
+                code = resident.main([])
+        self.assertEqual(1, code)
+        self.assertEqual(summary, json.loads(out.getvalue()))
+
 
 if __name__ == "__main__":
     unittest.main()
