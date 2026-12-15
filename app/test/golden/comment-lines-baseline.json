@@ -259,7 +259,7 @@
     "app/src-tauri/src/bridge/mail_id.rs": 2,
     "app/src-tauri/src/bridge/mod.rs": 99,
     "app/src-tauri/src/bridge/mod/start_run.rs": 25,
-    "app/src-tauri/src/bridge/name_gate.rs": 69,
+    "app/src-tauri/src/bridge/name_gate.rs": 68,
     "app/src-tauri/src/bridge/notice_route.rs": 11,
     "app/src-tauri/src/bridge/orphans.rs": 23,
     "app/src-tauri/src/bridge/orphans/group.rs": 36,
