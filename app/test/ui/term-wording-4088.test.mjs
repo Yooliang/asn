@@ -60,4 +60,9 @@ test('#4088 文件與示意稿裡的開關名講開新夥伴不講開新視窗',
     assert.ok(!text.includes('允許我的其他設備替這台開新視窗'), doc)
     assert.ok(text.includes('允許我的其他設備替這台開新夥伴'), doc)
   }
+  for (const doc of ['app/src-tauri/src/bridge/partner_ops.rs', 'site/tools/seed-source/roadmap.html']) {
+    const text = readFileSync(new URL(`../../../${doc}`, import.meta.url), 'utf8')
+    assert.ok(!text.includes('允許遠端開視窗'), doc)
+    assert.ok(text.includes('允許我的其他設備替這台開新夥伴'), doc)
+  }
 })
