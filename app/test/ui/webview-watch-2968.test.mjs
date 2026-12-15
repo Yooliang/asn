@@ -12,7 +12,7 @@ test('畫面程序監看有接上：電腦版註冊外掛，Windows 與 Linux �
   assert.match(watch, /\.on_webview_ready\(/, '每個畫面一建好就掛')
   assert.match(watch, /add_ProcessFailed\(&handler/, 'Windows：WebView2 的 ProcessFailed')
   assert.match(watch, /connect_web_process_terminated\(/, 'Linux：WebKitGTK 的 web-process-terminated')
-  assert.equal(watch.match(/elog!\("\{\}", failed_line\(/g)?.length, 2, '兩個平台的事件都寫進記錄（elog! 在電腦版寫進 ui.log）')
+  assert.equal(watch.match(/elog!\("\{\}", failed_line\(/g)?.length, 3, '兩個平台的事件、加 Windows 整個引擎結束那一路，都寫進記錄（elog! 在電腦版寫進 ui.log）')
   assert.match(watch, /gate\.decide\(kind\.0 == RENDER_EXITED/, 'Windows 只有畫面程序結束才進重載判斷')
   assert.match(watch, /Mutex::new\(ReloadGate::default\(\)\)/, 'Linux 事件閉包只能借用，判斷狀態要放鎖裡')
   assert.match(watch, /gate\.lock\(\)\.unwrap_or_else\(\|e\| e\.into_inner\(\)\)\.decide\(true/, 'Linux 畫面程序結束進重載判斷')
@@ -23,6 +23,16 @@ test('畫面程序監看有接上：電腦版註冊外掛，Windows 與 Linux �
   assert.match(watch, /asn-webview-reloaded/, '載回來後通知前端跳那一句')
   const kit = fs.readFileSync(new URL('../../ui/lib/core/ui-kit.mjs', import.meta.url), 'utf8')
   assert.match(kit, /addEventListener\('asn-webview-reloaded'.*showResult\('ok', '畫面剛剛停了，已重新載入'\)/, '前端走既有結果提示，不另刻一條')
+})
+
+test('整個引擎結束有接上重建：關掉舊視窗、照原本的路徑建回來，重建中不讓程式結束', () => {
+  const rebuild = fs.readFileSync(new URL('../../src-tauri/src/shell/webview_rebuild.rs', import.meta.url), 'utf8')
+  assert.match(watch, /if kind\.0 == rebuild::BROWSER_EXITED \{[\s\S]*?rebuild::claim\([\s\S]*?rebuild::start\(webview\.app_handle\(\)\.clone\(\), action/, '整個引擎結束走重建，不走重新載入')
+  assert.match(watch, /RunEvent::ExitRequested \{ code, api, \.\. \}[\s\S]*?rebuild::keeps_app_alive\(\*code\)[\s\S]*?api\.prevent_exit\(\)/, '最後一扇視窗關掉時程式不能跟著結束')
+  assert.match(rebuild, /crate::shot::end_shot\(app[\s\S]*?snapshot\(label, &w\)/, '正在截圖時先結束截圖，視窗叫回來才記位置與顯示狀態，免得重建出一扇藏著的視窗')
+  assert.match(rebuild, /w\.destroy\(\)[\s\S]*?note_reload\(&s\.label\)[\s\S]*?build\(app, s, kind\)[\s\S]*?restore\(&w, s\)/, '先關掉舊的、記下待提示，再建回來並還原位置大小')
+  assert.match(rebuild, /from_config\(app, conf\)/, '名單視窗照設定檔建，瀏覽器參數與拖放設定才一致')
+  assert.match(rebuild, /crate::wins::open_chat\([\s\S]*?crate::wins::open_panel\(/, '對話與指引、設定視窗走原本的建窗路徑')
 })
 
 test('每一頁都掛結果提示：登入、首次設定、askpass、安裝進度重載後也看得到那一句', () => {

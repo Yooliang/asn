@@ -80,6 +80,10 @@ pub(crate) struct WatchState {
     framed: std::collections::HashSet<String>,
 }
 
+#[cfg(any(windows, test))]
+#[path = "webview_rebuild.rs"]
+mod rebuild;
+
 pub(crate) struct Loaded {
     pub(crate) toast: bool,
     pub(crate) restore_frame: bool,
@@ -203,7 +207,7 @@ fn nth_of(action: &Action) -> Option<u32> {
 pub(crate) fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     let pending: Pending = Default::default();
     let ready_pending = pending.clone();
-    tauri::plugin::Builder::<tauri::Wry>::new("webview-watch")
+    let builder = tauri::plugin::Builder::<tauri::Wry>::new("webview-watch")
         .on_webview_ready(move |webview| {
             let label = webview.label().to_string();
             let name = label.clone();
@@ -234,8 +238,16 @@ pub(crate) fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
                     elog!("[ASN] 畫面重新載入提示送不出去（視窗 {label}）：{e}");
                 }
             }
-        })
-        .build()
+        });
+    #[cfg(windows)]
+    let builder = builder.on_event(|_, event| {
+        if let tauri::RunEvent::ExitRequested { code, api, .. } = event {
+            if rebuild::keeps_app_alive(*code) {
+                api.prevent_exit();
+            }
+        }
+    });
+    builder.build()
 }
 
 #[cfg(all(windows, feature = "gui"))]
@@ -266,6 +278,15 @@ fn hook(pw: tauri::webview::PlatformWebview, label: String, webview: tauri::Webv
             if unsafe { more.ExitCode(&mut c) }.is_ok() {
                 code = Some(c);
             }
+        }
+        if kind.0 == rebuild::BROWSER_EXITED {
+            let claimed = rebuild::claim(std::time::Instant::now());
+            elog!("{}", failed_line(&name, &kind_name(kind.0), reason.as_deref(), code, claimed.as_ref().and_then(nth_of)));
+            if let Some(action) = claimed {
+                use tauri::Manager;
+                rebuild::start(webview.app_handle().clone(), action, pending.clone());
+            }
+            return Ok(());
         }
         let action = gate.decide(kind.0 == RENDER_EXITED, std::time::Instant::now());
         elog!("{}", failed_line(&name, &kind_name(kind.0), reason.as_deref(), code, nth_of(&action)));
