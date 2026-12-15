@@ -1,5 +1,5 @@
 import { CLOUD_SKILL_URL, cloudErrorText } from './cloud-invite.mjs'
-import { ALPHABET_RE, PEEK_KINDS, STALE_CODE, UNKNOWN_KIND_TEXT, logUnknownKind } from './host-approve.mjs'
+import { ALPHABET_RE, CLAIMED_TEXT, CLAIM_PLATFORM, PEEK_KINDS, STALE_CODE, UNKNOWN_KIND_TEXT, claimedOf, logUnknownKind } from './host-approve.mjs'
 import { createCloudChannels } from './cloud-channels.mjs'
 import { createAddDevice } from './add-device.mjs'
 import { copyText, readClipboard } from '../rooms/groups.mjs'
@@ -31,7 +31,14 @@ export const CLAIM_TEXT = Object.freeze({
   joining: '配對中…',
   confirmLead: '有一個雲端代理用這組設備碼申請加入。核對下面的資料，確定是你剛剛請它申請的那一個，再按「完成」。',
   rowName: '代理名稱',
+  rowClaimed: '代理自報',
   rowTarget: '配對到',
+  claimedNote: CLAIMED_TEXT.note,
+  claimedExisting: CLAIMED_TEXT.existing('完成'),
+  claimedNew: CLAIMED_TEXT.fresh('完成'),
+  claimedNone: CLAIMED_TEXT.none('完成'),
+  mismatch: CLAIMED_TEXT.mismatch,
+  leadAdd: '輸入雲端代理在對話裡給你的 8 碼設備碼，可以整組直接貼上。下一步會顯示代理自報的帳號，核對後按「完成」才綁定。',
   rowTime: '申請時間',
   nameNote: '名稱是對方自己填的，不代表它的身分。',
   noName: '（沒有填名稱）',
@@ -45,11 +52,10 @@ export const CLAIM_TEXT = Object.freeze({
   done: '已配對',
 })
 
-export const CLAIM_PLATFORM = Object.freeze({ claude: 'Claude', codex: 'Codex', grok: 'Grok' })
 export const claimTargetOf = bind => (bind ? `${CLAIM_PLATFORM[bind.vendor] ?? bind.vendor} 帳號「${bind.account}」` : '')
 export const requestAgeMin = (req, nowMs) => (req && Number.isFinite(req.ageS) ? Math.max(0, Math.floor((req.ageS + Math.max(0, nowMs - req.at) / 1000) / 60)) : null)
 
-export const CLOUD_NAME_PREFIX = Object.freeze({ claude: 'Claude 雲端', codex: 'Codex 雲端', grok: 'Grok 雲端' })
+export const CLOUD_NAME_PREFIX = Object.freeze({ claude: 'Claude 雲端', codex: 'Codex 雲端', grok: 'Grok 雲端', muse: 'Muse 雲端' })
 const NAME_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
 export function cloudNameOf(vendor, rand = n => globalThis.crypto.getRandomValues(new Uint8Array(n))) {
@@ -107,7 +113,7 @@ export function readPeek(r) {
     return { unknown: true, cloud: false, label: '', ageS: null }
   }
   const age = Number(r?.age_s)
-  return { cloud: r?.kind === 'cloud', label: typeof r?.name === 'string' ? r.name : '', ageS: Number.isFinite(age) && age >= 0 ? Math.floor(age) : null }
+  return { cloud: r?.kind === 'cloud', label: typeof r?.name === 'string' ? r.name : '', ageS: Number.isFinite(age) && age >= 0 ? Math.floor(age) : null, ...(r?.kind === 'cloud' ? claimedOf(r) : {}) }
 }
 
 export function cleanBind(b) {
@@ -116,13 +122,18 @@ export function cleanBind(b) {
   return vendor && account ? { vendor, account } : null
 }
 
+export const cleanVendor = v => { const vendor = typeof v === 'string' ? v.trim().toLowerCase() : typeof v?.vendor === 'string' ? v.vendor.trim().toLowerCase() : ''; return /^[a-z]{2,20}$/.test(vendor) ? vendor : '' }
+export const sameAccount = (a, b) => Boolean(a && b && a.vendor === b.vendor && a.account === b.account)
+export const claimMismatch = (bind, vendor, claimed) => Boolean(claimed && ((bind && !sameAccount(bind, claimed)) || (!bind && vendor && claimed.vendor !== vendor)))
+export const claimTarget = (bind, claimed) => bind ?? claimed ?? null
+
 export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (o => o), onDone = () => {}, nameOf = cloudNameOf, now = () => Date.now(), copy = copyText, read = readClipboard, notify = showResult, status }) {
-  const s = reactive({ open: false, page: 'intro', copied: false, copyFail: '', boxes: emptyBoxes(), focus: 0, stage: 'code', msg: '', bind: null, req: null })
+  const s = reactive({ open: false, page: 'intro', copied: false, copyFail: '', boxes: emptyBoxes(), focus: 0, stage: 'code', msg: '', bind: null, vendor: '', req: null })
   let ask = 0
   const failed = new Map()
   const reset = () => { ask++; failed.clear(); Object.assign(s, { page: 'intro', copied: false, copyFail: '', boxes: emptyBoxes(), focus: 0, stage: 'code', msg: '', req: null }) }
   const restart = msg => { ask++; failed.clear(); Object.assign(s, { boxes: emptyBoxes(), focus: 0, stage: 'code', msg, req: null }) }
-  const next = () => { if (s.bind && s.stage !== 'joining') s.page = 'code' }
+  const next = () => { if ((s.bind || s.vendor) && s.stage !== 'joining') s.page = 'code' }
   const prev = () => {
     if (s.stage === 'joining') return
     if (s.stage === 'confirm') restart('')
@@ -137,8 +148,8 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
       Object.assign(s, { copied: false, copyFail: CLAIM_TEXT.copyFail })
     }
   }
-  const show = bind => { reset(); s.bind = cleanBind(bind); s.msg = s.bind ? '' : CLAIM_TEXT.noAccount; s.open = true }
-  const close = () => { reset(); s.bind = null; s.open = false }
+  const show = bind => { reset(); s.bind = cleanBind(bind); s.vendor = s.bind?.vendor ?? cleanVendor(bind); s.msg = s.bind || s.vendor ? '' : CLAIM_TEXT.noAccount; s.open = true }
+  const close = () => { reset(); s.bind = null; s.vendor = ''; s.open = false }
   const hide = () => { if (s.stage !== 'joining') close() }
   const editable = () => s.stage !== 'joining'
 
@@ -161,7 +172,7 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
   async function pair() {
     const code = claimCodeOf(s.boxes)
     if (!code || !editable()) return
-    if (!s.bind) { s.msg = CLAIM_TEXT.noAccount; return }
+    if (!s.bind && !s.vendor) { s.msg = CLAIM_TEXT.noAccount; return }
     const mine = ++ask
     s.stage = 'checking'; s.msg = ''
     try {
@@ -169,7 +180,7 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
       if (mine !== ask) return
       if (req.unknown) { s.msg = UNKNOWN_KIND_TEXT; s.stage = 'code'; return }
       if (!req.cloud) { s.msg = CLAIM_TEXT.host; failed.set(code, s.msg); s.stage = 'code'; return }
-      s.req = { code, label: req.label, ageS: req.ageS, at: now() }
+      s.req = { code, label: req.label, ageS: req.ageS, at: now(), ...(req.claimed ? { claimed: req.claimed, accountState: req.accountState } : {}) }
       s.stage = 'confirm'
     } catch (e) {
       if (mine !== ask) return
@@ -179,15 +190,18 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
 
   async function join() {
     const seen = s.req
-    if (s.stage !== 'confirm' || !seen || !s.bind) return
+    if (s.stage !== 'confirm' || !seen || (!s.bind && !s.vendor)) return
+    if (claimMismatch(s.bind, s.vendor, seen.claimed)) { s.msg = CLAIM_TEXT.mismatch; return }
     const mine = ++ask
     s.stage = 'joining'; s.msg = ''
     try {
       let again
       try { again = readPeek(await api.peek(seen.code)) } catch (e) { if (STALE_CODE.test(String(e?.message ?? e))) { if (mine === ask) restart(CLAIM_TEXT.gone); return } throw e }
       if (mine !== ask) return
-      if (!again.cloud || again.label !== seen.label) { restart(CLAIM_TEXT.changed); return }
-      const r = await api.claim(seen.code, nameOf(s.bind.vendor), s.bind)
+      const claimedChanged = Boolean(again.claimed) !== Boolean(seen.claimed) || (again.claimed && !sameAccount(again.claimed, seen.claimed))
+      if (!again.cloud || again.label !== seen.label || claimedChanged || again.accountState !== seen.accountState) { restart(CLAIM_TEXT.changed); return }
+      const target = claimTarget(s.bind, seen.claimed)
+      const r = await api.claim(seen.code, nameOf(target?.vendor ?? s.vendor), target)
       if (mine === ask) close()
       notify('ok', CLAIM_TEXT.done)
       onDone(r)
@@ -205,14 +219,14 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
     const code = claimCodeOf(s.boxes)
     if (failed.has(code)) { ask++; s.stage = 'code'; s.msg = failed.get(code); return }
     if (code) pair()
-    else { ask++; s.stage = 'code'; if (s.bind) s.msg = '' }
+    else { ask++; s.stage = 'code'; if (s.bind || s.vendor) s.msg = '' }
   }
 
   function back(at) {
     if (!editable()) return
     const r = backKey(s.boxes, at)
     ask++
-    s.boxes = r.boxes; s.focus = r.focus; s.stage = 'code'; s.req = null; if (s.bind) s.msg = ''
+    s.boxes = r.boxes; s.focus = r.focus; s.stage = 'code'; s.req = null; if (s.bind || s.vendor) s.msg = ''
   }
 
   return { state: s, show, hide, input, back, pair, join, next, prev, copy: copyPaste, paste: pasteCode, ageMin: () => requestAgeMin(s.req, now()), partners: createCloudChannels({ api, reactive }), add: createAddDevice({ api, reactive, copy, read, now, status }) }

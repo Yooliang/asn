@@ -125,6 +125,7 @@ pub fn claim_error_text(code: &str) -> String {
     match code {
         "invalid_code" => "設備碼不對、已經用過，或已經過期（10 分鐘內有效）。打錯了就改正再試；過期或用過的設備碼不能再用，請雲端代理重新給你一組".to_string(),
         "bad_request" => CLAIM_CODE_HINT.to_string(),
+        "account_mismatch" => "代理自報的帳號和要綁的不一樣，沒有加入。請核對後重新申請。".to_string(),
         _ => error_text(code),
     }
 }
@@ -132,7 +133,7 @@ fn claim_err(e: CallErr) -> String {
     if e.code.is_empty() { e.text } else { claim_error_text(&e.code) }
 }
 
-pub const BIND_VENDORS: [&str; 3] = ["claude", "codex", "grok"];
+pub const BIND_VENDORS: [&str; 4] = ["claude", "codex", "grok", "muse"];
 
 pub fn bind_account(vendor: &str, account: &str) -> Result<Option<Value>, String> {
     let vendor = vendor.trim();
@@ -180,6 +181,14 @@ pub async fn peek_device(client: &reqwest::Client, relay_url: &str, token: &str,
     });
     if kind == "bind" {
         out["replaces_key"] = json!(v.get("replaces_key").and_then(Value::as_bool) == Some(true));
+    }
+    if kind == "cloud" {
+        let vendor = v.get("claimed").and_then(|c| c.get("vendor")).and_then(Value::as_str).unwrap_or("");
+        let email = v.get("claimed").and_then(|c| c.get("email")).and_then(Value::as_str).unwrap_or("");
+        if let Ok(Some(claimed)) = bind_account(vendor, email) {
+            out["claimed"] = claimed;
+            out["account_state"] = json!(if v.get("account_state").and_then(Value::as_str) == Some("existing") { "existing" } else { "new" });
+        }
     }
     Ok(out)
 }
@@ -429,6 +438,8 @@ mod tests {
         assert!(claim_error_text("invalid_code").contains("請雲端代理重新給你一組"));
         assert!(!claim_error_text("invalid_code").contains("短碼"));
         assert!(claim_error_text("invalid_code").contains("10 分鐘"));
+        assert_eq!(claim_body("ABCD-2345", "", "muse", "Me@Example.test", "").unwrap(), json!({ "user_code": "ABCD-2345", "account": { "vendor": "muse", "email": "me@example.test" } }), "#3835 muse 要能綁");
+        assert_eq!(claim_error_text("account_mismatch"), "代理自報的帳號和要綁的不一樣，沒有加入。請核對後重新申請。");
     }
 
     #[tokio::test]
@@ -506,6 +517,10 @@ mod tests {
         }
         let (url, _) = fake_server(400, r#"{"error":"invalid_code"}"#.into());
         assert_eq!(peek_device(&c, &url, "tok", "ABCD-2345").await.unwrap_err(), claim_error_text("invalid_code"));
+        let (url, _) = fake_server(200, r#"{"kind":"cloud","name":"麻糬","age_s":60,"claimed":{"vendor":"muse","email":"Mochi@Example.test"},"account_state":"new","key":"LEAK"}"#.into());
+        assert_eq!(peek_device(&c, &url, "tok", "ABCD-2345").await.unwrap(), json!({ "kind": "cloud", "name": "麻糬", "age_s": 60, "claimed": { "vendor": "muse", "email": "mochi@example.test" }, "account_state": "new" }), "#3835 自報身分要透傳、其他欄位不帶");
+        let (url, _) = fake_server(200, r#"{"kind":"cloud","name":"x","age_s":60,"claimed":{"vendor":"gemini","email":"a@example.test"},"account_state":"existing"}"#.into());
+        assert_eq!(peek_device(&c, &url, "tok", "ABCD-2345").await.unwrap(), json!({ "kind": "cloud", "name": "x", "age_s": 60 }), "不合格的自報身分不透傳");
     }
 
     #[tokio::test]

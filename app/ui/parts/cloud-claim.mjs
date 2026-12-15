@@ -1,6 +1,6 @@
 import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { AsnDialog } from '../lib/core/dialog.mjs'
-import { CLAIM_TEXT, claimTargetOf, typedOf } from '../lib/account/cloud-claim.mjs'
+import { CLAIM_TEXT, claimMismatch, claimTarget, claimTargetOf, typedOf } from '../lib/account/cloud-claim.mjs'
 import { CHANNEL_TEXT, CHANNEL_NAME_MAX } from '../lib/account/cloud-channels.mjs'
 import { CLOUD_VENDOR_NAME } from '../lib/account/account-roster.mjs'
 import { useStack } from './layout.mjs'
@@ -29,13 +29,15 @@ const AsnCloudClaimBody = {
       else if (e.key === 'Enter') { e.preventDefault(); props.flow.pair() }
     }
     const joining = computed(() => st.value.stage === 'joining')
-    const locked = computed(() => joining.value || !st.value.bind)
+    const locked = computed(() => joining.value || (!st.value.bind && !st.value.vendor))
     const confirming = computed(() => !!st.value.req && (st.value.stage === 'confirm' || joining.value))
     const when = computed(() => { const m = props.flow.ageMin(); return m === null ? '' : CLAIM_TEXT.ago(m) })
-    const target = computed(() => claimTargetOf(st.value.bind))
+    const target = computed(() => claimTargetOf(claimTarget(st.value.bind, st.value.req?.claimed)))
+    const claimed = computed(() => claimTargetOf(st.value.req?.claimed))
+    const mismatch = computed(() => claimMismatch(st.value.bind, st.value.vendor, st.value.req?.claimed))
     const intro = computed(() => st.value.page === 'intro')
-    const product = computed(() => CLOUD_VENDOR_NAME[st.value.bind?.vendor] ?? '')
-    return { st, setRef, onInput, onPaste, onKey, joining, locked, confirming, when, target, intro, product, T: CLAIM_TEXT }
+    const product = computed(() => CLOUD_VENDOR_NAME[st.value.bind?.vendor ?? st.value.vendor] ?? '')
+    return { st, setRef, onInput, onPaste, onKey, joining, locked, confirming, when, target, claimed, mismatch, intro, product, T: CLAIM_TEXT }
   },
   template: `<div class="cc-body">
     <div class="cc-main">
@@ -43,21 +45,28 @@ const AsnCloudClaimBody = {
       <p class="cc-lead">{{ T.introLead(product) }}</p>
       <p class="cc-paste">{{ T.paste }}</p>
       <asn-status v-if="st.copyFail" kind="fail" :text="st.copyFail"></asn-status>
-      <asn-status v-if="!st.bind && st.msg" kind="fail" :text="st.msg"></asn-status>
+      <asn-status v-if="!st.bind && !st.vendor && st.msg" kind="fail" :text="st.msg"></asn-status>
     </template>
     <template v-else-if="confirming">
       <p class="cc-lead">{{ T.confirmLead }}</p>
       <dl class="cc-req">
         <div class="cc-req-row"><dt>{{ T.rowName }}</dt><dd class="cc-req-name">{{ st.req.label || T.noName }}</dd></div>
-        <div class="cc-req-row"><dt>{{ T.rowTarget }}</dt><dd>{{ target }}</dd></div>
+        <div class="cc-req-row" v-if="claimed"><dt>{{ T.rowClaimed }}</dt><dd>{{ claimed }}</dd></div>
+        <div class="cc-req-row" v-if="target"><dt>{{ T.rowTarget }}</dt><dd>{{ target }}</dd></div>
         <div class="cc-req-row" v-if="when"><dt>{{ T.rowTime }}</dt><dd>{{ when }}</dd></div>
       </dl>
       <asn-note>{{ T.nameNote }}</asn-note>
+      <asn-note v-if="claimed">{{ T.claimedNote }}</asn-note>
+      <asn-note v-if="claimed && !mismatch">{{ st.req.accountState === 'existing' ? T.claimedExisting : T.claimedNew }}</asn-note>
+      <asn-note v-if="!claimed && !st.bind">{{ T.claimedNone }}</asn-note>
+      <asn-status v-if="mismatch" kind="fail" :text="T.mismatch"></asn-status>
+      <asn-status v-if="st.msg && !mismatch" kind="fail" :text="st.msg"></asn-status>
       <asn-status v-if="joining" kind="busy" :text="T.joining"></asn-status>
       <asn-note>{{ T.only }}</asn-note>
     </template>
     <template v-else>
       <p class="cc-lead" v-if="st.bind">{{ T.lead(st.bind.account) }}</p>
+      <p class="cc-lead" v-else>{{ T.leadAdd }}</p>
       <div class="cc-boxes" role="group" :aria-label="T.boxes">
         <template v-for="(c, i) in st.boxes" :key="i">
           <span class="cc-dash" v-if="i === 4" aria-hidden="true">-</span>
@@ -74,12 +83,12 @@ const AsnCloudClaimBody = {
       <template v-if="intro">
         <asn-button class="cc-cancel" @click="flow.hide()">{{ T.cancel }}</asn-button>
         <asn-button class="cc-copy" @click="flow.copy()">{{ st.copied ? T.copied : T.copy }}</asn-button>
-        <asn-button level="primary" class="cc-next" :disabled="!st.bind" @click="flow.next()">{{ T.next }}</asn-button>
+        <asn-button level="primary" class="cc-next" :disabled="!st.bind && !st.vendor" @click="flow.next()">{{ T.next }}</asn-button>
       </template>
       <template v-else>
         <asn-button class="cc-prev" :disabled="joining" @click="flow.prev()">{{ T.prev }}</asn-button>
         <asn-button class="cc-read" :disabled="confirming" @click="flow.paste()">{{ T.read }}</asn-button>
-        <asn-button level="primary" class="cc-join" :disabled="st.stage !== 'confirm'" @click="flow.join()">{{ T.finish }}</asn-button>
+        <asn-button level="primary" class="cc-join" :disabled="st.stage !== 'confirm' || mismatch" @click="flow.join()">{{ T.finish }}</asn-button>
       </template>
     </div>
   </div>`,

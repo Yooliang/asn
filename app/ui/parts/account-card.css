@@ -74,3 +74,4 @@
 .asn-acct-cloud.is-on .asn-acct-clouddot{background:var(--online,#2fa35f)}
 .asn-acct .asn-acct-cloudpair{flex:none;margin-left:auto}
 .asn-acct .asn-acct-cloudpartners{flex:none;margin-left:auto}
+.asn-acct .asn-acct-cloudpair + .asn-acct-cloudpartners{margin-left:0}

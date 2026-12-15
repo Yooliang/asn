@@ -23,7 +23,7 @@ test('#3744 沒配對時雲端列第一行依廠家寫雲端產品名，六家�
   assert.equal(cloudTitleOf('unknown-vendor'), '雲端')
   assert.equal(cloudTitleOf(''), '雲端')
   assert.equal(cloudTitleOf(null), '雲端')
-  assert.deepEqual(CLOUD_PAIR_VENDORS, ['claude', 'codex', 'grok'], '能配對的廠家範圍不變')
+  assert.deepEqual(CLOUD_PAIR_VENDORS, ['claude', 'codex', 'grok', 'muse'], '#3835 能配對的廠家補 muse')
 })
 
 test('#4251 已配對的雲端列直接寫代理名稱，連線狀態是小圓點，不寫「已連線」', () => {
@@ -44,7 +44,7 @@ test('#4251 已配對的雲端列直接寫代理名稱，連線狀態是小圓�
       assert.equal(row.querySelector('.asn-acct-devn > .asn-acct-cloudname').textContent.trim(), '小真')
       assert.equal(row.querySelector('.asn-acct-devn > .asn-acct-clouddot').getAttribute('aria-label'), text)
       assert.ok(!row.textContent.includes(text), '狀態不寫成字')
-      assertNoEl(row, '.asn-acct-cloudpair', '已配對不顯示配對鈕')
+      assert.equal(row.querySelector('.asn-acct-cloudpair').textContent.trim(), '再配一個', '#3835 已配對保留再配入口')
     } finally { m.unmount() }
   }
 })

@@ -169,11 +169,12 @@ test('我的帳號：MiniMax 有名稱、讀得到窗，Grok 的窗也顯示；�
     { vendor: 'minimax', account: 'm@x.test', plan: '', windows: [{ name: 'five_hour', left_pct: 80, resets_at: RESET, read_at: AT }], nodes: [{ node: 'W', current: true }], seen_at: AT, shared: true },
     { vendor: 'grok', account: 'g@x.test', plan: '', windows: [{ name: 'weekly', left_pct: 47, resets_at: RESET, read_at: AT }], nodes: [{ node: 'W', current: true }], seen_at: AT },
   ] }, { now: NOW })
-  assert.deepEqual(v.vendors.map(x => [x.key, x.label]), [['grok', 'Grok'], ['minimax', 'MiniMax']])
-  assert.equal(v.vendors[1].accounts[0].shared, true)
-  assert.equal(v.vendors[0].accounts[0].shared, false)
-  assert.match(v.vendors[1].accounts[0].quota.text, /5 小時剩 80%/)
-  assert.match(v.vendors[0].accounts[0].quota.text, /每週剩 47%/)
+  assert.deepEqual(v.vendors.filter(x => x.accounts.length).map(x => [x.key, x.label]), [['grok', 'Grok'], ['minimax', 'MiniMax']], '#3835 六家框都在，有帳號的這兩組')
+  assert.equal(v.vendors.length, 6)
+  assert.equal(v.vendors[4].accounts[0].shared, true)
+  assert.equal(v.vendors[3].accounts[0].shared, false)
+  assert.match(v.vendors[4].accounts[0].quota.text, /5 小時剩 80%/)
+  assert.match(v.vendors[3].accounts[0].quota.text, /每週剩 47%/)
   const none = rosterQuota({ vendor: 'grok', account: 'g@x.test', windows: [], nodes: [], seen_at: AT }, { now: NOW })
   assert.equal(none.known, false)
 })

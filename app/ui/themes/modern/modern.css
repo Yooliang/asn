@@ -137,6 +137,7 @@
 
 :root[data-skin="modern"] .tm-tag{background:var(--modern-soft);color:var(--accent)}
 :root[data-skin="modern"] .toolbar .tool{color:var(--muted)}
+:root[data-skin="modern"] .dv-vempty{color:var(--muted)}
 :root[data-skin="modern"] .more-menu button > .mi-ic{grid-row:1 / span 2}
 :root[data-skin="modern"] .more-menu button > :not(.mi-ic){grid-column:2}
 :root[data-skin="modern"] .m-ops-item:has(> .mi-ic) > :not(.mi-ic){grid-column:2}

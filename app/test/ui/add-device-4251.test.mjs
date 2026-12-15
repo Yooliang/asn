@@ -306,8 +306,25 @@ test('#4251 帳號卡按「配對」跳到雲端代理頁、寫明帳號；取�
   try {
     assert.match(p.container.textContent, /配對到帳號：a@b\.c/)
     await click(p, '.ad-cancel')
-    assert.deepEqual(p.emitted('cancel'), [[BIND]])
+    assert.deepEqual(p.emitted('cancel'), [[BIND, 'claude']], '取消交出 bind 與 vendor')
   } finally { p.unmount() }
+})
+
+test('#3835 電腦廠商框「＋」取消回帳號頁；一般新增取消不跳頁', async () => {
+  for (const [vendor, want] of [['muse', [['open-setting', 'accounts']]], ['', []]]) {
+    let claim
+    const m = mountComponent(SettingsPanel, Vue => {
+      const h = fakeApi()
+      claim = createCloudClaim({ api: h.api, reactive: Vue.reactive, status: signedIn })
+      claim.add.start('agent', vendor ? { vendor } : {})
+      return { st: { devices: [], myAccounts: null }, meAv: '', catKey: 'devices', cloudClaim: claim }
+    })
+    try {
+      await settle(m)
+      await click(m, '.ad-cancel')
+      assert.deepEqual(m.emitted('act'), want, vendor || '一般新增')
+    } finally { m.unmount() }
+  }
 })
 
 test('#4251 窄版：開「帳號」類的要求換到同一頁的分頁，不另開雲端代理頁', async () => {
