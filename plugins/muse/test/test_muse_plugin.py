@@ -14,6 +14,7 @@ sys.path.insert(0, ROOT)
 import asn
 import bell_poll
 import poll
+import resident
 
 
 def plugin_files():
@@ -212,6 +213,63 @@ class PollStoreTest(unittest.TestCase):
             poll.append_durable(path, {"id": "b", "body": "二"})
             self.assertEqual(["a", "b"], [m["id"] for m in poll.read_jsonl(path)])
             self.assertEqual(0o600, os.stat(path).st_mode & 0o777)
+
+
+class ResidentTest(unittest.TestCase):
+    def config_file(self, tmp):
+        path = os.path.join(tmp, "config.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"state_dir": os.path.join(tmp, "state")}, f)
+        return path
+
+    def test_tick_starts_heartbeat_and_summarizes_without_bodies(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            spawned = []
+            commands = []
+
+            class Done:
+                stdout = json.dumps({"new": [{"body": "內文不該出現"}],
+                                     "doorbell": "bell"})
+
+            def runner(command):
+                commands.append(command)
+                return Done()
+
+            summary = resident.tick(config_path=self.config_file(tmp),
+                                    spawn=spawned.append, runner=runner)
+            self.assertEqual(1, len(spawned))
+            self.assertTrue(spawned[0][1].endswith("heartbeat.py"))
+            self.assertTrue(commands[0][1].endswith("bell_poll.py"))
+            self.assertIn("50", commands[0])
+            self.assertIn("60", commands[0])
+            self.assertEqual({"new_count": 1, "doorbell": "bell", "halted": False,
+                              "heartbeat_started": True}, summary)
+            self.assertNotIn("內文不該出現", json.dumps(summary, ensure_ascii=False))
+
+    def test_tick_halted_skips_bell_poll_but_still_starts_heartbeat(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config_file(tmp)
+            state = os.path.join(tmp, "state")
+            os.makedirs(state)
+            with open(os.path.join(state, "recv.halt"), "w", encoding="utf-8") as f:
+                f.write("halted\n")
+            spawned = []
+            summary = resident.tick(
+                config_path=config, spawn=spawned.append,
+                runner=lambda command: self.fail("halted must not run bell_poll"))
+            self.assertEqual(1, len(spawned))
+            self.assertTrue(summary["halted"])
+            self.assertEqual(0, summary["new_count"])
+
+    def test_tick_bell_failure_is_reported_not_silent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def runner(command):
+                raise RuntimeError("boom")
+
+            summary = resident.tick(config_path=self.config_file(tmp),
+                                    spawn=lambda command: None, runner=runner)
+            self.assertEqual("error", summary["doorbell"])
+            self.assertEqual("RuntimeError", summary["error"])
 
 
 if __name__ == "__main__":
