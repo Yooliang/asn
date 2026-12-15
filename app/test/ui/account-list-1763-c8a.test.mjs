@@ -23,7 +23,7 @@ const entry = (vendor, account, plan = 'max') => ({
 // 兩個廠牌：Claude 兩個帳號、Codex 一個帳號（rosterView 真的算出來的 { title, empty, vendors }）
 const MY = rosterView({ now: iso(NOW), accounts: [entry('claude', 'one@x.test'), entry('claude', 'two@x.test', 'pro'), entry('codex', 'c@x.test', 'plus')] }, { nodeLabel, now: NOW })
 const EMPTY_MY = rosterView({ now: iso(NOW), accounts: [] }, { nodeLabel, now: NOW })
-const SECTIONS = [...MY.vendors, { key: 'grok', label: 'Grok', accounts: [] }]
+const SECTIONS = MY.vendors
 // 登入失效條：用真的 loginLostNotices，餵一台登入失效的設備列
 const NOTICES = loginLostNotices(MY.vendors, (vendor, a) => (vendor === 'claude' && a.account === 'one@x.test' ? [{ node: NODE, label: '家用機', self: true, loginFailed: true }] : []))
 
@@ -98,7 +98,7 @@ test('廠牌區段（電腦）：每個廠牌一個 div.dv-my-v[data-vendor]，�
   const m = await mountList({ layout: 'split', vendors: MY.vendors, title: MY.title }, slots)
   try {
     const secs = m.findAll('.dv-my-v')
-    assert.deepEqual(secs.map(s => s.getAttribute('data-vendor')), ['claude', 'codex'])
+    assert.deepEqual(secs.map(s => s.getAttribute('data-vendor')), ['claude', 'codex', 'gemini', 'grok', 'minimax', 'muse'], '#3835 六家廠商框永遠顯示')
     for (const [i, v] of MY.vendors.entries()) {
       assert.deepEqual(childTags(secs[i]), ['header.dv-vh', 'ul.dv-accts'], '沒有額度指引時只有標頭與帳號清單')
       const head = secs[i].querySelector('header')
@@ -114,7 +114,7 @@ test('廠牌區段（手機）：div.m-dv-my-v[data-vendor] → header.m-dv-vh�
   const m = await mountList({ layout: 'stack', vendors: MY.vendors, title: MY.title }, slots)
   try {
     const secs = m.findAll('.m-dv-my-v')
-    assert.deepEqual(secs.map(s => s.getAttribute('data-vendor')), ['claude', 'codex'])
+    assert.deepEqual(secs.map(s => s.getAttribute('data-vendor')), ['claude', 'codex', 'gemini', 'grok', 'minimax', 'muse'], '#3835 六家廠商框永遠顯示')
     for (const [i, v] of MY.vendors.entries()) {
       assert.deepEqual(childTags(secs[i]), ['header.m-dv-vh', 'ul.m-dv-accts'])
       const head = secs[i].querySelector('header')
@@ -131,7 +131,7 @@ test('廠牌圖示：標頭放 vendorIconSvg 畫出來的圖（電腦與手機�
     const m = await mountList({ layout, vendors: MY.vendors, title: MY.title }, slots)
     try {
       const icons = m.findAll(`.${cls}`).map(e => e.innerHTML)
-      assert.equal(icons.length, 2)
+      assert.equal(icons.length, 6, '#3835 六家都有圖示')
       assert.ok(icons.every(h => h.includes('<svg')), `${layout}：標頭裡是 svg`)
       assert.ok(icons[0].includes('#D97757'), `${layout}：Claude 的圖（取自 vendorIconSvg('claude')）`)
       assert.ok(vendorIconSvg('claude').includes('#D97757') && !icons[1].includes('#D97757'), `${layout}：Codex 是另一張圖`)
@@ -140,10 +140,11 @@ test('廠牌圖示：標頭放 vendorIconSvg 畫出來的圖（電腦與手機�
 })
 
 test('空清單句：有 empty 才畫（電腦 <small>、手機 <p class="m-fine">），是整塊的第一個子元素；沒有就不畫', async () => {
-  assert.equal(EMPTY_MY.empty, ROSTER_TEXT.empty, '前提：rosterView 沒有帳號時真的給這句')
+  assert.equal(EMPTY_MY.empty, '', '#3835 沒有帳號改由各廠商框空狀態講，整頁不再一句')
+  assert.equal(EMPTY_MY.vendors.length, 6, '#3835 沒帳號也六框')
   for (const [layout, tag, cls] of [['split', 'small', ''], ['stack', 'p', 'm-fine']]) {
     const { slots } = makeSlots()
-    const withEmpty = await mountList({ layout, vendors: EMPTY_MY.vendors, title: EMPTY_MY.title, empty: EMPTY_MY.empty }, slots)
+    const withEmpty = await mountList({ layout, vendors: [], title: EMPTY_MY.title, empty: ROSTER_TEXT.empty }, slots)
     try {
       const first = withEmpty.container.firstElementChild.firstElementChild
       assert.equal(first.tagName.toLowerCase(), tag, `${layout}：標籤`)
@@ -185,8 +186,8 @@ test('card 插槽：每個帳號呼叫一次，帶 { vendor: 廠牌區段, acct:
       assert.deepEqual(calls.map(c => `${c.vendor}|${c.account}`), ['claude|one@x.test', 'claude|two@x.test', 'codex|c@x.test'], `${layout}：呼叫順序與次數`)
       assert.ok(calls.every((c, i) => c.section === MY.vendors[i < 2 ? 0 : 1]), `${layout}：vendor 就是那個廠牌區段（含 key、label、accounts）`)
       const lists = m.findAll(ul)
-      assert.deepEqual(lists.map(u => [...u.children].map(li => li.getAttribute('data-acct'))), [['claude|one@x.test', 'claude|two@x.test'], ['codex|c@x.test']], `${layout}：卡片在各自廠牌的清單裡`)
-      assert.deepEqual(m.findAll(sec).map(s => s.querySelectorAll('.probe-card').length), [2, 1])
+      assert.deepEqual(lists.map(u => [...u.querySelectorAll('.probe-card')].map(li => li.getAttribute('data-acct'))), [['claude|one@x.test', 'claude|two@x.test'], ['codex|c@x.test'], [], [], [], []], `${layout}：卡片在各自廠牌的清單裡，空框只有空狀態`)
+      assert.deepEqual(m.findAll(sec).map(s => s.querySelectorAll('.probe-card').length), [2, 1, 0, 0, 0, 0])
     } finally { m.unmount() }
   }
 })
@@ -196,7 +197,7 @@ test('card 插槽：沒有帳號的廠牌區段不呼叫插槽、清單是空的
   const m = await mountList({ layout: 'split', vendors: SECTIONS, title: MY.title }, slots)
   try {
     assert.equal(calls.length, 3, '三個帳號，Grok 區段沒有')
-    assert.equal(m.findAll('.dv-my-v')[2].querySelector('.dv-accts').children.length, 0)
+    assert.equal(m.findAll('.dv-my-v')[3].querySelector('.dv-accts').children.length, 1, '#3835 Grok 空框一行空狀態，不呼叫 card 插槽')
   } finally { m.unmount() }
 })
 
@@ -213,7 +214,7 @@ test('預設插槽：放在所有廠牌區段之後、還在整塊裡面（最�
       assert.ok(lastSec >= 0 && lastSec < kids.length - 1, `${layout}：在最後一個廠牌區段之後`)
       assert.equal(m.findAll('.probe-tail').length, 1)
     } finally { m.unmount() }
-    const noVendors = await mountList({ layout, vendors: [], title: EMPTY_MY.title, empty: EMPTY_MY.empty, notices: NOTICES }, slots)
+    const noVendors = await mountList({ layout, vendors: [], title: EMPTY_MY.title, empty: ROSTER_TEXT.empty, notices: NOTICES }, slots)
     try {
       const kids = [...noVendors.container.firstElementChild.children]
       assert.deepEqual(kids.map(k => k.tagName.toLowerCase()), [layout === 'split' ? 'small' : 'p', 'ul', 'ul'], `${layout}：空清單句、登入失效條、預設插槽`)
@@ -225,15 +226,15 @@ test('預設插槽：放在所有廠牌區段之後、還在整塊裡面（最�
 test('沒給預設插槽也沒給 card 插槽：只畫標頭與空的帳號清單，不報錯', async () => {
   const m = await mountList({ layout: 'split', vendors: MY.vendors, title: MY.title })
   try {
-    assert.equal(m.findAll('.dv-my-v').length, 2)
-    assert.equal(m.findAll('.dv-accts > *').length, 0)
+    assert.equal(m.findAll('.dv-my-v').length, 6, '#3835 六框')
+    assert.equal(m.findAll('.dv-accts > .dv-vempty').length, 4, '#3835 四個空框各一行空狀態')
   } finally { m.unmount() }
 })
 
-test('元件只畫與發事件：不碰 Tauri、不引入平台能力表、不存任何東西，只引入廠牌圖示與版面旗標', () => {
+test('元件只畫與發事件：不碰 Tauri、不引入平台能力表、不存任何東西，只引入廠商框常數、廠牌圖示與版面旗標', () => {
   const src = read('../../ui/parts/account-list.mjs')
   const imports = [...src.matchAll(/^import .* from '([^']+)'/gm)].map(m => m[1])
-  assert.deepEqual(imports, ['../lib/roster/vendor-icons.mjs', './layout.mjs'])
+  assert.deepEqual(imports, ['../lib/roster/vendor-icons.mjs', '../lib/account/account-roster.mjs', '../lib/core/ui-kit.mjs', './layout.mjs'], '#3835 多引入廠商框常數與手風琴判斷（唯一出口）')
   const code = src.replace(/^\s*\/\/.*$/gm, '')
-  assert.doesNotMatch(code, /invoke|caps|localStorage|store\(|emit/i)
+  assert.doesNotMatch(code, /invoke|caps|localStorage|store\(/i)
 })

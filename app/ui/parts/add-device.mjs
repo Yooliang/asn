@@ -1,6 +1,7 @@
 import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { ADD_TEXT, DOWNLOAD_URL, INSTALL_COMMAND, PASSWORD_PASTE, accountValue } from '../lib/account/add-device.mjs'
-import { CLAIM_PLATFORM, CLAIM_TEXT, typedOf } from '../lib/account/cloud-claim.mjs'
+import { CLAIM_TEXT, typedOf } from '../lib/account/cloud-claim.mjs'
+import { CLAIM_PLATFORM } from '../lib/account/host-approve.mjs'
 import { CLOUD_PAIR_VENDORS } from '../lib/account/account-roster.mjs'
 
 export function addAccountOptions(myAccounts, picked) {
@@ -131,7 +132,7 @@ export const AsnAddDevice = {
         <template v-if="!st.req.bind">
           <label class="cch-field"><span class="cch-label">{{ T.nameLabel }}</span><input class="cch-input ad-name" type="text" maxlength="40" v-model="st.name" :disabled="st.busy" @keydown.enter.prevent></label>
           <asn-note v-if="st.req.cloud">{{ T.nameNote }}</asn-note>
-          <label class="cch-field" v-if="st.req.cloud"><span class="cch-label">{{ T.accountLabel }}</span>
+          <label class="cch-field" v-if="st.req.cloud && !st.req.claimed"><span class="cch-label">{{ T.accountLabel }}</span>
             <select class="cch-input ad-account" :value="accountValue(st.account)" :disabled="st.busy" @change="pickAccount">
               <option value="">{{ T.noAccount }}</option>
               <option v-for="o in options" :key="o.value" :value="o.value">{{ o.label }}</option>

@@ -480,6 +480,27 @@ test('#3521 claim.mjs：用網址核准、沒有綁帳號時照樣加入，但�
   } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
 })
 
+test('#3835 claim.mjs 自報身分：--vendor muse --account 進申請、核准後照自報回報；只給一半或廠牌不對不送', async () => {
+  const st = await startFakeRelay({ node: 'cloudm' })
+  const d = tmp()
+  try {
+    install(d)
+    const env = cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url })
+    for (const args of [['--vendor', 'muse'], ['--account', 'mochi@example.com'], ['--vendor', 'gemini', '--account', 'g@example.com'], ['--vendor', 'muse', '--account', 'not-an-email']]) {
+      const bad = await runNode([path.join(d, 'claim.mjs'), '--name', '麻糬', ...args], env)
+      assert.equal(bad.status, 2, JSON.stringify(args))
+    }
+    assert.equal(st.claimStarts.length, 0, '格式不對不送申請')
+    const r = await runNode([path.join(d, 'claim.mjs'), '--name', '麻糬', '--vendor', 'muse', '--account', 'Mochi@Example.com'], env)
+    assert.equal(r.status, 0, r.stderr)
+    assert.deepEqual(st.claimStarts, [{ kind: 'cloud', name: '麻糬', account: { vendor: 'muse', email: 'mochi@example.com' } }], '申請帶自報身分')
+    assert.match(r.stdout, /^ACCOUNT_REPORTED vendor=muse account=mochi@example\.com$/m)
+    const rep = st.reqs.filter(q => q.action === 'acct_report')
+    assert.equal(rep.length, 1)
+    assert.deepEqual(rep[0].body, { accounts: [{ vendor: 'muse', email: 'mochi@example.com', current: true }] }, '自報與回報同一信箱')
+  } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
+})
+
 test('#3534 claim.mjs --channels：配對好的代理回報頻道清單（用自己的金鑰）；格式不對不送；被帶入的頻道不回報', async () => {
   const st = await startFakeRelay({ node: 'cloudz' })
   const d = tmp()

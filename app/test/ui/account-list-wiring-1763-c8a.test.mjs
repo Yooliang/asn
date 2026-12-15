@@ -12,7 +12,7 @@ const panel = noMarkupComments(PANEL), lhtml = noMarkupComments(HTML), list = no
 const has = (src, cls) => new RegExp(`(?<![\\w-])${cls}(?![\\w-])`).test(src)
 const settle = async m => { for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 
-const LIST_CLASSES = ['dv-my', 'dv-my-v', 'dv-vh', 'dv-vicon', 'dv-lostnotes', 'dv-accts', 'm-dv-my', 'm-dv-my-v', 'm-dv-vh', 'm-dv-vi', 'm-dv-lostnotes', 'm-dv-accts']
+const LIST_CLASSES = ['dv-my', 'dv-my-v', 'dv-vh', 'dv-vicon', 'dv-lostnotes', 'dv-accts', 'm-dv-my', 'm-dv-my-v', 'm-dv-vh', 'm-dv-vi', 'm-dv-lostnotes', 'm-dv-accts', 'dv-vadd', 'dv-vtoggle', 'dv-vchev', 'dv-vempty', 'm-dv-vadd', 'm-dv-vtoggle', 'm-dv-vchev', 'm-dv-vempty']
 const STAY_DESK = ['dv-acctpage', 'dv-acctnotes', 'dv-none']
 
 test('#1763 C8a 鎖：電腦殼（settings-panel.mjs）與手機殼（m.html）不再有帳號清單自己的 class', () => {
@@ -25,11 +25,11 @@ test('#1763 C8a 鎖：電腦殼（settings-panel.mjs）與手機殼（m.html）�
   }
 })
 
-test('#1763 C8a 零差異：元件逐字用原本的 class（電腦 dv-*、手機 m-dv-*），沒有新增 class', () => {
+test('#1763 C8a／#3835：元件逐字用原本的 class（電腦 dv-*、手機 m-dv-*），新增 class 只有加號、手風琴與空狀態那八個', () => {
   for (const cls of LIST_CLASSES) assert.ok(has(list, cls), `元件要有原本的 ${cls}`)
   // 元件裡所有 class 屬性值的字都在原本的集合裡（加上原本電腦與手機空清單句用的 m-fine）
   const used = new Set([...list.matchAll(/class="([^"]+)"/g)].flatMap(m => m[1].split(/\s+/)))
-  assert.deepEqual([...used].filter(c => !LIST_CLASSES.includes(c)).sort(), ['m-fine'], '元件沒有新增的 class')
+  assert.deepEqual([...used].filter(c => !LIST_CLASSES.includes(c)).sort(), ['m-fine'], '元件沒有清單外的新增 class')
 })
 
 test('#1763 C8a 接線：兩個殼各只剩一個 <asn-account-list>（含 card 插槽、裡面是帳號卡），元件有註冊', () => {
@@ -78,9 +78,9 @@ test('電腦殼（真的掛載）：帳號頁的「我的帳號」整塊是元�
     const sec = m.find('section.dv-my')
     assert.ok(sec && sec.parentElement === page, '元件就是帳號頁底下的 section.dv-my，不多包一層')
     assert.equal(sec.getAttribute('aria-label'), '我的帳號')
-    assert.deepEqual(m.findAll('.dv-my-v').map(s => s.getAttribute('data-vendor')), ['claude', 'codex'])
+    assert.deepEqual(m.findAll('.dv-my-v').map(s => s.getAttribute('data-vendor')), ['claude', 'codex', 'gemini', 'grok', 'minimax', 'muse'], '#3835 六家廠商框永遠顯示')
     assert.deepEqual(m.findAll('.dv-accts > .asn-acct').map(c => c.getAttribute('data-acct-card')), ['claude|one@x.test', 'claude|two@x.test', 'codex|c@x.test'], '三張帳號卡照廠牌與帳號順序放進各自的清單')
-    assert.deepEqual(m.findAll('.dv-my-v').map(s => s.querySelectorAll('.dv-accts > .asn-acct').length), [2, 1])
+    assert.deepEqual(m.findAll('.dv-my-v').map(s => s.querySelectorAll('.dv-accts > .asn-acct').length), [2, 1, 0, 0, 0, 0])
     assert.equal(m.findAll('.dv-acctnotes').length, 1, '上方的登入狀態還在（在元件外面）')
     assert.ok(!sec.contains(m.find('.dv-acctnotes')))
     assertNoEl(m, '.dv-none', '有帳號列表時不寫「讀不到」')
@@ -89,7 +89,7 @@ test('電腦殼（真的掛載）：帳號頁的「我的帳號」整塊是元�
   } finally { m.unmount() }
 })
 
-test('電腦殼（真的掛載）：沒有帳號列表：整塊不畫，寫「讀不到」提示（有沒有額度讀取器都一樣）；有列表但一個帳號都沒有：寫空清單句', async () => {
+test('電腦殼（真的掛載）：沒有帳號列表：整塊不畫，寫「讀不到」提示（有沒有額度讀取器都一樣）；有列表但一個帳號都沒有：六個廠商框空狀態', async () => {
   for (const state of [{ myAccounts: null }, { myAccounts: null, quotaReaders: READERS() }]) {
     const none = mountDesk(state)
     try {
@@ -101,8 +101,8 @@ test('電腦殼（真的掛載）：沒有帳號列表：整塊不畫，寫「�
   const empty = mountDesk({ myAccounts: rosterView({ now: iso(NOW), accounts: [] }, { nodeLabel: label, now: NOW }) })
   try {
     await settle(empty)
-    assert.equal(empty.find('.dv-my').firstElementChild.tagName, 'SMALL')
-    assert.equal(empty.find('.dv-my').firstElementChild.textContent, ROSTER_TEXT.empty)
+    assert.equal(empty.findAll('.dv-my-v').length, 6, '#3835 沒帳號也六框')
+    assert.equal(empty.findAll('.dv-vempty').length, 6, '#3835 每框一行空狀態')
     assertNoEl(empty, '.dv-none')
   } finally { empty.unmount() }
 })
@@ -133,7 +133,7 @@ test('手機殼（真的掛載）：m.html 裡真的標籤畫出 section.m-dv-my
     await settle(m)
     const sec = m.find('section.m-dv-my')
     assert.ok(sec && sec.getAttribute('role') === 'region' && sec.getAttribute('aria-label') === '我的帳號')
-    assert.deepEqual(m.findAll('.m-dv-my-v').map(s => s.getAttribute('data-vendor')), ['claude', 'codex'])
+    assert.deepEqual(m.findAll('.m-dv-my-v').map(s => s.getAttribute('data-vendor')), ['claude', 'codex', 'gemini', 'grok', 'minimax', 'muse'], '#3835 六家廠商框永遠顯示')
     assert.equal(m.findAll('.m-dv-accts > li.asn-acct.is-stack').length, 3, '三張帳號卡都是手機版面')
     assert.ok(!/(^|[^\w-])dv-(my|vh|accts|lostnotes)/.test(m.container.innerHTML), '沒有電腦版面的 class')
     assertNoEl(m, '.m-dv-lostnotes')
@@ -151,7 +151,7 @@ test('手機殼（真的掛載）：登入失效條、還沒登入 Codex 的電�
     const sec = m.find('section.m-dv-my')
     assert.deepEqual([...m.find('ul.m-dv-lostnotes').querySelectorAll('li')].map(li => li.textContent), notices.map(n => n.text))
     const kids = [...sec.children].map(c => c.className)
-    assert.deepEqual(kids, ['m-dv-lostnotes', 'm-dv-my-v', 'm-dv-my-v'], '失效條 → 廠牌區段')
+    assert.deepEqual(kids, ['m-dv-lostnotes', ...Array(6).fill('m-dv-my-v')], '失效條 → 六個廠牌區段')
     const card = m.find('[data-acct-card="claude|two@x.test"]')
     assert.ok(card && sec.contains(card), '前提：找得到帳號 two 的卡，在整塊裡面')
     const btn = [...card.querySelectorAll('button.dv-devbtn')].find(b => b.textContent.trim() === '切換' && !b.disabled)
@@ -165,14 +165,11 @@ test('手機殼（真的掛載）：登入失效條、還沒登入 Codex 的電�
   } finally { m.unmount() }
 })
 
-test('手機殼（真的掛載）：帳號一個都沒有時寫空清單句（p.m-fine，整塊第一個），不畫廠牌區段', async () => {
+test('手機殼（真的掛載）：帳號一個都沒有時六個廠商框都在、每框空狀態（#3835）', async () => {
   const m = mountNarrow({ myAccounts: rosterView({ now: iso(NOW), accounts: [] }, { nodeLabel: label, now: NOW }) })
   try {
     await settle(m)
-    const first = m.find('section.m-dv-my').firstElementChild
-    assert.equal(first.tagName, 'P')
-    assert.equal(first.className, 'm-fine')
-    assert.equal(first.textContent, ROSTER_TEXT.empty)
-    assert.equal(m.findAll('.m-dv-my-v').length, 0)
+    assert.equal(m.findAll('.m-dv-my-v').length, 6)
+    assert.equal(m.findAll('.m-dv-vempty').length, 6)
   } finally { m.unmount() }
 })
