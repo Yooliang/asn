@@ -61,11 +61,11 @@ test('清單是空的：寫一句該怎麼做；建議列「加入」送出 laun
   } finally { m.unmount() }
 })
 
-test('錯誤在清單下面原位用白話顯示（role=alert）；沒有錯誤就不出現', () => {
+test('錯誤在清單下面原位用白話顯示（失敗提示）；沒有錯誤就不出現', () => {
   const m = mount({ cwdList: ['D:\\work'], cwdMsg: '加入資料夾沒有成功：資料夾不存在：D:\\gone' })
-  try { assert.equal(m.find('.launch-cwds [role="alert"]').textContent.trim(), '加入資料夾沒有成功：資料夾不存在：D:\\gone') } finally { m.unmount() }
+  try { assert.equal(m.find('.launch-cwds .asn-status.k-fail').textContent.trim(), '加入資料夾沒有成功：資料夾不存在：D:\\gone') } finally { m.unmount() }
   const n = mount({ cwdList: ['D:\\work'] })
-  try { assert.equal(n.findAll('.launch-cwds [role="alert"]').length, 0) } finally { n.unmount() }
+  try { assert.equal(n.findAll('.launch-cwds .asn-status.k-fail').length, 0) } finally { n.unmount() }
 })
 
 test('建議資料夾：只列最近用過、還不在清單裡的（Windows 斜線與大小寫算同一個），最多 3 個；已在清單的資料夾不算新增', () => {

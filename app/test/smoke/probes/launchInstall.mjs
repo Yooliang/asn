@@ -30,7 +30,7 @@ export const launchInstallProbeSource = ({ mode = 'install', end = 'idle' } = {}
   ${LAUNCH_SET_BOX_JS}
   ${NO_LAUNCH_BOX_GUARD_JS}
   if (want.end === 'off') {   // 旗標關（正式版預設）：Claude 沒裝／有新版也一樣，五家都沒有這顆鈕，DOM 裡找不到、字也沒有
-    const ready = await waitFor(() => { const r = [...box.querySelectorAll('.launch-tools li')]; return r.length === 5 && !box.querySelector('.launch-tools').textContent.includes('檢查中') && r[0].querySelector(want.mode === 'update' ? '.launch-latest' : '.launch-hint') ? r : null });
+    const ready = await waitFor(() => { const r = [...box.querySelectorAll('.launch-tools li')]; return r.length === 5 && !box.querySelector('.launch-tools').textContent.includes('檢查中') && r[0].querySelector(want.mode === 'update' ? '.launch-latest' : '.launch-state') ? r : null });
     if (!ready) return { ok: false, why: '工具清單沒有載入：' + box.querySelector('.launch-tools').textContent.trim() };
     if (box.querySelector('.launch-tools button, .launch-act, .launch-install-box') || /進行安裝|進行更新/.test(box.textContent)) return { ok: false, why: '旗標關著時五家都不該有進行安裝／進行更新鈕：' + box.querySelector('.launch-tools').textContent.trim() };
     return { ok: true, why: '' };

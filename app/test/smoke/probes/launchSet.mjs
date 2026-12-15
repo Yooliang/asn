@@ -160,12 +160,12 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
     if ('maxPerHour' in p || 'maxPerHourEffective' in p) return { ok: false, why: '存檔不該再寫舊的 maxPerHour 或顯示用的生效值：' + JSON.stringify(Object.keys(p)) };
   }
   await sleep(300);
-  const errEl = [...box.querySelectorAll('[role="alert"]')].find(e => vis(e) && e.textContent.includes('啟動設定沒有存成功'));
+  const errEl = [...box.querySelectorAll('.asn-status.k-fail')].find(e => vis(e) && e.textContent.includes('啟動設定沒有存成功'));
   if (want.err && !errEl) return { ok: false, why: '存檔被拒絕時畫面上沒有說明' };
   if (!want.err && errEl) return { ok: false, why: '存檔成功卻顯示失敗：' + errEl.textContent };
   // 6b. 加入／移除（真的點）
   ${CALLS_JS}
-  const msgOf = () => { const e = [...cwdBox.querySelectorAll('[role="alert"]')].find(vis); return e ? e.textContent.trim() : '' };
+  const msgOf = () => { const e = [...cwdBox.querySelectorAll('.asn-status.k-fail')].find(vis); return e ? e.textContent.trim() : '' };
   if (want.err) {
     addBtn.scrollIntoView({ block: 'center' }); await sleep(150);
     await real({ click: at(addBtn) });
