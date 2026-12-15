@@ -25,7 +25,7 @@ function setup({ mainLatest = latest(V, { 'windows-x86_64': WIN('w1') }), mainIn
   fs.mkdirSync(remote); sh(remote, 'init', '--bare', '-b', 'main')
   sh(tmp, 'clone', remote, work)
   sh(work, 'config', 'user.name', 't'); sh(work, 'config', 'user.email', 't@x')
-  fs.mkdirSync(path.join(work, 'site/public/update'), { recursive: true })
+  fs.mkdirSync(path.join(work, 'site_official/public/update'), { recursive: true })
   fs.writeFileSync(path.join(work, SITE_FILES[0]), mainLatest); fs.writeFileSync(path.join(work, SITE_FILES[1]), mainIndex)
   sh(work, 'add', '-A'); sh(work, 'commit', '-m', 'init'); sh(work, 'push', 'origin', 'HEAD:main')
   sh(tmp, 'clone', remote, other); sh(other, 'config', 'user.name', 'o'); sh(other, 'config', 'user.email', 'o@x')

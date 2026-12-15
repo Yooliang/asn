@@ -1,7 +1,3 @@
-// 用無頭瀏覽器把 web/dist 的每個畫面、每個狀態、每套外觀打開一次：畫得出來、主控台沒有錯誤、沒有任何對外連線；
-// 每套外觀另外挑一個畫面驗證站外連結一律被擋（window.open 空操作、點站外連結不導覽、不開新分頁）。
-//   node web/check.mjs [--only 畫面代號,…] [--skin aero,…] [--shots 資料夾] [--browser 路徑]
-// --shots：另外存截圖（每個狀態、每種版面一張在 states/，目錄頁每套外觀、手機與桌面、左邊每一列各一張）。要先跑過 node web/build.mjs。
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -169,7 +165,7 @@ const checkDemoDevice = (cdp, base, demo, { skin }, timeoutMs) => withPage(cdp, 
 
 const run = async () => {
   const opts = readArgs(process.argv.slice(2))
-  if (!fs.existsSync(path.join(DIST, 'screens.js'))) throw new Error('web/dist 還沒建：先跑 node web/build.mjs')
+  if (!fs.existsSync(path.join(DIST, 'screens.js'))) throw new Error('site_demo/dist 還沒建：先跑 node site_demo/build.mjs')
   const { DEMO, SCREENS, SKINS, VIEWS } = await import(`${pathToFileURL(path.join(DIST, 'screens.js')).href}?t=${Date.now()}`)
   const skins = opts.skins.length ? opts.skins : SKINS.map(s => s.key)
   const jobs = skins.flatMap(skin => VIEWS.flatMap(view => SCREENS.filter(s => !opts.only.length || opts.only.includes(s.id)).flatMap(screen => screen.states.map(state => ({ screen, state, view, skin })))))

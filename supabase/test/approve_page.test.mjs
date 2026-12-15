@@ -1,4 +1,3 @@
-// 網頁核准頁（site/public/link）的純邏輯與守門測試：node --test --test-force-exit --test-timeout=120000 supabase/test/approve_page.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -7,8 +6,8 @@ import { fileURLToPath } from 'node:url'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = p => fs.readFileSync(path.join(root, p), 'utf8')
-const L = await import('../../site/public/link/logic.mjs')
-const C = await import('../../site/public/link/config.mjs')
+const L = await import('../../site_official/public/link/logic.mjs')
+const C = await import('../../site_official/public/link/config.mjs')
 
 test('解析短碼：大小寫、空白、連字號都容忍；不在字母表的字、長度不對、授權碼一律不算', () => {
   assert.equal(L.parseUserCode('?code=abcd-2345'), 'ABCD-2345')
@@ -129,7 +128,7 @@ test('設定與後台一致：網址、公開金鑰和 Rust 內建值相同（�
 })
 
 test('頁面守門：沒有外部相依、沒有行內程式、說明要核對短碼、手機與深色模式', () => {
-  const html = read('site/public/link/index.html')
+  const html = read('site_official/public/link/index.html')
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>[^<]/i, '不得有行內程式')
   assert.doesNotMatch(html, /\son[a-z]+\s*=/i, '不得有行內事件處理')
   assert.doesNotMatch(html, /<style[\s>]/i, '樣式放外部檔（CSP 不開 unsafe-inline）')
@@ -139,14 +138,14 @@ test('頁面守門：沒有外部相依、沒有行內程式、說明要核對�
   assert.match(html, /name="referrer" content="no-referrer"/)
   assert.match(html, /name="robots" content="noindex"/)
   assert.match(html, /type="module"/)
-  const css = read('site/public/link/link.css')
+  const css = read('site_official/public/link/link.css')
   assert.match(css, /prefers-color-scheme:\s*dark/)
   assert.doesNotMatch(css, /url\(\s*['"]?https?:/i, 'CSS 不連外')
   assert.doesNotMatch(css, /@import/i)
 })
 
 test('樣式守門：重新查詢時舊說明用看不見但佔位的方式藏起來，三塊說明都在規則裡', () => {
-  const css = read('site/public/link/link.css')
+  const css = read('site_official/public/link/link.css')
   const rule = css.match(/#approve-box\.checking[^{]*\{([^}]*)\}/)
   assert.ok(rule, '缺少查詢中的隱藏規則')
   assert.match(rule[0], /#approve-box\.checking #request/)
@@ -157,13 +156,13 @@ test('樣式守門：重新查詢時舊說明用看不見但佔位的方式藏�
 })
 
 test('腳本守門：不寫 console、不存憑證、儲存空間只放登入往返所需的非機密欄位', () => {
-  for (const f of ['site/public/link/logic.mjs', 'site/public/link/link.mjs', 'site/public/link/config.mjs']) {
+  for (const f of ['site_official/public/link/logic.mjs', 'site_official/public/link/link.mjs', 'site_official/public/link/config.mjs']) {
     const src = read(f)
     assert.doesNotMatch(src, /console\./, `${f} 不得寫 console（短碼以外的東西不進 log）`)
     assert.doesNotMatch(src, /localStorage|indexedDB|document\.cookie/, `${f} 不得長期存任何東西`)
     assert.doesNotMatch(src, /https?:\/\/(?!(?:www\.)?myasn\.app|asnmessenger\.web\.app|etccgmkrosbzpltudlgt\.supabase\.co)[a-z0-9.-]+/i, `${f} 不得連到別的網站`)
   }
-  const ui = read('site/public/link/link.mjs')
+  const ui = read('site_official/public/link/link.mjs')
   const sets = [...ui.matchAll(/sessionStorage\.setItem\(([^)]*)\)/g)].map(m => m[1])
   assert.ok(sets.length >= 1, '登入往返要暫存驗證碼')
   for (const s of sets) assert.doesNotMatch(s, /token|access/i, `不得把憑證存進儲存空間：${s}`)
@@ -172,7 +171,7 @@ test('腳本守門：不寫 console、不存憑證、儲存空間只放登入往
 })
 
 test('主機託管設定：核准頁的 CSP 只開自己的腳本與後台一個來源，不快取、不送來源網址', () => {
-  const fb = JSON.parse(read('site/firebase.json'))
+  const fb = JSON.parse(read('site_official/firebase.json'))
   const rule = fb.hosting.headers.find(h => /link/.test(h.source))
   assert.ok(rule, 'firebase.json 要有 /link 的標頭')
   const h = Object.fromEntries(rule.headers.map(x => [x.key, x.value]))
@@ -205,5 +204,5 @@ test('#3521 審查：碼過期時說要重新拿一組，有效時間一律 10 �
   assert.match(t, /10 分鐘內有效/)
   assert.doesNotMatch(t, /15 分鐘/)
   assert.match(t, /重新給一組/)
-  assert.match(read('site/public/link/index.html'), /設備碼 10 分鐘內有效/)
+  assert.match(read('site_official/public/link/index.html'), /設備碼 10 分鐘內有效/)
 })

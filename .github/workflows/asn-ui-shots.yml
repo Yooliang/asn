@@ -255,11 +255,11 @@ jobs:
 
       - name: 建預覽站
         shell: bash
-        run: node web/build.mjs
+        run: node site_demo/build.mjs
 
       - name: 預覽站瀏覽器檢查（aero）
         shell: bash
-        run: node web/check.mjs --skin aero
+        run: node site_demo/check.mjs --skin aero
 
   ui-shots-effects:
     name: 設定項目效果紀錄 ${{ matrix.shard }}/3

@@ -61,8 +61,8 @@ export async function linuxSignPublish(opts, deps) {
     await step(0, '起手檢查', async () => {
       if (trimmed(git(['rev-parse', '--is-shallow-repository'])) !== 'false') bad('這是淺複製（shallow clone），git 歷史不完整：改用完整複製再跑')
       let hist = ''
-      try { hist = trimmed(git(['log', '-n1', '--format=%H', '--', 'site/'])) } catch { hist = '' }
-      if (!hist) bad('讀不到 site/ 的 git 歷史（git log -- site/ 失敗或沒有結果）：官網部署前檢查會靜默當成沒歷史，不繼續')
+      try { hist = trimmed(git(['log', '-n1', '--format=%H', '--', 'site_official/'])) } catch { hist = '' }
+      if (!hist) bad('讀不到 site_official/ 的 git 歷史（git log -- site_official/ 失敗或沒有結果）：官網部署前檢查會靜默當成沒歷史，不繼續')
       if (!dryRun && !room) bad('沒有群組代號：用 --room 或環境變數 ASN_RELEASE_ROOM（失敗與完成都要貼群組）')
       git(['fetch', 'origin', 'main', '--tags', '--quiet'])
       if (releaseLine) git(LINE_FETCH_ARGS)
@@ -80,7 +80,7 @@ export async function linuxSignPublish(opts, deps) {
       const verFile = fsx.readFileSync(path.join(repoRoot, 'release', 'FIREBASE_TOOLS_VERSION'), 'utf8')
       S.firebaseVersion = verFile.split(/\r?\n/).map(l => l.trim()).find(l => l && !l.startsWith('#'))
       if (!/^\d+\.\d+\.\d+$/.test(S.firebaseVersion ?? '')) bad('release/FIREBASE_TOOLS_VERSION 讀不到固定版本（x.y.z）')
-      const who = trimmed(await firebase({ version: S.firebaseVersion, args: ['login:list'], cwd: path.join(repoRoot, 'site') }))
+      const who = trimmed(await firebase({ version: S.firebaseVersion, args: ['login:list'], cwd: path.join(repoRoot, 'site_official') }))
       if (!who || /no authorized accounts/i.test(who)) bad('firebase 沒有登入（firebase login:list 沒有帳號）')
       const k = await signer.check()
       if (!k?.ok) bad('簽章金鑰檔不在或是空的（只檢查存在與大小）')
@@ -199,7 +199,7 @@ export async function linuxSignPublish(opts, deps) {
       const chk = sigMatchesLatest({ sigText: S.sigText, latest: m.latest, platform: LINUX_PLATFORM })
       if (!chk.ok) bad(chk.problems.join('；'))
       let html
-      try { html = siteText(INDEX_PATH) } catch { bad('讀不到 site/public/index.html') }
+      try { html = siteText(INDEX_PATH) } catch { bad('讀不到 site_official/public/index.html') }
       S.latest = m.latest; S.latestText = m.text
       S.indexText = patchLinuxLinks(html.replace(/\r\n/g, '\n'), version)
       const out = path.join(S.dir, 'site-out')

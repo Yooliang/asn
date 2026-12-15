@@ -84,6 +84,6 @@ if (isMainScript(import.meta.url)) {
     const before = fs.readFileSync(f, 'utf8')
     const after = applyLayout(before, page)
     if (after !== before) fs.writeFileSync(f, after)
-    console.log(`${after !== before ? '已更新' : '沒變　'} ${path.posix.join('site/public', file)}`)
+    console.log(`${after !== before ? '已更新' : '沒變　'} ${path.posix.join('site_official/public', file)}`)
   }
 }

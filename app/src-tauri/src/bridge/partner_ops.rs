@@ -20,25 +20,18 @@ use std::sync::{Arc, Mutex};
 
 const KNOWN_OPS: [&str; 8] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"];
 pub(crate) const DETAIL_MAX: usize = 500;
-/// 改名的新名字不合規則時回的話
 const NEW_NAME_HINT: &str = concat!("新名字只能用英數、連字號、中文，1～", partner_name_max!(), " 字，不能以連字號開頭");
 pub(crate) const RESULT_MAX_BYTES: usize = 4096;
-pub(crate) const CONSENT_OFF: &str = super::launcher::TERM_NO_CONSENT; // 與 asn終端的閘門共用同一句
+pub(crate) const CONSENT_OFF: &str = super::launcher::TERM_NO_CONSENT;
 pub(crate) const HANDOFF_SUBDIR: &str = "交接";
-/// 換班接手等前任寫完交接的上限（#1908）。畫面端的放棄上限（ui/lib/partner/partner-ops.mjs 的 HANDOVER_GIVE_UP_MS）必須比它長
 pub(crate) const HANDOFF_WAIT_MS: u64 = 3 * 60 * 60 * 1000;
-/// ACP 工作者（收發室自己跑的背景工作者）只支援詳情、重開、換班接手；其他操作與 Claude 以外的夥伴一律回這句
 pub(crate) const UNSUPPORTED: &str = "這類夥伴不支援這個操作";
 const PROTECTED: &str = "ASN 通知與 ASN 自己的視窗不能操作";
-/// 找 Claude 視窗失敗時回給手機的話（`find_target`）：指令沒帶夥伴代號、那一位現在沒有開著的視窗、對到不只一扇
-const NO_PARTNER_ID: &str = "找不到這個操作要對哪一位夥伴做，沒辦法執行。請回到夥伴頁，從那位夥伴身上重新操作一次；還是不行請告訴管理者。";
+const NO_PARTNER_ID: &str = "找不到這個操作要對哪一位夥伴做，沒辦法執行。請回到夥伴頁，從那位夥伴身上重新操作一次。";
 const NO_PARTNER_WINDOW: &str = "找不到這位夥伴的視窗，可能已經關閉了。如果它還在，稍後再操作一次。";
 const MANY_PARTNER_WINDOWS: &str = "這位夥伴對到不只一個視窗，無法確定是哪一個，請先在電腦上處理";
-/// 換班接手要靠視窗名送交接請求：同名的活視窗不只一扇時不做
 const HANDOVER_SAME_NAME: &str = "有不只一個同名的視窗，沒辦法確定交接請求會送到這一個，請先改名再換班";
-/// pi 視窗的程序可能是哪個執行檔（npm 裝的 pi 由 node 跑；單檔版是 pi，也有人用 bun 跑）。關閉前登記的 pid 必須是其中之一
 const PI_PROC_STEMS: [&str; 3] = ["node", "pi", "bun"];
-/// 找 pi 視窗與內建通道工作者失敗時回給手機的話
 const PI_WINDOW_GONE: &str = "找不到這個 pi 視窗（可能已經關了）";
 const NO_WORKER: &str = "找不到這個工作者";
 const CHAIN_MAX: usize = 12;

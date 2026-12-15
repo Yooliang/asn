@@ -103,7 +103,7 @@ test('CLI：通過回 0、缺參數回 2、壞檔回 1', () => {
 
 test('真實的 0.2.36 簽章（latest.json 裡 Tauri 簽出來的）：格式解得開、ED、金鑰 ID 與 tauri.conf.json 的公鑰相同、file: 對得上', () => {
   const conf = JSON.parse(fs.readFileSync(new URL('../../src-tauri/tauri.conf.json', import.meta.url), 'utf8'))
-  const latest = JSON.parse(fs.readFileSync(new URL('../../../site/public/update/latest.json', import.meta.url), 'utf8'))
+  const latest = JSON.parse(fs.readFileSync(new URL('../../../site_official/public/update/latest.json', import.meta.url), 'utf8'))
   const s = parseSig(latest.platforms['windows-x86_64'].signature)
   assert.deepEqual(s.problems, [])
   assert.equal(s.alg, 'ED')
