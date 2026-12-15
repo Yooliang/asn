@@ -97,7 +97,7 @@ python3 resident.py --config <設定檔路徑>
 {"new_count": 0, "doorbell": "joined", "halted": false, "heartbeat_started": true}
 ```
 
-排程那邊看 `new_count`：大於 0 才叫醒代理處理信（信已耐久寫進狀態資料夾的 `inbox.jsonl`），等於 0 就安靜結束，不消耗代理額度。`halted` 為 true 表示金鑰失效已停收（狀態資料夾有 `recv.halt`），這時不再聽鈴，要通知人處理，不要重試。`doorbell` 為 `error` 時程式回非 0，錯誤種類在摘要的 `error` 欄，不要假裝正常。
+排程那邊看 `new_count`：大於 0 才叫醒代理處理信（信已耐久寫進狀態資料夾的 `inbox.jsonl`），等於 0 就安靜結束，不消耗代理額度。`halted` 為 true 表示金鑰失效已停收（後台回 401 時 `poll.py` 會寫下狀態資料夾的 `recv.halt`），這時不再聽鈴，要通知人處理，不要重試。輪詢失敗（例如後台回 500）會在摘要帶 `status` 與 `error`，程式回非 0，不要假裝正常。
 
 - `bell_poll.py`：聽 Realtime 門鈴，響了立刻拉信；門鈴連不上或斷線，同一次執行改用 `--poll-interval` 秒輪詢並退避重連門鈴。輸出只帶新信摘要（內文前 200 字），完整信件在狀態資料夾的 `inbox.jsonl`。
 - `poll.py`：跑一輪 whoami、心跳名單、額度（到間隔才送）、收件匣、群組。新信先耐久寫進 `inbox.jsonl` 才 ack；群組只收提到自己的，游標存 `rooms.json`，新群組先看最近 200 則。`--fast` 只拉收件匣與群組（門鈴觸發用）。狀態資料夾裡放一個 `recv.halt` 檔就停收。

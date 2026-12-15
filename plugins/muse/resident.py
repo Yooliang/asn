@@ -51,9 +51,11 @@ def summarize(bell, heartbeat_started):
     summary = {
         "new_count": len(new),
         "doorbell": bell.get("doorbell") or "unknown",
-        "halted": bool(bell.get("halted")),
+        "halted": bool(bell.get("halted")) or bell.get("status") == 401,
         "heartbeat_started": bool(heartbeat_started),
     }
+    if bell.get("status") not in (None, 200):
+        summary["status"] = bell["status"]
     if bell.get("error"):
         summary["error"] = str(bell["error"])[:80]
     return summary
@@ -68,6 +70,13 @@ def tick(config_path=None, seconds=50, poll_interval=60, spawn=None, runner=None
         return summarize({"new": [], "doorbell": "halted", "halted": True},
                          heartbeat_started)
     bell = run_bell_poll(config_path, seconds, poll_interval, runner=runner)
+    if bell.get("status") == 401 or bell.get("halted"):
+        halt_path = os.path.join(state_dir, "recv.halt")
+        fd = os.open(halt_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("unauthorized\n")
+            f.flush()
+            os.fsync(f.fileno())
     return summarize(bell, heartbeat_started)
 
 
@@ -80,7 +89,9 @@ def main(argv=None):
     summary = tick(config_path=args.config, seconds=max(1, args.seconds),
                    poll_interval=max(5, args.poll_interval))
     print(json.dumps(summary, ensure_ascii=False))
-    return 1 if summary["doorbell"] == "error" else 0
+    failed = (summary["doorbell"] == "error" or summary["halted"]
+              or summary.get("status") not in (None, 200))
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

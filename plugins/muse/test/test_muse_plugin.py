@@ -1,5 +1,7 @@
 import ast
+import contextlib
 import hashlib
+import io
 import json
 import os
 import re
@@ -8,6 +10,7 @@ import tempfile
 import tokenize
 import unittest
 from datetime import datetime, timezone
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -270,6 +273,75 @@ class ResidentTest(unittest.TestCase):
                                     spawn=lambda command: None, runner=runner)
             self.assertEqual("error", summary["doorbell"])
             self.assertEqual("RuntimeError", summary["error"])
+
+    def test_tick_unauthorized_writes_halt_and_reports_halted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            class Done:
+                stdout = json.dumps({"new": [], "doorbell": "unavailable",
+                                     "status": 401, "error": "unauthorized"})
+
+            summary = resident.tick(config_path=self.config_file(tmp),
+                                    spawn=lambda command: None,
+                                    runner=lambda command: Done())
+            self.assertTrue(summary["halted"])
+            self.assertEqual(401, summary["status"])
+            self.assertTrue(os.path.exists(
+                os.path.join(tmp, "state", "recv.halt")))
+
+    def test_tick_poll_failure_status_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            class Done:
+                stdout = json.dumps({"new": [], "doorbell": "fallback",
+                                     "status": 500, "error": "whoami failed"})
+
+            summary = resident.tick(config_path=self.config_file(tmp),
+                                    spawn=lambda command: None,
+                                    runner=lambda command: Done())
+            self.assertFalse(summary["halted"])
+            self.assertEqual(500, summary["status"])
+            self.assertEqual("whoami failed", summary["error"])
+
+    def test_main_returns_nonzero_on_halted_or_failed_summary(self):
+        for summary in ({"new_count": 0, "doorbell": "unavailable",
+                         "halted": True, "heartbeat_started": True,
+                         "status": 401},
+                        {"new_count": 0, "doorbell": "fallback",
+                         "halted": False, "heartbeat_started": True,
+                         "status": 500}):
+            out = io.StringIO()
+            with mock.patch.object(resident, "tick", return_value=summary):
+                with contextlib.redirect_stdout(out):
+                    code = resident.main([])
+            self.assertEqual(1, code)
+            self.assertEqual(summary, json.loads(out.getvalue()))
+
+    def test_poll_unauthorized_writes_halt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config_file(tmp)
+            out = io.StringIO()
+            with mock.patch.object(
+                    poll, "run_helper",
+                    return_value={"status": 401, "result": {}}):
+                with contextlib.redirect_stdout(out):
+                    code = poll.main(["--config", config])
+            self.assertEqual(5, code)
+            self.assertTrue(json.loads(out.getvalue())["halted"])
+            self.assertTrue(os.path.exists(
+                os.path.join(tmp, "state", "recv.halt")))
+
+    def test_poll_server_failure_is_not_reported_as_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config_file(tmp)
+            out = io.StringIO()
+            with mock.patch.object(
+                    poll, "run_helper",
+                    return_value={"status": 500, "result": {}}):
+                with contextlib.redirect_stdout(out):
+                    code = poll.main(["--config", config])
+            self.assertEqual(5, code)
+            self.assertEqual(500, json.loads(out.getvalue())["status"])
+            self.assertFalse(os.path.exists(
+                os.path.join(tmp, "state", "recv.halt")))
 
 
 if __name__ == "__main__":
