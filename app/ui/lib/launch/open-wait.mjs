@@ -1,5 +1,5 @@
 import { hasTyped, procPidOf, resolveTyped } from '../partner-id.mjs'
-import { STUCK_TEXT, stuckHintOf, stuckShortOf, stuckViewable } from './stuck-where.mjs'
+import { STUCK_TEXT, stuckAskOf, stuckHintOf, stuckShortOf, stuckViewable } from './stuck-where.mjs'
 
 export const OPEN_WAIT_MS = 60_000
 export const OPEN_WAIT_POLL_MS = 2_000
@@ -20,9 +20,9 @@ export const pendingHandover = (before, after, friends) =>
 
 export const isRemotePending = (friend, selfNode) => friend?.pending === true && Boolean(friend.node) && Boolean(selfNode) && friend.node !== selfNode
 
-export function remotePendingView(friend, { hasView = false, hasInput = false, avail = null } = {}) {
+export function remotePendingView(friend, { hasView = false, hasInput = false, avail = null, refused = false } = {}) {
   const stuck = typeof friend?.stuck === 'string' ? friend.stuck : ''
-  const base = stuck ? stuckNoteOf(friend, avail === true) : hasView && avail === true ? REMOTE_OPENING_NOTE : ''
+  const base = stuck ? stuckNoteOf(friend, avail === true, !hasInput || refused) : hasView && avail === true ? REMOTE_OPENING_NOTE : ''
   const why = !hasView ? REMOTE_NO_API_NOTE : avail === false ? REMOTE_NO_VIEW_NOTE : avail === null ? REMOTE_ASKING_NOTE : !hasInput ? REMOTE_NO_INPUT_NOTE : ''
   return {
     show: true,
@@ -35,9 +35,9 @@ export function remotePendingView(friend, { hasView = false, hasInput = false, a
   }
 }
 
-function stuckNoteOf(friend, withHint) {
+function stuckNoteOf(friend, withHint, noAnswer) {
   const gave = friend.gaveUp ? STUCK_TEXT.gaveUp + (friend.firstNotSent ? STUCK_TEXT.firstNotSent : '') : ''
-  const hint = stuckHintOf(friend.stuck, friend.agent)
+  const hint = noAnswer ? stuckAskOf(friend.stuck, friend.agent) : stuckHintOf(friend.stuck, friend.agent)
   return (withHint && hint !== stuckShortOf(friend.stuck) ? hint : '') + gave
 }
 

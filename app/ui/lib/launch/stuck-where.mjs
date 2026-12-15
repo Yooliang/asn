@@ -9,6 +9,7 @@ export const STUCK_TEXT = Object.freeze({
   firstNotSent: '第一句話沒有送出，看完畫面後請自己再送。',
   viewAction: '看畫面',
   subView: '要你處理才會繼續。按「看畫面」就能在這裡回答。',
+  subLook: '要你處理才會繼續。按「看畫面」可以看它停在哪。',
   subAway: '要你處理才會繼續，請到那台設備上按。',
 })
 
@@ -27,6 +28,11 @@ export function stuckLineOf(code, name) {
 }
 
 export const stuckHintOf = (code, name) => stuckEntryOf(code).hint ?? stuckLineOf(code, name)
+export const stuckAskOf = (code, name) => {
+  const hint = stuckEntryOf(code).hint
+  return hint ? hint.split('：')[0] + '。' : stuckLineOf(code, name)
+}
+export const stuckSubOf = (code, canView) => (!canView ? STUCK_TEXT.subAway : code === 'unknown' ? STUCK_TEXT.subLook : STUCK_TEXT.subView)
 
 export function stuckFromRow(row) {
   if (row?.status !== 'unconfirmed') return null

@@ -178,3 +178,11 @@ test('停手之後「停在哪」還在：走真的追進度迴圈與開窗精�
   assert.ok(!stage.actions.includes('retry'))
   assert.deepEqual((await run(false)).actions, ['roster', 'retry', 'close'], '本來就沒有代號的照舊')
 })
+
+test('看不出來的副標改講按看畫面可以看它停在哪；信任與登入照舊；手機不變', () => {
+  const at = (stuck, canView = true) => launchStage({ progress: { vphase: 'waiting', text: stuckLineOf(stuck, '小乙'), stopped: false, reached: 5, stuck }, canView })
+  assert.equal(at('unknown').sub, '要你處理才會繼續。按「看畫面」可以看它停在哪。')
+  assert.equal(launchStage({ progress: { vphase: 'waiting', text: 'x', stopped: true, reached: 5, stuck: 'unknown' }, canView: true }).sub, '要你處理才會繼續。按「看畫面」可以看它停在哪。')
+  for (const c of ['trust', 'login']) assert.equal(at(c).sub, '要你處理才會繼續。按「看畫面」就能在這裡回答。', c)
+  for (const c of ['unknown', 'trust', 'login']) assert.equal(at(c, false).sub, '要你處理才會繼續，請到那台設備上按。', c)
+})

@@ -5,10 +5,8 @@ import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { NARROW_CHAT_PANE_PROPS } from '../../ui/lib/roster/narrow-chat-view.mjs'
 import { pendingFriend } from '../../ui/lib/partner/partner.mjs'
 import { TERM_KEYS, findNumberedOptions } from '../../ui/lib/term/term-keys.mjs'
-import { confirmKindOf, confirmNoteOf } from '../../ui/lib/notice/confirm-kind.mjs'
 import { INPUT_TEXT } from '../../ui/lib/term/term-remote-input.mjs'
 
-const TRUST = fs.readFileSync(new URL('../../src-tauri/tests/fixtures/term-screens/claude-trust-folder.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const sentKeys = []
 const mode = { screen: '', refuse: '' }
 const SCREEN = fs.readFileSync(new URL('../../src-tauri/tests/fixtures/term-screens/claude-permission-bash.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -100,27 +98,6 @@ test('窄版真的點一顆鍵：走到送給那台視窗的那一步；沒有�
   } finally { m.unmount() }
 })
 
-test('停在確認畫面：窄版暫時列也有說明要選哪一項，跟對話窗格同一句；不是確認畫面就沒有', async () => {
-  const kind = confirmKindOf(TRUST)
-  assert.ok(kind, '真畫面要判得出是確認畫面')
-  for (const narrow of [true, false]) {
-    mode.screen = TRUST
-    const m = await mountNarrow(narrow)
-    try {
-      assert.ok(!m.container.textContent.includes(confirmNoteOf(kind)), '還沒開看畫面不放')
-      await m.trigger(m.findByText('終端'), 'click')
-      await tick(m)
-      assert.ok(m.container.textContent.includes(confirmNoteOf(kind)), '說明要選哪一項')
-    } finally { m.unmount(); mode.screen = '' }
-  }
-  const m = await mountNarrow(true)
-  try {
-    await m.trigger(m.findByText('終端'), 'click')
-    await tick(m)
-    assert.ok(!m.container.textContent.includes(confirmNoteOf(kind)), '普通畫面沒有說明')
-  } finally { m.unmount() }
-})
-
 test('打字被拒：打字鈕與按鍵區都灰掉並寫白話原因，關掉重開才再試', async () => {
   const reason = '那台沒有開「允許遠端在這台打字」'
   for (const narrow of [true, false]) {
@@ -133,6 +110,8 @@ test('打字被拒：打字鈕與按鍵區都灰掉並寫白話原因，關掉�
       await tick(m)
       assert.equal(m.findByText('打字').disabled, true, '被拒之後灰掉')
       assert.ok(m.container.textContent.includes(INPUT_TEXT.refused(reason)), '白話原因')
+      assert.ok(m.container.textContent.includes('它在問要不要信任這個資料夾。' + INPUT_TEXT.refused(reason)), '先講它在問什麼，再接被拒原因')
+      assert.ok(!m.container.textContent.includes('直接在下面的畫面回答'), '不再叫人在下面回答')
       if (narrow) assert.ok(m.findAll('.m-term-keys .m-term-key').every(k => k.disabled), '按鍵區也灰')
       sentKeys.length = 0
       if (narrow) { await m.trigger(m.find('.m-term-keys .k-enter'), 'click'); await tick(m); assert.deepEqual(sentKeys, [], '灰掉的鍵點了也不送') }

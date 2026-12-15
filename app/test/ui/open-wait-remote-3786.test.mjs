@@ -113,3 +113,14 @@ test('終端鈕灰掉時，說明不再叫人去按終端，也不叫人在下�
   }
   assert.ok(remotePendingView(remote, ready).note.includes('按「終端」'))
 })
+
+test('打字被拒或不能打字：說明只講它在問什麼，不再叫人在下面的畫面回答；能打字照舊', () => {
+  const t = { ...remote, stuck: 'trust' }
+  assert.equal(remotePendingView(t, ready).note, '它在問要不要信任這個資料夾：直接在下面的畫面回答。')
+  for (const o of [{ ...ready, refused: true }, { ...ready, hasInput: false }]) {
+    const n = remotePendingView(t, o).note
+    assert.ok(n.startsWith('它在問要不要信任這個資料夾。') && !n.includes('直接在下面的畫面'), n)
+  }
+  assert.equal(remotePendingView({ ...t, stuck: 'permission' }, { ...ready, refused: true }).note, '它在等你同意一項操作。')
+  assert.equal(remotePendingView({ ...t, stuck: 'login' }, { ...ready, refused: true }).note, '「小乙」需要登入才能繼續。')
+})

@@ -1,12 +1,12 @@
-import { BUBBLES, BUBBLE_LABEL, DP_LABEL, DP_MODES, MODES, MODE_LABEL, TOOLBARS, TOOLBAR_LABEL, hasSideCol, msgLayout, normalizeMode, sideOf } from '../lib/roster/merge.mjs'
+import { BUBBLES, DP_MODES, MODES, TOOLBARS, TOOLBAR_LABEL, hasSideCol, msgLayout, normalizeMode, sideOf } from '../lib/roster/merge.mjs'
 import { SKINS, SKIN_LABEL } from '../lib/settings/skin.mjs'
 import { FRAMES, FRAME_LABEL, isNativeFrame } from '../lib/settings/prefs.mjs'
-import { DIMS, groupOptions } from '../lib/roster/dims.mjs'
+import { DEFAULT_DIMS, DIMS, groupOptions } from '../lib/roster/dims.mjs'
 import { lookShows } from '../lib/settings/settings-cats.mjs'
 import { settingNeeds } from '../lib/settings/setting-needs.mjs'
 import { useStack } from './layout.mjs'
 import { AsnToggle } from './setting-parts.mjs'
-import { AsnHelp, AsnSegmented } from '../lib/core/ui-kit.mjs'
+import { AsnButton, AsnHelp, AsnSegmented } from '../lib/core/ui-kit.mjs'
 
 export const LOOK_LAYOUTS = Object.freeze(['split', 'stack'])
 
@@ -27,13 +27,24 @@ export function lookItems(caps, custom) {
     .map(i => ({ key: i.key, label: i.label, token: i.key }))
 }
 
+export const LOOK_SHORT = Object.freeze({
+  mode: { split: '分離', merged: '整合' },
+  dpMode: { left: '左', right: '右', inline: '整合' },
+  bubble: { none: '透明', color: '色彩', auto: '自動' },
+  dim: { status: '狀態' },
+})
+
+export const LOOK_SKIN_SUB = Object.freeze({ aero: '玻璃與漸層', modern: '米白與青綠', line: '圓潤氣泡' })
+
+const dimLabel = d => LOOK_SHORT.dim[d.key] ?? d.label
+
 const OPTIONS = {
   frame: () => FRAMES.map(v => ({ value: v, label: FRAME_LABEL[v] })),
-  mode: () => MODES.map(v => ({ value: v, label: MODE_LABEL[v] })),
-  dpMode: () => DP_MODES.map(v => ({ value: v, label: DP_LABEL[v] })),
+  mode: () => MODES.map(v => ({ value: v, label: LOOK_SHORT.mode[v] })),
+  dpMode: () => DP_MODES.map(v => ({ value: v, label: LOOK_SHORT.dpMode[v] })),
   toolbar: () => TOOLBARS.map(v => ({ value: v, label: TOOLBAR_LABEL[v] })),
-  bubble: () => BUBBLES.map(v => ({ value: v, label: BUBBLE_LABEL[v] })),
-  tabDim: () => DIMS.map(d => ({ value: d.key, label: d.label })),
+  bubble: () => BUBBLES.map(v => ({ value: v, label: LOOK_SHORT.bubble[v] })),
+  tabDim: () => DIMS.map(d => ({ value: d.key, label: dimLabel(d) })),
 }
 
 export const AsnSkinPicker = {
@@ -48,15 +59,19 @@ export const AsnSkinPicker = {
     const stack = useStack(props)
     const cur = computed(() => props.skin || 'aero')
     const model = computed({ get: () => cur.value, set: k => emit('pick', k) })
-    return { stack, cur, model, SKINS, SKIN_LABEL }
+    return { stack, cur, model, SKINS, SKIN_LABEL, LOOK_SKIN_SUB }
   },
-  template: `<fieldset v-if="!stack" class="skin-pick asn-look-skin is-split" aria-label="外觀">
-    <legend>外觀</legend>
-    <label v-for="k in SKINS" :key="k" class="skin-opt asn-look-skin-opt" :class="{ on: cur === k }">
-      <span class="skin-mini" :class="'skin-mini-' + k" aria-hidden="true"><i></i><b></b></span>
-      <span class="chk"><span v-if="cur === k" class="asn-look-check" aria-hidden="true">✓</span><input type="radio" name="skin" :value="k" :checked="cur === k" @change="$emit('pick', k)" /><span>{{ SKIN_LABEL[k] }}</span></span>
-    </label>
-  </fieldset>
+  template: `<section v-if="!stack" class="asn-look-sec is-theme">
+    <div class="asn-look-sec-top"><h3 class="asn-look-sec-h">主題</h3></div>
+    <fieldset class="skin-pick asn-look-skin is-split" aria-label="外觀">
+      <label v-for="k in SKINS" :key="k" class="skin-opt asn-look-skin-opt" :class="{ on: cur === k }">
+        <span class="skin-mini" :class="'skin-mini-' + k" aria-hidden="true"><i></i><b></b></span>
+        <input type="radio" name="skin" :value="k" :checked="cur === k" @change="$emit('pick', k)" />
+        <span class="skin-opt-name">{{ SKIN_LABEL[k] }}</span><small class="skin-opt-sub">{{ LOOK_SKIN_SUB[k] }}</small>
+        <span v-if="cur === k" class="asn-look-check" aria-hidden="true">✓</span>
+      </label>
+    </fieldset>
+  </section>
   <div v-else class="m-card m-form skin-pick asn-look-skin is-stack" role="radiogroup" aria-label="外觀">
     <label v-for="k in SKINS" :key="k" class="m-check skin-opt asn-look-skin-opt" :class="{ on: cur === k }">
       <span class="skin-mini" :class="'skin-mini-' + k" aria-hidden="true"><i></i><b></b></span>
@@ -69,14 +84,17 @@ export const LOOK_DESKTOP_ONLY = Object.freeze({ tag: '僅電腦版', help: '這
 
 export const LOOK_HELP = Object.freeze({
   frame: '自訂＝ASN 自己畫的 Aero 風標題列與邊框（預設）；Windows 原生＝用作業系統的外框。改了所有視窗立刻換。',
-  mode: '分離＝每位好友各一扇對話視窗；整合＝一個視窗，左邊名單、右邊上方一排對話分頁。切換時已開的對話會自動接上。',
-  dpMode: '左／右＝對話區旁邊另有一欄大頭貼（對方在上、自己在下，可收合）；整合＝頭像跟著每則訊息，對方靠左帶頭像、自己靠右。預設：左。',
+  mode: '分離＝每位好友各一扇對話視窗；整合＝一個視窗，左邊名單、右邊上方一排對話分頁。切換時已開的對話會自動接上（視窗變分頁、分頁變視窗）。',
+  dpMode: '頭像放哪裡。左／右＝對話區旁邊另有一欄大頭貼（對方在上、自己在下，欄旁箭頭可收合），訊息本身沒有頭像；整合＝頭像跟著每則訊息，對方靠左帶頭像、自己靠右，沒有側欄。預設：左。',
   toolbar: '對話裡那排工具鈕放在輸入框的上方或下方。預設：輸入框上方。',
-  bubble: '透明＝原樣（預設）；色彩＝每則訊息一個泡泡、雙方同一色；自動＝對方一色、自己一色。',
+  bubble: '訊息文字的底色。透明＝原樣（預設）；色彩＝每則訊息一個泡泡、雙方同一色；自動＝對方一色、自己一色。',
   tabDim: '名單切成幾頁，頁籤在名單左邊一列。',
   groupDim: '頁內再分幾段，標題顯示段名與人數。',
 })
 export const LOOK_GROUP_NOT_TAB = '不能與分頁依相同。'
+export const LOOK_USED_BY_TAB = '已用在分頁依'
+export const LOOK_OWN_DEVICE = '這台自己的設定'
+export const LOOK_RESET = '還原預設'
 
 const PREVIEW_OF = { win: ['frame', 'mode'], chat: ['dpMode', 'bubble'] }
 const PREVIEW_LABEL = { win: '視窗預覽', chat: '頭像與文字預覽' }
@@ -117,12 +135,12 @@ export const AsnLookPreview = {
     <div v-else class="look-chat" :class="[inline ? 'dp-inline' : 'look-side-' + side]">
       <div class="look-chat-log">
         <div v-for="m in msgs" :key="m.id" class="msg" :class="'al-' + m.align">
-          <span v-if="m.avatar" class="look-face">{{ m.face }}</span>
+          <span v-if="m.avatar" class="look-face" :class="{ me: m.kind === 'me' }">{{ m.face }}</span>
           <div class="look-say"><small class="look-who">{{ m.who }}</small><span class="m-body" :class="'tone-' + m.tone">{{ m.text }}</span></div>
         </div>
       </div>
       <div v-if="!inline" class="look-chat-side">
-        <span v-for="f in ['友', '我']" :key="f" class="look-side-one"><span class="look-face is-big">{{ f }}</span><i class="look-fold">{{ side === 'left' ? '‹' : '›' }}</i></span>
+        <span v-for="f in ['友', '我']" :key="f" class="look-side-one"><span class="look-face is-big" :class="{ me: f === '我' }">{{ f }}</span><i class="look-fold">{{ side === 'left' ? '‹' : '›' }}</i></span>
       </div>
     </div>
   </div>`,
@@ -130,7 +148,7 @@ export const AsnLookPreview = {
 
 export const AsnLookPanel = {
   name: 'AsnLookPanel',
-  components: { AsnSkinPicker, AsnToggle, AsnSegmented, AsnHelp, AsnLookPreview },
+  components: { AsnSkinPicker, AsnToggle, AsnButton, AsnSegmented, AsnHelp, AsnLookPreview },
   props: {
     items: { type: Array, default: () => [] },
     skin: { type: String, default: '' },
@@ -139,33 +157,40 @@ export const AsnLookPanel = {
     usageBar: { type: Boolean, default: null },
   },
   emits: ['skin', 'pick', 'usage-bar'],
-  setup(props) {
+  setup(props, { emit }) {
     const { computed } = globalThis.Vue
     const hasSkin = computed(() => props.items.some(i => i.key === 'skin'))
     const shown = computed(() => props.items.filter(i => i.key !== 'skin' && lookShows(props.skin, i.key, props.layout === 'stack')))
-    const optionsOf = key => (key === 'groupDim' ? groupOptions(props.values.tabDim, props.skin).map(d => ({ value: d.key, label: d.label })) : OPTIONS[key]())
-    const SECTIONS = [['視窗', ['frame', 'mode'], 'win'], ['頭像、工具列與文字', ['dpMode', 'toolbar', 'bubble'], 'chat'], ['名單', ['tabDim', 'groupDim']]]
+    const groupChoices = () => {
+      const free = groupOptions(props.values.tabDim, props.skin).map(d => d.key)
+      return DIMS.map(d => ({ value: d.key, label: dimLabel(d), disabled: !free.includes(d.key), title: free.includes(d.key) ? '' : LOOK_USED_BY_TAB }))
+    }
+    const optionsOf = key => (key === 'groupDim' ? groupChoices() : OPTIONS[key]())
+    const SECTIONS = [['名單', ['tabDim', 'groupDim']], ['視窗', ['frame', 'mode'], 'win'], ['對話框設定', ['dpMode', 'toolbar', 'bubble'], 'chat']]
     const previewOf = (kind, items) => (kind && items.some(i => PREVIEW_OF[kind].includes(i.key)) ? kind : '')
     const sections = computed(() => SECTIONS.map(([title, keys, kind]) => {
       const items = shown.value.filter(i => keys.includes(i.key))
-      return { title, items, desktopOnly: !!kind, preview: previewOf(kind, items) }
+      return { title, items, desktopOnly: !!kind, roster: !kind, preview: previewOf(kind, items) }
     }).filter(x => x.items.length))
     const helpOf = key => (key === 'groupDim' && lookShows(props.skin, 'tabDim') ? LOOK_HELP.groupDim + LOOK_GROUP_NOT_TAB : LOOK_HELP[key])
-    return { hasSkin, shown, sections, optionsOf, helpOf, LOOK_DESKTOP_ONLY }
+    const resetRoster = items => items.forEach(o => emit('pick', { key: o.key, value: DEFAULT_DIMS[o.key] }))
+    return { hasSkin, shown, sections, optionsOf, helpOf, resetRoster, LOOK_DESKTOP_ONLY, LOOK_OWN_DEVICE, LOOK_RESET }
   },
   template: `<asn-skin-picker v-if="hasSkin" :skin="skin" :layout="layout" @pick="k => $emit('skin', k)"></asn-skin-picker>
   <section v-for="sec in sections" :key="sec.title" class="asn-look-sec is-split">
     <div class="asn-look-sec-top">
       <h3 class="asn-look-sec-h">{{ sec.title }}</h3>
+      <span v-if="sec.roster" class="asn-look-own">{{ LOOK_OWN_DEVICE }}</span>
       <template v-if="sec.desktopOnly"><span class="asn-look-only">{{ LOOK_DESKTOP_ONLY.tag }}</span><asn-help :text="LOOK_DESKTOP_ONLY.help" :label="LOOK_DESKTOP_ONLY.tag + '說明'"></asn-help></template>
     </div>
-    <div v-for="o in sec.items" :key="o.key" class="asn-look-opt is-split"><span class="asn-look-opt-lab">{{ o.label }}</span>
+    <div v-for="o in sec.items" :key="o.key" class="asn-look-opt is-split" :style="'--look-chars:' + o.label.length"><span class="asn-look-opt-lab">{{ o.label }}</span>
       <asn-help :text="helpOf(o.key)" :label="o.label + '說明'"></asn-help>
       <asn-segmented :options="optionsOf(o.key)" :value="values[o.key]" :label="o.label" @pick="v => $emit('pick', { key: o.key, value: v })"></asn-segmented>
     </div>
     <div v-if="sec.preview" class="asn-look-prev"><span class="asn-look-opt-lab">預覽</span>
       <asn-look-preview :kind="sec.preview" :values="values"></asn-look-preview>
     </div>
+    <div v-if="sec.roster" class="asn-look-reset"><asn-button @click="resetRoster(sec.items)">{{ LOOK_RESET }}</asn-button></div>
   </section>
   <div v-if="usageBar !== null && usageBar !== undefined" class="m-card m-form asn-look-usage">
     <asn-toggle class="m-check asn-look-usage-row" :model-value="usageBar" @change="v => $emit('usage-bar', v)">
