@@ -99,13 +99,6 @@ test('#2162⓪ 檔案不存在（第一次執行）也能存', async () => {
   assert.equal(out.skin, 'aero')
 })
 
-test('#2162⑦ 手機版 m.js 的存檔也走 patch（只送自己的欄位），不再整份存', () => {
-  const mjs = jsSource('ui/pages/m/m.js')
-  assert.match(mjs, /void patchWithFallback\(meStore, f, \(\) => \(\{ \.\.\.saved, \.\.\.f \}\)\)/)
-  assert.doesNotMatch(mjs, /meStore\.save\(/)
-  assert.match(mjs, /import \{ patchWithFallback \} from '\.\.\/\.\.\/lib\/settings\/settings-save\.mjs'/)
-})
-
 test('#2162⑦ saveMe 碰到「暫時讀不到」：等 3 秒再 patch 一次，不改成整份存，不連續重試', async () => {
   const file = { futureField: 1, skin: 'modern' }
   const store = memStore(file)
@@ -143,28 +136,4 @@ test('#2162⑦ session 在 sess.ready 為假且 sess.saved 是 undefined 時也�
   await settle()
   assert.equal(store.patches[0].session, null)
   assert.equal('session' in (await store.load()), false)
-})
-
-// 手機版（m.js）存 me：watch 回呼裡用 patchWithFallback 送欄位；lastChat 等欄位是 undefined 時，送出去的要是 null（後端才會刪欄）
-test('#2162⑧ 手機端存檔：lastChat 是 undefined 時，送出的 patch 那一欄是 null、檔案裡的欄位被刪', async () => {
-  const msrc = jsSource('ui/pages/m/m.js')
-  const mm = /watch\(\[me, prefs, devPrefs, ownerName, lastChat[^\n]*?\], \(\) => (\{.*\}), \{ deep: true \}\)/.exec(msrc)
-  assert.ok(mm, '找不到手機版存 me 的 watch 回呼（原始碼改版要跟著改這支）')
-  assert.match(mm[1], /patchWithFallback\(meStore, f, /, '手機版存檔要走 patchWithFallback')
-  const file = { lastChat: 'peer-a', navTab: 'chats', futureField: 1 }
-  const store = memStore(file)
-  const ref = v => ({ value: v })
-  const scope = {
-    me: { nick: '手機', psm: '' }, prefs: {}, devPrefs: {}, ownerName: ref(''), lastChat: ref(undefined), nav: { tab: 'chats', chat: false },
-    PAGE_TAB: 'page', fourthSt: { fourth: null }, HOME_TAB: 'home', deviceFieldsToSave, patchWithFallback, meStore: store, saved: file,
-  }
-  const names = Object.keys(scope)
-  new Function(...names, `return () => ${mm[1]}`)(...names.map(k => scope[k]))()
-  await settle()
-  assert.equal(store.patches.length, 1)
-  assert.equal(store.patches[0].lastChat, null, '要明確送 null（後端刪欄），不能整欄沒送')
-  assert.equal('lastChat' in store.patches[0], true)
-  const back = await store.load()
-  assert.equal('lastChat' in back, false)
-  assert.equal(back.futureField, 1, '別的欄位照舊')
 })

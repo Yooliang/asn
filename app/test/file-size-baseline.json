@@ -48,7 +48,7 @@
     "test/rust/local-sign-publish.test.mjs": 554,
     "test/tools/play-upload.test.mjs": 514,
     "test/tools/release-workflow-guard.test.mjs": 818,
-    "test/ui/account-roster.test.mjs": 536,
+    "test/ui/account-roster.test.mjs": 530,
     "test/ui/android.test.mjs": 566,
     "test/ui/event-gate.test.mjs": 566,
     "test/ui/mobile-known-peers.test.mjs": 528,

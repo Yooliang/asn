@@ -72,7 +72,6 @@
    "app/test/ui/gemini-quota-ui.test.mjs": 2,
    "app/test/ui/line-skin.test.mjs": 3,
    "app/test/ui/logic.test.mjs": 1,
-   "app/test/ui/login-not-saved.test.mjs": 1,
    "app/test/ui/no-partial-dark-2189.test.mjs": 2,
    "app/test/ui/op-progress-inline-1800.test.mjs": 2,
    "app/test/ui/pager-raster.test.mjs": 1,
