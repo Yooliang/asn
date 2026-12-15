@@ -227,10 +227,6 @@ export function parseRegistry(md) {
   return { tables: 1, rows }
 }
 
-/**
- * 清單格式與位置的檢查，回傳問題字串陣列（空＝過）。
- * 位置可以寫 A～F、按鈕狀態、元件內、待搬的一個或幾個（用「／」連接），或「規範外」
- */
 export function checkRegistryFormat(parsed) {
   const errs = []
   if (parsed.tables !== 1) return [`找不到表頭是「${REGISTRY_HEADER.join('｜')}」的表，或不只一張（找到 ${parsed.tables} 張）`]
