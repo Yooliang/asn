@@ -1,0 +1,17 @@
+{
+  "ui/lib/status/bar-status.mjs": [
+    "ui/lib/chat/chatpane.mjs",
+    "ui/lib/chat/chatpane/pane-bar.mjs",
+    "ui/lib/chat/chatpane/pane-photo.mjs",
+    "ui/lib/chat/chatpane/pane-talk.mjs",
+    "ui/lib/chat/chatpane/pane-term.mjs",
+    "ui/lib/chat/history.mjs",
+    "ui/lib/core/core.mjs",
+    "ui/lib/partner/partner-ops.mjs"
+  ],
+  "ui/lib/notice/banner-host.mjs": [],
+  "windowApi.showToast": [
+    "ui/pages/list/chat-open.mjs",
+    "ui/pages/list/launch-state.mjs"
+  ]
+}
