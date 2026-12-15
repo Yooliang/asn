@@ -314,7 +314,7 @@
 .skin-opt{display:flex;flex-direction:column;gap:6px;align-items:flex-start;padding:8px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
 .skin-opt.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .asn-look-skin.is-split{display:grid;grid-template-columns:repeat(3,minmax(0,132px));gap:12px;margin:0;padding:7px 7px 0 14px}
-.asn-look-skin.is-split .skin-opt{position:relative;align-items:center;gap:0;background:var(--panel)}
+.asn-look-skin.is-split .skin-opt{position:relative;box-sizing:border-box;min-height:123px;align-items:center;gap:0;background:var(--panel)}
 .asn-look-skin.is-split .skin-opt:focus-within{outline:2px solid var(--accent);outline-offset:1px}
 .asn-look-skin.is-split input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
 .asn-look-skin.is-split .skin-mini{align-self:stretch;width:auto;margin-bottom:6px}

@@ -31,9 +31,12 @@ export const LOOK_SHORT = Object.freeze({
   mode: { split: '分離', merged: '整合' },
   dpMode: { left: '左', right: '右', inline: '整合' },
   bubble: { none: '透明', color: '色彩', auto: '自動' },
+  dim: { status: '狀態' },
 })
 
 export const LOOK_SKIN_SUB = Object.freeze({ aero: '玻璃與漸層', modern: '米白與青綠', line: '圓潤氣泡' })
+
+const dimLabel = d => LOOK_SHORT.dim[d.key] ?? d.label
 
 const OPTIONS = {
   frame: () => FRAMES.map(v => ({ value: v, label: FRAME_LABEL[v] })),
@@ -41,7 +44,7 @@ const OPTIONS = {
   dpMode: () => DP_MODES.map(v => ({ value: v, label: LOOK_SHORT.dpMode[v] })),
   toolbar: () => TOOLBARS.map(v => ({ value: v, label: TOOLBAR_LABEL[v] })),
   bubble: () => BUBBLES.map(v => ({ value: v, label: LOOK_SHORT.bubble[v] })),
-  tabDim: () => DIMS.map(d => ({ value: d.key, label: d.label })),
+  tabDim: () => DIMS.map(d => ({ value: d.key, label: dimLabel(d) })),
 }
 
 export const AsnSkinPicker = {
@@ -160,10 +163,10 @@ export const AsnLookPanel = {
     const shown = computed(() => props.items.filter(i => i.key !== 'skin' && lookShows(props.skin, i.key, props.layout === 'stack')))
     const groupChoices = () => {
       const free = groupOptions(props.values.tabDim, props.skin).map(d => d.key)
-      return DIMS.map(d => ({ value: d.key, label: d.label, disabled: !free.includes(d.key), title: free.includes(d.key) ? '' : LOOK_USED_BY_TAB }))
+      return DIMS.map(d => ({ value: d.key, label: dimLabel(d), disabled: !free.includes(d.key), title: free.includes(d.key) ? '' : LOOK_USED_BY_TAB }))
     }
     const optionsOf = key => (key === 'groupDim' ? groupChoices() : OPTIONS[key]())
-    const SECTIONS = [['名單', ['tabDim', 'groupDim']], ['視窗', ['frame', 'mode'], 'win'], ['頭像、工具列與文字', ['dpMode', 'toolbar', 'bubble'], 'chat']]
+    const SECTIONS = [['名單', ['tabDim', 'groupDim']], ['視窗', ['frame', 'mode'], 'win'], ['頭像與文字', ['dpMode', 'toolbar', 'bubble'], 'chat']]
     const previewOf = (kind, items) => (kind && items.some(i => PREVIEW_OF[kind].includes(i.key)) ? kind : '')
     const sections = computed(() => SECTIONS.map(([title, keys, kind]) => {
       const items = shown.value.filter(i => keys.includes(i.key))

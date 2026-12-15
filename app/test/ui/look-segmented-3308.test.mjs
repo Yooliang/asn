@@ -24,7 +24,7 @@ test('外觀頁不再有整頁寬下拉，分區與主題打勾在（#3308）', 
   const src = fs.readFileSync(new URL('../../ui/parts/look-panel.mjs', import.meta.url), 'utf8')
   assert.doesNotMatch(src, /<select/)
   assert.match(src, /asn-segmented/)
-  for (const t of ['視窗', '頭像、工具列與文字', '名單']) assert.ok(src.includes(t), t)
+  for (const t of ['視窗', '頭像與文字', '名單']) assert.ok(src.includes(t), t)
   assert.match(src, /asn-look-check/)
 })
 
@@ -37,7 +37,7 @@ test('分區順序照設計稿：名單在上，再視窗、頭像與文字（#3
 test('掛載外觀頁：主題、名單、視窗、頭像四個區標題照設計稿的順序（#3308）', () => {
   const m = mountComponent(AsnLookPanel, { items: lookItems(capsDesktop, LOOK_CUSTOM.desktop), skin: 'aero', values: { ...ST }, layout: 'split' })
   try {
-    assert.deepEqual(m.findAll('.asn-look-sec-h').map(h => h.textContent.trim()), ['主題', '名單', '視窗', '頭像、工具列與文字'])
+    assert.deepEqual(m.findAll('.asn-look-sec-h').map(h => h.textContent.trim()), ['主題', '名單', '視窗', '頭像與文字'])
     const inSec = m.findAll('.asn-look-sec:not(.is-theme)').map(sec => [...sec.querySelectorAll('.asn-segmented')].map(x => x.getAttribute('aria-label')))
     assert.deepEqual(inSec, [['分頁依', '分組依'], ['視窗外框', '視窗模式'], ['頭像模式', '工具列位置', '文字底色']])
   } finally { m.unmount() }
@@ -142,6 +142,7 @@ const sheet = () => fs.readFileSync(new URL('../../ui/parts/style-settings.css',
 
 test('主題卡縮圖照設計稿 114×62（#3308）', () => {
   assert.match(sheet(), /\n\.skin-mini\{[^}]*?width:114px;height:62px/)
+  assert.match(sheet(), /\.asn-look-skin\.is-split \.skin-opt\{[^}]*?min-height:123px/)
 })
 
 test('主題卡有副標、選中的勾是右上角徽章、單選圓點看不到但還在（#3308）', () => {
