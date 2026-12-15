@@ -16,7 +16,7 @@
 
 ## 共用版面：選單、Logo、圖示怎麼改
 
-每一頁的頁首（Logo＋選單）、頁尾連結、網站圖示 `<link>` 都只在 `make-layout.mjs` 寫一份（`NAV`、`BRAND`、`FOOTER_NAV`、`PAGES`），再寫進各頁標記區段 `<!-- layout:header:start … -->` 到 `<!-- layout:header:end -->`（另有 `head`、`footer` 兩種）之間。**區段內不要手改。**
+每一頁的頁首（Logo＋選單）、頁尾連結、網站圖示 `<link>` 都只在 `make-layout.mjs` 寫一份（`NAV`、`BRAND`、`FOOTER_NAV`、`PAGES`），再寫進各頁標記區段 `<template data-layout="header:start"></template>` 到 `<template data-layout="header:end"></template>`（另有 `head`、`footer` 兩種）之間。**區段內不要手改。**
 
 - **改選單**：編輯 `make-layout.mjs` 的 `NAV`，執行 `node site/make-layout.mjs`。順序固定：首頁、功能、畫面、下載、藍圖、開發日誌、隱私權政策、服務條款；首頁的錨點在別的頁要寫完整連結（`/#features`）。目前頁自動加 `aria-current="page"` 並高亮。
 - **新增一頁**：在 `PAGES` 加一筆（`current` 是要高亮的項目，沒有對應項目就填 `null`），頁面裡放好標記區段（可抄 `privacy.html`），再執行腳本。
