@@ -38,9 +38,9 @@ export const OP_GIVE_UP_MS = 3 * 60 * 1000   // 後台 2 分鐘沒被取走會�
 export const QUEUE_GIVE_UP_MS = 15 * 60 * 1000   // 改名、切換模型遇到視窗忙碌，外掛會排隊等閒置（電腦端最多等 10 分鐘），處理中的上限放寬
 export const HANDOVER_GIVE_UP_MS = 3 * 60 * 60 * 1000 + 10 * 60 * 1000   // 換班接手要等前任寫完交接檔（請它讓手上的子代理做完收尾再寫交接，可能要等一陣子；電腦端最久等 3 小時，#1908），處理中的上限要比它長
 
-// 那台電腦自己回報的「不開放遠端開新視窗」原因句（launch_closed_reason）：逐字要與 src-tauri/src/bridge/launcher.rs 的 CLOSED_NO_* 相同（test 有對照）
+// 那台電腦自己回報的「不開放遠端開新夥伴」原因句（launch_closed_reason）：逐字要與 src-tauri/src/bridge/launcher.rs 的 CLOSED_NO_* 相同（test 有對照）
 export const CLOSED_REASONS = Object.freeze({
-  noConsent: '到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新視窗」',
+  noConsent: '到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」',
   noProfile: '那台還找不到 Claude，裝好後約一分鐘會自動更新',
   noCwd: '到那台的 設定 → 啟動設定，在「可以開新夥伴的資料夾」加上資料夾',
   // 沒有視窗的版本（asn-bridge）沒有設定頁
@@ -54,7 +54,7 @@ export const REASON = {
   unknown: '還沒查到這台電腦的設定，請稍後再試',
   checking: '查詢中，請稍候…',
   offline: '這台電腦或這個視窗不在線',
-  closed: '這台電腦沒有開放遠端管理視窗（要到電腦的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新視窗」）',
+  closed: '這台電腦沒有開放遠端管理（要到電腦的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」）',
   deviceOffline: '電腦現在不在線，叫不醒（要讓電腦的 ASN 開著）',
   notClaude: '這位夥伴用的引擎還不能喚醒',
   unsupported: '電腦端或 ASN 服務還不支援，請先更新',
@@ -114,7 +114,7 @@ export function piModelChoices(models, current = '') {
   return { groups, selected: all.includes(cur) ? cur : all[0] ?? '' }
 }
 export const PI_MODEL_PICK_ERR = '請從清單選一個模型'
-export const PI_MODEL_REMOTE_NOTE = '查不到這台的模型清單（要在這台的設定打開「允許我的其他設備替這台開新視窗」才會有），請照 pi 裡的名稱輸入'
+export const PI_MODEL_REMOTE_NOTE = '查不到這台的模型清單（要在這台的設定打開「允許我的其他設備替這台開新夥伴」才會有），請照 pi 裡的名稱輸入'
 export const PI_MODEL_HINT = '請輸入模型，例如 claude-sonnet-5 或 anthropic/claude-sonnet-5（只能用英數與 . _ -，合起來最多 60 字）'
 // 背景工作者沒有視窗：「關閉」是停止它本次的執行
 export const ACP_CLOSE_LABEL = '關閉'

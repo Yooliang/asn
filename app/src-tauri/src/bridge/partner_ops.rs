@@ -102,7 +102,7 @@ pub(crate) fn handoff_path(base: &Path, key: &str, now_ms: u64) -> Option<PathBu
 /// 作業系統與本機設定這一側（測試換成假的）
 pub(crate) trait OpsEnv: Send + Sync {
     fn os(&self) -> &dyn Os;
-    /// 本機設定「允許我的其他設備替這台開新視窗」現在是開的嗎（每次現讀，不快取）
+    /// 本機設定「允許我的其他設備替這台開新夥伴」現在是開的嗎（每次現讀，不快取）
     fn allow_remote(&self) -> bool;
     /// 開視窗（乾淨環境）
     fn launch(&self, plan: &Plan) -> Result<(), String>;

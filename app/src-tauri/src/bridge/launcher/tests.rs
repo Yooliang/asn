@@ -56,7 +56,7 @@ fn 不開放原因_四種分類() {
     std::fs::create_dir_all(&allow).unwrap();
     // 沒勾開關、沒有 launcher.json
     let r = build_remote_config(&d.path().join("launcher.json"), Some(bootstrap(vec![allow.clone()])), vec![], false);
-    assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新視窗」"));
+    assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」"));
     // 沒有可從遠端開的設定（只剩 Codex）
     let mut b = bootstrap(vec![allow.clone()]);
     b.0.retain(|id, _| id == "codex");
@@ -68,7 +68,7 @@ fn 不開放原因_四種分類() {
     assert_eq!(closed_reason_of(&r), Some("那台還找不到 Claude，裝好後約一分鐘會自動更新"));
     // 沒勾開關、沒有 launcher.json：就算也沒偵測到 CLI，以開關沒開為準
     let r = build_remote_config(&d.path().join("x.json"), Some((HashMap::new(), vec![], 6)), vec![], false);
-    assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新視窗」"));
+    assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」"));
     // 白名單空：有可開的 profile，錯誤從 config.rs 的 loader 出來
     let r = build_remote_config(&d.path().join("x.json"), Some(bootstrap(vec![])), vec![], true);
     assert_eq!(r.as_ref().err().map(String::as_str), Some(crate::launch::config::ERR_CWD_ALLOW_EMPTY));

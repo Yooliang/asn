@@ -325,7 +325,7 @@ export function useAccountSwitch({
       if (!d || !row) return
       guideHint.value = { key: '', text: '' }
       if (row.action === 'open') {
-        // 先看那台能不能開；不能就說原因（沒開放時，原因裡就有「允許我的其他設備替這台開新視窗」要去哪裡勾）
+        // 先看那台能不能開；不能就說原因（沒開放時，原因裡就有「允許我的其他設備替這台開新夥伴」要去哪裡勾）
         if (!lchData.loaded) await loadLaunchers()
         const elig = launchEligibility(d.key, lchCtx.value)
         if (!elig.ok) { guideHint.value = { key: row.key, text: elig.reason }; return }

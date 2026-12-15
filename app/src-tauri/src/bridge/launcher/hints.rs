@@ -30,7 +30,7 @@ pub const MODEL_BG_FORMAT: &str = "這個型號代號背景夥伴還不能用（
 
 pub const AGY_LIST_UNREADABLE: &str = "這台電腦現在讀不到 agy 的型號清單，請稍後再試";
 
-pub const TERM_NO_CONSENT: &str = "這台電腦沒有開啟「允許我的其他設備替這台開新視窗」";
+pub const TERM_NO_CONSENT: &str = "這台電腦沒有開啟「允許我的其他設備替這台開新夥伴」";
 
 pub const TERM_NO_SERVICE: &str = "這台電腦的 asn終端服務目前沒有在使用";
 
@@ -38,8 +38,8 @@ pub const NO_REMOTE_PROFILE: &str = "沒有可以從遠端開啟的設定（目�
 
 pub const NO_CWD: &str = "工作資料夾白名單是空的";
 
-/// 「不開放遠端開新視窗」時給使用者看的原因句（經名單回報的 launch_closed_reason 到別台與手機）；前端 ui/lib/partner/partner-ops.mjs 的 CLOSED_REASONS 要逐字相同
-pub const CLOSED_NO_CONSENT: &str = "到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新視窗」";
+/// 「不開放遠端開新夥伴」時給使用者看的原因句（經名單回報的 launch_closed_reason 到別台與手機）；前端 ui/lib/partner/partner-ops.mjs 的 CLOSED_REASONS 要逐字相同
+pub const CLOSED_NO_CONSENT: &str = "到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」";
 
 pub const CLOSED_NO_PROFILE: &str = "那台還找不到 Claude，裝好後約一分鐘會自動更新";
 

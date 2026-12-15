@@ -33,3 +33,12 @@ test('#4088 代送未解鎖與終端服務關掉的說明講夥伴與終端', ()
   assert.equal(composerView({ adopted: true, sendUnlocked: false }).reason, '這位夥伴還沒允許 ASN 代送文字')
   assert.equal(TERM_SERVER_OFF_NOTE, '關掉：新開的夥伴各自開一個終端，ASN 重開時夥伴不會繼續留著。')
 })
+
+import { CHAT_NOTE_TEXT } from '../../ui/lib/chat/chat-note.mjs'
+import { CLOSED_REASONS } from '../../ui/lib/partner/partner-ops.mjs'
+
+test('#4088 設定開關與引用它的提示講開新夥伴不講開新視窗', () => {
+  assert.ok(CHAT_NOTE_TEXT.fail_consent.includes('「允許我的其他設備替這台開新夥伴」'), CHAT_NOTE_TEXT.fail_consent)
+  assert.ok(CLOSED_REASONS.noConsent.includes('「允許我的其他設備替這台開新夥伴」'), CLOSED_REASONS.noConsent)
+  assert.ok(!CHAT_NOTE_TEXT.fail_consent.includes('開新視窗') && !CLOSED_REASONS.noConsent.includes('開新視窗'))
+})

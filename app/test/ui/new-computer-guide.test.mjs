@@ -121,7 +121,7 @@ test('手機看別台電腦：只有設備卡說可以的動作才給按鈕，�
 
 test('手機的說明用設定裡真正的字', () => {
   assert.equal(GUIDE_TEXT.installSwitch, `到那台電腦的 設定 → 設備，勾選「${INSTALL_TEXT.allowRemote}」`)
-  assert.ok(REASON.closed.includes('「允許我的其他設備替這台開新視窗」'), '不能開視窗時既有的原因就說要勾這一項')
+  assert.ok(REASON.closed.includes('「允許我的其他設備替這台開新夥伴」'), '不能開視窗時既有的原因就說要勾這一項')
 })
 
 test('官網：四家各一個 https 網址，順序固定', () => {
