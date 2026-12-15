@@ -2349,7 +2349,7 @@ impl AcpAdmin for FakeAcp {
         let shown = self.shown(key);
         self.calls.lock().unwrap().push(format!("remove {shown}"));
         if shown == "Gemini" {
-            return Err("這位是另外設定的，不能從這裡移除，請告訴管理者處理".into());
+            return Err("這位是另外設定的，不能從這裡移除，請到那台電腦的設定裡移除".into());
         }
         Ok(json!({ "kind": "acp", "pid": 4321, "removed": true }))
     }
@@ -2563,9 +2563,9 @@ fn acp_改名_交給工作者管理入口_回報階段_不碰任何程序_被拒
     let st = r.env.progress.lock().unwrap().clone();
     assert!(st.iter().any(|s| s == "stage:closing") && st.iter().any(|s| s == "stage:opening"), "{st:?}");
     assert!(r.terminated().is_empty() && r.launched().is_empty() && r.os().closed.lock().unwrap().is_empty(), "不用名稱找程序、不結束、不開視窗");
-    *a.fail_with.lock().unwrap() = Some("這位是另外設定的，請告訴管理者改名".into());
+    *a.fail_with.lock().unwrap() = Some("這位是另外設定的，請到那台電腦改名".into());
     let res = acp_run(&r, "rename", json!({ "new_name": "小新" }));
-    assert_eq!((res.status, res.detail.as_str()), ("failed", "這位是另外設定的，請告訴管理者改名"));
+    assert_eq!((res.status, res.detail.as_str()), ("failed", "這位是另外設定的，請到那台電腦改名"));
 }
 
 #[test]
