@@ -92,6 +92,23 @@ test('#4455 有新版 → 下載中 → 失敗可重試：同一個狀態機，�
   assert.equal(installs, 2)
 })
 
+test('#4455 按 × 關掉：同一次狀態內不再冒出來（進度文字一直跳也不會），狀態結束再成立才再出現', () => {
+  const { host, watch, tick } = rig()
+  const upd = { on: true, text: '下載中 10%' }
+  bindBanner(watch, 'update_running', () => ({ on: upd.on, slots: { text: upd.text } }))
+  assert.equal(host.current().text, '下載中 10%')
+  assert.equal(host.dismiss('update_running'), true)
+  assert.equal(host.current(), null)
+  upd.text = '下載中 20%'
+  tick()
+  assert.equal(host.current(), null, '進度更新不把關掉的橫幅叫回來')
+  upd.on = false
+  tick()
+  upd.on = true; upd.text = '下載中 5%'
+  tick()
+  assert.equal(host.current().text, '下載中 5%', '狀態結束後再成立，會再出現')
+})
+
 test('#4455 守門：ui 底下沒有繞過 notify 自己畫的頂端橫幅（掛 banner 的 asn-note 只准在清單內，清單只准減少）', () => {
   const ALLOWED = new Map([
     ['lib/notice/banner-host.mjs', '橫幅宿主本身'],

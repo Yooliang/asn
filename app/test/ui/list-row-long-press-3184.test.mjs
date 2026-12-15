@@ -97,3 +97,32 @@ test('#3184 清單頁名單列與對話列都接長按，右鍵與長按開同�
   assert.ok(menu.includes('openRoomMenu(t.room, at)') && menu.includes('openBuddyMenu(t.friend, at)'), '長按開的就是右鍵那兩份選單')
   assert.ok(list.includes('listRowPressOf'), '清單頁有把長按綁定交給畫面')
 })
+
+test('#3184 群組標題列與對話分頁列都接長按，右鍵與長按開同一份選單，已封存群組不接', () => {
+  const html = read('ui/pages/list/list.html')
+  const voice = read('ui/pages/list/use-devices-voice.mjs')
+  const list = read('ui/pages/list/list.js')
+  assert.ok(html.includes('v-bind="groupHeadPressOf(g)"'), '群組標題列接長按')
+  assert.ok(html.includes('v-bind="chatTabPressOf(t.id)"'), '對話分頁列接長按')
+  assert.equal(html.includes('@contextmenu.prevent="g.kind'), false, '群組標題不再只接右鍵')
+  assert.equal(html.includes('@contextmenu.prevent="openChatTabMenu'), false, '分頁列不再只接右鍵')
+  assert.ok(voice.includes("from '../../lib/roster/row-press.mjs'"), '長按走既有的 row-press，不另寫一份')
+  assert.ok(voice.includes('openChatTabMenu(t.tab, at)') && voice.includes('openDeviceMenu(t.group, at)'), '長按開的就是右鍵那兩份選單，位置用按住的地方')
+  assert.ok(voice.includes("g.kind === 'archived' ? { onContextmenu: e => e.preventDefault() } : rowPressBind"), '已封存群組標題不接長按、右鍵不跳瀏覽器原生選單，點一下收合不被吞')
+  assert.ok(list.includes('groupHeadPressOf') && list.includes('chatTabPressOf'), '清單頁有把長按綁定交給畫面')
+})
+
+test('#3184 分頁拖曳一開始就取消長按計時，拖到一半不跳選單', () => {
+  const clk = fakeTimers()
+  const hits = []
+  const p = createRowPress({ ...clk, onLong: id => hits.push(id) })
+  const bind = rowPressBind(p, 'tab-1')
+  bind.onPointerdown({ pointerType: 'pen', clientX: 30, clientY: 40 })
+  clk.advance(200)
+  bind.onDragstart()
+  clk.advance(1000)
+  assert.deepEqual(hits, [], '拖曳起手後長按不觸發')
+  bind.onPointerdown({ pointerType: 'touch', clientX: 30, clientY: 40 })
+  clk.advance(500)
+  assert.deepEqual(hits, ['tab-1'], '沒拖曳的長按照樣開選單')
+})
