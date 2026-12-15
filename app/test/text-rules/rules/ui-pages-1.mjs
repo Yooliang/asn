@@ -80,7 +80,7 @@ export default {
     { op: 'match', pat: /<asn-launch-notice v-if="launchNotice\.open" :notice="launchNotice"[^>]*@open-log="openLaunchLogFolder"/, why: '#1895 list.js 用同一個函式決定路徑；框的按鈕跟路徑綁在一起', from: 'auto-resume.test.mjs:115' },
     { op: 'match', pat: /@click="openPartnerOp\(buddyModelItem\)"/, why: '接線：名單右鍵用 barSlots 的第 2、3 格與 partnerMenuItems；ACP／pi 的切換模型開夥伴管理對話框', from: 'bar-slots.test.mjs:119' },
     { op: 'match', pat: /v-for="x in chatRowsPinned"/, why: '接線：電腦版對話名單依釘選排序、右鍵一對一與群組都有選單、存進 asn-me.json 的 chatPins', from: 'chat-pins.test.mjs:240' },
-    { op: 'match', pat: /openRoomMenu\(x\.room, \$event\)/, why: '接線：電腦版對話名單依釘選排序、右鍵一對一與群組都有選單、存進 asn-me.json 的 chatPins', from: 'chat-pins.test.mjs:241', msg: '群組列原本沒有右鍵選單' },
+    { op: 'match', pat: /listRowPressOf\(x\.kind === 'friend' \? \{ friend: x\.friend \} : \{ room: x\.room \}\)/, why: '接線：電腦版對話名單依釘選排序、右鍵一對一與群組都有選單、存進 asn-me.json 的 chatPins', from: 'chat-pins.test.mjs:241', msg: '群組列右鍵與長按開群組選單' },
     { op: 'match', pat: /menu-title[^<]*>\{\{ buddyMenuTitle \}\}/, why: '接線：電腦版對話名單依釘選排序、右鍵一對一與群組都有選單、存進 asn-me.json 的 chatPins', from: 'chat-pins.test.mjs:242', msg: '選單最上面是名稱' },
     { op: 'match', pat: /buddyMenuTogglePin/, why: '接線：電腦版對話名單依釘選排序、右鍵一對一與群組都有選單、存進 asn-me.json 的 chatPins', from: 'chat-pins.test.mjs:243' },
     { op: 'match', pat: /:pinned="isChatPinned\(x\.id\)"/, why: '接線：電腦版對話名單依釘選排序、右鍵一對一與群組都有選單、存進 asn-me.json 的 chatPins', from: 'chat-pins.test.mjs:244' },
