@@ -56,7 +56,7 @@ test('Gemini：後台有 nodes 時只列在使用中那台、標使用中；沒�
   const roster = { accounts: [gem('g1@x.test', [{ node: 'W', current: true }, { node: 'Q', current: false }]), gem('g2@x.test', [{ node: 'Q', current: true }, { node: 'W', current: false }])] }
   assert.deepEqual(rosterAccountsOn(roster, 'gemini', 'W', { now: NOW }).map(a => [a.email, a.current]), [['g1@x.test', true]])
   assert.deepEqual(rosterAccountsOn(roster, 'gemini', 'Q', { now: NOW }).map(a => [a.email, a.current]), [['g2@x.test', true]])
-  assert.deepEqual(rosterView(roster, { now: NOW }).vendors[0].accounts.map(a => a.current), [true, true])
+  assert.deepEqual(rosterView(roster, { now: NOW }).vendors.find(v => v.key === 'gemini').accounts.map(a => a.current), [true, true])
   const old = { accounts: [gem('g1@x.test', []), gem('g2@x.test', [], { seen_node: 'Q', windows: [{ ...w('five_hour', 50, null), read_node: 'Q' }] })] }
   assert.deepEqual(rosterAccountsOn(old, 'gemini', 'W', { now: NOW }).map(a => [a.email, a.current]), [['g1@x.test', false]])
   // 時間後面不加「讀的」（#558）
