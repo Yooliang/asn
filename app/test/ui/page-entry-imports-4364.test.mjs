@@ -2,8 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const PAGES = new URL('../../ui/pages/', import.meta.url).pathname
+const PAGES = fileURLToPath(new URL('../../ui/pages/', import.meta.url))
 const NOTICE_CALLS = ['installBanner', 'installNoticeD', 'pageResult', 'setForeground']
 
 test('#4364 頁面入口呼叫通知安裝函式前，一定有匯入（手機頁曾因此整頁空白）', () => {
