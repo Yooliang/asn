@@ -478,8 +478,8 @@ const app = createApp({
     watch([paneOnly, narrowHead], () => { plusOpen.value = false })
     const pickAvatarFile = file => uploadPicked(file)
     return {
-      eventHub: core.hub,   // 終端畫面的事件走這座（#2038 PR-6）；不能叫 hub（上面已有群組的 hub）
-      ...deskAsk,   // askBox／askBody／openAskTerm／handOf／setPane
+      eventHub: core.hub,
+      ...deskAsk,
       narrow,
       narrowAsks, narrowAccountAuth,
       narrowPtr,
