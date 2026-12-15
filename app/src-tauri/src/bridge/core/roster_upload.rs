@@ -139,11 +139,7 @@ impl Core {
         let withheld = self.roster_withheld();
         let mut upload: Vec<Window> = self.roster.iter().filter(|w| !w.partner_id.as_ref().is_some_and(|id| withheld.contains(id))).cloned().collect();
         self.known.display_windows(&mut upload, crate::bridge::name_gate::display_effective());
-        for w in upload.iter_mut() {
-            if w.partner_id.as_ref().is_some_and(|id| self.identity.is_unreported(id)) {
-                w.partner_id = None;
-            }
-        }
+        let unreported: Vec<String> = upload.iter().filter_map(|w| w.partner_id.as_ref().filter(|id| self.identity.is_unreported(id)).map(|id| id.to_string())).collect();
         let flags = self.remote_flags();
         let mut body = roster::assemble_roster_body(roster::RosterBodyParts {
             windows: &upload,
@@ -155,6 +151,15 @@ impl Core {
             remote: flags,
             meta: Some(roster::UploadMeta { platform: crate::relay::platform_name(), launch_closed_reason: closed_reason }),
         });
+        if let Some(agents) = body.get_mut("agents").and_then(Value::as_array_mut) {
+            for a in agents {
+                if a.get("partner_id").and_then(Value::as_str).is_some_and(|id| unreported.iter().any(|u| u == id)) {
+                    if let Some(o) = a.as_object_mut() {
+                        o.remove("partner_id");
+                    }
+                }
+            }
+        }
         // 這台電腦的 Claude 外掛狀態：啟動檢查完與狀態變化時才附（舊後台會丟掉這個欄位，不壞）
         let due = roster::mod_report_due((self.mod_src)(), self.mod_sent.as_ref(), now);
         if let Some(m) = &due {
