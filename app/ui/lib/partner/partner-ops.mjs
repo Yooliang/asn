@@ -125,7 +125,6 @@ const ACP_ENGINES = new Set(['gemini', 'agy', 'antigravity', 'acp'])
 
 export const initialOpsCtx = () => ({ machines: {}, loaded: false, signedIn: null, checking: true, authError: '', loadError: '' })
 
-// 登入條件擋不擋：只有「真的查到沒登入」才說要先登入；還沒查到說查詢中；查詢失敗說真正原因。undefined（舊呼叫端沒給）當作沒擋。
 export function loginBlock(ctx = {}) {
   if (ctx.signedIn === false) return REASON.needLogin
   if (ctx.signedIn === null) return ctx.authError ? `查不到登入狀態：${ctx.authError}` : REASON.checking
