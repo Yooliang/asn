@@ -59,7 +59,7 @@
         ]
       },
       {
-        "source": "install.sh",
+        "source": "{install,move-install}.sh",
         "headers": [
           { "key": "Content-Type", "value": "text/x-shellscript; charset=utf-8" },
           { "key": "Cache-Control", "value": "no-cache" }
