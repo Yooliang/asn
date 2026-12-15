@@ -1,4 +1,3 @@
-//! 其餘安全檢查（受保護視窗、同名、sessionId 重驗、只關那一棵）完全沿用。
 use super::*;
 use crate::bridge::compact::{self, Act, Input, Progress, Tracker, Win};
 use crate::key_tables::SessionIdTable;

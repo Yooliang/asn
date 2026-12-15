@@ -196,12 +196,10 @@ pub struct Status {
     pub enabled: bool,
     /// 內建橋正在跑
     pub running: bool,
-    /// 這台的收發信功能目前由舊版收發信小程式負責
     pub legacy: bool,
     pub takeover_allowed: bool,
     pub remote_launch: bool,
     pub auto_resume: bool,
-    /// 設定：壓縮 N 次自動交接（開關與次數）
     pub compact_handoff: bool,
     pub compact_handoff_n: u32,
     pub compact_handoff_quota_pct: u32,

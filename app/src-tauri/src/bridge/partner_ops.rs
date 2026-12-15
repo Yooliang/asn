@@ -103,7 +103,6 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn os(&self) -> &dyn Os;
     fn allow_remote(&self) -> bool;
     fn launch(&self, plan: &Plan) -> Result<(), String>;
-    /// 剛才在這個執行緒開的視窗是不是退到了原生主控台、為什麼（`設定關掉`／`等不到服務`）；開在自帶終端或不知道就是 None（#1698）
     fn launched_native(&self) -> Option<&'static str> {
         None
     }
