@@ -30,7 +30,7 @@ test('發版重寫首頁（電腦版）之後，Play 連結仍在、按鈕文字
 })
 
 test('發版重寫首頁（Linux）之後，Play 連結仍在；連續重寫（電腦版→Linux→下一版電腦版→下一版 Linux）也不掉', () => {
-  const noLinux = index.replace(/<a class="btn white" href="[^"]*_amd64\.(?:AppImage|deb)">[^<]*<\/a>/g, '') // 模擬第一次 Linux 發版前的首頁
+  const noLinux = index.replace(/<a class="btn white" href="[^"]*_amd64\.(?:AppImage|deb)">[^<]*<\/a>/g, '')
   let h = windows(noLinux)
   h = patchLinuxLinks(h, '0.9.9')
   assert.equal(count(h, `href="${PLAY}"`), 1, '第一次加入 Linux 連結後')

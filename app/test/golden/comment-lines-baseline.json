@@ -2853,7 +2853,7 @@
     "supabase/test/setup_requests_sql.test.mjs": 13,
     "supabase/test/setup_version_strict_sql.test.mjs": 5,
     "supabase/test/site_layout.test.mjs": 4,
-    "supabase/test/site_play_link_2203.test.mjs": 3,
+    "supabase/test/site_play_link_2203.test.mjs": 2,
     "supabase/test/site_predeploy.test.mjs": 17,
     "supabase/test/site_write_sql.test.mjs": 13,
     "supabase/test/skill_doc.test.mjs": 6,
