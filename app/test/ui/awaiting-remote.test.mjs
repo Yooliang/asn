@@ -49,9 +49,7 @@ test('不是等確認的僅顯示條目進不了終端打字模式；等確認�
   assert.equal(remoteComposeOn({ canInput: true, isRoom: false, friend: awaitingFriend, restartable: true }), false)
 })
 
-// 掛真的 ChatPane：還沒進到對話的夥伴由對話裡的選項框講，窗格不再另外寫一行（asn#2439）。
-// 同一套設定換成離線卡住的夥伴要看得到那一行，證明查得到它、不是整塊沒畫。斷言只比布林值，不把畫面節點交給 assert
-test('等你按確認的夥伴：對話窗格不再寫「ASN 不會代你按」那一行；離線卡在第一次問的畫面照舊寫（asn#2439）', async () => {
+test('掛真的 ChatPane：等確認與離線卡在第一次問的夥伴，工具列下都沒有常駐提示字（asn#2439）', async () => {
   const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
   const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
   globalThis.Vue = probe.Vue
@@ -65,11 +63,12 @@ test('等你按確認的夥伴：對話窗格不再寫「ASN 不會代你按」�
     const m = mountComponent(Shell, Vue => Vue.reactive({ friend, log: [], selfNode: 'hom7a1', active: true, termViewApi }))
     try {
       for (let i = 0; i < 8; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
-      return m.find('.term-stuck-note') !== null
+      assert.ok(!!m.find('.chatpane'), '窗格有畫出來')
+      return !!(m.find('.term-stuck-note') || m.find('.term-confirm-note') || m.find('.term-reopen-note'))
     } finally { m.unmount() }
   }
-  assert.equal(await noteShown({ status: 'offline' }), true, '對照：離線卡住的夥伴看得到那一行')
-  assert.equal(await noteShown({ status: AWAITING_STATUS, awaiting: true, awaitName: '小乙', receivable: false, entryKind: 'process' }), false)
+  assert.equal(await noteShown({ status: 'offline' }), false, '離線卡住的夥伴')
+  assert.equal(await noteShown({ status: AWAITING_STATUS, awaiting: true, awaitName: '小乙', receivable: false, entryKind: 'process' }), false, '等確認的夥伴')
 })
 
 test('守門：chatpane 的遠端打字用 remoteInputAllowed、寄信路徑不經它，也沒有自動按鍵', () => {

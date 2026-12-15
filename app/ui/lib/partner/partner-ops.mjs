@@ -24,26 +24,23 @@ export const ACP_OPS = ['info', 'rename', 'model', 'close', 'restart', 'handover
 export const ACP_STOPPED_OPS = ['info', 'restart', 'remove']
 export const OP_LABEL = { info: '詳情', rename: '改名', model: '切換模型', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開', remove: '移除' }
 export const NOTE_MAX = 1000
-// 夥伴操作進度的按鈕文字（#1800）：手機與電腦同一份。進度就地顯示、不擋畫面；每顆按鈕都寫按下去會發生什麼
 export const OP_PROGRESS_TEXT = Object.freeze({
-  retry: '重試',            // 失敗後再送一次同樣的操作
-  dismiss: '關閉',          // 收起這則結果
+  retry: '重試',
+  dismiss: '關閉',
   close: '關閉',
   launchNew: '開新夥伴',})
-export const OP_DONE_HIDE_MS = 4000   // 成功：這麼久之後自己消失（#1907，原本 6 秒；滑鼠或手指停著時暫停倒數）
-export const OP_UNCONFIRMED_HIDE_MS = 15000   // 「已送出、還沒確認結果」：狀態列不放按鈕，所以這麼久之後自己消失（#1907）
+export const OP_DONE_HIDE_MS = 4000
+export const OP_UNCONFIRMED_HIDE_MS = 15000
 export const MODEL_RE = /^[A-Za-z0-9._[\]-]{1,60}$/
 export const OP_POLL_MS = 3000
-export const OP_GIVE_UP_MS = 3 * 60 * 1000   // 後台 2 分鐘沒被取走會自己標失敗；這裡多留一分鐘
-export const QUEUE_GIVE_UP_MS = 15 * 60 * 1000   // 改名、切換模型遇到視窗忙碌，外掛會排隊等閒置（電腦端最多等 10 分鐘），處理中的上限放寬
-export const HANDOVER_GIVE_UP_MS = 3 * 60 * 60 * 1000 + 10 * 60 * 1000   // 換班接手要等前任寫完交接檔（請它讓手上的子代理做完收尾再寫交接，可能要等一陣子；電腦端最久等 3 小時，#1908），處理中的上限要比它長
+export const OP_GIVE_UP_MS = 3 * 60 * 1000
+export const QUEUE_GIVE_UP_MS = 15 * 60 * 1000
+export const HANDOVER_GIVE_UP_MS = 3 * 60 * 60 * 1000 + 10 * 60 * 1000
 
-// 那台電腦自己回報的「不開放遠端開新視窗」原因句（launch_closed_reason）：逐字要與 src-tauri/src/bridge/launcher.rs 的 CLOSED_NO_* 相同（test 有對照）
 export const CLOSED_REASONS = Object.freeze({
-  noConsent: '到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新視窗」',
+  noConsent: '到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」',
   noProfile: '那台還找不到 Claude，裝好後約一分鐘會自動更新',
   noCwd: '到那台的 設定 → 啟動設定，在「可以開新夥伴的資料夾」加上資料夾',
-  // 沒有視窗的版本（asn-bridge）沒有設定頁
   headlessNoConsent: '到那台執行 asn-bridge remote on',
   headlessNoCwd: '到那台進要用的資料夾執行一次 claude 並按信任，約一分鐘後會自動更新',
   inboxMode: '收件匣模式不提供遠端管理，請改用 asn-bridge run',
@@ -54,7 +51,7 @@ export const REASON = {
   unknown: '還沒查到這台電腦的設定，請稍後再試',
   checking: '查詢中，請稍候…',
   offline: '這台電腦或這個視窗不在線',
-  closed: '這台電腦沒有開放遠端管理視窗（要到電腦的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新視窗」）',
+  closed: '這台電腦沒有開放遠端管理（要到電腦的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」）',
   deviceOffline: '電腦現在不在線，叫不醒（要讓電腦的 ASN 開著）',
   notClaude: '這位夥伴用的引擎還不能喚醒',
   unsupported: '電腦端或 ASN 服務還不支援，請先更新',
@@ -114,27 +111,20 @@ export function piModelChoices(models, current = '') {
   return { groups, selected: all.includes(cur) ? cur : all[0] ?? '' }
 }
 export const PI_MODEL_PICK_ERR = '請從清單選一個模型'
-export const PI_MODEL_REMOTE_NOTE = '查不到這台的模型清單（要在這台的設定打開「允許我的其他設備替這台開新視窗」才會有），請照 pi 裡的名稱輸入'
+export const PI_MODEL_REMOTE_NOTE = '查不到這台的模型清單（要在這台的設定打開「允許我的其他設備替這台開新夥伴」才會有），請照 pi 裡的名稱輸入'
 export const PI_MODEL_HINT = '請輸入模型，例如 claude-sonnet-5 或 anthropic/claude-sonnet-5（只能用英數與 . _ -，合起來最多 60 字）'
-// 背景工作者沒有視窗：「關閉」是停止它本次的執行
 export const ACP_CLOSE_LABEL = '關閉'
-// 內建通道的工作者沒有前任的對話紀錄可讀，「換班接手」對它就是清掉舊對話、開新對話（並把名下的往來記錄當前情帶進去）；動作代號仍是 handover
 export const ACP_NEWCONV_LABEL = '開新對話'
 export const STALE_TEXT = 'ASN 版本可能太舊，或沒有在跑'
-export const POLL_FAIL_TEXT = '暫時查不到進度'   // 處理中連續幾輪查不到：接在進度那一行後面，查到就拿掉（#2904）
-export const LOST_TEXT = '沒有查到結果，請查看名單確認'   // 到上限時只是查不到：電腦可能早就做完了，不能叫人再按一次（#2904）
+export const POLL_FAIL_TEXT = '暫時查不到進度'
+export const LOST_TEXT = '沒有查到結果，請查看名單確認'
 
-// 不是 AI 夥伴的對象：人、手機，群組、ASN 與收發室視窗
 const NON_AI_KINDS = new Set(['owner', 'person', 'human', 'phone', 'mobile', 'android', 'room', 'group'])
-// 雲端代理（Grok 等）：名單 engine 或節點種類是這些。不在電腦上跑，沒有視窗可管，只能封存
-const CLOUD_ENGINES = new Set(['cloud', 'cloud-agent'])   // 引擎是 grok 時要看 kind：雲端代理的名單帶 kind=grok，本機的 Grok 背景工作者沒有 kind（#234）
-// 由內建收發室自己跑的背景工作者（ACP）：名單 engine 是它們的引擎名
+const CLOUD_ENGINES = new Set(['cloud', 'cloud-agent'])
 const ACP_ENGINES = new Set(['gemini', 'agy', 'antigravity', 'acp'])
 
-// 查詢前的初始環境：登入狀態還不知道（null），不是「沒登入」；checking＝第一次查詢還沒回來
 export const initialOpsCtx = () => ({ machines: {}, loaded: false, signedIn: null, checking: true, authError: '', loadError: '' })
 
-// 登入條件擋不擋：只有「真的查到沒登入」才說要先登入；還沒查到說查詢中；查詢失敗說真正原因。undefined（舊呼叫端沒給）當作沒擋。
 export function loginBlock(ctx = {}) {
   if (ctx.signedIn === false) return REASON.needLogin
   if (ctx.signedIn === null) return ctx.authError ? `查不到登入狀態：${ctx.authError}` : REASON.checking

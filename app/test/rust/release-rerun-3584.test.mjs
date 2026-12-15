@@ -7,6 +7,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { localSignPublish, parseArgs, WORKFLOW } from '../../../release/local_sign_publish.mjs'
 import { LINUX_WORKFLOW } from '../../../release/linux_publish.mjs'
+import { prepareWorktree } from '../../../release/auto_publish.mjs'
 import { publishRelease } from '../../../release/github_release.mjs'
 import { sameVersionRerunHint } from '../../../release/same_version_hint.mjs'
 import { buildZip } from '../../../release/zip_lite.mjs'
@@ -291,7 +292,7 @@ test('#3564 有發布線時部署失敗：暫存工作樹清掉、原工作樹�
 })
 
 test('#3564 開關關著：就算遠端有同版的線，部署照舊在原工作樹、切到主線', async () => {
-  const { r, s, publish } = world({ linux: false, siteVersion: OLD })
+  const { r, s, publish } = world({ linux: false, siteVersion: OLD, releaseLine: false })
   ship(r, false)
   const res = await publish()
   assert.equal(res.ok, true, res.error)
@@ -299,6 +300,45 @@ test('#3564 開關關著：就算遠端有同版的線，部署照舊在原工�
   assert.equal(path.resolve(d.cwd), path.resolve(r.work, 'site'))
   assert.equal(d.script, 'main\n')
   assert.equal(at(r)[0], r.head())
+})
+
+function workflowsMoveOnMain(r) {
+  r.git(['checkout', '-q', 'main'])
+  for (const rel of [WORKFLOW, LINUX_WORKFLOW]) fs.writeFileSync(path.join(r.work, ...rel.split('/')), 'name: changed on main\n')
+  r.git(['commit', '-q', '-a', '-m', 'workflow moves on'])
+  r.git(['push', '-q', 'origin', 'HEAD:main'])
+}
+
+const prepare = (r, linux) => prepareWorktree({
+  git: args => spawnSync('git', ['-c', 'core.autocrlf=false', ...args], { cwd: r.work, encoding: 'utf8' }),
+  readFile: f => fs.readFileSync(f, 'utf8'), repoRoot: r.work, releaseLine: true, exists: () => true,
+}, { platform: linux ? 'linux' : 'desktop', tag: linux ? `linux-v${V}` : `v${V}` })
+
+for (const linux of [false, true]) {
+  const options = linux ? { linux, siteVersion: V, release: desktopAssets } : { linux, siteVersion: OLD }
+  test(`#3564 演練 ${linux ? 'Linux' : '電腦版'}：切線後主線併了改 release/、site/、發版流程檔的提交，自動發佈備好工作樹仍跑到底`, async () => {
+    const { r, s, publish } = world({ ...options, releaseLine: true })
+    const start = ship(r, linux)
+    workflowsMoveOnMain(r)
+    const ready = prepare(r, linux)
+    assert.equal(ready.ok, true, ready.why)
+    assert.deepEqual(at(r), [start, ''])
+    const res = await publish()
+    assert.equal(res.ok, true, res.error)
+    assert.deepEqual(s.seen.map(d => [d.script, d.added]), [['line\n', 'new\n']])
+    assert.equal(r.onMain(WORKFLOW), 'name: changed on main\n')
+  })
+}
+
+test('#3564 演練對照：開關關著時，切線後主線改了發版流程檔，同一版停在來源綁定', async () => {
+  const { r, s, publish } = world({ linux: false, siteVersion: OLD, releaseLine: false })
+  ship(r, false)
+  workflowsMoveOnMain(r)
+  r.git(['checkout', '-q', '--detach', `v${V}`])
+  const res = await publish()
+  assert.equal(res.failedStep, 1, res.error)
+  assert.match(res.error, /位元組不相同/)
+  assert.deepEqual(s.seen, [])
 })
 
 test('#3584 電腦版：推主線被拒（還沒推進去）不帶重跑指令', async () => {
