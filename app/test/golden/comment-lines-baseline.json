@@ -1870,7 +1870,7 @@
     "app/ui/lib/settings/other-account-auto.mjs": 2,
     "app/ui/lib/settings/panels.mjs": 6,
     "app/ui/lib/settings/prefs.mjs": 11,
-    "app/ui/lib/settings/setting-needs.mjs": 29,
+    "app/ui/lib/settings/setting-needs.mjs": 27,
     "app/ui/lib/settings/settings-cats.mjs": 8,
     "app/ui/lib/settings/settings-panel.mjs": 13,
     "app/ui/lib/settings/settings-save.mjs": 26,

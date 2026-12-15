@@ -113,10 +113,8 @@ export const ITEM_NEEDS = build(
   group(['shellSelfUpdate'], 'check-update'),
   group([], 'releases-retry'),
   group([], 'open-play'),
-  // 十二、關於
   group([], 'open-link', 'open-update', 'open-guide'),
   group([], 'open-ui-log'),
-  // 其他存在檔裡、但設定頁沒有的偏好
   group([], 'prefs.chatPins', 'file.me.chatPins'),
   group([], 'flag.LOG_REPORT_ROOM'),
   group([], 'app.guide-hidden', 'file.local.asnNewComputerGuideHidden'),
