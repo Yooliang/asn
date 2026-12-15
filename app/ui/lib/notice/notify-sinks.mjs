@@ -1,0 +1,25 @@
+import { bannerHost, AsnBannerHost } from './banner-host.mjs'
+import { registerSink } from './notify.mjs'
+
+export const LEVEL_TONE = Object.freeze({ danger: 'danger', warn: 'warn', info: 'info', plain: 'plain' })
+
+export function barSink(bar, { isOpen = () => true } = {}) {
+  return {
+    visible: (msg, ctx) => isOpen(msg.friendId || ctx?.friendId || ''),
+    show: msg => bar.show({ key: msg.key, text: msg.text, seconds: msg.seconds, priority: msg.priority, friendId: msg.friendId, tone: LEVEL_TONE[msg.level] ?? 'plain', record: false, rid: msg.rid }),
+    withdraw: key => bar.withdraw(key),
+  }
+}
+
+export function bannerSink(host) {
+  return {
+    visible: () => true,
+    show: msg => host.show({ key: msg.key, text: msg.text, level: msg.level, priority: msg.priority, seconds: msg.seconds, action: msg.action, onAction: msg.onAction, closable: msg.entry !== true }),
+    withdraw: key => host.withdraw(key),
+  }
+}
+
+export function installBanner(app) {
+  app.component('AsnBannerHost', AsnBannerHost)
+  return registerSink('A', bannerSink(bannerHost))
+}
