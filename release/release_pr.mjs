@@ -136,6 +136,27 @@ export function writeRelease(tree, { version, date, lines }) {
   if (wrong.length) throw new Error(`改完版號不一致：${wrong.map(([key, v]) => `${FILES[key]}＝${v}`).join('、')}`)
 }
 
+function afterCreateFailed({ git, gh, branch, log, error }) {
+  const keep = why => {
+    log(`${why}，遠端分支 ${branch} 留著；沒有對應的版本 PR 就要人工刪掉，否則之後不會再開`)
+    throw error
+  }
+  let found
+  try {
+    found = JSON.parse(gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--head', branch, '--json', 'url']))
+  } catch {
+    keep('開 PR 失敗，又查不到 PR 有沒有開成')
+  }
+  if (found.length) return found[0].url
+  log(`開 PR 失敗，刪掉剛推上去的分支 ${branch}，下一次重來`)
+  try {
+    git(['push', '--quiet', 'origin', `:refs/heads/${branch}`])
+  } catch {
+    keep('分支刪不掉')
+  }
+  throw error
+}
+
 function openPr({ git, gh, workDir, sha, version, date, lines, body, log }) {
   const tree = path.join(workDir, 'edit')
   const branch = branchOf(version)
@@ -150,9 +171,7 @@ function openPr({ git, gh, workDir, sha, version, date, lines, body, log }) {
     try {
       return gh(['pr', 'create', '--repo', DEFAULT_REPO, '--base', 'main', '--head', branch, '--title', titleOf(version), '--body-file', bodyFile]).trim()
     } catch (e) {
-      log(`開 PR 失敗，刪掉剛推上去的分支 ${branch}，下一次重來`)
-      git(['push', '--quiet', 'origin', `:refs/heads/${branch}`])
-      throw e
+      return afterCreateFailed({ git, gh, branch, log, error: e })
     }
   } finally {
     git(['worktree', 'remove', '--force', tree])

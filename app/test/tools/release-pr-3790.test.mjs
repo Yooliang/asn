@@ -229,6 +229,36 @@ test('#3790 開 PR 失敗：回報失敗、剛推的分支刪掉、暫時工作�
   })
 })
 
+test('#3790 開 PR 回失敗但其實開成了：不刪分支，當成開成', () => {
+  withRepo({}, ({ git }) => {
+    const base = fakeGh({ createError: 'timeout' }).gh
+    let tried = false
+    const gh = args => {
+      if (args[1] === 'create') tried = true
+      if (tried && args[1] === 'list' && args.includes('--head')) return JSON.stringify([{ url: 'https://github.com/Yooliang/asn/pull/4251' }])
+      return base(args)
+    }
+    const { code, logs } = start(git, gh)
+    assert.equal(code, 0, logs)
+    assert.notEqual(remoteBranch(git), '')
+    assert.match(logs, new RegExp(`${OPENED_MARKER} 0\\.3\\.30 4251`))
+  })
+})
+
+test('#3790 開 PR 失敗又刪不掉分支：回報原本的錯，並說分支要人工刪', () => {
+  withRepo({}, ({ git }) => {
+    const stuck = args => {
+      if (args.some(a => String(a).startsWith(':refs/heads/'))) throw new Error('delete refused')
+      return git(args)
+    }
+    const { code, logs } = start(stuck, fakeGh({ createError: 'boom' }).gh)
+    assert.equal(code, 1)
+    assert.match(logs, /要人工刪掉/)
+    assert.match(logs, /boom/)
+    assert.doesNotMatch(logs, /delete refused/)
+  })
+})
+
 test('#3790 改版號失敗也清掉暫時工作樹', () => {
   withRepo({ 'release/bump.mjs': 'process.exit(1)\n' }, ({ git }) => {
     const before = snapshot(git)
