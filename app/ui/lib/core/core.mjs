@@ -20,7 +20,8 @@ import { routeMail, stubFriend } from '../partner/routing.mjs'
 import { NOTICE_ID, isLegacyNoticeFriend, isMergedAway, isNoticeFriend, isNoticeKind, isSystemNotice, noticeFriend } from '../notice/notice.mjs'
 import { hasNudge, hueOf, initial, plain, stripNudge, stripReplyHead, unwrapShell } from '../chat/text.mjs'
 import { friendlySendError } from '../partner/display-only.mjs'
-import { barRecordEntry, clipRecord } from '../status/bar-status.mjs'
+import { notify } from '../notice/notify.mjs'
+import { clipRecordLine, recordRow, recordSink } from '../notice/notify-sinks.mjs'
 import { takeChatNote } from '../chat/chat-note.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
@@ -402,7 +403,7 @@ export class AsnCore {
             this.log(`pull item failed (${String(m.id).slice(0, 8)} #${n}): ${e.message}`)
             if (n >= ITEM_RETRY_MAX) {
               this.itemFails.delete(m.id); this.seen.add(m.id); ids.push(m.id); this.log(`pull item dropped (${String(m.id).slice(0, 8)})`)
-              try { const r = routeMail(this.friends, m); if (this.friends.has(r.id)) this.#log(r.id).push({ k: 'sys', text: '有一封信無法顯示，已跳過（詳見記錄）', t: this.now() }) } catch { /* 連留一行都做不到就算了 */ }
+              try { const r = routeMail(this.friends, m); if (this.friends.has(r.id)) notify('mail_unshown', {}, this.#recordCtx(r.id)) } catch { /* 連留一行都做不到就算了 */ }
             }
           }
         }
@@ -440,28 +441,24 @@ export class AsnCore {
     if (!cmdChat) f.waiting = false
     const t = Date.parse(m.created_at) || this.now()
     const lg = this.#log(r.id)
-    if (orphan) lg.push({ k: 'sys', text: `「${plain(String(m.from_agent ?? '').slice(0, 60) || '不明寄件人')}」寄來的信對不到任何夥伴，先收在這裡`, t })
+    if (orphan) notify('mail_orphan', { peer: plain(String(m.from_agent ?? '').slice(0, 60) || '不明寄件人') }, this.#recordCtx(r.id, { t }))
     const body = stripReplyHead(unwrapShell(m.body))
     const nudge = hasNudge(body)
-    // 照片：信裡的 attachments 整理乾淨（只留白名單欄位），內文開頭給舊版用戶端看的〔照片〕替代文字行不重複顯示
     const photos = normalizePhotos(m.attachments)
     const text = stripPhotoLines(stripNudge(body), photos.length)
     const shown = Boolean(text) || photos.length > 0
     // 往來記錄（打開對話／回前景）可能已先把這封補進記錄、後台還沒 ack 又回給 pull：記錄已有就不再推一列（提示與未讀照舊，這是新到的信）
     const rid = m.fanout_id ?? m.id
     const dup = lg.some(x => x.id === rid || x.id === m.id || x.rid === rid)
-    // 沒指定收件視窗、由橋交給本人的信：先標出「XX 寄來的信沒有指定收件人」，由使用者決定轉給誰或自己回；震動信一律只顯示「傳送了一個震動」，不加這行
-    if (shown && !nudge && !dup && m.unaddressed === true) lg.push({ k: 'sys', text: `${plain(f.nick)} 寄來的信沒有指定收件人`, t })
-    if (shown && cmdChat) { if (!dup) lg.push(barRecordEntry({ rid, text, t })); f.lastAt = t }
-    else if (shown) { if (!dup) lg.push({ k: 'them', text, t, id: rid, ...(inNotice ? { dev: this.#deviceNameOf(m), ...(isNoticeKind(m.kind) ? { kind: m.kind.slice(0, 64) } : {}), ...(typeof m.from_node === 'string' && m.from_node ? { node: m.from_node.slice(0, 64) } : {}), ...(isPartnerId(m.about_partner_id) ? { about: m.about_partner_id } : {}) } : {}), ...(photos.length ? { photos } : {}) }); f.lastAt = t; f.replyTo = m.id; if (f.localArchived) { f.localArchived = false; f.archived = false } }   // 本機封存的夥伴再寄信來＝解除，和後台封存一致
+    if (shown && !nudge && !dup && m.unaddressed === true) notify('mail_unaddressed', { peer: plain(f.nick) }, this.#recordCtx(r.id, { t }))
+    if (shown && cmdChat) { if (!dup) notify('command_reply', { text }, this.#recordCtx(r.id, { rid, t })); f.lastAt = t }
+    else if (shown) { if (!dup) lg.push({ k: 'them', text, t, id: rid, ...(inNotice ? { dev: this.#deviceNameOf(m), ...(isNoticeKind(m.kind) ? { kind: m.kind.slice(0, 64) } : {}), ...(typeof m.from_node === 'string' && m.from_node ? { node: m.from_node.slice(0, 64) } : {}), ...(isPartnerId(m.about_partner_id) ? { about: m.about_partner_id } : {}) } : {}), ...(photos.length ? { photos } : {}) }); f.lastAt = t; f.replyTo = m.id; if (f.localArchived) { f.localArchived = false; f.archived = false } }
     if (m.reply_to) this.#markReplied(m.reply_to, typeof m.created_at === 'string' ? m.created_at : new Date(t).toISOString())
-    // 視窗狀態查不到（沒回應、出錯）就當沒看見：照常記進對話、算未讀，不卡住收信
     const visible = await withTimeout(this.isChatVisible(r.id), this.stepMs, 'isChatVisible').catch(() => false)
     f = this.friends.get(r.id) ?? f
-    // 這封信的時間不晚於帳號的已讀位置（別台設備已經讀過）：不算未讀
     const already = (this.readMarks[readKey(f) ?? ''] ?? 0) >= t
     if (nudge) {
-      if (!dup) lg.push(barRecordEntry({ nudge: true, rid, text: `${plain(f.nick)} 傳送了一個震動。`, t }))
+      if (!dup) notify('nudge_in', { peer: plain(f.nick) }, this.#recordCtx(r.id, { nudge: true, rid, t }))
       if (!shown && !visible && !already) f.unread++
     }
     if (shown && !cmdChat && !visible && !already) f.unread++
@@ -515,7 +512,7 @@ export class AsnCore {
     let r
     try { r = await this.transport.sendAttachment(payload) } catch (e) {
       const msg = friendlyPhotoError(e.message)
-      this.#log(id).push({ k: 'sys', text: `沒有傳出去：${msg}`, t: this.now() })
+      notify('send_failed', { text: msg }, this.#recordCtx(id))
       this.emit('log', id)
       return { ok: false, error: msg }
     }
@@ -527,7 +524,7 @@ export class AsnCore {
     const photos = lack ? [] : normalizePhotos([mine])
     const mid = typeof r?.id === 'string' ? r.id : null
     this.#pushMine(id, { k: 'me', text: lack && !cap ? (r?.name || photo.name || '') : cap, t: now, ...(mid ? { id: mid } : {}), ...(photos.length ? { photos } : {}) })
-    if (lack) this.#log(id).push({ k: 'sys', text: lack, t: now })
+    if (lack) notify('attach_lack', { text: lack }, this.#recordCtx(id, { t: now }))
     f.waiting = expectsReplyTo(f)
     f.replyTo = null
     f.known = true
@@ -545,9 +542,8 @@ export class AsnCore {
     let sent
     try { sent = await this.transport.send({ to_node: f.node, to_agent: f.agent || undefined, nudge: true, from_agent: this.windowName, expects_reply: false, ...this.#personFlag(f) }) }
     catch (e) { return this.#fail(id, e) }
-    // 帶上寄出的信件 id（rid）：之後往來記錄回來同一則才認得是它，不會再多一行
     const rid = typeof sent?.id === 'string' ? sent.id : null
-    this.#pushMine(id, barRecordEntry({ nudge: true, mine: true, text: '你已傳送震動。', t: this.now(), rid: rid || undefined }))
+    notify('nudge_out', {}, this.#recordCtx(id, { mine: true, nudge: true, rid: rid || undefined }))
     f.known = true
     this.#scheduleSave()
     this.emit('log', id)
@@ -556,13 +552,16 @@ export class AsnCore {
 
   #pushMine(id, entry) { this.logs.set(id, mergeMine(this.#log(id), entry)) }
 
-  // 對話底部那一條留下的記錄（失敗、被截掉的長訊息、換班接手的結果）：在那位夥伴對話尾端加一行小字（k:'sys'，同「沒有傳出去：…」）。
-  // 不算未讀、不跳提示、不動已讀位置；不在名單（已移除、群組）或沒有字就不寫。回有沒有寫進去。rid（#3163）＝後台同一件事那則的編號：到了就換成這行，沒到的靠它不再加
+  #recordCtx(id, { mine = false, ...entry } = {}) {
+    const write = row => (mine ? this.#pushMine(id, row) : this.#log(id).push(row))
+    return { friendId: id, sinks: { B: recordSink(write) }, entry: { t: this.now(), ...(mine ? { mine } : {}), ...entry } }
+  }
+
   addBarRecord(id, text, rid, look) {
-    const line = clipRecord(text)
+    const line = clipRecordLine(text)
     if (!this.friends.has(id) || !line) return false
     const lg = this.#log(id), at = rid ? lg.findIndex(m => m.rid === rid) : -1
-    if (at >= 0) lg[at] = { ...lg[at], text: line, ...(look === 'event' ? { event: true } : {}) }; else lg.push(barRecordEntry({ text: line, t: this.now(), rid: rid || undefined, event: look === 'event' ? true : undefined }))
+    if (at >= 0) lg[at] = { ...lg[at], text: line, ...(look === 'event' ? { event: true } : {}) }; else lg.push(recordRow(line, { t: this.now(), rid: rid || undefined, event: look === 'event' ? true : undefined }))
     this.#scheduleSave(); this.emit('log', id); return true
   }
 
@@ -634,7 +633,7 @@ export class AsnCore {
   }
 
   #fail(id, e) {
-    this.#log(id).push({ k: 'sys', text: `訊息沒有送到：${friendlySendError(e.message)}`, t: this.now() })
+    notify('send_lost', { text: friendlySendError(e.message) }, this.#recordCtx(id))
     this.emit('log', id)
     return { ok: false, error: e.message }
   }
