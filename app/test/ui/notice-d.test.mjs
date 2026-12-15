@@ -1,0 +1,89 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createNoticeDStore, readEntries, D_KEEP_MS, D_MAX, D_KEY } from '../../ui/lib/notice/notice-d-store.mjs'
+import { buildLocalNotices, notifiedRows, AsnNoticeList, NOTIFY_ENDED } from '../../ui/lib/notice/notice-local.mjs'
+import { createNotify } from '../../ui/lib/notice/notify.mjs'
+import { MESSAGES } from '../../ui/lib/notice/message-table.mjs'
+import { mountComponent } from '../helpers/render.mjs'
+
+const memory = () => {
+  const m = new Map()
+  return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), m }
+}
+const entry = (over = {}) => ({ dkey: 'k|p1|字', key: 'k', text: '字', level: 'info', priority: 60, friendId: 'p1', at: 1_000_000, ...over })
+const quiet = { log: () => {} }
+
+test('#4362 通知分頁寫入：同鍵同夥伴同字只留一則、次數累加、時間更新', () => {
+  const s = memory(), st = createNoticeDStore({ storage: s, now: () => 1_000_100, ...quiet })
+  st.sink.write(entry()); st.sink.write(entry({ at: 1_000_050 })); st.sink.write(entry({ dkey: 'k|p1|別的字', text: '別的字' }))
+  assert.equal(st.st.list.length, 2)
+  const a = st.st.list.find(e => e.dkey === 'k|p1|字')
+  assert.deepEqual([a.count, a.at, a.ended], [2, 1_000_050, false])
+})
+
+test('#4362 通知分頁：來源撤回標已結束，同一則再出現就恢復進行中', () => {
+  const st = createNoticeDStore({ storage: memory(), now: () => 1_000_100, ...quiet })
+  st.sink.write(entry()); st.sink.end('k|p1|字')
+  assert.equal(st.st.list[0].ended, true)
+  st.sink.write(entry({ at: 1_000_090 }))
+  assert.equal(st.st.list[0].ended, false)
+})
+
+test('#4362 通知分頁保留 24 小時、最多 200 則，讀回來也照這個修剪', () => {
+  const now = 10 * D_KEEP_MS, s = memory()
+  const st = createNoticeDStore({ storage: s, now: () => now, ...quiet })
+  st.sink.write(entry({ dkey: 'old', at: now - D_KEEP_MS - 1 }))
+  assert.equal(st.st.list.length, 0, '超過 24 小時不留')
+  for (let i = 0; i < D_MAX + 5; i++) st.sink.write(entry({ dkey: 'd' + i, at: now - i }))
+  assert.equal(st.st.list.length, D_MAX)
+  assert.equal(st.st.list[0].dkey, 'd0', '留下最新的')
+  const back = readEntries(s, now)
+  assert.equal(back.length, D_MAX)
+  assert.equal(readEntries(s, now + D_KEEP_MS + 10).length, 0, '過了期限讀回來就沒了')
+})
+
+test('#4362 通知分頁：存的資料壞掉、格式不對的一則都不丟錯，不寫入', () => {
+  const s = memory(); s.setItem(D_KEY, '{壞掉')
+  assert.deepEqual(readEntries(s, 1), [])
+  s.setItem(D_KEY, JSON.stringify([{ dkey: 5 }, entry()]))
+  assert.equal(readEntries(s, 1_000_100).length, 1)
+  const logs = [], st = createNoticeDStore({ storage: memory(), log: (...a) => logs.push(a.join(' ')) })
+  st.sink.write({ text: 1 })
+  assert.equal(st.st.list.length, 0)
+  assert.equal(logs.length, 1)
+})
+
+test('#4362 通知分頁顯示：新的在前，帶時間、次數與已結束，不給「關掉」鈕', () => {
+  const rows = notifiedRows([entry({ dkey: 'a', at: 1_000_000, count: 1 }), entry({ dkey: 'b', text: '新的', at: 2_000_000, count: 3, ended: true })], 2_000_000)
+  assert.deepEqual(rows.map(r => r.title), ['新的', '字'])
+  assert.match(rows[0].note, /共 3 次/)
+  assert.ok(rows[0].note.includes(NOTIFY_ENDED))
+  assert.equal(rows[0].dismissible, false)
+  assert.equal(rows[1].note.includes(NOTIFY_ENDED), false)
+})
+
+test('#4362 通知分頁顯示：排在本機要你動手的通知後面，一起交給同一個清單元件', async () => {
+  const rows = buildLocalNotices({ keyless: { removable: ['甲'], config: [] }, notified: [entry({ at: 5 })], now: 5 })
+  assert.deepEqual(rows.map(r => r.kind), ['keyless', 'notify'])
+  const m = mountComponent(AsnNoticeList, { rows })
+  try {
+    const items = m.findAll('li.ln-row')
+    assert.equal(items.length, 2)
+    assert.match(items[1].textContent, /字/)
+    assert.equal(items[1].querySelectorAll('button').length, 0, '一則一般通知沒有按鈕')
+    assert.ok(items[0].querySelectorAll('button').length > 0, '要你動手的那則照舊有按鈕')
+  } finally { m.unmount() }
+})
+
+test('#4362 端到端：notify 一則真的表上的資訊以上訊息，進通知分頁，再叫一次累加，撤回標已結束', () => {
+  const table = [{ ...MESSAGES[0], key: 'x', place: ['C', 'A'], level: 'warn', priority: 60, text: '{peer} 好了', slots: { peer: '夥伴名' }, action: '看' }]
+  const st = createNoticeDStore({ storage: memory(), now: () => 1_000_000, ...quiet })
+  const n = createNotify({ table, sinks: { D: st.sink }, now: () => 1_000_000, log: () => {} })
+  n.notify('x', { peer: '小文' }, { friendId: 'p1' }); n.notify('x', { peer: '小文' }, { friendId: 'p1' })
+  assert.deepEqual(st.st.list.map(e => [e.text, e.count, e.ended]), [['小文 好了', 2, false]])
+  n.withdraw('x', { friendId: 'p1' })
+  assert.equal(st.st.list[0].ended, true)
+  const low = createNotify({ table: [{ ...table[0], level: 'plain', priority: 20 }], sinks: { D: st.sink }, log: () => {} })
+  low.notify('x', { peer: '小武' })
+  assert.equal(st.st.list.length, 1, '一般 20 沒到門檻，不寫')
+})
