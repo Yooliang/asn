@@ -1,4 +1,3 @@
-// CI 發版：產官網要用的 latest.json 與 index.html（#2022 ②-2）。只寫到 --out 資料夾，不推 main、不部署官網（那是 ②-3 的事）。
 import fs from 'node:fs'
 import path from 'node:path'
 import { isMainScript } from '../build/lib/root.mjs'

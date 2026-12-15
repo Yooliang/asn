@@ -1,4 +1,3 @@
-// 官網線上核對的假網站（site-verify-online.test.mjs 與 site-verify-online-files.test.mjs 共用）：依路徑回內容，不連網、不真的等。
 import crypto from 'node:crypto'
 import { Readable } from 'node:stream'
 import { skillVersionInfo } from '../../../site_official/make-skill-version.mjs'

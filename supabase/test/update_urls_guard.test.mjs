@@ -45,7 +45,6 @@ test('#1947 latest.json 真的在官網目錄裡、而且不會被部署排除',
   assert.match(latest.version, /^\d+\.\d+\.\d+$/)
   const glob = g => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\//g, '(?:.*/)?').replace(/\*\*/g, '.*').replace(/\*/g, '[^/]*') + '$')
   for (const g of firebase.hosting.ignore ?? []) assert.ok(!glob(g).test('update/latest.json'), `ignore 規則 ${g} 會把 latest.json 排除`)
-  // 也不能有任何 rewrite 或 redirect 把 /update/latest.json 導走
   for (const rw of firebase.hosting.rewrites ?? []) {
     if (rw.source) assert.ok(!glob(rw.source.replace(/^\//, '')).test('update/latest.json'), `rewrite ${rw.source} 會蓋到 latest.json`)
   }

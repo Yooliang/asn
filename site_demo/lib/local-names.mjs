@@ -1,4 +1,3 @@
-// 兩個都可以省略一個，但不能兩個都沒有；形狀不對就丟錯，不默默略過。
 import fs from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { GENERIC_FORBIDDEN } from './names.mjs'

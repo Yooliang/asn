@@ -1,5 +1,3 @@
-// 線上核對共用的判斷（唯一出口，登記在 docs/唯一出口.md）：
-//   本機發版後的 verify_online.mjs、官網部署後在 CI 跑的 site_verify_online.mjs，都從這裡取，不各寫一份。
 import crypto from 'node:crypto'
 import { skillVersionInfo } from '../site_official/make-skill-version.mjs'
 import { sha256 } from './github_release.mjs'

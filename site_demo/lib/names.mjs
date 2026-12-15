@@ -1,5 +1,4 @@
 
-// 預留給文件與測試的網域、本機、XML 命名空間：這幾個主機的網址不算站外
 const SAFE_HOSTS = String.raw`(?:[\w-]+\.)*example\.com|localhost|127\.0\.0\.1|www\.w3\.org`
 // 網址到空白、引號、括號、反斜線、$ 或 { 為止（不吃進程式碼的結構，換完語法照舊）
 const OFFSITE_URL_SOURCE = String.raw`https?:\/\/(?!(?:${SAFE_HOSTS})(?![\w-]|\.\w))[^\s'"` + '`' + String.raw`<>(){}\[\]$\\,;|^]+`

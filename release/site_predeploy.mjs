@@ -1,6 +1,3 @@
-//   2. 這次的 update/latest.json、update/android.json 指的安裝檔，轉到 GitHub 之後真的下載得到：
-//      電腦版的 .sig 要等於 latest.json 裡的簽章、安裝檔要回 200；手機 APK 要回 200、大小等於 android.json 記的。下載不到就擋（不帶著壞連結部署）
-//   2b. 舊版安裝檔（release/legacy-installers.json 的 41 個）也要都在 GitHub 上：firebase.json 一部署，所有舊的 exe、sig、apk 連結都轉到 GitHub，
 //      還沒搬就全部 404。每個檔送一次 HEAD（跟著轉址走），全部 200、大小也對才放行；不然擋，請先跑 github_legacy --apply、--verify
 //   3. 下載區（download/downloads.json：收發室橋的 zip，不是安裝檔）照舊：Firebase 每次部署都把整個網站換成這台電腦上的內容，
 //      zip 不進 git，本機沒有就從線上目前的版本補上並核對，核對不符或下載失敗就擋

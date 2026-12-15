@@ -1,5 +1,3 @@
-// 頁面上的 <span class="refs"> 抽成 refs 陣列；<span class="tag">已隨 X 發佈</span> 抽成 version。
-// 遇到不認得的標籤就丟錯，不默默吞掉內容。
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { isMainScript } from '../../build/lib/root.mjs'

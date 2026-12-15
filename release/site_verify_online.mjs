@@ -1,6 +1,3 @@
-//   安裝檔是否就是建置出來的那個，由發版流程的簽章前後雜湊與驗簽負責，不在這裡。
-// 一律帶 ?t= 與 cache-control: no-cache；CDN 慢，整批重試 attempts 次（已核對過的安裝檔不重抓）。fetch／sleep 皆可注入，測試不真的等。
-// 取檔、.sig、雜湊、技能說明檔的判斷都在 online_checks.mjs（本機發版後的 verify_online.mjs 共用同一份）。訊息只寫哪一項不符，不貼內容。
 import fs from 'node:fs'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'

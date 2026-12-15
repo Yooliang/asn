@@ -20,7 +20,6 @@ export const siteUpdateDir = root => path.join(root, '..', 'site_official', 'pub
 export const changelogPath = root => path.join(root, 'CHANGELOG.md')
 export const readChangelog = root => (fs.existsSync(changelogPath(root)) ? fs.readFileSync(changelogPath(root), 'utf8') : '')
 
-// 打包前先過啟動冒煙測試；沒過就呼叫 fail。canSkip＝這支腳本收不收 --skip-smoke（影響提示文字）
 export const requireSmokeGate = ({ root, skip, fail, canSkip = true }) => {
   if (!smokeGate({ root, skip }).ok) fail(`啟動冒煙測試沒過（用 npm run smoke:ui 重現${canSkip ? '；確定要略過可加 --skip-smoke' : ''}）`)
 }
