@@ -4,13 +4,6 @@
 //!   → 開視窗（含自動信任資料夾）→ 等它出現在 `~/.claude/sessions`（60 秒沒出現先回 unconfirmed，3 分鐘內出現補 ok）→ `launch_result`；
 //! - 有第一句話就當成 owner 的來信經收發室送進去（由 core.rs 的 `on_launched` 處理）。
 //!
-//! 指令一律來自本機設定（launcher.json、ASN 偵測到的 CLI）；遠端請求只有 profile 名、視窗名、cwd 三個欄位會被採用。
-//! 設定來源（`SystemEnv`）：
-//! - 本機 `launcher.json`（若有）：它的 profile 與 `cwd_allow` 一律採用，等同使用者明確同意（與 Node 橋相同）；
-//! - bridge.json 的 `allow_remote_launch`（設定頁「允許我的其他設備替這台開新夥伴」，預設關）打開後，再加上
-//!   ASN 偵測到的 Claude CLI（自動 profile）、啟動偏好的 `cwdAllow` 與「工作資料夾候選」（`launch/cwds.rs`：開著的視窗、信任過的資料夾、最近用過）；
-//! - 遠端可開的項目（`remote_allowed`）：Claude 視窗、pi 視窗（沿用 launch/pi.rs 的擴充載入）、Grok／Gemini 背景工作者
-//!   （排進 `partner-queue.jsonl`，由 engines/partner_queue.rs 重驗後建工作者；等它記進名冊才回報 ok，失敗讀 partner-queue-failed.jsonl 回中文原因）。
 //!   Codex 暫不開放：尚未實機驗證。
 //! - asn終端（原生 cli）：`gemini-term`（agy）、`grok-term`（grok）兩個固定 id（#931）。摘要只在「同意遠端開視窗、終端服務在用、
 //!   本機偵測得到那個 CLI」三者都成立時才帶；執行前再驗一次同樣三件事，加上既有的名字／重名／資料夾白名單／每小時上限。
@@ -84,7 +77,6 @@ pub trait LaunchEnv: Send + Sync {
     fn models(&self) -> Value {
         Value::Null
     }
-    /// 使用者有沒有打開「允許我的其他設備替這台開新夥伴」（asn終端每次執行前都重查，不信任先前的摘要）。預設沒有
     fn remote_consent(&self) -> bool {
         false
     }
@@ -145,10 +137,7 @@ pub fn remote_allowed(id: &str, p: &Profile) -> bool {
     }
 }
 
-// ---- 設定組合（純函式，可測）---------------------------------------------------------------------------
 
-/// 把 launcher.json、自動 profile、額外白名單合成遠端開視窗的設定。
-/// consent＝使用者在設定打開了「允許其他設備替這台開新夥伴」：沒有 launcher.json 又沒同意就整個功能關閉。
 pub fn build_remote_config(launcher_file: &Path, bootstrap: Option<Bootstrap>, extra_allow: Vec<String>, consent: bool) -> Result<LaunchConfig, String> {
     if !consent && !launcher_file.is_file() {
         return Err(NO_CONFIG.into());
@@ -423,10 +412,8 @@ impl Launcher {
         (Arc::new(l), rx)
     }
 
-    /// 有沒有開新視窗做到一半（#2863：自己更新要等）
     pub(crate) fn busy(&self) -> bool { !self.inflight.lock().unwrap_or_else(|e| e.into_inner()).is_empty() }
 
-    /// 不開放遠端開新夥伴的原因句（開放中或原因不明回 None）；讀同一份 30 秒快取的設定，與 summary 一致
     pub fn closed_reason(&self) -> Option<&'static str> {
         closed_reason_of(&self.env.config(false)).map(|r| if self.env.windowless() { headless_closed_reason(r) } else { r })
     }
