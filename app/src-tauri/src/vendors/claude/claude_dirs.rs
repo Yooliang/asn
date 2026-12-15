@@ -301,7 +301,7 @@ pub(crate) fn may_be_open_unseen(dirs: &Dirs, session: &str) -> bool {
 }
 
 /// `may_be_open_unseen` 擋下時回的話
-pub(crate) const UNSEEN_REFUSAL: &str = "暫時讀不到這段對話有沒有開著，沒有開新視窗（持續如此請到那台電腦檢查）";
+pub(crate) const UNSEEN_REFUSAL: &str = "暫時讀不到這段對話有沒有開著，沒有開新夥伴（持續如此請到那台電腦檢查）";
 
 /// 指定程序編號的那一筆（`<pid>.json`）：只看 `accept` 收的，多筆取較新的。檔讀不開時沿用上次讀到的
 pub(crate) fn record_of(dirs: &Dirs, pid: u32, accept: impl Fn(&Value) -> bool) -> Option<Record> {

@@ -41,4 +41,5 @@ test('#4088 設定開關與引用它的提示講開新夥伴不講開新視窗',
   assert.ok(CHAT_NOTE_TEXT.fail_consent.includes('「允許我的其他設備替這台開新夥伴」'), CHAT_NOTE_TEXT.fail_consent)
   assert.ok(CLOSED_REASONS.noConsent.includes('「允許我的其他設備替這台開新夥伴」'), CLOSED_REASONS.noConsent)
   assert.ok(!CHAT_NOTE_TEXT.fail_consent.includes('開新視窗') && !CLOSED_REASONS.noConsent.includes('開新視窗'))
+  assert.ok(CHAT_NOTE_TEXT.fail_unseen.includes('沒有開新夥伴') && !CHAT_NOTE_TEXT.fail_unseen.includes('開新視窗'), CHAT_NOTE_TEXT.fail_unseen)
 })
