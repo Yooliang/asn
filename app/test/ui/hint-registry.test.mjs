@@ -371,3 +371,41 @@ test('#2425 真的程式：三個原生溝通點在清單和基準裡都有，�
   const tokens = new Set(registry.rows.flatMap(r => r.tokens))
   for (const f of ['CallVoice.kt', 'FingerprintScanActivity.kt', 'askpass/dialog.rs']) assert.ok(tokens.has(f), `清單沒有登記 ${f}`)
 })
+
+const HINT_CATEGORIES = ['告知', '問題', '選項', '確認', '輸入']
+const categoryOf = kind => /^【([^】]*)】/.exec(kind)?.[1] ?? ''
+function checkCategories(rows) {
+  const errs = []
+  for (const r of rows) {
+    const where = `第 ${r.line} 行「${r.kind}」`
+    const c = categoryOf(r.kind)
+    if (!c) errs.push(`${where}的種類沒有以「【類別】」開頭，類別只能是：${HINT_CATEGORIES.join('、')}`)
+    else if (!HINT_CATEGORIES.includes(c)) errs.push(`${where}的類別「${c}」不是五類之一，只能是：${HINT_CATEGORIES.join('、')}`)
+  }
+  return errs
+}
+const countCategories = rows => Object.fromEntries(HINT_CATEGORIES.map(c => [c, rows.filter(r => categoryOf(r.kind) === c).length]))
+
+test('#4274 清單每一列的種類都以五類之一開頭（【告知】【問題】【選項】【確認】【輸入】）', () => {
+  assert.deepEqual(checkCategories(registry.rows), [], `類別打錯、改名、漏標或多出第六類都要改回五類之一；真的要加一類，先改清單檔頭的五類定義，再改這支守門與基準。${HOW}`)
+})
+
+test('#4274 各類列數跟基準一樣，五類加總等於種類數', () => {
+  assert.deepEqual(Object.keys(golden.categories ?? {}), HINT_CATEGORIES, '基準檔的 categories 要正好是五類，順序照清單檔頭')
+  assert.deepEqual(countCategories(registry.rows), golden.categories, `清單的各類列數跟基準不同：列改了類別、加了或刪了列，就把 categories 改成現在的數字，並在 PR 說明寫為什麼。${HOW}`)
+  assert.equal(Object.values(golden.categories).reduce((a, b) => a + b, 0), golden.kinds, '基準檔 categories 加總要等於 kinds')
+})
+
+test('#4274 偵測是真的：改名一類、拿掉類別、多出第六類、類別間搬列都抓得到', () => {
+  const head = `| ${REGISTRY_HEADER.join(' | ')} |\n|---|---|---|---|---|\n`
+  const rowOf = kind => `| ${kind} | 電腦 | D | \`AsnToast\` | 已搬 |\n`
+  const rows = text => parseRegistry(head + text).rows
+  const five = HINT_CATEGORIES.map(c => rowOf(`【${c}】甲${c}`)).join('')
+  assert.deepEqual(checkCategories(rows(five)), [])
+  assert.deepEqual(countCategories(rows(five)), { 告知: 1, 問題: 1, 選項: 1, 確認: 1, 輸入: 1 })
+  assert.equal(checkCategories(rows(five.replace('【輸入】', '【填寫】'))).length, 1, '改名一類')
+  assert.equal(checkCategories(rows(five.replace('【告知】', ''))).length, 1, '拿掉一列的類別')
+  assert.equal(checkCategories(rows(five + rowOf('【通知】乙'))).length, 1, '多出第六類')
+  assert.equal(checkCategories(rows(rowOf(' 【告知】前面有空白') + rowOf('告知】少左括號'))).length, 1, '少左括號；前後空白由表格解析去掉')
+  assert.notDeepEqual(countCategories(rows(five.replace('【選項】', '【問題】'))), countCategories(rows(five)), '列從一類搬到另一類，列數跟著變')
+})
