@@ -204,6 +204,20 @@ test('#3790 重複擋下：開著的版本 PR、遠端已有分支、版號已�
   }, /版本 PR 併了還沒打標籤/)
 })
 
+test('#3790 有人掛「停發版」就什麼都不做，只印原因', () => {
+  withRepo({}, ({ git }) => {
+    const { gh, created } = fakeGh()
+    const stopped = args => args[0] === 'api' ? '[{"number":5}]' : gh(args)
+    const before = snapshot(git)
+    const { code, logs } = start(git, stopped)
+    assert.equal(code, 0, logs)
+    assert.match(logs, /這次不會發[\s\S]*#5 掛著「停發版」/)
+    assert.equal(created().length, 0)
+    assert.equal(remoteBranch(git), '')
+    assert.deepEqual(snapshot(git), before)
+  })
+})
+
 test('#3790 開 PR 失敗：回報失敗、剛推的分支刪掉、暫時工作樹清掉', () => {
   withRepo({}, ({ git }) => {
     const before = snapshot(git)
