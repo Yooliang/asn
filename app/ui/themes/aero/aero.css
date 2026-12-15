@@ -471,7 +471,6 @@ html.askpass-page,html.askpass-page body{background:var(--panel)}
 .tm-where{color:var(--muted)}
 .tm-dupnote{color:#b3261e}
 .tm-reason{color:var(--muted)}
-.tm-line{color:var(--fg)}
 .tm-facts{background:var(--panel-head)}
 .can-jump:focus-visible{outline-color:#3b82c4}
 .mem-pick:hover,.mem-pick:focus-visible{background:rgba(59,130,196,.12)}
