@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url'
 import { isMainScript } from '../build/lib/root.mjs'
 import { spawnSync } from 'node:child_process'
 import { startViaWmi } from './auto_publish_start.mjs'
+import { releasePrRound } from './release_pr_launch.mjs'
 import { checkTagRefs, spawnAncestorProbe, notOnRefsDetail, baseRefOfTag, RELEASE_LINE_ENABLED } from './release_line.mjs'
 import { checkAlive, writeHeartbeat, installStopHandlers } from './auto_publish_alive.mjs'
 import { decide, applyResult, seed, acknowledge, compareVersions, validateState, STALE_MS } from './auto_publish_core.mjs'
@@ -49,12 +50,13 @@ export const GH_FAIL_NOTICE_MS = 30 * 60 * 1000
 export const ALERT_CAUSES = ['post-failed', 'already-running', 'bad-state', 'gh-failed', 'prep-failed', 'pending-bad', 'pending-write-failed', 'daemon-stopped', 'daemon-dead', 'daemon-start-failed', 'daemon-startup-failed', PLATFORMS_FAILED]
 
 export function parseArgs(argv) {
-  const o = { once: false, interval: 120, state: DEFAULT_STATE, room: null, dryRunOnly: false, seedDesktop: null, seedLinux: null, ack: null, ackAlert: null, yes: false, postPending: false, checkAlive: false, error: null }
+  const o = { once: false, interval: 120, state: DEFAULT_STATE, room: null, dryRunOnly: false, seedDesktop: null, seedLinux: null, ack: null, ackAlert: null, yes: false, postPending: false, checkAlive: false, releasePr: false, error: null }
   for (let i = 0; i < argv.length && !o.error; i++) {
     const a = argv[i]
     const val = () => { const v = argv[++i]; if (v === undefined || v.startsWith('--')) { o.error = `${a} 後面要有值`; return null } return v }
     if (a === '--once') o.once = true
     else if (a === '--dry-run-only') o.dryRunOnly = true
+    else if (a === '--release-pr') o.releasePr = true
     else if (a === '--interval') { const v = Number(val()); if (!(v >= 10)) o.error = '--interval 要是不小於 10 的秒數'; else o.interval = v }
     else if (a === '--state') o.state = val()
     else if (a === '--room') o.room = val()
@@ -80,6 +82,7 @@ export function parseArgs(argv) {
     if (o.ack || o.seedDesktop || o.seedLinux) o.error = '--ack-alert 不能和 --ack、--seed 同時給'
     else if (!ALERT_CAUSES.includes(o.ackAlert)) o.error = `不認得的告警類別：${o.ackAlert}（可用：${ALERT_CAUSES.join('、')}）`
   }
+  if (!o.error && o.releasePr && (o.postPending || o.ack || o.ackAlert !== null || o.seedDesktop || o.seedLinux)) o.error = '--release-pr 只能搭配常駐或巡檢使用'
   return o
 }
 
@@ -699,9 +702,9 @@ export function realDeps(opts, repoRoot = REPO_ROOT, inject = {}) {
       const args = [fileURLToPath(import.meta.url), '--state', o.state, '--interval', String(o.interval)]
       if (o.room) args.push('--room', o.room)
       if (o.dryRunOnly) args.push('--dry-run-only')
+      if (o.releasePr) args.push('--release-pr')
       return startViaWmi({ execPath: process.execPath, args, cwd: repoRoot }, inject.start)
     },
-    // 同步等幾毫秒（巡檢啟動常駐程式後等它站穩再確認還活著）
     waitMs: (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms) },
     log: (m) => {
       const line = `[${new Date().toISOString()}] ${m}\n`
@@ -782,6 +785,7 @@ export async function runDaemon(opts, deps, { proc = process, rounds = Infinity,
   for (let i = 0; i < rounds; i++) {
     if (!opts.once) writeHeartbeat(opts, deps)
     try { await runOnce(opts, deps) } catch (e) { deps.log(`這一輪發生例外：${e.stack || e.message}`) }
+    if (opts.releasePr) releasePrRound(opts, deps, makePost(opts, deps, makeAlerts(opts, deps)))
     if (opts.once) break
     await sleep(opts.interval * 1000)
   }
