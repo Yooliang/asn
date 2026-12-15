@@ -24,9 +24,8 @@ export const ACP_OPS = ['info', 'rename', 'model', 'close', 'restart', 'handover
 export const ACP_STOPPED_OPS = ['info', 'restart', 'remove']
 export const OP_LABEL = { info: '詳情', rename: '改名', model: '切換模型', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開', remove: '移除' }
 export const NOTE_MAX = 1000
-// 夥伴操作進度的按鈕文字（#1800）：手機與電腦同一份。進度就地顯示、不擋畫面；每顆按鈕都寫按下去會發生什麼
 export const OP_PROGRESS_TEXT = Object.freeze({
-  retry: '重試',            // 失敗後再送一次同樣的操作
+  retry: '重試',
   dismiss: '關閉',
   close: '關閉',
   launchNew: '開新夥伴',})
@@ -122,7 +121,6 @@ export const LOST_TEXT = '沒有查到結果，請查看名單確認'
 
 const NON_AI_KINDS = new Set(['owner', 'person', 'human', 'phone', 'mobile', 'android', 'room', 'group'])
 const CLOUD_ENGINES = new Set(['cloud', 'cloud-agent'])
-// 由內建收發室自己跑的背景工作者（ACP）：名單 engine 是它們的引擎名
 const ACP_ENGINES = new Set(['gemini', 'agy', 'antigravity', 'acp'])
 
 // 查詢前的初始環境：登入狀態還不知道（null），不是「沒登入」；checking＝第一次查詢還沒回來
