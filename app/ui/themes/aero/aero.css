@@ -299,6 +299,7 @@ html.askpass-page,html.askpass-page body{background:var(--panel)}
 .onboard-field{color:var(--title-fg)}
 .onboard-progress{color:var(--muted)}
 .autostart-blocked{color:#b3261e}
+.launch-tools .launch-install-box{color:var(--muted)}
 .launch-set .sec-h{border-bottom-color:var(--line);color:var(--title-fg)}
 .launch-set .sec-head{border-bottom-color:var(--line)}
 .launch-tools li{border-bottom-color:var(--line)}

@@ -15,13 +15,10 @@
 .launch-tools .launch-login.k-unknown{margin-left:auto}
 .launch-tools .launch-act{flex:none;margin-left:auto}
 .launch-tools .launch-login~.launch-act{margin-left:0}
-.launch-tools .launch-install-note{flex:1 1 100%;display:flex;flex-direction:column;align-items:flex-end;gap:6px;font-size:12.5px;color:var(--muted);text-align:left}
-.launch-tools .launch-install-note>small{align-self:stretch}
-.launch-tools small.launch-install-note{display:block}
-.launch-tools small.launch-install-note.ok{color:color-mix(in srgb,var(--online) 70%,#000)}
-.launch-tools small.launch-install-note.bad{color:var(--fg)}
+.launch-tools .launch-install-box{flex:1 1 100%;display:flex;flex-direction:column;align-items:flex-end;gap:6px;font-size:12.5px;text-align:left}
+.launch-tools .launch-install-box>small{align-self:stretch}
 .launch-set .sec-head>.asn-btn{margin-left:auto}
-.launch-tools .launch-hint{flex:1;min-width:0;font-size:12.5px;color:var(--muted)}
+.launch-tools .launch-state{flex:1;min-width:0;font-size:12.5px}
 .launch-set label.launch-max{flex-direction:row;align-items:center;gap:8px;flex-wrap:wrap}
 .launch-set label.launch-max .set-input{flex:none;width:72px}
 .launch-set .upd-row{justify-content:flex-end}

@@ -239,16 +239,8 @@
 :root[data-skin="line"]{--line:#ebedf0}
 :root[data-skin="line"] .m-buddy{border-top-color:transparent}
 
-/* ---------- 設定頁：LINE 風格下停用的選項旁邊那句說明 ---------- */
-:root[data-skin="line"] .set-note{display:block;margin-top:4px;font-size:12.5px;line-height:1.5;color:var(--muted)}
 :root[data-skin="line"] .set-sel:disabled{opacity:.55;cursor:default}
-/* =====================================================================
-   LINE 風格（二）（0.2.22，#1449 第二張）：要搬元件的部分。
-   電腦深色左側圖示欄、手機底部導覽、對話區（頭像在左、連續訊息省略頭像與名字、名字在泡泡上方、時間與已讀在泡泡旁、日期膠囊）、標題列。
-   新節點都只在外觀是 LINE 時才輸出（lib/chat/chatpane.mjs、lib/chat/actionbar.mjs、list.html、m.html），這裡只管它們的樣子。
-   ===================================================================== */
 
-/* ---------- 電腦：最左邊一條 60px 深色圖示欄（夥伴、對話、設定、通知）；選中的有淺底與左側亮色細條，滑過顯示名稱（title），窄視窗也只留圖示 ---------- */
 :root[data-skin="line"] .list-pane{position:relative;box-sizing:border-box;padding-left:60px}
 :root[data-skin="line"] .shell.merged > .list-pane{width:clamp(300px,calc(100vw - 220px),360px)}
 :root[data-skin="line"] .shell.merged.only-list > .list-pane{width:auto}
