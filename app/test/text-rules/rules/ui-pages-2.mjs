@@ -138,11 +138,11 @@ export default {
     { op: 'match', pat: /\.avb\.off \.avb-v\{filter:grayscale\(1\)\}/, why: '電腦版名單與對話視窗：廠商小圖疊在頭像右下角，跟手機一樣（#336，裝飾用、不念），統一用 <asn-avatar>', from: 'roster-vendor-badge.test.mjs:31', msg: '離線整顆灰階' },
   ],
   'app/ui/themes/base/shared-look.css': [
+    { op: 'match', pat: /\.pmodel\.off \.pmodel-tag\{color:#9a3b14\}/, why: '廠牌卡右邊的短標示（#2354）：標示靠右、同一行；反灰的標示用警示色；運行選項的樣式（#384）已拿掉', from: 'partner-launch-ui.test.mjs:171' },
     { op: 'match', pat: /\.pmodel-tag\.is-out\{color:var\(--accent\)\}/, why: '廠牌卡右邊的短標示（#2354）：標示靠右、同一行；反灰的標示用警示色；運行選項的樣式（#384）已拿掉', from: 'partner-launch-ui.test.mjs:177', msg: '電腦版：同上' },
     { op: 'match', pat: /\.avb-v\{[^}]*background:#fff/, why: '樣式：操作列平常隱藏，滑過／鍵盤聚焦才出現；手機點訊息（act-on）才出現；深色模式的廠商小圖可讀', from: 'group-msg-actions.test.mjs:58', msg: '白底小方塊，淺色深色都清楚', lf: true },
   ],
   'app/ui/themes/aero/aero.css': [
-    { op: 'match', pat: /\.pmodel\.off \.pmodel-tag\{color:#9a3b14\}/, why: '廠牌卡右邊的短標示（#2354）：標示靠右、同一行；反灰的標示用警示色；運行選項的樣式（#384）已拿掉', from: 'partner-launch-ui.test.mjs:171' },
   ],
   'app/ui/pages/toast/toast.js': [
     { op: 'match', pat: /\.mount\('#app'\)[\s\S]*requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => \{ toastApi\.painted\(\)/, why: '#1953 toast.js 掛載後等兩個 requestAnimationFrame 才呼叫 toast_painted', from: 'toast-painted.test.mjs:14', lf: true },

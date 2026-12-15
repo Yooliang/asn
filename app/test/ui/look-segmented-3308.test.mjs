@@ -139,7 +139,7 @@ test('LINE 外觀藏了頭像模式與文字底色，就不畫那張小圖（#33
 })
 
 const sheet = () => fs.readFileSync(new URL('../../ui/parts/style-settings.css', import.meta.url), 'utf8')
-const aeroSheet = () => fs.readFileSync(new URL('../../ui/themes/aero/aero.css', import.meta.url), 'utf8')
+const aeroSheet = () => ['base/shared-look.css', 'aero/aero.css'].map(f => fs.readFileSync(new URL(`../../ui/themes/${f}`, import.meta.url), 'utf8')).join('\n')
 
 test('主題卡縮圖照設計稿 114×62（#3308）', () => {
   assert.match(sheet(), /\n\.skin-mini\{[^}]*?width:114px;height:62px/)

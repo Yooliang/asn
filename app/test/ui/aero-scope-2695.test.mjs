@@ -51,7 +51,7 @@ test('#2695 片 2b：切到現代或 LINE 就把復古 Aero 樣式表停用，�
 test('#2695 片 2b：共用外觀檔與 aero.css 的規則不重複；共用外觀檔用到的變數，現代與 LINE 兩邊都自己定義', () => {
   const shared = rulesOf(read('themes/base/shared-look.css'))
   const aero = rulesOf(read('themes/aero/aero.css'))
-  assert.ok(shared.length >= 100 && aero.length >= 100, '兩邊都要有規則，沒有被清空')
+  assert.ok(shared.length >= 200 && aero.length >= 15, '兩邊都要有規則，沒有被清空')
   const aeroHeads = new Set(aero.map(r => r.head))
   assert.deepEqual(shared.map(r => r.head).filter(h => aeroHeads.has(h)), [], '同一條規則不能兩邊都放')
   const defines = f => new Set([...read(f).matchAll(/(--[\w-]+)\s*:/g)].map(m => m[1]))
