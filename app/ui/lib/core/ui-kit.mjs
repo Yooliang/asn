@@ -109,7 +109,7 @@ export const AsnStatus = {
     const view = computed(() => statusView(props))
     return { view, STATUS_TEXT }
   },
-  template: `<p :class="view.classes" role="status"><span v-if="view.spin" class="asn-spin" aria-hidden="true"></span><span>{{ text || (view.kind === 'busy' ? STATUS_TEXT.loading : '') }}</span><asn-button v-if="view.retry" level="text" @click="$emit('retry')">{{ STATUS_TEXT.retry }}</asn-button></p>`,
+  template: `<p :class="view.classes" role="status"><span v-if="view.spin" class="asn-spin" aria-hidden="true"></span><span>{{ text || (view.kind === 'busy' ? STATUS_TEXT.loading : '') }}</span><asn-button v-if="view.retry" class="asn-status-retry" level="text" @click="$emit('retry')">{{ STATUS_TEXT.retry }}</asn-button></p>`,
 }
 
 // ---------- 提示（#2425，規範見 docs/畫面規範.md〈四之一、訊息與提示的位置〉） ----------
