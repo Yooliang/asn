@@ -1,10 +1,3 @@
-//! 無視窗橋（asn-bridge）從手機遠端更新自己，連同 asn-cli 一起換（#2863）。設計見 docs/design/LINUX-HEADLESS.md「遠端更新」。
-//!
-//! 順序：先看這台能不能更新（遠端管理開著、由系統服務啟動、安裝位置與服務設定搬好了）→ 讀官網 latest.json 的版號 →
-//! 抓同版 GitHub Release 裡這個處理器的兩個檔與簽章 → 用電腦版同一把公鑰驗，版本與處理器只認簽章裡的檔名註記 → 試跑 →
-//! 等開窗與換班做完 → 留上一版、改名換上、寫「等確認」記號 → 以結束碼 [`RESTART_CODE`] 離開讓服務重新拉起。
-//! 新版第一次成功回報在線才清記號。起不來時由服務單元的啟動前、停止後步驟換回上一版
-//! （步驟的腳本由 `deploy/linux-bridge/move-install.sh` 裝在管理者所有的位置；那時舊程式已經沒在跑，所以不能放在這裡）。
 use crate::agent_setup::net::{self, Fetch};
 use crate::agent_setup::verified_install::{self as vi, Exec};
 use crate::bridge::core::BridgeLog;

@@ -39,6 +39,7 @@ install_binaries() {
     '' | *[!0-9.]* | .* | *. | *..*) fail "讀不到下載站目前的版號" ;;
   esac
   fetch "$base/$version/SHA256SUMS" "$tmp/SHA256SUMS"
+  [ "$put" != as_user ] || fetch "$site/move-install.sh" "$tmp/move-install.sh"
 
   changed=no
   for name in asn-bridge asn-cli; do
@@ -49,6 +50,7 @@ install_binaries() {
     [ -n "$want" ] || fail "SHA256SUMS 裡沒有 $file"
     got=$(sha256sum "$tmp/$name" | awk '{ print $1 }')
     [ "$got" = "$want" ] || fail "$file 的 sha256 對不上，沒有安裝任何檔案"
+    chmod 644 "$tmp/$name"
     old=
     [ ! -f "$dest/$name" ] || old=$(sha256sum "$dest/$name" | awk '{ print $1 }')
     [ "$old" = "$want" ] || changed=yes
@@ -59,35 +61,35 @@ install_binaries() {
 }
 
 drop_staged() {
-  $sudo_cmd rm -f "$dest/.asn-bridge.new" "$dest/.asn-cli.new" "$dest/.asn-bridge.old" "$dest/.asn-cli.old"
+  $put rm -f "$dest/.asn-bridge.new" "$dest/.asn-cli.new" "$dest/.asn-bridge.old" "$dest/.asn-cli.old"
 }
 
 restore_previous() {
   for name in asn-bridge asn-cli; do
     if [ -f "$dest/.$name.old" ]; then
-      $sudo_cmd mv -f "$dest/.$name.old" "$dest/$name"
+      $put mv -f "$dest/.$name.old" "$dest/$name"
     else
-      $sudo_cmd rm -f "$dest/$name"
+      $put rm -f "$dest/$name"
     fi
   done
 }
 
 place_binaries() {
-  $sudo_cmd mkdir -p "$dest"
+  $put mkdir -p "$dest"
   for name in asn-bridge asn-cli; do
-    $sudo_cmd install -m 755 "$tmp/$name" "$dest/.$name.new" || {
+    $put install -m 755 "$tmp/$name" "$dest/.$name.new" || {
       drop_staged
       fail "寫不進 $dest，原本的檔案沒有動"
     }
   done
   for name in asn-bridge asn-cli; do
-    [ ! -f "$dest/$name" ] || $sudo_cmd cp -p "$dest/$name" "$dest/.$name.old" || {
+    [ ! -f "$dest/$name" ] || $put cp -p "$dest/$name" "$dest/.$name.old" || {
       drop_staged
       fail "備份不了 $dest/$name，原本的檔案沒有動"
     }
   done
   for name in asn-bridge asn-cli; do
-    $sudo_cmd mv -f "$dest/.$name.new" "$dest/$name" || {
+    $put mv -f "$dest/.$name.new" "$dest/$name" || {
       restore_previous
       drop_staged
       fail "換不了 $dest/$name，已換回原本的狀態"
@@ -134,21 +136,45 @@ read_service() {
   esac
 }
 
-choose_user() {
-  if [ -z "$user" ]; then
-    printf '%s\n' \
-      "執行檔已裝好，但還沒登入、也沒有裝服務：服務開出的夥伴權限等於執行它的帳號，不能用 root 跑。" \
-      "請建一個一般帳號，再指定它重跑（已經有一般帳號就把 asn 換成那個名字）：" \
-      "  useradd -m asn" \
-      "  curl -fsSL $script_url | ASN_USER=asn sh" >&2
-    exit 1
-  fi
+find_other() {
+  other=
+  [ "$has_systemd" = yes ] || return 0
+  for unit in asn-inbox.service asn-respond.service; do
+    if systemctl is-active --quiet "$unit"; then
+      other=$unit
+      return 0
+    fi
+  done
+}
+
+choose_home() {
+  [ -n "$user" ] || return 0
   if [ "$uid" -eq 0 ]; then
     command -v runuser >/dev/null 2>&1 || fail "找不到指令 runuser，請改用 $user 登入後重跑"
   fi
   home=$(getent passwd "$user" | cut -d: -f6)
   [ -n "$home" ] || fail "查不到帳號 $user 的家目錄"
   plain_path "$home" || fail "家目錄的路徑含空白或特殊字元，不支援：$home"
+}
+
+pick_dest() {
+  dest=$system_dir
+  put=$sudo_cmd
+  [ "$has_systemd" = yes ] && [ -n "$user" ] && [ -z "$other" ] || return 0
+  real_home=$(readlink -f "$home") || fail "查不到家目錄 $home 的實際位置"
+  plain_path "$real_home" || fail "家目錄的路徑含空白或特殊字元，不支援：$real_home"
+  dest="$real_home/.local/lib/asn-bridge"
+  put=as_user
+}
+
+need_user() {
+  [ -z "$user" ] || return 0
+  printf '%s\n' \
+    "執行檔已裝好，但還沒登入、也沒有裝服務：服務開出的夥伴權限等於執行它的帳號，不能用 root 跑。" \
+    "請建一個一般帳號，再指定它重跑（已經有一般帳號就把 asn 換成那個名字）：" \
+    "  useradd -m asn" \
+    "  curl -fsSL $script_url | ASN_USER=asn sh" >&2
+  exit 1
 }
 
 find_asn_home() {
@@ -247,13 +273,23 @@ WantedBy=multi-user.target
 UNIT
 }
 
+self_updating() {
+  [ "$service_exists" = yes ] || return 1
+  case "$(systemctl show asn-bridge.service --property=ExecStart --value)" in
+    *"path=$dest/asn-bridge ;"*) ;;
+    *) return 1 ;;
+  esac
+  case "$(systemctl show asn-bridge.service --property=ExecStartPre --value)" in
+    *"guard.sh prestart $dest "*) ;;
+    *) return 1 ;;
+  esac
+}
+
 start_service() {
-  for other in asn-inbox.service asn-respond.service; do
-    if systemctl is-active --quiet "$other"; then
-      say "執行檔已換成 $version，但 $other 正在跑，和完整模式不能同時啟用，所以沒有安裝或改動 asn-bridge 服務。$other 重新啟動後才會用新版；要換成完整模式請先停掉它再重跑。"
-      return 0
-    fi
-  done
+  if [ -n "$other" ]; then
+    say "執行檔已換成 $version，但 $other 正在跑，和完整模式不能同時啟用，所以沒有安裝或改動 asn-bridge 服務。$other 重新啟動後才會用新版；要換成完整模式請先停掉它再重跑。"
+    return 0
+  fi
   find_claude
   if [ "$service_exists" = yes ]; then
     say "服務 asn-bridge.service 已經存在，保留原本的設定。"
@@ -262,8 +298,14 @@ start_service() {
     $sudo_cmd install -m 644 "$tmp/asn-bridge.service" "$unit_dir/asn-bridge.service" || fail "寫不進 $unit_dir/asn-bridge.service"
   fi
   $sudo_cmd systemctl daemon-reload
+  if self_updating; then
+    restart=$changed
+  else
+    restart=no
+    $sudo_cmd sh "$tmp/move-install.sh" --from "$tmp" </dev/null || fail "服務沒有改成能從手機更新的設定，原因見上一行"
+  fi
   $sudo_cmd systemctl enable --now asn-bridge.service || fail "服務啟用失敗，原因請看 journalctl -u asn-bridge"
-  if [ "$service_active" = yes ] && [ "$changed" = yes ]; then
+  if [ "$service_active" = yes ] && [ "$restart" = yes ]; then
     $sudo_cmd systemctl restart asn-bridge.service || fail "服務重新啟動失敗，原因請看 journalctl -u asn-bridge"
   fi
   sleep 3
@@ -273,8 +315,9 @@ start_service() {
 
 main() {
   base=https://asn-download.web.app
-  script_url=https://asnmessenger.web.app/install.sh
-  dest=/usr/local/bin
+  site=https://asnmessenger.web.app
+  script_url=$site/install.sh
+  system_dir=/usr/local/bin
   unit_dir=/etc/systemd/system
 
   os=$(uname -s)
@@ -291,12 +334,13 @@ main() {
   uid=$(id -u)
   sudo_cmd=
   if [ "$uid" -ne 0 ]; then
-    command -v sudo >/dev/null 2>&1 || fail "要寫入 $dest 需要 root：這台沒有 sudo，請改用 root 執行"
+    command -v sudo >/dev/null 2>&1 || fail "要安裝需要 root 權限：這台沒有 sudo，請改用 root 執行"
     sudo_cmd=sudo
   fi
 
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
+  chmod 755 "$tmp"
 
   has_systemd=no
   if command -v systemctl >/dev/null 2>&1 && systemctl show-environment >/dev/null 2>&1; then
@@ -305,8 +349,11 @@ main() {
   remove_hint="先執行 sudo systemctl disable --now asn-bridge.service，刪掉 $unit_dir/asn-bridge.service，再 sudo systemctl daemon-reload 後重跑。"
   pick_user
   read_service
+  find_other
+  choose_home
+  pick_dest
   install_binaries
-  choose_user
+  need_user
   log_in
 
   if [ "$has_systemd" = yes ]; then
