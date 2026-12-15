@@ -22,8 +22,6 @@ pub trait PortShell {
     fn log(&self, line: &str);
 }
 
-/// T（被看／被打字的那台）的外部動作：讀窗格畫面、經即時頻道把加密的畫面送給 D、查控制面和本機「允許其他設備替這台開新視窗」、打字時把字交給窗格。
-/// 沒有即時頻道（`out` 是 None）時畫面送不出去，T 超過時限會自己停
 pub struct LiveTPort<S: PortShell, R: Runner = crate::launch::wezterm::RealRunner, F: Fs = crate::launch::wezterm::RealFs> {
     pub(super) shell: S,
     pub(super) relay: Arc<Relay>,
