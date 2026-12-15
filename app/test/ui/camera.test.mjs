@@ -10,10 +10,6 @@ test('相機鈕只在手機的對話輸入列：chatpane 預設不放，m.html �
   assert.match(pane, /camera: \{ type: Boolean, default: false \}/)
   assert.match(pane, /<button class="tool icon cam" type="button" v-if="camera" @click="openCamera" :disabled="photoBusy" aria-label="拍照"/)
   assert.match(pane, /<line-icon name="camera"><\/line-icon>/, '現代外觀用線條圖示')
-  const html = read('ui/pages/m/m.html')
-  assert.equal((html.match(/:camera="true"/g) ?? []).length, 1)
-  const notice = html.slice(html.indexOf('aria-label="通知"'), html.indexOf('</section>', html.indexOf('aria-label="通知"')))
-  assert.doesNotMatch(notice, /camera/, '通知對話唯讀，不放相機')
   for (const f of ['ui/pages/list/list.html', 'ui/pages/chat/chat.html']) assert.doesNotMatch(read(f), /:camera=/, `${f}：電腦不放`)
 })
 

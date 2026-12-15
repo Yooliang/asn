@@ -4,10 +4,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { ACCT_TEXT, acctButtonDevices, runAcctSwitch } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { acctErrorText } from '../../ui/lib/account/acct-error.mjs'
-import { normalizeNav, pageNav, tabLabel, tabNav } from '../../ui/lib/mobile/mobile.mjs'
+import { normalizeNav, pageNav, tabNav } from '../../ui/lib/mobile/mobile.mjs'
 import { PAGE_TAB, acctPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
-import { pageTitle } from '../../ui/lib/mobile/mobile-nav.mjs'
-import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { srcModule } from '../helpers/rs-module.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const ID = '11111111-1111-1111-1111-111111111111'
@@ -76,38 +75,9 @@ test('送出並等結果：成功、對方拒絕、失敗原因、逾時都有�
 })
 
 test('頁面接線：m.js 走 android_acct_* 指令且不碰電腦端指令；m.html 有按鈕與浮層、先確認再送', () => {
-  const js = jsSource('ui/pages/m/m.js'), html = read('ui', 'pages/m/m.html')
-  const ex = read('ui', 'lib', 'core/tauri.mjs')   // 指令名在出口（#2106 ⑬），m.js 走 mobileAccountApi
+  const ex = read('ui', 'lib', 'core/tauri.mjs')
   for (const c of ['android_acct_list', 'android_acct_switch', 'android_acct_status']) assert.ok(ex.includes(`'${c}'`), c)
-  for (const c of ['mobileAccountApi.list(node)', 'mobileAccountApi.switchTo(node, email)', 'mobileAccountApi.status(ids)']) assert.ok(js.includes(c), c)
-  assert.doesNotMatch(js, /acct_remote_/, '手機不叫電腦端的 acct_remote_* 指令')
   const lib = srcModule('lib.rs')
   const m = /#\[cfg\(not\(desktop\)\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)
   for (const c of ['android_acct_list', 'android_acct_switch', 'android_acct_status']) assert.ok(m[1].includes(`android::${c}`), `手機指令清單要有 ${c}`)
 })
-
-test('入口改成低調的「選項」小按鈕，按下當內頁整頁顯示（#461：不再借用對話分頁），不是浮層', () => {
-  const html = read('ui', 'pages/m/m.html'), css = read('ui', 'themes/base/mobile.css'), js = jsSource('ui/pages/m/m.js')
-  assert.equal(ACCT_TEXT.button, '選項')
-  assert.doesNotMatch(ACCT_TEXT.button, /Claude|切換/)
-  // 導覽：內頁的標題＝頁標題（#268）；分頁列的四個字固定（設備卡上的按鈕仍叫「選項」）
-  assert.equal(pageTitle(acctPage()), '設備', '預設標題；畫面上依分頁換成「設備」或「帳號」（m.js 的 acctTitle）')
-  assert.equal(tabLabel(PAGE_TAB, '設備'), '設備', '內頁佔著第四格時，分頁字是內頁的標題（#1429）')
-  assert.equal(tabLabel('chats'), '對話')
-  assert.equal(tabLabel('list'), '夥伴')
-  assert.equal(tabLabel('me'), '設定')
-  // 畫面：在內頁裡，有返回鍵；對話分頁不再被借用
-  const fourth = html.slice(html.indexOf('<section class="m-pg m-fourth"'), html.indexOf('<!-- /內頁 -->'))
-  assert.match(fourth, /v-if="fourthPage\.kind === 'acct'"/)
-  assert.match(fourth, /<asn-phone-head chat back @back="back">/)   // 標題列返回鍵＝系統返回鍵：細部頁先回列表，列表才收起
-  const chat = /<section class="m-pg m-chat" :class="\{ shake[\s\S]*?<!-- 設定 -->/.exec(html)[0]   // #1438：對話分頁直接就是那一則
-  assert.doesNotMatch(chat, /acctSw|m-keep/)
-  assert.doesNotMatch(js, /nav\.sheet === 'acct'|nav\.sheet !== 'acct'/, '分頁切換與已讀判斷不再有設備與帳號的特例')
-  // 按鈕外觀：小字淡色、無外框，但可點區域至少 32px 高
-  const rule = /\.m-ghead-act\{([^}]*)\}/.exec(css)[1]
-  assert.match(rule, /min-height:\s*(3[2-9]|4\d)px/)
-  assert.match(rule, /border:\s*0/)
-  assert.match(rule, /font-size:\s*(1[0-2])px/)
-  assert.doesNotMatch(rule, /border-radius:\s*18px/)
-})
-

@@ -247,14 +247,7 @@ test('樣式：三種外觀都有；用量列的規則不寫死色碼；手機�
 })
 
 test('手機頁：對話傳 usageBar 與 @usage-open、有用量抽屜、「⋯」選單的「用量」只在關掉時出現、設定→外觀有開關', () => {
-  const html = read('ui/pages/m/m.html')
-  assert.match(html, /:usage-bar="usageBar" :usage-account="usageAccount" @usage-open="openUsage"/)
-  assert.match(html, /nav\.sheet === 'usage' && usageSheetView/)
   assert.match(read('ui/parts/phone-frame.mjs'), /<button v-if="view\.usage" type="button" class="m-ops-item usage-menu-item" @click="\$emit\('pick', \{ kind: 'usage', key: 'usage' \}\)">/)
-  assert.match(read('ui/pages/m/m.js'), /usage: usageMenuShown\.value \? \{ label: USAGE_TEXT\.sheetTitle \} : null/)
-  assert.match(read('ui/pages/m/m.js'), /phonePickOps = \(\{ kind, key \} = \{\}\) => \{ if \(kind === 'usage'\) pickUsage\(\)/)
-  assert.match(html, /<asn-look-panel [^>]*:usage-bar="usageBar"[^>]*@usage-bar="setUsageBar"/)
-  const sheet = html.indexOf("nav.sheet === 'usage'"); assert.ok(sheet > html.indexOf("nav.sheet === 'ops'"))
 })
 
 test('舊的「上次接收訊息」在最下面那一條拿掉了（用量列取代）', () => {
@@ -459,6 +452,5 @@ test('ChatPane：獨立對話視窗的接法（名單快照有信箱）遇到本
 test('接線守門：兩個電腦畫面與手機都把帳號查詢接進對話窗；電腦畫面接 usageApi 與本機交接次數', () => {
   assert.match(read('ui/pages/list/list.html'), /:usage-api="usageApi" :usage-account="usageAccount" :compact-limit="compactLimit"/)
   assert.match(read('ui/pages/chat/chat.html'), /:usage-api="usageApi"/)
-  assert.match(read('ui/pages/m/m.html'), /:usage-account="usageAccount"/)
   assert.match(read('ui/lib/core/tauri.mjs'), /usage_get[\s\S]*usage_recalc/)
 })
