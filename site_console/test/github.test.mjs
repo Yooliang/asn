@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createGithub } from '../collector/github.mjs';
+
+const reply = (status, body = '') => `HTTP/2.0 ${status}\r\nContent-Type: application/json\r\nX-Y: z\r\n\r\n${body}`;
+
+test('GitHub 寫入：成功給狀態與內容，204 沒有內容；衝突交回 409，不當成連不上', async () => {
+  const seen = [];
+  const answers = [async () => reply('201 Created', '{"sha":"abc"}'), async () => reply('204 No Content'), async () => Promise.reject(new Error('gh api -i：gh: Merge conflict (HTTP 409)'))];
+  const github = createGithub({
+    exec: (file, args, options) => {
+      seen.push([file, args, options.input]);
+      return answers[seen.length - 1]();
+    },
+  });
+  assert.deepEqual(await github.rest('POST', 'repos/x/y/merges', { head: '甲' }), { status: 201, data: { sha: 'abc' } });
+  assert.deepEqual(seen[0], ['gh', ['api', '-i', '-X', 'POST', 'repos/x/y/merges', '--input', '-'], '{"head":"甲"}']);
+  assert.deepEqual(await github.rest('POST', 'a', {}), { status: 204, data: null });
+  assert.deepEqual(await github.rest('POST', 'a', {}), { status: 409, data: null, message: 'gh api -i：gh: Merge conflict (HTTP 409)' });
+  assert.equal(github.callsLastHour(), 3);
+});
+
+test('GitHub 連不上照樣丟錯；超過一小時上限就不打', async () => {
+  let n = 0;
+  const down = createGithub({ exec: async () => Promise.reject(new Error('gh api：timeout')) });
+  await assert.rejects(down.rest('GET', 'a'), /timeout/);
+  const github = createGithub({
+    exec: async () => {
+      n += 1;
+      return '{"data":{}}';
+    },
+  });
+  for (let i = 0; i < 560; i += 1) await github.graphql('q');
+  await assert.rejects(github.graphql('q'), /先停/);
+  await assert.rejects(github.rest('GET', 'a'), /先停/);
+  assert.equal(n, 560);
+});

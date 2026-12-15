@@ -1,0 +1,8 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "console": { ".read": true },
+    "collector": { ".read": false, ".write": false }
+  }
+}
