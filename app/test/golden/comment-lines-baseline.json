@@ -581,7 +581,7 @@
     "app/src-tauri/src/launch/term/setup.rs": 18,
     "app/src-tauri/src/launch/term/status.rs": 22,
     "app/src-tauri/src/launch/term/store_ops.rs": 12,
-    "app/src-tauri/src/launch/term/tests.rs": 273,
+    "app/src-tauri/src/launch/term/tests.rs": 271,
     "app/src-tauri/src/launch/term/watch.rs": 42,
     "app/src-tauri/src/launch/term_adopt.rs": 14,
     "app/src-tauri/src/launch/term_crash_exit_tests.rs": 16,
