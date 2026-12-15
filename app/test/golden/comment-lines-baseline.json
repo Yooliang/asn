@@ -1936,7 +1936,7 @@
     "app/ui/pages/list/core-roster.mjs": 75,
     "app/ui/pages/list/launch-state.mjs": 36,
     "app/ui/pages/list/list.html": 20,
-    "app/ui/pages/list/list.js": 61,
+    "app/ui/pages/list/list.js": 60,
     "app/ui/pages/list/ops-transport.mjs": 2,
     "app/ui/pages/list/partner-dialog.mjs": 34,
     "app/ui/pages/list/startup-prefs.mjs": 32,
