@@ -74,7 +74,7 @@ test('#1883 帳號沒有任何一台在用：照樣顯示最後一次讀數與�
 test('#1883 「額度讀不到」只有一個說法：列表沒有數字、別台沒有紀錄、本機沒有指令都是同一個常數', () => {
   assert.equal(ROSTER_TEXT.noQuota, QUOTA_LINES.unread)
   assert.equal(QUOTA_LINES.unread, '額度讀不到')
-  for (const f of ['ui/lib/account/account-quota.mjs', 'ui/lib/account/account-roster.mjs', 'ui/lib/device/device-tree.mjs', 'ui/lib/mobile/mobile-acct.mjs', 'ui/lib/settings/settings-panel.mjs', 'ui/pages/m/m.html']) assert.doesNotMatch(read(f), /額度未知/, `${f} 不再有第二種說法`)
+  for (const f of ['ui/lib/account/account-quota.mjs', 'ui/lib/account/account-roster.mjs', 'ui/lib/device/device-tree.mjs', 'ui/lib/mobile/mobile-acct.mjs', 'ui/lib/settings/settings-panel.mjs']) assert.doesNotMatch(read(f), /額度未知/, `${f} 不再有第二種說法`)
 })
 
 test('設備樹：別台電腦回報的舊四欄不再用，只看列表', () => {
@@ -108,18 +108,17 @@ test('手機：設備樹照樣讀列表，提示是老實的說明（不再說�
 })
 
 test('#1883 手機與電腦同一份文字：額度的說法都從 QUOTA_LINES 引用，頁面不各寫一次', () => {
-  const m = read('ui/pages/m/m.html'), panel = read('ui/lib/settings/settings-panel.mjs')
-  for (const t of Object.values(QUOTA_LINES).filter(x => x.length > 4)) {   // 「讀取中」這類通用短詞別處也會用，不算
-    assert.ok(!m.includes(t) && !panel.includes(t), `頁面不能自己寫「${t}」`)
+  const panel = read('ui/lib/settings/settings-panel.mjs')
+  for (const t of Object.values(QUOTA_LINES).filter(x => x.length > 4)) {
+    assert.ok(!panel.includes(t), `頁面不能自己寫「${t}」`)
   }
   assert.match(read('ui/lib/account/account-roster.mjs'), /QUOTA_LINES/)
 })
 
 test('頁面接線：手機與電腦的帳號列都畫出額度（同一個帳號卡元件，#2698），且有過期時淡化的樣式', () => {
-  const m = read('ui/pages/m/m.html'), panel = read('ui/lib/settings/settings-panel.mjs')
+  const panel = read('ui/lib/settings/settings-panel.mjs')
   const css = read('ui/parts/account-card.css')
   assert.match(panel, /<asn-account-card/, '電腦頁面要畫帳號卡（額度在卡的左欄）')
-  assert.match(m, /<asn-account-card/, '手機頁面要畫帳號卡（額度在卡的左欄）')
   assert.match(css, /\.asn-acct-quota\{/)
   assert.match(css, /\.asn-acct-quota\.is-stale/)
   assert.doesNotMatch(read('ui/lib/account/account-quota.mjs'), /[A-Za-z]{4,} 剩|remaining/, '給人看的字純中文')

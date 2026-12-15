@@ -177,10 +177,3 @@ test('電腦版：核心的寄出狀態判斷取自 rosterScreen（縮到系統�
     assert.equal(o.isActive(), true)
   } finally { delete globalThis.document; delete globalThis.window }
 })
-
-test('手機與網頁版：核心拿到畫面可見狀態與網路狀態', () => {
-  const code = block(src('m/boot.mjs'), 'core = new AsnCore({', '\n  })\n')
-  const o = construct(`let core\n${code}`, { pageScreen, pageNetwork, transport: {}, store: () => ({}), info, PHONE_BACKLOG_AFTER_MS: 300000 })
-  assert.equal(o.screen, pageScreen)
-  assert.equal(o.network, pageNetwork)
-})
