@@ -1,0 +1,59 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+const read = rel => fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
+const home = read('../../../site_official/public/index.html')
+const appVersion = JSON.parse(read('../../package.json')).version
+const tauriVersion = JSON.parse(read('../../src-tauri/tauri.conf.json')).version
+
+const parseRoad = html => {
+  const section = html.match(/<section class="road[^"]*"[^>]*id="roadmap">([\s\S]*?)<\/section>/)?.[1] ?? ''
+  const lead = section.match(/<p class="roadlead">([\s\S]*?)<\/p>/)?.[1] ?? ''
+  const items = [...section.matchAll(/<li class="([^"]*)"><b>([^<]*)<\/b><div><strong>([^<]*)(?:<em>([^<]*)<\/em>)?<\/strong>/g)]
+    .map(m => ({ cls: m[1], version: m[2], name: m[3], tag: m[4] ?? '' }))
+  return { lead, items }
+}
+
+const minorOf = v => v.split('.').slice(0, 2).join('.')
+const cmp = (a, b) => a.split('.').map(Number).reduce((r, x, i) => r || x - Number(b.split('.')[i]), 0)
+
+test('#4280 首頁藍圖卡片：解析得到 0.1 到 1.0 十張，版本由小到大', () => {
+  const { items } = parseRoad(home)
+  assert.deepEqual(items.map(i => i.version), ['0.1', '0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '1.0'])
+})
+
+test('#4280 首頁藍圖卡片的進度跟著目前 App 版本走：比現在小的已完成、現在這一張進行中、之後的都不標', () => {
+  assert.equal(appVersion, tauriVersion)
+  const current = minorOf(appVersion)
+  const { items } = parseRoad(home)
+  for (const i of items) {
+    const want = cmp(i.version, current) < 0 ? 'done' : i.version === current ? 'now' : ''
+    assert.equal(i.cls, want, `${i.version} ${i.name} 的 class 應為「${want}」，App 現在是 ${appVersion}`)
+    const tag = want === 'done' ? '已完成' : want === 'now' ? '進行中' : ''
+    assert.equal(i.tag, tag, `${i.version} ${i.name} 的標籤應為「${tag}」`)
+  }
+})
+
+test('#4280 首頁藍圖卡片：說明那一句寫的「目前在 x.y」與現在這一張一致', () => {
+  const { lead } = parseRoad(home)
+  assert.ok(lead.includes(`目前在 ${minorOf(appVersion)}`), `說明句要寫「目前在 ${minorOf(appVersion)}」：${lead}`)
+})
+
+test('#4280 首頁藍圖卡片的前三張名稱與版本規劃記錄的里程碑一致', () => {
+  const plan = read('../../../docs/版本規劃.md')
+  const { items } = parseRoad(home)
+  const names = Object.fromEntries(items.map(i => [i.version, i.name]))
+  assert.match(plan, /0\.3 地基收尾、0\.4 多語系、0\.5 接各大模型廠商/)
+  assert.equal(names['0.3'], '地基')
+  assert.equal(names['0.4'], '多語系')
+  assert.ok(names['0.5'].includes('模型'), names['0.5'])
+})
+
+test('#4280 解析本身會咬人：進度標錯、說明句沒跟上都抓得到', () => {
+  const bad = home.replace('<li class="now"><b>0.3</b>', '<li class=""><b>0.3</b>')
+  assert.notEqual(bad, home)
+  assert.equal(parseRoad(bad).items.find(i => i.version === '0.3').cls, '')
+  assert.ok(!parseRoad(home.replace('目前在 0.3', '目前在 0.2')).lead.includes('目前在 0.3'))
+})
