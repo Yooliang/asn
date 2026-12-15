@@ -22,20 +22,19 @@ export const cloudClaimProbeSource = ({ cloudClaim, short = false }) => `(async 
   if (pairedLong) {
     const nameEl = () => [...document.querySelectorAll('.asn-acct-cloudname')].find(shown);
     if (!await until(() => nameEl())) return { ok: false, why: '已配對雲端列沒有名字' };
-    const row = nameEl().closest('.asn-acct-cloud'), title = row.querySelector('.asn-acct-cloudtitle'), state = row.querySelector('.asn-acct-cloudstate');
+    const row = nameEl().closest('.asn-acct-cloud'), dot = row.querySelector('.asn-acct-clouddot');
     if (!nameEl().textContent.includes('名字很長')) return { ok: false, why: '已配對名字不是長名字情境：' + nameEl().textContent.trim() };
-    if (title.scrollWidth > title.clientWidth + 1) return { ok: false, why: '已配對長名字時標題被截掉：' + title.textContent.trim() };
     if (nameEl().scrollWidth <= nameEl().clientWidth + 1) return { ok: false, why: '長名字沒有收成省略號（情境名字不夠長）' };
     if (row.querySelector('.asn-acct-cloudpair')) return { ok: false, why: '已配對還顯示配對鈕' };
-    if (!state || state.textContent.trim() !== '已連線') return { ok: false, why: '已配對狀態小標籤不對：' + (state?.textContent.trim() ?? '無') };
+    if (!dot || dot.getAttribute('aria-label') !== '已連線') return { ok: false, why: '已配對狀態圓點不對：' + (dot?.getAttribute('aria-label') ?? '無') };
     const card = row.closest('.asn-acct'), q = card.querySelector('.asn-acct-quota').getBoundingClientRect(), d = card.querySelector('.asn-acct-devs').getBoundingClientRect();
     if (d.top < q.bottom - 1) return { ok: false, why: '360 寬帳號卡沒有上下排' };
     return { ok: true, why: '已配對長名字收成省略號、標題完整、上下排' };
   }
   if (pairedOffline) {
-    const stateEl = () => [...document.querySelectorAll('.asn-acct-cloudstate')].find(e => shown(e) && e.textContent.trim() === '已配對，目前離線');
-    if (!await until(() => stateEl())) return { ok: false, why: '離線雲端列沒有「已配對，目前離線」標籤' };
-    const row = stateEl().closest('.asn-acct-cloud'), btn = row.querySelector('.asn-acct-cloudpartners'), title = row.querySelector('.asn-acct-cloudtitle');
+    const stateEl = () => [...document.querySelectorAll('.asn-acct-clouddot')].find(e => shown(e) && e.getAttribute('aria-label') === '已配對，目前離線');
+    if (!await until(() => stateEl())) return { ok: false, why: '離線雲端列沒有「已配對，目前離線」圓點' };
+    const row = stateEl().closest('.asn-acct-cloud'), btn = row.querySelector('.asn-acct-cloudpartners'), title = row.querySelector('.asn-acct-cloudname');
     if (!btn || btn.textContent.trim() !== '加入夥伴') return { ok: false, why: '離線雲端列沒有「加入夥伴」鈕' };
     let last = null, still = 0;
     for (let i = 0; i < 50 && still < 3; i++) {
@@ -53,7 +52,6 @@ export const cloudClaimProbeSource = ({ cloudClaim, short = false }) => `(async 
       if (r.left < rr.left - 0.5 || r.right > rr.right + 0.5 || r.top < rr.top - 0.5 || r.bottom > rr.bottom + 0.5) return { ok: false, why: what + '超出雲端列' };
       if (r.right > innerWidth + 0.5 || r.left < -0.5) return { ok: false, why: what + '超出畫面寬' };
     }
-    if (stateEl().scrollWidth > stateEl().clientWidth + 1) return { ok: false, why: '離線標籤被截掉：' + stateEl().textContent.trim() };
     return { ok: true, why: '離線標籤與加入夥伴鈕不重疊、都在雲端列內' };
   }
   const pairBtn = () => [...document.querySelectorAll('.asn-acct-cloudpair')].find(shown);

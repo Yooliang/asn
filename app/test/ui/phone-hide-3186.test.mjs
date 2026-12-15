@@ -79,7 +79,7 @@ test('#3186 電腦窄版的設定類別與版面不變', () => {
   const t = view(false)
   try {
     assert.deepEqual(t.v.rows.value.map(r => r.key), SETTING_CATS.map(c => c.key))
-    t.v.openCat('cloud')
+    t.v.openCat('about')
     assert.deepEqual([t.v.panel.value.phone, t.v.panel.value.layout], [false, 'split'])
   } finally { t.env.unmount() }
 })

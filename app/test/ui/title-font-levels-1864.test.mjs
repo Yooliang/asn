@@ -31,10 +31,8 @@ test('#1864 電腦設定頁：分頁標籤已寫「設定：○○」，所有�
   const css = styleCss()
   const rule = /:root:not\(\[data-skin="modern"\]\):not\(\[data-skin="line"\]\) \.panel-h-tabbed\{display:none\}/
   assert.match(css, rule, '復古外觀把這一層收起；現代與 LINE 不在選擇器內＝仍顯示')
-  // 所有設定分類都要帶（舊碼只有 devices 帶，外觀、帳號等分類在復古外觀會疊兩層標題）
-  // 其餘分類（通知、語音…）要更多狀態欄位才畫得出來，改驗樣板原始碼：h2 的 class 不依分類而變
   assert.match(read('ui/lib/settings/settings-panel.mjs'), /<h2 :class="\['panel-h', 'panel-h-tabbed'\]" v-if="title && /)
-  for (const catKey of ['me', 'devices', 'accounts', 'cloud', 'look', 'about']) {
+  for (const catKey of ['me', 'devices', 'accounts', 'look', 'about']) {
     const title = '設定：' + SETTING_CATS.find(c => c.key === catKey).title
     const out = await renderToString(Vue.createSSRApp({ render: () => Vue.h(SettingsPanel, { title, st: st(), meAv: '', catKey }) }))
     assert.match(out, /<h2 class="panel-h panel-h-tabbed">/, catKey + ' 分類的頁內標題沒有標成「有分頁標籤時收起」')

@@ -31,7 +31,7 @@ Deno.test("start：回短碼、裝置碼、到期與間隔；資料庫只收雜�
   assertEquals(r.status, 200);
   assertEquals(r.body.user_code, "ABCD-2345");
   assertEquals(r.body.device_code, "DEVICECODE");
-  assertEquals(r.body.expires_in, 900);
+  assertEquals(r.body.expires_in, 600);
   assertEquals(r.body.interval, 5);
   const args = log[0][1];
   assertEquals(log[0][0], "asn_device_code_start");

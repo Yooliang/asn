@@ -13,6 +13,7 @@ import { DeviceIdentity, IDENTITY_TEXT } from '../lib/device/device-identity.mjs
 import { ACTION_TEXT, DETAIL_BUDDIES_SHOWN, DEVICE_DETAIL_TEXT, DEVICE_TEXT, canRemoveRow, canShowBackRow } from '../lib/device/device-order.mjs'
 import { NAME_MAX, deviceNameError } from '../lib/device/device-known.mjs'
 import { REPLACE_TEXT } from '../lib/device/device-replace.mjs'
+import { ADD_TEXT } from '../lib/account/add-device.mjs'
 import { useStack } from './layout.mjs'
 import { AsnDeviceAuth, AsnDeviceTabs, showsAuth } from './device-auth.mjs'
 import { AsnDeviceBuddy } from './device-buddy.mjs'
@@ -39,22 +40,26 @@ export const AsnDeviceDetail = {
     pane: { type: String, default: '' },
     extraTabs: { type: Boolean, default: false },
     head: { type: Object, default: null },
-    askRemove: { type: Boolean, default: false },                              // 電腦：永久移除的二次確認正在顯示
-    renaming: { type: Boolean, default: false },                               // 改名輸入框正在顯示
-    nameModel: { type: String, default: '' },                                  // 改名輸入框的字（v-model:name-model）
-    nameHint: { type: String, default: '' },                                   // 名字不合規則的提示（電腦 renameErr、手機 dnHint）
-    renameFail: { type: String, default: '' },                                 // 電腦：改名失敗（st.known.renameError，顯示在身份卡）
-    nameErr: { type: String, default: '' },                                    // 手機：改名失敗（dn.err，顯示在輸入框下）
-    nameBusy: { type: Boolean, default: false },                               // 手機：改名處理中（dn.busy）
-    renameTexts: { type: Object, default: () => ({}) },                        // 手機：改名那一塊的字 { label、hint、save、cancel }（殼傳 mobile-known-peers 的 TEXT，元件不自己 import 手機專用的檔）
-    error: { type: String, default: '' },                                      // 殼的錯誤（電腦 st.known.error、手機 kp.error）
-    knownError: { type: String, default: '' },                                 // 手機：認得的電腦清單讀不到的原因（kp.listError）
-    note: { type: String, default: '' },                                       // 手機：顯示給這台自己的提示（vp.note，殼只在 vp.noteOwn 時才傳）
-    mmOpenModel: { type: Boolean, default: false },                            // 電腦：「加入帳號」按下去才展開輸入欄（v-model:mm-open-model）
-    mmEmailModel: { type: String, default: '' },                               // 電腦：MiniMax 信箱輸入（v-model:mm-email-model）
-    mmKeyModel: { type: String, default: '' },                                 // 電腦：MiniMax 金鑰輸入（v-model:mm-key-model）；送出就清空，不進設定頁快照
+    askRemove: { type: Boolean, default: false },
+    renaming: { type: Boolean, default: false },
+    revocable: { type: Boolean, default: false },
+    askRevoke: { type: Boolean, default: false },
+    revokeBusy: { type: Boolean, default: false },
+    revokeNote: { type: String, default: '' },
+    nameModel: { type: String, default: '' },
+    nameHint: { type: String, default: '' },
+    renameFail: { type: String, default: '' },
+    nameErr: { type: String, default: '' },
+    nameBusy: { type: Boolean, default: false },
+    renameTexts: { type: Object, default: () => ({}) },
+    error: { type: String, default: '' },
+    knownError: { type: String, default: '' },
+    note: { type: String, default: '' },
+    mmOpenModel: { type: Boolean, default: false },
+    mmEmailModel: { type: String, default: '' },
+    mmKeyModel: { type: String, default: '' },
   },
-  emits: ['back', 'act', 'pane', 'rename-start', 'rename-save', 'rename-cancel', 'show-back', 'remove-ask', 'remove-yes', 'remove-no', 'mm-add', 'asn-update', 'buddy', 'update:nameModel', 'update:mmOpenModel', 'update:mmEmailModel', 'update:mmKeyModel'],
+  emits: ['back', 'act', 'pane', 'rename-start', 'rename-save', 'rename-cancel', 'show-back', 'remove-ask', 'remove-yes', 'remove-no', 'revoke-ask', 'revoke-yes', 'revoke-no', 'mm-add', 'asn-update', 'buddy', 'update:nameModel', 'update:mmOpenModel', 'update:mmEmailModel', 'update:mmKeyModel'],
   setup(props, { emit }) {
     const { computed, ref, watch } = globalThis.Vue
     const stack = useStack(props)
@@ -76,7 +81,7 @@ export const AsnDeviceDetail = {
     const pick = v => { picked.value = v; emit('pane', v) }
     watch(() => props.dev.key, () => { allShown.value = false; picked.value = 'info' })
     const shownBuddies = computed(() => (allShown.value ? props.dev.buddies ?? [] : (props.dev.buddies ?? []).slice(0, DETAIL_BUDDIES_SHOWN)))
-    return { stack, act, renameText, mmOpen, mmEmail, mmKey, curCanRemove, curCanShowBack, dnBad, asnShown, buddiesShown, fingerShown, allShown, shownBuddies, authShown, current, pick, BUDDIES_SHOWN: DETAIL_BUDDIES_SHOWN, IDENTITY_TEXT, ACTION_TEXT, DEVICE_DETAIL_TEXT, DEVICE_TEXT, NAME_MAX, deviceNameError }
+    return { ADD_TEXT, stack, act, renameText, mmOpen, mmEmail, mmKey, curCanRemove, curCanShowBack, dnBad, asnShown, buddiesShown, fingerShown, allShown, shownBuddies, authShown, current, pick, BUDDIES_SHOWN: DETAIL_BUDDIES_SHOWN, IDENTITY_TEXT, ACTION_TEXT, DEVICE_DETAIL_TEXT, DEVICE_TEXT, NAME_MAX, deviceNameError }
   },
   template: `<section class="dv-dev" v-if="!stack" :aria-label="dev.identity.title">
       <div class="dv-dev-h">
@@ -109,10 +114,13 @@ export const AsnDeviceDetail = {
             <asn-button @click="$emit('rename-start')">{{ ACTION_TEXT.rename }}</asn-button>
             <template v-if="!dev.self">
               <asn-button v-if="curCanShowBack && !askRemove" @click="$emit('show-back')">{{ DEVICE_TEXT.showBack }}</asn-button>
-              <asn-button state="danger" v-if="!askRemove" :disabled="!curCanRemove" @click="$emit('remove-ask')">{{ DEVICE_TEXT.remove }}</asn-button>
+              <asn-button state="danger" v-if="!askRemove && !dev.cloudOnly" :disabled="!curCanRemove" @click="$emit('remove-ask')">{{ DEVICE_TEXT.remove }}</asn-button>
+              <asn-button state="danger" class="dv-revoke" v-if="revocable && !askRevoke" :disabled="revokeBusy" @click="$emit('revoke-ask')">{{ ADD_TEXT.revoke }}</asn-button>
             </template>
           </div>
-          <small class="dvid-why" v-if="!dev.self && !curCanRemove">{{ ACTION_TEXT.removeOnline }}</small>
+          <small class="dvid-why" v-if="!dev.self && !dev.cloudOnly && !curCanRemove">{{ ACTION_TEXT.removeOnline }}</small>
+          <asn-confirm v-if="revocable && askRevoke" danger :text="ADD_TEXT.revokeConfirm(dev.identity.title)" :yes="ADD_TEXT.revoke" :no="ADD_TEXT.cancel" :busy="revokeBusy" @yes="$emit('revoke-yes')" @no="$emit('revoke-no')"></asn-confirm>
+          <p class="pair-warn" v-if="revocable && revokeNote" role="alert">{{ revokeNote }}</p>
           <asn-confirm v-if="askRemove" danger :text="DEVICE_TEXT.confirmRemove(dev.identity.title)" :yes="DEVICE_TEXT.removeYes" :no="DEVICE_TEXT.cancel" @yes="$emit('remove-yes')" @no="$emit('remove-no')"></asn-confirm>
           <p class="pair-warn" v-if="error" role="alert">{{ error }}</p>
         </div>
@@ -168,10 +176,13 @@ export const AsnDeviceDetail = {
           <div class="m-dv-btns m-dv-actions" v-else>
             <button class="m-dv-refresh" type="button" :disabled="nameBusy" @click="$emit('rename-start')">{{ ACTION_TEXT.rename }}</button>
             <button type="button" class="m-dv-refresh" v-if="curCanShowBack" @click="$emit('show-back')">{{ DEVICE_TEXT.showBack }}</button>
-            <button type="button" class="m-dv-refresh m-dv-danger" v-if="!dev.self" :disabled="!curCanRemove" @click="$emit('remove-ask')">{{ DEVICE_TEXT.remove }}</button>
-            <asn-help v-if="!dev.self && !curCanRemove" :key="dev.key" :text="ACTION_TEXT.removeAfterOffline"></asn-help>
+            <button type="button" class="m-dv-refresh m-dv-danger" v-if="!dev.self && !dev.cloudOnly" :disabled="!curCanRemove" @click="$emit('remove-ask')">{{ DEVICE_TEXT.remove }}</button>
+            <asn-button state="danger" class="dv-revoke" v-if="revocable && !askRevoke" :disabled="revokeBusy" @click="$emit('revoke-ask')">{{ ADD_TEXT.revoke }}</asn-button>
+            <asn-help v-if="!dev.self && !dev.cloudOnly && !curCanRemove" :key="dev.key" :text="ACTION_TEXT.removeAfterOffline"></asn-help>
           </div>
           <asn-confirm v-if="askRemove" danger :text="DEVICE_TEXT.confirmRemove(dev.identity.title)" :yes="DEVICE_TEXT.removeYes" :no="DEVICE_TEXT.cancel" @yes="$emit('remove-yes')" @no="$emit('remove-no')"></asn-confirm>
+          <asn-confirm v-if="revocable && askRevoke" danger :text="ADD_TEXT.revokeConfirm(dev.identity.title)" :yes="ADD_TEXT.revoke" :no="ADD_TEXT.cancel" :busy="revokeBusy" @yes="$emit('revoke-yes')" @no="$emit('revoke-no')"></asn-confirm>
+          <p class="m-err" v-if="revocable && revokeNote" role="alert">{{ revokeNote }}</p>
           <p class="m-err" v-if="error && !(fingerShown && !known && error === knownError)" role="alert">{{ error }}</p>
         </div>
       </div>

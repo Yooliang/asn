@@ -14,6 +14,7 @@ import { avatarFromFile } from '../../lib/avatar/avatar-canvas.mjs'
 import { RESIZE_DIRS, createWindowHub, ctl, emit, fpShowCancel, initFrame, knownDeviceApi, resizeFrom, siteApi, cloudApi } from '../../lib/core/tauri.mjs'
 import { createReleasesLoader } from '../../lib/update/releases.mjs'
 import { usePanelDevice } from './use-panel-device.mjs'
+import { withCloudKeys } from '../../lib/settings/wide-device.mjs'
 import { AsnCloudClaim } from '../../parts/cloud-claim.mjs'
 import { createCloudClaim } from '../../lib/account/cloud-claim.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
@@ -73,7 +74,8 @@ const app = createApp({
     const meAv = computed(() => selfAvatarSrc({ selfNode: snap.value?.selfNode ?? '', windowName: snap.value?.windowName ?? '', avatars: avatars.value }))
     const { releases, reload: reloadReleases } = createReleasesLoader(f => siteApi.siteReleases(f))
     const devices = computed(() => (Array.isArray(settings.value?.devices) ? settings.value.devices : []))
-    const device = usePanelDevice({ kind, key, devices, openChat: id => emit('asn:cmd', { op: 'open-chat', id }), rel: releases, loadRel: reloadReleases })
+    const cloudClaim = createCloudClaim({ api: cloudApi, reactive })
+    const device = usePanelDevice({ kind, key, devices: computed(() => withCloudKeys(devices.value, cloudClaim)), openChat: id => emit('asn:cmd', { op: 'open-chat', id }), rel: releases, loadRel: reloadReleases })
     const avatarOf = f => avatarSrc(f, { avatars: avatars.value })
     eventHub.subscribe('asn:panel', p => { if (p.kind === kind) { key.value = p.key; document.title = panelTitle(kind, p.key) } })
     eventHub.subscribe('asn:settings', s => { settings.value = s; localMsg.value = '' })
@@ -101,7 +103,7 @@ const app = createApp({
     return {
       ...fpShow, FPS: FP_SHOW_TEXT, QR_TEXT,
       kind, key, title: computed(() => (kind === 'fpshow' ? FP_SHOW_TEXT.pcTitle : title.value)), itemTitle: computed(() => item.value?.title ?? ''), guide: computed(() => (kind === 'guide' ? item.value : null)),
-      st, meAv, ctl, RESIZE_DIRS, resizeFrom, pickFile, device, avatarOf, pageScreen, cloudClaim: createCloudClaim({ api: cloudApi, reactive }),
+      st, meAv, ctl, RESIZE_DIRS, resizeFrom, pickFile, device, avatarOf, pageScreen, cloudClaim,
       act: (op, value) => emit('asn:set', { op, value }),
     }
   },

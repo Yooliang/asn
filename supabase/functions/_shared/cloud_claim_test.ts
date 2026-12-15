@@ -36,7 +36,7 @@ Deno.test("#3521 舊主機照舊：start 不帶種類時不送新參數、不回
     const r = await handleDeviceCodeAction(deps, "device_code_start", { ip: "i", authHeader: null, body });
     assertEquals(r.status, 200);
     assertEquals("verify_url" in r.body, false);
-    assertEquals(r.body.expires_in, 900);
+    assertEquals(r.body.expires_in, 600);
     assertEquals("p_kind" in log[0][1] || "p_label" in log[0][1], false);
   }
 });

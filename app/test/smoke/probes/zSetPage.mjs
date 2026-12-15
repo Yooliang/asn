@@ -26,16 +26,14 @@ export const SET_STATE_GAPS = {
   'accounts:busy': '帳號頁讀額度與帳號庫時沒有讀取中的樣子，畫面和「錯誤」逐像素相同（電腦與手機都量過）：這個頁面把「還沒讀到」和「讀失敗」畫成同一個畫面',
 }
 export const SET_PHONE_360 = ['look', 'update', 'notify', 'about']
-// 每一類畫面上固定會出現的字（電腦：設定頁內容區；手機：內頁內容區）。標題另外驗（「設定：<分類名>」／手機內頁標題）
 const SET_WANT_DESK = {
-  me: ['我的名字'], devices: ['運作中'], accounts: ['Claude'], advanced: ['Claude', '換帳號、交接、提示、外掛', '與 ASN 互通'], cloud: ['邀請雲端代理'], look: ['復古 Aero', '清新 Bubble', '分組依'], notify: ['通知聲音'],
+  me: ['我的名字'], devices: ['運作中', '＋雲端代理'], accounts: ['Claude'], advanced: ['Claude', '換帳號、交接、提示、外掛', '與 ASN 互通'], look: ['復古 Aero', '清新 Bubble', '分組依'], notify: ['通知聲音'],
   voice: ['念出訊息的聲音'], window: ['關閉視窗時'], launch: ['別的設備一小時最多替這台開'], usage: ['重新整理'], update: ['自動檢查更新'], about: ['隱私權政策'],
 }
 const SET_WANT_PHONE = { me: ['我的名字'], devices: ['運作中'], accounts: ['Claude'], advanced: ['Claude', '換帳號、交接、提示、外掛', '與 ASN 互通'], cloud: ['邀請雲端代理'], look: ['復古 Aero', '現代 Flat', '清新 Bubble'], notify: ['收到新訊息時輕輕震一下'], voice: ['念出訊息的聲音', '收到新訊息自動念'], update: ['版本紀錄'], about: ['隱私權政策'] }
 const SET_WANT_STATE = {
   'desk:devices': { empty: ['運作中'], error: ['運作中'] },
   'desk:accounts': { empty: ['還沒有帳號回報'], error: ['現在讀不到帳號列表'] },
-  'desk:cloud': { empty: ['還沒有邀請過雲端代理'], error: ['連線逾時，請稍後再試'], busy: ['代理的名字'] },
   'phone:devices': { empty: ['運作中'], error: ['操作沒有成功'] },
   'phone:accounts': { empty: ['帳號'], error: ['現在讀不到帳號列表'] },
   'phone:cloud': { empty: ['還沒有邀請過雲端代理'], error: ['連線逾時，請稍後再試'], busy: ['代理的名字'] },
@@ -57,10 +55,9 @@ export const SET_SCENARIOS = Object.freeze([
   ...MOBILE_SETTING_KEYS.flatMap(k => SET_SKINS.map(skin => setScenario({ name: `m-set-${k}-${skin}`, mode: 'phone', cat: k, skin, width: 412 }))),
   ...SET_PHONE_360.map(k => setScenario({ name: `m-set-${k}-360`, mode: 'phone', cat: k, skin: 'aero', width: 360 })),
   ...Object.entries(SET_STATE_MATRIX).flatMap(([k, fxs]) => fxs.flatMap(fx => [
-    setScenario({ name: `list-set-${k}-${fx}`, mode: 'desk', cat: k, skin: 'aero', fx }),
+    ...(SETTING_CATS.some(c => c.key === k) ? [setScenario({ name: `list-set-${k}-${fx}`, mode: 'desk', cat: k, skin: 'aero', fx })] : []),
     setScenario({ name: `m-set-${k}-${fx}`, mode: 'phone', cat: k, skin: 'aero', width: 412, fx }),
   ])),
-  // 電腦窄版（階段 3b，#3182）：整合模式視窗縮到 360 寬，每一類 × 三套外觀。名稱刻意不叫 list-set-<類>-360：覆蓋清單測試用 .split('-').pop() 推外觀
   ...SETTING_CATS.flatMap(c => SET_SKINS.map(skin => setScenario({ name: `list-set-narrow-${c.key}-${skin}`, mode: 'desk', cat: c.key, skin, width: SET_NARROW_W, narrow: true }))),
 ])
 
@@ -100,6 +97,7 @@ export const setPageTable = ({ mode, cat, fx }, t, now = Date.now()) => {
         acct_roster: roster(now, [claudeAcct('me@example.com', 'claude_max', 'P', 40, 72, now)]),
         claude_accounts_list: [{ email: 'me@example.com', plan: 'max', current: true }, { email: 'work@example.com', plan: 'pro', current: false }],
         claude_account_current: 'me@example.com',
+        cloud_agent_list: cat === 'devices' && fx !== 'empty' ? cloudNodes(now) : { nodes: [] },
       })
       if (fx === 'empty') Object.assign(patch, { relay_list: { members: [] }, relay_launchers: { machines: [] }, device_known_list: { peers: [] }, acct_roster: roster(now, []), claude_accounts_list: [], claude_account_current: null })
       if (fx === 'error') Object.assign(patch, failing(['relay_launchers', 'device_known_list', 'acct_roster', 'claude_accounts_list']))
