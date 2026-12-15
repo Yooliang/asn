@@ -42,6 +42,7 @@ install_binaries() {
   [ "$put" != as_user ] || fetch "$site/move-install.sh" "$tmp/move-install.sh"
 
   changed=no
+  ! keep_newer || return 0
   for name in asn-bridge asn-cli; do
     file="${name}_${version}_linux_${arch}"
     say "下載 $file"
@@ -58,6 +59,40 @@ install_binaries() {
 
   place_binaries
   say "已安裝 asn-bridge 與 asn-cli $version 到 $dest"
+}
+
+newer_version() {
+  awk -v a="$1" -v b="$2" 'BEGIN {
+    n = split(a, x, ".")
+    m = split(b, y, ".")
+    if (m > n) n = m
+    for (i = 1; i <= n; i++) {
+      if (x[i] + 0 > y[i] + 0) exit 0
+      if (x[i] + 0 < y[i] + 0) exit 1
+    }
+    exit 1
+  }'
+}
+
+keep_newer() {
+  [ "$put" = as_user ] && [ -f "$dest/asn-bridge" ] && [ -f "$dest/asn-cli" ] || return 1
+  said=$(as_user "$dest/asn-bridge" --version </dev/null 2>&1) || said=
+  have=$(printf '%s\n' "$said" | sed -n 's/^asn-bridge \([0-9][0-9.]*\)$/\1/p' | sed -n 1p)
+  case "$have" in
+    '' | .* | *. | *..*)
+      say "讀不出 $dest/asn-bridge 現在的版本，照下載站的 $version 換掉。"
+      [ -z "$said" ] || printf '%s\n' "$said" >&2
+      return 1
+      ;;
+  esac
+  newer_version "$have" "$version" || return 1
+  for name in asn-bridge asn-cli; do
+    as_user cat "$dest/$name" >"$tmp/$name" || fail "讀不到 $dest/$name，沒有改任何檔案"
+  done
+  note=
+  ! self_updating || note="，服務也不重新啟動"
+  say "服務在用的 asn-bridge 是 $have，比下載站的 $version 新（可能已經從手機更新過）：保留原本的，不換成下載站的版本$note。"
+  version=$have
 }
 
 drop_staged() {
