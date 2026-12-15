@@ -35,12 +35,12 @@ test('畫面檔案（ui）裡沒有舊說法，只用「換班接手」', () => 
 const repo = path.join(root, '..')
 const HISTORICAL = new Set([
   path.join(repo, 'supabase', 'migrations', '20261027100100_site_content_seed.sql'),
-  path.join(repo, 'site', 'tools', 'seed-source', 'roadmap.html'),
+  path.join(repo, 'site_official', 'tools', 'seed-source', 'roadmap.html'),
 ])
 
 test('官網（site 的頁面與種子檔）也不含舊說法', () => {
   const hits = []
-  for (const f of walk(path.join(repo, 'site'))) {
+  for (const f of walk(path.join(repo, 'site_official'))) {
     if (f.includes(path.sep + 'node_modules' + path.sep)) continue
     if (HISTORICAL.has(path.resolve(f))) continue
     const text = fs.readFileSync(f, 'utf8')

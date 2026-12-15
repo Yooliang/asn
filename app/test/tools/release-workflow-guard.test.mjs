@@ -89,8 +89,7 @@ const checkSign = jobs => {
   if (!/retention-days:\s*14\b/.test(t.slice(Math.max(0, t.indexOf('name: asn-installer-signed'))))) bad.push('asn-installer-signed 的保留天數要跟 unsigned 一樣是 14')
   if (/contents:\s*write|id-token|attestations/.test(t)) bad.push('desktop-sign 的權限只有 contents: read')
   if (needsOf(sj).slice().sort().join() !== 'attest,desktop') bad.push('desktop-sign 的 needs 要剛好是 desktop、attest')
-  if (/gh release|create-release|action-gh-release|site\/public|firebase/.test(t)) bad.push('desktop-sign 不建 Release、不動官網')
-  // 金鑰如果落地成檔：chmod 600，且之後有 if: always() 的刪除步驟
+  if (/gh release|create-release|action-gh-release|site_official\/public|firebase/.test(t)) bad.push('desktop-sign 不建 Release、不動官網')
   if (usesKeyFile(t)) {
     if (!/chmod\s+600\b/.test(t)) bad.push('私鑰暫存檔要 chmod 600')
     if (!/RUNNER_TEMP/.test(t)) bad.push('私鑰暫存檔要放在 RUNNER_TEMP')
@@ -150,7 +149,7 @@ const checkSitePublish = jobs => {
   const tokenSteps = stepsOf(sj).filter(st => /github\.token/.test(T(st)))
   if (tokenSteps.length < 2 || tokenSteps.some(st => !GH_TOKEN_OK(st))) bad.push('github.token 只能以 GH_TOKEN 放在步驟的 env: 底下，且至少用兩次（推送、觸發）')
   bad.push(...orderProblems('site-publish', t, ['actions/checkout@', 'name: asn-site-files', 'release/ci_site_push.mjs', 'workflow run site-deploy.yml']))
-  if (/site\/public|latest\.json/.test(t.replace(/release\/ci_site_push\.mjs/g, ''))) bad.push('site-publish 的 workflow 只呼叫腳本，不自己動網站檔')
+  if (/site_official\/public|latest\.json/.test(t.replace(/release\/ci_site_push\.mjs/g, ''))) bad.push('site-publish 的 workflow 只呼叫腳本，不自己動網站檔')
   return bad
 }
 
@@ -456,11 +455,9 @@ test('#2022 ②-3 壞例子：site-publish 的每條規則都會紅，desktop-pu
   assert.ok(hit(sub(RUN_PUSH, RUN_PUSH + '          x || true\n'), /\|\| true/))
   assert.ok(hit(sub(RUN_PUSH, RUN_PUSH + '          set +e\n'), /set \+e/))
   assert.ok(hit(sub(IF, IF + '    continue-on-error: true\n'), /continue-on-error/))
-  // 順序、腳本名稱、不自己動網站檔
   assert.ok(hit(sub('release/ci_site_push.mjs', 'release/other.mjs'), /缺 release\/ci_site_push\.mjs/))
   assert.ok(hit(sub('name: asn-site-files', 'name: asn-site-filez'), /site-publish 缺 name: asn-site-files/))
-  assert.ok(hit(sub(RUN_PUSH, RUN_PUSH + '          cp x site/public/index.html\n'), /不自己動網站檔/))
-  // desktop-publish 原本的規則保留：不准 git push、不准 workflow run
+  assert.ok(hit(sub(RUN_PUSH, RUN_PUSH + '          cp x site_official/public/index.html\n'), /不自己動網站檔/))
   const anchor = '          set -euo pipefail\n          version="${TAG#v}"\n          if ! [[ "$version" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then echo "標籤格式不對：$TAG" >&2; exit 1; fi\n          sha256sum'
   assert.ok(release.includes(anchor))
   assert.ok(hit(mutate(anchor, anchor.replace('sha256sum', 'git push origin HEAD:main\n          sha256sum')), /desktop-publish 不准 git push/))
@@ -618,7 +615,7 @@ test('7 備援還在：package.json 的 release／release:play／publish:play �
   assert.equal(scripts['release:play'], 'node ../release/release-play.mjs')
   assert.equal(scripts['publish:play'], 'node ../release/play-upload.mjs')
   const attrs = read('.gitattributes')
-  for (const f of ['site/public/update/latest.json', 'site/public/index.html']) {
+  for (const f of ['site_official/public/update/latest.json', 'site_official/public/index.html']) {
     assert.ok(fs.existsSync(new URL(f, root)), `${f} 不存在`)
     assert.ok(attrs.split('\n').some(l => l.trim() === `${f} text eol=lf`), `.gitattributes 缺 ${f} text eol=lf`)
   }

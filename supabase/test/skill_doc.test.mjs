@@ -1,5 +1,3 @@
-// 官網技能說明（site/public/skill/asn-cloud-agent.md）的守門測試：文件不會腐爛、不含機密、不要代理拉 repo。
-// 從文件抽出參考實作，寫進暫存資料夾，對本機假後端（127.0.0.1）真的跑一遍：寄信、收信後才 ack、金鑰失效時停下來。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -16,13 +14,12 @@ const runNode = (args, env) => new Promise(res => {
 })
 import { fileURLToPath } from 'node:url'
 import { startFakeRelay, FAKE_KEY, ISSUED_KEY, JOIN_CODE, U } from './_skill_fake_relay.mjs'
-import { skillVersionInfo } from '../../site/make-skill-version.mjs'
+import { skillVersionInfo } from '../../site_official/make-skill-version.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const skillDir = path.join(here, '../../site/public/skill')
+const skillDir = path.join(here, '../../site_official/public/skill')
 const doc = fs.readFileSync(path.join(skillDir, 'asn-cloud-agent.md'), 'utf8').replace(/\r\n/g, '\n')
 
-// 抽出所有 ```js 區塊；第一行註解的檔名（// lib.mjs：…）就是它要存成的檔
 function blocks() {
   const out = {}
   for (const m of doc.matchAll(/```js\n([\s\S]*?)\n```/g)) {
@@ -40,7 +37,7 @@ const cleanEnv = extra => {
   return e
 }
 
-test('文件：版本與 version.json 一致（改了文件要升版並重跑 node site/make-skill-version.mjs）', () => {
+test('文件：版本與 version.json 一致（改了文件要升版並重跑 node site_official/make-skill-version.mjs）', () => {
   const info = skillVersionInfo(fs.readFileSync(path.join(skillDir, 'asn-cloud-agent.md'), 'utf8'))
   const saved = JSON.parse(fs.readFileSync(path.join(skillDir, 'version.json'), 'utf8'))
   assert.deepEqual(saved, info)
@@ -480,6 +477,70 @@ test('#3521 claim.mjs：用網址核准、沒有綁帳號時照樣加入，但�
   } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
 })
 
+test('#3835 claim.mjs 自報身分：--vendor muse --account 進申請、核准帶回同一帳號才回報；只給一半或廠牌不對不送', async () => {
+  const st = await startFakeRelay({ node: 'cloudm' })
+  st.claimAccount = { vendor: 'muse', email: 'mochi@example.com' }
+  const d = tmp()
+  try {
+    install(d)
+    const env = cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url })
+    for (const args of [['--vendor', 'muse'], ['--account', 'mochi@example.com'], ['--vendor', 'gemini', '--account', 'g@example.com'], ['--vendor', 'muse', '--account', 'not-an-email']]) {
+      const bad = await runNode([path.join(d, 'claim.mjs'), '--name', '麻糬', ...args], env)
+      assert.equal(bad.status, 2, JSON.stringify(args))
+    }
+    assert.equal(st.claimStarts.length, 0, '格式不對不送申請')
+    const r = await runNode([path.join(d, 'claim.mjs'), '--name', '麻糬', '--vendor', 'muse', '--account', 'Mochi@Example.com'], env)
+    assert.equal(r.status, 0, r.stderr)
+    assert.deepEqual(st.claimStarts, [{ kind: 'cloud', name: '麻糬', account: { vendor: 'muse', email: 'mochi@example.com' } }], '申請帶自報身分')
+    assert.match(r.stdout, /^ACCOUNT_REPORTED vendor=muse account=mochi@example\.com$/m)
+    const rep = st.reqs.filter(q => q.action === 'acct_report')
+    assert.equal(rep.length, 1)
+    assert.deepEqual(rep[0].body, { accounts: [{ vendor: 'muse', email: 'mochi@example.com', current: true }] }, '核准帶回的帳號與自報同一信箱才回報')
+  } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
+})
+
+test('#3835 claim.mjs 核准沒帶帳號就不回報：有自報也不退回用自報做 acct_report／記 relay.env；relay.env 舊帳號值一併清掉', async () => {
+  const st = await startFakeRelay({ node: 'cloudn' })
+  const d = tmp()
+  try {
+    install(d)
+    fs.writeFileSync(path.join(d, 'relay.env'), "ASN_CLOUD_VENDOR='claude'\nASN_CLOUD_ACCOUNT='old@example.com'\n")
+    const env = cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url })
+    const r = await runNode([path.join(d, 'claim.mjs'), '--name', '麻糬', '--vendor', 'muse', '--account', 'mochi@example.com'], env)
+    assert.equal(r.status, 0, r.stderr)
+    assert.match(r.stdout, /^JOINED id=cloudn /m)
+    assert.match(r.stdout, /核准沒有帶帳號，不照自報身分回報/)
+    assert.doesNotMatch(r.stdout, /ACCOUNT_REPORTED/)
+    assert.equal(st.reqs.filter(q => q.action === 'acct_report').length, 0, '核准沒帶帳號不回報')
+    assert.doesNotMatch(fs.readFileSync(path.join(d, 'relay.env'), 'utf8'), /ASN_CLOUD_ACCOUNT|ASN_CLOUD_VENDOR/, '自報不記進 relay.env，舊帳號值也清掉')
+    const rep = await runNode([path.join(d, 'claim.mjs'), '--report'], env)
+    assert.equal(rep.status, 0, rep.stderr)
+    assert.equal(st.reqs.filter(q => q.action === 'acct_report').length, 0, '清掉舊值後 --report 不拿舊帳號亂報')
+  } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
+})
+
+test('#3835 claim.mjs 接著等：已有未過期申請時自報不一致／紀錄無自報要明講警告，不默默丟', async () => {
+  const st = await startFakeRelay({ node: 'cloudw' })
+  const d = tmp(), d2 = tmp()
+  try {
+    install(d); install(d2)
+    const env = cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url })
+    const first = await runNode([path.join(d, 'claim.mjs'), '--name', '麻糬', '--vendor', 'muse', '--account', 'mochi@example.com', '--no-wait'], env)
+    assert.equal(first.status, 6, first.stderr)
+    const again = await runNode([path.join(d, 'claim.mjs'), '--vendor', 'muse', '--account', 'other@example.com', '--no-wait'], env)
+    assert.equal(again.status, 6, again.stderr)
+    assert.match(again.stderr, /警告：已有未過期的申請（自報 muse mochi@example\.com）.*不會套用/)
+    assert.equal(st.claimStarts.length, 1, '接著等沿用原申請，不換設備碼')
+    const env2 = cleanEnv({ ASN_CLOUD_HOME: d2, ASN_RELAY_URL: st.url })
+    const bare = await runNode([path.join(d2, 'claim.mjs'), '--name', '麻糬', '--no-wait'], env2)
+    assert.equal(bare.status, 6, bare.stderr)
+    const late = await runNode([path.join(d2, 'claim.mjs'), '--vendor', 'muse', '--account', 'mochi@example.com', '--no-wait'], env2)
+    assert.equal(late.status, 6, late.stderr)
+    assert.match(late.stderr, /警告：已有未過期的申請（沒有自報身分）.*不會套用/)
+    assert.equal(st.claimStarts.length, 2, '無自報的舊申請也不默默換掉')
+  } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }); fs.rmSync(d2, { recursive: true, force: true }) }
+})
+
 test('#3534 claim.mjs --channels：配對好的代理回報頻道清單（用自己的金鑰）；格式不對不送；被帶入的頻道不回報', async () => {
   const st = await startFakeRelay({ node: 'cloudz' })
   const d = tmp()
@@ -514,6 +575,7 @@ test('#3534 claim.mjs --join：用加入碼一次拿到金鑰（只存 relay.key
   const d = tmp()
   try {
     install(d)
+    fs.writeFileSync(path.join(d, 'relay.env'), "ASN_CLOUD_VENDOR='claude'\nASN_CLOUD_ACCOUNT='old@example.com'\n")
     const env = cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url })
     const bad = await runNode([path.join(d, 'claim.mjs'), '--join', JOIN_CODE], env)
     assert.equal(bad.status, 2, '沒給名字')
@@ -532,6 +594,7 @@ test('#3534 claim.mjs --join：用加入碼一次拿到金鑰（只存 relay.key
     assert.match(envFile, /^ASN_RELAY_ID='cloudj-ch'$/m)
     assert.match(envFile, /^ASN_CLOUD_NAMES='小明'\\''s'$/m)
     assert.match(envFile, /^ASN_CLOUD_JOINED='1'$/m)
+    assert.doesNotMatch(envFile, /ASN_CLOUD_ACCOUNT|ASN_CLOUD_VENDOR/, '加入碼核准沒帶帳號，舊帳號值清掉')
     assert.ok(!envFile.includes(JOIN_CODE) && !envFile.includes(ISSUED_KEY), 'relay.env 不放加入碼與金鑰')
     const again = await runNode([path.join(d, 'claim.mjs'), '--join', JOIN_CODE, '--name', '小明'], env)
     assert.equal(again.status, 3, '已有金鑰就不覆蓋')
@@ -547,12 +610,12 @@ test('#3534 claim.mjs --join：用加入碼一次拿到金鑰（只存 relay.key
   } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
 })
 
-test('#3521 claim.mjs 讀官網公開設定的寫法要對得上 site/public/link/config.mjs', () => {
+test('#3521 claim.mjs 讀官網公開設定的寫法要對得上 site_official/public/link/config.mjs', () => {
   const src = blocks()['claim.mjs']
   const m = /\/export const RELAY_URL = "\(([^)]*)\)"\//.exec(src)
   assert.ok(m, 'claim.mjs 裡找不到讀 RELAY_URL 的規則')
   const re = new RegExp('export const RELAY_URL = "(' + m[1].replace(/\\\//g, '/') + ')"')
-  const config = fs.readFileSync(path.join(here, '../../site/public/link/config.mjs'), 'utf8')
+  const config = fs.readFileSync(path.join(here, '../../site_official/public/link/config.mjs'), 'utf8')
   assert.ok(re.test(config), '官網的 config.mjs 改了寫法，claim.mjs 會讀不到後端網址')
   assert.match(doc, /設備碼/)
   assert.doesNotMatch(doc.slice(doc.indexOf('### 1.1'), doc.indexOf('### 1.2')), /短碼|配對碼|驗證碼/)
@@ -598,7 +661,7 @@ test('文件：門鈴 anon 沒設環境變數時現讀官網公開設定，無�
   const d = tmp()
   try {
     install(d)
-    const config = fs.readFileSync(path.join(here, '../../site/public/link/config.mjs'), 'utf8')
+    const config = fs.readFileSync(path.join(here, '../../site_official/public/link/config.mjs'), 'utf8')
     assert.match(config, /export const ANON_KEY = "[^"]+"/, '官網 config 格式要對得上解析正則')
     fs.writeFileSync(path.join(d, 'probe.mjs'), `
       let calls = 0

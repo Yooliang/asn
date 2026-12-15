@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { isMainScript } from '../build/lib/root.mjs'
-import { RELAY_URL } from '../site/public/link/config.mjs'
+import { RELAY_URL } from '../site_official/public/link/config.mjs'
 import { checkRecord, VERSION_RE } from './site_record_check.mjs'
 
 const RECORD_TIMEOUT_MS = 30000

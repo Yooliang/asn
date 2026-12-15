@@ -43,6 +43,7 @@ const TEXTS = {
   code_unreviewed: '還沒看過這組設備碼的說明，已經幫你查好了，請看清楚說明後再按一次。',
   code_rechecked: '這組設備碼剛剛重新確認過，請看清楚說明後再按一次。',
   code_unchecked: '設備碼剛剛改過，沒能重新確認，請檢查設備碼後再按一次。',
+  account_mismatch: '代理自報的帳號和要綁的不一樣，沒有加入。請核對後重新申請。',
 }
 export const BIND_TEXT = {
   retype: '這是一組綁定短碼。為了確認是你本人在操作，請不要從連結帶入，改在上面的欄位自己輸入那台設備上顯示的 8 碼。',
@@ -67,13 +68,35 @@ export function buildPeekRequest({ token, userCode }) {
   }
 }
 
+export const CLAIM_PLATFORM = { claude: 'Claude', codex: 'Codex', grok: 'Grok', muse: 'Muse' }
+export const CLAIMED_TEXT = {
+  note: '廠牌與信箱是代理自己填的，未經驗證，請核對是不是你的帳號。',
+  existing: go => `這個帳號已經在帳號頁上了；官網按${go}只會加入、不會綁帳號，要綁請在 ASN 帳號頁配對。`,
+  fresh: go => `帳號頁上還沒有這個帳號；官網按${go}只會加入、不會綁帳號，要綁請在 ASN 帳號頁按廠商框「＋」。`,
+  mismatch: '代理自報的帳號和要綁的不一樣，沒有加入。請核對後重新申請。',
+  none: go => `這個代理沒有自報帳號，按${go}只會加入、不會綁帳號，帳號頁可能不會出現新卡片。`,
+}
+export function cleanClaimed(v) {
+  const vendor = typeof v?.vendor === 'string' ? v.vendor.trim().toLowerCase() : ''
+  const account = typeof v?.email === 'string' ? v.email.trim().toLowerCase() : typeof v?.account === 'string' ? v.account.trim().toLowerCase() : ''
+  const ok = /^[a-z]{2,20}$/.test(vendor) && account.length >= 3 && account.length <= 120 && account.split('@').length === 2 && !account.startsWith('@') && !account.endsWith('@') && !/[\s\u0000-\u001f\u007f-\u009f]/.test(account)
+  return ok ? { vendor, account } : null
+}
+export const claimedOf = body => {
+  const claimed = cleanClaimed(body?.claimed)
+  return claimed ? { claimed, accountState: body?.account_state === 'existing' ? 'existing' : 'new' } : {}
+}
+export const claimedLine = (peek, go = '核准') => (peek?.claimed
+  ? `代理自報的帳號是 ${CLAIM_PLATFORM[peek.claimed.vendor] ?? peek.claimed.vendor}「${peek.claimed.account}」。${CLAIMED_TEXT.note}${peek.accountState === 'existing' ? CLAIMED_TEXT.existing(go) : CLAIMED_TEXT.fresh(go)}`
+  : '')
+
 export function readPeekReply(status, body) {
   const kind = body?.kind
   if (status === 200 && body && (kind === 'cloud' || kind === 'host' || kind === 'bind')) {
     const name = typeof body.name === 'string' && body.name.trim() && !hasControl(body.name) ? [...body.name.trim()].slice(0, 40).join('') : null
     const minutes = Number.isFinite(body.age_s) && body.age_s >= 0 ? Math.floor(body.age_s / 60) : null
     const bind = kind === 'bind' ? { bind: true, replacesKey: body.replaces_key === true } : {}
-    return { ok: true, cloud: kind === 'cloud', name, minutes, ...bind }
+    return { ok: true, cloud: kind === 'cloud', name, minutes, ...bind, ...(kind === 'cloud' ? claimedOf(body) : {}) }
   }
   const code = typeof body?.error === 'string' ? body.error : status === 200 ? 'unknown_kind' : status === 401 ? 'unauthorized' : status === 0 ? 'network' : status >= 500 ? 'internal' : ''
   return { ok: false, code, text: errorText(code) }
@@ -91,7 +114,8 @@ export function describeRequest(peek, now = Date.now()) {
   const when = peek.minutes === null ? '' : peek.minutes < 1 ? '，不到 1 分鐘前提出' : `，${peek.minutes} 分鐘前提出`
   const who = peek.cloud ? (peek.name ? `雲端代理「${peek.name}」` : '一個雲端代理') : '一台無畫面主機'
   const check = peek.cloud ? '只有在你剛請自己的代理申請、設備碼也和代理在對話裡給你的一樣時，才按核准。' : '確認設備碼和主機畫面上顯示的一樣，再按核准。'
-  return `申請加入的是${who}${when}。${check}`
+  const claimed = claimedLine(peek)
+  return `申請加入的是${who}${when}。${claimed ? claimed + ' ' : ''}${check}`
 }
 
 export const confirmText = peek => (peek?.ok && !peek.cloud ? (peek.bind ? BIND_TEXT.confirm : HOST_CONFIRM) : '')

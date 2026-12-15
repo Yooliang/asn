@@ -1,11 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CLAIM_TEXT, CLAIM_PLATFORM, CLOUD_NAME_PREFIX, CODE_LEN, backKey, cleanBind, cloudNameOf, claimCodeOf, codeOfText, createCloudClaim, emptyBoxes, putChars, readPeek, requestAgeMin, claimTargetOf, typedOf } from '../../ui/lib/account/cloud-claim.mjs'
+import { CLAIM_TEXT, CLOUD_NAME_PREFIX, CODE_LEN, backKey, cleanBind, cloudNameOf, claimCodeOf, codeOfText, createCloudClaim, emptyBoxes, putChars, readPeek, requestAgeMin, claimTargetOf, typedOf } from '../../ui/lib/account/cloud-claim.mjs'
 import { CLOUD_SKILL_URL } from '../../ui/lib/account/cloud-invite.mjs'
 import { CLOUD_TEXT } from '../../ui/lib/mobile/mobile-cloud.mjs'
+import { CLAIM_PLATFORM } from '../../ui/lib/account/host-approve.mjs'
 import { AsnCloudClaim } from '../../ui/parts/cloud-claim.mjs'
-import { RELAY_URL } from '../../../site/public/link/config.mjs'
+import { RELAY_URL } from '../../../site_official/public/link/config.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -225,7 +226,7 @@ test('#3521 在格子裡貼上整組設備碼先出現確認畫面，按「完�
   } finally { m.unmount() }
 })
 
-test('#3521 帳號卡雲端欄沒配對時有「配對」，按了把這張卡的廠牌與信箱交出去；已配對就不顯示', async () => {
+test('#3521／#3835 帳號卡雲端欄沒配對時有「配對」，按了把這張卡的廠牌與信箱交出去；已配對保留「再配一個」', async () => {
   const { AsnAccountCard } = await import('../../ui/parts/account-card.mjs')
   for (const layout of ['split', 'stack']) {
     const m = mountComponent(AsnAccountCard, { vendor: 'claude', acct: { account: 'me@example.test', plan: 'max', quota: {} }, rows: [], layout, pairable: true })
@@ -237,7 +238,7 @@ test('#3521 帳號卡雲端欄沒配對時有「配對」，按了把這張卡�
       assert.deepEqual(m.emitted('pair')?.[0], [BIND])
     } finally { m.unmount() }
     const on = mountComponent(AsnAccountCard, { vendor: 'claude', acct: { account: 'me@example.test', plan: 'max', quota: {} }, rows: [], layout, pairable: true, cloud: { node: 'C', label: '小真', online: true, text: '已連線' } })
-    try { assertNoEl(on.container, '.asn-acct-cloudpair', '已配對不再顯示配對鈕') } finally { on.unmount() }
+    try { assert.equal(on.container.querySelector('.asn-acct-cloudpair').textContent.trim(), '再配一個', '#3835 已配對保留再配入口') } finally { on.unmount() }
     const gem = mountComponent(AsnAccountCard, { vendor: 'gemini', acct: { account: 'me@example.test', plan: 'pro', quota: {} }, rows: [], layout, pairable: true })
     try { assertNoEl(gem.container, '.asn-acct-cloud', '雲端代理回報不了的廠牌不畫雲端欄') } finally { gem.unmount() }
   }
@@ -337,7 +338,7 @@ test('#3521 確認畫面的資料：名稱、配對到哪個帳號、幾分鐘�
   assert.equal(CLAIM_TEXT.ago(4), '4 分鐘前')
   assert.equal(claimTargetOf({ vendor: 'codex', account: 'a@b.test' }), 'Codex 帳號「a@b.test」')
   assert.equal(claimTargetOf(null), '')
-  assert.deepEqual(Object.keys(CLAIM_PLATFORM), ['claude', 'codex', 'grok'])
+  assert.deepEqual(Object.keys(CLAIM_PLATFORM), ['claude', 'codex', 'grok', 'muse'], '#3835 muse 補進平台名')
 })
 
 test('#3521 按「加入」時那組碼已過期、被用掉或被別人加走：白話說明、沒有加入、要重拿一組', async () => {

@@ -1,6 +1,3 @@
-// 建網頁預覽版：app/ui 的真畫面＋冒煙測試的假後台 → web/dist（純靜態檔）。
-//   node web/build.mjs                    建目前分支的畫面
-//   node web/build.mjs --with <分支>      建「目前分支的最新提交＋那支分支」的畫面（不動工作樹）
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -104,7 +101,7 @@ const readRef = argv => {
   const refs = []
   eachFlag(argv, (flag, value, raw) => {
     const ref = flag === '--with' ? value() : ''
-    if (!ref) throw new Error(`看不懂的參數：${raw}（用法：node web/build.mjs [--with <分支>]）`)
+    if (!ref) throw new Error(`看不懂的參數：${raw}（用法：node site_demo/build.mjs [--with <分支>]）`)
     refs.push(ref)
   })
   if (refs.length > 1) throw new Error('--with 一次只收一支分支')

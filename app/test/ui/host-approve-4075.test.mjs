@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import * as W from '../../../site/public/link/logic.mjs'
+import * as W from '../../../site_official/public/link/logic.mjs'
 import * as A from '../../ui/lib/account/host-approve.mjs'
 import { hasClaimCode, readPeek } from '../../ui/lib/account/cloud-claim.mjs'
 import { settle, deferred, BIND, HOST, CLOUD, CODE_A, CODE_B, make, preview } from '../helpers/host-approve-flow.mjs'
@@ -32,6 +32,15 @@ test('與官網核准頁同文：文字常數、判斷與說明句逐筆相同�
     assert.equal(A.confirmLine(mine), W.confirmText(theirs))
     assert.equal(A.replaceWarning(mine), W.replaceWarning(theirs))
     assert.equal(A.approveLabel(mine) || '核准', W.approveLabel(theirs))
+  }
+})
+
+test('雲端代理有自報帳號：設定頁核准只加入不綁，說明句講明要綁請在帳號頁配對（existing 與 new 都一樣）', async () => {
+  for (const [state, lead] of [['existing', '這個帳號已經在帳號頁上了'], ['new', '帳號頁上還沒有這個帳號']]) {
+    const m = make({ peek: () => ({ kind: 'cloud', name: '麻糬', age_s: 60, claimed: { vendor: 'muse', email: 'mochi@example.test' }, account_state: state }) })
+    await preview(m)
+    assert.match(m.s.reqText, new RegExp(`${lead}；按核准只會加入、不會綁帳號，要綁請在帳號頁配對。`), state)
+    assert.doesNotMatch(m.s.reqText, /會再綁一個雲端對話|綁定後，代理回報時會長出卡片/, state)
   }
 })
 

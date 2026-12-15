@@ -32,11 +32,11 @@
 | 2.1 | **對話的 say（含字幕、表情、動作 `actions`）**：夥伴來信轉述、提醒、`speak_elsewhere` 推話、主動說話 | **值得（第一期）** | 這是別台 3D 頁「要即時看到字幕與動作」的內容。現在每則 = 1 次 RTDB 指標 + 每台各 1 次 `/updates`（內含喚醒、讀庫、對 irori-relay 拉 inbox）。搬後 N 台全部直接從 RTDB 拿，`/updates` 只剩保底。延遲降約 0.3～0.9 秒（估）。單則通常 < 2 KB，遠低於上限 |
 | 2.2 | **done / 失敗通知（夥伴原文退回）** | 值得（同 2.1，同一條事件通道） | 跟 say 同在 `updates_log`，一起走。注意夥伴原文是信件轉述的一部分，內容敏感度比 say 高，所以**一律走加密**，不留明文欄位 |
 | 2.3 | **動作事件（body／motion／behavior 鏡像）**：SPEAKER.md 的缺口 1～3（別台看不到字幕、不重演動作、閒晃只瞬移） | **值得（第一期之後，隨缺口修好）** | 這幾個缺口修好後會產生更頻繁的小事件（閒晃每分鐘最多 1 次）。小、頻繁、要求即時，剛好是 RTDB 的強項；用現行 `/updates` 每次都是一次完整函式呼叫，不划算。**已查證（2026-10-03）**：缺口 1～4 都還沒修（`SPEAKER.md`「仍有的缺口（這次沒修）」，git log 沒有對應的提交），也還沒有新的事件格式。所以**第 1 期只搬 `updates_log` 既有的 say／done，動作事件不進第 1 期**；等缺口修好、事件格式定了，再用同一條事件通道（`type` 欄位）加進去 |
-| 2.4 | **狀態 `state`（位置、姿勢、衣服、場景、電視）** | **值得，但要節流（第二期）** | 現在別台改狀態 → 門鈴 + 指標 + 這台打 `/updates` 且 `state_seq` 不同時回整份 state。搬成 RTDB 單一節點 `s`（覆寫，不留歷史），別台直接套用。**風險是頻率**：`PUT /state` 由前端存檔器 debounce 後送（`web/js/state.js` `SAVE_DELAY_MS`），身體在走動時可能每幾秒一次。每次寫入 × 其他裝置數 × 3 KB 的下載量要算（第 6 節）。**已查證（2026-10-03）**：`PUT /state` 由 `web/js/state.js` 的存檔器 debounce **800 ms** 後送，所以連續改動時**最快約每 0.8 秒一次**，只有 3D 頁在動（走位、縮放鏡頭、換衣）才會連發；實際每日次數沒有量測資料（程式讀不出來）。結論：狀態快照屬第 2 期，必須帶後端節流（同使用者 ≥ 1.5 秒一次、取最新值）；**第 0／1 期不碰狀態**，狀態仍走 head 的 `state_seq` 指標＋`/updates` |
+| 2.4 | **狀態 `state`（位置、姿勢、衣服、場景、電視）** | **值得，但要節流（第二期）** | 現在別台改狀態 → 門鈴 + 指標 + 這台打 `/updates` 且 `state_seq` 不同時回整份 state。搬成 RTDB 單一節點 `s`（覆寫，不留歷史），別台直接套用。**風險是頻率**：`PUT /state` 由前端存檔器 debounce 後送（`site_demo/js/state.js` `SAVE_DELAY_MS`），身體在走動時可能每幾秒一次。每次寫入 × 其他裝置數 × 3 KB 的下載量要算（第 6 節）。**已查證（2026-10-03）**：`PUT /state` 由 `site_demo/js/state.js` 的存檔器 debounce **800 ms** 後送，所以連續改動時**最快約每 0.8 秒一次**，只有 3D 頁在動（走位、縮放鏡頭、換衣）才會連發；實際每日次數沒有量測資料（程式讀不出來）。結論：狀態快照屬第 2 期，必須帶後端節流（同使用者 ≥ 1.5 秒一次、取最新值）；**第 0／1 期不碰狀態**，狀態仍走 head 的 `state_seq` 指標＋`/updates` |
 | 2.5 | **speaker（誰出聲）** | 不加密、維持放在明文 `head` | 它本來就在 `p` 裡，只是 `client_id`（隨機字串）。好處：沒有金鑰的裝置照舊能判斷。若擁有者要連它也遮，可挪進密文，代價是沒金鑰時退回現行判斷 → 決定點 3 |
 | 2.6 | **未讀數 `unread`**（`GET /unread`） | **有條件值得（第三期）** | 很小（`{聯絡人id: 數}`），但聯絡人 id 含視窗名（可能中文、含夥伴名），洩漏面比序號大，**必須加密**。好處是不用輪詢。但 `GET /unread` 本身不是常駐輪詢，只有在手機聊天頁開著時才有意義，要看第 2.8 節一起做 |
 | 2.7 | **提醒（到期時間 `due`）** | 已在 `head`，不另搬 | #120 已用明文 `due`（一個時間戳）。提醒**文字**不放 RTDB：到點時會變成 say 走 2.1，用不著先預載 |
-| 2.8 | **手機聊天頁的聯絡人列表／對話串／未讀小紅點** | **效益最大但最晚、最審慎（第三期，可選）** | 目前手機聊天頁 `REFRESH_MS = 30000` 刷 `/api/contacts`、`REFRESH_THREAD_MS = 10000` 刷對話串（`web/js/phone/app_chat.js`），開著一天就是 2,880 + 8,640 次呼叫，遠大於事件拉取。要消掉它得讓後端在聊天紀錄變動時把「聯絡人列表摘要＋當前對話串最新 N 則」推進 RTDB。但這是**郵件／簡訊／夥伴往來的內容**，量大、敏感，而且對話串是「依你打開哪一串」而定，RTDB 要為每個聯絡人建節點。建議第一步只推「某聯絡人有新訊息」的**序號指標**（明文，不含內容），畫面收到後再拉那一串，也就是只把 30 秒/10 秒輪詢換成事件驅動，內容不進 RTDB。→ 決定點 7 |
+| 2.8 | **手機聊天頁的聯絡人列表／對話串／未讀小紅點** | **效益最大但最晚、最審慎（第三期，可選）** | 目前手機聊天頁 `REFRESH_MS = 30000` 刷 `/api/contacts`、`REFRESH_THREAD_MS = 10000` 刷對話串（`site_demo/js/phone/app_chat.js`），開著一天就是 2,880 + 8,640 次呼叫，遠大於事件拉取。要消掉它得讓後端在聊天紀錄變動時把「聯絡人列表摘要＋當前對話串最新 N 則」推進 RTDB。但這是**郵件／簡訊／夥伴往來的內容**，量大、敏感，而且對話串是「依你打開哪一串」而定，RTDB 要為每個聯絡人建節點。建議第一步只推「某聯絡人有新訊息」的**序號指標**（明文，不含內容），畫面收到後再拉那一串，也就是只把 30 秒/10 秒輪詢換成事件驅動，內容不進 RTDB。→ 決定點 7 |
 | 2.9 | **夥伴來信通知（`b` 門鈴）** | 不動 | 門鈴本來就不帶內容，且由 irori-relay 寫、用 bell_topic 雜湊當路徑，跟使用者內容金鑰無關。保持 #120 |
 | 2.10 | **簡訊、通話、郵件（Gmail）內容、聊天歷史、記憶** | **不放，永遠不放** | ①量大、無上限，且 RTDB 是 JSON 樹，大物件拖慢整棵子樹的下載；②**這些是最敏感的內容**，進第三方雲端的暴露面（備份、除錯、Firebase 帳號被入侵）遠大於它的好處；③它們本來就不需要即時推送，開啟畫面時才讀，走已驗證的 irori-api 即可；④Gmail 的 token 與全文已刻意只存在後端（`gmail.ts` 註解：前端永遠拿不到），不能繞過。唯一允許的是「某聯絡人有新訊息」的序號指標（2.8） |
 
@@ -64,7 +64,7 @@
 | `v` | 快照的版本：`s.v` ＝ `state_seq`；`m.v` ＝ 該資料的版本／時間戳 |
 
 - **事件 key 用 12 位零補齊的 seq**（如 `000000001235`），因為 RTDB 的 key 是字串、按字典序排；零補齊後字典序＝數值序。seq 是 `irori_updates_push` 回傳的 bigint，12 位夠用到 10 億。
-- 事件 `item` 就是 `updates_log` 的一個元素（`type`、`text`、`actions`、`speaker_client`、`origin`、`seq`、`id`、`at`…），**跟 `/updates` 的 `results[]` 同形**，裝置端套用邏輯只有一套，不會「RTDB 來的跟 HTTP 來的長得不一樣」。**已查證（2026-10-03，決定點 8）**：`notice`（給模型看的通知全文）**沒有任何裝置端用到**（網頁、Android 都沒讀這個欄位），寫入 RTDB 時一律剝掉。`raw`（夥伴原文）**網頁有用到**：`web/js/replies.js` 把 `say` 存進手機聊天串時用 `job.raw ?? job.text`（串裡要放夥伴原文，不是轉述）；Android 沒讀。所以 **`raw` 不能無條件剝掉**：實作改成「保留 `raw`，加上整則 item 超過 4 KB 就走 `big`」（夥伴長信的 `raw` 通常會超過，這種就退回 `/updates` 拿；短回覆則 RTDB 內容就夠用），不改變手機聊天串的行為。若擁有者要連 `raw` 也不進 RTDB，代價是手機聊天串的 say 會改存轉述後的 `text`，要先改 `replies.js` 才行。
+- 事件 `item` 就是 `updates_log` 的一個元素（`type`、`text`、`actions`、`speaker_client`、`origin`、`seq`、`id`、`at`…），**跟 `/updates` 的 `results[]` 同形**，裝置端套用邏輯只有一套，不會「RTDB 來的跟 HTTP 來的長得不一樣」。**已查證（2026-10-03，決定點 8）**：`notice`（給模型看的通知全文）**沒有任何裝置端用到**（網頁、Android 都沒讀這個欄位），寫入 RTDB 時一律剝掉。`raw`（夥伴原文）**網頁有用到**：`site_demo/js/replies.js` 把 `say` 存進手機聊天串時用 `job.raw ?? job.text`（串裡要放夥伴原文，不是轉述）；Android 沒讀。所以 **`raw` 不能無條件剝掉**：實作改成「保留 `raw`，加上整則 item 超過 4 KB 就走 `big`」（夥伴長信的 `raw` 通常會超過，這種就退回 `/updates` 拿；短回覆則 RTDB 內容就夠用），不改變手機聊天串的行為。若擁有者要連 `raw` 也不進 RTDB，代價是手機聊天串的 say 會改存轉述後的 `text`，要先改 `replies.js` 才行。
 - 一則 `item` 序列化後上限 **4,096 位元組**（補長度前）。超過的不放內容：該 seq 的事件節點寫 `{ big: 1 }`（明文），`head.seq` 照樣前進，裝置看到 `big` 就打 `/updates` 補這一則。Realtime Database 單一節點官方上限遠大於此，這裡自己限制是為了控制下載量。
 - 只保留**最近 20 則、且不超過 24 小時**（`updates_log` 是 50 則／24 小時；RTDB 取較小的，因為落後超過這個範圍的裝置本來就該走 `/updates?since=`）。
 
@@ -195,7 +195,7 @@ create unique index content_keys_one_current on irori.content_keys (owner) where
 - `/updates` 保底輪詢（`poll_s`）、`next_due` 到期、`b` 門鈴觸發的拉取**全都保留**，因為長輪詢同時是排程器（提醒、轉述、記憶整理靠它被呼叫才會跑，`SYNC-OPTIONS.md` 1.2）。
 - **已查證（2026-10-03）**：`/updates` 除了回內容還有副作用——`irori_updates_since` 每次讀會寫 `pending` 列（`03_irori.sql`）、`touchDevice`、`irori_presence_touch`。事件走 RTDB 後這些副作用在「事件觸發」時不會發生。結論：①離開判斷與 speaker 存活期在訊號模式已放寬到 450／400 秒（SIGNAL.md），保底輪詢（300 秒）照舊會呼叫，所以不受影響。②`pending` 列的寫入**只是把過期的項目修剪掉**（讀出來時本來就會依 TTL 過濾，結果不依賴有沒有寫回去）；沒有任何地方依賴「裝置拉過」才算已送達——夥伴回信的「等待中」標記是在信進來（`irori_relay_inbound`）時就由後端清掉的。③唯一會變的是**畫面上的「等夥伴回覆」名單**：它原本是 `/updates` 回應的 `pending` 欄位，事件直接從 RTDB 套用時不會更新；實作改成裝置套用 say／done 時，把該事件的 `member` 從名單拿掉（`inbox.js` `applyContent`），其餘維持到下一次 `/updates`（保底最久 5 分鐘）校正。
 
-### 5.2 網頁（`web/js/`）
+### 5.2 網頁（`site_demo/js/`）
 
 新增 `signal_crypto.js`（純 WebCrypto：`importKey`、`decryptEvent(keys, hash, kind, id, node)`），`signal_client.js` 在現有 `EventSource` 管理上擴充，`signal_logic.js` 加純函式 `decideContent`：
 
@@ -338,7 +338,7 @@ Firebase RTDB 免費額度（官方，**請上線前再核對當時定價頁**�
 | 事件寫入（head＋事件一次多路徑 PATCH）、`signal.c`、輪替善後、清道夫 | `supabase/functions/irori-api/content.ts`（由 `pointer.ts` 的 `notify`／`describe` 呼叫） |
 | `/updates` 讀 `cap=c1`、`ck`；`POST /signal/rotate` | `supabase/functions/irori-api/index.ts`、`inbox.ts` |
 | Rules 多一行 `c`（只改檔、未部署） | `database.rules.json` |
-| 網頁解密、樹套用、裝置端決策、連線管理、金鑰保管 | `web/js/signal_crypto.js`、`signal_logic.js`、`signal_client.js`、`inbox.js`；`web/chat/sw.js` 快取清單 |
+| 網頁解密、樹套用、裝置端決策、連線管理、金鑰保管 | `site_demo/js/signal_crypto.js`、`signal_logic.js`、`signal_client.js`、`inbox.js`；`site_demo/chat/sw.js` 快取清單 |
 | 共用測試向量與測試 | `tests/vectors/rtdb_content.json`、`tests/signal_crypto.test.mjs`、`tests/signal_content.test.mjs`、`supabase/functions/_shared/content_crypto_test.ts`、`irori-api/content_test.ts` |
 | 真 RTDB 驗證腳本（給有服務帳戶金鑰的人跑） | `tools/relay/rtdb_content_probe.mjs` |
 
@@ -360,7 +360,7 @@ Firebase RTDB 免費額度（官方，**請上線前再核對當時定價頁**�
 3. 部署 `irori-api`（此時 `IRORI_SIGNAL_CONTENT` 還沒設＝暗跑，行為和 #120 完全一樣）。
 4. 部署 `database.rules.json`（`firebase deploy --only database`）。
 5. 跑 `tools/relay/rtdb_content_probe.mjs` 驗 Rules 與 SSE 格式（會寫並刪掉合成節點）。
-6. 部署網頁（`web/`）。舊網頁不帶 `cap`，後端不會給 `signal.c`，不受影響。
+6. 部署網頁（`site_demo/`）。舊網頁不帶 `cap`，後端不會給 `signal.c`，不受影響。
 7. 設 `IRORI_SIGNAL_CONTENT=events`。先只開自己的一台網頁，兩台裝置各觸發一則提醒或夥伴轉述，看 Network：另一台應該沒有事件觸發的 `/updates`。
 8. 退路：把 `IRORI_SIGNAL_CONTENT` 拿掉（或改成空）→ 後端立刻不寫、`/updates` 不再帶 `signal.c` → 裝置下一次回應就退回 #120。RTDB 上殘留的密文沒有金鑰就是亂碼，可手動刪 `c/`。
 
@@ -437,7 +437,7 @@ Firebase RTDB 免費額度（官方，**請上線前再核對當時定價頁**�
 前提：第 0、1 期已上線（`13_content_keys.sql`、`IRORI_SIGNAL_KEK`、Rules 的 `c`、網頁）。**這次不需要新的 SQL、不需要改 Rules、不需要新 secret。**
 
 1. 部署 `irori-api`（後端）。此時 `IRORI_SIGNAL_CONTENT` 若還是 `events`，行為跟現在完全一樣（`state`／`meta` 沒開 → 不寫 `s`、不寫 `meta`、`GET /signal` 不帶 `m`、`signal.c` 不帶 `state`）。
-2. 部署網頁（`web/`）。舊後端不認得的欄位網頁都當沒有；新後端 + 舊網頁：舊網頁不認得 `s`／`m`／`c.state`，照第 1 期運作。
+2. 部署網頁（`site_demo/`）。舊後端不認得的欄位網頁都當沒有；新後端 + 舊網頁：舊網頁不認得 `s`／`m`／`c.state`，照第 1 期運作。
 3. （Android）發版由擁有者決定；舊版 App 不帶 `cap=c1` 的新行為，不受影響。
 4. **開開關**：`supabase secrets set IRORI_SIGNAL_CONTENT=events,state`（先只開快照）。驗收：開兩台 3D 頁，一台走位／換衣服／開電視，另一台的 Network 面板**不該**有因狀態變化觸發的 `/updates`，位置約 0.5 秒內跟上；Android 泡泡改完設定（聲音、名字）也不必拉。一週後看 RTDB 下載量。
 5. 再開 meta：`events,state,meta`。驗收：兩台開聊天頁，一台標已讀，另一台的小紅點馬上更新；Network 面板的 `/api/contacts/:id/messages` 不再每 10 秒一次。

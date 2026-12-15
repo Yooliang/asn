@@ -39,15 +39,15 @@ const deviceDetailSplit = detailPart.slice(detailPart.indexOf('<section class="d
 const replaceStart = detailPart.indexOf('<template v-if="!stack">')
 const deviceReplaceSplit = detailPart.slice(replaceStart, detailPart.indexOf('<template v-else>', replaceStart))
 assert.ok(replaceStart > detailPart.indexOf('<section class="m-dv-node"') && deviceReplaceSplit.includes('dv-replace'), '前提：切得到「換新電腦」電腦版面那一段')
-const peerPart = read('../../ui/parts/known-peers.mjs')   // 「被擋下的提示」「忘記確認框」（#1763 C7b-2a）：電腦版面那一段（AsnPeerBlocked 的 split 與 AsnForgetConfirm），按鈕一顆沒少，只是從 settings-panel 搬進元件
+const peerPart = read('../../ui/parts/known-peers.mjs')
 const peerSplit = peerPart.slice(peerPart.indexOf('<div class="dv-block"'), peerPart.indexOf('<div class="m-dv-block"')) + peerPart.slice(peerPart.indexOf('export const AsnForgetConfirm'))
 assert.ok(peerSplit.includes('dv-reaccept') && peerSplit.includes('forget-cancel'), '前提：切得到被擋下與忘記確認框的電腦版面那一段')
-const accountCard = read('../../ui/parts/account-card.mjs')   // 「帳號卡」（#2698）：帳號頁每台設備那一列的「切換」「重新登入」兩顆鈕從 settings-panel 搬進共用元件（電腦與手機同一份標記）
+const accountCard = read('../../ui/parts/account-card.mjs')
 assert.ok(accountCard.includes('dv-relogin-btn') && accountCard.includes('asn-acct-devrow'), '前提：讀到的是帳號卡元件')
-const accountList = read('../../ui/parts/account-list.mjs')   // 「帳號清單」（#1763 C8a）：帳號頁按廠牌分區的整塊從 settings-panel 搬進共用元件；整塊沒有按鈕（帳號卡的 2 顆已算在上面的 accountCard），這裡只掃舊 class 與裸 <button>，按鈕數與門檻 57 不變
+const accountList = read('../../ui/parts/account-list.mjs')
 assert.ok(accountList.includes('class="dv-my"') && accountList.includes('class="dv-accts"'), '前提：讀到的是帳號清單元件')
-assert.ok(!/<asn-button[\s>]/.test(accountList), '前提：帳號清單元件本身沒有按鈕（按鈕在殼放進 card 插槽的帳號卡裡）')
-const accountActionPart = read('../../ui/parts/account-action.mjs')   // 「帳號動作」（#1763 C8b）：設備列下面重新登入的確認與進度從 settings-panel 搬進共用元件；電腦版面那一段（到手機的 m-dv-setup 之前）有 3 顆共用按鈕（先不要、確認、關閉），只是換地方算
+assert.equal((accountList.match(/<asn-button[\s>]/g) ?? []).length, 4, '#3835 帳號清單元件有手風琴標題與加號（電腦、手機各兩顆共用按鈕）')
+const accountActionPart = read('../../ui/parts/account-action.mjs')
 const accountActionSplit = accountActionPart.slice(accountActionPart.indexOf('<div class="dv-confirm dv-devconfirm"'), accountActionPart.indexOf('<div class="m-dv-setup"'))
 assert.ok(accountActionSplit.includes('dv-prog') && accountActionSplit.includes("$emit('close')") && !accountActionSplit.includes('m-dv-'), '前提：切得到帳號動作元件的電腦版面那一段')
 const DEV_ROW = { key: 'G', label: '舊電腦', self: false, online: true, hidden: false, phone: false }

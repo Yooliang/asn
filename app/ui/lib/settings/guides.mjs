@@ -1,8 +1,3 @@
-// 「指引」頁籤：安裝與使用說明（純資料＋純邏輯，node 與瀏覽器都能跑）。列表只列標題，點了開共用對話框（dialog.mjs）顯示內容。
-// 內容出處：app/README.md、官網雲端代理技能 site/public/skill/asn-cloud-agent.md。
-// 只寫目前真的做得到的；之後要改文字就改這個檔。
-// 規矩：不放金鑰、內部網址、後台網址；檔案路徑用通用寫法（%USERPROFILE%\.asn）；不用 v-html，畫面一律當純文字顯示。
-// 區塊種類 k：h＝小標、p＝一段話、li＝一個步驟（畫面自動編號）、code＝指令（等寬字）、note＝注意事項。
 
 export const GUIDES = [
   {

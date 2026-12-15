@@ -18,7 +18,7 @@
 
 ```
 裝置：電腦 3D 頁／電腦 /chat 頁／手機 App 服務（原生）／App 內 3D、聊天兩個 WebView
-  │  GET /updates?wait=25&since=<seq>&state_seq=<n>&client_id&kind&visible      (web/js/inbox.js:100，BubbleService.kt:429)
+  │  GET /updates?wait=25&since=<seq>&state_seq=<n>&client_id&kind&visible      (site_demo/js/inbox.js:100，BubbleService.kt:429)
   ▼
 irori-api（Edge Function）每次進來先做一輪「維護」，再進入等待：
   │  等待＝在函式內開 WebSocket 訂 Realtime 的兩個 public 頻道（狀態門鈴、來信門鈴）(inbox.ts:175-223)
@@ -65,13 +65,13 @@ Edge Function 沒有常駐程序，下面這些事都是「有裝置在問 `/upd
 
 | 檢查項 | 結果 |
 |---|---|
-| `web/js/api.js:5` | 只有 `SUPABASE_URL`（位址，不是金鑰）。`apiFetch` 只加 `Authorization: Bearer <使用者 token>`（api.js:147），從不送 `apikey` |
+| `site_demo/js/api.js:5` | 只有 `SUPABASE_URL`（位址，不是金鑰）。`apiFetch` 只加 `Authorization: Bearer <使用者 token>`（api.js:147），從不送 `apikey` |
 | 登入 | 純網址導向 `/auth/v1/authorize?provider=google&redirect_to=…`（api.js:58-64），不需 apikey |
 | 換新 token | 走 `irori-api` 的 `auth/refresh`（api.js:99），**apikey 由後端帶**（index.ts:296） |
 | 前端唯一持有的憑證 | 使用者自己的 access／refresh token，存 `localStorage`（api.js:21-28） |
-| `web/chat/`、`web/js/phone/` | 一樣只用 `apiFetch`／`createInbox`，沒有任何 key |
+| `site_demo/chat/`、`site_demo/js/phone/` | 一樣只用 `apiFetch`／`createInbox`，沒有任何 key |
 | Android | `Api.kt:16-17` 只有 `SUPABASE_URL`／`API_BASE`；`loginUrl()` 不帶 key；README 寫「App 裡不放任何金鑰」 |
-| 全文搜尋 | 在 `web/`、`android/`、`tools/`、`tests/`、`cloudflare/`、`relay/` 搜 `eyJ…`（JWT）、`sb_publishable`、`AIza…`、`apikey`、`anon`：只有 `docs/skill/SKILL.md` 一句「不需要任何 JWT 或 apikey」、以及 `MainActivity.kt` 的 `elapsedRealtime` |
+| 全文搜尋 | 在 `site_demo/`、`android/`、`tools/`、`tests/`、`cloudflare/`、`relay/` 搜 `eyJ…`（JWT）、`sb_publishable`、`AIza…`、`apikey`、`anon`：只有 `docs/skill/SKILL.md` 一句「不需要任何 JWT 或 apikey」、以及 `MainActivity.kt` 的 `elapsedRealtime` |
 | 本 repo 歷史 | `git log -S"apikey" -- web android` 只有上面那個 SKILL.md；沒有 `VITE_SUPABASE` |
 | `SUPABASE_ANON_KEY` 的使用處 | 只在後端環境變數：`index.ts:296`（換 token）、`inbox.ts:258`（函式內訂門鈴） |
 | 小尾巴 | `index.ts:36` 的 CORS 還允許 `apikey` 標頭，是舊設計遺留，無害 |
@@ -79,7 +79,7 @@ Edge Function 沒有常駐程序，下面這些事都是「有裝置在問 `/upd
 
 **這代表：前端到 Supabase 的資料連線，目前只有「經過 irori-api」這一條。** 任何讓前端直連 Supabase Realtime 的方案，都是第一次打破這件事。
 
-Firebase 這邊：`firebase.json` 只有 Hosting，`web/` 沒有任何 Firebase 設定；Firebase 專案是 `irori-xisu`（`.firebaserc`）。
+Firebase 這邊：`firebase.json` 只有 Hosting，`site_demo/` 沒有任何 Firebase 設定；Firebase 專案是 `irori-xisu`（`.firebaserc`）。
 
 ### 1.5 缺口：到底是傳輸問題還是資料問題
 
@@ -92,7 +92,7 @@ Firebase 這邊：`firebase.json` 只有 Hosting，`web/` 沒有任何 Firebase 
 | 3 | 閒晃動作別台只瞬移到終點 | wander 是 leader 本機亂數（wander.js:5、main.js:371），只有結果存進 state | 資料模型（缺 `behavior` 事件）。注意事件很稀疏：每分鐘最多 1 次、每個只是「去哪、什麼姿勢」的描述，各台自己算路徑 |
 | 4 | 開機打招呼各台各打一次 | 去重只靠 `localStorage`（greet.js:7-26），跨裝置無效 | 資料模型（缺跨裝置 claim；`irori_claim` 現成） |
 | 5 | 靜音播放的節奏是估的（每字 200ms） | say_policy.js `mutedHoldMs` | **唯一真的和傳輸有關**：要精準得靠出聲那台逐句回報，是高頻、暫態、裝置對裝置的小訊號 |
-| 6 | speaker 關頁／切背景後最長 3 分鐘沒人出聲（新發現，**依程式推論，未實測**） | 3D 頁切背景只是中斷請求、不告知後端（inbox.js:96-97），全 `web/` 沒有 `pagehide`／`keepalive`；`liveSpeaker` 要等 `DEVICE_TTL_S=180` 才判死（speaker.ts:13、34），期間推送都蓋 `speaker_client=那台` 但那台不會唸（main.js:332 背景分頁不處理）；其他台的 `touchDevice` 要等它失效才接手（speaker.ts:42） | 資料／協定（缺「我要走了」訊號）。onDisconnect／WebSocket 關閉能天然解，但前端補一個 `visible=0` 就夠 |
+| 6 | speaker 關頁／切背景後最長 3 分鐘沒人出聲（新發現，**依程式推論，未實測**） | 3D 頁切背景只是中斷請求、不告知後端（inbox.js:96-97），全 `site_demo/` 沒有 `pagehide`／`keepalive`；`liveSpeaker` 要等 `DEVICE_TTL_S=180` 才判死（speaker.ts:13、34），期間推送都蓋 `speaker_client=那台` 但那台不會唸（main.js:332 背景分頁不處理）；其他台的 `touchDevice` 要等它失效才接手（speaker.ts:42） | 資料／協定（缺「我要走了」訊號）。onDisconnect／WebSocket 關閉能天然解，但前端補一個 `visible=0` 就夠 |
 | 7 | 輪詢負載（1.3） | 每個週期都做完整維護 | 成本 |
 
 結論：缺口 1～4、6 **換任何傳輸都不會自動解掉**；缺口 5 只有「暫態廣播」類方案有價值，但價值低（字幕差 1 秒左右）。

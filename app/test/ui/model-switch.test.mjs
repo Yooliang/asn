@@ -4,7 +4,7 @@ import { CLAUDE_ALIAS_MODELS as CLAUDE_MODELS } from '../../ui/lib/launch/model-
 import { MODEL_QUERY_TIMEOUT_MS, MODEL_SWITCHING_PLUGIN_TEXT, MODEL_SWITCHING_TEXT, canOfferModelSwitch, confirmText, createModelSwitcher, currentModelLabel, modelFamily, modelMenuState, modelRecord, resultView, submitSwitch } from '../../ui/lib/launch/model-switch.mjs'
 import fs from 'node:fs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
-const readUi = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8')
+const readUi = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
 const PID = 'p_0123456789abcdef0123'
 
@@ -202,4 +202,10 @@ test('#2036 接線細節：兩條路都用送出前存好的查詢結果，記�
   assert.match(pane, /reprobeTerm = \(\) => reprobe\.start\(\)/)
   assert.match(pane, /watch\(\(\) => props\.friend\?\.id, \(\) => reprobe\.stop\(\)\)/)
   assert.match(pane, /onBeforeUnmount\(\(\) => reprobe\.stop\(\)\)/)
+})
+
+test('#4044 讀原始碼先把 CRLF 換成 LF，跨行比對在 Windows 簽出也對得上', () => {
+  const bar = readUi('lib/chat/actionbar.mjs')
+  assert.ok(!bar.includes('\r'), 'readUi 讀進來的內容不該帶 CR')
+  assert.match(bar, /targetId = dlg\.target\.id\n\s*await submitSwitch/)
 })

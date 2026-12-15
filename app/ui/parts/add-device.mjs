@@ -1,6 +1,7 @@
 import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { ADD_TEXT, DOWNLOAD_URL, INSTALL_COMMAND, PASSWORD_PASTE, accountValue } from '../lib/account/add-device.mjs'
-import { CLAIM_PLATFORM, CLAIM_TEXT, typedOf } from '../lib/account/cloud-claim.mjs'
+import { CLAIM_TEXT, typedOf } from '../lib/account/cloud-claim.mjs'
+import { CLAIM_PLATFORM } from '../lib/account/host-approve.mjs'
 import { CLOUD_PAIR_VENDORS } from '../lib/account/account-roster.mjs'
 
 export function addAccountOptions(myAccounts, picked) {
@@ -43,7 +44,7 @@ export const AsnAddDevice = {
     }
     const options = computed(() => addAccountOptions(props.accounts, st.value.account))
     const pickAccount = e => { const o = options.value.find(x => x.value === e.target.value); props.flow.state.account = o ? { vendor: o.vendor, account: o.account } : null }
-    const cancel = () => { const bind = st.value.bind; props.flow.close(); emit('cancel', bind) }
+    const cancel = () => { const bind = st.value.bind, vendor = st.value.vendor; props.flow.close(); emit('cancel', bind, vendor) }
     const signedOut = computed(() => st.value.signedIn === false)
     const joinedName = computed(() => props.flow.secretJoined())
     const desc = computed(() => props.flow.description())

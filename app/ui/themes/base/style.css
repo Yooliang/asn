@@ -607,3 +607,5 @@ html.askpass-page,html.askpass-page body{background:var(--panel)}
 .ad-step::before{border-color:var(--muted);background:var(--panel)}
 .ad-step.ad-you::before{border-color:var(--accent);background:var(--accent)}
 .ad-step::after{background:var(--line)}
+.dv-vtoggle{background:none;color:inherit}
+.dv-vchev,.dv-vempty{color:var(--muted)}

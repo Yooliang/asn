@@ -41,10 +41,10 @@ function world(mod = () => {}) {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'lsp-repo-'))
   const wr = (rel, t) => { const f = path.join(repo, ...rel.split('/')); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t) }
   wr('release/FIREBASE_TOOLS_VERSION', '# 註解\n15.35.0\n')
-  wr('site/public/update/latest.json', '{"version":"0.2.36"}\n')
-  wr('site/public/index.html', OLD_INDEX)
-  wr('site/public/skill/version.json', JSON.stringify(SKILL))
-  wr('site/public/skill/asn-cloud-agent.md', SKILL_MD)
+  wr('site_official/public/update/latest.json', '{"version":"0.2.36"}\n')
+  wr('site_official/public/index.html', OLD_INDEX)
+  wr('site_official/public/skill/version.json', JSON.stringify(SKILL))
+  wr('site_official/public/skill/asn-cloud-agent.md', SKILL_MD)
   const exe = Buffer.concat([Buffer.from('MZ'), crypto.randomBytes(1000)])
   const draft = { version: V, date: '2026-11-21', commit: SHA.slice(0, 8), items: ['新功能：甲'], platforms: ['官網'] }
   const zips = {
@@ -54,7 +54,7 @@ function world(mod = () => {}) {
   const art = (id, name) => ({ id, name, expired: false, digest: `sha256:${sha256(zips[id] ?? Buffer.from(name))}`, workflow_run: { id: 555, head_sha: SHA } })
   const w = {
     repo, exe, events: [], logs: [], zips, deployed: false, fetchCount: 0, moveOnSecondFetch: false,
-    shallow: false, hist: 'h1', ancestor: true, head: SHA, status: '', siteChanged: ' M site/public/update/latest.json\n M site/public/index.html',
+    shallow: false, hist: 'h1', ancestor: true, head: SHA, status: '', siteChanged: ' M site_official/public/update/latest.json\n M site_official/public/index.html',
     contains: 'origin/main', originMain: ORIG, wfBlob: { tag: 'blob1', main: 'blob1' }, staged: '', ghAuth: true, fbWho: 'dev@example.com', keyOk: true,
     run: { id: 555, path: WORKFLOW, event: 'push', head_sha: SHA, head_branch: TAG, conclusion: 'success', run_attempt: 1 },
     runs: null, artifacts: [art(1, 'asn-installer-unsigned'), art(2, 'asn-site-draft'), art(3, 'asn-aab'), art(4, 'asn-debug')],
@@ -78,12 +78,12 @@ function world(mod = () => {}) {
     }
     if (inDir) {
       if (args[0] === 'add') { ev('git add', args); w.wtFiles = Object.fromEntries(args.slice(2).map(f => [f, fs.readFileSync(path.join(inDir, ...f.split('/')), 'utf8')])); return '' }
-      if (j === 'diff --cached --name-only') return w.siteChanged === '' ? '' : 'site/public/update/latest.json\nsite/public/index.html\n'
+      if (j === 'diff --cached --name-only') return w.siteChanged === '' ? '' : 'site_official/public/update/latest.json\nsite/public/index.html\n'
       if (args[0] === 'commit') { ev('git commit', args); return '' }
       if (j === 'rev-parse HEAD') return `${'f'.repeat(40)}\n`
       throw new Error(`假 git 不認得（-C）：${j}`)
     }
-    const blobM = /^rev-parse (\S+):(site\/public\/\S+)$/.exec(j)
+    const blobM = /^rev-parse (\S+):(site_official\/public\/\S+)$/.exec(j)
     if (blobM) return `${blobM[1] === TAG ? 'tagblob' : (w.mainBlobs[blobM[2]] ?? 'tagblob')}\n`
     if (args[0] === 'tag' && args[1] === '--list') { ev('git tag --list', args); return w.linuxTag ? args[2] : '' }
     if (args[0] === 'push') { w.pushCount++; ev('git push', args); if (w.pushFailTimes >= w.pushCount) throw new Error('rejected'); return '' }
@@ -101,9 +101,9 @@ function world(mod = () => {}) {
     if (j === `rev-parse origin/main:${WORKFLOW}`) return `${w.wfBlob.main}\n`
     if (j === `show ${TAG}:app/src-tauri/tauri.conf.json`) return w.conf
     if (j === `show ${TAG}:app/CHANGELOG.md`) return w.changelog
-    if (j === `show ${TAG}:site/public/index.html`) return w.index
+    if (j === `show ${TAG}:site_official/public/index.html`) return w.index
     if (j === 'diff --cached --name-only') return w.staged
-    const showM = /^show (\S+):(site\/public\/\S+)$/.exec(j)
+    const showM = /^show (\S+):(site_official\/public\/\S+)$/.exec(j)
     if (showM) return showM[2].endsWith('latest.json') ? JSON.stringify({ version: w.mainVersion ?? '0.2.36', platforms: {} }) : w.mainIndex ?? w.index
     if (args[0] === 'diff' && args[1] === '--name-only') return w.siteMoved ?? ''
     if (args[0] === 'checkout') { ev('git checkout', args); for (const [f, t] of Object.entries(w.wtFiles ?? {})) fs.writeFileSync(path.join(repo, ...f.split('/')), t); return '' }
@@ -124,10 +124,10 @@ function world(mod = () => {}) {
     throw new Error(`假 gh 不認得：${j}`)
   }
   const onlineFiles = () => ({
-    '/update/latest.json': fs.readFileSync(path.join(repo, 'site/public/update/latest.json'), 'utf8'),
+    '/update/latest.json': fs.readFileSync(path.join(repo, 'site_official/public/update/latest.json'), 'utf8'),
     [`/update/${EXE_NAME}`]: exe,
     [`/update/${EXE_NAME}.sig`]: w.sigText ?? '',
-    '/': fs.readFileSync(path.join(repo, 'site/public/index.html'), 'utf8'),
+    '/': fs.readFileSync(path.join(repo, 'site_official/public/index.html'), 'utf8'),
     '/skill/version.json': JSON.stringify(SKILL), '/skill/asn-cloud-agent.md': SKILL_MD,
   })
   const deps = {
@@ -166,7 +166,7 @@ function world(mod = () => {}) {
     },
     publishRelease: async args => {
       ev('release', Object.keys(args))
-      w.siteAtRelease = fs.readFileSync(path.join(repo, 'site/public/update/latest.json'), 'utf8')
+      w.siteAtRelease = fs.readFileSync(path.join(repo, 'site_official/public/update/latest.json'), 'utf8')
       w.releaseArgs = args
       if (w.publishFails) throw new Error('release failed')
     },
@@ -201,7 +201,7 @@ test('全流程：順序是 簽章→Release→網站檔推主線→部署→官
   const k = kinds(x.w)
   const at = n => k.indexOf(n)
   assert.ok(at('sign') < at('release') && at('release') < at('git push') && at('git push') < at('git checkout') && at('git checkout') < at('firebase deploy') && at('firebase deploy') < at('asn-cli site') && at('asn-cli site') < at('asn-cli send'), k.join(' > '))
-  const idx = x.w.wtFiles['site/public/index.html']
+  const idx = x.w.wtFiles['site_official/public/index.html']
   assert.match(idx, new RegExp(`ASN_${V}_x64-setup\\.exe`))
   assert.ok(!idx.includes('\r'))
   assert.equal(x.r.completed.length, 13)
@@ -298,11 +298,10 @@ test('多個成功 run：中止並要求 --run-id；給了 --run-id 就用那一
   aborts(await run(w => { w.run.head_sha = 'd'.repeat(40) }, { runId: '555' }), 1, /head_sha/)
 })
 
-// ---- 起手檢查
 const startBad = {
   '淺複製': [w => { w.shallow = true }, /淺複製/],
-  'site/ 歷史讀不到': [w => { w.hist = '' }, /git 歷史/],
-  '工作樹有別的改動': [w => { w.status = ' M relay/asn/src/x.rs\n M site/public/index.html' }, /不乾淨/],
+  'site_official/ 歷史讀不到': [w => { w.hist = '' }, /git 歷史/],
+  '工作樹有別的改動': [w => { w.status = ' M relay/asn/src/x.rs\n M site_official/public/index.html' }, /不乾淨/],
   'HEAD 不是標籤的 commit': [w => { w.head = 'e'.repeat(40) }, /HEAD/],
   '標籤 commit 還沒在 origin': [w => { w.contains = '' }, /origin/],
   'gh 沒登入': [w => { w.ghAuth = false }, /gh/],
@@ -318,7 +317,7 @@ for (const [name, [mod, re]] of Object.entries(startBad)) {
   })
 }
 test('起手檢查：只有兩個網站檔有改動是允許的（重跑）', async () => {
-  const x = await run(w => { w.status = ' M site/public/update/latest.json\n M site/public/index.html' })
+  const x = await run(w => { w.status = ' M site_official/public/update/latest.json\n M site_official/public/index.html' })
   assert.equal(x.r.ok, true, x.r.error)
 })
 test('起手檢查：真的發布時沒有群組代號就中止', async () => {
@@ -360,8 +359,8 @@ test('--dry-run：只跑到版本不退，不呼叫任何發布類函式、不�
   assert.deepEqual(published(x.w), [])
   assert.ok(!kinds(x.w).includes('asn-cli send'))
   assert.ok(!kinds(x.w).includes('tests'))
-  assert.equal(fs.readFileSync(path.join(x.repo, 'site/public/update/latest.json'), 'utf8'), '{"version":"0.2.36"}\n')
-  assert.equal(fs.readFileSync(path.join(x.repo, 'site/public/index.html'), 'utf8'), OLD_INDEX)
+  assert.equal(fs.readFileSync(path.join(x.repo, 'site_official/public/update/latest.json'), 'utf8'), '{"version":"0.2.36"}\n')
+  assert.equal(fs.readFileSync(path.join(x.repo, 'site_official/public/index.html'), 'utf8'), OLD_INDEX)
   assert.ok(fs.existsSync(path.join(x.r.dir, 'site-out', 'latest.json')), '產物寫在暫存資料夾')
   assert.ok(x.r.dir.startsWith(os.tmpdir()))
 })
@@ -418,10 +417,10 @@ test('網站檔推主線：標籤落後 origin/main→提交以最新 origin/mai
   const x = await run(w => { w.originMain = NEWMAIN })
   assert.equal(x.r.ok, true, x.r.error)
   assert.equal(x.w.wtBase, NEWMAIN, '暫存 worktree 要從最新 origin/main 開')
-  assert.deepEqual(Object.keys(x.w.wtFiles).sort(), ['site/public/index.html', 'site/public/update/latest.json'])
-  assert.equal(JSON.parse(x.w.wtFiles['site/public/update/latest.json']).version, V, '內容是本次產生的版本')
-  assert.match(x.w.wtFiles['site/public/index.html'], new RegExp(`ASN_${V}_x64-setup`))
-  assert.deepEqual(x.w.events.find(e => e.k === 'git commit').a.slice(-3), ['--', 'site/public/update/latest.json', 'site/public/index.html'])
+  assert.deepEqual(Object.keys(x.w.wtFiles).sort(), ['site_official/public/index.html', 'site_official/public/update/latest.json'])
+  assert.equal(JSON.parse(x.w.wtFiles['site_official/public/update/latest.json']).version, V, '內容是本次產生的版本')
+  assert.match(x.w.wtFiles['site_official/public/index.html'], new RegExp(`ASN_${V}_x64-setup`))
+  assert.deepEqual(x.w.events.find(e => e.k === 'git commit').a.slice(-3), ['--', 'site_official/public/update/latest.json', 'site_official/public/index.html'])
   const push = x.w.events.find(e => e.k === 'git push').a
   assert.deepEqual(push, ['push', 'origin', `${'f'.repeat(40)}:main`])
   assert.ok(!push.includes('HEAD:main') && !push.includes('--force'))
@@ -434,7 +433,7 @@ test('網站檔推主線：版號只准往前——主線官網的版本比這�
 test('網站檔推主線：標籤之後主線的首頁被別人改過→套在最新主線的首頁上（不拿標籤上的整檔蓋掉）', async () => {
   const x = await run(w => { w.originMain = 'd'.repeat(40); w.mainIndex = `${OLD_INDEX}<p>主線新增的說明</p>\n` })
   assert.equal(x.r.ok, true, x.r.error)
-  const h = x.w.wtFiles['site/public/index.html']; assert.ok(/主線新增的說明/.test(h) && h.includes(`ASN_${V}_x64-setup`))
+  const h = x.w.wtFiles['site_official/public/index.html']; assert.ok(/主線新增的說明/.test(h) && h.includes(`ASN_${V}_x64-setup`))
 })
 test('#2093 貼群組失敗（找不到呼叫者所屬的 Claude 視窗）：不中止，網站檔照樣提交並推送回 main，結果成功並標示貼群組失敗；丟例外也一樣', async () => {
   const x = world()

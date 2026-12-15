@@ -66,11 +66,12 @@ export const AsnAccountCard = {
     const hoverIn = (node, ev) => { if (ev?.pointerType === 'mouse' || ev?.pointerType === undefined) holdThen(node) }
     const hoverOut = ev => { if (ev?.pointerType === 'mouse' || ev?.pointerType === undefined) hideTip() }
     const pressDown = (node, ev) => { if (ev?.pointerType !== 'mouse') holdThen(node, () => { hideTimer = setTimeout(hideTip, SHOW_MS) }) }
-    const pressUp = () => { clearTimeout(holdTimer); holdTimer = 0 }   // 放開只取消「還沒到的長按」，已顯示的留著到時間自己收
+    const pressUp = () => { clearTimeout(holdTimer); holdTimer = 0 }
     onBeforeUnmount(clearTimers)
-    const hasCloud = computed(() => Boolean(props.cloud) || CLOUD_PAIR_VENDORS.includes(props.vendor))
+    const pairableVendor = computed(() => CLOUD_PAIR_VENDORS.includes(props.vendor))
+    const hasCloud = computed(() => Boolean(props.cloud) || pairableVendor.value)
     const cloudTitle = computed(() => cloudTitleOf(props.vendor))
-    return { hasCloud, cloudTitle, lay, view, status, plan, cardKey, ring, ringClass, arc, heading, subline, ageOf, whyId, tipNode, showTip, hideTip, hoverIn, hoverOut, pressDown, pressUp, CLOUD_SLOT_TEXT, LOGIN_LOST_TEXT, SUB_LAPSED_TEXT, DEVICE_BUTTON_TEXT, DEVICE_ROW_TEXT, RING_TEXT, RING_R }
+    return { hasCloud, pairableVendor, cloudTitle, lay, view, status, plan, cardKey, ring, ringClass, arc, heading, subline, ageOf, whyId, tipNode, showTip, hideTip, hoverIn, hoverOut, pressDown, pressUp, CLOUD_SLOT_TEXT, LOGIN_LOST_TEXT, SUB_LAPSED_TEXT, DEVICE_BUTTON_TEXT, DEVICE_ROW_TEXT, RING_TEXT, RING_R }
   },
   template: `<li :class="['asn-acct', lay]" :data-acct-card="cardKey" :data-status="status">
     <header class="asn-acct-head">
@@ -103,7 +104,7 @@ export const AsnAccountCard = {
             <span class="asn-acct-devn" v-if="cloud"><span class="asn-acct-devlabel asn-acct-cloudname" :title="cloud.label">{{ cloud.label }}</span><i class="asn-acct-clouddot" role="img" :title="cloud.text" :aria-label="cloud.text"></i></span>
             <span class="asn-acct-devn" v-else><span class="asn-acct-devlabel asn-acct-cloudtitle" :title="cloudTitle">{{ cloudTitle }}</span><span class="asn-acct-cloudstate">{{ CLOUD_SLOT_TEXT.empty }}</span></span>
           </span>
-          <asn-button fixed class="asn-acct-cloudpair" v-if="!cloud && pairable" :disabled="busy" :aria-label="CLOUD_SLOT_TEXT.pair + ' ' + acct.account" @click="$emit('pair', { vendor, account: acct.account })">{{ CLOUD_SLOT_TEXT.pair }}</asn-button>
+          <asn-button fixed class="asn-acct-cloudpair" v-if="pairable && pairableVendor" :disabled="busy" :aria-label="(cloud ? CLOUD_SLOT_TEXT.pairAgain : CLOUD_SLOT_TEXT.pair) + ' ' + acct.account" @click="$emit('pair', { vendor, account: acct.account })">{{ cloud ? CLOUD_SLOT_TEXT.pairAgain : CLOUD_SLOT_TEXT.pair }}</asn-button>
           <asn-button fixed class="asn-acct-cloudpartners" v-if="cloud && pairable" :disabled="busy" :aria-label="CLOUD_SLOT_TEXT.partners + ' ' + cloud.label" @click="$emit('partners', { node: cloud.node, label: cloud.label })">{{ CLOUD_SLOT_TEXT.partners }}</asn-button>
         </div>
         <div :class="['asn-acct-devrow', { lost: b.state === 'relogin' || b.state === 'expired' }]" v-for="b in rows" :key="b.node">

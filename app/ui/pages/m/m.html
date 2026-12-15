@@ -213,7 +213,7 @@
             <template v-if="acctSw.phase === 'pick' && !acctCur">
               <asn-acct-tabs :tab="acctSw.tab" @pick="setAcctTab"></asn-acct-tabs>
               <p class="m-fine" v-if="acctSw.tab === 'accounts' && !acctMy">{{ ROSTER_TEXT.noList }}</p>
-              <asn-account-list v-if="acctSw.tab === 'accounts' && acctMy" layout="stack" :title="acctMy.title" :empty="acctMy.empty" :notices="acctLoginNotices" :vendors="acctMy.vendors">
+              <asn-account-list v-if="acctSw.tab === 'accounts' && acctMy" layout="stack" :title="acctMy.title" :empty="acctMy.empty" :notices="acctLoginNotices" :vendors="acctMy.vendors" pairable :device-count="acctDevs.length" @add="vendor => openClaim({ vendor })">
                 <template #card="{ vendor: v, acct: a }">
                   <asn-account-card :vendor="v.key" :acct="a" :rows="acctDevRows(v.key, a)" :cloud="acctCloudSlot(v.key, a)" pairable foot-anchor :login-lost="acctLoginLostOf(v.key, a)" layout="stack" :relogin-label="LOGIN_LOST_TEXT.authButton" :result-of="node => acctRowResult(v.key, a, node)" @switch="b => acctDevPress(b, a)" @relogin="b => acctReloginPress(b, a.account)" @pair="openClaim" @partners="openPartners"></asn-account-card>
                 </template>

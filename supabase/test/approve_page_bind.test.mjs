@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-const L = await import('../../site/public/link/logic.mjs')
-const C = await import('../../site/public/link/config.mjs')
+const L = await import('../../site_official/public/link/logic.mjs')
+const C = await import('../../site_official/public/link/config.mjs')
 
 const BIND_PEEK = { kind: 'bind', name: '書房小主機', age_s: 190, replaces_key: false }
 const BIND_PEEK_REPLACE = { ...BIND_PEEK, replaces_key: true }
@@ -124,7 +124,7 @@ const stashFor = (c, t) => JSON.stringify({ v: 'VERIF', s: 'STATE_OK_1234567890a
 test('網址帶綁定短碼、登入回來：不顯示核准、清掉欄位、要求手打；此時送出也不會核准', async () => {
   const m = mount({ search: RETURN, peekBodies: [BIND_PEEK] })
   m.store['asn-link-stash'] = stashFor('ABCD-2345', false)
-  await import(`../../site/public/link/link.mjs?run=${++seq}`)
+  await import(`../../site_official/public/link/link.mjs?run=${++seq}`)
   await settle()
   assert.ok(m.calls.some(c => c.url?.includes('device_code_peek')))
   assert.equal(m.els.request.hidden, true, '不顯示綁定說明')
@@ -140,7 +140,7 @@ test('網址帶綁定短碼、登入回來：不顯示核准、清掉欄位、�
 test('自己輸入綁定短碼後：顯示節點名稱、時間、說明，按確認才送 approve 且帶 bind:true', async () => {
   const m = mount({ search: RETURN, peekBodies: [BIND_PEEK_REPLACE] })
   m.store['asn-link-stash'] = stashFor('ABCD-2345', true)
-  await import(`../../site/public/link/link.mjs?run=${++seq}`)
+  await import(`../../site_official/public/link/link.mjs?run=${++seq}`)
   await settle()
   assert.equal(m.els.code.value, 'ABCD-2345')
   assert.match(m.els.request.textContent, /書房小主機/)
@@ -161,7 +161,7 @@ test('自己輸入綁定短碼後：顯示節點名稱、時間、說明，按�
 test('一般類型：網址帶碼照舊預填並預覽，顯示本人設備說明，核准不帶 bind', async () => {
   const m = mount({ search: RETURN, peekBodies: [HOST_PEEK] })
   m.store['asn-link-stash'] = stashFor('ABCD-2345', false)
-  await import(`../../site/public/link/link.mjs?run=${++seq}`)
+  await import(`../../site_official/public/link/link.mjs?run=${++seq}`)
   await settle()
   assert.equal(m.els.code.value, 'ABCD-2345')
   assert.match(m.els.confirm.textContent, /主機是新版時，核准後會一併登記為你本人的設備/)
@@ -176,7 +176,7 @@ test('一般類型：網址帶碼照舊預填並預覽，顯示本人設備說�
 test('手打時預覽還沒回來就按確認：先顯示說明，不直接核准', async () => {
   const m = mount({ search: RETURN, peekBodies: [BIND_PEEK, BIND_PEEK] })
   m.store['asn-link-stash'] = stashFor('', false)
-  await import(`../../site/public/link/link.mjs?run=${++seq}`)
+  await import(`../../site_official/public/link/link.mjs?run=${++seq}`)
   await settle()
   m.els.code.value = 'abcd2345'
   m.els.code.handlers.input()
@@ -190,7 +190,7 @@ test('手打時預覽還沒回來就按確認：先顯示說明，不直接核�
 
 test('登入往返暫存會記住短碼是不是自己輸入的：網址帶來的不算，輸入過才算', async () => {
   const m = mount({ search: '?code=abcd-2345', peekBodies: [] })
-  await import(`../../site/public/link/link.mjs?run=${++seq}`)
+  await import(`../../site_official/public/link/link.mjs?run=${++seq}`)
   await settle()
   assert.equal(m.els.code.value, 'ABCD-2345')
   await m.btn.handlers.click()
@@ -208,7 +208,7 @@ const submit = m => m.els.form.handlers.submit({ preventDefault() {} })
 const typeCode = (m, v) => { m.els.code.value = v; m.els.code.handlers.input(); m.els.code.handlers.change() }
 const loggedIn = async m => {
   m.store['asn-link-stash'] = stashFor('', false)
-  await import(`../../site/public/link/link.mjs?run=${++seq}`)
+  await import(`../../site_official/public/link/link.mjs?run=${++seq}`)
   await settle()
 }
 
@@ -404,7 +404,7 @@ test('預覽沒有可辨識的類型：提示白話、不顯示核准鈕、也�
 test('判定為綁定類型後，網址列不再留著短碼', async () => {
   const m = mount({ search: RETURN, peekBodies: [BIND_PEEK] })
   m.store['asn-link-stash'] = stashFor('ABCD-2345', true)
-  await import(`../../site/public/link/link.mjs?run=${++seq}`)
+  await import(`../../site_official/public/link/link.mjs?run=${++seq}`)
   await settle()
   assert.ok(m.urls.some(u => /code=/.test(u)), '登入往返先把碼寫回網址')
   assert.equal(m.urls.at(-1), '/link/')
@@ -1170,7 +1170,7 @@ for (const [kind, body, expect] of [['主機', HOST_PEEK, RECHECKED], ['雲端�
     const g = gate()
     const m = mount({ search: RETURN, peekBodies: [body, HOST_PEEK, body], gates: [undefined, g] })
     m.store['asn-link-stash'] = stashFor('', true)
-    await import(`../../site/public/link/link.mjs?run=${++seq}`)
+    await import(`../../site_official/public/link/link.mjs?run=${++seq}`)
     await settle()
     typeCode(m, 'abcd2345')
     await settle()
@@ -1436,7 +1436,7 @@ for (const [kind, body, unreviewed] of [['主機', HOST_PEEK, UNREVIEWED], ['雲
   test(`${kind}：斷網失敗後恢復，按核准會重查、不送，提示是還沒看過說明；碼真的改過仍是剛剛改過`, async () => {
     const m = mount({ search: RETURN, peekBodies: [{ _status: 0 }, body, body, body] })
     m.store['asn-link-stash'] = stashFor('', true)
-    await import(`../../site/public/link/link.mjs?run=${++seq}`)
+    await import(`../../site_official/public/link/link.mjs?run=${++seq}`)
     await settle()
     typeCode(m, 'abcd2345')
     await settle()
