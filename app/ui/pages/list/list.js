@@ -215,11 +215,9 @@ const app = createApp({
       tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage,
       agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats,
       guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct,
-      guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu,
+      guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf,
       openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack
     } = useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPinned, shown, selfHasUpload, avMenu })
-    // 別台的帳號回報自動重讀（#2158）：設備／帳號頁開著時每分鐘檢查一次，讀失敗超過 1 分鐘的、讀成功超過 5 分鐘的再讀；頁面關掉就停。剛登入就立刻讀
-    // 離線中的設備讀過就不再重讀（讀取報錯時才不會每分鐘打一次）；App 在背景不排程，回到前景補一次（report-reload.mjs）
     const deviceOnline = n => isDeviceOnline(n, friends.value, { selfNode: info.node, asn: asnMap.value, cloudOnline: cloudOnline.value })
     const reportScheduler = createReportScheduler({ run: () => accounts.retryReports(otherDeviceNodes(), { isOnline: deviceOnline }), isOpen: devicesOpen, isVisible: () => listSeen(), onVisibleChange: fn => listScreen.onVisibility(fn) })
     watch(devicesOpen, open => { if (open) reportScheduler.start(); else reportScheduler.stop() }, { immediate: true })
@@ -497,7 +495,7 @@ const app = createApp({
       narrowPtr,
       narrowNotice,
       termOpSlotEl,
-      version: info.version, skin, lookNow, paneOnly, sideFolded, sideLocked, backToList, pickTop, NOTICE_TAB, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageMount, chatPeek, chatPeekStyle, NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_CAT_LABEL, NOTICE_CHAT_LEAD, NOTICE_SCREEN_LABEL, noticeView, noticeShown, noticeAll, noticeUnreadN, noticeSelRow, goNotice,noticeTime, markAllNotices, openNoticeRow, accounts, accountLine, deviceMenu, deviceMenuPos, openDeviceMenu, closeDeviceMenu, deviceMenuSwitch, deviceAcct, deviceAcctView, deviceAcctTitleText, closeDeviceAcct, deviceAcctSubmit, voice, voiceCfg, ttsVoices, sttSt, sttText, voiceMsg, saveVoice, installFromSettings, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
+      version: info.version, skin, lookNow, paneOnly, sideFolded, sideLocked, backToList, pickTop, NOTICE_TAB, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageMount, chatPeek, chatPeekStyle, NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_CAT_LABEL, NOTICE_CHAT_LEAD, NOTICE_SCREEN_LABEL, noticeView, noticeShown, noticeAll, noticeUnreadN, noticeSelRow, goNotice,noticeTime, markAllNotices, openNoticeRow, accounts, accountLine, deviceMenu, deviceMenuPos, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, deviceMenuSwitch, deviceAcct, deviceAcctView, deviceAcctTitleText, closeDeviceAcct, deviceAcctSubmit, voice, voiceCfg, ttsVoices, sttSt, sttText, voiceMsg, saveVoice, installFromSettings, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       upd, autoCheck, checkUpdate, installUpdate, updateNoticeText, progressText, progressPct,
       reloginBar, LOGIN_NOT_SAVED_TEXT, LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS, dismissNotSaved, dismissReloginBar, goLogin: isPhone ? () => narrowGoto.panel('setting', 'me') : goLogin, rosterFail, retryRoster, sysAlert, retrySysAlert, partnerSync, retryPartnerSync, localNotices, localConfirm, dismissLocalNotice, askLocalNotice, cancelLocalNotice, confirmLocalNotice, roomsNote, refreshRooms,
       frame, FRAMES, FRAME_LABEL, setFrame, closeTo, CLOSE_CHOICES, CLOSE_LABEL, setCloseTo, trayOk, autostart, setAutostart, RESIZE_DIRS, resizeFrom, avMenu,
