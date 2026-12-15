@@ -11,10 +11,9 @@ import zlib from 'node:zlib'
 import { SCENARIOS } from '../smoke/smoke-lib.mjs'
 import {
   DEFAULT_COLOR_TOLERANCE, DEFAULT_PIXEL_TOLERANCE, cjkProbeSource, cjkVerdict, clockSource, compareImages, coverage, crc32, decodePng, diffLines, encodePng,
-  formatReport, isMonochrome, pageOf, parseShard, parseShotArgs, shardScenarios, rowStatus, sampleScenarios, scenarioGroup, shotScenarios, sideBySide, snapshotSource, strictFailed, toolBroken, UNSTABLE_SCENARIOS,
+  formatReport, isMonochrome, pageOf, parseShard, parseShotArgs, shardScenarios, rowStatus, sampleScenarios, scenarioGroup, scenarioWidth, shotScenarios, sideBySide, snapshotSource, strictFailed, toolBroken, UNSTABLE_SCENARIOS,
 } from '../smoke/shots/ui-shots-lib.mjs'
 
-// 合成圖：fn(x, y) -> [r, g, b, a]
 const make = (w, h, fn) => { const data = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data.set(fn(x, y), (y * w + x) * 4); return { width: w, height: h, data } }
 const solid = (w, h, c) => make(w, h, () => c)
 
@@ -327,6 +326,23 @@ test('#3251 --page m／--shard i/n：只挑手機頁；各片互不重疊、合�
   const o = parseShotArgs(['--base', 'a', '--new', 'b', '--page', 'm', '--shard', '2/6', '--pixel-tolerance', '0'])
   assert.deepEqual([o.page, o.shard, o.pixelTolerance], ['m', { index: 2, total: 6 }, 0])
   for (const bad of ['0/4', '5/4', '2', 'a/b', '1/0']) assert.throws(() => parseShard(bad), /--shard/, bad)
+})
+
+test('#4306 --page list --max-width 500：只挑清單頁寬度 500 以下的窄版；6 片都分得到、三套外觀都在；壞值有清楚的錯', () => {
+  const narrow = shotScenarios(SCENARIOS, [], { page: 'list', maxWidth: 500 })
+  const list = shotScenarios(SCENARIOS, [], { page: 'list' })
+  assert.ok(narrow.length >= 60, `窄版情境 ${narrow.length} 個，太少`)
+  assert.ok(narrow.every(s => pageOf(s) === 'list' && scenarioWidth(s) <= 500), '只能有清單頁、寬度 500 以下')
+  assert.deepEqual(narrow.map(s => s.name), list.filter(s => scenarioWidth(s) <= 500).map(s => s.name), '清單頁寬度 500 以下的一個都不能漏')
+  assert.ok(narrow.some(s => scenarioWidth(s) === 500) && narrow.some(s => scenarioWidth(s) === 360), '500 本身要算進來，360 也要有')
+  assert.ok(list.some(s => scenarioWidth(s) > 500) && !narrow.some(s => scenarioWidth(s) > 500), '寬度上限真的有篩')
+  for (const skin of ['aero', 'modern', 'line']) assert.ok(narrow.some(s => (s.state?.skin ?? 'aero') === skin), `窄版要涵蓋外觀 ${skin}`)
+  const parts = Array.from({ length: 6 }, (_, i) => shardScenarios(narrow, { index: i + 1, total: 6 }))
+  assert.ok(parts.every(p => p.length >= 6), `6 片每片都要有情境：${parts.map(p => p.length).join('、')}`)
+  assert.deepEqual(shotScenarios(SCENARIOS, [], { page: 'list', maxWidth: 0 }), list, 'maxWidth 0＝不限寬度')
+  assert.equal(parseShotArgs(['--base', 'a', '--new', 'b']).maxWidth, 0)
+  assert.equal(parseShotArgs(['--base', 'a', '--new', 'b', '--page', 'list', '--max-width', '500']).maxWidth, 500)
+  for (const bad of ['0', '-1', 'x', '']) assert.throws(() => parseShotArgs(['--base', 'a', '--new', 'b', '--max-width', bad]), /--max-width/, bad)
 })
 
 test('#3251 容許值 0：差一個像素就判不過（--pixel-tolerance 0），預設 0.1% 仍然放行', () => {

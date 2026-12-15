@@ -1,9 +1,3 @@
-// 畫面截圖比對（#1763 T2）：對「基準 ui」與「新 ui」各自跑同一組情境（既有 smoke 情境裡帶 shot 的子集），
-// 取得截圖、結構快照，逐情境比對，產出報告。預設只報告、結束碼 0；加 --strict 才在有差異時結束碼 1。
-//   node test/smoke/shots/ui-shots.mjs --base <ui 資料夾> --new <ui 資料夾> [--out <資料夾>] [--only 名稱片段,…] [--limit N] [--page m|list|chat…（只跑該頁面的情境）] [--shard i/n（分片並行，每份互不重疊）]
-//                             [--strict] [--mobile-tolerance] [--include-unstable] [--pixel-tolerance 0.001] [--color-tolerance 0] [--jobs 並行情境數，預設 1；大於 1 時畫面可能因計時器而不穩，只在探勘時用] [--timeout 毫秒] [--browser 路徑] [--list]
-// 輸出（--out，預設暫存資料夾）：report.md；base/、new/（每情境的 .png 與 .txt 結構快照）；diff/（有差異的情境：差異圖、並排圖、結構差異 .diff）。
-// 起瀏覽器、假 Tauri、視窗尺寸、等 Vue 掛上都沿用 smoke-ui／smoke-lib 的做法；只用系統已裝的 Chrome／Edge，不下載；伺服器只綁 127.0.0.1。
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -25,9 +19,9 @@ try { opts = parseShotArgs(process.argv.slice(2)) } catch (e) { fatal(e.message)
 let scenarios
 if (opts.exact) {
   if (opts.only.length) fatal('--exact 與 --only 不能一起用')
-  try { scenarios = exactScenarios(shotScenarios(SCENARIOS, [], { includeUnstable: opts.includeUnstable, page: opts.page }), opts.exact) } catch (e) { fatal(e.message) }
-} else scenarios = shotScenarios(SCENARIOS, opts.only, { includeUnstable: opts.includeUnstable, page: opts.page })
-if (!scenarios.length) fatal(`沒有符合 --only ${opts.only.join(',')}${opts.page ? ` --page ${opts.page}` : ''} 的情境（只有帶 shot 的情境會參與比對）`)
+  try { scenarios = exactScenarios(shotScenarios(SCENARIOS, [], { includeUnstable: opts.includeUnstable, page: opts.page, maxWidth: opts.maxWidth }), opts.exact) } catch (e) { fatal(e.message) }
+} else scenarios = shotScenarios(SCENARIOS, opts.only, { includeUnstable: opts.includeUnstable, page: opts.page, maxWidth: opts.maxWidth })
+if (!scenarios.length) fatal(`沒有符合 --only ${opts.only.join(',')}${opts.page ? ` --page ${opts.page}` : ''}${opts.maxWidth ? ` --max-width ${opts.maxWidth}` : ''} 的情境（只有帶 shot 的情境會參與比對）`)
 const baseUi = path.resolve(opts.base), newUi = path.resolve(opts.new)
 const intended = opts.base && opts.new ? loadIntended(baseUi, newUi, new Set(shotScenarios(SCENARIOS, [], { includeUnstable: opts.includeUnstable }).map(s => s.name))) : { names: new Map(), problems: [] }
 scenarios = shardScenarios(sampleScenarios(scenarios, opts.limit, intended.names.keys()), opts.shard)
@@ -36,7 +30,7 @@ if (opts.repeat > 1 && scenarios.length !== 1) fatal(`--repeat 只能用在剛�
 if (opts.list) {
   for (const s of scenarios) console.log(`${s.name}\t${s.page}\t${scenarioWidth(s)}\t${scenarioSkin(s)}`)
   const cov = coverage(scenarios)
-  if (opts.page || opts.shard) cov.missing = []
+  if (opts.page || opts.maxWidth || opts.shard) cov.missing = []
   console.log(`共 ${scenarios.length} 個情境${cov.missing.length ? `；缺：${cov.missing.join('、')}` : ''}`)
   process.exit(0)
 }
