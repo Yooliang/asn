@@ -48,11 +48,9 @@ export function useBarSources({ bar, say, fid, opLine, voiceNote, voiceFail, sho
     say({ key: 'voice', text, tone: voiceFail.value ? 'fail' : 'plain', priority: BAR_PRIORITY.voice, seconds: 0, record: fresh ? undefined : false })
   }, { immediate: true })
   watch(() => (showWaiting.value ? fid() : ''), on => {
-    if (on) say({ key: 'waiting', text: '✎ 已送出，等對方回信…', priority: BAR_PRIORITY.other, seconds: 0, record: false })
+    if (on) say({ key: 'waiting', text: '✎ 已送出，等對方回信…', priority: BAR_PRIORITY.other, seconds: 3, record: false })
     else bar.withdraw('waiting')
   }, { immediate: true })
-  // 別台電腦正連到這台的終端（看或打字）：不屬於哪位夥伴（沒有 friendId），每個開著的對話窗格都寫同一句；
-  // 不自己消失（seconds: 0），連線結束、名單變空才撤回；不留記錄
   watch(() => (viewedLine.value ? viewedLine.value.text + '\n' + viewedLine.value.tail : ''), () => {
     const v = viewedLine.value
     if (!v) { bar.withdraw('viewed'); return }
