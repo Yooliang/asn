@@ -7,7 +7,7 @@ import { getLocal, setLocal } from './local-prefs.mjs'
 export const SKINS = ['aero', 'modern', 'line']
 export const SKIN_LABEL = { aero: '復古 Aero', modern: '現代 Flat', line: '清新 Bubble' }   // 設定的外觀選項（電腦、手機都用）；不加「原本的樣子」這類描述（擁有者 11-15）
 export const SKIN_SHORT = SKIN_LABEL   // 設定分類的一行摘要用
-export const DEFAULT_SKIN = 'aero'   // 舊使用者升級後維持原本的樣子，要換自己到「設定 → 外觀」選
+export const DEFAULT_SKIN = 'aero'
 export const SKIN_KEY = 'asnSkin'
 export const normalizeSkin = v => (SKINS.includes(v) ? v : DEFAULT_SKIN)
 export const AERO_LINK_ID = 'skin-aero-css'
@@ -20,7 +20,6 @@ export function setSkinAttr(doc, s) {
 }
 
 
-/** 套用到這個視窗並記下來（讓其他視窗與下次開啟一開始就是這一套） */
 export function applySkin(v, { doc = globalThis.document, storage } = {}) {
   const s = normalizeSkin(v)
   setSkinAttr(doc, s)

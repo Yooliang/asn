@@ -13,6 +13,7 @@
 .pmodel.off .pmodel-tag{color:#9a3b14}
 .pmodel-tag.is-out{color:var(--accent)}
 .pdevice.on{border-color:var(--accent);background:#e6f1fc}
+.buddy:hover{background:#e6f1fc;border-color:#b8d6f2}
 .op-strip-row{background:#e6f1fc;color:var(--title-fg)}
 .op-strip-row.is-failed{background:#fde8e6;color:#7a1710}
 .op-strip-row.is-done{background:#e4f5e6}
@@ -30,6 +31,7 @@
 .m-body.md-on th,.m-body.md-on td{border-color:rgba(74,93,115,.3)}
 .m-body.md-on th{background:rgba(0,0,0,.06)}
 .m-body.md-on a,.m-body.md-on .msg-ref{color:#1a5fb4}
+.tool:hover{border-color:#8fb6de;background:linear-gradient(#fbfdff,#d6e8fa)}
 .picker{background:var(--panel);border-color:#7a9ec4;box-shadow:0 6px 18px rgba(0,30,70,.25)}
 .picker button{border-color:transparent;background:none}
 .picker button:hover{border-color:#8fb6de;background:#e6f1fc}
