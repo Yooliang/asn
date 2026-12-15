@@ -119,19 +119,18 @@ test('roster：時鐘往回跳，最多等 30 秒', () => {
 })
 
 test('接線：list.js、m.js 的門鈴把內容交給 roomBells，不再直接重抓', () => {
-  const list = jsSource('ui/pages/list/list.js'), m = jsSource('ui/pages/m/m.js')
-  for (const [name, src] of [['pages/list/list.js', list], ['pages/m/m.js', m]]) {
+  const list = jsSource('ui/pages/list/list.js')
+  for (const [name, src] of [['pages/list/list.js', list]]) {
     const top = src.split('\n').find(l => /^\s*core\.on\('relay-bell'/.test(l))
     assert.ok(top, `${name} 頂層門鈴不見了`)
     assert.ok(/core\.on\('relay-bell', p => \{[^\n]*roomBells\.ring\(p\)/.test(top), `${name} 要把門鈴內容交給 roomBells.ring`)
     assert.ok(!/refreshRooms\('bell'\)|roomsHook\.refresh/.test(top.split('//')[0]), `${name} 門鈴不能繞過分流直接重抓`)
   }
   assert.ok(list.includes("createRoomBellGate({ refresh: () => void refreshRooms('bell'), counter: roomPollCounter })"))
-  assert.ok(m.includes('createRoomBellGate({ refresh: () => void roomsHook.refresh?.() })'))
 })
 
 test('接線：每次重抓群組清單都先告訴 roomBells', () => {
-  for (const f of ['../ui/pages/list/list.js', '../ui/pages/m/m.js']) {
+  for (const f of ['../ui/pages/list/list.js']) {
     const lines = jsSource(f.slice(3)).split('\n')
     const i = lines.findIndex(l => /^\s*(?:export )?async function refreshRooms\(/.test(l))
     assert.ok(i >= 0, f)

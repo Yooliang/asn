@@ -8,8 +8,7 @@ import { fileURLToPath } from 'node:url'
 const ui = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..', 'ui')
 const read = name => fs.readFileSync(path.join(ui, name), 'utf8')
 const css = read('themes/base/style.css')
-// 小提醒視窗（toast）一下就關，不放
-const PAGES = ['list', 'chat', 'login', 'onboard', 'panel', 'm', 'askpass', 'setup-progress']
+const PAGES = ['list', 'chat', 'login', 'onboard', 'panel', 'askpass', 'setup-progress']
 
 test('提示預設不顯示；只有 #app 還帶 v-cloak 才顯示，而且先等一段時間，平常開啟不會閃', () => {
   const rule = css.match(/#app\[v-cloak\]~\.boot-fail\{([^}]*)\}/)
