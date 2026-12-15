@@ -126,7 +126,7 @@ jobs:
     needs: guard
     if: needs.guard.outputs.auto == 'true'
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     permissions:
       contents: read
     defaults:
