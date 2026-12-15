@@ -70,7 +70,7 @@ test('戊：waiting_login 與 login 同規則（已恢復不列、同台同主�
 })
 
 test('接線：手機把設備樹與帳號列表合併後的現況（claudeLoginLostEither，#2730 補）與現在時間交給 noticeGoRows', () => {
-  assert.match(jsSource('ui/pages/m/use-peers-settings.mjs'), /noticeGoRows\(noticeLog\.value, \{ now: Date\.now\(\), loginLost: node => claudeLoginLostEither\(acctDevs\.value, acctRoster\.value, node\), quotaOut: \(node, since\) => claudeQuotaOutFromRoster\(acctRoster\.value, node, \{ since \}\), chatState: chatStateIn\(friends\.value\) \}\)/)
+  assert.match(jsSource('ui/parts/notice-page.mjs'), /noticeGoRows\(log\.value, \{\n\s*now: Date\.now\(\),\n\s*loginLost: node => claudeLoginLostEither\(devices\.value, roster\.value, node\),\n\s*quotaOut: \(node, since\) => claudeQuotaOutFromRoster\(roster\.value, node, \{ since \}\),\n\s*chatState: chatStateIn\(friends\.value\),\n\s*\}\)/)
 })
 
 test('現況取自真的 buildDeviceTree 產出：登入失效＝true、已回報且正常＝false、沒回報＝不知道', () => {

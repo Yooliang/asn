@@ -60,10 +60,8 @@ test('指紋圖形放在線條圖示裡（同一份給現代外觀與復古 Aero
 })
 
 test('接線：電腦版只有手機那幾列畫圖示；兩邊都註冊元件；沒有舊膠囊與狀態行的死碼', () => {
-  // 設備列搬進 AsnDeviceRow（#1763 C7a）：殼只替手機（不含本機）算 deskFpMark，元件畫 <fp-mark>
   assert.match(read('ui/parts/device-list.mjs'), /<fp-mark v-if="fp" :kind="fp\.kind" :label="fp\.label">/)
-  assert.match(read('ui/pages/m/m.js'), /app\.component\('fp-mark', FpMark\)/)
-  assert.doesNotMatch(read('ui/pages/m/m.html'), /:on="|tagConfirmed|tagUnconfirmed/)
+  assert.match(read('ui/lib/settings/settings-panel.mjs'), /components: \{[^}]*\bFpMark\b/)
   assert.doesNotMatch(styleCss() + read('ui/themes/base/mobile.css'), /\.dv-line\{|\.m-dv-line\{|\.dv-tag\.fp\{/)
 })
 
