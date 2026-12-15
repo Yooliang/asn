@@ -1,4 +1,3 @@
-// 後台往來記錄 → 本機對話記錄的合併（#108，純函式，瀏覽器與 node 共用）。
 import { normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { chatNoteEntry, isChatNote } from './chat-note.mjs'

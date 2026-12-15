@@ -403,7 +403,7 @@ export class AsnCore {
             this.log(`pull item failed (${String(m.id).slice(0, 8)} #${n}): ${e.message}`)
             if (n >= ITEM_RETRY_MAX) {
               this.itemFails.delete(m.id); this.seen.add(m.id); ids.push(m.id); this.log(`pull item dropped (${String(m.id).slice(0, 8)})`)
-              try { const r = routeMail(this.friends, m); if (this.friends.has(r.id)) notify('mail_unshown', {}, this.#recordCtx(r.id)) } catch { /* 連留一行都做不到就算了 */ }
+              try { const r = routeMail(this.friends, m); if (this.friends.has(r.id)) notify('mail_unshown', {}, this.#recordCtx(r.id)) } catch (err) { this.log(`pull item drop note failed (${String(m.id).slice(0, 8)}): ${err.message}`) }
             }
           }
         }
@@ -447,7 +447,6 @@ export class AsnCore {
     const photos = normalizePhotos(m.attachments)
     const text = stripPhotoLines(stripNudge(body), photos.length)
     const shown = Boolean(text) || photos.length > 0
-    // 往來記錄（打開對話／回前景）可能已先把這封補進記錄、後台還沒 ack 又回給 pull：記錄已有就不再推一列（提示與未讀照舊，這是新到的信）
     const rid = m.fanout_id ?? m.id
     const dup = lg.some(x => x.id === rid || x.id === m.id || x.rid === rid)
     if (shown && !nudge && !dup && m.unaddressed === true) notify('mail_unaddressed', { peer: plain(f.nick) }, this.#recordCtx(r.id, { t }))
