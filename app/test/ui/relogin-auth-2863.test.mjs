@@ -41,7 +41,7 @@ test('舊字與新字只在資料層認：程式名、逾時句、授權碼不�
   assert.deepEqual(AGAIN_PURPOSES, [AGAIN_PURPOSE, AUTH_AGAIN_TEXT])
   assert.ok(isAgainPurpose(AGAIN_PURPOSE) && isAgainPurpose(AUTH_AGAIN_TEXT) && isAgainPurpose(`${AUTH_AGAIN_TEXT}${mark(SID)}`))
   assert.ok(!isAgainPurpose('別的用途') && !isAgainPurpose(`${AUTH_AGAIN_TEXT}多一句`))
-  for (const old of [LOGIN_PROGRAM, TIMED_OUT_TEXT, AGAIN_PURPOSE]) for (const f of ['parts/relogin-drawer.mjs', 'parts/auth-entry.mjs', 'pages/m/m.html', 'pages/m/use-account-switch.mjs']) assert.ok(!ui(f).includes(old), `${f} 不該有舊字`)
+  for (const old of [LOGIN_PROGRAM, TIMED_OUT_TEXT, AGAIN_PURPOSE]) for (const f of ['parts/relogin-drawer.mjs', 'parts/auth-entry.mjs']) assert.ok(!ui(f).includes(old), `${f} 不該有舊字`)
 })
 
 test('抽屜文字整條流程用「授權」，沒有「登入」', () => {
@@ -444,9 +444,8 @@ test('手機殼：兩個插槽各放一個入口；按下去才交給外殼打�
 })
 
 test('外殼接線：手機殼與電腦殼都在兩個插槽放同一個入口元件；電腦的寬窄兩版都交給同一個抽屜', () => {
-  const mhtml = ui('pages/m/m.html')
   const panel = ui('lib/settings/settings-panel.mjs')
-  for (const src of [mhtml, panel]) {
+  for (const src of [panel]) {
     assert.match(src, /<template #auth-new="\{ dev \}"><asn-auth-entry kind="new" :dev="dev"/)
     assert.match(src, /<template #auth-row="\{ dev, account \}"><asn-auth-entry kind="row" :dev="dev" :account="account"/)
   }
@@ -457,8 +456,4 @@ test('外殼接線：手機殼與電腦殼都在兩個插槽放同一個入口�
   assert.match(ui('pages/list/list.js'), /drawerEnabled: \(\) => accountAuthApi\?\.supported\?\.\(\) === true/)
   assert.match(ui('pages/list/list.js'), /verifyApi: isPhone \? knownPeers : makeDeskPeerVerify\(\)/)
   assert.match(ui('pages/list/ops-transport.mjs'), /accountAuth: accountAuthApi/)
-  const sw = ui('pages/m/use-account-switch.mjs')
-  assert.match(sw, /authApi: accountAuth, verifyApi: knownPeers/)
-  assert.match(sw, /onAuthorized: \(\{ node \}\) => \{ void loadRoster\(\); void loadAcct\(node, true\) \}/)
-  assert.match(sw, /route: route \|\| authRouteOf\(dev\)/)
 })

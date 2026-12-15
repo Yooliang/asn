@@ -27,23 +27,6 @@ test('電腦：整合模式的分頁走 openChat；分離模式的對話視窗�
   assert.match(read('ui/pages/chat/chat.html'), /<chat-pane :open-member="openMember"/)
 })
 
-test('手機：跳之前在群組那一筆記錄記 jumpFrom／jumpTo、記憶體記 memberJump；返回時三個條件都成立才換回群組，標記用一次就拿掉；名單開著先退掉名單那一筆', () => {
-  const js = jsSource('ui/pages/m/m.js')
-  assert.match(js, /history\.replaceState\(\{ \.\.\.\(history\.state \?\? \{\}\), jumpFrom: from, jumpTo: id \}, ''\)\n?\s*setMemberJump\(\{ from, to: id \}\)/)
-  // 換到 from／to 以外的人，記憶體裡的這一次就作廢（審查 #1516：之後的返回鍵不能把人拉回群組）
-  assert.match(js, /watch\(lastChat, v => \{ if \(memberJump && v !== memberJump\.from && v !== memberJump\.to\) memberJump = null \}\)/)
-  assert.match(js, /const back = !fourthNav\.busy\(\) && memberJump && memberJump\.from === j\.jumpFrom && memberJump\.to === j\.jumpTo && lastChat\.value === memberJump\.to/, '程式自己退記錄（busy）不算；要跟記憶體那一次一致')
-  const pop = js.slice(js.indexOf('const j = e.state'), js.indexOf('fourthNav.onPop(e.state)'))
-  assert.ok(pop.indexOf("history.replaceState(rest, '')") < pop.indexOf('if (back)'), '標記不管有沒有用到都拿掉')
-  assert.match(pop, /if \(back\) \{ memberJump = null; lastChat\.value = jumpFrom \}/)
-  assert.match(js, /if \(offline\.isClosing\(\) \|\| fourthNav\.busy\(\)\) return true[^\n]*\n\s*afterOffline = jump; closeOffline\(\)/, '名單收不起來時不留著等')
-  assert.match(read('ui/parts/phone-frame.mjs'), /@click="\$emit\('pick-offline', it\)" @keydown\.enter\.prevent="\$emit\('pick-offline', it\)" @keydown\.space\.prevent="\$emit\('pick-offline', it\)"/)
-  assert.match(read('ui/pages/m/m.html'), /@pick-offline="pickOffline"/)
-  assert.match(js, /const id = memberFriendId\(key, partnerId, core\?\.friends\)/, '#2479 手機也用成員的夥伴代號找人')
-  assert.match(js, /if \(openMember\(it\.key, chatFriend\.value\?\.partners\?\.\[it\.key\]\) === false\) \{ closeOffline\(\); roomNote\.value = MEMBER_NOT_FRIEND \}/)
-  assert.match(read('ui/pages/m/m.html'), /:open-member="openMember" :skin="prefs\.skin"/)
-})
-
 test('樣式：可點的名字、頭像只多游標與焦點框（靜止時畫面不變）', () => {
   const css = styleCss()
   assert.match(css, /\.can-jump\{cursor:pointer\}/)

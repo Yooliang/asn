@@ -6,7 +6,7 @@ import { notifyPlan as desktopPlan } from '../../ui/lib/settings/prefs.mjs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { contextAlertText, contextLabel, createContextWatch, pctOf } from '../../ui/lib/account/context-usage.mjs'
-import { memStore, sleep } from '../helpers.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { memStore, sleep } from '../helpers.mjs'
 import { PID, fid, withCodes } from '../fake-relay.mjs'
 
 test('pctOf：0～100 的數字四捨五入成整數，其餘當沒有', () => {
@@ -118,10 +118,6 @@ test('核心：視窗不在名單，用量不沿用舊值（離線留著的那�
 test('接線：電腦版與手機版名單都顯示用量小字；手機橫幅有「換班接手」按鈕並接到同一個換手流程', async () => {
   const { readFileSync } = await import('node:fs')
   const rd = f => readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
-  for (const f of ['pages/list/list.html', 'pages/m/m.html']) assert.match(rd(f), /<span class="b-ctx" :class="\{ danger: contextLabel\(c\)\.danger \}" v-if="contextLabel\(c\)">\{\{ contextLabel\(c\)\.text \}\}<\/span>/, f)
-  assert.match(rd('pages/m/m.html'), /<button class="m-banner-act"[^>]*v-if="banner\.handover" @click\.stop="bannerHandover">換班接手<\/button>/)
-  const js = jsSource('ui/pages/m/m.js')
-  assert.match(js, /async function bannerHandover\(\)[\s\S]*pickOp\('handover'\)/, '直接帶到換班接手的確認框')
-  assert.match(js, /bannerHandover, contextLabel/, '要交給樣板')
+  for (const f of ['pages/list/list.html']) assert.match(rd(f), /<span class="b-ctx" :class="\{ danger: contextLabel\(c\)\.danger \}" v-if="contextLabel\(c\)">\{\{ contextLabel\(c\)\.text \}\}<\/span>/, f)
   assert.match(rd('pages/list/list.js'), /contextLabel, avOf/, '電腦版要交給樣板')
 })

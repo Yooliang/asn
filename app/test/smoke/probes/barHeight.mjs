@@ -1,26 +1,12 @@
-// 冒煙探測「對話最下面那一條高度一致」（probe.barHeight）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-// 擁有者：「我可以接受內容變換來變換去，但是不要高度跟著變化」。額度列、等回信、跳轉、存檔、照片、語音、夥伴操作、遠端看／打字的那一條（.typing）
-// 在電腦與手機都要是同一個高度（--bar-h，含上邊線）；一律一行、字多了用「…」截尾、條上沒有任何按鈕（開發紀律四之二）。
-// 做法：掛上真的對話窗後，直接用底部條的固定函式（setup 裡的 say／bar）與各來源的現有入口讓那一條輪流換成各種內容，每換一次量一次真的版面（getBoundingClientRect），不是只看樣式字。
-// 電腦版另加「別台連線」（beingViewed）幾種內容，並用真排版量名字與「正在遠端…」之間的空隙（jsdom 量不到空白被吃掉，見 term-viewed.mjs）。
-// 手機另外量額度列的點擊範圍：視覺高度 32px，上下各補 4px 的 ::before（宣告共 40px，由 bar-guard.test.mjs 守）；真瀏覽器用 elementFromPoint 一格一格探。
-// 已知取捨（領隊與擁有者知情）：條貼著螢幕底邊，下方那 4px 在畫面外點不到，所以實際量到的可點範圍是 35px，低於畫面規範「手機最小觸控目標 40px」；
-// 要再多只能往上吃掉輸入列工具鈕（44px 高）的底部（會搶走工具鈕的點擊），沒有做。下面的 35 是實測值，不是規範值。
 import { SKIN_PAIRS } from '../smoke-skins.mjs'
 import { SLEEP_JS } from '../smoke-probe-js.mjs'
 
-// 條高（--bar-h，含上邊線）。量測用的名稱照一般機器名與夥伴名的長度（客廳電腦、asn阿藍），遠端狀態列的字取自真的常數
 export const BAR_HEIGHT = 32
-// 規範的手機最小觸控目標（畫面規範第二節「手機最小觸控目標 40px 高」）：實測沒有達到，留在這裡只是為了讓報告與探測失敗訊息對照
-export const PHONE_TAP_SPEC = 40
-// 手機額度列在畫面底邊時實測可點的範圍：上方補的 4px ＋ 用量列 31px（條高 32 扣掉上邊線 1px）＝ 35px。
-// 出處：2026-12-06 用 probe-tap 腳本在真瀏覽器（手機寬 390、aero）對 .typing .usage-bar 逐像素 elementFromPoint 量到，三套外觀一樣。探測用它當下限：再變小就紅
-export const PHONE_TAP_MEASURED_MIN = 35
 
-export const barHeightProbeSource = ({ mode }) => `(async () => {
+export const barHeightProbeSource = () => `(async () => {
   try {
   ${SLEEP_JS}
-  const phone = ${JSON.stringify(mode)} === 'phone', WANT = ${BAR_HEIGHT}, TAP_MIN = ${PHONE_TAP_MEASURED_MIN}, TAP_SPEC = ${PHONE_TAP_SPEC};
+  const WANT = ${BAR_HEIGHT};
   const settle = () => sleep(120);
   // 掛上的 Vue 元件實例：從根容器的虛擬節點往下找，找有 barLook 的那一個（＝對話窗）
   const panes = () => {
@@ -97,14 +83,12 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
   // 別台電腦連到這台（只有電腦版有 beingViewed，手機不給）：條上寫「名字 正在遠端查看／操控」，紅色（danger）、一行、沒有按鈕。
   // 名單換在名單頁收事件的那個 ref（Rust 事件寫的那一份，名單頁再傳給對話窗）：直接改對話窗的 props，名單頁一重畫就被蓋回去（實測連做 40 次會有 1 次）。
   // 條上分兩段：名字（.bar-text）＋固定尾巴，名字與尾巴之間的空白算在名字那一段（見 term-viewed.mjs）
-  if (!phone) {
-    try { ({ beingViewed: viewedRef } = await import('/pages/list/core-roster.mjs')) } catch (e) { return { ok: false, why: '載不到名單頁的別台連線名單：' + (e && e.message || e) } }
-    if (!viewedRef || !Array.isArray(viewedRef.value)) return { ok: false, why: '名單頁的別台連線名單不是預期的形狀（要是裝著陣列的 ref）' };
-  }
+  try { ({ beingViewed: viewedRef } = await import('/pages/list/core-roster.mjs')) } catch (e) { return { ok: false, why: '載不到名單頁的別台連線名單：' + (e && e.message || e) } }
+  if (!viewedRef || !Array.isArray(viewedRef.value)) return { ok: false, why: '名單頁的別台連線名單不是預期的形狀（要是裝著陣列的 ref）' };
   const viewer = (id, who, input) => ({ id, who, window: 'asn阿藍', input, partnerId: null });
   const setViewed = list => async () => { viewedRef.value = list };
   const VIEWED_WHO = '客廳電腦（指紋 1a2b3c4d）', VIEWED_LONG_WHO = '辦公室三樓會議室旁邊那台很久沒重開的舊電腦'.repeat(3) + '（指紋 1a2b3c4d，第一次連線）';
-  if (!phone) variants.push(
+  variants.push(
     { name: '別台連線：只看畫面', cls: 'typing-danger', gap: true, tailFixed: '正在遠端查看', only: VIEWED_WHO + ' 正在遠端查看', set: setViewed([viewer('v1', VIEWED_WHO, false)]) },
     { name: '別台連線：打字', cls: 'typing-danger', gap: true, tailFixed: '正在遠端操控', only: VIEWED_WHO + ' 正在遠端操控', set: setViewed([viewer('v1', VIEWED_WHO, true)]) },
     // 多位：名字後面直接接「等 3 人…」，名字那一段結尾沒有空白（打字的排前面：手機）
@@ -167,20 +151,11 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
   // 額度列整條都是用量列：手機整條可按（升起抽屜）；視覺高度 32px，手機點得到的範圍要 ≥ 實測下限 35px（低於規範 40px，已知取捨）
   await reset();
   const strip = bar(), ub = strip.querySelector('.usage-bar');
-  let tapNote = '';
   if (!ub) bad.push('額度列：條裡沒有用量列');
   else {
     const sr = strip.getBoundingClientRect(), ur = ub.getBoundingClientRect(), cs = getComputedStyle(strip);
     const inner = sr.height - parseFloat(cs.borderTopWidth) - parseFloat(cs.borderBottomWidth);
     if (Math.abs(ur.height - inner) > 0.5) bad.push('額度列：用量列沒有撐滿整條（用量列 ' + ur.height + '、條內 ' + inner + '）');
-    if (phone) {
-      if (getComputedStyle(ub).cursor !== 'pointer') bad.push('手機額度列整條要能按（cursor 要是 pointer）');
-      const x = Math.round(ur.left + ur.width / 2);
-      let tap = 0;
-      for (let y = Math.floor(ur.top) - 10; y <= Math.ceil(ur.bottom) + 10; y++) { const el = document.elementFromPoint(x, y); if (el && (el === ub || ub.contains(el))) tap++ }
-      tapNote = '點擊範圍＝' + tap;
-      if (tap < TAP_MIN) bad.push('手機額度列點擊範圍只有 ' + tap + 'px，實測下限是 ' + TAP_MIN + 'px（規範是 ' + TAP_SPEC + 'px，已知低於規範；視覺高度仍是 ' + WANT + 'px）');
-    }
   }
   // 排法（#3037）：順序壓縮、累積、進度條＋百分比，最後一欄貼右緣（「無用量資料」也是）。電腦只有帳號在左、後三欄一起靠右；手機從左排起、進度條吃剩下的。右緣量看得到的最後一個字
   const hadUsage = friend.usage, hadPct = friend.contextPct;
@@ -199,7 +174,6 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
     if (Math.abs((acct || compact).left - row.getBoundingClientRect().left) > 1) bad.push('額度列：最前面那欄沒有貼齊左緣');
     if (Math.abs(tokens.left - compact.right - step) > 1) bad.push('額度列：累積沒有接在壓縮後面');
     if (Math.abs(ctx.left - tokens.right - step) > 1) bad.push('額度列：進度條沒有接在累積後面');
-    if (phone) continue;
     // 電腦：壓縮、累積兩欄跟著內容寬，欄尾不能空一塊（累積的數字元件會撐滿欄寬，所以量字本身）
     const digits = document.createRange(); digits.selectNodeContents(row.querySelector('.usage-tokens > b'));
     for (const [label, spare] of [['壓縮', compact.right - box('.usage-compact > b').right], ['累積', tokens.right - digits.getBoundingClientRect().right]]) {
@@ -220,7 +194,7 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
   inst.props.usageBar = hadUsageBar; await settle();
   await reset();
   if (bad.length) return { ok: false, why: bad.join('；') + '｜量到：' + rows.join('、') + (gaps.length ? '、名字與尾巴的間距：' + gaps.join('、') : '') };
-  return { ok: true, why: rows.join('、') + (tapNote ? '、' + tapNote : '') + (gaps.length ? '、名字與尾巴的間距：' + gaps.join('、') : '') };
+  return { ok: true, why: rows.join('、') + (gaps.length ? '、名字與尾巴的間距：' + gaps.join('、') : '') };
   } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
 })()`
 
@@ -235,6 +209,6 @@ for (const [skin, label] of SKIN_PAIRS) {
 export default {
   key: 'barHeight',
   kind: '底部列高度一致檢查',
-  source: probe => barHeightProbeSource(probe.barHeight),
+  source: () => barHeightProbeSource(),
   scenarios,
 }

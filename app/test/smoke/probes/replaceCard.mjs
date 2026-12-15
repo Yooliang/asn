@@ -1,15 +1,13 @@
-import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, openPhoneDevicesJs, phoneModeJs, realFixedJs } from '../smoke-probe-js.mjs'
+import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, realFixedJs } from '../smoke-probe-js.mjs'
 import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
-export const replaceCardProbeSource = mode => `(async () => {
+export const replaceCardProbeSource = () => `(async () => {
   try {
   ${SLEEP_JS}
   ${VIS_JS}
   ${AT_JS}
   ${realFixedJs(400)}
-  ${phoneModeJs(mode)}
-  ${openPhoneDevicesJs({ settle: false })}
-  const cardSel = phone ? '.m-dv-replace' : '.dv-replace', listSel = phone ? '.m-dv-list' : '.dv-list';
+  const cardSel = '.dv-replace', listSel = '.dv-list';
   let card = null;
   for (let i = 0; i < 80 && !card; i++) { card = [...document.querySelectorAll(cardSel)].find(vis) || null; if (!card) await sleep(100) }
   if (!card) return { ok: false, why: '設備頁沒有「是不是取代舊的」卡片' };
@@ -17,14 +15,13 @@ export const replaceCardProbeSource = mode => `(async () => {
   if (!list) return { ok: false, why: '找不到設備清單' };
   if (!(card.getBoundingClientRect().top < list.getBoundingClientRect().top)) return { ok: false, why: '卡片不在清單最上面' };
   const text = card.textContent.replace(/\\s+/g, ' ');
-  for (const need of ['有一台新的' + (phone ? '手機' : '電腦') + '連上了', '是第一次連上', '臥室電腦', '離線中 · 最後在線 3 天前', '舊筆電', '不是，兩台都留', '取代 臥室電腦', '取代後，臥室電腦 會移到「已移除的設備」，可以恢復；新的這台沿用「臥室電腦」這個名字。']) {
+  for (const need of ['有一台新的電腦連上了', '是第一次連上', '臥室電腦', '離線中 · 最後在線 3 天前', '舊筆電', '不是，兩台都留', '取代 臥室電腦', '取代後，臥室電腦 會移到「已移除的設備」，可以恢復；新的這台沿用「臥室電腦」這個名字。']) {
     if (!text.includes(need)) return { ok: false, why: '卡片缺少「' + need + '」：' + text };
   }
   if (/nodeNEW|nodeOLD|@/.test(text)) return { ok: false, why: '卡片上出現節點代號或 email：' + text };
   const btns = [...card.querySelectorAll('button')].filter(vis);
   const keep = btns.find(b => b.textContent.trim() === '不是，兩台都留'), go = btns.find(b => b.textContent.trim().startsWith('取代 '));
   if (!keep || !go || keep.disabled || go.disabled) return { ok: false, why: '兩顆按鈕要都在而且能按' };
-  if (phone && go.getBoundingClientRect().right < card.getBoundingClientRect().right - 40) return { ok: false, why: '手機的按鈕要靠右' };
   const radios = [...card.querySelectorAll('input[type=radio]')];
   if (radios.length !== 2 || !radios[0].checked) return { ok: false, why: '候選要有兩個、預設選第一個' };
   await real({ click: at(radios[1].closest('label')) });
@@ -42,7 +39,7 @@ const desk = name => ({ name, page: 'pages/list/list.html', width: 900, height: 
 export default {
   key: 'replaceCard',
   kind: '新設備取代卡片檢查',
-  source: probe => replaceCardProbeSource(probe.replaceCard),
+  source: () => replaceCardProbeSource(),
   scenarios: [desk('list-replace-card')],
   table: (scenario, t) => {
     if (!scenario.state?.replaceCard) return undefined
