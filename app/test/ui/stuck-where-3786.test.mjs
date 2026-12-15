@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { STUCK_SCREENS } from '../../ui/lib/launch/stuck-screens.mjs'
-import { fillName, FIRST_NOT_SENT_MARK, GAVE_UP_MARK, STUCK_TEXT, stuckEntryOf, stuckFromRow, stuckLineOf, stuckShortOf, stuckTextOf, stuckViewable } from '../../ui/lib/launch/stuck-where.mjs'
+import { fillName, FIRST_NOT_SENT_MARK, GAVE_UP_MARK, STUCK_TEXT, stuckEntryOf, stuckFromRow, stuckLineOf, stuckShortOf, stuckSubOf, stuckTextOf, stuckViewable } from '../../ui/lib/launch/stuck-where.mjs'
 import { launchProgressView } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { trackLaunch } from '../../ui/lib/mobile/launch-track.mjs'
 import { launchStage, reachedStep, withReached } from '../../ui/lib/launch/launch-stage.mjs'
@@ -185,4 +185,34 @@ test('看不出來的副標改講按看畫面可以看它停在哪；信任與�
   assert.equal(launchStage({ progress: { vphase: 'waiting', text: 'x', stopped: true, reached: 5, stuck: 'unknown' }, canView: true }).sub, '要你處理才會繼續。按「看畫面」可以看它停在哪。')
   for (const c of ['trust', 'login']) assert.equal(at(c).sub, '要你處理才會繼續。按「看畫面」就能在這裡回答。', c)
   for (const c of ['unknown', 'trust', 'login']) assert.equal(at(c, false).sub, '要你處理才會繼續，請到那台設備上按。', c)
+})
+
+test('#4358 每個代號的副標跟著代號走：不在等人就不寫要你處理，沒有看畫面鈕就不提看畫面', () => {
+  const answer = '要你處理才會繼續。按「看畫面」就能在這裡回答。'
+  const away = '要你處理才會繼續，請到那台設備上按。'
+  const expected = {
+    permission: answer, trust: answer, bypass_warning: answer, login: answer,
+    usage_menu: answer, other_account: answer, plan_approval: answer,
+    question: answer, question_view: answer, attention: answer,
+    usage_limit: '等額度恢復後才能繼續。',
+    held_message: '要你處理才會繼續。請用跳出的提示框，或到那台設備上處理。',
+    unknown: '要你處理才會繼續。按「看畫面」可以看它停在哪。',
+    blank: '可能還在啟動，再等一下看看。',
+    no_window: '這個視窗可能已經結束了。到名單看它還在不在。',
+    read_failed: '暫時讀不到它的畫面，再等一下；一直沒變就到名單看它還在不在。',
+  }
+  assert.deepEqual(STUCK_SCREENS.map(s => s.code).sort(), Object.keys(expected).sort(), '目錄多了新代號，這裡要逐一決定副標')
+  for (const { code } of STUCK_SCREENS) {
+    assert.equal(stuckSubOf(code, true), expected[code], code)
+    const stage = launchStage({ progress: { vphase: 'waiting', text: stuckLineOf(code, '小乙'), stopped: false, reached: 5, stuck: code }, canView: true })
+    assert.equal(stage.sub, expected[code], code)
+    if (!stage.actions.includes('view')) assert.ok(!stage.sub.includes('看畫面'), `${code}：沒有鈕卻叫人按，${stage.sub}`)
+    const phone = stuckSubOf(code, false)
+    if (['blank', 'read_failed', 'no_window', 'usage_limit', 'held_message'].includes(code)) assert.equal(phone, expected[code], code)
+    else assert.equal(phone, away, code)
+    assert.ok(!phone.includes('看畫面'), `${code}：手機沒有這顆鈕，${phone}`)
+  }
+  for (const code of ['blank', 'read_failed', 'no_window', 'usage_limit']) {
+    assert.ok(!stuckSubOf(code, true).includes('要你處理'), code)
+  }
 })
