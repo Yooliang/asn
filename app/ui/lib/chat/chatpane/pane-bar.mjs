@@ -6,22 +6,28 @@ export const PANE_TELL = Symbol('paneTell')
 const NO_TELL = Object.freeze({ tell: key => console.info('[ASN] 對話底部：這裡沒有底部條，不顯示', key), untell: () => {} })
 export const usePaneTell = () => globalThis.Vue.inject(PANE_TELL, null) ?? NO_TELL
 
-export function usePaneBar({ props, emit }) {
-  const { ref, computed, watch, onBeforeUnmount } = globalThis.Vue
-  const tick = ref(0)
-  const bar = createBarStatus({
-    usageOn: () => props.usageBar !== false,
-    record: e => emit('bar-record', { ...e, friendId: e.friendId || props.friend?.id || '' }),
-  })
-  const off = bar.subscribe(() => { tick.value++ })
-  // 換夥伴：前一位的訊息清掉（記錄已經寫進他自己的對話，不跟著走）。這個 watch 要先於各來源的 watch 註冊
-  watch(() => props.friend?.id || '', id => { bar.setFriend(id) }, { immediate: true })
-  watch(() => props.usageBar, () => { bar.refresh() })
-  onBeforeUnmount(() => { off(); bar.dispose() })
-  const fid = () => props.friend?.id || ''
+export function createTellHost({ record, usageOn, fid, onChange = () => {} }) {
+  const bar = createBarStatus({ usageOn, record })
+  bar.subscribe(onChange)
   const sinks = { C: barSink(bar) }
   const tell = (key, slots, ctx = {}) => notify(key, slots, { ...ctx, friendId: ctx.friendId ?? fid(), sinks })
   const untell = (key, ctx = {}) => unnotify(key, { ...ctx, sinks })
+  return { bar, tell, untell }
+}
+
+export function usePaneBar({ props, emit }) {
+  const { ref, computed, watch, onBeforeUnmount } = globalThis.Vue
+  const tick = ref(0)
+  const fid = () => props.friend?.id || ''
+  const { bar, tell, untell } = createTellHost({
+    usageOn: () => props.usageBar !== false,
+    record: e => emit('bar-record', { ...e, friendId: e.friendId || props.friend?.id || '' }),
+    fid,
+  })
+  const off = bar.subscribe(() => { tick.value++ })
+  watch(() => props.friend?.id || '', id => { bar.setFriend(id) }, { immediate: true })
+  watch(() => props.usageBar, () => { bar.refresh() })
+  onBeforeUnmount(() => { off(); bar.dispose() })
   const say = o => bar.show({ ...o, friendId: o.friendId ?? fid() })
   globalThis.Vue.provide(PANE_TELL, { tell, untell })
   const barMsg = computed(() => { void tick.value; return bar.current() })

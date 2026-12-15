@@ -524,7 +524,8 @@ export const ActionBar = {
       const op = key.slice(2)
       if (op === 'archive' || op === 'unarchive') {
         const r = await runArchive(props.api, props.friend, op === 'archive')
-        if (!r.ok) tell('archive_failed', { text: archiveResultText(props.friend, r) })
+        if (r.ok) tell('archive_done', { text: archiveResultText(props.friend, r) })
+        else tell('archive_failed', { text: archiveResultText(props.friend, r) })
         return
       }
       Object.assign(opDlg, { open: true, item: { key: op, ok: true, reason: '' } })

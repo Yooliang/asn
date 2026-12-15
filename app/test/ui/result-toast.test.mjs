@@ -374,7 +374,7 @@ test('#2425 第 2 處 電腦封存結果：封存／取消封存做完都提示�
 test('#2425 第 3 處 對話視窗功能列封存結果：封存／取消封存做完提示，ok／fail 照結果；功能列不再有 ab-note', () => {
   const src = read('lib/chat/actionbar.mjs')
   const fn = src.slice(src.indexOf("if (op === 'archive' || op === 'unarchive') {"), src.indexOf("Object.assign(opDlg, { open: true, item: { key: op"))
-  assert.match(fn, /const r = await runArchive\(props\.api, props\.friend, op === 'archive'\)\s*\n\s*if \(!r\.ok\) tell\('archive_failed', \{ text: archiveResultText\(props\.friend, r\) \}\)\s*\n\s*return/)
+  assert.match(fn, /const r = await runArchive\(props\.api, props\.friend, op === 'archive'\)\s*\n\s*if \(r\.ok\) tell\('archive_done', \{ text: archiveResultText\(props\.friend, r\) \}\)\s*\n\s*else tell\('archive_failed', \{ text: archiveResultText\(props\.friend, r\) \}\)\s*\n\s*return/)
 })
 
 test('#2425 第 5 處（續）設備名回呼：本機寄信名字沒換成＝fail；對齊成功＝ok、對齊失敗＝fail（手機 notifyResult 接收第二個參數）', async () => {

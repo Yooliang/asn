@@ -170,6 +170,13 @@ export const MESSAGES = Object.freeze([
     when: '別台電腦正在遠端看這台的夥伴終端；結束就撤回；後台已寄「view」，本機不寫通知分頁',
   }),
   Object.freeze({
+    key: 'archive_done', group: 'archive', tone: 'ok', record: false,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 4,
+    text: '{text}', slots: { text: '白話' },
+    when: '封存或取消封存做完；成功也要說一聲（舊版就會說，這張不改行為）',
+  }),
+  Object.freeze({
     key: 'archive_failed', group: 'archive', tone: 'fail', record: false,
     adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
     level: 'warn', priority: P.failure, seconds: 'auto',
