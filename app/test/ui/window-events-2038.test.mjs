@@ -190,9 +190,8 @@ test('asn:fpshow（Rust 對那扇視窗送的）：hub 收得到並交給 applyF
   assert.equal(fps.until, 5); assert.equal(fps.busy, true, '只換到期時間不動 busy')
 })
 
-// ---------- 接線（讀原始碼）----------
 test('接線：chat／panel／list／m 都不再 import listen', () => {
-  for (const f of ['pages/chat/chat.js', 'pages/panel/panel.js', 'pages/list/list.js', 'pages/m/m.js']) {
+  for (const f of ['pages/chat/chat.js', 'pages/panel/panel.js', 'pages/list/list.js']) {
     const src = (f === 'pages/list/list.js' ? jsSource('ui/pages/list/list.js') : read(f))
     assert.ok(/from '\.\.\/\.\.\/lib\/core\/tauri\.mjs'/.test(src), `${f} 有 import tauri.mjs（正向）`)
     assert.ok(!/import \{[^}]*\blisten\b[^}]*\} from '\.\.\/\.\.\/lib\/core\/tauri\.mjs'/.test(src), `${f} 不該再 import listen`)

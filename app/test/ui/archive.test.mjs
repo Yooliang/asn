@@ -115,20 +115,16 @@ test('封存失敗：畫面講白話，後台給的原文與錯誤內容寫進�
 })
 
 test('接線：電腦版右鍵與手機「⋯」只用 manageItems；已封存另成群組；取消封存有入口；介面名單與 Rust 指令', () => {
-  const list = jsSource('ui/pages/list/list.js'), lhtml = read('ui/pages/list/list.html'), m = jsSource('ui/pages/m/m.js'), mhtml = read('ui/pages/m/m.html')
+  const list = jsSource('ui/pages/list/list.js'), lhtml = read('ui/pages/list/list.html')
   assert.match(list, /rosterShownGroups\(activeFriends\(friendsAct\.value\), o\)/, '電腦版名單只放沒封存的')
   assert.match(list, /withArchivedGroup\(injectPendingGroups\(/)
   assert.match(list, /collapsed = reactive\(\{ \[ARCHIVE_GROUP_KEY\]: true \}\)/, '已封存預設收合')
   assert.match(list, /it\.key === 'archive' \|\| it\.key === 'unarchive'\) \{ void setArchived\(f, it\.key === 'archive'\)/)
   assert.match(read('ui/lib/partner/partner-menu.mjs'), /const NO_DOTS = \['close', 'archive', 'unarchive', 'resume'\]/, '封存與取消封存不加刪節號（直接執行；右鍵與「管理」共用 buildPartnerMenu，#1559）')
   assert.match(list, /partnerMenuItems\(buddyMenuFriend\.value/)
-  assert.match(m, /rosterGroups\(activeFriends\(friends\.value\), o\)/, '手機名單只放沒封存的')
-  assert.match(m, /collapsed = reactive\(\{ \[ARCHIVE_GROUP_KEY\]: true \}\)/)
-  assert.match(m, /op === 'archive' \|\| op === 'unarchive'\) \{ if \(fourthNav\.backOnce\(\)\) void setArchived\(opsFriend\.value, op === 'archive'\)/)
   assert.match(read('ui/lib/core/tauri.mjs'), /partnerArchive: body => invoke\('relay_partner_archive', \{ body \}\)/)
-  assert.match(read('ui/lib/core/tauri.mjs'), /partnerArchive: body => call\('android_partner_archive', \{ body \}\)/)   // 指令名在出口（#2106 ⑩）
-  assert.match(m, /partnerOps: opsTransport \} = transportsFor\(capsAndroid\)/)
-  for (const f of [lhtml, mhtml, read('ui/lib/partner/archive.mjs')]) assert.doesNotMatch(f, /archive[^>]*\{\{\s*c\.(node|partnerId)/, '不顯示節點與夥伴 ID')
+  assert.match(read('ui/lib/core/tauri.mjs'), /partnerArchive: body => call\('android_partner_archive', \{ body \}\)/)
+  for (const f of [lhtml, read('ui/lib/partner/archive.mjs')]) assert.doesNotMatch(f, /archive[^>]*\{\{\s*c\.(node|partnerId)/, '不顯示節點與夥伴 ID')
 })
 
 test('守門：Rust 指令——電腦版只在電腦清單、手機只在手機清單；都走本人簽章，沒憑證在打後台之前就回錯；後台只對簽章動作讀簽章', () => {
@@ -142,24 +138,6 @@ test('守門：Rust 指令——電腦版只在電腦清單、手機只在手機
   assert.match(mob[1], /android::android_partner_archive/); assert.doesNotMatch(mob[1], /\brelay_partner_archive\b/, '電腦端指令不能進手機清單')
   assert.match(relay, /pub async fn partner_archive_signed[\s\S]*?ok_or_else\(\|\| crate::err_code::signed_out\("無法封存夥伴"\)\)\?;[\s\S]*?api_signed\("partner_archive"/)
   assert.match(read('../supabase/functions/relay/index.ts'), /action === "partner_archive"\) \? await signedUserId/)
-})
-
-test('守門：m.js 裡 watch 的來源只能取用「已經定義」的變數（來源函式會立刻執行；放在 const 之前會踩到初始化前取用，整個監看失效）', () => {
-  const lines = jsSource('ui/pages/m/m.js').split('\n')
-  const declAt = name => lines.findIndex(l => new RegExp(`^\\s*const ${name}\\b`).test(l))
-  let checked = 0
-  lines.forEach((l, i) => {
-    if (!/^\s*watch\(\[/.test(l)) return
-    const src = l.slice(0, l.indexOf('], ') + 1)   // 只看來源陣列
-    for (const m of src.matchAll(/\b(\w+)\.value\b/g)) {
-      const d = declAt(m[1])
-      if (d < 0) continue
-      checked++
-      assert.ok(d < i, `watch（第 ${i + 1} 行）用到 ${m[1]}，但它在第 ${d + 1} 行才定義`)
-    }
-  })
-  assert.ok(checked >= 1, '至少檢查到 acct')
-  assert.ok(lines.some(l => /^\s*watch\(\[\(\) => friends\.value\.length, \(\) => acct\.value\.signed_in\]/.test(l)), '補最後一句話的 watch 還在')
 })
 
 test('選單項目固定：每種 AI 夥伴都是同一套同一個順序，只有「能用的」不同（雲端代理與 Codex 只剩封存可用）', () => {

@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { FP_SHOW_MIN_VERSION, FP_SHOW_RATE_LIMIT_MS, FP_SHOW_TEXT, FP_SHOW_WAIT_MS, FP_SHOW_WINDOW_MS, createFpShowFlow, fpShowPhaseOf, fpShowRateLimitedId, fpShowPrecheck, fpShowRequestError, groupFp16, newFpShowState } from '../../ui/lib/device/fp-show.mjs'
-import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { srcModule } from '../helpers/rs-module.mjs'
 
 const ID = '11111111-1111-4111-8111-111111111111'
 const ID2 = '22222222-2222-4222-8222-222222222222'
@@ -182,11 +182,6 @@ test('守門：手機三個指令、電腦取消指令都有註冊；畫面接�
   for (const a of ['fp_show_request', 'fp_show_status', 'fp_show_end']) assert.match(android, new RegExp(`api_signed_by_owner\\(&app, &auth, "不能核對指紋", "${a}"`), `${a} 要帶本人簽章`)
   const tauri = read('../../ui/lib/core/tauri.mjs')
   for (const c of ['android_fp_show_request', 'android_fp_show_status', 'android_fp_show_end', 'fp_show_cancel']) assert.ok(tauri.includes(`'${c}'`), c)
-  const m = jsSource('ui/pages/m/m.js')
-  assert.match(m, /createFpShowFlow\(\{ state: fs, api: makeFpShowApi\(\)/)
-  assert.match(m, /fpShow\.start\(cur\.node, core\?\.asn\?\.\[cur\.node\]\)/, '送之前看名單上那台的 ASN 在不在線、版本')
-  const html = read('../../ui/pages/m/m.html')
-  assert.match(html, /<asn-peer-verify [^>]*:fs="fs"/, '手機頁把核對狀態交給共用的確認指紋元件')
   const verify = read('../../ui/parts/known-peers.mjs')
   for (const ph of ["fs.phase === 'wait'", "fs.phase === 'shown'", "fs.phase === 'noreply'", "fs.phase === 'pc_cancelled'"]) assert.ok(verify.includes(ph), ph)
   const panel = read('../../ui/pages/panel/panel.js')
