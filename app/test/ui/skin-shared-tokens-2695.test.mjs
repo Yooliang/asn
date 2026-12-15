@@ -2,8 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const UI = new URL('../../ui/', import.meta.url).pathname
+const UI = fileURLToPath(new URL('../../ui/', import.meta.url))
 const read = f => fs.readFileSync(path.join(UI, f), 'utf8').replace(/\r\n/g, '\n')
 const strip = css => css.replace(/\/\*[\s\S]*?\*\//g, '')
 
