@@ -62,8 +62,8 @@ test('文字與順序照搬家前：電腦「自動檢查更新」→「立即�
     assert.equal(d.find('[role="switch"][aria-label="自動檢查更新"]').getAttribute('aria-checked'), 'true')
     assert.equal(d.findAll('.upd-row > *').length, 2)
     assert.equal(d.find('.upd-row button').textContent.trim(), '立即檢查')
-    assert.equal(d.find('.upd-status b').textContent, '已是最新版')
-    assert.equal(d.find('.upd-status.tone-ok').getAttribute('role'), 'status')
+    assert.equal(d.find('.upd-result .asn-status').textContent, '已是最新版')
+    assert.equal(d.find('.upd-result .asn-status.k-ok').getAttribute('role'), 'status')
     assert.equal(d.find('section').getAttribute('aria-label'), '更新')
   } finally { d.unmount() }
 })
@@ -99,18 +99,18 @@ test('手機：不畫勾選與檢查，只有 Play 的說明；有新版＝新�
   const nw = playMount(playUpdateView({ phase: 'ok', entries: ROWS('0.2.14') }, '0.2.10'))
   try {
     assert.equal(nw.findAll('input').length, 0)
-    assert.equal(nw.find('p.m-note').textContent, playNewText('0.2.14'))
-    assert.equal(nw.find('p.m-note').getAttribute('role'), 'status')
+    assert.equal(nw.find('p.asn-note').textContent, playNewText('0.2.14'))
+    assert.equal(nw.find('p.asn-note').getAttribute('role'), 'note')
     assert.equal(nw.findAll('button').length, 1)
     assert.equal(nw.find('button').textContent.trim(), PLAY_BUTTON_LABEL)
     await nw.trigger(nw.find('button'), 'click')
     assert.equal(nw.emitted('open-play').length, 1)
   } finally { nw.unmount() }
   const latest = playMount(playUpdateView({ phase: 'ok', entries: ROWS('0.2.10') }, '0.2.10'))
-  try { assert.equal(latest.find('p.m-note').textContent, PLAY_LATEST_TEXT); assert.equal(latest.find('p.m-note').getAttribute('role'), 'status'); assert.equal(latest.findAll('button').length, 0) } finally { latest.unmount() }
+  try { assert.equal(latest.find('p.asn-status.k-ok').textContent, PLAY_LATEST_TEXT); assert.equal(latest.find('p.asn-status').getAttribute('role'), 'status'); assert.equal(latest.findAll('button').length, 0) } finally { latest.unmount() }
   for (const rel of [{ phase: 'error', entries: [] }, { phase: 'ok', entries: [] }, undefined]) {
     const u = playMount(playUpdateView(rel, '0.2.10'))
-    try { assert.equal(u.findAll('p').length, 1); assert.equal(u.find('p').textContent, PLAY_NOTICE_NOT_AUTO); assert.equal(u.find('p').getAttribute('role'), null); assert.equal(u.findAll('button').length, 0) } finally { u.unmount() }
+    try { assert.equal(u.findAll('p').length, 1); assert.equal(u.find('p').textContent, PLAY_NOTICE_NOT_AUTO); assert.equal(u.find('p').getAttribute('role'), 'note'); assert.equal(u.findAll('button').length, 0) } finally { u.unmount() }
   }
 })
 
@@ -210,7 +210,7 @@ test('舊的 chlog／m-rel／upd-status 樣式規則已從 style.css、mobile.cs
   const OLD = /\.chlog|\.m-rel\b|\.m-rel-|\.upd-status|\.upd-card/
   for (const f of ['themes/base/style.css', 'parts/style-shell.css', 'parts/style-chat-media.css', 'parts/style-settings.css', 'themes/base/mobile.css', 'themes/modern/modern.css', 'themes/line/line.css', 'themes/shared/skin-common.css', 'themes/base/group.css', 'themes/base/kit.css']) assert.ok(!OLD.test(read(`../../ui/${f}`)), `${f} 還有舊的更新規則`)
   const css = read('../../ui/parts/update-panel.css')
-  for (const sel of ['.asn-update-log.is-split', '.asn-update-log-item:where(.is-split)', '.asn-update-log-item.current:where(.is-split)', '.asn-update-log-item.update:where(.is-split)', '.asn-update-log-tag.upd:where(.is-split)', '.upd-status', '.upd-status.tone-ok b', '.upd-status.tone-new b', '.upd-status.tone-err b', '.asn-update-log:where(.is-stack)', '.asn-update-log-item:where(.is-stack)', '.asn-update-log-tag:where(.is-stack),.asn-update-log-date:where(.is-stack)']) assert.ok(css.includes(sel), `update-panel.css 少了 ${sel}`)
+  for (const sel of ['.asn-update-log.is-split', '.asn-update-log-item:where(.is-split)', '.asn-update-log-item.current:where(.is-split)', '.asn-update-log-item.update:where(.is-split)', '.asn-update-log-tag.upd:where(.is-split)', '.upd-result', '.upd-result small', '.asn-update-log:where(.is-stack)', '.asn-update-log-item:where(.is-stack)', '.asn-update-log-tag:where(.is-stack),.asn-update-log-date:where(.is-stack)']) assert.ok(css.includes(sel), `update-panel.css 少了 ${sel}`)
   const html = read('../../ui/pages/list/list.html'), panel = read('../../ui/lib/settings/settings-panel.mjs')
   assert.doesNotMatch(html + panel, /\bchlog\b|chlog-item|m-rel\b|m-rel-item|upd-card/, '殼的模板不再寫舊的更新 class')
   for (const f of ['pages/list/list.html', 'pages/panel/panel.html']) { const h = read(`../../ui/${f}`); assert.ok(h.indexOf('href="../../themes/base/style.css"') < h.indexOf('href="../../parts/update-panel.css"') && h.indexOf('href="../../parts/update-panel.css"') < h.indexOf('href="../../themes/shared/skin-common.css"'), f) }

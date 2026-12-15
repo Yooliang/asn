@@ -268,5 +268,4 @@ html.frame-native .win{padding:6px;border:0}
 .g-step span{min-width:0;overflow-wrap:anywhere}
 .g-code{margin:4px 0 6px 28px;padding:6px 8px;border-width:1px;border-style:solid;border-radius:3px;overflow-x:auto}
 .g-code code{font:12px/1.5 Consolas,"Cascadia Mono",monospace;white-space:pre;user-select:text}
-.g-note{margin-top:10px;padding:6px 10px;border:1px solid var(--warn-line);border-radius:3px;background:var(--warn-bg);font-size:12px}
 
