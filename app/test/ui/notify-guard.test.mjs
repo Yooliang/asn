@@ -11,8 +11,8 @@ const BYPASS = path.join(APP, 'test/golden/notify-bypass.json')
 const UNUSED = path.join(APP, 'test/golden/notify-unused.json')
 const rel = p => path.relative(APP, p).split(path.sep).join('/')
 
-const UNDERLYING = ['ui/lib/status/bar-status.mjs', 'ui/lib/notice/banner-host.mjs']
-const ALLOWED = new Set(['ui/lib/notice/notify-sinks.mjs', 'ui/lib/notice/notify.mjs', 'ui/lib/notice/banner-host.mjs', 'ui/lib/notice/message-table.mjs'])
+const UNDERLYING = ['ui/lib/status/bar-status.mjs', 'ui/lib/notice/banner-host.mjs', 'ui/lib/notice/notice-d-store.mjs']
+const ALLOWED = new Set(['ui/lib/notice/notify-sinks.mjs', 'ui/lib/notice/notify.mjs', 'ui/lib/notice/banner-host.mjs', 'ui/lib/notice/message-table.mjs', 'ui/lib/notice/notice-d-store.mjs'])
 const TOAST_CALL = 'windowApi.showToast'
 
 function walk(dir, out = []) {

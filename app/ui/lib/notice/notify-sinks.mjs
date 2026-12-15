@@ -1,4 +1,5 @@
 import { bannerHost, AsnBannerHost } from './banner-host.mjs'
+import { createNoticeDStore } from './notice-d-store.mjs'
 import { registerSink } from './notify.mjs'
 
 export const LEVEL_TONE = Object.freeze({ danger: 'danger', warn: 'warn', info: 'info', plain: 'plain' })
@@ -22,4 +23,10 @@ export function bannerSink(host) {
 export function installBanner(app) {
   app.component('AsnBannerHost', AsnBannerHost)
   return registerSink('A', bannerSink(bannerHost))
+}
+
+export function installNoticeD(opts = {}) {
+  const store = createNoticeDStore(opts)
+  registerSink('D', store.sink)
+  return store
 }

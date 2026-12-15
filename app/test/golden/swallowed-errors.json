@@ -198,7 +198,6 @@
     "app/ui/lib/notice/ask-session.mjs": 3,
     "app/ui/lib/notice/env-notice.mjs": 1,
     "app/ui/lib/notice/hold-press.mjs": 1,
-    "app/ui/lib/notice/notice-local.mjs": 1,
     "app/ui/lib/onboard/onboard.mjs": 4,
     "app/ui/lib/partner/partner-notice.mjs": 1,
     "app/ui/lib/photo/photo-zoom.mjs": 1,

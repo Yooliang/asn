@@ -13,5 +13,6 @@
   "windowApi.showToast": [
     "ui/pages/list/chat-open.mjs",
     "ui/pages/list/launch-state.mjs"
-  ]
+  ],
+  "ui/lib/notice/notice-d-store.mjs": []
 }
