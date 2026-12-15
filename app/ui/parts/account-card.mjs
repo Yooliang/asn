@@ -98,7 +98,7 @@ export const AsnAccountCard = {
         </div>
         <small class="asn-acct-fivegone" v-if="view.note">{{ view.note }}</small>
       </div>
-      <div class="asn-acct-devs" v-if="rows.length || hasCloud" :data-toast-anchor="footAnchor ? 'foot' : null" role="group" :aria-label="DEVICE_BUTTON_TEXT.group + ' ' + acct.account">
+      <div class="asn-acct-devs" v-if="rows.length || hasCloud" role="group" :aria-label="DEVICE_BUTTON_TEXT.group + ' ' + acct.account">
         <div v-if="hasCloud" :class="['asn-acct-cloud', cloud ? (cloud.online ? 'is-on' : 'is-off') : 'is-empty']" :data-cloud="cloud ? cloud.node : ''">
           <span class="asn-acct-devname">
             <span class="asn-acct-devn" v-if="cloud"><span class="asn-acct-devlabel asn-acct-cloudname" :title="cloud.label">{{ cloud.label }}</span><i class="asn-acct-clouddot" role="img" :title="cloud.text" :aria-label="cloud.text"></i></span>

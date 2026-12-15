@@ -147,7 +147,7 @@ test('#3534 畫面：電腦開對話框、手機開底部抽屜，列出頻道�
       for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
       const doc = m.document
       if (layout === 'split') { assert.ok(doc.querySelector('.dlg .cch-list')); assertNoEl(doc.body, '.m-ops .cch-list') }
-      else { assert.ok(doc.querySelector('.m-ops .cc-sheet[data-toast-anchor="sheet"] .cch-list')); assertNoEl(doc.body, '.dlg .cch-list') }
+      else { assert.ok(doc.querySelector('.m-ops .cc-sheet .cch-list')); assertNoEl(doc.body, '.dlg .cch-list') }
       const rows = doc.querySelectorAll('.cch-row')
       assert.equal(rows.length, 4)
       assert.equal(rows[0].querySelector('.cch-bring').textContent.trim(), '帶入')

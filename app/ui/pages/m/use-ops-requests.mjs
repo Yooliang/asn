@@ -5,7 +5,6 @@ import { pinMenuLabel } from '../../lib/chat/chat-pins.mjs'
 import { opsNav, secretNav, termReqNav, HOME_TAB, opFailInChatBar } from '../../lib/mobile/mobile.mjs'
 import { launchErrorText, launchProgressView } from '../../lib/mobile/mobile-launch.mjs'
 import { trackLaunch } from '../../lib/mobile/launch-track.mjs'
-import { showResult } from '../../lib/core/ui-kit.mjs'
 import {
   POLL_MS as SECRET_POLL_MS, TEXT as SECRET_TEXT, countdownText,
   errorText as secretError, normalizeList as secretList, nextToAsk,
@@ -212,21 +211,15 @@ export function useOpsRequests({
       else if (!fourthNav.backOnce()) return
       await execOp(f, op, input)
     }
-    // 送出並顯示進度（#1800）：詳情的進度留在選單裡；其他動作就地顯示在對話頁頂端，成功幾秒後自己消失、失敗附「重試」。
-    // 非詳情的操作（含封存）與電腦版共用同一份 createOpRunner：連按只認最後一次、重試、自動消失都在那裡
     const opsRunState = { get runs() { return opsRuns.value }, set runs(v) { opsRuns.value = v } }
-    // 封存／取消封存：記在帳號層（後台），立刻重新拉名單；結果用共用的結果提示說明
-    // 失敗不在這裡出提示：createOpRunner 會出一次（電腦手機同一份），這裡再出就變兩次
     const onArchived = async r => {
       if (!r.ok) return
       await core.refreshRoster()
-      showResult('ok', r.text)
     }
-    // 失敗：人正在「對話」分頁看著那位夥伴的對話（底部那一條看得到）才留在那一條上；從夥伴分頁的名單長按叫出選單、對話沒開著時，仍跳結果提示（不會無聲失敗）
-    const opRunner = createOpRunner({ api: opsTransport, state: opsRunState, run: makeOpRun({ onArchived }), failInBar: f => opFailInChatBar(f?.id, { tab: nav.tab, lastChat: lastChat.value }), announce: f => !opFailInChatBar(f?.id, { tab: nav.tab, lastChat: lastChat.value }), onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => { void afterOpDone(d) } })
+    const opRunner = createOpRunner({ api: opsTransport, state: opsRunState, run: makeOpRun({ onArchived }), failInBar: f => opFailInChatBar(f?.id, { tab: nav.tab, lastChat: lastChat.value }), onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => { void afterOpDone(d) } })
     async function afterOpDone({ op }) {
       if (op === 'archive' || op === 'unarchive') return
-      await core.refreshRoster()   // 狀態與名字變了：重新拉名單；對話鍵是夥伴代號，改名不換鍵，進度、釘選與正在看的對話都不用搬
+      await core.refreshRoster()
     }
     async function execOp(f, op, input) {
       if (!showsInSheet(op)) { await opRunner.start(f, op, input); return }

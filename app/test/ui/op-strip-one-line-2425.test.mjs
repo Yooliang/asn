@@ -4,9 +4,8 @@ import fs from 'node:fs'
 import { createOpRunner, PartnerOpStrip } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { opLineNote, runFor } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { assertNoEl, mountComponent } from '../helpers/render.mjs'
-import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
+import { currentResult, dismissResult } from '../helpers/page-result.mjs'
 import { PID } from '../fake-relay.mjs'
-import { opFailInChatBar } from '../../ui/lib/mobile/mobile.mjs'
 
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
@@ -64,23 +63,16 @@ test('#2425 P9 後半 終端分頁仍有操作進度條：功能列在終端分�
   } finally { m.unmount() }
 })
 
-const endOf = async (op, view, { announce = () => true, failAt = 'list' } = {}) => {
+const endOf = async (op, view) => {
   dismissResult()
   const run = async (api, f, o, input, h) => { h.onUpdate({ phase: 'working', done: false, text: '處理中…' }); dismissResult(); return view }
   const got = []
-  const runner = createOpRunner({ api: {}, state: { runs: {} }, run, failAt, announce, onRecord: e => got.push(e), setTimer: () => 0, clearTimer: () => {} })
+  const runner = createOpRunner({ api: {}, state: { runs: {} }, run, onRecord: e => got.push(e), setTimer: () => 0, clearTimer: () => {} })
   await runner.start(FR, op, {})
   const out = { text: currentResult().text, kind: currentResult().kind, recorded: got.length }
   dismissResult()
   return out
 }
-
-test('#2425 P9 後半 沒開那位對話：做完什麼都沒留下的（結果不確定、移除成功）結束時用同一個小視窗講一次', async () => {
-  const a = await endOf('resume', { phase: 'unconfirmed', done: true, text: '已送出，還沒收到結果' })
-  assert.equal(a.text, '小文：已送出，還沒收到結果'); assert.equal(a.kind, 'ok'); assert.equal(a.recorded, 0)
-  const b = await endOf('remove', { phase: 'done', done: true, text: '已移除' })
-  assert.equal(b.text, '小文：已移除'); assert.equal(b.recorded, 0)
-})
 
 test('#2425 P9 後半 已經留在對話串、或後台已寫小字的成功，結束時不重複講', async () => {
   for (const op of ['rename', 'model', 'close', 'handover', 'resume', 'restart']) {
@@ -91,19 +83,10 @@ test('#2425 P9 後半 已經留在對話串、或後台已寫小字的成功，�
   assert.equal(n.text, '', '後台已寫小字')
 })
 
-test('#2425 P9 後半 失敗只跳一次失敗提示（結束時不再另講）；對話開著的那位（announce 為否）結束時也不講', async () => {
+test('#2425 P9 後半 失敗只跳一次失敗提示（結束時不再另講）；封存的結果由封存流程自己出', async () => {
   const f = await endOf('close', { phase: 'failed', done: true, text: '沒有成功：不行' })
   assert.equal(f.kind, 'fail'); assert.match(f.text, /^小文：沒有成功/)
-  const q = await endOf('resume', { phase: 'unconfirmed', done: true, text: '已送出，還沒收到結果' }, { announce: () => false })
-  assert.equal(q.text, '')
   const arc = await endOf('archive', { phase: 'done', done: true, text: '已封存' })
   assert.equal(arc.text, '', '封存的結果提示由封存流程自己出')
 })
 
-test('#2425 P9 後半 手機：長按名單列操作也走同一套，對話沒開著才講；接線在 use-ops-requests.mjs', async () => {
-  const viewing = { tab: 'chats', lastChat: FR.id }
-  const r = await endOf('resume', { phase: 'unconfirmed', done: true, text: '已送出，還沒收到結果' }, { failAt: '', announce: f => !opFailInChatBar(f?.id, { tab: 'list', lastChat: viewing.lastChat }) })
-  assert.equal(r.text, '小文：已送出，還沒收到結果')
-  const v = await endOf('resume', { phase: 'unconfirmed', done: true, text: '已送出，還沒收到結果' }, { failAt: '', announce: f => !opFailInChatBar(f?.id, viewing) })
-  assert.equal(v.text, '')
-})

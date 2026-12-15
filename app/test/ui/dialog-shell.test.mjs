@@ -31,8 +31,8 @@ test('#1763 R3 手機版面是底部抽屜：原地畫、掛提示錨點、呼�
     const panel = m.find('.m-ops > section.m-ops-panel')
     assert.ok(panel, '抽屜外殼在原地')
     assert.deepEqual(
-      ['class', 'data-toast-anchor', 'data-step', 'role', 'aria-modal', 'aria-label', 'tabindex'].map(a => panel.getAttribute(a)),
-      ['m-ops-panel mine', 'sheet', 'one', 'dialog', 'true', '標題', null])
+      ['class', 'data-step', 'role', 'aria-modal', 'aria-label', 'tabindex'].map(a => panel.getAttribute(a)),
+      ['m-ops-panel mine', 'one', 'dialog', 'true', '標題', null])
     assert.ok(panel.querySelector(':scope > .inside'), '內容直接放在面板裡，外面不多包一層')
     assertNoEl(m.document.body, '.dlg-back')
     assertNoEl(m.document.body, '.dlg-x')
@@ -67,7 +67,7 @@ test('#1763 R3 重新登入抽屜走共用外殼：開著時是抽屜、關著�
   try {
     const panel = m.find('.m-ops > section.m-ops-panel.m-rl')
     assert.ok(panel, '抽屜畫在原地')
-    assert.deepEqual([panel.getAttribute('data-toast-anchor'), panel.getAttribute('data-step'), panel.getAttribute('role')], ['sheet', 'prepare', 'dialog'])
+    assert.deepEqual([panel.getAttribute('data-step'), panel.getAttribute('role')], ['prepare', 'dialog'])
     assert.equal(panel.getAttribute('aria-label'), panel.querySelector('h2.m-ops-h').textContent)
     assert.equal(panel.querySelectorAll(':scope > .m-rl-btns button').length, 3, '三顆鈕直接在面板裡')
     await escape(m)

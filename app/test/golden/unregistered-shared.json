@@ -66,9 +66,6 @@
     "app/ui/lib/core/nomenu.mjs": [
       "blockContextMenu"
     ],
-    "app/ui/lib/core/subscribers.mjs": [
-      "subscribeTo"
-    ],
     "app/ui/lib/core/win-size.mjs": [
       "winSize"
     ],

@@ -111,7 +111,7 @@
           </ul>
         </div>
       </nav>
-      <div class="content nsw-pager" :class="{ dragging: swipe.dragging, moving: swipe.moving }" :style="pagerStyle" @transitionend="pagerMoved" role="tabpanel" data-toast-anchor="list">
+      <div class="content nsw-pager" :class="{ dragging: swipe.dragging, moving: swipe.moving }" :style="pagerStyle" @transitionend="pagerMoved" role="tabpanel">
         <section class="nsw-pg" data-page="partners" :inert="paneOnly !== '' && topShown !== 'partners'" :aria-hidden="paneOnly !== '' && topShown !== 'partners' ? 'true' : undefined" aria-label="夥伴">
     <asn-phone-head v-if="paneOnly !== '' && pageMount('partners')" :avatar="meAv" :avatar-class="'st-' + me.status" :title="selfDeviceName" @avatar="pickTop('settings')"><template #sub><div class="m-conn"><span class="dot" :class="conn === 'on' ? 'st-online' : conn === 'off' ? 'st-busy' : 'st-away'"></span><span class="m-conn-tx">{{ narrowHeadSub }}</span></div></template><template #right><asn-phone-plus :open="plusOpen" :badge="termWaitCount" @toggle="plusOpen = !plusOpen" @close="plusOpen = false" @pick="pickPlus"></asn-phone-plus></template></asn-phone-head>
         <template v-if="pageMount('partners') && (paneOnly !== '' || isDevice)">
@@ -323,7 +323,7 @@
         <asn-phone-ops-sheet v-if="narrow.opsOpen" :view="narrow.ops" @pick="narrow.pickOps" @close="narrow.closeOps"></asn-phone-ops-sheet>
         <asn-urls-drawer v-if="narrow.urlsOpen && narrow.urlsView" :view="narrow.urlsView" @pick="narrow.pickUrls" @close="narrow.closeUrls"></asn-urls-drawer>
         <div class="m-ops" v-if="narrow.usageOpen && narrow.usageView" @click.self="narrow.closeUsage">
-          <section class="m-ops-panel usage-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="narrow.text.sheetTitle">
+          <section class="m-ops-panel usage-panel" role="dialog" aria-modal="true" :aria-label="narrow.text.sheetTitle">
             <usage-sheet :view="narrow.usageView" @since="narrow.sinceUsage"></usage-sheet>
           </section>
         </div>
@@ -561,7 +561,6 @@
 <asn-cloud-claim v-if="cloudClaim" :flow="cloudClaim" layout="split"></asn-cloud-claim>
 <asn-leave-ask :st="narrowLeaveSt" @answer="narrowLeave.answer"></asn-leave-ask>
 <asn-narrow-asks :asks="narrowAsks"></asn-narrow-asks>
-<asn-toast></asn-toast>
 </div>
 <script src="../../vendor/vue.global.prod.js"></script>
 <script type="module" src="list.js"></script>

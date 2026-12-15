@@ -28,7 +28,7 @@ import { emo, initial, plain } from '../../lib/chat/text.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
 import { TermView } from '../../lib/term/term-view.mjs'
 import { ActionBar } from '../../lib/chat/actionbar.mjs'
-import { AsnButton, AsnNote, AsnStatus, AsnToast, showResult } from '../../lib/core/ui-kit.mjs'
+import { AsnButton, AsnNote, AsnStatus } from '../../lib/core/ui-kit.mjs'
 import { AsnAvatar } from '../../lib/avatar/avatar-badge.mjs'
 import { GroupSheet } from '../../lib/rooms/group-sheet.mjs'
 import { AsnRoomAvatar } from '../../lib/avatar/room-avatar.mjs'
@@ -64,7 +64,7 @@ import { AsnGuidePage } from '../../parts/guide-page.mjs'
 import { RosterFailBar } from '../../lib/roster/roster-fail-bar.mjs'
 import { SysAlertBar } from '../../lib/notice/sys-alert-bar.mjs'
 import { installBanner } from '../../lib/notice/notify-sinks.mjs'
-import { setForeground } from '../../lib/notice/notify.mjs'
+import { pageResult, setForeground } from '../../lib/notice/notify.mjs'
 import { PartnerSyncBar } from '../../lib/partner/partner-sync-bar.mjs'
 import { AsnNoticeList } from '../../lib/notice/notice-local.mjs'
 import {
@@ -108,7 +108,7 @@ import { MY_STATUS_OPTIONS } from '../../lib/partner/partner-status.mjs'   // �
 import { createApp, reactive, ref, computed, watch } from './boot.mjs'
 import {
   CONN_LABEL, autoAddClaude, autoCheck, autostart, bridge, checkUpdate, closeTo,
-  devPrefs, frame, guard, info, installUpdate, isChatPinned, me, nickNotice,
+  devPrefs, frame, guard, info, installUpdate, isChatPinned, me,
   notifyPrefs, nowPlaying, releases, reloadReleases, savedMe, showNowPlaying, skin, trayOk, upd
 } from './startup-prefs.mjs'
 import { createPhonePush } from './phone-push.mjs'
@@ -145,7 +145,7 @@ import {
   buddyMenu, buddyMenuEl, buddyMenuPos, buddyMenuTitle, buddyMenuTogglePin, buddyMenuView, buddyModel,
   buddyModelBtn, buddyModelItem, buddyModelLabel, buddyModelOp, buddyModelWhy, buddyOpItems,
   buddyPinLabel, buddySlots, buddySubEl, buddySubEnabled, buddySubPos, buddyWhyOf, closeBuddyMenu,
-  closeModelDlg, closeOpDlg, copyModelManual, launchNewFromOp, modelDlg, modelDlgText, onOpRun, opNoteOf, chatOpenFor, chatOpenOf,
+  closeModelDlg, closeOpDlg, copyModelManual, launchNewFromOp, modelDlg, modelDlgText, onOpRun, opNoteOf,
   buddyOpsCtx, onPartnerOpDone, opDlg, opRun, opRunner, openBuddyMenu, openLaunchPicker, openPartnerOp, openPartnerOpFor, openRoomMenu, refreshOpsCtx,
   pickBuddyModel, openModelConfirm, roomMenu, roomMenuEl, roomMenuItems, roomMenuPos, roomMenuTogglePin, roomPinLabel,
   subEvent, submitModelDlg, toggleBuddyConsole
@@ -259,14 +259,13 @@ const app = createApp({
     const { dev: wideDev, shown: wideDeviceShown } = useWideDevice({ ui, paneOnly, view, deviceTree: computed(() => withCloudKeys(deviceTree.value, cloudClaim)), tabId: panelTabId('setting'), catOf: () => normalizeCatKey(ui.panel.setting) })
     const narrowAsks = reactive(useNarrowAsks({
       reactive, enabled: () => isPhone, drawerEnabled: () => accountAuthApi?.supported?.() === true, askApi: mobileAskApi, accountAuth: accountAuthApi, verifyApi: isPhone ? knownPeers : makeDeskPeerVerify(),
-      openLink: linkApi.openLink, notify: (text, kind = 'ok') => showResult(kind, text), readClipboard: () => navigator.clipboard.readText(), signedIn: () => reloginBar.signedIn, visible: () => listScreen.visible(),
+      openLink: linkApi.openLink, notify: pageResult, readClipboard: () => navigator.clipboard.readText(), signedIn: () => reloginBar.signedIn, visible: () => listScreen.visible(),
       deviceName: node => deviceNameOf(node, { nodeNames: nodeNames.value, friends: friends.value }), bellTaps, onAuthorized: () => { void accounts.refreshRoster() },
       sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, onVisible: fn => listScreen.onVisibility(fn),
     }))
     const narrowAccountAuth = Object.freeze({ ...accountAuthApi, authorize: pick => narrowAsks.openRelogin(pick) })
     const narrow = reactive(useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox: deskAsk.askBox, paneOf: deskAsk.paneOf, opsCtx: buddyOpsCtx, refreshOpsCtx, runOp: openPartnerOpFor, openGroup: openGroupMenu, voice: readAloud, isPhone, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, extraPhoneCss: () => paneOnly.value !== '', deviceCss: () => wideDeviceShown.value, dict: phoneDict, call: phoneCall, selfNode: () => info.node }))
     core.on('notify', n => { if (n.shake) narrow.shakeFor(n.friend.id) })
-    chatOpenFor.check = id => chatOpenOf({ view: view.value, paneOnly: paneOnly.value, active: ui.active }, id)
     if (phoneVibrate) core.on('notify', n => phoneVibrate.onNotice(n, view.value === 'chat' && paneOnly.value !== 'list' ? ui.active : ''))
     const narrowNotice = reactive(useNarrowNotice({
       paneOnly, tab, fourthViewing, friends, log: computed(() => logs[NOTICE_ID] ?? []), devices: deviceTree, roster: computed(() => accounts.state.roster),
@@ -563,13 +562,12 @@ app.component('asn-launch-notice', AsnLaunchNotice)
 app.component('asn-term-pane-ask', AsnTermPaneAsk)
 app.component('asn-term-send-body', AsnTermSendBody)
 app.component('asn-term-send-form', AsnTermSendForm)
-app.component('asn-wait-hand', AsnWaitHand)   // 名單那一列右側的手（#3090）
+app.component('asn-wait-hand', AsnWaitHand)
 app.component('term-view', TermView)
 app.component('action-bar', ActionBar)
-app.component('AsnToast', AsnToast)   // 結果提示（封存結果、釘選滿）：頁面根部掛一個，呼叫端用 showResult
 app.component('asn-status', AsnStatus)
-app.component('asn-button', AsnButton)   // 共用按鈕：「這次登入沒能保存」橫幅的兩個動作用
-app.component('AsnNote', AsnNote)    // 一般說明（info 灰字）：開新夥伴第 2 頁 Codex 型號清單的說明（#2353）
+app.component('asn-button', AsnButton)
+app.component('AsnNote', AsnNote)
 app.component('group-sheet', GroupSheet)
 app.component('asn-dialog', AsnDialog)
 app.component('asn-avatar', AsnAvatar)
@@ -595,12 +593,10 @@ const root = app.mount('#app')
 
 await core.start()
 phonePush?.start()
-if (!info.shot) void (async () => { await syncPendingDeviceName(invoke, store(ONBOARD_STORE), { info, core, me }, { node: info.node, phone: isPhone, notify: nickNotice }); await alignDeviceName(invoke, { info, core, me }, nickNotice) })()   // 啟動後對齊一次：本機視窗名以後台的設備名為準
-pushLog(NOTICE_ID)   // 「通知」分頁讀這份（之後有新通知時 core 的 log 事件會再推）
+if (!info.shot) void (async () => { await syncPendingDeviceName(invoke, store(ONBOARD_STORE), { info, core, me }, { node: info.node, phone: isPhone, notify: pageResult }); await alignDeviceName(invoke, { info, core, me }, pageResult) })()
+pushLog(NOTICE_ID)
 sync()
 
-// 還原上次開著的分頁與對話視窗：要等 1 對 1 名單（夥伴 ID 才對得上）與群組列表都載入；名單一直連不上、或群組列表讀取失敗，
-// 就維持存檔不動，不會把它蓋掉（群組列表每 60 秒重抓，成功時再還原）
 const restorePlan = () => planRestore(sess.saved, { friends: core.friends, rooms: roomFriends.value, pinned: ui.pinnedChat, rosterLoaded: core.rosterLoaded, roomsLoaded: hub.st.loaded, roomsErr: hub.st.err })
 async function restoreOpenSession(r) {
   if (JSON.stringify(r.pinned) !== JSON.stringify(ui.pinnedChat)) ui.pinnedChat = r.pinned

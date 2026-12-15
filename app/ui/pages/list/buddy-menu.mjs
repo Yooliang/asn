@@ -1,7 +1,5 @@
-// list.js 的「選單、操作對話框、開新夥伴送出與輪詢」（#2479 清債，只搬不改）：原本在 list.js 第 904～1213 行。
-// 不 import list.js（互相 import 載入會卡住）；前面的段落由各檔 import 進來，後面的段落與主檔再從這裡 import。
 import { plain } from '../../lib/chat/text.mjs'
-import { showResult } from '../../lib/core/ui-kit.mjs'
+import { notify } from '../../lib/notice/notify.mjs'
 import { opLineNote, runFor } from '../../lib/mobile/mobile-ops.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
 import { authApi } from '../../lib/core/tauri.mjs'
@@ -86,7 +84,7 @@ export function openPartnerOp(it) {
   const f = buddyMenuFriend.value
   if (!f || !it?.ok) return
   closeBuddyMenu()
-  if (it.key === DISMISS_PENDING_KEY && f.pending === true) { launchPending.value = dismissPending(launchPending.value, f.id); showResult('ok', '已移除這一列；夥伴如果還在跑，出現在名單時會自己回來。', { at: 'list' }); return }
+  if (it.key === DISMISS_PENDING_KEY && f.pending === true) { launchPending.value = dismissPending(launchPending.value, f.id); return }
   if (it.key === 'archive' || it.key === 'unarchive') { void setArchived(f, it.key === 'archive'); return }
   Object.assign(opDlg, { open: true, op: it.key, friend: f, item: it, taken: friends.value.filter(x => x && x.node === f.node && x.agent).map(x => String(x.agent)) })
 }
@@ -101,25 +99,18 @@ setForgetter(f => core.forgetFriend(f))
 async function setArchived(f, archived) {
   const r = await runArchive(opsApi, f, archived)
   if (r.ok) await core.refreshRoster()
-  showResult(r.ok ? 'ok' : 'fail', archiveResultText(f, r), { at: 'list' })
+  if (!r.ok) notify('page_failed', { text: archiveResultText(f, r) })
 }
 export function closeOpDlg() { opDlg.open = false }
-// 夥伴操作的進度：對話框送出後收起，進度就地顯示在名單上方的提示列（#1800）；改名完成要讓釘選跟著換位址
-export const chatOpenFor = { check: () => false }
-export const chatOpenOf = ({ view, paneOnly, active }, id) => view === 'chat' && paneOnly !== 'list' && active === id
 export const opRun = reactive({ runs: {} })
-export const opRunner = createOpRunner({ api: opsApi, state: opRun, failAt: 'list', announce: f => !chatOpenFor.check(f.id), onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
+export const opRunner = createOpRunner({ api: opsApi, state: opRun, onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
 export const opNoteOf = id => opLineNote(runFor(opRun.runs, id))
 export const onOpRun = opRunner.onRun(() => opDlg.friend)
-// 喚醒找不到對話紀錄：關掉操作對話框，改開「新增夥伴」，預選原夥伴所在的電腦
 export function launchNewFromOp(e) { closeOpDlg(); openPartnerDlg(e?.node || '') }
-// 右鍵選單立刻出現（固定有「開啟對話」）；主控台切換項目先顯示「檢查中…」，查到才可按，逾時／查不到就停用
 const buddyConsole = reactive({ state: 'none', visible: true, reason: '' })
-// 「切換模型 ▸」：只有本機的 Claude 視窗會出現；查詢逾時或查不到就停用並說明原因（共用 lib/launch/model-switch.mjs，功能列 #40 也用它）
 const modelSwitcher = createModelSwitcher({ transport: chatBarApi, log: m => console.info('[ASN]', m) })
 export const buddyModel = reactive({ show: false, state: 'none', reason: '', current: '', items: [], open: false, st: null })
 function resetBuddyModel() { Object.assign(buddyModel, { show: false, state: 'none', reason: '', current: '', items: [], open: false, st: null }) }
-// 第 2、3 格（不是 AI 夥伴就沒有）：Claude 視窗的切換模型帶查詢結果（buddyModel），其他照查詢前的條件
 export const buddySlots = computed(() => {
   const c = buddyMenuFriend.value
   if (!c || !buddyOpItems.value.length) return null
