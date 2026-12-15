@@ -1672,7 +1672,7 @@
     "app/ui/lib/chat/chat-pins.mjs": 24,
     "app/ui/lib/chat/chatpane.mjs": 4,
     "app/ui/lib/chat/chatpane/focus.mjs": 5,
-    "app/ui/lib/chat/chatpane/pane-bar.mjs": 18,
+    "app/ui/lib/chat/chatpane/pane-bar.mjs": 15,
     "app/ui/lib/chat/chatpane/pane-compose.mjs": 40,
     "app/ui/lib/chat/chatpane/pane-photo.mjs": 63,
     "app/ui/lib/chat/chatpane/pane-talk.mjs": 32,
