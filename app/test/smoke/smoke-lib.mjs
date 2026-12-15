@@ -122,7 +122,7 @@ export const PAGER_SELECTOR = '.m-pager, .nsw-pager'
 export const pagerSettleSource = () => `(async () => {
   const ps = [...document.querySelectorAll(${JSON.stringify(PAGER_SELECTOR)})];
   if (!ps.length) return { ok: true, why: '' };
-  const busy = () => ps.find(p => p.getAnimations().length || getComputedStyle(p).willChange !== 'auto');
+  const busy = () => ps.find(p => p.getAnimations().length || (getComputedStyle(p).willChange !== 'auto' && !p.classList.contains('dragging')));
   for (let t = 0; t < ${PAGER_SETTLE_WAIT_MS} && busy(); t += 50) await new Promise(r => setTimeout(r, 50));
   const p = busy();
   if (p) return { ok: false, why: '截圖前滑頁一直沒停下來：' + getComputedStyle(p).willChange + '、動畫 ' + p.getAnimations().length + ' 個（' + p.className + '）' };

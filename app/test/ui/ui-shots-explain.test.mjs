@@ -57,3 +57,27 @@ test('#4306 比對主程式：沒通過或有差異像素的情境，把 explain
   assert.match(src, /if \(st !== 'ok' \|\| row\.pixel\?\.diff\) for \(const line of explainRow\(row, seen\)\) console\.log\(/)
   assert.match(src, /Object\.assign\(seen, \{ base: a, next: b \}\)/)
 })
+
+test('#4306 截圖連拍到連續兩張一樣才用：晚一點才重畫的那一格不會被拍進去；一直在變就留備註', async () => {
+  const { captureSettled, settledShotNote } = await import('../smoke/shots/ui-shots-repeat.mjs')
+  const seq = (...xs) => { let i = 0; return async () => Buffer.from(xs[Math.min(i++, xs.length - 1)]) }
+  const naps = []
+  const sleep = async ms => { naps.push(ms) }
+  const late = await captureSettled(seq('A', 'B', 'B'), { sleep })
+  assert.equal(late.png.toString(), 'B', '要用重畫之後的那一張')
+  assert.deepEqual([late.shots, late.settled], [3, true])
+  assert.equal(settledShotNote(late), '截圖連拍到第 3 張才不再變')
+  const calm = await captureSettled(seq('A', 'A'), { sleep })
+  assert.deepEqual([calm.png.toString(), calm.shots, calm.settled, settledShotNote(calm)], ['A', 2, true, ''])
+  naps.length = 0
+  const busy = await captureSettled(seq('1', '2', '3', '4', '5', '6', '7'), { sleep, max: 4 })
+  assert.deepEqual([busy.png.toString(), busy.shots, busy.settled], ['4', 4, false])
+  assert.equal(settledShotNote(busy), '截圖連拍 4 張都還在變')
+  assert.equal(naps.length, 3, '每兩張之間停一下')
+})
+
+test('#4306 比對主程式用連拍穩定後的截圖', () => {
+  const src = fs.readFileSync(new URL('../smoke/shots/ui-shots.mjs', import.meta.url), 'utf8')
+  assert.match(src, /const shot = await captureSettled\(\(\) => capturePng\(S\), \{ sleep \}\)\n\s*res\.png = shot\.png\n\s*if \(settledShotNote\(shot\)\) res\.notes\.push\(settledShotNote\(shot\)\)/)
+  assert.doesNotMatch(src, /res\.png = await capturePng\(S\)/)
+})

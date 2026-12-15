@@ -40,10 +40,10 @@ test('冒煙截圖前等滑頁停下來：沒有 pager 直接過；動畫跑完�
   }
   assert.deepEqual(await run(null), { ok: true, why: '' })
   let n = 0
-  const settling = { getAnimations: () => (n++ < 3 ? [{}] : []), wc: () => (n < 5 ? 'transform' : 'auto') }
+  const settling = { classList: { contains: () => false }, getAnimations: () => (n++ < 3 ? [{}] : []), wc: () => (n < 5 ? 'transform' : 'auto') }
   assert.deepEqual(await run(settling), { ok: true, why: '' })
   assert.ok(n >= 5, '有等到停下來')
-  const stuck = await run({ getAnimations: () => [], wc: () => 'transform' })
+  const stuck = await run({ classList: { contains: () => false }, getAnimations: () => [], wc: () => 'transform' })
   assert.equal(stuck.ok, false)
   assert.match(stuck.why, /截圖前滑頁一直沒停下來：transform/)
 })
@@ -56,7 +56,7 @@ test('#4306 清單頁窄版的 .nsw-pager 也要等停下來才截圖（減少�
   const g = globalThis
   const saved = { document: g.document, getComputedStyle: g.getComputedStyle, requestAnimationFrame: g.requestAnimationFrame }
   let n = 0
-  const nsw = { className: 'content nsw-pager moving', getAnimations: () => [], wc: () => (n++ < 4 ? 'transform' : 'auto') }
+  const nsw = { className: 'content nsw-pager moving', classList: { contains: c => nsw.className.split(' ').includes(c) }, getAnimations: () => [], wc: () => (n++ < 4 ? 'transform' : 'auto') }
   g.document = { querySelector: () => null, querySelectorAll: sel => (sel.split(',').map(s => s.trim()).includes('.nsw-pager') ? [nsw] : []) }
   g.getComputedStyle = el => ({ willChange: el.wc() })
   g.requestAnimationFrame = f => setTimeout(f, 0)
@@ -67,6 +67,10 @@ test('#4306 清單頁窄版的 .nsw-pager 也要等停下來才截圖（減少�
     const stuck = await (0, eval)(pagerSettleSource())
     assert.equal(stuck.ok, false)
     assert.match(stuck.why, /截圖前滑頁一直沒停下來：transform、動畫 0 個（content nsw-pager moving）/)
+    nsw.className = 'content nsw-pager dragging'
+    const t0 = Date.now()
+    assert.deepEqual(await (0, eval)(pagerSettleSource()), { ok: true, why: '' }, '手指按住拖到一半（list-390-swipe-*）是情境要拍的畫面，不等')
+    assert.ok(Date.now() - t0 < 1000, '拖動中不該等到逾時')
   } finally { Object.assign(g, saved) }
 })
 

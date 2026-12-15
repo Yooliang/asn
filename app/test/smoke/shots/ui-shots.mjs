@@ -9,7 +9,7 @@ import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, shotScenari
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from '../smoke-input.mjs'
 import { MOBILE_TOLERANCE, shardScenarios, cjkProbeSource, cjkVerdict, toolBroken, compareImages, coverage, decodePng, diffLines, encodePng, formatReport, freezeSource, isMonochrome, parseShotArgs, rowStatus, sampleScenarios, scenarioSkin, scenarioWidth, shotScenarios, sideBySide, snapshotSource, strictFailed, UNSTABLE_SCENARIOS, isPassing } from './ui-shots-lib.mjs'
 import { baseSettingKeys, isNewSettingPage, loadIntended, setPageProblem } from './ui-shots-intended.mjs'
-import { applyRepeatProbe, diffMask, diffStats, exactScenarios, formatRepeatReport, repeatStateSource } from './ui-shots-repeat.mjs'
+import { applyRepeatProbe, captureSettled, diffMask, diffStats, exactScenarios, formatRepeatReport, repeatStateSource, settledShotNote } from './ui-shots-repeat.mjs'
 import { explainRow } from './ui-shots-explain.mjs'
 
 const fatal = m => { console.error(`畫面截圖比對無法執行：${m}`); process.exit(2) }
@@ -93,7 +93,9 @@ async function runShot(cdp, sc, base, { wantCjk = false, isNew = false } = {}) {
     res.lines = await evalValue(S, snapshotSource())
     if (opts.repeat > 1) res.state = await evalValue(S, repeatStateSource())
     await applyRepeatProbe(S, opts.probe, evalValue)
-    res.png = await capturePng(S)
+    const shot = await captureSettled(() => capturePng(S), { sleep })
+    res.png = shot.png
+    if (settledShotNote(shot)) res.notes.push(settledShotNote(shot))
     if (errors.length) res.notes.push(`頁面錯誤 ${errors.length} 筆：${errors[0].slice(0, 100)}`)
     return res
   } finally {
