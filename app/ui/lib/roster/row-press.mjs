@@ -51,6 +51,7 @@ export function rowPressBind(press, id) {
     onPointerup: () => press.up(),
     onPointercancel: () => press.up(),
     onPointerleave: () => press.up(),
+    onDragstart: () => press.up(),
     onContextmenu: e => { e.preventDefault(); press.menu(id, e) },
     onClickCapture: e => { if (press.swallowClick()) { e.stopImmediatePropagation(); e.preventDefault() } },
   }
