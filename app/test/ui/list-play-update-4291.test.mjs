@@ -40,7 +40,7 @@ test('清單頁接線：更新頁傳 :play、按鈕送 open-play；設備頁自�
 test('設定面板手機版：Play 有新版就畫「到 Play 商店更新」，按下送 open-play', async () => {
   const { mountComponent } = await import('../helpers/render.mjs')
   const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
-  const m = mountComponent(SettingsPanel, { st: { upd: { checking: false, installing: false, status: STATUS }, log: [], logNote: '', logRetry: false, play: { kind: 'new', version: '0.3.5' } }, catKey: 'update', phone: true })
+  const m = mountComponent(SettingsPanel, { st: { upd: { checking: false, installing: false, status: STATUS }, log: [], logNote: '', logRetry: false, play: { kind: 'new', version: '0.3.5' } }, catKey: 'update', phone: true, layout: 'stack' })
   try {
     assert.ok(m.findAll('p').some(p => p.textContent === playNewText('0.3.5')))
     const btn = m.findAll('button').find(b => b.textContent.trim() === PLAY_BUTTON_LABEL)

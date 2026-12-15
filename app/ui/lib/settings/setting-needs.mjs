@@ -112,6 +112,7 @@ export const ITEM_NEEDS = build(
   group(['shellSelfUpdate'], 'autoCheck', 'file.me.autoUpdate'),
   group(['shellSelfUpdate'], 'check-update'),
   group([], 'releases-retry'),
+  group([], 'open-play'),
   // 十二、關於
   group([], 'open-link', 'open-update', 'open-guide'),
   group([], 'open-ui-log'),
