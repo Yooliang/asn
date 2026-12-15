@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { CHAT_NOTE_TEXT } from '../../app/ui/lib/chat/chat-note.mjs'
 
-const F = '20261216093000_chat_note_no_admin.sql'
+const F = '20261216110000_chat_note_no_admin.sql'
 const PREV = '20261216080000_chat_note_partner_wording.sql'
 const DIR = new URL('../migrations/', import.meta.url)
 const read = (f) => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r+\n/g, '\n')
