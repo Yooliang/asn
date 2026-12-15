@@ -5,7 +5,7 @@ import { Readable } from 'node:stream'
 import { skillVersionInfo } from '../../../site/make-skill-version.mjs'
 
 export const BASE = 'https://site.test'
-const REAL = 'https://asnmessenger.web.app/update/'
+const REAL = 'https://myasn.app/update/'
 export const sha = buf => crypto.createHash('sha256').update(buf).digest('hex')
 
 export const EXE_NAME = 'ASN_0.2.45_x64-setup.exe'

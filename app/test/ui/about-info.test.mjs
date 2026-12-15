@@ -18,14 +18,15 @@ test('內容：簡介、版本、設備名稱、出品', () => {
 
 test('連結：外部網址只有官網、隱私權政策；版本紀錄與使用指引走 App 內頁', () => {
   assert.deepEqual(ABOUT_LINKS.map(l => [l.label, l.url]), [
-    ['官網', 'https://asnmessenger.web.app/'],
-    ['隱私權政策', 'https://asnmessenger.web.app/privacy'],
+    ['官網', 'https://myasn.app/'],
+    ['隱私權政策', 'https://myasn.app/privacy'],
   ])
   assert.ok(ABOUT_LINKS.every(l => /^https:\/\//.test(l.url)))
   assert.deepEqual(aboutView().items.map(i => [i.label, i.kind]), [['官網', 'link'], ['版本紀錄', 'update'], ['隱私權政策', 'link'], [GUIDE_ENTRY_LABEL, 'guide']], '順序：官網、版本紀錄、隱私權政策、使用指引')
   assert.ok(ABOUT_ITEMS.filter(i => i.kind !== 'link').every(i => !i.url), '版本紀錄、使用指引沒有網址')
-  assert.ok(isAboutUrl('https://asnmessenger.web.app/privacy')); assert.ok(isAboutUrl('https://asnmessenger.web.app/'))
-  assert.ok(!isAboutUrl('https://asnmessenger.web.app/log'), '/log 不再放行'); assert.ok(!isAboutUrl('https://evil.example/')); assert.ok(!isAboutUrl('file:///c:/x'))
+  assert.ok(isAboutUrl('https://myasn.app/privacy')); assert.ok(isAboutUrl('https://myasn.app/'))
+  assert.ok(isAboutUrl('https://asnmessenger.web.app/privacy'), '舊網域連結照樣放行'); assert.ok(isAboutUrl('https://asnmessenger.web.app/'))
+  assert.ok(!isAboutUrl('https://myasn.app/log'), '/log 不再放行'); assert.ok(!isAboutUrl('https://asnmessenger.web.app/log')); assert.ok(!isAboutUrl('https://evil.example/')); assert.ok(!isAboutUrl('file:///c:/x'))
   for (const p of ['privacy.html']) assert.ok(existsSync(new URL(`../../../site/public/${p}`, import.meta.url)), `官網少了 ${p}`)
 })
 

@@ -18,7 +18,7 @@ fi
 GUARD_DIR=${ASN_MOVE_LIB_DIR:-/usr/local/lib/asn-bridge}
 UNIT_DIR=${ASN_MOVE_UNIT_DIR:-/etc/systemd/system}
 SYSTEMCTL=${ASN_MOVE_SYSTEMCTL:-systemctl}
-SITE=https://asnmessenger.web.app/update/latest.json
+SITE=https://myasn.app/update/latest.json
 RELEASES=https://github.com/Yooliang/asn/releases/download
 
 say() { printf '%s\n' "$*"; }
