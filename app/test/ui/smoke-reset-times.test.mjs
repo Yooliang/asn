@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
-import { BAR_PROBES, QUOTA_PROBES, SCENARIOS, barProbeSource, mcardsProbeSource, probeKind, probeSource, resetRoster, SMOKE_NOW, shotPath, tableFor } from '../smoke/smoke-lib.mjs'
+import { BAR_PROBES, QUOTA_PROBES, SCENARIOS, barProbeSource, probeKind, probeSource, resetRoster, SMOKE_NOW, tableFor } from '../smoke/smoke-lib.mjs'
 import { resetWhen } from '../../ui/lib/account/account-quota.mjs'
 
 test('大按鈕探測式：去掉「▾」的正規式保留 \s（不會變成字母 s）', () => {
@@ -32,18 +32,4 @@ test('情境：電腦「我的帳號」兩條各自重置時間；已過的那�
     assert.doesNotThrow(() => new vm.Script(probeSource(s.probe)))
     assert.ok(tableFor(s).acct_roster.accounts.length >= 1)
   }
-})
-
-test('情境：手機「設備與帳號」三行卡片、Max 方案、舊資料淡色、只有一個返回、說明在最下面，並存截圖', () => {
-  const sc = SCENARIOS.find(s => s.name === 'm-acct-cards')
-  assert.ok(sc)
-  assert.equal(sc.page, 'pages/m/m.html')
-  assert.equal(probeKind(sc.probe), '手機帳號卡檢查')
-  assert.doesNotThrow(() => new vm.Script(mcardsProbeSource(sc.probe)))
-  assert.equal(sc.shot, 'm-acct-cards.png')
-  assert.match(shotPath(sc.shot, { ASN_SMOKE_SHOTS: 'X:/shots' }), /^X:[\\/]shots[\\/]m-acct-cards\.png$/)
-  assert.ok(!shotPath(sc.shot, {}).includes('asn-wt'), '預設存到暫存資料夾，不在 repo 裡')
-  const t = tableFor(sc).android_acct_roster
-  assert.equal(t.accounts.find(a => a.vendor === 'claude').plan, 'claude_max')
-  assert.ok(t.accounts.some(a => a.windows.some(w => Date.parse(w.read_at) < SMOKE_NOW - 6 * 3600_000)), '有一張舊資料卡')
 })

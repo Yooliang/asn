@@ -345,9 +345,9 @@ test('「我的帳號」卡片：時間在讀額度的那台設備旁（#2698，
 
 test('設備列的「N 天前」小標籤（取代「額度回報」，#2698）：電腦與手機同一個元件、同一份規則，藍線樣式已移除（#2243）', () => {
   assert.deepEqual([DEVICE_ROW_TEXT.read, DEVICE_ROW_TEXT.readTip], [undefined, '額度回報時間'], '「額度回報」標籤字樣拿掉了，只在停住／長按「N 天前」時當提示出現')
-  const card = read('ui/parts/account-card.mjs'), phone = read('ui/pages/m/m.html')
+  const card = read('ui/parts/account-card.mjs')
   assert.ok(card.includes('(quota.value.readNodes || []).includes(b.node)'), '兩邊同一份規則：讀額度的那台才有標籤')
-  assert.ok(!card.includes('DEVICE_ROW_TEXT.self') && !phone.includes('DEVICE_ROW_TEXT.self') && !phone.includes('a.quota.meta'), '手機也不再另外畫「時間・哪台」，改用同一個元件')
+  assert.ok(!card.includes('DEVICE_ROW_TEXT.self'))
 })
 
 test('電腦設定頁：「帳號」頁有「我的帳號」，按廠牌列出帳號與額度；沒有列表寫提示', async () => {
@@ -367,7 +367,6 @@ test('電腦設定頁：「帳號」頁有「我的帳號」，按廠牌列出�
   const past = rosterView(roster([entry({ windows: [win('five_hour', 3, H, { resets_at: iso(NOW - H) }), win('weekly', 60, 2 * D)] })]), { nodeLabel, now: NOW })
   const h2 = await render({ devices: [], accounts: ACCT, myAccounts: past })
   assert.ok(!h2.includes('可能已恢復') && h2.includes('每週剩餘 60%') && !h2.includes('剩餘 3%') && !h2.includes('asn-acct-five'), '已重置的 5 小時那條不畫橫條')
-  assert.match(read('ui/pages/m/m.html'), /<asn-account-card/, '手機同一個元件')
 })
 
 test('電腦設定頁：「我的帳號」只在「帳號」頁，「設備」頁沒有；設備列表只在「設備」頁', async () => {
@@ -417,20 +416,15 @@ test('電腦：先讀成功一次、再讀失敗 → 設備卡與「我的帳號
 })
 
 test('接線：電腦打開「設備」或「帳號」讀一次、開著時跟 5 分鐘排程一起讀；手機用 android_acct_roster、進頁讀一次', () => {
-  const list = jsSource('ui/pages/list/list.js'), m = jsSource('ui/pages/m/m.js'), html = read('ui/pages/m/m.html'), lhtml = read('ui/pages/list/list.html')
+  const list = jsSource('ui/pages/list/list.js'), lhtml = read('ui/pages/list/list.html')
   assert.match(list, /\['devices', 'accounts'\]\.includes\(normalizeCatKey\(k\)\)\) void accounts\.refreshRoster\(\)/)
   assert.match(list, /ROSTER_POLL_MS\)/)
   assert.match(list, /if \(devicesOpen\(\) && listSeen\(\)\) void accounts\.refreshRoster\(\)/)
   assert.match(list, /roster: accounts\.state\.roster/)
   assert.match(list, /myAccounts: myAccounts\.value/)
-  assert.match(m, /acctRoster: \(\) => mobileAccountApi\.roster\(\)/)
   assert.match(read('ui/lib/core/tauri.mjs'), /roster: \(\) => call\('android_acct_roster'\)/)
-  assert.match(m, /void loadRoster\(\)/)
-  assert.match(m, /fetchRoster\(acctTransport\.acctRoster, undefined, acctRoster\.value\)/, '手機讀不到也沿用上一次讀成功的')
   assert.match(read('ui/lib/account/claude-accounts.mjs'), /fetchRoster\(\(\) => api\.roster\(\), undefined, s\.roster\)/)
   assert.match(read('ui/lib/core/tauri.mjs'), /roster = 'acct_roster'[\s\S]*?roster: \(\) => call\(roster\)/)
-  assert.match(m, /ROSTER_POLL_MS\)/)
-  assert.match(m, /roster: acctRoster\.value/)
   const polls = list.split('\n').filter(l => l.includes('setInterval') && l.includes('refreshRoster'))
   assert.equal(polls.length, 1, '不另開輪詢')
   assert.ok(polls[0].includes('ROSTER_POLL_MS'), '只跟現有 5 分鐘那支一起讀')
@@ -532,5 +526,5 @@ test('沒有 5 小時窗的帳號（#1736）：舊 5 小時不列、不拖累標
 test('「只回報每週額度」說明（#1736）：電腦與手機同一個帳號卡元件畫在左欄（#2698），兩個頁面不再自己畫', () => {
   const card = read('ui/parts/account-card.mjs')
   assert.equal(card.match(/v-if="view\.note">\{\{ view\.note \}\}/g)?.length, 1, '只在帳號卡的左欄畫一處（#2111 ⑦：設備頁的帳號改成一行，不畫額度）')
-  for (const f of ['ui/lib/settings/settings-panel.mjs', 'ui/pages/m/m.html']) assert.ok(!read(f).includes('a.quota.fiveNote'), `${f} 不再自己畫`)
+  for (const f of ['ui/lib/settings/settings-panel.mjs']) assert.ok(!read(f).includes('a.quota.fiveNote'), `${f} 不再自己畫`)
 })

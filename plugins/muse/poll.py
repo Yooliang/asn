@@ -51,6 +51,14 @@ def write_json_durable(path, value):
         os.fsync(f.fileno())
 
 
+def write_halt(halt_path):
+    fd = os.open(halt_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write("unauthorized\n")
+        f.flush()
+        os.fsync(f.fileno())
+
+
 def subscription_detail_from_text(text):
     parsed = asn.parse_subscription(text)
     if parsed is None:
@@ -111,7 +119,13 @@ def main(argv=None):
     seen = {m.get("id") for m in read_jsonl(inbox_path)}
     who = {"status": 200, "result": {}} if args.fast else run_helper(args.config, "whoami")
     if who.get("status") == 401:
-        print(json.dumps({"status": 401, "error": "unauthorized", "new": []}, ensure_ascii=False))
+        write_halt(halt_path)
+        print(json.dumps({"status": 401, "error": "unauthorized", "halted": True,
+                          "new": []}, ensure_ascii=False))
+        return 5
+    if who.get("status") != 200:
+        print(json.dumps({"status": who.get("status") or 0, "error": "whoami failed",
+                          "new": []}, ensure_ascii=False))
         return 5
     detail = None if args.fast else subscription_detail(config)
     if args.fast:
@@ -138,7 +152,14 @@ def main(argv=None):
         except Exception as exc:
             acct_report = {"status": 0, "result": {"error": type(exc).__name__}}
     inbox = run_helper(args.config, "inbox")
-    messages = inbox.get("result", {}).get("messages", []) if inbox.get("status") == 200 else []
+    if inbox.get("status") != 200:
+        halted = inbox.get("status") == 401
+        if halted:
+            write_halt(halt_path)
+        print(json.dumps({"status": inbox.get("status") or 0, "error": "inbox failed",
+                          "halted": halted, "new": []}, ensure_ascii=False))
+        return 5
+    messages = inbox.get("result", {}).get("messages", [])
     new = []
     ack_ids = []
     for message in messages:
@@ -197,14 +218,15 @@ def main(argv=None):
     if dirty:
         write_json_durable(rooms_path, cursors)
     print(json.dumps({
-        "status": 200,
+        "status": 200 if rooms.get("status") == 200 else (rooms.get("status") or 0),
+        "error": None if rooms.get("status") == 200 else "room_list failed",
         "whoami": asn.sanitize(who.get("result", {})),
         "roster": roster.get("result", {}),
         "acct_report": acct_report.get("result", {}) if acct_report else None,
         "inbox_count": len(messages),
         "new": new,
     }, ensure_ascii=False))
-    return 0
+    return 0 if rooms.get("status") == 200 else 5
 
 
 if __name__ == "__main__":

@@ -145,10 +145,11 @@ impl<S: PortShell, R: Runner, F: Fs> view_stream::TPort for LiveTPort<S, R, F> {
                         std::thread::sleep(std::time::Duration::from_millis(wait));
                     }
                 }
-                if self.terms.view_input(&pane, d, k.p).is_err() {
-                    let line = format!("view {}: input refused typed={}", self.id, self.typed);
+                if let Err(e) = self.terms.view_input(&pane, d, k.p) {
+                    let untrusted = e == launch::term_view::VIEW_INPUT_UNTRUSTED;
+                    let line = format!("view {}: input refused untrusted={untrusted} typed={}", self.id, self.typed);
                     view_stream::TPort::log(self, &line);
-                    return Err(view_stream::End::InputStopped);
+                    return Err(if untrusted { view_stream::End::InputUntrusted } else { view_stream::End::InputStopped });
                 }
                 self.typed += d.chars().count() as u64;
                 if k.p || launch::term_view::is_text_key(d) {

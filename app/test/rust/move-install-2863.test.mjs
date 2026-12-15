@@ -1,5 +1,3 @@
-// #2863 無視窗版搬安裝位置的腳本（deploy/linux-bridge/move-install.sh）與它裝的「起不來就換回上一版」步驟。
-// 用假的 systemctl 與暫存家目錄實跑，不碰這台的任何服務。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -8,7 +6,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../deploy/linux-bridge/move-install.sh')
+const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../site/public/move-install.sh')
 const skip = process.platform !== 'linux' && '只在 Linux 跑（腳本只給 Linux 主機）'
 
 const write = (file, text, mode = 0o644) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text, { mode }) }

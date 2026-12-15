@@ -80,6 +80,10 @@ pub(crate) struct WatchState {
     framed: std::collections::HashSet<String>,
 }
 
+#[cfg(any(windows, test))]
+#[path = "webview_rebuild.rs"]
+mod rebuild;
+
 pub(crate) struct Loaded {
     pub(crate) toast: bool,
     pub(crate) restore_frame: bool,
@@ -203,7 +207,7 @@ fn nth_of(action: &Action) -> Option<u32> {
 pub(crate) fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     let pending: Pending = Default::default();
     let ready_pending = pending.clone();
-    tauri::plugin::Builder::<tauri::Wry>::new("webview-watch")
+    let builder = tauri::plugin::Builder::<tauri::Wry>::new("webview-watch")
         .on_webview_ready(move |webview| {
             let label = webview.label().to_string();
             let name = label.clone();
@@ -234,8 +238,16 @@ pub(crate) fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
                     elog!("[ASN] 畫面重新載入提示送不出去（視窗 {label}）：{e}");
                 }
             }
-        })
-        .build()
+        });
+    #[cfg(windows)]
+    let builder = builder.on_event(|_, event| {
+        if let tauri::RunEvent::ExitRequested { code, api, .. } = event {
+            if rebuild::keeps_app_alive(*code) {
+                api.prevent_exit();
+            }
+        }
+    });
+    builder.build()
 }
 
 #[cfg(all(windows, feature = "gui"))]
@@ -267,6 +279,15 @@ fn hook(pw: tauri::webview::PlatformWebview, label: String, webview: tauri::Webv
                 code = Some(c);
             }
         }
+        if kind.0 == rebuild::BROWSER_EXITED {
+            let claimed = rebuild::claim(std::time::Instant::now());
+            elog!("{}", failed_line(&name, &kind_name(kind.0), reason.as_deref(), code, claimed.as_ref().and_then(nth_of)));
+            if let Some(action) = claimed {
+                use tauri::Manager;
+                start_rebuild(webview.app_handle().clone(), action, pending.clone());
+            }
+            return Ok(());
+        }
         let action = gate.decide(kind.0 == RENDER_EXITED, std::time::Instant::now());
         elog!("{}", failed_line(&name, &kind_name(kind.0), reason.as_deref(), code, nth_of(&action)));
         act(&webview, &name, &action, &pending);
@@ -276,6 +297,146 @@ fn hook(pw: tauri::webview::PlatformWebview, label: String, webview: tauri::Webv
     let added = unsafe { pw.controller().CoreWebView2().and_then(|core| core.add_ProcessFailed(&handler, &mut token)) };
     if let Err(e) = added {
         elog!("[ASN] 畫面程序監看沒裝上（視窗 {label}）：{e}");
+    }
+}
+
+#[cfg(all(windows, feature = "gui"))]
+fn start_rebuild(app: tauri::AppHandle, action: Action, pending: Pending) {
+    let spawned = std::thread::Builder::new().name("asn-webview-rebuild".into()).spawn(move || {
+        rebuild_all(&app, &action, &pending);
+        rebuild::release();
+    });
+    if let Err(e) = spawned {
+        rebuild::release();
+        elog!("[ASN] 畫面視窗重建沒開始：{e}");
+    }
+}
+
+#[cfg(all(windows, feature = "gui"))]
+struct Snapshot {
+    label: String,
+    title: String,
+    position: Option<tauri::PhysicalPosition<i32>>,
+    size: Option<tauri::PhysicalSize<u32>>,
+    scale: f64,
+    maximized: bool,
+    minimized: bool,
+    visible: bool,
+}
+
+#[cfg(all(windows, feature = "gui"))]
+const GONE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+#[cfg(all(windows, feature = "gui"))]
+const GONE_POLL: std::time::Duration = std::time::Duration::from_millis(50);
+
+#[cfg(all(windows, feature = "gui"))]
+fn snapshot(label: String, w: &tauri::WebviewWindow) -> Snapshot {
+    let maximized = w.is_maximized().unwrap_or(false);
+    let minimized = w.is_minimized().unwrap_or(false);
+    let settled = !maximized && !minimized;
+    Snapshot {
+        title: w.title().unwrap_or_default(),
+        position: w.outer_position().ok().filter(|_| settled),
+        size: w.inner_size().ok().filter(|_| settled),
+        scale: w.scale_factor().unwrap_or(1.0),
+        visible: w.is_visible().unwrap_or(true),
+        maximized,
+        minimized,
+        label,
+    }
+}
+
+#[cfg(all(windows, feature = "gui"))]
+fn rebuild_all(app: &tauri::AppHandle, action: &Action, pending: &Pending) {
+    use rebuild::{rebuild_of, Rebuild};
+    use tauri::Manager;
+    crate::shot::end_shot(app, GONE_WAIT);
+    let mut old: Vec<Snapshot> = app.webview_windows().into_iter().map(|(label, w)| snapshot(label, &w)).collect();
+    old.sort_by_key(|s| rebuild_of(&s.label) != Rebuild::Main);
+    for s in &old {
+        if let Some(Err(e)) = app.get_webview_window(&s.label).map(|w| w.destroy()) {
+            elog!("[ASN] 畫面停了的視窗關不掉（視窗 {}）：{e}", s.label);
+        }
+    }
+    let deadline = std::time::Instant::now() + GONE_WAIT;
+    while old.iter().any(|s| app.get_webview_window(&s.label).is_some()) && std::time::Instant::now() < deadline {
+        std::thread::sleep(GONE_POLL);
+    }
+    for s in &old {
+        let kind = rebuild_of(&s.label);
+        if kind == Rebuild::Close {
+            continue;
+        }
+        if app.get_webview_window(&s.label).is_some() {
+            elog!("[ASN] 畫面停了的視窗還沒關掉，沒有重建（視窗 {}）", s.label);
+            continue;
+        }
+        if matches!(action, Action::Reload(_)) {
+            if let Ok(mut p) = pending.lock() {
+                p.note_reload(&s.label);
+            }
+        }
+        if let Err(e) = build_window(app, s, kind) {
+            elog!("[ASN] 畫面視窗重建失敗（視窗 {}）：{e}", s.label);
+            continue;
+        }
+        let Some(w) = app.get_webview_window(&s.label) else {
+            elog!("[ASN] 畫面視窗重建後找不到（視窗 {}）", s.label);
+            continue;
+        };
+        if matches!(action, Action::StaticPage(_)) {
+            act(w.as_ref(), &s.label, action, pending);
+        }
+        restore(&w, s);
+        elog!("[ASN] 畫面視窗已重建（視窗 {}）", s.label);
+    }
+}
+
+#[cfg(all(windows, feature = "gui"))]
+fn build_window(app: &tauri::AppHandle, s: &Snapshot, kind: rebuild::Rebuild) -> Result<(), String> {
+    use rebuild::Rebuild;
+    use tauri::Manager;
+    let frame = app.state::<crate::wins::Frame>();
+    match kind {
+        Rebuild::Main => {
+            let conf = app.config().app.windows.iter().find(|c| c.label == s.label).ok_or("設定檔裡沒有這個視窗")?;
+            let b = tauri::WebviewWindowBuilder::from_config(app, conf).map_err(|e| e.to_string())?;
+            let w = b.visible(s.visible).build().map_err(|e| e.to_string())?;
+            let native = frame.0.load(std::sync::atomic::Ordering::Relaxed);
+            w.set_decorations(crate::wins::decorations_for(&s.label, native)).map_err(|e| e.to_string())
+        }
+        Rebuild::Chat => {
+            let id = crate::wins::chat_id_of(&s.label).ok_or("視窗標籤認不出是哪一位")?;
+            tauri::async_runtime::block_on(crate::wins::open_chat(app.clone(), frame, id, s.title.clone()))
+        }
+        Rebuild::Panel(panel) => {
+            let size = s.size.map_or((720.0, 600.0), |z| (f64::from(z.width) / s.scale, f64::from(z.height) / s.scale));
+            tauri::async_runtime::block_on(crate::wins::open_panel(app.clone(), frame, panel.into(), s.title.clone(), size.0, size.1))
+        }
+        Rebuild::Close => Ok(()),
+    }
+}
+
+#[cfg(all(windows, feature = "gui"))]
+fn restore(w: &tauri::WebviewWindow, s: &Snapshot) {
+    let mut failed = Vec::new();
+    if let Some(p) = s.position {
+        failed.extend(w.set_position(p).err());
+    }
+    if let Some(z) = s.size {
+        failed.extend(w.set_size(z).err());
+    }
+    if s.maximized {
+        failed.extend(w.maximize().err());
+    }
+    if s.minimized {
+        failed.extend(w.minimize().err());
+    }
+    if !s.visible {
+        failed.extend(w.hide().err());
+    }
+    for e in failed {
+        elog!("[ASN] 畫面視窗的位置大小還原不了（視窗 {}）：{e}", s.label);
     }
 }
 

@@ -1,5 +1,7 @@
 import ast
+import contextlib
 import hashlib
+import io
 import json
 import os
 import re
@@ -8,12 +10,14 @@ import tempfile
 import tokenize
 import unittest
 from datetime import datetime, timezone
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 import asn
 import bell_poll
 import poll
+import resident
 
 
 def plugin_files():
@@ -212,6 +216,200 @@ class PollStoreTest(unittest.TestCase):
             poll.append_durable(path, {"id": "b", "body": "二"})
             self.assertEqual(["a", "b"], [m["id"] for m in poll.read_jsonl(path)])
             self.assertEqual(0o600, os.stat(path).st_mode & 0o777)
+
+
+class ResidentTest(unittest.TestCase):
+    def config_file(self, tmp):
+        path = os.path.join(tmp, "config.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"state_dir": os.path.join(tmp, "state")}, f)
+        return path
+
+    def test_tick_starts_heartbeat_and_summarizes_without_bodies(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            spawned = []
+            commands = []
+
+            class Done:
+                stdout = json.dumps({"new": [{"body": "內文不該出現"}],
+                                     "doorbell": "bell"})
+
+            def runner(command):
+                commands.append(command)
+                return Done()
+
+            summary = resident.tick(config_path=self.config_file(tmp),
+                                    spawn=spawned.append, runner=runner)
+            self.assertEqual(1, len(spawned))
+            self.assertTrue(spawned[0][1].endswith("heartbeat.py"))
+            self.assertTrue(commands[0][1].endswith("bell_poll.py"))
+            self.assertIn("50", commands[0])
+            self.assertIn("60", commands[0])
+            self.assertEqual({"new_count": 1, "doorbell": "bell", "halted": False,
+                              "heartbeat_started": True}, summary)
+            self.assertNotIn("內文不該出現", json.dumps(summary, ensure_ascii=False))
+
+    def test_tick_halted_skips_bell_poll_but_still_starts_heartbeat(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config_file(tmp)
+            state = os.path.join(tmp, "state")
+            os.makedirs(state)
+            with open(os.path.join(state, "recv.halt"), "w", encoding="utf-8") as f:
+                f.write("halted\n")
+            spawned = []
+            summary = resident.tick(
+                config_path=config, spawn=spawned.append,
+                runner=lambda command: self.fail("halted must not run bell_poll"))
+            self.assertEqual(1, len(spawned))
+            self.assertTrue(summary["halted"])
+            self.assertEqual(0, summary["new_count"])
+
+    def test_tick_bell_failure_is_reported_not_silent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def runner(command):
+                raise RuntimeError("boom")
+
+            summary = resident.tick(config_path=self.config_file(tmp),
+                                    spawn=lambda command: None, runner=runner)
+            self.assertEqual("error", summary["doorbell"])
+            self.assertEqual("RuntimeError", summary["error"])
+
+    def test_tick_unauthorized_writes_halt_and_reports_halted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            class Done:
+                stdout = json.dumps({"new": [], "doorbell": "unavailable",
+                                     "status": 401, "error": "unauthorized"})
+
+            summary = resident.tick(config_path=self.config_file(tmp),
+                                    spawn=lambda command: None,
+                                    runner=lambda command: Done())
+            self.assertTrue(summary["halted"])
+            self.assertEqual(401, summary["status"])
+            self.assertTrue(os.path.exists(
+                os.path.join(tmp, "state", "recv.halt")))
+
+    def test_tick_poll_failure_status_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            class Done:
+                stdout = json.dumps({"new": [], "doorbell": "fallback",
+                                     "status": 500, "error": "whoami failed"})
+
+            summary = resident.tick(config_path=self.config_file(tmp),
+                                    spawn=lambda command: None,
+                                    runner=lambda command: Done())
+            self.assertFalse(summary["halted"])
+            self.assertEqual(500, summary["status"])
+            self.assertEqual("whoami failed", summary["error"])
+
+    def test_main_returns_nonzero_on_halted_or_failed_summary(self):
+        for summary in ({"new_count": 0, "doorbell": "unavailable",
+                         "halted": True, "heartbeat_started": True,
+                         "status": 401},
+                        {"new_count": 0, "doorbell": "fallback",
+                         "halted": False, "heartbeat_started": True,
+                         "status": 500}):
+            out = io.StringIO()
+            with mock.patch.object(resident, "tick", return_value=summary):
+                with contextlib.redirect_stdout(out):
+                    code = resident.main([])
+            self.assertEqual(1, code)
+            self.assertEqual(summary, json.loads(out.getvalue()))
+
+    def test_poll_unauthorized_writes_halt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config_file(tmp)
+            out = io.StringIO()
+            with mock.patch.object(
+                    poll, "run_helper",
+                    return_value={"status": 401, "result": {}}):
+                with contextlib.redirect_stdout(out):
+                    code = poll.main(["--config", config])
+            self.assertEqual(5, code)
+            self.assertTrue(json.loads(out.getvalue())["halted"])
+            self.assertTrue(os.path.exists(
+                os.path.join(tmp, "state", "recv.halt")))
+
+    def test_poll_server_failure_is_not_reported_as_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config_file(tmp)
+            out = io.StringIO()
+            with mock.patch.object(
+                    poll, "run_helper",
+                    return_value={"status": 500, "result": {}}):
+                with contextlib.redirect_stdout(out):
+                    code = poll.main(["--config", config])
+            self.assertEqual(5, code)
+            self.assertEqual(500, json.loads(out.getvalue())["status"])
+            self.assertFalse(os.path.exists(
+                os.path.join(tmp, "state", "recv.halt")))
+
+    def test_poll_only_inbox_failure_is_not_reported_as_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config_file(tmp)
+            out = io.StringIO()
+
+            def helper(config_path, *args):
+                if args[0] == "inbox":
+                    return {"status": 500, "result": {}}
+                return {"status": 200, "result": {"messages": [], "rooms": []}}
+
+            with mock.patch.object(poll, "run_helper", side_effect=helper):
+                with contextlib.redirect_stdout(out):
+                    code = poll.main(["--config", config, "--fast"])
+            data = json.loads(out.getvalue())
+            self.assertEqual(5, code)
+            self.assertEqual(500, data["status"])
+            self.assertEqual("inbox failed", data["error"])
+            self.assertFalse(data["halted"])
+            self.assertFalse(os.path.exists(
+                os.path.join(tmp, "state", "recv.halt")))
+
+    def test_poll_only_room_list_failure_is_not_reported_as_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config_file(tmp)
+            out = io.StringIO()
+
+            def helper(config_path, *args):
+                if args[0] == "room_list":
+                    return {"status": 500, "result": {}}
+                return {"status": 200, "result": {"messages": [], "rooms": []}}
+
+            with mock.patch.object(poll, "run_helper", side_effect=helper):
+                with contextlib.redirect_stdout(out):
+                    code = poll.main(["--config", config, "--fast"])
+            data = json.loads(out.getvalue())
+            self.assertEqual(5, code)
+            self.assertEqual(500, data["status"])
+            self.assertEqual("room_list failed", data["error"])
+
+    def test_bell_poll_crash_and_error_count_as_failure(self):
+        with mock.patch.object(
+                bell_poll.subprocess, "run",
+                side_effect=bell_poll.subprocess.TimeoutExpired("poll.py", 90)):
+            result = bell_poll.run_poll(None)
+        self.assertEqual([], result["new"])
+        self.assertEqual(0, result["status"])
+        self.assertEqual("TimeoutExpired", result["error"])
+        self.assertTrue(bell_poll.result_failed(result))
+        self.assertTrue(bell_poll.result_failed(
+            {"new": [], "error": "JSONDecodeError"}))
+        self.assertTrue(bell_poll.result_failed(
+            {"new": [], "halted": True}))
+        self.assertTrue(bell_poll.result_failed(
+            {"new": [], "status": 500, "error": "room_list failed"}))
+        self.assertFalse(bell_poll.result_failed(
+            {"new": [], "status": 200, "error": None}))
+
+    def test_main_returns_nonzero_on_error_only_summary(self):
+        summary = {"new_count": 0, "doorbell": "fallback",
+                   "halted": False, "heartbeat_started": True,
+                   "error": "JSONDecodeError"}
+        out = io.StringIO()
+        with mock.patch.object(resident, "tick", return_value=summary):
+            with contextlib.redirect_stdout(out):
+                code = resident.main([])
+        self.assertEqual(1, code)
+        self.assertEqual(summary, json.loads(out.getvalue()))
 
 
 if __name__ == "__main__":

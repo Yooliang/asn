@@ -329,6 +329,42 @@ async fn _2622_開關打開_名單上傳轉好的名字() {
     assert!(posted.contains(&"my-partner".to_string()) && !posted.contains(&"my partner".to_string()), "開關打開：上傳的是轉好的名字：{posted:?}");
 }
 
+#[tokio::test]
+async fn _2622_轉好的名字_夥伴同步與名單都帶同一個編號() {
+    let mut r = rig_ps(&[(5001, "my partner", SID_A)], &[], &[], None, true).await;
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    r.h.core.refresh_roster(T0 + 2_000).await;
+    let sync = r.h.fr.st.lock().unwrap().partner_posts.last().cloned().unwrap();
+    let synced = sync["windows"].as_array().unwrap().iter().find(|w| w["session_id"] == SID_A).unwrap();
+    assert_eq!(synced["name"], "my-partner", "夥伴同步送轉好的名字，後台那一列才認得：{sync}");
+    let id = synced["partner_id"].as_str().expect("夥伴同步帶編號");
+    let roster = r.h.fr.rosters().last().cloned().unwrap();
+    let agent = roster["agents"].as_array().unwrap().iter().find(|a| a["partner_id"] == id).expect("名單宣告同一個編號");
+    assert_eq!(agent["name"], "my-partner", "名單那一列是轉好的名字，後台才列得出來：{roster}");
+}
+
+#[tokio::test]
+async fn _2622_待編號臨時號_夥伴同步沒有它_名單列出但不宣告編號() {
+    let mut r = rig_ps(&[(5001, "my partner", SID_A)], &[], &[], None, true).await;
+    let bare = json!({"pid": 5002, "name": "T-新", "cwd": "D:/x", "status": "busy", "kind": "interactive", "entrypoint": "cli", "updatedAt": 1});
+    std::fs::write(r.h.sessions.path().join("5002.json"), bare.to_string()).unwrap();
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    r.h.core.refresh_roster(T0 + 2_000).await;
+    let fresh_at = r.h.core.roster.iter().position(|w| w.pid == 5002).expect("待編號視窗在本機名單");
+    let temp_id = r.h.core.roster[fresh_at].partner_id.as_ref().expect("待編號視窗本機有臨時號").to_string();
+    let sync = r.h.fr.st.lock().unwrap().partner_posts.last().cloned().unwrap();
+    assert!(sync["windows"].as_array().unwrap().iter().all(|w| w["partner_id"] != temp_id.as_str()), "夥伴同步沒有待編號視窗：{sync}");
+    let roster = r.h.fr.rosters().last().cloned().unwrap();
+    let agents = roster["agents"].as_array().unwrap();
+    let fresh = &agents[fresh_at];
+    assert_eq!(fresh["name"], "T-新", "名單列出待編號視窗：{roster}");
+    assert!(fresh.get("partner_id").is_none(), "待編號臨時號不宣告：{roster}");
+    assert!(fresh["active_at"].is_u64(), "忙碌的待編號視窗照帶最後活動時間：{roster}");
+    let renamed_id = r.h.core.roster.iter().find(|w| w.pid == 5001).and_then(|w| w.partner_id.as_ref()).expect("轉好的名字視窗有編號").to_string();
+    let renamed = agents.iter().find(|a| a["partner_id"] == renamed_id.as_str()).expect("名單宣告正式編號");
+    assert_eq!(renamed["name"], "my-partner", "名單有轉好的名字：{roster}");
+}
+
 #[test]
 fn _2622_名單上傳在組好之後換成轉好的名字_問的是名單顯示開關() {
     let src = include_str!("../core/roster_upload.rs");
@@ -339,4 +375,32 @@ fn _2622_名單上傳在組好之後換成轉好的名字_問的是名單顯示�
     assert!(build < show && show < body, "順序：挑出要上傳的 → 換名 → 組 body");
     let known = include_str!("../core/windows_known.rs");
     assert!(known.contains("self.known.assign_all(&live)"), "每輪在同一個函式裡先分配");
+}
+
+fn forward_head(r: &Rig, n: u32) -> Option<String> {
+    let id = uid(n);
+    r.h.said().into_iter().find(|t| t.starts_with("[BRIDGE-FORWARD") && t.lines().next().unwrap().contains(&format!("id={id} ")))
+}
+
+#[tokio::test]
+async fn _2498_手機照名單上轉好的名字寄信_橋找得到那個視窗_送進去的是視窗現名() {
+    let mut r = rig(&[(5001, "my partner", SID_A)], &[]).await;
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    let shown = r.last_posted();
+    assert!(shown.contains(&"my-partner".to_string()) && !shown.contains(&"my partner".to_string()), "名單上傳的是轉好的名字：{shown:?}");
+    r.h.fr.put(mail(1, json!({"to_agent": "my-partner"})));
+    r.h.core.pull("test", T0 + 2_000).await;
+    let head = forward_head(&r, 1).unwrap_or_else(|| panic!("用名單上的名字寄信卻沒有轉進視窗：{:?}", r.h.said()));
+    assert!(head.lines().next().unwrap().contains("my partner"), "送進視窗的要是現名：{head}");
+}
+
+#[tokio::test]
+async fn _2498_手機用夥伴代號寄信_轉好名字的視窗也找得到() {
+    let mut r = rig(&[(5001, "my partner", SID_A)], &[]).await;
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    let id = r.h.core.known_entry("my partner").and_then(|e| e.id).unwrap().to_string();
+    r.h.fr.put(mail(2, json!({"to_agent": id})));
+    r.h.core.pull("test", T0 + 2_000).await;
+    let head = forward_head(&r, 2).unwrap_or_else(|| panic!("用代號寄信卻沒有轉進視窗：{:?}", r.h.said()));
+    assert!(head.lines().next().unwrap().contains("my partner"), "送進視窗的要是現名：{head}");
 }

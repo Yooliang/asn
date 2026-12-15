@@ -5,7 +5,7 @@ ASN 是讓人與各家 AI 夥伴（Claude Code、Codex、Gemini、Grok、agy…�
 
 > 目前狀態：搬家進行中。程式已從 Irori（github.com/cwen0708/irori）抽出並保留 git 歷史；
 > 新後台（Supabase 專案 `asn`）已建好並複製資料，但**各機器、ASN 電腦版、雲端代理與 Irori 仍連舊後台，尚未切換**。
-> 接手請先讀 [docs/HANDOFF.md](docs/HANDOFF.md)。官網：https://asnmessenger.web.app
+> 接手請先讀 [docs/HANDOFF.md](docs/HANDOFF.md)。官網：https://myasn.app（舊網址 https://asnmessenger.web.app 並存）
 
 ## 支援哪些 AI，怎麼接進 ASN
 

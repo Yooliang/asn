@@ -92,9 +92,9 @@ test('agent-setup：同一個 hub 重複 attach，hub 內處理器只有一個',
 })
 
 test('畫面接線：三種進度都走事件中心，不再直接 listen', () => {
-  const list = jsSource('ui/pages/list/list.js'), m = jsSource('ui/pages/m/m.js'), voice = read('ui/lib/voice/voice-ui.mjs')
+  const list = jsSource('ui/pages/list/list.js'), voice = read('ui/lib/voice/voice-ui.mjs')
   assert.doesNotMatch(list, /listen\('update-progress'/)
   assert.match(list, /watchUpdateProgress\(core\.hub,/)
-  assert.match(m, /bindRustEvents\(core\.hub\)/)
+  assert.match(list, /bindRustEvents\(core\.hub\)/)
   assert.match(list, /agentInstall\.attach\(core\.hub\)/)
 })

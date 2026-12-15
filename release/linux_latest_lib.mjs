@@ -1,4 +1,4 @@
-import { SITE_BASE } from './github_release.mjs'
+import { SITE_BASE, SITE_UPDATE_OLD } from './github_release.mjs'
 import { compareVersions } from './auto_publish_core.mjs'
 
 export { SITE_BASE }
@@ -17,6 +17,7 @@ export const bridgeName = (version, arch) => `asn-bridge_${version}_linux_${arch
 export const cliName = (version, arch) => `asn-cli_${version}_linux_${arch}`
 export const headlessNames = version => [bridgeName, cliName].flatMap(name => BRIDGE_ARCHS.map(a => name(version, a)))
 export const linuxUrl = (version, name) => `${SITE_BASE}/update/${encodeURIComponent(name)}`
+export const linuxUrlOld = (version, name) => `${SITE_UPDATE_OLD}${encodeURIComponent(name)}`
 
 export class StepError extends Error {}
 export class DesktopPendingError extends StepError {}
@@ -68,7 +69,7 @@ export function keepSameVersionLinux({ version, latestText, indexText, mainText 
   const main = JSON.parse(mainText)
   const entry = main?.version === version ? main.platforms?.[LINUX_PLATFORM] : null
   if (!entry) return { kept: false, latestText, indexText }
-  if (entry.url !== linuxUrl(version, appImageName(version))) bad(`main 上的 ${LINUX_PLATFORM} 項下載網址不是這一版的 AppImage：不照抄也不拿掉，請人工確認`)
-  const { text } = mergeLinuxLatest({ latestText, version, signature: entry.signature, url: entry.url })
+  if (entry.url !== linuxUrl(version, appImageName(version)) && entry.url !== linuxUrlOld(version, appImageName(version))) bad(`main 上的 ${LINUX_PLATFORM} 項下載網址不是這一版的 AppImage：不照抄也不拿掉，請人工確認`)
+  const { text } = mergeLinuxLatest({ latestText, version, signature: entry.signature, url: linuxUrl(version, appImageName(version)) })
   return { kept: true, latestText: text, indexText: patchLinuxLinks(indexText, version) }
 }

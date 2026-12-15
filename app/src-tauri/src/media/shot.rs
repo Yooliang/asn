@@ -357,6 +357,16 @@ pub fn shot_cancel(st: State<'_, ShotState>) {
     finish(&st, None);
 }
 
+#[cfg(windows)]
+pub(crate) fn end_shot(app: &AppHandle, wait: Duration) {
+    let Some(st) = app.try_state::<ShotState>() else { return };
+    let deadline = std::time::Instant::now() + wait;
+    while st.busy.load(Ordering::SeqCst) && std::time::Instant::now() < deadline {
+        finish(&st, None);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 #[tauri::command]
 pub fn shot_supported() -> bool {
     supported()

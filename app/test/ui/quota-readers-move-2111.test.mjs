@@ -103,7 +103,6 @@ test('#2111 ④ MiniMax：沒有開關只有「加入帳號」；只能在 Windo
 })
 
 test('#2111 ④ 手機沒有讀額度的設定，所以手機的「設備 → 這台」不放這一區', () => {
-  for (const f of ['ui/pages/m/m.js', 'ui/pages/m/m.html']) assert.doesNotMatch(read(f), /quota_readers|quotaReaders|這台讀額度|quota-source/, f)
   assert.match(fs.readFileSync(new URL('../../../docs/設定值清單.md', import.meta.url), 'utf8'), /手機沒有這些設定/)
 })
 
@@ -151,7 +150,7 @@ test('#2111 ④ 查詢代碼與讀額度設定的訊息是兩個欄位：分享�
   assert.equal(bad.state.shareMsg.text, QUOTA_TEXT.failShare, '換新動作不去動分享的訊息')
   const ok = mk({ quota_share_revoke: { ok: true } })
   await ok.unshare({ vendor: 'claude', account: 'a@x.test' }); await ok.unshare({ vendor: 'claude', account: 'a@x.test' })
-  assert.deepEqual(ok.state.shareMsg, { key: 'claude\na@x.test', text: QUOTA_TEXT.revoked })
+  assert.deepEqual(ok.state.shareMsg, { key: 'claude\na@x.test', text: QUOTA_TEXT.revoked, ok: true })
   assert.equal(ok.state.msg, '')
   assert.ok(logs.length >= 2, '原文進 log')
 })

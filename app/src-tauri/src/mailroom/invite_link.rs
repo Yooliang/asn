@@ -1,5 +1,3 @@
-//! 邀請連結：從網址取出邀請碼。支援 asn://invite/<碼>（電腦）與 https://asnmessenger.web.app/i/<碼>（安卓 App Links）。
-//! 只取碼，不做別的事；碼長什麼樣由 relay::valid_invite_code 決定。網址裡其他東西（查詢字串、片段、多餘路徑）一律忽略或拒絕。
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InviteLink {
@@ -16,7 +14,7 @@ impl InviteLink {
 }
 
 pub fn malformed_note(raw: &str) -> String {
-    let code = ["asn://invite/", "https://asnmessenger.web.app/i/"].iter().find_map(|p| strip_prefix_ci(raw, p)).unwrap_or("").split(['?', '#', '/']).next().unwrap_or("");
+    let code = ["asn://invite/", "https://myasn.app/i/", "https://www.myasn.app/i/", "https://asnmessenger.web.app/i/"].iter().find_map(|p| strip_prefix_ci(raw, p)).unwrap_or("").split(['?', '#', '/']).next().unwrap_or("");
     let head: String = code.chars().take(4).collect();
     let bad = code.chars().filter(|c| !(c.is_ascii_alphanumeric() || *c == '_' || *c == '-')).count();
     format!("邀請連結的碼格式不對：長 {} 字、不合規字元 {bad} 個、開頭「{head}」（其餘不留）", code.chars().count())
@@ -28,7 +26,10 @@ pub fn invite_link_from_url(url: &str) -> Option<InviteLink> {
     let u = url.trim();
     let rest = if let Some(r) = strip_prefix_ci(u, "asn://invite/") {
         r
-    } else if let Some(r) = strip_prefix_ci(u, "https://asnmessenger.web.app/i/") {
+    } else if let Some(r) = strip_prefix_ci(u, "https://myasn.app/i/")
+        .or_else(|| strip_prefix_ci(u, "https://www.myasn.app/i/"))
+        .or_else(|| strip_prefix_ci(u, "https://asnmessenger.web.app/i/"))
+    {
         r
     } else {
         return None;
@@ -91,6 +92,8 @@ mod tests {
         let c = "AbCdEf0123456789_-xyz";
         assert_eq!(code_of(&format!("asn://invite/{c}")).as_deref(), Some(c));
         assert_eq!(code_of(&format!("  ASN://invite/{c}/ ")).as_deref(), Some(c));
+        assert_eq!(code_of(&format!("https://myasn.app/i/{c}?x=1#y")).as_deref(), Some(c));
+        assert_eq!(code_of(&format!("https://www.myasn.app/i/{c}")).as_deref(), Some(c));
         assert_eq!(code_of(&format!("https://asnmessenger.web.app/i/{c}?x=1#y")).as_deref(), Some(c));
         for bad in [
             "asn://other/AbCdEf0123456789_-xyz", "http://asnmessenger.web.app/i/AbCdEf0123456789_-xyz",
@@ -134,6 +137,10 @@ mod tests {
         assert!(n.contains("長 24 字") && n.contains("不合規字元 1 個") && n.contains("「AbCd」"), "{n}");
         assert!(!n.contains("Ef0123456789"), "{n}");
         assert!(malformed_note("asn://invite/").contains("長 0 字"));
+        for site in ["https://myasn.app/i/", "https://www.myasn.app/i/"] {
+            let n = malformed_note(&format!("{site}AbCdEf0123456789_-xyz%2f"));
+            assert!(n.contains("長 24 字") && n.contains("「AbCd」"), "{n}");
+        }
     }
 
     #[test]

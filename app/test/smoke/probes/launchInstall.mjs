@@ -30,9 +30,9 @@ export const launchInstallProbeSource = ({ mode = 'install', end = 'idle' } = {}
   ${LAUNCH_SET_BOX_JS}
   ${NO_LAUNCH_BOX_GUARD_JS}
   if (want.end === 'off') {   // 旗標關（正式版預設）：Claude 沒裝／有新版也一樣，五家都沒有這顆鈕，DOM 裡找不到、字也沒有
-    const ready = await waitFor(() => { const r = [...box.querySelectorAll('.launch-tools li')]; return r.length === 5 && !box.querySelector('.launch-tools').textContent.includes('檢查中') && r[0].querySelector(want.mode === 'update' ? '.launch-latest' : '.launch-hint') ? r : null });
+    const ready = await waitFor(() => { const r = [...box.querySelectorAll('.launch-tools li')]; return r.length === 5 && !box.querySelector('.launch-tools').textContent.includes('檢查中') && r[0].querySelector(want.mode === 'update' ? '.launch-latest' : '.launch-state') ? r : null });
     if (!ready) return { ok: false, why: '工具清單沒有載入：' + box.querySelector('.launch-tools').textContent.trim() };
-    if (box.querySelector('.launch-tools button, .launch-act, .launch-install-note') || /進行安裝|進行更新/.test(box.textContent)) return { ok: false, why: '旗標關著時五家都不該有進行安裝／進行更新鈕：' + box.querySelector('.launch-tools').textContent.trim() };
+    if (box.querySelector('.launch-tools button, .launch-act, .launch-install-box') || /進行安裝|進行更新/.test(box.textContent)) return { ok: false, why: '旗標關著時五家都不該有進行安裝／進行更新鈕：' + box.querySelector('.launch-tools').textContent.trim() };
     return { ok: true, why: '' };
   }
   const rows = await waitFor(() => { const r = [...box.querySelectorAll('.launch-tools li')]; return r.length === 5 && r[0].querySelector('.launch-act') ? r : null });
@@ -44,7 +44,7 @@ export const launchInstallProbeSource = ({ mode = 'install', end = 'idle' } = {}
   const b = await waitFor(() => btnOf(claude));
   if (!b || b.textContent.trim() !== want.label) return { ok: false, why: 'Claude 那一列要有「' + want.label + '」：' + claude.textContent.trim() };
   const others = rows.filter(r => r !== claude);
-  if (others.some(r => r.querySelector('button, .launch-install-note'))) return { ok: false, why: '其他四家不該有任何按鈕：' + others.map(r => r.textContent.trim()).join('｜') };
+  if (others.some(r => r.querySelector('button, .launch-install-box'))) return { ok: false, why: '其他四家不該有任何按鈕：' + others.map(r => r.textContent.trim()).join('｜') };
   if (box.querySelectorAll('button.launch-act').length !== 1) return { ok: false, why: '整頁只該有一顆進行安裝／更新鈕' };
   // 靠右：鈕的右邊貼著列的右邊（窄版換行後也是）
   const edge = (el, outer, slack) => Math.abs(outer.getBoundingClientRect().right - el.getBoundingClientRect().right) <= slack;
@@ -52,7 +52,7 @@ export const launchInstallProbeSource = ({ mode = 'install', end = 'idle' } = {}
   b.scrollIntoView({ block: 'center' }); await sleep(150);
   // 2. 按下先跳確認（在原位，不是跳框）；文字講會發生什麼；先不要＝不呼叫安裝
   await real({ click: at(b) });
-  const note = await waitFor(() => [...claude.querySelectorAll('.launch-install-note')].find(e => vis(e) && e.textContent.includes('驗過數位簽章')), 30);
+  const note = await waitFor(() => [...claude.querySelectorAll('.launch-install-box')].find(e => vis(e) && e.textContent.includes('驗過數位簽章')), 30);
   if (!note) return { ok: false, why: '按下去沒有在原位跳出確認說明：' + claude.textContent.trim() };
   if (btnOf(claude)) return { ok: false, why: '確認時進行安裝／更新鈕應先收起' };
   const btns = [...note.querySelectorAll('button')].filter(vis);
@@ -61,7 +61,7 @@ export const launchInstallProbeSource = ({ mode = 'install', end = 'idle' } = {}
   if (calls('ai_cli_install').length) return { ok: false, why: '還沒同意就呼叫了安裝' };
   if (want.end === 'idle') {
     await real({ click: at(btns[0]) });
-    if (!(await waitFor(() => btnOf(claude) && !claude.querySelector('.launch-install-note'), 30))) return { ok: false, why: '按「先不要」後應回到只有一顆鈕' };
+    if (!(await waitFor(() => btnOf(claude) && !claude.querySelector('.launch-install-box'), 30))) return { ok: false, why: '按「先不要」後應回到只有一顆鈕' };
     if (calls('ai_cli_install').length) return { ok: false, why: '按「先不要」不該呼叫安裝' };
     return { ok: true, why: '' };
   }
@@ -72,14 +72,14 @@ export const launchInstallProbeSource = ({ mode = 'install', end = 'idle' } = {}
   const inst = await waitFor(() => calls('ai_cli_install').length === 1 ? calls('ai_cli_install')[0] : null, 30);
   if (!inst || inst[1].toolId !== 'claude') return { ok: false, why: '同意後要呼叫一次 ai_cli_install，toolId=claude：' + JSON.stringify(calls('ai_cli_install')) };
   if (want.end === 'running') {
-    const run = await waitFor(() => [...claude.querySelectorAll('.launch-install-note')].find(e => vis(e) && e.textContent.includes(want.running)), 30);
+    const run = await waitFor(() => [...claude.querySelectorAll('.launch-install-box')].find(e => vis(e) && e.textContent.includes(want.running)), 30);
     if (!run) return { ok: false, why: '進行中沒有在原位寫「' + want.running + '」：' + claude.textContent.trim() };
-    if (btnOf(claude) || claude.querySelector('.launch-install-note button')) return { ok: false, why: '進行中不該有鈕' };
+    if (btnOf(claude) || claude.querySelector('.launch-install-box button')) return { ok: false, why: '進行中不該有鈕' };
     if (document.querySelector('.dlg, [role="dialog"], .modal')) return { ok: false, why: '進行中不該跳框' };
     return { ok: true, why: '' };
   }
   const word = want.end === 'ok' ? want.done : want.fail;
-  const res = await waitFor(() => [...claude.querySelectorAll('.launch-install-note')].find(e => vis(e) && e.textContent.includes(word)), 40);
+  const res = await waitFor(() => [...claude.querySelectorAll('.launch-install-box')].find(e => vis(e) && e.textContent.includes(word)), 40);
   if (!res) return { ok: false, why: '沒有在原位看到結果「' + word + '」：' + claude.textContent.trim() };
   if (/ENOENT|boom|0x8|HTTP|secret/.test(claude.textContent)) return { ok: false, why: '結果不該露出原文：' + claude.textContent.trim() };
   // 完成後自動重跑狀態檢查（略過快取）

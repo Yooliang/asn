@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import { FAILED_TITLE, LAUNCH_ACTION_TEXT, LAUNCH_STEPS, LOST_TITLE, TIMEOUT_TITLE, dialogWatching, isFinalLaunch, launchStage, reachedStep, withReached } from '../../ui/lib/launch/launch-stage.mjs'
 import { collectLaunchFailures, collectLaunchModelUsed } from '../../ui/lib/partner/partner-launch-notify.mjs'
 import { launchFormError, launchPickError, launchProgressView } from '../../ui/lib/mobile/mobile-launch.mjs'
+import { applyLaunchStuck } from '../../ui/lib/partner/partner.mjs'
 import { NOT_SEEN_TEXT } from '../../ui/lib/mobile/launch-track.mjs'
 import { LOST_TEXT } from '../../ui/lib/partner/partner-ops.mjs'
 
@@ -91,7 +92,7 @@ function deskLaunch(row = FAILED_ROW) {
   const notices = []
   let report, answer
   const deps = {
-    launchTrack, partnerDlg, withReached, isFinalLaunch, dialogWatching, collectLaunchFailures, collectLaunchModelUsed,
+    launchTrack, partnerDlg, applyLaunchStuck, withReached, isFinalLaunch, dialogWatching, collectLaunchFailures, collectLaunchModelUsed,
     launchFailedNoticeText: name => `失敗 ${name}`, showLaunchNotice: v => notices.push(v), showLaunchOkToast: v => notices.push(`開好 ${v.name}`),
     trackLaunch: (t, { onUpdate }) => { report = onUpdate; return Promise.resolve(false) },
     launchApi: { launchers: () => new Promise(resolve => { answer = () => resolve({ launches: [row] }) }) },

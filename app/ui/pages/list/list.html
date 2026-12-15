@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Agent Sync Network Messenger</title>
 <link rel="stylesheet" href="../../themes/base/style.css">
+<link rel="stylesheet" href="../../themes/aero/aero.css">
 <link rel="stylesheet" href="../../parts/style-shell.css">
 <link rel="stylesheet" href="../../parts/style-chat-media.css">
 <link rel="stylesheet" href="../../parts/style-settings.css">
@@ -122,10 +123,10 @@
             </span>
             <button class="search-plus" type="button" v-if="paneOnly === ''" :title="termWaitCount ? `新增（${termWaitCount} 個終端等你回答）` : '新增'" :aria-label="termWaitCount ? `新增，${termWaitCount} 個終端等你回答` : '新增'" @click.stop="openLaunchPicker"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="term-badge" v-if="termWaitCount" aria-hidden="true">{{ termWaitCount }}</span></button>
           </div>
-          <div class="list">
+          <ptr-zone v-if="paneOnly !== ''" :ptr="narrowPtr.ptr"></ptr-zone>
+          <div class="list" :ref="el => (narrowPtr.ptr.el = el)" @touchstart.passive="narrowPtr.start" @touchmove="narrowPtr.move" @touchend="narrowPtr.end" @touchcancel="narrowPtr.cancel">
             <div class="gl-pad" v-if="paneOnly !== '' && roomsNote"><asn-status :kind="hub.st.err ? 'fail' : 'empty'" :text="roomsNote"></asn-status></div>
             <button class="rooms-retry" type="button" v-if="paneOnly !== '' && hub.st.err" @click="refreshRooms()">重試</button>
-            <!-- 最上面的「未讀」（#3003，行為同手機版）：夥伴與群組、最新的在前，讀完整組消失；群組那一列帶 roomRow -->
             <div v-for="g in partnerGroups" :key="g.key">
               <button class="g-head" type="button" @click="collapsed[g.key] = !collapsed[g.key]" @contextmenu.prevent="g.kind !== 'archived' && openDeviceMenu(g, $event)" :aria-expanded="!collapsed[g.key]">
                 <span class="box">{{ collapsed[g.key] ? '+' : '−' }}</span>{{ groupHeading(g) }}
@@ -476,7 +477,7 @@
   <asn-launch-notice v-if="launchNotice.open" :notice="launchNotice" @close="closeLaunchNotice" @open-log="openLaunchLogFolder"></asn-launch-notice>
   <asn-dialog v-if="partnerDlg.open" class="partner-dlg" title="開新夥伴" @close="dismissPartnerDlg">
       <p class="partner-node" v-if="partnerDlg.step > 1 &amp;&amp; partnerDlg.node &amp;&amp; partnerDlg.node !== selfNode &amp;&amp; partnerDlg.deviceLabel">設備：{{ partnerDlg.deviceLabel }}</p>
-      <asn-launch-stage :form-step="partnerDlg.step" :picked="!!partnerDlg.node" :progress="partnerDlg.progress" :chips="partnerChips"></asn-launch-stage>
+      <asn-launch-stage :form-step="partnerDlg.step" :picked="!!partnerDlg.node" :progress="partnerDlg.progress" :can-view="true" :chips="partnerChips"></asn-launch-stage>
       <div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 1" class="partner-step">
       <div class="partner-devices" role="radiogroup" aria-label="設備" @keydown="partnerDevKey">
         <button v-for="d in launchDeviceRows" :key="d.key" type="button" class="pdevice" role="radio" :data-node="d.key" :aria-checked="partnerDlg.node === d.key" :tabindex="partnerDlg.node === d.key || !partnerDlg.node ? 0 : -1" :class="{ on: partnerDlg.node === d.key, off: launchDisableReason(d.key) }" :disabled="!!launchDisableReason(d.key)" :title="launchDisableReason(d.key) || d.label" @click="pickPartnerDevice(d.key)">
@@ -537,7 +538,7 @@
       </div>
       <p class="partner-err" v-if="partnerDlg.error" role="alert">{{ partnerDlg.error }}</p>
       <div class="partner-actions" v-if="partnerDlg.progress">
-        <button v-for="a in partnerActions" :key="a" class="aero-btn" type="button" :class="{ primary: a === 'chat' || a === 'retry' || a === 'roster' }" @click="partnerAct(a)">{{ LAUNCH_ACTION_TEXT[a] }}</button>
+        <button v-for="a in partnerActions" :key="a" class="aero-btn" type="button" :class="{ primary: a === 'chat' || a === 'retry' || a === 'roster' || a === 'view' }" @click="partnerAct(a)">{{ LAUNCH_ACTION_TEXT[a] }}</button>
       </div>
       <div class="partner-actions" v-else>
         <button class="aero-btn" type="button" v-if="partnerDlg.step === 1" @click="closePartnerDlg">取消</button>

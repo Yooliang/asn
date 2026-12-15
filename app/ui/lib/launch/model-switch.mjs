@@ -4,11 +4,10 @@ import { CLAUDE_ALIAS_MODELS, switchModelsFor } from './model-catalog.mjs'
 import { partnerEngine } from '../partner/partner-ops.mjs'
 import { withTimeout } from '../partner/partner-launch-ui.mjs'
 
-/** 查詢最久等多久（右鍵選單不能被慢的查詢卡住）；切換本身要等舊視窗關掉、新對話出現，不設前端逾時。 */
 export const MODEL_QUERY_TIMEOUT_MS = 2500
 export const MODEL_SWITCHING_TEXT = '正在切換…（舊視窗關掉、新視窗開好大約要十幾秒）'
+export const MODEL_SWITCHING_PLUGIN_TEXT = '正在切換…（不會關掉視窗，直接在原本的視窗裡切換）'
 
-/** 啟動參數裡的 --model 屬於哪一家（opus／sonnet／haiku）；認不得回 null。 */
 export function modelFamily(raw, models = CLAUDE_ALIAS_MODELS) {
   const s = String(raw ?? '').toLowerCase()
   return models.find(m => s.includes(m.family))?.family ?? null
@@ -56,7 +55,7 @@ export function modelMenuState(q, models = CLAUDE_ALIAS_MODELS) {
 }
 
 export function confirmText(name, currentLabel, targetLabel, { ownWindow = false, viaPlugin = false } = {}) {
-  if (viaPlugin) return { title: '切換模型', lead: `要把「${name}」從 ${currentLabel} 切換成 ${targetLabel} 嗎？`, points: ['不會關掉視窗，直接在這個視窗裡切換。', '對話內容會接續，名字與工作資料夾不變。'], ok: '切換', cancel: '取消' }
+  if (viaPlugin) return { title: '切換模型', lead: `要把「${name}」從 ${currentLabel} 切換成 ${targetLabel} 嗎？`, points: ['不會關掉視窗，直接在這個視窗裡切換。', '對話內容會接續，名字與工作資料夾不變。'], busy: MODEL_SWITCHING_PLUGIN_TEXT, ok: '切換', cancel: '取消' }
   return {
     title: '切換模型',
     lead: `要把「${name}」從 ${currentLabel} 切換成 ${targetLabel} 嗎？`,
@@ -66,6 +65,7 @@ export function confirmText(name, currentLabel, targetLabel, { ownWindow = false
       '對話內容會接續，名字與工作資料夾不變。',
       ...(ownWindow ? ['這是你自己開的視窗：原本的終端機分頁會留下，可以自己關掉；新視窗開在另一個分頁或視窗。'] : []),
     ],
+    busy: MODEL_SWITCHING_TEXT,
     ok: '關掉並切換',
     cancel: '取消',
   }

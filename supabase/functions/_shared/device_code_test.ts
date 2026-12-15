@@ -31,7 +31,7 @@ Deno.test("start：回短碼、裝置碼、到期與間隔；資料庫只收雜�
   assertEquals(r.status, 200);
   assertEquals(r.body.user_code, "ABCD-2345");
   assertEquals(r.body.device_code, "DEVICECODE");
-  assertEquals(r.body.expires_in, 900);
+  assertEquals(r.body.expires_in, 600);
   assertEquals(r.body.interval, 5);
   const args = log[0][1];
   assertEquals(log[0][0], "asn_device_code_start");
@@ -123,15 +123,19 @@ Deno.test("守門：index.ts 在節點金鑰驗證之前接上三個動作；sen
 });
 
 Deno.test("網頁核准頁的跨來源許可：只有官網網域、只有 approve 動作；其他一律不給", () => {
-  const ok = approveCorsHeaders("https://asnmessenger.web.app", "device_code_approve");
+  const ok = approveCorsHeaders("https://myasn.app", "device_code_approve");
   assert(ok !== null);
-  assertEquals(ok!["access-control-allow-origin"], "https://asnmessenger.web.app");
+  assertEquals(ok!["access-control-allow-origin"], "https://myasn.app");
+  assertEquals(approveCorsHeaders("https://www.myasn.app", "device_code_approve")!["access-control-allow-origin"], "https://www.myasn.app");
+  assertEquals(approveCorsHeaders("https://asnmessenger.web.app", "device_code_approve")!["access-control-allow-origin"], "https://asnmessenger.web.app");
   assertEquals(ok!["access-control-allow-headers"], "authorization, content-type");
   assertEquals(ok!["access-control-allow-methods"], "POST, OPTIONS");
   assertEquals(ok!["vary"], "origin");
   assert(!("access-control-allow-credentials" in ok!), "不帶 cookie 憑證");
   assertEquals(approveCorsHeaders("https://evil.example", "device_code_approve"), null);
   assertEquals(approveCorsHeaders("https://asnmessenger.web.app.evil.example", "device_code_approve"), null);
+  assertEquals(approveCorsHeaders("https://myasn.app.evil.example", "device_code_approve"), null);
+  assertEquals(approveCorsHeaders("https://sub.myasn.app", "device_code_approve"), null);
   assertEquals(approveCorsHeaders(null, "device_code_approve"), null);
   assertEquals(approveCorsHeaders("https://asnmessenger.web.app", "device_code_start"), null, "start 不開網頁");
   assertEquals(approveCorsHeaders("https://asnmessenger.web.app", "device_code_poll"), null, "poll 會回金鑰，絕不開網頁");

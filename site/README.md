@@ -1,6 +1,6 @@
 # ASN 官方網站（site）
 
-純靜態網站（HTML／CSS，不用前端框架；只有「共用版面」要在改完後跑一支產生腳本。例外：藍圖與開發日誌兩頁用外部腳本從資料庫讀內容），放在 Firebase Hosting（Google Cloud 專案 `asnmessenger`，預設網址 https://asnmessenger.web.app）。
+純靜態網站（HTML／CSS，不用前端框架；只有「共用版面」要在改完後跑一支產生腳本。例外：藍圖與開發日誌兩頁用外部腳本從資料庫讀內容），放在 Firebase Hosting（Google Cloud 專案 `asnmessenger`，正式網址 https://myasn.app（www.myasn.app 並存；Firebase 預設網址 https://asnmessenger.web.app 保留不關，舊版 App 寫死它））。
 同時是 Google 登入同意畫面要求的「應用程式首頁、隱私權政策、服務條款」。
 
 | 頁面 | 檔案 |
@@ -8,7 +8,7 @@
 | 首頁 | `public/index.html` |
 | 隱私權政策 | `public/privacy.html`（網址 `/privacy`） |
 | 服務條款 | `public/terms.html`（網址 `/terms`） |
-| 主機核准頁 | `public/link/`（`/link/?code=ABCD-2345`；測試 `supabase/test/approve_page.test.mjs`；Supabase Redirect URLs 要加 `https://asnmessenger.web.app/link/`） |
+| 主機核准頁 | `public/link/`（`/link/?code=ABCD-2345`；測試 `supabase/test/approve_page.test.mjs`；Supabase Redirect URLs 要加 `https://myasn.app/link/`、`https://www.myasn.app/link/` 與 `https://asnmessenger.web.app/link/`（加新不刪舊）） |
 | 藍圖 | `public/roadmap.html`（`/roadmap`；內容在資料庫，見下方；測試 `supabase/test/roadmap_page.test.mjs`） |
 | 開發日誌 | `public/log.html`（`/log`；會議與發版合成一條時間軸，內容在資料庫） |
 | 邀請加入頁 | `public/i/`（`/i/…`，有自己的腳本與較嚴的 CSP） |
@@ -16,7 +16,7 @@
 
 ## 共用版面：選單、Logo、圖示怎麼改
 
-每一頁的頁首（Logo＋選單）、頁尾連結、網站圖示 `<link>` 都只在 `make-layout.mjs` 寫一份（`NAV`、`BRAND`、`FOOTER_NAV`、`PAGES`），再寫進各頁標記區段 `<!-- layout:header:start … -->` 到 `<!-- layout:header:end -->`（另有 `head`、`footer` 兩種）之間。**區段內不要手改。**
+每一頁的頁首（Logo＋選單）、頁尾連結、網站圖示 `<link>` 都只在 `make-layout.mjs` 寫一份（`NAV`、`BRAND`、`FOOTER_NAV`、`PAGES`），再寫進各頁標記區段 `<template data-layout="header:start"></template>` 到 `<template data-layout="header:end"></template>`（另有 `head`、`footer` 兩種）之間。**區段內不要手改。**
 
 - **改選單**：編輯 `make-layout.mjs` 的 `NAV`，執行 `node site/make-layout.mjs`。順序固定：首頁、功能、畫面、下載、藍圖、開發日誌、隱私權政策、服務條款；首頁的錨點在別的頁要寫完整連結（`/#features`）。目前頁自動加 `aria-current="page"` 並高亮。
 - **新增一頁**：在 `PAGES` 加一筆（`current` 是要高亮的項目，沒有對應項目就填 `null`），頁面裡放好標記區段（可抄 `privacy.html`），再執行腳本。

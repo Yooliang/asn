@@ -39,7 +39,6 @@ test('#2105 電腦小檔 A：密碼詢問框取消在左、確定在右（確定
 
 test('#2105 電腦小檔 A：新手引導卡不再收 btnClass，手機呼叫端也沒傳', () => {
   assert.ok(!/btnClass|btn-class/.test(read('lib/device/new-computer-guide-view.mjs')))
-  assert.ok(!/btn-class/.test(read('pages/m/m.html')))
   assert.match(read('lib/device/new-computer-guide-view.mjs'), /components: \{ AsnButton \}/)
 })
 

@@ -1,6 +1,4 @@
-// 網頁核准頁的純邏輯（不碰畫面、不碰網路，node 也能載入測試）。
-// 規矩：不寫 console；憑證只出現在請求標頭；短碼以外的東西不進網址。
-import { AUTH_BASE, RELAY_URL, SITE_ORIGIN, ANON_KEY } from './config.mjs'
+import { AUTH_BASE, RELAY_URL, SITE_ORIGIN, SITE_ORIGINS, ANON_KEY } from './config.mjs'
 
 const ALPHABET_RE = /^[A-HJ-NP-Z2-9]{8}$/
 const NODE_ID_RE = /^[A-Za-z0-9_-]{1,32}$/
@@ -30,7 +28,7 @@ export function classifyReturn(search) {
 }
 
 const TEXTS = {
-  invalid_code: '設備碼不對、已經用過，或已經過期（主機的 15 分鐘、雲端代理的 10 分鐘內有效）。打錯了就改正再試；過期或用過的設備碼不能再用，請主機重新登入或請雲端代理重新給一組',
+  invalid_code: '設備碼不對、已經用過，或已經過期（10 分鐘內有效）。打錯了就改正再試；過期或用過的設備碼不能再用，請主機重新登入或請雲端代理重新給一組',
   rate_limited: '輸錯太多次了，這個帳號請 15 分鐘後再試',
   id_taken: '這個節點代號已經有人用了，請換一個',
   bad_id_prefix: '節點代號的開頭不符合這個帳號的規則，請留空讓系統自動取，或改用帳號指定的開頭',
@@ -151,12 +149,11 @@ export async function challengeOf(verifier) {
   return b64u(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
 }
 
-// 登入完成導回的網址：不含短碼（短碼放在本頁的暫存裡）
-export const redirectTo = state => `${SITE_ORIGIN}/link/?state=${state}`
+export const redirectTo = (state, origin = SITE_ORIGIN) => `${SITE_ORIGINS.includes(origin) ? origin : SITE_ORIGIN}/link/?state=${state}`
 
-export function buildAuthorizeUrl({ provider, state, challenge }) {
+export function buildAuthorizeUrl({ provider, state, challenge, origin }) {
   if (!PROVIDERS.includes(provider)) return null
-  return `${AUTH_BASE}/auth/v1/authorize?provider=${provider}&redirect_to=${encodeURIComponent(redirectTo(state))}&code_challenge=${challenge}&code_challenge_method=s256`
+  return `${AUTH_BASE}/auth/v1/authorize?provider=${provider}&redirect_to=${encodeURIComponent(redirectTo(state, origin))}&code_challenge=${challenge}&code_challenge_method=s256`
 }
 
 export function buildTokenRequest({ authCode, verifier }) {

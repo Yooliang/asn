@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url'
 import { scanUi, scanSources, withScanned } from '../helpers/hint-classes-scan.mjs'
 import { resolveBaseRef, existsAt, showAt, gitAt } from '../helpers/pr-base.mjs'
 import {
-  EXTRA_CLASS_KEYS, EXTRA_RE, NATIVE_KINDS, scanExtraClasses, scanNative, readUiTexts, parseRegistry, checkRegistryFormat,
+  EXTRA_CLASS_KEYS, EXTRA_RE, NATIVE_KINDS, scanExtraClasses, scanNative, readUiTexts, parseRegistry, checkRegistryFormat, KINDS, kindCounts,
   tokenKind, rustProd, countMatches, stripKotlin, REGISTRY_HEADER, extractBase,
 } from '../helpers/hint-registry-scan.mjs'
 
@@ -177,6 +177,14 @@ test('#2425 只准往下降：清單種類數、舊 class 總數不能比基準�
   assert.deepEqual(d.shrank, [], '變少是好事：請把 test/golden/hint-registry.json 的數字改成現在的數字（棘輪）')
 })
 
+test('#4274 提示清單每一列都有類別、類別都在五類之內，各類列數等於基準、加總等於清單種類數', () => {
+  const now = kindCounts(registry)
+  assert.deepEqual(Object.keys(golden.kindCounts ?? {}), KINDS, `基準 kindCounts 要正好列出${KINDS.join('、')}五類。${HOW}`)
+  assert.equal(Object.values(now).reduce((a, b) => a + b, 0), registry.rows.length, `有列的種類欄沒有以${KINDS.map(k => `【${k}】`).join('')}其中之一開頭`)
+  assert.deepEqual(now, golden.kindCounts, `各類列數跟基準不一樣：改了某一列的類別或增減列，要把 test/golden/hint-registry.json 的 kindCounts 改成現在的數字。${HOW}`)
+  assert.equal(Object.values(golden.kindCounts).reduce((a, b) => a + b, 0), golden.kinds, '基準的 kindCounts 加總要等於 kinds')
+})
+
 test('#2425 不帶關鍵字的 class（.sys、.typing、.unread、.dlg、m-banner）：不准有新 class、用處不准增加；少了要改基準', () => {
   const d = diffFlat(flattenSites({ classKinds: golden.classKinds }), flattenSites({ classKinds: actual.classKinds }))
   assert.deepEqual(d.grew, [], `出現新的 class 或用處變多。先在 docs/提示清單.md 登記（或改用 AsnStatus／AsnNote／AsnToast），再改基準。${HOW}`)
@@ -278,16 +286,25 @@ test('#2425 比對邏輯：基準多、少各抓得到；清單多一列、少�
 
 test('#2425 清單格式的檢查：缺欄、重複、不認得的平台／位置／狀態、沒有錨點都抓得到', () => {
   const head = `| ${REGISTRY_HEADER.join(' | ')} |\n|---|---|---|---|---|\n`
-  const ok = '| 甲 | 電腦 | D | `AsnToast` | 已搬 |\n'
+  const ok = '| 【告知】甲 | 電腦 | D | `AsnToast` | 已搬 |\n'
   assert.deepEqual(checkRegistryFormat(parseRegistry(head + ok)), [])
   const bad = text => checkRegistryFormat(parseRegistry(head + text)).length
   assert.equal(bad(ok + ok), 1, '種類重複')
-  assert.equal(bad('| 甲 | 平板 | D | `AsnToast` | 已搬 |\n'), 1)
-  assert.equal(bad('| 甲 | 電腦 | H | `AsnToast` | 已搬 |\n'), 1)
-  assert.equal(bad('| 甲 | 電腦 | D | `AsnToast` | 做完了 |\n'), 1)
-  assert.equal(bad('| 甲 | 電腦 | D | AsnToast | 已搬 |\n'), 1, '元件欄沒有反引號錨點')
-  assert.equal(bad('| 甲 | 電腦 | D | `AsnToast` |\n'), 1, '少一欄')
-  assert.equal(bad('| 甲 | 電腦、手機 | B／A | `AsnNote` | 部分 |\n'), 0, '多位置用／連接')
+  assert.equal(bad('| 【告知】甲 | 平板 | D | `AsnToast` | 已搬 |\n'), 1)
+  assert.equal(bad('| 【告知】甲 | 電腦 | H | `AsnToast` | 已搬 |\n'), 1)
+  assert.equal(bad('| 【告知】甲 | 電腦 | D | `AsnToast` | 做完了 |\n'), 1)
+  assert.equal(bad('| 【告知】甲 | 電腦 | D | AsnToast | 已搬 |\n'), 1, '元件欄沒有反引號錨點')
+  assert.equal(bad('| 【告知】甲 | 電腦 | D | `AsnToast` |\n'), 1, '少一欄')
+  assert.equal(bad('| 【告知】甲 | 電腦、手機 | 元件內／按鈕狀態 | `AsnNote` | 部分 |\n'), 0, '多位置用／連接，元件內、按鈕狀態是特別值')
+  assert.equal(bad('| 【告知】甲 | 電腦 | G | `AsnToast` | 已搬 |\n'), 1, '2026-12-16 重編後只剩 A～F')
+  assert.equal(bad('| 【告知】甲 | 電腦 | 待搬 | `AsnToast` | 已搬 |\n'), 0, '取消中的舊結果提示記成待搬')
+  assert.equal(bad('| 甲 | 電腦 | D | `AsnToast` | 已搬 |\n'), 1, '#4274 沒有類別')
+  assert.equal(bad('| 【填寫】甲 | 電腦 | D | `AsnToast` | 已搬 |\n'), 1, '#4274 類別改名成五類以外')
+  assert.equal(bad('| 告知甲 | 電腦 | D | `AsnToast` | 已搬 |\n'), 1, '#4274 類別沒有【】')
+  assert.equal(bad('| 甲【告知】 | 電腦 | D | `AsnToast` | 已搬 |\n'), 1, '#4274 類別不在開頭')
+  for (const k of KINDS) assert.equal(bad(`| 【${k}】甲 | 電腦 | D | \`AsnToast\` | 已搬 |\n`), 0, k)
+  const counted = parseRegistry(head + '| 【告知】甲 | 電腦 | D | `AsnToast` | 已搬 |\n| 【輸入】乙 | 電腦 | D | `AsnToast` | 已搬 |\n| 【填寫】丙 | 電腦 | D | `AsnToast` | 已搬 |\n')
+  assert.deepEqual(kindCounts(counted), { 告知: 1, 問題: 0, 選項: 0, 確認: 0, 輸入: 1 }, '#4274 五類以外的列不算進任何一類，加總就對不上列數')
   assert.equal(checkRegistryFormat(parseRegistry('# 沒有表\n')).length, 1)
 })
 

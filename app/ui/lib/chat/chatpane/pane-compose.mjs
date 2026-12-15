@@ -127,12 +127,12 @@ export function usePaneCompose({
       if (!typingShown.value) remoteTyping.value = true
       nextTick(() => { if (rinEl.value?.sendLine) rinEl.value.sendLine(text); else restoreDraft(text) })
     }
-    // 手機看別台終端時的按鍵列、複製畫面文字、登入網址（#1512 B）。按鍵跟輸入框同一條路：還沒在打字就先開始，開始了才送；
-    // 那台交給窗格前照樣重讀畫面，停在需要人確認的畫面時數字、Enter、方向鍵會被拿掉（會告訴本人），這裡不另開繞過檢查的入口
     const remoteScreen = ref({ text: '', cols: 0 })
     const onRemoteScreen = s => { if (s && typeof s.text === 'string') remoteScreen.value = s }
-    watch(remoteShown, on => { if (!on) remoteScreen.value = { text: '', cols: 0 } })
-    const keyRowShown = computed(() => props.noBar && remoteShown.value)
+    const pendingTerm = ref(false)
+    watch(() => remoteShown.value || pendingTerm.value, on => { if (!on) remoteScreen.value = { text: '', cols: 0 } })
+    watch(() => props.friend?.id, () => { pendingTerm.value = false })
+    const keyRowShown = computed(() => props.noBar && (remoteShown.value || pendingTerm.value))
     const keysUsable = computed(() => remoteCompose.value)
     const pressKey = k => {
       if (!keysUsable.value || !k?.seq) return
@@ -260,7 +260,7 @@ export function usePaneCompose({
       composeLocked, tvEl, onTermUsed, abEl, canReopen, reopenPartner, termCompose, composeHint, composeTitle, sendLabel,
       collapsed, classes, side, displayOnly, loginText, isNotice, warn, barArrow, foldLocked, foldTip, lay,
       isLine, lineRow, lrows, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, setHoldUntil, noteText, onScroll, onRemoteScreen,
-      keyRowShown, keysUsable, pressKey, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
+      keyRowShown, pendingTerm, keysUsable, pressKey, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
       restoreDraft, send, mention, menuEl, mentionMore, syncMore, bodyHtml, composeFocus, lcToolsOpen,
       lcTyping, openLcTools, onComposeFocus, onComposeBlur, onDraftInput, pickMention, onComposeKey, onEnter,
       nudge

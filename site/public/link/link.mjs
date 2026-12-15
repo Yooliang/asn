@@ -58,7 +58,7 @@ async function startLogin(provider) {
   if (busy) return
   const userCode = L.normalizeUserCode($('code').value)
   const verifier = L.newVerifier(), state = L.newState()
-  const url = L.buildAuthorizeUrl({ provider, state, challenge: await L.challengeOf(verifier) })
+  const url = L.buildAuthorizeUrl({ provider, state, challenge: await L.challengeOf(verifier), origin: location.origin })
   if (!url) return say('不支援這種登入方式')
   stashWrite({ v: verifier, s: state, c: userCode ?? '', n: $('name').value, i: $('nodeid').value, t: typed })
   location.assign(url)

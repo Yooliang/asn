@@ -46,7 +46,5 @@ test('#1799 這張不影響權限確認轉手機與夥伴自己的確認畫面',
     const b = term.split(f)[1].split('\n}\n')[0]
     assert.ok(!/PARTNER_NOTICES|notice_for/.test(b), f)
   }
-  // 手機端沒有輪詢這份提醒，權限轉手機走 perm_remote
-  assert.ok(!read('ui/pages/m/m.js').includes('partnerNotices'))
   assert.match(read('src-tauri/src/view/perm_remote.rs'), /partner_phone_offer/)
 })
