@@ -148,7 +148,7 @@ test('#3494 名單頁把窄版設備詳情接到手機同一套：版本與更�
   const html = read('pages/list/list.html')
   assert.match(html, /<settings-panel v-if="narrowSet\.panel"[^>]*:device-update="narrowDevice\.devUpdate"[^>]*:avatar-of="avOf"[^>]*@device-update="narrowDevice\.pressDevUpdate"[^>]*@buddy="narrowDevice\.openBuddy">/, '窄版的設定面板要接版本區、頭像、更新鈕與點夥伴')
   const js = read('pages/list/list.js')
-  assert.match(js, /const narrowDevice = useDevicePane\(\{ panel: computed\(\(\) => narrowSet\.panel\), viewing: fourthViewing, deviceTree, openChat, rel: releases, loadRel: reloadReleases \}\)/)
+  assert.match(js, /const narrowDevice = useDevicePane\(\{ panel: computed\(\(\) => narrowSet\.panel\), viewing: fourthViewing, deviceTree, openChat, rel: releases, loadRel: reloadReleases, playView: phonePlay\.view, openPlay: phonePlay\.open \}\)/)
   assert.match(read('lib/device/use-device-pane.mjs'), /const onScreen = computed\(\(\) => narrowDeviceOnScreen\(viewing\.value, panel\.value\)\)/, '離開第 4 格就不再查遠端更新')
   assert.match(js, /narrowDevice,/, '要交給範本')
   assert.match(read('lib/device/use-device-pane.mjs'), /visibility = pageVisibility \}\) \{[\s\S]*useDeviceUpdate\(\{[^}]*visibility \}\)/, '窄版的版本區要看得到畫面有沒有在前景')
