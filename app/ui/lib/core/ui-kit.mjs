@@ -109,14 +109,10 @@ export const AsnStatus = {
     const view = computed(() => statusView(props))
     return { view, STATUS_TEXT }
   },
-  template: `<p :class="view.classes" role="status"><span v-if="view.spin" class="asn-spin" aria-hidden="true"></span><span>{{ text || (view.kind === 'busy' ? STATUS_TEXT.loading : '') }}</span><asn-button v-if="view.retry" level="text" @click="$emit('retry')">{{ STATUS_TEXT.retry }}</asn-button></p>`,
+  template: `<p :class="view.classes" role="status"><span v-if="view.spin" class="asn-spin" aria-hidden="true"></span><span>{{ text || (view.kind === 'busy' ? STATUS_TEXT.loading : '') }}</span><asn-button v-if="view.retry" class="asn-status-retry" level="text" @click="$emit('retry')">{{ STATUS_TEXT.retry }}</asn-button></p>`,
 }
 
-// ---------- 提示（#2425，規範見 docs/畫面規範.md〈四之一、訊息與提示的位置〉） ----------
-// 說的是「目前的狀況」：只有 info（一般說明）和 warn（要使用者處理）。warn 一定要附一個動作，沒有動作就不能用 warn。
-// 動作的結果與這一區的資料狀態（空、讀不到）用 AsnStatus，不用這個。
 export const NOTE_KINDS = Object.freeze(['info', 'warn'])
-/** 提示的畫法：種類不合法退回 info；warn 沒有動作時 valid 是 false（元件會 console.warn，守門測試會擋）。純函式，測試直接用 */
 export function noteView(kind = 'info', hasAction = false, banner = false) {
   const kindOk = NOTE_KINDS.includes(kind)
   const k = kindOk ? kind : 'info'

@@ -25,7 +25,7 @@ test('白名單：存的是使用者改過的 launchPrefs.cwdAllow，不是顯�
   assert.doesNotMatch(js, /launchCwdText/, '文字框已經拿掉（#1548 ③）')
   assert.match(fn, /launchMsg\.value = `啟動設定沒有存成功：/)
   assert.match(js, /launch: { tools: launchToolRows\.value\.map\(t => \(\{ \.\.\.t, view: toolStatusView\(cliStatus\.value\[t\.toolId \?\? t\.id\], cliStatusBusy\.value\), install: installRowView\(\{[^}]*\}\) \}\)\), checking: cliStatusBusy\.value, maxPerHour: launchPrefs\.maxPerHour, claudeRemoteControl: launchPrefs\.claudeRemoteControl === true, cwdList: launchPrefs\.cwdAllow, cwdSuggest: suggestCwds\(launchPrefs\.cwdAllow, launchPrefs\.recentCwd, 3, platformOf\(info\.node\)\), cwdMsg: launchCwdMsg\.value, msg: launchMsg\.value \}/)
-  assert.match(rd('ui/lib/settings/settings-panel.mjs'), /<small class="acct-warn" v-if="st\.launch\.msg" role="alert">\{\{ st\.launch\.msg \}\}<\/small>/)
+  assert.match(rd('ui/lib/settings/settings-panel.mjs'), /<asn-status v-if="st\.launch\.msg" kind="fail" :text="st\.launch\.msg"><\/asn-status>/)
 })
 
 test('上限：只有設定頁改過才寫 maxPerHourSet（夾在 1～20）；舊存檔的 maxPerHour 不算；顯示用的生效值另外傳、不寫回存檔', () => {
@@ -45,11 +45,10 @@ test('上限：只有設定頁改過才寫 maxPerHourSet（夾在 1～20）；�
   assert.match(js, /case 'launch-max': launchPrefs\.maxPerHourSet = launchPrefs\.maxPerHour = clampMaxPerHour\(value\);/)
   assert.equal((js.match(/maxPerHourSet =/g) || []).length, 1, '只有設定頁那一處寫 maxPerHourSet')
   assert.match(js, /const prefs = launchPrefsToSave\(launchPrefs\)/)
-  assert.match(LAUNCH_MAX_NOTE, /自己在這台電腦上開不受限制/)   // #1548 ①：兩個關鍵意思都要在：別的設備才受限（欄位文字）、自己不受限（說明）
+  assert.match(LAUNCH_MAX_NOTE, /自己在這台電腦上開不受限制/)
   assert.match(LAUNCH_MAX_NOTE, /超過時對方會看到提示/)
   assert.match(rd('ui/lib/settings/settings-panel.mjs'), /別的設備一小時最多替這台開/)
-  assert.match(rd('ui/lib/settings/settings-panel.mjs'), /<small class="set-note" id="set-note-launch-max">\{\{ LAUNCH_MAX_NOTE \}\}<\/small>/)
-  // Rust：遠端開窗與設定頁讀的是同一個來源；讀的是 maxPerHourSet，生效值另放 maxPerHourEffective
+  assert.match(rd('ui/lib/settings/settings-panel.mjs'), /<asn-note id="set-note-launch-max">\{\{ LAUNCH_MAX_NOTE \}\}<\/asn-note>/)
   assert.match(rd('src-tauri/src/bridge/launcher.rs'), /cfg\.max_per_hour = crate::launch::config::effective_max_per_hour\(&prefs, Some\(cfg\.max_per_hour\)\);/)
   assert.match(rd('src-tauri/src/launch/config.rs'), /prefs\.get\("maxPerHourSet"\)/)
   assert.match(rd('src-tauri/src/launch/mod.rs'), /p\["maxPerHourEffective"\] = /)

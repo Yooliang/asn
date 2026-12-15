@@ -343,6 +343,22 @@ test('#4299 install.sh：收件匣服務跑的不是這次換的那一份時，�
   }
 })
 
+test('#4318 install.sh：讀不出收件匣服務的啟動指令時，照舊裝到系統位置、不動它在用的檔，並講明怎麼確認', { skip }, async () => {
+  const w = await world()
+  const bin = `${w.dir}/opt/asn-bridge`
+  otherUnit(w, bin)
+  fs.mkdirSync(path.dirname(bin), { recursive: true })
+  fs.writeFileSync(bin, '原本的 asn-bridge')
+  const r = w.run({ activeOther: 'asn-inbox.service', blankExecStart: 'asn-inbox.service' })
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(fs.readFileSync(bin, 'utf8'), '原本的 asn-bridge')
+  for (const name of ['asn-bridge', 'asn-cli']) assert.ok(sameAsSite({ ...w, libRel: 'dest' }, name), name)
+  assert.ok(r.stdout.includes(`執行檔已裝到 ${w.dir}/dest（9.8.7），但 asn-inbox.service 在用的不是這一份（讀不出），所以它沒有換到新版。讀不出 asn-inbox.service 的啟動指令，請用 systemctl cat asn-inbox.service 確認它跑的是哪一份 asn-bridge。`), r.stdout)
+  assert.doesNotMatch(r.stdout, /執行檔已換成|重新啟動後才會用新版/)
+  assert.doesNotMatch(r.calls, /systemctl enable|systemctl restart/)
+  assert.equal(w.read('units/asn-bridge.service'), '')
+})
+
 test('install.sh：sha256 對不上就停，一個檔都不裝', { skip }, async () => {
   const w = await world()
   fs.appendFileSync(path.join(w.site, '9.8.7', 'asn-cli_9.8.7_linux_x86_64'), 'x')

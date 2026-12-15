@@ -121,7 +121,7 @@ test('設計稿色碼：三外觀的長條、琥珀膠囊、旗子鈕、小黃�
   const base = styleCss(), css = f => f.replace(/\s+/g, ' ')
   assert.match(base, /--usage-claude:#b8532f/); assert.match(base, /--usage-dot:#d98c00/)
   assert.match(base, /--usage-ok:#2f9a1a;--usage-ok-trk:#d3e8cc;--usage-warn:#d98c00;--usage-warn-trk:#f8e2b8;--usage-bad:#c9302b;--usage-bad-trk:#f2cdcb/)
-  assert.match(base, /--usage-hot-bg:#fbe8c6;--usage-hot-fg:#7a4d00/); assert.match(base, /--usage-bar-bg:linear-gradient\(#f6faff,#e2edf9\)/)
+  assert.match(base, /--usage-hot-bg:#fbe8c6/); assert.match(base, /--usage-hot-fg:#7a4d00/); assert.match(base, /--usage-bar-bg:linear-gradient\(#f6faff,#e2edf9\)/)
   assert.match(base, /--usage-btn-bg:linear-gradient\(#fdfeff 0 45%,#dfeaf6 50%,#eaf2fb\);--usage-btn-bd:#7a9ec4/)
   assert.match(base, /--usage-btnw-bd:#c98a12/)
   assert.match(css(MODERN), /--usage-ok:#2f8a5c;--usage-ok-trk:#d9ece2;--usage-btnw-bg:#fbf0d8;--usage-btnw-bd:#d9a63a;[^}]*--usage-warn:#d79a1e;--usage-warn-trk:#f4e6c8;--usage-bad:#c4463d;--usage-bad-trk:#f1d6d3;--usage-hot-bg:#f6e9cf/)
@@ -154,11 +154,13 @@ test('燒橘 Claude 圖示、抽屜頂端把手、抽屜字級列高照設計稿
 })
 
 test('手機頁：「⋯」選單的「用量」排第一項、用錢幣圖示；設定→外觀的開關列是卡片內一列（圖示＋標題說明＋開關），說明用設計稿短句', () => {
-  const html = read('ui/pages/m/m.html')
+  const html = read('ui/pages/list/list.html')
   const frame = read('ui/parts/phone-frame.mjs')
   const menu = frame.slice(frame.indexOf('<template v-if="menu">')), iUsage = menu.indexOf('v-if="view.usage"'), iPin = menu.indexOf('v-if="pin"')
   assert.ok(iUsage > 0 && iUsage < iPin, '用量在最上面'); assert.match(menu.slice(iUsage, iUsage + 300), /name="coin"/)
-  assert.match(read('ui/pages/m/m.js'), /usage: usageMenuShown\.value \? \{ label: USAGE_TEXT\.sheetTitle \} : null/)
+  const narrowChat = read('ui/pages/list/use-narrow-chat.mjs')
+  assert.match(narrowChat, /const usageRow = computed\(\(\) => \(!usageBar\.value && usageAvailable\.value \? \{ label: USAGE_TEXT\.sheetTitle \} : null\)\)/)
+  assert.match(narrowChat, /usage: usageRow\.value/)
   const m = mountComponent(AsnLookPanel, { items: [{ key: 'skin' }], skin: 'aero', layout: 'stack', usageBar: true })
   try {
     assert.ok(m.find('.asn-look-usage .asn-look-usage-row .asn-look-usage-ic svg')); assert.match(m.find('.asn-look-usage-txt').textContent, /對話底部顯示用量列關掉後從「⋯」→「用量」查看/)
@@ -221,7 +223,7 @@ test('手機抽屜列距：分區、內文縮 14、長條 10、問號鈕與氣�
   assert.match(M, /\.usage-sec>:not\(\.usage-sheet-h\):not\(\.usage-sheet-since\)\{margin-left:14px\}/)
   assert.match(M, /\.usage-gauge\{height:10px/)
   assert.match(M, /\.usage-sheet-h \.asn-note\{justify-content:flex-start;margin-left:14px/)
-  assert.match(read('ui/pages/m/m.html'), /class="m-ops-panel usage-panel"/)
+  assert.match(read('ui/pages/list/list.html'), /class="m-ops-panel usage-panel"/)
 })
 
 test('手機抽屜：到了自動交接那一輪壓縮區換琥珀小標，字與電腦停住提示同一句', () => {
@@ -293,7 +295,7 @@ test('無用量資料的夥伴（Codex、Gemini）的帳號：用同一份名冊
 })
 
 test('預覽標記（「【本機視窗…】」「旗標 false」）只在預覽頁，不在正式畫面程式裡', () => {
-  for (const f of ['ui/lib/usage/usage-bar.mjs', 'ui/lib/usage/usage-model.mjs', 'ui/lib/usage/usage-account.mjs', 'ui/lib/chat/chatpane/pane-usage.mjs', 'ui/pages/m/m.html'])
+  for (const f of ['ui/lib/usage/usage-bar.mjs', 'ui/lib/usage/usage-model.mjs', 'ui/lib/usage/usage-account.mjs', 'ui/lib/chat/chatpane/pane-usage.mjs', 'ui/pages/list/list.html'])
     assert.doesNotMatch(read(f), /【本機視窗|【遠端視窗|【自訂設定資料夾/, f)
 })
 

@@ -42,7 +42,9 @@ export function releasesOf(versions, key, content = name => `內容 ${name}`) {
 }
 
 export const hasSh = spawnSync('sh', ['-c', 'command -v sha256sum'], { encoding: 'utf8' }).status === 0
-export const skip = !hasSh && '找不到 sh 與 sha256sum'
+export const SKIP_WINDOWS = '這批測試模擬 Linux 安裝，只在 Linux、macOS 跑'
+export const skipReason = (platform, shFound) => (platform === 'win32' ? SKIP_WINDOWS : !shFound && '找不到 sh 與 sha256sum')
+export const skip = skipReason(process.platform, hasSh)
 
 export const BRIDGE = `#!/bin/sh
 echo "bridge $1 $(cat | wc -c | tr -d ' ')" >> "$ASN_TEST_DIR/calls"
@@ -68,7 +70,7 @@ export async function world() {
   const stub = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
   const read = rel => (fs.existsSync(path.join(dir, rel)) ? fs.readFileSync(path.join(dir, rel), 'utf8') : '')
 
-  const run = ({ os: osName = 'Linux', machine = 'x86_64', uid = '1000', name = 'asn', sudoUser = '', asnUser = '', systemd = true, activeOther = '', loginExit = '0', curlFails = '', failing = {}, script = fs.readFileSync(INSTALL, 'utf8') } = {}) => {
+  const run = ({ os: osName = 'Linux', machine = 'x86_64', uid = '1000', name = 'asn', sudoUser = '', asnUser = '', systemd = true, activeOther = '', blankExecStart = '', loginExit = '0', curlFails = '', failing = {}, script = fs.readFileSync(INSTALL, 'utf8') } = {}) => {
     stub('uname', `if [ "$1" = -s ]; then echo ${osName}; else echo ${machine}; fi`)
     stub('id', `case "$*" in -u) echo ${uid} ;; -un) echo ${name} ;; '-u root') echo 0 ;; '-u asn') echo 1000 ;; '-u bob') echo 1001 ;; *) exit 1 ;; esac`)
     stub('sudo', 'echo "sudo $*" >> "$ASN_TEST_DIR/calls"; "$@"')
@@ -89,7 +91,7 @@ case "$1" in
       --property=FragmentPath) [ ! -f "$u" ] || echo "$u" ;;
       --property=User) sed -n 's/^User=//p' "$u" ;;
       --property=Restart) both | sed -n 's/^Restart=//p' | tail -n 1 ;;
-      --property=ExecStart) l=$(both | sed -n 's/^ExecStart=\(\/[^ ]* run.*\)$/\1/p' | tail -n 1); [ -z "$l" ] || echo "{ path=$(echo "$l" | cut -d' ' -f1) ; argv[]=$l ; ignore_errors=no ; pid=0 }" ;;
+      --property=ExecStart) [ "$n" != "${blankExecStart || 'none'}" ] || exit 0; l=$(both | sed -n 's/^ExecStart=\(\/[^ ]* run.*\)$/\1/p' | tail -n 1); [ -z "$l" ] || echo "{ path=$(echo "$l" | cut -d' ' -f1) ; argv[]=$l ; ignore_errors=no ; pid=0 }" ;;
       --property=ExecStartPre) both | sed -n 's/^ExecStartPre=-\(.*\)$/{ path=guard ; argv[]=\1 ; ignore_errors=yes }/p' ;;
       *) sed -n 's/^Environment=//p' "$u" | tr '\n' ' '; echo ;;
     esac

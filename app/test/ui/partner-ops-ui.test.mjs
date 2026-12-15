@@ -2,7 +2,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { loadOpsContext, opDialogText, runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
+import { PartnerOpDialog, loadOpsContext, opDialogText, runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
+import { mountComponent } from '../helpers/render.mjs'
+import { PENDING_INTERVAL_MS } from '../../ui/lib/launch/local-models.mjs'
+import { PENDING_TEXT } from '../../ui/lib/launch/remote-models.mjs'
 import { sameFriend, wakeButtonView } from '../../ui/lib/chat/actionbar.mjs'
 import { REASON, initialOpsCtx, loginBlock, menuItems } from '../../ui/lib/partner/partner-ops.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
@@ -98,10 +101,8 @@ test('接手的對話框：講明先關掉終端機那個 grok、兩邊同時用
 })
 
 test('接手：桌面與手機對話框都用 dialogEngine 選文字、都有勾選確認的欄位', () => {
-  for (const f of ['ui/lib/partner/partner-ops-ui.mjs', 'ui/pages/m/m.js']) assert.match(jsSource(f), /dialogEngine\(/, f)
+  assert.match(jsSource('ui/lib/partner/partner-ops-ui.mjs'), /dialogEngine\(/)
   assert.match(read('ui/lib/partner/partner-ops-ui.mjs'), /v-model="form\.ack"/)
-  assert.match(read('ui/pages/m/m.html'), /v-model="ops\.ack"/)
-  assert.match(jsSource('ui/pages/m/m.js'), /ack: ops\.ack/)
 })
 
 test('喚醒按鈕：只有離線的 AI 夥伴才顯示；條件與右鍵選單同一套，不能按就反灰並寫原因', () => {
@@ -124,7 +125,7 @@ test('接線：名單右鍵用 menuItems（不另寫判斷、不重複切換模�
   assert.match(js, /const buddyOpsCtx = computed\(\(\) => \(\{ \.\.\.opsCtx, friends: friends\.value, asn: asnMap\.value \}\)\)/)
   assert.match(js, /buddyOpItems = computed\(\(\) => partnerMenuItems\(buddyMenuFriend\.value, buddyOpsCtx\.value\)/)
   assert.match(js, /app\.component\('partner-op-dialog', PartnerOpDialog\)/)
-  for (const f of ['ui/pages/list/list.js', 'ui/pages/list/list.html', 'ui/pages/m/m.js', 'ui/pages/m/m.html', 'ui/lib/core/tauri.mjs']) assert.doesNotMatch((f === 'ui/pages/list/list.js' ? jsSource(f) : read(f)), /這是誰的接班|succeed|Succession|successor|partnerList|relay_partner_list/i, f)
+  for (const f of ['ui/pages/list/list.js', 'ui/pages/list/list.html', 'ui/lib/core/tauri.mjs']) assert.doesNotMatch((f === 'ui/pages/list/list.js' ? jsSource(f) : read(f)), /這是誰的接班|succeed|Succession|successor|partnerList|relay_partner_list/i, f)
   assert.ok(!fs.existsSync(new URL('../ui/lib/succession.mjs', import.meta.url)))
 })
 
@@ -184,8 +185,6 @@ test('三個畫面都用「未知」當初始值，不再寫死 signedIn:false',
     assert.ok(t.includes('initialOpsCtx()'), f)
     assert.ok(!/signedIn:\s*false/.test(t), `${f} 不可把初始登入狀態寫成 false`)
   }
-  const m = jsSource('ui/pages/m/m.js')
-  assert.ok(m.includes('acctSigned()') && !/signedIn:\s*acct\.value\.signed_in/.test(m), '手機版要區分「還沒查到」')
   assert.ok(!/props\.friend [!=]== f/.test(read('ui/lib/chat/actionbar.mjs')), '查詢回來要比夥伴 ID，不能比物件')
 })
 
@@ -222,7 +221,7 @@ test('移除（0.2 B3）的對話框：寫明會結束程序、對話清掉、�
   for (const re of [/結束它的程序/, /對話會清掉/, /工作資料夾裡的檔案留著/]) assert.match(all, re)
   assert.doesNotMatch(`${t.lead}\n${all}`, /管理者/, '客戶端軟體沒有管理者可找')
   assert.match(fs.readFileSync(new URL('../../ui/themes/base/style.css', import.meta.url), 'utf8'), /\.aero-btn\.danger\{/)
-  assert.match(fs.readFileSync(new URL('../../ui/pages/m/m.html', import.meta.url), 'utf8'), /'m-danger': ops\.phase === 'close' \|\| opsText\.danger/)
+  assert.match(read('ui/lib/partner/partner-ops-ui.mjs'), /:state="text\.danger \? 'danger' : ''"/)
 })
 
 test('已停止（0.2 B3）：名單狀態 stopped 不當成線上；內建通道的工作者只能詳情、重開、移除，其餘寫明先重開', async () => {
@@ -251,4 +250,53 @@ test('pi 改名（0.2 A4）的對話框：寫明不關視窗、重開後名字�
   const all = t.points.join('\n')
   for (const re of [/視窗不會關/, /重開、接回同一段對話後名字還在/, /排隊/, /新版的 pi ASN 擴充/]) assert.match(all, re)
   assert.deepEqual(opDialogText('rename', '小甲', '', 'claude').points, [])
+})
+
+const GEM_READY = { vendor: 'gemini', status: 'ok', models: [{ id: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)' }, { id: 'gemini-3.8-flash-low', name: 'Gemini 3.8 Flash (Low)' }] }
+const GEM_OTHER = { vendor: 'gemini', status: 'ok', models: [{ id: 'gemini-5-neon-medium', name: 'Gemini 5 Neon (Medium)' }] }
+const GEM_PENDING = { vendor: 'gemini', status: 'pending', models: [] }
+const launchersOf = (node, entry) => ({ machines: [{ node, online: true, launcher: { launch_model: true, models: [entry] } }] })
+const geminiOn = (node, agent) => F(node, agent, { engine: 'gemini' })
+const openModelDialog = (friend, api) => mountComponent(PartnerOpDialog, { friend, op: 'model', selfNode: 'P', api })
+const flushDialog = async m => { for (let i = 0; i < 4; i++) { await new Promise(done => setImmediate(done)); await m.nextTick() } }
+const modelOptions = m => [...m.document.querySelectorAll('select[aria-label="模型"] option')].map(o => o.textContent.trim())
+const dialogText = m => m.document.body.textContent
+
+test('切換模型的對話框（別台的 Gemini 內建通道）：關掉對話框就停止讀取，等待中的再問不會在關掉之後又去向後台問', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let asked = 0
+  const m = openModelDialog(geminiOn('Q', '小格'), { launchers: async () => { asked++; return launchersOf('Q', GEM_PENDING) } })
+  try {
+    await flushDialog(m)
+    assert.equal(asked, 1, '一打開就向後台問一次')
+    assert.ok(dialogText(m).includes(PENDING_TEXT), '那台還在讀取：畫面寫「正在讀取」')
+    t.mock.timers.tick(PENDING_INTERVAL_MS)
+    await flushDialog(m)
+    assert.equal(asked, 2, '對話框還開著：隔一段時間會再問一次')
+    m.unmount()
+    t.mock.timers.tick(PENDING_INTERVAL_MS * 3)
+    await flushDialog(m)
+    assert.equal(asked, 2, '關掉之後等待中的再問被取消，不再去問')
+  } finally { m.unmount() }
+})
+
+test('切換模型的對話框（別台的 Gemini 內建通道）：換開另一位夥伴的對話框，不沿用上一位的清單，讀到之前先寫「正在讀取」', async () => {
+  const first = openModelDialog(geminiOn('Q', '小格'), { launchers: async () => launchersOf('Q', GEM_READY) })
+  try {
+    await flushDialog(first)
+    assert.deepEqual(modelOptions(first), ['Gemini 4 Argon (High)', 'Gemini 3.8 Flash (Low)'])
+  } finally { first.unmount() }
+  let release = () => {}
+  const held = new Promise(done => { release = done })
+  const second = openModelDialog(geminiOn('R', '小武'), { launchers: async () => { await held; return launchersOf('R', GEM_OTHER) } })
+  try {
+    await flushDialog(second)
+    assert.deepEqual(modelOptions(second), [], '還沒讀到：不拿上一位的清單頂替')
+    assert.ok(dialogText(second).includes(PENDING_TEXT), '讀到之前寫「正在讀取」')
+    assert.doesNotMatch(dialogText(second), /Argon|Flash/)
+    release()
+    await flushDialog(second)
+    assert.deepEqual(modelOptions(second), ['Gemini 5 Neon (Medium)'])
+    assert.doesNotMatch(dialogText(second), /Argon|Flash/)
+  } finally { second.unmount() }
 })

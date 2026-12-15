@@ -142,6 +142,6 @@ test('#2690 額度恢復了，底部那一列就收；還用完或不知道照�
   assert.equal(rows(true).length, 1)
   assert.equal(rows(undefined).length, 1)
   assert.equal(noticeGoRows(log, { now: SENT + 25 * 60 * MIN, quotaOut: () => undefined }).length, 0, '不知道的照舊 24 小時')
-  const page = jsSource('ui/pages/m/use-peers-settings.mjs')
-  assert.match(page, /quotaOut: \(node, since\) => claudeQuotaOutFromRoster\(acctRoster\.value, node, \{ since \}\)/, '手機接上帳號列表')
+  const page = jsSource('ui/parts/notice-page.mjs')
+  assert.match(page, /quotaOut: \(node, since\) => claudeQuotaOutFromRoster\(roster\.value, node, \{ since \}\)/, '窄版接上帳號列表')
 })

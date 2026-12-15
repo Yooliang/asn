@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { srcModule } from '../helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
@@ -121,19 +121,6 @@ test('Rust：註冊要先有在線回報；手機指令清單有、電腦清單�
 })
 
 test('前端接線：第一次收信之後與回到前景才同步；登出先取消再登出', () => {
-  const js = jsSource('ui/pages/m/m.js')
-  assert.match(js, /await core\.start\(\); sync\(\); push\?\.sync\(\)/)
-  assert.match(js, /void roomsHook\.refresh\?\.\(\); push\?\.sync\(\)/)
-  assert.match(js, /await push\?\.logout\(\); await authApi\.logout\(\)/)
   assert.match(srcModule('relay.rs'), /api_with\("push_unregister", Some\(json!\(\{\}\)\), Duration::from_secs\(5\)\)/, '取消註冊的逾時只有 5 秒')
-  assert.match(js, /register: token => mobilePushApi\.register\(token\)/)
   assert.match(read('ui', 'lib', 'core/tauri.mjs'), /register: token => call\('android_push_register', \{ token \}\)/, '指令名與參數形狀在出口（#2106 ⑪）')
-})
-
-test('設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', () => {
-  const js = jsSource('ui/pages/m/m.js'), html = read('ui', 'pages/m/m.html'), mob = read('ui', 'lib', 'mobile/mobile.mjs')
-  assert.match(js, /enabled: \(\) => prefs\.push !== false/, '關掉就不註冊')
-  assert.match(js, /setPush: on => \{ prefs\.push = on === true; if \(on === true\) push\?\.enable\(\); else void push\?\.disable\(\) \}/)
-  // 搬進共用元件 AsnNotifyPanel（#1763 C4）：畫面在元件裡，接線（pushView、setPush）留在殼；意圖不變——開關接 setPush、被拒才顯示權限提示
-  assert.match(js, /push\?\.sync\(\); refreshPushSt\(\)/, '回到前景重讀權限狀態（使用者可能剛在系統設定裡改過）')
 })

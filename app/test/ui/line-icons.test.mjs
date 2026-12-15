@@ -128,7 +128,7 @@ test('復古 Aero 零差異：style.css 把 .lic 一律藏起來；新的現代�
 })
 
 test('每個用到 <line-icon> 的頁面都有註冊元件', () => {
-  for (const [page, js] of [['pages/list/list.html', 'pages/list/list.js'], ['pages/m/m.html', 'pages/m/m.js'], ['pages/chat/chat.html', 'pages/chat/chat.js'], ['pages/panel/panel.html', 'pages/panel/panel.js']]) {
+  for (const [page, js] of [['pages/list/list.html', 'pages/list/list.js'], ['pages/chat/chat.html', 'pages/chat/chat.js'], ['pages/panel/panel.html', 'pages/panel/panel.js']]) {
     const src = read(`ui/${js}`)
     assert.match(src, /import \{ LineIcon[^}]*\} from '\.\.\/\.\.\/lib\/chat\/line-icons\.mjs'/, js)
     assert.match(src, /app\.component\('line-icon', LineIcon\)/, js)
@@ -163,9 +163,4 @@ test('第四格圖示：使用指引、開新夥伴也有圖；沒有內頁或�
 
 test('第四格圖示：新增設定頁卻沒給圖示會紅（拿掉任何一個圖就會被抓到）', () => {
   for (const k of MOBILE_SETTING_KEYS) assert.ok(hasIcon(settingIcon(k)), `設定頁 ${k} 沒有圖示：到 line-icons.mjs 補一個同名的圖`)
-})
-
-test('第四格圖示：畫面接線，分頁列用 tabIconOf、設定清單用 r.lic，樣式沿用前三格的 m-tab-ic', () => {
-  const m = read('ui/pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
-  assert.match(js, /const tabIconOf = t => \(t === PAGE_TAB \? pageIcon\(/)
 })

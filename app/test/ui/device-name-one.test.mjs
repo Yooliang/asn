@@ -74,31 +74,24 @@ test('#1803 其餘讀名字的地方也吃 nodeNames：啟動器清單、頁籤'
 function cloudless() { return friends.map(f => ({ ...f, device: '' })) }
 
 test('#1803 守門：電腦版與手機版讀設備名字都走 deviceNameOf，不准各寫一份借夥伴列的寫法', () => {
-  for (const f of ['ui/lib/device/device-tree.mjs', 'ui/lib/partner/partner-launch-ui.mjs', 'ui/lib/roster/dims.mjs', 'ui/lib/roster/tabs.mjs', 'ui/lib/device/device-order.mjs', 'ui/lib/account/account-roster.mjs', 'ui/pages/list/list.js', 'ui/pages/m/m.js']) {
+  for (const f of ['ui/lib/device/device-tree.mjs', 'ui/lib/partner/partner-launch-ui.mjs', 'ui/lib/roster/dims.mjs', 'ui/lib/roster/tabs.mjs', 'ui/lib/device/device-order.mjs', 'ui/lib/account/account-roster.mjs', 'ui/pages/list/list.js']) {
     assert.match(jsSource(f), /\bdeviceNameOf\b/, `${f} 要用 deviceNameOf 讀設備名`)
   }
-  // 這幾個地方不得再自己從夥伴列借名字（f.device || …／find(... f.device)?.device）
-  for (const f of ['ui/lib/device/device-tree.mjs', 'ui/lib/roster/dims.mjs', 'ui/lib/roster/tabs.mjs', 'ui/lib/mobile/mobile-launch.mjs', 'ui/lib/account/account-roster.mjs', 'ui/pages/list/list.js', 'ui/pages/m/m.js']) {
+  for (const f of ['ui/lib/device/device-tree.mjs', 'ui/lib/roster/dims.mjs', 'ui/lib/roster/tabs.mjs', 'ui/lib/mobile/mobile-launch.mjs', 'ui/lib/account/account-roster.mjs', 'ui/pages/list/list.js']) {
     const s = jsSource(f)
     assert.doesNotMatch(s, /find\(f => f\.node === [^)]*&& f\.device\)\?\.device/, `${f} 不能自己借夥伴列的名字`)
     assert.doesNotMatch(s, /f\.device \|\| (UNNAMED_DEVICE|'未命名設備')/, `${f} 不能自己借夥伴列的名字`)
   }
   assert.match(read('ui/lib/core/core.mjs'), /nodeNames = nodeNamesOf\(members\)/)
   assert.match(read('ui/lib/core/core.mjs'), /nodeNames: \{ \.\.\.this\.nodeNames \}/, '快照要帶 nodeNames，畫面才讀得到')
-  for (const f of ['ui/pages/list/list.js', 'ui/pages/m/m.js']) assert.match(jsSource(f), /nodeNames\.value = s\.nodeNames/, `${f} 同步時要收 nodeNames`)
+  for (const f of ['ui/pages/list/list.js']) assert.match(jsSource(f), /nodeNames\.value = s\.nodeNames/, `${f} 同步時要收 nodeNames`)
 })
 
 test('#1803 守門：全 repo 只有設備頁一個改名入口（ui 沒有 set_window_name、個人頁沒有可編輯的設備名欄位）', () => {
-  const scriptDirs = ['test/smoke', 'test/smoke/lib', 'test/smoke/shots', '../release', '../build', '../build/lib', '../ci', '../plugins/aegis']   // 4b：原本 scripts/ 第一層的腳本搬到這幾處
+  const scriptDirs = ['test/smoke', 'test/smoke/lib', 'test/smoke/shots', '../release', '../build', '../build/lib', '../ci', '../plugins/aegis']
   const files = [...uiFiles('ui'), ...scriptDirs.flatMap(d => fs.readdirSync(path.join(root, d)).map(f => path.join(d, f)))].filter(f => /\.(m?js|html)$/.test(f))
   for (const f of files) assert.doesNotMatch(read(f), /set_window_name/, `${f} 不能再叫 set_window_name`)
-  const html = read('ui/pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
-  assert.doesNotMatch(js, /commitNick/, '手機個人頁的改名函式要拿掉')
-  assert.doesNotMatch(js, /goDeviceRename|selfDevName|renameAfterOpen/, '手機個人頁的設備名稱函式要拿掉（#1855）')
-  // 改名表單的輸入框搬進 AsnDeviceDetail（#1763 C7b-1）：手機殼用 v-model:name-model 把 dn.text 接進元件，輸入欄在元件裡（v-model="renameText"），仍只有這一個
-  assert.ok([...html.matchAll(/v-model:name-model="dn\.text"/g)].length === 1 && !/v-model="(me\.nick|nickDraft)"/.test(html), '手機設備名輸入欄只有設備頁的改名表單（共用 dn 這一份狀態）')
   assert.equal([...read('ui/parts/device-detail.mjs').matchAll(/<input[^>]*v-model="renameText"/g)].length, 2, '元件裡改名的輸入框只有電腦、手機各一個（同一份 renameText）')
-  // 叫改名命令的地方只有 device-rename.mjs 一個檔案
   for (const f of files) {
     if (f.endsWith('device-rename.mjs')) continue
     const s = read(f)
@@ -174,10 +167,9 @@ test('#1803 分組標題與頁籤：夥伴列沒有 device、名字只在 nodeNa
 })
 
 test('#1803 守門：電腦版左上角的設備名只顯示不能改（list.html 沒有輸入欄、list.js 沒有 commitNick）；手機個人頁不寫死「這支手機」', () => {
-  const html = read('ui/pages/list/list.html'), js = jsSource('ui/pages/list/list.js'), m = read('ui/pages/m/m.html')
+  const html = read('ui/pages/list/list.html'), js = jsSource('ui/pages/list/list.js')
   assert.doesNotMatch(js, /commitNick|nickText/, '電腦版沒有第二個改名入口')
-  // 全 ui：能編輯設備名的 v-model 只剩設備頁的改名框（手機 dn.text、電腦設定頁 renameText）
-  for (const f of uiFiles('ui').filter(x => /\.(html|mjs|js)$/.test(x) && !x.endsWith('cloud-invite.mjs') && !x.endsWith('cloud-panel.mjs') && !x.endsWith('onboard-card.mjs') && !x.endsWith('settings-panel.mjs') && !x.endsWith('device-detail.mjs'))) {   // 設備詳情元件（#1763 C7b-1，原本在 settings-panel）的改名框就是那唯一的入口    // 雲端代理的改名（cloud_agent_rename）是另一個功能；首次引導取名字走同一條 renameDevice，只出現一次，不算第二個入口
+  for (const f of uiFiles('ui').filter(x => /\.(html|mjs|js)$/.test(x) && !x.endsWith('cloud-invite.mjs') && !x.endsWith('cloud-panel.mjs') && !x.endsWith('onboard-card.mjs') && !x.endsWith('settings-panel.mjs') && !x.endsWith('device-detail.mjs'))) {
     const s = read(f).replace(/\/\/.*$/gm, '')
     for (const mm of s.matchAll(/v-model="([^"]*)"[^>]*(?:aria-label|class)="[^"]*(?:設備名|設備的名字|nick-input)/g)) assert.fail(`${f} 還有可編輯的設備名欄位：${mm[1]}`)
   }
@@ -246,11 +238,9 @@ test('#1803 首次引導連不上或沒簽章時不卡住：名字先存本機�
   assert.equal(await syncPendingDeviceName(async () => { throw '連不上' }, st5, { info, core, me }, { node: 'P', log: () => {} }), null)
   assert.equal(st5.get()[PENDING_KEY], '測試手機', '還是送不出去就留著下次再試')
   assert.equal(await syncPendingDeviceName(async () => { throw 'x' }, mkStore({}), { info, core, me }, { node: 'P' }), null, '沒有待補的就什麼都不做')
-  // 接線：兩個引導頁都走這條、卡片會顯示說明
   assert.match(read('ui/pages/onboard/onboard.js'), /setDeviceNameOnboard\(invoke, flag,/)
-  assert.match(jsSource('ui/pages/m/m.js'), /setDeviceNameOnboard\(invoke, store\(ONBOARD_STORE\)/)
   assert.match(read('ui/lib/onboard/onboard-card.mjs'), /r\.deferred === true && r\.note/)
-  for (const f of ['ui/pages/list/list.js', 'ui/pages/m/m.js']) assert.match(jsSource(f), /syncPendingDeviceName\(invoke, store\(ONBOARD_STORE\)/, `${f} 啟動時補送`)
+  for (const f of ['ui/pages/list/list.js']) assert.match(jsSource(f), /syncPendingDeviceName\(invoke, store\(ONBOARD_STORE\)/, `${f} 啟動時補送`)
 })
 
 test('#1840 改名錯誤照代號分類：每一類代號對到該有的行為，文字改了也不會分錯', async () => {
@@ -340,8 +330,7 @@ test('#1839 首次引導存的待送名字，不能蓋掉之後在設備頁改�
     await syncPendingDeviceName(async (c, a) => { s2.push(a.name); return { ok: true, name: a.name } }, st2, mk(), { node: 'P' })
     assert.deepEqual(s2, ['y'])
   }
-  // 接線：電腦設備頁與手機設備頁都走會清待送的入口，引導把基準名字存下來
   assert.match(jsSource('ui/pages/list/list.js'), /renameDeviceFromPage\(invoke, store\(ONBOARD_STORE\)/)
   assert.match(read('ui/lib/mobile/mobile-known-peers.mjs'), /renameDeviceFromPage\(invoke, pendingStore \?\? tauriStore\(ONBOARD_STORE\)/)
-  for (const f of ['ui/pages/m/m.js', 'ui/pages/onboard/onboard.js']) assert.match(jsSource(f), /base: info\.window_name/, `${f} 引導存基準名字`)
+  for (const f of ['ui/pages/onboard/onboard.js']) assert.match(jsSource(f), /base: info\.window_name/, `${f} 引導存基準名字`)
 })

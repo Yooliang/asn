@@ -3,7 +3,7 @@
  "kinds": 43,
  "kindsNote": "32→43（#2651）：擁有者 11-30 裁示清單要涵蓋告知、問題、選項、確認、輸入五類，補登記 11 列程式裡本來就有、之前沒登記的東西（問題 3、選項 4、確認 2、輸入 2），錨點在 base 都找得到，不是新增的種類；畫面沒有改。之前 31→32 是 #2771 第 4 項補登記 .asn-acct-bubble。",
  "kindCounts": {"告知": 24, "問題": 7, "選項": 4, "確認": 5, "輸入": 3},
- "oldClasses": 128,
+ "oldClasses": 115,
  "classKinds": {
   "dlg": {"classes": ["dlg","dlg-back","dlg-body","dlg-head","dlg-x","partner-dlg","term-list-dlg"], "uses": 28},
   "m-banner": {"classes": ["m-banner","m-banner-act","m-banner-tx"], "uses": 12},

@@ -103,22 +103,17 @@ test('#1829 在線的設備不能移除：按鈕變灰並說明原因（本機�
 test('#1829 名字空白時，改名框預設是空的，不把「未命名設備」「這台電腦」塞進去', () => {
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /renameText\.value = curDev\.value\?\.named \? curDev\.value\.label : ''/)
   assert.doesNotMatch(read('../../ui/lib/settings/settings-panel.mjs'), /renameText\.value = curDev\.value\?\.label \?\? ''/)
-  assert.match(jsSource('ui/pages/m/m.js'), /text: d\.named \? \(d\.label \?\? ''\) : ''/)
-  assert.doesNotMatch(jsSource('ui/pages/m/m.js'), /text: d\.label \?\? ''/)
 })
 
 test('#1829 手機與電腦共用同一份：元件、文字、資料都從 device-identity／同一條資料路徑來', () => {
-  const m = read('../../ui/pages/m/m.html'), mjs = jsSource('ui/pages/m/m.js'), list = jsSource('ui/pages/list/list.js')
-  // 辨認區（device-identity）兩邊都由共用的 AsnDeviceDetail 畫（#1763 C7b-1）：電腦、手機兩個版面各一處，同一個元件、同一份 dev.identity
+  const list = jsSource('ui/pages/list/list.js')
   const detail = read('../../ui/parts/device-detail.mjs')
   assert.equal((detail.match(/<device-identity :identity="dev\.identity"/g) ?? []).length, 2, '電腦、手機兩個版面都用辨認區元件')
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /<asn-device-detail[^>]*:dev="curDev"/)
-  assert.match(mjs, /app\.component\('device-identity', DeviceIdentity\)/)
-  for (const src of [mjs, list]) assert.match(src, /nodeFacts: nodeFacts\.value/, '兩邊都把名單的時間欄位餵給設備樹')
-  for (const src of [mjs, list]) assert.match(src, /nodeFacts\.value = s\.nodeFacts \?\? \{\}/)
+  for (const src of [list]) assert.match(src, /nodeFacts: nodeFacts\.value/, '兩邊都把名單的時間欄位餵給設備樹')
+  for (const src of [list]) assert.match(src, /nodeFacts\.value = s\.nodeFacts \?\? \{\}/)
   assert.match(read('../../ui/lib/core/core.mjs'), /this\.nodeFacts = nodeFactsOf\(members\)/)
-  // 兄弟副本：「還沒連線過」這句整個畫面檔裡都不再出現
-  for (const f of ['../../ui/pages/m/m.html', '../../ui/pages/m/m.js', '../../ui/pages/list/list.js', '../../ui/lib/settings/settings-panel.mjs', '../../ui/lib/mobile/mobile-known-peers.mjs']) assert.ok(!read(f).includes('還沒連線過'), f)
+  for (const f of ['../../ui/pages/list/list.js', '../../ui/lib/settings/settings-panel.mjs', '../../ui/lib/mobile/mobile-known-peers.mjs']) assert.ok(!read(f).includes('還沒連線過'), f)
 })
 
 test('#1829 辨認資料在畫面上只用文字插值（不走 innerHTML）', () => {
@@ -136,8 +131,7 @@ test('#1829 「顯示回名單」電腦和手機同一個條件（只看已隱�
     assert.equal(desk, want, `電腦：${name}`)
     assert.equal(phone, want, `手機：${name}`)
   }
-  assert.match(jsSource('ui/pages/m/m.js'), /const acctCanShowBack = computed\(\(\) => canShowBackRow\(acctCur\.value\)\)/)
-  assert.match(read('../../ui/parts/device-detail.mjs'), /v-if="curCanShowBack && !askRemove"/)   // 電腦版在元件裡（#1763 C7b-1），和手機版同一個 canShowBackRow
+  assert.match(read('../../ui/parts/device-detail.mjs'), /v-if="curCanShowBack && !askRemove"/)
   assert.match(read('../../ui/parts/device-detail.mjs'), /const curCanShowBack = computed\(\(\) => canShowBackRow\(props\.dev\)\)/)
 })
 

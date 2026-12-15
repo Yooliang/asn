@@ -274,7 +274,7 @@ test('#2604 結構：手機每一個底部浮層（m-ops-panel）都掛 sheet �
 })
 
 test('#2604 結構：對話輸入列與終端按鍵列只在手機掛 foot 錨點（電腦的 DOM 不多出屬性）', () => {
-  const t = read('lib/chat/chatpane/template.mjs')
+  const t = read('lib/chat/chatpane/template.mjs') + read('lib/term/term-key-area.mjs')
   const line = re => t.split('\n').find(l => re.test(l)) ?? ''
   assert.match(line(/class="compose-row"/), /:data-toast-anchor="phone \? 'foot' : null"/, '輸入列：手機才是 foot 錨點')
   assert.match(line(/class="m-term-keys"/), /:data-toast-anchor="phone \? 'foot' : null"/, '終端按鍵列：手機才是 foot 錨點')
@@ -310,7 +310,7 @@ test('#3521 結構：手機帳號頁的帳號卡把設備列（含雲端欄）�
   assert.match(tag, /:data-toast-anchor="footAnchor \? 'foot' : null"/)
   assert.match(card, /footAnchor: \{ type: Boolean, default: false \}/)
   assert.match(read('pages/m/m.html'), /<asn-account-card [^>]*\bfoot-anchor\b[^>]*layout="stack"/)
-  assert.doesNotMatch(read('lib/settings/settings-panel.mjs'), /foot-anchor/)
+  assert.match(read('lib/settings/settings-panel.mjs'), /<asn-account-card [^>]*:foot-anchor="accountLayout === 'stack'"/, '#4291 窄版（stack）帳號卡也要傳，電腦 split 不傳')
 })
 
 test('設備與帳號的清單頁底部沒有「關閉」鈕（左上有返回）；帳號分頁底部也沒有要避開的開關（#2923 搬到進階設定的最上面）', () => {

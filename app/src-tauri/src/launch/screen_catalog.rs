@@ -146,7 +146,7 @@ pub(crate) const NO_WINDOW: &str = "no_window";
 pub(crate) const READ_FAILED: &str = "read_failed";
 
 pub(crate) const PEEK_ONLY: [(&str, &str); 4] = [
-    (UNKNOWN, "停在一個認不得的畫面，判斷不出來。請按「終端」自己看。"),
+    (UNKNOWN, "停在一個認不得的畫面，要打開來看才知道。"),
     (BLANK, "視窗還沒出現畫面，可能還在啟動。"),
     (NO_WINDOW, "那台的終端服務裡找不到這個視窗，可能已經結束了。"),
     (READ_FAILED, "那台暫時讀不到這個視窗的畫面。"),

@@ -1,12 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
 import { AsnPhoneHead, AsnPhonePlus, AsnPhoneTabs } from '../../ui/parts/phone-frame.mjs'
 import { TABS, TAB_LABEL, tabDot, tabLabel } from '../../ui/lib/mobile/mobile.mjs'
 import { tabIcon } from '../../ui/lib/chat/line-icons.mjs'
-
-const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
 test('手機框分頁列（#3498 第 1 步）：四格順序、字、圖示、紅點、指示條跟寫死範本一樣，點了發 pick', async () => {
   const m = mountComponent(AsnPhoneTabs, {
@@ -98,42 +95,4 @@ test('手機框「＋」選單（#3498 第 1 步）：關著只有鈕，開著�
     await open.trigger(open.find('.m-plus-back'), 'click')
     assert.deepEqual(open.emitted('close'), [[]])
   } finally { open.unmount() }
-})
-
-test('手機頁改用共用框元件（#3498 第 1 步）：m.html 不再寫死分頁列、簡單頁頭與「＋」選單，對話頁頭與 ⋯ 選單第 4 步也共用', () => {
-  const html = read('../../ui/pages/m/m.html')
-  const js = read('../../ui/pages/m/m.js')
-  assert.equal((html.match(/<asn-phone-tabs/g) || []).length, 1)
-  assert.equal((html.match(/<asn-phone-head/g) || []).length, 6)
-  assert.equal((html.match(/<asn-phone-plus/g) || []).length, 1)
-  assert.doesNotMatch(html, /<nav class="m-tabs"/)
-  assert.doesNotMatch(html, /class="m-plus-wrap"/)
-  assert.doesNotMatch(html, /<header class="m-head">/)
-  assert.equal((html.match(/<asn-phone-chat-head/g) || []).length, 1)
-  assert.equal((html.match(/<asn-phone-ops-sheet/g) || []).length, 1)
-  assert.doesNotMatch(html, /class="m-plate"/)
-  assert.equal((html.match(/@avatar="goTab\('me'\)"/g) || []).length, 2)
-  assert.ok(html.includes(`<asn-phone-head :avatar="meAv" :avatar-class="'st-' + me.status" :title="myName" @avatar="goTab('me')">`))
-  assert.ok(html.includes(`<asn-phone-head :avatar="meAv" :avatar-class="'st-' + me.status" title="設定" @avatar="goTab('me')">`))
-  assert.equal((html.match(/:avatar-class="'st-' \+ me\.status"/g) || []).length, 2)
-  assert.ok(html.includes('<asn-phone-head chat back :title="settingTitle" @back="back">'))
-  for (const name of ['asn-phone-tabs', 'asn-phone-head', 'asn-phone-plus', 'asn-phone-chat-head', 'asn-phone-ops-sheet']) assert.ok(js.includes(`app.component('${name}'`), name)
-})
-
-test('手機 ⋯ 選單分派（#3498 第 4 步）：點群組項呼叫 pickGroup 帶對 key、點操作項呼叫 pickOp 帶對 key', () => {
-  const html = read('../../ui/pages/m/m.html')
-  assert.match(html, /<asn-phone-ops-sheet [^>]*@pick="phonePickOps"/)
-  const js = read('../../ui/pages/m/m.js')
-  const line = js.match(/const phonePickOps = (.+)/)?.[1]
-  assert.ok(line, 'm.js 要有 phonePickOps 分派')
-  const calls = []
-  const phonePickOps = new Function('pickUsage', 'pickGroup', 'pickOp', `return ${line}`)(
-    () => calls.push(['usage']),
-    key => calls.push(['group', key]),
-    key => calls.push(['op', key]),
-  )
-  phonePickOps({ kind: 'group', key: 'manage' })
-  assert.deepEqual(calls, [['group', 'manage']])
-  phonePickOps({ kind: 'op', key: 'rename' })
-  assert.deepEqual(calls, [['group', 'manage'], ['op', 'rename']])
 })

@@ -427,7 +427,7 @@ fn _2702_補設定做到一半的畫面句子_是使用者做得了的事() {
     for bad in ["記錄", "檔", "設定檔", "agents.json", "備份", "log"] {
         assert!(!FILL_HALF.contains(bad), "{bad}：{FILL_HALF}");
     }
-    assert!(FILL_HALF.contains("重新開啟 ASN") && FILL_HALF.contains("告訴管理者") && FILL_BAD_FORMAT.contains("告訴管理者"), "{FILL_HALF}");
+    assert!(FILL_HALF.contains("重新開啟 ASN") && FILL_BAD_FORMAT.contains("把設定改對"), "{FILL_HALF}");
 }
 
 #[test]

@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import { ActionBar } from '../../ui/lib/chat/actionbar.mjs'
 import { headCallView } from '../../ui/lib/call/head-call.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
-import { mountComponent, assertNoEl } from '../helpers/render.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const LAUNCHER = { profiles: [{ id: 'claude' }], cwd_allow: ['D:/x'] }
@@ -61,7 +61,7 @@ test('#1866 手機與電腦對同一輸入給出同樣的 kind（兩邊都只呼
     [friend(), ctxOf({ machines: machines(false) }), 'asis'], [friend({ engine: 'gemini' }), ctxOf(), 'asis']]
   for (const [f, c, want] of cases) assert.equal(headCallView(f, c).kind, want)
   assert.match(read('ui/lib/chat/actionbar.mjs'), /headCallView\(props\.friend, opsCtx\)\.kind === 'wake'/)
-  assert.match(jsSource('ui/pages/m/m.js'), /headCallView\(chatFriend\.value, opsCtx\.value\)\.kind === 'wake'/)
+  assert.match(read('ui/pages/list/use-narrow-chat.mjs'), /headCallView\(friend\.value, opsCtx\.value\)\.kind === 'wake'/)
 })
 
 test('#1866 手機：喚醒圖示與通話鍵同尺寸同位置，按下走 pickOp(resume)，通話鍵在 wake 時讓位', () => {
@@ -79,8 +79,11 @@ test('#1866 手機：喚醒圖示與通話鍵同尺寸同位置，按下走 pick
   const view = read('ui/lib/roster/narrow-chat-view.mjs')
   assert.match(view, /wake: line && !room && wake === true/)
   assert.match(view, /call: line && call\?\.show === true && call\.displayOnly !== true && !wake \?/)
-  assert.match(read('ui/pages/m/m.html'), /@call="chatPaneEl && chatPaneEl\.startCall\(\)" @wake="pickOp\('resume'\)"/)
-  assert.match(jsSource('ui/pages/m/m.js'), /wake: headWake\.value/)
+  assert.match(read('ui/pages/list/list.html'), /@call="narrow\.startCall" @wake="narrow\.wake"/)
+  const chat = read('ui/pages/list/use-narrow-chat.mjs')
+  assert.match(chat, /const wakeUp = \(\) => \{ const f = friend\.value; if \(f\) runOp\(f, 'resume'\) \}/)
+  assert.match(chat, /openOps, closeOps, pickOps, wake: wakeUp,/)
+  assert.match(chat, /wake: wake\.value, term: term\.value/)
   const css = read('ui/themes/line/line.css')
   assert.ok(css.indexOf('.m-head-wake{') > css.indexOf('.m-head-call,'), '手機紅色要排在 .m-head-call 的顏色之後，否則被蓋掉')
 })

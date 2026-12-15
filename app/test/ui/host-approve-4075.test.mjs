@@ -290,5 +290,5 @@ test('等待查詢的佔位樣式只在共用樣式檔一處，手機版與電�
   const rule = /\.av-hold small,\.av-hold \.m-fine\{visibility:hidden\}/
   assert.ok(rule.test(read('app/ui/parts/style-shell.css')))
   assert.ok(!/\.av-hold/.test(read('app/ui/themes/base/mobile.css')))
-  for (const f of ['app/ui/pages/m/m.html', 'app/ui/pages/list/list.html']) assert.match(read(f), /parts\/style-shell\.css/, f)
+  for (const f of ['app/ui/pages/list/list.html']) assert.match(read(f), /parts\/style-shell\.css/, f)
 })

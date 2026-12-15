@@ -250,14 +250,6 @@ test('接線：電腦版對話名單依釘選排序、右鍵一對一與群組�
   assert.match(js, /groupMenuItems\(\{ room: true \}\)/, '群組那三項')
   assert.doesNotMatch(js, /renamedPinId|renamedChatId/, '改名不換鍵，釘選不用跟著搬')
 })
-test('接線：手機版釘選存 mobilePrefs、最上面多一組「釘選」、三種列都能長按、選單沿用 opsRows', () => {
-  const js = jsSource('ui/pages/m/m.js')
-  const html = read('ui/pages/m/m.html')
-  assert.match(js, /prefs\.chatPins = r\.state/)
-  assert.match(js, /buildPartnerMenu\(opsFriend\.value, opsCtx\.value, 'phone'\)/)
-  assert.doesNotMatch(js, /renamedPinId|renamedChatId/, '改名不換鍵，釘選不用跟著搬')
-  assert.equal((html.match(/v-bind="rowPressOf\(/g) ?? []).length, 3, '釘選／未讀、群組、設備分組三種列')
-})
 test('接線：徽章三種外觀都有樣式，徽章元件兩個頁面都註冊', () => {
   assert.match(styleCss(), /\.pin-dot\{[^}]*background:var\(--frame\)/, '#1729：釘選徽章就是狀態燈，顏色照狀態，不再是固定的藍色')
   assert.doesNotMatch(styleCss(), /#2f7fe0/, '藍色圖釘圈拿掉了')
@@ -266,6 +258,5 @@ test('接線：徽章三種外觀都有樣式，徽章元件兩個頁面都註�
   assert.match(skinCss('modern'), /data-skin="modern"\] \.avb-v~\.pin-dot/)
   assert.match(skinCss('line'), /data-skin="line"\] \.avb-v~\.pin-dot/)
   assert.match(jsSource('ui/pages/list/list.js'), /app\.component\('pin-dot', PinDot\)/)
-  assert.match(jsSource('ui/pages/m/m.js'), /app\.component\('pin-dot', PinDot\)/)
   assert.match(read('ui/lib/avatar/avatar-badge.mjs'), /<pin-dot v-if="pinned" :status="status">/)
 })

@@ -128,6 +128,21 @@ test('先後：遠端打字送不出去的紅字（90）蓋住語音提示（70�
   } finally { m.unmount() }
 })
 
+test('等回信那一則只在條上顯示 3 秒，之後切回額度列；還在等也不會再冒出來', async () => {
+  const real = { st: globalThis.setTimeout, ct: globalThis.clearTimeout }
+  const pending = new Map(), armed = []; let seq = 0
+  globalThis.setTimeout = (f, ms, ...a) => { if (ms === 3000) { const id = `three-${++seq}`; pending.set(id, f); armed.push(ms); return id } return real.st(f, ms, ...a) }
+  globalThis.clearTimeout = id => { if (typeof id === 'string' && pending.has(id)) pending.delete(id); else real.ct(id) }
+  const m = await mountShell(V => V.reactive({ friend: F({ waiting: true }), log: [], noBar: true }))
+  try {
+    assert.equal(barText(m), '✎ 已送出，等對方回信…')
+    assert.deepEqual(armed, [3000], '排的是 3 秒，不是 5 秒、也不是不消失')
+    const fs = [...pending.values()]; pending.clear(); fs.forEach(f => f()); await settle(m)
+    assert.ok(m.find('.typing .usage-bar'), '3 秒到就切回額度列')
+    assert.equal(records.length, 0, '等回信不留記錄')
+  } finally { globalThis.setTimeout = real.st; globalThis.clearTimeout = real.ct; m.unmount() }
+})
+
 test('換夥伴：前一位的訊息不殘留（記錄已寫進他自己的對話）', async () => {
   let props
   const m = await mountShell(V => (props = V.reactive({ friend: F({ waiting: true }), log: [], noBar: true })))

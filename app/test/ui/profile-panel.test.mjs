@@ -9,7 +9,6 @@ import fs from 'node:fs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB } from '../../ui/shells/platform-attrs.mjs'
-import { jsSource } from '../helpers/js-module.mjs'
 
 const calls = []
 globalThis.__TAURI__ = {
@@ -212,71 +211,8 @@ test('名字錯誤訊息、登出二次確認、沒有叫醒上限：電腦殼�
   } finally { m.unmount() }
 })
 
-// ---- 殼的接線：手機 ----
-const TAG = read('../../ui/pages/m/m.html').match(/<asn-profile-panel\s[^>]*>/)?.[0]
-
-// 用 m.html 裡真的那一行標籤當樣板；函式換成記錄器，標籤把哪個事件接到哪個函式、哪個屬性接到哪個值，接錯就紅
-function hostFor() {
-  const log = []
-  const Host = {
-    components: { AsnProfilePanel },
-    setup() {
-      const { reactive, ref } = globalThis.Vue
-      const me = reactive({ status: 'online', psm: '' })
-      const acct = ref({ signed_in: true })
-      const nameDraft = ref('小明')
-      const fn = name => (...a) => { log.push([name, ...a.map(x => (x && x.type) || x)]) }
-      return { me, acct, nameDraft, profileLayout: ATTRS_ANDROID.layout, meAv: 'data:x', avBusy: false, selfHasUpload: true, avMsg: '', myName: '小明', nameErr: '', accountText: '已登入：a@example.com', MY_STATUS: { online: '線上', busy: '忙碌' }, loggingOut: false,
-        pickAvatar: fn('pickAvatar'), removeAvatar: fn('removeAvatar'), commitName: fn('commitName'), doLogout: fn('doLogout') }
-    },
-    template: `<div>${TAG}</asn-profile-panel></div>`,
-  }
-  return { Host, log }
-}
-
-test('版面接線（手機殼）：標籤傳 ATTRS_ANDROID.layout（stack）；用 m.html 裡真的那一行掛載，畫出 stack，沒有電腦版面', () => {
-  assert.ok(TAG, 'm.html 找不到 asn-profile-panel')
-  assert.match(TAG, /\s:layout="profileLayout"/, '手機要傳 :layout（元件預設是 split，沒傳會畫成電腦版面）')
-  const js = jsSource('ui/pages/m/m.js')
-  assert.equal(/\bprofileLayout = (\w+)\.layout\b/.exec(js)?.[1], 'ATTRS_ANDROID', 'm.js 的 profileLayout 要取自 ATTRS_ANDROID')
-  assert.match(js, /app\.component\('AsnProfilePanel', AsnProfilePanel\)/)
-  assert.equal(ATTRS_ANDROID.layout, 'stack')
-  const { Host } = hostFor()
-  const m = mountComponent(Host)
-  try {
-    assert.ok(m.find('.m-card.m-card-av') && m.find('.m-card.m-form') && m.find('.m-logout'))
-    assertNoEl(m, '.av-set')
-    assertNoEl(m, '.np-set', '正在聽的歌是電腦限定')
-  } finally { m.unmount() }
-})
-
-test('殼裡的接線（手機）：換大頭貼、改回自動產生、名字改完、登出，各自呼叫原本的函式；輸入回寫殼裡的 nameDraft／me', async () => {
-  const { Host, log } = hostFor()
-  const m = mountComponent(Host, {}, DOC)
-  try {
-    await m.trigger(m.find('input[type="file"]'), 'change')
-    await m.trigger(m.find('.m-link'), 'click')
-    await m.trigger(m.find('.m-form input[maxlength="40"]'), 'input', { value: '新名字' })
-    await m.trigger(m.find('.m-form input[maxlength="40"]'), 'change')
-    await m.trigger(m.find('.m-form select'), 'change', { value: 'busy' })
-    await m.trigger(m.find('.m-form input[placeholder="輸入個人訊息"]'), 'input', { value: '開會' })
-    await m.trigger(m.findByText('登出'), 'click')
-    assert.deepEqual(log.map(l => l[0]), ['pickAvatar', 'removeAvatar', 'commitName', 'doLogout'])
-    assert.equal(log[0][1], 'change', 'pickAvatar 收到 change 事件（跟搬家前 @change="pickAvatar" 一樣）')
-    assert.equal(m.find('.m-form input[maxlength="40"]').value, '新名字')
-    assert.equal(m.find('.m-card-av .m-pic-lg').className.includes('st-busy'), true, '狀態改了，大頭貼外框跟著變（me.status 回寫）')
-  } finally { m.unmount() }
-})
-
-test('手機殼的標籤：屬性一個都沒少（登出中變灰、名字錯誤、登入狀態、提醒、狀態、個人訊息）；叫醒上限的屬性已拿掉（#3539）', () => {
-  for (const a of [':logging-out="loggingOut"', ':name-err="nameErr"', 'v-model:status-value="me.status"', 'v-model:psm="me.psm"', ':status-options="MY_STATUS"', ':account-text="accountText"', ':has-upload="selfHasUpload"', ':av-busy="avBusy"', ':av-msg="avMsg"']) assert.ok(TAG.includes(a), `標籤缺 ${a}`)
-  for (const a of ['wake-draft', 'wake-err', 'commit-wake', 'signed-in']) assert.ok(!TAG.includes(a), `標籤不該還有 ${a}`)
-})
-
-// ---- 舊畫面已拿掉 ----
 test('殼的模板不再自己畫「個人」頁：電腦沒有 av-set／np-set，手機沒有 m-card-av／m-logout／換大頭貼；字只在元件裡', () => {
-  const panel = read('../../ui/lib/settings/settings-panel.mjs'), html = read('../../ui/pages/m/m.html')
+  const panel = read('../../ui/lib/settings/settings-panel.mjs')
   const comp = read('../../ui/parts/profile-panel.mjs')
   for (const s of ['av-set', 'np-set', 'm-card-av', 'm-logout', '點一下換大頭貼', '個人訊息']) assert.ok(comp.includes(s), `元件缺 ${s}`)
-  // 元件是介面層：不碰 Tauri（arch-guard R2 也守；這裡再看一次登入與登出沒被搬進來）
 })

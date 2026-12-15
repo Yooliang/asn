@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { acctDeviceTree } from '../../ui/lib/mobile/mobile-acct.mjs'
-import { CURRENT_FAILED_ARIA, CURRENT_LABEL, INCOMPLETE_LABEL, LOGIN_FAILED_LABEL, loginFailed } from '../../ui/lib/account/claude-accounts.mjs'
+import { INCOMPLETE_LABEL, LOGIN_FAILED_LABEL, loginFailed } from '../../ui/lib/account/claude-accounts.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-10-31T12:00:00Z')
@@ -47,10 +47,7 @@ test('只有 Claude 帳號會標登入失效（其他廠牌帶了也不理）', 
 })
 
 test('手機頁接線（#1592→#2111 ⑦）：設備頁的帳號改成一行＋狀態標籤，不再有獨立的紅色標籤與「使用中」交替格', () => {
-  const html = read('ui', 'pages/m/m.html')
-  assert.equal((html.match(/m-dv-failed/g) ?? []).length, 0, '設備頁沒有獨立的紅色「登入失效」標籤')
   assert.doesNotMatch(read('ui', 'themes/base/mobile.css'), /\.m-dv-failed\b/, '沒人用的紅色標籤樣式已刪')
-  assert.match(read('ui', 'pages/m/m.js'), /CURRENT_LABEL, CURRENT_FAILED_ARIA/)
 })
 
 test('手機頁樣式（#1592 → #2698）：卡片頂端的「使用中／登入失效」交替格拿掉了，登入失效改成標頭一個固定的標籤（不閃、不交替）', () => {

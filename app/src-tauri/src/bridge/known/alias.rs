@@ -15,6 +15,12 @@ impl Known {
         self.rows.get(id).and_then(|r| r.alias.clone())
     }
 
+    pub fn partners_by_alias(&self, address: &str) -> Vec<PartnerId> {
+        let mut ids: Vec<PartnerId> = self.rows.iter().filter(|(_, r)| r.alias.as_deref().is_some_and(|a| collides(a, address))).map(|(id, _)| id.clone()).collect();
+        ids.sort_by_key(|id| id.to_string());
+        ids
+    }
+
     pub fn assign_alias(&mut self, id: &PartnerId, in_use: &dyn Fn(&str) -> bool) -> Option<String> {
         let row = self.rows.get(id)?;
         if is_compliant(&row.shown) || self.archived.contains(id) {
