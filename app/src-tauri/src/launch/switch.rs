@@ -9,6 +9,7 @@
 use super::{console, local};
 use crate::partner::directory::PartnerDirectory;
 use crate::partner::id::PartnerId;
+use super::old_window::{asn_wez_of, close_gui};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -326,18 +327,6 @@ pub(crate) fn query_with(os: &dyn Os, dir: impl Into<crate::claude_dirs::Dirs>, 
     }
 }
 
-/// ASN 自帶終端的 GUI 程序名
-pub(crate) const WEZ_GUI: &str = "wezterm-gui.exe";
-
-/// 0.2.0「ASN 開的」（設計 1.2）：這個程序往上 8 層內找到的 wezterm-gui 在對照表裡、而且現在的建立時間和開的時候量到的一樣，回那個 GUI。
-/// 不在表上、查不到建立時間、建立時間不同（編號被別的程序拿去用了）一律 None＝不是 ASN 開的
-pub(crate) fn asn_wez_of(os: &dyn Os, table: &[Proc], pid: u32) -> Option<u32> {
-    let gui = ancestors(table, pid).into_iter().take(8).find(|a| table.iter().any(|p| p.pid == *a && p.name == WEZ_GUI))?;
-    let (_, was) = os.own_wez().into_iter().find(|(g, _)| *g == gui)?;
-    (os.started_ms(gui) == Some(was)).then_some(gui)
-}
-
-/// 共用終端服務（B2）的程序名
 pub(crate) const MUX_SERVER: &str = "wezterm-mux-server.exe";
 pub(crate) const MUX_SERVER_COMM: &str = "wezterm-mux-ser";
 
@@ -352,29 +341,6 @@ pub(crate) fn mux_ancestor(table: &[Proc], pid: u32, started: &dyn Fn(u32) -> Op
     Some((mux, started(mux)?))
 }
 
-/// WezTerm 每個窗格的虛擬主控台宿主（不算「別的程序」）
-const WEZ_PANE_HOSTS: &[&str] = &["openconsole.exe", "conhost.exe"];
-
-/// 收 GUI 之前的檢查（asn真 審 #573）：這個 GUI 底下除了剛結束的那棵（ended）與窗格宿主之外，還有沒有活著的程序
-/// （使用者自己在那扇 WezTerm 多開的分頁、別的殼）。有就不收
-pub(crate) fn wez_has_others(os: &dyn Os, gui: u32, ended: &[u32]) -> bool {
-    let table = os.processes();
-    let mut order = vec![gui];
-    let mut idx = 0;
-    while idx < order.len() {
-        let cur = order[idx];
-        for c in table.iter().filter(|p| p.ppid == cur && p.pid != cur) {
-            if !order.contains(&c.pid) {
-                order.push(c.pid);
-            }
-        }
-        idx += 1;
-    }
-    table.iter().filter(|p| order[1..].contains(&p.pid)).any(|p| !ended.contains(&p.pid) && !WEZ_PANE_HOSTS.contains(&p.name.as_str()) && os.alive(p.pid))
-}
-
-/// 這個視窗是不是 ASN 開的：自帶終端（對照表＋建立時間）、共用終端服務（mux）裡 ASN 開的窗格（B2c，對照表核對），
-/// 或舊式主控台的承載 PowerShell（過渡期保留，第三節）。ASN 開的關閉時整個收掉，不會留下終端機分頁
 pub(crate) fn opened_by_asn(os: &dyn Os, table: &[Proc], pid: u32) -> bool {
     asn_wez_of(os, table, pid).is_some() || asn_host_of(os, table, pid).is_some() || os.mux_session_of(pid).is_some()
 }
@@ -439,11 +405,7 @@ pub(crate) fn close_session(os: &dyn Os, t: &Timing, target_pid: u32, allowed: &
         return Err("原視窗沒有關掉".into());
     }
     if let Some(gui) = wez {
-        if wez_has_others(os, gui, allowed) {
-            elog!("關夥伴視窗：程式已結束；自帶終端的視窗（{gui}）裡還有別的程序，不收");
-        } else if let Err(e) = os.stop_wez(gui) {
-            elog!("關夥伴視窗：程式已結束，但收不掉自帶終端的視窗（{gui}）：{e}");
-        }
+        close_gui(os, gui, allowed);
     }
     if let Some(id) = mux_sess {
         if let Err(e) = os.stop_mux_session(&id) {

@@ -70,6 +70,7 @@ pub use auto_resume::{boot_ms, probe_window};
 mod subagents;
 pub(crate) mod tasks;
 pub(crate) mod switch;
+pub(crate) mod old_window;
 #[cfg(desktop)]
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
 pub(crate) mod taskmgr;
