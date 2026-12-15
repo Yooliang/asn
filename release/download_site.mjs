@@ -82,19 +82,21 @@ export async function verifyOnline({ out = DEFAULT_OUT, base = DOWNLOAD_BASE, fe
   }
 }
 
-const listReleases = () => JSON.parse(execFileSync('gh', ['api', `repos/${REPO}/releases?per_page=50`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }))
+const ghApi = route => JSON.parse(execFileSync('gh', ['api', route], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }))
+const listReleases = () => ghApi(`repos/${REPO}/releases?per_page=50`)
+export const previousRunSucceeded = (api = ghApi) => api(`repos/${REPO}/actions/workflows/download-deploy.yml/runs?branch=main&status=completed&per_page=1`).workflow_runs?.[0]?.conclusion === 'success'
 
-export async function main(argv = process.argv.slice(2), { releases = listReleases, env = process.env, log = console.log } = {}) {
+export async function main(argv = process.argv.slice(2), { releases = listReleases, lastRunOk = previousRunSucceeded, out = DEFAULT_OUT, fetchFn = fetch, env = process.env, log = console.log } = {}) {
   const unknown = argv.filter(a => !['--skip-if-current', '--verify-online'].includes(a))
   if (unknown.length) { log(`不認得的參數：${unknown.join(' ')}`); return 2 }
   try {
-    if (argv.includes('--verify-online')) { await verifyOnline({ log }); return 0 }
+    if (argv.includes('--verify-online')) { await verifyOnline({ out, fetchFn, log }); return 0 }
     const picked = pickReleases(releases())
-    const deploy = !(argv.includes('--skip-if-current') && await isCurrent(manifestOf(picked)))
+    const deploy = !(argv.includes('--skip-if-current') && lastRunOk() && await isCurrent(manifestOf(picked), { fetchFn }))
     if (env.GITHUB_OUTPUT) fs.appendFileSync(env.GITHUB_OUTPUT, `deploy=${deploy}\n`)
     if (!deploy) { log(`下載站已是最新（${picked.map(r => r.version).join('、')}），不部署`); return 0 }
     const pubkeyText = JSON.parse(fs.readFileSync(DEFAULT_CONF, 'utf8')).plugins.updater.pubkey
-    await buildSite(picked, { pubkeyText, log })
+    await buildSite(picked, { out, pubkeyText, fetchFn, log })
     log(`下載站目錄組好：${picked.map(r => r.version).join('、')}`)
     return 0
   } catch (e) {
