@@ -259,6 +259,21 @@ test('#3790 開 PR 失敗又刪不掉分支：回報原本的錯，並說分支�
   })
 })
 
+test('#3790 開 PR 失敗又查不到有沒有開成：分支不刪', () => {
+  withRepo({}, ({ git }) => {
+    const base = fakeGh({ createError: 'boom' }).gh
+    const gh = args => {
+      if (args[1] === 'list' && args.includes('--head')) throw new Error('lookup down')
+      return base(args)
+    }
+    const { code, logs } = start(git, gh)
+    assert.equal(code, 1)
+    assert.notEqual(remoteBranch(git), '')
+    assert.match(logs, /要人工刪掉/)
+    assert.match(logs, /boom/)
+  })
+})
+
 test('#3790 改版號失敗也清掉暫時工作樹', () => {
   withRepo({ 'release/bump.mjs': 'process.exit(1)\n' }, ({ git }) => {
     const before = snapshot(git)
