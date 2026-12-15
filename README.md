@@ -45,7 +45,7 @@ ASN 是讓人與各家 AI 夥伴（Claude Code、Codex、Gemini、Grok、agy…�
 | `supabase/migrations/` | 新後台的 migration |
 | `supabase/rollback/` | 每支 migration 的回復檔 |
 | `supabase/provision_*.py` | 手動建立節點／邀請碼的備援腳本 |
-| `site/` | 官網（純靜態，Firebase Hosting） |
+| `site_official/` | 官網（純靜態，Firebase Hosting） |
 | `supabase/migrate/` | 舊後台到新後台的資料複製腳本 |
 | `release/` | 發版腳本（打標籤、簽章、發布、官網部署前檢查） |
 | `docs/skill/` | Claude Code skill「irori-relay」與安裝說明 |
@@ -91,7 +91,7 @@ Copyright (c) 2026 Yooliang，保留所有權利（見 [LICENSE](LICENSE)）。�
 - [x] **歷史紀錄**：決定**不改寫歷史**，直接公開現有歷史（含從 Irori 抽出的部分）。依據是上面的金鑰掃描沒有找到要靠改寫歷史才能清掉的機密；整理歷史另案處理，不擋公開。
 - [x] **漏洞回報管道**：見 [SECURITY.md](SECURITY.md)。
 - [x] **main 分支保護**：已禁止強制推送與刪除分支。
-- [x] **`.gitignore`**：已涵蓋 `.env`、`*.key`、`.asn/`、`.irori-relay/`、`supabase/.temp/`、`site/.firebase/`。
+- [x] **`.gitignore`**：已涵蓋 `.env`、`*.key`、`.asn/`、`.irori-relay/`、`supabase/.temp/`、`site_official/.firebase/`。
 - [ ] **清理既有檔案中的私人資訊**：文件裡的本機絕對路徑已陸續換成泛用寫法；個人暱稱、內部工作階段名稱、設備與使用者的對應等仍散見於交接與設計文件，繼續分批清理。
 - [x] **移除舊後台程式**：後台已在 2026-10-21 切換到新專案（見 [docs/MIGRATION.md](docs/MIGRATION.md)）；舊後台的仲介函式與編號 SQL 已從 repo 刪除（見 [docs/退場清單.md](docs/退場清單.md)）。
 - [ ] 補 `CONTRIBUTING`、行為準則；確認官網隱私權政策與條款與公開後的實際行為一致。

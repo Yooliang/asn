@@ -20,6 +20,6 @@ export const previewPage = (html, fakeSrc) => {
   if (!/<head>/.test(html)) throw new Error('頁面沒有 <head>，插不進假後台')
   const withShim = html.replace('<head>', () => `<head>\n<script src="${fakeSrc}"></script>\n<meta name="robots" content="noindex, nofollow">`)
   const cleaned = AD_BLOCKS.reduce(removeDivBlock, withShim)
-  if (/<iframe/i.test(cleaned)) throw new Error('頁面裡還有 iframe：預覽版不放任何外框，請在 web/lib/pages.mjs 補上要拿掉的區塊')
+  if (/<iframe/i.test(cleaned)) throw new Error('頁面裡還有 iframe：預覽版不放任何外框，請在 site_demo/lib/pages.mjs 補上要拿掉的區塊')
   return cleaned
 }

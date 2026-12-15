@@ -27,7 +27,7 @@ test('連結：外部網址只有官網、隱私權政策；版本紀錄與使�
   assert.ok(isAboutUrl('https://myasn.app/privacy')); assert.ok(isAboutUrl('https://myasn.app/'))
   assert.ok(isAboutUrl('https://asnmessenger.web.app/privacy'), '舊網域連結照樣放行'); assert.ok(isAboutUrl('https://asnmessenger.web.app/'))
   assert.ok(!isAboutUrl('https://myasn.app/log'), '/log 不再放行'); assert.ok(!isAboutUrl('https://asnmessenger.web.app/log')); assert.ok(!isAboutUrl('https://evil.example/')); assert.ok(!isAboutUrl('file:///c:/x'))
-  for (const p of ['privacy.html']) assert.ok(existsSync(new URL(`../../../site/public/${p}`, import.meta.url)), `官網少了 ${p}`)
+  for (const p of ['privacy.html']) assert.ok(existsSync(new URL(`../../../site_official/public/${p}`, import.meta.url)), `官網少了 ${p}`)
 })
 
 test('電腦、手機都讀同一份（不各寫一次）', () => {

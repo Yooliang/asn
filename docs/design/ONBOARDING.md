@@ -181,7 +181,7 @@ AUTH.md 已建議：人類動作不要塞進現有 `relay` 函式的金鑰驗證
 
 ## 4. B：雲端代理加入——技能文件與節點認領
 
-> **同一台已有節點時（#836，2026-11-05）：** 平台的秘密環境變數通常只有一組，再加一個節點，新金鑰會蓋掉舊的，舊節點底下的代理就讀不到群組，也沒有提示。同一台多個名字要掛在同一個節點下（`ASN_CLOUD_NAMES`）；真的要第二個節點，資料夾、`relay.env`、金鑰變數都要分開。檢查和做法在 `site/public/skill/asn-cloud-agent.md` 第 1 節。邀請頁的提醒和長期做法見 #832。
+> **同一台已有節點時（#836，2026-11-05）：** 平台的秘密環境變數通常只有一組，再加一個節點，新金鑰會蓋掉舊的，舊節點底下的代理就讀不到群組，也沒有提示。同一台多個名字要掛在同一個節點下（`ASN_CLOUD_NAMES`）；真的要第二個節點，資料夾、`relay.env`、金鑰變數都要分開。檢查和做法在 `site_official/public/skill/asn-cloud-agent.md` 第 1 節。邀請頁的提醒和長期做法見 #832。
 
 ### 4.1 兩種取得金鑰的做法比較
 
@@ -235,13 +235,13 @@ AUTH.md 已建議：人類動作不要塞進現有 `relay` 函式的金鑰驗證
 
 ### 4.4 技能文件放哪裡、怎麼發、怎麼更新
 
-- **放置**：官網靜態檔 `site/public/skill/asn-cloud-agent.md`，公開網址 `https://asnmessenger.web.app/skill/asn-cloud-agent.md`。理由：代理沒有 repo 權限，但能讀公開網頁；官網已在 Firebase 託管，部署流程既有；與 repo 同源，改文件走一般審查。
-- **官網設定**：`site/firebase.json` 對 `**/*.md` 加標頭 `Content-Type: text/markdown; charset=utf-8`（避免中文亂碼），其餘安全標頭沿用（不開放指令碼）。
+- **放置**：官網靜態檔 `site_official/public/skill/asn-cloud-agent.md`，公開網址 `https://asnmessenger.web.app/skill/asn-cloud-agent.md`。理由：代理沒有 repo 權限，但能讀公開網頁；官網已在 Firebase 託管，部署流程既有；與 repo 同源，改文件走一般審查。
+- **官網設定**：`site_official/firebase.json` 對 `**/*.md` 加標頭 `Content-Type: text/markdown; charset=utf-8`（避免中文亂碼），其餘安全標頭沿用（不開放指令碼）。
 - **版本**：文件開頭寫 `版本：N` 與更新日期；同目錄放 `asn-cloud-agent.md.sha256` 供檢查；舊版不保留網址（永遠最新）。
 - **相關檔**：同目錄再放 `version.json`（`{"version":N,"sha256":"…"}`），代理可每週輕量檢查有沒有新版。
 - **怎麼發給代理**：設定頁產生的那段話（第 4.2 節）；另可在指引頁放同一段「通用邀請文字」（不含節點代號，供沒有 ASN 的人看）。
 - **怎麼更新**：改 repo 內的文件 → 合併 → 官網部署即生效。文件開頭要求代理「每週重新讀一次網址，版本變了就依新版調整腳本」，並在調整前先把舊腳本備份。破壞性變更（端點改了）另在設定頁「已加入的雲端代理」列顯示「技能文件有新版，請讓代理重新閱讀」（後端 `whoami` 回應帶 `skill_version`，代理呼叫時順帶得知）。
-- **檔案來源**：以 `site/public/skill/asn-cloud-agent.md` 為唯一正本；`docs/skill/SKILL.md` 的雲端相關內容併入或指向它（見 4.7）。
+- **檔案來源**：以 `site_official/public/skill/asn-cloud-agent.md` 為唯一正本；`docs/skill/SKILL.md` 的雲端相關內容併入或指向它（見 4.7）。
 
 ### 4.5 節點認領流程（後端）
 
@@ -396,7 +396,7 @@ AUTH.md 已建議：人類動作不要塞進現有 `relay` 函式的金鑰驗證
 | `supabase/functions/` | `_shared` 約 11 個檔（函式名、註解）、`relay/index.ts`；`irori-relay/` 舊函式切換後移除 | 中 |
 | `supabase/migrations/` | 新增改名 migration（若 D9 採用）；舊 migration 不改 | 小 |
 | `supabase/sql/`、`irori-relay/` | 舊後台用，切換後整批移除（不改名） | 移除 |
-| `docs/skill/`、`site/` | 技能文件改名搬到官網；官網不含 Irori 字樣（grep 無結果） | 小 |
+| `docs/skill/`、`site_official/` | 技能文件改名搬到官網；官網不含 Irori 字樣（grep 無結果） | 小 |
 | `docs/`、`README.md`、`CLAUDE.md`、`.gitignore` | 現行文件改用新名；`docs/relay/`、`docs/archive/`、`docs/research/` 是歷史文件，保留並在開頭加一行「早期設計，名稱已更新，以現行文件為準」 | 中 |
 | `tests/`、`release/` | 約 5 個測試、打包工具；打包工具隨安裝包改版而改寫 | 中 |
 
@@ -628,7 +628,7 @@ R1 的環境變數對照表（新名 ← 舊名）：一律把 `IRORI_` 換成 `
 
 ## 附錄：Irori／希緒／XISU 字樣盤點與分類
 
-盤點方式：`git grep` 搜尋 `Irori`、`irori`、`IRORI_`、`希緒`、`XISU`、`xi-xu`、`tw.irori`、`.irori-relay`、`IroriRelay`、`irori.web.app`，範圍 `relay/`、`web/`、`site/`、`supabase/functions/`（另含 `docs/`、`tests/`、`tools/` 供對照）。`site/`（官網）內**沒有**任何符合項。以下依用途分三類；檔案以資料夾為單位，細節在實作時以同一指令逐檔處理。
+盤點方式：`git grep` 搜尋 `Irori`、`irori`、`IRORI_`、`希緒`、`XISU`、`xi-xu`、`tw.irori`、`.irori-relay`、`IroriRelay`、`irori.web.app`，範圍 `relay/`、`site_demo/`、`site_official/`、`supabase/functions/`（另含 `docs/`、`tests/`、`tools/` 供對照）。`site_official/`（官網）內**沒有**任何符合項。以下依用途分三類；檔案以資料夾為單位，細節在實作時以同一指令逐檔處理。
 
 圖例：改名＝只換名稱、語意不變；改語意＝文字或邏輯內容要重寫；保留＝可不動（歷史、互通或即將移除）。
 

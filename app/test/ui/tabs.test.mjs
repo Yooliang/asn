@@ -157,9 +157,9 @@ test('廣告：打包備用的輪播順序與內容；每則一句標語加一�
   assert.ok(AD_MS >= 3000)
 })
 
-const siteAds = () => JSON.parse(fs.readFileSync(new URL('../../../site/public/ads.json', import.meta.url), 'utf8'))
+const siteAds = () => JSON.parse(fs.readFileSync(new URL('../../../site_official/public/ads.json', import.meta.url), 'utf8'))
 
-test('守門：打包備用 ADS 與官網 site/public/ads.json 的 key 集合一致、不含「希緒」「Irori」', () => {
+test('守門：打包備用 ADS 與官網 site_official/public/ads.json 的 key 集合一致、不含「希緒」「Irori」', () => {
   const online = siteAds()
   assert.equal(online.version, 1)
   assert.deepEqual(online.ads.map(a => a.key), ADS.map(a => a.key))
@@ -238,7 +238,7 @@ test('守門：大頁載入失敗或逾時、--shot 模式、沒有圖片時都�
 })
 
 test('守門：官網 /ads/** 的標頭只放行 ASN 的 WebView 來源；其他路徑仍禁止被嵌入；範例大頁不引用外部資源', () => {
-  const fb = JSON.parse(fs.readFileSync(new URL('../../../site/firebase.json', import.meta.url), 'utf8'))
+  const fb = JSON.parse(fs.readFileSync(new URL('../../../site_official/firebase.json', import.meta.url), 'utf8'))
   const rules = fb.hosting.headers
   const base = rules.findIndex(r => r.source === '**')
   const ads = rules.findIndex(r => r.source === 'ads/**')
@@ -252,7 +252,7 @@ test('守門：官網 /ads/** 的標頭只放行 ASN 的 WebView 來源；其他
   assert.match(JSON.stringify(rules[base]), /frame-ancestors 'none'/)
   const ads_json = rules.find(r => r.source === 'ads.json')
   assert.match(JSON.stringify(ads_json), /max-age=300/)
-  const dir = new URL('../../../site/public/ads/', import.meta.url)
+  const dir = new URL('../../../site_official/public/ads/', import.meta.url)
   const pages = fs.readdirSync(dir).filter(f => f.endsWith('.html'))
   assert.ok(pages.length > 0)
   for (const p of pages) {

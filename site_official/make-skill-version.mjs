@@ -1,5 +1,3 @@
-// 產生 public/skill/version.json：{ version, sha256 }。sha256 是 asn-cloud-agent.md 換行統一成 LF 之後的雜湊。
-// 改了技能說明就要升版（檔頭 version）並重跑：node site/make-skill-version.mjs（守門測試會檢查兩者一致）。
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import { isMainScript } from '../build/lib/root.mjs'
