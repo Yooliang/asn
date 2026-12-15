@@ -124,6 +124,8 @@ import {
   narrowBack, narrowFourth, narrowFourthSt, narrowLeave, narrowLeaveSt, narrowSetSt, narrowSheetNav, narrowSheetGate, pushNarrowSheet, rosterFail, sess, setOnSignedIn, sizes, sync, sysAlert, ui, usageShare
 } from './core-roster.mjs'
 import { listScreen } from './list-screen.mjs'
+import { PANE_TELL } from '../../lib/chat/chatpane/pane-bar.mjs'
+import { createTermTell } from './term-tell.mjs'
 import {
   addLaunchCwd, addSuggestedCwd, cliStatus, cliStatusBusy, cliTools, closeLaunchNotice,
   forgetKnown, restoreKnown, known, launchCwdMsg,launchMsg, launchNotice, launchPrefs, loadPiSetup, openLaunchLogFolder, piSetup,
@@ -190,6 +192,9 @@ import { LAUNCH_ACTION_TEXT } from '../../lib/launch/launch-stage.mjs'
 const phonePush = caps.push && !info.shot ? createPhonePush({ native: phoneShell?.push ?? null, prefs: phonePrefs, state: reactive({ value: 'unavailable' }), save: savePhonePrefs }) : null
 const phonePlay = createPhonePlay({ isPhone, rel: releases, version: () => info.version, open: url => linkApi.openLink(url), computed })
 const phoneVibrate = caps.vibrate && !info.shot ? createPhoneVibrate({ prefs: phonePrefs, save: savePhonePrefs, bridge: phoneShell }) : null
+
+const termTell = createTermTell({ ref })
+const termBarMsg = computed(() => termTell.current())
 
 const app = createApp({
   setup() {
@@ -506,7 +511,7 @@ const app = createApp({
       selfNode: info.node, opDialogApi, chatBarApi, piLocalApi, remotePiModelsFor, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
       searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, launchDeviceRows: launchDeviceRowsList, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext,
       DISPLAY_MODES, partnerShowDisplay,
-      terms, termPrompt, termWill, termPick, termConfirm, termDismiss,
+      termBarMsg, terms, termPrompt, termWill, termPick, termConfirm, termDismiss,
       termSend, termSendRow, termSendDraft, termSendConfirmView, termSendOpen, termsClose, termSendAsk, termSendPhone, termSendBack, termSendConfirm,
       beingViewed, stopBeingViewed, termViewApi, remoteViewApi: mineViewApi, remoteInputApi: deskRemoteInput, termPane, termPaneRow, termPaneFriend, termBarApi, termBarBlocked: termBarBlockedView, termBarOps, onTermBarOp, termClose, termCloseCancel, termCloseConfirm,termPaneActive, termRoster, termComposer, openTermTab, termPaneAnswer, termTimeline, entryLabel,
       dlgRow, dlgVendors, dlgRemote, PI_REMOTE_VERSION_NOTE, piChoice, dlgAuto, dlgPiPick, partnerCanRun, launchModel, reloadLaunchModels, termWaitCount, openWaitingTerm,
@@ -577,11 +582,12 @@ app.component('asn-guide-page', AsnGuidePage)
 app.component('asn-acct-tabs', AsnAcctTabs)
 app.component('asn-page-head', AsnPageHead)
 app.component('relogin-bar', ReloginBar)
-app.component('partner-sync-bar', PartnerSyncBar)   // 夥伴資料同步不上的橫幅（#2559）
-app.component('asn-notice-list', AsnNoticeList)   // 通知分頁最上面的本機通知（舊內建通道夥伴、還沒更新的電腦上的夥伴）
-app.component('sys-alert-bar', SysAlertBar)   // 自動發佈的告警沒能送到群組的橫幅（#2440）
-app.component('roster-fail-bar', RosterFailBar)   // 名單傳不上去的橫幅（#2504）
-await loadAvatarStyle(currentAvatarStyle())   // 選的是分檔的頭像風格就先載入，第一屏才不會先出別的樣子（#2826）
+app.component('partner-sync-bar', PartnerSyncBar)
+app.component('asn-notice-list', AsnNoticeList)
+app.component('sys-alert-bar', SysAlertBar)
+app.component('roster-fail-bar', RosterFailBar)
+await loadAvatarStyle(currentAvatarStyle())
+app.provide(PANE_TELL, termTell.api)
 const root = app.mount('#app')
 
 await core.start()

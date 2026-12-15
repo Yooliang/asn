@@ -351,9 +351,9 @@
           <asn-note v-else-if="termComposer.mode === 'blocked'">{{ termComposer.reason }}</asn-note>
           <asn-term-send-form v-else :send="termSend" :draft="termSendDraft" :rows="2" :locked="Boolean(termSendConfirmView)" @ask="termSendAsk"></asn-term-send-form>
         </div>
-        <div class="op-slot" ref="termOpSlotEl"></div>   <!-- 夥伴操作的進度與結果（#1907）：跟聊天分頁一樣放在最下面 -->
+        <asn-status class="tp-status" v-if="termBarMsg" :kind="termBarMsg.kind" :text="termBarMsg.text"></asn-status>
+        <div class="op-slot" ref="termOpSlotEl"></div>
       </div>
-      <!-- 指引、設定的聊天窗（整合模式）：跟好友的對話分頁同一套，各最多一個，內容換成被點的那一篇／那一類 -->
       <template v-for="k in PANEL_KINDS" :key="k">
         <div class="pane panel-pane" v-if="view === 'chat' && ui.active === panelTabId(k) && ui.panel[k]">
           <guide-doc v-if="k === 'guide'" :guide="panelGuide"></guide-doc>

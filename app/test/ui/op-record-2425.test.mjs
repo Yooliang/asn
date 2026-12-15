@@ -10,6 +10,7 @@ import { OP_RECORD_ON_DONE, opLineNote, opWantsRecord } from '../../ui/lib/mobil
 import { lastIncomingAt, unreadAfter } from '../../ui/lib/chat/read-sync.mjs'
 import { startFakeRelay, fid, withCodes } from '../fake-relay.mjs'
 import { httpTransport, memStore } from '../helpers.mjs'
+import { MESSAGES } from '../../ui/lib/notice/message-table.mjs'
 
 const read = p => fs.readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8').replace(/\r\n/g, '\n')
 const NAME = 'T-ASN'
@@ -65,7 +66,8 @@ test('#2425 P9 接線：記錄由操作執行器完成時寫，電腦名單右�
   assert.match(read('../../ui/pages/list/buddy-menu.mjs'), /onRecord: e => \{ if \(!isRoomChat\(e\.friendId\)\) core\.addBarRecord\(e\.friendId, e\.text, e\.rid, e\.look\) \}/)
   assert.match(read('../../ui/lib/chat/actionbar.mjs'), /onRecord: e => emit\('op-record', e\)/)
   assert.match(read('../../ui/lib/chat/chatpane/pane-term.mjs'), /const onOpRecord = e => \{ emit\('bar-record', e\); if \(e\?\.op === 'model' && e\?\.tone === 'ok' && \(!e\.friendId \|\| e\.friendId === props\.friend\?\.id\)\) reprobeTerm\(\) \}/)
-  assert.match(read('../../ui/lib/chat/chatpane/pane-bar.mjs'), /seconds: 0, record: false \}\)/)
+  assert.ok(['op_working', 'op_done', 'op_failed'].every(k => MESSAGES.find(r => r.key === k).record === false), '夥伴操作的條上訊息自己不留記錄，記錄由操作執行器寫')
+  assert.match(read('../../ui/lib/chat/chatpane/pane-bar.mjs'), /tell\(n\.phase === 'failed' \? 'op_failed' : n\.phase === 'done' \? 'op_done' : 'op_working', \{ text: n\.text \}\)/)
   assert.match(read('../../ui/pages/chat/chat.js'), /rid: e\?\.rid, look: e\?\.look/)
   assert.match(read('../../ui/pages/list/chat-open.mjs'), /core\.addBarRecord\(c\.id, c\.text, c\.rid, c\.look\)/)
   assert.match(read('../../ui/lib/chat/chatpane/template.mjs'), /:class="\{ nudge: m\.nudge \|\| m\.event \}"/)

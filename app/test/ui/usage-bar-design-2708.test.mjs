@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import { UsageBar, UsageSheet } from '../../ui/lib/usage/usage-bar.mjs'
 import { usageView } from '../../ui/lib/usage/usage-model.mjs'
 import { AsnLookPanel } from '../../ui/parts/look-panel.mjs'
-import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
+import { tellProbe } from '../helpers/pane-result.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'
 const kitCss = () => fs.readFileSync(new URL('../../ui/themes/base/kit.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ')
@@ -187,23 +187,23 @@ test('灰鈕有說明：明細裡的「重新起算」（連不上、起算中�
     assertNoEl(run, '.usage-pop-small', '起算中不另寫說明字'); assert.ok(run.find('.usage-pop-since-btn.is-busy'))
   } finally { off.unmount(); run.unmount() }
   for (const [name, text] of [['起算連不上', '現在連不上，連線後才能重新起算'], ['起算中', '起算中…']]) {
-    dismissResult()
-    const d = mountComponent(UsageBar, { view: STATES[name] })
+    const probe = tellProbe()
+    const d = mountComponent(UsageBar, { view: STATES[name] }, { provide: probe.provide })
     try {
       const b = d.find('.usage-pop-since-btn')
       assert.equal(b.getAttribute('aria-disabled'), 'true', '用 aria-disabled，不是 disabled：停用的按鈕收不到點擊就沒有說明'); assert.equal(b.getAttribute('disabled'), null)
       await d.trigger(b, 'click')
-      assert.deepEqual([currentResult().kind, currentResult().text, currentResult().at], ['ok', text, 'chat'], `${name}：按一下灰鈕就看得到說明（結果提示，位置同校準失敗：訊息區下緣）`)
+      assert.deepEqual(probe.calls, [['usage_hint_ok', text]], `${name}：按一下灰鈕就看得到說明（對話底部條）`)
       assert.equal((d.emitted('since') ?? []).length, 0, `${name}：灰的鈕不發事件`); assertNoEl(d, '.usage-bubble', '不另開泡泡')
-    } finally { d.unmount(); dismissResult() }
+    } finally { d.unmount() }
   }
   const remote = mountComponent(UsageBar, { view: STATES.非本機 })
   try {
     assert.match(remote.find('.usage-pop-calib .usage-calib-aside').textContent, /要在這位夥伴所在的電腦上才能校準/)
     assert.equal(remote.find('.usage-pop-since-btn').getAttribute('aria-disabled'), 'false', '重新起算在別台電腦照樣能按')
   } finally { remote.unmount() }
-  const ok = mountComponent(UsageBar, { view: STATES.閒著 })
-  try { dismissResult(); await ok.trigger(ok.find('.usage-pop-since-btn'), 'click'); assert.equal(currentResult().text, '', '能按的鈕不出說明（照常發 since）'); assert.equal(ok.emitted('since').length, 1) } finally { ok.unmount() }
+  const probe = tellProbe(), ok = mountComponent(UsageBar, { view: STATES.閒著 }, { provide: probe.provide })
+  try { await ok.trigger(ok.find('.usage-pop-since-btn'), 'click'); assert.deepEqual(probe.calls, [], '能按的鈕不出說明（照常發 since）'); assert.equal(ok.emitted('since').length, 1) } finally { ok.unmount() }
 })
 
 test('手機抽屜：連不上與失敗說明在重新起算鈕上方、確認說明在鈕下方；沒有校準數字；鈕高 44', () => {
