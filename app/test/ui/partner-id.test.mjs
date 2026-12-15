@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  friendId, hasTyped, isChatKey, isCurrentSavedFriend, isPartnerId, nameTakenTyped, procFriendId, procPidOf, resolveTyped, sameAsCurrentName, takenNamesOf,
+  friendId, hasTyped, isChatKey, isCurrentSavedFriend, isPartnerId, nameTakenTyped, procFriendId, procPidOf, resolveNewTyped, resolveTyped, sameAsCurrentName, takenNamesOf,
 } from '../../ui/lib/partner-id.mjs'
 
 const P1 = 'p_aaaaaaaaaaaaaaaaaaaa', P2 = 'p_bbbbbbbbbbbbbbbbbbbb'
@@ -47,6 +47,15 @@ test('resolveTyped：使用者打的名字換成名單上有代號的那一位�
   assert.equal(resolveTyped(twins, 'W', '同名'), null, '同名兩位：分不出是哪一位，回 null，不猜')
   assert.equal(resolveTyped([{ node: 'W', agent: '小武', nick: '小武' }], 'W', '小武'), null, '沒有代號的條目換不出代號')
   assert.equal(resolveTyped([F('W', P1, '啟動中', { pending: true })], 'W', '啟動中'), null, '啟動中的暫時列不算')
+})
+
+test('#4214 resolveNewTyped：開新夥伴的第一句話只送新出現的那位，同名舊夥伴不算', () => {
+  const oldOne = F('W', P1, '同名')
+  const newOne = F('W', P2, '同名')
+  assert.equal(resolveNewTyped([oldOne], 'W', '同名', [oldOne.id]), null, '只有舊的：不送給舊的')
+  assert.equal(resolveNewTyped([oldOne, newOne], 'W', '同名', [oldOne.id])?.id, newOne.id, '新的出現了：送新的，不因同名兩位分不出')
+  assert.equal(resolveNewTyped([newOne], 'W', '同名', [])?.id, newOne.id)
+  assert.equal(resolveNewTyped([oldOne, F('W', P2, '同名', { status: 'offline' })], 'W', '同名', [oldOne.id]), null, '新的還沒上線：不送')
 })
 
 test('hasTyped／nameTakenTyped／sameAsCurrentName／takenNamesOf：撞名與改名檢查', () => {

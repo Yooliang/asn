@@ -3,7 +3,7 @@ use super::acp_policy::{agy_brain, agy_internal_read, agy_own_step_output, agy_u
 use super::acp_sensitive::ReadTool;
 use super::acp_worker::{Denied, Driver, DriverArgs, TurnResult};
 use super::rpc::{Rpc, SpawnOpts, UnparsedLine};
-use super::{acp_clean_env, BoxFut};
+use super::{acp_clean_env, agy_quiet, BoxFut};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -34,6 +34,7 @@ struct Cur {
     seen: crate::key_tables::StepIdSet,
     violation: Option<(String, String, Option<String>, Option<String>)>,
     tools: bool,
+    wait_until: u64,
 }
 
 struct Shared {
@@ -73,6 +74,23 @@ impl AgyDriver {
     /// 殺掉行程並依原因結案這一輪（violation 帶政策說明）
     fn kill(&self, why: &'static str) {
         kill_with(&self.sh, why);
+    }
+
+    fn quiet_since(&self) -> u64 {
+        let timer = self.sh.cur.lock().unwrap().as_ref().map_or(0, |c| c.wait_until);
+        self.sh.last_activity.load(Ordering::SeqCst).max(timer)
+    }
+
+    fn subagents_still_writing(&self, timeout_ms: u64) -> bool {
+        let brain = agy_brain(&agy_user_home(&self.a.env));
+        let conv = self.sh.sid.lock().unwrap().clone();
+        let Some(at) = agy_quiet::subagents_last_write_ms(&brain, &conv) else { return false };
+        if now_ms() >= at.saturating_add(timeout_ms) {
+            return false;
+        }
+        self.sh.last_activity.store(at, Ordering::SeqCst);
+        (self.a.log)("agy 主輸出安靜、子代理還在寫記錄，繼續等".to_string());
+        true
     }
 }
 
@@ -143,6 +161,17 @@ fn on_step(sh: &Arc<Shared>, a: &DriverArgs, s: Value) {
             *g = conv.to_string();
         }
     }
+    if let Some(ms) = agy_quiet::timer_wait_ms(s.get("tool_name").and_then(Value::as_str).unwrap_or(""), s.pointer("/tool_info/parameters")).filter(|_| s.get("state").and_then(Value::as_str) != Some("ERROR")) {
+        let until = now_ms().saturating_add(ms);
+        let longer = sh.cur.lock().unwrap().as_mut().is_some_and(|c| {
+            let longer = until > c.wait_until.saturating_add(10_000);
+            c.wait_until = c.wait_until.max(until);
+            longer
+        });
+        if longer {
+            (a.log)(format!("agy 排了 {} 秒的定時器，沒動靜的期限從它響的時候起算", ms / 1000));
+        }
+    }
     if s.get("step_type").and_then(Value::as_str) != Some("tool") {
         return;
     }
@@ -181,7 +210,8 @@ fn on_step(sh: &Arc<Shared>, a: &DriverArgs, s: Value) {
     let home = agy_user_home(&a.env);
     let brain = agy_brain(&home);
     let conv = sh.sid.lock().unwrap().clone();
-    if info.category == "read" && info.read_tool == ReadTool::Single && agy_own_step_output(&info.paths, &brain, &conv, &a.cfg.cwd) {
+    let own_output = |c: &str| agy_own_step_output(&info.paths, &brain, c, &a.cfg.cwd);
+    if info.category == "read" && info.read_tool == ReadTool::Single && (own_output(conv.as_str()) || agy_quiet::subagent_convs(&brain, &conv).iter().any(|c| own_output(c.as_str()))) {
         return;
     }
     if let Err(reason) = a.guard.check_tool(&info, state, a.full_access, Some(brain.as_path())) {
@@ -302,7 +332,7 @@ impl Driver for AgyDriver {
                 if g.is_some() {
                     return Err(WorkerError::new("agent", "上一輪還沒結束"));
                 }
-                *g = Some(Cur { tx: Some(tx), denied: vec![], seen: HashSet::new(), violation: None, tools: false });
+                *g = Some(Cur { tx: Some(tx), denied: vec![], seen: HashSet::new(), violation: None, tools: false, wait_until: 0 });
             }
             let started = now_ms();
             self.touch();
@@ -310,13 +340,12 @@ impl Driver for AgyDriver {
                 self.sh.finish(Err(WorkerError::new("crash", e)));
             }
             loop {
-                let last = self.sh.last_activity.load(Ordering::SeqCst);
-                let wait = (last + timeout_ms).min(started + max_ms).saturating_sub(now_ms()).max(1);
+                let wait = self.quiet_since().saturating_add(timeout_ms).min(started + max_ms).saturating_sub(now_ms()).max(1);
                 tokio::select! {
                     r = &mut rx => return r.unwrap_or_else(|_| Err(WorkerError::new("crash", "agy 通道關閉"))),
                     _ = tokio::time::sleep(std::time::Duration::from_millis(wait)) => {
-                        let (n, last) = (now_ms(), self.sh.last_activity.load(Ordering::SeqCst));
-                        if n >= started + max_ms || n >= last + timeout_ms { self.kill("timeout") }
+                        let n = now_ms();
+                        if n >= started + max_ms || (n >= self.quiet_since().saturating_add(timeout_ms) && !self.subagents_still_writing(timeout_ms)) { self.kill("timeout") }
                     }
                 }
             }
@@ -341,7 +370,7 @@ pub(crate) fn run_events_for_test(a: &DriverArgs, events: Vec<Value>) -> Option<
 pub(crate) fn run_lines_for_test(a: &DriverArgs, lines: Vec<Result<Value, UnparsedLine>>) -> Option<WorkerError> {
     let sh = Arc::new(Shared { sid: Mutex::new(String::new()), resume_lost: AtomicBool::new(false), rpc: Mutex::new(None), cur: Mutex::new(None), last_activity: AtomicU64::new(0) });
     let (tx, mut rx) = oneshot::channel();
-    *sh.cur.lock().unwrap() = Some(Cur { tx: Some(tx), denied: vec![], seen: HashSet::new(), violation: None, tools: false });
+    *sh.cur.lock().unwrap() = Some(Cur { tx: Some(tx), denied: vec![], seen: HashSet::new(), violation: None, tools: false, wait_until: 0 });
     for l in lines {
         match l {
             Ok(ev) => on_event(&sh, a, ev),

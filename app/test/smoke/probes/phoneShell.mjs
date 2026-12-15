@@ -47,6 +47,7 @@ export const phoneShellProbeSource = () => `(async () => {
   if (!await until(() => !!m1Head())) return { ok: false, why: '名單沒有別台電腦（M1）那一組' };
   await sleep(300);
   if ([...document.querySelectorAll('.ng-card')].some(shown)) return { ok: false, why: '手機上還畫著新手引導卡' };
+  if ([...document.querySelectorAll('.ad-wrap')].some(shown)) return { ok: false, why: '手機名單底下畫著電腦版的橫幅' };
   if (document.querySelector('.me-this')) return { ok: false, why: '手機上還寫著「這台電腦」' };
   const row = () => [...document.querySelectorAll('.shell > .list-pane .buddy:not(.term-buddy)')].find(b => shown(b) && b.textContent.includes('demo'));
   if (!await until(() => !!row())) return { ok: false, why: '名單沒有夥伴列' };

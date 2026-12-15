@@ -20,8 +20,8 @@
 - **模組**：`lib.rs` 把每個電腦端模組宣告成 `#[cfg(desktop)] mod …;`（`desktop` 是 Tauri 建置時給的條件，手機是 `mobile`）。手機建置根本不編譯它們。
 - **指令**：電腦版的 `generate_handler!` 清單不動；手機另有一份短清單（`#[cfg(not(desktop))]`），只有名單與對話需要的指令。電腦端指令在手機上不存在，叫了只會得到「找不到指令」。
 - **相依套件**：`Cargo.toml` 把系統匣（`tray-icon`）、自動更新、系統內建的加密連線（`native-tls`）放在 `cfg(not(target_os = "android"))`；安卓改用純 Rust 的加密連線（`rustls`，不用交叉編譯 OpenSSL）和「開網址」外掛。
-- **設定**：`tauri.android.conf.json` 會自動疊在 `tauri.conf.json` 上：套件名、單一視窗（首頁 `m.html`）、不帶電腦端的打包資源與更新器。電腦版設定檔沒改。
-- **畫面**：手機用另一個首頁 `m.html`，裡面**根本沒有**電腦端設定與按鈕（不是藏起來）；對話區共用 `ChatPane`，不傳功能列、語音、截圖三個屬性就沒有那些按鈕。唯一改到共用元件的地方：`ChatPane` 多一個屬性 `enterSends`（預設 `true`，電腦行為不變），手機傳 `false`，因為軟鍵盤的 Enter 是換行、傳送靠按鈕。
+- **設定**：`tauri.android.conf.json` 會自動疊在 `tauri.conf.json` 上：套件名、單一視窗（首頁 `pages/list/list.html`，與電腦版同一份）、不帶電腦端的打包資源與更新器。
+- **畫面**：手機與電腦載同一個根畫面，手機一律窄版（`ui/shells/current-shell.mjs` 依有沒有手機外殼決定能力表與版面）；電腦才有的功能依能力藏起來，不叫手機沒有的指令。對話區共用 `ChatPane`；手機的 `enterSends` 傳 `false`，因為軟鍵盤的 Enter 是換行、傳送靠按鈕。舊手機頁 `ui/pages/m/` 已不是進入點。
 - **守門測試**：`test/ui/android.test.mjs` 檢查以上每一條（模組有掛條件、手機指令清單沒有電腦端指令、手機畫面不叫電腦端指令、套件名、權限、備份關閉……）；`test/ui/mobile.test.mjs` 測手機的純邏輯。
 
 ## 二、身分與資料夾

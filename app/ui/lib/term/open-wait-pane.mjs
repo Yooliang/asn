@@ -30,7 +30,7 @@ export const RemoteOpen = {
 export const OpenWaitPane = {
   name: 'OpenWaitPane',
   components: { TermView, RemoteOpen, AsnNote, AsnButton },
-  props: { friend: Object, friends: { type: Array, default: () => [] }, selfNode: String, api: Object, remoteViewApi: Object, remoteInputApi: Object, eventHub: Object, confirmNote: { type: String, default: '' }, active: { type: Boolean, default: true } },
+  props: { friend: Object, friends: { type: Array, default: () => [] }, selfNode: String, api: Object, remoteViewApi: Object, remoteInputApi: Object, eventHub: Object, active: { type: Boolean, default: true } },
   emits: ['term', 'screen'],
   setup(props, { emit }) {
     const { ref, computed, watch, onMounted, onBeforeUnmount } = Vue
@@ -78,7 +78,6 @@ export const OpenWaitPane = {
 <div v-if="view.show" class="pane term-pane open-wait" :class="{ 'term-pane-live': open }" :style="friend.pending || open ? null : { flex: 'none', height: 'auto' }">
   <div class="tp-head"><span v-if="friend.pending"><b>{{ plain(friend.nick) }}</b> <span class="term-state" v-if="view.label">{{ view.label }}</span></span><asn-button v-if="view.button" style="margin-left: auto" :disabled="view.buttonOff === true" :aria-pressed="open" @click="on = !on">{{ view.button }}</asn-button><asn-button v-if="remote && open && view.typeButton" :disabled="typeLocked" :aria-pressed="typingShown" :title="INPUT_TIP" @click="typing = !typing">{{ INPUT_LABEL }}</asn-button></div>
   <asn-note v-if="view.note || blocked" style="padding: 4px 12px">{{ blocked ? [view.note, blocked].filter(Boolean).join('') : view.note }}</asn-note>
-  <asn-note v-if="confirmNote" style="padding: 4px 12px">{{ confirmNote }}</asn-note>
   <div class="tp-body" v-if="open && remote"><remote-open :friend="friend" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi" :event-hub="eventHub" :active="active" :typing="typingShown" :type-ok="!typeLocked" @refused="onRefused" @back="typing = false" @type="typing = true" @screen="$emit('screen', $event)"><template #keys="k"><slot name="keys" v-bind="k"></slot></template></remote-open></div>
   <div class="tp-body" v-else-if="open"><term-view :key="state.pane.id" :api="api" :event-hub="eventHub" :id="state.pane.id" :name="state.pane.name" :active="active"></term-view></div>
 </div>`,

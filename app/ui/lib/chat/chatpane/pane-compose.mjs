@@ -9,7 +9,6 @@ import { foldBarArrow, SIDE_FOLD_LOCK_TIP, isCollapsed, msgLayout, paneClasses, 
 import { composeReply } from '../reply-quote.mjs'
 import { applyMention, markMentions, mentionOptions, mentionQuery } from '../mention.mjs'
 import { KEYS_TEXT, joinWrapped, findLoginUrls, findNumberedOptions, numberKeys, urlRowView } from '../../term/term-keys.mjs'
-import { confirmKindOf, confirmNoteOf } from '../../notice/confirm-kind.mjs'
 import { loginNote, warnKind } from '../../call/head-tone.mjs'
 import { displayOnlyHint, isDisplayOnly, remoteComposeOn } from '../../partner/display-only.mjs'
 import { keepScroll, olderNote, rearmed, wantsOlder } from '../scrollback.mjs'
@@ -141,7 +140,6 @@ export function usePaneCompose({
       nextTick(() => rinEl.value?.sendKey?.(k.seq))
     }
     const screenPlain = computed(() => joinWrapped(remoteScreen.value.text, remoteScreen.value.cols))
-    const confirmNote = computed(() => (remoteShown.value || pendingTerm.value ? confirmNoteOf(confirmKindOf(screenPlain.value)) : ''))
     const waitSnap = computed(() => remoteScreen.value.text)
     const numberKeyList = computed(() => numberKeys(findNumberedOptions(screenPlain.value)))
     const urlRow = computed(() => urlRowView(numberKeyList.value.length ? [] : findLoginUrls(screenPlain.value)))
@@ -262,7 +260,7 @@ export function usePaneCompose({
       composeLocked, tvEl, onTermUsed, abEl, canReopen, reopenPartner, termCompose, composeHint, composeTitle, sendLabel,
       collapsed, classes, side, displayOnly, loginText, isNotice, warn, barArrow, foldLocked, foldTip, lay,
       isLine, lineRow, lrows, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, setHoldUntil, noteText, onScroll, onRemoteScreen,
-      keyRowShown, pendingTerm, keysUsable, pressKey, confirmNote, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
+      keyRowShown, pendingTerm, keysUsable, pressKey, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
       restoreDraft, send, mention, menuEl, mentionMore, syncMore, bodyHtml, composeFocus, lcToolsOpen,
       lcTyping, openLcTools, onComposeFocus, onComposeBlur, onDraftInput, pickMention, onComposeKey, onEnter,
       nudge

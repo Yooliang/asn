@@ -113,7 +113,7 @@ test('聊天頁接線：輸入框旁沒有終端圖示，入口只在上面那�
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.ok(!pane.includes('看終端畫面'), '輸入框旁的終端圖示拿掉了')
   assert.match(pane, /<action-bar [^>]*:term="termBar"[^>]*@term="toggleTerm"/)
-  assert.match(pane, /: \{ ready: canTermView\.value, on: termShown\.value, stuck: Boolean\(stuckNoteText\.value\), waiting: /, '本機的夥伴：第 2 格照舊是「終端」（別台電腦的夥伴走 REMOTE_LABEL，字也是「終端」）')
+  assert.match(pane, /: \{ ready: canTermView\.value, on: termShown\.value, stuck: props\.friend\?\.status === 'offline' && Boolean\(stuckCode\.value\), waiting: /, '本機的夥伴：第 2 格照舊是「終端」（別台電腦的夥伴走 REMOTE_LABEL，字也是「終端」）')
   assert.match(pane, /<term-view v-if="termShown" /)
   assert.match(pane, /const canTermView = computed\(\(\) => termEntryView\.value\.term\)/, '入口看「在不在服務裡」')
   assert.match(pane, /askTermService\(props\.termViewApi, termPartnerId\.value\)/)
@@ -190,8 +190,7 @@ test('電腦端指令 term_view_available：只回 bool、只讀對照表、照�
     }
   }
 })
-// ---- 卡在第一次問的畫面（#1632）：離線也給終端入口，本人自己在 Claude 的畫面上選 ----
-import { STUCK_NOTES, stuckCodeOf, stuckNote, termBaseOk } from '../../ui/lib/term/term-entry.mjs'
+import { STUCK_NOTES, stuckCodeOf, termBaseOk } from '../../ui/lib/term/term-entry.mjs'
 import { backgroundRestoreNoticeText } from '../../ui/lib/partner/partner-launch-notify.mjs'
 import { STUCK_SCREENS } from '../../ui/lib/launch/stuck-screens.mjs'
 import { AWAITING_DETAIL } from '../../ui/lib/partner/awaiting.mjs'
@@ -228,32 +227,32 @@ test('卡住代號：只認 trust／bypass_warning，名字要對得上', () => 
   assert.equal(stuckCodeOf(null, '小乙'), '')
 })
 
-test('入口＋小字：離線卡在 trust 且在共用終端服務裡才出現；不在服務裡沒有終端也沒有這行小字', () => {
+test('入口：離線卡在 trust 且在共用終端服務裡才出現；不在服務裡沒有終端', () => {
   const base = termBaseOk({ hasApi: true, canOffer: true, status: 'offline', stuck: 'trust' })
   assert.equal(termEntry(base, true).term, true)
-  assert.equal(stuckNote('trust', termEntry(base, true).term), STUCK_NOTES.trust)
-  assert.equal(stuckNote('trust', termEntry(base, false).term), '')
-  assert.equal(stuckNote('trust', termEntry(base, null).term), '')
-  assert.equal(stuckNote('', true), '')
+  assert.equal(termEntry(base, false).term, false)
+  assert.equal(termEntry(base, null).term, false)
   assert.equal(termEntry(termBaseOk({ hasApi: true, canOffer: true, status: 'offline', stuck: '' }), true).term, false, '離線沒標記：照舊不出現')
   assert.ok(STUCK_NOTES.trust.includes('打開終端') && STUCK_NOTES.bypass_warning.includes('打開終端'))
   for (const t of Object.values(STUCK_NOTES)) assert.ok(!/Enter/.test(t), 'ASN 不叫人按 Enter 帶過去')
 })
 
-test('聊天頁接線：離線入口例外與小字', () => {
+test('聊天頁接線：離線入口例外；工具列下沒有常駐提示字（asn#2439）', () => {
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(pane, /const termBase = computed\(\(\) => termBaseOk\(\{ hasApi: !!props\.termViewApi, canOffer: canOfferConsole\(props\.friend, props\.selfNode\), status: props\.friend\?\.status, stuck: stuckCode\.value \}\)\)/)
   assert.match(pane, /stuckCodeOf\(await props\.termViewApi\.notices\(\), termViewName\.value\)/)
   assert.match(pane, /if \(code && termInService\.value !== 'ok'\) void probeTerm\(\)/, '看到卡住、終端還沒接上：每輪再問一次')
-  assert.match(pane, /<p class="term-reopen-note term-stuck-note" v-if="!noBar && !isRoom && stuckNoteText" role="note">\{\{ stuckNoteText \}\}<\/p>/)
+  assert.ok(!/term-stuck-note|term-confirm-note/.test(pane), '兩行常駐提示字拿掉了')
   assert.ok(!/termViewApi\??\.(input|send)\([^)]*(\r|\n|Enter)/.test(pane + read('ui', 'lib', 'term/term-entry.mjs')), '不替本人送任何按鍵')
 })
 
-test('#2277 到終端怎麼選只有一份來源：前端小字由 screen_catalog 產出，選項字樣用畫面辨認的那一份', () => {
+test('#2277 到終端怎麼選只有一份來源：前端的字由 screen_catalog 產出，選項字樣用畫面辨認的那一份', () => {
   assert.deepEqual(STUCK_NOTES, Object.fromEntries(STUCK_SCREENS.filter(s => s.terminal).map(s => [s.code, s.terminal])))
   assert.deepEqual(Object.keys(STUCK_NOTES), ['trust', 'bypass_warning'])
   const labels = /Yes, I trust this folder|Yes, I accept|No, exit/
   assert.ok(!labels.test(read('ui', 'lib', 'term', 'term-entry.mjs')), '前端不再自己寫一份選項字樣')
+  assert.ok(!labels.test(read('ui', 'lib', 'partner', 'partner-launch-notify.mjs')), '背景啟動提醒不自己寫一份')
+  assert.ok(!labels.test(read('src-tauri', 'src', 'bridge', 'launcher', 'hints.rs').split('#[cfg(test)]')[0]), '開窗逾時提示不自己寫一份')
   const rs = read('src-tauri', 'src', 'launch', 'stuck_notice.rs').split('#[cfg(test)]')[0]
   assert.ok(!labels.test(rs) && !/const [A-Z_]+: &str/.test(rs), 'Rust 逾時說明不再自己寫一份代號與選項字樣')
   const screen = read('src-tauri', 'src', 'launch', 'claude_screen.rs')
