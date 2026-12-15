@@ -21,16 +21,22 @@ export function createBannerHost({ setTimer = (f, ms) => setTimeout(f, ms), clea
     if (needsAction && !msg.action) { log('[ASN] 頂端橫幅：警告與危險一定要附動作，不顯示', key); return false }
     if (msg.action && typeof msg.onAction !== 'function') { log('[ASN] 頂端橫幅：有動作文字卻沒有動作，不顯示', key); return false }
     drop(key)
-    const it = { key, text, level: msg.level, priority: Number.isFinite(msg.priority) ? msg.priority : BAR_PRIORITY.other, action: msg.action ?? '', onAction: typeof msg.onAction === 'function' ? msg.onAction : null, closable: msg.closable !== false, seq: ++seq, handle: null }
+    const it = { key, text, level: msg.level, priority: Number.isFinite(msg.priority) ? msg.priority : BAR_PRIORITY.other, action: msg.action ?? '', actionBusy: typeof msg.actionBusy === 'string' ? msg.actionBusy : '', busy: msg.busy === true && typeof msg.actionBusy === 'string' && msg.actionBusy !== '', onClose: typeof msg.onClose === 'function' ? msg.onClose : null, onAction: typeof msg.onAction === 'function' ? msg.onAction : null, closable: msg.closable !== false, seq: ++seq, handle: null }
     if (Number.isFinite(msg.seconds) && msg.seconds > 0) it.handle = setTimer(() => { if (items.get(key) === it) { items.delete(key); emit() } }, Math.round(msg.seconds * 1000))
     items.set(key, it)
     emit()
     return true
   }
   const withdraw = key => { const had = drop(key); if (had) emit(); return had }
-  const dismiss = key => { const it = items.get(key); if (!it || !it.closable) return false; return withdraw(key) }
-  const current = () => { const it = ordered()[0]; return it ? { key: it.key, text: it.text, level: it.level, kind: bannerKind(it.level), action: it.action, closable: it.closable, queued: items.size - 1 } : null }
-  const act = key => { const it = items.get(key); if (!it?.onAction) return false; it.onAction(); return true }
+  const dismiss = key => {
+    const it = items.get(key)
+    if (!it || !it.closable) return false
+    withdraw(key)
+    if (it.onClose) { try { it.onClose() } catch (e) { log('[ASN] 頂端橫幅：關閉時的處理出錯', key, String(e?.message ?? e)) } }
+    return true
+  }
+  const current = () => { const it = ordered()[0]; return it ? { key: it.key, text: it.text, level: it.level, kind: bannerKind(it.level), action: it.busy ? it.actionBusy : it.action, busy: it.busy, closable: it.closable, queued: items.size - 1 } : null }
+  const act = key => { const it = items.get(key); if (!it?.onAction || it.busy) return false; it.onAction(); return true }
   const subscribe = f => { subs.add(f); return () => subs.delete(f) }
   return { show, withdraw, dismiss, current, act, subscribe, visible: () => items.size > 0, size: () => items.size }
 }
@@ -51,5 +57,5 @@ export const AsnBannerHost = {
     onBeforeUnmount(() => { if (off) off() })
     return { cur, run: key => h().act(key), close: key => h().dismiss(key), BANNER_CLOSE }
   },
-  template: `<asn-note v-if="cur" :kind="cur.kind" banner :key="cur.key">{{ cur.text }}<template v-if="cur.action || cur.closable" #action><asn-button v-if="cur.action" level="text" @click="run(cur.key)">{{ cur.action }}</asn-button><asn-button v-if="cur.closable" level="text" @click="close(cur.key)">{{ BANNER_CLOSE }}</asn-button></template></asn-note>`,
+  template: `<asn-note v-if="cur" :kind="cur.kind" banner :key="cur.key">{{ cur.text }}<template v-if="cur.action || cur.closable" #action><asn-button v-if="cur.action" level="text" :disabled="cur.busy" @click="run(cur.key)">{{ cur.action }}</asn-button><asn-button v-if="cur.closable" level="text" @click="close(cur.key)">{{ BANNER_CLOSE }}</asn-button></template></asn-note>`,
 }

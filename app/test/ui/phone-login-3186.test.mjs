@@ -48,6 +48,6 @@ test('#3186 手機載共用的登入與引導頁：走外殼的視窗接法、�
 
 test('#3186 清單頁在手機上：重新登入開設定的「個人」（返回鍵回得來），補送設備名走手機指令', () => {
   const list = jsSource('ui/pages/list/list.js')
-  assert.ok(list.includes("goLogin: isPhone ? () => narrowGoto.panel('setting', 'me') : goLogin"))
+  assert.ok(list.includes("const goLoginHere = isPhone ? () => narrowGoto.panel('setting', 'me') : goLogin"))
   assert.ok(list.includes('{ node: info.node, phone: isPhone, notify: pageResult }'))
 })

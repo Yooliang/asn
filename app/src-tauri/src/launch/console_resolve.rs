@@ -122,12 +122,8 @@ fn check_proc(a: &ProcAgent, alive: &dyn Fn(u32) -> bool) -> Result<u32, String>
 const WRAPPERS: &[&str] = &["cmd.exe", "powershell.exe", "pwsh.exe", "node.exe", "bun.exe", "python.exe", "pythonw.exe", "py.exe", "npm.exe", "npx.exe"];
 const MAX_WRAP_LEVELS: usize = 4;
 const WT_NAME: &str = "windowsterminal.exe";
-const WEZ_NAME: &str = "wezterm-gui.exe";
 const TAB_HOSTS: &[&str] = &["openconsole.exe", "conhost.exe"];
 
-/// pid → 它的主控台視窗（含往上找殼）；找不到回原因。
-/// 傳統主控台：自己或殼擁有 ConsoleWindowClass 視窗就用。
-/// Windows Terminal：只有「整個 Windows Terminal 程序只有一個分頁、只擁有一扇頂層視窗」才算專屬，才能單獨隱藏；否則反灰。
 pub(crate) fn find_for(pid: u32, os: &dyn ConsoleOs) -> Result<(u32, ConsoleWin), String> {
     let table = os.table();
     let own = os.own_pid();
@@ -136,14 +132,8 @@ pub(crate) fn find_for(pid: u32, os: &dyn ConsoleOs) -> Result<(u32, ConsoleWin)
     if forbidden.contains(&pid) {
         return Err(NOT_FOUND.into());
     }
-    // ASN 自帶的終端（WezTerm，#475）：裡面的程式跑在虛擬主控台上，不能用下面的主控台找法（會找到看不見的虛擬主控台視窗），先看這條。
-    // 三個條件都對才切：往上找得到 wezterm-gui、那個 GUI 是 ASN 自己開的（對照表裡有）、它只擁有一扇視窗
-    if let Some(gui) = super::switch::ancestors(&table, pid).into_iter().take(8).find(|a| table.iter().any(|p| p.pid == *a && p.name == WEZ_NAME)) {
-        if !os.own_wezterm().contains(&gui) {
-            return Err(WEZ_NOT_OURS_REASON.into());
-        }
-        let wins = os.find_wez_windows(gui);
-        return if wins.len() == 1 { Ok((gui, wins[0])) } else { Err(WEZ_SHARED_REASON.into()) };
+    if let Some(found) = super::old_window::switch_window(os, &table, pid) {
+        return found;
     }
     let mut cands = vec![pid];
     let mut cur = pid;
