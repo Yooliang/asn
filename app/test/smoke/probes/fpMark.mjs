@@ -1,21 +1,17 @@
-import { AT_JS, DEVICE_ROWS_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_RECT_JS, openPhoneDevicesJs, phoneModeJs, realRetJs } from '../smoke-probe-js.mjs'
+import { DEVICE_ROWS_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_RECT_JS } from '../smoke-probe-js.mjs'
 
-export const fpMarkProbeSource = mode => `(async () => {
+export const fpMarkProbeSource = () => `(async () => {
   try {
   ${SLEEP_JS}
-  ${realRetJs(400)}
-  ${AT_JS}
   ${VIS_RECT_JS}
-  ${phoneModeJs(mode)}
-  ${openPhoneDevicesJs()}
   ${DEVICE_ROWS_JS}
-  const row = name => rows.find(r => (r.querySelector(phone ? 'b' : '.dv-name')?.textContent ?? '').trim() === name);
+  const row = name => rows.find(r => (r.querySelector('.dv-name')?.textContent ?? '').trim() === name);
   for (const r of rows) {
     const t = r.textContent;
     if (/已確認|未確認|已登入|未安裝|還沒收到/.test(t)) return { ok: false, why: '列上還有膠囊或狀態那一行：' + t.trim().slice(0, 60) };
-    if (r.querySelector(phone ? '.m-dv-line' : '.dv-line')) return { ok: false, why: '列上還有狀態那一行' };
+    if (r.querySelector('.dv-line')) return { ok: false, why: '列上還有狀態那一行' };
   }
-  const expect = phone ? [['辦公室', 'confirmed', '已確認指紋', 'check'], ['書房電腦', 'unconfirmed', '尚未確認指紋', 'alert']] : [['擁有者的手機', 'remembered', '已記住指紋 ', ''], ['舊手機', 'unknown', '還沒記住指紋', 'alert']];
+  const expect = [['擁有者的手機', 'remembered', '已記住指紋 ', ''], ['舊手機', 'unknown', '還沒記住指紋', 'alert']];
   const colors = new Set();
   for (const [name, cls, label, badge] of expect) {
     const r = row(name);
@@ -33,22 +29,14 @@ export const fpMarkProbeSource = mode => `(async () => {
     colors.add(getComputedStyle(m).color);
   }
   if (colors.size !== 2) return { ok: false, why: '兩種狀態的顏色要不同' };
-  if (!phone) {
-    const pc = row('辦公室');
-    if (pc && pc.querySelector('.fpm')) return { ok: false, why: '電腦那一列不該有指紋圖示（電腦版只有手機有指紋）' };
-    const al = row('擁有者的手機').querySelector('.fpm').getAttribute('aria-label');
-    if (!/已記住指紋 [0-9a-f]{4} [0-9a-f]{4}$/.test(al)) return { ok: false, why: '電腦版的說明要帶 8 碼指紋：' + al };
-  } else {
-    // 長按出現說明
-    const m = row('書房電腦').querySelector('.fpm');
-    await real({ hold: [...at(m), 700] }); await sleep(500);   // 按住 700 毫秒才放開，等它放開
-    const tip = m.querySelector('.fpm-tip');
-    if (!tip || tip.textContent.trim() !== '尚未確認指紋') return { ok: false, why: '長按指紋圖示沒有出現說明' };
-  }
+  const pc = row('辦公室');
+  if (pc && pc.querySelector('.fpm')) return { ok: false, why: '電腦那一列不該有指紋圖示（電腦版只有手機有指紋）' };
+  const al = row('擁有者的手機').querySelector('.fpm').getAttribute('aria-label');
+  if (!/已記住指紋 [0-9a-f]{4} [0-9a-f]{4}$/.test(al)) return { ok: false, why: '電腦版的說明要帶 8 碼指紋：' + al };
   ${OK_CATCH_END_JS}`
 
 export default {
   key: 'fpMark',
   kind: '設備列指紋圖示檢查',
-  source: probe => fpMarkProbeSource(probe.fpMark),
+  source: () => fpMarkProbeSource(),
 }

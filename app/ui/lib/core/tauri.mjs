@@ -211,7 +211,7 @@ export const cloudApi = {
   rename: (node, name) => invoke('cloud_agent_rename', { node, name }),
   approve: (code, name, nodeId, bind) => invoke('cloud_agent_approve', { code, name, nodeId: nodeId || null, bind: bind === true }),
   peek: code => invoke('cloud_agent_peek', { code }),
-  claim: (code, label, bind) => invoke('cloud_agent_claim', { code, label: label || '', vendor: bind?.vendor || null, account: bind?.account || null }),
+  claim: (code, label, bind, nodeId) => invoke('cloud_agent_claim', { code, label: label || '', vendor: bind?.vendor || null, account: bind?.account || null, nodeId: nodeId || null }),
   channels: node => invoke('cloud_channel_list', { node }),
   invite: (node, channel, label) => invoke('cloud_channel_invite', { node, channel, label }),
 }
