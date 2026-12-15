@@ -1,5 +1,3 @@
-// android.json 的 git 歷史改不了：歷史上有不合格的只記警告（skipped），不擋部署。下載區（downloads.json）本來就有別站的檔（SKILL.md），不在此限。
-// 用法：node release/site_predeploy.mjs [--site <site 資料夾>] [--base <網站網址>]
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
