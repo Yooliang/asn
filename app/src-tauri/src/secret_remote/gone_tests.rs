@@ -13,10 +13,11 @@ struct Listed {
     asked: AtomicUsize,
     replies: AtomicUsize,
     broken: AtomicBool,
+    odd: AtomicBool,
 }
 impl Listed {
     fn new(shown_for: usize) -> Listed {
-        Listed { shown_for, asked: AtomicUsize::new(0), replies: AtomicUsize::new(0), broken: AtomicBool::new(false) }
+        Listed { shown_for, asked: AtomicUsize::new(0), replies: AtomicUsize::new(0), broken: AtomicBool::new(false), odd: AtomicBool::new(false) }
     }
 }
 impl Backend for Listed {
@@ -31,6 +32,9 @@ impl Backend for Listed {
             let n = self.asked.fetch_add(1, Ordering::SeqCst);
             if n > 0 && self.broken.load(Ordering::SeqCst) {
                 return Err("HTTP 503".to_string());
+            }
+            if n > 0 && self.odd.load(Ordering::SeqCst) {
+                return Ok(json!({ "error": "x" }));
             }
             let one = json!({ "id": ID, "node": "CLOUD", "node_name": "雲端代理", "program": "asn-cli", "purpose": "x", "pub": "B".repeat(43), "seconds_left": 600 });
             Ok(if n < self.shown_for { json!({ "requests": [one] }) } else { json!({ "requests": [] }) })
@@ -76,13 +80,14 @@ async fn 確認窗開著時別台答了_關窗且不送任何東西() {
 
 #[tokio::test]
 async fn 這筆還在清單上或查不到清單_確認窗不關() {
-    for broken in [false, true] {
+    for (broken, odd) in [(false, false), (true, false), (false, true)] {
         let be = Listed::new(usize::MAX);
         be.broken.store(broken, Ordering::SeqCst);
+        be.odd.store(odd, Ordering::SeqCst);
         let closed = Arc::new(AtomicBool::new(false));
         let conf = Hang(closed.clone());
         let r = tokio::time::timeout(Duration::from_millis(300), run_round_every(&be, Some("T"), &conf, &Seen::default(), Duration::from_millis(20))).await;
-        assert!(r.is_err(), "清單上還有這筆（broken={broken}）時確認窗要一直開著");
+        assert!(r.is_err(), "清單上還有這筆（broken={broken}, odd={odd}）時確認窗要一直開著");
         assert!(be.asked.load(Ordering::SeqCst) > 2, "確認窗開著時要一直回頭看清單");
         assert_eq!(be.replies.load(Ordering::SeqCst), 0);
     }
