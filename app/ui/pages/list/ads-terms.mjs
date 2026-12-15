@@ -150,10 +150,9 @@ const startTab = info.shot ? normalizeTab(savedMe.shotTab) : ''
 export const shotTab = ref(startTab || (dims.tabDim === 'device' ? info.node : ''))
 setSetRailTab(key => { shotTab.value = key })
 setRailTabNow(() => shotTab.value)
-export const adI = ref(0)   // 底部小廣告與「開始」頁大幅廣告共用同一個目前位置
-// 廣告：預設是打包備用（ADS）；啟動時與每 6 小時由 Rust 的 ads_fetch 從官網抓一次（--shot 模式不抓），抓不到（回空）就維持現況。內容一律當純文字顯示
-export const ads = ref(ADS)
-export const pageFail = reactive({})   // key → true：這則的網頁載入失敗或逾時，改用樣板
+export const adI = ref(0)
+export const ads = ref(isPhone ? [] : ADS)
+export const pageFail = reactive({})
 const refreshAds = async () => {
   if (isPhone) return
   if (info.shot) return
