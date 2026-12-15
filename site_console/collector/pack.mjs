@@ -5,8 +5,8 @@ import { OWNER, packQuery, REPO as FULL_NAME, REPO_NAME } from './queries.mjs';
 import { FREE_TURN } from './turn.mjs';
 
 const REPO = `repos/${FULL_NAME}`;
-const OPEN_BUDGET_MS = 120_000; 
-const SETTLE_MS = 8_000; 
+const OPEN_BUDGET_MS = 120_000;
+const SETTLE_MS = 8_000;
 const RETRY_MS = 60_000;
 const MAX_RETRY = 10;
 const MAIL_TRIES = 3;
@@ -15,7 +15,7 @@ const KEEP_DENIED = 50;
 
 const isDenied = ({ status, message }) => status === 403 && /workflow|not accessible by integration/i.test(message ?? '');
 
-const WRITES = new Set(['open', 'resume', 'gone', 'merge', 'void']); 
+const WRITES = new Set(['open', 'resume', 'gone', 'merge', 'void']);
 
 async function readDetails(github, numbers) {
   const view = toView((await github.graphql(packQuery(numbers))).repository);
@@ -24,7 +24,7 @@ async function readDetails(github, numbers) {
 export const readView = (github, overview, state, turn = 0) => readDetails(github, toWatch(overview, state, turn));
 
 export function createPack({ github, config, store, notify, log, now, sleep, can = CAN_ALL, turn = FREE_TURN }) {
-  let view = null; 
+  let view = null;
   let shown = null;
   let fails = 0;
   let pausedUntil = 0;
@@ -79,7 +79,7 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
 
   async function dropBranch(branch) {
     if (!isOwnBranch(branch)) throw new Error(`不是自己開的分支，不刪：${branch}`);
-    await call('DELETE', `git/refs/heads/${branch}`, undefined, [204, 404, 422]); 
+    await call('DELETE', `git/refs/heads/${branch}`, undefined, [204, 404, 422]);
   }
 
   async function createPr(pack, prNodes) {
@@ -109,7 +109,7 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
         log('INFO', `合併包：#${member.n}@${member.head} 衝突，跳過`);
         clashed = [...clashed, { n: member.n, head: member.head, main: pack.base }];
       } else if (status === 201) pack = { ...pack, head: data.sha, prs: [...pack.prs, member] };
-      else if (pack.prs.length) pack = { ...pack, prs: [...pack.prs, member] }; 
+      else if (pack.prs.length) pack = { ...pack, prs: [...pack.prs, member] };
       else log('INFO', `合併包：#${member.n} 的內容已經在主線裡，不用併`);
     }
     return { pack, clashed };
@@ -123,7 +123,7 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
     const start = newPack(now(), base);
     const before = load().conflicts;
     const known = [...before.filter((c) => !c.denied && c.main === base), ...before.filter((c) => c.denied).slice(-KEEP_DENIED)];
-    await update({ pack: start }); 
+    await update({ pack: start });
     await call('POST', 'git/refs', { ref: `refs/heads/${start.branch}`, sha: base });
     const { pack, clashed } = await mergeAll(start, picked);
     if (!pack.prs.length) {
@@ -181,7 +181,7 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
   async function gone(pack) {
     const { data } = await call('GET', `pulls/${pack.n}`);
     if (data.merged) return finishMerged(pack);
-    if (data.state === 'open') return undefined; 
+    if (data.state === 'open') return undefined;
     await dropBranch(pack.branch);
     await update({ pack: null });
     return log('INFO', `合併包：#${pack.n} 被關掉了，下一輪重新挑`);

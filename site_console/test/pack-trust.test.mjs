@@ -50,7 +50,7 @@ test('機器人或已刪除的帳號寫的退回：擋住並寫原因，看板�
   }
   for (const fine of [by(bot, `${sha('e')}：退回`), by(bot, '退回'), by(null, `${head}：通過`)]) {
     const { w } = await opened([pr(11, { comments: [...good, fine] })]);
-    assert.equal(w.state.pack.prs.length, 1); 
+    assert.equal(w.state.pack.prs.length, 1);
   }
 });
 
@@ -159,7 +159,7 @@ test('一次最多問固定張數：自己的包一定問到，其餘輪流，�
     for (const every of [60, 300]) {
       const seen = new Set();
       for (let i = 0; i < 40; i += 1) {
-        const asked = toWatch(view, state, 1_765_500_000 + i * every); 
+        const asked = toWatch(view, state, 1_765_500_000 + i * every);
         assert.equal(asked.length, WATCH);
         assert.equal(new Set(asked).size, WATCH);
         assert.deepEqual(asked.slice(0, 3), [5, 1, 2]);

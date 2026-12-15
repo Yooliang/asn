@@ -81,7 +81,7 @@ test('人工包開著就不開新包，也不碰它；別人的分支取一樣�
   const w = world();
   await w.boot().round(overview([...five, fork]));
   assert.equal(w.state.pack.prs.some((p) => p.n === 3601), false);
-  assert.equal(w.pulls.size, 1); 
+  assert.equal(w.pulls.size, 1);
 });
 
 test('PR 說明：有每張的編號與完整 head、Closes，各張的「只改一邊」合成一行', () => {
@@ -147,7 +147,7 @@ test('主線紅了不開新包，只寄一次；綠過之後再紅才再寄', as
   await q.round(overview([], [mainCommit(M0)]));
   await q.round(overview(five, redMain));
   assert.equal(x.mails.length, 2);
-  assert.ok(w.state.pack && p); 
+  assert.ok(w.state.pack && p);
 });
 
 test('合包：主線動過時，要等 GitHub 說仍能乾淨合併；撞到就作廢', async () => {
@@ -196,7 +196,7 @@ test('包紅了：停住、不合、不開新包，只寄一次；人關掉就�
   assert.equal(w.mails.length, 1);
   assert.match(w.mails[0], /#3701[^]*#11 #12[^]*介面邏輯測試/);
   assert.equal(w.pulls.get(3701).state, 'open');
-  await w.boot().round(overview([...prs, w.packNode(red)])); 
+  await w.boot().round(overview([...prs, w.packNode(red)]));
   assert.equal(w.mails.length, 1);
   w.pulls.set(3701, { ...w.pulls.get(3701), state: 'closed' });
   await p.round(overview(prs));
@@ -267,7 +267,7 @@ test('分支好了、PR 沒開成：重開後接著開同一包，不會有兩�
 test('PR 其實開成了但回覆斷掉：認回來，不會再開一張', async () => {
   const { w, prs } = await opened();
   w.state = { ...w.state, pack: { ...w.state.pack, n: null } };
-  await w.boot().round(overview(prs)); 
+  await w.boot().round(overview(prs));
   assert.equal(w.pulls.size, 1);
   assert.equal(w.state.pack.n, 3701);
 });

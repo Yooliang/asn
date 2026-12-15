@@ -10,8 +10,8 @@ import { probeAccess } from './probe.mjs';
 
 const ACT_MS = 240_000;
 const LOCK_MS = 360_000;
-const EARLY_MS = 10_000; 
-const STALE_MS = 10 * 60_000; 
+const EARLY_MS = 10_000;
+const STALE_MS = 10 * 60_000;
 const WAIT_PREVIOUS_MS = 20_000;
 
 const print = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
@@ -107,7 +107,7 @@ export function createTick({ id, db, fetch, readPem, now, sleep, log }) {
       await db.update(BOARD, body);
     }
     const done = board === 'on' ? { sent: next, sentAt: now() } : { sent: {}, sentAt: 0 };
-    await core.packer.round(); 
+    await core.packer.round();
     log('INFO', `${board === 'on' ? '' : '（試跑，沒有送上看板）'}${summary(data, changed, core.callsLastHour())}`);
     return { ...done, fails: 0, next: now() + waitAfter(data) };
   }

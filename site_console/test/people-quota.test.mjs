@@ -5,7 +5,7 @@ import { reviewProblems } from '../collector/pack-rules.mjs';
 import { pass, pr, say, sha, vouchFor } from '../test-helpers/pack-world.mjs';
 
 const MINUTE = 60_000;
-const NOON = Date.UTC(2026, 11, 12, 12); 
+const NOON = Date.UTC(2026, 11, 12, 12);
 const head = sha(1);
 const good = (login = '自己人') => [pass(head, 'asn甲', 1, login), pass(head, 'asn乙', 2, login)];
 

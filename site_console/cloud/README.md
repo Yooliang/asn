@@ -35,7 +35,7 @@
 1. 兩個服務帳號：`console-tick`、`console-setup`，都要有資料庫的讀寫權。
 2. 一個空的 Secret `asn-console-github-app`：`console-tick` 只給讀取，`console-setup` 只給新增版本。
 3. `database.rules.json` 先部署，確認沒有登入時讀 `/collector` 會被拒絕。
-4. 套件照 `package-lock.json` 安裝。`overrides` 把 `@firebase/util` 留在 1.15.3，因為 1.15.4 要 Node 24，雲端是 Node 22。
+4. 套件版本：部署用的 `package.json` 與鎖定檔還沒進倉庫（見上層 README）。線上現況要把 `@firebase/util` 留在 1.15.3，因為 1.15.4 要 Node 24，雲端是 Node 22。
 
 ## 設定 GitHub App
 

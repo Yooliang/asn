@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { AT } from '../cloud/config.mjs';
 
 const MINUTE = 60_000;
-const ACT_MS = 5 * MINUTE; 
-const HAND_MS = 10 * MINUTE; 
-const SKEW_MS = MINUTE; 
-const LOOK_MS = MINUTE; 
+const ACT_MS = 5 * MINUTE;
+const HAND_MS = 10 * MINUTE;
+const SKEW_MS = MINUTE;
+const LOOK_MS = MINUTE;
 
 const DOWN = { at: 0 };
 const isUp = (hand, at) => Number.isFinite(hand?.at) && Math.abs(hand.at - at) < HAND_MS;
@@ -28,7 +28,7 @@ function createHand({ read, write, swap, now, log }, place) {
     const held = await read(place);
     const after = now();
     if (held?.id !== mine) return { why: '剛舉的手被另一份程式蓋掉，先讓它' };
-    const skew = Math.max(before - held.at, held.at - after); 
+    const skew = Math.max(before - held.at, held.at - after);
     if (skew <= SKEW_MS) return { at: held.at };
     const why = `這裡的時鐘跟資料庫差了 ${Math.round(skew / 1000)} 秒`;
     log('ERROR', `合併包：${why}，先不動手`);
@@ -58,13 +58,13 @@ export function localTurn(tools) {
   const hand = createHand(tools, AT.localHand);
   let until = 0;
   const taken = async () => {
-    const mode = await read(AT.pack); 
+    const mode = await read(AT.pack);
     return mode === null || mode === 'off' ? '' : '線上的合併包開著，工作機不動手';
   };
   return {
     async take() {
       until = 0;
-      const before = await taken(); 
+      const before = await taken();
       if (before) return before;
       const began = now();
       const why = await hand.take(async (at) => (await taken()) || (isUp(await read(AT.cloudHand), at) ? '線上的合併包還在動手，等它做完' : ''));

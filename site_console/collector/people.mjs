@@ -3,12 +3,12 @@ import { isUser } from './lib.mjs';
 import { counts, labelEvents } from './pack-rules.mjs';
 import { REPO } from './queries.mjs';
 
-const ASK_PER_ROUND = 10; 
-const YES_MS = 10 * 60_000; 
-const NO_MS = 60 * 60_000; 
+const ASK_PER_ROUND = 10;
+const YES_MS = 10 * 60_000;
+const NO_MS = 60 * 60_000;
 const HOUR = 3600_000;
 const ASK_PER_HOUR = 120;
-const STRANGERS_PER_HOUR = 60; 
+const STRANGERS_PER_HOUR = 60;
 const CAN_WRITE = new Set(['admin', 'maintain', 'write']);
 
 export async function askPermission(rest, login) {
@@ -18,8 +18,8 @@ export async function askPermission(rest, login) {
 
 export function createPeople({ rest, graphql, now, spare = () => Infinity, log = () => {} }) {
   const readBodies = createBodies({ graphql, now, spare, log });
-  let people = new Map(); 
-  let asked = []; 
+  let people = new Map();
+  let asked = [];
   let quietUntil = 0;
 
   async function ask(login) {
@@ -40,7 +40,7 @@ export function createPeople({ rest, graphql, now, spare = () => Infinity, log =
     const chosen = [...writers, ...strangers];
     if (chosen.length < Math.min(ASK_PER_ROUND, waiting.length) && at >= quietUntil) {
       log('ERROR', `問寫入權的次數到這一小時的上限了，還有 ${waiting.length - chosen.length} 個人沒問；他們留過言的 PR 先不合`);
-      quietUntil = at + HOUR; 
+      quietUntil = at + HOUR;
     }
     asked = [...asked, ...chosen.map((login) => ({ at, stranger: rank(login) !== 0 }))];
     return chosen;

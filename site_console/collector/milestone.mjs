@@ -1,7 +1,7 @@
 import { mentionedIssues } from './lib.mjs';
 
 const EVERY_MS = 5 * 60_000;
-const MILESTONE = 98; 
+const MILESTONE = 98;
 const MAX_PAGES = 60;
 
 const ISSUES = `issues(states:OPEN,first:100,after:$issues){pageInfo{hasNextPage endCursor} nodes{

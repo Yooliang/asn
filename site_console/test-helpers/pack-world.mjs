@@ -119,7 +119,7 @@ export function world({ mode = 'on', state = null, main = M0, conflict = [], con
       if (it.head.sha !== b.sha) return { status: 409 };
       w.pulls.set(it.number, { ...it, state: 'closed', merged: true });
       w.main = newSha();
-      for (const [, n] of it.title.matchAll(/#(\d+)/g)) w.landed.add(Number(n)); 
+      for (const [, n] of it.title.matchAll(/#(\d+)/g)) w.landed.add(Number(n));
       return ok({ merged: true, sha: w.main });
     }],
     ['PATCH', /\/pulls\/\d+$/, (p, b) => {
@@ -143,7 +143,7 @@ export function world({ mode = 'on', state = null, main = M0, conflict = [], con
     const ns = [...q.matchAll(/number:\s*(\d+)/g)].map((m) => Number(m[1]));
     if (q.includes('mainline')) {
       w.reads = (w.reads ?? 0) + 1;
-      beforeRead(w, w.reads); 
+      beforeRead(w, w.reads);
       const stateOf = (n) => (w.landed.has(n) || w.pulls.get(n)?.merged ? 'MERGED' : w.pulls.get(n)?.state === 'closed' ? 'CLOSED' : 'OPEN');
       const asked = ns.map((n) => [`p${n}`, { state: stateOf(n), ...w.shelf.list(w.seen.all.find((p) => p.number === n) ?? { number: n, state: 'CLOSED' }) }]);
       return { repository: { ...Object.fromEntries(asked), mainline: { target: { history: { nodes: w.seen.main } } } } };

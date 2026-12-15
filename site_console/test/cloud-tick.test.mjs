@@ -91,7 +91,7 @@ test('鎖比一輪最久能動手的時間長', async () => {
 
 test('拖太久就不准再動手，也不覆蓋別人的狀態', async () => {
   const c = cloudWorld({ pack: 'on', prs: two() });
-  c.slow = 16_000; 
+  c.slow = 16_000;
   await c.boot()();
   assert.ok(c.changed().length > 0);
   assert.ok(c.changed().every((r) => r.at - T0 <= 240_000));
@@ -199,7 +199,7 @@ test('開包開到一半程序沒了：新的程序收掉殘留重來，不會�
 test('工作機開著的包會被認回，不會另外再開一包', async () => {
   const c = cloudWorld({ pack: 'on', runs: busy, prs: two() });
   await c.boot('a')();
-  c.db.data.delete('collector/pack'); 
+  c.db.data.delete('collector/pack');
   c.prs = [...two(), c.gh.packNode()];
   c.later(1);
   await c.boot('b')();

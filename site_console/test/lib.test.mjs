@@ -45,7 +45,7 @@ test('署名：夥伴實際用過的幾種寫法都認得', () => {
     for (const line of ['\n', '\r\n']) assert.equal(reviewerOf(`${A}：通過${line}${line}${text}${line}其他`), 'asn甲', text);
   }
   assert.equal(reviewerOf(`${A}：通過\n\n內文提到 審查者：別人 不算`), '');
-  assert.equal(reviewerOf(`${A}：通過\n\n審查者：\n\n別人寫的下一段`), ''); 
+  assert.equal(reviewerOf(`${A}：通過\n\n審查者：\n\n別人寫的下一段`), '');
   assert.equal(reviewerOf(`${A}：通過，審了 9 個檔（二審；未本機跑測試，僅核程式）`), '');
 });
 

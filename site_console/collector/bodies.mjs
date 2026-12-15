@@ -1,17 +1,17 @@
 import { BODIES } from './queries.mjs';
 
-const BATCH = 50; 
-const WRITER_BATCHES = 4; 
+const BATCH = 50;
+const WRITER_BATCHES = 4;
 const NOBODY_BATCHES = 1;
-const HELD_MAX = 8_000_000; 
-const NOBODY_HELD_MAX = 2_000_000; 
-const IDLE_MS = 10 * 60_000; 
-const SETTLED_MS = 5_000; 
+const HELD_MAX = 8_000_000;
+const NOBODY_HELD_MAX = 2_000_000;
+const IDLE_MS = 10 * 60_000;
+const SETTLED_MS = 5_000;
 
 const cut = (list) => Array.from({ length: Math.ceil(list.length / BATCH) }, (_, i) => list.slice(i * BATCH, (i + 1) * BATCH));
 
 export function createBodies({ graphql, now, spare, log }) {
-  let held = new Map(); 
+  let held = new Map();
 
   const current = (c) => held.get(c.id)?.stamp === c.updatedAt;
   const late = (list) => list.filter((c) => !current(c));

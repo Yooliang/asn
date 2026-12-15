@@ -5,10 +5,10 @@ import { jobInfo, splitShard } from '../collector/names.mjs';
 import { packBody } from '../collector/pack-lib.mjs';
 import { counts, mergeReview } from '../collector/pack-rules.mjs';
 
-const MAX = 65_536; 
+const MAX = 65_536;
 const QUARTER = MAX / 4;
-const TIMES = 8; 
-const FEW_MS = 5; 
+const TIMES = 8;
+const FEW_MS = 5;
 const head = 'abcdef0123456789abcdef0123456789abcdef01';
 const at = '2026-12-12T00:00:00Z';
 const fill = (start, piece, end = '') => (max) => start + piece.repeat(Math.floor((max - start.length - end.length) / piece.length)) + end;

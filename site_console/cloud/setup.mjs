@@ -6,10 +6,10 @@ import { failPage, goPage, installPage, openPage, retryPage } from './setup-page
 
 const TRIES = 3;
 const RETRY_MS = 1_000;
-export const EXCHANGE_MS = 15_000; 
+export const EXCHANGE_MS = 15_000;
 const LINK_MS = 30 * 60_000;
-const GITHUB_MS = 55 * 60_000; 
-const SECRET_TEXT = /^[\w-]{43}$/; 
+const GITHUB_MS = 55 * 60_000;
+const SECRET_TEXT = /^[\w-]{43}$/;
 const CODE = /^[\w-]{10,100}$/;
 
 export const digest = (text) => createHash('sha256').update(text).digest('hex');

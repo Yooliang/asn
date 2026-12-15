@@ -14,7 +14,7 @@ export function run(file, args, { input, timeout = 60_000 } = {}) {
     const child = execFile(file, args, { windowsHide: true, timeout, maxBuffer: 32 * 1024 * 1024, env: ENV, cwd: ROOT }, (err, stdout, stderr) =>
       err ? reject(new Error(`${path.basename(file)} ${args.slice(0, 2).join(' ')}：${(stderr || err.message).trim().slice(0, 300)}`)) : resolve(stdout),
     );
-    child.stdin.on('error', () => {}); 
+    child.stdin.on('error', () => {});
     child.stdin.end(input ?? '');
   });
 }

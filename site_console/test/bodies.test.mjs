@@ -7,7 +7,7 @@ import { cloudWorld, T0 } from '../test-helpers/cloud-world.mjs';
 import { createShelf, M0, overview, pass, pr, roleOf, say, sha, world } from '../test-helpers/pack-world.mjs';
 
 const MINUTE = 60_000;
-const FULL = 65_536; 
+const FULL = 65_536;
 const head = sha(1);
 const good = () => [pass(head, 'asn甲', 1), pass(head, 'asn乙', 2)];
 const BOT = { __typename: 'Bot', login: 'bot' };

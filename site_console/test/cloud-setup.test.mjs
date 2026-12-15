@@ -78,7 +78,7 @@ test('連結：夠長、每次不同、資料庫裡只有指紋', () => {
   const [a, b] = [newLink(T0), newLink(T0)];
   assert.notEqual(a.code, b.code);
   assert.ok(Buffer.from(a.code, 'base64url').length >= 32);
-  assert.ok(a.url.endsWith(`consoleAppSetup#${a.code}`)); 
+  assert.ok(a.url.endsWith(`consoleAppSetup#${a.code}`));
   assert.equal(JSON.stringify(a.record).includes(a.code), false);
   assert.equal(a.record.code, digest(a.code));
 });
@@ -107,7 +107,7 @@ test('收回呼：沒按過連結、state 不對、重複送、過期都拒絕�
   const s = place();
   assert.equal((await s.setup.finish({ code: CODE, state: 'x'.repeat(43) })).status, 403);
   const state = s.state(await s.begin());
-  const other = newLink(T0).code; 
+  const other = newLink(T0).code;
   for (const bad of [{ code: CODE }, { code: CODE, state: other }, { code: CODE, state: `${state}x` }, { code: CODE, state: [state] }, { code: '../../x', state }, { state }]) assert.equal((await s.setup.finish(bad)).status, 403);
   assert.equal(s.requests.length, 0);
   assert.equal((await s.setup.finish({ code: CODE, state })).status, 200);
@@ -172,7 +172,7 @@ test('真的失敗：頁面上直接有「再試一次」，按了就能從頭�
   assert.match(page.html, /action="https:\/\/asia-east1-asnmessenger\.cloudfunctions\.net\/consoleAppSetup"/);
   assert.doesNotMatch(page.html, /\.submit\(\)/);
 
-  assert.equal((await s.setup.finish({ code: CODE, state })).status, 403); 
+  assert.equal((await s.setup.finish({ code: CODE, state })).status, 403);
   const again = page.html.match(/name="code" value="([\w-]+)"/)[1];
   assert.equal(JSON.stringify([...s.db.data]).includes(again), false);
   const go = await s.begin(again);
@@ -190,7 +190,7 @@ test('每一步都等到最久才失敗：還是在函式被停掉之前回「�
     s.clock += DB_WAIT_MS;
     return work(...args);
   };
-  let late = null; 
+  let late = null;
   Object.assign(s.db, {
     get: slow(get),
     swap: slow(swap),
@@ -199,7 +199,7 @@ test('每一步都等到最久才失敗：還是在函式被停掉之前回「�
         late = value;
         throw new Error('資料庫太久沒回應');
       }
-      if (late) await set('collector/app', late); 
+      if (late) await set('collector/app', late);
       late = null;
       return set(path, value);
     }),

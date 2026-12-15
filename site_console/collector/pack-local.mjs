@@ -8,7 +8,7 @@ import { localTurn } from './turn.mjs';
 
 const CONFIG_FILE = path.join(STATE, 'pack.json');
 const STATE_FILE = path.join(STATE, 'pack-state.json');
-const NOTICE_FILE = path.join(STATE, 'pack-notice.log'); 
+const NOTICE_FILE = path.join(STATE, 'pack-notice.log');
 
 const readText = (file) => (existsSync(file) ? readFileSync(file, 'utf8').replace(/^﻿/, '') : null);
 

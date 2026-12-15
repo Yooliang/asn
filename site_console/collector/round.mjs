@@ -2,7 +2,7 @@ import { buildHour, buildMain, buildNow, buildPr, buildProgress, mentionedIssues
 import { mergeReview } from './pack-rules.mjs';
 import { MAIN, OVERVIEW, REPO, SUITES } from './queries.mjs';
 
-const SLOTS = 60; 
+const SLOTS = 60;
 const HOUR = 3600_000;
 
 const slim = (r) => ({
@@ -30,7 +30,7 @@ export function createCollector({ github, readMilestone, packer, log, conflicts:
   async function readRecent(now) {
     const since = new Date(now - 5 * HOUR).toISOString().slice(0, 19) + 'Z';
     const [passed, failed] = await Promise.all([listRuns(`status=success&created=%3E%3D${since}`, 2), listRuns(`status=failure&created=%3E%3D${since}`)]);
-    const fresh = (r) => Date.parse(r.updated_at) > now - 1.2 * HOUR; 
+    const fresh = (r) => Date.parse(r.updated_at) > now - 1.2 * HOUR;
     return { passed: passed.filter(fresh), failed: failed.filter(fresh) };
   }
 
@@ -45,7 +45,7 @@ export function createCollector({ github, readMilestone, packer, log, conflicts:
 
   async function collectProgress({ prNodes, prs, commits, now }) {
     const milestone = await readMilestone(now);
-    if (!milestone) return {}; 
+    if (!milestone) return {};
     const openPrs = prNodes.map((p, i) => ({ n: p.number, title: p.title, draft: p.isDraft, stage: prs[i].stage }));
     const justMerged = commits.flatMap((c) => c.associatedPullRequests.nodes).map((p) => [p.number, mentionedIssues(p.title)]);
     const { issues, done, merged, at } = milestone;
@@ -78,9 +78,9 @@ export function createCollector({ github, readMilestone, packer, log, conflicts:
     const hourFails = recent.failed.filter((r) => Date.parse(r.updated_at) > now - HOUR).map((r) => r.check_suite_node_id);
     const active = runs.map((r) => r.check_suite_node_id);
     const checks = await suiteChecks([...new Set([...active, ...hourFails.filter((id) => !known.has(id))])]);
-    failedSuites = hourFails.map((id) => [id, checks.get(id) ?? known.get(id) ?? []]); 
+    failedSuites = hourFails.map((id) => [id, checks.get(id) ?? known.get(id) ?? []]);
 
-    const prNodes = await vouched(overview.pullRequests.nodes); 
+    const prNodes = await vouched(overview.pullRequests.nodes);
     const commits = overview.ref.target.history.nodes;
     const ctx = {
       mainBranch: MAIN,
@@ -106,7 +106,7 @@ export function createCollector({ github, readMilestone, packer, log, conflicts:
 
 
 export const BUSY_MS = 60_000;
-export const IDLE_MS = 240_000; 
+export const IDLE_MS = 240_000;
 export const waitAfter = (data) => (data.now.running.length + data.now.queued.length === 0 ? IDLE_MS : BUSY_MS);
 
 export function changes(data, sent, mark = (text) => text) {

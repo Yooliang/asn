@@ -85,7 +85,7 @@ const SIGNED = [
   /^[ \t 　>*_#-]*審查[者人]?[ \t 　]*[：:][ \t 　]*([^\s，,。（(、]+)/m,
   /^[ \t 　>*_#-]*審查[者人]?[ \t 　]*（[ \t 　]*([^\s，,；;）、]+)/m,
   /^[ \t 　>*_#-]*第[一二]席[ \t 　]*（[ \t 　]*([^\s，,；;）、]+)/m,
-  /^[ \t 　>*_#-]*(?:(?:Yooliang\/asn)?#?\d+[ \t 　]*)?(?:[一二]審[^\s（]{0,4}|簽核)（[ \t 　]*([^\s，,；;）、]+)[ \t 　]*[，,）]/m, 
+  /^[ \t 　>*_#-]*(?:(?:Yooliang\/asn)?#?\d+[ \t 　]*)?(?:[一二]審[^\s（]{0,4}|簽核)（[ \t 　]*([^\s，,；;）、]+)[ \t 　]*[，,）]/m,
 ];
 const IN_VERDICT = [/（\s*([^\s，,；;（）]+)[，,][^（）]{0,20}[一二]審/, /[一二]審[^\s（]{0,4}（\s*([^\s，,；;）、]{1,60})\s*[，,）]/];
 
@@ -286,7 +286,7 @@ export function buildHour({ passed, failed, checksBySuite, ctx, now }) {
   const fails = failed.filter(within).flatMap((run) => {
     const checks = checksBySuite.get(run.check_suite_node_id);
     const names = checks ? tally(checks).failed : [];
-    if (checks && names.length === 0) return []; 
+    if (checks && names.length === 0) return [];
     const flow = workflowInfo(run.name).label;
     return [{ id: run.id, ...owner(run, ctx), labels: names.length ? names : [flow], at: ms(run.updated_at) }];
   });

@@ -91,7 +91,7 @@ test('安裝權杖：用私鑰簽、只要這一個儲存庫與列出來的權�
   const { seen, fetch } = net([
     reply(200, { id: 5 }),
     reply(201, { token: 'one', expires_at: new Date(T0 + 3600_000).toISOString(), repository_selection: 'selected' }),
-    reply(200, { id: 6 }), 
+    reply(200, { id: 6 }),
     reply(201, { token: 'two', expires_at: new Date(T0 + 7200_000).toISOString(), repository_selection: 'selected' }),
   ]);
   const get = appToken({ fetch, appId: 77, readPem: async () => PEM, meter: createMeter({ now: () => now }), now: () => now });
@@ -150,8 +150,8 @@ test('認人：標記是成員的也要問；一輪最多問 10 個，問過的�
   const nodes = [{ headRefOid: HEAD, comments: { nodes: [{ ...signed('a'), authorAssociation: 'MEMBER' }, { ...signed('x'), author: null }, signed('bot', 'Bot'), ...Array.from({ length: 15 }, (_, i) => signed(`u${i}`)), again] } }];
   const trusted = (list) => list[0].comments.nodes.filter((c) => c.canWrite).length;
   const first = await github.vouch(nodes);
-  assert.deepEqual(seen, { people: 10, bodies: 2 }); 
-  assert.equal(trusted(first), 11); 
+  assert.deepEqual(seen, { people: 10, bodies: 2 });
+  assert.equal(trusted(first), 11);
   assert.equal(first[0].unsure, true);
   assert.equal('canWrite' in nodes[0].comments.nodes[0], false);
   const second = await github.vouch(nodes);

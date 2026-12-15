@@ -70,7 +70,7 @@ async function forever() {
       wait = waitAfter(data);
       if (fails) log('INFO', '恢復正常');
       fails = 0;
-      await packer.round(); 
+      await packer.round();
       log('INFO', summary(data, changed, callsLastHour()));
     } catch (e) {
       fails += 1;
@@ -92,7 +92,7 @@ if (DRY) {
 } else {
   const lock = net.createServer();
   lock.on('error', (e) => {
-    if (e.code === 'EADDRINUSE') process.exit(0); 
+    if (e.code === 'EADDRINUSE') process.exit(0);
     log('ERROR', `拿不到鎖：${e.message}`);
     process.exit(1);
   });

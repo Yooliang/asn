@@ -1,7 +1,7 @@
 export const PROJECT = 'asnmessenger';
-export const REGION = 'asia-east1'; 
+export const REGION = 'asia-east1';
 export const DATABASE = 'https://asnmessenger-default-rtdb.asia-southeast1.firebasedatabase.app';
-export const SECRET = 'asn-console-github-app'; 
+export const SECRET = 'asn-console-github-app';
 
 export const TICK_ACCOUNT = `console-tick@${PROJECT}.iam.gserviceaccount.com`;
 export const SETUP_ACCOUNT = `console-setup@${PROJECT}.iam.gserviceaccount.com`;
@@ -9,10 +9,10 @@ export const SETUP_ACCOUNT = `console-setup@${PROJECT}.iam.gserviceaccount.com`;
 
 export const BOARD = 'console';
 export const AT = {
-  board: 'collector/control/board', 
-  pack: 'collector/control/pack', 
-  writer: 'collector/control/writer', 
-  localHand: 'collector/hand/local', 
+  board: 'collector/control/board',
+  pack: 'collector/control/pack',
+  writer: 'collector/control/writer',
+  localHand: 'collector/hand/local',
   cloudHand: 'collector/hand/cloud',
   app: 'collector/app',
   setup: 'collector/setup',
@@ -29,13 +29,13 @@ export const CALLBACK_URL = `${HOST}/consoleAppCallback`;
 export const SETUP_LIMIT_S = 300;
 
 export const PERMISSIONS = {
-  contents: 'write', 
-  pull_requests: 'write', 
-  checks: 'read', 
-  actions: 'read', 
-  statuses: 'read', 
-  issues: 'read', 
-  metadata: 'read', 
+  contents: 'write',
+  pull_requests: 'write',
+  checks: 'read',
+  actions: 'read',
+  statuses: 'read',
+  issues: 'read',
+  metadata: 'read',
 };
 
 export const MANIFEST = {

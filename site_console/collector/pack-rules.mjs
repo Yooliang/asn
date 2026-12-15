@@ -6,7 +6,7 @@ const MAIN = 'main';
 
 
 const DONE_OK = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL']);
-const TEMPLATE = '範本'; 
+const TEMPLATE = '範本';
 const unique = (list) => [...new Set(list)];
 
 function latestRuns(suites) {
@@ -118,7 +118,7 @@ export function whyNot(node, can = CAN_ALL) {
 
 
 export const EVERY_TIME = ['ASN Node 測試', 'ASN 後端測試'];
-const MAY_SKIP = 'ASN Linux 建置'; 
+const MAY_SKIP = 'ASN Linux 建置';
 const REQUIRED = [...EVERY_TIME, MAY_SKIP];
 const RED = new Set(['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE']);
 const isMerge = (c) => /^Merge pull request #/.test(c.messageHeadline);

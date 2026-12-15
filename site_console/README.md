@@ -9,6 +9,6 @@
 - `database.rules.json`：資料庫規則；`test/database-rules.test.mjs` 守門。
 - `state/`、`.firebase/`：本機執行時產生，不進版控（見 `.gitignore`）。
 
-測試：在這個資料夾 `node --test`，不用安裝套件；`package.json` 列的相依只有線上版部署時用。
+測試：在這個資料夾 `node --test`，不用安裝套件。線上版部署用的 `package.json` 與鎖定檔這張沒有搬進來（相依版本要先符合開發紀律的 14 天規則），等接自動部署時再補（Yooliang/asn#4297）。
 
 從 Yooliang/asn#4292 之後的新位置搬進來；原本只存在工作機的本機倉庫，來源提交 `cc96bab`（feat/cloud 分支）。

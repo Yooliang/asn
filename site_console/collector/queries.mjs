@@ -5,7 +5,7 @@ export const MAIN = 'main';
 
 
 const HOURLY_CAP = 560;
-const KEEP_FREE = 20; 
+const KEEP_FREE = 20;
 const HOUR = 3600_000;
 
 export function createMeter({ seed = [], now = () => Date.now(), cap = HOURLY_CAP } = {}) {

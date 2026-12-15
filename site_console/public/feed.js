@@ -31,7 +31,7 @@ export function subscribe({ onData, onLink }) {
     const { path, data } = JSON.parse(ev.data);
     if (path === '/') return accept(data);
     const key = path.slice(1);
-    if (key.includes('/')) return readOnce(); 
+    if (key.includes('/')) return readOnce();
     return accept({ ...state, [key]: data });
   };
   const onPatch = (ev) => {

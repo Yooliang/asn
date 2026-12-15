@@ -2,7 +2,7 @@ import { PROJECT, SECRET } from './config.mjs';
 
 const IDENTITY = 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token';
 const PLACE = `https://secretmanager.googleapis.com/v1/projects/${PROJECT}/secrets/${SECRET}`;
-export const SECRET_WAIT_MS = 15_000; 
+export const SECRET_WAIT_MS = 15_000;
 const ADD = 'secretmanager.versions.add';
 
 export function createSecrets({ fetch }) {

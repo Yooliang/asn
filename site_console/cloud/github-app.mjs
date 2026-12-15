@@ -13,7 +13,7 @@ const parse = (text) => {
   try {
     return text ? JSON.parse(text) : null;
   } catch {
-    return null; 
+    return null;
   }
 };
 

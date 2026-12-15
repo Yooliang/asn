@@ -40,7 +40,7 @@ test('同一張單有好幾張開著的 PR：有一張在審就算審查中，�
 test('標題沒寫單號，但 GitHub 記著會關掉這張單，也對得到', () => {
   const closers = [{ number: 900, state: 'OPEN', isDraft: false }];
   assert.equal(one(issue(12, { closers }), { openPrs: [pr(900, '沒寫單號', { stage: 'failed' })] }).state, 'doing');
-  assert.equal(one(issue(12, { closers })).state, 'review'); 
+  assert.equal(one(issue(12, { closers })).state, 'review');
   assert.equal(one(issue(12, { closers: [{ number: 900, state: 'OPEN', isDraft: true }] })).state, 'doing');
   assert.equal(one(issue(12, { closers: [{ number: 900, state: 'MERGED', isDraft: false }] })).state, 'merged');
   assert.equal(one(issue(12, { closers: [{ number: 900, state: 'CLOSED', isDraft: false }] })).state, 'todo');

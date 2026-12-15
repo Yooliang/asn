@@ -15,7 +15,7 @@ export function fakeDb(tree = {}) {
     data,
     writes,
     failOn: () => false,
-    now: () => T0, 
+    now: () => T0,
     async get(path) {
       if (db.failOn('get', path)) throw new Error('資料庫連不上');
       return structuredClone(data.get(path) ?? null);

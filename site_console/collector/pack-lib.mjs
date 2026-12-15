@@ -2,7 +2,7 @@ import { BY_HAND, CAN_ALL, EVERY_TIME, hasLabel, headChecks, labelProblem, mainS
 import { LABEL } from './queries.mjs';
 
 export const MAX = 5;
-export const WATCH = 25; 
+export const WATCH = 25;
 export const PREFIX = 'pack/';
 export const OWN_PREFIX = 'pack/auto-';
 const OWN_BRANCH = /^pack\/auto-\d{8}-\d{6}$/;
@@ -51,12 +51,12 @@ function whatChanged(member, prs) {
   if (node.headRefOid !== member.head) return `#${member.n} 換了新版`;
   if (node.isDraft) return `#${member.n} 改回草稿`;
   if (!hasLabel(node)) return `#${member.n} 的「${LABEL}」拿掉了`;
-  if (node.unsure) return ''; 
+  if (node.unsure) return '';
   const why = [labelProblem(node), ...reviewProblems(node)].filter(Boolean);
   return why.length ? `#${member.n} ${why.join('、')}` : '';
 }
 
-const RED_WHY = '沒過：'; 
+const RED_WHY = '沒過：';
 
 function judge(pack, node, prs, main) {
   const is = (act, why = '') => ({ act, pack, why });
@@ -69,7 +69,7 @@ function judge(pack, node, prs, main) {
   if (changed.length) return is('void', changed.join('、'));
   if (node.mergeable === 'CONFLICTING') return is('void', '主線動過，這一包合不進去了');
   const ran = EVERY_TIME.every((name) => c.runs.some((r) => r.name === name && r.conclusion === 'SUCCESS'));
-  const unsure = prs.some((p) => p.unsure && pack.prs.some((m) => m.n === p.number)); 
+  const unsure = prs.some((p) => p.unsure && pack.prs.some((m) => m.n === p.number));
   if (c.pending || c.partial || !c.passed || !ran || node.isDraft || unsure) return is('checking');
   if (main.state === 'red') return { ...is('mainRed'), failed: main.failed };
   if (main.state !== 'green') return is('waitMain', '主線還沒全綠');

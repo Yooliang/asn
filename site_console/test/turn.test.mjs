@@ -79,7 +79,7 @@ test('線上做到一半當掉：手過期之後工作機接得了手', async ()
   const s = shared({ [AT.pack]: 'on' });
   await s.cloud.take();
   s.tree[AT.pack] = 'off';
-  s.clock += 5 * MINUTE; 
+  s.clock += 5 * MINUTE;
   assert.match(await s.local.take(), /線上/);
   s.clock += 5 * MINUTE;
   assert.equal(await s.local.take(), '');
@@ -151,7 +151,7 @@ test('看對方的手時被停住很久才醒來：當作沒輪到、把手放�
     const read = async (path) => {
       const seen = await s.read(path);
       if (path === theirs) {
-        s.clock += 11 * MINUTE; 
+        s.clock += 11 * MINUTE;
         after = await s[other].take();
       }
       return seen;

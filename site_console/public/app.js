@@ -3,7 +3,7 @@ import { clockOffset, ago, clock, day, minutes } from './time.js';
 
 const REPO = 'https://github.com/Yooliang/asn';
 const STALE_MS = 5 * 60_000;
-const PROGRESS_STALE_MS = 20 * 60_000; 
+const PROGRESS_STALE_MS = 20 * 60_000;
 const KINDS = [
   ['shot', '畫', '畫面比對'],
   ['build', '編', '編譯'],
@@ -45,7 +45,7 @@ const whoUrl = (x) => (x.pr ? prUrl(x.pr) : `${REPO}/actions${x.who === 'main' ?
 
 
 let data = null;
-let link_ = 'connecting'; 
+let link_ = 'connecting';
 let drawn = {};
 
 function normalize(raw) {
@@ -146,7 +146,7 @@ function car(group) {
 function drawQueue({ now }) {
   const { queued, stuck } = now;
   const open = new Set([...$('queue').querySelectorAll('details[open]')].map((d) => d.dataset.key));
-  const names = [...new Set(queued.map(whoLabel))]; 
+  const names = [...new Set(queued.map(whoLabel))];
   const trains = names.map((name) => [name, queued.filter((q) => whoLabel(q) === name)]);
 
   setText($('queue-note'), queued.length ? `${queued.length} 項，${trains.length} 列` : '沒有人在排');
