@@ -10,6 +10,7 @@ import {
   BUDDY_CONSOLE_LABEL, CONSOLE_QUERY_TIMEOUT_MS, consoleReq, engineForProfile, withTimeout
 } from '../../lib/partner/partner-launch-ui.mjs'
 import { placeMenu, placeSubmenu, submenuNext } from '../../lib/roster/menu-place.mjs'
+import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
 import { createOpRunner, loadOpsContext } from '../../lib/partner/partner-ops-ui.mjs'
 import { LAUNCH_TRACK_POLL_MS } from '../../lib/launch/launcher-poll.mjs'
@@ -233,10 +234,12 @@ export async function openBuddyMenu(c, e) {
     buddyConsole.reason = String(q?.reason || '')
   }
 }
+const listRowPress = createRowPress({ onLong: (t, at) => (t.room ? openRoomMenu(t.room, at) : openBuddyMenu(t.friend, at)) })
+export const listRowPressOf = t => rowPressBind(listRowPress, t)
 export async function toggleBuddyConsole() {
   const c = buddyMenuFriend.value
-  if (!c || buddyConsole.state !== 'toggle') return   // 反灰（檢查中或切不了）：點了什麼都不做，選單不收起，使用者可以讀說明
-  if (!buddySlots.value?.window.ok) return   // 和大按鈕同一套規則（例如離線）反灰時也不動
+  if (!c || buddyConsole.state !== 'toggle') return
+  if (!buddySlots.value?.window.ok) return
   const eng = c.engine || engineForProfile(c.launchProfile || 'claude')
   const nextVis = !buddyConsole.visible
   try {

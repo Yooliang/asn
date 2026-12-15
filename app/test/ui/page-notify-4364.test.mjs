@@ -45,6 +45,17 @@ test('#4364 頁面失敗：位置 A 頂端橫幅，附「知道了」，按了�
   assert.equal(host.current(), null)
 })
 
+test('#4364 複製失敗落到頂端橫幅：按「知道了」真的撤掉，撤回也找得到（登記與撤回用同一個名字）', () => {
+  const { host, n } = withHost()
+  n.notify('copy_failed')
+  assert.equal(host.current().text, COPY_FAILED_TEXT)
+  assert.equal(host.act(host.current().key), true)
+  assert.equal(host.current(), null, '按了「知道了」要消失')
+  n.notify('copy_failed')
+  n.withdraw('copy_failed')
+  assert.equal(host.current(), null, '撤回要找得到同一則')
+})
+
 test('#4364 頁面失敗的橫幅真的掛得出來：文字、「知道了」、關閉鈕，按「知道了」就消失', async () => {
   const { host, n } = withHost()
   const m = mountComponent(AsnBannerHost, { host })
@@ -71,7 +82,7 @@ test('#4364 這幾列沒有第二條路：頁面失敗只走位置 A；複製失
   const { host, n } = withHost()
   n.notify('copy_failed')
   assert.equal(host.current().text, COPY_FAILED_TEXT)
-  host.withdraw('copy_failed')
+  host.withdraw('copy')
   const none = n.notify('copy_done')
   assert.deepEqual(none.shown, [], '沒有對話底部的頁面不說「已複製」')
   assert.equal(host.current(), null)
