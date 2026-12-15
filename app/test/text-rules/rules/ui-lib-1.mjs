@@ -367,7 +367,7 @@ export default {
     { op: 'match', pat: /v-if="st\.autostart\.supported"/, why: '接線：設定頁有兩個控制項，存檔欄位 closeTo，Rust 端註冊了對應指令', from: 'tray.test.mjs:30', msg: '不支援的系統隱藏自動啟動開關' },
     { op: 'match', pat: /st\.autostart\.blocked/, why: '守門：開發版（target 資料夾底下的執行檔）不能寫開機啟動，設定頁顯示原因並反灰', from: 'tray.test.mjs:47' },
     { op: 'match', pat: /:disabled="st\.autostart\.busy \|\| \(!!st\.autostart\.blocked && !st\.autostart\.on\)"/, why: '守門：開發版（target 資料夾底下的執行檔）不能寫開機啟動，設定頁顯示原因並反灰', from: 'tray.test.mjs:48', msg: '開發版反灰（但已誤寫的項目仍能關掉）' },
-    { op: 'match', pat: /<asn-confirm class="launch-install-note"[^>]*@yes="act\('launch-install-yes'\)"[^>]*@no="act\('launch-install-no'\)"/, why: '#2105 第一個搬進來的畫面：設定頁「進行安裝」的確認走共用元件（取消在左），舊排版不留', from: 'ui-kit.test.mjs:242', lf: true },
+    { op: 'match', pat: /<asn-confirm class="launch-install-box"[^>]*@yes="act\('launch-install-yes'\)"[^>]*@no="act\('launch-install-no'\)"/, why: '#2105 第一個搬進來的畫面：設定頁「進行安裝」的確認走共用元件（取消在左），舊排版不留', from: 'ui-kit.test.mjs:242', lf: true },
     { op: 'match', pat: /components: \{ \.\.\.UI_KIT,/, why: '#2105 第一個搬進來的畫面：設定頁「進行安裝」的確認走共用元件（取消在左），舊排版不留', from: 'ui-kit.test.mjs:243', lf: true },
     { op: 'notMatch', pat: /launch-install-btns/, why: '#2105 第一個搬進來的畫面：設定頁「進行安裝」的確認走共用元件（取消在左），舊排版不留', from: 'ui-kit.test.mjs:244', lf: true },
     { op: 'match', pat: /updateLayout = panelLayout/, why: '版面接線：電腦殼真的掛載，「更新」與版本記錄都畫成 split（is-split）', from: 'update-panel.test.mjs:205', lf: true },

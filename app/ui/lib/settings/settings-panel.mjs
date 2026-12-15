@@ -476,7 +476,7 @@ export const SettingsPanel = {
           <asn-toggle :model-value="!!st.guard.on" :disabled="st.guard.busy || (!!st.guard.blocked && !st.guard.on)" label="ASN 意外關閉時自動重新開啟" @change="v => act('guard', v)"></asn-toggle>
           <small>只在 ASN 意外關閉時重開，你自己按結束不會重開。</small>
           <small v-if="st.guard.blocked" class="autostart-blocked">{{ st.guard.blocked }}</small>
-          <small v-if="st.guard.paused" class="guard-paused" role="status">{{ st.guard.paused }} <asn-button :disabled="st.guard.busy" @click="act('guard-resume')">恢復自動重開</asn-button></small>
+          <asn-note kind="warn" v-if="st.guard.paused">{{ st.guard.paused }}<template #action><asn-button :disabled="st.guard.busy" @click="act('guard-resume')">恢復自動重開</asn-button></template></asn-note>
         </template>
         <section class="set-card" aria-label="收發信功能" v-if="st.bridge">
           <asn-toggle :model-value="!!st.bridge.remoteLaunch" :disabled="st.bridge.busy" label="允許我的其他設備替這台開新夥伴" @change="v => act('bridge-launch', v)"></asn-toggle>
@@ -486,7 +486,7 @@ export const SettingsPanel = {
           <template v-if="st.bridge.termServerSupported">
             <asn-toggle :model-value="!!st.bridge.termServer" :disabled="st.bridge.busy || st.bridge.termServerLocked" label="夥伴共用同一個終端服務" @change="v => act('bridge-term-server', v)"></asn-toggle>
             <small>{{ termServerNote(st.bridge) }}</small>
-            <small v-if="termServerWhyLine(st.bridge)" class="term-server-why" role="note">{{ termServerWhyLine(st.bridge) }}</small>
+            <asn-note v-if="termServerWhyLine(st.bridge)">{{ termServerWhyLine(st.bridge) }}</asn-note>
             <asn-note kind="info" data-env-notice v-if="st.bridge.envNotice">{{ st.bridge.envNotice }}</asn-note>
             <template v-if="termFetchLine(st.bridge).text">
               <small role="status">{{ termFetchLine(st.bridge).text }}</small>
@@ -494,7 +494,7 @@ export const SettingsPanel = {
             </template>
           </template>
           <small v-else-if="st.bridge.termServerMissing">{{ TERM_SERVER_MISSING_NOTE }}</small>
-          <small v-if="keyProtectionNote(st.bridge.keyProtection)" role="note">{{ keyProtectionNote(st.bridge.keyProtection) }}</small>
+          <asn-note v-if="keyProtectionNote(st.bridge.keyProtection)">{{ keyProtectionNote(st.bridge.keyProtection) }}</asn-note>
           <asn-toggle :model-value="!!st.bridge.mobileView" :disabled="st.bridge.busy" label="允許移動設備查看終端" @change="v => act('bridge-mobile-view', v)"></asn-toggle>
           <small>關掉後，手機就不能看這台電腦上夥伴的終端。</small>
           <label>沒指定收件人的信交給
@@ -528,13 +528,13 @@ export const SettingsPanel = {
                 <span class="launch-latest" :class="'k-' + t.view.latest.kind">{{ t.view.latest.text }}</span>
                 <span class="launch-login" :class="'k-' + t.view.login.kind">{{ t.view.login.text }}</span>
               </template>
-              <span class="launch-hint" v-else>{{ t.installHint }}</span>
+              <asn-note class="launch-state" v-else>{{ t.installHint }}</asn-note>
               <template v-if="t.install">
                 <asn-button level="primary" class="launch-act" v-if="t.install.showButton" @click="act('launch-install-ask', t.install.liveKind)">{{ t.install.label }}</asn-button>
                 <!-- 共用元件（#2105）：原位確認（取消在左、同意在右）與狀態行（進行中／成功／失敗） -->
-                <asn-confirm class="launch-install-note" v-if="t.install.confirm" :text="t.install.confirm.text" :yes="t.install.confirm.yes" :no="t.install.confirm.no" @yes="act('launch-install-yes')" @no="act('launch-install-no')"></asn-confirm>
-                <asn-status class="launch-install-note" v-if="t.install.running" kind="busy" :text="t.install.running"></asn-status>
-                <asn-status class="launch-install-note" v-if="t.install.result" :kind="t.install.result.ok ? 'ok' : 'fail'" :text="t.install.result.text"></asn-status>
+                <asn-confirm class="launch-install-box" v-if="t.install.confirm" :text="t.install.confirm.text" :yes="t.install.confirm.yes" :no="t.install.confirm.no" @yes="act('launch-install-yes')" @no="act('launch-install-no')"></asn-confirm>
+                <asn-status class="launch-install-box" v-if="t.install.running" kind="busy" :text="t.install.running"></asn-status>
+                <asn-status class="launch-install-box" v-if="t.install.result" :kind="t.install.result.ok ? 'ok' : 'fail'" :text="t.install.result.text"></asn-status>
               </template>
             </li>
           </ul>
@@ -544,19 +544,19 @@ export const SettingsPanel = {
             <ul class="launch-cwd-list" v-if="st.launch.cwdList.length">
               <li v-for="p in st.launch.cwdList" :key="p"><span class="launch-cwd-path">{{ p }}</span><asn-button :aria-label="'移除 ' + p" @click="act('launch-cwd-remove', p)">移除</asn-button></li>
             </ul>
-            <small class="set-note" v-else>還沒有加入資料夾，按「加入資料夾…」選一個。</small>
+            <asn-status v-else kind="empty" text="還沒有加入資料夾，按「加入資料夾…」選一個。"></asn-status>
             <div class="launch-cwd-add"><asn-button @click="act('launch-cwd-add')">＋ 加入資料夾…</asn-button></div>
             <ul class="launch-cwd-list suggest" v-if="st.launch.cwdSuggest.length">
               <li v-for="p in st.launch.cwdSuggest" :key="p"><span class="launch-cwd-path">建議：{{ p }}</span><asn-button :aria-label="'加入 ' + p" @click="act('launch-cwd-suggest', p)">加入</asn-button></li>
             </ul>
-            <small class="acct-warn" v-if="st.launch.cwdMsg" role="alert">{{ st.launch.cwdMsg }}</small>
+            <asn-status v-if="st.launch.cwdMsg" kind="fail" :text="st.launch.cwdMsg"></asn-status>
           </section>
-          <small class="acct-warn" v-if="st.launch.msg" role="alert">{{ st.launch.msg }}</small>
+          <asn-status v-if="st.launch.msg" kind="fail" :text="st.launch.msg"></asn-status>
           <label class="launch-max">別的設備一小時最多替這台開
             <input class="set-input" type="number" min="1" max="20" :value="st.launch.maxPerHour" @change="act('launch-max', Number($event.target.value))">
             個新夥伴
           </label>
-          <small class="set-note" id="set-note-launch-max">{{ LAUNCH_MAX_NOTE }}</small>
+          <asn-note id="set-note-launch-max">{{ LAUNCH_MAX_NOTE }}</asn-note>
         </div>
       </template>
       <template v-if="catKey === 'usage'">
@@ -566,7 +566,7 @@ export const SettingsPanel = {
             <small role="status">{{ st.usage.loading ? '正在讀取本機記錄…' : (st.usage.updated ? '更新於 ' + st.usage.updated : '') }}</small>
           </div>
           <small>{{ USAGE_NOTE }}</small>
-          <small v-if="st.usage.error" class="acct-warn">{{ st.usage.error }}</small>
+          <asn-status v-if="st.usage.error" kind="fail" :text="st.usage.error"></asn-status>
           <template v-if="st.usage.data">
             <small v-if="st.usage.data.empty">{{ st.usage.data.empty }}</small>
             <section class="set-card usage-card" v-for="p in st.usage.data.periods" :key="p.key" :aria-label="p.label">
