@@ -34,11 +34,12 @@ export function createAskSheets({ reactive, askApi, signedIn, visible, deviceNam
   }
 
   async function dropAnswered() {
+    if (!signedIn() || !visible()) return
     const id = sec.cur.id
     let raw
     try { raw = await askApi.secretPending() } catch (e) { console.info('[ASN] 查密碼請求失敗，下一輪再查', String(e?.message ?? e)); return }
     if (!Array.isArray(raw?.requests)) return
-    if (sec.cur?.id === id && !sec.busy && !secretList(raw).some(r => r.id === id)) leaveSecret()
+    if (sec.cur?.id === id && !sec.busy && !raw.requests.some(r => r?.id === id)) leaveSecret()
   }
 
   async function checkTermReqs() {

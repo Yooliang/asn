@@ -70,7 +70,7 @@ async fn until_gone(be: &dyn Backend, token: Option<&str>, id: &str, every: Dura
     loop {
         tokio::time::sleep(every).await;
         if let Ok(v) = be.pending(token).await {
-            if v.get("requests").is_some_and(|r| r.is_array()) && !wire::parse_pending(&v).iter().any(|r| r.id == id) {
+            if v.get("requests").and_then(|r| r.as_array()).is_some_and(|list| !list.iter().any(|r| r.get("id").and_then(|x| x.as_str()) == Some(id))) {
                 return;
             }
         }
