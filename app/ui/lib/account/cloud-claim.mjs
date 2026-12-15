@@ -1,14 +1,13 @@
-import { cloudErrorText } from './cloud-invite.mjs'
+import { CLOUD_SKILL_URL, cloudErrorText } from './cloud-invite.mjs'
 import { ALPHABET_RE, PEEK_KINDS, STALE_CODE, UNKNOWN_KIND_TEXT, logUnknownKind } from './host-approve.mjs'
 import { createCloudChannels } from './cloud-channels.mjs'
+import { createAddDevice } from './add-device.mjs'
 import { copyText, readClipboard } from '../rooms/groups.mjs'
 import { showResult } from '../core/ui-kit.mjs'
 import { RELAY_URL } from '../../vendor/relay-url.mjs'
 
 export const CODE_LEN = 8
 const CODE_CHAR = /[A-HJ-NP-Z2-9]/
-
-export const CLOUD_SKILL_URL = 'https://myasn.app/skill/asn-cloud-agent.md'
 
 export const CLAIM_TEXT = Object.freeze({
   button: '配對',
@@ -117,7 +116,7 @@ export function cleanBind(b) {
   return vendor && account ? { vendor, account } : null
 }
 
-export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (o => o), onDone = () => {}, nameOf = cloudNameOf, now = () => Date.now(), copy = copyText, read = readClipboard, notify = showResult }) {
+export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (o => o), onDone = () => {}, nameOf = cloudNameOf, now = () => Date.now(), copy = copyText, read = readClipboard, notify = showResult, status }) {
   const s = reactive({ open: false, page: 'intro', copied: false, copyFail: '', boxes: emptyBoxes(), focus: 0, stage: 'code', msg: '', bind: null, req: null })
   let ask = 0
   const failed = new Map()
@@ -216,5 +215,5 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
     s.boxes = r.boxes; s.focus = r.focus; s.stage = 'code'; s.req = null; if (s.bind) s.msg = ''
   }
 
-  return { state: s, show, hide, input, back, pair, join, next, prev, copy: copyPaste, paste: pasteCode, ageMin: () => requestAgeMin(s.req, now()), partners: createCloudChannels({ api, reactive }) }
+  return { state: s, show, hide, input, back, pair, join, next, prev, copy: copyPaste, paste: pasteCode, ageMin: () => requestAgeMin(s.req, now()), partners: createCloudChannels({ api, reactive }), add: createAddDevice({ api, reactive, copy, read, now, status }) }
 }

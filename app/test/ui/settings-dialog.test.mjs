@@ -13,9 +13,9 @@ import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../h
 
 const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
-test('分類：十三類（設備與帳號拆成設備、帳號；進階設定排在帳號後；雲端代理自己一類，跟手機一樣）、順序與鍵固定、標題與圖示都有、鍵不重複', () => {
-  assert.deepEqual(SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'cloud', 'look', 'notify', 'voice', 'window', 'launch', 'usage', 'update', 'about'])
-  assert.deepEqual(SETTING_CATS.map(c => c.title), ['個人', '設備', '帳號', '進階設定', '雲端代理','外觀', '提醒與聲音', '語音', '視窗與系統匣', '啟動設定', '用量', '更新', '關於'])
+test('分類：十二類（設備與帳號拆成設備、帳號；進階設定排在帳號後；雲端代理併進設備頁）、順序與鍵固定、標題與圖示都有、鍵不重複', () => {
+  assert.deepEqual(SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'look', 'notify', 'voice', 'window', 'launch', 'usage', 'update', 'about'])
+  assert.deepEqual(SETTING_CATS.map(c => c.title), ['個人', '設備', '帳號', '進階設定', '外觀', '提醒與聲音', '語音', '視窗與系統匣', '啟動設定', '用量', '更新', '關於'])
   assert.equal(new Set(SETTING_KEYS).size, SETTING_CATS.length)
   for (const c of SETTING_CATS) assert.ok(/^M[0-9A-Za-z .,-]+$/.test(c.icon), `${c.key} 圖示`)
   assert.equal(catByKey('voice').title, '語音')
@@ -104,14 +104,9 @@ const checks = (m) => m.findAll('[role="switch"]').map((el) => [el.getAttribute(
 test('設定表單：每一類都轉得出來，各類原本的項目都在', async () => {
   const want = {
     me: ['登入狀態', '尚未登入', '用 Google 登入', '用 GitHub 登入', '大頭貼', '選擇圖片', '移除，改回自動產生', '目前用的是自動產生的大頭貼。'],
-    // 設備：進來先是設備列表（名稱、類型、在線狀態、›）；廠商在細部頁，見 device-accounts-page／device-list-page
     devices: ['家用機', '工作機', '手機一號', '在線'],
-    // 帳號：我的帳號（後台列表）；這份狀態沒有列表，所以寫提示
     accounts: ['現在讀不到帳號列表'],
-    // 進階設定：各家 AI 的清單（#2923）
     advanced: ['換帳號、交接、提示、外掛', '與 ASN 互通'],
-    // 雲端代理：自己一類（跟手機一樣），邀請鈕在這裡
-    cloud: ['雲端代理', '邀請雲端代理'],
     look: ['視窗外框', '視窗模式', '頭像模式', '工具列位置', '文字底色', '分頁依', '分組依'],
     notify: ['右下角通知', '通知聲音', '震動聲音', '收到檔案聲音'],
     voice: ['念出訊息的聲音', '收到新訊息自動念', '語音輸入的語言', '語音辨識模型', '下載語音辨識', '曉曉', '尚未安裝'],
@@ -258,21 +253,11 @@ test('電腦設定第一頁（真的渲染）——登入帳號資訊與我的�
     assert.ok(after(np, out), '登出鈕在第一頁所有項目之後')
     assert.ok(m.find('.settings').lastElementChild === out, '登出區塊自成一塊、在最下面')
   })
-  // 負向斷言（找不到）一定要先證明這一頁真的渲染了、而且用的選擇器在「該出現的那一頁」找得到，否則選擇器寫錯也會永遠過關
-  await withCat('cloud', undefined, (m) => {
-    assert.ok(m.find('.settings'), '雲端代理分類有渲染')
-    const cloud = m.find('.cloud-set')
-    assert.ok(cloud, '對照組：.cloud-set 在雲端代理分類找得到（下面設備頁的負向斷言用的就是這個選擇器）')
-    assert.equal(cloud.getAttribute('aria-label'), '雲端代理')
-    assert.ok(m.find('[aria-label="雲端代理"]') === cloud, '依 aria-label 也找得到同一塊')
-  })
   await withCat('devices', undefined, (m) => {
     assert.ok(m.find('.settings'), '設備分類有渲染')
     assert.ok(m.find('.dv-set') && m.container.textContent.includes('家用機'), '設備分類特有的內容（設備列表）在')
     assertNoEl(m, '.login-set', '設備分類不再放登入狀態')
     assertNoEl(m, '.logout-set', '設備分類不再放登出')
-    assertNoEl(m, '.cloud-set', '雲端代理搬到自己一類，設備頁不再放')
-    assertNoEl(m, '[aria-label="雲端代理"]', '設備頁也沒有雲端代理的標籤')
   })
   await withCat('accounts', undefined, (m) => {
     assert.ok(m.find('.settings'), '帳號分類有渲染')

@@ -100,8 +100,8 @@ export const AsnAccountCard = {
       <div class="asn-acct-devs" v-if="rows.length || hasCloud" :data-toast-anchor="footAnchor ? 'foot' : null" role="group" :aria-label="DEVICE_BUTTON_TEXT.group + ' ' + acct.account">
         <div v-if="hasCloud" :class="['asn-acct-cloud', cloud ? (cloud.online ? 'is-on' : 'is-off') : 'is-empty']" :data-cloud="cloud ? cloud.node : ''">
           <span class="asn-acct-devname">
-            <span class="asn-acct-devn"><span class="asn-acct-devlabel asn-acct-cloudtitle" :title="cloudTitle">{{ cloudTitle }}</span><span class="asn-acct-cloudstate">{{ cloud ? cloud.text : CLOUD_SLOT_TEXT.empty }}</span></span>
-            <span class="asn-acct-cloudsub" v-if="cloud"><span class="asn-acct-cloudname" :title="cloud.label">{{ cloud.label }}</span></span>
+            <span class="asn-acct-devn" v-if="cloud"><span class="asn-acct-devlabel asn-acct-cloudname" :title="cloud.label">{{ cloud.label }}</span><i class="asn-acct-clouddot" role="img" :title="cloud.text" :aria-label="cloud.text"></i></span>
+            <span class="asn-acct-devn" v-else><span class="asn-acct-devlabel asn-acct-cloudtitle" :title="cloudTitle">{{ cloudTitle }}</span><span class="asn-acct-cloudstate">{{ CLOUD_SLOT_TEXT.empty }}</span></span>
           </span>
           <asn-button fixed class="asn-acct-cloudpair" v-if="!cloud && pairable" :disabled="busy" :aria-label="CLOUD_SLOT_TEXT.pair + ' ' + acct.account" @click="$emit('pair', { vendor, account: acct.account })">{{ CLOUD_SLOT_TEXT.pair }}</asn-button>
           <asn-button fixed class="asn-acct-cloudpartners" v-if="cloud && pairable" :disabled="busy" :aria-label="CLOUD_SLOT_TEXT.partners + ' ' + cloud.label" @click="$emit('partners', { node: cloud.node, label: cloud.label })">{{ CLOUD_SLOT_TEXT.partners }}</asn-button>

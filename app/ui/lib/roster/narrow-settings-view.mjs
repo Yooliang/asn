@@ -35,6 +35,10 @@ export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevic
     if (op === 'open-update') return openCat('update')
     if (op === 'open-guide') return openGuides()
     if (op !== 'open-setting') return apply(op, value)
+    if (ACCT_SETTING_KEYS.includes(value)) {
+      if (page.value?.kind === 'acct' && !page.value.node) return setAcctTab(value)
+      return openNarrowCat(fourth, setSt, value)
+    }
     const next = { kind: 'setting', cat: String(value ?? '') }
     if (narrowStepsBack(page.value, next, ctx())) fourth.back(); else fourth.pushLayer(next)
   }

@@ -95,7 +95,7 @@ test('#2105 手機設備詳情與換新電腦（AsnDeviceDetail／AsnDeviceRepla
   const raw = s => (s.match(/<button[\s>]/g) ?? []).length
   assert.equal(raw(detailStack), 4, '動作列 3 顆（改名、顯示回名單、永久移除）＋夥伴的「全部 N 位／收合」1 顆（#2983）；改名表單的取消、儲存已換共用按鈕')
   assert.equal(raw(replaceStack), 0, '保留、取代已換共用按鈕，沒有裸按鈕')
-  assert.equal(buttons(detailStack).length, 4, '共用按鈕四顆：改名表單的取消與儲存（#2105）、版本區的「更新」（#2983），以及寬版才傳 head 時畫的返回鈕（#3494）')
+  assert.equal(buttons(detailStack).length, 5, '共用按鈕五顆：撤銷雲端代理（#4251）、改名表單的取消與儲存（#2105）、版本區的「更新」（#2983），以及寬版才傳 head 時畫的返回鈕（#3494）')
   assert.match(detailStack, /<div class="dv-dev-h" v-if="head">\s*<asn-button class="dv-back"/, '返回鈕只在傳了 head 時才畫，手機不傳，樣子不變')
   assert.equal(buttons(replaceStack).length, 2, '換新電腦的保留、取代是共用按鈕（#2105）')
 })

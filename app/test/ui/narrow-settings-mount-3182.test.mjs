@@ -50,10 +50,10 @@ test('面板屬性帶「是不是手機」：phone=true 的提醒與聲音頁沒
   }
 })
 
-test('電腦窄版：只有雲端、更新、關於沿用電腦原頁，其他（含某一台設備的詳情）照手機；手機本身一律手機版面', async () => {
+test('電腦窄版：只有更新、關於沿用電腦原頁，其他（含某一台設備的詳情）照手機；手機本身一律手機版面', async () => {
   const layoutOf = (page, ctx) => narrowPanelProps(page, ctx).layout
   const setting = cat => ({ kind: 'setting', cat })
-  assert.deepEqual(['cloud', 'update', 'about'].map(c => layoutOf(setting(c), {})), ['split', 'split', 'split'])
+  assert.deepEqual(['update', 'about'].map(c => layoutOf(setting(c), {})), ['split', 'split'])
   assert.deepEqual(['me', 'look', 'notify', 'advanced'].map(c => layoutOf(setting(c), {})), ['stack', 'stack', 'stack', 'stack'])
   assert.deepEqual([layoutOf(acctPage(), {}), layoutOf(acctPage('W'), {}), layoutOf(acctPage('W'), { acctTab: 'accounts' })], ['stack', 'stack', 'stack'])
   assert.equal(layoutOf(setting('about'), { phone: true }), 'stack')
@@ -95,7 +95,7 @@ test('窄版看某一台設備時，內頁左上返回鈕旁寫那台的名字�
 
 test('窄版設定首頁的列：電腦的全部分類照順序，有圖示名與摘要；手機只有手機那幾類', () => {
   const rows = narrowSettingRows(key => `${key} 摘要`)
-  assert.deepEqual(rows.map(r => r.key), ['me', 'devices', 'accounts', 'advanced', 'cloud', 'look', 'notify', 'voice', 'window', 'launch', 'usage', 'update', 'about'])
+  assert.deepEqual(rows.map(r => r.key), ['me', 'devices', 'accounts', 'advanced', 'look', 'notify', 'voice', 'window', 'launch', 'usage', 'update', 'about'])
   assert.ok(rows.every(r => r.title && r.icon && r.lic && r.summary === `${r.key} 摘要`))
   assert.ok(narrowSettingRows(() => '', { phone: true }).some(r => r.key === 'voice'), '#2304 手機有語音類')
   for (const k of ['window', 'launch', 'usage']) assert.ok(!narrowSettingRows(() => '', { phone: true }).some(r => r.key === k), k)
