@@ -219,7 +219,7 @@ test('長按：滑鼠不算；觸發後那一下 click 要吞掉；系統的 con
   assert.deepEqual(hits, ['A/x'])
   p.menu('A/x')
   assert.equal(hits.length, 1, '同一次長按只開一次')
-  assert.equal(p.swallowClick(), true)
+  assert.equal(p.swallowClick(), false, '手指還沒放開，沒有 click 要吞')
   clk.advance(3000); p.up()
   assert.equal(p.swallowClick(), true, '按很久才放開，放開後的 click 還是吞掉')
   clk.advance(1000)
