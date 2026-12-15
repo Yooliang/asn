@@ -1,4 +1,3 @@
-// LINE 外觀對話區的純邏輯（#1449 第二張）：時間、已讀、日期膠囊、連續訊息。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { clockLabel, sysLine, dayPillText, sentStateText, lineRows, CONT_GAP_MS } from '../../ui/lib/chat/line-chat.mjs'
@@ -228,4 +227,5 @@ test('系統小字的時間固定四位數 00:00，一位數的小時補零', ()
   assert.equal(sysLine({ text: '已換班', t: at(2026, 11, 14, 0, 5) }, false), '00:05　已換班')
   assert.equal(sysLine({ text: '已換班', t: at(2026, 11, 14, 9, 55) }, false), '09:55　已換班')
   assert.equal(sysLine({ text: '已換班', t: at(2026, 11, 14, 18, 46) }, false), '18:46　已換班')
+  assert.equal(sysLine({ text: '已換班', t: at(2026, 11, 14, 9, 5) }, true), '上午 9:05　已換班')
 })
