@@ -424,7 +424,7 @@ test('#3521 參考實作 claim.mjs：給設備碼、人從帳號卡配對後拿�
     const first = await runNode([path.join(d, 'claim.mjs'), '--name', '小真', '--no-wait'], env)
     assert.equal(first.status, 6, first.stderr)
     assert.match(first.stdout, /^DEVICE_CODE ABCD-2345 /m)
-    assert.match(first.stdout, /^VERIFY_URL https:\/\/asnmessenger\.web\.app\/link\/\?code=ABCD-2345$/m)
+    assert.match(first.stdout, /^VERIFY_URL https:\/\/myasn\.app\/link\/\?code=ABCD-2345$/m)
     assert.match(first.stdout, /「帳號」頁.*「雲端」欄按「配對」/)
     assert.match(first.stdout, /expires_at=/)
     assert.deepEqual(st.claimStarts, [{ kind: 'cloud', name: '小真' }])

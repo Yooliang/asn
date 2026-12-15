@@ -20,18 +20,14 @@ const section = (html, name) => {
 const files = Object.keys(PAGES)
 const pageHtml = f => read(`site/public/${f}`)
 
-// 頁面載入的外部資源（CSP 的 default-src 'self' 會擋）：任何標籤的 src="http(s)://"、非 <a> 標籤（<link> 等）的 href="http(s)://"。
-// <a href> 是使用者點了才走的連結，不是頁面載入的資源，CSP 不管；但官網目前唯一允許的外部連結是首頁下載按鈕的安裝檔
-// （發版腳本 release/release.mjs 用 patchDownloadLink 改寫成 installerUrl(版本)），其他外部連結照樣擋，要加請先改這裡。
 const externalRefs = html => [...html.matchAll(/<([a-z][a-z0-9]*)\b[^>]*?\s(src|href)="(https?:\/\/[^"]*)"/gi)]
   .map(m => ({ tag: m[1].toLowerCase(), attr: m[2].toLowerCase(), url: m[3] }))
 const isInstallerLink = r => r.tag === 'a' && r.attr === 'href' && r.url.startsWith(UPDATE_BASE)
   && new RegExp(INSTALLER_HREF_RE.source).test(`href="${r.url}"`)
-// #2203：Google Play 的 ASN 頁面（首頁手機入口與下載區按鈕）也是允許的外部連結，只放這一個網址
-// Linux 版連結（AppImage／deb，發版腳本 linux_publish.mjs 的 patchLinuxLinks 維護）同樣是官網自己的下載檔
 const isLinuxLink = r => r.tag === 'a' && r.attr === 'href' && r.url.startsWith(UPDATE_BASE) && /\/ASN_\d+\.\d+\.\d+_amd64\.(?:AppImage|deb)$/.test(r.url)
 const PLAY_URL = 'https://play.google.com/store/apps/details?id=tw.yooliang.asn'
-const isPlayLink = r => r.tag === 'a' && r.attr === 'href' && r.url === PLAY_URL
+const PLAY_ONLINE_URL = 'https://asnmessenger-app.web.app/'
+const isPlayLink = r => r.tag === 'a' && r.attr === 'href' && (r.url === PLAY_URL || r.url === PLAY_ONLINE_URL)
 const disallowedExternal = html => externalRefs(html).filter(r => !isInstallerLink(r) && !isLinuxLink(r) && !isPlayLink(r))
 
 test('各頁的共用區段與 make-layout.mjs 產生的一致（改了選單要重跑 node site/make-layout.mjs）', () => {
@@ -123,10 +119,43 @@ test('外部資源檢查：發版腳本改寫後的首頁仍符合；外部腳�
 
 test('頁尾連結各頁一致，用語不出現舊名詞', () => {
   const foot = files.filter(f => PAGES[f].parts.includes('footer')).map(f => section(pageHtml(f), 'footer'))
-  assert.equal(foot.length, 5)
+  assert.equal(foot.length, 4)
   for (const h of foot) assert.equal(h, foot[0])
   for (const f of files) assert.ok(!pageHtml(f).includes('收發室'), f)
   assert.ok(!read('site/make-layout.mjs').split('\n').some(l => l.includes('收發室') && !l.startsWith('//')))
+})
+
+test('首頁自帶頁首頁尾：用 home.css、不外連、站內連結與資源的目標都存在', () => {
+  const html = pageHtml('index.html')
+  const css = read('site/public/home.css')
+  assert.match(html, /<link rel="stylesheet" href="\/home\.css">/)
+  assert.doesNotMatch(html, /href="\/style\.css"/)
+  assert.equal((html.match(/<header[\s>]/g) ?? []).length, 1, '首頁恰好一個 header')
+  assert.equal((html.match(/<footer[\s>]/g) ?? []).length, 1, '首頁恰好一個 footer')
+  const header = /<header[\s\S]*?<\/header>/.exec(html)?.[0] ?? ''
+  const footer = /<footer[\s\S]*?<\/footer>/.exec(html)?.[0] ?? ''
+  for (const [name, part] of [['頁首', header], ['頁尾', footer]]) {
+    for (const p of ['/roadmap', '/log']) assert.ok(part.includes(`href="${p}"`), `首頁${name}缺 ${p}`)
+  }
+  for (const p of ['/privacy', '/terms']) assert.ok(footer.includes(`href="${p}"`), `首頁頁尾缺 ${p}`)
+  assert.deepEqual(disallowedExternal(html), [])
+  const cssRefs = [...css.matchAll(/url\(\s*(['"]?)([^)'"]*)\1\s*\)|@import\s+(?:url\(\s*)?(['"])([^'"]*)\3/g)].map(m => (m[2] ?? m[4]).trim())
+  assert.ok(cssRefs.length >= 1)
+  for (const r of cssRefs) assert.ok(/^\/(?!\/)/.test(r), `home.css 的 ${r} 不是站內路徑`)
+  const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]))
+  const pageExists = p => p === '/' || fs.existsSync(pub(`${p.slice(1)}.html`)) || fs.existsSync(pub(`${p.slice(1)}/index.html`))
+  const hrefs = [...html.matchAll(/<a\b[^>]*\shref="([^"]*)"/g)].map(m => m[1]).filter(h => h.startsWith('/') || h.startsWith('#'))
+  assert.ok(hrefs.length >= 10)
+  for (const h of hrefs) {
+    const [p, frag] = h.split('#')
+    if (p) assert.ok(pageExists(p), `首頁連結 ${h} 的頁面不存在`)
+    if (frag && (!p || p === '/')) assert.ok(ids.has(frag), `首頁連結 ${h} 的錨點不存在`)
+  }
+  const files = [...html.matchAll(/\s(?:src|href)="(\/[^"#]+\.(?:webp|png|svg|ico|css|woff))"/g)].map(m => m[1])
+    .concat([...css.matchAll(/url\(([^)]+)\)/g)].map(m => m[1]))
+  assert.ok(files.length >= 10)
+  for (const f of files) assert.ok(fs.existsSync(pub(f.slice(1))), `首頁用到的 ${f} 不存在`)
+  assert.ok(html.includes(`href="${PLAY_ONLINE_URL}"`) && html.includes(`href="${PLAY_URL}"`))
 })
 
 test('套用函式：缺標記區段就報錯，不悄悄略過', () => {
@@ -137,6 +166,12 @@ test('所有子頁盤點：有自己 <header> 的頁面都在共用清單裡', (
   const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])
   for (const abs of walk(pub('')).filter(p => p.endsWith('.html'))) {
     const rel = path.relative(pub(''), abs).split(path.sep).join('/')
+    if (rel === 'index.html') {
+      const html = fs.readFileSync(abs, 'utf8')
+      assert.deepEqual(PAGES[rel].parts, ['head'], '首頁只套共用的網站圖示')
+      assert.ok(/<header[\s>]/.test(html) && /<footer[\s>]/.test(html), '首頁要自帶頁首與頁尾')
+      continue
+    }
     if (/<header[\s>]/.test(fs.readFileSync(abs, 'utf8'))) assert.ok(PAGES[rel]?.parts.includes('header'), `${rel} 有自己的 <header>，請改用共用版面`)
   }
 })

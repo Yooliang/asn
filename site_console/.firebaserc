@@ -1,0 +1,6 @@
+{
+  "projects": { "default": "asnmessenger" },
+  "targets": {
+    "asnmessenger": { "hosting": { "console": ["asn-console"] } }
+  }
+}

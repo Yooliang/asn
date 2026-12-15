@@ -51,21 +51,9 @@ export const OK_END_JS = `${OK_JS}\n})()`
 export const CATCH_END_JS = `${CATCH_JS}\n})()`
 export const CATCH_FAIL_END_JS = `${CATCH_FAIL_JS}\n})()`
 
-// ─── 常見檢查 ───
 export const PAGE_OVERFLOW_JS = `if (document.documentElement.scrollWidth > window.innerWidth + 1) return { ok: false, why: '整頁橫向溢出' };`
-export const NO_DEVICE_BTN_JS = `if (!btn) return { ok: false, why: '找不到設定裡的「設備」' };`
 
-// ─── 多行：幾支探測共用的一段 ───
-// 第一行的縮排由呼叫處的樣板決定；後面幾行的縮排寫在這裡（接在樣板裡縮排 2 格的位置）。
 
-// 手機「設定」頁裡找「設備」那一列按鈕（最多等 6 秒）：找到放進 btn，找不到就回報；indent 是這幾行在樣板裡的縮排
-export const deviceBtnJs = ({ vis = false, indent = '  ' } = {}) => [
-  `let btn = null;`,
-  `for (let i = 0; i < 60 && !btn; i++) { btn = [...document.querySelectorAll('.m-row-btn')].find(b => ${vis ? 'vis(b) && ' : ''}b.textContent.includes('設備')) || null; if (!btn) await sleep(100) }`,
-  NO_DEVICE_BTN_JS,
-].join(`\n${indent}`)
-
-// 手機「設定」頁裡點進名字含 open 的那一列（v＝放按鈕的變數名、p＝find 裡的參數名，各探測原本的寫法不同）
 export const openSettingRowJs = (v = 'row', p = 'b') => [
   `if (open) {`,
   `    let ${v} = null;`,
@@ -75,32 +63,7 @@ export const openSettingRowJs = (v = 'row', p = 'b') => [
   `  }`,
 ].join('\n')
 
-// 手機：先進「設定 → 設備」（沒有 phone 就不動）；settle＝點進去後再等 300 毫秒
-export const openPhoneDevicesJs = ({ settle = true } = {}) => [
-  `if (phone) {`,
-  `    ${deviceBtnJs({ vis: true, indent: '    ' })}`,
-  `    await real({ click: at(btn) });${settle ? ' await sleep(300);' : ''}`,
-  `  }`,
-].join('\n')
 
-// 手機大字體檢查：把全頁字放大 1.3 倍（big 為 false 就不放大）；settle＝放大後再等 300 毫秒讓版面穩定
-export const bigFontJs = (big, { settle = true } = {}) => [
-  `if (${big ? 'true' : 'false'}) {`,
-  `    const els = [...document.querySelectorAll('#app *')];`,
-  `    const sizes = els.map(e => parseFloat(getComputedStyle(e).fontSize) || 0);`,
-  `    els.forEach((e, i) => { if (sizes[i]) e.style.fontSize = (sizes[i] * 1.3) + 'px' });`,
-  ...(settle ? [`    await sleep(300);`] : []),
-  `  }`,
-].join('\n')
-
-// 手機底部的四個頁籤：等到四個都出現（最多 6 秒）；check＝沒到四個就回報
-export const fourTabsJs = ({ check = true } = {}) => [
-  `let tabs = [];`,
-  `for (let i = 0; i < 60 && tabs.length < 4; i++) { tabs = [...document.querySelectorAll('.m-tabs button')]; if (tabs.length < 4) await sleep(100) }`,
-  ...(check ? [`if (tabs.length !== 4) return { ok: false, why: '頁籤應該固定四個，實際 ' + tabs.length };`] : []),
-].join('\n  ')
-
-// 找看得見的對話頁（sel 可以換成更窄的選擇器），最多等 6 秒；需要先有 vis
 export const chatPaneJs = (sel = '.chatpane') => [
   `let pane = null;`,
   `for (let i = 0; i < 60 && !pane; i++) { pane = [...document.querySelectorAll('${sel}')].find(vis) || null; if (!pane) await sleep(100) }`,
@@ -122,15 +85,13 @@ export const openLaunchDialogJs = ({ useFail = true } = {}) => {
   ].join('\n    ')
 }
 
-// 名單上依名字找一列（手機的名單列和電腦的不同選擇器）
-export const buddyRowOfJs = mode => [
-  `const sel = ${JSON.stringify(mode)} === 'phone' ? '.m-buddy' : '.buddy:not(.term-buddy)';`,
+export const BUDDY_ROW_OF_JS = [
+  `const sel = '.buddy:not(.term-buddy)';`,
   `const rowOf = name => [...document.querySelectorAll(sel)].find(b => vis(b) && (b.querySelector('.b-nick')?.textContent ?? '').trim() === name);`,
 ].join('\n  ')
 
-// 設備頁的列（手機與電腦的選擇器不同，需要先有 phone、vis）：最多等 6 秒到出現 3 列以上，不夠就回報
 export const DEVICE_ROWS_JS = [
-  `const rowSel = phone ? '.m-dv-row' : '.dv-row';`,
+  `const rowSel = '.dv-row';`,
   `let rows = [];`,
   `for (let i = 0; i < 60; i++) { rows = [...document.querySelectorAll(rowSel)].filter(vis); if (rows.length >= 3) break; await sleep(100) }`,
   `if (rows.length < 3) return { ok: false, why: '設備列不夠：' + rows.length };`,
@@ -150,102 +111,49 @@ export const OFFLINE_FIT_JS = [
   `if (b.right > innerWidth + 0.5 || b.left < 0) return { ok: false, why: '離線按鈕超出視窗：' + b.left + '~' + b.right + ' / ' + innerWidth };`,
 ].join('\n    ')
 
-// 手機看終端：等「對話／終端」切換鈕出現、等終端畫面出現假畫面的字（80 次＝8 秒、60 次＝6 秒）
-export const WAIT_TERM_SWITCH_JS = `for (let i = 0; i < 80 && !sw; i++) { sw = document.querySelector('.m-term-switch'); if (!sw) await sleep(100) }`
-export const WAIT_TERM_ROWS80_JS = `for (let i = 0; i < 80 && !rows.includes('測試通過'); i++) { await sleep(100); rows = document.querySelector('.term-view-screen .xterm-rows')?.textContent || '' }`
-export const WAIT_TERM_ROWS60_JS = `for (let i = 0; i < 60 && !rows.includes('測試通過'); i++) { await sleep(100); rows = document.querySelector('.term-view-screen .xterm-rows')?.textContent || '' }`
-// 手機看終端：把注入的 Terminal 包一層、點「終端」切換鈕、等拿到 xterm 實例（游標與跟隨兩支探測共用）
-export const TERM_HOOK_JS = [
-  `const seen = (globalThis.__terms = []);`,
-  `let real = globalThis.Terminal;`,
-  `const wrap = V => class extends V { constructor(o) { super(o); seen.push(this) } };`,
-  `if (real) globalThis.Terminal = wrap(real);`,
-  `else Object.defineProperty(globalThis, 'Terminal', { configurable: true, get: () => real, set: v => { real = wrap(v) } });`,
-  `let sw = null;`,
-  WAIT_TERM_SWITCH_JS,
-  `if (!sw) return { ok: false, why: '對話頁沒有「對話／終端」切換鈕' };`,
-  `sw.click();`,
-  `for (let i = 0; i < 80 && !seen.length; i++) await sleep(100);`,
-  `const term = seen[0];`,
-  `if (!term) return { ok: false, why: '沒有拿到 xterm 實例' };`,
-].join('\n  ')
 
-// ─── 頁面上各塊畫面的找法（定義行；多支探測共用，需要先有 vis、txt、sleep 等小工具） ───
 export const COMPOSE_SUBMIT_JS = `const go = ta && ta.closest('form').querySelector('button[type=submit]');`
-export const PARTNER_PAGE_JS = `const page = () => document.querySelector('section.m-pg[aria-label="夥伴"]');`
 export const MODEL_CARDS_JS = `const cards = () => [...dlg().querySelectorAll('.pmodel')];`
 export const PARTNER_DLG_JS = `const dlg = () => [...document.querySelectorAll('.dlg-back .partner-dlg')].find(vis);`
 export const TERM_ENTRY_JS = `const entry = await wait(() => vis('.chatpane .actionbar button').find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));`
 export const NAME_OF_JS = `const nameOf = li => txt(li.querySelector('.b-nick'));`
-export const M_COMPOSER_JS = `const ta = document.querySelector('.m-chat .composer textarea');`
-export const TAB_BY_LABEL_JS = `const tab = l => tabs.find(b => b.querySelector('span')?.textContent.trim() === l);   // 用字找分頁，不靠位置（#1429 改過順序）`
 export const CTABS_JS = `const tabs = () => [...document.querySelectorAll('.ctab')];`
-export const M_BACK_BTN_JS = `const back = [...document.querySelectorAll('.m-icon-btn[aria-label="返回"]')].find(vis);`
 export const LAUNCH_SET_BOX_JS = `const box = await waitFor(() => [...document.querySelectorAll('.launch-set')].find(vis));`
-export const TERM_OPT_BTNS_JS = `const btns = [...panel.querySelectorAll('.m-term-opt')];`
 export const CHAT_LIST_EL_JS = `const chats = document.querySelector('.chat-list');`
-export const CRLF_JS = `const CR = String.fromCharCode(13), LF = String.fromCharCode(10), CRLF = CR + LF;`
-export const PERM_DECIDED_JS = `const decided = () => (globalThis.__smokeCalls || []).filter(c => c[0] === 'perm_req_decide');`
-// 手機的詢問（asn#2439）：正在看那位就接在對話裡，否則畫面上方一條、點了進去。接在 SLEEP_JS 後面，跑完 panel＝對話裡的框
-export const ASK_BOX_JS = `
-  const ring = () => { for (const fn of ((globalThis.__smokeListeners || {})['relay-bell'] || [])) fn({ event: 'relay-bell', payload: null }) };
-  let panel = null;
-  for (let i = 0; i < 80 && !panel; i++) {
-    panel = document.querySelector('.m-chat .msgs .asn-askbox .m-perm-text')?.closest('.asn-askbox');
-    if (!panel) { document.querySelector('.m-askbar')?.click(); ring(); await sleep(100) }
-  }
-  if (!panel) return { ok: false, why: '有夥伴在問，對話裡沒有出框' };`
-export const CHAT_DOTS_JS = `const dots = document.querySelector('.m-chathead .m-icon-btn[aria-label="更多操作"]');`
 export const DV_TASKS_ENTRY_JS = `const entry = await waitFor(() => [...document.querySelectorAll('.dv-tabs .dv-tasks')].find(vis));`
 export const FIND_BY_TEXT_JS = `const find = async (sel, text, n = 60) => { for (let i = 0; i < n; i++) { const el = [...document.querySelectorAll(sel)].find(e => vis(e) && (!text || e.textContent.includes(text))); if (el) return el; await sleep(100) } return null };`
 export const MODEL_HINT_JS = `const hint = () => [...dlg().querySelectorAll('.partner-hint[aria-label="型號清單狀況"]')].find(vis) || null;`
-export const HINT_BOX_JS = `const hintBox = document.querySelector('.m-chat .composer textarea');`
-export const HISTORY_IDX_JS = `const idx = () => (window.navigation ? navigation.currentEntry.index : history.length);`
 export const NAT_JS = `const nat = wnat(pl), wdiff = p.width - nat;`
-export const M_NEXT_BTN_JS = `const next = [...document.querySelectorAll('.m-lch .m-btn-big')].find(b => b.textContent.includes('下一步'));`
 export const NO_SCROLL_JS = `const noScroll = () => document.documentElement.scrollWidth <= W + 1 && document.body.scrollWidth <= W + 1;`
-export const ON_TAB_JS = `const onTab = () => (document.querySelector('.m-tabs button.on') || {}).textContent;`
-export const OPENER_JS = `const opener = await find(phone ? '.m-head-more, .m-plate' : '.actionbar .abtn[aria-label="管理"], .mbtn[data-slot="more"]');`
+export const OPENER_JS = `const opener = await find('.actionbar .abtn[aria-label="管理"], .mbtn[data-slot="more"]');`
 export const MODEL_OPTS_JS = `const opts = () => (pick() ? [...pick().options].map(o => o.textContent.trim()) : []);`
-export const M_PAGER_JS = `const pager = document.querySelector('.m-pager');`
 export const CHATPANE_FN_JS = `const pane = () => [...document.querySelectorAll('.chatpane')].find(vis) || null;`
-export const M_NOTICE_PANE_JS = `const pane = document.querySelector('.m-notice');`
-export const PINNED_GROUP_JS = `const pinnedGroup = () => page()?.querySelector('.m-pinned');`
 export const Q_JS = `const q = s => document.querySelector(s);`
 export const BG_RGB_JS = `const rgb = (getComputedStyle(b).backgroundColor.match(/[0-9]+/g) || []).map(Number);`
 export const CHAT_LIST_ROWS_JS = `const rows = () => [...document.querySelectorAll('.chat-list ul > li')].filter(vis);`
-export const DV_ROWS_JS = `const rows = () => [...document.querySelectorAll('.m-dv-row')].filter(vis);`
 export const TM_NODES_JS = `const rows = await waitFor(() => { const r = [...document.querySelectorAll('.tm-tree .tm-node')]; return r.length >= 9 ? r : null });`
-export const CHAT_SECTION_JS = `const sec = () => document.querySelector('section.m-pg[aria-label="對話"]');`
 export const DV_SELF_JS = `const self = await waitFor(() => [...document.querySelectorAll('.dv-list .dv-row')].find(r => !r.querySelector('.dv-grip')));   // 本機那一列沒有排序把手（畫面上不寫「這台」）`
 export const TOP_TAB_CHAT_JS = `const tab = await waitFor(() => [...document.querySelectorAll('.top-tabs .ttab')].find(t => txt(t).startsWith('對話')));`
 export const TAP_120_JS = `const tap = async el => { el.scrollIntoView({ block: 'center' }); await sleep(120); await real({ click: at(el) }) };`
 export const WNAT_JS = `const wnat = (el) => { const o = el.style.width; el.style.width = 'max-content'; const w = el.getBoundingClientRect().width; el.style.width = o; return w };`
 
-// ─── 單行陳述（守衛行、等待迴圈、成對設值事件）：多支探測逐字相同，需要先有 vis、txt、sleep、real、at 等小工具 ───
 export const NO_TERM_ENTRY_GUARD_JS = `if (!entry) return { ok: false, why: '按鈕列沒有「終端」' };`
-export const NO_TERM_SWITCH_GUARD_JS = `if (!sw) return { ok: false, why: '對話頁沒有「對話／終端」切換鈕' };`
 export const NO_COMPOSE_GUARD_JS = `if (!ta || !go) return { ok: false, why: '找不到下方的輸入框或送出鈕' };`
 export const WAIT_CHOOSER_JS = `for (let i = 0; i < 60 && globalThis.__smokeChooser === undefined; i++) await sleep(100);`
 export const MODEL_LIST_OPEN_JS = `if (!want.closed && s && s.options.length > 1) s.size = Math.min(s.options.length, 9);`
 export const MODEL_CLOSED_GUARD_JS = `if (want.closed && (!s || s.size > 1 || s.multiple)) throw new Error('收合版的型號應該是下拉，不是展開的清單');`
 export const NOTE_ON_FAIL_GUARD_JS = `if (!(await waitFor(note, 60))) return fail('讀不到時要有說明');`
 export const ARGON_HIGH_GUARD_JS = `if (!o.includes('Gemini 4 Argon (High)')) return fail('清單裡沒有 Gemini 4 Argon (High)');`
-export const WAIT_M_CHATPANE_JS = `for (let i = 0; i < 60 && !document.querySelector('.m-chat .chatpane'); i++) await sleep(100);`
 export const MODEL_LIST_GUARD_JS = `if (!(await waitFor(() => opts().length > 1, 60))) return fail('型號下拉沒有出現清單：' + opts().join('、') + '／' + txt(hint()));`
 export const ARIA_OFFLINE_GUARD_JS = `if (!/離線/.test(btn.getAttribute('aria-label') || '')) return { ok: false, why: '按鈕沒有 aria-label' };`
 export const NO_LAUNCH_BOX_GUARD_JS = `if (!box) return { ok: false, why: '找不到啟動設定頁' };`
-export const NO_SEARCH_BOX_GUARD_JS = `if (!box) return { ok: false, why: '夥伴頁沒有搜尋框' };`
 export const NO_TM_ENTRY_GUARD_JS = `if (!entry) return { ok: false, why: '這台電腦的詳情頁沒有「工作管理員」入口' };`
 export const NO_NORMAL_WIN_GUARD_JS = `if (!normal) return { ok: false, why: '名單上找不到 normal-win' };`
 export const NO_SCROLL_GUARD_JS = `if (!noScroll()) return { ok: false, why: '寬 ' + W + ' 出現橫向捲動：' + document.documentElement.scrollWidth };`
 export const NO_OPENER_GUARD_JS = `if (!opener) return { ok: false, why: '找不到管理夥伴的入口' };`
-export const NO_NOTICE_PANE_GUARD_JS = `if (!pane || !vis(pane)) return { ok: false, why: '看不到通知分頁的內容' };`
 export const UNPINNED_MODEL_GUARD_JS = `if (!pick() || opts().length !== 1 || opts()[0] !== '不指定（照預設）') return fail('讀不到時下拉只該有「不指定」：' + opts().join('、'));`
 export const RETRY_REQUIRED_GUARD_JS = `if (!retry()) return fail('要有「再查一次」鈕');`
-export const TERM_ROWS_FAKE_GUARD_JS = `if (!rows.includes('測試通過')) return { ok: false, why: '終端畫面沒有出現假畫面的字' };`
 export const NO_SELF_ROW_GUARD_JS = `if (!self) return { ok: false, why: '設備列表裡找不到本機那一列' };`
-export const NO_SET_DEVICES_GUARD_JS = `if (!set) return { ok: false, why: '找不到設定裡的「設備」' };`
 export const NO_TA_GUARD_JS = `if (!ta) return { ok: false, why: '找不到輸入框' };`
 export const NO_CHAT_TAB_GUARD_JS = `if (!tab) return { ok: false, why: '找不到「對話」分頁' };`
 export const BTN_LABEL_GUARD_JS = `if (btn.textContent.trim() !== want.label) return { ok: false, why: '按鈕文字不符：' + btn.textContent.trim() };`
@@ -253,13 +161,10 @@ export const CHATS_NO_GROUP_ACTIONS_GUARD_JS = `if (chats.querySelector('.gl-act
 export const FOCUS_TA_JS = `if (document.activeElement !== ta) await real({ click: at(ta) });`
 export const HSCROLL_APPEARED_GUARD_JS = `if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: '出現橫向捲動' };`
 export const HSCROLL_WINDOW_GUARD_JS = `if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: '視窗出現橫向捲動' };`
-export const HISTORY_DEPTH_GUARD_JS = `if (idx() !== base) return how + '：記錄深度是 ' + idx() + '，應該回到 ' + base + '（殘留了一筆）';`
 export const GROUP_MENU_GUARD_JS = `if (JSON.stringify(got) !== JSON.stringify(want)) return { ok: false, why: '群組選單不符：' + JSON.stringify(got) };`
 export const OFFLINE_NAMES_GUARD_JS = `if (JSON.stringify(rows()) !== JSON.stringify(want.names)) return { ok: false, why: '離線名單不符：' + JSON.stringify(rows()) };`
 export const NOTE_READY_GUARD_JS = `if (note()) return fail('ready 不該有說明：' + txt(note()));`
 export const TOP_TABS_ORDER_GUARD_JS = `if (order !== '夥伴|對話|設定|通知') return { ok: false, why: '上方大分頁的字或順序不對：' + order };`
-export const PINNED_FIRST_GUARD_JS = `if (page().querySelector('.m-group') !== pinnedGroup()) return { ok: false, why: '「釘選」那一組要在夥伴頁最上面' };`
-export const NOTICE_READONLY_GUARD_JS = `if (pane.querySelector('textarea, .compose-row')) return { ok: false, why: '通知是唯讀，不該有輸入列' };`
 export const RETRY_ABSENT_GUARD_JS = `if (retry()) return fail('版本較舊不該有「再查一次」');`
 export const TA_CLEARED_GUARD_JS = `if (ta.value !== '') return { ok: false, why: '送出後輸入框沒有清空' };`
 export const FLAGOFF_DONE_JS = `if (want.kase === 'flagoff') return { ok: true, why: '' };`
@@ -267,13 +172,10 @@ export const NAMEPLATE_WIDE_GUARD_JS = `if (wdiff > 2) return { ok: false, why: 
 export const UNKNOWN_KIND_GUARD_JS = `return { ok: false, why: '不認得的情境 ' + kind };`
 export const UNKNOWN_CHECK_GUARD_JS = `return fail('不認得的檢查：' + want.kase);`
 export const CLEAR_TA_JS = `ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true }));`
-export const FIND_SCROLLER_JS = `while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 1 && ['auto', 'scroll'].includes(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;`
 
-// 第五輪：多支腳本逐字相同的頁面內片段（點「詳情」、記呼叫、字型載入、改名事件…）
 export const TAP_DETAIL_JS = `await tap([...row.querySelectorAll('button')].find(b => b.textContent.trim() === '詳情'));`
 export const CALL_LOG_JS = `(globalThis.__smokeCalls ||= []).push([cmd, args]);`
 export const FONTS_READY_JS = `try { await document.fonts.ready } catch (e) {}`
 export const FLAGOFF_KASE_JS = `want.kase === 'flagoff' || want.kase === 'flagoff-submit'`
 export const CATCH_PROBE_JS = `} catch (e) { return { ok: false, why: '探測出錯：' + e.message } }`
 export const RAF2_JS = `await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));`
-export const phoneModeJs = mode => `const phone = ${JSON.stringify(mode)} === 'phone';`

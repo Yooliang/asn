@@ -100,6 +100,4 @@ test('#3186 手機通知分頁有兩個震動開關；清單頁、舊手機頁�
   assert.match(read('pages/list/list.js'), /core\.on\('notify', n => phoneVibrate\.onNotice\(n, view\.value === 'chat' && paneOnly\.value !== 'list' \? ui\.active : ''\)\)/)
   assert.match(read('pages/list/list.js'), /if \(!phoneVibrate\?\.set\(value\?\.key, value\?\.on\)\) notifyPrefs\.value = notifyWith/)
   assert.match(read('pages/list/chat-open.mjs'), /notifyPlan\(n, notifyPrefs\.value, me\.status, \{ desktop: caps\.desktopToast \}\)/)
-  assert.match(read('pages/m/boot.mjs'), /vibratePhone\(bridge, plan\.vibrate\)/)
-  assert.doesNotMatch(read('pages/m/boot.mjs'), /bridge\.vibrate|navigator\.vibrate/, '舊頁不留自己那一份')
 })

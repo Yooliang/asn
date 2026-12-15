@@ -1,9 +1,5 @@
-// #2983（乙）手機設備詳情的 ASN 版本區：「更新」鈕、第二行寫什麼、什麼時候才查遠端狀態與版本紀錄。
-// 指令走真的 updateApi／siteApi（只換掉後台），設備列走真的 acctDeviceTree，畫面掛真的 AsnDeviceDetail、接線取自 m.html。
-// 剛開 App 的整條路（含手機頁自己的版本紀錄）在冒煙 m-dvupdate（test/smoke/probes/mdvupdate.mjs）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import { host, makeHost, setHost } from '../../ui/lib/core/host.mjs'
 import { siteApi, updateApi } from '../../ui/lib/core/tauri.mjs'
 import { acctDeviceTree } from '../../ui/lib/mobile/mobile-acct.mjs'
@@ -14,12 +10,10 @@ import { useDeviceUpdate } from '../../ui/lib/update/device-update.mjs'
 import { pageVisibility } from '../../ui/shells/page-visibility.mjs'
 import { AsnDeviceDetail } from '../../ui/parts/device-detail.mjs'
 import { fid } from '../fake-relay.mjs'
-import { jsSource } from '../helpers/js-module.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 
-const HTML = fs.readFileSync(new URL('../../ui/pages/m/m.html', import.meta.url), 'utf8')
-const WIRE = [/:asn-update="[^"]*"/, /@asn-update="[^"]*"/].map(re => re.exec(HTML)?.[0] ?? '').join(' ')
+const WIRE = ':asn-update="devUpdate" @asn-update="pressDevUpdate"'
 const originalHost = host
 
 const friend = (node, name) => ({ id: fid(node, name), node, agent: name, nick: name, status: 'online', kind: 'claude', lastAt: 0 })
@@ -336,12 +330,6 @@ test('#3009 更新進行中讀不到狀態：多一行「暫時讀不到更新�
     await v.m.nextTick()
     assert.deepEqual(v.lines(), ['0.3.8', '更新中，完成後自動重開'])
   } finally { turnTo.off(); v.done() }
-})
-
-test('#2983 手機頁的接線：詳情開在畫面上才算開著，指令用 updateApi', () => {
-  const src = jsSource('ui/pages/m/m.js')
-  assert.match(src, /nav\.tab === PAGE_TAB && fourthPage\.value\?\.kind === 'acct'/)
-  assert.match(src, /useDeviceUpdate\(\{ cur: acctCur, [^}]*rel, loadRel, api: updateApi, /)
 })
 
 const LINUX_LATE = [

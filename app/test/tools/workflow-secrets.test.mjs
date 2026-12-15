@@ -19,6 +19,7 @@ const WRITING_OK = ['ASN_X', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD', 'ASN_PLAY_UPL
 const secretUsageProblems = (text, allowed = WRITING_OK) => rawProblems(text, allowed)
 const GUARDS = [
   'app/test/tools/release-linux-workflow-guard.test.mjs',
+  'app/test/logic/download-deploy-workflow-guard.test.mjs',
   'app/test/tools/release-workflow-guard.test.mjs',
   'app/test/tools/release-android-workflow-guard.test.mjs',
   'app/test/rust/release-rehearsal-guard.test.mjs',
@@ -241,9 +242,10 @@ test('#2782 登記表：每個登記的檔都存在、登記的名稱每個都�
   }
 })
 
-test('接線：五份守門都引入這支並把原文（raw）與允許名單交給它（有名單的用 allowedSecrets(登記的檔)，演練檔是空名單），自己沒有另寫中括號／整包的判斷', () => {
+test('接線：每份守門都引入這支並把原文（raw）與允許名單交給它（有名單的用 allowedSecrets(登記的檔)，演練檔是空名單），自己沒有另寫中括號／整包的判斷', () => {
   const want = {
     'app/test/tools/release-linux-workflow-guard.test.mjs': /secretUsageProblems\(raw, allowedSecrets\(FILE\)\)/,
+    'app/test/logic/download-deploy-workflow-guard.test.mjs': /secretUsageProblems\(raw, allowedSecrets\(FILE\)\)/,
     'app/test/tools/release-workflow-guard.test.mjs': /secretUsageProblems\(raw, allowedSecrets\(RELEASE\)\)/,
     'app/test/tools/release-android-workflow-guard.test.mjs': /secretUsageProblems\(raw, allowedSecrets\(FILE\)\)/,
     'app/test/rust/release-rehearsal-guard.test.mjs': /secretUsageProblems\(raw, \[\]\)/,

@@ -73,8 +73,6 @@ test('橫幅用既有元件 AsnNote 的 warn 橫幅版、附真的有作用的�
 test('接線：電腦版 list.html 掛橫幅、在名單橫幅旁；手機 m.html／m.js 沒有（代寄只有電腦版的橋做）', () => {
   const html = read('ui/pages/list/list.html')
   assert.ok(html.indexOf('<roster-fail-bar') < html.indexOf('<sys-alert-bar') && html.indexOf('<sys-alert-bar') < html.indexOf('class="upd-bar"'), '放在既有橫幅帶裡')
-  const m = read('ui/pages/m/m.html') + read('ui/pages/m/m.js')
-  assert.doesNotMatch(m, /sys-alert|sysAlert|retrySysAlert|bridge_retry_sys_alert|sys_alert_fail/)
 })
 
 test('排版：巡檢告警那段結尾的括號各占一行；運行手冊的 --room 說明改成由電腦版代寄', () => {

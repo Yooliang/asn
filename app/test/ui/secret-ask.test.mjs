@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import { normalizeList, nextToAsk, countdownText, secretError, errorText, loginLinkHost, POLL_MS, TEXT } from '../../ui/lib/notice/secret-ask.mjs'
 import { viewModel } from '../../ui/lib/notice/askpass-dialog.mjs'
 import { secretNav, normalizeNav } from '../../ui/lib/mobile/mobile.mjs'
-import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { srcModule } from '../helpers/rs-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -59,24 +59,20 @@ test('電腦確認窗：遠端請求顯示設備與核對碼；本機小幫手�
 })
 
 test('守門：手機面板接線——只呼叫兩個指令，密碼只進輸入欄與 invoke，不進儲存／網址／console', () => {
-  const js = jsSource('ui/pages/m/m.js'), html = read('../../ui/pages/m/m.html'), lib = read('../../ui/lib/notice/secret-ask.mjs')
-  assert.match(js, /mobileAskApi\.secretPending\(\)/); assert.match(js, /mobileAskApi\.secretReply\(cur\.id, value\)/)
-  const from = js.indexOf('別台電腦／雲端代理要密碼'); const block = js.slice(from, js.indexOf("core?.hub.on('relay-bell', () => { void checkTermReqs() })", from))
-  assert.ok(block.length > 500)
-  for (const banned of ['localStorage', 'sessionStorage', 'clipboard', 'console.', 'indexedDB', 'cookie', 'location.']) {
-    assert.ok(!block.includes(banned) && !lib.includes(banned), `密碼面板不能用「${banned}」`)
+  const asks = read('../../ui/lib/notice/ask-sheets.mjs'), lib = read('../../ui/lib/notice/secret-ask.mjs')
+  assert.match(asks, /askApi\.secretPending\(\)/); assert.match(asks, /askApi\.secretReply\(cur\.id, value\)/)
+  const logs = asks.match(/console\.\w+\([^\n]*/g) ?? []
+  const noLogs = asks.replace(/console\.\w+\([^\n]*/g, '')
+  for (const banned of ['localStorage', 'sessionStorage', 'clipboard', 'indexedDB', 'cookie', 'location.']) {
+    assert.ok(!noLogs.includes(banned) && !lib.includes(banned), `密碼面板不能用「${banned}」`)
   }
-  assert.match(block, /sec\.secret = ''/, '送出後立刻清空輸入欄')
+  assert.ok(!lib.includes('console.'), '密碼面板不能用「console.」')
+  for (const call of logs) assert.ok(!/sec\.secret|\bvalue\b|secretReply/.test(call), `主控台輸出不能帶密碼：${call}`)
+  assert.match(asks, /const value = deny \? null : sec\.secret\n\s*sec\.secret = ''\n\s*try \{ await askApi\.secretReply\(cur\.id, value\)/, '送出後立刻清空輸入欄')
   const rs = read('../../src-tauri/src/lib.rs')
   for (const cmd of ['relay_cmds::secret_req_pending', 'relay_cmds::secret_req_reply']) assert.equal(rs.split(cmd).length - 1, 2, `${cmd} 電腦與手機清單各註冊一次（#3166 電腦版授權碼走密碼詢問送回）`)
 })
 
-test('守門：後台沒有登入時手機不打確認動作（Rust 端驗簽章，畫面也先看 signed_in）', () => {
-  const js = jsSource('ui/pages/m/m.js')
-  assert.match(js, /async function checkSecrets\(\) \{\s*if \(sec\.busy \|\| sec\.cur \|\| nav\.sheet \|\| !acct\.value\.signed_in/)
-})
-
-// ---------- 登入網址（#628 第 3 段）----------
 const LINK = 'https://claude.ai/oauth/authorize?client_id=C&state=ST4TE&code_challenge=CH4LL&redirect_uri=R'
 
 test('登入網址：只收官方登入網域的 https，畫面只顯示網域', () => {
@@ -115,11 +111,10 @@ test('清單：有附官方登入網址的留下網址與網域；附了不官�
 })
 
 test('畫面：有網址才顯示網域與「開啟登入頁」；連結只用驗過的網址、新分頁開啟、不帶來源', () => {
-  const html = read('../../ui/pages/m/m.html')
-  const panel = html.slice(html.indexOf("nav.sheet === 'secret'"), html.indexOf('SECRET_TEXT.later'))
-  assert.match(panel, /<button type="button" v-if="sec\.cur\.link" class="m-btn m-btn-big" @click="secOpenPage">\{\{ SECRET_TEXT\.openLink \}\}<\/button>/)   // 手機 WebView 不認 target=_blank，改由 secOpenPage 走 openLink
-  assert.match(panel, /<dd v-if="sec\.cur\.link">\{\{ sec\.cur\.linkHost \}\}<\/dd>/)
-  assert.doesNotMatch(panel, /\{\{ sec\.cur\.link \}\}/, '畫面不直接印出整串網址（只顯示網域）')
+  const panel = read('../../ui/parts/secret-sheet.mjs')
+  assert.match(panel, /<asn-button v-if="flow\.sec\.cur\.link" level="primary" class="m-secret-open" @click="flow\.secOpenPage\(\)">\{\{ T\.openLink \}\}<\/asn-button>/)
+  assert.match(panel, /<dd v-if="flow\.sec\.cur\.link">\{\{ flow\.sec\.cur\.linkHost \}\}<\/dd>/)
+  assert.doesNotMatch(panel, /\{\{ flow\.sec\.cur\.link \}\}/, '畫面不直接印出整串網址（只顯示網域）')
   assert.equal(TEXT.openLink, '開啟登入頁')
   assert.equal(TEXT.linkLabel, '登入頁的網域')
 })

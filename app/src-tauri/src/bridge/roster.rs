@@ -444,10 +444,6 @@ pub fn local_fingerprint(windows: &[Window]) -> String {
     v.join("\u{2}")
 }
 
-/// 本機要回報的值（看畫面, 打字）。別台要看或打字，本機「允許其他設備替這台開新視窗」都要開著，兩者相同。
-/// **「看畫面」這個值不含移動設備的開關**（「允許移動設備查看終端」`mobile_view_off`）：那個開關只對手機這類移動設備的檢視要求生效，
-/// 所以手機能不能看這台，要另外判斷（被看的那台領請求時依本機設定決定），不能只靠這個值。
-/// 只是給後台與網頁的提示，握手時本機會自己再檢查一次，不以這裡為準
 pub fn remote_flags(s: &super::BridgeSettings) -> (bool, bool) {
     (s.allow_remote_launch, s.allow_remote_launch)
 }
@@ -579,19 +575,22 @@ pub fn roster_body_with_procs(windows: &[Window], asn_window: Option<&str>, laun
                 o["context_limit"] = json!(l);
             }
             if w.mod_loaded {
-                o["mod_loaded"] = json!(true); // 可選欄位：這個視窗有載入外掛；舊後台會丟掉，舊用戶端略過
+                o["mod_loaded"] = json!(true);
             }
             if let Some(m) = &w.model {
-                o["model"] = json!(m); // 可選欄位：背後的模型；後台名單本來就收 model，舊用戶端略過
+                o["model"] = json!(m);
             }
             if let Some(h) = w.hidden {
-                o["hidden"] = json!(h); // 可選欄位：主控台視窗是否隱藏；舊後台會丟掉，舊用戶端略過
+                o["hidden"] = json!(h);
             }
             if w.elevated {
-                o["elevated"] = json!(true); // 可選欄位：視窗是系統管理員身分開的、收發室轉不進去；舊後台會丟掉，舊用戶端略過
+                o["elevated"] = json!(true);
             }
             if let Some(k) = &w.kind {
-                o["kind"] = json!(k); // 只能自己收信的視窗（selfpull）；後台收任意小寫種類，仍是可收信的條目
+                o["kind"] = json!(k);
+            }
+            if let Some(id) = &w.partner_id {
+                o["partner_id"] = json!(id);
             }
             o
         })

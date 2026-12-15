@@ -554,7 +554,7 @@ test('--seed 起點低於線上版：拒絕並說明會重發舊版，不寫檔'
   assert.match(r.msg, /低於線上版/)
   assert.match(r.msg, /重發舊版/)
   assert.equal(e.fsMap.has(STATE), false)
-  assert.deepEqual(e.calls.fetch, ['https://asnmessenger.web.app/update/latest.json'])
+  assert.deepEqual(e.calls.fetch, ['https://myasn.app/update/latest.json'])
 })
 
 test('--seed 線上讀不到：拒絕並說明原因，不寫檔', async () => {

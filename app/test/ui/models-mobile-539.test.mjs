@@ -28,17 +28,10 @@ test('switchModelsFor：Claude 只有別名（fable、opus、sonnet、haiku）�
 
 test('手機切換模型跟電腦版同一套（#2355 P4）：Claude 四個別名、Gemini 讀摘要；手機自己的清單（PHONE_*）已拿掉', () => {
   assert.deepEqual(createModelSwitcher({ transport: {} }).models, switchModelsFor('claude'))
-  // 手機的 Claude 按鈕直接用 switchModelsFor('claude')：跟電腦版一樣是 fable、opus、sonnet、haiku 四個
-  const m = jsSource('ui/pages/m/m.js')
-  assert.match(m, /const opsModels = switchModelsFor\('claude'\)/, '手機 Claude 的按鈕用電腦版同一份清單')
   assert.deepEqual(switchModelsFor('claude').map(x => x.id), ['fable', 'opus', 'sonnet', 'haiku'])
-  // 手機自己的暫時清單整段拿掉：mobile-ops 不再有，m.js 也不再用
   for (const k of ['PHONE_CLAUDE_MODELS', 'PHONE_GEMINI_MODELS', 'phoneModels', 'phoneAcpList']) {
     assert.equal(k in mobileOps, false, `mobile-ops 不該再有 ${k}`)
-    assert.doesNotMatch(m, new RegExp(k), `m.js 不該再用 ${k}`)
   }
-  assert.match(m, /acpSwitchChoices\(opsFriend\.value, \{ list: opsAcpView\.value\?\.models \?\? \[\] \}\)/, 'Gemini 的清單來自讀取結果（摘要），不是寫死的')
-  // Gemini 的清單晚到時，沿用電腦版的 acpSwitchChoices：目前用的在清單裡就選它，否則第一個
   const gem = { node: 'H', agent: '小格', engine: 'gemini', model: 'gemini-3.8-flash-low' }
   const list = [{ id: 'a', label: 'A' }, { id: 'gemini-3.8-flash-low', label: 'F' }]
   assert.deepEqual(acpSwitchChoices(gem, { list }), { models: list, selected: 'gemini-3.8-flash-low' })
@@ -132,15 +125,12 @@ test('大按鈕列的手機版已拿掉：mobile-ops 不再匯出格子／圖示
 })
 
 test('手機接線：對話頁不放任何按鈕列（手機版、電腦版都沒有）；⋯ 在；ACP 有型號下拉；群組／邀請排在管理項目之後', () => {
-  const mhtml = read('ui/pages/m/m.html'), mjs = jsSource('ui/pages/m/m.js'), pane = jsSource('ui/lib/chat/chatpane.mjs')
-  assert.doesNotMatch(mjs, /barView|onBar|phoneBarSlots/)
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.doesNotMatch(pane, /mobile-bar|MobileBar|phoneBar/)
   assert.match(pane, /noBar: \{ type: Boolean, default: false \}/, '電腦版預設照舊有功能列')
   assert.match(pane, /<action-bar [^>]*v-if="!noBar && !isNotice && \(!isRoom/, 'noBar 時電腦版的功能列也不出現')
   const frame = read('ui/parts/phone-frame.mjs')
   assert.ok(frame.indexOf('v-for="i in view.rows"') < frame.indexOf('v-for="g in view.groups"'), '喚醒、切換模型在選單最前面，邀請排後面')
-  assert.match(mjs, /phoneOpsView = computed\(\(\) => \(\{.*rows: opsView\.value\.rows, groups: groupItems\.value \}\)\)/)
-  assert.match(mhtml, /<asn-phone-ops-sheet [^>]*:view="phoneOpsView"/)
   assert.match(pane, /class="tool icon call" type="button" v-if="showCallBtn && !displayOnly"/, '通話鈕照舊在輸入列')
 })
 

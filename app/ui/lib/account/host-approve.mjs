@@ -47,7 +47,7 @@ export function readPeekBody(body) {
 
 const clock = t => `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`
 
-export function describeRequest(peek, now = Date.now()) {
+export function describeRequest(peek, now = Date.now(), go = '核准') {
   if (!peek?.ok) return ''
   if (peek.bind) {
     const node = peek.name ? `你的設備「${peek.name}」` : '你的一台設備'
@@ -56,7 +56,7 @@ export function describeRequest(peek, now = Date.now()) {
   }
   const when = peek.minutes === null ? '' : peek.minutes < 1 ? '，不到 1 分鐘前提出' : `，${peek.minutes} 分鐘前提出`
   const who = peek.cloud ? (peek.name ? `雲端代理「${peek.name}」` : '一個雲端代理') : '一台無畫面主機'
-  const check = peek.cloud ? '只有在你剛請自己的代理申請、設備碼也和代理在對話裡給你的一樣時，才按核准。' : '確認設備碼和主機畫面上顯示的一樣，再按核准。'
+  const check = peek.cloud ? `只有在你剛請自己的代理申請、設備碼也和代理在對話裡給你的一樣時，才按${go}。` : `確認設備碼和主機畫面上顯示的一樣，再按${go}。`
   return `申請加入的是${who}${when}。${check}`
 }
 
@@ -64,9 +64,9 @@ export const confirmLine = peek => (peek?.ok && !peek.cloud ? (peek.bind ? BIND_
 export const replaceWarning = peek => (peek?.ok && peek.bind && peek.replacesKey ? BIND_TEXT.replaces : '')
 export const approveLabel = peek => (peek?.ok && peek.bind ? BIND_TEXT.button : '')
 
-export function doneText({ cloud, bind, name, id }) {
+export function doneText({ cloud, bind, name, id, list = '雲端代理清單' }) {
   if (bind) return `已確認「${name}」（節點代號 ${id}）是你本人的設備。回到那台設備，幾秒內會自動完成。`
-  if (cloud) return `已讓雲端代理「${name}」加入（節點代號 ${id}）。代理幾秒內會自己完成設定，之後會出現在雲端代理清單裡。`
+  if (cloud) return `已讓雲端代理「${name}」加入（節點代號 ${id}）。代理幾秒內會自己完成設定，之後會出現在${list}裡。`
   return `已核准「${name}」（${id}），主機會自動拿到金鑰，不用再貼任何東西。`
 }
 

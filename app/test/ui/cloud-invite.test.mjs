@@ -66,12 +66,10 @@ test('元件轉得出來：登入後有「邀請雲端代理」鈕；畫面純�
   assert.ok(!/localStorage/.test(html))
 })
 
-test('設定「雲端代理」自己一類，跟手機一樣；設備、帳號和別的分類都沒有', async () => {
+test('#4251 電腦與窄版的設定頁不再有「邀請雲端代理」', async () => {
   globalThis.Vue = Vue
   const st = { accounts: { list: [], current: null, codexLine: '', busy: false, confirmDel: '', msg: '', trustOwn: false, autoAdd: false, autoNote: '', mod: '', remote: { node: '', devices: [], list: [], loading: false, busy: false, msg: '' } }, notify: {}, upd: { status: { tone: 'ok', head: '', lines: [] } } }
-  const render = key => renderToString(Vue.createSSRApp({ render: () => Vue.h(SettingsPanel, { st, catKey: key, meAv: '' }) }))
-  assert.ok((await render('cloud')).includes('邀請雲端代理'))
-  for (const k of ['devices', 'accounts', 'look']) assert.ok(!(await render(k)).includes('邀請雲端代理'), k)
+  for (const k of ['cloud', 'devices', 'accounts', 'look']) assert.ok(!(await renderToString(Vue.createSSRApp({ render: () => Vue.h(SettingsPanel, { st, catKey: k, meAv: '' }) }))).includes('邀請雲端代理'), k)
 })
 
 test('守門：金鑰只在元件記憶體——不寫 localStorage／檔案／記錄，也不放進給代理的說明', () => {
@@ -102,7 +100,7 @@ test('Rust 端：只用登入憑證（Authorization）呼叫後台三個動作�
   const rs = read('src-tauri/src/mailroom/cloud_invite.rs')
   const prod = rs.slice(0, rs.indexOf('#[cfg(test)]'))
   for (const a of ['cloud_node_create', 'cloud_node_list', 'cloud_node_revoke', 'cloud_node_rename']) assert.ok(prod.includes(`"${a}"`), a)
-  assert.ok(prod.includes('https://asnmessenger.web.app/skill/asn-cloud-agent.md'))
+  assert.ok(prod.includes('https://myasn.app/skill/asn-cloud-agent.md'))
   assert.ok(!prod.includes('x-relay-key') && !prod.includes('Some(&id.key)'), '雲端代理邀請不碰節點金鑰')
 })
 
@@ -164,13 +162,9 @@ test('雲端代理頁：沒給畫面時照舊每輪都讀', async () => {
 test('電腦設定頁有交畫面', () => {
   const norm = f => read(f).replace(/\s+/g, ' ')
   assert.match(read('ui/lib/account/cloud-invite.mjs'), /startCloudPoll\(\{ load: refresh, screen: props\.screen \}\)/)
-  assert.match(read('ui/lib/settings/settings-panel.mjs'), /<cloud-invite-panel :layout="panelLayout" :text="CLOUD_TEXT" :screen="screen">/)
+  assert.match(read('ui/lib/settings/settings-panel.mjs'), /startCloudPoll\(\{ load: \(\) => add\.value\.load\(\), screen: props\.screen \}\)/)
   const list = norm('ui/pages/list/list.html')
   assert.equal((list.match(/<settings-panel[^>]*:screen="listScreen"/g) || []).length, 2, '清單頁兩處設定面板都交 listScreen')
   assert.match(read('ui/pages/list/list.js'), /accountAuthApi, listScreen,/)
   assert.match(norm('ui/pages/panel/panel.html'), /<settings-panel[^>]*:screen="pageScreen"/)
-})
-
-test('手機（use-peers-settings.mjs）有交畫面', () => {
-  assert.match(read('ui/pages/m/use-peers-settings.mjs'), /startCloudPoll\(\{ load: \(\) => cloud\.load\(\), screen: pageScreen \}\)/)
 })

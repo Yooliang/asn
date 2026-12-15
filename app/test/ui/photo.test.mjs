@@ -462,9 +462,7 @@ test('看大圖記住的圖：登入、登出、Rust 通知快取清空時都丟
   }
   assert.match(jsSource('ui/lib/chat/chatpane.mjs'), /const recentShown = shownPhotos/)
   assert.match(jsSource('ui/lib/chat/chatpane.mjs'), /photoApi\.fetch\(p\.id, expiryMs\(p\)\)/)
-  assert.match(read('ui/lib/core/tauri.mjs'), /call\('relay_attachment_fetch', \{ id, expiresAt \}\)/)   // 指令名在出口（#2106 ⑩）
-  assert.match(jsSource('ui/pages/m/m.js'), /mobilePhotoApi\.fetch\(id, expiresAt\)/)
-  // Rust：登入、登出都清附件快取；看圖與另存都先對帳號
+  assert.match(read('ui/lib/core/tauri.mjs'), /call\('relay_attachment_fetch', \{ id, expiresAt \}\)/)
   const acct = read('src-tauri/src/accounts/account.rs')
   for (const f of ['pub async fn auth_login', 'pub async fn auth_logout']) {
     const start = acct.indexOf(f)
@@ -517,11 +515,9 @@ test('一次選多張接線：兩個選檔都能多選；外層送完回報結�
   const annotSrc = pane.slice(pane.indexOf('function openAnnot'), pane.indexOf('function annotCancel'))
   assert.equal((annotSrc.match(/if \(photoBusy\.value\)/g) ?? []).length, 2, '貼圖、標註完送出都不插隊')
   assert.match(read('ui/pages/list/list.html'), /@attach="\(p, cap, done\) => sendAttachTo\(t\.id, p, cap, done\)"/)
-  assert.match(read('ui/pages/m/m.html'), /@attach="\(p, cap, done\) => sendAttachTo\(chatFriend\.id, p, cap, done\)"/)
-  for (const f of ['ui/pages/list/list.js', 'ui/pages/m/m.js']) { assert.match(jsSource(f), /sendAttachTo = createSendAttachTo\(\{ hub, getCore: \(\) => core, afterRoomPost: /, f) }; assert.match(read('ui/lib/photo/attach-send.mjs'), /if \(typeof done === 'function'\) done\(\{ ok: r\.ok !== false, error: r\.error \?\? '' \}\)/)
+  for (const f of ['ui/pages/list/list.js']) { assert.match(jsSource(f), /sendAttachTo = createSendAttachTo\(\{ hub, getCore: \(\) => core, afterRoomPost: /, f) }; assert.match(read('ui/lib/photo/attach-send.mjs'), /if \(typeof done === 'function'\) done\(\{ ok: r\.ok !== false, error: r\.error \?\? '' \}\)/)
   assert.match(jsSource('ui/pages/list/list.js'), /emit\('asn:attach-done', \{ id: c\.id, token: c\.token, \.\.\.r \}\)/)
   const chat = read('ui/pages/chat/chat.js')
-  // 先要找得到每一段（找不到 indexOf 回 -1，-1 < 任何正數恆真，守門就什麼都不守了）
   const sub = chat.indexOf("eventHub.subscribe('asn:attach-done'")
   const ready = chat.indexOf("eventHub.readyFor(['asn:attach-done'])")
   const send = chat.indexOf("emit('asn:cmd', { op: 'attach', id, photo, caption, token })")

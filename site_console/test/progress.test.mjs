@@ -1,0 +1,137 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildProgress, issueState, mentionedIssues } from '../collector/lib.mjs';
+import { createMilestone, FIRST, MORE_ISSUES, MORE_MERGED } from '../collector/milestone.mjs';
+
+const issue = (number, { labels = [], closers = [], title = `單 ${number}` } = {}) => ({
+  number,
+  title,
+  labels: { nodes: labels.map((name) => ({ name })) },
+  closedByPullRequestsReferences: { nodes: closers },
+});
+const pr = (n, title, over = {}) => ({ n, title, draft: false, stage: 'review', ...over });
+const one = (it, { openPrs = [], mergedRefs = [] } = {}) => buildProgress({ issues: [it], done: 0, openPrs, mergedRefs }).items[0];
+
+test('標題裡的單號：前後各種寫法都認得，號碼要整個對上，別的儲存庫不算', () => {
+  assert.deepEqual(mentionedIssues('fix(#12): 甲（asn#34 第 2 步）'), [12, 34]);
+  assert.deepEqual(mentionedIssues('#12/#34 乙（Refs #12）'), [12, 34]);
+  assert.deepEqual(mentionedIssues('Yooliang/asn#56：丙，照 other/repo#78 的做法'), [56]);
+  assert.deepEqual(mentionedIssues('沒有單號 #'), []);
+  assert.equal(one(issue(12), { openPrs: [pr(900, '修 #123')] }).state, 'todo');
+});
+
+test('有開著的 PR：等審、檢查中、可以合併、撞主線都算審查中', () => {
+  for (const stage of ['review', 'running', 'queued', 'ready', 'conflict', 'cancelled', 'empty']) {
+    assert.deepEqual(one(issue(12), { openPrs: [pr(900, '修 #12', { stage })] }), { n: 12, title: '單 12', state: 'review', stage });
+  }
+});
+
+test('有開著的 PR：草稿、檢查沒過、被退回算在做', () => {
+  assert.deepEqual(one(issue(12), { openPrs: [pr(900, '修 #12', { draft: true })] }), { n: 12, title: '單 12', state: 'doing', stage: 'draft' });
+  assert.equal(one(issue(12), { openPrs: [pr(900, '修 #12', { stage: 'failed' })] }).state, 'doing');
+  assert.equal(one(issue(12), { openPrs: [pr(900, '修 #12', { stage: 'rejected' })] }).state, 'doing');
+});
+
+test('同一張單有好幾張開著的 PR：有一張在審就算審查中，並用那一張的階段', () => {
+  const openPrs = [pr(901, '修 #12 第 2 步', { draft: true }), pr(900, '修 #12 第 1 步', { stage: 'ready' })];
+  assert.deepEqual(one(issue(12), { openPrs }), { n: 12, title: '單 12', state: 'review', stage: 'ready' });
+});
+
+test('標題沒寫單號，但 GitHub 記著會關掉這張單，也對得到', () => {
+  const closers = [{ number: 900, state: 'OPEN', isDraft: false }];
+  assert.equal(one(issue(12, { closers }), { openPrs: [pr(900, '沒寫單號', { stage: 'failed' })] }).state, 'doing');
+  assert.equal(one(issue(12, { closers })).state, 'review');
+  assert.equal(one(issue(12, { closers: [{ number: 900, state: 'OPEN', isDraft: true }] })).state, 'doing');
+  assert.equal(one(issue(12, { closers: [{ number: 900, state: 'MERGED', isDraft: false }] })).state, 'merged');
+  assert.equal(one(issue(12, { closers: [{ number: 900, state: 'CLOSED', isDraft: false }] })).state, 'todo');
+});
+
+test('沒有開著的 PR：有合併過的算已合併，都沒有算排隊', () => {
+  assert.equal(one(issue(12), { mergedRefs: [[800, [11, 12]]] }).state, 'merged');
+  assert.equal(one(issue(12), { mergedRefs: [[800, [11]]] }).state, 'todo');
+  assert.equal(one(issue(12), { openPrs: [pr(901, '續 #12', { draft: true })], mergedRefs: [[800, [12]]] }).state, 'doing');
+});
+
+test('標籤：先觀察、暫停蓋過已合併與排隊，但有開著的 PR 時看 PR；別的標籤不影響', () => {
+  const merged = { open: [], merged: true };
+  assert.equal(issueState({ ...merged, labels: ['狀態-先觀察'] }), 'watch');
+  assert.equal(issueState({ ...merged, labels: ['狀態-暫停'] }), 'paused');
+  assert.equal(issueState({ ...merged, labels: ['狀態-等驗收'] }), 'verify');
+  assert.equal(issueState({ open: [], merged: false, labels: ['狀態-暫停'] }), 'paused');
+  assert.equal(issueState({ open: [], merged: false, labels: ['地基'] }), 'todo');
+  assert.equal(issueState({ open: [{ draft: false, stage: 'review' }], merged: true, labels: ['狀態-先觀察'] }), 'review');
+  assert.equal(one(issue(12, { labels: ['狀態-先觀察'] })).state, 'watch');
+});
+
+test('送出去的只有單號、標題、狀態與 PR 階段', () => {
+  const out = buildProgress({ issues: [{ ...issue(12, { title: 'fix(#12): 甲' }), author: 'x', body: 'y' }, issue(34)], done: 5, openPrs: [pr(900, '#12')], mergedRefs: [] });
+  assert.deepEqual(out, { done: 5, items: [{ n: 34, title: '單 34', state: 'todo' }, { n: 12, title: '甲', state: 'review', stage: 'review' }] });
+});
+
+
+const MIN = 60_000;
+const last = { hasNextPage: false, endCursor: null };
+const more = (endCursor) => ({ hasNextPage: true, endCursor });
+const mergedPr = (number, title, updatedAt) => ({ number, title, updatedAt });
+
+function fake({ issues = [[issue(12)]], merged = [[mergedPr(800, '修 #12', '2026-01-02')]], fail = () => false, saved = null } = {}) {
+  const asked = [];
+  const stored = [];
+  const errors = [];
+  const pageOf = (pages, cursor) => {
+    const i = Number(cursor ?? 0);
+    return { pageInfo: i + 1 < pages.length ? more(String(i + 1)) : last, nodes: pages[i] };
+  };
+  const graphql = async (query, vars) => {
+    asked.push(query);
+    if (fail(query)) throw new Error('連不上');
+    const milestone = { closed: { totalCount: 7 }, issues: pageOf(issues, vars.issues) };
+    return { repository: { milestone, pullRequests: pageOf(merged, vars.merged) } };
+  };
+  const read = createMilestone({ graphql, load: () => saved, save: (m) => stored.push(m), log: (_, msg) => errors.push(msg) });
+  return { read, asked, stored, errors };
+}
+
+test('里程碑：5 分鐘內不重讀，滿 5 分鐘才再讀一次', async () => {
+  const { read, asked } = fake();
+  const first = await read(0);
+  assert.equal(await read(4 * MIN), first);
+  assert.deepEqual(asked, [FIRST]);
+  assert.equal((await read(5 * MIN)).at, 5 * MIN);
+  assert.equal(asked.length, 2);
+});
+
+test('里程碑：讀不到就沿用上次的資料與上次的時間，也不會每分鐘一直重試', async () => {
+  let down = false;
+  const { read, asked, errors } = fake({ fail: () => down });
+  const good = await read(0);
+  assert.equal(good.done, 7);
+  down = true;
+  assert.equal(await read(5 * MIN), good);
+  assert.equal(await read(6 * MIN), good);
+  assert.equal(asked.length, 2);
+  assert.equal(errors.length, 1);
+});
+
+test('里程碑：一開始就讀不到，回空的，不會變成 0 張', async () => {
+  const { read } = fake({ fail: () => true });
+  assert.equal(await read(0), null);
+});
+
+test('里程碑：超過一頁的單會讀完，重複的只算一次', async () => {
+  const { read, asked } = fake({ issues: [[issue(12), issue(13)], [issue(13), issue(14)]] });
+  assert.deepEqual((await read(0)).issues.map((i) => i.number), [12, 13, 14]);
+  assert.deepEqual(asked, [FIRST, MORE_ISSUES]);
+});
+
+test('里程碑：已合併的 PR 第一次讀到底，之後只讀到上次看過的地方', async () => {
+  const merged = [[mergedPr(803, '丙 #14', '2026-01-04')], [mergedPr(802, '乙 #13', '2026-01-03')], [mergedPr(801, '甲', '2026-01-02')]];
+  const fresh = fake({ merged });
+  assert.deepEqual((await fresh.read(0)).merged, [[803, [14]], [802, [13]]]);
+  assert.deepEqual(fresh.asked, [FIRST, MORE_MERGED, MORE_MERGED]);
+  assert.equal(fresh.stored[0].through, '2026-01-04');
+
+  const again = fake({ merged, saved: { through: '2026-01-03', prs: [[700, [12]], [803, [99]]] } });
+  assert.deepEqual((await again.read(0)).merged, [[700, [12]], [803, [14]], [802, [13]]]);
+  assert.deepEqual(again.asked, [FIRST, MORE_MERGED]);
+});

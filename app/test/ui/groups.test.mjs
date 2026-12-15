@@ -12,9 +12,11 @@ test('邀請碼：貼碼、https 連結、asn:// 連結都認得，其他不收'
   assert.equal(parseInviteInput(CODE), CODE)
   assert.equal(parseInviteInput(`  ${inviteLink(CODE)}  `), CODE)
   assert.equal(parseInviteInput(inviteAsnLink(CODE)), CODE)
-  assert.equal(parseInviteInput(`HTTPS://asnmessenger.web.app/i/${CODE}?from=line#x`), CODE)
+  assert.equal(parseInviteInput(`HTTPS://myasn.app/i/${CODE}?from=line#x`), CODE)
+  assert.equal(parseInviteInput(`https://www.myasn.app/i/${CODE}`), CODE)
+  assert.equal(parseInviteInput(`HTTPS://asnmessenger.web.app/i/${CODE}?from=line#x`), CODE, '舊網域連結照樣認')
   for (const bad of ['', '短', 'https://evil.example/i/' + CODE, 'asn://invite/' + CODE + '%20x', `${CODE}/../..`, null, undefined, 'a'.repeat(65)]) assert.equal(parseInviteInput(bad), '', String(bad))
-  assert.equal(inviteLink(CODE), `https://asnmessenger.web.app/i/${CODE}`)
+  assert.equal(inviteLink(CODE), `https://myasn.app/i/${CODE}`)
   assert.equal(inviteAsnLink(CODE), `asn://invite/${CODE}`)
 })
 

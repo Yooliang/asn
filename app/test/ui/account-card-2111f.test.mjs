@@ -129,11 +129,11 @@ test('#2111 離線：鈕上「離線中」、不能按、設備名下方沒有�
 })
 
 test('#2111 電腦與手機一致：手機也走同一個設備列函式、同一份文字、同一個鈕樣式欄位，沒有自己的「離線」判斷', () => {
-  const mjs = jsSource('ui/pages/m/m.js'), mhtml = read('ui/pages/m/m.html'), panel = read('ui/lib/settings/settings-panel.mjs')
-  assert.match(mjs, /accountDeviceRows\(acctDevs\.value, vendor, a\?\.account, a\?\.usedOn/)
-  assert.match(mjs, /const acctDevs = computed\(\(\) => visibleRows\(acctAllDevs\.value\)\)/)
-  assert.ok(!/ASN 尚未開啟|離線中/.test(mjs + mhtml + panel), '離線的文字只在共用的常數裡')
-  // 同一份輸入：手機用的設備列與電腦一樣
+  const shell = jsSource('ui/pages/list/list.js').replace(/^\s*\/\/.*$/gm, ''), html = read('ui/pages/list/list.html'), panel = read('ui/lib/settings/settings-panel.mjs')
+  assert.match(html, /<settings-panel v-if="narrowSet\.panel" v-bind="narrowSet\.panel"/)
+  assert.match(panel, /accountDeviceRows\(allDevs\.value, vendor, a\?\.account, a\?\.usedOn/)
+  assert.match(panel, /const listed = visibleRows\(allDevs\.value\)/)
+  assert.ok(!/ASN 尚未開啟|離線中/.test(shell + html + panel), '離線的文字只在共用的常數裡')
   const devs = devices({ B: { online: false } })
   assert.deepEqual(rowsOf(devs, cards()[1]).map(r => [r.node, r.state]), accountDeviceRows(devs, 'claude', MAILS[1], cards()[1].usedOn, { vendors: ['claude'] }).map(r => [r.node, r.state]))
   assert.equal(QUOTA_TEXT.shareCancel, '取消')

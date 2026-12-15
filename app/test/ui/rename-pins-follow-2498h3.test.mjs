@@ -60,8 +60,8 @@ test('#2498 H3 手機：最後聊天對象存的鍵不變，改名後還是對�
 })
 
 test('#2498 H3 接線：電腦與手機都不再收 renamed、不搬釘選與最後聊天對象', () => {
-  const list = jsSource('ui/pages/list/list.js'), m = jsSource('ui/pages/m/m.js')
-  for (const [name, src] of [['list', list], ['m', m]]) {
+  const list = jsSource('ui/pages/list/list.js')
+  for (const [name, src] of [['list', list]]) {
     assert.doesNotMatch(src, /core\.on\('renamed'/, `${name}：不再收 renamed`)
     assert.doesNotMatch(src, /renamedPinId|renamedChatId|movedLastChat/, `${name}：沒有搬釘選／最後聊天對象的呼叫`)
   }

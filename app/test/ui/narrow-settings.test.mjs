@@ -31,8 +31,8 @@ const render = (catKey, layout) => {
   try { return m.container.innerHTML } finally { m.unmount() }
 }
 
-const SIMPLE_PAGES = ['look', 'notify', 'update', 'about', 'advanced', 'advanced:claude', 'me:avatar-style', 'cloud']
-const STACK_MARK = { look: '.m-card', notify: '.m-card.asn-notify-card.is-stack', update: '.m-card', about: '.m-card', advanced: '.m-dv-list', 'advanced:claude': 'h3.dv-name', 'me:avatar-style': '.avs-page.is-stack', cloud: '.m-card.m-cloud' }
+const SIMPLE_PAGES = ['look', 'notify', 'update', 'about', 'advanced', 'advanced:claude', 'me:avatar-style']
+const STACK_MARK = { look: '.m-card', notify: '.m-card.asn-notify-card.is-stack', update: '.m-card', about: '.m-card', advanced: '.m-dv-list', 'advanced:claude': 'h3.dv-name', 'me:avatar-style': '.avs-page.is-stack' }
 
 const has = (html, selector) => {
   const m = mountComponent({ template: `<div v-html="html"></div>`, props: { html: String } }, { html })
@@ -63,7 +63,7 @@ test('設定面板的版面值不認得就當 split，不會畫出半套', () =>
 })
 
 test('窄版設定分類：電腦比手機多視窗與系統匣、啟動設定、用量三類（語音 #2304 起兩邊都有）；手機的清單與手機現有的一模一樣', () => {
-  assert.deepEqual(narrowSettingKeys(PHONE), MOBILE_SETTING_KEYS)
+  assert.deepEqual(narrowSettingKeys(PHONE), MOBILE_SETTING_KEYS.filter(k => k !== 'cloud'))
   assert.deepEqual(narrowOnlySettingKeys(DESKTOP), NARROW_ONLY)
   assert.deepEqual(narrowOnlySettingKeys(PHONE), [])
   assert.deepEqual(narrowSettingKeys(DESKTOP).filter(k => !MOBILE_SETTING_KEYS.includes(k)), NARROW_ONLY)

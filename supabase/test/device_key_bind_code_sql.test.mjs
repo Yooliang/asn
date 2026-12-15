@@ -249,7 +249,7 @@ test('端到端（真的 Edge 處理函式＋資料庫）：要碼、預覽、�
   const s = await handleDevicePairAction(pairDeps, { id: H }, 'device_key_bind_start', { sign_pub: A, node: Q, p_node: Q }, null)
   assert.equal(s.status, 200)
   assert.equal(s.body.user_code, 'ABCD-2345')
-  assert.equal(s.body.verify_url, 'https://asnmessenger.web.app/link/')
+  assert.equal(s.body.verify_url, 'https://myasn.app/link/')
   assert.ok(!JSON.stringify(s.body.verify_url).includes('ABCD'), '網址不帶短碼')
   assert.ok(!/code=/.test(s.body.verify_url))
   assert.equal(s.body.expires_in, 600)
@@ -339,4 +339,15 @@ test('實跑：租戶停用時綁定核准失敗、不寫公鑰、不消耗短�
 test('守門：設備取代的動作在網頁禁止清單、不在放行清單', () => {
   assert.ok(WEB_DENIED_ACTIONS.has('device_replace'))
   assert.ok(!WEB_ALLOWED_ACTIONS.has('device_replace'))
+})
+
+test('#4251 主機的設備碼也是 10 分鐘；回退檔回到原本的 15 分鐘', { skip }, async () => {
+  const db = await boot()
+  const startHost = n => rpc(db, 'asn_device_code_start', { p_ip_hash: 'ip' + n, p_device_hash: 'd' + n, p_user_hash: 'u' + n })
+  const minutes = async n => (await db.query(`select extract(epoch from expires_at - created_at)::int r from relay.device_codes where user_hash = 'u${n}'`)).rows[0].r / 60
+  assert.equal((await startHost(1)).error, undefined)
+  assert.equal(await minutes(1), 10)
+  await db.exec(read('../rollback/20261216090000_device_code_ten_minutes_down.sql'))
+  assert.equal((await startHost(2)).error, undefined)
+  assert.equal(await minutes(2), 15)
 })

@@ -51,8 +51,10 @@ test('指紋圖形放在線條圖示裡（同一份給現代外觀與復古 Aero
   assert.ok(hasIcon('fingerprint'))
   assert.ok(iconShapes('fingerprint').every(([tag]) => tag === 'path'))
   const css = styleCss()
-  assert.match(rule(css, '.fpm'), /border-radius:50%.*background:/, 'Aero：圓形淺色底')
-  assert.doesNotMatch(rule(css, '.fpm'), /display:none/, 'Aero 也要看得到（不像 .lic 只給現代外觀）')
+  const fpm = [...css.matchAll(/(?:^|[}\n])\.fpm\{([^}]*)\}/g)].map(m => m[1]).join(';')
+  assert.match(fpm, /border-radius:50%/, 'Aero：圓形')
+  assert.match(fpm, /background:/, 'Aero：淺色底')
+  assert.doesNotMatch(fpm, /display:none/, 'Aero 也要看得到（不像 .lic 只給現代外觀）')
   assert.match(rule(css, '.fpm-tip'), /right:calc\(100% \+ 6px\);top:50%/, '說明放在圖示左邊')
   assert.match(skinCss('modern'), /:root\[data-skin="modern"\] \.fpm\{background:none;border:0/, '現代：線條版、不加底圈')
   const src = read('ui/lib/device/fp-mark.mjs')
@@ -60,10 +62,8 @@ test('指紋圖形放在線條圖示裡（同一份給現代外觀與復古 Aero
 })
 
 test('接線：電腦版只有手機那幾列畫圖示；兩邊都註冊元件；沒有舊膠囊與狀態行的死碼', () => {
-  // 設備列搬進 AsnDeviceRow（#1763 C7a）：殼只替手機（不含本機）算 deskFpMark，元件畫 <fp-mark>
   assert.match(read('ui/parts/device-list.mjs'), /<fp-mark v-if="fp" :kind="fp\.kind" :label="fp\.label">/)
-  assert.match(read('ui/pages/m/m.js'), /app\.component\('fp-mark', FpMark\)/)
-  assert.doesNotMatch(read('ui/pages/m/m.html'), /:on="|tagConfirmed|tagUnconfirmed/)
+  assert.match(read('ui/lib/settings/settings-panel.mjs'), /components: \{[^}]*\bFpMark\b/)
   assert.doesNotMatch(styleCss() + read('ui/themes/base/mobile.css'), /\.dv-line\{|\.m-dv-line\{|\.dv-tag\.fp\{/)
 })
 

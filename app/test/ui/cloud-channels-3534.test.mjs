@@ -62,7 +62,7 @@ test('#3534 貼給頻道的說明：有技能說明網址與加入指令，名�
   assert.ok(t.includes(SKILL_URL))
   assert.ok(t.includes(`node claim.mjs --join CODE123 --name '小明'\\''s'`))
   assert.ok(t.includes('不要寫進檔案'))
-  assert.equal(SKILL_URL, 'https://asnmessenger.web.app/skill/asn-cloud-agent.md')
+  assert.equal(SKILL_URL, 'https://myasn.app/skill/asn-cloud-agent.md')
 })
 
 test('#3534 流程：打開就讀清單；選頻道帶入、預設名字是頻道名、改名後按加入拿到要貼的說明；複製', async () => {
@@ -125,7 +125,6 @@ test('#3534 流程：後台拒絕就停在取名那一步、顯示原因；讀�
 test('#3534 接線：配對流程帶著加入夥伴的子流程；電腦設定頁與手機帳號頁都把「加入夥伴」接到它；桌面指令接到後台動作', () => {
   assert.match(read('../../ui/lib/account/cloud-claim.mjs'), /partners: createCloudChannels\(\{ api, reactive \}\)/)
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /@partners="b => cloudClaim\.partners\.show\(b\)"/)
-  assert.match(read('../../ui/pages/m/m.html'), /@partners="openPartners"/)
   const parts = read('../../ui/parts/cloud-claim.mjs')
   assert.match(parts, /<template v-if="ps\.open">/)
   assert.match(parts, /<asn-dialog v-else layout="stack" class="cc-sheet" :title="C\.title"/, '手機的加入夥伴抽屜用共用外殼（外殼自己掛 sheet 錨點）')

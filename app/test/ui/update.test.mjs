@@ -85,7 +85,7 @@ test('latest.json：欄位、網址固定 https 且編碼、時間 RFC 3339', ()
     version: '0.1.9',
     notes: '修好了',
     pub_date: '2026-10-21T08:00:00.000Z',
-    platforms: { 'windows-x86_64': { signature: 'c2ln', url: 'https://asnmessenger.web.app/update/ASN_0.1.9_x64-setup.exe' } },
+    platforms: { 'windows-x86_64': { signature: 'c2ln', url: 'https://myasn.app/update/ASN_0.1.9_x64-setup.exe' } },
   })
   assert.equal(PLATFORM, 'windows-x86_64')
   assert.equal(installerName('0.1.9'), 'ASN_0.1.9_x64-setup.exe')
@@ -136,16 +136,15 @@ test('設定：公鑰在設定檔、來源固定 https、產 .sig；私鑰不在
   assert.equal(JSON.parse(read('package.json')).scripts.release, 'node ../release/release.mjs')
 })
 
-test('官網首頁下載按鈕（0.1.111）：連到 latest.json 現在這版的安裝檔，兩顆都是；發版腳本會把連結換成新版；沒有「尚未開放」', () => {
+test('官網首頁下載按鈕（0.1.111）：連到 latest.json 現在這版的安裝檔；發版腳本會把連結換成新版；沒有「尚未開放」', () => {
   const html = fs.readFileSync(new URL('../../../site/public/index.html', import.meta.url), 'utf8')
   const latest = JSON.parse(fs.readFileSync(new URL('../../../site/public/update/latest.json', import.meta.url), 'utf8'))
   const url = latest.platforms[PLATFORM].url
-  const links = [...html.matchAll(/class="btn" href="([^"]*\/ASN_[^"/]*_x64-setup\.exe)"/g)].map(m => m[1])
-  assert.deepEqual(links, [url, url], '首頁頂部與下載區兩顆按鈕都連到 latest.json 的安裝檔（發版時 release.mjs 會自動換）')
+  const links = [...html.matchAll(/class="btn[^"]*" href="([^"]*\/ASN_[^"/]*_x64-setup\.exe)"/g)].map(m => m[1])
+  assert.deepEqual(links, [url], '首頁下載區的 Windows 按鈕連到 latest.json 的安裝檔（發版時 release.mjs 會自動換；#3957 改版後頂部的「下載」改成跳到下載區）')
   const next = installerUrl('0.2.0')
   const out = patchDownloadLink(html, next)
-  assert.deepEqual([...out.matchAll(/class="btn" href="([^"]*\/ASN_[^"/]*_x64-setup\.exe)"/g)].map(m => m[1]), [next, next])
-  // #2203：首頁另有 Google Play 的 class="btn" 按鈕，上面只比對 Windows 安裝檔那兩顆；Play 連結要在、發版改寫後也要在
+  assert.deepEqual([...out.matchAll(/class="btn[^"]*" href="([^"]*\/ASN_[^"/]*_x64-setup\.exe)"/g)].map(m => m[1]), [next])
   const PLAY = 'https://play.google.com/store/apps/details?id=tw.yooliang.asn'
   assert.ok(html.includes('href="' + PLAY + '"'), '首頁有 Google Play 連結')
   assert.ok(out.includes('href="' + PLAY + '"'), 'patchDownloadLink 之後 Play 連結仍在')

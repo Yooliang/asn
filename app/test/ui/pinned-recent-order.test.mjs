@@ -48,6 +48,5 @@ test('電腦版：分組依活躍度／廠商時，組內都是釘選在前、�
 
 test('接線：電腦版與手機都把釘選狀態交給名單排序', () => {
   assert.match(jsSource('ui/pages/list/list.js'), /query: query\.value, plainText: plain, pins: chatPins\.value \}/)
-  assert.match(jsSource('ui/pages/m/m.js'), /plainText: plain, pins: prefs\.chatPins \}/)
   assert.match(read('../../ui/lib/mobile/mobile.mjs'), /pinnedRecentOrder\(pins\)/)
 })

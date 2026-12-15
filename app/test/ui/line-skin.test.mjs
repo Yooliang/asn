@@ -101,16 +101,16 @@ test('line.css：每條規則都限定在 LINE 底下（縮圖除外）；九個
   assert.match(css, /--line-me:#9be685/, '自己的泡泡顏色是變數，擁有者拍板亮綠')
   assert.match(css, /background:var\(--line-me\)/); assert.match(css, /--line-bg:#a9bde2/)
   assert.doesNotMatch(css, /modern/, '不引用現代的變數或選擇器：自成一套')
-  for (const page of ['list', 'chat', 'panel', 'toast', 'm', 'login', 'onboard', 'askpass', 'setup-progress']) {
+  for (const page of ['list', 'chat', 'panel', 'toast', 'login', 'onboard', 'askpass', 'setup-progress']) {
     const html = read(`ui/pages/${page}/${page}.html`)
     const a = html.indexOf('href="../../themes/base/style.css"'), b = html.indexOf('href="../../themes/modern/modern.css"'), c = html.indexOf('href="../../themes/line/line.css"'), d = html.indexOf('src="../../themes/skin-boot.js"')
     assert.ok(a > 0 && b > a && c > b && d > c, `${page}.html：line.css 在 modern.css 之後、skin-boot.js 之前`)
   }
 })
 
-test('LINE 情境：電腦清單、一對一、群組、設定；手機清單、一對一、群組、設定；存檔選 LINE，探測語法正確、設定頁用真的點擊', () => {
+test('LINE 情境：電腦清單、一對一、群組、設定；存檔選 LINE，探測語法正確、設定頁用真的點擊', () => {
   const sc = SCENARIOS.filter(s => s.probe?.line)
-  assert.deepEqual(sc.map(s => s.name), ['list-line-msgs', 'list-line-group', 'list-line-list', 'list-line-settings', 'm-line-msgs', 'm-line-group', 'm-line-list', 'list-line-nav', 'list-line-nav-notice', 'list-line-nav-notice-narrow', 'list-line-chat', 'list-line-narrow', 'm-line-nav', 'm-line-chat', 'm-line-settings', 'list-line-rows', 'm-line-rows', 'list-line-compose', 'm-line-compose'])
+  assert.deepEqual(sc.map(s => s.name), ['list-line-msgs', 'list-line-group', 'list-line-list', 'list-line-settings', 'list-line-nav', 'list-line-nav-notice', 'list-line-nav-notice-narrow', 'list-line-chat', 'list-line-narrow', 'list-line-rows', 'list-line-compose'])
   for (const s of sc) {
     const me = JSON.parse(tableFor(s).store_load.values.me)
     assert.equal(me.skin, 'line', s.name); assert.equal(me.mobilePrefs.skin, 'line', s.name)

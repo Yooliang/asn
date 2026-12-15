@@ -38,8 +38,7 @@ test('別台（手機與電腦版替別台開）：Codex 一律沒有下拉；Cl
 test('隱藏的型號不在清單：解析只認 list（後端 Rust 測試鎖住）；前端對後端給的清單原樣列、第一項是不指定', () => {
   const v = modelState({ models: [entry()] }, 'codex', { where: 'local', narrow: false })
   assert.deepEqual(v.models.map(m => m.id), ['m-1', 'm-2'])
-  // 下拉第一項固定「不指定（照預設）」，其後才是清單
-  assert.match(read('ui/pages/m/m.html'), /<option value="">不指定（照預設）<\/option><option v-for="mo in lchModel\.models"/, '手機同一個寫法')
+  assert.match(read('ui/pages/list/list.html'), /<option value="">不指定（照預設）<\/option>\s*<option v-for="m in launchModel\.models"/, '窄版同一個寫法')
 })
 
 test('清單不保證完整：探測帶 partial 才出那句；沒有標記（含後台丟掉）、非 true 都不出、也不出錯', () => {
@@ -67,7 +66,6 @@ test('launchModelView 把 hint 帶到畫面；別的 kind 沒有 hint；畫面�
   assert.equal(launchModelView({ show: true, kind: 'list', vendor: 'codex', models: [], note: '' }, undefined).hint, '', '還沒讀到：沒有說明')
   assert.equal(launchModelView({ show: true, kind: 'aliases', vendor: '', models: [], note: '' }, ready).hint, '')
   assert.match(read('ui/pages/list/list.html'), /launchModel\.show &amp;&amp; launchModel\.hint/)
-  assert.match(read('ui/pages/m/m.html'), /lchModel\.show && lchModel\.hint/)
 })
 
 test('選的型號必須在目前清單裡（沿用 pickedModel）；不在就當不指定', () => {

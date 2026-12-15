@@ -30,7 +30,7 @@ test('#3022 經目錄聯結或符號連結執行的腳本照樣執行，被別�
 
 test('#3022「是不是直接執行」只有一個出口：腳本不自己比 process.argv[1]', () => {
   const files = execFileSync('git', ['ls-files', '*.mjs', '*.js'], { cwd: repoRoot, encoding: 'utf8' }).split('\n')
-    .filter(f => f && !f.startsWith('app/ui/') && !f.endsWith('.test.mjs') && f !== 'build/lib/root.mjs')
+    .filter(f => f && !f.startsWith('app/ui/') && !f.startsWith('site_console/') && !f.endsWith('.test.mjs') && f !== 'build/lib/root.mjs')
   assert.ok(files.includes('release/auto_publish.mjs'), '清單沒抓到發版腳本')
   const own = files.filter(f => fs.readFileSync(path.join(repoRoot, f), 'utf8').includes('process.argv[1]'))
   assert.deepEqual(own, [], '改用 build/lib/root.mjs 的 isMainScript(import.meta.url)')

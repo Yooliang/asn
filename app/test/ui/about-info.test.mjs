@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { ABOUT_INTRO, ABOUT_ITEMS, ABOUT_LINKS, ABOUT_MAKER, aboutView, isAboutUrl } from '../../ui/lib/update/about-info.mjs'
-import { GUIDE_ENTRY_LABEL } from '../../ui/lib/mobile/mobile-guides.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { GUIDE_ENTRY_LABEL } from '../../ui/lib/mobile/mobile-guides.mjs'
 
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8')
 
@@ -18,25 +18,25 @@ test('內容：簡介、版本、設備名稱、出品', () => {
 
 test('連結：外部網址只有官網、隱私權政策；版本紀錄與使用指引走 App 內頁', () => {
   assert.deepEqual(ABOUT_LINKS.map(l => [l.label, l.url]), [
-    ['官網', 'https://asnmessenger.web.app/'],
-    ['隱私權政策', 'https://asnmessenger.web.app/privacy'],
+    ['官網', 'https://myasn.app/'],
+    ['隱私權政策', 'https://myasn.app/privacy'],
   ])
   assert.ok(ABOUT_LINKS.every(l => /^https:\/\//.test(l.url)))
   assert.deepEqual(aboutView().items.map(i => [i.label, i.kind]), [['官網', 'link'], ['版本紀錄', 'update'], ['隱私權政策', 'link'], [GUIDE_ENTRY_LABEL, 'guide']], '順序：官網、版本紀錄、隱私權政策、使用指引')
   assert.ok(ABOUT_ITEMS.filter(i => i.kind !== 'link').every(i => !i.url), '版本紀錄、使用指引沒有網址')
-  assert.ok(isAboutUrl('https://asnmessenger.web.app/privacy')); assert.ok(isAboutUrl('https://asnmessenger.web.app/'))
-  assert.ok(!isAboutUrl('https://asnmessenger.web.app/log'), '/log 不再放行'); assert.ok(!isAboutUrl('https://evil.example/')); assert.ok(!isAboutUrl('file:///c:/x'))
+  assert.ok(isAboutUrl('https://myasn.app/privacy')); assert.ok(isAboutUrl('https://myasn.app/'))
+  assert.ok(isAboutUrl('https://asnmessenger.web.app/privacy'), '舊網域連結照樣放行'); assert.ok(isAboutUrl('https://asnmessenger.web.app/'))
+  assert.ok(!isAboutUrl('https://myasn.app/log'), '/log 不再放行'); assert.ok(!isAboutUrl('https://asnmessenger.web.app/log')); assert.ok(!isAboutUrl('https://evil.example/')); assert.ok(!isAboutUrl('file:///c:/x'))
   for (const p of ['privacy.html']) assert.ok(existsSync(new URL(`../../../site/public/${p}`, import.meta.url)), `官網少了 ${p}`)
 })
 
 test('電腦、手機都讀同一份（不各寫一次）', () => {
-  const desk = read('../../ui/lib/settings/settings-panel.mjs'), deskJs = read('../../ui/pages/list/list.js'), mob = jsSource('ui/pages/m/m.js'), mobHtml = read('../../ui/pages/m/m.html')
-  assert.match(desk, /from '\.\.\/update\/about-info\.mjs'/); assert.match(mob, /from '\.\.\/\.\.\/lib\/update\/about-info\.mjs'/)
-  assert.match(deskJs, /isAboutUrl/); assert.match(mob, /isAboutUrl/)
-  for (const s of [desk, mob, mobHtml]) assert.ok(!s.includes('Agent Sync Network') && !s.includes('/log`') && !s.includes('web.app/log'), '文字與網址只寫在 about-info.mjs')
-  // 連結列改由共用元件 AsnAboutPanel 畫（#1763 C1）：電腦在元件事件上接 act，手機接 openAboutLink；元件依 kind 送出 open-link／open-update／open-guide
+  const desk = read('../../ui/lib/settings/settings-panel.mjs'), deskJs = read('../../ui/pages/list/list.js')
+  assert.match(desk, /from '\.\.\/update\/about-info\.mjs'/)
+  assert.match(deskJs, /isAboutUrl/)
+  for (const s of [desk]) assert.ok(!s.includes('Agent Sync Network') && !s.includes('/log`') && !s.includes('web.app/log'), '文字與網址只寫在 about-info.mjs')
   assert.match(read('../../ui/parts/about-panel.mjs'), /l\.kind === 'link'\) emit\('open-link', l\.url\)/)
-  assert.match(deskJs, /case 'open-link':[^\n]*linkApi\.openLink\(value\)/); assert.match(mob, /isAboutUrl\(url\)\) openLink\(url\)\?\.catch\(/)   // 指令名在出口 openLink（#2106 ⑪）
+  assert.match(deskJs, /case 'open-link':[^\n]*linkApi\.openLink\(value\)/)
 })
 
 test('使用指引、版本紀錄：開 App 內的頁，不開外部瀏覽器', () => {
