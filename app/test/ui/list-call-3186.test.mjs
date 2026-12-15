@@ -208,6 +208,26 @@ test('#3186 l1 手機沒有通話要用的外殼就不給介面', () => {
   assert.equal(createPhoneCallApi({ shell: { call: { available: () => false } } }), null)
 })
 
+test('#4446 通話介面把傳入的語音輸入語言交給通話：英文設定開始聽時用英文，中文設定用中文', async () => {
+  for (const [lang, tag] of [['en', 'en-US'], ['zh', 'zh-TW']]) {
+    const heard = []
+    const call = {
+      available: () => true, micState: () => 'granted', requestMic() {},
+      listen: (...a) => heard.push(a), stopListen() {}, speak() {}, stopSpeak() {}, end() {},
+      onEvent: () => () => {},
+    }
+    const api = createPhoneCallApi({
+      shell: { call, keepAwake() {} }, send: async () => ({ ok: true }), log: () => {}, lang: () => lang,
+    })
+    const session = api.newCall({ hints: () => [], friendId: () => 'M1/p1' })
+    try {
+      assert.equal(await session.start(), true)
+      assert.equal(heard.length, 1)
+      assert.equal(heard[0][2], tag)
+    } finally { await session.end() }
+  }
+})
+
 function narrow({ skin, paneFace, call }) {
   const c = new Map(cases().map(x => [x.name, x])).get('claude|idle|P|ok')
   let n = null
