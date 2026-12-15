@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { MESSAGES, PLACES, LEVELS, BACKGROUNDS, SLOT_TYPES, D_THRESHOLDS, DANGER_MIN_PRIORITY, SECONDS_AUTO } from '../../ui/lib/notice/message-table.mjs'
-import { createNotify, enterD, fillText } from '../../ui/lib/notice/notify.mjs'
+import { MESSAGES, PLACES, LEVELS, BACKGROUNDS, SLOT_TYPES, D_THRESHOLDS, PUSH_THRESHOLD, ADJUST_OFF, ADJUST_MAX, DANGER_MIN_PRIORITY, SECONDS_AUTO } from '../../ui/lib/notice/message-table.mjs'
+import { createNotify, enterD, fillText, effectivePriority, pushLevel, cleanAdjust } from '../../ui/lib/notice/notify.mjs'
 import { createBannerHost, AsnBannerHost } from '../../ui/lib/notice/banner-host.mjs'
 import { barSink, bannerSink } from '../../ui/lib/notice/notify-sinks.mjs'
 import { createBarStatus } from '../../ui/lib/status/bar-status.mjs'
@@ -16,12 +16,13 @@ const read = rel => fs.readFileSync(path.join(REPO, rel), 'utf8').replace(/\r\n/
 const backendCodes = () => new Set([...read('docs/通知種類.md').matchAll(/^\| `([a-z_]{1,30})` \|/gm)].map(m => m[1]))
 const tokens = text => [...text.matchAll(/\{([a-zA-Z]+)\}/g)].map(m => m[1])
 
-export function tableErrors(table, thresholds = D_THRESHOLDS, codes = backendCodes()) {
+export function tableErrors(table, thresholds = D_THRESHOLDS, codes = backendCodes(), push = PUSH_THRESHOLD) {
   const errs = []
   const keys = new Set()
   const ths = LEVELS.map(l => thresholds[l])
   if (!ths.every(v => Number.isInteger(v) && v >= 0 && v <= 99)) errs.push('進通知分頁的四個門檻都要是 0～99 的整數')
   if (!ths.every((v, i) => i === 0 || ths[i - 1] <= v)) errs.push('門檻要危險 ≤ 警告 ≤ 資訊 ≤ 一般（越輕的門檻越高）')
+  if (!Number.isInteger(push) || push < 0 || push > 99 || push < thresholds.info) errs.push('推送門檻要是 0～99 的整數，而且不低於資訊的門檻')
   for (const r of table) {
     const w = `鍵「${r.key}」`
     if (!/^[a-z][a-z0-9_]{0,40}$/.test(r.key)) errs.push(`${w}：只用小寫英文、數字、底線`)
@@ -37,6 +38,9 @@ export function tableErrors(table, thresholds = D_THRESHOLDS, codes = backendCod
     if (!Number.isInteger(r.priority) || r.priority < 0 || r.priority > 99) errs.push(`${w}：優先序要是 0～99 的整數`)
     if (r.level === 'danger' && r.priority < DANGER_MIN_PRIORITY) errs.push(`${w}：危險的優先序要 ${DANGER_MIN_PRIORITY} 以上`)
     if (!(r.seconds === SECONDS_AUTO || (typeof r.seconds === 'number' && r.seconds >= 0))) errs.push(`${w}：秒數要是 0（不自己消失）、正數或 auto`)
+    if (typeof r.adjustable !== 'boolean') errs.push(`${w}：可調要填是或否`)
+    if (r.adjustable && (r.level === 'danger' || r.level === 'warn')) errs.push(`${w}：危險與要你動手（警告以上）不給使用者調`)
+    if (r.adjustable && !r.backend) errs.push(`${w}：第一版只有後台寄的通知種類可調`)
     if (r.place?.includes('E') && r.seconds !== 0) errs.push(`${w}：選項框要回答或處理才消失，秒數要是 0`)
     if (!r.when || typeof r.when !== 'string') errs.push(`${w}：要寫「何時出現」`)
     const slotNames = Object.keys(r.slots ?? {})
@@ -76,6 +80,14 @@ test('#4361 訊息表守門：每一條規則拿掉都抓得到', () => {
   assert.ok(tableErrors(MESSAGES, { danger: 0, warn: 60, info: 30, plain: 90 }).length > 0, '門檻不遞增')
   assert.ok(tableErrors(MESSAGES, { danger: 0, warn: 30, info: 60, plain: 120 }).length > 0, '門檻超出 0～99')
   assert.ok(tableErrors([base, base]).length > 0, '鍵重複')
+  assert.ok(bad({ adjustable: true }) > 0, '警告以上不可調')
+  assert.ok(bad({ adjustable: true, level: 'danger', priority: 90 }) > 0, '危險不可調')
+  assert.ok(bad({ adjustable: true, level: 'info', priority: 50, backend: '', place: ['C', 'A'], entry: '', background: '', seconds: 5, slots: { peer: '夥伴名' } }) > 0, '畫面提示（沒有後台已寄）不可調')
+  assert.ok(bad({ adjustable: 'yes' }) > 0, '可調要是布林')
+  assert.equal(bad({ adjustable: true, level: 'info', priority: 50, place: ['C', 'A'], entry: '', background: '', backend: 'waiting', seconds: 5, slots: { peer: '夥伴名' } }), 0, '資訊類的後台列可調')
+  assert.ok(tableErrors(MESSAGES, D_THRESHOLDS, backendCodes(), 100).length > 0, '推送門檻超出')
+  assert.ok(tableErrors(MESSAGES, D_THRESHOLDS, backendCodes(), 59).length > 0, '推送門檻低於資訊門檻')
+  assert.ok(tableErrors(MESSAGES, D_THRESHOLDS, backendCodes(), 1.5).length > 0, '推送門檻不是整數')
 })
 
 test('#4361 總表由表產生：docs/通知總表.md 和產生結果一致', () => {
@@ -234,4 +246,30 @@ test('#4361 頂端橫幅宿主：真的掛載，文字、動作鈕、關閉鈕�
     await m.nextTick()
     assert.equal(m.findAll('button').length, 0)
   } finally { m.unmount() }
+})
+
+const adj = (over = {}) => row({ level: 'info', priority: 50, adjustable: true, backend: '', ...over })
+
+test('#4361 分數：實際分數＝基礎加使用者調整，關＝-100 一定低於 0，不可調的列不受影響', () => {
+  assert.equal(ADJUST_OFF, -100)
+  for (const r of [adj({ priority: 30 }), adj({ priority: 99 }), adj({ priority: 0 })]) assert.ok(effectivePriority(r, () => ADJUST_OFF) < 0, '關掉任何基礎分都低於 0')
+  assert.equal(effectivePriority(adj(), () => 10), 60)
+  assert.equal(effectivePriority(adj({ adjustable: false }), () => ADJUST_OFF), 50, '不可調的列忽略調整值')
+  assert.deepEqual([cleanAdjust(5), cleanAdjust(1.5), cleanAdjust('5'), cleanAdjust(-101), cleanAdjust(ADJUST_MAX + 1), cleanAdjust(ADJUST_OFF)], [5, 0, 0, 0, 0, -100])
+  assert.deepEqual([pushLevel(-1), pushLevel(0), pushLevel(PUSH_THRESHOLD - 1), pushLevel(PUSH_THRESHOLD)], ['off', 'page', 'page', 'push'])
+})
+
+test('#4361 notify：使用者關掉（-100）就完全不顯示、不寫通知分頁、有 log；調高會跨過門檻', () => {
+  const C = fakeSink(), D = fakeSink(), logs = []
+  let v = ADJUST_OFF
+  const r = rig([adj({ place: ['C'], level: 'plain', priority: 50 })], { C, D }, { adjust: () => v, log: (...a) => logs.push(a.join(' ')) })
+  const res = r.notify('k', { peer: 'x' })
+  assert.deepEqual([res.ok, res.muted, res.shown, res.wroteD], [true, true, [], false])
+  assert.equal(C.calls.length + D.calls.length, 0)
+  assert.equal(logs.length, 1)
+  v = 0
+  assert.equal(r.notify('k', { peer: 'x' }).wroteD, false, '一般 50 沒到 90')
+  v = 45
+  assert.equal(r.notify('k', { peer: 'x' }).wroteD, true, '50+45=95 跨過一般的門檻 90')
+  assert.equal(D.calls.at(-1)[1].priority, 95)
 })

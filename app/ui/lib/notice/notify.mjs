@@ -1,4 +1,4 @@
-import { MESSAGES, D_THRESHOLDS, SECONDS_AUTO } from './message-table.mjs'
+import { MESSAGES, D_THRESHOLDS, PUSH_THRESHOLD, ADJUST_OFF, ADJUST_MAX, SECONDS_AUTO } from './message-table.mjs'
 import { toastDuration } from '../core/ui-kit.mjs'
 
 const TOKEN = /\{([a-zA-Z]+)\}/g
@@ -12,12 +12,18 @@ export function fillText(row, slots = {}) {
   return { ok: true, text: row.text.replace(TOKEN, (_, k) => String(slots[k])) }
 }
 
-export const enterD = (row, thresholds = D_THRESHOLDS) =>
-  !row.backend && row.place.some(p => p !== 'B') && row.priority >= thresholds[row.level]
+export const cleanAdjust = v => (Number.isInteger(v) && v >= ADJUST_OFF && v <= ADJUST_MAX ? v : 0)
+
+export const effectivePriority = (row, adjust = () => 0) => (row.adjustable ? row.priority + cleanAdjust(adjust(row.key)) : row.priority)
+
+export const pushLevel = (eff, pushThreshold = PUSH_THRESHOLD) => (eff < 0 ? 'off' : eff >= pushThreshold ? 'push' : 'page')
+
+export const enterD = (row, thresholds = D_THRESHOLDS, priority = row.priority) =>
+  !row.backend && row.place.some(p => p !== 'B') && priority >= thresholds[row.level]
 
 export const noticeSeconds = (row, text) => (row.seconds === SECONDS_AUTO ? toastDuration('fail', text) / 1000 : row.seconds)
 
-export function createNotify({ table = MESSAGES, thresholds = D_THRESHOLDS, sinks = {}, foreground = () => true, now = () => Date.now(), log = (...a) => console.info(...a) } = {}) {
+export function createNotify({ table = MESSAGES, thresholds = D_THRESHOLDS, sinks = {}, adjust = () => 0, foreground = () => true, now = () => Date.now(), log = (...a) => console.info(...a) } = {}) {
   const rows = new Map(table.map(r => [r.key, r]))
   const dEntries = new Map()
   const sink = p => sinks[p] ?? null
@@ -28,8 +34,10 @@ export function createNotify({ table = MESSAGES, thresholds = D_THRESHOLDS, sink
     if (!row) { log('[ASN] 通知：訊息表裡沒有這個鍵', String(key)); return { ok: false, why: 'unknown-key' } }
     const filled = fillText(row, slots)
     if (!filled.ok) { log('[ASN] 通知：', key, filled.why); return { ok: false, why: 'bad-slots' } }
+    const eff = effectivePriority(row, adjust)
+    if (eff < 0) { log('[ASN] 通知：使用者已調低到不通知', key); return { ok: true, shown: [], wroteD: false, muted: true } }
     const friendId = typeof ctx.friendId === 'string' ? ctx.friendId : ''
-    const msg = { key, text: filled.text, level: row.level, priority: row.priority, seconds: noticeSeconds(row, filled.text), friendId, rid: ctx.rid, action: row.action ?? '', onAction: ctx.onAction }
+    const msg = { key, text: filled.text, level: row.level, priority: eff, seconds: noticeSeconds(row, filled.text), friendId, rid: ctx.rid, action: row.action ?? '', onAction: ctx.onAction }
     const shown = []
     const away = !foreground()
     if (away && row.background) {
@@ -41,10 +49,10 @@ export function createNotify({ table = MESSAGES, thresholds = D_THRESHOLDS, sink
     }
     for (const p of row.also) if (seen(p, msg, ctx)) { sink(p).show(msg, ctx); shown.push(p) }
     let wroteD = false
-    if (enterD(row, thresholds) && sink('D')?.write) {
+    if (enterD(row, thresholds, eff) && sink('D')?.write) {
       const dkey = [key, friendId, msg.text].join('\x00')
       const prev = dEntries.get(dkey)
-      const entry = { dkey, key, text: msg.text, level: row.level, priority: row.priority, friendId, at: now(), count: (prev?.count ?? 0) + 1, ended: false }
+      const entry = { dkey, key, text: msg.text, level: row.level, priority: eff, friendId, at: now(), count: (prev?.count ?? 0) + 1, ended: false }
       dEntries.set(dkey, entry)
       sink('D').write({ ...entry })
       wroteD = true
@@ -66,9 +74,11 @@ export function createNotify({ table = MESSAGES, thresholds = D_THRESHOLDS, sink
 }
 
 const registry = {}
+let adjustNow = () => 0
+export const setAdjust = f => { adjustNow = typeof f === 'function' ? f : () => 0 }
 export const registerSink = (place, s) => { registry[place] = s; return () => { if (registry[place] === s) delete registry[place] } }
 let foregroundNow = () => true
 export const setForeground = f => { foregroundNow = typeof f === 'function' ? f : () => true }
-const shared = createNotify({ sinks: registry, foreground: () => foregroundNow() })
+const shared = createNotify({ sinks: registry, adjust: key => adjustNow(key), foreground: () => foregroundNow() })
 export const notify = shared.notify
 export const withdraw = shared.withdraw
