@@ -91,9 +91,6 @@ export const ChatPane = {
       props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice, scrollDown,
       getKeep,setKeep, setHoldUntil, shotOk, viewer, stepViewer, closeViewer, bar, say, fid, send
     })
-    // header 的個人訊息：背景工作件數已經在「工作項目」大按鈕上，拿掉那段（#539 之三）；群組照舊
-    // 手機（noBar）沒有那顆按鈕，件數照樣留在個人訊息裡
-    // ---- 群組：點成員跳一對一（#1515）。只有群組裡別人的訊息、而且有成員鍵（fk）才能點；自己的訊息不能點 ----
     const canJump = m => !!(isRoom.value && props.openMember && m && m.k === 'them' && m.fk)
     const jumpLabel = m => `開啟和 ${plain(m.who || props.friend?.nick || '')} 的對話`
     function jumpMember(key) {

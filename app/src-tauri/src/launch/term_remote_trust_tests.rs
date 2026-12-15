@@ -36,3 +36,18 @@ fn _3786_資料夾沒有授權_不能打字_回白話說明_一個字都不送()
     assert_eq!(rig.svc.view_input(&id, "\r", false).unwrap_err(), err, "資料夾是空的也當沒有授權");
     assert!(sent(&rig).is_empty());
 }
+
+#[test]
+fn _3857_舊紀錄回復出來沒授權的窗_關掉重開後一開就有授權_打字放行() {
+    let (rig, _) = mux_rig();
+    let old = open_partner(&rig);
+    rig.svc.inner.lock().unwrap().sessions.iter_mut().find(|s| s.id == old).unwrap().send_granted = false;
+    assert!(rig.svc.view_input(&old, "\r", false).is_err(), "回復出來的舊列沒有授權");
+    rig.svc.stop_partner(&old).unwrap();
+    let reopened = open_partner(&rig);
+    assert_ne!(reopened, old);
+    let snap = rig.svc.view_snapshot(&reopened).unwrap();
+    assert!(snap.send_granted && snap.cwd == rig.cwd, "重開走開窗入口：有授權，資料夾是啟動資料夾");
+    rig.svc.view_input(&reopened, "\r", false).unwrap();
+    assert_eq!(sent(&rig), vec!["\r"]);
+}
