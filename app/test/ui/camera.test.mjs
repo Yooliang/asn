@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'; import { jsSource } from '../helpers/js-module.mjs'
+import { MESSAGES } from '../../ui/lib/notice/message-table.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
 
@@ -16,11 +17,13 @@ test('相機鈕只在手機的對話輸入列：chatpane 預設不放，m.html �
 test('拍照走 <input capture>（系統相機 App 拍好交回），單張、只收圖；本人取消不說話、打不開相機才說明、輸入列不卡', () => {
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(pane, /<input ref="camEl" v-if="camera" type="file" accept="image\/\*" capture="environment" hidden @change="pickCamera" @cancel="cameraCancelled"/)
-  const block = pane.slice(pane.indexOf('const camEl = ref(null)'), pane.indexOf('// ---- 截圖'))
-  assert.match(block, /function pickCamera\(ev\) \{ camWait\.value = false; clearTimeout\(camTimer\); bar\.withdraw\('camera'\); pickPhoto\(ev\) \}/, '拍好走跟選圖一樣的送出')
-  assert.match(block, /CAMERA_MISS = '打不開相機：請到手機的「設定 → 應用程式 → ASN → 權限」確認相機已允許/)
+  const block = pane.slice(pane.indexOf('const camEl = ref(null)'), pane.indexOf('function onPaste(ev) {'))
+  assert.match(block, /function pickCamera\(ev\) \{ camWait\.value = false; clearTimeout\(camTimer\); untell\('camera_miss'\); pickPhoto\(ev\) \}/, '拍好走跟選圖一樣的送出')
+  const miss = MESSAGES.find(r => r.key === 'camera_miss')
+  assert.match(miss.text, /打不開相機：請到手機的「設定 → 應用程式 → ASN → 權限」確認相機已允許/)
+  assert.match(block, /tell\('camera_miss', \{\}, \{ friendId: camOwner \}\)/)
   assert.match(block, /window\.addEventListener\('focus', cameraBack\)/)
   assert.match(block, /window\.removeEventListener\('focus', cameraBack\); document\.removeEventListener\('visibilitychange', cameraBack\)/, '關掉對話時拆掉監聽')
-  assert.match(block, /record: false/, '打不開相機只在條上說一次，不在對話紀錄再留一筆（#3449）')
+  assert.equal(miss.record, false, '打不開相機只在條上說一次，不在對話紀錄再留一筆（#3449）')
   assert.doesNotMatch(block, /photoBusy\.value = true/, '開相機本身不佔用忙碌狀態，取消了輸入列也不會卡住')
 })

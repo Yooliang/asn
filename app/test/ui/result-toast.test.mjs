@@ -313,7 +313,7 @@ test('#2425 AsnToast 依 at 寫行內位置：給 at 才有，手機（沒給）
 test('#2425 電腦版位置的接線：訊息區與名單區各有錨點；封存／釘選滿的呼叫端各自說 at；CSS 預設只給手機與找不到錨點時用（底部）', () => {
   assert.match(jsSource('ui/lib/chat/chatpane.mjs'), /<div class="msgs" data-toast-anchor="chat"/, '訊息區（輸入區正上方）是對話錨點')
   assert.match(read('pages/list/list.html'), /<div class="content[^"]*"[^>]*role="tabpanel" data-toast-anchor="list">/, '名單區（搜尋框與分頁列下面）是名單錨點')
-  assert.match(read('lib/chat/actionbar.mjs'), /showResult\(r\.ok \? 'ok' : 'fail', archiveResultText\(props\.friend, r\), \{ at: 'chat' \}\)/, '功能列的封存：對話視窗')
+  assert.match(read('lib/chat/actionbar.mjs'), /tell\('archive_failed', \{ text: archiveResultText\(props\.friend, r\) \}\)/, '功能列的封存失敗：對話底部條')
   assert.match(jsSource('ui/pages/list/list.js'), /showResult\(r\.ok \? 'ok' : 'fail', archiveResultText\(f, r\), \{ at: 'list' \}\)/, '名單的封存：名單區')
   assert.match(jsSource('ui/pages/list/list.js'), /showResult\('fail', r\.text, \{ at: 'list' \}\)/, '名單的釘選滿：名單區')
   const css = read('themes/base/kit.css')
@@ -374,7 +374,7 @@ test('#2425 第 2 處 電腦封存結果：封存／取消封存做完都提示�
 test('#2425 第 3 處 對話視窗功能列封存結果：封存／取消封存做完提示，ok／fail 照結果；功能列不再有 ab-note', () => {
   const src = read('lib/chat/actionbar.mjs')
   const fn = src.slice(src.indexOf("if (op === 'archive' || op === 'unarchive') {"), src.indexOf("Object.assign(opDlg, { open: true, item: { key: op"))
-  assert.match(fn, /const r = await runArchive\(props\.api, props\.friend, op === 'archive'\)\s*\n\s*showResult\(r\.ok \? 'ok' : 'fail', archiveResultText\(props\.friend, r\), \{ at: 'chat' \}\)[^\n]*\n\s*return/)
+  assert.match(fn, /const r = await runArchive\(props\.api, props\.friend, op === 'archive'\)\s*\n\s*if \(!r\.ok\) tell\('archive_failed', \{ text: archiveResultText\(props\.friend, r\) \}\)\s*\n\s*return/)
 })
 
 test('#2425 第 5 處（續）設備名回呼：本機寄信名字沒換成＝fail；對齊成功＝ok、對齊失敗＝fail（手機 notifyResult 接收第二個參數）', async () => {

@@ -27,7 +27,6 @@ import { isVoiceMsg } from '../voice/voice-mark.mjs'
 import { NOTICE_SCREEN_LABEL, noticeDevOf } from '../notice/notice.mjs'
 import { DISPLAY_ONLY_TAG } from '../partner/display-only.mjs'
 import { clockLabel, sentStateText, sysLine } from './line-chat.mjs'
-import { MEMBER_NOT_FRIEND } from '../rooms/groups.mjs'
 import { STATUS_LABEL } from '../partner/partner-status.mjs'
 import { usePaneTerm } from './chatpane/pane-term.mjs'
 import { usePaneCompose } from './chatpane/pane-compose.mjs'
@@ -35,7 +34,6 @@ import { usePanePhoto } from './chatpane/pane-photo.mjs'
 import { usePaneTalk } from './chatpane/pane-talk.mjs'
 import { usePaneUsage } from './chatpane/pane-usage.mjs'
 import { useBarLook, useBarSources, usePaneBar } from './chatpane/pane-bar.mjs'
-import { BAR_PRIORITY } from '../status/bar-status.mjs'
 import { UsageBar } from '../usage/usage-bar.mjs'
 import { CHATPANE_PROPS } from './chatpane/props.mjs'
 import { CHATPANE_TEMPLATE } from './chatpane/template.mjs'
@@ -52,8 +50,7 @@ export const ChatPane = {
   props: CHATPANE_PROPS,
   emits: ['send', 'nudge', 'toggle-dp', 'attach', 'call-state', 'group-decide', 'group-menu', 'remote-started', 'remote-ended', 'back', 'op-hold', 'op-release', 'usage-open', 'urls-open', 'bar-record', 'viewed-stop', 'viewer'],
   setup(props, { emit }) {
-    // 對話底部那一條：訊息管理員先建好，各區塊只用 say／bar.withdraw 說話（lib/status/bar-status.mjs）
-    const { bar, say, barMsg, fid } = usePaneBar({ props, emit })
+    const { bar, say, tell, untell, barMsg, fid } = usePaneBar({ props, emit })
     const {
       draft, draftKey, drafts, pickerOpen, nudgeCooling, plusOpen, onToolbarClick, replying, msgsEl, composeEl, onOpNote, onOpRecord, opLine,
       opHold, opRelease, opPressHold, opPressRelease, isRoom, opsItems, groupItems, pickMenu, isAsn,
@@ -61,7 +58,7 @@ export const ChatPane = {
       remoteOn, remoteShown, remoteTyping, remoteBar, rinEl, setRemoteBar, canRemoteInput,
       typingShown, paneTermShown, remoteLive, rvEl, typingEndedNote, inputPhase, onInputRefused,
       mSwitch, mToggle, showMsgs, showTerm, termBar, toggleTerm, showWaiting, sideCol
-    } = usePaneTerm({ props, emit, bar, say })
+    } = usePaneTerm({ props, emit, bar, tell, untell })
     const {
       composeLocked, tvEl, onTermUsed, abEl, canReopen, reopenPartner, termCompose, composeHint, composeTitle, sendLabel,
       collapsed, classes, side, displayOnly, loginText, isNotice, warn, barArrow, foldLocked, foldTip, lay,
@@ -80,7 +77,7 @@ export const ChatPane = {
       annot, startShot, annotDone, annotCancel, viewer, viewerHere, viewerOpen, zoom, zoomer, pvStyle, pvTall, onPvLoad, expired, revealSaved, openSaved,
       wantInline, imgsOf, filesOf, picState, picSrc, picBox, picActs, picNote, picBig, gridCellPx, attItems, fileItems, fileHint,
       actPhoto, openPhoto, stepViewer, swipeDown, swipeUp, swipeCancel, saveViewer, closeViewer
-    } = usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, msgsEl, composeEl, bar, say, fid })
+    } = usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, msgsEl, composeEl, tell, untell, fid })
     const {
       insertEmo, micClick, canReply, startReply, actAt, tapMsg, cancelReply, msgQuote, jumpTo,
       onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, spkOff, spkVendorKey, speakerAv, msgKey, msgTier,
@@ -89,7 +86,7 @@ export const ChatPane = {
       onBodyClick, copyMsg
     } = usePaneTalk({
       props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice, scrollDown,
-      getKeep,setKeep, setHoldUntil, shotOk, viewer, stepViewer, closeViewer, bar, say, fid, send
+      getKeep,setKeep, setHoldUntil, shotOk, viewer, stepViewer, closeViewer, tell, untell, fid, send
     })
     const canJump = m => !!(isRoom.value && props.openMember && m && m.k === 'them' && m.fk)
     const jumpLabel = m => `開啟和 ${plain(m.who || props.friend?.nick || '')} 的對話`
@@ -97,12 +94,12 @@ export const ChatPane = {
       if (!key || !props.openMember) return
       let ok = false
       try { ok = props.openMember(key, props.friend?.partners?.[key]) !== false } catch { ok = false }
-      if (!ok) say({ key: 'member', text: MEMBER_NOT_FRIEND, priority: BAR_PRIORITY.other, record: false })
+      if (!ok) tell('member_not_friend')
     }
     function onSpk(m, ev) { if (!canJump(m)) return; ev?.stopPropagation(); ev?.preventDefault(); jumpMember(m.fk) }
-    const { usageV, usageShown, usageRecalc, usageSince, usageSinceReset } = usePaneUsage({ props, isRoom, isNotice })
+    const { usageV, usageShown, usageRecalc, usageSince, usageSinceReset } = usePaneUsage({ props, isRoom, isNotice, tell })
     const viewedLine = computed(() => viewedBarLine(props.beingViewed))
-    useBarSources({ bar, say, fid, opLine, voiceNote, voiceFail, showWaiting, visible: remoteLive, viewedLine })
+    useBarSources({ tell, untell, fid, opLine, voiceNote, voiceFail, showWaiting, visible: remoteLive, viewedLine })
     const barLook = useBarLook({ props, barMsg, usageShown })
     const toPsm = computed(() => (props.friend?.room === true || props.noBar ? props.friend?.psm ?? '' : headerPsm(props.friend?.psm)))
     const waitTermOn = ref(false)

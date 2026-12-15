@@ -102,7 +102,7 @@ test('接線：只有電腦版（viewActive 沒給）走寬限，手機照舊離
   assert.match(pane, /<remote-view v-if="remoteShown && !typingShown" ref="rvEl"/)
   assert.match(pane, /<term-view v-if="termShown"[^>]*:keep="viewActive === null"/, '本機終端只有電腦版保留')
   assert.doesNotMatch(pane, /GRACE_AGAIN_LABEL|restartView|重新看<\/button>/, '條上不再有「重新看」鈕')
-  assert.match(pane, /watch\(remoteShown, on => \{ if \(!on\) \{ remoteBar\.value = null; bar\.withdraw\('remote:view'\); bar\.withdraw\('remote:input'\); typingEndedNote\.value = ''; graceView\.cancel\(\) \} \}\)/, '觀看收掉時狀態列與計時一起清')
+  assert.match(pane, /watch\(remoteShown, on => \{ if \(!on\) \{ remoteBar\.value = null; untell\('remote_info', \{ id: 'view' \}\); untell\('remote_info', \{ id: 'input' \}\); typingEndedNote\.value = ''; graceView\.cancel\(\) \} \}\)/, '觀看收掉時狀態列與計時一起清')
 })
 
 test('電腦版離開分頁而結束：終端區不放「再看一次」（也沒有「重新看」，用「終端」切換）；關掉分頁時寬限計時一起收掉', () => {

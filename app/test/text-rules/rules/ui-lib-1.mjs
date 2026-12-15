@@ -58,7 +58,7 @@ export default {
     { op: 'notMatch', pat: /phoneOpsRows\(|manageItems\(/, why: '四個入口只負責畫出來：手機 m.js 用 buildPartnerMenu，不再自己組', from: 'partner-menu.test.mjs:68', msg: 'actionbar 不再直接組管理段' },
     { op: 'notMatch', pat: /class="abtn"[^>]*aria-label="喚醒"/, why: '接線：名單右鍵用 menuItems（不另寫判斷、不重複切換模型）；喚醒按鈕與圖示；接班舊介面已清掉', from: 'partner-ops-ui.test.mjs:129', msg: '#539：喚醒不放大按鈕，改在「管理」裡（p:resume，離線才可按）', lf: true },
     { op: 'notMatch', pat: /archiveNote|ab-note|noteTimer/, why: '#2425 第 3 處 對話視窗功能列封存結果：封存／取消封存做完提示，ok／fail 照結果；功能列不再有 ab-note', from: 'result-toast.test.mjs:347', lf: true },
-    { op: 'match', pat: /import \{ AsnButton, showResult \} from '\.\.\/core\/ui-kit\.mjs'/, why: '#2425 第 3 處 對話視窗功能列封存結果：封存／取消封存做完提示，ok／fail 照結果；功能列不再有 ab-note', from: 'result-toast.test.mjs:348', lf: true },
+    { op: 'match', pat: /import \{ AsnButton \} from '\.\.\/core\/ui-kit\.mjs'/, why: '#2425 第 3 處 對話視窗功能列封存結果：封存／取消封存做完提示，ok／fail 照結果；功能列不再有 ab-note', from: 'result-toast.test.mjs:348', lf: true },
     { op: 'match', pat: /const showSubs = computed\(\(\) => slot\.value\.subs\.ok\)/, why: '功能列接上子代理按鈕：用 canOfferSubagents 把關、圖示存在、關閉視窗時停止輪詢', from: 'subagents.test.mjs:46', msg: '#539：子代理那一格由 barSlots 把關，固定顯示、用不到就反灰' },
     { op: 'match', pat: /data-slot="subs"[^>]*:aria-disabled="slot\.subs\.ok \? null : 'true'"/, why: '功能列接上子代理按鈕：用 canOfferSubagents 把關、圖示存在、關閉視窗時停止輪詢', from: 'subagents.test.mjs:47' },
     { op: 'match', pat: /src="\.\.\/\.\.\/img\/ab-agent\.svg"/, why: '功能列接上子代理按鈕：用 canOfferSubagents 把關、圖示存在、關閉視窗時停止輪詢', from: 'subagents.test.mjs:48' },

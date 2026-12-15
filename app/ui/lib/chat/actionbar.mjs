@@ -16,7 +16,8 @@ import { CONSOLE_QUERY_TIMEOUT_MS, consoleReq, engineForProfile, withTimeout } f
 import { opLineNote, runFor } from '../mobile/mobile-ops.mjs'
 import { WAKE_ENGINES, initialOpsCtx, menuItems, partnerEngine, sharedWhy } from '../partner/partner-ops.mjs'
 import { archiveResultText, runArchive } from '../partner/archive.mjs'
-import { AsnButton, showResult } from '../core/ui-kit.mjs'
+import { AsnButton } from '../core/ui-kit.mjs'
+import { usePaneTell } from './chatpane/pane-bar.mjs'
 import { briefWhy, buildPartnerMenu } from '../partner/partner-menu.mjs'
 import { AsnAvatar } from '../avatar/avatar-badge.mjs'
 import { PartnerOpDialog, PartnerOpStrip, createOpRunner, loadOpsContext } from '../partner/partner-ops-ui.mjs'
@@ -404,6 +405,7 @@ export const ActionBar = {
   emits: ['call', 'ops', 'term', 'back', 'member', 'launch-new', 'op-note', 'op-record'],
   setup(props, { emit }) {
     const { ref, computed, reactive, watch, onMounted, onBeforeUnmount } = globalThis.Vue
+    const { tell } = usePaneTell()
     const cons = reactive({ state: 'none', visible: true, busy: false, reason: '' })
     const model = reactive({ open: false, state: 'none', reason: '', current: '', items: [], st: null })
     const subs = reactive({ open: false, q: null })
@@ -522,7 +524,7 @@ export const ActionBar = {
       const op = key.slice(2)
       if (op === 'archive' || op === 'unarchive') {
         const r = await runArchive(props.api, props.friend, op === 'archive')
-        showResult(r.ok ? 'ok' : 'fail', archiveResultText(props.friend, r), { at: 'chat' })   // 對話視窗：放在訊息區下緣、輸入區上方
+        if (!r.ok) tell('archive_failed', { text: archiveResultText(props.friend, r) })
         return
       }
       Object.assign(opDlg, { open: true, item: { key: op, ok: true, reason: '' } })

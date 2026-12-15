@@ -1,6 +1,8 @@
 import { ROSTER_FAIL_TEXT, ROSTER_FAIL_ACTION } from '../roster/roster-fail-bar.mjs'
 
 import { BAR_PRIORITY } from '../status/bar-status.mjs'
+import { SAVED_OK_TEXT } from '../photo/photo-inline.mjs'
+import { MEMBER_NOT_FRIEND } from '../rooms/groups.mjs'
 
 const P = Object.freeze({ ...BAR_PRIORITY, rosterFail: 60, askPending: 80 })
 
@@ -10,27 +12,197 @@ export const LEVELS = Object.freeze(['danger', 'warn', 'info', 'plain'])
 export const LEVEL_NAME = Object.freeze({ danger: '危險', warn: '警告', info: '資訊', plain: '一般' })
 export const BACKGROUNDS = Object.freeze(['F', '系統通知', '推播'])
 export const SLOT_TYPES = Object.freeze(['夥伴名', '電腦名', '檔名', '白話'])
-export const D_THRESHOLDS = Object.freeze({ danger: 0, warn: 30, info: 60, plain: 90 })
+export const D_THRESHOLDS = Object.freeze({ danger: 0, warn: 30, info: 60, plain: 99 })
 export const PUSH_THRESHOLD = 70
 export const ADJUST_MUTE = -100
 export const ADJUST_MAX = 99
 export const DANGER_MIN_PRIORITY = 80
 export const SECONDS_AUTO = 'auto'
 
+const CAMERA_MISS = '打不開相機：請到手機的「設定 → 應用程式 → ASN → 權限」確認相機已允許；也可以改按「傳照片」從相簿選。'
+
 export const MESSAGES = Object.freeze([
   Object.freeze({
-    key: 'waiting_reply',
+    key: 'waiting_reply', group: 'waiting', tone: 'plain', record: false,
     adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
     level: 'plain', priority: P.other, seconds: 3,
     text: '✎ 已送出，等對方回信…', slots: {},
     when: '信送出後，那位夥伴還沒回信時；只顯示 3 秒，還在等也不再出現，直到下一次送出',
   }),
   Object.freeze({
-    key: 'save_done',
+    key: 'save_done', group: 'save', tone: 'ok', record: false,
     adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
     level: 'plain', priority: P.save, seconds: 5,
-    text: '已儲存', slots: {},
+    text: SAVED_OK_TEXT, slots: {},
     when: '附件或照片存檔成功；不寫存到哪、不留記錄',
+  }),
+  Object.freeze({
+    key: 'save_failed', group: 'save', tone: 'fail', record: undefined,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.failure, seconds: 'auto',
+    text: '{text}', slots: { text: '白話' },
+    when: '附件存檔、分享失敗；白話一句，原文只進 log；失敗會留記錄',
+  }),
+  Object.freeze({
+    key: 'photo_step', group: 'photo', tone: 'working', record: undefined,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.progress, seconds: 0,
+    text: '{text}', slots: { text: '白話' },
+    when: '一次送多張照片時，目前傳到第幾張；傳完撤回',
+  }),
+  Object.freeze({
+    key: 'photo_done', group: 'photo', tone: 'plain', record: undefined,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 5,
+    text: '{text}', slots: { text: '白話' },
+    when: '照片送完的摘要（全部成功）',
+  }),
+  Object.freeze({
+    key: 'photo_failed', group: 'photo', tone: 'fail', record: undefined,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.failure, seconds: 'auto',
+    text: '{text}', slots: { text: '白話' },
+    when: '照片送出或截圖失敗，或送出摘要裡有失敗的；留記錄',
+  }),
+  Object.freeze({
+    key: 'photo_busy', group: 'photo', tone: 'plain', record: undefined,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 5,
+    text: '還在傳前面選的照片，傳完再貼。', slots: {},
+    when: '前一批照片還在傳時又貼上新的，不插隊',
+  }),
+  Object.freeze({
+    key: 'camera_miss', group: 'camera', tone: 'fail', record: false,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.failure, seconds: 'auto',
+    text: CAMERA_MISS, slots: {},
+    when: '手機按了拍照但相機沒開起來（兩秒內就回到 ASN）；不留記錄',
+  }),
+  Object.freeze({
+    key: 'jump_note', group: 'jump', tone: 'plain', record: false,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 5,
+    text: '{text}', slots: { text: '白話' },
+    when: '點引用、跳到原訊息時找不到、太舊或載入失敗的一句白話；不留記錄',
+  }),
+  Object.freeze({
+    key: 'jump_loading', group: 'jump', tone: 'working', record: false,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.progress, seconds: 0,
+    text: '正在往前載入第 {n} 則…', slots: { n: '白話' },
+    when: '跳到很舊的訊息、正在往前載入；載到或失敗就撤回',
+  }),
+  Object.freeze({
+    key: 'member_not_friend', group: 'member', tone: 'plain', record: false,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 5,
+    text: MEMBER_NOT_FRIEND, slots: {},
+    when: '點群組成員但對方不在你的夥伴名單裡',
+  }),
+  Object.freeze({
+    key: 'op_working', group: 'op', tone: 'working', record: false,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.progress, seconds: 0,
+    text: '{text}', slots: { text: '白話' },
+    when: '夥伴操作進行中（開新夥伴、重開、換引擎…）；一個鍵一次只顯示一則，結束撤回',
+  }),
+  Object.freeze({
+    key: 'op_done', group: 'op', tone: 'ok', record: false,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.progress, seconds: 0,
+    text: '{text}', slots: { text: '白話' },
+    when: '夥伴操作完成的那一句',
+  }),
+  Object.freeze({
+    key: 'op_failed', group: 'op', tone: 'fail', record: false,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.failure, seconds: 0,
+    text: '{text}', slots: { text: '白話' },
+    when: '夥伴操作失敗的那一句；記錄由操作交接另寫',
+  }),
+  Object.freeze({
+    key: 'voice_plain', group: 'voice', tone: 'plain', record: undefined,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.voice, seconds: 0,
+    text: '{text}', slots: { text: '白話' },
+    when: '語音與通話的提示（聽、說、朗讀中）；只有看得到的窗格才說',
+  }),
+  Object.freeze({
+    key: 'voice_failed', group: 'voice', tone: 'fail', record: undefined,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.voice, seconds: 0,
+    text: '{text}', slots: { text: '白話' },
+    when: '語音與通話失敗的那一句；新的才留記錄',
+  }),
+  Object.freeze({
+    key: 'remote_info', group: 'remote', tone: 'info', record: false,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.remoteInfo, seconds: 0,
+    text: '{text}', slots: { text: '白話' },
+    when: '看或打字別台電腦畫面時，純資訊那一句（最低）',
+  }),
+  Object.freeze({
+    key: 'remote_ask', group: 'remote', tone: 'ask', record: false,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.remoteHint, seconds: 0,
+    text: '{text}', slots: { text: '白話' },
+    when: '看或打字別台畫面：等對方允許那一句（快到期時帶固定尾巴）',
+  }),
+  Object.freeze({
+    key: 'remote_warn', group: 'remote', tone: 'warn', record: false,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.remoteHint, seconds: 0,
+    text: '{text}', slots: { text: '白話' },
+    when: '看或打字別台畫面：已結束或快到期的提醒',
+  }),
+  Object.freeze({
+    key: 'remote_danger', group: 'remote', tone: 'danger', record: false,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.remoteTyping, seconds: 0,
+    text: '{text}', slots: { text: '白話' },
+    when: '打字送不出去的紅字（最優先）',
+  }),
+  Object.freeze({
+    key: 'being_viewed', group: 'viewed', tone: 'danger', record: false,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: 'view',
+    level: 'danger', priority: P.beingViewed, seconds: 0,
+    text: '{text}', slots: { text: '白話' },
+    when: '別台電腦正在遠端看這台的夥伴終端；結束就撤回；後台已寄「view」，本機不寫通知分頁',
+  }),
+  Object.freeze({
+    key: 'archive_failed', group: 'archive', tone: 'fail', record: false,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.failure, seconds: 'auto',
+    text: '{text}', slots: { text: '白話' },
+    when: '封存或取消封存失敗（成功不說）；白話一句，原文只進 log',
+  }),
+  Object.freeze({
+    key: 'usage_recalc_failed', group: 'recalc', tone: 'fail', record: false,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.failure, seconds: 'auto',
+    text: '{text}', slots: { text: '白話' },
+    when: '用量重新計算失敗；條上的數字保留舊的',
+  }),
+  Object.freeze({
+    key: 'usage_since_done', group: 'since', tone: 'ok', record: false,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 4,
+    text: '{text}', slots: { text: '白話' },
+    when: '重新起算成功；數字立刻從 0 起',
+  }),
+  Object.freeze({
+    key: 'usage_since_failed', group: 'since', tone: 'fail', record: false,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.failure, seconds: 'auto',
+    text: '{text}', slots: { text: '白話' },
+    when: '重新起算失敗；手機抽屜鈕上方另留同一句',
+  }),
+  Object.freeze({
+    key: 'usage_hint_ok', group: 'usagehint', tone: 'ok', record: false,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 4,
+    text: '{text}', slots: { text: '白話' },
+    when: '按了灰掉的用量鈕時說明原因（忙著、離線）：一句白話',
   }),
   Object.freeze({
     key: 'roster_upload_failed',
