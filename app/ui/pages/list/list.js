@@ -63,6 +63,8 @@ import { AsnPageHead } from '../../parts/page-head.mjs'
 import { AsnGuidePage } from '../../parts/guide-page.mjs'
 import { RosterFailBar } from '../../lib/roster/roster-fail-bar.mjs'
 import { SysAlertBar } from '../../lib/notice/sys-alert-bar.mjs'
+import { installBanner } from '../../lib/notice/notify-sinks.mjs'
+import { setForeground } from '../../lib/notice/notify.mjs'
 import { PartnerSyncBar } from '../../lib/partner/partner-sync-bar.mjs'
 import { AsnNoticeList } from '../../lib/notice/notice-local.mjs'
 import {
@@ -523,6 +525,8 @@ const app = createApp({
   },
 })
 app.component('AsnCloudClaim', AsnCloudClaim)
+installBanner(app)
+setForeground(() => document.visibilityState !== 'hidden')
 app.component('AsnLeaveAsk', AsnLeaveAsk)
 app.component('AsnNarrowAsks', AsnNarrowAsks)
 app.component('chat-pane', ChatPane)

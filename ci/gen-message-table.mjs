@@ -1,0 +1,39 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { MESSAGES, D_THRESHOLDS, LEVEL_NAME, LEVELS, PLACE_NAME } from '../app/ui/lib/notice/message-table.mjs'
+import { enterD } from '../app/ui/lib/notice/notify.mjs'
+
+export const DOC_PATH = 'docs/通知總表.md'
+
+const cell = s => String(s ?? '').replace(/\|/g, '／').replace(/\n/g, ' ')
+const list = a => (a.length ? a.join('、') : '—')
+
+export function renderMessageTable(table = MESSAGES, thresholds = D_THRESHOLDS) {
+  const lines = [
+    '# 通知總表',
+    '',
+    '> 這份由 `app/ui/lib/notice/message-table.mjs` 用 `node ci/gen-message-table.mjs` 產生，不要手改；改表之後重新產生，守門測試 `app/test/ui/notify-table.test.mjs` 會比對。規則見 [畫面規範](畫面規範.md) 4A-5。',
+    '',
+    '位置：' + Object.entries(PLACE_NAME).map(([k, v]) => `${k} ${v}`).join('、') + '。',
+    '',
+    '進通知分頁的門檻（優先序大於等於它才進）：' + LEVELS.map(l => `${LEVEL_NAME[l]} ${thresholds[l]}`).join('、') + '。',
+    '',
+    '| 鍵 | 位置（備援序） | 同時 | 入口 | 背景 | 後台已寄 | 等級 | 優先序 | 秒數 | 進通知分頁 | 文字 | 何時出現 |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+  ]
+  for (const r of table) {
+    lines.push('| ' + [
+      `\`${r.key}\``, r.place.join('、否則 '), list(r.also), r.entry || '—', r.background || '—', r.backend ? `\`${r.backend}\`` : '—',
+      LEVEL_NAME[r.level], r.priority, r.seconds === 0 ? '不自己消失' : r.seconds === 'auto' ? '依字數 6～12' : r.seconds, enterD(r, thresholds) ? '是' : '否', cell(r.text), cell(r.when),
+    ].join(' | ') + ' |')
+  }
+  return lines.join('\n') + '\n'
+}
+
+const here = fileURLToPath(import.meta.url)
+if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === pathToFileURL(here).href) {
+  const out = path.join(path.dirname(here), '..', DOC_PATH)
+  fs.writeFileSync(out, renderMessageTable())
+  console.log('已寫入', DOC_PATH)
+}

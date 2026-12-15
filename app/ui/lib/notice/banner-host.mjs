@@ -1,0 +1,54 @@
+import { AsnNote, AsnButton } from '../core/ui-kit.mjs'
+import { BAR_PRIORITY } from '../status/bar-status.mjs'
+
+export const BANNER_CLOSE = '關閉'
+
+export const bannerKind = level => (level === 'danger' || level === 'warn' ? 'warn' : 'info')
+
+export function createBannerHost({ setTimer = (f, ms) => setTimeout(f, ms), clearTimer = h => clearTimeout(h), log = (...a) => console.info(...a) } = {}) {
+  const items = new Map()
+  const subs = new Set()
+  let seq = 0
+  const emit = () => { for (const f of [...subs]) { try { f() } catch (e) { log('[ASN] 頂端橫幅：訂閱者出錯', String(e?.message ?? e)) } } }
+  const drop = key => { const it = items.get(key); if (!it) return false; if (it.handle !== null) clearTimer(it.handle); items.delete(key); return true }
+  const ordered = () => [...items.values()].sort((a, b) => b.priority - a.priority || b.seq - a.seq)
+
+  function show(msg = {}) {
+    const key = typeof msg.key === 'string' ? msg.key : ''
+    const text = typeof msg.text === 'string' ? msg.text.trim() : ''
+    if (!key || !text) { log('[ASN] 頂端橫幅：沒有鍵或沒有字，不顯示'); return false }
+    const needsAction = msg.level === 'warn' || msg.level === 'danger'
+    if (needsAction && !msg.action) { log('[ASN] 頂端橫幅：警告與危險一定要附動作，不顯示', key); return false }
+    drop(key)
+    const it = { key, text, level: msg.level, priority: Number.isFinite(msg.priority) ? msg.priority : BAR_PRIORITY.other, action: msg.action ?? '', onAction: typeof msg.onAction === 'function' ? msg.onAction : null, closable: msg.closable !== false, seq: ++seq, handle: null }
+    if (Number.isFinite(msg.seconds) && msg.seconds > 0) it.handle = setTimer(() => { if (items.get(key) === it) { items.delete(key); emit() } }, Math.round(msg.seconds * 1000))
+    items.set(key, it)
+    emit()
+    return true
+  }
+  const withdraw = key => { const had = drop(key); if (had) emit(); return had }
+  const dismiss = key => { const it = items.get(key); if (!it || !it.closable) return false; return withdraw(key) }
+  const current = () => { const it = ordered()[0]; return it ? { key: it.key, text: it.text, level: it.level, kind: bannerKind(it.level), action: it.action, closable: it.closable, queued: items.size - 1 } : null }
+  const act = key => { const it = items.get(key); if (!it?.onAction) return false; it.onAction(); return true }
+  const subscribe = f => { subs.add(f); return () => subs.delete(f) }
+  return { show, withdraw, dismiss, current, act, subscribe, visible: () => items.size > 0, size: () => items.size }
+}
+
+export const bannerHost = createBannerHost()
+
+export const AsnBannerHost = {
+  name: 'AsnBannerHost',
+  components: { AsnNote, AsnButton },
+  props: { host: { type: Object, default: null } },
+  setup(props) {
+    const { ref, onMounted, onBeforeUnmount } = globalThis.Vue
+    const h = () => props.host ?? bannerHost
+    const cur = ref(h().current())
+    let off = null
+    onMounted(() => { cur.value = h().current(); const host = h()
+      off = host.subscribe(() => { cur.value = host.current() }) })
+    onBeforeUnmount(() => { if (off) off() })
+    return { cur, run: key => h().act(key), close: key => h().dismiss(key), BANNER_CLOSE }
+  },
+  template: `<asn-note v-if="cur" :kind="cur.kind" banner :key="cur.key">{{ cur.text }}<template v-if="cur.action || cur.closable" #action><asn-button v-if="cur.action" level="text" @click="run(cur.key)">{{ cur.action }}</asn-button><asn-button v-if="cur.closable" level="text" @click="close(cur.key)">{{ BANNER_CLOSE }}</asn-button></template></asn-note>`,
+}
