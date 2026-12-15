@@ -10,6 +10,7 @@ import { enableSmokePage, listenSmokePage, makeSmokeFiles } from '../smoke-input
 import { MOBILE_TOLERANCE, shardScenarios, cjkProbeSource, cjkVerdict, toolBroken, compareImages, coverage, decodePng, diffLines, encodePng, formatReport, freezeSource, isMonochrome, parseShotArgs, rowStatus, sampleScenarios, scenarioSkin, scenarioWidth, shotScenarios, sideBySide, snapshotSource, strictFailed, UNSTABLE_SCENARIOS, isPassing } from './ui-shots-lib.mjs'
 import { baseSettingKeys, isNewSettingPage, loadIntended, setPageProblem } from './ui-shots-intended.mjs'
 import { applyRepeatProbe, diffMask, diffStats, exactScenarios, formatRepeatReport, repeatStateSource } from './ui-shots-repeat.mjs'
+import { explainRow } from './ui-shots-explain.mjs'
 
 const fatal = m => { console.error(`畫面截圖比對無法執行：${m}`); process.exit(2) }
 
@@ -159,10 +160,11 @@ async function shootAll(cdp, bases) {
     const sc = scenarios[i]
     const ts = Date.now()
     const row = { name: sc.name, page: sc.page.split('?')[0], width: scenarioWidth(sc), skin: scenarioSkin(sc), intended: intended.names.get(sc.name)?.file }
+    const seen = {}
     try {
       const a = await runShot(cdp, sc, bases[0], { wantCjk: !cjk, isNew: isNewSettingPage(sc, baseKeys) })
       const b = await runShot(cdp, sc, bases[1])
-      save('base', sc.name, a); save('new', sc.name, b)
+      save('base', sc.name, a); save('new', sc.name, b); Object.assign(seen, { base: a, next: b })
       if (a.cjk) cjk = a.cjk
       if (a.probeWhy) row.baseProbe = a.probeWhy
       if (b.probeWhy) row.newProbe = b.probeWhy
@@ -189,6 +191,7 @@ async function shootAll(cdp, bases) {
     rowAt[i] = row
     const st = rowStatus(row, { pixelTolerance: opts.pixelTolerance, tolerance: opts.tolerance })
     console.log(`${isPassing(st) ? '✓' : '✗'} [${++done}/${scenarios.length}] ${sc.name} 結構 ${row.structDiff ?? '—'} 像素 ${row.pixel ? (row.pixel.ratio * 100).toFixed(3) + '%' : '—'}${st === 'ok' ? '' : ` ${st}`} ${((Date.now() - ts) / 1000).toFixed(1)}s`)
+    if (st !== 'ok' || row.pixel?.diff) for (const line of explainRow(row, seen)) console.log(`    ${sc.name}｜${line}`)
    }
   }
   await Promise.all(Array.from({ length: Math.min(opts.jobs, scenarios.length) }, work))
