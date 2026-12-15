@@ -91,3 +91,11 @@ test('#4306 截圖與量測用的瀏覽器關掉部分重畫：同一份程式�
   const shots = fs.readFileSync(new URL('../smoke/shots/ui-shots.mjs', import.meta.url), 'utf8')
   assert.match(shots, /launch: \{ fixedScale: true, detailed: true \}/)
 })
+
+test('#4306 截圖與量測用的分頁一律當作有焦點：輸入框會不會拿到焦點不再看無頭瀏覽器這次有沒有給分頁焦點', async () => {
+  const { emulateReproducible } = await import('../smoke/lib/cdp-lib.mjs')
+  const calls = []
+  await emulateReproducible(async (method, params) => { calls.push([method, params]) })
+  assert.deepEqual(calls.find(([m]) => m === 'Emulation.setFocusEmulationEnabled'), ['Emulation.setFocusEmulationEnabled', { enabled: true }])
+  assert.ok(calls.some(([m]) => m === 'Emulation.setTimezoneOverride') && calls.some(([m]) => m === 'Emulation.setEmulatedMedia'))
+})

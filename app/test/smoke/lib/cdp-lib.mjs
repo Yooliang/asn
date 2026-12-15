@@ -133,13 +133,12 @@ export const openTarget = async cdp => {
 }
 export const closeTarget = (cdp, targetId) => cdp.send('Target.closeTarget', { targetId }).catch(() => {})
 
-// 固定時區（台北）與「減少動態」：截圖、量測、紀錄每次才一樣（ui-shots、hit-targets、settings-effects）
 export const emulateReproducible = async S => {
   await S('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Taipei' })
   await S('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+  await S('Emulation.setFocusEmulationEnabled', { enabled: true })
 }
 
-// 在頁面裡算一個運算式，回傳它的值（S＝這一頁的 send）
 export const evalValue = async (S, expression, awaitPromise = false) => (await S('Runtime.evaluate', { expression, awaitPromise, returnByValue: true })).result.value
 // 截目前這一頁，回傳 PNG 的 Buffer
 export const capturePng = async S => Buffer.from((await S('Page.captureScreenshot', { format: 'png' })).data, 'base64')
