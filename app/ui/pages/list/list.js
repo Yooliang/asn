@@ -111,6 +111,7 @@ import {
 } from './startup-prefs.mjs'
 import { createPhonePush } from './phone-push.mjs'
 import { createPhoneVibrate } from './phone-vibrate.mjs'
+import { createPhonePlay } from './phone-play.mjs'
 import { accountAuthApi, phoneUsageApi } from './ops-transport.mjs'
 import { chatBarApi, opDialogApi, piLocalApi } from './ops-transport.mjs'
 import {
@@ -185,6 +186,7 @@ import { AsnLaunchNotice, AsnModelDlg } from '../../parts/launch-dialogs.mjs'
 import { LAUNCH_ACTION_TEXT } from '../../lib/launch/launch-stage.mjs'
 
 const phonePush = caps.push && !info.shot ? createPhonePush({ native: phoneShell?.push ?? null, prefs: phonePrefs, state: reactive({ value: 'unavailable' }), save: savePhonePrefs }) : null
+const phonePlay = createPhonePlay({ isPhone, rel: releases, version: () => info.version, open: url => linkApi.openLink(url), computed })
 const phoneVibrate = caps.vibrate && !info.shot ? createPhoneVibrate({ prefs: phonePrefs, save: savePhonePrefs, bridge: phoneShell }) : null
 
 const app = createApp({
@@ -315,7 +317,7 @@ const app = createApp({
       version: info.version, deviceName: selfDeviceName.value, uiLogMsg: uiLogMsg.value,
       log: buildLogView({ entries: releases.entries, current: info.version, available: upd.phase === 'idle' ? null : upd.info }),
       logNote: releasesNote(releases), logRetry: releases.phase === 'error',
-      push: phonePush?.view(), releasePush: phonePush?.release,
+      push: phonePush?.view(), releasePush: phonePush?.release, play: phonePlay.view.value ?? undefined,
     }))
     const applySetting = async (op, value) => {
       switch (op) {
@@ -396,6 +398,7 @@ const app = createApp({
         case 'launch-install-ask': toolInstall.ask(value); break
         case 'launch-install-yes': await toolInstall.confirm(); break
         case 'launch-install-no': toolInstall.decline(); break
+        case 'open-play': if (isPhone) phonePlay.open(); break
         case 'autoCheck': autoCheck.value = value === true; break
         case 'check-update': await checkUpdate(true); break
         case 'releases-retry': await reloadReleases(true); break
@@ -447,8 +450,8 @@ const app = createApp({
       wakeDevices: () => void replacePace.wake(), updateWaiting: () => upd.phase !== 'idle' && !!upd.info, phone: isPhone, settle: () => (narrowBack.busy() ? narrowBack.whenSettled() : null),
     }))
     watch(() => isPhone && (narrowSet.panel?.catKey === 'voice' || normalizeCatKey(ui.panel.setting) === 'voice'), on => { if (on) void phoneVoice.load() }, { immediate: true })
-    const narrowDevice = useDevicePane({ panel: computed(() => narrowSet.panel), viewing: fourthViewing, deviceTree, openChat, rel: releases, loadRel: reloadReleases })
-    const wideDevice = useDevicePane({ panel: computed(() => ({ catKey: 'devices', dev: wideDev.value })), viewing: wideDeviceShown, deviceTree, openChat, rel: releases, loadRel: reloadReleases })
+    const narrowDevice = useDevicePane({ panel: computed(() => narrowSet.panel), viewing: fourthViewing, deviceTree, openChat, rel: releases, loadRel: reloadReleases, playView: phonePlay.view, openPlay: phonePlay.open })
+    const wideDevice = useDevicePane({ panel: computed(() => ({ catKey: 'devices', dev: wideDev.value })), viewing: wideDeviceShown, deviceTree, openChat, rel: releases, loadRel: reloadReleases, playView: phonePlay.view, openPlay: phonePlay.open })
     watch(() => narrowSet.panel?.catKey, k => { if (k) settingShown(k) })
     const pushSettings = () => { if (ui.mode === 'split') emit('asn:settings', settingsState.value) }
     watch(settingsState, pushSettings, { deep: true })
