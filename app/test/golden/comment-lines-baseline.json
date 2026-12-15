@@ -1715,7 +1715,7 @@
     "app/ui/lib/core/swipe-pager.mjs": 11,
     "app/ui/lib/core/sync-loop.mjs": 5,
     "app/ui/lib/core/tauri.mjs": 193,
-    "app/ui/lib/core/ui-kit.mjs": 91,
+    "app/ui/lib/core/ui-kit.mjs": 89,
     "app/ui/lib/core/ui-log.mjs": 9,
     "app/ui/lib/core/value.mjs": 5,
     "app/ui/lib/core/win-size.mjs": 1,
