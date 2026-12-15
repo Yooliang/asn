@@ -22,6 +22,7 @@ export function createAskSheets({ reactive, askApi, signedIn, visible, deviceNam
   const idle = () => !sec.busy && !tq.busy && !sec.cur && !tq.cur && !sheetOpen() && signedIn() && visible()
 
   async function checkSecrets() {
+    if (sec.cur && !sec.busy) return dropAnswered()
     if (!idle()) return
     let list
     try { list = secretList(await askApi.secretPending()) } catch (e) { console.info('[ASN] 查密碼請求失敗，下一輪再查', String(e?.message ?? e)); return }
@@ -30,6 +31,14 @@ export function createAskSheets({ reactive, askApi, signedIn, visible, deviceNam
     Object.assign(sec, { cur: next, secret: '', error: '', busy: false, left: next.secondsLeft, openErr: '' })
     clearIntervalFn(secTimer)
     secTimer = setIntervalFn(() => { if (sec.left > 0) sec.left -= 1; else { secDismissed.add(sec.cur?.id); leaveSecret() } }, 1000)
+  }
+
+  async function dropAnswered() {
+    const id = sec.cur.id
+    let raw
+    try { raw = await askApi.secretPending() } catch (e) { console.info('[ASN] 查密碼請求失敗，下一輪再查', String(e?.message ?? e)); return }
+    if (!Array.isArray(raw?.requests)) return
+    if (sec.cur?.id === id && !sec.busy && !secretList(raw).some(r => r.id === id)) leaveSecret()
   }
 
   async function checkTermReqs() {

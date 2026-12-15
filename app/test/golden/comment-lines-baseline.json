@@ -723,7 +723,7 @@
     "app/src-tauri/src/relay/usage_since_tests.rs": 1,
     "app/src-tauri/src/rt.rs": 13,
     "app/src-tauri/src/rt/bounded_tests.rs": 5,
-    "app/src-tauri/src/secret_remote/confirm.rs": 23,
+    "app/src-tauri/src/secret_remote/confirm.rs": 22,
     "app/src-tauri/src/secret_remote/crypto.rs": 21,
     "app/src-tauri/src/secret_remote/desktop.rs": 5,
     "app/src-tauri/src/secret_remote/link.rs": 18,
