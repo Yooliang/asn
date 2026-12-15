@@ -1,15 +1,15 @@
 {
-  "version": "0.3.29",
-  "notes": "- 新增：設備金鑰可以用綁定短碼核准，電腦版、手機版、命令列與官網核准頁都認得，先預覽再確認\n- 新增：帶本人登入證明的設備會自動認得，畫面不再顯示指紋；忘記過的設備可以重新記住\n- 改善：外觀頁的下拉選單改成分段鈕並分區，選中的主題卡會打勾\n- 改善：設定裡多處勾選框改成開關（自動檢查更新、收發信功能、送完後按 Enter、顯示正在聽的歌、進階 Claude 頁與遠端控制、手機對話底部顯示用量列）\n- 改善：遠端控制設定搬到進階設定 Claude 的「這台電腦」\n- 改善：多處按鈕換成一致的樣式（群組對話框、確認卡片、詢問框、連接工具、切換模型、終端、手機設備詳情、通知頁、登入頁）\n- 改善：Windows 開夥伴只開在終端服務，不再每個夥伴開一扇視窗；本機看畫面改用 App 內終端\n- 改善：Claude 夥伴預設不用替代畫面，App 內終端往上捲得到歷史\n- 改善：終端與開夥伴的提示改講終端與夥伴，不再講視窗\n- 改善：組的先後順序每台電腦各自記住\n- 改善：名字不合規時，改顯示轉換好的名字\n- 改善：切換模型不關窗時，確認框不再說會關窗；目前模型照外掛回報的狀態顯示\n- 改善：電腦版窄版的門檻改成 780 寬\n- 改善：沒帶壓縮資訊的廠牌不再顯示壓縮區\n- 修正：手機冷啟動停在登入或引導畫面時，收到群組邀請也會提示\n- 修正：切換一位夥伴的模型，不再連整台電腦的預設模型一起改\n- 修正：「清新」外觀的「工具列位置：輸入框下方」現在有作用\n- 修正：窄版 360、390 寬時用量列的百分比不再被切掉\n- 修正：啟動中的暫時列可以用右鍵或窄版「⋯」選單「移除這一列」，夥伴結束後不再卡在開啟中\n- 修正：手機權限框的倒數那行帶警告符號時，也送得出去\n- 修正：agy、grok 面板在終端服務沒在用時會明確說明，不再另開視窗\n- 修正：帳號卡的雲端列放不下時會換行，離線標籤不再壓到加入夥伴鈕\n- 修正：很長的訊息排版不再變慢\n- 修正：手機忘記設備的說明文字改對",
-  "pub_date": "2026-12-14T19:37:48.980Z",
+  "version": "0.3.30",
+  "notes": "- 新增：手機設定加「語音」分類，自動念與聲音可以選，跟電腦版用同一個語音面板\n- 改善：同一個人連著講的訊息接成一串，Aero 和現代外觀也一樣，間隔 10 分鐘內只留第一則的頭像、名字與時間\n- 改善：外觀頁加上視窗與文字的預覽小圖，各項旁有「？」說明，只在電腦版有作用的會標示\n- 改善：更多設定改成開關（提醒與聲音、設備頁的允許別台切換帳號與信任登入、換帳號後自動選繼續、視窗與系統匣）\n- 改善：重新登入提醒條、帳號動作、對話的送出鈕與看大圖鈕換成一致的按鈕樣式\n- 改善：電腦版安裝檔變小，不再附帶外部終端程式\n- 修正：開新夥伴時同名的舊夥伴還在跑，第一句話只送給新開的那位；沒送出時會提示你\n- 修正：切換模型被取消或沒切成時，不再記成已切換；等太久後才回報時，整台電腦的預設模型會還原\n- 修正：切換模型的確認框沒人回答，滿五分鐘會通知你去回答\n- 修正：群組裡名字很長的英數字不再撐出橫向捲軸\n- 修正：在名單上直接打開邀請的加入框後，重新載入不會再跳出一次\n- 修正：官網核准頁取消過的碼不再多擋一次，提示與按鍵說明也補齊\n- 修正：Gemini 讀自己的對話記錄時，輸出很長也不會中止\n- 修正：無畫面的電腦遇到「對話屬於另一個帳號」的選單會自動處理，不再卡住",
+  "pub_date": "2026-12-15T08:14:20.112Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjBkd3E1aklNOGFyb2pLN0FONjFHM2lGSHMzUXpPcFVRRnh4cTZremt0azZ4MDZIYmdHSDVLWDR1dGN6ZG9rQW9uYzNFOHBDa01SenV1UGUrUDZJWmdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3Mjc3MDM4CWZpbGU6QVNOXzAuMy4yOV94NjQtc2V0dXAuZXhlCkQyTTkvZXdkZkpCZXFJbjlHa2RycG1tT0ZWR0MwNHZBYUgzN3hKd1lXV0doQ2RGTlpDemF3WjQvR003blFRYUNuWEFNWHpWckFTVjVMVkZjOEFMd0RBPT0K",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.29_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjVuTzEyOWRyUFpSRUJIRzducHg4SGNwWGMwMFU1UHZHdHlxaVEvWXh6UXZGQVZ4dmFQSm9wZGNYNklKOUJlaFRhM3k2cEx4VzlCTDFjMzVpWlVGNEFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzIyNDM3CWZpbGU6QVNOXzAuMy4zMF94NjQtc2V0dXAuZXhlCndETm95c3ZMdEJOU2I3a291MFFCeGNIekl4SURoSTczc05MUmFFSHBNUndLVFdBNlE2VCttWXdnTTNvMmlYYzZXSmtrWmwrZWw0NVNOR3RROHpaRUN3PT0K",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.30_x64-setup.exe"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybi9kQkovT3lDMElFTUZsT2JDWGUyenJ5T3llQVRqSmFlOCtTT3ZFQmdTNnY4VlNFZWhKSC9iSW1EQ3Z1dmkxZE95Rmd6R3FBN0k2SUtoTlZWNk1jbHd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3Mjc3NzQ0CWZpbGU6QVNOXzAuMy4yOV9hbWQ2NC5BcHBJbWFnZQp5VVpnc3o4Nlh5ZGIxK1EzbU1teTk2dktNZEw2SmVDNGY1RHlta2dENXh6aWFMV0xXbU5DNk84SmhsNjhrVWVqeDRweTRKUXBRdVpHWG9OaEh0c3pBdz09Cg==",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.29_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybi94d0xYcTg0YWV3VEtnNkdwYS9iZXEvUlpHRE4yeWF3ZlZwZ2JzL1NLcGR4TXlBZlArZmZTUE14Rlo2ZTZ4U2tWTEQ3eW53WTE3ZWhZR05YUDB5S0E0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzIzMTI4CWZpbGU6QVNOXzAuMy4zMF9hbWQ2NC5BcHBJbWFnZQpxUE5DeFJ4MHBLb3ZLdFcvTzFzVTJ6cFFsS3pmZkdMTEQ2MVBDZnlDZkFTZ3ZFTWlNMUxidUlCR0lQNzRsaStGV0VWOFJBNGkrZkFKQVdXdlhSNThCdz09Cg==",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.30_amd64.AppImage"
     }
   }
 }

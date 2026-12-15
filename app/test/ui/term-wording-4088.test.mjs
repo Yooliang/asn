@@ -33,3 +33,33 @@ test('#4088 代送未解鎖與終端服務關掉的說明講夥伴與終端', ()
   assert.equal(composerView({ adopted: true, sendUnlocked: false }).reason, '這位夥伴還沒允許 ASN 代送文字')
   assert.equal(TERM_SERVER_OFF_NOTE, '關掉：新開的夥伴各自開一個終端，ASN 重開時夥伴不會繼續留著。')
 })
+
+import { CHAT_NOTE_TEXT } from '../../ui/lib/chat/chat-note.mjs'
+import { CLOSED_REASONS } from '../../ui/lib/partner/partner-ops.mjs'
+
+test('#4088 設定開關與引用它的提示講開新夥伴不講開新視窗', () => {
+  assert.ok(CHAT_NOTE_TEXT.fail_consent.includes('「允許我的其他設備替這台開新夥伴」'), CHAT_NOTE_TEXT.fail_consent)
+  assert.ok(CLOSED_REASONS.noConsent.includes('「允許我的其他設備替這台開新夥伴」'), CLOSED_REASONS.noConsent)
+  assert.ok(!CHAT_NOTE_TEXT.fail_consent.includes('開新視窗') && !CLOSED_REASONS.noConsent.includes('開新視窗'))
+  assert.ok(CHAT_NOTE_TEXT.fail_unseen.includes('沒有開新夥伴') && !CHAT_NOTE_TEXT.fail_unseen.includes('開新視窗'), CHAT_NOTE_TEXT.fail_unseen)
+})
+
+import { readFileSync } from 'node:fs'
+
+test('#4088 文件與示意稿裡的開關名講開新夥伴不講開新視窗', () => {
+  const docs = [
+    'docs/design/PARTNER-OPS.md',
+    'docs/design/BRIDGE-RUST.md',
+    'docs/design/WEZTERM.md',
+    'docs/design/CLI-INSTALL-933.md',
+    'docs/design/ANDROID.md',
+    'docs/design/1852-compact-handoff/settings.html',
+  ]
+  for (const doc of docs) {
+    const text = readFileSync(new URL(`../../../${doc}`, import.meta.url), 'utf8')
+    assert.ok(!text.includes('允許我的其他設備替這台開新視窗'), doc)
+    assert.ok(text.includes('允許我的其他設備替這台開新夥伴'), doc)
+  }
+  const partnerOps = readFileSync(new URL('../../../app/src-tauri/src/bridge/partner_ops.rs', import.meta.url), 'utf8')
+  assert.ok(!partnerOps.includes('允許遠端開視窗'))
+})

@@ -311,7 +311,7 @@ export default {
     { op: 'match', pat: /關掉後，手機就不能看這台電腦上夥伴的終端/, why: '設定頁：有開關和一句寫給使用者的說明，沒有內部名詞', from: 'mobile-view-setting.test.mjs:13', lf: true },
     { op: 'match', pat: /'bridge-mobile-view'/, why: '設定頁：有開關和一句寫給使用者的說明，沒有內部名詞', from: 'mobile-view-setting.test.mjs:14', msg: '動作清單有登記', lf: true },
     { op: 'notMatch', pat: /claudeModAuto|自動安裝或更新 Claude 外掛/, why: '設定頁：Claude 外掛區塊沒有打勾框、打勾框的指令與設定都拿掉了', from: 'mod-line.test.mjs:52' },
-    { op: 'has', pat: 'label="允許我的其他設備替這台開新視窗"', why: '手機的說明用設定裡真正的字', from: 'new-computer-guide.test.mjs:126' },
+    { op: 'has', pat: 'label="允許我的其他設備替這台開新夥伴"', why: '手機的說明用設定裡真正的字', from: 'new-computer-guide.test.mjs:126' },
     { op: 'match', pat: /notifyLayout = panelLayout/, why: '版面接線：電腦殼真的掛載，「提醒與聲音」畫成 split（is-split）', from: 'notify-panel.test.mjs:136', lf: true },
     { op: 'match', pat: /notifyItems\(capsDesktop, \{ nowPlaying: narrowNowPlayingInNotify\(panelLayout\.value, \{ phone: props\.phone \}\) \}\)/, why: '版面接線：電腦殼真的掛載，「提醒與聲音」畫成 split（is-split）', from: 'notify-panel.test.mjs:137', lf: true },
     { op: 'match', pat: /<asn-notify-panel [^>]*:layout="notifyLayout"/, why: '版面接線：電腦殼真的掛載，「提醒與聲音」畫成 split（is-split）', from: 'notify-panel.test.mjs:138', lf: true },

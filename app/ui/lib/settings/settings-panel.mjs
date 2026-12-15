@@ -480,8 +480,8 @@ export const SettingsPanel = {
           <small v-if="st.guard.paused" class="guard-paused" role="status">{{ st.guard.paused }} <asn-button :disabled="st.guard.busy" @click="act('guard-resume')">恢復自動重開</asn-button></small>
         </template>
         <section class="set-card" aria-label="收發信功能" v-if="st.bridge">
-          <asn-toggle :model-value="!!st.bridge.remoteLaunch" :disabled="st.bridge.busy" label="允許我的其他設備替這台開新視窗" @change="v => act('bridge-launch', v)"></asn-toggle>
-          <small>新裝的電腦預設打開：你自己的其他設備（手機、別台電腦）可以替這台開新視窗。</small>
+          <asn-toggle :model-value="!!st.bridge.remoteLaunch" :disabled="st.bridge.busy" label="允許我的其他設備替這台開新夥伴" @change="v => act('bridge-launch', v)"></asn-toggle>
+          <small>新裝的電腦預設打開：你自己的其他設備（手機、別台電腦）可以替這台開新夥伴。</small>
           <asn-toggle :model-value="!!st.bridge.autoResume" :disabled="st.bridge.busy" label="電腦重開後自動接回夥伴" @change="v => act('bridge-auto-resume', v)"></asn-toggle>
           <small>重開前還開著、由 ASN 開的夥伴，登入 Windows 後會接回原本的對話。權限和原本相同，收到信就會繼續工作，也會用到額度。關掉就要自己按「喚醒」。</small>
           <template v-if="st.bridge.termServerSupported">
