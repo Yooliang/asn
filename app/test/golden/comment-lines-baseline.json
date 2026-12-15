@@ -1034,7 +1034,7 @@
     "app/test/smoke/smoke-inject.mjs": 16,
     "app/test/smoke/smoke-input.mjs": 31,
     "app/test/smoke/smoke-launch.mjs": 6,
-    "app/test/smoke/smoke-lib.mjs": 17,
+    "app/test/smoke/smoke-lib.mjs": 15,
     "app/test/smoke/smoke-line.mjs": 7,
     "app/test/smoke/smoke-me.mjs": 7,
     "app/test/smoke/smoke-op-tables.mjs": 4,
