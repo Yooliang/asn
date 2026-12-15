@@ -138,13 +138,24 @@ read_service() {
 
 find_other() {
   other=
+  other_bin=
+  other_user=
   [ "$has_systemd" = yes ] || return 0
   for unit in asn-inbox.service asn-respond.service; do
     if systemctl is-active --quiet "$unit"; then
       other=$unit
+      other_bin=$(systemctl show "$unit" --property=ExecStart --value | sed -n 's/^{ path=\([^ ]*\) ;.*/\1/p' | sed -n 1p)
+      other_user=$(systemctl show "$unit" --property=User --value)
+      other_user=${other_user:-root}
       return 0
     fi
   done
+}
+
+other_moved() {
+  [ "$other_user" = "$user" ] || return 1
+  moved_home=$(readlink -f "$home") || return 1
+  [ "$other_bin" = "$moved_home/.local/lib/asn-bridge/asn-bridge" ]
 }
 
 choose_home() {
@@ -160,7 +171,8 @@ choose_home() {
 pick_dest() {
   dest=$system_dir
   put=$sudo_cmd
-  [ "$has_systemd" = yes ] && [ -n "$user" ] && [ -z "$other" ] || return 0
+  [ "$has_systemd" = yes ] && [ -n "$user" ] || return 0
+  [ -z "$other" ] || other_moved || return 0
   real_home=$(readlink -f "$home") || fail "查不到家目錄 $home 的實際位置"
   plain_path "$real_home" || fail "家目錄的路徑含空白或特殊字元，不支援：$real_home"
   dest="$real_home/.local/lib/asn-bridge"
@@ -285,9 +297,34 @@ self_updating() {
   esac
 }
 
+tell_other() {
+  apart="$other 正在跑，和完整模式不能同時啟用，所以沒有安裝或改動 asn-bridge 服務；要換成完整模式請先停掉它再重跑。"
+  if [ "$other_bin" = "$dest/asn-bridge" ] && [ "$dest" != "$system_dir" ]; then
+    if [ "$changed" = yes ]; then
+      say "$other 在用的是 $dest 裡的那一份，已換成 $version；它重新啟動後才會用新版：sudo systemctl restart $other。$apart"
+    else
+      say "$other 在用的是 $dest 裡的那一份，已經是 $version，沒有換。$apart"
+    fi
+    return 0
+  fi
+  if [ "$other_bin" = "$dest/asn-bridge" ]; then
+    say "執行檔已換成 $version，但 $other 正在跑，和完整模式不能同時啟用，所以沒有安裝或改動 asn-bridge 服務。$other 重新啟動後才會用新版；要換成完整模式請先停掉它再重跑。"
+    return 0
+  fi
+  if [ -z "$other_bin" ]; then
+    how="讀不出 $other 的啟動指令，請用 systemctl cat $other 確認它跑的是哪一份 asn-bridge。"
+  else
+    case "$other_bin" in
+      */.local/lib/asn-bridge/asn-bridge) how="它是帳號 $other_user 的服務，要換它在用的那一份，請執行 curl -fsSL $script_url | sudo ASN_USER=$other_user sh。" ;;
+      *) how="要讓它也能換新，請先執行 curl -fsSL $site/move-install.sh | sudo sh -s -- --unit $other，把它搬到能從手機更新的位置，再重跑這一行。" ;;
+    esac
+  fi
+  say "執行檔已裝到 $dest（$version），但 $other 在用的不是這一份（${other_bin:-讀不出}），所以它沒有換到新版。$how$apart"
+}
+
 start_service() {
   if [ -n "$other" ]; then
-    say "執行檔已換成 $version，但 $other 正在跑，和完整模式不能同時啟用，所以沒有安裝或改動 asn-bridge 服務。$other 重新啟動後才會用新版；要換成完整模式請先停掉它再重跑。"
+    tell_other
     return 0
   fi
   find_claude
