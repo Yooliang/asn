@@ -2116,7 +2116,7 @@
     "plugins/pi/test/inbox.test.mjs": 20,
     "plugins/pi/test/rename.test.mjs": 3,
     "release/asn_cli.mjs": 9,
-    "release/auto_publish.mjs": 114,
+    "release/auto_publish.mjs": 113,
     "release/auto_publish_alive.mjs": 31,
     "release/auto_publish_core.mjs": 38,
     "release/auto_publish_platforms.mjs": 9,
