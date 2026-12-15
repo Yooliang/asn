@@ -9,8 +9,6 @@ import { RELAY_URL } from '../../vendor/relay-url.mjs'
 export const CODE_LEN = 8
 const CODE_CHAR = /[A-HJ-NP-Z2-9]/
 
-export { CLOUD_SKILL_URL }
-
 export const CLAIM_TEXT = Object.freeze({
   button: '配對',
   title: '配對雲端',
