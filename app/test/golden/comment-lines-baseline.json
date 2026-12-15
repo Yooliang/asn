@@ -1316,7 +1316,7 @@
     "app/test/ui/guard-1808-g7-failure-visible.test.mjs": 12,
     "app/test/ui/guard-1808-offline.test.mjs": 2,
     "app/test/ui/guard-1808-quota.test.mjs": 8,
-    "app/test/ui/guides.test.mjs": 4,
+    "app/test/ui/guides.test.mjs": 1,
     "app/test/ui/handover-retry-3065.test.mjs": 2,
     "app/test/ui/head-call-view.test.mjs": 1,
     "app/test/ui/head-tone.test.mjs": 5,
