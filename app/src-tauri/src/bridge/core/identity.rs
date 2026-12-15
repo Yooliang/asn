@@ -191,12 +191,19 @@ impl Core {
         let hits = match self.resolved(to_id, address) {
             Resolve::One(id) => vec![id],
             Resolve::Ambiguous(ids) => ids,
+            Resolve::NotFound if crate::bridge::name_gate::display_effective() => self.known.partners_by_alias(address),
             Resolve::NotFound => Vec::new(),
         };
         self.roster.iter().filter_map(|w| w.partner_id.as_ref()).filter(|id| hits.contains(id)).cloned().collect()
     }
 
-    /// 同 [`Core::partners_at`]，同名時取名單上排在前面的那一位
+    pub(super) fn alias_only_partner(&self, address: &str) -> Option<PartnerId> {
+        if !crate::bridge::name_gate::display_effective() || !matches!(self.resolved(None, address), Resolve::NotFound) {
+            return None;
+        }
+        self.partners_at(None, address).into_iter().next()
+    }
+
     pub(super) fn partner_at(&self, address: &str) -> Option<PartnerId> {
         self.partners_at(None, address).into_iter().next()
     }

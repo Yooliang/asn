@@ -340,3 +340,31 @@ fn _2622_名單上傳在組好之後換成轉好的名字_問的是名單顯示�
     let known = include_str!("../core/windows_known.rs");
     assert!(known.contains("self.known.assign_all(&live)"), "每輪在同一個函式裡先分配");
 }
+
+fn forward_head(r: &Rig, n: u32) -> Option<String> {
+    let id = uid(n);
+    r.h.said().into_iter().find(|t| t.starts_with("[BRIDGE-FORWARD") && t.lines().next().unwrap().contains(&format!("id={id} ")))
+}
+
+#[tokio::test]
+async fn _2498_手機照名單上轉好的名字寄信_橋找得到那個視窗_送進去的是視窗現名() {
+    let mut r = rig(&[(5001, "my partner", SID_A)], &[]).await;
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    let shown = r.last_posted();
+    assert!(shown.contains(&"my-partner".to_string()) && !shown.contains(&"my partner".to_string()), "名單上傳的是轉好的名字：{shown:?}");
+    r.h.fr.put(mail(1, json!({"to_agent": "my-partner"})));
+    r.h.core.pull("test", T0 + 2_000).await;
+    let head = forward_head(&r, 1).unwrap_or_else(|| panic!("用名單上的名字寄信卻沒有轉進視窗：{:?}", r.h.said()));
+    assert!(head.lines().next().unwrap().contains("my partner"), "送進視窗的要是現名：{head}");
+}
+
+#[tokio::test]
+async fn _2498_手機用夥伴代號寄信_轉好名字的視窗也找得到() {
+    let mut r = rig(&[(5001, "my partner", SID_A)], &[]).await;
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    let id = r.h.core.known_entry("my partner").and_then(|e| e.id).unwrap().to_string();
+    r.h.fr.put(mail(2, json!({"to_agent": id})));
+    r.h.core.pull("test", T0 + 2_000).await;
+    let head = forward_head(&r, 2).unwrap_or_else(|| panic!("用代號寄信卻沒有轉進視窗：{:?}", r.h.said()));
+    assert!(head.lines().next().unwrap().contains("my partner"), "送進視窗的要是現名：{head}");
+}
