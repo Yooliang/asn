@@ -57,10 +57,6 @@ test('手機上登入失效的鈕與黃色列都寫「重新授權」，電腦�
   }
   assert.deepEqual(await labelOf({ layout: 'stack', reloginLabel: LOGIN_LOST_TEXT.authButton }), [ENTRY_TEXT.rowButton])
   assert.deepEqual(await labelOf({}), [LOGIN_LOST_TEXT.button])
-  const mhtml = ui('pages/m/m.html')
-  assert.match(mhtml, /:relogin-label="LOGIN_LOST_TEXT\.authButton"/)
-  assert.match(mhtml, /@click="acctReloginPress\([^"]*\)">\{\{ LOGIN_LOST_TEXT\.authButton \}\}/)
-  assert.doesNotMatch(mhtml, /LOGIN_LOST_TEXT\.button/)
 })
 
 test('抽屜關掉後的提示指到真實的鈕名', () => {
@@ -83,13 +79,6 @@ test('進度格：格數跟著步數走，樣式不寫死欄數（七步不會�
 
 test('外殼接線：兩個插槽各自要有自己的授權處理，不能靠另一行頂替', () => {
   const lines = src => src.split('\n')
-  const mhtml = lines(ui('pages/m/m.html'))
-  const nu = mhtml.filter(l => l.includes('#auth-new="{ dev }"'))
-  const rw = mhtml.filter(l => l.includes('#auth-row="{ dev, account }"'))
-  assert.equal(nu.length, 1)
-  assert.equal(rw.length, 1)
-  assert.match(nu[0], /kind="new" :dev="dev" :api="acctAuth\.api" @authorize="acctAuth\.authorize"><\/asn-auth-entry>/)
-  assert.match(rw[0], /kind="row" :dev="dev" :account="account" :api="acctAuth\.api" @authorize="acctAuth\.authorize"><\/asn-auth-entry>/)
   const panel = lines(ui('lib/settings/settings-panel.mjs'))
   const pn = panel.filter(l => l.includes('#auth-new="{ dev }"'))
   const pr = panel.filter(l => l.includes('#auth-row="{ dev, account }"'))

@@ -49,9 +49,9 @@ test('#1548 說明文字只寫使用者能動手的話：不出現解釋系統�
 test('#3980 窄版「有新版」不被擠成直排：整段不拆字、放不下整段換行，工具名版本登入也不拆', () => {
   const css = styleCss()
   const rule = sel => {
-    const m = css.match(new RegExp(`\\.launch-tools \\.${sel}\\{([^}]*)\\}`))
-    assert.ok(m, `找不到 .launch-tools .${sel}`)
-    return m[1]
+    const m = [...css.matchAll(new RegExp(`\\.launch-tools \\.${sel}\\{([^}]*)\\}`, 'g'))]
+    assert.ok(m.length, `找不到 .launch-tools .${sel}`)
+    return m.map(x => x[1]).join(';')
   }
   const latest = rule('launch-latest')
   assert.match(latest, /white-space:nowrap/, '有新版整段不拆字')

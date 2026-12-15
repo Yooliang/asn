@@ -42,13 +42,13 @@ test('導覽：內頁（#461）；壞的篇目鍵退回篇目列表；舊記錄�
 })
 
 test('頁面：指引是設定分頁的一個項目、是獨立的內頁有返回；內文只用文字插值，手機頁面不用 v-html 顯示指引', () => {
-  const html = read('ui', 'pages/m/m.html')
-  const sheet = /<div class="m-pgin m-guide"[\s\S]*?<\/section>/.exec(html)[0]
-  assert.match(sheet, /<asn-phone-head chat back [^>]*@back="back">/, '左上返回')
+  const html = read('ui', 'pages/list/list.html')
+  const sheet = /<section class="nf-host" v-if="fourthViewing"[\s\S]*?<\/section>/.exec(html)[0]
+  assert.match(sheet, /<asn-phone-head v-else chat back :title="fourthTitle"[^>]*@back="fourthBack">/, '左上返回')
   assert.doesNotMatch(sheet, /v-html/, '指引頁不用 v-html')
-  assert.match(sheet, /<asn-guide-page :guides="guides" :open="guideOpen" @pick="openGuide">/)
+  assert.match(sheet, /<asn-guide-page v-if="fourthPage && fourthPage\.kind === 'guide'" :guides="narrowSet\.guides" :open="narrowSet\.guideOpen" @pick="narrowSet\.pickGuide">/)
   const part = read('ui', 'parts/guide-page.mjs')
   assert.match(part, /<guide-doc :guide="open\.guide">/)
   assert.doesNotMatch(part, /v-html/, '指引元件不用 v-html')
-  assert.match(read('ui', 'pages/m/m.js'), /app\.component\('guide-doc', GuideDoc\)/)
+  assert.match(read('ui', 'pages/list/list.js'), /app\.component\('guide-doc', GuideDoc\)/)
 })
