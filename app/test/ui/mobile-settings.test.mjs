@@ -6,7 +6,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { MOBILE_CAT_TITLE, MOBILE_SETTING_KEYS, SETTING_SHEET_KEYS, mobileSettingRows, mobileSettingTitle } from '../../ui/lib/mobile/mobile-settings.mjs'
 import { settingPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
-import { SETTING_CATS, catSummary } from '../../ui/lib/settings/settings-cats.mjs'
+import { OLD_PHONE_CLOUD_CAT, SETTING_CATS, catSummary } from '../../ui/lib/settings/settings-cats.mjs'
 import { notifySummary } from '../../ui/lib/settings/prefs.mjs'
 const THIS = fileURLToPath(import.meta.url), NAME = 'mobile' + 'CatSummary'
 import { normalizeNav, pageNav, tabNav } from '../../ui/lib/mobile/mobile.mjs'; import { jsSource } from '../helpers/js-module.mjs'
@@ -18,8 +18,8 @@ test('分類：只放手機有的設定，鍵、名稱、圖示都沿用電腦�
   const rows = mobileSettingRows({})
   assert.deepEqual(rows.map(r => r.key), MOBILE_SETTING_KEYS)
   for (const r of rows) {
-    const c = SETTING_CATS.find(x => x.key === r.key)
-    assert.ok(c, `${r.key} 不在電腦版分類裡`)   // 雲端代理也是：電腦版、手機都自己一類，標題與圖示同一份
+    const c = r.key === 'cloud' ? OLD_PHONE_CLOUD_CAT : SETTING_CATS.find(x => x.key === r.key)
+    assert.ok(c, `${r.key} 不在電腦版分類裡`)
     assert.equal(r.title, MOBILE_CAT_TITLE[r.key] ?? c.title, '手機只改 notify 的標題'); assert.equal(r.icon, c.icon)
     assert.ok(r.icon.length > 0)
   }

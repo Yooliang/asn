@@ -80,17 +80,12 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   let devBtns
   try { devBtns = mdl.findAll('button.asn-btn').length; assert.equal(mdl.findAll('button').length, devBtns, '「設備列表」畫出的按鈕全是共用按鈕') } finally { mdl.unmount() }
   assert.equal(devBtns, 4)
-  // 「設備詳情」「換新電腦」搬進 AsnDeviceDetail／AsnDeviceReplace（#1763 C7b-1）：兩段的 <asn-button 字樣一個一個照舊（沒有 v-for 併寫法），
-  // 原本在 settings-panel 的 12 顆（詳情 10 顆：返回 1、額度讀取器 4、改名／顯示回來／移除 5，換新電腦 2）只是換地方算，門檻 57 不放寬
   const moved = ((deviceDetailSplit + deviceReplaceSplit).match(/<asn-button[\s>]/g) ?? []).length
-  assert.equal(moved, 13, '詳情與換新電腦電腦版面共 13 顆共用按鈕（自動換新確認當下，確認鈕放進警示的動作位；同一時間畫面上只有一顆）')
-  // 「被擋下的提示」「忘記確認框」搬進 AsnPeerBlocked／AsnForgetConfirm（#1763 C7b-2a）：原本在 settings-panel 的 3 顆（重新認這台 1、確認框取消與確認 2）只是換地方算，門檻 57 不放寬
+  assert.equal(moved, 14, '詳情與換新電腦電腦版面共 14 顆共用按鈕（自動換新確認當下，確認鈕放進警示的動作位；同一時間畫面上只有一顆）')
   const peerBtns = (peerSplit.match(/<asn-button[\s>]/g) ?? []).length
   assert.equal(peerBtns, 3, '被擋下與忘記確認框電腦版面共 3 顆共用按鈕（搬家前後同數）')
-  // 「帳號卡」搬進 AsnAccountCard（#2698）：原本在 settings-panel 設備列的 2 顆（切換、重新登入）只是換地方算；#2723 加手機的「取消切換」1 顆，門檻 57 不放寬
   const cardBtns = (accountCard.match(/<asn-button[\s>]/g) ?? []).length
   assert.equal(cardBtns, 5, '帳號卡共 5 顆共用按鈕（切換、重新登入、取消切換，加上 #3521 雲端欄的配對、#3534 配對後的加入夥伴）')
-  // 「帳號動作」搬進 AsnAccountAction（#1763 C8b）：原本在 settings-panel 設備列下面的 3 顆（重新登入確認的先不要與確認、進度的關閉）只是換地方算，門檻 57 不放寬
   const actionBtns = (accountActionSplit.match(/<asn-button[\s>]/g) ?? []).length
   assert.equal(actionBtns, 3, '帳號動作電腦版面共 3 顆共用按鈕（先不要、確認、關閉；搬家前後同數）')
   const tabBtns = (deviceAuth.match(/<asn-button[\s>]/g) ?? []).length

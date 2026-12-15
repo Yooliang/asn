@@ -21,7 +21,7 @@ export function approveCorsHeaders(origin: string | null, action: string | null)
 
 export const USER_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const USER_CODE_RE = /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/;
-export const EXPIRES_IN_SECONDS = 900;
+export const EXPIRES_IN_SECONDS = 600;
 export const CLOUD_EXPIRES_IN_SECONDS = 600;
 export const BIND_EXPIRES_IN_SECONDS = 600;
 export const POLL_INTERVAL_SECONDS = 5;

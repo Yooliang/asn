@@ -200,10 +200,10 @@ test('#3521 核准前先查是誰申請的：查詢只送設備碼、憑證在�
   assert.match(L.doneText({ cloud: true, name: '小真', id: 'n1' }), /雲端代理「小真」/)
 })
 
-test('#3521 審查：碼過期時說要重新拿一組，主機與雲端代理的有效時間分開寫', () => {
+test('#3521 審查：碼過期時說要重新拿一組，有效時間一律 10 分鐘', () => {
   const t = L.readPeekReply(400, { error: 'invalid_code' }).text
-  assert.match(t, /主機的 15 分鐘/)
-  assert.match(t, /雲端代理的 10 分鐘/)
+  assert.match(t, /10 分鐘內有效/)
+  assert.doesNotMatch(t, /15 分鐘/)
   assert.match(t, /重新給一組/)
-  assert.match(read('site/public/link/index.html'), /主機的設備碼 15 分鐘內有效，雲端代理的 10 分鐘內有效/)
+  assert.match(read('site/public/link/index.html'), /設備碼 10 分鐘內有效/)
 })

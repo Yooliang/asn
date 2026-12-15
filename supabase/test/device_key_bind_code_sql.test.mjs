@@ -340,3 +340,14 @@ test('守門：設備取代的動作在網頁禁止清單、不在放行清單',
   assert.ok(WEB_DENIED_ACTIONS.has('device_replace'))
   assert.ok(!WEB_ALLOWED_ACTIONS.has('device_replace'))
 })
+
+test('#4251 主機的設備碼也是 10 分鐘；回退檔回到原本的 15 分鐘', { skip }, async () => {
+  const db = await boot()
+  const startHost = n => rpc(db, 'asn_device_code_start', { p_ip_hash: 'ip' + n, p_device_hash: 'd' + n, p_user_hash: 'u' + n })
+  const minutes = async n => (await db.query(`select extract(epoch from expires_at - created_at)::int r from relay.device_codes where user_hash = 'u${n}'`)).rows[0].r / 60
+  assert.equal((await startHost(1)).error, undefined)
+  assert.equal(await minutes(1), 10)
+  await db.exec(read('../rollback/20261216090000_device_code_ten_minutes_down.sql'))
+  assert.equal((await startHost(2)).error, undefined)
+  assert.equal(await minutes(2), 15)
+})

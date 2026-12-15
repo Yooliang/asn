@@ -169,6 +169,7 @@ import { useNarrowChat } from './use-narrow-chat.mjs'
 import { useNarrowAsks } from './use-narrow-asks.mjs'
 import { useDevicePane } from '../../lib/device/use-device-pane.mjs'
 import { useWideDevice } from './use-wide-device.mjs'
+import { withCloudKeys } from '../../lib/settings/wide-device.mjs'
 import { AsnNoticePage, useNarrowNotice } from '../../parts/notice-page.mjs'
 import { UsageSheet } from '../../lib/usage/usage-bar.mjs'
 import { AsnUrlsDrawer } from '../../parts/urls-drawer.mjs'
@@ -237,10 +238,10 @@ const app = createApp({
       usageShare.value = next
       sync()
     })
-    // 對話裡的選項框（asn#2439）：看著哪一位就回答哪一位。登入狀態變了，分開的對話視窗也要知道
     const deskAsk = useDeskAsk({ view, ui, friends, selfNode: info.node, signedIn: () => reloginBar.signedIn, say: addBarRecord, hub: core.hub })
     watch(() => reloginBar.signedIn, () => sync())
-    const { dev: wideDev, shown: wideDeviceShown } = useWideDevice({ ui, paneOnly, view, deviceTree, tabId: panelTabId('setting'), catOf: () => normalizeCatKey(ui.panel.setting) })
+    const cloudClaim = createCloudClaim({ api: cloudApi, reactive })
+    const { dev: wideDev, shown: wideDeviceShown } = useWideDevice({ ui, paneOnly, view, deviceTree: computed(() => withCloudKeys(deviceTree.value, cloudClaim)), tabId: panelTabId('setting'), catOf: () => normalizeCatKey(ui.panel.setting) })
     const narrowAsks = reactive(useNarrowAsks({
       reactive, enabled: () => isPhone, drawerEnabled: () => accountAuthApi?.supported?.() === true, askApi: mobileAskApi, accountAuth: accountAuthApi, verifyApi: isPhone ? knownPeers : makeDeskPeerVerify(),
       openLink: linkApi.openLink, notify: (text, kind = 'ok') => showResult(kind, text), readClipboard: () => navigator.clipboard.readText(), signedIn: () => reloginBar.signedIn, visible: () => listScreen.visible(),
@@ -505,7 +506,7 @@ const app = createApp({
       buddyMenu, buddyMenuPos, openBuddyMenu, closeBuddyMenu, buddySlots, buddyModelItem, buddyMenuOpenChat, toggleBuddyConsole,
       buddyModel, buddyModelOp, buddyModelLabel, buddyModelWhy, buddyMenuView, buddyWhyOf, pickBuddyModel, openModelConfirm, modelDlg, modelDlgText, closeModelDlg, submitModelDlg, copyModelManual,
       launchToolRows, launchPrefs, launchCwdMsg, saveLaunchPrefs,
-      narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, cloudClaim: createCloudClaim({ api: cloudApi, reactive }),
+      narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, cloudClaim,
       phoneTabs, phoneCur, phoneIndicator, phoneTabLabel, phoneTabIcon, phoneTabDot, pickPhoneTab, plusOpen, pickPlus, narrowHead, narrowHeadSub,
     }
   },

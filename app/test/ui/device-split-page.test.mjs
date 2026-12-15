@@ -145,26 +145,16 @@ test('設備摘要一行：手機沒有、離線看不到、沒收到回報只�
   assert.equal(deviceStateLine({}), '')
 })
 
-test('雲端代理自己一類：傳 stack 時只有「雲端代理」那頁畫出手機版面，設備頁、帳號頁沒有雲端代理（漏傳 :layout 會紅）', async () => {
+test('#4251 設備頁與帳號頁不放舊的雲端代理區塊；分類鍵 list.js 兩個都認；畫面上沒有「設備與帳號」', async () => {
   globalThis.Vue = Vue
   const page = async (catKey, layout) => renderToString(Vue.createSSRApp({ render: () => Vue.h(SettingsPanel, { st: state([], null), catKey, meAv: '', layout }) }))
-  assert.match(await page('cloud', 'stack'), /m-cloud[^>]*is-stack|is-stack[^>]*m-cloud/)
-  assert.match(await page('cloud', 'split'), /cloud-set[^>]*is-split|is-split[^>]*cloud-set/)
-  assert.doesNotMatch(await page('cloud', 'stack'), /is-split/)
-  for (const cat of ['devices', 'accounts']) for (const layout of ['stack', 'split']) assert.doesNotMatch(await page(cat, layout), /cloud-set|m-cloud/, `${cat}（${layout}）不放雲端代理`)
-})
-
-test('守門：分類鍵在 list.js 兩個都認；畫面上沒有「設備與帳號」；雲端代理自己一類、不在設備或帳號頁', () => {
-  const list = jsSource('ui/pages/list/list.js')
-  assert.match(list, /\['devices', 'accounts'\]\.includes\(normalizeCatKey\(ui\.panel\.setting\)\)/)
+  for (const cat of ['devices', 'accounts', 'cloud']) for (const layout of ['stack', 'split']) assert.doesNotMatch(await page(cat, layout), /cloud-set|m-cloud/, `${cat}（${layout}）不放雲端代理區塊`)
+  assert.match(jsSource('ui/pages/list/list.js'), /\['devices', 'accounts'\]\.includes\(normalizeCatKey\(ui\.panel\.setting\)\)/)
   const panel = read('ui/lib/settings/settings-panel.mjs')
   const dev = panel.slice(panel.indexOf("<template v-if=\"cat === 'devices'\">"), panel.indexOf("<template v-if=\"catKey === 'look'\">"))
   const acc = panel.slice(panel.indexOf("<template v-if=\"cat === 'accounts'\">"), panel.indexOf("<template v-if=\"cat === 'devices'\">"))
-  assert.ok(!dev.includes('<cloud-invite-panel') && !acc.includes('<cloud-invite-panel'), '設備頁、帳號頁都不放雲端代理（搬到自己一類，跟手機一樣）')
-  assert.equal((panel.match(/<cloud-invite-panel[ >]/g) || []).length, 1, '整個設定只有一處')
-  assert.ok(!read('ui/parts/cloud-panel.mjs').includes('上面的「登入狀態」'), '拆頁後上面沒有登入狀態，改請先在「個人」登入（畫面搬進共用元件，#1763 C6）')
+  assert.ok(!panel.includes('<cloud-invite-panel'), '電腦設定頁不再有雲端代理區塊')
   assert.ok(read('ui/parts/cloud-panel.mjs').includes('請先在「個人」登入'))
-  // 「我的帳號」整塊（dv-my）搬進 AsnAccountList（#1763 C8a）：殼裡只剩 <asn-account-list> 標籤；仍只在帳號頁、設備頁沒有（意圖不變）
   assert.ok(acc.includes('<asn-account-list') && !dev.includes('<asn-account-list'))
   assert.ok(!/設備與帳號/.test(read('ui/lib/settings/settings-cats.mjs').replace(/\/\/.*$/gm, '')))
 })

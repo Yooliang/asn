@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CLAIM_TEXT, CLAIM_PLATFORM, CLOUD_SKILL_URL,CLOUD_NAME_PREFIX, CODE_LEN, backKey, cleanBind, cloudNameOf, claimCodeOf, codeOfText, createCloudClaim, emptyBoxes, putChars, readPeek, requestAgeMin, claimTargetOf, typedOf } from '../../ui/lib/account/cloud-claim.mjs'
+import { CLAIM_TEXT, CLAIM_PLATFORM, CLOUD_NAME_PREFIX, CODE_LEN, backKey, cleanBind, cloudNameOf, claimCodeOf, codeOfText, createCloudClaim, emptyBoxes, putChars, readPeek, requestAgeMin, claimTargetOf, typedOf } from '../../ui/lib/account/cloud-claim.mjs'
+import { CLOUD_SKILL_URL } from '../../ui/lib/account/cloud-invite.mjs'
 import { CLOUD_TEXT } from '../../ui/lib/mobile/mobile-cloud.mjs'
 import { AsnCloudClaim } from '../../ui/parts/cloud-claim.mjs'
 import { RELAY_URL } from '../../../site/public/link/config.mjs'
@@ -244,16 +245,17 @@ test('#3521 帳號卡雲端欄沒配對時有「配對」，按了把這張卡�
 
 test('#3521 接線：配對只從帳號卡的雲端欄進來，設備清單不再有加入鈕；指令走登入憑證那一組並帶帳號', () => {
   const panel = read('../../ui/lib/settings/settings-panel.mjs')
-  assert.match(panel, /<asn-account-card [^\n]*:pairable="Boolean\(cloudClaim\)"[^\n]*@pair="b => cloudClaim\.show\(b\)"/)
+  assert.match(panel, /<asn-account-card [^\n]*:pairable="Boolean\(cloudClaim\)"[^\n]*@pair="pairCloud"/)
+  assert.match(panel, /const pairCloud = b => \{ add\.value\.start\('agent', \{ bind: b \}\); act\('open-setting', 'devices'\) \}/)
   assert.match(panel, /cloudClaim: \{ type: Object, default: null \}/)
   assert.doesNotMatch(panel, /core\/tauri\.mjs/)
   assert.doesNotMatch(panel, /<asn-device-list [^>]*:claim=/)
   assert.doesNotMatch(read('../../ui/parts/device-list.mjs'), /claim/i)
   const list = read('../../ui/pages/list/list.html')
   assert.equal((list.match(/<settings-panel [^>]*:cloud-claim="cloudClaim"/g) || []).length, 2)
-  assert.match(read('../../ui/pages/list/list.js'), /cloudClaim: createCloudClaim\(\{ api: cloudApi, reactive \}\)/)
+  assert.match(read('../../ui/pages/list/list.js'), /const cloudClaim = createCloudClaim\(\{ api: cloudApi, reactive \}\)/)
   assert.match(read('../../ui/pages/panel/panel.html'), /<settings-panel [^>]*:cloud-claim="cloudClaim"/)
-  assert.match(read('../../ui/pages/panel/panel.js'), /cloudClaim: createCloudClaim\(\{ api: cloudApi, reactive \}\)/)
+  assert.match(read('../../ui/pages/panel/panel.js'), /const cloudClaim = createCloudClaim\(\{ api: cloudApi, reactive \}\)/)
   const mh = read('../../ui/pages/m/m.html')
   assert.match(mh, /<asn-account-card [^\n]* pairable [^\n]*@pair="openClaim"/)
   assert.doesNotMatch(mh, /<asn-device-list [^>]*:claim=/)
@@ -275,7 +277,7 @@ test('#3521 接線：配對只從帳號卡的雲端欄進來，設備清單不�
   }
 })
 
-test('#3521 帳號卡上方固定一格「雲端」：沒配對寫「尚未配對」，配對後寫代理名字與「已連線」，電腦與手機版面都有', async () => {
+test('#3521 帳號卡上方固定一格「雲端」：沒配對寫「尚未配對」，配對後寫代理名字與連線圓點，電腦與手機版面都有', async () => {
   const { AsnAccountCard } = await import('../../ui/parts/account-card.mjs')
   for (const layout of ['split', 'stack']) {
     const empty = mountComponent(AsnAccountCard, { vendor: 'claude', acct: { account: 'me@example.test', plan: 'max', quota: {} }, rows: [], layout })
@@ -290,7 +292,7 @@ test('#3521 帳號卡上方固定一格「雲端」：沒配對寫「尚未配�
     const first = paired.container.querySelector('.asn-acct-devs').firstElementChild
     assert.ok(first.classList.contains('asn-acct-cloud') && first.classList.contains('is-on'), '雲端那一格在設備列上面')
     assert.equal(first.querySelector('.asn-acct-cloudname').textContent.trim(), '小真')
-    assert.equal(first.querySelector('.asn-acct-cloudstate').textContent.trim(), '已連線')
+    assert.equal(first.querySelector('.asn-acct-clouddot').getAttribute('aria-label'), '已連線')
     assert.equal(paired.container.querySelectorAll('.asn-acct-devrow').length, 1)
     paired.unmount()
   }
