@@ -310,7 +310,7 @@ test('#3521 結構：手機帳號頁的帳號卡把設備列（含雲端欄）�
   assert.match(tag, /:data-toast-anchor="footAnchor \? 'foot' : null"/)
   assert.match(card, /footAnchor: \{ type: Boolean, default: false \}/)
   assert.match(read('pages/m/m.html'), /<asn-account-card [^>]*\bfoot-anchor\b[^>]*layout="stack"/)
-  assert.doesNotMatch(read('lib/settings/settings-panel.mjs'), /foot-anchor/)
+  assert.match(read('lib/settings/settings-panel.mjs'), /<asn-account-card [^>]*:foot-anchor="accountLayout === 'stack'"/, '#4291 窄版（stack）帳號卡也要傳，電腦 split 不傳')
 })
 
 test('設備與帳號的清單頁底部沒有「關閉」鈕（左上有返回）；帳號分頁底部也沒有要避開的開關（#2923 搬到進階設定的最上面）', () => {
