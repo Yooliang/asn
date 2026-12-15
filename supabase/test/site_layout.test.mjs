@@ -20,15 +20,10 @@ const section = (html, name) => {
 const files = Object.keys(PAGES)
 const pageHtml = f => read(`site/public/${f}`)
 
-// 頁面載入的外部資源（CSP 的 default-src 'self' 會擋）：任何標籤的 src="http(s)://"、非 <a> 標籤（<link> 等）的 href="http(s)://"。
-// <a href> 是使用者點了才走的連結，不是頁面載入的資源，CSP 不管；但官網目前唯一允許的外部連結是首頁下載按鈕的安裝檔
-// （發版腳本 release/release.mjs 用 patchDownloadLink 改寫成 installerUrl(版本)），其他外部連結照樣擋，要加請先改這裡。
 const externalRefs = html => [...html.matchAll(/<([a-z][a-z0-9]*)\b[^>]*?\s(src|href)="(https?:\/\/[^"]*)"/gi)]
   .map(m => ({ tag: m[1].toLowerCase(), attr: m[2].toLowerCase(), url: m[3] }))
 const isInstallerLink = r => r.tag === 'a' && r.attr === 'href' && r.url.startsWith(UPDATE_BASE)
   && new RegExp(INSTALLER_HREF_RE.source).test(`href="${r.url}"`)
-// #2203：Google Play 的 ASN 頁面（首頁下載區 Android 卡的按鈕）與網頁版 App（首頁「線上試玩」）也是允許的外部連結，只放這兩個網址
-// Linux 版連結（AppImage／deb，發版腳本 linux_publish.mjs 的 patchLinuxLinks 維護）同樣是官網自己的下載檔
 const isLinuxLink = r => r.tag === 'a' && r.attr === 'href' && r.url.startsWith(UPDATE_BASE) && /\/ASN_\d+\.\d+\.\d+_amd64\.(?:AppImage|deb)$/.test(r.url)
 const PLAY_URL = 'https://play.google.com/store/apps/details?id=tw.yooliang.asn'
 const PLAY_ONLINE_URL = 'https://asnmessenger-app.web.app/'
@@ -135,6 +130,8 @@ test('首頁自帶頁首頁尾：用 home.css、不外連、站內連結與資�
   const css = read('site/public/home.css')
   assert.match(html, /<link rel="stylesheet" href="\/home\.css">/)
   assert.doesNotMatch(html, /href="\/style\.css"/)
+  assert.equal((html.match(/<header[\s>]/g) ?? []).length, 1, '首頁恰好一個 header')
+  assert.equal((html.match(/<footer[\s>]/g) ?? []).length, 1, '首頁恰好一個 footer')
   const header = /<header[\s\S]*?<\/header>/.exec(html)?.[0] ?? ''
   const footer = /<footer[\s\S]*?<\/footer>/.exec(html)?.[0] ?? ''
   for (const [name, part] of [['頁首', header], ['頁尾', footer]]) {
@@ -142,7 +139,9 @@ test('首頁自帶頁首頁尾：用 home.css、不外連、站內連結與資�
   }
   for (const p of ['/privacy', '/terms']) assert.ok(footer.includes(`href="${p}"`), `首頁頁尾缺 ${p}`)
   assert.deepEqual(disallowedExternal(html), [])
-  assert.deepEqual(disallowedExternal(css.replace(/url\(/g, 'src="').replace(/\)/g, '"')), [])
+  const cssRefs = [...css.matchAll(/url\(\s*(['"]?)([^)'"]*)\1\s*\)|@import\s+(?:url\(\s*)?(['"])([^'"]*)\3/g)].map(m => (m[2] ?? m[4]).trim())
+  assert.ok(cssRefs.length >= 1)
+  for (const r of cssRefs) assert.ok(/^\/(?!\/)/.test(r), `home.css 的 ${r} 不是站內路徑`)
   const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]))
   const pageExists = p => p === '/' || fs.existsSync(pub(`${p.slice(1)}.html`)) || fs.existsSync(pub(`${p.slice(1)}/index.html`))
   const hrefs = [...html.matchAll(/<a\b[^>]*\shref="([^"]*)"/g)].map(m => m[1]).filter(h => h.startsWith('/') || h.startsWith('#'))
@@ -156,7 +155,6 @@ test('首頁自帶頁首頁尾：用 home.css、不外連、站內連結與資�
     .concat([...css.matchAll(/url\(([^)]+)\)/g)].map(m => m[1]))
   assert.ok(files.length >= 10)
   for (const f of files) assert.ok(fs.existsSync(pub(f.slice(1))), `首頁用到的 ${f} 不存在`)
-  assert.equal(PLAY_ONLINE_URL, 'https://asnmessenger-app.web.app/')
   assert.ok(html.includes(`href="${PLAY_ONLINE_URL}"`) && html.includes(`href="${PLAY_URL}"`))
 })
 

@@ -1,4 +1,3 @@
-// 官網下載區「Edge 擋下載時怎麼辦」（0.2.28）：三個步驟、頁內示意區塊存在且不帶腳本與外連、用白話不寫技術名詞
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
