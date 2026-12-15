@@ -72,9 +72,9 @@
     <roster-fail-bar :show="rosterFail.show" :retrying="rosterFail.retrying" @retry="retryRoster"></roster-fail-bar>
     <sys-alert-bar :show="sysAlert.show" :retrying="sysAlert.retrying" @retry="retrySysAlert"></sys-alert-bar>
     <partner-sync-bar :show="partnerSync.show" :retrying="partnerSync.retrying" :directory="partnerSync.directory" @retry="retryPartnerSync" @open-log="openLaunchLogFolder"></partner-sync-bar>
+    <asn-banner-host></asn-banner-host>
     <div class="upd-bar" v-if="upd.phase !== 'idle'" role="status" :class="{ failed: upd.phase === 'failed', dl: upd.phase === 'installing' }">
       <span class="upd-text" v-if="upd.phase === 'available'">{{ updateNoticeText(upd.info) }}</span>
-      <!-- 下載中（#1526）：直角進度條，依百分比往右填滿，文字（%、MB）疊在上面；左右和下方那排分頁對齊（樣式在 style.css 與各外觀） -->
       <div class="upd-prog" v-else-if="upd.phase === 'installing'" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="progressPct(upd.done, upd.total) ?? undefined" :aria-valuetext="progressText(upd.done, upd.total)">
         <div class="upd-fill" :style="{ width: (progressPct(upd.done, upd.total) ?? 0) + '%' }"></div>
         <span class="upd-text">{{ progressText(upd.done, upd.total) }}</span>
