@@ -1,13 +1,13 @@
-// 官網各頁共用的「頁首（Logo＋選單）、頁尾連結、網站圖示」只在這支腳本裡寫一份，再寫進各頁的標記區段之間。
+// 官網各頁（首頁除外）共用的「頁首（Logo＋選單）、頁尾連結、網站圖示」只在這支腳本裡寫一份，再寫進各頁的標記區段之間；首頁有自己的頁首、頁尾，只套網站圖示。
 // 改選單或 Logo：編輯下面的 NAV／BRAND，執行 `node site/make-layout.mjs`；守門測試 supabase/test/site_layout.test.mjs 會檢查各頁與這份一致，忘了跑會變紅。
 // 不用前端框架也不用執行階段腳本（網站的內容安全政策不允許行內腳本），所以是「建置時產生靜態 HTML」。
-// 例外：藍圖與開發日誌兩頁的內容從資料庫讀，載入 timeline/ 底下的外部腳本（這兩頁的內容安全政策在 firebase.json 另外放寬）。
+// 例外：首頁用自己的樣式表 home.css（頁首、頁尾自帶）；藍圖與開發日誌兩頁的內容從資料庫讀，載入 timeline/ 底下的外部腳本（這兩頁的內容安全政策在 firebase.json 另外放寬）。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isMainScript } from '../build/lib/root.mjs'
 
-// 選單：固定順序，每頁都一樣；站內錨點一律寫完整連結（/#features），在任何頁面都連得到。
+// 選單：固定順序，除首頁（自帶頁首）外每頁都一樣；站內錨點一律寫完整連結（/#features），在任何頁面都連得到。
 export const NAV = [
   { key: 'home', label: '首頁', href: '/' },
   { key: 'features', label: '功能', href: '/#features' },
@@ -19,12 +19,12 @@ export const NAV = [
   { key: 'terms', label: '服務條款', href: '/terms' },
 ]
 export const BRAND = { name: 'Agent Sync Network Messenger', logo: '/img/logo.svg', alt: 'ASN 小機器人' }
-// 頁尾左邊的連結（右邊的聯絡資訊各頁自己手寫，不在這裡）
+// 頁尾左邊的連結（首頁除外；右邊的聯絡資訊各頁自己手寫，不在這裡）
 export const FOOTER_NAV = ['home', 'roadmap', 'log', 'privacy', 'terms']
 
-// 要套用的頁面（相對 site/public）：current 是選單要高亮的項目（null＝沒有對應項目）；parts 是要產生的區段
+// 要套用的頁面（相對 site/public）：current 是選單要高亮的項目（null＝沒有對應項目，首頁自帶頁首所以也是 null）；parts 是要產生的區段
 export const PAGES = {
-  'index.html': { current: null, parts: ['head'] },   // 首頁有自己的版面（home.css：頁首、頁尾都是首頁專用），只套網站圖示
+  'index.html': { current: null, parts: ['head'] },
   'privacy.html': { current: 'privacy', parts: ['head', 'header', 'footer'] },
   'terms.html': { current: 'terms', parts: ['head', 'header', 'footer'] },
   'roadmap.html': { current: 'roadmap', parts: ['head', 'header', 'footer'] },   // 內容從資料庫讀（timeline/roadmap.mjs）

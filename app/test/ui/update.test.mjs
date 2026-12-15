@@ -145,7 +145,7 @@ test('官網首頁下載按鈕（0.1.111）：連到 latest.json 現在這版的
   const next = installerUrl('0.2.0')
   const out = patchDownloadLink(html, next)
   assert.deepEqual([...out.matchAll(/class="btn[^"]*" href="([^"]*\/ASN_[^"/]*_x64-setup\.exe)"/g)].map(m => m[1]), [next])
-  // #2203：首頁另有 Google Play 的 class="btn" 按鈕，上面只比對 Windows 安裝檔那顆；Play 連結要在、發版改寫後也要在
+  // #2203：首頁下載區的 Android 卡有 Google Play 按鈕，上面只比對 Windows 安裝檔那顆；Play 連結要在、發版改寫後也要在
   const PLAY = 'https://play.google.com/store/apps/details?id=tw.yooliang.asn'
   assert.ok(html.includes('href="' + PLAY + '"'), '首頁有 Google Play 連結')
   assert.ok(out.includes('href="' + PLAY + '"'), 'patchDownloadLink 之後 Play 連結仍在')
