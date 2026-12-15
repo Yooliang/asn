@@ -1,0 +1,13 @@
+{
+  "name": "asn-console",
+  "private": true,
+  "description": "ASN 主控台：工作機版不需要安裝任何套件；這裡列的只有線上版（cloud/）部署時用",
+  "main": "cloud/index.mjs",
+  "engines": { "node": "22" },
+  "scripts": { "test": "node --test" },
+  "dependencies": {
+    "firebase-admin": "14.6.0",
+    "firebase-functions": "7.4.0"
+  },
+  "overrides": { "@firebase/util": "1.15.3" }
+}

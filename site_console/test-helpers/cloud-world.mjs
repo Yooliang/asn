@@ -1,0 +1,111 @@
+import { generateKeyPairSync } from 'node:crypto';
+import { createTick } from '../cloud/tick.mjs';
+import { OVERVIEW } from '../collector/queries.mjs';
+import { M0, mainCommit, overview, roleOf, world } from './pack-world.mjs';
+
+export const T0 = Date.UTC(2026, 11, 12, 12, 0, 0);
+export const key = generateKeyPairSync('rsa', { modulusLength: 2048 });
+export const PEM = key.privateKey.export({ type: 'pkcs1', format: 'pem' });
+
+export function fakeDb(tree = {}) {
+  const data = new Map(Object.entries(tree));
+  const writes = [];
+  const put = (path, value) => (value === null || value === undefined ? data.delete(path) : data.set(path, structuredClone(value)));
+  const db = {
+    data,
+    writes,
+    failOn: () => false,
+    now: () => T0, 
+    async get(path) {
+      if (db.failOn('get', path)) throw new Error('資料庫連不上');
+      return structuredClone(data.get(path) ?? null);
+    },
+    async set(path, value) {
+      if (db.failOn('set', path)) throw new Error('資料庫連不上');
+      writes.push(path);
+      const stamp = (v) => (v?.['.sv'] === 'timestamp' ? db.now() : v);
+      put(path, value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, stamp(v)])) : value);
+    },
+    async update(path, values) {
+      writes.push(path);
+      data.set(path, { ...(data.get(path) ?? {}), ...structuredClone(values) });
+    },
+    async swap(path, fn) {
+      fn(null);
+      const next = fn(structuredClone(data.get(path) ?? null));
+      if (next === undefined) return false;
+      put(path, next);
+      return true;
+    },
+  };
+  return db;
+}
+
+export const reply = (status, body) => ({ status, ok: status < 300, text: async () => (body === undefined || body === null ? '' : JSON.stringify(body)) });
+const milestone = { closed: { totalCount: 3 }, issues: { pageInfo: { hasNextPage: false }, nodes: [] } };
+const APP = { id: 77, slug: 'asn-console-yooliang' };
+
+export function cloudWorld({ board = 'on', pack = 'plan', prs = [], main = [mainCommit(M0)], runs = [], app = APP, selection = 'selected', tree = {}, ...packOptions } = {}) {
+  const gh = world(packOptions);
+  const db = fakeDb({ 'collector/control/board': board, 'collector/control/pack': pack, 'collector/control/writer': 'MEMBER', ...(app ? { 'collector/app': app } : {}), ...tree });
+  const c = { gh, db, prs, main, runs, logs: [], requests: [], clock: T0, tokens: 0, roles: {}, slow: 0, secretReads: 0, down: false };
+  db.now = () => c.clock;
+
+  async function graphql({ query, variables }) {
+    if (query === OVERVIEW) {
+      const history = c.main.map((m) => ({ committedDate: new Date(T0).toISOString(), associatedPullRequests: { nodes: [] }, ...m }));
+      const { pullRequests, labeled, packs } = overview(c.prs);
+      return { repository: { pullRequests: { nodes: pullRequests.nodes.map(gh.shelf.list) }, labeled, packs, ref: { target: { history: { nodes: history } } } } };
+    }
+    if (query.includes('milestone(')) return { repository: { milestone, pullRequests: { pageInfo: { hasNextPage: false }, nodes: [] } } };
+    if (query.includes('CheckSuite{id')) {
+      const live = { databaseId: 9, name: 'node-test', status: 'IN_PROGRESS', conclusion: null, startedAt: new Date(T0).toISOString(), completedAt: null, checkSuite: { workflowRun: { event: 'push', workflow: { name: 'ASN Node 測試' } } } };
+      return { nodes: c.runs.map((r) => ({ id: r.check_suite_node_id, checkRuns: { nodes: [live] } })) };
+    }
+    gh.seen = overview(c.prs, c.main);
+    return gh.github.graphql(query, variables);
+  }
+  async function answer(path, method, body) {
+    if (path === '/graphql') return reply(200, { data: await graphql(body) });
+    if (path.endsWith('/installation')) return selection ? reply(200, { id: 5, app_id: 77 }) : reply(404, { message: 'Not Found' });
+    if (path.endsWith('/access_tokens')) {
+      c.tokens += 1;
+      return reply(201, { token: `token-${c.tokens}`, expires_at: new Date(c.clock + 3600_000).toISOString(), repository_selection: selection });
+    }
+    if (path.includes('/actions/runs')) return reply(200, { workflow_runs: c.runs.filter((r) => path.includes(`status=${r.status}`)) });
+    if (path.includes('/collaborators/')) return reply(200, { permission: roleOf(decodeURIComponent(path.split('/').at(-2)), c.roles) });
+    if (/\/issues\/\d+\/comments$/.test(path)) return reply(201, { id: 1 });
+    const res = await gh.github.rest(method, path.slice(1), body);
+    return reply(res.status, res.data ?? (res.message && { message: res.message }));
+  }
+  c.fetch = async (url, { method = 'GET', headers = {}, body } = {}) => {
+    const at = new URL(url);
+    const sent = body && JSON.parse(body);
+    c.requests.push({ host: at.host, path: at.pathname + at.search, method, headers, body: sent, at: c.clock });
+    c.clock += c.slow;
+    if (c.down) throw new Error('連不上');
+    return answer(at.pathname + at.search, method, sent);
+  };
+  c.did = (method, re) => c.requests.filter((r) => r.method === method && re.test(r.path));
+  c.changed = () => c.requests.filter((r) => r.method !== 'GET' && !/graphql$|access_tokens$/.test(r.path));
+  c.boot = (id = 'one') =>
+    createTick({
+      id,
+      db,
+      fetch: c.fetch,
+      readPem: async () => {
+        c.secretReads += 1;
+        return PEM;
+      },
+      now: () => c.clock,
+      sleep: async (t) => {
+        c.clock += t;
+      },
+      log: (level, msg) => c.logs.push(`${level} ${msg}`),
+    });
+  c.later = (min) => {
+    c.clock += min * 60_000;
+  };
+  c.packState = () => JSON.parse(db.data.get('collector/pack') ?? 'null')?.pack ?? null;
+  return c;
+}
