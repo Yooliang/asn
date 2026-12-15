@@ -848,7 +848,7 @@
     "app/test/helpers/export-index.mjs": 26,
     "app/test/helpers/fake-clock.mjs": 4,
     "app/test/helpers/hint-classes-scan.mjs": 56,
-    "app/test/helpers/hint-registry-scan.mjs": 54,
+    "app/test/helpers/hint-registry-scan.mjs": 53,
     "app/test/helpers/js-module.mjs": 10,
     "app/test/helpers/name-key-base.mjs": 15,
     "app/test/helpers/name-key-calls.mjs": 19,
