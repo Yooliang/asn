@@ -123,7 +123,6 @@ const NON_AI_KINDS = new Set(['owner', 'person', 'human', 'phone', 'mobile', 'an
 const CLOUD_ENGINES = new Set(['cloud', 'cloud-agent'])
 const ACP_ENGINES = new Set(['gemini', 'agy', 'antigravity', 'acp'])
 
-// 查詢前的初始環境：登入狀態還不知道（null），不是「沒登入」；checking＝第一次查詢還沒回來
 export const initialOpsCtx = () => ({ machines: {}, loaded: false, signedIn: null, checking: true, authError: '', loadError: '' })
 
 // 登入條件擋不擋：只有「真的查到沒登入」才說要先登入；還沒查到說查詢中；查詢失敗說真正原因。undefined（舊呼叫端沒給）當作沒擋。
