@@ -24,7 +24,7 @@ test('列出所有已登入的提供者（可以跨廠商），依提供者分�
 test('接線：電腦版只有本機的 pi 視窗才查清單；選單外的不送；查不到退回輸入框並說明；手機照舊輸入框加說明', () => {
   assert.match(fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8'), /:pi-models="opDlg\.friend\.node === selfNode \? piLocalApi\?\.piModels : remotePiModelsFor\(opDlg\.friend\.node\)"/)
   assert.match(fs.readFileSync(new URL('../../ui/pages/m/m.html', import.meta.url), 'utf8'), /<p class="m-note" v-if="opsPiNote">\{\{ opsPiNote \}\}<\/p>/)
-  assert.match(PI_MODEL_REMOTE_NOTE, /允許我的其他設備替這台開新視窗/, '說明寫明：要打開哪個設定才會回報')
+  assert.match(PI_MODEL_REMOTE_NOTE, /允許我的其他設備替這台開新夥伴/, '說明寫明：要打開哪個設定才會回報')
 })
 
 test('第 2 步：手機與別台電腦用那台啟動設定摘要的 pi_models 給下拉選單；沒有就退回輸入框', () => {

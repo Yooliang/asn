@@ -166,7 +166,6 @@ pub(super) fn bridge_set_enabled(m: State<'_, bridge::Manager>, on: bool) -> Res
     m.set_enabled(on)
 }
 
-/// 打開／關閉「允許我的其他設備替這台開新視窗」（預設關）
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
