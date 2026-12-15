@@ -100,15 +100,14 @@ test('文字：電腦與手機同一份，只差「這台電腦／這支手機�
 })
 
 test('守門：電腦與手機都引用同一份元件，沒有各寫一份', () => {
-  const dh = read('ui/pages/list/list.html'), mh = read('ui/pages/m/m.html'), dj = jsSource('ui/pages/list/list.js'), mj = jsSource('ui/pages/m/m.js')
-  for (const j of [dj, mj]) {
+  const dh = read('ui/pages/list/list.html'), dj = jsSource('ui/pages/list/list.js')
+  for (const j of [dj]) {
     assert.match(j, /import \{[^}]*ReloginBar[^}]*\} from '\.\.\/\.\.\/lib\/account\/relogin-bar\.mjs'/)
     assert.match(j, /app\.component\('relogin-bar', ReloginBar\)/)
     assert.match(j, /createReloginWatch\(/)
   }
-  assert.doesNotMatch(dh + mh, /RELOGIN_BAR_TEXT|RELOGIN_BAR_ACTION/, '文字只在共用元件裡')
+  assert.doesNotMatch(dh, /RELOGIN_BAR_TEXT|RELOGIN_BAR_ACTION/, '文字只在共用元件裡')
   assert.doesNotMatch(dj, /showReloginBar|refreshReloginBar/, '電腦版不再自己寫一份判斷')
-  assert.match(mj, /tellFg = fg => \{[^\n]*reloginWatch\.onForeground\(\)/, '手機回到前景要查')
 })
 
 test('電腦版紅條的外觀 class 維持原樣、鈕改共用按鈕（元件樣板）', () => {
@@ -137,7 +136,6 @@ test('群組讀不到：中樞記下失敗，原位有說明；登入失效時�
 
 test('名單讀不到的說明本來就在原位（電腦與手機）', () => {
   assert.match(jsSource('ui/pages/list/list.js'), /conn\.value === 'off' \? ROSTER_LOAD_FAIL_TEXT : conn\.value !== 'on' \? ROSTER_CONNECTING_TEXT/)
-  assert.match(jsSource('ui/pages/m/m.js'), /conn\.value === 'off' \? ROSTER_LOAD_FAIL_TEXT/)
 })
 
 test('Rust 守門：手機也設清掉登入的記錄與事件；群組列表回 signed；簽章失敗有原因', () => {

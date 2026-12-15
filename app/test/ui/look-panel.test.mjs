@@ -14,6 +14,7 @@ import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB } from '../../ui/shells/platform-attrs.mjs'
+import { narrowPanelProps } from '../../ui/lib/roster/narrow-settings.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { COLS, colOf, parsePlatform, parseList } from '../settings-list-check.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
@@ -139,27 +140,29 @@ test('外觀本身（skin）每個平台都有，不需要能力；「外觀」�
 
 test('兩個殼都把 LOOK_CUSTOM 的值傳給 lookItems（不寫死、不看 caps）', () => {
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /lookItems\(caps, props\.phone \? LOOK_CUSTOM\.mobile : LOOK_CUSTOM\.desktop\)/)
-  assert.match(jsSource('ui/pages/m/m.js'), /lookItems\(capsAndroid, LOOK_CUSTOM\.mobile\)/)
 })
 
-// ---- 手機固定的三個值 ----
 test('手機固定的三個值：清單 dpMode、toolbar、bubble 的手機欄寫的固定值，跟 MOBILE_FIXED_LOOK 一致；對話窗兩處都取自它', () => {
   for (const k of ['dpMode', 'toolbar', 'bubble']) {
     const cell = colOf(ROW(k), COLS.mobile)
     assert.ok(cell.includes(`《ui/lib/settings/look-info.mjs＃${k}: '${MOBILE_FIXED_LOOK[k]}'》`), `${k}：清單手機欄要指到常數的值（${MOBILE_FIXED_LOOK[k]}）`)
   }
   assert.deepEqual({ ...MOBILE_FIXED_LOOK }, { dpMode: 'inline', bubble: 'auto', toolbar: 'bottom' }, '值照舊')
-  const html = read('../../ui/pages/m/m.html')
-  const tags = html.match(/<chat-pane\b[^>]*>/g) ?? []
+  const html = read('../../ui/pages/list/list.html')
+  const tags = html.match(/<chat-pane\b[\s\S]*?<\/chat-pane>/g) ?? []
   assert.equal(tags.length, 1, '手機的對話分頁自己掛一處，另一處在通知頁元件裡')
-  const [t] = tags
-  assert.match(t, /:dp-mode="fixedLook\.dpMode"/); assert.match(t, /:bubble="fixedLook\.bubble"/); assert.match(t, /:toolbar="fixedLook\.toolbar"/)
-  assert.doesNotMatch(t, /\sdp-mode="|\sbubble="|\stoolbar="/, '不再寫死')
+  assert.match(tags[0], /v-bind="narrow\.paneProps"/)
+  const view = read('../../ui/lib/roster/narrow-chat-view.mjs')
+  assert.match(view, /dpMode: MOBILE_FIXED_LOOK\.dpMode, bubble: MOBILE_FIXED_LOOK\.bubble, toolbar: MOBILE_FIXED_LOOK\.toolbar,/)
+  assert.doesNotMatch(view, /\b(?:dpMode|bubble|toolbar): '/, '不再寫死')
+  const chat = read('../../ui/pages/list/use-narrow-chat.mjs')
+  assert.match(chat, /const fixed = narrowChatPaneProps\(\{ isPhone \}\)/)
+  assert.match(chat, /Object\.freeze\(\{ \.\.\.fixed, /)
   const notice = html.match(/<asn-notice-page\b[\s\S]*?<\/asn-notice-page>/)?.[0] ?? ''
-  assert.match(notice, /:pane="\{[^"]*dpMode: fixedLook\.dpMode, bubble: fixedLook\.bubble, toolbar: fixedLook\.toolbar,/)
-  assert.match(read('../../ui/parts/notice-page.mjs'), /<chat-pane [^>]*v-bind="pane"/)
-  assert.match(jsSource('ui/pages/m/m.js'), /fixedLook = MOBILE_FIXED_LOOK/)
-  // 固定值本來就是 LINE 外觀下的有效值（頭像在旁、底色自動）；手機的 look 跟 effectiveLook 的結果同一組
+  assert.match(notice, /:pane="narrowNotice\.pane"/)
+  const page = read('../../ui/parts/notice-page.mjs')
+  assert.match(page, /<chat-pane [^>]*v-bind="pane"/)
+  assert.match(page, /pane: Object\.freeze\(\{ \.\.\.narrowChatPaneProps\(\{ isPhone \}\), active: false, screen \}\)/)
   assert.deepEqual([effectiveLook('line', {}).dpMode, effectiveLook('line', {}).bubble], [MOBILE_FIXED_LOOK.dpMode, MOBILE_FIXED_LOOK.bubble])
 })
 
@@ -210,38 +213,24 @@ test('版面接線：電腦殼真的掛載，「外觀」畫成 split（is-split
   assert.equal(ATTRS_DESKTOP.layout, 'split')
 })
 
-const MOBILE_TAG = read('../../ui/pages/m/m.html').match(/<asn-look-panel\s[^>]*>/)?.[0]
-
 test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給元件；用殼裡同一份接線真的掛載，畫出 is-stack；選外觀寫 prefs.skin', async () => {
-  const js = jsSource('ui/pages/m/m.js')
-  assert.ok(MOBILE_TAG, 'm.html 找不到 asn-look-panel')
-  assert.match(MOBILE_TAG, /\s:layout="lookLayout"/, '手機要傳 :layout（元件預設是 split，沒傳會畫成電腦版面）')
-  assert.equal(/\blookLayout = (\w+)\.layout\b/.exec(js)?.[1], 'ATTRS_ANDROID', 'm.js 的 lookLayout 要取自 ATTRS_ANDROID')
-  assert.match(js, /import \{[^}]*\bATTRS_ANDROID\b[^}]*\} from '\.\.\/\.\.\/shells\/platform-attrs\.mjs'/)
-  assert.match(js, /app\.component\('AsnLookPanel', AsnLookPanel\)/)
-  const setSkinSrc = /setSkin = (k => \{[^\n]*?\})(?:,|\n)/.exec(js)?.[1]
-  assert.ok(setSkinSrc, 'm.js 找不到 setSkin')
-  const Host = {
-    components: { AsnLookPanel },
-    setup() {
-      const { reactive } = globalThis.Vue
-      const prefs = reactive({ skin: 'aero' })
-      const setSkin = new Function('prefs', `return ${setSkinSrc}`)(prefs)
-      return { prefs, lookList: lookItems(capsAndroid, LOOK_CUSTOM.mobile), lookLayout: ATTRS_ANDROID.layout, setSkin }
-    },
-    template: MOBILE_TAG + '</asn-look-panel>',
-  }
-  const m = mountComponent(Host)
+  const panel = read('../../ui/lib/settings/settings-panel.mjs')
+  assert.match(panel, /<asn-look-panel [^>]*:layout="lookLayout"/, '手機要傳 :layout（元件預設是 split，沒傳會畫成電腦版面）')
+  assert.match(panel, /lookLayout = panelLayout/)
+  assert.match(jsSource('ui/pages/list/list.js'), /case 'skin': skin\.value = normalizeSkin\(value\)/, '選外觀寫進 skin')
+  const narrow = narrowPanelProps({ kind: 'setting', cat: 'look' }, { phone: true })
+  assert.equal(narrow.layout, ATTRS_ANDROID.layout)
+  const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
+  const m = mountComponent(SettingsPanel, { st: { ...ST }, ...narrow })
   try {
     assert.ok(m.find('.asn-look-skin.is-stack.m-card'), '手機的外觀要帶 is-stack')
     assertNoEl(m, '.is-split')
     assert.equal(m.findAll('.skin-pick').length, 1)
     assert.equal(m.findAll('label.m-check.skin-opt').length, 3)
     assert.equal(m.findAll('.asn-segmented').length, 0)
-    assert.deepEqual(m.findAll('input').map(i => i.checked), [true, false, false])
+    assert.deepEqual(m.findAll('input[name="skin"]').map(i => i.checked), [true, false, false])
     await m.trigger(m.find('input[value="line"]'), 'change', { checked: true })
-    assert.deepEqual(m.findAll('input').map(i => i.checked), [false, false, true], '選了之後 prefs.skin 換成 line，勾選跟著動')
-    assert.deepEqual(m.findAll('label.skin-opt.on').map(skinName), [SKIN_LABEL.line])
+    assert.deepEqual(m.emitted('act'), [['skin', 'line']], '選了外觀就送 act(skin)')
   } finally { m.unmount() }
 })
 

@@ -63,7 +63,6 @@ export const followLatestProbeSource = ({ node }) => `(async () => {
 
 const scenarios = SKIN_PAIRS.flatMap(([skin, label]) => [
   { name: `list-follow-latest-${label}`, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, bar: 'claude', followLatest: true, ...(skin ? { skin } : {}) }, ready: '#app.win .actionbar', probe: { followLatest: { node: 'P' } }, shot: `list-follow-latest-${label}.png` },
-  { name: `m-follow-latest-${label}`, page: 'pages/m/m.html', state: { signedIn: true, mbar: 'claude', followLatest: true, ...(skin ? { skin } : {}) }, ready: '#app.m .m-chat .chatpane', probe: { followLatest: { node: 'Q' } }, shot: `m-follow-latest-${label}.png` },
 ])
 
 export default {

@@ -215,5 +215,7 @@
       "speakableText"
     ]
   },
-  "notShared": {}
+  "notShared": {
+    "app/ui/lib/account/add-device.mjs#ADD_TEXT": "加設備各頁、設備詳情與設定頁共用的畫面文字表，不是行為出口"
+  }
 }

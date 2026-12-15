@@ -42,7 +42,7 @@ test('沒偵測到 pi：就算勾了也不裝，照實說明；登入只是幫�
 })
 
 test('接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', () => {
-  assert.doesNotMatch(fs.readFileSync(new URL('../../ui/pages/m/m.html', import.meta.url), 'utf8'), /connect-step/, '手機版不需要')
+  assert.doesNotMatch(fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8'), /connect-step/, '手機版不需要')
 })
 
 test('外掛結果照 Rust 實際回報顯示（和設定頁同一份文字）；查不到結果就不寫成功字樣', async () => {

@@ -149,7 +149,7 @@ test('設定勾選已拿掉（#1776）：沒有 ghRefs／gh-refs／GH_REFS 的�
   assert.doesNotThrow(() => normalizePrefs({ ghRefs: 'x', vibrateMsg: true }))
   assert.equal(normalizePrefs({ ghRefs: true, vibrateMsg: true }).vibrateMsg, true, '其他欄位照讀')
   assert.ok(!lookOptions('aero').includes('ghRefs')); assert.ok(!SETTING_KEYS.includes('gh-refs'))
-  for (const f of ['pages/list/list.js', 'pages/list/list.html', 'pages/chat/chat.js', 'pages/chat/chat.html', 'pages/m/m.js', 'pages/m/m.html', 'lib/settings/settings-panel.mjs', 'lib/settings/settings-cats.mjs', 'lib/chat/chatpane.mjs', 'lib/mobile/mobile.mjs', 'lib/chat/msg-ref.mjs']) {
+  for (const f of ['pages/list/list.js', 'pages/list/list.html', 'pages/chat/chat.js', 'pages/chat/chat.html', 'lib/settings/settings-panel.mjs', 'lib/settings/settings-cats.mjs', 'lib/chat/chatpane.mjs', 'lib/mobile/mobile.mjs', 'lib/chat/msg-ref.mjs']) {
     assert.doesNotMatch(rd(f).replace(/舊存檔裡的 ghRefs[^\n]*/, ''), /ghRefs|gh-refs|GH_REFS/, f)
   }
   assert.doesNotMatch(jsSource('ui/lib/chat/chatpane.mjs'), /ghRefs/)
@@ -164,7 +164,6 @@ test('夥伴的 repo：只有電腦版的一對一、本機視窗才去查；查
   assert.match(pane, /const refCtx = computed\(\(\) => \(isRoom\.value \? \{ room: true, \.\.\.refRange\(props\.log, props\.friend\?\.lastSeq\) \} : \{ room: false, repo: partnerRepo\.value \}\)\)/)
   assert.match(pane, /const url = githubUrl\(ref\.repo, ref\.n\)/, '點的時候再驗一次才開')
   assert.match(rd('lib/core/tauri.mjs'), /partnerRepo: partnerId => invoke\('partner_repo', \{ partnerId \}\)/)
-  assert.doesNotMatch(rd('pages/m/m.js'), /partner_repo|partnerRepo/)
 })
 
 test('長按只算手指；空白鍵跟 Enter 一樣能開', () => {

@@ -37,10 +37,10 @@ test('#2111 (a) 電腦與手機吃同一份帳號資料，兩邊都不出現被�
   const html = await render({ devices: [], accounts: ACCT, myAccounts: desk, quotaReaders: { grok: false, extra: false, extraDirs: [], busy: false, minimax: [], minimaxSupported: true, confirm: '', extraRefresh: false } })
   for (const t of BANNED) assert.ok(!html.includes(t), `電腦畫面不能有「${t}」`)
   assert.ok(!('note' in QUOTA_TEXT))
-  const m = read('ui/pages/m/m.html'), panel = read('ui/lib/settings/settings-panel.mjs')
-  const src = [m, panel, read('ui/lib/account/quota-readers.mjs'), read('ui/lib/account/account-quota.mjs'), read('ui/lib/account/account-roster.mjs'), read('ui/lib/mobile/mobile-acct.mjs')].join('\n')
+  const panel = read('ui/lib/settings/settings-panel.mjs')
+  const src = [panel, read('ui/lib/account/quota-readers.mjs'), read('ui/lib/account/account-quota.mjs'), read('ui/lib/account/account-roster.mjs'), read('ui/lib/mobile/mobile-acct.mjs')].join('\n')
   for (const t of ['都是關的', '開新視窗就會更新', '目前沒有設備在用', '資料較舊']) assert.ok(!src.includes(t), `程式裡不能還有「${t}」`)
-  assert.doesNotMatch(m + panel, /oldText|idleText|QUOTA_TEXT\.note/)
+  assert.doesNotMatch(panel, /oldText|idleText|QUOTA_TEXT\.note/)
 })
 
 test('#2111 (b) 過期時額度區有淡色 class、沒有「舊資料」字樣；未過期沒有', async () => {
@@ -55,8 +55,9 @@ test('#2111 (b) 過期時額度區有淡色 class、沒有「舊資料」字樣�
   assert.doesNotMatch(card('fresh'), /is-stale/, '未過期：沒有淡色 class')
   assert.match(card('old'), /class="asn-acct-quota is-stale"/)
   assert.ok(!html.includes('舊資料'))
-  // 手機同一條規則：同一個元件、同一個旗標（樣式在共用的 parts/account-card.css）
-  assert.match(read('ui/pages/m/m.html'), /<asn-account-card[^>]*layout="stack"/)
+  assert.match(read('ui/lib/settings/settings-panel.mjs'), /<asn-account-card[^>]*:layout="accountLayout"/)
+  assert.match(read('ui/lib/settings/settings-panel.mjs'), /const accountLayout = panelLayout/)
+  assert.match(read('ui/lib/roster/narrow-settings.mjs'), /export const NARROW_PANEL_LAYOUT = 'stack'/)
   assert.match(read('ui/parts/account-card.css'), /\.asn-acct-quota\.is-stale \.asn-ring,[^{]*\{opacity:/)
 })
 

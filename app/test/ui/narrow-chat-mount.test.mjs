@@ -73,7 +73,6 @@ test('對話區的類別和手機的對話頁同一套：窄版掛 m-chat，群�
   assert.equal(room.api.stackClass.value, null)
   room.paneOnly.value = 'list'
   assert.equal(room.api.stackClass.value, null)
-  assert.match(read('pages/m/m.html'), /<section class="m-pg m-chat" :class="\{ shake, 'is-room': chatFriend && chatFriend\.room \}"/, '手機對話頁的類別有變，窄版的 stackClass 要跟著改')
 })
 
 test('對話窗格參數：窄版（顯示名單或對話）一律是手機長相，寬版是空的；不蓋掉電腦自己的 active，麥克風與截圖拿掉、念出訊息留著', () => {

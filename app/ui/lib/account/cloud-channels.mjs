@@ -1,6 +1,6 @@
 import { cloudErrorText } from './cloud-invite.mjs'
 
-export const SKILL_URL = 'https://asnmessenger.web.app/skill/asn-cloud-agent.md'
+export const SKILL_URL = 'https://myasn.app/skill/asn-cloud-agent.md'
 export const CHANNEL_NAME_MAX = 40
 
 export const CHANNEL_TEXT = Object.freeze({

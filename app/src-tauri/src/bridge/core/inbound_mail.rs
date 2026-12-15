@@ -13,10 +13,7 @@ impl Core {
         if let Some(stage) = self.typed_book.stage(&m.id) {
             return self.settle_typed(&m, stage).await;
         }
-        // 收件人直接寫夥伴代號（寄信位址也收代號）：認出的那位（要在名單上）一路留到送出；
-        // 問引擎、查心跳、查同名、交付都用這一位，不再拿名字回頭找（同名時名字會對到名單上排第一的那位）。
-        // 信上的收件字仍換成那位現在的視窗名，給送進視窗、通知、記錄用
-        let by_id: Option<PartnerId> = m.to_agent.as_deref().filter(|t| t.parse::<PartnerId>().is_ok()).and_then(|t| self.partner_at(t));
+        let by_id: Option<PartnerId> = m.to_agent.as_deref().filter(|t| t.parse::<PartnerId>().is_ok()).and_then(|t| self.partner_at(t)).or_else(|| m.to_agent.as_deref().and_then(|t| self.alias_only_partner(t)));
         if let Some(named) = self.window(by_id.as_ref()).map(|w| w.name.clone()) {
             m.to_agent = Some(named);
         }

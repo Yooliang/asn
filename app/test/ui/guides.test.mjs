@@ -21,12 +21,9 @@ test('指引清單：五篇、順序與鍵固定、每篇有標題與副標、�
 test('指引內容的出處：各篇提到的關鍵步驟都在（對照 repo 文件）', () => {
   const text = k => guideByKey(k).blocks.map(b => b.t).join('\n')
   assert.ok(/1 到 40 個字/.test(text('start')) && /不會回報給別人/.test(text('start')))
-  // 「讓這台電腦的 Claude 視窗出現在名單上」：現在是「裝好 ASN 電腦版並登入就自動出現」，不再教人裝舊版 Node 橋
-  // （照舊版步驟裝會讓內建的收發信功能讓步）；只剩紀錄檔位置與「舊版已不需要」的提醒
   assert.ok(/登入/.test(text('bridge')) && /固定開啟/.test(text('bridge')) && /bridge\.log/.test(text('bridge')) && /改由 ASN 負責/.test(text('bridge')))
   assert.ok(!/邀請碼|Node\.js 22|解除安裝\.cmd|zip/.test(text('bridge')), '不再有舊版 Node 橋的安裝步驟')
-  assert.ok(/邀請雲端代理/.test(text('cloud')) && /ASN_RELAY_KEY/.test(text('cloud')) && /inbox\.mjs/.test(text('cloud')) && /send\.mjs/.test(text('cloud')) && /--reply-to/.test(text('cloud')))
-  // 指引裡的指令要是官網技能真的會建出來的檔與參數（雲端代理照技能自己產生程式）
+  assert.ok(/＋雲端代理/.test(text('cloud')) && /ASN_RELAY_KEY/.test(text('cloud')) && /inbox\.mjs/.test(text('cloud')) && /send\.mjs/.test(text('cloud')) && /--reply-to/.test(text('cloud')))
   const skill = fs.readFileSync(new URL('../../../site/public/skill/asn-cloud-agent.md', import.meta.url), 'utf8')
   const cmds = guideByKey('cloud').blocks.filter(b => b.k === 'code' && b.t.startsWith('node ')).map(b => b.t.split(' '))
   assert.ok(cmds.length >= 6, '雲端指引的指令太少，檢查規則可能失效')

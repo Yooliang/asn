@@ -1,12 +1,3 @@
-// 守門：手機結果提示避開底部控制項（#2604／1763-17，畫面規範〈四之一〉位置 D 的手機規則）。
-// 手機沒有「哪一區」可說（呼叫端不給 at），提示改找底部的控制項、放在它的上方：
-//   data-toast-anchor="sheet"＝底部浮層（抽屜、選單），開著時優先；"foot"＝頁面底部的控制項（輸入列、終端按鍵列、個人頁的狀態與個人訊息與登出、設備詳情的改名與移除）。
-// 這支分三段：
-//   ① 純函式 toastPlace 的 'above' 模式（要不要移位、多行長提示不出畫面頂端）、toastAnchorStyle 的找錨點（順序、同名合成一組）、toastViewH（happy-dom 不排版，方框用假的）
-//   ② 結構守門：每個手機的底部浮層、對話輸入列、個人頁、帳號頁都掛了錨點；錨點名稱不打錯；電腦版的畫面不多出錨點
-//   ③ kit.css 的預設值只在找不到錨點時用（72px 只有 line 外觀的底部分頁列才有）
-// 真的掛起來量矩形、三套外觀 × 兩種寬度不重疊（短提示與 80 字長提示各一次），在 test/smoke/probes/mToastFoot.mjs（m-toast-* 情境）。
-// 還原驗證：把錨點拿掉、或把 'above' 的算法改壞，這裡與冒煙都會紅（做法與結果寫在 PR 說明）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

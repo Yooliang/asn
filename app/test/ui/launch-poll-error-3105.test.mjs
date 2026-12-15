@@ -134,16 +134,16 @@ test('#3120 開窗初始值是「還沒停」，重開清得掉上一次的；�
   const lch = { ...initialLaunch(), stopped: true }
   Object.assign(lch, initialLaunch(), { vphase: 'sending' })
   assert.equal(lch.stopped, false)
-  assert.match(jsSource('ui/pages/m/m.js'), /onUpdate: v => Object\.assign\(lch, withReached\(lch, v\)\), alive: \(\) => lch\.id === t\.id/)
+  assert.match(jsSource('ui/pages/list/ads-terms.mjs'), /onUpdate: v => \{\n\s*partnerDlg\.progress = \{ \.\.\.withReached\(partnerDlg\.progress, v\), id: partnerDlg\.progress\.id \}/)
 })
 
 test('#3115 手機進度頁的按鈕與步驟燈號：查不到沒有「再試一次」、到上限就不再閃（拿真的那段樣板掛起來看）', () => {
-  const html = fs.readFileSync(new URL('../../ui/pages/m/m.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-  const block = /<template v-else>\n(\s*<button v-for="a in lchActions"[\s\S]*?)<\/template>/.exec(html.slice(html.indexOf('<div class="m-pgin m-lch"')))[1]
+  const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const block = /<div class="partner-actions" v-if="partnerDlg\.progress">\n(\s*<button v-for="a in partnerActions"[\s\S]*?<\/button>)\n\s*<\/div>/.exec(html)[1]
   const cases = [['lost', true, ['看名單', '關閉'], false], ['waiting', true, ['看名單', '再試一次', '關閉'], false], ['waiting', false, ['關閉'], true], ['opening', false, ['關閉'], true], ['failed', false, ['再試一次', '關閉'], false], ['done', false, ['開始對話', '關閉'], false]]
   for (const [vphase, stopped, buttons, running] of cases) {
     const progress = { vphase, stopped, text: '字', reached: 4 }
-    const m = mountComponent({ components: { AsnLaunchStage }, template: `<div><asn-launch-stage :progress="progress"></asn-launch-stage>${block}</div>`, setup: () => ({ progress, lchActions: launchStage({ progress }).actions, lchAct() {}, LAUNCH_ACTION_TEXT }) })
+    const m = mountComponent({ components: { AsnLaunchStage }, template: `<div><asn-launch-stage :progress="progress"></asn-launch-stage>${block}</div>`, setup: () => ({ progress, partnerActions: launchStage({ progress }).actions, partnerAct() {}, LAUNCH_ACTION_TEXT }) })
     const label = `${vphase}${stopped ? '（停了）' : ''}`
     try {
       assert.deepEqual(m.findAll('button').map(b => b.textContent.trim()), buttons, label)

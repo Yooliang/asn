@@ -131,9 +131,7 @@ test('選了「尚未登入」的廠牌：卡片能選，別台、本機送出�
   const la = autoRunFor(claude, { local: true })
   assert.equal(la.ok, true)
   assert.deepEqual(localLaunchRequest(la, { name: ' helper ', cwd: 'D:/work' }), { profile: 'claude', name: 'helper', cwd: 'D:/work', display: 'foreground', first_message: '' })
-  // 電腦版選卡（pickPartnerModel）只看 m.disabled；手機也是
   assert.match(jsSource('ui/pages/list/list.js'), /function pickPartnerModel\(m\) \{\s+if \(m\.disabled\) return/)
-  assert.match(jsSource('ui/pages/m/m.js'), /function pickLaunchVendor\(v\) \{ if \(v\.disabled\) return;/)
 })
 
 test('別台的廠牌卡：那台沒有的標尚未安裝（反灰）；只能經 pi 的廠牌永遠列出，沒有 pi＝尚未安裝、pi 沒登入這家＝尚未登入', () => {

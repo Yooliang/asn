@@ -115,13 +115,9 @@ test('往來記錄合併（打開對話向後台補信）不會洗掉這一行',
 
 test('三個頁面都把對話窗的 bar-record 接到 core.addBarRecord（整合的名單頁、獨立的對話視窗、手機）', () => {
   assert.match(read('ui/pages/list/list.html'), /@bar-record="addBarRecord"/)
-  assert.match(read('ui/pages/m/m.html'), /@bar-record="addBarRecord"/)
   assert.match(read('ui/pages/chat/chat.html'), /@bar-record="barRecord"/)
   assert.match(jsSource('ui/pages/list/list.js'), /nudgeTo, addBarRecord, sendAttachTo/)
-  assert.match(jsSource('ui/pages/m/use-chats.mjs'), /const addBarRecord = e => \{ if \(!isRoomChat\(e\?\.friendId\)\) core\.addBarRecord\(e\?\.friendId, e\?\.text, e\?\.rid, e\?\.look\) \}/)
-  assert.match(jsSource('ui/pages/m/m.js'), /nudgeTo, addBarRecord, sendAttachTo/)
-  // 獨立對話視窗：請名單視窗代寫（跟震動、傳附件同一條 asn:cmd 路）；名單頁收到指令寫進對話
-  const chat = read('ui/pages/chat/chat.js')   // 同一個函式：交給對話窗（回傳給畫面），也給對話裡的選項框用
+  const chat = read('ui/pages/chat/chat.js')
   assert.match(chat, /const barRecord = e => emit\('asn:cmd', \{ op: 'bar-record', id: e\?\.friendId \|\| id, text: e\?\.text, rid: e\?\.rid, look: e\?\.look \}\)/)
   assert.match(chat, /^ +barRecord,$/m)
   const open = read('ui/pages/list/chat-open.mjs')

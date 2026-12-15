@@ -1,9 +1,5 @@
-// asn#2357 看大圖雙指縮放的冒煙偶發紅（「392 → 392」「392 → 784」）：捏合分好幾步送，探測固定等一下就量寬度，
-// 機器忙的時候手勢只做到一半。這支不開瀏覽器：跑真的探測程式和真的縮放程式（photo-zoom.mjs），只有畫面和時間是假的。
-// 手機看大圖返回鍵檢查（photoBack）也有同一段捏合，一起顧。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { photoBackProbeSource } from '../smoke/probes/photoBack.mjs'
 import { photoZoomProbeSource } from '../smoke/probes/photoZoom.mjs'
 import { createZoom } from '../../ui/lib/photo/photo-zoom.mjs'
 
@@ -74,11 +70,6 @@ async function runProbe({ source = photoZoomProbeSource('touch'), stepMs, deaf =
 
 test('#2357 冒煙：捏合還沒送完不量寬度（機器忙時每步慢到固定等待裝不下）', async () => {
   const result = await runProbe({ stepMs: 90 })
-  assert.equal(result?.ok, true, result?.why)
-})
-
-test('#2357 冒煙：返回鍵檢查也等捏合送完才量', async () => {
-  const result = await runProbe({ source: photoBackProbeSource(), stepMs: 250 })
   assert.equal(result?.ok, true, result?.why)
 })
 

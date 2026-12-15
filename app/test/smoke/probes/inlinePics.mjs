@@ -1,7 +1,3 @@
-// 冒煙探測「對話裡直接顯示圖片」（probe.inlinePics，#1911）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-// scene＝'conv'：直圖、橫圖（剩 3 天）、連續四張（兩欄方格）；scene＝'states'：下載中、沒載入成功、太大、過期；scene＝'bigclick'：按「下載照片」才下載
-// phone＝true 時另外檢查有「分享」、框最大 250×300；電腦不能有「分享」、框最大 280×320
-// 假後台：每張圖的大圖用 svg；下載中的那張永遠不回、失敗的那張回錯誤（smoke-lib 的 relay_attachment_fetch 依 id 對照，__hang／__fail）
 import { CATCH_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 import { SKIN_PAIRS } from '../smoke-skins.mjs'
 
@@ -37,11 +33,11 @@ const FETCH = () => ({
   fallback: { name: 'x.webp', mime: 'image/svg+xml', data_url: svg(800, 600, '#888', '#ccc') },
 })
 
-export const inlinePicsProbeSource = ({ scene, phone }) => `(async () => {
+export const inlinePicsProbeSource = ({ scene }) => `(async () => {
   try {
   ${SLEEP_JS}
-  const PHONE = ${JSON.stringify(!!phone)}, SCENE = ${JSON.stringify(scene)};
-  const MAXW = PHONE ? 250 : 280, MAXH = PHONE ? 300 : 320;
+  const SCENE = ${JSON.stringify(scene)};
+  const MAXW = 280, MAXH = 320;
   const q = sel => [...document.querySelectorAll('.chatpane ' + sel)].filter(e => e.getClientRects().length);
   const wait = async (fn, n = 80) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return fn() };
   const frame = name => q('.att-frame').find(e => (e.getAttribute('title') || '').startsWith(name));
@@ -55,7 +51,7 @@ export const inlinePicsProbeSource = ({ scene, phone }) => `(async () => {
       const f = frame(n); if (!f) return { ok: false, why: '找不到 ' + n };
       if (!within(f, MAXW, MAXH)) return { ok: false, why: n + ' 超過最大尺寸：' + f.getBoundingClientRect().width + '×' + f.getBoundingClientRect().height };
       const a = acts(f); if (!a) return { ok: false, why: n + ' 下方沒有動作列' };
-      const want = PHONE ? '儲存|分享' : '另存新檔';   // 同一種存法不放兩顆鈕（#2299 審查）
+      const want = '另存新檔';
       if (labels(a).join('|') !== want) return { ok: false, why: n + ' 的動作列是「' + labels(a).join('|') + '」，應該是「' + want + '」' };
       if (a.classList.contains('off')) return { ok: false, why: n + ' 大圖已經在了，動作列不該反灰' };
     }
@@ -65,7 +61,7 @@ export const inlinePicsProbeSource = ({ scene, phone }) => `(async () => {
     if ((document.querySelector('.chatpane').textContent.match(/天可下載/g) || []).length !== 1) return { ok: false, why: '只有快到期的那張才該提醒，卻出現不只一次' };
     const cells = ['城市.webp', '花.webp', '湖二.webp', '森林二.webp'].map(frame);
     if (cells.some(c => !c)) return { ok: false, why: '方格裡少了圖' };
-    const side = PHONE ? 123 : 138, rs = cells.map(c => c.getBoundingClientRect());
+    const side = 138, rs = cells.map(c => c.getBoundingClientRect());
     if (rs.some(r => Math.abs(r.width - side) > 1.5 || Math.abs(r.height - side) > 1.5)) return { ok: false, why: '方格每格應該是 ' + side + ' 見方：' + rs.map(r => Math.round(r.width) + '×' + Math.round(r.height)).join(' ') };
     if (new Set(rs.map(r => Math.round(r.left))).size !== 2 || new Set(rs.map(r => Math.round(r.top))).size !== 2) return { ok: false, why: '四張沒有排成兩欄兩列' };
     if (cells.some(c => c.closest('.att'))) return { ok: false, why: '方格裡的圖不該各自帶動作列（儲存走看大圖）' };
@@ -112,8 +108,8 @@ export const inlinePicsProbeSource = ({ scene, phone }) => `(async () => {
   ${CATCH_END_JS}`
 
 const sc = (name, page, scene, skin, extra = {}) => ({
-  name, page, state: { signedIn: true, [page === 'pages/m/m.html' ? 'mbar' : 'bar']: 'offline', inlinePics: scene, ...(skin ? { skin } : {}) },
-  ready: page === 'pages/m/m.html' ? '#app.m .m-chat .chatpane' : '#app.win .actionbar', probe: { inlinePics: { scene, phone: page === 'pages/m/m.html' } }, ...extra,
+  name, page, state: { signedIn: true, bar: 'offline', inlinePics: scene, ...(skin ? { skin } : {}) },
+  ready: '#app.win .actionbar', probe: { inlinePics: { scene, phone: false } }, ...extra,
 })
 
 export default {
@@ -122,7 +118,6 @@ export default {
   source: p => inlinePicsProbeSource(p.inlinePics),
   scenarios: [
     ...SKIN_PAIRS.flatMap(([skin, label]) => ['conv', 'states'].map(scene => ({ ...sc(`list-inline-pics-${scene}-${label}`, 'pages/list/list.html', scene, skin), width: 900, height: scene === 'conv' ? 1500 : 1350, shot: `list-inline-pics-${scene}-${label}.png` }))),
-    ...SKIN_PAIRS.slice(1).flatMap(([skin, label]) => ['conv', 'states'].map(scene => ({ ...sc(`m-inline-pics-${scene}-${label}`, 'pages/m/m.html', scene, skin), height: scene === 'conv' ? 1500 : 1150, shot: `m-inline-pics-${scene}-${label}.png` }))),
     { ...sc('list-inline-pics-bigclick', 'pages/list/list.html', 'bigclick', ''), width: 900, height: 640 },
   ],
   table: scenario => {

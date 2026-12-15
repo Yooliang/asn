@@ -1,5 +1,3 @@
-// #2111 ⑤ #1960 登入失效：那台那一列放黃色「重新登入」，名單上方提示寫明哪台哪家，卡片頂端標籤與額度區。
-// 電腦（settings-panel）與手機（m.js／m.html）共用 account-roster.mjs 的判斷與文字，這裡用設備樹實際的形狀（帳號回報裡的 loginFailed、設備樹算好的 relogin 入口）守住。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -97,20 +95,19 @@ test('#1960 重新登入成功後（帳號回報不再失效）：提示、標�
   ])
   for (const t of ['dv-lostnotes', 'asn-acct-lost', 'st-relogin', '額度暫時看不到', '登入已失效']) assert.ok(!html.includes(t), `不應再有：${t}`)
   assert.ok(html.includes('剩餘 80%'))
-  // 完成後要重讀列表：電腦的流程有 onDone，手機的授權抽屜（#2557）onAuthorized 重讀列表與那台的回報
   assert.match(read('ui/lib/account/relogin-flow.mjs'), /onDone\(ok, s\.node\)/)
   assert.match(jsSource('ui/pages/list/list.js'), /onDone: \(ok, node\) => \{ if \(!ok\) return; void accounts\.refreshRoster\(\)/)
-  assert.match(jsSource('ui/pages/m/m.js'), /onAuthorized: \(\{ node \}\) => \{ void loadRoster\(\); void loadAcct\(node, true\) \}/)
+  assert.match(jsSource('ui/pages/list/list.js'), /onAuthorized: \(\) => \{ void accounts\.refreshRoster\(\) \}/)
 })
 
 test('#1960 電腦與手機同一份判斷與文字：手機用同一組函式、同一份文字，鈕用黃色變數、不寫死色碼', () => {
-  const m = jsSource('ui/pages/m/m.js'), mh = read('ui/pages/m/m.html'), panel = read('ui/lib/settings/settings-panel.mjs'), css = read('ui/themes/base/mobile.css'), kit = read('ui/themes/base/kit.css')
-  for (const src of [m, panel]) { assert.match(src, /loginLostNotices\(/); assert.match(src, /accountLoginLost\(/) }
-  // #2698：帳號卡搬進共用元件，標籤與鈕的字在元件（parts/account-card.mjs）、額度區的說法在圓環的畫面資料（lib/account/quota-ring.mjs）；兩個頁面只接元件
+  const panel = read('ui/lib/settings/settings-panel.mjs'), css = read('ui/themes/base/mobile.css'), kit = read('ui/themes/base/kit.css')
+  assert.match(panel, /loginLostNotices\(/)
+  assert.match(panel, /accountLoginLost\(/)
   const card = read('ui/parts/account-card.mjs'), ring = read('ui/lib/account/quota-ring.mjs')
   for (const k of ['tag', 'button']) assert.ok(card.includes(`LOGIN_LOST_TEXT.${k}`), k)
   assert.ok(ring.includes('LOGIN_LOST_TEXT.quota'), 'quota')
-  for (const src of [mh, panel]) assert.match(src, /<asn-account-card/)
+  assert.match(panel, /<asn-account-card/)
   assert.ok(!css.split(String.fromCharCode(10)).filter(l => l.includes('.relogin') || l.includes('m-dv-lost')).some(l => /#[0-9a-f]{3,6}/i.test(l)), '黃色與警告色的色碼只在 kit.css 的變數裡')
   assert.deepEqual([LOGIN_LOST_TEXT.row, LOGIN_LOST_TEXT.tag, LOGIN_LOST_TEXT.quota, LOGIN_LOST_TEXT.button], ['登入已失效', '登入已失效', '額度暫時看不到', '重新登入'])
 })
@@ -123,13 +120,4 @@ test('#2557 設備細部頁那一列：失效才有；能遠端重新登入就�
   assert.equal(deviceLoginLost(dev('W', '工作機', [claude([], { state: 'installed_logged_out', relogin: { kind: 'remote', route: 'device' } })])), null)
   assert.equal(deviceLoginLost(failedThere()[0]), null)
   assert.equal(deviceLoginLost(null), null)
-})
-
-test('#2557 手機畫面接線：失效列整列標黃；抽屜裝上去；它管的請求不另外跳密碼框；返回鍵接得到', () => {
-  const m = jsSource('ui/pages/m/m.js'), mh = read('ui/pages/m/m.html'), css = read('ui/themes/base/mobile.css')
-  assert.match(m, /app\.component\('asn-relogin-drawer', AsnReloginDrawer\)/)
-  assert.match(m, /nextToAsk\(list\.filter\(r => !reloginDrawer\.claims\(r\)\), secDismissed\)/)
-  assert.match(m, /bindSheetBack\(\{ record: 'relogin', nav, push: sheet => go\(\{ tab: nav\.tab, sheet \}\), gate: fourthNav, isOpen: \(\) => reloginDrawer\.state\.active, onBack: \(\) => reloginDrawer\.dismiss\(\) \}\)/)
-  assert.match(m, /if \(!reloginBack\.open\(\)\) return/)
-  assert.doesNotMatch(m, /acctReloginHere|RELOGIN_TEXT/, '拿掉的名稱不能留在 setup 的回傳裡（整頁會掛不起來）')
 })

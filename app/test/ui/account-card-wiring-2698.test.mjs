@@ -4,28 +4,29 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { jsSource } from '../helpers/js-module.mjs'
 import { DEVICE_ROW_TEXT } from '../../ui/lib/account/account-roster.mjs'
 import { QUOTA_TEXT } from '../../ui/lib/account/quota-readers.mjs'
 
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const noComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '')
-// 頁面原始碼：拿掉 HTML 註解與整行的 // 註解（註解裡提到舊名字不算）
 const noMarkupComments = s => s.replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*\/\/.*$/gm, '')
 const panel = noMarkupComments(read('ui/lib/settings/settings-panel.mjs'))
-const mhtml = noMarkupComments(read('ui/pages/m/m.html'))
-const mjs = jsSource('ui/pages/m/m.js')
+const narrowSettings = read('ui/lib/roster/narrow-settings.mjs')
+const listJs = read('ui/pages/list/list.js')
 const partCss = noComments(read('ui/parts/account-card.css'))
 const rule = (css, sel) => { const i = css.indexOf(`${sel}{`); assert.ok(i >= 0, `樣式裡要有 ${sel}`); return css.slice(i, css.indexOf('}', i) + 1) }
 
 test('#2698 電腦設定頁與手機帳號頁都用同一個元件 AsnAccountCard（版面各傳 split／stack），不再各自刻一份帳號卡', () => {
   assert.match(panel, /<asn-account-card[\s\S]*?layout="split"|:layout="[a-zA-Z]*[Ll]ayout"/, '電腦用元件')
   assert.match(panel, /AsnAccountCard/)
-  assert.match(mhtml, /<asn-account-card/, '手機用元件')
-  assert.match(mhtml, /<asn-account-card[^>]*layout="stack"/)
-  assert.match(mjs, /app\.component\('AsnAccountCard', AsnAccountCard\)/)
-  for (const [name, src] of [['settings-panel.mjs', panel], ['m.html', mhtml]]) {
-    // 設備詳情頁「Claude 登入失效」那一列還在用 m-dv-devrow／m-dv-devname／m-dv-dev，所以只查帳號卡自己的舊標記（整個類別名比對，m-dv-curlost 不算 m-dv-cur）
+  assert.match(panel, /<asn-account-card[^>]*:layout="accountLayout"/, '窄版也用這個元件，版面從 accountLayout 來')
+  assert.match(panel, /const accountLayout = panelLayout/)
+  assert.match(panel, /props\.layout === 'stack' \? 'stack' : 'split'/)
+  assert.match(narrowSettings, /export const NARROW_PANEL_LAYOUT = 'stack'/)
+  assert.match(narrowSettings, /layout: panelLayoutFor\(catKey, phone\)/)
+  assert.match(panel, /components: \{[^}]*AsnAccountCard/)
+  assert.match(listJs, /app\.component\('settings-panel', SettingsPanel\)/)
+  for (const [name, src] of [['settings-panel.mjs', panel], ['list.html', noMarkupComments(read('ui/pages/list/list.html'))]]) {
     for (const old of ['dv-quota', 'dv-bars', 'dv-track', 'dv-fill', 'dv-devrow', 'dv-devbtn', 'dv-devs', 'dv-devread', 'dv-age', 'dv-cur', 'dv-shared', 'dv-who', 'm-dv-quota', 'm-dv-bars', 'm-dv-track', 'm-dv-devs', 'm-dv-devread', 'm-dv-devres', 'm-dv-cur', 'm-dv-planrow', 'm-dv-act', 'm-dv-acct', 'm-dv-qmeta']) {
       assert.ok(!new RegExp(`(?<![\\w-])${old}(?![\\w-])`).test(src), `${name} 不該再有舊的帳號卡標記 ${old}`)
     }
@@ -46,12 +47,10 @@ test('#2698 各鈕的行為不改：電腦照舊送 row-switch／relogin-ask、�
   assert.match(panel, /act\('relogin-ask', \{ node: b\.node, kind: b\.relogin \}\)/)
   assert.match(panel, /@switch="b => pressDev\(v\.key, a, b\)"/)
   assert.match(panel, /@relogin="b => pressDev\(v\.key, a, b\)"/)
-  assert.match(mhtml, /@switch="b => acctDevPress\(b, a\)"/)
-  assert.match(mhtml, /@relogin="b => acctReloginPress\(b, a\.account\)"/)
 })
 
 test('#2698 三個頁面都載入 parts/account-card.css（放在基礎樣式與其他零件樣式之後、三套外觀之前）', () => {
-  for (const f of ['list/list.html', 'panel/panel.html', 'm/m.html']) {
+  for (const f of ['list/list.html', 'panel/panel.html']) {
     const h = fs.readFileSync(new URL(`../../ui/pages/${f}`, import.meta.url), 'utf8')
     const at = h.indexOf('href="../../parts/account-card.css"')
     assert.ok(at > 0, `${f} 載入元件樣式`)
@@ -123,10 +122,8 @@ test('#3196 設備列的「額度讀不到」說明：獨立一行、灰色小�
   const card = noMarkupComments(read('ui/parts/account-card.mjs'))
   assert.match(card, /<small class="asn-acct-quotafail" v-if="b\.quotaNote">\{\{ b\.quotaNote \}\}<\/small>/, '畫面只畫設備列算好的 quotaNote')
   assert.ok(!card.includes('autostart-blocked'), '紅字 class 只給真的被擋住的錯誤')
-  for (const [name, src] of [['settings-panel.mjs', panel], ['m.html', mhtml], ['account-card.mjs', card]]) assert.ok(!src.includes('額度暫時讀不到') && !src.includes('最後成功讀到'), `${name} 不自己寫這句話`)
-  // 電腦與手機都走同一個設備列函式、同一個元件，不分開寫
+  for (const [name, src] of [['settings-panel.mjs', panel], ['list.html', noMarkupComments(read('ui/pages/list/list.html'))], ['account-card.mjs', card]]) assert.ok(!src.includes('額度暫時讀不到') && !src.includes('最後成功讀到'), `${name} 不自己寫這句話`)
   assert.match(panel, /accountDeviceRows\(/)
-  assert.match(read('ui/pages/m/use-account-switch.mjs'), /accountDeviceRows\(/)
 })
 
 test('#3186 設備名稱區最少寬度跟著「N 分鐘前」小標的字級走：放不下小標時鈕換到下一行，小標的框線不被擠斷（排版由冒煙探測 acctAge 在 360／387／388／412 寬量）', () => {

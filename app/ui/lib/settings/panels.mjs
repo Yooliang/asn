@@ -13,15 +13,11 @@ export const panelTabId = kind => PANEL_PREFIX + kind
 export const panelKindOf = id => PANEL_KINDS.find(k => id === panelTabId(k)) ?? ''
 export const isPanelTab = id => panelKindOf(id) !== ''
 
-// 一篇指引／一類設定（認不得的鍵回 null）
-export const panelItem = (kind, key) => (kind === 'guide' ? guideByKey(key) : kind === 'setting' ? catByKey(key) : null)
-// 分頁與視窗標題：「指引：開始使用 ASN」「設定：外觀」
+export const panelItem = (kind, key) => (kind === 'guide' ? guideByKey(key) : kind === 'setting' ? catByKey(key === 'cloud' ? 'devices' : key) : null)
 export const panelTitle = (kind, key) => { const it = panelItem(kind, key); return it ? `${PANEL_LABEL[kind]}：${it.title}` : (PANEL_LABEL[kind] ?? '') }
 
-// 分頁列上的一項：id、種類與顯示名稱（好友分頁的資料由畫面自己帶）
 export const panelTabItem = (kind, key) => ({ id: panelTabId(kind), panel: kind, nick: panelTitle(kind, key), status: '', unread: 0 })
 
-// 一組分頁 id 拆成好友分頁與面板分頁（分離↔整合切換時要分開處理）
 export function splitTabs(tabs) {
   const chats = [], panels = []
   for (const id of tabs) (isPanelTab(id) ? panels : chats).push(id)

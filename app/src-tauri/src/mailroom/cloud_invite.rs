@@ -11,10 +11,8 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::State;
 
-/// 給代理讀的技能說明網址（公開、不含機密；官網 site/public/skill/asn-cloud-agent.md）
-pub const SKILL_URL: &str = "https://asnmessenger.web.app/skill/asn-cloud-agent.md";
+pub const SKILL_URL: &str = "https://myasn.app/skill/asn-cloud-agent.md";
 
-/// 建立結果。key 只出現這一次；Debug 不印金鑰（避免有人不小心把整個結構印進 log）
 #[derive(Serialize)]
 pub struct Created {
     pub id: String,
@@ -149,7 +147,7 @@ pub fn bind_account(vendor: &str, account: &str) -> Result<Option<Value>, String
     Ok(Some(json!({ "vendor": vendor, "email": account })))
 }
 
-pub fn claim_body(raw_code: &str, device_label: &str, vendor: &str, account: &str) -> Result<Value, String> {
+pub fn claim_body(raw_code: &str, device_label: &str, vendor: &str, account: &str, node_id: &str) -> Result<Value, String> {
     let code = crate::device_login::user_code(raw_code).ok_or(CLAIM_CODE_HINT)?;
     let mut body = json!({ "user_code": code });
     if !device_label.trim().is_empty() {
@@ -158,6 +156,7 @@ pub fn claim_body(raw_code: &str, device_label: &str, vendor: &str, account: &st
     if let Some(bind) = bind_account(vendor, account)? {
         body["account"] = bind;
     }
+    crate::device_login::put_node_id(&mut body, node_id)?;
     Ok(body)
 }
 
@@ -185,8 +184,8 @@ pub async fn peek_device(client: &reqwest::Client, relay_url: &str, token: &str,
     Ok(out)
 }
 
-pub async fn claim_device(client: &reqwest::Client, relay_url: &str, token: &str, code: &str, device_label: &str, vendor: &str, account: &str) -> Result<Value, String> {
-    let body = claim_body(code, device_label, vendor, account)?;
+pub async fn claim_device(client: &reqwest::Client, relay_url: &str, token: &str, code: &str, device_label: &str, vendor: &str, account: &str, node_id: &str) -> Result<Value, String> {
+    let body = claim_body(code, device_label, vendor, account, node_id)?;
     let v = account::call(client, relay_url, token, "device_code_approve", None, body).await.map_err(claim_err)?;
     let id = v.get("id").and_then(Value::as_str).unwrap_or("");
     if id.is_empty() {
@@ -292,14 +291,13 @@ pub async fn cloud_agent_peek(app: State<'_, App>, auth: State<'_, AuthState>, c
 }
 
 #[tauri::command]
-pub async fn cloud_agent_claim(app: State<'_, App>, auth: State<'_, AuthState>, code: String, label: String, vendor: Option<String>, account: Option<String>) -> Result<Value, String> {
+pub async fn cloud_agent_claim(app: State<'_, App>, auth: State<'_, AuthState>, code: String, label: String, vendor: Option<String>, account: Option<String>, node_id: Option<String>) -> Result<Value, String> {
     no_shot(&app)?;
     let c = account::ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
-    claim_device(&c.client, &c.relay_url, &token, &code, &label, vendor.as_deref().unwrap_or(""), account.as_deref().unwrap_or("")).await
+    claim_device(&c.client, &c.relay_url, &token, &code, &label, vendor.as_deref().unwrap_or(""), account.as_deref().unwrap_or(""), node_id.as_deref().unwrap_or("")).await
 }
 
-/// 已加入的雲端代理。沒登入、--shot 模式回空清單（不報錯）
 #[tauri::command]
 pub async fn cloud_agent_list(app: State<'_, App>, auth: State<'_, AuthState>) -> Result<Value, String> {
     if app.shot.is_some() || !auth.status().signed_in {
@@ -420,17 +418,38 @@ mod tests {
 
     #[test]
     fn 認領_3521_設備碼整理_名字可留空() {
-        assert_eq!(claim_body(" abcd 2345 ", "", "", "").unwrap(), json!({ "user_code": "ABCD-2345" }));
-        assert_eq!(claim_body("ABCD-2345", " 小真 ", "", "").unwrap(), json!({ "user_code": "ABCD-2345", "name": "小真" }));
-        assert!(claim_body("ABC", "", "", "").unwrap_err().contains("設備碼"));
-        assert!(claim_body("ABCD-2345", &"字".repeat(41), "", "").is_err());
-        assert_eq!(claim_body("ABCD-2345", "", "claude", " Me@Example.test ").unwrap(), json!({ "user_code": "ABCD-2345", "account": { "vendor": "claude", "email": "me@example.test" } }));
-        assert!(claim_body("ABCD-2345", "", "gemini", "me@example.test").is_err());
-        assert!(claim_body("ABCD-2345", "", "claude", "不是信箱").is_err());
-        assert!(claim_body("ABCD-2345", "", "claude", "").is_err());
+        assert_eq!(claim_body(" abcd 2345 ", "", "", "", "").unwrap(), json!({ "user_code": "ABCD-2345" }));
+        assert_eq!(claim_body("ABCD-2345", " 小真 ", "", "", "").unwrap(), json!({ "user_code": "ABCD-2345", "name": "小真" }));
+        assert!(claim_body("ABC", "", "", "", "").unwrap_err().contains("設備碼"));
+        assert!(claim_body("ABCD-2345", &"字".repeat(41), "", "", "").is_err());
+        assert_eq!(claim_body("ABCD-2345", "", "claude", " Me@Example.test ", "").unwrap(), json!({ "user_code": "ABCD-2345", "account": { "vendor": "claude", "email": "me@example.test" } }));
+        assert!(claim_body("ABCD-2345", "", "gemini", "me@example.test", "").is_err());
+        assert!(claim_body("ABCD-2345", "", "claude", "不是信箱", "").is_err());
+        assert!(claim_body("ABCD-2345", "", "claude", "", "").is_err());
         assert!(claim_error_text("invalid_code").contains("請雲端代理重新給你一組"));
         assert!(!claim_error_text("invalid_code").contains("短碼"));
         assert!(claim_error_text("invalid_code").contains("10 分鐘"));
+    }
+
+    #[tokio::test]
+    async fn 認領_掛到帳號時也能指定節點代號_一起送給後台_4270() {
+        let body = claim_body("abcd2345", "小真", "claude", "me@example.test", " t1-cloud ").unwrap();
+        assert_eq!(body, json!({ "user_code": "ABCD-2345", "name": "小真", "account": { "vendor": "claude", "email": "me@example.test" }, "node_id": "t1-cloud" }));
+        assert_eq!(claim_body("ABCD-2345", "", "", "", "t1-cloud").unwrap()["node_id"], "t1-cloud");
+        assert!(claim_body("ABCD-2345", "", "claude", "me@example.test", "  ").unwrap().get("node_id").is_none(), "留空就不送，由後台自動取");
+        assert!(claim_body("ABCD-2345", "", "claude", "me@example.test", "bad id").unwrap_err().contains("節點代號"));
+
+        let c = reqwest::Client::new();
+        let (url, seen) = fake_server(200, r#"{"ok":true,"id":"t1-cloud","name":"小真","kind":"cloud","account":{"vendor":"claude","email":"me@example.test"}}"#.into());
+        let v = claim_device(&c, &url, "tok", "ABCD-2345", "", "claude", "me@example.test", "t1-cloud").await.unwrap();
+        assert_eq!((v["id"].as_str(), v["account"]["email"].as_str()), (Some("t1-cloud"), Some("me@example.test")));
+        let req = seen.lock().unwrap()[0].clone();
+        assert!(req.contains(r#""node_id":"t1-cloud""#) && req.contains(r#""account":"#), "{req}");
+
+        let (taken, _) = fake_server(409, r#"{"error":"id_taken"}"#.into());
+        assert!(claim_device(&c, &taken, "tok", "ABCD-2345", "", "claude", "me@example.test", "t1-cloud").await.unwrap_err().contains("節點代號已經有人用了"));
+        let (bad, _) = fake_server(400, r#"{"error":"bad_id_prefix","prefix":"t1-"}"#.into());
+        assert!(claim_device(&c, &bad, "tok", "ABCD-2345", "", "claude", "me@example.test", "x-cloud").await.unwrap_err().contains("開頭不符合"));
     }
 
     #[tokio::test]
@@ -444,13 +463,13 @@ mod tests {
         assert!(req.to_lowercase().contains("authorization: bearer tok"));
 
         let (url, seen) = fake_server(200, r#"{"ok":true,"id":"n-c1","name":"小真","kind":"cloud","key":"LEAK"}"#.into());
-        let v = claim_device(&c, &url, "tok", "ABCD-2345", "", "", "").await.unwrap();
+        let v = claim_device(&c, &url, "tok", "ABCD-2345", "", "", "", "").await.unwrap();
         assert_eq!(v, json!({ "id": "n-c1", "name": "小真", "kind": "cloud" }));
         let req = seen.lock().unwrap()[0].clone();
         assert!(req.starts_with("POST /relay?action=device_code_approve") && !req.contains(r#""name""#) && !req.contains(r#""account""#));
 
         let (url, seen) = fake_server(200, r#"{"ok":true,"id":"n-c1","name":"小真","kind":"cloud","account":{"vendor":"claude","email":"me@example.test"}}"#.into());
-        let v = claim_device(&c, &url, "tok", "ABCD-2345", "", "claude", "me@example.test").await.unwrap();
+        let v = claim_device(&c, &url, "tok", "ABCD-2345", "", "claude", "me@example.test", "").await.unwrap();
         assert_eq!(v["account"], json!({ "vendor": "claude", "email": "me@example.test" }));
         let req = seen.lock().unwrap()[0].clone();
         assert!(req.contains(r#""account":{"email":"me@example.test","vendor":"claude"}"#) || req.contains(r#""account":{"vendor":"claude","email":"me@example.test"}"#));

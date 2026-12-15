@@ -48,7 +48,6 @@ export default {
   kind: '複製訊息與程式碼區塊檢查',
   source: () => msgCopyProbeSource(),
   scenarios: [
-    { name: 'm-msg-copy', page: 'pages/m/m.html', state: { signedIn: true, mbar: 'offline', msgCopy: true }, ready: '#app.m .m-chat .chatpane', probe: { msgCopy: true }, shot: 'm-msg-copy.png' },
     { name: 'list-msg-copy', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, partnerTab: true, msgCopy: true }, ready: '#app.win .actionbar', probe: { msgCopy: true }, shot: 'list-msg-copy.png' },
   ],
   table: scenario => (scenario.state?.msgCopy ? { relay_chat_history: { messages: MSG_COPY_MSGS } } : undefined),

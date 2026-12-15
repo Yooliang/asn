@@ -10,8 +10,7 @@ import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB } from '../../ui/shells/platform-attrs.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
-import { COLS, colOf, parsePlatform, parseList } from '../settings-list-check.mjs'; import { jsSource } from '../helpers/js-module.mjs'
-
+import { COLS, colOf, parsePlatform, parseList } from '../settings-list-check.mjs'
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const PLATFORMS = [['desktop', capsDesktop, ATTRS_DESKTOP, COLS.desktop], ['android', capsAndroid, ATTRS_ANDROID, COLS.mobile], ['web', capsWeb, ATTRS_WEB, COLS.web]]
 const SKINS = ['aero', 'modern', 'line']
@@ -144,77 +143,4 @@ test('版面接線：電腦殼真的掛載，「提醒與聲音」畫成 split�
     assertNoEl(m, '.is-stack')
     assert.equal(m.findAll('.m-check').length, 0)
   } finally { m.unmount() }
-})
-
-const MOBILE_TAG = read('../../ui/pages/m/m.html').match(/<asn-notify-panel\s[^>]*>/)?.[0]
-
-test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給元件；用殼裡同一份接線真的掛載，畫出 is-stack', async () => {
-  const js = jsSource('ui/pages/m/m.js')
-  assert.ok(MOBILE_TAG, 'm.html 找不到 asn-notify-panel')
-  assert.match(MOBILE_TAG, /\s:layout="notifyLayout"/, '手機要傳 :layout（元件預設是 split，沒傳會畫成電腦版面）')
-  assert.equal(/\bnotifyLayout = [^,\n]*?(\w+)\.layout\b/.exec(js)?.[1], 'ATTRS_ANDROID', 'm.js 的 notifyLayout 要取自 ATTRS_ANDROID')
-  assert.match(js, /import \{[^}]*\bATTRS_ANDROID\b[^}]*\} from '\.\.\/\.\.\/shells\/platform-attrs\.mjs'/)
-  assert.match(js, /notifyList = notifyItems\(capsAndroid\)/)
-  assert.equal(ATTRS_ANDROID.layout, 'stack')
-  const m = mountComponent(hostFor(ATTRS_ANDROID.layout).Host)
-  try {
-    assert.ok(m.find('.asn-notify-card.is-stack'), '手機的提醒要帶 is-stack')
-    assertNoEl(m, '.is-split')
-    assert.equal(m.findAll('.chk').length, 0)
-    assert.equal(m.findAll('[role="switch"]').length, 3)
-  } finally { m.unmount() }
-})
-
-// ---- 殼裡的接線：prefs.vibrate*、推播開關 ----
-// 用 m.html 裡真的那一行標籤當樣板；setNotifyPref、setPush 從 m.js 原始碼取出來照原樣執行，所以殼的接線改壞測試會紅。
-function hostFor(layout, pushState = 'granted') {
-  const js = jsSource('ui/pages/m/m.js')
-  const setNotifySrc = /const (setNotifyPref = [^\n]*)/.exec(js)?.[1]
-  const setPushSrc = /setPush: (on => \{[^\n]*?\}),/.exec(js)?.[1]
-  assert.ok(setNotifySrc && setPushSrc, 'm.js 找不到 setNotifyPref／setPush')
-  const calls = []
-  const Host = {
-    components: { AsnNotifyPanel },
-    setup() {
-      const { reactive } = globalThis.Vue
-      const prefs = reactive({ vibrateNudge: true, vibrateMsg: false, push: true })
-      const push = { enable: () => calls.push('enable'), disable: () => { calls.push('disable'); return Promise.resolve() } }
-      const setNotifyPref = new Function('prefs', `const ${setNotifySrc}; return setNotifyPref`)(prefs)
-      const setPushRaw = new Function('prefs', 'push', `return ${setPushSrc}`)(prefs, push)
-      const pushView = reactive(pushSettingView(pushState, true))
-      const setPush = on => { setPushRaw(on); pushView.checked = on }
-      return { prefs, notifyList: notifyItems(capsAndroid), notifyLayout: layout, pushView, setNotifyPref, setPush }
-    },
-    template: MOBILE_TAG.replace(/><\/asn-notify-panel>$/, '>') + '</asn-notify-panel>',
-  }
-  return { Host, calls }
-}
-
-test('殼裡的接線：點震動開關改 prefs.vibrate*；點推播呼叫 setPush（開＝enable、關＝disable 並存 prefs.push）', async () => {
-  const { Host, calls } = hostFor('stack')
-  const m = mountComponent(Host)
-  try {
-    const switches = m.findAll('[role="switch"]')
-    assert.deepEqual(switches.map(b => b.getAttribute('aria-checked')), ['true', 'false', 'true'])
-    await m.trigger(switches[0], 'click')
-    await m.trigger(switches[1], 'click')
-    assert.deepEqual(switches.map(b => b.getAttribute('aria-checked')), ['false', 'true', 'true'])
-    await m.trigger(switches[2], 'click')
-    await m.trigger(switches[2], 'click')
-    assert.deepEqual(calls, ['disable', 'enable'])
-  } finally { m.unmount() }
-})
-
-test('殼裡的接線：prefs 欄位真的被改（vibrateNudge、vibrateMsg、push）', async () => {
-  const js = jsSource('ui/pages/m/m.js')
-  const setNotifySrc = /const (setNotifyPref = [^\n]*)/.exec(js)?.[1]
-  const prefs = {}
-  const setNotifyPref = new Function('prefs', `const ${setNotifySrc}; return setNotifyPref`)(prefs)
-  setNotifyPref({ key: 'vibrateNudge', on: false }); setNotifyPref({ key: 'vibrateMsg', on: true })
-  assert.deepEqual(prefs, { vibrateNudge: false, vibrateMsg: true })
-  const setPushSrc = /setPush: (on => \{[^\n]*?\}),/.exec(js)?.[1]
-  const calls = []
-  const setPush = new Function('prefs', 'push', `return ${setPushSrc}`)(prefs, { enable: () => calls.push('e'), disable: () => { calls.push('d'); return Promise.resolve() } })
-  setPush(true); setPush(false)
-  assert.equal(prefs.push, false); assert.deepEqual(calls, ['e', 'd'])
 })

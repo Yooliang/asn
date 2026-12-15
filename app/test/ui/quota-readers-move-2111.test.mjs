@@ -103,7 +103,6 @@ test('#2111 ④ MiniMax：沒有開關只有「加入帳號」；只能在 Windo
 })
 
 test('#2111 ④ 手機沒有讀額度的設定，所以手機的「設備 → 這台」不放這一區', () => {
-  for (const f of ['ui/pages/m/m.js', 'ui/pages/m/m.html']) assert.doesNotMatch(read(f), /quota_readers|quotaReaders|這台讀額度|quota-source/, f)
   assert.match(fs.readFileSync(new URL('../../../docs/設定值清單.md', import.meta.url), 'utf8'), /手機沒有這些設定/)
 })
 

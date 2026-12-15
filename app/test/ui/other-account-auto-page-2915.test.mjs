@@ -1,11 +1,6 @@
-// #2915：「換帳號後自動選繼續」是 Claude 的事，不放在「個人」頁。#2923 起放在「進階設定 → Claude」，也不在帳號頁。
-// 電腦掛真的 SettingsPanel（指令走假的 __TAURI__）；手機拿 m.html 裡真的那一行標籤掛起來。帳號清單讀不到時開關照樣要在。
-// tauri.mjs 在載入時就把 __TAURI__ 抓起來，所以要先放假的、再動態載入設定頁；node --test 每支測試檔各自一個行程。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
-// 只有這支沒有任何匯入的字串檔可以先靜態匯入；其他會牽到指令層的一律放在假後端之後再載
 import { OTHER_ACCOUNT_AUTO_LABEL, OTHER_ACCOUNT_AUTO_NOTE } from '../../ui/lib/settings/other-account-auto.mjs'
 
 const calls = []
@@ -27,11 +22,10 @@ const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs
 const { AsnProfilePanel } = await import('../../ui/parts/profile-panel.mjs')
 const { AsnOtherAccountAuto } = await import('../../ui/parts/other-account-auto.mjs')
 
-const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const HTML = read('ui/pages/m/m.html'), MJS = read('ui/pages/m/m.js')
 const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 const ACCT = { list: [], current: null, busy: false, msg: '', allowSwitch: true }
 const mountDesk = catKey => mountComponent(SettingsPanel, { st: { devices: [], accounts: ACCT, myAccounts: null, avBusy: false, voice: { cfg: {} } }, catKey, meAv: '' })
+const mountNarrow = catKey => mountComponent(SettingsPanel, { st: { devices: [], accounts: ACCT, myAccounts: null, avBusy: false, voice: { cfg: {} } }, catKey, meAv: '', layout: 'stack' })
 const reset = (over = {}) => { calls.length = 0; Object.assign(server, { signedIn: true, value: true, statusFail: '' }, over) }
 const boxOf = m => m.find(`button[role="switch"][aria-label="${OTHER_ACCOUNT_AUTO_LABEL}"]`)
 const has = (m, sel) => m.find(sel) !== null
@@ -97,21 +91,10 @@ test('#2915 電腦 Claude 頁：沒登入不顯示；問不到登入狀態時仍
   } finally { bad.unmount() }
 })
 
-// ---- 手機：m.html 裡真的那一行標籤 ----
-const TAG = /<asn-other-account-auto [^>]*><\/asn-other-account-auto>/.exec(HTML)?.[0] ?? ''
-const mountPhone = ({ signedIn = true, on = true, msg = '' } = {}) => {
-  const pressed = []
-  const Host = {
-    components: { AsnOtherAccountAuto },
-    setup: () => ({ acct: { signed_in: signedIn }, autoOn: on, autoBusy: false, autoMsg: msg, toggleAuto: v => pressed.push(v) }),
-    template: `<div>${TAG}</div>`,
-  }
-  return { pressed, m: mountComponent(Host) }
-}
+const mountPhone = props => mountComponent(AsnOtherAccountAuto, { layout: 'stack', value: true, ...props })
 
 test('#2915 手機：開關照後台、存不成寫原因，按了把新值交給殼', async () => {
-  assert.ok(TAG, '前提：m.html 有這一行標籤')
-  const { m, pressed } = mountPhone({ msg: '這項設定沒有存成，請稍後再試' })
+  const m = mountPhone({ msg: '這項設定沒有存成，請稍後再試' })
   try {
     await settle(m)
     const box = m.find('.m-card.m-form button[role="switch"]')
@@ -121,31 +104,24 @@ test('#2915 手機：開關照後台、存不成寫原因，按了把新值交�
     assert.equal(m.find('small.m-fine').textContent, OTHER_ACCOUNT_AUTO_NOTE)
     assert.equal(m.find('p.asn-status.k-fail').textContent, '這項設定沒有存成，請稍後再試')
     await m.trigger(box, 'click')
-    assert.deepEqual(pressed, [false], '交給殼的是新值')
+    assert.deepEqual(m.emitted('toggle'), [[false]], '交給殼的是新值')
   } finally { m.unmount() }
 })
 
 test('#2915 手機：沒登入時不顯示；讀不到值時變灰停在關', async () => {
-  const out = mountPhone({ signedIn: false }).m
-  try { await settle(out); assert.equal(has(out, 'button[role="switch"]'), false) } finally { out.unmount() }
-  const { m } = mountPhone({ on: null })
+  reset({ signedIn: false })
+  const out = mountNarrow('advanced:claude')
+  try {
+    await settle(out)
+    assert.equal(boxOf(out) !== null, false, '沒登入不顯示')
+    assert.deepEqual(calls.filter(c => c[0] === 'auth_other_account_auto_get'), [])
+  } finally { out.unmount() }
+  const m = mountPhone({ value: null })
   try {
     await settle(m)
     assert.equal(m.find('button[role="switch"]').disabled, true)
     assert.equal(m.find('button[role="switch"]').getAttribute('aria-checked'), 'false')
   } finally { m.unmount() }
-})
-
-test('#2915／#2923 手機接線：開關在設定內頁的進階設定裡，帳號與個人頁沒有；元件有註冊、值接共用的狀態', () => {
-  const acctPage = HTML.slice(HTML.indexOf("fourthPage.kind === 'acct'"), HTML.indexOf("fourthPage.kind === 'setting'"))
-  assert.ok(acctPage.length > 0 && !acctPage.includes('<asn-other-account-auto'), '不在帳號內頁')
-  const advanced = HTML.slice(HTML.indexOf('<asn-advanced-settings'), HTML.indexOf('</asn-advanced-settings>'))
-  assert.ok(advanced.includes(TAG), '在進階設定裡')
-  assert.equal(HTML.split('<asn-other-account-auto').length, 2, '整頁只有一個')
-  const profileTag = /<asn-profile-panel [^\n]*<\/asn-profile-panel>/.exec(HTML)[0]
-  assert.ok(!/auto-on|toggle-auto/.test(profileTag), '個人頁不再收這個開關的值')
-  assert.match(MJS, /app\.component\('AsnOtherAccountAuto', AsnOtherAccountAuto\)/)
-  assert.match(MJS, /autoOn: autoContinue\.on, autoBusy: autoContinue\.busy, autoMsg: autoContinue\.msg, toggleAuto: autoContinue\.toggle/)
 })
 
 test('#2915 手機「個人」頁（共用元件 stack 版面）沒有這個開關', () => {

@@ -73,7 +73,5 @@ test('重新起算鈕不縮、抽屜不接 recalc 死線', async () => {
   const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
   assert.match(read('../../ui/themes/base/mobile.css'), /\.usage-sec>:not\(\.usage-sheet-h\):not\(\.usage-sheet-since\)\{margin-left:14px\}/)
   assert.doesNotMatch(read('../../ui/pages/list/list.html'), /<usage-sheet[^>]*@recalc/)
-  assert.doesNotMatch(read('../../ui/pages/m/m.html'), /<usage-sheet[^>]*@recalc/)
   assert.doesNotMatch(read('../../ui/pages/list/use-narrow-chat.mjs'), /recalcUsage/)
-  assert.doesNotMatch(read('../../ui/pages/m/use-usage-sheet.mjs'), /recalcUsage/)
 })

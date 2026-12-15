@@ -10,7 +10,7 @@ import { CAT_NEEDS, ITEM_NEEDS, catsFor, isRegistered, missingCatNeeds, settingN
 import { SETTING_CATS } from '../../ui/lib/settings/settings-cats.mjs'
 import { MOBILE_SETTING_KEYS } from '../../ui/lib/mobile/mobile-settings.mjs'
 import { confirmViewer, confirmWithToken, scanFingerprint } from '../../ui/lib/mobile/mobile-confirm.mjs'
-import { normalizeQr } from '../../ui/lib/device/fp-qr.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { normalizeQr } from '../../ui/lib/device/fp-qr.mjs'
 import { bindShellEvents } from '../../ui/lib/mobile/shell-events.mjs'
 import { createEventHub } from '../../ui/lib/core/event-hub.mjs'
 
@@ -48,8 +48,6 @@ test('入口：panel.js 拿電腦那張、m.js 拿手機那張，list.js 依跑�
   assert.match(src('pages/panel/panel.js'), /import \{ capsDesktop \} from '\.\.\/\.\.\/shells\/caps-desktop\.mjs'/)
   assert.match(src('pages/panel/panel.js'), /export const caps = capsDesktop\b/)
   assert.match(src('pages/list/list.js'), /export \{ caps \} from '\.\.\/\.\.\/shells\/current-shell\.mjs'/)
-  assert.match(jsSource('ui/pages/m/m.js'), /import \{ capsAndroid \} from '\.\.\/\.\.\/shells\/caps-android\.mjs'/)
-  assert.match(jsSource('ui/pages/m/m.js'), /export const caps = capsAndroid\b/)
 })
 
 test('needs 裡出現的每個能力名稱都在表裡；類別層每一類都有登記', () => {
@@ -74,11 +72,11 @@ test('沒登記就紅：SETTING_CATS 每一類都要在類別需求表明確出�
 
 test('手機的設定類別由 caps-android 算出來，等於 10 類（F1 之前的 8 類加 #2923 的進階設定、#2304 的語音，順序固定）', () => {
   assert.deepEqual(MOBILE_SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'cloud', 'look', 'notify', 'voice', 'update', 'about'])
-  assert.deepEqual(catsFor(capsAndroid, catKeys), MOBILE_SETTING_KEYS)
+  assert.deepEqual(catsFor(capsAndroid, catKeys), MOBILE_SETTING_KEYS.filter(k => k !== 'cloud'))
 })
 
-test('電腦的設定類別由 caps-desktop 算出來，等於電腦的 13 類（快照）', () => {
-  assert.deepEqual(catsFor(capsDesktop, catKeys), ['me', 'devices', 'accounts', 'advanced', 'cloud','look', 'notify', 'voice', 'window', 'launch', 'usage', 'update', 'about'])
+test('電腦的設定類別由 caps-desktop 算出來，等於電腦的 12 類（快照）', () => {
+  assert.deepEqual(catsFor(capsDesktop, catKeys), ['me', 'devices', 'accounts', 'advanced', 'look', 'notify', 'voice', 'window', 'launch', 'usage', 'update', 'about'])
   assert.deepEqual(catsFor(capsDesktop, catKeys), catKeys)
   assert.deepEqual(catsFor(capsWeb, catKeys).filter(k => settingNeeds(`cat.${k}`).length), [], '網頁沒有任何能力，需要能力的類別都不該出現')
 })
@@ -120,7 +118,6 @@ test('電腦與網頁 biometric／qrScan 為 false 的依據：沒有安卓外�
 test('qrShow 的依據：畫 QR 的資料驗證在，只有電腦的 panel.js 用，手機 m.js 不畫 QR', () => {
   assert.ok(normalizeQr(QR21), '合規的格子要能通過驗證')
   assert.match(src('pages/panel/panel.js'), /from '\.\.\/\.\.\/lib\/device\/fp-qr\.mjs'/)
-  assert.doesNotMatch(jsSource('ui/pages/m/m.js'), /fp-qr\.mjs/)
   assert.doesNotMatch(src('pages/list/list.js'), /fp-qr\.mjs/)
   assert.deepEqual([capsDesktop.qrShow, capsAndroid.qrShow, capsWeb.qrShow], [true, false, false])
 })

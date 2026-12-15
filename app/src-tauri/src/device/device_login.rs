@@ -50,20 +50,20 @@ pub fn error_text(code: &str) -> String {
     }
 }
 
-/// 核准端（已登入的 ASN）的錯誤碼 → 給人看的話
+pub const CODE_TTL_SECS: u64 = 600;
+
 pub fn approve_error_text(code: &str) -> Option<String> {
+    let minutes = CODE_TTL_SECS / 60;
     Some(match code {
-        "invalid_code" => "設備碼不對，或已經過期（15 分鐘有效）。請看主機上顯示的設備碼再輸入一次",
-        "rate_limited" => "輸錯太多次了，請 15 分鐘後再試",
-        "id_taken" => "這個節點代號已經有人用了，請換一個",
-        "bad_id_prefix" => "節點代號的開頭不符合這個帳號的規則，請留空讓系統自動取，或改用帳號指定的開頭",
-        "too_many" => "節點（電腦、雲端代理、無畫面主機）已達上限，請先撤銷用不到的",
+        "invalid_code" => format!("設備碼不對，或已經過期（{minutes} 分鐘有效）。請看主機上顯示的設備碼再輸入一次"),
+        "rate_limited" => "輸錯太多次了，請 15 分鐘後再試".to_string(),
+        "id_taken" => "這個節點代號已經有人用了，請換一個".to_string(),
+        "bad_id_prefix" => "節點代號的開頭不符合這個帳號的規則，請留空讓系統自動取，或改用帳號指定的開頭".to_string(),
+        "too_many" => "節點（電腦、雲端代理、無畫面主機）已達上限，請先撤銷用不到的".to_string(),
         _ => return None,
-    }
-    .to_string())
+    })
 }
 
-/// 核准的輸入整理成要送後台的內容：短碼 8 碼（容忍小寫、空白、連字號）、名字 1～40 字不含控制字元、代號（可留空）英數 -_ 1～32 字。不合格回說明
 pub fn user_code(raw_code: &str) -> Option<String> {
     let code: String = raw_code.chars().filter(|c| !c.is_whitespace() && *c != '-').collect::<String>().to_uppercase();
     if code.chars().count() != 8 || !code.chars().all(|c| c.is_ascii_alphanumeric()) {
@@ -79,15 +79,21 @@ pub fn approve_body(raw_code: &str, raw_name: &str, raw_id: &str) -> Result<Valu
     if n == 0 || n > 40 || name.chars().any(|c| c.is_control()) {
         return Err("請輸入這台主機的名字（1 到 40 個字）".into());
     }
+    let mut body = json!({ "user_code": code, "name": name });
+    put_node_id(&mut body, raw_id)?;
+    Ok(body)
+}
+
+pub fn put_node_id(body: &mut Value, raw_id: &str) -> Result<(), String> {
     let id = raw_id.trim();
-    if !id.is_empty() && !crate::identity::valid_id(id) {
+    if id.is_empty() {
+        return Ok(());
+    }
+    if !crate::identity::valid_id(id) {
         return Err("節點代號只能用英文、數字、-、_，最多 32 個字".into());
     }
-    let mut body = json!({ "user_code": code, "name": name });
-    if !id.is_empty() {
-        body["node_id"] = json!(id);
-    }
-    Ok(body)
+    body["node_id"] = json!(id);
+    Ok(())
 }
 
 async fn post(client: &reqwest::Client, url: &str, action: &str, body: Value) -> Result<(u16, Value), String> {
@@ -118,7 +124,7 @@ pub async fn start_with_pub(client: &reqwest::Client, url: &str, sign_pub: Optio
     }
     let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let n = |k: &str, d: u64| v.get(k).and_then(Value::as_u64).unwrap_or(d);
-    let st = Started { user_code: s("user_code"), device_code: s("device_code"), interval: n("interval", 5).min(30), expires_in: n("expires_in", 900) };
+    let st = Started { user_code: s("user_code"), device_code: s("device_code"), interval: n("interval", 5).min(30), expires_in: n("expires_in", CODE_TTL_SECS) };
     if st.user_code.is_empty() || st.device_code.is_empty() {
         return Err("後台回的資料格式不對".into());
     }
@@ -187,8 +193,7 @@ pub fn save_key_with(dir: &Path, id: &str, key: &str, aead: Option<&dyn crate::a
     Ok(())
 }
 
-/// 網頁核准頁（官網 site/public/link）。短碼放在網址的 code 參數；網址不帶任何別的資訊
-pub const APPROVE_PAGE: &str = "https://asnmessenger.web.app/link/";
+pub const APPROVE_PAGE: &str = "https://myasn.app/link/";
 
 fn unsaved_key_text(save_err: &str, retired: Result<(), String>) -> String {
     match retired {
@@ -303,14 +308,14 @@ mod tests {
         (url, seen)
     }
 
-    const START_OK: &str = r#"{"user_code":"ABCD-2345","device_code":"DEVICECODE_secret","expires_in":900,"interval":0}"#;
+    const START_OK: &str = r#"{"user_code":"ABCD-2345","device_code":"DEVICECODE_secret","expires_in":600,"interval":0}"#;
     const APPROVED: &str = r#"{"status":"approved","id":"t1-box","key":"SECRETKEY_once_only","bell_topic":"bell-x"}"#;
 
     #[tokio::test]
     async fn 開始_回短碼和裝置碼_不帶任何金鑰() {
         let (url, seen) = fake_server(vec![(200, START_OK.into())]);
         let st = start_with_pub(&reqwest::Client::new(), &url, None).await.unwrap();
-        assert_eq!((st.user_code.as_str(), st.interval, st.expires_in), ("ABCD-2345", 0, 900));
+        assert_eq!((st.user_code.as_str(), st.interval, st.expires_in), ("ABCD-2345", 0, 600));
         assert!(!format!("{st:?}").contains("DEVICECODE_secret"), "Debug 不印裝置碼");
         let reqs = seen.lock().unwrap().clone();
         assert!(reqs[0].starts_with("POST /relay?action=device_code_start"));
@@ -417,7 +422,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(d.path().join("t1-box.key")).unwrap(), "SECRETKEY_once_only");
         let out = said.lock().unwrap().clone();
         assert!(out.contains("ABCD-2345") && out.contains("t1-box"), "{out}");
-        assert!(out.contains("https://asnmessenger.web.app/link/?code=ABCD-2345"), "login 要印出核准網址\n{out}");
+        assert!(out.contains("https://myasn.app/link/?code=ABCD-2345"), "login 要印出核准網址\n{out}");
         assert!(!out.contains("SECRETKEY_once_only") && !out.contains("DEVICECODE_secret"), "輸出不含金鑰與裝置碼");
         assert_eq!(seen.lock().unwrap().len(), 4);
     }
@@ -472,18 +477,30 @@ mod tests {
 
     #[test]
     fn 說明_網址帶短碼_備案短碼也印_並提醒核對() {
-        assert_eq!(APPROVE_PAGE, "https://asnmessenger.web.app/link/");
-        assert_eq!(approve_url("ABCD-2345"), "https://asnmessenger.web.app/link/?code=ABCD-2345");
-        let t = instructions("ABCD-2345", 900).join("\n");
-        assert!(t.contains("https://asnmessenger.web.app/link/?code=ABCD-2345"), "{t}");
+        assert_eq!(APPROVE_PAGE, "https://myasn.app/link/");
+        assert_eq!(approve_url("ABCD-2345"), "https://myasn.app/link/?code=ABCD-2345");
+        let t = instructions("ABCD-2345", 600).join("\n");
+        assert!(t.contains("https://myasn.app/link/?code=ABCD-2345"), "{t}");
         assert!(t.contains("短碼：ABCD-2345"), "備案：電腦版輸入短碼也要印\n{t}");
         assert!(t.contains("輸入短碼核准主機"), "{t}");
         assert!(t.contains("必須和這裡顯示的一模一樣"), "要提醒核對短碼\n{t}");
-        assert!(t.contains("15 分鐘"), "{t}");
-        // 網址除了短碼不帶任何東西
+        assert!(t.contains("10 分鐘"), "{t}");
         let u = approve_url("ABCD-2345");
         assert_eq!(u.matches('?').count(), 1);
         assert!(!u.contains('&') && !u.contains('#'));
+    }
+
+    #[tokio::test]
+    async fn 設備碼有效時間跟後台一樣是10分鐘_錯誤文字與後台沒給時的預設都是_4270() {
+        assert_eq!(CODE_TTL_SECS, 600);
+        let stale = approve_error_text("invalid_code").unwrap();
+        assert!(stale.contains("（10 分鐘有效）") && !stale.contains("15"), "{stale}");
+        assert!(approve_error_text("rate_limited").unwrap().contains("15 分鐘後"), "輸錯次數是後台 15 分鐘內的計數，不是設備碼的有效時間");
+        let (url, _) = fake_server(vec![(200, r#"{"user_code":"ABCD-2345","device_code":"DEVICECODE_secret","interval":0}"#.into())]);
+        let st = start_with_pub(&reqwest::Client::new(), &url, None).await.unwrap();
+        assert_eq!(st.expires_in, 600, "後台沒回 expires_in 時照後台現在的 10 分鐘算");
+        let t = instructions(&st.user_code, st.expires_in).join("\n");
+        assert!(t.contains("（10 分鐘內有效"), "{t}");
     }
 
     #[test]

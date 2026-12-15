@@ -42,11 +42,9 @@ test('樣式表：modern.css 每一條規則都限定在 :root[data-skin="modern
   for (const sel of selectors) for (const part of sel.split(',')) assert.match(part.trim(), /^:root\[data-skin="modern"\]/, `沒有限定在現代：${part.trim()}`)
   assert.match(css, /--accent:#2f7a70/); assert.match(css, /--panel-soft:#f6f5f2/)
   assert.doesNotMatch(css, /@/, '不寫 @media／@import 等：包在 @ 規則裡的選擇器上面的檢查抓不到')
-  // 危險動作的紅色在現代底下還在（一般按鈕換成白底的規則權重較高，要另外蓋回來）
   for (const sel of ['.aero-btn.danger', '.gs-btn.danger', '.m-btn.m-danger', '.m-btn.m-dv-danger']) assert.ok(css.includes(`:root[data-skin="modern"] ${sel}`), `現代底下的 ${sel} 要留紅色`)
-  // 手機浮層與提示不留 Aero 的藍色漸層
   for (const sel of ['.m-banner', '.toast', '.sp']) { const head = ':root[data-skin="modern"] ' + sel; assert.ok(css.includes(head + '{') || css.includes(head + ','), `${sel} 要有現代版`) }
-  for (const page of ['list', 'chat', 'panel', 'toast', 'm', 'login', 'onboard', 'askpass', 'setup-progress']) {
+  for (const page of ['list', 'chat', 'panel', 'toast', 'login', 'onboard', 'askpass', 'setup-progress']) {
     const html = read(`ui/pages/${page}/${page}.html`)
     const a = html.indexOf('href="../../themes/base/style.css"'), sc = html.indexOf('href="../../themes/shared/skin-common.css"'), b = html.indexOf('href="../../themes/modern/modern.css"'), c = html.indexOf('src="../../themes/skin-boot.js"')
     assert.ok(a > 0 && sc > a && b > sc && c > b, `${page}.html：skin-common.css 與 modern.css 依序在 style.css 之後、skin-boot.js 在畫面出來之前`)
@@ -54,13 +52,11 @@ test('樣式表：modern.css 每一條規則都限定在 :root[data-skin="modern
 })
 
 test('設定接線：電腦「設定 → 外觀」最上面二選一、存在 me 存檔、選了馬上套用；手機「設定」多一類「外觀」，存在 mobilePrefs', () => {
-  const panel = read('ui/lib/settings/settings-panel.mjs'), list = jsSource('ui/pages/list/list.js'), m = jsSource('ui/pages/m/m.js'), mh = read('ui/pages/m/m.html')
+  const panel = read('ui/lib/settings/settings-panel.mjs'), list = jsSource('ui/pages/list/list.js')
   assert.match(read('ui/parts/look-panel.mjs'), /<asn-skin-picker v-if="hasSkin"[^\n]*\n\s*<section v-for="sec in sections"/, '元件裡外觀三選一排在其他選單之前')
   assert.match(list, /const skin = ref\(applySkin\(savedMe\.skin\)\)/); assert.match(list, /watch\(skin, v => \{ applySkin\(v\); void emit\('asn:skin', normalizeSkin\(v\)\) \}\)/)
   assert.match(list, /case 'skin': skin\.value = normalizeSkin\(value\); break/)
   assert.match(list, /skin: skin\.value, frame: frame\.value, mode: ui\.mode/, '設定快照帶外觀（分離模式的設定視窗也看得到）')
-  assert.match(m, /watch\(\(\) => prefs\.skin, v => applySkin\(v\), \{ immediate: true \}\)/)
-  assert.match(m, /setSkin = k => \{ prefs\.skin = k \}/, '選外觀寫 prefs.skin（跟原本的 v-model 一樣）')
 })
 
 test('skin-boot.js 認得的外觀清單與 lib/settings/skin.mjs 的 SKINS 一致（兩份各自維護，加外觀漏改一邊就會紅）', () => {

@@ -104,7 +104,7 @@
 - `gcloud compute instances list` 的 17 台（專案 greenshepherdcomtw）沒有任何一台是 Grok；`policy-verifier-*`、`aegis-*`、`td-*` 等都是別的用途。
 - `relay/cloud-agent/README.md`：根目錄 `/workspace`、Grok 夥伴目錄 `/home/box/agent-data/agents`、金鑰由平台秘密變數 `ASN_RELAY_KEY` 注入（「你看不到它的值」）、環境「會被重置、只能往外連」、「boot.sh 重置後會重跑」、例行任務 webhook 只能在 Grok Bot 電腦版 app 設定。
 - `install-cloud-node.sh` 在 `/workspace/.node` 自己裝 Node 22（`uname -m` 對 x64／arm64 兩種都處理），產生 `relay.env`（只有路徑）與 `start.sh`；`boot.example.sh` 每次重置後重裝 Node、再 `nohup setsid node recv.mjs`。
-- 另外 README 開頭註明：新的雲端代理**不用這份程式**，改讀官網技能 `asnmessenger.web.app/skill/asn-cloud-agent.md`，在代理自己的電腦上產生收寄信腳本；這份只留給現有 Grok 節點。
+- 另外 README 開頭註明：新的雲端代理**不用這份程式**，改讀官網技能 `myasn.app/skill/asn-cloud-agent.md`，在代理自己的電腦上產生收寄信腳本；這份只留給現有 Grok 節點。
 
 **Grok 雲端的形態不是「引擎」，是「收件匣節點」**（與 Aegis 不同）：
 
@@ -435,13 +435,13 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 ### 網頁核准頁（2026-10-24，尚未部署）
 
-`asn-bridge login` 現在先印網址（`https://asnmessenger.web.app/link/?code=ABCD-2345`），再印原本的「電腦版輸入短碼」備案與短碼；用手機或電腦開網址、登入、按一次「核准」即可。
+`asn-bridge login` 現在先印網址（`https://myasn.app/link/?code=ABCD-2345`），再印原本的「電腦版輸入短碼」備案與短碼；用手機或電腦開網址、登入、按一次「核准」即可。
 
 - 頁面：`site/public/link/`（index.html、link.css、config.mjs 公開設定、logic.mjs 純邏輯、link.mjs 畫面）。無外部相依；`site/firebase.json` 對 `/link` 單獨設 CSP（只開自己的腳本與後台一個來源）、不快取、不送來源網址。
-- 登入：瀏覽器端 Supabase OAuth PKCE（Google／GitHub），與桌面版同一套，回呼為 `https://asnmessenger.web.app/link/?state=…`。登入憑證只放頁面記憶體，往返期間 sessionStorage 只暫存驗證碼、state、短碼、名字，回來即清。
+- 登入：瀏覽器端 Supabase OAuth PKCE（Google／GitHub），與桌面版同一套，回呼為核准頁所在網域的 `/link/?state=…`（myasn.app／www.myasn.app／asnmessenger.web.app 並存）。登入憑證只放頁面記憶體，往返期間 sessionStorage 只暫存驗證碼、state、短碼、名字，回來即清。
 - 核准：`device_code_approve`（Bearer 登入憑證），暴力防護（每帳號輸錯 5 次鎖 15 分鐘）在資料庫，網頁不繞過、不自動重試。
 - 後端：relay Edge Function 對 `device_code_approve` 加了跨來源許可（`approveCorsHeaders`：只有來源為官網、只有 approve；start、poll 絕不開給網頁）。
-- **上線前要手動做**：Supabase 後台 Authentication → URL Configuration → Redirect URLs 加入 `https://asnmessenger.web.app/link/`（不做的話網頁登入會被後台拒絕，其餘流程仍可用電腦版輸入短碼）。部署順序：Edge Function → 官網 → Redirect URLs 白名單 → 發新版 asn-bridge。
+- **上線前要手動做**：Supabase 後台 Authentication → URL Configuration → Redirect URLs 加入 `https://myasn.app/link/`、`https://www.myasn.app/link/`、`https://asnmessenger.web.app/link/`（加新不刪舊）（不做的話網頁登入會被後台拒絕，其餘流程仍可用電腦版輸入短碼）。部署順序：Edge Function → 官網 → Redirect URLs 白名單 → 發新版 asn-bridge。
 
 ## 自動回信模式（2026-10-24，尚未部署）
 
@@ -494,7 +494,9 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 - 由系統層的 systemd 服務啟動。使用者層服務、手動在終端執行、容器裡直接跑都不支援。
 - 安裝位置與服務設定搬好了（下面的腳本），服務是 `KillMode=process`（重啟不結束夥伴）、失敗會重啟。
 
-要在那台做一次（管理者身分）：`sudo sh deploy/linux-bridge/move-install.sh`（只需要帶這一個檔過去；其他服務名用 `--unit`）。它把兩個執行檔放到服務帳號的 `~/.local/lib/asn-bridge/`、`~/.local/bin` 放連結、在 `/usr/local/lib/asn-bridge/` 放換回上一版的腳本、替服務加一個覆寫檔並重啟；起不來會撤掉覆寫檔照原樣啟動。現在裝的版本還不能自己更新時，它從官方發版下載（來源與傳輸方式和第一次手動安裝相同；之後每次更新都由已裝好的程式驗章）。新的安裝位置屬於服務帳號，也就是夥伴使用的同一個帳號。
+用官網一行安裝（`site/public/install.sh`）裝的主機，安裝時就做好了，不用另外做；重跑那一行換的是服務實際在用的那一份（#4271）；那一份比下載站新（例如剛從手機更新過、下載站還沒同步）就保留不換、不重新啟動（#4298）。自己照範本裝服務的主機，要在那台做一次（管理者身分）：從官網下載 `move-install.sh`（`site/public/move-install.sh`）後執行 `sudo sh move-install.sh`（只需要帶這一個檔過去；其他服務名用 `--unit`）。它把兩個執行檔放到服務帳號的 `~/.local/lib/asn-bridge/`、`~/.local/bin` 放連結、在 `/usr/local/lib/asn-bridge/` 放換回上一版的腳本、替服務加一個覆寫檔並重啟；起不來會撤掉覆寫檔照原樣啟動。現在裝的版本還不能自己更新時，它從官方發版下載（來源與傳輸方式和第一次手動安裝相同；之後每次更新都由已裝好的程式驗章）。新的安裝位置屬於服務帳號，也就是夥伴使用的同一個帳號。
+
+收件匣或自動回信服務（`asn-inbox.service`、`asn-respond.service`）正在跑時，重跑那一行不動服務，只看它的啟動指令：已經用 `move-install.sh --unit` 搬到同一個帳號的 `~/.local/lib/asn-bridge/`，就換那一份並提示重新啟動它；跑的是 `/usr/local/bin` 那一份就換那一份；其他位置或別的帳號，明講沒換到它、要怎麼做（#4299）。
 
 下載與檢查：版號讀官網 `update/latest.json`，檔案抓同版 GitHub Release 的 `asn-bridge_<版本>_linux_<處理器>`、`asn-cli_<版本>_linux_<處理器>` 與 `.sig`；公鑰是 `tauri.conf.json` 那一把（編譯時嵌入）。版本與處理器只認簽章涵蓋的檔名註記，必須比現在新。電腦版先發、官網 `latest.json` 還沒有 Linux 那一項時，視為已是最新，不提示、不下載（#3492、#3526）；有那一項、但檔案抓不到時回「還沒發出」。換檔前試跑（`--version`，橋另跑 `selfcheck`）。
 
@@ -549,6 +551,9 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 - 可開新夥伴的資料夾：家目錄下的常用專案資料夾、claude 信任過或最近開過的資料夾。清單是空的時候，進到要用的資料夾執行一次 claude 並按信任。沒有設定用的子命令。
 - 無視窗版不做「壓縮次數到上限自動交接」（也不寄提醒），啟動時在 `bridge.log` 寫一行；它會關掉使用者自己開的 Claude 視窗，而這一版沒有開關可關。要換班從網頁或手機按「換班」。電腦版不變。
 - 服務單元：`deploy/linux-bridge/asn-bridge.service`。保留非 root 帳號與 `NoNewPrivileges`；不用 `ProtectSystem=strict`、`ReadWritePaths`、`PrivateTmp`（夥伴會繼承）。`KillMode=process`：停止或重啟橋不收掉終端服務與夥伴，橋再起來會認回；代價是停服務後它們仍在跑，要一起收掉得在服務執行中下 `sudo systemctl kill --kill-who=all asn-bridge.service`。
+- 範本的用法（原本寫在範本開頭，#4271 照「程式裡不寫註釋」搬到這裡）：官網一行安裝會自己寫好這個單元。要手動裝，就複製成 `/etc/systemd/system/asn-bridge.service`，把 `<USER>`（跑夥伴的帳號，已安裝並登入 claude，不要用 root）、`<HOME>`（該帳號的家目錄，ASN 資料夾放 `<HOME>/.asn`）、`<NODE_ID>`（這台的節點代號）換成實際值，再 `daemon-reload`、`enable --now`；要能從手機更新，啟用之後再用管理者身分跑一次官網的 `move-install.sh`。
+- 權限：這個服務開出的夥伴，權限等於執行它的帳號，那個帳號能讀、能改、能刪的東西夥伴都做得到；同一個帳號登入的其他設備（遠端管理開著時）可以叫這台開夥伴。要縮小範圍就用權限較少的專用帳號跑。`PrivateTmp` 不放的另一個原因：服務重啟後舊的終端服務還留在舊的那一份 `/tmp`。`KillMode=process` 收掉全部時會結束服務底下每一個程序，夥伴沒存的工作會中斷；已經先 stop 就重新 start 再下；disable 或刪掉單元檔也不會收掉它們。
+- 金鑰不寫在單元裡：節點金鑰放 `<HOME>/.asn/<NODE_ID>.key`（權限 600、資料夾 700），或在 `EnvironmentFile` 內設 `ASN_RELAY_KEY`。夥伴視窗不會拿到服務環境裡的 `CLAUDE_CODE_OAUTH_TOKEN` 這類變數，請先用 `<USER>` 執行一次 claude 登入。遠端管理開關用 `<USER>` 執行 `asn-bridge remote status | on | off`。同一個節點只能有一個收信者：和 `asn-inbox.service`、`asn-respond.service` 不要同時啟用。
 - 另外兩個單元（`asn-inbox`、`asn-respond`）跑的模式不接終端服務，不需要為終端服務加可寫路徑。
 - 沒做：終端服務掛掉自動接回、開機接回。
 

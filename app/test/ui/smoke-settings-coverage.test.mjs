@@ -18,21 +18,21 @@ const byName = new Map(SCENARIOS.map(s => [s.name, s]))
 const deskNames = SETTING_CATS.flatMap(c => SKINS.map(k => `list-set-${c.key}-${k}`))
 const phoneNames = MOBILE_SETTING_KEYS.flatMap(k => SKINS.map(sk => `m-set-${k}-${sk}`))
 const phone360 = PHONE_360.map(k => `m-set-${k}-360`)
-const stateNames = STATE_CATS.flatMap(c => STATES.filter(st => !(`${c}:${st}` in SET_STATE_GAPS)).flatMap(st => [`list-set-${c}-${st}`, `m-set-${c}-${st}`]))
-// 電腦窄版（階段 3b，#3182）：整合模式視窗 360 寬（窄版門檻 520 以下），每一類 × 三套外觀。名稱不用「-360」結尾：上面推外觀用的是名稱最後一段
+const deskHas = c => SETTING_CATS.some(x => x.key === c)
+const stateNames = STATE_CATS.flatMap(c => STATES.filter(st => !(`${c}:${st}` in SET_STATE_GAPS)).flatMap(st => [...(deskHas(c) ? [`list-set-${c}-${st}`] : []), `m-set-${c}-${st}`]))
 const NARROW_W = 360
 const narrowNames = SETTING_CATS.flatMap(c => SKINS.map(k => `list-set-narrow-${c.key}-${k}`))
 
-test('分類來源：電腦 13 類、手機 10 類、手機的類都在電腦那份裡（來源改了這支要跟著看）', () => {
-  assert.equal(SETTING_CATS.length, 13)
+test('分類來源：電腦 12 類、手機 10 類、手機的類除了舊手機頁的雲端代理都在電腦那份裡（來源改了這支要跟著看）', () => {
+  assert.equal(SETTING_CATS.length, 12)
   assert.equal(MOBILE_SETTING_KEYS.length, 10)
-  for (const k of MOBILE_SETTING_KEYS) assert.ok(SETTING_CATS.some(c => c.key === k), `手機的 ${k} 電腦那份沒有`)
+  for (const k of MOBILE_SETTING_KEYS.filter(k => k !== 'cloud')) assert.ok(deskHas(k), `手機的 ${k} 電腦那份沒有`)
   for (const k of PHONE_360) assert.ok(MOBILE_SETTING_KEYS.includes(k), `${k} 不是手機的設定類`)
-  for (const k of STATE_CATS) assert.ok(SETTING_CATS.some(c => c.key === k) && MOBILE_SETTING_KEYS.includes(k), `${k} 電腦與手機都要有`)
+  for (const k of STATE_CATS) assert.ok((deskHas(k) || k === 'cloud') && MOBILE_SETTING_KEYS.includes(k), `${k} 要有`)
 })
 
 test('覆蓋清單：每一類 × 三套外觀（電腦 900、手機 412）、手機四類再加 360，都在 SCENARIOS 裡', () => {
-  assert.equal(deskNames.length, 39)
+  assert.equal(deskNames.length, 36)
   assert.equal(phoneNames.length, 30)
   assert.equal(phone360.length, 4)
   const missing = [...deskNames, ...phoneNames, ...phone360].filter(n => !byName.has(n))
@@ -42,8 +42,8 @@ test('覆蓋清單：每一類 × 三套外觀（電腦 900、手機 412）、�
   for (const n of phone360) { const s = byName.get(n); assert.equal(s.page, 'pages/m/m.html', n); assert.equal(s.width, 360, n); assert.equal(s.state.skin ?? 'aero', 'aero', n) }
 })
 
-test('電腦窄版：每一類 × 三套外觀共 39 個，360 寬、整合模式、帶窄版探測；外觀取自名稱最後一段；不跟 900 寬的情境混用名稱', () => {
-  assert.equal(narrowNames.length, 39)
+test('電腦窄版：每一類 × 三套外觀共 36 個，360 寬、整合模式、帶窄版探測；外觀取自名稱最後一段；不跟 900 寬的情境混用名稱', () => {
+  assert.equal(narrowNames.length, 36)
   const missing = narrowNames.filter(n => !byName.has(n))
   assert.deepEqual(missing, [], `少了這些電腦窄版設定情境：${missing.join('、')}`)
   for (const n of narrowNames) {
@@ -72,7 +72,7 @@ test('多狀態：設備、帳號、雲端代理三類的每個狀態，不是�
     const inMatrix = (SET_STATE_MATRIX[c] ?? []).includes(st), gap = SET_STATE_GAPS[key]
     assert.ok(inMatrix !== Boolean(gap), `${key} 要嘛有情境、要嘛在 SET_STATE_GAPS 寫原因（不能兩者都有或都沒有）`)
     if (gap) assert.ok(gap.length >= 20, `${key} 的原因太短，要寫清楚為什麼做不出來`)
-    if (inMatrix) for (const n of [`list-set-${c}-${st}`, `m-set-${c}-${st}`]) assert.ok(byName.has(n), `缺狀態情境 ${n}`)
+    if (inMatrix) for (const n of [...(deskHas(c) ? [`list-set-${c}-${st}`] : []), `m-set-${c}-${st}`]) assert.ok(byName.has(n), `缺狀態情境 ${n}`)
     else for (const n of [`list-set-${c}-${st}`, `m-set-${c}-${st}`]) assert.ok(!byName.has(n), `${n} 已有情境，卻還列在 SET_STATE_GAPS`)
   }
   assert.deepEqual(Object.keys(SET_STATE_MATRIX).sort(), [...STATE_CATS].sort())
@@ -115,17 +115,17 @@ test('假後台表：電腦存檔停在該類、手機停在設定分頁；三�
   assert.equal(JSON.parse(tableFor(byName.get('list-set-look-line')).store_load.values.me).skin, 'line')
   assert.equal(JSON.parse(tableFor(byName.get('m-set-look-modern')).store_load.values.me).mobilePrefs.skin, 'modern')
   const T = n => tableFor(byName.get(n))
-  assert.deepEqual(T('list-set-cloud-empty').cloud_agent_list, { nodes: [] })
-  assert.equal(T('list-set-cloud-aero').cloud_agent_list.nodes.length, 3)
-  assert.ok(T('list-set-cloud-error').__fail.cloud_agent_list)
-  assert.ok(!('cloud_agent_list' in (T('list-set-cloud-aero').__fail ?? {})))
+  assert.deepEqual(T('m-set-cloud-empty').cloud_agent_list, { nodes: [] })
+  assert.equal(T('m-set-cloud-aero').cloud_agent_list.nodes.length, 3)
+  assert.ok(T('m-set-cloud-error').__fail.cloud_agent_list)
+  assert.ok(!('cloud_agent_list' in (T('m-set-cloud-aero').__fail ?? {})))
+  assert.equal(T('list-set-devices-aero').cloud_agent_list.nodes.length, 3)
   assert.deepEqual(T('m-set-cloud-busy').__hang, ['cloud_agent_create'])
-  assert.equal(byName.get('list-set-cloud-busy').probe.flow, 'cloud-busy')
+  assert.equal(byName.get('m-set-cloud-busy').probe.flow, 'cloud-busy')
   assert.ok(T('list-set-accounts-error').__fail.acct_roster && T('m-set-accounts-error').__fail.android_acct_roster)
   assert.equal(T('list-set-devices-empty').relay_list.members.length, 0)
   assert.ok(T('list-set-devices-aero').relay_list.members.length >= 3)
-  // 三個狀態的表不能彼此相同（相同＝做不出差別，要改成寫進 SET_STATE_GAPS）
-  for (const c of STATE_CATS) for (const side of ['list', 'm']) {
+  for (const c of STATE_CATS) for (const side of deskHas(c) ? ['list', 'm'] : ['m']) {
     const sts = ['aero', ...(SET_STATE_MATRIX[c] ?? [])]
     const tabs = sts.map(st => JSON.stringify(T(`${side}-set-${c}-${st}`)))
     assert.equal(new Set(tabs).size, tabs.length, `${side} ${c} 的狀態假後台表有重複`)

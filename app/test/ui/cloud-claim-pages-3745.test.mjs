@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CLAIM_TEXT, CLOUD_SKILL_URL, createCloudClaim, hasClaimCode } from '../../ui/lib/account/cloud-claim.mjs'
+import { CLAIM_TEXT, createCloudClaim, hasClaimCode } from '../../ui/lib/account/cloud-claim.mjs'
+import { CLOUD_SKILL_URL } from '../../ui/lib/account/cloud-invite.mjs'
 import { CLOUD_VENDOR_NAME } from '../../ui/lib/account/account-roster.mjs'
 import { AsnCloudClaim } from '../../ui/parts/cloud-claim.mjs'
 import { mountComponent } from '../helpers/render.mjs'
@@ -224,7 +225,8 @@ test('#3745 沒指定讀法時走共用的 readClipboard', async () => {
     if (had) Object.defineProperty(globalThis, 'navigator', had)
     else delete globalThis.navigator
   }
-  assert.match(fs.readFileSync(new URL('../../ui/pages/m/use-account-switch.mjs', import.meta.url), 'utf8'), /import \{ readClipboard \} from '\.\.\/\.\.\/lib\/rooms\/groups\.mjs'/)
+  assert.match(fs.readFileSync(new URL('../../ui/lib/account/cloud-claim.mjs', import.meta.url), 'utf8'), /import \{ copyText, readClipboard \} from '\.\.\/rooms\/groups\.mjs'[\s\S]*read = readClipboard, notify/)
+  assert.match(fs.readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8'), /createCloudClaim\(\{ api: cloudApi, reactive \}\)/)
 })
 
 test('#3745 底部三顆等寬；面板視窗也掛得出「已配對」提示', () => {
