@@ -3,7 +3,12 @@
 // 只讀 localStorage 的 asnSkin，只認 aero／modern／line，壞值當復古 Aero。
 (function () {
   var pick = function (v) { return v === 'modern' || v === 'line' ? v : 'aero' }
-  var set = function (v) { document.documentElement.setAttribute('data-skin', pick(v)) }
+  var set = function (v) {
+    var s = pick(v)
+    document.documentElement.setAttribute('data-skin', s)
+    var link = document.getElementById('skin-aero-css')
+    if (link) link.media = s === 'aero' ? 'all' : 'not all'
+  }
   var s = 'aero'
   try { s = localStorage.getItem('asnSkin') } catch (e) {}
   set(s)

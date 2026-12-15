@@ -6,6 +6,6 @@ import { fileURLToPath } from 'node:url'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui')
 
-export const STYLE_PARTS = ['themes/base/style.css', 'themes/aero/aero.css', 'parts/style-shell.css', 'parts/style-chat-media.css', 'parts/style-settings.css']
+export const STYLE_PARTS = ['themes/base/style.css', 'themes/base/shared-look.css', 'themes/aero/aero.css', 'parts/style-shell.css', 'parts/style-chat-media.css', 'parts/style-settings.css']
 
 export const styleCss = () => STYLE_PARTS.map(f => fs.readFileSync(path.join(UI, f), 'utf8').replace(/\r\n/g, '\n')).join('\n')

@@ -10,12 +10,20 @@ export const SKIN_SHORT = SKIN_LABEL   // 設定分類的一行摘要用
 export const DEFAULT_SKIN = 'aero'   // 舊使用者升級後維持原本的樣子，要換自己到「設定 → 外觀」選
 export const SKIN_KEY = 'asnSkin'
 export const normalizeSkin = v => (SKINS.includes(v) ? v : DEFAULT_SKIN)
+export const AERO_LINK_ID = 'skin-aero-css'
+
+export function setSkinAttr(doc, s) {
+  if (!doc?.documentElement) return
+  doc.documentElement.dataset.skin = s
+  const link = doc.getElementById?.(AERO_LINK_ID)
+  if (link) link.media = s === 'aero' ? 'all' : 'not all'
+}
 
 
 /** 套用到這個視窗並記下來（讓其他視窗與下次開啟一開始就是這一套） */
 export function applySkin(v, { doc = globalThis.document, storage } = {}) {
   const s = normalizeSkin(v)
-  if (doc?.documentElement) doc.documentElement.dataset.skin = s
+  setSkinAttr(doc, s)
   try { if (getLocal(SKIN_KEY, storage) !== s) setLocal(SKIN_KEY, s, storage) } catch {}
   return s
 }
@@ -24,8 +32,8 @@ export function applySkin(v, { doc = globalThis.document, storage } = {}) {
 export function initSkin({ doc = globalThis.document, storage, win = globalThis.window } = {}) {
   let cur = DEFAULT_SKIN
   try { cur = normalizeSkin(getLocal(SKIN_KEY, storage)) } catch {}
-  if (doc?.documentElement) doc.documentElement.dataset.skin = cur
-  win?.addEventListener?.('storage', e => { if (e?.key === SKIN_KEY && doc?.documentElement) doc.documentElement.dataset.skin = normalizeSkin(e.newValue) })
+  setSkinAttr(doc, cur)
+  win?.addEventListener?.('storage', e => { if (e?.key === SKIN_KEY) setSkinAttr(doc, normalizeSkin(e.newValue)) })
   return cur
 }
 
