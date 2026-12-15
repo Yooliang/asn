@@ -164,7 +164,7 @@
     "app/src-tauri/src/bridge/core/reply_notices.rs": 23,
     "app/src-tauri/src/bridge/core/room_msgs.rs": 34,
     "app/src-tauri/src/bridge/core/roster_notice.rs": 23,
-    "app/src-tauri/src/bridge/core/roster_upload.rs": 54,
+    "app/src-tauri/src/bridge/core/roster_upload.rs": 48,
     "app/src-tauri/src/bridge/core/rotate.rs": 32,
     "app/src-tauri/src/bridge/core/selftest.rs": 11,
     "app/src-tauri/src/bridge/core/send_back_ops.rs": 7,
