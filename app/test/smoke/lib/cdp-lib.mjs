@@ -140,7 +140,6 @@ export const emulateReproducible = async S => {
 }
 
 export const evalValue = async (S, expression, awaitPromise = false) => (await S('Runtime.evaluate', { expression, awaitPromise, returnByValue: true })).result.value
-// 截目前這一頁，回傳 PNG 的 Buffer
 export const capturePng = async S => Buffer.from((await S('Page.captureScreenshot', { format: 'png' })).data, 'base64')
 
 // 「頁面掛上了沒」的檢查：回傳一個每次重量的函式，結果 { ok, why }；量不到（頁面還沒就緒、評估丟錯）一律當沒掛上
