@@ -208,7 +208,7 @@ const selfUpdateLines = w => {
   const guard = `${w.dir.replaceAll('\\', '/')}/guard/guard.sh`
   return [`ExecStart=${w.lib}/asn-bridge run`, `ExecStartPre=-${guard} prestart ${w.lib}`, `ExecStopPost=-${guard} stopped ${w.lib}`, `ExecStopPost=-+${guard} restart ${w.lib} %n`, 'KillMode=process']
 }
-const sameAsSite = (w, name) => w.read(`${w.libRel}/${name}`) === w.read(`site_official/9.8.7/${name}_9.8.7_linux_x86_64`)
+const sameAsSite = (w, name) => w.read(`${w.libRel}/${name}`) === w.read(`site/9.8.7/${name}_9.8.7_linux_x86_64`)
 
 test('#4271 install.sh：一次裝到服務帳號能自己換檔的位置，服務帶著換回上一版的步驟，不必另跑搬安裝位置的腳本', { skip }, async () => {
   const w = await world()
