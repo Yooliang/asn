@@ -57,7 +57,6 @@ export const ADD_TEXT = Object.freeze({
   accountLabel: '掛到帳號（可不選）',
   noAccount: '不掛帳號',
   idLabel: '節點代號（可留空，系統自動取）',
-  idByAccount: '掛到帳號時節點代號由系統自動取',
   pairTo: '配對到帳號：',
   checking: '正在確認設備碼…',
   joining: '加入中…',
@@ -223,7 +222,7 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
     const name = bind ? '' : cleanName(s.name)
     if (!bind && !name) { s.msg = NEED_NAME_TEXT; return }
     const account = seen.cloud ? s.account : null
-    const nodeId = bind || account ? '' : String(s.nodeId).trim()
+    const nodeId = bind ? '' : String(s.nodeId).trim()
     const mine = ++ask
     s.busy = true; s.msg = ''
     try {
@@ -240,7 +239,7 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
       const { name: seenLabel } = seen
       const { name: againLabel } = again
       if (again.cloud !== seen.cloud || again.bind !== seen.bind || againLabel !== seenLabel || again.replacesKey !== seen.replacesKey) { clearCode(CLAIM_TEXT.changed); return }
-      const r = account ? await api.claim(seen.code, name, account) : await api.approve(seen.code, name, nodeId, bind)
+      const r = account ? await api.claim(seen.code, name, account, nodeId) : await api.approve(seen.code, name, nodeId, bind)
       if (mine !== ask) return
       const done = { cloud: seen.cloud, bind, name: r?.name || name || seen.name || '', id: r?.id || nodeId }
       s.joinedText = s.from === 'host' && !seen.cloud && !bind ? ADD_TEXT.hostJoined(done.name) : doneText({ ...done, list: ADD_TEXT.listName })

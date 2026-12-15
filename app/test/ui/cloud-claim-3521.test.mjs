@@ -263,13 +263,13 @@ test('#3521 接線：配對只從帳號卡的雲端欄進來，設備清單不�
   assert.match(read('../../ui/pages/m/use-account-switch.mjs'), /createCloudClaim\(\{ api: cloudApi \}\)/)
   const tauri = read('../../ui/lib/core/tauri.mjs')
   assert.match(tauri, /peek: code => invoke\('cloud_agent_peek'/)
-  assert.match(tauri, /claim: \(code, label, bind\) => invoke\('cloud_agent_claim', \{ code, label: label \|\| '', vendor: bind\?\.vendor \|\| null, account: bind\?\.account \|\| null \}\)/)
+  assert.match(tauri, /claim: \(code, label, bind, nodeId\) => invoke\('cloud_agent_claim', \{ code, label: label \|\| '', vendor: bind\?\.vendor \|\| null, account: bind\?\.account \|\| null, nodeId: nodeId \|\| null \}\)/)
   const lib = read('../../src-tauri/src/lib.rs')
   const mobile = /#\[cfg\(not\(desktop\)\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)[1]
   for (const c of ['cloud_agent_peek', 'cloud_agent_claim']) assert.ok(mobile.includes(`cloud_invite::${c}`), `手機要有 ${c}`)
   const rs = read('../../src-tauri/src/mailroom/cloud_invite.rs')
   assert.match(rs, /"device_code_peek"/)
-  assert.match(rs, /pub async fn cloud_agent_claim\([^)]*label: String, vendor: Option<String>, account: Option<String>\)[\s\S]{0,300}auth\.access_token\(/)
+  assert.match(rs, /pub async fn cloud_agent_claim\([^)]*label: String, vendor: Option<String>, account: Option<String>, node_id: Option<String>\)[\s\S]{0,300}auth\.access_token\(/)
   for (const t of Object.values(CLAIM_TEXT)) {
     const s = typeof t === 'function' ? t('小真', 'me') : t
     const shown = t === CLAIM_TEXT.paste ? s.replace(CLOUD_SKILL_URL, '').replace(RELAY_URL, '').replaceAll('ASN', '') : String(s).replace('me', '')

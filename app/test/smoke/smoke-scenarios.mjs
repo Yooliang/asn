@@ -170,4 +170,3 @@ export const motionMedia = (sc, env = process.env) => ({
     ...(env.ASN_SMOKE_DARK === '1' ? [{ name: 'prefers-color-scheme', value: 'dark' }] : []),
   ],
 })
-export const MROSTER_ME = { navTab: 'me' }

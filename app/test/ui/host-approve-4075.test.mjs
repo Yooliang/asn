@@ -95,7 +95,7 @@ test('沒預覽過就按核准：不送，先預覽並提示再按一次', async
   assert.equal(m.s.reqText.includes('綁定短碼'), true)
 })
 
-const STALE = '設備碼不對，或已經過期（15 分鐘有效）。'
+const STALE = '設備碼不對，或已經過期（10 分鐘有效）。'
 
 test('一組已被拒的碼只問後台一次：先離開欄位、再按核准，不再打第二次，直接顯示原因', async () => {
   const m = make({ peek: () => { throw new Error(STALE) } })
@@ -189,7 +189,7 @@ test('較早的預覽失敗晚回來：丟掉，不把錯誤蓋到較新那組�
   const first = m.flow.look()
   m.s.code = CODE_B
   await m.flow.look()
-  slow.reject(new Error('設備碼不對，或已經過期（15 分鐘有效）。'))
+  slow.reject(new Error('設備碼不對，或已經過期（10 分鐘有效）。'))
   await first
   assert.equal(m.s.msg, '')
   assert.equal(m.s.req.forCode, CODE_B)
@@ -220,7 +220,7 @@ test('欄位已改成別組碼卻沒觸發改動就按確認：不送、重新�
 })
 
 test('改碼後重新預覽失敗：顯示真正的原因，不說「已經重新確認」', async () => {
-  const m = make({ peek: code => { if (code === CODE_B) throw new Error('設備碼不對，或已經過期（15 分鐘有效）。'); return BIND } })
+  const m = make({ peek: code => { if (code === CODE_B) throw new Error('設備碼不對，或已經過期（10 分鐘有效）。'); return BIND } })
   await preview(m)
   m.s.code = CODE_B
   await m.flow.approve()
