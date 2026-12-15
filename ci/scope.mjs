@@ -23,7 +23,7 @@ export const SHOTS_RULES = [
   [/^build\/(lib\/|dicebear-entry\.mjs$)/, 'all'],
   [/^build\//, 'none'],
   [/^site_official\/public\/link\/config\.mjs$/, 'all'],
-  [/^(supabase|docs|site_official|deploy|plugins|cloudflare|patches|archive)\//, 'none'],
+  [/^(supabase|docs|site_official|site_console|deploy|plugins|cloudflare|patches|archive)\//, 'none'],
   [/^(README|AGENTS|CLAUDE|SECURITY|THIRD_PARTY_NOTICES)\.md$|^LICENSE$/, 'none'],
 ]
 
