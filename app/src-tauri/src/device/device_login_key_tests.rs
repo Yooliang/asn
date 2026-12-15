@@ -4,7 +4,7 @@ use crate::device_id;
 use crate::key_bind::tests::{plain_keys, FakeApi};
 use std::sync::Mutex;
 
-const START_OK: &str = r#"{"user_code":"ABCD-2345","device_code":"DEVICECODE_secret","expires_in":900,"interval":0}"#;
+const START_OK: &str = r#"{"user_code":"ABCD-2345","device_code":"DEVICECODE_secret","expires_in":600,"interval":0}"#;
 const APPROVED: &str = r#"{"status":"approved","id":"t1-box","key":"SECRETKEY_once_only","bell_topic":"bell-x"}"#;
 
 fn api() -> FakeApi {

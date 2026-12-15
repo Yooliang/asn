@@ -436,7 +436,7 @@
     "app/src-tauri/src/device/consent.rs": 57,
     "app/src-tauri/src/device/device_id.rs": 85,
     "app/src-tauri/src/device/device_id/tests.rs": 27,
-    "app/src-tauri/src/device/device_login.rs": 25,
+    "app/src-tauri/src/device/device_login.rs": 23,
     "app/src-tauri/src/device/device_relay.rs": 39,
     "app/src-tauri/src/device/device_relay/tests.rs": 15,
     "app/src-tauri/src/device/fp_scan.rs": 26,

@@ -340,3 +340,18 @@ test('#4251 永久移除的確認框：同時能撤銷的雲端代理多一句�
     } finally { m.unmount() }
   }
 })
+
+test('#4270 撤銷還在送時再按一次：不重複送，第二次回 false，送完才能再撤銷', async () => {
+  let release
+  const gate = new Promise(r => { release = r })
+  const { flow, calls } = flowOf({ revoke: async (...a) => { calls.push(['revoke', ...a]); await gate; return {} } })
+  const first = flow.revoke('W1')
+  assert.equal(flow.state.busy, true)
+  assert.equal(await flow.revoke('W1'), false)
+  assert.deepEqual(calls.filter(c => c[0] === 'revoke'), [['revoke', 'W1']])
+  release()
+  assert.equal(await first, true)
+  assert.equal(flow.state.busy, false)
+  assert.equal(await flow.revoke('W2'), true)
+  assert.deepEqual(calls.filter(c => c[0] === 'revoke'), [['revoke', 'W1'], ['revoke', 'W2']])
+})
