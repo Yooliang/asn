@@ -31,7 +31,7 @@ export const OP_PROGRESS_TEXT = Object.freeze({
   close: '關閉',
   launchNew: '開新夥伴',})
 export const OP_DONE_HIDE_MS = 4000   // 成功：這麼久之後自己消失（#1907，原本 6 秒；滑鼠或手指停著時暫停倒數）
-export const OP_UNCONFIRMED_HIDE_MS = 15000   // 「已送出、還沒確認結果」：狀態列不放按鈕，所以這麼久之後自己消失（#1907）
+export const OP_UNCONFIRMED_HIDE_MS = 15000
 export const MODEL_RE = /^[A-Za-z0-9._[\]-]{1,60}$/
 export const OP_POLL_MS = 3000
 export const OP_GIVE_UP_MS = 3 * 60 * 1000
@@ -117,7 +117,7 @@ export const PI_MODEL_HINT = '請輸入模型，例如 claude-sonnet-5 或 anthr
 export const ACP_CLOSE_LABEL = '關閉'
 export const ACP_NEWCONV_LABEL = '開新對話'
 export const STALE_TEXT = 'ASN 版本可能太舊，或沒有在跑'
-export const POLL_FAIL_TEXT = '暫時查不到進度'   // 處理中連續幾輪查不到：接在進度那一行後面，查到就拿掉（#2904）
+export const POLL_FAIL_TEXT = '暫時查不到進度'
 export const LOST_TEXT = '沒有查到結果，請查看名單確認'   // 到上限時只是查不到：電腦可能早就做完了，不能叫人再按一次（#2904）
 
 // 不是 AI 夥伴的對象：人、手機，群組、ASN 與收發室視窗

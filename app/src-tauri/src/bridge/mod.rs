@@ -192,7 +192,6 @@ pub fn write_settings(data_dir: &Path, s: BridgeSettings) -> Result<(), String> 
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct Status {
-    /// 設定：讓 ASN 負責這台的收發室
     pub enabled: bool,
     pub running: bool,
     pub legacy: bool,
