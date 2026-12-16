@@ -7,8 +7,6 @@
    "m-banner-tx",
    "m-hold-tip",
    "m-notice",
-   "m-notice-go",
-   "m-notice-go-tx",
    "m-ops-lead",
    "m-ops-shared",
    "m-peer-strip",
@@ -17,26 +15,13 @@
    "m-prog",
    "m-room-note",
    "m-rooms-note",
-   "notice-list",
-   "notice-pane",
    "older-note",
    "op-strip",
    "permission-hint",
    "permission-hold-tip",
    "permission-risk",
    "term-view-ask",
-   "toast",
-   "toast-body",
-   "toast-page",
    "warn"
-  ],
-  "已搬待刪": [
-   "asn-note-fail",
-   "typing",
-   "typing-warn"
-  ],
-  "待刪-死CSS": [
-   "voice-note"
   ],
   "不納入-元件內": [
    "acct-warn",
@@ -90,7 +75,6 @@
    "onboard-note",
    "pair-warn",
    "partner-err",
-   "pv-count",
    "pv-msg",
    "term-remote-state",
    "term-view-loading",
@@ -100,13 +84,11 @@
    "term-wait-note",
    "tm-restart-err",
    "tm-why",
-   "tone-err",
    "tone-warn",
    "voice-install"
   ],
   "不納入-按鈕": [
-   "fpm-tip",
-   "ttab-notice"
+   "fpm-tip"
   ],
   "不納入-規範外": [
    "ap-left",
@@ -115,9 +97,7 @@
    "boot-fail",
    "fps-err",
    "m-hint",
-   "me-np",
    "menu-note",
-   "menu-warn",
    "partner-hint",
    "sp"
   ]
