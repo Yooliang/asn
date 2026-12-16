@@ -81,16 +81,17 @@ const kinds = () => fs.readFileSync(path.join(APP, '../docs/通知種類.md'), '
   .map(line => line.split('|').slice(1, -1).map(c => c.trim()))
   .map(c => ({ code: c[0].slice(1, -1), status: c[4], push: c[5], priority: c[6], adjustable: c[8] }))
 
-test('#4365 後台通知登記：表一每個使用中的代碼在訊息表剛好一列，只由後台寄的列分數、層級、可調和表一一致', () => {
-  const used = kinds().filter(k => k.status === '使用中')
-  assert.ok(used.length >= 22, `表一只讀到 ${used.length} 種`)
-  for (const k of used) assert.equal(MESSAGES.filter(m => m.backend === k.code).length, 1, k.code)
+test('#4365 後台通知登記：表一每個使用中或尚未啟用的代碼在訊息表剛好一列，只由後台寄的列分數、層級、可調和表一一致，尚未啟用的有標出來', () => {
+  const registered = kinds().filter(k => k.status === '使用中' || k.status === '尚未啟用')
+  assert.ok(registered.length >= 22, `表一只讀到 ${registered.length} 種`)
+  for (const k of registered) assert.equal(MESSAGES.filter(m => m.backend === k.code).length, 1, k.code)
   for (const m of MESSAGES.filter(r => r.remote)) {
-    const k = used.find(u => u.code === m.backend)
-    assert.ok(k, `${m.key} 不是表一使用中的代碼`)
+    const k = registered.find(u => u.code === m.backend)
+    assert.ok(k, `${m.key} 不是表一使用中或尚未啟用的代碼`)
     assert.equal(m.priority, Number(k.priority), m.key)
     assert.equal(m.level, k.push === '跳鎖屏' ? 'warn' : 'info', m.key)
     assert.equal(m.adjustable ? '是' : '否', k.adjustable, m.key)
+    assert.equal(m.when.includes('尚未啟用'), k.status === '尚未啟用', `${m.key} 的何時出現要照表一標尚未啟用`)
   }
 })
 
