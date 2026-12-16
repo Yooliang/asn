@@ -2,115 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { MESSAGES } from '../../ui/lib/notice/message-table.mjs'
+import { APP, UI, UNDERLYING, TOAST_CALL, DRAWING, PASS_THROUGH, walk, scanBypass, scanNotifyKeys, scanRecordRows, underlyingExports, unclassifiedExports } from '../helpers/notify-guard-scan.mjs'
 
-const APP = fileURLToPath(new URL('../../', import.meta.url))
-const UI = path.join(APP, 'ui')
 const BYPASS = path.join(APP, 'test/golden/notify-bypass.json')
 const UNUSED = path.join(APP, 'test/golden/notify-unused.json')
-const rel = p => path.relative(APP, p).split(path.sep).join('/')
-
-const UNDERLYING = ['ui/lib/status/bar-status.mjs', 'ui/lib/notice/banner-host.mjs', 'ui/lib/notice/notice-d-store.mjs']
-const ALLOWED = new Set(['ui/lib/notice/notify-sinks.mjs', 'ui/lib/notice/notify.mjs', 'ui/lib/notice/banner-host.mjs', 'ui/lib/notice/message-table.mjs', 'ui/lib/notice/notice-d-store.mjs'])
-const TOAST_CALL = 'windowApi.showToast'
-
-function walk(dir, out = []) {
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    const { name: fileName } = e
-    if (fileName === 'vendor' || fileName === 'node_modules') continue
-    const p = path.join(dir, fileName)
-    if (e.isDirectory()) walk(p, out)
-    else if (/\.(mjs|js)$/.test(fileName)) out.push(p)
-  }
-  return out
-}
-
-export function importsOf(src) {
-  return [...src.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)['"]([^'"]+)['"]/g)].map(m => m[1])
-}
-
-export function scanBypass(files, read = f => fs.readFileSync(f, 'utf8')) {
-  const found = Object.fromEntries([...UNDERLYING, TOAST_CALL].map(k => [k, []]))
-  for (const f of files) {
-    const r = rel(f)
-    const src = read(f)
-    for (const spec of importsOf(src)) {
-      if (!spec.startsWith('.')) continue
-      const target = rel(path.resolve(path.dirname(f), spec))
-      if (UNDERLYING.includes(target) && !ALLOWED.has(r)) found[target].push(r)
-    }
-    if (src.includes(TOAST_CALL + '(') && !ALLOWED.has(r)) found[TOAST_CALL].push(r)
-  }
-  for (const k of Object.keys(found)) found[k] = [...new Set(found[k])].sort()
-  return found
-}
-
-const CHAT_DIRS = ['ui/lib/chat/', 'ui/lib/usage/']
-
-function callArgs(src, open) {
-  const args = []
-  let depth = 0, start = open + 1, quote = null
-  for (let i = open; i < src.length; i++) {
-    const c = src[i]
-    if (quote) {
-      if (c === '\\') i++
-      else if (c === quote) quote = null
-      continue
-    }
-    if (c === "'" || c === '"' || c === '`') quote = c
-    else if (c === '(' || c === '[' || c === '{') depth++
-    else if (c === ')' || c === ']' || c === '}') {
-      if (--depth === 0) { args.push(src.slice(start, i)); return args }
-    } else if (c === ',' && depth === 1) { args.push(src.slice(start, i)); start = i + 1 }
-  }
-  return args
-}
-
-function keyStrings(expr, src) {
-  const keys = []
-  for (const m of expr.matchAll(/(^|[(?:]|\?\?|\|\||&&)\s*['"]([^'"]+)['"]/g)) keys.push(m[2])
-  for (const m of expr.matchAll(/(^|[(?:]|\?\?|\|\||&&)\s*([A-Za-z_$][\w$]*)\s*(?=\[|\)|$|\?\?|\|\||&&)/g)) {
-    const def = new RegExp(`\\bconst\\s+${m[2]}\\s*=\\s*`).exec(src)
-    if (!def) continue
-    let depth = 0, quote = null, end = src.length
-    for (let i = def.index + def[0].length; i < src.length; i++) {
-      const c = src[i]
-      if (quote) {
-        if (c === '\\') i++
-        else if (c === quote) quote = null
-        continue
-      }
-      if (c === "'" || c === '"' || c === '`') quote = c
-      else if (c === '(' || c === '[' || c === '{') depth++
-      else if (c === ')' || c === ']' || c === '}') depth--
-      else if ((c === ';' || c === '\n') && depth === 0) { end = i; break }
-    }
-    for (const s of src.slice(def.index + def[0].length, end).matchAll(/['"]([^'"]+)['"]/g)) keys.push(s[1])
-  }
-  return keys
-}
-
-export function scanNotifyKeys(files, read = f => fs.readFileSync(f, 'utf8')) {
-  const used = new Map()
-  const add = (k, f) => used.set(k, [...(used.get(k) ?? []), rel(f)])
-  for (const f of files) {
-    const src = read(f)
-    const chat = CHAT_DIRS.some(d => rel(f).startsWith(d))
-    const imports = importsOf(src).some(s => /notice\/(?:notify|banner-bind)\.mjs$|^\.\/(?:notify|banner-bind)\.mjs$/.test(s))
-    if (!imports && !chat) continue
-    const names = chat ? '(?:notify|tell|untell)' : 'notify'
-    for (const m of src.matchAll(new RegExp(`\\b${names}\\s*\\(`, 'g'))) {
-      const [first] = callArgs(src, m.index + m[0].length - 1)
-      if (first !== undefined) for (const k of keyStrings(first, src)) add(k, f)
-    }
-    for (const m of src.matchAll(/\bbindBanner\s*\(/g)) {
-      const [, second] = callArgs(src, m.index + m[0].length - 1)
-      if (second !== undefined) for (const k of keyStrings(second, src)) add(k, f)
-    }
-  }
-  return used
-}
 
 const golden = p => JSON.parse(fs.readFileSync(p, 'utf8'))
 const files = () => walk(UI)
@@ -138,20 +34,6 @@ test('#4361 notify(鍵) 的鍵都要在訊息表裡；沒人用的鍵記進基�
   assert.deepEqual(unused.filter(k => !(k in base)), [], '訊息表新增的鍵要同一張 PR 就有人呼叫；暫時沒人用的記進 app/test/golden/notify-unused.json 要有理由（只准減少）')
   assert.deepEqual(Object.keys(base).filter(k => !unused.includes(k)), [], '這些鍵現在有人用了，請從 app/test/golden/notify-unused.json 刪掉')
 })
-
-const SYS_ROWS = new Set(['ui/lib/status/bar-status.mjs', 'ui/lib/chat/chat-note.mjs', 'ui/lib/rooms/room-hub.mjs', 'ui/lib/mobile/mobile-rooms.mjs'])
-const ROW_BUILDERS = new Set(['ui/lib/status/bar-status.mjs', 'ui/lib/notice/notify-sinks.mjs'])
-
-export function scanRecordRows(files, read = f => fs.readFileSync(f, 'utf8')) {
-  return files.flatMap(f => {
-    const r = rel(f)
-    const src = read(f).replace(/(^|\s)\/\/.*$/gm, '$1')
-    return [
-      ...(!SYS_ROWS.has(r) && /\bk:\s*['"]sys['"]/.test(src) ? [`${r} 直接寫系統小字`] : []),
-      ...(!ROW_BUILDERS.has(r) && /\bbarRecordEntry\b/.test(src) ? [`${r} 直接組記錄行`] : []),
-    ]
-  })
-}
 
 test('#4365 對話尾端記錄行只准從通知出口寫；後台與群組的系統行照舊', () => {
   assert.deepEqual(scanRecordRows(files()), [], '前端自己要寫的記錄行請呼叫 notify(鍵)，位置填 B（app/ui/lib/notice/message-table.mjs）')
@@ -188,4 +70,113 @@ test('#4366 notify-guard 只認呼叫算用：聊天與用量資料夾裡呼叫�
   assert.deepEqual([...mapTypo.keys()], ['remote_askk'], '對照表裡寫錯的鍵也要抓出來')
   const usageBare = scanNotifyKeys([path.join(UI, 'lib/usage/x.mjs')], () => "const a = 'waiting_reply'")
   assert.deepEqual([...usageBare.keys()], [], '用量資料夾同樣只認呼叫')
+})
+
+test('#4359 只匯入常數不算繞道：partner-ops 只拿 HANDOVER_PATH_MARK 那種匯入不進基準，真的建底部條、橫幅、通知分頁寫入仍算', () => {
+  const page = path.join(UI, 'pages/x/new.mjs')
+  const constants = scanBypass([page], () => "import { BAR_LONG_CHARS, BAR_PRIORITY } from '../../lib/status/bar-status.mjs'\nimport { BANNER_CLOSE } from '../../lib/notice/banner-host.mjs'\nimport { D_MAX } from '../../lib/notice/notice-d-store.mjs'")
+  assert.deepEqual(constants['ui/lib/status/bar-status.mjs'], [], '只匯入底部條的常數不是自己畫底部條')
+  assert.deepEqual(constants['ui/lib/notice/banner-host.mjs'], [])
+  assert.deepEqual(constants['ui/lib/notice/notice-d-store.mjs'], [])
+  const drawing = scanBypass([page], () => "import { BAR_PRIORITY, createBarStatus as mkBar } from '../../lib/status/bar-status.mjs'\nimport { bannerHost } from '../../lib/notice/banner-host.mjs'\nimport { createNoticeDStore } from '../../lib/notice/notice-d-store.mjs'")
+  assert.deepEqual(drawing['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '混著常數匯入建底部條的函式（改名也一樣）仍是繞道')
+  assert.deepEqual(drawing['ui/lib/notice/banner-host.mjs'], ['ui/pages/x/new.mjs'])
+  assert.deepEqual(drawing['ui/lib/notice/notice-d-store.mjs'], ['ui/pages/x/new.mjs'])
+  const dKey = scanBypass([page], () => "import { D_KEY } from '../../lib/notice/notice-d-store.mjs'")
+  assert.deepEqual(dKey['ui/lib/notice/notice-d-store.mjs'], ['ui/pages/x/new.mjs'], '拿 D_KEY 就能不經 notify 直接寫通知分頁，算繞道')
+  const opaque = scanBypass([page], () => "import * as bar from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(opaque['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '整包匯入分不出拿了什麼，照算繞道')
+  const dynamic = scanBypass([page], () => "const bar = await import('../../lib/status/bar-status.mjs')")
+  assert.deepEqual(dynamic['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '動態匯入照算繞道')
+  const other = scanBypass([page], () => "import { createBarStatus } from '../../lib/chat/chatpane/pane-bar.mjs'\nimport { BAR_PRIORITY } from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(other['ui/lib/status/bar-status.mjs'], [], '同名函式從別的檔匯入不算用到底層')
+  const stringName = scanBypass([page], () => `import { "createBarStatus" as mk } from '../../lib/status/bar-status.mjs'`)
+  assert.deepEqual(stringName['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '字串名匯入畫底部條的函式仍是繞道')
+  const commentInBraces = scanBypass([page], () => "import {/*x*/ createBarStatus} from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(commentInBraces['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '大括號裡夾註解匯入畫底部條的函式仍是繞道')
+  const reexport = scanBypass([page], () => "export { createBarStatus } from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(reexport['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '轉匯出畫底部條的函式仍是繞道')
+  const reexportStringName = scanBypass([page], () => `export { "createBarStatus" as mk } from '../../lib/status/bar-status.mjs'`)
+  assert.deepEqual(reexportStringName['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '字串名轉匯出畫底部條的函式仍是繞道')
+  const backtickDynamic = scanBypass([page], () => 'const bar = await import(`../../lib/status/bar-status.mjs`)')
+  assert.deepEqual(backtickDynamic['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '反引號動態匯入照算繞道')
+  const noSpace = scanBypass([page], () => "import{createBarStatus}from'../../lib/status/bar-status.mjs'")
+  assert.deepEqual(noSpace['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '無空白的匯入句照算繞道')
+  const noSpaceConstant = scanBypass([page], () => "import{BAR_PRIORITY}from'../../lib/status/bar-status.mjs'")
+  assert.deepEqual(noSpaceConstant['ui/lib/status/bar-status.mjs'], [], '無空白匯入常數不算繞道')
+  const stringConstant = scanBypass([page], () => `import { "BAR_PRIORITY" as p } from '../../lib/status/bar-status.mjs'`)
+  assert.deepEqual(stringConstant['ui/lib/status/bar-status.mjs'], [], '字串名匯入常數不算繞道')
+  const commentConstant = scanBypass([page], () => "import {/*x*/ BAR_PRIORITY} from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(commentConstant['ui/lib/status/bar-status.mjs'], [], '大括號裡夾註解匯入常數不算繞道')
+  const commentBeforePath = scanBypass([page], () => "import {createBarStatus} from/*c*/'../../lib/status/bar-status.mjs'")
+  assert.deepEqual(commentBeforePath['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], 'from 與路徑之間夾註解匯入畫底部條的函式仍是繞道')
+  const commentDynamic = scanBypass([page], () => "const bar = await import/*c*/('../../lib/status/bar-status.mjs')")
+  assert.deepEqual(commentDynamic['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], 'import 與括號之間夾註解的動態匯入照算繞道')
+  const starNoSpace = scanBypass([page], () => "import*as bar from'../../lib/status/bar-status.mjs'")
+  assert.deepEqual(starNoSpace['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '星號匯入 as 前後無空白照算繞道')
+  const lineCommentFrom = scanBypass([page], () => "import {createBarStatus} from//c\n'../../lib/status/bar-status.mjs'")
+  assert.deepEqual(lineCommentFrom['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], 'from 貼著行註解匯入畫底部條的函式仍是繞道')
+  const lineCommentBraces = scanBypass([page], () => "import {createBarStatus//c\n} from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(lineCommentBraces['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '大括號裡名字貼著行註解匯入畫底部條的函式仍是繞道')
+  const lineCommentDynamic = scanBypass([page], () => "const bar = await import//c\n('../../lib/status/bar-status.mjs')")
+  assert.deepEqual(lineCommentDynamic['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], 'import 貼著行註解的動態匯入照算繞道')
+  const httpsString = scanBypass([page], () => "const u = 'https://example.com/a//b'; import {createBarStatus} from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(httpsString['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '字串裡的 https:// 不能被當行註解剝掉、連後面的匯入一起吞掉')
+  const slashStringConstant = scanBypass([page], () => "const u = 'a//b'; import {BAR_PRIORITY} from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(slashStringConstant['ui/lib/status/bar-status.mjs'], [], '字串裡的 // 後面匯入常數仍不算繞道')
+  const asGluedLeft = scanBypass([page], () => `import {"createBarStatus"as mk} from '../../lib/status/bar-status.mjs'`)
+  assert.deepEqual(asGluedLeft['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '字串名貼著 as 匯入畫底部條的函式仍是繞道')
+  const asGluedRight = scanBypass([page], () => `export {createBarStatus as"mk"} from '../../lib/status/bar-status.mjs'`)
+  assert.deepEqual(asGluedRight['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], 'as 貼著字串名轉匯出畫底部條的函式仍是繞道')
+  const asSubstring = scanBypass([page], () => `import {"hasHint"as h, wantsRecord as wr} from '../../lib/status/bar-status.mjs'`)
+  assert.deepEqual(asSubstring['ui/lib/status/bar-status.mjs'], [], '名字裡含 as 子字串不能被誤切、常數與 helper 匯入不算繞道')
+  const throwRegex = scanBypass([page], () => "function f(){ throw /x\\//; } import {createBarStatus} from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(throwRegex['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], 'throw 後面的正規式不能被誤剝、把同行後面的匯入藏掉')
+  const unicodeAlias = scanBypass([page], () => "import {createBarStatus as 畫提示} from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(unicodeAlias['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '畫底部條的函式改成 Unicode 名字匯入仍是繞道')
+  const unicodeDefault = scanBypass([page], () => "import 畫提示 from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(unicodeDefault['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], 'Unicode 名字的預設匯入分不出拿了什麼，照算繞道')
+  const unicodeStar = scanBypass([page], () => "import * as 畫提示 from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(unicodeStar['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], 'Unicode 名字的星號匯入照算繞道')
+  const unicodeConstant = scanBypass([page], () => "import {BAR_PRIORITY as 畫提示} from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(unicodeConstant['ui/lib/status/bar-status.mjs'], [], '常數改成 Unicode 名字匯入不算繞道')
+})
+
+test('#4359 底層三檔匯出逐項已分類：新增未分類匯出先紅，登記畫提示或常數/helper 才放行', () => {
+  for (const targetPath of UNDERLYING) {
+    const src = fs.readFileSync(path.join(APP, targetPath), 'utf8')
+    assert.deepEqual(unclassifiedExports(src, targetPath), [], `${targetPath} 有未分類匯出：畫提示的登記進 DRAWING，常數/helper 登記進 PASS_THROUGH，沒登記不准預設放行`)
+    const exported = new Set(underlyingExports(src))
+    const stale = [...DRAWING[targetPath], ...PASS_THROUGH[targetPath]].filter(n => !exported.has(n))
+    assert.deepEqual(stale, [], `${targetPath} 分類清單有已不存在的匯出，請刪掉過期登記`)
+    assert.deepEqual([...DRAWING[targetPath]].filter(n => PASS_THROUGH[targetPath].has(n)), [], `${targetPath} 同一匯出不能同時登記畫提示與常數/helper`)
+  }
+  assert.deepEqual(unclassifiedExports('export function drawNewHint() {}\nexport const NEW_CONST = 1\nexport async function* genHint() {}\nexport { drawNewHint as "renamed" }', 'ui/lib/status/bar-status.mjs'), ['drawNewHint', 'NEW_CONST', 'genHint', 'renamed'], '新增未分類匯出要被抓出來')
+  assert.deepEqual(unclassifiedExports('export default function drawNewHint() {}', 'ui/lib/status/bar-status.mjs'), ['default'], '新增 default 匯出未分類要被抓出來')
+  assert.deepEqual(unclassifiedExports('export const BAR_PRIORITY = 1, drawNew = 2', 'ui/lib/status/bar-status.mjs'), ['drawNew'], '同一句多宣告的後面幾項未分類要全抓')
+  assert.deepEqual(unclassifiedExports('export const BAR_PRIORITY = { a: 1, b: 2 }, drawNew = () => 1, drawMore = 3', 'ui/lib/status/bar-status.mjs'), ['drawNew', 'drawMore'], '初始值裡有逗號時多宣告仍要逐項抓')
+  assert.deepEqual(unclassifiedExports('export let BAR_PRIORITY, drawNew', 'ui/lib/status/bar-status.mjs'), ['drawNew'], '沒有初始值的多宣告後面幾項未分類要抓')
+  assert.deepEqual(unclassifiedExports('export const { drawNew } = x', 'ui/lib/status/bar-status.mjs'), ['drawNew'], '解構匯出的名字未分類要抓')
+  assert.deepEqual(unclassifiedExports('export const { a: drawRenamed, BAR_PRIORITY, ...drawRest } = x', 'ui/lib/status/bar-status.mjs'), ['drawRenamed', 'drawRest'], '解構改名與其餘項未分類要抓、已分類的常數不誤報')
+  assert.deepEqual(unclassifiedExports('export const [drawNew] = x', 'ui/lib/status/bar-status.mjs'), ['drawNew'], '陣列解構匯出的名字未分類要抓')
+  assert.deepEqual(unclassifiedExports('  export const drawNew = 1\n\texport function drawFn() {}\n  export { drawNamed }', 'ui/lib/status/bar-status.mjs'), ['drawNew', 'drawFn', 'drawNamed'], '行首有空白的匯出未分類要抓')
+  assert.deepEqual(unclassifiedExports('  export default drawNew', 'ui/lib/status/bar-status.mjs'), ['default'], '行首有空白的 default 匯出未分類要抓')
+  assert.deepEqual(unclassifiedExports('  export * from "./x.mjs"', 'ui/lib/status/bar-status.mjs'), ['*'], '行首有空白的星號轉匯出未分類要抓')
+  assert.deepEqual(unclassifiedExports('export { hasHint as"renamed" }', 'ui/lib/status/bar-status.mjs'), ['renamed'], 'as 貼著字串名的匯出名未分類要抓')
+  assert.deepEqual(unclassifiedExports('export { "hasHint"as renamed }', 'ui/lib/status/bar-status.mjs'), ['renamed'], '字串名貼著 as 的匯出名未分類要抓、含 as 的原名不誤切')
+  assert.deepEqual(unclassifiedExports('export default /x\\//; export const drawNew = 1', 'ui/lib/status/bar-status.mjs'), ['default', 'drawNew'], 'default 後面的正規式不能被誤剝、把同行後面的匯出藏掉')
+  assert.deepEqual(unclassifiedExports('export class X extends /x\\//.constructor {} export const drawNew = 1', 'ui/lib/status/bar-status.mjs'), ['X', 'drawNew'], 'extends 後面的正規式不能被誤剝、把同行後面的匯出藏掉')
+  assert.deepEqual(unclassifiedExports('export const BAR_PRIORITY = (()=>{ throw /x\\// })(); export const drawNew = 1', 'ui/lib/status/bar-status.mjs'), ['drawNew'], 'throw 後面的正規式不能被誤剝、把同行後面的匯出藏掉')
+  assert.deepEqual(unclassifiedExports('export function 畫提示() {}', 'ui/lib/status/bar-status.mjs'), ['畫提示'], 'Unicode 名字的函式匯出未分類要抓')
+  assert.deepEqual(unclassifiedExports('export const 畫提示 = 1', 'ui/lib/status/bar-status.mjs'), ['畫提示'], 'Unicode 名字的常數匯出未分類要抓')
+  assert.deepEqual(unclassifiedExports('export const BAR_PRIORITY = 1, 畫提示 = 2', 'ui/lib/status/bar-status.mjs'), ['畫提示'], '多宣告第二項是 Unicode 名字未分類要抓')
+  assert.deepEqual(unclassifiedExports('export { 畫提示 }', 'ui/lib/status/bar-status.mjs'), ['畫提示'], '大括號匯出 Unicode 名字未分類要抓')
+  assert.deepEqual(unclassifiedExports('export { 畫提示 as renamed }', 'ui/lib/status/bar-status.mjs'), ['renamed'], 'Unicode 名字改名匯出的新名未分類要抓')
+  assert.deepEqual(unclassifiedExports('export const {1.5: drawNew} = x', 'ui/lib/status/bar-status.mjs'), ['drawNew'], '小數數字 key 的解構匯出不掛死、綁的名字未分類要抓')
+  assert.deepEqual(unclassifiedExports('export const {1.5: BAR_PRIORITY} = x', 'ui/lib/status/bar-status.mjs'), [], '小數數字 key 綁到已分類常數不誤報')
+  assert.deepEqual(unclassifiedExports('export const {10n: drawNew, 0x10: drawMore} = x', 'ui/lib/status/bar-status.mjs'), ['drawNew', 'drawMore'], '帶字母尾巴的數字 key 整個是 key、不能把尾巴當綁的名字')
+  assert.deepEqual(unclassifiedExports('export const {café: drawNew} = x', 'ui/lib/status/bar-status.mjs'), ['drawNew'], 'Unicode key 的解構匯出不掛死、綁的名字未分類要抓')
+  assert.deepEqual(unclassifiedExports('export const {café} = x', 'ui/lib/status/bar-status.mjs'), ['café'], 'Unicode 名字簡寫解構匯出不掛死、未分類要抓')
+  assert.deepEqual(unclassifiedExports('export const {café: BAR_PRIORITY} = x', 'ui/lib/status/bar-status.mjs'), [], 'Unicode key 綁到已分類常數不誤報')
+  assert.deepEqual(unclassifiedExports('export const [drawNew, @] = x', 'ui/lib/status/bar-status.mjs'), ['drawNew'], '解構裡有認不出的字元不能掛死、認得的名字照抓')
 })
