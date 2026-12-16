@@ -1,6 +1,4 @@
-//! 第二段（群組、附件、孤兒、舊橋退出後接手）與第三段（遠端開視窗）的整合測試。
-//! 只連 127.0.0.1 的假後端、假 worker、假視窗程式；工作資料夾都是暫存資料夾，不碰真的 bridge.pid。
-use super::*; mod headless_2863; mod stuck_3786; mod late_3815;
+use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod self_verify_3816;
 use crate::nowin::NoWindow;
 use crate::bridge::launcher::{self, LaunchEnv, Launched, Launcher};
 use crate::bridge::rooms::{room_uuid, ROOM_HINT};
@@ -758,6 +756,7 @@ struct LH {
     env: Arc<FakeEnv>,
     rx: UnboundedReceiver<Launched>,
     proj: tempfile::TempDir,
+    l: Arc<Launcher>,
 }
 
 async fn lharness(make: impl FnOnce(&Path, &Path) -> Arc<FakeEnv>, timing: (u64, u64, u64)) -> LH { lharness_grace(make, timing, timing.1.min(10_000)).await }
@@ -769,8 +768,8 @@ async fn lharness_grace(make: impl FnOnce(&Path, &Path) -> Arc<FakeEnv>, timing:
     let sessions = h.sessions.path().to_path_buf();
     let names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync> = Arc::new(move || Some(super::super::roster::read_sessions(&sessions, |p| p < 90_000, 0, "T-收發室")?.into_iter().map(|w| w.name).collect()));
     let (l, rx) = Launcher::new_with_grace(relay, h.core.log.clone(), h.work.path().to_path_buf(), env.clone(), names, timing, bg_model_grace_ms);
-    h.core.set_launcher(l);
-    LH { h, env, rx, proj }
+    h.core.set_launcher(l.clone());
+    LH { h, env, rx, proj, l }
 }
 fn lreq(n: u32, name: &str, cwd: &Path, extra: Value) -> Value {
     let mut v = json!({"id": uid(n), "requested_by": "PC1", "profile": "claude", "name": name, "cwd": cwd.display().to_string(), "first_message": null});

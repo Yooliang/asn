@@ -6,7 +6,7 @@ import test from 'node:test'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { SCENARIOS } from '../smoke/smoke-lib.mjs'
-import { baseSettingKeys, isNewSettingPage, loadIntended, parseIntended, setPageProblem } from '../smoke/shots/ui-shots-intended.mjs'
+import { baseSettingKeys, isNewSettingPage, loadIntended, mountFailure, parseIntended, setPageProblem } from '../smoke/shots/ui-shots-intended.mjs'
 import { formatReport, rowStatus, sampleScenarios, shotScenarios, strictFailed } from '../smoke/shots/ui-shots-lib.mjs'
 
 const KNOWN = new Set(['m-a', 'm-b'])
@@ -118,6 +118,22 @@ test('#4080 比對工具只有基準那一邊放過新分類，新版那一邊�
   assert.match(tool, /runShot\(cdp, sc, bases\[0\], \{ wantCjk: !cjk, isNew: isNewSettingPage\(sc, baseKeys\) \}\)/)
   assert.match(tool, /const b = await runShot\(cdp, sc, bases\[1\]\)\r?\n/)
   assert.match(tool, /const problem = setPageProblem\(sc, probeWhy, isNew\)\r?\n\s*if \(problem\) res\.problems\.push\(problem\)/)
+})
+
+test('#4568 基準版沒有的設定分類掛不上：基準那次放行照拍，舊分類與新版那次照樣是錯誤', () => {
+  const page = key => ({ probe: { setPage: true, mode: 'desk', key } })
+  const keys = { desk: ['me', 'notify'], phone: ['me'] }
+  const why = '等不到 .panel-h'
+  const error = { problem: `沒有掛上：${why}`, probeWhy: '' }
+  const added = mountFailure(why, isNewSettingPage(page('notices'), keys))
+  assert.equal(added.problem, '')
+  assert.match(added.probeWhy, /等不到 \.panel-h/)
+  assert.deepEqual(mountFailure(why, isNewSettingPage(page('notify'), keys)), error)
+  assert.deepEqual(mountFailure(why), error)
+  const tool = fs.readFileSync(new URL('../smoke/shots/ui-shots.mjs', import.meta.url), 'utf8')
+  assert.match(tool, /const failed = check\.ok \? null : mountFailure\(check\.why, isNew\)/)
+  assert.match(tool, /if \(failed\?\.problem\) \{ res\.problems\.push\(failed\.problem\); return res \}/)
+  assert.match(tool, /let probeWhy = failed\?\.probeWhy \?\? ''\r?\n\s*if \(!failed && sc\.probe\)/)
 })
 
 test('#3797 --limit 60 抽樣沒抽到的登記情境，工具一律納入比對（窄版 390 三外觀選單）', t => {

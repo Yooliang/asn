@@ -74,7 +74,6 @@
 .tool.mic.busy{opacity:.6}
 @keyframes micpulse{50%{box-shadow:0 0 0 3px rgba(217,48,43,.25)}}
 @media (prefers-reduced-motion:reduce){.tool.mic.rec{animation:none}}
-.voice-note{padding:3px 10px;font-size:12px;color:var(--muted)}
 .voice-install{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 10px;font-size:12px;border-top-width:1px;border-top-style:solid}
 .voice-install>span{flex:1 1 220px}
 .voice-set{display:flex;flex-direction:column;gap:6px}

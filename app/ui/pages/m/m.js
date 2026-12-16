@@ -75,6 +75,8 @@ import { AsnAccountCard } from '../../parts/account-card.mjs'
 import { AsnCloudClaim } from '../../parts/cloud-claim.mjs'
 import { AsnAccountList } from '../../parts/account-list.mjs'
 import { AsnOtherAccountAuto } from '../../parts/other-account-auto.mjs'
+import { NoticePrefsPanel } from '../../lib/settings/notice-panel.mjs'
+import { NOTICE_API } from '../../lib/settings/notice-prefs.mjs'
 import { AsnAdvancedSettings } from '../../parts/advanced-settings.mjs'
 import { AsnAvatarStylePage } from '../../parts/avatar-style-page.mjs'
 import { currentAvatarStyle, loadAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
@@ -373,6 +375,8 @@ app.component('AsnCloudPanel', AsnCloudPanel)
 app.component('AsnDeviceList', AsnDeviceList)
 app.component('AsnAccountList', AsnAccountList)
 app.component('AsnOtherAccountAuto', AsnOtherAccountAuto)
+app.component('notice-prefs-panel', NoticePrefsPanel)
+app.provide(NOTICE_API, authApi)
 app.component('AsnAdvancedSettings', AsnAdvancedSettings)
 app.component('AsnAvatarStylePage', AsnAvatarStylePage)
 app.component('AsnAccountCard', AsnAccountCard)

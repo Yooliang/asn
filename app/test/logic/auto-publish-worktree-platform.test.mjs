@@ -96,7 +96,7 @@ function makeReleaseRepo() {
       }
       return localSignPublish(parseSignArgs(argv), deps).then((r) => ({ r, ghCalls }))
     }
-    const cutLine = (version) => gitOut(authorDir, ['push', 'origin', `${shaA}:refs/heads/ship/${version}`])
+    const cutLine = (version) => gitOut(authorDir, ['push', 'origin', `${shaA}:refs/heads/release/${version}`])
     const commitOnLine = (version) => {
       gitOut(authorDir, ['checkout', '-q', '--detach', shaA])
       fs.writeFileSync(path.join(authorDir, 'fix.txt'), '只在發布線的提交\n')
@@ -105,7 +105,7 @@ function makeReleaseRepo() {
       const sha = gitOut(authorDir, ['rev-parse', 'HEAD']).trim()
       gitOut(authorDir, ['tag', `v${version}`])
       gitOut(authorDir, ['tag', `linux-v${version}`])
-      gitOut(authorDir, ['push', 'origin', `HEAD:refs/heads/ship/${version}`, `refs/tags/v${version}`, `refs/tags/linux-v${version}`])
+      gitOut(authorDir, ['push', 'origin', `HEAD:refs/heads/release/${version}`, `refs/tags/v${version}`, `refs/tags/linux-v${version}`])
       gitOut(authorDir, ['checkout', '-q', 'main'])
       return sha
     }
