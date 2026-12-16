@@ -19,11 +19,10 @@ const fakeApi = ({ peek, claim = () => new Promise(() => {}) } = {}) => ({
 
 const open = ({ layout = 'split', bind = BIND, api = fakeApi(), copy, read, onDone } = {}) => {
   const copied = []
-  const notes = []
   const clip = { text: '' }
   let flow
   const m = mountComponent(AsnCloudClaim, Vue => {
-    flow = createCloudClaim({ api, reactive: Vue.reactive, copy: copy ?? (async text => { copied.push(text) }), read: read ?? (async () => clip.text), notify: (...a) => notes.push(a), onDone })
+    flow = createCloudClaim({ api, reactive: Vue.reactive, copy: copy ?? (async text => { copied.push(text) }), read: read ?? (async () => clip.text), onDone })
     flow.show(bind)
     return { flow, layout }
   })
@@ -38,7 +37,7 @@ const open = ({ layout = 'split', bind = BIND, api = fakeApi(), copy, read, onDo
     await flush()
   }
   const buttons = () => [...m.document.querySelectorAll('.cc-btns button')].map(b => [b.textContent.trim(), b.disabled])
-  return { m, flow: () => flow, copied, notes, clip, flush, one, press, boxes, paste, buttons }
+  return { m, flow: () => flow, copied, clip, flush, one, press, boxes, paste, buttons }
 }
 const quiet = async run => {
   const logged = []
@@ -114,7 +113,7 @@ for (const [layout, side] of LAYOUTS) {
     assert.deepEqual(d.buttons(), [['上一步', false], ['貼上', true], ['完成', false]])
   }))
 
-  test(`#3745 ${side}：查到後按「完成」就配對，框自己關掉並提示「已配對」`, async () => {
+  test(`#3745 ${side}：查到後按「完成」就配對，框自己關掉`, async () => {
     const done = []
     const api = fakeApi({ claim: async () => ({ id: 'n1', name: '小真' }) })
     const d = open({ layout, api, onDone: r => done.push(r) })
@@ -125,7 +124,6 @@ for (const [layout, side] of LAYOUTS) {
       await d.press('.cc-join')
       assert.ok(!d.one('.cc-body'), '框自己關掉')
       assert.equal(d.flow().state.open, false)
-      assert.deepEqual(d.notes, [['ok', '已配對']])
       assert.equal(done.length, 1)
     } finally { d.m.unmount() }
   })
@@ -140,7 +138,6 @@ for (const [layout, side] of LAYOUTS) {
       await d.press('.cc-join')
       assert.equal(d.one('.asn-status.k-fail').textContent.trim(), '節點已達上限')
       assert.deepEqual(d.buttons(), [['上一步', false], ['貼上', false], ['完成', true]])
-      assert.deepEqual(d.notes, [])
       await d.press('.cc-read')
       assert.ok(d.one('.cc-req'), '再貼一次重新查詢')
     } finally { d.m.unmount() }
@@ -170,7 +167,7 @@ test('#3745 「貼上」鈕收：有「四碼-四碼」，或整段去掉空白�
 
 test('#3745 配對送出中再叫一次配對，只送一次', async () => {
   let sent = 0
-  const flow = createCloudClaim({ api: fakeApi({ claim: () => { sent++; return new Promise(() => {}) } }), notify: () => {} })
+  const flow = createCloudClaim({ api: fakeApi({ claim: () => { sent++; return new Promise(() => {}) } }) })
   const settle = async () => { for (let i = 0; i < 6; i++) await new Promise(r => setTimeout(r, 0)) }
   flow.show(BIND)
   flow.input(0, 'ABCD2345')
@@ -216,7 +213,7 @@ test('#3745 沒指定讀法時走共用的 readClipboard', async () => {
   const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { readText: async () => 'ABCD-2345' } } })
   try {
-    const flow = createCloudClaim({ api: fakeApi(), notify: () => {} })
+    const flow = createCloudClaim({ api: fakeApi() })
     flow.show(BIND)
     flow.next()
     await flow.paste()
@@ -225,15 +222,13 @@ test('#3745 沒指定讀法時走共用的 readClipboard', async () => {
     if (had) Object.defineProperty(globalThis, 'navigator', had)
     else delete globalThis.navigator
   }
-  assert.match(fs.readFileSync(new URL('../../ui/lib/account/cloud-claim.mjs', import.meta.url), 'utf8'), /import \{ copyText, readClipboard \} from '\.\.\/rooms\/groups\.mjs'[\s\S]*read = readClipboard, notify/)
+  assert.match(fs.readFileSync(new URL('../../ui/lib/account/cloud-claim.mjs', import.meta.url), 'utf8'), /import \{ copyText, readClipboard \} from '\.\.\/rooms\/groups\.mjs'[\s\S]*read = readClipboard, status/)
   assert.match(fs.readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8'), /createCloudClaim\(\{ api: cloudApi, reactive \}\)/)
 })
 
-test('#3745 底部三顆等寬；面板視窗也掛得出「已配對」提示', () => {
+test('#3745 底部三顆等寬', () => {
   const css = fs.readFileSync(new URL('../../ui/parts/style-settings.css', import.meta.url), 'utf8')
   assert.match(css, /\.cc-btns\{display:grid;flex:none;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/)
-  assert.match(fs.readFileSync(new URL('../../ui/pages/panel/panel.html', import.meta.url), 'utf8'), /<asn-toast><\/asn-toast>/)
-  assert.match(fs.readFileSync(new URL('../../ui/pages/panel/panel.js', import.meta.url), 'utf8'), /app\.component\('AsnToast', AsnToast\)/)
 })
 
 test('#3745 官網設定的後端網址是空的就停下來報錯，不產生空網址', () => {

@@ -1,4 +1,4 @@
-import { MESSAGES, D_THRESHOLDS, PUSH_THRESHOLD, ADJUST_MUTE, ADJUST_MAX, SECONDS_AUTO } from './message-table.mjs'
+import { MESSAGES, ACK_ACTION, D_THRESHOLDS, PUSH_THRESHOLD, ADJUST_MUTE, ADJUST_MAX, SECONDS_AUTO } from './message-table.mjs'
 import { toastDuration } from '../core/ui-kit.mjs'
 
 const TOKEN = /\{([a-zA-Z]+)\}/g
@@ -52,7 +52,7 @@ export function createNotify({ table = MESSAGES, thresholds = D_THRESHOLDS, sink
     const eff = effectivePriority(row, adjust)
     if (eff < 0) { log('[ASN] 通知：使用者已調低到不通知', key); return { ok: true, shown: [], wroteD: false, muted: true } }
     const friendId = typeof ctx.friendId === 'string' ? ctx.friendId : ''
-    const msg = { key, group: groupOf(row, ctx), tone: row.tone ?? '', record: ctx.record !== undefined ? ctx.record : row.record, tail: typeof ctx.tail === 'string' ? ctx.tail : '', look: ctx.look, title: filled.title, text: filled.text, level: row.level, priority: eff, seconds: noticeSeconds(row, filled.text), friendId, rid: ctx.rid, action: row.action ?? '', onAction: ctx.onAction }
+    const msg = { key, group: groupOf(row, ctx), tone: row.tone ?? '', record: ctx.record !== undefined ? ctx.record : row.record, tail: typeof ctx.tail === 'string' ? ctx.tail : '', look: ctx.look, title: filled.title, text: filled.text, level: row.level, priority: eff, seconds: noticeSeconds(row, filled.text), friendId, rid: ctx.rid, action: row.action ?? '', onAction: ctx.onAction ?? (row.action === ACK_ACTION ? () => withdraw(key, ctx) : undefined) }
     const shown = []
     const away = !foreground()
     const stays = row.seconds === 0
@@ -97,3 +97,8 @@ export const setForeground = f => { foregroundNow = typeof f === 'function' ? f 
 const shared = createNotify({ sinks: registry, adjust: key => adjustNow(key), foreground: () => foregroundNow() })
 export const notify = shared.notify
 export const withdraw = shared.withdraw
+export const pageResult = (text, kind = 'ok') => {
+  if (kind === 'fail') return notify('page_failed', { text })
+  console.info('[ASN] 完成', text)
+  return { ok: true, shown: [], wroteD: false }
+}

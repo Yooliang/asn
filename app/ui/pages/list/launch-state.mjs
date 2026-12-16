@@ -31,10 +31,10 @@ import { caps, isPhone, windowPorts as windowApi } from '../../shells/current-sh
 import { createReplaceFlow, newReplaceState, syncAfterReplace } from '../../lib/device/device-replace.mjs'
 import { followSelfRename, renameDeviceFromPage } from '../../lib/device/device-rename.mjs'
 import { reactive, ref, watch } from './boot.mjs'
-import { devSync, info, me, nickNotice, notifyPrefs, reloadReleases } from './startup-prefs.mjs'
+import { pageResult } from '../../lib/notice/notify.mjs'
+import { devSync, info, me, notifyPrefs, reloadReleases } from './startup-prefs.mjs'
 import { core, sess } from './core-roster.mjs'
 
-// 主視窗看不看得到（#2161）：縮到系統匣、最小化時網頁的可見狀態不會變，要問視窗本身；分開模式的指引、設定視窗開著也算看得到
 bindPanelWins(() => sess.panelWins.length > 0)
 export const listSeen = () => listScreen.visible() || sess.panelWins.length > 0
 const listShown = async () => { await listScreen.refresh(); return listSeen() }
@@ -94,7 +94,7 @@ export async function renameDevice(node, name) {
   try {
     r = await renameDeviceFromPage(invoke, store(ONBOARD_STORE), { node, name, phone: isPhone })
     known.renameError = ''
-    if (node === info.node) followSelfRename({ info, core, me }, r, nickNotice)   // 改的是這台：本機視窗名 Rust 也換了，畫面就地跟上
+    if (node === info.node) followSelfRename({ info, core, me }, r, pageResult)
   } catch (e) {
     console.info('[ASN] 改名沒成功', String(e?.message ?? e ?? ''))
     known.renameError = String(e?.message ?? e ?? '') || '改名沒有成功，請稍後再試。'

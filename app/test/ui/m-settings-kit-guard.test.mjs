@@ -70,7 +70,7 @@ test('#2105 手機設定頁：登出與撤銷是危險鈕，其他不是；文�
   const ml = mountComponent(AsnProfilePanel, { layout: 'stack', loggingOut: true })
   try { assert.equal(ml.findAll('button.asn-btn')[0].disabled, true, '登出中變灰') } finally { ml.unmount() }
   assert.match(NARROW_PROFILE, /<asn-profile-panel :layout="LAYOUT"/)
-  assert.match(NARROW_PROFILE, /<template #logout><div class="m-logout" data-toast-anchor="foot"><logout-panel [^>]*><\/logout-panel><\/div><\/template>/)
+  assert.match(NARROW_PROFILE, /<template #logout><div class="m-logout"><logout-panel [^>]*><\/logout-panel><\/div><\/template>/)
   assert.match(find("$emit('revoke', r.id)", CLOUD_STACK).attrs, /state="danger"/)
   for (const click of ["$emit('open-rename', r.id)", "$emit('create')", "$emit('cancel-form')"]) assert.ok(!/state="danger"/.test(find(click, CLOUD_STACK).attrs), `${click} 不該是危險鈕`)
   assert.equal(find("$emit('revoke', r.id)", CLOUD_STACK).text, '{{ st.confirmId === r.id ? text.revokeSure : text.revoke }}')

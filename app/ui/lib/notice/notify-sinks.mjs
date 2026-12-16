@@ -1,6 +1,6 @@
 import { bannerHost, AsnBannerHost } from './banner-host.mjs'
 import { createNoticeDStore } from './notice-d-store.mjs'
-import { registerSink, messageText } from './notify.mjs'
+import { notify, registerSink, messageText } from './notify.mjs'
 import { barRecordEntry, clipRecord } from '../status/bar-status.mjs'
 
 export const LEVEL_TONE = Object.freeze({ danger: 'danger', warn: 'warn', info: 'info', plain: 'plain' })
@@ -37,13 +37,14 @@ export function barSink(bar, { isOpen = () => true } = {}) {
 export function bannerSink(host) {
   return {
     visible: () => true,
-    show: msg => host.show({ key: msg.key, text: msg.text, level: msg.level, priority: msg.priority, seconds: msg.seconds, action: msg.action, onAction: msg.onAction, closable: msg.entry !== true }),
+    show: msg => host.show({ key: msg.group ?? msg.key, text: msg.text, level: msg.level, priority: msg.priority, seconds: msg.seconds, action: msg.action, onAction: msg.onAction, closable: msg.entry !== true }),
     withdraw: key => host.withdraw(key),
   }
 }
 
 export function installBanner(app) {
   app.component('AsnBannerHost', AsnBannerHost)
+  globalThis.addEventListener?.('asn-webview-reloaded', () => notify('webview_reloaded'))
   return registerSink('A', bannerSink(bannerHost))
 }
 

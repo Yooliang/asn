@@ -1,8 +1,6 @@
-// 電腦版「管理夥伴視窗」介面（名單右鍵、對話上方「喚醒」大按鈕共用）：查設定、送出並輪詢進度、各動作的對話框文字，以及對話框元件。
-// 判斷全部用 lib/partner/partner-ops.mjs 的 menuItems／buildOpRequest／opFormError／opProgressView／infoRows，這裡不另寫一套。
-// 純繁體中文；不顯示節點代號與夥伴 ID。node 也要能載入（測試），所以 Vue 只在元件 setup 裡才取用。
 import { AsnDialog } from '../core/dialog.mjs'
-import { AsnActions, AsnButton, AsnNote, AsnStatus, showResult } from '../core/ui-kit.mjs'
+import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
+import { notify } from '../notice/notify.mjs'
 import { machinesByNode } from '../mobile/mobile-launch.mjs'
 import { createPollMemory } from './poll-trouble.mjs'
 import { PARTNER_NAME_MAX } from './partner-name.mjs'
@@ -86,29 +84,19 @@ export const makeOpRun = ({ onArchived = async () => {}, archive = runArchive } 
   return v
 }
 
-// 封存與取消封存是名單層級的結果（位置 D），失敗一律走結果提示，不進對話底部那一條
-const TOAST_ONLY_OPS = ['archive', 'unarchive']
+const PAGE_ONLY_OPS = ['archive', 'unarchive']
 
-// 夥伴操作的「就地進度」（#1800、#1907、#2704）：送出後對話框收起，進行中的進度用一行字顯示在狀態列，不放任何按鈕；成功 4 秒、「已送出還沒確認」15 秒後自己消失。
-// 失敗有兩種去處：
-//   - 名單頁、終端分頁條（不給 failInBar）：走位置 D 的結果提示（showResult，可按 ×、依字數自己消失、滑鼠停上去暫停），白話說發生什麼、怎麼辦（再按也沒用的原因不接重試句）。
-//   - 對話視窗與手機對話頁（failInBar(friend, op) 回 true，也就是那位夥伴的對話正開著、底部那一條看得到）：失敗那一行留在狀態列，
-//     依字數 6～12 秒後自己退回額度列（滑鼠停著／手指按住暫停，#3827），不再另外跳提示（對話尾端的記錄由執行器留）。封存與取消封存、或那一條看不到時，仍走結果提示，不會無聲失敗。
-// 狀態列只有一格。手機與電腦用同一份狀態形狀、同一份文字。failAt＝結果提示掛哪個位置（電腦 list／chat，手機不給）。
-// 滑鼠停在狀態列上、手指按著時：hold(id) 暫停倒數，release(id) 從剩下的時間繼續。
-// state＝{ runs }（電腦版傳 reactive 物件）；runs 的形狀與手機相同：{ [夥伴位址]: { op, name, view, seq } }（seq＝這是第幾次送出，留記錄時用來避免重複寫）
-export function createOpRunner({ api, state, onDone = () => {}, onRecord = () => {}, failAt = '', failInBar = null, announce = null, run = runPartnerOp, setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), now = Date.now } = {}) {
-  const spoken = (friend, op) => typeof announce === 'function' && !TOAST_ONLY_OPS.includes(op) && announce(friend, op) === true
-  const barOk = (friend, op) => typeof failInBar === 'function' && !TOAST_ONLY_OPS.includes(op) && failInBar(friend, op) === true
-  const reqs = new Map()     // 夥伴位址 → 上一次送出的內容（retry 用）
+export function createOpRunner({ api, state, onDone = () => {}, onRecord = () => {}, failInBar = null, run = runPartnerOp, setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), now = Date.now } = {}) {
+  const barOk = (friend, op) => typeof failInBar === 'function' && !PAGE_ONLY_OPS.includes(op) && failInBar(friend, op) === true
+  const reqs = new Map()
   const timers = new Map()
-  const due = new Map()      // 夥伴位址 → { at: 預定消失的時間, held: 被暫停時剩下的毫秒 }
-  const token = new Map()    // 同一位連按時，狀態列只顯示最後一次；前一次照常做完，結果與記錄、失敗提示照留
-  let current = null         // 狀態列只有一格：現在顯示的是哪一位。被蓋掉的那位只是不再顯示，背景照常做完、onDone 照常跑
-  const holding = new Set()  // 滑鼠／手指目前停在哪幾列上：新結果蓋掉舊結果時 mouseenter 不會再觸發，要自己記得
+  const due = new Map()
+  const token = new Map()
+  let current = null
+  const holding = new Set()
   const dropTimer = id => { if (timers.has(id)) { clearTimer(timers.get(id)); timers.delete(id) } due.delete(id) }
   const arm = (id, ms) => {
-    if (holding.has(id)) { due.set(id, { at: now() + ms, held: ms }); return }   // 正被停著：直接進入暫停，放開才開始倒數
+    if (holding.has(id)) { due.set(id, { at: now() + ms, held: ms }); return }
     due.set(id, { at: now() + ms, held: null }); timers.set(id, setTimer(() => { timers.delete(id); due.delete(id); dismiss(id) }, ms))
   }
   async function start(friend, op, input) {
@@ -122,7 +110,6 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
     const name = friend.nick || friend.agent || ''
     const put = view => { if (view?.phase !== 'failed' && token.get(id) === mine && current === id) state.runs = setRun(state.runs, id, { op, name, view, seq: mine }) }
     put(opProgressView(null, { op }))
-    if (spoken(friend, op)) { const first = opLineNote({ op, name, seq: mine, view: opProgressView(null, { op }) }); if (first) showResult('ok', first.text, { at: failAt }) }
     const v = await run(api, friend, op, input, { onUpdate: put })
     if (!v) return v
     const live = token.get(id) === mine
@@ -136,13 +123,11 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
         if (ms > 0) arm(id, ms)
         return v
       }
-      // 其他地方：清掉狀態列、改用結果提示（位置 D）；蓋掉這一位的狀態列只是不再顯示，提示照出
       if (live && current === id) state.runs = clearRun(state.runs, id)
       const b = runBanner({ view: v })
-      showResult('fail', name ? `${name}：${b.text}` : b.text, { at: failAt })
+      notify('page_failed', { text: name ? `${name}：${b.text}` : b.text })
       return v
     }
-    if (rec && rec.record !== true && v.noted !== true && spoken(friend, op)) showResult('ok', rec.text, { at: failAt })
     const ms = runBanner({ view: v }).hideMs
     if (live && ms > 0 && current === id) arm(id, ms)
     if (v.phase === 'done') {

@@ -126,3 +126,14 @@ test('#3184 分頁拖曳一開始就取消長按計時，拖到一半不跳選�
   clk.advance(500)
   assert.deepEqual(hits, ['tab-1'], '沒拖曳的長按照樣開選單')
 })
+
+test('#3184 自己大頭貼接長按，右鍵與長按開同一份選單，點一下照舊換大頭貼', () => {
+  const html = read('ui/pages/list/list.html')
+  const voice = read('ui/pages/list/use-devices-voice.mjs')
+  const list = read('ui/pages/list/list.js')
+  assert.ok(html.includes('v-bind="avPressOf()"'), '大頭貼接長按')
+  assert.equal(html.includes('@contextmenu.prevent="avMenu = !avMenu"'), false, '大頭貼不再只接右鍵')
+  assert.ok(html.includes('@click="avMenu = false; avFile.click()"'), '點一下照舊換大頭貼')
+  assert.ok(voice.includes('t.avatar ? (avMenu.value = !avMenu.value)'), '長按開的就是右鍵那份選單')
+  assert.ok(list.includes('avPressOf'), '清單頁有把長按綁定交給畫面')
+})

@@ -239,11 +239,13 @@ test('#4361 頂端橫幅宿主：警告沒有動作不顯示；× 關掉；入�
   const timers = new Map(); let n = 0
   const h = createBannerHost({ log: () => {}, setTimer: (f, ms) => { timers.set(++n, [f, ms]); return n }, clearTimer: id => timers.delete(id) })
   assert.equal(h.show({ key: 'x', text: '要重試', level: 'warn', priority: 50 }), false)
+  assert.equal(h.show({ key: 'x', text: '要重試', level: 'warn', priority: 50, action: '重試' }), false, '給了動作文字卻沒給動作：不顯示')
+  assert.equal(h.current(), null)
   let ran = 0
   assert.equal(h.show({ key: 'x', text: '要重試', level: 'warn', priority: 50, action: '重試', onAction: () => ran++ }), true)
   h.act('x'); assert.equal(ran, 1)
   assert.equal(h.dismiss('x'), true); assert.equal(h.current(), null)
-  h.show({ key: 'e', text: '等待選擇', level: 'warn', priority: 80, action: '前往', closable: false })
+  h.show({ key: 'e', text: '等待選擇', level: 'warn', priority: 80, action: '前往', onAction: () => {}, closable: false })
   assert.equal(h.dismiss('e'), false); assert.equal(h.current().key, 'e')
   h.withdraw('e')
   h.show({ key: 't', text: '三秒', level: 'info', priority: 10, seconds: 3 })

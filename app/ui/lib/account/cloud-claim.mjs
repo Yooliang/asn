@@ -3,7 +3,6 @@ import { ALPHABET_RE, CLAIMED_TEXT, CLAIM_PLATFORM, PEEK_KINDS, STALE_CODE, UNKN
 import { createCloudChannels } from './cloud-channels.mjs'
 import { createAddDevice } from './add-device.mjs'
 import { copyText, readClipboard } from '../rooms/groups.mjs'
-import { showResult } from '../core/ui-kit.mjs'
 import { RELAY_URL } from '../../vendor/relay-url.mjs'
 
 export const CODE_LEN = 8
@@ -49,7 +48,6 @@ export const CLAIM_TEXT = Object.freeze({
   host: '這組設備碼是一台主機申請的，不是雲端代理，不能配對到雲端欄。請改用雲端代理給你的設備碼。',
   noAccount: '不知道要配對到哪個帳號，請關掉後從帳號卡的「配對」再開一次。',
   cancel: '取消',
-  done: '已配對',
 })
 
 export const claimTargetOf = bind => (bind ? `${CLAIM_PLATFORM[bind.vendor] ?? bind.vendor} 帳號「${bind.account}」` : '')
@@ -127,7 +125,7 @@ export const sameAccount = (a, b) => Boolean(a && b && a.vendor === b.vendor && 
 export const claimMismatch = (bind, vendor, claimed) => Boolean(claimed && ((bind && !sameAccount(bind, claimed)) || (!bind && vendor && claimed.vendor !== vendor)))
 export const claimTarget = (bind, claimed) => bind ?? claimed ?? null
 
-export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (o => o), onDone = () => {}, nameOf = cloudNameOf, now = () => Date.now(), copy = copyText, read = readClipboard, notify = showResult, status }) {
+export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (o => o), onDone = () => {}, nameOf = cloudNameOf, now = () => Date.now(), copy = copyText, read = readClipboard, status }) {
   const s = reactive({ open: false, page: 'intro', copied: false, copyFail: '', boxes: emptyBoxes(), focus: 0, stage: 'code', msg: '', bind: null, vendor: '', req: null })
   let ask = 0
   const failed = new Map()
@@ -203,7 +201,6 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
       const target = claimTarget(s.bind, seen.claimed)
       const r = await api.claim(seen.code, nameOf(target?.vendor ?? s.vendor), target)
       if (mine === ask) close()
-      notify('ok', CLAIM_TEXT.done)
       onDone(r)
     } catch (e) {
       if (mine !== ask) return

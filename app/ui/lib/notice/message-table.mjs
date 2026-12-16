@@ -4,6 +4,7 @@ import { BAR_PRIORITY } from '../status/bar-status.mjs'
 import { SAVED_OK_TEXT } from '../photo/photo-inline.mjs'
 import { MEMBER_NOT_FRIEND } from '../rooms/groups.mjs'
 import { REMOTE_MESSAGES } from './message-remote.mjs'
+import { COPIED_TEXT, COPY_FAILED_TEXT } from '../chat/copy-actions.mjs'
 
 const P = Object.freeze({ ...BAR_PRIORITY, rosterFail: 60, askPending: 80 })
 
@@ -19,6 +20,7 @@ export const ADJUST_MUTE = -100
 export const ADJUST_MAX = 99
 export const DANGER_MIN_PRIORITY = 80
 export const SECONDS_AUTO = 'auto'
+export const ACK_ACTION = '知道了'
 
 const CAMERA_MISS = '打不開相機：請到手機的「設定 → 應用程式 → ASN → 權限」確認相機已允許；也可以改按「傳照片」從相簿選。'
 
@@ -211,6 +213,34 @@ export const MESSAGES = Object.freeze([
     level: 'plain', priority: P.other, seconds: 4,
     text: '{text}', slots: { text: '白話' },
     when: '按了灰掉的用量鈕時說明原因（忙著、離線）：一句白話',
+  }),
+  Object.freeze({
+    key: 'copy_done', group: 'copy', tone: 'ok', record: false,
+    adjustable: false, place: ['C'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 3,
+    text: COPIED_TEXT, slots: {},
+    when: '在對話裡複製訊息或程式碼成功',
+  }),
+  Object.freeze({
+    key: 'copy_failed', group: 'copy', tone: 'fail', record: false,
+    adjustable: false, place: ['C', 'A'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.failure, seconds: 'auto',
+    text: COPY_FAILED_TEXT, slots: {}, action: ACK_ACTION,
+    when: '在對話裡複製失敗；原文只進 log',
+  }),
+  Object.freeze({
+    key: 'webview_reloaded', group: 'webview', tone: 'ok', record: false,
+    adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
+    level: 'info', priority: P.other, seconds: 4,
+    text: '畫面剛剛停了，已重新載入', slots: {},
+    when: '這一頁的畫面程序自己停了、系統已自動重新載入；只有掛了頂端橫幅的頁面（名單、對話、手機）說，其他頁只留 log',
+  }),
+  Object.freeze({
+    key: 'page_failed', group: 'page_failed', tone: 'fail', record: false,
+    adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.failure, seconds: 'auto',
+    text: '{text}', slots: { text: '白話' }, action: ACK_ACTION,
+    when: '名單、設定、手機各頁與對話視窗裡，剛做完的動作失敗（釘選滿、夥伴操作失敗、封存失敗、本機確認失敗、設備改名失敗、離開後清不掉金鑰）；這些頁面成功不說；白話一句，原文只進 log',
   }),
   Object.freeze({
     key: 'roster_upload_failed',

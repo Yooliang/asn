@@ -11,7 +11,7 @@ import {
 } from '../../lib/mobile/mobile-launch.mjs'
 import { launchChips, launchStage } from '../../lib/launch/launch-stage.mjs'
 import { autoRunFor, loggedOutFromStates, vendorStatesOf } from '../../lib/launch/auto-run.mjs'
-import { showResult } from '../../lib/core/ui-kit.mjs'
+import { notify, pageResult } from '../../lib/notice/notify.mjs'
 import { createModelLoader, viewsSetter } from '../../lib/launch/local-models.mjs'
 import { launchModelView, pickedModel, remoteLaunchModelChoice } from '../../lib/launch/remote-launch-models.mjs'
 import { defaultPartnerName } from '../../lib/partner/partner.mjs'
@@ -60,7 +60,7 @@ import { createLeaveAsk } from '../../lib/mobile/mobile-nav.mjs'
 import { followSelfRename } from '../../lib/device/device-rename.mjs'
 import {
   setFgListener, info, nav, fourthSt, fourthNav, me, prefs, friends, nodeOrder, nodeNames, nodeCloudOnline, devPrefs,
-  notifyResult, core, setKeyBackGuard, go, goTab, fourthKeepMs, setFourthKeepMs, setCheckFourth, releasesHook, readVoices
+  core, setKeyBackGuard, go, goTab, fourthKeepMs, setFourthKeepMs, setCheckFourth, releasesHook, readVoices
 } from './boot.mjs'
 
 const { reactive, ref, computed, watch } = Vue
@@ -102,9 +102,9 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
       dn.busy = true; dn.err = ''
       try {
         const r = await knownPeers.rename(node, dn.text)
-        if (!r) { dn.err = KNOWN_TEXT.failed; return }   // 沒拿到成功的回覆：編輯框留著、顯示失敗，不讓人以為改好了
+        if (!r) { dn.err = KNOWN_TEXT.failed; return }
         Object.assign(dn, { node: '', text: '', err: '' })
-        if (node === info.node) followSelfRename({ info, core, me }, { name: r.name, self_renamed: r.selfRenamed === true, window_name: r.windowName, window_rename_failed: r.windowRenameFailed }, notifyResult)   // 改的是這支手機：本機視窗名 Rust 也換了，畫面就地跟上
+        if (node === info.node) followSelfRename({ info, core, me }, { name: r.name, self_renamed: r.selfRenamed === true, window_name: r.windowName, window_rename_failed: r.windowRenameFailed }, pageResult)
         await Promise.allSettled([core.refreshRoster(), loadKnown()])
       } catch (e) { console.info('[ASN] 改名沒成功', String(e?.message ?? e)); dn.err = renameErrorText(e) } finally { dn.busy = false }
     }
@@ -263,16 +263,14 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
         cloudStop?.(); cloudStop = startCloudPoll({ load: () => cloud.load(), screen: pageScreen })
       } else if (old === 'cloud') {
         cloudStop?.(); cloudStop = null
-        void cloud.leave().then(() => { if (cloudSt.msg) showResult('fail', cloudSt.msg) })   // 頁面已關：丟金鑰、清不掉的提示改用一句話提示
+        void cloud.leave().then(() => { if (cloudSt.msg) notify('page_failed', { text: cloudSt.msg }) })
       }
     })
-    setFourthKeepMs(() => (cloudSt.created ? CLOUD_KEY_KEEP_MS : FOURTH_KEEP_MS))   // 金鑰還在畫面上時，內頁切走後最多留 30 分鐘
+    setFourthKeepMs(() => (cloudSt.created ? CLOUD_KEY_KEEP_MS : FOURTH_KEEP_MS))
     setCheckFourth(() => { if (cloudSt.created && fourthExpired(fourthSt.fourth, Date.now(), CLOUD_KEY_KEEP_MS)) cloud.markExpired(); return fourthNav.check(fourthKeepMs()) })
     document.addEventListener('visibilitychange', () => { if (!document.hidden) cloud.onVisible() })
-    // 設備與帳號（#268）開的是名單設備卡「選項」的同一頁（先看設備列表），其他分類開該分類的內頁；浮層開著時不開（lib/mobile/mobile-nav.mjs 擋）
     const openSetting = key => { if (ACCT_SETTING_KEYS.includes(key)) void openAcct({ tab: key }); else askBeforeLeave(settingPage(key), () => fourthNav.openPage(settingPage(key))) }
     const about = computed(() => aboutView({ deviceName: info.window_name }))
-    // 登入頁（含授權網址）交給系統開；成功回空字串，失敗回要給人看的白話。log 只記原因、網址一律遮掉（登入網址與代碼不進 log）
     const openLoginPage = async (url, failText) => {
       try { await openLink(url); return '' } catch (e) { console.info('[ASN] 開啟登入頁失敗', String(e?.message ?? e).split(url).join('（網址略）')); return failText }
     }
