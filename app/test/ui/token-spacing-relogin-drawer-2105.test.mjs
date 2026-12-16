@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
@@ -127,7 +128,7 @@ test('#2105 載入 relogin-drawer 的頁面都有載入定義 token 的 kit.css�
   const loading = pages.filter(f => read(`ui/pages/${f}`).includes('parts/relogin-drawer.css'))
   assert.ok(loading.length >= 2, `只找到 ${loading.length} 個載入 relogin-drawer.css 的頁面`)
   for (const f of loading) {
-    assert.ok(read(`ui/pages/${f}`).includes('themes/base/kit.css'), `${f} 用了 var(--sp-…) 卻沒載入 kit.css`)
+    assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--sp-…) 卻沒載入 kit.css`)
   }
   const spClasses = spacingTokenClasses(read('ui/parts/relogin-drawer.css'))
   assert.ok(spClasses.length >= 2, `只從 relogin-drawer.css 導出 ${spClasses.length} 個用到 var(--sp-…) 的 class，守門可能是空的`)
@@ -143,7 +144,7 @@ test('#2105 載入 relogin-drawer 的頁面都有載入定義 token 的 kit.css�
     .filter(f => fs.statSync(path.join(toastDir, f)).isFile())
     .map(f => `ui/pages/toast/${f}`)
   assert.ok(toastFiles.includes('ui/pages/toast/toast.html') && toastFiles.length >= 2, `只找到 ${toastFiles.length} 個 toast 檔`)
-  const toastLoadsKit = read('ui/pages/toast/toast.html').includes('themes/base/kit.css')
+  const toastLoadsKit = loadsKitCss(read('ui/pages/toast/toast.html'))
   if (!toastLoadsKit) {
     for (const file of toastFiles) {
       const text = read(file)
