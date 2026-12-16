@@ -15,6 +15,7 @@ import { createRoomPollCounter } from '../../lib/rooms/room-poll-counter.mjs'
 import { createRoomBellGate } from '../../lib/rooms/bell-rooms.mjs'
 import { createPacedQuery, wakeOnForeground } from '../../lib/core/paced-query.mjs'
 import { createViewingRefill } from '../../lib/core/foreground-refill.mjs'
+import { startForegroundReread } from '../../lib/core/foreground-reread.mjs'
 import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 import { isRoomChat, roomChatId, roomIdOf, roomPseudoFriend } from '../../lib/mobile/mobile-rooms.mjs'
 import { avatarSrc, isAvatarDataUrl, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
@@ -46,12 +47,9 @@ import { watchUpdateProgress } from '../../lib/core/progress-events.mjs'
 import { pruneRemoved } from '../../lib/device/device-order.mjs'
 import { withProgress } from '../../lib/update/update.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
-import { devPrefs, info, me, releases, savedMe, setUpd, skin, upd } from './startup-prefs.mjs'
+import { devPrefs, info, me, refreshReleases, releases, savedMe, setUpd, skin, upd } from './startup-prefs.mjs'
 
-// 沒登入的提醒條：這台已有節點金鑰、收發信照常，但登入掉了（或選了暫時不登入）時，名單上方說一次；按「知道了」就先不再提，
-// 登入之後又掉才會再出現。判斷與元件和手機共用（lib/account/relogin-bar.mjs，#1764）：收到清掉登入的事件、群組列表回報登入失效、後台回 401 時立刻再查，
-// 平常每分鐘看一次登入狀態（取不到就不顯示，不吵人）
-let onSignedIn = () => {}   // 設備與帳號那段接上
+let onSignedIn = () => {}
 export function setOnSignedIn(f) { onSignedIn = f }
 const reloginWatch = createReloginWatch({ status: () => authApi.status(), canSkipLogin: () => info.can_skip_login === true, reactive, onSignedIn: () => onSignedIn() })
 export const reloginBar = reloginWatch.st
@@ -292,6 +290,7 @@ export const pushLog = id => {
   logs[id] = l; emit('asn:log', { id, log: l })
   if (room) emit('asn:room', { id, cards: hub.st.cards[roomIdOf(id)] ?? [], note: hub.st.note })
 }
+if (!info.shot) startForegroundReread({ screen: pageScreen, relogin: reloginWatch, releases, loadReleases: refreshReleases, syncReads: () => core.syncReads(), readPoll: isPhone })
 const refillViewing = createViewingRefill({
   active: () => ui.active, covered: coveredByList, narrow: () => narrowNow().narrow,
   markRead: id => core.markRead(id), syncHistory: id => core.syncHistory(id), syncReads: () => core.syncReads(),
