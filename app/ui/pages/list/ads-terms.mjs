@@ -143,13 +143,15 @@ async function cancelPartnerLaunch() {
   const progress = partnerDlg.progress
   if (!progress?.id || !progress.canCancel || progress.cancelling) return
   const id = progress.id
+  const node = partnerDlg.node
+  const name = partnerDlg.name.trim()
   const pendingId = launchTrack.value.find(t => t.id === id)?.pendingId
   followSeq++
-  await cancelLaunch({ id, node: partnerDlg.node, name: partnerDlg.name.trim(), stuck: progress.stuck ?? '', stopped: progress.stopped, vphase: progress.vphase }, {
+  await cancelLaunch({ id, node, name, stuck: progress.stuck ?? '', stopped: progress.stopped, vphase: progress.vphase }, {
     api: launchApi, friends: () => friends.value, refreshRoster: () => core.refreshRoster(),
-    alive: () => partnerDlg.open && partnerDlg.progress?.id === id,
+    alive: () => true,
     onUpdate: v => {
-      partnerDlg.progress = { ...withReached(partnerDlg.progress, v), id }
+      if (partnerDlg.progress?.id === id) partnerDlg.progress = { ...withReached(partnerDlg.progress, v), id }
       if (v.vphase === 'cancelled') dropCancelledLaunch(id, pendingId)
     },
   })
