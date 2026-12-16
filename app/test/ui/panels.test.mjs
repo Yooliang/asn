@@ -110,7 +110,6 @@ test('守門（樞紐）：openPanel 兩種模式都有、大小記在 asn-me.js
   assert.ok(hub.includes('guideSize: sizes.guide, settingSize: sizes.setting') && hub.includes('normalizePanelSize(savedMe.guideSize)'), '視窗大小存檔與讀回')
   assert.ok(hub.includes("c.op === 'panel-size'") && hub.includes("c.op !== 'panel-hello'"), '收視窗大小與 hello')
   assert.ok(hub.includes("if (ui.mode === 'split') emit('asn:settings', settingsState.value)") && hub.includes('watch(settingsState, pushSettings, { deep: true })'))
-  // 分頁列、右鍵選單
   const { doc } = loadDoc('ui/pages/list/list.html')
   assert.ok(doc.querySelector('[v-for="t in tabItems"].ctab'), '分頁列一個分頁一格')
   const pin = doc.querySelector('[v-if="!chatTabMenuPanel"]')

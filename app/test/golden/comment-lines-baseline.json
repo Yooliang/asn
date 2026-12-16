@@ -1395,7 +1395,7 @@
     "app/test/ui/paced-query-2161.test.mjs": 5,
     "app/test/ui/pager-raster.test.mjs": 2,
     "app/test/ui/panels-kit-guard.test.mjs": 11,
-    "app/test/ui/panels.test.mjs": 12,
+    "app/test/ui/panels.test.mjs": 11,
     "app/test/ui/partner-avatar.test.mjs": 3,
     "app/test/ui/partner-directory-bar-2479.test.mjs": 3,
     "app/test/ui/partner-id-single-2773.test.mjs": 16,
