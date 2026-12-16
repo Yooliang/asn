@@ -10,7 +10,6 @@ import { DEVICE_TAB_MAX, ENGINE_GROUP_KEYS, deviceTabs, displayVendorKey, engine
 export const DIMS = [{ key: 'status', label: '活躍度' }, { key: 'engine', label: '廠商' }, { key: 'device', label: '設備' }]
 export const DEFAULT_DIMS = { tabDim: 'device', groupDim: 'status' }
 const KEYS = DIMS.map(d => d.key)
-// 「活躍度」維度（#347）：鍵名沿用 status，舊設定照樣能讀；分組改看 f.activity（activity.mjs 算的），不再看忙閒
 const STATUS_LIST = ACTIVITY_LEVELS
 
 export const groupOptions = (tabDim, skin) => (skin === 'line' ? DIMS : DIMS.filter(d => d.key !== tabDim))

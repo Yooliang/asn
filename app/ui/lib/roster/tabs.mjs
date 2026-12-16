@@ -130,7 +130,6 @@ const ENGINE_ORDER = ['claude', 'gemini', 'grok', 'codex', 'deepseek', 'minimax'
 export const ENGINE_GROUP_KEYS = Object.freeze([...ENGINE_ORDER, 'other'])
 const ENGINE_LABEL = { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', codex: 'Codex', deepseek: 'DeepSeek', minimax: 'MiniMax', muse: 'Muse', aegis: 'Aegis', gpt: 'GPT', acp: 'ACP', asn: 'ASN', pi: 'Pi' }
 const KIND_VENDORS = ['claude', 'gpt', 'gemini', 'grok']
-// 廠商：好友自己回報的 engine 優先；沒回報（null）就用所在節點的 kind（claude／gpt／gemini／grok）；都沒有＝其他
 export const engineKey = f => {
   const e = String(f?.engine ?? '').trim().toLowerCase()
   if (e) return e
