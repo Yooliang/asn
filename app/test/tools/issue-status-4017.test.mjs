@@ -224,7 +224,7 @@ test('#4017 B 列清單翻頁：到起算日就停；翻滿上限還沒到起算
 const deviceTool = (issues, list) => {
   const tool = fakeTool(issues)
   tool.checklist = () => list
-  tool.setBody = (n, body) => tool.calls.push(['setBody', n, body])
+  tool.setBody = (n, body) => { tool.calls.push(['setBody', n, body]); if (issues[n]) issues[n] = { ...issues[n], body } }
   tool.close = n => tool.calls.push(['close', n])
   return tool
 }
@@ -252,13 +252,13 @@ test('#4645 清單加一行：帶原單號、沒勾；清單上已有同一張�
 test('#4645 整段走一次：等驗收單留言部分只差真機，清單多一條、原單留言指到清單、原單關掉，順序是先記清單才關', () => {
   const list = { number: 4647, ...checklistIssue('- [ ] #4553 安卓真機拖動\n') }
   const tool = deviceTool({ 4288: open([LABEL_VERIFY]), 4647: list }, list)
-  const done = runEvent({ EVENT: 'commented', ISSUE_NUMBER: '4288', COMMENT_BODY: '結果：部分\n剩：真機：Windows 電腦與手機兩台雙向\n看了什麼：讀碼' }, tool)
+  const done = runEvent({ EVENT: 'commented', ISSUE_NUMBER: '4288', COMMENT_AUTHOR_ASSOCIATION: 'MEMBER', COMMENT_BODY: '結果：部分\n剩：真機：Windows 電腦與手機兩台雙向\n看了什麼：讀碼' }, tool)
   assert.deepEqual(done, [4288])
-  assert.deepEqual(tool.calls.map(c => c[0]), ['setBody', 'comment', 'close'])
+  assert.deepEqual(tool.calls.map(c => c[0]), ['setBody', 'comment', 'remove', 'close'])
   assert.equal(tool.calls[0][1], 4647)
   assert.match(tool.calls[0][2], /- \[ \] #4288 Windows 電腦與手機兩台雙向/)
   assert.match(tool.calls[1][2], /#4647/)
-  assert.deepEqual(tool.calls[2], ['close', 4288])
+  assert.deepEqual(tool.calls[3], ['close', 4288])
 })
 
 test('#4645 不該動的不動：沒掛等驗收、掛了待修、已關、清單自己、留言格式不對，都不記清單也不關單', () => {
@@ -284,6 +284,30 @@ test('#4645 清單上已有同一張：不重複加一行，照樣留言並關�
   const list = { number: 4647, ...checklistIssue('- [ ] #4288 已手動記好\n') }
   const tool = deviceTool({ 4288: open([LABEL_VERIFY]), 4647: list }, list)
   assert.equal(transferDevice(tool, 4288, 'Windows 與手機雙向'), true)
-  assert.deepEqual(tool.calls.map(c => c[0]), ['comment', 'close'])
+  assert.deepEqual(tool.calls.map(c => c[0]), ['comment', 'remove', 'close'])
 })
 
+
+test('#4645 外人留言不觸發：留言者不是擁有者／成員／協作者，固定兩行也不記清單不關單', () => {
+  const list = { number: 4647, ...checklistIssue('') }
+  for (const association of ['NONE', 'CONTRIBUTOR', 'FIRST_TIMER', undefined]) {
+    const tool = deviceTool({ 9: open([LABEL_VERIFY]), 4647: list }, list)
+    assert.deepEqual(runEvent({ EVENT: 'commented', ISSUE_NUMBER: '9', COMMENT_AUTHOR_ASSOCIATION: association, COMMENT_BODY: '結果：部分\n剩：真機：安卓真機' }, tool), [])
+    assert.deepEqual(tool.calls, [])
+  }
+})
+
+test('#4645 兩張同時轉：清單被別人先寫了一條，重讀合併不蓋掉、自己那條也在才關單', () => {
+  const list = { number: 4647, ...checklistIssue('- [ ] #4553 安卓真機拖動\n') }
+  const issues = { 4288: open([LABEL_VERIFY]), 4647: list }
+  const tool = deviceTool(issues, list)
+  const setBody = tool.setBody
+  let raced = false
+  tool.setBody = (n, body) => {
+    if (!raced) { raced = true; issues[4647] = { ...issues[4647], body: '- [ ] #4553 安卓真機拖動\n- [ ] #9999 別人先寫的\n' }; tool.calls.push(['setBody', n, body]); return }
+    setBody(n, body)
+  }
+  assert.equal(transferDevice(tool, 4288, 'Windows 與手機雙向'), true)
+  assert.match(issues[4647].body, /#9999 別人先寫的/)
+  assert.match(issues[4647].body, /#4288 Windows 與手機雙向/)
+})

@@ -50,6 +50,8 @@ export const checklistLine = (n, item) => `- [ ] #${n} ${item}`
 export const checklistHas = (body, n) => new RegExp(`^- \\[[ xX]\\] #${n}(?:\\s|$)`, 'm').test(String(body ?? ''))
 export const withChecklistLine = (body, n, item) =>
   checklistHas(body, n) ? String(body ?? '') : `${String(body ?? '').replace(/\s*$/, '')}\n${checklistLine(n, item)}\n`
+export const TRUSTED_ASSOCIATIONS = ['OWNER', 'MEMBER', 'COLLABORATOR']
+export const isTrusted = association => TRUSTED_ASSOCIATIONS.includes(String(association ?? ''))
 export const deviceComment = ({ checklist, item }) =>
   `【自動】程式面已驗過、只差真機的「${item}」已記到真機驗收清單 #${checklist}，這張單先關；真機驗完在清單上勾掉，沒過就開新單寫清楚哪裡不對。`
 
@@ -71,7 +73,7 @@ export function ghTool(repo, run = runGh) {
     checklist: () => {
       const q = encodeURIComponent(`repo:${repo} is:issue is:open in:title ${CHECKLIST_TITLE}`)
       const rows = JSON.parse(run(['api', `search/issues?q=${q}&sort=created&order=desc&per_page=20`])).items ?? []
-      return rows.find(r => isChecklist(r) && !r.pull_request) ?? null
+      return rows.find(r => isChecklist(r) && !r.pull_request && isTrusted(r.author_association)) ?? null
     },
     setBody: (n, body) => run(['api', '-X', 'PATCH', `repos/${repo}/issues/${n}`, '--input', '-'], JSON.stringify({ body })),
     close: n => run(['api', '-X', 'PATCH', `repos/${repo}/issues/${n}`, '--input', '-'], JSON.stringify({ state: 'closed', state_reason: 'completed' })),
@@ -149,10 +151,17 @@ export function transferDevice(tool, n, item) {
     tool.comment(n, '【自動】驗收結果是「部分、只差真機」，但找不到開著的真機驗收清單，這張先不關；請領隊開一張標題以「真機驗收清單」開頭的單，再把上一則驗收留言重貼一次。')
     throw new Error(`找不到開著的${CHECKLIST_TITLE}，#${n} 先不關`)
   }
-  const fresh = tool.issue(list.number)
-  if (!fresh || fresh.state !== 'open') throw new Error(`真機驗收清單 #${list.number} 已關或讀不到，#${n} 先不關`)
-  if (!checklistHas(fresh.body, n)) tool.setBody(list.number, withChecklistLine(fresh.body, n, item))
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const fresh = tool.issue(list.number)
+    if (!fresh || fresh.state !== 'open') throw new Error(`真機驗收清單 #${list.number} 已關或讀不到，#${n} 先不關`)
+    if (checklistHas(fresh.body, n)) break
+    tool.setBody(list.number, withChecklistLine(fresh.body, n, item))
+    const after = tool.issue(list.number)
+    if (after && checklistHas(after.body, n)) break
+    if (attempt === 2) throw new Error(`真機驗收清單 #${list.number} 寫了三次都沒留住 #${n} 那條，#${n} 先不關`)
+  }
   tool.comment(n, deviceComment({ checklist: list.number, item }))
+  tool.remove(n, [LABEL_VERIFY])
   tool.close(n)
   return true
 }
@@ -173,7 +182,7 @@ export function runEvent(env, tool, log = console.error) {
     const n = Number(env.ISSUE_NUMBER)
     attempt(n, () => applyPlan(tool, n, planClosed(tool.issue(n)), ''))
   } else if (env.EVENT === 'commented') {
-    const item = deviceRemainder(env.COMMENT_BODY)
+    const item = isTrusted(env.COMMENT_AUTHOR_ASSOCIATION) ? deviceRemainder(env.COMMENT_BODY) : null
     if (item) {
       const n = Number(env.ISSUE_NUMBER)
       attempt(n, () => transferDevice(tool, n, item))
