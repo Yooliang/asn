@@ -1,8 +1,5 @@
-// 設備詳情的「辨認區」（#1829）：讓人一眼認得這是哪一台——名字、建立時間、平台、最後在線時間（代號末 4 碼只用在名字空白時的標題，詳情不列，#1860）。
-// 電腦、手機、網頁共用這一份：文字、整理資料的規則（名字空白時的線索、時間怎麼寫）、畫面元件都只在這裡。
-// 資料都是現有的：名單成員（nodeFacts：建立時間、最後在線）、後台回報的平台、節點代號；建立時間後台沒給就整列不放；最後在線沒有紀錄寫「沒有紀錄」。
-// 手機詳情（#2983）給 mark 就改畫「平台標誌＋幾行字」，沒有欄名；電腦照舊是「欄名：值」的清單。
 import { agoText } from '../account/cloud-invite.mjs'
+import { AsnStatus } from '../core/ui-kit.mjs'
 
 export const IDENTITY_TEXT = Object.freeze({
   title: '這台是哪一台',
@@ -108,9 +105,9 @@ export const DeviceIdentity = {
   props: {
     identity: { type: Object, required: true },
     note: { type: String, default: '' },
-    busy: { type: Boolean, default: false },       // busy＝note 前面轉圈（#2158：正在讀這台的帳號資料）
-    mark: { type: Object, default: null },          // 手機詳情（#2983）：給了就畫平台標誌版（markLines）
-    firstSeenMs: { type: Number, default: 0 },      // 手機詳情：這台第一次被認得的時間（只寫到日）
+    kind: { type: String, default: 'ok' },
+    mark: { type: Object, default: null },
+    firstSeenMs: { type: Number, default: 0 },
   },
   setup(props) {
     const { h } = globalThis.Vue
@@ -124,7 +121,7 @@ export const DeviceIdentity = {
     ])
     return () => h('div', { class: 'dvid', role: 'group', 'aria-label': props.mark ? IDENTITY_TEXT.platform : IDENTITY_TEXT.title }, [
       props.mark ? marked() : list(),
-      props.note ? h('p', { class: 'dvid-note', role: 'status' }, [props.busy ? h('span', { class: 'asn-spin', 'aria-hidden': 'true' }) : null, props.busy ? ' ' : null, props.note]) : null,
+      props.note ? h(AsnStatus, { kind: props.kind, text: props.note }) : null,
     ])
   },
 }
