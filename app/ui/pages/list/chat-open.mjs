@@ -51,8 +51,9 @@ import {
 } from './startup-prefs.mjs'
 import {
   avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, openedRooms, pane, pendingRows,
-  pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack
+  pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack, narrowSheetNav
 } from './core-roster.mjs'
+import { afterGroupRecord } from './narrow-claim-back.mjs'
 import { createNarrowGoto } from '../../lib/roster/narrow-goto.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
 import { launchPending, launchersPace, refreshLaunchersOnBell, replacePace, stopBeingViewed } from './launch-state.mjs'
@@ -130,7 +131,7 @@ export async function decideCard(chatId, cardId, approve) {
 }
 export const groupFlow = createGroupFlow({
   api: groupApi, copy: copyText, reactive,
-  openRoom: rid => void openChat(`room:${rid}`),
+  openRoom: rid => afterGroupRecord(narrowSheetNav, () => void openChat(`room:${rid}`)),
   refreshRooms: () => refreshRooms('groupFlow'),
   getFriends: () => friends.value,
   getRoom: rid => hub.raw(rid),
