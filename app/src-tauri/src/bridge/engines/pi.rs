@@ -308,8 +308,8 @@ mod tests {
             assert_eq!((by(sid).context_pct, by(sid).context_used, by(sid).context_limit), (None, None, None), "{sid} 讀不到維持沒有、不放 0");
         }
         let agents = crate::bridge::roster::roster_body(&ws, None, Value::Null)["agents"].as_array().unwrap().clone();
-        assert!(agents.iter().any(|a| a["name"] == "used" && a["context_pct"] == 50 && a["context_used"] == 100000 && a["context_limit"] == 200000), "{agents:?}");
-        assert!(agents.iter().filter(|a| a["name"] == "none").all(|a| a.get("context_pct").is_none() && a.get("context_used").is_none()), "{agents:?}");
+        assert_eq!(agents.iter().filter(|a| a["context_pct"] == 50 && a["context_used"] == 100000 && a["context_limit"] == 200000).count(), 1, "{agents:?}");
+        assert_eq!(agents.iter().filter(|a| a.get("context_pct").is_none() && a.get("context_used").is_none() && a.get("context_limit").is_none()).count(), 3, "{agents:?}");
     }
 
     #[test]
