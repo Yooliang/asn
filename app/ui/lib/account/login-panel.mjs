@@ -1,6 +1,3 @@
-// 設定頁第一頁（個人）裡的「登入狀態」區塊：未登入顯示登入鈕；已登入顯示 email 與我的名字（登出鈕在同一頁最下面，見 LogoutPanel）（綁定是登入後自動做的，沒有按鈕）。
-// 自己呼叫 Rust 指令（登入狀態與權杖都在 Rust 端，不經名單樞紐的設定快照）；整合模式與分離視窗共用。
-// 這個檔在 node 也要能載入（測試），所以 Vue 與 Tauri 只在元件 setup 裡才取用。
 import { LOGOUT_CANCEL_LABEL, LOGOUT_DONE_TEXT, LOGOUT_NOTE, LOGOUT_ONLY_LABEL, LOGOUT_PHONE_NOTE, LOGOUT_STOP_AUTOSTART_NOTE, LOGOUT_STOP_DONE_TEXT, LOGOUT_STOP_LABEL, LOGOUT_STOP_NOTE, PROVIDERS, accountView, errorText } from './login.mjs'
 import { authApi, autostartApi } from '../core/tauri.mjs'
 import { checkName } from '../onboard/onboard.mjs'
@@ -109,7 +106,6 @@ export const LogoutPanel = {
       await refresh()
       emit('changed')
     }
-    // 有設開機自動啟動：關閉 ASN 後下次開機會自己開，要讓人知道
     const loadAutostart = async () => { if (!props.autostart) return; try { autostartOn.value = (await autostartApi.get()) === true } catch { autostartOn.value = false } }
     onMounted(() => { void refresh(); void loadAutostart() })
     return { signedIn, busy, msg, asking, autostartOn, phone, ask, cancel, logout, LOGOUT_NOTE, LOGOUT_PHONE_NOTE, LOGOUT_ONLY_LABEL, LOGOUT_STOP_LABEL, LOGOUT_STOP_NOTE, LOGOUT_STOP_AUTOSTART_NOTE, LOGOUT_CANCEL_LABEL }
