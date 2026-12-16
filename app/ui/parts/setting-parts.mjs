@@ -8,8 +8,8 @@ export const AsnSettingCard = {
 
 export const AsnSettingSection = {
   name: 'AsnSettingSection',
-  props: { title: { type: String, default: '' } },
-  template: `<section class="asn-sec"><h3 class="asn-sec-title" v-if="title">{{ title }}</h3><slot></slot></section>`,
+  props: { title: { type: String, default: '' }, aside: { type: String, default: '' } },
+  template: `<section class="asn-sec"><h3 :class="['asn-sec-title', { 'has-aside': aside }]" v-if="title">{{ title }}<small class="asn-sec-aside" v-if="aside">{{ aside }}</small></h3><slot></slot></section>`,
 }
 
 export const AsnSettingRow = {
