@@ -20,9 +20,7 @@ test('畫面程序監看有接上：電腦版註冊外掛，Windows 與 Linux �
   assert.match(watch, /Action::StaticPage\(_\) => \{[\s\S]*?static_retry\(label[\s\S]*?set_decorations\(true\)[\s\S]*?static_page_url\(retry\.as_deref\(\)\)/, '60 秒內第二次停靜態提示頁：重試指記住的原網址，並開原生外框能拖能關')
   assert.match(watch, /Action::Reload\(_\) => \{[\s\S]*?note_reload\(label\)[\s\S]*?webview\.reload\(\)/, '重載前先記下待提示，載回來才跳那一句')
   assert.match(watch, /note_loaded\(&label, payload\.url\(\)\.as_str\(\)\)[\s\S]*?loaded\.restore_frame[\s\S]*?set_decorations\(crate::wins::decorations_for\(&label, native\)\)/, '回原頁才收外框，而且照目前設定值（停在提示頁期間切成原生外框，重試後不能沒標題列）')
-  assert.match(watch, /asn-webview-reloaded/, '載回來後通知前端跳那一句')
-  const sinks = fs.readFileSync(new URL('../../ui/lib/notice/notify-sinks.mjs', import.meta.url), 'utf8')
-  assert.match(sinks, /addEventListener\?\.\('asn-webview-reloaded', \(\) => notify\('webview_reloaded'\)\)/, '前端走 notify，不另刻一條')
+  assert.match(watch, /elog!\("\[ASN\] 畫面已重新載入（視窗 \{label\}）"\)/, '載回來只寫一行記錄')
 })
 
 test('整個引擎結束有接上重建：關掉舊視窗、照原本的路徑建回來，重建中不讓程式結束', () => {
@@ -34,12 +32,10 @@ test('整個引擎結束有接上重建：關掉舊視窗、照原本的路徑�
   assert.match(watch, /crate::wins::open_chat\([\s\S]*?crate::wins::open_panel\(/, '對話與指引、設定視窗走原本的建窗路徑')
 })
 
-test('名單、對話、手機三頁掛了頂端橫幅：重載後看得到那一句', () => {
-  for (const page of ['list', 'chat', 'm']) {
-    const html = fs.readFileSync(new URL(`../../ui/pages/${page}/${page}.html`, import.meta.url), 'utf8')
-    const js = fs.readFileSync(new URL(`../../ui/pages/${page}/${page}.js`, import.meta.url), 'utf8')
-    assert.match(html, /<asn-banner-host><\/asn-banner-host>/, `${page} 頁面要掛 <asn-banner-host>`)
-    assert.match(html, /themes\/base\/kit\.css/, `${page} 要載 kit.css，橫幅才有樣式`)
-    assert.match(js, /installBanner\(app\)/, `${page} 要註冊橫幅元件並接上重載通知`)
-  }
+test('重新載入只寫記錄，畫面上不再跳那一句（#4364）', () => {
+  const sinks = fs.readFileSync(new URL('../../ui/lib/notice/notify-sinks.mjs', import.meta.url), 'utf8')
+  const table = fs.readFileSync(new URL('../../ui/lib/notice/message-table.mjs', import.meta.url), 'utf8')
+  assert.doesNotMatch(watch, /asn-webview-reloaded/, '後端不再通知前端')
+  assert.doesNotMatch(sinks, /asn-webview-reloaded|webview_reloaded/, '前端不再接這個事件')
+  assert.doesNotMatch(table, /webview_reloaded|畫面剛剛停了/, '訊息表沒有這一種')
 })
