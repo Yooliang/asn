@@ -270,12 +270,12 @@ async function pollLaunchResults() {
   const still = resolvePending(launchPending.value, friends.value)
   const now = Date.now()
   for (const p of findInvisibleLaunchTimeouts(launchPending.value, still, now, info.node)) {
-    p.trustRestored = true   // 每一列只查一次；#884：逾時只是候選，後端讀畫面的監看說這位在信任框（trust）才切前台
+    p.trustRestored = true
     void (async () => {
-      let watching = false   // 讀畫面這次實際有沒有在跑（不看設定頁的值：非 Windows 沒設環境變數時，設定頁開著也沒在讀）
-      try { watching = (await partnerNoticeApi?.partnerNoticesActive()) === true } catch { /* 查不到當成沒在跑，照舊切前台 */ }
-      let alerts = []   // 讀畫面監看目前的判斷結果（名字＋代號）
-      if (watching) { try { alerts = await partnerNoticeApi?.partnerNotices() ?? [] } catch { /* 查不到就不切前台 */ } }
+      let watching = false
+      try { watching = (await partnerNoticeApi?.partnerNoticesActive()) === true } catch {}
+      let alerts = []
+      if (watching) { try { alerts = await partnerNoticeApi?.partnerNotices() ?? [] } catch {} }
       if (!shouldActOnLaunchTimeout({ watching, alerts, name: p.agent })) { console.info('[ASN] 啟動逾時但後端沒看到信任框，不通知', p.agent); return }
       if (!watching) console.info('[ASN] 讀畫面這次沒在跑，照舊通知', p.agent)
       if (p.launchInTermService === true && p.launchDisplay !== 'background') { showLaunchNotice(termServiceTrustNoticeText(p.agent)); return }

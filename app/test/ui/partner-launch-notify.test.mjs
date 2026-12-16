@@ -93,24 +93,17 @@ test('#884 shouldActOnLaunchTimeout：讀畫面關著照舊切；開著只有信
 
 test('#884 shouldActOnLaunchTimeout 逐條：剛開沒輸出（讀畫面在跑、沒有任何提示）不切前台', () => {
   const me = '新夥伴'
-  // 讀畫面在跑、alerts 空：剛開還沒輸出，不能當卡住
   assert.equal(shouldActOnLaunchTimeout({ watching: true, alerts: [], name: me }), false)
   assert.equal(shouldActOnLaunchTimeout({ watching: true, alerts: undefined, name: me }), false)
-  // alerts 只有別人的 trust：不是我
   assert.equal(shouldActOnLaunchTimeout({ watching: true, alerts: [{ name: '別人', code: 'trust' }], name: me }), false)
-  // alerts 有我、但狀態不是 trust：不切
   for (const code of ['permission', 'attention', 'question', 'login', 'usage_limit', 'usage_menu', 'bypass_warning']) {
     assert.equal(shouldActOnLaunchTimeout({ watching: true, alerts: [{ name: me, code }], name: me }), false, code)
   }
-  // 別人是 trust、我是別的狀態：不切
   assert.equal(shouldActOnLaunchTimeout({ watching: true, alerts: [{ name: '別人', code: 'trust' }, { name: me, code: 'attention' }], name: me }), false)
-  // 有我的 trust（夾在別人中間也算）：切
   assert.equal(shouldActOnLaunchTimeout({ watching: true, alerts: [{ name: me, code: 'trust' }], name: me }), true)
   assert.equal(shouldActOnLaunchTimeout({ watching: true, alerts: [{ name: '別人', code: 'permission' }, { name: me, code: 'trust' }], name: me }), true)
-  // 讀畫面沒在跑：照 #899 決定，照舊切前台（不論 alerts 是什麼）
   assert.equal(shouldActOnLaunchTimeout({ watching: false, alerts: [], name: me }), true)
   assert.equal(shouldActOnLaunchTimeout({ watching: false, alerts: [{ name: me, code: 'attention' }], name: me }), true)
-  // 名字空的不會被誤配
   assert.equal(shouldActOnLaunchTimeout({ watching: true, alerts: [{ name: '', code: 'trust' }], name: '' }), false)
 })
 
