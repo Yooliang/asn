@@ -443,6 +443,7 @@ test('#2425 白名單是精確清單：asn-note-error／asn-note-ok／asn-note-f
   assert.deepEqual([...scanText('<p class="asn-note asn-note-info asn-note-warn asn-note-banner asn-status k-busy k-ok k-fail k-empty k-unreadable" role="status">', '.html')], [])
   assert.deepEqual([...scanText('<p class="asn-note-error asn-note-ok asn-note-fail asn-status-x" role="status">', '.html')].sort(), ['asn-note-error', 'asn-note-fail', 'asn-note-ok', 'asn-status-x'])
   assert.deepEqual([...scanText('<p class="asn-note-error">', '.html')], ['asn-note-error'], '名字像提示也照抓')
+  assert.deepEqual([...scanText('<p class="asn-toast asn-toast-text asn-toast-close" role="status">', '.html')].sort(), ['asn-toast', 'asn-toast-close', 'asn-toast-text'], '#4291 AsnToast 已拿掉，白名單不再放行這三個')
   assert.ok(golden.classes['asn-note-fail'], 'asn-note-fail 是舊的訂閱說明樣式，記在基準裡，只准減少')
 })
 
