@@ -111,16 +111,32 @@ class ConfigTest(unittest.TestCase):
             config = asn.load_config(env={"ASN_RELAY_URL": " " + legacy + "/ "})
         self.assertEqual("https://relay.myasn.app", config.relay_url)
         self.assertIn("relay.myasn.app", err.getvalue())
+        asn._migration_notice_printed = False
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            for variant in ("HTTPS://ETCCGMKROSBZPLTUDLGT.SUPABASE.CO/functions/v1/relay",
+                            legacy + "?x=1", legacy + "#top",
+                            legacy.replace(".co/", ".co:443/")):
+                self.assertEqual("https://relay.myasn.app", asn.load_config(
+                    env={"ASN_RELAY_URL": variant}).relay_url, variant)
+        self.assertEqual(1, err.getvalue().count("舊預設收發室網址已改用"),
+                         "同一個程序遷移說明只印一次")
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "config.json")
             with open(path, "w", encoding="utf-8") as f:
-                json.dump({"relay_url": legacy}, f)
-            with contextlib.redirect_stderr(io.StringIO()):
+                json.dump({"relay_url": legacy.upper().replace("FUNCTIONS/V1/RELAY", "functions/v1/relay")}, f)
+            asn._migration_notice_printed = False
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
                 self.assertEqual("https://relay.myasn.app",
                                  asn.load_config(env={}, config_path=path).relay_url)
+            self.assertIn("舊預設收發室網址已改用 https://relay.myasn.app", err.getvalue(),
+                          "設定檔路徑遷移也要印說明")
         for custom in ("https://other.supabase.co/functions/v1/relay",
                        "https://relay.myasn.app/v1/relay",
-                       legacy + "/extra"):
+                       legacy + "/extra",
+                       legacy.replace("https://", "https://user@"),
+                       legacy.replace(".co/", ".co:8443/")):
             self.assertEqual(custom, asn.load_config(
                 env={"ASN_RELAY_URL": custom}).relay_url)
 
