@@ -56,6 +56,7 @@ import { useNarrowSettings } from '../../lib/roster/narrow-settings-view.mjs'
 import { AsnCloudClaim } from '../../parts/cloud-claim.mjs'
 import { AsnLeaveAsk } from '../../parts/leave-ask.mjs'
 import { AsnNarrowAsks } from '../../parts/narrow-asks.mjs'
+import { AsnPeerVerify } from '../../parts/known-peers.mjs'
 import { knownPeers, makeDeskPeerVerify } from '../../lib/mobile/mobile-known-peers.mjs'
 import { createCloudClaim } from '../../lib/account/cloud-claim.mjs'
 import { AsnAcctTabs, AsnSettingHome } from '../../parts/setting-home.mjs'
@@ -118,7 +119,7 @@ import {
   askLocalNotice, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, loadOlder, localConfirm, localNotices, logs, lookNow, meAv, mineViewApi, nodeNames, openedRooms,
   partnerSync, pollOpenWindows, pushLog, refreshRooms, reloginBar, remoteBtn, deskRemoteInput,
   requestRemoteUpdate, retryPartnerSync, pendingRows, retryRoster, retrySysAlert, roomFriends, roomRows, roomsNote,
-  narrowBack, narrowFourth, narrowFourthSt, pane, narrowLeave, narrowLeaveSt, narrowSetSt, narrowSheetNav, narrowSheetGate, pushNarrowSheet, rosterFail, sess, setOnSignedIn, sizes, sync, sysAlert, ui, usageShare
+  narrowBack, narrowFourth, narrowFourthSt, narrowLeave, narrowLeaveSt, narrowSetSt, narrowSheetNav, narrowSheetGate, pushNarrowSheet, launchUnseen, rosterFail, sess, setLaunchGoRoster, setOnSignedIn, sizes, sync, sysAlert, ui, usageShare
 } from './core-roster.mjs'
 import { listScreen } from './list-screen.mjs'
 import { PANE_TELL } from '../../lib/chat/chatpane/pane-bar.mjs'
@@ -170,6 +171,7 @@ import { useDeskAsk } from './use-desk-ask.mjs'
 import { useNarrowChat } from './use-narrow-chat.mjs'
 import { bindNarrowBoxBack, bindNarrowClaimBack } from './narrow-claim-back.mjs'
 import { useNarrowAsks } from './use-narrow-asks.mjs'
+import { useNarrowPeerVerify } from './use-narrow-peer-verify.mjs'
 import { createBackfill, createNarrowPtr, makePtrZone } from '../../lib/mobile/pull-refresh.mjs'
 import { lastWords } from '../../lib/mobile/mobile.mjs'
 import { useDevicePane } from '../../lib/device/use-device-pane.mjs'
@@ -222,8 +224,8 @@ const app = createApp({
     const reportScheduler = createReportScheduler({ run: () => accounts.retryReports(otherDeviceNodes(), { isOnline: deviceOnline }), isOpen: devicesOpen, isVisible: () => listSeen(), onVisibleChange: fn => listScreen.onVisibility(fn) })
     watch(devicesOpen, open => { if (open) reportScheduler.start(); else reportScheduler.stop() }, { immediate: true })
     setOnSignedIn(() => void accounts.retryReports(otherDeviceNodes(), { force: true }))
+    setLaunchGoRoster(() => pickTop('partners'))
     const closeDeviceAcct = () => { deviceAcct.node = '' }
-    // 帳號列表裡的設備名（#374）：跟設備樹同一份名單
     const rosterNodeLabel = computed(() => nodeLabelOf(friends.value, { selfNode: info.node, nodeNames: nodeNames.value }))
     const deviceAcctView = computed(() => deviceAcctViewOf(accounts.state.remote, deviceAcct.selected, Date.now(), {
       quotaOf: email => rosterQuotaFor(accounts.state.roster, accounts.state.remote.vendor, email, { nodeLabel: rosterNodeLabel.value }),
@@ -266,6 +268,7 @@ const app = createApp({
     const cloudClaim = createCloudClaim({ api: cloudApi, reactive })
     bindNarrowClaimBack({ flow: cloudClaim, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate } })
     bindNarrowBoxBack('partner-op', { state: opDlg, hide: closeOpDlg }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
+    bindNarrowBoxBack('group', { state: { get open() { return ['invite', 'manage'].includes(groupFlow.state.view) } }, hide: () => groupFlow.close() }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     const { dev: wideDev, shown: wideDeviceShown } = useWideDevice({ ui, paneOnly, view, deviceTree: computed(() => withCloudKeys(deviceTree.value, cloudClaim)), tabId: panelTabId('setting'), catOf: () => normalizeCatKey(ui.panel.setting) })
     const narrowAsks = reactive(useNarrowAsks({
       reactive, enabled: () => isPhone, drawerEnabled: () => accountAuthApi?.supported?.() === true, askApi: mobileAskApi, accountAuth: accountAuthApi, verifyApi: isPhone ? knownPeers : makeDeskPeerVerify(),
@@ -470,6 +473,7 @@ const app = createApp({
     }))
     watch(() => isPhone && (narrowSet.panel?.catKey === 'voice' || normalizeCatKey(ui.panel.setting) === 'voice'), on => { if (on) void phoneVoice.load() }, { immediate: true })
     document.addEventListener('visibilitychange', () => { if (isPhone && document.visibilityState === 'visible') phoneVoice.refreshMic() })
+    const peerVerify = useNarrowPeerVerify({ isPhone, reactive, watch, core, panel: () => narrowSet.panel })
     const narrowDevice = useDevicePane({ panel: computed(() => narrowSet.panel), viewing: fourthViewing, deviceTree, openChat, rel: releases, loadRel: reloadReleases, playView: phonePlay.view, openPlay: phonePlay.open })
     const wideDevice = useDevicePane({ panel: computed(() => ({ catKey: 'devices', dev: wideDev.value })), viewing: wideDeviceShown, deviceTree, openChat, rel: releases, loadRel: reloadReleases, playView: phonePlay.view, openPlay: phonePlay.open })
     watch(() => narrowSet.panel?.catKey, k => { if (k) settingShown(k) })
@@ -492,7 +496,7 @@ const app = createApp({
     const phoneIndicator = computed(() => narrowPhoneIndicator(phoneTabs.value, phoneCur.value, swipe))
     const phoneTabLabel = t => narrowPhoneLabel(t, fourthLabel.value)
     const phoneTabIcon = t => narrowPhoneIcon(t, fourthPage.value, narrowSet.acctTab)
-    const phoneTabDot = t => narrowPhoneDot(t, { chats: chatsUnreadN.value, partners: partnersUnread.value, notice: noticeUnreadN.value, update: upd.phase === 'available' })
+    const phoneTabDot = t => narrowPhoneDot(t, { chats: chatsUnreadN.value, partners: partnersUnread.value, notice: noticeUnreadN.value + Number(launchUnseen.st.unseen), update: upd.phase === 'available' })
     const pickPhoneTab = t => pickTop(deskTabOf(t))
     const plusOpen = ref(false)
     const pickPlus = op => { plusOpen.value = false; const pick = narrowPlusPick(op); if (pick === 'create') groupFlow.openCreate(); else if (pick === 'join') groupFlow.openJoin(); else if (pick === 'launch') openPartnerDlg() }
@@ -505,6 +509,7 @@ const app = createApp({
       askBox: deskAsk.askBox, askBody: deskAsk.askBody, openAskTerm: deskAsk.openAskTerm, handOf: deskAsk.handOf, setPane: deskAsk.setPane,
       narrow,
       narrowAsks, narrowAccountAuth,
+      peerVerify,
       narrowPtr,
       narrowNotice,
       termOpSlotEl,
@@ -548,6 +553,7 @@ installBanner(app)
 setForeground(() => document.visibilityState !== 'hidden')
 app.component('AsnLeaveAsk', AsnLeaveAsk)
 app.component('AsnNarrowAsks', AsnNarrowAsks)
+app.component('AsnPeerVerify', AsnPeerVerify)
 app.component('chat-pane', ChatPane)
 app.component('asn-ask-box', AsnAskBox)
 app.component('asn-phone-tabs', AsnPhoneTabs)
