@@ -69,60 +69,134 @@ export function pickVerifier({ roster, exclude = [], workload = {}, seed = 0 }) 
 
 const ASSIGN_RE = /^【自動】指定驗收人：([^，\s]+)，/
 const REMIND_RE = /^【自動】提醒驗收人：([^，\s]+)，/
-const RESULT_RE = /^(?:結果：(?:過|沒過|部分)|驗收：(?:過|沒過|部分|程式面過|沒過（|過（))/
+const AUTHOR_UNKNOWN_RE = /^【自動】還沒指定驗收人：認不出作者/
 const DEVICE_ONLY_RE = /(?:剩：真機|剩真機|只差真機|真機[^\n]{0,12}(?:待|未驗|另計))/
+const CLAIM_COMMENT_RE = /^【領取】([^\s，,：:]+)/
+const AUTHOR_LINE_RE = /(?:^|\n)\s*(?:[-*]\s*)?(?:作者|實作者|領取人)[：:]\s*([^\s，,。；;）)]+)/g
+const RESULT_WORD_RE = /^(?:通過|部分通過|沒過|未過|不通過|部分|過)(?:$|[\s，,。；;：:（(])/
+
+const escapeRe = text => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+export function authorsOf(issue, comments = [], roster = [], extra = []) {
+  const known = new Set(roster)
+  const found = new Set(extra.filter(who => known.has(who)))
+  for (const name of labelNames(issue)) if (name.startsWith(CLAIM_PREFIX)) found.add(name.slice(CLAIM_PREFIX.length))
+  for (const c of comments) {
+    const who = String(c.body ?? '').trimStart().match(CLAIM_COMMENT_RE)?.[1]
+    if (who && known.has(who)) found.add(who)
+  }
+  for (const m of String(issue?.body ?? '').matchAll(AUTHOR_LINE_RE)) if (known.has(m[1])) found.add(m[1])
+  if (known.has(issue?.user?.login)) found.add(issue.user.login)
+  return [...found]
+}
+
+export function prAuthorsOf(pr, roster = []) {
+  const known = new Set(roster)
+  const found = new Set()
+  for (const m of String(pr?.body ?? '').matchAll(AUTHOR_LINE_RE)) if (known.has(m[1])) found.add(m[1])
+  if (known.has(pr?.user?.login)) found.add(pr.user.login)
+  return [...found]
+}
+
+export function resultIn(body, who) {
+  if (!who) return null
+  const name = escapeRe(who)
+  const identity = new RegExp(`(?:^|\\n)[\\s>#*\\-]*(?:【${name}】|${name}\\s*[：:]|驗收(?:者|人)[：:]\\s*${name}(?:\\s|$|，|。))`)
+  if (!identity.test(String(body))) return null
+  for (const raw of String(body).split('\n')) {
+    let line = raw.trim().replace(/^[>#\-*\s]+/, '').replace(/\*\*/g, '')
+    line = line.replace(new RegExp(`^(?:【${name}】|${name}\\s*[：:])\\s*`), '')
+    const labelled = line.match(/(?:驗收結果|結果|驗收)\s*[：:]\s*(.+)$/) ?? line.match(/【(?:驗收|結果)】\s*(.+)$/)
+    if (labelled && RESULT_WORD_RE.test(labelled[1].trim())) return { deviceOnly: DEVICE_ONLY_RE.test(String(body)) }
+  }
+  return null
+}
 
 export function verifyState(comments) {
   let assigned = null
+  let assignees = []
   let reminded = false
   let result = null
   let mergedAt = 0
+  let authorUnknown = false
   for (const c of comments) {
     const body = String(c.body ?? '').trimStart()
     const at = Date.parse(c.created_at ?? c.createdAt ?? '')
     const assign = body.match(ASSIGN_RE)
-    if (assign) { assigned = { who: assign[1], at }; reminded = false; result = null; continue }
+    if (assign) { assigned = { who: assign[1], at }; assignees.push(assign[1]); reminded = false; result = null; authorUnknown = false; continue }
     if (assigned && REMIND_RE.test(body)) { reminded = true; continue }
-    if (/^【自動】#\d+ 已合進主線/.test(body)) { mergedAt = at; assigned = null; reminded = false; result = null; continue }
-    if (RESULT_RE.test(body)) result = { at, deviceOnly: DEVICE_ONLY_RE.test(body) }
+    if (/^【自動】#\d+ 已合進主線/.test(body)) { mergedAt = at; assigned = null; assignees = []; reminded = false; result = null; authorUnknown = false; continue }
+    if (AUTHOR_UNKNOWN_RE.test(body)) { authorUnknown = true; continue }
+    const found = assigned ? resultIn(body, assigned.who) : null
+    if (found) result = { at, deviceOnly: found.deviceOnly }
   }
-  return { assigned, reminded, result, mergedAt }
+  return { assigned, assignees, reminded, result, mergedAt, authorUnknown }
 }
 
-export function planVerify({ issue, comments = [], roster = [], workload = {}, now = Date.now() }) {
+export function planVerify({ issue, comments = [], roster = [], workload = {}, now = Date.now(), extraAuthors = [] }) {
   if (!issue || issue.pull_request || issue.state !== 'open') return null
   if (!hasLabel(issue, LABEL_VERIFY) || hasLabel(issue, LABEL_FIX)) return null
-  const { assigned, reminded, result } = verifyState(comments)
-  if (result && (!assigned || result.at >= assigned.at)) return null
-  if (result?.deviceOnly) return null
-  const authors = labelNames(issue).filter(n => n.startsWith(CLAIM_PREFIX)).map(n => n.slice(CLAIM_PREFIX.length))
+  const { assigned, assignees, reminded, result, authorUnknown } = verifyState(comments)
+  if (result && assigned && result.at >= assigned.at) return null
+  const authors = authorsOf(issue, comments, roster, extraAuthors)
+  const labelled = verifierLabels(issue).map(name => name.slice(VERIFIER_PREFIX.length))
+  const unknownPlan = () => authorUnknown ? null : { action: 'author-unknown', who: null, previous: assigned?.who ?? null, removeLabels: [] }
+  const reassign = () => {
+    if (!authors.length) return unknownPlan()
+    const seed = (issue.number ?? 0) + assignees.length
+    const who = pickVerifier({ roster, exclude: [...authors, ...assignees], workload, seed })
+      ?? pickVerifier({ roster, exclude: [...authors, assigned.who], workload, seed })
+    if (!who) return null
+    return { action: 'assign', who, previous: assigned.who, removeLabels: labelled.filter(w => assignees.includes(w)).map(w => VERIFIER_PREFIX + w) }
+  }
   if (!assigned) {
+    if (labelled.length === 1) return { action: 'adopt-label', who: labelled[0], previous: null, removeLabels: [] }
+    if (labelled.length > 1) return null
+    if (!authors.length) return unknownPlan()
     const who = pickVerifier({ roster, exclude: authors, workload, seed: issue.number ?? 0 })
-    return who ? { action: 'assign', who, previous: null } : null
+    return who ? { action: 'assign', who, previous: null, removeLabels: [] } : null
   }
   const age = now - assigned.at
-  if (age >= REASSIGN_AFTER_MS) {
-    const who = pickVerifier({ roster, exclude: [...authors, assigned.who], workload, seed: (issue.number ?? 0) + 1 })
-    return who ? { action: 'assign', who, previous: assigned.who } : null
+  const stale = labelled.filter(w => w !== assigned.who && assignees.includes(w))
+  const manual = labelled.filter(w => w !== assigned.who && !assignees.includes(w))
+  if (!labelled.includes(assigned.who) && manual.length === 1 && labelled.length === 1) {
+    return { action: 'adopt-label', who: manual[0], previous: assigned.who, removeLabels: [] }
   }
-  if (age >= REMIND_AFTER_MS && !reminded) return { action: 'remind', who: assigned.who, previous: null }
+  if (manual.length && !labelled.includes(assigned.who)) return null
+  if (age >= REASSIGN_AFTER_MS) return reassign()
+  if (!labelled.includes(assigned.who)) {
+    return { action: 'repair-label', who: assigned.who, previous: null, removeLabels: stale.map(w => VERIFIER_PREFIX + w) }
+  }
+  if (stale.length) return { action: 'repair-label', who: assigned.who, previous: null, removeLabels: stale.map(w => VERIFIER_PREFIX + w), addLabel: false }
+  if (age >= REMIND_AFTER_MS && !reminded) return { action: 'remind', who: assigned.who, previous: null, removeLabels: [] }
   return null
 }
 
 export const assignComment = ({ who, previous }) => previous
-  ? `【自動】指定驗收人：${who}，接替 ${previous}（6 小時內沒有驗收結果，換下一位）。請在 6 小時內回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。只差真機的寫明剩下的真機項目，不受這個期限。`
-  : `【自動】指定驗收人：${who}，請在 6 小時內回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。只差真機的寫明剩下的真機項目，不受這個期限。`
+  ? `【自動】指定驗收人：${who}，接替 ${previous}（6 小時內沒有驗收結果，換下一位）。請在 6 小時內留言「${who}：結果：過／沒過／部分」回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。只差真機的寫明剩下的真機項目，不受這個期限。`
+  : `【自動】指定驗收人：${who}，請在 6 小時內留言「${who}：結果：過／沒過／部分」回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。只差真機的寫明剩下的真機項目，不受這個期限。`
+
+export const adoptComment = ({ who }) =>
+  `【自動】指定驗收人：${who}，照單上人工掛的「${VERIFIER_PREFIX}${who}」標籤接手驗收，不推翻人工標籤。請在 6 小時內留言「${who}：結果：過／沒過／部分」回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。只差真機的寫明剩下的真機項目，不受這個期限。`
+
+export const authorUnknownComment = () =>
+  `【自動】還沒指定驗收人：認不出作者（沒有「${CLAIM_PREFIX}名字」標籤、【領取】留言，單或關聯 PR 也沒寫作者），怕指定到作者自己，先不指定。請補「${CLAIM_PREFIX}名字」標籤或留言「【領取】名字 開始」，下一輪巡檢就會指定非作者驗收人。`
 
 export const remindComment = ({ who }) =>
-  `【自動】提醒驗收人：${who}，這張單指定驗收已滿 4 小時，還沒有結果；滿 6 小時會自動換下一位。驗完請留言寫結果：通過就關單，沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。`
+  `【自動】提醒驗收人：${who}，這張單指定驗收已滿 4 小時，還沒有結果；滿 6 小時會自動換下一位。驗完請留言「${who}：結果：過／沒過／部分」：通過就關單，沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。`
 
 export function applyVerify(tool, n, plan, issue) {
   if (!plan) return false
   if (plan.action === 'remind') { tool.comment(n, remindComment(plan)); return true }
-  const old = verifierLabels(issue).filter(name => name !== VERIFIER_PREFIX + plan.who)
-  if (old.length) tool.remove(n, old)
-  if (!hasLabel(issue, VERIFIER_PREFIX + plan.who)) tool.add(n, [VERIFIER_PREFIX + plan.who])
-  tool.comment(n, assignComment(plan))
+  if (plan.action === 'author-unknown') { tool.comment(n, authorUnknownComment()); return true }
+  const remove = plan.removeLabels ?? verifierLabels(issue).filter(label => label !== VERIFIER_PREFIX + plan.who)
+  if (remove.length) tool.remove(n, remove)
+  if (plan.addLabel !== false && !hasLabel(issue, VERIFIER_PREFIX + plan.who)) {
+    tool.ensureLabel?.(VERIFIER_PREFIX + plan.who)
+    tool.add(n, [VERIFIER_PREFIX + plan.who])
+  }
+  if (plan.action === 'repair-label') return true
+  tool.comment(n, plan.action === 'adopt-label' ? adoptComment(plan) : assignComment(plan))
   return true
 }
 
@@ -139,7 +213,19 @@ const MERGED_PAGES = 30
 export const runGh = (args, input, bin = 'gh') => execFileSync(bin, args, { encoding: 'utf8', input, maxBuffer: 256 * 1024 * 1024 })
 
 export function ghTool(repo, run = runGh) {
+  const ensured = new Set()
   return {
+    ensureLabel: name => {
+      if (ensured.has(name)) return
+      try { run(['api', `repos/${repo}/labels/${encodeURIComponent(name)}`]) } catch (e) {
+        if (!missing(e)) throw e
+        const who = name.startsWith(VERIFIER_PREFIX) ? name.slice(VERIFIER_PREFIX.length) : name
+        try { run(['api', '-X', 'POST', `repos/${repo}/labels`, '-f', `name=${name}`, '-f', 'color=1D76DB', '-f', `description=${who} 被指定驗收中`]) } catch (createError) {
+          if (!/HTTP 422|already exists/i.test(`${createError?.stderr ?? ''}${createError?.message ?? ''}`)) throw createError
+        }
+      }
+      ensured.add(name)
+    },
     issue: n => { try { return JSON.parse(run(['api', `repos/${repo}/issues/${n}`])) } catch (e) { if (missing(e)) return null; throw e } },
     add: (n, names) => { for (const name of names) run(['api', '-X', 'POST', `repos/${repo}/issues/${n}/labels`, '-f', `labels[]=${name}`]) },
     remove: (n, names) => { for (const name of names) { try { run(['api', '-X', 'DELETE', `repos/${repo}/issues/${n}/labels/${encodeURIComponent(name)}`]) } catch (e) { if (!missing(e)) throw e } } },
@@ -248,9 +334,17 @@ export function runEvent(env, tool, log = console.error, now = Date.now()) {
     }
     return context
   }
-  const verifyOne = (n, issue) => {
+  const verifyOne = (n, issue, pr = null) => {
     const { roster, workload } = verifyContext()
-    return applyVerify(tool, n, planVerify({ issue: { ...issue, number: n }, comments: tool.comments(n), roster, workload, now }), issue)
+    const plan = planVerify({ issue: { ...issue, number: n }, comments: tool.comments(n), roster, workload, now, extraAuthors: pr ? prAuthorsOf(pr, roster) : [] })
+    const before = verifierLabels(issue)
+    const done = applyVerify(tool, n, plan, issue)
+    if (done && plan?.who && plan.addLabel !== false && !before.includes(VERIFIER_PREFIX + plan.who)) workload[plan.who] = (workload[plan.who] ?? 0) + 1
+    if (done) for (const name of plan?.removeLabels ?? []) {
+      const who = name.slice(VERIFIER_PREFIX.length)
+      if (before.includes(name) && workload[who] > 0) workload[who] -= 1
+    }
+    return done
   }
   if (env.EVENT === 'pushed') {
     for (const pr of tool.pushedPrs(env.BEFORE, env.AFTER)) {
@@ -259,8 +353,8 @@ export function runEvent(env, tool, log = console.error, now = Date.now()) {
         const issue = tool.issue(n)
         const merged = applyPlan(tool, n, planMerged(issue), body)
         if (!issue || issue.pull_request || issue.state !== 'open') return merged
-        const labelled = merged ? { ...issue, labels: [...labelNames(issue).filter(name => name !== LABEL_FIX), LABEL_VERIFY] } : issue
-        return verifyOne(n, labelled) || merged
+        const labelled = merged ? { ...issue, labels: [...labelNames(issue).filter(label => label !== LABEL_FIX), LABEL_VERIFY] } : issue
+        return verifyOne(n, labelled, pr) || merged
       })
     }
   } else if (env.EVENT === 'verify-labeled') {
