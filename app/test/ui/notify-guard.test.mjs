@@ -42,22 +42,312 @@ const PASS_THROUGH = {
   'ui/lib/notice/notice-d-store.mjs': new Set(['D_KEY', 'D_KEEP_MS', 'D_MAX', 'pruneEntries', 'readEntries']),
 }
 
-const stripComments = src => src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|\s)\/\/.*$/gm, '$1')
+const REGEX_AFTER_WORD = new Set(['return', 'typeof', 'case', 'delete', 'void', 'in', 'instanceof', 'new', 'yield', 'await', 'else', 'do', 'of'])
+const CONTINUES_AFTER_WORD = new Set(['instanceof', 'in', 'typeof', 'void', 'delete', 'new', 'await', 'yield'])
+
+function regexAllowed(prevChar, prevWord) {
+  if (prevWord) return REGEX_AFTER_WORD.has(prevWord)
+  return prevChar === '' || '([{,;:=!&|?+-*%<>^~'.includes(prevChar)
+}
+
+function stripComments(src) {
+  let out = ''
+  let quote = null
+  let inRegex = false
+  let regexClass = false
+  const templateDepths = []
+  let prevChar = ''
+  let prevWord = ''
+  let separated = false
+  let dotRun = 0
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i]
+    const next = src[i + 1] ?? ''
+    if (quote) {
+      out += c
+      if (c === '\\') {
+        if (next) { out += next; i++ }
+        continue
+      }
+      if (quote === '`' && c === '$' && next === '{') {
+        out += next
+        i++
+        templateDepths.push(0)
+        quote = null
+        prevChar = '{'
+        prevWord = ''
+        separated = false
+        continue
+      }
+      if (c === quote) { quote = null; prevChar = 'x'; prevWord = ''; separated = false }
+      continue
+    }
+    if (inRegex) {
+      out += c
+      if (c === '\\') {
+        if (next) { out += next; i++ }
+        continue
+      }
+      if (c === '[') regexClass = true
+      else if (c === ']') regexClass = false
+      else if (c === '/' && !regexClass) { inRegex = false; prevChar = 'x'; prevWord = ''; separated = false }
+      else if (c === '\n') inRegex = false
+      continue
+    }
+    if (c === '/' && next === '/') {
+      while (i < src.length && src[i] !== '\n') i++
+      i--
+      continue
+    }
+    if (c === '/' && next === '*') {
+      out += ' '
+      i += 2
+      while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) {
+        if (src[i] === '\n') out += '\n'
+        i++
+      }
+      i++
+      separated = true
+      continue
+    }
+    if (c === "'" || c === '"' || c === '`') { quote = c; out += c; dotRun = 0; continue }
+    if (c === '/' && (dotRun >= 3 || regexAllowed(prevChar, prevWord))) { inRegex = true; regexClass = false; out += c; dotRun = 0; continue }
+    if (c === '{' && templateDepths.length) templateDepths[templateDepths.length - 1]++
+    if (c === '}' && templateDepths.length) {
+      if (templateDepths[templateDepths.length - 1] === 0) {
+        templateDepths.pop()
+        quote = '`'
+        out += c
+        prevChar = 'x'
+        prevWord = ''
+        separated = false
+        dotRun = 0
+        continue
+      }
+      templateDepths[templateDepths.length - 1]--
+    }
+    out += c
+    if (/[\w$]/.test(c) || c.charCodeAt(0) > 127) {
+      if (separated) prevWord = ''
+      prevWord += c
+      prevChar = 'x'
+      separated = false
+      dotRun = 0
+    } else if (/\s/.test(c)) {
+      separated = true
+      dotRun = 0
+    } else {
+      if ((c === '+' || c === '-') && prevChar === c && !separated) prevChar = 'x'
+      else prevChar = c
+      prevWord = ''
+      separated = false
+      dotRun = c === '.' ? dotRun + 1 : 0
+    }
+  }
+  return out
+}
+
+function splitClause(inner) {
+  const parts = []
+  let quote = null
+  let start = 0
+  for (let i = 0; i < inner.length; i++) {
+    const c = inner[i]
+    if (quote) {
+      if (c === '\\') i++
+      else if (c === quote) quote = null
+    } else if (c === "'" || c === '"') quote = c
+    else if (c === ',') { parts.push(inner.slice(start, i)); start = i + 1 }
+  }
+  parts.push(inner.slice(start))
+  return parts
+}
+
+function namedParts(part) {
+  const m = /^\s*(?:(["'])([\s\S]*?)\1|([\w$]+))(?:\s*\bas\b\s*(?:(["'])([\s\S]*?)\4|([\w$]+)))?\s*$/.exec(part)
+  if (!m) return [part.trim().replace(/^['"`]|['"`]$/g, '')]
+  const first = m[2] ?? m[3]
+  const second = m[5] ?? m[6]
+  return second === undefined ? [first] : [first, second]
+}
+
+function skipQuoted(src, start) {
+  const quote = src[start]
+  let i = start + 1
+  while (i < src.length) {
+    const c = src[i]
+    if (c === '\\') { i += 2; continue }
+    if (quote === '`' && c === '$' && src[i + 1] === '{') {
+      i += 2
+      while (i < src.length) {
+        i = expressionEnd(src, i)
+        if (src[i] === ',') { i++; continue }
+        break
+      }
+      if (src[i] === '}') i++
+      continue
+    }
+    i++
+    if (c === quote) break
+    if (quote !== '`' && c === '\n') break
+  }
+  return i
+}
+
+function expressionEnd(src, start) {
+  let i = start
+  let depth = 0
+  let prevChar = '='
+  let prevWord = ''
+  let separated = false
+  let dotRun = 0
+  while (i < src.length) {
+    const c = src[i]
+    if (c === "'" || c === '"' || c === '`') { i = skipQuoted(src, i); prevChar = 'x'; prevWord = ''; separated = false; dotRun = 0; continue }
+    if (c === '/' && (dotRun >= 3 || regexAllowed(prevChar, prevWord))) {
+      i++
+      let regexClass = false
+      while (i < src.length && src[i] !== '\n') {
+        if (src[i] === '\\') { i += 2; continue }
+        if (src[i] === '[') regexClass = true
+        else if (src[i] === ']') regexClass = false
+        else if (src[i] === '/' && !regexClass) { i++; break }
+        i++
+      }
+      while (/[\w$]/.test(src[i] ?? '')) i++
+      prevChar = 'x'
+      prevWord = ''
+      separated = false
+      dotRun = 0
+      continue
+    }
+    if (depth === 0 && (c === ',' || c === ';' || c === ')' || c === ']' || c === '}')) return i
+    if (depth === 0 && c === '\n') {
+      let j = i + 1
+      while (j < src.length && /\s/.test(src[j])) j++
+      const ahead = src[j] ?? ''
+      const aheadWord = /^[\w$]+/.exec(src.slice(j))?.[0] ?? ''
+      const continues = CONTINUES_AFTER_WORD.has(prevWord) || (prevChar !== 'x' && '+-*/%&|^?:<>=!.,([{'.includes(prevChar)) || '.([`+-*/%&|^?:<>='.includes(ahead) || aheadWord === 'instanceof' || aheadWord === 'in'
+      if (!continues) return i
+      i++
+      separated = true
+      continue
+    }
+    if (c === '(' || c === '[' || c === '{') depth++
+    else if (c === ')' || c === ']' || c === '}') depth--
+    i++
+    if (/[\w$]/.test(c) || c.charCodeAt(0) > 127) {
+      if (separated) prevWord = ''
+      prevWord += c
+      prevChar = 'x'
+      separated = false
+      dotRun = 0
+    } else if (/\s/.test(c)) {
+      separated = true
+      dotRun = 0
+    } else {
+      if ((c === '+' || c === '-') && prevChar === c && !separated) prevChar = 'x'
+      else prevChar = c
+      prevWord = ''
+      separated = false
+      dotRun = c === '.' ? dotRun + 1 : 0
+    }
+  }
+  return i
+}
+
+function patternNames(src, start) {
+  const found = []
+  let i = start
+  const skipWs = () => { while (i < src.length && /\s/.test(src[i])) i++ }
+  const parsePattern = () => {
+    skipWs()
+    if (src[i] === '{' || src[i] === '[') {
+      const closer = src[i] === '{' ? '}' : ']'
+      i++
+      while (i < src.length) {
+        skipWs()
+        if (src[i] === closer) { i++; return }
+        if (src[i] === ',') { i++; continue }
+        if (src.startsWith('...', i)) { i += 3; parsePattern() }
+        else if (closer === '}') {
+          if (src[i] === "'" || src[i] === '"') {
+            i = skipQuoted(src, i)
+            skipWs()
+            if (src[i] === ':') i++
+            parsePattern()
+          } else if (src[i] === '[') {
+            i++
+            while (i < src.length) {
+              i = expressionEnd(src, i)
+              if (src[i] === ',') { i++; continue }
+              break
+            }
+            if (src[i] === ']') i++
+            skipWs()
+            if (src[i] === ':') i++
+            parsePattern()
+          } else {
+            const prop = /^[\w$]+/.exec(src.slice(i))?.[0] ?? ''
+            i += prop.length
+            skipWs()
+            if (src[i] === ':') { i++; parsePattern() }
+            else if (prop) found.push(prop)
+          }
+        } else parsePattern()
+        skipWs()
+        if (src[i] === '=') { i++; i = expressionEnd(src, i) }
+        skipWs()
+        if (src[i] === ',') i++
+      }
+      return
+    }
+    const bound = /^[\w$]+/.exec(src.slice(i))?.[0] ?? ''
+    if (bound) { found.push(bound); i += bound.length }
+  }
+  parsePattern()
+  return [found, i]
+}
+
+function declaratorNames(src, start) {
+  const found = []
+  let i = start
+  while (i < src.length) {
+    while (i < src.length && /\s/.test(src[i])) i++
+    if (src[i] === '{' || src[i] === '[') {
+      const [bound, end] = patternNames(src, i)
+      found.push(...bound)
+      i = end
+    } else {
+      const bound = /^[\w$]+/.exec(src.slice(i))?.[0] ?? ''
+      if (!bound) break
+      found.push(bound)
+      i += bound.length
+    }
+    while (i < src.length && /[ \t]/.test(src[i])) i++
+    if (src[i] === '=') { i++; i = expressionEnd(src, i) }
+    while (i < src.length && /\s/.test(src[i])) i++
+    if (src[i] !== ',') break
+    i++
+  }
+  return found
+}
 
 export function underlyingExports(src) {
   const clean = stripComments(src)
-  const names = []
-  for (const m of clean.matchAll(/^export\s+(?:async\s+)?(?:(?:const|let|var|class)\s+|function\*?\s*)([\w$]+)/gm)) names.push(m[1])
-  for (const m of clean.matchAll(/^export\s*\{([^}]*)\}/gm)) {
-    for (const part of m[1].split(',')) {
-      const seg = part.trim().split(/\s+as\s+/)
-      const exported = (seg[1] ?? seg[0]).trim().replace(/^['"`]|['"`]$/g, '')
-      if (exported) names.push(exported)
-    }
+  const entries = []
+  let seq = 0
+  const add = (at, shown) => { if (shown) entries.push([at, seq++, shown]) }
+  for (const m of clean.matchAll(/^[ \t]*export\s+(?:async\s+)?(?:function\*?\s*|class\s+)([\w$]+)/gm)) add(m.index, m[1])
+  for (const m of clean.matchAll(/^[ \t]*export\s+(?:const|let|var)\s+/gm)) for (const shown of declaratorNames(clean, m.index + m[0].length)) add(m.index, shown)
+  for (const m of clean.matchAll(/^[ \t]*export\s*\{([^}]*)\}/gm)) {
+    for (const part of splitClause(m[1])) add(m.index, namedParts(part).at(-1))
   }
-  if (/^export\s+default\b/m.test(clean)) names.push('default')
-  if (/^export\s*\*/m.test(clean)) names.push('*')
-  return names
+  const fallback = /^[ \t]*export\s+default\b/m.exec(clean)
+  if (fallback) add(fallback.index, 'default')
+  const star = /^[ \t]*export\s*\*/m.exec(clean)
+  if (star) add(star.index, '*')
+  return entries.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(e => e[2])
 }
 
 export function unclassifiedExports(src, targetPath) {
@@ -73,7 +363,7 @@ export function bypassImports(src, fromDir, targetPath) {
     if (!hits(m[2])) continue
     const named = /^\{([\s\S]*)\}$/.exec(m[1].trim())
     if (!named) return true
-    const names = named[1].split(',').map(s => s.trim().split(/\s+as\s+/)[0].trim().replace(/^['"`]|['"`]$/g, '')).filter(Boolean)
+    const names = splitClause(named[1]).map(s => namedParts(s)[0]).filter(Boolean)
     if (names.some(n => drawing.has(n))) return true
   }
   for (const m of clean.matchAll(/\bimport\s*(?:\(\s*)?['"`]([^'"`]+)['"`]/g)) {
@@ -283,6 +573,22 @@ test('#4359 只匯入常數不算繞道：partner-ops 只拿 HANDOVER_PATH_MARK 
   assert.deepEqual(commentDynamic['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], 'import 與括號之間夾註解的動態匯入照算繞道')
   const starNoSpace = scanBypass([page], () => "import*as bar from'../../lib/status/bar-status.mjs'")
   assert.deepEqual(starNoSpace['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '星號匯入 as 前後無空白照算繞道')
+  const lineCommentFrom = scanBypass([page], () => "import {createBarStatus} from//c\n'../../lib/status/bar-status.mjs'")
+  assert.deepEqual(lineCommentFrom['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], 'from 貼著行註解匯入畫底部條的函式仍是繞道')
+  const lineCommentBraces = scanBypass([page], () => "import {createBarStatus//c\n} from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(lineCommentBraces['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '大括號裡名字貼著行註解匯入畫底部條的函式仍是繞道')
+  const lineCommentDynamic = scanBypass([page], () => "const bar = await import//c\n('../../lib/status/bar-status.mjs')")
+  assert.deepEqual(lineCommentDynamic['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], 'import 貼著行註解的動態匯入照算繞道')
+  const httpsString = scanBypass([page], () => "const u = 'https://example.com/a//b'; import {createBarStatus} from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(httpsString['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '字串裡的 https:// 不能被當行註解剝掉、連後面的匯入一起吞掉')
+  const slashStringConstant = scanBypass([page], () => "const u = 'a//b'; import {BAR_PRIORITY} from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(slashStringConstant['ui/lib/status/bar-status.mjs'], [], '字串裡的 // 後面匯入常數仍不算繞道')
+  const asGluedLeft = scanBypass([page], () => `import {"createBarStatus"as mk} from '../../lib/status/bar-status.mjs'`)
+  assert.deepEqual(asGluedLeft['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '字串名貼著 as 匯入畫底部條的函式仍是繞道')
+  const asGluedRight = scanBypass([page], () => `export {createBarStatus as"mk"} from '../../lib/status/bar-status.mjs'`)
+  assert.deepEqual(asGluedRight['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], 'as 貼著字串名轉匯出畫底部條的函式仍是繞道')
+  const asSubstring = scanBypass([page], () => `import {"hasHint"as h, wantsRecord as wr} from '../../lib/status/bar-status.mjs'`)
+  assert.deepEqual(asSubstring['ui/lib/status/bar-status.mjs'], [], '名字裡含 as 子字串不能被誤切、常數與 helper 匯入不算繞道')
 })
 
 test('#4359 底層三檔匯出逐項已分類：新增未分類匯出先紅，登記畫提示或常數/helper 才放行', () => {
@@ -296,4 +602,15 @@ test('#4359 底層三檔匯出逐項已分類：新增未分類匯出先紅，�
   }
   assert.deepEqual(unclassifiedExports('export function drawNewHint() {}\nexport const NEW_CONST = 1\nexport async function* genHint() {}\nexport { drawNewHint as "renamed" }', 'ui/lib/status/bar-status.mjs'), ['drawNewHint', 'NEW_CONST', 'genHint', 'renamed'], '新增未分類匯出要被抓出來')
   assert.deepEqual(unclassifiedExports('export default function drawNewHint() {}', 'ui/lib/status/bar-status.mjs'), ['default'], '新增 default 匯出未分類要被抓出來')
+  assert.deepEqual(unclassifiedExports('export const BAR_PRIORITY = 1, drawNew = 2', 'ui/lib/status/bar-status.mjs'), ['drawNew'], '同一句多宣告的後面幾項未分類要全抓')
+  assert.deepEqual(unclassifiedExports('export const BAR_PRIORITY = { a: 1, b: 2 }, drawNew = () => 1, drawMore = 3', 'ui/lib/status/bar-status.mjs'), ['drawNew', 'drawMore'], '初始值裡有逗號時多宣告仍要逐項抓')
+  assert.deepEqual(unclassifiedExports('export let BAR_PRIORITY, drawNew', 'ui/lib/status/bar-status.mjs'), ['drawNew'], '沒有初始值的多宣告後面幾項未分類要抓')
+  assert.deepEqual(unclassifiedExports('export const { drawNew } = x', 'ui/lib/status/bar-status.mjs'), ['drawNew'], '解構匯出的名字未分類要抓')
+  assert.deepEqual(unclassifiedExports('export const { a: drawRenamed, BAR_PRIORITY, ...drawRest } = x', 'ui/lib/status/bar-status.mjs'), ['drawRenamed', 'drawRest'], '解構改名與其餘項未分類要抓、已分類的常數不誤報')
+  assert.deepEqual(unclassifiedExports('export const [drawNew] = x', 'ui/lib/status/bar-status.mjs'), ['drawNew'], '陣列解構匯出的名字未分類要抓')
+  assert.deepEqual(unclassifiedExports('  export const drawNew = 1\n\texport function drawFn() {}\n  export { drawNamed }', 'ui/lib/status/bar-status.mjs'), ['drawNew', 'drawFn', 'drawNamed'], '行首有空白的匯出未分類要抓')
+  assert.deepEqual(unclassifiedExports('  export default drawNew', 'ui/lib/status/bar-status.mjs'), ['default'], '行首有空白的 default 匯出未分類要抓')
+  assert.deepEqual(unclassifiedExports('  export * from "./x.mjs"', 'ui/lib/status/bar-status.mjs'), ['*'], '行首有空白的星號轉匯出未分類要抓')
+  assert.deepEqual(unclassifiedExports('export { hasHint as"renamed" }', 'ui/lib/status/bar-status.mjs'), ['renamed'], 'as 貼著字串名的匯出名未分類要抓')
+  assert.deepEqual(unclassifiedExports('export { "hasHint"as renamed }', 'ui/lib/status/bar-status.mjs'), ['renamed'], '字串名貼著 as 的匯出名未分類要抓、含 as 的原名不誤切')
 })
