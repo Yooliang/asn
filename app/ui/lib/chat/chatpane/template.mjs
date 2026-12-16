@@ -25,7 +25,7 @@ export const CHATPANE_TEMPLATE = `
       <asn-note v-else-if="warn === 'stopped'" banner>{{ plain(friend.nick) }} 已停止，寄來的信不會處理（會收到一則說明）。要恢復請在夥伴管理按「重開」。</asn-note>
       <div class="msgs" ref="msgsEl" aria-live="polite" @scroll.passive="onScroll">
         <div class="older-note" v-if="noteText">{{ noteText }}</div>
-        <template v-for="(m, i) in log" :key="i">
+        <template v-for="(m, i) in log" :key="rkeys[i]">
           <div class="l-day" v-if="lrows[i] && lrows[i].pill">{{ lrows[i].pill }}</div>
           <div v-if="m.k === 'sys'" class="sys" :class="{ nudge: m.nudge || m.event }">{{ sysLine(m, isLine) }}</div>
           <div v-else class="msg" :data-i="i" :class="['al-' + lay(m.k).align, { mine: m.k === 'me', 'act-on': actAt === i, 'l-cont': lrows[i] && lrows[i].cont }]" @click="tapMsg(i, $event)">
