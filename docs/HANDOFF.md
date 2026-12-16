@@ -14,7 +14,7 @@ ASN 從 Irori 專案（github.com/cwen0708/irori）拆出，保留 git 歷史。
 | 項目 | 現況 |
 |---|---|
 | 程式碼 | 已搬進本 repo（`relay/`、`supabase/`、`site_official/`、`tools/`、`site_demo/`） |
-| 新後台 | Supabase 專案 `asn`（東京，專案代號 `etccgmkrosbzpltudlgt`）；Edge Function `relay`，網址 `https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay`；資料已從舊後台複製（筆數見 [MIGRATION.md](MIGRATION.md)）；舊節點金鑰在新後台可直接使用（後端只存雜湊） |
+| 新後台 | Supabase 專案 `asn`（東京，專案代號 `etccgmkrosbzpltudlgt`）；Edge Function `relay`；預設連線網址 `https://relay.myasn.app`（轉發到該函式，舊 Supabase 網址照常可用，見 [BACKEND.md](BACKEND.md)）；資料已從舊後台複製（筆數見 [MIGRATION.md](MIGRATION.md)）；舊節點金鑰在新後台可直接使用（後端只存雜湊） |
 | 切換 | 2026-10-21 完成（#7）：程式預設網址已指向新後台，各設備收發室橋與雲端代理已在新後台，切換後補同步 0 筆遺漏。Irori 自己的節點交給 Irori repo 處理；舊後台保留中，停用前要先確認 |
 | 登入 | 新後台已開 Google（已發布）與 GitHub 登入；`relay.nodes.owner_user` 只有欄位，登入與認領流程還沒做（見 [AUTH.md](AUTH.md)） |
 | 官網 | https://myasn.app（首頁、隱私權政策、服務條款），Firebase Hosting；舊網址 https://asnmessenger.web.app 並存不關（舊版 App 寫死） |
@@ -36,7 +36,7 @@ ASN 從 Irori 專案（github.com/cwen0708/irori）拆出，保留 git 歷史。
 | `supabase/migrate/` | 舊後台到新後台的資料複製腳本 | [MIGRATION.md](MIGRATION.md) |
 | `release/` | 發版腳本（打標籤、簽章、發布、官網部署前檢查） | [HANDOFF-發版與開發.md](HANDOFF-發版與開發.md) |
 | `site_official/` | 官網（純靜態） | `site_official/README.md` |
-| `docs/skill/` | Claude Code skill「irori-relay」與安裝說明（內含舊後台網址，切換時要改） | — |
+| `docs/skill/` | Claude Code skill 與安裝說明（端點寫預設連線網址 `https://relay.myasn.app`） | — |
 | `docs/relay/` | 早期設計文件（部分內容已過時，以程式與本批文件為準） | — |
 
 ## 目前在哪一步
