@@ -8,6 +8,7 @@ let GroupSheet, ConfirmCards
   try { ({ GroupSheet, ConfirmCards } = await import('../../ui/lib/rooms/group-sheet.mjs')) } finally { warm.unmount() }
 }
 
+const inBody = m => ({ ...m, find: sel => m.find(sel, m.document.body), findAll: sel => m.findAll(sel, m.document.body) })
 const btnByText = (m, text) => m.findAll('button').find(b => b.textContent.trim() === text)
 
 test('#2105 群組對話框按鈕走共用 AsnButton：取消次要、建立主要，沒有 gs-btn', async () => {
@@ -18,7 +19,7 @@ test('#2105 群組對話框按鈕走共用 AsnButton：取消次要、建立主�
     createProblem: () => '',
     submitCreate: () => calls.push('create'),
   }
-  const m = mountComponent(GroupSheet, { flow })
+  const m = inBody(mountComponent(GroupSheet, { flow }))
   try {
     await m.nextTick()
     assert.equal(m.findAll('.gs-btn').length, 0, '舊 gs-btn 不再出現')

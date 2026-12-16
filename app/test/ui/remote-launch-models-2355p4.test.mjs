@@ -6,7 +6,9 @@ import { CODE_TEXT, MODEL_PICK_ERR, NO_MODEL_REPORTED_TEXT, buildLaunchRequest, 
 import { launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice, usedModelLabel } from '../../ui/lib/launch/remote-launch-models.mjs'
 import { createModelLoader } from '../../ui/lib/launch/local-models.mjs'
 import { acpListVendor, acpListWhere } from '../../ui/lib/partner/partner-ops-ui.mjs'
-import { collectLaunchModelUsed, launchOkToastText } from '../../ui/lib/partner/partner-launch-notify.mjs'
+import { collectLaunchModelUsed } from '../../ui/lib/partner/partner-launch-notify.mjs'
+import { messageParts } from '../../ui/lib/notice/notify.mjs'
+import { launchOkSlots } from '../../ui/lib/notice/toast-notify.mjs'
 import { NARROW_RE, NONE_TEXT, REMOTE_REFRESH_HINT, REMOTE_RETRY_LABEL, modelState, remoteView } from '../../ui/lib/launch/remote-models.mjs'
 import { NO_ENGINE_NOTE } from '../../ui/lib/launch/model-catalog.mjs'
 import * as Vue from 'vue'; import { jsSource } from '../helpers/js-module.mjs'
@@ -240,13 +242,13 @@ test('電腦版開好提示：只有那台回報了 model_used 才通知，內�
   const launches = [{ id: 'a', status: 'ok', model_used: 'gemini-4-argon-high' }, { id: 'b', status: 'ok' }, { id: 'c', status: 'ok', model_used: 'a b' }, { id: 'd', status: 'failed', model_used: 'opus' }]
   const got = collectLaunchModelUsed(launches, track)
   assert.deepEqual(got, [{ id: 'a', node: 'Q', name: '小格', modelUsed: 'gemini-4-argon-high' }], '沒回報的（b）、格式不對的（c）、失敗的（d）都不通知；也不拿選的 gemini-x 頂替')
-  assert.deepEqual(launchOkToastText('小格', 'Gemini 4 Argon (High)'), { title: '「小格」在那台開好了', line: '型號：Gemini 4 Argon (High)' })
-  assert.equal(launchOkToastText('', 'x').title, '「夥伴」在那台開好了')
+  assert.deepEqual(messageParts('launch_ok', launchOkSlots('小格', 'Gemini 4 Argon (High)')), { title: '「小格」在那台開好了', text: '型號：Gemini 4 Argon (High)' })
+  assert.equal(messageParts('launch_ok', launchOkSlots('', 'x')).title, '「夥伴」在那台開好了')
   const list = jsSource('ui/pages/list/list.js')
   assert.match(list, /for \(const ok of collectLaunchModelUsed\(rows, trackSnap\)\) showLaunchOkToast\(ok\)/, 'pollLaunchResults 接上開好的提示')
   assert.match(list, /const rows = \(body\?\.launches \?\? \[\]\)\.filter\(r => launchTrack\.value\.some\(t => t\.id === r\.id\) && !dialogWatching\(partnerDlg, r\.id\)\)/, '對話框看過結果或還在等的那一筆不跳（#2739）')
   assert.doesNotMatch(list, /launchOkNoticeText/, '不再用擋畫面的對話框')
-  assert.match(list, /function showLaunchOkToast\(ok\) \{[\s\S]*?usedModelLabel\(remoteLaunchers\.value\[ok\.node\], ok\.modelUsed\)[\s\S]*?windowApi\.showToast\(/, '顯示名用那台的清單查、用右下角提示')
+  assert.match(list, /function showLaunchOkToast\(ok\) \{[\s\S]*?usedModelLabel\(remoteLaunchers\.value\[ok\.node\], ok\.modelUsed\)[\s\S]*?notifyLaunchOk\(/, '顯示名用那台的清單查、用右下角提示')
   assert.match(list, /model: body\.model \?\? ''/, '追蹤項目記下送出的型號')
   assert.equal((list.match(/開好了而且那台回報了實際用的型號/g) ?? []).length, 1, '註解不重複')
 })

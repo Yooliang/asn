@@ -53,8 +53,9 @@ function setup({ friends = friendsOf(), reactive } = {}, respond = {}) {
 function mountSheet(respond = {}, friends = friendsOf()) {
   let t
   const m = mountComponent(GroupSheet, Vue => { t = setup({ friends, reactive: Vue.reactive }, respond); return { flow: t.flow } })
-  return { m, ...t }
+  return { m: inBody(m), ...t }
 }
+const inBody = m => ({ ...m, find: sel => m.find(sel, m.document.body), findAll: sel => m.findAll(sel, m.document.body) })
 const subsOf = el => [...el.querySelectorAll('.gs-sub')].map(x => [x.className, x.textContent.trim()])
 const rowOf = (m, sel, name) => m.findAll(sel).find(x => x.textContent.includes(name))
 
