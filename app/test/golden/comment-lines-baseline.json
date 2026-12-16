@@ -1632,7 +1632,7 @@
     "app/ui/lib/account/account-quota.mjs": 17,
     "app/ui/lib/account/account-roster.mjs": 148,
     "app/ui/lib/account/acct-error.mjs": 2,
-    "app/ui/lib/account/claude-accounts.mjs": 53,
+    "app/ui/lib/account/claude-accounts.mjs": 49,
     "app/ui/lib/account/cloud-invite.mjs": 15,
     "app/ui/lib/account/cloud-memory.mjs": 4,
     "app/ui/lib/account/context-usage.mjs": 13,

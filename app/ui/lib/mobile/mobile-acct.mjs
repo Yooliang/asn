@@ -214,3 +214,6 @@ export function createReportPrefetch({ read, max = REPORT_PREFETCH_MAX, gapMs = 
     return true
   }
 }
+
+export const acctRowRun = api => (node, email, note, opts = {}) => runAcctSwitch({ acctSwitch: api.switchTo, acctStatus: api.status, acctCancel: api.cancel }, node, email, { ...opts, onUpdate: u => note(u.note ?? '', u.cancel ?? null) })
+  .then(v => (v.phase === 'done' ? { ok: true } : { ok: false, fail: v.fail }))
