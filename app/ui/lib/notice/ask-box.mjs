@@ -56,8 +56,6 @@ export const askFor = (list, f) => {
   return f[key] ? list.find(r => r[key] === f[key] && r.node === f.node) ?? null : null
 }
 
-/** 這一框是紅是黃：有請求照請求；沒有請求、或請求沒帶任何選項（看不出是哪種畫面）就看名單。
- *  第一次開啟的確認（awaiting＝信任資料夾、略過權限）名單上沒有畫面字，也算紅 */
 const toneOf = (friend, req) => {
   if (req && askTone(req) === 'danger') return 'danger'
   const known = !!req && (req.full.length > 0 || req.options.length > 0)

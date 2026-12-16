@@ -57,7 +57,6 @@ export function createDeskAskApi({ friend, selfNode, local, remote, now = Date.n
     const theirs = r => r?.node === f.node && (temp ? r.launch_id === f.launchId : r.partner_id === f.partnerId)
     waiting = new Map([...waiting].filter(([, until]) => until > now()))
     let requests = [], recent = results
-    // 別台的只在需要時問後台：那位停著等人選、框還在、或剛送出在等結果
     if (waiting.size || (other && (temp || waitsChoice(f) || remoteShown === f.id))) {
       const raw = await remote.permReqList()
       waiting = new Map([...waiting].filter(([id]) => !resultOf(raw, id)))

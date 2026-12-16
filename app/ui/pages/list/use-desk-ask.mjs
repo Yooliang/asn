@@ -8,7 +8,7 @@ import { pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 const { shallowReactive } = Vue
 
 export function useDeskAsk({ view, ui, friends, pendingRows, selfNode, signedIn, say, hub }) {
-  const panes = shallowReactive({})   // 分頁 id → 對話窗格
+  const panes = shallowReactive({})
   const setPane = (id, el) => { if (el) panes[id] = el; else delete panes[id] }
   const viewing = () => (view.value === 'chat' ? friends.value.find(f => f.id === ui.active && !f.room) ?? pendingRows.value.find(f => f.id === ui.active) ?? null : null)
   const ask = createDeskAsk({
