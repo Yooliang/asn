@@ -2,7 +2,6 @@
  "note": "#2105 第 0b 項棘輪：規範外的確認寫法與狀態行寫法，每一項記著目前的處數，只准降不准升；新的鍵一律紅。ASN_GOLDEN_UPDATE=1 只會把已降的數字寫回。規範見 docs/畫面規範.md 四之一與四之三",
  "confirm": {
   "class:dv-confirm（ui/parts/account-action.mjs）": 1,
-  "class:dv-devconfirm（ui/parts/account-action.mjs）": 2,
   "class:m-dv-confirm（ui/parts/account-action.mjs）": 1,
   "class:m-dv-confirm（ui/parts/known-peers.mjs）": 1,
   "class:tm-confirm（ui/lib/settings/settings-panel.mjs）": 1,

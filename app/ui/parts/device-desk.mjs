@@ -73,8 +73,8 @@ export const AsnDeviceDesk = {
           <li class="dv-acct" v-for="m in quota.minimax" :key="m.email">
             <span class="dv-mail">{{ m.email }}</span>
             <span class="dv-side"><asn-button state="danger" :disabled="quota.busy" @click="act('quota-mm-remove', m.email)">{{ quota.confirm === 'minimax\\n' + m.email ? QUOTA_TEXT.minimaxConfirmRemove : QUOTA_TEXT.minimaxRemove }}</asn-button></span>
-            <asn-status kind="fail" class="dv-why" v-if="!m.hasKey" :text="QUOTA_TEXT.minimaxNoKey"></asn-status>
-            <asn-status kind="fail" class="dv-why" v-else-if="m.status" :text="m.status"></asn-status>
+            <asn-status kind="fail" v-if="!m.hasKey" :text="QUOTA_TEXT.minimaxNoKey"></asn-status>
+            <asn-status kind="fail" v-else-if="m.status" :text="m.status"></asn-status>
           </li>
         </ul>
         <form class="dv-mm" v-if="mmOpen && quota.minimax.length < 2" @submit.prevent="$emit('mm-add')">

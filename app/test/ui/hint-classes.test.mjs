@@ -415,7 +415,7 @@ test('#2425 偵測補齊：class 陣列、三元、setAttribute、className（= 
 
 test('#2810 綁定式 role（:role、v-bind:role）寫得出 status／alert／note 的元素，掛的 class 一樣算', () => {
   const s = x => [...scanText(x, '.mjs')].sort()
-  assert.deepEqual(s(`const t = \`<div class="m-dv-prog" :class="{ fail }" :role="fail ? 'alert' : 'status'" aria-live="polite">\``), ['m-dv-prog'])
+  assert.deepEqual(s(`const t = \`<div class="m-demo-prog" :class="{ fail }" :role="fail ? 'alert' : 'status'" aria-live="polite">\``), ['m-demo-prog'])
   assert.deepEqual(s(`<small :class="err ? 'x-bad' : 'x-fine'" v-bind:role="err ? 'alert' : 'status'">`), ['x-bad', 'x-fine'])
   assert.deepEqual(s(`<p :role='ok ? "note" : null' class="plain">`), ['plain'])
   assert.deepEqual(s(`<li class="plain" :role="key ? 'button' : null">`), [], '別的 role 不算')
