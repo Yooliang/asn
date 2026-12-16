@@ -623,6 +623,52 @@ test('#3534 claim.mjs --join：用加入碼一次拿到金鑰（只存 relay.key
   } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
 })
 
+test('#4528 存的舊預設後台網址遷移到 relay.myasn.app：lib／claim／poll 只遷舊預設值，自訂不動，claim 寫回 relay.env 失敗不靜默', async () => {
+  const legacy = 'https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay'
+  const st = await startFakeRelay({ node: 'cloudm' })
+  const d = tmp()
+  try {
+    install(d)
+    fs.writeFileSync(path.join(d, 'probe.mjs'), "import { cfg, migrateRelayUrl, need } from './lib.mjs'\nneed()\nconsole.log(JSON.stringify({ baseUrl: cfg.baseUrl, migrated: cfg.legacyRelayUrlMigrated, customs: ['https://other.supabase.co/functions/v1/relay', 'https://relay.myasn.app/v1/relay', 'http://127.0.0.1:5555/relay'].map(migrateRelayUrl) }))\n")
+    const probe = await runNode([path.join(d, 'probe.mjs')], cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: legacy + '/', ASN_RELAY_ID: 'cloudm', ASN_RELAY_KEY: FAKE_KEY }))
+    assert.equal(probe.status, 0, probe.stderr)
+    assert.deepEqual(JSON.parse(probe.stdout), { baseUrl: 'https://relay.myasn.app', migrated: true, customs: ['https://other.supabase.co/functions/v1/relay', 'https://relay.myasn.app/v1/relay', 'http://127.0.0.1:5555/relay'] })
+    assert.match(probe.stderr, /舊預設值.*改用 https:\/\/relay\.myasn\.app/)
+    fs.writeFileSync(path.join(d, 'relay.key'), FAKE_KEY)
+    fs.writeFileSync(path.join(d, 'relay.env'), `ASN_RELAY_URL='${legacy}'\nASN_CLOUD_NAMES='小明'\n`)
+    const file = path.join(d, 'channels.json')
+    fs.writeFileSync(file, '[]')
+    const r = await runNode([path.join(d, 'claim.mjs'), '--channels', file], cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url }))
+    assert.equal(r.status, 0, r.stderr)
+    assert.match(r.stderr, /relay\.env 存的是舊預設後台網址.*已改寫成 https:\/\/relay\.myasn\.app/)
+    const envFile = fs.readFileSync(path.join(d, 'relay.env'), 'utf8')
+    assert.match(envFile, /^ASN_RELAY_URL='https:\/\/relay\.myasn\.app'$/m)
+    assert.match(envFile, /^ASN_CLOUD_NAMES='小明'$/m, '改寫只動網址那一行')
+    assert.equal(st.channelReports.length, 1, '環境變數的自訂網址照用，沒有被遷移蓋掉')
+    fs.writeFileSync(path.join(d, 'relay.env'), `ASN_RELAY_URL='${legacy}/'\n`)
+    for (const n of fs.readdirSync(d)) fs.chmodSync(path.join(d, n), 0o644)
+    fs.chmodSync(d, 0o555)
+    try {
+      const asNobody = process.getuid?.() === 0 ? { uid: 65534, gid: 65534 } : {}
+      const bad = spawnSync(process.execPath, [path.join(d, 'claim.mjs'), '--channels', file], { env: cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url }), encoding: 'utf8', ...asNobody })
+      assert.notEqual(bad.status, 0, 'relay.env 寫不進去不能靜默成功')
+      assert.match(bad.stderr, /申請失敗/)
+      assert.equal(st.channelReports.length, 1, '寫回失敗就停，不先送出')
+    } finally { fs.chmodSync(d, 0o700) }
+    const m = /```python\n([\s\S]*?)\n```/.exec(doc)
+    assert.ok(m, '文件裡找不到 Python 範本')
+    fs.writeFileSync(path.join(d, 'poll.py'), m[1] + '\n')
+    fs.writeFileSync(path.join(d, 'probe.py'), 'import poll\nprint(poll.BASE)\n')
+    const py = await runPython([path.join(d, 'probe.py')], cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: ' ' + legacy + '/ ', ASN_RELAY_ID: 'cloudm' }))
+    assert.equal(py.status, 0, py.stderr)
+    assert.equal(py.stdout.trim(), 'https://relay.myasn.app')
+    assert.match(py.stderr, /舊預設值.*改用 https:\/\/relay\.myasn\.app/)
+    const pyCustom = await runPython([path.join(d, 'probe.py')], cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url, ASN_RELAY_ID: 'cloudm' }))
+    assert.equal(pyCustom.stdout.trim(), st.url, 'poll.py 自訂網址不動')
+    assert.equal(pyCustom.stderr, '')
+  } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
+})
+
 test('#3521 claim.mjs 讀官網公開設定的寫法要對得上 site_official/public/link/config.mjs', () => {
   const src = blocks()['claim.mjs']
   const m = /\/export const RELAY_URL = "\((.*)\)"\//.exec(src)
