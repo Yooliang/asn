@@ -378,11 +378,12 @@ test('#2557 畫面：七種畫面的字與三顆按鈕', async () => {
   assert.equal(await draw({ ...base, active: false }), '<!---->')
 })
 
-test('#2557 版面：抽屜固定高 600、三顆等寬；樣式不寫死色碼（只有白字）', () => {
+test('#2557 版面：抽屜固定高 600、三顆等寬；樣式不寫死色碼（白字也走變數）', () => {
   const css = fs.readFileSync(new URL('../../ui/parts/relogin-drawer.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   assert.match(css, /\.m-ops-panel\.m-rl\{[^}]*height:min\(600px,92dvh\)/)
   assert.match(css, /\.m-rl-btns\{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/)
-  assert.deepEqual([...css.matchAll(/#[0-9a-fA-F]{3,6}\b/g)].map(m => m[0]), ['#fff'])
+  assert.deepEqual([...css.matchAll(/#[0-9a-fA-F]{3,6}\b/g)].map(m => m[0]), [])
+  assert.match(css, /\.m-rl-mark\{[^}]*color:var\(--col-rl-rl-mark-fg\)/)
 })
 
 test('#2557 按取消後馬上再開：那台舊的那一輪被拒絕不算這次失敗，結束後重新送一次', async () => {

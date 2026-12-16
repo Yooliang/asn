@@ -66,14 +66,15 @@ const mountDesktop = (skin, values = ST) => mountComponent(AsnLookPanel, { items
 test('外觀頁每一項旁都有「？」，點了才出那一行，再點收起（#3308）', async () => {
   const m = mountDesktop('aero')
   try {
-    const rows = m.findAll('.asn-look-opt')
+    const rows = m.findAll('.asn-look-opt').filter(r => r.querySelector('.asn-segmented'))
     assert.equal(rows.length, 7)
+    assert.equal(m.findAll('.asn-look-opt').length, 8, '多一列組的先後（#3301）')
     for (const row of rows) {
       const name = row.querySelector('.asn-segmented').getAttribute('aria-label')
       assert.equal(row.querySelector('.asn-help')?.getAttribute('aria-label'), `${name}說明`)
       assert.ok(!row.querySelector('.asn-note'), `${name} 說明預設收著`)
     }
-    const at = m.findAll('.asn-look-opt').findIndex(r => r.querySelector('.asn-segmented').getAttribute('aria-label') === '視窗外框')
+    const at = rows.findIndex(r => r.querySelector('.asn-segmented').getAttribute('aria-label') === '視窗外框')
     const help = rows[at].querySelector('.asn-help')
     help.click(); await m.nextTick()
     assert.equal(rows[at].querySelector('.asn-note').textContent.trim(), LOOK_HELP.frame)
@@ -188,14 +189,14 @@ test('分頁依用掉的那一顆在分組依裡反灰、按了不送出（#3308
   } finally { m.unmount() }
 })
 
-test('名單區有「這台自己的設定」，還原預設只送分頁依與分組依（#3308）', async () => {
+test('名單區有「這台自己的設定」，還原預設送分頁依、分組依與組的先後（#3308、#3301）', async () => {
   const m = mountDesktop('aero')
   try {
     assert.equal(m.find('.asn-look-own').textContent, LOOK_OWN_DEVICE)
     const reset = m.find('.asn-look-reset button')
     assert.equal(reset.textContent.trim(), LOOK_RESET)
     reset.click(); await m.nextTick()
-    assert.deepEqual(m.emitted('pick'), [[{ key: 'tabDim', value: DEFAULT_DIMS.tabDim }], [{ key: 'groupDim', value: DEFAULT_DIMS.groupDim }]])
+    assert.deepEqual(m.emitted('pick'), [[{ key: 'tabDim', value: DEFAULT_DIMS.tabDim }], [{ key: 'groupDim', value: DEFAULT_DIMS.groupDim }], [{ key: 'groupOrder', value: [] }]])
   } finally { m.unmount() }
 })
 
@@ -203,7 +204,7 @@ test('清新外觀藏了分頁依，還原預設就不去動它存的值（#3308
   const m = mountDesktop('line')
   try {
     m.find('.asn-look-reset button').click(); await m.nextTick()
-    assert.deepEqual(m.emitted('pick'), [[{ key: 'groupDim', value: DEFAULT_DIMS.groupDim }]])
+    assert.deepEqual(m.emitted('pick'), [[{ key: 'groupDim', value: DEFAULT_DIMS.groupDim }], [{ key: 'groupOrder', value: [] }]])
   } finally { m.unmount() }
 })
 
