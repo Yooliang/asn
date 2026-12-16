@@ -20,11 +20,18 @@ export const updDlProbeSource = (pct, { waitTries = 100 } = {}) => `(async () =>
   const emit = done => { for (const fn of ((globalThis.__smokeListeners || {})['update-progress'] || [])) fn({ event: 'update-progress', payload: { done, total: T } }) };
   const done = Math.ceil(T * pct / 100);
   const want = '下載中 ' + pct + '%（' + (done / 1048576).toFixed(1) + ' / 38.3 MB）';
+  const waitText = async target => { for (let i = 0; i < waitTries; i++) { const t = textOf(); if (t && t.textContent.trim() === target) return true; await sleep(100) } return false };
+  const failText = target => { const t = textOf(); return { ok: false, why: '等不到進度文字「' + target + '」，目前是「' + ((t || {}).textContent || '（沒有橫幅文字）').trim() + '」' } };
+  if (pct > 1) {
+    const first = Math.ceil(T / 100);
+    const firstWant = '下載中 1%（' + (first / 1048576).toFixed(1) + ' / 38.3 MB）';
+    emit(first);
+    if (!await waitText(firstWant)) return failText(firstWant);
+  }
   emit(done);
-  for (let i = 0; i < waitTries; i++) { text = textOf(); if (text && text.textContent.trim() === want) break; await sleep(100); emit(done) }
+  if (!await waitText(want)) return failText(want);
   text = textOf();
   if (!text) return { ok: false, why: '按「更新」後沒有出現下載中的橫幅' };
-  if (text.textContent.trim() !== want) return { ok: false, why: '等不到進度文字「' + want + '」，目前是「' + text.textContent.trim() + '」' };
   if (text.scrollWidth > text.clientWidth + 1) return { ok: false, why: '進度文字被截掉' };
   if (btnOf('更新')) return { ok: false, why: '下載中不該還有「更新」按鈕' };
   ${OK_CATCH_END_JS}`
