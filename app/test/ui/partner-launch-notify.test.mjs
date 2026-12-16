@@ -6,15 +6,17 @@ import {
   backgroundRestoreNoticeText,
   collectLaunchFailures,
   existingPartnerNoticeText,
-  findBackgroundTimeouts,
+  findInvisibleLaunchTimeouts,
   firstMessageNotSentNoticeText,
   hasTrustNotice,
   initialMessageDropped,
   launchFailedNoticeText,
   sendFirstMessageOrNotice,
-  shouldRestoreForeground,
+  shouldActOnLaunchTimeout,
+  termServiceTrustNoticeText,
 } from '../../ui/lib/partner/partner-launch-notify.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 import { localLaunchRequest } from '../../ui/lib/launch/auto-run.mjs'
+import { pendingFriend } from '../../ui/lib/partner/partner.mjs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { memStore } from '../helpers.mjs'
 
@@ -33,7 +35,7 @@ test('遠端啟動失敗通知文案', () => {
   assert.match(n.body, /不在允許清單/)
 })
 
-test('findBackgroundTimeouts：只挑本機背景且逾時', () => {
+test('findInvisibleLaunchTimeouts：只挑本機背景且逾時', () => {
   const now = 100_000
   const pOk = { launchDisplay: 'background', node: 'H', launchSince: now - 10_000, trustRestored: false }
   const pLate = { launchDisplay: 'background', node: 'H', launchSince: now - BACKGROUND_LAUNCH_TIMEOUT_MS - 1, trustRestored: false }
@@ -41,7 +43,7 @@ test('findBackgroundTimeouts：只挑本機背景且逾時', () => {
   const pRemote = { launchDisplay: 'background', node: 'W', launchSince: now - 60_000, trustRestored: false }
   const pending = [pOk, pLate, pFg, pRemote]
   const still = [pOk, pLate, pFg, pRemote]
-  const hit = findBackgroundTimeouts(pending, still, now, 'H')
+  const hit = findInvisibleLaunchTimeouts(pending, still, now, 'H')
   assert.deepEqual(hit, [pLate])
 })
 
@@ -79,37 +81,37 @@ test('#884 hasTrustNotice：後端說這位在信任框才算；別的代號、�
   assert.equal(hasTrustNotice([{ name: '', code: 'trust' }], ''), false)
 })
 
-test('#884 shouldRestoreForeground：讀畫面關著照舊切；開著只有信任框代號才切', () => {
+test('#884 shouldActOnLaunchTimeout：讀畫面關著照舊切；開著只有信任框代號才切', () => {
   const trust = [{ name: '墊底夥伴', code: 'trust' }]
-  assert.equal(shouldRestoreForeground({ watching: false, alerts: [], name: '墊底夥伴' }), true)
-  assert.equal(shouldRestoreForeground({ watching: undefined, alerts: [], name: '墊底夥伴' }), true)
-  assert.equal(shouldRestoreForeground({ watching: true, alerts: trust, name: '墊底夥伴' }), true)
-  assert.equal(shouldRestoreForeground({ watching: true, alerts: [], name: '墊底夥伴' }), false)
-  assert.equal(shouldRestoreForeground({ watching: true, alerts: [{ name: '墊底夥伴', code: 'permission' }], name: '墊底夥伴' }), false)
-  assert.equal(shouldRestoreForeground({ watching: true, alerts: trust, name: '別人' }), false)
+  assert.equal(shouldActOnLaunchTimeout({ watching: false, alerts: [], name: '墊底夥伴' }), true)
+  assert.equal(shouldActOnLaunchTimeout({ watching: undefined, alerts: [], name: '墊底夥伴' }), true)
+  assert.equal(shouldActOnLaunchTimeout({ watching: true, alerts: trust, name: '墊底夥伴' }), true)
+  assert.equal(shouldActOnLaunchTimeout({ watching: true, alerts: [], name: '墊底夥伴' }), false)
+  assert.equal(shouldActOnLaunchTimeout({ watching: true, alerts: [{ name: '墊底夥伴', code: 'permission' }], name: '墊底夥伴' }), false)
+  assert.equal(shouldActOnLaunchTimeout({ watching: true, alerts: trust, name: '別人' }), false)
 })
 
-test('#884 shouldRestoreForeground 逐條：剛開沒輸出（讀畫面在跑、沒有任何提示）不切前台', () => {
+test('#884 shouldActOnLaunchTimeout 逐條：剛開沒輸出（讀畫面在跑、沒有任何提示）不切前台', () => {
   const me = '新夥伴'
   // 讀畫面在跑、alerts 空：剛開還沒輸出，不能當卡住
-  assert.equal(shouldRestoreForeground({ watching: true, alerts: [], name: me }), false)
-  assert.equal(shouldRestoreForeground({ watching: true, alerts: undefined, name: me }), false)
+  assert.equal(shouldActOnLaunchTimeout({ watching: true, alerts: [], name: me }), false)
+  assert.equal(shouldActOnLaunchTimeout({ watching: true, alerts: undefined, name: me }), false)
   // alerts 只有別人的 trust：不是我
-  assert.equal(shouldRestoreForeground({ watching: true, alerts: [{ name: '別人', code: 'trust' }], name: me }), false)
+  assert.equal(shouldActOnLaunchTimeout({ watching: true, alerts: [{ name: '別人', code: 'trust' }], name: me }), false)
   // alerts 有我、但狀態不是 trust：不切
   for (const code of ['permission', 'attention', 'question', 'login', 'usage_limit', 'usage_menu', 'bypass_warning']) {
-    assert.equal(shouldRestoreForeground({ watching: true, alerts: [{ name: me, code }], name: me }), false, code)
+    assert.equal(shouldActOnLaunchTimeout({ watching: true, alerts: [{ name: me, code }], name: me }), false, code)
   }
   // 別人是 trust、我是別的狀態：不切
-  assert.equal(shouldRestoreForeground({ watching: true, alerts: [{ name: '別人', code: 'trust' }, { name: me, code: 'attention' }], name: me }), false)
+  assert.equal(shouldActOnLaunchTimeout({ watching: true, alerts: [{ name: '別人', code: 'trust' }, { name: me, code: 'attention' }], name: me }), false)
   // 有我的 trust（夾在別人中間也算）：切
-  assert.equal(shouldRestoreForeground({ watching: true, alerts: [{ name: me, code: 'trust' }], name: me }), true)
-  assert.equal(shouldRestoreForeground({ watching: true, alerts: [{ name: '別人', code: 'permission' }, { name: me, code: 'trust' }], name: me }), true)
+  assert.equal(shouldActOnLaunchTimeout({ watching: true, alerts: [{ name: me, code: 'trust' }], name: me }), true)
+  assert.equal(shouldActOnLaunchTimeout({ watching: true, alerts: [{ name: '別人', code: 'permission' }, { name: me, code: 'trust' }], name: me }), true)
   // 讀畫面沒在跑：照 #899 決定，照舊切前台（不論 alerts 是什麼）
-  assert.equal(shouldRestoreForeground({ watching: false, alerts: [], name: me }), true)
-  assert.equal(shouldRestoreForeground({ watching: false, alerts: [{ name: me, code: 'attention' }], name: me }), true)
+  assert.equal(shouldActOnLaunchTimeout({ watching: false, alerts: [], name: me }), true)
+  assert.equal(shouldActOnLaunchTimeout({ watching: false, alerts: [{ name: me, code: 'attention' }], name: me }), true)
   // 名字空的不會被誤配
-  assert.equal(shouldRestoreForeground({ watching: true, alerts: [{ name: '', code: 'trust' }], name: '' }), false)
+  assert.equal(shouldActOnLaunchTimeout({ watching: true, alerts: [{ name: '', code: 'trust' }], name: '' }), false)
 })
 
 test('#884 表格：非 Windows 設定頁開著但讀畫面沒在跑（partnerNoticesActive 為 false 或查不到）→ 照舊切前台', () => {
@@ -123,17 +125,17 @@ test('#884 表格：非 Windows 設定頁開著但讀畫面沒在跑（partnerNo
     { name: '使用者在設定頁關掉', active: false, alerts: [], want: true },
   ]
   for (const c of cases) {
-    assert.equal(shouldRestoreForeground({ watching: asWatching(c.active), alerts: c.alerts, name: '墊底夥伴' }), c.want, c.name)
+    assert.equal(shouldActOnLaunchTimeout({ watching: asWatching(c.active), alerts: c.alerts, name: '墊底夥伴' }), c.want, c.name)
   }
 })
 
-test('#884 守門：逾時切前台之前一定經過 partnerNoticesActive 與 shouldRestoreForeground，不看設定頁的值，不另寫文字比對', () => {
+test('#884 守門：逾時切前台之前一定經過 partnerNoticesActive 與 shouldActOnLaunchTimeout，不看設定頁的值，不另寫文字比對', () => {
   const src = jsSource('ui/pages/list/list.js')
-  const at = src.indexOf('findBackgroundTimeouts(launchPending.value')
+  const at = src.indexOf('findInvisibleLaunchTimeouts(launchPending.value')
   assert.ok(at > 0, '找不到逾時處理')
-  const seg = src.slice(at, at + 1800)
-  const iW = seg.indexOf('partnerNoticeApi?.partnerNoticesActive()'), iN = seg.indexOf('partnerNoticeApi?.partnerNotices()'), iCheck = seg.indexOf('shouldRestoreForeground({'), iSet = seg.indexOf('partnerConsoleApi?.partnerConsoleSet')
-  assert.ok(iW > 0 && iN > iW && iCheck > iN && iSet > iCheck, '順序：partnerNoticesActive → partnerNotices → shouldRestoreForeground → 切前台')
+  const seg = src.slice(at, at + 2200)
+  const iW = seg.indexOf('partnerNoticeApi?.partnerNoticesActive()'), iN = seg.indexOf('partnerNoticeApi?.partnerNotices()'), iCheck = seg.indexOf('shouldActOnLaunchTimeout({'), iSet = seg.indexOf('partnerConsoleApi?.partnerConsoleSet')
+  assert.ok(iW > 0 && iN > iW && iCheck > iN && iSet > iCheck, '順序：partnerNoticesActive → partnerNotices → shouldActOnLaunchTimeout → 切前台')
   assert.match(seg, /partnerConsoleSet\(\{[^}]*launching: true/, '剛開、還沒有夥伴代號的請求要講明（#2479），沒講的請求不照名字找')
   assert.ok(!seg.includes('bridge.screenWatch'), '不能再用設定頁的值當依據')
   assert.ok(!/do you trust|trust this folder/i.test(seg), '不要在前端寫信任框文字比對')
@@ -187,9 +189,9 @@ test('#4084 沒能改成前台顯示時不宣稱已改，改講卡住了請自�
 
 test('#4084 守門：逾時處理照切換結果挑通知', () => {
   const src = jsSource('ui/pages/list/list.js')
-  const at = src.indexOf('findBackgroundTimeouts(launchPending.value')
+  const at = src.indexOf('findInvisibleLaunchTimeouts(launchPending.value')
   assert.ok(at > 0, '找不到逾時處理')
-  assert.match(src.slice(at, at + 1800), /showLaunchNotice\(backgroundRestoreNoticeText\(p\.agent, r\?\.ok === true\)\)/)
+  assert.match(src.slice(at, at + 2200), /showLaunchNotice\(backgroundRestoreNoticeText\(p\.agent, r\?\.ok === true\)\)/)
 })
 
 test('#4084 同名服務夥伴已在跑：照後端的提示講去哪裡看，不說已切到前景', () => {
@@ -215,4 +217,29 @@ test('#4214 同名夥伴已在跑：本機前台限定以外的開法沒把第�
   const iBefore = src.indexOf('const beforeIds = [...core.friends.keys()]'), iLaunch = src.indexOf('partnerLaunchLocal(request)')
   assert.ok(iBefore > 0 && iLaunch > iBefore, '順序：先記下已有代號，再開新夥伴；挪到開窗之後，新夥伴會被當成舊夥伴漏送第一句話')
   assert.match(src, /resolveNewTyped\(\[\.\.\.core\.friends\.values\(\)\], first\.node, first\.name, beforeIds\)/, '第一句話只送新出現的那位，不送同名舊夥伴')
+})
+
+test('#4088 終端服務裡的前台夥伴逾時沒上線也算看不見：挑出來通知，文案不講背景也不講改前台', () => {
+  const now = 200_000
+  const t0 = now - BACKGROUND_LAUNCH_TIMEOUT_MS - 1
+  const term = pendingFriend({ node: 'H', device: '這台', name: '小乙', profileId: 'claude', mode: 'window', launchDisplay: 'foreground', inTermService: true, t0 })
+  const plain = pendingFriend({ node: 'H', device: '這台', name: '小丙', profileId: 'claude', mode: 'window', launchDisplay: 'foreground', t0 })
+  const bg = pendingFriend({ node: 'H', device: '這台', name: '小丁', profileId: 'claude', mode: 'window', launchDisplay: 'background', t0 })
+  const termRemote = pendingFriend({ node: 'W', device: '別台', name: '小戊', profileId: 'claude', mode: 'window', launchDisplay: 'foreground', inTermService: true, t0 })
+  const termFresh = pendingFriend({ node: 'H', device: '這台', name: '小己', profileId: 'claude', mode: 'window', launchDisplay: 'foreground', inTermService: true, t0: now - 1_000 })
+  const termDone = { ...pendingFriend({ node: 'H', device: '這台', name: '小庚', profileId: 'claude', mode: 'window', launchDisplay: 'foreground', inTermService: true, t0 }), trustRestored: true }
+  const pending = [term, plain, bg, termRemote, termFresh, termDone]
+  assert.deepEqual(findInvisibleLaunchTimeouts(pending, pending, now, 'H'), [term, bg])
+  assert.deepEqual(findInvisibleLaunchTimeouts(pending, [plain, bg], now, 'H'), [bg], '已出現在名單上的不再通知')
+  const n = termServiceTrustNoticeText('小乙')
+  assert.equal(n.title, '新夥伴還沒上線')
+  assert.match(n.body, /「小乙」開在終端服務裡/)
+  assert.match(n.body, /信任此資料夾/)
+  assert.match(n.body, /打開這個夥伴的終端/)
+  assert.doesNotMatch(n.body, /背景|前台|視窗/)
+  const src = jsSource('ui/pages/list/list.js')
+  const at = src.indexOf('findInvisibleLaunchTimeouts(launchPending.value')
+  assert.ok(at > 0, '找不到逾時處理')
+  assert.match(src.slice(at, at + 2200), /launchInTermService === true && p\.launchDisplay !== 'background'\) \{ showLaunchNotice\(termServiceTrustNoticeText\(p\.agent\)\); return \}/, '終端服務前台列只通知、不切主控台')
+  assert.match(jsSource('ui/pages/list/ads-terms.mjs'), /inTermService: partnerDisplayDisabled\.value/, '送出時把終端服務狀態記進啟動中列')
 })

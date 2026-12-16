@@ -57,7 +57,7 @@ export async function submitPartnerDlg() {
   const mode = MODEL_CATALOG.find(m => m.profileId === partnerDlg.profile)?.mode ?? 'window'
   const foregroundOnly = foregroundOnlyProfile(partnerDlg.profile)
   const display = submitDisplayMode({ showChoice: !foregroundOnly && partnerShowDisplay.value, choiceDisabled: partnerDisplayDisabled.value, chosen: partnerDlg.display })
-  const pend = pendingFriend({ node: partnerDlg.node, device: partnerDlg.deviceLabel, name: partnerDlg.name.trim(), profileId: partnerDlg.profile, mode, launchDisplay: display })
+  const pend = pendingFriend({ node: partnerDlg.node, device: partnerDlg.deviceLabel, name: partnerDlg.name.trim(), profileId: partnerDlg.profile, mode, launchDisplay: display, inTermService: partnerDisplayDisabled.value })
   launchPending.value = [...launchPending.value, pend]
   const beforeIds = [...core.friends.keys()]
   let existingHit = false
