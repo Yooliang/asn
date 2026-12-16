@@ -165,7 +165,7 @@ export const AsnDeviceDetail = {
         <p class="m-err" v-if="note" role="alert">{{ note }}</p>
         <slot name="after"></slot>
         <template v-if="knownSt"><asn-device-desk :dev="dev" :known="known" :device-fp="deviceFp" :known-st="knownSt" :quota="quota" :quota-text="quotaText" :accounts="accounts" v-model:mm-open-model="mmOpen" v-model:mm-email-model="mmEmail" v-model:mm-key-model="mmKey" @act="act" @mm-add="$emit('mm-add')"></asn-device-desk></template>
-        <div data-toast-anchor="foot">
+        <div>
           <form class="m-known-edit" v-if="renaming" @submit.prevent="$emit('rename-save')">
             <input class="m-input" type="text" :maxlength="NAME_MAX" autocomplete="off" v-model="renameText" :aria-label="renameTexts.label" />
             <small class="m-fine">{{ renameTexts.hint }}</small>

@@ -34,7 +34,7 @@ export function createNoticeDStore({ reactive = x => x, storage = undefined, now
   const reload = () => { st.list = readEntries(storage, now()) }
   const stop = watchStorage(reload)
   const save = () => {
-    try { setLocal(D_KEY, JSON.stringify(st.list), storage) } catch (e) { log('[ASN] 通知分頁：存不進本機', String(e?.message ?? e)) }
+    if (!setLocal(D_KEY, JSON.stringify(st.list), storage)) log('[ASN] 通知分頁：存不進本機')
   }
   const sink = {
     write(e) {

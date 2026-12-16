@@ -35,6 +35,7 @@ export const UNDRIVEN = {
   '更新頁的「到 Play 商店更新」只在手機、Play 上有比手上新的版本時才畫，效果紀錄掃的是電腦版設定頁；接線由 list-play-update-4291.test.mjs 守': ['open-play'],
   '窄版「個人」頁的狀態與個人訊息：效果紀錄只掃寬版設定頁，寬版這兩項在名單上方、不在設定頁；窄版的接線由 narrow-profile.test.mjs 守': ['me-status', 'me-psm'],
   '語音頁的試聽與麥克風權限到系統設定開啟只有手機外殼才畫，效果紀錄掃的是電腦版設定頁；接線由 list-phone-voice-2304.test.mjs 守': ['voice-preview', 'voice-mic-settings'],
+  '外觀頁名單區組的先後上下鈕：效果紀錄還沒重錄到這一列；接線由 group-order-ui-3301.test.mjs 真掛載守': ['groupOrder'],
 }
 const undriven = Object.values(UNDRIVEN).flat()
 const driven = new Set(golden.entries.flatMap(e => e.acts ?? []))

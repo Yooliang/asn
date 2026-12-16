@@ -36,11 +36,10 @@ test('設定頁終端區：有環境變數提醒就顯示後端那一句（資�
   assert.doesNotMatch(js, /envNotice\.value/, '不留舊的獨立 ref')
 })
 
-test('電腦換名失敗與啟動對齊的說明走結果提示（at: list），種類跟著 device-rename 給的 ok／fail', () => {
+test('電腦換名失敗與啟動對齊的說明走 pageResult，種類跟著 device-rename 給的 ok／fail', () => {
   const js = jsSource('ui/pages/list/list.js')
-  assert.match(js, /const nickNotice = \(text, kind = 'ok'\) => showResult\(kind, text, \{ at: 'list' \}\)/)
-  assert.match(js, /followSelfRename\(\{ info, core, me \}, r, nickNotice\)/)
-  assert.match(js, /notify: nickNotice/)
+  assert.match(js, /followSelfRename\(\{ info, core, me \}, r, pageResult\)/)
+  assert.match(js, /notify: pageResult/)
   assert.doesNotMatch(js, /nickErr/)
 })
 

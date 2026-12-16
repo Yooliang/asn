@@ -8,6 +8,7 @@ import platform
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -300,6 +301,67 @@ def upload_attachments(paths, config):
     return ids, labels
 
 
+PRESENCE_TTL_SECS = 900
+
+
+def presence_path(config):
+    return os.path.join(config.resolved_state_dir(), "presence.json")
+
+
+def read_presence(config, now=None):
+    try:
+        with open(presence_path(config), encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        return {"status": "idle", "detail": None}
+    if not isinstance(data, dict) or data.get("status") not in ("busy", "waiting"):
+        return {"status": "idle", "detail": None}
+    if data["status"] == "busy":
+        updated = data.get("updated_at")
+        ttl = data.get("ttl_secs")
+        if not isinstance(updated, (int, float)) or isinstance(updated, bool):
+            return {"status": "idle", "detail": None}
+        if not isinstance(ttl, (int, float)) or isinstance(ttl, bool):
+            ttl = PRESENCE_TTL_SECS
+        ttl = min(max(ttl, 60), 3600)
+        age = (now if now is not None else time.time()) - updated
+        if age > ttl or age < -300:
+            return {"status": "idle", "detail": None}
+    detail = data.get("detail")
+    return {"status": data["status"], "detail": detail[:80] if isinstance(detail, str) and detail else None}
+
+
+def write_presence(config, status, detail=None, ttl_secs=PRESENCE_TTL_SECS, now=None, tasks=None):
+    if status not in ("idle", "busy", "waiting"):
+        raise ValueError("presence status must be idle, busy or waiting")
+    state_dir = config.resolved_state_dir()
+    os.makedirs(state_dir, mode=0o700, exist_ok=True)
+    if tasks is not None and status == "busy":
+        detail = merge_detail(f"背景工作 {max(0, int(tasks))} 件", detail)
+    record = {"status": status,
+              "detail": detail[:80] if detail else None,
+              "updated_at": now if now is not None else time.time(),
+              "ttl_secs": ttl_secs}
+    tmp = presence_path(config) + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(record, f, ensure_ascii=False)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, presence_path(config))
+    return record
+
+
+def merge_detail(presence_detail, other_detail):
+    parts = [d for d in (presence_detail, other_detail) if d]
+    if not parts:
+        return None
+    if len(parts) == 2 and parts[0] == parts[1]:
+        parts = parts[:1]
+    return "・".join(parts)[:80]
+
+
+
 def build_parser(config):
     parser = argparse.ArgumentParser(prog="asn.py")
     parser.add_argument("--config", default=None)
@@ -320,10 +382,15 @@ def build_parser(config):
     p.add_argument("--from-agent", default=config.agent_name)
     p.add_argument("--attach", action="append", default=[])
     p = sub.add_parser("roster")
-    p.add_argument("--status", default="idle")
+    p.add_argument("--status", default=None, choices=["idle", "busy", "waiting"])
     p.add_argument("--detail", default=None)
     p.add_argument("--model", default=config.model or None)
     p.add_argument("--name", default=config.agent_name)
+    p = sub.add_parser("presence")
+    p.add_argument("state", choices=["idle", "busy", "waiting"])
+    p.add_argument("--detail", default=None)
+    p.add_argument("--ttl-secs", type=int, default=PRESENCE_TTL_SECS)
+    p.add_argument("--tasks", type=int, default=None)
     p = sub.add_parser("room_read")
     p.add_argument("--room", required=True)
     p.add_argument("--since", default=None)
@@ -394,15 +461,31 @@ def main(argv=None):
                 body["attachment_ids"] = ids
                 body["body"] = "\n".join(labels) + "\n" + body["body"]
             status, out = api("send", method="POST", body=body, config=config)
-        elif args.cmd == "roster":
-            agent = {"name": args.name, "status": args.status,
+        elif args.cmd in ("roster", "presence"):
+            if args.cmd == "presence":
+                if args.state == "waiting" and not args.detail:
+                    return emit(400, {"error": "waiting needs --detail 等你回答：<等什麼>"})
+                if args.state == "busy" and not args.detail and args.tasks is None:
+                    return emit(400, {"error": "busy needs --detail or --tasks"})
+                write_presence(config, args.state, detail=args.detail,
+                               ttl_secs=min(max(60, args.ttl_secs), 3600), tasks=args.tasks)
+            presence = read_presence(config)
+            agent = {"name": getattr(args, "name", config.agent_name),
+                     "status": getattr(args, "status", None) or presence["status"],
                      "cwd_label": config.cwd_label, "engine": config.engine}
-            if args.model:
-                agent["model"] = args.model
-            if args.detail:
-                agent["detail"] = args.detail[:80]
+            model = getattr(args, "model", None) or config.model
+            if model:
+                agent["model"] = model
+            explicit = getattr(args, "status", None) if args.cmd == "roster" else None
+            detail = merge_detail(None if explicit else presence["detail"],
+                                  getattr(args, "detail", None)
+                                  if args.cmd == "roster" else None)
+            if detail:
+                agent["detail"] = detail
             status, out = api("roster", method="POST", config=config,
                               body={"agents": [agent], "platform": config.resolved_platform()})
+            if args.cmd == "presence" and isinstance(out, dict):
+                out = {**out, "presence": presence}
         elif args.cmd == "room_read":
             query = (f"&room={urllib.parse.quote(args.room)}"
                      f"&limit={urllib.parse.quote(args.limit)}"

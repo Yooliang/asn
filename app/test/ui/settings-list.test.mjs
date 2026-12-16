@@ -174,12 +174,11 @@ test('#1853 SETTING_OPS 跟元件原始碼實際送出的指令一致（含 tm-*
   const sent = new Set([
     ...scanOpLiterals(src('ui/lib/settings/settings-panel.mjs')),
     ...scanOpLiterals(src('ui/parts/device-desk.mjs')),
-    ...scanOpLiterals(src('ui/parts/device-detail.mjs')),   // 設備詳情搬進共用元件（#1763 C7b-1）：額度讀取器、允許切換帳號、允許替手機登入的指令由元件送出（emit act），殼 @act="act" 接回
+    ...scanOpLiterals(src('ui/parts/device-detail.mjs')),
     ...scanOpLiterals(src('ui/lib/tasks/task-tree-view.mjs')),
-    ...scanOpLiterals(src('ui/lib/account/quota-readers.mjs'), { opProps: true }),   // 帳號卡「⋯」選單的項目是 { op: '…' } 物件
-    // 「外觀」頁搬進共用元件 AsnLookPanel（#1763 C3）：選單的 op 名就是項目的 key，殼用 act(p.key, p.value) 轉送（test/ui/look-panel.test.mjs 守著那一行）。
-    // 所以這裡改列「電腦殼實際傳給元件的項目」的 key，意圖不變：元件會送的指令都要登記在 SETTING_OPS
+    ...scanOpLiterals(src('ui/lib/account/quota-readers.mjs'), { opProps: true }),
     ...lookItems(capsDesktop, LOOK_CUSTOM.desktop).map(i => i.key),
+    ...scanOpLiterals(src('ui/parts/look-panel.mjs')),
   ])
   for (const op of ['tm-handover', 'tm-ask', 'tm-adopt', 'tm-view', 'tm-restart-ask', 'tm-restart-cancel', 'tm-restart-confirm']) assert.ok(sent.has(op), `掃不到 ${op}`)
   assert.deepEqual(diffOps(sent, SETTING_OPS), [])
@@ -322,6 +321,7 @@ test('還原驗證：手機欄跟 MOBILE_SETTING_KEYS 不一致、標題不同�
 test('還原驗證：元件多送、少送指令（掃原始碼）→ diffOps 報錯', () => {
   assert.deepEqual(diffOps(scanOpLiterals("act('a'); $emit('act', 'b', 1); { op: 'c' }", { opProps: true }), ['a', 'b', 'c']), [])
   assert.deepEqual(diffOps(scanOpLiterals("act('a'); { op: 'c' }; emits: ['act', 'avatar-file']"), ['a']), [], 'op: 屬性與 emits 宣告不算送出的指令（沒開 opProps）')
+  assert.deepEqual(diffOps(scanOpLiterals("emit('pick', { key: 'groupOrder', value: [] })"), ['groupOrder']), [], '外觀元件直接送出的 key 也算送出的指令（#3301）')
   assert.deepEqual(diffOps(scanOpLiterals("act('a'); act('zz')"), ['a']).map(e => e.kind), ['ops-not-registered'])
   assert.deepEqual(diffOps(scanOpLiterals("act('a')"), ['a', 'gone']).map(e => e.kind), ['ops-not-sent'])
 })
