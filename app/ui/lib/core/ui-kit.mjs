@@ -173,14 +173,6 @@ export const AsnHoverTip = {
   template: `<span :class="cls()" :id="id" role="tooltip">{{ text }}</span>`,
 }
 
-export const TOAST_MS = Object.freeze({ ok: 4000, fail: 6000 })
-export const TOAST_FAIL_MAX_MS = 12000
-export function toastDuration(kind, text) {
-  if (kind === 'ok') return TOAST_MS.ok
-  const n = [...String(text ?? '').trim()].length
-  return Math.min(TOAST_FAIL_MAX_MS, TOAST_MS.fail + Math.max(0, Math.ceil((n - 30) / 10)) * 1000)
-}
-
 export const MORE_MENU_LABEL = '更多動作'
 export function moreMenuItems(items) {
   return (Array.isArray(items) ? items : []).filter(i => i && typeof i.key === 'string' && i.key && typeof i.label === 'string' && i.label)
