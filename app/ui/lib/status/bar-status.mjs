@@ -28,7 +28,6 @@ export const BAR_LONG_CHARS = 30
 
 export const BAR_RECORD_MAX_CHARS = 600
 
-export const HANDOVER_PATH_MARK = '交接檔位置：'
 const flat = s => String(s ?? '').replace(/\s+/g, ' ')
 export function clipRecord(text, max = BAR_RECORD_MAX_CHARS) {
   if (typeof text !== 'object' || text === null) return flat(text).trim().slice(0, max)

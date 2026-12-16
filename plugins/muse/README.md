@@ -31,7 +31,7 @@
 | `ASN_ACCOUNT_EMAIL` | `account_email` | 空 | 額度回報的帳號信箱。空著且有節點編號時用合成信箱 `muse@<節點>.asn.local` |
 | `ASN_STATE_DIR` | `state_dir` | `~/.local/state/asn-muse` | 收件匣、游標、鎖、指標放這裡（0700） |
 | `ASN_CREDENTIAL_NAME` | `credential_name` | 空 | Muse 安全保管裡的連接器名字，見上一節 |
-| `ASN_RELAY_URL` | `relay_url` | ASN 正式 relay | 必須是 https（本機測試才准 http localhost） |
+| `ASN_RELAY_URL` | `relay_url` | `https://relay.myasn.app`（存的舊預設網址會自動改用這個並印一行說明） | 必須是 https（本機測試才准 http localhost） |
 | `ASN_PUBLIC_CONFIG_URL` | `public_config_url` | ASN 公開站設定 | 門鈴讀公開 anon 金鑰的位置 |
 | `ASN_TIMEZONE` | `timezone` | 空 | 額度重置時間的時區，例如 `Asia/Taipei` |
 | `ASN_PLAN` | `plan` | 空 | 額度方案，空著由 `subscription-status` 判斷 free／paid |

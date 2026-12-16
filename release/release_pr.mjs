@@ -93,7 +93,7 @@ export function prBody({ version, previous, lastTag, sha, notes, skipped, missin
   const section = (heading, rows) => rows.length ? ['', `### ${heading}`, ...rows] : []
   return [
     '## 說明',
-    `機器產生的版本 PR（參考 #3790）：版號 ${previous} → ${version}，範圍是${line ? '最近上架的 ' : ' '}${lastTag} 之後到${line ? '起點' : '主線'} ${sha.slice(0, 8)}。`,
+    `機器產生的版本 PR（參考 #3790）：版號 ${previous} → ${version}，範圍是${line ? '最近上架的 ' : ' '}${lastTag} 之後到${line ? '起點' : '主線'} ${sha}。`,
     '更新說明是照各 PR 標題整理的，**要人看過、改過再併**。產生這張 PR 的程式不合併、不打標籤、不發版。',
     ...(line ? ['', `起點：${sha}`, '這是發版線：標籤打在這條分支上，內容是上面這個起點加版號與更新說明；主線之後進來的包不在這個版本裡。這張 PR 是草稿，**不合併**，只是給人看更新說明與喊停的地方，發完由程式關掉。'] : []),
     ...section('更新說明每一條對到的 PR', notes.map(n => `- ${code(n.line)} ← ${refs(n.numbers)}`)),

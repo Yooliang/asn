@@ -4,7 +4,7 @@ export const quotafailProbeSource = () => `(async () => {
   try {
   ${SLEEP_JS}
   ${VIS_OFFSET_JS}
-  const box = '.dv-my';
+  const box = ':is(.dv-my, .nf-host .m-dv-my)';
   let notes = [];
   for (let i = 0; i < 80 && !notes.length; i++) { notes = [...document.querySelectorAll(box + ' .asn-acct-quotafail')].filter(vis); if (!notes.length) await sleep(100) }
   if (!notes.length) return { ok: false, why: '後台說有一台額度讀不到，設備列卻沒有那一行說明' };

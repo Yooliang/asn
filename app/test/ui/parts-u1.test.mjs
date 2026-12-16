@@ -232,7 +232,7 @@ test('別名重設守門的偵測是真的：拿掉 .m-body 那一行會被抓�
   assert.ok(miss.some(m => m.includes('--asn-fs')) && miss.some(m => m.includes('--asn-fs-s')), miss.join('\n'))
 })
 
-const OWN_VALUES = new Set(['--asn-hit', '--asn-check', '--asn-switch-w', '--asn-switch-h', '--asn-switch-knob', '--asn-switch-pad', '--asn-switch-off', '--asn-switch-on', '--asn-switch-knob-bg', '--asn-switch-radius', '--asn-switch-knob-radius'])
+const OWN_VALUES = new Set(['--asn-hit', '--asn-check', '--asn-switch-w', '--asn-switch-h', '--asn-switch-knob', '--asn-switch-pad', '--asn-switch-off', '--asn-switch-on', '--asn-switch-knob-bg', '--asn-switch-knob-radius'])
 const rootDecls = css => [...css.replace(/\/\*[\s\S]*?\*\//g, '').match(/(?:^|\n)\s*:root\s*\{([^}]*)\}/)[1].matchAll(/(--asn-[\w-]+)\s*:\s*([^;]+);/g)].map(([, k, v]) => [k, v.trim()])
 const blockDecls = (css, sel) => {
   const b = blocks(css).find(x => x.sel === sel)

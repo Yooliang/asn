@@ -19,7 +19,7 @@ const ruleOf = (css, selector) => {
 test('#3785 叫醒順序所在的操作列不超出訊息欄寬（nowrap 的最小內容寬會把 .msgs 撐出橫捲）', () => {
   const body = ruleOf(groupCss, '.m-act')
   assert.match(body, /max-width:calc\(100% - 12px\)/, '.m-act 要限制在訊息欄寬內（扣掉自己的 12px 左邊距）')
-  assert.match(body, /margin:0 0 0 12px/)
+  assert.match(body, /margin:0 0 0 var\(--sp-3\)/)
   assert.match(body, /overflow:hidden/)
 })
 
