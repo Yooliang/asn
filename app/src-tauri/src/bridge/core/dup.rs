@@ -1,9 +1,20 @@
-//! 收件名同時有兩個以上 Claude 視窗時的處理（#584，說明文字與規則見 bridge/dup_session.rs）。
 use super::*;
 use crate::bridge::dup_session::{self, Hold};
+use crate::bridge::name_gate::claude_same_name;
 
 impl Core {
-    /// 收件位址對到的這幾位裡，Claude 視窗有幾個（名單只收活著的程序，殘檔不算）
+    fn claude_same_group(&self, first: &PartnerId, matched: &[PartnerId]) -> Vec<PartnerId> {
+        let shown = self.shown_of(first);
+        let mut group = matched.to_vec();
+        for w in &self.roster {
+            let Some(id) = w.partner_id.as_ref() else { continue };
+            if w.engine == "claude" && !group.contains(id) && claude_same_name(&w.name, &shown) {
+                group.push(id.clone());
+            }
+        }
+        group
+    }
+
     fn claude_count(&self, matched: &[PartnerId]) -> usize {
         matched.iter().filter(|&id| self.engine_of(Some(id)) == "claude").count()
     }
@@ -16,10 +27,10 @@ impl Core {
         if self.engine_of(Some(first)) != "claude" || self.is_respond(Some(first)) {
             return None;
         }
-        // 說明與記錄裡寫的名字：這一位現在的視窗名
+        let group = self.claude_same_group(first, matched);
+        let matched = group.as_slice();
         let shown = self.shown_of(first);
         let target = shown.as_str();
-        // 本人按了「關掉」：只關指定的那一個（不管現在還是不是同名，交給 close_dup 判斷並回覆）
         if let Some(cmd) = slash::parse(m).filter(|c| c.command == dup_session::CLOSE_CMD) {
             return Some(self.close_dup_cmd(&po, m, (first, matched), &cmd.args).await);
         }

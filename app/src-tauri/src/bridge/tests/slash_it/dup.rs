@@ -88,3 +88,34 @@ async fn 關掉指令_不是本人簽章或參數不對_不關() {
     assert_eq!(bodies(&h, &uid(6)), vec!["沒關掉：不知道要關哪一個".to_string()]);
     assert!(h.fr.acked().contains(&uid(6)) && !h.fr.acked().contains(&uid(5)));
 }
+
+#[tokio::test]
+async fn _4684_空格與連字號只差一字_claude_當同名_不轉交_說明一次() {
+    let mut h = rig(10_000).await;
+    for (pid, sid, name) in [(5020, "sid-x", "my partner"), (5021, "sid-y", "my-partner")] {
+        std::fs::write(h.sessions.path().join(format!("{pid}.json")), json!({"pid": pid, "sessionId": sid, "name": name, "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 300}).to_string()).unwrap();
+    }
+    h.core.refresh_roster(T0).await;
+    h.fr.put(owner(7, "幫我看一下", "my-partner"));
+    h.core.pull("test", T0).await;
+    assert!(h.said().is_empty(), "不交給收發員：{:?}", h.said());
+    let b = bodies(&h, &uid(7));
+    assert_eq!(b.len(), 1, "{b:?}");
+    assert!(b[0].contains("有兩個視窗都叫"), "{}", b[0]);
+    assert!(b[0].ends_with("〔重複視窗 1=5020 2=5021〕"), "{}", b[0]);
+    assert!(h.fr.acked().is_empty(), "信留在信箱");
+    std::fs::remove_file(h.sessions.path().join("5020.json")).unwrap();
+    h.core.refresh_roster(T0 + 120_000).await;
+    h.core.pull("test", T0 + 120_000).await;
+    assert!(h.said().iter().any(|t| t.contains("幫我看一下")), "剩一個自動重送：{:?}", h.said());
+}
+
+#[tokio::test]
+async fn _4684_名字只差大小寫與全形空格也算同名_不同字的不算() {
+    use crate::bridge::name_gate::claude_same_name;
+    assert!(claude_same_name("my partner", "my-partner"));
+    assert!(claude_same_name("My Partner", "my-partner"));
+    assert!(claude_same_name("甲\u{3000}乙", "甲-乙"));
+    assert!(!claude_same_name("my partner", "my-partners"));
+    assert!(!claude_same_name("ab", "a-b"));
+}
