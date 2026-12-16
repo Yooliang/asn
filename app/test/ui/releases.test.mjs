@@ -54,7 +54,8 @@ test('接進既有的條目排法：目前版本標出來、比目前新又還�
 test('接線：電腦版與手機版都走 site_releases 指令；介面不 fetch、不讀打包的 changelog', () => {
   assert.match(srcModule('lib.rs'), /site_releases::site_releases,/)
   const list = read('ui/pages/list/list.js'), m = jsSource('ui/pages/list/startup-prefs.mjs')
-  assert.match(m, /loadReleases\(f => siteApi\.siteReleases\(f\)/)
+  assert.match(m, /rereadReleases\(releases, f => siteApi\.siteReleases\(f\)\)/)
+  assert.match(m, /createReleasesLoader\(f => siteApi\.siteReleases\(f\), /)
   for (const f of ['ui/pages/list/list.js', 'ui/pages/list/startup-prefs.mjs', 'ui/lib/update/releases.mjs']) assert.doesNotMatch(read(f), /fetch\([^)]*supabase/, f)
   assert.doesNotMatch(read('../release/prep.mjs'), /changelog\.(json|mjs)/)
 })

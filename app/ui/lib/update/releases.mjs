@@ -46,17 +46,24 @@ export async function loadReleases(read, { force = false } = {}) {
   }
 }
 
-export function createReleasesLoader(read, skip = () => false) {
+export function createReleasesLoader(read, skip = () => false, now = () => Date.now()) {
   const releases = globalThis.Vue.reactive(initialReleases())
   const reload = async (force = false) => {
     if (skip() || releases.phase === 'loading') return
+    const { failCount } = releases
     releases.phase = 'loading'
-    Object.assign(releases, await loadReleases(read, { force }))
+    Object.assign(releases, stampReleases({ failCount }, await loadReleases(read, { force }), now()))
   }
   return { releases, reload }
 }
 
-// 畫面上這一塊要顯示的一句話（讀取中、讀不到、沒有資料；有資料回空字串）
+export async function rereadReleases(releases, read, now = () => Date.now()) {
+  if (releases.phase === 'loading') return
+  const prev = { ...releases }
+  if (prev.phase !== 'ok') releases.phase = 'loading'
+  Object.assign(releases, stampReleases(prev, await loadReleases(read), now()))
+}
+
 export const releasesNote = rel =>
   rel?.phase === 'error' ? (rel.text || UNREADABLE_TEXT)
     : rel?.phase === 'loading' ? LOADING_TEXT
