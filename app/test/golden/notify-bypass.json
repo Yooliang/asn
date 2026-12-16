@@ -5,8 +5,5 @@
   ],
   "ui/lib/notice/banner-host.mjs": [],
   "ui/lib/notice/notice-d-store.mjs": [],
-  "windowApi.showToast": [
-    "ui/pages/list/chat-open.mjs",
-    "ui/pages/list/launch-state.mjs"
-  ]
+  "windowApi.showToast": []
 }

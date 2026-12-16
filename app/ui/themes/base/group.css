@@ -1,9 +1,8 @@
-.gs-back{position:fixed;z-index:var(--z-mask);inset:0;display:flex;align-items:flex-end;justify-content:center;background:rgba(15,30,50,.45)}
-.gs-panel{display:flex;flex-direction:column;width:100%;max-width:440px;max-height:88dvh;background:var(--panel);color:var(--fg);border-radius:14px 14px 0 0;border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(0,0,0,.25);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (min-width:780px){.gs-back{align-items:center}.gs-panel{border-radius:10px;border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,30,70,.35)}}
-.gs-head{flex:none;display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:linear-gradient(var(--panel-soft),var(--panel-head));border-radius:inherit}
-.gs-title{flex:1;margin:0;font-size:15px;font-weight:700;color:var(--title-fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gs-x{flex:none;border:0;background:none;font-size:16px;line-height:1;padding:6px;cursor:pointer;color:var(--muted)}
+:has(> .gs-panel){align-items:flex-end;padding:0}
+.gs-panel{width:100%;max-width:440px;max-height:88dvh;border-radius:14px 14px 0 0;border-width:1px 0 0;box-shadow:0 -4px 16px rgba(0,0,0,.25);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root[data-skin] [role="dialog"].gs-panel{border-radius:14px 14px 0 0;border-width:1px 0 0}
+@media (min-width:780px){:has(> .gs-panel){align-items:center;padding:12px}.gs-panel{border-radius:10px;border-width:1px;box-shadow:0 10px 30px rgba(0,30,70,.35)}:root[data-skin] [role="dialog"].gs-panel{border-radius:10px;border-width:1px}}
+.gs-panel > div{display:flex;flex-direction:column;padding:0;overflow:hidden}
 .gs-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 14px;display:flex;flex-direction:column;gap:10px;user-select:text;-webkit-user-select:text}
 .gs-foot{flex:none;display:flex;gap:8px;justify-content:flex-end;padding:10px 14px;border-top:1px solid var(--line);background:var(--panel-soft)}
 .gs-field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}

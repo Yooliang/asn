@@ -341,7 +341,7 @@ mod live {
         if user_off() {
             return Vec::new();
         }
-        let partners = term::remote_askable_partners();
+        let partners = term::askable_partners();
         let terms2 = terms.clone();
         let mut out = tokio::task::spawn_blocking(move || partners.into_iter().filter_map(|p| term::partner_phone_offer(&terms2, &p).ok().map(|o| Entry { origin: Origin::Partner(p), offer: o })).collect::<Vec<_>>()).await.unwrap_or_default();
         out.extend(current_window_offers(terms).await.into_iter().map(|(notice, launch_id, offer)| Entry { origin: Origin::Window { notice, launch_id }, offer }));

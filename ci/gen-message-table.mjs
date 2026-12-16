@@ -23,13 +23,15 @@ export function renderMessageTable(table = MESSAGES, thresholds = D_THRESHOLDS, 
     '',
     '進通知分頁的門檻（優先序大於等於它才進）：' + LEVELS.map(l => `${LEVEL_NAME[l]} ${thresholds[l]}`).join('、') + `；跳鎖屏的推送門檻 ${push}（使用者調整後的分數大於等於它才推，小於 0 不通知）。`,
     '',
-    '| 鍵 | 位置（備援序） | 同時 | 入口 | 背景 | 後台已寄 | 等級 | 優先序 | 可調 | 秒數 | 進通知分頁 | 推送 | 文字 | 何時出現 |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| 鍵 | 來源 | 位置（備援序） | 同時 | 入口 | 背景 | 後台已寄 | 等級 | 優先序 | 可調 | 秒數 | 進通知分頁 | 推送 | 文字 | 何時出現 |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
   ]
   for (const r of table) {
+    const seconds = r.remote ? '—' : r.seconds === 0 ? '不自己消失' : r.seconds === 'auto' ? '依字數 6～12' : r.seconds
+    const text = r.remote ? '（後台寄）' : r.title ? `${r.title} ／ ${r.text}` : r.text
     lines.push('| ' + [
-      `\`${r.key}\``, r.place.join('、否則 '), list(r.also), r.entry || '—', r.background || '—', r.backend ? `\`${r.backend}\`` : '—',
-      LEVEL_NAME[r.level], r.priority, r.adjustable ? '是' : '否', r.seconds === 0 ? '不自己消失' : r.seconds === 'auto' ? '依字數 6～12' : r.seconds, enterD(r, thresholds) ? '是' : '否', r.backend ? PUSH_NAME[pushLevel(r.priority, push)] : '—', cell(r.text), cell(r.when),
+      `\`${r.key}\``, r.remote ? '後台' : r.backend ? '本機＋後台' : '本機', r.place.join('、否則 '), list(r.also), r.entry || '—', r.background || '—', r.backend ? `\`${r.backend}\`` : '—',
+      LEVEL_NAME[r.level], r.priority, r.adjustable ? '是' : '否', seconds, r.remote ? '後台寫' : enterD(r, thresholds) ? '是' : '否', r.backend ? PUSH_NAME[pushLevel(r.priority, push)] : '—', cell(text), cell(r.when),
     ].join(' | ') + ' |')
   }
   return lines.join('\n') + '\n'

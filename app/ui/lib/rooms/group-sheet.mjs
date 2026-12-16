@@ -1,14 +1,13 @@
-// 群組的對話框畫面（建立群組、邀請別人、加入群組、成員與設定）與「待主持人確認」卡片。電腦版與手機版共用。
-// 只顯示、只呼叫 flow（lib/rooms/group-flow.mjs）的方法；不碰網路與 Tauri。畫面上不出現任何節點代號、成員鍵或 x: 代號。
-import { INVITE_NOTE, INVITE_HELP, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, aiRowInfo } from './groups.mjs'
+import { INVITE_NOTE, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, aiRowInfo } from './groups.mjs'
 import { AsnActions, AsnButton, AsnHelp } from '../core/ui-kit.mjs'
+import { AsnDialog } from '../core/dialog.mjs'
 
 const { computed, ref, watch, nextTick } = Vue
 const TITLE = { create: '建立群組', invite: '邀請別人加入', join: '加入群組', manage: '成員與設定' }
 
 export const GroupSheet = {
   name: 'GroupSheet',
-  components: { AsnActions, AsnButton, AsnHelp },
+  components: { AsnActions, AsnButton, AsnDialog, AsnHelp },
   props: { flow: { type: Object, required: true } },
   setup(props) {
     const s = props.flow.state
@@ -19,12 +18,10 @@ export const GroupSheet = {
     watch(() => [s.view, s.focusAdd], ([view, focusAdd]) => {
       if (view === 'manage' && focusAdd) nextTick(() => addHead.value?.scrollIntoView({ block: 'start' }))
     })
-    return { s, title, fmtTime, onSeed, addHead, aiRowInfo, INVITE_NOTE, INVITE_HELP, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX }
+    return { s, title, fmtTime, onSeed, addHead, aiRowInfo, INVITE_NOTE, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX }
   },
   template: `
-<div class="gs-back" v-if="s.view" @click.self="flow.close()" @keydown.esc="flow.close()">
-  <section class="gs-panel" role="dialog" aria-modal="true" :aria-label="title">
-    <header class="gs-head"><h2 class="gs-title">{{ title }}</h2><button class="gs-x" type="button" aria-label="關閉" @click="flow.close()">✕</button></header>
+<asn-dialog v-if="s.view" class="gs-panel" :title="title" @close="flow.close()">
     <div class="gs-body">
 
       <template v-if="s.view === 'create'">
@@ -48,11 +45,11 @@ export const GroupSheet = {
             <label class="gs-seed">讓對方看到最近
               <input class="gs-input gs-num" type="number" inputmode="numeric" min="0" :max="SEED_MAX" :value="s.seed" aria-label="讓對方看到最近幾則" @input="onSeed">則
             </label>
-            <asn-help label="說明" :text="'原本的一對一對話不受影響；' + INVITE_HELP"></asn-help>
+            <asn-help label="說明" :text="'原本的一對一對話不受影響；' + PRIVACY_NOTE"></asn-help>
           </div>
           <div class="gs-seedrow" v-else>
             <p class="gs-lead">{{ s.lead }}</p>
-            <asn-help label="說明" :text="INVITE_HELP"></asn-help>
+            <asn-help label="說明" :text="PRIVACY_NOTE"></asn-help>
           </div>
           <ol class="gs-seedlist" v-if="s.preview.length" aria-label="對方會看到的內容">
             <li v-for="(m, i) in s.preview" :key="i"><b>{{ m.who }}</b><span>{{ m.text }}</span></li>
@@ -146,8 +143,7 @@ export const GroupSheet = {
         </template>
       </template>
     </footer>
-  </section>
-</div>`,
+</asn-dialog>`,
 }
 
 export const ConfirmCards = {

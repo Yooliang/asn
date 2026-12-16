@@ -5,7 +5,7 @@ import { CONTEXT_BANNER_MS, notifyPlan as mobilePlan } from '../../ui/lib/mobile
 import { notifyPlan as desktopPlan } from '../../ui/lib/settings/prefs.mjs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
-import { contextAlertText, contextLabel, createContextWatch, pctOf } from '../../ui/lib/account/context-usage.mjs'
+import { contextLabel, createContextWatch, pctOf } from '../../ui/lib/account/context-usage.mjs'
 import { memStore, sleep } from '../helpers.mjs'
 import { PID, fid, withCodes } from '../fake-relay.mjs'
 
@@ -22,10 +22,6 @@ test('contextLabel：低於 70％不顯示；70～79 一般；80 以上標紅；
   assert.deepEqual(contextLabel({ contextPct: 79 }), { text: '上下文 79%', danger: false })
   assert.deepEqual(contextLabel({ contextPct: 80 }), { text: '上下文 80%', danger: true })
   assert.deepEqual(contextLabel({ contextPct: 95 }), { text: '上下文 95%', danger: true })
-})
-
-test('提醒文字', () => {
-  assert.equal(contextAlertText('甲', 92), '甲 的上下文已用 92%，快要壓縮了')
 })
 
 test('升破偵測：第一次只記現況；升破一次提醒一次；降回 80 以下再升才再提醒；沒有資料不當成降回', () => {
