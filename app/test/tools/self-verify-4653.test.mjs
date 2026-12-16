@@ -196,3 +196,30 @@ test('#4653 極短的後來沒過照樣擋下先前的過：寫太短不能勾�
   const log = '[自驗 #3816] 遠端開同名 過\n[自驗 #3816] 同名 沒過\n'
   assert.deepEqual(tickableItems(CHECKLIST, log), [])
 })
+
+test('#4653 缺項目文字算格式錯：空白三個以上或 tab 也不靜默成功，命令列失敗且不勾', () => {
+  const emptyItemLines = [
+    '[自驗 #3816]   過',
+    '[自驗 #3816]\t\t\t沒過',
+    '[自驗 #3816] \t 部分',
+    '2026-12-16T11:29:22Z info [elog] [自驗 #3816]   過',
+  ]
+  const log = emptyItemLines.join('\n')
+  assert.deepEqual(parseSelfVerifyLog(log), [])
+  assert.deepEqual(malformedSelfVerifyLines(log), emptyItemLines)
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'self-verify-4653-'))
+  const checklist = path.join(dir, 'checklist.md')
+  const emptyItem = path.join(dir, 'empty-item.log')
+  fs.writeFileSync(checklist, CHECKLIST)
+  fs.writeFileSync(emptyItem, '[自驗 #3816] 遠端開同名 過\n[自驗 #3816]   過\n')
+  try {
+    const script = fileURLToPath(new URL('../../../ci/self-verify.mjs', import.meta.url))
+    const run = spawnSync(process.execPath, [script, checklist, emptyItem], { encoding: 'utf8' })
+    assert.notEqual(run.status, 0)
+    assert.doesNotMatch(run.stdout, /可以自動勾掉|沒有可以自動勾掉/)
+    assert.match(run.stderr, /格式不對/)
+    assert.match(run.stderr, /\[自驗 #3816\] {3}過/)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

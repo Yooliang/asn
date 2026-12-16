@@ -5,7 +5,7 @@ export const SELF_VERIFY_RESULTS = Object.freeze(['過', '沒過', '部分'])
 export const MIN_SELF_VERIFY_ITEM_CHARS = 4
 
 const LOG_PREFIX = /^(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s+(?:info|warn|error)\s+(?:\[(?!自驗)[^\]]+\]\s+)*|\d{10,}\s+)?/
-const LOG_LINE = /^\[自驗\s+#(\d+)\]\s+(.+?)\s+(過|沒過|部分)$/
+const LOG_LINE = /^\[自驗\s+#(\d+)\]\s+(\S(?:.*?\S)?)\s+(過|沒過|部分)$/
 const CHECK_ITEM = /^- \[( |x|X)\] #(\d+) (.+)$/
 
 function normalizeSpaces(text) {
