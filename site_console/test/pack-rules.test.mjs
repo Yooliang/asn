@@ -55,6 +55,23 @@ test('簽核：只有一位不行；同一人簽兩次不算兩位；簽在舊 h
   assert.equal(reasons({ comments: [pass(A, 'asn甲', 1), say(`${A}：通過，審了 3 個檔\n\n審查：雲端代理（#2333），一審。`, 2)] }), '');
 });
 
+test('#4642 CI 沒全綠時簽核不算：紅、還在跑、被取消都進不了包；同一個 head 轉綠後不用重簽就進得了包', () => {
+  const two = { comments: [pass(A, 'asn甲', 1), pass(A, 'asn乙', 2)] };
+  const doc = { comments: [pass(A, 'asn甲', 1)], files: ['docs/a.md'] };
+  const green = [[N, 'node-test', 'SUCCESS'], [B, 'edge-functions', 'SUCCESS']];
+  const bad = {
+    紅: [[N, 'node-test', 'SUCCESS'], [B, 'edge-functions', 'FAILURE']],
+    還在跑: [[N, 'node-test', 'SUCCESS'], [B, 'edge-functions', 'run']],
+    被取消: [[N, 'node-test', 'SUCCESS'], [B, 'edge-functions', 'CANCELLED']],
+  };
+  for (const [name, checks] of Object.entries(bad)) {
+    for (const [who, over] of [['兩席', two], ['只改文件的一席', doc]]) {
+      assert.notEqual(reasons({ ...over, checks }), '', `${name}：${who}的簽核不能算`);
+    }
+  }
+  for (const over of [two, doc]) assert.equal(reasons({ ...over, checks: green }), '', '轉綠後同一組簽核自動算數');
+});
+
 test('簽核：外人留言的假簽核、假退回都不採信', () => {
   for (const canWrite of [false, undefined, 'true']) {
     assert.match(reasons({ comments: [pass(A, 'asn甲', 1), { ...pass(A, 'asn乙', 2), authorAssociation: 'MEMBER', canWrite }] }), /簽核/);
