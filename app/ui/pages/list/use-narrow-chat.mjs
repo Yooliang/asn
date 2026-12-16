@@ -4,10 +4,10 @@ import { offlineView } from '../../lib/rooms/group-offline.mjs'
 import { USAGE_TEXT } from '../../lib/usage/usage-model.mjs'
 import { readUsageBar, writeUsageBar } from '../../lib/usage/usage-pref.mjs'
 import { setNarrowPhoneCss } from '../../lib/settings/phone-css.mjs'
-import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
+import { afterSheetRecord, bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
 import { createVoiceHold } from '../../lib/mobile/phone-dictation.mjs'
 
-const { computed, nextTick, ref, watch } = Vue
+const { computed, ref, watch } = Vue
 
 export const SHAKE_MS = 700
 export const NARROW_LIST_PANE_PROPS = Object.freeze({ showBack: false, shotApi: null, voice: null })
@@ -111,19 +111,11 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
     opsOpen.value = true
   }
   const closeOps = () => { opsOpen.value = false }
-  const afterOpsRecord = run => {
-    if (sheetNav?.nav.sheet !== 'ops') { run(); return }
-    const stop = watch(() => sheetNav.nav.sheet, s => {
-      if (s === 'ops') return
-      stop()
-      void nextTick(run)
-    })
-  }
   function pickOps({ kind, key } = {}) {
     const f = friend.value
     closeOps()
     if (!f) return
-    afterOpsRecord(() => {
+    afterSheetRecord(sheetNav?.nav, 'ops', () => {
       if (kind === 'group') void openGroup(f.id, key)
       else if (kind === 'op') runOp(f, key)
       else if (kind === 'usage') openUsage()
