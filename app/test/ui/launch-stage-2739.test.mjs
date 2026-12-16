@@ -96,10 +96,10 @@ function deskLaunch(row = FAILED_ROW) {
     launchFailedNoticeText: name => `失敗 ${name}`, showLaunchNotice: v => notices.push(v), showLaunchOkToast: v => notices.push(`開好 ${v.name}`),
     trackLaunch: (t, { onUpdate }) => { report = onUpdate; return Promise.resolve(false) },
     launchApi: { launchers: () => new Promise(resolve => { answer = () => resolve({ launches: [row] }) }) },
-    friends: { value: [] }, remoteLaunchers: { value: {} }, core: { friends: new Map() }, resolveTyped: () => null,
+    friends: { value: [] }, remoteLaunchers: { value: {} }, core: { friends: new Map() }, resolveTyped: () => null, launchUnseen: { started() {}, gaveUp() {} },
     launchPending: { value: [] }, resolvePending: () => [], findBackgroundTimeouts: () => [], info: { node: 'ME' },
   }
-  const load = (file, head, name) => new Function(...Object.keys(deps), `let followSeq = 0\n${pageFunction(file, head)}\nreturn ${name}`)(...Object.values(deps))
+  const load = (file, head, name) => new Function(...Object.keys(deps), `let followSeq = 0\nlet paintSeq = 0\n${pageFunction(file, head)}\nreturn ${name}`)(...Object.values(deps))
   load('ads-terms.mjs', 'function followPartnerLaunch(', 'followPartnerLaunch')(entry, deps.launchApi)
   const pollLaunchResults = load('buddy-menu.mjs', 'async function pollLaunchResults()', 'pollLaunchResults')
   const poll = () => {
@@ -131,6 +131,17 @@ test('#2739 對話框停止等待後由背景接手，失敗或開好各只跳�
   for (const [row, notice] of [[FAILED_ROW, '失敗 小書'], [OK_ROW, '開好 小書']]) {
     const d = deskLaunch(row)
     d.report({ vphase: 'waiting', text: NOT_SEEN_TEXT, stopped: true })
+    await d.poll().arrive()
+    await d.poll().arrive()
+    assert.deepEqual(d.notices, [notice])
+  }
+})
+
+test('#4291 第 17 項：開新夥伴對話框關掉後那台回報失敗或開好，背景照樣各跳一次（關框後的追蹤不搶走 launchTrack）', async () => {
+  for (const [row, notice, vphase] of [[FAILED_ROW, '失敗 小書', 'failed'], [OK_ROW, '開好 小書', 'ok']]) {
+    const d = deskLaunch(row)
+    d.partnerDlg.open = false
+    d.report({ vphase, text: '' })
     await d.poll().arrive()
     await d.poll().arrive()
     assert.deepEqual(d.notices, [notice])

@@ -108,6 +108,16 @@ export function showDisplayModeChoice(profileId) {
   return profileModeFor(profileId) === 'window' && !foregroundOnlyProfile(profileId)
 }
 
+export const DISPLAY_MODE_SERVICE_NOTE = '夥伴開在終端服務裡，前台／背景沒有差別。要看畫面，從名單打開它的終端。'
+
+export function displayChoiceDisabled(termServerActive) {
+  return termServerActive === true
+}
+
+export function submitDisplayMode({ showChoice, choiceDisabled, chosen }) {
+  return showChoice && !choiceDisabled && chosen === 'background' ? 'background' : 'foreground'
+}
+
 export function engineForProfile(profileId) {
   const row = MODEL_CATALOG.find(m => m.profileId === profileId)
   if (!row) return 'claude'

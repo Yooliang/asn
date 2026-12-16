@@ -94,7 +94,7 @@ test('窄版換框接線（#3498 第 2 步）：手機分頁列、頁頭、「�
   assert.match(html, /<nav class="top-tabs" role="tablist" aria-label="大分頁" v-if="paneOnly === ''">/)
   assert.equal((html.match(/<button class="search-plus" type="button" v-if="paneOnly === ''"/g) || []).length, 2)
   assert.doesNotMatch(html, /class="nf-head"|class="nf-back"/)
-  assert.match(js, /const phoneTabDot = t => narrowPhoneDot\(t, \{ chats: chatsUnreadN\.value, partners: partnersUnread\.value, notice: noticeUnreadN\.value, update: upd\.phase === 'available' \}\)/)
+  assert.match(js, /const phoneTabDot = t => narrowPhoneDot\(t, \{ chats: chatsUnreadN\.value, partners: partnersUnread\.value, notice: noticeUnreadN\.value \+ Number\(launchUnseen\.st\.unseen\), update: upd\.phase === 'available' \}\)/)
   assert.match(js, /if \(pick === 'create'\) groupFlow\.openCreate\(\); else if \(pick === 'join'\) groupFlow\.openJoin\(\); else if \(pick === 'launch'\) openPartnerDlg\(\)/)
   assert.match(js, /extraPhoneCss: \(\) => paneOnly\.value !== ''/)
   for (const name of ['asn-phone-tabs', 'asn-phone-head', 'asn-phone-plus']) assert.ok(js.includes(`app.component('${name}'`), name)
