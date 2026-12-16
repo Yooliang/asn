@@ -88,7 +88,7 @@ test('窄版換框接線（#3498 第 2 步）：手機分頁列、頁頭、「�
   assert.match(js, /watch\(\[paneOnly, narrowHead\], \(\) => \{ plusOpen\.value = false \}\)/)
   assert.doesNotMatch(js, /narrowHeadSub[^\n]*me\.nick/, '窄版標題已是設備名，副標不重複暱稱')
   assert.match(html, /<asn-phone-plus :open="plusOpen" :badge="termWaitCount" @toggle="plusOpen = !plusOpen" @close="plusOpen = false" @pick="pickPlus"><\/asn-phone-plus>/)
-  assert.match(html, /<asn-phone-head v-if="paneOnly !== '' && tab !== 'guide'" :avatar="meAv"[^>]*title="設定"/)
+  assert.match(html, /<asn-phone-head v-if="paneOnly !== ''" :avatar="meAv"[^>]*title="設定"/)
   assert.match(html, /<asn-phone-head v-if="paneOnly !== ''" title="對話"><\/asn-phone-head>/)
   assert.match(html, /<div class="me" v-if="paneOnly === ''">/)
   assert.match(html, /<nav class="top-tabs" role="tablist" aria-label="大分頁" v-if="paneOnly === ''">/)

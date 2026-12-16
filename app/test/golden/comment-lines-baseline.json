@@ -1040,7 +1040,6 @@
     "app/test/smoke/smoke-registry.mjs": 14,
     "app/test/smoke/smoke-roster.mjs": 5,
     "app/test/smoke/smoke-scenarios.mjs": 12,
-    "app/test/smoke/smoke-set-narrow.mjs": 10,
     "app/test/smoke/smoke-shard-gate.mjs": 17,
     "app/test/smoke/smoke-skins.mjs": 5,
     "app/test/smoke/smoke-ui.mjs": 24,
