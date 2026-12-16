@@ -154,7 +154,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const swipeNeighbor = computed(() => narrowNeighborKey(swipe, swipeOrder, topShown.value))
     const swipePeek = ref('')
     watch(swipeNeighbor, k => { if (k) swipePeek.value = k })
-    const swipeStyle = computed(() => ({ '--nsw-x': narrowSwipeShift(swipe) + 'px', '--nsw-pages': swipeOrder.length }))
+    const swipeStyle = { '--nsw-pages': swipeOrder.length }
     const pagerStyle = computed(() => (paneOnly.value === '' ? {} : { transform: narrowPagerTransform(trackIndex.value, narrowSwipeShift(swipe), swipeOrder.length) }))
     const chatPeek = computed(() => paneOnly.value !== '' && (swipe.dragging || swipe.moving) && (topShown.value === 'chats' || swipeNeighbor.value === 'chats' || swipePeek.value === 'chats'))
     const chatPeekStyle = computed(() => (chatPeek.value ? { transform: narrowChatTransform(trackIndex.value, narrowSwipeShift(swipe), swipeOrder.indexOf('chats')) } : {}))

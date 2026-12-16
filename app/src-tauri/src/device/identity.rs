@@ -31,8 +31,22 @@ pub fn work_dir(relay_home: &Path, node: &str) -> PathBuf {
     relay_home.join(format!("machine-{node}"))
 }
 
+static LEGACY_URL_MIGRATION_LOGGED: std::sync::Once = std::sync::Once::new();
+
 pub fn base_url(env: Option<String>) -> String {
-    env.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| DEFAULT_URL.to_string()).trim().trim_end_matches('/').to_string()
+    base_url_with_log(env, &|msg| {
+        LEGACY_URL_MIGRATION_LOGGED.call_once(|| elog!("{msg}"));
+    })
+}
+
+fn base_url_with_log(env: Option<String>, log: &dyn Fn(&str)) -> String {
+    let url = env.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| DEFAULT_URL.to_string());
+    let url = url.trim().trim_end_matches('/');
+    if url == LEGACY_URL {
+        log(&format!("後台網址存的是舊預設值 {LEGACY_URL}，這台改用 {DEFAULT_URL}；自訂網址不受影響"));
+        return DEFAULT_URL.to_string();
+    }
+    url.to_string()
 }
 
 pub fn valid_id(s: &str) -> bool {
@@ -294,5 +308,28 @@ mod tests {
         assert_eq!(base_url(Some("http://127.0.0.1:1/relay//".into())), "http://127.0.0.1:1/relay");
         assert_eq!(base_url(Some("  ".into())), DEFAULT_URL);
         assert!(valid_id("H-1_a") && !valid_id("a b") && !valid_id(""));
+    }
+
+    #[test]
+    fn _4528_存的舊預設網址遷移到新網址_自訂網址不動_遷移有記log() {
+        let logs = std::cell::RefCell::new(Vec::new());
+        let log = |msg: &str| logs.borrow_mut().push(msg.to_string());
+        for stored in [LEGACY_URL.to_string(), format!("  {LEGACY_URL}/  "), format!("{LEGACY_URL}//")] {
+            assert_eq!(base_url_with_log(Some(stored), &log), DEFAULT_URL);
+        }
+        assert_eq!(logs.borrow().len(), 3, "每次遷移都要記一行，不能靜默改掉");
+        assert!(logs.borrow().iter().all(|m| m.contains(LEGACY_URL) && m.contains(DEFAULT_URL)), "{:?}", logs.borrow());
+        logs.borrow_mut().clear();
+        for custom in [
+            "https://other.supabase.co/functions/v1/relay",
+            "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay2",
+            "http://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay",
+            "https://relay.myasn.app/v1/relay",
+            "http://127.0.0.1:5555/relay",
+        ] {
+            assert_eq!(base_url_with_log(Some(custom.into()), &log), custom, "自訂網址不動：{custom}");
+        }
+        assert!(logs.borrow().is_empty(), "沒遷移就不記遷移 log：{:?}", logs.borrow());
+        assert_eq!(base_url(Some(LEGACY_URL.into())), DEFAULT_URL, "正式入口 base_url 也要遷移");
     }
 }

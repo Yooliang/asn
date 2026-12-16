@@ -37,6 +37,7 @@ import { AsnAccountCard } from '../../parts/account-card.mjs'
 import { AsnAccountList } from '../../parts/account-list.mjs'
 import { readOpenVendors, saveOpenVendors } from '../account/account-open.mjs'
 import { AsnAccountAction } from '../../parts/account-action.mjs'
+import { AsnRemoteCliBox, AsnRemoteLoginRows } from '../../parts/remote-cli.mjs'
 import { AsnDeviceDetail, AsnDeviceReplace } from '../../parts/device-detail.mjs'
 import { AsnPeerBlocked, AsnPeerFingerprint, AsnForgetConfirm } from '../../parts/known-peers.mjs'
 import { AsnPeerForgotten } from '../../parts/peer-forgotten.mjs'
@@ -68,8 +69,8 @@ export const SETTING_OPS = [
 ]
 
 export const SettingsPanel = {
-  components: { ...UI_KIT, AsnAvatarStylePage, AsnAboutPanel,AsnNotifyPanel, AsnVoicePanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnProfilePanel, NarrowProfile, AsnDeviceList, AsnAccountList, AsnAccountCard, AsnAccountAction, AsnDeviceDetail, AsnDeviceReplace, AsnPeerBlocked, AsnPeerFingerprint, AsnPeerForgotten, AsnForgetConfirm, AsnDialog, LoginPanel, LogoutPanel, OtherAccountAutoPanel, AsnAddDevice, FpMark, TaskTree, AsnAdvancedSettings, AsnAuthEntry, AsnToggle, AsnSettingSection, AsnSettingRow, AsnSelect, AsnText },
-  props: { title: { type: String, default: '' }, st: { type: Object, required: true }, catKey: { type: String, required: true }, meAv: { type: String, default: '' }, dev: { type: String, default: '' }, askRemove: { type: Boolean, default: false }, layout: { type: String, default: ATTRS_DESKTOP.layout }, deviceStack: { type: Boolean, default: false }, phone: { type: Boolean, default: false }, profileApi: { type: Object, default: null }, accountAuth: { type: Object, default: null }, usageBar: { type: Boolean, default: null }, installUi: { type: Boolean, default: AGENT_INSTALL_UI }, deviceUpdate: { type: Object, default: null }, avatarOf: { type: Function, default: null }, cloudClaim: { type: Object, default: null }, screen: { type: Object, default: null }, cloudKey: { type: Function, default: null }, peerVerify: { type: Object, default: null } },
+  components: { ...UI_KIT, AsnAvatarStylePage, AsnAboutPanel,AsnNotifyPanel, AsnVoicePanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnProfilePanel, NarrowProfile, AsnDeviceList, AsnAccountList, AsnAccountCard, AsnAccountAction, AsnRemoteCliBox, AsnRemoteLoginRows, AsnDeviceDetail, AsnDeviceReplace, AsnPeerBlocked, AsnPeerFingerprint, AsnPeerForgotten, AsnForgetConfirm, AsnDialog, LoginPanel, LogoutPanel, OtherAccountAutoPanel, AsnAddDevice, FpMark, TaskTree, AsnAdvancedSettings, AsnAuthEntry, AsnToggle, AsnSettingSection, AsnSettingRow, AsnSelect, AsnText },
+  props: { title: { type: String, default: '' }, st: { type: Object, required: true }, catKey: { type: String, required: true }, meAv: { type: String, default: '' }, dev: { type: String, default: '' }, askRemove: { type: Boolean, default: false }, layout: { type: String, default: ATTRS_DESKTOP.layout }, deviceStack: { type: Boolean, default: false }, phone: { type: Boolean, default: false }, profileApi: { type: Object, default: null }, accountAuth: { type: Object, default: null }, usageBar: { type: Boolean, default: null }, installUi: { type: Boolean, default: AGENT_INSTALL_UI }, deviceUpdate: { type: Object, default: null }, avatarOf: { type: Function, default: null }, cloudClaim: { type: Object, default: null }, remoteCli: { type: Object, default: null }, screen: { type: Object, default: null }, cloudKey: { type: Function, default: null }, peerVerify: { type: Object, default: null } },
   emits: ['act', 'avatar-file', 'usage-bar', 'dev', 'device-update', 'buddy'],
   setup(props, { emit }) {
     const { ref, reactive, toRefs, computed, watch, onMounted, onBeforeUnmount } = globalThis.Vue
@@ -350,6 +351,7 @@ export const SettingsPanel = {
                     </template>
                   </asn-account-card>
                 </template>
+                <asn-remote-login-rows v-if="remoteCli" :flow="remoteCli" :devs="st.devices || []"></asn-remote-login-rows>
           </asn-account-list>
           <small class="dv-none" v-else>{{ ROSTER_TEXT.noList }}</small>
         </div>
@@ -470,6 +472,7 @@ export const SettingsPanel = {
             </template>
             <template #auth-new="{ dev }"><asn-auth-entry kind="new" :dev="dev" :api="accountAuth"></asn-auth-entry></template>
             <template #auth-row="{ dev, account }"><asn-auth-entry kind="row" :dev="dev" :account="account" :api="accountAuth"></asn-auth-entry></template>
+            <template #after><asn-remote-cli-box v-if="remoteCli" :flow="remoteCli" :dev="curDev" :install-ui="installUi"></asn-remote-cli-box></template>
           </asn-device-detail>
         </div>
       </template>

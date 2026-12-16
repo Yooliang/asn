@@ -1,12 +1,4 @@
-//! Codex CLI 引擎（對應 engines/codex.mjs；調查與取捨見 docs/archive/CODEX-ENGINE.md）。用使用者自己電腦上的 Codex CLI、
-//! 使用者自己的 ChatGPT 登入額度，不碰 API 金鑰。對使用者**開著的互動視窗**（TUI／桌面版）做「名單＋轉交＋回覆」：
-//!   名單 ＝ session_index.jsonl（有名字的 thread）∩ thread-writer-locks（正被某個行程開著）；忙碌 ＝ 最後一個 turn 還沒結束
-//!   轉交 ＝ `codex queue --thread <id> --message=<信>`：寫進 Codex 的佇列，持有該 thread 的行程閒下來就當成使用者訊息處理
-//!   回覆 ＝ 用唯讀的 `codex app-server` 輪詢 thread/turns/list，找到含本信編號的 turn、等它結束，取最終回覆文字
-//!   額度 ＝ account/read、account/rateLimits/read（沒登入、額度用完 → 名單狀態標示，轉交時明確回報，不無聲失敗）
-//! 讀取的行程絕不 thread/resume：載入 thread 的行程會成為持有者，會搶走使用者視窗的佇列。
-//! 與舊橋的差異：不支援「遠端開 Codex 視窗」（openWindow）；視窗內主動寄信的身分判定（CODEX_THREAD_ID）不在橋裡。
-use super::codex_state::{is_full_access, locked_thread_ids, read_name_index, read_policy};
+use super::codex_state::{is_full_access, locked_thread_ids, read_context_usage, read_name_index, read_policy};
 use super::rpc::{Rpc, SpawnOpts};
 use super::{codex_child_env, env_get, BoxFut, Engine, EngineCtx, EngineEvent};
 use crate::bridge::roster::Window;
@@ -449,6 +441,10 @@ impl Inner {
                 Ok(r) => turn_open(r.pointer("/data/0").unwrap_or(&Value::Null)),
                 Err(_) => false,
             };
+            let (context_pct, context_used, context_limit) = match th.get("path").and_then(Value::as_str).and_then(|p| read_context_usage(std::path::Path::new(p), 1 << 18, 8 << 20)) {
+                Some((pct, used, limit)) => (Some(pct), Some(used), Some(limit)),
+                None => (None, None, None),
+            };
             let cwd = th.get("cwd").and_then(Value::as_str).unwrap_or("").to_string();
             let updated = th.get("updatedAt").and_then(|v| v.as_f64()).unwrap_or(0.0).max(0.0) as u64 * 1000;
             wins.push((
@@ -464,7 +460,7 @@ impl Inner {
                     no_fallback: false,
                     cwd_label_override: Some(cwd_label(&cwd)),
                     detail: None,
-                    context_pct: None, context_used: None, context_limit: None,
+                    context_pct, context_used, context_limit,
                     mod_loaded: false,
                     model: None,
                     hidden: None,

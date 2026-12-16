@@ -26,7 +26,7 @@ def parse_public_config(text):
     relay = values.get("RELAY_URL", "")
     anon = values.get("ANON_KEY", "")
     host = urllib.parse.urlparse(relay).hostname or ""
-    if not anon or not host.endswith(".supabase.co"):
+    if not anon or not (host.endswith(".supabase.co") or host == "relay.myasn.app"):
         raise RuntimeError("public config missing relay/anon")
     return host, anon
 

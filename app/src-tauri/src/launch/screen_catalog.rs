@@ -42,7 +42,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 13] = [
         kind: K::Permission,
         code: "permission",
         label: "等你回答：權限",
-        notice: Some(("夥伴在等你回答", "「{name}」在等你同意一項操作，請到它的視窗確認。")),
+        notice: Some(("夥伴在等你回答", "「{name}」在等你同意一項操作，請打開它的終端確認。")),
         hint: Some("它在等你同意一項操作：直接在下面的畫面按數字鍵回答。"),
         terminal: None,
     },
@@ -50,7 +50,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 13] = [
         kind: K::TrustFolder,
         code: "trust",
         label: "等你回答：信任資料夾",
-        notice: Some(("夥伴在等你回答", "「{name}」在問要不要信任這個資料夾，請到它的視窗確認。")),
+        notice: Some(("夥伴在等你回答", "「{name}」在問要不要信任這個資料夾，請打開它的終端確認。")),
         hint: Some("它在問要不要信任這個資料夾：直接在下面的畫面回答。"),
         terminal: Some(TerminalStep {
             question: TRUST_QUESTION,
@@ -63,7 +63,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 13] = [
         kind: K::BypassWarning,
         code: "bypass_warning",
         label: "卡在略過權限警告",
-        notice: Some(("夥伴在等你確認", "「{name}」第一次開啟，要你同意它的權限設定，請到它的視窗確認。")),
+        notice: Some(("夥伴在等你確認", "「{name}」第一次開啟，要你同意它的權限設定，請打開它的終端確認。")),
         hint: Some("它在等你確認權限設定：直接在下面的畫面回答。"),
         terminal: Some(TerminalStep {
             question: BYPASS_QUESTION,
@@ -76,7 +76,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 13] = [
         kind: K::Login,
         code: "login",
         label: "需要登入",
-        notice: Some(("夥伴需要登入", "「{name}」需要登入才能繼續，請到它的視窗登入。")),
+        notice: Some(("夥伴需要登入", "「{name}」需要登入才能繼續，請打開它的終端登入。")),
         hint: None,
         terminal: None,
     },
@@ -92,7 +92,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 13] = [
         kind: K::UsageMenu,
         code: "usage_menu",
         label: "額度用完：等你選",
-        notice: Some(("夥伴的額度用完了", "「{name}」的額度用完了，在問接下來要怎麼做，請到它的對話或視窗選。")),
+        notice: Some(("夥伴的額度用完了", "「{name}」的額度用完了，在問接下來要怎麼做，請到它的對話或終端選。")),
         hint: Some("它的額度用完了，在問接下來要怎麼做：直接在下面的畫面選。"),
         terminal: None,
     },
@@ -100,7 +100,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 13] = [
         kind: K::OtherAccount,
         code: "other_account",
         label: "等你回答：換帳號",
-        notice: Some(("夥伴在等你回答", "「{name}」在問換了帳號之後要不要接著這段對話，請到它的對話或視窗選。")),
+        notice: Some(("夥伴在等你回答", "「{name}」在問換了帳號之後要不要接著這段對話，請到它的對話或終端選。")),
         hint: Some("它在問換了帳號之後要不要接著這段對話：直接在下面的畫面選。"),
         terminal: None,
     },
@@ -108,7 +108,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 13] = [
         kind: K::PlanApproval,
         code: "plan_approval",
         label: "等你回答：計畫",
-        notice: Some(("夥伴在等你回答", "「{name}」寫好計畫，在問要不要開始做，請到它的對話或視窗選。")),
+        notice: Some(("夥伴在等你回答", "「{name}」寫好計畫，在問要不要開始做，請到它的對話或終端選。")),
         hint: Some("它寫好計畫，在問要不要開始做：直接在下面的畫面選。"),
         terminal: None,
     },
@@ -116,7 +116,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 13] = [
         kind: K::Question,
         code: "question",
         label: "等你回答：問題",
-        notice: Some(("夥伴在問你問題", "「{name}」在等你選一個答案，請到它的視窗回答。")),
+        notice: Some(("夥伴在問你問題", "「{name}」在等你選一個答案，請打開它的終端回答。")),
         hint: None,
         terminal: None,
     },
@@ -124,7 +124,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 13] = [
         kind: K::QuestionView,
         code: "question_view",
         label: "等你回答：問題",
-        notice: Some(("夥伴在問你問題", "「{name}」在等你選答案，請到它的視窗回答。")),
+        notice: Some(("夥伴在問你問題", "「{name}」在等你選答案，請打開它的終端回答。")),
         hint: None,
         terminal: None,
     },
@@ -133,7 +133,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 13] = [
         kind: K::SwitchModel,
         code: "switch_model",
         label: "等你回答：切換模型",
-        notice: Some(("夥伴在等你回答", "「{name}」在問要不要切換模型，請到它的對話或視窗選。")),
+        notice: Some(("夥伴在等你回答", "「{name}」在問要不要切換模型，請到它的對話或終端選。")),
         hint: Some("它在問要不要切換模型：直接在下面的畫面選。"),
         terminal: None,
     },
@@ -142,7 +142,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 13] = [
         code: "held_message",
         label: "等你確認：外來訊息",
         notice: Some(("夥伴收到外來訊息", "「{name}」收到一則外來訊息，等你決定要不要放行。")),
-        hint: Some("它收到一則外來訊息，在等你決定要不要放行：請用跳出的提示框，或到它自己的終端視窗處理；這裡打的字不會送出。"),
+        hint: Some("它收到一則外來訊息，在等你決定要不要放行：請用跳出的提示框，或到它自己的終端處理；這裡打的字不會送出。"),
         terminal: None,
     },
 ];
@@ -154,12 +154,11 @@ pub(crate) const READ_FAILED: &str = "read_failed";
 
 pub(crate) const PEEK_ONLY: [(&str, &str); 4] = [
     (UNKNOWN, "停在一個認不得的畫面，要打開來看才知道。"),
-    (BLANK, "視窗還沒出現畫面，可能還在啟動。"),
-    (NO_WINDOW, "那台的終端服務裡找不到這個視窗，可能已經結束了。"),
-    (READ_FAILED, "那台暫時讀不到這個視窗的畫面。"),
+    (BLANK, "終端還沒出現畫面，可能還在啟動。"),
+    (NO_WINDOW, "那台的終端服務裡找不到這位夥伴的終端，可能已經結束了。"),
+    (READ_FAILED, "那台暫時讀不到這位夥伴終端的畫面。"),
 ];
 
-/// 這個種類的固定代號（每個種類都在清單裡；少一列由 `每個畫面種類都在清單裡` 測試擋住）
 pub(crate) fn code_of(kind: K) -> &'static str {
     SCREEN_CATALOG.iter().find(|e| e.kind == kind).map_or(UNKNOWN, |e| e.code)
 }
@@ -186,12 +185,7 @@ pub(crate) fn terminal_timeout(code: &str, shown: &DisplayName) -> Option<String
 pub(crate) fn render_frontend_module() -> String {
     let q = |s: &str| serde_json::to_string(s).expect("字串可轉 JSON");
     let opt = |s: Option<&str>| s.map_or("null".to_string(), q);
-    let mut out = String::from(
-        "// 此檔由 src-tauri/src/launch/screen_catalog.rs 產出，不要手改（#1813）。\n\
-         // 新增或修改畫面種類：改 Rust 的清單，再執行 ASN_REGEN_SCREENS=1 cargo test --lib screen_catalog 重產；\n\
-         // 不一致時 Rust 測試會紅。內文的 {name} 換成夥伴名。\n\
-         export const STUCK_SCREENS = [\n",
-    );
+    let mut out = String::from("export const STUCK_SCREENS = [\n");
     for e in &SCREEN_CATALOG {
         let notice = e.notice.map_or("null".to_string(), |(t, b)| format!("{{ title: {}, body: {} }}", q(t), q(b)));
         let terminal = e.terminal.as_ref().map(|t| fill(t.note, t.choices));
