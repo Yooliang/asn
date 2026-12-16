@@ -105,7 +105,7 @@ test('#4080 分類清單讀的是指定那一份 ui；讀不到回 null', async 
   const ui = tree(t)
   const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(ui, rel)), { recursive: true }); fs.writeFileSync(path.join(ui, rel), text) }
   put('lib/settings/settings-cats.mjs', "export const SETTING_CATS = [{ key: 'me' }, { key: 'old' }]\n")
-  put('lib/mobile/mobile-settings.mjs', "export const MOBILE_SETTING_KEYS = ['me']\n")
+  put('lib/roster/narrow-settings.mjs', "export const narrowSettingKeys = () => ['me']\n")
   assert.deepEqual(await baseSettingKeys(ui), { desk: ['me', 'old'], phone: ['me'] })
   const real = await baseSettingKeys(fileURLToPath(new URL('../../ui', import.meta.url)))
   assert.ok(real.phone.includes('look') && real.desk.includes('look'))

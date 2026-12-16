@@ -7,7 +7,7 @@ import { MODEL_CATALOG, cliInstalled, defaultPartnerName, modelUiRow } from '../
 import { cwdChoices, hasCwd, localCwds, mergeCwdLists, withPickedCwd } from '../../lib/launch/launch-prefs.mjs'
 import { platformOf } from '../../lib/device/node-platform.mjs'
 import {
-  DISPLAY_MODE_SERVICE_NOTE, displayChoiceDisabled, launchDeviceRows, localProfileEngine, launchDisableReason,
+  DISPLAY_MODE_SERVICE_NOTE, displayChoiceDisabled, launchDeviceRows, launchInTermService, localProfileEngine, launchDisableReason,
   remoteModelRows, showDisplayModeChoice, foregroundOnlyProfile
 } from '../../lib/partner/partner-launch-ui.mjs'
 import {
@@ -107,6 +107,7 @@ export const partnerCanRun = computed(() => dlgAuto.value.ok)
 export const partnerShowDisplay = computed(() => partnerDlg.node === info.node && showDisplayModeChoice(partnerDlg.profile))
 export const partnerDisplayDisabled = computed(() => partnerShowDisplay.value && displayChoiceDisabled(bridge.termServerActive))
 export const partnerDisplayNote = computed(() => (partnerDisplayDisabled.value ? DISPLAY_MODE_SERVICE_NOTE : ''))
+export const partnerInTermService = computed(() => launchInTermService({ local: partnerDlg.node === info.node, run: dlgAuto.value.run, termServerActive: bridge.termServerActive }))
 const launchCtx = computed(() => ({ hosts: caps.hostAgents, selfNode: info.node, partnerModels: partnerModels.value, remoteLaunchers: remoteLaunchers.value, remoteMachines: remoteMachines.value, friends: friends.value, asn: asnMap.value, cloudOnline: cloudOnline.value }))
 export const launchDeviceRowsList = computed(() => launchDeviceRows(friends.value, { hosts: caps.hostAgents, selfNode: info.node, nodeNames: nodeNames.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, removed: devPrefs.deviceRemoved, cloudOnline: cloudOnline.value }))
 export function launchDisableReasonFor(nodeKey) { return launchDisableReason(nodeKey, launchCtx.value) }

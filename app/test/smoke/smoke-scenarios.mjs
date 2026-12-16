@@ -138,10 +138,9 @@ const BASE_SCENARIOS = [
 export const SCENARIOS = withProbeScenarios(BASE_SCENARIOS, PROBES)
 export const EXCLUDED_PAGES = {
   'pages/shot/shot.html': '截圖框選覆蓋層：由 Rust 端帶截圖資料開啟，沒有獨立的啟動流程，另有 shot 測試',
+  'pages/m/m.html': '舊手機頁：Android 已改載清單頁（tauri.android.conf.json），手機場景都在清單頁；#3186 刪掉這一頁時本行一起刪',
 }
 
-// 這個情境的完整假回應表（引導情境不預設「已引導」，讓引導畫面出現）
-// 帳號列表（#374）情境：整合模式、上次開著「設定：帳號」，開機就會讀 acct_roster
 export const ABOUT_ME = settingMe('about')
 export const ROSTER_ME = settingMe('accounts')
 export const ROSTER_SAMPLE = {
