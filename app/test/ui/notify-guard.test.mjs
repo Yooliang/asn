@@ -90,6 +90,27 @@ test('#4361 notify(鍵) 的鍵都要在訊息表裡；沒人用的鍵記進基�
   assert.deepEqual(Object.keys(base).filter(k => !unused.includes(k)), [], '這些鍵現在有人用了，請從 app/test/golden/notify-unused.json 刪掉')
 })
 
+const SYS_ROWS = new Set(['ui/lib/status/bar-status.mjs', 'ui/lib/chat/chat-note.mjs', 'ui/lib/rooms/room-hub.mjs', 'ui/lib/mobile/mobile-rooms.mjs'])
+const ROW_BUILDERS = new Set(['ui/lib/status/bar-status.mjs', 'ui/lib/notice/notify-sinks.mjs'])
+
+export function scanRecordRows(files, read = f => fs.readFileSync(f, 'utf8')) {
+  return files.flatMap(f => {
+    const r = rel(f)
+    const src = read(f).replace(/(^|\s)\/\/.*$/gm, '$1')
+    return [
+      ...(!SYS_ROWS.has(r) && /\bk:\s*['"]sys['"]/.test(src) ? [`${r} 直接寫系統小字`] : []),
+      ...(!ROW_BUILDERS.has(r) && /\bbarRecordEntry\b/.test(src) ? [`${r} 直接組記錄行`] : []),
+    ]
+  })
+}
+
+test('#4365 對話尾端記錄行只准從通知出口寫；後台與群組的系統行照舊', () => {
+  assert.deepEqual(scanRecordRows(files()), [], '前端自己要寫的記錄行請呼叫 notify(鍵)，位置填 B（app/ui/lib/notice/message-table.mjs）')
+  const caught = scanRecordRows([path.join(UI, 'pages/x/new.mjs')], () => "lg.push({ k: 'sys', text })\nbarRecordEntry({ text })")
+  assert.deepEqual(caught, ['ui/pages/x/new.mjs 直接寫系統小字', 'ui/pages/x/new.mjs 直接組記錄行'])
+  assert.deepEqual(scanRecordRows([path.join(UI, 'pages/x/new.mjs')], () => "  // k: 'sys' 的說明\nconst a = 'https://x' // barRecordEntry"), [])
+})
+
 test('#4361 掃描器本身：抓得到新增的繞過與不在表裡的鍵', () => {
   const out2 = scanBypass([path.join(UI, 'pages/x/new.mjs'), path.join(UI, 'lib/notice/notify-sinks.mjs')], f => (f.endsWith('new.mjs') ? "import { createBarStatus } from '../../lib/status/bar-status.mjs'\nwindowApi.showToast({})" : "import { barRecordEntry } from '../status/bar-status.mjs'"))
   assert.deepEqual(out2['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'])

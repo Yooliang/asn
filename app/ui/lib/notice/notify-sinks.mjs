@@ -1,8 +1,22 @@
 import { bannerHost, AsnBannerHost } from './banner-host.mjs'
 import { createNoticeDStore } from './notice-d-store.mjs'
-import { notify, registerSink } from './notify.mjs'
+import { notify, registerSink, messageText } from './notify.mjs'
+import { barRecordEntry, clipRecord } from '../status/bar-status.mjs'
 
 export const LEVEL_TONE = Object.freeze({ danger: 'danger', warn: 'warn', info: 'info', plain: 'plain' })
+
+export const clipRecordLine = text => clipRecord(text)
+
+export const recordRow = (text, extra = {}) => barRecordEntry({ ...extra, text })
+
+export const tableRecordRow = (key, slots, extra) => recordRow(messageText(key, slots), extra)
+
+export function recordSink(write) {
+  return {
+    visible: () => true,
+    show: (msg, ctx) => write(recordRow(msg.text, ctx?.entry)),
+  }
+}
 
 export function barSink(bar, { isOpen = () => true } = {}) {
   return {

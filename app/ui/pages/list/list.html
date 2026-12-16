@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Agent Sync Network Messenger</title>
 <link rel="stylesheet" href="../../themes/base/style.css">
-<link rel="stylesheet" href="../../themes/aero/aero.css">
+<link rel="stylesheet" href="../../themes/base/shared-look.css">
+<link rel="stylesheet" href="../../themes/aero/aero.css" id="skin-aero-css">
 <link rel="stylesheet" href="../../parts/style-shell.css">
 <link rel="stylesheet" href="../../parts/style-chat-media.css">
 <link rel="stylesheet" href="../../parts/style-settings.css">
@@ -44,7 +45,7 @@
     <asn-phone-tabs v-if="paneOnly !== ''" :tabs="phoneTabs" :cur="phoneCur" :indicator="phoneIndicator" :dragging="swipe.dragging" :label-of="phoneTabLabel" :icon-of="phoneTabIcon" :dot-of="phoneTabDot" @pick="pickPhoneTab"></asn-phone-tabs>
     <div class="me" v-if="paneOnly === ''">
       <div class="me-av">
-        <button class="dp me-dp" type="button" :class="'st-' + me.status" :style="{ '--h': 205 }" :disabled="avBusy" aria-label="點一下換大頭貼" data-tip="點一下換大頭貼" @click="avMenu = false; avFile.click()" @contextmenu.prevent="avMenu = !avMenu"><span><img :src="meAv" alt="我的大頭貼"></span></button>
+        <button class="dp me-dp" type="button" :class="'st-' + me.status" :style="{ '--h': 205 }" :disabled="avBusy" aria-label="點一下換大頭貼" data-tip="點一下換大頭貼" @click="avMenu = false; avFile.click()" v-bind="avPressOf()"><span><img :src="meAv" alt="我的大頭貼"></span></button>
         <ul class="av-menu" v-if="avMenu" role="menu" @click.stop>
           <li><button type="button" role="menuitem" @click="avMenu = false; avFile.click()">換大頭貼…</button></li>
           <li><button type="button" role="menuitem" :disabled="!selfHasUpload" @click="avMenu = false; removeAvatar()">改回自動產生</button></li>
