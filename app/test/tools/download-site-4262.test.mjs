@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { pickReleases, manifestOf, buildSite, main, previousRunSucceeded } from '../../../release/download_site.mjs'
+import { pickReleases, manifestOf, buildSite, main, previousRunSucceeded, DOWNLOAD_BASE } from '../../../release/download_site.mjs'
 import { INSTALL, MOVE, hex, tmp, signer, releasesOf, skip, world, sameAsSite } from '../helpers/install-sh-world.mjs'
 
 const UNIT_TEMPLATE = fileURLToPath(new URL('../../../deploy/linux-bridge/asn-bridge.service', import.meta.url))
@@ -383,4 +383,9 @@ test('install.sh：下載中斷只拿到前半段時什麼都不做', { skip }, 
   const r = w.run({ script: text.slice(0, text.lastIndexOf('\nmain')) })
   assert.equal(r.status, 0, r.stderr)
   assert.equal(r.stdout + r.calls, '')
+})
+
+test('#4262：install.sh 的下載站網址要跟 download_site.mjs 的 DOWNLOAD_BASE 相同', () => {
+  const base = fs.readFileSync(INSTALL, 'utf8').match(/^\s*base=(\S+)\s*$/m)?.[1]
+  assert.equal(base, DOWNLOAD_BASE)
 })
