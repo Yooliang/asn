@@ -61,7 +61,7 @@ test('--verify-online：線上和這次組的一樣才成功，不一樣就失�
   const { releases, fetchFn } = releasesOf(['0.3.30'], key)
   const out = tmp()
   await buildSite(pickReleases(releases), { out, pubkeyText: key.pubkeyText, fetchFn })
-  const online = async url => new Response(fs.readFileSync(path.join(out, ...url.replace('https://asn-download.web.app/', '').split('/'))))
+  const online = async url => new Response(fs.readFileSync(path.join(out, ...url.replace('https://download.myasn.app/', '').split('/'))))
   assert.equal(await main(['--verify-online'], { out, fetchFn: online, log: () => {} }), 0)
   const stale = async url => (url.endsWith('SHA256SUMS') ? new Response('old') : online(url))
   assert.equal(await main(['--verify-online'], { out, fetchFn: stale, log: () => {} }), 1)
@@ -323,8 +323,8 @@ test('#4299 install.sh：收件匣服務已用 move-install.sh 搬到服務帳�
 
 test('#4299 install.sh：收件匣服務跑的不是這次換的那一份時，明講沒換到它、要怎麼做，它在用的檔不動', { skip }, async () => {
   const cases = [
-    { exec: w => `${w.dir}/opt/asn-bridge`, who: {}, how: /請先執行 curl -fsSL https:\/\/asnmessenger\.web\.app\/move-install\.sh \| sudo sh -s -- --unit asn-inbox\.service/ },
-    { exec: w => `${w.lib}/asn-bridge`, who: { name: 'bob' }, how: /它是帳號 asn 的服務，要換它在用的那一份，請執行 curl -fsSL https:\/\/asnmessenger\.web\.app\/install\.sh \| sudo ASN_USER=asn sh/ },
+    { exec: w => `${w.dir}/opt/asn-bridge`, who: {}, how: /請先執行 curl -fsSL https:\/\/www\.myasn\.app\/move-install\.sh \| sudo sh -s -- --unit asn-inbox\.service/ },
+    { exec: w => `${w.lib}/asn-bridge`, who: { name: 'bob' }, how: /它是帳號 asn 的服務，要換它在用的那一份，請執行 curl -fsSL https:\/\/www\.myasn\.app\/install\.sh \| sudo ASN_USER=asn sh/ },
   ]
   for (const { exec, who, how } of cases) {
     const w = await world()

@@ -6,7 +6,7 @@ import { REPO, download, githubUrl, sha256 } from './github_release.mjs'
 import { headlessNames } from './linux_latest_lib.mjs'
 import { verifyAll } from './verify_sig.mjs'
 
-export const DOWNLOAD_BASE = 'https://asn-download.web.app'
+export const DOWNLOAD_BASE = 'https://download.myasn.app'
 export const KEEP_VERSIONS = 3
 export const DEFAULT_OUT = path.resolve(root, '..', 'site_download', 'public')
 export const DEFAULT_CONF = path.resolve(root, 'src-tauri', 'tauri.conf.json')
