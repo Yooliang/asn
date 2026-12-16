@@ -42,7 +42,20 @@ test('文件：版本與 version.json 一致（改了文件要升版並重跑 no
   const saved = JSON.parse(fs.readFileSync(path.join(skillDir, 'version.json'), 'utf8'))
   assert.deepEqual(saved, info)
   assert.match(doc, new RegExp(`\\*\\*版本：${info.version}　`))
-  assert.match(doc, /canonical: https:\/\/asnmessenger\.web\.app\/skill\/asn-cloud-agent\.md/)
+  assert.match(doc, /canonical: https:\/\/myasn\.app\/skill\/asn-cloud-agent\.md/)
+})
+
+test('#3943 文件：新連結走 myasn.app，舊網址只留相容說明', () => {
+  const count = needle => doc.split(needle).length - 1
+  assert.equal(count('https://myasn.app/link/config.mjs'), 5, '公開設定五處（環境變數表、1.1、備援輪詢、lib.mjs、claim.mjs）都走新網址')
+  assert.equal(count('https://asnmessenger.web.app/link/config.mjs'), 0, '公開設定不再走舊網址')
+  assert.equal(count('https://myasn.app/skill/asn-cloud-agent.md'), 3, '正本三處（canonical、邀請說明、第 9 節）都走新網址')
+  assert.equal(count('https://asnmessenger.web.app/skill/asn-cloud-agent.md'), 1, '舊正本網址只剩第 9 節相容說明一處')
+  assert.match(blocks()['lib.mjs'], /fetch\('https:\/\/myasn\.app\/link\/config\.mjs'/)
+  assert.match(blocks()['claim.mjs'], /SITE_CONFIG = 'https:\/\/myasn\.app\/link\/config\.mjs'/)
+  assert.match(doc, /舊主機 `asnmessenger\.web\.app` 保留相容、同一份內容照樣讀得到，已經加入的代理不用改/)
+  assert.match(doc, /環境只放行舊主機的，更新腳本前先把 `myasn\.app` 一併放行/)
+  assert.match(doc, /新給人的連結一律用新網址/)
 })
 
 test('文件：沒有併版衝突殘渣，「金鑰失效就停」那條還在', () => {
@@ -639,7 +652,7 @@ test('文件：連不到 ASN 時請人放行官網與後端兩個主機，並把
   const to = doc.indexOf('### 1.1 自己申請加入')
   assert.ok(from > 0 && from < to, '這一段要在第 1.1 節前面')
   const part = doc.slice(from, to)
-  assert.match(part, /\*\*官網主機\*\* `asnmessenger\.web\.app`/)
+  assert.match(part, /\*\*官網主機\*\* `myasn\.app`/)
   assert.match(part, /\*\*後端主機\*\*：`ASN_RELAY_URL` 裡的主機/)
   assert.match(part, /把被擋的是哪個主機講給人聽，不要只說「失敗」/)
   assert.match(part, /你能自己提出修改這個環境的網路設定，就先走這條/)
@@ -666,7 +679,7 @@ test('文件：門鈴 anon 沒設環境變數時現讀官網公開設定，無�
     fs.writeFileSync(path.join(d, 'probe.mjs'), `
       let calls = 0
       globalThis.fetch = async url => {
-        if (url !== 'https://asnmessenger.web.app/link/config.mjs') throw new Error('wrong url')
+        if (url !== 'https://myasn.app/link/config.mjs') throw new Error('wrong url')
         calls++
         if (calls === 1) throw new Error('temporary failure')
         return { ok: true, text: async () => 'export const ANON_KEY = "public-test-value"' }
