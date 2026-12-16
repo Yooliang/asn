@@ -137,6 +137,14 @@ export const setPageProbeSource = ({ skin = 'aero', mode, key, heading, want = [
       if (!root) await sleep(100);
     }
     if (!root) return { ok: false, why: '內頁標題沒有出現「' + heading + '」：' + [...document.querySelectorAll('#app.m .m-fourth .m-title')].map(e => e.textContent.trim()).join('／') };
+  } else if (${JSON.stringify(narrow)}) {
+    for (let i = 0; i < 80 && !root; i++) {
+      const host = document.querySelector('#app.win .list-pane .nf-host');
+      const lit = (document.querySelector('#app.win .list-pane .m-tabs button.on span')?.textContent ?? '').trim();
+      if (host?.querySelector('.panel-set') && lit === rowName) root = host;
+      if (!root) await sleep(100);
+    }
+    if (!root) return { ok: false, why: '窄版沒有落在「' + rowName + '」那一頁' };
   } else {
     for (let i = 0; i < 80 && !root; i++) {
       // #1864：所有設定分類的頁內標題，在復古外觀都用樣式收起（標題在分頁標籤），元素還在，所以不要求看得見；現代與 LINE 沒有分頁標籤，照舊看得見（下面依外觀斷言）
@@ -146,7 +154,7 @@ export const setPageProbeSource = ({ skin = 'aero', mode, key, heading, want = [
     }
     if (!root) return { ok: false, why: '分類標題沒有出現「' + heading + '」：' + [...document.querySelectorAll('#app.win .panel-h')].map(e => e.textContent.trim()).join('／') };
   }
-  if (mode === 'desk') {
+  if (mode === 'desk' && !${JSON.stringify(narrow)}) {
     const h = root.querySelector('.panel-h');
     const shown = h ? getComputedStyle(h).display : 'none';
     if (skin === 'aero' && shown !== 'none') return { ok: false, why: '復古外觀「' + key + '」頁內標題應收起（分頁標籤已寫），但 display 是 ' + shown };

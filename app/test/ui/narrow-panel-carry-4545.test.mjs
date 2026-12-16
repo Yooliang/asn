@@ -32,3 +32,10 @@ test('#4545 接線：單欄與否、選中分頁任一個變了都重看，啟�
   const js = read('pages/list/list.js')
   assert.match(js, /watch\(\[\(\) => paneOnly\.value !== '', \(\) => ui\.active\], \(\[narrow, active\]\) => \{[^}]*panelCarryOver\(\{ narrow, active, panel: ui\.panel \}\)[\s\S]*?pane\.showList = true[\s\S]*?narrowSet\.openCat\(to\.cat\)[\s\S]*?narrowSet\.openGuides\(\)\n    \}, \{ immediate: true \}\)/)
 })
+
+test('#4545 窄版不畫寬版的指引清單：停在指引清單縮窄，落在窄版設定首頁', () => {
+  const html = read('pages/list/list.html')
+  assert.match(html, /class="list guide-list" v-if="paneOnly === '' && tab === 'guide'"/)
+  assert.match(html, /class="list m-meview nf-home" v-if="paneOnly !== ''"/)
+  assert.match(html, /<asn-phone-head v-if="paneOnly !== ''" :avatar="meAv"[^>]*title="設定"/)
+})

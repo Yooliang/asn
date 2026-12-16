@@ -1,8 +1,6 @@
 // 電腦窄版設定頁的檢查（階段 3b，#3182，總單 #3179）：電腦視窗縮到 360 寬，設定各類「進得去、退得出、不被切字」。
 // 接在 zSetPage 探測「這一類畫出來了」之後（probe.narrow 為真時才接）。回傳 { ok: false, why } 就是失敗，都過就接著往下走。
 // 做四件事（一類一遍）：
-//   1. 進：一次只顯示右邊（名單本身沒露出），設定面板不超出視窗、沒有橫向捲動、沒有被裁掉或被省略號截掉的字。
-//   2. 退：按左上「返回名單」，只剩名單，名單也不超出視窗。
 //   3. 再進：上方「設定」分頁 → 設定清單裡找到這一類那一列（清單同樣不超出視窗）。
 //   4. 點進去：在名單欄開內頁（亮的分頁字是這一類、有內容、不超出視窗），按返回回到設定清單。
 // 「超出視窗」看每個元素的框；「被裁」看 overflow 隱藏、內容寬大於框寬；「被省略號截掉」看 text-overflow: ellipsis 的內容寬大於框寬。
@@ -42,15 +40,15 @@ export const SET_NARROW_JS = `
     return '';
   };
   const where = '寬 ' + W + ' 設定「' + key + '」';
-  if (listShown(list)) return { ok: false, why: where + '開著時應只顯示右邊（名單不該露出）' };
+  if (!listShown(list) || shown(chat)) return { ok: false, why: where + '開著時應落在名單欄的窄版頁（右窗格不露出）' };
   if (!noScroll()) return { ok: false, why: where + '出現橫向捲動：' + document.documentElement.scrollWidth };
-  const c1 = cut(root, true);
+  const c1 = cut(root, false);
   if (c1) return { ok: false, why: where + '：' + c1 };
-  const back = chat.querySelector('button[aria-label="返回名單"]');
-  if (!shown(back) || back.disabled) return { ok: false, why: where + '沒有可按的「返回名單」鈕' };
-  back.click(); await sleep(400);
-  if (!listShown(list) || shown(chat)) return { ok: false, why: where + '按返回名單後應只剩名單' };
-  if (!noScroll()) return { ok: false, why: where + '返回名單後出現橫向捲動：' + document.documentElement.scrollWidth };
+  const up = root.querySelector('.m-head button[aria-label="返回"]');
+  if (!shown(up) || up.disabled) return { ok: false, why: where + '沒有可按的返回鈕' };
+  up.click(); await sleep(500);
+  if (list.querySelector('.nf-host') || !shown(list.querySelector('.nf-home'))) return { ok: false, why: where + '按返回後應回到設定清單' };
+  if (!noScroll()) return { ok: false, why: where + '返回後出現橫向捲動：' + document.documentElement.scrollWidth };
   const c2 = cut(list, false);
   if (c2) return { ok: false, why: where + '返回後的名單：' + c2 };
   const setTab = list.querySelector('.m-tabs button[data-tab="me"]');
