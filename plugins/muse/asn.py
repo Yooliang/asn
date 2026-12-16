@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 DEFAULT_RELAY_URL = "https://relay.myasn.app"
+USER_AGENT = "asn-client/1"
 LEGACY_RELAY_URL = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
 _migration_notice_printed = False
 OFFICIAL_RELAY_HOSTS = frozenset(
@@ -167,6 +168,7 @@ def build_request(action, config, method="GET", body=None, query="", env=None):
     url = f"{config.relay_url}?action={urllib.parse.quote(action)}{query}"
     data = json.dumps(body).encode("utf-8") if body is not None else None
     request = urllib.request.Request(url, data=data, method=method)
+    request.add_header("User-Agent", USER_AGENT)
     if data is not None:
         request.add_header("content-type", "application/json")
     attach_credential(request, config, env=env)
@@ -336,6 +338,7 @@ def upload_attachments(paths, config):
         if status >= 400 or not att_id or not upload_url_allowed(url, config):
             raise ValueError(f"attach_init_failed:{name}")
         put = urllib.request.Request(url, data=raw, method="PUT")
+        put.add_header("User-Agent", USER_AGENT)
         put.add_header("content-type", "image/webp")
         try:
             with urllib.request.build_opener(NoRedirect()).open(put, timeout=60) as response:

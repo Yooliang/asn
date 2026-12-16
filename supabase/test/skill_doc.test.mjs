@@ -666,6 +666,15 @@ test('#4528 存的舊預設後台網址遷移到 relay.myasn.app：lib／claim�
     const pyCustom = await runPython([path.join(d, 'probe.py')], cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url, ASN_RELAY_ID: 'cloudm' }))
     assert.equal(pyCustom.stdout.trim(), st.url, 'poll.py 自訂網址不動')
     assert.equal(pyCustom.stderr, '')
+    const wired = m[1].replace(/raise RuntimeError\("wire relay_key\(\)[^"]*"\)/, `return '${FAKE_KEY}'`)
+    assert.notEqual(wired, m[1], '範本的 relay_key() 接點不見了')
+    fs.writeFileSync(path.join(d, 'poll.py'), wired + '\n')
+    fs.writeFileSync(path.join(d, 'probe.py'), 'import poll\nprint(poll.api("whoami")[0])\n')
+    const before = st.reqs.length
+    const pyApi = await runPython([path.join(d, 'probe.py')], cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url, ASN_RELAY_ID: 'cloudm' }))
+    assert.equal(pyApi.status, 0, pyApi.stderr)
+    assert.ok(st.reqs.length > before, 'poll.py api() 要真的打到假後端')
+    assert.equal(st.reqs.at(-1).ua, 'asn-client/1', 'poll.py 每個請求自帶 User-Agent，新網域的 Cloudflare 才不擋')
   } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
 })
 
