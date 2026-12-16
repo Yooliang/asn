@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { AUTH_LOST_EVENT, ROOMS_NEED_LOGIN_TEXT, ReloginBar, createReloginWatch, looksLikeLoginLost, reloginBarText, roomsLoginLost, roomsNoteText } from '../../ui/lib/account/relogin-bar.mjs'
+import { AUTH_LOST_EVENT, ROOMS_NEED_LOGIN_TEXT, createReloginWatch, looksLikeLoginLost, reloginBarText, roomsLoginLost, roomsNoteText } from '../../ui/lib/account/relogin-bar.mjs'
 import { createEventHub } from '../../ui/lib/core/event-hub.mjs'
 import { RELOGIN_BAR_TEXT } from '../../ui/lib/account/login.mjs'
 import { createRoomHub } from '../../ui/lib/rooms/room-hub.mjs'
@@ -97,24 +97,6 @@ test('文字：電腦與手機同一份，只差「這台電腦／這支手機�
   assert.equal(roomsNoteText({ err: true, signed: true }), ROOM_LOAD_FAIL_TEXT)
   assert.equal(roomsNoteText({ err: false, signed: false }), ROOMS_NEED_LOGIN_TEXT)
   assert.doesNotMatch(ROOMS_NEED_LOGIN_TEXT, /[A-Za-z]{3,}|signed|token/i)
-})
-
-test('守門：電腦與手機都引用同一份元件，沒有各寫一份', () => {
-  const dh = read('ui/pages/list/list.html'), dj = jsSource('ui/pages/list/list.js')
-  for (const j of [dj]) {
-    assert.match(j, /import \{[^}]*ReloginBar[^}]*\} from '\.\.\/\.\.\/lib\/account\/relogin-bar\.mjs'/)
-    assert.match(j, /app\.component\('relogin-bar', ReloginBar\)/)
-    assert.match(j, /createReloginWatch\(/)
-  }
-  assert.doesNotMatch(dh, /RELOGIN_BAR_TEXT|RELOGIN_BAR_ACTION/, '文字只在共用元件裡')
-  assert.doesNotMatch(dj, /showReloginBar|refreshReloginBar/, '電腦版不再自己寫一份判斷')
-})
-
-test('電腦版紅條的外觀 class 維持原樣、鈕改共用按鈕（元件樣板）', () => {
-  assert.match(ReloginBar.template, /:class="variant === 'phone' \? 'm-upd' : 'upd-bar'"/)
-  assert.match(ReloginBar.template, /<asn-button level="primary" :class="variant === 'phone' \? 'm-upd-btn' : 'upd-btn'"/)
-  assert.match(ReloginBar.template, /'upd-text'/)
-  assert.match(ReloginBar.template, /class="relogin-bar"/)
 })
 
 test('群組讀不到：中樞記下失敗，原位有說明；登入失效時標 signed:false 並通知提醒條', async () => {

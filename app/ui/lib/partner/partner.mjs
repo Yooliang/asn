@@ -38,6 +38,8 @@ export function pendingFriend({ node, device, name, profileId, mode, launchDispl
   }
 }
 
+export const withLaunchId = (pending, pendId, launchId) => pending.map(p => (p.id === pendId ? { ...p, launchId } : p))
+
 export function applyLaunchStuck(pending, tracks, rows) {
   let changed = false
   const next = pending.map(p => {

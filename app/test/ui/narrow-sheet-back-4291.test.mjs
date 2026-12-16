@@ -1,0 +1,212 @@
+import { test, after } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { cases } from '../partner-menu-cases.mjs'
+import { mountComponent } from '../helpers/render.mjs'
+import { createNarrowBack } from '../../ui/lib/roster/narrow-back.mjs'
+import { createNarrowFourth, narrowFourthState } from '../../ui/lib/roster/narrow-fourth.mjs'
+import { createCloudClaim } from '../../ui/lib/account/cloud-claim.mjs'
+
+const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
+const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
+globalThis.Vue = probe.Vue
+const { useNarrowChat } = await import('../../ui/pages/list/use-narrow-chat.mjs')
+const { bindNarrowClaimBack } = await import('../../ui/pages/list/narrow-claim-back.mjs')
+const { reactive, ref, computed, nextTick } = probe.Vue
+after(() => {
+  probe.unmount()
+  if (hadVue) Object.defineProperty(globalThis, 'Vue', hadVue); else delete globalThis.Vue
+})
+
+const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const settle = async () => { for (let i = 0; i < 6; i++) { await new Promise(done => setTimeout(done, 0)); await nextTick() } }
+const CASE = new Map(cases().map(c => [c.name, c])).get('claude|idle|P|ok')
+const USAGE_V = { mode: 'none', none: '無用量資料' }
+const SLOT = { node: 't5-cloud1', label: 'Claude 雲端-AB12' }
+const CHANNELS = { channels: [{ key: 'main', name: 'Claude', self: false, joined: null }] }
+const BIND = { vendor: 'claude', account: 'me@example.com' }
+const ACCOUNTS_PAGE = { kind: 'acct', node: '' }
+
+function rig({ narrow = true, column = 'chat' } = {}) {
+  const entries = [{ state: null }]
+  let idx = 0
+  const queue = []
+  const history = {
+    get state() { return entries[idx].state },
+    pushState(s) { entries.splice(idx + 1); entries.push({ state: structuredClone(s) }); idx = entries.length - 1 },
+    replaceState(s) { entries[idx] = { state: structuredClone(s) } },
+    back() { queue.push(-1) },
+    go(d) { if (d) queue.push(d) },
+  }
+  const env = { narrow, column }
+  const nav = reactive({ sheet: '' })
+  const back = createNarrowBack({ history, isNarrow: () => env.narrow, column: () => (env.narrow ? env.column : ''), hasChat: () => true, showList() { env.column = 'list' }, showChat() { env.column = 'chat' }, setSheet: record => { nav.sheet = record } })
+  const fourthSt = reactive(narrowFourthState())
+  const fourth = createNarrowFourth({ history, st: fourthSt, isNarrow: () => env.narrow, column: () => (env.narrow ? env.column : ''), showList() { env.column = 'list' } })
+  const flush = () => {
+    while (queue.length) {
+      const to = Math.max(0, Math.min(entries.length - 1, idx + queue.shift()))
+      if (to === idx) continue
+      idx = to
+      back.onPop(entries[idx].state)
+      fourth.onPop(entries[idx].state)
+    }
+  }
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'history')
+  Object.defineProperty(globalThis, 'history', { value: history, configurable: true, writable: true })
+  return {
+    env, nav, back, fourth, fourthSt, flush,
+    sheetNav: { nav, push: record => back.pushSheet(record), gate: { busy: () => back.busy() || fourth.busy(), whenSettled: () => Promise.all([back.whenSettled(), fourth.whenSettled()]).then(() => {}) } },
+    depth: () => idx,
+    pending: () => queue.length,
+    records: record => entries.slice(0, idx + 1).filter(e => e.state?.asnNarrowSheet === record).length,
+    press: () => { history.back(); flush() },
+    end: () => { if (had) Object.defineProperty(globalThis, 'history', had); else delete globalThis.history },
+  }
+}
+
+function usageRig() {
+  assert.ok(CASE, '對照表少了 claude|idle|P|ok')
+  const t = rig()
+  t.back.enter()
+  const resets = []
+  const other = { id: 'P/other', nick: 'other', node: 'P', status: 'idle', partnerId: 'p_00000000000000000099' }
+  const ui = reactive({ active: CASE.friend.id })
+  const paneState = reactive({ usageV: USAGE_V, keyRowShown: false, urlRow: null, jumpMember() {}, usageSince() {}, usageRecalc() {}, usageSinceReset() { resets.push(ui.active) } })
+  const api = useNarrowChat({
+    ui, paneOnly: ref('chat'), mergedTabs: ref([CASE.friend, other]), skin: ref('aero'), askBox: ref(null),
+    paneOf: () => paneState, opsCtx: computed(() => CASE.ctx), refreshOpsCtx() {}, runOp() {}, openGroup() {},
+    voice: { state: { mic: { phase: 'idle' }, tts: { error: '' } }, speak() {} },
+    sheetNav: t.sheetNav,
+  })
+  return { ...t, api, ui, paneState, resets }
+}
+
+function claimRig(opts) {
+  const t = rig(opts)
+  const api = { channels: async () => CHANNELS, invite: async () => ({}), peek: async () => ({}), claim: async () => ({}) }
+  const flow = createCloudClaim({ api, reactive })
+  bindNarrowClaimBack({ flow, sheetNav: t.sheetNav })
+  return { ...t, flow }
+}
+
+test('#4291 窄版用量抽屜：開抽屜推一筆記錄，返回鍵只收抽屜、人還在對話，就地確認歸零', async () => {
+  const t = usageRig()
+  try {
+    const base = t.depth()
+    t.api.openUsage()
+    await settle()
+    assert.equal(t.api.usageOpen.value, true)
+    assert.deepEqual([t.nav.sheet, t.depth(), t.records('usage')], ['usage', base + 1, 1], '開抽屜多一筆記錄')
+    t.api.openUsage()
+    await settle()
+    assert.equal(t.depth(), base + 1, '已開著再叫不再推')
+    t.press()
+    await settle()
+    assert.deepEqual([t.api.usageOpen.value, t.nav.sheet, t.depth(), t.pending()], [false, '', base, 0], '返回鍵收起抽屜、沒有多退')
+    assert.equal(t.back.pushed(), true, '還在對話那一筆上')
+    assert.equal(t.env.column, 'chat', '人還在對話')
+    assert.deepEqual(t.resets, [CASE.friend.id], '收起時就地確認歸零')
+  } finally { t.end() }
+})
+
+test('#4291 窄版用量抽屜：點外面收起、或換了對話對象自動收起，都退掉那一筆記錄，不留殘記錄', async () => {
+  const scenes = [
+    ['點外面或關閉鈕', t => t.api.closeUsage()],
+    ['換了對話對象', t => { t.ui.active = 'P/other' }],
+    ['用量不能看了', t => { t.paneState.usageV = null }],
+  ]
+  for (const [why, change] of scenes) {
+    const t = usageRig()
+    try {
+      const base = t.depth()
+      t.api.openUsage()
+      await settle()
+      assert.equal(t.depth(), base + 1, why)
+      change(t)
+      await settle()
+      assert.equal(t.api.usageOpen.value, false, why + '：抽屜收起')
+      assert.equal(t.pending(), 1, why + '：叫了退一筆')
+      t.flush()
+      await settle()
+      assert.deepEqual([t.nav.sheet, t.depth(), t.records('usage'), t.env.column], ['', base, 0, 'chat'], why + '：記錄退乾淨、人還在對話')
+    } finally { t.end() }
+  }
+})
+
+test('#4291 窄版加入夥伴框：從設定頁的帳號卡開，推一筆記錄；返回鍵只關框，設定頁還在', async () => {
+  const t = claimRig({ column: 'list' })
+  try {
+    assert.equal(t.fourth.open(ACCOUNTS_PAGE), true, '前提：開了設定頁')
+    t.flush()
+    const base = t.depth()
+    t.flow.partners.show(SLOT)
+    await settle()
+    assert.deepEqual([t.flow.partners.state.open, t.nav.sheet, t.depth(), t.records('partners')], [true, 'partners', base + 1, 1], '開框多一筆記錄')
+    t.press()
+    await settle()
+    assert.deepEqual([t.flow.partners.state.open, t.nav.sheet, t.depth(), t.pending()], [false, '', base, 0], '返回鍵關框、沒有多退')
+    assert.equal(t.fourthSt.viewing, true, '設定頁還在')
+  } finally { t.end() }
+})
+
+test('#4291 窄版加入夥伴框與配對框：按取消關框時退掉那一筆記錄；同一個框連開兩次只推一筆', async () => {
+  for (const [name, open, close, state] of [
+    ['partners', f => f.partners.show(SLOT), f => f.partners.hide(), f => f.partners.state],
+    ['claim', f => f.show(BIND), f => f.hide(), f => f.state],
+  ]) {
+    const t = claimRig()
+    try {
+      t.back.enter()
+      const base = t.depth()
+      open(t.flow)
+      await settle()
+      open(t.flow)
+      await settle()
+      assert.deepEqual([state(t.flow).open, t.nav.sheet, t.depth(), t.records(name)], [true, name, base + 1, 1], name + '：只推一筆')
+      close(t.flow)
+      await settle()
+      assert.equal(t.pending(), 1, name + '：關框叫了退一筆')
+      t.flush()
+      await settle()
+      assert.deepEqual([state(t.flow).open, t.nav.sheet, t.depth(), t.records(name), t.env.column], [false, '', base, 0, 'chat'], name + '：記錄退乾淨、人還在對話')
+    } finally { t.end() }
+  }
+})
+
+test('#4291 配對框：按返回鍵只關框、人還在對話', async () => {
+  const t = claimRig()
+  try {
+    t.back.enter()
+    const base = t.depth()
+    t.flow.show(BIND)
+    await settle()
+    assert.deepEqual([t.flow.state.open, t.nav.sheet, t.depth()], [true, 'claim', base + 1])
+    t.press()
+    await settle()
+    assert.deepEqual([t.flow.state.open, t.nav.sheet, t.depth(), t.env.column], [false, '', base, 'chat'])
+  } finally { t.end() }
+})
+
+test('#4291 寬版（並排）開加入夥伴框與配對框：照常開、不推記錄；關掉也不退記錄', async () => {
+  const t = claimRig({ narrow: false })
+  try {
+    const base = t.depth()
+    t.flow.partners.show(SLOT)
+    await settle()
+    assert.deepEqual([t.flow.partners.state.open, t.nav.sheet, t.depth()], [true, '', base])
+    t.flow.partners.hide()
+    t.flow.show(BIND)
+    await settle()
+    assert.deepEqual([t.flow.state.open, t.nav.sheet, t.depth()], [true, '', base])
+    t.flow.hide()
+    await settle()
+    assert.deepEqual([t.flow.state.open, t.pending(), t.depth()], [false, 0, base])
+  } finally { t.end() }
+})
+
+test('#4291 清單頁真的接上：配對流程交給 bindNarrowClaimBack，用窄版那一份返回記錄', () => {
+  const js = read('../../ui/pages/list/list.js')
+  assert.match(js, /const cloudClaim = createCloudClaim\(\{ api: cloudApi, reactive \}\)\n\s+bindNarrowClaimBack\(\{ flow: cloudClaim, sheetNav: \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \} \}\)/)
+  assert.match(js, /useNarrowChat\(\{[^\n]*sheetNav: \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \}/)
+})
