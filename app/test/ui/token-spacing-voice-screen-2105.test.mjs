@@ -55,7 +55,7 @@ function usesClass(text, cls) {
 
 function loadsKitCss(html) {
   const bare = html.replace(/<!--[\s\S]*?(?:--!?>|$)/g, '')
-  return /<link\b(?:[^>"']|"[^"]*"|'[^']*')*?(?<![\w:-])href\s*=\s*(?:"(?:[^"]*\/)?themes\/base\/kit\.css(?:[?#][^"]*)?\s*"|'(?:[^']*\/)?themes\/base\/kit\.css(?:[?#][^']*)?\s*'|(?:[^\s"'`=<>]*\/)?themes\/base\/kit\.css(?:[?#][^\s"'`=<>]*)?(?=[\s/>]))/i.test(bare)
+  return /<link\b(?:[^>"']|"[^"]*"|'[^']*')*?(?<![\w:-])href\s*=\s*(?:"(?:[^"]*\/)?themes\/base\/kit\.css(?:[?#][^"]*)?\s*"|'(?:[^']*\/)?themes\/base\/kit\.css(?:[?#][^']*)?\s*'|(?:[^\s"'`=<>]*\/)?themes\/base\/kit\.css(?:[?#][^\s"'`=<>]*)?(?=[\s>]))/i.test(bare)
 }
 
 function kitlessClassViolations(html, files, classes) {
@@ -162,5 +162,8 @@ test('#2105 toast kit.css 判定：註釋裡的假連結不算載入，子目錄
   assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css">'), true)
   assert.equal(loadsKitCss("<link href='../../themes/base/kit.css'>"), true)
   assert.equal(loadsKitCss('<LINK HREF=../../themes/base/kit.css>'), true)
+  assert.equal(loadsKitCss('<link href=../../themes/base/kit.css/>'), false)
+  assert.equal(loadsKitCss('<link href="../../themes/base/kit.css"/>'), true)
+  assert.equal(loadsKitCss('<link href=../../themes/base/kit.css />'), true)
   assert.deepEqual(kitlessClassViolations('<link rel="stylesheet" href="../../themes/base/kit.css">', files, ['voice-screen']), [])
 })
