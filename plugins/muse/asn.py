@@ -16,7 +16,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 DEFAULT_RELAY_URL = "https://relay.myasn.app"
+USER_AGENT = "asn-client/1"
 LEGACY_RELAY_URL = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
+_migration_notice_printed = False
 OFFICIAL_RELAY_HOSTS = frozenset(
     urllib.parse.urlparse(url).hostname
     for url in (DEFAULT_RELAY_URL, LEGACY_RELAY_URL))
@@ -85,6 +87,7 @@ class Config:
 
 
 def load_config(env=None, config_path=None):
+    global _migration_notice_printed
     env = os.environ if env is None else env
     path = config_path or env.get("ASN_MUSE_CONFIG", "")
     values = {}
@@ -108,14 +111,26 @@ def load_config(env=None, config_path=None):
     config = Config(**{k: v for k, v in values.items() if k in CONFIG_FIELDS})
     migrated = migrate_relay_url(config.relay_url)
     if migrated != config.relay_url:
-        print("存的舊預設收發室網址已改用 " + DEFAULT_RELAY_URL, file=sys.stderr)
+        if not _migration_notice_printed:
+            print("存的舊預設收發室網址已改用 " + DEFAULT_RELAY_URL, file=sys.stderr)
+            _migration_notice_printed = True
         config.relay_url = migrated
     validate_relay_url(config.relay_url)
     return config
 
 
 def migrate_relay_url(url):
-    if isinstance(url, str) and url.strip().rstrip("/") == LEGACY_RELAY_URL:
+    if not isinstance(url, str):
+        return url
+    try:
+        parsed = urllib.parse.urlparse(url.strip())
+        port = parsed.port
+    except ValueError:
+        return url
+    legacy_host = urllib.parse.urlparse(LEGACY_RELAY_URL).hostname
+    if (parsed.scheme.lower() == "https" and (parsed.hostname or "") == legacy_host
+            and not parsed.username and not parsed.password and port in (None, 443)
+            and parsed.path.rstrip("/") == "/functions/v1/relay"):
         return DEFAULT_RELAY_URL
     return url
 
@@ -153,6 +168,7 @@ def build_request(action, config, method="GET", body=None, query="", env=None):
     url = f"{config.relay_url}?action={urllib.parse.quote(action)}{query}"
     data = json.dumps(body).encode("utf-8") if body is not None else None
     request = urllib.request.Request(url, data=data, method=method)
+    request.add_header("User-Agent", USER_AGENT)
     if data is not None:
         request.add_header("content-type", "application/json")
     attach_credential(request, config, env=env)
@@ -322,6 +338,7 @@ def upload_attachments(paths, config):
         if status >= 400 or not att_id or not upload_url_allowed(url, config):
             raise ValueError(f"attach_init_failed:{name}")
         put = urllib.request.Request(url, data=raw, method="PUT")
+        put.add_header("User-Agent", USER_AGENT)
         put.add_header("content-type", "image/webp")
         try:
             with urllib.request.build_opener(NoRedirect()).open(put, timeout=60) as response:

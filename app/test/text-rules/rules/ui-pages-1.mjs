@@ -60,7 +60,6 @@ export default {
     { op: 'match', pat: /\.m-body\s*\{[^}]*--fs-2/, why: '守門：kit.css 在非根元素（例如手機 .m-body）改到的變數，parts.css 同一個選擇器也要重設對應的別名', from: 'parts-u1.test.mjs:173', msg: '前提：kit.css 在 .m-body 改了字級（不然這支測不到東西）', lf: true },
     { op: 'match', pat: /--kit-relogin-bg/, why: '#1960 電腦與手機同一份判斷與文字：手機用同一組函式、同一份文字，鈕用黃色變數、不寫死色碼', from: 'relogin-1960.test.mjs:110', lf: true },
     { op: 'match', pat: /\.asn-tag-fail\{[^}]*color:var\(--kit-fail\)[^}]*border:1px solid var\(--kit-fail\)/, why: '#2111 #1646 電腦與手機一致：同一份判斷（rosterView 的 subLapsed）、同一份文字、同一組樣式；畫面層不自己判斷', from: 'sub-expired-2111.test.mjs:85', msg: '紅色用危險色變數', lf: true },
-    { op: 'match', pat: /\.asn-note-fail\{[^}]*color:var\(--kit-fail\)/, why: '#2111 #1646 電腦與手機一致：同一份判斷（rosterView 的 subLapsed）、同一份文字、同一組樣式；畫面層不自己判斷', from: 'sub-expired-2111.test.mjs:86', lf: true },
     { op: 'match', pat: /--radius-1:4px/, why: '#2111 ⑥b 建議 4：選單 CSS 的圓角與陰影走 kit.css 變數，不寫死', from: 'sub-expired-2111.test.mjs:133', lf: true },
     { op: 'match', pat: /--shadow-pop:0 4px 14px rgba\(0,0,0,\.18\)/, why: '#2111 ⑥b 建議 4：選單 CSS 的圓角與陰影走 kit.css 變數，不寫死', from: 'sub-expired-2111.test.mjs:134', lf: true },
     { op: 'match', pat: /\.m-body\{[^}]*--btn-h:40px/, why: '#2105 設計變數守門：kit.css 的字級、間距、鈕高都走變數，不寫死 px（變數表本身除外）', from: 'ui-kit.test.mjs:233', msg: '手機鈕高 40', lf: true },

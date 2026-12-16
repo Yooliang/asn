@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import { SCENARIOS } from '../smoke/smoke-lib.mjs'
-import { shotScenarioSource } from '../smoke/lib/scenario-page.mjs'
+import { adStillSource, shotScenarioSource } from '../smoke/lib/scenario-page.mjs'
+import { AD_MS } from '../../ui/lib/roster/tabs.mjs'
 import { scenarioSkin, scenarioWidth, shotScenarios, storageSeedSource } from '../smoke/shots/ui-shots-lib.mjs'
 
 const makeStorage = entries => {
@@ -40,6 +41,19 @@ test('畫面比對開頁時帶著依情境外觀的預寫腳本', () => {
   for (const s of standalone) assert.ok(shotScenarioSource(s).endsWith(storageSeedSource(scenarioSkin(s))), s.name)
   const driver = fs.readFileSync(new URL('../smoke/shots/ui-shots.mjs', import.meta.url), 'utf8')
   assert.match(driver, /source: shotScenarioSource\(sc\)/)
+})
+
+test('#4306 截圖時底部輪播停在第一則：只擋輪播那個間隔，其他定時照跑；每個情境都帶', () => {
+  const calls = []
+  const ctx = vm.createContext({ setInterval: (...a) => { calls.push(a); return 7 } })
+  vm.runInContext(adStillSource(), ctx)
+  assert.equal(ctx.setInterval(() => {}, AD_MS), 0)
+  assert.deepEqual(calls, [])
+  assert.equal(ctx.setInterval('其他', AD_MS + 1, '參數'), 7)
+  assert.deepEqual(calls, [['其他', AD_MS + 1, '參數']])
+  for (const s of shotScenarios(SCENARIOS)) assert.ok(shotScenarioSource(s).includes(adStillSource()), s.name)
+  const list = fs.readFileSync(new URL('../../ui/pages/list/use-tabs-prefs.mjs', import.meta.url), 'utf8')
+  assert.match(list, /setInterval\(\(\) => \{ adI\.value = nextAd\([^}]*\}, AD_MS\)/)
 })
 
 test('電腦窄版的 390 寬，三套外觀都有畫面比對情境', () => {

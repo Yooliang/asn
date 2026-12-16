@@ -11,7 +11,7 @@ import { collectFacts, CUT_WINDOW, decideRelease, pickCutCommit, renderReport } 
 import { COMMIT_PATHS, FILES, nextPatch, readVersions, taipeiDate, writeVersions } from './release-tag.mjs'
 import { checkText, LIMITS } from './site_record_check.mjs'
 import { capNotes, splitInternal } from './release_notes_tidy.mjs'
-import { TAG_VERSION_RE } from './release_line.mjs'
+import { lineTitleOf, TAG_VERSION_RE } from './release_line.mjs'
 import { DEFAULT_REPO } from './tag_check.mjs'
 
 export const OPENED_MARKER = 'ASN_RELEASE_PR_OPENED'
@@ -227,7 +227,6 @@ export function createReleasePr({ git, gh, log, warn, dryRun = false, workDir = 
 
 const VERSION_AT = /^\d+\.\d+\.\d+$/
 const TAG_KINDS = ['v', 'android-v', 'linux-v']
-export const lineTitleOf = version => `release: ${version}（發版線，不合併）`
 
 const ENABLED_LINE = /^export const RELEASE_LINE_ENABLED = true\s*$/m
 
