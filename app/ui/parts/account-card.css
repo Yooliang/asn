@@ -17,7 +17,6 @@
 .asn-acct-plan{min-width:0;overflow-wrap:anywhere;padding:1px var(--sp-2);border:1px solid var(--line);border-radius:4px;font-size:var(--fs-1);color:var(--muted)}
 .asn-acct-lost{padding:0 var(--sp-1);border:1px solid var(--kit-warn-line);border-radius:4px;font-size:var(--fs-1);font-weight:600;color:var(--kit-warn);white-space:nowrap}
 
-/* 內容：左欄固定寬、右欄吃剩下的（窗子縮到最小也不跑版） */
 .asn-acct-body{display:grid;grid-template-columns:var(--acct-left) minmax(0,1fr);align-items:stretch}
 
 /* 左欄：圓環＋額度名稱＋重置時間；兩種額度時下面接 5 小時橫條 */
@@ -59,7 +58,6 @@
 .asn-acct-reason{font-size:var(--fs-1);color:var(--muted)}
 .asn-acct-quotafail{display:block;margin-top:2px;font-size:var(--fs-1);line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
 .asn-acct .dv-devbtn{flex:none;margin-left:auto}
-/* 卡片窄到放不下兩欄（窗子拖到很窄、右邊窗格只剩一小條）：上下疊，圓環在上、設備列在下，什麼都不超出卡片 */
 @container (max-width: 340px){
   .asn-acct-body{grid-template-columns:minmax(0,1fr)}
   .asn-acct-devs{margin:0 var(--sp-3) var(--sp-3);padding:var(--sp-2) 0 0;border-left:0;border-top:1px solid var(--line)}
