@@ -118,7 +118,7 @@ test('兩頁：沒有行內腳本、行內樣式、行內事件；只載入站�
     assert.equal(scripts[0][2].trim(), '', `${f} 不能有行內腳本`)
     assert.ok(!/<style/i.test(html) && !/\sstyle=/i.test(html), `${f} 有行內樣式`)
     assert.ok(!/\son[a-z]+=/i.test(html), `${f} 有行內事件`)
-    assert.ok(!/(src|href)="https?:\/\//i.test(html), `${f} 有外部資源`)
+    assert.deepEqual([...html.matchAll(/(?:src|href)="(https?:\/\/[^"]*)"/gi)].map(m => m[1]).filter(u => u !== 'https://demo.myasn.app/'), [], `${f} 有外部資源`)
   }
 })
 
@@ -129,7 +129,8 @@ test('兩頁：讀取中與讀取失敗的提示是給人看的一句話，技�
     assert.match(js, /console\.info\(/)
     assert.doesNotMatch(js, /showStatus\([^)]*\b(e|err|error)\b[.)]/, '錯誤物件不能顯示在畫面上')
   }
-  assert.match(read('site_official/public/roadmap.html'), /id="timeline-status"[^>]*>讀取中…</)
+  assert.match(read('site_official/public/roadmap.html'), /id="matrix-status"[^>]*>讀取中…</)
+  assert.match(read('site_official/public/roadmap.html'), /id="todo-status"[^>]*>讀取中…</)
   assert.match(read('site_official/public/log.html'), /id="log-status"[^>]*>讀取中…</)
 })
 
@@ -205,22 +206,19 @@ const rowsFromSeed = () => ({
   meetings: data.meetings.map((m, i) => ({ id: i + 1, held_at: new Date(`${m.time.replace(' ', 'T')}:00+08:00`).toISOString(), ...m })),
 })
 
-test('藍圖時間軸：過去（舊到新）→ 現在 → 未來（預定版本、再來是未定版本）', () => {
-  const d = rowsFromSeed()
-  const tl = M.buildRoadmapTimeline(d.releases, d.items)
-  assert.equal(tl.past[0].version, '0.1.68', '藍圖裡「已隨 0.1.68 發佈」的項目自成一個節點')
-  assert.equal(tl.past[tl.past.length - 1].version, '0.1.94')
-  assert.equal(tl.latest, '0.1.94')
-  assert.equal(tl.earlier.length, 5)
-  assert.equal(tl.now.length, 5)
-  assert.deepEqual(tl.future.map(n => n.version), ['0.1.95'])
-  assert.equal(tl.later.length, 8)
-  // 已經發過的版本不能出現在未來
-  const t2 = M.buildRoadmapTimeline(d.releases, [...d.items, { section: 'todo', lane: 'next', status: 'planned', version: '0.1.90', body: 'x', refs: [], sort_order: 1 }])
-  assert.deepEqual(t2.future.map(n => n.version), ['0.1.95'])
+test('藍圖頁：里程碑是寫死的未來規劃（0.3 目前這版到 0.9），不讀發版記錄、不放時間軸', () => {
+  const html = read('site_official/public/roadmap.html')
+  const ms = [...html.matchAll(/<li( class="now")?><b>(\d\.\d)<\/b>/g)].map(m => [m[2], Boolean(m[1])])
+  assert.deepEqual(ms, [['0.3', true], ['0.4', false], ['0.5', false], ['0.6', false], ['0.7', false], ['0.8', false], ['0.9', false]])
+  assert.match(html, /<b>0\.4<\/b><div><strong>完整網頁版/)
+  assert.match(html, /<b>0\.7<\/b><div><strong>多語系/)
+  assert.ok(!html.includes('id="timeline"'))
+  const js = read('site_official/public/timeline/roadmap.mjs')
+  assert.doesNotMatch(js, /releases|buildRoadmapTimeline|roadmapTimeline/)
+  assert.equal(M.buildRoadmapTimeline, undefined)
 })
 
-test('開發日誌：只列發版、最新在上、同一天多版依版本新到舊；不含任何會議', () => {
+test('版本更新：只列發版、最新在上、同一天多版依版本新到舊；不含任何會議', () => {
   const d = rowsFromSeed()
   const log = M.buildLog(d.releases)
   assert.equal(log.length, d.releases.length)
@@ -232,10 +230,11 @@ test('開發日誌：只列發版、最新在上、同一天多版依版本新�
   assert.deepEqual(same.map(e => e.release.version), ['0.1.10', '0.1.9'])
 })
 
-test('開發日誌頁：說明與圖例只講發版，不出現會議', () => {
+test('版本更新頁：改名後沒有舊名稱，說明只講發版，不出現會議', () => {
   const html = read('site_official/public/log.html')
   assert.ok(!html.includes('會議'), 'log.html 不該出現會議')
-  assert.ok(html.includes('tl-kind release'))
+  assert.ok(html.includes('<h1>版本更新</h1>') && !html.includes('開發日誌'))
+  assert.ok(read('site_official/public/timeline/view.mjs').includes("chip('release', '發版')"))
   assert.ok(!read('site_official/public/roadmap.html').includes('發版與小會議的記錄'))
 })
 
@@ -256,7 +255,7 @@ const fakeDocument = () => {
 const textOf = n => (n.text ?? '') + (n.children ?? []).map(textOf).join('')
 const findAll = (n, pred) => [...(pred(n) ? [n] : []), ...(n.children ?? []).flatMap(c => findAll(c, pred))]
 
-test('待辦區不列已發佈的項目，時間軸照樣用它們；欄位被濾光時留著欄位、寫「目前沒有」', async () => {
+test('待辦區不列已發佈的項目；欄位被濾光時留著欄位、寫「目前沒有」', async () => {
   const d = rowsFromSeed()
   const released = [
     { item_key: 'todo-decide-x', section: 'todo', lane: 'decide', title: '已發佈的決定', body: 'a', refs: [], status: 'released', version: '0.1.94', sort_order: 1 },
@@ -270,11 +269,6 @@ test('待辦區不列已發佈的項目，時間軸照樣用它們；欄位被�
   assert.deepEqual(lanes.map(l => l.empty), [true, false, false])
   assert.equal(M.buildLanes(d.lanes, items, 'todo')[0].items.length, 1, '原本的 buildLanes 不過濾')
 
-  // 時間軸不受影響：藍圖區已發佈的項目照樣出現在過去
-  const tl = M.buildRoadmapTimeline(d.releases, items)
-  const pastItems = [...tl.earlier, ...tl.past.flatMap(n => n.items)]
-  assert.ok(pastItems.length > 0 && pastItems.every(i => i.status === 'released'))
-  assert.deepEqual(tl, M.buildRoadmapTimeline(d.releases, d.items), '時間軸結果跟加這些待辦前一樣')
 
   globalThis.document = fakeDocument()
   try {

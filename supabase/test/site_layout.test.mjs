@@ -24,7 +24,7 @@ const isInstallerLink = r => r.tag === 'a' && r.attr === 'href' && r.url.startsW
   && new RegExp(INSTALLER_HREF_RE.source).test(`href="${r.url}"`)
 const isLinuxLink = r => r.tag === 'a' && r.attr === 'href' && r.url.startsWith(UPDATE_BASE) && /\/ASN_\d+\.\d+\.\d+_amd64\.(?:AppImage|deb)$/.test(r.url)
 const PLAY_URL = 'https://play.google.com/store/apps/details?id=tw.yooliang.asn'
-const PLAY_ONLINE_URL = 'https://asnmessenger-app.web.app/'
+const PLAY_ONLINE_URL = 'https://demo.myasn.app/'
 const isPlayLink = r => r.tag === 'a' && r.attr === 'href' && (r.url === PLAY_URL || r.url === PLAY_ONLINE_URL)
 const disallowedExternal = html => externalRefs(html).filter(r => !isInstallerLink(r) && !isLinuxLink(r) && !isPlayLink(r))
 
@@ -36,10 +36,10 @@ test('各頁的共用區段與 make-layout.mjs 產生的一致（改了選單要
 })
 
 test('選單固定順序、每頁一樣：只差目前頁的 aria-current', () => {
-  assert.deepEqual(NAV.map(n => n.label), ['首頁', '功能', '畫面', '下載', '藍圖', '開發日誌', '隱私權政策', '服務條款'])
+  assert.deepEqual(NAV.map(n => n.label), ['首頁', '功能', '畫面', '下載', '藍圖', '版本更新', '隱私權政策', '服務條款'])
   const strip = h => h.replace(/ aria-current="page"/g, '')
   const headers = files.filter(f => PAGES[f].parts.includes('header')).map(f => strip(section(pageHtml(f), 'header')))
-  assert.ok(headers.length >= 6)
+  assert.ok(headers.length >= 4)
   for (const h of headers) assert.equal(h, headers[0])
   assert.equal(strip(renderHeader(null)), strip(renderHeader('home')))
 })
@@ -117,7 +117,7 @@ test('外部資源檢查：發版腳本改寫後的首頁仍符合；外部腳�
 
 test('頁尾連結各頁一致，用語不出現舊名詞', () => {
   const foot = files.filter(f => PAGES[f].parts.includes('footer')).map(f => section(pageHtml(f), 'footer'))
-  assert.equal(foot.length, 4)
+  assert.equal(foot.length, 2)
   for (const h of foot) assert.equal(h, foot[0])
   for (const f of files) assert.ok(!pageHtml(f).includes('收發室'), f)
   assert.ok(!read('site_official/make-layout.mjs').split('\n').some(l => l.includes('收發室') && !l.startsWith('//')))
@@ -156,6 +156,29 @@ test('首頁自帶頁首頁尾：用 home.css、不外連、站內連結與資�
   assert.ok(html.includes(`href="${PLAY_ONLINE_URL}"`) && html.includes(`href="${PLAY_URL}"`))
 })
 
+test('藍圖與版本更新頁用首頁的新版面：自帶頁首頁尾、home.css 加 sub.css，選單名稱與首頁一致、只高亮自己', () => {
+  const home = pageHtml('index.html')
+  const navOf = html => /<nav aria-label="主選單">[\s\S]*?<\/nav>/.exec(html)[0]
+  const labels = html => [...navOf(html).matchAll(/<a [^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map(m => m[2])
+  for (const [f, current] of [['roadmap.html', '/roadmap'], ['log.html', '/log']]) {
+    const html = pageHtml(f)
+    assert.match(html, /<link rel="stylesheet" href="\/home\.css">\s*<link rel="stylesheet" href="\/sub\.css">/)
+    assert.doesNotMatch(html, /href="\/style\.css"/)
+    assert.equal((html.match(/<header[\s>]/g) ?? []).length, 1, f)
+    assert.equal((html.match(/<footer[\s>]/g) ?? []).length, 1, f)
+    assert.deepEqual(labels(html).map(l => l.trim()), ['功能', '藍圖', '版本更新', '線上試玩', '下載'], f)
+    assert.deepEqual([...navOf(html).matchAll(/<a href="([^"]*)" aria-current="page">/g)].map(m => m[1]), [current], f)
+    assert.ok(navOf(html).includes(`href="${PLAY_ONLINE_URL}"`), f)
+    assert.ok(!pageHtml(f).includes('開發日誌'), f)
+    const fnav = /<nav class="fnav">[\s\S]*?<\/nav>/.exec(html)[0]
+    assert.equal(fnav.replace(/\s+/g, ''), /<nav class="fnav">[\s\S]*?<\/nav>/.exec(home)[0].replace(/\s+/g, '').replace('href="#features"', 'href="/#features"').replace('href="#download"', 'href="/#download"'), `${f} 頁尾選單要和首頁一樣`)
+    for (const m of html.matchAll(/\s(?:src|href)="(\/[^"#]+\.(?:webp|png|svg|ico|css|mjs))"/g)) assert.ok(fs.existsSync(pub(m[1].slice(1))), `${f}: ${m[1]} 不存在`)
+  }
+  assert.ok(home.includes('<a href="/log">版本更新</a>') && !home.includes('開發日誌'))
+  assert.ok(!home.includes('asnmessenger-app.web.app'), '首頁的線上試玩都指向 demo.myasn.app')
+  assert.equal((home.match(/href="https:\/\/demo\.myasn\.app\/"/g) ?? []).length, 3)
+})
+
 test('套用函式：缺標記區段就報錯，不悄悄略過', () => {
   assert.throws(() => applyLayout('<html></html>', PAGES['index.html']))
 })
@@ -164,6 +187,10 @@ test('所有子頁盤點：有自己 <header> 的頁面都在共用清單裡', (
   const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])
   for (const abs of walk(pub('')).filter(p => p.endsWith('.html'))) {
     const rel = path.relative(pub(''), abs).split(path.sep).join('/')
+    if (['roadmap.html', 'log.html'].includes(rel)) {
+      assert.deepEqual(PAGES[rel].parts, ['head'], `${rel} 只套共用的網站圖示`)
+      continue
+    }
     if (rel === 'index.html') {
       const html = fs.readFileSync(abs, 'utf8')
       assert.deepEqual(PAGES[rel].parts, ['head'], '首頁只套共用的網站圖示')

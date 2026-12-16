@@ -41,14 +41,17 @@ test('#4280 首頁藍圖卡片：說明那一句寫的「目前在 x.y」與現�
   assert.ok(lead.includes(`目前在 ${minorOf(appVersion)}`), `說明句要寫「目前在 ${minorOf(appVersion)}」：${lead}`)
 })
 
-test('#4280 首頁藍圖卡片的前三張名稱與版本規劃記錄的里程碑一致', () => {
+test('#4280 首頁藍圖卡片的名稱與版本規劃記錄的里程碑一致', () => {
   const plan = read('../../../docs/版本規劃.md')
   const { items } = parseRoad(home)
   const names = Object.fromEntries(items.map(i => [i.version, i.name]))
-  assert.match(plan, /0\.3 地基收尾、0\.4 多語系、0\.5 接各大模型廠商/)
+  assert.match(plan, /0\.4 改成完整網頁版.*多語系移到 0\.7.*0\.5 接各大模型廠商、0\.6 人與人與 AI 協作、0\.8 iPhone 版、0\.9 收費模式與金流/)
   assert.equal(names['0.3'], '地基')
-  assert.equal(names['0.4'], '多語系')
+  assert.equal(names['0.4'], '完整網頁版')
   assert.ok(names['0.5'].includes('模型'), names['0.5'])
+  assert.equal(names['0.7'], '多語系')
+  assert.equal(names['0.8'], 'iPhone 版')
+  assert.equal(names['0.9'], '收費與金流')
 })
 
 test('#4280 解析本身會咬人：進度標錯、說明句沒跟上都抓得到', () => {

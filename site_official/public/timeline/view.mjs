@@ -1,5 +1,5 @@
-// 藍圖頁與開發日誌頁的畫面：一律用 createElement＋textContent 建節點，資料庫內容絕不當 HTML 插入。
-// 守門測試會掃這個資料夾，不准出現 innerHTML 這類寫法。兩頁共用同一套時間軸樣式（style.css 的 .tl）。
+// 藍圖頁與版本更新頁的畫面：一律用 createElement＋textContent 建節點，資料庫內容絕不當 HTML 插入。
+// 守門測試會掃這個資料夾，不准出現 innerHTML 這類寫法。兩頁的樣式在 sub.css。
 import { parseBlocks, STATUS_LABEL, issueUrl, EMPTY_LANE_TEXT } from './model.mjs'
 
 const ATTRS = new Set(['class', 'id', 'scope', 'data-label', 'aria-label', 'aria-hidden', 'role', 'rel', 'target'])
@@ -70,50 +70,26 @@ function tlItem(kindClass, dateText, card, id) {
 }
 const chip = (cls, text) => h('span', { class: `tl-kind ${cls}` }, text)
 
-export function releaseCard(release, extraItems, version) {
-  const v = release?.version ?? version
+export function releaseCard(release) {
   const card = h('article', { class: 'glass tl-card' },
-    h('h3', null, chip('release', '發版'), v))
-  if (release) {
-    const facts = []
-    if (release.platforms?.length) facts.push(`發佈到：${release.platforms.join('、')}`)
-    if (release.commit_sha) facts.push(`發版 commit ${release.commit_sha}`)
-    if (facts.length) card.append(h('p', { class: 'tl-meta' }, facts.join('；')))
-    card.append(h('ul', null, (release.items ?? []).map(t => h('li', null, rich(t)))))
-    if (release.notes) card.append(h('div', { class: 'tl-notes' }, rich(release.notes)))
-  }
-  if (extraItems?.length) {
-    card.append(h('p', { class: 'tl-sub' }, release ? '藍圖裡的項目' : '藍圖裡隨這版發佈的項目'))
-    card.append(h('ul', null, extraItems.map(i => itemNode(i))))
-  }
+    h('h3', null, chip('release', '發版'), release.version))
+  const facts = []
+  if (release.platforms?.length) facts.push(`發佈到：${release.platforms.join('、')}`)
+  if (release.commit_sha) facts.push(`發版 commit ${release.commit_sha}`)
+  if (facts.length) card.append(h('p', { class: 'tl-meta' }, facts.join('；')))
+  card.append(h('ul', null, (release.items ?? []).map(t => h('li', null, rich(t)))))
+  if (release.notes) card.append(h('div', { class: 'tl-notes' }, rich(release.notes)))
   return card
 }
 
-function listCard(chipCls, chipText, title, items) {
-  return h('article', { class: 'glass tl-card' },
-    h('h3', null, chip(chipCls, chipText), title),
-    h('ul', null, items.map(i => itemNode(i))))
-}
-
-// 藍圖頁：過去 →「現在」→ 未來
-export function roadmapTimeline(tl) {
-  const nodes = []
-  if (tl.earlier.length) nodes.push(tlItem('is-past', '更早', listCard('done', '已完成', '更早完成的功能', tl.earlier)))
-  for (const n of tl.past) nodes.push(tlItem('is-past', n.release?.released_on ?? '已發佈', releaseCard(n.release, n.items, n.version)))
-  nodes.push(tlItem('is-now', '現在', listCard('now', '進行中', tl.latest ? `目前最新版 ${tl.latest}` : '目前', tl.now), 'now'))
-  for (const n of tl.future) nodes.push(tlItem('is-future', '預定', listCard('future', '預定', n.version, n.items)))
-  if (tl.later.length) nodes.push(tlItem('is-future', '之後', listCard('future', '規劃中', '還沒排定版本', tl.later)))
-  return h('ol', { class: 'tl' }, nodes)
-}
-
-// 開發日誌：只列發版，最新在上
+// 版本更新：只列發版，最新在上
 export function logTimeline(entries) {
   return h('ol', { class: 'tl' }, entries.map(e => tlItem('is-release', e.date, releaseCard(e.release))))
 }
 
 // ---- 待辦欄位 ----
 export function lanesView(lanes) {
-  return h('div', { class: 'road' }, lanes.map(l => h('div', { class: 'glass lane' },
+  return h('div', { class: 'lanes' }, lanes.map(l => h('div', { class: 'glass lane' },
     h('h3', null, h('span', { class: `status ${l.tone}` }, l.label)),
     l.items.length ? h('ul', null, l.items.map(i => itemNode(i))) : h('p', { class: 'lane-empty' }, EMPTY_LANE_TEXT))))
 }
