@@ -11,7 +11,6 @@ export const CAT_NEEDS = Object.freeze({
   'cat.advanced': [],
   'cat.look': [],
   'cat.notify': [],
-  'cat.voice': ['readAloud'],
   'cat.window': ['tray', 'desktopWindow'],
   'cat.launch': ['hostAgents'],
   'cat.usage': ['claudeLocalLogs'],
