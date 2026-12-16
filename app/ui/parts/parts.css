@@ -35,7 +35,7 @@
 .is-stack > .asn-sec{padding:0 var(--sp-4)}
 .asn-sec > .asn-sec-line{display:flex; flex-direction:column; align-items:flex-start; gap:var(--asn-gap-s); padding-left:calc(var(--sp-3) + 2px); font-size:var(--asn-fs)}
 .is-stack .asn-sec-line > .asn-btn{align-self:flex-end}
-.asn-sec > .asn-note{padding-left:calc(var(--sp-3) + 2px)}
+.asn-sec > .asn-note.asn-note-info{padding-left:calc(var(--sp-3) + 2px)}
 
 .asn-row{display:flex; flex-wrap:wrap; align-items:center; gap:var(--asn-gap-s); min-width:0; min-height:var(--asn-hit)}
 .asn-row-label{display:flex; flex-direction:column; min-width:0; flex:0 1 auto; font-size:var(--asn-fs); overflow-wrap:anywhere}
