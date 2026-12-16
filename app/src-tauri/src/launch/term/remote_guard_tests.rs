@@ -43,7 +43,7 @@ fn 守門_所有代答與送鍵入口都碰不到外來訊息的確認框() {
 fn 守門_本機看畫面打字_停在外來訊息框時這批字不交_也不結束打字() {
     let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
     let th = lib.split(".name(\"asn-term-input\".into())").nth(1).expect("本機送字的執行緒").split(".name(\"asn-term-view\"").next().unwrap();
-    let g = th.find("let guard = terms.remote_input_guard(&id);").expect("交之前先查畫面");
+    let g = th.find("terms.remote_input_guard(&id)").expect("交之前先查畫面");
     assert!(g < th.find("terms.view_input(&id, &text, paste)").unwrap(), "查完才交");
     let refuse = &th[g..th.find("terms.view_input(&id, &text, paste)").unwrap()];
     assert!(refuse.contains("HELD_LOCAL_REFUSED") && refuse.contains("continue;") && !refuse.contains("break"), "字不交、提示一句、打字不結束");

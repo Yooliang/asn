@@ -230,7 +230,6 @@ fn profile(command: &str, args: Vec<String>) -> Profile {
 
 pub(super) fn default_profiles() -> crate::key_tables::ProfileTable<Profile> {
     let mut m = HashMap::new();
-    // 陷阱：編號 agy 若被直接拿來用，會開到 cmd。正確對照是 gemini → agy 執行檔。
     m.insert("agy".into(), profile(r"C:\Windows\System32\cmd.exe", vec![]));
     m.insert("gemini".into(), profile("C:/bin/agy.exe", vec![]));
     m.insert("grok".into(), profile("C:/bin/grok.exe", vec!["agent".into(), "stdio".into()]));
