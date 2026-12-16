@@ -262,7 +262,7 @@ test('#4643 滿 4 小時提醒一次、滿 6 小時換下一位；提醒過不�
   const reminded = [assignAt('布丁', 0), { body: '【自動】提醒驗收人：布丁，這張單指定驗收已滿 4 小時', created_at: at(4 * HOUR) }]
   assert.equal(planVerify({ issue, comments: reminded, roster, now: 5 * HOUR }), null)
   const reassign = planVerify({ issue, comments: reminded, roster, now: 6 * HOUR })
-  assert.deepEqual(reassign, { action: 'assign', who: '芋圓', previous: '布丁', removeLabels: ['驗收-布丁'] })
+  assert.deepEqual(reassign, { action: 'assign', who: '芋圓', previous: '布丁', removeLabels: ['驗收-布丁'], authors: ['皮皮'] })
   const tool = fakeTool({})
   applyVerify(tool, 11, reassign, issue)
   assert.deepEqual(tool.calls[0], ['remove', 11, '驗收-布丁'])
@@ -398,7 +398,7 @@ test('#4643 標籤與留言不一致會修復：人工標籤不推翻、留言�
   const roster = ['布丁', '皮皮', '芋圓']
   const manual = { number: 80, ...open([LABEL_VERIFY, '領取-皮皮', '驗收-芋圓']) }
   const adopt = planVerify({ issue: manual, comments: [], roster, now: 0 })
-  assert.deepEqual(adopt, { action: 'adopt-label', who: '芋圓', previous: null, removeLabels: [] })
+  assert.deepEqual(adopt, { action: 'adopt-label', who: '芋圓', previous: null, removeLabels: [], authors: ['皮皮'] })
   const t1 = fakeTool({})
   applyVerify(t1, 80, adopt, manual)
   assert.deepEqual(t1.calls.filter(c => c[0] !== 'comment'), [], '人工標籤不拿掉也不重掛')
@@ -418,6 +418,78 @@ test('#4643 標籤與留言不一致會修復：人工標籤不推翻、留言�
   assert.deepEqual(t3.calls, [['remove', 82, '驗收-布丁']])
   const overridden = { number: 83, ...open([LABEL_VERIFY, '領取-皮皮', '驗收-芋圓']) }
   assert.equal(planVerify({ issue: overridden, comments: [assignAt('布丁', 0)], roster, now: HOUR }).action, 'adopt-label', '人工改掛別人不推翻，照人工標籤接手')
-  const ambiguous = { number: 84, ...open([LABEL_VERIFY, '領取-皮皮', '驗收-布丁', '驗收-芋圓']) }
-  assert.equal(planVerify({ issue: ambiguous, comments: [], roster, now: 0 }), null, '人工掛了兩個又沒留言，不猜')
+})
+
+test('#4643 作者只在關聯 PR 出現也持久化：指定留言寫作者名單，巡檢換人認得到、不卡認不出作者', () => {
+  const roster = ['布丁', '皮皮', '芋圓']
+  const issue = { number: 90, ...open([LABEL_VERIFY]) }
+  const first = planVerify({ issue, comments: [], roster, workload: { '芋圓': 5 }, now: 0, extraAuthors: ['皮皮'] })
+  assert.equal(first.who, '布丁')
+  const tool = fakeTool({})
+  applyVerify(tool, 90, first, issue)
+  const assignedComment = tool.calls.find(c => c[0] === 'comment')[2]
+  assert.match(assignedComment, /作者名單：皮皮。/)
+  const comments = [{ body: assignedComment, created_at: at(0) }]
+  assert.deepEqual(authorsOf(issue, comments, roster), ['皮皮'])
+  const patrolIssue = { number: 90, ...open([LABEL_VERIFY, '驗收-布丁']) }
+  const next = planVerify({ issue: patrolIssue, comments, roster, now: 6 * HOUR })
+  assert.equal(next.action, 'assign')
+  assert.equal(next.who, '芋圓')
+  assert.equal(next.previous, '布丁')
+})
+
+test('#4643 雙驗收標籤會修復不永久卡：指定加人工清殘留，沒指定留言的兩個標籤留一位拿掉其餘', () => {
+  const roster = ['布丁', '皮皮', '芋圓', '蚵仔煎']
+  const both = { number: 91, ...open([LABEL_VERIFY, '領取-皮皮', '驗收-布丁', '驗收-芋圓']) }
+  const repair = planVerify({ issue: both, comments: [assignAt('布丁', 0)], roster, now: HOUR })
+  assert.equal(repair.action, 'repair-label')
+  assert.equal(repair.who, '布丁')
+  assert.deepEqual(repair.removeLabels, ['驗收-芋圓'])
+  const t1 = fakeTool({})
+  applyVerify(t1, 91, repair, both)
+  assert.deepEqual(t1.calls[0], ['remove', 91, '驗收-芋圓'])
+  assert.match(t1.calls[1][2], /保留「驗收-布丁」/)
+  assert.match(t1.calls[1][2], /要改派請拿掉「驗收-布丁」/)
+  const overdue = planVerify({ issue: both, comments: [assignAt('布丁', 0)], roster, workload: { '芋圓': 9 }, now: 6 * HOUR })
+  assert.equal(overdue.action, 'assign')
+  assert.equal(overdue.who, '蚵仔煎')
+  assert.deepEqual(overdue.removeLabels.sort(), ['驗收-布丁', '驗收-芋圓'])
+  const unassigned = { number: 92, ...open([LABEL_VERIFY, '領取-皮皮', '驗收-布丁', '驗收-芋圓']) }
+  const adopt = planVerify({ issue: unassigned, comments: [], roster, workload: { '布丁': 3 }, now: 0 })
+  assert.equal(adopt.action, 'adopt-label')
+  assert.equal(adopt.who, '芋圓')
+  assert.deepEqual(adopt.removeLabels, ['驗收-布丁'])
+  const t2 = fakeTool({})
+  applyVerify(t2, 92, adopt, unassigned)
+  assert.deepEqual(t2.calls[0], ['remove', 92, '驗收-布丁'])
+  assert.match(t2.calls[1][2], /指定驗收人：芋圓/)
+  assert.match(t2.calls[1][2], /同時掛了/)
+  assert.match(t2.calls[1][2], /作者名單：皮皮。/)
+})
+
+test('#4643 人工驗收標籤接手前先擋：作者、小問、Gemini、不在名單者都拿掉並留言講明，認不出作者不接手', () => {
+  const roster = ['布丁', '皮皮', '芋圓']
+  for (const [label, reason] of [['驗收-皮皮', /是作者/], ['驗收-小問', /小問只收問題開單/], ['驗收-Gemini', /Gemini 是跨模型審查/], ['驗收-路人', /不在驗收人名單/]]) {
+    const issue = { number: 93, ...open([LABEL_VERIFY, '領取-皮皮', label]) }
+    const plan = planVerify({ issue, comments: [], roster, now: 0 })
+    assert.equal(plan.action, 'assign', label)
+    assert.ok(!['皮皮'].includes(plan.who), label)
+    assert.deepEqual(plan.removeLabels, [label])
+    const tool = fakeTool({})
+    applyVerify(tool, 93, plan, issue)
+    assert.deepEqual(tool.calls[0], ['remove', 93, label])
+    const text = tool.calls.find(c => c[0] === 'comment')[2]
+    assert.match(text, /擋下人工驗收標籤/)
+    assert.match(text, reason)
+  }
+  const overridden = { number: 94, ...open([LABEL_VERIFY, '領取-芋圓', '驗收-芋圓']) }
+  const repair = planVerify({ issue: overridden, comments: [assignAt('布丁', 0)], roster, now: HOUR })
+  assert.equal(repair.action, 'repair-label')
+  assert.equal(repair.who, '布丁')
+  assert.deepEqual(repair.removeLabels, ['驗收-芋圓'])
+  const t2 = fakeTool({})
+  applyVerify(t2, 94, repair, overridden)
+  assert.match(t2.calls.find(c => c[0] === 'comment')[2], /擋下人工驗收標籤.*是作者/)
+  const unknown = { number: 95, ...open([LABEL_VERIFY, '驗收-布丁']) }
+  assert.equal(planVerify({ issue: unknown, comments: [], roster, now: 0 }).action, 'author-unknown')
 })

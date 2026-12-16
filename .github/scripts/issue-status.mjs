@@ -82,8 +82,13 @@ export function authorsOf(issue, comments = [], roster = [], extra = []) {
   const found = new Set(extra.filter(who => known.has(who)))
   for (const name of labelNames(issue)) if (name.startsWith(CLAIM_PREFIX)) found.add(name.slice(CLAIM_PREFIX.length))
   for (const c of comments) {
-    const who = String(c.body ?? '').trimStart().match(CLAIM_COMMENT_RE)?.[1]
+    const body = String(c.body ?? '').trimStart()
+    const who = body.match(CLAIM_COMMENT_RE)?.[1]
     if (who && known.has(who)) found.add(who)
+    if (ASSIGN_RE.test(body)) {
+      const listed = body.match(/作者名單：([^\s。；;]+)/)?.[1]
+      if (listed) for (const author of listed.split('、')) if (author) found.add(author)
+    }
   }
   for (const m of String(issue?.body ?? '').matchAll(AUTHOR_LINE_RE)) if (known.has(m[1])) found.add(m[1])
   if (known.has(issue?.user?.login)) found.add(issue.user.login)
@@ -139,45 +144,80 @@ export function planVerify({ issue, comments = [], roster = [], workload = {}, n
   const { assigned, assignees, reminded, result, authorUnknown } = verifyState(comments)
   if (result && assigned && result.at >= assigned.at) return null
   const authors = authorsOf(issue, comments, roster, extraAuthors)
-  const labelled = verifierLabels(issue).map(name => name.slice(VERIFIER_PREFIX.length))
+  const labelled = verifierLabels(issue).map(label => label.slice(VERIFIER_PREFIX.length))
   const unknownPlan = () => authorUnknown ? null : { action: 'author-unknown', who: null, previous: assigned?.who ?? null, removeLabels: [] }
-  const reassign = () => {
+  const rejectReason = who => authors.includes(who) ? '是作者，不能驗自己的單'
+    : who === '小問' ? '小問只收問題開單，不當驗收人'
+    : who === 'Gemini' ? 'Gemini 是跨模型審查，不在本機驗收'
+    : !roster.includes(who) ? '不在驗收人名單（沒有領取標籤）' : null
+  const rejectNotice = list => `擋下人工驗收標籤：${list.map(who => `「${VERIFIER_PREFIX}${who}」${rejectReason(who)}`).join('、')}，已拿掉。`
+  const assignPlan = (who, previous, removeLabels, notice) => ({ action: 'assign', who, previous, removeLabels, authors, ...(notice ? { notice } : {}) })
+  const adoptPlan = (who, previous, removeLabels, notice) => ({ action: 'adopt-label', who, previous, removeLabels, authors, ...(notice ? { notice } : {}) })
+  const reassign = notice => {
     if (!authors.length) return unknownPlan()
     const seed = (issue.number ?? 0) + assignees.length
     const who = pickVerifier({ roster, exclude: [...authors, ...assignees], workload, seed })
       ?? pickVerifier({ roster, exclude: [...authors, assigned.who], workload, seed })
-    if (!who) return null
-    return { action: 'assign', who, previous: assigned.who, removeLabels: labelled.filter(w => assignees.includes(w)).map(w => VERIFIER_PREFIX + w) }
+    if (!who) return notice ? { action: 'repair-label', who: assigned.who, previous: null, removeLabels: labelled.filter(candidate => candidate !== assigned.who).map(candidate => VERIFIER_PREFIX + candidate), ...(labelled.includes(assigned.who) ? { addLabel: false } : {}), notice } : null
+    return assignPlan(who, assigned.who, labelled.filter(candidate => candidate !== who).map(candidate => VERIFIER_PREFIX + candidate), notice)
   }
   if (!assigned) {
-    if (labelled.length === 1) return { action: 'adopt-label', who: labelled[0], previous: null, removeLabels: [] }
-    if (labelled.length > 1) return null
+    if (labelled.length) {
+      if (!authors.length) return unknownPlan()
+      const eligible = labelled.filter(who => !rejectReason(who))
+      const rejected = labelled.filter(who => rejectReason(who))
+      if (eligible.length === 1) {
+        const notice = labelled.length > 1 ? `${rejected.length ? rejectNotice(rejected) : ''}照人工標籤保留「${VERIFIER_PREFIX}${eligible[0]}」。` : undefined
+        return adoptPlan(eligible[0], null, rejected.map(who => VERIFIER_PREFIX + who), notice)
+      }
+      if (eligible.length > 1) {
+        const who = pickVerifier({ roster: eligible, exclude: [], workload, seed: issue.number ?? 0 })
+        const others = labelled.filter(candidate => candidate !== who)
+        const notice = `這張同時掛了 ${labelled.map(candidate => `「${VERIFIER_PREFIX}${candidate}」`).join('、')}，照手上單數與輪流保留「${VERIFIER_PREFIX}${who}」，拿掉其餘驗收標籤${rejected.length ? `（${rejected.map(candidate => `「${VERIFIER_PREFIX}${candidate}」${rejectReason(candidate)}`).join('、')}）` : ''}。`
+        return adoptPlan(who, null, others.map(candidate => VERIFIER_PREFIX + candidate), notice)
+      }
+      const who = pickVerifier({ roster, exclude: authors, workload, seed: issue.number ?? 0 })
+      if (who) return assignPlan(who, null, labelled.map(candidate => VERIFIER_PREFIX + candidate), rejectNotice(labelled))
+      return { action: 'reject-label', who: null, previous: null, removeLabels: labelled.map(candidate => VERIFIER_PREFIX + candidate), notice: `${rejectNotice(labelled)}名單裡也沒有其他非作者可指定。` }
+    }
     if (!authors.length) return unknownPlan()
     const who = pickVerifier({ roster, exclude: authors, workload, seed: issue.number ?? 0 })
-    return who ? { action: 'assign', who, previous: null, removeLabels: [] } : null
+    return who ? assignPlan(who, null, []) : null
   }
   const age = now - assigned.at
-  const stale = labelled.filter(w => w !== assigned.who && assignees.includes(w))
-  const manual = labelled.filter(w => w !== assigned.who && !assignees.includes(w))
-  if (!labelled.includes(assigned.who) && manual.length === 1 && labelled.length === 1) {
-    return { action: 'adopt-label', who: manual[0], previous: assigned.who, removeLabels: [] }
+  const extras = labelled.filter(who => who !== assigned.who)
+  if (!labelled.includes(assigned.who) && labelled.length === 1) {
+    const manual = labelled[0]
+    const reason = rejectReason(manual)
+    if (reason) {
+      const notice = `${rejectNotice([manual])}照原指定保留 ${assigned.who}。`
+      if (age >= REASSIGN_AFTER_MS && authors.length) return reassign(notice)
+      return { action: 'repair-label', who: assigned.who, previous: null, removeLabels: [VERIFIER_PREFIX + manual], notice }
+    }
+    if (!authors.length) return unknownPlan()
+    return adoptPlan(manual, assigned.who, [])
   }
-  if (manual.length && !labelled.includes(assigned.who)) return null
   if (age >= REASSIGN_AFTER_MS) return reassign()
-  if (!labelled.includes(assigned.who)) {
-    return { action: 'repair-label', who: assigned.who, previous: null, removeLabels: stale.map(w => VERIFIER_PREFIX + w) }
+  if (extras.length) {
+    const manualExtra = extras.some(who => !assignees.includes(who))
+    return { action: 'repair-label', who: assigned.who, previous: null, removeLabels: extras.map(who => VERIFIER_PREFIX + who), ...(labelled.includes(assigned.who) ? { addLabel: false } : {}), ...(manualExtra ? { notice: `這張同時掛了 ${labelled.map(who => `「${VERIFIER_PREFIX}${who}」`).join('、')}，照指定留言保留「${VERIFIER_PREFIX}${assigned.who}」，拿掉其餘驗收標籤；要改派請拿掉「${VERIFIER_PREFIX}${assigned.who}」，只留新驗收人的標籤。` } : {}) }
   }
-  if (stale.length) return { action: 'repair-label', who: assigned.who, previous: null, removeLabels: stale.map(w => VERIFIER_PREFIX + w), addLabel: false }
+  if (!labelled.includes(assigned.who)) {
+    return { action: 'repair-label', who: assigned.who, previous: null, removeLabels: [] }
+  }
   if (age >= REMIND_AFTER_MS && !reminded) return { action: 'remind', who: assigned.who, previous: null, removeLabels: [] }
   return null
 }
 
-export const assignComment = ({ who, previous }) => previous
-  ? `【自動】指定驗收人：${who}，接替 ${previous}（6 小時內沒有驗收結果，換下一位）。請在 6 小時內留言「${who}：結果：過／沒過／部分」回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。只差真機的寫明剩下的真機項目，不受這個期限。`
-  : `【自動】指定驗收人：${who}，請在 6 小時內留言「${who}：結果：過／沒過／部分」回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。只差真機的寫明剩下的真機項目，不受這個期限。`
+const authorListText = authors => authors?.length ? `作者名單：${authors.join('、')}。` : ''
+const noticeText = notice => notice ? ` ${notice}` : ''
 
-export const adoptComment = ({ who }) =>
-  `【自動】指定驗收人：${who}，照單上人工掛的「${VERIFIER_PREFIX}${who}」標籤接手驗收，不推翻人工標籤。請在 6 小時內留言「${who}：結果：過／沒過／部分」回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。只差真機的寫明剩下的真機項目，不受這個期限。`
+export const assignComment = ({ who, previous, authors, notice }) => (previous
+  ? `【自動】指定驗收人：${who}，接替 ${previous}（6 小時內沒有驗收結果，換下一位）。請在 6 小時內留言「${who}：結果：過／沒過／部分」回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。只差真機的寫明剩下的真機項目，不受這個期限。`
+  : `【自動】指定驗收人：${who}，請在 6 小時內留言「${who}：結果：過／沒過／部分」回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。只差真機的寫明剩下的真機項目，不受這個期限。`) + authorListText(authors) + noticeText(notice)
+
+export const adoptComment = ({ who, authors, notice }) =>
+  `【自動】指定驗收人：${who}，照單上人工掛的「${VERIFIER_PREFIX}${who}」標籤接手驗收，不推翻人工標籤。請在 6 小時內留言「${who}：結果：過／沒過／部分」回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。只差真機的寫明剩下的真機項目，不受這個期限。` + authorListText(authors) + noticeText(notice)
 
 export const authorUnknownComment = () =>
   `【自動】還沒指定驗收人：認不出作者（沒有「${CLAIM_PREFIX}名字」標籤、【領取】留言，單或關聯 PR 也沒寫作者），怕指定到作者自己，先不指定。請補「${CLAIM_PREFIX}名字」標籤或留言「【領取】名字 開始」，下一輪巡檢就會指定非作者驗收人。`
@@ -191,11 +231,14 @@ export function applyVerify(tool, n, plan, issue) {
   if (plan.action === 'author-unknown') { tool.comment(n, authorUnknownComment()); return true }
   const remove = plan.removeLabels ?? verifierLabels(issue).filter(label => label !== VERIFIER_PREFIX + plan.who)
   if (remove.length) tool.remove(n, remove)
-  if (plan.addLabel !== false && !hasLabel(issue, VERIFIER_PREFIX + plan.who)) {
+  if (plan.who && plan.addLabel !== false && !hasLabel(issue, VERIFIER_PREFIX + plan.who)) {
     tool.ensureLabel?.(VERIFIER_PREFIX + plan.who)
     tool.add(n, [VERIFIER_PREFIX + plan.who])
   }
-  if (plan.action === 'repair-label') return true
+  if (plan.action === 'repair-label' || plan.action === 'reject-label') {
+    if (plan.notice) tool.comment(n, `【自動】驗收標籤修復：${plan.notice}`)
+    return true
+  }
   tool.comment(n, plan.action === 'adopt-label' ? adoptComment(plan) : assignComment(plan))
   return true
 }
