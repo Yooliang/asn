@@ -86,7 +86,7 @@ test('#3790 標籤計畫：電腦、Linux、手機三個，已有的略過', () 
 })
 
 const ok = { status: 0, stderr: '' }
-function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', tags = ['v0.3.30', 'linux-v0.3.30', 'android-v0.3.30'], open = [], view = pr(), merged = [], mergeStatus = 0, pushStatus = 0, issues = [], issueStatus = 0 } = {}) {
+function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', tags = ['v0.3.30', 'linux-v0.3.30', 'android-v0.3.30'], open = [], view = pr(), merged = [], mergeStatus = 0, pushStatus = 0, issues = [], issueStatus = 0, issueListRaw = null } = {}) {
   const calls = []
   const w = { mainVersion, tags: [...tags], merged: [...merged] }
   const git = args => {
@@ -100,7 +100,7 @@ function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', 
   const gh = args => {
     calls.push(['gh', ...args].join(' '))
     if (args[0] === 'api') return { ...ok, stdout: 'release-bot\n' }
-    if (args[0] === 'issue') return args[1] === 'list' ? { ...ok, stdout: JSON.stringify(issues) } : { status: issueStatus, stdout: '', stderr: 'no issue' }
+    if (args[0] === 'issue') return args[1] === 'list' ? { ...ok, stdout: issueListRaw ?? JSON.stringify(issues) } : { status: issueStatus, stdout: '', stderr: 'no issue' }
     if (args[1] === 'diff') return { ...ok, stdout: goodPatch }
     if (args[1] === 'list' && args.includes('merged')) return { ...ok, stdout: JSON.stringify(w.merged.map(m => ({ isCrossRepository: cross, author: { login: author }, ...m }))) }
     if (args[1] === 'list') return { ...ok, stdout: JSON.stringify(open) }
@@ -141,6 +141,11 @@ test('#4521 合併後開「重寫更新說明」的單：列出條目、掛 0.3�
   const rb = run(bad)
   assert.equal(rb.status, 'merged')
   assert.match(rb.text, /開重寫更新說明的單失敗/)
+  const garbled = world({ open, view: pr({ body: REWRITE_BODY }), issueListRaw: '<html>' })
+  const rg = run(garbled)
+  assert.equal(rg.status, 'merged')
+  assert.match(rg.text, /查「重寫 0\.3\.31 更新說明」有沒有單失敗，沒開單/)
+  assert.equal(garbled.calls.some(c => c.startsWith('gh issue create')), false)
   const none = world({ open, view: pr() })
   run(none)
   assert.equal(none.calls.some(c => c.startsWith('gh issue')), false)

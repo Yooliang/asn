@@ -30,7 +30,10 @@ function rewriteIssue({ gh, version, number, rows, dryRun }) {
   const title = rewriteTitle(version)
   if (dryRun) return `（只報告）會開單「${title}」`
   const found = gh(['issue', 'list', '--repo', DEFAULT_REPO, '--state', 'all', '--search', `"${title}" in:title`, '--json', 'number,title'])
-  if (found.status === 0 && JSON.parse(found.stdout || '[]').some(i => i.title === title)) return `；「${title}」已有單，沒重開`
+  let titles = null
+  if (found.status === 0) { try { titles = JSON.parse(found.stdout || '[]').map(x => x.title) } catch { titles = null } }
+  if (titles === null) return `；查「${title}」有沒有單失敗，沒開單`
+  if (titles.includes(title)) return `；「${title}」已有單，沒重開`
   const body = ['版本 PR #' + number + ' 自動發版時沒擋，但這些條目要有人重寫成使用者看得懂的話（接 #4521、#3790）：', '', ...rows, '', '改好的條目貼在這張單上，由有官網寫入金鑰的人寫進官網版本紀錄。'].join('\n')
   const made = gh(['issue', 'create', '--repo', DEFAULT_REPO, '--milestone', '0.3', '--title', title, '--body', body])
   return made.status === 0 ? `；已開單「${title}」` : `；${fail('開重寫更新說明的單', made)}`
