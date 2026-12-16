@@ -129,7 +129,7 @@ export const AsnDeviceDetail = {
         </div>
       </div>
     </section>
-    <section class="m-dv-node" v-else role="region" :aria-label="dev.label">
+    <section class="m-dv-node" :class="{ off: !dev.online }" v-else role="region" :aria-label="dev.label">
       <div class="dv-dev-h" v-if="head">
         <asn-button class="dv-back" :aria-label="DEVICE_TEXT.back" :title="DEVICE_TEXT.back" @click="$emit('back')">{{ DEVICE_TEXT.backMark }}</asn-button>
         <asn-page-head :head="head"></asn-page-head>
