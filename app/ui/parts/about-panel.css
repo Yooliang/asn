@@ -5,9 +5,9 @@
    電腦（is-split）原本優先序是 (0,2,0)，所以寫成 .類別.is-split；手機（is-stack）原本是 (0,1,0)，所以用 :where() 不增加優先序。 */
 
 /* 電腦（split） */
-.asn-about-ver.is-split { display: block; margin-top: 12px; color: #6b7a8c; }
+.asn-about-ver.is-split { display: block; margin-top: 12px; color: var(--col-about-about-ver-is-split-fg); }
 .asn-about-intro.is-split { margin: 0; line-height: 1.6; }
-.asn-about-device.is-split, .asn-about-maker.is-split, .asn-about-art.is-split { display: block; margin-top: 4px; color: #6b7a8c; }
+.asn-about-device.is-split, .asn-about-maker.is-split, .asn-about-art.is-split { display: block; margin-top: 4px; color: var(--col-about-about-device-is-split-fg); }
 .asn-about-links.is-split { margin-top: 12px; }
 .asn-about-maker.is-split { margin-top: 12px; }
 
