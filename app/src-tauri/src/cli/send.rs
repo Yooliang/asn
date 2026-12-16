@@ -275,10 +275,19 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     Ok(0)
 }
 
-/// 名單（後端 list 的 members）裡找叫 name 的視窗（不分大小寫，含離線的）。
-/// 寄件節點上剛好一個 → Ok(名單上的寫法)；否則 Err(候選「節點/視窗名」，可能是空的)：本機有多個或只有別台有，都不替人猜。
 pub fn window_fallback(members: &Value, name: &str, my_node: &str) -> Result<String, Vec<String>> {
-    let want = name.to_lowercase();
+    let exact = find_windows(members, &name.to_lowercase(), my_node);
+    if !exact.1.is_empty() {
+        return decide_window(exact);
+    }
+    let compliant = crate::bridge::name_gate::to_compliant(name, "", &|_| false).to_lowercase();
+    if compliant == name.to_lowercase() {
+        return Err(vec![]);
+    }
+    decide_window(find_windows(members, &compliant, my_node))
+}
+
+fn find_windows(members: &Value, want: &str, my_node: &str) -> (Vec<String>, Vec<String>) {
     let (mut mine, mut all) = (vec![], vec![]);
     for m in members.as_array().into_iter().flatten() {
         let Some(node) = m.get("id").and_then(Value::as_str) else { continue };
@@ -298,6 +307,10 @@ pub fn window_fallback(members: &Value, name: &str, my_node: &str) -> Result<Str
             }
         }
     }
+    (mine, all)
+}
+
+fn decide_window((mine, all): (Vec<String>, Vec<String>)) -> Result<String, Vec<String>> {
     match mine.as_slice() {
         [one] => Ok(one.clone()),
         _ => Err(all),

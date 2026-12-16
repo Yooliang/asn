@@ -475,6 +475,40 @@ fn 名單找視窗_本機剛好一個才改寄_其他都只列候選() {
     assert_eq!(window_fallback(&json!(null), "x", "T"), Err(vec![]), "壞資料不丟錯");
 }
 
+#[test]
+fn _2498_只寫原名_名單是轉好的寫法也找得到_原字優先_別台的不猜() {
+    let m = json!([
+        {"id": "T", "agents": [{"name": "my-partner"}, {"name": "T-視窗甲"}], "offline_agents": []},
+        {"id": "W", "agents": [{"name": "other-one"}], "offline_agents": []}
+    ]);
+    assert_eq!(window_fallback(&m, "my partner", "T"), Ok("my-partner".to_string()), "原名有空白，名單上是轉好的寫法");
+    assert_eq!(window_fallback(&m, "My Partner", "T"), Ok("my-partner".to_string()), "轉好後一樣不分大小寫");
+    assert_eq!(window_fallback(&m, "other one", "T"), Err(vec!["W/other-one".to_string()]), "轉好的只在別台：不猜，列候選");
+    let both = json!([
+        {"id": "T", "agents": [{"name": "a b"}, {"name": "a-b"}], "offline_agents": []}
+    ]);
+    assert_eq!(window_fallback(&both, "a b", "T"), Ok("a b".to_string()), "原字找得到就用原字，不被轉好的搶走");
+}
+
+#[test]
+fn _2498_只寫原名寄信_改寄本機轉好寫法的視窗() {
+    let b = Fake::start(|req: &Req, _| match req.action().as_str() {
+        "list" => Resp::ok(json!({"members": [
+            {"id": "T", "agents": [{"name": "my-partner"}, {"name": "T-視窗甲"}], "offline_agents": []}
+        ]})),
+        "send" => Resp::ok(json!({"id": NEW_ID})),
+        _ => Resp::ok(json!({})),
+    });
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    let (c, out, err) = go(&f.env, &["send", "--to", "my partner", "--body", "x", "--no-reply"], "");
+    assert_eq!(c, 0, "{err}");
+    assert!(out.starts_with(&format!("sent id={NEW_ID} to=T/my-partner from=T/T-視窗甲")), "{out}");
+    assert!(err.contains("已改寄本機同名視窗 T/my-partner"), "{err}");
+    let sends = b.of("send");
+    assert_eq!(sends.len(), 1, "含空白的名字不可能是成員代號，直接查名單、不先寄");
+    assert_eq!(no_cid(sends[0].json()), json!({"to_node": "T", "to_agent": "my-partner", "body": "x", "from_agent": "T-視窗甲", "expects_reply": false}));
+}
+
 /// 假後端：只寫節點的 send，節點不是 T／W 就回 unknown_to_node；list 回 roster()
 fn roster_backend() -> Fake {
     Fake::start(|req: &Req, _| match req.action().as_str() {
