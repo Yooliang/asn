@@ -12,7 +12,7 @@ const EXACT = new Set(Object.values(TOKENS))
 
 function spacingDecls(css) {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
-  return [...bare.matchAll(/(?:^|[;{])\s*((?:padding|margin|gap|row-gap|column-gap|grid-gap|grid-row-gap|grid-column-gap)(?:-[a-z]+)*)\s*:([^;}]+)/gi)]
+  return [...bare.matchAll(/(?:^|[;{])\s*((?:(?:scroll-)?(?:padding|margin)|gap|row-gap|column-gap|grid-gap|grid-row-gap|grid-column-gap)(?:-[a-z]+)*)\s*:([^;}]+)/gi)]
     .map(m => ({ prop: m[1].toLowerCase(), value: m[2].trim() }))
 }
 
@@ -111,6 +111,15 @@ function scan(css) {
   }
 }
 
+function spDefinitions(css) {
+  const definitions = new Map()
+  for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(?<![\w-])(--sp-[\w-]+)\s*:\s*([^;}]+)/gi)) {
+    if (!definitions.has(m[1])) definitions.set(m[1], [])
+    definitions.get(m[1]).push(m[2].trim().toLowerCase())
+  }
+  return definitions
+}
+
 function recursiveFiles(dir, prefix = '') {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
     const rel = prefix ? `${prefix}/${entry.name}` : entry.name
@@ -169,11 +178,19 @@ function transitiveImports(entryFiles) {
   return [...seen]
 }
 
-test('#2105 token 前提：kit.css 的間距變數值與畫面規範第五節一致', () => {
-  const kit = read('ui/themes/base/kit.css')
+test('#2105 token 前提：kit.css 的間距變數恰定義一次、值與畫面規範第五節一致，全樹其他 CSS 不重定義', () => {
+  const definitions = spDefinitions(read('ui/themes/base/kit.css'))
+  assert.deepEqual([...definitions.keys()].sort(), Object.keys(TOKENS).sort(), 'kit.css 的 --sp-* 只能是畫面規範第五節那五個')
   for (const [name, value] of Object.entries(TOKENS)) {
-    assert.match(kit, new RegExp(`${name}:${value}\\b`), `${name} 應為 ${value}`)
+    assert.deepEqual(definitions.get(name), [value], `${name} 應恰定義一次且為 ${value}`)
   }
+  const others = recursiveFiles(path.join(root, 'ui')).filter(f => f.endsWith('.css')).map(f => `ui/${f}`).filter(f => f !== 'ui/themes/base/kit.css')
+  assert.ok(others.length >= 20, `只掃到 ${others.length} 支其他 CSS，守門可能是空的`)
+  for (const f of others) {
+    assert.deepEqual([...spDefinitions(read(f)).keys()], [], `${f} 不准重定義 --sp-*，token 只在 kit.css 定義`)
+  }
+  assert.deepEqual([...spDefinitions(':root[data-skin="line"]{--sp-2:99px}').keys()], ['--sp-2'], '重定義要抓得到')
+  assert.deepEqual([...spDefinitions('/* --sp-2:9px */ .a{padding:var(--sp-2)}').keys()], [], '註釋裡的假定義與引用不算')
 })
 
 test('#2105 update-panel 間距：等於 token 值的寫死 px 歸零，token 用處不少於 6，剩餘寫死 px 不多於 9', () => {
@@ -184,7 +201,7 @@ test('#2105 update-panel 間距：等於 token 值的寫死 px 歸零，token �
   assert.ok(found.px.length <= 9, `間距寫死 px 剩 ${found.px.length} 處，高於遷移後的 9 處（遷移前 15 處）`)
 })
 
-test('#2105 間距掃描規則：只看 padding／margin／gap（含 grid-gap 類），只有 var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，大小寫與科學記號正規化後比對，自訂變數間接寫死追定義、class 導出只認真 token', () => {
+test('#2105 間距掃描規則：只看 padding／margin／gap（含 grid-gap 類與 scroll-padding／scroll-margin），只有 var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，大小寫與科學記號正規化後比對，自訂變數間接寫死追定義、class 導出只認真 token', () => {
   assert.deepEqual(scan('.a{padding:8px 10px;margin-top:4px;gap:6px}').exact.map(d => d.px), ['8px', '4px'])
   assert.deepEqual(scan('.a{padding:var(--sp-2,8px) var(--sp-3);border:8px solid red;font-size:12px;width:16px}').exact, [])
   assert.deepEqual(scan('.a{padding:calc(8px + env(safe-area-inset-top,0px)) 10px}').exact.map(d => d.px), ['8px'])
@@ -205,6 +222,10 @@ test('#2105 間距掃描規則：只看 padding／margin／gap（含 grid-gap �
   assert.deepEqual(normalized.exact.map(d => d.prop), ['padding', 'margin-top', 'gap'])
   assert.deepEqual(scan('.a{padding:08.50px .5px}').px.map(d => d.px), ['8.5px', '0.5px'])
   assert.deepEqual(scan('.a{grid-gap:8px;grid-row-gap:12PX;grid-column-gap:4.0px;GRID-GAP:16px}').exact.map(d => d.px), ['8px', '12px', '4px', '16px'])
+  assert.deepEqual(scan('.probe2105{scroll-padding:8px;scroll-margin-top:12px}').exact.map(d => d.px), ['8px', '12px'])
+  assert.deepEqual(scan('.a{scroll-padding-inline-start:4px;scroll-margin-block-end:16PX;SCROLL-PADDING:24px}').exact.map(d => d.px), ['4px', '16px', '24px'])
+  assert.deepEqual(scan('.a{scroll-padding:var(--sp-2);scroll-margin:var(--x,8px)}').exact.map(d => d.px), ['8px'])
+  assert.equal(scan('.a{scroll-padding:var(--sp-2)}').tokenUses, 1)
   assert.deepEqual(scan('.a{padding:12e0px;margin:1.2e1px;gap:.12e2px;row-gap:1200e-2px;column-gap:12E+0PX}').exact.map(d => d.px), ['12px', '12px', '12px', '12px', '12px'])
   assert.deepEqual(scan('.a{padding:12.5e0px;margin:125e-1px}').exact, [])
   assert.deepEqual(scan('.a{padding:var(--x,12px);margin:var(--sp-6,8px);gap:var(--sp-22,4px)}').exact.map(d => d.px), ['12px', '8px', '4px'])
