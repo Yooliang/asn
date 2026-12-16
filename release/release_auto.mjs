@@ -5,6 +5,7 @@ import { remoteTags } from './deploy_record.mjs'
 import { tagOnAcceptedRef } from './release_line.mjs'
 
 export const AUTO_RELEASE_EVERY_MS = 10 * 60 * 1000
+export const STUCK_ROUNDS_TO_POST = 6
 export const NEEDS_HUMAN_SECTIONS = ['標題帶內部用語、沒進更新說明的單號', '合併包有列、但找不到合併紀錄的單號', '併之前要處理']
 const OK_CONCLUSIONS = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL'])
 const BRANCH_RE = /^release\/(\d+\.\d+\.\d+)$/
@@ -28,12 +29,44 @@ export function checkRollupProblems(rollup) {
   return problems
 }
 
-export function mergeBlockers(pr) {
+const VERSION_LINE = /^\s*"?version"?\s*[:=]\s*"\d+\.\d+\.\d+"\s*,?\s*$/
+const STRUCTURE_CHANGE = /^(?:rename (?:from|to)|copy (?:from|to)|new file mode|deleted file mode|old mode|new mode|similarity index|Binary files|GIT binary patch)/m
+
+export function diffProblems(patch) {
+  const text = String(patch ?? '').replace(/\r/g, '')
+  if (!text.trim()) return ['讀不到 PR 的差異內容']
+  if (STRUCTURE_CHANGE.test(text)) return ['差異裡有改名、新增、刪除、改權限或二進位檔']
+  const problems = []
+  const sections = text.split(/^diff --git /m).filter(Boolean)
+  const seen = new Set()
+  for (const sec of sections) {
+    const name = /^a\/(\S+) b\/(\S+)/.exec(sec)
+    if (!name || name[1] !== name[2]) { problems.push('差異裡有對不上的檔名'); continue }
+    const file = name[2]
+    seen.add(file)
+    const body = sec.split('\n').filter(l => /^[+-]/.test(l) && !/^(?:\+\+\+|---) /.test(l))
+    const added = body.filter(l => l[0] === '+').map(l => l.slice(1))
+    const removed = body.filter(l => l[0] === '-').map(l => l.slice(1))
+    if (file === FILES.changelog) {
+      if (removed.length) problems.push(`${file} 有被刪掉的行`)
+      const odd = added.filter(l => l.trim() && !/^## \d+\.\d+\.\d+（\d{4}-\d{2}-\d{2}）\s*$/.test(l) && !/^- \S/.test(l))
+      if (odd.length) problems.push(`${file} 新增了不是標題或條列的行`)
+      continue
+    }
+    if (removed.length !== 1 || added.length !== 1 || !VERSION_LINE.test(removed[0]) || !VERSION_LINE.test(added[0])) problems.push(`${file} 改的不只是版本那一行`)
+  }
+  for (const f of COMMIT_PATHS) if (!seen.has(f) && f !== FILES.pluginJson) problems.push(`差異裡沒有 ${f}`)
+  return problems
+}
+
+export function mergeBlockers(pr, { authors = [] } = {}) {
   const version = versionOfBranch(pr?.headRefName)
   if (!version) return ['不是版本 PR（分支名不是 release/版號）']
   const problems = []
   if (pr.state !== 'OPEN') problems.push('PR 不是開著的')
   if (pr.isDraft === true) problems.push('PR 還是草稿')
+  if (pr.isCrossRepository !== false) problems.push('PR 不是從這個倉庫自己的分支開的')
+  if (!authors.length || !authors.includes(pr.author?.login)) problems.push('PR 不是由發版帳號開的')
   if (pr.title !== `release: ${version}`) problems.push(`標題不是「release: ${version}」`)
   if (pr.mergeable !== 'MERGEABLE') problems.push(`PR 目前不能合併（${pr.mergeable ?? '未知'}）`)
   if (!SHA_RE.test(String(pr.headRefOid))) problems.push('讀不到 PR 的最新提交')
@@ -45,6 +78,7 @@ export function mergeBlockers(pr) {
   const stray = files.filter(f => !COMMIT_PATHS.includes(f))
   if (stray.length) problems.push(`改到版本檔與更新說明以外的檔（${stray.slice(0, 3).join('、')}${stray.length > 3 ? ' 等' : ''}）`)
   problems.push(...checkRollupProblems(pr.statusCheckRollup))
+  problems.push(...diffProblems(pr.patch))
   return problems
 }
 
@@ -85,14 +119,21 @@ function tagStep({ version, sha, git, tagCheck, dryRun, log }) {
   return { tagged, waiting }
 }
 
-function mergedPrOf({ gh, version }) {
-  const r = gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'merged', '--head', `release/${version}`, '--limit', '5', '--json', 'number,headRefName,mergeCommit'])
+function mergedPrOf({ gh, version, authors }) {
+  const r = gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'merged', '--head', `release/${version}`, '--limit', '5', '--json', 'number,headRefName,mergeCommit,isCrossRepository,author'])
   if (r.status !== 0) return { error: fail('查已合併的版本 PR', r) }
-  const hit = JSON.parse(r.stdout || '[]').find(p => p.headRefName === `release/${version}` && SHA_RE.test(String(p.mergeCommit?.oid)))
+  const hit = JSON.parse(r.stdout || '[]').find(p => p.headRefName === `release/${version}` && p.isCrossRepository === false && authors.includes(p.author?.login) && SHA_RE.test(String(p.mergeCommit?.oid)))
   return hit ? { number: hit.number, sha: hit.mergeCommit.oid } : { error: null }
 }
 
-export function autoReleaseOnce({ git, gh, log, dryRun = false, tagCheck = realTagCheck({ git, gh }) }) {
+export function ownLogin(gh) {
+  const r = gh(['api', 'user', '--jq', '.login'])
+  const login = r.status === 0 ? String(r.stdout).trim() : ''
+  return /^[A-Za-z0-9-]{1,39}$/.test(login) ? login : ''
+}
+
+export function autoReleaseOnce({ git, gh, log, dryRun = false, tagCheck = realTagCheck({ git, gh }), authors = null }) {
+  const allowed = authors ?? [ownLogin(gh)].filter(Boolean)
   const fetched = git(['fetch', 'origin', 'main', '--quiet'])
   if (fetched.status !== 0) return { status: 'error', text: fail('更新主線', fetched) }
   const pkg = git(['show', `origin/main:${FILES.packageJson}`])
@@ -100,7 +141,7 @@ export function autoReleaseOnce({ git, gh, log, dryRun = false, tagCheck = realT
   const mainVersion = JSON.parse(pkg.stdout).version
   const tagsNow = new Set(remoteTags(args => { const r = git(args); if (r.status !== 0) throw new Error(fail('讀遠端標籤', r)); return r.stdout }).keys())
   if (tagPlan(mainVersion, tagsNow).some(p => !p.exists)) {
-    const merged = mergedPrOf({ gh, version: mainVersion })
+    const merged = mergedPrOf({ gh, version: mainVersion, authors: allowed })
     if (merged.error) return { status: 'error', text: merged.error }
     if (!merged.sha) return { status: 'idle', text: `主線版號 ${mainVersion} 還有標籤沒打，但找不到對應已合併的版本 PR，不自動打標籤` }
     const r = tagStep({ version: mainVersion, sha: merged.sha, git, tagCheck, dryRun, log })
@@ -112,10 +153,12 @@ export function autoReleaseOnce({ git, gh, log, dryRun = false, tagCheck = realT
   if (!open.length) return { status: 'idle', text: '沒有開著的版本 PR' }
   if (open.length > 1) return { status: 'blocked', text: `開著的版本 PR 不只一張（${open.map(p => `#${p.number}`).join('、')}），不自動合併` }
   const number = open[0].number
-  const view = gh(['pr', 'view', String(number), '--repo', DEFAULT_REPO, '--json', 'number,state,title,isDraft,mergeable,headRefName,headRefOid,labels,body,files,statusCheckRollup'])
+  const view = gh(['pr', 'view', String(number), '--repo', DEFAULT_REPO, '--json', 'number,state,title,isDraft,isCrossRepository,author,mergeable,headRefName,headRefOid,labels,body,files,statusCheckRollup'])
   if (view.status !== 0) return { status: 'error', text: fail(`讀 #${number}`, view) }
   const pr = JSON.parse(view.stdout)
-  const problems = mergeBlockers(pr)
+  const diff = gh(['pr', 'diff', String(number), '--repo', DEFAULT_REPO])
+  pr.patch = diff.status === 0 ? diff.stdout : ''
+  const problems = mergeBlockers(pr, { authors: allowed })
   if (problems.length) return { status: 'blocked', number, text: `版本 PR #${number} 還不能自動合併：${problems.join('；')}` }
   if (dryRun) return { status: 'would-merge', number, text: `版本 PR #${number} 條件都齊了（只報告，沒合併）` }
   const merged = gh(['pr', 'merge', String(number), '--repo', DEFAULT_REPO, '--merge', '--match-head-commit', pr.headRefOid])
@@ -126,7 +169,7 @@ export function autoReleaseOnce({ git, gh, log, dryRun = false, tagCheck = realT
 const rounds = new WeakMap()
 
 export function autoReleaseRound(opts, deps, post, { run = autoReleaseOnce } = {}) {
-  const state = rounds.get(deps) ?? { at: -Infinity, last: '' }
+  const state = rounds.get(deps) ?? { at: -Infinity, last: '', stuckText: '', stuck: 0, stuckPosted: false }
   rounds.set(deps, state)
   const now = deps.now()
   if (now - state.at < AUTO_RELEASE_EVERY_MS) return null
@@ -146,5 +189,13 @@ export function autoReleaseRound(opts, deps, post, { run = autoReleaseOnce } = {
   if (speak) post(`自動發版：${r.text}`, { noAlert: true })
   else if (r.status === 'error' && state.last !== r.text) post(`自動發版出錯，之後會再試：${r.text}`, { noAlert: true })
   state.last = r.status === 'error' ? r.text : ''
+  if (r.status === 'blocked' || r.status === 'waiting') {
+    if (state.stuckText === r.text) state.stuck += 1
+    else Object.assign(state, { stuckText: r.text, stuck: 1, stuckPosted: false })
+    if (state.stuck >= STUCK_ROUNDS_TO_POST && !state.stuckPosted) {
+      state.stuckPosted = true
+      post(`自動發版卡住了（連續 ${state.stuck} 輪同一原因）：${r.text}`, { noAlert: true })
+    }
+  } else Object.assign(state, { stuckText: '', stuck: 0, stuckPosted: false })
   return r
 }

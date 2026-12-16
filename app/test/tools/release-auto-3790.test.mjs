@@ -1,16 +1,25 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AUTO_RELEASE_EVERY_MS, autoReleaseOnce, autoReleaseRound, checkRollupProblems, mergeBlockers, realTagCheck, tagPlan, versionOfBranch } from '../../../release/release_auto.mjs'
+import { AUTO_RELEASE_EVERY_MS, STUCK_ROUNDS_TO_POST, autoReleaseOnce, autoReleaseRound, checkRollupProblems, diffProblems, mergeBlockers, realTagCheck, tagPlan, versionOfBranch } from '../../../release/release_auto.mjs'
 import { COMMIT_PATHS } from '../../../release/release-tag.mjs'
 import { parseArgs } from '../../../release/auto_publish.mjs'
 
 const HEAD = 'a'.repeat(40)
 const MERGE = 'b'.repeat(40)
 const green = [{ __typename: 'CheckRun', name: 'node', status: 'COMPLETED', conclusion: 'SUCCESS' }, { __typename: 'CheckRun', name: 'site', status: 'COMPLETED', conclusion: 'SKIPPED' }]
-const pr = (over = {}) => ({ state: 'OPEN', isDraft: false, title: 'release: 0.3.31', headRefName: 'release/0.3.31', headRefOid: HEAD, mergeable: 'MERGEABLE', labels: [], body: '## 說明\n更新說明', files: COMMIT_PATHS.map(path => ({ path })), statusCheckRollup: green, ...over })
+const AUTHORS = ['release-bot']
+const file = (name, minus, plus) => `diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -1,3 +1,3 @@\n x\n-${minus}\n+${plus}\n y\n`
+const goodPatch = [
+  file('app/package.json', '  "version": "0.3.30",', '  "version": "0.3.31",'),
+  file('app/src-tauri/tauri.conf.json', '  "version": "0.3.30",', '  "version": "0.3.31",'),
+  file('app/src-tauri/Cargo.toml', 'version = "0.3.30"', 'version = "0.3.31"'),
+  file('app/src-tauri/Cargo.lock', 'version = "0.3.30"', 'version = "0.3.31"'),
+  'diff --git a/app/CHANGELOG.md b/app/CHANGELOG.md\n--- a/app/CHANGELOG.md\n+++ b/app/CHANGELOG.md\n@@ -1,2 +1,5 @@\n+## 0.3.31（2026-12-16）\n+\n+- 改善：甲\n x\n',
+].join('')
+const pr = (over = {}) => ({ isCrossRepository: false, author: { login: 'release-bot' }, patch: goodPatch, state: 'OPEN', isDraft: false, title: 'release: 0.3.31', headRefName: 'release/0.3.31', headRefOid: HEAD, mergeable: 'MERGEABLE', labels: [], body: '## 說明\n更新說明', files: COMMIT_PATHS.map(path => ({ path })), statusCheckRollup: green, ...over })
 
 test('#3790 版本 PR 條件都齊才放行，少一項就列出原因', () => {
-  assert.deepEqual(mergeBlockers(pr()), [])
+  assert.deepEqual(mergeBlockers(pr(), { authors: AUTHORS }), [])
   const cases = [
     [{ headRefName: 'work/x' }, /不是版本 PR/],
     [{ state: 'CLOSED' }, /不是開著/],
@@ -24,11 +33,34 @@ test('#3790 版本 PR 條件都齊才放行，少一項就列出原因', () => {
     [{ files: [{ path: 'app/CHANGELOG.md' }, { path: 'app/ui/a.mjs' }] }, /版本檔與更新說明以外/],
     [{ files: [] }, /讀不到 PR 改了哪些檔/],
     [{ headRefOid: '' }, /最新提交/],
+    [{ isCrossRepository: true }, /自己的分支/],
+    [{ author: { login: 'someone-else' } }, /發版帳號/],
+    [{ author: null }, /發版帳號/],
+    [{ patch: '' }, /讀不到 PR 的差異/],
     [{ statusCheckRollup: [] }, /還沒有任何檢查/],
     [{ statusCheckRollup: [...green, { name: 'x', status: 'IN_PROGRESS' }] }, /還在跑/],
     [{ statusCheckRollup: [...green, { name: 'x', status: 'COMPLETED', conclusion: 'FAILURE' }] }, /沒過/],
   ]
-  for (const [over, re] of cases) assert.match(mergeBlockers(pr(over)).join('；'), re, JSON.stringify(over).slice(0, 60))
+  for (const [over, re] of cases) assert.match(mergeBlockers(pr(over), { authors: AUTHORS }).join('；'), re, JSON.stringify(over).slice(0, 60))
+})
+
+test('#3790 別人開的版本 PR、沒有發版帳號清單，都不放行', () => {
+  assert.match(mergeBlockers(pr()).join('；'), /發版帳號/)
+  assert.match(mergeBlockers(pr(), { authors: [] }).join('；'), /發版帳號/)
+})
+
+test('#3790 差異內容：版本檔只准動版本那一行，更新說明只准新增', () => {
+  assert.deepEqual(diffProblems(goodPatch), [])
+  const sneaky = goodPatch.replace('+version = "0.3.31"', '+version = "0.3.31"\n+build = "x.rs"')
+  assert.match(diffProblems(sneaky).join(), /Cargo.toml 改的不只是版本那一行/)
+  const other = goodPatch.replace('-  "version": "0.3.30",', '-  "name": "asn",')
+  assert.match(diffProblems(other).join(), /不只是版本/)
+  const del = goodPatch.replace('@@ -1,2 +1,5 @@', '@@ -1,2 +1,5 @@\n-舊的一行')
+  assert.match(diffProblems(del).join(), /CHANGELOG.md 有被刪掉的行/)
+  const junk = goodPatch.replace('+- 改善：甲', '+- 改善：甲\n+curl evil')
+  assert.match(diffProblems(junk).join(), /不是標題或條列/)
+  assert.match(diffProblems(`${goodPatch}diff --git a/x b/x\nnew file mode 100644\n`).join(), /改名、新增、刪除/)
+  assert.match(diffProblems(goodPatch.split('diff --git a/app/src-tauri/Cargo.lock')[0]).join(), /差異裡沒有 app\/src-tauri\/Cargo.lock/)
 })
 
 test('#3790 檢查結果：舊式狀態要成功、略過與中立算過', () => {
@@ -45,7 +77,7 @@ test('#3790 標籤計畫：電腦、Linux、手機三個，已有的略過', () 
 })
 
 const ok = { status: 0, stderr: '' }
-function world({ mainVersion = '0.3.30', tags = ['v0.3.30', 'linux-v0.3.30', 'android-v0.3.30'], open = [], view = pr(), merged = [], mergeStatus = 0, pushStatus = 0 } = {}) {
+function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', tags = ['v0.3.30', 'linux-v0.3.30', 'android-v0.3.30'], open = [], view = pr(), merged = [], mergeStatus = 0, pushStatus = 0 } = {}) {
   const calls = []
   const w = { mainVersion, tags: [...tags], merged: [...merged] }
   const git = args => {
@@ -58,9 +90,11 @@ function world({ mainVersion = '0.3.30', tags = ['v0.3.30', 'linux-v0.3.30', 'an
   }
   const gh = args => {
     calls.push(['gh', ...args].join(' '))
-    if (args[1] === 'list' && args.includes('merged')) return { ...ok, stdout: JSON.stringify(w.merged) }
+    if (args[0] === 'api') return { ...ok, stdout: 'release-bot\n' }
+    if (args[1] === 'diff') return { ...ok, stdout: goodPatch }
+    if (args[1] === 'list' && args.includes('merged')) return { ...ok, stdout: JSON.stringify(w.merged.map(m => ({ isCrossRepository: cross, author: { login: author }, ...m }))) }
     if (args[1] === 'list') return { ...ok, stdout: JSON.stringify(open) }
-    if (args[1] === 'view') return { ...ok, stdout: JSON.stringify(view) }
+    if (args[1] === 'view') return { ...ok, stdout: JSON.stringify({ ...view, author: { login: author }, isCrossRepository: cross }) }
     if (args[1] === 'merge') {
       if (!mergeStatus) { w.mainVersion = '0.3.31'; w.merged = [{ number: 7, headRefName: 'release/0.3.31', mergeCommit: { oid: MERGE } }] }
       return { status: mergeStatus, stdout: '', stderr: 'no' }
@@ -90,6 +124,26 @@ test('#3790 條件齊了：用 --match-head-commit 合併，合完接著給三�
   assert.equal(second.status, 'tagged')
   assert.deepEqual(x.calls.filter(c => c.startsWith('git push')).sort(), ['v0.3.31', 'android-v0.3.31', 'linux-v0.3.31'].sort().map(t => `git push origin ${MERGE}:refs/tags/${t}`))
   assert.deepEqual(x.tagCheckLog.map(l => l[1]), [MERGE, MERGE, MERGE])
+})
+
+test('#3790 別人開的或跨倉庫的版本 PR：不合併、也不照它的合併提交打標籤', () => {
+  for (const over of [{ author: 'someone-else' }, { cross: true }]) {
+    const a = world({ ...over, open: [{ number: 7, headRefName: 'release/0.3.31' }] })
+    assert.equal(run(a).status, 'blocked')
+    assert.equal(a.calls.some(c => /pr merge/.test(c)), false)
+    const b = world({ ...over, mainVersion: '0.3.31', tags: ['v0.3.30'], merged: [{ number: 7, headRefName: 'release/0.3.31', mergeCommit: { oid: MERGE } }] })
+    run(b)
+    assert.equal(b.calls.some(c => c.startsWith('git push')), false)
+  }
+})
+
+test('#3790 版本 PR 的差異多了別的改動：不合併', () => {
+  const x = world({ open: [{ number: 7, headRefName: 'release/0.3.31' }] })
+  const gh = x.gh
+  x.gh = args => (args[1] === 'diff' ? { status: 0, stdout: `${goodPatch}diff --git a/app/ui/a.mjs b/app/ui/a.mjs\n--- a/app/ui/a.mjs\n+++ b/app/ui/a.mjs\n@@ -1 +1 @@\n-a\n+b\n`, stderr: '' } : gh(args))
+  const r = run(x)
+  assert.equal(r.status, 'blocked')
+  assert.equal(x.calls.some(c => /pr merge/.test(c)), false)
 })
 
 test('#3790 版本 PR 還有一項沒過：不合併', () => {
@@ -152,6 +206,24 @@ test('#3790 常駐的一輪：10 分鐘內不重做，合併後立刻接著打�
   assert.equal(posts[0][1].noAlert, true)
   clock += AUTO_RELEASE_EVERY_MS - 1
   assert.equal(autoReleaseRound(opts, deps, () => assert.fail('不該說話'), { run: () => assert.fail('不該跑') }), null)
+})
+
+test('#3790 卡住的同一個原因連續 6 輪才貼一次群組，換原因或恢復就重算', () => {
+  const posts = []
+  const deps = { git: () => ok, gh: () => ok, log: () => {}, now: () => clock }
+  let clock = 0
+  let text = 'A'
+  const run = () => ({ status: 'blocked', text })
+  const round = () => { clock += AUTO_RELEASE_EVERY_MS; autoReleaseRound({}, deps, t => posts.push(t), { run }) }
+  for (let i = 0; i < STUCK_ROUNDS_TO_POST - 1; i++) round()
+  assert.equal(posts.length, 0)
+  round()
+  assert.equal(posts.length, 1)
+  for (let i = 0; i < 10; i++) round()
+  assert.equal(posts.length, 1)
+  text = 'B'
+  for (let i = 0; i < STUCK_ROUNDS_TO_POST; i++) round()
+  assert.equal(posts.length, 2)
 })
 
 test('#3790 開關預設關、--auto-release 才開', () => {
