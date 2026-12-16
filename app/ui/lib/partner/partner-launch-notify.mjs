@@ -114,7 +114,7 @@ export function collectLaunchFailures(launches, track) {
   const byId = new Map((track ?? []).map(t => [t.id, t]))
   const out = []
   for (const row of launches ?? []) {
-    if (row.status !== 'failed') continue
+    if (row.status !== 'failed' || row.cancel_outcome === 'closed' || row.cancel_outcome === 'gone') continue
     const t = byId.get(row.id)
     out.push({ id: row.id, name: t?.name ?? row.name ?? '', detail: row.detail ?? '' })
   }
