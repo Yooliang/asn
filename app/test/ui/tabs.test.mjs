@@ -90,7 +90,7 @@ test('守門：通知頁籤與通知紀錄的程式與畫面都拿掉了（右�
   const dir = new URL('../../ui/', import.meta.url)
   const html = fs.readFileSync(new URL('pages/list/list.html', dir), 'utf8'), js = jsSource('ui/pages/list/list.js'), tabs = fs.readFileSync(new URL('lib/roster/tabs.mjs', dir), 'utf8')
   for (const [name, t] of [['pages/list/list.html', html], ['pages/list/list.js', js], ['roster/tabs.mjs', tabs]]) assert.ok(!/notices|addNotice|fmtTime|NOTICE_MAX|'notices'/.test(t), `${name} 還有通知紀錄的東西`)
-  assert.ok(js.includes('windowApi.showToast(') && js.includes('n.toast'), '右下角提示照舊')
+  assert.ok(js.includes('toastSink(windowApi') && js.includes('plan.toast) notifyToast('), '右下角提示照舊')
   assert.ok(html.includes('class="unread"') && html.includes('class="red"'), '未讀數與紅點照舊')
 })
 

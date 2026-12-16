@@ -10,6 +10,7 @@ import { isTestCiOrDoc, remoteTags } from './deploy_record.mjs'
 import { collectFacts, decideRelease, renderReport } from './release_gate.mjs'
 import { COMMIT_PATHS, FILES, nextPatch, readVersions, taipeiDate, writeVersions } from './release-tag.mjs'
 import { checkText, LIMITS } from './site_record_check.mjs'
+import { capNotes, splitInternal } from './release_notes_tidy.mjs'
 import { DEFAULT_REPO } from './tag_check.mjs'
 
 export const OPENED_MARKER = 'ASN_RELEASE_PR_OPENED'
@@ -46,9 +47,10 @@ export function composeNotes(members) {
     byLine.set(line, [...(byLine.get(line) ?? []), m.number])
   }
   const order = ['新增', '改善', '修正']
-  const notes = [...byLine].map(([line, numbers]) => ({ line, numbers }))
+  const sorted = [...byLine].map(([line, numbers]) => ({ line, numbers }))
     .sort((a, b) => order.indexOf(a.line.slice(0, 2)) - order.indexOf(b.line.slice(0, 2)))
-  return { notes, skipped }
+  const { keep, internal } = splitInternal(sorted)
+  return { notes: capNotes(keep), skipped, internal }
 }
 
 export function membersSince(git, from, to) {
@@ -85,7 +87,7 @@ export function noteWarnings(notes) {
   return out
 }
 
-export function prBody({ version, previous, lastTag, sha, notes, skipped, missing }) {
+export function prBody({ version, previous, lastTag, sha, notes, skipped, missing, internal = [] }) {
   const warnings = noteWarnings(notes)
   const section = (heading, rows) => rows.length ? ['', `### ${heading}`, ...rows] : []
   return [
@@ -94,6 +96,7 @@ export function prBody({ version, previous, lastTag, sha, notes, skipped, missin
     '更新說明是照各 PR 標題整理的，**要人看過、改過再併**。產生這張 PR 的程式不合併、不打標籤、不發版。',
     ...section('更新說明每一條對到的 PR', notes.map(n => `- ${code(n.line)} ← ${refs(n.numbers)}`)),
     ...section('沒進更新說明的單號', skipped.length ? [`${refs(skipped)}（沒有動到會裝到使用者那邊的正式檔）`] : []),
+    ...section('標題帶內部用語、沒進更新說明的單號', internal.map(n => `- ${code(n.line)} ← ${refs(n.numbers)}（要寫就請改成使用者看得懂的話）`)),
     ...section('合併包有列、但找不到合併紀錄的單號', missing.length ? [`${refs(missing)}（請人工確認要不要寫進更新說明）`] : []),
     ...section('併之前要處理', warnings.map(w => `- ${w}`)),
     '',
@@ -193,14 +196,14 @@ export function createReleasePr({ git, gh, log, warn, dryRun = false, workDir = 
   }
   const version = blocked.next
   const { members, missing } = membersSince(git, remoteTags(git).get(lastTag), sha)
-  const { notes, skipped } = composeNotes(members)
+  const { notes, skipped, internal } = composeNotes(members)
   if (!notes.length) {
     log(`不開版本 PR：${lastTag} 之後沒有可以寫進更新說明的改動`)
     return null
   }
   const date = taipeiDate(now)
   const lines = notes.map(n => n.line)
-  const body = prBody({ version, previous: blocked.current, lastTag, sha, notes, skipped, missing })
+  const body = prBody({ version, previous: blocked.current, lastTag, sha, notes, skipped, missing, internal })
   if (dryRun) {
     log(`版號：${blocked.current} → ${version}`)
     log(`\n更新說明：\n## ${version}（${date}）\n${lines.map(l => `- ${l}`).join('\n')}`)
