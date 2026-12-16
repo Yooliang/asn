@@ -7,12 +7,12 @@ import { catSummary, normalizeCatKey } from '../../lib/settings/settings-cats.mj
 import { loadCloudNodes, saveCloudNodes, nextCloudNodes, sameNodes } from '../../lib/account/cloud-memory.mjs'
 import { autoFoldSide, isNarrow, sideAutoFolded, toggleCollapsed } from '../../lib/roster/merge.mjs'
 import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
-import { createNarrowSwipe, narrowChatTransform, narrowNeighborKey, narrowPageMount, narrowPagerIndex, narrowPagerTransform, narrowSwipeShift, narrowSwipeState } from '../../lib/roster/narrow-swipe.mjs'
+import { createNarrowSwipe, narrowChatTransform, narrowNeighborKey, narrowPagerIndex, narrowPagerTransform, narrowSwipeShift, narrowSwipeState } from '../../lib/roster/narrow-swipe.mjs'
 import { FOURTH_CHECK_MS, narrowFourthLabel } from '../../lib/roster/narrow-fourth.mjs'
 import { chatTabHint, createNarrowChatTab } from '../../lib/roster/narrow-chat-tab.mjs'
 import { normalizeLastChat } from '../../lib/mobile/mobile-ops.mjs'
 import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
-import { FOURTH_SLOT, PAGER_SETTLE_MS } from '../../lib/mobile/mobile.mjs'
+import { FOURTH_SLOT, PAGER_SETTLE_MS, isNewNotice, noticeLastAt } from '../../lib/mobile/mobile.mjs'
 import {
   chatTabSameZone, closeAllChatTabs, closeIdleChatTabs, idleTabIds, withCallState, dropInsertBefore,
   closeChatTab, closeOtherChatTabs, closeRightChatTabs, isPinned, moveChatTab, toggleChatPin
@@ -59,7 +59,7 @@ import {
 } from './partner-dialog.mjs'
 import { buddyMenu, buddyModel, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
-import { applyChatTabClose, callBeats, callTick, mergedCalls, narrowGoto, noticeUnreadN, openChat, phoneVoice, setDeviceShown, voiceCfg } from './chat-open.mjs'
+import { applyChatTabClose, callBeats, callTick, mergedCalls, narrowGoto, openChat, phoneVoice, setDeviceShown, voiceCfg } from './chat-open.mjs'
 import { adI, ads, isTermTab, pageFail, termTabItem, terms } from './ads-terms.mjs'
 
 const dragState = () => {
@@ -125,7 +125,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const fourthVisible = () => { if (document.visibilityState === 'visible') narrowFourth.check() }
     document.addEventListener('visibilitychange', fourthVisible)
     onBeforeUnmount(() => { clearInterval(fourthTick); document.removeEventListener('visibilitychange', fourthVisible) })
-    watch(noticeUnreadN, (n, before) => { if (n > before) narrowFourth.noticeArrived() })
+    watch(() => noticeLastAt(friends.value), (at, before) => { if (isNewNotice(before, at)) narrowFourth.noticeArrived() })
     watch(tab, t => {
       narrowFourth.forget()
       narrowFourth.check()
@@ -141,7 +141,6 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const swipeNeighbor = computed(() => narrowNeighborKey(swipe, swipeOrder, topShown.value))
     const swipePeek = ref('')
     watch(swipeNeighbor, k => { if (k) swipePeek.value = k })
-    const pageMount = key => paneOnly.value === '' || narrowPageMount(key, { current: topShown.value, neighbor: swipeNeighbor.value, peek: swipe.moving ? swipePeek.value : '', moving: swipe.moving })
     const swipeStyle = computed(() => ({ '--nsw-x': narrowSwipeShift(swipe) + 'px', '--nsw-pages': swipeOrder.length }))
     const pagerStyle = computed(() => (paneOnly.value === '' ? {} : { transform: narrowPagerTransform(swipeIndex.value, narrowSwipeShift(swipe), swipeOrder.length) }))
     const chatPeek = computed(() => paneOnly.value !== '' && (swipe.dragging || swipe.moving) && (topShown.value === 'chats' || swipeNeighbor.value === 'chats' || swipePeek.value === 'chats'))
@@ -432,5 +431,5 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       const missing = otherDeviceNodes().filter(k => !accounts.state.reports[k])
       if (missing.length) void accounts.loadReports(missing)
     }, { immediate: true })
-  return { catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageMount, chatPeek, chatPeekStyle, pageSrc, pageDone, pageBroken, tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, clearDeviceDrag, onDeviceDragStart, onDeviceDragOver, onDeviceDrop, onDeviceTabKey, onTabDragStart, onTabDragEnd, onTabDragOver, onTabDrop, tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, avPressOf, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack }
+  return { catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, chatPeek, chatPeekStyle, pageSrc, pageDone, pageBroken, tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, clearDeviceDrag, onDeviceDragStart, onDeviceDragOver, onDeviceDrop, onDeviceTabKey, onTabDragStart, onTabDragEnd, onTabDragOver, onTabDrop, tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, avPressOf, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack }
 }
