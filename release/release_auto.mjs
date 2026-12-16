@@ -1,0 +1,150 @@
+import { COMMIT_PATHS, FILES } from './release-tag.mjs'
+import { checkTag, DEFAULT_REPO, TAG_PREFIXES } from './tag_check.mjs'
+import { STOP_LABEL } from './release_gate.mjs'
+import { remoteTags } from './deploy_record.mjs'
+import { tagOnAcceptedRef } from './release_line.mjs'
+
+export const AUTO_RELEASE_EVERY_MS = 10 * 60 * 1000
+export const NEEDS_HUMAN_SECTIONS = ['標題帶內部用語、沒進更新說明的單號', '合併包有列、但找不到合併紀錄的單號', '併之前要處理']
+const OK_CONCLUSIONS = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL'])
+const BRANCH_RE = /^release\/(\d+\.\d+\.\d+)$/
+const SHA_RE = /^[0-9a-f]{40}$/
+
+export const versionOfBranch = name => BRANCH_RE.exec(String(name))?.[1] ?? null
+
+export function checkRollupProblems(rollup) {
+  const list = Array.isArray(rollup) ? rollup : []
+  if (!list.length) return ['這張 PR 還沒有任何檢查結果']
+  const problems = []
+  for (const c of list) {
+    const name = c?.name ?? c?.context ?? '（沒有名字的檢查）'
+    if (c?.__typename === 'StatusContext') {
+      if (c.state !== 'SUCCESS') problems.push(`檢查「${name}」還沒成功（${c.state ?? '未知'}）`)
+      continue
+    }
+    if (c?.status !== 'COMPLETED') problems.push(`檢查「${name}」還在跑`)
+    else if (!OK_CONCLUSIONS.has(c.conclusion)) problems.push(`檢查「${name}」沒過（${c.conclusion ?? '未知'}）`)
+  }
+  return problems
+}
+
+export function mergeBlockers(pr) {
+  const version = versionOfBranch(pr?.headRefName)
+  if (!version) return ['不是版本 PR（分支名不是 release/版號）']
+  const problems = []
+  if (pr.state !== 'OPEN') problems.push('PR 不是開著的')
+  if (pr.isDraft === true) problems.push('PR 還是草稿')
+  if (pr.title !== `release: ${version}`) problems.push(`標題不是「release: ${version}」`)
+  if (pr.mergeable !== 'MERGEABLE') problems.push(`PR 目前不能合併（${pr.mergeable ?? '未知'}）`)
+  if (!SHA_RE.test(String(pr.headRefOid))) problems.push('讀不到 PR 的最新提交')
+  if ((pr.labels ?? []).some(l => (l?.name ?? l) === STOP_LABEL)) problems.push(`掛了「${STOP_LABEL}」`)
+  const body = String(pr.body ?? '')
+  for (const h of NEEDS_HUMAN_SECTIONS) if (body.includes(`### ${h}`)) problems.push(`內文還有要人處理的段落「${h}」`)
+  const files = (pr.files ?? []).map(f => f?.path ?? f)
+  if (!files.length) problems.push('讀不到 PR 改了哪些檔')
+  const stray = files.filter(f => !COMMIT_PATHS.includes(f))
+  if (stray.length) problems.push(`改到版本檔與更新說明以外的檔（${stray.slice(0, 3).join('、')}${stray.length > 3 ? ' 等' : ''}）`)
+  problems.push(...checkRollupProblems(pr.statusCheckRollup))
+  return problems
+}
+
+export const tagPlan = (version, existing) => TAG_PREFIXES.map(prefix => ({ prefix, tag: `${prefix}${version}`, exists: existing.has(`${prefix}${version}`) }))
+
+const fail = (step, r) => `${step}失敗：${String(r.stderr || r.stdout || '').trim().slice(0, 200)}`
+
+export function realTagCheck({ git, gh, repo = DEFAULT_REPO }) {
+  return (tag, prefix, sha) => {
+    const show = rel => { const r = git(['show', `${sha}:${rel}`]); return r.status === 0 ? r.stdout : '' }
+    const files = { packageJson: show(FILES.packageJson), cargoLock: show(FILES.cargoLock), cargoToml: show(FILES.cargoToml), tauriConf: show(FILES.tauriConf), changelog: show(FILES.changelog) }
+    const ancestor = ref => git(['merge-base', '--is-ancestor', sha, ref]).status === 0
+    const probe = {
+      isAncestorOfMain: () => tagOnAcceptedRef(tag, ancestor),
+      parentOfTag: () => { const r = git(['rev-parse', `${sha}^`]); if (r.status !== 0) throw new Error('no parent'); return r.stdout.trim() },
+    }
+    const ghOut = args => { const r = gh(args); if (r.status !== 0) throw new Error('gh failed'); return r.stdout }
+    return checkTag({ tag, files, git: probe, prefix, gh: ghOut, repo })
+  }
+}
+
+function tagStep({ version, sha, git, tagCheck, dryRun, log }) {
+  const fetched = git(['fetch', 'origin', 'main', '--quiet'])
+  if (fetched.status !== 0) { log(fail('更新主線', fetched)); return { tagged: [], waiting: ['更新主線失敗'] } }
+  const existing = new Set(remoteTags(args => { const r = git(args); if (r.status !== 0) throw new Error(fail('讀遠端標籤', r)); return r.stdout }).keys())
+  const tagged = []
+  const waiting = []
+  for (const p of tagPlan(version, existing)) {
+    if (p.exists) continue
+    const checked = tagCheck(p.tag, p.prefix, sha)
+    if (!checked.ok) { waiting.push(`${p.tag}：${checked.problems.join('；')}`); continue }
+    if (dryRun) { tagged.push(`${p.tag}（只報告，沒推）`); continue }
+    const pushed = git(['push', 'origin', `${sha}:refs/tags/${p.tag}`])
+    if (pushed.status !== 0) { waiting.push(`${p.tag}：${fail('推標籤', pushed)}`); continue }
+    tagged.push(p.tag)
+  }
+  for (const w of waiting) log(`自動打標籤等一下再試：${w}`)
+  return { tagged, waiting }
+}
+
+function mergedPrOf({ gh, version }) {
+  const r = gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'merged', '--head', `release/${version}`, '--limit', '5', '--json', 'number,headRefName,mergeCommit'])
+  if (r.status !== 0) return { error: fail('查已合併的版本 PR', r) }
+  const hit = JSON.parse(r.stdout || '[]').find(p => p.headRefName === `release/${version}` && SHA_RE.test(String(p.mergeCommit?.oid)))
+  return hit ? { number: hit.number, sha: hit.mergeCommit.oid } : { error: null }
+}
+
+export function autoReleaseOnce({ git, gh, log, dryRun = false, tagCheck = realTagCheck({ git, gh }) }) {
+  const fetched = git(['fetch', 'origin', 'main', '--quiet'])
+  if (fetched.status !== 0) return { status: 'error', text: fail('更新主線', fetched) }
+  const pkg = git(['show', `origin/main:${FILES.packageJson}`])
+  if (pkg.status !== 0) return { status: 'error', text: fail('讀主線版號', pkg) }
+  const mainVersion = JSON.parse(pkg.stdout).version
+  const tagsNow = new Set(remoteTags(args => { const r = git(args); if (r.status !== 0) throw new Error(fail('讀遠端標籤', r)); return r.stdout }).keys())
+  if (tagPlan(mainVersion, tagsNow).some(p => !p.exists)) {
+    const merged = mergedPrOf({ gh, version: mainVersion })
+    if (merged.error) return { status: 'error', text: merged.error }
+    if (!merged.sha) return { status: 'idle', text: `主線版號 ${mainVersion} 還有標籤沒打，但找不到對應已合併的版本 PR，不自動打標籤` }
+    const r = tagStep({ version: mainVersion, sha: merged.sha, git, tagCheck, dryRun, log })
+    return { status: r.tagged.length ? 'tagged' : 'waiting', version: mainVersion, tagged: r.tagged, waiting: r.waiting, text: r.tagged.length ? `版本 ${mainVersion} 已打標籤：${r.tagged.join('、')}` : `版本 ${mainVersion} 的標籤還在等：${r.waiting.join('；')}` }
+  }
+  const listed = gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', '100', '--json', 'number,headRefName'])
+  if (listed.status !== 0) return { status: 'error', text: fail('查開著的版本 PR', listed) }
+  const open = JSON.parse(listed.stdout || '[]').filter(p => versionOfBranch(p.headRefName))
+  if (!open.length) return { status: 'idle', text: '沒有開著的版本 PR' }
+  if (open.length > 1) return { status: 'blocked', text: `開著的版本 PR 不只一張（${open.map(p => `#${p.number}`).join('、')}），不自動合併` }
+  const number = open[0].number
+  const view = gh(['pr', 'view', String(number), '--repo', DEFAULT_REPO, '--json', 'number,state,title,isDraft,mergeable,headRefName,headRefOid,labels,body,files,statusCheckRollup'])
+  if (view.status !== 0) return { status: 'error', text: fail(`讀 #${number}`, view) }
+  const pr = JSON.parse(view.stdout)
+  const problems = mergeBlockers(pr)
+  if (problems.length) return { status: 'blocked', number, text: `版本 PR #${number} 還不能自動合併：${problems.join('；')}` }
+  if (dryRun) return { status: 'would-merge', number, text: `版本 PR #${number} 條件都齊了（只報告，沒合併）` }
+  const merged = gh(['pr', 'merge', String(number), '--repo', DEFAULT_REPO, '--merge', '--match-head-commit', pr.headRefOid])
+  if (merged.status !== 0) return { status: 'error', number, text: fail(`合併 #${number}`, merged) }
+  return { status: 'merged', number, text: `版本 PR #${number} 已自動合併；標籤下一輪打` }
+}
+
+const rounds = new WeakMap()
+
+export function autoReleaseRound(opts, deps, post, { run = autoReleaseOnce } = {}) {
+  const state = rounds.get(deps) ?? { at: -Infinity, last: '' }
+  rounds.set(deps, state)
+  const now = deps.now()
+  if (now - state.at < AUTO_RELEASE_EVERY_MS) return null
+  state.at = now
+  let r
+  try {
+    r = run({ git: deps.git, gh: deps.gh, log: deps.log, dryRun: opts.dryRunOnly === true })
+    if (r.status === 'merged') {
+      const follow = run({ git: deps.git, gh: deps.gh, log: deps.log, dryRun: false })
+      r = { ...r, text: `${r.text}；接著：${follow.text}`, follow }
+    }
+  } catch (e) {
+    r = { status: 'error', text: `例外：${e.message}` }
+  }
+  deps.log(`自動發版 ${r.status}：${r.text}`)
+  const speak = r.status === 'merged' || r.status === 'tagged' || r.follow?.status === 'tagged'
+  if (speak) post(`自動發版：${r.text}`, { noAlert: true })
+  else if (r.status === 'error' && state.last !== r.text) post(`自動發版出錯，之後會再試：${r.text}`, { noAlert: true })
+  state.last = r.status === 'error' ? r.text : ''
+  return r
+}
