@@ -18,7 +18,7 @@ import { defaultPartnerName } from '../../lib/partner/partner.mjs'
 import { noticeGoRows } from '../../lib/notice/notice.mjs'
 import { chatStateIn } from '../../lib/notice/ask-box.mjs'
 import { claudeLoginLostEither, claudeQuotaOutFromRoster, rosterAccountCount } from '../../lib/account/account-roster.mjs'
-import { createReplaceFlow, newReplaceState, syncAfterReplace } from '../../lib/device/device-replace.mjs'
+import { createReplaceFlow, newDevicePendingOf, newReplaceState, syncAfterReplace } from '../../lib/device/device-replace.mjs'
 import {
   authApi, cloudApi, deviceReplaceApi, makeFpShowApi, openLink
 } from '../../lib/core/tauri.mjs'
@@ -212,7 +212,8 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     const replaceDo = (node, old) => void replaceFlow.replace(node, old)
     const replaceKeep = node => void replaceFlow.dismiss(node)
     void replaceFlow.load()
-    const noticeGos = computed(() => noticeGoRows(noticeLog.value, { now: Date.now(), loginLost: node => claudeLoginLostEither(acctDevs.value, acctRoster.value, node), quotaOut: (node, since) => claudeQuotaOutFromRoster(acctRoster.value, node, { since }), chatState: chatStateIn(friends.value) }))
+    const noticeGos = computed(() => noticeGoRows(noticeLog.value, { now: Date.now(), loginLost: node => claudeLoginLostEither(acctDevs.value, acctRoster.value, node), quotaOut: (node, since) => claudeQuotaOutFromRoster(acctRoster.value, node, { since }), chatState: chatStateIn(friends.value), newDevicePending: (node, since) => newDevicePendingOf(acctAllDevs.value, replaceSt, node, since) }))
+    watch(() => nav.tab, t => { if (t === 'notice') void replaceFlow.load() })
     const goNotice = go => { if (go?.page === 'devices') openSetting('devices'); else if (go?.page === 'acct') void openAcct({ tab: 'devices', node: go.node }); else if (go?.page === 'chat') askBeforeLeave(null, () => openChat(go.friendId)) }
     const settingRows = computed(() => mobileSettingRows({ skin: prefs.skin, name: myName.value, hasUpload: selfHasUpload.value, vibrateNudge: prefs.vibrateNudge, vibrateMsg: prefs.vibrateMsg, ttsAuto: prefs.voice?.tts_auto === true, sttLang: prefs.voice?.stt_lang, playView: playView.value, version: info.version, devices: acctDevs.value, accountCount: rosterAccountCount(acctMy.value) }))
     const settingCat = computed(() => (fourthPage.value?.kind === 'setting' ? fourthPage.value.cat : ''))
