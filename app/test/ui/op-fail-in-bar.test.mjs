@@ -8,7 +8,7 @@ import { createOpRunner, runPartnerOp } from '../../ui/lib/partner/partner-ops-u
 import { opLineNote, opWantsRecord, runFor } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { opFailInChatBar } from '../../ui/lib/mobile/mobile.mjs'
 import { currentResult, dismissResult } from '../helpers/page-result.mjs'
-import { toastDuration } from '../../ui/lib/core/ui-kit.mjs'
+import { failHoldMs } from '../../ui/lib/status/bar-status.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { PID, fid } from '../fake-relay.mjs'
 
@@ -31,7 +31,7 @@ test('失敗（對話開著）：留在底部那一條，帶第幾次送出；�
     let nowMs = 10_000, seq = 0
     const timers = new Map()
     const msg = '沒有成功：那台電腦沒回應'
-    const wantMs = toastDuration('fail', `${msg}，再按一次就會重試`)
+    const wantMs = failHoldMs(`${msg}，再按一次就會重試`)
     const r = createOpRunner({ api: {}, state, run: failing(msg), failInBar: () => true, now: () => nowMs, setTimer: (fn, ms) => { timers.set(++seq, { fn, ms }); return seq }, clearTimer: id => timers.delete(id) })
     await r.start(f, 'close', {})
     const run = runFor(state.runs, f.id)
