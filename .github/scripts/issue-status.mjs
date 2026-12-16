@@ -47,9 +47,10 @@ export function deviceRemainder(body) {
 export const CHECKLIST_TITLE = '真機驗收清單'
 export const isChecklist = issue => String(issue?.title ?? '').startsWith(CHECKLIST_TITLE)
 export const checklistLine = (n, item) => `- [ ] #${n} ${item}`
-export const checklistHas = (body, n) => new RegExp(`^- \\[[ xX]\\] #${n}(?:\\s|$)`, 'm').test(String(body ?? ''))
+export const checklistHas = (body, n) => new RegExp(`^[-*] \\[[ xX]\\] #${n}(?:\\s|（|\\(|$)`, 'm').test(String(body ?? ''))
+export const checklistHasOpen = (body, n) => new RegExp(`^[-*] \\[ \\] #${n}(?:\\s|（|\\(|$)`, 'm').test(String(body ?? ''))
 export const withChecklistLine = (body, n, item) =>
-  checklistHas(body, n) ? String(body ?? '') : `${String(body ?? '').replace(/\s*$/, '')}\n${checklistLine(n, item)}\n`
+  checklistHasOpen(body, n) ? String(body ?? '') : `${String(body ?? '').replace(/\s*$/, '')}\n${checklistLine(n, item)}\n`
 export const TRUSTED_ASSOCIATIONS = ['OWNER', 'MEMBER', 'COLLABORATOR']
 export const isTrusted = association => TRUSTED_ASSOCIATIONS.includes(String(association ?? ''))
 export const deviceComment = ({ checklist, item }) =>
@@ -154,15 +155,15 @@ export function transferDevice(tool, n, item) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const fresh = tool.issue(list.number)
     if (!fresh || fresh.state !== 'open') throw new Error(`真機驗收清單 #${list.number} 已關或讀不到，#${n} 先不關`)
-    if (checklistHas(fresh.body, n)) break
+    if (checklistHasOpen(fresh.body, n)) break
     tool.setBody(list.number, withChecklistLine(fresh.body, n, item))
     const after = tool.issue(list.number)
-    if (after && checklistHas(after.body, n)) break
+    if (after && checklistHasOpen(after.body, n)) break
     if (attempt === 2) throw new Error(`真機驗收清單 #${list.number} 寫了三次都沒留住 #${n} 那條，#${n} 先不關`)
   }
   tool.comment(n, deviceComment({ checklist: list.number, item }))
-  tool.remove(n, [LABEL_VERIFY])
   tool.close(n)
+  tool.remove(n, [LABEL_VERIFY])
   return true
 }
 
@@ -182,8 +183,9 @@ export function runEvent(env, tool, log = console.error) {
     const n = Number(env.ISSUE_NUMBER)
     attempt(n, () => applyPlan(tool, n, planClosed(tool.issue(n)), ''))
   } else if (env.EVENT === 'commented') {
-    const item = isTrusted(env.COMMENT_AUTHOR_ASSOCIATION) ? deviceRemainder(env.COMMENT_BODY) : null
-    if (item) {
+    const item = deviceRemainder(env.COMMENT_BODY)
+    if (item && !env.COMMENT_AUTHOR_ASSOCIATION) throw new Error('workflow 沒帶 COMMENT_AUTHOR_ASSOCIATION，認不出留言者是不是可信，這則先不處理')
+    if (item && isTrusted(env.COMMENT_AUTHOR_ASSOCIATION)) {
       const n = Number(env.ISSUE_NUMBER)
       attempt(n, () => transferDevice(tool, n, item))
     }

@@ -241,12 +241,14 @@ test('#4645 只認固定兩行開頭：結果部分、剩真機加項目；過�
   assert.equal(deviceRemainder(''), null)
 })
 
-test('#4645 清單加一行：帶原單號、沒勾；清單上已有同一張（勾了也算）就不重複加', () => {
+test('#4645 清單加一行：帶原單號、沒勾；清單上已有同一張沒勾的就不重複加，勾掉的舊項不擋新項', () => {
   const body = '清單說明\n\n- [ ] #4553 安卓真機拖動\n- [x] #4533 返回鍵\n'
   assert.equal(withChecklistLine(body, 4288, 'Windows 與手機雙向'), `${body}- [ ] #4288 Windows 與手機雙向\n`)
   assert.equal(withChecklistLine(body, 4553, '別的項目'), body)
   assert.equal(checklistHas(body, 4533), true)
   assert.equal(checklistHas(body, 455), false)
+  assert.equal(checklistHas('* [ ] #4288（安卓）\n', 4288), true)
+  assert.equal(withChecklistLine(body, 4533, '新的真機項'), `${body}- [ ] #4533 新的真機項\n`, '已勾掉的是舊項，新的真機項照樣記一條沒勾的')
 })
 
 test('#4645 整段走一次：等驗收單留言部分只差真機，清單多一條、原單留言指到清單、原單關掉，順序是先記清單才關', () => {
@@ -254,11 +256,11 @@ test('#4645 整段走一次：等驗收單留言部分只差真機，清單多�
   const tool = deviceTool({ 4288: open([LABEL_VERIFY]), 4647: list }, list)
   const done = runEvent({ EVENT: 'commented', ISSUE_NUMBER: '4288', COMMENT_AUTHOR_ASSOCIATION: 'MEMBER', COMMENT_BODY: '結果：部分\n剩：真機：Windows 電腦與手機兩台雙向\n看了什麼：讀碼' }, tool)
   assert.deepEqual(done, [4288])
-  assert.deepEqual(tool.calls.map(c => c[0]), ['setBody', 'comment', 'remove', 'close'])
+  assert.deepEqual(tool.calls.map(c => c[0]), ['setBody', 'comment', 'close', 'remove'])
   assert.equal(tool.calls[0][1], 4647)
   assert.match(tool.calls[0][2], /- \[ \] #4288 Windows 電腦與手機兩台雙向/)
   assert.match(tool.calls[1][2], /#4647/)
-  assert.deepEqual(tool.calls[3], ['close', 4288])
+  assert.deepEqual(tool.calls[2], ['close', 4288])
 })
 
 test('#4645 不該動的不動：沒掛等驗收、掛了待修、已關、清單自己、留言格式不對，都不記清單也不關單', () => {
@@ -284,13 +286,13 @@ test('#4645 清單上已有同一張：不重複加一行，照樣留言並關�
   const list = { number: 4647, ...checklistIssue('- [ ] #4288 已手動記好\n') }
   const tool = deviceTool({ 4288: open([LABEL_VERIFY]), 4647: list }, list)
   assert.equal(transferDevice(tool, 4288, 'Windows 與手機雙向'), true)
-  assert.deepEqual(tool.calls.map(c => c[0]), ['comment', 'remove', 'close'])
+  assert.deepEqual(tool.calls.map(c => c[0]), ['comment', 'close', 'remove'])
 })
 
 
 test('#4645 外人留言不觸發：留言者不是擁有者／成員／協作者，固定兩行也不記清單不關單', () => {
   const list = { number: 4647, ...checklistIssue('') }
-  for (const association of ['NONE', 'CONTRIBUTOR', 'FIRST_TIMER', undefined]) {
+  for (const association of ['NONE', 'CONTRIBUTOR', 'FIRST_TIMER']) {
     const tool = deviceTool({ 9: open([LABEL_VERIFY]), 4647: list }, list)
     assert.deepEqual(runEvent({ EVENT: 'commented', ISSUE_NUMBER: '9', COMMENT_AUTHOR_ASSOCIATION: association, COMMENT_BODY: '結果：部分\n剩：真機：安卓真機' }, tool), [])
     assert.deepEqual(tool.calls, [])
@@ -331,4 +333,11 @@ test('#4645 真的找清單、寫清單、關單：只認可信作者、標題�
   tool.close(4288)
   assert.deepEqual(calls[2], [['api', '-X', 'PATCH', 'repos/o/r/issues/4288', '--input', '-'], JSON.stringify({ state: 'closed', state_reason: 'completed' })])
   assert.equal(ghTool('o/r', () => JSON.stringify({ items: rows.slice(0, 3) })).checklist(), null)
+})
+
+test('#4645 workflow 沒帶留言者身分：固定兩行也不靜默略過，整個工作失敗講清楚缺什麼', () => {
+  const list = { number: 4647, ...checklistIssue('') }
+  const tool = deviceTool({ 9: open([LABEL_VERIFY]), 4647: list }, list)
+  assert.throws(() => runEvent({ EVENT: 'commented', ISSUE_NUMBER: '9', COMMENT_BODY: '結果：部分\n剩：真機：安卓真機' }, tool), /COMMENT_AUTHOR_ASSOCIATION/)
+  assert.deepEqual(tool.calls, [])
 })
