@@ -24,8 +24,8 @@ const PREFIX_HEAD = ['前綴寫法', '目前次數', '規則']
 const CODE_RE = /^[a-z_]{1,30}$/
 const CAT_ZH = { stuck: '卡住', login: '登入', quota: '額度', security: '安全', handoff: '交接', other: '其他' }
 const CATS = Object.values(CAT_ZH)
-const USED = '使用中', OLD = '舊名'
-const STATUSES = [USED, OLD]
+const USED = '使用中', NOT_ENABLED = '尚未啟用', OLD = '舊名'
+const STATUSES = [USED, NOT_ENABLED, OLD]
 const LEVEL_OFF = '關', LEVEL_PAGE = '只進通知頁', LEVEL_PUSH = '跳鎖屏'
 const LEVELS = [LEVEL_OFF, LEVEL_PAGE, LEVEL_PUSH]
 const RULE_NEW = '新訊息一律用這個', RULE_OLD = '舊寫法，只能減少，不准新增'
@@ -120,21 +120,63 @@ function scanSql(rel, raw) {
   return { found, unknown }
 }
 
+function scanInboxWatchSchedule(entries) {
+  let state = null
+  const unknown = []
+  for (const { rel, src: raw } of entries) {
+    const src = stripSqlComments(raw)
+    const at = i => `${rel} 第 ${lineOf(src, i)} 行`
+    const events = []
+    for (const m of src.matchAll(/\bcron\.schedule\s*\(/g)) {
+      const job = sqlLiteral(argAt(src, m.index + m[0].length, 0) ?? '')
+      const command = argAt(src, m.index + m[0].length, 2)
+      if (job === null || command === null || !/^(\$\$|')/.test(command)) unknown.push(`${at(m.index)}：排程的名稱或指令不是明寫的字面值，看不出是不是收信卡住監控，請更新測試的取法`)
+      if (job === 'asn-inbox-watch' || command?.includes('asn_relay_inbox_watch')) events.push({ index: m.index, kind: 'schedule', command })
+    }
+    for (const m of src.matchAll(/\bcron\.unschedule\s*\(/g)) {
+      const job = sqlLiteral(argAt(src, m.index + m[0].length, 0) ?? '')
+      if (job === null) unknown.push(`${at(m.index)}：取消排程的名稱不是明寫的字面值，看不出是不是收信卡住監控，請更新測試的取法`)
+      if (job === 'asn-inbox-watch') events.push({ index: m.index, kind: 'unschedule' })
+    }
+    for (const m of src.matchAll(/\bcron\.alter_job\s*\(/g)) {
+      if (/asn-inbox-watch|asn_relay_inbox_watch/.test(src.slice(m.index, m.index + 400))) unknown.push(`${at(m.index)}：收信卡住監控排程用了看不懂的 cron.alter_job 寫法，請更新測試的取法`)
+    }
+    for (const m of src.matchAll(/\b(?:update|delete\s+from|insert\s+into)\s+cron\.job\b/gi)) {
+      if (/asn-inbox-watch|asn_relay_inbox_watch/.test(src.slice(m.index, m.index + 400))) unknown.push(`${at(m.index)}：收信卡住監控排程直接改 cron.job，測試看不懂，請更新測試的取法`)
+    }
+    for (const event of events.sort((a, b) => a.index - b.index)) {
+      if (event.kind === 'unschedule') {
+        state = { enabled: false, where: at(event.index) }
+        continue
+      }
+      const calls = [...(event.command ?? '').matchAll(/\basn_relay_inbox_watch\s*\(\s*(true|false)\s*\)/gi)]
+      if (calls.length !== 1) {
+        unknown.push(`${at(event.index)}：收信卡住監控排程沒有明寫 asn_relay_inbox_watch(true／false)，看不出有沒有開寄信`)
+        continue
+      }
+      state = { enabled: calls[0][1].toLowerCase() === 'true', where: at(event.index) }
+    }
+  }
+  return { state, unknown }
+}
+
 function scanMigrations() {
   const files = fs.readdirSync(path.join(REPO, MIGRATIONS)).filter(f => f.endsWith('.sql')).sort()
-  const found = [], unknown = []
+  const found = [], unknown = [], entries = []
   for (const f of files) {
-    const r = scanSql(`${MIGRATIONS}/${f}`, read(`${MIGRATIONS}/${f}`))
+    const rel = `${MIGRATIONS}/${f}`, src = read(rel)
+    entries.push({ rel, src })
+    const r = scanSql(rel, src)
     found.push(...r.found)
     unknown.push(...r.unknown)
   }
-  const sent = new Map()   // 種類 → 出現的位置（排除 NOT_SENT 之後）
+  const schedule = scanInboxWatchSchedule(entries)
+  unknown.push(...schedule.unknown)
+  const sent = new Map()
   for (const h of found) if (!NOT_SENT.has(h.kind)) sent.set(h.kind, [...(sent.get(h.kind) ?? []), h.where])
-  return { files, found, unknown, sent }
+  return { files, found, unknown, sent, inboxWatch: schedule.state }
 }
 
-// ---------- 前端分類表的鍵：解析 notice.mjs 原始碼裡 TOPIC_CAT 的物件字面值（它沒有匯出） ----------
-// 回傳 [鍵, 值] 的清單；找不到物件、或裡面有看不懂的寫法（展開、計算鍵…）回 null
 function topicCatEntries(src) {
   const at = src.search(/\bconst\s+TOPIC_CAT\s*=\s*\{/)
   if (at < 0) return null
@@ -184,26 +226,31 @@ function rustPrefixes() {
   return { files, counts: countPrefixes(files.map(f => [f.slice(RUST_SRC.length + 1), read(f)])) }
 }
 
-// ---------- 六項檢查（純函式，回傳錯誤清單） ----------
 const coded = rows => (rows ?? []).filter(r => r.code !== null && r.n === TOPIC_HEAD.length)
 
-// 第 1 項：後台寄出的每一種都登記在表一，狀態是「使用中」
-function checkSentRegistered(rows, sent) {
+function checkSentRegistered(rows, sent, inboxWatch) {
   const by = new Map(coded(rows).map(r => [r.code, r]))
   const errs = []
   for (const [kind, where] of sent) {
     const r = by.get(kind)
-    if (!r) errs.push(`後台有寄 ${kind}（${where[0]}），但 ${DOC} 表一沒有登記。請在表一加一列：種類代碼、分類、誰寄出、什麼時候寄，狀態寫「${USED}」`)
-    else if (r.status !== USED) errs.push(`後台有寄 ${kind}（${where[0]}），但 ${DOC} 第 ${r.line} 行的狀態是「${r.status}」，要改成「${USED}」`)
+    let want = USED, why = `後台有寄 ${kind}（${where[0]}）`
+    if (kind === 'inbox_watch') {
+      if (!inboxWatch) {
+        errs.push(`${MIGRATIONS} 裡找不到收信卡住監控的排程設定，看不出 inbox_watch 有沒有開寄信；請補排程，或更新測試的取法`)
+        continue
+      }
+      want = inboxWatch.enabled ? USED : NOT_ENABLED
+      why = inboxWatch.enabled ? `收信卡住監控排程已開寄信（${inboxWatch.where}）` : `收信卡住監控排程還沒開寄信（${inboxWatch.where}）`
+    }
+    if (!r) errs.push(`${why}，但 ${DOC} 表一沒有登記 ${kind}。請在表一加一列：種類代碼、分類、誰寄出、什麼時候寄，狀態寫「${want}」`)
+    else if (r.status !== want) errs.push(`${why}，但 ${DOC} 第 ${r.line} 行的 ${kind} 狀態是「${r.status}」，要改成「${want}」`)
   }
   return errs
 }
 
-// 第 2 項：表一寫「使用中」的，後台真的有在寄
-const checkUsedIsSent = (rows, sent) => coded(rows).filter(r => r.status === USED && !sent.has(r.code))
-  .map(r => `${DOC} 第 ${r.line} 行的 ${r.code} 寫「${USED}」，但 ${MIGRATIONS} 裡找不到後台寄它的地方。已經不寄了就刪掉這一列；前端分類表還留著它，就把狀態改成「${OLD}」`)
+const checkUsedIsSent = (rows, sent) => coded(rows).filter(r => (r.status === USED || r.status === NOT_ENABLED) && !sent.has(r.code))
+  .map(r => `${DOC} 第 ${r.line} 行的 ${r.code} 寫「${r.status}」，但 ${MIGRATIONS} 裡找不到後台寄它的地方。已經不寄了就刪掉這一列；前端分類表還留著它，就把狀態改成「${OLD}」`)
 
-// 第 3 項：表一每一列的分類，等於前端實際分到的結果
 const checkCategories = (rows, catOf = noticeCategory) => coded(rows).flatMap(r => {
   const real = CAT_ZH[catOf('notice:' + r.code)]
   return real === r.cat ? [] : [`${DOC} 第 ${r.line} 行：${r.code} 登記的分類是「${r.cat}」，但前端實際分到「${real}」。表一要照程式現在的結果填；要改分類，表一和前端分類表（${NOTICE_SRC} 的 TOPIC_CAT）同一張 PR 一起改`]
@@ -280,7 +327,7 @@ function checkTopicFormat(rows) {
     if (!CATS.includes(r.cat)) errs.push(`${at}：分類「${r.cat}」不在允許的清單裡（${CATS.join('、')}）`)
     if (!STATUSES.includes(r.status)) errs.push(`${at}：狀態「${r.status}」不在允許的清單裡（${STATUSES.join('、')}）`)
     if (!LEVELS.includes(r.level)) errs.push(`${at}：預設層級「${r.level}」不在允許的清單裡（${LEVELS.join('、')}）`)
-    else if (r.status === USED && r.level === LEVEL_OFF) errs.push(`${at}：${r.code} 是「${USED}」，預設層級不能寫「${LEVEL_OFF}」；真的不寄了就把狀態改成「${OLD}」`)
+    else if ((r.status === USED || r.status === NOT_ENABLED) && r.level === LEVEL_OFF) errs.push(`${at}：${r.code} 是「${r.status}」，預設層級不能寫「${LEVEL_OFF}」；真的不寄了就把狀態改成「${OLD}」`)
     else if (r.status === OLD && r.level !== LEVEL_OFF) errs.push(`${at}：${r.code} 是「${OLD}」，預設層級要寫「${LEVEL_OFF}」，現在寫「${r.level}」`)
     if (!r.sender || !r.when) errs.push(`${at}：「誰寄出」和「什麼時候寄」不能空白`)
     errs.push(...checkPriority(r, at), ...checkAdjustFlag(r, at))
@@ -299,6 +346,7 @@ const PREFIX = rustPrefixes()
 test('通知種類：取法自我檢查（三種寫法都抓得到、沒有看不懂的寫法、分類名稱和前端一致）', () => {
   assert.ok(SQL.files.length > 0, `${MIGRATIONS} 底下沒有 .sql 檔，資料夾是不是搬了`)
   assert.equal(SQL.unknown.length, 0, `後台寄通知的地方有這支測試看不懂的寫法：請改成字面值或 case 對應，或更新測試的取法${fail(SQL.unknown)}`)
+  assert.ok(SQL.inboxWatch, '收信卡住監控的排程設定一個都沒抓到，看不出 inbox_watch 有沒有開寄信')
   for (const form of FORMS) {
     assert.ok(SQL.found.some(h => h.form === form), `「${form}」這種寫法一個都沒抓到，多半是後台改了寫法或函式名稱，請更新測試的取法`)
   }
@@ -312,13 +360,13 @@ test('通知種類：取法自我檢查（三種寫法都抓得到、沒有看�
   assert.ok([...PREFIX.counts.values()].some(c => c.files.some(f => f.startsWith('bridge/'))), 'bridge/ 底下六種前綴一個都沒數到，請檢查掃描範圍')
 })
 
-test('通知種類 1：後台寄出的每一種通知都登記在表一，狀態是「使用中」', () => {
+test('通知種類 1：後台寄出的每一種通知都登記在表一，狀態照實際寄送與排程填', () => {
   assert.ok(SQL.sent.size > 0, '後台寄出的種類一個都沒抓到')
-  const errs = checkSentRegistered(ROWS, SQL.sent)
+  const errs = checkSentRegistered(ROWS, SQL.sent, SQL.inboxWatch)
   assert.equal(errs.length, 0, fail(errs))
 })
 
-test('通知種類 2：表一寫「使用中」的種類，後台真的有在寄', () => {
+test('通知種類 2：表一寫「使用中」或「尚未啟用」的種類，後台真的有寄信程式', () => {
   const errs = checkUsedIsSent(ROWS, SQL.sent)
   assert.equal(errs.length, 0, fail(errs))
 })
@@ -363,11 +411,11 @@ const fresh = (errs, base) => errs.filter(e => !base.includes(e))
 const setCell = (line, head, value) => `| ${cellsOf(line).map((c, i) => (i === TOPIC_HEAD.indexOf(head) ? value : c)).join(' | ')} |`
 
 test('還原驗證：表一少一個使用中的種類、狀態寫成舊名，第 1 項都會報錯', { skip }, () => {
-  const r = firstUsed(), base = checkSentRegistered(ROWS, SQL.sent)
-  const dropped = fresh(checkSentRegistered(topicRows(editLine(r.line, () => null)), SQL.sent), base)
+  const r = firstUsed(), base = checkSentRegistered(ROWS, SQL.sent, SQL.inboxWatch)
+  const dropped = fresh(checkSentRegistered(topicRows(editLine(r.line, () => null)), SQL.sent, SQL.inboxWatch), base)
   assert.equal(dropped.length, 1, fail(dropped))
   assert.match(dropped[0], new RegExp(`後台有寄 ${r.code}（.*沒有登記`))
-  const renamed = fresh(checkSentRegistered(topicRows(editLine(r.line, l => l.replace(`| ${USED} |`, `| ${OLD} |`))), SQL.sent), base)
+  const renamed = fresh(checkSentRegistered(topicRows(editLine(r.line, l => l.replace(`| ${USED} |`, `| ${OLD} |`))), SQL.sent, SQL.inboxWatch), base)
   assert.equal(renamed.length, 1, fail(renamed))
   assert.match(renamed[0], new RegExp(`後台有寄 ${r.code}（.*要改成「${USED}」`))
 })
@@ -473,4 +521,40 @@ test('取法驗證：後台三種寫法都抓得到；定義、授權、註解�
     "  v_kind := 'notice:' || v_other;",
     "  v_kind := 'notice:Bad-Kind';",
   ]) assert.equal(scanSql('測試.sql', odd).unknown.length, 1, odd)
+})
+
+test('#4451 收信卡住監控排程沒開寄信時，表一寫尚未啟用；寫使用中會紅，開了寄信沒改回使用中也會紅', { skip }, () => {
+  const row = ROWS.find(r => r.code === 'inbox_watch')
+  assert.ok(row, '表一找不到 inbox_watch')
+  assert.equal(SQL.inboxWatch.enabled, false, `排程最後設定在 ${SQL.inboxWatch.where}，不是影子跑`)
+  assert.equal(row.status, NOT_ENABLED)
+  const asUsed = topicRows(editLine(row.line, l => l.replace(`| ${NOT_ENABLED} |`, `| ${USED} |`)))
+  assert.match(fail(checkSentRegistered(asUsed, SQL.sent, SQL.inboxWatch)), /排程還沒開寄信.*inbox_watch 狀態是「使用中」，要改成「尚未啟用」/)
+  assert.match(fail(checkSentRegistered(ROWS, SQL.sent, { enabled: true, where: '測試.sql 第 1 行' })), /排程已開寄信.*inbox_watch 狀態是「尚未啟用」，要改成「使用中」/)
+  assert.match(fail(checkSentRegistered(ROWS, SQL.sent, null)), /找不到收信卡住監控的排程設定/)
+  assert.match(fail(checkTopicFormat(topicRows(editLine(row.line, l => setCell(l, '預設層級', LEVEL_OFF))))), /inbox_watch 是「尚未啟用」，預設層級不能寫「關」/)
+  const absent = topicRows(editLine(row.line, l => l.replace('`inbox_watch`', '`zz_not_sent`')))
+  assert.match(fail(checkUsedIsSent(absent, SQL.sent)), /zz_not_sent 寫「尚未啟用」.*找不到後台寄它的地方/)
+})
+
+test('#4451 收信卡住監控排程取法：最後一次設定為準，看不懂的寫法報錯不靜默', () => {
+  const entry = (rel, src) => ({ rel, src })
+  const shadow = "select cron.unschedule('asn-inbox-watch') where exists (select 1 from cron.job where jobname = 'asn-inbox-watch');\nselect cron.schedule('asn-inbox-watch', '*/5 * * * *', $$ select public.asn_relay_inbox_watch(false); $$);"
+  const enabled = "select cron.schedule('asn-inbox-watch', '*/5 * * * *', $$ select public.asn_relay_inbox_watch(true); $$);"
+  assert.deepEqual(scanInboxWatchSchedule([entry('a.sql', shadow)]), { state: { enabled: false, where: 'a.sql 第 2 行' }, unknown: [] })
+  assert.equal(scanInboxWatchSchedule([entry('a.sql', shadow), entry('b.sql', enabled)]).state.enabled, true)
+  assert.equal(scanInboxWatchSchedule([entry('a.sql', enabled), entry('b.sql', "select cron.unschedule('asn-inbox-watch');")]).state.enabled, false)
+  const noArg = scanInboxWatchSchedule([entry('a.sql', "select cron.schedule('asn-inbox-watch', '*/5 * * * *', $$ select public.asn_relay_inbox_watch(); $$);")])
+  assert.equal(noArg.state, null)
+  assert.equal(noArg.unknown.length, 1)
+  assert.match(noArg.unknown[0], /沒有明寫/)
+  const altered = scanInboxWatchSchedule([entry('a.sql', "select cron.alter_job(job_id := 1, command := 'select public.asn_relay_inbox_watch(true)');")])
+  assert.equal(altered.unknown.length, 1)
+  assert.match(altered.unknown[0], /看不懂的 cron\.alter_job/)
+  const variable = scanInboxWatchSchedule([entry('a.sql', "select cron.schedule(v_job, '*/5 * * * *', v_command);")])
+  assert.equal(variable.unknown.length, 1)
+  assert.match(variable.unknown[0], /不是明寫的字面值/)
+  const direct = scanInboxWatchSchedule([entry('a.sql', "update cron.job set command = 'select public.asn_relay_inbox_watch(true)' where jobname = 'asn-inbox-watch';")])
+  assert.equal(direct.unknown.length, 1)
+  assert.match(direct.unknown[0], /直接改 cron\.job/)
 })
