@@ -4,7 +4,7 @@ import { offlineView } from '../../lib/rooms/group-offline.mjs'
 import { USAGE_TEXT } from '../../lib/usage/usage-model.mjs'
 import { readUsageBar, writeUsageBar } from '../../lib/usage/usage-pref.mjs'
 import { setNarrowPhoneCss } from '../../lib/settings/phone-css.mjs'
-import { afterSheetRecord, bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
+import { afterSheetRecord, bindSheetBack, createSheetHold } from '../../lib/mobile/sheet-back.mjs'
 import { createVoiceHold } from '../../lib/mobile/phone-dictation.mjs'
 import { notifyPlan } from '../../lib/mobile/mobile.mjs'
 import { notifyToast } from '../../lib/notice/toast-notify.mjs'
@@ -32,7 +32,8 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const setUsageBar = v => { usageBar.value = v !== false; writeUsageBar(usageBar.value) }
   const fixed = narrowChatPaneProps({ isPhone })
   const dictApi = dict && sheetNav ? { ...dict, holdBack: createVoiceHold(sheetNav) } : dict
-  const narrowProps = computed(() => Object.freeze({ ...fixed, ...NARROW_LIST_PANE_PROPS, speakApi: voice, dictApi, usageBar: usageBar.value, callApi: call }))
+  const menuHold = sheetNav ? createSheetHold({ ...sheetNav, record: 'msgmenu' }) : null
+  const narrowProps = computed(() => Object.freeze({ ...fixed, menuHold, ...NARROW_LIST_PANE_PROPS, speakApi: voice, dictApi, usageBar: usageBar.value, callApi: call }))
   const paneProps = computed(() => (paneOnly.value !== '' ? narrowProps.value : NO_PROPS))
   const viewActive = id => (isPhone ? paneOnly.value !== 'list' && ui.active === id : null)
 

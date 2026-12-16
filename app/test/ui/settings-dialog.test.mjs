@@ -306,16 +306,18 @@ test('守門：手機設定頁——分類列表在上、使用指引在列表�
   assert.match(fs.readFileSync(new URL('../../ui/themes/base/mobile.css', import.meta.url), 'utf8'), /\.m-logout\{[^}]*margin-top:(2[4-9]|[3-9]\d)px/)
 })
 
-test('視窗與系統匣：「ASN 意外關閉時自動重新開啟」預設關、說明寫清楚、暫停時有人話提示與恢復鈕；不支援就不顯示（todo-next-191 B1）', async () => {
+test('視窗與系統匣：「意外關閉時自動重新開啟」預設關、說明寫清楚、暫停時有人話提示與恢復鈕；不支援就不顯示（todo-next-191 B1）', async () => {
   const st = fullState()
   await withCat('window', st, (m) => assert.ok(!seen(m).includes('自動重新開啟'), '沒有 guard 狀態（舊版後端）就不顯示'))
   st.guard = { supported: true, on: false, busy: false, paused: '', blocked: '' }
   await withCat('window', st, async (m) => {
     const html = seen(m)
-    assert.ok(html.includes('ASN 意外關閉時自動重新開啟'))
-    assert.ok(html.includes('只在 ASN 意外關閉時重開，你自己按結束不會重開。'))
+    assert.ok(html.includes('意外關閉時自動重新開啟'))
+    assert.ok(!html.includes('只在 ASN 意外關閉時重開'), '說明收在「？」裡')
     assert.ok(!html.includes('恢復自動重開'))
-    const box = m.findAll('button.asn-toggle[role=switch]').find((el) => el.getAttribute('aria-label') === 'ASN 意外關閉時自動重新開啟')
+    await m.trigger(m.find('.asn-help[aria-label="意外關閉時自動重新開啟說明"]'), 'click')
+    assert.ok(seen(m).includes('只在 ASN 意外關閉時重開，你自己按結束不會重開。'))
+    const box = m.findAll('button.asn-toggle[role=switch]').find((el) => el.getAttribute('aria-label') === '意外關閉時自動重新開啟')
     assert.equal(box.getAttribute('aria-checked'), 'false')
     await m.trigger(box, 'click')
     assert.deepEqual(m.emitted('act'), [['guard', true]])
