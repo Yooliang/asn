@@ -5,7 +5,7 @@
     ".github/workflows/asn-backend-tests.yml": 16,
     ".github/workflows/asn-linux-build.yml": 142,
     ".github/workflows/asn-main-alert.yml": 9,
-    ".github/workflows/asn-node-tests.yml": 16,
+    ".github/workflows/asn-node-tests.yml": 11,
     ".github/workflows/asn-pr-checklist.yml": 11,
     ".github/workflows/asn-release-android.yml": 33,
     ".github/workflows/asn-release-linux.yml": 63,
