@@ -96,16 +96,6 @@ export function collectLaunchModelUsed(launches, track) {
   return out
 }
 
-/**
- * 開好了的提示（右下角、不打斷操作的那種，#2355 P4 一審）：title＝「名字」開好了、line＝實際型號。label＝型號的顯示名（用那台的清單查，查不到就是代號）。
- * 提示小窗很窄（一行約 20 字，超過會被切掉），所以型號單獨放第二行，不跟前面的話擠在一起。
- */
-export function launchOkToastText(partnerName, label) {
-  const name = String(partnerName ?? '').trim() || '夥伴'
-  return { title: `「${name}」在那台開好了`, line: `型號：${String(label ?? '').trim()}` }
-}
-
-/** 仍在啟動中、背景模式、本機、逾時且尚未改回前台 */
 export function findBackgroundTimeouts(pending, still, now, selfNode, timeoutMs = BACKGROUND_LAUNCH_TIMEOUT_MS) {
   const live = new Set(still)
   const out = []

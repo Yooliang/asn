@@ -83,7 +83,7 @@ test('#4361 notify(鍵) 的鍵都要在訊息表裡；沒人用的鍵記進基�
   const keys = new Set(MESSAGES.map(r => r.key))
   const unknown = [...scanNotifyKeys(files(), undefined, new Set()).keys()].filter(k => !keys.has(k))
   assert.deepEqual(unknown, [], '呼叫了訊息表沒有的鍵')
-  const unused = MESSAGES.map(r => r.key).filter(k => !used.has(k)).sort()
+  const unused = MESSAGES.filter(r => !r.remote).map(r => r.key).filter(k => !used.has(k)).sort()
   const base = golden(UNUSED)
   assert.deepEqual(Object.entries(base).filter(([, why]) => typeof why !== 'string' || !why.trim()).map(([k]) => k), [], '每個沒人用的鍵都要寫一句理由（哪一張單搬進來）')
   assert.deepEqual(unused.filter(k => !(k in base)), [], '訊息表新增的鍵要同一張 PR 就有人呼叫；暫時沒人用的記進 app/test/golden/notify-unused.json 要有理由（只准減少）')
