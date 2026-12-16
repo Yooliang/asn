@@ -39,6 +39,7 @@ export function normalizeList(raw, nameOf = () => '', nowMs = Date.now()) {
     out.push({
       // node＋partnerId：認「這是哪位夥伴問的」，接在那位的對話裡用（asn#2439）；舊電腦沒帶代號是空字串
       node: typeof r.node === 'string' ? r.node : '', partnerId: isPartnerId(r.partner_id) ? r.partner_id : '',
+      launchId: UUID_RE.test(r.launch_id) ? r.launch_id : '',
       id: r.id, hash: r.body_hash, until, deviceName: clean(nameOf(r.node), 60) || '某台電腦', window: clean(r.window_name, 64),
       text: clean(r.prompt_text, TEXT_MAX), complete: r.complete === true, options,
       full, risk: full.length ? normalizeRisk(r.risk) : { codes: [], uncertain: false },

@@ -34,6 +34,10 @@ pub const ASK_SERVE_CAP: &str = "ask_serve";
 #[cfg(any(feature = "gui", test))]
 pub const ASK_SERVE_VERSION: u32 = 1;
 #[cfg(any(feature = "gui", test))]
+pub const ASK_SHOW_CAP: &str = "ask_show";
+#[cfg(any(feature = "gui", test))]
+pub const ASK_SHOW_VERSION: u32 = 1;
+#[cfg(any(feature = "gui", test))]
 pub const WINDOW_KEY: &str = "win:";
 
 #[cfg(any(feature = "gui", test))]
@@ -48,6 +52,11 @@ pub const NOT_THE_SAME_WINDOW_TEXT: &str = "這扇視窗已經不是當初開的
 #[cfg(any(feature = "gui", test))]
 pub fn serve_caps() -> Option<serde_json::Value> {
     (!user_off()).then(|| serde_json::json!({ ASK_SERVE_CAP: ASK_SERVE_VERSION }))
+}
+
+#[cfg(any(feature = "gui", test))]
+pub fn show_caps() -> Option<serde_json::Value> {
+    Some(serde_json::json!({ ASK_SHOW_CAP: ASK_SHOW_VERSION }))
 }
 
 #[cfg(any(feature = "gui", test))]

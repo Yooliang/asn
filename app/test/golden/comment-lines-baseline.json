@@ -1777,7 +1777,7 @@
     "app/ui/lib/mobile/mobile-speak.mjs": 20,
     "app/ui/lib/mobile/mobile.mjs": 81,
     "app/ui/lib/mobile/sheet-closer.mjs": 33,
-    "app/ui/lib/notice/ask-box.mjs": 40,
+    "app/ui/lib/notice/ask-box.mjs": 39,
     "app/ui/lib/notice/ask-session.mjs": 40,
     "app/ui/lib/notice/ask-view.mjs": 10,
     "app/ui/lib/notice/askpass-dialog.mjs": 6,

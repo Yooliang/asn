@@ -50,8 +50,11 @@ export const chatStateIn = friends => id => {
   return f.status === 'online' || f.status === 'busy' ? false : undefined
 }
 
-/** 後台清單裡屬於這位夥伴的那一筆。只認夥伴代號＋那台電腦，不拿名字比；沒帶代號的認不出來，手機不顯示 */
-export const askFor = (list, f) => (f && !f.room && f.partnerId ? list.find(r => r.partnerId === f.partnerId && r.node === f.node) ?? null : null)
+export const askFor = (list, f) => {
+  if (!f || f.room) return null
+  const key = f.pending ? 'launchId' : 'partnerId'
+  return f[key] ? list.find(r => r[key] === f[key] && r.node === f.node) ?? null : null
+}
 
 /** 這一框是紅是黃：有請求照請求；沒有請求、或請求沒帶任何選項（看不出是哪種畫面）就看名單。
  *  第一次開啟的確認（awaiting＝信任資料夾、略過權限）名單上沒有畫面字，也算紅 */
@@ -129,7 +132,7 @@ export function barFor(requests, friends, hereId = '') {
 export function boxView({ friend, ask = null, canOpen = false, quiet = false }) {
   if (!friend || friend.room) return null
   const req = ask?.cur ?? null
-  if (!req && (quiet || !waitsChoice(friend))) return null
+  if (!req && (quiet || friend.pending || !waitsChoice(friend))) return null
   const choosable = !!req && (req.options.length > 0 || req.full.length > 0)
   const mode = ask?.result ? 'done' : choosable ? 'choose' : canOpen ? 'open' : 'away'
   const picking = (mode === 'choose' && !ask.waiting) || mode === 'open'

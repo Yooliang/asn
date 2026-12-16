@@ -181,6 +181,7 @@ pub(super) fn start_perm_remote_poller(
 ) {
     use tauri::Manager;
     relay.set_caps_source(perm_remote::ASK_SERVE_CAP, std::sync::Arc::new(perm_remote::serve_caps));
+    relay.set_caps_source(perm_remote::ASK_SHOW_CAP, std::sync::Arc::new(perm_remote::show_caps));
     tauri::async_runtime::spawn(async move {
         let mut tracker = perm_remote::Tracker::default();
         // 掃描與建立／撤回維持每 TICK_SECS 一輪；領取手機決定（perm_req_take）有進行中的請求才發：
