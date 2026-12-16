@@ -34,6 +34,10 @@ pub const ASK_SERVE_CAP: &str = "ask_serve";
 #[cfg(any(feature = "gui", test))]
 pub const ASK_SERVE_VERSION: u32 = 1;
 #[cfg(any(feature = "gui", test))]
+pub const ASK_SHOW_CAP: &str = "ask_show";
+#[cfg(any(feature = "gui", test))]
+pub const ASK_SHOW_VERSION: u32 = 1;
+#[cfg(any(feature = "gui", test))]
 pub const WINDOW_KEY: &str = "win:";
 
 #[cfg(any(feature = "gui", test))]
@@ -48,6 +52,11 @@ pub const NOT_THE_SAME_WINDOW_TEXT: &str = "這扇視窗已經不是當初開的
 #[cfg(any(feature = "gui", test))]
 pub fn serve_caps() -> Option<serde_json::Value> {
     (!user_off()).then(|| serde_json::json!({ ASK_SERVE_CAP: ASK_SERVE_VERSION }))
+}
+
+#[cfg(any(feature = "gui", test))]
+pub fn show_caps() -> Option<serde_json::Value> {
+    Some(serde_json::json!({ ASK_SHOW_CAP: ASK_SHOW_VERSION }))
 }
 
 #[cfg(any(feature = "gui", test))]
@@ -485,10 +494,9 @@ mod tests {
         let start = lib.find("fn start_perm_remote_poller(").expect("找不到 start_perm_remote_poller");
         let body = &lib[start..];
         let body = &body[..body.find("\n}\n").unwrap_or(body.len())];
-        for need in ["perm_wake", "TAKE_FALLBACK_SECS", "should_take(", "take_step("] {
+        for need in ["perm_wake", "last_take.elapsed()", "should_take(", "take_step("] {
             assert!(body.contains(need), "start_perm_remote_poller 要用 {need}");
         }
-        // 叫醒的分支裡不能呼叫 tick（掃描與寬限以輪計）
         let wake_arm = body.split("perm_wake.notified()").nth(1).expect("要等 perm_wake");
         assert!(!wake_arm.contains("perm_remote::tick("), "叫醒只領取，不跑掃描");
     }

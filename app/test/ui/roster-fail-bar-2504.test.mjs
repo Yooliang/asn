@@ -4,7 +4,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { RosterFailBar, ROSTER_FAIL_TEXT, createRosterFailWatch } from '../../ui/lib/roster/roster-fail-bar.mjs'
+import { ROSTER_FAIL_TEXT, ROSTER_FAIL_ACTION, ROSTER_FAIL_ACTION_BUSY, createRosterFailWatch } from '../../ui/lib/roster/roster-fail-bar.mjs'
+import { MESSAGES } from '../../ui/lib/notice/message-table.mjs'
+const rowOf = k => MESSAGES.find(r => r.key === k)
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -79,26 +81,12 @@ test('要求沒送到（橋沒在跑）：橫幅照舊、按鈕恢復，不丟�
   assert.equal(w.st.retrying, false)
 })
 
-test('橫幅用既有元件 AsnNote 的 warn 橫幅版、附真的有作用的動作鈕；文字不含開發者細節', () => {
-  const t = RosterFailBar.template
-  assert.match(t, /<asn-note v-if="show" kind="warn" banner>/)
-  assert.match(t, /<template #action><asn-button level="text" :disabled="retrying" @click="\$emit\('retry'\)">/)
-  assert.match(t, /retrying \? ROSTER_FAIL_ACTION_BUSY : ROSTER_FAIL_ACTION/)
-  assert.match(ROSTER_FAIL_TEXT, /重試/)
-  assert.doesNotMatch(ROSTER_FAIL_TEXT, /roster|HTTP|\d{3}|bridge\.log|ui\.log|dropped/i)
-})
-
-test('接線：電腦版 list.html 掛橫幅、緊接在重新登入條旁；手機 m.html 沒有（名單上傳只有電腦的橋做）', () => {
-  const html = read('ui/pages/list/list.html')
-  assert.ok(html.indexOf('<relogin-bar') < html.indexOf('<roster-fail-bar') && html.indexOf('<roster-fail-bar') < html.indexOf('class="upd-bar"'), '放在既有橫幅帶裡')
-})
-
 test('接線：list.js 沿用登入提醒那條每分鐘的定時、不另開計時器；重試走 bridgeApi.retryRoster', () => {
   const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /setInterval\(\(\) => void reloginWatch\.refresh\(\), 60_000\)/, '登入提醒那行原樣保留（login-notice 守門逐字釘住）')
   assert.match(js, /setInterval\(\(\) => void rosterFailWatch\.refresh\(\), 60_000\)/, '名單橫幅每分鐘讀一次')
   assert.match(js, /retry: \(\) => bridgeApi\.retryRoster\(\)/)
-  assert.match(js, /app\.component\('roster-fail-bar', RosterFailBar\)/)
+  assert.match(js, /bindBanner\(watch, 'roster_upload_failed', \(\) => \(\{ on: rosterFail\.show, busy: rosterFail\.retrying \}\), \{ onAction: retryRoster \}\)/)
   assert.match(read('ui/lib/core/tauri.mjs'), /retryRoster: \(\) => invoke\('bridge_retry_roster'\)/)
 })
 
@@ -109,4 +97,17 @@ test('接線：Rust 端有指令、已註冊，Status 帶 roster_fail／roster_r
   const mod = srcModule('bridge/mod.rs')
   assert.match(mod, /pub roster_fail: bool/)
   assert.match(mod, /pub roster_retrying: bool/)
+})
+
+test('橫幅走訊息表：位置 A、警告、附「重試」與「重試中…」；文字不含開發者細節；畫面不再有專屬橫幅', () => {
+  const r = rowOf('roster_upload_failed')
+  assert.deepEqual(r.place, ['A'])
+  assert.equal(r.level, 'warn')
+  assert.equal(r.text, ROSTER_FAIL_TEXT)
+  assert.equal(r.action, ROSTER_FAIL_ACTION)
+  assert.equal(r.actionBusy, ROSTER_FAIL_ACTION_BUSY)
+  assert.match(ROSTER_FAIL_TEXT, /重試/)
+  assert.doesNotMatch(ROSTER_FAIL_TEXT, /roster|HTTP|\d{3}|bridge\.log|ui\.log|dropped/i)
+  assert.doesNotMatch(read('ui/pages/list/list.html'), /<roster-fail-bar/)
+  assert.doesNotMatch(read('ui/pages/m/m.html'), /roster-fail-bar|roster_upload_failed/)
 })

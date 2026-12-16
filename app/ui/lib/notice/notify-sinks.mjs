@@ -29,7 +29,7 @@ export function barSink(bar, { isOpen = () => true } = {}) {
 export function bannerSink(host) {
   return {
     visible: () => true,
-    show: msg => host.show({ key: msg.group ?? msg.key, text: msg.text, level: msg.level, priority: msg.priority, seconds: msg.seconds, action: msg.action, onAction: msg.onAction, closable: msg.entry !== true }),
+    show: msg => host.show({ key: msg.group ?? msg.key, text: msg.text, level: msg.level, priority: msg.priority, seconds: msg.seconds, action: msg.action, actionBusy: msg.actionBusy, busy: msg.busy, onAction: msg.onAction, onClose: msg.onClose, closable: msg.entry !== true }),
     withdraw: key => host.withdraw(key),
   }
 }

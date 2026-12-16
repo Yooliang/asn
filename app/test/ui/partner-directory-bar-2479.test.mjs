@@ -5,7 +5,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PartnerSyncBar, PARTNER_DIRECTORY_ACTION, PARTNER_DIRECTORY_TEXT, PARTNER_SYNC_TEXT, createPartnerSyncWatch } from '../../ui/lib/partner/partner-sync-bar.mjs'
+import { PARTNER_DIRECTORY_ACTION, PARTNER_DIRECTORY_TEXT, PARTNER_SYNC_TEXT, createPartnerSyncWatch } from '../../ui/lib/partner/partner-sync-bar.mjs'
+import { MESSAGES } from '../../ui/lib/notice/message-table.mjs'
+const rowOf = k => MESSAGES.find(r => r.key === k)
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = p => fs.readFileSync(path.join(ROOT, p), 'utf8')
@@ -56,28 +58,23 @@ test('舊版橋的狀態沒有這個欄位：不出現', async () => {
   assert.equal(w.st.directory, false)
 })
 
-test('用既有橫幅元件 AsnNote 的 warn 橫幅版加一種文案；文案是使用者的話：講現象、影響、怎麼辦，不含檔名與代號', () => {
-  const t = PartnerSyncBar.template
-  // #2425 守門：warn 一定要附動作；沒有「重試」可按，動作是開記錄資料夾（回報時要附記錄）
-  assert.match(t, /<asn-note v-if="directory" kind="warn" banner>\{\{ PARTNER_DIRECTORY_TEXT \}\}<template #action><asn-button level="text" @click="\$emit\('open-log'\)">\{\{ PARTNER_DIRECTORY_ACTION \}\}<\/asn-button><\/template><\/asn-note>/)
+test('接線：Rust 端 Status 帶這個欄位、橋有設旗標與恢復；門檻 5 分鐘；log 只寫原因類別與持續多久', () => {
+  const stall = read('src-tauri/src/bridge/core/identity/stall.rs')
+  const lines = stall.split('\n').filter(l => /self\.log\.line\(/.test(l)).join('\n')
+  assert.doesNotMatch(lines, /work_dir|PARTNER_DIRECTORY_FILE|\{e\}|\{file\}/, 'log 不寫路徑與系統原文')
+})
+
+test('資料檔讀不成走訊息表：位置 A、警告、動作是開記錄資料夾；文案是使用者的話，不含檔名與代號', () => {
+  const r = rowOf('partner_directory_failed')
+  assert.deepEqual(r.place, ['A'])
+  assert.equal(r.level, 'warn')
+  assert.equal(r.text, PARTNER_DIRECTORY_TEXT)
+  assert.equal(r.action, PARTNER_DIRECTORY_ACTION)
   assert.equal(PARTNER_DIRECTORY_ACTION, '開啟記錄資料夾')
-  assert.match(t, /<asn-note v-if="show" kind="warn" banner>/, '原本那一條還在')
   assert.notEqual(PARTNER_DIRECTORY_TEXT, PARTNER_SYNC_TEXT)
   assert.match(PARTNER_DIRECTORY_TEXT, /收信暫停/)
   assert.match(PARTNER_DIRECTORY_TEXT, /重開 ASN/)
   assert.match(PARTNER_DIRECTORY_TEXT, /回報/)
   assert.doesNotMatch(PARTNER_DIRECTORY_TEXT, /partner|json|HTTP|bridge\.log|ui\.log|version|\\|\//i)
-  assert.equal(PartnerSyncBar.props.directory.type, Boolean)
-})
-
-test('沒有新增畫面元件或樣式 class：註冊的還是原來那個 partner-sync-bar', () => {
-  const js = read('ui/pages/list/list.js')
-  assert.equal(js.match(/app\.component\('partner-sync-bar'/g).length, 1)
-  assert.match(read('ui/pages/list/list.html'), /<partner-sync-bar [^>]*:directory="partnerSync\.directory"/)
-})
-
-test('接線：Rust 端 Status 帶這個欄位、橋有設旗標與恢復；門檻 5 分鐘；log 只寫原因類別與持續多久', () => {
-  const stall = read('src-tauri/src/bridge/core/identity/stall.rs')
-  const lines = stall.split('\n').filter(l => /self\.log\.line\(/.test(l)).join('\n')
-  assert.doesNotMatch(lines, /work_dir|PARTNER_DIRECTORY_FILE|\{e\}|\{file\}/, 'log 不寫路徑與系統原文')
+  assert.match(read('ui/pages/list/list.js'), /bindBanner\(watch, 'partner_directory_failed', \(\) => \(\{ on: partnerSync\.directory \}\), \{ onAction: openLaunchLogFolder \}\)/)
 })

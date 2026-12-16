@@ -19,7 +19,7 @@ import {
 } from '../../lib/term/term-panel.mjs'
 import { plainMessage, termRemoteErrorText } from '../../lib/notice/plain-errors.mjs'
 import { termRemoteApi, trayApi, shellApi } from '../../lib/core/tauri.mjs'
-import { MODEL_CATALOG, pendingFriend } from '../../lib/partner/partner.mjs'
+import { MODEL_CATALOG, pendingFriend, withLaunchId } from '../../lib/partner/partner.mjs'
 import { bumpRecentCwd } from '../../lib/launch/launch-prefs.mjs'
 import { foregroundOnlyProfile } from '../../lib/partner/partner-launch-ui.mjs'
 import { existingPartnerNoticeText, initialMessageDropped, modelNotAppliedNoticeText, sendFirstMessageOrNotice } from '../../lib/partner/partner-launch-notify.mjs'
@@ -87,6 +87,7 @@ export async function submitPartnerDlg() {
       if (!body) throw new Error('那台的 pi 模型清單裡沒有這個模型，請重新選一次')
       const r = await launchApi.launch(body)
       if (!r?.id) throw new Error('送出失敗')
+      launchPending.value = withLaunchId(launchPending.value, pend.id, r.id)
       launchTrack.value = [...launchTrack.value, { id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), profile: partnerDlg.profile, model: body.model ?? '', pendingId: pend.id }]
       showPartnerProgress(launchProgressView(null, false), r.id)
       followPartnerLaunch({ id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), model: body.model ?? '' }, launchApi)

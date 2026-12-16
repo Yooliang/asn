@@ -61,7 +61,7 @@
 .asn-status.k-busy,.asn-status.k-empty,.asn-status.k-unreadable{color:var(--muted)}
 .asn-status.k-ok{color:var(--kit-ok)}
 .asn-status.k-fail{color:var(--kit-fail)}
-.is-stack .asn-status .asn-status-retry{--btn-h:40px}
+.is-stack .asn-status .asn-status-retry{--btn-h:44px}
 .asn-lead{margin:0; line-height:1.45; white-space:pre-line; min-width:0; overflow-wrap:anywhere}
 .asn-note{display:flex; align-items:center; flex-wrap:wrap; gap:var(--sp-2); margin:0; font-size:var(--fs-2); line-height:1.5; min-width:0; overflow-wrap:anywhere}
 .asn-note-text{min-width:0}
