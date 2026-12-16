@@ -91,7 +91,7 @@ function scan(css) {
     decls,
     px,
     exact: px.filter(d => EXACT.has(parseFloat(d.px))),
-    tokenUses: decls.reduce((n, d) => n + (d.value.match(/[Vv][Aa][Rr]\(\s*--sp-[1-5]\s*(?:,|\))/g) ?? []).length, 0),
+    tokenUses: decls.reduce((n, d) => n + (d.value.match(/(?<![\w-])[Vv][Aa][Rr]\(\s*--sp-[1-5]\s*(?:,|\))/g) ?? []).length, 0),
   }
 }
 
@@ -174,6 +174,7 @@ test('#2105 間距掃描規則：只看 padding／margin／gap，只有 var(--sp
   assert.deepEqual(scan('.a{padding:var(--x,var(--y,8px))}').exact.map(d => d.px), ['8px'])
   assert.deepEqual(scan('.a{padding:var(--SP-2,8px)}').exact.map(d => d.px), ['8px'], '自訂變數名分大小寫，--SP-2 不是 token')
   assert.deepEqual(scan('.a{padding:xvar(--sp-2,8px);margin:my-var(--sp-2,8px)}').exact.map(d => d.px), ['8px', '8px'], '名字像 var 的函式不算真 var()')
+  assert.equal(scan('.a{padding:xvar(--sp-2);margin:my-var(--sp-3)}').tokenUses, 0, '假 var 裡的 token 不算 token 用處')
   assert.deepEqual(scan('.a{scroll-margin-top:8px;scroll-padding-bottom:12PX}').exact.map(d => d.px), ['8px', '12PX'])
 })
 
