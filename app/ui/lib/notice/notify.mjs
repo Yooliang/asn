@@ -12,6 +12,14 @@ export function fillText(row, slots = {}) {
   return { ok: true, text: row.text.replace(TOKEN, (_, k) => String(slots[k])) }
 }
 
+export function messageText(key, slots = {}, log = (...a) => console.info(...a)) {
+  const row = MESSAGES.find(r => r.key === key)
+  const filled = row ? fillText(row, slots) : { ok: false, why: '訊息表裡沒有這個鍵' }
+  if (filled.ok) return filled.text
+  log('[ASN] 通知：', String(key), filled.why)
+  return ''
+}
+
 export const cleanAdjust = v => (Number.isInteger(v) && v >= ADJUST_MUTE && v <= ADJUST_MAX ? v : 0)
 
 export const effectivePriority = (row, adjust = () => 0) => (row.adjustable ? row.priority + cleanAdjust(adjust(row.key)) : row.priority)
