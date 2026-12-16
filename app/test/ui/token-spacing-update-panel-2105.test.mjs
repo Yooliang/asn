@@ -12,13 +12,31 @@ const EXACT = new Set(Object.values(TOKENS))
 
 function spacingDecls(css) {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
-  return [...bare.matchAll(/(?:^|[;{])\s*((?:padding|margin|gap|row-gap|column-gap)(?:-[a-z]+)*)\s*:([^;}]+)/gi)]
+  return [...bare.matchAll(/(?:^|[;{])\s*((?:padding|margin|gap|row-gap|column-gap|grid-gap|grid-row-gap|grid-column-gap)(?:-[a-z]+)*)\s*:([^;}]+)/gi)]
     .map(m => ({ prop: m[1].toLowerCase(), value: m[2].trim() }))
 }
 
+function withoutSpVarFallbacks(value) {
+  let out = ''
+  let rest = value
+  for (;;) {
+    const m = /[Vv][Aa][Rr]\(\s*--sp-[1-5](?![\w-])/.exec(rest)
+    if (!m) return out + rest
+    let depth = 0
+    let end = -1
+    for (let i = m.index + m[0].indexOf('('); i < rest.length; i++) {
+      if (rest[i] === '(') depth++
+      else if (rest[i] === ')' && --depth === 0) { end = i; break }
+    }
+    if (end === -1) return out + rest
+    out += `${rest.slice(0, m.index)}var()`
+    rest = rest.slice(end + 1)
+  }
+}
+
 function hardcodedPx(value) {
-  const withoutVars = value.replace(/var\([^)]*\)/g, 'var()')
-  return [...withoutVars.matchAll(/(?<![\w.])(\d+(?:\.\d*)?|\.\d+)px\b/gi)].map(m => `${parseFloat(m[1])}px`)
+  const withoutSpVars = withoutSpVarFallbacks(value)
+  return [...withoutSpVars.matchAll(/(?<![\w.])((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)px\b/gi)].map(m => `${parseFloat(m[1])}px`)
 }
 
 function spacingTokenClasses(css) {
@@ -43,7 +61,7 @@ function scan(css) {
     decls,
     px,
     exact: px.filter(d => EXACT.has(d.px)),
-    tokenUses: decls.reduce((n, d) => n + (d.value.match(/var\(--sp-[1-5]\)/g) ?? []).length, 0),
+    tokenUses: decls.reduce((n, d) => n + (d.value.match(/[Vv][Aa][Rr]\(\s*--sp-[1-5]\s*(?:,|\))/g) ?? []).length, 0),
   }
 }
 
@@ -120,7 +138,7 @@ test('#2105 update-panel 間距：等於 token 值的寫死 px 歸零，token �
   assert.ok(found.px.length <= 9, `間距寫死 px 剩 ${found.px.length} 處，高於遷移後的 9 處（遷移前 15 處）`)
 })
 
-test('#2105 間距掃描規則：只看 padding／margin／gap，var() 內的備援值不算寫死，calc() 裡的算', () => {
+test('#2105 間距掃描規則：只看 padding／margin／gap（含 grid-gap 類），只有 var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，大小寫與科學記號正規化後比對', () => {
   assert.deepEqual(scan('.a{padding:8px 10px;margin-top:4px;gap:6px}').exact.map(d => d.px), ['8px', '4px'])
   assert.deepEqual(scan('.a{padding:var(--sp-2,8px) var(--sp-3);border:8px solid red;font-size:12px;width:16px}').exact, [])
   assert.deepEqual(scan('.a{padding:calc(8px + env(safe-area-inset-top,0px)) 10px}').exact.map(d => d.px), ['8px'])
@@ -140,6 +158,13 @@ test('#2105 間距掃描規則：只看 padding／margin／gap，var() 內的備
   assert.deepEqual(normalized.exact.map(d => d.px), ['8px', '8px', '8px'])
   assert.deepEqual(normalized.exact.map(d => d.prop), ['padding', 'margin-top', 'gap'])
   assert.deepEqual(scan('.a{padding:08.50px .5px}').px.map(d => d.px), ['8.5px', '0.5px'])
+  assert.deepEqual(scan('.a{grid-gap:8px;grid-row-gap:12PX;grid-column-gap:4.0px;GRID-GAP:16px}').exact.map(d => d.px), ['8px', '12px', '4px', '16px'])
+  assert.deepEqual(scan('.a{padding:12e0px;margin:1.2e1px;gap:.12e2px;row-gap:1200e-2px;column-gap:12E+0PX}').exact.map(d => d.px), ['12px', '12px', '12px', '12px', '12px'])
+  assert.deepEqual(scan('.a{padding:12.5e0px;margin:125e-1px}').exact, [])
+  assert.deepEqual(scan('.a{padding:var(--x,12px);margin:var(--sp-6,8px);gap:var(--sp-22,4px)}').exact.map(d => d.px), ['12px', '8px', '4px'])
+  assert.deepEqual(scan('.a{padding:VAR( --sp-3 , 12e0px );margin:var(--sp-2,calc(8px + 4px))}').exact, [])
+  assert.deepEqual(scan('.a{padding:var(--x,var(--sp-2,8px))}').exact, [])
+  assert.equal(scan('.a{gap:VAR(--sp-2,8px);margin:var(--x,12px)}').tokenUses, 1)
   assert.equal(loadsStylesheet('<link rel="stylesheet" href="../../themes/base/kit.css">', 'themes/base/kit.css'), true)
   assert.equal(loadsStylesheet("<LINK HREF='../../themes/base/kit.css' REL='stylesheet'>", 'themes/base/kit.css'), true)
   assert.equal(loadsStylesheet('<!-- <link rel="stylesheet" href="../../themes/base/kit.css"> -->', 'themes/base/kit.css'), false)
