@@ -1,11 +1,12 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { cases } from '../partner-menu-cases.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 import { registerSink } from '../../ui/lib/notice/notify.mjs'
 import { bannerSink, toastSink } from '../../ui/lib/notice/notify-sinks.mjs'
-import { createBannerHost } from '../../ui/lib/notice/banner-host.mjs'
+import { createBannerHost, AsnBannerHost } from '../../ui/lib/notice/banner-host.mjs'
 import { MESSAGES } from '../../ui/lib/notice/message-table.mjs'
 import { OP_LABEL } from '../../ui/lib/partner/partner-ops.mjs'
 
@@ -126,4 +127,38 @@ test('#4291 第 8 項：訊息表的備援序是右下角小視窗、否則頂�
   const list = jsSource('ui/pages/list/list.js')
   assert.match(list, /useNarrowChat\(\{[^\n]*open: openChat, visible: \(\) => listScreen\.visible\(\),[^\n]*\}\)\)/)
   assert.match(list, /core\.on\('notify', narrow\.onNotice\)/)
+})
+
+const uiFile = f => readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const listHtml = uiFile('pages/list/list.html')
+const pageCss = [...listHtml.matchAll(/<link[^>]*rel="stylesheet"[^>]*href="\.\.\/\.\.\/([^"]+)"/g)].map(x => uiFile(x[1])).join('\n')
+const outletOf = re => { const m = listHtml.match(re); assert.ok(m, String(re)); return m[1].replace('<asn-banner-host', '<asn-banner-host :host="host"') }
+const PhoneShell = {
+  components: { AsnBannerHost },
+  props: { host: Object, screen: String },
+  template: `<div class="shell merged narrow-frame" :class="'only-' + screen"><div class="pane list-pane"><nav class="m-tabs"></nav>${outletOf(/<\/div>\n\s*(<asn-banner-host[^>]*><\/asn-banner-host>)\n\s*<nav class="top-tabs"/)}</div><section class="chat-area m-body"><div class="chat-stack"><template v-if="screen === 'chat'">${outletOf(/<\/asn-phone-chat-head>\s*(<asn-banner-host[^>]*><\/asn-banner-host>)/)}</template></div></section></div>`,
+}
+const shown = (m, el) => { for (let e = el; e && e.nodeType === 1; e = e.parentElement) if (m.window.getComputedStyle(e).display === 'none') return false; return true }
+
+test('#4291 第 8 項：手機開著對話也看得到上下文快滿的橫幅與「換班接手」，名單畫面照舊，同一時間只看得見一條', async () => {
+  const root = globalThis.document.documentElement
+  for (const skin of ['aero', 'modern', 'line']) for (const screen of ['chat', 'list']) {
+    const r = rig('claude|idle|Q|ok')
+    const m = mountComponent(PhoneShell, { host: r.host, screen })
+    const style = m.document.createElement('style')
+    style.textContent = pageCss
+    m.document.head.appendChild(style)
+    root.setAttribute('data-skin', skin)
+    try {
+      r.narrow.onNotice(contextNotice(r.c.friend))
+      await m.nextTick()
+      const seen = m.findAll('.asn-note').filter(el => shown(m, el))
+      assert.equal(seen.length, 1, `${skin}／${screen}：要看得見剛好一條`)
+      assert.match(seen[0].textContent, /上下文已用 92%/)
+      const btn = [...seen[0].querySelectorAll('button')].find(b => b.textContent.trim() === OP_LABEL.handover)
+      assert.ok(btn && shown(m, btn), `${skin}／${screen}：「換班接手」要看得見`)
+      await m.trigger(btn, 'click')
+      assert.equal(r.steps[0], `open:${r.c.friend.id}`)
+    } finally { root.removeAttribute('data-skin'); style.remove(); m.unmount(); r.off() }
+  }
 })
