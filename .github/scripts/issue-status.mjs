@@ -267,8 +267,6 @@ export const checklistHas = (body, n) => new RegExp(`^[-*] \\[[ xX]\\] #${n}(?:\
 export const checklistHasOpen = (body, n) => new RegExp(`^[-*] \\[ \\] #${n}(?:\\s|（|\\(|$)`, 'm').test(String(body ?? ''))
 export const withChecklistLine = (body, n, item) =>
   checklistHasOpen(body, n) ? String(body ?? '') : `${String(body ?? '').replace(/\s*$/, '')}\n${checklistLine(n, item)}\n`
-export const TRUSTED_ASSOCIATIONS = ['OWNER', 'MEMBER', 'COLLABORATOR']
-export const isTrusted = association => TRUSTED_ASSOCIATIONS.includes(String(association ?? ''))
 export const deviceComment = ({ checklist, item }) =>
   `【自動】程式面已驗過、只差真機的「${item}」已記到真機驗收清單 #${checklist}，這張單先關；真機驗完在清單上勾掉，沒過就開新單寫清楚哪裡不對。`
 
@@ -322,8 +320,9 @@ export function ghTool(repo, run = runGh) {
     checklist: () => {
       const q = encodeURIComponent(`repo:${repo} is:issue is:open in:title ${CHECKLIST_TITLE}`)
       const rows = JSON.parse(run(['api', `search/issues?q=${q}&sort=created&order=desc&per_page=20`])).items ?? []
-      return rows.find(r => isChecklist(r) && !r.pull_request && isTrusted(r.author_association)) ?? null
+      return rows.find(r => isChecklist(r) && !r.pull_request && trustedAuthor(r.user)) ?? null
     },
+    trusted: trustedAuthor,
     setBody: (n, body) => run(['api', '-X', 'PATCH', `repos/${repo}/issues/${n}`, '--input', '-'], JSON.stringify({ body })),
     close: n => run(['api', '-X', 'PATCH', `repos/${repo}/issues/${n}`, '--input', '-'], JSON.stringify({ state: 'closed', state_reason: 'completed' })),
     comments: n => {
@@ -493,10 +492,10 @@ export function runEvent(env, tool, log = console.error, now = Date.now()) {
     attempt(n, () => applyPlan(tool, n, planClosed(tool.issue(n)), ''))
   } else if (env.EVENT === 'commented') {
     const item = deviceRemainder(env.COMMENT_BODY)
-    if (item && !env.COMMENT_AUTHOR_ASSOCIATION) throw new Error('workflow 沒帶 COMMENT_AUTHOR_ASSOCIATION，認不出留言者是不是可信，這則先不處理')
-    if (item && isTrusted(env.COMMENT_AUTHOR_ASSOCIATION)) {
+    if (item && !env.COMMENT_AUTHOR) throw new Error('workflow 沒帶 COMMENT_AUTHOR，認不出留言者是不是可信，這則先不處理')
+    if (item) {
       const n = Number(env.ISSUE_NUMBER)
-      attempt(n, () => transferDevice(tool, n, item))
+      attempt(n, () => tool.trusted({ login: env.COMMENT_AUTHOR, type: env.COMMENT_AUTHOR_TYPE }) && transferDevice(tool, n, item))
     }
   }
   if (failed.length) throw new Error(`這些單的狀態沒換成：${failed.map(n => `#${n}`).join('、')}`)

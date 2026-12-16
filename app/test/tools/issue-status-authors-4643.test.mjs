@@ -79,6 +79,54 @@ test('#4643 同一個帳號一輪只問一次寫入權，機器人不用問', ()
   assert.deepEqual(w.asked, ['cwen0708', 'passerby'])
 })
 
+const DEVICE = '結果：部分\n剩：真機：安卓真機'
+
+function commented(author, type, listAuthor = SHARED) {
+  const list = { ...listAuthor, number: 4647, state: 'open', title: '真機驗收清單', labels: [], body: '' }
+  const target = { number: 50, state: 'open', labels: [{ name: LABEL_VERIFY }] }
+  const closed = []
+  const run = (args, input) => {
+    const path = args[0] === 'api' && args[1] !== '-X' ? args[1] : ''
+    const who = path.match(/collaborators\/([^/]+)\/permission$/)?.[1]
+    if (who) {
+      if (!(who in PERMISSIONS)) throw httpError(404, 'Not Found')
+      return JSON.stringify({ permission: PERMISSIONS[who] })
+    }
+    if (path.startsWith('search/issues?')) return JSON.stringify({ items: [list] })
+    if (path === 'repos/o/r/issues/50') return JSON.stringify(target)
+    if (path === 'repos/o/r/issues/4647') return JSON.stringify(list)
+    if (args[3] === 'repos/o/r/issues/4647') list.body = JSON.parse(input).body
+    if (args[3] === 'repos/o/r/issues/50') closed.push(JSON.parse(input).state)
+    return '{}'
+  }
+  const env = { EVENT: 'commented', ISSUE_NUMBER: '50', COMMENT_AUTHOR: author, COMMENT_AUTHOR_TYPE: type, COMMENT_BODY: DEVICE }
+  return { go: () => runEvent(env, ghTool('o/r', run), () => {}), list, closed }
+}
+
+test('#4645 共用帳號留固定兩行、清單單也是它開的：組織身分看不到照樣記清單關單', () => {
+  const w = commented('cwen0708', 'User')
+  assert.deepEqual(w.go(), [50])
+  assert.match(w.list.body, /- \[ \] #50 安卓真機/)
+  assert.deepEqual(w.closed, ['closed'])
+})
+
+test('#4645 外人與別家機器人留固定兩行：查無協作者身分也算外人，不記不關', () => {
+  for (const [login, type] of [['stranger', 'User'], ['some-app[bot]', 'Bot']]) {
+    const w = commented(login, type)
+    assert.deepEqual(w.go(), [], login)
+    assert.equal(w.list.body, '', login)
+    assert.deepEqual(w.closed, [], login)
+  }
+  const bot = commented('asn-console-yooliang[bot]', 'Bot')
+  assert.deepEqual(bot.go(), [50])
+})
+
+test('#4645 外人開的同名清單不認：原單不關、工作記失敗', () => {
+  const w = commented('cwen0708', 'User', OUTSIDER)
+  assert.throws(w.go, /#50/)
+  assert.deepEqual(w.closed, [])
+})
+
 test('#4643 寫入權問不到：那張記失敗、不動標籤不留言，不當成外人', () => {
   const w = github(claimed, [assigned, say(SHARED, '布丁：結果：過', HOUR)], () => { throw httpError(502, 'Bad Gateway') })
   assert.throws(() => w.patrol(7 * HOUR), /#50/)
