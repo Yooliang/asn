@@ -69,6 +69,18 @@ test('#4291 第 8 項：手機窄版上下文快滿，頂端橫幅帶「換班�
   } finally { r.off() }
 })
 
+test('#4605：直接走 handover() 開對話、等退完、重查條件後送換班，不丟 ReferenceError', async () => {
+  const r = rig('claude|idle|Q|ok')
+  try {
+    const done = r.narrow.handover(r.c.friend.id)
+    await tick()
+    r.settle()
+    await done
+    assert.equal(r.steps[0], `open:${r.c.friend.id}`)
+    assert.deepEqual(r.steps.slice(r.steps.indexOf('settled')), ['settled', 'refresh', `op:${r.c.friend.id}:handover`])
+  } finally { r.off() }
+})
+
 test('#4291 第 8 項：不能換手（沒登入、離線）時停在「⋯」選單，由選單寫原因，不送換班', async () => {
   for (const name of ['claude|idle|Q|signedOut', 'claude|offline|Q|ok']) {
     const r = rig(name)
