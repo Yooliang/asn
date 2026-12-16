@@ -5,10 +5,15 @@ use crate::heartbeat::pid_alive;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub const DEFAULT_URL: &str = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay";
+pub const DEFAULT_URL: &str = "https://relay.myasn.app";
+pub const LEGACY_URL: &str = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay";
+const OFFICIAL_RELAY_HOST: &str = "relay.myasn.app";
+
+pub fn official_hosts() -> [String; 2] {
+    [OFFICIAL_RELAY_HOST.to_string(), format!("{}.supabase.co", BUILTIN_ANON[0].0)]
+}
 
 pub fn home_dir() -> PathBuf {
-    // 安卓沒有「使用者資料夾」：一律放在這個 App 的私有資料夾（別的 App 讀不到）
     #[cfg(target_os = "android")]
     {
         crate::android::files_dir()
@@ -105,9 +110,11 @@ pub const BUILTIN_ANON: &[(&str, &str)] = &[(
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV0Y2NnbWtyb3NienBsdHVkbGd0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI0OTk0MDUsImV4cCI6MjEwODA3NTQwNX0.2ew035D3LOskYGxCG2ryIaXz-U9BJcUFXtMKuSCo6QA",
 )];
 
-/// 後台網址 https://<ref>.supabase.co/... → ref；不是 supabase.co 回空字串
 fn project_ref(base_url: &str) -> String {
     let host = base_url.split("://").nth(1).unwrap_or("").split(['/', ':', '?']).next().unwrap_or("");
+    if host == OFFICIAL_RELAY_HOST {
+        return BUILTIN_ANON[0].0.to_string();
+    }
     match host.strip_suffix(".supabase.co") {
         Some(r) if r.len() == 20 && r.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()) => r.to_string(),
         _ => String::new(),
@@ -251,12 +258,10 @@ mod tests {
         fs::write(d.path().join("H.key"), "file-key\r\n").unwrap();
         assert_eq!(read_key(d.path(), "H", None).unwrap(), "file-key");
         fs::write(d.path().join("anon.key"), " anon \n").unwrap();
-        // 本機假後端（認不出專案）：檔案與環境變數照用
         assert_eq!(read_anon(d.path(), None, "http://127.0.0.1:5555/relay").as_deref(), Some("anon"));
         assert_eq!(read_anon(d.path(), Some("e".into()), "http://127.0.0.1:5555/relay").as_deref(), Some("e"));
-        // 新後台：殘留的舊專案 anon（JWT ref 不同）會被跳過，用內建的
-        let newb = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay";
-        let old = "x.eyJyZWYiOiJod3RhaGN0c2dqY2VtdHd6bHZucSJ9.y"; // payload 是舊 Irori 專案的 ref（不寫明文，免得觸發「不得殘留舊專案代號」的守門測試）
+        let newb = LEGACY_URL;
+        let old = "x.eyJyZWYiOiJod3RhaGN0c2dqY2VtdHd6bHZucSJ9.y";
         let none0 = tempfile::tempdir().unwrap();
         assert_eq!(read_anon(none0.path(), Some(old.into()), newb).as_deref(), Some(BUILTIN_ANON[0].1));
         let none = tempfile::tempdir().unwrap();
@@ -267,8 +272,24 @@ mod tests {
     }
 
     #[test]
+    fn _4528_新舊網址都拿得到內建公開金鑰_自訂網址照舊() {
+        let none = tempfile::tempdir().unwrap();
+        for url in [DEFAULT_URL, "https://relay.myasn.app/v1/relay", LEGACY_URL] {
+            assert_eq!(read_anon(none.path(), None, url).as_deref(), Some(BUILTIN_ANON[0].1), "{url}");
+        }
+        assert_eq!(read_anon(none.path(), None, "http://127.0.0.1:5555/relay"), None, "認不出的自訂網址不給內建金鑰");
+        assert_eq!(read_anon(none.path(), None, "https://relay.example.test"), None);
+        let old = "x.eyJyZWYiOiJod3RhaGN0c2dqY2VtdHd6bHZucSJ9.y";
+        assert_eq!(read_anon(none.path(), Some(old.into()), DEFAULT_URL).as_deref(), Some(BUILTIN_ANON[0].1), "新網址也會跳過殘留的舊專案金鑰");
+        assert_eq!(crate::auth::auth_base_from(DEFAULT_URL), "https://relay.myasn.app");
+        assert_eq!(crate::auth::auth_base_from(LEGACY_URL), "https://etccgmkrosbzpltudlgt.supabase.co");
+        assert_eq!(crate::bell::ws_url(DEFAULT_URL, "k").unwrap(), "wss://relay.myasn.app/realtime/v1/websocket?apikey=k&vsn=1.0.0");
+    }
+
+    #[test]
     fn base_url_預設值與去尾斜線() {
-        assert_eq!(DEFAULT_URL, "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay");
+        assert_eq!(DEFAULT_URL, "https://relay.myasn.app");
+        assert_eq!(LEGACY_URL, "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay");
         assert_eq!(base_url(None), DEFAULT_URL);
         assert_eq!(base_url(Some("http://127.0.0.1:1/relay//".into())), "http://127.0.0.1:1/relay");
         assert_eq!(base_url(Some("  ".into())), DEFAULT_URL);

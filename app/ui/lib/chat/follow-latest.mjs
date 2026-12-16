@@ -6,6 +6,15 @@ const { computed, ref, nextTick } = Vue
 const rowKey = m => (m?.id ? `i${m.id}` : Number.isFinite(m?.seq) ? `s${m.seq}` : `${m?.k}|${m?.t}|${m?.text ?? ''}`)
 const isOwn = m => m?.k === 'me' || (m?.k === 'sys' && m.nudge === true && m.mine === true)
 
+export function rowKeys(log) {
+  const seen = new Map()
+  return (log ?? []).map(m => {
+    const k = rowKey(m), n = seen.get(k) ?? 0
+    seen.set(k, n + 1)
+    return n ? `${k}#${n}` : k
+  })
+}
+
 function appended(next, prev) {
   const seen = new Set(prev.map(rowKey))
   let at = next.length
