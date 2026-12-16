@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { NOTICE_CATS, NOTICE_CAT_ALL, noticeCategory } from '../../ui/lib/notice/notice.mjs'
 import { MESSAGES, PUSH_THRESHOLD, ADJUST_MAX } from '../../ui/lib/notice/message-table.mjs'
+import { argAt, checkInboxWatchWhen, checkSentRegistered as checkSentRegisteredBase, lineOf, scanInboxWatchSchedule, sqlLiteral, stripSqlComments } from '../helpers/inbox-watch-schedule.mjs'
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url))
 const DOC = 'docs/通知種類.md'
@@ -58,44 +59,6 @@ const NOT_SENT = new Map([
   // ['種類代碼', '為什麼不算後台在寄'],
 ])
 const FORMS = ['字面值', 'case 對應', "'notice:x' 常數"]
-const stripSqlComments = src => src.replace(/^[ \t]*--.*$/gm, '')   // 只拿掉整行註解，行數不變；行尾註解不動（寧可多抓）
-const lineOf = (src, i) => src.slice(0, i).split('\n').length
-const sqlLiteral = s => /^'([^']*)'$/.exec(s)?.[1] ?? null
-
-// 從左括號後面開始，讀出第 n 個參數（0 起算）：看得懂單引號字串（兩個單引號是跳脫）與巢狀括號；讀不到回 null
-function argAt(src, from, n) {
-  let depth = 0, cur = '', k = 0
-  for (let i = from; i < src.length; i++) {
-    const c = src[i]
-    const dollar = /^\$[A-Za-z_][\w]*\$|^\$\$/.exec(src.slice(i, i + 40))?.[0]
-    if (dollar) {
-      const close = src.indexOf(dollar, i + dollar.length)
-      const end = close < 0 ? src.length : close + dollar.length
-      cur += src.slice(i, end)
-      i = end - 1
-      continue
-    }
-    if (c === "'") {
-      let j = i + 1
-      while (j < src.length && !(src[j] === "'" && src[j + 1] !== "'")) j += src[j] === "'" ? 2 : 1
-      cur += src.slice(i, j + 1)
-      i = j
-      continue
-    }
-    if (c === '(') depth++
-    else if (c === ')' && depth > 0) depth--
-    else if ((c === ',' || c === ')') && depth === 0) {
-      if (k === n) return cur.trim()
-      if (c === ')') return null
-      k++
-      cur = ''
-      continue
-    }
-    cur += c
-  }
-  return null
-}
-
 // 掃一個檔：found＝抓到的種類（哪一種寫法、在哪裡），unknown＝看不懂的寫法
 function scanSql(rel, raw) {
   const src = stripSqlComments(raw), found = [], unknown = []
@@ -126,78 +89,6 @@ function scanSql(rel, raw) {
     odd(m.index, k === '' ? "'notice:' 後面接的東西認不得" : '種類不合格式')
   }
   return { found, unknown }
-}
-
-function scanInboxWatchSchedule(entries) {
-  let state = null
-  const unknown = []
-  const cron = String.raw`(?:"cron"|cron)\s*\.\s*`
-  const fnName = String.raw`(?:"asn_relay_inbox_watch"|asn_relay_inbox_watch)`
-  const callArgs = (src, from) => {
-    const positional = [], named = {}
-    for (let n = 0; n < 10; n++) {
-      const arg = argAt(src, from, n)
-      if (arg === null) break
-      const m = /^([a-z_]+)\s*:=\s*([\s\S]+)$/i.exec(arg)
-      if (m) named[m[1].toLowerCase()] = m[2].trim()
-      else positional.push(arg)
-    }
-    return { positional, named }
-  }
-  for (const { rel, src: raw } of entries) {
-    const src = stripSqlComments(raw)
-    const at = i => `${rel} 第 ${lineOf(src, i)} 行`
-    const events = []
-    for (const m of src.matchAll(new RegExp(String.raw`(?<![\w$"])${cron}(?:"schedule_in_database"|schedule_in_database|"schedule"|schedule)\s*\(`, 'gi'))) {
-      const inDatabase = /schedule_in_database/i.test(m[0])
-      const { positional, named } = callArgs(src, m.index + m[0].length)
-      const job = sqlLiteral(named.job_name ?? named.jobname ?? positional[0] ?? '')
-      const command = named.command ?? positional[2] ?? null
-      const active = named.active ?? (inDatabase ? positional[5] : undefined)
-      if (job === null || command === null || !/^(\$[A-Za-z_][\w]*\$|\$\$|')/.test(command)) unknown.push(`${at(m.index)}：排程的名稱或指令不是明寫的字面值，看不出是不是收信卡住監控（守門認固定 job 名 asn-inbox-watch 與函式 asn_relay_inbox_watch，改名要同步更新取法），請更新測試的取法`)
-      if (active !== undefined && !/^(true|false)$/i.test(active)) unknown.push(`${at(m.index)}：排程的 active 不是明寫的 true／false，看不出收信卡住監控排程有沒有啟用，請更新測試的取法`)
-      if (positional.length > (inDatabase ? 6 : 3)) unknown.push(`${at(m.index)}：排程的參數比認得的多，看不出是不是收信卡住監控，請更新測試的取法`)
-      if (job === 'asn-inbox-watch' || (command !== null && new RegExp(fnName, 'i').test(command))) events.push({ index: m.index, kind: 'schedule', command, active: active?.toLowerCase() })
-    }
-    for (const m of src.matchAll(new RegExp(String.raw`(?<![\w$"])${cron}(?:"unschedule"|unschedule)\s*\(`, 'gi'))) {
-      const { positional, named } = callArgs(src, m.index + m[0].length)
-      const job = sqlLiteral(named.job_name ?? named.jobname ?? positional[0] ?? '')
-      if (job === null) unknown.push(`${at(m.index)}：取消排程的名稱不是明寫的字面值，看不出是不是收信卡住監控（守門認固定 job 名 asn-inbox-watch，改名要同步更新取法），請更新測試的取法`)
-      if (job === 'asn-inbox-watch') events.push({ index: m.index, kind: 'unschedule' })
-    }
-    for (const m of src.matchAll(new RegExp(String.raw`(?<![\w$"])${cron}(?:"alter_job"|alter_job)\s*\(`, 'gi'))) {
-      unknown.push(`${at(m.index)}：migration 裡有 cron.alter_job，它可能用編號改到收信卡住監控排程，測試一律看不懂，請更新測試的取法`)
-    }
-    for (const m of src.matchAll(new RegExp(String.raw`\b(?:update|delete\s+from|insert\s+into|merge\s+into|truncate(?:\s+table)?)\s+${cron}(?:"job"|job)(?![\w$])`, 'gi'))) {
-      const statement = src.slice(m.index, src.indexOf(';', m.index) < 0 ? src.length : src.indexOf(';', m.index))
-      const knownRename = rel.endsWith('20261023040000_asn_relay_rename.sql') && /replace\(\s*command\s*,\s*'irori_relay_'\s*,\s*'asn_relay_'\s*\)/.test(statement)
-      if (!knownRename) unknown.push(`${at(m.index)}：migration 裡直接改 cron.job，它可能改到收信卡住監控排程，測試一律看不懂，請更新測試的取法`)
-    }
-    for (const event of events.sort((a, b) => a.index - b.index)) {
-      if (event.kind === 'unschedule' || event.active === 'false') {
-        state = { mode: 'unscheduled', enabled: false, where: at(event.index) }
-        continue
-      }
-      const calls = [...(event.command ?? '').matchAll(new RegExp(String.raw`(?:(?:"public"|public)\s*\.\s*)?${fnName}\s*\(\s*(true|false)\s*\)`, 'gi'))]
-      if (calls.length !== 1) {
-        unknown.push(`${at(event.index)}：收信卡住監控排程沒有明寫 asn_relay_inbox_watch(true／false)，看不出有沒有開寄信`)
-        continue
-      }
-      const enabled = calls[0][1].toLowerCase() === 'true'
-      state = { mode: enabled ? 'enabled' : 'shadow', enabled, where: at(event.index) }
-    }
-  }
-  return { state, unknown }
-}
-
-function checkInboxWatchWhen(rows, inboxWatch) {
-  const row = coded(rows).find(r => r.code === 'inbox_watch')
-  if (!row || !inboxWatch) return []
-  const at = `${DOC} 第 ${row.line} 行的 inbox_watch「什麼時候寄」`
-  if (inboxWatch.mode === 'shadow' && !(row.when.includes('影子跑') && row.when.includes('不寄'))) return [`${at}：排程是影子跑（${inboxWatch.where}），這一欄要寫明目前影子跑、只記狀態、不寄，現在寫「${row.when}」`]
-  if (inboxWatch.mode === 'unscheduled' && (row.when.includes('影子跑') || !/(已取消排程|沒有排程|未排程)/.test(row.when) || !row.when.includes('不寄'))) return [`${at}：排程已取消（${inboxWatch.where}），這一欄不能宣稱影子跑，要寫明已取消排程、不寄，現在寫「${row.when}」`]
-  if (inboxWatch.mode === 'enabled' && /(影子跑|尚未啟用|不寄)/.test(row.when)) return [`${at}：排程已開寄信（${inboxWatch.where}），這一欄不能再寫影子跑、尚未啟用或不寄，現在寫「${row.when}」`]
-  return []
 }
 
 function scanMigrations() {
@@ -268,28 +159,7 @@ function rustPrefixes() {
 
 const coded = rows => (rows ?? []).filter(r => r.code !== null && r.n === TOPIC_HEAD.length)
 
-function checkSentRegistered(rows, sent, inboxWatch) {
-  const by = new Map(coded(rows).map(r => [r.code, r]))
-  const errs = []
-  for (const [kind, where] of sent) {
-    const r = by.get(kind)
-    let want = USED, why = `後台有寄 ${kind}（${where[0]}）`
-    if (kind === 'inbox_watch') {
-      if (!inboxWatch) {
-        errs.push(`${MIGRATIONS} 裡找不到收信卡住監控的排程設定，看不出 inbox_watch 有沒有開寄信；請補排程，或更新測試的取法`)
-        continue
-      }
-      want = inboxWatch.enabled ? USED : NOT_ENABLED
-      why = inboxWatch.mode === 'enabled' ? `收信卡住監控排程已開寄信（${inboxWatch.where}）`
-        : inboxWatch.mode === 'shadow' ? `收信卡住監控排程影子跑、還沒開寄信（${inboxWatch.where}）`
-          : `收信卡住監控排程已取消、還沒開寄信（${inboxWatch.where}）`
-    }
-    if (!r) errs.push(`${why}，但 ${DOC} 表一沒有登記 ${kind}。請在表一加一列：種類代碼、分類、誰寄出、什麼時候寄，狀態寫「${want}」`)
-    else if (r.status !== want) errs.push(`${why}，但 ${DOC} 第 ${r.line} 行的 ${kind} 狀態是「${r.status}」，要改成「${want}」`)
-  }
-  return errs
-}
-
+const checkSentRegistered = (rows, sent, inboxWatch) => checkSentRegisteredBase(rows, sent, inboxWatch, { coded, doc: DOC, migrations: MIGRATIONS })
 const checkUsedIsSent = (rows, sent) => coded(rows).filter(r => (r.status === USED || r.status === NOT_ENABLED) && !sent.has(r.code))
   .map(r => `${DOC} 第 ${r.line} 行的 ${r.code} 寫「${r.status}」，但 ${MIGRATIONS} 裡找不到後台寄它的地方。已經不寄了就刪掉這一列；前端分類表還留著它，就把狀態改成「${OLD}」`)
 
@@ -404,7 +274,7 @@ test('通知種類：取法自我檢查（三種寫法都抓得到、沒有看�
 
 test('通知種類 1：後台寄出的每一種通知都登記在表一，狀態與什麼時候寄照實際寄送與排程填', () => {
   assert.ok(SQL.sent.size > 0, '後台寄出的種類一個都沒抓到')
-  const errs = [...checkSentRegistered(ROWS, SQL.sent, SQL.inboxWatch), ...checkInboxWatchWhen(ROWS, SQL.inboxWatch)]
+  const errs = [...checkSentRegistered(ROWS, SQL.sent, SQL.inboxWatch), ...checkInboxWatchWhen(coded(ROWS), SQL.inboxWatch, DOC)]
   assert.equal(errs.length, 0, fail(errs))
 })
 
@@ -563,97 +433,4 @@ test('取法驗證：後台三種寫法都抓得到；定義、授權、註解�
     "  v_kind := 'notice:' || v_other;",
     "  v_kind := 'notice:Bad-Kind';",
   ]) assert.equal(scanSql('測試.sql', odd).unknown.length, 1, odd)
-})
-
-test('#4451 收信卡住監控表一狀態與什麼時候寄照排程狀態推導，寫反會紅', () => {
-  const row = ROWS.find(r => r.code === 'inbox_watch')
-  assert.ok(row, '表一找不到 inbox_watch')
-  assert.ok(SQL.inboxWatch, '找不到收信卡住監控的排程設定')
-  const want = SQL.inboxWatch.enabled ? USED : NOT_ENABLED
-  const other = SQL.inboxWatch.enabled ? NOT_ENABLED : USED
-  assert.equal(row.status, want, `排程最後設定在 ${SQL.inboxWatch.where}（${SQL.inboxWatch.mode}），表一狀態要寫「${want}」`)
-  assert.deepEqual(checkInboxWatchWhen(ROWS, SQL.inboxWatch), [])
-  const flipped = topicRows(editLine(row.line, l => setCell(l, '狀態', other)))
-  assert.match(fail(checkSentRegistered(flipped, SQL.sent, SQL.inboxWatch)), new RegExp(`inbox_watch 狀態是「${other}」，要改成「${want}」`))
-  const asStatusWhen = (status, when) => topicRows(editLine(row.line, l => setCell(setCell(l, '狀態', status), '什麼時候寄（一句白話）', when)))
-  const shadow = { mode: 'shadow', enabled: false, where: '測試.sql 第 1 行' }
-  const unscheduled = { mode: 'unscheduled', enabled: false, where: '測試.sql 第 1 行' }
-  const enabled = { mode: 'enabled', enabled: true, where: '測試.sql 第 1 行' }
-  const shadowRows = asStatusWhen(NOT_ENABLED, '設備在線但信一直沒送到（目前影子跑，只記狀態、不寄）')
-  assert.deepEqual(checkSentRegistered(shadowRows, SQL.sent, shadow).filter(e => e.includes('inbox_watch')), [])
-  assert.deepEqual(checkInboxWatchWhen(shadowRows, shadow), [])
-  assert.match(fail(checkSentRegistered(shadowRows, SQL.sent, enabled)), /排程已開寄信.*inbox_watch 狀態是「尚未啟用」，要改成「使用中」/)
-  assert.match(fail(checkInboxWatchWhen(shadowRows, enabled)), /排程已開寄信.*不能再寫影子跑/)
-  assert.match(fail(checkInboxWatchWhen(shadowRows, unscheduled)), /排程已取消.*不能宣稱影子跑/)
-  const unscheduledRows = asStatusWhen(NOT_ENABLED, '設備在線但信一直沒送到（已取消排程，不寄）')
-  assert.deepEqual(checkSentRegistered(unscheduledRows, SQL.sent, unscheduled).filter(e => e.includes('inbox_watch')), [])
-  assert.deepEqual(checkInboxWatchWhen(unscheduledRows, unscheduled), [])
-  assert.match(fail(checkSentRegistered(asStatusWhen(USED, '設備在線但信一直沒送到'), SQL.sent, unscheduled)), /排程已取消、還沒開寄信.*inbox_watch 狀態是「使用中」，要改成「尚未啟用」/)
-  assert.match(fail(checkInboxWatchWhen(asStatusWhen(NOT_ENABLED, '設備在線但信一直沒送到'), shadow)), /排程是影子跑.*要寫明目前影子跑/)
-  assert.match(fail(checkSentRegistered(ROWS, SQL.sent, null)), /找不到收信卡住監控的排程設定/)
-  const levelOff = topicRows(editLine(row.line, l => setCell(setCell(l, '狀態', NOT_ENABLED), '預設層級', LEVEL_OFF)))
-  assert.match(fail(checkTopicFormat(levelOff)), /inbox_watch 是「尚未啟用」，預設層級不能寫「關」/)
-  const absent = topicRows(editLine(row.line, l => setCell(l.replace('`inbox_watch`', '`zz_not_sent`'), '狀態', NOT_ENABLED)))
-  assert.match(fail(checkUsedIsSent(absent, SQL.sent)), /zz_not_sent 寫「尚未啟用」.*找不到後台寄它的地方/)
-})
-
-test('#4451 收信卡住監控排程取法：最後一次設定為準，影子跑與已取消排程分開，看不懂的寫法報錯不靜默', () => {
-  const entry = (rel, src) => ({ rel, src })
-  const shadow = "select cron.unschedule('asn-inbox-watch') where exists (select 1 from cron.job where jobname = 'asn-inbox-watch');\nselect cron.schedule('asn-inbox-watch', '*/5 * * * *', $$ select public.asn_relay_inbox_watch(false); $$);"
-  const enabled = "select cron.schedule('asn-inbox-watch', '*/5 * * * *', $$ select public.asn_relay_inbox_watch(true); $$);"
-  assert.deepEqual(scanInboxWatchSchedule([entry('a.sql', shadow)]), { state: { mode: 'shadow', enabled: false, where: 'a.sql 第 2 行' }, unknown: [] })
-  assert.equal(scanInboxWatchSchedule([entry('a.sql', shadow), entry('b.sql', enabled)]).state.mode, 'enabled')
-  assert.equal(scanInboxWatchSchedule([entry('a.sql', enabled), entry('b.sql', "select cron.unschedule('asn-inbox-watch');")]).state.mode, 'unscheduled')
-  const inDatabase = "select cron.schedule_in_database('asn-inbox-watch', '*/5 * * * *', $$ select public.asn_relay_inbox_watch(true); $$, 'postgres');"
-  assert.equal(scanInboxWatchSchedule([entry('a.sql', inDatabase)]).state.mode, 'enabled')
-  const inactive = "select cron.schedule_in_database('asn-inbox-watch', '*/5 * * * *', $$ select public.asn_relay_inbox_watch(true); $$, 'postgres', 'postgres', false);"
-  assert.equal(scanInboxWatchSchedule([entry('a.sql', inactive)]).state.mode, 'unscheduled')
-  const inactiveNamed = "select cron.schedule_in_database(job_name := 'asn-inbox-watch', schedule := '*/5 * * * *', command := $$ select public.asn_relay_inbox_watch(true); $$, database := 'postgres', active := false);"
-  assert.equal(scanInboxWatchSchedule([entry('a.sql', inactiveNamed)]).state.mode, 'unscheduled')
-  for (const variant of [
-    "select cron . schedule('asn-inbox-watch', '*/5 * * * *', $$ select public.asn_relay_inbox_watch(true); $$);",
-    'select "cron"."schedule"(\'asn-inbox-watch\', \'*/5 * * * *\', $$ select public.asn_relay_inbox_watch(true); $$);',
-    'select "cron" . "schedule_in_database"(\'asn-inbox-watch\', \'*/5 * * * *\', $job$ select "public"."asn_relay_inbox_watch"(true); $job$, \'postgres\');',
-    "select CRON.SCHEDULE('asn-inbox-watch', '*/5 * * * *', $$ select public . asn_relay_inbox_watch(true); $$);",
-  ]) {
-    const got = scanInboxWatchSchedule([entry('a.sql', variant)])
-    assert.equal(got.state?.mode, 'enabled', variant)
-    assert.deepEqual(got.unknown, [], variant)
-  }
-  const noArg = scanInboxWatchSchedule([entry('a.sql', "select cron.schedule('asn-inbox-watch', '*/5 * * * *', $$ select public.asn_relay_inbox_watch(); $$);")])
-  assert.equal(noArg.state, null)
-  assert.equal(noArg.unknown.length, 1)
-  assert.match(noArg.unknown[0], /沒有明寫/)
-  for (const alteredSql of [
-    "select cron.alter_job(job_id := 1, command := 'select public.asn_relay_inbox_watch(true)');",
-    "select cron.alter_job(job_id := 1, command := 'select 1');",
-    'select "cron" . "alter_job"(job_id := 2, active := false);',
-  ]) {
-    const altered = scanInboxWatchSchedule([entry('a.sql', alteredSql)])
-    assert.equal(altered.unknown.length, 1, alteredSql)
-    assert.match(altered.unknown[0], /cron\.alter_job/)
-  }
-  const variable = scanInboxWatchSchedule([entry('a.sql', "select cron.schedule(v_job, '*/5 * * * *', v_command);")])
-  assert.equal(variable.unknown.length, 1)
-  assert.match(variable.unknown[0], /不是明寫的字面值/)
-  const activeVariable = scanInboxWatchSchedule([entry('a.sql', "select cron.schedule_in_database('asn-inbox-watch', '*/5 * * * *', $$ select public.asn_relay_inbox_watch(true); $$, 'postgres', 'postgres', v_active);")])
-  assert.equal(activeVariable.unknown.length, 1)
-  assert.match(activeVariable.unknown[0], /active 不是明寫/)
-  const unscheduleById = scanInboxWatchSchedule([entry('a.sql', 'select cron.unschedule(1);')])
-  assert.equal(unscheduleById.unknown.length, 1)
-  assert.match(unscheduleById.unknown[0], /取消排程的名稱不是明寫/)
-  for (const directSql of [
-    "update cron.job set command = 'select public.asn_relay_inbox_watch(true)' where jobname = 'asn-inbox-watch';",
-    "update cron.job set active = false where jobid = 1;",
-    'update "cron" . "job" set command = \'select 1\' where jobid = 2;',
-    'delete from cron.job where jobid = 3;',
-    "insert into cron.job (jobname, command) values ('x', 'select 1');",
-  ]) {
-    const direct = scanInboxWatchSchedule([entry('a.sql', directSql)])
-    assert.equal(direct.unknown.length, 1, directSql)
-    assert.match(direct.unknown[0], /直接改 cron\.job/)
-  }
-  const rename = "update cron.job set command = replace(command, 'irori_relay_', 'asn_relay_') where command like '%irori\\_relay\\_%';"
-  assert.equal(scanInboxWatchSchedule([entry('a.sql', rename)]).unknown.length, 1)
-  assert.deepEqual(scanInboxWatchSchedule([entry('supabase/migrations/20261023040000_asn_relay_rename.sql', rename)]).unknown, [])
 })
