@@ -26,7 +26,7 @@
       <button class="tb close" @click="quit" aria-label="關閉並結束" title="關閉"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.6 2.6l6.8 6.8M9.4 2.6l-6.8 6.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </span>
   </header>
-  <div class="pane login-pane">
+  <div class="pane login-pane" :class="{ 'login-phone': isPhone }">
     <div class="login-card" v-if="steps.length">
       <div class="login-avatar is-logo"><img src="../../img/logo.svg" alt="" draggable="false"></div>
       <h1 class="login-h">{{ TEXT.title }}</h1>

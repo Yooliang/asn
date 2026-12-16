@@ -280,7 +280,9 @@ test('登入畫面背景：電腦版與手機版各用一張 MSN 風背景，cov
   }
   const style = styleCss(), mcss = read('ui', 'themes/base/mobile.css')
   assert.match(style, /\.login-pane\{[^}]*url\(\.\.\/\.\.\/img\/login-bg-desktop\.webp\) center bottom\/cover no-repeat/)
-  assert.doesNotMatch(mcss, /login-bg-desktop/); assert.doesNotMatch(style, /login-bg-mobile/)
+  const phoneRule = /\.login-pane\.login-phone\{[^}]*url\(\.\.\/\.\.\/img\/login-bg-mobile\.webp\) center bottom\/cover no-repeat[^}]*\}/
+  assert.match(style, phoneRule)
+  assert.doesNotMatch(mcss, /login-bg-desktop/); assert.doesNotMatch(style.replace(phoneRule, ''), /login-bg-mobile/)
   assert.match(style, /\.login-card\{[^}]*background:rgba\(255,255,255,\.\d+\)/)
 })
 
