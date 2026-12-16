@@ -10,7 +10,7 @@ export const NEEDS_HUMAN_SECTIONS = ['併之前要處理']
 export const REWRITE_SECTIONS = ['標題帶內部用語、沒進更新說明的單號', '合併包有列、但找不到合併紀錄的單號']
 
 export function rewriteRows(body) {
-  const lines = String(body ?? '').split('\n')
+  const lines = String(body ?? '').split(/\r?\n/).map(l => l.trimEnd())
   const rows = []
   for (const h of REWRITE_SECTIONS) {
     const at = lines.indexOf(`### ${h}`)
