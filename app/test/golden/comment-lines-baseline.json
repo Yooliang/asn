@@ -1003,7 +1003,6 @@
     "app/test/smoke/probes/narrowBack.mjs": 4,
     "app/test/smoke/probes/opProgress.mjs": 4,
     "app/test/smoke/probes/photoZoom.mjs": 3,
-    "app/test/smoke/probes/quota.mjs": 2,
     "app/test/smoke/probes/quotaMove.mjs": 5,
     "app/test/smoke/probes/rosterFailBar.mjs": 6,
     "app/test/smoke/probes/skinCheck.mjs": 1,
