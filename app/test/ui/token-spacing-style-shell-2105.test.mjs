@@ -81,12 +81,12 @@ test('#2105 token 前提：kit.css 的間距變數值與畫面規範第五節一
   }
 })
 
-test('#2105 style-shell 間距：等於 token 值的寫死 px 歸零，token 用處不少於 43，剩餘寫死 px 不多於 79', () => {
+test('#2105 style-shell 間距：等於 token 值的寫死 px 歸零，token 用處不少於 45，剩餘寫死 px 不多於 79', () => {
   const found = scan(read('ui/parts/style-shell.css'))
   assert.ok(found.decls.length > 90, `只掃到 ${found.decls.length} 條間距宣告，守門可能是空的`)
   assert.deepEqual(found.exact, [], 'padding／margin／gap 裡 4／8／12／16／24px 要改 var(--sp-1)～var(--sp-5)（畫面規範第五節）')
-  assert.ok(found.tokenUses >= 43, `間距 token 只剩 ${found.tokenUses} 處，少於這片遷移的 43 處`)
-  assert.ok(found.px.length <= 79, `間距寫死 px 剩 ${found.px.length} 處，高於遷移後的 79 處（遷移前 122 處）`)
+  assert.ok(found.tokenUses >= 45, `間距 token 只剩 ${found.tokenUses} 處，少於這片遷移的 45 處`)
+  assert.ok(found.px.length <= 79, `間距寫死 px 剩 ${found.px.length} 處，高於遷移後的 79 處（遷移前 124 處）`)
 })
 
 test('#2105 間距掃描規則：只看 padding／margin／gap，只有 var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，px 大小寫、小數與科學記號寫法正規化後比對', () => {
