@@ -296,3 +296,51 @@ async fn _2475_剛關掉的記號跟著搬到新名() {
     assert!(r.h.core.just_closed_has("T-乙"));
     assert!(!r.h.core.just_closed_has("T-甲"));
 }
+
+fn same_told(r: &Rig) -> Vec<String> {
+    r.h.said().into_iter().filter(|t| t.contains("會被 Claude 當成")).collect()
+}
+
+#[tokio::test]
+async fn _4684_空格與連字號只差一字_兩扇各提醒一次_直接送到各自的視窗位址_改好就不再提醒() {
+    let mut r = rig(&[(5000, "my partner", SID_A), (5001, "my-partner", SID_B)]).await;
+    assert!(same_told(&r).is_empty(), "沒有訊息位址：不寄、不記成講過：{:?}", same_told(&r));
+    assert!(r.h.core.log.count("session file has no messaging socket") >= 2, "原文進 log");
+    put_socket(r.h.sessions.path(), 5000, "/tmp/cc-5000.sock");
+    put_socket(r.h.sessions.path(), 5001, "/tmp/cc-5001.sock");
+    r.h.core.refresh_roster(T0 + 500).await;
+    let told = same_told(&r);
+    assert_eq!(told.len(), 2, "兩扇各收一次：{told:?}");
+    assert!(told.iter().any(|t| t.contains("to=uds:/tmp/cc-5000.sock]") && t.contains("「my partner」") && t.contains("「my-partner」")), "{told:?}");
+    assert!(told.iter().any(|t| t.contains("to=uds:/tmp/cc-5001.sock]") && t.contains("改好之後就不會再提醒")), "{told:?}");
+    assert!(!told.iter().any(|t| t.contains("to=my partner]") || t.contains("to=my-partner]")), "不用名字寄：{told:?}");
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert_eq!(same_told(&r).len(), 2, "同一組只說一次");
+    r.rename_in_file(5001, "other-one", SID_B);
+    put_socket(r.h.sessions.path(), 5001, "/tmp/cc-5001.sock");
+    r.h.core.refresh_roster(T0 + 1_500).await;
+    r.h.core.refresh_roster(T0 + 2_000).await;
+    assert_eq!(same_told(&r).len(), 2, "改好之後不再提醒");
+    assert!(r.calls().len() <= 1, "不動終端清單的撞名判斷：{:?}", r.calls());
+}
+
+#[tokio::test]
+async fn _4684_只差大小寫也提醒_逐字相同的不在這裡提醒() {
+    let mut r = rig(&[(5000, "My-Partner", SID_A), (5001, "my-partner", SID_B)]).await;
+    put_socket(r.h.sessions.path(), 5000, "/tmp/cc-5000.sock");
+    put_socket(r.h.sessions.path(), 5001, "/tmp/cc-5001.sock");
+    r.h.core.refresh_roster(T0 + 500).await;
+    let told = same_told(&r);
+    assert_eq!(told.len(), 2, "只差大小寫也各提醒一次：{told:?}");
+    assert!(told.iter().any(|t| t.contains("to=uds:/tmp/cc-5000.sock]")) && told.iter().any(|t| t.contains("to=uds:/tmp/cc-5001.sock]")), "{told:?}");
+}
+
+#[tokio::test]
+async fn _4684_底線與逐字相同與一般不同名_不提醒() {
+    let mut r = rig(&[(5000, "my_partner", SID_A), (5001, "my partner", SID_B), (5002, "別人", "cccccccc-cccc-4ccc-8ccc-cccccccccccc")]).await;
+    for p in [5000, 5001, 5002] {
+        put_socket(r.h.sessions.path(), p, &format!("/tmp/cc-{p}.sock"));
+    }
+    r.h.core.refresh_roster(T0 + 500).await;
+    assert!(same_told(&r).is_empty(), "底線不算同名：{:?}", same_told(&r));
+}

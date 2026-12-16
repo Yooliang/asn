@@ -277,6 +277,7 @@ impl Core {
         let now = self.now;
         self.bind_partners(&mut list, None, &[], now);
         self.roster = list;
+        self.roster_at = u64::MAX;
         self.test_settle_claims();
     }
 

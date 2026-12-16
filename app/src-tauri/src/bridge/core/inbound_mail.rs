@@ -77,6 +77,7 @@ impl Core {
                 }
             },
         };
+        self.refresh_roster_if_stale(&target).await;
         let mut matched = self.partners_at(None, &target);
         let mut to = match &by_id {
             Some(id) => {
