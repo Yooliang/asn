@@ -83,6 +83,13 @@ test('#4568 手機：推播、震動、念出訊息、試聽、語音輸入與�
   } finally { m.unmount() }
 })
 
+test('#4568 手機列內的「？」看起來 18px，點得到整個觸控高度', () => {
+  const rule = read('parts/parts.css').split('\n').find(l => l.startsWith(':root[data-input="touch"] .asn-row > .asn-help{')) ?? ''
+  assert.match(rule, /width:var\(--asn-hit\); height:var\(--asn-hit\)/)
+  assert.match(rule, /border-width:calc\(\(var\(--asn-hit\) - 18px\) \/ 2\)/)
+  assert.match(rule, /margin:calc\(\(18px - var\(--asn-hit\)\) \/ 2\)/)
+})
+
 test('#4568 舊手機頁：語音設定跟著併進提醒與聲音，打開時讀聲音清單', () => {
   const html = read('pages/m/m.html')
   const block = html.slice(html.indexOf(`settingCat === 'notify'`), html.indexOf(`settingCat === 'update'`))
