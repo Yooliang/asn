@@ -60,6 +60,7 @@ test('#3790 PR 內文過得了檢查表本身的規則（不靠 release 分支�
   assert.match(body, /`修正：@someone 回報的下一版問題` ← #2/)
   assert.match(body, /### 沒進更新說明的單號\n#3/)
   assert.match(body, /要人看過、改過再併/)
+  assert.match(body, new RegExp(`範圍是 v0\\.3\\.29 之後到主線 ${'b'.repeat(40)}。`), '截止點寫完整 40 碼，守門才比得準（#4604）')
   assert.doesNotMatch(body, /對應 #/)
 })
 
