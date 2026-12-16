@@ -41,8 +41,10 @@ export function pendingFriend({ node, device, name, profileId, mode, launchDispl
 export const withLaunchId = (pending, pendId, launchId) => pending.map(p => (p.id === pendId ? { ...p, launchId } : p))
 
 export function applyLaunchStuck(pending, tracks, rows) {
-  let changed = false
-  const next = pending.map(p => {
+  const cancelled = new Set((rows ?? []).filter(r => r.cancel_status === 'done' && (r.cancel_outcome === 'closed' || r.cancel_outcome === 'gone')).map(r => r.id))
+  const kept = cancelled.size ? pending.filter(p => !tracks.some(t => t.pendingId === p.id && cancelled.has(t.id))) : pending
+  let changed = kept.length !== pending.length
+  const next = kept.map(p => {
     const t = tracks.find(x => x.pendingId === p.id)
     const row = t ? rows.find(r => r.id === t.id) : null
     const s = row ? stuckFromRow(row) : null
