@@ -188,6 +188,84 @@ test('#4291 配對框：按返回鍵只關框、人還在對話', async () => {
   } finally { t.end() }
 })
 
+test('#4291 配對中、產生加入碼中按返回鍵：框關不掉，那一筆記錄補回來；之後完成關框時再退乾淨', async () => {
+  const scenes = [
+    ['claim', 'joining', t => t.flow, t => t.flow.show(BIND)],
+    ['partners', 'inviting', t => t.flow.partners, t => t.flow.partners.show(SLOT)],
+  ]
+  for (const [name, busy, part, open] of scenes) {
+    const t = claimRig()
+    try {
+      t.back.enter()
+      const base = t.depth()
+      open(t)
+      await settle()
+      part(t).state.stage = busy
+      t.press()
+      await settle()
+      assert.deepEqual([part(t).state.open, t.nav.sheet, t.depth(), t.records(name), t.pending()], [true, name, base + 1, 1, 0], name + '：框還開著，記錄補回一筆')
+      assert.equal(t.env.column, 'chat', name + '：人還在對話')
+      part(t).state.stage = 'code'
+      part(t).hide()
+      await settle()
+      t.flush()
+      await settle()
+      assert.deepEqual([part(t).state.open, t.nav.sheet, t.depth(), t.records(name), t.env.column], [false, '', base, 0, 'chat'], name + '：完成後關框，記錄退乾淨')
+    } finally { t.end() }
+  }
+})
+
+test('#4291 配對中按返回鍵時導覽正忙、記錄補不回去：等導覽忙完再補上', async () => {
+  const t = rig()
+  let held = false
+  let release = () => {}
+  const sheetNav = {
+    nav: t.nav,
+    push: record => (held ? false : t.sheetNav.push(record)),
+    gate: { busy: () => held || t.sheetNav.gate.busy(), whenSettled: () => (held ? new Promise(done => { release = () => { held = false; done() } }) : t.sheetNav.gate.whenSettled()) },
+  }
+  const api = { channels: async () => CHANNELS, invite: async () => ({}), peek: async () => ({}), claim: async () => ({}) }
+  const flow = createCloudClaim({ api, reactive })
+  bindNarrowClaimBack({ flow, sheetNav })
+  try {
+    t.back.enter()
+    const base = t.depth()
+    flow.show(BIND)
+    await settle()
+    flow.state.stage = 'joining'
+    held = true
+    t.press()
+    await settle()
+    assert.deepEqual([flow.state.open, t.nav.sheet, t.depth(), t.records('claim')], [true, '', base, 0], '導覽正忙：記錄還沒補')
+    release()
+    await settle()
+    assert.deepEqual([flow.state.open, t.nav.sheet, t.depth(), t.records('claim'), t.env.column], [true, 'claim', base + 1, 1, 'chat'], '導覽忙完：記錄補回一筆、人還在對話')
+  } finally { t.end() }
+})
+
+test('#4291 配對中按返回鍵、導覽不忙卻補不回去：不重試，寫一行紀錄', async () => {
+  const t = rig()
+  let pushes = 0
+  const sheetNav = { nav: t.nav, push: record => (++pushes > 1 ? false : t.sheetNav.push(record)), gate: t.sheetNav.gate }
+  const api = { channels: async () => CHANNELS, invite: async () => ({}), peek: async () => ({}), claim: async () => ({}) }
+  const flow = createCloudClaim({ api, reactive })
+  bindNarrowClaimBack({ flow, sheetNav })
+  const info = console.info
+  const logs = []
+  console.info = (...a) => { logs.push(a) }
+  try {
+    t.back.enter()
+    flow.show(BIND)
+    await settle()
+    assert.equal(t.records('claim'), 1)
+    flow.state.stage = 'joining'
+    t.press()
+    await settle()
+    assert.deepEqual([flow.state.open, t.records('claim'), pushes, t.pending()], [true, 0, 2, 0], '補一次沒成功就停手')
+    assert.deepEqual(logs, [['[ASN] 窄版框還開著，返回記錄補不回去', 'claim', '']])
+  } finally { console.info = info; t.end() }
+})
+
 test('#4291 寬版（並排）開加入夥伴框與配對框：照常開、不推記錄；關掉也不退記錄', async () => {
   const t = claimRig({ narrow: false })
   try {
