@@ -234,3 +234,32 @@ test('#3110 無視窗版閘門 open_window_only＋headless blocked()／env_off()
     { file: 'launch/local/headless_open.rs', impl: '', fn: 'start_window_headless', callee: 'blocked', count: 1 },
   ])
 })
+
+const HOST_PATTERNS = [
+  { re: /\.(?:r#)?(open_window|start_pi)(?![\w])/g, label: m => m[1], name: m => m[1] },
+  { re: /::\s*(?:r#)?(open_window|start_pi)(?![\w])/g, label: m => `::${m[1]}`, name: m => m[1] },
+]
+
+const HOST_ALLOWED = [
+  { file: 'device/fp_show.rs', impl: '', fn: 'show', callee: 'open_window', count: 1, reason: '指紋 QR 顯示視窗的 FpIo::open_window，與 WinTermHost 開終端視窗無關；同名一併登記，別處新增 .open_window 要先分清是哪個 trait' },
+  { file: 'launch/pi_term.rs', impl: '', fn: 'open_pi', callee: 'start_pi', count: 1, reason: 'pi 閘門 open_pi 在 TurnedOff／Unavailable 兩臂之後唯一一處呼叫 host 開 pi；別處直呼 start_pi 跳過閘門會紅' },
+  { file: 'launch/term_live_mux.rs', impl: '', fn: '<module>', callee: '::open_window', count: 1, reason: '真機驗證檔，term.rs 以 #[cfg(all(test, windows, feature = "gui"))] 加 #[path] 掛載，正式建置不編入；檔名不在測試檔排除名單所以掃得到，登記在此，正式碼新增 UFCS 直呼會紅' },
+  { file: 'launch/win_term.rs', impl: '', fn: 'open_window', callee: 'open_window', count: 1, reason: '第三道閘門 open_window 在 TurnedOff／Unavailable 兩臂之後唯一一處呼叫 host 開窗；別處直呼 host.open_window 跳過閘門會紅' },
+  { file: 'launch/win_term.rs', impl: '', fn: 'open_window_only', callee: 'open_window', count: 1, reason: '無視窗版 open_window_only 在 blocked 與 host 缺席檢查之後唯一一處呼叫 host 開窗，沒有退路；別處直呼會紅' },
+]
+
+test('#3110 host 直呼登記：.open_window／.start_pi 與 UFCS ::open_window／::start_pi（含取函式指標、r# 前綴）全正式碼只准既有登記處，別處直呼 host 跳過三道閘門紅燈，trait 定義與自由函式 open_window( 不算', () => {
+  const sites = callSites(HOST_PATTERNS)
+  const want = HOST_ALLOWED.map(({ file, impl, fn, callee, count }) => ({ file, impl, fn, callee, count }))
+    .sort((a, b) => `${a.file} ${a.impl} ${a.fn} ${a.callee}`.localeCompare(`${b.file} ${b.impl} ${b.fn} ${b.callee}`))
+  assert.deepEqual(tally(sites), want, `host 直呼明細：${sites.map(s => `${s.file}:${s.line} ${s.impl} ${s.fn} ${s.callee}`).join('、')}`)
+  for (const row of HOST_ALLOWED) assert.ok(row.reason.length > 0, `${row.file} ${row.fn} ${row.callee} 要寫理由`)
+  const fake = 'pub fn sneak(host: &dyn WinTermHost, pi: &dyn PiTermHost) { host.open_window(cwd, spec); pi.start_pi(cwd, argv, env, hidden); let f = host.r#open_window; WinTermHost::open_window(host, cwd, spec); PiTermHost::start_pi(pi, cwd, argv, env, hidden); }\ntrait WinTermHost { fn open_window(&self, cwd: &Path, spec: &WinSpec) -> Result<u32, String>; }\npub fn gated() { open_window(host, cwd, spec, noted, fallback); }\n'
+  assert.deepEqual(scanWith('launch/sneak.rs', fake, HOST_PATTERNS).map(({ fn, callee }) => ({ fn, callee })), [
+    { fn: 'sneak', callee: 'open_window' },
+    { fn: 'sneak', callee: 'start_pi' },
+    { fn: 'sneak', callee: 'open_window' },
+    { fn: 'sneak', callee: '::open_window' },
+    { fn: 'sneak', callee: '::start_pi' },
+  ])
+})
