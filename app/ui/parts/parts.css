@@ -8,7 +8,7 @@
   --asn-check:16px;
   --asn-switch-w:44px; --asn-switch-h:26px; --asn-switch-knob:20px; --asn-switch-pad:3px;
   --asn-switch-off:#8b929c; --asn-switch-on:#2f9a1a; --asn-switch-knob-bg:#ffffff;
-  --asn-switch-radius:4px; --asn-switch-knob-radius:3px;
+  --asn-switch-radius:var(--radius-1); --asn-switch-knob-radius:3px;
   --asn-card-pad:var(--sp-4,16px);
   --asn-hit:28px;
 }
