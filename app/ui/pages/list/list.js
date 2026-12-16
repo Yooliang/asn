@@ -148,7 +148,7 @@ import {
   subEvent, submitModelDlg, toggleBuddyConsole
 } from './buddy-menu.mjs'
 import {
-  activateTab, addBarRecord, buddyMenuOpenChat, closeOneChatTab, closePanel, decideCard, goNotice, groupFlow, narrowGoto, setWideDevicePick,
+  activateTab, addBarRecord, buddyMenuOpenChat, closeOneChatTab, closePanel, decideCard, goNotice, groupFlow, narrowGoto, panelHello, setWideDevicePick,
   markAllNotices, noticeAll, noticeSelRow, noticeShown, noticeUnreadN, noticeView, nudgeTo, openChat,
   openGroupMenu, openMember, openNoticeRow, openPanel, roomMenuPick, saveMe, sendAttachTo, sendMsg, setMode,
   setPaneCall, taskMgr, voice, voiceCfg, phoneShell, readAloud, phoneDict, phoneCall, bellTaps, phonePrefs, savePhonePrefs, phoneVoice
@@ -478,7 +478,7 @@ const app = createApp({
     core.hub.on('asn:cmd', c => {
       if (c.op !== 'panel-hello' || !PANEL_KINDS.includes(c.kind)) return
       sync()   // 設定視窗的大頭貼要用 asn:state 裡的自己的節點與視窗名
-      emit('asn:panel', { kind: c.kind, key: ui.panel[c.kind] })
+      emit('asn:panel', panelHello(c.kind))
       if (c.kind === 'setting') pushSettings()
       emit('asn:avatars', avatars.value)
     })

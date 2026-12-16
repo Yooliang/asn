@@ -57,7 +57,7 @@ import { createNarrowGoto } from '../../lib/roster/narrow-goto.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
 import { launchPending, launchersPace, refreshLaunchersOnBell, replacePace, stopBeingViewed } from './launch-state.mjs'
 import { pendingHandover } from '../../lib/launch/open-wait.mjs'
-import { authWant } from '../../lib/device/auth-jump.mjs'
+import { authWant, createPanelAim } from '../../lib/device/auth-jump.mjs'
 import {
   buddyOpsCtx, closeRoomMenu, onBuddyMenuPick, refreshOpsCtx, roomMenu
 } from './buddy-menu.mjs'
@@ -170,7 +170,7 @@ export function setDeviceShown(f) { deviceShownNow = f }
 let pickWideDevice = () => {}
 export function setWideDevicePick(f) { pickWideDevice = f }
 export const narrowGoto = createNarrowGoto({
-  hasDevice: node => deviceShownNow(node), aim: node => { authWant().target = node }, pickWide: node => pickWideDevice(node),
+  hasDevice: node => deviceShownNow(node), aim: node => { authWant().wantedDevice = node }, pickWide: node => pickWideDevice(node),
   column: narrowColumn, back: () => narrowBack.back(), settled: () => narrowBack.whenSettled(), fourth: narrowFourth, st: narrowFourthSt, setSt: narrowSetSt,
   openWide: (kind, key, node) => openPanel(kind, key, node), showNoticeTab: () => setRailTab('notice'), shown: async () => { await shellApi.showMain(); sync() },
 })
@@ -259,6 +259,8 @@ watch(launchPending, (list, before) => {
   sync()
 })
 
+const panelAim = createPanelAim()
+export const panelHello = kind => ({ kind, key: ui.panel[kind], node: panelAim.take(kind) })
 export async function openPanel(kind, key, node) {
   if (!panelItem(kind, key)) return
   if (kind === 'setting') key = normalizeCatKey(key)
@@ -271,6 +273,8 @@ export async function openPanel(kind, key, node) {
     sync()
     return
   }
+  if (kind === 'setting') authWant().wantedDevice = ''
+  panelAim.keep(kind, node)
   const { w, h } = sizes[kind]
   await windowApi.openPanel(kind, panelTitle(kind, key), w, h)
   emit('asn:panel', { kind, key, node })
