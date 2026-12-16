@@ -1971,7 +1971,7 @@
     "app/ui/themes/base/style.css": 9,
     "app/ui/themes/line/line.css": 89,
     "app/ui/themes/modern/modern.css": 38,
-    "app/ui/themes/shared/skin-common.css": 21,
+    "app/ui/themes/shared/skin-common.css": 11,
     "build/build-hooks-exe.mjs": 12,
     "build/build-linux-bridge.mjs": 16,
     "build/dicebear-entry.mjs": 2,
