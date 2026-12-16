@@ -1983,7 +1983,7 @@
     "app/ui/themes/base/style.css": 9,
     "app/ui/themes/line/line.css": 95,
     "app/ui/themes/modern/modern.css": 43,
-    "app/ui/themes/shared/skin-common.css": 22,
+    "app/ui/themes/shared/skin-common.css": 21,
     "app/ui/themes/skin-boot.js": 3,
     "build/build-hooks-exe.mjs": 12,
     "build/build-linux-bridge.mjs": 16,

@@ -7,7 +7,9 @@ import { mountComponent } from '../helpers/render.mjs'
 import { AsnPhoneTabs } from '../../ui/parts/phone-frame.mjs'
 import { narrowOnlySettingKeys, narrowPageTitle } from '../../ui/lib/roster/narrow-settings.mjs'
 import { TABS } from '../../ui/lib/mobile/mobile.mjs'
-import { tabIcon } from '../../ui/lib/chat/line-icons.mjs'
+import { hasIcon, tabIcon } from '../../ui/lib/chat/line-icons.mjs'
+import { narrowPhoneIcon } from '../../ui/lib/roster/narrow-phone-frame.mjs'
+import { PAGE_TAB } from '../../ui/lib/mobile/mobile-fourth.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui')
 const SHEETS = ['themes/base/mobile.css', 'themes/shared/skin-common.css', 'themes/line/line.css', 'themes/modern/modern.css', 'parts/style-shell.css']
@@ -71,4 +73,17 @@ test('真的設定頁標題掛到第四格：每個都有圖示、字，按鈕�
       assert.ok(btn.querySelector('.m-tab-ic'), '第四格要有圖示')
     } finally { m.unmount?.() }
   }
+})
+
+test('電腦才有的設定分類借用第四格時也有圖示（#3182：視窗與系統匣、啟動設定、用量）', () => {
+  const keys = narrowOnlySettingKeys()
+  assert.ok(['window', 'launch', 'usage'].every(k => keys.includes(k)), keys.join('、'))
+  for (const cat of keys) assert.ok(hasIcon(narrowPhoneIcon(PAGE_TAB, { kind: 'setting', cat }, 'devices')), `${cat} 借用第四格沒有圖示`)
+})
+
+test('有膠囊的外觀，分頁按鈕的左右內距不小於膠囊內縮（#3182：「視窗與系統匣」露出膠囊）', () => {
+  const inset = parseFloat(declsOf(':root[data-skin="modern"] .m-ind')['border-left-width'])
+  assert.ok(inset > 0)
+  const [, side] = declsOf(':root[data-skin="modern"] .m-tabs button').padding.split(/\s+/)
+  assert.ok(parseFloat(side) >= inset, `左右內距 ${side} 小於膠囊內縮 ${inset}px`)
 })
