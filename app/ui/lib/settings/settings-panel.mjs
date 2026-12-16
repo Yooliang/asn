@@ -34,6 +34,7 @@ import { NarrowProfile } from '../roster/narrow-profile.mjs'
 import { AsnDeviceList } from '../../parts/device-list.mjs'
 import { AsnAccountCard } from '../../parts/account-card.mjs'
 import { AsnAccountList } from '../../parts/account-list.mjs'
+import { readOpenVendors, saveOpenVendors } from '../account/account-open.mjs'
 import { AsnAccountAction } from '../../parts/account-action.mjs'
 import { AsnDeviceDetail, AsnDeviceReplace } from '../../parts/device-detail.mjs'
 import { AsnPeerBlocked, AsnPeerFingerprint, AsnForgetConfirm } from '../../parts/known-peers.mjs'
@@ -117,9 +118,12 @@ export const SettingsPanel = {
       add.value.leave()
       props.cloudKey?.(false)
     })
-    const startAdd = page => { backToList(); add.value.start(page) }
+    const openVendors = ref(readOpenVendors())
+    const keepOpen = keys => { openVendors.value = keys; saveOpenVendors(keys) }
+    const startAdd = (page, from) => { backToList(); add.value.start(page, from) }
     const pairCloud = b => { add.value.start('agent', { bind: b }); act('open-setting', 'devices') }
     const addCloud = vendor => { add.value.start('agent', { vendor }); act('open-setting', 'devices') }
+    const addPc = vendor => { startAdd('pc', { vendor }); act('open-setting', 'devices') }
     const addCancel = (bind, vendor) => { if (bind || vendor) act('open-setting', 'accounts') }
     const curDev = computed(() => devs.value.find(d => d.key === picked.value) ?? null)
     const view = ref('info')
@@ -286,7 +290,7 @@ export const SettingsPanel = {
     }
     const pickFile = ev => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) emit('avatar-file', f) }
     const installPanel = computed(() => (props.installUi ? installPanelProps(props.st.install) : null))
-    return { installPanel, ADD_TEXT, add, addSt, askRevoke, revocable, revokeNow, startAdd, pairCloud, addCloud, addCancel, panelLayout, detailLayout, deviceHead, peerBlockedLayout, renameTexts, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, curForgotten, blockedKey,deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, deskFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, phoneKnown, forgetBox, forget, gripKey, rowLine,
+    return { installPanel, ADD_TEXT, add, addSt, askRevoke, revocable, revokeNow, startAdd, pairCloud, addCloud, addPc, addCancel, openVendors, keepOpen, panelLayout, detailLayout, deviceHead, peerBlockedLayout, renameTexts, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, curForgotten, blockedKey,deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, deskFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, phoneKnown, forgetBox, forget, gripKey, rowLine,
       accountLayout, QUOTA_TEXT, shareKey, mmEmail, mmKey, mmOpen, addMinimax, devRows, cloudSlotOf, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, loginLostOf, loginNotices, reloginHere, busyNow, pressDev,
       act, profileLayout, updateList, updateLayout, notifyList, notifyLayout, notifyValues, notifyToggle, voiceList, voiceLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerNote, termFetchLine, TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote,
       rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, gripDown, gripMove, gripUp, gripCancel, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
@@ -318,10 +322,7 @@ export const SettingsPanel = {
             <small v-if="st.accounts.autoNote" role="status">{{ st.accounts.autoNote }}</small>
             <small v-if="st.accounts.msg" role="status">{{ st.accounts.msg }}</small>
           </div>
-          <!-- 帳號清單（#1763 C8a）：按廠牌分區、登入失效條的畫面在共用元件 AsnAccountList；這裡只接資料與插槽。
-               帳號卡（#2698）：畫面在共用元件 AsnAccountCard（左欄額度圓環、右欄設備列；手機同一個元件）。這裡只接資料與插槽：
-               「⋯」選單放標頭右端；重新登入的確認與進度接在那台設備列下方；查詢代碼的確認、結果與代碼接在卡片最下面 -->
-          <asn-account-list v-if="st.myAccounts" :layout="accountLayout" :title="st.myAccounts.title" :empty="st.myAccounts.empty || ''" :notices="loginNotices" :vendors="st.myAccounts.vendors" :pairable="Boolean(cloudClaim)" :device-count="devs.length" @add="addCloud">
+          <asn-account-list v-if="st.myAccounts" :layout="accountLayout" :title="st.myAccounts.title" :empty="st.myAccounts.empty || ''" :notices="loginNotices" :vendors="st.myAccounts.vendors" :pairable="Boolean(cloudClaim)" :device-count="devs.length" adds-device @add="addCloud" @add-pc="addPc" :open-vendors="openVendors" @open-change="keepOpen">
                 <template #card="{ vendor: v, acct: a }">
                   <asn-account-card :vendor="v.key" :acct="a" :rows="devRows(v.key, a)" :cloud="cloudSlotOf(v.key, a)" :pairable="Boolean(cloudClaim)" :login-lost="loginLostOf(v.key, a)" :busy="busyNow" :layout="accountLayout" :result-of="node => rowResult(v.key, a, node)" :relogin-disabled="b => reloginHere(b.node)" @switch="b => pressDev(v.key, a, b)" @relogin="b => pressDev(v.key, a, b)" @pair="pairCloud" @partners="b => cloudClaim.partners.show(b)">
                     <template #menu>

@@ -259,3 +259,24 @@ fn _1254_遠端打字停在外來訊息的確認框_整個結束_一個字都不
     let log = shell.0.borrow().join("\n");
     assert!(log.contains("input end held_prompt typed=0") && !log.contains("HUNTER2"), "{log}");
 }
+
+#[test]
+fn _4215_遠端打字停在切換模型框_enter_與數字鍵不交_其他鍵照常() {
+    use crate::view_stream::TPort;
+    let (rig, _) = mux_rig();
+    open_partner(&rig);
+    *rig.runner.inner.screen.borrow_mut() = "──────────────────────────────\n Switch model?\n Your next response will be slower and use more tokens\n\n This conversation is cached for the current model. Switching to Sonnet means the full history gets re-read.\n\n ❯ 1. Yes, switch to Sonnet\n   2. No, go back\n".into();
+    let data = tempfile::tempdir().unwrap();
+    set(data.path(), true, false, false);
+    let from = rig.runner.args().len();
+    let (mut port, shell, runner, input, _keep) = live_port_of(rig, data.path(), "小乙", true, false);
+    let input = input.unwrap();
+    typed(&input, 1, "1", false);
+    typed(&input, 2, "\r", false);
+    typed(&input, 3, "a", false);
+    assert!(port.input(1).is_ok(), "擋下會選到選項的鍵，不結束遠端打字");
+    let sent: Vec<String> = runner.args()[from..].iter().filter(|a| a.iter().any(|x| x == "send-text")).filter_map(|a| a.last().cloned()).collect();
+    assert_eq!(sent, vec!["a".to_string()], "Enter 與數字鍵不交，其他鍵照常");
+    let log = shell.0.borrow().join("\n");
+    assert!(log.contains("input refused switch_model"), "{log}");
+}
