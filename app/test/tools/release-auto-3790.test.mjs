@@ -86,7 +86,7 @@ test('#3790 標籤計畫：電腦、Linux、手機三個，已有的略過', () 
 })
 
 const ok = { status: 0, stderr: '' }
-function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', tags = ['v0.3.30', 'linux-v0.3.30', 'android-v0.3.30'], open = [], view = pr(), merged = [], mergeStatus = 0, pushStatus = 0, issues = [], issueStatus = 0, issueListRaw = null, lag = false, lookupFails = false } = {}) {
+function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', tags = ['v0.3.30', 'linux-v0.3.30', 'android-v0.3.30'], open = [], view = pr(), merged = [], mergeStatus = 0, pushStatus = 0, issues = [], issueStatus = 0, issueListRaw = null, lag = false, lookupFails = false, updatedBranch = false } = {}) {
   const calls = []
   const w = { mainVersion, tags: [...tags], merged: [...merged] }
   const git = args => {
@@ -102,7 +102,7 @@ function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', 
       return table[at] ? { ...ok, stdout: `${table[at]}\n` } : { status: 1, stdout: '', stderr: 'unknown' }
     }
     if (args[0] === 'merge-base') return lookupFails ? { status: 1, stdout: '', stderr: 'bad' } : { ...ok, stdout: `${'e'.repeat(40)}\n` }
-    if (args[0] === 'rev-list') return { ...ok, stdout: '3\n' }
+    if (args[0] === 'rev-list') return { ...ok, stdout: args.includes('--merges') ? `${updatedBranch ? 1 : 0}\n` : '3\n' }
     if (args[0] === 'ls-remote') return { ...ok, stdout: w.tags.map(t => `${'c'.repeat(40)}\trefs/tags/${t}`).join('\n') }
     if (args[0] === 'push') { if (!pushStatus) w.tags.push(args[2].split('/').pop()); return { status: pushStatus, stdout: '', stderr: 'denied' } }
     return { ...ok, stdout: '' }
@@ -372,4 +372,21 @@ test('#4604 版本 PR 有好幾個提交、主線沒動：照樣能合，合完�
   assert.equal(x.calls.some(c => c === `git rev-parse --verify --quiet ${HEAD}^`), false)
   assert.equal(run(x).status, 'tagged')
   assert.equal(x.calls.some(c => c === `git rev-parse --verify --quiet ${MERGE}^2^`), false)
+})
+
+test('#4604 版本 PR 更新分支把主線併進來：合併前擋下，講明原因，不靜默', () => {
+  const x = world({ updatedBranch: true, open: [{ number: 7, headRefName: 'release/0.3.31' }] })
+  const r = run(x)
+  assert.equal(r.status, 'blocked')
+  assert.match(r.text, /版本 PR 分支併入過主線.*更新說明可能沒列到.*重開/)
+  assert.equal(x.calls.some(c => /pr merge/.test(c)), false)
+})
+
+test('#4604 更新分支後人工合併：打標籤前擋下，不打標籤', () => {
+  const x = world({ updatedBranch: true, mainVersion: '0.3.31', tags: ['v0.3.30'], merged: [{ number: 7, headRefName: 'release/0.3.31', mergeCommit: { oid: MERGE } }] })
+  const r = run(x)
+  assert.equal(r.status, 'waiting')
+  assert.match(r.text, /版本分支併入過主線.*不打標籤/)
+  assert.equal(x.calls.some(c => c.startsWith('git push')), false)
+  assert.equal(x.tagCheckLog.length, 0)
 })
