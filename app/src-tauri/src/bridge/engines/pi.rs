@@ -62,6 +62,7 @@ fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bo
     }
     let status = if v.get("state").and_then(Value::as_str) == Some("busy") { "busy" } else { "idle" };
     let cwd = v.get("cwd").and_then(Value::as_str).unwrap_or("");
+    let (context_pct, context_used, context_limit) = context_fields(&v);
     Some(Window {
         name,
         status: Some(status.into()),
@@ -73,9 +74,8 @@ fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bo
         engine_label: None,
         no_fallback: false,
         cwd_label_override: None,
-        // 擴充太舊（沒有 ext 或比改名需要的版本小）：名單上的個人訊息提醒更新（新功能用不了，不是壞了）
         detail: (v.get("ext").and_then(Value::as_u64).unwrap_or(0) < super::pi_control::RENAME_EXT).then(|| OLD_EXT_DETAIL.to_string()),
-        context_pct: None, context_used: None, context_limit: None,
+        context_pct, context_used, context_limit,
         mod_loaded: true,
         model: model_label(&v),
         hidden: None,
@@ -86,7 +86,15 @@ fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bo
     })
 }
 
-/// 登記檔的 provider 與 model 合成「提供者/模型」（名單 model 最長 60 字；太長就只留模型）。沒有 model 就是 None
+fn context_fields(v: &Value) -> (Option<u8>, Option<u64>, Option<u64>) {
+    let used = v.get("contextUsed").and_then(Value::as_u64).filter(|n| *n > 0);
+    let limit = v.get("contextLimit").and_then(Value::as_u64).filter(|n| *n > 0);
+    match (used, limit) {
+        (Some(used), Some(limit)) => (Some(((used as u128 * 100 + limit as u128 / 2) / limit as u128).min(100) as u8), Some(used), Some(limit)),
+        _ => (None, None, None),
+    }
+}
+
 fn model_label(v: &Value) -> Option<String> {
     let clean = |k: &str| v.get(k).and_then(Value::as_str).map(|s| s.trim().chars().filter(|c| !c.is_control()).collect::<String>()).filter(|s| !s.is_empty());
     let model = clean("model")?;
@@ -275,6 +283,33 @@ mod tests {
         assert_eq!(by(s(2)).as_deref(), Some("gpt-5"), "沒有提供者就只放模型");
         assert_eq!(by(s(3)).unwrap().chars().count(), 60, "太長就只留模型並截到 60 字");
         assert_eq!(by(s(4)), None, "沒有模型就不帶");
+    }
+
+    #[test]
+    fn pi_名單帶內容用量_2760_登記檔的_contextUsed_contextLimit_進共用欄位_讀不到維持沒有() {
+        let h = home();
+        let d = windows_dir(h.path());
+        std::fs::create_dir_all(&d).unwrap();
+        let w = |sid: &str, extra: serde_json::Value| {
+            let mut v = json!({ "v": 1, "engine": "pi", "ext": 2, "sessionId": sid, "name": sid, "pid": 7, "cwd": "D:/g/x", "state": "idle", "at": NOW });
+            v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            std::fs::write(d.join(format!("{sid}.json")), v.to_string()).unwrap();
+        };
+        w("used", json!({ "contextUsed": 100000, "contextLimit": 200000 }));
+        w("over", json!({ "contextUsed": 250000, "contextLimit": 200000 }));
+        w("none", json!({}));
+        w("zero", json!({ "contextUsed": 0, "contextLimit": 200000 }));
+        w("nolimit", json!({ "contextUsed": 100000, "contextLimit": 0 }));
+        let ws = read_windows(&windows_dir(h.path()), NOW, |_| true);
+        let by = |sid: &str| ws.iter().find(|x| x.session_id.as_deref() == Some(sid)).unwrap();
+        assert_eq!((by("used").context_pct, by("used").context_used, by("used").context_limit), (Some(50), Some(100000), Some(200000)));
+        assert_eq!(by("over").context_pct, Some(100), "超過上限夾在 100");
+        for sid in ["none", "zero", "nolimit"] {
+            assert_eq!((by(sid).context_pct, by(sid).context_used, by(sid).context_limit), (None, None, None), "{sid} 讀不到維持沒有、不放 0");
+        }
+        let agents = crate::bridge::roster::roster_body(&ws, None, Value::Null)["agents"].as_array().unwrap().clone();
+        assert!(agents.iter().any(|a| a["name"] == "used" && a["context_pct"] == 50 && a["context_used"] == 100000 && a["context_limit"] == 200000), "{agents:?}");
+        assert!(agents.iter().filter(|a| a["name"] == "none").all(|a| a.get("context_pct").is_none() && a.get("context_used").is_none()), "{agents:?}");
     }
 
     #[test]
