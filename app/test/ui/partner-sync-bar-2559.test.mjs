@@ -4,7 +4,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PartnerSyncBar, PARTNER_SYNC_TEXT, createPartnerSyncWatch } from '../../ui/lib/partner/partner-sync-bar.mjs'
+import { PARTNER_SYNC_TEXT, PARTNER_SYNC_ACTION, PARTNER_SYNC_ACTION_BUSY, createPartnerSyncWatch } from '../../ui/lib/partner/partner-sync-bar.mjs'
+import { MESSAGES } from '../../ui/lib/notice/message-table.mjs'
+const rowOf = k => MESSAGES.find(r => r.key === k)
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -62,26 +64,12 @@ test('重試後仍失敗：橫幅留著、按鈕恢復可再按', async () => {
   assert.equal(b.retryCalls, 2)
 })
 
-test('橫幅用既有元件 AsnNote 的 warn 橫幅版、附「重試」；文字是使用者的話，不含代號、狀態碼、路徑', () => {
-  const t = PartnerSyncBar.template
-  assert.match(t, /<asn-note v-if="show" kind="warn" banner>/)
-  assert.match(t, /<template #action><asn-button level="text" :disabled="retrying" @click="\$emit\('retry'\)">/)
-  assert.match(PARTNER_SYNC_TEXT, /重試/)
-  assert.match(PARTNER_SYNC_TEXT, /夥伴/)
-  assert.doesNotMatch(PARTNER_SYNC_TEXT, /partner_sync|HTTP|\d{3}|bridge\.log|ui\.log|\\|\//i)
-})
-
-test('接線：電腦版 list.html 掛橫幅、在既有橫幅帶裡；手機 m.html／m.js 沒有', () => {
-  const html = read('ui/pages/list/list.html')
-  assert.ok(html.indexOf('<sys-alert-bar') < html.indexOf('<partner-sync-bar') && html.indexOf('<partner-sync-bar') < html.indexOf('class="upd-bar"'), '放在既有橫幅帶裡')
-})
-
 test('接線：list.js 的計時器與重試走 bridgeApi；既有那幾行原樣保留（守門逐字釘住）', () => {
   const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /setInterval\(\(\) => void reloginWatch\.refresh\(\), 60_000\)/)
   assert.match(js, /setInterval\(\(\) => void partnerSyncWatch\.refresh\(\), 60_000\)/)
   assert.match(js, /retry: \(\) => bridgeApi\.retryPartnerSync\(\)/)
-  assert.match(js, /app\.component\('partner-sync-bar', PartnerSyncBar\)/)
+  assert.match(js, /bindBanner\(watch, 'partner_sync_failed', \(\) => \(\{ on: partnerSync\.show, busy: partnerSync\.retrying \}\), \{ onAction: retryPartnerSync \}\)/)
   assert.match(read('ui/lib/core/tauri.mjs'), /retryPartnerSync: \(\) => invoke\('bridge_retry_partner_sync'\)/)
 })
 
@@ -92,4 +80,17 @@ test('接線：Rust 端有指令、已註冊（既有那段連續字串沒被切
   const mod = srcModule('bridge/mod.rs')
   assert.match(mod, /pub partner_sync_fail: bool/)
   assert.match(mod, /pub partner_sync_retrying: bool/)
+})
+
+test('橫幅走訊息表：位置 A、警告、附「重試」與「重試中…」；文字是使用者的話；畫面不再有專屬橫幅', () => {
+  const r = rowOf('partner_sync_failed')
+  assert.deepEqual(r.place, ['A'])
+  assert.equal(r.level, 'warn')
+  assert.equal(r.text, PARTNER_SYNC_TEXT)
+  assert.equal(r.action, PARTNER_SYNC_ACTION)
+  assert.equal(r.actionBusy, PARTNER_SYNC_ACTION_BUSY)
+  assert.match(PARTNER_SYNC_TEXT, /夥伴/)
+  assert.doesNotMatch(PARTNER_SYNC_TEXT, /partner_sync|HTTP|\d{3}|bridge\.log|ui\.log|\\|\//i)
+  assert.doesNotMatch(read('ui/pages/list/list.html'), /<partner-sync-bar/)
+  assert.doesNotMatch(read('ui/pages/m/m.html'), /partner-sync-bar|partner_sync_failed/)
 })

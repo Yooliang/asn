@@ -60,9 +60,8 @@ import { CLOUD_TEXT } from '../../lib/mobile/mobile-cloud.mjs'
 import { COPY_NOTE as CLOUD_COPY_NOTE, INVITE_NOTE as CLOUD_INVITE_NOTE } from '../../lib/account/cloud-invite.mjs'
 import { ROOM_GROUP_KEY, ROOM_GROUP_LABEL } from '../../lib/mobile/mobile-rooms.mjs'
 import { GroupSheet } from '../../lib/rooms/group-sheet.mjs'
-import {
-  ReloginBar, LOGIN_NOT_SAVED_TEXT, LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS
-} from '../../lib/account/relogin-bar.mjs'
+import { reloginBarText } from '../../lib/account/relogin-bar.mjs'
+import { bindBanner } from '../../lib/notice/banner-bind.mjs'
 import { installBanner } from '../../lib/notice/notify-sinks.mjs'
 import { AsnAboutPanel } from '../../parts/about-panel.mjs'
 import { AsnNotifyPanel } from '../../parts/notify-panel.mjs'
@@ -184,7 +183,9 @@ const app = createApp({
     })
     bindLate1({ opsFriend, opsItems, openRowMenu, openOps, pickOp })
     const { askBox, askBody, askPlate, openAskTerm, openAskBar, handOf } = useAskBox({ friends, chatFriend, chatPaneEl,chatPlate, headTerm, openChat, askBeforeLeave, pq, pqBar, pqQuietId, pqWaiting, permView, permHold, permOn })
-    const usageAccount = f => usageAccountOf(f, acctRoster.value)   // 用量列的帳號信箱：查既有帳號列表，查不到走「帳號不明」
+    bindBanner(watch, 'relogin_needed', () => ({ on: reloginBar.show, slots: { text: reloginBarText('phone') } }), { onAction: goLogin, onClose: dismissReloginBar })
+    bindBanner(watch, 'login_not_saved', () => ({ on: reloginBar.notSavedShow && !pqBar.value }), { onAction: goLogin, onClose: dismissNotSaved })
+    const usageAccount = f => usageAccountOf(f, acctRoster.value)
     const phoneChatHead = computed(() => (chatFriend.value ? narrowHeadView({ friend: chatFriend.value, skin: prefs.skin, askLine: askBox.value?.headLine ?? '', hasOps: opsItems.value.length > 0 || groupItems.value.length > 0, wake: headWake.value, call: chatPaneEl.value ? { show: chatPaneEl.value.showCallBtn === true, displayOnly: chatPaneEl.value.displayOnly === true, disabled: chatPaneEl.value.callActive === true || chatPaneEl.value.dictPhase !== 'idle' } : null, term: headTerm.value, offline: chatOffline.value }) : null))
     const phonePickOps = ({ kind, key } = {}) => { if (kind === 'usage') pickUsage(); else if (kind === 'group') pickGroup(key); else if (kind === 'op') pickOp(key) }
     const phoneOpsView = computed(() => ({ title: opsTitle.value, usage: usageMenuShown.value ? { label: USAGE_TEXT.sheetTitle } : null, notes: opsView.value.notes, rows: opsView.value.rows, groups: groupItems.value }))
@@ -308,12 +309,12 @@ const app = createApp({
 
     return {
       pageScreen,
-      eventHub: core?.hub ?? null,   // 終端畫面的事件走這座（#2038 PR-6）；沒登入時 core 是 null，但終端元件只在登入後的對話頁才渲染
+      eventHub: core?.hub ?? null,
       itemIcon, isDangerItem, tabIcon, tabIconOf,
-      mobileRemoteViewApi, mobileRemoteInputApi, selfNode: computed(() => info.node),   // 看別台電腦夥伴的終端（案 A：對話頁「訊息／終端」切換）、在下方輸入框打字（#1378）；發起先過生物辨識，不能用電腦版的 remoteViewApi／remoteInputApi
+      mobileRemoteViewApi, mobileRemoteInputApi, selfNode: computed(() => info.node),
       onboard, onboardApi, finishOnboard, ONBOARD_TEXT, acct, nameDraft, nameErr, commitName,
       autoOn: autoContinue.on, autoBusy: autoContinue.busy, autoMsg: autoContinue.msg, toggleAuto: autoContinue.toggle,
-      inviteHeld, INVITE_HELD_TEXT, screen, fatal, login, loginNote, PROVIDERS, canStart, startLogin, cancelLogin, reloginBar, LOGIN_NOT_SAVED_TEXT, LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS, dismissNotSaved, dismissReloginBar, goLogin, backFromLogin,
+      inviteHeld, INVITE_HELD_TEXT, screen, fatal, login, loginNote, PROVIDERS, canStart, startLogin, cancelLogin, reloginBar, goLogin, backFromLogin,
       pf, sw, pagerStyle, pagerMoved, indicator, swipeStart, swipeMove, swipeEnd, goTab, tabs, curTab, pages, TAB_LABEL, tabLabel, fourthPage, pageSlot, fourthTitle, myName, meForChat, lastOf,
       pushView: computed(() => pushSettingView(pushSt.state, prefs.push)), notifyList, notifyLayout, setNotifyPref, lookList, lookLayout, setSkin, fixedLook, setPush: on => { prefs.push = on === true; if (on === true) push?.enable(); else void push?.disable() },
       listTimeText, nav, me, prefs, conn, localNotices, dismissLocalNotice, actLocalNotice, query, collapsed, groups, unreadTotal, emptyText, MY_STATUS: MY_STATUS_OPTIONS, friendStatusText, headTone, CONN_LABEL, info, banner, shake, refreshing,
@@ -356,11 +357,10 @@ app.component('asn-phone-chat-head', AsnPhoneChatHead)
 app.component('asn-phone-ops-sheet', AsnPhoneOpsSheet)
 app.component('asn-ask-box', AsnAskBox)
 app.component('asn-launch-stage', AsnLaunchStage)
-app.component('asn-wait-hand', AsnWaitHand)   // 名單那一列右側的手（#3090）
+app.component('asn-wait-hand', AsnWaitHand)
 app.component('fp-mark', FpMark)
 app.component('device-identity', DeviceIdentity)
 app.component('ptr-zone', PtrZone)
-app.component('relogin-bar', ReloginBar)
 app.component('asn-relogin-drawer', AsnReloginDrawer)
 app.component('asn-auth-entry', AsnAuthEntry)
 app.component('AsnAboutPanel', AsnAboutPanel)
