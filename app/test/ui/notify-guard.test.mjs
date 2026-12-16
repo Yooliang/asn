@@ -36,10 +36,10 @@ const DRAWING = {
   'ui/lib/notice/notice-d-store.mjs': new Set(['createNoticeDStore']),
 }
 
-export function bypassImports(src, fromDir, target) {
-  const drawing = DRAWING[target]
+export function bypassImports(src, fromDir, targetPath) {
+  const drawing = DRAWING[targetPath]
   if (!drawing) return false
-  const hits = spec => spec.startsWith('.') && rel(path.resolve(fromDir, spec)) === target
+  const hits = spec => spec.startsWith('.') && rel(path.resolve(fromDir, spec)) === targetPath
   const clean = src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|\s)\/\/.*$/gm, '$1')
   for (const m of clean.matchAll(/\b(?:import|export)\s*(\{[^}]*\}|\*(?:\s+as\s+[\w$]+)?|[\w$]+(?:\s*,\s*(?:\{[^}]*\}|\*\s+as\s+[\w$]+))?)\s*from\s*['"`]([^'"`]+)['"`]/g)) {
     if (!hits(m[2])) continue
