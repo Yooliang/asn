@@ -1,15 +1,11 @@
 {
-  "version": "0.3.30",
-  "notes": "- 新增：手機設定加「語音」分類，自動念與聲音可以選，跟電腦版用同一個語音面板\n- 改善：同一個人連著講的訊息接成一串，Aero 和現代外觀也一樣，間隔 10 分鐘內只留第一則的頭像、名字與時間\n- 改善：外觀頁加上視窗與文字的預覽小圖，各項旁有「？」說明，只在電腦版有作用的會標示\n- 改善：更多設定改成開關（提醒與聲音、設備頁的允許別台切換帳號與信任登入、換帳號後自動選繼續、視窗與系統匣）\n- 改善：重新登入提醒條、帳號動作、對話的送出鈕與看大圖鈕換成一致的按鈕樣式\n- 改善：電腦版安裝檔變小，不再附帶外部終端程式\n- 修正：開新夥伴時同名的舊夥伴還在跑，第一句話只送給新開的那位；沒送出時會提示你\n- 修正：切換模型被取消或沒切成時，不再記成已切換；等太久後才回報時，整台電腦的預設模型會還原\n- 修正：切換模型的確認框沒人回答，滿五分鐘會通知你去回答\n- 修正：群組裡名字很長的英數字不再撐出橫向捲軸\n- 修正：在名單上直接打開邀請的加入框後，重新載入不會再跳出一次\n- 修正：官網核准頁取消過的碼不再多擋一次，提示與按鍵說明也補齊\n- 修正：Gemini 讀自己的對話記錄時，輸出很長也不會中止\n- 修正：無畫面的電腦遇到「對話屬於另一個帳號」的選單會自動處理，不再卡住",
-  "pub_date": "2026-12-15T08:14:20.112Z",
+  "version": "0.3.32",
+  "notes": "- 改善：同名判斷補齊：不分大小寫、去前後空白、全形英數字當半形\n- 改善：開窗精靈副標依停住的代號分流，不再叫人按沒有的看畫面鈕\n- 改善：通知一致性 2／7：notify 函式＋訊息表＋總表產生＋守門骨架＋頂端橫幅宿主\n- 改善：通知一致性 3／7：D 通知分頁的寫入與顯示\n- 改善：畫面不再叫人「告訴管理者」：定規則、改掉 19 句、加守門\n- 改善：共用狀態元件的重試鈕在手機版面維持 40px 觸控高度\n- 改善：外觀拆檔片 1：三套外觀共用的 9 個根變數搬進共用基底\n- 改善：網站資料夾統一 site_ 開頭\n- 改善：帳號頁畫面半：六家廠商框常駐、加號新增雲端、自報身分核對綁定、手風琴\n- 改善：通知一致性 4／7：對話底部條與對話視窗結果提示改走 notify\n- 改善：本機偏好讀寫刪失敗記 log，不再靜默吞掉\n- 改善：補測試：服務裡的夥伴與舊視窗夥伴兩組資料，補上兩個缺口\n- 改善：手機語音設定補齊試聽、麥克風權限狀態與語音輸入語言\n- 改善：清單頁名單列與對話列接長按，觸控也能叫出右鍵選單\n- 改善：外觀拆檔片 2a：只用變數的上色骨架規則 284 條從 aero.css 搬進共用基底\n- 改善：認舊視窗的碼收進 launch/old_window.rs，加守門\n- 改善：群組標題列與對話分頁列接長按，觸控也能叫出右鍵選單\n- 改善：＃4365 通知一致性 6／7（一）：對話尾端記錄行改走 notify\n- 改善：外觀拆檔片 2b：復古 Aero 樣式表只在選復古 Aero 時載入",
+  "pub_date": "2026-12-16T02:34:37.198Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjVuTzEyOWRyUFpSRUJIRzducHg4SGNwWGMwMFU1UHZHdHlxaVEvWXh6UXZGQVZ4dmFQSm9wZGNYNklKOUJlaFRhM3k2cEx4VzlCTDFjMzVpWlVGNEFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzIyNDM3CWZpbGU6QVNOXzAuMy4zMF94NjQtc2V0dXAuZXhlCndETm95c3ZMdEJOU2I3a291MFFCeGNIekl4SURoSTczc05MUmFFSHBNUndLVFdBNlE2VCttWXdnTTNvMmlYYzZXSmtrWmwrZWw0NVNOR3RROHpaRUN3PT0K",
-      "url": "https://myasn.app/update/ASN_0.3.30_x64-setup.exe"
-    },
-    "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybi94d0xYcTg0YWV3VEtnNkdwYS9iZXEvUlpHRE4yeWF3ZlZwZ2JzL1NLcGR4TXlBZlArZmZTUE14Rlo2ZTZ4U2tWTEQ3eW53WTE3ZWhZR05YUDB5S0E0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzIzMTI4CWZpbGU6QVNOXzAuMy4zMF9hbWQ2NC5BcHBJbWFnZQpxUE5DeFJ4MHBLb3ZLdFcvTzFzVTJ6cFFsS3pmZkdMTEQ2MVBDZnlDZkFTZ3ZFTWlNMUxidUlCR0lQNzRsaStGV0VWOFJBNGkrZkFKQVdXdlhSNThCdz09Cg==",
-      "url": "https://myasn.app/update/ASN_0.3.30_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjFzUkxDMXlZZ1R3ZStudGIvRmNsdEVPMk4zc3lIRVFPRGF3cU8rVmV2TVFPUEhoVEh3NmF6c0VIUFY4cnJpVlJRZHJoNFN4TzdabGVSbHZodWVybndnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3Mzg4NDQ2CWZpbGU6QVNOXzAuMy4zMl94NjQtc2V0dXAuZXhlCkp0ZGR4RWpNaHluT09FbS9BWDNkOG1zU1JpQU5RR3BFRmNyTDBhOWxHSG90VVlUdk1aVUpVVVlWdEx1OW4zZzQrS1JNUGk3MkJ3TTJ6STZPanlyaUJ3PT0K",
+      "url": "https://myasn.app/update/ASN_0.3.32_x64-setup.exe"
     }
   }
 }
