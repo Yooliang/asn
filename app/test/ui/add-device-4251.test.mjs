@@ -242,7 +242,7 @@ test('#4251 設備頁：三顆新增鈕；清單補上還沒連上來的雲端�
     await settle(m)
     assert.deepEqual(h().calls.filter(c => c[0] === 'revoke'), [['revoke', 'W1']])
     assert.deepEqual(rows(m), ['G', 'C1'])
-    assert.match(m.container.textContent, /已撤銷/)
+    assert.match(m.container.textContent, /已撤銷/); assert.equal(claim().add.state.listKind, 'ok'); assert.equal(m.find('p.asn-status.k-ok').textContent.trim(), ADD_TEXT.revoked); assert.equal(m.findAll('p.asn-status.k-fail').length, 0, '撤銷成功不能畫成失敗')
     assert.equal(claim().add.state.page, '')
   } finally { m.unmount() }
 })

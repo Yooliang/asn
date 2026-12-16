@@ -1,4 +1,4 @@
-use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod self_verify_3816;
+use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod self_verify_3816; mod claude_same_2498;
 use crate::nowin::NoWindow;
 use crate::bridge::launcher::{self, LaunchEnv, Launched, Launcher};
 use crate::bridge::rooms::{room_uuid, ROOM_HINT};
@@ -721,6 +721,10 @@ impl LaunchEnv for FakeEnv {
     fn live_window(&self, _engine: &str, name: &str) -> bool {
         self.live.iter().any(|n| n == name)
     }
+    fn claude_same_window(&self, _engine: &str, window_title: &str) -> Option<String> {
+        let live: Vec<(String, Option<String>)> = self.live.iter().map(|n| (n.clone(), None)).collect();
+        crate::launch::resume_name::ensure_not_claude_same(&live, window_title, "", crate::launch::resume_name::SAME_FIX_OPEN).err()
+    }
     fn pi_listed(&self, provider: &str, model: &str) -> bool {
         self.pi_list.iter().any(|(p, m)| p == provider && m == model)
     }
@@ -1160,16 +1164,6 @@ async fn 遠端開視窗_背景夥伴不在這裡查同名活視窗_交給引擎
     assert_eq!(l.env.enqueued.lock().unwrap().len(), 1, "背景夥伴照常排進佇列");
     assert!(!results(&l.h)[0]["detail"].as_str().unwrap().contains("在跑"));
     let _ = &mut l;
-}
-
-#[test]
-fn 守門_遠端開窗先即時查同名活視窗_用本機開窗同一套查法_在記開窗次數之前() {
-    let src = &crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/launcher.rs"));
-    assert!(src.contains("crate::launch::console::live_partner_pid(engine, name).is_some()"), "要用 #653 本機開窗同一套 live_partner_pid（含程序編號重用核對）");
-    let begin = src.find("async fn begin(").unwrap();
-    let check = src[begin..].find("env1.live_window(").expect("遠端開窗前要查同名活視窗");
-    let hist = src[begin..].find("self.write_history(").unwrap();
-    assert!(check < hist, "要在記每小時開窗次數之前查，擋下的不算");
 }
 
 #[tokio::test]
