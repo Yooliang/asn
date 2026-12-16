@@ -1525,7 +1525,7 @@
     "app/test/ui/skin.test.mjs": 3,
     "app/test/ui/smoke-cloud-agent-2871.test.mjs": 2,
     "app/test/ui/smoke-reset-times.test.mjs": 3,
-    "app/test/ui/smoke-settings-coverage.test.mjs": 10,
+    "app/test/ui/smoke-settings-coverage.test.mjs": 8,
     "app/test/ui/smoke-ui.test.mjs": 9,
     "app/test/ui/state-log.test.mjs": 2,
     "app/test/ui/storage-keys.test.mjs": 7,
