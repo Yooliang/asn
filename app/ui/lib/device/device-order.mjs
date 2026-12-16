@@ -178,6 +178,7 @@ export const DEVICE_TEXT = {
   removedTitle: n => `已移除的設備（${n}）`,
   firstConnected: t => `第一次連線 ${t}`,
   confirmRemove: name => `確定永久移除「${name || '這台設備'}」嗎？它的對話與帳號資料不會被刪除，只是不再顯示。`,
+  othersUnreadable: '暫時讀不到其他電腦，請重試。',
 }
 
 // 設備列第二行（電腦、手機同一個函式，#1860）：「電腦 · 在線」「手機 · 離線中」，本機那一列只寫「運作中」（不寫「這台」「這支手機」）。離線一律寫「離線中」
