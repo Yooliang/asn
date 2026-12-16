@@ -1559,7 +1559,7 @@
     "app/test/ui/term-history.test.mjs": 8,
     "app/test/ui/term-hub-2038.test.mjs": 25,
     "app/test/ui/term-input-log.test.mjs": 2,
-    "app/test/ui/term-keys.test.mjs": 22,
+    "app/test/ui/term-keys.test.mjs": 20,
     "app/test/ui/term-panel.test.mjs": 10,
     "app/test/ui/term-remote-follow.test.mjs": 6,
     "app/test/ui/term-remote-input-1760.test.mjs": 12,
