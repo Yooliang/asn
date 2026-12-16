@@ -3,19 +3,25 @@ import { isMainScript } from '../../build/lib/root.mjs'
 import { LABEL_VERIFY } from './issue-status.mjs'
 
 export const VERIFY_HOURS = 6
-const ASSIGN_RE = /指定驗收(?:人)?[：:]\s*([^\s，。；、）)]+)/
+const ASSIGN_RE = /^【自動】指定驗收人：([^，\s]+)，/
+const PAGE_SIZE = 100
+const MAX_PAGES = 50
 const labelNames = issue => (issue.labels ?? []).map(l => (typeof l === 'string' ? l : l.name))
 
 export function assignedOf(issue) {
-  const labelVerifier = labelNames(issue).find(n => n.startsWith('驗收-') && n.length > 3)?.slice(3) ?? null
+  const labelVerifiers = [...new Set(labelNames(issue).filter(n => n.startsWith('驗收-') && n.length > 3).map(n => n.slice(3)))]
   let latest = null
   for (const c of issue.comments ?? []) {
-    const verifier = String(c.body ?? '').match(ASSIGN_RE)?.[1]
+    const verifier = String(c.body ?? '').trimStart().match(ASSIGN_RE)?.[1]
     if (!verifier) continue
     const at = Date.parse(c.created_at ?? c.createdAt ?? '')
     if (!latest || (Number.isFinite(at) && at >= latest.at)) latest = { verifier, at: Number.isFinite(at) ? at : null }
   }
-  const verifier = labelVerifier ?? latest?.verifier ?? null
+  if (labelVerifiers.length > 1) {
+    if (latest && labelVerifiers.includes(latest.verifier)) return { verifier: latest.verifier, at: latest.at }
+    return { verifier: `不明（多個驗收標籤：${labelVerifiers.join('、')}）`, at: null }
+  }
+  const verifier = labelVerifiers[0] ?? latest?.verifier ?? null
   if (!verifier) return null
   const at = latest && latest.verifier === verifier ? latest.at : null
   return { verifier, at }
@@ -24,6 +30,7 @@ export function assignedOf(issue) {
 export function remainingText(at, now) {
   if (at == null || !Number.isFinite(at)) return '指定時間不明'
   const mins = Math.round((at + VERIFY_HOURS * 3600_000 - now) / 60_000)
+  if (mins === 0) return '已到期'
   const abs = Math.abs(mins)
   const span = abs >= 60 ? `${Math.floor(abs / 60)} 小時${abs % 60 ? ` ${abs % 60} 分` : ''}` : `${abs} 分`
   return mins >= 0 ? `剩 ${span}` : `已逾時 ${span}`
@@ -52,13 +59,34 @@ export function formatVerifyColumn(rows) {
   return lines.join('\n')
 }
 
+function fetchAllPages(run, pathForPage, what) {
+  const rows = []
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const batch = JSON.parse(run(['api', pathForPage(page)]))
+    if (!Array.isArray(batch)) throw new Error(`${what}讀到的不是清單，正在驗欄不產出`)
+    rows.push(...batch)
+    if (batch.length < PAGE_SIZE) return rows
+  }
+  throw new Error(`${what}超過 ${MAX_PAGES * PAGE_SIZE} 筆還沒讀完，正在驗欄不產出，免得漏列`)
+}
+
 export function fetchIssues(run) {
-  const listed = JSON.parse(run(['issue', 'list', '--state', 'open', '--label', LABEL_VERIFY, '--limit', '200', '--json', 'number,state,labels']))
-  return listed.map(issue => ({
-    ...issue,
-    state: String(issue.state ?? '').toLowerCase(),
-    comments: JSON.parse(run(['api', `repos/{owner}/{repo}/issues/${issue.number}/comments?per_page=100`])),
-  }))
+  const listed = fetchAllPages(
+    run,
+    page => `repos/{owner}/{repo}/issues?state=open&labels=${encodeURIComponent(LABEL_VERIFY)}&per_page=${PAGE_SIZE}&page=${page}`,
+    '等驗收單',
+  )
+  return listed
+    .filter(issue => !issue.pull_request)
+    .map(issue => ({
+      ...issue,
+      state: String(issue.state ?? '').toLowerCase(),
+      comments: fetchAllPages(
+        run,
+        page => `repos/{owner}/{repo}/issues/${issue.number}/comments?per_page=${PAGE_SIZE}&page=${page}`,
+        `#${issue.number} 的留言`,
+      ),
+    }))
 }
 
 if (isMainScript(import.meta.url)) {
