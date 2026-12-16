@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { SETTING_CATS, OLD_PHONE_CLOUD_CAT } from '../../ui/lib/settings/settings-cats.mjs'
+import { SETTING_CATS } from '../../ui/lib/settings/settings-cats.mjs'
 import { ADVANCED_VENDORS } from '../../ui/lib/settings/advanced.mjs'
 
 const UI = fileURLToPath(new URL('../../ui/', import.meta.url))
-const TITLES = [...SETTING_CATS, OLD_PHONE_CLOUD_CAT, ...ADVANCED_VENDORS].map(c => c.title)
+const TITLES = [...SETTING_CATS, ...ADVANCED_VENDORS].map(c => c.title)
 const SYSTEM_SETTINGS = ['應用程式']
 
 const pointers = () => fs.readdirSync(UI, { recursive: true })
