@@ -1,13 +1,10 @@
-// 電腦窄版的左右滑動切換四個大分頁（#3248 S2，lib/roster/narrow-swipe.mjs）：手勢是手機同一份（lib/core/swipe-pager.mjs），
-// 這裡用「長得像觸控事件」的假事件驗電腦窄版自己的部分：順序（LINE 外觀不同）、頁數與目前第幾個是函式、只在窄版接手、被擋的地方、換頁走 pickTop、
-// 只接觸控（滑鼠不接）、四頁並排平移、拖動時隔壁頁露出來、非目前頁不掛載。真的瀏覽器的觸控由冒煙的 list-narrow-swipe 探測驗（test/smoke/probes/narrowSwipe.mjs）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { jsSource } from '../helpers/js-module.mjs'
-import { NARROW_SWIPE_BLOCK, createNarrowSwipe, narrowChatTransform, narrowNeighborKey, narrowPageMount, narrowPagerTransform, narrowSwipeShift, narrowSwipeState } from '../../ui/lib/roster/narrow-swipe.mjs'
+import { NARROW_SWIPE_BLOCK, createNarrowSwipe, narrowChatTransform, narrowNeighborKey, narrowPagerTransform, narrowSwipeShift, narrowSwipeState } from '../../ui/lib/roster/narrow-swipe.mjs'
 import { SWIPE_BLOCK_BASE } from '../../ui/lib/core/swipe-pager.mjs'
 import { TOP_TABS, TOP_TABS_LINE } from '../../ui/lib/roster/tabs.mjs'
 
@@ -147,10 +144,10 @@ test('接線：名單頁換分頁走 pickTop（點上方分頁列同一條）、
   assert.match(read('pages/list/list.html'), /v-for="t in \(skin === 'line' \? TOP_TABS_LINE : TOP_TABS\)"[^>]*>/, '寬版分頁列照舊')
   const listJs = jsSource('ui/pages/list/list.js')
   const setupReturn = listJs.slice(listJs.lastIndexOf('\n    return {'))
-  for (const name of ['swipe', 'swipeStart', 'swipeMove', 'swipeEnd', 'swipeStyle', 'pagerStyle', 'pagerMoved', 'pageMount', 'chatPeek', 'chatPeekStyle']) assert.match(setupReturn, new RegExp(`\\b${name}\\b`), `list.js 回傳清單要把 ${name} 交給畫面`)
+  for (const name of ['swipe', 'swipeStart', 'swipeMove', 'swipeEnd', 'swipeStyle', 'pagerStyle', 'pagerMoved', 'chatPeek', 'chatPeekStyle']) assert.match(setupReturn, new RegExp(`\\b${name}\\b`), `list.js 回傳清單要把 ${name} 交給畫面`)
   const voice = read('pages/list/use-devices-voice.mjs')
   const returned = voice.slice(voice.lastIndexOf('\n  return {')).split(',').map(s => s.trim().replace(/^return \{/, '').replace(/\}$/, '').trim())
-  for (const name of ['pagerStyle', 'pagerMoved', 'pageMount', 'chatPeek', 'chatPeekStyle']) assert.ok(returned.includes(name), `use-devices-voice 的回傳清單要有 ${name}，不然 list.js 解構拿到 undefined`)
+  for (const name of ['pagerStyle', 'pagerMoved', 'chatPeek', 'chatPeekStyle']) assert.ok(returned.includes(name), `use-devices-voice 的回傳清單要有 ${name}，不然 list.js 解構拿到 undefined`)
 })
 
 test('接線：整個 .shell 綁觸控四個事件、沒有綁滑鼠或指標事件（滑鼠拖曳不換分頁）', () => {
@@ -181,17 +178,13 @@ test('四頁並排：軌道寬是頁數倍、位移照手機同一條式子，�
   assert.ok(html.indexOf('data-page="notice"') < html.indexOf('class="c-foot"'), '通知格在軌道內、c-foot 在軌道外')
 })
 
-test('非目前頁不掛載停輪詢：只有目前頁與拖動中的隔壁頁掛，轉場期間全掛、停下來收掉', () => {
-  assert.equal(narrowPageMount('partners', { current: 'partners' }), true)
-  assert.equal(narrowPageMount('settings', { current: 'partners' }), false)
-  assert.equal(narrowPageMount('chats', { current: 'partners', neighbor: 'chats' }), true)
-  assert.equal(narrowPageMount('notice', { current: 'partners', neighbor: 'chats' }), false)
-  assert.equal(narrowPageMount('notice', { current: 'partners', moving: true }), true)
-  const src = read('pages/list/use-devices-voice.mjs')
-  assert.match(src, /const pageMount = key => paneOnly\.value === '' \|\| narrowPageMount/)
-  assert.match(read('pages/list/list.html'), /pageMount\('partners'\)/)
-  assert.match(read('pages/list/list.html'), /pageMount\('settings'\)/)
-  assert.match(read('pages/list/list.html'), /pageMount\('notice'\)/)
+test('#4516 四頁常駐：各頁的顯示條件不看滑動狀態與目前分頁，拖動與放開不掛上也不拆掉任何一頁', () => {
+  const html = read('pages/list/list.html')
+  const track = html.slice(html.indexOf('class="content nsw-pager"'), html.indexOf('class="c-foot"'))
+  const conditions = [...track.matchAll(/ v-(?:if|else-if|show)="([^"]*)"/g)].map(m => m[1])
+  assert.ok(conditions.length > 10, '找得到軌道裡的顯示條件')
+  assert.deepEqual(conditions.filter(c => /\b(?:swipe\w*|topShown|pageMount)\b/.test(c)), [])
+  assert.doesNotMatch(read('pages/list/use-devices-voice.mjs'), /pageMount/)
 })
 
 test('樣式：窄版軌道四格並排平移、拖動中不套緩動、放開照手機 0.28 秒吸附或彈回；寬版格子不佔版面', () => {
@@ -226,4 +219,13 @@ test('窄版設定探測裁切檢查：非目前頁整組略過，目前頁跑�
     assert.equal(run(tab, [el(cur, 0, 358), el(other, 359, 718)]), '', tab + ' 隔壁頁排在視窗外不是裁切')
     assert.match(run(tab, [el(cur, 0, 718)]), /跑出視窗/, tab + ' 目前頁跑出視窗還是要紅')
   }
+})
+
+test('#4516 窄版停在清單時聊天欄不畫電腦版分頁列：拖向或拖離對話的途中不露出', () => {
+  const line = read('pages/list/list.html').split('\n').find(l => l.includes('class="tabbar" role="tablist"'))
+  const shown = new Function('narrow', 'paneOnly', `return ${line.match(/v-if="([^"]*)"/)[1]}`)
+  assert.equal(shown({ on: false }, ''), true, '寬版照舊')
+  assert.equal(shown({ on: false }, 'chat'), true, '窄版停在通知或面板分頁時保留返回鈕那一列')
+  assert.equal(shown({ on: true }, 'chat'), false)
+  assert.equal(shown({ on: false }, 'list'), false, '滑動途中露出來的聊天欄')
 })

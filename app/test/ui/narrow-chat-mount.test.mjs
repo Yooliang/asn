@@ -395,7 +395,7 @@ test('接線：list.html 只在對話區一處掛手機元件（標題列＋選�
   assert.equal(html.split('<asn-phone-chat-head').length - 1, 1)
   assert.equal(html.split('<asn-phone-ops-sheet').length - 1, 1)
   assert.equal(html.split('<usage-sheet').length - 1, 1)
-  assert.match(html, /<div class="tabbar" role="tablist" v-if="!narrow\.on" /, '窄版對話頁沒有分頁列，其他畫面照舊')
+  assert.match(html, /<div class="tabbar" role="tablist" v-if="!narrow\.on && paneOnly !== 'list'" /, '窄版對話頁與停在清單時沒有分頁列，其他畫面照舊')
   assert.match(html, /<div class="chat-stack" :class="narrow\.stackClass">\s*<template v-if="narrow\.on">\s*<asn-phone-chat-head /, '標題列是對話區裡 m-chat 的第一個子元素，和手機的 section.m-chat 裡標題列在窗格前面同一個結構')
   assert.equal(html.split('v-bind="narrow.paneProps"').length - 1, 1, '手機參數整包只在窗格那一處綁')
   assert.match(html, /v-bind="narrow\.paneProps" @usage-open="narrow\.openUsage" @urls-open="narrow\.openUrls" :ref="el => setPane\(t\.id, el\)"/)

@@ -48,7 +48,7 @@ test('內頁位置：只有一處，蓋在名單欄內容區上，返回箭頭�
   assert.match(host, /<div class="nf-body m-sheet-body"[^>]*>[\s\S]*?<settings-panel v-if="narrowSet\.panel"/, '設定內頁掛共用的設定面板')
   assert.ok(!/class="nf-title"|class="pane-back"|class="nf-back"/.test(host), '標題在頁頭與第 4 格、返回只有左上箭頭，不另開返回列')
   assert.match(h, /<section class="nsw-pg" data-page="notice"[\s\S]*?<section class="nf-host" v-if="fourthViewing"/, '內頁在第四格，滑過去才看得到')
-  assert.match(h, /<template v-if="pageMount\('partners'\)/, '夥伴名單在第一格，非目前頁不掛載')
+  assert.match(h, /<template v-if="paneOnly !== '' \|\| isDevice">/, '夥伴名單在第一格，窄版常駐')
   assert.match(h, /<div class="body" :class="\{ 'nf-on': fourthViewing \}">/, '內頁開著時 .body 掛 nf-on，設備頁籤欄靠它藏起來')
   assert.match(read('parts/style-shell.css'), /\.body\.nf-on > \.rail\{display:none\}/)
   assert.match(jsSource('ui/pages/list/list.js'), /fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth,/, '要交給範本')
