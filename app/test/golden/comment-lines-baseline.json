@@ -423,7 +423,7 @@
     "app/src-tauri/src/cli/tests/recv_tests.rs": 24,
     "app/src-tauri/src/cli/tests/room_tests.rs": 6,
     "app/src-tauri/src/cli/tests/secret_tests.rs": 12,
-    "app/src-tauri/src/cli/tests/send_tests.rs": 24,
+    "app/src-tauri/src/cli/tests/send_tests.rs": 21,
     "app/src-tauri/src/cli/tests/site_tests.rs": 2,
     "app/src-tauri/src/cli/tests/unattended_tests.rs": 2,
     "app/src-tauri/src/cli/tests/unit_tests.rs": 47,

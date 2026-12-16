@@ -1,0 +1,91 @@
+use super::*;
+use crate::cli::send::window_fallback;
+
+#[test]
+fn _2498_只寫原名_名單是轉好的寫法也找得到_原字優先_別台的不猜() {
+    let m = json!([
+        {"id": "T", "agents": [{"name": "my-partner"}, {"name": "T-視窗甲"}], "offline_agents": []},
+        {"id": "W", "agents": [{"name": "other-one"}], "offline_agents": []}
+    ]);
+    assert_eq!(window_fallback(&m, "my partner", "T"), Ok("my-partner".to_string()), "原名有空白，名單上是轉好的寫法");
+    assert_eq!(window_fallback(&m, "My Partner", "T"), Ok("my-partner".to_string()), "轉好後一樣不分大小寫");
+    assert_eq!(window_fallback(&m, "other one", "T"), Err(vec!["W/other-one".to_string()]), "轉好的只在別台：不猜，列候選");
+    let both = json!([
+        {"id": "T", "agents": [{"name": "a b"}, {"name": "a-b"}], "offline_agents": []}
+    ]);
+    assert_eq!(window_fallback(&both, "a b", "T"), Ok("a b".to_string()), "原字找得到就用原字，不被轉好的搶走");
+}
+
+#[test]
+fn _2498_只寫原名寄信_改寄本機轉好寫法的視窗() {
+    let b = Fake::start(|req: &Req, _| match req.action().as_str() {
+        "list" => Resp::ok(json!({"members": [
+            {"id": "T", "agents": [{"name": "my-partner"}, {"name": "T-視窗甲"}], "offline_agents": []}
+        ]})),
+        "send" => Resp::ok(json!({"id": NEW_ID})),
+        _ => Resp::ok(json!({})),
+    });
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    let (c, out, err) = go(&f.env, &["send", "--to", "my partner", "--body", "x", "--no-reply"], "");
+    assert_eq!(c, 0, "{err}");
+    assert!(out.starts_with(&format!("sent id={NEW_ID} to=T/my-partner from=T/T-視窗甲")), "{out}");
+    assert!(err.contains("已改寄本機同名視窗 T/my-partner"), "{err}");
+    let sends = b.of("send");
+    assert_eq!(sends.len(), 1, "含空白的名字不可能是成員代號，直接查名單、不先寄");
+    assert_eq!(no_cid(sends[0].json()), json!({"to_node": "T", "to_agent": "my-partner", "body": "x", "from_agent": "T-視窗甲", "expects_reply": false}));
+}
+
+#[test]
+fn _2498_轉好名本機有_同時有序號版_不猜列候選() {
+    let m = json!([
+        {"id": "T", "agents": [{"name": "my-partner"}, {"name": "my-partner-2"}], "offline_agents": []}
+    ]);
+    assert_eq!(
+        window_fallback(&m, "my partner", "T"),
+        Err(vec!["T/my-partner".to_string(), "T/my-partner-2".to_string()]),
+        "序號版可能是原名撞名加的，不猜是哪一個"
+    );
+    let higher = json!([
+        {"id": "T", "agents": [{"name": "my-partner"}], "offline_agents": [{"name": "My-Partner-3"}]}
+    ]);
+    assert_eq!(
+        window_fallback(&higher, "my partner", "T"),
+        Err(vec!["T/my-partner".to_string(), "T/My-Partner-3".to_string()]),
+        "更高序號、離線的序號版也算不確定"
+    );
+    let elsewhere = json!([
+        {"id": "T", "agents": [{"name": "my-partner"}], "offline_agents": []},
+        {"id": "W", "agents": [{"name": "my-partner-2"}], "offline_agents": []}
+    ]);
+    assert_eq!(window_fallback(&elsewhere, "my partner", "T"), Ok("my-partner".to_string()), "序號版只在別台，本機的照寄");
+}
+
+#[test]
+fn _2498_原名沒有合規字元_不轉成夥伴_原字命中照舊() {
+    let m = json!([
+        {"id": "T", "agents": [{"name": "夥伴"}, {"name": "T-視窗甲"}], "offline_agents": []}
+    ]);
+    assert_eq!(window_fallback(&m, "___", "T"), Err(vec![]), "全符號名不落到夥伴");
+    assert_eq!(window_fallback(&m, "ＡＢ", "T"), Err(vec![]), "全形英文字母沒有合規字元，不落到夥伴");
+    assert_eq!(window_fallback(&m, "夥伴", "T"), Ok("夥伴".to_string()), "原字就是夥伴照舊找得到");
+    let exact = json!([
+        {"id": "T", "agents": [{"name": "___"}, {"name": "夥伴"}], "offline_agents": []}
+    ]);
+    assert_eq!(window_fallback(&exact, "___", "T"), Ok("___".to_string()), "原字有這個視窗照舊優先");
+}
+
+#[test]
+fn _2498_只寫自己原名_轉好備援也擋寄給自己() {
+    let b = Fake::start(|req: &Req, _| match req.action().as_str() {
+        "list" => Resp::ok(json!({"members": [
+            {"id": "T", "agents": [{"name": "my-partner"}], "offline_agents": []}
+        ]})),
+        "send" => Resp::ok(json!({"id": NEW_ID})),
+        _ => Resp::ok(json!({})),
+    });
+    let f = fx(&b.url(), Some("my partner"));
+    let (c, _, err) = go(&f.env, &["send", "--to", "my partner", "--body", "x", "--no-reply"], "");
+    assert_eq!(c, 1, "{err}");
+    assert!(err.contains("收件人就是你自己（T/my partner）"), "{err}");
+    assert_eq!(b.of("send").len(), 0, "擋下就不寄");
+}

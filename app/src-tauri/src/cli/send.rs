@@ -242,7 +242,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                         Fail::new(4, window_fallback_error(&e, &to_node, &id.node, &c))
                     }
                 })?;
-                if me.is_me(&w) {
+                if me.is_me(&w) || me.is_me(&to_node) {
                     return Err(Fail::new(1, format!("收件人就是你自己（{}/{}）；不能寄給自己", id.node, me.name)));
                 }
                 (to_node, to_agent) = (id.node.clone(), w);
@@ -275,26 +275,52 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     Ok(0)
 }
 
-pub fn window_fallback(members: &Value, name: &str, my_node: &str) -> Result<String, Vec<String>> {
-    let exact = find_windows(members, &name.to_lowercase(), my_node);
+pub fn window_fallback(members: &Value, typed: &str, my_node: &str) -> Result<String, Vec<String>> {
+    let exact = find_windows(members, &typed.to_lowercase(), my_node);
     if !exact.1.is_empty() {
         return decide_window(exact);
     }
-    let compliant = crate::bridge::name_gate::to_compliant(name, "", &|_| false).to_lowercase();
-    if compliant == name.to_lowercase() {
+    if !typed.chars().any(|c| crate::bridge::name_gate::is_compliant(&c.to_string())) {
         return Err(vec![]);
     }
-    decide_window(find_windows(members, &compliant, my_node))
+    let compliant = crate::bridge::name_gate::to_compliant(typed, "", &|_| false).to_lowercase();
+    if compliant == typed.to_lowercase() {
+        return Err(vec![]);
+    }
+    let (mine, mut all) = find_windows(members, &compliant, my_node);
+    if !mine.is_empty() {
+        let prefix = format!("{compliant}-");
+        let numbered = scan_windows(members, my_node, &|lower| {
+            lower.strip_prefix(&prefix).is_some_and(|rest| {
+                !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()) && !rest.starts_with('0') && rest.parse::<u64>().is_ok_and(|n| n >= 2)
+            })
+        })
+        .0;
+        if !numbered.is_empty() {
+            for n in numbered {
+                let full = format!("{my_node}/{n}");
+                if !all.contains(&full) {
+                    all.push(full);
+                }
+            }
+            return Err(all);
+        }
+    }
+    decide_window((mine, all))
 }
 
 fn find_windows(members: &Value, want: &str, my_node: &str) -> (Vec<String>, Vec<String>) {
+    scan_windows(members, my_node, &|lower| lower == want)
+}
+
+fn scan_windows(members: &Value, my_node: &str, matches: &dyn Fn(&str) -> bool) -> (Vec<String>, Vec<String>) {
     let (mut mine, mut all) = (vec![], vec![]);
     for m in members.as_array().into_iter().flatten() {
         let Some(node) = m.get("id").and_then(Value::as_str) else { continue };
         for key in ["agents", "offline_agents"] {
             for ag in m.get(key).and_then(Value::as_array).into_iter().flatten() {
                 let Some(n) = ag.get("name").and_then(Value::as_str) else { continue };
-                if n.to_lowercase() != want {
+                if !matches(&n.to_lowercase()) {
                     continue;
                 }
                 let full = format!("{node}/{n}");
