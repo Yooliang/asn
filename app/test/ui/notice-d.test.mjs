@@ -150,3 +150,16 @@ test('#4362 端到端：notify 一則真的表上的資訊以上訊息，進通�
   low.notify('x', { peer: '小武' })
   assert.equal(st.st.list.length, 1, '一般 20 沒到門檻，不寫')
 })
+
+test('#4366 撤回同組任一鍵：通知分頁裡同組的失敗那則一併標已結束，別組與別位夥伴不動', () => {
+  const st = createNoticeDStore({ storage: memory(), now: () => 1_000_000, ...quiet })
+  const n = createNotify({ sinks: { D: st.sink }, now: () => 1_000_000, log: () => {} })
+  n.notify('save_failed', { text: '存不進去' }, { friendId: 'p1' })
+  n.notify('save_failed', { text: '存不進去' }, { friendId: 'p2' })
+  n.notify('archive_failed', { text: '封存沒成功' }, { friendId: 'p1' })
+  assert.equal(st.st.list.length, 3)
+  assert.ok(st.st.list.every(e => e.ended === false))
+  n.withdraw('save_done', { friendId: 'p1' })
+  const byKeyFriend = Object.fromEntries(st.st.list.map(e => [e.key + '/' + e.friendId, e.ended]))
+  assert.deepEqual(byKeyFriend, { 'save_failed/p1': true, 'save_failed/p2': false, 'archive_failed/p1': false })
+})
