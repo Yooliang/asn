@@ -1,6 +1,3 @@
-// 此檔由 src-tauri/src/launch/screen_catalog.rs 產出，不要手改（#1813）。
-// 新增或修改畫面種類：改 Rust 的清單，再執行 ASN_REGEN_SCREENS=1 cargo test --lib screen_catalog 重產；
-// 不一致時 Rust 測試會紅。內文的 {name} 換成夥伴名。
 export const STUCK_SCREENS = [
   { code: "permission", label: "等你回答：權限", notice: { title: "夥伴在等你回答", body: "「{name}」在等你同意一項操作，請打開它的終端確認。" }, hint: "它在等你同意一項操作：直接在下面的畫面按數字鍵回答。", terminal: null, confirm: null },
   { code: "trust", label: "等你回答：信任資料夾", notice: { title: "夥伴在等你回答", body: "「{name}」在問要不要信任這個資料夾，請打開它的終端確認。" }, hint: "它在問要不要信任這個資料夾：直接在下面的畫面回答。", terminal: "卡在「是否信任這個資料夾」，打開終端選「Yes, I trust this folder」", confirm: { question: "Quick safety check", yes: "Yes, I trust this folder", no: "No, exit" } },

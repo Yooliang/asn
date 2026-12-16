@@ -161,10 +161,8 @@ pub(super) const PROMPT_GONE: &str = "這個提示已經不在畫面上";
 /// 核對時畫面上已經有結束標記：Claude 結束了
 pub(super) const PARTNER_ENDED: &str = "這個夥伴已經結束";
 
-/// 計畫核准畫面還在，但計畫檔讀不到或和畫面對不上（#2439）。不能當成「提示不在了」
 pub(super) const PLAN_UNREADABLE: &str = "讀不到完整的計畫，沒有送出。請打開它的終端看清楚後自己選";
 
-/// 外來訊息確認框送鍵時畫面已經不一樣
 pub(super) const HELD_CHANGED: &str = "畫面已經變了，請到那台電腦的畫面上處理";
 
 /// 放行送了向下之後，畫面沒有照預期變成游標在「放行」：不按 Enter

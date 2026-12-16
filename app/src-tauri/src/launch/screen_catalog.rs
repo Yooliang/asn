@@ -159,7 +159,6 @@ pub(crate) const PEEK_ONLY: [(&str, &str); 4] = [
     (READ_FAILED, "那台暫時讀不到這位夥伴終端的畫面。"),
 ];
 
-/// 這個種類的固定代號（每個種類都在清單裡；少一列由 `每個畫面種類都在清單裡` 測試擋住）
 pub(crate) fn code_of(kind: K) -> &'static str {
     SCREEN_CATALOG.iter().find(|e| e.kind == kind).map_or(UNKNOWN, |e| e.code)
 }
@@ -186,12 +185,7 @@ pub(crate) fn terminal_timeout(code: &str, shown: &DisplayName) -> Option<String
 pub(crate) fn render_frontend_module() -> String {
     let q = |s: &str| serde_json::to_string(s).expect("字串可轉 JSON");
     let opt = |s: Option<&str>| s.map_or("null".to_string(), q);
-    let mut out = String::from(
-        "// 此檔由 src-tauri/src/launch/screen_catalog.rs 產出，不要手改（#1813）。\n\
-         // 新增或修改畫面種類：改 Rust 的清單，再執行 ASN_REGEN_SCREENS=1 cargo test --lib screen_catalog 重產；\n\
-         // 不一致時 Rust 測試會紅。內文的 {name} 換成夥伴名。\n\
-         export const STUCK_SCREENS = [\n",
-    );
+    let mut out = String::from("export const STUCK_SCREENS = [\n");
     for e in &SCREEN_CATALOG {
         let notice = e.notice.map_or("null".to_string(), |(t, b)| format!("{{ title: {}, body: {} }}", q(t), q(b)));
         let terminal = e.terminal.as_ref().map(|t| fill(t.note, t.choices));
