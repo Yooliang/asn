@@ -88,7 +88,7 @@ export const AsnDeviceDetail = {
       <div class="dv-cards" v-else-if="current === 'info'">
         <div class="set-card">
           <h3 class="set-h">{{ IDENTITY_TEXT.title }}</h3>
-          <small class="pair-warn" v-if="knownSt && renameFail" role="alert">{{ renameFail }}</small>
+          <asn-status kind="fail" v-if="knownSt && renameFail" :text="renameFail"></asn-status>
           <device-identity :identity="dev.identity" :note="dev.reportNote ? dev.reportNote.text : ''" :kind="dev.reportNote ? dev.reportNote.kind : 'ok'"></device-identity>
         </div>
         <asn-device-desk :dev="dev" :known="known" :device-fp="deviceFp" :known-st="knownSt" :quota="quota" :quota-text="quotaText" :accounts="accounts" v-model:mm-open-model="mmOpen" v-model:mm-email-model="mmEmail" v-model:mm-key-model="mmKey" @act="act" @mm-add="$emit('mm-add')"></asn-device-desk>
@@ -97,7 +97,7 @@ export const AsnDeviceDetail = {
           <form class="dv-rename" v-if="renaming" @submit.prevent="$emit('rename-save')">
             <input type="text" :maxlength="NAME_MAX" autocomplete="off" v-model="renameText" aria-label="這台設備的名字" />
             <small>所有設備都會顯示這個名字</small>
-            <small class="pair-warn" v-if="nameHint" role="alert">{{ nameHint }}</small>
+            <asn-status kind="fail" v-if="nameHint" :text="nameHint"></asn-status>
             <asn-actions class="dv-card-act"><asn-button @click="$emit('rename-cancel')">取消</asn-button><asn-button level="primary" type="submit" :disabled="!!deviceNameError(renameText) || (knownSt && knownSt.busy)">儲存</asn-button></asn-actions>
           </form>
           <div class="dv-card-act" v-else>
@@ -112,7 +112,7 @@ export const AsnDeviceDetail = {
           <asn-confirm v-if="revocable && askRevoke" danger :text="ADD_TEXT.revokeConfirm(dev.identity.title)" :yes="ADD_TEXT.revoke" :no="ADD_TEXT.cancel" :busy="revokeBusy" @yes="$emit('revoke-yes')" @no="$emit('revoke-no')"></asn-confirm>
           <p class="pair-warn" v-if="revocable && revokeNote" role="alert">{{ revokeNote }}</p>
           <asn-confirm v-if="askRemove" danger :text="DEVICE_TEXT.confirmRemove(dev.identity.title) + (revocable ? ADD_TEXT.removeKeeps : '')" :yes="DEVICE_TEXT.removeYes" :yes-off="!curCanRemove" :no="DEVICE_TEXT.cancel" @yes="$emit('remove-yes')" @no="$emit('remove-no')"></asn-confirm>
-          <p class="pair-warn" v-if="error" role="alert">{{ error }}</p>
+          <asn-status kind="fail" v-if="error" :text="error"></asn-status>
         </div>
       </div>
     </section>
@@ -126,7 +126,7 @@ export const AsnDeviceDetail = {
       <slot name="tasks"></slot>
       <asn-device-auth v-if="current === 'auth'" :dev="dev"><template #auth-row="p"><slot name="auth-row" v-bind="p"></slot></template><template #auth-new="p"><slot name="auth-new" v-bind="p"></slot></template></asn-device-auth>
       <div class="m-dv-info" v-else-if="current === 'info'">
-        <small class="m-err" v-if="knownSt && renameFail" role="alert">{{ renameFail }}</small>
+        <asn-status kind="fail" v-if="knownSt && renameFail" :text="renameFail"></asn-status>
         <device-identity :identity="dev.identity" :mark="{ platform: dev.platform, cloud: dev.cloud, kind: dev.kindLabel || dev.kind }" :first-seen-ms="!dev.self && known ? known.firstSeenMs : 0" :note="dev.reportNote ? dev.reportNote.text : ''" :kind="dev.reportNote ? dev.reportNote.kind : 'ok'"></device-identity>
         <div v-if="asnShown">
           <h4 class="m-dv-sech">{{ DEVICE_DETAIL_TEXT.asn }}</h4>
@@ -150,17 +150,17 @@ export const AsnDeviceDetail = {
         <div v-if="fingerShown">
           <h4 class="m-dv-sech">{{ DEVICE_DETAIL_TEXT.fingerprint }}</h4>
           <slot name="fp" v-if="known"></slot>
-          <p class="m-err" v-else role="alert">{{ knownError }}</p>
+          <asn-status kind="fail" v-else :text="knownError"></asn-status>
         </div>
-        <p class="m-err" v-if="note" role="alert">{{ note }}</p>
+        <asn-status kind="fail" v-if="note" :text="note"></asn-status>
         <slot name="after"></slot>
         <template v-if="knownSt"><asn-device-desk :dev="dev" :known="known" :device-fp="deviceFp" :known-st="knownSt" :quota="quota" :quota-text="quotaText" :accounts="accounts" v-model:mm-open-model="mmOpen" v-model:mm-email-model="mmEmail" v-model:mm-key-model="mmKey" @act="act" @mm-add="$emit('mm-add')"></asn-device-desk></template>
         <div>
           <form class="m-known-edit" v-if="renaming" @submit.prevent="$emit('rename-save')">
             <input class="m-input" type="text" :maxlength="NAME_MAX" autocomplete="off" v-model="renameText" :aria-label="renameTexts.label" />
             <small class="m-fine">{{ renameTexts.hint }}</small>
-            <small class="m-err" v-if="nameHint" role="alert">{{ nameHint }}</small>
-            <small class="m-err" v-if="nameErr" role="alert">{{ nameErr }}</small>
+            <asn-status kind="fail" v-if="nameHint" :text="nameHint"></asn-status>
+            <asn-status kind="fail" v-if="nameErr" :text="nameErr"></asn-status>
             <span class="m-dv-btns"><asn-button :disabled="nameBusy" @click="$emit('rename-cancel')">{{ renameTexts.cancel }}</asn-button><asn-button level="primary" type="submit" :disabled="nameBusy || !!dnBad">{{ renameTexts.save }}</asn-button></span>
           </form>
           <div class="m-dv-btns m-dv-actions" v-else>
@@ -173,7 +173,7 @@ export const AsnDeviceDetail = {
           <asn-confirm v-if="askRemove" danger :text="DEVICE_TEXT.confirmRemove(dev.identity.title) + (revocable ? ADD_TEXT.removeKeeps : '')" :yes="DEVICE_TEXT.removeYes" :yes-off="!curCanRemove" :no="DEVICE_TEXT.cancel" @yes="$emit('remove-yes')" @no="$emit('remove-no')"></asn-confirm>
           <asn-confirm v-if="revocable && askRevoke" danger :text="ADD_TEXT.revokeConfirm(dev.identity.title)" :yes="ADD_TEXT.revoke" :no="ADD_TEXT.cancel" :busy="revokeBusy" @yes="$emit('revoke-yes')" @no="$emit('revoke-no')"></asn-confirm>
           <p class="m-err" v-if="revocable && revokeNote" role="alert">{{ revokeNote }}</p>
-          <p class="m-err" v-if="error && !(fingerShown && !known && error === knownError)" role="alert">{{ error }}</p>
+          <asn-status kind="fail" v-if="error && !(fingerShown && !known && error === knownError)" :text="error"></asn-status>
         </div>
       </div>
     </section>`,

@@ -36,9 +36,9 @@ const openDetail = (first, state = {}) => {
   const section = () => m.findAll('h4.m-dv-sech').find(h => h.textContent.trim() === '指紋')?.parentElement ?? null
   return {
     m, box, section,
-    inside: () => [...section().querySelectorAll('.m-err, .fp-row')].map(e => e.textContent.trim()),
-    errors: () => m.findAll('.m-err').map(e => e.textContent.trim()),
-    order: () => m.findAll('.fp-row, .m-err, .after-block').map(e => e.textContent.trim()),
+    inside: () => [...section().querySelectorAll('.asn-status.k-fail, .fp-row')].map(e => e.textContent.trim()),
+    errors: () => m.findAll('.asn-status.k-fail').map(e => e.textContent.trim()),
+    order: () => m.findAll('.fp-row, .asn-status.k-fail, .after-block').map(e => e.textContent.trim()),
   }
 }
 

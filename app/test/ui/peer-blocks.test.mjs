@@ -34,7 +34,7 @@ test('AsnPeerBlocked（電腦 split）：提示加一顆危險鈕「重新認這
   try {
     const root = m.find('div.dv-block')
     assert.ok(root && root.getAttribute('role') === 'alert')
-    assert.equal(text(root.querySelector('p.pair-warn')), '提示')
+    assert.equal(text(root.querySelector('p.asn-status.k-fail')), '提示')
     assert.equal(!!m.find('.m-dv-block'), false, '電腦版面沒有手機版面的 class')
     const btn = root.querySelector('.asn-actions.dv-card-act button.dv-reaccept')
     assert.ok(btn && btn.className.includes('st-danger') && text(btn) === '重新認這台')
@@ -49,7 +49,7 @@ test('AsnPeerBlocked（手機 stack）：提示加原位確認；沒在確認時
   try {
     const root = m.find('div.m-dv-block')
     assert.ok(root && root.getAttribute('role') === 'alert')
-    assert.equal(text(root.querySelector('p.m-err')), '提示')
+    assert.equal(text(root.querySelector('p.asn-status.k-fail')), '提示')
     assert.equal(!!m.find('.dv-block'), false, '手機版面沒有電腦版面的 class')
     assert.equal(!!m.find('.m-dv-confirm'), false, '還沒按之前沒有確認區')
     const ask = root.querySelector(':scope > button.m-btn.m-dv-danger')

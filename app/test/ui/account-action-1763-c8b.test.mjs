@@ -75,7 +75,7 @@ test('電腦（split）進度：根元素是 div.dv-prog.dv-devconfirm，role=st
   const full = await mountAction({ ...DESK_REMOTE, stage: 'waiting', lead: SETUP_TEXT.already, text: SETUP_TEXT.pending, note: '舊的設定被換掉了' })
   try {
     const root = full.container.firstElementChild
-    assert.deepEqual(tags(root), ['p', 'p', 'p.note'])
+    assert.deepEqual(tags(root), ['p', 'p', 'p.asn-note.asn-note-info'])
     assert.deepEqual(texts(root), [SETUP_TEXT.already, SETUP_TEXT.pending, '舊的設定被換掉了'])
   } finally { full.unmount() }
 })
@@ -196,7 +196,7 @@ test('手機（stack）登入顯示：div.m-dv-login[role=region][aria-label=給
     assert.deepEqual(texts(box), [LOGIN_TEXT.forWhom('辦公室', 'Codex'), LOGIN_TEXT.open, LOGIN_TEXT.howTo, 'ABCD-EFGH', '剩下 12 分 34 秒'])
     assert.equal(attr(box.querySelector('.m-dv-code'), 'translate'), 'no')
     assert.equal(attr(box.lastElementChild, 'aria-live'), 'polite')
-    assertNoEl(m, '.m-err')
+    assertNoEl(m, '.asn-status')
     assert.equal(m.findAll('button').length, 1, '登入顯示區只有「開啟登入頁」一顆鈕，代碼只給看、沒有複製鈕')
     await m.trigger(box.querySelector('button'), 'click')
     assert.deepEqual(m.emitted('open'), [[]])
@@ -204,9 +204,9 @@ test('手機（stack）登入顯示：div.m-dv-login[role=region][aria-label=給
   const err = await mountAction({ ...props, error: LOGIN_TEXT.openFail })
   try {
     const box = err.find('.m-dv-login')
-    assert.deepEqual(tags(box), ['b', 'button.asn-btn.lv-primary.m-btn-big', 'p.m-err', 'p.m-fine', 'p.m-dv-code', 'p.m-fine'])
-    const e = box.querySelector('p.m-err')
-    assert.equal(attr(e, 'role'), 'alert')
+    assert.deepEqual(tags(box), ['b', 'button.asn-btn.lv-primary.m-btn-big', 'p.asn-status.k-fail', 'p.m-fine', 'p.m-dv-code', 'p.m-fine'])
+    const e = box.querySelector('p.asn-status')
+    assert.equal(attr(e, 'role'), 'status')
     assert.equal(e.textContent, LOGIN_TEXT.openFail)
   } finally { err.unmount() }
 })
@@ -253,7 +253,7 @@ test('元件只畫與發事件：不碰 Tauri、不引入平台能力表、不�
   assert.deepEqual([...code.matchAll(/^import .* from '(.+)'$/gm)].map(m => m[1]), ['../lib/core/ui-kit.mjs', './layout.mjs'], '只引共用按鈕與版面旗標')
   assert.doesNotMatch(code, /copy|clipboard|複製/i, '元件沒有複製代碼的做法')
   const used = new Set([...code.matchAll(/(?<![:\w-])class="([^"]+)"/g)].flatMap(m => m[1].split(/\s+/)))
-  const ORIGINAL = ['dv-confirm', 'dv-devconfirm', 'dv-ibtns', 'dv-prog', 'note', 'm-dv-setup', 'm-dv-confirm', 'm-dv-sbtns', 'm-dv-login', 'm-dv-code', 'm-dv-prog', 'm-fine', 'm-err', 'm-btn-big']
+  const ORIGINAL = ['dv-confirm', 'dv-devconfirm', 'dv-ibtns', 'dv-prog', 'm-dv-setup', 'm-dv-confirm', 'm-dv-sbtns', 'm-dv-login', 'm-dv-code', 'm-dv-prog', 'm-fine', 'm-btn-big']
   assert.deepEqual([...used].sort(), [...ORIGINAL].sort())
 })
 

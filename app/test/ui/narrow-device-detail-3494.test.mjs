@@ -84,9 +84,9 @@ test('#3494 窄版改名：輸入框有名稱與說明、儲存與取消鈕有�
   const m = mountTree('Q', friends, { known: { ...known, renameError: '這個名字已經有別台在用' } })
   try {
     await settle(m)
-    const fail = [...m.container.querySelectorAll('.m-dv-info .m-err')].find(e => e.textContent.includes('這個名字已經有別台在用'))
+    const fail = [...m.container.querySelectorAll('.m-dv-info .asn-status.k-fail')].find(e => e.textContent.includes('這個名字已經有別台在用'))
     assert.ok(fail, '失敗原因要看得到')
-    assert.equal(fail.getAttribute('role'), 'alert')
+    assert.equal(fail.getAttribute('role'), 'status')
     await m.trigger(buttonOf(m.container, '改名'), 'click')
     await settle(m)
     const form = m.container.querySelector('.m-known-edit')

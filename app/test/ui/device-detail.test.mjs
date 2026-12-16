@@ -122,10 +122,10 @@ test('改名（電腦）：名字太長要顯示提示並不能儲存；後台�
   const m = mountDesk({ known: KNOWN([], { renameError: '改名沒成功' }) }, { dev: 'W' })
   try {
     await settle(m)
-    assert.equal(m.find('.set-card small.pair-warn[role="alert"]').textContent.trim(), '改名沒成功')
+    assert.equal(m.find('.set-card p.asn-status.k-fail').textContent.trim(), '改名沒成功')
     await m.trigger(m.findByText('改名'), 'click'); await settle(m)
     await m.trigger(m.find('form.dv-rename input'), 'input', { value: '長'.repeat(41) }); await settle(m)
-    assert.ok(m.find('form.dv-rename small.pair-warn[role="alert"]'), '有規則提示')
+    assert.ok(m.find('form.dv-rename p.asn-status.k-fail'), '有規則提示')
     assert.equal(m.findByText('儲存').disabled, true)
   } finally { m.unmount() }
 })
@@ -142,9 +142,9 @@ test('改名（手機）：m.html 的標籤把開始、儲存、取消接到 dev
     assert.equal(input.value, '工作機', '有名字的設備，輸入框帶出目前的名字')
     assert.equal(input.getAttribute('aria-label'), '這台設備的名字'); assert.equal(input.getAttribute('maxlength'), '40')
     assert.equal(form.querySelector('small.m-fine').textContent, '所有設備都會顯示這個名字')
-    assert.equal(m.find('.m-dv-info small.m-err[role="alert"]').textContent, '沒成功', '後台的失敗顯示出來')
+    assert.equal(m.find('.m-dv-info p.asn-status.k-fail').textContent, '沒成功', '後台的失敗顯示出來')
     await m.trigger(input, 'input', { value: '長'.repeat(41) }); await settle(m)
-    assert.equal(form.querySelectorAll('small.m-err').length, 1, '輸入時即時提示')
+    assert.equal(form.querySelectorAll('p.asn-status.k-fail').length, 1, '輸入時即時提示')
     assert.equal(m.findByText('儲存').disabled, true, '名字不合規則不能儲存')
     await m.trigger(input, 'input', { value: '  好名字  ' }); await settle(m)
     assert.equal(m.findByText('儲存').disabled, false)
@@ -222,11 +222,11 @@ test('顯示回來與永久移除（手機）：條件與順序照舊；本機�
   const s = mountNarrow({}, { dev: 'H' })
   try { await settle(s); assert.ok(!s.findByText('永久移除') && !s.find('.asn-help'), '本機沒有移除與說明') } finally { s.unmount() }
 })
-test('錯誤與提示（手機）：殼的錯誤顯示成 m-err；沒有就不畫', async () => {
+test('錯誤與提示（手機）：殼的錯誤顯示成失敗狀態行；沒有就不畫', async () => {
   const a = mountNarrow({ known: KNOWN([peer('W')], { error: '沒成功' }) })
-  try { await settle(a); assert.deepEqual(a.findAll('.m-dv-info p.m-err[role="alert"]').map(p => p.textContent), ['沒成功']) } finally { a.unmount() }
+  try { await settle(a); assert.deepEqual(a.findAll('.m-dv-info p.asn-status.k-fail').map(p => p.textContent), ['沒成功']) } finally { a.unmount() }
   const b = mountNarrow()
-  try { await settle(b); assert.equal(b.findAll('.m-dv-info p.m-err').length, 0, '沒有錯誤就不畫') } finally { b.unmount() }
+  try { await settle(b); assert.equal(b.findAll('.m-dv-info p.asn-status.k-fail').length, 0, '沒有錯誤就不畫') } finally { b.unmount() }
 })
 
 test('額度讀取器（電腦）：只有這台自己有；各廠牌都沒有開關；沒有額外帳號就沒有那一列', async () => {
