@@ -14,7 +14,7 @@
 .asn-acct-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2);min-width:0;padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--line)}
 .asn-acct-mail{flex:1 1 11em;max-width:max-content;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-3)}
 .asn-acct-tags{min-width:0;margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px}
-.asn-acct-plan{min-width:0;overflow-wrap:anywhere;padding:1px 8px;border:1px solid var(--line);border-radius:4px;font-size:var(--fs-1);color:var(--muted)}
+.asn-acct-plan{min-width:0;overflow-wrap:anywhere;padding:1px var(--sp-2);border:1px solid var(--line);border-radius:4px;font-size:var(--fs-1);color:var(--muted)}
 .asn-acct-lost{padding:0 var(--sp-1);border:1px solid var(--kit-warn-line);border-radius:4px;font-size:var(--fs-1);font-weight:600;color:var(--kit-warn);white-space:nowrap}
 
 /* 內容：左欄固定寬、右欄吃剩下的（窗子縮到最小也不跑版） */
@@ -55,9 +55,8 @@
 .asn-acct-devlabel{flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-3)}
 .asn-acct-age{flex:none;max-width:100%;padding:0 7px;border:1px solid var(--line);border-radius:4px;font-size:var(--fs-1);line-height:1.6;color:var(--muted);white-space:nowrap;cursor:default;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .asn-acct-age:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.asn-acct-bubble{position:absolute;left:0;bottom:calc(100% + 4px);z-index:5;padding:3px 8px;border-radius:4px;background:var(--kit-toast-bg);color:var(--kit-toast-fg);font-size:var(--fs-1);white-space:nowrap;pointer-events:none;box-shadow:var(--shadow-pop)}
+.asn-acct-bubble{position:absolute;left:0;bottom:calc(100% + 4px);z-index:5;padding:3px var(--sp-2);border-radius:4px;background:var(--kit-toast-bg);color:var(--kit-toast-fg);font-size:var(--fs-1);white-space:nowrap;pointer-events:none;box-shadow:var(--shadow-pop)}
 .asn-acct-reason{font-size:var(--fs-1);color:var(--muted)}
-/* 這台額度讀不到（#3196）：名稱與鈕那一行的下面多一行灰色小字（原因＋最後成功時間），整句寬度用滿、窄螢幕換行；是一般說明，不用紅字 */
 .asn-acct-quotafail{display:block;margin-top:2px;font-size:var(--fs-1);line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
 .asn-acct .dv-devbtn{flex:none;margin-left:auto}
 /* 卡片窄到放不下兩欄（窗子拖到很窄、右邊窗格只剩一小條）：上下疊，圓環在上、設備列在下，什麼都不超出卡片 */
