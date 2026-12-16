@@ -102,3 +102,20 @@ test('#4707 守則不再有整點發版的說法', () => {
     assert.ok(!rules.includes(stale), `守則還留著舊說法：${stale}`)
   }
 })
+
+test('#4707 開發版線那一輪讀不到標籤時間也回失敗並講原因', () => {
+  const sha = 'a'.repeat(40)
+  const git = args => {
+    if (args[0] === 'rev-list') return `${sha}\n`
+    if (args[0] === 'ls-remote') return `${'b'.repeat(40)}\trefs/tags/v0.3.34\n`
+    if (args[0] === 'show') throw new Error('壞掉的提交物件')
+    if (args[0] === 'log') return [1, 2, 3, 4, 5].map(i => `c${i}\tMerge pull request #${i} from Yooliang/pack/auto-${i}`).join('\n')
+    if (args[0] === 'diff') return args.includes('supabase/functions') ? '' : 'app/ui/a.mjs\0'
+    return ''
+  }
+  const gh = args => (String(args[1]).includes('/releases/tags/') ? '{"draft":false}' : '[]')
+  const out = []
+  const code = releasePr(['--release-line'], { git, gh, log: s => out.push(s), warn: s => out.push(s), now: new Date(TAGGED + 600 * MINUTE) })
+  assert.equal(code, 1)
+  assert.match(out.join('\n'), /發版線沒開成[\s\S]*讀不到上一版 v0\.3\.34 的標籤時間/)
+})
