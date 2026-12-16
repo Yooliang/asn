@@ -15,7 +15,7 @@ fn 手機_認不出種類的編號選單_有按鈕_按了送那個數字() {
 fn 對話框要問的夥伴_認得的框加上有選項可按的認不出的框() {
     let notice = |code, label: &str| PartnerNotice { name: label.into(), code, partner_id: Some(code_of(label)) };
     let got = askable(&[notice("permission", "甲"), notice("login", "乙")], &[code_of("丙")]);
-    assert_eq!(got, vec![code_of("甲"), code_of("丙")]);
+    assert_eq!(got, vec![code_of("甲"), code_of("乙"), code_of("丙")]);
     let watch = crate::settings::src_scan::module_source("launch/term.rs");
     assert!(watch.contains("unknown_menus.insert(id.clone())") && watch.contains("UNKNOWN_MENUS.lock()"), "巡檢要記下有選項可按的認不出的框");
     for src in [include_str!("../view/perm_remote.rs"), include_str!("../view/ask_local.rs")] {

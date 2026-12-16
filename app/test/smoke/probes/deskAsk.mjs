@@ -9,6 +9,15 @@ const TEXT = 'Bash command\n  npm run build\nDo you want to proceed?'
 const FULL = [{ n: 1, label: 'Yes', kind: 'allow_once' }, { n: 2, label: "Yes, and don't ask again", kind: 'allow_always' }, { n: 3, label: 'No', kind: 'deny' }]
 const offer = { window_name: 'demo', prompt_text: TEXT, complete: true, options: [{ n: 1, label: 'Yes' }, { n: 3, label: 'No' }], options_full: FULL, risk: { codes: [], uncertain: false }, hash: HASH }
 const CHAT_ID = `${LTERM_NODE}/${LTERM_PARTNERS.demo}`
+const LOGIN = { window_name: 'demo', prompt_text: '需要登入', complete: true, options: [{ n: 1, label: '登入' }], options_full: [{ n: 1, label: '登入', kind: 'other' }], risk: { codes: [], uncertain: false }, hash: HASH }
+const LOGIN_BOX = `
+  const b = await until(box);
+  if (!b) return bad('停在登入的夥伴，對話裡沒有出框');
+  if (!b.textContent.includes('需要登入')) return bad('框的內容不對：' + b.textContent.slice(0, 60));
+  await sleep(900);
+  if (opts().length !== 1 || !opts()[0].textContent.includes('登入') || !inView()) return bad('應該只有「登入」一顆：' + opts().map(x => x.textContent).join('、'));
+  if (opts()[0].classList.contains('m-hold')) return bad('登入要點一下就算');
+  opts()[0].click();`
 
 const START = `
   ${SLEEP_JS}
@@ -80,6 +89,12 @@ const FLOWS = {
   if (!term) return bad('按鈕列沒有「終端」');
   term.click();
   if (!await until(() => !box())) return bad('看終端時框還在');`,
+  login: `${LOGIN_BOX}
+  if (!await until(() => calls('partner_ask_choose').length, 30)) return bad('按「登入」沒有送出');
+  if (calls('partner_ask_choose')[0][1].n !== 1 || calls('perm_req_decide').length) return bad('送錯地方：' + JSON.stringify(calls('partner_ask_choose')[0][1]));`,
+  loginRemote: `${LOGIN_BOX}
+  if (!await until(() => calls('perm_req_decide').length, 30)) return bad('按「登入」沒有走後台');
+  if (calls('perm_req_decide')[0][1].choiceN !== 1 || calls('partner_ask_choose').length) return bad('別台的登入送到本機去了');`,
 }
 
 const own = (name, flow, extra = {}) => ({ name, page: 'pages/list/list.html', state: { signedIn: true, dtermLocal: true, deskAsk: 'own', ...extra }, ready: '#app.win .chatpane .actionbar', probe: { deskAsk: flow }, shot: `${name}.png` })
@@ -106,12 +121,17 @@ export default {
     narrow('list-askbox-narrow-modern', { skin: 'modern' }),
     narrow('list-askbox-narrow-line', { skin: 'line' }),
     { name: 'list-askbox-remote', page: 'pages/list/list.html', state: { signedIn: true, deskAsk: 'remote' }, ready: '#app.win .chatpane .actionbar', probe: { deskAsk: 'remote' }, shot: 'list-askbox-remote.png' },
+    own('list-askbox-login', 'login', { deskAsk: 'login' }),
+    { name: 'list-askbox-login-remote', page: 'pages/list/list.html', state: { signedIn: true, deskAsk: 'loginRemote' }, ready: '#app.win .chatpane .actionbar', probe: { deskAsk: 'loginRemote' }, shot: 'list-askbox-login-remote.png' },
   ],
   table: (s, t) => {
     if (s.state?.deskAsk === 'own') return { partner_ask_offer: offer, partner_ask_choose: null, perm_req_list: { requests: [], recent: [] } }
-    if (s.state?.deskAsk === 'remote') {
-      const row = { id: ID, node: DTERM_NODE, partner_id: PID(DTERM_NODE, 'demo'), window_name: 'demo', prompt_text: TEXT, complete: true, options: offer.options, options_full: FULL, risk: offer.risk, body_hash: HASH, expires_at: new Date(Date.now() + 600000).toISOString() }
-      const members = [{ ...DTERM_MEMBERS[0], agents: [{ ...DTERM_MEMBERS[0].agents[0], detail: '等你回答：權限' }] }]
+    if (s.state?.deskAsk === 'login') return { partner_ask_offer: LOGIN, partner_ask_choose: null, perm_req_list: { requests: [], recent: [] } }
+    if (s.state?.deskAsk === 'remote' || s.state?.deskAsk === 'loginRemote') {
+      const login = s.state.deskAsk === 'loginRemote'
+      const asked = login ? { ...LOGIN, ask_kind: 'login' } : { prompt_text: TEXT, options: offer.options, options_full: FULL, risk: offer.risk }
+      const row = { id: ID, node: DTERM_NODE, partner_id: PID(DTERM_NODE, 'demo'), window_name: 'demo', complete: true, body_hash: HASH, expires_at: new Date(Date.now() + 600000).toISOString(), ...asked }
+      const members = [{ ...DTERM_MEMBERS[0], agents: [{ ...DTERM_MEMBERS[0].agents[0], detail: login ? '需要登入' : '等你回答：權限' }] }]
       return { relay_list: { members }, store_load: storeWithMe(t, DTERM_ME), perm_req_list: { requests: [row], recent: [] }, perm_req_decide: { ok: true, status: 'decided' } }
     }
     return undefined
