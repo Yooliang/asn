@@ -141,7 +141,13 @@ export const SettingsPanel = {
     }
     onBeforeUnmount(() => leaveView())
     watch(() => view.value === 'tasks' && !curDev.value?.self, gone => { if (gone) backToList() })
-    const removeNow = () => { const k = curDev.value?.key; if (!k) return; act('device-remove', k); backToList() }
+    const removeNow = () => {
+      const k = curDev.value?.key
+      if (!k) return
+      if (!canRemoveRow(curDev.value)) { console.info('[ASN] 移除設備：這台現在不能移除（在線或已移除），沒有送出', k); return }
+      act('device-remove', k)
+      backToList()
+    }
     watch(() => curDev.value?.key, () => { askRevoke.value = false })
     watch(() => props.dev, key => { if (key === picked.value) return; if (key) openInfo(key); else backToList() })
     watch(picked, key => emit('dev', key))
