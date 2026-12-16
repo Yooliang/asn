@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { kindOf, scopeOf } from '../../../ci/scope.mjs'
 import { importSpecs } from '../helpers/import-specs.mjs'
+import { SKINS } from '../../ui/lib/settings/skin.mjs'
 
 const repo = new URL('../../../', import.meta.url)
 const exists = f => fs.existsSync(new URL(f, repo))
@@ -212,8 +213,29 @@ test('#3486 預覽站檢查的工作：看 changes 的 preview、只在 PR 跑�
   assert.match(job, /needs: changes\n/)
   assert.match(job, /if: needs\.changes\.outputs\.preview == 'true'/)
   assert.match(job, /\bgithub\.event_name\b.*\bpull_request\b/)
-  assert.ok(job.indexOf('node site_demo/build.mjs') > 0 && job.indexOf('node site_demo/build.mjs') < job.indexOf('node site_demo/check.mjs --skin aero'), '要先建再檢查')
+  assert.ok(job.indexOf('node site_demo/build.mjs') > 0 && job.indexOf('node site_demo/build.mjs') < job.indexOf('node site_demo/check.mjs --skin ${{ matrix.skin }}'), '要先建再檢查')
   assert.ok(job.indexOf('node release/prep.mjs') < job.indexOf('node site_demo/build.mjs'), '建之前要先產 vendor')
   assert.doesNotMatch(job.replace(/^\s*#.*$/gm, ''), /continue-on-error|\|\| true/)
   assert.match(wf, /preview: \$\{\{ steps\.diff\.outputs\.preview \}\}/)
+})
+
+test('#4378 預覽站檢查三套外觀都跑：矩陣清單與 SKINS 全等，彙總守必過檢查名稱', () => {
+  const wf = fs.readFileSync(new URL('.github/workflows/asn-ui-shots.yml', repo), 'utf8').replace(/\r\n/g, '\n')
+  const bare = wf.replace(/^\s*#.*$/gm, '')
+  const job = bare.match(/^  web-preview:\n([\s\S]*?)(?=^  \S|(?![\s\S]))/m)?.[1] ?? ''
+  assert.ok(job, '找不到 web-preview 工作')
+  const list = job.match(/^\s+skin: \[([^\]]*)\]/m)?.[1].split(',').map(x => x.trim()).filter(Boolean) ?? []
+  assert.deepEqual([...list].sort(), [...SKINS].sort(), '矩陣外觀清單要與 SKINS 全等（無多、無少、無重複）')
+  assert.match(job, /fail-fast: false/)
+  assert.match(job, /^\s+name: 預覽站瀏覽器檢查（\$\{\{ matrix\.skin \}\}）$/m)
+  assert.doesNotMatch(job, /check\.mjs --skin (?!\$\{\{ matrix\.skin \}\})/, '檢查指令不准寫死某一套外觀')
+  const gate = bare.match(/^  web-preview-gate:\n([\s\S]*?)(?=^  \S|(?![\s\S]))/m)?.[1] ?? ''
+  assert.ok(gate, '找不到 web-preview-gate 彙總工作')
+  assert.match(gate, /^\s+name: 預覽站瀏覽器檢查$/m)
+  assert.equal([...bare.matchAll(/^\s+name: 預覽站瀏覽器檢查$/gm)].length, 1, '必過檢查名稱只能有一個工作')
+  assert.match(gate, /needs: \[changes, web-preview\]/)
+  assert.match(gate, /if: always\(\) && github\.event_name == 'pull_request'/)
+  assert.match(gate, /needs\.web-preview\.result/)
+  assert.match(gate, /needs\.changes\.outputs\.preview/)
+  assert.doesNotMatch(gate, /continue-on-error|\|\| true/)
 })
