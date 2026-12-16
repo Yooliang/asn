@@ -117,7 +117,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .partner-display legend{padding:0 4px;font-size:12px;font-weight:600}
 .partner-display-opt{display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer}
 .partner-display-opt.off{opacity:.55;cursor:default}
-.partner-display-note{flex-basis:100%;margin:0;font-size:12px;color:var(--muted)}
+.partner-display .asn-note{flex-basis:100%}
 .partner-models{display:flex;flex-wrap:wrap;gap:6px}
 .pmodel{border:1px solid;border-radius:4px;padding:6px 8px;cursor:pointer;display:flex;align-items:center;gap:6px;font-size:12px}
 .pmodel.on{font-weight:600}
