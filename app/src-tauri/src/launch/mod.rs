@@ -315,15 +315,42 @@ pub fn launch_error_text(e: &str, signed: bool) -> String {
     .into()
 }
 
-/// 各電腦的啟動設定。有登入就帶本人簽章（#380：成員角色的電腦不帶會被後台擋 403）；沒登入照舊不帶，擁有者角色的電腦一樣查得到
 pub async fn relay_launchers(relay: &Relay, ids: Option<Vec<String>>, token: Option<&str>) -> Result<Value, String> {
     let body = ids.map(|v| json!({ "ids": v }));
     relay.api_signed("launchers", body, token).await
 }
 
+pub async fn relay_launch_cancel(relay: &Relay, id: &str, token: Option<&str>, log: &(dyn Fn(String) + Sync)) -> Result<Value, String> {
+    let signed = token.is_some_and(|t| !t.is_empty());
+    let body = crate::relay::build_launch_cancel_body(id)?;
+    relay.api_signed("launch_cancel", Some(body), token).await.map_err(|e| {
+        log(format!("取消開窗失敗：{e}（{}）", if signed { "有帶本人簽章" } else { "沒登入，沒帶簽章" }));
+        launch_cancel_error_text(&e, signed)
+    })
+}
+
+pub fn launch_cancel_error_text(e: &str, signed: bool) -> String {
+    if crate::err_code::is_connect_failed(e) || e.contains(crate::err_code::READ_BROKEN) {
+        return "連不上收發室，請確認網路後再試一次".into();
+    }
+    let code = e.split("HTTP").nth(1).map(|r| r.trim().splitn(2, ' ').nth(1).unwrap_or("").trim()).unwrap_or("");
+    let status = e.split("HTTP").nth(1).map(|r| r.trim().split(' ').next().unwrap_or("")).unwrap_or("");
+    match code {
+        "forbidden" if !signed => "這台還沒登入帳號，請先登入後再試（要取消別台的開窗得先登入）",
+        "forbidden" => "這台沒有權限取消那次開窗，請確認兩台登入同一個帳號",
+        "not_found" => "找不到這次開窗的紀錄，可能已經處理完了，請看名單確認",
+        "rate_limited" => "這台設備這個小時取消太多次了，請稍後再試",
+        "bad_request" => crate::relay::BAD_REQUEST_TEXT,
+        "internal" => "收發室發生錯誤，請稍後再試",
+        _ if status == "401" => "登入過期了，請重新登入後再試",
+        _ => "取消沒送出，請稍後再試",
+    }
+    .into()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::launch_error_text;
+    use super::{launch_cancel_error_text, launch_error_text};
     use super::config::{canonical_launch_cwd, valid_partner_name};
     use super::with_effective_max;
     use serde_json::json;
@@ -367,8 +394,25 @@ mod tests {
     }
 
     #[test]
+    fn _3891_取消開窗錯誤_全部換成白話() {
+        let all = [
+            ("launch_cancel HTTP 403 forbidden", true, "這台沒有權限取消那次開窗，請確認兩台登入同一個帳號"),
+            ("launch_cancel HTTP 403 forbidden", false, "這台還沒登入帳號，請先登入後再試（要取消別台的開窗得先登入）"),
+            ("launch_cancel HTTP 404 not_found", true, "找不到這次開窗的紀錄，可能已經處理完了，請看名單確認"),
+            ("launch_cancel HTTP 429 rate_limited", true, "這台設備這個小時取消太多次了，請稍後再試"),
+            ("launch_cancel HTTP 500 internal", true, "收發室發生錯誤，請稍後再試"),
+            ("launch_cancel HTTP 401", true, "登入過期了，請重新登入後再試"),
+            ("launch_cancel HTTP 502", true, "取消沒送出，請稍後再試"),
+        ];
+        for (raw, signed, want) in all {
+            let got = launch_cancel_error_text(raw, signed);
+            assert_eq!(got, want, "{raw}");
+            assert!(!got.contains("HTTP") && !got.contains("launch_cancel"), "{raw} → {got}");
+        }
+    }
+
+    #[test]
     fn 設定頁讀到的上限跟實際擋的同一個來源() {
-        // 沒改過：生效值是 launcher.json 寫的；連那個也沒有就是 6。生效值放在另一個欄位，存檔原有的欄位一個都不動
         assert_eq!(with_effective_max(json!({ "cwdAllow": ["D:\\w"] }), Some(3)), json!({ "cwdAllow": ["D:\\w"], "maxPerHourEffective": 3 }));
         assert_eq!(with_effective_max(json!({}), None), json!({ "maxPerHourEffective": 6 }));
         assert_eq!(with_effective_max(serde_json::Value::Null, None), json!({ "maxPerHourEffective": 6 }));
