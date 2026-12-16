@@ -337,7 +337,7 @@ test('訂閱：每次變動通知一次；退訂後不再通知；訂閱者出�
   bar.dispose(); assert.equal(bar.current(), null); assert.equal(clock.pending(), 0)
 })
 
-test('沒傳秒數：成功與一般訊息 5 秒；失敗用結果提示的算法（toastDuration：6 秒起，依字數最多 12 秒）；呼叫端傳了就照呼叫端的', () => {
+test('沒傳秒數：成功與一般訊息 5 秒；失敗依字數（failHoldMs：6 秒起，最多 12 秒）；呼叫端傳了就照呼叫端的', () => {
   const { bar, clock } = make()
   bar.show({ key: 'ok', text: '已存到：十二月電費單.pdf', tone: 'ok' })
   clock.advance(BAR_SECONDS_DEFAULT * 1000 - 1); assert.ok(bar.current()); clock.advance(1); assert.equal(bar.current(), null, '成功 5 秒')

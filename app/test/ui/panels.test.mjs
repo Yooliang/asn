@@ -42,7 +42,7 @@ test('標題：「指引：<標題>」「設定：<分類名>」；認不得的�
   assert.equal(panelTitle('setting', ''), '設定')
   assert.equal(panelItem('guide', 'nope'), null)
   assert.equal(panelItem('other', 'look'), null)
-  assert.deepEqual(panelTabItem('setting', 'voice'), { id: '@setting', panel: 'setting', nick: '設定：語音', status: '', unread: 0 })
+  assert.deepEqual(panelTabItem('setting', 'voice'), { id: '@setting', panel: 'setting', nick: '設定：提醒與聲音', status: '', unread: 0 })
 })
 
 test('整合模式：各最多一個分頁，點另一項是換內容（分頁不增加）並切過去', () => {

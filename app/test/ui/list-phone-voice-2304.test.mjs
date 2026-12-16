@@ -118,7 +118,7 @@ test('#2304 守門：清單頁在手機上的語音設定接到手機偏好，�
   assert.match(open, /if \(isPhone \? phoneVoice\.autoSpeak\(n, \{ foreground: document\.visibilityState === 'visible', calling: callBeats\.anyCall\(\) \}\) : shouldAutoSpeak\(n, voiceCfg, me\.status\)/)
   assert.match(list, /case 'voice-save': if \(isPhone\) phoneVoice\.set\(value\); else await saveVoice\(value\)/)
   assert.match(list, /voice: isPhone \? phoneVoice\.view\(\) :/)
-  assert.match(list, /narrowSet\.panel\?\.catKey === 'voice'[^\n]*phoneVoice\.load\(\)/, '打開語音頁才讀聲音清單')
+  assert.match(list, /narrowSet\.panel\?\.catKey === 'notify'[^\n]*phoneVoice\.load\(\)/, '打開「提醒與聲音」才讀聲音清單')
   assert.match(sub, /ttsAuto: \(isPhone \? phoneVoice\.cfg\(\) : voiceCfg\)\.tts_auto/)
   assert.match(panel, /:voices-failed="st\.voice\.voicesFailed === true"/)
   assert.equal(list.split('phonePrefsSaver(').length - 1, 0, '手機偏好的存檔只建一份（在 chat-open）')

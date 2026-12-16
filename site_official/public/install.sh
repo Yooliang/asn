@@ -386,8 +386,8 @@ start_service() {
 }
 
 main() {
-  base=https://asn-download.web.app
-  site=https://asnmessenger.web.app
+  base=https://download.myasn.app
+  site=https://www.myasn.app
   script_url=$site/install.sh
   system_dir=/usr/local/bin
   unit_dir=/etc/systemd/system

@@ -51,8 +51,9 @@ import {
 } from './startup-prefs.mjs'
 import {
   avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, openedRooms, pane, pendingRows,
-  pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack
+  pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack, narrowSheetNav, setChatBack
 } from './core-roster.mjs'
+import { afterGroupRecord } from './narrow-claim-back.mjs'
 import { createNarrowGoto } from '../../lib/roster/narrow-goto.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
 import { launchPending, launchersPace, refreshLaunchersOnBell, replacePace, stopBeingViewed } from './launch-state.mjs'
@@ -131,7 +132,7 @@ export async function decideCard(chatId, cardId, approve) {
 }
 export const groupFlow = createGroupFlow({
   api: groupApi, copy: copyText, reactive,
-  openRoom: rid => void openChat(`room:${rid}`),
+  openRoom: rid => afterGroupRecord(narrowSheetNav, () => void openChat(`room:${rid}`)),
   refreshRooms: () => refreshRooms('groupFlow'),
   getFriends: () => friends.value,
   getRoom: rid => hub.raw(rid),
@@ -197,13 +198,18 @@ function openNoticeFromChat() {
   return openNoticeRow(ui.mode === 'merged' ? (noticeAll.value[0]?.key ?? '') : '')
 }
 
-// 群組裡點成員（#1515）：用成員的夥伴代號換成一對一夥伴 id，在夥伴名單裡就照從名單點進去一樣開（整合模式開分頁、分離模式開視窗）；找不到回 false（畫面自己說明）
 export function openMember(key, partnerId) {
   const id = memberFriendId(key, partnerId, core.friends)
   if (!id) return false
+  if (ui.mode === 'merged') narrowBack.jump(ui.active, id)
   void openChat(id)
   return true
 }
+setChatBack(id => {
+  if (!ui.tabs.includes(id)) return false
+  activateTab(id)
+  return true
+})
 export async function openChat(id) {
   if (isRoomChat(id)) return openRoomChat(id)
   if (id === NOTICE_ID || id === NOTICE_TAB) return openNoticeFromChat()
