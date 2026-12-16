@@ -1,7 +1,7 @@
 // 設定頁第一頁（個人）裡的「登入狀態」區塊：未登入顯示登入鈕；已登入顯示 email 與我的名字（登出鈕在同一頁最下面，見 LogoutPanel）（綁定是登入後自動做的，沒有按鈕）。
 // 自己呼叫 Rust 指令（登入狀態與權杖都在 Rust 端，不經名單樞紐的設定快照）；整合模式與分離視窗共用。
 // 這個檔在 node 也要能載入（測試），所以 Vue 與 Tauri 只在元件 setup 裡才取用。
-import { LOGOUT_CANCEL_LABEL, LOGOUT_DONE_TEXT, LOGOUT_NOTE, LOGOUT_ONLY_LABEL, LOGOUT_STOP_AUTOSTART_NOTE, LOGOUT_STOP_DONE_TEXT, LOGOUT_STOP_LABEL, LOGOUT_STOP_NOTE, PROVIDERS, accountView, errorText } from './login.mjs'
+import { LOGOUT_CANCEL_LABEL, LOGOUT_DONE_TEXT, LOGOUT_NOTE, LOGOUT_ONLY_LABEL, LOGOUT_PHONE_NOTE, LOGOUT_STOP_AUTOSTART_NOTE, LOGOUT_STOP_DONE_TEXT, LOGOUT_STOP_LABEL, LOGOUT_STOP_NOTE, PROVIDERS, accountView, errorText } from './login.mjs'
 import { authApi, autostartApi } from '../core/tauri.mjs'
 import { checkName } from '../onboard/onboard.mjs'
 import { accountDisplayName } from '../mobile/mobile.mjs'
@@ -87,13 +87,12 @@ export const LogoutPanel = {
   props: { autostart: { type: Boolean, default: true }, beforeLogout: { type: Function, default: null } },
   emits: ['changed'],
   setup(props, { emit }) {
-    const { ref, onMounted } = globalThis.Vue
+    const { ref, computed, onMounted } = globalThis.Vue
     const signedIn = ref(false), busy = ref(false), msg = ref(''), asking = ref(false), autostartOn = ref(false)
+    const phone = computed(() => !props.autostart)
     const refresh = async () => { try { signedIn.value = !!(await authApi.status())?.signed_in } catch (e) { msg.value = errorText(e) } }
-    // 按「登出」先說明收發信會怎樣，再由本人選：只登出（預設）、登出並結束 ASN、取消
     const ask = () => {
       if (busy.value) return
-      if (!props.autostart) return logout(false)
       asking.value = true; msg.value = ''
     }
     const cancel = () => { asking.value = false }
@@ -113,11 +112,12 @@ export const LogoutPanel = {
     // 有設開機自動啟動：關閉 ASN 後下次開機會自己開，要讓人知道
     const loadAutostart = async () => { if (!props.autostart) return; try { autostartOn.value = (await autostartApi.get()) === true } catch { autostartOn.value = false } }
     onMounted(() => { void refresh(); void loadAutostart() })
-    return { signedIn, busy, msg, asking, autostartOn, ask, cancel, logout, LOGOUT_NOTE, LOGOUT_ONLY_LABEL, LOGOUT_STOP_LABEL, LOGOUT_STOP_NOTE, LOGOUT_STOP_AUTOSTART_NOTE, LOGOUT_CANCEL_LABEL }
+    return { signedIn, busy, msg, asking, autostartOn, phone, ask, cancel, logout, LOGOUT_NOTE, LOGOUT_PHONE_NOTE, LOGOUT_ONLY_LABEL, LOGOUT_STOP_LABEL, LOGOUT_STOP_NOTE, LOGOUT_STOP_AUTOSTART_NOTE, LOGOUT_CANCEL_LABEL }
   },
   template: `<div class="logout-set" v-if="signedIn || msg">
       <div class="av-btns" v-if="signedIn && !asking"><asn-button state="danger" :disabled="busy" @click="ask">登出</asn-button></div>
-      <div class="logout-ask" v-if="signedIn && asking" role="alertdialog" aria-label="確認登出">
+      <asn-confirm v-if="signedIn && asking && phone" danger :text="LOGOUT_PHONE_NOTE" yes="登出" :no="LOGOUT_CANCEL_LABEL" :busy="busy" @yes="logout(false)" @no="cancel"></asn-confirm>
+      <div class="logout-ask" v-if="signedIn && asking && !phone" role="alertdialog" aria-label="確認登出">
         <small>{{ LOGOUT_NOTE }}</small>
         <small>{{ LOGOUT_STOP_NOTE }}<template v-if="autostartOn"> {{ LOGOUT_STOP_AUTOSTART_NOTE }}</template></small>
         <asn-actions>
