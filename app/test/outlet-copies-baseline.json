@@ -39,7 +39,6 @@
  "app/ui/lib/notice/notice.mjs": 1,
  "app/ui/lib/partner/partner-notice.mjs": 1,
  "app/ui/lib/partner/partner-ops-ui.mjs": 1,
- "app/ui/lib/rooms/group-sheet.mjs": 1,
  "app/ui/parts/phone-frame.mjs": 1,
  "app/ui/lib/settings/settings-panel.mjs": 1,
  "app/ui/lib/tasks/task-manager.mjs": 1,
