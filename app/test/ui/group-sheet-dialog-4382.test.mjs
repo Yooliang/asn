@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import * as groups from '../../ui/lib/rooms/groups.mjs'
 import { createGroupFlow } from '../../ui/lib/rooms/group-flow.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
@@ -89,4 +91,66 @@ test('#4382 隱私說明只有一個常數：建立、邀請「？」、加入�
     t.flow.close(); await reopen(t, f => f.openInvite({ type: 'friend', friend: FRIEND }))
     assert.equal(await help(), '原本的一對一對話不受影響；' + groups.PRIVACY_NOTE, '一對一邀請的「？」')
   } finally { t.m.unmount() }
+})
+
+const THEMES = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui', 'themes')
+const readCss = rel => fs.readFileSync(path.join(THEMES, rel), 'utf8').replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '')
+
+function cssRules(text) {
+  const top = []
+  const media = []
+  let i = 0
+  while (i < text.length) {
+    const open = text.indexOf('{', i)
+    if (open < 0) break
+    const head = text.slice(i, open).trim()
+    if (head.startsWith('@media')) {
+      let depth = 1, j = open + 1
+      while (j < text.length && depth > 0) { if (text[j] === '{') depth++; else if (text[j] === '}') depth--; j++ }
+      for (const r of cssRules(text.slice(open + 1, j - 1)).top) media.push({ ...r, media: head })
+      i = j
+      continue
+    }
+    const close = text.indexOf('}', open)
+    top.push({ selectors: head.split(',').map(s => s.trim()), body: text.slice(open + 1, close) })
+    i = close + 1
+  }
+  return { top, media }
+}
+
+function specificity(sel) {
+  const s = sel.replace(/:has\([^)]*\)/g, '')
+  const ids = (s.match(/#[\w-]+/g) ?? []).length
+  const cls = (s.match(/\.[\w-]+|\[[^\]]*\]|:(?!:)[\w-]+/g) ?? []).length
+  const types = (s.replace(/\[[^\]]*\]|[.#:][\w-]+/g, ' ').match(/[a-z][\w-]*/gi) ?? []).length
+  return ids * 10000 + cls * 100 + types
+}
+
+const declOf = (body, prop) => body.match(new RegExp(`(?:^|;)${prop}:([^;]+)`))?.[1]?.trim() ?? null
+const bestFor = (rules, match, prop) => rules
+  .flatMap(r => r.selectors.filter(match).map(sel => ({ sel, spec: specificity(sel), value: declOf(r.body, prop) })))
+  .filter(x => x.value !== null)
+  .sort((a, b) => b.spec - a.spec)[0] ?? null
+
+test('#4382 現代與 LINE 外觀下，窄版群組對話框仍是上方兩角圓、只有上框；寬版維持 10px 四角', () => {
+  const skin = cssRules(readCss('shared/skin-common.css'))
+  const group = cssRules(readCss('base/group.css'))
+  const onDlg = sel => /\.dlg$/.test(sel)
+  const onPanel = sel => /\.gs-panel$/.test(sel)
+  const skinRadius = bestFor(skin.top, onDlg, 'border-radius')
+  const skinBorder = bestFor(skin.top, onDlg, 'border')
+  assert.ok(skinRadius && skinBorder, '外觀檔應該有替 .dlg 設圓角與框線的規則')
+  const narrowRadius = bestFor(group.top, onPanel, 'border-radius')
+  const narrowWidth = bestFor(group.top, onPanel, 'border-width')
+  assert.ok(narrowRadius.spec > skinRadius.spec, `窄版圓角的選擇器 ${narrowRadius.sel} 權重要高過外觀的 ${skinRadius.sel}`)
+  assert.ok(narrowWidth.spec > skinBorder.spec, `窄版框線的選擇器 ${narrowWidth.sel} 權重要高過外觀的 ${skinBorder.sel}`)
+  assert.equal(narrowRadius.value, '14px 14px 0 0')
+  assert.equal(narrowWidth.value, '1px 0 0')
+  const wideRules = group.media.filter(r => /min-width:\s*780px/.test(r.media))
+  const wideRadius = bestFor(wideRules, onPanel, 'border-radius')
+  const wideWidth = bestFor(wideRules, onPanel, 'border-width')
+  assert.ok(wideRadius.spec >= narrowRadius.spec, '寬版圓角要蓋得過窄版那條')
+  assert.ok(wideWidth.spec >= narrowWidth.spec, '寬版框線要蓋得過窄版那條')
+  assert.equal(wideRadius.value, '10px')
+  assert.equal(wideWidth.value, '1px')
 })
