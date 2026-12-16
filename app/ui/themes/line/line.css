@@ -84,10 +84,8 @@
 :root[data-skin="line"] .ad.link:hover{filter:none;background:var(--ls-hover)}
 :root[data-skin="line"] .ad-new{top:6px;right:8px;left:auto;width:auto;padding:0 7px;transform:none;border-radius:999px;background:var(--ls-soft);color:var(--accent);font:600 10px/16px var(--font-ui);letter-spacing:.04em;text-shadow:none;box-shadow:none}
 
-/* ---------- #1421 B 之三：手機對話頂端（左返回、中間名牌、右看終端；其他動作點名牌開「⋯」選單） ---------- */
 :root[data-skin="line"] .m-plate-head > .m-pic,:root[data-skin="line"] .m-plate-head > .m-head-tx,:root[data-skin="line"] .m-plate-head > .m-head-more{display:none}
 :root[data-skin="line"] .m-plate-head .m-head-term.on{border-color:var(--accent);background:var(--ls-soft)}
-/* 「看終端」搬到頂端右邊了，下方工具列那顆收起來（同一個切換，不重複） */
 :root[data-skin="line"] .m-chat .m-term-switch{display:none}
 :root[data-skin="line"] .compose-row{padding:var(--sp-2) var(--sp-3);border-top:1px solid #e6e4df;background:var(--panel)}
 :root[data-skin="line"] .compose-main{position:relative;flex:1;flex-direction:row;align-items:flex-end;gap:6px;box-sizing:border-box;width:100%;max-width:none;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
@@ -281,7 +279,7 @@
 :root[data-skin="line"] .mbtn:hover{background:var(--ls-hover)}
 :root[data-skin="line"] .mbtn.mbtn-offline{border:1px solid var(--line);background:var(--panel)}
 :root[data-skin="line"] .mbtn.mbtn-call[aria-disabled="true"]{opacity:.45;cursor:default}
-:root[data-skin="line"] .mbtn.mbtn-wake{color:#c4463d}   /* 離線可喚醒：紅色喚醒圖示（#1866） */
+:root[data-skin="line"] .mbtn.mbtn-wake{color:#c4463d}
 :root[data-skin="line"] .shell.only-chat:has(.mbar-back) .tabbar{display:none}
 
 :root[data-skin="line"] .m-chat .m-plate-head,:root[data-skin="line"] .m-chat.is-room .m-plate-head:has(.m-head-offline){display:flex;grid-template-columns:none;gap:2px;padding:6px var(--sp-2) 6px var(--sp-1)}
@@ -337,17 +335,11 @@
 :root[data-skin="line"] #app.win .tb-bottom .compose-main.lc-row .composer:where(:not(.m-chat *)){padding:var(--sp-2) var(--sp-2) var(--sp-1)}
 :root[data-skin="line"] #app.win .compose-main.lc-row .mc-plus:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row .lc-photo:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row .lc-emo:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row .lc-more:where(:not(.m-chat *)){display:none}
 :root[data-skin="line"] #app.win .compose-main.lc-row > .reply-bar:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row > .voice-install:where(:not(.m-chat *)){bottom:calc(100% + 8px)}
-/* 1. 有表格的訊息：.l-line 是直排 flex 的子項，原本照內容撐寬（表格多寬它就多寬），泡泡跑出螢幕；限制在 .m-main 裡，表格在泡泡裡左右滑（.md-tablewrap 本來就是 overflow-x:auto） */
 :root[data-skin="line"] .l-line{max-width:100%}
-/* 2. 手機一般泡泡最大寬度放寬到約 80%：.m-main 裡除了泡泡還有旁邊的時間（約 49px）和間距 6px，所以多給 56px，泡泡本身才有八成寬（表格、程式碼、檔案卡、照片照舊 100%） */
 :root[data-skin="line"] .m-chat .msg .m-main{max-width:min(100%,calc(80% + 56px))}
-/* 3. 對話頁（一對一、群組）的標題列一律藍底（設定的子頁也用 .m-chathead，不動）：原本 .m-head:not(.is-busy):not(.is-offline) 的淺灰比 .m-chathead 的藍底權重高，群組（和在線的一對一）都被蓋成淺灰 */
 :root[data-skin="line"] .m-chat .m-head.m-chathead:not(.is-busy):not(.is-offline){background:var(--line-bg)}
-/* 5. 標題列下面那條白色細線是對話區 .pane 的上框線：拿掉，標題列跟對話區的藍色連成一片 */
 :root[data-skin="line"] .m-chat > .pane{border-top:0}
-/* 4. 輸入列圖示鈕的灰色圓底：是 :hover 的底色。手機點過之後 WebView 會一直留著 :hover，看起來像停在按下的狀態；手機的對話頁（.m-chat）沒有滑鼠游標，不畫 :hover 底色 */
 :root[data-skin="line"] .m-chat .compose-main .lc-photo:hover:not(:disabled),:root[data-skin="line"] .m-chat .compose-main .mc-plus:hover:not([aria-expanded="true"]),:root[data-skin="line"] .m-chat .compose-main .mc-dict:hover:not(:disabled):not(.rec),:root[data-skin="line"] .m-chat .compose-main .lc-more:hover,:root[data-skin="line"] .m-chat .compose-main .lc-emo:hover:not(:disabled){background:transparent}
-/* 6. 聽寫：不顯示「準備中…」「聆聽中…」字樣，準備中淡紅、聆聽中正紅；按鈕固定 40px，旁邊的輸入框和按鈕不會被擠動 */
 :root[data-skin="line"] .m-chat .compose-main .mc-dict{width:40px;min-width:40px}
 :root[data-skin="line"] .m-chat .compose-main .mc-dict.rec{background:transparent;color:#e0352b}
 :root[data-skin="line"] .m-chat .compose-main .mc-dict.busy{opacity:1;background:transparent;color:#f3a29b}
