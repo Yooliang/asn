@@ -167,7 +167,7 @@ import { useTabsPrefs } from './use-tabs-prefs.mjs'
 import { useDevicesVoice } from './use-devices-voice.mjs'
 import { useDeskAsk } from './use-desk-ask.mjs'
 import { useNarrowChat } from './use-narrow-chat.mjs'
-import { bindNarrowClaimBack } from './narrow-claim-back.mjs'
+import { bindNarrowBoxBack, bindNarrowClaimBack } from './narrow-claim-back.mjs'
 import { useNarrowAsks } from './use-narrow-asks.mjs'
 import { createBackfill, createNarrowPtr, makePtrZone } from '../../lib/mobile/pull-refresh.mjs'
 import { lastWords } from '../../lib/mobile/mobile.mjs'
@@ -262,6 +262,7 @@ const app = createApp({
     bindBanner(watch, 'update_failed', () => ({ on: upd.phase === 'failed', slots: { text: upd.error } }), { onAction: installUpdate })
     const cloudClaim = createCloudClaim({ api: cloudApi, reactive })
     bindNarrowClaimBack({ flow: cloudClaim, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate } })
+    bindNarrowBoxBack('partner-op', { state: opDlg, hide: closeOpDlg }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     const { dev: wideDev, shown: wideDeviceShown } = useWideDevice({ ui, paneOnly, view, deviceTree: computed(() => withCloudKeys(deviceTree.value, cloudClaim)), tabId: panelTabId('setting'), catOf: () => normalizeCatKey(ui.panel.setting) })
     const narrowAsks = reactive(useNarrowAsks({
       reactive, enabled: () => isPhone, drawerEnabled: () => accountAuthApi?.supported?.() === true, askApi: mobileAskApi, accountAuth: accountAuthApi, verifyApi: isPhone ? knownPeers : makeDeskPeerVerify(),
