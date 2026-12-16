@@ -42,7 +42,10 @@ const PASS_THROUGH = {
   'ui/lib/notice/notice-d-store.mjs': new Set(['D_KEY', 'D_KEEP_MS', 'D_MAX', 'pruneEntries', 'readEntries']),
 }
 
-const REGEX_AFTER_WORD = new Set(['return', 'typeof', 'case', 'delete', 'void', 'in', 'instanceof', 'new', 'yield', 'await', 'else', 'do', 'of'])
+const REGEX_AFTER_WORD = new Set(['return', 'typeof', 'case', 'delete', 'void', 'in', 'instanceof', 'new', 'yield', 'await', 'else', 'do', 'of', 'throw', 'default', 'extends'])
+const IDENT = String.raw`[$_\p{ID_Start}][$\u200C\u200D\p{ID_Continue}]*`
+const IDENT_RE = new RegExp(`^${IDENT}`, 'u')
+const EXPORT_AT = String.raw`(?:^|(?<=[;{}]))[ \t]*export`
 const CONTINUES_AFTER_WORD = new Set(['instanceof', 'in', 'typeof', 'void', 'delete', 'new', 'await', 'yield'])
 
 function regexAllowed(prevChar, prevWord) {
@@ -164,7 +167,7 @@ function splitClause(inner) {
 }
 
 function namedParts(part) {
-  const m = /^\s*(?:(["'])([\s\S]*?)\1|([\w$]+))(?:\s*\bas\b\s*(?:(["'])([\s\S]*?)\4|([\w$]+)))?\s*$/.exec(part)
+  const m = new RegExp(String.raw`^\s*(?:(["'])([\s\S]*?)\1|(${IDENT}))(?:\s*\bas\b\s*(?:(["'])([\s\S]*?)\4|(${IDENT})))?\s*$`, 'u').exec(part)
   if (!m) return [part.trim().replace(/^['"`]|['"`]$/g, '')]
   const first = m[2] ?? m[3]
   const second = m[5] ?? m[6]
@@ -266,6 +269,7 @@ function patternNames(src, start) {
       const closer = src[i] === '{' ? '}' : ']'
       i++
       while (i < src.length) {
+        const before = i
         skipWs()
         if (src[i] === closer) { i++; return }
         if (src[i] === ',') { i++; continue }
@@ -288,21 +292,29 @@ function patternNames(src, start) {
             if (src[i] === ':') i++
             parsePattern()
           } else {
-            const prop = /^[\w$]+/.exec(src.slice(i))?.[0] ?? ''
-            i += prop.length
-            skipWs()
-            if (src[i] === ':') { i++; parsePattern() }
-            else if (prop) found.push(prop)
+            const prop = IDENT_RE.exec(src.slice(i))?.[0] ?? ''
+            if (prop) {
+              i += prop.length
+              skipWs()
+              if (src[i] === ':') { i++; parsePattern() }
+              else found.push(prop)
+            } else {
+              const key = /^[^\s:,=}\]]+/.exec(src.slice(i))?.[0] ?? ''
+              i += key.length
+              skipWs()
+              if (src[i] === ':') { i++; parsePattern() }
+            }
           }
         } else parsePattern()
         skipWs()
         if (src[i] === '=') { i++; i = expressionEnd(src, i) }
         skipWs()
         if (src[i] === ',') i++
+        if (i === before) i++
       }
       return
     }
-    const bound = /^[\w$]+/.exec(src.slice(i))?.[0] ?? ''
+    const bound = IDENT_RE.exec(src.slice(i))?.[0] ?? ''
     if (bound) { found.push(bound); i += bound.length }
   }
   parsePattern()
@@ -319,7 +331,7 @@ function declaratorNames(src, start) {
       found.push(...bound)
       i = end
     } else {
-      const bound = /^[\w$]+/.exec(src.slice(i))?.[0] ?? ''
+      const bound = IDENT_RE.exec(src.slice(i))?.[0] ?? ''
       if (!bound) break
       found.push(bound)
       i += bound.length
@@ -338,14 +350,14 @@ export function underlyingExports(src) {
   const entries = []
   let seq = 0
   const add = (at, shown) => { if (shown) entries.push([at, seq++, shown]) }
-  for (const m of clean.matchAll(/^[ \t]*export\s+(?:async\s+)?(?:function\*?\s*|class\s+)([\w$]+)/gm)) add(m.index, m[1])
-  for (const m of clean.matchAll(/^[ \t]*export\s+(?:const|let|var)\s+/gm)) for (const shown of declaratorNames(clean, m.index + m[0].length)) add(m.index, shown)
-  for (const m of clean.matchAll(/^[ \t]*export\s*\{([^}]*)\}/gm)) {
+  for (const m of clean.matchAll(new RegExp(String.raw`${EXPORT_AT}\s+(?:async\s+)?(?:function\*?\s*|class\s+)(${IDENT})`, 'gmu'))) add(m.index, m[1])
+  for (const m of clean.matchAll(new RegExp(String.raw`${EXPORT_AT}\s+(?:const|let|var)\s+`, 'gm'))) for (const shown of declaratorNames(clean, m.index + m[0].length)) add(m.index, shown)
+  for (const m of clean.matchAll(new RegExp(String.raw`${EXPORT_AT}\s*\{([^}]*)\}`, 'gm'))) {
     for (const part of splitClause(m[1])) add(m.index, namedParts(part).at(-1))
   }
-  const fallback = /^[ \t]*export\s+default\b/m.exec(clean)
+  const fallback = new RegExp(String.raw`${EXPORT_AT}\s+default\b`, 'm').exec(clean)
   if (fallback) add(fallback.index, 'default')
-  const star = /^[ \t]*export\s*\*/m.exec(clean)
+  const star = new RegExp(String.raw`${EXPORT_AT}\s*\*`, 'm').exec(clean)
   if (star) add(star.index, '*')
   return entries.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(e => e[2])
 }
@@ -359,7 +371,7 @@ export function bypassImports(src, fromDir, targetPath) {
   if (!drawing) return false
   const hits = spec => spec.startsWith('.') && rel(path.resolve(fromDir, spec)) === targetPath
   const clean = stripComments(src)
-  for (const m of clean.matchAll(/\b(?:import|export)\s*(\{[^}]*\}|\*(?:\s*as\s*[\w$]+)?|[\w$]+(?:\s*,\s*(?:\{[^}]*\}|\*\s*as\s*[\w$]+))?)\s*from\s*['"`]([^'"`]+)['"`]/g)) {
+  for (const m of clean.matchAll(new RegExp(String.raw`\b(?:import|export)\s*(\{[^}]*\}|\*(?:\s*as\s*${IDENT})?|${IDENT}(?:\s*,\s*(?:\{[^}]*\}|\*\s*as\s*${IDENT}))?)\s*from\s*['"\x60]([^'"\x60]+)['"\x60]`, 'gu'))) {
     if (!hits(m[2])) continue
     const named = /^\{([\s\S]*)\}$/.exec(m[1].trim())
     if (!named) return true
@@ -589,6 +601,16 @@ test('#4359 只匯入常數不算繞道：partner-ops 只拿 HANDOVER_PATH_MARK 
   assert.deepEqual(asGluedRight['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], 'as 貼著字串名轉匯出畫底部條的函式仍是繞道')
   const asSubstring = scanBypass([page], () => `import {"hasHint"as h, wantsRecord as wr} from '../../lib/status/bar-status.mjs'`)
   assert.deepEqual(asSubstring['ui/lib/status/bar-status.mjs'], [], '名字裡含 as 子字串不能被誤切、常數與 helper 匯入不算繞道')
+  const throwRegex = scanBypass([page], () => "function f(){ throw /x\\//; } import {createBarStatus} from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(throwRegex['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], 'throw 後面的正規式不能被誤剝、把同行後面的匯入藏掉')
+  const unicodeAlias = scanBypass([page], () => "import {createBarStatus as 畫提示} from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(unicodeAlias['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '畫底部條的函式改成 Unicode 名字匯入仍是繞道')
+  const unicodeDefault = scanBypass([page], () => "import 畫提示 from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(unicodeDefault['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], 'Unicode 名字的預設匯入分不出拿了什麼，照算繞道')
+  const unicodeStar = scanBypass([page], () => "import * as 畫提示 from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(unicodeStar['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], 'Unicode 名字的星號匯入照算繞道')
+  const unicodeConstant = scanBypass([page], () => "import {BAR_PRIORITY as 畫提示} from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(unicodeConstant['ui/lib/status/bar-status.mjs'], [], '常數改成 Unicode 名字匯入不算繞道')
 })
 
 test('#4359 底層三檔匯出逐項已分類：新增未分類匯出先紅，登記畫提示或常數/helper 才放行', () => {
@@ -613,4 +635,19 @@ test('#4359 底層三檔匯出逐項已分類：新增未分類匯出先紅，�
   assert.deepEqual(unclassifiedExports('  export * from "./x.mjs"', 'ui/lib/status/bar-status.mjs'), ['*'], '行首有空白的星號轉匯出未分類要抓')
   assert.deepEqual(unclassifiedExports('export { hasHint as"renamed" }', 'ui/lib/status/bar-status.mjs'), ['renamed'], 'as 貼著字串名的匯出名未分類要抓')
   assert.deepEqual(unclassifiedExports('export { "hasHint"as renamed }', 'ui/lib/status/bar-status.mjs'), ['renamed'], '字串名貼著 as 的匯出名未分類要抓、含 as 的原名不誤切')
+  assert.deepEqual(unclassifiedExports('export default /x\\//; export const drawNew = 1', 'ui/lib/status/bar-status.mjs'), ['default', 'drawNew'], 'default 後面的正規式不能被誤剝、把同行後面的匯出藏掉')
+  assert.deepEqual(unclassifiedExports('export class X extends /x\\//.constructor {} export const drawNew = 1', 'ui/lib/status/bar-status.mjs'), ['X', 'drawNew'], 'extends 後面的正規式不能被誤剝、把同行後面的匯出藏掉')
+  assert.deepEqual(unclassifiedExports('export const BAR_PRIORITY = (()=>{ throw /x\\// })(); export const drawNew = 1', 'ui/lib/status/bar-status.mjs'), ['drawNew'], 'throw 後面的正規式不能被誤剝、把同行後面的匯出藏掉')
+  assert.deepEqual(unclassifiedExports('export function 畫提示() {}', 'ui/lib/status/bar-status.mjs'), ['畫提示'], 'Unicode 名字的函式匯出未分類要抓')
+  assert.deepEqual(unclassifiedExports('export const 畫提示 = 1', 'ui/lib/status/bar-status.mjs'), ['畫提示'], 'Unicode 名字的常數匯出未分類要抓')
+  assert.deepEqual(unclassifiedExports('export const BAR_PRIORITY = 1, 畫提示 = 2', 'ui/lib/status/bar-status.mjs'), ['畫提示'], '多宣告第二項是 Unicode 名字未分類要抓')
+  assert.deepEqual(unclassifiedExports('export { 畫提示 }', 'ui/lib/status/bar-status.mjs'), ['畫提示'], '大括號匯出 Unicode 名字未分類要抓')
+  assert.deepEqual(unclassifiedExports('export { 畫提示 as renamed }', 'ui/lib/status/bar-status.mjs'), ['renamed'], 'Unicode 名字改名匯出的新名未分類要抓')
+  assert.deepEqual(unclassifiedExports('export const {1.5: drawNew} = x', 'ui/lib/status/bar-status.mjs'), ['drawNew'], '小數數字 key 的解構匯出不掛死、綁的名字未分類要抓')
+  assert.deepEqual(unclassifiedExports('export const {1.5: BAR_PRIORITY} = x', 'ui/lib/status/bar-status.mjs'), [], '小數數字 key 綁到已分類常數不誤報')
+  assert.deepEqual(unclassifiedExports('export const {10n: drawNew, 0x10: drawMore} = x', 'ui/lib/status/bar-status.mjs'), ['drawNew', 'drawMore'], '帶字母尾巴的數字 key 整個是 key、不能把尾巴當綁的名字')
+  assert.deepEqual(unclassifiedExports('export const {café: drawNew} = x', 'ui/lib/status/bar-status.mjs'), ['drawNew'], 'Unicode key 的解構匯出不掛死、綁的名字未分類要抓')
+  assert.deepEqual(unclassifiedExports('export const {café} = x', 'ui/lib/status/bar-status.mjs'), ['café'], 'Unicode 名字簡寫解構匯出不掛死、未分類要抓')
+  assert.deepEqual(unclassifiedExports('export const {café: BAR_PRIORITY} = x', 'ui/lib/status/bar-status.mjs'), [], 'Unicode key 綁到已分類常數不誤報')
+  assert.deepEqual(unclassifiedExports('export const [drawNew, @] = x', 'ui/lib/status/bar-status.mjs'), ['drawNew'], '解構裡有認不出的字元不能掛死、認得的名字照抓')
 })
