@@ -12,7 +12,7 @@ import { FOURTH_CHECK_MS, narrowFourthLabel } from '../../lib/roster/narrow-four
 import { chatTabHint, createNarrowChatTab } from '../../lib/roster/narrow-chat-tab.mjs'
 import { normalizeLastChat } from '../../lib/mobile/mobile-ops.mjs'
 import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
-import { FOURTH_SLOT, PAGER_SETTLE_MS } from '../../lib/mobile/mobile.mjs'
+import { FOURTH_SLOT, PAGER_SETTLE_MS, isNewNotice, noticeLastAt } from '../../lib/mobile/mobile.mjs'
 import {
   chatTabSameZone, closeAllChatTabs, closeIdleChatTabs, idleTabIds, withCallState, dropInsertBefore,
   closeChatTab, closeOtherChatTabs, closeRightChatTabs, isPinned, moveChatTab, toggleChatPin
@@ -59,7 +59,7 @@ import {
 } from './partner-dialog.mjs'
 import { buddyMenu, buddyModel, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
-import { applyChatTabClose, callBeats, callTick, mergedCalls, narrowGoto, noticeUnreadN, openChat, phoneVoice, setDeviceShown, voiceCfg } from './chat-open.mjs'
+import { applyChatTabClose, callBeats, callTick, mergedCalls, narrowGoto, openChat, phoneVoice, setDeviceShown, voiceCfg } from './chat-open.mjs'
 import { adI, ads, isTermTab, pageFail, termTabItem, terms } from './ads-terms.mjs'
 
 const dragState = () => {
@@ -125,7 +125,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const fourthVisible = () => { if (document.visibilityState === 'visible') narrowFourth.check() }
     document.addEventListener('visibilitychange', fourthVisible)
     onBeforeUnmount(() => { clearInterval(fourthTick); document.removeEventListener('visibilitychange', fourthVisible) })
-    watch(noticeUnreadN, (n, before) => { if (n > before) narrowFourth.noticeArrived() })
+    watch(() => noticeLastAt(friends.value), (at, before) => { if (isNewNotice(before, at)) narrowFourth.noticeArrived() })
     watch(tab, t => {
       narrowFourth.forget()
       narrowFourth.check()

@@ -34,7 +34,6 @@ test('計時與通知：3 分鐘收起、有新通知讓回、程式直接換分
   assert.match(v, /const fourthVisible = \(\) => \{ if \(document\.visibilityState === 'visible'\) narrowFourth\.check\(\) \}/, '回到前景要檢查一次')
   assert.match(v, /document\.addEventListener\('visibilitychange', fourthVisible\)/)
   assert.match(v, /document\.removeEventListener\('visibilitychange', fourthVisible\)/, '離開頁面要拆掉監聽')
-  assert.match(v, /watch\(noticeUnreadN, \(n, before\) => \{ if \(n > before\) narrowFourth\.noticeArrived\(\) \}\)/)
   assert.match(v, /watch\(tab, t => \{[\s\S]*?if \(narrowFourthSt\.viewing\) narrowFourth\.leave\(/)
 })
 
@@ -74,4 +73,12 @@ test('#3183 接線：進對話退掉的內頁記著要回來，回名單時接�
   const v = fs.readFileSync(new URL('../../ui/pages/list/use-devices-voice.mjs', import.meta.url), 'utf8')
   assert.match(v, /if \(key !== FOURTH_SLOT\) narrowFourth\.forget\(\)/)
   assert.match(v, /watch\(tab, t => \{\s*narrowFourth\.forget\(\)/)
+})
+
+test('#4291 第 21 項：有新通知讓回看的是通知最新一則的時間，不看未讀數（#1430 名單重載時未讀數 0→N 不算新通知）', () => {
+  const v = voice()
+  assert.match(v, /watch\(\(\) => noticeLastAt\(friends\.value\), \(at, before\) => \{ if \(isNewNotice\(before, at\)\) narrowFourth\.noticeArrived\(\) \}\)/)
+  assert.match(v, /import \{[^}]*\bisNewNotice\b[^}]*\bnoticeLastAt\b[^}]*\} from '\.\.\/\.\.\/lib\/mobile\/mobile\.mjs'/)
+  assert.doesNotMatch(v, /watch\(noticeUnreadN/, '不能再用未讀數變多來判斷新通知')
+  assert.equal(v.split('narrowFourth.noticeArrived(').length - 1, 1, '讓回只能有一個來源')
 })
