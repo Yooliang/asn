@@ -1,3 +1,4 @@
+use super::tests::{count_cmd, default_profiles, make};
 use super::*;
 const HELD: &str = include_str!("../../../tests/fixtures/held-message/claude-held-message.txt");
 
@@ -167,3 +168,19 @@ fn 切換模型框開著_打字守衛擋_enter_與數字鍵_其他鍵照常() {
     assert!(g < port.find("self.terms.view_input(").unwrap(), "查完才交");
     assert!(port[g..].contains("input_would_answer_switch_model(&k.d)"), "遠端打字逐批擋 Enter 與數字鍵");
 }
+
+#[test]
+fn 切換模型框開著_訊息送出與自動代答都拒絕_一個鍵都不送() {
+    let rig = make(default_profiles(), vec![]);
+    let id = rig.svc.start("agy", &rig.cwd, &rig.config).unwrap();
+    *rig.runner.inner.screen.borrow_mut() = "──────────────────────────────\n Switch model?\n Your next response will be slower and use more tokens\n\n This conversation is cached for the current model. Switching to Sonnet means the full history gets re-read.\n\n ❯ 1. Yes, switch to Sonnet\n   2. No, go back\n".into();
+    let before = count_cmd(&rig.runner, "send-text");
+    let send = rig.svc.confirm_send(&id, "1", true).unwrap_err();
+    assert!(send.contains("切換模型"), "{send}");
+    let send = rig.svc.confirm_send(&id, "你好", true).unwrap_err();
+    assert!(send.contains("切換模型"), "帶 Enter 的訊息送出也擋：{send}");
+    let answer = rig.svc.answer(&id, "menu", 1).unwrap_err();
+    assert!(answer.contains("切換模型"), "{answer}");
+    assert_eq!(count_cmd(&rig.runner, "send-text"), before, "拒絕時一個鍵都不送");
+}
+

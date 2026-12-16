@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
 
-struct FakeFs {
+pub(super) struct FakeFs {
     files: Rc<RefCell<HashSet<PathBuf>>>,
 }
 thread_local! {
@@ -27,7 +27,7 @@ impl Fs for FakeFs {
     }
 }
 
-struct FakeInner {
+pub(super) struct FakeInner {
     calls: RefCell<Vec<(Vec<String>, EnvVars)>>,
     started: RefCell<Vec<Option<u64>>>,
     tree_killed: RefCell<Vec<u32>>,
@@ -35,7 +35,7 @@ struct FakeInner {
     survive_kill: RefCell<bool>,
     descendants: RefCell<Vec<u32>>,
     list_json: RefCell<String>,
-    screen: RefCell<String>,
+    pub(super) screen: RefCell<String>,
     sleeps: RefCell<Vec<Duration>>,
     screens: RefCell<Vec<String>>,
     list_jsons: RefCell<Vec<String>>,
@@ -95,8 +95,8 @@ fn list_clients_json_with_idle(secs: u64, focused_pane_id: u64) -> String {
 }
 
 #[derive(Clone)]
-struct FakeRunner {
-    inner: Rc<FakeInner>,
+pub(super) struct FakeRunner {
+    pub(super) inner: Rc<FakeInner>,
 }
 impl FakeRunner {
     fn args(&self) -> Vec<Vec<String>> {
@@ -228,7 +228,7 @@ fn profile(command: &str, args: Vec<String>) -> Profile {
     }
 }
 
-fn default_profiles() -> crate::key_tables::ProfileTable<Profile> {
+pub(super) fn default_profiles() -> crate::key_tables::ProfileTable<Profile> {
     let mut m = HashMap::new();
     // 陷阱：編號 agy 若被直接拿來用，會開到 cmd。正確對照是 gemini → agy 執行檔。
     m.insert("agy".into(), profile(r"C:\Windows\System32\cmd.exe", vec![]));
@@ -238,13 +238,13 @@ fn default_profiles() -> crate::key_tables::ProfileTable<Profile> {
     m
 }
 
-struct Rig {
+pub(super) struct Rig {
     _dir: tempfile::TempDir,
     home: PathBuf,
-    cwd: String,
-    config: LaunchConfig,
-    svc: TermService<FakeRunner, FakeFs>,
-    runner: FakeRunner,
+    pub(super) cwd: String,
+    pub(super) config: LaunchConfig,
+    pub(super) svc: TermService<FakeRunner, FakeFs>,
+    pub(super) runner: FakeRunner,
     files: Rc<RefCell<HashSet<PathBuf>>>,
     store: PathBuf,
 }
@@ -253,7 +253,7 @@ fn sock() -> PathBuf {
     wezterm::sock_path(Path::new("H"), 42)
 }
 
-fn make(profiles: crate::key_tables::ProfileTable<Profile>, started: Vec<Option<u64>>) -> Rig {
+pub(super) fn make(profiles: crate::key_tables::ProfileTable<Profile>, started: Vec<Option<u64>>) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     let store = dir.path().join("wezterm-terms.json");
     let canon = canonical_launch_cwd(&dir.path().to_string_lossy()).unwrap();
@@ -526,21 +526,6 @@ fn 送字可選擇是否另送換行鍵且換行先壓成單行() {
 }
 
 #[test]
-fn 切換模型框開著_訊息送出與自動代答都拒絕_一個鍵都不送() {
-    let rig = make(default_profiles(), vec![]);
-    let id = rig.svc.start("agy", &rig.cwd, &rig.config).unwrap();
-    *rig.runner.inner.screen.borrow_mut() = "──────────────────────────────\n Switch model?\n Your next response will be slower and use more tokens\n\n This conversation is cached for the current model. Switching to Sonnet means the full history gets re-read.\n\n ❯ 1. Yes, switch to Sonnet\n   2. No, go back\n".into();
-    let before = count_cmd(&rig.runner, "send-text");
-    let send = rig.svc.confirm_send(&id, "1", true).unwrap_err();
-    assert!(send.contains("切換模型"), "{send}");
-    let send = rig.svc.confirm_send(&id, "你好", true).unwrap_err();
-    assert!(send.contains("切換模型"), "帶 Enter 的訊息送出也擋：{send}");
-    let answer = rig.svc.answer(&id, "menu", 1).unwrap_err();
-    assert!(answer.contains("切換模型"), "{answer}");
-    assert_eq!(count_cmd(&rig.runner, "send-text"), before, "拒絕時一個鍵都不送");
-}
-
-#[test]
 fn 沒有授權記錄就不能代送_信任後才可以() {
     let trust = "Do you trust the contents of this directory? (Yes, proceed y / No, quit n)\nGrok Build  1.0.70\n";
     let menu = "Pick one\n  Alpha\n> Beta\n  Gamma\n";
@@ -795,7 +780,7 @@ fn write_store(path: &Path, next: u64, terms: &str) {
     std::fs::write(path, format!(r#"{{"version":1,"next":{next},"terms":[{terms}]}}"#)).unwrap();
 }
 
-fn count_cmd(r: &FakeRunner, cmd: &str) -> usize {
+pub(super) fn count_cmd(r: &FakeRunner, cmd: &str) -> usize {
     r.args().iter().filter(|a| a.iter().any(|x| x == cmd)).count()
 }
 
