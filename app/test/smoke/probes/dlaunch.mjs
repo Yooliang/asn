@@ -1,17 +1,11 @@
-// 冒煙探測「電腦版開新夥伴三頁」（probe.dlaunch，#2354）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-//   （Claude 無、Codex 尚未登入［只標字、可選］、Gemini 無終端畫面、Grok 與 DeepSeek、MiniMax 尚未安裝［反灰］）；反灰的點了不會被選起來；Claude 有型號
-// 第 3 頁（step 3）：名字、工作資料夾、第一句話，加上只有本機視窗廠牌才有的「顯示方式」（Gemini 沒有）；沒有摘要列、沒有 pi 的模型；按鈕寫「開始」；截圖拍得到顯示方式
-// 送出（step 'submit'）：按「開始」＝呼叫 partner_launch_local，profile 是 claude，沒有「運行」欄位
-// 開法：新手引導卡（這台電腦沒有視窗）→ Claude 那列的「開一個視窗」＝對話框直接在第 2 頁
 import { AT_JS, CALLS_JS, CATCH_END_JS, MODEL_CARDS_JS, PARTNER_DLG_JS, SLEEP_JS, TXT_JS, VIS_JS, openLaunchDialogJs, pollJs, realJs } from '../smoke-probe-js.mjs'
 import { CLAUDE, detectTools, listScene } from '../smoke-launch.mjs'
 
 const DETECT = detectTools(['claude', 'codex', 'agy'])
-// 本機登入：Claude 已登入、Codex 沒登入；Gemini 偵測不到（unknown）
 const STATUS = { tools: [{ id: 'claude', installed: true, login: 'in', login_count: 1 }, { id: 'codex', installed: true, login: 'out', login_count: 0 }, { id: 'agy', installed: true, login: 'unknown', login_count: 0 }] }
 
-export const dlaunchProbeSource = ({ step = 2 } = {}) => `(async () => {
-  const want = ${JSON.stringify({ step })};
+export const dlaunchProbeSource = ({ step = 2, termServer = true, pref = 'foreground' } = {}) => `(async () => {
+  const want = ${JSON.stringify({ step, termServer, pref })};
   ${SLEEP_JS}
   ${VIS_JS}
   ${AT_JS}
@@ -81,8 +75,16 @@ export const dlaunchProbeSource = ({ step = 2 } = {}) => `(async () => {
     for (const w of ['名字', '工作資料夾', '第一句話']) { if (!labels.some(l => l.startsWith(w))) return { ok: false, why: '第 3 頁少了「' + w + '」：' + labels.join('、') } }
     const disp = [...dlg().querySelectorAll('.partner-display')].find(vis);
     if (!disp || !txt(disp).includes('顯示方式') || !txt(disp).includes('前台顯示') || !txt(disp).includes('背景運行')) return { ok: false, why: 'Claude 第 3 頁沒有「顯示方式」：' + txt(disp) };
-    if (!disp.disabled || ![...disp.querySelectorAll('input[name="partner-display"]')].every(i => i.matches(':disabled'))) return { ok: false, why: '終端服務開著時「顯示方式」應該反灰：' + txt(disp) };
-    if (!txt(disp).includes('夥伴開在終端服務裡，前台／背景沒有差別')) return { ok: false, why: '「顯示方式」反灰旁邊沒有說明：' + txt(disp) };
+    const dispOpts = [...disp.querySelectorAll('input[name="partner-display"]')];
+    const checked = dispOpts.find(i => i.checked)?.value;
+    if (checked !== want.pref) return { ok: false, why: '「顯示方式」一開始應該照原本存的偏好 ' + want.pref + '：' + checked };
+    if (want.termServer) {
+      if (!disp.disabled || !dispOpts.every(i => i.matches(':disabled'))) return { ok: false, why: '終端服務開著時「顯示方式」應該反灰：' + txt(disp) };
+      if (!txt(disp).includes('夥伴開在終端服務裡，前台／背景沒有差別')) return { ok: false, why: '「顯示方式」反灰旁邊沒有說明：' + txt(disp) };
+    } else {
+      if (disp.disabled || dispOpts.some(i => i.matches(':disabled'))) return { ok: false, why: '終端服務沒開時「顯示方式」應該可以選：' + txt(disp) };
+      if (txt(disp).includes('夥伴開在終端服務裡')) return { ok: false, why: '終端服務沒開時不該有反灰說明：' + txt(disp) };
+    }
     if ([...dlg().querySelectorAll('.partner-sum')].some(vis)) return { ok: false, why: '第 3 頁還有摘要列' };
     if ([...dlg().querySelectorAll('select[aria-label="經 pi 開的模型"]')].some(vis)) return { ok: false, why: '第 3 頁還有 pi 的模型下拉' };
     const go = [...dlg().querySelectorAll('.partner-actions .aero-btn.primary')].find(vis);
@@ -106,17 +108,26 @@ export const dlaunchProbeSource = ({ step = 2 } = {}) => `(async () => {
     if (!name || !name.value.trim()) return { ok: false, why: '名字沒有預設值' };
     const cwd = dlg().querySelector('select[aria-label="工作資料夾"]');
     if (!cwd || !cwd.value) return { ok: false, why: '工作資料夾沒有預設值' };
+    if (!want.termServer) {
+      dispOpts.find(i => i.value === 'background').click();
+      if (!(await waitFor(() => dispOpts.find(i => i.value === 'background').checked, 20))) return { ok: false, why: '終端服務沒開時點「背景運行」沒有選起來' };
+    }
     const n0 = calls('partner_launch_local').length;
+    const p0 = calls('launch_prefs_set').length;
     go.click();
     if (!(await waitFor(() => calls('partner_launch_local').length > n0, 40))) return { ok: false, why: '按「開始」沒有呼叫 partner_launch_local' };
     const req = calls('partner_launch_local').pop()[1]?.req ?? {};
     if (req.profile !== 'claude') return { ok: false, why: '送出的 profile 應該是 claude：' + JSON.stringify(req) };
     if ('run' in req) return { ok: false, why: '送出的內容不該有 run：' + JSON.stringify(req) };
-    if (req.display !== 'foreground') return { ok: false, why: '終端服務開著時送出的 display 應該是 foreground：' + JSON.stringify(req) };
+    const wantDisplay = want.termServer ? 'foreground' : 'background';
+    if (req.display !== wantDisplay) return { ok: false, why: '送出的 display 應該是 ' + wantDisplay + '：' + JSON.stringify(req) };
+    if (!(await waitFor(() => calls('launch_prefs_set').length > p0, 40))) return { ok: false, why: '送出後沒有存啟動偏好，驗不到顯示方式偏好有沒有被覆寫' };
+    const saved = calls('launch_prefs_set').slice(p0).map(c => c[1]?.prefs?.launchDisplay);
+    if (!saved.every(v => v === 'background')) return { ok: false, why: (want.termServer ? '反灰送出不該覆寫原本的背景偏好' : '選背景送出要把偏好記成背景') + '，存的是：' + saved.join('、') };
     return { ok: true, why: '' };
   ${CATCH_END_JS}`
 
-const scene = (name, step, shot = true) => listScene({ name, state: { signedIn: true, dlaunch: true }, probe: { dlaunch: { step } }, shot })
+const scene = (name, cfg, shot = true) => listScene({ name, state: { signedIn: true, dlaunch: true }, probe: { dlaunch: typeof cfg === 'object' ? cfg : { step: cfg } }, shot })
 
 export default {
   key: 'dlaunch',
@@ -125,13 +136,16 @@ export default {
   scenarios: [
     scene('list-launch-dlg2', 2),
     scene('list-launch-dlg3', 3),
-    scene('list-launch-dlg-submit', 'submit', false),
+    scene('list-launch-dlg-submit', { step: 'submit', pref: 'background' }, false),
+    scene('list-launch-dlg-submit-bg', { step: 'submit', termServer: false }, false),
   ],
-  // 假後台：這台偵測到 Claude、Codex、Gemini（agy），沒有 Grok 與 pi；Claude 已登入、Codex 沒登入
   table: (scenario, t) => {
     if (!scenario.state?.dlaunch) return undefined
+    const cfg = scenario.probe?.dlaunch ?? {}
     return {
-      open_link: null, ai_cli_login: null, grok_accounts_list: [], launch_cwd_candidates: ['D:/work'], bridge_status: { term_server_active: true },
+      open_link: null, ai_cli_login: null, grok_accounts_list: [], launch_cwd_candidates: ['D:/work'],
+      bridge_status: { term_server_active: cfg.termServer !== false },
+      launch_prefs_get: { launchDisplay: cfg.pref ?? 'foreground', cwdAllow: ['D:/work'], recentCwd: [] }, launch_prefs_set: null,
       ai_cli_detect: DETECT, ai_cli_status: STATUS, pi_models: [], pi_providers: [], partner_launch_local: { ok: true },
       claude_accounts_list: CLAUDE, claude_account_current: CLAUDE[0],
       agent_models: { by: 'vendor', values: { gemini: { models: [{ vendor: 'gemini', status: 'ok', models: [{ id: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)' }] }] } }, fallback: { models: [] } },

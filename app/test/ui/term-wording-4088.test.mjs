@@ -88,3 +88,22 @@ test('#4088 顯示方式反灰接線：對話框看終端服務狀態、畫面�
   assert.match(submit, /submitDisplayMode\(\{ showChoice: !foregroundOnly && partnerShowDisplay\.value, choiceDisabled: partnerDisplayDisabled\.value, chosen: partnerDlg\.display \}\)/)
   assert.match(submit, /if \(partnerShowDisplay\.value && !partnerDisplayDisabled\.value\) \{[^}]*launchPrefs\.launchDisplay/, '反灰時不覆寫使用者原本的顯示方式偏好')
 })
+
+import dlaunchProbe from '../smoke/probes/dlaunch.mjs'
+
+test('#4088 顯示方式探測情境：反灰送出帶背景偏好、服務沒開另有情境，送出情境不截圖', () => {
+  const byName = Object.fromEntries(dlaunchProbe.scenarios.map(s => [s.name, s]))
+  assert.deepEqual(byName['list-launch-dlg-submit'].probe.dlaunch, { step: 'submit', pref: 'background' })
+  assert.deepEqual(byName['list-launch-dlg-submit-bg'].probe.dlaunch, { step: 'submit', termServer: false })
+  assert.equal(byName['list-launch-dlg-submit'].shot, undefined)
+  assert.equal(byName['list-launch-dlg-submit-bg'].shot, undefined)
+  const on = dlaunchProbe.table(byName['list-launch-dlg-submit'], {})
+  assert.equal(on.bridge_status.term_server_active, true)
+  assert.equal(on.launch_prefs_get.launchDisplay, 'background')
+  const off = dlaunchProbe.table(byName['list-launch-dlg-submit-bg'], {})
+  assert.equal(off.bridge_status.term_server_active, false)
+  assert.equal(off.launch_prefs_get.launchDisplay, 'foreground')
+  const src = dlaunchProbe.source(byName['list-launch-dlg-submit'].probe)
+  assert.ok(src.includes('反灰送出不該覆寫原本的背景偏好'))
+  assert.ok(dlaunchProbe.source(byName['list-launch-dlg-submit-bg'].probe).includes('選背景送出要把偏好記成背景'))
+})
