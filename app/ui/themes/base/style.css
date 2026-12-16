@@ -1,5 +1,5 @@
 :root{
-  --chat-gap:8px;
+  --chat-gap:var(--sp-2,8px);
   --font-ui:"Segoe UI",Tahoma,"Microsoft JhengHei","Noto Sans TC",sans-serif;
   --z-mask:1000;
   --busy:#d9302b;
