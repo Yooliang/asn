@@ -38,7 +38,8 @@ import { createSysAlertWatch } from '../../lib/notice/sys-alert-bar.mjs'
 import { createPartnerSyncWatch } from '../../lib/partner/partner-sync-bar.mjs'
 import { createKeylessWatch, listedHere } from '../../lib/partner/keyless-watch.mjs'
 import { installNoticeD } from '../../lib/notice/notify-sinks.mjs'
-import { buildLocalNotices, confirmOf, createLocalNoticeStore, runLocalConfirm } from '../../lib/notice/notice-local.mjs'
+import { LAUNCH_KIND, buildLocalNotices, confirmOf, createLocalNoticeStore, runLocalConfirm } from '../../lib/notice/notice-local.mjs'
+import { createLaunchNotice } from '../../lib/launch/launch-notice.mjs'
 import { pageResult } from '../../lib/notice/notify.mjs'
 import { createReloginWatch, roomsNoteText } from '../../lib/account/relogin-bar.mjs'
 import { NOTICE_ID, NOTICE_TAB, withoutNoticeTabs } from '../../lib/notice/notice.mjs'
@@ -91,10 +92,13 @@ if (!info.shot && caps.bridge) {
 }
 export const localDismiss = createLocalNoticeStore({ reactive })
 export const noticeD = installNoticeD({ reactive })
-export const localNotices = computed(() => buildLocalNotices({ keyless, unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st, notified: noticeD.st.list }))
+let goRosterNow = () => {}
+export const setLaunchGoRoster = f => { goRosterNow = f }
+export const launchUnseen = createLaunchNotice({ reactive, goRoster: () => goRosterNow() })
+export const localNotices = computed(() => buildLocalNotices({ launch: launchUnseen.st.pending, keyless, unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st, notified: noticeD.st.list }))
 export const localConfirm = ref(null)
-export const dismissLocalNotice = row => { localDismiss.dismiss(row); if (localConfirm.value?.key === row.key) localConfirm.value = null }
-export const askLocalNotice = (row, id) => { localConfirm.value = { key: row.key, id, ...confirmOf(id, keyless) } }
+export const dismissLocalNotice = row => { localDismiss.dismiss(row); launchUnseen.dismiss(row); if (localConfirm.value?.key === row.key) localConfirm.value = null }
+export const askLocalNotice = (row, id) => { if (row.kind === LAUNCH_KIND) { launchUnseen.act(row, id); return } localConfirm.value = { key: row.key, id, ...confirmOf(id, keyless) } }
 export const cancelLocalNotice = () => { localConfirm.value = null }
 export async function confirmLocalNotice() {
   const c = localConfirm.value
@@ -276,9 +280,9 @@ export const sync = () => {
   connWhy.value = s.connWhy ?? ''
   unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null
   localDismiss.prune({ keyless: keyless.loaded ? keyless : null, unnumberedList: unnumberedList.value })
-  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, beingViewed: beingViewed.value })   // 獨立對話視窗讀這份：已經是依外觀算好的有效值
+  launchUnseen.roster(s.friends)
+  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, beingViewed: beingViewed.value })
 }
-// 名單的活躍度（#347）：名單每次更新、再加每 30 秒（讓 8 小時門檻與離線去抖會自己到期）算一輪；狀態放在普通 Map，畫面靠 activityTick 重算
 let activityPrev = new Map()
 export const activityTick = ref(0)
 function refreshActivity() { activityPrev = activityRound(friends.value, { logOf: id => core.viewOf(id) ?? [], prev: activityPrev }); activityTick.value++ }

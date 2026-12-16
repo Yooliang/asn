@@ -96,7 +96,7 @@ function deskLaunch(row = FAILED_ROW) {
     launchFailedNoticeText: name => `失敗 ${name}`, showLaunchNotice: v => notices.push(v), showLaunchOkToast: v => notices.push(`開好 ${v.name}`),
     trackLaunch: (t, { onUpdate }) => { report = onUpdate; return Promise.resolve(false) },
     launchApi: { launchers: () => new Promise(resolve => { answer = () => resolve({ launches: [row] }) }) },
-    friends: { value: [] }, remoteLaunchers: { value: {} }, core: { friends: new Map() }, resolveTyped: () => null,
+    friends: { value: [] }, remoteLaunchers: { value: {} }, core: { friends: new Map() }, resolveTyped: () => null, launchUnseen: { started() {}, gaveUp() {} },
     launchPending: { value: [] }, resolvePending: () => [], findBackgroundTimeouts: () => [], info: { node: 'ME' },
   }
   const load = (file, head, name) => new Function(...Object.keys(deps), `let followSeq = 0\n${pageFunction(file, head)}\nreturn ${name}`)(...Object.values(deps))
