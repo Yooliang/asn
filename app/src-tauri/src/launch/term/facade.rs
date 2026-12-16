@@ -406,11 +406,11 @@ pub(crate) fn stop_mux_partner(id: &str) -> Result<(), String> {
 
 pub const HELD_ANSWER_REFUSED: &str = "這個窗格正在等你確認一則外來訊息，這裡不能代答";
 
-pub const HELD_LOCAL_REFUSED: &str = "這個窗格正在等你確認一則外來訊息，這裡打的字沒有送出。請用跳出的提示框，或到它自己的終端視窗處理";
+pub const HELD_LOCAL_REFUSED: &str = "這個窗格正在等你確認一則外來訊息，這裡打的字沒有送出。請用跳出的提示框，或到它自己的終端處理";
 
-pub const SWITCH_ANSWER_REFUSED: &str = "這個窗格正在等你確認要不要切換模型，這裡不能代答。請用跳出的提示框，或到它自己的終端視窗處理";
+pub const SWITCH_ANSWER_REFUSED: &str = "這個窗格正在等你確認要不要切換模型，這裡不能代答。請用跳出的提示框，或到它自己的終端處理";
 
-pub const SWITCH_LOCAL_REFUSED: &str = "這個窗格正在等你確認要不要切換模型，這裡打的字沒有送出。請用跳出的提示框，或到它自己的終端視窗處理";
+pub const SWITCH_LOCAL_REFUSED: &str = "這個窗格正在等你確認要不要切換模型，這裡打的字沒有送出。請用跳出的提示框，或到它自己的終端處理";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RemoteGuard {
