@@ -15,7 +15,7 @@ test('#3945 橋實際回的兩句說明：會自動補送的畫面講按確認�
   assert.ok(stuckRs.includes('"第一句話還沒送出，按確認、視窗開好後會自動補送"'), '橋端自動補送那句改了，這裡要跟著改')
   assert.ok(stuckRs.includes('"第一句話還沒送出，開好後請自己送"'), '橋端請自己送那句改了，這裡要跟著改')
   const later = launchProgressView(row(LATER_DETAIL), false, '小乙').text
-  assert.ok(later.endsWith('已停止等待，那扇視窗還開著。第一句話還沒送出，按確認後會自動補送。'), later)
+  assert.ok(later.endsWith('已停止等待，它還在跑。第一句話還沒送出，按確認後會自動補送。'), later)
   assert.ok(!later.includes('請自己'), later)
   const laterWithScreen = launchProgressView(row(`${LATER_DETAIL}。是否信任這個資料夾`), false, '小乙').text
   assert.ok(laterWithScreen.includes('按確認後會自動補送') && !laterWithScreen.includes('請自己'), laterWithScreen)
@@ -23,7 +23,7 @@ test('#3945 橋實際回的兩句說明：會自動補送的畫面講按確認�
 
 test('#3945 不會補送的照舊請使用者自己送', () => {
   const self = launchProgressView(row(SELF_DETAIL), false, '小乙').text
-  assert.ok(self.endsWith('已停止等待，那扇視窗還開著。第一句話沒有送出，看完畫面後請自己再送。'), self)
+  assert.ok(self.endsWith('已停止等待，它還在跑。第一句話沒有送出，看完畫面後請自己再送。'), self)
   assert.ok(!self.includes('自動補送'), self)
   assert.deepEqual(
     [stuckFromRow(row(LATER_DETAIL)).firstLater, stuckFromRow(row(SELF_DETAIL)).firstLater],
