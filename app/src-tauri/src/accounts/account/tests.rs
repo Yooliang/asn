@@ -38,6 +38,15 @@ fn 換帳號自動選_後台沒帶回就回錯_不猜() {
 }
 
 #[test]
+fn notice_prefs_without_items_is_an_error_not_an_empty_list() {
+    let items = serde_json::json!([{ "topic": "quota", "level": "page" }]);
+    assert_eq!(notice_items_of(&serde_json::json!({ "items": items })), Ok(items.clone()));
+    for v in [serde_json::json!({}), serde_json::json!({ "items": null }), serde_json::json!({ "items": "x" })] {
+        assert!(notice_items_of(&v).is_err(), "{v}");
+    }
+}
+
+#[test]
 fn 守門_手機替電腦登入_那台要是這支手機確認過指紋的才取代碼() {
     let src = include_str!("../account.rs").replace("\r\n", "\n");
     let body = src.split(concat!("pub async fn setup_device_", "fetch(")).nth(1).unwrap().split("\n}\n").next().unwrap();

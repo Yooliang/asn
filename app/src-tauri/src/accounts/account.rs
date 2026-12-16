@@ -306,6 +306,27 @@ pub fn last_login_set_avatar(app: State<'_, App>, avatar: Option<String>) -> Res
 }
 
 #[tauri::command]
+pub async fn auth_notice_prefs_get(auth: State<'_, AuthState>) -> Result<Value, String> {
+    notice_prefs(&auth, json!({})).await
+}
+
+#[tauri::command]
+pub async fn auth_notice_prefs_set(auth: State<'_, AuthState>, topic: String, level: String) -> Result<Value, String> {
+    notice_prefs(&auth, json!({ "topic": topic, "level": level })).await
+}
+
+pub fn notice_items_of(v: &Value) -> Result<Value, String> {
+    v.get("items").filter(|x| x.is_array()).cloned().ok_or_else(|| "通知設定暫時讀不到，請稍後再試".into())
+}
+
+async fn notice_prefs(auth: &AuthState, body: Value) -> Result<Value, String> {
+    let c = ctx()?;
+    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let v = call(&c.client, &c.relay_url, &token, "account_notice_prefs", None, body).await?;
+    notice_items_of(&v)
+}
+
+#[tauri::command]
 pub fn auth_cancel(auth: State<'_, AuthState>) {
     auth.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
 }

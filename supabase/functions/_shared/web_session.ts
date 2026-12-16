@@ -38,7 +38,7 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "node_update_request", "node_update_status",
   "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_alert", "device_key_bind_start", "device_rename", "leave",
   "device_replace_candidates", "device_replace", "device_replace_dismiss",
-  "account_bootstrap", "account_name", "account_settings", "account_device_prefs", "account_chat_pins",
+  "account_bootstrap", "account_name", "account_settings", "account_device_prefs", "account_chat_pins", "account_notice_prefs",
   "account_flags",
   "perm_req_create", "perm_req_take", "perm_req_result", "perm_req_list", "perm_req_decide",
   "term_req_create", "term_req_take", "term_req_result", "term_req_list", "term_req_decide",
