@@ -1,6 +1,6 @@
 import { LIMITS } from './site_record_check.mjs'
 
-const SQUEEZE_ORDER = ['改善', '修正']
+const SQUEEZE_ORDER = ['改善', '修正', '新增']
 const INTERNAL = [
   /`[^`]*`/,
   /\.(?:mjs|js|ts|rs|json|html|css|yml|toml)\b/i,
@@ -27,8 +27,8 @@ export function capNotes(notes, max = LIMITS.itemsMax) {
     const need = out.length - max + 1
     if (need <= 1) break
     const same = out.filter(n => kindOf(n.line) === kind)
-    if (same.length < need) continue
-    const merged = same.slice(-need)
+    if (same.length < 2) continue
+    const merged = same.slice(-Math.min(need, same.length))
     const drop = new Set(merged)
     const last = out.lastIndexOf(merged[merged.length - 1])
     const line = `${kind}：其他 ${merged.length} 項調整`

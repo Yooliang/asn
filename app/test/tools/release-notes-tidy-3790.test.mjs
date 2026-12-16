@@ -51,3 +51,17 @@ test('#3790 組出來的更新說明不超過官網上限', () => {
   const { notes } = composeNotes(many)
   assert.ok(notes.length <= 30)
 })
+
+test('#3790 每一類都不夠單獨併時，跨類接著併，總數仍不超過 30（新增 10／改善 25／修正 25）', () => {
+  const input = [...lines('新增', 10, 1), ...lines('改善', 25, 100), ...lines('修正', 25, 200)]
+  const out = capNotes(input)
+  assert.ok(out.length <= 30, String(out.length))
+  assert.equal(out.flatMap(n => n.numbers).length, 60)
+  assert.equal(out.filter(n => n.line.startsWith('新增')).length, 10)
+})
+
+test('#3790 只有新增也超過上限時最後才併新增', () => {
+  const out = capNotes(lines('新增', 35))
+  assert.ok(out.length <= 30)
+  assert.equal(out.flatMap(n => n.numbers).length, 35)
+})
