@@ -134,7 +134,7 @@ test('#3120 開窗初始值是「還沒停」，重開清得掉上一次的；�
   const lch = { ...initialLaunch(), stopped: true }
   Object.assign(lch, initialLaunch(), { vphase: 'sending' })
   assert.equal(lch.stopped, false)
-  assert.match(jsSource('ui/pages/list/ads-terms.mjs'), /onUpdate: v => \{\n\s*partnerDlg\.progress = \{ \.\.\.withReached\(partnerDlg\.progress, v\), id: partnerDlg\.progress\.id \}/)
+  assert.match(jsSource('ui/pages/list/ads-terms.mjs'), /onUpdate: v => \{\n\s*if \(showing\(\)\) partnerDlg\.progress = \{ \.\.\.withReached\(partnerDlg\.progress, v\), id: partnerDlg\.progress\.id \}/)
 })
 
 test('#3115 手機進度頁的按鈕與步驟燈號：查不到沒有「再試一次」、到上限就不再閃（拿真的那段樣板掛起來看）', () => {

@@ -71,8 +71,8 @@
 .asn-note-banner{box-sizing:border-box; width:100%; padding:var(--sp-2) var(--sp-3); border-bottom:1px solid var(--line); background:var(--panel-soft)}
 .asn-note-banner .asn-note-text{flex:1 1 auto}
 .asn-note-banner.asn-note-warn{border-bottom-color:var(--kit-warn-line)}
-.asn-help{position:relative; flex:none; box-sizing:border-box; width:22px; height:22px; margin:0 var(--sp-3) 0 var(--sp-1); padding:0; border:1px solid var(--line); border-radius:50%; background:var(--panel); color:var(--muted); font:inherit; font-size:var(--fs-2); line-height:1; cursor:pointer}
-.asn-help::before{content:''; position:absolute; inset:-11px}
+.asn-help{position:relative; flex:none; box-sizing:border-box; width:18px; height:18px; margin:0 var(--sp-3) 0 var(--sp-1); padding:0; border:1px solid var(--line); border-radius:50%; background:var(--panel); color:var(--muted); font:inherit; font-size:var(--fs-1); line-height:1; cursor:pointer}
+.asn-help::before{content:''; position:absolute; inset:-14px}
 .asn-help + .asn-note{flex-basis:100%; justify-content:flex-end}
 .asn-why{display:block; margin-top:var(--why-gap); min-width:0; font-size:var(--why-fs); font-weight:400; line-height:1.35; color:var(--muted); white-space:normal; overflow-wrap:anywhere; text-spacing-trim:space-all}
 .asn-spin{display:inline-block; box-sizing:border-box; width:var(--fs-2); height:var(--fs-2); border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:asn-spin 1s linear infinite}
