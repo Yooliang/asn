@@ -49,14 +49,11 @@
 .asn-btn.fixed{width:92px}
 .m-body .asn-btn.fixed{width:100px}
 
-/* ---- 動作列：靠右，取消在左、確定在右；窄版放不下才換行，換行後仍靠右 ---- */
 .asn-actions{display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:var(--sp-2); min-width:0}
 
-/* ---- 原位確認（一律在那顆鈕所在的那一列下方，不跳框） ---- */
-.asn-confirm{display:flex; flex-direction:column; gap:var(--sp-2); padding:var(--sp-2) var(--sp-3); border:1px solid var(--line); border-radius:4px; background:var(--panel-soft); min-width:0}
+.asn-confirm{display:flex; flex-direction:column; gap:var(--sp-2); padding:var(--sp-2) var(--sp-3); border:1px solid var(--line); border-radius:var(--radius-1); background:var(--panel-soft); min-width:0}
 .asn-confirm-text{margin:0; font-size:var(--fs-2); color:var(--fg); overflow-wrap:anywhere}
 
-/* ---- 狀態行：進行中／成功／失敗／空／讀不到，各一種寫法 ---- */
 .asn-status{display:flex; align-items:center; flex-wrap:wrap; gap:var(--sp-2); margin:0; font-size:var(--fs-2); line-height:1.5; min-width:0; overflow-wrap:anywhere}
 .asn-status.k-busy,.asn-status.k-empty,.asn-status.k-unreadable{color:var(--muted)}
 .asn-status.k-ok{color:var(--kit-ok)}
@@ -90,12 +87,10 @@
 .asn-more-item:hover,.asn-more-item:focus-visible{background:var(--panel-soft)}
 .asn-more-item.danger{color:var(--kit-fail)}
 
-/* ---- 訂閱已失效（#1646 F）：卡片頂端的紅色標籤與一句紅色說明；電腦、手機共用這一份 ---- */
 .asn-tag-fail{display:inline-block; padding:0 var(--sp-1); font-size:var(--fs-1); font-weight:600; line-height:1.6; color:var(--kit-fail); border:1px solid var(--kit-fail); border-radius:var(--radius-1)}
 .asn-note-fail{display:block; font-size:var(--fs-2); line-height:1.5; color:var(--kit-fail); overflow-wrap:anywhere}
-/* 通知分頁最上面的本機通知（lib/notice/notice-local.mjs）：每則一張卡，標題、說明、按鈕；電腦與手機共用，三種外觀都吃這幾個變數 */
 .ln-list{list-style:none; margin:0; padding:var(--sp-2) var(--sp-3); display:flex; flex-direction:column; gap:var(--sp-2); min-width:0}
-.ln-row{display:flex; flex-direction:column; gap:var(--sp-1); padding:var(--sp-2) var(--sp-3); border:1px solid var(--line); border-radius:4px; background:var(--panel-soft); color:var(--fg); min-width:0}
+.ln-row{display:flex; flex-direction:column; gap:var(--sp-1); padding:var(--sp-2) var(--sp-3); border:1px solid var(--line); border-radius:var(--radius-1); background:var(--panel-soft); color:var(--fg); min-width:0}
 .ln-keyless{border-color:var(--kit-warn-line)}
 .ln-title{font-size:var(--fs-3); font-weight:700; color:var(--title-fg,var(--fg)); overflow-wrap:anywhere}
 .ln-line,.ln-sub{margin:0; font-size:var(--fs-2); line-height:1.55; overflow-wrap:anywhere}
