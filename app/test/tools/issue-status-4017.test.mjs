@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { LABEL_FIX, LABEL_VERIFY, applyPlan, ghTool, issuesFromPr, isPack, listUnmarked, packMembers, runGh, mergedComment, planClosed, planFixLabeled, planMerged, runEvent } from '../../../.github/scripts/issue-status.mjs'
+import { LABEL_FIX, LABEL_VERIFY, applyPlan, applyVerify, ghTool, issuesFromPr, isPack, listUnmarked, packMembers, pickVerifier, planVerify, rosterFromLabels, runGh, mergedComment, planClosed, planFixLabeled, planMerged, runEvent, verifyState, workloadOf } from '../../../.github/scripts/issue-status.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
@@ -16,6 +16,9 @@ const fakeTool = issues => {
     remove: (n, names) => calls.push(['remove', n, ...names]),
     comment: (n, body) => calls.push(['comment', n, body]),
     pushedPrs: () => [],
+    comments: () => [],
+    labelNames: () => [],
+    openIssues: () => [],
   }
 }
 const open = (labels = []) => ({ state: 'open', labels: labels.map(name => ({ name })) })
@@ -100,7 +103,10 @@ test('#4017 workflow：推送到主線、掛上待修、關單時跑；不用 pu
   assert.match(y, /BEFORE: \$\{\{ github\.event\.before \}\}\n {10}AFTER: \$\{\{ github\.sha \}\}/)
   assert.match(y, /github\.event\.label\.name\s+==\s+'狀態-待修'/)
   assert.match(y, /permissions:\n {2}contents: read\n {2}issues: write\n {2}pull-requests: read/)
-  assert.equal((y.match(/ref: \$\{\{ github\.event\.repository\.default_branch \}\}/g) ?? []).length, 3, '三個工作都只拿預設分支的程式')
+  assert.equal((y.match(/ref: \$\{\{ github\.event\.repository\.default_branch \}\}/g) ?? []).length, 5, '五個工作都只拿預設分支的程式')
+  assert.match(y, /schedule:\n {4}- cron: '17 \* \* \* \*'/)
+  assert.match(y, /github\.event\.label\.name\s+==\s+'狀態-等驗收'/)
+  assert.match(y, /EVENT: verify-patrol/)
   assert.doesNotMatch(y, /pull_request\.head/)
   for (const line of y.split('\n').filter(l => /^\s+run:/.test(l))) assert.doesNotMatch(line, /\$\{\{/, '命令列不插值')
   assert.doesNotMatch(y, /secrets\./)
@@ -219,4 +225,83 @@ test('#4017 B 列清單翻頁：到起算日就停；翻滿上限還沒到起算
   assert.equal(ghTool('o/r', older).mergedPrs('2026-11-01').length, 200)
   assert.equal(stops.length, 3)
   assert.equal(ghTool('o/r', () => '[]').mergedPrs('2026-11-01').length, 0)
+})
+
+const HOUR = 60 * 60 * 1000
+const at = ms => new Date(ms).toISOString()
+const assignAt = (who, ms) => ({ body: `【自動】指定驗收人：${who}，請在 6 小時內回結果`, created_at: at(ms) })
+
+test('#4643 驗收人名單取自領取標籤，小問與 Gemini 不在名單；手上單越少越優先，同數照單號輪流', () => {
+  const roster = rosterFromLabels(['領取-皮皮', '領取-小問', '領取-Gemini', '領取-布丁', '領取-芋圓', '狀態-等驗收', '領取-皮皮'])
+  assert.deepEqual(roster, ['布丁', '皮皮', '芋圓'])
+  const load = workloadOf([
+    { labels: [{ name: '領取-布丁' }] },
+    { labels: [{ name: '驗收-布丁' }, { name: '領取-皮皮' }] },
+    { pull_request: {}, labels: [{ name: '領取-芋圓' }] },
+  ])
+  assert.deepEqual(load, { '布丁': 2, '皮皮': 1 })
+  assert.equal(pickVerifier({ roster, exclude: ['皮皮'], workload: load, seed: 4643 }), '芋圓')
+  assert.equal(pickVerifier({ roster, exclude: roster, workload: {}, seed: 1 }), null)
+})
+
+test('#4643 掛等驗收就指定非作者：作者是領取標籤那位，指定留言與驗收標籤一起上', () => {
+  const issue = { number: 10, ...open([LABEL_VERIFY, '領取-皮皮']) }
+  const plan = planVerify({ issue, comments: [], roster: ['布丁', '皮皮', '芋圓'], workload: { '布丁': 3 }, now: 0 })
+  assert.equal(plan.action, 'assign')
+  assert.notEqual(plan.who, '皮皮')
+  const tool = fakeTool({})
+  assert.equal(applyVerify(tool, 10, plan, issue), true)
+  assert.deepEqual(tool.calls[0], ['add', 10, `驗收-${plan.who}`])
+  assert.match(tool.calls[1][2], new RegExp(`指定驗收人：${plan.who}`))
+})
+
+test('#4643 滿 4 小時提醒一次、滿 6 小時換下一位；提醒過不再提醒，換人不選作者與上一位', () => {
+  const issue = { number: 11, ...open([LABEL_VERIFY, '領取-皮皮', '驗收-布丁']) }
+  const roster = ['布丁', '皮皮', '芋圓']
+  assert.deepEqual(planVerify({ issue, comments: [assignAt('布丁', 0)], roster, now: 3 * HOUR }), null)
+  assert.equal(planVerify({ issue, comments: [assignAt('布丁', 0)], roster, now: 4 * HOUR }).action, 'remind')
+  const reminded = [assignAt('布丁', 0), { body: '【自動】提醒驗收人：布丁，這張單指定驗收已滿 4 小時', created_at: at(4 * HOUR) }]
+  assert.equal(planVerify({ issue, comments: reminded, roster, now: 5 * HOUR }), null)
+  const reassign = planVerify({ issue, comments: reminded, roster, now: 6 * HOUR })
+  assert.deepEqual(reassign, { action: 'assign', who: '芋圓', previous: '布丁' })
+  const tool = fakeTool({})
+  applyVerify(tool, 11, reassign, issue)
+  assert.deepEqual(tool.calls[0], ['remove', 11, '驗收-布丁'])
+  assert.deepEqual(tool.calls[1], ['add', 11, '驗收-芋圓'])
+  assert.match(tool.calls[2][2], /接替 布丁/)
+})
+
+test('#4643 已回結果就不再指定或換人；只差真機不受期限；新一輪合併後重新指定', () => {
+  const issue = { number: 12, ...open([LABEL_VERIFY, '領取-皮皮']) }
+  const roster = ['布丁', '皮皮', '芋圓']
+  const done = [assignAt('布丁', 0), { body: '結果：部分\n剩：真機：紅米按返回鍵', created_at: at(HOUR) }]
+  assert.equal(planVerify({ issue, comments: done, roster, now: 24 * HOUR }), null)
+  const backlog = [{ body: '驗收：過（程式面；真機待出版後看，不關單）', created_at: at(0) }]
+  assert.equal(planVerify({ issue, comments: backlog, roster, now: 24 * HOUR }), null)
+  const again = [...done, { body: '【自動】#99 已合進主線（提交 abcdef01），這張單改掛「狀態-等驗收」', created_at: at(25 * HOUR) }]
+  assert.equal(planVerify({ issue, comments: again, roster, now: 25 * HOUR }).action, 'assign')
+  assert.equal(verifyState(done).result.deviceOnly, true)
+})
+
+test('#4643 待修與關單拿掉驗收人標籤；巡檢只動等驗收、沒待修的單', () => {
+  assert.deepEqual(planFixLabeled(open([LABEL_VERIFY, '驗收-布丁'])).remove, [LABEL_VERIFY, '驗收-布丁'])
+  assert.deepEqual(planClosed(open([LABEL_VERIFY, '驗收-布丁'])).remove, [LABEL_VERIFY, '驗收-布丁'])
+  const tool = fakeTool({})
+  tool.labelNames = () => ['領取-皮皮', '領取-布丁']
+  tool.openIssues = () => [
+    { number: 20, ...open([LABEL_VERIFY, '領取-皮皮']) },
+    { number: 21, ...open([LABEL_VERIFY, LABEL_FIX, '領取-皮皮']) },
+    { number: 22, ...open(['領取-皮皮']) },
+  ]
+  assert.deepEqual(runEvent({ EVENT: 'verify-patrol' }, tool, () => {}, 0), [20])
+  assert.deepEqual(tool.calls.filter(c => c[0] === 'add'), [['add', 20, '驗收-布丁']])
+})
+
+test('#4643 合併事件掛等驗收的同時就指定，不等標籤事件；已掛等驗收的單也補指定', () => {
+  const tool = fakeTool({ 30: open(['領取-皮皮']), 31: open([LABEL_VERIFY, '領取-皮皮']) })
+  tool.labelNames = () => ['領取-皮皮', '領取-布丁']
+  tool.openIssues = () => [{ number: 30, ...open(['領取-皮皮']) }, { number: 31, ...open([LABEL_VERIFY, '領取-皮皮']) }]
+  tool.pushedPrs = () => [{ number: 40, title: 'x（#30）', body: '對應 #31。', merge_commit_sha: 'abcdef0123' }]
+  assert.deepEqual(runEvent({ EVENT: 'pushed', BEFORE: 'b', AFTER: 'a' }, tool, () => {}, 0), [30, 31])
+  assert.deepEqual(tool.calls.filter(c => c[0] === 'add' && c[2] === '驗收-布丁').map(c => c[1]), [30, 31])
 })
