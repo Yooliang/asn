@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { createOpRunner, makeOpRun } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { UNKNOWN_PARTNER_PLAIN, UNKNOWN_PARTNER_HEAD, isUnknownPartner, opErrorText } from '../../ui/lib/partner/partner-ops.mjs'
-import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
+import { currentResult, dismissResult } from '../helpers/page-result.mjs'
 import { PID, fid } from '../fake-relay.mjs'
 
 const rootUrl = new URL('../../', import.meta.url)

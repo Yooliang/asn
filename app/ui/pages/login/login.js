@@ -1,5 +1,5 @@
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
-import { AsnButton, AsnToast } from '../../lib/core/ui-kit.mjs'
+import { AsnButton } from '../../lib/core/ui-kit.mjs'
 import { LAST_USED_LABEL, bindNext, PROVIDERS, SKIP_LABEL, STILL_RUNNING_NOTE, canStart, errorText, phaseText, showSkip } from '../../lib/account/login.mjs'
 import { RESIZE_DIRS, authApi, ctl, resizeFrom, shellApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
@@ -51,7 +51,6 @@ const app = createApp({
     return { deviceNoun, STILL_RUNNING_NOTE, LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, canSkip, SKIP_LABEL, showSkip, start, skip, finish, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
   },
 })
-app.component('asn-toast', AsnToast)
 app.component('asn-button', AsnButton)
 const vm = app.mount('#app')
 const resumed = !info.can_skip_login && (await authApi.status().catch(() => null))?.signed_in ? vm.finish() : null

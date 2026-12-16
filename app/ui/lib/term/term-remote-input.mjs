@@ -210,7 +210,7 @@ export const RemoteInput = {
     return { host, hostShown, phase, note, soon, warn, askPaste, again: start, stop, back, sendLine, sendKey, pasteYes, pasteNo, pasteLines, pasteSummary, PASTE_TEXT, TEXT: INPUT_TEXT }
   },
   template: `
-<div class="term-view term-remote term-remote-input" :class="{ 'term-desk': !barInline }" :data-toast-anchor="phase === 'ended' ? 'chat' : null">
+<div class="term-view term-remote term-remote-input" :class="{ 'term-desk': !barInline }">
   <p class="term-view-ask" role="status" v-if="barInline && (phase === 'starting' || phase === 'waiting')">{{ TEXT.waiting }}</p>
   <p class="term-view-lost" role="status" v-if="barInline && soon && phase !== 'ended'">{{ TEXT.soon }}</p>
   <p class="term-view-lost" role="alert" v-if="barInline && warn">{{ warn }}</p>
@@ -219,7 +219,7 @@ export const RemoteInput = {
     <asn-button level="primary" @click="pasteYes">{{ PASTE_TEXT.yes }}</asn-button>
   </p>
   <div class="term-wait-cover" role="status" v-if="snap !== null && (phase === 'starting' || phase === 'waiting')"><p class="term-wait-note">{{ TEXT.waitReply }}</p></div>
-  <div class="term-view-screen" data-toast-anchor="chat" data-toast-edge="top" ref="host" aria-label="別台電腦上的畫面（可以打字）" v-show="hostShown"></div>
+  <div class="term-view-screen" ref="host" aria-label="別台電腦上的畫面（可以打字）" v-show="hostShown"></div>
   <p class="term-view-lost" role="status" v-if="phase === 'ended'">{{ barInline ? note : '' }}
     <asn-button @click="back">{{ TEXT.back }}</asn-button>
   </p>

@@ -485,7 +485,7 @@ export const TermView = {
   template: `
 <div class="term-view">
   <p class="term-view-ask" v-if="askHint" role="status">{{ askHint }}</p>
-  <div class="term-view-screen" data-toast-anchor="chat" data-toast-edge="top" ref="host" aria-label="終端畫面" @scroll.passive="onScroll" @wheel.passive="onPullUp" @click="onScreenClick" @paste.capture="onPaste" @keydown.capture="onKeyDown"></div>
+  <div class="term-view-screen" ref="host" aria-label="終端畫面" @scroll.passive="onScroll" @wheel.passive="onPullUp" @click="onScreenClick" @paste.capture="onPaste" @keydown.capture="onKeyDown"></div>
   <p class="term-view-loading" v-if="histLoading" role="status">讀取更早的內容…</p>
   <p class="term-view-loading" style="background:#222" v-if="histCut && histTop" role="status">內容太多，只顯示最近的一部分</p>
   <asn-button class="term-view-latest" v-if="behind" @click="jumpLatest">{{ TERM_VIEW_LATEST }}</asn-button>

@@ -12,7 +12,7 @@ import { plainChineseError } from '../../ui/lib/notice/plain-errors.mjs'
 import { FILL_NOT_LISTED, FILL_NOT_LISTED_HEAD, FILL_WAIT_MS, createKeylessWatch, listedHere } from '../../ui/lib/partner/keyless-watch.mjs'
 import { createOpRunner, runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { UNKNOWN_PARTNER_PLAIN, isUnknownPartner, opErrorText, opProgressView } from '../../ui/lib/partner/partner-ops.mjs'
-import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
+import { currentResult, dismissResult } from '../helpers/page-result.mjs'
 import { runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { PID, fid } from '../fake-relay.mjs'
 
@@ -414,20 +414,19 @@ test('_2702_守門_兩邊都吃同一份名單清單_電腦名用節點名稱表
 import { existsSync } from 'node:fs'
 const existsSync_ = f => existsSync(new URL(`../../${f}`, import.meta.url))
 
-// ---------- #2704：夥伴操作失敗走位置 D ----------
 const F = (node, agent) => ({ id: fid(node, agent), node, partnerId: PID(node, agent), agent, nick: agent, status: 'online', engine: 'claude', device: '設備' })
-const RUST_UNKNOWN = '這台電腦認不得這位夥伴（可能已經關了很久），請重新整理名單再試'   // 舊版電腦端的原句：還沒更新的電腦照樣接得住（新句見 ops-2702-fix.test.mjs）
+const RUST_UNKNOWN = '這台電腦認不得這位夥伴（可能已經關了很久），請重新整理名單再試'
 const quiet = async fn => { const o = console.info; console.info = () => {}; try { await fn() } finally { console.info = o; dismissResult() } }
 const clock = () => { let t = 1_000_000; return { now: () => t, sleep: async ms => { t += ms } } }
-const runnerFor = (api, state) => { const c = clock(); return createOpRunner({ api, state, failAt: 'list', run: (a, f, op, input, o) => runPartnerOp(a, f, op, input, { ...o, ...c }), setTimer: () => 0, clearTimer: () => {} }) }
+const runnerFor = (api, state) => { const c = clock(); return createOpRunner({ api, state, run: (a, f, op, input, o) => runPartnerOp(a, f, op, input, { ...o, ...c }), setTimer: () => 0, clearTimer: () => {} }) }
 
 test('_2702_操作失敗_認不得這位夥伴_走結果提示_不提重新整理名單_不接再按一次', async () => {
   await quiet(async () => {
     const state = { runs: {} }
-    const api = { partnerOp: async () => { throw new Error(RUST_UNKNOWN) } }   // 送出時就被這台電腦擋下
+    const api = { partnerOp: async () => { throw new Error(RUST_UNKNOWN) } }
     await runnerFor(api, state).start(F('H', '小文'), 'info', {})
     const r = currentResult()
-    assert.equal(r.kind, 'fail'); assert.equal(r.at, 'list')
+    assert.equal(r.kind, 'fail')
     assert.ok(r.text.startsWith('小文：'), '前面寫是哪一位')
     assert.ok(r.text.includes(UNKNOWN_PARTNER_PLAIN))
     assert.doesNotMatch(r.text, /重新整理名單|再按一次就會重試|認不得/)
@@ -461,9 +460,9 @@ test('_2702_操作進行中仍在狀態列_只有失敗搬走', async () => {
   assert.match(during, /正在處理/)
   assert.equal(currentResult().text, '', '成功不走失敗提示')
 })
-test('_2702_守門_兩個操作入口都帶結果提示的位置_手機不帶；對話開著時失敗改留在底部那一條（只有名單頁不帶 failInBar）', () => {
-  assert.match(read('ui/pages/list/buddy-menu.mjs'), /createOpRunner\(\{ api: opsApi, state: opRun, failAt: 'list', announce: f => !chatOpenFor\.check\(f\.id\), onRecord:/)
+test('_2702_守門_對話開著時失敗改留在底部那一條（只有名單頁不帶 failInBar）', () => {
+  assert.match(read('ui/pages/list/buddy-menu.mjs'), /createOpRunner\(\{ api: opsApi, state: opRun, onRecord:/)
   assert.doesNotMatch(read('ui/pages/list/buddy-menu.mjs'), /failInBar/, '名單頁沒有那一條，失敗仍走結果提示')
-  assert.match(read('ui/lib/chat/actionbar.mjs'), /createOpRunner\(\{ api: props\.api, state: opRun, failAt: 'chat', onRecord: e => emit\('op-record', e\), failInBar: \(\) => props\.opLine === true && props\.active !== false \}\)/)
+  assert.match(read('ui/lib/chat/actionbar.mjs'), /createOpRunner\(\{ api: props\.api, state: opRun, onRecord: e => emit\('op-record', e\), failInBar: \(\) => props\.opLine === true && props\.active !== false \}\)/)
   assert.doesNotMatch(read('ui/lib/partner/partner-ops.mjs'), /UNKNOWN_PARTNER_PLAIN = '[^']*重新整理名單/, '白話句不叫人重新整理名單')
 })

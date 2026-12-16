@@ -63,6 +63,7 @@ import { GroupSheet } from '../../lib/rooms/group-sheet.mjs'
 import {
   ReloginBar, LOGIN_NOT_SAVED_TEXT, LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS
 } from '../../lib/account/relogin-bar.mjs'
+import { installBanner } from '../../lib/notice/notify-sinks.mjs'
 import { AsnAboutPanel } from '../../parts/about-panel.mjs'
 import { AsnNotifyPanel } from '../../parts/notify-panel.mjs'
 import { AsnVoicePanel } from '../../parts/voice-panel.mjs'
@@ -385,9 +386,9 @@ app.component('AsnPeerFingerprint', AsnPeerFingerprint)
 app.component('AsnPeerVerify', AsnPeerVerify)
 app.component('AsnReleaseLog', AsnReleaseLog)
 for (const [name, comp] of Object.entries(UI_KIT)) app.component(name, comp)
-await loadAvatarStyle(currentAvatarStyle())   // 選的是分檔的頭像風格就先載入，第一屏才不會先出別的樣子（#2826）
+await loadAvatarStyle(currentAvatarStyle())
+installBanner(app)
 app.mount('#app')
-// 根元素（#app）自己的屬性不在 Vue 編譯的樣板裡，:class 綁不上去；登入畫面的背景類別在這裡手動切
 watch(screen, s => document.getElementById('app').classList.toggle('is-login', s === 'login' || s === 'onboard'), { immediate: true })
 document.getElementById('splash')?.remove()
 void startCore?.()
