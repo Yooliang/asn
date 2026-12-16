@@ -65,9 +65,7 @@ export function remoteStatusText(st, email = '', waitedMs = 0) {
 }
 export const isFinalStatus = s => s === 'ok' || s === 'failed' || s === 'denied'
 
-export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switchVendors = null, transport = null,reactive, devices = () => [], nodeLabel = n => n, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80, now = () => Date.now(), retryMs = REPORT_RETRY_MS, log = (...a) => console.info(...a), local = true }) {
-  // 別台帳號的錯誤：後台回的 HTTP 代碼（403、400 bad_request 等）一律走與手機同一份白話對照，原文只進 log；其他維持原樣
-  // 原文一律寫 log；畫面回 acctErrorText（中文原樣、英文與代碼換白話，socket hang up 這類也不原樣顯示）
+export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switchVendors = null, transport = null,reactive, devices = () => [], nodeLabel = n => n, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80, now = () => Date.now(), retryMs = REPORT_RETRY_MS, log = (...a) => console.info(...a), local = true, remoteRun = null }) {
   const remoteErr = e => {
     log('[帳號切換] 錯誤原文：', errText(e))
     return acctErrorText(e)
@@ -225,12 +223,10 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
       return { ok: true }
     } catch (e) { return { ok: false, fail: { error: e } } } finally { s.busy = false }
   }
-  // 帳號卡設備列的「切換」（電腦）：該列顯示「切換中…」→ 結果在那一列下方原位顯示 → 重讀列表直到那一列變成「使用中」（#2111 ③、#2110）。
-  // synced＝呼叫端用目前畫面的資料判斷那一列是不是已經是「使用中」
   const tracker = createSwitchTracker({ state: s.rowSwitch, log, sleep, now, pollMs })
   const switchRow = ({ vendor, email, node, label, self = false, synced }) => tracker.press({
     key: switchRowKey(vendor, email, node), label,
-    run: note => (self ? switchLocalCore(vendor, email) : switchRemoteCore(node, email, vendor, undefined, note)),
+    run: note => (self ? switchLocalCore(vendor, email) : remoteRun ? remoteRun(node, email, note, { sleep, pollMs, pollMax }) : switchRemoteCore(node, email, vendor, undefined, note)),
     reload: async () => {
       if (self) { await refresh(); void report() } else await loadReports([node])
       await refreshRoster()
