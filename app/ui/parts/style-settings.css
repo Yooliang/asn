@@ -498,6 +498,10 @@
 .ad-step:last-child::after{display:none}
 .ad-act{display:flex;justify-content:flex-end}
 .ad-command{font-family:ui-monospace,Consolas,monospace;user-select:all}
-.dv-vh .dv-vadd{margin-left:auto;flex:none;width:28px;height:28px;min-height:28px;padding:0;font-size:var(--fs-4);line-height:1}
-.dv-vtoggle{display:flex;align-items:center;gap:8px;border:0;padding:0;min-height:0}
+.dv-vh{position:relative}
+.dv-vh [data-addbar]{display:flex;flex:none;gap:4px;margin-left:auto;position:relative;z-index:1}
+.dv-vh .dv-vadd{flex:none;width:28px;height:28px;min-height:28px;padding:0;font-size:var(--fs-4);line-height:1}
+.dv-vh .dv-vadd[data-adds]{width:auto;padding:0 10px;font-size:var(--fs-2)}
+.dv-vtoggle.asn-btn{display:flex;justify-content:flex-start;gap:8px;min-height:0;padding:0;border:0;border-radius:0}
+.dv-vtoggle.asn-btn::after{content:'';position:absolute;inset:0}
 .dv-vempty{list-style:none;font-size:var(--fs-2);padding:2px 0}

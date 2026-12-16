@@ -222,14 +222,14 @@ test('#3521 在格子裡貼上整組設備碼先出現確認畫面，按「完�
   } finally { m.unmount() }
 })
 
-test('#3521／#3835 帳號卡雲端欄沒配對時有「配對」，按了把這張卡的廠牌與信箱交出去；已配對保留「再配一個」', async () => {
+test('#3521／#3835／#4533 帳號卡雲端欄沒配對時有「＋雲端代理」，按了把這張卡的廠牌與信箱交出去；已配對保留「再配一個」', async () => {
   const { AsnAccountCard } = await import('../../ui/parts/account-card.mjs')
   for (const layout of ['split', 'stack']) {
     const m = mountComponent(AsnAccountCard, { vendor: 'claude', acct: { account: 'me@example.test', plan: 'max', quota: {} }, rows: [], layout, pairable: true })
     try {
       const btn = m.container.querySelector('.asn-acct-cloud .asn-acct-cloudpair')
       assert.ok(btn, `${layout}：空的雲端欄有配對鈕`)
-      assert.equal(btn.textContent.trim(), '配對')
+      assert.equal(btn.textContent.trim(), '＋雲端代理')
       await m.trigger(btn, 'click')
       assert.deepEqual(m.emitted('pair')?.[0], [BIND])
     } finally { m.unmount() }
