@@ -80,8 +80,6 @@ export const AsnSkinPicker = {
   </div>`,
 }
 
-export const LOOK_DESKTOP_ONLY = Object.freeze({ tag: '僅電腦版', help: '這些設定只有電腦版有，手機沒有。' })
-
 export const LOOK_HELP = Object.freeze({
   frame: '自訂＝ASN 自己畫的 Aero 風標題列與邊框（預設）；Windows 原生＝用作業系統的外框。改了所有視窗立刻換。',
   mode: '分離＝每位好友各一扇對話視窗；整合＝一個視窗，左邊名單、右邊上方一排對話分頁。切換時已開的對話會自動接上（視窗變分頁、分頁變視窗）。',
@@ -173,20 +171,19 @@ export const AsnLookPanel = {
     const previewOf = (kind, items) => (kind && items.some(i => PREVIEW_OF[kind].includes(i.key)) ? kind : '')
     const sections = computed(() => SECTIONS.map(([title, keys, kind]) => {
       const items = shown.value.filter(i => keys.includes(i.key))
-      return { title, items, desktopOnly: !!kind, roster: !kind, preview: previewOf(kind, items) }
+      return { title, items, roster: !kind, preview: previewOf(kind, items) }
     }).filter(x => x.items.length))
     const helpOf = key => (key === 'groupDim' && lookShows(props.skin, 'tabDim') ? LOOK_HELP.groupDim + LOOK_GROUP_NOT_TAB : LOOK_HELP[key])
     const resetRoster = items => { items.forEach(o => emit('pick', { key: o.key, value: DEFAULT_DIMS[o.key] })); emit('pick', { key: 'groupOrder', value: [] }) }
     const orderRows = computed(() => groupOrderRows(props.values.groupDim, props.values.groupOrder))
     const moveOrder = (key, dir) => emit('pick', { key: 'groupOrder', value: moveGroupOrder(props.values.groupDim, props.values.groupOrder, key, dir) })
-    return { hasSkin, shown, sections, optionsOf, helpOf, resetRoster, orderRows, moveOrder, LOOK_DESKTOP_ONLY, LOOK_OWN_DEVICE, LOOK_RESET, LOOK_GROUP_ORDER, LOOK_GROUP_ORDER_HELP, LOOK_GROUP_ORDER_DEVICE }
+    return { hasSkin, shown, sections, optionsOf, helpOf, resetRoster, orderRows, moveOrder, LOOK_OWN_DEVICE, LOOK_RESET, LOOK_GROUP_ORDER, LOOK_GROUP_ORDER_HELP, LOOK_GROUP_ORDER_DEVICE }
   },
   template: `<asn-skin-picker v-if="hasSkin" :skin="skin" :layout="layout" @pick="k => $emit('skin', k)"></asn-skin-picker>
   <section v-for="sec in sections" :key="sec.title" class="asn-look-sec is-split">
     <div class="asn-look-sec-top">
       <h3 class="asn-look-sec-h">{{ sec.title }}</h3>
       <span v-if="sec.roster" class="asn-look-own">{{ LOOK_OWN_DEVICE }}</span>
-      <template v-if="sec.desktopOnly"><span class="asn-look-only">{{ LOOK_DESKTOP_ONLY.tag }}</span><asn-help :text="LOOK_DESKTOP_ONLY.help" :label="LOOK_DESKTOP_ONLY.tag + '說明'"></asn-help></template>
     </div>
     <div v-for="o in sec.items" :key="o.key" class="asn-look-opt is-split" :style="'--look-chars:' + o.label.length"><span class="asn-look-opt-lab">{{ o.label }}</span>
       <asn-help :text="helpOf(o.key)" :label="o.label + '說明'"></asn-help>

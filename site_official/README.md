@@ -1,6 +1,6 @@
 # ASN 官方網站（site）
 
-純靜態網站（HTML／CSS，不用前端框架；只有「共用版面」要在改完後跑一支產生腳本。例外：藍圖與開發日誌兩頁用外部腳本從資料庫讀內容），放在 Firebase Hosting（Google Cloud 專案 `asnmessenger`，正式網址 https://myasn.app（www.myasn.app 並存；Firebase 預設網址 https://asnmessenger.web.app 保留不關，舊版 App 寫死它））。
+純靜態網站（HTML／CSS，不用前端框架；只有「共用版面」要在改完後跑一支產生腳本。例外：藍圖與版本更新兩頁用外部腳本從資料庫讀內容），放在 Firebase Hosting（Google Cloud 專案 `asnmessenger`，正式網址 https://myasn.app（www.myasn.app 並存；Firebase 預設網址 https://asnmessenger.web.app 保留不關，舊版 App 寫死它））。
 同時是 Google 登入同意畫面要求的「應用程式首頁、隱私權政策、服務條款」。
 
 | 頁面 | 檔案 |
@@ -9,8 +9,8 @@
 | 隱私權政策 | `public/privacy.html`（網址 `/privacy`） |
 | 服務條款 | `public/terms.html`（網址 `/terms`） |
 | 主機核准頁 | `public/link/`（`/link/?code=ABCD-2345`；測試 `supabase/test/approve_page.test.mjs`；Supabase Redirect URLs 要加 `https://myasn.app/link/`、`https://www.myasn.app/link/` 與 `https://asnmessenger.web.app/link/`（加新不刪舊）） |
-| 藍圖 | `public/roadmap.html`（`/roadmap`；內容在資料庫，見下方；測試 `supabase/test/roadmap_page.test.mjs`） |
-| 開發日誌 | `public/log.html`（`/log`；會議與發版合成一條時間軸，內容在資料庫） |
+| 藍圖 | `public/roadmap.html`（`/roadmap`；各里程碑是寫在頁面裡的未來規劃，要改里程碑直接改這個檔；支援總表與待辦內容在資料庫，見下方；樣式 `home.css`＋`sub.css`；測試 `supabase/test/roadmap_page.test.mjs`） |
+| 版本更新 | `public/log.html`（`/log`；只列發版、最新在上，內容在資料庫；網址沿用 `/log`） |
 | 邀請加入頁 | `public/i/`（`/i/…`，有自己的腳本與較嚴的 CSP） |
 | 雲端代理技能說明 | `public/skill/`（`/skill/`；說明本體 `asn-cloud-agent.md`，輕量檢查 `version.json`） |
 
@@ -18,22 +18,23 @@
 
 每一頁的頁首（Logo＋選單）、頁尾連結、網站圖示 `<link>` 都只在 `make-layout.mjs` 寫一份（`NAV`、`BRAND`、`FOOTER_NAV`、`PAGES`），再寫進各頁標記區段 `<template data-layout="header:start"></template>` 到 `<template data-layout="header:end"></template>`（另有 `head`、`footer` 兩種）之間。**區段內不要手改。**
 
-- **改選單**：編輯 `make-layout.mjs` 的 `NAV`，執行 `node site_official/make-layout.mjs`。順序固定：首頁、功能、畫面、下載、藍圖、開發日誌、隱私權政策、服務條款；首頁的錨點在別的頁要寫完整連結（`/#features`）。目前頁自動加 `aria-current="page"` 並高亮。
+- **改選單**：編輯 `make-layout.mjs` 的 `NAV`，執行 `node site_official/make-layout.mjs`。順序固定：首頁、功能、畫面、下載、藍圖、版本更新、隱私權政策、服務條款；首頁的錨點在別的頁要寫完整連結（`/#features`）。目前頁自動加 `aria-current="page"` 並高亮。
 - **新增一頁**：在 `PAGES` 加一筆（`current` 是要高亮的項目，沒有對應項目就填 `null`），頁面裡放好標記區段（可抄 `privacy.html`），再執行腳本。
 - **Logo**：`public/img/logo.svg`，與 App 的 `app/ui/img/logo.svg`（小機器人，電腦版與安卓圖示都由它而來）相同；`img/favicon-32.png`、`img/apple-touch-icon.png`（180，淺藍底）與 `favicon.ico` 由 App 的 `src-tauri/icons/icon.png` 縮出。
-- 窄螢幕的排版在 `style.css`（`.top`、`.nav`）；高亮不改字重，避免各頁寬度不同而換行位置不一樣。
+- 藍圖與版本更新兩頁用首頁的新版面（自帶頁首頁尾，樣式 `home.css` 加 `sub.css`），不在共用版面裡；改選單時這兩頁與首頁的選單要一起改（`site_layout.test.mjs` 會比對）。
+- 其餘頁的窄螢幕排版在 `style.css`（`.top`、`.nav`）；高亮不改字重，避免各頁寬度不同而換行位置不一樣。
 - 守門測試：`node --test --test-force-exit supabase/test/site_layout.test.mjs`（各頁共用區段與腳本一致、選單順序、高亮、Logo 與圖示檔、沒有行內樣式／腳本）。忘了跑腳本會變紅。
 - 不在共用版面內：`link/`（核准頁，自己的版面與較嚴的 CSP，只套網站圖示）、`ads/policy.html`（App 內嵌的廣告大頁，自帶樣式）。
 
-## 藍圖與開發日誌：內容在資料庫
+## 藍圖（支援總表與待辦）與版本更新：內容在資料庫
 
-2026-10-27 起，藍圖頁（`/roadmap`）與開發日誌頁（`/log`）的內容**不再寫在 HTML 裡**，改放 Supabase 的公開唯讀表；頁面只剩骨架，由 `public/timeline/` 的外部腳本讀資料、用時間軸畫出來。之前的 `make-roadmap-page.mjs`、`site_official/meetings.json` 已拿掉，`app/CHANGELOG.md` 仍是 App 內「更新」記錄的來源，但官網不再讀它。
+2026-10-27 起，藍圖頁（`/roadmap`）的支援總表與待辦、版本更新頁（`/log`）的內容**不再寫在 HTML 裡**，改放 Supabase 的公開唯讀表；頁面只剩骨架，由 `public/timeline/` 的外部腳本讀資料、用時間軸畫出來。之前的 `make-roadmap-page.mjs`、`site_official/meetings.json` 已拿掉，`app/CHANGELOG.md` 仍是 App 內「更新」記錄的來源，但官網不再讀它。
 
 | 表（`public` schema） | 內容 | 顯示在 |
 |---|---|---|
-| `asn_site_releases` | 一版一列：版本、日期、更新說明條列、發佈到哪裡、發版 commit、補充說明 | 藍圖時間軸的過去節點、開發日誌的「發版」 |
-| `asn_site_meetings` | 一場小會議一列：時間、出席、進度、決議、分派、改善意見（都是字串陣列） | 開發日誌的「會議」 |
-| `asn_site_lanes`、`asn_site_roadmap_items` | 藍圖三欄與待辦三欄的欄位與項目（狀態 released／doing／planned／decide，可綁版本） | 藍圖時間軸（現在、未來）與「待辦與優先順序」 |
+| `asn_site_releases` | 一版一列：版本、日期、更新說明條列、發佈到哪裡、發版 commit、補充說明 | 版本更新的「發版」 |
+| `asn_site_meetings` | 一場小會議一列：時間、出席、進度、決議、分派、改善意見（都是字串陣列） | （頁面不顯示，資料保留） |
+| `asn_site_lanes`、`asn_site_roadmap_items` | 藍圖三欄與待辦三欄的欄位與項目（狀態 released／doing／planned／decide，可綁版本） | 「待辦與優先順序」 |
 | `asn_site_matrix_columns`、`_rows`、`_cells` | 各家 AI 支援總表（欄＝功能、列＝AI、格＝狀態＋說明） | 「各家 AI 支援總表」 |
 
 - 表定義：`supabase/migrations/20261027100000_site_content.sql`（欄位說明寫在 SQL 註解）；搬家時的全部內容：`20261027100100_site_content_seed.sql`，由 `site_official/tools/extract-roadmap-seed.mjs` 從凍結快照 `site_official/tools/seed-source/` 產生（只在搬家時用，之後以資料庫為準，不要再改快照）。
