@@ -78,7 +78,7 @@ test('#4306 截圖連拍到連續兩張一樣才用：晚一點才重畫的那�
 
 test('#4306 比對主程式用連拍穩定後的截圖', () => {
   const src = fs.readFileSync(new URL('../smoke/shots/ui-shots.mjs', import.meta.url), 'utf8')
-  assert.match(src, /const shot = await captureSettled\(\(\) => capturePng\(S\), \{ sleep \}\)\n\s*res\.png = shot\.png\n\s*if \(settledShotNote\(shot\)\) res\.notes\.push\(settledShotNote\(shot\)\)/)
+  assert.match(src, /const shot = await captureSettled\(\(\) => capturePng\(S\), \{ sleep \}\)\r?\n\s*res\.png = shot\.png\r?\n\s*if \(settledShotNote\(shot\)\) res\.notes\.push\(settledShotNote\(shot\)\)/)
   assert.doesNotMatch(src, /res\.png = await capturePng\(S\)/)
 })
 
