@@ -37,6 +37,6 @@ test('窄版（小於門檻）時群組面板是底部升起，寬版才是置�
   const base = css.match(/:has\(> \.gs-panel\)\{[^}]*\}/)[0]
   assert.match(base, /align-items:flex-end/)
   const wide = mediaBlocks(css).find(b => b.body.includes('.gs-panel'))
-  assert.match(wide.body, /:has\(> \.gs-panel\)\{align-items:center;padding:12px\}/)
+  assert.match(wide.body, /:has\(> \.gs-panel\)\{align-items:center;padding:var\(--sp-3\)\}/)
   assert.match(wide.body, /\.gs-panel\{[^}]*border-radius:10px/)
 })
