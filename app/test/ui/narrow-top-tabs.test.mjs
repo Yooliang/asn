@@ -37,7 +37,7 @@ test('窄版對話頁的樣式：名單窗格只留手機分頁列、排在對�
   assert.ok(!/\.shell\.only-chat\s*>\s*\.list-pane\s*\{[^}]*display:\s*none/.test(base), '窄版對話頁不能再把整個名單窗格藏起來，四個大分頁在裡面')
   assert.match(base, /\.shell\.only-chat\s*\{[^}]*flex-direction:\s*column/)
   assert.match(base, /\.shell\.only-chat\s*>\s*\.list-pane\s*>\s*:not\(\.m-tabs\)\s*\{[^}]*display:\s*none/)
-  assert.match(base, /\.shell\.only-list\s*>\s*\.chat-area\s*\{[^}]*display:\s*none/)
+  assert.match(base, /\.shell\.only-list\s*>\s*\.chat-area\s*\{[^}]*visibility:\s*hidden/)
   assert.match(base, /\.shell\.merged\.only-chat\s*>\s*\.list-pane\s*\{[^}]*width:\s*auto/)
 })
 
