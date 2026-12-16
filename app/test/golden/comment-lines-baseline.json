@@ -1631,7 +1631,7 @@
     "app/ui/lib/account/cloud-invite.mjs": 15,
     "app/ui/lib/account/cloud-memory.mjs": 4,
     "app/ui/lib/account/context-usage.mjs": 13,
-    "app/ui/lib/account/login-panel.mjs": 9,
+    "app/ui/lib/account/login-panel.mjs": 4,
     "app/ui/lib/account/login.mjs": 16,
     "app/ui/lib/account/quota-readers.mjs": 16,
     "app/ui/lib/account/quota-ring.mjs": 16,
