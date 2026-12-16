@@ -257,6 +257,14 @@ test('#4445 共用按鈕觸控高度：觸控輸入 44px，滑鼠照舊 28px，�
   assert.match(read('../../ui/parts/parts.css'), /:root\[data-input="touch"\] \.chat-area\.m-body\{--btn-h:44px\}/, '窄版對話區掛 m-body 把鈕高設回 40px，觸控時要拉回 44px')
   assert.match(read('../../ui/pages/list/list.html'), /class="chat-area" :class="\{ 'm-body': narrow\.on \}"/, '窄版對話區確實掛 m-body')
   assert.match(read('../../ui/lib/chat/chatpane/template.mjs'), /<asn-button level="primary" class="composer-send"/, '傳送鈕是共用按鈕，吃得到這條規則')
+  for (const skin of ['modern', 'line']) {
+    const rule = read(`../../ui/themes/${skin}/${skin}.css`).match(new RegExp(`:root\\[data-skin="${skin}"\\] \\.compose-main \\.composer \\.composer-send\\{([^}]*)\\}`))
+    assert.ok(rule, `${skin} 傳送鈕規則在`)
+    for (const prop of ['width', 'height', 'min-width', 'min-height']) {
+      assert.match(rule[1], new RegExp(`(?:^|;)${prop}:max\\(40px,var\\(--btn-h,40px\\)\\)`), `${skin} 傳送鈕 ${prop} 跟 --btn-h 走：觸控 44px，滑鼠與舊手機頁維持 40px，不寫死`)
+    }
+  }
+  assert.doesNotMatch(read('../../ui/themes/aero/aero.css'), /\.composer-send\{[^}]*(?:width|height):/, '復古外觀不覆寫傳送鈕尺寸，走共用按鈕的 --btn-h')
 })
 
 test('#2105 三個頁面都載入 kit.css（電腦主視窗、手機、分離的對話視窗）', () => {
