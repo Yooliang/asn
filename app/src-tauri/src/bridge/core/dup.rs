@@ -3,13 +3,16 @@ use crate::bridge::dup_session::{self, Hold};
 use crate::bridge::name_gate::claude_same_name;
 
 impl Core {
+    pub(super) fn claude_same_ids(&self, label: &str) -> Vec<PartnerId> {
+        let same = |w: &&Window| w.engine == "claude" && claude_same_name(&w.name, label);
+        self.roster.iter().filter(same).filter_map(|w| w.partner_id.clone()).collect()
+    }
+
     fn claude_same_group(&self, first: &PartnerId, matched: &[PartnerId]) -> Vec<PartnerId> {
-        let shown = self.shown_of(first);
         let mut group = matched.to_vec();
-        for w in &self.roster {
-            let Some(id) = w.partner_id.as_ref() else { continue };
-            if w.engine == "claude" && !group.contains(id) && claude_same_name(&w.name, &shown) {
-                group.push(id.clone());
+        for id in self.claude_same_ids(&self.shown_of(first)) {
+            if !group.contains(&id) {
+                group.push(id);
             }
         }
         group

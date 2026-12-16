@@ -119,3 +119,22 @@ async fn _4684_名字只差大小寫與全形空格也算同名_不同字的不�
     assert!(!claude_same_name("my partner", "my-partners"));
     assert!(!claude_same_name("ab", "a-b"));
 }
+
+#[tokio::test]
+async fn _4684_寫的名字那扇關掉_剩另一種寫法的那扇_扣住的信照樣自動重送() {
+    for (asked, close_pid) in [("my partner", 5020), ("my-partner", 5021), ("my-partner", 5020), ("my partner", 5021)] {
+        let mut h = rig(10_000).await;
+        for (pid, sid, name) in [(5020, "sid-x", "my partner"), (5021, "sid-y", "my-partner")] {
+            std::fs::write(h.sessions.path().join(format!("{pid}.json")), json!({"pid": pid, "sessionId": sid, "name": name, "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 300}).to_string()).unwrap();
+        }
+        h.core.refresh_roster(T0).await;
+        h.fr.put(owner(9, "幫我看一下", asked));
+        h.core.pull("test", T0).await;
+        assert!(h.said().is_empty(), "{asked}：先扣住");
+        std::fs::remove_file(h.sessions.path().join(format!("{close_pid}.json"))).unwrap();
+        h.core.refresh_roster(T0 + 120_000).await;
+        h.core.pull("test", T0 + 120_000).await;
+        assert!(h.said().iter().any(|t| t.contains("幫我看一下")), "{asked} 關 {close_pid}：剩一扇就自動重送：{:?} {:?}", h.said(), bodies(&h, &uid(9)));
+        assert!(!bodies(&h, &uid(9)).iter().any(|b| b.contains("找不到")), "不回找不到");
+    }
+}
