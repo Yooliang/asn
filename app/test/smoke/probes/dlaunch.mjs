@@ -81,6 +81,8 @@ export const dlaunchProbeSource = ({ step = 2 } = {}) => `(async () => {
     for (const w of ['名字', '工作資料夾', '第一句話']) { if (!labels.some(l => l.startsWith(w))) return { ok: false, why: '第 3 頁少了「' + w + '」：' + labels.join('、') } }
     const disp = [...dlg().querySelectorAll('.partner-display')].find(vis);
     if (!disp || !txt(disp).includes('顯示方式') || !txt(disp).includes('前台顯示') || !txt(disp).includes('背景運行')) return { ok: false, why: 'Claude 第 3 頁沒有「顯示方式」：' + txt(disp) };
+    if (!disp.disabled || ![...disp.querySelectorAll('input[name="partner-display"]')].every(i => i.matches(':disabled'))) return { ok: false, why: '終端服務開著時「顯示方式」應該反灰：' + txt(disp) };
+    if (!txt(disp).includes('夥伴開在終端服務裡，前台／背景沒有差別')) return { ok: false, why: '「顯示方式」反灰旁邊沒有說明：' + txt(disp) };
     if ([...dlg().querySelectorAll('.partner-sum')].some(vis)) return { ok: false, why: '第 3 頁還有摘要列' };
     if ([...dlg().querySelectorAll('select[aria-label="經 pi 開的模型"]')].some(vis)) return { ok: false, why: '第 3 頁還有 pi 的模型下拉' };
     const go = [...dlg().querySelectorAll('.partner-actions .aero-btn.primary')].find(vis);
@@ -110,6 +112,7 @@ export const dlaunchProbeSource = ({ step = 2 } = {}) => `(async () => {
     const req = calls('partner_launch_local').pop()[1]?.req ?? {};
     if (req.profile !== 'claude') return { ok: false, why: '送出的 profile 應該是 claude：' + JSON.stringify(req) };
     if ('run' in req) return { ok: false, why: '送出的內容不該有 run：' + JSON.stringify(req) };
+    if (req.display !== 'foreground') return { ok: false, why: '終端服務開著時送出的 display 應該是 foreground：' + JSON.stringify(req) };
     return { ok: true, why: '' };
   ${CATCH_END_JS}`
 
@@ -128,7 +131,7 @@ export default {
   table: (scenario, t) => {
     if (!scenario.state?.dlaunch) return undefined
     return {
-      open_link: null, ai_cli_login: null, grok_accounts_list: [], launch_cwd_candidates: ['D:/work'],
+      open_link: null, ai_cli_login: null, grok_accounts_list: [], launch_cwd_candidates: ['D:/work'], bridge_status: { term_server_active: true },
       ai_cli_detect: DETECT, ai_cli_status: STATUS, pi_models: [], pi_providers: [], partner_launch_local: { ok: true },
       claude_accounts_list: CLAUDE, claude_account_current: CLAUDE[0],
       agent_models: { by: 'vendor', values: { gemini: { models: [{ vendor: 'gemini', status: 'ok', models: [{ id: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)' }] }] } }, fallback: { models: [] } },

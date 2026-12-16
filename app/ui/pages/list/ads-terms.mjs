@@ -21,7 +21,7 @@ import { plainMessage, termRemoteErrorText } from '../../lib/notice/plain-errors
 import { termRemoteApi, trayApi, shellApi } from '../../lib/core/tauri.mjs'
 import { MODEL_CATALOG, pendingFriend, withLaunchId } from '../../lib/partner/partner.mjs'
 import { bumpRecentCwd } from '../../lib/launch/launch-prefs.mjs'
-import { foregroundOnlyProfile } from '../../lib/partner/partner-launch-ui.mjs'
+import { foregroundOnlyProfile, submitDisplayMode } from '../../lib/partner/partner-launch-ui.mjs'
 import { existingPartnerNoticeText, initialMessageDropped, modelNotAppliedNoticeText, sendFirstMessageOrNotice } from '../../lib/partner/partner-launch-notify.mjs'
 import { resolveNewTyped, resolveTyped } from '../../lib/partner-id.mjs'
 import { piLaunchArgs } from '../../lib/launch/pi-models.mjs'
@@ -43,7 +43,7 @@ import { listScreen } from './list-screen.mjs'
 import { wakeOnForeground } from '../../lib/core/paced-query.mjs'
 import {
   closeLaunchPicker, closePartnerDlg, dlgAuto, dlgRemoteLauncher, dlgRow, launchModelPick,
-  partnerCanRun, partnerDlg, partnerShowDisplay, piChoice, piInfo
+  partnerCanRun, partnerDlg, partnerDisplayDisabled, partnerShowDisplay, piChoice, piInfo
 } from './partner-dialog.mjs'
 import { openChat, setSetRailTab } from './chat-open.mjs'
 
@@ -55,7 +55,7 @@ export async function submitPartnerDlg() {
   partnerDlg.busy = true
   const mode = MODEL_CATALOG.find(m => m.profileId === partnerDlg.profile)?.mode ?? 'window'
   const foregroundOnly = foregroundOnlyProfile(partnerDlg.profile)
-  const display = !foregroundOnly && partnerShowDisplay.value && partnerDlg.display === 'background' ? 'background' : 'foreground'
+  const display = submitDisplayMode({ showChoice: !foregroundOnly && partnerShowDisplay.value, choiceDisabled: partnerDisplayDisabled.value, chosen: partnerDlg.display })
   const pend = pendingFriend({ node: partnerDlg.node, device: partnerDlg.deviceLabel, name: partnerDlg.name.trim(), profileId: partnerDlg.profile, mode, launchDisplay: display })
   launchPending.value = [...launchPending.value, pend]
   const beforeIds = [...core.friends.keys()]
@@ -63,7 +63,7 @@ export async function submitPartnerDlg() {
   let noticed = false
   try {
     if (partnerDlg.node === info.node) {
-      if (partnerShowDisplay.value) {
+      if (partnerShowDisplay.value && !partnerDisplayDisabled.value) {
         launchPrefs.launchDisplay = display === 'background' ? 'background' : 'foreground'
         void saveLaunchPrefs()
       }

@@ -63,3 +63,28 @@ test('#4088 文件與示意稿裡的開關名講開新夥伴不講開新視窗',
   const partnerOps = readFileSync(new URL('../../../app/src-tauri/src/bridge/partner_ops.rs', import.meta.url), 'utf8')
   assert.ok(!partnerOps.includes('允許遠端開視窗'))
 })
+
+import { DISPLAY_MODE_SERVICE_NOTE, displayChoiceDisabled, submitDisplayMode } from '../../ui/lib/partner/partner-launch-ui.mjs'
+import { jsSource } from '../helpers/js-module.mjs'
+
+test('#4088 終端服務開著時顯示方式反灰：送出強制前台，服務沒開照選的', () => {
+  assert.equal(displayChoiceDisabled(true), true)
+  for (const off of [false, undefined, null, 'true']) assert.equal(displayChoiceDisabled(off), false, String(off))
+  assert.equal(submitDisplayMode({ showChoice: true, choiceDisabled: true, chosen: 'background' }), 'foreground')
+  assert.equal(submitDisplayMode({ showChoice: true, choiceDisabled: false, chosen: 'background' }), 'background')
+  assert.equal(submitDisplayMode({ showChoice: true, choiceDisabled: false, chosen: 'foreground' }), 'foreground')
+  assert.equal(submitDisplayMode({ showChoice: false, choiceDisabled: false, chosen: 'background' }), 'foreground')
+  assert.equal(DISPLAY_MODE_SERVICE_NOTE, '夥伴開在終端服務裡，前台／背景沒有差別。要看畫面，從名單打開它的終端。')
+  assert.ok(!DISPLAY_MODE_SERVICE_NOTE.includes('視窗'))
+})
+
+test('#4088 顯示方式反灰接線：對話框看終端服務狀態、畫面綁反灰與說明、反灰時不記偏好', () => {
+  const dlg = jsSource('ui/pages/list/partner-dialog.mjs')
+  assert.match(dlg, /partnerDisplayDisabled = computed\(\(\) => partnerShowDisplay\.value && displayChoiceDisabled\(bridge\.termServerActive\)\)/)
+  const html = readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8')
+  assert.match(html, /<fieldset class="partner-display" v-if="partnerShowDisplay" :disabled="partnerDisplayDisabled">/)
+  assert.match(html, /class="partner-display-note" v-if="partnerDisplayNote"/)
+  const submit = jsSource('ui/pages/list/ads-terms.mjs')
+  assert.match(submit, /submitDisplayMode\(\{ showChoice: !foregroundOnly && partnerShowDisplay\.value, choiceDisabled: partnerDisplayDisabled\.value, chosen: partnerDlg\.display \}\)/)
+  assert.match(submit, /if \(partnerShowDisplay\.value && !partnerDisplayDisabled\.value\) \{[^}]*launchPrefs\.launchDisplay/, '反灰時不覆寫使用者原本的顯示方式偏好')
+})

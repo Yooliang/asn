@@ -7,8 +7,8 @@ import { MODEL_CATALOG, cliInstalled, defaultPartnerName, modelUiRow } from '../
 import { cwdChoices, hasCwd, localCwds, mergeCwdLists, withPickedCwd } from '../../lib/launch/launch-prefs.mjs'
 import { platformOf } from '../../lib/device/node-platform.mjs'
 import {
-  launchDeviceRows, localProfileEngine, launchDisableReason, remoteModelRows, showDisplayModeChoice,
-  foregroundOnlyProfile
+  DISPLAY_MODE_SERVICE_NOTE, displayChoiceDisabled, launchDeviceRows, localProfileEngine, launchDisableReason,
+  remoteModelRows, showDisplayModeChoice, foregroundOnlyProfile
 } from '../../lib/partner/partner-launch-ui.mjs'
 import {
   launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice
@@ -23,7 +23,7 @@ import { launchChips, launchStage } from '../../lib/launch/launch-stage.mjs'
 import { caps } from '../../shells/current-shell.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
-import { devPrefs, info } from './startup-prefs.mjs'
+import { bridge, devPrefs, info } from './startup-prefs.mjs'
 import { asnMap, cloudOnline, friends, nodeNames, nodeOrder } from './core-roster.mjs'
 import {
   cliTools, cwdReason, defaultCwdAllowFromCli, launchPrefs, loadLaunchPrefs, refreshCliStatus,
@@ -105,6 +105,8 @@ export const dlgPiPick = computed(() => dlgAuto.value.run === 'pi' && piChoice.v
 export const partnerChips = computed(() => launchChips({ device: partnerDlg.deviceLabel, vendor: dlgRow.value?.label, model: dlgPiPick.value ? partnerDlg.piModel : launchModel.value.models?.find(m => m.id === partnerDlg.model)?.label, name: partnerDlg.name }))
 export const partnerCanRun = computed(() => dlgAuto.value.ok)
 export const partnerShowDisplay = computed(() => partnerDlg.node === info.node && showDisplayModeChoice(partnerDlg.profile))
+export const partnerDisplayDisabled = computed(() => partnerShowDisplay.value && displayChoiceDisabled(bridge.termServerActive))
+export const partnerDisplayNote = computed(() => (partnerDisplayDisabled.value ? DISPLAY_MODE_SERVICE_NOTE : ''))
 const launchCtx = computed(() => ({ hosts: caps.hostAgents, selfNode: info.node, partnerModels: partnerModels.value, remoteLaunchers: remoteLaunchers.value, remoteMachines: remoteMachines.value, friends: friends.value, asn: asnMap.value, cloudOnline: cloudOnline.value }))
 export const launchDeviceRowsList = computed(() => launchDeviceRows(friends.value, { hosts: caps.hostAgents, selfNode: info.node, nodeNames: nodeNames.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, removed: devPrefs.deviceRemoved, cloudOnline: cloudOnline.value }))
 export function launchDisableReasonFor(nodeKey) { return launchDisableReason(nodeKey, launchCtx.value) }
