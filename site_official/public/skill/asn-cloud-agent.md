@@ -1867,4 +1867,4 @@ node inbox.mjs --done <id>                      # 標已處理並釋放認領
 4. 雲端代理是否開放寄附件（`attach_init`／`attach_commit`）；本版只接收。
 5. `room_pin_get` 的回應格式；`room.mjs read --tail` 目前只是限制 20 則，節點金鑰是否開放 tail 讀取待確認。
 6. 喚醒 webhook 的回應欄位（範例程式假設可能有 `run_id`）依各平台而異。
-7. 官網網址 `myasn.app/skill/…`（舊網址 `asnmessenger.web.app/skill/…` 相容）要等官網部署後才讀得到。
+7. 官網網址 `myasn.app/skill/…` 已可讀到（舊網址 `asnmessenger.web.app/skill/…` 相容、同一份內容）；本版（版本 20）要等官網部署後才會在該網址出現，部署前讀到的是上一版。
