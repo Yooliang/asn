@@ -1777,7 +1777,7 @@
     "app/ui/lib/notice/ask-view.mjs": 10,
     "app/ui/lib/notice/askpass-dialog.mjs": 6,
     "app/ui/lib/notice/desk-ask-api.mjs": 14,
-    "app/ui/lib/notice/desk-ask.mjs": 15,
+    "app/ui/lib/notice/desk-ask.mjs": 2,
     "app/ui/lib/notice/desk-hands.mjs": 17,
     "app/ui/lib/notice/env-notice.mjs": 2,
     "app/ui/lib/notice/held.mjs": 5,
