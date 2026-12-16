@@ -10,7 +10,7 @@ const TOKEN_NAME = /^--radius-1$/
 
 function radiusDecls(css) {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
-  return [...bare.matchAll(/(?:^|[;{])\s*((?:-moz-)?border(?:-[a-z]+)*-radius)\s*:([^;}]+)/gi)]
+  return [...bare.matchAll(/(?:^|[;{])\s*((?:-webkit-|-moz-)?border(?:-[a-z]+)*-radius)\s*:([^;}]+)/gi)]
     .map(m => ({ prop: m[1].toLowerCase(), value: m[2].trim() }))
 }
 
@@ -87,7 +87,7 @@ function scan(css) {
     decls,
     px,
     exact: px.filter(d => parseFloat(d.px) === 4),
-    tokenUses: decls.reduce((n, d) => n + (d.value.match(/[Vv][Aa][Rr]\(\s*--radius-1\s*(?=[,)])/g) ?? []).length, 0),
+    tokenUses: decls.reduce((n, d) => n + (d.value.match(/(?<![\w-])[Vv][Aa][Rr]\(\s*--radius-1\s*(?=[,)])/g) ?? []).length, 0),
   }
 }
 
@@ -96,18 +96,21 @@ function stylesheetHrefs(html) {
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '')
     .replace(/<template\b[^>]*>[\s\S]*?<\/template\s*>/gi, '')
+    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript\s*>/gi, '')
   const hrefs = []
-  for (const m of bare.matchAll(/<link\b([^>]*)>/gi)) {
-    const attrs = m[1]
-    const rel = /\brel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attrs)
-    const relValue = (rel?.[1] ?? rel?.[2] ?? rel?.[3] ?? '').toLowerCase().split(/\s+/)
+  for (const tag of bare.matchAll(/<link\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
+    const attrs = {}
+    for (const a of tag[0].matchAll(/(?<![\w:-])([a-zA-Z-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g)) {
+      if (a[1].toLowerCase() === 'link') continue
+      if (!(a[1].toLowerCase() in attrs)) attrs[a[1].toLowerCase()] = a[2] ?? a[3] ?? a[4] ?? ''
+    }
+    const relValue = (attrs.rel ?? '').toLowerCase().split(/\s+/)
     if (!relValue.includes('stylesheet') || relValue.includes('alternate')) continue
-    if (/\bdisabled\b/i.test(attrs)) continue
-    const media = /\bmedia\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attrs)
-    const mediaValue = (media?.[1] ?? media?.[2] ?? media?.[3] ?? '').toLowerCase()
-    if (mediaValue && !/\b(all|screen)\b/.test(mediaValue)) continue
-    const href = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attrs)
-    if (href) hrefs.push(href[1] ?? href[2] ?? href[3])
+    if ('disabled' in attrs) continue
+    if (attrs.type && attrs.type.trim().toLowerCase() !== 'text/css') continue
+    const media = (attrs.media ?? '').trim().toLowerCase()
+    if (media && !/(^|,)\s*(all|screen)\b/.test(media) && !/^not\s+(print|speech)\b/.test(media)) continue
+    if (attrs.href) hrefs.push(attrs.href)
   }
   return hrefs
 }
@@ -116,6 +119,8 @@ test('#2105 token 前提：kit.css 的 --radius-1 為 4px，且全樹只有這�
   const kit = read('ui/themes/base/kit.css').replace(/\/\*[\s\S]*?\*\//g, '')
   const defs = [...kit.matchAll(/--radius-1\s*:\s*([^;}]+)/g)].map(m => m[1].trim())
   assert.deepEqual(defs, ['4px'], `kit.css 的 --radius-1 定義應恰一處且為 4px，實測 ${JSON.stringify(defs)}`)
+  const rootBlocks = [...kit.matchAll(/:root\s*\{([^}]*)\}/g)].map(m => m[1])
+  assert.ok(rootBlocks.some(b => /(?<![\w-])--radius-1\s*:\s*4px(?![\w.])/.test(b)), 'kit.css 的 --radius-1 要定義在 :root 裡')
   const uiDir = path.join(root, 'ui')
   const cssFiles = fs.readdirSync(uiDir, { recursive: true })
     .map(f => String(f).split(path.sep).join('/'))
@@ -153,6 +158,9 @@ test('#2105 圓角掃描規則：等值異寫與非 token var 備援都算寫死
   assert.deepEqual(scan('.a{--custom:4px;border-radius:var(--custom)}').exact.map(d => d.px), ['4px'])
   assert.deepEqual(scan('.a{--custom:var(--radius-1,4px);border-radius:var(--custom)}').exact, [])
   assert.deepEqual(scan('.a{--a:var(--b);--b:var(--a);border-radius:var(--a)}').exact, [])
+  assert.equal(scan('.a{border-radius:xvar(--radius-1)}').tokenUses, 0)
+  assert.deepEqual(scan('.a{-webkit-border-radius:4px}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scan('.a{-webkit-border-top-left-radius:4PX}').exact.map(d => d.px), ['4PX'])
 })
 
 test('#2105 載入 style.css 的頁面都有真載入定義 token 的 kit.css', () => {
@@ -177,4 +185,11 @@ test('#2105 載入 style.css 的頁面都有真載入定義 token 的 kit.css', 
   assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" media="print" href="kit.css">'), [])
   assert.deepEqual(stylesheetHrefs('<script>const s = "<link rel=stylesheet href=kit.css>"</script>'), [])
   assert.deepEqual(stylesheetHrefs('<link rel=stylesheet href=../../themes/base/kit.css/>'), ['../../themes/base/kit.css/'])
+  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" data-href="../../themes/base/kit.css">'), [])
+  assert.deepEqual(stylesheetHrefs('<link data-rel="stylesheet" href="../../themes/base/kit.css">'), [])
+  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" type="text/plain" href="kit.css">'), [])
+  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" media="not screen" href="kit.css">'), [])
+  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" href="other.css" href="kit.css">'), ['other.css'])
+  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" media="print" media="screen" href="kit.css">'), [])
+  assert.deepEqual(stylesheetHrefs('<noscript><link rel="stylesheet" href="kit.css"></noscript>'), [])
 })
