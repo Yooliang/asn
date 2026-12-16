@@ -263,6 +263,7 @@ const app = createApp({
     const cloudClaim = createCloudClaim({ api: cloudApi, reactive })
     bindNarrowClaimBack({ flow: cloudClaim, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate } })
     bindNarrowBoxBack('partner-op', { state: opDlg, hide: closeOpDlg }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
+    bindNarrowBoxBack('group', { state: { get open() { return ['invite', 'manage'].includes(groupFlow.state.view) } }, hide: () => groupFlow.close() }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     const { dev: wideDev, shown: wideDeviceShown } = useWideDevice({ ui, paneOnly, view, deviceTree: computed(() => withCloudKeys(deviceTree.value, cloudClaim)), tabId: panelTabId('setting'), catOf: () => normalizeCatKey(ui.panel.setting) })
     const narrowAsks = reactive(useNarrowAsks({
       reactive, enabled: () => isPhone, drawerEnabled: () => accountAuthApi?.supported?.() === true, askApi: mobileAskApi, accountAuth: accountAuthApi, verifyApi: isPhone ? knownPeers : makeDeskPeerVerify(),
