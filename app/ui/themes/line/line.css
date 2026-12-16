@@ -84,19 +84,12 @@
 :root[data-skin="line"] .ad.link:hover{filter:none;background:var(--ls-hover)}
 :root[data-skin="line"] .ad-new{top:6px;right:8px;left:auto;width:auto;padding:0 7px;transform:none;border-radius:999px;background:var(--ls-soft);color:var(--accent);font:600 10px/16px var(--font-ui);letter-spacing:.04em;text-shadow:none;box-shadow:none}
 
-/* ---------- #1421 B 之三：手機對話頂端（左返回、中間名牌、右看終端；其他動作點名牌開「⋯」選單） ---------- */
 :root[data-skin="line"] .m-plate-head > .m-pic,:root[data-skin="line"] .m-plate-head > .m-head-tx,:root[data-skin="line"] .m-plate-head > .m-head-more{display:none}
 :root[data-skin="line"] .m-plate-head .m-head-term.on{border-color:var(--accent);background:var(--ls-soft)}
-/* 「看終端」搬到頂端右邊了，下方工具列那顆收起來（同一個切換，不重複） */
 :root[data-skin="line"] .m-chat .m-term-switch{display:none}
-/* ---------- #1421 B2：輸入框膠囊（電腦、手機共用同一個 ChatPane） ----------
-   .compose-main 就是那顆膠囊（單列、52px／手機 50px、細邊＋陰影）；上方的工具列收進「＋」（.mc-plus）展開的小選單，
-   語音輸入另有一顆在右邊（.mc-dict），送出鈕改成實心圓＋向上箭頭（字還在、只是看不見，aria-label 也是 sendLabel）。
-   .composer 在這裡 display:contents，textarea 與按鈕直接排進膠囊；同一個 textarea、同一組 handler，只換排版。
-   膠囊長高（多行）時圓角固定 26px（一行 52px 時剛好是全圓），不會變成怪形狀。 */
-:root[data-skin="line"] .compose-row{padding:8px 12px;border-top:1px solid #e6e4df;background:var(--panel)}
+:root[data-skin="line"] .compose-row{padding:var(--sp-2) var(--sp-3);border-top:1px solid #e6e4df;background:var(--panel)}
 :root[data-skin="line"] .compose-main{position:relative;flex:1;flex-direction:row;align-items:flex-end;gap:6px;box-sizing:border-box;width:100%;max-width:none;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
-:root[data-skin="line"] .m-chat .compose-row{padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px));border-top:1px solid #e6e4df;background:var(--panel)}
+:root[data-skin="line"] .m-chat .compose-row{padding:var(--sp-2) var(--sp-3) calc(var(--sp-2) + env(safe-area-inset-bottom,0px));border-top:1px solid #e6e4df;background:var(--panel)}
 :root[data-skin="line"] .m-chat .compose-main{min-height:0;max-width:none;padding:0;border:0;border-radius:0;background:transparent}
 :root[data-skin="line"] .compose-main .composer{display:contents}
 :root[data-skin="line"] .compose-main .composer textarea{flex:1;min-width:0;order:3;align-self:flex-end;box-sizing:border-box;height:40px;min-height:40px;max-height:150px;margin:0;padding:9px 42px 9px 14px;border:0;border-radius:20px;background:#eef0f3;font-size:14px;line-height:22px;resize:none;overflow-y:hidden}
@@ -116,7 +109,7 @@
 :root[data-skin="line"] .compose-main .lc-picker button{height:34px;font-size:18px;border-radius:8px}
 :root[data-skin="line"] .m-chat .compose-main .lc-picker{left:12px;width:auto;grid-template-columns:repeat(6,1fr)}
 :root[data-skin="line"] .compose-main .lc-photo:focus-visible,:root[data-skin="line"] .compose-main .lc-emo:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-:root[data-skin="line"] .compose-main .mc-dict{order:7;grid-auto-flow:column;gap:4px;width:auto;min-width:40px}
+:root[data-skin="line"] .compose-main .mc-dict{order:7;grid-auto-flow:column;gap:var(--sp-1);width:auto;min-width:40px}
 :root[data-skin="line"] .compose-main .mc-plus:hover,:root[data-skin="line"] .compose-main .mc-dict:hover:not(:disabled){background:var(--ls-hover)}
 :root[data-skin="line"] .compose-main .mc-plus[aria-expanded="true"]{background:var(--ls-soft);color:var(--accent)}
 :root[data-skin="line"] .compose-main .mc-mic{width:40px}
@@ -130,12 +123,10 @@
 :root[data-skin="line"] .compose-main > .toolbar .tool.dict,:root[data-skin="line"] .compose-main > .toolbar:not(.mc-has-dict) .tool.mic{display:none}
 :root[data-skin="line"] .compose-main > .toolbar .tool.mic.rec{background:#fde3e0;color:#b3261e;animation:none}
 :root[data-skin="line"] .compose-main > .toolbar .picker{left:0;right:auto;width:max-content;grid-template-columns:repeat(6,36px);border:1px solid #e6e4df;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
-/* 回覆列、語音安裝提示：浮在膠囊正上方（膠囊自己固定一列高） */
 :root[data-skin="line"] .compose-main > .reply-bar,:root[data-skin="line"] .compose-main > .voice-install{position:absolute;z-index:5;left:12px;right:12px;bottom:calc(100% + 8px);margin:0;border:1px solid #e6e4df;border-radius:14px;box-shadow:0 4px 14px rgba(0,0,0,.08)}
-:root[data-skin="line"] .compose-main > .reply-bar{box-sizing:border-box;height:36px;padding:0 12px;background:var(--panel)}
-/* 兩個同時出現：語音安裝提示疊在回覆列上方（回覆列固定 36px 高，再留 6px 縫） */
+:root[data-skin="line"] .compose-main > .reply-bar{box-sizing:border-box;height:36px;padding:0 var(--sp-3);background:var(--panel)}
 :root[data-skin="line"] .compose-main > .voice-install:has(~ .reply-bar){bottom:calc(100% + 8px + 36px + 6px)}
-:root[data-skin="line"] .compose-main > .voice-install{padding:8px 12px;background:#fffbe6}
+:root[data-skin="line"] .compose-main > .voice-install{padding:var(--sp-2) var(--sp-3);background:#fffbe6}
 
 :root[data-skin="line"] .tm-tag{background:var(--ls-soft);color:var(--accent)}
 :root[data-skin="line"] .toolbar .tool{color:var(--muted)}
@@ -170,10 +161,9 @@
 :root[data-skin="line"] .msgs{--muted:var(--line-bg-ink);--msg-st-muted:var(--line-bg-ink);--msg-st-read:#14507a}
 :root[data-skin="line"] .older-note{text-align:center;color:var(--line-bg-ink);font-size:12.5px}
 
-/* ---------- 泡泡：圓角 17px、靠頭像那側上角有小尖角；對方白、自己亮綠；最大寬約 68% ---------- */
 :root[data-skin="line"] .msg .m-body.tone-them,:root[data-skin="line"] .msg .m-body.tone-me,:root[data-skin="line"] .msg .m-body.tone-same,
 :root[data-skin="line"] .m-chat .msg .m-body.tone-them,:root[data-skin="line"] .m-chat .msg .m-body.tone-me,:root[data-skin="line"] .m-chat .msg .m-body.tone-same{
-  position:relative;padding:8px 13px;border-radius:17px;font-size:15px;line-height:1.5;color:#1b1f24}
+  position:relative;padding:var(--sp-2) 13px;border-radius:17px;font-size:15px;line-height:1.5;color:#1b1f24}
 :root[data-skin="line"] .msg .m-body.tone-them,:root[data-skin="line"] .m-chat .msg .m-body.tone-them{background:var(--line-them);border-top-left-radius:4px}
 :root[data-skin="line"] .msg .m-body.tone-me,:root[data-skin="line"] .msg .m-body.tone-same,
 :root[data-skin="line"] .m-chat .msg .m-body.tone-me,:root[data-skin="line"] .m-chat .msg .m-body.tone-same{background:var(--line-me);border-top-right-radius:4px}
@@ -188,15 +178,12 @@
 :root[data-skin="line"] .msg .m-main:has(table),:root[data-skin="line"] .dp-inline .msg .m-main:has(table){max-width:100%}
 :root[data-skin="line"] .msg .m-main:has(.filecard),:root[data-skin="line"] .dp-inline .msg .m-main:has(.filecard){max-width:100%}
 :root[data-skin="line"] .msg .m-main:has(.photos),:root[data-skin="line"] .dp-inline .msg .m-main:has(.photos){max-width:100%}
-/* 自己的頭像不顯示（群組裡原本會顯示） */
 :root[data-skin="line"] .msg .m-av-me{display:none}
-/* 系統提示：置中的灰藍小膠囊；催促（nudge）維持醒目的顏色 */
-:root[data-skin="line"] .sys{display:block;width:fit-content;max-width:92%;margin:4px auto;padding:3px 14px;border:0;border-radius:999px;background:#5d7399;color:#fff;font-size:12.5px;overflow-wrap:anywhere;text-align:center}
+:root[data-skin="line"] .sys{display:block;width:fit-content;max-width:92%;margin:var(--sp-1) auto;padding:3px 14px;border:0;border-radius:999px;background:#5d7399;color:#fff;font-size:12.5px;overflow-wrap:anywhere;text-align:center}
 :root[data-skin="line"] .sys.nudge{background:#fff;color:var(--busy)}
 :root[data-skin="line"] .sys:empty{display:none}
 
-/* ---------- 清單：大頭貼圓形 48px、名字加粗 15px、最後一句灰字單行 ---------- */
-:root[data-skin="line"] .buddy,:root[data-skin="line"] .room-btn{gap:12px;padding:8px 12px}
+:root[data-skin="line"] .buddy,:root[data-skin="line"] .room-btn{gap:var(--sp-3);padding:var(--sp-2) var(--sp-3)}
 :root[data-skin="line"] .buddy .dp.xs,:root[data-skin="line"] .room-btn .dp.xs{width:48px;height:48px}
 :root[data-skin="line"] .buddy .dp.xs>span,:root[data-skin="line"] .room-btn .dp.xs>span{font-size:18px}
 :root[data-skin="line"] .buddy .dp.xs::before,:root[data-skin="line"] .room-btn .dp.xs::before{width:14px;height:14px}
@@ -204,9 +191,7 @@
 :root[data-skin="line"] .buddy.offline .b-nick{color:var(--muted)}
 :root[data-skin="line"] .b-psm{font-size:13px;color:var(--muted)}
 :root[data-skin="line"] .m-av-wrap,:root[data-skin="line"] .m-av-wrap .dp{width:48px;height:48px}
-:root[data-skin="line"] .m-buddy{gap:12px}
-/* 清單列右欄（#1449 第三張）：右上最後往來時間（.l-time，只在 LINE 才輸出）、右下綠色未讀圓圈（既有的 .unread，數字沿用）。
-   兩顆都絕對定位在列的右側，名字與最後一句留右內距不被蓋住；列沒有時間或沒有未讀就那一顆不出現。 */
+:root[data-skin="line"] .m-buddy{gap:var(--sp-3)}
 :root[data-skin="line"] .buddy,:root[data-skin="line"] .room-btn,:root[data-skin="line"] .m-buddy{position:relative}
 :root[data-skin="line"] .buddy > .l-time,:root[data-skin="line"] .room-btn > .l-time,:root[data-skin="line"] .m-buddy > .l-time{position:absolute;top:12px;right:12px;font-size:12px;line-height:16px;color:var(--muted);white-space:nowrap;pointer-events:none}
 :root[data-skin="line"] .buddy .unread,:root[data-skin="line"] .room-btn .unread,:root[data-skin="line"] .m-buddy .unread{position:absolute;right:12px;bottom:12px;box-sizing:border-box;min-width:20px;height:20px;margin:0;padding:0 6px;border-radius:10px;font-size:12px;font-weight:600;line-height:20px;text-align:center;background:var(--accent);color:#fff}
@@ -228,11 +213,9 @@
 :root[data-skin="line"] .search-plus:hover{background:#1c9a41}
 :root[data-skin="line"] .search-plus svg{width:22px;height:22px}
 
-/* ---------- 空白狀態：置中淡色圖示加一句話（文案不改） ---------- */
-:root[data-skin="line"] .empty-list{padding:56px 16px;font-size:14px;color:var(--muted)}
-:root[data-skin="line"] .empty-list::before{content:"";display:block;width:56px;height:56px;margin:0 auto 12px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c3cad6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16v11H9l-5 4z'/%3E%3C/svg%3E") center/contain no-repeat}
+:root[data-skin="line"] .empty-list{padding:56px var(--sp-4);font-size:14px;color:var(--muted)}
+:root[data-skin="line"] .empty-list::before{content:"";display:block;width:56px;height:56px;margin:0 auto var(--sp-3);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c3cad6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16v11H9l-5 4z'/%3E%3C/svg%3E") center/contain no-repeat}
 
-/* ---------- 分隔線更細更淡 ---------- */
 :root[data-skin="line"]{--line:#ebedf0}
 :root[data-skin="line"] .m-buddy{border-top-color:transparent}
 
@@ -282,28 +265,26 @@
 :root[data-skin="line"] .msg.l-cont .m-body.tone-them,:root[data-skin="line"] .m-chat .msg.l-cont .m-body.tone-them{border-top-left-radius:17px}
 :root[data-skin="line"] .msg.l-cont .m-body.tone-me,:root[data-skin="line"] .msg.l-cont .m-body.tone-same,:root[data-skin="line"] .m-chat .msg.l-cont .m-body.tone-me,:root[data-skin="line"] .m-chat .msg.l-cont .m-body.tone-same{border-top-right-radius:17px}
 
-/* ---------- 標題列（電腦）：返回在左（只有窄視窗單窗格才有）、名字靠左後接人數、右側依序「N 人離線」「看終端」「通話」「⋯」 ---------- */
-:root[data-skin="line"] .mbar,:root[data-skin="line"] .mbar:has(.mbar-offline){display:flex;gap:8px;padding:0 14px 0 10px;border-bottom:1px solid var(--line);background:var(--panel)}
+:root[data-skin="line"] .mbar,:root[data-skin="line"] .mbar:has(.mbar-offline){display:flex;gap:var(--sp-2);padding:0 14px 0 10px;border-bottom:1px solid var(--line);background:var(--panel)}
 :root[data-skin="line"] .mbar-back{flex:none;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--fg);cursor:pointer}
 :root[data-skin="line"] .mbar-back:hover{background:var(--ls-hover)}
 :root[data-skin="line"] .mbar-back:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-:root[data-skin="line"] .mbar-plate,:root[data-skin="line"] .mbar-plate.is-offline{grid-column:auto;flex:1 1 auto;justify-content:flex-start;padding:0 4px;border:0;border-radius:0;background:transparent;box-shadow:none}
+:root[data-skin="line"] .mbar-plate,:root[data-skin="line"] .mbar-plate.is-offline{grid-column:auto;flex:1 1 auto;justify-content:flex-start;padding:0 var(--sp-1);border:0;border-radius:0;background:transparent;box-shadow:none}
 :root[data-skin="line"] .mbar-plate .mbar-av{display:none}
 :root[data-skin="line"] .mbar-name{font-size:16px;font-weight:700}
 :root[data-skin="line"] .mbar-plate.is-room .mbar-sub{display:none}
 :root[data-skin="line"] .mbar-count{flex:none;font-size:13px;color:var(--muted)}
-:root[data-skin="line"] .mbar-acts{grid-column:auto;flex:none;gap:4px}
+:root[data-skin="line"] .mbar-acts{grid-column:auto;flex:none;gap:var(--sp-1)}
 :root[data-skin="line"] .mbtn{border:0;background:transparent;color:var(--fg)}
 :root[data-skin="line"] .mbtn:hover{background:var(--ls-hover)}
 :root[data-skin="line"] .mbtn.mbtn-offline{border:1px solid var(--line);background:var(--panel)}
 :root[data-skin="line"] .mbtn.mbtn-call[aria-disabled="true"]{opacity:.45;cursor:default}
-:root[data-skin="line"] .mbtn.mbtn-wake{color:#c4463d}   /* 離線可喚醒：紅色喚醒圖示（#1866） */
+:root[data-skin="line"] .mbtn.mbtn-wake{color:#c4463d}
 :root[data-skin="line"] .shell.only-chat:has(.mbar-back) .tabbar{display:none}
 
-/* ---------- 標題列（手機） ---------- */
-:root[data-skin="line"] .m-chat .m-plate-head,:root[data-skin="line"] .m-chat.is-room .m-plate-head:has(.m-head-offline){display:flex;grid-template-columns:none;gap:2px;padding:6px 8px 6px 4px}
+:root[data-skin="line"] .m-chat .m-plate-head,:root[data-skin="line"] .m-chat.is-room .m-plate-head:has(.m-head-offline){display:flex;grid-template-columns:none;gap:2px;padding:6px var(--sp-2) 6px var(--sp-1)}
 :root[data-skin="line"] .m-chat .m-plate-head .m-back{flex:none;width:40px;height:40px;border:0;background:transparent;color:var(--fg)}
-:root[data-skin="line"] .m-chat .m-plate-head .m-plate,:root[data-skin="line"] .m-chat .m-plate-head .m-plate.is-offline{flex:1 1 auto;justify-self:auto;justify-content:flex-start;min-width:0;height:40px;padding:0 4px;border:0;border-radius:0;background:transparent;box-shadow:none}
+:root[data-skin="line"] .m-chat .m-plate-head .m-plate,:root[data-skin="line"] .m-chat .m-plate-head .m-plate.is-offline{flex:1 1 auto;justify-self:auto;justify-content:flex-start;min-width:0;height:40px;padding:0 var(--sp-1);border:0;border-radius:0;background:transparent;box-shadow:none}
 :root[data-skin="line"] .m-chat .m-plate-head .m-plate-pic{display:none}
 :root[data-skin="line"] .m-chat .m-plate-head .m-plate-name{font-size:17px;font-weight:700}
 :root[data-skin="line"] .m-chat.is-room .m-plate-head .m-plate-sub{display:none}
@@ -329,53 +310,36 @@
 :root[data-skin="line"] .m-chathead,:root[data-skin="line"] .m-chathead.is-busy,:root[data-skin="line"] .m-chathead.is-offline{background:var(--line-bg);border-bottom-color:transparent;color:var(--fg)}
 :root[data-skin="line"] .m-chathead.is-busy .m-title,:root[data-skin="line"] .m-chathead.is-busy .m-conn,:root[data-skin="line"] .m-chathead.is-busy .m-icon-btn{color:inherit}
 :root[data-skin="line"] .l-busy{display:inline-block;margin-left:1px;padding:0 6px;border-radius:999px;background:#ffd54a;color:#3a2a00;font-weight:600;line-height:1.5}
-/* =====================================================================
-   LINE 外觀電腦版修正（#1527，擁有者 11-15）：只動 #app.win（電腦的名單視窗與分開的對話視窗），手機不動。
-   ===================================================================== */
-/* 2. 自己的卡片放到名單最上面（像 LINE 的「個人資料」）：不再排到最底下；換大頭貼的選單照預設往下彈 */
-:root[data-skin="line"] #app.win .list-pane > .me{order:0;padding:12px 14px;border-top:0;border-bottom:1px solid #e6e4df}
+:root[data-skin="line"] #app.win .list-pane > .me{order:0;padding:var(--sp-3) 14px;border-top:0;border-bottom:1px solid #e6e4df}
 :root[data-skin="line"] #app.win .list-pane > .me .me-dp{width:40px;height:40px}
 :root[data-skin="line"] #app.win .list-pane > .me .av-menu{top:calc(100% + 4px);bottom:auto}
-/* 1. 名單沒有左邊的設備頁籤欄：分組標題直接是第一層，可收合 */
-:root[data-skin="line"] #app.win .list .g-head{padding:8px 14px 4px}
-/* 3、4. 對話區整片白底、拿掉內層框；只留訊息區一條直向捲動，不出現橫向捲動 */
+:root[data-skin="line"] #app.win .list .g-head{padding:var(--sp-2) 14px var(--sp-1)}
 :root[data-skin="line"] #app.win .chatpane-main:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .conv:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .conv-main:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .msgs:where(:not(.m-chat *)){background:#fff}
 :root[data-skin="line"] #app.win .conv:where(:not(.m-chat *)){padding:0;gap:0;overflow:hidden}
 :root[data-skin="line"] #app.win .conv-main:where(:not(.m-chat *)){border:0;border-radius:0;overflow:hidden}
 :root[data-skin="line"] #app.win .msgs:where(:not(.m-chat *)){overflow-x:hidden;--muted:#8a8f99;--msg-st-muted:#8a8f99;--msg-st-read:#2f6fb5}
 :root[data-skin="line"] #app.win .msg .m-body.tone-them:where(:not(.m-chat *)){background:#eef0f3}
 :root[data-skin="line"] #app.win .msg .m-body.tone-them:where(:not(.m-chat *))::before{background:#eef0f3}
-/* 5. 輸入區：上面一排按鈕（表情、通話、附件／圖片、截圖…），下面一整塊白色輸入框；輸入框左邊的「＋」、圖片鈕、框內的表情鈕和「＞」都不要 */
 :root[data-skin="line"] #app.win .compose-row:where(:not(.m-chat *)){padding:0;border-top:1px solid #e6e4df;background:#fff}
 :root[data-skin="line"] #app.win .compose-main.lc-row:where(:not(.m-chat *)){flex-direction:column;align-items:stretch;gap:0;background:#fff}
-:root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar:where(:not(.m-chat *)){display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:2px;position:relative;padding:6px 8px 0;border:0;background:transparent}
+:root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar:where(:not(.m-chat *)){display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:2px;position:relative;padding:6px var(--sp-2) 0;border:0;background:transparent}
 :root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar .tool:where(:not(.m-chat *)){width:34px;height:34px;min-height:34px;justify-content:center;gap:0;padding:0;border-radius:8px;color:var(--muted)}
 :root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar .tool:where(:not(.m-chat *))::after{content:none}
 :root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar .tool[aria-expanded="true"]:where(:not(.m-chat *)){background:var(--ls-soft);color:var(--accent)}
 :root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar .tool.mic:where(:not(.m-chat *)){display:none}
 :root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar .picker:where(:not(.m-chat *)){bottom:calc(100% + 4px);top:auto}
-:root[data-skin="line"] #app.win .compose-main.lc-row .composer:where(:not(.m-chat *)){display:flex;align-items:flex-end;gap:6px;padding:4px 8px 8px}
+:root[data-skin="line"] #app.win .compose-main.lc-row .composer:where(:not(.m-chat *)){display:flex;align-items:flex-end;gap:6px;padding:var(--sp-1) var(--sp-2) var(--sp-2)}
 :root[data-skin="line"] #app.win .compose-main.lc-row .composer textarea:where(:not(.m-chat *)){order:0;height:56px;min-height:56px;padding:6px;border-radius:0;background:#fff}
-/* 工具列位置「輸入框下方」（.tb-bottom 由設定的外觀頁決定）：上面的規則固定工具列在上，style.css 的 .tb-bottom .compose-main{column-reverse} 權重不夠；這裡補一條權重更高的，並把上下內距對調（工具列在下：貼底留 6px；輸入框在上：上方留 8px）。彈出選單仍相對工具列往上開 */
 :root[data-skin="line"] #app.win .tb-bottom .compose-main.lc-row:where(:not(.m-chat *)){flex-direction:column-reverse}
-:root[data-skin="line"] #app.win .tb-bottom .compose-main.lc-row > .toolbar:where(:not(.m-chat *)){padding:0 8px 6px}
-:root[data-skin="line"] #app.win .tb-bottom .compose-main.lc-row .composer:where(:not(.m-chat *)){padding:8px 8px 4px}
+:root[data-skin="line"] #app.win .tb-bottom .compose-main.lc-row > .toolbar:where(:not(.m-chat *)){padding:0 var(--sp-2) 6px}
+:root[data-skin="line"] #app.win .tb-bottom .compose-main.lc-row .composer:where(:not(.m-chat *)){padding:var(--sp-2) var(--sp-2) var(--sp-1)}
 :root[data-skin="line"] #app.win .compose-main.lc-row .mc-plus:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row .lc-photo:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row .lc-emo:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row .lc-more:where(:not(.m-chat *)){display:none}
 :root[data-skin="line"] #app.win .compose-main.lc-row > .reply-bar:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row > .voice-install:where(:not(.m-chat *)){bottom:calc(100% + 8px)}
-/* =====================================================================
-   LINE 外觀手機修正（#1536，擁有者 11-15）
-   ===================================================================== */
-/* 1. 有表格的訊息：.l-line 是直排 flex 的子項，原本照內容撐寬（表格多寬它就多寬），泡泡跑出螢幕；限制在 .m-main 裡，表格在泡泡裡左右滑（.md-tablewrap 本來就是 overflow-x:auto） */
 :root[data-skin="line"] .l-line{max-width:100%}
-/* 2. 手機一般泡泡最大寬度放寬到約 80%：.m-main 裡除了泡泡還有旁邊的時間（約 49px）和間距 6px，所以多給 56px，泡泡本身才有八成寬（表格、程式碼、檔案卡、照片照舊 100%） */
 :root[data-skin="line"] .m-chat .msg .m-main{max-width:min(100%,calc(80% + 56px))}
-/* 3. 對話頁（一對一、群組）的標題列一律藍底（設定的子頁也用 .m-chathead，不動）：原本 .m-head:not(.is-busy):not(.is-offline) 的淺灰比 .m-chathead 的藍底權重高，群組（和在線的一對一）都被蓋成淺灰 */
 :root[data-skin="line"] .m-chat .m-head.m-chathead:not(.is-busy):not(.is-offline){background:var(--line-bg)}
-/* 5. 標題列下面那條白色細線是對話區 .pane 的上框線：拿掉，標題列跟對話區的藍色連成一片 */
 :root[data-skin="line"] .m-chat > .pane{border-top:0}
-/* 4. 輸入列圖示鈕的灰色圓底：是 :hover 的底色。手機點過之後 WebView 會一直留著 :hover，看起來像停在按下的狀態；手機的對話頁（.m-chat）沒有滑鼠游標，不畫 :hover 底色 */
 :root[data-skin="line"] .m-chat .compose-main .lc-photo:hover:not(:disabled),:root[data-skin="line"] .m-chat .compose-main .mc-plus:hover:not([aria-expanded="true"]),:root[data-skin="line"] .m-chat .compose-main .mc-dict:hover:not(:disabled):not(.rec),:root[data-skin="line"] .m-chat .compose-main .lc-more:hover,:root[data-skin="line"] .m-chat .compose-main .lc-emo:hover:not(:disabled){background:transparent}
-/* 6. 聽寫：不顯示「準備中…」「聆聽中…」字樣，準備中淡紅、聆聽中正紅；按鈕固定 40px，旁邊的輸入框和按鈕不會被擠動 */
 :root[data-skin="line"] .m-chat .compose-main .mc-dict{width:40px;min-width:40px}
 :root[data-skin="line"] .m-chat .compose-main .mc-dict.rec{background:transparent;color:#e0352b}
 :root[data-skin="line"] .m-chat .compose-main .mc-dict.busy{opacity:1;background:transparent;color:#f3a29b}
