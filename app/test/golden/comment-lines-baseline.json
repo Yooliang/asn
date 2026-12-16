@@ -1942,7 +1942,7 @@
     "app/ui/parts/ask-box.mjs": 7,
     "app/ui/parts/avatar-style-page.mjs": 7,
     "app/ui/parts/cloud-panel.mjs": 9,
-    "app/ui/parts/device-detail.mjs": 30,
+    "app/ui/parts/device-detail.mjs": 9,
     "app/ui/parts/device-list.mjs": 23,
     "app/ui/parts/known-peers.mjs": 25,
     "app/ui/parts/layout.mjs": 4,
