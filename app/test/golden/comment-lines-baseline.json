@@ -1249,7 +1249,7 @@
     "app/test/ui/guides.test.mjs": 1,
     "app/test/ui/handover-retry-3065.test.mjs": 2,
     "app/test/ui/head-call-view.test.mjs": 1,
-    "app/test/ui/head-tone.test.mjs": 5,
+    "app/test/ui/head-tone.test.mjs": 1,
     "app/test/ui/head-wake-icon.test.mjs": 2,
     "app/test/ui/header-overlay.test.mjs": 1,
     "app/test/ui/held-message.test.mjs": 4,
