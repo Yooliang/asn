@@ -1,4 +1,3 @@
-// 名單視窗（合併模式的對話）接上對話裡的選項框（asn#2439）：只接這一頁的東西，框與保護在 lib/notice/。
 import { createDeskAsk } from '../../lib/notice/desk-ask.mjs'
 import { pendingAskRow } from '../../lib/notice/ask-box.mjs'
 import { permAskApi } from '../../lib/core/tauri.mjs'
@@ -11,7 +10,8 @@ const { shallowReactive } = Vue
 export function useDeskAsk({ view, ui, friends, pendingRows, selfNode, signedIn, say, hub, open, paneOnly }) {
   const panes = shallowReactive({})
   const setPane = (id, el) => { if (el) panes[id] = el; else delete panes[id] }
-  const viewing = () => (view.value === 'chat' ? friends.value.find(f => f.id === ui.active && !f.room) ?? pendingRows.value.find(f => f.id === ui.active) ?? null : null)
+  const rows = () => pendingRows?.value ?? []
+  const viewing = () => (view.value === 'chat' ? friends.value.find(f => f.id === ui.active && !f.room) ?? rows().find(f => f.id === ui.active) ?? null : null)
   const shownId = () => (paneOnly.value === 'list' ? '' : viewing()?.id ?? '')
   const screen = windowScreen(pageScreen, windowApi.mainVisible)
   const local = { offer: deskAskApi?.partnerAskOffer ?? (async () => null), choose: deskAskApi?.partnerAskChoose ?? (async () => null) }
@@ -20,7 +20,7 @@ export function useDeskAsk({ view, ui, friends, pendingRows, selfNode, signedIn,
     pane: () => panes[ui.active] ?? null, local, remote: permAskApi,
   })
   const rowAsk = createDeskAsk({
-    friend: () => pendingAskRow(pendingRows.value, selfNode, viewing()?.id ?? ''), friends: () => pendingRows.value,
+    friend: () => pendingAskRow(rows(), selfNode, viewing()?.id ?? ''), friends: rows,
     selfNode: () => selfNode, signedIn, screen, say, hub, pane: () => null, local, remote: permAskApi,
   })
   const paneOf = id => panes[id] ?? null

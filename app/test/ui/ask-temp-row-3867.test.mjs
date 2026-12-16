@@ -92,7 +92,7 @@ test('#3867 開窗中的窗格放得下對話裡的框', async () => {
 })
 
 test('#3867 清單頁接線：正在看的那位含暫時列、開窗回來掛上編號', () => {
-  assert.match(read('ui/pages/list/use-desk-ask.mjs'), /\?\?\s*pendingRows\.value\.find\(f => f\.id === ui\.active\)/)
+  assert.match(read('ui/pages/list/use-desk-ask.mjs'), /\?\?\s*rows\(\)\.find\(f => f\.id === ui\.active\)/)
   assert.match(read('ui/pages/list/ads-terms.mjs'), /launchPending\.value = withLaunchId\(launchPending\.value, pend\.id, r\.id\)/)
 })
 
@@ -112,7 +112,7 @@ test('#3867 暫時列掛框：沒點開也挑那一列，正在看它、這台�
 })
 
 test('#3867 暫時列掛框接線：第二份現成詢問只追暫時列，框掛在那一列下面、長按選單不搶按住', () => {
-  assert.match(read('ui/pages/list/use-desk-ask.mjs'), /friend: \(\) => pendingAskRow\(pendingRows\.value, selfNode, viewing\(\)\?\.id \?\? ''\)/)
+  assert.match(read('ui/pages/list/use-desk-ask.mjs'), /friend: \(\) => pendingAskRow\(rows\(\), selfNode, viewing\(\)\?\.id \?\? ''\)/)
   assert.match(read('ui/pages/list/list.js'), /rowAskBox: deskAsk\.rowAskBox, rowAskBody: deskAsk\.rowAskBody/)
   assert.match(read('ui/pages/list/list.html'), /<asn-ask-box v-if="c\.pending && rowAskBox && rowAskBody && rowAskBody\.ask\.friendId === c\.id" :box="rowAskBox" :body="rowAskBody" @pointerdown\.stop @contextmenu\.stop><\/asn-ask-box>/)
 })
