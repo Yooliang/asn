@@ -108,3 +108,24 @@ test('#4088 顯示方式探測情境：反灰送出帶背景偏好、服務沒�
   assert.ok(src.includes('反灰送出不該覆寫原本的背景偏好'))
   assert.ok(dlaunchProbe.source(byName['list-launch-dlg-submit-bg'].probe).includes('選背景送出要把偏好記成背景'))
 })
+
+import { STUCK_SCREENS } from '../../ui/lib/launch/stuck-screens.mjs'
+import { STUCK_TEXT } from '../../ui/lib/launch/stuck-where.mjs'
+import { noticeText, permissionView } from '../../ui/lib/partner/partner-notice.mjs'
+
+test('#4088 卡住提醒講終端不講視窗：清單每一列與同族提示', () => {
+  for (const s of STUCK_SCREENS) {
+    for (const text of [s.label, s.notice?.title, s.notice?.body, s.hint, s.terminal]) {
+      if (text) assert.ok(!text.includes('視窗'), `${s.code}：${text}`)
+    }
+  }
+  assert.equal(noticeText({ code: 'trust', name: '小乙' }).body, '「小乙」在問要不要信任這個資料夾，請打開它的終端確認。')
+  assert.equal(STUCK_TEXT.gaveUp, '已停止等待，它還在跑。')
+  assert.ok(!STUCK_TEXT.subNoWindow.includes('視窗'), STUCK_TEXT.subNoWindow)
+  assert.ok(permissionView({ complete: false, text: '' }).hint.includes('請打開它的終端確認'))
+  assert.equal(permissionView({ complete: true, text: 'npm test', options: [{ n: 1, label: '允許' }], choice_hash: 'h', risk: { uncertain: true } }).risk.lead, '注意：看不出這個指令的全貌（有編碼或拼接），請打開它的終端確認')
+  for (const f of ['app/src-tauri/src/launch/term/facade.rs', 'app/src-tauri/src/launch/term/screen_actions.rs', 'app/ui/lib/partner/partner-notice.mjs']) {
+    const src = readFileSync(new URL(`../../../${f}`, import.meta.url), 'utf8')
+    assert.ok(!src.includes('到它的視窗') && !src.includes('終端視窗處理'), f)
+  }
+})
