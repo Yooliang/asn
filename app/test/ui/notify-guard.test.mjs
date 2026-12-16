@@ -54,7 +54,7 @@ export function scanNotifyKeys(files, read = f => fs.readFileSync(f, 'utf8'), kn
   for (const f of files) {
     const src = read(f)
     const chat = CHAT_DIRS.some(d => rel(f).startsWith(d))
-    const imports = importsOf(src).some(s => /notice\/(?:notify|banner-bind)\.mjs$|^\.\/notify\.mjs$/.test(s))
+    const imports = importsOf(src).some(s => /notice\/(?:notify|banner-bind)\.mjs$|^\.\/(?:notify|banner-bind)\.mjs$/.test(s))
     if (!imports && !chat) continue
     for (const m of src.matchAll(chat ? /\b(?:notify|tell|untell)\(\s*['"]([^'"]+)['"]/g : /\bnotify\(\s*['"]([^'"]+)['"]/g)) add(m[1], f)
     for (const m of src.matchAll(/\bbindBanner\(\s*\w+\s*,\s*['"]([^'"]+)['"]/g)) add(m[1], f)
@@ -120,5 +120,7 @@ test('#4361 掃描器本身：抓得到新增的繞過與不在表裡的鍵', ()
   const none = scanNotifyKeys([path.join(UI, 'pages/x/other.mjs')], () => "notify('waiting_reply')")
   const bound = scanNotifyKeys([path.join(UI, 'pages/x/bind.mjs')], () => "import { bindBanner } from '../../lib/notice/banner-bind.mjs'\nbindBanner(watch, 'waiting_reply', () => ({ on: true }))")
   assert.deepEqual([...bound.keys()], ['waiting_reply'], '用 bindBanner 登記的鍵也算有人呼叫')
+  const sibling = scanNotifyKeys([path.join(UI, 'lib/notice/sibling.mjs')], () => "import { bindBanner } from './banner-bind.mjs'\nbindBanner(watch, 'waiting_reply', () => ({ on: true }))")
+  assert.deepEqual([...sibling.keys()], ['waiting_reply'], 'lib/notice/ 裡用同層路徑匯入的也算')
   assert.equal(none.size, 0, '沒有從 notify.mjs 匯入的 notify 是別的東西（例如參數），不算')
 })
