@@ -11,7 +11,7 @@ const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
 globalThis.Vue = probe.Vue
 const { useNarrowChat } = await import('../../ui/pages/list/use-narrow-chat.mjs')
-const { bindNarrowClaimBack } = await import('../../ui/pages/list/narrow-claim-back.mjs')
+const { bindNarrowBoxBack, bindNarrowClaimBack } = await import('../../ui/pages/list/narrow-claim-back.mjs')
 const { reactive, ref, computed, nextTick } = probe.Vue
 after(() => {
   probe.unmount()
@@ -281,6 +281,55 @@ test('#4291 寬版（並排）開加入夥伴框與配對框：照常開、不�
     await settle()
     assert.deepEqual([t.flow.state.open, t.pending(), t.depth()], [false, 0, base])
   } finally { t.end() }
+})
+
+function opRig(opts) {
+  const t = rig(opts)
+  const dlg = reactive({ open: false })
+  bindNarrowBoxBack('partner-op', { state: dlg, hide() { dlg.open = false } }, t.sheetNav)
+  return { ...t, dlg }
+}
+
+test('#3284 窄版夥伴操作框（詳情、改名、換班接手共用）：返回鍵只關框、人還在對話', async () => {
+  const t = opRig()
+  try {
+    t.back.enter()
+    const base = t.depth()
+    t.dlg.open = true
+    await settle()
+    assert.deepEqual([t.nav.sheet, t.depth(), t.records('partner-op')], ['partner-op', base + 1, 1], '開框多一筆記錄')
+    t.press()
+    await settle()
+    assert.deepEqual([t.dlg.open, t.nav.sheet, t.depth(), t.pending(), t.env.column], [false, '', base, 0, 'chat'])
+  } finally { t.end() }
+})
+
+test('#3284 窄版夥伴操作框：按取消關框時退掉那一筆記錄；寬版不推記錄', async () => {
+  const t = opRig()
+  try {
+    t.back.enter()
+    const base = t.depth()
+    t.dlg.open = true
+    await settle()
+    t.dlg.open = false
+    await settle()
+    assert.equal(t.pending(), 1, '關框叫了退一筆')
+    t.flush()
+    await settle()
+    assert.deepEqual([t.nav.sheet, t.depth(), t.records('partner-op'), t.env.column], ['', base, 0, 'chat'])
+  } finally { t.end() }
+  const wide = opRig({ narrow: false })
+  try {
+    const base = wide.depth()
+    wide.dlg.open = true
+    await settle()
+    assert.deepEqual([wide.dlg.open, wide.nav.sheet, wide.depth()], [true, '', base])
+  } finally { wide.end() }
+})
+
+test('#3284 清單頁真的接上：操作框用窄版那一份返回記錄', () => {
+  const js = read('../../ui/pages/list/list.js')
+  assert.match(js, /bindNarrowBoxBack\('partner-op', \{ state: opDlg, hide: closeOpDlg \}, \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \}\)/)
 })
 
 test('#4291 清單頁真的接上：配對流程交給 bindNarrowClaimBack，用窄版那一份返回記錄', () => {

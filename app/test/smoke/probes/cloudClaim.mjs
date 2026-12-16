@@ -10,6 +10,7 @@ export const cloudClaimProbeSource = ({ cloudClaim }) => `(async () => {
     const tab = () => [...document.querySelectorAll('button, [role=tab]')].find(b => shown(b) && b.textContent.trim() === '設定');
     if (!await until(() => tab())) return { ok: false, why: '窄版找不到「設定」分頁' };
     tab().click();
+    await sleep(50);
   }
   const open = narrow ? '帳號' : '';
   ${openSettingRowJs()}
