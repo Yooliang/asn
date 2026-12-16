@@ -158,11 +158,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                     refresh_at = now + auto::REFRESH_EVERY_MS;
                 }
             }
-            if !auto::should_read(prompts, auto::wanted()) {
-                continue;
-            }
-            // 每扇視窗現在的對話編號，照列上記的夥伴代號問目錄（#2479）：同名的兩扇各有各的，不會互相混；
-            // 列上還沒有代號、目錄裡那一位不在線上或沒有對話編號的，這一輪不列（名單也沒有那一列可標）
+            let read = auto::should_read(prompts, auto::wanted());
             let all = terms.watched_partners();
             let rows = terms.row_partners();
             let matched: Vec<(String, String)> = all
@@ -205,7 +201,11 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                     continue;
                 }
                 let auto_pressed = match (all.iter().find(|(w, _)| *w == id), view.as_ref()) {
-                    (Some((_, name)), Ok(Some((_, text)))) => account.see(&*terms, (&id, name), &noticed, text, now, &note),
+                    (Some((_, name)), Ok(Some((_, text)))) if read => account.see(&*terms, (&id, name), &noticed, text, now, &note),
+                    (Some((_, name)), Ok(Some((_, text)))) => {
+                        account.tell_only((&id, name), &noticed, text, now, &note);
+                        false
+                    }
                     _ => false,
                 };
                 if !prompts {

@@ -35,6 +35,20 @@ impl AccountWatch {
         auto::push_notice(auto::Notice { label: name.to_string(), partner_id, continued: false });
     }
 
+    pub(super) fn tell_only(&mut self, (id, name): (&str, &str), noticed: &[(String, PartnerId)], text: &str, now: u64, note: &dyn Fn(u64, &str)) {
+        let on_menu = crate::launch::claude_screen::other_account_screen(text).is_some() || crate::launch::claude_screen::other_account_unseen(text).is_some();
+        if !on_menu {
+            self.told.remove(id);
+            return;
+        }
+        if !self.told.insert(id.to_string()) {
+            return;
+        }
+        note(now, &format!("終端 {id} 停在換帳號的畫面，沒有替本人按（提示和帳號設定的自動選都關著），通知本人"));
+        let partner_id = noticed.iter().find(|(row, _)| row == id).map(|(_, partner)| partner.clone());
+        auto::push_notice(auto::Notice { label: name.to_string(), partner_id, continued: false });
+    }
+
     pub(super) fn pending(&self, row: &str, now: u64) -> bool {
         self.menu.pending(row, now)
     }
@@ -94,9 +108,6 @@ impl HeadlessWatch {
             auto::request_refresh();
             self.refresh_at = now + auto::REFRESH_EVERY_MS;
         }
-        if !read {
-            return;
-        }
         let all = terms.watched_partners();
         let ids: Vec<&str> = all.iter().map(|(id, _)| id.as_str()).collect();
         self.account.retain(&ids);
@@ -111,8 +122,12 @@ impl HeadlessWatch {
                 continue;
             }
             if let Ok(Some((_, text))) = view.as_ref() {
-                self.account.see(terms, (&id, name), &noticed, text, now, note);
-                self.account.tell_held((&id, name), &noticed, now, note);
+                if read {
+                    self.account.see(terms, (&id, name), &noticed, text, now, note);
+                    self.account.tell_held((&id, name), &noticed, now, note);
+                } else {
+                    self.account.tell_only((&id, name), &noticed, text, now, note);
+                }
             }
             if let Some(line) = self.schedule.done(&id, pace, view.is_ok(), now) {
                 note(now, &line);
