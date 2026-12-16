@@ -151,7 +151,7 @@ export default {
     { op: 'notMatch', pat: /<\/partner-sync-bar>[ \t]*<div/, why: '接線：電腦版 list.html 掛橫幅、在既有橫幅帶裡；手機 m.html／m.js 沒有', from: 'partner-sync-bar-2559.test.mjs:78', msg: '橫幅標籤與更新列標籤不擠在同一行' },
     { op: 'match', pat: /class="dp me-dp"[^>]*@click="avMenu = false; avFile\.click\(\)"/, why: '守門：名單頁點大頭貼走上傳流程、設定頁兩處共用同一個檔案輸入與流程', from: 'prefs.test.mjs:119' },
     { op: 'match', pat: /點一下換大頭貼/, why: '守門：名單頁點大頭貼走上傳流程、設定頁兩處共用同一個檔案輸入與流程', from: 'prefs.test.mjs:120' },
-    { op: 'match', pat: /@contextmenu\.prevent/, why: '守門：名單頁點大頭貼走上傳流程、設定頁兩處共用同一個檔案輸入與流程', from: 'prefs.test.mjs:121' },
+    { op: 'match', pat: /v-bind=\"avPressOf\(\)\"/, why: '守門：名單頁點大頭貼走上傳流程、右鍵與長按開同一份選單（#3184），設定頁兩處共用同一個檔案輸入與流程', from: 'prefs.test.mjs:121' },
     { op: 'match', pat: /g\.kind === 'device' && asnBadge\(g\.node\)/, why: '介面接線：設備分組標題旁有小綠點與有新版小字；狀態下拉與個人訊息交給 set_presence；工具列窄寬度會換行', from: 'presence.test.mjs:66' },
     { op: 'match', pat: /asnBadge\(g\.node\)\.tip/, why: '介面接線：設備分組標題旁有小綠點與有新版小字；狀態下拉與個人訊息交給 set_presence；工具列窄寬度會換行', from: 'presence.test.mjs:67' },
     { op: 'match', pat: /有新版/, why: '介面接線：設備分組標題旁有小綠點與有新版小字；狀態下拉與個人訊息交給 set_presence；工具列窄寬度會換行', from: 'presence.test.mjs:68' },
