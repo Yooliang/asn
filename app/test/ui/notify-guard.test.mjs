@@ -30,6 +30,29 @@ export function importsOf(src) {
   return [...src.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)['"]([^'"]+)['"]/g)].map(m => m[1])
 }
 
+const DRAWING = {
+  'ui/lib/status/bar-status.mjs': new Set(['createBarStatus', 'barRecordEntry', 'barView']),
+  'ui/lib/notice/banner-host.mjs': new Set(['createBannerHost', 'bannerHost', 'AsnBannerHost']),
+  'ui/lib/notice/notice-d-store.mjs': new Set(['createNoticeDStore']),
+}
+
+export function bypassImports(src, fromDir, target) {
+  const drawing = DRAWING[target]
+  if (!drawing) return false
+  const hits = spec => spec.startsWith('.') && rel(path.resolve(fromDir, spec)) === target
+  for (const m of src.matchAll(/\b(?:import|export)\s+([^'";]*?)\s+from\s+['"]([^'"]+)['"]/g)) {
+    if (!hits(m[2])) continue
+    const named = /^\{([\s\S]*)\}$/.exec(m[1].trim())
+    if (!named) return true
+    const names = named[1].split(',').map(s => s.trim().split(/\s+as\s+/)[0].trim()).filter(Boolean)
+    if (names.some(n => drawing.has(n))) return true
+  }
+  for (const m of src.matchAll(/\bimport\s*(?:\(\s*)?['"]([^'"]+)['"]/g)) {
+    if (hits(m[1])) return true
+  }
+  return false
+}
+
 export function scanBypass(files, read = f => fs.readFileSync(f, 'utf8')) {
   const found = Object.fromEntries([...UNDERLYING, TOAST_CALL].map(k => [k, []]))
   for (const f of files) {
@@ -38,7 +61,7 @@ export function scanBypass(files, read = f => fs.readFileSync(f, 'utf8')) {
     for (const spec of importsOf(src)) {
       if (!spec.startsWith('.')) continue
       const target = rel(path.resolve(path.dirname(f), spec))
-      if (UNDERLYING.includes(target) && !ALLOWED.has(r)) found[target].push(r)
+      if (UNDERLYING.includes(target) && !ALLOWED.has(r) && bypassImports(src, path.dirname(f), target)) found[target].push(r)
     }
     if (src.includes(TOAST_CALL + '(') && !ALLOWED.has(r)) found[TOAST_CALL].push(r)
   }
@@ -188,4 +211,22 @@ test('#4366 notify-guard 只認呼叫算用：聊天與用量資料夾裡呼叫�
   assert.deepEqual([...mapTypo.keys()], ['remote_askk'], '對照表裡寫錯的鍵也要抓出來')
   const usageBare = scanNotifyKeys([path.join(UI, 'lib/usage/x.mjs')], () => "const a = 'waiting_reply'")
   assert.deepEqual([...usageBare.keys()], [], '用量資料夾同樣只認呼叫')
+})
+
+test('#4359 只匯入常數不算繞道：partner-ops 只拿 HANDOVER_PATH_MARK 那種匯入不進基準，真的建底部條、橫幅、通知分頁寫入仍算', () => {
+  const page = path.join(UI, 'pages/x/new.mjs')
+  const constants = scanBypass([page], () => "import { BAR_LONG_CHARS, BAR_PRIORITY } from '../../lib/status/bar-status.mjs'\nimport { BANNER_CLOSE } from '../../lib/notice/banner-host.mjs'\nimport { D_MAX } from '../../lib/notice/notice-d-store.mjs'")
+  assert.deepEqual(constants['ui/lib/status/bar-status.mjs'], [], '只匯入底部條的常數不是自己畫底部條')
+  assert.deepEqual(constants['ui/lib/notice/banner-host.mjs'], [])
+  assert.deepEqual(constants['ui/lib/notice/notice-d-store.mjs'], [])
+  const drawing = scanBypass([page], () => "import { BAR_PRIORITY, createBarStatus as mkBar } from '../../lib/status/bar-status.mjs'\nimport { bannerHost } from '../../lib/notice/banner-host.mjs'\nimport { createNoticeDStore } from '../../lib/notice/notice-d-store.mjs'")
+  assert.deepEqual(drawing['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '混著常數匯入建底部條的函式（改名也一樣）仍是繞道')
+  assert.deepEqual(drawing['ui/lib/notice/banner-host.mjs'], ['ui/pages/x/new.mjs'])
+  assert.deepEqual(drawing['ui/lib/notice/notice-d-store.mjs'], ['ui/pages/x/new.mjs'])
+  const opaque = scanBypass([page], () => "import * as bar from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(opaque['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '整包匯入分不出拿了什麼，照算繞道')
+  const dynamic = scanBypass([page], () => "const bar = await import('../../lib/status/bar-status.mjs')")
+  assert.deepEqual(dynamic['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '動態匯入照算繞道')
+  const other = scanBypass([page], () => "import { createBarStatus } from '../../lib/chat/chatpane/pane-bar.mjs'\nimport { BAR_PRIORITY } from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(other['ui/lib/status/bar-status.mjs'], [], '同名函式從別的檔匯入不算用到底層')
 })
