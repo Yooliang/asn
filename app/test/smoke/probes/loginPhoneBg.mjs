@@ -3,7 +3,11 @@ import { OK_CATCH_END_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 const PHONE_CHECK_JS = `const url = bg.match(/url\\("([^"]+login-bg-mobile[^"]*)"\\)/)?.[1];
   if (!url) return { ok: false, why: '手機的登入畫面沒有手機版背景：' + bg.slice(0, 120) };
   const tall = await new Promise(done => { const img = new Image(); img.onload = () => done(img.naturalHeight > img.naturalWidth); img.onerror = () => done(false); img.src = url });
-  if (!tall) return { ok: false, why: '背景圖載不到：' + url };`
+  if (!tall) return { ok: false, why: '背景圖載不到：' + url };
+  const card = pane.querySelector('.login-card').getBoundingClientRect();
+  const box = pane.getBoundingClientRect();
+  const leftGap = card.left - box.left, rightGap = box.right - card.right;
+  if (Math.abs(leftGap - rightGap) > 2) return { ok: false, why: '手機的卡片沒有左右置中：左邊 ' + Math.round(leftGap) + '、右邊 ' + Math.round(rightGap) };`
 
 const DESKTOP_CHECK_JS = `if (bg.includes('login-bg-mobile')) return { ok: false, why: '電腦版不該套手機版背景' };`
 
@@ -27,7 +31,7 @@ const ONBOARD = { signedIn: true, onboard: true }
 
 export default {
   key: 'loginPhoneBg',
-  kind: '登入與首次引導畫面的手機版背景',
+  kind: '登入與首次引導畫面的手機版背景與卡片置中',
   source,
   scenarios: [
     scene('login', LOGIN, 'phone'), scene('onboard', ONBOARD, 'phone'),

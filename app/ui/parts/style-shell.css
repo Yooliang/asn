@@ -208,6 +208,7 @@ html.toast-page,html.toast-page body{background:transparent}
 
 html.frame-native .titlebar,html.frame-native .rz{display:none}
 .login-pane{position:relative;flex:1;display:flex;align-items:flex-start;justify-content:center;padding:28px 16px 16px;overflow:auto}
+.login-pane.login-phone{align-items:center}
 .login-sky{display:none;position:absolute;left:0;right:0;top:0;height:300px;pointer-events:none;
   -webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
 .login-sky svg{display:block;width:100%;height:100%}
