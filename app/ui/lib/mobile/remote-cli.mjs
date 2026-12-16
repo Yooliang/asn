@@ -16,17 +16,19 @@ export function createRemoteSetup({ api, reactive, now = () => Date.now(), setIn
   const fresh = () => ({ node: '', stage: 'idle', since: 0, saw: false, reached: false, fails: 0, lead: '', text: '', note: '', ok: false })
   const st = reactive(fresh())
   let timer = null
-  const stop = () => { if (timer !== null) { clearIntervalFn(timer); timer = null } }
+  let gen = 0
+  const stop = () => { gen++; if (timer !== null) { clearIntervalFn(timer); timer = null } }
   const reset = () => { stop(); Object.assign(st, fresh()) }
   const finish = (text, ok, note = '') => { stop(); Object.assign(st, { stage: 'done', ok, text, note }) }
   const ask = node => { reset(); Object.assign(st, { node: String(node ?? ''), stage: 'confirm' }) }
   const no = () => { if (st.stage === 'confirm') reset() }
   const poll = async () => {
     const node = st.node
+    const g = gen
     if (!node || st.stage !== 'waiting') return
     let res = { ok: true, st: null }
     try { res = { ok: true, st: setupStateOf((await api.remoteStatus())?.nodes, node) } } catch { res = { ok: false } }
-    if (st.node !== node || st.stage !== 'waiting') return
+    if (g !== gen || st.node !== node || st.stage !== 'waiting') return
     const { next, view } = setupStep({ since: st.since, saw: st.saw, reached: st.reached, fails: st.fails }, res, now())
     Object.assign(st, { saw: next.saw, reached: next.reached, fails: next.fails })
     if (!view) return
@@ -36,10 +38,11 @@ export function createRemoteSetup({ api, reactive, now = () => Date.now(), setIn
   const yes = async () => {
     if (st.stage !== 'confirm') return
     const node = st.node
+    const g = gen
     Object.assign(st, { stage: 'sending', text: SETUP_TEXT.sending })
     let sent = null
-    try { sent = await api.remoteRequest(node, false) } catch (e) { if (st.node === node) finish(setupErrorText(e), false); return }
-    if (st.node !== node) return
+    try { sent = await api.remoteRequest(node, false) } catch (e) { if (g === gen) finish(setupErrorText(e), false); return }
+    if (g !== gen) return
     Object.assign(st, { stage: 'waiting', since: now(), text: SETUP_TEXT.pending, lead: setupLeadOf(sent) })
     timer = setIntervalFn(() => void poll(), SETUP_POLL_MS)
     void poll()
@@ -51,31 +54,34 @@ export function createRemoteLogin({ api, reactive, openLink, setIntervalFn = set
   const fresh = () => ({ node: '', vendor: '', stage: 'idle', rid: '', text: '', ok: false, url: '', code: '', exp: 0, name: '', left: 0, openErr: '' })
   const st = reactive(fresh())
   let timer = null
+  let gen = 0
+  const cancel = rid => { if (rid) void Promise.resolve().then(() => api.deviceCancel(rid)).catch(e => console.info('[ASN] 取消替別台登入失敗', String(e?.message ?? e))) }
   const stop = () => {
+    gen++
     if (timer !== null) { clearIntervalFn(timer); timer = null }
-    const rid = st.rid
-    if (rid) void Promise.resolve().then(() => api.deviceCancel(rid)).catch(e => console.info('[ASN] 取消替別台登入失敗', String(e?.message ?? e)))
+    cancel(st.rid)
   }
   const wipe = () => { Object.assign(st, { url: '', code: '', exp: 0, left: 0 }) }
   const reset = () => { stop(); Object.assign(st, fresh()) }
-  const end = (text, ok = false) => { stop(); wipe(); Object.assign(st, { stage: 'done', text, ok }) }
+  const end = (text, ok = false) => { stop(); wipe(); Object.assign(st, { stage: 'done', rid: '', text, ok }) }
   const ask = (node, vendor) => { if (!Object.hasOwn(LOGIN_VENDORS, vendor)) return; reset(); Object.assign(st, { node: String(node ?? ''), vendor, stage: 'confirm' }) }
   const no = () => { if (st.stage === 'confirm') reset() }
   const tick = async () => {
     const { node, rid } = st
+    const g = gen
     if (st.stage === 'show') {
       st.left = secondsLeft(st.exp)
       if (!st.left) return end(LOGIN_TEXT.expired)
       let s = null
       try { s = setupStateOf((await api.remoteStatus())?.nodes, node) } catch (e) { console.info('[ASN] 讀不到替別台登入的結果', String(e?.message ?? e)); return }
-      if (st.node !== node || st.stage !== 'show') return
+      if (g !== gen || st.node !== node || st.stage !== 'show') return
       if (s && (s.state === 'done' || s.state === 'failed')) end(s.detail || (s.state === 'done' ? LOGIN_TEXT.doneOk : LOGIN_TEXT.failed), s.state === 'done')
       return
     }
     if (st.stage !== 'waiting' || !rid) return
     let r = null
     try { r = await api.deviceFetch(rid) } catch (e) { console.info('[ASN] 取不到登入代碼', String(e?.message ?? e)); return }
-    if (st.rid !== rid || st.stage !== 'waiting') return
+    if (g !== gen || st.rid !== rid || st.stage !== 'waiting') return
     const v = fetchView(r, st.vendor)
     if (v.stage === 'show') { Object.assign(st, { stage: 'show', url: v.url, code: v.code, exp: v.exp, name: v.name, left: secondsLeft(v.exp), openErr: '' }); return }
     if (v.stage === 'done') return end(v.text, v.ok)
@@ -84,11 +90,12 @@ export function createRemoteLogin({ api, reactive, openLink, setIntervalFn = set
   const yes = async () => {
     if (st.stage !== 'confirm') return
     const { node, vendor } = st
+    const g = gen
     Object.assign(st, { stage: 'sending', text: LOGIN_TEXT.sending })
     let r = null
-    try { r = await api.deviceRequest(node, vendor) } catch (e) { if (st.node === node) end(loginErrorText(e)); return }
-    if (st.node !== node) return
+    try { r = await api.deviceRequest(node, vendor) } catch (e) { if (g === gen) end(loginErrorText(e)); return }
     const v = requestView(r)
+    if (g !== gen) return cancel(v.rid)
     if (v.stage === 'done') return end(v.text)
     Object.assign(st, { stage: 'waiting', rid: v.rid, text: v.text })
     timer = setIntervalFn(() => void tick(), LOGIN_POLL_MS)
@@ -100,7 +107,7 @@ export function createRemoteLogin({ api, reactive, openLink, setIntervalFn = set
     st.openErr = ''
     try { await openLink(url) } catch { st.openErr = LOGIN_TEXT.openFail }
   }
-  const hidden = () => { if (st.stage === 'show') end(LOGIN_TEXT.expired) }
+  const hidden = () => { if (['sending', 'waiting', 'show'].includes(st.stage)) end(LOGIN_TEXT.expired) }
   return { st, ask, no, yes, close: reset, reset, tick, openPage, hidden }
 }
 

@@ -36,9 +36,12 @@ export const AsnRemoteLoginRows = {
   components: { AsnButton, AsnAccountAction },
   props: { flow: { type: Object, required: true }, devs: { type: Array, default: () => [] } },
   setup(props) {
-    const { computed, onBeforeUnmount } = globalThis.Vue
+    const { computed, watch, onBeforeUnmount } = globalThis.Vue
     const targets = computed(() => remoteLoginTargets(props.devs))
-    onBeforeUnmount(() => { if (targets.value.some(t => t.node === props.flow.login.st.node)) props.flow.login.reset() })
+    const lg = props.flow.login.st
+    const here = computed(() => targets.value.some(t => t.node === lg.node && t.vendor === lg.vendor))
+    watch(here, (now, was) => { if (was && !now) props.flow.login.reset() })
+    onBeforeUnmount(() => props.flow.login.reset())
     return { ...shared(props.flow), targets }
   },
   template: `<ul class="m-dv-logins" v-if="targets.length">
