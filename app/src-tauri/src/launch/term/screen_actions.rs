@@ -198,7 +198,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         let opt = options.iter().find(|o| o.n == n).ok_or("這個提示沒有這個選項")?;
         if opt.kind != "deny" && !complete {
-            return Err("提示的內容沒有完整讀到，請到它的視窗確認".into());
+            return Err("提示的內容沒有完整讀到，請打開它的終端確認".into());
         }
         if !(1..=9).contains(&n) {
             return Err("這個提示沒有這個選項".into());

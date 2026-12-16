@@ -59,7 +59,7 @@ export function permissionView(p, name = '') {
   return options.length ? { ...base, options, risk } : base
 }
 
-const NOT_FULL_HINT = '沒有讀到完整的提示內容（可能被夥伴的畫面收起來了），所以先不能在這裡允許。要允許請到它的視窗確認；要拒絕仍可以按下面的選項。'
+const NOT_FULL_HINT = '沒有讀到完整的提示內容（可能被夥伴的畫面收起來了），所以先不能在這裡允許。要允許請打開它的終端確認；要拒絕仍可以按下面的選項。'
 export const HOLD_TIP = '按住一秒才會送出'
 const KINDS = new Set(['allow_once', 'allow_always', 'deny', 'other'])
 
@@ -81,7 +81,7 @@ function ownOptions(p, complete, danger) {
 function riskView(r, complete) {
   const codes = Array.isArray(r?.codes) ? [...new Set(r.codes.filter(c => typeof c === 'string' && Object.hasOwn(RISK_TEXT, c)))] : []
   if (codes.length) return { lead: `注意：${RISK_TEXT[codes[0]]}`, more: codes.slice(1).map(c => RISK_TEXT[c]), danger: true }
-  if (complete && r?.uncertain === true) return { lead: '注意：看不出這個指令的全貌（有編碼或拼接），請到它的視窗確認', more: [], danger: false }
+  if (complete && r?.uncertain === true) return { lead: '注意：看不出這個指令的全貌（有編碼或拼接），請打開它的終端確認', more: [], danger: false }
   return null
 }
 
