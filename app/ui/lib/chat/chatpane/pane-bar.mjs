@@ -11,7 +11,7 @@ export function createTellHost({ record, usageOn, fid, onChange = () => {} }) {
   bar.subscribe(onChange)
   const sinks = { C: barSink(bar) }
   const tell = (key, slots, ctx = {}) => notify(key, slots, { ...ctx, friendId: ctx.friendId ?? fid(), sinks })
-  const untell = (key, ctx = {}) => unnotify(key, { ...ctx, sinks })
+  const untell = (key, ctx = {}) => unnotify(key, { ...ctx, friendId: ctx.friendId ?? fid(), sinks })
   return { bar, tell, untell }
 }
 

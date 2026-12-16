@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createNoticeDStore, readEntries, D_KEEP_MS, D_MAX, D_KEY } from '../../ui/lib/notice/notice-d-store.mjs'
 import { buildLocalNotices, notifiedRows, AsnNoticeList, NOTIFY_ENDED } from '../../ui/lib/notice/notice-local.mjs'
-import { createNotify } from '../../ui/lib/notice/notify.mjs'
+import { createNotify, registerSink } from '../../ui/lib/notice/notify.mjs'
+import { createTellHost } from '../../ui/lib/chat/chatpane/pane-bar.mjs'
 import { MESSAGES } from '../../ui/lib/notice/message-table.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
@@ -162,4 +163,22 @@ test('#4366 撤回同組任一鍵：通知分頁裡同組的失敗那則一併�
   n.withdraw('save_done', { friendId: 'p1' })
   const byKeyFriend = Object.fromEntries(st.st.list.map(e => [e.key + '/' + e.friendId, e.ended]))
   assert.deepEqual(byKeyFriend, { 'save_failed/p1': true, 'save_failed/p2': false, 'archive_failed/p1': false })
+})
+
+test('#4366 對話底部撤回只結束目前夥伴同組那則：untell 補上目前夥伴，不掃到別位夥伴', () => {
+  const st = createNoticeDStore({ storage: memory(), now: () => 1_000_000, ...quiet })
+  const off = registerSink('D', st.sink)
+  let current = 'p1'
+  const host = createTellHost({ record: () => {}, usageOn: () => true, fid: () => current })
+  try {
+    host.tell('save_failed', { text: '存不進去' })
+    current = 'p2'
+    host.tell('save_failed', { text: '存不進去' })
+    host.tell('op_failed', { text: '操作失敗' })
+    assert.equal(st.st.list.length, 3)
+    current = 'p1'
+    host.untell('save_done')
+    const byKeyFriend = Object.fromEntries(st.st.list.map(e => [e.key + '/' + e.friendId, e.ended]))
+    assert.deepEqual(byKeyFriend, { 'save_failed/p1': true, 'save_failed/p2': false, 'op_failed/p2': false })
+  } finally { host.bar.dispose(); off() }
 })
