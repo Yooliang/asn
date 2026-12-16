@@ -56,6 +56,7 @@ import { useNarrowSettings } from '../../lib/roster/narrow-settings-view.mjs'
 import { AsnCloudClaim } from '../../parts/cloud-claim.mjs'
 import { AsnLeaveAsk } from '../../parts/leave-ask.mjs'
 import { AsnNarrowAsks } from '../../parts/narrow-asks.mjs'
+import { AsnPeerVerify } from '../../parts/known-peers.mjs'
 import { knownPeers, makeDeskPeerVerify } from '../../lib/mobile/mobile-known-peers.mjs'
 import { createCloudClaim } from '../../lib/account/cloud-claim.mjs'
 import { AsnAcctTabs, AsnSettingHome } from '../../parts/setting-home.mjs'
@@ -170,6 +171,7 @@ import { useDeskAsk } from './use-desk-ask.mjs'
 import { useNarrowChat } from './use-narrow-chat.mjs'
 import { bindNarrowBoxBack, bindNarrowClaimBack } from './narrow-claim-back.mjs'
 import { useNarrowAsks } from './use-narrow-asks.mjs'
+import { useNarrowPeerVerify } from './use-narrow-peer-verify.mjs'
 import { createBackfill, createNarrowPtr, makePtrZone } from '../../lib/mobile/pull-refresh.mjs'
 import { lastWords } from '../../lib/mobile/mobile.mjs'
 import { useDevicePane } from '../../lib/device/use-device-pane.mjs'
@@ -469,6 +471,7 @@ const app = createApp({
     }))
     watch(() => isPhone && (narrowSet.panel?.catKey === 'voice' || normalizeCatKey(ui.panel.setting) === 'voice'), on => { if (on) void phoneVoice.load() }, { immediate: true })
     document.addEventListener('visibilitychange', () => { if (isPhone && document.visibilityState === 'visible') phoneVoice.refreshMic() })
+    const peerVerify = useNarrowPeerVerify({ isPhone, reactive, watch, core, panel: () => narrowSet.panel })
     const narrowDevice = useDevicePane({ panel: computed(() => narrowSet.panel), viewing: fourthViewing, deviceTree, openChat, rel: releases, loadRel: reloadReleases, playView: phonePlay.view, openPlay: phonePlay.open })
     const wideDevice = useDevicePane({ panel: computed(() => ({ catKey: 'devices', dev: wideDev.value })), viewing: wideDeviceShown, deviceTree, openChat, rel: releases, loadRel: reloadReleases, playView: phonePlay.view, openPlay: phonePlay.open })
     watch(() => narrowSet.panel?.catKey, k => { if (k) settingShown(k) })
@@ -503,6 +506,7 @@ const app = createApp({
       askBox: deskAsk.askBox, askBody: deskAsk.askBody, openAskTerm: deskAsk.openAskTerm, handOf: deskAsk.handOf, setPane: deskAsk.setPane,
       narrow,
       narrowAsks, narrowAccountAuth,
+      peerVerify,
       narrowPtr,
       narrowNotice,
       termOpSlotEl,
@@ -546,6 +550,7 @@ installBanner(app)
 setForeground(() => document.visibilityState !== 'hidden')
 app.component('AsnLeaveAsk', AsnLeaveAsk)
 app.component('AsnNarrowAsks', AsnNarrowAsks)
+app.component('AsnPeerVerify', AsnPeerVerify)
 app.component('chat-pane', ChatPane)
 app.component('asn-ask-box', AsnAskBox)
 app.component('asn-phone-tabs', AsnPhoneTabs)
