@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { LABEL_FIX, LABEL_VERIFY, LABEL_WAIT_DEVICE, deviceComment, ghTool, runEvent } from '../../../.github/scripts/issue-status.mjs'
+import { LABEL_FIX, LABEL_VERIFY, LABEL_WAIT_DEVICE, assignComment, authorUnknownComment, deviceComment, deviceMissingComment, ghTool, labelRepairComment, mergedComment, remindComment, runEvent, verifyReminder } from '../../../.github/scripts/issue-status.mjs'
 
 const HOUR = 60 * 60 * 1000
 const at = ms => new Date(ms).toISOString()
@@ -134,10 +134,97 @@ test('#4779 改掛待修不關：等驗收又掛待修、或只掛待修，巡�
     }
 })
 
-test('#4779 自動留言在真機結論之後不擋補漏；較新的真機結論取代舊項目', () => {
-    const reminded = world({ comments: [assign, device(), { body: '【自動】這則驗收留言格式還缺：依據「看了什麼：…」。請補一則完整的', created_at: at(2 * HOUR) }] })
-    assert.deepEqual(reminded.patrol(), [50])
-    assert.equal(reminded.checklistLines(50), 1)
+test('#4779 動手前緊貼重讀留言與標籤：掃描後狀態中途改變就不補轉、不留言、不關單', () => {
+    const changes = [
+      ['有人回報問題', w => w.commentsByIssue.get(50).push({ body: '布丁：還是有問題，返回鍵按了沒反應', created_at: at(2 * HOUR) })],
+      ['改掛待修', w => w.issues.get(50).labels.push({ name: LABEL_FIX })],
+      ['改掛等遇到再驗', w => w.issues.get(50).labels.push({ name: LABEL_WAIT_DEVICE })],
+      ['拿掉等驗收', w => { w.issues.get(50).labels = w.issues.get(50).labels.filter(label => label.name !== LABEL_VERIFY) }],
+      ['新一輪合併留言', w => w.commentsByIssue.get(50).push({ body: mergedComment({ pr: 99, sha: 'abcdef0123456789', milestone: '0.3' }), created_at: at(2 * HOUR) })],
+      ['未知自動留言', w => w.commentsByIssue.get(50).push({ body: '【自動】新的機器通知：狀態已改變', created_at: at(2 * HOUR) })],
+      ['新的真機項目取代舊結論', w => w.commentsByIssue.get(50).push(device('新項目'))],
+    ]
+    for (const [name, change] of changes) {
+      const w = world()
+      const checklist = w.tool.checklist
+      let changed = false
+      w.tool.checklist = () => { if (!changed) { changed = true; change(w) } return checklist() }
+      assert.deepEqual(w.patrol(), [], name)
+      assert.equal(w.issues.get(50).state, 'open', name)
+      assert.equal(w.checklistLines(50), 0, name)
+      assert.deepEqual(w.calls.filter(c => c[0] === 'setBody' || c[0] === 'comment' || c[0] === 'close'), [], name)
+    }
+
+    const noticedMidway = world({ checklistBody: '清單說明\n- [ ] #50 安卓真機按返回鍵\n' })
+    const checklist = noticedMidway.tool.checklist
+    let noticed = false
+    noticedMidway.tool.checklist = () => {
+      if (!noticed) { noticed = true; noticedMidway.commentsByIssue.get(50).push({ body: deviceComment({ checklist: 900, item: '安卓真機按返回鍵' }), created_at: at(2 * HOUR) }) }
+      return checklist()
+    }
+    assert.deepEqual(noticedMidway.patrol(), [50])
+    assert.equal(noticedMidway.issues.get(50).state, 'closed')
+    assert.deepEqual(noticedMidway.calls.filter(c => c[0] === 'setBody' || c[0] === 'comment'), [], '中途已留言告知就不重複留言')
+
+    const changedWhileWriting = world()
+    const setBody = changedWhileWriting.tool.setBody
+    changedWhileWriting.tool.setBody = (n, body) => {
+      setBody(n, body)
+      changedWhileWriting.commentsByIssue.get(50).push({ body: '布丁：寫清單時發現還是有問題', created_at: at(2 * HOUR) })
+    }
+    assert.deepEqual(changedWhileWriting.patrol(), [])
+    assert.equal(changedWhileWriting.issues.get(50).state, 'open', '寫清單後狀態改變就不留言、不關單')
+    assert.equal(changedWhileWriting.checklistLines(50), 1)
+    assert.deepEqual(changedWhileWriting.calls.filter(c => c[0] === 'comment' || c[0] === 'close'), [])
+})
+
+test('#4779 清單去重看單號、項目與勾選：新項目不遺失，已勾未告知再記一筆未勾的', () => {
+    const oldOpen = world({ checklistBody: '清單說明\n- [ ] #50 舊項目\n' })
+    assert.deepEqual(oldOpen.patrol(), [50])
+    assert.equal(oldOpen.checklistLines(50), 2, '同一張單的舊項目未勾，不擋新項目')
+    assert.match(oldOpen.issues.get(900).body, /- \[ \] #50 舊項目/)
+    assert.match(oldOpen.issues.get(900).body, /- \[ \] #50 安卓真機按返回鍵/)
+    assert.equal(oldOpen.issues.get(50).state, 'closed')
+
+    const noticed = { body: deviceComment({ checklist: 900, item: '安卓真機按返回鍵' }), created_at: at(2 * HOUR) }
+    const noticedButMissing = world({ checklistBody: '清單說明\n- [ ] #50 舊項目\n', comments: [assign, device(), noticed] })
+    assert.deepEqual(noticedButMissing.patrol(), [50])
+    assert.equal(noticedButMissing.checklistLines(50), 2, '已告知但清單只有舊項目，新項目照樣補上')
+    assert.match(noticedButMissing.issues.get(900).body, /- \[ \] #50 安卓真機按返回鍵/)
+    assert.deepEqual(noticedButMissing.calls.filter(c => c[0] === 'comment'), [], '已告知就不重複留言')
+
+    const checkedNotNoticed = world({ checklistBody: '清單說明\n- [x] #50 安卓真機按返回鍵\n' })
+    assert.deepEqual(checkedNotNoticed.patrol(), [50])
+    assert.equal(checkedNotNoticed.checklistLines(50), 2, '已勾但沒告知，證明不了是這次轉的，再記一筆未勾的')
+    assert.match(checkedNotNoticed.issues.get(900).body, /- \[x\] #50 安卓真機按返回鍵/)
+    assert.match(checkedNotNoticed.issues.get(900).body, /- \[ \] #50 安卓真機按返回鍵/)
+    assert.equal(checkedNotNoticed.commentsOn(50).filter(c => c.body.includes('已記到真機驗收清單 #900')).length, 1)
+    assert.equal(checkedNotNoticed.issues.get(50).state, 'closed')
+})
+
+test('#4779 已知自動留言在真機結論之後不擋補漏；未知自動留言不補；較新的真機結論取代舊項目', () => {
+    const known = [
+      assignComment({ who: '芋圓', previous: '布丁', authors: ['皮皮'] }),
+      remindComment({ who: '布丁' }),
+      authorUnknownComment(),
+      labelRepairComment('照指定留言保留「驗收-布丁」。'),
+      verifyReminder(['依據「看了什麼：…」']),
+      deviceMissingComment(),
+    ]
+    for (const body of known) {
+      const w = world({ comments: [assign, device(), { body, created_at: at(2 * HOUR) }] })
+      assert.deepEqual(w.patrol(), [50], body.split('\n')[0])
+      assert.equal(w.issues.get(50).state, 'closed', body.split('\n')[0])
+      assert.equal(w.checklistLines(50), 1, body.split('\n')[0])
+    }
+
+    for (const body of ['【自動】主線失敗：這張先不要關', '【自動】指定驗收人布丁', '【自動】新的機器通知：狀態已改變']) {
+      const w = world({ comments: [assign, device(), { body, created_at: at(2 * HOUR) }] })
+      assert.deepEqual(w.patrol(), [], body)
+      assert.equal(w.issues.get(50).state, 'open', body)
+      assert.equal(w.checklistLines(50), 0, body)
+      assert.deepEqual(w.calls.filter(c => c[0] === 'setBody' || c[0] === 'comment' || c[0] === 'close'), [], body)
+    }
 
     const superseded = world({ comments: [assign, device('舊項目'), device('新項目')] })
     assert.deepEqual(superseded.patrol(), [50])
@@ -146,7 +233,7 @@ test('#4779 自動留言在真機結論之後不擋補漏；較新的真機結�
 })
 
 test('#4779 新一輪合併後不拿舊真機結論補關；掛等遇到再驗也不補轉', () => {
-    const merged = world({ comments: [assign, device(), { body: '【自動】#99 已合進主線（提交 abcdef01），這張單改掛「狀態-等驗收」', created_at: at(25 * HOUR) }] })
+    const merged = world({ comments: [assign, device(), { body: mergedComment({ pr: 99, sha: 'abcdef0123456789', milestone: '0.3' }), created_at: at(25 * HOUR) }] })
     merged.patrol(25 * HOUR)
     assert.equal(merged.issues.get(50).state, 'open')
     assert.equal(merged.checklistLines(50), 0)
