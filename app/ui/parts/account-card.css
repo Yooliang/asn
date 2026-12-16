@@ -19,7 +19,6 @@
 
 .asn-acct-body{display:grid;grid-template-columns:var(--acct-left) minmax(0,1fr);align-items:stretch}
 
-/* 左欄：圓環＋額度名稱＋重置時間；兩種額度時下面接 5 小時橫條 */
 .asn-acct-quota{display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);min-width:0;padding:var(--sp-3) var(--sp-2);text-align:center}
 .asn-acct-quota.is-stale .asn-ring,.asn-acct-quota.is-stale .asn-acct-five{opacity:.55}
 .asn-ring{position:relative;flex:none;width:var(--acct-ring);height:var(--acct-ring);--quota-color:var(--quota-ok)}
