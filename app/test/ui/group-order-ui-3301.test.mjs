@@ -18,6 +18,15 @@ test('#3301 組的先後列照分組依給固定組，已存順序套上去，�
   assert.deepEqual(moveGroupOrder('status', [], 'status:offline', 1), ['status:pending', 'status:busy', 'status:active', 'status:idle', 'status:offline'])
 })
 
+test('#3301 切換分組依按上下不洗掉另一維度與不在固定清單的組', () => {
+  const saved = ['status:offline', 'status:active', 'engine:claude', 'engine:aegis']
+  const moved = moveGroupOrder('engine', saved, 'engine:gemini', -1)
+  assert.deepEqual(moved.filter(k => k.startsWith('status:')), ['status:offline', 'status:active'])
+  assert.ok(moved.includes('engine:aegis'), '不在固定清單的廠商組還在')
+  assert.deepEqual(moved.filter(k => ['engine:gemini', 'engine:claude'].includes(k)), ['engine:gemini', 'engine:claude'])
+  assert.deepEqual(moveGroupOrder('status', moved, 'status:active', -1).filter(k => k.startsWith('engine:')), moved.filter(k => k.startsWith('engine:')))
+})
+
 test('#3301 外觀頁名單區有組的先後上下鈕，按了送出新順序，兩端變灰', async () => {
   const m = mountComponent(AsnLookPanel, { items: lookItems(capsDesktop, true), skin: 'aero', layout: 'split', values: { skin: 'aero', frame: 'custom', mode: 'merged', dpMode: 'right', toolbar: 'bottom', bubble: 'color', tabDim: 'device', groupDim: 'status', groupOrder: [] } })
   try {
@@ -35,7 +44,7 @@ test('#3301 分組依設備時組的先後說明照設備順序，不給上下�
   const m = mountComponent(AsnLookPanel, { items: lookItems(capsDesktop, true), skin: 'aero', layout: 'split', values: { skin: 'aero', frame: 'custom', mode: 'merged', dpMode: 'right', toolbar: 'bottom', bubble: 'color', tabDim: 'status', groupDim: 'device', groupOrder: [] } })
   try {
     assert.equal(m.findAll('.asn-look-order-row').length, 0)
-    assert.match(m.find('.asn-look-order-note').textContent, /設備順序/)
+    assert.match(m.find('.asn-look-order .asn-note').textContent, /設備順序/)
   } finally { m.unmount() }
 })
 

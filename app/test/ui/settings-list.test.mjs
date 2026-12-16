@@ -178,7 +178,7 @@ test('#1853 SETTING_OPS 跟元件原始碼實際送出的指令一致（含 tm-*
     ...scanOpLiterals(src('ui/lib/tasks/task-tree-view.mjs')),
     ...scanOpLiterals(src('ui/lib/account/quota-readers.mjs'), { opProps: true }),
     ...lookItems(capsDesktop, LOOK_CUSTOM.desktop).map(i => i.key),
-    'groupOrder',
+    ...scanOpLiterals(src('ui/parts/look-panel.mjs')),
   ])
   for (const op of ['tm-handover', 'tm-ask', 'tm-adopt', 'tm-view', 'tm-restart-ask', 'tm-restart-cancel', 'tm-restart-confirm']) assert.ok(sent.has(op), `掃不到 ${op}`)
   assert.deepEqual(diffOps(sent, SETTING_OPS), [])
@@ -321,6 +321,7 @@ test('還原驗證：手機欄跟 MOBILE_SETTING_KEYS 不一致、標題不同�
 test('還原驗證：元件多送、少送指令（掃原始碼）→ diffOps 報錯', () => {
   assert.deepEqual(diffOps(scanOpLiterals("act('a'); $emit('act', 'b', 1); { op: 'c' }", { opProps: true }), ['a', 'b', 'c']), [])
   assert.deepEqual(diffOps(scanOpLiterals("act('a'); { op: 'c' }; emits: ['act', 'avatar-file']"), ['a']), [], 'op: 屬性與 emits 宣告不算送出的指令（沒開 opProps）')
+  assert.deepEqual(diffOps(scanOpLiterals("emit('pick', { key: 'groupOrder', value: [] })"), ['groupOrder']), [], '外觀元件直接送出的 key 也算送出的指令（#3301）')
   assert.deepEqual(diffOps(scanOpLiterals("act('a'); act('zz')"), ['a']).map(e => e.kind), ['ops-not-registered'])
   assert.deepEqual(diffOps(scanOpLiterals("act('a')"), ['a', 'gone']).map(e => e.kind), ['ops-not-sent'])
 })

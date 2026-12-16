@@ -6,7 +6,7 @@ import { lookShows } from '../lib/settings/settings-cats.mjs'
 import { settingNeeds } from '../lib/settings/setting-needs.mjs'
 import { useStack } from './layout.mjs'
 import { AsnToggle } from './setting-parts.mjs'
-import { AsnButton, AsnHelp, AsnSegmented } from '../lib/core/ui-kit.mjs'
+import { AsnButton, AsnHelp, AsnNote, AsnSegmented } from '../lib/core/ui-kit.mjs'
 
 export const LOOK_LAYOUTS = Object.freeze(['split', 'stack'])
 
@@ -151,7 +151,7 @@ export const AsnLookPreview = {
 
 export const AsnLookPanel = {
   name: 'AsnLookPanel',
-  components: { AsnSkinPicker, AsnToggle, AsnButton, AsnSegmented, AsnHelp, AsnLookPreview },
+  components: { AsnSkinPicker, AsnToggle, AsnButton, AsnSegmented, AsnHelp, AsnNote, AsnLookPreview },
   props: {
     items: { type: Array, default: () => [] },
     skin: { type: String, default: '' },
@@ -202,7 +202,7 @@ export const AsnLookPanel = {
           <asn-button :disabled="i === 0" :title="i === 0 ? '已經在最上面' : '往上移'" :aria-label="r.label + '往上移'" @click="moveOrder(r.key, -1)">↑</asn-button>
           <asn-button :disabled="i === orderRows.length - 1" :title="i === orderRows.length - 1 ? '已經在最下面' : '往下移'" :aria-label="r.label + '往下移'" @click="moveOrder(r.key, 1)">↓</asn-button>
         </div>
-        <span v-if="!orderRows.length" class="asn-look-order-note">{{ LOOK_GROUP_ORDER_DEVICE }}</span>
+        <asn-note v-if="!orderRows.length">{{ LOOK_GROUP_ORDER_DEVICE }}</asn-note>
       </div>
     </div>
     <div v-if="sec.roster" class="asn-look-reset"><asn-button @click="resetRoster(sec.items)">{{ LOOK_RESET }}</asn-button></div>

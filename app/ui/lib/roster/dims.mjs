@@ -37,9 +37,10 @@ export const groupOrderRows = (groupDim, groupOrder) => {
 export const moveGroupOrder = (groupDim, groupOrder, key, dir) => {
   const keys = groupOrderRows(groupDim, groupOrder).map(r => r.key)
   const i = keys.indexOf(key), j = i + dir
-  if (i < 0 || j < 0 || j >= keys.length) return keys
-  ;[keys[i], keys[j]] = [keys[j], keys[i]]
-  return keys
+  if (i >= 0 && j >= 0 && j < keys.length) [keys[i], keys[j]] = [keys[j], keys[i]]
+  const queue = [...keys]
+  const kept = uniqueStrings(groupOrder).map(k => (keys.includes(k) ? queue.shift() : k))
+  return [...kept, ...queue]
 }
 export const dimsToSave = (cur = {}) => ({ tabDim: cur.tabDim, groupDim: cur.groupDim, groupOrder: uniqueStrings(cur.groupOrder) })
 
