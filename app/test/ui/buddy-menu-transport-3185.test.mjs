@@ -44,7 +44,7 @@ test('#3185 手機外殼：夥伴主控台與提醒沒有傳輸，載入選單�
 })
 
 test('#3185 手機外殼：背景啟動逾時走到切前台，提醒與主控台沒有傳輸也照走完，不丟錯', async () => {
-  const poll = intervals.find(([, ms]) => ms === LAUNCH_TRACK_POLL_MS)?.[0]
+  const poll = intervals.find(([fn, ms]) => ms === LAUNCH_TRACK_POLL_MS && String(fn).includes('pollLaunchResults'))?.[0]
   assert.equal(typeof poll, 'function')
   launchPending.value = [{ id: 'p1', node: info.node, agent: 'late', nick: 'late', pending: true, launchProfile: 'claude', launchDisplay: 'background', launchSince: 0 }]
   launchNotice.open = false
