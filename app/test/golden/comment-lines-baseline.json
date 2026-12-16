@@ -976,7 +976,6 @@
     "app/test/smoke/probes/deskAsk.mjs": 2,
     "app/test/smoke/probes/devMore.mjs": 1,
     "app/test/smoke/probes/devname.mjs": 7,
-    "app/test/smoke/probes/dlaunch.mjs": 7,
     "app/test/smoke/probes/dlaunchModels.mjs": 11,
     "app/test/smoke/probes/dlaunchRemoteModels.mjs": 3,
     "app/test/smoke/probes/dnotice.mjs": 1,
