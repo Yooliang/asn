@@ -32,9 +32,8 @@ try { browserPath = findBrowser({ explicit: opts.browser }) } catch (e) { consol
 const session = makeBrowserSession({ dirs: [ui] })
 
 const SAVE_LABEL = /^(儲存|套用|送出|確認|核准|建立)/
-const rootSel = sc => (platformOf(sc) === 'phone' ? '#app.m .m-fourth' : '#app.win .panel-pane')
+const rootSel = sc => (platformOf(sc) === 'phone' ? '#app.win .nf-host' : '#app.win .panel-pane')
 
-// 開一頁、打開該類設定、裝上控制項輔助；fn(S) 做事；用完關掉
 const live = { page: null, sc: null }
 async function dropLive(cdp) {
   if (live.page) await closeTarget(cdp, live.page.targetId)

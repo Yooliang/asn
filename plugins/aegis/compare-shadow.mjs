@@ -16,7 +16,12 @@ import { isMainScript } from '../../build/lib/root.mjs'
 export const DEFAULT_URL = 'https://relay.myasn.app'
 export const LEGACY_URL = 'https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay'
 export function migrateRelayUrl(url) {
-  return typeof url === 'string' && url.trim().replace(/\/+$/, '') === LEGACY_URL ? DEFAULT_URL : url
+  if (typeof url !== 'string') return url
+  try {
+    const p = new URL(url.trim())
+    if (p.protocol === 'https:' && p.hostname === new URL(LEGACY_URL).hostname && !p.username && !p.password && (!p.port || p.port === '443') && p.pathname.replace(/\/+$/, '') === '/functions/v1/relay') return DEFAULT_URL
+  } catch {}
+  return url
 }
 export const DEFAULT_QUESTIONS = [
   '這是並行試跑的測試信，請回覆一句話就好。',

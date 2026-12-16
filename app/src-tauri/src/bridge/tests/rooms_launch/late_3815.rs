@@ -149,3 +149,36 @@ async fn _3815_補送帶夥伴代號_同名已另開一扇_第一句話送到預
     let p = h.core.pending.iter().find(|p| p.id == uid(9)).expect("第一句話已轉交");
     assert_eq!(p.target_id.as_ref(), Some(&late), "要送到預留代號那扇，不是同名排第一的那扇");
 }
+
+#[tokio::test]
+async fn _3816_晚按確認才開好_先前被擋過_寫一次_放棄等待時不寫() {
+    let mut p = lharness(true).await;
+    p.l.hold_same_name_for_test(&json!({"id": uid(9), "name": "T-晚3"}));
+    launch(&mut p, "T-晚3", json!({"partner_id": PID})).await;
+    const REOPEN: &str = "[自驗 #3816] 關掉第一個再開同名（應開得起來） 過";
+    assert_eq!(p.h.core.log.count(REOPEN), 0, "放棄等待、還沒按確認：不寫");
+    assert!(p.l.held_for_test(), "名字還留著");
+    *p.env.late.lock().unwrap() = Some(false);
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    assert_eq!(results(&p.h).last().unwrap()["status"], "ok");
+    wait_until(|| p.h.core.log.count(REOPEN) == 1).await;
+    assert!(!p.l.held_for_test());
+}
+
+#[tokio::test]
+async fn _3816_被擋之前啟動的第一個晚按確認開好_不寫_之後真的重開成功才寫() {
+    const REOPEN: &str = "[自驗 #3816] 關掉第一個再開同名（應開得起來） 過";
+    let mut p = lharness(true).await;
+    launch(&mut p, "T-晚4", json!({"partner_id": PID})).await;
+    p.l.hold_same_name_for_test(&json!({"id": uid(9), "name": "T-晚4"}));
+    *p.env.late.lock().unwrap() = Some(false);
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    assert_eq!(results(&p.h).last().unwrap()["status"], "ok", "第一個晚按確認開好了");
+    assert_eq!(p.h.core.log.count(REOPEN), 0, "第一個是被擋之前啟動的，不是關掉重開，不能寫過");
+    assert!(p.l.held_for_test(), "名字還留著");
+    let cwd = p.proj.path().to_path_buf();
+    p.h.fr.st.lock().unwrap().launches.push(lreq(2, "T-晚4", &cwd, json!({"partner_id": "p_b1b2c3d4e5f60718293a"})));
+    p.h.core.pull("bell", T0).await;
+    wait_until(|| p.h.core.log.count(REOPEN) == 1).await;
+    assert!(!p.l.held_for_test());
+}

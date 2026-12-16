@@ -11,7 +11,8 @@ import { avatarSrc, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
 import { currentAvatarStyle, loadAvatarStyle, syncAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { avatarFromFile } from '../../lib/avatar/avatar-canvas.mjs'
-import { RESIZE_DIRS, createWindowHub, ctl, emit, fpShowCancel, initFrame, knownDeviceApi, resizeFrom, siteApi, cloudApi } from '../../lib/core/tauri.mjs'
+import { RESIZE_DIRS, authApi, createWindowHub, ctl, emit, fpShowCancel, initFrame, knownDeviceApi, resizeFrom, siteApi, cloudApi } from '../../lib/core/tauri.mjs'
+import { NOTICE_API } from '../../lib/settings/notice-prefs.mjs'
 import { createReleasesLoader } from '../../lib/update/releases.mjs'
 import { usePanelDevice } from './use-panel-device.mjs'
 import { withCloudKeys } from '../../lib/settings/wide-device.mjs'
@@ -76,7 +77,7 @@ const app = createApp({
     const cloudClaim = createCloudClaim({ api: cloudApi, reactive })
     const device = usePanelDevice({ kind, key, devices: computed(() => withCloudKeys(devices.value, cloudClaim)), openChat: id => emit('asn:cmd', { op: 'open-chat', id }), rel: releases, loadRel: reloadReleases })
     const avatarOf = f => avatarSrc(f, { avatars: avatars.value })
-    eventHub.subscribe('asn:panel', p => { if (p.kind === kind) { key.value = p.key; document.title = panelTitle(kind, p.key) } })
+    eventHub.subscribe('asn:panel', p => { if (p.kind !== kind) return; key.value = p.key; document.title = panelTitle(kind, p.key); if (p.node) device.aim(p.node) })
     eventHub.subscribe('asn:settings', s => { settings.value = s; localMsg.value = '' })
     eventHub.subscribe('asn:state', s => { snap.value = s })
     eventHub.subscribe('asn:avatar-style', syncAvatarStyle)
@@ -114,5 +115,6 @@ app.component('AsnCloudClaim', AsnCloudClaim)
 app.component('fp-qr-canvas', FpQrCanvas)
 app.component('asn-button', AsnButton)
 await loadAvatarStyle(currentAvatarStyle())
+app.provide(NOTICE_API, authApi)
 app.mount('#app')
 blockContextMenu(document)

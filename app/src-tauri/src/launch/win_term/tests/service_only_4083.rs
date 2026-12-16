@@ -65,7 +65,7 @@ fn open_twice(host: &Host) -> (Vec<Opened>, usize) {
 fn 服務開著_只開在終端服務() {
     let host = Host::new(Service::On, Ok(4321));
     let (opened, fallbacks) = open_twice(&host);
-    assert_eq!(opened, vec![Opened { pid: 4321, note: None }, Opened { pid: 4321, note: None }]);
+    assert_eq!(opened, vec![Opened { pid: 4321, note: None, in_term_service: true }, Opened { pid: 4321, note: None, in_term_service: true }]);
     assert_eq!((host.opened(), fallbacks), (2, 0));
     assert_eq!(take_native_why(), None);
 }
@@ -79,7 +79,7 @@ fn 服務沒起來_走原生主控台_只提示一次() {
     for (service, result, tried) in cases {
         let host = Host::new(service, result);
         let (opened, fallbacks) = open_twice(&host);
-        assert_eq!(opened, vec![Opened { pid: 77, note: Some(WIN_TERM_FALLBACK) }, Opened { pid: 77, note: None }], "{service:?}");
+        assert_eq!(opened, vec![Opened { pid: 77, note: Some(WIN_TERM_FALLBACK), in_term_service: false }, Opened { pid: 77, note: None, in_term_service: false }], "{service:?}");
         assert_eq!((host.opened(), fallbacks), (tried, 2), "{service:?}");
         assert_eq!(take_native_why(), Some(NATIVE_NO_SERVICE), "{service:?}");
     }
@@ -89,7 +89,7 @@ fn 服務沒起來_走原生主控台_只提示一次() {
 fn 服務設定成不使用_直接開原生主控台_不開視窗程式_不提示() {
     let host = Host::new(Service::TurnedOff, Ok(4321));
     let (opened, fallbacks) = open_twice(&host);
-    assert_eq!(opened, vec![Opened { pid: 77, note: None }, Opened { pid: 77, note: None }]);
+    assert_eq!(opened, vec![Opened { pid: 77, note: None, in_term_service: false }, Opened { pid: 77, note: None, in_term_service: false }]);
     assert_eq!((host.opened(), fallbacks), (0, 2));
     assert_eq!(take_native_why(), Some(NATIVE_OFF));
 }
@@ -99,7 +99,7 @@ fn 經_pi_開夥伴_服務沒在用就不開在自帶終端() {
     for (service, note) in [(Service::TurnedOff, None), (Service::Unavailable, Some(PI_TERM_FAILED))] {
         let host = Host::new(service, Ok(4321));
         let r = open_pi(Some(&host), crate::launch::config::child_env_from(std::iter::empty()), "pi", &[], Path::new("D:\\p"), false, &[], &|| Ok(9)).unwrap();
-        assert_eq!((r.pid, r.note, host.opened()), (9, note, 0), "{service:?}");
+        assert_eq!((r.pid, r.note, r.in_term_service, host.opened()), (9, note, false, 0), "{service:?}");
     }
 }
 
