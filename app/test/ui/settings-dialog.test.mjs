@@ -10,12 +10,13 @@ import { closesDialog } from '../../ui/lib/core/dialog.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { NOTICE_API } from '../../ui/lib/settings/notice-prefs.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
-test('分類：十一類（設備與帳號拆成設備、帳號；進階設定排在帳號後；雲端代理併進設備頁；語音併進提醒與聲音）、順序與鍵固定、標題與圖示都有、鍵不重複', () => {
-  assert.deepEqual(SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'look', 'notify', 'window', 'launch', 'usage', 'update', 'about'])
-  assert.deepEqual(SETTING_CATS.map(c => c.title), ['個人', '設備', '帳號', '進階設定', '外觀', '提醒與聲音', '視窗與系統匣', '啟動設定', '用量', '更新', '關於'])
+test('分類：十二類（設備與帳號拆成設備、帳號；進階設定排在帳號後；雲端代理併進設備頁；語音併進提醒與聲音；通知設定排在它後面）、順序與鍵固定、標題與圖示都有、鍵不重複', () => {
+  assert.deepEqual(SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'look', 'notify', 'notices', 'window', 'launch', 'usage', 'update', 'about'])
+  assert.deepEqual(SETTING_CATS.map(c => c.title), ['個人', '設備', '帳號', '進階設定', '外觀', '提醒與聲音', '通知設定', '視窗與系統匣', '啟動設定', '用量', '更新', '關於'])
   assert.equal(new Set(SETTING_KEYS).size, SETTING_CATS.length)
   for (const c of SETTING_CATS) assert.ok(/^M[0-9A-Za-z .,-]+$/.test(c.icon), `${c.key} 圖示`)
   assert.equal(catByKey('voice').title, '提醒與聲音', '舊的「語音」入口指到提醒與聲音')
@@ -85,10 +86,9 @@ const fullState = () => ({
     { key: 'P', label: '手機一號', self: false, kind: '手機', online: false, onlineText: '離線', reportedText: '', empty: '這台設備還沒有回報任何廠商', vendors: [] },
   ],
 })
-// #1763 T5：真的掛載元件（happy-dom），用選擇器查 DOM、模擬操作，不再把 SSR 輸出的字串切開
 const AV = 'data:image/png;base64,AAAA'
-const mountCat = (catKey, st = fullState(), extra = {}) => mountComponent(SettingsPanel, { st, catKey, meAv: AV, ...extra })
-// 掛載 → 等一輪（讓元件 onMounted 的非同步更新跑完）→ 跑檢查 → 一定卸載
+const noticeApi = { status: async () => ({ signed_in: true }), getNoticePrefs: async () => [], setNoticePref: async () => [] }
+const mountCat = (catKey, st = fullState(), extra = {}) => mountComponent(SettingsPanel, { st, catKey, meAv: AV, ...extra }, { provide: [[NOTICE_API, noticeApi]] })
 const withCat = async (catKey, st, fn, extra) => {
   const m = mountCat(catKey, st ?? fullState(), extra)
   try { await m.nextTick(); return await fn(m) } finally { m.unmount() }
@@ -108,6 +108,7 @@ test('設定表單：每一類都轉得出來，各類原本的項目都在', as
     advanced: ['換帳號、交接、提示、外掛', '與 ASN 互通'],
     look: ['視窗外框', '視窗模式', '頭像模式', '工具列位置', '文字底色', '分頁依', '分組依'],
     notify: ['右下角通知', '通知聲音', '震動聲音', '收到檔案聲音', '念出訊息的聲音', '收到新訊息自動念', '語音輸入的語言', '語音辨識模型', '下載語音辨識', '曉曉', '尚未安裝'],
+    notices: ['終端服務中斷與接回', '換班接手等太久', '不能調整'],
     window: ['關閉視窗時', '登入時自動啟動 ASN'],
     launch: ['別的設備一小時最多替這台開', '可以開新夥伴的資料夾', 'Claude Code', '先安裝 Gemini CLI'],
     usage: ['重新整理', '不是帳單', '更新於 14:05', '今天', '約 $1.20', 'claude-opus-4-5', '價目依 Anthropic 官方公開定價'],
@@ -116,10 +117,10 @@ test('設定表單：每一類都轉得出來，各類原本的項目都在', as
   }
   assert.deepEqual(Object.keys(want), SETTING_KEYS, '每一類都有檢查')
   for (const [key, words] of Object.entries(want)) {
-    await withCat(key, undefined, (m) => {
+    await withCat(key, undefined, async (m) => {
+      if (key === 'notices') { await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
       const html = seen(m)
       for (const w of words) assert.ok(html.includes(w), `${key} 少了「${w}」`)
-      // 一次只顯示被點的那一類：別類的項目不會混進來
       for (const [other, ow] of Object.entries(want)) if (other !== key && other !== 'about') assert.ok(!html.includes(ow.at(-1)), `${key} 混進了 ${other} 的「${ow.at(-1)}」`)
     })
   }

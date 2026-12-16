@@ -304,6 +304,9 @@
                       <asn-notify-panel :items="notifyList" :values="prefs" :push="pushView" :layout="notifyLayout" @toggle="setNotifyPref" @push="setPush"></asn-notify-panel>
                       <asn-voice-panel :items="voiceList" :cfg="prefs.voice" :voices="voiceVoices" :voices-failed="voiceVoicesFailed" :layout="voiceLayout" @save="setVoicePref"></asn-voice-panel>
                 </template>
+                <template v-else-if="settingCat === 'notices'">
+                      <notice-prefs-panel layout="stack"></notice-prefs-panel>
+                </template>
                 <template v-else-if="settingCat === 'update'">
                   <asn-update-panel :items="updateList" :layout="updateLayout" :play="playView" @open-play="openPlay"></asn-update-panel>
                   <asn-release-log :log="relLog" :note="relNote" :retry="rel.phase === 'error'" :layout="updateLayout" @retry="loadRel(true)"></asn-release-log>
