@@ -233,7 +233,7 @@
    "anchor": "@contextmenu.prevent",
    "status": "已有觸控替代",
    "note": "長按（pointerdown 計時）與右鍵同一動作，contextmenu 只擋系統選單",
-   "test": "test/ui/ask-box.test.mjs"
+   "test": "test/ui/btn-ask-box-2105.test.mjs"
   },
   {
    "key": "drag|ui/lib/roster/row-press.mjs|onDragstart: () => press.up()",
@@ -395,7 +395,7 @@
    "anchor": "@pointerenter=\"opHold\"",
    "status": "已有觸控替代",
    "note": "觸控按下（pointerdown）同樣暫停，hover 不是唯一入口",
-   "test": "test/ui/bar-wiring.test.mjs"
+   "test": "test/ui/mobile-ops.test.mjs"
   },
   {
    "key": "hover|ui/lib/chat/msg-menu.mjs|@pointerenter=\"enter(it, $event)\"",
@@ -431,7 +431,7 @@
    "anchor": "@mouseenter=\"subEvent('hover')\"",
    "status": "已有觸控替代",
    "note": "點按同樣開關子選單（@click subEvent），hover 只是滑鼠捷徑",
-   "test": "test/ui/buddy-menu-transport-3185.test.mjs"
+   "test": "test/ui/menu-place.test.mjs"
   },
   {
    "key": "hover|ui/pages/list/list.html|@mouseenter=\"subEvent('hover')\"#2",
@@ -440,7 +440,7 @@
    "anchor": "@mouseenter=\"subEvent('hover')\"",
    "status": "已有觸控替代",
    "note": "點按同樣開關子選單（@click subEvent），hover 只是滑鼠捷徑",
-   "test": "test/ui/buddy-menu-transport-3185.test.mjs"
+   "test": "test/ui/menu-place.test.mjs"
   },
   {
    "key": "hover|ui/parts/account-card.mjs|@pointerenter=\"hoverIn(b.node, $event)\"",
@@ -618,18 +618,18 @@
    "kind": "title",
    "file": "ui/lib/chat/chatpane/template.mjs",
    "anchor": "<att-photo title=\"photoTitle(p)\">",
-   "status": "已有觸控替代",
-   "note": "照片檔名點開大圖後在檢視器標題可見",
-   "test": "test/ui/photo-zoom.test.mjs"
+   "status": "待補",
+   "note": "照片檔名、尺寸與大小只在 title，點開大圖標題顯示寄件人名字、檔名仍只在 pv-name 的 title，觸控看不到（#3184）",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
    "key": "title|ui/lib/chat/chatpane/template.mjs|<att-photo title=\"photoTitle(p)\">#2",
    "kind": "title",
    "file": "ui/lib/chat/chatpane/template.mjs",
    "anchor": "<att-photo title=\"photoTitle(p)\">",
-   "status": "已有觸控替代",
-   "note": "照片檔名點開大圖後在檢視器標題可見",
-   "test": "test/ui/photo-zoom.test.mjs"
+   "status": "待補",
+   "note": "照片檔名、尺寸與大小只在 title，點開大圖標題顯示寄件人名字、檔名仍只在 pv-name 的 title，觸控看不到（#3184）",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
    "key": "title|ui/lib/chat/chatpane/template.mjs|<button class=\"dup-close\" title=\"dupCloseLabel(w.n)\">",
@@ -807,8 +807,8 @@
    "kind": "title",
    "file": "ui/lib/chat/chatpane/template.mjs",
    "anchor": "<span class=\"pv-name\" title=\"viewer.title\">",
-   "status": "例外",
-   "note": "title 重複可見文字，截斷時才補全，不靠它傳新資訊",
+   "status": "待補",
+   "note": "檢視器標題顯示寄件人名字（viewer.who），檔名 viewer.title 只在這支 span 的 title，觸控看不到（#3184）",
    "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
@@ -951,9 +951,9 @@
    "kind": "title",
    "file": "ui/lib/photo/att-photo.mjs",
    "anchor": "<component class=\"photo att-frame\" title=\"title\">",
-   "status": "已有觸控替代",
-   "note": "照片檔名點開大圖後在檢視器標題可見，aria-label 亦含檔名",
-   "test": "test/ui/photo-zoom.test.mjs"
+   "status": "待補",
+   "note": "照片檔名、尺寸與大小只在 title（aria-label 含檔名但觸控畫面看不到），點開大圖標題顯示寄件人名字，觸控看不到檔名（#3184）",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
    "key": "title|ui/lib/rooms/group-sheet.mjs|<asn-button title=\"flow.canRename() ? null : '先把名稱改成別的（不能空白）'\">",
@@ -1061,7 +1061,7 @@
    "anchor": "<asn-button class=\"tm-stop\" title=\"node.why\">",
    "status": "變灰說明",
    "note": "停止鈕不能按時變灰，why 有可見小字（tm-why），title 只是重複",
-   "test": "test/ui/actionbar.test.mjs"
+   "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
    "key": "title|ui/lib/tasks/task-tree-view.mjs|<asn-button class=\"tm-view-btn\" title=\"TM.viewTip\">",
@@ -1266,8 +1266,8 @@
    "kind": "title",
    "file": "ui/pages/list/list.html",
    "anchor": "<button class=\"ttab\" title=\"skin === 'line' ? t.label : null\">",
-   "status": "例外",
-   "note": "title 重複可見分頁文字，aria-label 另含未讀數",
+   "status": "待補",
+   "note": "line 外觀下分頁名稱被藏起只剩圖示（line.css .ttab > span 不顯示），名稱只存在 title，觸控看不到（#3184）",
    "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
@@ -1277,7 +1277,7 @@
    "anchor": "<button title=\"buddyModelItem.reason\">",
    "status": "變灰說明",
    "note": "不能按時變灰，原因有可見小字且 aria-describedby 指到它，title 只是重複",
-   "test": "test/ui/actionbar.test.mjs"
+   "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
    "key": "title|ui/pages/list/list.html|<button title=\"buddyModelWhy\">",
@@ -1286,7 +1286,7 @@
    "anchor": "<button title=\"buddyModelWhy\">",
    "status": "變灰說明",
    "note": "不能按時變灰，原因有可見小字且 aria-describedby 指到它，title 只是重複",
-   "test": "test/ui/actionbar.test.mjs"
+   "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
    "key": "title|ui/pages/list/list.html|<button title=\"buddyPin.why\">",
@@ -1295,7 +1295,7 @@
    "anchor": "<button title=\"buddyPin.why\">",
    "status": "變灰說明",
    "note": "不能按時變灰，原因有可見小字且 aria-describedby 指到它，title 只是重複",
-   "test": "test/ui/actionbar.test.mjs"
+   "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
    "key": "title|ui/pages/list/list.html|<button title=\"buddySlots.window.reason\">",
@@ -1304,7 +1304,7 @@
    "anchor": "<button title=\"buddySlots.window.reason\">",
    "status": "變灰說明",
    "note": "不能按時變灰，原因有可見小字且 aria-describedby 指到它，title 只是重複",
-   "test": "test/ui/actionbar.test.mjs"
+   "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
    "key": "title|ui/pages/list/list.html|<button title=\"it.reason\">",
@@ -1313,7 +1313,7 @@
    "anchor": "<button title=\"it.reason\">",
    "status": "變灰說明",
    "note": "不能按時變灰，原因有可見小字且 aria-describedby 指到它，title 只是重複",
-   "test": "test/ui/actionbar.test.mjs"
+   "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
    "key": "title|ui/pages/list/list.html|<button title=\"roomPin.why\">",
@@ -1322,7 +1322,7 @@
    "anchor": "<button title=\"roomPin.why\">",
    "status": "變灰說明",
    "note": "不能按時變灰，原因有可見小字且 aria-describedby 指到它，title 只是重複",
-   "test": "test/ui/actionbar.test.mjs"
+   "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
    "key": "title|ui/pages/list/list.html|<iframe class=\"hero-page\" title=\"a.title\">",

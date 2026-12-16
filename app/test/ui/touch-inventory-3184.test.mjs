@@ -88,6 +88,35 @@ test('#3184 分類前提：actionbar 五格 reason 與 device-list 寬版拖曳�
   const deviceDrag = golden.items.filter(i => i.file === 'ui/parts/device-list.mjs' && i.kind === 'drag')
   assert.equal(deviceDrag.length, 5, 'device-list 拖曳共五項')
   assert.ok(deviceDrag.every(i => i.status === '待補'), '寬版 split 只有 HTML5 draggable，五項都標待補')
+  const titleOnly = [
+    ['ui/lib/chat/chatpane/template.mjs', '<att-photo title="photoTitle(p)">', 2],
+    ['ui/lib/photo/att-photo.mjs', 'title="title"', 1],
+    ['ui/lib/chat/chatpane/template.mjs', 'pv-name', 1],
+    ['ui/pages/list/list.html', 'class="ttab"', 1],
+  ]
+  for (const [file, anchor, count] of titleOnly) {
+    const found = golden.items.filter(i => i.file === file && i.anchor.includes(anchor))
+    assert.equal(found.length, count, `${file} ${anchor} 要登記 ${count} 項`)
+    assert.ok(found.every(i => i.status === '待補'), `${file} ${anchor} 的資訊只在 title，要標待補`)
+  }
+})
+
+test('#3184 變灰說明前提：夥伴與群組選單、任務停止鈕的原因都有可見小字', () => {
+  const list = fs.readFileSync(path.join(root, 'ui', 'pages', 'list', 'list.html'), 'utf8')
+  for (const title of ['buddyModelItem.reason', 'buddyModelWhy', 'buddyPin.why', 'buddySlots.window.reason', 'it.reason', 'roomPin.why']) {
+    const line = list.split('\n').find(l => l.includes(`:title="${title}"`))
+    assert.ok(line, `list.html 要有 title=${title} 那一列`)
+    assert.ok(line.includes('class="asn-why"'), `list.html ${title} 的原因要有可見小字 asn-why`)
+    assert.ok(line.includes('aria-describedby'), `list.html ${title} 要用 aria-describedby 指到可見小字`)
+    const item = golden.items.find(i => i.file === 'ui/pages/list/list.html' && i.anchor.includes(`title="${title}"`))
+    assert.equal(item?.status, '變灰說明', `list.html ${title} 標變灰說明`)
+    assert.equal(item?.test, 'test/ui/touch-inventory-3184.test.mjs', `list.html ${title} 的對應測試是這支`)
+  }
+  const tree = fs.readFileSync(path.join(root, 'ui', 'lib', 'tasks', 'task-tree-view.mjs'), 'utf8')
+  assert.ok(tree.includes('<small class="tm-why" v-if="!node.viewOnly && !node.canStop && node.why">{{ node.why }}</small>'), '任務停止鈕不能按的原因要有可見小字 tm-why')
+  const stop = golden.items.find(i => i.anchor.includes('class="tm-stop"'))
+  assert.equal(stop?.status, '變灰說明', 'tm-stop 標變灰說明')
+  assert.equal(stop?.test, 'test/ui/touch-inventory-3184.test.mjs', 'tm-stop 的對應測試是這支')
 })
 
 test('#3184 比對邏輯：未登記與過期各自抓得到，沒變是綠', () => {
