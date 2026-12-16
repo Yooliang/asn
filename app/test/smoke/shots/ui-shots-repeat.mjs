@@ -126,3 +126,19 @@ export const formatRepeatReport = ({ name, probe, repeat, sections, problems = [
   if (problems.length) lines.push('## 出錯', '', ...problems.map(p => `- ${p}`), '')
   return lines.join('\n')
 }
+
+export const SETTLED_SHOT_GAP_MS = 250
+export const SETTLED_SHOT_MAX = 6
+
+export const captureSettled = async (capture, { sleep, gapMs = SETTLED_SHOT_GAP_MS, max = SETTLED_SHOT_MAX }) => {
+  let last = await capture()
+  for (let n = 2; n <= max; n++) {
+    await sleep(gapMs)
+    const cur = await capture()
+    if (cur.equals(last)) return { png: cur, shots: n, settled: true }
+    last = cur
+  }
+  return { png: last, shots: max, settled: false }
+}
+
+export const settledShotNote = ({ shots, settled }) => settled ? (shots > 2 ? `截圖連拍到第 ${shots} 張才不再變` : '') : `截圖連拍 ${shots} 張都還在變`
