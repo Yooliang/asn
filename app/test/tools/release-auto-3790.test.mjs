@@ -98,9 +98,10 @@ function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', 
       const at = args.at(-1)
       const START = 'e'.repeat(40)
       const NEWER = 'f'.repeat(40)
-      const table = { [`${HEAD}^`]: START, 'origin/main': lag ? NEWER : START, [`${MERGE}^1`]: lag ? NEWER : START, [`${MERGE}^2`]: HEAD }
+      const table = { 'origin/main': lag ? NEWER : START, [`${MERGE}^1`]: lag ? NEWER : START, [`${MERGE}^2`]: HEAD }
       return table[at] ? { ...ok, stdout: `${table[at]}\n` } : { status: 1, stdout: '', stderr: 'unknown' }
     }
+    if (args[0] === 'merge-base') return lookupFails ? { status: 1, stdout: '', stderr: 'bad' } : { ...ok, stdout: `${'e'.repeat(40)}\n` }
     if (args[0] === 'rev-list') return { ...ok, stdout: '3\n' }
     if (args[0] === 'ls-remote') return { ...ok, stdout: w.tags.map(t => `${'c'.repeat(40)}\trefs/tags/${t}`).join('\n') }
     if (args[0] === 'push') { if (!pushStatus) w.tags.push(args[2].split('/').pop()); return { status: pushStatus, stdout: '', stderr: 'denied' } }
@@ -362,4 +363,13 @@ test('#4604 合併提交查不到父提交：不打標籤', () => {
   assert.equal(r.status, 'waiting')
   assert.match(r.text, /查不到版本 PR 合併提交的父提交/)
   assert.equal(x.calls.some(c => c.startsWith('git push')), false)
+})
+
+test('#4604 版本 PR 有好幾個提交、主線沒動：照樣能合，合完也照樣能打標籤', () => {
+  const x = world({ open: [{ number: 7, headRefName: 'release/0.3.31' }] })
+  assert.equal(run(x).status, 'merged')
+  assert.ok(x.calls.some(c => c === `git merge-base ${HEAD} ${'e'.repeat(40)}`), '起點用 merge-base 算，不用 head 的上一個提交')
+  assert.equal(x.calls.some(c => c === `git rev-parse --verify --quiet ${HEAD}^`), false)
+  assert.equal(run(x).status, 'tagged')
+  assert.equal(x.calls.some(c => c === `git rev-parse --verify --quiet ${MERGE}^2^`), false)
 })

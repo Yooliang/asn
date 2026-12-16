@@ -50,6 +50,12 @@ const revOf = (git, ref) => {
   return SHA_RE.test(sha) ? sha : ''
 }
 
+const mergeBaseOf = (git, a, b) => {
+  const r = git(['merge-base', a, b])
+  const sha = r.status === 0 ? String(r.stdout).trim() : ''
+  return SHA_RE.test(sha) ? sha : ''
+}
+
 const lagCount = (git, base, tip) => {
   const r = git(['rev-list', '--count', `${base}..${tip}`])
   const n = r.status === 0 ? Number.parseInt(String(r.stdout).trim(), 10) : NaN
@@ -59,8 +65,8 @@ const lagCount = (git, base, tip) => {
 export function lagProblems({ git, version, headOid }) {
   const fetched = git(['fetch', 'origin', `refs/heads/release/${version}`, '--quiet'])
   if (fetched.status !== 0) return [fail('讀版本 PR 的分支', fetched)]
-  const base = revOf(git, `${headOid}^`)
   const main = revOf(git, 'origin/main')
+  const base = main ? mergeBaseOf(git, headOid, main) : ''
   if (!base || !main) return ['查不到版本 PR 的起點或主線的最新提交，先不合併']
   if (base === main) return []
   return [`主線在版本 PR 開出之後又合進 ${lagCount(git, base, main)}提交，更新說明沒列到它們；關掉這張 PR 讓它重開（#4604）`]
@@ -69,7 +75,7 @@ export function lagProblems({ git, version, headOid }) {
 export function mergedLagProblem({ git, merged }) {
   const main = revOf(git, `${merged}^1`)
   const release = revOf(git, `${merged}^2`)
-  const base = release ? revOf(git, `${release}^`) : ''
+  const base = main && release ? mergeBaseOf(git, main, release) : ''
   if (!main || !base) return '查不到版本 PR 合併提交的父提交，不打標籤'
   if (main === base) return ''
   return `合併提交帶進了版本 PR 開出之後才合進主線的 ${lagCount(git, base, main)}提交，更新說明沒列到它們，不打標籤；處理方式見 #4604`
