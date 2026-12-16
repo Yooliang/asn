@@ -2,6 +2,15 @@ import { LIST_SHOWN_JS, NO_SCROLL_JS, SHOWN_JS } from './smoke-probe-js.mjs'
 
 export const SET_NARROW_W = 360
 
+export const SET_NARROW_REOPEN_JS = `
+  const again = [...list.querySelectorAll('.nf-home .m-set-list .m-row-btn')].find(e => (e.querySelector('b')?.textContent ?? '').trim() === title);
+  if (!again) return { ok: false, why: where + '：回到清單後找不到「' + title + '」那一列' };
+  again.click(); await sleep(700);
+  const opened = list.querySelector('.nf-host');
+  const at = (list.querySelector('.m-tabs button.on span')?.textContent ?? '').trim();
+  if (!opened || !shown(opened) || !opened.querySelector('.panel-set') || at !== title) return { ok: false, why: where + '：截圖前要停在這一類的內頁' };
+`
+
 export const SET_NARROW_JS = `
   ${SHOWN_JS}
   ${LIST_SHOWN_JS}
@@ -77,4 +86,5 @@ export const SET_NARROW_JS = `
   }
   host.querySelector('.m-head button[aria-label="返回"]').click(); await sleep(500);
   if (list.querySelector('.nf-host') || !shown(list.querySelector('.nf-home'))) return { ok: false, why: where + '：內頁按返回後應回到設定清單' };
+  ${SET_NARROW_REOPEN_JS}
 `

@@ -9,7 +9,7 @@ import { AD_MS } from '../../../ui/lib/roster/tabs.mjs'
 
 export const tableAt = makeTableAt({ tableFor, now: SMOKE_NOW })
 
-export const scenarioMobile = sc => sc.page.startsWith('pages/m/m.html')
+export const scenarioMobile = sc => sc.phone === true
 export const setViewport = (S, { width, height, mobile }) => S('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile })
 export const applyScenarioViewport = (S, sc) => setViewport(S, { width: scenarioWidth(sc), height: sc.height ?? 800, mobile: scenarioMobile(sc) })
 

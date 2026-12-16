@@ -199,7 +199,7 @@ test('#3110 第三道閘門 win_term::open_window：TurnedOff／Unavailable 兩�
     'h.open_window(cwd, spec)',
     'let pid = fallback()?;')
   assert.equal(norm(fnText('launch/win_term.rs', 'pub(crate) fn open_window_gated(')),
-    'pub(crate) fn open_window_gated(on: bool, host: Option<&dyn WinTermHost>, cwd: &Path, spec: &WinSpec, noted: &AtomicBool, fallback: &dyn Fn() -> Result<u32, String>) -> Result<Opened, String> { if !on { clear_parked(); return fallback().map(|pid| Opened { pid, note: None }); } open_window(host, cwd, spec, noted, fallback) }')
+    'pub(crate) fn open_window_gated(on: bool, host: Option<&dyn WinTermHost>, cwd: &Path, spec: &WinSpec, noted: &AtomicBool, fallback: &dyn Fn() -> Result<u32, String>) -> Result<Opened, String> { if !on { clear_parked(); return fallback().map(|pid| Opened { pid, note: None, in_term_service: false }); } open_window(host, cwd, spec, noted, fallback) }')
   assert.ok(norm(fnText('launch/win_term.rs', 'pub(crate) fn open_window_real(')).includes('open_window_gated(wezterm_windows(), host.as_deref(), cwd, spec, &FALLBACK_NOTED, fallback)'), 'open_window_real 要經 open_window_gated')
 })
 
@@ -208,9 +208,9 @@ test('#3110 pi 閘門 pi_term::open_pi：TurnedOff／Unavailable 兩臂守衛照
     'Some(h) if h.service() == super::win_term::Service::TurnedOff',
     'Some(h) if h.service() == super::win_term::Service::Unavailable',
     'h.start_pi(cwd, &argv, &pi_term_env(base_env, env), hidden)',
-    'fallback().map(|pid| PiOpened { pid, note: Some(note) })')
+    'fallback().map(|pid| PiOpened { pid, note: Some(note), in_term_service: false })')
   assert.equal(norm(fnText('launch/pi_term.rs', 'pub(crate) fn open_pi_gated(')),
-    'pub(crate) fn open_pi_gated( wezterm_windows: bool, host: Option<&dyn PiTermHost>, base_env: ChildEnv, command: &str, args: &[String], cwd: &Path, hidden: bool, env: &[(String, String)], fallback: &dyn Fn() -> Result<u32, String>, ) -> Result<PiOpened, String> { if hidden && !wezterm_windows { super::term::view_log("經 pi 背景開：設定關掉自帶終端，改用原生主控台"); return fallback().map(|pid| PiOpened { pid, note: None }); } open_pi(host, base_env, command, args, cwd, hidden, env, fallback) }')
+    'pub(crate) fn open_pi_gated( wezterm_windows: bool, host: Option<&dyn PiTermHost>, base_env: ChildEnv, command: &str, args: &[String], cwd: &Path, hidden: bool, env: &[(String, String)], fallback: &dyn Fn() -> Result<u32, String>, ) -> Result<PiOpened, String> { if hidden && !wezterm_windows { super::term::view_log("經 pi 背景開：設定關掉自帶終端，改用原生主控台"); return fallback().map(|pid| PiOpened { pid, note: None, in_term_service: false }); } open_pi(host, base_env, command, args, cwd, hidden, env, fallback) }')
   assert.ok(norm(fnText('launch/pi_term.rs', 'pub(crate) fn open_pi_real(')).includes('open_pi_gated(super::win_term::wezterm_windows(), host.as_deref(), super::config::child_env(), command, args, cwd, hidden, env,'), 'open_pi_real 要經 open_pi_gated')
 })
 

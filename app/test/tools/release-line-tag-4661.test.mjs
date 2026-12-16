@@ -1,72 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { repoRoot } from '../../../build/lib/root.mjs'
+import { gitIn, IDENT, versionFiles, withRepo } from '../helpers/release-line-repo.mjs'
 import { main } from '../../../release/release_pr.mjs'
 import { lineTagOnce, realTagCheck } from '../../../release/release_auto.mjs'
 import { lineTitleOf } from '../../../release/release_line.mjs'
 import { COMMIT_PATHS } from '../../../release/release-tag.mjs'
 import { MAIN_LINE_MUST_PASS } from '../../../release/tag_check.mjs'
-
-const IDENT = ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'core.autocrlf=false']
-const gitIn = cwd => args => execFileSync('git', [...IDENT, ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
-const json = version => `{\n  "name": "asn",\n  "version": "${version}"\n}\n`
-const versionFiles = version => ({
-  'app/package.json': json(version),
-  'app/src-tauri/tauri.conf.json': json(version),
-  'app/src-tauri/Cargo.toml': `[package]\nname = "asn"\nversion = "${version}"\n`,
-  'app/src-tauri/Cargo.lock': `[[package]]\nname = "asn"\nversion = "${version}"\n`,
-  'plugins/claude-mod/.claude-plugin/plugin.json': json(version),
-})
-const ENABLED = 'export const RELEASE_LINE_ENABLED = true\n'
-
-function withRepo({ enabled = true, fileVersion = '0.3.29', changelogTop = '0.3.29', packs = 6, tags = [] } = {}, body) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-line-4661-'))
-  try {
-    gitIn(dir)(['init', '--quiet', '--bare', '--initial-branch=main', 'origin.git'])
-    gitIn(dir)(['clone', '--quiet', 'origin.git', 'work'])
-    const work = path.join(dir, 'work')
-    const git = gitIn(work)
-    const commit = (files, message) => {
-      for (const [file, text] of Object.entries(files)) {
-        fs.mkdirSync(path.dirname(path.join(work, file)), { recursive: true })
-        fs.writeFileSync(path.join(work, file), text)
-      }
-      git(['add', '.'])
-      git(['commit', '--quiet', '-m', message])
-    }
-    git(['checkout', '--quiet', '-B', 'main'])
-    const real = file => fs.readFileSync(path.join(repoRoot, file), 'utf8').replace(/\r\n/g, '\n')
-    commit({
-      ...versionFiles(fileVersion),
-      'app/CHANGELOG.md': `# 版本記錄\n\n## ${changelogTop}（2026-12-15）\n- 改善：舊的一條\n`,
-      'release/bump.mjs': real('release/bump.mjs'),
-      'build/lib/root.mjs': real('build/lib/root.mjs'),
-      'release/release_line.mjs': enabled ? ENABLED : 'export const RELEASE_LINE_ENABLED = false\n',
-    }, 'base')
-    git(['tag', 'v0.3.29'])
-    for (const t of tags) git(['tag', t])
-    const merges = []
-    for (let i = 1; i <= packs; i++) {
-      git(['checkout', '--quiet', '-b', `pack-${i}`, 'main'])
-      git(['checkout', '--quiet', '-b', `member-${i}`])
-      commit({ [`app/ui/f${i}.mjs`]: `export const n = ${i}\n` }, `work ${i}`)
-      git(['checkout', '--quiet', `pack-${i}`])
-      git(['merge', '--quiet', '--no-ff', `member-${i}`, '-m', `Merge pull request #10${i}: 修第 ${i} 個毛病（#900${i}）`])
-      git(['checkout', '--quiet', 'main'])
-      git(['merge', '--quiet', '--no-ff', `pack-${i}`, '-m', `Merge pull request #20${i} from Yooliang/pack/auto-${i}`, '-m', `合併包 auto-${i}： #10${i}`])
-      merges.push(git(['rev-parse', 'HEAD']).trim())
-    }
-    git(['push', '--quiet', 'origin', 'main', 'v0.3.29', ...tags])
-    git(['checkout', '--quiet', '--detach', 'v0.3.29'])
-    return body({ dir, work, git, merges })
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true })
-  }
-}
 
 function fakeGh({ pending = [], open = [], heads = {}, published = ['v0.3.29'], noLinux = false, apiFail = [] } = {}) {
   const calls = []
