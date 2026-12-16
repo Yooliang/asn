@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
 
-struct FakeFs {
+pub(super) struct FakeFs {
     files: Rc<RefCell<HashSet<PathBuf>>>,
 }
 thread_local! {
@@ -27,7 +27,7 @@ impl Fs for FakeFs {
     }
 }
 
-struct FakeInner {
+pub(super) struct FakeInner {
     calls: RefCell<Vec<(Vec<String>, EnvVars)>>,
     started: RefCell<Vec<Option<u64>>>,
     tree_killed: RefCell<Vec<u32>>,
@@ -35,7 +35,7 @@ struct FakeInner {
     survive_kill: RefCell<bool>,
     descendants: RefCell<Vec<u32>>,
     list_json: RefCell<String>,
-    screen: RefCell<String>,
+    pub(super) screen: RefCell<String>,
     sleeps: RefCell<Vec<Duration>>,
     screens: RefCell<Vec<String>>,
     list_jsons: RefCell<Vec<String>>,
@@ -95,8 +95,8 @@ fn list_clients_json_with_idle(secs: u64, focused_pane_id: u64) -> String {
 }
 
 #[derive(Clone)]
-struct FakeRunner {
-    inner: Rc<FakeInner>,
+pub(super) struct FakeRunner {
+    pub(super) inner: Rc<FakeInner>,
 }
 impl FakeRunner {
     fn args(&self) -> Vec<Vec<String>> {
@@ -228,9 +228,8 @@ fn profile(command: &str, args: Vec<String>) -> Profile {
     }
 }
 
-fn default_profiles() -> crate::key_tables::ProfileTable<Profile> {
+pub(super) fn default_profiles() -> crate::key_tables::ProfileTable<Profile> {
     let mut m = HashMap::new();
-    // 陷阱：編號 agy 若被直接拿來用，會開到 cmd。正確對照是 gemini → agy 執行檔。
     m.insert("agy".into(), profile(r"C:\Windows\System32\cmd.exe", vec![]));
     m.insert("gemini".into(), profile("C:/bin/agy.exe", vec![]));
     m.insert("grok".into(), profile("C:/bin/grok.exe", vec!["agent".into(), "stdio".into()]));
@@ -238,13 +237,13 @@ fn default_profiles() -> crate::key_tables::ProfileTable<Profile> {
     m
 }
 
-struct Rig {
+pub(super) struct Rig {
     _dir: tempfile::TempDir,
     home: PathBuf,
-    cwd: String,
-    config: LaunchConfig,
-    svc: TermService<FakeRunner, FakeFs>,
-    runner: FakeRunner,
+    pub(super) cwd: String,
+    pub(super) config: LaunchConfig,
+    pub(super) svc: TermService<FakeRunner, FakeFs>,
+    pub(super) runner: FakeRunner,
     files: Rc<RefCell<HashSet<PathBuf>>>,
     store: PathBuf,
 }
@@ -253,7 +252,7 @@ fn sock() -> PathBuf {
     wezterm::sock_path(Path::new("H"), 42)
 }
 
-fn make(profiles: crate::key_tables::ProfileTable<Profile>, started: Vec<Option<u64>>) -> Rig {
+pub(super) fn make(profiles: crate::key_tables::ProfileTable<Profile>, started: Vec<Option<u64>>) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     let store = dir.path().join("wezterm-terms.json");
     let canon = canonical_launch_cwd(&dir.path().to_string_lossy()).unwrap();
@@ -780,7 +779,7 @@ fn write_store(path: &Path, next: u64, terms: &str) {
     std::fs::write(path, format!(r#"{{"version":1,"next":{next},"terms":[{terms}]}}"#)).unwrap();
 }
 
-fn count_cmd(r: &FakeRunner, cmd: &str) -> usize {
+pub(super) fn count_cmd(r: &FakeRunner, cmd: &str) -> usize {
     r.args().iter().filter(|a| a.iter().any(|x| x == cmd)).count()
 }
 
