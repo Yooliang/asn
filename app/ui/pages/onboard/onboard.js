@@ -39,7 +39,7 @@ const app = createApp({
       try { await markOnboarded(flag); location.replace('../list/list.html') } catch (e) { steps.value = []; connect.value = false; failed.value = onboardErrorText(e) }
     }
     const named = () => { if (piLocalApi) connect.value = true; else return finish() }
-    return { TEXT, RESIZE_DIRS, resizeFrom, ctl, steps, failed, connect, connectApi, deviceDefault: info.window_name, api, named, finish, quit: () => shellApi.quitApp() }
+    return { isPhone, TEXT, RESIZE_DIRS,resizeFrom, ctl, steps, failed, connect, connectApi, deviceDefault: info.window_name, api, named, finish, quit: () => shellApi.quitApp() }
   },
 })
 app.component('onboard-card', OnboardCard)
