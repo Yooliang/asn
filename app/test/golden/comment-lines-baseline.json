@@ -816,7 +816,7 @@
     "app/src-tauri/src/view/headless_view.rs": 13,
     "app/src-tauri/src/view/headless_view_tests.rs": 3,
     "app/src-tauri/src/view/live_port.rs": 18,
-    "app/src-tauri/src/view/perm_remote.rs": 46,
+    "app/src-tauri/src/view/perm_remote.rs": 45,
     "app/src-tauri/src/view/term_frame.rs": 12,
     "app/src-tauri/src/view/term_remote.rs": 17,
     "app/src-tauri/src/view/term_remote/tests.rs": 11,

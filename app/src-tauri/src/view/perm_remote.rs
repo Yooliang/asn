@@ -497,7 +497,6 @@ mod tests {
         for need in ["perm_wake", "last_take.elapsed()", "should_take(", "take_step("] {
             assert!(body.contains(need), "start_perm_remote_poller 要用 {need}");
         }
-        // 叫醒的分支裡不能呼叫 tick（掃描與寬限以輪計）
         let wake_arm = body.split("perm_wake.notified()").nth(1).expect("要等 perm_wake");
         assert!(!wake_arm.contains("perm_remote::tick("), "叫醒只領取，不跑掃描");
     }
