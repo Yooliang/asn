@@ -35,7 +35,44 @@ export function planClosed(issue) {
 }
 
 export const mergedComment = ({ pr, sha, milestone }) =>
-  `【自動】#${pr} 已合進主線（提交 ${String(sha).slice(0, 8)}${milestone ? `，里程碑 ${milestone}` : ''}），這張單改掛「${LABEL_VERIFY}」。請有空的人領來驗：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過，再修的 PR 合進主線後會自動回到「${LABEL_VERIFY}」。`
+  `【自動】#${pr} 已合進主線（提交 ${String(sha).slice(0, 8)}${milestone ? `，里程碑 ${milestone}` : ''}），這張單改掛「${LABEL_VERIFY}」。請有空的人領來驗：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過，再修的 PR 合進主線後會自動回到「${LABEL_VERIFY}」。驗收留言固定兩行開頭：第一行「結果：過／沒過／部分」，第二行「剩：無」或「剩：真機：〈項目〉」，後面寫「看了什麼：…」「跑了什麼：…」「對照單上哪一條：…」；格式缺了機器會留言提醒補。`
+
+const cleanLine = line => String(line).trim().replace(/^[#>\-\s]+/, '').replace(/\*\*/g, '').trim()
+const isPlaceholder = text => !text || /^[.…·\s]+$/.test(text) || /^〈[^〉]*〉$/.test(text) || /^<[^>]*>$/.test(text)
+
+const BASIS = [
+  ['看了什麼', /^看了什麼\s*[:：]\s*(.*)$/],
+  ['跑了什麼', /^跑了什麼\s*[:：]\s*(.*)$/],
+  ['對照單上哪一條', /^(?:對照單上哪一條|對照哪一條|對照單號|對照)\s*[:：]\s*(.*)$/],
+]
+
+export function verifyCommentCheck(body) {
+  const lines = String(body ?? '').split(/\r?\n/).map(cleanLine).filter(Boolean)
+  const first = lines[0] ?? ''
+  const looksVerify = /^(結果|驗收結果|驗收|驗過|通過|沒過|不通過|部分通過|部分)/.test(first)
+    || lines.some(line => /^結果\s*[:：]/.test(line))
+    || lines.some(line => BASIS.some(([, re]) => re.test(line)))
+  if (!looksVerify || first.startsWith('【自動】') || first.startsWith('【領取】')) return { isVerify: false, missing: [] }
+  const missing = []
+  const result = (first.match(/^結果\s*[:：]\s*(過|沒過|部分)\s*$/) ?? [])[1]
+  if (!result) missing.push('第一行「結果：過／沒過／部分」')
+  const rest = (lines[1] ?? '').match(/^剩\s*[:：]\s*(無|真機\s*[:：]\s*(.+))$/)
+  const restKind = rest ? (rest[1] === '無' ? '無' : '真機') : null
+  if (!rest || (restKind === '真機' && isPlaceholder(rest[2].trim()))) missing.push('第二行「剩：無」或「剩：真機：〈項目〉」')
+  else if (result === '過' && restKind !== '無') missing.push('「結果：過」時第二行要「剩：無」')
+  else if (result === '部分' && restKind !== '真機') missing.push('「結果：部分」時第二行要「剩：真機：〈項目〉」')
+  for (const [name, re] of BASIS) {
+    const at = lines.findIndex(line => re.test(line))
+    const inline = at >= 0 ? (lines[at].match(re) ?? [])[1]?.trim() : ''
+    const next = at >= 0 ? (lines[at + 1] ?? '') : ''
+    const filled = at >= 0 && (!isPlaceholder(inline) || (next && !BASIS.some(([, other]) => other.test(next)) && !isPlaceholder(next)))
+    if (!filled) missing.push(`依據「${name}：…」`)
+  }
+  return { isVerify: true, result: result ?? null, missing }
+}
+
+export const verifyReminder = missingParts =>
+  `【自動】這則驗收留言格式還缺：${missingParts.join('、')}。請補一則完整的（舊的不用改）：\n結果：過／沒過／部分\n剩：無（只剩真機時寫「剩：真機：〈項目〉」）\n看了什麼：…\n跑了什麼：…\n對照單上哪一條：…`
 
 export const isPack = pr => /^合併包/.test(String(pr?.title ?? ''))
 export const packMembers = pr => [...String(pr?.body ?? '').matchAll(/^- #(\d+)[（(]/gm)].map(m => Number(m[1]))
@@ -132,6 +169,17 @@ export function runEvent(env, tool, log = console.error) {
   } else if (env.EVENT === 'closed') {
     const n = Number(env.ISSUE_NUMBER)
     attempt(n, () => applyPlan(tool, n, planClosed(tool.issue(n)), ''))
+  } else if (env.EVENT === 'comment') {
+    const n = Number(env.ISSUE_NUMBER)
+    attempt(n, () => {
+      if (env.ISSUE_IS_PR === 'true' || env.COMMENT_AUTHOR_TYPE === 'Bot') return false
+      const labels = JSON.parse(env.ISSUE_LABELS || '[]')
+      if (!labels.includes(LABEL_VERIFY)) return false
+      const check = verifyCommentCheck(env.COMMENT_BODY)
+      if (!check.isVerify || !check.missing.length) return false
+      tool.comment(n, verifyReminder(check.missing))
+      return true
+    })
   }
   if (failed.length) throw new Error(`這些單的狀態沒換成：${failed.map(n => `#${n}`).join('、')}`)
   return done
