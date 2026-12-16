@@ -88,3 +88,100 @@ async fn 關掉指令_不是本人簽章或參數不對_不關() {
     assert_eq!(bodies(&h, &uid(6)), vec!["沒關掉：不知道要關哪一個".to_string()]);
     assert!(h.fr.acked().contains(&uid(6)) && !h.fr.acked().contains(&uid(5)));
 }
+
+#[tokio::test]
+async fn _4684_空格與連字號只差一字_claude_當同名_不轉交_說明一次() {
+    let mut h = rig(10_000).await;
+    for (pid, sid, name) in [(5020, "sid-x", "my partner"), (5021, "sid-y", "my-partner")] {
+        std::fs::write(h.sessions.path().join(format!("{pid}.json")), json!({"pid": pid, "sessionId": sid, "name": name, "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 300}).to_string()).unwrap();
+    }
+    h.core.refresh_roster(T0).await;
+    h.fr.put(owner(7, "幫我看一下", "my-partner"));
+    h.core.pull("test", T0).await;
+    assert!(said_mail(&h).is_empty(), "不交給收發員：{:?}", said_mail(&h));
+    let b = bodies(&h, &uid(7));
+    assert_eq!(b.len(), 1, "{b:?}");
+    assert!(b[0].contains("有兩個視窗都叫"), "{}", b[0]);
+    assert!(b[0].ends_with("〔重複視窗 1=5020 2=5021〕"), "{}", b[0]);
+    assert!(h.fr.acked().is_empty(), "信留在信箱");
+    std::fs::remove_file(h.sessions.path().join("5020.json")).unwrap();
+    h.core.refresh_roster(T0 + 120_000).await;
+    h.core.pull("test", T0 + 120_000).await;
+    assert!(said_mail(&h).iter().any(|t| t.contains("幫我看一下")), "剩一個自動重送：{:?}", said_mail(&h));
+}
+
+#[tokio::test]
+async fn _4684_名字只差大小寫與全形空格也算同名_不同字的不算() {
+    use crate::bridge::name_gate::claude_same_name;
+    assert!(claude_same_name("my partner", "my-partner"));
+    assert!(claude_same_name("My Partner", "my-partner"));
+    assert!(claude_same_name("甲\u{3000}乙", "甲-乙"));
+    assert!(!claude_same_name("my partner", "my-partners"));
+    assert!(!claude_same_name("ab", "a-b"));
+}
+
+#[tokio::test]
+async fn _4684_寫的名字那扇關掉_剩另一種寫法的那扇_扣住的信照樣自動重送() {
+    for (asked, close_pid) in [("my partner", 5020), ("my-partner", 5021), ("my-partner", 5020), ("my partner", 5021)] {
+        let mut h = rig(10_000).await;
+        for (pid, sid, name) in [(5020, "sid-x", "my partner"), (5021, "sid-y", "my-partner")] {
+            std::fs::write(h.sessions.path().join(format!("{pid}.json")), json!({"pid": pid, "sessionId": sid, "name": name, "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 300}).to_string()).unwrap();
+        }
+        h.core.refresh_roster(T0).await;
+        h.fr.put(owner(9, "幫我看一下", asked));
+        h.core.pull("test", T0).await;
+        assert!(said_mail(&h).is_empty(), "{asked}：先扣住");
+        std::fs::remove_file(h.sessions.path().join(format!("{close_pid}.json"))).unwrap();
+        h.core.refresh_roster(T0 + 120_000).await;
+        h.core.pull("test", T0 + 120_000).await;
+        assert!(said_mail(&h).iter().any(|t| t.contains("幫我看一下")), "{asked} 關 {close_pid}：剩一扇就自動重送：{:?} {:?}", said_mail(&h), bodies(&h, &uid(9)));
+        assert!(!bodies(&h, &uid(9)).iter().any(|b| b.contains("找不到")), "不回找不到");
+    }
+}
+
+#[tokio::test]
+async fn _4684_寫代號寄的信被扣住_說明講清楚關掉收件那扇會退回_寫名字寄的維持原說法() {
+    let mut h = rig(10_000).await;
+    for (pid, sid, name) in [(5020, "sid-x", "my partner"), (5021, "sid-y", "my-partner")] {
+        std::fs::write(h.sessions.path().join(format!("{pid}.json")), json!({"pid": pid, "sessionId": sid, "name": name, "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 300}).to_string()).unwrap();
+    }
+    h.core.refresh_roster(T0).await;
+    let code = h.core.roster.iter().find(|w| w.pid == 5020).and_then(|w| w.partner_id.clone()).expect("有代號").to_string();
+    h.fr.put(owner(9, "寫代號", &code));
+    h.fr.put(owner(8, "寫名字", "my partner"));
+    h.core.pull("test", T0).await;
+    let text_coded = bodies(&h, &uid(9)).join("\n");
+    assert!(text_coded.contains("如果關掉的是收件的那個，這封信會退回給你"), "寫代號：{text_coded}");
+    assert!(!text_coded.contains("剩一個時會自動重送"), "寫代號不能承諾自動重送：{text_coded}");
+    assert!(text_coded.contains("1. 開啟時間不明，收件的是這一個") && text_coded.contains("建議留下第 1 個（收件的那個）"), "標出收件的那一扇、建議留下它：{text_coded}");
+    let text_named = bodies(&h, &uid(8)).join("\n");
+    assert!(text_named.contains("剩一個時會自動重送") && !text_named.contains("會退回給你"), "寫名字：{text_named}");
+    assert!(!text_named.contains("收件的是這一個") && !text_named.contains("收件的那個"), "寫名字不標收件：{text_named}");
+}
+
+#[tokio::test]
+async fn _4684_名單過期時第二扇才開_信進來先重讀名單_不轉交() {
+    let mut h = rig(10_000).await;
+    std::fs::write(h.sessions.path().join("5020.json"), json!({"pid": 5020, "sessionId": "sid-x", "name": "my partner", "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 300}).to_string()).unwrap();
+    h.core.refresh_roster(T0).await;
+    std::fs::write(h.sessions.path().join("5021.json"), json!({"pid": 5021, "sessionId": "sid-y", "name": "my-partner", "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 300}).to_string()).unwrap();
+    h.fr.put(owner(9, "幫我看一下", "my partner"));
+    h.core.pull("test", T0 + 20_000).await;
+    assert!(said_mail(&h).is_empty(), "名單過期：先重讀才發現有兩扇，不轉交：{:?}", said_mail(&h));
+    assert!(bodies(&h, &uid(9)).iter().any(|b| b.contains("有兩個視窗都叫")), "{:?}", bodies(&h, &uid(9)));
+}
+
+#[tokio::test]
+async fn _4684_名單剛重讀過_信進來不重讀() {
+    let mut h = rig(10_000).await;
+    std::fs::write(h.sessions.path().join("5020.json"), json!({"pid": 5020, "sessionId": "sid-x", "name": "my partner", "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 300}).to_string()).unwrap();
+    h.core.refresh_roster(T0).await;
+    std::fs::write(h.sessions.path().join("5021.json"), json!({"pid": 5021, "sessionId": "sid-y", "name": "my-partner", "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 300}).to_string()).unwrap();
+    h.fr.put(owner(9, "幫我看一下", "my partner"));
+    h.core.pull("test", T0 + 1_000).await;
+    assert!(said_mail(&h).iter().any(|t| t.contains("幫我看一下")), "五秒內剛重讀過就信名單：{:?}", said_mail(&h));
+}
+
+fn said_mail(h: &H) -> Vec<String> {
+    h.said().into_iter().filter(|t| !t.contains("會被 Claude 當成")).collect()
+}

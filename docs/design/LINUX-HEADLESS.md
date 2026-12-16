@@ -322,7 +322,7 @@
 要徹底清掉時，順序是先離開名單、再刪檔（離開要用到金鑰檔）：
 
 1. 讓 `aegis-rs` 節點離開名單，金鑰立即作廢。`asn-bridge`、`asn-cli` 沒有離開的子命令，在 Aegis 上用節點金鑰呼叫後台的 `?action=leave`（同 [docs/skill/SKILL.md](../skill/SKILL.md) 的「離開」一節；金鑰走標準輸入，不進命令列）：
-   `sudo -u cwen0708 sh -c 'printf "x-relay-key: %s" "$(cat /home/cwen0708/.asn-rs/aegis-rs.key)" | curl -s -X POST -H @- "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay?action=leave"'`
+   `sudo -u cwen0708 sh -c 'printf "x-relay-key: %s" "$(cat /home/cwen0708/.asn-rs/aegis-rs.key)" | curl -s -X POST -H @- "https://relay.myasn.app?action=leave"'`
    回 `{"ok":true}` 才往下做。
 2. 刪 `/etc/systemd/system/asn-bridge-shadow.service`、`~/asn-bridge`、`~/.asn-rs`。
 
@@ -346,7 +346,7 @@ Type=simple
 User=cwen0708
 # 沿用舊單元的環境變數（舊名 IRORI_* 由程式相容），切換時不必改白名單
 Environment=ASN_RELAY_ID=aegis
-Environment=ASN_RELAY_URL=https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay
+Environment=ASN_RELAY_URL=https://relay.myasn.app
 Environment=IRORI_AEGIS_ALLOW=aegis,xiao-liang,xiao-yin,xiao-mu,hen,li-li,xiao-hui,xiao-wen,xiao-zhen,xi-xu
 # 金鑰仍放 ~/.irori-relay/aegis.key（chmod 600）；需要時用 ASN_HOME 明指，單元檔裡不放金鑰
 Environment=ASN_HOME=/home/cwen0708/.irori-relay
@@ -441,7 +441,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 - 登入：瀏覽器端 Supabase OAuth PKCE（Google／GitHub），與桌面版同一套，回呼為核准頁所在網域的 `/link/?state=…`（myasn.app／www.myasn.app／asnmessenger.web.app 並存）。登入憑證只放頁面記憶體，往返期間 sessionStorage 只暫存驗證碼、state、短碼、名字，回來即清。
 - 核准：`device_code_approve`（Bearer 登入憑證），暴力防護（每帳號輸錯 5 次鎖 15 分鐘）在資料庫，網頁不繞過、不自動重試。
 - 後端：relay Edge Function 對 `device_code_approve` 加了跨來源許可（`approveCorsHeaders`：只有來源為官網、只有 approve；start、poll 絕不開給網頁）。
-- **上線前要手動做**：Supabase 後台 Authentication → URL Configuration → Redirect URLs 加入 `https://myasn.app/link/`、`https://www.myasn.app/link/`、`https://asnmessenger.web.app/link/`（加新不刪舊）（不做的話網頁登入會被後台拒絕，其餘流程仍可用電腦版輸入短碼）。部署順序：Edge Function → 官網 → Redirect URLs 白名單 → 發新版 asn-bridge。
+- **上線前要手動做**：Supabase 後台 Authentication → URL Configuration → Redirect URLs 加入 `https://myasn.app/link/`、`https://myasn.app/link/**`、`https://www.myasn.app/link/`、`https://www.myasn.app/link/**`、`https://asnmessenger.web.app/link/`、`https://asnmessenger.web.app/link/**`（加新不刪舊）（不做的話網頁登入會被後台拒絕，其餘流程仍可用電腦版輸入短碼）。部署順序：Edge Function → 官網 → Redirect URLs 白名單 → 發新版 asn-bridge。
 
 ## 自動回信模式（2026-10-24，尚未部署）
 

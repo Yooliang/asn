@@ -69,7 +69,7 @@ test('舊後台沒有 online／engine 欄位：不離線；AI 仍有通用圖', 
 test('不壞既有功能：@ 標記資料、操作列、真人標籤仍在', async () => {
   assert.ok(friendOf(members).mentionable.length > 0)
   const html = await renderHtml(members)
-  assert.match(html, /m-act/)
+  assert.match(html, /has-menu/, '訊息能叫出回覆、複製的選單')
   assert.match(html, /真人/, '真人標籤保持原狀')
 })
 

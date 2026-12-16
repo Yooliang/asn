@@ -87,6 +87,8 @@ const source = probe => `(async () => {
   if (kind === 'swipe') {
     tabOf('list')?.click();
     if (!await until(() => shown(q('.nsw-pg[data-page="partners"] .buddy')))) return { ok: false, why: '窄版左右滑情境回不到夥伴頁' };
+    document.activeElement?.blur?.();
+    if (!await until(() => !q('.compose-main.lc-typing'), 10)) return { ok: false, why: '窄版左右滑情境隔壁對話頁的輸入框收不起打字狀態' };
     const el = q('.nsw-pg[data-page="partners"] .buddy');
     const mk = (type, x, y) => { const t = new Touch({ identifier: 9, target: el, clientX: x, clientY: y }); return new TouchEvent(type, { bubbles: true, cancelable: true, touches: [t], targetTouches: [t], changedTouches: [t] }) };
     el.dispatchEvent(mk('touchstart', 300, 400));

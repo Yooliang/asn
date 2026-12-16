@@ -32,6 +32,6 @@ test('#2425 群組讀不到的說明：用 AsnStatus 的 fail，讀不到的原�
 
 test('#2425 群組清單裡的狀態列要有 8px 12px 內距（舊的提示有，換成共用元件後不能掉）', () => {
   const css = fs.readFileSync(new URL('../../ui/themes/base/group.css', import.meta.url), 'utf8')
-  assert.match(css, /\.gl-pad\{padding:8px 12px\}/)
+  assert.match(css, /\.gl-pad\{padding:var\(--sp-2\) var\(--sp-3\)\}/)
   assert.equal((html.match(/<div class="gl-pad" v-if=[^>]*><asn-status /g) || []).length, 3)
 })

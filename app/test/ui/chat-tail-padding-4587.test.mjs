@@ -35,7 +35,7 @@ test('#4587 訊息列左右各留 8px padding 並以負 margin 補償：三種�
       const { msg, msgs } = view(skin, mobile)
       const where = `${skin} ${mobile ? '手機' : '電腦'}`
       assert.equal(msg.getPropertyValue('padding-inline'), '8px', `${where} 左右 padding`)
-      assert.equal(msg.getPropertyValue('margin-inline'), '-8px', `${where} 左右 margin 補償`)
+      assert.ok(['-8px', 'calc(8px * -1)'].includes(msg.getPropertyValue('margin-inline')), `${where} 左右 margin 補償 ${msg.getPropertyValue('margin-inline')}`)
       assert.ok(parseFloat(msgs.paddingLeft) >= 8, `${where} 列表左 padding ${msgs.paddingLeft} 要容得下負 margin，不溢出`)
       assert.ok(parseFloat(msgs.paddingRight) >= 8, `${where} 列表右 padding ${msgs.paddingRight} 要容得下負 margin，不溢出`)
     }
@@ -52,7 +52,7 @@ test('#4587 外觀預覽的訊息列同樣補償，預覽框的 padding 容得�
   const msg = win.getComputedStyle(doc.querySelector('.msg'))
   const log = win.getComputedStyle(doc.querySelector('.look-chat-log'))
   assert.equal(msg.getPropertyValue('padding-inline'), '8px')
-  assert.equal(msg.getPropertyValue('margin-inline'), '-8px')
+  assert.ok(['-8px', 'calc(8px * -1)'].includes(msg.getPropertyValue('margin-inline')), `左右 margin 補償 ${msg.getPropertyValue('margin-inline')}`)
   assert.ok(parseFloat(log.paddingLeft) >= 8, `預覽框左 padding ${log.paddingLeft}`)
   assert.ok(parseFloat(log.paddingRight) >= 8, `預覽框右 padding ${log.paddingRight}`)
 })

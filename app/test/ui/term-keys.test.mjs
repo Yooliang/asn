@@ -168,9 +168,7 @@ test('#2738 按鍵區是六欄：複製跨兩欄（有第二列時跨兩列）�
   assert.match(rule('.m-chat .m-term-copy,.m-chat .m-term-login'), /min-height:40px/, '手機最小觸控 40px（畫面規範 2-2）')
   assert.doesNotMatch(css, /#1a5fb4|#9bb8e0/i, '網址按鈕不另上自己的顏色')
   assert.doesNotMatch(css, /\.m-term-keyrow|\.m-term-tools/, '舊的兩排版面（keyrow、tools）已拿掉')
-  // 網址長鈕＝第二列左邊四格合併；邊框、底色、顏色、字級都跟複製按鈕同一條規則（一個字不另外縮小：一個網址時寫簡短網域放得下四格）
-  assert.equal(rule('.m-chat .m-term-login'), '.m-chat .m-term-login{grid-column:1 / span 4;justify-content:space-between;padding:0 12px}', '網址長鈕單獨的規則：跨四欄、字靠左與圖示或個數靠最右邊（兩端對齊）、左右內距 12px')
-  // 個數（兩個以上網址時）：小圓框數字，框用全站的 --line、字繼承前景色；不另設底色與字色（全站 .unread 是提示類 class，守門測試不准增加用處，所以不用它）
+  assert.equal(rule('.m-chat .m-term-login'), '.m-chat .m-term-login{grid-column:1 / span 4;justify-content:space-between;padding:0 var(--sp-3)}', '網址長鈕單獨的規則：跨四欄、字靠左與圖示或個數靠最右邊（兩端對齊）、左右內距 12px')
   const count = rule('.m-chat .m-term-count')
   assert.match(count, /border:1px solid var\(--line,#c9d1dc\)/)
   assert.doesNotMatch(count, /background|[^-]color:/, '個數不另上底色與字色')

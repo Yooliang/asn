@@ -19,13 +19,3 @@ export function bindNarrowClaimBack({ flow, sheetNav }) {
 export function bindNarrowGroupBack({ flow, sheetNav }) {
   bindNarrowBoxBack('group', { state: { get open() { return flow.state.view !== '' } }, hide: () => flow.close() }, sheetNav)
 }
-
-export function afterGroupRecord(nav, run) {
-  const { watch, nextTick } = Vue
-  if (nav.sheet !== 'group') { run(); return }
-  const stop = watch(() => nav.sheet, s => {
-    if (s === 'group') return
-    stop()
-    void nextTick(run)
-  })
-}

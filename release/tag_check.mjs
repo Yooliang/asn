@@ -13,12 +13,10 @@ export const TAG_RE = /^v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/
 export const TAG_PREFIXES = ['v', 'android-v', 'linux-v']
 export const TAG_REGEX = { v: TAG_RE, 'android-v': /^android-v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/, 'linux-v': /^linux-v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/ }
 
-// ---- 發版閘（#2834 ③）：標籤提交的父提交（版號提交之前的主線提交）在主線上的整套檢查要已成功 ----
-// 下面兩份名單的字串要與各 workflow 檔頭 `name:` 一字不差（asn-backend-tests.yml、asn-node-tests.yml、asn-linux-build.yml、site-deploy.yml）。
-// 必須成功：沒有 run 也算不成功（擋）。
 export const MAIN_MUST_PASS = ['ASN Node 測試', 'ASN 後端測試']
-// 有跑才必須成功：沒有 run 代表路徑條件沒命中，放行。
 export const MAIN_IF_RAN = ['ASN Linux 建置', 'site-deploy']
+export const MAIN_LINE_MUST_PASS = [...MAIN_MUST_PASS, 'ASN Linux 建置']
+export const MAIN_LINE_IF_RAN = ['site-deploy']
 export const LOOKUP_FAILED = '查不到檢查結果，已擋下；重跑 guard 即可'
 const SHA_RE = /^[0-9a-f]{40}$/
 const REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/
@@ -32,8 +30,7 @@ const isNewer = (a, b) => {
   return Number(a.attempt ?? 0) > Number(b.attempt ?? 0)
 }
 
-// runs：gh run list 解出的陣列。回 problems（中文白話字串清單）
-export function mainLayerProblems({ runs }) {
+export function mainLayerProblems({ runs, strict = false }) {
   const latest = new Map()
   for (const r of Array.isArray(runs) ? runs : []) {
     if (!r || typeof r !== 'object' || typeof r.workflowName !== 'string') continue
@@ -42,7 +39,7 @@ export function mainLayerProblems({ runs }) {
   }
   const problems = []
   const todo = '等它跑完變綠；失敗的話到 Actions 重跑那一支，再重跑 guard'
-  for (const [name, mustRun] of [...MAIN_MUST_PASS.map(n => [n, true]), ...MAIN_IF_RAN.map(n => [n, false])]) {
+  for (const [name, mustRun] of [...(strict ? MAIN_LINE_MUST_PASS : MAIN_MUST_PASS).map(n => [n, true]), ...(strict ? MAIN_LINE_IF_RAN : MAIN_IF_RAN).map(n => [n, false])]) {
     const r = latest.get(name)
     if (!r) {
       if (mustRun) problems.push(`主線檢查「${name}」在標籤提交的上一個提交上沒有跑過，已擋下：${todo}`)
@@ -54,8 +51,7 @@ export function mainLayerProblems({ runs }) {
   return problems
 }
 
-// git.parentOfTag(tag) → 40 碼 sha；gh(args) → 標準輸出文字（失敗要拋）。任何一步出錯一律擋下，不吐原始錯誤內文。
-export function parentCheckProblems({ tag, git, gh, repo = DEFAULT_REPO }) {
+export function parentCheckProblems({ tag, git, gh, repo = DEFAULT_REPO, strict = false }) {
   let sha = null
   try { sha = git.parentOfTag(tag) } catch { sha = null }
   if (typeof sha !== 'string' || !SHA_RE.test(sha)) return ['找不到標籤提交的父提交（它之前的主線提交），已擋下；確認標籤打在版號提交上，再重跑 guard']
@@ -65,10 +61,9 @@ export function parentCheckProblems({ tag, git, gh, repo = DEFAULT_REPO }) {
     runs = JSON.parse(String(gh(['run', 'list', '--repo', repo, '--commit', sha, '--event', 'push', '--limit', '100', '--json', 'databaseId,workflowName,status,conclusion,createdAt,attempt'])))
   } catch { return [LOOKUP_FAILED] }
   if (!Array.isArray(runs)) return [LOOKUP_FAILED]
-  return mainLayerProblems({ runs })
+  return mainLayerProblems({ runs, strict })
 }
 
-// Cargo.lock 裡 name = "asn" 那一段的版本；找不到或不只一段回 null
 export function cargoLockVersion(text) {
   const t = String(text ?? '').replace(/\r\n/g, '\n')
   const hits = [...t.matchAll(/\[\[package\]\]\nname = "asn"\nversion = "([^"\n]*)"/g)]
