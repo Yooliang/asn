@@ -294,14 +294,30 @@ test('#3891 發起端取消：電腦開窗中取消被拒或送出失敗，追�
         return { launches: [{ id: ID, status: 'taken', ...(mode === 'refused' ? { cancel_status: 'done', cancel_outcome: 'refused', cancel_detail: '找不到這次開窗的紀錄' } : {}) }] }
       },
     }
-    const deps = { partnerDlg, launchTrack, launchPending, launchApi, cancelLaunch: fastCancel, trackLaunch: fastTrack, withReached, friends, remoteLaunchers: { value: {} }, isFinalLaunch, resolveTyped, core: { refreshRoster: async () => {}, friends: new Map([[newWindow.id, newWindow]]) } }
-    const cancelPartnerLaunch = new Function(...Object.keys(deps), `let followSeq = 0\n${pageFunction('function dropCancelledLaunch(')}\n${pageFunction('function followPartnerLaunch(')}\n${pageFunction('async function cancelPartnerLaunch()')}\nreturn cancelPartnerLaunch`)(...Object.values(deps))
+    const deps = { partnerDlg, launchTrack, launchPending, launchApi, cancelLaunch: fastCancel, trackLaunch: fastTrack, withReached, friends, remoteLaunchers: { value: {} }, isFinalLaunch, resolveTyped, launchUnseen: { started() {}, gaveUp() {} }, core: { refreshRoster: async () => {}, friends: new Map([[newWindow.id, newWindow]]) } }
+    const cancelPartnerLaunch = new Function(...Object.keys(deps), `let followSeq = 0\nlet paintSeq = 0\n${pageFunction('function dropCancelledLaunch(')}\n${pageFunction('function followPartnerLaunch(')}\n${pageFunction('async function cancelPartnerLaunch()')}\nreturn cancelPartnerLaunch`)(...Object.values(deps))
     await cancelPartnerLaunch()
     await untilDone(() => partnerDlg.progress.vphase)
     assert.equal(partnerDlg.progress.vphase, 'done', mode)
     assert.ok(!partnerDlg.progress.stopped, mode)
     assert.deepEqual(launchTrack.value, [], mode)
   }
+})
+
+test('#3891 發起端取消：追蹤中被別台取消，清追蹤與暫時列，不放還沒看到結果的通知也不認成開好', async () => {
+  const partnerDlg = { open: true, node: 'Q', name: '小書', friendId: '', progress: { id: ID, vphase: 'opening', text: '那台設備正在啟動…', stuck: '', stopped: false, reached: 4, canCancel: true, cancelling: false } }
+  const launchTrack = { value: [{ id: ID, node: 'Q', name: '小書', model: '', pendingId: 'pending:Q:1' }] }
+  const launchPending = { value: [{ id: 'pending:Q:1', launchId: ID, node: 'Q', agent: '小書' }] }
+  const gaveUp = []
+  const deps = { partnerDlg, launchTrack, launchPending, trackLaunch: fastTrack, withReached, friends: { value: [newWindow] }, remoteLaunchers: { value: {} }, isFinalLaunch, resolveTyped, launchUnseen: { started() {}, gaveUp: t => gaveUp.push(t.id) }, core: { refreshRoster: async () => {}, friends: new Map([[newWindow.id, newWindow]]) } }
+  const followPartnerLaunch = new Function(...Object.keys(deps), `let followSeq = 0\nlet paintSeq = 0\n${pageFunction('function dropCancelledLaunch(')}\n${pageFunction('function followPartnerLaunch(')}\nreturn followPartnerLaunch`)(...Object.values(deps))
+  followPartnerLaunch({ id: ID, node: 'Q', name: '小書', model: '', canCancel: true, pendingId: 'pending:Q:1' }, { launchers: async () => ({ launches: [{ id: ID, status: 'failed', cancel_status: 'done', cancel_outcome: 'closed', cancel_detail: '已關掉' }] }) })
+  for (let i = 0; i < 100 && partnerDlg.progress.vphase !== 'cancelled'; i++) await new Promise(r => setImmediate(r))
+  for (let i = 0; i < 3; i++) await Promise.resolve()
+  assert.deepEqual([partnerDlg.progress.vphase, partnerDlg.progress.canCancel, partnerDlg.friendId], ['cancelled', false, ''])
+  assert.deepEqual(launchTrack.value, [])
+  assert.deepEqual(launchPending.value, [])
+  assert.deepEqual(gaveUp, [])
 })
 
 test('#3891 發起端取消：手機開窗中取消被拒或送出失敗，追蹤接回來等到開好', async () => {
