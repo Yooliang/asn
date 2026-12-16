@@ -1836,7 +1836,7 @@
     "app/ui/lib/roster/menu-place.mjs": 16,
     "app/ui/lib/roster/merge.mjs": 27,
     "app/ui/lib/roster/narrow-back.mjs": 22,
-    "app/ui/lib/roster/narrow-shell.mjs": 18,
+    "app/ui/lib/roster/narrow-shell.mjs": 9,
     "app/ui/lib/roster/narrow-swipe.mjs": 17,
     "app/ui/lib/roster/now-playing.mjs": 3,
     "app/ui/lib/roster/recent.mjs": 21,
