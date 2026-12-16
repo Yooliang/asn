@@ -73,7 +73,7 @@ impl AcpClient {
                     }
                     return;
                 }
-                let Some(id) = m.get("id").cloned().filter(|i| !i.is_null()) else { return }; // 其他通知：忽略
+                let Some(id) = m.get("id").cloned().filter(|i| !i.is_null()) else { return };
                 if method == "session/request_permission" {
                     let params = m.get("params").cloned().unwrap_or(Value::Null);
                     let fut = perm(params.clone());

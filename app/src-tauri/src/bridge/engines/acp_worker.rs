@@ -79,7 +79,6 @@ pub trait Driver: Send + Sync {
     fn context_usage(&self) -> Option<(u64, u64)> {
         None
     }
-    /// 原生切換模型（不重啟、對話不斷）；不支援的驅動回錯誤
     fn set_model(&self, _model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async { Err("這類工作者沒有原生的切換模型".to_string()) })
     }
