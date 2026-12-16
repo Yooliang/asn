@@ -260,7 +260,7 @@ test('舊的存檔或瀏覽記錄（sheet＝acct／setting／guide）轉成內�
 test('滑動分頁控制器：跟手位移與吸附只用交進去的 index／count，頁數不寫死；通知分頁的對話窗格唯讀、不接送出', () => {
   const pager = read('ui', 'lib', 'core/swipe-pager.mjs')
   assert.match(pager, /swipeTarget\(\{ index: index\(\), dx, dt: now\(\) - t0, width, count: count\(\), loop \}\)/)
-  assert.match(pager, /pagerShift\(index\(\), dx, count\(\)\)/)
+  assert.match(pager, /pagerShift\(index\(\), dx - state\.base, count\(\)\)/)
   const page = fs.readFileSync(new URL('../../ui/parts/notice-page.mjs', import.meta.url), 'utf8')
   assert.match(page, /<chat-pane v-if="chat" :friend="chat"/); assert.doesNotMatch(page, /@send|call-api|dict-api/)
 })
