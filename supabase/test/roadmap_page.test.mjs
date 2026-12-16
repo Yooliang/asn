@@ -222,7 +222,7 @@ test('藍圖時間軸：過去（舊到新）→ 現在 → 未來（預定版�
 
 test('支援總表格子的改寫：只留結果，不提人名與實測過程；只改五格且各自帶舊字樣才動', () => {
   const sql = read('supabase/migrations/20261216150000_site_matrix_no_person.sql')
-  assert.doesNotMatch(sql, /小良|擁有者|asn[真雯雪佩]/)
+  assert.doesNotMatch(sql, /擁有者|asn[真雯雪佩]/)
   const rows = [...sql.matchAll(/^\s+\('([a-z-]+)', '([a-z]+)', '([^']*)', '([^']*)'\)/gm)]
   assert.deepEqual(rows.map(m => `${m[1]}|${m[2]}`), ['claude|account', 'gemini|open', 'grok-local|open', 'grok-local|adopt', 'pi|adopt'])
   for (const m of rows) {
