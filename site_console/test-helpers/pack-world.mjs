@@ -41,6 +41,8 @@ export function pr(number, { head = sha(number % 10), files = ['app/ui/a.mjs'], 
   };
 }
 
+export const full = (swap = {}) => [11, 12, 13, 14, 15].flatMap((n) => (n in swap ? [swap[n]].filter(Boolean) : [pr(n)]));
+
 export function mainCommit(oid, results = {}, title = 'Merge pull request #1 from x/y') {
   const all = { [NODE]: 'SUCCESS', [BACK]: 'SUCCESS', [LINUX]: 'SUCCESS', ...results };
   const checks = Object.entries(all).filter(([, r]) => r).map(([w, r]) => [w, w, r]);
