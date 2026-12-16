@@ -95,6 +95,30 @@ function lastRelease(git, warn) {
   }
 }
 
+export function lastPublished({ git, gh, repo = DEFAULT_REPO, warn = () => {} }) {
+  try {
+    const found = remoteTags(git)
+    const tags = [...found.keys()].filter(t => TAG_RE.test(t)).sort((a, b) => compareVersions(b.slice(1), a.slice(1)))
+    for (const tag of tags) {
+      let release
+      try {
+        release = JSON.parse(String(gh(['api', `repos/${repo}/releases/tags/${tag}`])))
+      } catch (e) {
+        if (/HTTP 404/.test(String(e?.stderr || e?.message || e))) continue
+        throw e
+      }
+      if (release?.draft === false) {
+        ensureCommit(git, found.get(tag), tag)
+        return { tag, commit: found.get(tag) }
+      }
+    }
+    return null
+  } catch (e) {
+    warn(`查最近上架的版本失敗：${e?.stderr || e?.message || e}`)
+    return null
+  }
+}
+
 function backendState(git, last, sha, files, warn) {
   if (!last) return 'unknown'
   try {
@@ -105,8 +129,8 @@ function backendState(git, last, sha, files, warn) {
   }
 }
 
-function mainState(sha, gh, repo) {
-  const problems = parentCheckProblems({ tag: 'main', git: { parentOfTag: () => sha }, gh, repo })
+function mainState(sha, gh, repo, strict = false) {
+  const problems = parentCheckProblems({ tag: 'main', git: { parentOfTag: () => sha }, gh, repo, strict })
   return { sha, problems: problems.map(p => p.split('，已擋下')[0].replace('在標籤提交的上一個提交上', '在這個提交上')) }
 }
 
@@ -121,13 +145,13 @@ function stopState(gh, repo, warn) {
   }
 }
 
-function factsAt({ git, gh, repo, warn, last, sha, stop }) {
+function factsAt({ git, gh, repo, warn, last, sha, stop, strict = false }) {
   const files = last ? changed(git, last.commit, sha, BACKEND_PATHS).filter(f => !isTestCiOrDoc(f)) : []
   return {
     sha,
     lastTag: last?.tag ?? null,
     packs: last ? packsSince(git, last.commit, sha) : [],
-    main: mainState(sha, gh, repo),
+    main: mainState(sha, gh, repo, strict),
     backend: { state: backendState(git, last, sha, files, warn), files },
     stop,
   }
@@ -140,14 +164,14 @@ export function collectFacts({ git, gh, repo = DEFAULT_REPO, warn = () => {} }) 
   return factsAt({ git, gh, repo, warn, last, sha, stop: stopState(gh, repo, warn) })
 }
 
-export function pickCutCommit({ git, gh, repo = DEFAULT_REPO, warn = () => {}, limit = CUT_WINDOW }) {
+export function pickCutCommit({ git, gh, repo = DEFAULT_REPO, warn = () => {}, limit = CUT_WINDOW, published = false, strict = false }) {
   git(['fetch', '--quiet', '--no-tags', 'origin', 'main'])
-  const last = lastRelease(git, warn)
+  const last = published ? lastPublished({ git, gh, repo, warn }) : lastRelease(git, warn)
   const stop = stopState(gh, repo, warn)
   const candidates = git(['rev-list', '--first-parent', '-n', String(limit), 'origin/main']).split('\n').map(s => s.trim()).filter(Boolean)
   const tried = []
   for (const sha of candidates) {
-    const facts = factsAt({ git, gh, repo, warn, last, sha, stop })
+    const facts = factsAt({ git, gh, repo, warn, last, sha, stop, strict })
     const decision = decideRelease(facts)
     tried.push({ sha, decision })
     if (decision.release) return { pick: facts, tried }
