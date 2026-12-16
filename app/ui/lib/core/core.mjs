@@ -26,7 +26,7 @@ import { clipRecordLine, recordRow, recordSink } from '../notice/notify-sinks.mj
 import { takeChatNote } from '../chat/chat-note.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
-import { OLDER_PAGE, historyUnsupported, judgeOlder, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
+import { OLDER_PAGE, hiddenStep, historyUnsupported, judgeOlder, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
 import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, unreadAfter } from '../chat/read-sync.mjs'
 
 export const MAX_BODY = 20000
@@ -598,11 +598,11 @@ export class AsnCore {
     } finally { this.historyBusy.delete(id) }
   }
 
-  // 往上捲載入更舊的信：以目前記錄最早一則的時間當 before，向後台要 OLDER_PAGE 則，去重後接在前面。
-  // 回 { more, added, busy?, error? }：more＝可能還有更多（回來不到一頁＝沒有了）；busy＝已有一個在跑；error＝這次失敗（連不上、沒登入），可以稍後再試。
-  // 後台還沒支援（404／400，或舊後台忽略 before 回了最新那批）→ more＝false，這次執行不再問
+  trimOlder(id) { return this.olderExtra.delete(id) && (this.emit('log', id), true) }
   async loadOlder(id) {
     const f = this.friends.get(id)
+    const shown = f ? hiddenStep(this.logOf(id).length, this.viewOf(id).length) : 0
+    if (shown > 0) { this.olderExtra.set(id, (this.olderExtra.get(id) ?? 0) + shown); this.emit('log', id); return { more: true, added: shown } }
     if (!f || !this.transport.history || this.historyOff || this.olderDone.has(id)) return { more: false, added: 0 }
     if (this.olderBusy.has(id)) return { more: true, added: 0, busy: true }
     this.olderBusy.add(id)
