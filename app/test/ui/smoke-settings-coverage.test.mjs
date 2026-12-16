@@ -4,6 +4,7 @@ import vm from 'node:vm'
 import { narrowSettingKeys } from '../../ui/lib/roster/narrow-settings.mjs'
 import { SETTING_CATS, catByKey } from '../../ui/lib/settings/settings-cats.mjs'
 import { SCENARIOS, SET_SCENARIOS, SET_STATE_GAPS, SET_STATE_MATRIX, injectSource, probeKind, probeSource, tableFor } from '../smoke/smoke-lib.mjs'
+import { SET_NARROW_REOPEN_JS } from '../smoke/smoke-set-narrow.mjs'
 
 const SKINS = ['aero', 'modern', 'line']
 const PHONE_KEYS = narrowSettingKeys({ phone: true })
@@ -58,6 +59,22 @@ test('電腦窄版：每一類 × 三套外觀共 36 個，360 寬、整合模�
   for (const n of [...deskNames, ...phoneNames, ...phone360, ...stateNames]) assert.ok(!byName.get(n).probe.narrow, `${n} 不該帶窄版探測`)
   const withNarrow = probeSource(byName.get('list-set-narrow-me-aero').probe), without = probeSource(byName.get('list-set-me-aero').probe)
   for (const part of ['按返回後應回到設定清單', '從設定清單點進去後', '字被裁掉', '字被省略號截掉', '跑出視窗']) { assert.ok(withNarrow.includes(part), `窄版探測少了「${part}」`); assert.ok(!without.includes(part), `一般探測不該有「${part}」`) }
+})
+
+test('電腦窄版設定情境最後停在該類內頁，截圖拍到的不是設定清單', async () => {
+  const src = probeSource(byName.get('list-set-narrow-me-aero').probe)
+  assert.ok(src.indexOf(SET_NARROW_REOPEN_JS) > src.lastIndexOf('內頁按返回後應回到設定清單'), '返回清單的檢查做完後要再點進內頁')
+  const run = async opens => {
+    let open = false
+    const row = { querySelector: () => ({ textContent: '個人' }), click: () => { open = opens } }
+    const host = { querySelector: () => ({}) }
+    const list = { querySelectorAll: () => [row], querySelector: sel => (sel === '.nf-host' ? (open ? host : null) : { textContent: open ? '個人' : '設定' }) }
+    const body = `return (async () => { ${SET_NARROW_REOPEN_JS} return { ok: true } })()`
+    const verdict = await new Function('list', 'title', 'where', 'shown', 'sleep', body)(list, '個人', '寬 360', e => !!e, async () => {})
+    return { ok: verdict.ok, open }
+  }
+  assert.deepEqual(await run(true), { ok: true, open: true })
+  assert.deepEqual(await run(false), { ok: false, open: false })
 })
 
 test('多狀態：設備、帳號兩類的每個狀態，不是有情境就是有寫明做不出來的原因（沒有第三種）', () => {
