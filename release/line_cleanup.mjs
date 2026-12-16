@@ -2,6 +2,7 @@ import { remoteTags } from './deploy_record.mjs'
 import { DEFAULT_REPO, TAG_PREFIXES } from './tag_check.mjs'
 import { LINE_PREFIX, TAG_VERSION_RE } from './release_line.mjs'
 import { compareVersions } from './auto_publish_core.mjs'
+import { OPEN_PR_FULL, OPEN_PR_LIMIT, openListFull } from './line_check.mjs'
 
 export const KEEP_LINES = 5
 
@@ -44,11 +45,16 @@ export function cleanupLines({ git, gh, log = () => {}, dryRun = false, keep = K
   try {
     tags = [...remoteTags(args => { const r = git(args); if (r.status !== 0) throw new Error(fail('讀遠端標籤', r)); return r.stdout }).keys()]
   } catch (e) { return { status: 'error', deleted: [], text: String(e.message) } }
-  const prs = gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', '100', '--json', 'headRefName,isCrossRepository'])
+  const prs = gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', String(OPEN_PR_LIMIT), '--json', 'headRefName,isCrossRepository'])
   if (prs.status !== 0) return { status: 'error', deleted: [], text: fail('查開著的 PR', prs) }
   let openVersions
   try {
-    openVersions = JSON.parse(prs.stdout || '[]').filter(p => p.isCrossRepository === false).map(p => LINE_BRANCH_RE.exec(`refs/heads/${p.headRefName}`)?.[1]).filter(Boolean)
+    const listedPrs = JSON.parse(prs.stdout || '[]')
+    if (openListFull(listedPrs)) {
+      log(`清理發版線：${OPEN_PR_FULL}`)
+      return { status: 'error', deleted: [], text: `${OPEN_PR_FULL}，不清任何線` }
+    }
+    openVersions = listedPrs.filter(p => p.isCrossRepository === false).map(p => LINE_BRANCH_RE.exec(`refs/heads/${p.headRefName}`)?.[1]).filter(Boolean)
   } catch { return { status: 'error', deleted: [], text: '開著的 PR 清單讀不懂，不清理' } }
   const plan = cleanupPlan({ lines: linesOnRemote(listed.stdout), tags, openVersions, keep })
   if (!plan.remove.length) return { status: 'idle', deleted: [], skipped: plan.skipped, text: `沒有要清的發版線（留 ${plan.kept.length} 條${plan.skipped.length ? `，跳過 ${plan.skipped.map(s => `${s.version}（${s.why}）`).join('、')}` : ''}）` }
