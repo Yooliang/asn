@@ -8,6 +8,7 @@
   "list-set-advanced-aero",
   "list-set-look-aero",
   "list-set-notify-aero",
+  "list-set-notices-aero",
   "list-set-window-aero",
   "list-set-launch-aero",
   "list-set-usage-aero",
@@ -19,6 +20,7 @@
   "m-set-advanced-aero",
   "m-set-look-aero",
   "m-set-notify-aero",
+  "m-set-notices-aero",
   "m-set-update-aero",
   "m-set-about-aero"
  ],
@@ -5813,7 +5815,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -5950,6 +5952,657 @@
    "storage": [],
    "dialog": null,
    "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 10,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 11,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 12,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 2,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 3,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 4,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 5,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 6,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 7,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 8,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 9,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "只進通知頁",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "只進通知頁",
+   "nth": 2,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "只進通知頁",
+   "nth": 3,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "page",
+      "topic": "app_crash"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "只進通知頁",
+   "nth": 4,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "只進通知頁",
+   "nth": 5,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "page",
+      "topic": "handoff_wait"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "只進通知頁",
+   "nth": 6,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "只進通知頁",
+   "nth": 7,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "page",
+      "topic": "account_continued"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "只進通知頁",
+   "nth": 8,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "只進通知頁",
+   "nth": 9,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "跳鎖屏",
+   "nth": 1,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "push",
+      "topic": "mux_down"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "跳鎖屏",
+   "nth": 2,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "push",
+      "topic": "mux_blind"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "跳鎖屏",
+   "nth": 3,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "跳鎖屏",
+   "nth": 4,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "push",
+      "topic": "misroute"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "跳鎖屏",
+   "nth": 5,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "跳鎖屏",
+   "nth": 6,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "push",
+      "topic": "compact"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "跳鎖屏",
+   "nth": 7,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "跳鎖屏",
+   "nth": 8,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "push",
+      "topic": "quota"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "跳鎖屏",
+   "nth": 9,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "push",
+      "topic": "bridge"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "關",
+   "nth": 1,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "off",
+      "topic": "mux_down"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "關",
+   "nth": 2,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "off",
+      "topic": "mux_blind"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "關",
+   "nth": 3,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "off",
+      "topic": "app_crash"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "關",
+   "nth": 4,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "off",
+      "topic": "misroute"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "關",
+   "nth": 5,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "off",
+      "topic": "handoff_wait"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "關",
+   "nth": 6,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "off",
+      "topic": "compact"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "關",
+   "nth": 7,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "off",
+      "topic": "account_continued"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "關",
+   "nth": 8,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "off",
+      "topic": "quota"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "關",
+   "nth": 9,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "off",
+      "topic": "bridge"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -10240,27 +10893,24 @@
    "label": "登出",
    "nth": 1,
    "input": "按一下",
-   "calls": [
-    {
-     "cmd": "auth_logout",
-     "args": {
-      "stop": false
-     },
-     "err": "command auth_logout not found"
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "auth_account_info",
-     "args": null
-    }
+   "reveals": [
+    "button|取消#1"
    ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "me",
+   "via": "button|登出#1",
+   "kind": "button",
+   "label": "取消",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -10631,6 +11281,670 @@
    "storage": [],
    "dialog": null,
    "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "button",
+   "label": "返回",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 10,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 11,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 12,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 2,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 3,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 4,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 5,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 6,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 7,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 8,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "button",
+   "label": "？",
+   "nth": 9,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "只進通知頁",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "只進通知頁",
+   "nth": 2,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "只進通知頁",
+   "nth": 3,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "page",
+      "topic": "app_crash"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "只進通知頁",
+   "nth": 4,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "只進通知頁",
+   "nth": 5,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "page",
+      "topic": "handoff_wait"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "只進通知頁",
+   "nth": 6,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "只進通知頁",
+   "nth": 7,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "page",
+      "topic": "account_continued"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "只進通知頁",
+   "nth": 8,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "只進通知頁",
+   "nth": 9,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "跳鎖屏",
+   "nth": 1,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "push",
+      "topic": "mux_down"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "跳鎖屏",
+   "nth": 2,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "push",
+      "topic": "mux_blind"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "跳鎖屏",
+   "nth": 3,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "跳鎖屏",
+   "nth": 4,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "push",
+      "topic": "misroute"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "跳鎖屏",
+   "nth": 5,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "跳鎖屏",
+   "nth": 6,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "push",
+      "topic": "compact"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "跳鎖屏",
+   "nth": 7,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "跳鎖屏",
+   "nth": 8,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "push",
+      "topic": "quota"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "跳鎖屏",
+   "nth": 9,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "push",
+      "topic": "bridge"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "關",
+   "nth": 1,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "off",
+      "topic": "mux_down"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "關",
+   "nth": 2,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "off",
+      "topic": "mux_blind"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "關",
+   "nth": 3,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "off",
+      "topic": "app_crash"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "關",
+   "nth": 4,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "off",
+      "topic": "misroute"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "關",
+   "nth": 5,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "off",
+      "topic": "handoff_wait"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "關",
+   "nth": 6,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "off",
+      "topic": "compact"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "關",
+   "nth": 7,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "off",
+      "topic": "account_continued"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "關",
+   "nth": 8,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "off",
+      "topic": "quota"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "notices",
+   "kind": "radio",
+   "label": "關",
+   "nth": 9,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "auth_notice_prefs_set",
+     "args": {
+      "level": "off",
+      "topic": "bridge"
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
   },
   {
    "platform": "phone",

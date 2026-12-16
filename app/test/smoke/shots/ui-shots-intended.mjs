@@ -24,6 +24,10 @@ export const isNewSettingPage = (sc, keys) => {
 
 export const setPageProblem = (sc, why, isNew) => (why && sc.probe?.setPage && !isNew ? `設定頁沒有畫出來（${why}）` : '')
 
+export const mountFailure = (why, isNew = false) => isNew
+  ? { problem: '', probeWhy: `基準版沒有這一類設定，開不到那一頁：${why}` }
+  : { problem: `沒有掛上：${why}`, probeWhy: '' }
+
 const readList = ui => {
   const dir = path.resolve(ui, INTENDED_DIR)
   if (!fs.existsSync(dir)) return []

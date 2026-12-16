@@ -124,6 +124,7 @@ import {
 } from './core-roster.mjs'
 import { listScreen } from './list-screen.mjs'
 import { PANE_TELL } from '../../lib/chat/chatpane/pane-bar.mjs'
+import { NOTICE_API } from '../../lib/settings/notice-prefs.mjs'
 import { createTermTell } from './term-tell.mjs'
 import {
   addLaunchCwd, addSuggestedCwd, cliStatus, cliStatusBusy, cliTools, closeLaunchNotice,
@@ -606,6 +607,7 @@ app.component('asn-acct-tabs', AsnAcctTabs)
 app.component('asn-page-head', AsnPageHead)
 app.component('asn-notice-list', AsnNoticeList)
 await loadAvatarStyle(currentAvatarStyle())
+app.provide(NOTICE_API, authApi)
 app.provide(PANE_TELL, termTell.api)
 const root = app.mount('#app')
 
