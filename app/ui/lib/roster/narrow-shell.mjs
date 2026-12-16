@@ -37,3 +37,13 @@ export function panelCarryOver({ narrow, active, panel }) {
   const cat = normalizeCatKey(String(panel?.setting ?? ''))
   return cat ? { kind: 'setting', cat } : { kind: 'none' }
 }
+
+export function carryPanelToFourth({ watch, column, ui, toList, openCat, openGuides }) {
+  watch([() => column() === 'chat', () => ui.active], ([narrow, active]) => {
+    const to = panelCarryOver({ narrow, active, panel: ui.panel })
+    if (!to) return
+    toList()
+    if (to.kind === 'setting') openCat(to.cat)
+    else if (to.kind === 'guide') openGuides()
+  }, { immediate: true })
+}

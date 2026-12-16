@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { panelCarryOver } from '../../ui/lib/roster/narrow-shell.mjs'
+import { carryPanelToFourth, panelCarryOver } from '../../ui/lib/roster/narrow-shell.mjs'
 import { SETTING_CATS } from '../../ui/lib/settings/settings-cats.mjs'
 import { GUIDES } from '../../ui/lib/settings/guides.mjs'
 
@@ -28,9 +28,42 @@ test('#4545 並排、或選中的不是面板分頁，就不動', () => {
   assert.equal(panelCarryOver({ narrow: true, active: '', panel: {} }), null)
 })
 
-test('#4545 接線：單欄與否、選中分頁任一個變了都重看，啟動時也看一次', () => {
+const wired = (column, active, setting = 'look') => {
+  const state = { column, ui: { active, panel: { setting } } }, did = []
+  let run, seen, opts
+  carryPanelToFourth({
+    watch: (sources, cb, o) => { run = () => { const now = sources.map(f => f()); if (!seen || now.some((v, i) => v !== seen[i])) cb(seen = now) }; opts = o; run() },
+    column: () => state.column, ui: state.ui,
+    toList: () => { did.push('list'); state.column = 'list' }, openCat: c => did.push(`cat:${c}`), openGuides: () => did.push('guides'),
+  })
+  return { state, did, run: () => run(), opts }
+}
+
+test('#4545 停在名單時選中分頁被換成設定分頁（終端結束自動關分頁）：不把人切走', () => {
+  const w = wired('list', 'node1/term')
+  w.state.ui.active = '@setting'
+  w.run()
+  assert.deepEqual(w.did, [])
+})
+
+test('#4545 右邊那欄顯示的是面板分頁才帶過去：啟動、寬變窄、停在對話時輪到面板分頁', () => {
+  const started = wired('chat', '@setting')
+  assert.deepEqual(started.did, ['list', 'cat:look'])
+  assert.deepEqual(started.opts, { immediate: true })
+  const resized = wired('', '@setting')
+  assert.deepEqual(resized.did, [])
+  resized.state.column = 'chat'
+  resized.run()
+  assert.deepEqual(resized.did, ['list', 'cat:look'])
+  const closed = wired('chat', 'node1/term')
+  closed.state.ui.active = '@guide'
+  closed.run()
+  assert.deepEqual(closed.did, ['list', 'guides'])
+})
+
+test('#4545 接線：電腦名單頁把單欄欄位、返回名單與窄版頁接上', () => {
   const js = read('pages/list/list.js')
-  assert.match(js, /watch\(\[\(\) => paneOnly\.value !== '', \(\) => ui\.active\], \(\[narrow, active\]\) => \{[^}]*panelCarryOver\(\{ narrow, active, panel: ui\.panel \}\)[\s\S]*?pane\.showList = true[\s\S]*?narrowSet\.openCat\(to\.cat\)[\s\S]*?narrowSet\.openGuides\(\)\n    \}, \{ immediate: true \}\)/)
+  assert.match(js, /carryPanelToFourth\(\{ watch, column: \(\) => paneOnly\.value, ui, toList: narrowBack\.back, openCat: narrowSet\.openCat, openGuides: narrowSet\.openGuides \}\)/)
 })
 
 test('#4545 窄版不畫寬版的指引清單：停在指引清單縮窄，落在窄版設定首頁', () => {
