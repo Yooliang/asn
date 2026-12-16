@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
+import { copyOfTemplate } from '../helpers/release-line-repo.mjs'
 import { cleanupLines, cleanupPlan, KEEP_LINES, linesOnRemote } from '../../../release/line_cleanup.mjs'
 
 const IDENT = ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false']
@@ -14,20 +14,26 @@ const spawnGit = cwd => args => {
 }
 const ok = stdout => ({ status: 0, stdout, stderr: '' })
 
+function buildRepo(dir, { lines, tags, extraRefs }) {
+  gitIn(dir)(['init', '--quiet', '--bare', '--initial-branch=main', 'origin.git'])
+  gitIn(dir)(['clone', '--quiet', 'origin.git', 'work'])
+  const work = path.join(dir, 'work')
+  const git = gitIn(work)
+  fs.writeFileSync(path.join(work, 'a.txt'), 'a')
+  git(['add', '.'])
+  git(['commit', '--quiet', '-m', 'base'])
+  git(['push', '--quiet', 'origin', 'HEAD:refs/heads/main'])
+  for (const v of lines) git(['push', '--quiet', 'origin', `HEAD:refs/heads/release/${v}`])
+  for (const ref of extraRefs) git(['push', '--quiet', 'origin', `HEAD:${ref}`])
+  for (const t of tags) { git(['tag', t]); git(['push', '--quiet', 'origin', `refs/tags/${t}`]) }
+}
+
 function withRepo({ lines = [], tags = [], extraRefs = [] }, body) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'line-cleanup-4661-'))
+  const opts = { lines, tags, extraRefs }
+  const { dir } = copyOfTemplate(JSON.stringify(opts), 'line-cleanup-4661-', d => buildRepo(d, opts))
   try {
-    gitIn(dir)(['init', '--quiet', '--bare', '--initial-branch=main', 'origin.git'])
-    gitIn(dir)(['clone', '--quiet', 'origin.git', 'work'])
     const work = path.join(dir, 'work')
     const git = gitIn(work)
-    fs.writeFileSync(path.join(work, 'a.txt'), 'a')
-    git(['add', '.'])
-    git(['commit', '--quiet', '-m', 'base'])
-    git(['push', '--quiet', 'origin', 'HEAD:refs/heads/main'])
-    for (const v of lines) git(['push', '--quiet', 'origin', `HEAD:refs/heads/release/${v}`])
-    for (const ref of extraRefs) git(['push', '--quiet', 'origin', `HEAD:${ref}`])
-    for (const t of tags) { git(['tag', t]); git(['push', '--quiet', 'origin', `refs/tags/${t}`]) }
     const origin = path.join(dir, 'origin.git')
     const remoteLines = () => gitIn(origin)(['for-each-ref', '--format=%(refname)', 'refs/heads/release/', 'refs/heads/release-abandoned/']).split('\n').filter(Boolean).map(r => r.replace('refs/heads/', ''))
     return body({ git: spawnGit(work), work: git, origin: gitIn(origin), remoteLines })
