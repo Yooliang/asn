@@ -80,7 +80,10 @@ fn _2498_只寫自己原名_轉好備援也擋寄給自己() {
         "list" => Resp::ok(json!({"members": [
             {"id": "T", "agents": [{"name": "my-partner"}], "offline_agents": []}
         ]})),
-        "send" => Resp::ok(json!({"id": NEW_ID})),
+        "send" => {
+            let node = req.json()["to_node"].as_str().unwrap_or("").to_string();
+            if node == "T" { Resp::ok(json!({"id": NEW_ID})) } else { Resp::json(400, json!({"error": "unknown_to_node"})) }
+        }
         _ => Resp::ok(json!({})),
     });
     let f = fx(&b.url(), Some("my partner"));
@@ -89,5 +92,7 @@ fn _2498_只寫自己原名_轉好備援也擋寄給自己() {
         assert_eq!(c, 1, "{typed}: {err}");
         assert!(err.contains("收件人就是你自己（T/my partner）"), "{typed}: {err}");
     }
-    assert_eq!(b.of("send").len(), 0, "擋下就不寄");
+    let sends = b.of("send");
+    assert_eq!(sends.len(), 1, "只有 my_partner 像成員代號會先試寄一次，後端回 unknown_to_node 後查名單擋下");
+    assert!(sends.iter().all(|r| r.json()["to_node"] != "T"), "擋下就不改寄給自己");
 }

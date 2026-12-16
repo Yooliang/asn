@@ -412,7 +412,7 @@
     "app/src-tauri/src/cli/recv.rs": 22,
     "app/src-tauri/src/cli/room.rs": 17,
     "app/src-tauri/src/cli/secret.rs": 8,
-    "app/src-tauri/src/cli/send.rs": 25,
+    "app/src-tauri/src/cli/send.rs": 24,
     "app/src-tauri/src/cli/site_cmd.rs": 16,
     "app/src-tauri/src/cli/tests.rs": 11,
     "app/src-tauri/src/cli/tests/attach_tests.rs": 2,

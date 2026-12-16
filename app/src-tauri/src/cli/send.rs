@@ -232,7 +232,6 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         let first = if lookup_first { Err(String::new()) } else { rl.api("send", Some(b.clone())).await };
         let r = match first {
             Ok(r) => r,
-            // 只寫視窗名（#320）：後端只認節點，視窗名當節點會 unknown_to_node。後端不核對視窗存不存在，所以不能盲目改寄，先查名單
             Err(e) if lookup_first || (to_agent.is_empty() && e.contains("unknown_to_node") && !crate::bridge::mail::is_person_alias(&to_node)) => {
                 let members = rl.list().await.map_err(|le| backend(if e.is_empty() { le } else { e.clone() }))?;
                 let (w, compliant_path) = window_fallback(members.get("members").unwrap_or(&Value::Null), &to_node, &id.node).map_err(|c| {
