@@ -311,3 +311,24 @@ test('#4645 兩張同時轉：清單被別人先寫了一條，重讀合併不�
   assert.match(issues[4647].body, /#9999 別人先寫的/)
   assert.match(issues[4647].body, /#4288 Windows 與手機雙向/)
 })
+
+test('#4645 真的找清單、寫清單、關單：只認可信作者、標題開頭、不是 PR 的最新一張，送出的參數與內容正確', () => {
+  const calls = []
+  const rows = [
+    { number: 5001, title: '真機驗收清單（外人開的）', author_association: 'NONE' },
+    { number: 5002, title: '不是真機驗收清單', author_association: 'MEMBER' },
+    { number: 5003, title: '真機驗收清單（PR）', author_association: 'MEMBER', pull_request: {} },
+    { number: 4647, title: '真機驗收清單（0.3.33 起）', author_association: 'COLLABORATOR' },
+    { number: 4000, title: '真機驗收清單（舊的）', author_association: 'OWNER' },
+  ]
+  const run = (args, input) => { calls.push([args, input]); return JSON.stringify({ items: rows }) }
+  const tool = ghTool('o/r', run)
+  assert.equal(tool.checklist().number, 4647)
+  assert.match(calls[0][0][1], /^search\/issues\?q=.*&sort=created&order=desc&per_page=20$/)
+  assert.match(decodeURIComponent(calls[0][0][1]), /repo:o\/r is:issue is:open in:title 真機驗收清單/)
+  tool.setBody(4647, '清單\n- [ ] #4288 安卓真機\n')
+  assert.deepEqual(calls[1], [['api', '-X', 'PATCH', 'repos/o/r/issues/4647', '--input', '-'], JSON.stringify({ body: '清單\n- [ ] #4288 安卓真機\n' })])
+  tool.close(4288)
+  assert.deepEqual(calls[2], [['api', '-X', 'PATCH', 'repos/o/r/issues/4288', '--input', '-'], JSON.stringify({ state: 'closed', state_reason: 'completed' })])
+  assert.equal(ghTool('o/r', () => JSON.stringify({ items: rows.slice(0, 3) })).checklist(), null)
+})
