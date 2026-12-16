@@ -34,6 +34,7 @@ import { FP_SHOW_POLL_MS, createFpShowFlow, newFpShowState } from '../../lib/dev
 import { CLOUD_KEY_KEEP_MS, CLOUD_LEAVE_TEXT, createMobileCloud } from '../../lib/mobile/mobile-cloud.mjs'
 import { startCloudPoll } from '../../lib/account/cloud-invite.mjs'
 import { pageScreen } from '../../shells/page-screen.mjs'
+import { latestCall } from '../../lib/core/latest-call.mjs'
 import { buildLogView } from '../../lib/update/changelog.mjs'
 import { openPlayStore, playUpdateView } from '../../lib/update/play-update.mjs'
 import {
@@ -344,21 +345,17 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     const lchFormErr = computed(() => (lch.node ? launchFormError(lch, lchElig.value, lchCheck.value) : ''))
     const lchPickErr = computed(() => (lch.node ? launchPickError(lch, lchElig.value, lchCheck.value) : ''))
     function pickLaunchVendor(v) { if (v.disabled) return; Object.assign(lch, { vendor: v.id, profile: v.profileId, piModel: '', model: '' }) }
-    let lchRun = 0, lchDone
-    async function loadLaunchers({ keep = false } = {}) {
-      const run = ++lchRun
+    const loadLatest = latestCall({
+      fetch: () => mobileLaunchApi.launchers(),
+      apply: got => { lchData.machines = machinesByNode(got); lchData.loaded = true },
+      fail: (e, { keep }) => {
+        if (keep && lchData.loaded) { console.info('[ASN] 各台電腦的設定重查失敗，沿用上次的', String(e?.message ?? e)); return }
+        lchData.loaded = false; lchData.error = launchErrorText(e)
+      },
+    })
+    function loadLaunchers({ keep = false } = {}) {
       lchData.error = ''
-      return (lchDone = (async () => {
-        try {
-          const got = await mobileLaunchApi.launchers()
-          if (run !== lchRun) return lchDone
-          lchData.machines = machinesByNode(got); lchData.loaded = true
-        } catch (e) {
-          if (run !== lchRun) return lchDone
-          if (keep && lchData.loaded) { console.info('[ASN] 各台電腦的設定重查失敗，沿用上次的', String(e?.message ?? e)); return }
-          lchData.loaded = false; lchData.error = launchErrorText(e)
-        }
-      })())
+      return loadLatest({ keep })
     }
     function pickLaunchDevice(node) {
       if (!launchEligibility(node, lchCtx.value).ok) return
