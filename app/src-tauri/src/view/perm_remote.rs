@@ -494,7 +494,7 @@ mod tests {
         let start = lib.find("fn start_perm_remote_poller(").expect("找不到 start_perm_remote_poller");
         let body = &lib[start..];
         let body = &body[..body.find("\n}\n").unwrap_or(body.len())];
-        for need in ["perm_wake", "TAKE_FALLBACK_SECS", "should_take(", "take_step("] {
+        for need in ["perm_wake", "last_take.elapsed()", "should_take(", "take_step("] {
             assert!(body.contains(need), "start_perm_remote_poller 要用 {need}");
         }
         // 叫醒的分支裡不能呼叫 tick（掃描與寬限以輪計）
