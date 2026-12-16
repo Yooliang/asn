@@ -24,7 +24,6 @@ export function pagerShift(index, dx, count) {
   return dx
 }
 
-// 放開時吸附到哪一頁：拖過寬度的一定比例，或夠快（px/ms）
 export function swipeTarget({ index, dx, dt, width, count, loop = false }) {
   const v = dt > 0 ? Math.abs(dx) / dt : 0
   const far = Math.abs(dx) >= width * COMMIT_FRAC || (v >= COMMIT_VELOCITY && Math.abs(dx) >= 30)
