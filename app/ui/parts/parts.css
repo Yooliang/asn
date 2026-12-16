@@ -28,6 +28,8 @@
 
 .asn-sec{box-sizing:border-box; min-width:0; max-width:calc(var(--sp-5) * 33); margin:0 0 var(--sp-4)}
 .asn-sec-title{margin:0 0 var(--sp-1); padding-bottom:var(--sp-1); border-bottom:1px solid var(--asn-line); font-size:var(--asn-fs); font-weight:700; color:var(--title-fg,var(--asn-fg))}
+.is-split > .asn-sec{padding:0 var(--sp-3)}
+.asn-notify-card.is-split{padding-top:var(--sp-3)}
 .is-stack > .asn-sec{padding:0 var(--sp-4)}
 
 .asn-row{display:flex; flex-wrap:wrap; align-items:center; gap:var(--asn-gap-s); min-width:0; min-height:var(--asn-hit)}
