@@ -109,7 +109,7 @@ export const inlinePicsProbeSource = ({ scene }) => `(async () => {
 
 const sc = (name, page, scene, skin, extra = {}) => ({
   name, page, state: { signedIn: true, bar: 'offline', inlinePics: scene, ...(skin ? { skin } : {}) },
-  ready: '#app.win .actionbar', probe: { inlinePics: { scene, phone: false } }, ...extra,
+  ready: '#app.win .actionbar', probe: { inlinePics: { scene } }, ...extra,
 })
 
 export default {

@@ -21,7 +21,7 @@ const scene = (name, engine) => ({
   name, page: 'pages/list/list.html', width: 1100,
   state: { signedIn: true, dterm: true, bgview: engine },
   ready: '#app.win .chatpane .actionbar',
-  probe: { bgview: { phone: false, engine } }, shot: `${name}.png`,
+  probe: { bgview: { engine } }, shot: `${name}.png`,
 })
 
 export default {
