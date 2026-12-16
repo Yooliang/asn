@@ -151,7 +151,7 @@ import {
   subEvent, submitModelDlg, toggleBuddyConsole
 } from './buddy-menu.mjs'
 import {
-  activateTab, addBarRecord, buddyMenuOpenChat, closeOneChatTab, closePanel, decideCard, goNotice, groupFlow, narrowGoto,
+  activateTab, addBarRecord, buddyMenuOpenChat, closeOneChatTab, closePanel, decideCard, goNotice, groupFlow, narrowGoto, panelHello, setWideDevicePick,
   markAllNotices, noticeAll, noticeSelRow, noticeShown, noticeUnreadN, noticeView, nudgeTo, openChat,
   openGroupMenu, openMember, openNoticeRow, openPanel, roomMenuPick, saveMe, sendAttachTo, sendMsg, setMode,
   setPaneCall, taskMgr, voice, voiceCfg, phoneShell, readAloud, phoneDict, phoneCall, bellTaps, phonePrefs, savePhonePrefs, phoneVoice
@@ -272,6 +272,7 @@ const app = createApp({
     bindNarrowBoxBack('partner-op', { state: opDlg, hide: closeOpDlg }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     bindNarrowGroupBack({ flow: groupFlow, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate } })
     const { dev: wideDev, shown: wideDeviceShown } = useWideDevice({ ui, paneOnly, view, deviceTree: computed(() => withCloudKeys(deviceTree.value, cloudClaim)), tabId: panelTabId('setting'), catOf: () => normalizeCatKey(ui.panel.setting) })
+    setWideDevicePick(node => { if (paneOnly.value === '') wideDev.value = node })
     const narrowAsks = reactive(useNarrowAsks({
       reactive, enabled: () => isPhone, drawerEnabled: () => accountAuthApi?.supported?.() === true, askApi: mobileAskApi, accountAuth: accountAuthApi, verifyApi: isPhone ? knownPeers : makeDeskPeerVerify(),
       openLink: linkApi.openLink, notify: pageResult, readClipboard: () => navigator.clipboard.readText(), signedIn: () => reloginBar.signedIn, visible: () => listScreen.visible(),
@@ -486,8 +487,8 @@ const app = createApp({
     watch(settingsState, pushSettings, { deep: true })
     core.hub.on('asn:cmd', c => {
       if (c.op !== 'panel-hello' || !PANEL_KINDS.includes(c.kind)) return
-      sync()   // 設定視窗的大頭貼要用 asn:state 裡的自己的節點與視窗名
-      emit('asn:panel', { kind: c.kind, key: ui.panel[c.kind] })
+      sync()
+      emit('asn:panel', panelHello(c.kind))
       if (c.kind === 'setting') pushSettings()
       emit('asn:avatars', avatars.value)
     })
