@@ -608,7 +608,7 @@ export async function runCommand(opts, deps) {
       if (![...ALERT_CAUSES, ...LOCAL_ALERT_CAUSES].includes(opts.ackAlert)) return { code: 2, msg: `不認得的告警類別：${opts.ackAlert}` }
       const alerts = makeAlerts(opts, deps)
       let active = false
-      try { active = JSON.parse(deps.readFile(alertPathOf(opts))).alerts?.[opts.ackAlert]?.status === 'active' } catch { /* 沒有告警檔＝沒東西可清 */ }
+      try { active = JSON.parse(deps.readFile(alertPathOf(opts))).alerts?.[opts.ackAlert]?.status === 'active' } catch {}
       if (!active) return { code: 0, msg: `${opts.ackAlert} 目前沒有需要清的告警` }
       alerts.resolve(opts.ackAlert)
       deps.log(`--ack-alert：pid ${deps.pid} 清除告警 ${opts.ackAlert}，時間 ${new Date(deps.now()).toISOString()}`)
