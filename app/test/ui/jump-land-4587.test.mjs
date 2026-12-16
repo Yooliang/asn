@@ -45,6 +45,15 @@ test('#4587 跳轉判定有界：貼齊邊界校正不動就停，幀數與校�
   assert.equal(action, 'done')
   assert.ok(state.frame <= JUMP_LAND_LIMITS.maxFrames, `最多檢查 ${JUMP_LAND_LIMITS.maxFrames} 幀，實際 ${state.frame}`)
   assert.ok(corrections <= JUMP_LAND_LIMITS.maxCorrections)
+  let centeredState = jumpLandStart()
+  let centeredAction = 'wait'
+  for (let frame = 0; frame < 200 && centeredAction !== 'done'; frame++) {
+    const step = jumpLandStep(centeredState, { top: frame * 10, offset: 0 })
+    centeredState = step.state
+    centeredAction = step.action
+  }
+  assert.equal(centeredAction, 'done')
+  assert.ok(centeredState.frame <= 180, `置中但一直移動最多檢查 180 幀，實際 ${centeredState.frame}`)
   assert.equal(jumpLandStep(jumpLandStart(), { gone: true }).action, 'done')
   assert.equal(jumpLandStep(jumpLandStart(), { top: Number.NaN, offset: 10 }).action, 'done')
 })

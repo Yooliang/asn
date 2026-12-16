@@ -9,6 +9,7 @@ export function jumpLandStep(state, sample, limits = JUMP_LAND_LIMITS) {
   if (!sample || sample.gone || !Number.isFinite(sample.top) || !Number.isFinite(sample.offset)) return { action: 'done', state: next }
   next.still = sample.top === state.lastTop ? state.still + 1 : 0
   next.lastTop = sample.top
+  if (next.frame >= limits.maxFrames) return { action: 'done', state: next }
   const off = Math.abs(sample.offset) > limits.tolerancePx
   if (!off) return { action: next.still >= limits.stableFrames - 1 ? 'done' : 'wait', state: next }
   if (next.awaitTop !== null) {
@@ -20,7 +21,7 @@ export function jumpLandStep(state, sample, limits = JUMP_LAND_LIMITS) {
       return { action: 'done', state: next }
     }
   }
-  if (next.frame >= limits.maxFrames || next.corrections >= limits.maxCorrections) return { action: 'done', state: next }
+  if (next.corrections >= limits.maxCorrections) return { action: 'done', state: next }
   if (next.frame < limits.minFrames || next.still < limits.stableFrames - 1) return { action: 'wait', state: next }
   next.corrections++
   next.awaitTop = sample.top
