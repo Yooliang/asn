@@ -49,12 +49,12 @@ export function applyLaunchStuck(pending, tracks, rows) {
     if (!s) {
       if (!p.stuck || !row || (row.status !== 'ok' && row.status !== 'unconfirmed')) return p
       changed = true
-      return { ...p, stuck: '', gaveUp: false, firstNotSent: false, psm: OPENING_TEXT }
+      return { ...p, stuck: '', gaveUp: false, firstNotSent: false, firstLater: false, psm: OPENING_TEXT }
     }
     const code = s.code || 'unknown'
-    if (p.stuck === code && p.gaveUp === s.gaveUp && p.firstNotSent === s.firstNotSent) return p
+    if (p.stuck === code && p.gaveUp === s.gaveUp && p.firstNotSent === s.firstNotSent && Boolean(p.firstLater) === s.firstLater) return p
     changed = true
-    return { ...p, stuck: code, gaveUp: s.gaveUp, firstNotSent: s.firstNotSent, psm: stuckShortOf(code) }
+    return { ...p, stuck: code, gaveUp: s.gaveUp, firstNotSent: s.firstNotSent, firstLater: s.firstLater, psm: stuckShortOf(code) }
   })
   return changed ? next : pending
 }
