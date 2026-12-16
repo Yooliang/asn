@@ -46,20 +46,9 @@ const topicRows = md => tableOf(md, TOPIC_HEAD)?.map(({ cells: c, line }) => ({ 
 const prefixRows = md => tableOf(md, PREFIX_HEAD)?.map(({ cells: c, line }) => ({ form: unquote(c[0]), raw: c[0], count: c[1], rule: c[2], n: c.length, line }))
 const noTable = head => [`${DOC} 找不到表頭逐字是「| ${head.join(' | ')} |」的表`]
 
-// ---------- 後台寄出的種類：從 supabase/migrations/*.sql 取 ----------
-// 資料庫異動檔是歷史紀錄，舊檔不會改，所以取的是「所有檔案加起來」。三種寫法各自怎麼抓：
-//  寫法一（字面值）：public.asn_relay_send_notice(p_node, 'login', …) → 第二個參數是單引號字串，就是種類。
-//  寫法二（case 對應）：第二個參數是 case … end → 只取 then／else 後面的字面值；
-//    when 後面拿來比對的值不取（例如 forward_stuck_manual 是呼叫端傳進來的參數值，不是種類）。
-//  寫法三（'notice:x' 常數）：完整的單引號字串 'notice:<種類>'，例如 v_kind constant text := 'notice:bridge'。
-//    查詢條件、網頁不收的清單裡同樣的字面值也一併抓（寧可多抓）。
-// 看不懂的寫法（第二個參數是變數、'notice:' 後面接了別的變數…）不略過，直接報錯，逼人回來更新這裡的取法。
-// 多抓到、其實沒在寄的，在 NOT_SENT 明確排除並寫原因（表一那一列要刪掉或改成「舊名」）。
 const NOT_SENT = new Map([
-  // ['種類代碼', '為什麼不算後台在寄'],
 ])
 const FORMS = ['字面值', 'case 對應', "'notice:x' 常數"]
-// 掃一個檔：found＝抓到的種類（哪一種寫法、在哪裡），unknown＝看不懂的寫法
 function scanSql(rel, raw) {
   const src = stripSqlComments(raw), found = [], unknown = []
   const at = i => `${rel} 第 ${lineOf(src, i)} 行`
