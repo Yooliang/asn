@@ -17,6 +17,9 @@ from datetime import datetime, timedelta, timezone
 
 DEFAULT_RELAY_URL = "https://relay.myasn.app"
 LEGACY_RELAY_URL = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
+OFFICIAL_RELAY_HOSTS = frozenset(
+    urllib.parse.urlparse(url).hostname
+    for url in (DEFAULT_RELAY_URL, LEGACY_RELAY_URL))
 DEFAULT_PUBLIC_CONFIG_URL = "https://asnmessenger.web.app/link/config.mjs"
 DEFAULT_DYNAMIC_CREDENTIALS_DIR = "/opt/muse/skills/custom-connector-setup/bin"
 SECRET_CONFIG_FIELDS = {"relay_key", "api_key", "key", "token", "password", "cookie", "bell_topic"}
@@ -277,6 +280,29 @@ def subscription_status_text(config):
     return result.stdout or ""
 
 
+def upload_url_allowed(url, config):
+    if not url:
+        return False
+    try:
+        parsed = urllib.parse.urlparse(url)
+        port = parsed.port
+    except ValueError:
+        return False
+    relay = urllib.parse.urlparse(config.relay_url)
+    try:
+        relay_port = relay.port
+    except ValueError:
+        return False
+    if parsed.hostname == relay.hostname:
+        default = {"https": 443, "http": 80}
+        return (parsed.scheme == relay.scheme
+                and (port or default.get(parsed.scheme))
+                == (relay_port or default.get(relay.scheme)))
+    return (parsed.scheme == "https" and port in (None, 443)
+            and parsed.hostname in OFFICIAL_RELAY_HOSTS
+            and relay.hostname in OFFICIAL_RELAY_HOSTS)
+
+
 def upload_attachments(paths, config):
     if len(paths) > 4:
         raise ValueError("too_many_attachments")
@@ -293,8 +319,7 @@ def upload_attachments(paths, config):
                            body={"kind": "image", "mime": "image/webp", "name": name, "bytes": len(raw)})
         att_id = init.get("id") if isinstance(init, dict) else None
         url = init.get("upload_url") if isinstance(init, dict) else None
-        host = urllib.parse.urlparse(url).hostname if url else None
-        if status >= 400 or not att_id or host != config.relay_host():
+        if status >= 400 or not att_id or not upload_url_allowed(url, config):
             raise ValueError(f"attach_init_failed:{name}")
         put = urllib.request.Request(url, data=raw, method="PUT")
         put.add_header("content-type", "image/webp")

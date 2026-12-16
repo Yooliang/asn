@@ -271,6 +271,50 @@ class PresenceTest(unittest.TestCase):
             self.assertEqual("審查 PR・免費週額度已用 36%", agent["detail"])
 
 
+class AttachmentTest(unittest.TestCase):
+    def upload(self, upload_url, relay_url="https://relay.myasn.app"):
+        config = asn.load_config(env={"ASN_RELAY_URL": relay_url})
+        calls = []
+        def fake_api(action, method="GET", body=None, query="", config=None):
+            calls.append(action)
+            if action == "attach_init":
+                return 200, {"id": "att-1", "upload_url": upload_url}
+            return 200, {"ok": True}
+        response = mock.MagicMock(status=200)
+        opener = mock.MagicMock()
+        opener.open.return_value.__enter__.return_value = response
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "photo.webp")
+            with open(path, "wb") as f:
+                f.write(b"RIFF\x04\x00\x00\x00WEBP")
+            with mock.patch.object(asn, "api", side_effect=fake_api), \
+                    mock.patch.object(asn.urllib.request, "build_opener",
+                                      return_value=opener):
+                result = asn.upload_attachments([path], config)
+        return result, calls
+
+    def test_4654_official_signed_upload_url_is_allowed(self):
+        for url in (
+                "https://etccgmkrosbzpltudlgt.supabase.co/storage/v1/upload/sign/x?token=t",
+                "https://etccgmkrosbzpltudlgt.supabase.co:443/storage/v1/upload/sign/x",
+                "https://relay.myasn.app/upload/x"):
+            with self.subTest(url=url):
+                (ids, labels), calls = self.upload(url)
+                self.assertEqual(["att-1"], ids)
+                self.assertEqual(["attach_init", "attach_commit"], calls)
+
+    def test_4654_unofficial_or_insecure_upload_url_is_refused(self):
+        for url in (
+                "https://evil.example.com/upload/x",
+                "https://other.supabase.co/storage/v1/upload/sign/x",
+                "http://etccgmkrosbzpltudlgt.supabase.co/storage/v1/upload/sign/x",
+                "https://etccgmkrosbzpltudlgt.supabase.co:8443/storage/v1/upload/sign/x",
+                "https://relay.myasn.app:8443/upload/x"):
+            with self.subTest(url=url):
+                with self.assertRaisesRegex(ValueError, "attach_init_failed"):
+                    self.upload(url)
+
+
 class BellTest(unittest.TestCase):
     def bell(self, kind):
         return {"event": "broadcast",
