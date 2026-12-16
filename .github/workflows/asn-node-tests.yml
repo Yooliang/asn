@@ -1,6 +1,6 @@
 name: ASN Node 測試
 
-# 只跑 app 的 Node 測試（#2370）。
+# 跑 app 的 Node 測試（#2370），最後一步跑 plugins/muse 的 Python 測試（#4479）。
 # 這些測試會讀到幾乎整個 repo 的檔（relay、tools、site、supabase、docs、.github…），
 # 用 paths 清單挑著跑一定會漏（#2360 只改運行手冊，沒人跑到讀它的測試，main 紅了），所以每張 PR、每次推 main 都跑，不篩路徑。
 # 不跑 cargo；需要建置成品的端到端測試在這裡照舊略過，由 asn-linux-build.yml 補跑。
@@ -52,3 +52,6 @@ jobs:
       # 新增的 supabase/test 測試檔只要不是 _sql，自動被這一步選到；守門在 app/test/ui/ci-workflow-guard.test.mjs
       - name: 非 SQL 的後端測試（supabase/test）
         run: node ci/run-root-tests.mjs --exclude=_sql,login_domains --timeout=60
+
+      - name: Muse 外掛測試（plugins/muse）
+        run: python3 -m unittest discover -s plugins/muse/test
