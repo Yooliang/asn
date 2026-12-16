@@ -5,7 +5,8 @@ import { cancelLaunch, trackLaunch } from '../../ui/lib/mobile/launch-track.mjs'
 import { LAUNCH_ACTION_TEXT, isFinalLaunch, launchStage } from '../../ui/lib/launch/launch-stage.mjs'
 import { applyLaunchStuck } from '../../ui/lib/partner/partner.mjs'
 import { collectLaunchFailures } from '../../ui/lib/partner/partner-launch-notify.mjs'
-import { makeMobileLaunchApi } from '../../ui/lib/core/tauri.mjs'
+import { makeMobileLaunchApi, transport } from '../../ui/lib/core/tauri.mjs'
+import { host, setHost } from '../../ui/lib/core/host.mjs'
 import { TRANSPORT_METHODS } from '../../ui/shells/transports.mjs'
 
 const ID = '11111111-1111-1111-1111-111111111111'
@@ -124,4 +125,11 @@ test('#3891 發起端取消：手機走要本人簽章的指令，傳輸清單�
   await api.launchCancel(ID)
   assert.deepEqual(calls, [['android_launch_cancel', { id: ID }]])
   assert.ok(TRANSPORT_METHODS.launch.includes('launchCancel'))
+  const deskCalls = []
+  const origHost = host
+  setHost({ ...origHost, invoke: async (cmd, args) => { deskCalls.push([cmd, args]); return { ok: true } } })
+  try {
+    await transport.launchCancel(ID)
+  } finally { setHost(origHost) }
+  assert.deepEqual(deskCalls, [['relay_launch_cancel', { id: ID }]])
 })
