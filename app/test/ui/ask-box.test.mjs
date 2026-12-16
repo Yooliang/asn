@@ -109,6 +109,16 @@ test('不該出框：沒在等、剛按過、群組、沒開對話；電腦那�
   assert.deepEqual([done.mode, done.headLine, done.open, done.see], ['done', '', '', ''])
 })
 
+test('雲端夥伴等待、沒請求內容：不給開啟終端、也不寫請到那台，改寫直接打字回覆（#4774）', () => {
+  const [cloud] = buildFriends([{ id: 'Q', name: '雲端代理', kind: 'cloud', agents: [{ name: 'demo', status: 'waiting', partner_id: PID('Q', 'demo'), detail: '等你回答：要選哪個' }] }])
+  const reply = { mode: 'reply', tone: 'normal', title: 'demo 等待選擇', headLine: '', open: '', see: '', away: '在等你回覆，直接在下面打字回他' }
+  assert.deepEqual(boxView({ friend: cloud, canOpen: true }), reply)
+  assert.deepEqual(boxView({ friend: cloud, canOpen: false }), reply)
+  const [viewOnly] = list(row({ options: [] }))
+  assert.equal(boxView({ friend: cloud, ask: state({ cur: viewOnly }), canOpen: true }).mode, 'reply')
+  assert.equal(boxView({ friend: cloud, ask: state({ cur: REQ }), canOpen: false }).mode, 'choose')
+})
+
 test('現代外觀名牌：只換狀態那一段', () => {
   const plate = { name: 'demo', machine: '辦公室', state: '工作中', sub: '辦公室・工作中', busy: true, aria: 'demo，辦公室・工作中' }
   assert.deepEqual(plateWaiting(plate, '等待選擇'), { ...plate, state: '等待選擇', sub: '辦公室・等待選擇', busy: false, aria: 'demo，辦公室・等待選擇' })
