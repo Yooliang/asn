@@ -65,23 +65,42 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
     : null
   const viewerOpen = ref(false)
   let viewerId = ''
+  const closeViewerPane = () => {
+    const id = viewerId
+    if (!id) return
+    viewerId = ''
+    viewerOpen.value = false
+    paneOf(id)?.closeViewer?.()
+  }
   const photoSheet = sheetNav
     ? bindSheetBack({
       record: 'photo', nav: sheetNav.nav, push: sheetNav.push, gate: sheetNav.gate, isOpen: () => viewerOpen.value,
-      onBack: () => { if (!viewerOpen.value) return; viewerOpen.value = false; const id = viewerId; viewerId = ''; paneOf(id)?.closeViewer?.() },
+      onBack: () => { if (viewerOpen.value) closeViewerPane() },
     })
     : null
   const pushViewerRecord = () => {
     if (!photoSheet || viewerOpen.value || !viewerId || viewerId !== ui.active || paneOnly.value !== 'chat') return
-    if (photoSheet.open()) viewerOpen.value = true
+    if (photoSheet.open()) { viewerOpen.value = true; return }
+    if (sheetNav.gate.busy()) void sheetNav.gate.whenSettled().then(pushViewerRecord)
   }
   const onViewer = (id, open) => {
-    if (open) { viewerId = id; pushViewerRecord(); return }
+    if (open) {
+      const prev = viewerId
+      viewerId = id
+      if (prev && prev !== id) paneOf(prev)?.closeViewer?.()
+      pushViewerRecord()
+      return
+    }
     if (id !== viewerId) return
     viewerId = ''
     viewerOpen.value = false
   }
-  watch(paneOnly, pushViewerRecord)
+  watch(paneOnly, (v, prev) => {
+    if (v === '') { viewerOpen.value = false; return }
+    if (v === 'list' && prev === '') { closeViewerPane(); return }
+    pushViewerRecord()
+  })
+  if (sheetNav) watch(() => sheetNav.nav.sheet, s => { if (!s) pushViewerRecord() })
 
   const openOps = () => { if (!hasOps.value || usageOpen.value) return; void refreshOpsCtx(); opsOpen.value = true }
   const closeOps = () => { opsOpen.value = false }
@@ -129,7 +148,7 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const sinceUsage = () => pane.value?.usageSince?.()
 
   watch(() => friend.value?.id, () => {
-    if (viewerId && viewerId !== friend.value?.id) paneOf(viewerId)?.closeViewer?.()
+    if (viewerId && viewerId !== friend.value?.id && paneOnly.value !== '') closeViewerPane()
     pushViewerRecord()
     opsOpen.value = false
     usageOpen.value = false

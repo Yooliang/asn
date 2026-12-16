@@ -78,7 +78,7 @@ function usageRig({ pane = 'chat' } = {}) {
   const paneState = panes.get(CASE.friend.id)
   const api = useNarrowChat({
     ui, paneOnly, mergedTabs: ref([CASE.friend, other]), skin: ref('aero'), askBox: ref(null),
-    paneOf: id => panes.get(id) ?? paneState, opsCtx: computed(() => CASE.ctx), refreshOpsCtx() {}, runOp() {}, openGroup() {},
+    paneOf: id => panes.get(id), opsCtx: computed(() => CASE.ctx), refreshOpsCtx() {}, runOp() {}, openGroup() {},
     voice: { state: { mic: { phase: 'idle' }, tts: { error: '' } }, speak() {} },
     sheetNav: t.sheetNav,
   })
@@ -343,7 +343,10 @@ test('#4291 第 2 項寬版開大圖不推記錄，縮到窄版才補推；別�
     assert.deepEqual([t.nav.sheet, t.depth(), t.records('photo')], ['usage', base + 1, 0], '抽屜開著不疊第二筆')
     t.press()
     await settle()
-    assert.deepEqual([t.closedViewers, t.nav.sheet, t.depth(), t.env.column], [[], '', base, 'chat'], '返回鍵只收抽屜，不誤關大圖')
+    assert.deepEqual([t.closedViewers, t.nav.sheet, t.depth(), t.records('photo'), t.env.column], [[], 'photo', base + 1, 1, 'chat'], '返回鍵只收抽屜、不誤關大圖，抽屜收起後補推大圖那一筆')
+    t.press()
+    await settle()
+    assert.deepEqual([t.closedViewers, t.nav.sheet, t.depth(), t.pending(), t.env.column], [[CASE.friend.id], '', base, 0, 'chat'], '第二下返回只關大圖、人還在對話')
   } finally { t.end() }
   const inactive = usageRig()
   try {
@@ -355,6 +358,86 @@ test('#4291 第 2 項寬版開大圖不推記錄，縮到窄版才補推；別�
     await settle()
     assert.deepEqual([inactive.nav.sheet, inactive.depth(), inactive.records('photo')], ['photo', base + 1, 1], '切到那位時補推一筆')
   } finally { inactive.end() }
+})
+
+test('#4291 第 2 項窄版看大圖拉寬視窗：只退記錄、大圖留著，縮回窄版補推；回名單才關大圖', async () => {
+  const t = usageRig()
+  try {
+    const base = t.depth()
+    t.api.onViewer(CASE.friend.id, true)
+    await settle()
+    assert.deepEqual([t.nav.sheet, t.depth()], ['photo', base + 1], '前提：窄版開大圖推一筆')
+    t.paneOnly.value = ''
+    await settle()
+    assert.deepEqual([t.closedViewers, t.pending()], [[], 1], '變寬版只叫退記錄，不關大圖')
+    t.flush()
+    await settle()
+    assert.deepEqual([t.closedViewers, t.nav.sheet, t.depth(), t.records('photo')], [[], '', base, 0], '寬版記錄退乾淨、大圖還開著')
+    t.paneOnly.value = 'chat'
+    await settle()
+    assert.deepEqual([t.closedViewers, t.nav.sheet, t.depth(), t.records('photo')], [[], 'photo', base + 1, 1], '縮回窄版補推一筆')
+    t.press()
+    await settle()
+    assert.deepEqual([t.closedViewers, t.nav.sheet, t.depth(), t.env.column], [[CASE.friend.id], '', base, 'chat'], '返回鍵只關大圖、人還在對話')
+  } finally { t.end() }
+  const list = usageRig()
+  try {
+    const base = list.depth()
+    list.api.onViewer(CASE.friend.id, true)
+    await settle()
+    list.paneOnly.value = 'list'
+    await settle()
+    assert.deepEqual([list.closedViewers, list.pending()], [[CASE.friend.id], 1], '回名單關大圖並叫退記錄')
+    list.flush()
+    await settle()
+    assert.deepEqual([list.nav.sheet, list.depth(), list.records('photo')], ['', base, 0], '回名單記錄退乾淨')
+  } finally { list.end() }
+})
+
+test('#4291 第 2 項關大圖後記錄還沒退完就重開：退完補推一筆，返回鍵只關大圖', async () => {
+  const t = usageRig()
+  try {
+    const base = t.depth()
+    t.api.onViewer(CASE.friend.id, true)
+    await settle()
+    t.api.onViewer(CASE.friend.id, false)
+    await settle()
+    assert.equal(t.pending(), 1, '前提：關大圖叫了退一筆、還沒退完')
+    t.api.onViewer(CASE.friend.id, true)
+    await settle()
+    assert.deepEqual([t.nav.sheet, t.depth()], ['photo', base + 1], '舊記錄還在，推不進新的一筆')
+    t.flush()
+    await settle()
+    assert.deepEqual([t.closedViewers, t.nav.sheet, t.depth(), t.records('photo'), t.env.column], [[], 'photo', base + 1, 1, 'chat'], '舊記錄退完補推一筆、大圖沒被誤關')
+    t.press()
+    await settle()
+    assert.deepEqual([t.closedViewers, t.nav.sheet, t.depth(), t.env.column], [[CASE.friend.id], '', base, 'chat'], '返回鍵只關大圖、人還在對話')
+  } finally { t.end() }
+})
+
+test('#4291 第 2 項另一窗格也開大圖：先關舊窗格的大圖，只留一筆記錄；找不到窗格不誤關別人', async () => {
+  const t = usageRig()
+  try {
+    const base = t.depth()
+    t.api.onViewer('P/other', true)
+    await settle()
+    assert.deepEqual([t.nav.sheet, t.depth()], ['', base], '前提：不是正在看的那位開大圖不推記錄')
+    t.api.onViewer(CASE.friend.id, true)
+    await settle()
+    assert.deepEqual([t.closedViewers, t.nav.sheet, t.depth(), t.records('photo')], [['P/other'], 'photo', base + 1, 1], '覆寫時先關舊窗格的大圖，新的一筆照推')
+    t.press()
+    await settle()
+    assert.deepEqual([t.closedViewers, t.nav.sheet, t.depth(), t.env.column], [['P/other', CASE.friend.id], '', base, 'chat'], '返回鍵只關現在這張大圖')
+  } finally { t.end() }
+  const ghost = usageRig()
+  try {
+    const base = ghost.depth()
+    ghost.api.onViewer('P/ghost', true)
+    await settle()
+    ghost.ui.active = 'P/ghost'
+    await settle()
+    assert.deepEqual([ghost.closedViewers, ghost.nav.sheet, ghost.depth(), ghost.pending()], [[], '', base, 0], '找不到那個窗格就不關任何人的大圖、不推記錄')
+  } finally { ghost.end() }
 })
 
 test('#4291 清單頁真的接上：配對流程交給 bindNarrowClaimBack，用窄版那一份返回記錄', () => {
