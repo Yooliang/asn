@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { skinCss } from '../skin-css.mjs'
-import { EMPTY_PINS, MAX_PINS, PIN_LIMIT_TEXT, isPinned, mergePins, normalizePins, pinChat, pinMenuLabel, pinnedRows, sortPinned, togglePin, unpinChat, validChatId } from '../../ui/lib/chat/chat-pins.mjs'
+import { EMPTY_PINS, MAX_PINS, PIN_LIMIT_TEXT, isPinned, mergePins, normalizePins, pinChat, pinMenuItem, pinMenuLabel, pinnedRows, sortPinned, togglePin, unpinChat, validChatId } from '../../ui/lib/chat/chat-pins.mjs'
 import * as chatPinsModule from '../../ui/lib/chat/chat-pins.mjs'
 import { normalizePrefs } from '../../ui/lib/mobile/mobile.mjs'
 import { createRowPress, rowPressBind } from '../../ui/lib/roster/row-press.mjs'
@@ -46,6 +46,20 @@ test('isPinned／選單字：釘著寫「取消釘選」，沒釘寫「釘選」
   assert.equal(isPinned(null, a('x')), false)
   assert.equal(pinMenuLabel(s, a('x')), '取消釘選')
   assert.equal(pinMenuLabel(s, a('z')), '釘選')
+})
+test('#4463 釘選選單：已釘滿時沒釘的那列停用並說明，已釘的取消照常、不滿照常', () => {
+  const full = pinAll(Array.from({ length: MAX_PINS }, (_, i) => a(`夥伴${i}`)))
+  assert.deepEqual(pinMenuItem(full, a('新夥伴')), { label: '釘選', ok: false, why: `已釘滿 ${MAX_PINS} 個，先取消一個` })
+  assert.deepEqual(pinMenuItem(full, a('夥伴3')), { label: '取消釘選', ok: true, why: '' })
+  assert.deepEqual(pinMenuItem(pinAll([a('x')]), a('z')), { label: '釘選', ok: true, why: '' })
+  const list = read('ui/pages/list/list.html')
+  assert.match(list, /buddy-why-pin/)
+  assert.match(list, /room-why-pin/)
+})
+test('#4463 釘選選單：灰的按了不動作、選單不關', () => {
+  const menu = read('ui/pages/list/buddy-menu.mjs')
+  assert.match(menu, /export function buddyMenuTogglePin\(\) \{ if \(buddyPin\.value\.ok\) onBuddyMenuPick/)
+  assert.match(menu, /export function roomMenuTogglePin\(\) \{ if \(!roomPin\.value\.ok\) return;/)
 })
 test('togglePin：釘 → 取消 → 釘，回報按完之後是不是釘著', () => {
   const a = togglePin(EMPTY_PINS, 'room:r1', 100)
