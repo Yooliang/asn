@@ -574,7 +574,7 @@
     "app/src-tauri/src/launch/term/plan_file.rs": 6,
     "app/src-tauri/src/launch/term/plan_file_tests.rs": 6,
     "app/src-tauri/src/launch/term/port_impl.rs": 1,
-    "app/src-tauri/src/launch/term/prompt.rs": 39,
+    "app/src-tauri/src/launch/term/prompt.rs": 41,
     "app/src-tauri/src/launch/term/read.rs": 19,
     "app/src-tauri/src/launch/term/remote_guard_tests.rs": 15,
     "app/src-tauri/src/launch/term/screen_actions.rs": 50,
