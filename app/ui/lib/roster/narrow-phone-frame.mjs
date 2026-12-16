@@ -1,6 +1,7 @@
 import { indicatorPos, tabDot, tabLabel, tabList } from '../mobile/mobile.mjs'
 import { PAGE_TAB, pageIcon } from '../mobile/mobile-fourth.mjs'
 import { tabIcon } from '../chat/line-icons.mjs'
+import { restoreMobileTab } from '../chat/session.mjs'
 
 export const PHONE_TAB_OF_DESK = Object.freeze({ partners: 'list', chats: 'chats', settings: 'me', notice: 'notice' })
 export const DESK_TAB_OF_PHONE = Object.freeze({ list: 'partners', chats: 'chats', me: 'settings', notice: 'notice', [PAGE_TAB]: 'notice' })
@@ -14,6 +15,13 @@ export const narrowPhoneLabel = (t, fourthLabel) => tabLabel(t, fourthLabel || '
 const borrowedIcon = (page, acctTab) => pageIcon(page, acctTab) || (page?.kind === 'setting' ? page.cat : '')
 export const narrowPhoneIcon = (t, fourthPage, acctTab) => (t === PAGE_TAB ? borrowedIcon(fourthPage, acctTab) : tabIcon(t))
 export const narrowPhoneDot = (t, { chats = 0, partners = false, notice = 0, update = false } = {}) => tabDot(t, { chats: chats + (partners ? 1 : 0), notice, update })
+export const narrowSaveTab = (chatShown, top) => phoneTabOf(chatShown ? 'chats' : top)
+export const narrowRestoreTop = raw => (typeof raw === 'string' && raw ? deskTabOf(restoreMobileTab(raw)) : '')
+export function rememberNarrowTab({ saved, now, pick, save, watch }) {
+  const back = narrowRestoreTop(saved)
+  if (back) pick(back)
+  watch(now, key => { if (key) save(key) })
+}
 export const narrowPlusPick = op => (['create', 'join', 'launch'].includes(op) ? op : '')
 
 export function narrowRosterPlan({ narrow, skin, groupDim, tab } = {}) {
