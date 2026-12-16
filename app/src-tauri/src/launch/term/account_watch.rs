@@ -25,6 +25,24 @@ impl AccountWatch {
         self.told.retain(|id| ids.contains(&id.as_str()));
     }
 
+    fn watch_unseen(&mut self, (id, name): (&str, &str), noticed: &[(String, PartnerId)], text: &str, now: u64, note: &dyn Fn(u64, &str)) {
+        match crate::launch::claude_screen::other_account_unseen(text) {
+            Some(tail) => {
+                if self.unseen.insert(id.to_string()) {
+                    note(now, &format!("終端 {id} 停在換帳號的畫面但認不得，沒有按；最後 {} 行（帳號已遮成字母）：", tail.len()));
+                    for l in &tail {
+                        note(now, &format!("  {l}"));
+                    }
+                    let partner_id = noticed.iter().find(|(row, _)| row == id).map(|(_, partner)| partner.clone());
+                    auto::push_notice(auto::Notice { label: name.to_string(), partner_id, continued: false });
+                }
+            }
+            None => {
+                self.unseen.remove(id);
+            }
+        }
+    }
+
     #[cfg(any(headless_term, test))]
     fn tell_held(&mut self, (id, name): (&str, &str), noticed: &[(String, PartnerId)], now: u64, note: &dyn Fn(u64, &str)) {
         if !self.menu.held(id, now) || !self.told.insert(id.to_string()) {
@@ -36,12 +54,11 @@ impl AccountWatch {
     }
 
     pub(super) fn tell_only(&mut self, (id, name): (&str, &str), noticed: &[(String, PartnerId)], text: &str, now: u64, note: &dyn Fn(u64, &str)) {
-        let on_menu = crate::launch::claude_screen::other_account_screen(text).is_some() || crate::launch::claude_screen::other_account_unseen(text).is_some();
-        if !on_menu {
+        self.watch_unseen((id, name), noticed, text, now, note);
+        if crate::launch::claude_screen::other_account_screen(text).is_none() {
             self.told.remove(id);
-            return;
         }
-        if !self.told.insert(id.to_string()) {
+        if crate::launch::claude_screen::other_account_menu(text).is_none() || !self.told.insert(id.to_string()) {
             return;
         }
         note(now, &format!("終端 {id} 停在換帳號的畫面，沒有替本人按（提示和帳號設定的自動選都關著），通知本人"));
@@ -73,20 +90,7 @@ impl AccountWatch {
         if crate::launch::claude_screen::other_account_screen(text).is_none() {
             self.told.remove(id);
         }
-        match crate::launch::claude_screen::other_account_unseen(text) {
-            Some(tail) => {
-                if self.unseen.insert(id.to_string()) {
-                    note(now, &format!("終端 {id} 停在換帳號的畫面但認不得，沒有按；最後 {} 行（帳號已遮成字母）：", tail.len()));
-                    for l in &tail {
-                        note(now, &format!("  {l}"));
-                    }
-                    auto::push_notice(auto::Notice { label: name.to_string(), partner_id: partner_of(), continued: false });
-                }
-            }
-            None => {
-                self.unseen.remove(id);
-            }
-        }
+        self.watch_unseen((id, name), noticed, text, now, note);
         auto_pressed
     }
 }
