@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { FIRST_NOT_SENT_MARK, GAVE_UP_MARK, stuckFromRow, stuckTextOf } from '../../ui/lib/launch/stuck-where.mjs'
 import { STUCK_SCREENS } from '../../ui/lib/launch/stuck-screens.mjs'
 import { launchProgressView } from '../../ui/lib/mobile/mobile-launch.mjs'
+import { applyLaunchStuck, pendingFriend } from '../../ui/lib/partner/partner.mjs'
+import { remotePendingView } from '../../ui/lib/launch/open-wait.mjs'
 
 const row = (code, detail = `${GAVE_UP_MARK}；${FIRST_NOT_SENT_MARK}`) => ({ id: 'L1', status: 'unconfirmed', stuck_code: code, detail })
 
@@ -22,5 +24,18 @@ test('#4491 其他代號照舊說視窗還開著', () => {
     if (code === 'no_window') continue
     const text = stuckTextOf(stuckFromRow(row(code)), '小乙')
     assert.ok(text.endsWith('已停止等待，那扇視窗還開著。第一句話沒有送出，看完畫面後請自己再送。'), `${code}：${text}`)
+  }
+})
+
+test('#4491 開到別台、還沒進名單的那一列點進去：no_window 不說視窗還開著，其他代號照舊', () => {
+  const pend = pendingFriend({ node: 'n9', device: '大機', name: '小乙', profileId: 'claude', mode: 'window', t0: 1 })
+  for (const { code } of STUCK_SCREENS) {
+    const [friend] = applyLaunchStuck([pend], [{ id: 'L1', pendingId: pend.id }], [row(code)])
+    for (const avail of [true, false, null]) {
+      const { label, note } = remotePendingView(friend, { hasView: true, hasInput: true, avail })
+      const all = label + note
+      if (code === 'no_window') assert.ok(all.includes('已停止等待。第一句話沒有送出。') && !all.includes('還開著') && !all.includes('看完畫面'), all)
+      else assert.ok(all.includes('已停止等待，那扇視窗還開著。第一句話沒有送出，看完畫面後請自己再送。'), `${code}：${all}`)
+    }
   }
 })

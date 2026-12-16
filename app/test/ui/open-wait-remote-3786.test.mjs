@@ -46,7 +46,7 @@ test('卡在確認畫面：標題旁寫停在哪，說明講怎麼做；放棄�
   const unk = remotePendingView({ ...stuck, stuck: 'unknown' }, ready)
   assert.equal(unk.note, '', '標題旁已經是同一句，說明不重複')
   assert.equal(unk.label, '停在一個認不得的畫面，要打開來看才知道。')
-  assert.equal(remotePendingView({ ...stuck, stuck: 'no_window', gaveUp: true, firstNotSent: false }, ready).note, STUCK_TEXT.gaveUp, '重複的那句拿掉，放棄那句留著')
+  assert.equal(remotePendingView({ ...stuck, stuck: 'no_window', gaveUp: true, firstNotSent: false }, ready).note, STUCK_TEXT.stopped, '重複的那句拿掉，放棄那句留著（找不到視窗時不說還開著，#4491）')
   assert.equal(remotePendingView({ ...stuck, stuck: 'no_window' }, ready).note, '')
   assert.equal(remotePendingView({ ...stuck, stuck: 'no_window' }, ready).button, '', '找不到視窗：不放看畫面')
 })

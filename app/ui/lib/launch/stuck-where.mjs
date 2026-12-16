@@ -60,12 +60,17 @@ export function stuckFromRow(row) {
   return { code, gaveUp, firstNotSent: gaveUp && detail.includes(FIRST_NOT_SENT_MARK) }
 }
 
+export function stuckTailOf({ code, stuck = code, gaveUp, firstNotSent }) {
+  if (!gaveUp) return ''
+  const gone = NO_VIEW_CODES.includes(stuck)
+  const stopped = gone ? STUCK_TEXT.stopped : STUCK_TEXT.gaveUp
+  if (!firstNotSent) return stopped
+  return stopped + (gone ? STUCK_TEXT.firstNotSentGone : STUCK_TEXT.firstNotSent)
+}
+
 export function stuckTextOf(s, name) {
   if (!s) return ''
   const head = s.code ? stuckLineOf(s.code, name) : ''
-  const gone = NO_VIEW_CODES.includes(s.code)
-  const stopped = gone ? STUCK_TEXT.stopped : STUCK_TEXT.gaveUp
-  const unsent = gone ? STUCK_TEXT.firstNotSentGone : STUCK_TEXT.firstNotSent
-  const tail = s.gaveUp ? [stopped, s.firstNotSent ? unsent : ''].filter(Boolean).join('') : ''
+  const tail = stuckTailOf(s)
   return head ? head + tail : `「${name}」${tail}`
 }
