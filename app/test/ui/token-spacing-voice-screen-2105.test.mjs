@@ -35,7 +35,7 @@ function withoutSpVarFallbacks(value) {
 
 function hardcodedPx(value) {
   const withoutSpVars = withoutSpVarFallbacks(value)
-  return [...withoutSpVars.matchAll(/(?<![\w.])(\d+(?:\.\d+)?px)\b/gi)].map(m => m[1])
+  return [...withoutSpVars.matchAll(/(?<![\w.])((?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px)\b/gi)].map(m => m[1])
 }
 
 function spacingTokenClasses(css) {
@@ -51,6 +51,16 @@ function spacingTokenClasses(css) {
 
 function usesClass(text, cls) {
   return new RegExp(`(?<![\\w-])${cls}(?![\\w-])`).test(text.replaceAll('location.search', 'location'))
+}
+
+function loadsKitCss(html) {
+  const bare = html.replace(/<!--[\s\S]*?(?:--!?>|$)/g, '')
+  return /<link\b(?:[^>"']|"[^"]*"|'[^']*')*?(?<![\w:-])href\s*=\s*(?:"(?:[^"]*\/)?themes\/base\/kit\.css(?:[?#][^"]*)?\s*"|'(?:[^']*\/)?themes\/base\/kit\.css(?:[?#][^']*)?\s*'|(?:[^\s"'`=<>]*\/)?themes\/base\/kit\.css(?:[?#][^\s"'`=<>]*)?(?=[\s/>]))/i.test(bare)
+}
+
+function kitlessClassViolations(html, files, classes) {
+  if (loadsKitCss(html)) return []
+  return files.flatMap(({ file, text }) => classes.filter(cls => usesClass(text, cls)).map(cls => `${file} 用到 ${cls}`))
 }
 
 function scan(css) {
@@ -79,10 +89,15 @@ test('#2105 voice-screen 間距：等於 token 值的寫死 px 歸零，token �
   assert.ok(found.px.length <= 8, `間距寫死 px 剩 ${found.px.length} 處，高於遷移後的 8 處（遷移前 12 處）`)
 })
 
-test('#2105 間距掃描規則：只看 padding／margin／gap，只有 var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，px 大小寫與小數寫法正規化後比對', () => {
+test('#2105 間距掃描規則：只看 padding／margin／gap，只有 var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，px 大小寫、小數與科學記號寫法正規化後比對', () => {
   assert.deepEqual(scan('.a{padding:8px 10px;margin-top:4px;gap:6px}').exact.map(d => d.px), ['8px', '4px'])
   assert.deepEqual(scan('.a{padding:12PX;margin:4.0px;gap:16.00Px;row-gap:24.000pX}').exact.map(d => d.px), ['12PX', '4.0px', '16.00Px', '24.000pX'])
   assert.deepEqual(scan('.a{padding:12.5px;margin:4.5PX;gap:8.1px}').exact, [])
+  assert.deepEqual(scan('.a{padding:12e0px;margin:1.2e1px;gap:.12e2px;row-gap:1200e-2px}').exact.map(d => d.px), ['12e0px', '1.2e1px', '.12e2px', '1200e-2px'])
+  assert.deepEqual(scan('.a{padding:12E+0PX;margin:.4e1px;gap:400e-2px;row-gap:0.16e2px}').exact.map(d => d.px), ['12E+0PX', '.4e1px', '400e-2px', '0.16e2px'])
+  assert.deepEqual(scan('.a{padding:var(--x,12e0px);margin:calc(12e0px);gap:var(--sp-3,12e0px)}').exact.map(d => d.px), ['12e0px', '12e0px'])
+  assert.deepEqual(scan('.a{padding:12.5e0px;margin:125e-1px;gap:.125e2px}').exact, [])
+  assert.deepEqual(scan('.a{padding:12.5e0px;margin:125e-1px;gap:.125e2px}').px.map(d => d.px), ['12.5e0px', '125e-1px', '.125e2px'])
   assert.deepEqual(scan('.a{PADDING:12px;Margin-Top:4PX}').exact.map(d => d.px), ['12px', '4PX'])
   assert.deepEqual(scan('.a{padding:var(--sp-2,8px) var(--sp-3);border:8px solid red;font-size:12px;width:16px}').exact, [])
   assert.deepEqual(scan('.a{padding:VAR( --sp-3 , 12px )}').exact, [])
@@ -117,7 +132,7 @@ test('#2105 載入 voice-screen 的頁面都有載入定義 token 的 kit.css（
   const loading = pages.filter(f => read(`ui/pages/${f}`).includes('parts/voice-screen.css'))
   assert.ok(loading.length >= 2, `只找到 ${loading.length} 個載入 voice-screen.css 的頁面`)
   for (const f of loading) {
-    assert.ok(read(`ui/pages/${f}`).includes('themes/base/kit.css'), `${f} 用了 var(--sp-…) 卻沒載入 kit.css`)
+    assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--sp-…) 卻沒載入 kit.css`)
   }
   const spClasses = spacingTokenClasses(read('ui/parts/voice-screen.css'))
   assert.ok(spClasses.length >= 4, `只從 voice-screen.css 導出 ${spClasses.length} 個用到 var(--sp-…) 的 class，守門可能是空的`)
@@ -128,13 +143,24 @@ test('#2105 載入 voice-screen 的頁面都有載入定義 token 的 kit.css（
     .filter(f => fs.statSync(path.join(toastDir, f)).isFile())
     .map(f => `ui/pages/toast/${f}`)
   assert.ok(toastFiles.includes('ui/pages/toast/toast.html') && toastFiles.length >= 2, `只找到 ${toastFiles.length} 個 toast 檔`)
-  const toastLoadsKit = read('ui/pages/toast/toast.html').includes('themes/base/kit.css')
-  if (!toastLoadsKit) {
-    for (const file of toastFiles) {
-      const text = read(file)
-      for (const cls of spClasses) {
-        assert.ok(!usesClass(text, cls), `${file} 用到 ${cls}，toast 還沒載入 kit.css，要先讓 toast 載入 kit.css 才能用`)
-      }
-    }
-  }
+  const violations = kitlessClassViolations(
+    read('ui/pages/toast/toast.html'),
+    toastFiles.map(file => ({ file, text: read(file) })),
+    spClasses,
+  )
+  assert.deepEqual(violations, [], 'toast 還沒載入 kit.css，要先讓 toast 載入 kit.css 才能用遷移的間距規則')
+})
+
+test('#2105 toast kit.css 判定：註釋裡的假連結不算載入，子目錄用到 voice-screen 照樣抓，真 link 才跳過 class 掃描', () => {
+  const files = [{ file: 'ui/pages/toast/sub/probe.js', text: '<div class="voice-screen">' }]
+  const expected = ['ui/pages/toast/sub/probe.js 用到 voice-screen']
+  assert.deepEqual(kitlessClassViolations('<!-- themes/base/kit.css -->', files, ['voice-screen']), expected)
+  assert.deepEqual(kitlessClassViolations('<!-- <link rel="stylesheet" href="../../themes/base/kit.css"> -->', files, ['voice-screen']), expected)
+  assert.equal(loadsKitCss('themes/base/kit.css'), false)
+  assert.equal(loadsKitCss('<link data-href="../../themes/base/kit.css">'), false)
+  assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css.evil">'), false)
+  assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css">'), true)
+  assert.equal(loadsKitCss("<link href='../../themes/base/kit.css'>"), true)
+  assert.equal(loadsKitCss('<LINK HREF=../../themes/base/kit.css>'), true)
+  assert.deepEqual(kitlessClassViolations('<link rel="stylesheet" href="../../themes/base/kit.css">', files, ['voice-screen']), [])
 })
