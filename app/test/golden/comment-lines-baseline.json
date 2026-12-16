@@ -468,7 +468,7 @@
     "app/src-tauri/src/headless.rs": 69,
     "app/src-tauri/src/inbox_mode.rs": 40,
     "app/src-tauri/src/inbox_mode/tests.rs": 19,
-    "app/src-tauri/src/launch/auto_continue.rs": 27,
+    "app/src-tauri/src/launch/auto_continue.rs": 26,
     "app/src-tauri/src/launch/auto_continue_tests.rs": 6,
     "app/src-tauri/src/launch/auto_resume.rs": 106,
     "app/src-tauri/src/launch/auto_resume/key_tests.rs": 13,

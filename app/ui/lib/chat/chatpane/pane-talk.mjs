@@ -15,6 +15,7 @@ import { githubUrl, refOf, refRange, refTip } from '../msg-ref.mjs'
 import { clearAndFocus, focusCompose, focusComposeNow } from './focus.mjs'
 import { codeOf, copyOut } from '../copy-actions.mjs'
 import { NOTICE_CHAT_LEAD, noticeChatBody, noticeScreen } from '../../notice/notice.mjs'
+import { createJumpLand } from '../jump-land.mjs'
 
 const { nextTick, ref, watch, computed, onBeforeUnmount, onMounted } = Vue
 
@@ -66,16 +67,24 @@ export function usePaneTalk({
     const cancelReply = () => clearAndFocus(replying, composeEl)
     const msgQuote = m => m?.reply ?? splitQuote(m?.text).quote
     const noteFor = text => tell('jump_note', { text })
+    const jumpLand = createJumpLand()
+    onBeforeUnmount(() => jumpLand.stop())
+    watch(() => props.friend?.id, () => jumpLand.stop())
+    const landJump = el => {
+      setHoldUntil(Date.now() + 1500)
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      jumpLand.start(msgsEl.value, el, { onActive: () => setHoldUntil(Date.now() + 400) })
+      el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400)
+    }
     function jumpTo(m, i) {
       const q = msgQuote(m)
       const at = findQuoted(props.log, i, q, { meName: props.me.nick })
       const el = at >= 0 ? msgsEl.value?.querySelector(`[data-i="${at}"]`) : null
       if (!el) { noteFor('找不到原訊息，可能在更早的紀錄。'); return }
       untell('jump_note')
-      el.scrollIntoView({ block: 'center', behavior: 'smooth' })
-      el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400)
+      landJump(el)
     }
-    const flashEl = el => { setHoldUntil(Date.now() + 1500); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400) }
+    const flashEl = el => landJump(el)
     const seqEl = n => { const at = props.log.findIndex(m => m?.seq === n); return at >= 0 ? msgsEl.value?.querySelector(`[data-i="${at}"]`) : null }
     async function jumpToSeq(n) {
       const owner = fid()
