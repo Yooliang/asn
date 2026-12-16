@@ -347,7 +347,23 @@ export const LOGIN_LOST_TEXT = Object.freeze({
   who: (label, self) => (self ? `這台（${label}）` : label),
 })
 
-/** 設備列切不過去時，寫在設備名下方的原因：每種都說清楚、說怎麼辦（#2110；電腦、手機同一份） */
+export const SWITCH_BLOCK_TEXT = Object.freeze({
+  gone: '這台已經不在清單裡，請重新整理後再試。',
+  current: '這台已經在用這個帳號。',
+  offline: '那台現在離線，等它上線再切換。',
+  busy: '這台正在切換，請等結果。',
+})
+
+export function switchRowBlocked(rows, node) {
+  const row = (Array.isArray(rows) ? rows : []).find(r => r.node === node)
+  if (!row) return SWITCH_BLOCK_TEXT.gone
+  if (row.state === 'switch') return ''
+  if (row.state === 'current') return SWITCH_BLOCK_TEXT.current
+  if (row.state === 'offline') return SWITCH_BLOCK_TEXT.offline
+  if (row.state === 'busy') return SWITCH_BLOCK_TEXT.busy
+  return row.reason || DEVICE_BLOCK_REASON.unknown
+}
+
 export const DEVICE_BLOCK_REASON = Object.freeze({
   vendor: '這個服務不能切換',
   phone: '手機不能切換帳號',

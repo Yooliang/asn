@@ -105,9 +105,15 @@ export function createSwitchTracker({ state, log = () => {}, sleep = ms => new P
   let counter = 0
   const put = (key, v) => { state[key] = v }
   const clearLater = (key, seq) => setTimer(() => { if (state[key]?.seq === seq) delete state[key] }, okMs)
-  async function press({ key, label, run, reload = async () => {}, synced = () => true }) {
+  async function press({ key, label, run, reload = async () => {}, synced = () => true, blocked = '' }) {
     if (!key || state[key]?.phase === 'busy') return state[key] ?? null
     const seq = ++counter
+    if (blocked) {
+      log('[帳號切換] 目標不在可切換清單，沒有送出：', key, blocked)
+      put(key, { phase: 'fail', text: SWITCH_RESULT_TEXT.fail(blocked), seq })
+      clearLater(key, seq)
+      return state[key]
+    }
     put(key, { phase: 'busy', text: '', seq })
     const note = (text, cancel = null) => {
       const cur = state[key]

@@ -93,7 +93,7 @@ import { installView } from '../../lib/launch/agent-install.mjs'
 import { reloginSnap } from '../../lib/account/relogin-flow.mjs'
 import { GUIDE_TEXT } from '../../lib/device/new-computer-guide.mjs'
 import { NewGuideCard } from '../../lib/device/new-computer-guide-view.mjs'
-import { accountDeviceRows, nodeLabelOf, rosterQuotaFor, rosterView, selfClaudeQuota } from '../../lib/account/account-roster.mjs'
+import { accountDeviceRows, nodeLabelOf, rosterQuotaFor, rosterView, selfClaudeQuota, switchRowBlocked } from '../../lib/account/account-roster.mjs'
 import {
   isDeviceOnline, moveDevice, removeDevice, reorderDevice, restoreDevice, showDevice, visibleRows
 } from '../../lib/device/device-order.mjs'
@@ -276,11 +276,12 @@ const app = createApp({
       const vendor = v?.vendor === 'grok' ? 'grok' : 'claude'
       const email = String(v?.email ?? ''), node = String(v?.node ?? '')
       if (!email || !node) return
-      const nowCurrent = () => {
+      const rowsNow = () => {
         const acc = (myAccounts.value?.vendors ?? []).find(x => x.key === vendor)?.accounts.find(a => String(a.account).trim().toLowerCase() === email.trim().toLowerCase())
-        return accountDeviceRows(deviceTree.value, vendor, email, acc?.usedOn).find(r => r.node === node)?.current === true
+        return accountDeviceRows(deviceTree.value, vendor, email, acc?.usedOn)
       }
-      return accounts.switchRow({ vendor, email, node, label: String(v?.label ?? ''), self: node === info.node, synced: nowCurrent })
+      const nowCurrent = () => rowsNow().find(r => r.node === node)?.current === true
+      return accounts.switchRow({ vendor, email, node, label: String(v?.label ?? ''), self: node === info.node, synced: nowCurrent, blocked: switchRowBlocked(rowsNow(), node) })
     }
     const deviceAcctTitleText = computed(() => deviceAcctTitle(deviceAcct.label))
     const deviceAcctSubmit = () => { const v = deviceAcctView.value; if (v.canSwitch) void accounts.remoteSwitch(v.switchEmail) }

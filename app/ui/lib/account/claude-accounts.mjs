@@ -225,11 +225,9 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
       return { ok: true }
     } catch (e) { return { ok: false, fail: { error: e } } } finally { s.busy = false }
   }
-  // 帳號卡設備列的「切換」（電腦）：該列顯示「切換中…」→ 結果在那一列下方原位顯示 → 重讀列表直到那一列變成「使用中」（#2111 ③、#2110）。
-  // synced＝呼叫端用目前畫面的資料判斷那一列是不是已經是「使用中」
   const tracker = createSwitchTracker({ state: s.rowSwitch, log, sleep, now, pollMs })
-  const switchRow = ({ vendor, email, node, label, self = false, synced }) => tracker.press({
-    key: switchRowKey(vendor, email, node), label,
+  const switchRow = ({ vendor, email, node, label, self = false, synced, blocked = '' }) => tracker.press({
+    key: switchRowKey(vendor, email, node), label, blocked,
     run: note => (self ? switchLocalCore(vendor, email) : switchRemoteCore(node, email, vendor, undefined, note)),
     reload: async () => {
       if (self) { await refresh(); void report() } else await loadReports([node])
