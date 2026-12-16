@@ -3,9 +3,9 @@ import { isAsnWindow, withoutAsn } from './roster.mjs'
 import { uniqueStrings } from '../core/value.mjs'
 import { applyDeviceOrder } from '../device/device-order.mjs'
 import { deviceNameOf, unnamedLabelOf } from '../device/device-known.mjs'
-import { ACTIVITY_LEVELS, activityRank, levelOf, needsYouFirst } from './activity.mjs'
+import { ACTIVITY_LEVELS, STATUS_GROUP_LEVELS, activityRank, levelOf, needsYouFirst } from './activity.mjs'
 import { isArchived } from '../partner/archive.mjs'
-import { DEVICE_TAB_MAX, deviceTabs, displayVendorKey, engineKey, engineLabel, engineRank, groupInDevice, shortOf } from './tabs.mjs'
+import { DEVICE_TAB_MAX, ENGINE_GROUP_KEYS, deviceTabs, displayVendorKey, engineKey, engineLabel, engineRank, groupInDevice, shortOf } from './tabs.mjs'
 
 export const DIMS = [{ key: 'status', label: '活躍度' }, { key: 'engine', label: '廠商' }, { key: 'device', label: '設備' }]
 export const DEFAULT_DIMS = { tabDim: 'device', groupDim: 'status' }
@@ -16,7 +16,6 @@ const STATUS_LIST = ACTIVITY_LEVELS
 // 分組可選的維度：除了分頁用掉的那個，剩下兩個
 export const groupOptions = (tabDim, skin) => (skin === 'line' ? DIMS : DIMS.filter(d => d.key !== tabDim))
 
-// 把任意設定值整理成合法組合：分組跟分頁相同時，自動改成剩下兩個裡的第一個
 export const applyGroupOrder = (groups, groupOrder) => { const rank = new Map(uniqueStrings(groupOrder).map((k, i) => [k, i])); return rank.size ? groups.map((g, i) => ({ g, i })).sort((a, b) => (rank.get(a.g.key) ?? rank.size + a.i) - (rank.get(b.g.key) ?? rank.size + b.i)).map(x => x.g) : groups }
 export function normalizeDims({ tabDim, groupDim, skin, groupOrder } = {}) {
   const t = KEYS.includes(tabDim) ? tabDim : DEFAULT_DIMS.tabDim
@@ -32,6 +31,18 @@ export function loadDims(saved) {
   return normalizeDims({ tabDim: 'device', groupDim: s.groupMode === 'engine' ? 'engine' : 'status' })
 }
 export const withTabDim = (cur, tabDim) => normalizeDims({ ...cur, tabDim })
+export const groupOrderRows = (groupDim, groupOrder) => {
+  const base = groupDim === 'status' ? STATUS_GROUP_LEVELS.map(([k, label]) => ({ key: `status:${k}`, label }))
+    : groupDim === 'engine' ? ENGINE_GROUP_KEYS.map(k => ({ key: `engine:${k}`, label: engineLabel(k) })) : []
+  return applyGroupOrder(base, groupOrder)
+}
+export const moveGroupOrder = (groupDim, groupOrder, key, dir) => {
+  const keys = groupOrderRows(groupDim, groupOrder).map(r => r.key)
+  const i = keys.indexOf(key), j = i + dir
+  if (i < 0 || j < 0 || j >= keys.length) return keys
+  ;[keys[i], keys[j]] = [keys[j], keys[i]]
+  return keys
+}
 export const dimsToSave = (cur = {}) => ({ tabDim: cur.tabDim, groupDim: cur.groupDim, groupOrder: uniqueStrings(cur.groupOrder) })
 
 const online = f => f.status !== 'offline'

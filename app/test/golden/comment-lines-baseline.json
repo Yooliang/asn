@@ -1839,7 +1839,7 @@
     "app/ui/lib/rooms/room-poll-counter.mjs": 5,
     "app/ui/lib/roster/activity.mjs": 15,
     "app/ui/lib/roster/ctabs.mjs": 26,
-    "app/ui/lib/roster/dims.mjs": 14,
+    "app/ui/lib/roster/dims.mjs": 13,
     "app/ui/lib/roster/menu-place.mjs": 16,
     "app/ui/lib/roster/merge.mjs": 27,
     "app/ui/lib/roster/narrow-back.mjs": 22,

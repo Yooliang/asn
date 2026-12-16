@@ -75,7 +75,7 @@ export const ITEM_NEEDS = build(
   group([], 'bubble', 'file.me.bubble'),
   group([], 'tabDim', 'file.me.tabDim'),
   group([], 'groupDim', 'file.me.groupDim'),
-  group([], 'file.me.groupOrder'),
+  group([], 'groupOrder', 'file.me.groupOrder'),
   group([], 'app.usage-bar', 'file.local.asnUsageBar'),
   group([], 'avatar-style', 'file.local.asnAvatarStyle'),
   group(['desktopToast'], 'notify', 'file.me.notify'),
