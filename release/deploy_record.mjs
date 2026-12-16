@@ -73,7 +73,7 @@ function sideState(git, tags, side, sha, touched) {
   if (!latest) return touched ? 'unknown' : 'none'
   if (!latest.done) return 'unknown'
   ensureCommit(git, latest.done, tagName(side, latest.time, 'done'))
-  return git(['diff', '--name-only', '--no-renames', '-z', latest.done, sha, '--', side.dir])
+  return git(['diff', '--name-only', '--no-renames', '-z', `${latest.done}...${sha}`, '--', side.dir])
     .split('\0').some(f => f && !isTestCiOrDoc(f)) ? 'not-deployed' : 'deployed'
 }
 

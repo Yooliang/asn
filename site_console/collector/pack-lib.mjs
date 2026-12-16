@@ -1,7 +1,7 @@
 import { BY_HAND, CAN_ALL, EVERY_TIME, hasLabel, headChecks, labelProblem, mainState, reviewProblems, tipOf, whyNot } from './pack-rules.mjs';
 import { LABEL } from './queries.mjs';
 
-export const MAX = 5;
+export const SIZE = 5;
 export const WATCH = 25;
 export const PREFIX = 'pack/';
 export const OWN_PREFIX = 'pack/auto-';
@@ -38,8 +38,8 @@ function pick(prs, conflicts, main, can) {
     return { node, why: [...new Set([...whyNot(node, can), ...(denied ? [BY_HAND] : []), ...(clashed ? ['這個版本剛才併不進包，等它更新或主線動過再試'] : [])])] };
   });
   const ok = rows.filter((r) => !r.why.length);
-  const full = ok.slice(MAX).map((r) => ({ n: r.node.number, why: `這一包滿 ${MAX} 張了，等下一包` }));
-  return { picked: ok.slice(0, MAX).map((r) => r.node), skipped: [...rows.filter((r) => r.why.length).map((r) => ({ n: r.node.number, why: r.why.join('、') })), ...full] };
+  const full = ok.slice(SIZE).map((r) => ({ n: r.node.number, why: `這一包滿 ${SIZE} 張了，等下一包` }));
+  return { picked: ok.slice(0, SIZE).map((r) => r.node), skipped: [...rows.filter((r) => r.why.length).map((r) => ({ n: r.node.number, why: r.why.join('、') })), ...full] };
 }
 
 
@@ -81,7 +81,7 @@ export const numbersOf = (pack) => [...(pack?.n ? [pack.n] : []), ...(pack?.prs 
 
 export function toWatch({ packs, labeled }, rawState, turn = 0) {
   const opened = packs.nodes.flatMap((r) => r.associatedPullRequests.nodes).map((p) => p.number);
-  const first = [...new Set([...numbersOf(withDefaults(rawState).pack), ...opened])].slice(0, WATCH - MAX);
+  const first = [...new Set([...numbersOf(withDefaults(rawState).pack), ...opened])].slice(0, WATCH - SIZE);
   const rest = labeled.nodes.map((p) => p.number).filter((n) => !first.includes(n));
   const room = WATCH - first.length;
   const from = rest.length > room ? (Math.imul(turn, 0x9e3779b1) >>> 8) % rest.length : 0;
@@ -109,6 +109,7 @@ export function decide({ prs, commits }, rawState, can = CAN_ALL) {
   const { picked, skipped } = pick(prs, state.conflicts, main, can);
   if (!picked.length) return done({ act: 'idle', why: skipped.length ? '貼了標籤的都還不能進包' : `沒有貼「${LABEL}」的 PR`, skipped });
   if (main.state === 'red') return done({ act: 'mainRed', failed: main.failed, picked, skipped });
+  if (picked.length < SIZE) return done({ act: 'idle', why: `湊滿 ${SIZE} 張才開包，現在能進包的只有 ${picked.length} 張：${refs(picked)}`, skipped });
   return done({ act: 'open', picked, skipped });
 }
 
