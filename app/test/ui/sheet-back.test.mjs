@@ -1,5 +1,6 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { chatNav, initialNav } from '../../ui/lib/mobile/mobile.mjs'
 import { createMobileNav } from '../../ui/lib/mobile/mobile-nav.mjs'
@@ -8,7 +9,7 @@ import { AsnReloginDrawer } from '../../ui/parts/relogin-drawer.mjs'
 
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 const V = probe.Vue
-const { bindSheetBack } = await import('../../ui/lib/mobile/sheet-back.mjs')
+const { afterSheetRecord, bindSheetBack } = await import('../../ui/lib/mobile/sheet-back.mjs')
 after(() => { delete globalThis.history; probe.unmount() })
 
 const settle = async () => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await V.nextTick() } }
@@ -150,4 +151,42 @@ test('#1763 R3 真的重新登入流程接真的導覽：按系統返回鍵＝�
     assert.deepEqual([flow.state.active, R.nav.sheet, R.nav.chat, R.depth(), R.backs()], [false, '', true, 1, 1])
     assertNoEl(m, '.m-ops', '抽屜收掉了')
   } finally { m.unmount() }
+})
+
+test('afterSheetRecord：不是那一筆記錄（或沒有導覽）就立刻做，是那一筆就等它退完才做一次', async () => {
+  const ran = []
+  afterSheetRecord(null, 'ops', () => ran.push('no-nav'))
+  afterSheetRecord(undefined, 'group', () => ran.push('no-nav-group'))
+  const other = V.reactive({ sheet: 'usage' })
+  afterSheetRecord(other, 'ops', () => ran.push('other'))
+  assert.deepEqual(ran, ['no-nav', 'no-nav-group', 'other'])
+  const ops = V.reactive({ sheet: 'ops' })
+  afterSheetRecord(ops, 'ops', () => ran.push('ops'))
+  await settle()
+  assert.deepEqual(ran, ['no-nav', 'no-nav-group', 'other'], 'ops 那一筆還在，先不做')
+  ops.sheet = 'partner-op'
+  await settle()
+  assert.deepEqual(ran.at(-1), 'ops')
+  ops.sheet = ''
+  await settle()
+  assert.equal(ran.filter(x => x === 'ops').length, 1, '只做一次')
+  const group = V.reactive({ sheet: 'group' })
+  afterSheetRecord(group, 'group', () => ran.push('group'))
+  await settle()
+  assert.equal(ran.includes('group'), false, 'group 那一筆還在，先不做')
+  group.sheet = ''
+  await settle()
+  assert.equal(ran.at(-1), 'group')
+})
+
+test('afterSheetRecord 是等記錄退完的唯一出口：ops 與 group 兩邊都走它，沒有各自的實作', () => {
+  const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const narrowChat = read('../../ui/pages/list/use-narrow-chat.mjs')
+  const chatOpen = read('../../ui/pages/list/chat-open.mjs')
+  const claimBack = read('../../ui/pages/list/narrow-claim-back.mjs')
+  const sheetBack = read('../../ui/lib/mobile/sheet-back.mjs')
+  assert.match(narrowChat, /afterSheetRecord\(sheetNav\?\.nav, 'ops',/)
+  assert.match(chatOpen, /afterSheetRecord\(narrowSheetNav, 'group',/)
+  for (const src of [narrowChat, chatOpen, claimBack]) assert.doesNotMatch(src, /afterOpsRecord|afterGroupRecord/)
+  assert.equal((sheetBack.match(/function afterSheetRecord/g) ?? []).length, 1)
 })
