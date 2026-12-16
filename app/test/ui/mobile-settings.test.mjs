@@ -12,8 +12,8 @@ const THIS = fileURLToPath(import.meta.url), NAME = 'mobile' + 'CatSummary'
 import { normalizeNav, pageNav, tabNav } from '../../ui/lib/mobile/mobile.mjs'
 
 test('分類：只放手機有的設定，鍵、名稱、圖示都沿用電腦版的分類定義', () => {
-  assert.deepEqual(MOBILE_SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'cloud', 'look', 'notify', 'voice', 'update', 'about'])
-  assert.deepEqual(SETTING_SHEET_KEYS, ['me', 'advanced', 'cloud', 'look', 'notify', 'voice', 'update', 'about'])
+  assert.deepEqual(MOBILE_SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'cloud', 'look', 'notify', 'update', 'about'])
+  assert.deepEqual(SETTING_SHEET_KEYS, ['me', 'advanced', 'cloud', 'look', 'notify', 'update', 'about'])
   assert.ok(!MOBILE_SETTING_KEYS.includes('known'), '認得的電腦已併進設備頁')
   const rows = mobileSettingRows({})
   assert.deepEqual(rows.map(r => r.key), MOBILE_SETTING_KEYS)
@@ -34,7 +34,7 @@ const rowSummary = (key, s) => mobileSettingRows(s).find(r => r.key === key).sum
 test('摘要：每列一行目前值；欄位缺少不丟錯', () => {
   assert.equal(rowSummary('me', { name: '擁有者', hasUpload: true }), '擁有者、已上傳大頭貼')
   assert.equal(rowSummary('me', { name: '  ', hasUpload: false }), '自動產生的大頭貼')
-  assert.equal(rowSummary('notify', { vibrateNudge: true, vibrateMsg: false }), '對方傳震動時震動：開、新訊息輕震：關')
+  assert.equal(rowSummary('notify', { vibrateNudge: true, vibrateMsg: false }), '對方傳震動時震動：開、新訊息輕震：關、自動念：關')
   assert.equal(rowSummary('update', {}), '這個版本不提供自動檢查')
   assert.equal(rowSummary('about', { version: '0.1.72' }), '版本 0.1.72')
   assert.equal(rowSummary('about', {}), '版本')
@@ -59,8 +59,8 @@ test('手機專屬的說法：帳號 0 個、外觀只列外觀名、震動、�
   assert.equal(rowSummary('look', { skin: 'modern', mode: 'merged' }), '現代 Flat')
   assert.equal(rowSummary('look', {}), '復古 Aero')
   assert.ok(catSummary('look', { skin: 'modern', mode: 'merged' }).includes('自訂（Aero 風）'))
-  assert.equal(rowSummary('notify', { vibrateNudge: false, vibrateMsg: true }), '對方傳震動時震動：關、新訊息輕震：開')
-  assert.equal(catSummary('notify', { notify: { toast: true }, vibrateNudge: true }), notifySummary({ toast: true }), '電腦版不讀手機的震動欄位')
+  assert.equal(rowSummary('notify', { vibrateNudge: false, vibrateMsg: true, ttsAuto: true }), '對方傳震動時震動：關、新訊息輕震：開、自動念：開')
+  assert.equal(catSummary('notify', { notify: { toast: true }, vibrateNudge: true }), `${notifySummary({ toast: true })}、自動念：關`, '電腦版不讀手機的震動欄位')
   assert.equal(catSummary('update', { autoCheck: true, updateText: '不應出現' }), '自動檢查：開', '電腦版不讀手機的更新欄位')
   assert.equal(catSummary('update', { updateText: '給手機的句子' }, { mobile: true }), '給手機的句子')
 })

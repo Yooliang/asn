@@ -13,12 +13,12 @@ import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../h
 
 const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
-test('分類：十二類（設備與帳號拆成設備、帳號；進階設定排在帳號後；雲端代理併進設備頁）、順序與鍵固定、標題與圖示都有、鍵不重複', () => {
-  assert.deepEqual(SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'look', 'notify', 'voice', 'window', 'launch', 'usage', 'update', 'about'])
-  assert.deepEqual(SETTING_CATS.map(c => c.title), ['個人', '設備', '帳號', '進階設定', '外觀', '提醒與聲音', '語音', '視窗與系統匣', '啟動設定', '用量', '更新', '關於'])
+test('分類：十一類（設備與帳號拆成設備、帳號；進階設定排在帳號後；雲端代理併進設備頁；語音併進提醒與聲音）、順序與鍵固定、標題與圖示都有、鍵不重複', () => {
+  assert.deepEqual(SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'look', 'notify', 'window', 'launch', 'usage', 'update', 'about'])
+  assert.deepEqual(SETTING_CATS.map(c => c.title), ['個人', '設備', '帳號', '進階設定', '外觀', '提醒與聲音', '視窗與系統匣', '啟動設定', '用量', '更新', '關於'])
   assert.equal(new Set(SETTING_KEYS).size, SETTING_CATS.length)
   for (const c of SETTING_CATS) assert.ok(/^M[0-9A-Za-z .,-]+$/.test(c.icon), `${c.key} 圖示`)
-  assert.equal(catByKey('voice').title, '語音')
+  assert.equal(catByKey('voice').title, '提醒與聲音', '舊的「語音」入口指到提醒與聲音')
   assert.equal(catByKey('nope'), null)
 })
 
@@ -41,11 +41,10 @@ test('摘要：照目前的值顯示', () => {
   assert.equal(catSummary('accounts', { devices: [{ online: true }], accountCount: 2, accountCurrent: 'a@x.test' }), '2 個帳號，使用中：a@x.test')
   const look = catSummary('look', { frame: 'native', mode: 'merged', dpMode: 'side', toolbar: 'top', bubble: 'bubble', tabDim: 'device', groupDim: 'status' })
   assert.ok(look.includes('Windows 原生'), look)
-  assert.ok(look.includes('分頁依設備、分組依活躍度'), look)   // #1547：分頁依、分組依併進外觀的摘要
-  assert.equal(catSummary('notify', { notify: { toast: true, msg: true, nudge: false, file: false } }), '右下角通知、通知聲音')
-  assert.equal(catSummary('notify', { notify: { toast: false, msg: false, nudge: false, file: false } }), '全部關閉')
-  assert.equal(catSummary('voice', { voiceEnabled: false }), '念出訊息尚未啟用')
-  assert.equal(catSummary('voice', { voiceEnabled: true, ttsAuto: true, sttLang: 'en' }), '自動念：開、輸入語言：英文')
+  assert.ok(look.includes('分頁依設備、分組依活躍度'), look)
+  assert.equal(catSummary('notify', { notify: { toast: true, msg: true, nudge: false, file: false } }), '右下角通知、通知聲音、自動念：關')
+  assert.equal(catSummary('notify', { notify: { toast: false, msg: false, nudge: false, file: false }, ttsAuto: true }), '全部關閉、自動念：開')
+  assert.equal(catSummary('voice', { voiceEnabled: false, notify: { toast: true } }), '右下角通知、念出訊息尚未啟用')
   assert.equal(catSummary('window', { closeTo: 'tray', trayOk: true, autostartSupported: true, autostartOn: true }), '關閉時縮到系統匣、開機啟動：開')
   assert.equal(catSummary('window', { closeTo: 'tray', trayOk: false, autostartSupported: false }), '關閉時結束程式', '建不起系統匣＝一律結束')
   assert.equal(catSummary('launch', { maxPerHour: 6, cwdCount: 3 }), '每小時上限 6 個、白名單 3 個資料夾')
@@ -108,8 +107,7 @@ test('設定表單：每一類都轉得出來，各類原本的項目都在', as
     accounts: ['現在讀不到帳號列表'],
     advanced: ['換帳號、交接、提示、外掛', '與 ASN 互通'],
     look: ['視窗外框', '視窗模式', '頭像模式', '工具列位置', '文字底色', '分頁依', '分組依'],
-    notify: ['右下角通知', '通知聲音', '震動聲音', '收到檔案聲音'],
-    voice: ['念出訊息的聲音', '收到新訊息自動念', '語音輸入的語言', '語音辨識模型', '下載語音辨識', '曉曉', '尚未安裝'],
+    notify: ['右下角通知', '通知聲音', '震動聲音', '收到檔案聲音', '念出訊息的聲音', '收到新訊息自動念', '語音輸入的語言', '語音辨識模型', '下載語音辨識', '曉曉', '尚未安裝'],
     window: ['關閉視窗時', '登入時自動啟動 ASN'],
     launch: ['別的設備一小時最多替這台開', '可以開新夥伴的資料夾', 'Claude Code', '先安裝 Gemini CLI'],
     usage: ['重新整理', '不是帳單', '更新於 14:05', '今天', '約 $1.20', 'claude-opus-4-5', '價目依 Anthropic 官方公開定價'],
@@ -160,13 +158,13 @@ test('設定表單：照目前的值顯示（選中項、勾選、數字、文�
     assertNoEl(m, 'details.set-adv', '#3821：啟動設定最下面不再有「進階」')
     for (const bad of ['密碼小幫手', 'SSH_ASKPASS', 'GIT_ASKPASS', '複製路徑']) assert.ok(!m.container.innerHTML.includes(bad), bad)
   })
-  await withCat('voice', off, (m) => assert.ok(seen(m).includes('念出訊息要由維護者在後台啟用')))
+  await withCat('notify', off, (m) => assert.ok(seen(m).includes('念出訊息要由維護者在後台啟用')))
 })
 
 test('設定表單：通知四個開關照目前的值顯示', async () => {
   const st = fullState(); st.notify = { toast: false, msg: true, nudge: false, file: true }
   await withCat('notify', st, (m) => {
-    assert.deepEqual(checks(m), [['右下角通知', false], ['通知聲音', true], ['震動聲音', false], ['收到檔案聲音', true]])
+    assert.deepEqual(checks(m), [['右下角通知', false], ['通知聲音', true], ['震動聲音', false], ['收到檔案聲音', true], ['收到新訊息自動念', false]])
     assert.ok(!seen(m).includes('音效'))
   })
 })

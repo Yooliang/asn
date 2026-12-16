@@ -194,7 +194,7 @@ test('#1853 每個設定指令在名單視窗的樞紐（list.js）都有 case',
 test('還原驗證：刪掉一列（指令、手機偏好、分類）→ 報缺列', () => {
   assert.ok(kinds(dropRow(doc, 'autostart')).has('op-missing'))
   assert.ok(kinds(dropRow(doc, 'prefs.push')).has('pref-missing'))
-  assert.ok(kinds(dropRow(doc, 'cat.voice')).has('cat-missing'))
+  assert.ok(kinds(dropRow(doc, 'cat.notify')).has('cat-missing'))
 })
 
 test('還原驗證：清單多寫一個程式沒有的指令／偏好／分類 → 報多出來', () => {
@@ -233,7 +233,7 @@ test('還原驗證：清空某個平台欄、平台欄只寫「無」、原因�
   assert.ok(kinds(editRow(doc, 'frame', COLS.web, '無')).has('platform-bad'))
   assert.ok(kinds(editRow(doc, 'frame', COLS.mobile, '無（同上）')).has('platform-bad'))
   assert.ok(kinds(editRow(doc, 'frame', COLS.desktop, '也許')).has('platform-bad'))
-  assert.ok(kinds(editRow(doc, 'cat.voice', COLS.web, '無')).has('platform-bad'))
+  assert.ok(kinds(editRow(doc, 'cat.notify', COLS.web, '無')).has('platform-bad'))
 })
 
 test('還原驗證：平台欄規則本身（parsePlatform）：只認「有」「無（平台）：原因」「無（未做）：原因」', () => {

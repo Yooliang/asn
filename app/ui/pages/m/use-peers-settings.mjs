@@ -284,7 +284,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
       voiceVoices.value = null; voiceVoicesFailed.value = false
       try { const r = await readVoices(); voiceVoicesFailed.value = !!r?.error; voiceVoices.value = phoneVoices(r?.voices) } catch (e) { console.info('[ASN] 讀聲音清單沒成功', String(e?.message ?? e)); voiceVoicesFailed.value = true; voiceVoices.value = [] }
     }
-    watch(settingCat, c => { if (c === 'voice') void loadVoiceVoices() })
+    watch(settingCat, c => { if (c === 'notify') void loadVoiceVoices() })
     const setVoicePref = patch => { prefs.voice = normalizeVoicePrefs({ ...prefs.voice, ...patch }) }
     const lookList = lookItems(capsAndroid, LOOK_CUSTOM.mobile), lookLayout = ATTRS_ANDROID.layout, setSkin = k => { prefs.skin = k }, fixedLook = MOBILE_FIXED_LOOK
     const updateList = PLAY_ITEMS, updateLayout = ATTRS_ANDROID.layout
