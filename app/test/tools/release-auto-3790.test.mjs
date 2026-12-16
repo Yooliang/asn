@@ -16,7 +16,7 @@ const goodPatch = [
   file('app/src-tauri/Cargo.lock', 'version = "0.3.30"', 'version = "0.3.31"'),
   'diff --git a/app/CHANGELOG.md b/app/CHANGELOG.md\n--- a/app/CHANGELOG.md\n+++ b/app/CHANGELOG.md\n@@ -1,2 +1,5 @@\n+## 0.3.31（2026-12-16）\n+\n+- 改善：甲\n x\n',
 ].join('')
-const pr = (over = {}) => ({ isCrossRepository: false, author: { login: 'release-bot' }, patch: goodPatch, state: 'OPEN', isDraft: false, title: 'release: 0.3.31', headRefName: 'release/0.3.31', headRefOid: HEAD, mergeable: 'MERGEABLE', labels: [], body: '## 說明\n更新說明', files: COMMIT_PATHS.map(path => ({ path })), statusCheckRollup: green, ...over })
+const pr = (over = {}) => ({ isCrossRepository: false, author: { login: 'release-bot' }, patch: goodPatch, state: 'OPEN', isDraft: false, title: 'release: 0.3.31', headRefName: 'release/0.3.31', headRefOid: HEAD, mergeable: 'MERGEABLE', labels: [], body: `## 說明\n範圍是 v0.3.30 之後到主線 ${'e'.repeat(40)}。\n更新說明`, files: COMMIT_PATHS.map(path => ({ path })), statusCheckRollup: green, ...over })
 
 test('#3790 版本 PR 條件都齊才放行，少一項就列出原因', () => {
   assert.deepEqual(mergeBlockers(pr(), { authors: AUTHORS }), [])
@@ -86,7 +86,7 @@ test('#3790 標籤計畫：電腦、Linux、手機三個，已有的略過', () 
 })
 
 const ok = { status: 0, stderr: '' }
-function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', tags = ['v0.3.30', 'linux-v0.3.30', 'android-v0.3.30'], open = [], view = pr(), merged = [], mergeStatus = 0, pushStatus = 0, issues = [], issueStatus = 0, issueListRaw = null, lag = false, lookupFails = false, updatedBranch = false } = {}) {
+function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', tags = ['v0.3.30', 'linux-v0.3.30', 'android-v0.3.30'], open = [], view = pr(), merged = [], mergeStatus = 0, pushStatus = 0, issues = [], issueStatus = 0, issueListRaw = null, lag = false, lookupFails = false, updatedBranch = false, rebasedBranch = false, mergesLookupFails = false } = {}) {
   const calls = []
   const w = { mainVersion, tags: [...tags], merged: [...merged] }
   const git = args => {
@@ -98,11 +98,11 @@ function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', 
       const at = args.at(-1)
       const START = 'e'.repeat(40)
       const NEWER = 'f'.repeat(40)
-      const table = { 'origin/main': lag ? NEWER : START, [`${MERGE}^1`]: lag ? NEWER : START, [`${MERGE}^2`]: HEAD }
+      const table = { 'origin/main': lag || rebasedBranch ? NEWER : START, [`${MERGE}^1`]: lag || rebasedBranch ? NEWER : START, [`${MERGE}^2`]: HEAD, [`${'e'.repeat(8)}^{commit}`]: START }
       return table[at] ? { ...ok, stdout: `${table[at]}\n` } : { status: 1, stdout: '', stderr: 'unknown' }
     }
-    if (args[0] === 'merge-base') return lookupFails ? { status: 1, stdout: '', stderr: 'bad' } : { ...ok, stdout: `${'e'.repeat(40)}\n` }
-    if (args[0] === 'rev-list') return { ...ok, stdout: args.includes('--merges') ? `${updatedBranch ? 1 : 0}\n` : '3\n' }
+    if (args[0] === 'merge-base') return lookupFails ? { status: 1, stdout: '', stderr: 'bad' } : { ...ok, stdout: `${(rebasedBranch ? 'f' : 'e').repeat(40)}\n` }
+    if (args[0] === 'rev-list') { if (mergesLookupFails && args.includes('--merges')) return { status: 1, stdout: '', stderr: 'bad' }; return { ...ok, stdout: args.includes('--merges') ? `${updatedBranch ? 1 : 0}\n` : '3\n' } }
     if (args[0] === 'ls-remote') return { ...ok, stdout: w.tags.map(t => `${'c'.repeat(40)}\trefs/tags/${t}`).join('\n') }
     if (args[0] === 'push') { if (!pushStatus) w.tags.push(args[2].split('/').pop()); return { status: pushStatus, stdout: '', stderr: 'denied' } }
     return { ...ok, stdout: '' }
@@ -112,7 +112,7 @@ function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', 
     if (args[0] === 'api') return { ...ok, stdout: 'release-bot\n' }
     if (args[0] === 'issue') return args[1] === 'list' ? { ...ok, stdout: issueListRaw ?? JSON.stringify(issues) } : { status: issueStatus, stdout: '', stderr: 'no issue' }
     if (args[1] === 'diff') return { ...ok, stdout: goodPatch }
-    if (args[1] === 'list' && args.includes('merged')) return { ...ok, stdout: JSON.stringify(w.merged.map(m => ({ isCrossRepository: cross, author: { login: author }, ...m }))) }
+    if (args[1] === 'list' && args.includes('merged')) return { ...ok, stdout: JSON.stringify(w.merged.map(m => ({ body: pr().body, isCrossRepository: cross, author: { login: author }, ...m }))) }
     if (args[1] === 'list') return { ...ok, stdout: JSON.stringify(open) }
     if (args[1] === 'view') return { ...ok, stdout: JSON.stringify({ ...view, author: { login: author }, isCrossRepository: cross }) }
     if (args[1] === 'merge') {
@@ -127,7 +127,7 @@ function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', 
 }
 const run = (x, extra = {}) => autoReleaseOnce({ git: x.git, gh: x.gh, log: m => x.log(m), tagCheck: x.tagCheck, ...extra })
 
-const REWRITE_BODY = '### 標題帶內部用語、沒進更新說明的單號\n- `改善：asn-cli 的 x` ← #11\n\n### 合併包有列、但找不到合併紀錄的單號\n#12（請人工確認要不要寫進更新說明）\n\n### 必填檢查\n- [x] x'
+const REWRITE_BODY = `範圍是 v0.3.30 之後到主線 ${'e'.repeat(40)}。\n` + '### 標題帶內部用語、沒進更新說明的單號\n- `改善：asn-cli 的 x` ← #11\n\n### 合併包有列、但找不到合併紀錄的單號\n#12（請人工確認要不要寫進更新說明）\n\n### 必填檢查\n- [x] x'
 
 test('#4521 內部用語與找不到紀錄的段落不再擋合併，只有官網收不下的「併之前要處理」擋', () => {
   assert.deepEqual(mergeBlockers(pr({ body: REWRITE_BODY }), { authors: AUTHORS }), [])
@@ -389,4 +389,57 @@ test('#4604 更新分支後人工合併：打標籤前擋下，不打標籤', ()
   assert.match(r.text, /版本分支併入過主線.*不打標籤/)
   assert.equal(x.calls.some(c => c.startsWith('git push')), false)
   assert.equal(x.tagCheckLog.length, 0)
+})
+
+test('#4604 版本 PR 用 rebase 更新分支（沒有合併提交）：起點不等於內文截止點，合併前擋下，不靜默', () => {
+  const x = world({ rebasedBranch: true, open: [{ number: 7, headRefName: 'release/0.3.31' }] })
+  const r = run(x)
+  assert.equal(r.status, 'blocked')
+  assert.match(r.text, /起點和內文的範圍截止點不一樣.*rebase.*更新說明可能沒列到.*重開/)
+  assert.equal(x.calls.some(c => /pr merge/.test(c)), false)
+})
+
+test('#4604 rebase 更新分支後人工合併：打標籤前擋下，不打標籤', () => {
+  const x = world({ rebasedBranch: true, mainVersion: '0.3.31', tags: ['v0.3.30'], merged: [{ number: 7, headRefName: 'release/0.3.31', mergeCommit: { oid: MERGE } }] })
+  const r = run(x)
+  assert.equal(r.status, 'waiting')
+  assert.match(r.text, /起點和內文的範圍截止點不一樣.*不打標籤/)
+  assert.equal(x.calls.some(c => c.startsWith('git push')), false)
+  assert.equal(x.tagCheckLog.length, 0)
+})
+
+test('#4604 內文沒有範圍截止點：合併前與打標籤前都擋，不靜默放行', () => {
+  const a = world({ open: [{ number: 7, headRefName: 'release/0.3.31' }], view: pr({ body: '## 說明\n更新說明' }) })
+  assert.equal(run(a).status, 'blocked')
+  assert.match(run(world({ open: [{ number: 7, headRefName: 'release/0.3.31' }], view: pr({ body: '## 說明\n更新說明' }) })).text, /讀不到版本 PR 內文的範圍截止點/)
+  assert.equal(a.calls.some(c => /pr merge/.test(c)), false)
+  const b = world({ mainVersion: '0.3.31', tags: ['v0.3.30'], merged: [{ number: 7, headRefName: 'release/0.3.31', mergeCommit: { oid: MERGE }, body: '## 說明\n更新說明' }] })
+  const rb = run(b)
+  assert.equal(rb.status, 'waiting')
+  assert.match(rb.text, /讀不到版本 PR 內文的範圍截止點.*不打標籤/)
+  assert.equal(b.calls.some(c => c.startsWith('git push')), false)
+})
+
+test('#4604 舊內文只有 8 碼截止點：解得開照樣放行，解不開就擋', () => {
+  const short = pr({ body: `範圍是 v0.3.30 之後到主線 ${'e'.repeat(8)}。` })
+  const a = world({ open: [{ number: 7, headRefName: 'release/0.3.31' }], view: short })
+  assert.equal(run(a).status, 'merged')
+  const bad = pr({ body: `範圍是 v0.3.30 之後到主線 ${'9'.repeat(8)}。` })
+  const b = world({ open: [{ number: 7, headRefName: 'release/0.3.31' }], view: bad })
+  const rb = run(b)
+  assert.equal(rb.status, 'blocked')
+  assert.match(rb.text, /讀不到版本 PR 內文的範圍截止點/)
+})
+
+test('#4604 查不到有沒有併入主線（rev-list 失敗）：合併前與打標籤前都擋，不靜默放行', () => {
+  const a = world({ mergesLookupFails: true, open: [{ number: 7, headRefName: 'release/0.3.31' }] })
+  const ra = run(a)
+  assert.equal(ra.status, 'blocked')
+  assert.match(ra.text, /查不到版本 PR 分支有沒有併入主線/)
+  assert.equal(a.calls.some(c => /pr merge/.test(c)), false)
+  const b = world({ mergesLookupFails: true, mainVersion: '0.3.31', tags: ['v0.3.30'], merged: [{ number: 7, headRefName: 'release/0.3.31', mergeCommit: { oid: MERGE } }] })
+  const rb = run(b)
+  assert.equal(rb.status, 'waiting')
+  assert.match(rb.text, /查不到版本分支有沒有併入主線.*不打標籤/)
+  assert.equal(b.calls.some(c => c.startsWith('git push')), false)
 })
