@@ -155,19 +155,8 @@ pub(super) static UNKNOWN_MENUS: Mutex<Vec<PartnerId>> = Mutex::new(Vec::new());
 
 #[cfg(any(feature = "gui", test))]
 pub fn askable(notices: &[PartnerNotice], unknown_menus: &[PartnerId]) -> Vec<PartnerId> {
-    let known = notices.iter().filter(|n| super::claude_screen::goes_to_phone(n.code) && !is_login_code(n.code)).filter_map(|n| n.partner_id.clone());
-    known.chain(unknown_menus.iter().cloned()).collect()
-}
-
-#[cfg(any(feature = "gui", test))]
-pub fn remote_askable(notices: &[PartnerNotice], unknown_menus: &[PartnerId]) -> Vec<PartnerId> {
     let known = notices.iter().filter(|n| super::claude_screen::goes_to_phone(n.code)).filter_map(|n| n.partner_id.clone());
     known.chain(unknown_menus.iter().cloned()).collect()
-}
-
-#[cfg(any(feature = "gui", test))]
-fn is_login_code(code: &str) -> bool {
-    code == super::claude_screen::status_code(super::claude_screen::ClaudeScreenKind::Login)
 }
 
 #[cfg(any(feature = "gui", test))]
@@ -187,12 +176,6 @@ pub fn askable_partners() -> Vec<PartnerId> {
     askable(&partner_notices(), &UNKNOWN_MENUS.lock().map(|g| g.clone()).unwrap_or_default())
 }
 
-#[cfg(feature = "gui")]
-pub fn remote_askable_partners() -> Vec<PartnerId> {
-    remote_askable(&partner_notices(), &UNKNOWN_MENUS.lock().map(|g| g.clone()).unwrap_or_default())
-}
-
-/// 權限命令要開關開著才能用
 #[cfg(feature = "gui")]
 pub fn screen_watch_set_user_off(off: bool) {
     super::screen_watch::set_user_off(off);

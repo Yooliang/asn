@@ -9,16 +9,19 @@ export function fillText(row, slots = {}) {
   const missing = need.filter(k => typeof slots?.[k] !== 'string' && typeof slots?.[k] !== 'number')
   const extra = given.filter(k => !need.includes(k))
   if (missing.length || extra.length) return { ok: false, why: `填空不對：缺 ${missing.join('、') || '無'}、多 ${extra.join('、') || '無'}` }
-  return { ok: true, text: row.text.replace(TOKEN, (_, k) => String(slots[k])) }
+  const put = template => template.replace(TOKEN, (_, k) => String(slots[k]))
+  return { ok: true, text: put(row.text), title: put(row.title ?? '') }
 }
 
-export function messageText(key, slots = {}, log = (...a) => console.info(...a)) {
+export function messageParts(key, slots = {}, log = (...a) => console.info(...a)) {
   const row = MESSAGES.find(r => r.key === key)
   const filled = row ? fillText(row, slots) : { ok: false, why: '訊息表裡沒有這個鍵' }
-  if (filled.ok) return filled.text
+  if (filled.ok) return { title: filled.title, text: filled.text }
   log('[ASN] 通知：', String(key), filled.why)
-  return ''
+  return { title: '', text: '' }
 }
+
+export const messageText = (key, slots, log) => messageParts(key, slots, log).text
 
 export const cleanAdjust = v => (Number.isInteger(v) && v >= ADJUST_MUTE && v <= ADJUST_MAX ? v : 0)
 
@@ -43,12 +46,13 @@ export function createNotify({ table = MESSAGES, thresholds = D_THRESHOLDS, sink
   function notify(key, slots = {}, ctx = {}) {
     const row = rows.get(key)
     if (!row) { log('[ASN] 通知：訊息表裡沒有這個鍵', String(key)); return { ok: false, why: 'unknown-key' } }
+    if (row.remote) { log('[ASN] 通知：這一種由後台寄，本機不寄', key); return { ok: false, why: 'remote' } }
     const filled = fillText(row, slots)
     if (!filled.ok) { log('[ASN] 通知：', key, filled.why); return { ok: false, why: 'bad-slots' } }
     const eff = effectivePriority(row, adjust)
     if (eff < 0) { log('[ASN] 通知：使用者已調低到不通知', key); return { ok: true, shown: [], wroteD: false, muted: true } }
     const friendId = typeof ctx.friendId === 'string' ? ctx.friendId : ''
-    const msg = { key, group: groupOf(row, ctx), tone: row.tone ?? '', record: ctx.record !== undefined ? ctx.record : row.record, tail: typeof ctx.tail === 'string' ? ctx.tail : '', look: ctx.look, text: filled.text, level: row.level, priority: eff, seconds: noticeSeconds(row, filled.text), friendId, rid: ctx.rid, action: row.action ?? '', actionBusy: row.actionBusy ?? '', busy: ctx.busy === true, onClose: ctx.onClose, onAction: ctx.onAction ?? (row.action === ACK_ACTION ? () => withdraw(key, ctx) : undefined) }
+    const msg = { key, group: groupOf(row, ctx), tone: row.tone ?? '', record: ctx.record !== undefined ? ctx.record : row.record, tail: typeof ctx.tail === 'string' ? ctx.tail : '', look: ctx.look, title: filled.title, text: filled.text, level: row.level, priority: eff, seconds: noticeSeconds(row, filled.text), friendId, rid: ctx.rid, action: row.action ?? '', actionBusy: row.actionBusy ?? '', busy: ctx.busy === true, onClose: ctx.onClose, onAction: ctx.onAction ?? (row.action === ACK_ACTION ? () => withdraw(key, ctx) : undefined) }
     const shown = []
     const away = !foreground()
     const stays = row.seconds === 0

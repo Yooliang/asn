@@ -12,7 +12,7 @@ import {
   AUTOCLOSE_MS as PQ_AUTOCLOSE_MS, optionsView as pqOptionsView, riskView as pqRiskView,
   truncNote as pqTruncNote
 } from './perm-ask.mjs'
-import { QUIET_MS as PQ_QUIET_MS, askFor as pqAskFor, barFor as pqBarFor, recordText as pqRecord, waitsChoice } from './ask-box.mjs'
+import { QUIET_MS as PQ_QUIET_MS, askFor as pqAskFor, barFor as pqBarFor, recordText as pqRecord, waitsYou } from './ask-box.mjs'
 import { createHold } from './hold-press.mjs'
 import { vibratePhone } from '../mobile/mobile.mjs'
 
@@ -138,7 +138,7 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
     if (pq.friendId && pq.friendId !== id && !pq.busy && !pq.waiting) pqClose()
     if (id) void checkPermReqs()
   })
-  watch(() => waitsChoice(pqChat()), on => { if (on) void checkPermReqs() })   // 名單剛變成「停著等人選」：馬上拿選項
+  watch(() => waitsYou(pqChat()), on => { if (on) void checkPermReqs() })
   const permView = computed(() => ({ opts: permOpts.value, risk: permRisk.value, trunc: permTrunc.value, held: permHeld.value }))
   const permOn = { press: permPress, holdStart: permHoldStart, holdEnd: () => permHold.cancel(), holdKey: permHoldKey, holdKeyUp: e => permHold.keyUp(e) }
   screen.onVisibility(() => { if (screen.visible()) { pqWatchStart(); pqAutoArm() } else { pqWatchStop(); clearTimeout(pqAutoTimer); pqAutoTimer = 0 } void checkPermReqs() })

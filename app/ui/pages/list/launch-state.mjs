@@ -19,7 +19,9 @@ import {
 import { createPacedQuery } from '../../lib/core/paced-query.mjs'
 import { latestCall } from '../../lib/core/latest-call.mjs'
 import { bindPanelWins, listScreen } from './list-screen.mjs'
-import { launchOkToastText } from '../../lib/partner/partner-launch-notify.mjs'
+import { notifyLaunchOk } from '../../lib/notice/toast-notify.mjs'
+import { registerSink } from '../../lib/notice/notify.mjs'
+import { toastSink } from '../../lib/notice/notify-sinks.mjs'
 import { usedModelLabel } from '../../lib/launch/remote-launch-models.mjs'
 import { ONBOARD_STORE } from '../../lib/onboard/onboard.mjs'
 import { resolveTyped } from '../../lib/partner-id.mjs'
@@ -57,16 +59,12 @@ export function showLaunchNotice(notice) {
   Object.assign(launchNotice, { open: true, logPath: launchNoticeLogPath(notice, launchLogPaths.bridgeLog), title: notice.title, body: notice.body })
 }
 export function closeLaunchNotice() { launchNotice.open = false }
-// 別台開好了、那台回報了實際型號：右下角提示（不蓋住畫面、幾秒後自己消失；點一下開那位的對話）。顯示名用那台摘要裡的清單查，查不到顯示代號（usedModelLabel 已寫 console）。
-// 使用者在設定裡關了「右下角通知」就不跳，只寫 console；提示開不起來也只寫 console，不再退回擋畫面的對話框（這則只是告知，不是要使用者處理的事）
+registerSink('F', toastSink(windowApi, { isOn: () => caps.desktopToast && notifyPrefs.value.toast !== false }))
 export function showLaunchOkToast(ok) {
   const label = usedModelLabel(remoteLaunchers.value[ok.node], ok.modelUsed)
-  const t = launchOkToastText(ok.name, label)
-  if (notifyPrefs.value.toast === false) { console.info('[ASN] 右下角通知已關閉，不顯示開好的提示', t.title, label); return }
-  const f = resolveTyped([...core.friends.values()], ok.node, ok.name)   // 剛開好的夥伴：使用者打的名字 → 名單上那一位的代號
-  const cid = f?.id ?? ''   // 名單還沒出現它（或同名不只一位）就不帶對話鍵：提示照跳，點下去不會開錯人
-  void windowApi.showToast({ cid, title: t.title, line: t.line, status: f?.status ?? 'online', hue: hueOf(cid || ok.name), dp: initial(ok.name), av: null })
-    .catch(e => console.info('[ASN] 開好的提示開不起來', String(e?.message ?? e)))
+  const f = resolveTyped([...core.friends.values()], ok.node, ok.name)
+  const cid = f?.id ?? ''
+  notifyLaunchOk(ok.name, label, { cid, status: f?.status ?? 'online', hue: hueOf(cid || ok.name), dp: initial(ok.name), av: null })
 }
 export const stopBeingViewed = id => termRemoteApi.viewedStop(id).catch(e => console.info('[ASN] 結束觀看失敗', String(e?.message ?? e)))
 export const known = reactive({ peers: [], forgotten: [], busy: false, error: '', renameError: '', shown: false, ownFp: '' })
