@@ -261,8 +261,28 @@ const MERGED_PAGES = 30
 
 export const runGh = (args, input, bin = 'gh') => execFileSync(bin, args, { encoding: 'utf8', input, maxBuffer: 256 * 1024 * 1024 })
 
+export const TRUSTED_BOTS = ['github-actions[bot]', 'asn-console-yooliang[bot]']
+const WRITE_PERMISSIONS = new Set(['admin', 'maintain', 'write'])
+
+export function commentAuthors(repo, run) {
+  const known = new Map()
+  const canWrite = login => {
+    if (!known.has(login)) {
+      let permission = 'none'
+      try { permission = JSON.parse(run(['api', `repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`])).permission } catch (e) { if (!missing(e)) throw e }
+      known.set(login, WRITE_PERMISSIONS.has(permission))
+    }
+    return known.get(login)
+  }
+  return user => {
+    if (user?.type === 'Bot') return TRUSTED_BOTS.includes(user.login)
+    return Boolean(user?.login) && canWrite(user.login)
+  }
+}
+
 export function ghTool(repo, run = runGh) {
   const ensured = new Set()
+  const trustedAuthor = commentAuthors(repo, run)
   return {
     ensureLabel: name => {
       if (ensured.has(name)) return
@@ -284,7 +304,7 @@ export function ghTool(repo, run = runGh) {
       for (let page = 1; page <= 10; page++) {
         const rows = JSON.parse(run(['api', `repos/${repo}/issues/${n}/comments?per_page=100&page=${page}`]))
         out.push(...rows)
-        if (rows.length < 100) return out
+        if (rows.length < 100) return out.filter(c => trustedAuthor(c.user))
       }
       throw new Error(`#${n} 的留言翻滿 10 頁還沒讀完，不能確定驗收指定到哪一步`)
     },
