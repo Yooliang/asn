@@ -20,6 +20,21 @@ function hardcodedPx(value) {
   return [...withoutVars.matchAll(/(?<![\w.])(\d+(?:\.\d+)?px)\b/g)].map(m => m[1])
 }
 
+function spacingTokenClasses(css) {
+  const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  const classes = new Set()
+  for (const rule of bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!rule[2].includes('var(--sp-')) continue
+    const selector = rule[1].replace(/\[[^\]]*\]/g, '')
+    for (const cls of selector.matchAll(/\.([A-Za-z_-][\w-]*)/g)) classes.add(cls[1])
+  }
+  return [...classes]
+}
+
+function usesClass(text, cls) {
+  return new RegExp(`(?<![\\w-])${cls}(?![\\w-])`).test(text.replaceAll('location.search', 'location'))
+}
+
 function scan(css) {
   const decls = spacingDecls(css)
   const px = decls.flatMap(d => hardcodedPx(d.value).map(v => ({ ...d, px: v })))
@@ -54,6 +69,14 @@ test('#2105 間距掃描規則：只看 padding／margin／gap，var() 內的備
   assert.deepEqual(scan('/* .a{padding:8px} */ .b{gap:6px}').exact, [])
   assert.deepEqual(scan('.a{row-gap:8px;column-gap:12px;margin-inline-start:4px}').exact.map(d => d.px), ['8px', '12px', '4px'])
   assert.deepEqual(scan('.a{margin:-8px}').exact.map(d => d.px), ['8px'])
+  assert.deepEqual(
+    spacingTokenClasses('.a .b{padding:var(--sp-2)} .c{gap:8px} .d,.e{margin:var(--sp-1)} @media (min-width:1px){.f{padding:var(--sp-3)}} /* .g{padding:var(--sp-4)} */'),
+    ['a', 'b', 'd', 'e', 'f'],
+  )
+  assert.equal(usesClass('location.search', 'search'), false)
+  assert.equal(usesClass('<div class="tool">', 'tool'), true)
+  assert.equal(usesClass("querySelector('.tool')", 'tool'), true)
+  assert.equal(usesClass('toolbar m-tool', 'tool'), false)
 })
 
 test('#2105 載入 skin-common 的頁面都有載入定義 token 的 kit.css（toast 例外：它的畫面不用這份遷移的間距規則）', () => {
@@ -67,8 +90,17 @@ test('#2105 載入 skin-common 的頁面都有載入定義 token 的 kit.css（t
     if (f === 'toast/toast.html') continue
     assert.ok(read(`ui/pages/${f}`).includes('themes/base/kit.css'), `${f} 用了 var(--sp-…) 卻沒載入 kit.css`)
   }
-  const toast = read('ui/pages/toast/toast.html')
-  for (const cls of ['top-tabs', 'search', 'm-buddy', 'm-card', 'mbar', 'mbar-plate', 'menu-note', 'm-offline-btn', 'tabbar', 'ad-wrap', 'm-plate', 'm-ops-item']) {
-    assert.ok(!new RegExp(`class="[^"]*\\b${cls}\\b`).test(toast), `toast 用到 ${cls}，要先讓它載入 kit.css`)
+  const spClasses = spacingTokenClasses(read('ui/themes/shared/skin-common.css'))
+  assert.ok(spClasses.length >= 30, `只從 skin-common.css 導出 ${spClasses.length} 個用到 var(--sp-…) 的 class，守門可能是空的`)
+  assert.ok(spClasses.includes('tool'), '導出的 class 清單應含 tool，導出規則可能壞了')
+  const toastFiles = fs.readdirSync(path.join(root, 'ui/pages/toast'))
+    .filter(f => /\.(?:html|js|mjs)$/.test(f))
+    .map(f => `ui/pages/toast/${f}`)
+  assert.ok(toastFiles.includes('ui/pages/toast/toast.html') && toastFiles.length >= 2, `只找到 ${toastFiles.length} 個 toast 檔`)
+  for (const file of toastFiles) {
+    const text = read(file)
+    for (const cls of spClasses) {
+      assert.ok(!usesClass(text, cls), `${file} 用到 ${cls}，要先讓 toast 載入 kit.css`)
+    }
   }
 })
