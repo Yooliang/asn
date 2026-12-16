@@ -7,7 +7,7 @@ const PUSHED = remoteRow('warn', 80)
 const PAGED = remoteRow('info', 50)
 
 export const REMOTE_MESSAGES = Object.freeze([
-  PAGED('inbox_watch', true, '尚未啟用：收信卡住監控目前影子跑，只記狀態、不寄，見 docs/通知種類.md 表一'),
+  PAGED('inbox_watch', true, '尚未啟用：收信卡住監控目前不寄，見 docs/通知種類.md 表一'),
   PAGED('misroute', true),
   PAGED('mux_down', true),
   PAGED('mux_blind', true),
