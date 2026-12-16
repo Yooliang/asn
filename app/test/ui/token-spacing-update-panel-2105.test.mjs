@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -11,13 +12,13 @@ const EXACT = new Set(Object.values(TOKENS))
 
 function spacingDecls(css) {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
-  return [...bare.matchAll(/(?:^|[;{])\s*((?:padding|margin|gap|row-gap|column-gap)(?:-[a-z]+)*)\s*:([^;}]+)/g)]
-    .map(m => ({ prop: m[1], value: m[2].trim() }))
+  return [...bare.matchAll(/(?:^|[;{])\s*((?:padding|margin|gap|row-gap|column-gap)(?:-[a-z]+)*)\s*:([^;}]+)/gi)]
+    .map(m => ({ prop: m[1].toLowerCase(), value: m[2].trim() }))
 }
 
 function hardcodedPx(value) {
   const withoutVars = value.replace(/var\([^)]*\)/g, 'var()')
-  return [...withoutVars.matchAll(/(?<![\w.])(\d+(?:\.\d+)?px)\b/g)].map(m => m[1])
+  return [...withoutVars.matchAll(/(?<![\w.])(\d+(?:\.\d*)?|\.\d+)px\b/gi)].map(m => `${parseFloat(m[1])}px`)
 }
 
 function spacingTokenClasses(css) {
@@ -44,6 +45,64 @@ function scan(css) {
     exact: px.filter(d => EXACT.has(d.px)),
     tokenUses: decls.reduce((n, d) => n + (d.value.match(/var\(--sp-[1-5]\)/g) ?? []).length, 0),
   }
+}
+
+function recursiveFiles(dir, prefix = '') {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name
+    return entry.isDirectory() ? recursiveFiles(path.join(dir, entry.name), rel) : [rel]
+  }).sort()
+}
+
+function tagAttr(tag, name) {
+  const found = tag.match(new RegExp(`(?<![-\\w])${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i'))
+  return found ? (found[1] ?? found[2] ?? found[3]) : null
+}
+
+function loadsStylesheet(html, suffix) {
+  const bare = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '')
+  for (const tag of bare.matchAll(/<link\b[^>]*>/gi)) {
+    const rel = tagAttr(tag[0], 'rel')
+    const href = tagAttr(tag[0], 'href')
+    if (!rel || !href) continue
+    if (!rel.toLowerCase().split(/\s+/).includes('stylesheet')) continue
+    const clean = href.split(/[?#]/)[0]
+    if (clean === suffix || clean.endsWith(`/${suffix}`)) return true
+  }
+  return false
+}
+
+function relativeImports(text) {
+  return [...text.matchAll(/(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)['"`](\.[^'"`]*)['"`]/g)].map(m => m[1])
+}
+
+function resolveImport(fromFile, spec) {
+  const base = path.resolve(path.dirname(fromFile), spec.split(/[?#]/)[0])
+  const candidates = [base, `${base}.mjs`, `${base}.js`, path.join(base, 'index.mjs'), path.join(base, 'index.js')]
+  return candidates.find(c => fs.existsSync(c) && fs.statSync(c).isFile()) ?? null
+}
+
+function isGeneratedVendor(file) {
+  return file.startsWith(path.join(root, 'ui/vendor') + path.sep)
+}
+
+function transitiveImports(entryFiles) {
+  const seen = new Set()
+  const queue = [...entryFiles]
+  while (queue.length) {
+    const file = queue.shift()
+    if (seen.has(file)) continue
+    seen.add(file)
+    if (!/\.(?:js|mjs)$/.test(file)) continue
+    for (const spec of relativeImports(fs.readFileSync(file, 'utf8'))) {
+      const target = path.resolve(path.dirname(file), spec.split(/[?#]/)[0])
+      if (isGeneratedVendor(target)) continue
+      const resolved = resolveImport(file, spec)
+      assert.ok(resolved, `${path.relative(root, file)} import ${spec} 解析不到檔案，傳遞掃描不完整`)
+      if (!seen.has(resolved)) queue.push(resolved)
+    }
+  }
+  return [...seen]
 }
 
 test('#2105 token 前提：kit.css 的間距變數值與畫面規範第五節一致', () => {
@@ -77,30 +136,60 @@ test('#2105 間距掃描規則：只看 padding／margin／gap，var() 內的備
   assert.equal(usesClass('<div class="asn-update-log">', 'asn-update-log'), true)
   assert.equal(usesClass("querySelector('.asn-update-log')", 'asn-update-log'), true)
   assert.equal(usesClass('asn-update-log-x x-asn-update-log', 'asn-update-log'), false)
+  const normalized = scan('.a{PADDING:8.0PX;Margin-Top:08px;GAP:8PX}')
+  assert.deepEqual(normalized.exact.map(d => d.px), ['8px', '8px', '8px'])
+  assert.deepEqual(normalized.exact.map(d => d.prop), ['padding', 'margin-top', 'gap'])
+  assert.deepEqual(scan('.a{padding:08.50px .5px}').px.map(d => d.px), ['8.5px', '0.5px'])
+  assert.equal(loadsStylesheet('<link rel="stylesheet" href="../../themes/base/kit.css">', 'themes/base/kit.css'), true)
+  assert.equal(loadsStylesheet("<LINK HREF='../../themes/base/kit.css' REL='stylesheet'>", 'themes/base/kit.css'), true)
+  assert.equal(loadsStylesheet('<!-- <link rel="stylesheet" href="../../themes/base/kit.css"> -->', 'themes/base/kit.css'), false)
+  assert.equal(loadsStylesheet('<!-- themes/base/kit.css -->', 'themes/base/kit.css'), false)
+  assert.equal(loadsStylesheet('<link rel="preload" href="../../themes/base/kit.css">', 'themes/base/kit.css'), false)
+  assert.equal(loadsStylesheet('<link rel="stylesheet" href="../../themes/base/kit.css.bak">', 'themes/base/kit.css'), false)
+  assert.equal(loadsStylesheet('<link rel="stylesheet" data-href="../../themes/base/kit.css">', 'themes/base/kit.css'), false)
+  assert.equal(loadsStylesheet('<script>const s = \'<link rel="stylesheet" href="../../themes/base/kit.css">\'</script>', 'themes/base/kit.css'), false)
+  assert.deepEqual(
+    relativeImports("import a from './a.mjs'\nimport './b.js'\nexport { c } from '../c.mjs'\nconst d = import('./d.mjs')\nimport e from 'vue'"),
+    ['./a.mjs', './b.js', '../c.mjs', './d.mjs'],
+  )
+  assert.equal(isGeneratedVendor(path.join(root, 'ui/vendor/dicebear.mjs')), true)
+  assert.equal(isGeneratedVendor(path.join(root, 'ui/vendorx/dicebear.mjs')), false)
+  assert.equal(isGeneratedVendor(path.join(root, 'ui/lib/avatar/avatar.mjs')), false)
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-2105-'))
+  try {
+    fs.mkdirSync(path.join(tmp, 'sub/deep'), { recursive: true })
+    fs.writeFileSync(path.join(tmp, 'a.css'), '')
+    fs.writeFileSync(path.join(tmp, 'sub/b.css'), '')
+    fs.writeFileSync(path.join(tmp, 'sub/deep/c.txt'), '')
+    assert.deepEqual(recursiveFiles(tmp), ['a.css', 'sub/b.css', 'sub/deep/c.txt'])
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
 })
 
-test('#2105 載入 update-panel 的頁面都有載入定義 token 的 kit.css（toast 例外：它不載入這份、畫面也不用遷移的間距規則）', () => {
+test('#2105 載入 update-panel 的頁面都有載入定義 token 的 kit.css（toast 不載入這份、畫面也不用遷移的間距規則）', () => {
   const pagesDir = path.join(root, 'ui/pages')
-  const pages = fs.readdirSync(pagesDir, { recursive: true })
-    .filter(f => String(f).endsWith('.html'))
-    .map(f => String(f).split(path.sep).join('/'))
-  const loading = pages.filter(f => read(`ui/pages/${f}`).includes('parts/update-panel.css'))
+  const pages = recursiveFiles(pagesDir).filter(f => f.endsWith('.html'))
+  const loading = pages.filter(f => loadsStylesheet(read(`ui/pages/${f}`), 'parts/update-panel.css'))
   assert.ok(loading.length >= 3, `只找到 ${loading.length} 個載入 update-panel.css 的頁面`)
   for (const f of loading) {
-    if (f === 'toast/toast.html') continue
-    assert.ok(read(`ui/pages/${f}`).includes('themes/base/kit.css'), `${f} 用了 var(--sp-…) 卻沒載入 kit.css`)
+    assert.ok(loadsStylesheet(read(`ui/pages/${f}`), 'themes/base/kit.css'), `${f} 用了 var(--sp-…) 卻沒載入 kit.css`)
   }
   const spClasses = spacingTokenClasses(read('ui/parts/update-panel.css'))
   assert.ok(spClasses.length >= 4, `只從 update-panel.css 導出 ${spClasses.length} 個用到 var(--sp-…) 的 class，守門可能是空的`)
   assert.ok(spClasses.includes('asn-update-log'), '導出的 class 清單應含 asn-update-log，導出規則可能壞了')
-  const toastFiles = fs.readdirSync(path.join(root, 'ui/pages/toast'))
-    .filter(f => /\.(?:html|js|mjs)$/.test(f))
-    .map(f => `ui/pages/toast/${f}`)
-  assert.ok(toastFiles.includes('ui/pages/toast/toast.html') && toastFiles.length >= 2, `只找到 ${toastFiles.length} 個 toast 檔`)
-  for (const file of toastFiles) {
-    const text = read(file)
+  const toastDir = path.join(root, 'ui/pages/toast')
+  const toastFiles = recursiveFiles(toastDir).map(f => `ui/pages/toast/${f}`)
+  assert.ok(toastFiles.includes('ui/pages/toast/toast.html') && toastFiles.includes('ui/pages/toast/toast.js'), `toast 入口檔不齊：${toastFiles.join('、')}`)
+  const entries = toastFiles.filter(f => /\.(?:js|mjs)$/.test(f)).map(f => path.join(root, f))
+  const reached = transitiveImports(entries)
+  assert.ok(reached.length >= 10, `toast 傳遞 import 只掃到 ${reached.length} 個檔，守門可能是空的`)
+  assert.ok(reached.some(f => !f.startsWith(toastDir)), 'toast 傳遞 import 沒有掃到 toast 目錄外的模組')
+  const scanned = new Set([...toastFiles.map(f => path.join(root, f)), ...reached])
+  for (const file of scanned) {
+    const text = fs.readFileSync(file, 'utf8')
     for (const cls of spClasses) {
-      assert.ok(!usesClass(text, cls), `${file} 用到 ${cls}，要先讓 toast 載入 kit.css`)
+      assert.ok(!usesClass(text, cls), `${path.relative(root, file)} 用到 ${cls}，要先讓 toast 載入 kit.css`)
     }
   }
 })
