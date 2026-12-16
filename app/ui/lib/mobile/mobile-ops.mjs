@@ -1,8 +1,5 @@
-// 手機版「對話」分頁與「⋯」選單的純邏輯：最後使用的那一位、選單走哪一步、手機可選的模型、進度條的內容。
-// 管理夥伴視窗的判斷（誰能按、為什麼不能按、請求內容、進度文字）全部用 lib/partner/partner-ops.mjs，這裡不另寫一套。
-// node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。給人看的文字純繁體中文，不顯示節點代號與夥伴 ID。
 import { isChatKey } from '../partner-id.mjs'
-import { toastDuration } from '../core/ui-kit.mjs'
+import { noticeFailMs } from '../notice/notify.mjs'
 import { MENU_KEYS, OP_DONE_HIDE_MS, OP_UNCONFIRMED_HIDE_MS, partnerEngine } from '../partner/partner-ops.mjs'
 import { isMergedAway } from '../notice/notice.mjs'
 
@@ -78,22 +75,10 @@ export function opLineNote(run) {
   const name = String(run?.name ?? '').trim()
   return { phase: b.phase, done: b.done, text: name ? `${name}：${b.text}` : b.text, record: opWantsRecord(run?.op, b.phase) && run.view.noted !== true, seq: Number(run?.seq) || 0, ...(run.view.noteRid ? { rid: run.view.noteRid } : {}), ...(run.view.recText ? { recText: name ? { ...run.view.recText, head: `${name}：${run.view.recText.head}` } : run.view.recText } : {}) }
 }
-// 成功 4 秒後自己消失；「已送出、還沒確認」15 秒後消失；失敗依字數 6～12 秒（toastDuration）；進行中不消失（#3827）。
-// 有 rows（詳情）的成功結果是給對話框看的，不在狀態列自動收
-export const hideAfterMs = v => (v?.phase === 'done' && !(v.rows ?? []).length ? OP_DONE_HIDE_MS : v?.phase === 'unconfirmed' ? OP_UNCONFIRMED_HIDE_MS : v?.phase === 'failed' ? toastDuration('fail', bannerText(v)) : 0)
+export const hideAfterMs = v => (v?.phase === 'done' && !(v.rows ?? []).length ? OP_DONE_HIDE_MS : v?.phase === 'unconfirmed' ? OP_UNCONFIRMED_HIDE_MS : v?.phase === 'failed' ? noticeFailMs(bannerText(v)) : 0)
 
-// 進行中的畫面更新（切換帳號、夥伴詳情共用）：每次送出先編一個號（token），只有它還是最新的那一次，才把進度寫進畫面的 st.view；
-// 離開畫面或送出另一次之後，舊的那次照樣做完，只是不再更新畫面。currentToken() 到更新發生時才取最新的號（號碼放在呼叫端的 let 裡）
 export const viewUpdater = (st, token, currentToken) => v => { if (token === currentToken()) st.view = v }
 
-// ---------- 「⋯」選單的列 ----------
-// 手機對話頁上方不放大按鈕列，所有管理項目都在「⋯」裡：最常用的喚醒、切換模型排最前面，其餘照 manageItems 的順序。
-// 這種夥伴永遠用不到的項目不列；暫時不能用的（離線、電腦沒開放、沒登入…）照舊反灰寫原因。
-//   - 前台／後台：手機不能切，不列
-//   - 喚醒：只有離線時列（內建通道的工作者不需要喚醒，不列）
-//   - 重開、移除：只對 ASN 內建通道的工作者列
-//   - 雲端代理：沒有電腦上的視窗，管理項目都不列，只剩封存
-// friend 沒給就只排序、只拿掉前台／後台
 export const PHONE_LEAD_OPS = ['resume', 'model']
 export const PHONE_HIDDEN_OPS = ['console']
 export const ACP_ONLY_OPS = ['restart', 'remove']

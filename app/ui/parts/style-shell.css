@@ -88,10 +88,9 @@ html.toast-page,html.toast-page body{background:transparent}
 .dp-left .conv,.dp-left .compose-row{flex-direction:row-reverse}
 .dp-inline .conv{gap:0}
 
-/* ---------- 頭像模式「整合」：頭像跟著訊息（對方靠左帶頭像、自己靠右）；文字底色：透明／色彩／自動 ---------- */
 .dp.xs{width:30px;height:30px;padding:2px;border-radius:5px}
 .dp.xs>span{font-size:12px;border-radius:3px}
-.msg{display:flex;gap:8px;align-items:flex-start}
+.msg{display:flex;gap:8px;align-items:flex-start;padding-inline:8px;margin-inline:-8px}
 .msg.al-right{flex-direction:row-reverse}
 .m-av{flex:none;margin-top:2px}
 .m-main{min-width:0;display:flex;flex-direction:column;align-items:flex-start}

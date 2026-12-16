@@ -10,12 +10,11 @@ import { normalizeVoicePrefs } from '../../ui/lib/mobile/mobile.mjs'
 
 const src = f => readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
 
-test('#2304 手機設定清單有語音類，摘要寫自動念與輸入語言', () => {
-  assert.ok(MOBILE_SETTING_KEYS.includes('voice'))
-  const row = mobileSettingRows({ ttsAuto: true, sttLang: 'zh' }).find(r => r.key === 'voice')
-  assert.equal(row.title, '語音')
+test('#2304 手機的語音設定在「提醒與聲音」那一列，摘要寫自動念', () => {
+  const row = mobileSettingRows({ ttsAuto: true, sttLang: 'zh' }).find(r => r.key === 'notify')
+  assert.ok(MOBILE_SETTING_KEYS.includes('notify'))
+  assert.equal(row.title, '提醒與聲音')
   assert.match(row.summary, /自動念：開/)
-  assert.match(row.summary, /輸入語言：中文/)
 })
 
 test('#2304 手機語音頁有自動念、聲音、試聽、語音輸入語言與麥克風狀態，電腦另有模型與下載，網頁沒有', () => {
@@ -39,7 +38,7 @@ test('#2304 手機改自動念與聲音存回 prefs.voice，壞值退回預設',
 })
 
 test('#2304 電腦與手機共用同一個語音設定元件，手機接 prefs.voice 與外殼聲音清單', () => {
-  assert.match(src('lib/settings/settings-panel.mjs'), /<asn-voice-panel v-if="catKey === 'voice'"/)
+  assert.match(src('lib/settings/settings-panel.mjs'), /<asn-voice-panel v-if="cat === 'notify' && st\.voice"/)
   assert.match(src('lib/settings/settings-panel.mjs'), /:enabled="st\.voice\.enabled === true"/, 'enabled 未定時要停用，不能套元件預設 true')
 })
 
@@ -66,9 +65,9 @@ test('#2304 手機語音頁五個值有接進 m.js，讀取中、讀取失敗與
   assert.doesNotMatch(VOICE_PANEL_TEXT.noVoices, /自動念先不能改/)
 })
 
-test('#2304 沒有聲音清單時自動念仍可改（開著的人關得掉），手機版面是卡片且不重複標題', () => {
+test('#2304 沒有聲音清單時自動念仍可改（開著的人關得掉），版面走共用的段落與列、不重複頁名', () => {
   const panel = src('parts/voice-panel.mjs')
   assert.doesNotMatch(panel, /:disabled="!enabled \|\| phoneNoVoices"/, '自動念不隨聲音清單灰掉')
-  assert.match(panel, /stack \? 'm-card m-form'/, '手機（stack）要用卡片與留白，跟提醒頁同一套')
-  assert.match(panel, /<b v-if="!stack">/, '手機頁首已有「語音」標題，面板不再重複')
+  assert.match(panel, /<asn-setting-section[\s\S]*<asn-setting-row/, '跟提醒段同一套段落與列')
+  assert.doesNotMatch(panel, /m-card|<b\b/, '併進「提醒與聲音」後不再自己畫卡片與頁名')
 })
