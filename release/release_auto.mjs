@@ -2,7 +2,8 @@ import { COMMIT_PATHS, FILES } from './release-tag.mjs'
 import { checkTag, DEFAULT_REPO, TAG_PREFIXES } from './tag_check.mjs'
 import { STOP_LABEL } from './release_gate.mjs'
 import { remoteTags } from './deploy_record.mjs'
-import { tagOnAcceptedRef } from './release_line.mjs'
+import { lineTitleOf, LINE_FETCH_ARGS, RELEASE_LINE_ENABLED, tagOnAcceptedRef } from './release_line.mjs'
+import { lineProblems } from './line_check.mjs'
 
 export const AUTO_RELEASE_EVERY_MS = 10 * 60 * 1000
 export const STUCK_ROUNDS_TO_POST = 6
@@ -187,24 +188,25 @@ export const tagPlan = (version, existing) => TAG_PREFIXES.map(prefix => ({ pref
 
 const fail = (step, r) => `${step}失敗：${String(r.stderr || r.stdout || '').trim().slice(0, 200)}`
 
-export function realTagCheck({ git, gh, repo = DEFAULT_REPO }) {
+export function realTagCheck({ git, gh, repo = DEFAULT_REPO, lineEnabled = RELEASE_LINE_ENABLED }) {
   return (tag, prefix, sha) => {
     const show = rel => { const r = git(['show', `${sha}:${rel}`]); return r.status === 0 ? r.stdout : '' }
     const files = { packageJson: show(FILES.packageJson), cargoLock: show(FILES.cargoLock), cargoToml: show(FILES.cargoToml), tauriConf: show(FILES.tauriConf), changelog: show(FILES.changelog) }
     const ancestor = ref => git(['merge-base', '--is-ancestor', sha, ref]).status === 0
     const probe = {
-      isAncestorOfMain: () => tagOnAcceptedRef(tag, ancestor),
+      isAncestorOfMain: () => tagOnAcceptedRef(tag, ancestor, lineEnabled),
       parentOfTag: () => { const r = git(['rev-parse', `${sha}^`]); if (r.status !== 0) throw new Error('no parent'); return r.stdout.trim() },
+      lineOf: () => (ancestor('origin/main') ? null : lineProblems(args => { const r = git(args); if (r.status !== 0) throw new Error(String(r.stderr || r.stdout).trim().slice(0, 100)); return r.stdout }, sha)),
     }
     const ghOut = args => { const r = gh(args); if (r.status !== 0) throw new Error('gh failed'); return r.stdout }
     return checkTag({ tag, files, git: probe, prefix, gh: ghOut, repo })
   }
 }
 
-function tagStep({ version, sha, body, git, tagCheck, dryRun, log }) {
+function tagStep({ version, sha, body, git, tagCheck, dryRun, log, lagCheck = true }) {
   const fetched = git(['fetch', 'origin', 'main', '--quiet'])
   if (fetched.status !== 0) { log(fail('更新主線', fetched)); return { tagged: [], waiting: ['更新主線失敗'] } }
-  const lag = mergedLagProblem({ git, merged: sha, body })
+  const lag = lagCheck ? mergedLagProblem({ git, merged: sha, body }) : ''
   if (lag) { log(`自動打標籤等一下再試：${lag}`); return { tagged: [], waiting: [lag] } }
   const existing = new Set(remoteTags(args => { const r = git(args); if (r.status !== 0) throw new Error(fail('讀遠端標籤', r)); return r.stdout }).keys())
   const tagged = []
@@ -220,6 +222,94 @@ function tagStep({ version, sha, body, git, tagCheck, dryRun, log }) {
   }
   for (const w of waiting) log(`自動打標籤等一下再試：${w}`)
   return { tagged, waiting }
+}
+
+const START_RE = /起點：([0-9a-f]{40})/
+export const lineStartOfBody = body => START_RE.exec(String(body ?? ''))?.[1] ?? null
+
+export function lineBlockers(pr, { authors = [] } = {}) {
+  const version = versionOfBranch(pr?.headRefName)
+  if (!version) return ['不是發版線（分支名不是 release/版號）']
+  const problems = []
+  if (pr.state !== 'OPEN') problems.push('PR 不是開著的')
+  if (pr.isDraft !== true) problems.push('發版線的 PR 應該是草稿')
+  if (pr.isCrossRepository !== false) problems.push('PR 不是從這個倉庫自己的分支開的')
+  if (!authors.length || !authors.includes(pr.author?.login)) problems.push('PR 不是由發版帳號開的')
+  if (pr.title !== lineTitleOf(version)) problems.push(`標題不是「${lineTitleOf(version)}」`)
+  if (!SHA_RE.test(String(pr.headRefOid))) problems.push('讀不到 PR 的最新提交')
+  if ((pr.labels ?? []).some(l => (l?.name ?? l) === STOP_LABEL)) problems.push(`掛了「${STOP_LABEL}」`)
+  const body = String(pr.body ?? '')
+  for (const h of NEEDS_HUMAN_SECTIONS) if (body.includes(`### ${h}`)) problems.push(`內文還有要人處理的段落「${h}」`)
+  if (!lineStartOfBody(body)) problems.push('PR 內文沒有記「起點：提交」')
+  const files = (pr.files ?? []).map(f => f?.path ?? f)
+  if (!files.length) problems.push('讀不到 PR 改了哪些檔')
+  const stray = files.filter(f => !COMMIT_PATHS.includes(f))
+  if (stray.length) problems.push(`改到版本檔與更新說明以外的檔（${stray.slice(0, 3).join('、')}${stray.length > 3 ? ' 等' : ''}）`)
+  problems.push(...diffProblems(pr.patch, version).filter(p => !p.startsWith(FILES.changelog)))
+  return problems
+}
+
+const BASE_TAG_RE = /最近上架的 (v\d+\.\d+\.\d+) 之後/
+const SECTION_RE = /^## \d+\.\d+\.\d+（\d{4}-\d{2}-\d{2}）\n(?:- \S[^\n]*\n)+\n?$/
+
+export function changelogProblems({ base, tip, version }) {
+  const cut = base.search(/^## /m)
+  if (cut < 0) return ['底稿的更新說明沒有任何版本段落']
+  const head = base.slice(0, cut)
+  const rest = base.slice(cut)
+  if (!tip.startsWith(head) || !tip.endsWith(rest) || tip.length < head.length + rest.length) return ['更新說明不是「最上面加一段，其餘和底稿一字不差」']
+  const added = tip.slice(head.length, tip.length - rest.length)
+  if (!SECTION_RE.test(added) || !added.startsWith(`## ${version}（`)) return [`更新說明新增的不是剛好一段「${version}」的標題加條列`]
+  return []
+}
+
+
+export function lineTagOnce({ git, gh, log, dryRun = false, lineEnabled = RELEASE_LINE_ENABLED, tagCheck = realTagCheck({ git, gh, lineEnabled }), authors = null }) {
+  const allowed = authors ?? [ownLogin(gh)].filter(Boolean)
+  for (const args of [['fetch', 'origin', 'main', '--quiet'], LINE_FETCH_ARGS]) {
+    const fetched = git(args)
+    if (fetched.status !== 0) return { status: 'error', text: fail('更新主線與發版線', fetched) }
+  }
+  const listed = gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', '100', '--json', 'number,headRefName,isCrossRepository'])
+  if (listed.status !== 0) return { status: 'error', text: fail('查開著的發版線', listed) }
+  const open = JSON.parse(listed.stdout || '[]').filter(p => versionOfBranch(p.headRefName) && p.isCrossRepository === false)
+  if (!open.length) return { status: 'idle', text: '沒有開著的發版線' }
+  if (open.length > 1) return { status: 'blocked', text: `開著的發版線不只一條（${open.map(p => `#${p.number}`).join('、')}），不自動打標籤` }
+  const number = open[0].number
+  const view = gh(['pr', 'view', String(number), '--repo', DEFAULT_REPO, '--json', 'number,state,title,isDraft,isCrossRepository,author,headRefName,headRefOid,labels,body,files'])
+  if (view.status !== 0) return { status: 'error', text: fail(`讀 #${number}`, view) }
+  const pr = JSON.parse(view.stdout)
+  const diff = gh(['pr', 'diff', String(number), '--repo', DEFAULT_REPO])
+  pr.patch = diff.status === 0 ? diff.stdout : ''
+  const version = versionOfBranch(pr.headRefName)
+  const problems = lineBlockers(pr, { authors: allowed })
+  const tip = git(['rev-parse', `origin/release/${version}`])
+  if (tip.status !== 0 || tip.stdout.trim() !== pr.headRefOid) problems.push('遠端發版線的最新提交和 PR 不一致（有人剛推過），等下一輪')
+  const run = args => { const r = git(args); if (r.status !== 0) throw new Error(String(r.stderr || r.stdout).trim().slice(0, 100)); return r.stdout }
+  const found = lineProblems(run, pr.headRefOid)
+  problems.push(...found.problems)
+  const baseTag = BASE_TAG_RE.exec(String(pr.body))?.[1]
+  if (!baseTag) problems.push('PR 內文沒有記「最近上架的 版本」，不知道更新說明的底稿是哪一版')
+  else {
+    try {
+      run(['fetch', '--quiet', '--no-tags', 'origin', `refs/tags/${baseTag}`])
+      const baseText = run(['show', `FETCH_HEAD^{commit}:${FILES.changelog}`])
+      const tipText = run(['show', `${pr.headRefOid}:${FILES.changelog}`])
+      problems.push(...changelogProblems({ base: baseText, tip: tipText, version }))
+    } catch (e) { problems.push(`讀不到底稿或發版線的更新說明（${String(e?.message ?? e).slice(0, 100)}）`) }
+  }
+  if (found.start && found.start !== lineStartOfBody(pr.body)) problems.push(`PR 內文記的起點和歷史找到的起點不同（${String(lineStartOfBody(pr.body)).slice(0, 8)}、${found.start.slice(0, 8)}）`)
+  if (problems.length) return { status: 'blocked', number, version, text: `發版線 #${number} 還不能自動打標籤：${problems.join('；')}` }
+  const r = tagStep({ version, sha: pr.headRefOid, git, tagCheck, dryRun, log, lagCheck: false })
+  const have = new Set(remoteTags(args => { const x = git(args); if (x.status !== 0) throw new Error(fail('讀遠端標籤', x)); return x.stdout }).keys())
+  const complete = tagPlan(version, have).every(p => p.exists)
+  let closed = ''
+  if (complete && !dryRun) {
+    const done = gh(['pr', 'close', String(number), '--repo', DEFAULT_REPO, '--comment', `版本 ${version} 的三個標籤都打好了，這張發版線的 PR 不合併，由程式關掉；分支留給清理。`])
+    closed = done.status === 0 ? `；已關掉 PR #${number}` : `；${fail(`關 PR #${number}`, done)}`
+  }
+  if (!r.tagged.length && !complete) return { status: 'waiting', number, version, tagged: [], waiting: r.waiting, text: `發版線 #${number}（${version}）標籤還沒打：${r.waiting.join('；')}` }
+  return { status: r.tagged.length ? 'tagged' : 'closed', number, version, tagged: r.tagged, waiting: r.waiting, text: `發版線 ${version} ${r.tagged.length ? `已打標籤：${r.tagged.join('、')}` : '標籤已齊'}${closed}` }
 }
 
 function mergedPrOf({ gh, version, authors }) {
