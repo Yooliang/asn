@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createBannerHost } from '../../ui/lib/notice/banner-host.mjs'
 import { bannerSink } from '../../ui/lib/notice/notify-sinks.mjs'
-import { registerSink } from '../../ui/lib/notice/notify.mjs'
+import { notify, registerSink } from '../../ui/lib/notice/notify.mjs'
 import { bindBanner } from '../../ui/lib/notice/banner-bind.mjs'
 import { MESSAGES } from '../../ui/lib/notice/message-table.mjs'
 import { ROSTER_FAIL_ACTION, ROSTER_FAIL_ACTION_BUSY } from '../../ui/lib/roster/roster-fail-bar.mjs'
@@ -13,6 +13,7 @@ import { progressText, updateNoticeText } from '../../ui/lib/update/update.mjs'
 
 const UI = fileURLToPath(new URL('../../ui/', import.meta.url))
 const read = p => fs.readFileSync(path.join(UI, p), 'utf8').replace(/\r\n/g, '\n')
+const notifyPage = text => notify('page_failed', { text })
 const rowOf = k => MESSAGES.find(r => r.key === k)
 
 function rig() {
@@ -107,6 +108,20 @@ test('#4455 按 × 關掉：同一次狀態內不再冒出來（進度文字一�
   upd.on = true; upd.text = '下載中 5%'
   tick()
   assert.equal(host.current().text, '下載中 5%', '狀態結束後再成立，會再出現')
+})
+
+test('#4455 常駐橫幅在時，操作失敗（page_failed，有秒數）仍然排在前面顯示，到期後常駐的接回來', () => {
+  let t = null
+  const h2 = createBannerHost({ log: () => {}, setTimer: fn => { t = fn; return 1 }, clearTimer: () => {} })
+  registerSink('A', bannerSink(h2))
+  const st = { show: true }
+  const watch = (get, cb) => { cb() }
+  bindBanner(watch, 'roster_upload_failed', () => ({ on: st.show }), { onAction: () => {} })
+  assert.equal(h2.current().text, rowOf('roster_upload_failed').text)
+  notifyPage('最多只能釘選 50 個對話，請先取消一些再釘選。')
+  assert.equal(h2.current().text, '最多只能釘選 50 個對話，請先取消一些再釘選。', '操作失敗要看得到')
+  t()
+  assert.equal(h2.current().text, rowOf('roster_upload_failed').text, '到期後常駐的接回來')
 })
 
 test('#4455 守門：ui 底下沒有繞過 notify 自己畫的頂端橫幅（掛 banner 的 asn-note 只准在清單內，清單只准減少）', () => {

@@ -11,7 +11,8 @@ export function createBannerHost({ setTimer = (f, ms) => setTimeout(f, ms), clea
   let seq = 0
   const emit = () => { for (const f of [...subs]) { try { f() } catch (e) { log('[ASN] 頂端橫幅：訂閱者出錯', String(e?.message ?? e)) } } }
   const drop = key => { const it = items.get(key); if (!it) return false; if (it.handle !== null) clearTimer(it.handle); items.delete(key); return true }
-  const ordered = () => [...items.values()].sort((a, b) => b.priority - a.priority || b.seq - a.seq)
+  const rank = it => (it.level === 'danger' ? 2 : it.handle !== null ? 1 : 0)
+  const ordered = () => [...items.values()].sort((a, b) => rank(b) - rank(a) || b.priority - a.priority || b.seq - a.seq)
 
   function show(msg = {}) {
     const key = typeof msg.key === 'string' ? msg.key : ''

@@ -149,8 +149,6 @@ const app = createApp({
       avSelf, avMates, openAvatarStyle, setAvatarStyle, AVATAR_STYLE_PAGE
     } = usePeersSettings({ playNewVersion, noticeLog, fourthPage, openChat })
     bindLate1({ rel, cloudSt, loadLaunchers, openLaunch, lchDraft })
-    bindBanner(watch, 'relogin_needed', () => ({ on: reloginBar.show, slots: { text: reloginBarText('phone') } }), { onAction: goLogin, onClose: dismissReloginBar })
-    bindBanner(watch, 'login_not_saved', () => ({ on: reloginBar.notSavedShow }), { onAction: goLogin, onClose: dismissNotSaved })
     const {
       acctKeys, acctSw, acctMy, acctAllDevs, acctDevs, joined, removedBlock, acctRowLine, deviceListLayout,
       peerBlockedLayout, deviceDetailLayout, acctRowFp, acctRowBlocked, curKnown, curForgotten, acctTitle, acctHead,
@@ -185,7 +183,9 @@ const app = createApp({
     })
     bindLate1({ opsFriend, opsItems, openRowMenu, openOps, pickOp })
     const { askBox, askBody, askPlate, openAskTerm, openAskBar, handOf } = useAskBox({ friends, chatFriend, chatPaneEl,chatPlate, headTerm, openChat, askBeforeLeave, pq, pqBar, pqQuietId, pqWaiting, permView, permHold, permOn })
-    const usageAccount = f => usageAccountOf(f, acctRoster.value)   // 用量列的帳號信箱：查既有帳號列表，查不到走「帳號不明」
+    bindBanner(watch, 'relogin_needed', () => ({ on: reloginBar.show, slots: { text: reloginBarText('phone') } }), { onAction: goLogin, onClose: dismissReloginBar })
+    bindBanner(watch, 'login_not_saved', () => ({ on: reloginBar.notSavedShow && !pqBar.value }), { onAction: goLogin, onClose: dismissNotSaved })
+    const usageAccount = f => usageAccountOf(f, acctRoster.value)
     const phoneChatHead = computed(() => (chatFriend.value ? narrowHeadView({ friend: chatFriend.value, skin: prefs.skin, askLine: askBox.value?.headLine ?? '', hasOps: opsItems.value.length > 0 || groupItems.value.length > 0, wake: headWake.value, call: chatPaneEl.value ? { show: chatPaneEl.value.showCallBtn === true, displayOnly: chatPaneEl.value.displayOnly === true, disabled: chatPaneEl.value.callActive === true || chatPaneEl.value.dictPhase !== 'idle' } : null, term: headTerm.value, offline: chatOffline.value }) : null))
     const phonePickOps = ({ kind, key } = {}) => { if (kind === 'usage') pickUsage(); else if (kind === 'group') pickGroup(key); else if (kind === 'op') pickOp(key) }
     const phoneOpsView = computed(() => ({ title: opsTitle.value, usage: usageMenuShown.value ? { label: USAGE_TEXT.sheetTitle } : null, notes: opsView.value.notes, rows: opsView.value.rows, groups: groupItems.value }))

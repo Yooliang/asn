@@ -1935,7 +1935,7 @@
     "app/ui/pages/login/login.js": 6,
     "app/ui/pages/m/boot.mjs": 68,
     "app/ui/pages/m/m.html": 30,
-    "app/ui/pages/m/m.js": 33,
+    "app/ui/pages/m/m.js": 29,
     "app/ui/pages/m/use-account-switch.mjs": 55,
     "app/ui/pages/m/use-ask-box.mjs": 3,
     "app/ui/pages/m/use-chats.mjs": 56,
