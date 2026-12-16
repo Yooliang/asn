@@ -153,12 +153,12 @@ export function planVerify({ issue, comments = [], roster = [], workload = {}, n
   const rejectNotice = list => `擋下人工驗收標籤：${list.map(who => `「${VERIFIER_PREFIX}${who}」${rejectReason(who)}`).join('、')}，已拿掉。`
   const assignPlan = (who, previous, removeLabels, notice) => ({ action: 'assign', who, previous, removeLabels, authors, ...(notice ? { notice } : {}) })
   const adoptPlan = (who, previous, removeLabels, notice) => ({ action: 'adopt-label', who, previous, removeLabels, authors, ...(notice ? { notice } : {}) })
-  const reassign = notice => {
+  const reassign = (notice, keepNotice = notice) => {
     if (!authors.length) return unknownPlan()
     const seed = (issue.number ?? 0) + assignees.length
     const who = pickVerifier({ roster, exclude: [...authors, ...assignees], workload, seed })
       ?? pickVerifier({ roster, exclude: [...authors, assigned.who], workload, seed })
-    if (!who) return notice ? { action: 'repair-label', who: assigned.who, previous: null, removeLabels: labelled.filter(candidate => candidate !== assigned.who).map(candidate => VERIFIER_PREFIX + candidate), ...(labelled.includes(assigned.who) ? { addLabel: false } : {}), notice } : null
+    if (!who) return keepNotice ? { action: 'repair-label', who: assigned.who, previous: null, removeLabels: labelled.filter(candidate => candidate !== assigned.who).map(candidate => VERIFIER_PREFIX + candidate), ...(labelled.includes(assigned.who) ? { addLabel: false } : {}), notice: keepNotice } : null
     return assignPlan(who, assigned.who, labelled.filter(candidate => candidate !== who).map(candidate => VERIFIER_PREFIX + candidate), notice)
   }
   if (!assigned) {
@@ -190,9 +190,10 @@ export function planVerify({ issue, comments = [], roster = [], workload = {}, n
     const manual = labelled[0]
     const reason = rejectReason(manual)
     if (reason) {
-      const notice = `${rejectNotice([manual])}照原指定保留 ${assigned.who}。`
-      if (age >= REASSIGN_AFTER_MS && authors.length) return reassign(notice)
-      return { action: 'repair-label', who: assigned.who, previous: null, removeLabels: [VERIFIER_PREFIX + manual], notice }
+      const notice = rejectNotice([manual])
+      const keepNotice = `${notice}照原指定保留 ${assigned.who}。`
+      if (age >= REASSIGN_AFTER_MS && authors.length) return reassign(notice, keepNotice)
+      return { action: 'repair-label', who: assigned.who, previous: null, removeLabels: [VERIFIER_PREFIX + manual], notice: keepNotice }
     }
     if (!authors.length) return unknownPlan()
     return adoptPlan(manual, assigned.who, [])

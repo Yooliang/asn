@@ -493,3 +493,27 @@ test('#4643 人工驗收標籤接手前先擋：作者、小問、Gemini、不�
   const unknown = { number: 95, ...open([LABEL_VERIFY, '驗收-布丁']) }
   assert.equal(planVerify({ issue: unknown, comments: [], roster, now: 0 }).action, 'author-unknown')
 })
+
+test('#4643 逾期又擋下人工標籤：換人成功留言不寫照原指定保留，換不到人才寫', () => {
+  const issue = { number: 96, ...open([LABEL_VERIFY, '領取-芋圓', '驗收-芋圓']) }
+  const comments = [assignAt('布丁', 0)]
+  const plan = planVerify({ issue, comments, roster: ['布丁', '芋圓', '蚵仔煎'], now: 6 * HOUR })
+  assert.equal(plan.action, 'assign')
+  assert.equal(plan.who, '蚵仔煎')
+  assert.equal(plan.previous, '布丁')
+  assert.deepEqual(plan.removeLabels, ['驗收-芋圓'])
+  const tool = fakeTool({})
+  applyVerify(tool, 96, plan, issue)
+  const text = tool.calls.find(c => c[0] === 'comment')[2]
+  assert.match(text, /指定驗收人：蚵仔煎，接替 布丁/)
+  assert.match(text, /擋下人工驗收標籤：「驗收-芋圓」是作者/)
+  assert.doesNotMatch(text, /照原指定保留/)
+  const stuck = planVerify({ issue, comments, roster: ['布丁', '芋圓'], now: 6 * HOUR })
+  assert.equal(stuck.action, 'repair-label')
+  assert.equal(stuck.who, '布丁')
+  assert.deepEqual(stuck.removeLabels, ['驗收-芋圓'])
+  assert.match(stuck.notice, /擋下人工驗收標籤.*照原指定保留 布丁。/)
+  const early = planVerify({ issue, comments, roster: ['布丁', '芋圓', '蚵仔煎'], now: HOUR })
+  assert.equal(early.action, 'repair-label')
+  assert.match(early.notice, /照原指定保留 布丁。/)
+})
