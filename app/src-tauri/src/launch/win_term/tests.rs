@@ -248,7 +248,6 @@ fn 開關關著_開窗直接走原生主控台_不碰自帶終端_不提示() {
     assert_eq!(r, Opened { pid: 77, note: None, in_term_service: false }, "跟 0.1.113 一樣：回承載殼的 pid、沒有說明");
     assert!(h.got.lock().unwrap().is_empty(), "關著不能去開自帶終端");
     assert!(!noted.load(Ordering::SeqCst));
-    // 退路自己失敗就照實回錯
     assert!(open_window_gated(false, Some(&h), Path::new("D:\\p"), &spec, &noted, &|| Err("開不起來：x".into())).is_err());
 }
 

@@ -262,7 +262,6 @@ test('#2277 到終端怎麼選只有一份來源：前端的字由 screen_catalo
   assert.ok(STUCK_NOTES.bypass_warning.includes(`「${accept}」`) && STUCK_NOTES.bypass_warning.includes(`「${no}」`))
   assert.ok(backgroundRestoreNoticeText('小乙', true, 'claude').body.includes(`「${yes}」`))
 })
-// ---- 暫時接不回：定期重問，接回後按鈕自己亮起來 ----
 import { TERM_REPROBE_DELAYS_MS, TERM_WAIT_POLL_MS, createReprobe, createWaitPoll } from '../../ui/lib/term/term-entry.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 

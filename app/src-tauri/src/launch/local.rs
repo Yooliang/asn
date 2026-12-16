@@ -72,7 +72,6 @@ pub fn partner_launch_local(_node: &str, work_dir: &Path, data_dir: &Path, req: 
         args.extend(pi_model_args);
         let files = crate::identity::relay_home().join("pi-first");
         let plan = super::pi::plan(&req.name, &args, super::pi::resolve_ext_state(), &req.first_message, &files, now_ms())?;
-        // 優先開在 ASN 自帶的終端（#475，能切前景／背景）；沒有或開不起來就用原生主控台，note 是給使用者看的說明
         let opened = super::pi_term::open_pi_real(&req.name, &command, &plan.args, &cwd, super::pi::hidden_for("pi", display_bg), &plan.env)?;
         let mut out = json!({ "ok": true, "mode": "window", "pid": opened.pid, "resumed": false, "display": "foreground", "in_term_service": opened.in_term_service, "first_message_sent": !req.first_message.trim().is_empty() });
         if let Some(n) = opened.note {
@@ -112,7 +111,6 @@ pub fn partner_launch_local(_node: &str, work_dir: &Path, data_dir: &Path, req: 
         "display": if display_bg { "background" } else { "foreground" },
         "in_term_service": opened.in_term_service
     });
-    // 自帶終端開不起來、改用一般視窗：只在第一次提示（見 win_term）
     if let Some(n) = opened.note {
         out["note"] = json!(n);
     }

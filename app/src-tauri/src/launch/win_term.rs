@@ -270,7 +270,6 @@ pub(crate) struct Opened {
     pub in_term_service: bool,
 }
 
-/// 參數裡的對話編號：`--resume <id>`、`--resume=<id>`、`--session-id <id>`、`--session-id=<id>`（`--` 之後不算）
 pub(crate) fn session_id_of(args: &[String]) -> Option<String> {
     let mut i = 0;
     while i < args.len() {
@@ -366,8 +365,6 @@ pub(crate) fn open_window(host: Option<&dyn WinTermHost>, cwd: &Path, spec: &Win
     Ok(Opened { pid, note: first.then_some(WIN_TERM_FALLBACK), in_term_service: false })
 }
 
-/// 無視窗版開窗（#2863）：只准開在內建終端服務，沒有任何退路。`blocked`＝開之前就知道開不成的白話原因
-/// （環境變數關掉、缺 WezTerm…）。錯誤給人看的話不帶系統原文，原文寫 log
 #[cfg_attr(not(headless_term), allow(dead_code))]
 pub(crate) fn open_window_only(blocked: Option<String>, host: Option<&dyn WinTermHost>, cwd: &Path, spec: &WinSpec) -> Result<u32, String> {
     clear_parked();

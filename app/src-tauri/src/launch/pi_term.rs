@@ -25,8 +25,6 @@ pub(crate) struct PiOpened {
     pub in_term_service: bool,
 }
 
-/// 給自帶終端的環境：base 先照 child_env 濾掉金鑰類變數（ASN_RELAY_KEY 等），再加上 pi::plan 給的幾個（ASN_PI_NAME 等）。
-/// plan 的變數名只收大寫英數與底線（跟原生主控台那邊同一個規則）
 pub(crate) fn pi_term_env(base: ChildEnv, extra: &[(String, String)]) -> EnvVars {
     let mut out: EnvVars = base.into_iter().collect();
     for (k, v) in extra {
@@ -89,8 +87,6 @@ pub(crate) fn open_pi(
     fallback().map(|pid| PiOpened { pid, note: Some(note), in_term_service: false })
 }
 
-/// 開關的分岔點（#611）：關著時背景開（hidden）照 0.1.113 直接走 fallback（原生主控台、不說明、不碰自帶終端）；
-/// 前景開本來就先用自帶終端（#475，0.1.113 就是這樣），不受開關影響；開著時背景開也開在自帶終端（0.2.0 第 1 階段）
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn open_pi_gated(
     wezterm_windows: bool,
@@ -125,7 +121,6 @@ pub(crate) fn open_pi_real(name: &str, command: &str, args: &[String], cwd: &Pat
     if let Some(n) = r.note {
         super::term::view_log(&format!("經 pi 開「{name}」：{n}"));
     }
-    // 畫面上的提示跟 claude 同一套：這次執行只講一次（設計 1.5）
     let note = r.note.filter(|_| super::win_term::first_fallback_note());
     Ok(PiOpened { pid: r.pid, note, in_term_service: r.in_term_service })
 }
@@ -222,7 +217,6 @@ mod tests {
         let r = open_pi(Some(&h), base(), "pi", &args(), Path::new("D:\\p"), true, &[], &|| Ok(9)).unwrap();
         assert_eq!(r, PiOpened { pid: 4321, note: None, in_term_service: true }, "背景開也先用自帶終端（設計 1.4）");
         assert_eq!(*h.hidden.lock().unwrap(), vec![true], "要求開完就隱藏");
-        // 自帶終端不在：背景開照舊退回原生主控台（Hidden 樣式）
         let r = open_pi(None, base(), "pi", &args(), Path::new("D:\\p"), true, &[], &|| Ok(9)).unwrap();
         assert_eq!(r.pid, 9);
     }
