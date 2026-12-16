@@ -48,7 +48,50 @@ export function scanBypass(files, read = f => fs.readFileSync(f, 'utf8')) {
 
 const CHAT_DIRS = ['ui/lib/chat/', 'ui/lib/usage/']
 
-export function scanNotifyKeys(files, read = f => fs.readFileSync(f, 'utf8'), known = new Set(MESSAGES.map(r => r.key))) {
+function callArgs(src, open) {
+  const args = []
+  let depth = 0, start = open + 1, quote = null
+  for (let i = open; i < src.length; i++) {
+    const c = src[i]
+    if (quote) {
+      if (c === '\\') i++
+      else if (c === quote) quote = null
+      continue
+    }
+    if (c === "'" || c === '"' || c === '`') quote = c
+    else if (c === '(' || c === '[' || c === '{') depth++
+    else if (c === ')' || c === ']' || c === '}') {
+      if (--depth === 0) { args.push(src.slice(start, i)); return args }
+    } else if (c === ',' && depth === 1) { args.push(src.slice(start, i)); start = i + 1 }
+  }
+  return args
+}
+
+function keyStrings(expr, src) {
+  const keys = []
+  for (const m of expr.matchAll(/(^|[(?:]|\?\?|\|\||&&)\s*['"]([^'"]+)['"]/g)) keys.push(m[2])
+  for (const m of expr.matchAll(/(^|[(?:]|\?\?|\|\||&&)\s*([A-Za-z_$][\w$]*)\s*(?=\[|\)|$|\?\?|\|\||&&)/g)) {
+    const def = new RegExp(`\\bconst\\s+${m[2]}\\s*=\\s*`).exec(src)
+    if (!def) continue
+    let depth = 0, quote = null, end = src.length
+    for (let i = def.index + def[0].length; i < src.length; i++) {
+      const c = src[i]
+      if (quote) {
+        if (c === '\\') i++
+        else if (c === quote) quote = null
+        continue
+      }
+      if (c === "'" || c === '"' || c === '`') quote = c
+      else if (c === '(' || c === '[' || c === '{') depth++
+      else if (c === ')' || c === ']' || c === '}') depth--
+      else if ((c === ';' || c === '\n') && depth === 0) { end = i; break }
+    }
+    for (const s of src.slice(def.index + def[0].length, end).matchAll(/['"]([^'"]+)['"]/g)) keys.push(s[1])
+  }
+  return keys
+}
+
+export function scanNotifyKeys(files, read = f => fs.readFileSync(f, 'utf8')) {
   const used = new Map()
   const add = (k, f) => used.set(k, [...(used.get(k) ?? []), rel(f)])
   for (const f of files) {
@@ -56,9 +99,15 @@ export function scanNotifyKeys(files, read = f => fs.readFileSync(f, 'utf8'), kn
     const chat = CHAT_DIRS.some(d => rel(f).startsWith(d))
     const imports = importsOf(src).some(s => /notice\/(?:notify|banner-bind)\.mjs$|^\.\/(?:notify|banner-bind)\.mjs$/.test(s))
     if (!imports && !chat) continue
-    for (const m of src.matchAll(chat ? /\b(?:notify|tell|untell)\(\s*['"]([^'"]+)['"]/g : /\bnotify\(\s*['"]([^'"]+)['"]/g)) add(m[1], f)
-    for (const m of src.matchAll(/\bbindBanner\(\s*\w+\s*,\s*['"]([^'"]+)['"]/g)) add(m[1], f)
-    if (chat) for (const m of src.matchAll(/['"]([a-z][a-z0-9_]*)['"]/g)) if (known.has(m[1]) && !(used.get(m[1]) ?? []).includes(rel(f))) add(m[1], f)
+    const names = chat ? '(?:notify|tell|untell)' : 'notify'
+    for (const m of src.matchAll(new RegExp(`\\b${names}\\s*\\(`, 'g'))) {
+      const [first] = callArgs(src, m.index + m[0].length - 1)
+      if (first !== undefined) for (const k of keyStrings(first, src)) add(k, f)
+    }
+    for (const m of src.matchAll(/\bbindBanner\s*\(/g)) {
+      const [, second] = callArgs(src, m.index + m[0].length - 1)
+      if (second !== undefined) for (const k of keyStrings(second, src)) add(k, f)
+    }
   }
   return used
 }
@@ -81,7 +130,7 @@ test('#4361 畫提示的底層只准通知函式匯入：現有呼叫點記進�
 test('#4361 notify(鍵) 的鍵都要在訊息表裡；沒人用的鍵記進基準，只准減少', () => {
   const used = scanNotifyKeys(files())
   const keys = new Set(MESSAGES.map(r => r.key))
-  const unknown = [...scanNotifyKeys(files(), undefined, new Set()).keys()].filter(k => !keys.has(k))
+  const unknown = [...used.keys()].filter(k => !keys.has(k))
   assert.deepEqual(unknown, [], '呼叫了訊息表沒有的鍵')
   const unused = MESSAGES.filter(r => !r.remote).map(r => r.key).filter(k => !used.has(k)).sort()
   const base = golden(UNUSED)
@@ -123,4 +172,20 @@ test('#4361 掃描器本身：抓得到新增的繞過與不在表裡的鍵', ()
   const sibling = scanNotifyKeys([path.join(UI, 'lib/notice/sibling.mjs')], () => "import { bindBanner } from './banner-bind.mjs'\nbindBanner(watch, 'waiting_reply', () => ({ on: true }))")
   assert.deepEqual([...sibling.keys()], ['waiting_reply'], 'lib/notice/ 裡用同層路徑匯入的也算')
   assert.equal(none.size, 0, '沒有從 notify.mjs 匯入的 notify 是別的東西（例如參數），不算')
+})
+
+test('#4366 notify-guard 只認呼叫算用：聊天與用量資料夾裡呼叫外的同名字串不算有人用，呼叫裡三元與對照表的鍵照算、寫錯照抓', () => {
+  const chatFile = path.join(UI, 'lib/chat/x.mjs')
+  const bare = scanNotifyKeys([chatFile], () => "const a = 'waiting_reply'\nif (warn === 'login') {}\nconst b = 'compact' in u")
+  assert.deepEqual([...bare.keys()], [], '呼叫外出現與鍵同名的字串（例如 warn === login、compact in u）不算有人用這個鍵')
+  const ternary = scanNotifyKeys([chatFile], () => "tell(key === 'save' ? 'save_failed' : 'photo_failed', { text })\ntell(n.phase === 'failed' ? 'op_failed' : n.phase === 'done' ? 'op_done' : 'op_working')")
+  assert.deepEqual([...ternary.keys()].sort(), ['op_done', 'op_failed', 'op_working', 'photo_failed', 'save_failed'], '三元分支裡的鍵算有人用，條件裡比對的字串（save、failed、done）不是鍵')
+  const typo = scanNotifyKeys([chatFile], () => "tell(ok ? 'op_done' : 'op_failde')\nuntell('remote_inf')")
+  assert.deepEqual([...typo.keys()].sort(), ['op_done', 'op_failde', 'remote_inf'], '呼叫裡寫錯的鍵要抓出來跟訊息表對')
+  const map = scanNotifyKeys([chatFile], () => "const ROW = Object.freeze({\n  danger: 'remote_danger',\n  ask: 'remote_ask',\n  warn: 'remote_warn',\n})\ntell(ROW[s.level] ?? 'remote_warn', { text })")
+  assert.deepEqual([...map.keys()].sort(), ['remote_ask', 'remote_danger', 'remote_warn'], '經對照表間接傳進 tell 的鍵算有人用')
+  const mapTypo = scanNotifyKeys([chatFile], () => "const ROW = { ask: 'remote_askk' }\ntell(ROW[s.level])")
+  assert.deepEqual([...mapTypo.keys()], ['remote_askk'], '對照表裡寫錯的鍵也要抓出來')
+  const usageBare = scanNotifyKeys([path.join(UI, 'lib/usage/x.mjs')], () => "const a = 'waiting_reply'")
+  assert.deepEqual([...usageBare.keys()], [], '用量資料夾同樣只認呼叫')
 })

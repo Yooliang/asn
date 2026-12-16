@@ -6,6 +6,8 @@ import { readUsageBar, writeUsageBar } from '../../lib/usage/usage-pref.mjs'
 import { setNarrowPhoneCss } from '../../lib/settings/phone-css.mjs'
 import { bindSheetBack, createSheetHold } from '../../lib/mobile/sheet-back.mjs'
 import { createVoiceHold } from '../../lib/mobile/phone-dictation.mjs'
+import { notifyPlan } from '../../lib/mobile/mobile.mjs'
+import { notifyToast } from '../../lib/notice/toast-notify.mjs'
 
 const { computed, nextTick, ref, watch } = Vue
 
@@ -13,7 +15,7 @@ export const SHAKE_MS = 700
 export const NARROW_LIST_PANE_PROPS = Object.freeze({ showBack: false, shotApi: null, voice: null })
 const NO_PROPS = Object.freeze({})
 
-export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, sheetNav = null, dict = null, call = null, isPhone = false, extraPhoneCss = () => false, deviceCss = () => false, selfNode = () => '' }) {
+export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, sheetNav = null, dict = null, call = null, isPhone = false, extraPhoneCss = () => false, deviceCss = () => false, selfNode = () => '', open = async () => {}, visible = () => true, log = m => console.info('[ASN]', m) }) {
   const friend = computed(() => (paneOnly.value === 'chat' ? mergedTabs.value.find(t => t.id === ui.active) ?? null : null))
   const pane = computed(() => (friend.value ? paneOf(friend.value.id) : null))
   const on = computed(() => friend.value !== null)
@@ -131,6 +133,17 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
     })
   }
   const wakeUp = () => { const f = friend.value; if (f) runOp(f, 'resume') }
+  async function handover(id) {
+    await open(id)
+    await sheetNav?.gate.whenSettled()
+    await nextTick()
+    const f = friend.value
+    if (f?.id !== id) { log(`換班接手：${id} 的對話沒有打開，停在原處`); return }
+    await refreshOpsCtx()
+    if (opsView.value.rows.find(r => r.key === 'handover')?.ok) runOp(f, 'handover')
+    else openOps()
+  }
+  const onNotice = n => { if (isPhone && notifyPlan(n, { foreground: visible() }).banner?.handover) notifyToast(n, {}, { onAction: () => void handover(n.friend.id) }) }
   function toggleTerm() {
     const p = pane.value
     if (!p || !p.mSwitch) return
@@ -188,7 +201,7 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   return {
     on, stackClass, shakeFor, friend, head, ops: opsView, paneProps, viewActive, usageBar, setUsageBar,
     opsOpen, usageOpen, offlineOpen, urlsOpen, usageView, urlsView, text: USAGE_TEXT,
-    openOps, closeOps, pickOps, wake: wakeUp, toggleTerm, toggleOffline, pickOffline,
+    openOps, closeOps, pickOps, wake: wakeUp, handover, onNotice, toggleTerm, toggleOffline, pickOffline,
     openUsage, closeUsage, sinceUsage, openUrls, closeUrls, pickUrls, startCall, onViewer,
   }
 }

@@ -68,9 +68,9 @@ test('放棄之後：講清楚視窗還開著；有第一句話才說它沒送�
   const stuckRs = rs('bridge/launcher/stuck.rs')
   assert.ok(stuckRs.includes(`"${GAVE_UP_MARK}"`) && stuckRs.includes(`"${FIRST_NOT_SENT_MARK}`), '橋端的固定句改了，這裡要跟著改')
   const bare = launchProgressView(unconfirmed('trust', GAVE_UP_MARK), false, '小乙').text
-  assert.ok(bare.includes(stuckLineOf('trust', '小乙')) && bare.includes('那扇視窗還開著') && !bare.includes('第一句話'), bare)
+  assert.ok(bare.includes(stuckLineOf('trust', '小乙')) && bare.includes('它還在跑') && !bare.includes('第一句話'), bare)
   const first = launchProgressView(unconfirmed('trust', `${GAVE_UP_MARK}；${FIRST_NOT_SENT_MARK}，開好後請自己送。是否信任`), false, '小乙').text
-  assert.ok(first.includes('那扇視窗還開著') && first.includes(STUCK_TEXT.firstNotSent), first)
+  assert.ok(first.includes('它還在跑') && first.includes(STUCK_TEXT.firstNotSent), first)
   const noCode = launchProgressView({ status: 'unconfirmed', detail: GAVE_UP_MARK, stuck_code: null }, false, '小乙')
   assert.equal(noCode.text, `「小乙」${STUCK_TEXT.gaveUp}`)
   assert.equal(noCode.stuck, 'unknown')
@@ -141,10 +141,10 @@ test('放棄訊息：有第一句話與沒有第一句話兩種，字照現行�
   const withFirst = stuckFromRow(unconfirmed('trust', `${GAVE_UP_MARK}；${FIRST_NOT_SENT_MARK}，開好後請自己送`))
   const without = stuckFromRow(unconfirmed('trust', GAVE_UP_MARK))
   assert.deepEqual([withFirst.gaveUp, withFirst.firstNotSent, without.gaveUp, without.firstNotSent], [true, true, true, false])
-  assert.equal(stuckTextOf(withFirst, '小乙'), `${base}已停止等待，那扇視窗還開著。第一句話沒有送出，看完畫面後請自己再送。`)
-  assert.equal(stuckTextOf(without, '小乙'), `${base}已停止等待，那扇視窗還開著。`)
-  assert.equal(stuckTextOf({ code: '', gaveUp: true, firstNotSent: true }, '小乙'), '「小乙」已停止等待，那扇視窗還開著。第一句話沒有送出，看完畫面後請自己再送。')
-  assert.equal(stuckTextOf({ code: '', gaveUp: true, firstNotSent: false }, '小乙'), '「小乙」已停止等待，那扇視窗還開著。')
+  assert.equal(stuckTextOf(withFirst, '小乙'), `${base}已停止等待，它還在跑。第一句話沒有送出，看完畫面後請自己再送。`)
+  assert.equal(stuckTextOf(without, '小乙'), `${base}已停止等待，它還在跑。`)
+  assert.equal(stuckTextOf({ code: '', gaveUp: true, firstNotSent: true }, '小乙'), '「小乙」已停止等待，它還在跑。第一句話沒有送出，看完畫面後請自己再送。')
+  assert.equal(stuckTextOf({ code: '', gaveUp: true, firstNotSent: false }, '小乙'), '「小乙」已停止等待，它還在跑。')
   assert.equal(stuckTextOf({ code: 'trust', gaveUp: false, firstNotSent: false }, '小乙'), base)
   assert.equal(stuckFromRow(unconfirmed('trust', `還沒收到回報；${FIRST_NOT_SENT_MARK}`)).firstNotSent, false, '沒放棄就不算')
 })
@@ -156,7 +156,7 @@ test('夥伴名含 $& 與 $1 這類字：原樣顯示，不被當成取代記號
     assert.equal(fillName('「{name}」{name}', name), `「${name}」${name}`)
     assert.equal(stuckTextOf({ code: 'trust', gaveUp: false }, name).includes(name), true)
   }
-  assert.equal(noticeText({ code: 'trust', name: '$&$1' }).body, '「$&$1」在問要不要信任這個資料夾，請到它的視窗確認。', '本機提醒也一樣')
+  assert.equal(noticeText({ code: 'trust', name: '$&$1' }).body, '「$&$1」在問要不要信任這個資料夾，請打開它的終端確認。', '本機提醒也一樣')
   assert.equal(stuckLineOf('trust', '甲，請乙'), '「甲，請乙」在問要不要信任這個資料夾。', '名字含「，請」也不被當成結尾的請求句')
 })
 
@@ -198,7 +198,7 @@ test('#4358 每個代號的副標跟著代號走：不在等人就不寫要你�
     held_message: '要你處理才會繼續。請用跳出的提示框，或到那台設備上處理。',
     unknown: '要你處理才會繼續。按「看畫面」可以看它停在哪。',
     blank: '可能還在啟動，再等一下看看。',
-    no_window: '這個視窗可能已經結束了。到名單看它還在不在。',
+    no_window: '這位夥伴的終端可能已經結束了。到名單看它還在不在。',
     read_failed: '暫時讀不到它的畫面，再等一下；一直沒變就到名單看它還在不在。',
   }
   assert.deepEqual(STUCK_SCREENS.map(s => s.code).sort(), Object.keys(expected).sort(), '目錄多了新代號，這裡要逐一決定副標')
