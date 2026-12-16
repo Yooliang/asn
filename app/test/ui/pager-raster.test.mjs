@@ -23,7 +23,7 @@ test('逾時保險比轉場（0.28 秒）長，但不會久到停很久還開著
 
 test('接線：pager 掛 moving 與 transitionend；位移一變（不是手指拖動）就標 moving、排逾時；只認 pager 自己的 transform 轉場', () => {
   const html = rd('pages/list/list.html'), js = rd('pages/list/use-devices-voice.mjs')
-  assert.match(html, /class="content nsw-pager" :class="\{ dragging: swipe\.dragging, moving: swipe\.moving \}"[^>]*@transitionend="pagerMoved"/)
+  assert.match(html, /class="content nsw-pager" :class="\{ dragging: swipe\.dragging \|\| swipe\.snap, moving: swipe\.moving \}"[^>]*@transitionend="pagerMoved"/)
   assert.match(js, /const pagerMoved = e => \{ if \(e\.target === e\.currentTarget && e\.propertyName === 'transform' && !swipe\.dragging\) swipeSettled\(\) \}/)
 })
 
