@@ -355,7 +355,7 @@ export const termPaneFriend = computed(() => termFriends(termPaneRow.value ? [te
 export const termBarApi = Object.freeze({})
 export const termBarBlockedView = computed(() => termBarBlocked(termPaneRow.value))
 export const termBarOps = computed(() => termManageItems(termPaneRow.value))
-export const termClose = reactive({ open: false, id: '', title: '', busy: false, error: '' })   // 「管理 → 關閉視窗」的確認框
+export const termClose = reactive({ open: false, id: '', title: '', busy: false, error: '' })
 export function onTermBarOp(key) {
   if (key !== TERM_CLOSE_KEY || !termPaneRow.value || termPaneRow.value.adopted) return
   Object.assign(termClose, { open: true, id: termPaneRow.value.id, title: termCloseTitle(termPaneRow.value), busy: false, error: '' })
