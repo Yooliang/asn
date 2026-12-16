@@ -99,10 +99,9 @@
       </nav>
       <div class="content nsw-pager" :class="{ dragging: swipe.dragging, moving: swipe.moving }" :style="pagerStyle" @transitionend="pagerMoved" role="tabpanel">
         <section class="nsw-pg" data-page="partners" :inert="paneOnly !== '' && topShown !== 'partners'" :aria-hidden="paneOnly !== '' && topShown !== 'partners' ? 'true' : undefined" aria-label="夥伴">
-    <asn-phone-head v-if="paneOnly !== '' && pageMount('partners')" :avatar="meAv" :avatar-class="'st-' + me.status" :title="selfDeviceName" @avatar="pickTop('settings')"><template #sub><div class="m-conn"><span class="dot" :class="conn === 'on' ? 'st-online' : conn === 'off' ? 'st-busy' : 'st-away'"></span><span class="m-conn-tx">{{ narrowHeadSub }}</span></div></template><template #right><asn-phone-plus :open="plusOpen" :badge="termWaitCount" @toggle="plusOpen = !plusOpen" @close="plusOpen = false" @pick="pickPlus"></asn-phone-plus></template></asn-phone-head>
-        <template v-if="pageMount('partners') && (paneOnly !== '' || isDevice)">
+    <asn-phone-head v-if="paneOnly !== ''" :avatar="meAv" :avatar-class="'st-' + me.status" :title="selfDeviceName" @avatar="pickTop('settings')"><template #sub><div class="m-conn"><span class="dot" :class="conn === 'on' ? 'st-online' : conn === 'off' ? 'st-busy' : 'st-away'"></span><span class="m-conn-tx">{{ narrowHeadSub }}</span></div></template><template #right><asn-phone-plus :open="plusOpen" :badge="termWaitCount" @toggle="plusOpen = !plusOpen" @close="plusOpen = false" @pick="pickPlus"></asn-phone-plus></template></asn-phone-head>
+        <template v-if="paneOnly !== '' || isDevice">
           <div class="search">
-            <!-- 放大鏡放進搜尋框右側（#1531）：點了一樣是把游標放進搜尋框（focusSearch）；LINE 外觀照舊用框內左側的底圖，這顆不顯示 -->
             <span class="search-box">
               <input ref="searchInput" v-model="query" placeholder="搜尋聯絡人..." aria-label="搜尋聯絡人">
               <button class="search-in" type="button" title="搜尋" aria-label="搜尋" @click="focusSearch"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
@@ -153,9 +152,8 @@
         </template>
         </section>
         <section class="nsw-pg" data-page="chats" :inert="paneOnly !== '' && topShown !== 'chats'" :aria-hidden="paneOnly !== '' && topShown !== 'chats' ? 'true' : undefined" aria-label="對話">
-    <asn-phone-head v-if="paneOnly !== '' && pageMount('chats')" title="對話"></asn-phone-head>
-        <!-- 對話：活動中的對話（夥伴與群組，新到舊）；建立／加入群組在「＋」選單裡（#1531 拿掉了搜尋框下面重複的兩顆鈕） -->
-        <div class="list" v-if="pageMount('chats') && paneOnly !== ''">
+    <asn-phone-head v-if="paneOnly !== ''" title="對話"></asn-phone-head>
+        <div class="list" v-if="paneOnly !== ''">
           <div class="empty-list">{{ chatHint }}</div>
         </div>
         <div class="list chat-list" v-else-if="tab === 'chats'">
@@ -193,7 +191,7 @@
         </div>
         </section>
         <section class="nsw-pg" data-page="settings" :inert="paneOnly !== '' && topShown !== 'settings'" :aria-hidden="paneOnly !== '' && topShown !== 'settings' ? 'true' : undefined" aria-label="設定">
-    <asn-phone-head v-if="paneOnly !== '' && pageMount('settings') && tab !== 'guide'" :avatar="meAv" :avatar-class="'st-' + me.status" title="設定" @avatar="pickTop('settings')"></asn-phone-head>
+    <asn-phone-head v-if="paneOnly !== '' && tab !== 'guide'" :avatar="meAv" :avatar-class="'st-' + me.status" title="設定" @avatar="pickTop('settings')"></asn-phone-head>
         <div class="list guide-list" v-if="tab === 'guide'">
           <button class="pane-back guide-back" type="button" @click="tab = 'settings'">‹ 設定</button>
           <ul>
@@ -205,7 +203,7 @@
             </li>
           </ul>
         </div>
-        <div class="list m-meview nf-home" v-if="pageMount('settings') && paneOnly !== '' && tab !== 'guide'">
+        <div class="list m-meview nf-home" v-if="paneOnly !== '' && tab !== 'guide'">
           <asn-setting-home :rows="narrowSet.rows" :has-dot="narrowSet.hasDot" @open="narrowSet.openCat" @guides="narrowSet.openGuides"></asn-setting-home>
         </div>
         <div class="list cat-list" v-if="paneOnly === '' && tab === 'settings'">
@@ -236,7 +234,7 @@
             <settings-panel v-if="narrowSet.panel" v-bind="narrowSet.panel" :cloud-key="narrowLeave.setKey" :st="settingsState" :me-av="meAv" :profile-api="authApi" :account-auth="narrowAccountAuth" :cloud-claim="cloudClaim" :screen="listScreen" :usage-bar="narrow.usageBar" @usage-bar="narrow.setUsageBar" @act="narrowSet.act" @avatar-file="pickAvatarFile" @dev="narrowSet.dev" :device-update="narrowDevice.devUpdate" :avatar-of="avOf" @device-update="narrowDevice.pressDevUpdate" @buddy="narrowDevice.openBuddy"></settings-panel>
           </div>
         </section>
-        <section class="m-pgin m-chat" aria-label="通知" v-if="pageMount('notice') && paneOnly !== '' && !fourthViewing">
+        <section class="m-pgin m-chat" aria-label="通知" v-if="paneOnly !== '' && !fourthViewing">
           <asn-notice-page :rows="localNotices" :confirm="localConfirm" :chat="narrowNotice.chat" :me="me" :log="narrowNotice.log" :friend-av="narrowNotice.chat ? avOf(narrowNotice.chat) : ''" :me-av="meAv" :pane="narrowNotice.pane" :photo-api="photoApi" :hint-names="friends" :load-older="loadOlder" :gos="narrowNotice.gos"
             @action="askLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice" @go="goNotice"></asn-notice-page>
         </section>
@@ -279,7 +277,7 @@
     </div>
   </div>
   <section class="chat-area" :class="{ 'm-body': narrow.on }" :style="chatPeekStyle" v-if="ui.mode === 'merged'" aria-label="對話">
-    <div class="tabbar" role="tablist" v-if="!narrow.on" aria-label="開著的對話">
+    <div class="tabbar" role="tablist" v-if="!narrow.on && paneOnly !== 'list'" aria-label="開著的對話">
       <button class="pane-back" type="button" v-if="paneOnly === 'chat'" :aria-label="ui.active === NOTICE_TAB ? '返回通知' : '返回名單'" :title="ui.active === NOTICE_TAB ? '返回通知' : '返回名單'" @click="backToList"><span aria-hidden="true">‹</span> {{ ui.active === NOTICE_TAB ? '通知' : '名單' }}</button>
       <div class="ctab home" v-if="!tabItems.length" :class="{ on: view === 'home' }" role="tab" :aria-selected="view === 'home'"><img src="../../img/logo.svg" alt="" width="14" height="14"><span class="ctab-name">開始</span></div>
       <div v-for="t in tabItems" :key="t.id" class="ctab" draggable="true" :class="[{ on: view === 'chat' && t.id === ui.active, pinned: isChatTabPinned(t.id), 'panel-tab': t.panel }, tabDragClass(t.id)]" role="tab" :aria-selected="view === 'chat' && t.id === ui.active" :title="plain(t.nick)" :aria-label="plain(t.nick)" @click="activateTab(t.id)" v-bind="chatTabPressOf(t.id)" @auxclick.middle.prevent="!isChatTabPinned(t.id) && closeChatTab(t.id)" @dragstart="onTabDragStart(t.id, $event)" @dragend="onTabDragEnd" @dragover="onTabDragOver(t.id, $event)" @drop="onTabDrop(t.id, $event)">

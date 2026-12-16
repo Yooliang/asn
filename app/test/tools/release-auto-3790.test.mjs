@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AUTO_RELEASE_EVERY_MS, STUCK_ROUNDS_TO_POST, autoReleaseOnce, autoReleaseRound, checkRollupProblems, diffProblems, mergeBlockers, realTagCheck, tagPlan, versionOfBranch } from '../../../release/release_auto.mjs'
+import { AUTO_RELEASE_EVERY_MS, STUCK_ROUNDS_TO_POST, autoReleaseOnce, autoReleaseRound, checkRollupProblems, diffProblems, mergeBlockers, realTagCheck, rewriteRows, tagPlan, versionOfBranch } from '../../../release/release_auto.mjs'
 import { COMMIT_PATHS } from '../../../release/release-tag.mjs'
 import { parseArgs } from '../../../release/auto_publish.mjs'
 
@@ -149,6 +149,14 @@ test('#4521 合併後開「重寫更新說明」的單：列出條目、掛 0.3�
   const none = world({ open, view: pr() })
   run(none)
   assert.equal(none.calls.some(c => c.startsWith('gh issue')), false)
+})
+
+test('#4521 版本 PR 內文是 CRLF 換行、標題行尾有空白，也收得到要重寫的條目', () => {
+  const crlf = REWRITE_BODY.replace(/\n/g, '\r\n').replace('### 標題帶內部用語、沒進更新說明的單號', '### 標題帶內部用語、沒進更新說明的單號  ')
+  assert.deepEqual(rewriteRows(crlf), rewriteRows(REWRITE_BODY))
+  assert.equal(rewriteRows(crlf).length, 2)
+  const x = world({ open: [{ number: 7, headRefName: 'release/0.3.31' }], view: pr({ body: crlf }) })
+  assert.match(run(x).text, /已開單/)
 })
 
 test('#4521 只報告模式不開單，只說會開', () => {
