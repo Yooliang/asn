@@ -40,7 +40,7 @@ const { launch: mobileLaunchApi } = transportsFor(capsAndroid)   // 啟動夥伴
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { isRoomChat, roomIdOf, roomPseudoFriend } from '../../lib/mobile/mobile-rooms.mjs'
 import { PAGE_TAB, launchPage } from '../../lib/mobile/mobile-fourth.mjs'
-import { withReached } from '../../lib/launch/launch-stage.mjs'
+import { isFinalLaunch, withReached } from '../../lib/launch/launch-stage.mjs'
 import { opsTransport, info, nav, fourthNav, lastChat, prefs, friends, nodeNames, banner, core, go, launchResultNotice } from './boot.mjs'
 
 const { reactive, ref, computed, watch } = Vue
@@ -100,10 +100,13 @@ export function useOpsRequests({
       if (!lch.id || !lch.canCancel || lch.cancelling) return
       const t = { id: lch.id, node: lch.node, name: lch.name.trim(), stuck: lch.stuck ?? '', stopped: lch.stopped, vphase: lch.vphase }
       launchFollowSeq++
-      await cancelLaunch(t, {
+      const r = await cancelLaunch(t, {
         api: mobileLaunchApi, friends: () => friends.value, refreshRoster: () => core.refreshRoster(),
         alive: () => lch.id === t.id, onUpdate: v => Object.assign(lch, withReached(lch, v)),
       })
+      if ((r === 'refused' || r === 'error') && lch.id === t.id && !lch.stopped && !isFinalLaunch(lch.vphase)) {
+        void followLaunch({ ...t, canCancel: true })
+      }
     }
     const lchActs = { chat: openLaunched, close: closeLaunch, retry: retryLaunch, roster: () => fourthNav.closePage('list'), cancel: () => void cancelLaunchAct() }
     const lchAct = a => lchActs[a]?.()

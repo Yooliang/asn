@@ -143,11 +143,12 @@ async function cancelPartnerLaunch() {
   const progress = partnerDlg.progress
   if (!progress?.id || !progress.canCancel || progress.cancelling) return
   const id = progress.id
-  const node = partnerDlg.node
-  const name = partnerDlg.name.trim()
-  const pendingId = launchTrack.value.find(t => t.id === id)?.pendingId
+  const track = launchTrack.value.find(t => t.id === id)
+  const node = track?.node ?? partnerDlg.node
+  const name = track?.name ?? partnerDlg.name.trim()
+  const pendingId = track?.pendingId
   followSeq++
-  await cancelLaunch({ id, node, name, stuck: progress.stuck ?? '', stopped: progress.stopped, vphase: progress.vphase }, {
+  const r = await cancelLaunch({ id, node, name, stuck: progress.stuck ?? '', stopped: progress.stopped, vphase: progress.vphase }, {
     api: launchApi, friends: () => friends.value, refreshRoster: () => core.refreshRoster(),
     alive: () => true,
     onUpdate: v => {
@@ -155,6 +156,9 @@ async function cancelPartnerLaunch() {
       if (v.vphase === 'cancelled') dropCancelledLaunch(id, pendingId)
     },
   })
+  if ((r === 'refused' || r === 'error') && partnerDlg.progress?.id === id && !partnerDlg.progress.stopped && !isFinalLaunch(partnerDlg.progress.vphase)) {
+    void followPartnerLaunch({ id, node, name, model: track?.model ?? '', canCancel: true, pendingId }, launchApi)
+  }
 }
 export function partnerAct(a) {
   if (a === 'cancel') { void cancelPartnerLaunch(); return }

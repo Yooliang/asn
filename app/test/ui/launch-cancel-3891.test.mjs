@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { LAUNCH_CANCELLED_TEXT, CANCEL_GONE_TEXT, CANCEL_SENDING_TEXT, launchCancelErrorText, launchProgressView } from '../../ui/lib/mobile/mobile-launch.mjs'
+import { LAUNCH_CANCELLED_TEXT, CANCEL_GONE_TEXT, CANCEL_SENDING_TEXT, launchCancelErrorText, launchInProgress, launchProgressView } from '../../ui/lib/mobile/mobile-launch.mjs'
+import { resolveTyped } from '../../ui/lib/partner-id.mjs'
 import { cancelLaunch, trackLaunch } from '../../ui/lib/mobile/launch-track.mjs'
 import { LAUNCH_ACTION_TEXT, isFinalLaunch, launchStage, withReached } from '../../ui/lib/launch/launch-stage.mjs'
 import { applyLaunchStuck } from '../../ui/lib/partner/partner.mjs'
@@ -268,4 +269,66 @@ test('#3891 發起端取消：電腦取消中關閉又開新對話框，舊結�
   assert.equal(partnerDlg.progress, other)
   assert.deepEqual(launchTrack.value, [])
   assert.deepEqual(launchPending.value, [])
+})
+
+const fastCancel = (t, o) => cancelLaunch(t, { ...o, sleep: async () => {} })
+const fastTrack = (t, o) => trackLaunch(t, { ...o, sleep: async () => {} })
+const newWindow = { id: 'Q/p_aaaaaaaaaaaaaaaaaaaa', node: 'Q', partnerId: 'p_aaaaaaaaaaaaaaaaaaaa', agent: '小書', status: 'online' }
+async function untilDone(get) {
+  for (let i = 0; i < 100 && get() !== 'done'; i++) await new Promise(r => setImmediate(r))
+}
+
+test('#3891 發起端取消：電腦開窗中取消被拒或送出失敗，追蹤接回來等到開好', async () => {
+  for (const mode of ['refused', 'error']) {
+    const partnerDlg = { open: true, node: 'Q', name: '小書', progress: { id: ID, vphase: 'opening', text: '那台設備正在啟動…', stuck: '', stopped: false, reached: 4, canCancel: true, cancelling: false } }
+    const launchTrack = { value: [{ id: ID, node: 'Q', name: '小書', model: '', pendingId: 'pending:Q:1' }] }
+    const launchPending = { value: [{ id: 'pending:Q:1', launchId: ID, node: 'Q', agent: '小書' }] }
+    const friends = { value: [] }
+    let polls = 0
+    const launchApi = {
+      launchCancel: async () => { if (mode === 'error') throw new Error('launch_cancel HTTP 502'); return { ok: true, cancel_status: 'pending' } },
+      launchers: async () => {
+        polls++
+        if (polls === 1) return { launches: mode === 'error' ? [] : [{ id: ID, status: 'taken', cancel_status: 'done', cancel_outcome: 'refused', cancel_detail: '找不到這次開窗的紀錄' }] }
+        friends.value = [newWindow]
+        return { launches: [{ id: ID, status: 'taken', ...(mode === 'refused' ? { cancel_status: 'done', cancel_outcome: 'refused', cancel_detail: '找不到這次開窗的紀錄' } : {}) }] }
+      },
+    }
+    const deps = { partnerDlg, launchTrack, launchPending, launchApi, cancelLaunch: fastCancel, trackLaunch: fastTrack, withReached, friends, remoteLaunchers: { value: {} }, isFinalLaunch, resolveTyped, core: { refreshRoster: async () => {}, friends: new Map([[newWindow.id, newWindow]]) } }
+    const cancelPartnerLaunch = new Function(...Object.keys(deps), `let followSeq = 0\n${pageFunction('function dropCancelledLaunch(')}\n${pageFunction('function followPartnerLaunch(')}\n${pageFunction('async function cancelPartnerLaunch()')}\nreturn cancelPartnerLaunch`)(...Object.values(deps))
+    await cancelPartnerLaunch()
+    await untilDone(() => partnerDlg.progress.vphase)
+    assert.equal(partnerDlg.progress.vphase, 'done', mode)
+    assert.ok(!partnerDlg.progress.stopped, mode)
+    assert.deepEqual(launchTrack.value, [], mode)
+  }
+})
+
+test('#3891 發起端取消：手機開窗中取消被拒或送出失敗，追蹤接回來等到開好', async () => {
+  const src = fs.readFileSync(new URL('../../ui/pages/m/use-ops-requests.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const slice = head => {
+    const from = src.indexOf(head), to = src.indexOf('\n    }\n', from)
+    assert.ok(from >= 0 && to > from, `找不到 ${head}`)
+    return src.slice(from, to + 6)
+  }
+  for (const mode of ['refused', 'error']) {
+    const lch = { phase: 'progress', id: ID, node: 'Q', name: '小書', vphase: 'opening', text: '那台設備正在啟動…', stuck: '', stopped: false, reached: 4, canCancel: true, cancelling: false, friendId: '' }
+    const friends = { value: [] }
+    let polls = 0
+    const mobileLaunchApi = {
+      launchCancel: async () => { if (mode === 'error') throw new Error('launch_cancel HTTP 502'); return { ok: true, cancel_status: 'pending' } },
+      launchers: async () => {
+        polls++
+        if (polls === 1) return { launches: mode === 'error' ? [] : [{ id: ID, status: 'taken', cancel_status: 'done', cancel_outcome: 'refused', cancel_detail: '找不到這次開窗的紀錄' }] }
+        friends.value = [newWindow]
+        return { launches: [{ id: ID, status: 'taken', ...(mode === 'refused' ? { cancel_status: 'done', cancel_outcome: 'refused', cancel_detail: '找不到這次開窗的紀錄' } : {}) }] }
+      },
+    }
+    const deps = { lch, mobileLaunchApi, cancelLaunch: fastCancel, trackLaunch: fastTrack, withReached, friends, lchData: { machines: {} }, isFinalLaunch, resolveTyped, banner: { value: null }, onLaunchPage: () => true, launchResultNotice: { gaveUp: () => {} }, core: { refreshRoster: async () => {} } }
+    const cancelLaunchAct = new Function(...Object.keys(deps), `let launchFollowSeq = 0\n${slice('async function followLaunch(t)')}\n${slice('async function cancelLaunchAct()')}\nreturn cancelLaunchAct`)(...Object.values(deps))
+    await cancelLaunchAct()
+    await untilDone(() => lch.vphase)
+    assert.equal(lch.vphase, 'done', mode)
+    assert.equal(launchInProgress(lch), false, mode)
+  }
 })
