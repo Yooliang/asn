@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { own1, start, theirs, mine } from '../helpers/desk-ask-rig.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
-import { createBannerHost } from '../../ui/lib/notice/banner-host.mjs'
+import { AsnBannerHost, createBannerHost } from '../../ui/lib/notice/banner-host.mjs'
 import { bannerSink } from '../../ui/lib/notice/notify-sinks.mjs'
 import { registerSink, setForeground } from '../../ui/lib/notice/notify.mjs'
 import { ARM_MS, POLL_MS } from '../../ui/lib/notice/perm-ask.mjs'
@@ -104,6 +104,22 @@ test('#4365 窄版停在對話時，對話窗格上方那一個宿主只畫詢�
   assert.deepEqual([host.current('ask_pending').key, host.current('ask_pending').queued], ['ask_pending', 0])
   assert.equal(host.current('no_such'), null)
   assert.match(jsSource('ui/pages/list/list.html'), /<\/asn-phone-chat-head>\s*<asn-banner-host only="ask_pending"><\/asn-banner-host>/)
+})
+
+test('#4365 只畫詢問入口的宿主掛起來之後，跟著橫幅出現與撤回', async t => {
+  const host = createBannerHost({ log: () => {} })
+  const m = mountComponent(AsnBannerHost, { host, only: 'ask_pending' })
+  t.after(() => m.unmount())
+  const shown = () => m.container.textContent.trim()
+  host.show({ key: 'relogin_needed', text: '要重新登入', level: 'danger', priority: 90, action: '前往', onAction: () => {} })
+  await m.nextTick()
+  assert.equal(shown(), '', '別種橫幅不畫')
+  host.show({ key: 'ask_pending', text: '小丁 等待選擇', level: 'warn', priority: 80, action: '前往', onAction: () => {}, closable: false })
+  await m.nextTick()
+  assert.match(shown(), /^小丁 等待選擇\s*前往$/)
+  host.withdraw('ask_pending')
+  await m.nextTick()
+  assert.equal(shown(), '', '撤回後收掉，不改畫別種')
 })
 
 test('#4365 清單頁把開對話的函式與窄版窗格交給詢問入口', () => {
