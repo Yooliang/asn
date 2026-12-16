@@ -8,7 +8,7 @@
 | 首頁 | `public/index.html` |
 | 隱私權政策 | `public/privacy.html`（網址 `/privacy`） |
 | 服務條款 | `public/terms.html`（網址 `/terms`） |
-| 主機核准頁 | `public/link/`（`/link/?code=ABCD-2345`；測試 `supabase/test/approve_page.test.mjs`；Supabase Redirect URLs 要加 `https://myasn.app/link/`、`https://www.myasn.app/link/` 與 `https://asnmessenger.web.app/link/`（加新不刪舊）） |
+| 主機核准頁 | `public/link/`（`/link/?code=ABCD-2345`；測試 `supabase/test/approve_page.test.mjs`；Supabase Redirect URLs 要加 `https://myasn.app/link/`、`https://myasn.app/link/**`、`https://www.myasn.app/link/`、`https://www.myasn.app/link/**`、`https://asnmessenger.web.app/link/`、`https://asnmessenger.web.app/link/**`（三個網域各兩條，帶 `?state=` 的網址靠 `/**` 那條接住；加新不刪舊）） |
 | 藍圖 | `public/roadmap.html`（`/roadmap`；各里程碑是寫在頁面裡的未來規劃，要改里程碑直接改這個檔；支援總表與待辦內容在資料庫，見下方；樣式 `home.css`＋`sub.css`；測試 `supabase/test/roadmap_page.test.mjs`） |
 | 版本更新 | `public/log.html`（`/log`；只列發版、最新在上，內容在資料庫；網址沿用 `/log`） |
 | 邀請加入頁 | `public/i/`（`/i/…`，有自己的腳本與較嚴的 CSP） |
