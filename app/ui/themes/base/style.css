@@ -537,8 +537,6 @@ html.askpass-page,html.askpass-page body{background:var(--panel)}
 .asn-look-sec-top::after{background:var(--line)}
 .asn-look-sec-h{color:var(--title-fg)}
 .asn-look-own{color:var(--muted)}
-.asn-look-only{background:color-mix(in srgb,var(--accent) 16%,var(--panel));color:var(--accent)}
-.asn-look-sec-top .asn-help + .asn-note{background:var(--panel-soft)}
 .asn-look-opt .asn-help + .asn-note{background:var(--panel-soft)}
 .asn-look-prev{color:var(--muted)}
 .asn-look-shot{border-color:var(--line);background:var(--panel-soft);color:var(--fg)}

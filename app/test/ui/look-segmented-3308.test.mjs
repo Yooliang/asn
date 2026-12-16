@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { segView } from '../../ui/lib/core/ui-kit.mjs'
 import { MODE_LABEL } from '../../ui/lib/roster/merge.mjs'
 import { DEFAULT_DIMS } from '../../ui/lib/roster/dims.mjs'
-import { AsnLookPanel, LOOK_DESKTOP_ONLY, LOOK_GROUP_NOT_TAB, LOOK_HELP, LOOK_OWN_DEVICE, LOOK_RESET, LOOK_SKIN_SUB, LOOK_USED_BY_TAB, lookItems } from '../../ui/parts/look-panel.mjs'
+import { AsnLookPanel, LOOK_GROUP_NOT_TAB, LOOK_HELP, LOOK_OWN_DEVICE, LOOK_RESET, LOOK_SKIN_SUB, LOOK_USED_BY_TAB, lookItems } from '../../ui/parts/look-panel.mjs'
 import { LOOK_CUSTOM } from '../../ui/lib/settings/look-info.mjs'
 import { SKINS } from '../../ui/lib/settings/skin.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
@@ -93,13 +93,18 @@ test('「不能與分頁依相同」只在有分頁依的外觀才寫（#3308）
   }
 })
 
-test('「僅電腦版」標在視窗與頭像兩區、名單不標；手機沒有（#3308）', () => {
+test('#4541 視窗與對話框設定兩區的標題旁沒有「僅電腦版」標籤和說明鈕；手機照舊沒有說明鈕與預覽', () => {
   const m = mountDesktop('aero')
   try {
-    assert.deepEqual(m.findAll('.asn-look-sec:not(.is-theme)').map(sec => sec.querySelector('.asn-look-only')?.textContent ?? ''), ['', LOOK_DESKTOP_ONLY.tag, LOOK_DESKTOP_ONLY.tag])
+    const heads = m.findAll('.asn-look-sec:not(.is-theme) .asn-look-sec-top')
+    assert.equal(heads.length, 3)
+    for (const head of heads) {
+      assert.doesNotMatch(head.textContent, /僅電腦版/)
+      assert.ok(!head.querySelector('.asn-help'))
+    }
   } finally { m.unmount() }
   const p = mountComponent(AsnLookPanel, { items: lookItems(capsAndroid, LOOK_CUSTOM.mobile), skin: 'aero', values: { ...ST }, layout: 'stack' })
-  try { for (const sel of ['.asn-look-only', '.asn-help', '.asn-look-shot']) assertNoEl(p, sel, sel) } finally { p.unmount() }
+  try { for (const sel of ['.asn-help', '.asn-look-shot']) assertNoEl(p, sel, sel) } finally { p.unmount() }
 })
 
 test('視窗小圖照外框與視窗模式畫（#3308）', () => {

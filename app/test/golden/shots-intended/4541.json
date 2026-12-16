@@ -1,0 +1,9 @@
+{
+  "reason": "#4541 外觀頁拿掉「視窗」「對話框設定」旁的「僅電腦版」標籤與說明鈕，標題列少兩個元件",
+  "scenarios": [
+    "list-set-look-aero",
+    "list-set-look-modern",
+    "list-set-look-line",
+    "list-line-settings"
+  ]
+}
