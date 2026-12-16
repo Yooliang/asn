@@ -28,8 +28,7 @@ fn 名單說明與舊版逐字相同() {
         ("question", "等你回答：問題"),
         ("question_view", "等你回答：問題"),
         ("attention", "需要人工確認"),
-        ("held_message", "等你確認：外來訊息"),
-        ("switch_model", "等你回答：切換模型"),
+        ("held_message", "等你確認：外來訊息"), ("switch_model", "等你回答：切換模型"),
     ];
     for (代號, 字) in 對照 {
         assert_eq!(screen_label(代號), Some(字), "代號 {代號} 的說明跟舊版不同");
