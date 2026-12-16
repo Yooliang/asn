@@ -52,6 +52,21 @@ for (const sync of [true, false]) {
   const mode = sync ? '同步' : '排隊'
   const settle = h => { if (!sync) h.flush() }
 
+  test(`#4533 返回先問 stepBack：吃掉就留在原頁，畫面上的返回與系統返回都一樣（${mode}）`, () => {
+    const t = build({ sync })
+    let eat = true, asked = 0
+    t.ctl.useStepBack(() => { asked++; return eat })
+    t.ctl.open({ kind: 'acct', node: '' })
+    assert.equal(t.ctl.back(), true); settle(t.history)
+    assert.deepEqual([asked, t.st.viewing, t.history.index], [1, true, 1])
+    t.history.back(); settle(t.history)
+    assert.deepEqual([asked, t.st.viewing, t.history.index, t.ctl.held()], [2, true, 1, 1])
+    assert.deepEqual(t.history.state, { asnNarrow: 'narrow-page', depth: 1 })
+    eat = false
+    assert.equal(t.ctl.back(), true); settle(t.history)
+    assert.deepEqual([asked, t.st.viewing, t.history.index], [3, false, 0])
+  })
+
   test(`開內頁：每層推一筆記錄、第 4 格換成標題（${mode}）`, () => {
     const t = build({ sync })
     assert.equal(t.label(), null)

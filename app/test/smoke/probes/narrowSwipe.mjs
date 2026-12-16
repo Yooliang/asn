@@ -1,10 +1,3 @@
-// 冒煙探測「電腦窄版左右滑動檢查」（probe.narrowSwipe，#3248 S2）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-// 真的瀏覽器走一遍（寬 500 的窄視窗、有記住的對話分頁）：
-//   先用假的觸控事件拖一小段：四頁並排軌道跟著手指走、隔壁的對話頁從右邊露出來、上方的分頁列不動，退回原位放開彈回不換分頁；
-//   再用偵錯協定送真的觸控（手指從按下、分十步滑、到放開）：名單欄往左滑換到「對話」＝直接進最後那一則、往右滑回名單、第一個再往右不換、垂直滑不換、從左邊緣 24px 內起手不換；
-//   從名單點夥伴進對話（分頁亮「對話」）後在對話欄往左滑：回到名單並換到「對話」的下一個大分頁（和點上方分頁列同一條，瀏覽記錄也退乾淨）。
-// 大分頁的順序從上方分頁列的 DOM 順序讀（LINE 外觀順序不同），不寫死。
-// 注意：只驗觸控；手寫筆在 WebView2 上不一定產生觸控事件，這裡測不到；滑鼠不產生觸控事件所以不接（有接線守門測試）
 import { LIST_SHOWN_JS, OK_CATCH_END_JS, SHOWN_JS, SLEEP_JS, realJs } from '../smoke-probe-js.mjs'
 
 export const narrowSwipeProbeSource = () => `(async () => {
@@ -74,9 +67,15 @@ export const narrowSwipeProbeSource = () => `(async () => {
   await real({ gesture: [120, y1, 250, 0] });
   if (!await until(() => onList() && topKey() === order[0], 60)) return { ok: false, why: '在對話往右滑應回到名單的「' + order[0] + '」，實際 ' + (onList() ? '名單' : '對話') + ' ／ ' + topKey() };
   if (!await until(() => !(history.state && history.state.asnNarrow === 'narrow-chat'))) return { ok: false, why: '滑回名單之後記錄上還留著對話那一筆' };
-  // 三、第一個再往右拉：不換；垂直滑不換；從左邊緣 24px 內起手不換
-  await real({ gesture: [120, y, 250, 0] }); await sleep(300);
-  if (topKey() !== order[0]) return { ok: false, why: '第一個大分頁再往右滑不該換：' + topKey() };
+  await real({ gesture: [120, y, 250, 0] });
+  const last = order[order.length - 1];
+  if (!await until(() => onList() && topKey() === last, 60)) return { ok: false, why: '第一個大分頁再往右滑應接到最後一個（' + last + '），實際 ' + topKey() };
+  await sleep(400);
+  const yl = free(body, 300);
+  if (yl < 0) return { ok: false, why: '最後一個大分頁裡找不到可以按的空位' };
+  await real({ gesture: [420, yl, -250, 0] });
+  if (!await until(() => onList() && topKey() === order[0], 60)) return { ok: false, why: '最後一個大分頁再往左滑應接回第一個（' + order[0] + '），實際 ' + topKey() };
+  await sleep(400);
   await real({ gesture: [300, y, 15, -120] }); await sleep(300);
   if (topKey() !== order[0]) return { ok: false, why: '垂直滑不該換大分頁：' + topKey() };
   // 左右邊緣 24px 內起手不接手（留給系統的返回手勢；用假觸控，真的從邊緣滑，瀏覽器自己會退回上一頁離開這個頁面）

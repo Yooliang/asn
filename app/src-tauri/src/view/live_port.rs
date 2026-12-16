@@ -116,18 +116,20 @@ impl<S: PortShell, R: Runner, F: Fs> view_stream::TPort for LiveTPort<S, R, F> {
                 view_stream::TPort::log(self, &line);
                 return Err(view_stream::End::NotAllowed);
             }
-            // 和本機看畫面打字同一個入口：按鍵規則、貼上清理、接手的窗格不給、資料夾要有授權
             let pane = self.terms.partner_term_id(&self.window).map_err(|_| view_stream::End::Failed)?;
-            // #1254：交之前重讀畫面。停在外來訊息的確認框就結束（一個字都不交）
-            if self.terms.remote_input_guard(&pane) == launch::term::RemoteGuard::HeldPrompt {
+            let guard = self.terms.remote_input_guard(&pane);
+            if guard == launch::term::RemoteGuard::HeldPrompt {
                 let line = format!("view {}: input end held_prompt typed={}", self.id, self.typed);
                 view_stream::TPort::log(self, &line);
                 return Err(view_stream::End::HeldPrompt);
             }
             for k in &keys {
+                if guard == launch::term::RemoteGuard::SwitchModelPrompt && launch::term::input_would_answer_switch_model(&k.d) {
+                    let line = format!("view {}: input refused switch_model typed={}", self.id, self.typed);
+                    view_stream::TPort::log(self, &line);
+                    continue;
+                }
                 let d = k.d.as_str();
-                // 手機遠端打字的貼上：結尾的換行拿掉（#1512 B）。放在貼上模式裡不會送出，只會留在輸入欄；要送出另外按 Enter。
-                // 只動手機這條路（#1561 asn真 審查必修②）：電腦看別台、電腦本機看終端的貼上照原樣
                 let tail_trimmed;
                 let d = if k.p && self.mobile {
                     tail_trimmed = launch::term_view::trim_paste_tail(d);

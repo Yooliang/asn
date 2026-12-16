@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { jsSource } from '../helpers/js-module.mjs'
-import { NARROW_SWIPE_BLOCK, createNarrowSwipe, narrowChatTransform, narrowNeighborKey, narrowPagerTransform, narrowSwipeShift, narrowSwipeState } from '../../ui/lib/roster/narrow-swipe.mjs'
+import { NARROW_SWIPE_BLOCK, createNarrowSwipe, narrowChatTransform, narrowNeighborKey, narrowPageOffset, narrowSettleLoop, narrowTrackIndex, narrowPagerTransform, narrowSwipeShift, narrowSwipeState } from '../../ui/lib/roster/narrow-swipe.mjs'
 import { SWIPE_BLOCK_BASE } from '../../ui/lib/core/swipe-pager.mjs'
 import { TOP_TABS, TOP_TABS_LINE } from '../../ui/lib/roster/tabs.mjs'
 
@@ -63,20 +63,57 @@ test('目前第幾個與一共幾個每次放開時才問（是函式，不是�
   w.clock.t += 400; w.sw.end()
   assert.deepEqual(w.picked, ['notice'], '以放開時的目前分頁為準')
   const t = build({ keys: ['partners', 'chats'], current: 'chats' }); drag(t, 400, 250)
-  assert.deepEqual(t.picked, [], '只剩兩個時第二個就是最後一個，往左不換')
+  assert.deepEqual(t.picked, ['partners'], '只剩兩個時第二個就是最後一個，往左接回第一個')
   const u = build({ current: 'unknown-key' }); drag(u, 400, 250)
   assert.deepEqual(u.picked, ['chats'], '目前分頁不在清單裡就當第一個')
 })
 
-test('頭尾到了還往外拉不換頁，拖動時位移打折（橡皮筋）；中間一比一', () => {
-  const a = build({ current: 'partners' }); drag(a, 250, 400); assert.deepEqual(a.picked, [])
-  const b = build({ current: 'notice' }); drag(b, 400, 250); assert.deepEqual(b.picked, [])
+test('#4553 頭尾相接：第一頁往右換到最後一頁、最後一頁往左換到第一頁；到頭不打折', () => {
+  const a = build({ current: 'partners' }); drag(a, 250, 400)
+  assert.deepEqual(a.picked, ['notice']); assert.equal(a.state.loop, -1)
+  const b = build({ current: 'notice' }); drag(b, 400, 250)
+  assert.deepEqual(b.picked, ['partners']); assert.equal(b.state.loop, KEYS.length)
   const c = build({ current: 'partners' })
   c.sw.start(touch(250)); c.sw.move(touch(300)); c.sw.move(touch(350))
-  assert.equal(c.state.shift, 30, '第一個往右拉 100px 只走 30px')
-  const d = build({ current: 'chats' })
-  d.sw.start(touch(250)); d.sw.move(touch(300)); d.sw.move(touch(350))
-  assert.equal(d.state.shift, 100)
+  assert.equal(c.state.shift, 100)
+  const d = build({ current: 'chats' }); drag(d, 400, 250)
+  assert.equal(d.state.loop, null, '中間換頁不繞圈')
+})
+
+test('#4553 接回去的那一頁搬到旁邊：拖動中看得到、吸附完不帶動畫歸位；點分頁列切換不繞圈', () => {
+  const offsets = (state, current) => KEYS.map(k => narrowPageOffset(state, KEYS, current, k))
+  const w = build({ current: 'partners' })
+  assert.deepEqual(offsets(w.state, 'partners'), [0, 0, 0, 0])
+  w.sw.start(touch(250)); w.sw.move(touch(300)); w.sw.move(touch(400))
+  assert.equal(narrowNeighborKey(w.state, KEYS, 'partners'), 'notice')
+  assert.deepEqual(offsets(w.state, 'partners'), [0, 0, 0, -4])
+  w.clock.t += 400; w.sw.end()
+  assert.equal(narrowTrackIndex(w.state, KEYS, 'notice'), -1)
+  assert.deepEqual(offsets(w.state, 'notice'), [0, 0, 0, -4])
+  const later = []
+  narrowSettleLoop(w.state, f => later.push(f))
+  assert.equal(w.state.loop, null); assert.equal(w.state.snap, true)
+  assert.equal(narrowTrackIndex(w.state, KEYS, 'notice'), 3)
+  assert.deepEqual(offsets(w.state, 'notice'), [0, 0, 0, 0])
+  later.forEach(f => f()); assert.equal(w.state.snap, false)
+
+  const e = build({ current: 'notice' })
+  e.sw.start(touch(400)); e.sw.move(touch(350)); e.sw.move(touch(250))
+  assert.equal(narrowNeighborKey(e.state, KEYS, 'notice'), 'partners')
+  assert.deepEqual(offsets(e.state, 'notice'), [4, 0, 0, 0])
+
+  assert.equal(narrowTrackIndex({ loop: -1 }, KEYS, 'chats'), 1, '吸附途中點了別的分頁：照那一頁，不沿用繞圈位置')
+  assert.deepEqual(offsets({ loop: -1 }, 'chats'), [0, 0, 0, 0])
+})
+
+test('#4553 接線：四格各自吃位移、歸位那一下不帶動畫、搬出軌道的頁有底色', () => {
+  const html = read('pages/list/list.html')
+  for (const page of KEYS) assert.match(html, new RegExp(`data-page="${page}"[^>]*:style="pageStyle\\('${page}'\\)"`))
+  assert.match(html, /class="content nsw-pager" :class="\{ dragging: swipe\.dragging \|\| swipe\.snap,/)
+  const voice = read('pages/list/use-devices-voice.mjs')
+  assert.match(voice, /narrowPagerTransform\(trackIndex\.value,/)
+  assert.match(voice, /narrowSettleLoop\(swipe\)/)
+  assert.match(read('themes/base/style.css'), /\.shell\.narrow-frame \.nsw-pg\{background:inherit\}/)
 })
 
 test('垂直捲動不算：往下捲不換頁、不攔截；斜著拖（水平沒有垂直的 2 倍）也不換', () => {
@@ -170,7 +207,7 @@ test('四頁並排：軌道寬是頁數倍、位移照手機同一條式子，�
   w.sw.start(touch(400)); w.sw.move(touch(350)); w.sw.move(touch(300))
   assert.equal(narrowNeighborKey(w.state, KEYS, 'partners'), 'chats', '往左拖隔壁是對話')
   w.sw.move(touch(450))
-  assert.equal(narrowNeighborKey(w.state, KEYS, 'partners'), '', '第一格往右拖沒有隔壁頁')
+  assert.equal(narrowNeighborKey(w.state, KEYS, 'partners'), 'notice', '第一格往右拖露出最後一頁')
   const html = read('pages/list/list.html')
   assert.deepEqual([...html.matchAll(/class="nsw-pg" data-page="(\w+)"/g)].map(m => m[1]), KEYS, '四格並排順序跟分頁列一樣')
   assert.match(html, /class="content nsw-pager"[^>]*:style="pagerStyle"[^>]*@transitionend="pagerMoved"/)

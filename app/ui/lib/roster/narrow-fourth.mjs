@@ -107,13 +107,17 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
 
   const forget = () => { returning = false }
 
+  let stepBack = () => false
+  const useStepBack = fn => { stepBack = fn }
+  const stepOrPop = () => { if (!stepBack()) request(1) }
+
   function back() {
     if (!st.viewing || gate.busy() || sent() >= held) return false
     if (guard?.needs()) {
-      guard.ask(() => request(1))
+      guard.ask(stepOrPop)
       return true
     }
-    request(1)
+    stepOrPop()
     return true
   }
 
@@ -164,12 +168,14 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
     }
     if (st.viewing) {
       if (depth >= held) return
+      const restore = () => { for (let i = depth + 1; i <= held; i++) history.pushState(record(i), '') }
       if (guard && inflight.length === 0 && guard.needs()) {
         const from = held
-        for (let i = depth + 1; i <= from; i++) history.pushState(record(i), '')
-        guard.ask(() => request(from - depth))
+        restore()
+        guard.ask(() => { if (!stepBack()) request(from - depth) })
         return
       }
+      if (inflight.length === 0 && stepBack()) { restore(); return }
       if (depth === 0) { held = 0; st.viewing = false; st.fourth = null; return }
       held = depth
       st.fourth = { ...st.fourth, page: narrowPageLayers(st.fourth.page, ctx())[depth - 1] }
@@ -198,5 +204,5 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
 
   const holds = () => !!st.fourth
 
-  return { open, resume, comeBack, forget, back, close, leave, pushLayer, onPop, check, noticeArrived, holds, held: () => held, busy, whenSettled, whenIdle, SLOT: FOURTH_SLOT }
+  return { open, resume, comeBack, forget, back, close, leave, pushLayer, onPop, check, noticeArrived, holds, useStepBack, held: () => held, busy, whenSettled, whenIdle, SLOT: FOURTH_SLOT }
 }
