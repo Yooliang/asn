@@ -84,6 +84,7 @@ test('電腦才有的設定分類借用第四格時也有圖示（#3182：視窗
 test('有膠囊的外觀，分頁按鈕的左右內距不小於膠囊內縮（#3182：「視窗與系統匣」露出膠囊）', () => {
   const inset = parseFloat(declsOf(':root[data-skin="modern"] .m-ind')['border-left-width'])
   assert.ok(inset > 0)
-  const [, side] = declsOf('.shell.narrow-frame .m-tabs button').padding.split(/\s+/)
+  const [, side] = declsOf(':root[data-skin="modern"] .shell.narrow-frame .m-tabs button').padding.split(/\s+/)
   assert.ok(parseFloat(side) >= inset, `左右內距 ${side} 小於膠囊內縮 ${inset}px`)
+  assert.equal(declsOf('.shell.narrow-frame .m-tabs button').padding, undefined, '沒有膠囊的復古 Aero 與 LINE 不加內距，不然原本完整的字會被截')
 })
