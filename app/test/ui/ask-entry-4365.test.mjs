@@ -83,7 +83,7 @@ test('#4365 清單頁：窄版停在名單時，目前分頁那位在等也要�
     setup() {
       const { ref, reactive } = globalThis.Vue
       paneOnly = ref('list')
-      useDeskAsk({ view: ref('chat'), ui: reactive({ active: 'f3' }), friends: ref([theirs]), selfNode: 'me', signedIn: () => false, say: () => {}, hub: { on: () => {} }, paneOnly, open: id => opened.push(id) })
+      useDeskAsk({ view: ref('chat'), ui: reactive({ active: 'f3' }), friends: ref([theirs]), pendingRows: ref([]), selfNode: 'me', signedIn: () => false, say: () => {}, hub: { on: () => {} }, paneOnly, open: id => opened.push(id) })
       return () => null
     },
   })
