@@ -109,7 +109,6 @@ test('守門（樞紐）：openPanel 兩種模式都有、大小記在 asn-me.js
   assert.ok(hub.includes('windowApi.openPanel(kind, panelTitle(kind, key), w, h)') && hub.includes("emit('asn:panel', { kind, key, node })"), '分離＝開視窗並換內容')
   assert.ok(hub.includes('guideSize: sizes.guide, settingSize: sizes.setting') && hub.includes('normalizePanelSize(savedMe.guideSize)'), '視窗大小存檔與讀回')
   assert.ok(hub.includes("c.op === 'panel-size'") && hub.includes("c.op !== 'panel-hello'"), '收視窗大小與 hello')
-  // 設定一變就把快照推給設定視窗（只在分離模式）
   assert.ok(hub.includes("if (ui.mode === 'split') emit('asn:settings', settingsState.value)") && hub.includes('watch(settingsState, pushSettings, { deep: true })'))
   // 分頁列、右鍵選單
   const { doc } = loadDoc('ui/pages/list/list.html')

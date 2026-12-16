@@ -477,7 +477,7 @@ const app = createApp({
     watch(settingsState, pushSettings, { deep: true })
     core.hub.on('asn:cmd', c => {
       if (c.op !== 'panel-hello' || !PANEL_KINDS.includes(c.kind)) return
-      sync()   // 設定視窗的大頭貼要用 asn:state 裡的自己的節點與視窗名
+      sync()
       emit('asn:panel', panelHello(c.kind))
       if (c.kind === 'setting') pushSettings()
       emit('asn:avatars', avatars.value)
