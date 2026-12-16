@@ -2,7 +2,7 @@ import { COMMIT_PATHS, FILES } from './release-tag.mjs'
 import { checkTag, DEFAULT_REPO, TAG_PREFIXES } from './tag_check.mjs'
 import { STOP_LABEL } from './release_gate.mjs'
 import { remoteTags } from './deploy_record.mjs'
-import { lineTitleOf, RELEASE_LINE_ENABLED, tagOnAcceptedRef } from './release_line.mjs'
+import { lineTitleOf, LINE_FETCH_ARGS, RELEASE_LINE_ENABLED, tagOnAcceptedRef } from './release_line.mjs'
 import { lineProblems } from './line_check.mjs'
 
 export const AUTO_RELEASE_EVERY_MS = 10 * 60 * 1000
@@ -263,11 +263,10 @@ export function changelogProblems({ base, tip, version }) {
   return []
 }
 
-export const LINE_FETCH = ['fetch', 'origin', '+refs/heads/release/*:refs/remotes/origin/release/*', '--quiet']
 
 export function lineTagOnce({ git, gh, log, dryRun = false, lineEnabled = RELEASE_LINE_ENABLED, tagCheck = realTagCheck({ git, gh, lineEnabled }), authors = null }) {
   const allowed = authors ?? [ownLogin(gh)].filter(Boolean)
-  for (const args of [['fetch', 'origin', 'main', '--quiet'], LINE_FETCH]) {
+  for (const args of [['fetch', 'origin', 'main', '--quiet'], LINE_FETCH_ARGS]) {
     const fetched = git(args)
     if (fetched.status !== 0) return { status: 'error', text: fail('更新主線與發版線', fetched) }
   }
