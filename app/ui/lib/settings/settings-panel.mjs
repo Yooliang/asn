@@ -1,4 +1,5 @@
 import { TEXT as KNOWN, groupFp, createForgetConfirm, isBlockedPeer, isForgottenDevice } from '../device/known-peers.mjs'
+import { KNOWN_PEER_FAILED_TEXT } from '../notice/plain-errors.mjs'
 import { FpMark, deskFpMark } from '../device/fp-mark.mjs'
 import { AsnDialog } from '../core/dialog.mjs'
 import { NAME_MAX, deviceNameError, joinKnown, removedDevices, shortFp } from '../device/device-known.mjs'
@@ -277,7 +278,10 @@ export const SettingsPanel = {
     const curBlocked = computed(() => isBlockedPeer(curKnown.value))
     const curForgotten = computed(() => isForgottenDevice(curDev.value, curKnown.value, props.st.known?.forgotten))
     const phoneKnown = computed(() => (props.peerVerify && curDev.value && !curDev.value.self ? props.peerVerify.knownOf(curDev.value.key) : null))
-    const knownReadError = computed(() => (props.peerVerify ? props.peerVerify.kp.listError : props.st.known?.listError || ''))
+    const knownReadError = computed(() => {
+      const why = props.peerVerify ? props.peerVerify.kp.listError : props.st.known?.listError || ''
+      return why === KNOWN_PEER_FAILED_TEXT ? KNOWN.listUnreadable : why
+    })
     const retryKnown = () => (props.peerVerify ? props.peerVerify.loadKnown() : act('known-refresh'))
     const blockedKey = key => isBlockedPeer(joined.value.byNode[key])
     const deskRowFp = d => (d.phone && !d.self ? deskFpMark(joined.value.byNode[d.key], joined.value.byNode[d.key] && shortFp(joined.value.byNode[d.key].fingerprint)) : null)

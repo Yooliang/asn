@@ -5,6 +5,7 @@ import { SettingsPanel, SETTING_OPS } from '../../ui/lib/settings/settings-panel
 import { narrowPanelProps } from '../../ui/lib/roster/narrow-settings.mjs'
 import { createPeerVerify } from '../../ui/lib/device/peer-verify.mjs'
 import { errorText } from '../../ui/lib/mobile/mobile-known-peers.mjs'
+import { errorText as deskErrorText } from '../../ui/lib/device/known-peers.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
@@ -13,6 +14,7 @@ const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r =>
 const DEV = (key, label, o = {}) => withIdentity({ key, label, self: false, kind: '電腦', online: true, onlineText: '在線', hidden: false, removed: false, vendors: [], buddies: [], ...o })
 const devices = () => [DEV('H', '這支手機', { self: true, phone: true, kind: '手機' }), DEV('W', '工作機'), DEV('O', '客廳機', { online: false, onlineText: '離線' })]
 const failure = errorText(new Error('io'))
+const listLine = '暫時讀不到這台認得的電腦，請重試。'
 const statusOf = m => m.findAll('.asn-status.k-unreadable')
 
 test('#4291 窄版手機設備清單：讀不到認得的電腦要寫在清單上，按「重試」讀到就收掉', async () => {
@@ -27,7 +29,7 @@ test('#4291 窄版手機設備清單：讀不到認得的電腦要寫在清單�
     await pv.loadKnown()
     await settle(m)
     assert.equal(statusOf(m).length, 1)
-    assert.ok(statusOf(m)[0].textContent.includes(failure))
+    assert.ok(statusOf(m)[0].textContent.includes(listLine))
     broken = false
     await m.trigger(m.find('.asn-status-retry'), 'click')
     await settle(m)
@@ -42,13 +44,25 @@ test('#4291 電腦的設備清單同一行：讀不到寫出來，「重試」�
   try {
     await settle(m)
     assert.equal(statusOf(m).length, 1)
-    assert.ok(statusOf(m)[0].textContent.includes(failure))
+    assert.ok(statusOf(m)[0].textContent.includes(listLine))
     await m.trigger(m.find('.asn-status-retry'), 'click')
     assert.deepEqual(m.emitted('act').filter(a => a[0] === 'known-refresh').length, 1)
   } finally { m.unmount() }
   assert.ok(SETTING_OPS.includes('known-refresh'))
   assert.match(read('ui/pages/list/list.js'), /case 'known-refresh': await refreshKnown\(\); break/)
   assert.match(read('ui/pages/list/list.js'), /known: known\.shown \? \{[^}]*listError: known\.listError[^}]*\} : null/)
+})
+
+test('#4291 紀錄壞了有自己的說法，清單照原句寫，不換成「暫時讀不到」', async () => {
+  const broken = deskErrorText(new Error('紀錄壞了'))
+  const st = { devices: devices(), known: { peers: [], forgotten: [], busy: false, error: broken, listError: broken, ownFp: '' } }
+  const m = mountComponent(SettingsPanel, { catKey: 'devices', st, meAv: '' })
+  try {
+    await settle(m)
+    assert.notEqual(broken, failure)
+    assert.ok(statusOf(m)[0].textContent.includes(broken))
+    assert.ok(!statusOf(m)[0].textContent.includes(listLine))
+  } finally { m.unmount() }
 })
 
 test('#4291 沒有讀取失敗時，設備清單上不多任何一行', async () => {
