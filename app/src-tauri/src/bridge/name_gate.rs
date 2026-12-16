@@ -28,22 +28,29 @@ pub const fn display_effective() -> bool {
     true
 }
 
+fn canon(s: &str) -> String {
+    let half: String = s
+        .chars()
+        .map(|c| match c {
+            '\u{3000}' => ' ',
+            '\u{FF01}'..='\u{FF5E}' => char::from_u32(c as u32 - 0xFEE0).unwrap_or(c),
+            _ => c,
+        })
+        .collect();
+    half.trim().to_lowercase()
+}
+
 pub fn same_name(a: &str, b: &str) -> bool {
-    fn canon(s: &str) -> String {
-        let half: String = s
-            .chars()
-            .map(|c| match c {
-                '\u{3000}' => ' ',
-                '\u{FF01}'..='\u{FF5E}' => char::from_u32(c as u32 - 0xFEE0).unwrap_or(c),
-                _ => c,
-            })
-            .collect();
-        half.trim().to_lowercase()
-    }
     canon(a) == canon(b)
 }
 
-/// 視窗現名 `raw` 與最後一個合規的名字 `last_good`（沒有就 None）→ ASN 實際用的名字
+const CLAUDE_JOINERS: [char; 2] = [' ', '-'];
+
+pub fn claude_same_name(a: &str, b: &str) -> bool {
+    let joined = |s: &str| canon(s).chars().map(|c| if CLAUDE_JOINERS.contains(&c) { '-' } else { c }).collect::<String>();
+    joined(a) == joined(b)
+}
+
 pub fn effective(raw: &str, last_good: Option<&str>) -> Effective {
     let make = |name: &str, pending, from_last_good| Effective { name: name.to_string(), raw: raw.to_string(), pending, from_last_good };
     if is_compliant(raw) {

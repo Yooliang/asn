@@ -5,7 +5,8 @@ import { createGroupFlow } from '../../ui/lib/rooms/group-flow.mjs'
 import { createGroupApi } from '../../ui/lib/rooms/groups.mjs'
 import { reactive, rig, settle } from '../helpers/narrow-sheet-rig.mjs'
 
-const { afterGroupRecord, bindNarrowGroupBack } = await import('../../ui/pages/list/narrow-claim-back.mjs')
+const { bindNarrowGroupBack } = await import('../../ui/pages/list/narrow-claim-back.mjs')
+const { afterSheetRecord } = await import('../../ui/lib/mobile/sheet-back.mjs')
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const CODE = 'AbCdEf0123456789_-xyz'
 
@@ -24,7 +25,7 @@ function groupRig({ column = 'list', narrow = true } = {}) {
   }
   const flow = createGroupFlow({
     api: createGroupApi(invoke), copy: async () => {},
-    openRoom: rid => afterGroupRecord(t.nav, () => { opened.push(rid); t.back.enter() }),
+    openRoom: rid => afterSheetRecord(t.nav, 'group', () => { opened.push(rid); t.back.enter() }),
     refreshRooms: async () => {}, getFriends: () => [], getRoom: () => null, logOf: () => [], reactive,
   })
   bindNarrowGroupBack({ flow, sheetNav: t.sheetNav })
@@ -142,5 +143,5 @@ test('#4291 追加項清單頁真的接上：群組四個框用窄版返回記�
   const js = read('../../ui/pages/list/list.js')
   assert.match(js, /bindNarrowGroupBack\(\{ flow: groupFlow, sheetNav: \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \} \}\)/)
   const chatOpen = read('../../ui/pages/list/chat-open.mjs')
-  assert.match(chatOpen, /openRoom: rid => afterGroupRecord\(narrowSheetNav, \(\) => void openChat\(`room:\$\{rid\}`\)\)/)
+  assert.match(chatOpen, /openRoom: rid => afterSheetRecord\(narrowSheetNav, 'group', \(\) => void openChat\(`room:\$\{rid\}`\)\)/)
 })

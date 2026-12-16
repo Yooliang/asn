@@ -88,7 +88,7 @@ test('窄版換框接線（#3498 第 2 步）：手機分頁列、頁頭、「�
   assert.match(js, /watch\(\[paneOnly, narrowHead\], \(\) => \{ plusOpen\.value = false \}\)/)
   assert.doesNotMatch(js, /narrowHeadSub[^\n]*me\.nick/, '窄版標題已是設備名，副標不重複暱稱')
   assert.match(html, /<asn-phone-plus :open="plusOpen" :badge="termWaitCount" @toggle="plusOpen = !plusOpen" @close="plusOpen = false" @pick="pickPlus"><\/asn-phone-plus>/)
-  assert.match(html, /<asn-phone-head v-if="paneOnly !== '' && tab !== 'guide'" :avatar="meAv"[^>]*title="設定"/)
+  assert.match(html, /<asn-phone-head v-if="paneOnly !== ''" :avatar="meAv"[^>]*title="設定"/)
   assert.match(html, /<asn-phone-head v-if="paneOnly !== ''" title="對話"><\/asn-phone-head>/)
   assert.match(html, /<div class="me" v-if="paneOnly === ''">/)
   assert.match(html, /<nav class="top-tabs" role="tablist" aria-label="大分頁" v-if="paneOnly === ''">/)
@@ -124,7 +124,7 @@ test('窄版視窗鈕在框外（#3498 第 2 步）：手機框內不放視窗�
   assert.ok(html.indexOf('<header class="titlebar"') < html.indexOf('<div class="shell"'), '標題列是手機框的外層、排在框前面')
   assert.match(html, /<header class="titlebar" data-tauri-drag-region>/)
   assert.match(html, /<nav class="rail" role="tablist" aria-label="設備頁籤" v-if="paneOnly === '' && isDevice && skin !== 'line'">/, '左邊設備小頁籤只在寬版，窄版跟手機一樣沒有')
-  assert.match(shell, /#app\.win \.shell\.narrow-frame \.list \.g-head\{font-size:16px;font-weight:700;min-height:44px;padding:0 12px\}/, '窄版分組標題對齊手機 .m-ghead 粗體大字')
+  assert.match(shell, /#app\.win \.shell\.narrow-frame \.list \.g-head\{font-size:16px;font-weight:700;min-height:44px;padding:0 var\(--sp-3\)\}/, '窄版分組標題對齊手機 .m-ghead 粗體大字')
   assert.match(css('themes/base/style.css'), /#app\.win \.shell\.narrow-frame \.list \.g-head\{color:var\(--title-fg\)\}/, '分組標題的字色跟手機 .m-ghead 一樣')
   assert.match(css('themes/base/mobile.css'), /\.m-ghead\{[^}]*min-height:44px;padding:0 12px;[^}]*font-weight:700;color:var\(--title-fg\);/)
 })
@@ -167,8 +167,8 @@ test('窄版名單列全部設備（#3498 第 2 步）：三套外觀不照選�
 
 test('窄版搜尋框對齊手機（#3498 第 2 步）：簡單圓角框、框內右邊放大鏡鈕不顯示，LINE 留左邊放大鏡', () => {
   const shell = css('parts/style-shell.css')
-  assert.match(shell, /#app\.win \.shell\.narrow-frame \.search\{padding:8px\}/)
-  assert.match(shell, /#app\.win \.shell\.narrow-frame \.search input\{min-height:44px;border-radius:22px;padding-top:0;padding-bottom:0;padding-left:16px;padding-right:16px\}/)
+  assert.match(shell, /#app\.win \.shell\.narrow-frame \.search\{padding:var\(--sp-2\)\}/)
+  assert.match(shell, /#app\.win \.shell\.narrow-frame \.search input\{min-height:44px;border-radius:22px;padding-top:0;padding-bottom:0;padding-left:var\(--sp-4\);padding-right:var\(--sp-4\)\}/)
   assert.match(shell, /#app\.win \.shell\.narrow-frame \.search-in\{display:none\}/)
   assert.match(shell, /:root\[data-skin="line"\] #app\.win \.shell\.narrow-frame \.search input\{border-radius:999px;padding-left:38px\}/)
   assert.match(css('themes/base/mobile.css'), /\.m-search input\{width:100%;min-height:44px;border:1px solid var\(--line\);border-radius:22px;padding:0 16px;/, '手機搜尋框就是這份尺寸')

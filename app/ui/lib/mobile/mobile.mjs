@@ -237,6 +237,18 @@ function callBridge(win, b, log) {
   }
 }
 
+export function shellShareText(win, { log = m => console.info('[ASN]', m) } = {}) {
+  const b = win?.AsnAndroid
+  if (typeof b?.shareText !== 'function') return null
+  return async text => {
+    let out = null
+    try { out = JSON.parse(b.shareText(String(text))) } catch (e) { log(`外殼分享文字出錯或回報看不懂：${e?.message ?? e}`) }
+    if (out?.ok === true) return
+    log(`外殼分享文字失敗：${out?.error ?? '沒有回報'} ${out?.detail ?? ''}`)
+    throw new Error('share_failed')
+  }
+}
+
 export const VOICES_WAIT_MS = 5000
 function readBridge(win, b, { log = m => console.info('[ASN]', m) } = {}) {
   if (typeof b.readAvailable !== 'function') return null

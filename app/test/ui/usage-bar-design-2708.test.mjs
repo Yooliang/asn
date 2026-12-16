@@ -128,8 +128,7 @@ test('設計稿色碼：三外觀的長條、琥珀膠囊、旗子鈕、小黃�
   assert.match(css(LINE), /--usage-ok:#17803f;--usage-ok-trk:#d4ecdc;--usage-btnw-bg:#fbf0d8;--usage-btnw-bd:#d9a63a/)
   assert.match(css(MODERN), /--usage-rb:999px/); assert.match(css(LINE), /--usage-rb:999px/); assert.match(base, /--usage-rb:3px/)
   const b = base.replace(/\s+/g, ' ')
-  // 條高由 .typing 的 --bar-h 統一定（不再各寫 32px；見 bottom-bar-height.test.mjs），額度列只留左右內距，用量列撐滿整條
-  assert.match(b, /\.usage-strip\{padding:0 12px/); assert.doesNotMatch(b, /\.usage-strip\{[^}]*(?:min-)?height:/); assert.match(b, /\.usage-bar\{[^}]*gap:14px[^}]*height:100%/)
+  assert.match(b, /\.usage-strip\{padding:0 var\(--sp-3\)/); assert.match(kitCss(), /--sp-3:12px/, '左右內距是 --sp-3，值 12px'); assert.doesNotMatch(b, /\.usage-strip\{[^}]*(?:min-)?height:/); assert.match(b, /\.usage-bar\{[^}]*gap:14px[^}]*height:100%/)
   assert.match(b, /\.usage-ic\{[^}]*width:var\(--usage-ic\)/); assert.match(b, /\.usage-bar\{--usage-ic:15px/)
   assert.match(b, /\.usage-acct \.usage-ic-claude\{color:var\(--usage-claude\)\}/)
   assert.match(b, /\.usage-meter\.tone-mid\{background:var\(--usage-warn-trk\)\}/, '軌道跟著色階變淡')
@@ -352,10 +351,10 @@ test('電腦版窄版用量列不溢出（#3959）：帳號先縮、進度條可
   assert.match(b, /\.usage-bar\.is-desk \.usage-acct\{flex-shrink:10\}/, '窄版先縮帳號信箱，不先吃進度條')
   assert.match(b, /\.usage-bar\.is-desk \.usage-ctx\{flex:0 1 auto;min-width:0\}/, '進度條那格可縮，百分比才不會被推出右緣')
   assert.doesNotMatch(LINE + MODERN, /\.usage-ctx|\.usage-meter|\.usage-acct/, '另外兩套外觀只換色票變數，窄版規則在共用樣式就三套都吃到')
-  const px = re => Number(b.match(re)?.[1])
-  const gap = px(/@media \(max-width:640px\)\{.*?\.usage-bar\.is-desk\{gap:(\d+)px\}/)
-  const meterMin = px(/@media \(max-width:640px\)\{.*\.usage-ctx \.usage-meter\{min-width:(\d+)px\}/)
-  const pad = px(/@media \(max-width:640px\)\{\.usage-strip\{padding:0 (\d+)px\}/)
-  const saved = (px(/\.usage-bar\{[^}]*gap:(\d+)px/) - gap) * 3 + (px(/\.usage-bar\.is-desk \.usage-ctx \.usage-meter\{flex:0 1 auto;min-width:(\d+)px\}/) - meterMin) + (px(/\.usage-strip\{padding:0 (\d+)px/) - pad) * 2
+  const px = re => { const v = b.match(re)?.[1], t = v?.match(/^var\(--(sp-\d)\)$/); return t ? Number(kitCss().match(new RegExp(`--${t[1]}:(\\d+)px`))?.[1]) : Number(v?.replace(/px$/, '')) }
+  const gap = px(/@media \(max-width:640px\)\{.*?\.usage-bar\.is-desk\{gap:(\d+px|var\(--sp-\d\))\}/)
+  const meterMin = px(/@media \(max-width:640px\)\{.*\.usage-ctx \.usage-meter\{min-width:(\d+px)\}/)
+  const pad = px(/@media \(max-width:640px\)\{\.usage-strip\{padding:0 (\d+px|var\(--sp-\d\))\}/)
+  const saved = (px(/\.usage-bar\{[^}]*gap:(\d+px|var\(--sp-\d\))/) - gap) * 3 + (px(/\.usage-bar\.is-desk \.usage-ctx \.usage-meter\{flex:0 1 auto;min-width:(\d+px)\}/) - meterMin) + (px(/\.usage-strip\{padding:0 (\d+px|var\(--sp-\d\))/) - pad) * 2
   assert.ok(saved >= 47, `窄版規則共省 ${saved}px，要蓋過並排 520 寬量到的 47px 溢出，百分比右緣才進得了右欄`)
 })

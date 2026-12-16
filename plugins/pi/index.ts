@@ -24,6 +24,14 @@ function loadFileConfig(): Record<string, string> {
   }
 }
 
+function contextOf(ctx: { getContextUsage?: () => unknown }) {
+  try {
+    return ctx.getContextUsage?.()
+  } catch {
+    return undefined
+  }
+}
+
 export default function (pi: ExtensionAPI) {
   registerInbox(pi)
   pi.registerTool({
@@ -105,7 +113,7 @@ function registerInbox(pi: ExtensionAPI) {
     beat = () => {
       try {
         const name = resolveWindowName({ env: process.env, sessionName: pi.getSessionName(), cwd: ctx.cwd, asn: asnName })
-        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, at: Date.now() }))
+        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, context: contextOf(ctx), at: Date.now() }))
       } catch {}
     }
     const poll = () => {

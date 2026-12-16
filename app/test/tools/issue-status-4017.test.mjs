@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { LABEL_FIX, LABEL_VERIFY, applyPlan, ghTool, issuesFromPr, isPack, listUnmarked, packMembers, runGh, mergedComment, planClosed, planFixLabeled, planMerged, runEvent } from '../../../.github/scripts/issue-status.mjs'
+import { LABEL_FIX, LABEL_VERIFY, applyPlan, applyVerify, authorsOf, ghTool, issuesFromPr, isPack, listUnmarked, packMembers, pickVerifier, planVerify, rosterFromLabels, runGh, mergedComment, planClosed, planFixLabeled, planMerged, prAuthorsOf, resultIn, runEvent, verifyState, workloadOf } from '../../../.github/scripts/issue-status.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
@@ -15,7 +15,11 @@ const fakeTool = issues => {
     add: (n, names) => calls.push(['add', n, ...names]),
     remove: (n, names) => calls.push(['remove', n, ...names]),
     comment: (n, body) => calls.push(['comment', n, body]),
+    ensureLabel: name => calls.push(['ensure-label', name]),
     pushedPrs: () => [],
+    comments: () => [],
+    labelNames: () => [],
+    openIssues: () => [],
   }
 }
 const open = (labels = []) => ({ state: 'open', labels: labels.map(name => ({ name })) })
@@ -182,7 +186,7 @@ test('#4017 推送：新分支第一次（前一個提交全零）只看那一�
 test('#4017 推送：同一張 PR 已經掛過等驗收就不再留言；合併包一次進多張各自處理', () => {
   assert.equal(planMerged(open([LABEL_VERIFY])), null)
   assert.deepEqual(planMerged(open([LABEL_VERIFY, LABEL_FIX])).remove, [LABEL_FIX])
-  const tool = fakeTool({ 2: open(), 3: open([LABEL_VERIFY]), 4: open() })
+  const tool = fakeTool({ 2: open(), 3: open([LABEL_VERIFY, '領取-皮皮']), 4: open() })
   tool.pushedPrs = () => [{ number: 10, title: 'a（#2）', body: '' }, { number: 11, title: 'b（#3）', body: '' }, { number: 12, title: 'c', body: '對應 #4。' }]
   assert.deepEqual(runEvent({ EVENT: 'pushed', BEFORE: 'b', AFTER: 'a' }, tool), [2, 4])
 })
