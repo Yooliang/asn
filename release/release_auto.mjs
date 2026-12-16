@@ -203,12 +203,22 @@ export function realTagCheck({ git, gh, repo = DEFAULT_REPO, lineEnabled = RELEA
   }
 }
 
+export function tagSplitProblem(version, onRemote, sha) {
+  const plan = tagPlan(version, new Set(onRemote.keys()))
+  const stray = plan.filter(p => p.exists && onRemote.get(p.tag) !== sha)
+  if (!stray.length) return ''
+  return `版本 ${version} 已經有的標籤（${stray.map(p => `${p.tag} 在 ${String(onRemote.get(p.tag)).slice(0, 8)}`).join('、')}）和這次要打的提交 ${String(sha).slice(0, 8)} 不是同一個，補打會讓三個標籤指到不同內容，先停下來讓人處理`
+}
+
 function tagStep({ version, sha, body, git, tagCheck, dryRun, log, lagCheck = true }) {
   const fetched = git(['fetch', 'origin', 'main', '--quiet'])
   if (fetched.status !== 0) { log(fail('更新主線', fetched)); return { tagged: [], waiting: ['更新主線失敗'] } }
   const lag = lagCheck ? mergedLagProblem({ git, merged: sha, body }) : ''
   if (lag) { log(`自動打標籤等一下再試：${lag}`); return { tagged: [], waiting: [lag] } }
-  const existing = new Set(remoteTags(args => { const r = git(args); if (r.status !== 0) throw new Error(fail('讀遠端標籤', r)); return r.stdout }).keys())
+  const onRemote = remoteTags(args => { const r = git(args); if (r.status !== 0) throw new Error(fail('讀遠端標籤', r)); return r.stdout })
+  const existing = new Set(onRemote.keys())
+  const split = tagSplitProblem(version, onRemote, sha)
+  if (split) { log(`自動打標籤停下來：${split}`); return { tagged: [], waiting: [split] } }
   const tagged = []
   const waiting = []
   for (const p of tagPlan(version, existing)) {
@@ -301,8 +311,8 @@ export function lineTagOnce({ git, gh, log, dryRun = false, lineEnabled = RELEAS
   if (found.start && found.start !== lineStartOfBody(pr.body)) problems.push(`PR 內文記的起點和歷史找到的起點不同（${String(lineStartOfBody(pr.body)).slice(0, 8)}、${found.start.slice(0, 8)}）`)
   if (problems.length) return { status: 'blocked', number, version, text: `發版線 #${number} 還不能自動打標籤：${problems.join('；')}` }
   const r = tagStep({ version, sha: pr.headRefOid, git, tagCheck, dryRun, log, lagCheck: false })
-  const have = new Set(remoteTags(args => { const x = git(args); if (x.status !== 0) throw new Error(fail('讀遠端標籤', x)); return x.stdout }).keys())
-  const complete = tagPlan(version, have).every(p => p.exists)
+  const have = remoteTags(args => { const x = git(args); if (x.status !== 0) throw new Error(fail('讀遠端標籤', x)); return x.stdout })
+  const complete = tagPlan(version, new Set(have.keys())).every(p => p.exists) && !tagSplitProblem(version, have, pr.headRefOid)
   let closed = ''
   if (complete && !dryRun) {
     const done = gh(['pr', 'close', String(number), '--repo', DEFAULT_REPO, '--comment', `版本 ${version} 的三個標籤都打好了，這張發版線的 PR 不合併，由程式關掉；分支留給清理。`])
