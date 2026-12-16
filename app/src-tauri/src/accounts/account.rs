@@ -322,8 +322,15 @@ pub fn notice_items_of(v: &Value) -> Result<Value, String> {
 async fn notice_prefs(auth: &AuthState, body: Value) -> Result<Value, String> {
     let c = ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
-    let v = call(&c.client, &c.relay_url, &token, "account_notice_prefs", None, body).await?;
+    let v = call(&c.client, &c.relay_url, &token, "account_notice_prefs", None, body).await.map_err(notice_fail_of)?;
     notice_items_of(&v)
+}
+
+pub fn notice_fail_of(e: CallErr) -> String {
+    if e.code == "not_found" {
+        return "這個帳號還沒有接上任何電腦，接上一台之後就能調整通知".into();
+    }
+    e.text
 }
 
 #[tauri::command]

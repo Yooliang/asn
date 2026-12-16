@@ -47,6 +47,13 @@ fn notice_prefs_without_items_is_an_error_not_an_empty_list() {
 }
 
 #[test]
+fn notice_prefs_missing_account_does_not_talk_about_a_device() {
+    let fail = |code: &str| notice_fail_of(CallErr { code: code.into(), text: error_text(code) });
+    assert!(fail("not_found").contains("還沒有接上任何電腦"));
+    assert_eq!(fail("unauthorized"), error_text("unauthorized"));
+}
+
+#[test]
 fn 守門_手機替電腦登入_那台要是這支手機確認過指紋的才取代碼() {
     let src = include_str!("../account.rs").replace("\r\n", "\n");
     let body = src.split(concat!("pub async fn setup_device_", "fetch(")).nth(1).unwrap().split("\n}\n").next().unwrap();

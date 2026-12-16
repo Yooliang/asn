@@ -10,7 +10,7 @@ export const NoticePrefsPanel = {
     const signedIn = ref(null)
     const prefs = noticePrefsState(ref, api)
     const open = async () => {
-      try { signedIn.value = !!(await api.status())?.signed_in } catch (e) { signedIn.value = null; prefs.msg.value = String(e?.message ?? e); return }
+      try { signedIn.value = !!(await api.status())?.signed_in } catch (e) { signedIn.value = null; prefs.msg.value = prefs.say(e); return }
       if (signedIn.value) await prefs.load()
     }
     onMounted(open)

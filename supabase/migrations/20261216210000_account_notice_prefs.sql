@@ -47,7 +47,11 @@ begin
   if p_user is null then
     return jsonb_build_object('error', 'bad_request');
   end if;
-  select * into v_t from relay.tenants where owner_user = p_user for update;
+  if p_topic is not null or p_level is not null then
+    select * into v_t from relay.tenants where owner_user = p_user for update;
+  else
+    select * into v_t from relay.tenants where owner_user = p_user;
+  end if;
   if not found then
     return jsonb_build_object('error', 'not_found');
   end if;

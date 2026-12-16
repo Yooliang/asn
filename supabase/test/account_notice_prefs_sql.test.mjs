@@ -53,6 +53,12 @@ test('#4568 靜態：門檻與靜音值和畫面訊息表同值，只授權 serv
   assert.equal(fnText(down, 'relay.notice_score'), oldScore)
 })
 
+test('#4568 只有要寫的時候才鎖住帳號那一列', () => {
+  const fn = fnText(mig, 'public.asn_account_notice_prefs')
+  assert.equal((fn.match(/for update;/g) ?? []).length, 1)
+  assert.match(fn, /if p_topic is not null or p_level is not null then\s+select \* into v_t from relay\.tenants where owner_user = p_user for update;\s+else\s+select \* into v_t from relay\.tenants where owner_user = p_user;\s+end if;\s+if not found then/)
+})
+
 test('#4568 沒設過：回可調的十種與各自預設', { skip }, async () => {
   const db = await boot()
   assert.deepEqual(levels(await call(db)), {
@@ -98,4 +104,5 @@ test('#4568 回復檔套完：讀寫函式不在了，算分照舊吃調整值',
   await db.exec(down)
   assert.equal(await score(db, 'misroute'), 70)
   await assert.rejects(() => call(db), /does not exist/)
+  assert.equal((await db.query("select to_regprocedure('relay.notice_feature_score(jsonb, text)') as f")).rows[0].f, null)
 })

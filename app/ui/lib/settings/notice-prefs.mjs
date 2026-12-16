@@ -12,7 +12,6 @@ export const NOTICE_TEXT = Object.freeze({
   pending: '這一種還沒開始寄',
   fixedTitle: '一定會通知',
   fixedValue: '不能調整',
-  fixedHelpLabel: '一定會通知的清單說明',
 })
 
 const row = (topic, label, help, pending = false) => Object.freeze({ topic, label, help, pending })
@@ -66,9 +65,9 @@ export const NOTICE_FIXED = Object.freeze([
 export const noticeFixedLabel = () => `要你動手與安全類共 ${NOTICE_FIXED.length} 種`
 export const noticeFixedHelp = () => NOTICE_FIXED.map(([, name]) => name).join('、') + '。'
 
-export const noticeOptions = (row, off) => NOTICE_LEVELS.map(o => ({
+export const noticeOptions = (row, busy) => NOTICE_LEVELS.map(o => ({
   ...o,
-  disabled: row.pending || off,
+  disabled: row.pending || busy,
   title: row.pending ? NOTICE_TEXT.pending : '',
 }))
 
@@ -88,5 +87,5 @@ export function noticePrefsState(ref, api) {
     busy.value = topic; failed.value = ''; msg.value = ''
     try { take(await api.setNoticePref(topic, level)) } catch (e) { failed.value = topic; msg.value = say(e) } finally { busy.value = '' }
   }
-  return { levels, busy, failed, msg, load, pick }
+  return { levels, busy, failed, msg, load, pick, say }
 }

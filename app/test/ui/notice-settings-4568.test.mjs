@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
+import { srcModule } from '../helpers/rs-module.mjs'
 import { host, makeHost, setHost } from '../../ui/lib/core/host.mjs'
 import { authApi } from '../../ui/lib/core/tauri.mjs'
 import { NoticePrefsPanel } from '../../ui/lib/settings/notice-panel.mjs'
@@ -109,6 +110,24 @@ test('#4568 通知設定：手機那一頁接同一個元件', () => {
   assert.ok(js.includes('app.provide(NOTICE_API, authApi)'))
 })
 
-test('#4568 通知設定：電腦那一頁把帳號指令交給元件', () => {
-  assert.ok(read('../../ui/pages/list/list.js').includes('app.provide(NOTICE_API, authApi)'))
+test('#4568 通知設定：每一個掛了設定面板的頁面都把帳號指令交給元件', () => {
+  const root = new URL('../../ui/pages/', import.meta.url)
+  const mounting = fs.readdirSync(root).filter(name => {
+    const dir = new URL(`${name}/`, root)
+    return fs.readdirSync(dir).some(f => f.endsWith('.html') && /<(settings-panel|notice-prefs-panel)[\s>]/.test(fs.readFileSync(new URL(f, dir), 'utf8')))
+  }).sort()
+  assert.deepEqual(mounting, ['list', 'm', 'panel'])
+  for (const name of mounting) assert.ok(read(`../../ui/pages/${name}/${name}.js`).includes('app.provide(NOTICE_API, authApi)'), name)
+})
+
+test('#4568 通知設定：電腦版與手機版兩份指令清單都登記讀與寫', () => {
+  const rs = srcModule('lib.rs')
+  assert.equal((rs.match(/account::auth_notice_prefs_get, account::auth_notice_prefs_set/g) ?? []).length, 2)
+})
+
+test('#4568 通知設定：查登入狀態失敗又沒有錯誤字，照樣說讀不到並給重試，不會一直轉圈', async () => {
+  await withPanel({ auth_status: () => { throw '' } }, async m => {
+    assert.match(m.container.textContent, /通知設定暫時讀不到，請稍後再試/)
+    assert.ok(m.find('.asn-status-retry'))
+  })
 })
