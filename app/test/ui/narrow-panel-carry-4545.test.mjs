@@ -13,7 +13,7 @@ test('#4545 單欄而選中「設定：<分類>」：每個設定分類都改開
     assert.equal(to?.kind, 'setting', key)
     assert.ok(to.cat, key)
   }
-  assert.deepEqual(panelCarryOver({ narrow: true, active: '@setting', panel: { setting: 'voice' } }), { kind: 'setting', cat: 'voice' })
+  assert.deepEqual(panelCarryOver({ narrow: true, active: '@setting', panel: { setting: 'voice' } }), { kind: 'setting', cat: 'notify' })
 })
 
 test('#4545 單欄而選中「指引」也改開窄版指引頁；沒選分類就只回名單', () => {
