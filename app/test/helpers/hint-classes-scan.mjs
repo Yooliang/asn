@@ -11,6 +11,7 @@ export const HINT_RE = /(?:^|-)(note|hint|err|error|warn|warning|why|tip|notice|
 export const ALLOW_CLASSES = Object.freeze(new Set([
   'asn-status', 'k-busy', 'k-ok', 'k-fail', 'k-empty', 'k-unreadable',
   'asn-note', 'asn-note-info', 'asn-note-warn', 'asn-note-banner', 'asn-note-text', 'asn-note-action',
+  'asn-toast', 'asn-toast-text', 'asn-toast-close',   // AsnToast（#2425 位置 D）；種類沿用 k-ok、k-fail
   'asn-confirm',
   'asn-hover-tip',
   'asn-why',
