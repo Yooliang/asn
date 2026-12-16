@@ -45,13 +45,15 @@ export const AsnAddDevice = {
     const options = computed(() => addAccountOptions(props.accounts, st.value.account))
     const pickAccount = e => { const o = options.value.find(x => x.value === e.target.value); props.flow.state.account = o ? { vendor: o.vendor, account: o.account } : null }
     const cancel = () => { const bind = st.value.bind, vendor = st.value.vendor; props.flow.close(); emit('cancel', bind, vendor) }
+    const fromAccounts = computed(() => Boolean(st.value.bind || st.value.vendor))
+    const finish = () => cancel()
     const signedOut = computed(() => st.value.signedIn === false)
     const joinedName = computed(() => props.flow.secretJoined())
     const desc = computed(() => props.flow.description())
-    return { st, setRef, onInput, onPaste, onKey, options, pickAccount, accountValue, cancel, signedOut, joinedName, desc, T: ADD_TEXT, C: CLAIM_TEXT, DOWNLOAD_URL, INSTALL_COMMAND, PASSWORD_PASTE }
+    return { st, setRef, onInput, onPaste, onKey, options, pickAccount, accountValue, cancel, finish, fromAccounts, signedOut, joinedName, desc, T: ADD_TEXT, C: CLAIM_TEXT, DOWNLOAD_URL, INSTALL_COMMAND, PASSWORD_PASTE }
   },
   template: `<section class="ad-page" :data-add="st.page" :aria-label="T.titles[st.page]">
-    <asn-button level="text" class="ad-back" v-if="!st.secret" :disabled="st.busy" @click="flow.close()">{{ T.back }}</asn-button>
+    <asn-button level="text" class="ad-back" v-if="!st.secret" :disabled="st.busy" @click="finish">{{ fromAccounts ? T.backAccounts : T.back }}</asn-button>
     <h3 class="ad-title">{{ T.titles[st.page] }}</h3>
 
     <template v-if="st.page === 'pc'">
@@ -59,7 +61,7 @@ export const AsnAddDevice = {
       <p class="cc-lead">{{ T.pcSupport }}</p>
       <input class="cch-input ad-url" type="text" readonly :value="DOWNLOAD_URL" :aria-label="T.urlLabel" @focus="$event.target.select()">
       <asn-status v-if="st.note" kind="fail" :text="st.note"></asn-status>
-      <asn-actions><asn-button class="ad-cancel" @click="cancel">{{ T.cancel }}</asn-button><asn-button class="ad-download" @click="flow.download()">{{ T.download }}</asn-button><asn-button level="primary" class="ad-done" @click="flow.close()">{{ T.done }}</asn-button></asn-actions>
+      <asn-actions><asn-button class="ad-cancel" @click="cancel">{{ T.cancel }}</asn-button><asn-button class="ad-download" @click="flow.download()">{{ T.download }}</asn-button><asn-button level="primary" class="ad-done" @click="finish">{{ T.done }}</asn-button></asn-actions>
     </template>
 
     <template v-else-if="st.page === 'agent'">
@@ -96,7 +98,7 @@ export const AsnAddDevice = {
       <asn-status v-if="st.msg" kind="fail" :text="st.msg"></asn-status>
       <asn-actions v-if="st.way === 'code'"><asn-button class="ad-cancel" @click="cancel">{{ T.cancel }}</asn-button><asn-button level="primary" class="ad-next" :disabled="signedOut" @click="flow.toCode()">{{ T.next }}</asn-button></asn-actions>
       <asn-actions v-else-if="!st.secret"><asn-button class="ad-cancel" :disabled="st.busy" @click="cancel">{{ T.cancel }}</asn-button><asn-button level="primary" class="ad-make" :disabled="st.busy || signedOut" @click="flow.makePassword()">{{ T.make }}</asn-button></asn-actions>
-      <asn-actions v-else><asn-button level="primary" class="ad-done" @click="flow.close()">{{ T.doneSecret }}</asn-button></asn-actions>
+      <asn-actions v-else><asn-button level="primary" class="ad-done" @click="finish">{{ T.doneSecret }}</asn-button></asn-actions>
     </template>
 
     <template v-else-if="st.page === 'host'">
