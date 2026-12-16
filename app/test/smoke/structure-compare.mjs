@@ -111,7 +111,7 @@ export const STRUCTURE_JS = `
       const items = [...document.querySelectorAll('.m-plus-menu button')].filter(shownEl).map(b => b.textContent.trim());
       return { plus: { place, items } };
     }
-    const inViewX = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > 0 && r.left < window.innerWidth };
+    const inViewX = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.left + r.width / 2 > 0 && r.left + r.width / 2 < window.innerWidth };
     const headSel = page === 'chat' ? '.m-chathead' : ['inner', 'account', 'device'].includes(page) ? '.m-fourth .m-head, .nf-host .m-head' : '.m-head';
     const head = [...document.querySelectorAll(headSel)].find(el => shownEl(el) && inViewX(el));
     const has = sel => !!head && shownEl(head.querySelector(sel));

@@ -34,7 +34,6 @@ test('計時與通知：3 分鐘收起、有新通知讓回、程式直接換分
   assert.match(v, /const fourthVisible = \(\) => \{ if \(document\.visibilityState === 'visible'\) narrowFourth\.check\(\) \}/, '回到前景要檢查一次')
   assert.match(v, /document\.addEventListener\('visibilitychange', fourthVisible\)/)
   assert.match(v, /document\.removeEventListener\('visibilitychange', fourthVisible\)/, '離開頁面要拆掉監聽')
-  assert.match(v, /watch\(noticeUnreadN, \(n, before\) => \{ if \(n > before\) narrowFourth\.noticeArrived\(\) \}\)/)
   assert.match(v, /watch\(tab, t => \{[\s\S]*?if \(narrowFourthSt\.viewing\) narrowFourth\.leave\(/)
 })
 
@@ -48,7 +47,7 @@ test('內頁位置：只有一處，蓋在名單欄內容區上，返回箭頭�
   assert.match(host, /<div class="nf-body m-sheet-body"[^>]*>[\s\S]*?<settings-panel v-if="narrowSet\.panel"/, '設定內頁掛共用的設定面板')
   assert.ok(!/class="nf-title"|class="pane-back"|class="nf-back"/.test(host), '標題在頁頭與第 4 格、返回只有左上箭頭，不另開返回列')
   assert.match(h, /<section class="nsw-pg" data-page="notice"[\s\S]*?<section class="nf-host" v-if="fourthViewing"/, '內頁在第四格，滑過去才看得到')
-  assert.match(h, /<template v-if="pageMount\('partners'\)/, '夥伴名單在第一格，非目前頁不掛載')
+  assert.match(h, /<template v-if="paneOnly !== '' \|\| isDevice">/, '夥伴名單在第一格，窄版常駐')
   assert.match(h, /<div class="body" :class="\{ 'nf-on': fourthViewing \}">/, '內頁開著時 .body 掛 nf-on，設備頁籤欄靠它藏起來')
   assert.match(read('parts/style-shell.css'), /\.body\.nf-on > \.rail\{display:none\}/)
   assert.match(jsSource('ui/pages/list/list.js'), /fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth,/, '要交給範本')
@@ -74,4 +73,12 @@ test('#3183 接線：進對話退掉的內頁記著要回來，回名單時接�
   const v = fs.readFileSync(new URL('../../ui/pages/list/use-devices-voice.mjs', import.meta.url), 'utf8')
   assert.match(v, /if \(key !== FOURTH_SLOT\) narrowFourth\.forget\(\)/)
   assert.match(v, /watch\(tab, t => \{\s*narrowFourth\.forget\(\)/)
+})
+
+test('#4291 第 21 項：有新通知讓回看的是通知最新一則的時間，不看未讀數（#1430 名單重載時未讀數 0→N 不算新通知）', () => {
+  const v = voice()
+  assert.match(v, /watch\(\(\) => noticeLastAt\(friends\.value\), \(at, before\) => \{ if \(isNewNotice\(before, at\)\) narrowFourth\.noticeArrived\(\) \}\)/)
+  assert.match(v, /import \{[^}]*\bisNewNotice\b[^}]*\bnoticeLastAt\b[^}]*\} from '\.\.\/\.\.\/lib\/mobile\/mobile\.mjs'/)
+  assert.doesNotMatch(v, /watch\(noticeUnreadN/, '不能再用未讀數變多來判斷新通知')
+  assert.equal(v.split('narrowFourth.noticeArrived(').length - 1, 1, '讓回只能有一個來源')
 })
