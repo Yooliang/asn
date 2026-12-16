@@ -53,6 +53,7 @@ export async function submitPartnerDlg() {
   if (!partnerDlg.name.trim() || !partnerDlg.cwd) { partnerDlg.error = '請填名字與工作資料夾'; return }
   if (!partnerCanRun.value) { partnerDlg.error = dlgAuto.value.why || '這個廠牌現在不能開'; return }
   partnerDlg.busy = true
+  paintSeq++
   const mode = MODEL_CATALOG.find(m => m.profileId === partnerDlg.profile)?.mode ?? 'window'
   const foregroundOnly = foregroundOnlyProfile(partnerDlg.profile)
   const display = !foregroundOnly && partnerShowDisplay.value && partnerDlg.display === 'background' ? 'background' : 'foreground'
@@ -118,13 +119,15 @@ export async function submitPartnerDlg() {
 
 const LOCAL_LAUNCH_ID = 'local'
 let followSeq = 0
+let paintSeq = 0
 function showPartnerProgress({ phase, text }, id = partnerDlg.progress?.id ?? '') {
   partnerDlg.progress = { ...withReached(partnerDlg.progress, { vphase: phase, text, stopped: false }), id }
 }
 function followPartnerLaunch(t, api) {
   const run = ++followSeq
+  const paint = paintSeq
   const alive = () => run === followSeq
-  const showing = () => alive() && partnerDlg.open && !!partnerDlg.progress
+  const showing = () => alive() && paint === paintSeq && partnerDlg.open && !!partnerDlg.progress
   let stopped = false
   launchUnseen.started()
   void trackLaunch(t, {
@@ -133,7 +136,7 @@ function followPartnerLaunch(t, api) {
     onUpdate: v => {
       if (showing()) partnerDlg.progress = { ...withReached(partnerDlg.progress, v), id: partnerDlg.progress.id }
       stopped = v.stopped === true
-      if (isFinalLaunch(v.vphase)) launchTrack.value = launchTrack.value.filter(x => x.id !== t.id)
+      if (showing() && isFinalLaunch(v.vphase)) launchTrack.value = launchTrack.value.filter(x => x.id !== t.id)
     },
   }).then(appeared => {
     if (!appeared) { if (alive()) launchUnseen.gaveUp(t, { stopped, watching: showing(), friends: friends.value }); return }

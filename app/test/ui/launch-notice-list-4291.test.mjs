@@ -36,23 +36,23 @@ function listPage({ friends = [], row = () => ({ status: 'ok' }) } = {}) {
   const roster = V.ref(friends)
   const api = { launchers: async () => ({ launches: [{ id: 'L1', ...row() }] }) }
   const follow = evaluate(
-    `let followSeq = 0\n${cut('pages/list/ads-terms.mjs', 'function followPartnerLaunch(t, api) {', '\n  })\n}')}`,
+    `let followSeq = 0\nlet paintSeq = 0\nconst repaint = () => { paintSeq++ }\n${cut('pages/list/ads-terms.mjs', 'function followPartnerLaunch(t, api) {', '\n  })\n}')}`,
     {
       trackLaunch: (t, o) => (done = trackLaunch(t, { ...o, now: () => clock, sleep })),
       friends: roster, remoteLaunchers: V.ref({}), core: { refreshRoster: async () => {}, friends: new Map(friends.map(f => [f.id, f])) },
       partnerDlg, withReached, isFinalLaunch, launchTrack: V.ref([]), resolveTyped, launchUnseen: notices.launchUnseen,
     },
-    'followPartnerLaunch')
+    '{ followPartnerLaunch, repaint }')
   const run = async () => {
     const info = console.info
     console.info = () => {}
     try {
-      follow({ id: 'L1', node: 'H', name: '小書', model: '' }, api)
+      follow.followPartnerLaunch({ id: 'L1', node: 'H', name: '小書', model: '' }, api)
       await done
       for (let i = 0; i < 3; i++) await Promise.resolve()
     } finally { console.info = info }
   }
-  return { notices, partnerDlg, hooks, went, run, rows: () => notices.localNotices.value }
+  return { notices, partnerDlg, hooks, went, run, repaint: follow.repaint, rows: () => notices.localNotices.value }
 }
 
 test('#4291 第 17 項：開新夥伴對話框關掉後追到上限、名單沒看到那位，通知分頁多一列「還沒看到結果」', async () => {
@@ -88,4 +88,22 @@ test('#4291 第 17 項：那台回報失敗不放通知列', async () => {
 test('#4291 第 17 項：名單同步會清掉這一列，「看名單」接到夥伴分頁', () => {
   assert.match(cut('pages/list/core-roster.mjs', 'export const sync = () => {', '\n}\n'), /\n\s*launchUnseen\.roster\(s\.friends\)\n/)
   assert.match(source('pages/list/list.js'), /\n\s*setLaunchGoRoster\(\(\) => pickTop\('partners'\)\)\n/)
+})
+
+test('#4291 第 17 項：關框後再送出下一位，舊那一輪不寫進新的進度框', async () => {
+  const h = listPage()
+  let n = 0
+  h.hooks.tick = () => {
+    n++
+    if (n === 1) h.partnerDlg.open = false
+    if (n === 2) { h.repaint(); Object.assign(h.partnerDlg, { open: true, progress: { vphase: 'sending', text: '下一位', reached: 1, stopped: false, id: 'L2' } }) }
+  }
+  await h.run()
+  assert.deepEqual([h.partnerDlg.progress.id, h.partnerDlg.progress.text, h.partnerDlg.progress.stopped], ['L2', '下一位', false])
+})
+
+test('#4291 第 17 項：送出開新夥伴時先讓舊那一輪停止寫畫面，再顯示新的進度', () => {
+  const submit = cut('pages/list/ads-terms.mjs', 'export async function submitPartnerDlg() {', 'showPartnerProgress(')
+  assert.match(submit, /\n\s*paintSeq\+\+\n/)
+  assert.match(cut('pages/list/ads-terms.mjs', 'function followPartnerLaunch(t, api) {', 'onUpdate: v => {'), /const showing = \(\) => alive\(\) && paint === paintSeq && /)
 })
