@@ -37,6 +37,22 @@ export function planClosed(issue) {
 export const mergedComment = ({ pr, sha, milestone }) =>
   `【自動】#${pr} 已合進主線（提交 ${String(sha).slice(0, 8)}${milestone ? `，里程碑 ${milestone}` : ''}），這張單改掛「${LABEL_VERIFY}」。請有空的人領來驗：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過，再修的 PR 合進主線後會自動回到「${LABEL_VERIFY}」。`
 
+export function deviceRemainder(body) {
+  const lines = String(body ?? '').split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+  if (!/^結果[：:]\s*部分$/.test(lines[0] ?? '')) return null
+  const item = (lines[1] ?? '').match(/^剩[：:]\s*真機[：:]\s*(.+)$/)?.[1]?.trim()
+  return item ? item : null
+}
+
+export const CHECKLIST_TITLE = '真機驗收清單'
+export const isChecklist = issue => String(issue?.title ?? '').startsWith(CHECKLIST_TITLE)
+export const checklistLine = (n, item) => `- [ ] #${n} ${item}`
+export const checklistHas = (body, n) => new RegExp(`^- \\[[ xX]\\] #${n}(?:\\s|$)`, 'm').test(String(body ?? ''))
+export const withChecklistLine = (body, n, item) =>
+  checklistHas(body, n) ? String(body ?? '') : `${String(body ?? '').replace(/\s*$/, '')}\n${checklistLine(n, item)}\n`
+export const deviceComment = ({ checklist, item }) =>
+  `【自動】程式面已驗過、只差真機的「${item}」已記到真機驗收清單 #${checklist}，這張單先關；真機驗完在清單上勾掉，沒過就開新單寫清楚哪裡不對。`
+
 export const isPack = pr => /^合併包/.test(String(pr?.title ?? ''))
 export const packMembers = pr => [...String(pr?.body ?? '').matchAll(/^- #(\d+)[（(]/gm)].map(m => Number(m[1]))
 
@@ -52,6 +68,13 @@ export function ghTool(repo, run = runGh) {
     add: (n, names) => { for (const name of names) run(['api', '-X', 'POST', `repos/${repo}/issues/${n}/labels`, '-f', `labels[]=${name}`]) },
     remove: (n, names) => { for (const name of names) { try { run(['api', '-X', 'DELETE', `repos/${repo}/issues/${n}/labels/${encodeURIComponent(name)}`]) } catch (e) { if (!missing(e)) throw e } } },
     comment: (n, body) => run(['issue', 'comment', String(n), '--repo', repo, '--body', body]),
+    checklist: () => {
+      const q = encodeURIComponent(`repo:${repo} is:issue is:open in:title ${CHECKLIST_TITLE}`)
+      const rows = JSON.parse(run(['api', `search/issues?q=${q}&sort=created&order=desc&per_page=20`])).items ?? []
+      return rows.find(r => isChecklist(r) && !r.pull_request) ?? null
+    },
+    setBody: (n, body) => run(['api', '-X', 'PATCH', `repos/${repo}/issues/${n}`, '--input', '-'], JSON.stringify({ body })),
+    close: n => run(['api', '-X', 'PATCH', `repos/${repo}/issues/${n}`, '--input', '-'], JSON.stringify({ state: 'closed', state_reason: 'completed' })),
     pushedPrs: (before, after) => {
       const zero = /^0+$/.test(String(before ?? ''))
       const shas = []
@@ -117,6 +140,23 @@ export function listUnmarked(tool, since) {
   return rows
 }
 
+export function transferDevice(tool, n, item) {
+  const issue = tool.issue(n)
+  if (!issue || issue.pull_request || issue.state !== 'open' || isChecklist(issue)) return false
+  if (!hasLabel(issue, LABEL_VERIFY) || hasLabel(issue, LABEL_FIX)) return false
+  const list = tool.checklist()
+  if (!list || list.number === n) {
+    tool.comment(n, '【自動】驗收結果是「部分、只差真機」，但找不到開著的真機驗收清單，這張先不關；請領隊開一張標題以「真機驗收清單」開頭的單，再把上一則驗收留言重貼一次。')
+    throw new Error(`找不到開著的${CHECKLIST_TITLE}，#${n} 先不關`)
+  }
+  const fresh = tool.issue(list.number)
+  if (!fresh || fresh.state !== 'open') throw new Error(`真機驗收清單 #${list.number} 已關或讀不到，#${n} 先不關`)
+  if (!checklistHas(fresh.body, n)) tool.setBody(list.number, withChecklistLine(fresh.body, n, item))
+  tool.comment(n, deviceComment({ checklist: list.number, item }))
+  tool.close(n)
+  return true
+}
+
 export function runEvent(env, tool, log = console.error) {
   const done = []
   const failed = []
@@ -132,6 +172,12 @@ export function runEvent(env, tool, log = console.error) {
   } else if (env.EVENT === 'closed') {
     const n = Number(env.ISSUE_NUMBER)
     attempt(n, () => applyPlan(tool, n, planClosed(tool.issue(n)), ''))
+  } else if (env.EVENT === 'commented') {
+    const item = deviceRemainder(env.COMMENT_BODY)
+    if (item) {
+      const n = Number(env.ISSUE_NUMBER)
+      attempt(n, () => transferDevice(tool, n, item))
+    }
   }
   if (failed.length) throw new Error(`這些單的狀態沒換成：${failed.map(n => `#${n}`).join('、')}`)
   return done

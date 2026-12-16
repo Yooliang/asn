@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { LABEL_FIX, LABEL_VERIFY, applyPlan, ghTool, issuesFromPr, isPack, listUnmarked, packMembers, runGh, mergedComment, planClosed, planFixLabeled, planMerged, runEvent } from '../../../.github/scripts/issue-status.mjs'
+import { LABEL_FIX, LABEL_VERIFY, applyPlan, checklistHas, deviceRemainder, ghTool, issuesFromPr, isPack, listUnmarked, packMembers, runGh, mergedComment, planClosed, planFixLabeled, planMerged, runEvent, transferDevice, withChecklistLine } from '../../../.github/scripts/issue-status.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
@@ -100,7 +100,7 @@ test('#4017 workflow：推送到主線、掛上待修、關單時跑；不用 pu
   assert.match(y, /BEFORE: \$\{\{ github\.event\.before \}\}\n {10}AFTER: \$\{\{ github\.sha \}\}/)
   assert.match(y, /github\.event\.label\.name\s+==\s+'狀態-待修'/)
   assert.match(y, /permissions:\n {2}contents: read\n {2}issues: write\n {2}pull-requests: read/)
-  assert.equal((y.match(/ref: \$\{\{ github\.event\.repository\.default_branch \}\}/g) ?? []).length, 3, '三個工作都只拿預設分支的程式')
+  assert.equal((y.match(/ref: \$\{\{ github\.event\.repository\.default_branch \}\}/g) ?? []).length, 4, '四個工作都只拿預設分支的程式')
   assert.doesNotMatch(y, /pull_request\.head/)
   for (const line of y.split('\n').filter(l => /^\s+run:/.test(l))) assert.doesNotMatch(line, /\$\{\{/, '命令列不插值')
   assert.doesNotMatch(y, /secrets\./)
@@ -219,4 +219,78 @@ test('#4017 B 列清單翻頁：到起算日就停；翻滿上限還沒到起算
   assert.equal(ghTool('o/r', older).mergedPrs('2026-11-01').length, 200)
   assert.equal(stops.length, 3)
   assert.equal(ghTool('o/r', () => '[]').mergedPrs('2026-11-01').length, 0)
+})
+
+const deviceTool = (issues, list) => {
+  const tool = fakeTool(issues)
+  tool.checklist = () => list
+  tool.setBody = (n, body) => tool.calls.push(['setBody', n, body])
+  tool.close = n => tool.calls.push(['close', n])
+  return tool
+}
+const checklistIssue = body => ({ state: 'open', title: '真機驗收清單（0.3.33 起，程式面已驗過的 12 張單）', labels: [], body })
+
+test('#4645 只認固定兩行開頭：結果部分、剩真機加項目；過、沒過、剩無、項目空白、開頭不是這兩行都不算', () => {
+  assert.equal(deviceRemainder('結果：部分\n剩：真機：安卓真機按一次返回鍵\n看了什麼：讀碼'), '安卓真機按一次返回鍵')
+  assert.equal(deviceRemainder('\n結果：部分\n剩：真機：Windows 真機升級'), 'Windows 真機升級')
+  assert.equal(deviceRemainder('結果：過\n剩：無'), null)
+  assert.equal(deviceRemainder('結果：沒過\n剩：真機：安卓'), null)
+  assert.equal(deviceRemainder('結果：部分\n剩：無'), null)
+  assert.equal(deviceRemainder('結果：部分\n剩：真機：'), null)
+  assert.equal(deviceRemainder('驗收：部分\n結果：部分\n剩：真機：安卓'), null)
+  assert.equal(deviceRemainder(''), null)
+})
+
+test('#4645 清單加一行：帶原單號、沒勾；清單上已有同一張（勾了也算）就不重複加', () => {
+  const body = '清單說明\n\n- [ ] #4553 安卓真機拖動\n- [x] #4533 返回鍵\n'
+  assert.equal(withChecklistLine(body, 4288, 'Windows 與手機雙向'), `${body}- [ ] #4288 Windows 與手機雙向\n`)
+  assert.equal(withChecklistLine(body, 4553, '別的項目'), body)
+  assert.equal(checklistHas(body, 4533), true)
+  assert.equal(checklistHas(body, 455), false)
+})
+
+test('#4645 整段走一次：等驗收單留言部分只差真機，清單多一條、原單留言指到清單、原單關掉，順序是先記清單才關', () => {
+  const list = { number: 4647, ...checklistIssue('- [ ] #4553 安卓真機拖動\n') }
+  const tool = deviceTool({ 4288: open([LABEL_VERIFY]), 4647: list }, list)
+  const done = runEvent({ EVENT: 'commented', ISSUE_NUMBER: '4288', COMMENT_BODY: '結果：部分\n剩：真機：Windows 電腦與手機兩台雙向\n看了什麼：讀碼' }, tool)
+  assert.deepEqual(done, [4288])
+  assert.deepEqual(tool.calls.map(c => c[0]), ['setBody', 'comment', 'close'])
+  assert.equal(tool.calls[0][1], 4647)
+  assert.match(tool.calls[0][2], /- \[ \] #4288 Windows 電腦與手機兩台雙向/)
+  assert.match(tool.calls[1][2], /#4647/)
+  assert.deepEqual(tool.calls[2], ['close', 4288])
+})
+
+test('#4645 不該動的不動：沒掛等驗收、掛了待修、已關、清單自己、留言格式不對，都不記清單也不關單', () => {
+  const list = { number: 4647, ...checklistIssue('') }
+  for (const issue of [open(), open([LABEL_VERIFY, LABEL_FIX]), { state: 'closed', labels: [{ name: LABEL_VERIFY }] }, { ...checklistIssue(''), labels: [{ name: LABEL_VERIFY }] }]) {
+    const tool = deviceTool({ 9: issue, 4647: list }, list)
+    assert.equal(transferDevice(tool, 9, '安卓真機'), false)
+    assert.deepEqual(tool.calls, [])
+  }
+  const tool = deviceTool({ 9: open([LABEL_VERIFY]), 4647: list }, list)
+  assert.deepEqual(runEvent({ EVENT: 'commented', ISSUE_NUMBER: '9', COMMENT_BODY: '結果：過\n剩：無' }, tool), [])
+  assert.deepEqual(tool.calls, [])
+})
+
+test('#4645 找不到清單：原單不關、在原單留言講怎麼辦、整個工作失敗，不靜默', () => {
+  const tool = deviceTool({ 9: open([LABEL_VERIFY]) }, null)
+  assert.throws(() => transferDevice(tool, 9, '安卓真機'), /找不到開著的真機驗收清單/)
+  assert.deepEqual(tool.calls.map(c => c[0]), ['comment'])
+  assert.match(tool.calls[0][2], /先不關/)
+})
+
+test('#4645 清單上已有同一張：不重複加一行，照樣留言並關原單', () => {
+  const list = { number: 4647, ...checklistIssue('- [ ] #4288 已手動記好\n') }
+  const tool = deviceTool({ 4288: open([LABEL_VERIFY]), 4647: list }, list)
+  assert.equal(transferDevice(tool, 4288, 'Windows 與手機雙向'), true)
+  assert.deepEqual(tool.calls.map(c => c[0]), ['comment', 'close'])
+})
+
+test('#4645 workflow：留言事件跑、PR 的留言不跑、留言內容只走環境變數不進命令列', () => {
+  const y = read('.github/workflows/asn-issue-status.yml')
+  assert.match(y, /issue_comment:\n {4}types: \[created\]/)
+  assert.match(y, /github\.event_name == 'issue_comment' && !github\.event\.issue\.pull_request/)
+  assert.match(y, /EVENT: commented\n {10}ISSUE_NUMBER: \$\{\{ github\.event\.issue\.number \}\}\n {10}COMMENT_BODY: \$\{\{ github\.event\.comment\.body \}\}/)
+  for (const line of y.split('\n').filter(l => /^\s+run:/.test(l))) assert.doesNotMatch(line, /\$\{\{/, '命令列不插值')
 })
