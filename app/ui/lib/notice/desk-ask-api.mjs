@@ -2,9 +2,7 @@ import { waitsYou } from './ask-box.mjs'
 import { resultOf } from './perm-ask.mjs'
 
 export const REMOTE_WAIT_MS = 60_000
-/** 一次讀不到框不算沒了（畫面重畫的空檔） */
 export const REDRAW_MS = 4_000
-/** 剛送出的那個框，畫面還沒更新的這段時間不再放出來 */
 export const SENT_MS = 6_000
 const LOCAL_TTL_MS = 600_000
 const KEPT_RESULTS = 5
