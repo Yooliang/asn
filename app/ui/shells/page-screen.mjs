@@ -5,10 +5,9 @@ export const pageScreen = Object.freeze({
   onVisibility: fn => { document.addEventListener('visibilitychange', fn); return () => document.removeEventListener('visibilitychange', fn) },
   onBlur: fn => window.addEventListener('blur', fn),
   onFocus: fn => window.addEventListener('focus', fn),
-  covered: () => !!document.querySelector('.dlg-back'),
+  covered: () => !!document.querySelector('.dlg-back, .m-ops'),
 })
 
-/** 網路狀態（#2161）：只有明確回 false 才算離線。這個值可能報錯，用的人要有保底（lib/core/core-timers.mjs） */
 export const pageNetwork = Object.freeze({
   online: () => navigator.onLine !== false,
   onOnline: fn => window.addEventListener('online', fn),
