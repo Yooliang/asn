@@ -168,10 +168,9 @@ test('內容安全政策：只有 /roadmap、/log 放寬腳本與連線，其他
   assert.ok(fb.headers.indexOf(o) > idxGlobal, '要排在全站設定之後才會蓋過')
   const csp = cspOf(o)
   assert.match(csp, /script-src 'self'(;|$)/)
-  assert.match(csp, /connect-src https:\/\/etccgmkrosbzpltudlgt\.supabase\.co(;|$)/)
+  assert.match(csp, /connect-src https:\/\/relay\.myasn\.app https:\/\/etccgmkrosbzpltudlgt\.supabase\.co(;|$)/)
   for (const d of ["default-src 'self'", "style-src 'self'", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'none'", "img-src 'self' data:"]) assert.ok(csp.includes(d), d)
   assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval|\*/)
-  // 其他放寬 script-src 的只有原本就有的 /i/ 與 /link/
   const relaxed = fb.headers.filter(h => /script-src 'self'/.test(cspOf(h) ?? '')).map(h => h.source).sort()
   assert.deepEqual(relaxed, ['/i/**', '/link{,/**}', '/{roadmap,log}{,.html}'].sort())
 })
@@ -216,6 +215,19 @@ test('藍圖頁：里程碑是寫死的未來規劃（0.3 目前這版到 0.9）
   const js = read('site_official/public/timeline/roadmap.mjs')
   assert.doesNotMatch(js, /releases|buildRoadmapTimeline|roadmapTimeline/)
   assert.equal(M.buildRoadmapTimeline, undefined)
+})
+
+test('支援總表格子的改寫：只留結果，不提人名與實測過程；只改五格且各自帶舊字樣才動', () => {
+  const sql = read('supabase/migrations/20261216150000_site_matrix_no_person.sql')
+  assert.doesNotMatch(sql, /擁有者|asn[真雯雪佩]/)
+  const rows = [...sql.matchAll(/^\s+\('([a-z-]+)', '([a-z]+)', '([^']*)', '([^']*)'\)/gm)]
+  assert.deepEqual(rows.map(m => `${m[1]}|${m[2]}`), ['claude|account', 'gemini|open', 'grok-local|open', 'grok-local|adopt', 'pi|adopt'])
+  for (const m of rows) {
+    assert.ok(m[3].length >= 2 && !m[4].includes(m[3]), `${m[1]}|${m[2]}：新字不能還帶舊字樣`)
+    assert.doesNotMatch(m[4], /實測：|在家用機|負責人|家用機/, `${m[1]}|${m[2]}：只留結果，不寫在哪台機器實測、誰實測`)
+  }
+  assert.match(sql, /position\(v\.old_mark in asn_site_matrix_cells\.body\) > 0/)
+  assert.doesNotMatch(sql, /\b(insert|delete|drop|truncate|alter)\b/i)
 })
 
 test('版本更新：只列發版、最新在上、同一天多版依版本新到舊；不含任何會議', () => {

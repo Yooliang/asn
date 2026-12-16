@@ -2,7 +2,7 @@ import { createSwipePager, SWIPE_BLOCK_BASE } from '../core/swipe-pager.mjs'
 
 export const NARROW_SWIPE_BLOCK = `${SWIPE_BLOCK_BASE}, .tabbar, [role="menu"], [role="dialog"], .m-ops`
 
-export const narrowSwipeState = () => ({ mode: '', locked: '', x0: 0, y0: 0, t0: 0, dx: 0, shift: 0, width: 0, dragging: false, moving: false })
+export const narrowSwipeState = () => ({ mode: '', locked: '', x0: 0, y0: 0, t0: 0, dx: 0, shift: 0, width: 0, dragging: false, moving: false, loop: null, snap: false })
 
 export const narrowSwipeShift = state => (state.dragging ? Math.round(state.shift) : 0)
 
@@ -11,7 +11,30 @@ export const narrowPagerIndex = (order, current) => Math.max(0, order.indexOf(cu
 export function narrowNeighborKey(state, order, current) {
   if (!state.dragging || !state.shift) return ''
   const i = narrowPagerIndex(order, current) + (state.shift < 0 ? 1 : -1)
-  return order[i] ?? ''
+  return order[(i + order.length) % order.length] ?? ''
+}
+
+const loopOf = (state, order, current) => {
+  const n = order.length
+  return state.loop != null && order[(state.loop + n) % n] === current ? state.loop : null
+}
+
+export const narrowTrackIndex = (state, order, current) => loopOf(state, order, current) ?? narrowPagerIndex(order, current)
+
+export function narrowPageOffset(state, order, current, key) {
+  const n = order.length, at = narrowPagerIndex(order, current), page = order.indexOf(key), loop = loopOf(state, order, current)
+  const before = loop === -1 || (state.dragging && at === 0 && state.shift > 0)
+  const after = loop === n || (state.dragging && at === n - 1 && state.shift < 0)
+  if (before && page === n - 1) return -n
+  if (after && page === 0) return n
+  return 0
+}
+
+export function narrowSettleLoop(state, defer = f => setTimeout(f, 32)) {
+  if (state.loop == null) return
+  state.snap = true
+  state.loop = null
+  defer(() => { state.snap = false })
 }
 
 export const narrowPagerTransform = (index, shift, count) => `translate3d(calc(${-index * 100 / count}% + ${Math.round(shift)}px), 0, 0)`
@@ -30,8 +53,14 @@ export const narrowChatTransform = (index, shift, chatIndex = 1) => `translate3d
 export function createNarrowSwipe({ state, order, current, pick, narrow, now, env }) {
   const index = () => Math.max(0, order().indexOf(current()))
   const pager = createSwipePager({
-    state, index, count: () => order().length, commit: to => pick(order()[to]),
+    state, index, count: () => order().length, loop: true,
+    commit: to => {
+      const n = order().length
+      state.loop = to < 0 || to >= n ? to : null
+      pick(order()[(to + n) % n])
+    },
     blocked: () => !narrow(), blockSelector: NARROW_SWIPE_BLOCK, now, env,
   })
-  return { start: e => pager.start(e, 'narrow'), move: pager.move, end: pager.end }
+  const start = e => { if (narrow()) narrowSettleLoop(state); pager.start(e, 'narrow') }
+  return { start, move: pager.move, end: pager.end }
 }

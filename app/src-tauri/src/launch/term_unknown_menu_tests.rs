@@ -22,3 +22,12 @@ fn 對話框要問的夥伴_認得的框加上有選項可按的認不出的框(
         assert!(src.contains("askable_partners()"), "手機和本機對話框讀同一份名單");
     }
 }
+
+#[test]
+fn 切換模型框_即時進提醒清單_也進對話框名單() {
+    let shown = DisplayName::new("甲");
+    let notice = notice_for(&shown, "switch_model").expect("認得的框要即時提醒，不像認不得選單只寫記錄");
+    assert_eq!(notice.code, "switch_model");
+    let with_id = PartnerNotice { partner_id: Some(code_of("甲")), ..notice };
+    assert_eq!(askable(&[with_id], &[]), vec![code_of("甲")]);
+}

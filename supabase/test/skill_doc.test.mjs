@@ -625,7 +625,7 @@ test('#3534 claim.mjs --join：用加入碼一次拿到金鑰（只存 relay.key
 
 test('#3521 claim.mjs 讀官網公開設定的寫法要對得上 site_official/public/link/config.mjs', () => {
   const src = blocks()['claim.mjs']
-  const m = /\/export const RELAY_URL = "\(([^)]*)\)"\//.exec(src)
+  const m = /\/export const RELAY_URL = "\((.*)\)"\//.exec(src)
   assert.ok(m, 'claim.mjs 裡找不到讀 RELAY_URL 的規則')
   const re = new RegExp('export const RELAY_URL = "(' + m[1].replace(/\\\//g, '/') + ')"')
   const config = fs.readFileSync(path.join(here, '../../site_official/public/link/config.mjs'), 'utf8')
