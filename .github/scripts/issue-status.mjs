@@ -176,14 +176,15 @@ export function planVerify({ issue, comments = [], roster = [], workload = {}, n
         return adoptPlan(eligible[0], null, rejected.map(who => VERIFIER_PREFIX + who), notice)
       }
       if (eligible.length > 1) {
-        const who = pickVerifier({ roster: eligible, exclude: [], workload, seed: issue.number ?? 0 })
+        const who = pickVerifier({ roster: eligible, exclude: [], unavailable, workload, seed: issue.number ?? 0 })
+          ?? pickVerifier({ roster: eligible, exclude: [], workload, seed: issue.number ?? 0 })
         const others = labelled.filter(candidate => candidate !== who)
         const notice = `這張同時掛了 ${labelled.map(candidate => `「${VERIFIER_PREFIX}${candidate}」`).join('、')}，照手上單數與輪流保留「${VERIFIER_PREFIX}${who}」，拿掉其餘驗收標籤${rejected.length ? `（${rejected.map(candidate => `「${VERIFIER_PREFIX}${candidate}」${rejectReason(candidate)}`).join('、')}）` : ''}。`
         return adoptPlan(who, null, others.map(candidate => VERIFIER_PREFIX + candidate), notice)
       }
       const who = pickVerifier({ roster, exclude: authors, unavailable, workload, seed: issue.number ?? 0 })
       if (who) return assignPlan(who, null, labelled.map(candidate => VERIFIER_PREFIX + candidate), rejectNotice(labelled))
-      return { action: 'reject-label', who: null, previous: null, removeLabels: labelled.map(candidate => VERIFIER_PREFIX + candidate), notice: `${rejectNotice(labelled)}名單裡也沒有其他非作者可指定。` }
+      return { action: 'reject-label', who: null, previous: null, removeLabels: labelled.map(candidate => VERIFIER_PREFIX + candidate), notice: `${rejectNotice(labelled)}${roster.some(candidate => !authors.includes(candidate)) ? '名單裡其他非作者目前都不可用，先不指定，下一輪巡檢再試。' : '名單裡也沒有其他非作者可指定。'}` }
     }
     if (!authors.length) return unknownPlan()
     const who = pickVerifier({ roster, exclude: authors, unavailable, workload, seed: issue.number ?? 0 })
