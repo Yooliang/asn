@@ -68,14 +68,18 @@ impl Relay {
         self.api_signed("launch", Some(b), Some(t)).await
     }
 
-    /// 各電腦的啟動設定（模型、資料夾、在線）與最近開視窗的進度（手機用）：同樣要本人簽章
     pub async fn launchers_signed(&self, ids: Option<&[String]>, token: Option<&str>) -> Result<Value, String> {
         let b = build_launchers_body(ids)?;
         let t = token.filter(|t| !t.is_empty()).ok_or_else(|| crate::err_code::signed_out("無法查詢電腦的啟動設定"))?;
         self.api_signed("launchers", Some(b), Some(t)).await
     }
 
-    /// 遠端管理夥伴視窗（手機用，設計見 docs/design/PARTNER-OPS.md）：下令。一定要本人簽章；沒憑證在打後台之前就回錯。回 { id }
+    pub async fn launch_cancel_signed(&self, id: &str, token: Option<&str>) -> Result<Value, String> {
+        let b = build_launch_cancel_body(id)?;
+        let t = token.filter(|t| !t.is_empty()).ok_or_else(|| crate::err_code::signed_out("無法取消這次開窗"))?;
+        self.api_signed("launch_cancel", Some(b), Some(t)).await
+    }
+
     pub async fn partner_op_signed(&self, body: &Value, token: Option<&str>) -> Result<Value, String> {
         let b = build_partner_op_body(body)?;
         let t = token.filter(|t| !t.is_empty()).ok_or_else(|| crate::err_code::signed_out("無法管理夥伴視窗"))?;
