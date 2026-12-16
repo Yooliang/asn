@@ -184,3 +184,42 @@ fn 切換模型框開著_訊息送出與自動代答都拒絕_一個鍵都不送
     assert_eq!(count_cmd(&rig.runner, "send-text"), before, "拒絕時一個鍵都不送");
 }
 
+
+#[test]
+fn _4215_自動送鍵入口盤點_切換模型框開著不會被自動送的_enter_替本人確認() {
+    let term = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/term.rs")).replace("\r\n", "\n");
+    let body = |name: &str| term.split(name).nth(1).unwrap_or_else(|| panic!("找得到 {name}")).split("\n    }\n").next().unwrap().to_string();
+    let confirm = body("pub fn confirm_send(");
+    assert!(confirm.find("RemoteGuard::SwitchModelPrompt").unwrap() < confirm.find("send_line_and_enter").unwrap(), "訊息送出先擋切換模型框才送字加 Enter");
+    let answer = body("pub fn answer(");
+    assert!(answer.find("RemoteGuard::SwitchModelPrompt").unwrap() < answer.find("send_bytes").unwrap(), "通用代答先擋切換模型框才送鍵");
+    let login = body("fn login_command_send(");
+    assert!(login.find("login_needs_command(&screen)").unwrap() < login.find("send_enter").unwrap(), "登入送出先確認還是登入畫面");
+    assert!(login.find("login_typed(&s)").unwrap() < login.find("send_enter").unwrap(), "輸入框內容對上才按 Enter，框開著打不進去就不按");
+    let choice = body("fn phone_send_choice(");
+    assert!(choice.contains("K::UsageMenu | K::TrustFolder | K::BypassWarning | K::OtherAccount | K::PlanApproval | K::Login"), "方向鍵加 Enter 只給這幾種選單");
+    assert!(!choice.contains("K::SwitchModel"), "切換模型框不走方向鍵加 Enter，只送本人按的數字鍵");
+    let usage = body("fn usage_send_with(");
+    assert!(usage.find("hash == want").unwrap() < usage.rfind("send(AnswerKey::Enter)").unwrap(), "選單內容沒變、游標到位才按 Enter");
+    let held = body("fn held_send_with(");
+    assert!(held.find("recheck()").unwrap() < held.rfind("send(AnswerKey::Enter)").unwrap(), "外來訊息框重讀確認才按 Enter");
+    let other = body("fn other_account_continue_with(");
+    assert!(other.contains("Menu::First { cursor: 0"), "換帳號自動繼續只認逐字畫面且游標在預設位置");
+    let typed = crate::settings::src_scan::prod_source(include_str!("../../bridge/core/typed_mail.rs"));
+    for f in ["send_enter", "send_line", "send_input", "send_bytes", "confirm_send"] {
+        assert!(!typed.contains(f), "本人信送進視窗不打字、不送 Enter：{f}");
+    }
+    assert!(typed.contains("mod_takes_submit"), "等本人回應時不送進視窗");
+    let gate = crate::settings::src_scan::prod_source(include_str!("../../bridge/roster/mod_gate.rs"));
+    assert!(gate.contains("waiting_user") && gate.contains("waitingTool"), "外掛回報等本人回應就不送");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    rs_files(&root, &mut files);
+    for f in &files {
+        if f.ends_with("launch/wezterm/cli_ops.rs") || f.ends_with("launch/wezterm/tests.rs") || f.ends_with("launch/term/remote_guard_tests.rs") {
+            continue;
+        }
+        let text = std::fs::read_to_string(f).unwrap();
+        assert!(!text.contains("send_file_pointer_and_enter"), "{} 不能用沒人守的檔案指標加 Enter 送法", f.display());
+    }
+}
