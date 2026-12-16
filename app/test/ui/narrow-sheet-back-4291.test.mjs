@@ -188,6 +188,33 @@ test('#4291 配對框：按返回鍵只關框、人還在對話', async () => {
   } finally { t.end() }
 })
 
+test('#4291 配對中、產生加入碼中按返回鍵：框關不掉，那一筆記錄補回來；之後完成關框時再退乾淨', async () => {
+  const scenes = [
+    ['claim', 'joining', t => t.flow, t => t.flow.show(BIND)],
+    ['partners', 'inviting', t => t.flow.partners, t => t.flow.partners.show(SLOT)],
+  ]
+  for (const [name, busy, part, open] of scenes) {
+    const t = claimRig()
+    try {
+      t.back.enter()
+      const base = t.depth()
+      open(t)
+      await settle()
+      part(t).state.stage = busy
+      t.press()
+      await settle()
+      assert.deepEqual([part(t).state.open, t.nav.sheet, t.depth(), t.records(name), t.pending()], [true, name, base + 1, 1, 0], name + '：框還開著，記錄補回一筆')
+      assert.equal(t.env.column, 'chat', name + '：人還在對話')
+      part(t).state.stage = 'code'
+      part(t).hide()
+      await settle()
+      t.flush()
+      await settle()
+      assert.deepEqual([part(t).state.open, t.nav.sheet, t.depth(), t.records(name), t.env.column], [false, '', base, 0, 'chat'], name + '：完成後關框，記錄退乾淨')
+    } finally { t.end() }
+  }
+})
+
 test('#4291 寬版（並排）開加入夥伴框與配對框：照常開、不推記錄；關掉也不退記錄', async () => {
   const t = claimRig({ narrow: false })
   try {
