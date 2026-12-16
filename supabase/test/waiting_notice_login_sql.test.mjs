@@ -43,11 +43,13 @@ test('靜態：web_denied_notice 回復檔逐字等於 #1766 的定義；新版�
   assert.ok(mig.includes('revoke all on function relay.web_denied_notice(text) from public, anon, authenticated;'))
 })
 
-test('靜態：relay 放行 login，且寄出後照樣推播 waiting', () => {
+test('靜態：relay 放行 login，且寄出後照樣問要不要推播 waiting', () => {
   const src = rd(fs.readFileSync(new URL('../functions/_shared/waiting_notice.ts', import.meta.url), 'utf8'))
   assert.match(src, /"login"/)
   const idx = rd(fs.readFileSync(new URL('../functions/relay/index.ts', import.meta.url), 'utf8'))
-  assert.match(idx, /data\?\.notify === "sent"\) signal\.background\(notifyPush\([^\n]*"waiting", me\.id, null\)/)
+  assert.match(idx, /data\?\.notify === "sent"\) pushNotice\(me\.id\);/)
+  assert.match(idx, /signal\.background\(pushNoticeIfDue\(\{ rpc, fcm \}, nodeId, kind, messageId\)\)/)
+  assert.match(idx, /kind: "waiting" \| "owner_mail" = "waiting"/)
 })
 
 const PGlite = await fastPGlite()

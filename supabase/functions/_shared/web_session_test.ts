@@ -394,6 +394,7 @@ function pushRig(opts: { recipient?: unknown; fcm?: boolean } = {}) {
   const push = {
     rpc: (fn: string, args: Record<string, unknown>) => {
       rpcs.push({ fn, args });
+      if (fn === "asn_relay_take_notice_push") return Promise.resolve({ data: { ok: true, push: true }, error: null });
       if (fn === "asn_relay_push_recipient_mail") return Promise.resolve({ data: opts.recipient ?? { user: PUSH_USER }, error: null });
       if (fn === "asn_relay_push_targets") return Promise.resolve({ data: { targets: [{ node: "phone1", token: "t".repeat(40) + ":APA91b" }] }, error: null });
       return Promise.resolve({ data: {}, error: null });
@@ -405,14 +406,14 @@ function pushRig(opts: { recipient?: unknown; fcm?: boolean } = {}) {
 }
 const WEB_ME = { id: "w1", bell_topic: "relay-bell-w1", role: "member", tenant_id: "t-1" };
 
-Deno.test("新瀏覽器第一次登入：敲門鈴，並以 owner_mail 類別、網頁節點與信件編號呼叫 notifyPush（推到手機）", async () => {
+Deno.test("新瀏覽器第一次登入：敲門鈴，問資料庫要不要推，要推就以 owner_mail 類別、網頁節點與信件編號推到手機", async () => {
   const r = pushRig();
   await announceWebLogin(r.deps, { me: WEB_ME, notice: { notify: "sent", bell_topics: ["b1", "b2"], mail_id: MAIL } });
   await r.settle();
   assertEquals(r.rings, ["b1", "b2"]);
-  // notifyPush("owner_mail", 節點, 信件編號) 的第一步：用這封信查收件人（節點與信件編號原樣帶進去）
-  assertEquals(r.rpcs[0], { fn: "asn_relay_push_recipient_mail", args: { p_node: "w1", p_message_id: MAIL } });
-  assertEquals(r.rpcs[1], { fn: "asn_relay_push_targets", args: { p_user: PUSH_USER, p_kind: "owner_mail" } });
+  assertEquals(r.rpcs[0], { fn: "asn_relay_take_notice_push", args: { p_node: "w1" } });
+  assertEquals(r.rpcs[1], { fn: "asn_relay_push_recipient_mail", args: { p_node: "w1", p_message_id: MAIL } });
+  assertEquals(r.rpcs[2], { fn: "asn_relay_push_targets", args: { p_user: PUSH_USER, p_kind: "owner_mail" } });
   assertEquals(r.sentTokens.length, 1, "手機收到推播");
 });
 
@@ -442,5 +443,6 @@ Deno.test("index.ts：網頁閘道通過後交給 announceWebLogin（background 
   const code = stripLineComments(indexSrc);
   assert(code.includes("await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, web);"));
   const mod = stripLineComments(Deno.readTextFileSync(new URL("web_session.ts", import.meta.url)).replace(/\r\n/g, "\n"));
-  assert(mod.includes('notifyPush(deps.push, "owner_mail", g.me.id, n.mail_id)'), "類別 owner_mail、節點取自已驗過的登入記錄、信件編號取自資料庫回應");
+  assert(mod.includes('pushNoticeIfDue(deps.push, g.me.id, "owner_mail", n.mail_id)'), "類別 owner_mail、節點取自已驗過的登入記錄、信件編號取自資料庫回應");
+  assertEquals(mod.includes("notifyPush("), false, "網頁登入通知推不推看資料庫取用結果");
 });

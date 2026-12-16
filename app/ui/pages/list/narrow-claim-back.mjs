@@ -15,3 +15,7 @@ export function bindNarrowClaimBack({ flow, sheetNav }) {
   bindNarrowBoxBack('claim', flow, sheetNav)
   bindNarrowBoxBack('partners', flow.partners, sheetNav)
 }
+
+export function bindNarrowGroupBack({ flow, sheetNav }) {
+  bindNarrowBoxBack('group', { state: { get open() { return flow.state.view !== '' } }, hide: () => flow.close() }, sheetNav)
+}

@@ -13,7 +13,11 @@ import path from 'node:path'
 import process from 'node:process'
 import { isMainScript } from '../../build/lib/root.mjs'
 
-export const DEFAULT_URL = 'https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay'
+export const DEFAULT_URL = 'https://relay.myasn.app'
+export const LEGACY_URL = 'https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay'
+export function migrateRelayUrl(url) {
+  return typeof url === 'string' && url.trim().replace(/\/+$/, '') === LEGACY_URL ? DEFAULT_URL : url
+}
 export const DEFAULT_QUESTIONS = [
   '這是並行試跑的測試信，請回覆一句話就好。',
   '請用兩段話各一句，說明你現在在做什麼。',
@@ -39,7 +43,7 @@ export function parseArgs(argv) {
     else if (a === '--tester') o.tester = v
     else if (a === '--agent') o.agent = v
     else if (a === '--questions') o.questions = v
-    else if (a === '--url') o.url = v
+    else if (a === '--url') { o.url = migrateRelayUrl(v); if (o.url !== v) console.error('存的舊預設收發室網址已改用 ' + DEFAULT_URL) }
     else if (a === '--key-file') o.keyFile = v
     else if (a === '--rounds') o.rounds = Math.floor(num(a, v))
     else if (a === '--timeout-ms') o.timeoutMs = num(a, v)

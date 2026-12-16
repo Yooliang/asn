@@ -1,13 +1,5 @@
 name: ASN 畫面截圖比對
 
-# #1763 T2：同一個工作裡用同一台機器、同一個瀏覽器、同一組字型，把「合併前（基準）」與「合併後（這張 PR）」的 ui 各跑一遍同一組情境，
-# 比結構快照（位置、文字、計算樣式）與像素，報告與差異圖上傳成品。基準不存進 repo（避免不同機器的字型造成誤差）。
-# ui-shots 這個 job 仍只報告、不擋 PR（continue-on-error）；#3251：手機（m 頁）情境另成「手機畫面比對」一組（全跑、分片並行、嚴格、容許值 0），那一組會擋，
-# 由「手機畫面比對（彙總）」這個檢查代表；要設成必過檢查只需設那一個。
-# 很輕：只 npm ci＋prep＋瀏覽器，不建 Rust。
-# 每張 PR 都會觸發這支 workflow（沒有 paths 篩選），這樣「手機畫面比對（彙總）」才會出現在每張 PR 上、之後才能設成必過檢查。
-# 是否真的要跑比對，改由 changes 這個 job 判斷（#2834 分層：只動別的測試不會讓畫面變）：只有動到「共用畫面路徑」才跑。
-# 路徑清單只寫在 changes job 的 case 裡一處。沒動到就略過兩組比對，彙總很快回報成功。
 on:
   pull_request:
   workflow_dispatch:
@@ -408,9 +400,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # #3251 手機（m 頁）畫面擋關：全部手機情境（--page m）分成 {shard}/6 片並行跑，嚴格（--strict）、像素容許值 0；
-  # 不加 continue-on-error：有差異、工具自己壞了（結束碼 2、3，例如找不到 Chrome、中文字型缺）都讓這片紅。
-  # 檢查名稱：「手機畫面比對 1/6」…「手機畫面比對 6/6」，以及彙總「手機畫面比對（彙總）」。
   ui-shots-mobile:
     name: 手機畫面比對 ${{ matrix.shard }}/6
     needs: changes
@@ -481,7 +470,7 @@ jobs:
         working-directory: new/app
         shell: bash
         run: |
-          node test/smoke/shots/ui-shots.mjs --base "$GITHUB_WORKSPACE/base/app/ui" --new "$GITHUB_WORKSPACE/new/app/ui" --out "$RUNNER_TEMP/ui-shots" --page m --shard ${{ matrix.shard }}/6 --strict --mobile-tolerance
+          node test/smoke/shots/ui-shots.mjs --base "$GITHUB_WORKSPACE/base/app/ui" --new "$GITHUB_WORKSPACE/new/app/ui" --out "$RUNNER_TEMP/ui-shots" --page list --max-width 500 --shard ${{ matrix.shard }}/6 --strict --mobile-tolerance
 
       - name: 報告寫進摘要
         if: always()

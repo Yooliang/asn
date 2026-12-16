@@ -69,7 +69,7 @@ export function createNotify({ table = MESSAGES, thresholds = D_THRESHOLDS, sink
     if (ctx.quiet !== true && enterD(row, thresholds, eff) && sink('D')?.write) {
       const dkey = [key, friendId, msg.text].join('\x00')
       const prev = dEntries.get(dkey)
-      const entry = { dkey, key, text: msg.text, level: row.level, priority: eff, friendId, at: now(), count: (prev?.count ?? 0) + 1, ended: false }
+      const entry = { dkey, key, group: msg.group, text: msg.text, level: row.level, priority: eff, friendId, at: now(), count: (prev?.count ?? 0) + 1, ended: false }
       dEntries.set(dkey, entry)
       sink('D').write({ ...entry })
       wroteD = true
@@ -83,7 +83,8 @@ export function createNotify({ table = MESSAGES, thresholds = D_THRESHOLDS, sink
     if (!row) { log('[ASN] 通知：撤回的鍵不在訊息表裡', String(key)); return false }
     const places = new Set([...row.place, ...row.also, row.entry, row.background].filter(Boolean))
     for (const p of places) if (p !== 'D') sink(p, ctx)?.withdraw?.(groupOf(row, ctx), ctx)
-    for (const [dkey, e] of dEntries) if (e.key === key && (!ctx.friendId || e.friendId === ctx.friendId)) { e.ended = true; sink('D')?.end?.(dkey) }
+    const group = groupOf(row, ctx)
+    for (const [dkey, e] of dEntries) if (e.group === group && (!ctx.friendId || e.friendId === ctx.friendId)) { e.ended = true; sink('D')?.end?.(dkey) }
     return true
   }
 

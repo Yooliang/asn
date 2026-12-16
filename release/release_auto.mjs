@@ -44,6 +44,71 @@ const SHA_RE = /^[0-9a-f]{40}$/
 
 export const versionOfBranch = name => BRANCH_RE.exec(String(name))?.[1] ?? null
 
+const revOf = (git, ref) => {
+  const r = git(['rev-parse', '--verify', '--quiet', ref])
+  const sha = r.status === 0 ? String(r.stdout).trim() : ''
+  return SHA_RE.test(sha) ? sha : ''
+}
+
+const mergeBaseOf = (git, a, b) => {
+  const r = git(['merge-base', a, b])
+  const sha = r.status === 0 ? String(r.stdout).trim() : ''
+  return SHA_RE.test(sha) ? sha : ''
+}
+
+const lagCount = (git, base, tip) => {
+  const r = git(['rev-list', '--count', `${base}..${tip}`])
+  const n = r.status === 0 ? Number.parseInt(String(r.stdout).trim(), 10) : NaN
+  return Number.isFinite(n) ? `${n} 個` : '好幾個'
+}
+
+const mergedInCount = (git, head, main) => {
+  const r = git(['rev-list', '--merges', '--count', head, `^${main}`])
+  const n = r.status === 0 ? Number.parseInt(String(r.stdout).trim(), 10) : NaN
+  return Number.isFinite(n) ? n : null
+}
+
+const cutoffOf = (git, body) => {
+  const text = String(body ?? '')
+  const tokens = [
+    ...text.matchAll(/範圍是[^\n]*到主線\s*`?([0-9a-f]{8,40})(?![0-9a-f])/g),
+    ...text.matchAll(/起點：\s*`?([0-9a-f]{40})(?![0-9a-f])/g),
+  ].map(m => m[1])
+  const resolved = [...new Set(tokens.map(t => (t.length === 40 ? t : revOf(git, `${t}^{commit}`))))]
+  return resolved.length === 1 && SHA_RE.test(resolved[0]) ? resolved[0] : ''
+}
+
+export function lagProblems({ git, version, headOid, body }) {
+  const fetched = git(['fetch', 'origin', `refs/heads/release/${version}`, '--quiet'])
+  if (fetched.status !== 0) return [fail('讀版本 PR 的分支', fetched)]
+  const main = revOf(git, 'origin/main')
+  const base = main ? mergeBaseOf(git, headOid, main) : ''
+  if (!base || !main) return ['查不到版本 PR 的起點或主線的最新提交，先不合併']
+  const mergedIn = mergedInCount(git, headOid, main)
+  if (mergedIn === null) return ['查不到版本 PR 分支有沒有併入主線，先不合併']
+  if (mergedIn > 0) return [`版本 PR 分支併入過主線（${mergedIn} 個合併提交），更新說明可能沒列到併進來的包；關掉這張 PR 讓它重開（#4604）`]
+  const cutoff = cutoffOf(git, body)
+  if (!cutoff) return ['讀不到版本 PR 內文的範圍截止點（完整提交編號），先不合併；關掉這張 PR 讓它重開（#4604）']
+  if (base !== cutoff) return ['版本 PR 分支的起點和內文的範圍截止點不一樣（可能用更新分支／rebase 接到較新的主線），更新說明可能沒列到後來進主線的包；關掉這張 PR 讓它重開（#4604）']
+  if (base === main) return []
+  return [`主線在版本 PR 開出之後又合進 ${lagCount(git, base, main)}提交，更新說明沒列到它們；關掉這張 PR 讓它重開（#4604）`]
+}
+
+export function mergedLagProblem({ git, merged, body }) {
+  const main = revOf(git, `${merged}^1`)
+  const release = revOf(git, `${merged}^2`)
+  const base = main && release ? mergeBaseOf(git, main, release) : ''
+  if (!main || !base) return '查不到版本 PR 合併提交的父提交，不打標籤'
+  const mergedIn = mergedInCount(git, release, main)
+  if (mergedIn === null) return '查不到版本分支有沒有併入主線，不打標籤'
+  if (mergedIn > 0) return `版本分支併入過主線（${mergedIn} 個合併提交），更新說明可能沒列到併進來的包，不打標籤；處理方式見 #4604`
+  const cutoff = cutoffOf(git, body)
+  if (!cutoff) return '讀不到版本 PR 內文的範圍截止點（完整提交編號），不打標籤；處理方式見 #4604'
+  if (base !== cutoff) return '版本分支的起點和內文的範圍截止點不一樣（可能更新分支／rebase 過），更新說明可能沒列到後來進主線的包，不打標籤；處理方式見 #4604'
+  if (main === base) return ''
+  return `合併提交帶進了版本 PR 開出之後才合進主線的 ${lagCount(git, base, main)}提交，更新說明沒列到它們，不打標籤；處理方式見 #4604`
+}
+
 export function checkRollupProblems(rollup) {
   const list = Array.isArray(rollup) ? rollup : []
   if (!list.length) return ['這張 PR 還沒有任何檢查結果']
@@ -136,9 +201,11 @@ export function realTagCheck({ git, gh, repo = DEFAULT_REPO }) {
   }
 }
 
-function tagStep({ version, sha, git, tagCheck, dryRun, log }) {
+function tagStep({ version, sha, body, git, tagCheck, dryRun, log }) {
   const fetched = git(['fetch', 'origin', 'main', '--quiet'])
   if (fetched.status !== 0) { log(fail('更新主線', fetched)); return { tagged: [], waiting: ['更新主線失敗'] } }
+  const lag = mergedLagProblem({ git, merged: sha, body })
+  if (lag) { log(`自動打標籤等一下再試：${lag}`); return { tagged: [], waiting: [lag] } }
   const existing = new Set(remoteTags(args => { const r = git(args); if (r.status !== 0) throw new Error(fail('讀遠端標籤', r)); return r.stdout }).keys())
   const tagged = []
   const waiting = []
@@ -156,10 +223,10 @@ function tagStep({ version, sha, git, tagCheck, dryRun, log }) {
 }
 
 function mergedPrOf({ gh, version, authors }) {
-  const r = gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'merged', '--head', `release/${version}`, '--limit', '5', '--json', 'number,headRefName,mergeCommit,isCrossRepository,author'])
+  const r = gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'merged', '--head', `release/${version}`, '--limit', '5', '--json', 'number,headRefName,mergeCommit,isCrossRepository,author,body'])
   if (r.status !== 0) return { error: fail('查已合併的版本 PR', r) }
   const hit = JSON.parse(r.stdout || '[]').find(p => p.headRefName === `release/${version}` && p.isCrossRepository === false && authors.includes(p.author?.login) && SHA_RE.test(String(p.mergeCommit?.oid)))
-  return hit ? { number: hit.number, sha: hit.mergeCommit.oid } : { error: null }
+  return hit ? { number: hit.number, sha: hit.mergeCommit.oid, body: hit.body } : { error: null }
 }
 
 export function ownLogin(gh) {
@@ -180,7 +247,7 @@ export function autoReleaseOnce({ git, gh, log, dryRun = false, tagCheck = realT
     const merged = mergedPrOf({ gh, version: mainVersion, authors: allowed })
     if (merged.error) return { status: 'error', text: merged.error }
     if (!merged.sha) return { status: 'idle', text: `主線版號 ${mainVersion} 還有標籤沒打，但找不到對應已合併的版本 PR，不自動打標籤` }
-    const r = tagStep({ version: mainVersion, sha: merged.sha, git, tagCheck, dryRun, log })
+    const r = tagStep({ version: mainVersion, sha: merged.sha, body: merged.body, git, tagCheck, dryRun, log })
     return { status: r.tagged.length ? 'tagged' : 'waiting', version: mainVersion, tagged: r.tagged, waiting: r.waiting, text: r.tagged.length ? `版本 ${mainVersion} 已打標籤：${r.tagged.join('、')}` : `版本 ${mainVersion} 的標籤還在等：${r.waiting.join('；')}` }
   }
   const listed = gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', '100', '--json', 'number,headRefName'])
@@ -196,6 +263,7 @@ export function autoReleaseOnce({ git, gh, log, dryRun = false, tagCheck = realT
   pr.patch = diff.status === 0 ? diff.stdout : ''
   const problems = mergeBlockers(pr, { authors: allowed })
   const rows = rewriteRows(pr.body)
+  if (!problems.length) problems.push(...lagProblems({ git, version: versionOfBranch(pr.headRefName), headOid: pr.headRefOid, body: pr.body }))
   if (problems.length) return { status: 'blocked', number, text: `版本 PR #${number} 還不能自動合併：${problems.join('；')}` }
   if (dryRun) return { status: 'would-merge', number, text: `版本 PR #${number} 條件都齊了（只報告，沒合併）${rewriteIssue({ gh, version: versionOfBranch(pr.headRefName), number, rows, dryRun })}` }
   const merged = gh(['pr', 'merge', String(number), '--repo', DEFAULT_REPO, '--merge', '--match-head-commit', pr.headRefOid])

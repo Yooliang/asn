@@ -25,7 +25,7 @@ import { canOfferModelSwitch, confirmText, copyManualCommand, createModelSwitche
 import {
   WINDOW_LABEL, barSlots, consoleBlock, groupMenuItems, modelViaPartnerOp, partnerMenuItems
 } from '../../lib/chat/actionbar.mjs'
-import { pinMenuLabel } from '../../lib/chat/chat-pins.mjs'
+import { pinMenuItem } from '../../lib/chat/chat-pins.mjs'
 import { computed, nextTick, reactive, ref, watch } from './boot.mjs'
 import { bridge, chatPins, info, togglePinChat } from './startup-prefs.mjs'
 import { asnMap, core, friends } from './core-roster.mjs'
@@ -178,21 +178,19 @@ export async function submitModelDlg() {
   })
 }
 export const copyModelManual = () => copyManualCommand(modelDlg)
-export const buddyMenuTitle = computed(() => plain(buddyMenuFriend.value?.nick ?? ''))   // 右鍵選單最上面：對話名稱
-export const buddyPinLabel = computed(() => (buddyMenuFriend.value ? pinMenuLabel(chatPins.value, buddyMenuFriend.value.id) : '釘選'))
-// 右鍵選單選了某一項：先記下選單的對象、關掉選單，再對那位做事（沒有對象就只關選單）
+export const buddyMenuTitle = computed(() => plain(buddyMenuFriend.value?.nick ?? ''))
+export const buddyPin = computed(() => (buddyMenuFriend.value ? pinMenuItem(chatPins.value, buddyMenuFriend.value.id) : { label: '釘選', ok: true, why: '' }))
 export function onBuddyMenuPick(act) {
   const c = buddyMenuFriend.value
   closeBuddyMenu()
   if (c) act(c)
 }
-export function buddyMenuTogglePin() { onBuddyMenuPick(c => togglePinChat(c.id)) }
-// 群組列的右鍵選單（#1479）：名稱、釘選、邀請別人加入／加我的另一個 AI／成員與設定
+export function buddyMenuTogglePin() { if (buddyPin.value.ok) onBuddyMenuPick(c => togglePinChat(c.id)) }
 export const roomMenu = ref(null)
 export const roomMenuPos = reactive({ x: 0, y: 0 })
 export const roomMenuEl = ref(null)
 export const roomMenuItems = computed(() => groupMenuItems({ room: true }))
-export const roomPinLabel = computed(() => (roomMenu.value ? pinMenuLabel(chatPins.value, roomMenu.value.chatId) : '釘選'))
+export const roomPin = computed(() => (roomMenu.value ? pinMenuItem(chatPins.value, roomMenu.value.chatId) : { label: '釘選', ok: true, why: '' }))
 export function closeRoomMenu() { roomMenu.value = null }
 export async function openRoomMenu(room, e) {
   closeBuddyMenu(); closeLaunchPicker()
@@ -203,8 +201,7 @@ export async function openRoomMenu(room, e) {
   const r = roomMenuEl.value?.getBoundingClientRect()
   if (r) Object.assign(roomMenuPos, placeMenu(origin, { w: r.width, h: r.height }, winSize()))
 }
-export function roomMenuTogglePin() { const m = roomMenu.value; closeRoomMenu(); if (m) togglePinChat(m.chatId) }
-// 夥伴操作完成：對話鍵是夥伴代號，改名不換鍵，釘選與對話紀錄都不用搬，這裡不需要再做什麼
+export function roomMenuTogglePin() { if (!roomPin.value.ok) return; const m = roomMenu.value; closeRoomMenu(); if (m) togglePinChat(m.chatId) }
 export function onPartnerOpDone() {}
 export async function openBuddyMenu(c, e) {
   closeLaunchPicker()

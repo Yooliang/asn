@@ -363,16 +363,56 @@ fn declared_file(file: &Path, module: &str, path_attr: Option<&str>) -> Vec<Path
     vec![base.join(format!("{module}.rs")), base.join(module).join("mod.rs")]
 }
 
-/// 由 `#[cfg(test)] mod x;` 宣告反推出的測試檔（相對 src 的路徑），含它們底下的子模組檔。
+fn normalized(p: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            std::path::Component::ParentDir => { out.pop(); }
+            std::path::Component::CurDir => {}
+            c => out.push(c.as_os_str()),
+        }
+    }
+    out
+}
+
+fn include_targets(text: &str) -> Vec<(usize, String)> {
+    let b = text.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if let Some(e) = lex_skip(text, i) { i = e; continue; }
+        if b[i] == b'i' && text[i..].starts_with("include") && (i == 0 || !is_ident(b[i - 1])) && !b.get(i + 7).is_some_and(|&c| is_ident(c)) {
+            let mut j = skip_blank(text, i + 7);
+            if b.get(j) == Some(&b'!') { j = skip_blank(text, j + 1); }
+            if b.get(j) == Some(&b'(') {
+                j = skip_blank(text, j + 1);
+                if b.get(j) == Some(&b'"') {
+                    let e = skip_string(b, j + 1);
+                    out.push((i, text[j + 1..e.saturating_sub(1)].replace("\\\\", "/")));
+                    i = e;
+                    continue;
+                }
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
 pub(crate) fn external_test_files(root: &Path) -> BTreeSet<String> {
+    let root = normalized(root);
     let mut files = Vec::new();
-    walk(root, &mut files);
-    let mut out: BTreeSet<PathBuf> = BTreeSet::new();
-    for f in &files {
+    walk(if root.as_os_str().is_empty() { Path::new(".") } else { &root }, &mut files);
+    let parsed: Vec<_> = files.iter().map(|f| {
         let text = std::fs::read_to_string(f).unwrap().replace("\r\n", "\n");
-        let ranges = test_ranges(&text).unwrap_or_else(|p| panic!("{}：第 {} 行附近找不到結尾，守門無法判斷哪裡是測試碼", rel_of(root, f), line_of(&text, p)));
+        let ranges = test_ranges(&text).unwrap_or_else(|at| panic!("{}：第 {} 行附近找不到結尾，守門無法判斷哪裡是測試碼", rel_of(&root, f), line_of(&text, at)));
+        let includes = include_targets(&text);
+        (normalized(f), text, ranges, includes)
+    }).collect();
+    let mut out: BTreeSet<PathBuf> = BTreeSet::new();
+    for (f, text, ranges, _) in &parsed {
         for (start, end, path_attr) in ranges {
-            let mut body = text[start..end].trim();
+            let mut body = text[*start..*end].trim();
             while body.starts_with("#[") {
                 body = body[match_close(body, 1, b'[', b']').expect("屬性沒有結尾")..].trim_start();
             }
@@ -384,36 +424,44 @@ pub(crate) fn external_test_files(root: &Path) -> BTreeSet<String> {
             }
             if let Some(name) = body.strip_prefix("mod ").and_then(|r| r.trim().strip_suffix(';')) {
                 if let Some(found) = declared_file(f, name.trim(), path_attr.as_deref()).into_iter().find(|p| p.is_file()) {
-                    out.insert(found);
+                    out.insert(normalized(&found));
                 }
             }
         }
     }
-    // 測試檔底下的子模組（x.rs → x/、x/mod.rs → x/）也都是測試碼；檔內自己再宣告的 `mod y;` 也在這個範圍
-    let mut all: BTreeSet<String> = BTreeSet::new();
-    for t in &out {
-        all.insert(rel_of(root, t));
-        let stem = t.file_stem().unwrap().to_string_lossy().to_string();
-        let sub = if stem == "mod" { t.parent().unwrap().to_path_buf() } else { t.parent().unwrap().join(&stem) };
-        if sub.is_dir() {
-            let mut inner = Vec::new();
-            walk(&sub, &mut inner);
-            for p in inner {
-                all.insert(rel_of(root, &p));
+    loop {
+        let mut changed = false;
+        for t in out.clone() {
+            let stem = t.file_stem().unwrap().to_string_lossy().to_string();
+            let sub = if stem == "mod" { t.parent().unwrap().to_path_buf() } else { t.parent().unwrap().join(&stem) };
+            if sub.is_dir() {
+                let mut inner = Vec::new();
+                walk(&sub, &mut inner);
+                for p in inner { changed |= out.insert(normalized(&p)); }
             }
         }
+        for (f, _, ranges, includes) in &parsed {
+            let whole = out.contains(f);
+            for (at, rel) in includes {
+                if whole || ranges.iter().any(|(start, end, _)| *start <= *at && *at < *end) {
+                    let target = normalized(&f.parent().unwrap().join(rel));
+                    if target.starts_with(&root) && target.extension().is_some_and(|x| x == "rs") && target.is_file() {
+                        changed |= out.insert(target);
+                    }
+                }
+            }
+        }
+        if !changed { break; }
     }
-    all
+    out.iter().filter(|t| t.starts_with(&root)).map(|t| rel_of(&root, t)).collect()
 }
 
-/// (相對路徑, 正式碼文字) 的清單：掃整個 src，排除外部測試檔，其餘檔案去掉 `#[cfg(test)]` 項目。
 pub(crate) fn prod_files(root: &Path) -> Vec<(String, String)> {
     let skip = external_test_files(root);
     let mut files = Vec::new();
     walk(root, &mut files);
-    // 保險：整個目錄沒掃到、或測試檔判斷整批失效，都不能靜默變綠（實際約 330 個 .rs、約 40 個外部測試檔）
     assert!(files.len() >= 300, "掃到的 .rs 太少（{}），路徑不對？", files.len());
-    assert!(skip.len() >= 50, "由 #[cfg(test)] mod x; 反推出的測試檔只有 {} 個，反推失效？", skip.len());
+    assert!(skip.len() >= 50, "反推出的外部測試檔只有 {} 個，反推失效？", skip.len());
     let mut out = Vec::new();
     for f in files {
         let rel = rel_of(root, &f);
@@ -719,5 +767,28 @@ mod tests {
         let all = prod_files(&root);
         assert!(all.iter().any(|(r, p)| r == "settings/raw.rs" && !p.is_empty()));
         assert!(all.iter().all(|(r, _)| !ext.contains(r)));
+    }
+
+    #[test]
+    fn include進測試模組的檔不算正式碼_正式碼的include照算() {
+        let tmp = std::env::temp_dir().join(format!("asn_src_scan_include_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(tmp.join("term")).unwrap();
+        let w = |p: &str, t: &str| std::fs::write(tmp.join(p), t).unwrap();
+        w("lib.rs", "mod prod;\nmod term;\n#[cfg(test)]\nmod checks;\n#[cfg(test)]\nmod tests { include!(\"inline_tests.rs\"); }\n");
+        w("checks.rs", "mod inner { include!(\"shared_tests.rs\"); }\n");
+        w("shared_tests.rs", "mod deep { include!(\"deep_tests.rs\"); }\n");
+        w("term.rs", "#[cfg(test)]\nmod tests;\n");
+        w("term/tests.rs", "mod other { include!(\"../term_other_tests.rs\"); }\n");
+        for f in ["deep_tests.rs", "inline_tests.rs", "term_other_tests.rs", "prod_part.rs", "notest_part.rs", "fake.rs", "str_part.rs"] { w(f, "fn x() {}\n"); }
+        w("prod.rs", "include!(\"prod_part.rs\");\n#[cfg(not(test))]\nmod notest { include!(\"notest_part.rs\"); }\nconst S: &str = \"include!(\\\"fake.rs\\\")\";\nconst T: &str = include_str!(\"str_part.rs\");\n");
+        let want: BTreeSet<String> = ["checks.rs", "deep_tests.rs", "inline_tests.rs", "shared_tests.rs", "term/tests.rs", "term_other_tests.rs"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(external_test_files(&tmp), want);
+        let _ = std::fs::remove_dir_all(&tmp);
+        let ext = external_test_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"));
+        for f in ["launch/term_other_account_tests.rs", "launch/term_window_ask_tests.rs", "launch/mux_round_keyless_tests.rs", "launch/stuck_prompt_unkeyed_tests.rs", "launch/term_remote_trust_tests.rs"] {
+            assert!(ext.contains(f), "{f} 沒被反推成測試檔");
+        }
+        assert!(!ext.contains("launch/mux_round.rs") && !ext.contains("launch/stuck_prompt.rs"));
     }
 }
