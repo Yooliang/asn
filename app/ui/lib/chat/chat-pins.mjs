@@ -85,9 +85,13 @@ export function togglePin(state, id, at = Date.now()) {
   const r = pinChat(state, id, at)
   return { ...r, pinned: r.ok }
 }
-export const pinMenuLabel = (state, id) => (isPinned(state, id) ? '取消釘選' : '釘選')
+export const pinMenuItem = (state, id) => {
+  if (isPinned(state, id)) return { label: '取消釘選', ok: true, why: '' }
+  const full = pinCount(state) >= MAX_PINS
+  return { label: '釘選', ok: !full, why: full ? `已釘滿 ${MAX_PINS} 個，先取消一個` : '' }
+}
+export const pinMenuLabel = (state, id) => pinMenuItem(state, id).label
 
-/** 排序：釘選的排最上面，依釘選時間由舊到新；其餘維持傳進來的順序。idOf 取一列的對話位址 */
 export function sortPinned(rows, state, idOf = r => r?.id) {
   const list = Array.isArray(rows) ? rows : []
   const at = new Map((state?.pins ?? []).map(p => [p.id, p.at]))

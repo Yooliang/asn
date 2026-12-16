@@ -29,5 +29,5 @@ test('#2425 P8 反灰原因：電腦選單、功能列「更多」、設備選�
   const where = f => (read(path.join(UI, f)).match(/<small class="asn-why"/g) ?? []).length
   assert.equal(where('lib/chat/actionbar.mjs'), 2)
   assert.equal(where('parts/phone-frame.mjs'), 1)
-  assert.equal(where('pages/list/list.html'), 5)
+  assert.equal(where('pages/list/list.html'), 7)
 })
