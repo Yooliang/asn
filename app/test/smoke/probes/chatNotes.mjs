@@ -14,11 +14,15 @@ export const chatNotesProbeSource = mode => `(async () => {
   const find = () => [...document.querySelectorAll('.conv-main .asn-note-banner')].find(vis) || null;
   let note = null;
   for (let i = 0; i < 80 && !note; i++) { note = find(); if (!note) await sleep(100) }
-  if (!note) return { ok: false, why: '對話上方沒有已停止的橫幅' };
+  if (!note) return { ok: false, why: '對話上方沒有提示橫幅' };
   const text = (note.textContent || '').replace(/\\s+/g, ' ');
-  if (!text.includes('已停止，寄來的信不會處理')) return { ok: false, why: '橫幅字不對：' + text };
   const btn = note.querySelector('button');
-  if (want === 'restart') {
+  if (want === 'offline') {
+    if (!text.includes('目前離線，訊息會先留在 ASN，對方上線後才收得到')) return { ok: false, why: '離線橫幅字不對：' + text };
+    if (!note.classList.contains('asn-note-info')) return { ok: false, why: '離線是資訊，要是 info 橫幅' };
+    if (btn) return { ok: false, why: '離線橫幅不該有鈕' };
+  } else if (!text.includes('已停止，寄來的信不會處理')) return { ok: false, why: '橫幅字不對：' + text };
+  else if (want === 'restart') {
     if (!note.classList.contains('asn-note-warn')) return { ok: false, why: '能重開時要是 warn 橫幅' };
     if (!btn || (btn.textContent || '').trim() !== '重開') return { ok: false, why: 'warn 橫幅要有「重開」鈕' };
   } else {
@@ -29,7 +33,7 @@ export const chatNotesProbeSource = mode => `(async () => {
   if (document.querySelector('.conv-main .warn')) return { ok: false, why: '舊的黃條還在' };
   ${OK_CATCH_END_JS}`
 
-const members = acp => [{ id: 'P', agents: [{ name: 'demo', status: 'stopped', cwd_label: 'demo', ...(acp ? { engine: 'gemini' } : {}) }] }]
+const members = mode => [{ id: 'P', agents: [{ name: 'demo', status: mode === 'offline' ? 'offline' : 'stopped', ...(mode === 'offline' ? { online: false } : {}), cwd_label: 'demo', ...(mode === 'restart' ? { engine: 'gemini' } : {}) }] }]
 
 const desk = (name, bar, mode) => ({ name, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, bar, chatNote: mode }, ready: '#app.win .actionbar', probe: { chatNotes: mode }, shot: `${name}.png` })
 
@@ -37,6 +41,6 @@ export default {
   key: 'chatNotes',
   kind: '對話視窗提示橫幅檢查',
   source: probe => chatNotesProbeSource(probe.chatNotes),
-  scenarios: [desk('list-chat-stopped-restart', 'acp', 'restart'), desk('list-chat-stopped-info', 'claude', 'info')],
-  table: scenario => (scenario.state?.chatNote ? { relay_list: { members: members(scenario.state.chatNote === 'restart') } } : undefined),
+  scenarios: [desk('list-chat-stopped-restart', 'acp', 'restart'), desk('list-chat-stopped-info', 'claude', 'info'), desk('list-chat-offline-note', 'claude', 'offline')],
+  table: scenario => (scenario.state?.chatNote ? { relay_list: { members: members(scenario.state.chatNote) } } : undefined),
 }

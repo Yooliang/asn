@@ -48,7 +48,7 @@ export const narrowSwipeProbeSource = () => `(async () => {
   if (!shell.classList.contains('nsw-drag')) return { ok: false, why: '拖動中整個外殼沒有 nsw-drag（目前這頁不會跟著手指）' };
   if (!prevented) return { ok: false, why: '鎖定水平之後沒有攔掉瀏覽器預設的捲動' };
   const moved = tx(list().querySelector('.nsw-pager'));
-  if (!(moved < -30 && moved > -50)) return { ok: false, why: '拖了 40px，並排軌道的位移應約 -40，實際 ' + moved };
+  if (!(moved < -10 && moved > -30)) return { ok: false, why: '拖了 40px（鎖定前的 20px 不算），並排軌道的位移應約 -20，實際 ' + moved };
   const peek = document.querySelector('.chat-area').getBoundingClientRect();
   if (!(peek.left < W - 10 && peek.left > W - 90)) return { ok: false, why: '拖動時隔壁的對話頁沒有從右邊露出來，左緣 ' + peek.left + '／視窗寬 ' + W };
   const slots = [...document.querySelectorAll('.nsw-pg')].map(el => el.getAttribute('data-page'));

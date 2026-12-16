@@ -1,11 +1,8 @@
-// 冒煙探測「額度畫面檢查」（probe.quota）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { SLEEP_JS, openSettingRowJs } from '../smoke-probe-js.mjs'
+import { SLEEP_JS } from '../smoke-probe-js.mjs'
 
-// #2698：額度畫面改成「左欄圓環（長週期）＋圓環下方的 5 小時橫條」。fiveShare＝橫條占那一格寬度的比例（規格 80%、置中，標題與重置時間那幾行仍滿寬）
-export const quotaProbeSource = ({ quota, open = '', want, absent = {}, fiveShare = 0 }) => `(async () => {
-  const sel = ${JSON.stringify(quota)}, open = ${JSON.stringify(open)}, want = ${JSON.stringify(want)}, absent = ${JSON.stringify(absent)};
+export const quotaProbeSource = ({ quota, want, absent = {}, fiveShare = 0 }) => `(async () => {
+  const sel = ${JSON.stringify(quota)}, want = ${JSON.stringify(want)}, absent = ${JSON.stringify(absent)};
   ${SLEEP_JS}
-  ${openSettingRowJs('btn')}
   let why = '';
   for (let i = 0; i < 60; i++) {
     const box = document.querySelector(sel);
