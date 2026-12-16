@@ -86,11 +86,9 @@ const fullState = () => ({
     { key: 'P', label: '手機一號', self: false, kind: '手機', online: false, onlineText: '離線', reportedText: '', empty: '這台設備還沒有回報任何廠商', vendors: [] },
   ],
 })
-// #1763 T5：真的掛載元件（happy-dom），用選擇器查 DOM、模擬操作，不再把 SSR 輸出的字串切開
 const AV = 'data:image/png;base64,AAAA'
 const noticeApi = { status: async () => ({ signed_in: true }), getNoticePrefs: async () => [], setNoticePref: async () => [] }
 const mountCat = (catKey, st = fullState(), extra = {}) => mountComponent(SettingsPanel, { st, catKey, meAv: AV, ...extra }, { provide: [[NOTICE_API, noticeApi]] })
-// 掛載 → 等一輪（讓元件 onMounted 的非同步更新跑完）→ 跑檢查 → 一定卸載
 const withCat = async (catKey, st, fn, extra) => {
   const m = mountCat(catKey, st ?? fullState(), extra)
   try { await m.nextTick(); return await fn(m) } finally { m.unmount() }
