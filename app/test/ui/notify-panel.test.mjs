@@ -26,7 +26,8 @@ for (const [pname, caps, attrs] of PLATFORMS) {
       try {
         m.document.documentElement.setAttribute('data-skin', skin)
         const switches = m.findAll('[role="switch"]')
-        assert.deepEqual(switches.map(l => l.textContent.trim()), items.map(i => i.label), '每一項一個開關，順序照 notifyItems')
+        assert.deepEqual(m.findAll('.asn-row-label > span').map(l => l.textContent.trim()), items.map(i => i.label), '每一項一列，標題照 notifyItems 的順序')
+        assert.equal(switches.length, items.length, '每一列一個開關')
         assert.equal(m.findAll('input[type="checkbox"]').length, 0, '不再用勾選框')
         items.forEach((it, i) => { const want = it.kind === 'toggle' ? VALUES[it.key] : pushOn.checked; assert.equal(switches[i].getAttribute('aria-checked'), String(want), it.label); assert.equal(switches[i].getAttribute('aria-label'), it.label) })
         if (items.length) assert.ok(m.find(attrs.layout === 'stack' ? '.is-stack' : '.is-split'), '版面類別跟著 layout')
@@ -35,22 +36,25 @@ for (const [pname, caps, attrs] of PLATFORMS) {
   }
 }
 
-test('文字照搬家前：電腦四項、手機兩個震動加推播（字與順序不變）', () => {
+test('文字照搬家前：電腦四項、手機推播加兩個震動（字不變，推播排最前）', () => {
   assert.deepEqual(notifyItems(capsDesktop).map(i => i.label), ['右下角通知', '通知聲音', '震動聲音', '收到檔案聲音'])
   assert.deepEqual(notifyItems(capsDesktop).map(i => i.label), NOTIFY_ITEMS.map(i => i.label))
-  assert.deepEqual(notifyItems(capsAndroid).map(i => i.label), ['對方傳來「震動」時，手機跟著震動', '收到新訊息時輕輕震一下', PUSH_TEXT.label])
+  assert.deepEqual(notifyItems(capsAndroid).map(i => i.label), [PUSH_TEXT.label, '對方傳來「震動」時，手機跟著震動', '收到新訊息時輕輕震一下'])
   assert.deepEqual(notifyItems(capsWeb), [])
   assert.deepEqual(notifyItems(undefined), [])
 })
 
-test('split（電腦）：每項一個開關、沒有卡片與推播說明；stack（手機）：一張卡，推播底下有說明，被拒才有權限提示', () => {
+test('split（電腦）與 stack（手機）同一套段落與列；推播的說明收進「？」，點開才出現', async () => {
   const d = mountComponent(AsnNotifyPanel, { items: notifyItems(capsDesktop), values: VALUES, layout: 'split' })
-  try { assert.equal(d.findAll('[role="switch"].asn-notify-item').length, 4); assert.equal(d.findAll('.m-card').length, 0); assert.equal(d.findAll('.m-fine').length, 0) } finally { d.unmount() }
+  try { assert.equal(d.findAll('[role="switch"].asn-notify-item').length, 4); assert.equal(d.findAll('.m-card').length, 0); assert.equal(d.findAll('.asn-sec').length, 1) } finally { d.unmount() }
   const s = mountComponent(AsnNotifyPanel, { items: notifyItems(capsAndroid), values: VALUES, push: pushSettingView('granted', true), layout: 'stack' })
   try {
-    assert.equal(s.findAll('.m-card.m-form').length, 1)
+    assert.equal(s.findAll('.asn-notify-card.is-stack .asn-sec').length, 1)
     assert.equal(s.findAll('[role="switch"]').length, 3)
-    assert.equal(s.find('.m-fine').textContent, PUSH_TEXT.note)
+    assert.equal(s.findAll('.asn-help').length, 1, '只有推播那一列有說明')
+    assertNoEl(s, '.asn-note')
+    await s.trigger(s.find('.asn-help'), 'click')
+    assert.equal(s.find('.asn-note').textContent.trim(), PUSH_TEXT.note)
     assertNoEl(s, '.m-err')
     assert.equal(s.findAll('.chk').length, 0)
   } finally { s.unmount() }
@@ -59,7 +63,7 @@ test('split（電腦）：每項一個開關、沒有卡片與推播說明；sta
 test('手機推播開關三種狀態：可用（開著）、被拒（開著但提示去系統設定）、不可用（整組不顯示，只剩兩個震動）', () => {
   const mk = view => { const m = mountComponent(AsnNotifyPanel, { items: notifyItems(capsAndroid), values: VALUES, push: view, layout: 'stack' }); return m }
   const ok = mk(pushSettingView('granted', true))
-  try { assert.equal(ok.findAll('[role="switch"]').length, 3); assert.equal(ok.findAll('[role="switch"]')[2].getAttribute('aria-checked'), 'true'); assertNoEl(ok, '.m-err') } finally { ok.unmount() }
+  try { assert.equal(ok.findAll('[role="switch"]').length, 3); assert.equal(ok.findAll('[role="switch"]')[0].getAttribute('aria-checked'), 'true'); assertNoEl(ok, '.m-err') } finally { ok.unmount() }
   const denied = mk(pushSettingView('denied', true))
   try { assert.equal(denied.findAll('[role="switch"]').length, 3); assert.equal(denied.find('.m-err').textContent, PUSH_TEXT.denied); assert.equal(denied.find('.m-err').getAttribute('role'), 'status') } finally { denied.unmount() }
   const none = mk(pushSettingView('unavailable', true))
@@ -76,7 +80,7 @@ test('按開關送對的事件：toggle 帶 { key, on }（兩種版面一樣）�
       const flipped = it => !(it.kind === 'toggle' ? VALUES[it.key] : pushOn.checked)
       const want = items.filter(it => it.kind === 'toggle').map(it => [{ key: it.key, on: flipped(it) }])
       assert.deepEqual(m.emitted('toggle'), want)
-      if (caps === capsAndroid) assert.deepEqual(m.emitted('push'), [[flipped(items[items.length - 1])]], '推播是最後一項，送它切換後的值')
+      if (caps === capsAndroid) assert.deepEqual(m.emitted('push'), [[flipped(items[0])]], '推播是第一項，送它切換後的值')
       else assert.equal(m.emitted('push').length, 0)
     } finally { m.unmount() }
   }
@@ -129,8 +133,7 @@ test('只關掉 desktopToast（其餘能力照開）：右下角通知那一組�
   const left = notifyItems(off)
   for (const n of need) assert.equal(off[n], false, `只關了 ${n}`)
   assert.equal(left.filter(i => i.token === 'notify').length, 0, '四項右下角通知全部消失')
-  assert.deepEqual(left.map(i => i.token), ['prefs.vibrateNudge', 'prefs.vibrateMsg', 'prefs.push'], '震動與推播還在')
-  // 電腦表只關 desktopToast：整組沒了
+  assert.deepEqual(left.map(i => i.token), ['prefs.push', 'prefs.vibrateNudge', 'prefs.vibrateMsg'],'震動與推播還在')
   assert.deepEqual(notifyItems({ ...capsDesktop, desktopToast: false }).filter(i => i.token === 'notify'), [])
 })
 

@@ -66,7 +66,7 @@ test('存檔失敗：紅邊；同時在對話尾端留記錄（bar-record，帶�
     assert.match(bar(m).className, /is-failed/)
     assert.equal(records.length, 1, '失敗留記錄一次')
     assert.equal(records[0].friendId, 'M1/p1'); assert.equal(records[0].tone, 'fail'); assert.equal(records[0].key, 'save'); assert.match(records[0].text, /磁碟已滿/)
-    assert.deepEqual(t.armed, [6000], '失敗的字短，排 6 秒（toastDuration）；成功才是 5 秒')
+    assert.deepEqual(t.armed, [6000], '失敗的字短，排 6 秒（failHoldMs）；成功才是 5 秒')
     t.fire(); await settle(m)
     assert.ok(m.find('.typing .usage-bar'), '時間到切回額度列（話已經留在對話裡）')
   } finally { t.restore(); m.unmount() }

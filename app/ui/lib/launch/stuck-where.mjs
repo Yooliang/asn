@@ -6,7 +6,7 @@ export const FIRST_LATER_MARK = '第一句話還沒送出，按確認、視窗�
 export const NO_VIEW_CODES = Object.freeze(['no_window'])
 
 export const STUCK_TEXT = Object.freeze({
-  gaveUp: '已停止等待，那扇視窗還開著。',
+  gaveUp: '已停止等待，它還在跑。',
   firstNotSent: '第一句話沒有送出，看完畫面後請自己再送。',
   stopped: '已停止等待。',
   firstNotSentGone: '第一句話沒有送出。',
@@ -17,7 +17,7 @@ export const STUCK_TEXT = Object.freeze({
   subAway: '要你處理才會繼續，請到那台設備上按。',
   subBlank: '可能還在啟動，再等一下看看。',
   subReadFailed: '暫時讀不到它的畫面，再等一下；一直沒變就到名單看它還在不在。',
-  subNoWindow: '這個視窗可能已經結束了。到名單看它還在不在。',
+  subNoWindow: '這位夥伴的終端可能已經結束了。到名單看它還在不在。',
   subUsageLimit: '等額度恢復後才能繼續。',
   subHeld: '要你處理才會繼續。請用跳出的提示框，或到那台設備上處理。',
 })

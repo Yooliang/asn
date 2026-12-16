@@ -36,7 +36,7 @@ export function createBannerHost({ setTimer = (f, ms) => setTimeout(f, ms), clea
     if (it.onClose) { try { it.onClose() } catch (e) { log('[ASN] 頂端橫幅：關閉時的處理出錯', key, String(e?.message ?? e)) } }
     return true
   }
-  const current = (only = '') => { const list = ordered().filter(x => !only || x.key === only), it = list[0]; return it ? { key: it.key, text: it.text, level: it.level, kind: bannerKind(it.level), action: it.busy ? it.actionBusy : it.action, busy: it.busy, closable: it.closable, queued: list.length - 1 } : null }
+  const current = (only = '') => { const keys = String(only).split(/\s+/).filter(Boolean), list = ordered().filter(x => !keys.length || keys.includes(x.key)), it = list[0]; return it ? { key: it.key, text: it.text, level: it.level, kind: bannerKind(it.level), action: it.busy ? it.actionBusy : it.action, busy: it.busy, closable: it.closable, queued: list.length - 1 } : null }
   const act = key => { const it = items.get(key); if (!it?.onAction || it.busy) return false; it.onAction(); return true }
   const subscribe = f => { subs.add(f); return () => subs.delete(f) }
   return { show, withdraw, dismiss, current, act, subscribe, visible: () => items.size > 0, size: () => items.size }
