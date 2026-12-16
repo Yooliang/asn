@@ -92,7 +92,7 @@
   "tm-why": ["ui/lib/tasks/task-tree-view.mjs","ui/parts/style-settings.css"],
   "tone-warn": ["ui/parts/style-settings.css","ui/parts/term-dialogs.mjs"],
   "voice-install": ["ui/lib/chat/chatpane/template.mjs"],
-  "warn": ["ui/lib/chat/chatpane/template.mjs","ui/themes/base/mobile.css","ui/parts/device-list.mjs","ui/parts/style-settings.css","ui/themes/base/style.css"]
+  "warn": ["ui/themes/base/mobile.css","ui/parts/device-list.mjs","ui/parts/style-settings.css"]
  },
  "moved": {
   "acct-warn（ui/parts/account-dialogs.mjs）": {"note":"搬家帶進共用元件、待換","from":"ui/pages/list/list.html"},
