@@ -112,4 +112,22 @@ test('#3995 新手機登入後行程重開：外殼落盤那一份還在，名�
   assert.match(link, /PENDING_FILE: &str = "invite-pending\.txt"/)
   assert.match(link, /SECRET_SETTINGS/, '邀請碼落盤用私有權限')
   assert.match(link, /待加入邀請落盤_3995/, '落盤、只讀、取走、過期有 Rust 行為測試守')
+  const pendingDirFn = relay.match(/fn pending_dir[\s\S]*?\n}/)[0]
+  assert.match(pendingDirFn, /app\.shot\.is_none\(\)\.then_some\(app\.data_dir\.as_path\(\)\)/, '截圖模式不讀不寫落盤那一份，舊檔不污染截圖')
+  const pendingFn = relay.match(/fn invite_pending[\s\S]*?\n}/)[0]
+  assert.match(pendingFn, /let on_disk = pending_dir\(&app\)\.and_then\(\|dir\| invite_link::take_pending\(dir, heartbeat::now_ms\(\)\)\);/, '記憶體有也要急切取走落盤那一份')
+  assert.match(pendingFn, /in_memory\.or\(on_disk\)/)
+  assert.doesNotMatch(pendingFn, /or_else/, '取走不可改成懶取，落盤那一份會留著重開加入框')
+  assert.ok(pendingFn.indexOf('.lock()') < pendingFn.indexOf('take_pending'), '取走全程持有同一把鎖，記憶體與落盤不被送達插隊')
+  const peekFn = relay.match(/fn invite_peek[\s\S]*?\n}/)[0]
+  assert.ok(peekFn.indexOf('.lock()') < peekFn.indexOf('peek_pending'), '只讀查詢全程持有同一把鎖')
+  const deliverFn = relay.match(/fn deliver_invite[\s\S]*?\n}/)[0]
+  assert.ok(deliverFn.indexOf('.lock()') < deliverFn.indexOf('save_pending'), '送達先拿鎖再落盤')
+  assert.ok(deliverFn.indexOf('save_pending') < deliverFn.indexOf('drop(guard)'), '落盤做完才放鎖，記憶體與落盤兩步不被取走插隊')
+  assert.match(deliverFn, /邀請暫存還沒就緒/, '暫存狀態拿不到要寫 log，不靜默')
+  assert.match(deliverFn, /邀請落盤還沒就緒/, '落盤狀態拿不到要寫 log，不靜默')
+  assert.match(link, /ErrorKind::NotFound/, '沒有落盤檔直接回空，其餘讀取失敗才清檔寫 log')
+  assert.match(link, /at <= now_ms/, '落盤時間在未來視為壞內容')
+  assert.match(link, /讀不到待加入邀請檔/, '讀取失敗寫 log，不靜默')
+  assert.match(link, /未來時間與非utf8清掉/, '未來時間與非 UTF-8 有 Rust 行為測試守')
 })

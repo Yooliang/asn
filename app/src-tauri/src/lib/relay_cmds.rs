@@ -117,39 +117,71 @@ fn pending_dir(app: &App) -> Option<&std::path::Path> {
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub(super) fn invite_pending(app: State<'_, App>, inbox: State<'_, InviteInbox>) -> Option<String> {
-    let in_memory = inbox.0.lock().ok().and_then(|mut g| g.take());
-    let on_disk = pending_dir(&app).and_then(|dir| invite_link::take_pending(dir, heartbeat::now_ms()));
-    in_memory.or(on_disk)
+    match inbox.0.lock() {
+        Ok(mut g) => {
+            let in_memory = g.take();
+            let on_disk = pending_dir(&app).and_then(|dir| invite_link::take_pending(dir, heartbeat::now_ms()));
+            in_memory.or(on_disk)
+        }
+        Err(e) => {
+            elog!("[ASN] 邀請暫存鎖壞了，改取落盤那一份：{e}");
+            pending_dir(&app).and_then(|dir| invite_link::take_pending(dir, heartbeat::now_ms()))
+        }
+    }
 }
 
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub(super) fn invite_peek(app: State<'_, App>, inbox: State<'_, InviteInbox>) -> Option<String> {
-    let in_memory = inbox.0.lock().ok().and_then(|g| g.clone());
-    in_memory.or_else(|| pending_dir(&app).and_then(|dir| invite_link::peek_pending(dir, heartbeat::now_ms())))
+    match inbox.0.lock() {
+        Ok(g) => {
+            let in_memory = g.clone();
+            let on_disk = pending_dir(&app).and_then(|dir| invite_link::peek_pending(dir, heartbeat::now_ms()));
+            in_memory.or(on_disk)
+        }
+        Err(e) => {
+            elog!("[ASN] 邀請暫存鎖壞了，改讀落盤那一份：{e}");
+            pending_dir(&app).and_then(|dir| invite_link::peek_pending(dir, heartbeat::now_ms()))
+        }
+    }
 }
 
 #[cfg(feature = "gui")]
 pub(super) fn deliver_invite(app: &tauri::AppHandle, link: invite_link::InviteLink) {
     use tauri::{Emitter, Manager};
     let code = link.payload().to_string();
+    let state = app.try_state::<App>();
+    if state.is_none() {
+        elog!("[ASN] 邀請落盤還沒就緒，邀請只放記憶體與畫面事件，行程重開後可能要重新點連結");
+    }
     if let invite_link::InviteLink::Malformed(raw) = &link {
-        if let Some(a) = app.try_state::<App>() {
+        if let Some(a) = state.as_ref() {
             ui_log::log_info(&a.work_dir, &format!("{}，已請畫面提示使用者", invite_link::malformed_note(raw)));
         }
     }
-    if let Some(inbox) = app.try_state::<InviteInbox>() {
-        if let Ok(mut g) = inbox.0.lock() {
-            *g = Some(code.clone());
-        }
+    let inbox = app.try_state::<InviteInbox>();
+    if inbox.is_none() {
+        elog!("[ASN] 邀請暫存還沒就緒，邀請只靠落盤與畫面事件");
     }
-    if let Some(a) = app.try_state::<App>() {
-        if let Some(dir) = pending_dir(&a) {
+    let mut guard = match inbox.as_ref().map(|i| i.0.lock()) {
+        Some(Ok(g)) => Some(g),
+        Some(Err(e)) => {
+            elog!("[ASN] 邀請暫存鎖壞了，改只落盤保底：{e}");
+            None
+        }
+        None => None,
+    };
+    if let Some(g) = guard.as_mut() {
+        **g = Some(code.clone());
+    }
+    if let Some(a) = state.as_ref() {
+        if let Some(dir) = pending_dir(&**a) {
             if let Err(e) = invite_link::save_pending(dir, &code, heartbeat::now_ms()) {
                 elog!("[ASN] 邀請碼落盤失敗，行程重開後可能要重新點連結：{e}");
             }
         }
     }
+    drop(guard);
     let _ = app.emit("asn:invite", code);
     #[cfg(desktop)]
     if let Some(w) = app.get_webview_window("list") {

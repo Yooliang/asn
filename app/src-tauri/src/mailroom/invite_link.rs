@@ -79,17 +79,30 @@ pub fn save_pending(dir: &std::path::Path, text: &str, now_ms: u64) -> std::io::
     std::fs::create_dir_all(dir)?;
     crate::settings::atomic::write(&dir.join(PENDING_FILE), format!("{now_ms}\n{text}").as_bytes(), crate::settings::atomic::SECRET_SETTINGS)
 }
+fn parse_pending(text: &str, now_ms: u64) -> Option<String> {
+    text.split_once('\n').and_then(|(at, payload)| {
+        let at: u64 = at.trim().parse().ok()?;
+        let payload = payload.trim();
+        (at <= now_ms && now_ms - at <= PENDING_TTL_MS && acceptable_payload(payload)).then(|| payload.to_string())
+    })
+}
 fn read_pending(dir: &std::path::Path, now_ms: u64) -> Option<String> {
     if dir.as_os_str().is_empty() {
         return None;
     }
     let p = dir.join(PENDING_FILE);
-    let text = std::fs::read_to_string(&p).ok()?;
-    let parsed = text.split_once('\n').and_then(|(at, payload)| {
-        let at: u64 = at.trim().parse().ok()?;
-        let payload = payload.trim();
-        (now_ms.saturating_sub(at) <= PENDING_TTL_MS && acceptable_payload(payload)).then(|| payload.to_string())
-    });
+    let text = match std::fs::read_to_string(&p) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(e) => {
+            elog!("[ASN] 讀不到待加入邀請檔，清掉它免得每次開啟都失敗：{e}");
+            if let Err(e) = std::fs::remove_file(&p) {
+                elog!("[ASN] 清不掉讀不到的待加入邀請檔：{e}");
+            }
+            return None;
+        }
+    };
+    let parsed = parse_pending(&text, now_ms);
     if parsed.is_none() {
         if let Err(e) = std::fs::remove_file(&p) {
             elog!("[ASN] 清不掉過期或壞掉的待加入邀請檔：{e}");
@@ -233,6 +246,22 @@ mod tests {
         assert!(take_pending(&d, now).is_none() && !d.join(PENDING_FILE).exists(), "壞內容也刪掉");
         assert!(save_pending(std::path::Path::new(""), "AbCdEf0123456789_-xyz", now).is_err());
         assert!(peek_pending(std::path::Path::new(""), now).is_none() && take_pending(std::path::Path::new(""), now).is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn 待加入邀請落盤_3995_未來時間與非utf8清掉_沒有檔案不算壞() {
+        let d = std::env::temp_dir().join(format!("asn-pending-bad-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let now = 1_700_000_000_000u64;
+        assert!(peek_pending(&d, now).is_none() && !d.join(PENDING_FILE).exists(), "沒有檔案直接回空，不清不報");
+        assert!(parse_pending(&format!("{}\nAbCdEf0123456789_-xyz", now + 1), now).is_none(), "時間在未來視為壞內容");
+        assert_eq!(parse_pending(&format!("{now}\nAbCdEf0123456789_-xyz"), now).as_deref(), Some("AbCdEf0123456789_-xyz"));
+        save_pending(&d, "AbCdEf0123456789_-xyz", now + 60_000).unwrap();
+        assert!(peek_pending(&d, now).is_none() && !d.join(PENDING_FILE).exists(), "落盤時間在未來的邀請清掉，不開加入框");
+        std::fs::write(d.join(PENDING_FILE), [0xff, 0xfe, 0xfd]).unwrap();
+        assert!(take_pending(&d, now).is_none() && !d.join(PENDING_FILE).exists(), "不是 UTF-8 的內容讀不到也要清掉");
         let _ = std::fs::remove_dir_all(&d);
     }
 }
