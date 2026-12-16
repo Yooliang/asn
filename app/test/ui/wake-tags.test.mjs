@@ -37,7 +37,7 @@ test('對話記錄：人發的與 AI 發的訊息都帶 wake；舊後台沒有�
 
 test('畫面：ChatPane 在訊息下方畫標籤（桌面與手機共用）；樣式是淺色小字且深色模式有覆寫', () => {
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
-  assert.match(pane, /class="wake-tags" v-if="m\.wake && m\.wake\.length"/)
+  assert.match(pane, /class="m-act" v-if="m\.wake && m\.wake\.length">\s*<div class="wake-tags"/)
   assert.match(pane, /class="wake-tag" :class="\{ off: w\.off, offline: w\.offline \}"/)
   assert.ok(pane.indexOf('class="wake-tags"') > pane.indexOf('class="m-body"'), '標籤在內文下方')
   for (const h of ['pages/chat/chat.html', 'pages/list/list.html']) assert.match(fs.readFileSync(new URL('../../ui/' + h, import.meta.url), 'utf8'), /group\.css/, h + ' 要載入 group.css')

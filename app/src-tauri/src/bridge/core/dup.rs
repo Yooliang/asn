@@ -1,25 +1,37 @@
-//! 收件名同時有兩個以上 Claude 視窗時的處理（#584，說明文字與規則見 bridge/dup_session.rs）。
 use super::*;
 use crate::bridge::dup_session::{self, Hold};
+use crate::bridge::name_gate::claude_same_name;
 
 impl Core {
-    /// 收件位址對到的這幾位裡，Claude 視窗有幾個（名單只收活著的程序，殘檔不算）
+    pub(super) fn claude_same_ids(&self, label: &str) -> Vec<PartnerId> {
+        let same = |w: &&Window| w.engine == "claude" && claude_same_name(&w.name, label);
+        self.roster.iter().filter(same).filter_map(|w| w.partner_id.clone()).collect()
+    }
+
+    fn claude_same_group(&self, first: &PartnerId, matched: &[PartnerId]) -> Vec<PartnerId> {
+        let mut group = matched.to_vec();
+        for id in self.claude_same_ids(&self.shown_of(first)) {
+            if !group.contains(&id) {
+                group.push(id);
+            }
+        }
+        group
+    }
+
     fn claude_count(&self, matched: &[PartnerId]) -> usize {
         matched.iter().filter(|&id| self.engine_of(Some(id)) == "claude").count()
     }
 
-    /// 回 Some(結果)＝這封信在這裡處理完（handle_mail_raw 直接回傳它）；None＝照常往下轉交。
-    /// `at`＝（收件的那一位, 收件名對到的同名那幾位）：收件人寫代號時那一位就是信上寫的，不是名單排第一的
-    pub(super) async fn dup_gate(&mut self, m: &Mail, at: (&PartnerId, &[PartnerId]), o: &Origin) -> Option<Option<String>> {
+    pub(super) async fn dup_gate(&mut self, m: &Mail, at: (&PartnerId, &[PartnerId]), o: &Origin, by_code: bool) -> Option<Option<String>> {
         let po = self.partner_ops.clone()?;
         let (first, matched) = at;
         if self.engine_of(Some(first)) != "claude" || self.is_respond(Some(first)) {
             return None;
         }
-        // 說明與記錄裡寫的名字：這一位現在的視窗名
+        let group = self.claude_same_group(first, matched);
+        let matched = group.as_slice();
         let shown = self.shown_of(first);
         let target = shown.as_str();
-        // 本人按了「關掉」：只關指定的那一個（不管現在還是不是同名，交給 close_dup 判斷並回覆）
         if let Some(cmd) = slash::parse(m).filter(|c| c.command == dup_session::CLOSE_CMD) {
             return Some(self.close_dup_cmd(&po, m, (first, matched), &cmd.args).await);
         }
@@ -50,7 +62,7 @@ impl Core {
                 let pids: Vec<String> = wins.iter().map(|w| w.pid.to_string()).collect();
                 self.log.line(&format!("id={} to={target}: {} live windows share this name (pids {}), mail held until one is closed", m.id, wins.len(), pids.join(",")));
                 if !Self::is_system_notice(&o.from_agent) {
-                    let text = dup_session::notice_text(&DisplayName::new(target), &wins, self.now, mail::is_person_mail(m));
+                    let text = dup_session::notice_text_for(&DisplayName::new(target), &wins, self.now, mail::is_person_mail(m), by_code);
                     self.send_back(o, &text, Some(first), None).await;
                 }
                 Some(Some(target.to_string()))

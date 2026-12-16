@@ -7,11 +7,12 @@ import { readModule } from '../helpers/rs-module.mjs'
 import { fileURLToPath } from 'node:url'
 import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
-// 共用元件的插槽會在輸出裡留下片段標記，比對畫面文字前先拿掉
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
 import { SETTING_OPS, SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
-import { termFetchLine, safeLibName, termFetchMissingLibNote, TERM_FETCH_FAIL_NOTES, TERM_FETCH_FETCHING_NOTE, TERM_FETCH_RETRYABLE, termServerNote, TERM_SERVER_LOCKED_NOTE, TERM_SERVER_OFF_NOTE, TERM_SERVER_ON_NOTE, TERM_SERVER_RESTART_NOTE } from '../../ui/lib/term/term-server-setting.mjs'
+import { termFetchLine, safeLibName, termFetchMissingLibNote, TERM_FETCH_FAIL_NOTES, TERM_FETCH_FETCHING_NOTE, TERM_FETCH_RETRYABLE, termServerHelp, termServerStateLine, TERM_SERVER_LOCKED_NOTE, TERM_SERVER_OFF_NOTE, TERM_SERVER_ON_NOTE, TERM_SERVER_RESTART_NOTE } from '../../ui/lib/term/term-server-setting.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+
+const termServerNote = st => [termServerHelp(st), termServerStateLine(st)].filter(Boolean).join(' ')
 
 const base = () => ({
   closeTo: 'tray', trayOk: true, autostart: { supported: true, on: false, busy: false },
