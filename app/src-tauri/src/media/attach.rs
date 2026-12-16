@@ -201,10 +201,14 @@ pub fn photo_text(kind: &str, name: &str, caption: &str) -> String {
     if cap.is_empty() { format!("{label}{name}") } else { format!("{label}{name}\n{cap}") }
 }
 
-/// 上傳／下載網址必須是 http(s) 且與收發室同一主機（Storage 與函式在同一個 Supabase 專案網域下）
 pub fn same_host(url: &str, base: &str) -> bool {
     match (reqwest::Url::parse(url), reqwest::Url::parse(base)) {
-        (Ok(u), Ok(b)) => matches!(u.scheme(), "http" | "https") && u.host_str().is_some() && u.host_str() == b.host_str() && u.port_or_known_default() == b.port_or_known_default(),
+        (Ok(u), Ok(b)) => {
+            let (uh, bh) = (u.host_str().unwrap_or(""), b.host_str().unwrap_or(""));
+            let same = !uh.is_empty() && uh == bh;
+            let official = { let hosts = crate::identity::official_hosts(); hosts.iter().any(|h| h == uh) && hosts.iter().any(|h| h == bh) && u.scheme() == "https" && b.scheme() == "https" };
+            matches!(u.scheme(), "http" | "https") && (same || official) && u.port_or_known_default() == b.port_or_known_default()
+        }
         _ => false,
     }
 }
@@ -438,6 +442,9 @@ mod view_tests;
 #[path = "attach/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[path = "attach/host_tests.rs"]
+#[cfg(test)]
+mod host_tests;
 #[path = "attach/mark_tests.rs"]
 #[cfg(test)]
 mod mark_tests;

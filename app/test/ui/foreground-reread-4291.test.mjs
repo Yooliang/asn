@@ -103,6 +103,24 @@ test('#4291 第 15 項 版本紀錄讀失敗：回前景重讀失敗後照退避
   assert.equal(r.calls.load, 1, '在背景時到點也不讀')
 })
 
+test('#4291 第 15 項 版本紀錄讀失敗排好的重試：進背景就撤掉計時，回前景再照退避排回來', async () => {
+  const r = rig({ rel: { phase: 'error', entries: [], loadedAt: 0, failedAt: T0 - 5 * MIN, failCount: 1 }, loadResult: 'error' })
+  r.screen.go(false)
+  r.screen.go(true)
+  await tick()
+  assert.equal(r.got.releasesRefresher.pending(), true, '讀失敗後要排下一次重試')
+  r.screen.go(false)
+  assert.equal(r.got.releasesRefresher.pending(), false, '進背景要撤掉重試計時')
+  const scheduled = r.timers.length
+  r.clock.t += 5_000
+  r.screen.go(true)
+  await tick()
+  assert.equal(r.calls.load, 1, '剛失敗過，回前景不連著再讀')
+  assert.equal(r.got.releasesRefresher.pending(), true, '回前景照退避排回重試')
+  assert.equal(r.timers.length, scheduled + 1)
+  assert.equal(r.timers.at(-1).ms, retryDelayMs(2))
+})
+
 test('#4291 第 15 項 手機看得到時每 15 秒取回別台的已讀，看不到不打；電腦不開這支計時器', async () => {
   const phone = rig({ rel: { phase: 'idle', entries: [] } })
   assert.equal(phone.intervals.length, 1)

@@ -16,7 +16,8 @@ import { composeFieldHeight, lineRows } from '../line-chat.mjs'
 import { linkRefs, parseRepo, refRange } from '../msg-ref.mjs'
 import { withCodeCopy } from '../copy-actions.mjs'
 import { focusComposeNow } from './focus.mjs'
-import { useFollowLatest } from '../follow-latest.mjs'
+import { rowKeys, useFollowLatest } from '../follow-latest.mjs'
+import { BOTTOM_SLACK } from '../../term/term-history.mjs'
 
 const { computed, ref, watch, nextTick, reactive, onBeforeUnmount, onMounted, onUpdated } = Vue
 
@@ -73,6 +74,7 @@ export function usePaneCompose({
     onMounted(() => { offDay = props.screen?.onVisibility(() => { if (props.screen.visible()) dayNow.value = Date.now() }) })
     onBeforeUnmount(() => { clearTimeout(dayTimer); if (typeof offDay === 'function') offDay() })
     const lrows = computed(() => lineRows(props.log, { now: dayNow.value, friendNick: props.friend?.nick }))
+    const rkeys = computed(() => rowKeys(props.log))
     const follow = useFollowLatest(msgsEl)
     const scrollDown = follow.goLatest
     onUpdated(follow.noteAsk)
@@ -86,6 +88,13 @@ export function usePaneCompose({
       if (el && keep) el.scrollTop = keepScroll(keep.top, keep.h, el.scrollHeight)
       keep = null
     }
+    let loadedMore = false
+    function trimAtBottom(el) {
+      const f = props.friend
+      if (!loadedMore || !f || !props.loadOlder || el.scrollHeight - el.scrollTop - el.clientHeight > BOTTOM_SLACK) return
+      loadedMore = false
+      void props.loadOlder(f.id, { trim: true })
+    }
     async function checkTop() {
       const el = msgsEl.value, f = props.friend
       if (!el || !f || !props.loadOlder || keep || Date.now() < holdUntil) return
@@ -97,6 +106,7 @@ export function usePaneCompose({
       let r
       try { r = await props.loadOlder(id) } catch { r = { more: true, added: 0, error: true } }
       if (r?.error) armed = false
+      if (r?.added > 0) loadedMore = true
       older[id] = r && r.more === false ? 'done' : undefined
       await nextTick()
       applyKeep()
@@ -106,6 +116,7 @@ export function usePaneCompose({
       const el = msgsEl.value
       if (!el) return
       follow.noteScroll()
+      trimAtBottom(el)
       if (rearmed(el.scrollTop)) armed = true
       void checkTop()
     }
@@ -259,7 +270,7 @@ export function usePaneCompose({
     return {
       composeLocked, tvEl, onTermUsed, abEl, canReopen, reopenPartner, termCompose, composeHint, composeTitle, sendLabel,
       collapsed, classes, side, displayOnly, loginText, isNotice, warn, barArrow, foldLocked, foldTip, lay,
-      isLine, lineRow, lrows, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, setHoldUntil, noteText, onScroll, onRemoteScreen,
+      isLine, lineRow, lrows, rkeys, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, setHoldUntil, noteText, onScroll, onRemoteScreen,
       keyRowShown, pendingTerm, keysUsable, pressKey, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
       restoreDraft, send, mention, menuEl, mentionMore, syncMore, bodyHtml, composeFocus, lcToolsOpen,
       lcTyping, openLcTools, onComposeFocus, onComposeBlur, onDraftInput, pickMention, onComposeKey, onEnter,

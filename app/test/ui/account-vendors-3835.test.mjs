@@ -239,12 +239,47 @@ test('#3835 電腦新增設備流程：廠商框加號不帶帳號、自報預�
   assert.equal(api2.calls.filter(c => c[0] === 'claim').length, 0)
 })
 
-test('#3835 兩個殼都接上：電腦設定頁與手機帳號頁的加號開同一個配對流程', () => {
+test('#3835／#4533 兩個殼的加號：設定頁分成一般設備與雲端代理兩顆，手機舊頁照舊開配對流程', () => {
   const panel = read('../../ui/lib/settings/settings-panel.mjs')
-  assert.match(panel, /:pairable="Boolean\(cloudClaim\)" :device-count="devs\.length" @add="addCloud"/)
+  assert.match(panel, /:pairable="Boolean\(cloudClaim\)" :device-count="devs\.length" adds-device @add="addCloud" @add-pc="addPc"/)
   assert.match(panel, /const addCloud = vendor => \{ add\.value\.start\('agent', \{ vendor \}\); act\('open-setting', 'devices'\) \}/)
+  assert.match(panel, /const addPc = vendor => \{ startAdd\('pc', \{ vendor \}\); act\('open-setting', 'devices'\) \}/)
   const m = read('../../ui/pages/m/m.html')
   assert.match(m, /pairable :device-count="acctDevs\.length" @add="vendor => openClaim\(\{ vendor \}\)"/)
+})
+
+test('#4533 廠商列兩顆鈕：有沒有帳號都在，各自交出廠牌；接不了配對的廠商沒有', async () => {
+  for (const layout of ['split', 'stack']) {
+    const view = rosterView({ accounts: [entry('claude', 'me@example.test')] }, { now: NOW })
+    const m = mountComponent(AsnAccountList, { layout, vendors: view.vendors, title: view.title, pairable: true, addsDevice: true }, { slots })
+    await flush(m)
+    try {
+      for (const vendor of ['claude', 'muse']) {
+        const bar = m.findAll(`[data-vendor="${vendor}"] [data-adds]`).filter(e => e.tagName === 'BUTTON')
+        assert.deepEqual(bar.map(b => b.textContent.trim()), ['＋一般設備', '＋雲端代理'], `${layout} ${vendor}`)
+        await m.trigger(bar[0], 'click')
+        await m.trigger(bar[1], 'click')
+      }
+      assert.deepEqual(m.emitted('add-pc'), [['claude'], ['muse']], layout)
+      assert.deepEqual(m.emitted('add'), [['claude'], ['muse']], layout)
+      assert.equal(m.findAll('[data-vendor="gemini"] [data-adds]').length, 0, `${layout} gemini 接不了配對`)
+      const museBox = m.find('[data-vendor="muse"]')
+      assert.ok(museBox.textContent.includes(ACCOUNT_LIST_TEXT.empty) && !museBox.textContent.includes('右上角'), `${layout} 空框不再指向沒有的「＋」`)
+    } finally { m.unmount() }
+  }
+})
+
+test('#4533 清單照外層給的展開名單開頁，收放時交回新名單', async () => {
+  const view = rosterView({ accounts: Array.from({ length: 11 }, (_, i) => entry('claude', `u${i}@example.test`)) }, { now: NOW })
+  const m = mountComponent(AsnAccountList, { layout: 'split', vendors: view.vendors, title: view.title, openVendors: ['claude'] }, { slots })
+  await flush(m)
+  try {
+    const toggle = () => m.find('[data-vendor="claude"] .dv-vtoggle')
+    assert.equal(toggle().getAttribute('aria-expanded'), 'true')
+    await m.trigger(toggle(), 'click')
+    await m.trigger(toggle(), 'click')
+    assert.deepEqual(m.emitted('open-change'), [[[]], [['claude']]])
+  } finally { m.unmount() }
 })
 
 test('#3835 雲端技能文件：claim 收 muse、自報身分、共用流程加各廠商段落、Muse 用自己的信箱', () => {
