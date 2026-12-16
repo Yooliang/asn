@@ -71,6 +71,7 @@
 .av-menu button:hover:not(:disabled){background:#e6f1fc;border-color:#b8d6f2}
 .av-menu button.off:hover,.ab-menu button.off:hover{background:none;border-color:transparent}
 .login-pane{background:url(../../img/login-bg-desktop.webp) center bottom/cover no-repeat,linear-gradient(180deg,#cfe8f7 0,#dcf0fa 22%,#e9f5fc 40%,#fff 62%,#fff 100%)}
+.login-pane.login-phone{background:url(../../img/login-bg-mobile.webp) center bottom/cover no-repeat,linear-gradient(180deg,var(--glass-top),var(--glass-bottom))}
 .login-sky{background:radial-gradient(120% 70% at 20% 0,rgba(255,255,255,.85),rgba(255,255,255,0) 60%),radial-gradient(90% 60% at 100% 35%,rgba(160,212,242,.55),rgba(160,212,242,0) 65%)}
 .login-card{background:rgba(255,255,255,.62);box-shadow:0 2px 14px rgba(20,70,130,.18),inset 0 0 0 1px rgba(255,255,255,.8)}
 .login-avatar{background:linear-gradient(160deg,#fff,#eaf5fd 60%,#f6fbff);border-color:rgba(255,255,255,.95);box-shadow:0 0 0 1px rgba(120,170,210,.55),0 0 18px 4px rgba(140,200,240,.65),0 6px 14px rgba(40,100,160,.25)}

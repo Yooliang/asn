@@ -36,7 +36,7 @@ export function createBannerHost({ setTimer = (f, ms) => setTimeout(f, ms), clea
     if (it.onClose) { try { it.onClose() } catch (e) { log('[ASN] 頂端橫幅：關閉時的處理出錯', key, String(e?.message ?? e)) } }
     return true
   }
-  const current = () => { const it = ordered()[0]; return it ? { key: it.key, text: it.text, level: it.level, kind: bannerKind(it.level), action: it.busy ? it.actionBusy : it.action, busy: it.busy, closable: it.closable, queued: items.size - 1 } : null }
+  const current = (only = '') => { const list = ordered().filter(x => !only || x.key === only), it = list[0]; return it ? { key: it.key, text: it.text, level: it.level, kind: bannerKind(it.level), action: it.busy ? it.actionBusy : it.action, busy: it.busy, closable: it.closable, queued: list.length - 1 } : null }
   const act = key => { const it = items.get(key); if (!it?.onAction || it.busy) return false; it.onAction(); return true }
   const subscribe = f => { subs.add(f); return () => subs.delete(f) }
   return { show, withdraw, dismiss, current, act, subscribe, visible: () => items.size > 0, size: () => items.size }
@@ -47,14 +47,14 @@ export const bannerHost = createBannerHost()
 export const AsnBannerHost = {
   name: 'AsnBannerHost',
   components: { AsnNote, AsnButton },
-  props: { host: { type: Object, default: null } },
+  props: { host: { type: Object, default: null }, only: { type: String, default: '' } },
   setup(props) {
     const { ref, onMounted, onBeforeUnmount } = globalThis.Vue
     const h = () => props.host ?? bannerHost
-    const cur = ref(h().current())
+    const cur = ref(h().current(props.only))
     let off = null
-    onMounted(() => { cur.value = h().current(); const host = h()
-      off = host.subscribe(() => { cur.value = host.current() }) })
+    onMounted(() => { cur.value = h().current(props.only); const host = h()
+      off = host.subscribe(() => { cur.value = host.current(props.only) }) })
     onBeforeUnmount(() => { if (off) off() })
     return { cur, run: key => h().act(key), close: key => h().dismiss(key), BANNER_CLOSE }
   },

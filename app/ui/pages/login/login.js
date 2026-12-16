@@ -48,7 +48,7 @@ const app = createApp({
       if (!showSkip(canSkip, phase.value)) return
       try { await authApi.skip(); if (!info.shot) location.replace('../list/list.html') } catch (e) { error.value = errorText(e); phase.value = 'error' }
     }
-    return { deviceNoun, STILL_RUNNING_NOTE, LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, canSkip, SKIP_LABEL, showSkip, start, skip, finish, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
+    return { isPhone, deviceNoun, STILL_RUNNING_NOTE,LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, canSkip, SKIP_LABEL, showSkip, start, skip, finish, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
   },
 })
 app.component('asn-button', AsnButton)

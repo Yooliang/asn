@@ -7,12 +7,13 @@ import { pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 
 const { shallowReactive } = Vue
 
-export function useDeskAsk({ view, ui, friends, pendingRows, selfNode, signedIn, say, hub }) {
+export function useDeskAsk({ view, ui, friends, pendingRows, selfNode, signedIn, say, hub, open, paneOnly }) {
   const panes = shallowReactive({})
   const setPane = (id, el) => { if (el) panes[id] = el; else delete panes[id] }
   const viewing = () => (view.value === 'chat' ? friends.value.find(f => f.id === ui.active && !f.room) ?? pendingRows.value.find(f => f.id === ui.active) ?? null : null)
+  const shownId = () => (paneOnly.value === 'list' ? '' : viewing()?.id ?? '')
   const ask = createDeskAsk({
-    friend: viewing, friends: () => friends.value, selfNode: () => selfNode, signedIn, screen: windowScreen(pageScreen, windowApi.mainVisible), say, hub, hands: true,
+    friend: viewing, friends: () => friends.value, selfNode: () => selfNode, signedIn, screen: windowScreen(pageScreen, windowApi.mainVisible), say, hub, hands: true, entry: { shownId, open },
     pane: () => panes[ui.active] ?? null,
     local: { offer: deskAskApi?.partnerAskOffer ?? (async () => null), choose: deskAskApi?.partnerAskChoose ?? (async () => null) }, remote: permAskApi,
   })
