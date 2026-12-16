@@ -45,7 +45,7 @@ const DEFAULT_STATE = path.join(process.env.LOCALAPPDATA || os.homedir(), 'asn-a
 export const BLOCKED_NOTICE_MS = 30 * 60 * 1000
 export const GH_FAIL_NOTICE_MS = 30 * 60 * 1000
 
-export const ALERT_CAUSES = ['post-failed', 'already-running', 'bad-state', 'gh-failed', 'prep-failed', 'pending-bad', 'pending-write-failed', 'daemon-stopped', 'daemon-dead', 'daemon-start-failed', 'daemon-startup-failed', PLATFORMS_FAILED]
+export const ALERT_CAUSES = ['post-failed', 'already-running', 'bad-state', 'gh-failed', 'prep-failed', 'pending-bad', 'pending-write-failed', 'daemon-stopped', 'daemon-dead', 'daemon-start-failed', 'daemon-startup-failed', 'auto-release-notice', PLATFORMS_FAILED]
 
 export function parseArgs(argv) {
   const o = { once: false, interval: 120, state: DEFAULT_STATE, room: null, dryRunOnly: false, seedDesktop: null, seedLinux: null, ack: null, ackAlert: null, yes: false, postPending: false, checkAlive: false, releasePr: false, autoRelease: false, error: null }
@@ -345,16 +345,15 @@ function enqueueOrAlert(opts, deps, alerts, input, ref) {
   return r
 }
 
-// 貼群組：只准傳固定文案（不可含 git／子程序原文，remote URL 可能帶 token）
-// 失敗時寫告警檔 post-failed（getRef 給目前處理的版本；noAlert 給沒持鎖的分支，免得和持鎖者搶寫告警檔）
 export function makePost(opts, deps, alerts, getRef = () => null) {
-  return (text, { noAlert = false } = {}) => {
+  return (text, { noAlert = false, failNote } = {}) => {
     if (!opts.room) { deps.log(`（沒有 --room，未貼群組）${text}`); return true }
     let r
     try { r = deps.asnCli(['send', '--room', opts.room, '--body', text]) } catch (e) { r = { status: 1, stderr: e.message } }
     if (r.status !== 0) {
       deps.log(`貼群組失敗：${asnCliFail(r)}`)
       if (!noAlert) alerts.raiseAppend('post-failed', 'post-failed', POST_FAILED_FIXED, getRef())
+      if (failNote) alerts.raiseLine('auto-release-notice', 'auto-release-notice', failNote)
       return false
     } else if (!noAlert) alerts.resolve('post-failed')
     return true
