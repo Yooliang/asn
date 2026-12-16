@@ -20,8 +20,8 @@ export const updDlProbeSource = (pct, { waitTries = 100 } = {}) => `(async () =>
   const emit = done => { for (const fn of ((globalThis.__smokeListeners || {})['update-progress'] || [])) fn({ event: 'update-progress', payload: { done, total: T } }) };
   const done = Math.ceil(T * pct / 100);
   const want = '下載中 ' + pct + '%（' + (done / 1048576).toFixed(1) + ' / 38.3 MB）';
-  const waitText = async target => { for (let i = 0; i < waitTries; i++) { const t = textOf(); if (t && t.textContent.trim() === target) return true; await sleep(100) } return false };
-  const failText = target => { const t = textOf(); return { ok: false, why: '等不到進度文字「' + target + '」，目前是「' + ((t || {}).textContent || '（沒有橫幅文字）').trim() + '」' } };
+  const waitText = async expectedText => { for (let i = 0; i < waitTries; i++) { const t = textOf(); if (t && t.textContent.trim() === expectedText) return true; await sleep(100) } return false };
+  const failText = expectedText => { const t = textOf(); return { ok: false, why: '等不到進度文字「' + expectedText + '」，目前是「' + ((t || {}).textContent || '（沒有橫幅文字）').trim() + '」' } };
   if (pct > 1) {
     const first = Math.ceil(T / 100);
     const firstWant = '下載中 1%（' + (first / 1048576).toFixed(1) + ' / 38.3 MB）';
