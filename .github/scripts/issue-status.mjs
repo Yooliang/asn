@@ -60,8 +60,8 @@ export function workloadOf(openIssues) {
   return load
 }
 
-export function pickVerifier({ roster, exclude = [], workload = {}, seed = 0 }) {
-  const pool = roster.filter(who => !exclude.includes(who))
+export function pickVerifier({ roster, exclude = [], unavailable = [], workload = {}, seed = 0 }) {
+  const pool = roster.filter(who => !exclude.includes(who) && !unavailable.includes(who))
   if (!pool.length) return null
   const start = ((seed % roster.length) + roster.length) % roster.length
   const distance = who => (roster.indexOf(who) - start + roster.length) % roster.length
@@ -139,7 +139,7 @@ export function verifyState(comments) {
   return { assigned, assignees, reminded, result, mergedAt, authorUnknown }
 }
 
-export function planVerify({ issue, comments = [], roster = [], workload = {}, now = Date.now(), extraAuthors = [] }) {
+export function planVerify({ issue, comments = [], roster = [], workload = {}, now = Date.now(), extraAuthors = [], unavailable = [] }) {
   if (!issue || issue.pull_request || issue.state !== 'open') return null
   if (!hasLabel(issue, LABEL_VERIFY) || hasLabel(issue, LABEL_FIX)) return null
   if (hasLabel(issue, LABEL_WAIT_DEVICE)) {
@@ -161,8 +161,8 @@ export function planVerify({ issue, comments = [], roster = [], workload = {}, n
   const reassign = (notice, keepNotice = notice) => {
     if (!authors.length) return unknownPlan()
     const seed = (issue.number ?? 0) + assignees.length
-    const who = pickVerifier({ roster, exclude: [...authors, ...assignees], workload, seed })
-      ?? pickVerifier({ roster, exclude: [...authors, assigned.who], workload, seed })
+    const who = pickVerifier({ roster, exclude: [...authors, ...assignees], unavailable, workload, seed })
+      ?? pickVerifier({ roster, exclude: [...authors, assigned.who], unavailable, workload, seed })
     if (!who) return keepNotice ? { action: 'repair-label', who: assigned.who, previous: null, removeLabels: labelled.filter(candidate => candidate !== assigned.who).map(candidate => VERIFIER_PREFIX + candidate), ...(labelled.includes(assigned.who) ? { addLabel: false } : {}), notice: keepNotice } : null
     return assignPlan(who, assigned.who, labelled.filter(candidate => candidate !== who).map(candidate => VERIFIER_PREFIX + candidate), notice)
   }
@@ -181,12 +181,12 @@ export function planVerify({ issue, comments = [], roster = [], workload = {}, n
         const notice = `這張同時掛了 ${labelled.map(candidate => `「${VERIFIER_PREFIX}${candidate}」`).join('、')}，照手上單數與輪流保留「${VERIFIER_PREFIX}${who}」，拿掉其餘驗收標籤${rejected.length ? `（${rejected.map(candidate => `「${VERIFIER_PREFIX}${candidate}」${rejectReason(candidate)}`).join('、')}）` : ''}。`
         return adoptPlan(who, null, others.map(candidate => VERIFIER_PREFIX + candidate), notice)
       }
-      const who = pickVerifier({ roster, exclude: authors, workload, seed: issue.number ?? 0 })
+      const who = pickVerifier({ roster, exclude: authors, unavailable, workload, seed: issue.number ?? 0 })
       if (who) return assignPlan(who, null, labelled.map(candidate => VERIFIER_PREFIX + candidate), rejectNotice(labelled))
       return { action: 'reject-label', who: null, previous: null, removeLabels: labelled.map(candidate => VERIFIER_PREFIX + candidate), notice: `${rejectNotice(labelled)}名單裡也沒有其他非作者可指定。` }
     }
     if (!authors.length) return unknownPlan()
-    const who = pickVerifier({ roster, exclude: authors, workload, seed: issue.number ?? 0 })
+    const who = pickVerifier({ roster, exclude: authors, unavailable, workload, seed: issue.number ?? 0 })
     return who ? assignPlan(who, null, []) : null
   }
   const age = now - assigned.at
