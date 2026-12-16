@@ -36,12 +36,40 @@ const DRAWING = {
   'ui/lib/notice/notice-d-store.mjs': new Set(['createNoticeDStore']),
 }
 
+const PASS_THROUGH = {
+  'ui/lib/status/bar-status.mjs': new Set(['BAR_PRIORITY_MIN', 'BAR_PRIORITY_MAX', 'BAR_PRIORITY', 'BAR_SECONDS_DEFAULT', 'failHoldMs', 'BAR_LONG_CHARS', 'BAR_RECORD_MAX_CHARS', 'clipRecord', 'BAR_TONES', 'isLongText', 'wantsRecord', 'barTextParts', 'normalizePriority', 'normalizeSeconds']),
+  'ui/lib/notice/banner-host.mjs': new Set(['BANNER_CLOSE', 'bannerKind']),
+  'ui/lib/notice/notice-d-store.mjs': new Set(['D_KEY', 'D_KEEP_MS', 'D_MAX', 'pruneEntries', 'readEntries']),
+}
+
+const stripComments = src => src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|\s)\/\/.*$/gm, '$1')
+
+export function underlyingExports(src) {
+  const clean = stripComments(src)
+  const names = []
+  for (const m of clean.matchAll(/^export\s+(?:async\s+)?(?:(?:const|let|var|class)\s+|function\*?\s*)([\w$]+)/gm)) names.push(m[1])
+  for (const m of clean.matchAll(/^export\s*\{([^}]*)\}/gm)) {
+    for (const part of m[1].split(',')) {
+      const seg = part.trim().split(/\s+as\s+/)
+      const exported = (seg[1] ?? seg[0]).trim().replace(/^['"`]|['"`]$/g, '')
+      if (exported) names.push(exported)
+    }
+  }
+  if (/^export\s+default\b/m.test(clean)) names.push('default')
+  if (/^export\s*\*/m.test(clean)) names.push('*')
+  return names
+}
+
+export function unclassifiedExports(src, targetPath) {
+  return underlyingExports(src).filter(n => !DRAWING[targetPath].has(n) && !PASS_THROUGH[targetPath].has(n))
+}
+
 export function bypassImports(src, fromDir, targetPath) {
   const drawing = DRAWING[targetPath]
   if (!drawing) return false
   const hits = spec => spec.startsWith('.') && rel(path.resolve(fromDir, spec)) === targetPath
-  const clean = src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|\s)\/\/.*$/gm, '$1')
-  for (const m of clean.matchAll(/\b(?:import|export)\s*(\{[^}]*\}|\*(?:\s+as\s+[\w$]+)?|[\w$]+(?:\s*,\s*(?:\{[^}]*\}|\*\s+as\s+[\w$]+))?)\s*from\s*['"`]([^'"`]+)['"`]/g)) {
+  const clean = stripComments(src)
+  for (const m of clean.matchAll(/\b(?:import|export)\s*(\{[^}]*\}|\*(?:\s*as\s*[\w$]+)?|[\w$]+(?:\s*,\s*(?:\{[^}]*\}|\*\s*as\s*[\w$]+))?)\s*from\s*['"`]([^'"`]+)['"`]/g)) {
     if (!hits(m[2])) continue
     const named = /^\{([\s\S]*)\}$/.exec(m[1].trim())
     if (!named) return true
@@ -59,10 +87,11 @@ export function scanBypass(files, read = f => fs.readFileSync(f, 'utf8')) {
   for (const f of files) {
     const r = rel(f)
     const src = read(f)
-    for (const spec of importsOf(src)) {
+    const clean = stripComments(src)
+    for (const spec of importsOf(clean)) {
       if (!spec.startsWith('.')) continue
       const target = rel(path.resolve(path.dirname(f), spec))
-      if (UNDERLYING.includes(target) && !ALLOWED.has(r) && bypassImports(src, path.dirname(f), target)) found[target].push(r)
+      if (UNDERLYING.includes(target) && !ALLOWED.has(r) && bypassImports(clean, path.dirname(f), target)) found[target].push(r)
     }
     if (src.includes(TOAST_CALL + '(') && !ALLOWED.has(r)) found[TOAST_CALL].push(r)
   }
@@ -248,4 +277,23 @@ test('#4359 只匯入常數不算繞道：partner-ops 只拿 HANDOVER_PATH_MARK 
   assert.deepEqual(stringConstant['ui/lib/status/bar-status.mjs'], [], '字串名匯入常數不算繞道')
   const commentConstant = scanBypass([page], () => "import {/*x*/ BAR_PRIORITY} from '../../lib/status/bar-status.mjs'")
   assert.deepEqual(commentConstant['ui/lib/status/bar-status.mjs'], [], '大括號裡夾註解匯入常數不算繞道')
+  const commentBeforePath = scanBypass([page], () => "import {createBarStatus} from/*c*/'../../lib/status/bar-status.mjs'")
+  assert.deepEqual(commentBeforePath['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], 'from 與路徑之間夾註解匯入畫底部條的函式仍是繞道')
+  const commentDynamic = scanBypass([page], () => "const bar = await import/*c*/('../../lib/status/bar-status.mjs')")
+  assert.deepEqual(commentDynamic['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], 'import 與括號之間夾註解的動態匯入照算繞道')
+  const starNoSpace = scanBypass([page], () => "import*as bar from'../../lib/status/bar-status.mjs'")
+  assert.deepEqual(starNoSpace['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '星號匯入 as 前後無空白照算繞道')
+})
+
+test('#4359 底層三檔匯出逐項已分類：新增未分類匯出先紅，登記畫提示或常數/helper 才放行', () => {
+  for (const targetPath of UNDERLYING) {
+    const src = fs.readFileSync(path.join(APP, targetPath), 'utf8')
+    assert.deepEqual(unclassifiedExports(src, targetPath), [], `${targetPath} 有未分類匯出：畫提示的登記進 DRAWING，常數/helper 登記進 PASS_THROUGH，沒登記不准預設放行`)
+    const exported = new Set(underlyingExports(src))
+    const stale = [...DRAWING[targetPath], ...PASS_THROUGH[targetPath]].filter(n => !exported.has(n))
+    assert.deepEqual(stale, [], `${targetPath} 分類清單有已不存在的匯出，請刪掉過期登記`)
+    assert.deepEqual([...DRAWING[targetPath]].filter(n => PASS_THROUGH[targetPath].has(n)), [], `${targetPath} 同一匯出不能同時登記畫提示與常數/helper`)
+  }
+  assert.deepEqual(unclassifiedExports('export function drawNewHint() {}\nexport const NEW_CONST = 1\nexport async function* genHint() {}\nexport { drawNewHint as "renamed" }', 'ui/lib/status/bar-status.mjs'), ['drawNewHint', 'NEW_CONST', 'genHint', 'renamed'], '新增未分類匯出要被抓出來')
+  assert.deepEqual(unclassifiedExports('export default function drawNewHint() {}', 'ui/lib/status/bar-status.mjs'), ['default'], '新增 default 匯出未分類要被抓出來')
 })
