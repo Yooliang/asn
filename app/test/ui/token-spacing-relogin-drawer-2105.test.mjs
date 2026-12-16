@@ -35,14 +35,14 @@ function withoutSpVarFallbacks(value) {
 
 function hardcodedPx(value) {
   const withoutSpVars = withoutSpVarFallbacks(value)
-  return [...withoutSpVars.matchAll(/(?<![\w.])(\d+(?:\.\d+)?px)\b/gi)].map(m => m[1])
+  return [...withoutSpVars.matchAll(/(?<![\w.])((?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?px)\b/gi)].map(m => m[1])
 }
 
 function spacingTokenClasses(css) {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
   const classes = new Set()
   for (const rule of bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    if (!rule[2].includes('var(--sp-')) continue
+    if (!/[Vv][Aa][Rr]\(\s*--sp-[1-5]\s*(?:,|\))/.test(rule[2])) continue
     const selector = rule[1].replace(/\[[^\]]*\]/g, '')
     for (const cls of selector.matchAll(/\.([A-Za-z_-][\w-]*)/g)) classes.add(cls[1])
   }
@@ -79,10 +79,15 @@ test('#2105 relogin-drawer 間距：等於 token 值的寫死 px 歸零，token 
   assert.ok(found.px.length <= 7, `間距寫死 px 剩 ${found.px.length} 處，高於遷移後的 7 處（遷移前 9 處）`)
 })
 
-test('#2105 間距掃描規則：只看 padding／margin／gap，只有 var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，px 大小寫與小數寫法正規化後比對', () => {
+test('#2105 間距掃描規則：只看 padding／margin／gap，只有 var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，px 大小寫、小數與科學記號寫法正規化後比對', () => {
   assert.deepEqual(scan('.a{padding:8px 10px;margin-top:4px;gap:6px}').exact.map(d => d.px), ['8px', '4px'])
   assert.deepEqual(scan('.a{padding:12PX;margin:4.0px;gap:16.00Px;row-gap:24.000pX}').exact.map(d => d.px), ['12PX', '4.0px', '16.00Px', '24.000pX'])
   assert.deepEqual(scan('.a{padding:12.5px;margin:4.5PX;gap:8.1px}').exact, [])
+  assert.deepEqual(scan('.a{padding:1.2e1px;margin:1.6E1PX;gap:.8e1px;row-gap:120e-1px;column-gap:2.4E+1PX}').exact.map(d => d.px), ['1.2e1px', '1.6E1PX', '.8e1px', '120e-1px', '2.4E+1PX'])
+  assert.deepEqual(scan('.a{padding:120e-1px}').px.map(d => d.px), ['120e-1px'])
+  assert.deepEqual(scan('.a{padding:var(--x,2.4e1px);margin:var(--sp-3,1.2e1px)}').exact.map(d => d.px), ['2.4e1px'])
+  assert.deepEqual(scan('.a{padding:1.25e1px;margin:125e-1px;gap:.125e2px}').exact, [])
+  assert.deepEqual(scan('.a{padding:1.25e1px;margin:125e-1px;gap:.125e2px}').px.map(d => d.px), ['1.25e1px', '125e-1px', '.125e2px'])
   assert.deepEqual(scan('.a{PADDING:12px;Margin-Top:4PX}').exact.map(d => d.px), ['12px', '4PX'])
   assert.deepEqual(scan('.a{padding:var(--sp-2,8px) var(--sp-3);border:8px solid red;font-size:12px;width:16px}').exact, [])
   assert.deepEqual(scan('.a{padding:VAR( --sp-3 , 12px )}').exact, [])
@@ -104,6 +109,10 @@ test('#2105 間距掃描規則：只看 padding／margin／gap，只有 var(--sp
     spacingTokenClasses('.a .b{padding:var(--sp-2)} .c{gap:8px} .d,.e{margin:var(--sp-1)} @media (min-width:1px){.f{padding:var(--sp-3)}} /* .g{padding:var(--sp-4)} */'),
     ['a', 'b', 'd', 'e', 'f'],
   )
+  assert.deepEqual(
+    spacingTokenClasses('.a{padding:VAR(--sp-3)} .b{margin:var( --sp-3 , 12px )} .c{gap:VaR(  --sp-5)} .d{padding:var(--sp-6)} .e{padding:var(--sp-22)} .f{padding:var( --x)}'),
+    ['a', 'b', 'c'],
+  )
   assert.equal(usesClass('location.search', 'search'), false)
   assert.equal(usesClass('<div class="m-rl">', 'm-rl'), true)
   assert.equal(usesClass("querySelector('.m-rl')", 'm-rl'), true)
@@ -123,6 +132,11 @@ test('#2105 載入 relogin-drawer 的頁面都有載入定義 token 的 kit.css�
   const spClasses = spacingTokenClasses(read('ui/parts/relogin-drawer.css'))
   assert.ok(spClasses.length >= 2, `只從 relogin-drawer.css 導出 ${spClasses.length} 個用到 var(--sp-…) 的 class，守門可能是空的`)
   assert.ok(spClasses.includes('m-ops-panel'), '導出的 class 清單應含 m-ops-panel，導出規則可能壞了')
+  assert.deepEqual(
+    spacingTokenClasses('.m-ops-panel.m-rl{gap:VAR(--sp-4);padding:var( --sp-3 , 12px )}'),
+    ['m-ops-panel', 'm-rl'],
+    'VAR 大寫或 var( 後有空格時也要導出 class，toast 檢查才不會被繞過',
+  )
   const toastDir = path.join(root, 'ui/pages/toast')
   const toastFiles = fs.readdirSync(toastDir, { recursive: true })
     .map(f => String(f).split(path.sep).join('/'))
