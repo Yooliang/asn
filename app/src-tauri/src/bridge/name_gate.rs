@@ -55,7 +55,7 @@ pub fn claude_same_name(a: &str, b: &str) -> bool {
 }
 
 pub fn claude_only_same(a: &str, b: &str) -> bool {
-    joined(a) == joined(b) && canon(a) != canon(b)
+    joined(a) == joined(b) && a != b
 }
 
 pub fn effective(raw: &str, last_good: Option<&str>) -> Effective {
