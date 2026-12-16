@@ -49,6 +49,5 @@ export async function handleBridgeNotice(deps: BridgeNoticeDeps, node: string, r
   const topics = Array.isArray(d.bell_topics) ? d.bell_topics : [];
   for (const t of new Set(topics.filter((t: unknown): t is string => typeof t === "string" && t.length > 0))) await deps.ring(t);
   const id = typeof d.id === "string" ? d.id : undefined;
-  // 不推播：FCM 第一版只推「寄給本人」和「夥伴在等你」，橋通知太頻繁（asn真 11-09）
   return { status: 200, body: id ? { ok: true, notify, id } : { ok: true, notify } };
 }
