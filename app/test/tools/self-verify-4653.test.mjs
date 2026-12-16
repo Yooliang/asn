@@ -1,0 +1,116 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { parseSelfVerifyLog, parseVerifyChecklist, tickableItems } from '../../../ci/self-verify.mjs'
+
+const CHECKLIST = [
+  '- [ ] #3816 無頭版那台：先開一個停在確認畫面的夥伴再遠端開同名（應被擋），關掉第一個再開同名（應開得起來）',
+  '- [ ] #4216 逾時後本人在終端按 Yes，外掛補寫回報時間是否一定在 Claude 寫完 settings.json 之後',
+  '- [x] #4288 Windows 電腦與手機兩台雙向（手機答看電腦窗、電腦答看手機抽屜）',
+].join('\n')
+
+test('#4653 自驗 log 只認固定格式：整行「[自驗 #單號] 項目 結果」，結果只收過／沒過／部分', () => {
+  const log = [
+    '[自驗 #3816] 遠端開同名被擋 過',
+    '[自驗 #4216] 補寫回報時間在 settings.json 之後 沒過',
+    '一般 log 行提到 [自驗 #3816] 遠端開同名被擋 過 不算',
+    '[自驗 #3816] 遠端開同名被擋 成功',
+    '[自驗] 沒單號 過',
+    '[自驗 #3816] 過',
+  ].join('\n')
+  assert.deepEqual(parseSelfVerifyLog(log), [
+    { issue: 3816, item: '遠端開同名被擋', result: '過' },
+    { issue: 4216, item: '補寫回報時間在 settings.json 之後', result: '沒過' },
+  ])
+})
+
+test('#4653 三種真實 log 出口前綴都認：elog、前端 ui.log、bridge.log 毫秒；前綴後接一般文字不認', () => {
+  const log = [
+    '2026-12-16T11:29:22Z info [elog] [自驗 #3816] 遠端開同名 過',
+    '2026-12-16T11:29:22.123Z warn [自驗 #4216] 補寫回報時間 沒過',
+    '1765884562123 [自驗 #4288] Windows 電腦與手機兩台雙向 部分',
+    '2026-12-16T11:29:22Z info [elog] 一般文字中間才出現 [自驗 #3816] 遠端開同名被擋 過',
+    '2026-12-16T11:29:22.123Z info 一般文字 [自驗 #4216] 補寫回報時間 過',
+    '1765884562123 一般文字 [自驗 #4288] Windows 電腦與手機兩台雙向 過',
+  ].join('\n')
+  assert.deepEqual(parseSelfVerifyLog(log), [
+    { issue: 3816, item: '遠端開同名', result: '過' },
+    { issue: 4216, item: '補寫回報時間', result: '沒過' },
+    { issue: 4288, item: 'Windows 電腦與手機兩台雙向', result: '部分' },
+  ])
+  assert.deepEqual(tickableItems(CHECKLIST, log).map(r => r.issue), [3816])
+})
+
+test('#4653 清單解析：未勾與已勾都認，單號與文字分開', () => {
+  const items = parseVerifyChecklist(CHECKLIST)
+  assert.equal(items.length, 3)
+  assert.deepEqual(items.map(i => [i.issue, i.done]), [[3816, false], [4216, false], [4288, true]])
+})
+
+test('#4653 只有結果過、單號對上、項目文字在清單行裡的才可勾；沒過與部分不勾', () => {
+  const log = [
+    '[自驗 #3816] 遠端開同名 過',
+    '[自驗 #4216] 補寫回報時間 部分',
+    '[自驗 #9999] 不在清單上 過',
+    '[自驗 #4288] Windows 電腦與手機兩台雙向 過',
+  ].join('\n')
+  assert.deepEqual(tickableItems(CHECKLIST, log).map(r => r.issue), [3816])
+})
+
+test('#4653 同一項後來沒過就不可勾：以最後一筆結果為準', () => {
+  const log = '[自驗 #3816] 遠端開同名 過\n[自驗 #3816] 遠端開同名 沒過\n'
+  assert.deepEqual(tickableItems(CHECKLIST, log), [])
+})
+
+test('#4653 項目文字對不上清單行就不勾，不會勾到同單號的別項', () => {
+  const log = '[自驗 #3816] 完全不同的項目 過\n'
+  assert.deepEqual(tickableItems(CHECKLIST, log), [])
+})
+
+test('#4653 命令列：讀清單與 log 印出可勾項目；檔案讀不到就失敗、不印可勾', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'self-verify-4653-'))
+  const checklist = path.join(dir, 'checklist.md')
+  const log = path.join(dir, 'ui.log')
+  fs.writeFileSync(checklist, CHECKLIST)
+  fs.writeFileSync(log, '[自驗 #3816] 遠端開同名 過\n')
+  try {
+    const script = fileURLToPath(new URL('../../../ci/self-verify.mjs', import.meta.url))
+    const out = execFileSync(process.execPath, [script, checklist, log], { encoding: 'utf8' })
+    assert.match(out, /可以自動勾掉 1 項/)
+    assert.match(out, /- \[x\] #3816/)
+    const bad = spawnSync(process.execPath, [script, checklist, path.join(dir, 'no-such.log')], { encoding: 'utf8' })
+    assert.notEqual(bad.status, 0)
+    assert.doesNotMatch(bad.stdout, /可以自動勾掉/)
+    assert.match(bad.stderr, /讀不到檔案/)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('#4653 一筆過對到同單號多行清單就不勾，寫得更明確只對到一行才勾那一行', () => {
+  const checklist = [
+    '- [ ] #3816 遠端開同名被擋，關掉第一個再開同名應開得起來',
+    '- [ ] #3816 遠端開同名被擋時要有提示',
+  ].join('\n')
+  assert.deepEqual(tickableItems(checklist, '[自驗 #3816] 遠端開同名被擋 過\n'), [])
+  const specific = '[自驗 #3816] 遠端開同名被擋時要有提示 過\n'
+  assert.deepEqual(tickableItems(checklist, specific).map(r => r.text), ['遠端開同名被擋時要有提示'])
+})
+
+test('#4653 最後一筆以清單行為單位：後來沒過或部分覆蓋先前不同寫法的過', () => {
+  const failedLater = '[自驗 #3816] 遠端開同名 過\n[自驗 #3816] 再遠端開同名 沒過\n'
+  assert.deepEqual(tickableItems(CHECKLIST, failedLater), [])
+  const partialLater = '[自驗 #3816] 再遠端開同名 過\n[自驗 #3816] 遠端開同名 部分\n'
+  assert.deepEqual(tickableItems(CHECKLIST, partialLater), [])
+  const passedLater = '[自驗 #3816] 再遠端開同名 沒過\n[自驗 #3816] 遠端開同名 過\n'
+  assert.deepEqual(tickableItems(CHECKLIST, passedLater).map(r => r.issue), [3816])
+})
+
+test('#4653 ci/self-verify.mjs 不含字面 NUL 位元組，git 認得是文字檔', () => {
+  const bytes = fs.readFileSync(new URL('../../../ci/self-verify.mjs', import.meta.url))
+  assert.equal(bytes.includes(0), false)
+})
