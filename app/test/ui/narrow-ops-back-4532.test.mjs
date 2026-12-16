@@ -64,7 +64,7 @@ test('#4532 窄版「⋯」選單接著開用量抽屜：抽屜照樣開得起�
   } finally { t.end() }
 })
 
-test('#4532 清單頁真的接上：邀請與成員設定框用窄版那一份返回記錄', () => {
+test('#4532 清單頁真的接上：群組四個框用窄版那一份返回記錄', () => {
   const js = read('../../ui/pages/list/list.js')
-  assert.match(js, /bindNarrowBoxBack\('group', \{ state: \{ get open\(\) \{ return \['invite', 'manage'\]\.includes\(groupFlow\.state\.view\) \} \}, hide: \(\) => groupFlow\.close\(\) \}, \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \}\)/)
+  assert.match(js, /bindNarrowGroupBack\(\{ flow: groupFlow, sheetNav: \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \} \}\)/)
 })
