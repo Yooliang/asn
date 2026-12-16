@@ -46,9 +46,16 @@ pub fn same_name(a: &str, b: &str) -> bool {
 
 const CLAUDE_JOINERS: [char; 2] = [' ', '-'];
 
+fn joined(s: &str) -> String {
+    canon(s).chars().map(|c| if CLAUDE_JOINERS.contains(&c) { '-' } else { c }).collect()
+}
+
 pub fn claude_same_name(a: &str, b: &str) -> bool {
-    let joined = |s: &str| canon(s).chars().map(|c| if CLAUDE_JOINERS.contains(&c) { '-' } else { c }).collect::<String>();
     joined(a) == joined(b)
+}
+
+pub fn claude_only_same(a: &str, b: &str) -> bool {
+    joined(a) == joined(b) && a != b
 }
 
 pub fn effective(raw: &str, last_good: Option<&str>) -> Effective {
