@@ -1,6 +1,3 @@
-// 藍圖頁與版本更新頁的純邏輯（不碰 DOM，supabase/test/roadmap_page.test.mjs 直接測）。
-// 資料來自資料庫（public.asn_site_* 表），這裡只負責：解析內文的極小標記、排版本順序、組時間軸。
-// 內文標記：**粗體**、`程式碼`、#123（議題編號）；以「- 」開頭的行是子項目。其他字元一律當純文字。
 
 export const STATUS_LABEL = { ok: '已完成並驗證', unv: '已完成未驗證', doing: '進行中', todo: '尚未做', tbc: '待確認', na: '不適用' }
 export const MEETING_FIELDS = [
@@ -76,7 +73,6 @@ export function taipeiParts(iso) {
 
 const bySort = (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)
 
-// 待辦欄位：依 sort_order，項目放進對應欄
 export function buildLanes(lanes, items, section) {
   return lanes.filter(l => l.section === section).sort(bySort).map(l => ({
     ...l,
@@ -84,11 +80,8 @@ export function buildLanes(lanes, items, section) {
   }))
 }
 
-// 欄裡沒有項目時顯示的一句話（欄位標題照留，讓人知道這欄確實是空的，而不是沒讀到）
 export const EMPTY_LANE_TEXT = '目前沒有'
 
-// 藍圖頁「待辦與優先順序」區：已發佈（released）的項目不再列在待辦。
-// 欄位全被濾光時不隱藏整欄，改由畫面寫「目前沒有」（empty 為 true）。
 export function buildTodoLanes(lanes, items) {
   return buildLanes(lanes, items.filter(i => i.status !== 'released'), 'todo')
     .map(l => ({ ...l, empty: l.items.length === 0 }))
@@ -107,7 +100,6 @@ export function buildMatrix(columns, rows, cells) {
   }
 }
 
-// 版本更新：只列發版，最新在上；同一天多版依版本新到舊。
 export function buildLog(releases) {
   return releases
     .map(r => ({ kind: 'release', date: r.released_on, time: '', key: `${r.released_on} 99:99`, release: r }))

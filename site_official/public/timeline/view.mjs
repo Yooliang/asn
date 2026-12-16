@@ -1,5 +1,3 @@
-// 藍圖頁與版本更新頁的畫面：一律用 createElement＋textContent 建節點，資料庫內容絕不當 HTML 插入。
-// 守門測試會掃這個資料夾，不准出現 innerHTML 這類寫法。兩頁的樣式在 sub.css。
 import { parseBlocks, STATUS_LABEL, issueUrl, EMPTY_LANE_TEXT } from './model.mjs'
 
 const ATTRS = new Set(['class', 'id', 'scope', 'data-label', 'aria-label', 'aria-hidden', 'role', 'rel', 'target'])
@@ -82,12 +80,10 @@ export function releaseCard(release) {
   return card
 }
 
-// 版本更新：只列發版，最新在上
 export function logTimeline(entries) {
   return h('ol', { class: 'tl' }, entries.map(e => tlItem('is-release', e.date, releaseCard(e.release))))
 }
 
-// ---- 待辦欄位 ----
 export function lanesView(lanes) {
   return h('div', { class: 'lanes' }, lanes.map(l => h('div', { class: 'glass lane' },
     h('h3', null, h('span', { class: `status ${l.tone}` }, l.label)),
