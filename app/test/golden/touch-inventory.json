@@ -1,0 +1,896 @@
+{
+ "note": "寬版觸控盤點基準（#3184）：掃 app/ui（不含手機窄版 pages/m）所有 contextmenu（含 row-press 長按綁定與擋原生選單）、hover 顯示（CSS :hover 揭露 display/visibility/opacity/content/pointer-events 的規則與 pointerenter/mouseenter/mouseover；只換顏色的 hover 不算）、title-only（原生元素或 asn-button 穿透的 title/:title 且同元素無 aria-label；元件標題 prop 不算）、拖曳與中鍵（draggable=true、:draggable、dragstart/dragover/drop/dragend、auxclick；draggable=false 不算）。每項標狀態：已有觸控替代（長按/點按/聚焦/可見按鈕可達）、變灰說明（變灰且原因有可見文字）、例外（重複可見文字或擋原生選單，不靠它傳資訊）、待補（只靠右鍵/hover/title/拖曳/中鍵，追蹤 #3184）。掃到未登記或登記過期都紅；修好一項就改它的狀態與說明，不要刪登記蒙混。測試：node --test test/ui/touch-inventory-3184.test.mjs",
+ "items": [
+  {
+   "key": "contextmenu|ui/lib/chat/chatpane/template.mjs|@contextmenu=\"menuContext(m, $event)\"",
+   "kind": "contextmenu",
+   "file": "ui/lib/chat/chatpane/template.mjs",
+   "anchor": "@contextmenu=\"menuContext(m, $event)\"",
+   "status": "已有觸控替代",
+   "note": "長按訊息開同一份選單（pointerdown 計時）",
+   "test": "test/ui/msg-menu-3634.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/lib/chat/chatpane/template.mjs|@contextmenu=\"onRefMenu\"",
+   "kind": "contextmenu",
+   "file": "ui/lib/chat/chatpane/template.mjs",
+   "anchor": "@contextmenu=\"onRefMenu\"",
+   "status": "已有觸控替代",
+   "note": "長按編號開同一份選單",
+   "test": "test/ui/msg-ref.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/lib/chat/chatpane/template.mjs|@contextmenu=\"onRefMenu\"#2",
+   "kind": "contextmenu",
+   "file": "ui/lib/chat/chatpane/template.mjs",
+   "anchor": "@contextmenu=\"onRefMenu\"",
+   "status": "已有觸控替代",
+   "note": "長按編號開同一份選單",
+   "test": "test/ui/msg-ref.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/lib/chat/msg-menu.mjs|@contextmenu.self.prevent=\"$emit('close')\"",
+   "kind": "contextmenu",
+   "file": "ui/lib/chat/msg-menu.mjs",
+   "anchor": "@contextmenu.self.prevent=\"$emit('close')\"",
+   "status": "已有觸控替代",
+   "note": "長按開訊息選單，點背景關閉；contextmenu 只擋或關閉",
+   "test": "test/ui/msg-menu-3634.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/lib/chat/msg-menu.mjs|@contextmenu.stop",
+   "kind": "contextmenu",
+   "file": "ui/lib/chat/msg-menu.mjs",
+   "anchor": "@contextmenu.stop",
+   "status": "已有觸控替代",
+   "note": "長按開訊息選單，點背景關閉；contextmenu 只擋或關閉",
+   "test": "test/ui/msg-menu-3634.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/lib/core/nomenu.mjs|addEventListener('contextmenu', e => { if (!keepNativeMenu(e.target)) e.preventDefault() }",
+   "kind": "contextmenu",
+   "file": "ui/lib/core/nomenu.mjs",
+   "anchor": "addEventListener('contextmenu', e => { if (!keepNativeMenu(e.target)) e.preventDefault() }",
+   "status": "例外",
+   "note": "擋瀏覽器原生右鍵選單，輸入欄保留複製貼上；自訂選單另逐項登記",
+   "test": "test/ui/nomenu.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/lib/device/fp-mark.mjs|onContextmenu: e => { if (tip.value || hold) e.preventDefault()",
+   "kind": "contextmenu",
+   "file": "ui/lib/device/fp-mark.mjs",
+   "anchor": "onContextmenu: e => { if (tip.value || hold) e.preventDefault()",
+   "status": "已有觸控替代",
+   "note": "長按或聚焦顯示指紋說明，contextmenu 只擋系統選單",
+   "test": "test/ui/fp-mark.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/lib/roster/row-press.mjs|onContextmenu: e => { e.preventDefault(); press.menu(id",
+   "kind": "contextmenu",
+   "file": "ui/lib/roster/row-press.mjs",
+   "anchor": "onContextmenu: e => { e.preventDefault(); press.menu(id",
+   "status": "已有觸控替代",
+   "note": "長按與右鍵開同一份選單（row-press）",
+   "test": "test/ui/list-row-long-press-3184.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/pages/askpass/askpass.js|blockContextMenu(document)",
+   "kind": "contextmenu",
+   "file": "ui/pages/askpass/askpass.js",
+   "anchor": "blockContextMenu(document)",
+   "status": "例外",
+   "note": "擋瀏覽器原生右鍵選單，輸入欄保留複製貼上；自訂選單另逐項登記",
+   "test": "test/ui/nomenu.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/pages/chat/chat.js|blockContextMenu(document)",
+   "kind": "contextmenu",
+   "file": "ui/pages/chat/chat.js",
+   "anchor": "blockContextMenu(document)",
+   "status": "例外",
+   "note": "擋瀏覽器原生右鍵選單，輸入欄保留複製貼上；自訂選單另逐項登記",
+   "test": "test/ui/nomenu.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/pages/list/list.html|@contextmenu=\"o.hold && $event.preventDefault()\"",
+   "kind": "contextmenu",
+   "file": "ui/pages/list/list.html",
+   "anchor": "@contextmenu=\"o.hold && $event.preventDefault()\"",
+   "status": "已有觸控替代",
+   "note": "長按確認（pointerdown 計時），contextmenu 只擋系統選單",
+   "test": "test/ui/perm-ask.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/pages/list/list.html|v-bind=\"avPressOf()\"",
+   "kind": "contextmenu",
+   "file": "ui/pages/list/list.html",
+   "anchor": "v-bind=\"avPressOf()\"",
+   "status": "已有觸控替代",
+   "note": "長按與右鍵開同一份選單（row-press）",
+   "test": "test/ui/list-row-long-press-3184.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/pages/list/list.html|v-bind=\"chatTabPressOf(t.id)\"",
+   "kind": "contextmenu",
+   "file": "ui/pages/list/list.html",
+   "anchor": "v-bind=\"chatTabPressOf(t.id)\"",
+   "status": "已有觸控替代",
+   "note": "長按與右鍵開同一份選單（row-press）",
+   "test": "test/ui/list-row-long-press-3184.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/pages/list/list.html|v-bind=\"groupHeadPressOf(g)\"",
+   "kind": "contextmenu",
+   "file": "ui/pages/list/list.html",
+   "anchor": "v-bind=\"groupHeadPressOf(g)\"",
+   "status": "已有觸控替代",
+   "note": "長按與右鍵開同一份選單（row-press）",
+   "test": "test/ui/list-row-long-press-3184.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/pages/list/list.html|v-bind=\"listRowPressOf(c.roomRow ? { room: c.roomRow } : { friend: c })\"",
+   "kind": "contextmenu",
+   "file": "ui/pages/list/list.html",
+   "anchor": "v-bind=\"listRowPressOf(c.roomRow ? { room: c.roomRow } : { friend: c })\"",
+   "status": "已有觸控替代",
+   "note": "長按與右鍵開同一份選單（row-press）",
+   "test": "test/ui/list-row-long-press-3184.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/pages/list/list.html|v-bind=\"listRowPressOf(x.kind === 'friend' ? { friend: x.friend } : { room: x.room })\"",
+   "kind": "contextmenu",
+   "file": "ui/pages/list/list.html",
+   "anchor": "v-bind=\"listRowPressOf(x.kind === 'friend' ? { friend: x.friend } : { room: x.room })\"",
+   "status": "已有觸控替代",
+   "note": "長按與右鍵開同一份選單（row-press）",
+   "test": "test/ui/list-row-long-press-3184.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/pages/list/list.js|blockContextMenu(document)",
+   "kind": "contextmenu",
+   "file": "ui/pages/list/list.js",
+   "anchor": "blockContextMenu(document)",
+   "status": "例外",
+   "note": "擋瀏覽器原生右鍵選單，輸入欄保留複製貼上；自訂選單另逐項登記",
+   "test": "test/ui/nomenu.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/pages/list/use-devices-voice.mjs|onContextmenu: e => e.preventDefault()",
+   "kind": "contextmenu",
+   "file": "ui/pages/list/use-devices-voice.mjs",
+   "anchor": "onContextmenu: e => e.preventDefault()",
+   "status": "例外",
+   "note": "已封存群組標題不開選單，點按收合照常，右鍵只擋原生選單",
+   "test": "test/ui/list-row-long-press-3184.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/pages/login/login.js|blockContextMenu(document)",
+   "kind": "contextmenu",
+   "file": "ui/pages/login/login.js",
+   "anchor": "blockContextMenu(document)",
+   "status": "例外",
+   "note": "擋瀏覽器原生右鍵選單，輸入欄保留複製貼上；自訂選單另逐項登記",
+   "test": "test/ui/nomenu.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/pages/onboard/onboard.js|blockContextMenu(document)",
+   "kind": "contextmenu",
+   "file": "ui/pages/onboard/onboard.js",
+   "anchor": "blockContextMenu(document)",
+   "status": "例外",
+   "note": "擋瀏覽器原生右鍵選單，輸入欄保留複製貼上；自訂選單另逐項登記",
+   "test": "test/ui/nomenu.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/pages/panel/panel.js|blockContextMenu(document)",
+   "kind": "contextmenu",
+   "file": "ui/pages/panel/panel.js",
+   "anchor": "blockContextMenu(document)",
+   "status": "例外",
+   "note": "擋瀏覽器原生右鍵選單，輸入欄保留複製貼上；自訂選單另逐項登記",
+   "test": "test/ui/nomenu.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/pages/setup-progress/setup-progress.js|blockContextMenu(document)",
+   "kind": "contextmenu",
+   "file": "ui/pages/setup-progress/setup-progress.js",
+   "anchor": "blockContextMenu(document)",
+   "status": "例外",
+   "note": "擋瀏覽器原生右鍵選單，輸入欄保留複製貼上；自訂選單另逐項登記",
+   "test": "test/ui/nomenu.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/pages/shot/shot.js|addEventListener('contextmenu', e => { e.preventDefault(); cancel() })",
+   "kind": "contextmenu",
+   "file": "ui/pages/shot/shot.js",
+   "anchor": "addEventListener('contextmenu', e => { e.preventDefault(); cancel() })",
+   "status": "例外",
+   "note": "截圖頁右鍵取消，另有 Esc 取消；寬版觸控不走截圖框選",
+   "test": "test/ui/shot.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/pages/toast/toast.js|blockContextMenu(document)",
+   "kind": "contextmenu",
+   "file": "ui/pages/toast/toast.js",
+   "anchor": "blockContextMenu(document)",
+   "status": "例外",
+   "note": "擋瀏覽器原生右鍵選單，輸入欄保留複製貼上；自訂選單另逐項登記",
+   "test": "test/ui/nomenu.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/parts/account-card.mjs|@contextmenu.prevent",
+   "kind": "contextmenu",
+   "file": "ui/parts/account-card.mjs",
+   "anchor": "@contextmenu.prevent",
+   "status": "已有觸控替代",
+   "note": "長按顯示額度回報時間，contextmenu 只擋系統選單",
+   "test": "test/ui/account-card-2698.test.mjs"
+  },
+  {
+   "key": "contextmenu|ui/parts/ask-box.mjs|@contextmenu.prevent",
+   "kind": "contextmenu",
+   "file": "ui/parts/ask-box.mjs",
+   "anchor": "@contextmenu.prevent",
+   "status": "已有觸控替代",
+   "note": "長按（pointerdown 計時）與右鍵同一動作，contextmenu 只擋系統選單",
+   "test": "test/ui/ask-box.test.mjs"
+  },
+  {
+   "key": "drag|ui/lib/roster/row-press.mjs|onDragstart: () => press.up()",
+   "kind": "drag",
+   "file": "ui/lib/roster/row-press.mjs",
+   "anchor": "onDragstart: () => press.up()",
+   "status": "例外",
+   "note": "拖曳起手取消長按計時，不是拖曳功能本身",
+   "test": "test/ui/list-row-long-press-3184.test.mjs"
+  },
+  {
+   "key": "drag|ui/pages/list/list.html|:draggable=\"dimTab === 'device' && d.key !== selfNode\"",
+   "kind": "drag",
+   "file": "ui/pages/list/list.html",
+   "anchor": ":draggable=\"dimTab === 'device' && d.key !== selfNode\"",
+   "status": "待補",
+   "note": "設備分頁拖曳排序只有鍵盤 Alt+上下替代，觸控拖不動（#3184）",
+   "test": "test/ui/device-tabs.test.mjs"
+  },
+  {
+   "key": "drag|ui/pages/list/list.html|@auxclick.middle.prevent=\"!isChatTabPinned(t.id) && closeChatTab(t.id)\"",
+   "kind": "drag",
+   "file": "ui/pages/list/list.html",
+   "anchor": "@auxclick.middle.prevent=\"!isChatTabPinned(t.id) && closeChatTab(t.id)\"",
+   "status": "已有觸控替代",
+   "note": "中鍵關分頁，長按選單與分頁關閉鈕同樣可關",
+   "test": "test/ui/list-row-long-press-3184.test.mjs"
+  },
+  {
+   "key": "drag|ui/pages/list/list.html|@dragend=\"clearDeviceDrag\"",
+   "kind": "drag",
+   "file": "ui/pages/list/list.html",
+   "anchor": "@dragend=\"clearDeviceDrag\"",
+   "status": "待補",
+   "note": "設備分頁拖曳排序只有鍵盤 Alt+上下替代，觸控拖不動（#3184）",
+   "test": "test/ui/device-tabs.test.mjs"
+  },
+  {
+   "key": "drag|ui/pages/list/list.html|@dragend=\"onTabDragEnd\"",
+   "kind": "drag",
+   "file": "ui/pages/list/list.html",
+   "anchor": "@dragend=\"onTabDragEnd\"",
+   "status": "待補",
+   "note": "對話分頁拖曳排序無觸控替代，長按選單不能排序（#3184）",
+   "test": "test/ui/list-row-long-press-3184.test.mjs"
+  },
+  {
+   "key": "drag|ui/pages/list/list.html|@dragover=\"dimTab === 'device' && onDeviceDragOver(d.key, $event)\"",
+   "kind": "drag",
+   "file": "ui/pages/list/list.html",
+   "anchor": "@dragover=\"dimTab === 'device' && onDeviceDragOver(d.key, $event)\"",
+   "status": "待補",
+   "note": "設備分頁拖曳排序只有鍵盤 Alt+上下替代，觸控拖不動（#3184）",
+   "test": "test/ui/device-tabs.test.mjs"
+  },
+  {
+   "key": "drag|ui/pages/list/list.html|@dragover=\"onTabDragOver(t.id, $event)\"",
+   "kind": "drag",
+   "file": "ui/pages/list/list.html",
+   "anchor": "@dragover=\"onTabDragOver(t.id, $event)\"",
+   "status": "待補",
+   "note": "對話分頁拖曳排序無觸控替代，長按選單不能排序（#3184）",
+   "test": "test/ui/list-row-long-press-3184.test.mjs"
+  },
+  {
+   "key": "drag|ui/pages/list/list.html|@dragstart=\"onDeviceDragStart(d.key, $event)\"",
+   "kind": "drag",
+   "file": "ui/pages/list/list.html",
+   "anchor": "@dragstart=\"onDeviceDragStart(d.key, $event)\"",
+   "status": "待補",
+   "note": "設備分頁拖曳排序只有鍵盤 Alt+上下替代，觸控拖不動（#3184）",
+   "test": "test/ui/device-tabs.test.mjs"
+  },
+  {
+   "key": "drag|ui/pages/list/list.html|@dragstart=\"onTabDragStart(t.id, $event)\"",
+   "kind": "drag",
+   "file": "ui/pages/list/list.html",
+   "anchor": "@dragstart=\"onTabDragStart(t.id, $event)\"",
+   "status": "待補",
+   "note": "對話分頁拖曳排序無觸控替代，長按選單不能排序（#3184）",
+   "test": "test/ui/list-row-long-press-3184.test.mjs"
+  },
+  {
+   "key": "drag|ui/pages/list/list.html|@drop=\"dimTab === 'device' && onDeviceDrop(d.key, $event)\"",
+   "kind": "drag",
+   "file": "ui/pages/list/list.html",
+   "anchor": "@drop=\"dimTab === 'device' && onDeviceDrop(d.key, $event)\"",
+   "status": "待補",
+   "note": "設備分頁拖曳排序只有鍵盤 Alt+上下替代，觸控拖不動（#3184）",
+   "test": "test/ui/device-tabs.test.mjs"
+  },
+  {
+   "key": "drag|ui/pages/list/list.html|@drop=\"onTabDrop(t.id, $event)\"",
+   "kind": "drag",
+   "file": "ui/pages/list/list.html",
+   "anchor": "@drop=\"onTabDrop(t.id, $event)\"",
+   "status": "待補",
+   "note": "對話分頁拖曳排序無觸控替代，長按選單不能排序（#3184）",
+   "test": "test/ui/list-row-long-press-3184.test.mjs"
+  },
+  {
+   "key": "drag|ui/pages/list/list.html|draggable=\"true\" class=\"ctab\"",
+   "kind": "drag",
+   "file": "ui/pages/list/list.html",
+   "anchor": "draggable=\"true\" class=\"ctab\"",
+   "status": "待補",
+   "note": "對話分頁拖曳排序無觸控替代，長按選單不能排序（#3184）",
+   "test": "test/ui/list-row-long-press-3184.test.mjs"
+  },
+  {
+   "key": "drag|ui/parts/device-list.mjs|@dragend=\"$emit('drag-end')\"",
+   "kind": "drag",
+   "file": "ui/parts/device-list.mjs",
+   "anchor": "@dragend=\"$emit('drag-end')\"",
+   "status": "已有觸控替代",
+   "note": "把手另有指標拖曳（grip pointer）與鍵盤上下鍵排序",
+   "test": "test/ui/device-list.test.mjs"
+  },
+  {
+   "key": "drag|ui/parts/device-list.mjs|@dragover=\"$emit('drag-over', d.key, $event)\"",
+   "kind": "drag",
+   "file": "ui/parts/device-list.mjs",
+   "anchor": "@dragover=\"$emit('drag-over', d.key, $event)\"",
+   "status": "已有觸控替代",
+   "note": "把手另有指標拖曳（grip pointer）與鍵盤上下鍵排序",
+   "test": "test/ui/device-list.test.mjs"
+  },
+  {
+   "key": "drag|ui/parts/device-list.mjs|@dragstart=\"$emit('drag-start', d.key, $event)\"",
+   "kind": "drag",
+   "file": "ui/parts/device-list.mjs",
+   "anchor": "@dragstart=\"$emit('drag-start', d.key, $event)\"",
+   "status": "已有觸控替代",
+   "note": "把手另有指標拖曳（grip pointer）與鍵盤上下鍵排序",
+   "test": "test/ui/device-list.test.mjs"
+  },
+  {
+   "key": "drag|ui/parts/device-list.mjs|@drop=\"$emit('drag-drop', d.key, $event)\"",
+   "kind": "drag",
+   "file": "ui/parts/device-list.mjs",
+   "anchor": "@drop=\"$emit('drag-drop', d.key, $event)\"",
+   "status": "已有觸控替代",
+   "note": "把手另有指標拖曳（grip pointer）與鍵盤上下鍵排序",
+   "test": "test/ui/device-list.test.mjs"
+  },
+  {
+   "key": "drag|ui/parts/device-list.mjs|draggable=\"true\" class=\"dv-grip\"",
+   "kind": "drag",
+   "file": "ui/parts/device-list.mjs",
+   "anchor": "draggable=\"true\" class=\"dv-grip\"",
+   "status": "已有觸控替代",
+   "note": "把手另有指標拖曳（grip pointer）與鍵盤上下鍵排序",
+   "test": "test/ui/device-list.test.mjs"
+  },
+  {
+   "key": "hover|ui/lib/chat/chatpane/template.mjs|@pointerenter=\"opHold\"",
+   "kind": "hover",
+   "file": "ui/lib/chat/chatpane/template.mjs",
+   "anchor": "@pointerenter=\"opHold\"",
+   "status": "已有觸控替代",
+   "note": "觸控按下（pointerdown）同樣暫停，hover 不是唯一入口",
+   "test": "test/ui/bar-wiring.test.mjs"
+  },
+  {
+   "key": "hover|ui/lib/chat/msg-menu.mjs|@pointerenter=\"enter(it, $event)\"",
+   "kind": "hover",
+   "file": "ui/lib/chat/msg-menu.mjs",
+   "anchor": "@pointerenter=\"enter(it, $event)\"",
+   "status": "已有觸控替代",
+   "note": "點按選單項同樣選取，hover 只移焦點",
+   "test": "test/ui/msg-menu-3634.test.mjs"
+  },
+  {
+   "key": "hover|ui/lib/partner/partner-ops-ui.mjs|@mouseenter=\"hold(it.id)\"",
+   "kind": "hover",
+   "file": "ui/lib/partner/partner-ops-ui.mjs",
+   "anchor": "@mouseenter=\"hold(it.id)\"",
+   "status": "例外",
+   "note": "hover 只是暫停狀態列自動消失倒數，文字本來就可見",
+   "test": "test/ui/partner-ops-ui.test.mjs"
+  },
+  {
+   "key": "hover|ui/lib/usage/usage-bar.mjs|@mouseenter=\"dismissed = false\"",
+   "kind": "hover",
+   "file": "ui/lib/usage/usage-bar.mjs",
+   "anchor": "@mouseenter=\"dismissed = false\"",
+   "status": "例外",
+   "note": "滑入只是解除收起狀態，額度內容點按聚焦可看",
+   "test": "test/ui/usage-bar-2708.test.mjs"
+  },
+  {
+   "key": "hover|ui/pages/list/list.html|@mouseenter=\"subEvent('hover')\"",
+   "kind": "hover",
+   "file": "ui/pages/list/list.html",
+   "anchor": "@mouseenter=\"subEvent('hover')\"",
+   "status": "已有觸控替代",
+   "note": "點按同樣開關子選單（@click subEvent），hover 只是滑鼠捷徑",
+   "test": "test/ui/buddy-menu-transport-3185.test.mjs"
+  },
+  {
+   "key": "hover|ui/pages/list/list.html|@mouseenter=\"subEvent('hover')\"#2",
+   "kind": "hover",
+   "file": "ui/pages/list/list.html",
+   "anchor": "@mouseenter=\"subEvent('hover')\"",
+   "status": "已有觸控替代",
+   "note": "點按同樣開關子選單（@click subEvent），hover 只是滑鼠捷徑",
+   "test": "test/ui/buddy-menu-transport-3185.test.mjs"
+  },
+  {
+   "key": "hover|ui/parts/account-card.mjs|@pointerenter=\"hoverIn(b.node, $event)\"",
+   "kind": "hover",
+   "file": "ui/parts/account-card.mjs",
+   "anchor": "@pointerenter=\"hoverIn(b.node, $event)\"",
+   "status": "已有觸控替代",
+   "note": "長按顯示額度回報時間",
+   "test": "test/ui/account-card-2698.test.mjs"
+  },
+  {
+   "key": "hover|ui/parts/style-shell.css|.login-skip:hover",
+   "kind": "hover",
+   "file": "ui/parts/style-shell.css",
+   "anchor": ".login-skip:hover",
+   "status": "例外",
+   "note": "按鈕本來就可見，hover 只把不透明度補滿",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "hover|ui/parts/style-shell.css|.me-dp:hover::after,.me-dp:focus-visible::after",
+   "kind": "hover",
+   "file": "ui/parts/style-shell.css",
+   "anchor": ".me-dp:hover::after,.me-dp:focus-visible::after",
+   "status": "例外",
+   "note": "提示重複按鈕 aria-label「點一下換大頭貼」，聚焦也顯示",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "hover|ui/themes/base/group.css|.msg:hover .m-act,.msg:focus-within .m-act",
+   "kind": "hover",
+   "file": "ui/themes/base/group.css",
+   "anchor": ".msg:hover .m-act,.msg:focus-within .m-act",
+   "status": "已有觸控替代",
+   "note": "hover:none 時點訊息（act-on）顯示同一列",
+   "test": "test/ui/group-msg-actions.test.mjs"
+  },
+  {
+   "key": "hover|ui/themes/base/kit.css|.asn-hover-host:hover>.asn-hover-tip,.asn-hover-host:focus-within>.asn-hover-tip",
+   "kind": "hover",
+   "file": "ui/themes/base/kit.css",
+   "anchor": ".asn-hover-host:hover>.asn-hover-tip,.asn-hover-host:focus-within>.asn-hover-tip",
+   "status": "已有觸控替代",
+   "note": "宿主可聚焦，點按聚焦（focus-within）顯示同一提示",
+   "test": "test/ui/hover-tip-2724.test.mjs"
+  },
+  {
+   "key": "hover|ui/themes/base/style.css|.usage-tokens:hover .usage-pop,.usage-tokens:focus .usage-pop,.usage-tokens:focus-within .",
+   "kind": "hover",
+   "file": "ui/themes/base/style.css",
+   "anchor": ".usage-tokens:hover .usage-pop,.usage-tokens:focus .usage-pop,.usage-tokens:focus-within .",
+   "status": "已有觸控替代",
+   "note": "可聚焦，點按聚焦顯示同一額度卡；手機另有標題與抽屜",
+   "test": "test/ui/usage-bar-2708.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/chat/actionbar.mjs|<button title=\"it.ok === false ? it.reason : ''\">",
+   "kind": "title",
+   "file": "ui/lib/chat/actionbar.mjs",
+   "anchor": "<button title=\"it.ok === false ? it.reason : ''\">",
+   "status": "變灰說明",
+   "note": "不能按時變灰，原因有可見小字且 aria-describedby 指到它，title 只是重複",
+   "test": "test/ui/actionbar.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/chat/actionbar.mjs|<button title=\"it.ok === false ? it.reason : ''\">#2",
+   "kind": "title",
+   "file": "ui/lib/chat/actionbar.mjs",
+   "anchor": "<button title=\"it.ok === false ? it.reason : ''\">",
+   "status": "變灰說明",
+   "note": "不能按時變灰，原因有可見小字且 aria-describedby 指到它，title 只是重複",
+   "test": "test/ui/actionbar.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/chat/chatpane/template.mjs|<button class=\"dup-close\" title=\"dupCloseLabel(w.n)\">",
+   "kind": "title",
+   "file": "ui/lib/chat/chatpane/template.mjs",
+   "anchor": "<button class=\"dup-close\" title=\"dupCloseLabel(w.n)\">",
+   "status": "例外",
+   "note": "title 重複可見文字，截斷時才補全，不靠它傳新資訊",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/chat/chatpane/template.mjs|<button class=\"quote\" title=\"'跳到原訊息：' + plain(msgQuote(m).excerpt)\">",
+   "kind": "title",
+   "file": "ui/lib/chat/chatpane/template.mjs",
+   "anchor": "<button class=\"quote\" title=\"'跳到原訊息：' + plain(msgQuote(m).excerpt)\">",
+   "status": "例外",
+   "note": "title 重複可見文字，截斷時才補全，不靠它傳新資訊",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/chat/chatpane/template.mjs|<button title=\"code\">",
+   "kind": "title",
+   "file": "ui/lib/chat/chatpane/template.mjs",
+   "anchor": "<button title=\"code\">",
+   "status": "待補",
+   "note": "表情代碼只在 title，觸控看不到代碼（#3184）",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/chat/chatpane/template.mjs|<button title=\"code\">#2",
+   "kind": "title",
+   "file": "ui/lib/chat/chatpane/template.mjs",
+   "anchor": "<button title=\"code\">",
+   "status": "待補",
+   "note": "表情代碼只在 title，觸控看不到代碼（#3184）",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/chat/chatpane/template.mjs|<img class=\"pv-img\" title=\"pvTall ? '滾輪往下看，按住 Ctrl 滾輪縮放；雙擊看整張' : '滾輪或雙指縮放，放大後可以拖曳；雙擊放大或還原'",
+   "kind": "title",
+   "file": "ui/lib/chat/chatpane/template.mjs",
+   "anchor": "<img class=\"pv-img\" title=\"pvTall ? '滾輪往下看，按住 Ctrl 滾輪縮放；雙擊看整張' : '滾輪或雙指縮放，放大後可以拖曳；雙擊放大或還原'",
+   "status": "待補",
+   "note": "縮放與拖曳操作說明只在 title，觸控看不到（#3184）",
+   "test": "test/ui/photo-zoom.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/chat/chatpane/template.mjs|<span class=\"bar-text\" title=\"barMsg.title\">",
+   "kind": "title",
+   "file": "ui/lib/chat/chatpane/template.mjs",
+   "anchor": "<span class=\"bar-text\" title=\"barMsg.title\">",
+   "status": "例外",
+   "note": "title 重複可見文字，截斷時才補全，不靠它傳新資訊",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/chat/chatpane/template.mjs|<span class=\"l-voice\" title=\"這則是通話中說的，辨識成文字後寄出\">",
+   "kind": "title",
+   "file": "ui/lib/chat/chatpane/template.mjs",
+   "anchor": "<span class=\"l-voice\" title=\"這則是通話中說的，辨識成文字後寄出\">",
+   "status": "待補",
+   "note": "可見標籤的補充說明只在 title，觸控看不到（#3184）",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/chat/chatpane/template.mjs|<span class=\"pv-name\" title=\"viewer.title\">",
+   "kind": "title",
+   "file": "ui/lib/chat/chatpane/template.mjs",
+   "anchor": "<span class=\"pv-name\" title=\"viewer.title\">",
+   "status": "例外",
+   "note": "title 重複可見文字，截斷時才補全，不靠它傳新資訊",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/chat/chatpane/template.mjs|<span class=\"read-n\" title=\"readTitle(m.rd)\">",
+   "kind": "title",
+   "file": "ui/lib/chat/chatpane/template.mjs",
+   "anchor": "<span class=\"read-n\" title=\"readTitle(m.rd)\">",
+   "status": "待補",
+   "note": "可見標籤的補充說明只在 title，觸控看不到（#3184）",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/chat/chatpane/template.mjs|<span class=\"voice-tag\" title=\"這則是通話中說的，辨識成文字後寄出\">",
+   "kind": "title",
+   "file": "ui/lib/chat/chatpane/template.mjs",
+   "anchor": "<span class=\"voice-tag\" title=\"這則是通話中說的，辨識成文字後寄出\">",
+   "status": "待補",
+   "note": "可見標籤的補充說明只在 title，觸控看不到（#3184）",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/chat/chatpane/template.mjs|<span class=\"wake-tag\" title=\"w.offline ? '目前離線，上線後會看到' : w.off ? '不通知' : ''\">",
+   "kind": "title",
+   "file": "ui/lib/chat/chatpane/template.mjs",
+   "anchor": "<span class=\"wake-tag\" title=\"w.offline ? '目前離線，上線後會看到' : w.off ? '不通知' : ''\">",
+   "status": "待補",
+   "note": "可見標籤的補充說明只在 title，觸控看不到（#3184）",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/chat/chatpane/template.mjs|<span title=\"barMsg.title\">",
+   "kind": "title",
+   "file": "ui/lib/chat/chatpane/template.mjs",
+   "anchor": "<span title=\"barMsg.title\">",
+   "status": "例外",
+   "note": "title 重複可見文字，截斷時才補全，不靠它傳新資訊",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/chat/chatpane/template.mjs|<span title=\"barMsg.title\">#2",
+   "kind": "title",
+   "file": "ui/lib/chat/chatpane/template.mjs",
+   "anchor": "<span title=\"barMsg.title\">",
+   "status": "例外",
+   "note": "title 重複可見文字，截斷時才補全，不靠它傳新資訊",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/chat/msg-ref.mjs|<span class=\"msg-ref\" title=\"${esc(refTip('github', n, full))}\">",
+   "kind": "title",
+   "file": "ui/lib/chat/msg-ref.mjs",
+   "anchor": "<span class=\"msg-ref\" title=\"${esc(refTip('github', n, full))}\">",
+   "status": "已有觸控替代",
+   "note": "長按編號顯示同一提示",
+   "test": "test/ui/msg-ref.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/chat/msg-ref.mjs|<span class=\"msg-ref\" title=\"${esc(refTip(kind, n, repo))}\">",
+   "kind": "title",
+   "file": "ui/lib/chat/msg-ref.mjs",
+   "anchor": "<span class=\"msg-ref\" title=\"${esc(refTip(kind, n, repo))}\">",
+   "status": "已有觸控替代",
+   "note": "長按編號顯示同一提示",
+   "test": "test/ui/msg-ref.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/chat/text.mjs|<span class=\"emo\" title=\"${esc(m)}\">",
+   "kind": "title",
+   "file": "ui/lib/chat/text.mjs",
+   "anchor": "<span class=\"emo\" title=\"${esc(m)}\">",
+   "status": "待補",
+   "note": "表情代碼只在 title，觸控看不到代碼（#3184）",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/core/ui-kit.mjs|<button class=\"asn-btn asn-seg\" title=\"o.title || null\">",
+   "kind": "title",
+   "file": "ui/lib/core/ui-kit.mjs",
+   "anchor": "<button class=\"asn-btn asn-seg\" title=\"o.title || null\">",
+   "status": "待補",
+   "note": "分段鈕停用原因只在 title，觸控看不到（#3184）",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/rooms/group-sheet.mjs|<asn-button title=\"flow.canRename() ? null : '先把名稱改成別的（不能空白）'\">",
+   "kind": "title",
+   "file": "ui/lib/rooms/group-sheet.mjs",
+   "anchor": "<asn-button title=\"flow.canRename() ? null : '先把名稱改成別的（不能空白）'\">",
+   "status": "待補",
+   "note": "改名鈕變灰時原因只在 title，觸控看不到（#3184）",
+   "test": "test/ui/group-sheet-dialog-4382.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/term/open-wait-pane.mjs|<asn-button title=\"INPUT_TIP\">",
+   "kind": "title",
+   "file": "ui/lib/term/open-wait-pane.mjs",
+   "anchor": "<asn-button title=\"INPUT_TIP\">",
+   "status": "待補",
+   "note": "輸入鈕的補充說明只在 title，觸控看不到（#3184）",
+   "test": "test/ui/open-wait-remote-3786.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/usage/usage-bar.mjs|<span class=\"usage-acct\" title=\"view.account.email\">",
+   "kind": "title",
+   "file": "ui/lib/usage/usage-bar.mjs",
+   "anchor": "<span class=\"usage-acct\" title=\"view.account.email\">",
+   "status": "已有觸控替代",
+   "note": "寬版點按聚焦看 hover 提示卡，手機版 title 換成抽屜或可見文字",
+   "test": "test/ui/usage-bar-2708.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/usage/usage-bar.mjs|<span class=\"usage-item usage-compact\" title=\"phone ? view.compact.title : null\">",
+   "kind": "title",
+   "file": "ui/lib/usage/usage-bar.mjs",
+   "anchor": "<span class=\"usage-item usage-compact\" title=\"phone ? view.compact.title : null\">",
+   "status": "已有觸控替代",
+   "note": "寬版點按聚焦看 hover 提示卡，手機版 title 換成抽屜或可見文字",
+   "test": "test/ui/usage-bar-2708.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/usage/usage-bar.mjs|<span class=\"usage-item usage-ctx\" title=\"phone ? view.ctx.title : null\">",
+   "kind": "title",
+   "file": "ui/lib/usage/usage-bar.mjs",
+   "anchor": "<span class=\"usage-item usage-ctx\" title=\"phone ? view.ctx.title : null\">",
+   "status": "已有觸控替代",
+   "note": "寬版點按聚焦看 hover 提示卡，手機版 title 換成抽屜或可見文字",
+   "test": "test/ui/usage-bar-2708.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/usage/usage-bar.mjs|<span class=\"usage-item usage-tokens\" title=\"phone ? (view.stale ? view.stale.title : view",
+   "kind": "title",
+   "file": "ui/lib/usage/usage-bar.mjs",
+   "anchor": "<span class=\"usage-item usage-tokens\" title=\"phone ? (view.stale ? view.stale.title : view",
+   "status": "已有觸控替代",
+   "note": "寬版點按聚焦看 hover 提示卡，手機版 title 換成抽屜或可見文字",
+   "test": "test/ui/usage-bar-2708.test.mjs"
+  },
+  {
+   "key": "title|ui/pages/list/list.html|<button class=\"pdevice\" title=\"launchDisableReason(d.key) || d.label\">",
+   "kind": "title",
+   "file": "ui/pages/list/list.html",
+   "anchor": "<button class=\"pdevice\" title=\"launchDisableReason(d.key) || d.label\">",
+   "status": "變灰說明",
+   "note": "不能選時變灰停用，原因有可見小字，title 只是重複",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/pages/list/list.html|<button title=\"buddyModelItem.reason\">",
+   "kind": "title",
+   "file": "ui/pages/list/list.html",
+   "anchor": "<button title=\"buddyModelItem.reason\">",
+   "status": "變灰說明",
+   "note": "不能按時變灰，原因有可見小字且 aria-describedby 指到它，title 只是重複",
+   "test": "test/ui/actionbar.test.mjs"
+  },
+  {
+   "key": "title|ui/pages/list/list.html|<button title=\"buddyModelWhy\">",
+   "kind": "title",
+   "file": "ui/pages/list/list.html",
+   "anchor": "<button title=\"buddyModelWhy\">",
+   "status": "變灰說明",
+   "note": "不能按時變灰，原因有可見小字且 aria-describedby 指到它，title 只是重複",
+   "test": "test/ui/actionbar.test.mjs"
+  },
+  {
+   "key": "title|ui/pages/list/list.html|<button title=\"buddyPin.why\">",
+   "kind": "title",
+   "file": "ui/pages/list/list.html",
+   "anchor": "<button title=\"buddyPin.why\">",
+   "status": "變灰說明",
+   "note": "不能按時變灰，原因有可見小字且 aria-describedby 指到它，title 只是重複",
+   "test": "test/ui/actionbar.test.mjs"
+  },
+  {
+   "key": "title|ui/pages/list/list.html|<button title=\"buddySlots.window.reason\">",
+   "kind": "title",
+   "file": "ui/pages/list/list.html",
+   "anchor": "<button title=\"buddySlots.window.reason\">",
+   "status": "變灰說明",
+   "note": "不能按時變灰，原因有可見小字且 aria-describedby 指到它，title 只是重複",
+   "test": "test/ui/actionbar.test.mjs"
+  },
+  {
+   "key": "title|ui/pages/list/list.html|<button title=\"it.reason\">",
+   "kind": "title",
+   "file": "ui/pages/list/list.html",
+   "anchor": "<button title=\"it.reason\">",
+   "status": "變灰說明",
+   "note": "不能按時變灰，原因有可見小字且 aria-describedby 指到它，title 只是重複",
+   "test": "test/ui/actionbar.test.mjs"
+  },
+  {
+   "key": "title|ui/pages/list/list.html|<button title=\"roomPin.why\">",
+   "kind": "title",
+   "file": "ui/pages/list/list.html",
+   "anchor": "<button title=\"roomPin.why\">",
+   "status": "變灰說明",
+   "note": "不能按時變灰，原因有可見小字且 aria-describedby 指到它，title 只是重複",
+   "test": "test/ui/actionbar.test.mjs"
+  },
+  {
+   "key": "title|ui/pages/list/list.html|<iframe class=\"hero-page\" title=\"a.title\">",
+   "kind": "title",
+   "file": "ui/pages/list/list.html",
+   "anchor": "<iframe class=\"hero-page\" title=\"a.title\">",
+   "status": "例外",
+   "note": "iframe 的無障礙名稱，不是 hover 提示",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/pages/list/list.html|<span class=\"asn-new\" title=\"這台的 ASN 不是最新版\">",
+   "kind": "title",
+   "file": "ui/pages/list/list.html",
+   "anchor": "<span class=\"asn-new\" title=\"這台的 ASN 不是最新版\">",
+   "status": "待補",
+   "note": "可見標籤的補充說明只在 title，觸控看不到（#3184）",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/pages/list/list.html|<span class=\"asn-upd\" title=\"remoteBtn(g.node).title\">",
+   "kind": "title",
+   "file": "ui/pages/list/list.html",
+   "anchor": "<span class=\"asn-upd\" title=\"remoteBtn(g.node).title\">",
+   "status": "待補",
+   "note": "表情代碼只在 title，觸控看不到代碼（#3184）",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/pages/list/list.html|<span class=\"b-ctx danger b-elev\" title=\"elevatedBadge(c).tip\">",
+   "kind": "title",
+   "file": "ui/pages/list/list.html",
+   "anchor": "<span class=\"b-ctx danger b-elev\" title=\"elevatedBadge(c).tip\">",
+   "status": "待補",
+   "note": "可見標籤的補充說明只在 title，觸控看不到（#3184）",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/account-card.mjs|<span class=\"asn-acct-devlabel asn-acct-cloudname\" title=\"cloud.label\">",
+   "kind": "title",
+   "file": "ui/parts/account-card.mjs",
+   "anchor": "<span class=\"asn-acct-devlabel asn-acct-cloudname\" title=\"cloud.label\">",
+   "status": "例外",
+   "note": "title 重複可見文字，截斷時才補全，不靠它傳新資訊",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/account-card.mjs|<span class=\"asn-acct-devlabel asn-acct-cloudtitle\" title=\"cloudTitle\">",
+   "kind": "title",
+   "file": "ui/parts/account-card.mjs",
+   "anchor": "<span class=\"asn-acct-devlabel asn-acct-cloudtitle\" title=\"cloudTitle\">",
+   "status": "例外",
+   "note": "title 重複可見文字，截斷時才補全，不靠它傳新資訊",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/account-card.mjs|<span class=\"asn-acct-mail\" title=\"acct.account\">",
+   "kind": "title",
+   "file": "ui/parts/account-card.mjs",
+   "anchor": "<span class=\"asn-acct-mail\" title=\"acct.account\">",
+   "status": "例外",
+   "note": "title 重複可見文字，截斷時才補全，不靠它傳新資訊",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/cloud-claim.mjs|<span class=\"cch-state\" title=\"r.note\">",
+   "kind": "title",
+   "file": "ui/parts/cloud-claim.mjs",
+   "anchor": "<span class=\"cch-state\" title=\"r.note\">",
+   "status": "例外",
+   "note": "title 重複可見文字，截斷時才補全，不靠它傳新資訊",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/cloud-panel.mjs|<small title=\"r.title\">",
+   "kind": "title",
+   "file": "ui/parts/cloud-panel.mjs",
+   "anchor": "<small title=\"r.title\">",
+   "status": "待補",
+   "note": "狀態小字的完整說明只在 title，觸控看不到（#3184）",
+   "test": "test/ui/cloud-panel.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/cloud-panel.mjs|<small title=\"r.title\">#2",
+   "kind": "title",
+   "file": "ui/parts/cloud-panel.mjs",
+   "anchor": "<small title=\"r.title\">",
+   "status": "待補",
+   "note": "狀態小字的完整說明只在 title，觸控看不到（#3184）",
+   "test": "test/ui/cloud-panel.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/phone-frame.mjs|<button title=\"labelOf(t)\">",
+   "kind": "title",
+   "file": "ui/parts/phone-frame.mjs",
+   "anchor": "<button title=\"labelOf(t)\">",
+   "status": "待補",
+   "note": "分頁鈕只有圖示，名稱只在 title，無 aria-label（#3184）",
+   "test": "test/ui/phone-frame-3498.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/urls-drawer.mjs|<button class=\"m-ops-item\" title=\"it.full\">",
+   "kind": "title",
+   "file": "ui/parts/urls-drawer.mjs",
+   "anchor": "<button class=\"m-ops-item\" title=\"it.full\">",
+   "status": "例外",
+   "note": "title 重複可見文字，截斷時才補全，不靠它傳新資訊",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  }
+ ]
+}
