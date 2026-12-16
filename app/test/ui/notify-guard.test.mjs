@@ -27,7 +27,7 @@ function walk(dir, out = []) {
 }
 
 export function importsOf(src) {
-  return [...src.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)['"]([^'"]+)['"]/g)].map(m => m[1])
+  return [...src.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s*)['"`]([^'"`]+)['"`]/g)].map(m => m[1])
 }
 
 const DRAWING = {
@@ -40,14 +40,15 @@ export function bypassImports(src, fromDir, target) {
   const drawing = DRAWING[target]
   if (!drawing) return false
   const hits = spec => spec.startsWith('.') && rel(path.resolve(fromDir, spec)) === target
-  for (const m of src.matchAll(/\b(?:import|export)\s+([^'";]*?)\s+from\s+['"]([^'"]+)['"]/g)) {
+  const clean = src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|\s)\/\/.*$/gm, '$1')
+  for (const m of clean.matchAll(/\b(?:import|export)\s*(\{[^}]*\}|\*(?:\s+as\s+[\w$]+)?|[\w$]+(?:\s*,\s*(?:\{[^}]*\}|\*\s+as\s+[\w$]+))?)\s*from\s*['"`]([^'"`]+)['"`]/g)) {
     if (!hits(m[2])) continue
     const named = /^\{([\s\S]*)\}$/.exec(m[1].trim())
     if (!named) return true
-    const names = named[1].split(',').map(s => s.trim().split(/\s+as\s+/)[0].trim()).filter(Boolean)
+    const names = named[1].split(',').map(s => s.trim().split(/\s+as\s+/)[0].trim().replace(/^['"`]|['"`]$/g, '')).filter(Boolean)
     if (names.some(n => drawing.has(n))) return true
   }
-  for (const m of src.matchAll(/\bimport\s*(?:\(\s*)?['"]([^'"]+)['"]/g)) {
+  for (const m of clean.matchAll(/\bimport\s*(?:\(\s*)?['"`]([^'"`]+)['"`]/g)) {
     if (hits(m[1])) return true
   }
   return false
@@ -229,4 +230,22 @@ test('#4359 只匯入常數不算繞道：partner-ops 只拿 HANDOVER_PATH_MARK 
   assert.deepEqual(dynamic['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '動態匯入照算繞道')
   const other = scanBypass([page], () => "import { createBarStatus } from '../../lib/chat/chatpane/pane-bar.mjs'\nimport { BAR_PRIORITY } from '../../lib/status/bar-status.mjs'")
   assert.deepEqual(other['ui/lib/status/bar-status.mjs'], [], '同名函式從別的檔匯入不算用到底層')
+  const stringName = scanBypass([page], () => `import { "createBarStatus" as mk } from '../../lib/status/bar-status.mjs'`)
+  assert.deepEqual(stringName['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '字串名匯入畫底部條的函式仍是繞道')
+  const commentInBraces = scanBypass([page], () => "import {/*x*/ createBarStatus} from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(commentInBraces['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '大括號裡夾註解匯入畫底部條的函式仍是繞道')
+  const reexport = scanBypass([page], () => "export { createBarStatus } from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(reexport['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '轉匯出畫底部條的函式仍是繞道')
+  const reexportStringName = scanBypass([page], () => `export { "createBarStatus" as mk } from '../../lib/status/bar-status.mjs'`)
+  assert.deepEqual(reexportStringName['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '字串名轉匯出畫底部條的函式仍是繞道')
+  const backtickDynamic = scanBypass([page], () => 'const bar = await import(`../../lib/status/bar-status.mjs`)')
+  assert.deepEqual(backtickDynamic['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '反引號動態匯入照算繞道')
+  const noSpace = scanBypass([page], () => "import{createBarStatus}from'../../lib/status/bar-status.mjs'")
+  assert.deepEqual(noSpace['ui/lib/status/bar-status.mjs'], ['ui/pages/x/new.mjs'], '無空白的匯入句照算繞道')
+  const noSpaceConstant = scanBypass([page], () => "import{BAR_PRIORITY}from'../../lib/status/bar-status.mjs'")
+  assert.deepEqual(noSpaceConstant['ui/lib/status/bar-status.mjs'], [], '無空白匯入常數不算繞道')
+  const stringConstant = scanBypass([page], () => `import { "BAR_PRIORITY" as p } from '../../lib/status/bar-status.mjs'`)
+  assert.deepEqual(stringConstant['ui/lib/status/bar-status.mjs'], [], '字串名匯入常數不算繞道')
+  const commentConstant = scanBypass([page], () => "import {/*x*/ BAR_PRIORITY} from '../../lib/status/bar-status.mjs'")
+  assert.deepEqual(commentConstant['ui/lib/status/bar-status.mjs'], [], '大括號裡夾註解匯入常數不算繞道')
 })
