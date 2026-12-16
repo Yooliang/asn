@@ -44,7 +44,7 @@ fn 取請求前先過閘_處理順序固定() {
 fn 授權代理從不上傳設備公鑰_上傳只在配對命令() {
     assert!(!AGENT.contains("publish"));
     assert!(!RUN.contains("publish"));
-    assert_eq!(PAIR_CMD.matches("live::publish(").count(), 1);
+    assert_eq!(PAIR_CMD.matches("key_bind::publish_once(").count(), 1);
     let pair_branch = body_of(PAIR_CMD, "pub fn execute(");
     assert!(at(pair_branch, "(s.publish)()") > at(pair_branch, "PairCmd::Pair =>"));
     assert!(at(pair_branch, "(s.publish)()") < at(pair_branch, "record::issue("), "上傳成功才發碼");
