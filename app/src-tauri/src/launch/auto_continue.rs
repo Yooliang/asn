@@ -120,7 +120,11 @@ impl AutoContinue {
         }
     }
 
-    /// 視窗不在了就忘掉
+    #[cfg(any(headless_term, test))]
+    pub(crate) fn held(&self, row: &str, now: u64) -> bool {
+        self.rows.contains_key(row) && !self.pending(row, now)
+    }
+
     pub(crate) fn retain(&mut self, rows: &[&str]) {
         self.rows.retain(|id, _| rows.contains(&id.as_str()));
     }
