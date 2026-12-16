@@ -16,6 +16,7 @@ import { REPLACE_TEXT } from '../lib/device/device-replace.mjs'
 import { ADD_TEXT } from '../lib/account/add-device.mjs'
 import { useStack } from './layout.mjs'
 import { AsnDeviceAuth, AsnDeviceTabs, showsAuth } from './device-auth.mjs'
+import { authWant, takeAuthWant } from '../lib/device/auth-jump.mjs'
 import { AsnDeviceBuddy } from './device-buddy.mjs'
 import { AsnDeviceDesk } from './device-desk.mjs'
 import { AsnPageHead } from './page-head.mjs'
@@ -80,6 +81,8 @@ export const AsnDeviceDetail = {
     const current = computed(() => props.pane || (picked.value === 'auth' && authShown.value ? 'auth' : 'info'))
     const pick = v => { picked.value = v; emit('pane', v) }
     watch(() => props.dev.key, () => { allShown.value = false; picked.value = 'info' })
+    const want = authWant()
+    watch(() => [want.wantedDevice, props.dev.key, authShown.value], () => { if (takeAuthWant(want, props.dev.key, authShown.value)) pick('auth') }, { immediate: true })
     const shownBuddies = computed(() => (allShown.value ? props.dev.buddies ?? [] : (props.dev.buddies ?? []).slice(0, DETAIL_BUDDIES_SHOWN)))
     return { ADD_TEXT, stack, act, renameText, mmOpen, mmEmail, mmKey, curCanRemove, curCanShowBack, dnBad, asnShown, buddiesShown, fingerShown, allShown, shownBuddies, authShown, current, pick, BUDDIES_SHOWN: DETAIL_BUDDIES_SHOWN, IDENTITY_TEXT, ACTION_TEXT, DEVICE_DETAIL_TEXT, DEVICE_TEXT, NAME_MAX, deviceNameError }
   },

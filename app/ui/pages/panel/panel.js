@@ -77,7 +77,7 @@ const app = createApp({
     const cloudClaim = createCloudClaim({ api: cloudApi, reactive })
     const device = usePanelDevice({ kind, key, devices: computed(() => withCloudKeys(devices.value, cloudClaim)), openChat: id => emit('asn:cmd', { op: 'open-chat', id }), rel: releases, loadRel: reloadReleases })
     const avatarOf = f => avatarSrc(f, { avatars: avatars.value })
-    eventHub.subscribe('asn:panel', p => { if (p.kind === kind) { key.value = p.key; document.title = panelTitle(kind, p.key) } })
+    eventHub.subscribe('asn:panel', p => { if (p.kind !== kind) return; key.value = p.key; document.title = panelTitle(kind, p.key); if (p.node) device.aim(p.node) })
     eventHub.subscribe('asn:settings', s => { settings.value = s; localMsg.value = '' })
     eventHub.subscribe('asn:state', s => { snap.value = s })
     eventHub.subscribe('asn:avatar-style', syncAvatarStyle)
