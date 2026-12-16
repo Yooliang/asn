@@ -9,7 +9,7 @@ import { createVoiceHold } from '../../lib/mobile/phone-dictation.mjs'
 import { notifyPlan } from '../../lib/mobile/mobile.mjs'
 import { notifyToast } from '../../lib/notice/toast-notify.mjs'
 
-const { computed, ref, watch, nextTick } = Vue
+const { computed, nextTick, ref, watch } = Vue
 
 export const SHAKE_MS = 700
 export const NARROW_LIST_PANE_PROPS = Object.freeze({ showBack: false, shotApi: null, voice: null })
@@ -104,15 +104,32 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   })
   if (sheetNav) watch(() => sheetNav.nav.sheet, s => { if (!s) pushViewerRecord() })
 
-  const openOps = () => { if (!hasOps.value || usageOpen.value) return; void refreshOpsCtx(); opsOpen.value = true }
+  const opsSheet = sheetNav
+    ? bindSheetBack({ record: 'ops', nav: sheetNav.nav, push: sheetNav.push, gate: sheetNav.gate, isOpen: () => opsOpen.value, onBack: () => closeOps() })
+    : null
+  const openOps = () => {
+    if (!hasOps.value || usageOpen.value || (opsSheet && !opsSheet.open())) return
+    void refreshOpsCtx()
+    opsOpen.value = true
+  }
   const closeOps = () => { opsOpen.value = false }
+  const afterOpsRecord = run => {
+    if (sheetNav?.nav.sheet !== 'ops') { run(); return }
+    const stop = watch(() => sheetNav.nav.sheet, s => {
+      if (s === 'ops') return
+      stop()
+      void nextTick(run)
+    })
+  }
   function pickOps({ kind, key } = {}) {
     const f = friend.value
     closeOps()
     if (!f) return
-    if (kind === 'group') void openGroup(f.id, key)
-    else if (kind === 'op') runOp(f, key)
-    else if (kind === 'usage') openUsage()
+    afterOpsRecord(() => {
+      if (kind === 'group') void openGroup(f.id, key)
+      else if (kind === 'op') runOp(f, key)
+      else if (kind === 'usage') openUsage()
+    })
   }
   const wakeUp = () => { const f = friend.value; if (f) runOp(f, 'resume') }
   async function handover(id) {
