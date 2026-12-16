@@ -103,7 +103,7 @@ test('#4365 窄版停在對話時，對話窗格上方那一個宿主只畫詢�
   assert.equal(host.current().key, 'relogin_needed')
   assert.deepEqual([host.current('ask_pending').key, host.current('ask_pending').queued], ['ask_pending', 0])
   assert.equal(host.current('no_such'), null)
-  assert.match(jsSource('ui/pages/list/list.html'), /<\/asn-phone-chat-head>\s*<asn-banner-host only="ask_pending"><\/asn-banner-host>/)
+  assert.match(jsSource('ui/pages/list/list.html'), /<\/asn-phone-chat-head>\s*<asn-banner-host only="ask_pending context_near_full"><\/asn-banner-host>/)
 })
 
 test('#4365 只畫詢問入口的宿主掛起來之後，跟著橫幅出現與撤回', async t => {

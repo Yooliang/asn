@@ -10,6 +10,7 @@ import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
 import { createNarrowSwipe, narrowChatTransform, narrowNeighborKey, narrowPageOffset, narrowSettleLoop, narrowTrackIndex, narrowPagerTransform, narrowSwipeShift, narrowSwipeState } from '../../lib/roster/narrow-swipe.mjs'
 import { FOURTH_CHECK_MS, narrowFourthLabel } from '../../lib/roster/narrow-fourth.mjs'
 import { chatTabHint, createNarrowChatTab } from '../../lib/roster/narrow-chat-tab.mjs'
+import { rememberNarrowTab, narrowSaveTab } from '../../lib/roster/narrow-phone-frame.mjs'
 import { normalizeLastChat } from '../../lib/mobile/mobile-ops.mjs'
 import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
 import { FOURTH_SLOT, PAGER_SETTLE_MS, isNewNotice, noticeLastAt } from '../../lib/mobile/mobile.mjs'
@@ -47,7 +48,7 @@ import {
   autoCheck, autostart, chatPins, closeTo, devPrefs, frame, info, meStore, notifyPrefs, savedMe, showNowPlaying, skin, trayOk
 } from './startup-prefs.mjs'
 import {
-  asnLastMap, asnMap, cloudOnline, conn, core, dims, friends,friendsAct, hub, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, nodeFacts, nodeNames, nodeOrder, pane, rosterReady,
+  asnLastMap, asnMap, cloudOnline, conn, core, dims, friends,friendsAct, hub, launchUnseen, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, nodeFacts, nodeNames, nodeOrder, pane, rosterReady,
   tabFriend, ui, win
 } from './core-roster.mjs'
 import {
@@ -122,11 +123,18 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       }
       narrowFourth.leave({ run: () => { if (key === 'chats') { chatTab.open(); return } goTop(key); if (paneOnly.value === 'chat') backToList() } })
     }
+    if (isPhone) rememberNarrowTab({
+      saved: savedMe.navTab, pick: pickTop, list: backToList, watch,
+      now: () => narrowSaveTab(chatTab.showing(), topOf(tab.value)),
+      save: navTab => void patchWithFallback(meStore, { navTab }, { ...savedMe, navTab }).catch(e => console.warn('大分頁沒存起來', e)),
+    })
     const fourthTick = setInterval(() => narrowFourth.check(), FOURTH_CHECK_MS)
     const fourthVisible = () => { if (document.visibilityState === 'visible') narrowFourth.check() }
     document.addEventListener('visibilitychange', fourthVisible)
     onBeforeUnmount(() => { clearInterval(fourthTick); document.removeEventListener('visibilitychange', fourthVisible) })
     watch(() => noticeLastAt(friends.value), (at, before) => { if (isNewNotice(before, at)) narrowFourth.noticeArrived() })
+    watch(() => launchUnseen.st.unseen, on => { if (on) narrowFourth.noticeArrived() })
+    watch(() => [fourthViewing.value ? '' : topShown.value, launchUnseen.st.unseen], ([t]) => launchUnseen.viewing(t))
     watch(tab, t => {
       narrowFourth.forget()
       narrowFourth.check()

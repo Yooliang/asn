@@ -6,14 +6,16 @@ import { readUsageBar, writeUsageBar } from '../../lib/usage/usage-pref.mjs'
 import { setNarrowPhoneCss } from '../../lib/settings/phone-css.mjs'
 import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
 import { createVoiceHold } from '../../lib/mobile/phone-dictation.mjs'
+import { notifyPlan } from '../../lib/mobile/mobile.mjs'
+import { notifyToast } from '../../lib/notice/toast-notify.mjs'
 
-const { computed, ref, watch } = Vue
+const { computed, nextTick, ref, watch } = Vue
 
 export const SHAKE_MS = 700
 export const NARROW_LIST_PANE_PROPS = Object.freeze({ showBack: false, shotApi: null, voice: null })
 const NO_PROPS = Object.freeze({})
 
-export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, sheetNav = null, dict = null, call = null, isPhone = false, extraPhoneCss = () => false, deviceCss = () => false, selfNode = () => '' }) {
+export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, sheetNav = null, dict = null, call = null, isPhone = false, extraPhoneCss = () => false, deviceCss = () => false, selfNode = () => '', open = async () => {}, visible = () => true, log = m => console.info('[ASN]', m) }) {
   const friend = computed(() => (paneOnly.value === 'chat' ? mergedTabs.value.find(t => t.id === ui.active) ?? null : null))
   const pane = computed(() => (friend.value ? paneOf(friend.value.id) : null))
   const on = computed(() => friend.value !== null)
@@ -102,17 +104,45 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   })
   if (sheetNav) watch(() => sheetNav.nav.sheet, s => { if (!s) pushViewerRecord() })
 
-  const openOps = () => { if (!hasOps.value || usageOpen.value) return; void refreshOpsCtx(); opsOpen.value = true }
+  const opsSheet = sheetNav
+    ? bindSheetBack({ record: 'ops', nav: sheetNav.nav, push: sheetNav.push, gate: sheetNav.gate, isOpen: () => opsOpen.value, onBack: () => closeOps() })
+    : null
+  const openOps = () => {
+    if (!hasOps.value || usageOpen.value || (opsSheet && !opsSheet.open())) return
+    void refreshOpsCtx()
+    opsOpen.value = true
+  }
   const closeOps = () => { opsOpen.value = false }
+  const afterOpsRecord = run => {
+    if (sheetNav?.nav.sheet !== 'ops') { run(); return }
+    const stop = watch(() => sheetNav.nav.sheet, s => {
+      if (s === 'ops') return
+      stop()
+      void nextTick(run)
+    })
+  }
   function pickOps({ kind, key } = {}) {
     const f = friend.value
     closeOps()
     if (!f) return
-    if (kind === 'group') void openGroup(f.id, key)
-    else if (kind === 'op') runOp(f, key)
-    else if (kind === 'usage') openUsage()
+    afterOpsRecord(() => {
+      if (kind === 'group') void openGroup(f.id, key)
+      else if (kind === 'op') runOp(f, key)
+      else if (kind === 'usage') openUsage()
+    })
   }
   const wakeUp = () => { const f = friend.value; if (f) runOp(f, 'resume') }
+  async function handover(id) {
+    await open(id)
+    await sheetNav?.gate.whenSettled()
+    await nextTick()
+    const f = friend.value
+    if (f?.id !== id) { log(`換班接手：${id} 的對話沒有打開，停在原處`); return }
+    await refreshOpsCtx()
+    if (opsView.value.rows.find(r => r.key === 'handover')?.ok) runOp(f, 'handover')
+    else openOps()
+  }
+  const onNotice = n => { if (isPhone && notifyPlan(n, { foreground: visible() }).banner?.handover) notifyToast(n, {}, { onAction: () => void handover(n.friend.id) }) }
   function toggleTerm() {
     const p = pane.value
     if (!p || !p.mSwitch) return
@@ -170,7 +200,7 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   return {
     on, stackClass, shakeFor, friend, head, ops: opsView, paneProps, viewActive, usageBar, setUsageBar,
     opsOpen, usageOpen, offlineOpen, urlsOpen, usageView, urlsView, text: USAGE_TEXT,
-    openOps, closeOps, pickOps, wake: wakeUp, toggleTerm, toggleOffline, pickOffline,
+    openOps, closeOps, pickOps, wake: wakeUp, handover, onNotice, toggleTerm, toggleOffline, pickOffline,
     openUsage, closeUsage, sinceUsage, openUrls, closeUrls, pickUrls, startCall, onViewer,
   }
 }
