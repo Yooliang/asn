@@ -1,4 +1,4 @@
-use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod self_verify_3816;
+use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod self_verify_3816; mod claude_same_2498;
 use crate::nowin::NoWindow;
 use crate::bridge::launcher::{self, LaunchEnv, Launched, Launcher};
 use crate::bridge::rooms::{room_uuid, ROOM_HINT};
@@ -721,8 +721,9 @@ impl LaunchEnv for FakeEnv {
     fn live_window(&self, _engine: &str, name: &str) -> bool {
         self.live.iter().any(|n| n == name)
     }
-    fn claude_same_window(&self, _engine: &str, name: &str) -> Option<String> {
-        self.live.iter().find(|n| crate::bridge::name_gate::claude_only_same(n, name)).map(|n| format!("另一個視窗現在叫「{n}」，Claude 會把它和「{name}」當成同一個名字，請換一個名字"))
+    fn claude_same_window(&self, _engine: &str, window_title: &str) -> Option<String> {
+        let live: Vec<(String, Option<String>)> = self.live.iter().map(|n| (n.clone(), None)).collect();
+        crate::launch::resume_name::ensure_not_claude_same(&live, window_title, "", crate::launch::resume_name::SAME_FIX_OPEN).err()
     }
     fn pi_listed(&self, provider: &str, model: &str) -> bool {
         self.pi_list.iter().any(|(p, m)| p == provider && m == model)
@@ -1154,20 +1155,6 @@ async fn 遠端開視窗_名單上沒有但本機還活著的同名視窗_回報
 }
 
 #[tokio::test]
-async fn _2498_遠端開視窗_活視窗現名只差空格與連字號_回報原因_不開第二個() {
-    let mut l = lharness(|s, p| FakeEnv::with(s, p, |e| { e.live = vec!["my partner".into()]; }), (30_000, 60_000, 20)).await;
-    let cwd = l.proj.path().to_path_buf();
-    l.h.fr.st.lock().unwrap().launches.push(lreq(1, "my-partner", &cwd, json!({})));
-    l.h.core.pull("bell", T0).await;
-    wait_until(|| results(&l.h).len() == 1).await;
-    let r = results(&l.h)[0].clone();
-    assert_eq!(r["status"], "failed");
-    let d = r["detail"].as_str().unwrap();
-    assert!(d.contains("「my partner」") && d.contains("當成同一個名字") && d.ends_with("請換一個名字"), "{d}");
-    assert!(l.env.started.lock().unwrap().is_empty(), "不開第二個");
-}
-
-#[tokio::test]
 async fn 遠端開視窗_背景夥伴不在這裡查同名活視窗_交給引擎佇列() {
     let mut l = lharness(|s, p| FakeEnv::with(s, p, |e| { e.extra_profiles = true; e.live = vec!["小格".into()]; e.bg_outcome = Some(Ok(())); }), (30_000, 60_000, 20)).await;
     let cwd = l.proj.path().to_path_buf();
@@ -1177,16 +1164,6 @@ async fn 遠端開視窗_背景夥伴不在這裡查同名活視窗_交給引擎
     assert_eq!(l.env.enqueued.lock().unwrap().len(), 1, "背景夥伴照常排進佇列");
     assert!(!results(&l.h)[0]["detail"].as_str().unwrap().contains("在跑"));
     let _ = &mut l;
-}
-
-#[test]
-fn 守門_遠端開窗先即時查同名活視窗_用本機開窗同一套查法_在記開窗次數之前() {
-    let src = &crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/launcher.rs"));
-    assert!(src.contains("crate::launch::console::live_partner_pid(engine, name).is_some()"), "要用 #653 本機開窗同一套 live_partner_pid（含程序編號重用核對）");
-    let begin = src.find("async fn begin(").unwrap();
-    let check = src[begin..].find("env1.live_window(").expect("遠端開窗前要查同名活視窗");
-    let hist = src[begin..].find("self.write_history(").unwrap();
-    assert!(check < hist, "要在記每小時開窗次數之前查，擋下的不算");
 }
 
 #[tokio::test]

@@ -100,22 +100,22 @@ pub(crate) fn live_seen_via(show: bool, live: Vec<(String, Option<String>)>, use
 pub(crate) const SAME_FIX_WAKE: &str = "請先替其中一個改名，或先關掉那扇視窗，再喚醒";
 pub(crate) const SAME_FIX_OPEN: &str = "請換一個名字";
 
-pub(crate) fn ensure_not_claude_same(live: &[(String, Option<String>)], name: &str, session: &str, fix: &str) -> Result<(), String> {
-    let hit = live.iter().find(|(n, sid)| sid.as_deref() != Some(session) && crate::bridge::name_gate::claude_only_same(n, name));
+pub(crate) fn ensure_not_claude_same(live: &[(String, Option<String>)], window_title: &str, session: &str, fix: &str) -> Result<(), String> {
+    let hit = live.iter().find(|(n, sid)| sid.as_deref() != Some(session) && crate::bridge::name_gate::claude_only_same(n, window_title));
     match hit {
         Some((n, _)) => {
-            elog!("[接回] 另一個視窗的名字會被 Claude 當成同名，不接回：對話 {session}、要用的名字 {name}、現有視窗 {n}");
-            Err(format!("另一個視窗現在叫「{n}」，Claude 會把它和「{name}」當成同一個名字，{fix}"))
+            elog!("[撞名] 另一個視窗的名字會被 Claude 當成同名，擋下：對話 {session}、要用的名字 {window_title}、現有視窗 {n}");
+            Err(format!("另一個視窗現在叫「{n}」，Claude 會把它和「{window_title}」當成同一個名字，{fix}"))
         }
         None => Ok(()),
     }
 }
 
-pub(crate) fn ensure_open_not_claude_same(engine: &str, name: &str) -> Result<(), String> {
+pub(crate) fn ensure_open_not_claude_same(engine: &str, window_title: &str) -> Result<(), String> {
     if !engine.is_empty() && engine != "claude" {
         return Ok(());
     }
-    ensure_not_claude_same(&live_windows_real(), name, "", SAME_FIX_OPEN)
+    ensure_not_claude_same(&live_windows_real(), window_title, "", SAME_FIX_OPEN)
 }
 
 pub(crate) fn ensure_name_free(live: &[(String, Option<String>)], name: &str, session: &str) -> Result<(), String> {

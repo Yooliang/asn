@@ -51,7 +51,7 @@ pub trait LaunchEnv: Send + Sync {
     fn live_window(&self, _engine: &str, _name: &str) -> bool {
         false
     }
-    fn claude_same_window(&self, _engine: &str, _name: &str) -> Option<String> {
+    fn claude_same_window(&self, _engine: &str, _window_title: &str) -> Option<String> {
         None
     }
     fn pi_listed(&self, _provider: &str, _model: &str) -> bool {
@@ -283,8 +283,8 @@ impl LaunchEnv for SystemEnv {
     fn live_window(&self, engine: &str, name: &str) -> bool {
         crate::launch::console::live_partner_pid(engine, name).is_some()
     }
-    fn claude_same_window(&self, engine: &str, name: &str) -> Option<String> {
-        crate::launch::resume_name::ensure_open_not_claude_same(engine, name).err()
+    fn claude_same_window(&self, engine: &str, window_title: &str) -> Option<String> {
+        crate::launch::resume_name::ensure_open_not_claude_same(engine, window_title).err()
     }
     fn pi_listed(&self, provider: &str, model: &str) -> bool {
         crate::launch::pi_models::models_real(false).iter().any(|m| m.provider == provider && m.model == model)
