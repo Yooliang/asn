@@ -276,14 +276,14 @@ async function pollLaunchResults() {
       try { watching = (await partnerNoticeApi?.partnerNoticesActive()) === true } catch {}
       let alerts = []
       if (watching) { try { alerts = await partnerNoticeApi?.partnerNotices() ?? [] } catch {} }
-      if (!shouldActOnLaunchTimeout({ watching, alerts, name: p.agent })) { console.info('[ASN] 啟動逾時但後端沒看到信任框，不通知', p.agent); return }
+      if (!shouldActOnLaunchTimeout({ watching, alerts, name: p.agent, inTermService: p.launchInTermService, launchDisplay: p.launchDisplay })) { console.info('[ASN] 啟動逾時但後端沒看到信任框，不通知', p.agent); return }
       if (!watching) console.info('[ASN] 讀畫面這次沒在跑，照舊通知', p.agent)
-      if (p.launchInTermService === true && p.launchDisplay !== 'background') { showLaunchNotice(termServiceTrustNoticeText(p.agent)); return }
+      if (p.launchInTermService === true && p.launchDisplay !== 'background') { showLaunchNotice(termServiceTrustNoticeText(p.agent, p.launchProfile)); return }
       const eng = engineForProfile(p.launchProfile || 'claude')
       let r = null
       try { r = await partnerConsoleApi?.partnerConsoleSet({ engine: eng, name: p.agent, launching: true, visible: true }) } catch (e) { r = { reason: e?.message ?? e } }
       console.info(r?.ok ? '[ASN] 背景啟動卡在「信任此資料夾」，已改為前台顯示' : '[ASN] 背景啟動卡在「信任此資料夾」，沒能改為前台顯示', String(r?.reason ?? ''))
-      showLaunchNotice(backgroundRestoreNoticeText(p.agent, r?.ok === true))
+      showLaunchNotice(backgroundRestoreNoticeText(p.agent, r?.ok === true, p.launchProfile))
     })().catch(() => {})
   }
   launchPending.value = still

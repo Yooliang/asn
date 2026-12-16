@@ -267,6 +267,7 @@ pub(crate) trait WinTermHost: Send + Sync {
 pub(crate) struct Opened {
     pub pid: u32,
     pub note: Option<&'static str>,
+    pub in_term_service: bool,
 }
 
 /// 參數裡的對話編號：`--resume <id>`、`--resume=<id>`、`--session-id <id>`、`--session-id=<id>`（`--` 之後不算）
@@ -331,14 +332,14 @@ pub(crate) fn open_window(host: Option<&dyn WinTermHost>, cwd: &Path, spec: &Win
         Some(h) if h.service() == Service::TurnedOff => {
             mark_native(NATIVE_OFF);
             super::term::view_log(&format!("開「{}」：終端服務設定成不使用，改用原生主控台", spec.title));
-            return fallback().map(|pid| Opened { pid, note: None });
+            return fallback().map(|pid| Opened { pid, note: None, in_term_service: false });
         }
         Some(h) if h.service() == Service::Unavailable => {
             mark_native(NATIVE_NO_SERVICE);
             super::term::view_log(&format!("開「{}」：這次啟動用不了終端服務，改用原生主控台", spec.title))
         }
         Some(h) => match h.open_window(cwd, spec) {
-            Ok(pid) => return Ok(Opened { pid, note: None }),
+            Ok(pid) => return Ok(Opened { pid, note: None, in_term_service: true }),
             Err(WinOpenError::NotStarted(e)) => {
                 mark_native(NATIVE_NO_SERVICE);
                 super::term::view_log(&format!("開「{}」在 ASN 自帶的終端失敗（還沒啟動），改用原生主控台：{e}", spec.title))
@@ -362,7 +363,7 @@ pub(crate) fn open_window(host: Option<&dyn WinTermHost>, cwd: &Path, spec: &Win
     }
     let pid = fallback()?;
     let first = !noted.swap(true, Ordering::SeqCst);
-    Ok(Opened { pid, note: first.then_some(WIN_TERM_FALLBACK) })
+    Ok(Opened { pid, note: first.then_some(WIN_TERM_FALLBACK), in_term_service: false })
 }
 
 /// 無視窗版開窗（#2863）：只准開在內建終端服務，沒有任何退路。`blocked`＝開之前就知道開不成的白話原因
@@ -410,7 +411,7 @@ pub(crate) const HEADLESS_STARTED_FAILED: &str = "視窗可能已經開了，但
 pub(crate) fn open_window_gated(on: bool, host: Option<&dyn WinTermHost>, cwd: &Path, spec: &WinSpec, noted: &AtomicBool, fallback: &dyn Fn() -> Result<u32, String>) -> Result<Opened, String> {
     if !on {
         clear_parked();
-        return fallback().map(|pid| Opened { pid, note: None });
+        return fallback().map(|pid| Opened { pid, note: None, in_term_service: false });
     }
     open_window(host, cwd, spec, noted, fallback)
 }

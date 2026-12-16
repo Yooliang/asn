@@ -22,6 +22,7 @@ pub(crate) trait PiTermHost: Send + Sync {
 pub(crate) struct PiOpened {
     pub pid: u32,
     pub note: Option<&'static str>,
+    pub in_term_service: bool,
 }
 
 /// 給自帶終端的環境：base 先照 child_env 濾掉金鑰類變數（ASN_RELAY_KEY 等），再加上 pi::plan 給的幾個（ASN_PI_NAME 等）。
@@ -53,7 +54,7 @@ pub(crate) fn open_pi(
         None => PI_TERM_NONE,
         Some(h) if h.service() == super::win_term::Service::TurnedOff => {
             super::term::view_log("經 pi 開：終端服務設定成不使用，改用原生主控台");
-            return fallback().map(|pid| PiOpened { pid, note: None });
+            return fallback().map(|pid| PiOpened { pid, note: None, in_term_service: false });
         }
         Some(h) if h.service() == super::win_term::Service::Unavailable => {
             super::term::view_log("經 pi 開：這次啟動用不了終端服務，改用原生主控台");
@@ -62,7 +63,7 @@ pub(crate) fn open_pi(
         Some(h) => {
             let argv: Vec<String> = std::iter::once(command.to_string()).chain(args.iter().cloned()).collect();
             match h.start_pi(cwd, &argv, &pi_term_env(base_env, env), hidden) {
-                Ok(pid) => return Ok(PiOpened { pid, note: None }),
+                Ok(pid) => return Ok(PiOpened { pid, note: None, in_term_service: true }),
                 Err(WinOpenError::NotStarted(e)) => {
                     super::term::view_log(&format!("經 pi 開在 ASN 自帶的終端失敗（還沒啟動），改用原生主控台：{e}"));
                     PI_TERM_FAILED
@@ -85,7 +86,7 @@ pub(crate) fn open_pi(
             }
         }
     };
-    fallback().map(|pid| PiOpened { pid, note: Some(note) })
+    fallback().map(|pid| PiOpened { pid, note: Some(note), in_term_service: false })
 }
 
 /// 開關的分岔點（#611）：關著時背景開（hidden）照 0.1.113 直接走 fallback（原生主控台、不說明、不碰自帶終端）；
@@ -104,7 +105,7 @@ pub(crate) fn open_pi_gated(
 ) -> Result<PiOpened, String> {
     if hidden && !wezterm_windows {
         super::term::view_log("經 pi 背景開：設定關掉自帶終端，改用原生主控台");
-        return fallback().map(|pid| PiOpened { pid, note: None });
+        return fallback().map(|pid| PiOpened { pid, note: None, in_term_service: false });
     }
     open_pi(host, base_env, command, args, cwd, hidden, env, fallback)
 }
@@ -126,7 +127,7 @@ pub(crate) fn open_pi_real(name: &str, command: &str, args: &[String], cwd: &Pat
     }
     // 畫面上的提示跟 claude 同一套：這次執行只講一次（設計 1.5）
     let note = r.note.filter(|_| super::win_term::first_fallback_note());
-    Ok(PiOpened { pid: r.pid, note })
+    Ok(PiOpened { pid: r.pid, note, in_term_service: r.in_term_service })
 }
 
 term_host_fn!(PiTermHost, pi_host);
@@ -175,7 +176,7 @@ mod tests {
             Ok(1)
         })
         .unwrap();
-        assert_eq!(r, PiOpened { pid: 4321, note: None });
+        assert_eq!(r, PiOpened { pid: 4321, note: None, in_term_service: true });
         assert!(!fb_called.get(), "開成功就不開原生主控台");
         let got = h.got.lock().unwrap();
         let (cwd, argv, env) = &got[0];
@@ -194,7 +195,7 @@ mod tests {
     fn 沒有自帶終端或開不起來_退回原生主控台並用白話說明() {
         for (h, want) in [(None, PI_TERM_NONE), (Some(host(false, Ok(1))), PI_TERM_NONE), (Some(host(true, Err(WinOpenError::NotStarted("wezterm-gui.exe 錯誤碼 5".into())))), PI_TERM_FAILED)] {
             let r = open_pi(h.as_ref().map(|x| x as &dyn PiTermHost), base(), "pi", &args(), Path::new("D:\\p"), false, &[], &|| Ok(77)).unwrap();
-            assert_eq!(r, PiOpened { pid: 77, note: Some(want) });
+            assert_eq!(r, PiOpened { pid: 77, note: Some(want), in_term_service: false });
             assert!(!want.contains("wezterm") && !want.contains("錯誤碼"), "說明不帶技術細節");
         }
         assert!(host(false, Ok(1)).got.lock().unwrap().is_empty());
@@ -204,7 +205,7 @@ mod tests {
     fn 開關關著_背景開照_0_1_113_直接走原生主控台_前景開照舊先用自帶終端() {
         let h = host(true, Ok(4321));
         let r = open_pi_gated(false, Some(&h), base(), "pi", &args(), Path::new("D:\\p"), true, &[], &|| Ok(9)).unwrap();
-        assert_eq!(r, PiOpened { pid: 9, note: None });
+        assert_eq!(r, PiOpened { pid: 9, note: None, in_term_service: false });
         assert!(h.got.lock().unwrap().is_empty(), "背景開、開關關著＝不碰自帶終端");
         let r = open_pi_gated(false, Some(&h), base(), "pi", &args(), Path::new("D:\\p"), false, &[], &|| Ok(9)).unwrap();
         assert_eq!(r.pid, 4321, "前景開 0.1.113 就先用自帶終端（#475）");
@@ -219,7 +220,7 @@ mod tests {
     fn 背景開_跟_claude_同一套_開在自帶終端並要求隱藏() {
         let h = host(true, Ok(4321));
         let r = open_pi(Some(&h), base(), "pi", &args(), Path::new("D:\\p"), true, &[], &|| Ok(9)).unwrap();
-        assert_eq!(r, PiOpened { pid: 4321, note: None }, "背景開也先用自帶終端（設計 1.4）");
+        assert_eq!(r, PiOpened { pid: 4321, note: None, in_term_service: true }, "背景開也先用自帶終端（設計 1.4）");
         assert_eq!(*h.hidden.lock().unwrap(), vec![true], "要求開完就隱藏");
         // 自帶終端不在：背景開照舊退回原生主控台（Hidden 樣式）
         let r = open_pi(None, base(), "pi", &args(), Path::new("D:\\p"), true, &[], &|| Ok(9)).unwrap();

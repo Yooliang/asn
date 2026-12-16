@@ -118,6 +118,10 @@ export function submitDisplayMode({ showChoice, choiceDisabled, chosen }) {
   return showChoice && !choiceDisabled && chosen === 'background' ? 'background' : 'foreground'
 }
 
+export function launchInTermService({ local, run, termServerActive }) {
+  return local === true && (run === 'term' || run === 'pi') && termServerActive === true
+}
+
 export function engineForProfile(profileId) {
   const row = MODEL_CATALOG.find(m => m.profileId === profileId)
   if (!row) return 'claude'

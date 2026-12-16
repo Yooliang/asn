@@ -68,7 +68,7 @@ fn 有自帶終端_開在裡面_環境經過_child_env_金鑰類一律不帶() {
         Ok(1)
     })
     .unwrap();
-    assert_eq!(r, Opened { pid: 4321, note: None });
+    assert_eq!(r, Opened { pid: 4321, note: None, in_term_service: true });
     assert!(!fb.get(), "開成功就不開原生主控台");
     let got = h.got.lock().unwrap();
     let (cwd, s) = &got[0];
@@ -175,7 +175,7 @@ fn 設定還沒載入_等到載好就開在自帶終端() {
     let spec = spec_for("小乙", "claude.exe", &[], false, BTreeMap::new());
     clear_native_why();
     let r = open_window_gated(true, Some(&h), Path::new("D:\\proj"), &spec, &noted, &|| Ok(1)).unwrap();
-    assert_eq!(r, Opened { pid: 4321, note: None });
+    assert_eq!(r, Opened { pid: 4321, note: None, in_term_service: true });
     assert_eq!(take_native_why(), None, "開在自帶終端就沒有退路原因");
 }
 
@@ -245,7 +245,7 @@ fn 開關關著_開窗直接走原生主控台_不碰自帶終端_不提示() {
     let noted = AtomicBool::new(false);
     let spec = spec_for("小乙", "claude.exe", &sv(&["-n", "小乙"]), false, BTreeMap::new());
     let r = open_window_gated(false, Some(&h), Path::new("D:\\proj"), &spec, &noted, &|| Ok(77)).unwrap();
-    assert_eq!(r, Opened { pid: 77, note: None }, "跟 0.1.113 一樣：回承載殼的 pid、沒有說明");
+    assert_eq!(r, Opened { pid: 77, note: None, in_term_service: false }, "跟 0.1.113 一樣：回承載殼的 pid、沒有說明");
     assert!(h.got.lock().unwrap().is_empty(), "關著不能去開自帶終端");
     assert!(!noted.load(Ordering::SeqCst));
     // 退路自己失敗就照實回錯

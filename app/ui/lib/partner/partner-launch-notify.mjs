@@ -4,12 +4,20 @@ import { plainMessage } from '../notice/plain-errors.mjs'
 
 export const BACKGROUND_LAUNCH_TIMEOUT_MS = 30_000
 
-export function backgroundRestoreNoticeText(partnerName, restored = true) {
+function trustAskText(profileId) {
+  if (profileId === 'claude') {
+    const { yes } = STUCK_SCREENS.find(s => s.code === 'trust').confirm
+    return `Claude 第一次問「是否信任此資料夾」。請到 ASN 打開這個夥伴的終端，選「${yes}」`
+  }
+  if (profileId === 'codex') return 'Codex 第一次問是否信任此資料夾。請到 ASN 打開這個夥伴的終端確認'
+  return '第一次問是否信任此資料夾。請到 ASN 打開這個夥伴的終端確認'
+}
+
+export function backgroundRestoreNoticeText(partnerName, restored = true, profileId = '') {
   const name = String(partnerName ?? '').trim() || '夥伴'
-  const { yes } = STUCK_SCREENS.find(s => s.code === 'trust').confirm
   return {
     title: restored ? '已改為前台顯示' : '背景啟動卡住了',
-    body: `「${name}」背景啟動沒有成功，${restored ? '已改為前台顯示。' : ''}可能卡在 Claude 第一次問「是否信任此資料夾」。請到 ASN 打開這個夥伴的終端，選「${yes}」；詳細原因可以看記錄檔。`,
+    body: `「${name}」背景啟動沒有成功，${restored ? '已改為前台顯示。' : ''}可能卡在 ${trustAskText(profileId)}；詳細原因可以看記錄檔。`,
   }
 }
 
@@ -96,12 +104,11 @@ export function collectLaunchModelUsed(launches, track) {
   return out
 }
 
-export function termServiceTrustNoticeText(partnerName) {
+export function termServiceTrustNoticeText(partnerName, profileId = '') {
   const name = String(partnerName ?? '').trim() || '夥伴'
-  const { yes } = STUCK_SCREENS.find(s => s.code === 'trust').confirm
   return {
     title: '新夥伴還沒上線',
-    body: `「${name}」開在終端服務裡，一直沒上線，可能卡在 Claude 第一次問「是否信任此資料夾」。請到 ASN 打開這個夥伴的終端，選「${yes}」；詳細原因可以看記錄檔。`,
+    body: `「${name}」開在終端服務裡，一直沒上線，可能卡在 ${trustAskText(profileId)}；詳細原因可以看記錄檔。`,
   }
 }
 
@@ -135,7 +142,8 @@ export function hasTrustNotice(notices, name) {
   return (Array.isArray(notices) ? notices : []).some(i => i?.code === 'trust' && typeof name === 'string' && name !== '' && i?.name === name)
 }
 
-export function shouldActOnLaunchTimeout({ watching, alerts, name }) {
+export function shouldActOnLaunchTimeout({ watching, alerts, name, inTermService = false, launchDisplay = '' }) {
   if (watching !== true) return true
+  if (inTermService === true && launchDisplay !== 'background') return false
   return hasTrustNotice(alerts, name)
 }

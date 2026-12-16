@@ -43,7 +43,7 @@ import { listScreen } from './list-screen.mjs'
 import { wakeOnForeground } from '../../lib/core/paced-query.mjs'
 import {
   closeLaunchPicker, closePartnerDlg, dlgAuto, dlgRemoteLauncher, dlgRow, launchModelPick,
-  partnerCanRun, partnerDlg, partnerDisplayDisabled, partnerShowDisplay, piChoice, piInfo
+  partnerCanRun, partnerDlg, partnerDisplayDisabled, partnerInTermService, partnerShowDisplay, piChoice, piInfo
 } from './partner-dialog.mjs'
 import { openChat, setSetRailTab } from './chat-open.mjs'
 
@@ -57,7 +57,7 @@ export async function submitPartnerDlg() {
   const mode = MODEL_CATALOG.find(m => m.profileId === partnerDlg.profile)?.mode ?? 'window'
   const foregroundOnly = foregroundOnlyProfile(partnerDlg.profile)
   const display = submitDisplayMode({ showChoice: !foregroundOnly && partnerShowDisplay.value, choiceDisabled: partnerDisplayDisabled.value, chosen: partnerDlg.display })
-  const pend = pendingFriend({ node: partnerDlg.node, device: partnerDlg.deviceLabel, name: partnerDlg.name.trim(), profileId: partnerDlg.profile, mode, launchDisplay: display, inTermService: partnerDisplayDisabled.value })
+  const pend = pendingFriend({ node: partnerDlg.node, device: partnerDlg.deviceLabel, name: partnerDlg.name.trim(), profileId: dlgAuto.value.profile || partnerDlg.profile, mode, launchDisplay: display, inTermService: partnerInTermService.value })
   launchPending.value = [...launchPending.value, pend]
   const beforeIds = [...core.friends.keys()]
   let existingHit = false
@@ -74,6 +74,7 @@ export async function submitPartnerDlg() {
       const request = localLaunchRequest(dlgAuto.value, { name: partnerDlg.name, cwd: partnerDlg.cwd, display, firstMessage: partnerDlg.firstMessage, foregroundOnly, model: launchModelPick.value, viaPi })
       showPartnerProgress(launchProgressView(null, false))
       const opened = await launchSetupApi.partnerLaunchLocal(request)
+      if (typeof opened?.in_term_service === 'boolean') pend.launchInTermService = opened.in_term_service
       if (opened?.existing) {
         existingHit = true
         launchPending.value = launchPending.value.filter(p => p.id !== pend.id)
