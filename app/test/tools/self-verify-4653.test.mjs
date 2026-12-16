@@ -68,3 +68,27 @@ test('#4653 命令列：讀清單與 log 印出可勾項目；檔案讀不到就
   assert.doesNotMatch(bad.stdout, /可以自動勾掉/)
   assert.match(bad.stderr, /讀不到檔案/)
 })
+
+test('#4653 一筆過對到同單號多行清單就不勾，寫得更明確只對到一行才勾那一行', () => {
+  const checklist = [
+    '- [ ] #3816 遠端開同名被擋，關掉第一個再開同名應開得起來',
+    '- [ ] #3816 遠端開同名被擋時要有提示',
+  ].join('\n')
+  assert.deepEqual(tickableItems(checklist, '[自驗 #3816] 遠端開同名被擋 過\n'), [])
+  const specific = '[自驗 #3816] 遠端開同名被擋時要有提示 過\n'
+  assert.deepEqual(tickableItems(checklist, specific).map(r => r.text), ['遠端開同名被擋時要有提示'])
+})
+
+test('#4653 最後一筆以清單行為單位：後來沒過或部分覆蓋先前不同寫法的過', () => {
+  const failedLater = '[自驗 #3816] 遠端開同名 過\n[自驗 #3816] 再遠端開同名 沒過\n'
+  assert.deepEqual(tickableItems(CHECKLIST, failedLater), [])
+  const partialLater = '[自驗 #3816] 再遠端開同名 過\n[自驗 #3816] 遠端開同名 部分\n'
+  assert.deepEqual(tickableItems(CHECKLIST, partialLater), [])
+  const passedLater = '[自驗 #3816] 再遠端開同名 沒過\n[自驗 #3816] 遠端開同名 過\n'
+  assert.deepEqual(tickableItems(CHECKLIST, passedLater).map(r => r.issue), [3816])
+})
+
+test('#4653 ci/self-verify.mjs 不含字面 NUL 位元組，git 認得是文字檔', () => {
+  const bytes = fs.readFileSync(new URL('../../../ci/self-verify.mjs', import.meta.url))
+  assert.equal(bytes.includes(0), false)
+})
