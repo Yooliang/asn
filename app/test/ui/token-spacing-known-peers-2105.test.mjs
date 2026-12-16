@@ -94,10 +94,11 @@ function tokenProblems(kitCss, knownCss) {
 function walkFiles(dirAbs, baseRel) {
   const out = []
   for (const entry of fs.readdirSync(dirAbs, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-    if (entry.name === 'vendor') continue
-    const rel = `${baseRel}/${entry.name}`
-    if (entry.isDirectory()) out.push(...walkFiles(path.join(dirAbs, entry.name), rel))
-    else if (/\.(?:html|js|mjs)$/.test(entry.name)) out.push(rel)
+    const dirName = entry.name
+    if (dirName === 'vendor') continue
+    const rel = `${baseRel}/${dirName}`
+    if (entry.isDirectory()) out.push(...walkFiles(path.join(dirAbs, dirName), rel))
+    else if (/\.(?:html|js|mjs)$/.test(dirName)) out.push(rel)
   }
   return out
 }
