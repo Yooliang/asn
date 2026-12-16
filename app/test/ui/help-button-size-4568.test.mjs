@@ -15,3 +15,12 @@ test('#4568：「？」圈圈畫 18px，點得到的範圍 44px', () => {
   assert.match(button, /box-sizing:border-box/)
   assert.equal(px(button, 'width') - 2 * border - 2 * px(hit, 'inset'), 44)
 })
+
+test('#4568：外觀頁「？」讓開標籤的距離照標籤字級算，不跟鈕自己的字級走', () => {
+  const css = fs.readFileSync(new URL('../../ui/parts/style-settings.css', import.meta.url), 'utf8').split('\n')
+  const row = css.find(line => line.startsWith('.asn-look-opt,')) ?? ''
+  const help = css.find(line => line.startsWith('.asn-look-opt .asn-help{')) ?? ''
+  const labelFont = /font-size:(var\(--[\w-]+\))/.exec(row)?.[1]
+  assert.ok(labelFont, '讀不到外觀頁那一列的字級')
+  assert.ok(help.includes(`calc(var(--look-chars,4)*${labelFont} + var(--sp-1))`), help)
+})
