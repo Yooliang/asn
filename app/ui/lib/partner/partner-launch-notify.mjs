@@ -4,12 +4,20 @@ import { plainMessage } from '../notice/plain-errors.mjs'
 
 export const BACKGROUND_LAUNCH_TIMEOUT_MS = 30_000
 
-export function backgroundRestoreNoticeText(partnerName, restored = true) {
+function trustAskText(profileId) {
+  if (profileId === 'claude') {
+    const { yes } = STUCK_SCREENS.find(s => s.code === 'trust').confirm
+    return `Claude 第一次問「是否信任此資料夾」。請到 ASN 打開這個夥伴的終端，選「${yes}」`
+  }
+  if (profileId === 'codex') return 'Codex 第一次問是否信任此資料夾。請到 ASN 打開這個夥伴的終端確認'
+  return '第一次問是否信任此資料夾。請到 ASN 打開這個夥伴的終端確認'
+}
+
+export function backgroundRestoreNoticeText(partnerName, restored = true, profileId = '') {
   const name = String(partnerName ?? '').trim() || '夥伴'
-  const { yes } = STUCK_SCREENS.find(s => s.code === 'trust').confirm
   return {
     title: restored ? '已改為前台顯示' : '背景啟動卡住了',
-    body: `「${name}」背景啟動沒有成功，${restored ? '已改為前台顯示。' : ''}可能卡在 Claude 第一次問「是否信任此資料夾」。請到 ASN 打開這個夥伴的終端，選「${yes}」；詳細原因可以看記錄檔。`,
+    body: `「${name}」背景啟動沒有成功，${restored ? '已改為前台顯示。' : ''}可能卡在 ${trustAskText(profileId)}；詳細原因可以看記錄檔。`,
   }
 }
 
@@ -96,22 +104,20 @@ export function collectLaunchModelUsed(launches, track) {
   return out
 }
 
-/**
- * 開好了的提示（右下角、不打斷操作的那種，#2355 P4 一審）：title＝「名字」開好了、line＝實際型號。label＝型號的顯示名（用那台的清單查，查不到就是代號）。
- * 提示小窗很窄（一行約 20 字，超過會被切掉），所以型號單獨放第二行，不跟前面的話擠在一起。
- */
-export function launchOkToastText(partnerName, label) {
+export function termServiceTrustNoticeText(partnerName, profileId = '') {
   const name = String(partnerName ?? '').trim() || '夥伴'
-  return { title: `「${name}」在那台開好了`, line: `型號：${String(label ?? '').trim()}` }
+  return {
+    title: '新夥伴還沒上線',
+    body: `「${name}」開在終端服務裡，一直沒上線，可能卡在 ${trustAskText(profileId)}；詳細原因可以看記錄檔。`,
+  }
 }
 
-/** 仍在啟動中、背景模式、本機、逾時且尚未改回前台 */
-export function findBackgroundTimeouts(pending, still, now, selfNode, timeoutMs = BACKGROUND_LAUNCH_TIMEOUT_MS) {
+export function findInvisibleLaunchTimeouts(pending, still, now, selfNode, timeoutMs = BACKGROUND_LAUNCH_TIMEOUT_MS) {
   const live = new Set(still)
   const out = []
   for (const p of pending) {
     if (!live.has(p)) continue
-    if (p.launchDisplay !== 'background' || p.node !== selfNode) continue
+    if ((p.launchDisplay !== 'background' && p.launchInTermService !== true) || p.node !== selfNode) continue
     if (p.trustRestored) continue
     if (now - (p.launchSince ?? 0) <= timeoutMs) continue
     out.push(p)
@@ -124,7 +130,7 @@ export function collectLaunchFailures(launches, track) {
   const byId = new Map((track ?? []).map(t => [t.id, t]))
   const out = []
   for (const row of launches ?? []) {
-    if (row.status !== 'failed') continue
+    if (row.status !== 'failed' || row.cancel_outcome === 'closed' || row.cancel_outcome === 'gone') continue
     const t = byId.get(row.id)
     out.push({ id: row.id, name: t?.name ?? row.name ?? '', detail: row.detail ?? '' })
   }
@@ -136,9 +142,8 @@ export function hasTrustNotice(notices, name) {
   return (Array.isArray(notices) ? notices : []).some(i => i?.code === 'trust' && typeof name === 'string' && name !== '' && i?.name === name)
 }
 
-/** #884：逾時後要不要把背景夥伴切到前台。讀畫面的監看（設定頁「夥伴卡住時跳提示」）關著時後端不讀畫面、notices 永遠是空的，
- *  真卡在信任框也沒人知道，所以照舊切前台；開著時只有後端說這位在信任框（trust）才切 */
-export function shouldRestoreForeground({ watching, alerts, name }) {
+export function shouldActOnLaunchTimeout({ watching, alerts, name, inTermService = false, launchDisplay = '' }) {
   if (watching !== true) return true
+  if (inTermService === true && launchDisplay !== 'background') return false
   return hasTrustNotice(alerts, name)
 }

@@ -6,20 +6,20 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { MOBILE_CAT_TITLE, MOBILE_SETTING_KEYS, SETTING_SHEET_KEYS, mobileSettingRows, mobileSettingTitle } from '../../ui/lib/mobile/mobile-settings.mjs'
 import { settingPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
-import { SETTING_CATS, catSummary } from '../../ui/lib/settings/settings-cats.mjs'
+import { OLD_PHONE_CLOUD_CAT, SETTING_CATS, catSummary } from '../../ui/lib/settings/settings-cats.mjs'
 import { notifySummary } from '../../ui/lib/settings/prefs.mjs'
 const THIS = fileURLToPath(import.meta.url), NAME = 'mobile' + 'CatSummary'
-import { normalizeNav, pageNav, tabNav } from '../../ui/lib/mobile/mobile.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { normalizeNav, pageNav, tabNav } from '../../ui/lib/mobile/mobile.mjs'
 
 test('分類：只放手機有的設定，鍵、名稱、圖示都沿用電腦版的分類定義', () => {
-  assert.deepEqual(MOBILE_SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'cloud', 'look', 'notify', 'voice', 'update', 'about'])
-  assert.deepEqual(SETTING_SHEET_KEYS, ['me', 'advanced', 'cloud', 'look', 'notify', 'voice', 'update', 'about'])
+  assert.deepEqual(MOBILE_SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'cloud', 'look', 'notify', 'notices', 'update', 'about'])
+  assert.deepEqual(SETTING_SHEET_KEYS, ['me', 'advanced', 'cloud', 'look', 'notify', 'notices', 'update', 'about'])
   assert.ok(!MOBILE_SETTING_KEYS.includes('known'), '認得的電腦已併進設備頁')
   const rows = mobileSettingRows({})
   assert.deepEqual(rows.map(r => r.key), MOBILE_SETTING_KEYS)
   for (const r of rows) {
-    const c = SETTING_CATS.find(x => x.key === r.key)
-    assert.ok(c, `${r.key} 不在電腦版分類裡`)   // 雲端代理也是：電腦版、手機都自己一類，標題與圖示同一份
+    const c = r.key === 'cloud' ? OLD_PHONE_CLOUD_CAT : SETTING_CATS.find(x => x.key === r.key)
+    assert.ok(c, `${r.key} 不在電腦版分類裡`)
     assert.equal(r.title, MOBILE_CAT_TITLE[r.key] ?? c.title, '手機只改 notify 的標題'); assert.equal(r.icon, c.icon)
     assert.ok(r.icon.length > 0)
   }
@@ -34,7 +34,7 @@ const rowSummary = (key, s) => mobileSettingRows(s).find(r => r.key === key).sum
 test('摘要：每列一行目前值；欄位缺少不丟錯', () => {
   assert.equal(rowSummary('me', { name: '擁有者', hasUpload: true }), '擁有者、已上傳大頭貼')
   assert.equal(rowSummary('me', { name: '  ', hasUpload: false }), '自動產生的大頭貼')
-  assert.equal(rowSummary('notify', { vibrateNudge: true, vibrateMsg: false }), '對方傳震動時震動：開、新訊息輕震：關')
+  assert.equal(rowSummary('notify', { vibrateNudge: true, vibrateMsg: false }), '對方傳震動時震動：開、新訊息輕震：關、自動念：關')
   assert.equal(rowSummary('update', {}), '這個版本不提供自動檢查')
   assert.equal(rowSummary('about', { version: '0.1.72' }), '版本 0.1.72')
   assert.equal(rowSummary('about', {}), '版本')
@@ -59,8 +59,8 @@ test('手機專屬的說法：帳號 0 個、外觀只列外觀名、震動、�
   assert.equal(rowSummary('look', { skin: 'modern', mode: 'merged' }), '現代 Flat')
   assert.equal(rowSummary('look', {}), '復古 Aero')
   assert.ok(catSummary('look', { skin: 'modern', mode: 'merged' }).includes('自訂（Aero 風）'))
-  assert.equal(rowSummary('notify', { vibrateNudge: false, vibrateMsg: true }), '對方傳震動時震動：關、新訊息輕震：開')
-  assert.equal(catSummary('notify', { notify: { toast: true }, vibrateNudge: true }), notifySummary({ toast: true }), '電腦版不讀手機的震動欄位')
+  assert.equal(rowSummary('notify', { vibrateNudge: false, vibrateMsg: true, ttsAuto: true }), '對方傳震動時震動：關、新訊息輕震：開、自動念：開')
+  assert.equal(catSummary('notify', { notify: { toast: true }, vibrateNudge: true }), `${notifySummary({ toast: true })}、自動念：關`, '電腦版不讀手機的震動欄位')
   assert.equal(catSummary('update', { autoCheck: true, updateText: '不應出現' }), '自動檢查：開', '電腦版不讀手機的更新欄位')
   assert.equal(catSummary('update', { updateText: '給手機的句子' }, { mobile: true }), '給手機的句子')
 })
@@ -101,9 +101,4 @@ test('導覽：分類頁是內頁（#461，蓋在設定分頁上）；沒有的�
 test('設備與帳號（#268）：設定列表點了開名單設備卡「選項」的同一頁，不是設定的滿版頁；兩個入口並存', () => {
   assert.equal(settingPage('devices'), null, '沒有設定的一般分類頁')
   assert.equal(settingPage('accounts'), null, '帳號也沒有設定的一般分類頁')
-  const js = jsSource('ui/pages/m/m.js')
-  assert.match(js, /const openSetting = key => \{ if \(ACCT_SETTING_KEYS\.includes\(key\)\) void openAcct\(\{ tab: key \}\); else askBeforeLeave\(settingPage\(key\), \(\) => fourthNav\.openPage\(settingPage\(key\)\)\) \}/)
-  assert.match(js, /devices: acctDevs\.value, accountCount:/, '摘要用同一份設備列表與帳號數')
-  assert.match(js, /const tabLabel = t => tabLabelOf\(t, pageTabName\(fourthPage\.value\) \|\| fourthTitle\.value\)/, '第四格有內頁時，分頁字是內頁的標題（fourthTitle，#1429）；進階設定的某一家維持「進階設定」（#2923）')
-  assert.match(js, /const fourthTitle = computed\(/)
 })

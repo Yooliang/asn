@@ -54,7 +54,7 @@ export const effectsWorkflowProblems = raw => {
 }
 
 test('分片：三片涵蓋全部情境，無漏無重，同一類的電腦與手機在同一片', () => {
-  assert.equal(effectScenarios.length, 23)
+  assert.equal(effectScenarios.length, 21)
   const cats = new Set(effectScenarios.map(catOf))
   const flat = EFFECT_SHARD_CATS.flat()
   assert.equal(new Set(flat).size, flat.length, '同一類不能出現在兩片')
@@ -71,7 +71,7 @@ test('分片：三片涵蓋全部情境，無漏無重，同一類的電腦與�
     const owners = new Set(EFFECT_SHARD_CATS.map((l, i) => (l.includes(cat) ? i : -1)).filter(i => i >= 0))
     assert.equal(owners.size, 1, `${cat} 的電腦與手機要同一片`)
   }
-  assert.ok(EFFECT_SHARD_CATS[0].includes('cloud') && EFFECT_SHARD_CATS[1].includes('me') && EFFECT_SHARD_CATS[2].includes('devices'), 'cloud、me、devices 各占一片')
+  assert.ok(EFFECT_SHARD_CATS[0].includes('accounts') && EFFECT_SHARD_CATS[1].includes('me') && EFFECT_SHARD_CATS[2].includes('devices'), 'accounts、me、devices 各占一片')
 })
 
 test('分片參數：格式、範圍、搭配重錄或 --only 都報錯', () => {
@@ -96,7 +96,7 @@ const NOISE = { path: 'zz.default-write', from: null, to: 1 }
 const rawEntries = () => {
   const done = new Set()
   return golden.entries.map(e => {
-    const hit = e.platform === 'desk' && ['cloud', 'me', 'devices'].includes(e.cat) && !done.has(e.cat)
+    const hit = e.platform === 'desk' && ['accounts', 'me', 'devices'].includes(e.cat) && !done.has(e.cat)
     if (hit) done.add(e.cat)
     return { ...e, prefs: hit ? [...e.prefs, NOISE] : [...e.prefs] }
   })
@@ -143,7 +143,7 @@ test('先驗分片：齊全才算齊；缺一片、某片有失敗情境、情�
   const count = merge(fewer)
   assert.equal(count.incomplete, true)
   assert.equal(count.cmp, null)
-  assert.match(count.problems.join('\n'), /情境數 22 與全量 23 不符/)
+  assert.match(count.problems.join('\n'), /情境數 20 與全量 21 不符/)
   const dup = merge([...shardsOf(rawEntries()), shardsOf(rawEntries())[0]])
   assert.equal(dup.incomplete, true)
   assert.ok(dup.duplicateScenarios.length > 0 && dup.duplicateShards.length > 0)

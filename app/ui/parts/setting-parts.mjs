@@ -1,4 +1,4 @@
-import { AsnButton, AsnNote } from '../lib/core/ui-kit.mjs'
+import { AsnButton, AsnHelp, AsnNote } from '../lib/core/ui-kit.mjs'
 
 export const AsnSettingCard = {
   name: 'AsnSettingCard',
@@ -6,11 +6,17 @@ export const AsnSettingCard = {
   template: `<section class="asn-card"><h3 class="asn-card-title" v-if="title">{{ title }}</h3><slot></slot></section>`,
 }
 
-// ---------- 一列：label 在左、控制項（預設插槽）在右 ----------
+export const AsnSettingSection = {
+  name: 'AsnSettingSection',
+  props: { title: { type: String, default: '' }, aside: { type: String, default: '' } },
+  template: `<section class="asn-sec"><h3 :class="['asn-sec-title', { 'has-aside': aside }]" v-if="title">{{ title }}<small class="asn-sec-aside" v-if="aside">{{ aside }}</small></h3><slot></slot></section>`,
+}
+
 export const AsnSettingRow = {
   name: 'AsnSettingRow',
-  props: { label: { type: String, default: '' }, hint: { type: String, default: '' } },
-  template: `<div class="asn-row"><div class="asn-row-label"><span>{{ label }}</span><small class="asn-row-hint" v-if="hint">{{ hint }}</small></div><div class="asn-row-ctl"><slot></slot></div></div>`,
+  components: { AsnHelp },
+  props: { label: { type: String, default: '' }, hint: { type: String, default: '' }, help: { type: String, default: '' } },
+  template: `<div class="asn-row"><div class="asn-row-label"><span>{{ label }}</span><small class="asn-row-hint" v-if="hint">{{ hint }}</small></div><asn-help v-if="help" :text="help" :label="label + '說明'"></asn-help><div class="asn-row-ctl"><slot></slot></div><slot name="under"></slot></div>`,
 }
 
 export const AsnToggle = {
@@ -82,4 +88,4 @@ export const AsnPartButton = {
 }
 
 
-export const PARTS_U1 = Object.freeze({ AsnSettingCard, AsnSettingRow, AsnToggle, AsnSelect, AsnText, AsnPartButton, AsnNote })
+export const PARTS_U1 = Object.freeze({ AsnSettingCard, AsnSettingSection, AsnSettingRow, AsnToggle, AsnSelect, AsnText, AsnPartButton, AsnNote })

@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import { verifyOnline } from '../../../release/verify_online.mjs'
-import { skillVersionInfo } from '../../../site/make-skill-version.mjs'
+import { skillVersionInfo } from '../../../site_official/make-skill-version.mjs'
 
 const V = '0.2.37'
 const BASE = 'https://site.test'
@@ -11,7 +11,7 @@ const exe = Buffer.from('fake-exe-bytes')
 const sigText = 'SIGNATURE-TEXT\n'
 const md = '---\nversion: 3\n---\n內容\n'
 const skill = skillVersionInfo(md)
-const URL_ = `https://asnmessenger.web.app/update/ASN_${V}_x64-setup.exe`
+const URL_ = `https://myasn.app/update/ASN_${V}_x64-setup.exe`
 const expected = { version: V, notes: '- 改善：甲', signature: sigText.trim(), sigText, exeSha256: crypto.createHash('sha256').update(exe).digest('hex'), exeSize: exe.length, skill }
 const good = () => ({
   '/update/latest.json': JSON.stringify({ version: V, notes: '- 改善：甲', pub_date: 'x', platforms: { 'windows-x86_64': { signature: sigText.trim(), url: URL_ } } }),

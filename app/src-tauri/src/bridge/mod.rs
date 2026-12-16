@@ -105,7 +105,6 @@ impl Default for BridgeSettings {
 }
 
 impl BridgeSettings {
-    /// 別台現在還能不能看（或打字）這台：本機「允許其他設備替這台開新視窗」要開著；看的那台是移動設備時，還要「允許移動設備查看終端」開著
     pub fn view_allowed(&self, mobile_viewer: bool) -> bool {
         self.allow_remote_launch && !(mobile_viewer && self.mobile_view_off)
     }
@@ -193,19 +192,12 @@ pub fn write_settings(data_dir: &Path, s: BridgeSettings) -> Result<(), String> 
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct Status {
-    /// 設定：讓 ASN 負責這台的收發室
     pub enabled: bool,
-    /// 內建橋正在跑
     pub running: bool,
-    /// 這台的收發信功能目前由舊版收發信小程式負責
     pub legacy: bool,
-    /// 「改由 ASN 負責」按鈕是否開放
     pub takeover_allowed: bool,
-    /// 設定：允許我的其他設備替這台開新視窗
     pub remote_launch: bool,
-    /// 設定：電腦重開後自動接回夥伴
     pub auto_resume: bool,
-    /// 設定：壓縮 N 次自動交接（開關與次數）
     pub compact_handoff: bool,
     pub compact_handoff_n: u32,
     pub compact_handoff_quota_pct: u32,
@@ -423,7 +415,6 @@ impl Manager {
         Ok(self.status())
     }
 
-    /// 打開／關閉「允許我的其他設備替這台開新視窗」。不用重啟橋：每次處理請求和回報名單都重讀設定
     pub fn set_remote_launch(&self, on: bool) -> Result<Status, String> {
         self.save_setting(|s| s.allow_remote_launch = on)
     }

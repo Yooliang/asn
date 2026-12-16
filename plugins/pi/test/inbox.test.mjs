@@ -58,6 +58,21 @@ test('視窗狀態檔：原子寫入、欄位完整、可移除；壞 sessionId 
   assert.deepEqual(fs.readdirSync(d), [])
 })
 
+test('視窗狀態檔帶內容用量_2760：getContextUsage 的 tokens／contextWindow 進 contextUsed／contextLimit，讀不到不寫、不放 0', () => {
+  const base = { sessionId: 's', name: 'n', pid: 1, cwd: '', state: 'idle', at: 1 }
+  const ok = windowRecord({ ...base, context: { tokens: 100000, contextWindow: 200000, percent: 50 } })
+  assert.equal(ok.contextUsed, 100000)
+  assert.equal(ok.contextLimit, 200000)
+  for (const context of [undefined, null, {}, { tokens: null, contextWindow: 200000, percent: null }, { tokens: 0, contextWindow: 200000 }, { tokens: 100, contextWindow: 0 }, { tokens: '100', contextWindow: 200000 }]) {
+    const rec = windowRecord({ ...base, context })
+    assert.equal(rec.contextUsed, undefined, JSON.stringify(context))
+    assert.equal(rec.contextLimit, undefined, JSON.stringify(context))
+  }
+  const ts = fs.readFileSync(new URL('../index.ts', import.meta.url), 'utf8')
+  assert.match(ts, /ctx\.getContextUsage\?\.\(\)/)
+  assert.match(ts, /context: contextOf\(ctx\)/)
+})
+
 test('收件匣：依時間排序取出；壞檔、檔名與 id 不符、暫存檔略過；不重複取', () => {
   const d = tmp()
   put(d, 's', entry(ID2, 20))

@@ -341,9 +341,8 @@ test('#1860F-3 接線：指令名、op 清單、設定值清單、文字只有�
   const lib = srcModule('lib.rs')
   assert.match(lib, /[\s,]task_manager_restart_asn,\s*task_manager_restart_mux[\s,]/)
   assert.ok(read('../../../docs/設定值清單.md').includes('`tm-restart-confirm`'))
-  // 文字只有 task-tree.mjs 一份：畫面元件與控制器都不另寫
-  for (const f of ['../../ui/lib/tasks/task-tree-view.mjs', '../../ui/lib/tasks/task-manager.mjs', '../../ui/pages/list/list.js', '../../ui/pages/m/m.js']) {
-    const s = read(f).split('\n').map(l => l.replace(/\s\/\/.*$/, '')).filter(l => !l.trim().startsWith('//')).join('\n')   // 註解不算畫面上的字
+  for (const f of ['../../ui/lib/tasks/task-tree-view.mjs', '../../ui/lib/tasks/task-manager.mjs', '../../ui/pages/list/list.js']) {
+    const s = read(f).split('\n').map(l => l.replace(/\s\/\/.*$/, '')).filter(l => !l.trim().startsWith('//')).join('\n')
     assert.ok(!s.includes('會暫時斷線') && !s.includes('正在重啟…'), `${f} 不另寫重啟的字`)
   }
   assert.equal(TREE_TEXT.restarting, '正在重啟…')

@@ -54,7 +54,7 @@ test('「我的帳號」：Gemini 一組，名字寫 Gemini，排在 Claude、Co
     { vendor: 'grok', account: 'k@x.test', plan: '', windows: [], seen_at: iso(NOW - H), seen_node: W, nodes: [] },
     gemini(), claude(), claude({ vendor: 'codex', windows: [] }),
   ]), { nodeLabel, now: NOW })
-  assert.deepEqual(v.vendors.map(g => g.key), ['claude', 'codex', 'gemini', 'grok'])
+  assert.deepEqual(v.vendors.map(g => g.key), ['claude', 'codex', 'gemini', 'grok', 'minimax', 'muse'], '#3835 六家框永遠顯示')
   const g = v.vendors.find(x => x.key === 'gemini')
   assert.equal(g.label, 'Gemini')
   assert.equal(g.accounts[0].plan, 'Google AI Pro')
@@ -64,7 +64,7 @@ test('「我的帳號」：Gemini 一組，名字寫 Gemini，排在 Claude、Co
 test('Claude 不受影響：加了 Gemini 前後，Claude 那一組一模一樣', () => {
   const before = rosterView(roster([claude(), claude({ vendor: 'codex', windows: [] })]), { nodeLabel, now: NOW })
   const after = rosterView(roster([claude(), claude({ vendor: 'codex', windows: [] }), gemini()]), { nodeLabel, now: NOW })
-  assert.deepEqual(after.vendors.filter(g => g.key !== 'gemini'), before.vendors)
+  assert.deepEqual(after.vendors.filter(g => g.key !== 'gemini' && g.accounts.length), before.vendors.filter(g => g.accounts.length), '#3835 空框不算，Claude/Codex 組不變')
   assert.deepEqual(rosterQuota(claude({ nodes: [] }), { nodeLabel, now: NOW }).parts, ['5 小時剩 40%・3 小時前讀的', '每週剩 72%・3 小時前讀的'], 'Claude 沒有設備在回報仍寫「讀的」')
 })
 
@@ -151,19 +151,16 @@ test('電腦設定頁「我的帳號」：Gemini 兩窗都顯示；沒資料寫�
   assert.ok(claudePart(only).includes('aria-label="5 小時剩餘 40%"') && claudePart(only).includes('aria-label="每週剩餘 72%"'))
 })
 
-// ---------- 冒煙情境 ----------
 test('冒煙情境：有 Gemini 額度兩條都顯示、沒資料顯示提示、Claude 不受影響；探測式語法正確', () => {
   const ok = SCENARIOS.find(s => s.name === 'list-roster-gemini'), none = SCENARIOS.find(s => s.name === 'list-roster-gemini-empty')
-  const mob = SCENARIOS.find(s => s.name === 'm-roster-gemini')
-  assert.ok(ok && none && mob)
+  assert.ok(ok && none)
   assert.deepEqual(tableFor(ok).acct_roster, ROSTER_GEMINI)
   assert.deepEqual(tableFor(none).acct_roster, ROSTER_GEMINI_EMPTY)
-  assert.deepEqual(tableFor(mob).android_acct_roster, ROSTER_GEMINI)
   assert.equal(ROSTER_GEMINI.accounts.find(a => a.vendor === 'claude').windows.length, 2)
   assert.deepEqual(ROSTER_GEMINI.accounts.filter(a => a.vendor === 'claude'), ROSTER_SAMPLE.accounts.filter(a => a.vendor === 'claude'), 'Claude 那一筆跟原本的冒煙資料相同')
   assert.deepEqual(QUOTA_PROBES.gemini.want.gemini, ['Gemini', '81%', '每週', '5 小時', '55%'], '先認組名：舊畫面寫成小寫的 gemini；#2698 起是圓環（每週）加 5 小時橫條')
   assert.deepEqual(QUOTA_PROBES.geminiEmpty.want.gemini, ['Gemini', '開 Gemini 視窗後才讀得到'])
-  for (const p of [QUOTA_PROBES.gemini, QUOTA_PROBES.geminiEmpty, QUOTA_PROBES.mobile]) {
+  for (const p of [QUOTA_PROBES.gemini, QUOTA_PROBES.geminiEmpty]) {
     assert.deepEqual(p.want.claude, ['Claude', '72%', '每週', '5 小時', '40%'], 'Claude 一定一起檢查')
     assert.doesNotThrow(() => new vm.Script(quotaProbeSource(p)))
     assert.equal(probeSource(p), quotaProbeSource(p))
@@ -171,5 +168,4 @@ test('冒煙情境：有 Gemini 額度兩條都顯示、沒資料顯示提示、
   }
   assert.equal(ok.probe, QUOTA_PROBES.gemini)
   assert.equal(none.probe, QUOTA_PROBES.geminiEmpty)
-  assert.equal(mob.probe, QUOTA_PROBES.mobile)
 })

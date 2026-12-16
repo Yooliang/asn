@@ -1,7 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CloudInvitePanel } from '../../ui/lib/account/cloud-invite.mjs'
-import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { CLOUD_TEXT } from '../../ui/lib/mobile/mobile-cloud.mjs'
 import { makeHost, setHost, host as originalHost } from '../../ui/lib/core/host.mjs'
 import { mountComponent } from '../helpers/render.mjs'
@@ -17,7 +16,7 @@ async function shell(layout) {
     return null
   }
   setHost(makeHost({ core: { invoke } }))
-  const m = mountComponent(SettingsPanel, { st: { version: '9.9.9' }, catKey: 'cloud', layout }, { globals: { navigator: { clipboard: { writeText: async () => {} } } } })
+  const m = mountComponent(CloudInvitePanel, { layout, text: CLOUD_TEXT }, { globals: { navigator: { clipboard: { writeText: async () => {} } } } })
   await settle()
   return m
 }

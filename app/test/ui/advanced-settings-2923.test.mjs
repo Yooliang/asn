@@ -1,7 +1,3 @@
-// #2923：設定的「進階設定」——只跟某一家 AI 有關的設定集中在這裡，一家一頁。
-// 守：分類位置與清單、五家都點得進去、Claude／pi 的項目搬過來（錯誤、變灰、忙碌跟著搬）、原位置拿掉、手機多一層而返回鍵回清單。
-// 電腦掛真的 SettingsPanel（指令走假的 __TAURI__）；手機拿 m.html 裡真的那一段標籤掛起來。
-// 斷言只拿字串與布林比，不要把畫面節點交給 assert：斷言失敗時 Node 會展開整棵假 DOM 組訊息，記憶體吃到幾十 GB。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -22,9 +18,7 @@ const { panelItem, panelTitle } = await import('../../ui/lib/settings/panels.mjs
 const { ADVANCED_TEXT, ADVANCED_VENDORS } = await import('../../ui/lib/settings/advanced.mjs')
 const { OTHER_ACCOUNT_AUTO_LABEL } = await import('../../ui/lib/settings/other-account-auto.mjs')
 const { piSetupView, PI_SETUP_TEXT } = await import('../../ui/lib/launch/pi-setup.mjs')
-const { AsnAdvancedSettings } = await import('../../ui/parts/advanced-settings.mjs')
-const { AsnOtherAccountAuto } = await import('../../ui/parts/other-account-auto.mjs')
-const { AsnNote } = await import('../../ui/lib/core/ui-kit.mjs')
+const { narrowPanelProps } = await import('../../ui/lib/roster/narrow-settings.mjs')
 const { MOBILE_SETTING_KEYS } = await import('../../ui/lib/mobile/mobile-settings.mjs')
 const { PAGE_TAB, pageIcon, pageLayers, pageTabName, settingPage } = await import('../../ui/lib/mobile/mobile-fourth.mjs')
 const { createMobileNav, pageTitle } = await import('../../ui/lib/mobile/mobile-nav.mjs')
@@ -152,40 +146,32 @@ test('#2923 原位置拿掉：視窗與系統匣沒有那三項、啟動設定�
   } finally { launch.unmount() }
 })
 
-// ---- 手機：m.html 裡真的那一段 ----
-const HTML = read('ui/pages/m/m.html')
-const BLOCK = /<asn-advanced-settings [\s\S]*?<\/asn-advanced-settings>/.exec(HTML)?.[0] ?? ''
-const phone = vendor => {
-  const opened = []
-  const Host = {
-    components: { AsnAdvancedSettings, AsnOtherAccountAuto, AsnNote },
-    setup: () => ({ advancedLayout: 'stack', advVendor: vendor, openAdvanced: v => opened.push(v), acct: { signed_in: true }, autoOn: true, autoBusy: false, autoMsg: '', toggleAuto: () => {}, ADVANCED_TEXT }),
-    template: `<div>${BLOCK}</div>`,
-  }
-  return { opened, m: mountComponent(Host) }
+const phone = async vendor => {
+  const m = mountComponent(SettingsPanel, { st: stOf(), meAv: '', ...narrowPanelProps({ kind: 'setting', cat: vendor ? `advanced:${vendor}` : 'advanced' }, { phone: true }) })
+  await settle(m)
+  return m
 }
 
 test('#2923 手機清單與各家頁：Claude 只有帳號層那一項，pi 寫去哪裡設定，其餘「尚無相關設定」', async () => {
-  assert.ok(BLOCK, '前提：m.html 有進階設定這一段')
-  const list = phone('')
+  const list = await phone('')
   try {
-    assert.deepEqual(list.m.findAll('li.m-dv-row[data-adv]').map(li => li.getAttribute('data-adv')), ['claude', 'codex', 'gemini', 'grok', 'pi'])
-    await list.m.trigger(list.m.find('li[data-adv="pi"] button'), 'click')
-    assert.deepEqual(list.opened, ['pi'])
-  } finally { list.m.unmount() }
-  const claude = phone('claude').m
+    assert.deepEqual(list.findAll('li.m-dv-row[data-adv]').map(li => li.getAttribute('data-adv')), ['claude', 'codex', 'gemini', 'grok', 'pi'])
+    await list.trigger(list.find('li[data-adv="pi"] button'), 'click')
+    assert.deepEqual(list.emitted('act'), [['open-setting', 'advanced:pi']])
+  } finally { list.unmount() }
+  const claude = await phone('claude')
   try {
     assert.equal(claude.findAll('button[role="switch"]').length, 1, '手機只有換帳號那一個開關')
     assert.equal(claude.find('button[role="switch"]').textContent.trim(), OTHER_ACCOUNT_AUTO_LABEL)
     assert.ok(textOf(claude).includes('其他項目請在各台電腦上設定。'))
     assert.equal(claude.findAll('button:not([role="switch"])').length, 0, '返回鈕在內頁標頭，內容裡不重複')
   } finally { claude.unmount() }
-  const pi = phone('pi').m
+  const pi = await phone('pi')
   try {
     assert.ok(textOf(pi).includes('與 ASN 互通'))
     assert.ok(textOf(pi).includes('請在各台電腦上設定。'))
   } finally { pi.unmount() }
-  const codex = phone('codex').m
+  const codex = await phone('codex')
   try { assert.deepEqual(buttonTexts(codex), []); assert.ok(textOf(codex).includes('尚無相關設定')) } finally { codex.unmount() }
 })
 
@@ -222,9 +208,11 @@ test('#2923 手機：某一家是清單上面多一層，系統返回鍵回清�
 })
 
 test('#2923 手機接線：清單點一家走 pushLayer；分頁字用 pageTabName', () => {
-  assert.match(read('ui/pages/m/use-peers-settings.mjs'), /const openAdvanced = vendor => fourthNav\.pushLayer\(settingPage\(advancedKey\(vendor\)\)\)/)
-  assert.match(read('ui/pages/m/use-chats.mjs'), /tabLabelOf\(t, pageTabName\(fourthPage\.value\) \|\| fourthTitle\.value\)/)
-  assert.match(read('ui/pages/m/m.js'), /app\.component\('AsnAdvancedSettings', AsnAdvancedSettings\)/)
+  assert.match(read('ui/lib/settings/settings-panel.mjs'), /@open="v => act\('open-setting', advancedKey\(v\)\)"/)
+  assert.match(read('ui/lib/roster/narrow-settings-view.mjs'), /if \(narrowStepsBack\(page\.value, next, ctx\(\)\)\) fourth\.back\(\); else fourth\.pushLayer\(next\)/)
+  assert.match(read('ui/lib/roster/narrow-settings.mjs'), /page && !isNarrowOnly\(page, ctx\) \? pageTabName\(page\) : ''/)
+  assert.match(read('ui/lib/roster/narrow-fourth.mjs'), /narrowPageTabName\(fourth\.page, ctx\) \|\| narrowPageTitle\(fourth\.page, ctx\)/)
+  assert.match(read('ui/lib/settings/settings-panel.mjs'), /components: \{[^}\n]*AsnAdvancedSettings/)
 })
 
 test('#2923 電腦接線：打開「進階設定 → pi」時重查一次 pi 的狀態', () => {

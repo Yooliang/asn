@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#17201b">
+<title>ASN 主控台</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="display" id="display">
+  <div class="bar">
+    <h1>ASN 主控台</h1>
+    <p class="stamp" id="stamp"><i class="beat" aria-hidden="true"></i><span id="stamp-text">正在連線</span></p>
+  </div>
+  <p class="alarm" id="alarm" role="alert" hidden></p>
+  <p class="headline" id="headline" hidden>
+    <span class="figure lit"><b id="n-run">0</b><span>台在跑</span></span>
+    <span class="figure"><b id="n-queue">0</b><span>項排隊</span></span>
+    <span class="figure" id="left" hidden><b id="n-left">0</b><span>張 0.3 議題</span></span>
+  </p>
+  <p class="verdict" id="verdict"></p>
+  <nav class="lamps" id="lamps" aria-label="重點" hidden></nav>
+</header>
+
+<main id="board" hidden>
+  <div class="col">
+    <section id="s-prs" class="sec prs">
+      <header><h2>PR進度</h2><p id="prs-note"></p></header>
+      <div id="pack" hidden></div>
+      <div class="route-head" aria-hidden="true"><span>檢查</span><span>兩位審查</span><span>合併</span></div>
+      <div id="prs"></div>
+    </section>
+  </div>
+  <div class="col">
+    <section id="s-machines" class="sec machines">
+      <header><h2>機器</h2><p id="machines-note"></p></header>
+      <div class="berths" id="berths"></div>
+    </section>
+    <section id="s-queue" class="sec queue">
+      <header><h2>排隊</h2><p id="queue-note"></p></header>
+      <div id="queue-mix"></div>
+      <div id="queue"></div>
+      <p class="aside" id="queue-aside"></p>
+    </section>
+  </div>
+  <div class="col">
+    <section id="s-main" class="sec mainline">
+      <header><h2>主線</h2><p id="main-note"></p></header>
+      <div id="main"></div>
+    </section>
+    <section id="s-progress" class="sec progress">
+      <header><h2>0.3 進度</h2><p id="progress-note"></p></header>
+      <div id="progress"></div>
+    </section>
+    <section id="s-hour" class="sec hour">
+      <header><h2>最近一小時</h2><p id="hour-note"></p></header>
+      <div id="hour"></div>
+    </section>
+  </div>
+</main>
+
+<footer class="key" id="key" hidden>
+  <p><span><i class="sw pass"></i>過了</span><span><i class="sw run"></i>在跑</span><span><i class="sw queue"></i>排隊</span><span><i class="sw fail">✕</i>沒過</span><span><i class="sw cancel"></i>被取消</span></p>
+  <p>虛線框是改版前留下的檢查，作者已經換了新版。</p>
+</footer>
+<noscript>這個頁面需要開啟 JavaScript 才看得到。</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

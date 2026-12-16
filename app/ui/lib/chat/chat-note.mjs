@@ -17,12 +17,12 @@ export const CHAT_NOTE_TEXT = {
   ask_allowed_always: BOX_TEXT.allowedAlways,
   ask_denied: BOX_TEXT.denied,
   op_failed: '：沒有成功',
-  fail_consent: again('這台電腦沒有開啟「允許我的其他設備替這台開新視窗」'),
+  fail_consent: again('這台電腦沒有開啟「允許我的其他設備替這台開新夥伴」'),
   fail_protected: again('ASN 通知與 ASN 自己的視窗不能操作'),
   fail_unsupported: again('這類夥伴不支援這個操作'),
   fail_no_window: failed('找不到這位夥伴的視窗，可能已經關閉了。如果它還在，稍後再操作一次。'),
   fail_unknown_partner: failed('ASN 找不到這位夥伴，可能已經關閉了。如果它還在，稍後再操作一次。'),
-  fail_no_partner_id: failed('找不到這個操作要對哪一位夥伴做，沒辦法執行。請回到夥伴頁，從那位夥伴身上重新操作一次；還是不行請告訴管理者。'),
+  fail_no_partner_id: failed('找不到這個操作要對哪一位夥伴做，沒辦法執行。請回到夥伴頁，從那位夥伴身上重新操作一次。'),
   fail_many_windows: again('這位夥伴對到不只一個視窗，無法確定是哪一個，請先在電腦上處理'),
   fail_pi_gone: again('找不到這個 pi 視窗（可能已經關了）'),
   fail_no_worker: again('找不到這個工作者'),
@@ -44,7 +44,7 @@ export const CHAT_NOTE_TEXT = {
   fail_folder_gone: again('原本的工作資料夾已經不存在了'),
   fail_folder_blocked: again('原本的工作資料夾不在這台電腦允許的清單內，不能從遠端喚醒'),
   fail_no_pi: again('這台電腦的啟動設定裡沒有 pi，無法喚醒'),
-  fail_unseen: again('暫時讀不到這段對話有沒有開著，沒有開新視窗（持續如此請到那台電腦檢查）'),
+  fail_unseen: again('暫時讀不到這段對話有沒有開著，沒有開新夥伴（持續如此請到那台電腦檢查）'),
   fail_pi_never_talked: again('這段對話還沒講過話，pi 沒有留下紀錄檔（pi 要等第一句話才會存檔），沒有東西可以接回；請開新的夥伴'),
 }
 

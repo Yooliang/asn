@@ -1,11 +1,4 @@
-// 冒煙探測「對話名單釘選檢查」（probe.chatPins，#1479）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-// 用真輸入（__smokeInput）：
-//   - 手機（phone）：手指長按名單列 → 跳出選單（最上面是名稱、第一項「釘選」）→ 真點「釘選」→ 夥伴頁最上面多一組「釘選」、頭像有藍色圖釘徽章 → 再長按、「取消釘選」→ 回原狀；
-//     長按不能順便點進那一則對話；群組列也能長按釘選
-//   - 電腦（desk）：在「對話」分頁對最後一列按右鍵 → 選單最上面是名稱、第一項「釘選」→ 釘了之後它排到最上面、有徽章 → 再按右鍵「取消釘選」→ 順序回原狀；
-//     群組列原本沒有右鍵選單：現在有名稱、釘選、邀請別人加入、加我的另一個 AI、成員與設定
-// 三種外觀（復古 Aero、現代、第三種 line 外觀）各跑一次。舊程式（沒有釘選）一定紅：長按／右鍵不會出選單。
-import { AT_JS, CHAT_LIST_ROWS_JS, NAME_OF_JS, NO_CHAT_TAB_GUARD_JS, OK_CATCH_END_JS, PARTNER_PAGE_JS, PINNED_FIRST_GUARD_JS, PINNED_GROUP_JS, SLEEP_JS, TOP_TAB_CHAT_JS, TXT_NULLSAFE_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { AT_JS, CHAT_LIST_ROWS_JS, NAME_OF_JS, NO_CHAT_TAB_GUARD_JS, OK_CATCH_END_JS, SLEEP_JS, TOP_TAB_CHAT_JS, TXT_NULLSAFE_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
 const WANT_JS = `const want = ['釘選', '邀請別人加入', '加我的另一個 AI', '成員與設定'];`
 
@@ -20,74 +13,6 @@ const COMMON = `
   const statusColor = name => { const e = document.createElement('i'); e.style.background = 'var(--' + name + ')'; document.body.appendChild(e); const c = getComputedStyle(e).backgroundColor; e.remove(); return c };
   const pinWant = dot => { const dp = dot.parentElement.querySelector('.dp'); let st = 'online'; for (const k of ['busy', 'away', 'offline']) if (dp && dp.classList.contains('st-' + k)) st = k; return statusColor(st) };
 `
-
-export const chatPinsPhoneSource = () => `(async () => {
-  try {
-  ${COMMON}
-  ${PARTNER_PAGE_JS}
-  const nameOf = b => txt(b.querySelector('.b-nick'));
-  const unreadBtns = () => [...(page()?.querySelectorAll('.m-unread li .m-buddy') || [])].filter(vis);
-  ${PINNED_GROUP_JS}
-  const pinnedNames = () => [...(pinnedGroup()?.querySelectorAll('li .m-buddy') || [])].map(nameOf);
-  const dots = () => [...(page()?.querySelectorAll('.pin-dot') || [])].filter(vis);
-  if (!(await waitFor(() => unreadBtns().length >= 2))) return { ok: false, why: '夥伴頁沒有列出兩個有未讀的夥伴' };
-  if (pinnedGroup()) return { ok: false, why: '還沒釘任何對話，不該有「釘選」那一組' };
-  const sheetItems = () => [...document.querySelectorAll('.m-ops .m-ops-panel .m-ops-item')].filter(vis);
-  const openByHold = async el => {
-    el.scrollIntoView({ block: 'center' }); await sleep(150);
-    const [x, y] = at(el);
-    await real({ hold: [x, y, 650] }, 1400);   // 放開手指時，這個環境會補一個 click 落在剛長出來的選單上：選單不能因此收起、也不能因此按到某一項
-    return await waitFor(() => document.querySelector('.m-ops .m-ops-panel'));
-  };
-  const clickItem = async label => {
-    const b = sheetItems().find(i => txt(i.querySelector('.m-opt-t')) === label);
-    if (!b) return false;
-    await real({ click: at(b) }, 700);
-    return true;
-  };
-  const tabOn = () => txt(document.querySelector('.m-tabs button.on span'));
-  // 1. 長按 demo（未讀那一組的最後一列）
-  const target = unreadBtns().find(b => nameOf(b) === 'demo');
-  if (!target) return { ok: false, why: '未讀那一組找不到 demo' };
-  const panel = await openByHold(target);
-  if (!panel) return { ok: false, why: '長按名單列沒有跳出選單' };
-  if (!/demo/.test(txt(panel.querySelector('.m-ops-h')))) return { ok: false, why: '選單最上面不是對話名稱：' + txt(panel.querySelector('.m-ops-h')) };
-  const first = sheetItems()[0];
-  if (!first || txt(first.querySelector('.m-opt-t')) !== '釘選') return { ok: false, why: '選單第一項要是「釘選」：' + txt(first) };
-  if (tabOn() !== '夥伴') return { ok: false, why: '長按不該點進那一則對話，現在在：' + tabOn() };
-  if (!(await clickItem('釘選'))) return { ok: false, why: '找不到「釘選」可以按' };
-  if (!(await waitFor(() => !document.querySelector('.m-ops .m-ops-panel') && pinnedGroup()))) return { ok: false, why: '按了「釘選」，夥伴頁最上面沒有出現「釘選」那一組' };
-  ${PINNED_FIRST_GUARD_JS}
-  if (JSON.stringify(pinnedNames()) !== JSON.stringify(['demo'])) return { ok: false, why: '「釘選」那一組的內容不對：' + JSON.stringify(pinnedNames()) };
-  const pinnedAv = pinnedGroup().querySelector('li .m-buddy .pin-dot');
-  if (!pinnedAv) return { ok: false, why: '釘選的那一列頭像沒有圖釘徽章' };
-  const col = getComputedStyle(pinnedAv).backgroundColor;
-  if (col === 'rgb(47, 127, 224)' || col !== pinWant(pinnedAv)) return { ok: false, why: '徽章顏色要照狀態（不是藍色）：' + col + '，應該是 ' + pinWant(pinnedAv) };
-  const r = pinnedAv.getBoundingClientRect(), av = pinnedAv.parentElement.getBoundingClientRect();
-  if (!(r.left + r.width / 2 > av.left + av.width * 0.55 && r.top + r.height / 2 > av.top + av.height * 0.55) && !(pinnedAv.matches('.avb-v ~ .pin-dot') && r.top + r.height / 2 > av.top + av.height * 0.55)) return { ok: false, why: '徽章沒有在頭像的下方' };
-  if (dots().length < 2) return { ok: false, why: '未讀那一組裡的 demo 也要有徽章（共兩個），實際 ' + dots().length };
-  if (unreadBtns().some(b => nameOf(b) === '小工' && b.querySelector('.pin-dot'))) return { ok: false, why: '沒釘的小工不該有徽章' };
-  // 2. 再長按（在「釘選」那一組）→ 取消釘選
-  const again = pinnedGroup().querySelector('li .m-buddy');
-  const panel2 = await openByHold(again);
-  if (!panel2) return { ok: false, why: '長按釘選的那一列沒有跳出選單' };
-  const first2 = sheetItems()[0];
-  if (!first2 || txt(first2.querySelector('.m-opt-t')) !== '取消釘選') return { ok: false, why: '已釘選的選單第一項要是「取消釘選」：' + txt(first2) };
-  if (!(await clickItem('取消釘選'))) return { ok: false, why: '找不到「取消釘選」可以按' };
-  if (!(await waitFor(() => !document.querySelector('.m-ops .m-ops-panel') && !pinnedGroup()))) return { ok: false, why: '取消釘選後，「釘選」那一組還在' };
-  if (dots().length) return { ok: false, why: '取消釘選後還有徽章' };
-  // 3. 群組列也能長按釘選
-  const roomBtn = await waitFor(() => [...(page()?.querySelectorAll('.m-rooms li .m-buddy') || [])].filter(vis)[0]);
-  if (!roomBtn) return { ok: false, why: '夥伴頁沒有群組列' };
-  const panel3 = await openByHold(roomBtn);
-  if (!panel3) return { ok: false, why: '長按群組列沒有跳出選單' };
-  const labels = sheetItems().map(i => txt(i.querySelector('.m-opt-t')));
-  ${WANT_JS}
-  if (JSON.stringify(labels) !== JSON.stringify(want)) return { ok: false, why: '群組列選單不對，要是 ' + want.join('／') + '，實際 ' + labels.join('／') };
-  if (!(await clickItem('釘選'))) return { ok: false, why: '群組列找不到「釘選」' };
-  if (!(await waitFor(() => pinnedGroup() && pinnedNames().includes('測試群')))) return { ok: false, why: '釘了群組，「釘選」那一組沒有它：' + JSON.stringify(pinnedNames()) };
-  if (!pinnedGroup().querySelector('.pin-dot')) return { ok: false, why: '釘選的群組沒有徽章' };
-  ${OK_CATCH_END_JS}`
 
 export const chatPinsDeskSource = () => `(async () => {
   try {
@@ -166,21 +91,18 @@ export const chatPinsDeskSource = () => `(async () => {
   if (!r2[0].classList.contains('room-item') || !r2[0].querySelector('.pin-dot')) return { ok: false, why: '釘了群組，它要排到最上面並有徽章' };
   ${OK_CATCH_END_JS}`
 
-// 假後台：一個群組（照群組情境的格式）；夥伴與未讀沿用 munread 情境（兩位夥伴、demo 兩則未讀、小工一則）
 const ROOM = { id: 'g1', name: '測試群', members: [{ member: 'P~測試機', name: '測試機' }], mine: [{ member: 'P~測試機', unread: 0 }], last_seq: 0, created_at: '2026-10-29T00:00:00Z' }
 
-const phone = (name, skin) => ({ name, page: 'pages/m/m.html', state: { signedIn: true, munread: true, mtab: 'list', chatPins: true, ...(skin ? { skin } : {}) }, ready: '#app.m .m-unread', probe: { chatPins: 'phone' }, shot: `${name}.png` })
 const desk = (name, skin) => ({ name, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, munread: true, chatPins: true, ...(skin ? { skin } : {}) }, ready: '#app.win .top-tabs .ttab', probe: { chatPins: 'desk' }, shot: `${name}.png` })
 
 export default {
   key: 'chatPins',
   kind: '對話名單釘選檢查',
-  source: probe => (probe.chatPins === 'phone' ? chatPinsPhoneSource() : chatPinsDeskSource()),
+  source: () => chatPinsDeskSource(),
   scenarios: [
-    phone('m-chat-pins'), phone('m-chat-pins-modern', 'modern'), phone('m-chat-pins-line', 'line'),
     desk('list-chat-pins'), desk('list-chat-pins-modern', 'modern'), desk('list-chat-pins-line', 'line'),
   ],
   table: scenario => (scenario.state?.chatPins
-    ? { ...(scenario.page === 'pages/list/list.html' ? { relay_list: { members: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }, { name: '小工', status: 'idle', cwd_label: 'work' }, { name: '閒置', status: 'idle', cwd_label: 'idle' }] }] } } : {}), relay_rooms: { rooms: [ROOM] }, relay_room_read: { messages: [] }, android_room_read: { messages: [] }, relay_group: { by: 'action', values: { group_confirm_list: { confirms: [] } }, fallback: null } }
+    ? { relay_list: { members: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }, { name: '小工', status: 'idle', cwd_label: 'work' }, { name: '閒置', status: 'idle', cwd_label: 'idle' }] }] }, relay_rooms: { rooms: [ROOM] }, relay_room_read: { messages: [] }, android_room_read: { messages: [] }, relay_group: { by: 'action', values: { group_confirm_list: { confirms: [] } }, fallback: null } }
     : undefined),
 }

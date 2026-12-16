@@ -8,16 +8,17 @@ import { MODEL_CATALOG, vendorRows } from '../launch/model-catalog.mjs'
 import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piLaunchArgs, piOnlyVendorRows, piVendorState } from '../launch/pi-models.mjs'
 import { vendorCards } from '../launch/auto-run.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
+import { stuckFromRow, stuckTextOf } from '../launch/stuck-where.mjs'
 import { remoteLaunchModelChoice } from '../launch/remote-launch-models.mjs'
 import { PARTNER_NAME_MAX } from '../partner/partner-name.mjs'
 import { resolveTyped } from '../partner-id.mjs'
-import { BAD_REQUEST_TEXT, OFFLINE_TEXT, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
+import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 
 export const REASON = {
   needLogin: '要先登入，才能替電腦開新夥伴',
   unknown: '還沒查到這台電腦的啟動設定，請稍後再試',
   offline: '這台電腦不在線',
-  closed: '這台電腦沒有開放遠端開新夥伴，請到電腦的設定打開「允許我的其他設備替這台開新視窗」',
+  closed: '這台電腦沒有開放遠端開新夥伴，請到電腦的設定打開「允許我的其他設備替這台開新夥伴」',
   noModel: '這台電腦還沒有可用的模型',
   noCwd: '這台電腦沒有開放的工作資料夾',
 }
@@ -60,14 +61,9 @@ export const NAME_RE = new RegExp(`^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿-]{0,${PA
 export const NAME_RULE_ERR = `名字只能用英數、連字號、中文，1～${PARTNER_NAME_MAX} 字，不能以連字號開頭`
 export const FIRST_MAX = 4000
 
-// 還在開（送出後、還在追蹤）：關掉畫面也照常在背景追蹤，再進「開新夥伴」接著顯示進度。
-// 開好、失敗、或追到上限停下（stopped，launch-track.mjs 給）就不算，再進來是空白表單（#3115）
-export const launchInProgress = l => l?.phase === 'progress' && !l.stopped && l.vphase !== 'done' && l.vphase !== 'failed'
-export const initialLaunch = () => ({ open: false, phase: 'form', node: '', deviceLabel: '', profile: '', vendor: '', piModel: '', model: '', cwd: '', name: '', first: '', error: '', busy: false, id: '', text: '', friendId: '', since: 0, stopped: false, reached: 4 })
+export const launchInProgress = l => l?.phase === 'progress' && !l.stopped && l.vphase !== 'done' && l.vphase !== 'failed' && l.vphase !== 'cancelled'
+export const initialLaunch = () => ({ open: false, phase: 'form', node: '', deviceLabel: '', profile: '', vendor: '', piModel: '', model: '', cwd: '', name: '', first: '', error: '', busy: false, id: '', text: '', friendId: '', since: 0, stopped: false, reached: 4, canCancel: false, cancelling: false })
 
-// 送出前的檢查：不能開的電腦、缺欄位、名字格式都擋在這裡（不送出）。回中文錯誤，通過回空字串
-// run：這個廠牌自動用的開法（autoRunFor，null＝現在沒有能用的開法，why 是原因）；piOk：經 pi 時選的模型在那台的清單裡
-// modelOk：選的型號還在那台目前的清單裡（沒選型號＝true）；清單換了、選的不見了就請他重選，不偷偷改成不指定
 export const MODEL_PICK_ERR = '請重新選一次型號'
 export function launchPickError(f, elig, { run = 'term', piOk = true, why = '', modelOk = true } = {}) {
   if (!f.node) return '請先選一台設備'
@@ -87,16 +83,11 @@ export function launchFormError(f, elig, opts = {}) {
   return ''
 }
 
-// ---- 經 pi（D2 #422）與自動開法（#2354，autoRunFor）：跟電腦版開新夥伴同一套規則，資料都用那台電腦回報的啟動設定 ----
-// 那台要開放遠端管理（設定頁「允許我的其他設備替這台開新視窗」），名單回報才會帶它的 pi 模型清單（launcher.pi_models）
-export const PI_REMOTE_NO_LIST = '查不到那台的 pi 模型清單，請到那台電腦的設定打開「允許我的其他設備替這台開新視窗」'
+export const PI_REMOTE_NO_LIST = '查不到那台的 pi 模型清單，請到那台電腦的設定打開「允許我的其他設備替這台開新夥伴」'
 export const PI_REMOTE_NO_PI = '那台電腦沒有偵測到 pi'
-// 0.1.101 以前的電腦會略過選的模型、用 pi 自己的預設開（決定不加能力旗標，改成提醒＋開好時寫出實際模型）
 export const PI_REMOTE_VERSION_NOTE = '那台的 ASN 版本較舊時，會改用 pi 的預設模型開；開好後會寫出實際用的模型'
-// 手機遠端開窗時，前台或背景由那台電腦自己的設定決定（手機不送這個選項，畫面也不再說明，#2354）
 export const PI_ONLY_CHANNELS = { acp: { status: 'no', why: '不支援' }, pi: { status: 'ok', why: '只能用 asn終端（pi shell）開' }, term: { status: 'no', why: '只能用 asn終端（pi shell）開' } }
 
-// 那台的 pi：有沒有 pi 的啟動設定、回報了哪些模型
 export function remotePi(launcher) {
   const installed = remoteModelRows(launcher).some(r => r.profileId === 'pi')
   return { installed, models: installed ? cleanPiModels(launcher?.pi_models) : [] }
@@ -190,20 +181,47 @@ export function launchErrorText(msg) {
   return '送出失敗，請稍後再試'
 }
 
-// 進度：launchers 回的那一筆（status：pending／taken／ok／failed／unconfirmed）＋名單上新視窗出現了沒
-// model＝名單上那個新視窗回報的模型（經 pi 時是「提供者/模型」）：開好時寫出實際的模型，選的跟開出來的不同一看就知道
-// 實際型號（#2355 D8）：那台開好後回報的 model_used（後台 launchers 的 launches[].model_used，經 isValidModelId 驗過）。
-// 沒回報就不提型號，絕不拿使用者選的值頂替（例如背景夥伴同名已記同型號時那台刻意不回）。used＝之前輪詢拿到的（這一輪沒查到時沿用）
+export const CANCEL_SENDING_TEXT = '正在取消，正在請那台電腦關掉還沒開好的視窗…'
+export const LAUNCH_CANCELLED_TEXT = '已取消這次開窗，那扇還沒開好的視窗已經關掉。可以再試一次。'
+export const CANCEL_GONE_TEXT = '已取消這次開窗，那扇視窗已經不在了。可以再試一次。'
+export const CANCEL_REFUSED_TEXT = '沒能取消，那扇視窗還在。請看畫面處理，或到那台電腦確認。'
+export const CANCEL_LOST_TEXT = '還沒收到取消的結果，請看名單確認那扇視窗還在不在。'
+const CANCEL_CODE_TEXT = {
+  forbidden: '只有本人能取消這次開窗，請確認已登入同一個帳號',
+  not_found: '找不到這次開窗的紀錄，可能已經處理完了，請看名單確認',
+  rate_limited: '這台設備這個小時取消太多次了，請稍後再試',
+  bad_request: BAD_REQUEST_TEXT,
+  internal: 'ASN 暫時有問題，稍後再試',
+}
+export function launchCancelErrorText(msg) {
+  const m = msgOf(msg)
+  if (isSignedOut(msg)) return REASON.needLogin
+  if (isOffline(m)) return OFFLINE_TEXT
+  const code = /HTTP \d+ (\w+)/.exec(m)?.[1]
+  if (code && CANCEL_CODE_TEXT[code]) return CANCEL_CODE_TEXT[code]
+  if (hasCjk(m) && !/HTTP/.test(m)) return m
+  return '取消沒送出，請稍後再試'
+}
+
 export const modelUsedOf = (row, used = '') => {
   for (const v of [row?.model_used, used]) if (typeof v === 'string' && isValidModelId(v.trim())) return v.trim()
   return ''
 }
-// label＝實際型號的顯示名（呼叫端用那台的清單查，usedModelLabel；沒給或查不到就用代號本身）
 export const NO_MODEL_REPORTED_TEXT = '（那台沒有回報實際使用的型號）'
 export const FAIL_PREFIX = '沒有啟動成功：'
-// 名字帶 launch：這是「開新夥伴」的進度；管理夥伴視窗的進度是 partner-ops.mjs 的 opProgressView，簽章不同（#2773）。
-// appeared 只認 true（appearedIn 回的就是布林）：拿錯函式把 { op } 之類的物件傳進來時，不能當成「名單上出現了」而說已經開好。
-export function launchProgressView(row, appeared, name = '', model = '', { used = '', picked = '', label = '' } = {}) {
+export function launchProgressView(row, appeared, name = '', model = '', opts = {}) {
+  const cs = row?.cancel_status
+  if (cs === 'pending' || cs === 'taken') return { phase: 'cancelling', text: CANCEL_SENDING_TEXT, cancelState: 'pending' }
+  if (cs === 'done' && (row.cancel_outcome === 'closed' || row.cancel_outcome === 'gone')) {
+    return { phase: 'cancelled', text: row.cancel_outcome === 'gone' ? CANCEL_GONE_TEXT : LAUNCH_CANCELLED_TEXT, cancelState: 'done' }
+  }
+  const v = launchProgressBase(row, appeared, name, model, opts)
+  if (cs !== 'done') return v
+  const detail = String(row.cancel_detail ?? '').trim().slice(0, 200)
+  if (appeared === true || v.phase === 'failed' || v.phase === 'done') return { ...v, cancelState: 'done' }
+  return { ...v, text: detail || CANCEL_REFUSED_TEXT, cancelState: 'done' }
+}
+function launchProgressBase(row, appeared, name = '', model = '', { used = '', picked = '', label = '' } = {}) {
   const m = String(model ?? '').trim()
   const actual = modelUsedOf(row, used)
   const shown = actual ? (String(label ?? '').trim() || actual) : ''
@@ -217,7 +235,11 @@ export function launchProgressView(row, appeared, name = '', model = '', { used 
   switch (row?.status) {
     case 'failed': return { phase: 'failed', text: `${FAIL_PREFIX}${friendlyDetail(row.detail)}` }
     case 'ok': return { phase: 'waiting', text: actual ? `啟動好了（型號：${shown}），等新夥伴上線…` : '啟動好了，等新夥伴上線…' }
-    case 'unconfirmed': return { phase: 'waiting', text: '已經送出，還沒收到回報；等一下看看名單。' }
+    case 'unconfirmed': {
+      const stuck = stuckFromRow(row)
+      if (stuck) return { phase: 'waiting', text: stuckTextOf(stuck, name), stuck: stuck.code || 'unknown' }
+      return { phase: 'waiting', text: '已經送出，還沒收到回報；等一下看看名單。' }
+    }
     case 'taken': return { phase: 'opening', text: '那台設備正在啟動…' }
     default: return { phase: 'sending', text: '正在發送指令…' }
   }

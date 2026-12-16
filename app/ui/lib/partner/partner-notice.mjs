@@ -2,20 +2,17 @@
 import { HELD_HINT, heldTitle } from '../notice/held.mjs'
 import { RISK_TEXT } from '../notice/perm-ask.mjs'
 import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
+import { fillName } from '../launch/stuck-where.mjs'
 export const NOTICE_POLL_MS = 15_000
 
-// 卡住畫面的種類、提醒與終端提示的字都在 Rust 的 SCREEN_CATALOG（src-tauri/src/launch/screen_catalog.rs），
-// stuck-screens.mjs 是它產出的檔案；這裡不准再自己列一份（#1813）。
 const NOTICES = new Map(STUCK_SCREENS.filter(s => s.notice).map(s => [s.code, s.notice]))
 
-/** 代號 → 要顯示的字；不認得的代號、不跳提醒的種類不顯示 */
 export function noticeText(item) {
   const n = NOTICES.get(item?.code)
   if (!n || typeof item.name !== 'string' || !item.name) return null
-  return { title: n.title, body: n.body.replaceAll('{name}', item.name) }
+  return { title: n.title, body: fillName(n.body, item.name) }
 }
 
-/** 這一輪要新跳的提醒：上一輪沒有的才跳；回 { fresh, seen }，seen 是下一輪要帶的 */
 export function nextNotices(list, seen = new Set()) {
   const now = new Set(), fresh = [], freshItems = []
   for (const item of Array.isArray(list) ? list : []) {
@@ -62,7 +59,7 @@ export function permissionView(p, name = '') {
   return options.length ? { ...base, options, risk } : base
 }
 
-const NOT_FULL_HINT = '沒有讀到完整的提示內容（可能被夥伴的畫面收起來了），所以先不能在這裡允許。要允許請到它的視窗確認；要拒絕仍可以按下面的選項。'
+const NOT_FULL_HINT = '沒有讀到完整的提示內容（可能被夥伴的畫面收起來了），所以先不能在這裡允許。要允許請打開它的終端確認；要拒絕仍可以按下面的選項。'
 export const HOLD_TIP = '按住一秒才會送出'
 const KINDS = new Set(['allow_once', 'allow_always', 'deny', 'other'])
 
@@ -84,7 +81,7 @@ function ownOptions(p, complete, danger) {
 function riskView(r, complete) {
   const codes = Array.isArray(r?.codes) ? [...new Set(r.codes.filter(c => typeof c === 'string' && Object.hasOwn(RISK_TEXT, c)))] : []
   if (codes.length) return { lead: `注意：${RISK_TEXT[codes[0]]}`, more: codes.slice(1).map(c => RISK_TEXT[c]), danger: true }
-  if (complete && r?.uncertain === true) return { lead: '注意：看不出這個指令的全貌（有編碼或拼接），請到它的視窗確認', more: [], danger: false }
+  if (complete && r?.uncertain === true) return { lead: '注意：看不出這個指令的全貌（有編碼或拼接），請打開它的終端確認', more: [], danger: false }
   return null
 }
 

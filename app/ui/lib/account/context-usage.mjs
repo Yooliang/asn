@@ -18,11 +18,6 @@ export function contextLabel(friend) {
   return { text: `上下文 ${p}%`, danger: p >= CONTEXT_WARN_PCT }
 }
 
-/** 提醒文字 */
-export function contextAlertText(nick, pct) {
-  return `${String(nick ?? '').trim() || '夥伴'} 的上下文已用 ${pctOf(pct) ?? 0}%，快要壓縮了`
-}
-
 export const compactRound = count => count + 1
 
 export function isCompactHot(count, limit, pct) {

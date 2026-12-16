@@ -32,19 +32,16 @@ test('每個情境最多對到一個探測：檔名順序不影響結果', () =>
 })
 
 test('分派照登記表：有登記的用該探測，沒登記的是遮罩檢查', () => {
-  const s = SCENARIOS.find(x => x.probe?.devSel)
-  assert.equal(probeEntry(s.probe).key, 'devSel')
-  assert.equal(probeKind(s.probe), '手機設備清單每列直接有詳情檢查')
+  const s = SCENARIOS.find(x => x.probe?.replaceCard)
+  assert.equal(probeEntry(s.probe).key, 'replaceCard')
+  assert.equal(probeKind(s.probe), '新設備取代卡片檢查')
   const mask = SCENARIOS.find(x => x.name === 'list-dialog-mask')
   assert.equal(probeEntry(mask.probe), undefined)
   assert.equal(probeKind(mask.probe), '遮罩檢查')
   assert.equal(probeSource(mask.probe), maskProbeSource(mask.probe))
-  // updDl: 0 是「下載 0%」，不是沒設：要對到下載中的探測
   assert.equal(probeEntry({ updDl: 0 }).key, 'updDl')
-  // kind 可以依 probe 變：手機看終端的三種
-  assert.equal(probeKind({ mtermview: true }), '手機看終端檢查')
-  assert.equal(probeKind({ mtermview: true, statusLine: true }), '手機看終端狀態列檢查')
-  assert.equal(probeKind({ mtermview: true, swipe: true }), '手機看終端左右滑檢查')
+  assert.equal(probeKind({ longPhoto: true }), '長圖寄出檢查')
+  assert.equal(probeKind({ longPhoto: true, fallback: true }), '長圖寄出後備輪次檢查')
 })
 
 test('每個登記的探測都有情境在用（拆檔沒有掉情境）', () => {
@@ -90,17 +87,11 @@ test('新增探測只要加一個檔：自動收集、帶自己的情境與假�
   }
 })
 
-// 拆檔（#1540）時搬家過來的舊探測：沒有自帶情境（scenarios）也沒有假後台欄位（table）。
-// 這份名單只會變少、不會變多；新增探測一律用新格式（自帶 scenarios 或 table），不用改這裡。
 const LEGACY = new Set([
-  'aboutCheck', 'bar', 'camera', 'devMore', 'devSel', 'devbtn',
-  'dnotice', 'dtabs', 'dterm', 'dtermTab', 'fpMark', 'gjump',
-  'goffline', 'group', 'lineDesk', 'lineM', 'lineTimes', 'lineUi',
-  'listTrim', 'ltermPause', 'macctBack', 'mattach', 'mcards', 'mchat',
-  'mchatBack', 'mchatEmpty', 'mcloud', 'mdevsheet', 'menuIcons', 'mgoffline',
-  'mgroup', 'mlaunch', 'mlayout', 'mnoself', 'mnotice', 'mnoticeLegacy',
-  'mpane', 'mpermDanger', 'mpermreq', 'mrelease', 'mtabs', 'mtermview',
-  'multiPhoto', 'munread', 'photoBack', 'photoZoom', 'quota', 'skinCheck',
+  'aboutCheck', 'bar', 'camera', 'devMore', 'devbtn', 'dnotice',
+  'dtabs', 'dterm', 'dtermTab', 'fpMark', 'gjump', 'goffline',
+  'group', 'lineDesk', 'lineTimes', 'lineUi', 'listTrim', 'ltermPause',
+  'menuIcons', 'mpane', 'multiPhoto', 'photoZoom', 'quota', 'skinCheck',
   'taskmgr', 'updDl',
 ])
 

@@ -44,7 +44,7 @@ function makeReleaseRepo() {
     gitOut(root, ['init', '--bare', '-b', 'main', originDir])
     gitOut(root, ['clone', originDir, authorDir])
     gitOut(authorDir, ['symbolic-ref', 'HEAD', 'refs/heads/main'])
-    for (const rel of ['.github/workflows/asn-release.yml', '.github/workflows/asn-release-linux.yml', 'release/FIREBASE_TOOLS_VERSION', 'site/public/index.html', 'site/public/update/latest.json']) {
+    for (const rel of ['.github/workflows/asn-release.yml', '.github/workflows/asn-release-linux.yml', 'release/FIREBASE_TOOLS_VERSION', 'site_official/public/index.html', 'site_official/public/update/latest.json']) {
       const to = path.join(authorDir, ...rel.split('/'))
       fs.mkdirSync(path.dirname(to), { recursive: true })
       fs.writeFileSync(to, fs.readFileSync(path.join(REPO_ROOT, ...rel.split('/'))))
@@ -96,7 +96,7 @@ function makeReleaseRepo() {
       }
       return localSignPublish(parseSignArgs(argv), deps).then((r) => ({ r, ghCalls }))
     }
-    const cutLine = (version) => gitOut(authorDir, ['push', 'origin', `${shaA}:refs/heads/ship/${version}`])
+    const cutLine = (version) => gitOut(authorDir, ['push', 'origin', `${shaA}:refs/heads/release/${version}`])
     const commitOnLine = (version) => {
       gitOut(authorDir, ['checkout', '-q', '--detach', shaA])
       fs.writeFileSync(path.join(authorDir, 'fix.txt'), '只在發布線的提交\n')
@@ -105,7 +105,7 @@ function makeReleaseRepo() {
       const sha = gitOut(authorDir, ['rev-parse', 'HEAD']).trim()
       gitOut(authorDir, ['tag', `v${version}`])
       gitOut(authorDir, ['tag', `linux-v${version}`])
-      gitOut(authorDir, ['push', 'origin', `HEAD:refs/heads/ship/${version}`, `refs/tags/v${version}`, `refs/tags/linux-v${version}`])
+      gitOut(authorDir, ['push', 'origin', `HEAD:refs/heads/release/${version}`, `refs/tags/v${version}`, `refs/tags/linux-v${version}`])
       gitOut(authorDir, ['checkout', '-q', 'main'])
       return sha
     }

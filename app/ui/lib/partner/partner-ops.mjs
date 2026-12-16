@@ -10,40 +10,30 @@ import { sameAsCurrentName } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { formatTokenCount } from '../usage/usage-format.mjs'
 import { displayDeviceName } from '../device/device-known.mjs'
-import { HANDOVER_PATH_MARK } from '../status/bar-status.mjs'
 
 export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
-// Claude 視窗：在線的五項；離線的只有「喚醒」
 export const ONLINE_OPS = ['info', 'rename', 'model', 'close', 'handover']
-// ACP 工作者（Gemini 等收發室自己跑的背景工作者）：詳情、改名、切換模型、關閉（只停止本次執行，不改設定檔）、重開、換班接手、移除；喚醒電腦端會回「這類夥伴不支援」，所以反灰。
-// 切換模型（0.2 B4）：Grok 用原生切換不重開；Gemini（agy）帶同一段對話重開。移除（0.2 B3）：只移除「開新夥伴」與接手開出來的。
-// 改名（B5，#266）：同樣只改「開新夥伴」與接手開出來的，對話保留、短暫重開。名單分不出哪些寫在 agents.json，所以不在這裡擋，由電腦端回「這位是另外設定的，請告訴管理者改名」。
-// 舊版電腦端（改名是 0.1.107 起）會回「這類夥伴不支援」
 export const ACP_OPS = ['info', 'rename', 'model', 'close', 'restart', 'handover', 'remove']
-// 已停止（被「關閉」、名單上留著）的工作者：只能看詳情、重開、移除（改名也要先重開）
 export const ACP_STOPPED_OPS = ['info', 'restart', 'remove']
 export const OP_LABEL = { info: '詳情', rename: '改名', model: '切換模型', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開', remove: '移除' }
 export const NOTE_MAX = 1000
-// 夥伴操作進度的按鈕文字（#1800）：手機與電腦同一份。進度就地顯示、不擋畫面；每顆按鈕都寫按下去會發生什麼
 export const OP_PROGRESS_TEXT = Object.freeze({
-  retry: '重試',            // 失敗後再送一次同樣的操作
-  dismiss: '關閉',          // 收起這則結果
+  retry: '重試',
+  dismiss: '關閉',
   close: '關閉',
   launchNew: '開新夥伴',})
-export const OP_DONE_HIDE_MS = 4000   // 成功：這麼久之後自己消失（#1907，原本 6 秒；滑鼠或手指停著時暫停倒數）
-export const OP_UNCONFIRMED_HIDE_MS = 15000   // 「已送出、還沒確認結果」：狀態列不放按鈕，所以這麼久之後自己消失（#1907）
+export const OP_DONE_HIDE_MS = 4000
+export const OP_UNCONFIRMED_HIDE_MS = 15000
 export const MODEL_RE = /^[A-Za-z0-9._[\]-]{1,60}$/
 export const OP_POLL_MS = 3000
-export const OP_GIVE_UP_MS = 3 * 60 * 1000   // 後台 2 分鐘沒被取走會自己標失敗；這裡多留一分鐘
-export const QUEUE_GIVE_UP_MS = 15 * 60 * 1000   // 改名、切換模型遇到視窗忙碌，外掛會排隊等閒置（電腦端最多等 10 分鐘），處理中的上限放寬
-export const HANDOVER_GIVE_UP_MS = 3 * 60 * 60 * 1000 + 10 * 60 * 1000   // 換班接手要等前任寫完交接檔（請它讓手上的子代理做完收尾再寫交接，可能要等一陣子；電腦端最久等 3 小時，#1908），處理中的上限要比它長
+export const OP_GIVE_UP_MS = 3 * 60 * 1000
+export const QUEUE_GIVE_UP_MS = 15 * 60 * 1000
+export const HANDOVER_GIVE_UP_MS = 3 * 60 * 60 * 1000 + 10 * 60 * 1000
 
-// 那台電腦自己回報的「不開放遠端開新視窗」原因句（launch_closed_reason）：逐字要與 src-tauri/src/bridge/launcher.rs 的 CLOSED_NO_* 相同（test 有對照）
 export const CLOSED_REASONS = Object.freeze({
-  noConsent: '到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新視窗」',
+  noConsent: '到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」',
   noProfile: '那台還找不到 Claude，裝好後約一分鐘會自動更新',
   noCwd: '到那台的 設定 → 啟動設定，在「可以開新夥伴的資料夾」加上資料夾',
-  // 沒有視窗的版本（asn-bridge）沒有設定頁
   headlessNoConsent: '到那台執行 asn-bridge remote on',
   headlessNoCwd: '到那台進要用的資料夾執行一次 claude 並按信任，約一分鐘後會自動更新',
   inboxMode: '收件匣模式不提供遠端管理，請改用 asn-bridge run',
@@ -54,7 +44,7 @@ export const REASON = {
   unknown: '還沒查到這台電腦的設定，請稍後再試',
   checking: '查詢中，請稍候…',
   offline: '這台電腦或這個視窗不在線',
-  closed: '這台電腦沒有開放遠端管理視窗（要到電腦的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新視窗」）',
+  closed: '這台電腦沒有開放遠端管理（要到電腦的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」）',
   deviceOffline: '電腦現在不在線，叫不醒（要讓電腦的 ASN 開著）',
   notClaude: '這位夥伴用的引擎還不能喚醒',
   unsupported: '電腦端或 ASN 服務還不支援，請先更新',
@@ -114,27 +104,20 @@ export function piModelChoices(models, current = '') {
   return { groups, selected: all.includes(cur) ? cur : all[0] ?? '' }
 }
 export const PI_MODEL_PICK_ERR = '請從清單選一個模型'
-export const PI_MODEL_REMOTE_NOTE = '查不到這台的模型清單（要在這台的設定打開「允許我的其他設備替這台開新視窗」才會有），請照 pi 裡的名稱輸入'
+export const PI_MODEL_REMOTE_NOTE = '查不到這台的模型清單（要在這台的設定打開「允許我的其他設備替這台開新夥伴」才會有），請照 pi 裡的名稱輸入'
 export const PI_MODEL_HINT = '請輸入模型，例如 claude-sonnet-5 或 anthropic/claude-sonnet-5（只能用英數與 . _ -，合起來最多 60 字）'
-// 背景工作者沒有視窗：「關閉」是停止它本次的執行
 export const ACP_CLOSE_LABEL = '關閉'
-// 內建通道的工作者沒有前任的對話紀錄可讀，「換班接手」對它就是清掉舊對話、開新對話（並把名下的往來記錄當前情帶進去）；動作代號仍是 handover
 export const ACP_NEWCONV_LABEL = '開新對話'
 export const STALE_TEXT = 'ASN 版本可能太舊，或沒有在跑'
-export const POLL_FAIL_TEXT = '暫時查不到進度'   // 處理中連續幾輪查不到：接在進度那一行後面，查到就拿掉（#2904）
-export const LOST_TEXT = '沒有查到結果，請查看名單確認'   // 到上限時只是查不到：電腦可能早就做完了，不能叫人再按一次（#2904）
+export const POLL_FAIL_TEXT = '暫時查不到進度'
+export const LOST_TEXT = '沒有查到結果，請查看名單確認'
 
-// 不是 AI 夥伴的對象：人、手機，群組、ASN 與收發室視窗
 const NON_AI_KINDS = new Set(['owner', 'person', 'human', 'phone', 'mobile', 'android', 'room', 'group'])
-// 雲端代理（Grok 等）：名單 engine 或節點種類是這些。不在電腦上跑，沒有視窗可管，只能封存
-const CLOUD_ENGINES = new Set(['cloud', 'cloud-agent'])   // 引擎是 grok 時要看 kind：雲端代理的名單帶 kind=grok，本機的 Grok 背景工作者沒有 kind（#234）
-// 由內建收發室自己跑的背景工作者（ACP）：名單 engine 是它們的引擎名
+const CLOUD_ENGINES = new Set(['cloud', 'cloud-agent'])
 const ACP_ENGINES = new Set(['gemini', 'agy', 'antigravity', 'acp'])
 
-// 查詢前的初始環境：登入狀態還不知道（null），不是「沒登入」；checking＝第一次查詢還沒回來
 export const initialOpsCtx = () => ({ machines: {}, loaded: false, signedIn: null, checking: true, authError: '', loadError: '' })
 
-// 登入條件擋不擋：只有「真的查到沒登入」才說要先登入；還沒查到說查詢中；查詢失敗說真正原因。undefined（舊呼叫端沒給）當作沒擋。
 export function loginBlock(ctx = {}) {
   if (ctx.signedIn === false) return REASON.needLogin
   if (ctx.signedIn === null) return ctx.authError ? `查不到登入狀態：${ctx.authError}` : REASON.checking
@@ -438,24 +421,17 @@ export function agentsWaitText(n, waitedMs = 0) {
 export const NO_RECORD_TEXT = '找不到原本的對話紀錄，只能開新的夥伴'
 export const NO_RECORD_CODE = 'no_session'
 export const LAUNCH_NEW_ACTION = 'launch-new'
-// 這台電腦認不得這位夥伴（Rust 端 UNKNOWN_PARTNER 的原句，寫給開發者看，還叫人去做畫面上沒有的動作）：
-// 前端只辨認句首、不依賴整句逐字；畫面一律換成下面的白話，再按也沒用，不接「再按一次就會重試」（#2704）
-export const UNKNOWN_PARTNER_HEAD = '這台電腦找不到這位夥伴'   // 現在 Rust 端的句首（addressed.rs；測試對照）
-const UNKNOWN_PARTNER_HEAD_OLD = '這台電腦認不得這位夥伴'      // 舊版電腦端的句首：還沒更新的電腦照樣接得住
+export const UNKNOWN_PARTNER_HEAD = '這台電腦找不到這位夥伴'
+const UNKNOWN_PARTNER_HEAD_OLD = '這台電腦認不得這位夥伴'
 export const UNKNOWN_PARTNER_PLAIN = 'ASN 找不到這位夥伴，可能已經關閉了。如果它還在，稍後再操作一次。'
 export const isUnknownPartner = detail => { const d = String(detail ?? ''); return d.includes(UNKNOWN_PARTNER_HEAD) || d.includes(UNKNOWN_PARTNER_HEAD_OLD) }
-// 電腦端另外兩句「找不到對象」（Rust 端 NO_PARTNER_WINDOW／NO_PARTNER_ID，句首與它們同字，測試對照）：句尾已經寫了該怎麼做，畫面不再接「再按一次就會重試」
 export const NO_PARTNER_WINDOW_HEAD = '找不到這位夥伴的視窗'
 export const NO_PARTNER_ID_HEAD = '找不到這個操作要對哪一位夥伴做'
-// 另外設定的夥伴（寫在電腦設定檔裡）不能由 ASN 改名、移除（Rust 端 acp_admin.rs 的兩句，句首同字，測試對照）：句尾已經寫了「請告訴管理者」，再按也沒用
 export const OUTSIDE_CONFIG_HEAD = '這位是另外設定的'
-// 移除做到一半的三句（程序已停掉、工作者已從清單拿掉，再按只會得到「找不到這個工作者」）、設定重複那一句：
-// 再按也沒用，句尾都叫人告訴管理者（Rust 端 acp_admin.rs，句首同字，測試對照）
 export const REMOVE_HALF_HEAD = '這位已經停掉了'
 export const KEY_SHARED_HEAD = '有兩位工作者的設定重複了'
-// 換班重開兩次都沒開成（#3065，Rust 端 reopen_retry.rs 的 NOT_OPENED_TWICE 含這幾個字，測試對照）：舊視窗已經關了，再按換班只會找不到視窗；句尾自己寫了怎麼做
 export const NOT_OPENED_TWICE_HEAD = '新視窗兩次開啟失敗'
-const NO_RETRY_HEADS = [NOT_OPENED_TWICE_HEAD, NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD, NOT_PAIRED_YET_TEXT, NOT_PAIRED_YET_DESKTOP_TEXT]   // 電腦句（#2735）只是反灰原因，正常不會從電腦端退回；萬一電腦版的操作也撞到，同樣是死路句； 最後一句是 #2727 剛開不久（Rust 端 addressed.rs 的 NOT_PAIRED_YET，逐字相同，測試對照）；句首辨認，與其他死路句同一份判斷
+const NO_RETRY_HEADS = [NOT_OPENED_TWICE_HEAD, NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD, NOT_PAIRED_YET_TEXT, NOT_PAIRED_YET_DESKTOP_TEXT]
 export const isNoPartnerTarget = detail => { const d = String(detail ?? ''); return NO_RETRY_HEADS.some(h => d.includes(h)) }
 export function isNoRecord(detail) {
   const d = String(detail ?? '').replace(/\s+/g, ' ').trim()
@@ -481,16 +457,12 @@ function handoverLog(result) {
   return lines
 }
 
-// 進度：回 { phase, done, text, log? }。text 是狀態列那一行字（#1907：不放步驟清單、不放按鈕、不放路徑與模型名稱）。
-// 換班接手處理中依電腦端回報的階段（detail＝stage:代號）寫成同一行裡的「（第幾步／共幾步）」：請前任寫交接 → 關閉前任視窗 → 開新視窗；
-// log 是不放畫面、只給呼叫端寫進 ui.log 的細節（交接檔位置、模型、提醒）
-// 名字帶 op：這是管理夥伴視窗的進度；「開新夥伴」的進度是 mobile-launch.mjs 的 launchProgressView，簽章不同（#2773）。
 export function opProgressView(row, opts) {
   const v = progressOf(row, opts)
-  if (v.done && row?.result?.noted === true) v.noted = true   // #3066：電腦端已在對話裡記了系統小字，這裡不用再留本機那行
-  if (v.done && typeof row?.result?.note_rid === 'string') v.noteRid = row.result.note_rid   // #3163：後台那則沒帶原因，這裡的完整那行用同一個編號取代它
+  if (v.done && row?.result?.noted === true) v.noted = true
+  if (v.done && typeof row?.result?.note_rid === 'string') v.noteRid = row.result.note_rid
   const where = typeof row?.result?.handoff_path === 'string' ? row.result.handoff_path.replace(/[\u0000-\u001f\u007f]/g, ' ').trim() : ''
-  if (v.noteRid && where && v.phase === 'done' && opts?.op === 'handover') v.recText = { head: `${v.text}。${HANDOVER_PATH_MARK}`, path: where, tail: displayDeviceName(opts.device) ? `（在 ${short(displayDeviceName(opts.device), 60)}）` : '' }
+  if (v.noteRid && where && v.phase === 'done' && opts?.op === 'handover') v.recText = { head: `${v.text}。交接檔位置：`, path: where, tail: displayDeviceName(opts.device) ? `（在 ${short(displayDeviceName(opts.device), 60)}）` : '' }
   return v
 }
 function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {

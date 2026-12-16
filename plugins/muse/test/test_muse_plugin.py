@@ -1,5 +1,7 @@
 import ast
+import contextlib
 import hashlib
+import io
 import json
 import os
 import re
@@ -8,12 +10,14 @@ import tempfile
 import tokenize
 import unittest
 from datetime import datetime, timezone
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 import asn
 import bell_poll
 import poll
+import resident
 
 
 def plugin_files():
@@ -99,6 +103,43 @@ class ConfigTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 asn.load_config(env={}, config_path=path)
 
+    def test_4528_default_and_stored_legacy_relay_url_migrate(self):
+        self.assertEqual("https://relay.myasn.app", asn.load_config(env={}).relay_url)
+        legacy = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            config = asn.load_config(env={"ASN_RELAY_URL": " " + legacy + "/ "})
+        self.assertEqual("https://relay.myasn.app", config.relay_url)
+        self.assertIn("relay.myasn.app", err.getvalue())
+        asn._migration_notice_printed = False
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            for variant in ("HTTPS://ETCCGMKROSBZPLTUDLGT.SUPABASE.CO/functions/v1/relay",
+                            legacy + "?x=1", legacy + "#top",
+                            legacy.replace(".co/", ".co:443/")):
+                self.assertEqual("https://relay.myasn.app", asn.load_config(
+                    env={"ASN_RELAY_URL": variant}).relay_url, variant)
+        self.assertEqual(1, err.getvalue().count("舊預設收發室網址已改用"),
+                         "同一個程序遷移說明只印一次")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "config.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"relay_url": legacy.upper().replace("FUNCTIONS/V1/RELAY", "functions/v1/relay")}, f)
+            asn._migration_notice_printed = False
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual("https://relay.myasn.app",
+                                 asn.load_config(env={}, config_path=path).relay_url)
+            self.assertIn("舊預設收發室網址已改用 https://relay.myasn.app", err.getvalue(),
+                          "設定檔路徑遷移也要印說明")
+        for custom in ("https://other.supabase.co/functions/v1/relay",
+                       "https://relay.myasn.app/v1/relay",
+                       legacy + "/extra",
+                       legacy.replace("https://", "https://user@"),
+                       legacy.replace(".co/", ".co:8443/")):
+            self.assertEqual(custom, asn.load_config(
+                env={"ASN_RELAY_URL": custom}).relay_url)
+
     def test_relay_url_must_be_https(self):
         with self.assertRaises(ValueError):
             asn.load_config(env={"ASN_RELAY_URL": "http://example.com/relay"})
@@ -112,6 +153,49 @@ class CredentialTest(unittest.TestCase):
         request = asn.build_request("whoami", config, env={"ASN_RELAY_KEY": "test-key-value"})
         self.assertEqual("test-key-value", request.get_header("X-relay-key"))
         self.assertNotIn("test-key-value", request.full_url)
+
+    def test_4701_every_python_request_carries_custom_user_agent(self):
+        config = asn.load_config(env={})
+        request = asn.build_request("whoami", config, env={"ASN_RELAY_KEY": "test-key-value"})
+        self.assertEqual("asn-client/1", request.get_header("User-agent"))
+        seen = {}
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.return_value = (
+            b'export const RELAY_URL = "https://relay.myasn.app"\n'
+            b'export const ANON_KEY = "public-anon"\n')
+        opener = mock.MagicMock()
+        def capture(req, timeout=None):
+            seen["ua"] = req.get_header("User-agent")
+            return response
+        opener.open.side_effect = capture
+        with mock.patch.object(bell_poll.urllib.request, "build_opener", return_value=opener):
+            host, anon = bell_poll.public_config(config)
+        self.assertEqual(("relay.myasn.app", "public-anon"), (host, anon))
+        self.assertEqual("asn-client/1", seen["ua"])
+
+    def test_4701_doorbell_socket_requests_carry_custom_user_agent(self):
+        sent = []
+        raw = mock.MagicMock()
+        raw.recv.return_value = b"HTTP/1.1 200 Connection Established\r\n\r\n"
+        raw.sendall.side_effect = sent.append
+        wrapped = mock.MagicMock()
+        wrapped.recv.return_value = b"HTTP/1.1 101 Switching Protocols\r\n\r\n"
+        wrapped.sendall.side_effect = sent.append
+        context = mock.MagicMock()
+        context.wrap_socket.return_value = wrapped
+        door = bell_poll.Doorbell("relay.myasn.app", "anon", "topic")
+        with mock.patch.dict(bell_poll.os.environ, {"https_proxy": "http://127.0.0.1:8080"}), \
+                mock.patch.object(bell_poll.socket, "create_connection", return_value=raw), \
+                mock.patch.object(bell_poll.ssl, "create_default_context", return_value=context), \
+                mock.patch.object(door, "send_json"), \
+                mock.patch.object(door, "recv_json",
+                                  return_value={"event": "phx_reply", "payload": {"status": "ok"}}):
+            door.connect()
+        self.assertEqual(2, len(sent))
+        self.assertTrue(sent[0].startswith(b"CONNECT relay.myasn.app:443"))
+        self.assertIn(b"User-Agent: asn-client/1\r\n", sent[0])
+        self.assertTrue(sent[1].startswith(b"GET /realtime/v1/websocket"))
+        self.assertIn(b"User-Agent: asn-client/1\r\n", sent[1])
 
     def test_missing_credential_is_a_clear_error(self):
         config = asn.load_config(env={})
@@ -183,6 +267,114 @@ class ParserTest(unittest.TestCase):
         self.assertFalse(asn.is_self_send("node123", ""))
 
 
+class PresenceTest(unittest.TestCase):
+    def config(self, tmp):
+        return asn.load_config(env={"ASN_AGENT_NAME": "夥伴甲", "ASN_STATE_DIR": tmp})
+
+    def test_busy_round_trip_and_idle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config(tmp)
+            self.assertEqual({"status": "idle", "detail": None}, asn.read_presence(config))
+            asn.write_presence(config, "busy", detail="審查 PR", now=1000)
+            self.assertEqual({"status": "busy", "detail": "審查 PR"},
+                             asn.read_presence(config, now=1100))
+            asn.write_presence(config, "idle", now=1200)
+            self.assertEqual({"status": "idle", "detail": None},
+                             asn.read_presence(config, now=1201))
+
+    def test_busy_expires_back_to_idle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config(tmp)
+            asn.write_presence(config, "busy", detail="處理 ASN 信件", ttl_secs=900, now=1000)
+            self.assertEqual("busy", asn.read_presence(config, now=1900)["status"])
+            self.assertEqual({"status": "idle", "detail": None},
+                             asn.read_presence(config, now=1901))
+
+    def test_busy_detail_counts_tasks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config(tmp)
+            asn.write_presence(config, "busy", detail="審查 PR", tasks=2, now=1000)
+            self.assertEqual("背景工作 2 件・審查 PR",
+                             asn.read_presence(config, now=1100)["detail"])
+
+    def test_waiting_does_not_expire_and_bad_file_is_idle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config(tmp)
+            asn.write_presence(config, "waiting", detail="等你回答：選哪個", now=1000)
+            self.assertEqual("waiting", asn.read_presence(config, now=999999)["status"])
+            with open(asn.presence_path(config), "w", encoding="utf-8") as f:
+                f.write("[]")
+            self.assertEqual({"status": "idle", "detail": None}, asn.read_presence(config))
+
+    def test_merge_detail_keeps_quota(self):
+        self.assertEqual("審查 PR・免費週額度已用 36%",
+                         asn.merge_detail("審查 PR", "免費週額度已用 36%"))
+        self.assertEqual("審查 PR", asn.merge_detail("審查 PR", None))
+        self.assertEqual("免費週額度已用 36%", asn.merge_detail(None, "免費週額度已用 36%"))
+        self.assertIsNone(asn.merge_detail(None, None))
+
+    def test_roster_reads_presence_not_idle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config(tmp)
+            asn.write_presence(config, "busy", detail="審查 PR")
+            sent = {}
+            def fake_api(action, method="GET", body=None, query="", config=None):
+                sent.update(body or {})
+                return 200, {"ok": True, "count": 1}
+            with mock.patch.object(asn, "load_config", return_value=config), \
+                    mock.patch.object(asn, "api", side_effect=fake_api), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(0, asn.main(["roster", "--detail", "免費週額度已用 36%"]))
+            agent = sent["agents"][0]
+            self.assertEqual("busy", agent["status"])
+            self.assertEqual("審查 PR・免費週額度已用 36%", agent["detail"])
+
+
+class AttachmentTest(unittest.TestCase):
+    def upload(self, upload_url, relay_url="https://relay.myasn.app"):
+        config = asn.load_config(env={"ASN_RELAY_URL": relay_url})
+        calls = []
+        def fake_api(action, method="GET", body=None, query="", config=None):
+            calls.append(action)
+            if action == "attach_init":
+                return 200, {"id": "att-1", "upload_url": upload_url}
+            return 200, {"ok": True}
+        response = mock.MagicMock(status=200)
+        opener = mock.MagicMock()
+        opener.open.return_value.__enter__.return_value = response
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "photo.webp")
+            with open(path, "wb") as f:
+                f.write(b"RIFF\x04\x00\x00\x00WEBP")
+            with mock.patch.object(asn, "api", side_effect=fake_api), \
+                    mock.patch.object(asn.urllib.request, "build_opener",
+                                      return_value=opener):
+                result = asn.upload_attachments([path], config)
+        return result, calls, opener.open.call_args.args[0]
+
+    def test_4654_official_signed_upload_url_is_allowed(self):
+        for url in (
+                "https://etccgmkrosbzpltudlgt.supabase.co/storage/v1/upload/sign/x?token=t",
+                "https://etccgmkrosbzpltudlgt.supabase.co:443/storage/v1/upload/sign/x",
+                "https://relay.myasn.app/upload/x"):
+            with self.subTest(url=url):
+                (ids, labels), calls, put = self.upload(url)
+                self.assertEqual("asn-client/1", put.get_header("User-agent"))
+                self.assertEqual(["att-1"], ids)
+                self.assertEqual(["attach_init", "attach_commit"], calls)
+
+    def test_4654_unofficial_or_insecure_upload_url_is_refused(self):
+        for url in (
+                "https://evil.example.com/upload/x",
+                "https://other.supabase.co/storage/v1/upload/sign/x",
+                "http://etccgmkrosbzpltudlgt.supabase.co/storage/v1/upload/sign/x",
+                "https://etccgmkrosbzpltudlgt.supabase.co:8443/storage/v1/upload/sign/x",
+                "https://relay.myasn.app:8443/upload/x"):
+            with self.subTest(url=url):
+                with self.assertRaisesRegex(ValueError, "attach_init_failed"):
+                    self.upload(url)
+
+
 class BellTest(unittest.TestCase):
     def bell(self, kind):
         return {"event": "broadcast",
@@ -200,6 +392,10 @@ class BellTest(unittest.TestCase):
         host, anon = bell_poll.parse_public_config(text)
         self.assertEqual("abc.supabase.co", host)
         self.assertEqual("public-anon", anon)
+        host, anon = bell_poll.parse_public_config(
+            'export const RELAY_URL = "https://relay.myasn.app"\n'
+            'export const ANON_KEY = "public-anon"\n')
+        self.assertEqual("relay.myasn.app", host)
         with self.assertRaises(RuntimeError):
             bell_poll.parse_public_config('export const RELAY_URL = "https://x.example.com/r"')
 
@@ -212,6 +408,200 @@ class PollStoreTest(unittest.TestCase):
             poll.append_durable(path, {"id": "b", "body": "二"})
             self.assertEqual(["a", "b"], [m["id"] for m in poll.read_jsonl(path)])
             self.assertEqual(0o600, os.stat(path).st_mode & 0o777)
+
+
+class ResidentTest(unittest.TestCase):
+    def config_file(self, tmp):
+        path = os.path.join(tmp, "config.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"state_dir": os.path.join(tmp, "state")}, f)
+        return path
+
+    def test_tick_starts_heartbeat_and_summarizes_without_bodies(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            spawned = []
+            commands = []
+
+            class Done:
+                stdout = json.dumps({"new": [{"body": "內文不該出現"}],
+                                     "doorbell": "bell"})
+
+            def runner(command):
+                commands.append(command)
+                return Done()
+
+            summary = resident.tick(config_path=self.config_file(tmp),
+                                    spawn=spawned.append, runner=runner)
+            self.assertEqual(1, len(spawned))
+            self.assertTrue(spawned[0][1].endswith("heartbeat.py"))
+            self.assertTrue(commands[0][1].endswith("bell_poll.py"))
+            self.assertIn("50", commands[0])
+            self.assertIn("60", commands[0])
+            self.assertEqual({"new_count": 1, "doorbell": "bell", "halted": False,
+                              "heartbeat_started": True}, summary)
+            self.assertNotIn("內文不該出現", json.dumps(summary, ensure_ascii=False))
+
+    def test_tick_halted_skips_bell_poll_but_still_starts_heartbeat(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config_file(tmp)
+            state = os.path.join(tmp, "state")
+            os.makedirs(state)
+            with open(os.path.join(state, "recv.halt"), "w", encoding="utf-8") as f:
+                f.write("halted\n")
+            spawned = []
+            summary = resident.tick(
+                config_path=config, spawn=spawned.append,
+                runner=lambda command: self.fail("halted must not run bell_poll"))
+            self.assertEqual(1, len(spawned))
+            self.assertTrue(summary["halted"])
+            self.assertEqual(0, summary["new_count"])
+
+    def test_tick_bell_failure_is_reported_not_silent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def runner(command):
+                raise RuntimeError("boom")
+
+            summary = resident.tick(config_path=self.config_file(tmp),
+                                    spawn=lambda command: None, runner=runner)
+            self.assertEqual("error", summary["doorbell"])
+            self.assertEqual("RuntimeError", summary["error"])
+
+    def test_tick_unauthorized_writes_halt_and_reports_halted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            class Done:
+                stdout = json.dumps({"new": [], "doorbell": "unavailable",
+                                     "status": 401, "error": "unauthorized"})
+
+            summary = resident.tick(config_path=self.config_file(tmp),
+                                    spawn=lambda command: None,
+                                    runner=lambda command: Done())
+            self.assertTrue(summary["halted"])
+            self.assertEqual(401, summary["status"])
+            self.assertTrue(os.path.exists(
+                os.path.join(tmp, "state", "recv.halt")))
+
+    def test_tick_poll_failure_status_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            class Done:
+                stdout = json.dumps({"new": [], "doorbell": "fallback",
+                                     "status": 500, "error": "whoami failed"})
+
+            summary = resident.tick(config_path=self.config_file(tmp),
+                                    spawn=lambda command: None,
+                                    runner=lambda command: Done())
+            self.assertFalse(summary["halted"])
+            self.assertEqual(500, summary["status"])
+            self.assertEqual("whoami failed", summary["error"])
+
+    def test_main_returns_nonzero_on_halted_or_failed_summary(self):
+        for summary in ({"new_count": 0, "doorbell": "unavailable",
+                         "halted": True, "heartbeat_started": True,
+                         "status": 401},
+                        {"new_count": 0, "doorbell": "fallback",
+                         "halted": False, "heartbeat_started": True,
+                         "status": 500}):
+            out = io.StringIO()
+            with mock.patch.object(resident, "tick", return_value=summary):
+                with contextlib.redirect_stdout(out):
+                    code = resident.main([])
+            self.assertEqual(1, code)
+            self.assertEqual(summary, json.loads(out.getvalue()))
+
+    def test_poll_unauthorized_writes_halt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config_file(tmp)
+            out = io.StringIO()
+            with mock.patch.object(
+                    poll, "run_helper",
+                    return_value={"status": 401, "result": {}}):
+                with contextlib.redirect_stdout(out):
+                    code = poll.main(["--config", config])
+            self.assertEqual(5, code)
+            self.assertTrue(json.loads(out.getvalue())["halted"])
+            self.assertTrue(os.path.exists(
+                os.path.join(tmp, "state", "recv.halt")))
+
+    def test_poll_server_failure_is_not_reported_as_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config_file(tmp)
+            out = io.StringIO()
+            with mock.patch.object(
+                    poll, "run_helper",
+                    return_value={"status": 500, "result": {}}):
+                with contextlib.redirect_stdout(out):
+                    code = poll.main(["--config", config])
+            self.assertEqual(5, code)
+            self.assertEqual(500, json.loads(out.getvalue())["status"])
+            self.assertFalse(os.path.exists(
+                os.path.join(tmp, "state", "recv.halt")))
+
+    def test_poll_only_inbox_failure_is_not_reported_as_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config_file(tmp)
+            out = io.StringIO()
+
+            def helper(config_path, *args):
+                if args[0] == "inbox":
+                    return {"status": 500, "result": {}}
+                return {"status": 200, "result": {"messages": [], "rooms": []}}
+
+            with mock.patch.object(poll, "run_helper", side_effect=helper):
+                with contextlib.redirect_stdout(out):
+                    code = poll.main(["--config", config, "--fast"])
+            data = json.loads(out.getvalue())
+            self.assertEqual(5, code)
+            self.assertEqual(500, data["status"])
+            self.assertEqual("inbox failed", data["error"])
+            self.assertFalse(data["halted"])
+            self.assertFalse(os.path.exists(
+                os.path.join(tmp, "state", "recv.halt")))
+
+    def test_poll_only_room_list_failure_is_not_reported_as_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config_file(tmp)
+            out = io.StringIO()
+
+            def helper(config_path, *args):
+                if args[0] == "room_list":
+                    return {"status": 500, "result": {}}
+                return {"status": 200, "result": {"messages": [], "rooms": []}}
+
+            with mock.patch.object(poll, "run_helper", side_effect=helper):
+                with contextlib.redirect_stdout(out):
+                    code = poll.main(["--config", config, "--fast"])
+            data = json.loads(out.getvalue())
+            self.assertEqual(5, code)
+            self.assertEqual(500, data["status"])
+            self.assertEqual("room_list failed", data["error"])
+
+    def test_bell_poll_crash_and_error_count_as_failure(self):
+        with mock.patch.object(
+                bell_poll.subprocess, "run",
+                side_effect=bell_poll.subprocess.TimeoutExpired("poll.py", 90)):
+            result = bell_poll.run_poll(None)
+        self.assertEqual([], result["new"])
+        self.assertEqual(0, result["status"])
+        self.assertEqual("TimeoutExpired", result["error"])
+        self.assertTrue(bell_poll.result_failed(result))
+        self.assertTrue(bell_poll.result_failed(
+            {"new": [], "error": "JSONDecodeError"}))
+        self.assertTrue(bell_poll.result_failed(
+            {"new": [], "halted": True}))
+        self.assertTrue(bell_poll.result_failed(
+            {"new": [], "status": 500, "error": "room_list failed"}))
+        self.assertFalse(bell_poll.result_failed(
+            {"new": [], "status": 200, "error": None}))
+
+    def test_main_returns_nonzero_on_error_only_summary(self):
+        summary = {"new_count": 0, "doorbell": "fallback",
+                   "halted": False, "heartbeat_started": True,
+                   "error": "JSONDecodeError"}
+        out = io.StringIO()
+        with mock.patch.object(resident, "tick", return_value=summary):
+            with contextlib.redirect_stdout(out):
+                code = resident.main([])
+        self.assertEqual(1, code)
+        self.assertEqual(summary, json.loads(out.getvalue()))
 
 
 if __name__ == "__main__":

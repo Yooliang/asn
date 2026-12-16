@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { QUOTE_PREFIX, composeReply, excerptOf, findQuoted, quoteLine, replyTarget, splitQuote } from '../../ui/lib/chat/reply-quote.mjs'
 import { roomLog } from '../../ui/lib/mobile/mobile-rooms.mjs'
 import { createRoomHub } from '../../ui/lib/rooms/room-hub.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { msgMenuItems } from '../../ui/lib/chat/msg-menu.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const require = createRequire(path.join(root, 'package.json'))
@@ -138,31 +139,32 @@ test('發言帶上引用的序號：群組中樞把 reply_to 放進送給 Rust �
   assert.deepEqual(Object.keys(posts[1]).sort(), ['body', 'room'])
 })
 
-test('對話樣板：每則訊息有「回覆」鈕、輸入框上方有回覆列、引用顯示在內文上方並可點；樣板能編譯；連結 aria 文字都是純中文', () => {
+test('對話樣板：每則訊息能叫出有「回覆」的選單、輸入框上方有回覆列、引用顯示在內文上方並可點；樣板能編譯；連結 aria 文字都是純中文', () => {
   const errs = []
   compile(tpl, { onError: e => errs.push(e.message) })
   assert.deepEqual(errs, [])
   const btn = cls => (tpl.match(/<button[^>]*>/g) ?? []).find(t => t.includes(`class="${cls}"`)) ?? ''
-  for (const [cls, attrs] of [['reply-btn', ['v-if="canReply(m)"', '@click="startReply(m, i)"']], ['quote', ['v-if="msgQuote(m)"', '@click="jumpTo(m, i)"']], ['reply-bar-x', ['@click="cancelReply"']]]) {
+  assert.match(tpl, /@contextmenu="menuContext\(m, \$event\)"/)
+  assert.match(tpl, /<msg-menu v-if="msgMenu"/)
+  assert.equal(msgMenuItems({})[0].label, '回覆')
+  for (const [cls, attrs] of [['quote', ['v-if="msgQuote(m)"', '@click="jumpTo(m, i)"']], ['reply-bar-x', ['@click="cancelReply"']]]) {
     for (const a of attrs) assert.ok(btn(cls).includes(a), `${cls} 要有 ${a}`)
   }
   assert.match(tpl, /<div class="reply-bar" v-if="replying"/)
   assert.match(tpl, /<div v-else class="msg" :data-i="i"/, '訊息要有序位標記才能捲過去')
   assert.match(chatpane, /emit\('send', text, \{ replySeq: rep\.seq \}\)/)
   assert.match(chatpane, /import \{[^}]*composeReply[^}]*\} from '\.\.?\/reply-quote\.mjs'/)
-  // 畫面上的文字都是純中文
-  for (const t of ['>回覆</button>', 'aria-label="回覆這則訊息"', 'aria-label="取消回覆"', "'跳到原訊息：'"]) assert.ok(tpl.includes(t), t)
+  for (const t of ['aria-label="取消回覆"', "'跳到原訊息：'"]) assert.ok(tpl.includes(t), t)
   assert.match(chatpane, /找不到原訊息，可能在更早的紀錄。/)
 })
 
-test('樣式：回覆鈕平時淡、滑過或觸控裝置才明顯；引用列與跳回後的閃一下都在 group.css', () => {
+test('樣式：訊息選單、引用列與跳回後的閃一下都在 group.css；觸控裝置長按訊息不跳系統的選字', () => {
   const css = read('ui', 'themes/base/group.css')
-  for (const re of [/\.reply-btn\{/, /\.reply-bar\{/, /\.quote\{/, /\.msg\.flash/, /@media \(hover:none\)\{[^}]*\.reply-btn/]) assert.match(css, re)
+  for (const re of [/\.msg-menu-item\{/, /\.reply-bar\{/, /\.quote\{/, /\.msg\.flash/, /@media \(hover:none\)\{[^@]*\.msg\.has-menu \.m-body\{[^}]*user-select:none/]) assert.match(css, re)
 })
 
 test('三個送出入口都把引用序號接到群組發言：電腦版分頁、電腦版分開視窗、手機', () => {
-  const list = jsSource('ui/pages/list/list.js'), chat = read('ui', 'pages/chat/chat.js'), mobile = jsSource('ui/pages/m/m.js')
+  const list = jsSource('ui/pages/list/list.js'), chat = read('ui', 'pages/chat/chat.js')
   assert.match(list, /hub\.post\(roomIdOf\(id\), text, \{ replySeq: opts\?\.replySeq \}\)/)
   assert.match(list, /hub\.post\(roomIdOf\(c\.id\), c\.text, \{ replySeq: c\.replySeq \}\)/)
-  assert.match(mobile, /postRoom\(id, text, opts\)|hub\.post\(roomIdOf\(id\), text, \{ replySeq: opts\?\.replySeq \}\)/)
 })

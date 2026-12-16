@@ -3,7 +3,7 @@
 ## 現況
 
 - 新後台（Supabase `asn`）已啟用 **Google** 與 **GitHub** 登入（Supabase Auth）；同一個電子郵件的兩種登入自動連結成同一個帳號（D4）。
-- Google：OAuth 同意畫面已發布；需要的「應用程式首頁、隱私權政策、服務條款」由官網提供（`https://asnmessenger.web.app`、`/privacy`、`/terms`）。
+- Google：OAuth 同意畫面已發布；需要的「應用程式首頁、隱私權政策、服務條款」由官網提供（`https://myasn.app`、`/privacy`、`/terms`；舊網域 asnmessenger.web.app 並存，授權網域加新不刪舊）。
 - **第一期「登入與認領」已實作**（見下一節）：ASN 桌面版一鍵登入、每個帳號一個租戶（D3）、新電腦自動建立節點與金鑰、舊電腦登入後自動綁定現有節點、管理者一次性認領舊租戶。內建收發室橋是之後幾期，這期沒有。
 - 還沒做：真人好友、我的設備清單頁（改名、換金鑰、移除）、邀請雲端代理（見 [design/ONBOARDING.md](design/ONBOARDING.md)）。
 - 雲端代理也可以自己申請：代理拿到 8 碼設備碼（10 分鐘內有效、只能用一次）交給人，人在帳號頁那個帳號卡片的「雲端」欄按「配對」貼上，就核准並綁到那個帳號；金鑰只發給代理（#3521，見 [design/ONBOARDING.md](design/ONBOARDING.md) 4.5.2）。
@@ -58,18 +58,22 @@
 
 ### 要在 Supabase 後台設定的（由管理者做，不進 repo）
 
-Authentication → URL Configuration → **Redirect URLs** 加入以下 22 條（電腦版的回送位址逐個列出比萬用字元安全；`?state=…` 對 `http://127.0.0.1` 這類本機位址不用列，但非本機位址比對時**不會**忽略查詢字串，所以核准頁要用結尾 `/**` 那條）：
+Authentication → URL Configuration → **Redirect URLs** 加入以下 26 條（電腦版的回送位址逐個列出比萬用字元安全；`?state=…` 對 `http://127.0.0.1` 這類本機位址不用列，但非本機位址比對時**不會**忽略查詢字串，所以核准頁要用結尾 `/**` 那條）：
 
 ```
 http://127.0.0.1:49200/callback
 http://127.0.0.1:49201/callback
 …（依序到）…
 http://127.0.0.1:49219/callback
+https://myasn.app/link/
+https://myasn.app/link/**
+https://www.myasn.app/link/
+https://www.myasn.app/link/**
 https://asnmessenger.web.app/link/
 https://asnmessenger.web.app/link/**
 ```
 
-最後兩條給官網的核准頁用（網頁登入完成後導回核准頁，帶 `?state=` 的網址由 `/**` 那條接住）；不在清單裡的網址照舊不收。
+最後六條給官網的核准頁用（網頁登入完成後導回核准頁，帶 `?state=` 的網址由 `/**` 那條接住）；不在清單裡的網址照舊不收。
 
 Site URL 不用改。Google 與 GitHub 的授權回呼網址仍是 Supabase 提供的那一條，不用動。
 
@@ -77,7 +81,7 @@ Site URL 不用改。Google 與 GitHub 的授權回呼網址仍是 Supabase 提�
 
 1. 套用 migration `supabase/migrations/20261021030000_account_login.sql`（只新增欄位、表、函式，不改既有資料；回復：`supabase/rollback/20261021030000_account_login_down.sql`）。
 2. 部署 Edge Function `relay`（`node release/backend_deploy.mjs fn`，見 `BACKEND.md`；`verify_jwt` 維持 false，因為舊的節點動作用金鑰、不用登入憑證；新動作在函式內自己驗登入憑證）。
-3. 在 Supabase 後台加上面 22 條 Redirect URLs。
+3. 在 Supabase 後台加上面 26 條 Redirect URLs。
 4. 發 ASN 新版（舊版 ASN 不認得登入，照常運作）。
 5. 管理者登入一次後，執行一次性的舊租戶認領（下一節）。
 
@@ -138,7 +142,7 @@ Site URL 不用改。Google 與 GitHub 的授權回呼網址仍是 Supabase 提�
 | 重新導向網址（Redirect URLs）、Site URL | Supabase 主控台 → Authentication → URL Configuration；新增前端網址時要在這裡加白名單 |
 | Google 的 OAuth 用戶端與同意畫面 | Google Cloud 主控台 → API 與服務 → 憑證／OAuth 同意畫面（授權的重新導向 URI 填 Supabase 提供的 callback 網址） |
 | GitHub 的 OAuth App | GitHub → Settings → Developer settings → OAuth Apps（Authorization callback URL 填 Supabase 提供的 callback 網址） |
-| 官網三頁 | `site/public/`（部署見 `site/README.md`） |
+| 官網三頁 | `site_official/public/`（部署見 `site_official/README.md`） |
 
 Client Secret 只存在 Supabase 與各平台主控台，**不進 repo、不寫進文件**。
 
@@ -196,8 +200,9 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 
 網頁用「登入身分」，不持有長期金鑰，只能做明確列入的動作。
 
-- 請求：沒有 `x-relay-key`，帶 `x-asn-user: Bearer <登入憑證>` 加 `x-asn-web: <瀏覽器代號>`（瀏覽器自己產的亂數，不是秘密，後台只存雜湊）。登入憑證要帶 `session_id`，沒有就一律拒絕。
+- 請求：沒有 `x-relay-key`，帶 `x-asn-user: Bearer <登入憑證>` 加 `x-asn-web: <瀏覽器代號>`（瀏覽器自己產的亂數，不是秘密，後台只存雜湊）。登入憑證要帶 `session_id`，沒有就一律拒絕；這條只管網頁，電腦與手機缺 `session_id` 照舊處理。網頁不持有節點金鑰，帶金鑰的網頁來源一律 403。
 - 後台每次請求都重新驗憑證，再核對 `relay.web_sessions`（登入記錄）：記錄裡沒有、已登出、瀏覽器代號對不上，都不放行；登出的網頁打任何動作回 401。
+- 判斷順序（`_shared/web_session.ts` 的 `gateWebRequest`）：先確認是誰（401），再看放行清單（403）。第一次來的登入、而且動作在放行清單內，才建立網頁節點與登入記錄；沒登記過的瀏覽器打清單外的動作，不會因此被建立。
 - 網頁節點：`relay.nodes` 裡 `kind='web'`、`platform='web'`，`key_hash` 是 `web:` 開頭的佔位值（比對不到任何金鑰）；每個帳號最多 10 個有效的網頁節點，不佔真設備的名額。
 - 放行清單（`_shared/web_session.ts` 的 `WEB_ALLOWED_ACTIONS`）預設拒絕，不在清單內回 403 `web_forbidden`。守門測試要求每個動作在「放行」或「禁止」兩份清單之一明列。
 - 網頁登入的憑證只能走網頁路線，在網頁路線之外一律 403 `web_forbidden`。

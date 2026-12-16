@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { skinCss } from '../skin-css.mjs'
-import { EMPTY_PINS, MAX_PINS, PIN_LIMIT_TEXT, isPinned, mergePins, normalizePins, pinChat, pinMenuLabel, pinnedRows, sortPinned, togglePin, unpinChat, validChatId } from '../../ui/lib/chat/chat-pins.mjs'
+import { EMPTY_PINS, MAX_PINS, PIN_LIMIT_TEXT, isPinned, mergePins, normalizePins, pinChat, pinMenuItem, pinMenuLabel, pinnedRows, sortPinned, togglePin, unpinChat, validChatId } from '../../ui/lib/chat/chat-pins.mjs'
 import * as chatPinsModule from '../../ui/lib/chat/chat-pins.mjs'
 import { normalizePrefs } from '../../ui/lib/mobile/mobile.mjs'
 import { createRowPress, rowPressBind } from '../../ui/lib/roster/row-press.mjs'
@@ -46,6 +46,20 @@ test('isPinned／選單字：釘著寫「取消釘選」，沒釘寫「釘選」
   assert.equal(isPinned(null, a('x')), false)
   assert.equal(pinMenuLabel(s, a('x')), '取消釘選')
   assert.equal(pinMenuLabel(s, a('z')), '釘選')
+})
+test('#4463 釘選選單：已釘滿時沒釘的那列停用並說明，已釘的取消照常、不滿照常', () => {
+  const full = pinAll(Array.from({ length: MAX_PINS }, (_, i) => a(`夥伴${i}`)))
+  assert.deepEqual(pinMenuItem(full, a('新夥伴')), { label: '釘選', ok: false, why: `已釘滿 ${MAX_PINS} 個，先取消一個` })
+  assert.deepEqual(pinMenuItem(full, a('夥伴3')), { label: '取消釘選', ok: true, why: '' })
+  assert.deepEqual(pinMenuItem(pinAll([a('x')]), a('z')), { label: '釘選', ok: true, why: '' })
+  const list = read('ui/pages/list/list.html')
+  assert.match(list, /buddy-why-pin/)
+  assert.match(list, /room-why-pin/)
+})
+test('#4463 釘選選單：灰的按了不動作、選單不關', () => {
+  const menu = read('ui/pages/list/buddy-menu.mjs')
+  assert.match(menu, /export function buddyMenuTogglePin\(\) \{ if \(buddyPin\.value\.ok\) onBuddyMenuPick/)
+  assert.match(menu, /export function roomMenuTogglePin\(\) \{ if \(!roomPin\.value\.ok\) return;/)
 })
 test('togglePin：釘 → 取消 → 釘，回報按完之後是不是釘著', () => {
   const a = togglePin(EMPTY_PINS, 'room:r1', 100)
@@ -219,7 +233,7 @@ test('長按：滑鼠不算；觸發後那一下 click 要吞掉；系統的 con
   assert.deepEqual(hits, ['A/x'])
   p.menu('A/x')
   assert.equal(hits.length, 1, '同一次長按只開一次')
-  assert.equal(p.swallowClick(), true)
+  assert.equal(p.swallowClick(), false, '手指還沒放開，沒有 click 要吞')
   clk.advance(3000); p.up()
   assert.equal(p.swallowClick(), true, '按很久才放開，放開後的 click 還是吞掉')
   clk.advance(1000)
@@ -250,14 +264,6 @@ test('接線：電腦版對話名單依釘選排序、右鍵一對一與群組�
   assert.match(js, /groupMenuItems\(\{ room: true \}\)/, '群組那三項')
   assert.doesNotMatch(js, /renamedPinId|renamedChatId/, '改名不換鍵，釘選不用跟著搬')
 })
-test('接線：手機版釘選存 mobilePrefs、最上面多一組「釘選」、三種列都能長按、選單沿用 opsRows', () => {
-  const js = jsSource('ui/pages/m/m.js')
-  const html = read('ui/pages/m/m.html')
-  assert.match(js, /prefs\.chatPins = r\.state/)
-  assert.match(js, /buildPartnerMenu\(opsFriend\.value, opsCtx\.value, 'phone'\)/)
-  assert.doesNotMatch(js, /renamedPinId|renamedChatId/, '改名不換鍵，釘選不用跟著搬')
-  assert.equal((html.match(/v-bind="rowPressOf\(/g) ?? []).length, 3, '釘選／未讀、群組、設備分組三種列')
-})
 test('接線：徽章三種外觀都有樣式，徽章元件兩個頁面都註冊', () => {
   assert.match(styleCss(), /\.pin-dot\{[^}]*background:var\(--frame\)/, '#1729：釘選徽章就是狀態燈，顏色照狀態，不再是固定的藍色')
   assert.doesNotMatch(styleCss(), /#2f7fe0/, '藍色圖釘圈拿掉了')
@@ -266,6 +272,5 @@ test('接線：徽章三種外觀都有樣式，徽章元件兩個頁面都註�
   assert.match(skinCss('modern'), /data-skin="modern"\] \.avb-v~\.pin-dot/)
   assert.match(skinCss('line'), /data-skin="line"\] \.avb-v~\.pin-dot/)
   assert.match(jsSource('ui/pages/list/list.js'), /app\.component\('pin-dot', PinDot\)/)
-  assert.match(jsSource('ui/pages/m/m.js'), /app\.component\('pin-dot', PinDot\)/)
   assert.match(read('ui/lib/avatar/avatar-badge.mjs'), /<pin-dot v-if="pinned" :status="status">/)
 })

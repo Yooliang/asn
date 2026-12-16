@@ -1,0 +1,17 @@
+{
+  "reason": "#3308 電腦外觀頁照設計稿重排：分區順序、控制項緊接名稱、分段鈕與主題卡樣式、預覽小圖尺寸；手機主題列的勾改靠右",
+  "scenarios": [
+    "list-set-look-aero",
+    "list-set-look-modern",
+    "list-set-look-line",
+    "list-line-settings",
+    "m-line-settings",
+    "list-set-narrow-look-aero",
+    "list-set-narrow-look-modern",
+    "list-set-narrow-look-line",
+    "m-set-look-aero",
+    "m-set-look-modern",
+    "m-set-look-line",
+    "m-set-look-360"
+  ]
+}

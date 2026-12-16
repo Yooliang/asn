@@ -30,11 +30,8 @@ export default {
   key: 'mdList',
   kind: '編號清單（空行隔開）檢查',
   source: () => mdListProbeSource(),
-  // 手機（m.html）與電腦（list.html）各一個情境，含截圖（#3209）
   scenarios: [
-    { name: 'm-md-list', page: 'pages/m/m.html', state: { signedIn: true, mbar: 'offline', mdList: true }, ready: '#app.m .m-chat .chatpane', probe: { mdList: true }, shot: 'm-md-list.png' },
     { name: 'list-md-list', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, partnerTab: true, mdList: true }, ready: '#app.win .actionbar', probe: { mdList: true }, shot: 'list-md-list.png' },
   ],
-  // 假後台：對話裡放那則有編號清單的信
   table: scenario => (scenario.state?.mdList ? { relay_chat_history: { messages: MD_LIST_MSGS } } : undefined),
 }

@@ -21,7 +21,7 @@ Deno.test("#3521 雲端代理申請配對碼：start 帶種類與自報名字，
   const r = await handleDeviceCodeAction(deps, "device_code_start", { ip: "1.2.3.4", authHeader: null, body: { kind: "cloud", name: " 小真 " } });
   assertEquals(r.status, 200);
   assertEquals(r.body.user_code, "ABCD-2345");
-  assertEquals(r.body.verify_url, "https://asnmessenger.web.app/link/?code=ABCD-2345");
+  assertEquals(r.body.verify_url, "https://myasn.app/link/?code=ABCD-2345");
   assertEquals(log[0][1].p_kind, "cloud");
   assertEquals(log[0][1].p_label, "小真");
   assertEquals(r.body.expires_in, 600, "雲端代理的設備碼 10 分鐘內有效");
@@ -36,7 +36,7 @@ Deno.test("#3521 舊主機照舊：start 不帶種類時不送新參數、不回
     const r = await handleDeviceCodeAction(deps, "device_code_start", { ip: "i", authHeader: null, body });
     assertEquals(r.status, 200);
     assertEquals("verify_url" in r.body, false);
-    assertEquals(r.body.expires_in, 900);
+    assertEquals(r.body.expires_in, 600);
     assertEquals("p_kind" in log[0][1] || "p_label" in log[0][1], false);
   }
 });
@@ -90,12 +90,14 @@ Deno.test("#3521 poll 核准後把認領帳號的名字一起交給代理，讓�
 });
 
 Deno.test("#3521 官網核准頁可以跨來源呼叫 peek；start、poll 照舊不開；網頁節點不能 peek", () => {
+  assert(approveCorsHeaders("https://myasn.app", "device_code_peek") !== null);
+  assert(approveCorsHeaders("https://www.myasn.app", "device_code_peek") !== null);
   assert(approveCorsHeaders("https://asnmessenger.web.app", "device_code_peek") !== null);
   assertEquals(approveCorsHeaders("https://evil.example", "device_code_peek"), null);
   assertEquals(approveCorsHeaders("https://asnmessenger.web.app", "device_code_poll"), null);
   assertEquals(approveCorsHeaders("https://asnmessenger.web.app", null), null);
   assert(WEB_DENIED_ACTIONS.has("device_code_peek"));
-  assertEquals(approveUrl("ABCD-2345"), "https://asnmessenger.web.app/link/?code=ABCD-2345");
+  assertEquals(approveUrl("ABCD-2345"), "https://myasn.app/link/?code=ABCD-2345");
 });
 
 Deno.test("#3521 從帳號卡的「雲端」格配對：approve 帶帳號就綁定，信箱轉小寫；不帶不送新參數；格式不對 400 不碰資料庫", async () => {

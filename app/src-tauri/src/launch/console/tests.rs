@@ -193,6 +193,19 @@ fn h4b_主控台_兩個入口都經同一個找程序函式() {
     assert!(body("fn mux_target_in(").contains("resolve_console_pid("), "mux_target_in 要經 resolve_console_pid");
 }
 
+#[test]
+fn _4085_服務裡的夥伴_查詢與切換都先走服務_認不到才找主控台視窗() {
+    let src = include_str!("../console.rs").replace("\r\n", "\n");
+    let body = |sig: &str| src.split_once(sig).and_then(|(_, rest)| rest.split_once("\n}\n")).unwrap_or_else(|| panic!("找不到 {sig}")).0.to_string();
+    let query = body("fn query_console(");
+    let (before_window, _) = query.split_once("find_for(pid, &RealConsoleOs)").expect("查詢：認不到服務才找主控台視窗");
+    assert!(before_window.contains("if let Some((pid, id)) = mux_target(req)") && before_window.contains("return Ok(mux_answer(&super::term::mux_console_query(&id), Some(pid)));"), "查詢：服務裡的夥伴直接回服務的答案");
+    let set = body("fn set_console_visible(");
+    let (_, after_target) = set.split_once("let target = mux_target(req);").expect("切換：先問服務那條路");
+    let (service, _) = after_target.split_once("query_console(req)?").expect("切換：認不到服務才走主控台視窗");
+    assert!(service.contains("super::term::mux_console_set(&id, visible)") && service.contains("return Ok(r);"), "切換：服務裡的夥伴在服務那邊切完就回");
+}
+
 #[cfg(windows)]
 #[test]
 fn 自己的程序算活著_不存在的pid不算() {

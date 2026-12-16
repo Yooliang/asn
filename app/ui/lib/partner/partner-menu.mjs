@@ -10,7 +10,7 @@ import { DISMISS_PENDING_KEY, DISMISS_PENDING_LABEL } from './partner.mjs'
 export const WHY_MAX = 20
 const BRIEF = new Map([
   [REASON.closed, '這台電腦沒開放遠端管理'],
-  [CLOSED_REASONS.noConsent, '那台沒勾開新視窗的允許'],
+  [CLOSED_REASONS.noConsent, '那台沒勾開新夥伴的允許'],
   [CLOSED_REASONS.noProfile, '那台還找不到 Claude'],
   [CLOSED_REASONS.noCwd, '那台白名單是空的'],
   [CLOSED_REASONS.headlessNoConsent, '那台沒開遠端管理'],

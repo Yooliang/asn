@@ -1,9 +1,3 @@
-// 畫面截圖比對（#1763 T2）：對「基準 ui」與「新 ui」各自跑同一組情境（既有 smoke 情境裡帶 shot 的子集），
-// 取得截圖、結構快照，逐情境比對，產出報告。預設只報告、結束碼 0；加 --strict 才在有差異時結束碼 1。
-//   node test/smoke/shots/ui-shots.mjs --base <ui 資料夾> --new <ui 資料夾> [--out <資料夾>] [--only 名稱片段,…] [--limit N] [--page m|list|chat…（只跑該頁面的情境）] [--shard i/n（分片並行，每份互不重疊）]
-//                             [--strict] [--mobile-tolerance] [--include-unstable] [--pixel-tolerance 0.001] [--color-tolerance 0] [--jobs 並行情境數，預設 1；大於 1 時畫面可能因計時器而不穩，只在探勘時用] [--timeout 毫秒] [--browser 路徑] [--list]
-// 輸出（--out，預設暫存資料夾）：report.md；base/、new/（每情境的 .png 與 .txt 結構快照）；diff/（有差異的情境：差異圖、並排圖、結構差異 .diff）。
-// 起瀏覽器、假 Tauri、視窗尺寸、等 Vue 掛上都沿用 smoke-ui／smoke-lib 的做法；只用系統已裝的 Chrome／Edge，不下載；伺服器只綁 127.0.0.1。
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -14,8 +8,9 @@ import { SCENARIOS, findBrowser, probeKind, probeSource } from '../smoke-lib.mjs
 import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, shotScenarioSource, waitQuiet, widenProbe, SHOT_QUIET_MS, SHOT_QUIET_CAP_MS } from '../lib/scenario-page.mjs'
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from '../smoke-input.mjs'
 import { MOBILE_TOLERANCE, shardScenarios, cjkProbeSource, cjkVerdict, toolBroken, compareImages, coverage, decodePng, diffLines, encodePng, formatReport, freezeSource, isMonochrome, parseShotArgs, rowStatus, sampleScenarios, scenarioSkin, scenarioWidth, shotScenarios, sideBySide, snapshotSource, strictFailed, UNSTABLE_SCENARIOS, isPassing } from './ui-shots-lib.mjs'
-import { baseSettingKeys, isNewSettingPage, loadIntended, setPageProblem } from './ui-shots-intended.mjs'
-import { applyRepeatProbe, diffMask, diffStats, exactScenarios, formatRepeatReport, repeatStateSource } from './ui-shots-repeat.mjs'
+import { baseSettingKeys, isNewSettingPage, loadIntended, mountFailure, setPageProblem } from './ui-shots-intended.mjs'
+import { applyRepeatProbe, captureSettled, diffMask, diffStats, exactScenarios, formatRepeatReport, repeatStateSource, settledShotNote } from './ui-shots-repeat.mjs'
+import { explainRow } from './ui-shots-explain.mjs'
 
 const fatal = m => { console.error(`畫面截圖比對無法執行：${m}`); process.exit(2) }
 
@@ -25,9 +20,9 @@ try { opts = parseShotArgs(process.argv.slice(2)) } catch (e) { fatal(e.message)
 let scenarios
 if (opts.exact) {
   if (opts.only.length) fatal('--exact 與 --only 不能一起用')
-  try { scenarios = exactScenarios(shotScenarios(SCENARIOS, [], { includeUnstable: opts.includeUnstable, page: opts.page }), opts.exact) } catch (e) { fatal(e.message) }
-} else scenarios = shotScenarios(SCENARIOS, opts.only, { includeUnstable: opts.includeUnstable, page: opts.page })
-if (!scenarios.length) fatal(`沒有符合 --only ${opts.only.join(',')}${opts.page ? ` --page ${opts.page}` : ''} 的情境（只有帶 shot 的情境會參與比對）`)
+  try { scenarios = exactScenarios(shotScenarios(SCENARIOS, [], { includeUnstable: opts.includeUnstable, page: opts.page, maxWidth: opts.maxWidth }), opts.exact) } catch (e) { fatal(e.message) }
+} else scenarios = shotScenarios(SCENARIOS, opts.only, { includeUnstable: opts.includeUnstable, page: opts.page, maxWidth: opts.maxWidth })
+if (!scenarios.length) fatal(`沒有符合 --only ${opts.only.join(',')}${opts.page ? ` --page ${opts.page}` : ''}${opts.maxWidth ? ` --max-width ${opts.maxWidth}` : ''} 的情境（只有帶 shot 的情境會參與比對）`)
 const baseUi = path.resolve(opts.base), newUi = path.resolve(opts.new)
 const intended = opts.base && opts.new ? loadIntended(baseUi, newUi, new Set(shotScenarios(SCENARIOS, [], { includeUnstable: opts.includeUnstable }).map(s => s.name))) : { names: new Map(), problems: [] }
 scenarios = shardScenarios(sampleScenarios(scenarios, opts.limit, intended.names.keys()), opts.shard)
@@ -36,7 +31,7 @@ if (opts.repeat > 1 && scenarios.length !== 1) fatal(`--repeat 只能用在剛�
 if (opts.list) {
   for (const s of scenarios) console.log(`${s.name}\t${s.page}\t${scenarioWidth(s)}\t${scenarioSkin(s)}`)
   const cov = coverage(scenarios)
-  if (opts.page || opts.shard) cov.missing = []
+  if (opts.page || opts.maxWidth || opts.shard) cov.missing = []
   console.log(`共 ${scenarios.length} 個情境${cov.missing.length ? `；缺：${cov.missing.join('、')}` : ''}`)
   process.exit(0)
 }
@@ -51,10 +46,10 @@ try { browserPath = findBrowser({ explicit: opts.browser }) } catch (e) {
   console.log(`畫面截圖比對已略過（工具沒有跑，不是「沒有差異」）：${e.message}`)
   console.log(`::warning::畫面截圖比對沒有跑：${e.message}`)
   writeReport(formatReport({ rows: [], meta: { ...baseMeta, skipped: e.message }, opts }))
-  process.exit(3)   // 工具壞了固定非 0（步驟是 continue-on-error，不擋 PR，但會顯示警告）
+  process.exit(3)
 }
 for (const [label, dir] of [['--base', baseUi], ['--new', newUi]]) {
-  if (!fs.existsSync(path.join(dir, 'pages/m/m.html'))) fatal(`${label} ${dir} 不像 ui 資料夾（找不到 m.html）`)
+  if (!fs.existsSync(path.join(dir, 'pages/list/list.html'))) fatal(`${label} ${dir} 不像 ui 資料夾（找不到 list.html）`)
   if (!fs.existsSync(path.join(dir, 'vendor', 'vue.global.prod.js'))) fatal(`${label} ${dir} 沒有 vendor/（先在那份程式碼裡執行 node ../release/prep.mjs）`)
 }
 const baseKeys = await baseSettingKeys(baseUi)
@@ -78,9 +73,11 @@ async function runShot(cdp, sc, base, { wantCjk = false, isNew = false } = {}) {
     let check = mounted
     if (check.ok) { await waitQuiet(S, SHOT_QUIET_MS, SHOT_QUIET_CAP_MS); check = await evalCheck() }
     const res = { problems: [], png: null, lines: null, cjk: null, notes: [], probeWhy: '' }
-    if (!check.ok) { res.problems.push(`沒有掛上：${check.why}`); return res }
-    let probeWhy = ''
-    if (sc.probe) {
+    const failed = check.ok ? null : mountFailure(check.why, isNew)
+    if (failed?.problem) { res.problems.push(failed.problem); return res }
+    if (failed) await waitQuiet(S, SHOT_QUIET_MS, SHOT_QUIET_CAP_MS)
+    let probeWhy = failed?.probeWhy ?? ''
+    if (!failed && sc.probe) {
       try { const v = await evalValue(S, probeSource(sc.probe), true); if (!v?.ok) probeWhy = v?.why || '沒有回結果' } catch (e) { probeWhy = `執行失敗：${e.message}` }
     }
     if (!probeWhy && sc.widen) {
@@ -98,7 +95,9 @@ async function runShot(cdp, sc, base, { wantCjk = false, isNew = false } = {}) {
     res.lines = await evalValue(S, snapshotSource())
     if (opts.repeat > 1) res.state = await evalValue(S, repeatStateSource())
     await applyRepeatProbe(S, opts.probe, evalValue)
-    res.png = await capturePng(S)
+    const shot = await captureSettled(() => capturePng(S), { sleep })
+    res.png = shot.png
+    if (settledShotNote(shot)) res.notes.push(settledShotNote(shot))
     if (errors.length) res.notes.push(`頁面錯誤 ${errors.length} 筆：${errors[0].slice(0, 100)}`)
     return res
   } finally {
@@ -165,10 +164,11 @@ async function shootAll(cdp, bases) {
     const sc = scenarios[i]
     const ts = Date.now()
     const row = { name: sc.name, page: sc.page.split('?')[0], width: scenarioWidth(sc), skin: scenarioSkin(sc), intended: intended.names.get(sc.name)?.file }
+    const seen = {}
     try {
       const a = await runShot(cdp, sc, bases[0], { wantCjk: !cjk, isNew: isNewSettingPage(sc, baseKeys) })
       const b = await runShot(cdp, sc, bases[1])
-      save('base', sc.name, a); save('new', sc.name, b)
+      save('base', sc.name, a); save('new', sc.name, b); Object.assign(seen, { base: a, next: b })
       if (a.cjk) cjk = a.cjk
       if (a.probeWhy) row.baseProbe = a.probeWhy
       if (b.probeWhy) row.newProbe = b.probeWhy
@@ -195,6 +195,7 @@ async function shootAll(cdp, bases) {
     rowAt[i] = row
     const st = rowStatus(row, { pixelTolerance: opts.pixelTolerance, tolerance: opts.tolerance })
     console.log(`${isPassing(st) ? '✓' : '✗'} [${++done}/${scenarios.length}] ${sc.name} 結構 ${row.structDiff ?? '—'} 像素 ${row.pixel ? (row.pixel.ratio * 100).toFixed(3) + '%' : '—'}${st === 'ok' ? '' : ` ${st}`} ${((Date.now() - ts) / 1000).toFixed(1)}s`)
+    if (st !== 'ok' || row.pixel?.diff) for (const line of explainRow(row, seen)) console.log(`    ${sc.name}｜${line}`)
    }
   }
   await Promise.all(Array.from({ length: Math.min(opts.jobs, scenarios.length) }, work))

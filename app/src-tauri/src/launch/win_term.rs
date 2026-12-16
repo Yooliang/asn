@@ -267,9 +267,9 @@ pub(crate) trait WinTermHost: Send + Sync {
 pub(crate) struct Opened {
     pub pid: u32,
     pub note: Option<&'static str>,
+    pub in_term_service: bool,
 }
 
-/// 參數裡的對話編號：`--resume <id>`、`--resume=<id>`、`--session-id <id>`、`--session-id=<id>`（`--` 之後不算）
 pub(crate) fn session_id_of(args: &[String]) -> Option<String> {
     let mut i = 0;
     while i < args.len() {
@@ -331,14 +331,14 @@ pub(crate) fn open_window(host: Option<&dyn WinTermHost>, cwd: &Path, spec: &Win
         Some(h) if h.service() == Service::TurnedOff => {
             mark_native(NATIVE_OFF);
             super::term::view_log(&format!("開「{}」：終端服務設定成不使用，改用原生主控台", spec.title));
-            return fallback().map(|pid| Opened { pid, note: None });
+            return fallback().map(|pid| Opened { pid, note: None, in_term_service: false });
         }
         Some(h) if h.service() == Service::Unavailable => {
             mark_native(NATIVE_NO_SERVICE);
             super::term::view_log(&format!("開「{}」：這次啟動用不了終端服務，改用原生主控台", spec.title))
         }
         Some(h) => match h.open_window(cwd, spec) {
-            Ok(pid) => return Ok(Opened { pid, note: None }),
+            Ok(pid) => return Ok(Opened { pid, note: None, in_term_service: true }),
             Err(WinOpenError::NotStarted(e)) => {
                 mark_native(NATIVE_NO_SERVICE);
                 super::term::view_log(&format!("開「{}」在 ASN 自帶的終端失敗（還沒啟動），改用原生主控台：{e}", spec.title))
@@ -362,11 +362,9 @@ pub(crate) fn open_window(host: Option<&dyn WinTermHost>, cwd: &Path, spec: &Win
     }
     let pid = fallback()?;
     let first = !noted.swap(true, Ordering::SeqCst);
-    Ok(Opened { pid, note: first.then_some(WIN_TERM_FALLBACK) })
+    Ok(Opened { pid, note: first.then_some(WIN_TERM_FALLBACK), in_term_service: false })
 }
 
-/// 無視窗版開窗（#2863）：只准開在內建終端服務，沒有任何退路。`blocked`＝開之前就知道開不成的白話原因
-/// （環境變數關掉、缺 WezTerm…）。錯誤給人看的話不帶系統原文，原文寫 log
 #[cfg_attr(not(headless_term), allow(dead_code))]
 pub(crate) fn open_window_only(blocked: Option<String>, host: Option<&dyn WinTermHost>, cwd: &Path, spec: &WinSpec) -> Result<u32, String> {
     clear_parked();
@@ -403,15 +401,14 @@ pub(crate) fn open_window_only(blocked: Option<String>, host: Option<&dyn WinTer
 #[cfg_attr(not(headless_term), allow(dead_code))]
 pub(crate) const HEADLESS_NOT_READY: &str = "內建終端服務沒有啟動，這次沒有開窗。請重新啟動 asn-bridge run（收件匣模式不能開窗）";
 #[cfg_attr(not(headless_term), allow(dead_code))]
-pub(crate) const HEADLESS_OPEN_FAILED: &str = "內建終端服務開不起來，這次沒有開窗。常見是那台磁碟滿了或資料夾權限不對，排除後再試；還是不行請告訴管理者";
+pub(crate) const HEADLESS_OPEN_FAILED: &str = "內建終端服務開不起來，這次沒有開窗。常見是那台磁碟滿了或資料夾權限不對，排除後再試";
 #[cfg_attr(not(headless_term), allow(dead_code))]
-pub(crate) const HEADLESS_STARTED_FAILED: &str = "視窗可能已經開了，但沒能記下來，為了不重複開同一段對話沒有再開一次。請看夥伴名單上有沒有出現，沒有請告訴管理者";
+pub(crate) const HEADLESS_STARTED_FAILED: &str = "視窗可能已經開了，但沒能記下來，為了不重複開同一段對話沒有再開一次。請看夥伴名單上有沒有出現，沒有再開一次";
 
-/// 開關的分岔點：關著＝直接用 fallback（0.1.113 的 start_window_windows：原生主控台、不提示、不碰自帶終端）；開著才走 [`open_window`]
 pub(crate) fn open_window_gated(on: bool, host: Option<&dyn WinTermHost>, cwd: &Path, spec: &WinSpec, noted: &AtomicBool, fallback: &dyn Fn() -> Result<u32, String>) -> Result<Opened, String> {
     if !on {
-        clear_parked();   // 關著不經 open_window：這條路的 fallback 回 Err 時，也不能讀到上一次沒讀走的旗標（#2358）
-        return fallback().map(|pid| Opened { pid, note: None });
+        clear_parked();
+        return fallback().map(|pid| Opened { pid, note: None, in_term_service: false });
     }
     open_window(host, cwd, spec, noted, fallback)
 }

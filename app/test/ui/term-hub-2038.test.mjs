@@ -276,15 +276,12 @@ test('接線：三個元件的 eventHub 是必填、chat-pane 的是選填並傳
   }
   assert.match(read('ui/pages/list/list.html'), /<chat-pane v-for="t in mergedTabs"[^>]*:event-hub="eventHub"/)
   assert.match(read('ui/pages/list/list.html'), /<term-view [^>]*:event-hub="eventHub"/)
-  assert.match(read('ui/pages/m/m.html'), /<chat-pane v-if="chatFriend"[^>]*:event-hub="eventHub"/)
   assert.match(read('ui/pages/chat/chat.html'), /<chat-pane [^>]*:event-hub="eventHub"/)
-  // 屬性之間要有空白：`:event-hub="eventHub":skin="skin"` 這種黏在一起的寫法瀏覽器雖然讀得過，但是壞習慣、容易被改壞
-  for (const f of ['list', 'm', 'chat']) {
+  for (const f of ['list', 'chat']) {
     const flat = read(`ui/pages/${f}/${f}.html`).replace(/="[^"]*"/g, '=V')
     for (const tag of flat.match(/<(chat-pane|term-view|remote-view|remote-input)\b[^>]*>/g) ?? []) assert.ok(!/=V[^\s>\/]/.test(tag), `${f}.html 的標籤屬性黏在一起：${tag.slice(0, 80)}`)
   }
   assert.match(read('ui/pages/list/list.js'), /eventHub: core\.hub,/)
-  assert.match(read('ui/pages/m/m.js'), /eventHub: core\?\.hub \?\? null,/)
 })
 
 test('接線：chat.js 終端與語音共用同一座事件中心（tauri.mjs、initFrame 另有各自的，只訂不相干的事件）', () => {

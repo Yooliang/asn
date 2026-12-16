@@ -8,11 +8,11 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { SITE_FILES, realGit, run } from '../../../release/ci_site_push.mjs'
 import { linuxTransform } from '../../../release/ci_linux_site_push.mjs'
-import { patchLinuxLinks } from '../../../release/linux_latest_lib.mjs'
+import { patchLinuxLinks, keepSameVersionLinux, linuxUrlOld, appImageName } from '../../../release/linux_latest_lib.mjs'
 
 const V = '0.2.48'
 const WIN = sig => ({ signature: sig, url: 'https://x/win.exe' })
-const LIN = (sig, url = 'https://asnmessenger.web.app/update/ASN_0.2.48_amd64.AppImage') => ({ signature: sig, url })
+const LIN = (sig, url = 'https://myasn.app/update/ASN_0.2.48_amd64.AppImage') => ({ signature: sig, url })
 const latest = (version, platforms) => `${JSON.stringify({ version, notes: 'n', platforms }, null, 2)}\n`
 const INDEX = '<section id="download">\n  <a href="w">下載 Windows 版</a>\n</section>\n'
 const sh = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
@@ -25,7 +25,7 @@ function setup({ mainLatest = latest(V, { 'windows-x86_64': WIN('w1') }), mainIn
   fs.mkdirSync(remote); sh(remote, 'init', '--bare', '-b', 'main')
   sh(tmp, 'clone', remote, work)
   sh(work, 'config', 'user.name', 't'); sh(work, 'config', 'user.email', 't@x')
-  fs.mkdirSync(path.join(work, 'site/public/update'), { recursive: true })
+  fs.mkdirSync(path.join(work, 'site_official/public/update'), { recursive: true })
   fs.writeFileSync(path.join(work, SITE_FILES[0]), mainLatest); fs.writeFileSync(path.join(work, SITE_FILES[1]), mainIndex)
   sh(work, 'add', '-A'); sh(work, 'commit', '-m', 'init'); sh(work, 'push', 'origin', 'HEAD:main')
   sh(tmp, 'clone', remote, other); sh(other, 'config', 'user.name', 'o'); sh(other, 'config', 'user.email', 'o@x')
@@ -177,4 +177,13 @@ test('#2805 main 上同版的 linux 項網址不是這一版的 AppImage → 停
   await assert.rejects(run(s.opts, deskDeps(s)), /不是這一版的 AppImage/)
   assert.equal(s.head(), before)
   s.done()
+})
+
+test('#3943 舊網址被接受：main 同版 linux 項是舊網域網址 → 照樣帶進、寫出時正規化為新網域', () => {
+  const oldUrl = linuxUrlOld(V, appImageName(V))
+  assert.equal(oldUrl, 'https://asnmessenger.web.app/update/ASN_0.2.48_amd64.AppImage')
+  const mainText = latest(V, { 'windows-x86_64': WIN('w1'), 'linux-x86_64': LIN('l1', oldUrl) })
+  const r = keepSameVersionLinux({ version: V, latestText: latest(V, { 'windows-x86_64': WIN('w2') }), indexText: INDEX, mainText })
+  assert.equal(r.kept, true)
+  assert.deepEqual(JSON.parse(r.latestText).platforms['linux-x86_64'], LIN('l1'))
 })

@@ -10,7 +10,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 mod agy_steps;
-pub use agy_steps::{agy_internal_read, agy_own_step_output};
+pub use agy_steps::{agy_internal_read, agy_internal_write, agy_own_step_output};
 
 pub const CATEGORIES: [&str; 5] = ["read", "write", "execute", "network", "other"];
 

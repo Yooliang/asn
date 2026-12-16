@@ -1,13 +1,10 @@
-// 電腦窄版的左右滑動切換四個大分頁（#3248 S2，lib/roster/narrow-swipe.mjs）：手勢是手機同一份（lib/core/swipe-pager.mjs），
-// 這裡用「長得像觸控事件」的假事件驗電腦窄版自己的部分：順序（LINE 外觀不同）、頁數與目前第幾個是函式、只在窄版接手、被擋的地方、換頁走 pickTop、
-// 只接觸控（滑鼠不接）、四頁並排平移、拖動時隔壁頁露出來、非目前頁不掛載。真的瀏覽器的觸控由冒煙的 list-narrow-swipe 探測驗（test/smoke/probes/narrowSwipe.mjs）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { jsSource } from '../helpers/js-module.mjs'
-import { NARROW_SWIPE_BLOCK, createNarrowSwipe, narrowChatTransform, narrowNeighborKey, narrowPageMount, narrowPagerTransform, narrowSwipeShift, narrowSwipeState } from '../../ui/lib/roster/narrow-swipe.mjs'
+import { NARROW_SWIPE_BLOCK, createNarrowSwipe, narrowChatTransform, narrowNeighborKey, narrowPageOffset, narrowSettleLoop, narrowTrackIndex, narrowPagerTransform, narrowSwipeShift, narrowSwipeState } from '../../ui/lib/roster/narrow-swipe.mjs'
 import { SWIPE_BLOCK_BASE } from '../../ui/lib/core/swipe-pager.mjs'
 import { TOP_TABS, TOP_TABS_LINE } from '../../ui/lib/roster/tabs.mjs'
 
@@ -66,20 +63,57 @@ test('目前第幾個與一共幾個每次放開時才問（是函式，不是�
   w.clock.t += 400; w.sw.end()
   assert.deepEqual(w.picked, ['notice'], '以放開時的目前分頁為準')
   const t = build({ keys: ['partners', 'chats'], current: 'chats' }); drag(t, 400, 250)
-  assert.deepEqual(t.picked, [], '只剩兩個時第二個就是最後一個，往左不換')
+  assert.deepEqual(t.picked, ['partners'], '只剩兩個時第二個就是最後一個，往左接回第一個')
   const u = build({ current: 'unknown-key' }); drag(u, 400, 250)
   assert.deepEqual(u.picked, ['chats'], '目前分頁不在清單裡就當第一個')
 })
 
-test('頭尾到了還往外拉不換頁，拖動時位移打折（橡皮筋）；中間一比一', () => {
-  const a = build({ current: 'partners' }); drag(a, 250, 400); assert.deepEqual(a.picked, [])
-  const b = build({ current: 'notice' }); drag(b, 400, 250); assert.deepEqual(b.picked, [])
+test('#4553 頭尾相接：第一頁往右換到最後一頁、最後一頁往左換到第一頁；到頭不打折', () => {
+  const a = build({ current: 'partners' }); drag(a, 250, 400)
+  assert.deepEqual(a.picked, ['notice']); assert.equal(a.state.loop, -1)
+  const b = build({ current: 'notice' }); drag(b, 400, 250)
+  assert.deepEqual(b.picked, ['partners']); assert.equal(b.state.loop, KEYS.length)
   const c = build({ current: 'partners' })
   c.sw.start(touch(250)); c.sw.move(touch(300)); c.sw.move(touch(350))
-  assert.equal(c.state.shift, 30, '第一個往右拉 100px 只走 30px')
-  const d = build({ current: 'chats' })
-  d.sw.start(touch(250)); d.sw.move(touch(300)); d.sw.move(touch(350))
-  assert.equal(d.state.shift, 100)
+  assert.equal(c.state.shift, 50, '鎖定前那 50 像素不算，位移從鎖定點起算')
+  const d = build({ current: 'chats' }); drag(d, 400, 250)
+  assert.equal(d.state.loop, null, '中間換頁不繞圈')
+})
+
+test('#4553 接回去的那一頁搬到旁邊：拖動中看得到、吸附完不帶動畫歸位；點分頁列切換不繞圈', () => {
+  const offsets = (state, current) => KEYS.map(k => narrowPageOffset(state, KEYS, current, k))
+  const w = build({ current: 'partners' })
+  assert.deepEqual(offsets(w.state, 'partners'), [0, 0, 0, 0])
+  w.sw.start(touch(250)); w.sw.move(touch(300)); w.sw.move(touch(400))
+  assert.equal(narrowNeighborKey(w.state, KEYS, 'partners'), 'notice')
+  assert.deepEqual(offsets(w.state, 'partners'), [0, 0, 0, -4])
+  w.clock.t += 400; w.sw.end()
+  assert.equal(narrowTrackIndex(w.state, KEYS, 'notice'), -1)
+  assert.deepEqual(offsets(w.state, 'notice'), [0, 0, 0, -4])
+  const later = []
+  narrowSettleLoop(w.state, f => later.push(f))
+  assert.equal(w.state.loop, null); assert.equal(w.state.snap, true)
+  assert.equal(narrowTrackIndex(w.state, KEYS, 'notice'), 3)
+  assert.deepEqual(offsets(w.state, 'notice'), [0, 0, 0, 0])
+  later.forEach(f => f()); assert.equal(w.state.snap, false)
+
+  const e = build({ current: 'notice' })
+  e.sw.start(touch(400)); e.sw.move(touch(350)); e.sw.move(touch(250))
+  assert.equal(narrowNeighborKey(e.state, KEYS, 'notice'), 'partners')
+  assert.deepEqual(offsets(e.state, 'notice'), [4, 0, 0, 0])
+
+  assert.equal(narrowTrackIndex({ loop: -1 }, KEYS, 'chats'), 1, '吸附途中點了別的分頁：照那一頁，不沿用繞圈位置')
+  assert.deepEqual(offsets({ loop: -1 }, 'chats'), [0, 0, 0, 0])
+})
+
+test('#4553 接線：四格各自吃位移、歸位那一下不帶動畫、搬出軌道的頁有底色', () => {
+  const html = read('pages/list/list.html')
+  for (const page of KEYS) assert.match(html, new RegExp(`data-page="${page}"[^>]*:style="pageStyle\\('${page}'\\)"`))
+  assert.match(html, /class="content nsw-pager" :class="\{ dragging: swipe\.dragging \|\| swipe\.snap,/)
+  const voice = read('pages/list/use-devices-voice.mjs')
+  assert.match(voice, /narrowPagerTransform\(trackIndex\.value,/)
+  assert.match(voice, /narrowSettleLoop\(swipe\)/)
+  assert.match(read('themes/base/style.css'), /\.shell\.narrow-frame \.nsw-pg\{background:inherit\}/)
 })
 
 test('垂直捲動不算：往下捲不換頁、不攔截；斜著拖（水平沒有垂直的 2 倍）也不換', () => {
@@ -121,8 +155,8 @@ test('畫面位移：只有手指拖著的時候有值；放開（換頁或彈�
   assert.equal(narrowSwipeShift(w.state), 0)
   w.sw.start(touch(400)); w.sw.move(touch(350)); w.sw.move(touch(300.4))
   assert.equal(w.state.dragging, true)
-  assert.equal(narrowSwipeShift(w.state), -100, '拖了 99.6px，畫面位移四捨五入成整數像素')
-  w.sw.move(touch(280))   // 再拖到 120px（超過寬度的 22%）
+  assert.equal(narrowSwipeShift(w.state), -50, '拖了 99.6px、鎖定時已過 50px，畫面位移是剩下的 49.6px 四捨五入成整數像素')
+  w.sw.move(touch(280))
   w.clock.t += 400; w.sw.end()
   assert.equal(w.state.dragging, false); assert.equal(narrowSwipeShift(w.state), 0)
   assert.deepEqual(w.picked, ['settings'])
@@ -147,10 +181,10 @@ test('接線：名單頁換分頁走 pickTop（點上方分頁列同一條）、
   assert.match(read('pages/list/list.html'), /v-for="t in \(skin === 'line' \? TOP_TABS_LINE : TOP_TABS\)"[^>]*>/, '寬版分頁列照舊')
   const listJs = jsSource('ui/pages/list/list.js')
   const setupReturn = listJs.slice(listJs.lastIndexOf('\n    return {'))
-  for (const name of ['swipe', 'swipeStart', 'swipeMove', 'swipeEnd', 'swipeStyle', 'pagerStyle', 'pagerMoved', 'pageMount', 'chatPeek', 'chatPeekStyle']) assert.match(setupReturn, new RegExp(`\\b${name}\\b`), `list.js 回傳清單要把 ${name} 交給畫面`)
+  for (const name of ['swipe', 'swipeStart', 'swipeMove', 'swipeEnd', 'swipeStyle', 'pagerStyle', 'pagerMoved', 'chatPeek', 'chatPeekStyle']) assert.match(setupReturn, new RegExp(`\\b${name}\\b`), `list.js 回傳清單要把 ${name} 交給畫面`)
   const voice = read('pages/list/use-devices-voice.mjs')
   const returned = voice.slice(voice.lastIndexOf('\n  return {')).split(',').map(s => s.trim().replace(/^return \{/, '').replace(/\}$/, '').trim())
-  for (const name of ['pagerStyle', 'pagerMoved', 'pageMount', 'chatPeek', 'chatPeekStyle']) assert.ok(returned.includes(name), `use-devices-voice 的回傳清單要有 ${name}，不然 list.js 解構拿到 undefined`)
+  for (const name of ['pagerStyle', 'pagerMoved', 'chatPeek', 'chatPeekStyle']) assert.ok(returned.includes(name), `use-devices-voice 的回傳清單要有 ${name}，不然 list.js 解構拿到 undefined`)
 })
 
 test('接線：整個 .shell 綁觸控四個事件、沒有綁滑鼠或指標事件（滑鼠拖曳不換分頁）', () => {
@@ -173,7 +207,7 @@ test('四頁並排：軌道寬是頁數倍、位移照手機同一條式子，�
   w.sw.start(touch(400)); w.sw.move(touch(350)); w.sw.move(touch(300))
   assert.equal(narrowNeighborKey(w.state, KEYS, 'partners'), 'chats', '往左拖隔壁是對話')
   w.sw.move(touch(450))
-  assert.equal(narrowNeighborKey(w.state, KEYS, 'partners'), '', '第一格往右拖沒有隔壁頁')
+  assert.equal(narrowNeighborKey(w.state, KEYS, 'partners'), 'notice', '第一格往右拖露出最後一頁')
   const html = read('pages/list/list.html')
   assert.deepEqual([...html.matchAll(/class="nsw-pg" data-page="(\w+)"/g)].map(m => m[1]), KEYS, '四格並排順序跟分頁列一樣')
   assert.match(html, /class="content nsw-pager"[^>]*:style="pagerStyle"[^>]*@transitionend="pagerMoved"/)
@@ -181,17 +215,13 @@ test('四頁並排：軌道寬是頁數倍、位移照手機同一條式子，�
   assert.ok(html.indexOf('data-page="notice"') < html.indexOf('class="c-foot"'), '通知格在軌道內、c-foot 在軌道外')
 })
 
-test('非目前頁不掛載停輪詢：只有目前頁與拖動中的隔壁頁掛，轉場期間全掛、停下來收掉', () => {
-  assert.equal(narrowPageMount('partners', { current: 'partners' }), true)
-  assert.equal(narrowPageMount('settings', { current: 'partners' }), false)
-  assert.equal(narrowPageMount('chats', { current: 'partners', neighbor: 'chats' }), true)
-  assert.equal(narrowPageMount('notice', { current: 'partners', neighbor: 'chats' }), false)
-  assert.equal(narrowPageMount('notice', { current: 'partners', moving: true }), true)
-  const src = read('pages/list/use-devices-voice.mjs')
-  assert.match(src, /const pageMount = key => paneOnly\.value === '' \|\| narrowPageMount/)
-  assert.match(read('pages/list/list.html'), /pageMount\('partners'\)/)
-  assert.match(read('pages/list/list.html'), /pageMount\('settings'\)/)
-  assert.match(read('pages/list/list.html'), /pageMount\('notice'\)/)
+test('#4516 四頁常駐：各頁的顯示條件不看滑動狀態與目前分頁，拖動與放開不掛上也不拆掉任何一頁', () => {
+  const html = read('pages/list/list.html')
+  const track = html.slice(html.indexOf('class="content nsw-pager"'), html.indexOf('class="c-foot"'))
+  const conditions = [...track.matchAll(/ v-(?:if|else-if|show)="([^"]*)"/g)].map(m => m[1])
+  assert.ok(conditions.length > 10, '找得到軌道裡的顯示條件')
+  assert.deepEqual(conditions.filter(c => /\b(?:swipe\w*|topShown|pageMount)\b/.test(c)), [])
+  assert.doesNotMatch(read('pages/list/use-devices-voice.mjs'), /pageMount/)
 })
 
 test('樣式：窄版軌道四格並排平移、拖動中不套緩動、放開照手機 0.28 秒吸附或彈回；寬版格子不佔版面', () => {
@@ -226,4 +256,13 @@ test('窄版設定探測裁切檢查：非目前頁整組略過，目前頁跑�
     assert.equal(run(tab, [el(cur, 0, 358), el(other, 359, 718)]), '', tab + ' 隔壁頁排在視窗外不是裁切')
     assert.match(run(tab, [el(cur, 0, 718)]), /跑出視窗/, tab + ' 目前頁跑出視窗還是要紅')
   }
+})
+
+test('#4516 窄版停在清單時聊天欄不畫電腦版分頁列：拖向或拖離對話的途中不露出', () => {
+  const line = read('pages/list/list.html').split('\n').find(l => l.includes('class="tabbar" role="tablist"'))
+  const shown = new Function('narrow', 'paneOnly', `return ${line.match(/v-if="([^"]*)"/)[1]}`)
+  assert.equal(shown({ friend: null }, ''), true, '寬版照舊')
+  assert.equal(shown({ friend: null }, 'chat'), true, '窄版停在通知或面板分頁時保留返回鈕那一列')
+  assert.equal(shown({ friend: {} }, 'chat'), false)
+  assert.equal(shown({ friend: null }, 'list'), false, '滑動途中露出來的聊天欄')
 })

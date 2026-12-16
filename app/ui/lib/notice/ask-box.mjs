@@ -6,8 +6,7 @@ import { withoutAsn } from '../roster/roster.mjs'
 import { heldTitle, isHeldOptions } from './held.mjs'
 import { DANGER_SCREENS, askTone } from './perm-ask.mjs'
 
-/** 讀畫面的種類裡「停著等人選」的幾種（登入、額度用完在等的不是選擇） */
-const CHOICE_CODES = ['permission', 'trust', 'bypass_warning', 'usage_menu', 'other_account', 'plan_approval', 'question', 'question_view', 'held_message', 'attention']
+const CHOICE_CODES = ['permission', 'trust', 'bypass_warning', 'usage_menu', 'other_account', 'plan_approval', 'question', 'question_view', 'held_message', 'attention', 'switch_model']
 const labelsOf = codes => new Set(STUCK_SCREENS.filter(s => codes.includes(s.code)).map(s => s.label))
 const CHOICE_LABELS = labelsOf(CHOICE_CODES)
 const DANGER_LABELS = labelsOf(DANGER_SCREENS)
@@ -21,6 +20,7 @@ export const BOX_TEXT = Object.freeze({
   openTerm: '開啟終端選擇',
   seeScreen: '查看完整畫面',
   away: device => `請到「${device}」選擇`,
+  replyHere: '在等你回覆，直接在下面打字回他',
   thatDevice: '那台電腦',
   somePartner: '夥伴',
   allowed: '已同意',
@@ -50,11 +50,12 @@ export const chatStateIn = friends => id => {
   return f.status === 'online' || f.status === 'busy' ? false : undefined
 }
 
-/** 後台清單裡屬於這位夥伴的那一筆。只認夥伴代號＋那台電腦，不拿名字比；沒帶代號的認不出來，手機不顯示 */
-export const askFor = (list, f) => (f && !f.room && f.partnerId ? list.find(r => r.partnerId === f.partnerId && r.node === f.node) ?? null : null)
+export const askFor = (list, f) => {
+  if (!f || f.room) return null
+  const key = f.pending ? 'launchId' : 'partnerId'
+  return f[key] ? list.find(r => r[key] === f[key] && r.node === f.node) ?? null : null
+}
 
-/** 這一框是紅是黃：有請求照請求；沒有請求、或請求沒帶任何選項（看不出是哪種畫面）就看名單。
- *  第一次開啟的確認（awaiting＝信任資料夾、略過權限）名單上沒有畫面字，也算紅 */
 const toneOf = (friend, req) => {
   if (req && askTone(req) === 'danger') return 'danger'
   const known = !!req && (req.full.length > 0 || req.options.length > 0)
@@ -121,27 +122,21 @@ export function barFor(requests, friends, hereId = '') {
   return { friendId: '', text: `${BOX_TEXT.title(plain(lost.window) || BOX_TEXT.somePartner)}，${BOX_TEXT.away(lost.deviceName || BOX_TEXT.thatDevice)}` }
 }
 
-/**
- * 框要畫什麼；不該出框回 null。
- *  friend：開著的那一則對話；ask：這位的請求狀態（沒有請求給 null）；canOpen：這裡開得了那台的終端；quiet：剛按過
- * mode：choose＝有選項可按；open＝只能開終端自己選；away＝這裡處理不了；done＝電腦那邊已經處理（只剩一行結果）
- */
 export function boxView({ friend, ask = null, canOpen = false, quiet = false }) {
   if (!friend || friend.room) return null
   const req = ask?.cur ?? null
-  if (!req && (quiet || !waitsChoice(friend))) return null
+  if (!req && (quiet || friend.pending || !waitsChoice(friend))) return null
   const choosable = !!req && (req.options.length > 0 || req.full.length > 0)
-  const mode = ask?.result ? 'done' : choosable ? 'choose' : canOpen ? 'open' : 'away'
+  const mode = ask?.result ? 'done' : choosable ? 'choose' : friend.cloudNode === true ? 'reply' : canOpen ? 'open' : 'away'
   const picking = (mode === 'choose' && !ask.waiting) || mode === 'open'
   return {
     mode,
     tone: toneOf(friend, req),
-    // 外來訊息確認要講清楚在問什麼（原本底部抽屜的標題）
     title: isHeldOptions(req?.options) ? heldTitle(plain(friend.nick)) : BOX_TEXT.title(plain(friend.nick)),
-    headLine: picking ? BOX_TEXT.waiting : '',   // 名字下那行；這裡處理不了時照舊
+    headLine: picking ? BOX_TEXT.waiting : '',
     open: mode === 'open' ? BOX_TEXT.openTerm : '',
     see: mode === 'choose' && canOpen ? BOX_TEXT.seeScreen : '',
-    away: mode === 'away' ? BOX_TEXT.away(friend.device || BOX_TEXT.thatDevice) : '',
+    away: mode === 'reply' ? BOX_TEXT.replyHere : mode === 'away' ? BOX_TEXT.away(friend.device || BOX_TEXT.thatDevice) : '',
   }
 }
 

@@ -76,7 +76,9 @@ pub trait Driver: Send + Sync {
     fn current_model(&self) -> Option<String> {
         None
     }
-    /// 原生切換模型（不重啟、對話不斷）；不支援的驅動回錯誤
+    fn context_usage(&self) -> Option<(u64, u64)> {
+        None
+    }
     fn set_model(&self, _model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async { Err("這類工作者沒有原生的切換模型".to_string()) })
     }
@@ -327,6 +329,9 @@ impl Worker {
     pub fn pid(&self) -> u32 {
         self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).map_or(0, |d| d.pid())
     }
+    pub fn context_usage(&self) -> Option<(u64, u64)> {
+        self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).and_then(|d| d.context_usage())
+    }
     pub fn status(&self) -> &'static str {
         let s = self.st.lock().unwrap();
         roster_status(s.admin_stopped, s.health, s.running || !s.queue.is_empty())
@@ -520,9 +525,8 @@ impl Worker {
         Ok(d)
     }
 
-    /// 以固定編號鍵記下型號（#2479）。固定編號鍵有兩位以上在用的不記（同對話帳本）
     fn record_model(&self, file: &std::path::Path, model: &str) -> Result<(), String> {
-        let key = self.i.cfg.key().filter(|k| !self.i.store.is_shared(k)).ok_or("這位夥伴的設定不完整或和別位重複，記不下模型，請告訴管理者處理")?;
+        let key = self.i.cfg.key().filter(|k| !self.i.store.is_shared(k)).ok_or("這位夥伴的設定不完整或和別位重複，記不下模型，請到那台電腦的設定裡補齊，或改掉重複的那一位")?;
         super::acp_models::set(file, &key, model)
     }
 

@@ -180,8 +180,6 @@ test('守門：不自動送出（模組沒有寄信、畫面只有「直接送�
   assert.match(pane, /v-if="showDictBtn"[^>]*aria-label="語音輸入"/, '中文標籤')
   assert.match(pane, /const showDictBtn = computed\(\(\) => !!dict\)/)
   assert.match(read('ui', 'themes/base/mobile.css'), /\.m-chat \.tool\.icon\.dict\{min-width:44px/, '至少 44px（高度沿用 .tool.icon 的 44px）')
-  assert.match(jsSource('ui/pages/m/m.js'), /const dictApi = canDictate\(bridge\?\.call\) \?/, '沒有語音辨識服務不給 dictApi')
-  assert.match(read('ui', 'pages/m/m.html'), /<chat-pane[^>]*:dict-api="dictApi"/)
   for (const f of ['pages/list/list.html', 'pages/chat/chat.html']) assert.doesNotMatch(read('ui', f), /dict-api/, `${f} 是電腦版，不用`)
 })
 
@@ -239,14 +237,14 @@ test('#3826 守門：外殼有連續聽的入口，網頁在外殼支援時走�
 
 test('#3826 守門：通話入口不連續；兩邊的事件名一致', () => {
   const kt = read('src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/CallVoice.kt')
-  assert.match(kt, /fun listen\(names: String\? = null\) = listenWith\(names, false\)/)
-  assert.match(kt, /fun listenSegmented\(names: String\? = null\) = listenWith\(names, true\)/)
+  assert.match(kt, /fun listen\(names: String\? = null\) = listenWith\(names, false, "zh-TW"\)/)
+  assert.match(kt, /fun listenSegmented\(names: String\? = null\) = listenWith\(names, true, "zh-TW"\)/)
   const bridge = read('src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/AsnBridge.kt')
   assert.match(bridge, /fun callListen\(names: String\) = activity\.callVoice\.listen\(names\)/)
   assert.match(bridge, /fun callListenSegmented\(names: String\) = activity\.callVoice\.listenSegmented\(names\)/)
   const call = read('ui/lib/mobile/mobile-call.mjs')
-  assert.match(call, /native\.listen\(namesJsonOf\(hints\)\)/)
-  assert.doesNotMatch(call, /native\.listen\([^)]*,/)
+  assert.match(call, /native\.listen\(namesJsonOf\(hints\), false, phoneSttLangTag\(lang\(\)\)\)/, '通話不連續聽，語言照設定')
+  assert.doesNotMatch(call, /native\.listen\([^)]*, true/)
   const seg = kt.match(/override fun onSegmentResults[\s\S]*?ev\("([^"]+)"\)/)
   const end = kt.match(/override fun onEndOfSegmentedSession\(\) \{ ev\("([^"]+)"\) \}/)
   assert.equal(seg?.[1], 'segment')
@@ -266,4 +264,16 @@ test('#3826 守門：連續聽靜默門檻至少 15 秒且傳整數，只在連�
   assert.ok(block)
   assert.ok(block[0].includes(lines[0].trim()))
   assert.ok(block[0].includes('putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS)'))
+})
+
+test('#2304 語音輸入語言照設定走：英文送 en-US，自動判斷與壞值退回 zh-TW', async () => {
+  for (const [lang, tag] of [['en', 'en-US'], ['zh', 'zh-TW'], ['auto', 'zh-TW'], ['xx', 'zh-TW']]) {
+    const native = fakeNative()
+    const seen = []
+    native.listen = (names, continuous, t) => seen.push([continuous, t])
+    const d = createMobileDictation({ native, onText: () => {}, lang: () => lang })
+    assert.equal(await d.start(), true)
+    assert.deepEqual(seen, [[true, tag]], lang)
+    d.stop()
+  }
 })

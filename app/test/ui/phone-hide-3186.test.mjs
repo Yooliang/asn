@@ -53,7 +53,7 @@ test('#3186 手機上的窄版設定首頁只列手機做得到的類別', () =>
   try {
     assert.deepEqual(t.v.rows.value.map(r => r.key), PHONE_CATS)
     for (const key of ['window', 'launch', 'usage']) assert.ok(!t.v.rows.value.some(r => r.key === key), key)
-    assert.ok(t.v.rows.value.some(r => r.key === 'voice'), '#2304 手機有語音類')
+    assert.ok(t.v.rows.value.some(r => r.key === 'notify'), '#2304 手機的語音設定併在提醒與聲音')
   } finally { t.env.unmount() }
 })
 
@@ -79,7 +79,7 @@ test('#3186 電腦窄版的設定類別與版面不變', () => {
   const t = view(false)
   try {
     assert.deepEqual(t.v.rows.value.map(r => r.key), SETTING_CATS.map(c => c.key))
-    t.v.openCat('cloud')
+    t.v.openCat('about')
     assert.deepEqual([t.v.panel.value.phone, t.v.panel.value.layout], [false, 'split'])
   } finally { t.env.unmount() }
 })

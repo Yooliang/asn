@@ -4,14 +4,27 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { stripHtmlComments, stripSlashComments } from './name-key-strip.mjs'
 
-// 名稱以 - 分隔的片段裡有這幾個字，就算提示類
 export const HINT_RE = /(?:^|-)(note|hint|err|error|warn|warning|why|tip|notice|banner|toast)s?(?:$|-)/
-// 共用元件自己的 class（AsnStatus、AsnNote 和它們的修飾 class）不算。逐一列出（對照 kit.css 與 ui-kit.mjs），不用前綴放行：
-// 前綴會把 asn-note-error、asn-note-ok 這種規範禁止的種類也放過。asn-note-fail 是舊的「訂閱已停止」說明（#1646），跟 AsnNote 無關，記在基準裡
+export const NOT_HINT_CLASSES = Object.freeze({
+  "m-notice-go": "通知頁「待處理」清單（位置 D 的內容列），列出要本人去按的項目，不是提示字",
+  "m-notice-go-tx": "通知頁「待處理」清單每一列的標題字，是清單內容，不是提示字",
+  "me-np": "名單左下「正在播放」的顯示字，role=status 只為了讓讀屏聽到，不是提示",
+  "menu-warn": "啟動選單裡「N 個終端等你回答」的按鈕項目，按鈕本身的狀態不算提示",
+  "notice-list": "通知分頁（位置 D）的版面容器，名稱帶 notice 但裝的是通知頁內容，不是提示字",
+  "notice-pane": "通知分頁（位置 D）右側內容窗格的版面容器，裝通知詳情，不是提示字",
+  "pv-count": "照片檢視器的「第幾張」計數，role=status 只為了讓讀屏聽到，不是提示",
+  "tone-err": "名單上遠端更新鈕的失敗色，按鈕狀態不算提示",
+  "toast": "右下角小視窗（位置 F）那一頁自己的版面；F 已走共用出口（#4474）",
+  "toast-body": "右下角小視窗（位置 F）內文區的版面；F 已走共用出口（#4474）",
+  "toast-page": "透明小視窗頁（toast、setup-progress）的 html 標記，themes/skin-boot.js 靠它跳過塗底色，不能改名",
+  "ttab-notice": "左側頁籤列「通知」分頁的按鈕，是頁籤不是提示",
+  "typing": "對話底部狀態列（位置 C）的根節點，由共用的 bar-status 承載，不是另一種提示",
+  "typing-warn": "對話底部狀態列（位置 C）的警告底色，是 bar-status 的顯示類別，共用出口本身",
+})
 export const ALLOW_CLASSES = Object.freeze(new Set([
+  ...Object.keys(NOT_HINT_CLASSES),
   'asn-status', 'k-busy', 'k-ok', 'k-fail', 'k-empty', 'k-unreadable',
   'asn-note', 'asn-note-info', 'asn-note-warn', 'asn-note-banner', 'asn-note-text', 'asn-note-action',
-  'asn-toast', 'asn-toast-text', 'asn-toast-close',   // AsnToast（#2425 位置 D）；種類沿用 k-ok、k-fail
   'asn-confirm',
   'asn-hover-tip',
   'asn-why',

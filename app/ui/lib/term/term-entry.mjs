@@ -111,10 +111,6 @@ export function termBaseOk({ hasApi, canOffer, status, stuck }) {
   return status !== 'offline' || Boolean(stuck)
 }
 
-/** 大按鈕下方的小字：卡在第一次問的畫面、而且終端入口真的出現了（在共用終端服務裡）才有 */
-export function stuckNote(stuck, hasTermEntry) {
-  return hasTermEntry === true && Object.hasOwn(STUCK_NOTES, stuck) ? STUCK_NOTES[stuck] : ''
-}
 export const STUCK_POLL_MS = 15_000
 
 export const TERM_WAIT_POLL_MS = 10_000

@@ -2261,7 +2261,7 @@ fn 過期_最後狀態是忙碌_外掛可能在排隊_不探測_等滿後回失�
     stale_status(&r, "busy");
     let res = r.run("model", json!({ "model": "sonnet" }));
     assert_eq!(res.status, "failed");
-    assert!(res.detail.contains("還在忙"), "{}", res.detail);
+    assert!(res.detail.contains("可能還沒換") && res.detail.contains("請到那個視窗") && res.detail.contains("沒看到確認框") && res.detail.contains("這次沒換"), "{}", res.detail);
     assert!(r.launched().is_empty() && r.terminated().is_empty(), "重開會打斷對話");
 }
 
@@ -2349,7 +2349,7 @@ impl AcpAdmin for FakeAcp {
         let shown = self.shown(key);
         self.calls.lock().unwrap().push(format!("remove {shown}"));
         if shown == "Gemini" {
-            return Err("這位是另外設定的，不能從這裡移除，請告訴管理者處理".into());
+            return Err("這位是另外設定的，不能從這裡移除，請到那台電腦的設定裡移除".into());
         }
         Ok(json!({ "kind": "acp", "pid": 4321, "removed": true }))
     }
@@ -2563,9 +2563,9 @@ fn acp_改名_交給工作者管理入口_回報階段_不碰任何程序_被拒
     let st = r.env.progress.lock().unwrap().clone();
     assert!(st.iter().any(|s| s == "stage:closing") && st.iter().any(|s| s == "stage:opening"), "{st:?}");
     assert!(r.terminated().is_empty() && r.launched().is_empty() && r.os().closed.lock().unwrap().is_empty(), "不用名稱找程序、不結束、不開視窗");
-    *a.fail_with.lock().unwrap() = Some("這位是另外設定的，請告訴管理者改名".into());
+    *a.fail_with.lock().unwrap() = Some("這位是另外設定的，請到那台電腦改名".into());
     let res = acp_run(&r, "rename", json!({ "new_name": "小新" }));
-    assert_eq!((res.status, res.detail.as_str()), ("failed", "這位是另外設定的，請告訴管理者改名"));
+    assert_eq!((res.status, res.detail.as_str()), ("failed", "這位是另外設定的，請到那台電腦改名"));
 }
 
 #[test]
@@ -3452,7 +3452,7 @@ fn claude_的編號找不到紀錄_照舊一句() {
     assert_eq!(resume(&r, "離線夥伴", "aaaaaaaa-1111-4222-8333-444444444444").detail, NO_RECORD, "不是 pi 的編號就不提 pi");
 }
 
-mod owner_submit; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod lock_identity; mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod model_wiring_4188; mod late_restore_4216;
+mod owner_submit; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod lock_identity; mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216;
 
 
 #[test]

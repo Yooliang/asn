@@ -17,21 +17,14 @@ import { createSavedStates } from '../../photo/saved-state.mjs'
 import { fetchLogLine, locate, navState, photoSeq, stepIndex, stepLogLine, swipeDir } from '../../photo/photo-nav.mjs'
 import { shotFileName } from '../../photo/shot.mjs'
 import { clearAndFocus, focusCompose } from './focus.mjs'
-import { BAR_PRIORITY } from '../../status/bar-status.mjs'
 
 const { ref, onMounted, onBeforeUnmount, nextTick, reactive, computed, onUpdated, watch } = Vue
-// 看過的大圖：同一個畫面裡再點同一張不必再跨到 Rust（#1493）。登入、登出時清掉（photo.mjs）
 const recentShown = shownPhotos
 
-export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, msgsEl, composeEl, bar, say, fid }) {
-    // ---- 照片：選圖／貼上 → 前端壓縮（長邊 2048、短邊不足 1280 的長圖不縮、總像素 ≤ 8 MP、webp、≤ 5 MB）→ 發 photo 事件（樞紐經 Rust 上傳寄出）；輸入框裡的字當說明 ----
-    // 要告訴使用者的字（傳送中、沒傳出去、存到哪裡）都走底部條的固定函式：進度優先級低、失敗與存檔較高，秒數用預設
-    // 這一段的事件都要等（傳送、存檔、截圖、拍照）：手機的窗格跨夥伴重用，等的期間人可能切到另一位，所以每個事件開頭先抓 owner（fid()），
-    // 說話時帶 friendId，失敗與記錄落在當初那一位的對話；撤回只在還停在那一位時做（不誤撤新那位的同名訊息）
+export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, msgsEl, composeEl, tell, untell, fid }) {
     const fileEl = ref(null), photoBusy = ref(false)
-    const failBar = (key, e, owner) => say({ key, text: plainMessage(e), tone: 'fail', priority: BAR_PRIORITY.failure, friendId: owner })
-    const withdrawFor = (owner, key) => { if (fid() === owner) bar.withdraw(key) }
-    // 送一張並等結果：外層（名單視窗、手機、對話視窗）送完呼叫 done({ ok, error })；太久沒回就當沒送出（#1497）
+    const failBar = (key, e, owner) => tell(key === 'save' ? 'save_failed' : 'photo_failed', { text: plainMessage(e) }, { friendId: owner })
+    const withdrawFor = (owner, key) => { if (fid() === owner) untell(key === 'save' ? 'save_done' : 'photo_step') }
     const ATTACH_WAIT_MS = 180_000
     const attachAndWait = (photo, caption) => new Promise(resolve => {
       let over = false
@@ -52,32 +45,28 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       try {
         const r = await sendInOrder(list, async file => {
           const res = await attachAndWait(await attachmentFromFile(file), caption)
-          if (res?.ok !== false) caption = ''   // 說明已經跟著這張出去了
+          if (res?.ok !== false) caption = ''
           return res
-        }, (i, n) => { say({ key: 'photo', text: queueStepText(i, n), tone: 'working', priority: BAR_PRIORITY.progress, seconds: 0, friendId: owner }) })
+        }, (i, n) => { tell('photo_step', { text: queueStepText(i, n) }, { friendId: owner }) })
         const summary = queueSummary(r)
-        if (summary) say({ key: 'photo', text: summary, tone: r.failed.length ? 'fail' : 'plain', priority: r.failed.length ? BAR_PRIORITY.failure : BAR_PRIORITY.other, friendId: owner })
+        if (summary) tell(r.failed.length ? 'photo_failed' : 'photo_done', { text: summary }, { friendId: owner })
         else withdrawFor(owner, 'photo')
-        if (caption && !drafts.read(key)) drafts.write(key, caption)   // 說明沒有跟著任何一張出去：還給輸入框
+        if (caption && !drafts.read(key)) drafts.write(key, caption)
       } finally { photoBusy.value = false }
     }
     function pickPhoto(ev) { const fs = [...(ev.target.files ?? [])]; ev.target.value = ''; void sendFiles(fs) }
-    // ---- 拍照（#1490，只有手機）：<input capture> 交給 WebView，由系統的相機 App 拍好交回（wry 走 ACTION_IMAGE_CAPTURE）；拍好就跟選圖一樣送出 ----
-    // 本人取消什麼都不說（#3449）：相機真的開過（頁面被蓋住）又沒照片回來、或選檔欄位說取消，都是本人不想拍；只有按下去很快就回來、相機沒開成，才說明怎麼辦
     const camEl = ref(null), camWait = ref(false)
-    const CAMERA_MISS = '打不開相機：請到手機的「設定 → 應用程式 → ASN → 權限」確認相機已允許；也可以改按「傳照片」從相簿選。'
     let camAt = 0, camTimer = 0, camOwner = '', camOpened = false, camBackAt = 0
     function openCamera() {
       if (!camEl.value || photoBusy.value) return
-      camWait.value = true; camAt = Date.now(); camOwner = fid(); camOpened = false; camBackAt = 0; bar.withdraw('photo'); bar.withdraw('camera')
+      camWait.value = true; camAt = Date.now(); camOwner = fid(); camOpened = false; camBackAt = 0; untell('photo_step'); untell('camera_miss')
       camEl.value.click()
     }
-    // 照片比 1.5 秒的等待晚到（大照片）：先前跳出的說明一起清掉
-    function pickCamera(ev) { camWait.value = false; clearTimeout(camTimer); bar.withdraw('camera'); pickPhoto(ev) }
+    function pickCamera(ev) { camWait.value = false; clearTimeout(camTimer); untell('camera_miss'); pickPhoto(ev) }
     function camSettle(backAt) {
       if (!camWait.value) return
       camWait.value = false; clearTimeout(camTimer)
-      if (!camOpened && backAt - camAt < 2000) say({ key: 'camera', text: CAMERA_MISS, tone: 'fail', priority: BAR_PRIORITY.failure, friendId: camOwner, record: false })
+      if (!camOpened && backAt - camAt < 2000) tell('camera_miss', {}, { friendId: camOwner })
     }
     function cameraMissed() { camSettle(camBackAt || Date.now()) }
     function cameraCancelled() { camSettle(Date.now()) }
@@ -95,16 +84,15 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       const item = [...(ev.clipboardData?.items ?? [])].find(i => i.kind === 'file' && /^image\//.test(i.type))
       if (item) { ev.preventDefault(); openAnnot(item.getAsFile(), 'paste') }
     }
-    // ---- 截圖＋標註：Rust 端隱藏視窗、框選螢幕任一區域 → 標註畫面 → 確定後走一樣的送出圖片流程 ----
-    const shotOk = ref(false), annot = ref(null)   // annot：{ blob, name, busy, msg }
+    const shotOk = ref(false), annot = ref(null)
     function openAnnot(blob, from) {
       if (!blob || annot.value) return
-      if (photoBusy.value) { say({ key: 'photo', text: '還在傳前面選的照片，傳完再貼。', priority: BAR_PRIORITY.other }); return }   // 不插隊（#1497）
+      if (photoBusy.value) { tell('photo_busy'); return }
       annot.value = { blob, name: from === 'paste' ? 'paste.png' : shotFileName(), busy: false, msg: '' }
     }
     async function startShot() {
       if (!props.shotApi || photoBusy.value || annot.value) return
-      photoBusy.value = true; bar.withdraw('photo')
+      photoBusy.value = true; untell('photo_step')
       const owner = fid()
       try { openAnnot(await props.shotApi.capture(), 'shot') } catch (e) { failBar('photo', e, owner) } finally { photoBusy.value = false }
     }
@@ -138,29 +126,21 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       query: ids => props.photoApi.savedState(ids),
       onChange(id, state, canOpen) { if (state) savedMap[id] = { state, canOpen }; else delete savedMap[id] },
     })
-    // 這個外殼能不能開檔案：只有電腦給了 open；手機沒有，畫面靠它自然區分兩邊
     const isDesk = computed(() => typeof props.photoApi?.open === 'function')
-    // 存好之後：電腦的位置由 Rust 在存檔當下記好了（沒有 savedRecord），接著重問一次這個附件，才知道存好的路徑能不能直接開；
-    // 手機等外殼把檔案放進「下載」之後，把給人看的位置交給 Rust 記，再標成 here（不重問，有記錄一律 here）。
     async function afterSaved(id, shown) {
       const record = props.photoApi?.savedRecord
-      // 記不下來不能讓已經存好的檔案變成失敗（原文已由出口寫進 ui.log）；下一次查詢沒有這筆記錄，另存鈕就會回來
-      if (typeof record === 'function') { try { await record(id, shown) } catch { /* 理由見上一行 */ } }
+      if (typeof record === 'function') { try { await record(id, shown) } catch (e) { console.info('[ASN] 存好的位置沒記下來，另存鈕會回來', String(e?.message ?? e)) } }
       saved.mark(id)
       if (isDesk.value && canQuerySaved.value) void saved.recheck([id])
     }
-    // 儲存檔案（不能預覽的檔案點卡片就是它）：先跳出「另存新檔」選位置（取消就不下載），結果顯示在底下那一行
     async function saveFile(p) {
-      bar.withdraw('save')
+      untell('save_done')
       const owner = fid()
       try {
         const path = await props.photoApi.save(p.id, p.name)
-        // 存檔成功只上條 5 秒、不在對話尾端留記錄（擁有者 12-06）；失敗走 failBar，照留。
-        // 條上只寫結果、不寫存到哪（#2750）：電腦的位置含使用者家目錄名，不放在畫面上；位置由動作列的「開啟資料夾」給。成功不另寫記錄行（ui.log 只記有這一則「已儲存」，不記條上的字，#2811）
-        if (path) { say({ key: 'save', text: SAVED_OK_TEXT, tone: 'ok', priority: BAR_PRIORITY.save, friendId: owner, record: false }); await afterSaved(p.id, path) }
+        if (path) { tell('save_done', {}, { friendId: owner }); await afterSaved(p.id, path) }
       } catch (e) { failBar('save', e, owner) }
     }
-    // 開資料夾、開檔案共用：只送附件編號，路徑由 Rust 查表；失敗走底部條的失敗出口，接著重查一次：檔案真的不見了，另存鈕就回來
     const viaSaved = call => async id => {
       const owner = fid()
       try { await call(id) } catch (e) { failBar('save', e, owner); void saved.recheck([id]) }
@@ -267,7 +247,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     onMounted(() => window.addEventListener('focus', onWindowFocus))
     onBeforeUnmount(() => window.removeEventListener('focus', onWindowFocus))
     async function shareFile(p) {
-      bar.withdraw('save')
+      untell('save_done')
       const owner = fid()
       try { await props.photoApi.share(p.id, p.name) } catch (e) { failBar('save', e, owner) }
     }

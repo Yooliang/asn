@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Agent Sync Network Messenger</title>
 <link rel="stylesheet" href="../../themes/base/style.css">
+<link rel="stylesheet" href="../../themes/base/shared-look.css">
+<link rel="stylesheet" href="../../themes/aero/aero.css" id="skin-aero-css">
 <link rel="stylesheet" href="../../parts/style-shell.css">
 <link rel="stylesheet" href="../../parts/style-chat-media.css">
 <link rel="stylesheet" href="../../parts/style-settings.css">
@@ -24,7 +26,7 @@
       <button class="tb close" @click="quit" aria-label="關閉並結束" title="關閉"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.6 2.6l6.8 6.8M9.4 2.6l-6.8 6.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </span>
   </header>
-  <div class="pane login-pane">
+  <div class="pane login-pane" :class="{ 'login-phone': isPhone }">
     <div class="login-sky" aria-hidden="true">
       <svg viewBox="0 0 360 300" preserveAspectRatio="none" focusable="false">
         <defs>
@@ -45,12 +47,12 @@
       <p class="login-note" v-if="canSkip" role="status">{{ STILL_RUNNING_NOTE }}</p>
       <asn-button v-for="p in PROVIDERS" :key="p.key" class="login-btn" level="primary" :disabled="!canStart(phase)" @click="start(p.key)">{{ p.label }}<span class="login-last" v-if="lastProvider === p.key">{{ LAST_USED_LABEL }}</span></asn-button>
       <p class="login-note" v-if="note" role="status">{{ note }}</p>
+      <p class="login-note" v-if="inviteHeld" role="status">{{ INVITE_HELD_TEXT }}</p>
       <asn-button class="login-cancel" level="secondary" v-if="phase === 'waiting'" @click="cancel">取消</asn-button>
       <button class="login-skip" type="button" v-if="showSkip(canSkip, phase)" @click="skip">{{ SKIP_LABEL }}</button>
       <p class="login-err" v-if="phase === 'error' || phase === 'restart'" role="alert">{{ error }}</p>
     </div>
   </div>
-  <asn-toast></asn-toast>
 </div>
 <script src="../../vendor/vue.global.prod.js"></script>
 <script type="module" src="login.js"></script>

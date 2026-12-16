@@ -1,8 +1,3 @@
-//! 換帳號畫面自動選「繼續」（#2725 ②）的判斷與兩邊的交接。不碰畫面、不連後台：
-//! 背景讀畫面（term/watch.rs）看到逐字認得的第一層，排一筆「問開關」；收發室（bridge/core/auto_continue_notice.rs）
-//! 問後台的 account_flags 後回話；回「開」之後的下一次又讀到同一個畫面才按。按完或按不完，排一筆通知給收發室寄。
-//! 只有後台明確回「開」才按：舊後台不認得、連不上、回別的樣子，一律不按。
-//! 要不要讀畫面不依附「夥伴卡住時跳提示」：那個開關關著時，收發室定期問帳號設定，開著就照樣讀（只看這一種畫面）
 use crate::key_tables::TermIdMap;
 use crate::launch::claude_screen::{other_account_menu, other_account_screen, OtherAccountMenu};
 use crate::partner::id::PartnerId;
@@ -120,7 +115,11 @@ impl AutoContinue {
         }
     }
 
-    /// 視窗不在了就忘掉
+    #[cfg(any(headless_term, test))]
+    pub(crate) fn held(&self, row: &str, now: u64) -> bool {
+        self.rows.contains_key(row) && !self.pending(row, now)
+    }
+
     pub(crate) fn retain(&mut self, rows: &[&str]) {
         self.rows.retain(|id, _| rows.contains(&id.as_str()));
     }
@@ -160,12 +159,8 @@ pub(crate) fn take_notices() -> Vec<Notice> {
     take(&NOTICES)
 }
 
-/// 帳號設定的自動選是不是開著（定期問、設定頁讀到或改完也更新）。只用來決定「夥伴卡住時跳提示」關著時還要不要讀畫面；
-/// 按鍵前一律另外再問一次
 static WANTED: AtomicBool = AtomicBool::new(false);
-/// 監看請收發室問一次帳號設定
 static REFRESH: AtomicBool = AtomicBool::new(false);
-/// 「夥伴卡住時跳提示」關著時，多久問一次帳號設定（一天 144 次）
 pub(crate) const REFRESH_EVERY_MS: u64 = 600_000;
 
 pub(crate) fn set_wanted(on: bool) {
@@ -181,7 +176,6 @@ pub(crate) fn take_refresh() -> bool {
     REFRESH.swap(false, Ordering::SeqCst)
 }
 
-/// 這一輪要不要讀畫面：兩個需要任一個就讀（「夥伴卡住時跳提示」或帳號設定的自動選）
 pub(crate) fn should_read(prompts_on: bool, auto_wanted: bool) -> bool {
     prompts_on || auto_wanted
 }

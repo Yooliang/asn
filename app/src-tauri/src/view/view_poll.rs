@@ -73,7 +73,6 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
         if verdict.is_err() {
             continue;
         }
-        // 放行條件：本機的「允許其他設備替這台開新視窗」開著（兩台是同一個本人，由後台擋）
         let settings = bridge::read_settings(&data_dir);
         if !settings.allow_remote_launch {
             continue;
@@ -393,7 +392,6 @@ pub(crate) mod tests {
         json!({ "id": id, "from_node": "d", "from_name": "工作機", "from_pub": d.public_b64(), "window_name": "小乙", "expires_s": now + 300, "d_eph_pub": eph.public_b64(), "d_sig": sig })
     }
 
-    /// 起輪詢：本機設定開著「允許其他設備替這台開新視窗」，`can_view` 由測試給
     fn start(batches: Vec<Vec<Value>>, can_view: bool) -> Rig {
         let dir = tempfile::tempdir().unwrap();
         bridge::update_settings(dir.path(), |s| s.allow_remote_launch = true).unwrap();

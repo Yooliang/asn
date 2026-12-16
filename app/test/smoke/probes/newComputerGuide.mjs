@@ -1,16 +1,4 @@
-// 冒煙探測「新手引導卡檢查」（probe.newComputerGuide，#1605）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-// 這台電腦一個視窗也沒有時，夥伴頁與對話頁都要出現「這台電腦還沒有 AI 夥伴，選一個開始」，四家各一個動作（用真的滑鼠點）：
-//   blank：一家都沒裝 → 沒有按鈕、每家一句說明與官網連結；Claude 那句固定；點官網連結＝向系統要開瀏覽器（open_link）
-//   partial：Claude 已登入、Codex 已裝沒登入、Gemini 已裝、Grok 沒裝 → 開一個視窗／登入／開一個視窗／說明
-//            點「開一個視窗」＝開新夥伴對話框、直接在第 2 步、選好這台電腦與那一家；點 Codex 的「登入」＝ai_cli_login；
-//            點「先不用」＝卡片收起、出現「顯示新手引導」；再點＝卡片回來
-//   ready：四家都能用 → 四個「開一個視窗」
-//   recheck：一開始偵測不到 Claude → 假後台改成找得到 → 真的點「重新檢查」→ Claude 變「開一個視窗」、ai_cli_detect 又被呼叫一次；
-//            再點「開一個視窗」開對話框時，ai_cli_detect 又被呼叫一次（剛裝好不用重開 ASN）
-//   pending：偵測還沒回來 → 四列都是「正在檢查…」、沒有按鈕
-// 截圖在探測做完、卡片回到畫面之後才存。
-import { AT_JS, CALLS_JS, CATCH_JS, NO_SET_DEVICES_GUARD_JS, SLEEP_JS, TXT_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
-import { storeWithMe } from '../smoke-me.mjs'
+import { AT_JS, CALLS_JS, CATCH_JS, SLEEP_JS, TXT_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 import { CLAUDE, detectTools, listScene } from '../smoke-launch.mjs'
 
 const GUIDE_CARD_BACK_GUARD_JS = `if (!(await waitFor(card, 20))) return { ok: false, why: '按「顯示新手引導」之後卡片沒有回來' };`
@@ -147,83 +135,12 @@ export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' 
   finally { try { localStorage.removeItem(KEY) } catch (e) {} delete globalThis.__smokeOverride }
 })()`
 
-// 手機：設定 → 設備 → 辦公室（只有 ASN 程式本身的視窗、沒有 AI 夥伴）的細部頁：Claude 已登入、Codex 已裝沒登入、Gemini／Grok 沒裝
-export const newComputerGuidePhoneProbeSource = (open = false) => `(async () => {
-  const OPEN = ${open ? 'true' : 'false'};
-  ${KEY_JS}
-  try {
-  ${SLEEP_JS}
-  ${VIS_JS}
-  // 引導卡在詳情裡排在「這台是哪一台」和動作區下面（#1860：詳情沒有帳號分頁了），不一定在第一屏：點之前先捲到看得見，不然真的點擊落在別的東西上
-  const at = el => { el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] };
-  ${realJs(300)}
-  ${pollJs('waitFor', 60)}
-  const txt = e => (e ? e.textContent.replace(/\s+/g, ' ').trim() : '');
-  ${CARD_JS}
-  ${ROWOF_JS}
-  ${BTNS_JS}
-  localStorage.removeItem(KEY);
-  const set = await waitFor(() => [...document.querySelectorAll('.m-row-btn')].find(b => b.textContent.includes('設備')));
-  ${NO_SET_DEVICES_GUARD_JS}
-  set.click(); await sleep(500);
-  const row = await waitFor(() => [...document.querySelectorAll('.m-dv-row')].find(r => vis(r) && txt(r).includes('辦公室')));
-  if (!row) return { ok: false, why: '找不到「辦公室」那一列' };
-  [...row.querySelectorAll('button')].find(b => b.textContent.trim() === '詳情')?.click(); await sleep(600);   // 列上的「詳情」：新手引導卡直接放在詳情裡（#1860：詳情沒有帳號分頁了）
-  if ([...document.querySelectorAll('.m-dv-subbtn')].some(vis)) return { ok: false, why: '辦公室的詳情裡不該再有「帳號」分頁' };
-  if (!(await waitFor(card, 60))) return { ok: false, why: '辦公室沒有 AI 視窗，細部頁卻看不到新手引導卡：' + txt(document.querySelector('.m-dv') || document.body).slice(0, 160) };
-  ${ORDER_JS}
-  ${FOUR_VENDORS_ORDER_GUARD_JS}
-  const want = [['claude', ['開一個視窗']], ['codex', ['登入']], ['gemini', []], ['grok', []]];
-  for (const [k, b] of want) { if (JSON.stringify(btns(k)) !== JSON.stringify(b)) return { ok: false, why: k + ' 的按鈕應為 [' + b.join('、') + ']，實際 [' + btns(k).join('、') + ']：' + txt(rowOf(k)) } }
-  if (card().querySelector('.ng-recheck')) return { ok: false, why: '手機叫不動那台電腦重新偵測，不該有「重新檢查」' };
-  if (!txt(rowOf('grok')).includes('還沒裝 Grok，裝好後這裡會出現「開一個視窗」。') || !txt(rowOf('grok')).includes('到 Grok 官網 下載安裝')) return { ok: false, why: 'Grok 那列說明不對：' + txt(rowOf('grok')) };
-  // 手機：沒裝的 Gemini／Grok 官網下面有 Edge 提醒，而且不超出卡片
-  for (const k of ['gemini', 'grok']) {
-    const e = rowOf(k).querySelectorAll('.ng-edge');
-    if (e.length !== 1 || txt(e[0]) !== 'Edge 擋下載的話，按「…」→「保留」→「仍要保留」') return { ok: false, why: k + ' 手機版官網下面應該有一行 Edge 擋下載的提醒：' + txt(rowOf(k)) };
-    if (e[0].getBoundingClientRect().right > card().getBoundingClientRect().right + 1) return { ok: false, why: k + ' 手機版 Edge 提醒超出卡片' };
-  }
-  if (rowOf('claude').querySelector('.ng-edge')) return { ok: false, why: '已安裝的 Claude 不該有 Edge 提醒' };
-  if (OPEN) {
-    // 開一個視窗：走手機既有的開新夥伴，選好辦公室與 Claude
-    await real({ click: at(rowOf('claude').querySelector('button')) }, 800);
-    const lch = await waitFor(() => [...document.querySelectorAll('.m-lch')].find(vis), 40);
-    if (!lch) return { ok: false, why: '按「開一個視窗」之後沒有進到開新夥伴頁' };
-    if (!txt(lch).includes('辦公室')) return { ok: false, why: '開新夥伴頁沒有選好辦公室：' + txt(lch).slice(0, 160) };
-    const claudeOn = await waitFor(() => [...document.querySelectorAll('.m-lch [aria-pressed="true"]')].some(e => txt(e).includes('Claude')), 40);
-    if (!claudeOn) return { ok: false, why: '開新夥伴頁沒有選好 Claude：' + txt(document.querySelector('.m-lch')).slice(0, 200) };
-    return { ok: true, why: '' };
-  }
-  // 官網連結：交給系統瀏覽器（open_link）
-  const l0 = (globalThis.__smokeCalls || []).filter(c => c[0] === 'open_link').length;
-  await real({ click: at(rowOf('grok').querySelector('a.ng-link')) }, 400);
-  const ol = (globalThis.__smokeCalls || []).filter(c => c[0] === 'open_link');
-  if (ol.length !== l0 + 1 || ol[ol.length - 1][1].url !== 'https://docs.x.ai/build/overview') return { ok: false, why: '點 Grok 官網應該呼叫 open_link：' + JSON.stringify(ol.slice(l0)) };
-  // 登入：Codex 走既有的「從手機替這台登入」確認
-  await real({ click: at(rowOf('codex').querySelector('button')) }, 500);
-  const conf = await waitFor(() => [...document.querySelectorAll('.m-dv-confirm')].find(vis), 30);
-  if (!conf || !txt(conf).includes('Codex')) return { ok: false, why: '按 Codex 的「登入」之後沒有出現確認：' + txt(conf) };
-  const no = [...conf.querySelectorAll('button')].find(b => txt(b) === '先不要');
-  if (no) { await real({ click: at(no) }, 300) }
-  // 先不用／顯示新手引導
-  ${HIDE_JS}
-  await real({ click: at(hide) }, 400);
-  if (card()) return { ok: false, why: '按「先不用」之後卡片還在' };
-  const rs = await waitFor(() => [...document.querySelectorAll('.ng-reshow')].find(vis), 20);
-  if (!rs) return { ok: false, why: '收起後沒有「顯示新手引導」' };
-  await real({ click: at(rs) }, 400);
-  ${GUIDE_CARD_BACK_GUARD_JS}
-  return { ok: true, why: '' };
-  ${CATCH_JS}
-  finally { try { localStorage.removeItem(KEY) } catch (e) {} }
-})()`
-
 const scene = (name, kind, page = 'partners', skin = '') => listScene({ name, state: { signedIn: true, guideKind: kind, ...(skin ? { skin } : {}) }, probe: { newComputerGuide: { kind, page } } })
 
 export default {
   key: 'newComputerGuide',
   kind: '新手引導卡檢查',
-  source: probe => (probe.newComputerGuide.phone ? newComputerGuidePhoneProbeSource(probe.newComputerGuide.open === true) : newComputerGuideProbeSource(probe.newComputerGuide)),
+  source: probe => newComputerGuideProbeSource(probe.newComputerGuide),
   scenarios: [
     scene('list-guide-blank', 'blank'),
     scene('list-guide-partial', 'partial'),
@@ -234,25 +151,10 @@ export default {
     scene('list-guide-chats-partial', 'partial', 'chats'),
     scene('list-guide-modern', 'partial', 'partners', 'modern'),
     scene('list-guide-line', 'blank', 'partners', 'line'),
-    { name: 'm-guide-open', page: 'pages/m/m.html', state: { signedIn: true, guideKind: 'phone' }, ready: '#app.m .m-pager', probe: { newComputerGuide: { phone: true, open: true } } },
-    { name: 'm-guide', page: 'pages/m/m.html', state: { signedIn: true, guideKind: 'phone' }, ready: '#app.m .m-pager', probe: { newComputerGuide: { phone: true } }, shot: 'm-guide.png' },
   ],
-  // 假後台：偵測結果與本機帳號（pending 不放 ai_cli_detect，偵測回不來）；官網、登入都收下
   table: (scenario, t) => {
     const k = scenario.state?.guideKind
     if (!k) return undefined
-    if (k === 'phone') {
-      // 辦公室（Q）只有 ASN 程式本身的視窗；啟動設定回報裝了 Claude、Codex；帳號回報只有 Claude 已登入
-      const fresh = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 5 * 60_000).toISOString()
-      return {
-        relay_list: { members: [{ id: 'Q', name: '辦公室', agents: [{ name: '辦公室-asn', status: 'idle', engine: 'asn', cwd_label: '' }] }] },
-        store_load: storeWithMe(t, { navTab: 'me' }),
-        android_launchers: { machines: [{ node: 'Q', online: true, platform: 'windows', launcher: { profiles: [{ id: 'claude' }, { id: 'codex' }], cwd_allow: ['D:/work'] } }] },
-        android_acct_list: { by: 'node', values: { Q: { asn_online: true, reported_at: fresh, accounts: [{ vendor: 'claude', email: 'work@example.com', plan: 'claude_pro', current: true }] } }, fallback: null },
-        android_acct_roster: null,
-        open_link: null,
-      }
-    }
     const o = { open_link: null, ai_cli_login: null, grok_accounts_list: [], launch_cwd_candidates: [] }
     if (k !== 'pending') o.ai_cli_detect = GUIDE_TOOLS[k]
     if (k === 'partial' || k === 'ready' || k === 'recheck') { o.claude_accounts_list = CLAUDE; o.claude_account_current = CLAUDE[0] }

@@ -48,7 +48,8 @@ test('#3003 群組頭像只有一份：未讀組與「對話」分頁用同一�
 test('#3003 接線：電腦版夥伴頁畫的是帶「未讀」的那一份', () => {
   const html = read('pages', 'list', 'list.html')
   assert.equal(html.includes('<div v-for="g in partnerGroups" :key="g.key">'), true)
-  assert.equal(html.includes('c.roomRow ? openRoomMenu(c.roomRow, $event) : openBuddyMenu(c, $event)'), true, '群組列右鍵開群組選單')
+  assert.equal(html.includes('v-bind="listRowPressOf(c.roomRow ? { room: c.roomRow } : { friend: c })"'), true, '群組列接長按與右鍵')
+  assert.equal(read('pages', 'list', 'buddy-menu.mjs').includes('openRoomMenu(t.room, at)'), true, '群組列右鍵與長按開群組選單')
   assert.match(read('pages', 'list', 'use-tabs-prefs.mjs'), /withUnreadGroup\(withRoomsGroup\(shown\.value, narrowRooms\.value\), chatAll\.value, normalizeSearchQuery\(query\.value\)/)
   assert.match(read('pages', 'list', 'list.js'), /partnerGroups, emptyText, openAd, stepAd/, '樣板拿得到')
 })

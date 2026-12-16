@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 import { createPacedQuery, wakeOnForeground } from '../../ui/lib/core/paced-query.mjs'
+import { latestCall } from '../../ui/lib/core/latest-call.mjs'
 import * as lp from '../../ui/lib/launch/launcher-poll.mjs'
 import { pageScreen, windowScreen } from '../../ui/shells/page-screen.mjs'
 
@@ -45,7 +46,7 @@ async function boot({ visible = true } = {}) {
   const add = repeat => (f, ms) => { timers.push({ f, ms, at: t + ms, repeat }); return timers.length }
   const sess = { wins: [], panelWins: [] }, ui = { mode: 'merged', panel: {}, active: '' }
   const env = {
-    createPacedQuery, wakeOnForeground, windowScreen, pageScreen, ...lp,
+    createPacedQuery, wakeOnForeground, latestCall, windowScreen, pageScreen, ...lp,
     windowApi: { mainVisible: async () => win.visible, openPanel: async () => {} },
     sess, ui, info: { shot: false }, setInterval: add(true), setTimeout: add(false),
     refreshKnown: async () => {}, replaceFlow: { load: async () => { n.candidates++ } },
@@ -158,6 +159,21 @@ run('打開設備頁、切回設備頁分頁：新設備卡片立刻補查', {},
   assert.equal(h.n.candidates, before, '切到別的分頁不查')
   h.page.activateTab('panel:setting'); await settle()
   assert.equal(h.n.candidates, before + 1)
+})
+
+run('#4291 第 14 項 打開設備頁、切回設備頁分頁：各台的啟動設定也立刻補查，別的設定頁不查', {}, async h => {
+  await h.advance(45_000)
+  let before = h.n.launchers
+  await h.page.openPanel('setting', 'look'); await settle()
+  assert.equal(h.n.launchers, before)
+  await h.page.openPanel('setting', 'devices'); await settle()
+  assert.equal(h.n.launchers, before + 1)
+  await h.advance(45_000)
+  before = h.n.launchers
+  h.page.activateTab('someone'); await settle()
+  assert.equal(h.n.launchers, before)
+  h.page.activateTab('panel:setting'); await settle()
+  assert.equal(h.n.launchers, before + 1)
 })
 
 run('門鈴剛刷新過啟動設定：緊接著回到前景不再打一次', {}, async h => {

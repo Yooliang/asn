@@ -54,10 +54,8 @@ fn 不開放原因_四種分類() {
     let d = tempfile::tempdir().unwrap();
     let allow = d.path().join("proj");
     std::fs::create_dir_all(&allow).unwrap();
-    // 沒勾開關、沒有 launcher.json
     let r = build_remote_config(&d.path().join("launcher.json"), Some(bootstrap(vec![allow.clone()])), vec![], false);
-    assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新視窗」"));
-    // 沒有可從遠端開的設定（只剩 Codex）
+    assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」"));
     let mut b = bootstrap(vec![allow.clone()]);
     b.0.retain(|id, _| id == "codex");
     let r = build_remote_config(&d.path().join("x.json"), Some(b), vec![], true);
@@ -66,10 +64,8 @@ fn 不開放原因_四種分類() {
     let r = build_remote_config(&d.path().join("x.json"), Some((HashMap::new(), vec![allow.clone()], 6)), vec![], true);
     assert_eq!(r.as_ref().err().map(String::as_str), Some(crate::launch::config::ERR_NO_SETUP));
     assert_eq!(closed_reason_of(&r), Some("那台還找不到 Claude，裝好後約一分鐘會自動更新"));
-    // 沒勾開關、沒有 launcher.json：就算也沒偵測到 CLI，以開關沒開為準
     let r = build_remote_config(&d.path().join("x.json"), Some((HashMap::new(), vec![], 6)), vec![], false);
-    assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新視窗」"));
-    // 白名單空：有可開的 profile，錯誤從 config.rs 的 loader 出來
+    assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」"));
     let r = build_remote_config(&d.path().join("x.json"), Some(bootstrap(vec![])), vec![], true);
     assert_eq!(r.as_ref().err().map(String::as_str), Some(crate::launch::config::ERR_CWD_ALLOW_EMPTY));
     assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 啟動設定，在「可以開新夥伴的資料夾」加上資料夾"));
@@ -266,4 +262,118 @@ fn system_env_轉傳型號_開窗_排佇列_agy_核對_都原樣經過() {
     assert!(enq.contains("profile, name, cwd, model, work_dir)"), "SystemEnv::enqueue_background 要把 model 原樣傳給 queue_background：{enq}");
     let agy = fn_body("fn agy_model_listed(&self");
     assert!(agy.contains("agy_listed(v.status, v.models.iter().map(|m| m.id.as_str()), model)"), "SystemEnv::agy_model_listed 要經 agy_listed 核對：{agy}");
+}
+
+struct VerifyEnv {
+    windowless: bool,
+    allow: PathBuf,
+    max: u32,
+}
+impl LaunchEnv for VerifyEnv {
+    fn config(&self, _fresh: bool) -> Result<LaunchConfig, String> {
+        let mut profiles = HashMap::new();
+        profiles.insert("claude".to_string(), prof("Claude", "claude", LaunchMode::Window));
+        Ok(LaunchConfig { profiles, cwd_allow: vec![crate::launch::config::canonical_launch_cwd(&self.allow.to_string_lossy()).unwrap()], max_per_hour: self.max })
+    }
+    fn start(&self, _c: &LaunchConfig, _p: &str, _n: &str, _cwd: &str, _a: &[String], _m: Option<&str>) -> Result<u32, String> {
+        Err("測試不開視窗".into())
+    }
+    fn windowless(&self) -> bool {
+        self.windowless
+    }
+}
+
+fn verify_run(windowless: bool, max: u32, awaiting: bool, listed: bool) -> (Result<String, String>, Arc<BridgeLog>) {
+    let (got, log, _l) = verify_keep(windowless, max, awaiting, listed);
+    (got, log)
+}
+
+fn verify_keep(windowless: bool, max: u32, awaiting: bool, listed: bool) -> (Result<String, String>, Arc<BridgeLog>, Arc<Launcher>) {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = Arc::new(VerifyEnv { windowless, allow: cwd.path().to_path_buf(), max });
+    let log = Arc::new(BridgeLog::new(None));
+    let relay = Arc::new(Relay::new("http://127.0.0.1:1".into(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
+    let names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync> = Arc::new(|| Some(vec![]));
+    let (l, _rx) = Launcher::new(relay, log.clone(), work.path().to_path_buf(), env.clone(), names);
+    let cfg = env.config(true).unwrap();
+    let req = json!({"profile": "claude", "name": "小甲", "cwd": cwd.path().display().to_string()});
+    let listed_names: Vec<String> = if listed { vec!["小甲".into()] } else { vec![] };
+    let got = l.verify_with(&cfg, &req, &listed_names, None, &|_| awaiting);
+    (got, log, l)
+}
+
+#[test]
+fn _3816_無頭版擋下等確認的同名夥伴_才寫一行自驗紀錄() {
+    let (got, log) = verify_run(true, 6, true, false);
+    assert_eq!(got, Err("已經有叫「小甲」的視窗".to_string()));
+    assert_eq!(log.count("[自驗"), 1);
+    assert!(log.has("[自驗 #3816] 先開一個停在確認畫面的夥伴再遠端開同名（應被擋） 過"), "{:?}", log.recent());
+    let line = log.recent().into_iter().find(|l| l.contains("[自驗")).unwrap();
+    assert_eq!(line, "[自驗 #3816] 先開一個停在確認畫面的夥伴再遠端開同名（應被擋） 過", "只有固定詞彙加結果，不帶夥伴名");
+}
+
+#[test]
+fn _3816_沒擋下_或擋的不是等確認的同名_都不寫自驗紀錄() {
+    let (got, log) = verify_run(true, 6, false, false);
+    assert!(got.is_ok(), "{got:?}");
+    assert_eq!(log.count("[自驗"), 0, "沒擋下不寫");
+    let (got, log) = verify_run(true, 0, false, false);
+    assert!(got.unwrap_err().contains("超過上限"));
+    assert_eq!(log.count("[自驗"), 0, "擋的原因是一小時上限，不是同名");
+    let (got, log) = verify_run(true, 6, false, true);
+    assert!(got.unwrap_err().contains("已經有叫"));
+    assert_eq!(log.count("[自驗"), 0, "名單上已有同名不是等確認那一條，不寫");
+    let (got, log) = verify_run(false, 6, true, false);
+    assert!(got.is_err());
+    assert_eq!(log.count("[自驗"), 0, "有視窗的版本不寫");
+}
+
+const REOPEN_LINE: &str = "[自驗 #3816] 關掉第一個再開同名（應開得起來） 過";
+
+fn req_of(id: &str, who: &str) -> Value {
+    json!({"id": id, "name": who})
+}
+
+#[test]
+fn _3816_先被擋過_後來同名開成功_才寫開得起來那一行_只寫一次() {
+    let (got, log, l) = verify_keep(true, 6, true, false);
+    assert!(got.is_err());
+    assert_eq!(log.count(REOPEN_LINE), 0, "只被擋、還沒開成功不寫");
+    l.reopen.spawned(&req_of("id1", "小甲"));
+    assert_eq!(log.count(REOPEN_LINE), 0, "啟動那一點不寫");
+    l.note_reopened(&req_of("id0", "小甲"));
+    assert_eq!(log.count(REOPEN_LINE), 0, "開窗編號對不上不寫");
+    l.note_reopened(&req_of("id1", "小甲"));
+    assert_eq!(log.count(REOPEN_LINE), 1, "{:?}", log.recent());
+    l.reopen.spawned(&req_of("id1", "小甲"));
+    l.note_reopened(&req_of("id1", "小甲"));
+    assert_eq!(log.count(REOPEN_LINE), 1, "寫過就清掉，再開不重寫");
+    assert_eq!(log.recent().into_iter().find(|x| x.contains("開得起來")).unwrap(), REOPEN_LINE, "只有固定詞彙加結果");
+}
+
+#[test]
+fn _3816_平常開新夥伴_或擋的是別的名字_或有視窗版_都不寫開得起來那一行() {
+    let (got, log, l) = verify_keep(true, 6, false, false);
+    assert!(got.is_ok());
+    l.reopen.spawned(&req_of("id1", "小甲"));
+    l.note_reopened(&req_of("id1", "小甲"));
+    assert_eq!(log.count(REOPEN_LINE), 0, "沒被擋過，平常開新夥伴不寫");
+    let (_, log, l) = verify_keep(true, 6, true, false);
+    l.reopen.spawned(&req_of("id1", "小乙"));
+    l.note_reopened(&req_of("id1", "小乙"));
+    assert_eq!(log.count(REOPEN_LINE), 0, "被擋的是小甲，開成功的是小乙");
+    let (_, log, l) = verify_keep(false, 6, true, false);
+    l.reopen.spawned(&req_of("id1", "小甲"));
+    l.note_reopened(&req_of("id1", "小甲"));
+    assert_eq!(log.count(REOPEN_LINE), 0, "有視窗的版本不記被擋、不寫");
+}
+
+#[test]
+fn _3816_大小寫不同的同名也算同名() {
+    let (_, log, l) = verify_keep(true, 6, true, false);
+    l.reopen.spawned(&req_of("id1", "Ａ小甲"));
+    l.reopen.blocked(&req_of("b", "Abc"));
+    l.reopen.spawned(&req_of("id2", "aBC"));
+    l.note_reopened(&req_of("id2", "ABC"));
+    assert_eq!(log.count(REOPEN_LINE), 1);
 }

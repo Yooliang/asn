@@ -93,5 +93,4 @@ test('群組的假夥伴帶最新序號（判斷 #N 用）；三個頁面都把 
   assert.match(jsSource('ui/pages/list/list.js'), /hub\.loadBack\(roomIdOf\(id\), seq\)/)
   assert.match(jsSource('ui/pages/list/list.js'), /c\.op === 'older'\) \{ const r = await loadOlder\(c\.id, Number\.isInteger\(c\.toSeq\)/)
   assert.match(rd('pages/chat/chat.js'), /op: 'older', id: fid, \.\.\.\(Number\.isInteger\(opts\?\.toSeq\)/)
-  assert.match(jsSource('ui/pages/m/m.js'), /isRoomChat\(id\) && Number\.isInteger\(opts\?\.toSeq\) \? hub\.loadBack\(roomIdOf\(id\), opts\.toSeq\)/)
 })

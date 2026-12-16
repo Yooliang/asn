@@ -1,0 +1,8 @@
+{
+  "reason": "手機設定 → 語音補齊試聽、語音輸入語言選單與麥克風權限狀態，三套外觀的語音設定頁故意改版面（#2304）",
+  "scenarios": [
+    "m-set-voice-aero",
+    "m-set-voice-line",
+    "m-set-voice-modern"
+  ]
+}

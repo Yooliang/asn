@@ -7,8 +7,12 @@ import { acctHeadView } from '../mobile/mobile-acct.mjs'
 import { AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL } from '../voice/voice-prefs.mjs'
 import { CLOSE_CHOICES, CLOSE_LABEL } from './prefs.mjs'
 import { LoginPanel, LogoutPanel, OtherAccountAutoPanel } from '../account/login-panel.mjs'
-import { CLOUD_KEY_REPORT, CloudInvitePanel } from '../account/cloud-invite.mjs'
-import { CLOUD_TEXT } from '../mobile/mobile-cloud.mjs'
+import { startCloudPoll } from '../account/cloud-invite.mjs'
+import { NoticePrefsPanel } from './notice-panel.mjs'
+import { ADD_TEXT } from '../account/add-device.mjs'
+import { DEVICE_ROW_TEXT } from '../account/account-roster.mjs'
+import { AsnAddDevice } from '../../parts/add-device.mjs'
+import { deviceIdentity } from '../device/device-identity.mjs'
 import { modStatusLine } from './mod-line.mjs'
 import { accountLine, INCOMPLETE_LABEL, INCOMPLETE_REASON, loginIncomplete, usableAtText } from '../account/claude-accounts.mjs'
 import { catByKey, normalizeCatKey } from './settings-cats.mjs'
@@ -23,7 +27,8 @@ import { AsnNotifyPanel, NOW_PLAYING_KEY, notifyItems } from '../../parts/notify
 import { AsnVoicePanel, voiceItems } from '../../parts/voice-panel.mjs'
 import { narrowNowPlayingInNotify } from '../roster/narrow-settings.mjs'
 import { AsnLookPanel, lookItems } from '../../parts/look-panel.mjs'
-import { AsnToggle } from '../../parts/setting-parts.mjs'
+import { AsnSelect, AsnSettingRow, AsnSettingSection, AsnText, AsnToggle } from '../../parts/setting-parts.mjs'
+import { useLayout } from '../../parts/layout.mjs'
 import { LOOK_CUSTOM } from './look-info.mjs'
 import { AsnReleaseLog, AsnUpdatePanel, PLAY_ITEMS, updateItems } from '../../parts/update-panel.mjs'
 import { AsnProfilePanel } from '../../parts/profile-panel.mjs'
@@ -31,9 +36,11 @@ import { NarrowProfile } from '../roster/narrow-profile.mjs'
 import { AsnDeviceList } from '../../parts/device-list.mjs'
 import { AsnAccountCard } from '../../parts/account-card.mjs'
 import { AsnAccountList } from '../../parts/account-list.mjs'
+import { readOpenVendors, saveOpenVendors } from '../account/account-open.mjs'
 import { AsnAccountAction } from '../../parts/account-action.mjs'
+import { AsnRemoteCliBox, AsnRemoteLoginRows } from '../../parts/remote-cli.mjs'
 import { AsnDeviceDetail, AsnDeviceReplace } from '../../parts/device-detail.mjs'
-import { AsnPeerBlocked, AsnForgetConfirm } from '../../parts/known-peers.mjs'
+import { AsnPeerBlocked, AsnPeerFingerprint, AsnForgetConfirm } from '../../parts/known-peers.mjs'
 import { AsnPeerForgotten } from '../../parts/peer-forgotten.mjs'
 import { capsDesktop } from '../../shells/caps-desktop.mjs'
 import { capsAndroid } from '../../shells/caps-android.mjs'
@@ -45,6 +52,7 @@ import { createGripDrag } from '../device/device-grip.mjs'
 import { switchRowKey, switchResultOf } from '../account/switch-result.mjs'
 import { ROSTER_TEXT, accountCloudSlot, accountDeviceRows, accountLoginLost, loginLostNotices, usedOnText } from '../account/account-roster.mjs'
 import { DESK_RELOGIN_TEXT } from '../account/relogin-flow.mjs'
+import { localReloginRowOf } from '../account/auth-entry.mjs'
 import { installPanelProps } from '../launch/agent-install.mjs'
 import { AGENT_INSTALL_UI } from '../core/flags.mjs'
 import { QUOTA_TEXT, accountMenuItems, shareConfirmOf, shareKey } from '../account/quota-readers.mjs'
@@ -53,46 +61,79 @@ import { TaskTree } from '../tasks/task-tree-view.mjs'
 import { LAUNCH_MAX_NOTE } from '../launch/launch-prefs.mjs'
 import { UI_KIT } from '../core/ui-kit.mjs'
 import { AsnAuthEntry } from '../../parts/auth-entry.mjs'
-import { TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote, termFetchLine, termServerNote } from '../term/term-server-setting.mjs'
+import { TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote, termFetchLine, termServerHelp, termServerStateLine } from '../term/term-server-setting.mjs'
 
 export const SETTING_OPS = [
   'quota-refresh','quota-mm-add', 'quota-mm-remove', 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close', 'quota-cancel',
-  'notify', 'push', 'now-playing', 'me-status','me-psm', 'avatar-style', 'skin', 'frame','mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim',
-  'voice-save', 'voice-install', 'acct-allow-switch', 'relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close', 'install-yes', 'install-no', 'install-close', 'install-cancel', 'install-terminal', 'row-switch', 'device-move', 'device-reorder', 'device-show', 'device-remove', 'device-restore',
-  'closeTo', 'autostart', 'guard', 'guard-resume', 'open-link', 'open-guide', 'open-update', 'open-setting', 'launch-remote-control', 'bridge-launch', 'bridge-auto-resume', 'bridge-compact', 'bridge-compact-n', 'bridge-compact-quota', 'tm-handover', 'known-forget', 'known-restore','device-rename', 'device-rename-clear', 'replace-pick', 'replace-do', 'replace-keep', 'known-login-ok', 'bridge-term-server', 'bridge-term-fetch-retry', 'bridge-screen-watch', 'bridge-perm-phone', 'bridge-mobile-view', 'bridge-unaddressed', 'bridge-takeover', 'bridge-takeover-yes', 'bridge-takeover-no', 'autoCheck', 'check-update', 'releases-retry', 'usage-refresh', 'launch-max', 'launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'launch-recheck', 'launch-install-ask', 'launch-install-yes', 'launch-install-no', 'pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove', 'avatar-remove', 'pi-login', 'open-ui-log', 'tm-open', 'tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake', 'tm-adopt', 'tm-view', 'tm-restart-ask', 'tm-restart-cancel', 'tm-restart-confirm',
+  'notify', 'push', 'now-playing', 'me-status','me-psm', 'avatar-style', 'skin', 'frame','mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim', 'groupOrder',
+  'voice-save', 'voice-install', 'voice-preview', 'voice-mic-settings', 'acct-allow-switch', 'relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close', 'install-yes', 'install-no', 'install-close', 'install-cancel', 'install-terminal', 'row-switch', 'device-move', 'device-reorder', 'device-show', 'device-remove', 'device-restore',
+  'closeTo', 'autostart', 'guard', 'guard-resume', 'open-link', 'open-guide', 'open-update', 'open-setting', 'launch-remote-control', 'bridge-launch', 'bridge-auto-resume', 'bridge-compact', 'bridge-compact-n', 'bridge-compact-quota', 'tm-handover', 'known-forget', 'known-restore','device-rename', 'device-rename-clear', 'replace-pick', 'replace-do', 'replace-keep', 'known-login-ok', 'bridge-term-server', 'bridge-term-fetch-retry', 'bridge-screen-watch', 'bridge-perm-phone', 'bridge-mobile-view', 'bridge-unaddressed', 'bridge-takeover', 'bridge-takeover-yes', 'bridge-takeover-no', 'autoCheck', 'check-update', 'open-play', 'releases-retry', 'usage-refresh', 'launch-max', 'launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'launch-recheck', 'launch-install-ask', 'launch-install-yes', 'launch-install-no', 'pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove', 'avatar-remove', 'pi-login', 'open-ui-log', 'tm-open', 'tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake', 'tm-adopt', 'tm-view', 'tm-restart-ask', 'tm-restart-cancel', 'tm-restart-confirm',
 ]
 
 export const SettingsPanel = {
-  components: { ...UI_KIT, AsnAvatarStylePage, AsnAboutPanel,AsnNotifyPanel, AsnVoicePanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnProfilePanel, NarrowProfile, AsnDeviceList, AsnAccountList, AsnAccountCard, AsnAccountAction, AsnDeviceDetail, AsnDeviceReplace, AsnPeerBlocked, AsnPeerForgotten, AsnForgetConfirm, AsnDialog, LoginPanel, LogoutPanel, OtherAccountAutoPanel, CloudInvitePanel, FpMark, TaskTree, AsnAdvancedSettings, AsnAuthEntry, AsnToggle },
-  props: { title: { type: String, default: '' }, st: { type: Object, required: true }, catKey: { type: String, required: true }, meAv: { type: String, default: '' }, dev: { type: String, default: '' }, askRemove: { type: Boolean, default: false }, layout: { type: String, default: ATTRS_DESKTOP.layout }, deviceStack: { type: Boolean, default: false }, phone: { type: Boolean, default: false }, profileApi: { type: Object, default: null }, accountAuth: { type: Object, default: null }, usageBar: { type: Boolean, default: null }, installUi: { type: Boolean, default: AGENT_INSTALL_UI }, deviceUpdate: { type: Object, default: null }, avatarOf: { type: Function, default: null }, cloudClaim: { type: Object, default: null }, screen: { type: Object, default: null }, cloudKey: { type: Function, default: null } },
+  components: { ...UI_KIT, AsnAvatarStylePage, AsnAboutPanel,AsnNotifyPanel, AsnVoicePanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnProfilePanel, NarrowProfile, AsnDeviceList, AsnAccountList, AsnAccountCard, AsnAccountAction, AsnRemoteCliBox, AsnRemoteLoginRows, AsnDeviceDetail, AsnDeviceReplace, AsnPeerBlocked, AsnPeerFingerprint, AsnPeerForgotten, AsnForgetConfirm, AsnDialog, LoginPanel, LogoutPanel, OtherAccountAutoPanel, NoticePrefsPanel, AsnAddDevice, FpMark, TaskTree, AsnAdvancedSettings, AsnAuthEntry, AsnToggle, AsnSettingSection, AsnSettingRow, AsnSelect, AsnText },
+  props: { title: { type: String, default: '' }, st: { type: Object, required: true }, catKey: { type: String, required: true }, meAv: { type: String, default: '' }, dev: { type: String, default: '' }, askRemove: { type: Boolean, default: false }, layout: { type: String, default: ATTRS_DESKTOP.layout }, deviceStack: { type: Boolean, default: false }, phone: { type: Boolean, default: false }, profileApi: { type: Object, default: null }, accountAuth: { type: Object, default: null }, usageBar: { type: Boolean, default: null }, installUi: { type: Boolean, default: AGENT_INSTALL_UI }, deviceUpdate: { type: Object, default: null }, avatarOf: { type: Function, default: null }, cloudClaim: { type: Object, default: null }, remoteCli: { type: Object, default: null }, screen: { type: Object, default: null }, cloudKey: { type: Function, default: null }, peerVerify: { type: Object, default: null } },
   emits: ['act', 'avatar-file', 'usage-bar', 'dev', 'device-update', 'buddy'],
   setup(props, { emit }) {
-    const { ref, reactive, toRefs, computed, watch, onMounted, onBeforeUnmount, provide } = globalThis.Vue
-    provide(CLOUD_KEY_REPORT, (...a) => props.cloudKey?.(...a))
-    // 舊的分類鍵（accounts）併進 devices
-    const cat = computed(() => normalizeCatKey(props.catKey))
+    const { ref, reactive, toRefs, computed, watch, onMounted, onBeforeUnmount } = globalThis.Vue
+    const cat = computed(() => (props.catKey === 'cloud' ? 'devices' : normalizeCatKey(props.catKey)))
     const catIcon = catByKey('devices').icon
-    // 進階設定（#2923）：清單或某一家；換頁交給樞紐（open-setting），分頁標題才跟著變
     const advVendor = computed(() => advancedVendorOf(cat.value))
     const isAdvanced = computed(() => cat.value === ADVANCED_KEY || advVendor.value !== '')
     const panelLayout = computed(() => (props.layout === 'stack' ? 'stack' : 'split'))
     const advancedLayout = panelLayout
-    // 設備與帳號：選中的設備頁籤（元件自己記；沒選或選的不在了就用這台，再不然第一台）
-    // 進來先看「全部設備的列表」；點一列進該設備的細部頁（picked＝設備鍵），返回回列表。dev 屬性＝直接開某台的細部頁
     const picked = ref(props.dev)
-    const askRemove = ref(props.askRemove)   // 永久移除的二次確認（細部頁內）
+    const askRemove = ref(props.askRemove)
     const allDevs = computed(() => (Array.isArray(props.st.devices) ? props.st.devices : []))
-    // 列表含自動隱藏的設備（淡色、標「已隱藏」）；永久移除的不在列表，收在底部的「已移除的設備」
-    const devs = computed(() => visibleRows(allDevs.value))
+    const add = computed(() => props.cloudClaim?.add ?? null)
+    const addSt = computed(() => add.value?.state ?? null)
+    const cloudRows = computed(() => (addSt.value?.rows ?? []))
+    const revoked = computed(() => new Set(addSt.value?.revoked ?? []))
+    const cloudRow = r => {
+      const online = r.state === 'online'
+      return { key: r.id, label: r.name, named: true, identity: deviceIdentity({ node: r.id, label: r.name, named: true, platform: '', phone: false, online, createdMs: 0, seenMs: 0, version: '', now: Date.now() }), self: false, platform: '', phone: false, cloud: true, cloudOnly: true, vendors: [], buddies: [], hidden: false, removed: false, kind: '電腦', kindLabel: '雲端', online, onlineText: online ? '在線' : DEVICE_ROW_TEXT.offline, waiting: r.state === 'waiting' }
+    }
+    const devs = computed(() => {
+      const known = new Set(allDevs.value.map(d => d.key))
+      const waiting = new Set(cloudRows.value.filter(r => r.state === 'waiting').map(r => r.id))
+      const listed = visibleRows(allDevs.value).map(d => (waiting.has(d.key) ? { ...d, waiting: true } : d))
+      return [...listed, ...cloudRows.value.filter(r => !known.has(r.id)).map(cloudRow)].filter(d => !revoked.value.has(d.key))
+    })
+    const askRevoke = ref(false)
+    const revocable = computed(() => Boolean(curDev.value) && cloudRows.value.some(r => r.id === curDev.value.key))
+    const revokeNow = async () => {
+      const key = curDev.value?.key
+      askRevoke.value = false
+      if (key && await add.value.revoke(key)) backToList()
+    }
+    let stopPoll = null
+    const stopCloud = () => { stopPoll?.(); stopPoll = null }
+    watch(() => cat.value === 'devices' && Boolean(add.value), on => {
+      stopCloud()
+      if (!on) return
+      void add.value.load()
+      stopPoll = startCloudPoll({ load: () => add.value.load(), screen: props.screen })
+    }, { immediate: true })
+    watch(() => cat.value === 'devices', (on, was) => { if (was && !on) add.value?.leave() })
+    watch(() => Boolean(addSt.value?.secret), has => props.cloudKey?.(has))
+    onBeforeUnmount(() => {
+      stopCloud()
+      if (cat.value !== 'devices' || !add.value) return
+      add.value.leave()
+      props.cloudKey?.(false)
+    })
+    const openVendors = ref(readOpenVendors())
+    const keepOpen = keys => { openVendors.value = keys; saveOpenVendors(keys) }
+    const startAdd = (page, from) => { backToList(); add.value.start(page, from) }
+    const pairCloud = b => { add.value.start('agent', { bind: b }); act('open-setting', 'devices') }
+    const addCloud = vendor => { add.value.start('agent', { vendor }); act('open-setting', 'devices') }
+    const addPc = vendor => { startAdd('pc', { vendor }); act('open-setting', 'devices') }
+    const addCancel = (bind, vendor) => { if (bind || vendor) act('open-setting', 'accounts') }
     const curDev = computed(() => devs.value.find(d => d.key === picked.value) ?? null)
-    // 選了某台之後看哪一頁：info＝詳情（預設）、tasks＝工作管理員（帳號不在設備頁，只在設定的「帳號」頁，#1860）。
-    // 以前這排還有「QR Code」：手機要核對時這台會自動跳出 QR Code 視窗（#1863），設定頁不再放
     const view = ref('info')
-    const openInfo = key => { picked.value = key; view.value = 'info'; askRemove.value = false; renaming.value = false }
-    // 工作管理員：只有這台電腦有；進來才開始每 5 秒更新，離開（返回、換頁、關掉設定）就停（樞紐收到 tm-close）
+    const openInfo = key => { if (addSt.value) { addSt.value.listMsg = ''; addSt.value.listKind = '' } picked.value = key; view.value = 'info'; askRemove.value = false; renaming.value = false }
     const openTasks = key => { picked.value = key; view.value = 'tasks'; askRemove.value = false; renaming.value = false; act('tm-open') }
     const backToList = () => { leaveView(); picked.value = ''; view.value = 'info'; askRemove.value = false; renaming.value = false }
-    // 離開目前這一頁要收的東西：工作管理員停止更新、改名輸入清掉
     const leaveView = () => {
       if (view.value === 'tasks') act('tm-close')
       if (renaming.value) act('device-rename-clear')
@@ -107,12 +148,17 @@ export const SettingsPanel = {
       if (v === 'tasks') act('tm-open')
     }
     onBeforeUnmount(() => leaveView())
-    // 停在工作管理員時這台電腦從清單消失：退回清單並停掉每 5 秒更新
     watch(() => view.value === 'tasks' && !curDev.value?.self, gone => { if (gone) backToList() })
-    const removeNow = () => { const k = curDev.value?.key; if (!k) return; act('device-remove', k); backToList() }
+    const removeNow = () => {
+      const k = curDev.value?.key
+      if (!k) return
+      if (!canRemoveRow(curDev.value)) { console.info('[ASN] 移除設備：這台現在不能移除（在線或已移除），沒有送出', k); return }
+      act('device-remove', k)
+      backToList()
+    }
+    watch(() => curDev.value?.key, () => { askRevoke.value = false })
     watch(() => props.dev, key => { if (key === picked.value) return; if (key) openInfo(key); else backToList() })
     watch(picked, key => emit('dev', key))
-    // 滑鼠拖放：拖到某列的上半＝插在前面、下半＝插在後面；放開時交給樞紐存順序
     const drag = reactive({ key: '', over: '', after: false })
     const { key: dragKey, over: overKey, after: overAfter } = toRefs(drag)
     const clearDrag = () => { dragKey.value = ''; overKey.value = ''; overAfter.value = false }
@@ -127,12 +173,11 @@ export const SettingsPanel = {
       if (ev.dataTransfer) {
         ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', key)
         const row = ev.currentTarget?.closest?.('li')
-        if (row && ev.dataTransfer.setDragImage) ev.dataTransfer.setDragImage(row, 12, 12)   // 拖的是整列，不只是把手
+        if (row && ev.dataTransfer.setDragImage) ev.dataTransfer.setDragImage(row, 12, 12)
       }
     }
-    // 鍵盤：把手聚焦後按上下鍵移動一格（順序沒有上移／下移鈕，#1860）
     const gripKey = (key, ev) => { if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') { ev.preventDefault(); act('device-move', { node: key, dir: ev.key === 'ArrowUp' ? -1 : 1 }) } }
-    const rowLine = d => deviceRowLine(d)
+    const rowLine = d => (d.waiting ? ADD_TEXT.waitingRow : deviceRowLine(d))
     const dragOver = (key, ev) => {
       if (!dragKey.value || dragKey.value === key) return
       ev.preventDefault()
@@ -190,8 +235,12 @@ export const SettingsPanel = {
     const cloudSlotOf = (vendor, a) => accountCloudSlot(allDevs.value, vendor, a?.account, a?.usedOn)
     const loginNotices = computed(() => loginLostNotices(props.st.myAccounts?.vendors ?? [], devRows))
     const reloginHere = node => Boolean(props.st.relogin) && props.st.relogin.target === node && props.st.relogin.stage !== 'idle'
+    const askLocalRelogin = p => { if (p.route === 'local') act('relogin-ask', { node: p.node, kind: 'local' }) }
+    const reloginAttrs = label => {
+      const r = props.st.relogin, local = r.kind === 'local'
+      return { layout: accountLayout.value, alertOnFail: true, stage: r.stage, ok: r.ok, title: local ? DESK_RELOGIN_TEXT.localTitle : DESK_RELOGIN_TEXT.remoteTitle(label), body: local ? DESK_RELOGIN_TEXT.localBody : DESK_RELOGIN_TEXT.remoteBody, need: local ? '' : DESK_RELOGIN_TEXT.remoteNeed, yes: local ? DESK_RELOGIN_TEXT.localYes : DESK_RELOGIN_TEXT.remoteYes, no: DESK_RELOGIN_TEXT.no, lead: r.lead, text: r.text, note: r.note, close: DESK_RELOGIN_TEXT.close }
+    }
     const busyNow = computed(() => Boolean(props.st.accounts && (props.st.accounts.busy || (props.st.accounts.remote && props.st.accounts.remote.busy))))
-    // 帳號卡「⋯」選單：項目呼叫原本的命令（產生／重新產生／撤銷）；重新產生與撤銷照舊要再確認一次，確認在卡片上原位顯示
     const pickMenu = (vendor, a, key) => {
       if (key === 'share') act('quota-share', { vendor, account: a.account, shared: a.shared })
       else if (key === 'unshare') act('quota-unshare', { vendor, account: a.account })
@@ -216,20 +265,18 @@ export const SettingsPanel = {
     const renameSave = () => {
       const node = curDev.value?.key
       if (!node || deviceNameError(renameText.value)) return
-      act('device-rename', { node, name: renameText.value.trim() })
-      renaming.value = false; renameText.value = ''; view.value = 'info'   // 失敗的話錯誤顯示在名字下面（renameError），不在這裡清
+      if (revocable.value) void add.value.rename(node, renameText.value)
+      else act('device-rename', { node, name: renameText.value.trim() })
+      renaming.value = false; renameText.value = ''; view.value = 'info'
     }
-    // 新設備「是不是取代舊的」卡片（#1860 H）：資料與流程在樞紐（lib/device/device-replace.mjs），這裡只畫、只回報選了誰與按了什麼
     const rp = computed(() => props.st.replace || { cards: [], busy: '', error: '', note: '' })
-    const peers = computed(() => (props.st.known && Array.isArray(props.st.known.peers) ? props.st.known.peers : []).map(p => ({ ...p, id: p.node })))   // id＝節點（畫面不直接寫 node）
-    // 只算畫面上真的畫出來的設備；已永久移除的（畫面沒有列）歸到「舊設備紀錄」，才找得到地方取消授權或忘記
-    // 名單還沒讀到（一台設備都沒有）時，不要把所有紀錄暫時歸到「舊設備紀錄」（和手機版一致）
-    // 認得的紀錄對到設備列（指紋圖示用）；只剩紀錄的、永久移除的收進「已移除的設備」一塊（device-known.mjs 的 removedDevices，名單還沒讀到時不列）
+    const peers = computed(() => (props.st.known && Array.isArray(props.st.known.peers) ? props.st.known.peers : []).map(p => ({ ...p, id: p.node })))
     const joined = computed(() => joinKnown(allDevs.value, peers.value))
     const removed = computed(() => removedDevices(allDevs.value, peers.value))
     const curKnown = computed(() => (curDev.value ? joined.value.byNode[curDev.value.key] ?? null : null))
     const curBlocked = computed(() => isBlockedPeer(curKnown.value))
     const curForgotten = computed(() => isForgottenDevice(curDev.value, curKnown.value, props.st.known?.forgotten))
+    const phoneKnown = computed(() => (props.peerVerify && curDev.value && !curDev.value.self ? props.peerVerify.knownOf(curDev.value.key) : null))
     const blockedKey = key => isBlockedPeer(joined.value.byNode[key])
     const deskRowFp = d => (d.phone && !d.self ? deskFpMark(joined.value.byNode[d.key], joined.value.byNode[d.key] && shortFp(joined.value.byNode[d.key].fingerprint)) : null)
     const deskRowBlocked = d => blockedKey(d.key)
@@ -251,13 +298,15 @@ export const SettingsPanel = {
     }
     const pickFile = ev => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) emit('avatar-file', f) }
     const installPanel = computed(() => (props.installUi ? installPanelProps(props.st.install) : null))
-    return { installPanel, CLOUD_TEXT, panelLayout, detailLayout, deviceHead, peerBlockedLayout, renameTexts, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, curForgotten, blockedKey,deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, deskFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, forgetBox, forget, gripKey, rowLine,
-      accountLayout, QUOTA_TEXT, shareKey, mmEmail, mmKey, mmOpen, addMinimax, devRows, cloudSlotOf, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, loginLostOf, loginNotices, reloginHere, busyNow, pressDev,
-      act, profileLayout, updateList, updateLayout, notifyList, notifyLayout, notifyValues, notifyToggle, voiceList, voiceLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerNote, termFetchLine, TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote,
+    const { lay: windowLay } = useLayout(props)
+    const closeOptions = CLOSE_CHOICES.map(value => ({ value, label: CLOSE_LABEL[value] }))
+    return { installPanel, ADD_TEXT, add, addSt, askRevoke, revocable, revokeNow, startAdd, pairCloud, addCloud, addPc, addCancel, openVendors, keepOpen, panelLayout, detailLayout, deviceHead, peerBlockedLayout, renameTexts, PHONE_KNOWN_TEXT, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, curForgotten, blockedKey,deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, deskFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, phoneKnown, forgetBox, forget, gripKey, rowLine,
+      accountLayout, QUOTA_TEXT, shareKey, mmEmail, mmKey, mmOpen, addMinimax, devRows, cloudSlotOf, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, loginLostOf, loginNotices, reloginHere, reloginAttrs, askLocalRelogin, localReloginRowOf, busyNow, pressDev,
+      act, profileLayout, updateList, updateLayout, notifyList, notifyLayout, notifyValues, notifyToggle, voiceList, voiceLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerHelp, termServerStateLine, termFetchLine, TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote,
       rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, gripDown, gripMove, gripUp, gripCancel, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
       AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       lookList, lookLayout, caps,
-      CLOSE_CHOICES, CLOSE_LABEL,
+      closeOptions, windowLay,
       ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advVendor, isAdvanced, advancedLayout, AVATAR_STYLE_PAGE,
     }
   },
@@ -270,40 +319,33 @@ export const SettingsPanel = {
         <template #login><login-panel></login-panel></template>
         <template #logout><logout-panel :autostart="caps.autostart" :before-logout="st.releasePush"></logout-panel></template>
       </asn-profile-panel>
-      <asn-notify-panel v-if="catKey === 'notify'" :items="notifyList" :values="notifyValues" :layout="notifyLayout" :push="st.push" @toggle="notifyToggle" @push="on => act('push', on)"></asn-notify-panel>
-      <asn-voice-panel v-if="catKey === 'voice'" :items="voiceList" :cfg="st.voice.cfg" :voices="st.voice.voices" :enabled="st.voice.enabled === true" :note="st.voice.note" :install-busy="st.voice.installBusy" :stt-ready="st.voice.sttReady" :layout="voiceLayout" @save="patch => act('voice-save', patch)" @install="act('voice-install')"></asn-voice-panel>
-      <template v-if="cat === 'cloud'">
-        <cloud-invite-panel :layout="panelLayout" :text="CLOUD_TEXT" :screen="screen"></cloud-invite-panel>
-      </template>
+      <asn-notify-panel v-if="cat === 'notify'" :items="notifyList" :values="notifyValues" :layout="notifyLayout" :push="st.push" @toggle="notifyToggle" @push="on => act('push', on)"></asn-notify-panel>
+      <asn-voice-panel v-if="cat === 'notify' && st.voice" :items="voiceList" :cfg="st.voice.cfg" :voices="st.voice.voices" :voices-failed="st.voice.voicesFailed === true" :enabled="st.voice.enabled === true" :note="st.voice.note" :stt-help="st.voice.sttHelp || ''" :install-busy="st.voice.installBusy" :stt-ready="st.voice.sttReady" :preview="typeof st.voice.preview === 'boolean' ? st.voice.preview : null" :preview-off="st.voice.previewOff === true" :mic-state="st.voice.micState || ''" :mic-settings="st.voice.micSettings === true" :layout="voiceLayout" @save="patch => act('voice-save', patch)" @install="act('voice-install')" @preview="act('voice-preview')" @mic-settings="act('voice-mic-settings')"></asn-voice-panel>
+      <notice-prefs-panel v-if="cat === 'notices'" :layout="panelLayout"></notice-prefs-panel>
       <template v-if="cat === 'accounts'">
         <div class="dv-set dv-acctpage">
-          <!-- 這台電腦自己的 Claude 登入狀態（#1860：原本在設備詳情的帳號區，搬到帳號頁；失敗或缺漏不能無聲） -->
           <div class="dv-acctnotes" v-if="st.accounts">
             <template v-if="caps.hostAgents">
-              <small v-if="st.accounts.current && !st.accounts.current.saved" class="acct-warn">目前登入的 {{ st.accounts.current.email }} 還沒加入帳號庫，ASN 會在一分鐘內自動加入，加入後才能切換到別的帳號。</small>
-              <small v-else-if="st.accounts.currentErr" class="acct-warn" role="status">{{ st.accounts.currentErr }}。請確認 Claude 是否還登入著，或稍後再看。</small>
+              <asn-note v-if="st.accounts.current && !st.accounts.current.saved">目前登入的 {{ st.accounts.current.email }} 還沒加入帳號庫，ASN 會在一分鐘內自動加入，加入後才能切換到別的帳號。</asn-note>
+              <asn-status v-else-if="st.accounts.currentErr" kind="fail" :text="st.accounts.currentErr + '。請確認 Claude 是否還登入著，或稍後再看。'"></asn-status>
               <small v-else-if="!st.accounts.current">這台電腦目前沒有 Claude 登入。</small>
             </template>
             <small v-if="st.accounts.autoNote" role="status">{{ st.accounts.autoNote }}</small>
             <small v-if="st.accounts.msg" role="status">{{ st.accounts.msg }}</small>
           </div>
-          <!-- 帳號清單（#1763 C8a）：按廠牌分區、登入失效條的畫面在共用元件 AsnAccountList；這裡只接資料與插槽。
-               帳號卡（#2698）：畫面在共用元件 AsnAccountCard（左欄額度圓環、右欄設備列；手機同一個元件）。這裡只接資料與插槽：
-               「⋯」選單放標頭右端；重新登入的確認與進度接在那台設備列下方；查詢代碼的確認、結果與代碼接在卡片最下面 -->
-          <asn-account-list v-if="st.myAccounts" :layout="accountLayout" :title="st.myAccounts.title" :empty="st.myAccounts.empty || ''" :notices="loginNotices" :vendors="st.myAccounts.vendors">
+          <asn-account-list v-if="st.myAccounts" :layout="accountLayout" :title="st.myAccounts.title" :empty="st.myAccounts.empty || ''" :notices="loginNotices" :vendors="st.myAccounts.vendors" :pairable="Boolean(cloudClaim)" :device-count="devs.length" adds-device @add="addCloud" @add-pc="addPc" :open-vendors="openVendors" @open-change="keepOpen">
                 <template #card="{ vendor: v, acct: a }">
-                  <asn-account-card :vendor="v.key" :acct="a" :rows="devRows(v.key, a)" :cloud="cloudSlotOf(v.key, a)" :pairable="Boolean(cloudClaim)" :login-lost="loginLostOf(v.key, a)" :busy="busyNow" :layout="accountLayout" :result-of="node => rowResult(v.key, a, node)" :relogin-disabled="b => reloginHere(b.node)" @switch="b => pressDev(v.key, a, b)" @relogin="b => pressDev(v.key, a, b)" @pair="b => cloudClaim.show(b)" @partners="b => cloudClaim.partners.show(b)">
+                  <asn-account-card :vendor="v.key" :acct="a" :rows="devRows(v.key, a)" :cloud="cloudSlotOf(v.key, a)" :pairable="Boolean(cloudClaim)" :login-lost="loginLostOf(v.key, a)" :busy="busyNow" :layout="accountLayout" :result-of="node => rowResult(v.key, a, node)" :relogin-disabled="b => reloginHere(b.node)" @switch="b => pressDev(v.key, a, b)" @relogin="b => pressDev(v.key, a, b)" @pair="pairCloud" @partners="b => cloudClaim.partners.show(b)">
                     <template #menu>
                       <asn-more-menu v-if="caps.quotaReader && st.quotaReaders" :items="accountMenuItems(a.shared)" :disabled="st.quotaReaders.busy" :label="'更多動作 ' + a.account" @pick="pickMenu(v.key, a, $event)"></asn-more-menu>
                     </template>
                     <template #dev-extra="{ b }">
-                      <!-- 重新登入的確認與進度（#1763 C8b）：畫面在共用元件 AsnAccountAction（手機的安裝並登入、登入確認同一個元件）；這裡只接資料與事件 -->
-                      <asn-account-action v-if="b.state === 'relogin' && reloginHere(b.node)" :layout="accountLayout" alert-on-fail :stage="st.relogin.stage" :ok="st.relogin.ok" :title="st.relogin.kind === 'local' ? DESK_RELOGIN_TEXT.localTitle : DESK_RELOGIN_TEXT.remoteTitle(b.label)" :body="st.relogin.kind === 'local' ? DESK_RELOGIN_TEXT.localBody : DESK_RELOGIN_TEXT.remoteBody" :need="st.relogin.kind === 'local' ? '' : DESK_RELOGIN_TEXT.remoteNeed" :yes="st.relogin.kind === 'local' ? DESK_RELOGIN_TEXT.localYes : DESK_RELOGIN_TEXT.remoteYes" :no="DESK_RELOGIN_TEXT.no" :lead="st.relogin.lead" :text="st.relogin.text" :note="st.relogin.note" :close="DESK_RELOGIN_TEXT.close" @yes="act('relogin-yes')" @no="act('relogin-no')" @close="act('relogin-close')"></asn-account-action>
+                      <asn-account-action v-if="b.state === 'relogin' && reloginHere(b.node)" v-bind="reloginAttrs(b.label)" @yes="act('relogin-yes')" @no="act('relogin-no')" @close="act('relogin-close')"></asn-account-action>
                     </template>
                     <template #foot>
                     <asn-confirm class="dv-shareconfirm" v-if="st.quotaReaders && shareConfirmOf(st.quotaReaders.confirm, shareKey(v.key, a.account))" :danger="shareConfirmOf(st.quotaReaders.confirm, shareKey(v.key, a.account)).danger" :busy="st.quotaReaders.busy" :text="shareConfirmOf(st.quotaReaders.confirm, shareKey(v.key, a.account)).text" :yes="shareConfirmOf(st.quotaReaders.confirm, shareKey(v.key, a.account)).yes" :no="QUOTA_TEXT.shareCancel" @yes="pressShareYes(v.key, a)" @no="act('quota-cancel')"></asn-confirm>
-                    <small class="dv-sharemsg" role="status" v-if="st.quotaReaders && st.quotaReaders.shareMsg && st.quotaReaders.shareMsg.key === shareKey(v.key, a.account)">{{ st.quotaReaders.shareMsg.text }}</small>
-                    <div class="dv-code" role="status" v-if="st.quotaReaders && st.quotaReaders.code && st.quotaReaders.code.key === shareKey(v.key, a.account)">
+                    <asn-status class="dv-sharemsg" v-if="st.quotaReaders && st.quotaReaders.shareMsg && st.quotaReaders.shareMsg.key === shareKey(v.key, a.account)" :kind="st.quotaReaders.shareMsg.ok ? 'ok' : 'fail'" :text="st.quotaReaders.shareMsg.text"></asn-status>
+                    <div class="dv-code" aria-live="polite" v-if="st.quotaReaders && st.quotaReaders.code && st.quotaReaders.code.key === shareKey(v.key, a.account)">
                       <b>{{ QUOTA_TEXT.codeTitle }}</b>
                       <code>{{ st.quotaReaders.code.value }}</code>
                       <small>{{ QUOTA_TEXT.codeOnce }}</small>
@@ -315,6 +357,7 @@ export const SettingsPanel = {
                     </template>
                   </asn-account-card>
                 </template>
+                <asn-remote-login-rows v-if="remoteCli" :flow="remoteCli" :devs="st.devices || []"></asn-remote-login-rows>
           </asn-account-list>
           <small class="dv-none" v-else>{{ ROSTER_TEXT.noList }}</small>
         </div>
@@ -369,7 +412,10 @@ export const SettingsPanel = {
         </template>
       </asn-advanced-settings>
       <template v-if="cat === 'devices'">
-        <div class="dv-set">
+        <div class="dv-set" v-if="addSt && addSt.page">
+          <asn-add-device :flow="add" :accounts="st.myAccounts || null" @cancel="addCancel"></asn-add-device>
+        </div>
+        <div class="dv-set" v-else>
           <div class="dv-installbox" v-if="installPanel">
             <asn-account-action v-if="installPanel.active" :layout="accountLayout" alert-on-fail :stage="installPanel.stage" :ok="installPanel.ok" :title="installPanel.title" :body="installPanel.body" :yes="installPanel.yes" :no="installPanel.no" :text="installPanel.text" :note="installPanel.note" :close="installPanel.close" @yes="act('install-yes')" @no="act('install-no')" @close="act('install-close')"></asn-account-action>
             <span class="dv-ibtns" v-if="installPanel.showCancel"><asn-button @click="act('install-cancel')">{{ installPanel.cancelLabel }}</asn-button></span>
@@ -377,15 +423,19 @@ export const SettingsPanel = {
             <asn-status v-if="installPanel.msg" kind="fail" :text="installPanel.msg"></asn-status>
           </div>
           <template v-if="!curDev">
+            <div class="ad-add" v-if="add">
+              <asn-button class="ad-add-pc" @click="startAdd('pc')">{{ ADD_TEXT.buttons.pc }}</asn-button>
+              <asn-button class="ad-add-agent" @click="startAdd('agent')">{{ ADD_TEXT.buttons.agent }}</asn-button>
+              <asn-button class="ad-add-host" @click="startAdd('host')">{{ ADD_TEXT.buttons.host }}</asn-button>
+            </div>
+            <asn-status v-if="addSt && addSt.listMsg" :kind="addSt.listKind" :text="addSt.listMsg"></asn-status>
             <!-- 「換新電腦」取代卡片：畫面在共用元件 AsnDeviceReplace（#1763 C7b-1）；選誰、保留、取代的處理仍在樞紐（replace-pick／replace-keep／replace-do） -->
             <asn-device-replace :layout="deviceDetailLayout" :cards="rp.cards" :state="rp" @pick="(id, old) => act('replace-pick', { node: id, old })" @keep="id => act('replace-keep', id)" @replace="(id, sel) => act('replace-do', { node: id, old: sel })"></asn-device-replace>
             <!-- 畫面在共用元件 AsnDeviceList／AsnDeviceRow（#1763 C7a）；排序、恢復、忘記的行為仍在這個檔 -->
-            <asn-device-list :layout="deviceListLayout":devs="devs" :drag="{ key: dragKey, over: overKey, after: overAfter }" :removed="removed" :row-line="rowLine" :fp-of="deskRowFp" :blocked-of="deskRowBlocked" :blocked-text="KNOWN.blockedTag" :forget-busy="Boolean(st.known && st.known.busy)"
+            <asn-device-list :layout="deviceListLayout":devs="devs" :drag="{ key: dragKey, over: overKey, after: overAfter }" :removed="removed" :row-line="rowLine" :fp-of="deskRowFp" :blocked-of="deskRowBlocked" :blocked-text="KNOWN.blockedTag" :forget-busy="Boolean(st.known && st.known.busy)" :forget-note="phone ? PHONE_KNOWN_TEXT.forgetNote : null"
               @open="openInfo" @drag-start="dragStart" @drag-over="dragOver" @drag-drop="drop" @drag-end="clearDrag" @grip-down="gripDown" @grip-move="gripMove" @grip-up="gripUp" @grip-cancel="gripCancel" @grip-key="gripKey" @restore="r => act('device-restore', r.key)" @forget="r => forget.ask(r.peer)"></asn-device-list>
           </template>
-          <!-- 設備詳情的標頭、身份卡、額度讀取器、連線安全、信任、改名／隱藏／移除：畫面在共用元件 AsnDeviceDetail（#1763 C7b-1）；
-               被擋下的提示與重新接受（C7b-2）、「工作管理員／詳情」分頁與工作管理員內容仍在這個檔，用 before 插槽放回原位 -->
-          <asn-device-detail v-else :layout="detailLayout" :head="deviceHead" :dev="curDev" :known="curKnown" :device-fp="deskFp" :asn-update="deviceUpdate" :avatar-of="avatarOf" @asn-update="$emit('device-update')" @buddy="$emit('buddy', $event)" :known-st="phone ? null : st.known" :quota="st.quotaReaders" :quota-text="QUOTA_TEXT" :accounts="st.accounts" :pane="view === 'tasks' && !st.taskMgr ? 'info' : view" @pane="setView" :ask-remove="askRemove"
+          <asn-device-detail v-else :layout="detailLayout" :head="deviceHead" :dev="curDev" :known="curKnown || phoneKnown" :known-error="peerVerify ? peerVerify.kp.listError : ''" :note="peerVerify ? peerVerify.ownNote() : ''" :device-fp="deskFp" :asn-update="deviceUpdate" :avatar-of="avatarOf" @asn-update="$emit('device-update')" @buddy="$emit('buddy', $event)" :known-st="phone ? null : st.known" :quota="st.quotaReaders" :quota-text="QUOTA_TEXT" :accounts="st.accounts" :pane="view === 'tasks' && !st.taskMgr ? 'info' : view" @pane="setView" :ask-remove="askRemove" :revocable="revocable" :ask-revoke="askRevoke" :revoke-busy="Boolean(addSt && addSt.busy)" :revoke-note="(addSt && addSt.listMsg) || ''" :revoke-kind="(addSt && addSt.listKind) || 'fail'" @revoke-ask="askRevoke = true" @revoke-no="askRevoke = false" @revoke-yes="revokeNow"
             :renaming="renaming" v-model:name-model="renameText" :name-hint="renameErr" :rename-texts="renameTexts" :name-busy="Boolean(st.known && st.known.busy)" :extra-tabs="!phone && curDev.self && Boolean(st.taskMgr)" :rename-fail="(st.known && st.known.renameError) || ''" :error="(st.known && st.known.error) || ''" v-model:mm-open-model="mmOpen" v-model:mm-email-model="mmEmail" v-model:mm-key-model="mmKey"
             @back="backToList" @act="act" @rename-start="renameStart" @rename-save="renameSave" @rename-cancel="renameCancel" @show-back="act('device-show', curDev.key)" @remove-ask="askRemove = true" @remove-yes="removeNow" @remove-no="askRemove = false" @mm-add="addMinimax">
             <template #before>
@@ -393,19 +443,20 @@ export const SettingsPanel = {
             <asn-peer-forgotten v-if="curForgotten" :layout="peerBlockedLayout" :note="KNOWN.forgottenNote" :restore="KNOWN.restore" :busy="st.known.busy" @restore="act('known-restore', curDev.key)"></asn-peer-forgotten>
             </template>
             <template #fp>
-              <p class="m-dv-fprow" v-if="deviceFp"><code class="m-dv-fp" :aria-label="KNOWN.fingerprint">{{ deviceFp }}</code></p>
+              <asn-peer-fingerprint v-if="phoneKnown" :known="phoneKnown" :caps="caps" :busy="peerVerify.vp.busy" :texts="peerVerify.texts" @confirm="peerVerify.confirmKnown(phoneKnown)"></asn-peer-fingerprint>
+              <p class="m-dv-fprow" v-else-if="deviceFp"><code class="m-dv-fp" :aria-label="KNOWN.fingerprint">{{ deviceFp }}</code></p>
             </template>
             <template #tabs>
               <asn-button class="dv-tasks" v-if="!phone && curDev.self && st.taskMgr" :aria-pressed="view === 'tasks'" @click="setView('tasks')">{{ TM.entry }}</asn-button>
             </template>
             <template #tasks>
             <div class="tm" v-if="view === 'tasks' && st.taskMgr">
-              <p class="tm-warn" v-if="st.taskMgr.dupBanner" role="alert">{{ st.taskMgr.dupBanner }}</p>
-              <p class="tm-err" v-if="st.taskMgr.error" role="alert">{{ st.taskMgr.error }}</p>
+              <asn-note v-if="st.taskMgr.dupBanner">{{ st.taskMgr.dupBanner }}</asn-note>
+              <asn-status v-if="st.taskMgr.error" kind="fail" :text="st.taskMgr.error"></asn-status>
               <small v-if="!st.taskMgr.loaded && !st.taskMgr.error">{{ TM.refreshing }}</small>
               <small v-if="st.taskMgr.empty">{{ TM.empty }}</small>
               <task-tree v-if="st.taskMgr.rows.length" :tree="st.taskMgr.tree" :busy="st.taskMgr.busy" @act="act"></task-tree>
-              <p class="tm-line" v-if="st.taskMgr.note" role="status">{{ st.taskMgr.note }}</p>
+              <asn-note v-if="st.taskMgr.note">{{ st.taskMgr.note }}</asn-note>
               <details class="tm-known" v-if="st.taskMgr.known.length">
                 <summary>認得但目前沒在跑（{{ st.taskMgr.known.length }}）</summary>
                 <ul>
@@ -413,11 +464,11 @@ export const SettingsPanel = {
                 </ul>
                 <small>重開機後會自動接回的名字；要接回請按「喚醒」，不在這裡停止。</small>
               </details>
-              <p class="tm-line" v-if="st.taskMgr.wakeNote" role="status">{{ st.taskMgr.wakeNote }}</p>
+              <asn-note v-if="st.taskMgr.wakeNote">{{ st.taskMgr.wakeNote }}</asn-note>
               <asn-dialog v-if="st.taskMgr.confirm" :title="st.taskMgr.confirm.title" @close="act('tm-cancel')">
                 <div class="tm-facts"><p v-for="l in st.taskMgr.confirm.lines" :key="l">{{ l }}</p></div>
-                <p class="launch-notice-body" v-for="n in st.taskMgr.confirm.notes" :key="n">{{ n }}</p>
-                <p class="partner-err" v-if="st.taskMgr.confirm.result" role="alert">{{ st.taskMgr.confirm.result }}</p>
+                <asn-note v-for="n in st.taskMgr.confirm.notes" :key="n">{{ n }}</asn-note>
+                <asn-status v-if="st.taskMgr.confirm.result" kind="fail" :text="st.taskMgr.confirm.result"></asn-status>
                 <asn-actions class="partner-actions">
                   <asn-button :disabled="st.taskMgr.confirm.busy" @click="act('tm-cancel')">{{ TM.cancel }}</asn-button>
                   <asn-button state="danger" class="tm-confirm" :disabled="st.taskMgr.confirm.busy" @click="act('tm-confirm')">{{ st.taskMgr.confirm.busy ? TM.stopping : st.taskMgr.confirm.ok }}</asn-button>
@@ -426,60 +477,73 @@ export const SettingsPanel = {
             </div>
             </template>
             <template #auth-new="{ dev }"><asn-auth-entry kind="new" :dev="dev" :api="accountAuth"></asn-auth-entry></template>
-            <template #auth-row="{ dev, account }"><asn-auth-entry kind="row" :dev="dev" :account="account" :api="accountAuth"></asn-auth-entry></template>
+            <template #auth-row="{ dev, account }"><asn-auth-entry kind="row" :dev="dev" :account="account" :api="accountAuth" @authorize="askLocalRelogin"></asn-auth-entry><asn-account-action v-if="reloginHere(dev.key) && localReloginRowOf(dev, account)" v-bind="reloginAttrs(dev.label)" @yes="act('relogin-yes')" @no="act('relogin-no')" @close="act('relogin-close')"></asn-account-action></template>
+            <template #after><asn-remote-cli-box v-if="remoteCli" :flow="remoteCli" :dev="curDev" :install-ui="installUi"></asn-remote-cli-box></template>
           </asn-device-detail>
         </div>
       </template>
       <template v-if="catKey === 'look'">
         <asn-look-panel :items="lookList" :skin="st.skin" :values="st" :layout="lookLayout" @skin="k => act('skin', k)" @pick="p => act(p.key, p.value)" :usage-bar="usageBar" @usage-bar="on => $emit('usage-bar', on)"></asn-look-panel>
       </template>
-      <template v-if="catKey === 'window'">
-        <label>關閉視窗時
-          <select class="set-sel" :value="st.closeTo" @change="act('closeTo', $event.target.value)" aria-label="關閉視窗時"><option v-for="c in CLOSE_CHOICES" :key="c" :value="c">{{ CLOSE_LABEL[c] }}</option></select>
-        </label>
-        <small v-if="!st.trayOk">這台電腦建不起系統匣圖示，關閉視窗一律結束程式。</small>
-        <asn-toggle v-if="st.autostart.supported" :model-value="!!st.autostart.on" :disabled="st.autostart.busy || (!!st.autostart.blocked && !st.autostart.on)" label="登入時自動啟動 ASN" @change="v => act('autostart', v)"></asn-toggle>
-        <small v-if="st.autostart.supported && (st.autostart.blocked || st.autostart.note)" :class="{ 'autostart-blocked': !!st.autostart.blocked }">{{ st.autostart.blocked || st.autostart.note }}</small>
-        <template v-if="st.guard && st.guard.supported">
-          <asn-toggle :model-value="!!st.guard.on" :disabled="st.guard.busy || (!!st.guard.blocked && !st.guard.on)" label="ASN 意外關閉時自動重新開啟" @change="v => act('guard', v)"></asn-toggle>
-          <small>只在 ASN 意外關閉時重開，你自己按結束不會重開。</small>
-          <small v-if="st.guard.blocked" class="autostart-blocked">{{ st.guard.blocked }}</small>
-          <small v-if="st.guard.paused" class="guard-paused" role="status">{{ st.guard.paused }} <asn-button :disabled="st.guard.busy" @click="act('guard-resume')">恢復自動重開</asn-button></small>
-        </template>
-        <section class="set-card" aria-label="收發信功能" v-if="st.bridge">
-          <asn-toggle :model-value="!!st.bridge.remoteLaunch" :disabled="st.bridge.busy" label="允許我的其他設備替這台開新視窗" @change="v => act('bridge-launch', v)"></asn-toggle>
-          <small>新裝的電腦預設打開：你自己的其他設備（手機、別台電腦）可以替這台開新視窗。</small>
-          <asn-toggle :model-value="!!st.bridge.autoResume" :disabled="st.bridge.busy" label="電腦重開後自動接回夥伴" @change="v => act('bridge-auto-resume', v)"></asn-toggle>
-          <small>重開前還開著、由 ASN 開的夥伴，登入 Windows 後會接回原本的對話。權限和原本相同，收到信就會繼續工作，也會用到額度。關掉就要自己按「喚醒」。</small>
-          <template v-if="st.bridge.termServerSupported">
-            <asn-toggle :model-value="!!st.bridge.termServer" :disabled="st.bridge.busy || st.bridge.termServerLocked" label="夥伴共用同一個終端服務" @change="v => act('bridge-term-server', v)"></asn-toggle>
-            <small>{{ termServerNote(st.bridge) }}</small>
-            <small v-if="termServerWhyLine(st.bridge)" class="term-server-why" role="note">{{ termServerWhyLine(st.bridge) }}</small>
-            <asn-note kind="info" data-env-notice v-if="st.bridge.envNotice">{{ st.bridge.envNotice }}</asn-note>
-            <template v-if="termFetchLine(st.bridge).text">
-              <small role="status">{{ termFetchLine(st.bridge).text }}</small>
-              <span class="pair-btns" v-if="termFetchLine(st.bridge).canRetry"><asn-button level="text" :disabled="st.bridge.busy" @click="act('bridge-term-fetch-retry')">重試</asn-button></span>
+      <div v-if="catKey === 'window'" class="asn-window-set" :class="windowLay">
+        <asn-setting-section title="關閉與啟動">
+          <asn-setting-row label="關閉視窗時">
+            <asn-select :model-value="st.closeTo" :options="closeOptions" label="關閉視窗時" @change="v => act('closeTo', v)"></asn-select>
+            <template #under><small v-if="!st.trayOk">這台電腦建不起系統匣圖示，關閉視窗一律結束程式。</small></template>
+          </asn-setting-row>
+          <asn-setting-row v-if="st.autostart.supported" label="登入時自動啟動 ASN">
+            <asn-toggle :model-value="!!st.autostart.on" :disabled="st.autostart.busy || (!!st.autostart.blocked && !st.autostart.on)" aria-label="登入時自動啟動 ASN" @change="v => act('autostart', v)"></asn-toggle>
+            <template #under><small v-if="st.autostart.supported && (st.autostart.blocked || st.autostart.note)" :class="{ 'autostart-blocked': !!st.autostart.blocked }">{{ st.autostart.blocked || st.autostart.note }}</small></template>
+          </asn-setting-row>
+          <asn-setting-row v-if="st.guard && st.guard.supported" label="意外關閉時自動重新開啟" help="只在 ASN 意外關閉時重開，你自己按結束不會重開。">
+            <asn-toggle :model-value="!!st.guard.on" :disabled="st.guard.busy || (!!st.guard.blocked && !st.guard.on)" aria-label="意外關閉時自動重新開啟" @change="v => act('guard', v)"></asn-toggle>
+            <template #under>
+              <small v-if="st.guard.blocked" class="autostart-blocked">{{ st.guard.blocked }}</small>
+              <asn-note kind="warn" v-if="st.guard.paused">{{ st.guard.paused }}<template #action><asn-button :disabled="st.guard.busy" @click="act('guard-resume')">恢復自動重開</asn-button></template></asn-note>
             </template>
-          </template>
-          <small v-else-if="st.bridge.termServerMissing">{{ TERM_SERVER_MISSING_NOTE }}</small>
-          <small v-if="keyProtectionNote(st.bridge.keyProtection)" role="note">{{ keyProtectionNote(st.bridge.keyProtection) }}</small>
-          <asn-toggle :model-value="!!st.bridge.mobileView" :disabled="st.bridge.busy" label="允許移動設備查看終端" @change="v => act('bridge-mobile-view', v)"></asn-toggle>
-          <small>關掉後，手機就不能看這台電腦上夥伴的終端。</small>
-          <label>沒指定收件人的信交給
-            <input class="set-sel" type="text" maxlength="100" :value="st.bridge.unaddressedTo" :disabled="st.bridge.busy" placeholder="留空＝交給我本人" @change="act('bridge-unaddressed', $event.target.value)" aria-label="沒指定收件人的信交給哪個視窗" />
-          </label>
-          <small>寄來的信沒有指定收件視窗時，預設交給你本人，在對話裡標示「沒有指定收件人」。指定的視窗不在線時也會交給你本人。</small>
-          <small v-if="st.bridge.running">這台的收發信功能目前由 ASN 負責。</small>
-          <small v-else-if="st.bridge.legacy">這台的收發信功能目前由舊版收發信小程式負責。</small>
-          <template v-if="st.bridge.legacy && st.bridge.takeoverAllowed">
-            <asn-button v-if="!st.bridge.confirm" :disabled="st.bridge.busy" @click="act('bridge-takeover')">改由 ASN 負責</asn-button>
-            <asn-confirm v-else text="要停掉舊版收發信小程式，改由 ASN 負責嗎？" yes="確定" no="取消" :busy="!!st.bridge.busy" @yes="act('bridge-takeover-yes')" @no="act('bridge-takeover-no')"></asn-confirm>
-          </template>
-          <small v-if="st.bridge.error">{{ st.bridge.error }}</small>
-        </section>
-      </template>
+          </asn-setting-row>
+        </asn-setting-section>
+        <asn-setting-section v-if="st.bridge" title="夥伴">
+          <asn-setting-row label="允許我的其他設備替這台開新夥伴" help="新裝的電腦預設打開：你自己的其他設備（手機、別台電腦）可以替這台開新夥伴。">
+            <asn-toggle :model-value="!!st.bridge.remoteLaunch" :disabled="st.bridge.busy" aria-label="允許我的其他設備替這台開新夥伴" @change="v => act('bridge-launch', v)"></asn-toggle>
+          </asn-setting-row>
+          <asn-setting-row label="電腦重開後自動接回夥伴" help="重開前還開著、由 ASN 開的夥伴，登入 Windows 後會接回原本的對話。權限和原本相同，收到信就會繼續工作，也會用到額度。關掉就要自己按「喚醒」。">
+            <asn-toggle :model-value="!!st.bridge.autoResume" :disabled="st.bridge.busy" aria-label="電腦重開後自動接回夥伴" @change="v => act('bridge-auto-resume', v)"></asn-toggle>
+          </asn-setting-row>
+          <asn-setting-row v-if="st.bridge.termServerSupported" label="夥伴共用同一個終端服務" :help="termServerHelp(st.bridge)">
+            <asn-toggle :model-value="!!st.bridge.termServer" :disabled="st.bridge.busy || st.bridge.termServerLocked" aria-label="夥伴共用同一個終端服務" @change="v => act('bridge-term-server', v)"></asn-toggle>
+            <template #under>
+              <asn-note v-if="termServerStateLine(st.bridge)">{{ termServerStateLine(st.bridge) }}</asn-note>
+              <asn-note v-if="termServerWhyLine(st.bridge)">{{ termServerWhyLine(st.bridge) }}</asn-note>
+              <asn-note kind="info" data-env-notice v-if="st.bridge.envNotice">{{ st.bridge.envNotice }}</asn-note>
+              <template v-if="termFetchLine(st.bridge).text">
+                <small role="status">{{ termFetchLine(st.bridge).text }}</small>
+                <span class="pair-btns" v-if="termFetchLine(st.bridge).canRetry"><asn-button level="text" :disabled="st.bridge.busy" @click="act('bridge-term-fetch-retry')">重試</asn-button></span>
+              </template>
+            </template>
+          </asn-setting-row>
+          <div class="asn-sec-line" v-else-if="st.bridge.termServerMissing"><small>{{ TERM_SERVER_MISSING_NOTE }}</small></div>
+          <asn-note v-if="keyProtectionNote(st.bridge.keyProtection)">{{ keyProtectionNote(st.bridge.keyProtection) }}</asn-note>
+          <asn-setting-row label="允許移動設備查看終端" help="關掉後，手機就不能看這台電腦上夥伴的終端。">
+            <asn-toggle :model-value="!!st.bridge.mobileView" :disabled="st.bridge.busy" aria-label="允許移動設備查看終端" @change="v => act('bridge-mobile-view', v)"></asn-toggle>
+          </asn-setting-row>
+        </asn-setting-section>
+        <asn-setting-section v-if="st.bridge" title="收發信" :aside="st.bridge.running ? '這台的收發信由 ASN 負責' : ''" aria-label="收發信功能">
+          <asn-setting-row label="沒指定收件人的信交給" help="寄來的信沒有指定收件視窗時，預設交給你本人，在對話裡標示「沒有指定收件人」。指定的視窗不在線時也會交給你本人。">
+            <asn-text :model-value="st.bridge.unaddressedTo" :maxlength="100" :disabled="st.bridge.busy" placeholder="留空＝交給我本人" label="沒指定收件人的信交給哪個視窗" @change="v => act('bridge-unaddressed', v)"></asn-text>
+          </asn-setting-row>
+          <div class="asn-sec-line" v-if="(!st.bridge.running && st.bridge.legacy) || (st.bridge.legacy && st.bridge.takeoverAllowed) || st.bridge.error">
+            <small v-if="!st.bridge.running && st.bridge.legacy">這台的收發信功能目前由舊版收發信小程式負責。</small>
+            <template v-if="st.bridge.legacy && st.bridge.takeoverAllowed">
+              <asn-button v-if="!st.bridge.confirm" :disabled="st.bridge.busy" @click="act('bridge-takeover')">改由 ASN 負責</asn-button>
+              <asn-confirm v-else text="要停掉舊版收發信小程式，改由 ASN 負責嗎？" yes="確定" no="取消" :busy="!!st.bridge.busy" @yes="act('bridge-takeover-yes')" @no="act('bridge-takeover-no')"></asn-confirm>
+            </template>
+            <small v-if="st.bridge.error">{{ st.bridge.error }}</small>
+          </div>
+        </asn-setting-section>
+      </div>
       <template v-if="catKey === 'update'">
-        <asn-update-panel :items="updateList" :layout="updateLayout" :auto-check="st.autoCheck" :checking="st.upd.checking" :busy="st.upd.installing" :status="st.upd.status" @toggle="on => act('autoCheck', on)" @check="act('check-update')"></asn-update-panel>
+        <asn-update-panel :items="updateList" :layout="updateLayout" :auto-check="st.autoCheck" :checking="st.upd.checking" :busy="st.upd.installing" :status="st.upd.status" @toggle="on => act('autoCheck', on)" @check="act('check-update')" :play="st.play" @open-play="act('open-play')"></asn-update-panel>
         <asn-release-log :log="st.log || []" :note="st.logNote" :retry="!!st.logRetry" :layout="updateLayout" @retry="act('releases-retry')"></asn-release-log>
       </template>
       <template v-if="catKey === 'launch'">
@@ -496,13 +560,13 @@ export const SettingsPanel = {
                 <span class="launch-latest" :class="'k-' + t.view.latest.kind">{{ t.view.latest.text }}</span>
                 <span class="launch-login" :class="'k-' + t.view.login.kind">{{ t.view.login.text }}</span>
               </template>
-              <span class="launch-hint" v-else>{{ t.installHint }}</span>
+              <asn-note class="launch-state" v-else>{{ t.installHint }}</asn-note>
               <template v-if="t.install">
                 <asn-button level="primary" class="launch-act" v-if="t.install.showButton" @click="act('launch-install-ask', t.install.liveKind)">{{ t.install.label }}</asn-button>
                 <!-- 共用元件（#2105）：原位確認（取消在左、同意在右）與狀態行（進行中／成功／失敗） -->
-                <asn-confirm class="launch-install-note" v-if="t.install.confirm" :text="t.install.confirm.text" :yes="t.install.confirm.yes" :no="t.install.confirm.no" @yes="act('launch-install-yes')" @no="act('launch-install-no')"></asn-confirm>
-                <asn-status class="launch-install-note" v-if="t.install.running" kind="busy" :text="t.install.running"></asn-status>
-                <asn-status class="launch-install-note" v-if="t.install.result" :kind="t.install.result.ok ? 'ok' : 'fail'" :text="t.install.result.text"></asn-status>
+                <asn-confirm class="launch-install-box" v-if="t.install.confirm" :text="t.install.confirm.text" :yes="t.install.confirm.yes" :no="t.install.confirm.no" @yes="act('launch-install-yes')" @no="act('launch-install-no')"></asn-confirm>
+                <asn-status class="launch-install-box" v-if="t.install.running" kind="busy" :text="t.install.running"></asn-status>
+                <asn-status class="launch-install-box" v-if="t.install.result" :kind="t.install.result.ok ? 'ok' : 'fail'" :text="t.install.result.text"></asn-status>
               </template>
             </li>
           </ul>
@@ -512,19 +576,19 @@ export const SettingsPanel = {
             <ul class="launch-cwd-list" v-if="st.launch.cwdList.length">
               <li v-for="p in st.launch.cwdList" :key="p"><span class="launch-cwd-path">{{ p }}</span><asn-button :aria-label="'移除 ' + p" @click="act('launch-cwd-remove', p)">移除</asn-button></li>
             </ul>
-            <small class="set-note" v-else>還沒有加入資料夾，按「加入資料夾…」選一個。</small>
+            <asn-status v-else kind="empty" text="還沒有加入資料夾，按「加入資料夾…」選一個。"></asn-status>
             <div class="launch-cwd-add"><asn-button @click="act('launch-cwd-add')">＋ 加入資料夾…</asn-button></div>
             <ul class="launch-cwd-list suggest" v-if="st.launch.cwdSuggest.length">
               <li v-for="p in st.launch.cwdSuggest" :key="p"><span class="launch-cwd-path">建議：{{ p }}</span><asn-button :aria-label="'加入 ' + p" @click="act('launch-cwd-suggest', p)">加入</asn-button></li>
             </ul>
-            <small class="acct-warn" v-if="st.launch.cwdMsg" role="alert">{{ st.launch.cwdMsg }}</small>
+            <asn-status v-if="st.launch.cwdMsg" kind="fail" :text="st.launch.cwdMsg"></asn-status>
           </section>
-          <small class="acct-warn" v-if="st.launch.msg" role="alert">{{ st.launch.msg }}</small>
+          <asn-status v-if="st.launch.msg" kind="fail" :text="st.launch.msg"></asn-status>
           <label class="launch-max">別的設備一小時最多替這台開
             <input class="set-input" type="number" min="1" max="20" :value="st.launch.maxPerHour" @change="act('launch-max', Number($event.target.value))">
             個新夥伴
           </label>
-          <small class="set-note" id="set-note-launch-max">{{ LAUNCH_MAX_NOTE }}</small>
+          <asn-note id="set-note-launch-max">{{ LAUNCH_MAX_NOTE }}</asn-note>
         </div>
       </template>
       <template v-if="catKey === 'usage'">
@@ -534,7 +598,7 @@ export const SettingsPanel = {
             <small role="status">{{ st.usage.loading ? '正在讀取本機記錄…' : (st.usage.updated ? '更新於 ' + st.usage.updated : '') }}</small>
           </div>
           <small>{{ USAGE_NOTE }}</small>
-          <small v-if="st.usage.error" class="acct-warn">{{ st.usage.error }}</small>
+          <asn-status v-if="st.usage.error" kind="fail" :text="st.usage.error"></asn-status>
           <template v-if="st.usage.data">
             <small v-if="st.usage.data.empty">{{ st.usage.data.empty }}</small>
             <section class="set-card usage-card" v-for="p in st.usage.data.periods" :key="p.key" :aria-label="p.label">

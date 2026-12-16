@@ -1,8 +1,5 @@
-// 後台往來記錄 → 本機對話記錄的合併（#108，純函式，瀏覽器與 node 共用）。
-// 聊天紀錄以後台為準：打開對話時向後台取「我和這位夥伴」90 天內的信，本機的 asn-chats.json 只當快取。
-// 合併只「補」本機沒有的信，不改、不刪本機已有的（含系統提示行）；補進來的信不算未讀、不跳提示（人是自己打開對話看的）。
 import { normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
-import { barRecordEntry } from '../status/bar-status.mjs'
+import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { chatNoteEntry, isChatNote } from './chat-note.mjs'
 import { hasNudge, plain, stripNudge, stripReplyHead, unwrapShell } from './text.mjs'
 import { textOrNull as str } from '../core/value.mjs'
@@ -42,7 +39,7 @@ export function entriesOf(row, friendNick = '', from = '') {
     }
     out.push(e)
   }
-  if (nudge) out.push(row.dir === 'me' ? barRecordEntry({ nudge: true, mine: true, rid, text: '你已傳送震動。', t: row.t }) : barRecordEntry({ nudge: true, rid, text: `${plain(friendNick)} 傳送了一個震動。`, t: row.t }))
+  if (nudge) out.push(row.dir === 'me' ? tableRecordRow('nudge_out', {}, { nudge: true, mine: true, rid, t: row.t }) : tableRecordRow('nudge_in', { peer: plain(friendNick) }, { nudge: true, rid, t: row.t }))
   return out
 }
 
@@ -84,10 +81,9 @@ export function mergeMine(log, entry) {
   return log.map((x, i) => i === at ? merged : x)
 }
 
-// ---- 往上捲載入更舊的信 ----
-export const OLDER_PAGE = 50   // 每次向後台要幾則
+export const OLDER_PAGE = 50
+export const hiddenStep = (held, shown) => Math.min(OLDER_PAGE, Math.max(0, held - shown))
 
-// 目前記錄裡最早一則真正的信（me／them）的時間（毫秒）；沒有就 null。系統提示行是本機寫的，不拿來當錨點
 export function olderCursor(log) {
   let min = null
   for (const m of Array.isArray(log) ? log : []) {

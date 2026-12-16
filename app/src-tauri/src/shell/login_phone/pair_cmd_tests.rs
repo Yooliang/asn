@@ -12,13 +12,15 @@ const NOW: u64 = 1_800_000_000_000;
 struct Probe {
     published: Cell<u32>,
     publish_ok: bool,
+    state: crate::key_bind::KeyState,
+    publish_err: &'static str,
     name: Result<Option<String>, String>,
 }
 
 fn run(dir: &Path, cmd: PairCmd, partner: bool, probe: &Probe, owner: Option<u32>) -> Result<String, String> {
     let publish = || {
         probe.published.set(probe.published.get() + 1);
-        if probe.publish_ok { Ok(()) } else { Err("down".to_string()) }
+        if probe.publish_ok { Ok(probe.state) } else { Err(probe.publish_err.to_string()) }
     };
     let owner_of = move |_: &Path| owner;
     let load = |d: &Path| device_id::load_or_create(d, &crate::auth::PlainFile);
@@ -27,7 +29,7 @@ fn run(dir: &Path, cmd: PairCmd, partner: bool, probe: &Probe, owner: Option<u32
 }
 
 fn probe() -> Probe {
-    Probe { published: Cell::new(0), publish_ok: true, name: Ok(Some("書房電腦".to_string())) }
+    Probe { published: Cell::new(0), publish_ok: true, state: crate::key_bind::KeyState::Unsigned, publish_err: "down", name: Ok(Some("書房電腦".to_string())) }
 }
 
 fn managed() -> tempfile::TempDir {
@@ -101,9 +103,17 @@ fn 配對成功_印指紋與四組配對碼_紀錄權限_上傳一次_記錄不�
 #[test]
 fn 上傳公鑰失敗_不產碼_講白話() {
     let d = managed();
-    let p = Probe { published: Cell::new(0), publish_ok: false, name: Ok(None) };
+    let p = Probe { published: Cell::new(0), publish_ok: false, state: crate::key_bind::KeyState::Unsigned, publish_err: "down", name: Ok(None) };
     let e = run(d.path(), PairCmd::Pair, false, &p, None).unwrap_err();
     assert!(e.contains("沒有上傳成功") && !e.contains("down"), "{e}");
+    assert!(!d.path().join(record::FILE).exists());
+    let p = Probe { published: Cell::new(0), publish_ok: false, state: crate::key_bind::KeyState::NeedsBind, publish_err: "sign_required", name: Ok(None) };
+    let e = run(d.path(), PairCmd::Pair, false, &p, None).unwrap_err();
+    assert_eq!(e, PUBLISH_NEEDS_BIND);
+    assert!(!d.path().join(record::FILE).exists());
+    let p = Probe { published: Cell::new(0), publish_ok: true, state: crate::key_bind::KeyState::NeedsBind, publish_err: "down", name: Ok(None) };
+    let e = run(d.path(), PairCmd::Pair, false, &p, None).unwrap_err();
+    assert_eq!(e, PUBLISH_NEEDS_BIND, "execute 本身也要明文擋 NeedsBind，不靠呼叫端先轉成錯誤");
     assert!(!d.path().join(record::FILE).exists());
 }
 
@@ -148,13 +158,37 @@ fn 配對命令印設備名_就是後台名單登記的名字() {
     let lines: Vec<&str> = out.lines().collect();
     assert_eq!(lines[0], "這台：節點代號 NODE1");
     assert_eq!(lines[1], "設備名：書房電腦");
-    assert!(lines[2].starts_with("指紋："), "{out}");
+    assert!(lines[2].starts_with("設備金鑰：還沒登記為你本人"), "{out}");
+    assert!(lines[3].starts_with("指紋："), "{out}");
+}
+
+#[test]
+fn _4075_配對說明分兩種_已登記不印指紋不叫核對_還沒登記照印照核對() {
+    let d = managed();
+    let signed = Probe { published: Cell::new(0), publish_ok: true, state: crate::key_bind::KeyState::Signed, publish_err: "down", name: Ok(Some("書房電腦".to_string())) };
+    let out = run(d.path(), PairCmd::Pair, false, &signed, None).unwrap();
+    let key = device_id::load_or_create(d.path(), &crate::auth::PlainFile).unwrap();
+    assert!(out.contains("設備金鑰：已登記為你本人的設備"), "{out}");
+    assert!(out.contains("確認設備名和節點代號是這台") && out.contains("手機不用核對指紋"), "{out}");
+    assert!(!out.contains(&device_id::fp_grouped(&key.public_b64())), "已登記不能印指紋：{out}");
+    assert!(!out.contains("核對上面的指紋"), "{out}");
+    let unsigned = run(d.path(), PairCmd::Pair, false, &probe(), None).unwrap();
+    assert!(unsigned.contains("設備金鑰：還沒登記為你本人") && unsigned.contains("asn-bridge remote bind"), "{unsigned}");
+    assert!(unsigned.contains(&format!("指紋：{}", device_id::fp_grouped(&key.public_b64()))), "{unsigned}");
+    assert!(unsigned.contains("核對上面的指紋，再輸入配對碼"), "{unsigned}");
+    let signed_no_name = Probe { published: Cell::new(0), publish_ok: true, state: crate::key_bind::KeyState::Signed, publish_err: "down", name: Err("down".to_string()) };
+    let out = run(d.path(), PairCmd::Pair, false, &signed_no_name, None).unwrap();
+    assert!(out.contains(NAME_LOOKUP_FAILED_SIGNED) && !out.contains("指紋核對"), "{out}");
+    assert!(out.contains("確認節點代號是這台") && !out.contains("確認設備名"), "查不到設備名就不能叫人確認設備名：{out}");
+    let signed_unnamed = Probe { published: Cell::new(0), publish_ok: true, state: crate::key_bind::KeyState::Signed, publish_err: "down", name: Ok(None) };
+    let out = run(d.path(), PairCmd::Pair, false, &signed_unnamed, None).unwrap();
+    assert!(out.contains("確認節點代號是這台") && !out.contains("確認設備名"), "後台沒登記名字也不能叫人確認設備名：{out}");
 }
 
 #[test]
 fn 後台沒登記名字_印手機會顯示的辨認線索() {
     let d = managed();
-    let p = Probe { published: Cell::new(0), publish_ok: true, name: Ok(None) };
+    let p = Probe { published: Cell::new(0), publish_ok: true, state: crate::key_bind::KeyState::Unsigned, publish_err: "down", name: Ok(None) };
     let out = run(d.path(), PairCmd::Pair, false, &p, None).unwrap();
     assert!(out.contains(&format!("設備名：後台沒有登記名字，手機上會顯示「{}」", device_id::unnamed_clue("NODE1", false))), "{out}");
 }
@@ -162,7 +196,7 @@ fn 後台沒登記名字_印手機會顯示的辨認線索() {
 #[test]
 fn 查設備名失敗_畫面講白話_原文只進記錄_配對照常() {
     let d = managed();
-    let p = Probe { published: Cell::new(0), publish_ok: true, name: Err("EPERM-POISON-123 timeout".to_string()) };
+    let p = Probe { published: Cell::new(0), publish_ok: true, state: crate::key_bind::KeyState::Unsigned, publish_err: "down", name: Err("EPERM-POISON-123 timeout".to_string()) };
     let out = run(d.path(), PairCmd::Pair, false, &p, None).unwrap();
     assert!(out.contains(&format!("設備名：{NAME_LOOKUP_FAILED}")) && out.contains("節點代號 NODE1") && out.contains("配對碼："), "{out}");
     assert!(!out.contains("POISON"), "{out}");

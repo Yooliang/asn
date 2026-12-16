@@ -11,7 +11,7 @@ import {
 } from '../../lib/mobile/mobile-launch.mjs'
 import { launchChips, launchStage } from '../../lib/launch/launch-stage.mjs'
 import { autoRunFor, loggedOutFromStates, vendorStatesOf } from '../../lib/launch/auto-run.mjs'
-import { showResult } from '../../lib/core/ui-kit.mjs'
+import { notify, pageResult } from '../../lib/notice/notify.mjs'
 import { createModelLoader, viewsSetter } from '../../lib/launch/local-models.mjs'
 import { launchModelView, pickedModel, remoteLaunchModelChoice } from '../../lib/launch/remote-launch-models.mjs'
 import { defaultPartnerName } from '../../lib/partner/partner.mjs'
@@ -34,6 +34,7 @@ import { FP_SHOW_POLL_MS, createFpShowFlow, newFpShowState } from '../../lib/dev
 import { CLOUD_KEY_KEEP_MS, CLOUD_LEAVE_TEXT, createMobileCloud } from '../../lib/mobile/mobile-cloud.mjs'
 import { startCloudPoll } from '../../lib/account/cloud-invite.mjs'
 import { pageScreen } from '../../shells/page-screen.mjs'
+import { latestCall } from '../../lib/core/latest-call.mjs'
 import { buildLogView } from '../../lib/update/changelog.mjs'
 import { openPlayStore, playUpdateView } from '../../lib/update/play-update.mjs'
 import {
@@ -60,7 +61,7 @@ import { createLeaveAsk } from '../../lib/mobile/mobile-nav.mjs'
 import { followSelfRename } from '../../lib/device/device-rename.mjs'
 import {
   setFgListener, info, nav, fourthSt, fourthNav, me, prefs, friends, nodeOrder, nodeNames, nodeCloudOnline, devPrefs,
-  notifyResult, core, setKeyBackGuard, go, goTab, fourthKeepMs, setFourthKeepMs, setCheckFourth, releasesHook, readVoices
+  core, setKeyBackGuard, go, goTab, fourthKeepMs, setFourthKeepMs, setCheckFourth, releasesHook, readVoices
 } from './boot.mjs'
 
 const { reactive, ref, computed, watch } = Vue
@@ -102,9 +103,9 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
       dn.busy = true; dn.err = ''
       try {
         const r = await knownPeers.rename(node, dn.text)
-        if (!r) { dn.err = KNOWN_TEXT.failed; return }   // 沒拿到成功的回覆：編輯框留著、顯示失敗，不讓人以為改好了
+        if (!r) { dn.err = KNOWN_TEXT.failed; return }
         Object.assign(dn, { node: '', text: '', err: '' })
-        if (node === info.node) followSelfRename({ info, core, me }, { name: r.name, self_renamed: r.selfRenamed === true, window_name: r.windowName, window_rename_failed: r.windowRenameFailed }, notifyResult)   // 改的是這支手機：本機視窗名 Rust 也換了，畫面就地跟上
+        if (node === info.node) followSelfRename({ info, core, me }, { name: r.name, self_renamed: r.selfRenamed === true, window_name: r.windowName, window_rename_failed: r.windowRenameFailed }, pageResult)
         await Promise.allSettled([core.refreshRoster(), loadKnown()])
       } catch (e) { console.info('[ASN] 改名沒成功', String(e?.message ?? e)); dn.err = renameErrorText(e) } finally { dn.busy = false }
     }
@@ -263,16 +264,14 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
         cloudStop?.(); cloudStop = startCloudPoll({ load: () => cloud.load(), screen: pageScreen })
       } else if (old === 'cloud') {
         cloudStop?.(); cloudStop = null
-        void cloud.leave().then(() => { if (cloudSt.msg) showResult('fail', cloudSt.msg) })   // 頁面已關：丟金鑰、清不掉的提示改用一句話提示
+        void cloud.leave().then(() => { if (cloudSt.msg) notify('page_failed', { text: cloudSt.msg }) })
       }
     })
-    setFourthKeepMs(() => (cloudSt.created ? CLOUD_KEY_KEEP_MS : FOURTH_KEEP_MS))   // 金鑰還在畫面上時，內頁切走後最多留 30 分鐘
+    setFourthKeepMs(() => (cloudSt.created ? CLOUD_KEY_KEEP_MS : FOURTH_KEEP_MS))
     setCheckFourth(() => { if (cloudSt.created && fourthExpired(fourthSt.fourth, Date.now(), CLOUD_KEY_KEEP_MS)) cloud.markExpired(); return fourthNav.check(fourthKeepMs()) })
     document.addEventListener('visibilitychange', () => { if (!document.hidden) cloud.onVisible() })
-    // 設備與帳號（#268）開的是名單設備卡「選項」的同一頁（先看設備列表），其他分類開該分類的內頁；浮層開著時不開（lib/mobile/mobile-nav.mjs 擋）
     const openSetting = key => { if (ACCT_SETTING_KEYS.includes(key)) void openAcct({ tab: key }); else askBeforeLeave(settingPage(key), () => fourthNav.openPage(settingPage(key))) }
     const about = computed(() => aboutView({ deviceName: info.window_name }))
-    // 登入頁（含授權網址）交給系統開；成功回空字串，失敗回要給人看的白話。log 只記原因、網址一律遮掉（登入網址與代碼不進 log）
     const openLoginPage = async (url, failText) => {
       try { await openLink(url); return '' } catch (e) { console.info('[ASN] 開啟登入頁失敗', String(e?.message ?? e).split(url).join('（網址略）')); return failText }
     }
@@ -285,7 +284,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
       voiceVoices.value = null; voiceVoicesFailed.value = false
       try { const r = await readVoices(); voiceVoicesFailed.value = !!r?.error; voiceVoices.value = phoneVoices(r?.voices) } catch (e) { console.info('[ASN] 讀聲音清單沒成功', String(e?.message ?? e)); voiceVoicesFailed.value = true; voiceVoices.value = [] }
     }
-    watch(settingCat, c => { if (c === 'voice') void loadVoiceVoices() })
+    watch(settingCat, c => { if (c === 'notify') void loadVoiceVoices() })
     const setVoicePref = patch => { prefs.voice = normalizeVoicePrefs({ ...prefs.voice, ...patch }) }
     const lookList = lookItems(capsAndroid, LOOK_CUSTOM.mobile), lookLayout = ATTRS_ANDROID.layout, setSkin = k => { prefs.skin = k }, fixedLook = MOBILE_FIXED_LOOK
     const updateList = PLAY_ITEMS, updateLayout = ATTRS_ANDROID.layout
@@ -346,21 +345,17 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     const lchFormErr = computed(() => (lch.node ? launchFormError(lch, lchElig.value, lchCheck.value) : ''))
     const lchPickErr = computed(() => (lch.node ? launchPickError(lch, lchElig.value, lchCheck.value) : ''))
     function pickLaunchVendor(v) { if (v.disabled) return; Object.assign(lch, { vendor: v.id, profile: v.profileId, piModel: '', model: '' }) }
-    let lchRun = 0, lchDone
-    async function loadLaunchers({ keep = false } = {}) {
-      const run = ++lchRun
+    const loadLatest = latestCall({
+      fetch: () => mobileLaunchApi.launchers(),
+      apply: got => { lchData.machines = machinesByNode(got); lchData.loaded = true },
+      fail: (e, { keep }) => {
+        if (keep && lchData.loaded) { console.info('[ASN] 各台電腦的設定重查失敗，沿用上次的', String(e?.message ?? e)); return }
+        lchData.loaded = false; lchData.error = launchErrorText(e)
+      },
+    })
+    function loadLaunchers({ keep = false } = {}) {
       lchData.error = ''
-      return (lchDone = (async () => {
-        try {
-          const got = await mobileLaunchApi.launchers()
-          if (run !== lchRun) return lchDone
-          lchData.machines = machinesByNode(got); lchData.loaded = true
-        } catch (e) {
-          if (run !== lchRun) return lchDone
-          if (keep && lchData.loaded) { console.info('[ASN] 各台電腦的設定重查失敗，沿用上次的', String(e?.message ?? e)); return }
-          lchData.loaded = false; lchData.error = launchErrorText(e)
-        }
-      })())
+      return loadLatest({ keep })
     }
     function pickLaunchDevice(node) {
       if (!launchEligibility(node, lchCtx.value).ok) return
@@ -393,7 +388,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     const lchDraft = computed(() => lchStep.value > 1)
     const lchCanNext = computed(() => !!lch.node && (lchStep.value === 1 ? lchElig.value.ok : !lchPickErr.value))
     function nextLaunch() { if (!lchCanNext.value || fourthPage.value?.kind !== 'launch' || lchStep.value === 3) return; lch.error = ''; fourthNav.pushLayer(launchPage(lchStep.value + 1)) }
-    const lchProgress = computed(() => (lch.phase === 'form' ? null : { vphase: lch.vphase, text: lch.text, stopped: lch.stopped, reached: lch.reached }))
+    const lchProgress = computed(() => (lch.phase === 'form' ? null : { vphase: lch.vphase, text: lch.text, stopped: lch.stopped, reached: lch.reached, stuck: lch.stuck ?? '', canCancel: lch.canCancel === true, cancelling: lch.cancelling === true }))
     const lchActions = computed(() => (lchProgress.value ? launchStage({ progress: lchProgress.value }).actions : []))
     const lchChips = computed(() => launchChips({ device: lch.deviceLabel, vendor: lchRow.value?.label, model: lch.piModel || lchModel.value.models?.find(m => m.id === lch.model)?.label, name: lch.name }))
     const closeLaunch = () => fourthNav.closePage()

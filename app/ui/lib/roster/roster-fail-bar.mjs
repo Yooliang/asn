@@ -1,10 +1,4 @@
-// 「這台的夥伴名單傳不上去」橫幅（#2504）：位置 C（視窗頂端橫幅），和「需要重新登入」「有新版」同一條橫幅帶。
-// 橋（Rust）連續上傳失敗滿 5 分鐘才算失敗，成功一次就恢復；畫面只讀橋的狀態（bridgeApi.status 的 roster_fail），不自己判斷時間。
-// 名單上傳只有電腦版的橋在做，手機沒有這條路，所以只有電腦的 list.html 掛這個元件。
-// 這個檔在 node 也要能載入（測試）：不取用 Vue；元件只用物件寫法，判斷邏輯與畫面分開。
-import { AsnButton, AsnNote } from '../core/ui-kit.mjs'
 
-/** 橫幅文字：講發生什麼、影響什麼、ASN 會做什麼（開發紀律第四節；原文只進 log） */
 export const ROSTER_FAIL_TEXT = '這台的夥伴名單暫時傳不上去，手機和別台可能看不到這台的夥伴。ASN 會繼續自動重試，也可以現在按「重試」。'
 export const ROSTER_FAIL_ACTION = '重試'
 export const ROSTER_FAIL_ACTION_BUSY = '重試中…'
@@ -47,18 +41,4 @@ export function createRosterFailWatch({ status, retry, reactive = x => x, delay 
     return st.show
   }
   return { st, refresh, retry: doRetry }
-}
-
-export const RosterFailBar = {
-  name: 'RosterFailBar',
-  components: { AsnNote, AsnButton },
-  props: {
-    show: { type: Boolean, default: false },
-    retrying: { type: Boolean, default: false },
-  },
-  emits: ['retry'],
-  setup() {
-    return { ROSTER_FAIL_TEXT, ROSTER_FAIL_ACTION, ROSTER_FAIL_ACTION_BUSY }
-  },
-  template: `<asn-note v-if="show" kind="warn" banner>{{ ROSTER_FAIL_TEXT }}<template #action><asn-button level="text" :disabled="retrying" @click="$emit('retry')">{{ retrying ? ROSTER_FAIL_ACTION_BUSY : ROSTER_FAIL_ACTION }}</asn-button></template></asn-note>`,
 }

@@ -31,8 +31,8 @@ const render = (catKey, layout) => {
   try { return m.container.innerHTML } finally { m.unmount() }
 }
 
-const SIMPLE_PAGES = ['look', 'notify', 'update', 'about', 'advanced', 'advanced:claude', 'me:avatar-style', 'cloud']
-const STACK_MARK = { look: '.m-card', notify: '.m-card.asn-notify-card.is-stack', update: '.m-card', about: '.m-card', advanced: '.m-dv-list', 'advanced:claude': 'h3.dv-name', 'me:avatar-style': '.avs-page.is-stack', cloud: '.m-card.m-cloud' }
+const SIMPLE_PAGES = ['look', 'notify', 'update', 'about', 'advanced', 'advanced:claude', 'me:avatar-style']
+const STACK_MARK = { look: '.m-card', notify: '.asn-notify-card.is-stack', update: '.m-card', about: '.m-card', advanced: '.m-dv-list', 'advanced:claude': 'h3.dv-name', 'me:avatar-style': '.avs-page.is-stack' }
 
 const has = (html, selector) => {
   const m = mountComponent({ template: `<div v-html="html"></div>`, props: { html: String } }, { html })
@@ -63,7 +63,7 @@ test('設定面板的版面值不認得就當 split，不會畫出半套', () =>
 })
 
 test('窄版設定分類：電腦比手機多視窗與系統匣、啟動設定、用量三類（語音 #2304 起兩邊都有）；手機的清單與手機現有的一模一樣', () => {
-  assert.deepEqual(narrowSettingKeys(PHONE), MOBILE_SETTING_KEYS)
+  assert.deepEqual(narrowSettingKeys(PHONE), MOBILE_SETTING_KEYS.filter(k => k !== 'cloud'))
   assert.deepEqual(narrowOnlySettingKeys(DESKTOP), NARROW_ONLY)
   assert.deepEqual(narrowOnlySettingKeys(PHONE), [])
   assert.deepEqual(narrowSettingKeys(DESKTOP).filter(k => !MOBILE_SETTING_KEYS.includes(k)), NARROW_ONLY)
@@ -111,9 +111,9 @@ test('層數、標題、第 4 格分頁字：電腦限定的類各一層、標�
 test('面板屬性：設定的內頁帶 stack 版面、標題留空（標題在第 4 格）；不是設定的頁、手機收不到的頁沒有面板', () => {
   const desk = { title: '', layout: 'stack', phone: false, dev: '' }
   assert.deepEqual(narrowPanelProps({ kind: 'setting', cat: 'look' }, DESKTOP), { catKey: 'look', ...desk })
-  assert.deepEqual(narrowPanelProps({ kind: 'setting', cat: 'voice' }, DESKTOP), { catKey: 'voice', ...desk })
+  assert.deepEqual(narrowPanelProps({ kind: 'setting', cat: 'notify' }, DESKTOP), { catKey: 'notify', ...desk })
   assert.deepEqual(narrowPanelProps({ kind: 'setting', cat: 'advanced:claude' }, PHONE), { catKey: 'advanced:claude', ...desk, phone: true })
-  assert.deepEqual(narrowPanelProps({ kind: 'setting', cat: 'voice' }, PHONE), { catKey: 'voice', ...desk, phone: true })
+  assert.deepEqual(narrowPanelProps({ kind: 'setting', cat: 'notify' }, PHONE), { catKey: 'notify', ...desk, phone: true })
   assert.equal(narrowPanelProps(guidePage('start'), DESKTOP), null)
   assert.equal(narrowPanelProps(null, DESKTOP), null)
 })
@@ -165,11 +165,12 @@ test('借第 4 格：沒說是不是手機就是電腦；第 4 格的字用同�
 const notifyPage = (props, st = {}) => mountComponent(SettingsPanel, { st: { ...ST, ...st }, catKey: 'notify', ...props })
 const npBox = m => m.find(`[role="switch"][aria-label="${NOW_PLAYING_TEXT.label}"]`)
 
-test('正在聽的歌：窄版（stack）放在「提醒與聲音」頁，連同說明；寬版（split）不放，仍在個人頁', () => {
+test('正在聽的歌：窄版（stack）放在「提醒與聲音」頁，連同說明；寬版（split）不放，仍在個人頁', async () => {
   const narrow = notifyPage({ layout: 'stack' })
   try {
     assert.ok(npBox(narrow), '窄版的提醒與聲音頁要有這個開關')
-    assert.ok(narrow.container.textContent.includes(NOW_PLAYING_TEXT.note), '連說明一起')
+    await narrow.trigger(narrow.find(`.asn-help[aria-label="${NOW_PLAYING_TEXT.label}說明"]`), 'click')
+    assert.ok(narrow.container.textContent.includes(NOW_PLAYING_TEXT.note), '連說明一起（收在「？」裡）')
     assert.equal(npBox(narrow).getAttribute('aria-checked'), 'false')
   } finally { narrow.unmount() }
   for (const props of [{}, { layout: 'split' }]) {

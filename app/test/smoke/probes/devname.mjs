@@ -103,7 +103,7 @@ export const devnameProbeSource = ({ devname, skin = '' }) => `(async () => {
         if (!document.querySelector('.m-dv-headtx .m-title')?.textContent.includes(${JSON.stringify(NAME_M)})) return { ok: false, why: '改名失敗，名字不該變' };
         return { ok: true, why: '' };
       }
-      const toast = await wait(() => { const t = document.querySelector('.asn-toast'); return t && t.textContent.includes('寄信時用的名字沒有換成功') ? t : null }, 40);
+      const toast = await wait(() => { const t = document.querySelector('.asn-note-banner'); return t && t.textContent.includes('寄信時用的名字沒有換成功') ? t : null }, 40);
       await sleep(200);
       if (!check) return { ok: true, why: '' };
       if (!toast) return { ok: false, why: '名字被規則擋下，畫面沒有說明' };
@@ -139,7 +139,7 @@ export const devnameProbeSource = ({ devname, skin = '' }) => `(async () => {
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         return !!hit && (hit === e || e.contains(hit));
       };
-      const note = await wait(() => [...document.querySelectorAll('.asn-toast.k-fail')].find(shown), 60);
+      const note = await wait(() => [...document.querySelectorAll('.asn-note-banner.asn-note-warn')].find(shown), 60);
       await sleep(300);
       if (!check) return { ok: true, why: '' };
       if (!note || !note.textContent.includes('寄信時用的名字沒有換成功')) return { ok: false, why: '對齊換不成時，沒有出現結果提示：' + (note?.textContent ?? '') };
@@ -160,16 +160,9 @@ export const devnameProbeSource = ({ devname, skin = '' }) => `(async () => {
 const SKINS = [['', ''], ['modern', '-modern'], ['line', '-line']]
 const wide = k => k === 'd-devices' || k === 'd-note' || k === 'o-offline'
 const scenarios = SKINS.flatMap(([skin, suffix]) => [
-  ['m-devices', 'pages/m/m.html', '#app.m .m-row-btn'],
-  ['m-me', 'pages/m/m.html', '#app.m .m-row-btn'],
-  ['m-me-page', 'pages/m/m.html', '#app.m .m-row-btn'],
-  ['m-rename', 'pages/m/m.html', '#app.m .m-row-btn'],
-  ['m-rename-fail', 'pages/m/m.html', '#app.m .m-row-btn'],
-  ['m-rename-blocked', 'pages/m/m.html', '#app.m .m-row-btn'],
   ['d-devices', 'pages/list/list.html', '#app.win'],
   ['d-note', 'pages/list/list.html', '#app.win'],
   ['o-offline', 'pages/onboard/onboard.html', '#app.win'],
-  ['mo-offline', 'pages/m/m.html', '.onboard-form'],
 ].map(([kind, page, ready]) => ({
   name: `devname-${kind}${suffix}`, page, width: wide(kind) ? 1100 : 412, height: wide(kind) ? 700 : 800,
   state: { signedIn: true, devname: kind, ...(skin ? { skin } : {}) }, ready, probe: { devname: kind, skin }, shot: `devname-${kind}${suffix}.png`,

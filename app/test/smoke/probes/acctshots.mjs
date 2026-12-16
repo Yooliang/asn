@@ -1,27 +1,19 @@
-// 冒煙探測「帳號頁左右分欄」（probe.acctshots，#2698）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-// 一份假資料把議題裡的每一種畫面都放進去：兩種額度（圓環＋5 小時橫條，紅／橘／綠各一）、只有一種額度（Codex 30 天）、
-// 讀不到（灰色虛線圈）、已重置待更新（灰色虛線圈）、名字很長的設備、離線的設備、「N 天前」標籤在讀額度的那台。
-// 三套外觀 × 電腦／手機（390 寬）共六張截圖；探測量的是：圓環顏色（各外觀的設計稿值）、橫條 80% 寬置中、標頭分隔線橫貫整張卡、
-// 長名字截斷加省略號而「N 天前」和鈕都完整在卡片裡且不互相壓到、標頭沒有「使用中」「開放查詢」、畫面上沒有「額度回報」。
-// 探測原始碼是字串，裡面不寫反斜線
-import { CATCH_END_JS, SLEEP_JS, VIS_OFFSET_JS, openSettingRowJs } from '../smoke-probe-js.mjs'
-import { officeNode, staleNode, toMinute } from '../smoke-roster.mjs'
+import { CATCH_END_JS, SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
+import { toMinute } from '../smoke-roster.mjs'
 
 export const LONG_NAME = '第三會議室旁邊靠窗戶那台很久沒有關機也沒有重新開機過的展示用測試電腦'
-// 各外觀圓環的三個顏色（設計稿的值）：綠／橘／紅
 const COLORS = {
   aero: { ok: 'rgb(60, 181, 33)', mid: 'rgb(240, 160, 32)', low: 'rgb(217, 48, 43)' },
   modern: { ok: 'rgb(58, 167, 109)', mid: 'rgb(224, 160, 48)', low: 'rgb(196, 70, 61)' },
   line: { ok: 'rgb(31, 157, 85)', mid: 'rgb(224, 160, 48)', low: 'rgb(196, 70, 61)' },
 }
 
-export const acctshotsProbeSource = ({ acctshots, skin }) => `(async () => {
+export const acctshotsProbeSource = ({ skin }) => `(async () => {
   try {
   ${SLEEP_JS}
   ${VIS_OFFSET_JS}
-  const mobile = ${JSON.stringify(acctshots)} === 'mobile', open = ${mobileOpen(acctshots)}, want = ${JSON.stringify(COLORS[skin || 'aero'])}, LONG = ${JSON.stringify(LONG_NAME)};
-  ${openSettingRowJs()}
-  const root = mobile ? '.m-dv-my' : '.dv-my';
+  const want = ${JSON.stringify(COLORS[skin || 'aero'])}, LONG = ${JSON.stringify(LONG_NAME)};
+  const root = '.dv-my';
   let cards = [];
   for (let i = 0; i < 80; i++) { cards = [...document.querySelectorAll(root + ' .asn-acct')].filter(vis); if (cards.length >= 5) break; await sleep(100) }
   if (cards.length !== 5) return { ok: false, why: '帳號卡應有 5 張，現在 ' + cards.length };
@@ -42,7 +34,7 @@ export const acctshotsProbeSource = ({ acctshots, skin }) => `(async () => {
     const r = ring(c);
     if (!r || r.getAttribute('role') !== 'img' || !(r.getAttribute('aria-label') ?? '').trim()) return { ok: false, why: who + ' 的圓環沒有文字替代' };
     const rr = r.getBoundingClientRect();
-    if (Math.abs(rr.width - (mobile ? 68 : 76)) > 0.6) return { ok: false, why: who + ' 的圓環寬 ' + Math.round(rr.width) + '，應為 ' + (mobile ? 68 : 76) };
+    if (Math.abs(rr.width - 76) > 0.6) return { ok: false, why: who + ' 的圓環寬 ' + Math.round(rr.width) + '，應為 76' };
   }
   // 兩種額度：圓環放每週、5 小時是橫條（寬 80% 置中、字撐滿整格）；剩不到三成橘、不到一成紅、數字照寫
   const a = card('alpha'), b = card('beta');
@@ -76,7 +68,6 @@ export const acctshotsProbeSource = ({ acctshots, skin }) => `(async () => {
   const label = longRow.querySelector('.asn-acct-devlabel'), age = longRow.querySelector('.asn-acct-age'), btn = longRow.querySelector('.dv-devbtn'), k = a.getBoundingClientRect();
   if (!label.textContent.includes(LONG)) return { ok: false, why: '長名字的文字被改掉了（應完整留在標記裡、用省略號顯示）' };
   if (getComputedStyle(label).textOverflow !== 'ellipsis' || getComputedStyle(label).whiteSpace !== 'nowrap') return { ok: false, why: '長名字不是「不換行、截斷加省略號」' };
-  if (mobile && label.scrollWidth <= label.clientWidth) return { ok: false, why: '手機上名字這麼長應該被截斷（加省略號）' };
   if (!age || !/^[0-9]+ (分鐘|小時|天)前$/.test(age.textContent.trim())) return { ok: false, why: '讀額度的那台沒有「N 天前」標籤：' + (age?.textContent ?? '沒有') };
   const boxes = [label, age, btn].map(x => x.getBoundingClientRect());
   for (const r of boxes) if (r.right > k.right + 0.5 || r.left < k.left - 0.5) return { ok: false, why: '長名字那列有東西超出帳號卡' };
@@ -86,23 +77,14 @@ export const acctshotsProbeSource = ({ acctshots, skin }) => `(async () => {
   const off = rowOf(b, '書房電腦');
   if (!off || off.querySelector('.dv-devbtn').textContent.trim() !== '離線中') return { ok: false, why: '離線的書房電腦那一列應是「離線中」：' + (off?.textContent ?? '沒有這一列') };
   if (document.querySelector(root).textContent.includes('額度回報')) return { ok: false, why: '畫面上不該再有「額度回報」' };
-  return { ok: true, why: (mobile ? '手機' : '電腦') + '：5 張卡，圓環與橫條的顏色、80% 寬、長名字截斷、離線中、N 天前都對' };
+  return { ok: true, why: '電腦：5 張卡，圓環與橫條的顏色、80% 寬、長名字截斷、離線中、N 天前都對' };
   ${CATCH_END_JS}`
 
-// 手機要先從設定點進「帳號」；電腦直接就在頁上
-const mobileOpen = acctshots => JSON.stringify(acctshots === 'mobile' ? '帳號' : '')
-
-// 手機寬：復古 Aero 用 390（設計稿的寬度；ui-shots 本來就有這一組）；現代、LINE 用 412——
-// 多開 390 寬的現代、LINE 兩組，會讓 ui-shots 的 --limit 60 輪替擠掉設定頁情境（ui-shots-diff.test.mjs 的「設定頁至少 8 個」）。390 寬的現代、LINE 截圖用 smoke 工具臨時改寬度拍
-const MOBILE_WIDTH = { aero: 390, modern: 412, line: 412 }
 const SKINS = [['aero', ''], ['modern', 'modern'], ['line', 'line']]
 const scenarios = SKINS.flatMap(([name, skin]) => [
   { name: `acct-shot-${name}-desktop`, page: 'pages/list/list.html', width: 1100, height: 1500, state: { signedIn: true, devicesPage: true, localAcct: true, roster: true, acctshots: 'desktop', ...(skin ? { skin } : {}) }, ready: '#app.win .dv-my .asn-acct', probe: { acctshots: 'desktop', skin: name }, shot: `acct-${name}-desktop.png` },
-  { name: `acct-shot-${name}-mobile`, page: 'pages/m/m.html', width: MOBILE_WIDTH[name], height: 1900, state: { signedIn: true, mnoself: 'android', acctshots: 'mobile', ...(skin ? { skin } : {}) }, ready: '#app.m .m-row-btn', probe: { acctshots: 'mobile', skin: name }, shot: `acct-${name}-mobile.png` },
 ])
 
-// 這份假資料的帳號：alpha（每週 3% 紅＋5 小時 58% 綠，長名字那台讀的）、beta（每週 48% 綠＋5 小時 22% 橘，辦公室讀的）、
-// gamma（讀不到額度）、delta（兩條都已重置、等下次回報）、Codex 的 epsilon（只有 30 天這一條）
 const acctRow = (vendor, account, plan, seenNode, readAt, nodes, windows) => ({ vendor, account, plan, seen_at: readAt, seen_node: seenNode, nodes, windows })
 const node = (id, readAt, current = false) => ({ node: id, current, reported_at: readAt })
 const win = (now, name, pct, aheadMs, readAt, readNode) => ({ name, left_pct: pct, resets_at: toMinute(now + aheadMs), read_at: readAt, read_node: readNode })
@@ -139,13 +121,6 @@ export default {
     const kind = scenario.state?.acctshots
     if (!kind) return undefined
     const now = Date.now(), roster = acctshotsRoster(now)
-    if (kind === 'desktop') {
-      return { acct_roster: roster, relay_list: { members: members() }, claude_accounts_list: [{ email: 'beta@example.com', plan: 'claude_max', current: true }] }
-    }
-    const read = toMinute(now - 5 * 60_000)
-    const acct = (email, current = false) => ({ vendor: 'claude', email, plan: 'claude_max', current })
-    const four = cur => ['alpha', 'beta', 'gamma', 'delta'].map(n => acct(n + '@example.com', n === cur))
-    const list = { by: 'node', values: { Q: { ...officeNode(now), accounts: four('beta') }, S: { asn_online: true, reported_at: read, accounts: four('alpha') }, R: { ...staleNode(now), accounts: four('') } }, fallback: null }
-    return { android_acct_roster: roster, android_acct_list: list, relay_list: { members: members() } }
+    return { acct_roster: roster, relay_list: { members: members() }, claude_accounts_list: [{ email: 'beta@example.com', plan: 'claude_max', current: true }] }
   },
 }

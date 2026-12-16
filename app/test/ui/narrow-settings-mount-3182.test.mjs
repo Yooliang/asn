@@ -46,14 +46,14 @@ test('面板屬性帶「是不是手機」：phone=true 的提醒與聲音頁沒
     const props = narrowPanelProps(page, { phone })
     assert.equal(props.phone, phone)
     const m = mountComponent(SettingsPanel, { st, meAv: '', ...props })
-    try { assert.equal(m.container.textContent.includes(NOW_PLAYING_TEXT.note), there) } finally { m.unmount() }
+    try { assert.equal(m.find(`[role="switch"][aria-label="${NOW_PLAYING_TEXT.label}"]`) !== null, there) } finally { m.unmount() }
   }
 })
 
-test('電腦窄版：只有雲端、更新、關於沿用電腦原頁，其他（含某一台設備的詳情）照手機；手機本身一律手機版面', async () => {
+test('電腦窄版：只有更新、關於沿用電腦原頁，其他（含某一台設備的詳情）照手機；手機本身一律手機版面', async () => {
   const layoutOf = (page, ctx) => narrowPanelProps(page, ctx).layout
   const setting = cat => ({ kind: 'setting', cat })
-  assert.deepEqual(['cloud', 'update', 'about'].map(c => layoutOf(setting(c), {})), ['split', 'split', 'split'])
+  assert.deepEqual(['update', 'about'].map(c => layoutOf(setting(c), {})), ['split', 'split'])
   assert.deepEqual(['me', 'look', 'notify', 'advanced'].map(c => layoutOf(setting(c), {})), ['stack', 'stack', 'stack', 'stack'])
   assert.deepEqual([layoutOf(acctPage(), {}), layoutOf(acctPage('W'), {}), layoutOf(acctPage('W'), { acctTab: 'accounts' })], ['stack', 'stack', 'stack'])
   assert.equal(layoutOf(setting('about'), { phone: true }), 'stack')
@@ -95,9 +95,9 @@ test('窄版看某一台設備時，內頁左上返回鈕旁寫那台的名字�
 
 test('窄版設定首頁的列：電腦的全部分類照順序，有圖示名與摘要；手機只有手機那幾類', () => {
   const rows = narrowSettingRows(key => `${key} 摘要`)
-  assert.deepEqual(rows.map(r => r.key), ['me', 'devices', 'accounts', 'advanced', 'cloud', 'look', 'notify', 'voice', 'window', 'launch', 'usage', 'update', 'about'])
+  assert.deepEqual(rows.map(r => r.key), ['me', 'devices', 'accounts', 'advanced', 'look', 'notify', 'notices', 'window', 'launch', 'usage', 'update', 'about'])
   assert.ok(rows.every(r => r.title && r.icon && r.lic && r.summary === `${r.key} 摘要`))
-  assert.ok(narrowSettingRows(() => '', { phone: true }).some(r => r.key === 'voice'), '#2304 手機有語音類')
+  assert.ok(narrowSettingRows(() => '', { phone: true }).some(r => r.key === 'notify'), '#2304 手機的語音設定併在提醒與聲音')
   for (const k of ['window', 'launch', 'usage']) assert.ok(!narrowSettingRows(() => '', { phone: true }).some(r => r.key === k), k)
 })
 
@@ -152,8 +152,8 @@ const view = () => {
 test('窄版設定首頁點一類：開第 4 格；設備、帳號走同一個內頁並帶上方切換', () => {
   const t = view()
   try {
-    t.v.openCat('voice')
-    assert.deepEqual([t.v.panel.value.catKey, t.v.seg.value, t.st.fourth.page.kind], ['voice', false, 'setting'])
+    t.v.openCat('notify')
+    assert.deepEqual([t.v.panel.value.catKey, t.v.seg.value, t.st.fourth.page.kind], ['notify', false, 'setting'])
     t.v.openCat('accounts')
     t.history.flush()
     assert.deepEqual([t.v.panel.value.catKey, t.v.seg.value, t.v.acctTab.value], ['accounts', true, 'accounts'])
@@ -235,8 +235,8 @@ test('首頁清單與設備帳號切換是手機和電腦共用的元件', async
     await s.trigger(s.find('[data-tab="accounts"]'), 'click')
     assert.deepEqual(s.emitted('pick'), [['accounts']])
   } finally { s.unmount() }
-  const phone = read('../../ui/pages/m/m.html'), desk = read('../../ui/pages/list/list.html')
-  for (const html of [phone, desk]) for (const tag of ['<asn-setting-home ', '<asn-acct-tabs ']) assert.equal(html.split(tag).length - 1, 1, tag)
+  const desk = read('../../ui/pages/list/list.html')
+  for (const html of [desk]) for (const tag of ['<asn-setting-home ', '<asn-acct-tabs ']) assert.equal(html.split(tag).length - 1, 1, tag)
 })
 
 test('名單頁接線：第 4 格掛面板與個人頁資料、首頁用手機清單、手機樣式跟著開、分頁字帶未讀數', () => {

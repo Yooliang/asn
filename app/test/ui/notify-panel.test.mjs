@@ -10,8 +10,7 @@ import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB } from '../../ui/shells/platform-attrs.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
-import { COLS, colOf, parsePlatform, parseList } from '../settings-list-check.mjs'; import { jsSource } from '../helpers/js-module.mjs'
-
+import { COLS, colOf, parsePlatform, parseList } from '../settings-list-check.mjs'
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const PLATFORMS = [['desktop', capsDesktop, ATTRS_DESKTOP, COLS.desktop], ['android', capsAndroid, ATTRS_ANDROID, COLS.mobile], ['web', capsWeb, ATTRS_WEB, COLS.web]]
 const SKINS = ['aero', 'modern', 'line']
@@ -27,7 +26,8 @@ for (const [pname, caps, attrs] of PLATFORMS) {
       try {
         m.document.documentElement.setAttribute('data-skin', skin)
         const switches = m.findAll('[role="switch"]')
-        assert.deepEqual(switches.map(l => l.textContent.trim()), items.map(i => i.label), '每一項一個開關，順序照 notifyItems')
+        assert.deepEqual(m.findAll('.asn-row-label > span').map(l => l.textContent.trim()), items.map(i => i.label), '每一項一列，標題照 notifyItems 的順序')
+        assert.equal(switches.length, items.length, '每一列一個開關')
         assert.equal(m.findAll('input[type="checkbox"]').length, 0, '不再用勾選框')
         items.forEach((it, i) => { const want = it.kind === 'toggle' ? VALUES[it.key] : pushOn.checked; assert.equal(switches[i].getAttribute('aria-checked'), String(want), it.label); assert.equal(switches[i].getAttribute('aria-label'), it.label) })
         if (items.length) assert.ok(m.find(attrs.layout === 'stack' ? '.is-stack' : '.is-split'), '版面類別跟著 layout')
@@ -36,22 +36,25 @@ for (const [pname, caps, attrs] of PLATFORMS) {
   }
 }
 
-test('文字照搬家前：電腦四項、手機兩個震動加推播（字與順序不變）', () => {
+test('文字照搬家前：電腦四項、手機推播加兩個震動（字不變，推播排最前）', () => {
   assert.deepEqual(notifyItems(capsDesktop).map(i => i.label), ['右下角通知', '通知聲音', '震動聲音', '收到檔案聲音'])
   assert.deepEqual(notifyItems(capsDesktop).map(i => i.label), NOTIFY_ITEMS.map(i => i.label))
-  assert.deepEqual(notifyItems(capsAndroid).map(i => i.label), ['對方傳來「震動」時，手機跟著震動', '收到新訊息時輕輕震一下', PUSH_TEXT.label])
+  assert.deepEqual(notifyItems(capsAndroid).map(i => i.label), [PUSH_TEXT.label, '對方傳來「震動」時，手機跟著震動', '收到新訊息時輕輕震一下'])
   assert.deepEqual(notifyItems(capsWeb), [])
   assert.deepEqual(notifyItems(undefined), [])
 })
 
-test('split（電腦）：每項一個開關、沒有卡片與推播說明；stack（手機）：一張卡，推播底下有說明，被拒才有權限提示', () => {
+test('split（電腦）與 stack（手機）同一套段落與列；推播的說明收進「？」，點開才出現', async () => {
   const d = mountComponent(AsnNotifyPanel, { items: notifyItems(capsDesktop), values: VALUES, layout: 'split' })
-  try { assert.equal(d.findAll('[role="switch"].asn-notify-item').length, 4); assert.equal(d.findAll('.m-card').length, 0); assert.equal(d.findAll('.m-fine').length, 0) } finally { d.unmount() }
+  try { assert.equal(d.findAll('[role="switch"].asn-notify-item').length, 4); assert.equal(d.findAll('.m-card').length, 0); assert.equal(d.findAll('.asn-sec').length, 1) } finally { d.unmount() }
   const s = mountComponent(AsnNotifyPanel, { items: notifyItems(capsAndroid), values: VALUES, push: pushSettingView('granted', true), layout: 'stack' })
   try {
-    assert.equal(s.findAll('.m-card.m-form').length, 1)
+    assert.equal(s.findAll('.asn-notify-card.is-stack .asn-sec').length, 1)
     assert.equal(s.findAll('[role="switch"]').length, 3)
-    assert.equal(s.find('.m-fine').textContent, PUSH_TEXT.note)
+    assert.equal(s.findAll('.asn-help').length, 1, '只有推播那一列有說明')
+    assertNoEl(s, '.asn-note')
+    await s.trigger(s.find('.asn-help'), 'click')
+    assert.equal(s.find('.asn-note').textContent.trim(), PUSH_TEXT.note)
     assertNoEl(s, '.m-err')
     assert.equal(s.findAll('.chk').length, 0)
   } finally { s.unmount() }
@@ -60,7 +63,7 @@ test('split（電腦）：每項一個開關、沒有卡片與推播說明；sta
 test('手機推播開關三種狀態：可用（開著）、被拒（開著但提示去系統設定）、不可用（整組不顯示，只剩兩個震動）', () => {
   const mk = view => { const m = mountComponent(AsnNotifyPanel, { items: notifyItems(capsAndroid), values: VALUES, push: view, layout: 'stack' }); return m }
   const ok = mk(pushSettingView('granted', true))
-  try { assert.equal(ok.findAll('[role="switch"]').length, 3); assert.equal(ok.findAll('[role="switch"]')[2].getAttribute('aria-checked'), 'true'); assertNoEl(ok, '.m-err') } finally { ok.unmount() }
+  try { assert.equal(ok.findAll('[role="switch"]').length, 3); assert.equal(ok.findAll('[role="switch"]')[0].getAttribute('aria-checked'), 'true'); assertNoEl(ok, '.m-err') } finally { ok.unmount() }
   const denied = mk(pushSettingView('denied', true))
   try { assert.equal(denied.findAll('[role="switch"]').length, 3); assert.equal(denied.find('.m-err').textContent, PUSH_TEXT.denied); assert.equal(denied.find('.m-err').getAttribute('role'), 'status') } finally { denied.unmount() }
   const none = mk(pushSettingView('unavailable', true))
@@ -77,7 +80,7 @@ test('按開關送對的事件：toggle 帶 { key, on }（兩種版面一樣）�
       const flipped = it => !(it.kind === 'toggle' ? VALUES[it.key] : pushOn.checked)
       const want = items.filter(it => it.kind === 'toggle').map(it => [{ key: it.key, on: flipped(it) }])
       assert.deepEqual(m.emitted('toggle'), want)
-      if (caps === capsAndroid) assert.deepEqual(m.emitted('push'), [[flipped(items[items.length - 1])]], '推播是最後一項，送它切換後的值')
+      if (caps === capsAndroid) assert.deepEqual(m.emitted('push'), [[flipped(items[0])]], '推播是第一項，送它切換後的值')
       else assert.equal(m.emitted('push').length, 0)
     } finally { m.unmount() }
   }
@@ -130,8 +133,7 @@ test('只關掉 desktopToast（其餘能力照開）：右下角通知那一組�
   const left = notifyItems(off)
   for (const n of need) assert.equal(off[n], false, `只關了 ${n}`)
   assert.equal(left.filter(i => i.token === 'notify').length, 0, '四項右下角通知全部消失')
-  assert.deepEqual(left.map(i => i.token), ['prefs.vibrateNudge', 'prefs.vibrateMsg', 'prefs.push'], '震動與推播還在')
-  // 電腦表只關 desktopToast：整組沒了
+  assert.deepEqual(left.map(i => i.token), ['prefs.push', 'prefs.vibrateNudge', 'prefs.vibrateMsg'],'震動與推播還在')
   assert.deepEqual(notifyItems({ ...capsDesktop, desktopToast: false }).filter(i => i.token === 'notify'), [])
 })
 
@@ -144,77 +146,4 @@ test('版面接線：電腦殼真的掛載，「提醒與聲音」畫成 split�
     assertNoEl(m, '.is-stack')
     assert.equal(m.findAll('.m-check').length, 0)
   } finally { m.unmount() }
-})
-
-const MOBILE_TAG = read('../../ui/pages/m/m.html').match(/<asn-notify-panel\s[^>]*>/)?.[0]
-
-test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給元件；用殼裡同一份接線真的掛載，畫出 is-stack', async () => {
-  const js = jsSource('ui/pages/m/m.js')
-  assert.ok(MOBILE_TAG, 'm.html 找不到 asn-notify-panel')
-  assert.match(MOBILE_TAG, /\s:layout="notifyLayout"/, '手機要傳 :layout（元件預設是 split，沒傳會畫成電腦版面）')
-  assert.equal(/\bnotifyLayout = [^,\n]*?(\w+)\.layout\b/.exec(js)?.[1], 'ATTRS_ANDROID', 'm.js 的 notifyLayout 要取自 ATTRS_ANDROID')
-  assert.match(js, /import \{[^}]*\bATTRS_ANDROID\b[^}]*\} from '\.\.\/\.\.\/shells\/platform-attrs\.mjs'/)
-  assert.match(js, /notifyList = notifyItems\(capsAndroid\)/)
-  assert.equal(ATTRS_ANDROID.layout, 'stack')
-  const m = mountComponent(hostFor(ATTRS_ANDROID.layout).Host)
-  try {
-    assert.ok(m.find('.asn-notify-card.is-stack'), '手機的提醒要帶 is-stack')
-    assertNoEl(m, '.is-split')
-    assert.equal(m.findAll('.chk').length, 0)
-    assert.equal(m.findAll('[role="switch"]').length, 3)
-  } finally { m.unmount() }
-})
-
-// ---- 殼裡的接線：prefs.vibrate*、推播開關 ----
-// 用 m.html 裡真的那一行標籤當樣板；setNotifyPref、setPush 從 m.js 原始碼取出來照原樣執行，所以殼的接線改壞測試會紅。
-function hostFor(layout, pushState = 'granted') {
-  const js = jsSource('ui/pages/m/m.js')
-  const setNotifySrc = /const (setNotifyPref = [^\n]*)/.exec(js)?.[1]
-  const setPushSrc = /setPush: (on => \{[^\n]*?\}),/.exec(js)?.[1]
-  assert.ok(setNotifySrc && setPushSrc, 'm.js 找不到 setNotifyPref／setPush')
-  const calls = []
-  const Host = {
-    components: { AsnNotifyPanel },
-    setup() {
-      const { reactive } = globalThis.Vue
-      const prefs = reactive({ vibrateNudge: true, vibrateMsg: false, push: true })
-      const push = { enable: () => calls.push('enable'), disable: () => { calls.push('disable'); return Promise.resolve() } }
-      const setNotifyPref = new Function('prefs', `const ${setNotifySrc}; return setNotifyPref`)(prefs)
-      const setPushRaw = new Function('prefs', 'push', `return ${setPushSrc}`)(prefs, push)
-      const pushView = reactive(pushSettingView(pushState, true))
-      const setPush = on => { setPushRaw(on); pushView.checked = on }
-      return { prefs, notifyList: notifyItems(capsAndroid), notifyLayout: layout, pushView, setNotifyPref, setPush }
-    },
-    template: MOBILE_TAG.replace(/><\/asn-notify-panel>$/, '>') + '</asn-notify-panel>',
-  }
-  return { Host, calls }
-}
-
-test('殼裡的接線：點震動開關改 prefs.vibrate*；點推播呼叫 setPush（開＝enable、關＝disable 並存 prefs.push）', async () => {
-  const { Host, calls } = hostFor('stack')
-  const m = mountComponent(Host)
-  try {
-    const switches = m.findAll('[role="switch"]')
-    assert.deepEqual(switches.map(b => b.getAttribute('aria-checked')), ['true', 'false', 'true'])
-    await m.trigger(switches[0], 'click')
-    await m.trigger(switches[1], 'click')
-    assert.deepEqual(switches.map(b => b.getAttribute('aria-checked')), ['false', 'true', 'true'])
-    await m.trigger(switches[2], 'click')
-    await m.trigger(switches[2], 'click')
-    assert.deepEqual(calls, ['disable', 'enable'])
-  } finally { m.unmount() }
-})
-
-test('殼裡的接線：prefs 欄位真的被改（vibrateNudge、vibrateMsg、push）', async () => {
-  const js = jsSource('ui/pages/m/m.js')
-  const setNotifySrc = /const (setNotifyPref = [^\n]*)/.exec(js)?.[1]
-  const prefs = {}
-  const setNotifyPref = new Function('prefs', `const ${setNotifySrc}; return setNotifyPref`)(prefs)
-  setNotifyPref({ key: 'vibrateNudge', on: false }); setNotifyPref({ key: 'vibrateMsg', on: true })
-  assert.deepEqual(prefs, { vibrateNudge: false, vibrateMsg: true })
-  const setPushSrc = /setPush: (on => \{[^\n]*?\}),/.exec(js)?.[1]
-  const calls = []
-  const setPush = new Function('prefs', 'push', `return ${setPushSrc}`)(prefs, { enable: () => calls.push('e'), disable: () => { calls.push('d'); return Promise.resolve() } })
-  setPush(true); setPush(false)
-  assert.equal(prefs.push, false); assert.deepEqual(calls, ['e', 'd'])
 })

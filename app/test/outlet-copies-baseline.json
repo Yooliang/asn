@@ -1,4 +1,5 @@
 {
+ ".github/scripts/issue-status.mjs": 1,
  "app/src-tauri/src/accounts/auth_notice.rs": 1,
  "app/src-tauri/src/bridge/directory_snapshot.rs": 1,
  "app/src-tauri/src/bridge/engines/acp_config.rs": 1,
@@ -27,7 +28,6 @@
  "app/src-tauri/src/statusline_restore.rs": 1,
  "app/src-tauri/src/vendors/claude/claude_accounts.rs": 1,
  "app/src-tauri/src/vendors/claude/claude_mod.rs": 1,
- "app/test/ui/urls-sheet-back-2738.test.mjs": 1,
  "app/ui/lib/account/switch-result.mjs": 1,
  "app/ui/lib/chat/chatpane.mjs": 1,
  "app/ui/lib/core/storage-keys.mjs": 1,
@@ -40,7 +40,6 @@
  "app/ui/lib/notice/notice.mjs": 1,
  "app/ui/lib/partner/partner-notice.mjs": 1,
  "app/ui/lib/partner/partner-ops-ui.mjs": 1,
- "app/ui/lib/rooms/group-sheet.mjs": 1,
  "app/ui/parts/phone-frame.mjs": 1,
  "app/ui/lib/settings/settings-panel.mjs": 1,
  "app/ui/lib/tasks/task-manager.mjs": 1,
@@ -58,6 +57,7 @@
  "plugins/pi/index.ts": 1,
  "release/bump.mjs": 1,
  "release/release.mjs": 2,
+ "site_official/public/move-install.sh": 1,
  "supabase/functions/_shared/device_pair.ts": 1,
  "supabase/functions/_shared/device_replace.ts": 1,
  "supabase/functions/_shared/fp_show.ts": 1,
@@ -67,6 +67,6 @@
  "supabase/functions/_shared/rooms.ts": 1,
  "supabase/functions/_shared/secret_remote.ts": 1,
  "supabase/migrations/20261023010000_partner_archive.sql": 1,
- "supabase/migrations/20261124100000_unnamed_device_label.sql": 1,
- "supabase/migrations/20261130600000_partner_ops_partner_id.sql": 1
+ "supabase/migrations/20261130600000_partner_ops_partner_id.sql": 1,
+ "supabase/migrations/20261216200000_bridge_notice_score.sql": 1
 }

@@ -95,7 +95,11 @@ export function resolveTyped(friends, node, typed, { live = false } = {}) {
   return hits.length === 1 ? hits[0] : null
 }
 
-/** 名單上這台電腦有沒有名字相符的好友（線上、離線都算，已封存且離線的除外；剛開的夥伴有沒有出現在名單上） */
+export function resolveNewTyped(friends, node, typed, beforeIds = []) {
+  const before = new Set(beforeIds)
+  return resolveTyped((Array.isArray(friends) ? friends : []).filter(f => f && !before.has(f.id)), node, typed, { live: true })
+}
+
 export const hasTyped = (friends, node, typed) =>
   (Array.isArray(friends) ? friends : []).some(f => f && f.node === node && isPartnerId(f.partnerId) && f.pending !== true && !archivedAway(f) && (sameTyped(f.agent, typed) || sameTyped(f.nick, typed)))
 

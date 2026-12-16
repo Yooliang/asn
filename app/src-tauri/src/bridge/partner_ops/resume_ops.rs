@@ -122,6 +122,10 @@ impl PartnerOps {
                 Some((raw, win_sid))
             })
             .collect();
+        if let Err(why) = crate::launch::resume_name::ensure_not_claude_same(&live, name, sid, crate::launch::resume_name::SAME_FIX_WAKE) {
+            self.log.line(&format!("resume refused: session={sid}, name {name} counts as the same name to Claude as a live window of another session"));
+            return failed(why);
+        }
         let live = crate::launch::resume_name::live_seen_via(crate::bridge::name_gate::display_effective(), live, name, || self.env.known_names());
         if let Err(why) = crate::launch::resume_name::ensure_name_free(&live, name, sid) {
             self.log.line(&format!("resume refused: session={sid}, name {name} is held by a live window of another session"));

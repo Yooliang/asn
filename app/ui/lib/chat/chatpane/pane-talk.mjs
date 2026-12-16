@@ -14,14 +14,14 @@ import { statusTip, tierOf } from '../sent-status.mjs'
 import { githubUrl, refOf, refRange, refTip } from '../msg-ref.mjs'
 import { clearAndFocus, focusCompose, focusComposeNow } from './focus.mjs'
 import { codeOf, copyOut } from '../copy-actions.mjs'
-import { BAR_PRIORITY } from '../../status/bar-status.mjs'
 import { NOTICE_CHAT_LEAD, noticeChatBody, noticeScreen } from '../../notice/notice.mjs'
+import { createJumpLand } from '../jump-land.mjs'
 
 const { nextTick, ref, watch, computed, onBeforeUnmount, onMounted } = Vue
 
 export function usePaneTalk({
   props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice, scrollDown,
-  getKeep, setKeep, setHoldUntil, shotOk, viewer, stepViewer, closeViewer, bar, say, fid, send
+  getKeep, setKeep, setHoldUntil, shotOk, viewer, stepViewer, closeViewer, tell, untell, fid, send
 }) {
     function insertEmo(code) {
       draft.value = (draft.value ? draft.value + ' ' : '') + code
@@ -66,30 +66,34 @@ export function usePaneTalk({
     }
     const cancelReply = () => clearAndFocus(replying, composeEl)
     const msgQuote = m => m?.reply ?? splitQuote(m?.text).quote
-    // 跳轉的提示（找不到、載不到、往前載入中、長按編號的「開啟 GitHub …」）走底部條的固定函式：說完預設 5 秒自己消失，載入中的那一句由來源撤回。
-    // 跳轉類一律不留記錄（record:false）：長按編號的提示 repo 名一長就會超過一行的字數門檻，不能因此寫進對話尾端
-    const noteFor = text => say({ key: 'jump', text, priority: BAR_PRIORITY.other, record: false })
+    const noteFor = text => tell('jump_note', { text })
+    const jumpLand = createJumpLand()
+    onBeforeUnmount(() => jumpLand.stop())
+    watch(() => props.friend?.id, () => jumpLand.stop())
+    const landJump = el => {
+      setHoldUntil(Date.now() + 1500)
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      jumpLand.start(msgsEl.value, el, { onActive: () => setHoldUntil(Date.now() + 400) })
+      el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400)
+    }
     function jumpTo(m, i) {
       const q = msgQuote(m)
       const at = findQuoted(props.log, i, q, { meName: props.me.nick })
       const el = at >= 0 ? msgsEl.value?.querySelector(`[data-i="${at}"]`) : null
       if (!el) { noteFor('找不到原訊息，可能在更早的紀錄。'); return }
-      bar.withdraw('jump')
-      el.scrollIntoView({ block: 'center', behavior: 'smooth' })
-      el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400)
+      untell('jump_note')
+      landJump(el)
     }
-    const flashEl = el => { setHoldUntil(Date.now() + 1500); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400) }
-    // ---- 訊息裡的編號（#1530）：GitHub 開網頁；群組訊息跳到那一則並標亮，還沒載入就先往前載入 ----
+    const flashEl = el => landJump(el)
     const seqEl = n => { const at = props.log.findIndex(m => m?.seq === n); return at >= 0 ? msgsEl.value?.querySelector(`[data-i="${at}"]`) : null }
     async function jumpToSeq(n) {
-      const owner = fid()   // 往前載入要等：手機的窗格跨夥伴重用，載入回來時人可能已經切到另一位，那就不要去標亮新那位的同號訊息
+      const owner = fid()
       let el = seqEl(n)
-      if (el) { bar.withdraw('jump'); flashEl(el); return }
+      if (el) { untell('jump_note'); flashEl(el); return }
       const { hi } = refRange(props.log, props.friend?.lastSeq)
       if (hi && n > hi) { noteFor(`群組裡還沒有第 ${n} 則。`); return }
       if (!props.loadOlder || !props.friend) { noteFor('這則太舊，載不到。'); return }
-      say({ key: 'jump', text: `正在往前載入第 ${n} 則…`, tone: 'working', priority: BAR_PRIORITY.progress, seconds: 0, record: false })
-      // 補載進來的記錄更新不要把畫面拉到底（跟往上捲載入一樣借用 keep；別的載入正在用就不動它）
+      tell('jump_loading', { n })
       const box = msgsEl.value, mine = !getKeep() && !!box
       if (mine) setKeep({ top: box.scrollTop, h: box.scrollHeight })
       let r
@@ -98,7 +102,7 @@ export function usePaneTalk({
       if (mine) setKeep(null)
       if (fid() !== owner) return
       el = seqEl(n)
-      if (el) { bar.withdraw('jump'); flashEl(el) } else noteFor(r?.error ? '載入失敗，請稍後再試。' : '這則太舊，載不到。')
+      if (el) { untell('jump_note'); flashEl(el) } else noteFor(r?.error ? '載入失敗，請稍後再試。' : '這則太舊，載不到。')
     }
     const openRef = ref => {
       if (ref.kind === 'github') {
@@ -257,11 +261,10 @@ export function usePaneTalk({
     }
     onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     const docEl = ref(null)
-    // 訊息內文裡的連結：不在 WebView 導覽，一律交給系統瀏覽器（Rust 端 open_link 再驗一次協定）
-    const copyMsg = m => copyOut(shownBody(m).text)
+    const copyMsg = m => copyOut(shownBody(m).text, { tell })
     const onBodyClick = ev => {
       const code = codeOf(ev?.target)
-      if (code !== null) { ev.preventDefault?.(); void copyOut(code); return }
+      if (code !== null) { ev.preventDefault?.(); void copyOut(code, { tell }); return }
       const r = refOf(ev?.target)
       if (r) { ev.preventDefault?.(); if (pressed) { pressed = false; return } openRef(r); return }
       handleLinkClick(ev, url => openLink(url))

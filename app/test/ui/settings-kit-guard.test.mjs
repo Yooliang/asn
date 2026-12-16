@@ -39,15 +39,15 @@ const deviceDetailSplit = detailPart.slice(detailPart.indexOf('<section class="d
 const replaceStart = detailPart.indexOf('<template v-if="!stack">')
 const deviceReplaceSplit = detailPart.slice(replaceStart, detailPart.indexOf('<template v-else>', replaceStart))
 assert.ok(replaceStart > detailPart.indexOf('<section class="m-dv-node"') && deviceReplaceSplit.includes('dv-replace'), '前提：切得到「換新電腦」電腦版面那一段')
-const peerPart = read('../../ui/parts/known-peers.mjs')   // 「被擋下的提示」「忘記確認框」（#1763 C7b-2a）：電腦版面那一段（AsnPeerBlocked 的 split 與 AsnForgetConfirm），按鈕一顆沒少，只是從 settings-panel 搬進元件
+const peerPart = read('../../ui/parts/known-peers.mjs')
 const peerSplit = peerPart.slice(peerPart.indexOf('<div class="dv-block"'), peerPart.indexOf('<div class="m-dv-block"')) + peerPart.slice(peerPart.indexOf('export const AsnForgetConfirm'))
 assert.ok(peerSplit.includes('dv-reaccept') && peerSplit.includes('forget-cancel'), '前提：切得到被擋下與忘記確認框的電腦版面那一段')
-const accountCard = read('../../ui/parts/account-card.mjs')   // 「帳號卡」（#2698）：帳號頁每台設備那一列的「切換」「重新登入」兩顆鈕從 settings-panel 搬進共用元件（電腦與手機同一份標記）
+const accountCard = read('../../ui/parts/account-card.mjs')
 assert.ok(accountCard.includes('dv-relogin-btn') && accountCard.includes('asn-acct-devrow'), '前提：讀到的是帳號卡元件')
-const accountList = read('../../ui/parts/account-list.mjs')   // 「帳號清單」（#1763 C8a）：帳號頁按廠牌分區的整塊從 settings-panel 搬進共用元件；整塊沒有按鈕（帳號卡的 2 顆已算在上面的 accountCard），這裡只掃舊 class 與裸 <button>，按鈕數與門檻 57 不變
+const accountList = read('../../ui/parts/account-list.mjs')
 assert.ok(accountList.includes('class="dv-my"') && accountList.includes('class="dv-accts"'), '前提：讀到的是帳號清單元件')
-assert.ok(!/<asn-button[\s>]/.test(accountList), '前提：帳號清單元件本身沒有按鈕（按鈕在殼放進 card 插槽的帳號卡裡）')
-const accountActionPart = read('../../ui/parts/account-action.mjs')   // 「帳號動作」（#1763 C8b）：設備列下面重新登入的確認與進度從 settings-panel 搬進共用元件；電腦版面那一段（到手機的 m-dv-setup 之前）有 3 顆共用按鈕（先不要、確認、關閉），只是換地方算
+assert.equal((accountList.match(/<asn-button[\s>]/g) ?? []).length, 4, '#3835 帳號清單元件有手風琴標題與加號（電腦、手機各兩顆共用按鈕）')
+const accountActionPart = read('../../ui/parts/account-action.mjs')
 const accountActionSplit = accountActionPart.slice(accountActionPart.indexOf('<div class="dv-confirm dv-devconfirm"'), accountActionPart.indexOf('<div class="m-dv-setup"'))
 assert.ok(accountActionSplit.includes('dv-prog') && accountActionSplit.includes("$emit('close')") && !accountActionSplit.includes('m-dv-'), '前提：切得到帳號動作元件的電腦版面那一段')
 const DEV_ROW = { key: 'G', label: '舊電腦', self: false, online: true, hidden: false, phone: false }
@@ -80,17 +80,12 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   let devBtns
   try { devBtns = mdl.findAll('button.asn-btn').length; assert.equal(mdl.findAll('button').length, devBtns, '「設備列表」畫出的按鈕全是共用按鈕') } finally { mdl.unmount() }
   assert.equal(devBtns, 4)
-  // 「設備詳情」「換新電腦」搬進 AsnDeviceDetail／AsnDeviceReplace（#1763 C7b-1）：兩段的 <asn-button 字樣一個一個照舊（沒有 v-for 併寫法），
-  // 原本在 settings-panel 的 12 顆（詳情 10 顆：返回 1、額度讀取器 4、改名／顯示回來／移除 5，換新電腦 2）只是換地方算，門檻 57 不放寬
   const moved = ((deviceDetailSplit + deviceReplaceSplit).match(/<asn-button[\s>]/g) ?? []).length
-  assert.equal(moved, 13, '詳情與換新電腦電腦版面共 13 顆共用按鈕（自動換新確認當下，確認鈕放進警示的動作位；同一時間畫面上只有一顆）')
-  // 「被擋下的提示」「忘記確認框」搬進 AsnPeerBlocked／AsnForgetConfirm（#1763 C7b-2a）：原本在 settings-panel 的 3 顆（重新認這台 1、確認框取消與確認 2）只是換地方算，門檻 57 不放寬
+  assert.equal(moved, 14, '詳情與換新電腦電腦版面共 14 顆共用按鈕（自動換新確認當下，確認鈕放進警示的動作位；同一時間畫面上只有一顆）')
   const peerBtns = (peerSplit.match(/<asn-button[\s>]/g) ?? []).length
   assert.equal(peerBtns, 3, '被擋下與忘記確認框電腦版面共 3 顆共用按鈕（搬家前後同數）')
-  // 「帳號卡」搬進 AsnAccountCard（#2698）：原本在 settings-panel 設備列的 2 顆（切換、重新登入）只是換地方算；#2723 加手機的「取消切換」1 顆，門檻 57 不放寬
   const cardBtns = (accountCard.match(/<asn-button[\s>]/g) ?? []).length
   assert.equal(cardBtns, 5, '帳號卡共 5 顆共用按鈕（切換、重新登入、取消切換，加上 #3521 雲端欄的配對、#3534 配對後的加入夥伴）')
-  // 「帳號動作」搬進 AsnAccountAction（#1763 C8b）：原本在 settings-panel 設備列下面的 3 顆（重新登入確認的先不要與確認、進度的關閉）只是換地方算，門檻 57 不放寬
   const actionBtns = (accountActionSplit.match(/<asn-button[\s>]/g) ?? []).length
   assert.equal(actionBtns, 3, '帳號動作電腦版面共 3 顆共用按鈕（先不要、確認、關閉；搬家前後同數）')
   const tabBtns = (deviceAuth.match(/<asn-button[\s>]/g) ?? []).length

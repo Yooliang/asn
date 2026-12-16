@@ -1,22 +1,3 @@
-//! 遠端開 Claude 視窗（第三段）：設計見 docs/relay/LAUNCHER.md。
-//! - 摘要（profile 名與標籤、cwd 白名單、每小時上限；**不含指令**）附在名單回報，別台的「開新夥伴」才有下拉選單；
-//! - 門鈴／輪詢時 `launch_pending` 取走待辦 → 執行前再驗一次（profile、名字格式、不重名、cwd 白名單、每小時上限）
-//!   → 開視窗（含自動信任資料夾）→ 等它出現在 `~/.claude/sessions`（60 秒沒出現先回 unconfirmed，3 分鐘內出現補 ok）→ `launch_result`；
-//! - 有第一句話就當成 owner 的來信經收發室送進去（由 core.rs 的 `on_launched` 處理）。
-//!
-//! 指令一律來自本機設定（launcher.json、ASN 偵測到的 CLI）；遠端請求只有 profile 名、視窗名、cwd 三個欄位會被採用。
-//! 設定來源（`SystemEnv`）：
-//! - 本機 `launcher.json`（若有）：它的 profile 與 `cwd_allow` 一律採用，等同使用者明確同意（與 Node 橋相同）；
-//! - bridge.json 的 `allow_remote_launch`（設定頁「允許我的其他設備替這台開新視窗」，預設關）打開後，再加上
-//!   ASN 偵測到的 Claude CLI（自動 profile）、啟動偏好的 `cwdAllow` 與「工作資料夾候選」（`launch/cwds.rs`：開著的視窗、信任過的資料夾、最近用過）；
-//! - 遠端可開的項目（`remote_allowed`）：Claude 視窗、pi 視窗（沿用 launch/pi.rs 的擴充載入）、Grok／Gemini 背景工作者
-//!   （排進 `partner-queue.jsonl`，由 engines/partner_queue.rs 重驗後建工作者；等它記進名冊才回報 ok，失敗讀 partner-queue-failed.jsonl 回中文原因）。
-//!   Codex 暫不開放：尚未實機驗證。
-//! - asn終端（原生 cli）：`gemini-term`（agy）、`grok-term`（grok）兩個固定 id（#931）。摘要只在「同意遠端開視窗、終端服務在用、
-//!   本機偵測得到那個 CLI」三者都成立時才帶；執行前再驗一次同樣三件事，加上既有的名字／重名／資料夾白名單／每小時上限。
-//!   遠端只能給 profile、名稱、資料夾（不收模型、型號、第一句話）；指令來自本機設定。
-//! - 遠端指定型號（`model`，#2353）：先驗統一規則再用；Claude 視窗帶單一參數 `--model=<值>`、Gemini 背景夥伴核對 agy 清單後把型號放進佇列項目，工作者建立時優先採用，
-//!   用它啟動成功後才照固定編號鍵記下；pi 改用 pi 的欄位、asn終端、Grok、沒寫引擎的自訂設定一律明確拒絕，不退回預設型號。開好後把實際採用的型號隨結果回報。
 use super::core::BridgeLog;
 use crate::launch::awaiting::Unmatched;
 use crate::launch::config::{check_launch, load_launch_config_from, Bootstrap, LaunchConfig, LaunchReq};
@@ -32,8 +13,8 @@ use tokio::sync::mpsc;
 
 const HOUR_MS: u64 = 3_600_000;
 const MAX_CWD: usize = 50;
-/// 背景夥伴開出來後，最多再等這麼久讓工作者記下實際用的型號
 const BG_MODEL_GRACE_MS: u64 = 10_000;
+const SELF_VERIFY_HEADLESS_SAME_NAME: &str = "[自驗 #3816] 先開一個停在確認畫面的夥伴再遠端開同名（應被擋） 過";
 
 use crate::heartbeat::now_ms;
 
@@ -70,7 +51,9 @@ pub trait LaunchEnv: Send + Sync {
     fn live_window(&self, _engine: &str, _name: &str) -> bool {
         false
     }
-    /// 這台 pi 列得出這個提供者／模型嗎（遠端開 pi 帶模型，D2 #422）。預設列不出來＝拒絕
+    fn claude_same_window(&self, _engine: &str, _window_title: &str) -> Option<String> {
+        None
+    }
     fn pi_listed(&self, _provider: &str, _model: &str) -> bool {
         false
     }
@@ -84,7 +67,6 @@ pub trait LaunchEnv: Send + Sync {
     fn models(&self) -> Value {
         Value::Null
     }
-    /// 使用者有沒有打開「允許我的其他設備替這台開新視窗」（asn終端每次執行前都重查，不信任先前的摘要）。預設沒有
     fn remote_consent(&self) -> bool {
         false
     }
@@ -145,10 +127,7 @@ pub fn remote_allowed(id: &str, p: &Profile) -> bool {
     }
 }
 
-// ---- 設定組合（純函式，可測）---------------------------------------------------------------------------
 
-/// 把 launcher.json、自動 profile、額外白名單合成遠端開視窗的設定。
-/// consent＝使用者在設定打開了「允許其他設備替這台開新視窗」：沒有 launcher.json 又沒同意就整個功能關閉。
 pub fn build_remote_config(launcher_file: &Path, bootstrap: Option<Bootstrap>, extra_allow: Vec<String>, consent: bool) -> Result<LaunchConfig, String> {
     if !consent && !launcher_file.is_file() {
         return Err(NO_CONFIG.into());
@@ -304,6 +283,9 @@ impl LaunchEnv for SystemEnv {
     fn live_window(&self, engine: &str, name: &str) -> bool {
         crate::launch::console::live_partner_pid(engine, name).is_some()
     }
+    fn claude_same_window(&self, engine: &str, window_title: &str) -> Option<String> {
+        crate::launch::resume_name::ensure_open_not_claude_same(engine, window_title).err()
+    }
     fn pi_listed(&self, provider: &str, model: &str) -> bool {
         crate::launch::pi_models::models_real(false).iter().any(|m| m.provider == provider && m.model == model)
     }
@@ -395,8 +377,8 @@ pub struct Launcher {
     tx: mpsc::UnboundedSender<Launched>,
     seen: Mutex<crate::key_tables::RequestIdSet>,
     inflight: Mutex<HashSet<String>>,
+    reopen: self_verify::Reopen,
     warned: Mutex<String>,
-    /// 開窗前登記「新對話 → 預留編號」的入口（#2903，見 launcher/fresh.rs）；沒接上＝完全照舊
     inherit: Mutex<Option<fresh::InheritHook>>,
     cancel: cancel::Cancels,
     confirm_ms: u64,
@@ -417,16 +399,14 @@ impl Launcher {
     pub fn new_with_grace(relay: Arc<Relay>, log: Arc<BridgeLog>, work_dir: PathBuf, env: Arc<dyn LaunchEnv>, names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync>, timing: (u64, u64, u64), bg_model_grace_ms: u64) -> (Arc<Launcher>, mpsc::UnboundedReceiver<Launched>) {
         let (tx, rx) = mpsc::unbounded_channel();
         let l = Launcher {
-            relay, log, work_dir, env, names, tx, seen: Mutex::new(HashSet::new()), inflight: Mutex::new(HashSet::new()), warned: Mutex::new(String::new()), inherit: Mutex::new(None), cancel: Default::default(),
+            relay, log, work_dir, env, names, tx, seen: Mutex::new(HashSet::new()), inflight: Mutex::new(HashSet::new()), reopen: Default::default(), warned: Mutex::new(String::new()), inherit: Mutex::new(None), cancel: Default::default(),
             confirm_ms: timing.0, late_ms: timing.1, poll_ms: timing.2, bg_model_grace_ms,
         };
         (Arc::new(l), rx)
     }
 
-    /// 有沒有開新視窗做到一半（#2863：自己更新要等）
     pub(crate) fn busy(&self) -> bool { !self.inflight.lock().unwrap_or_else(|e| e.into_inner()).is_empty() }
 
-    /// 不開放遠端開新視窗的原因句（開放中或原因不明回 None）；讀同一份 30 秒快取的設定，與 summary 一致
     pub fn closed_reason(&self) -> Option<&'static str> {
         closed_reason_of(&self.env.config(false)).map(|r| if self.env.windowless() { headless_closed_reason(r) } else { r })
     }
@@ -508,18 +488,25 @@ impl Launcher {
         self.report_with(l, status, detail, used, None).await
     }
 
-    /// 執行前再驗一次；通過回 Ok(正規化後的 cwd)，不通過回原因（中文，會回報給別台）
-    /// key＝asn終端時改用本機啟動設定裡的項目編號查（遠端的 gemini-term 對 gemini）；其他沒帶＝照請求的 profile
     fn verify(&self, cfg: &LaunchConfig, l: &Value, names: &[String], key: Option<&str>) -> Result<String, String> {
+        self.verify_with(cfg, l, names, key, &|name| crate::launch::awaiting::real_holds_name(name, true))
+    }
+
+    fn verify_with(&self, cfg: &LaunchConfig, l: &Value, names: &[String], key: Option<&str>, awaiting_holds: &dyn Fn(&str) -> bool) -> Result<String, String> {
         let s = |k: &str| l.get(k).and_then(Value::as_str).unwrap_or("");
         let (profile, name) = (key.unwrap_or(s("profile")), s("name"));
         let mut req = LaunchReq { profile, name, cwd: s("cwd").to_string() };
         let now = now_ms();
         check_launch(cfg, &mut req, &[], now)?;
         let lower = name.to_lowercase();
-        // 開著、還沒進到對話的同名夥伴也占名字（#1636）。只加在這裡：names 也給 wait_for_window 判斷「開好了沒」用，
-        // 把還沒進到對話的視窗混進去會讓剛開的窗格被誤報成已開啟、開場訊息提早送出
-        if names.iter().any(|n| n.to_lowercase() == lower) || self.inflight.lock().unwrap().contains(&lower) || crate::launch::awaiting::real_holds_name(name, true) {
+        if names.iter().any(|n| n.to_lowercase() == lower) || self.inflight.lock().unwrap().contains(&lower) {
+            return Err(format!("已經有叫「{name}」的視窗"));
+        }
+        if awaiting_holds(name) {
+            if self.env.windowless() {
+                self.log.line(SELF_VERIFY_HEADLESS_SAME_NAME);
+                self.reopen.blocked(l);
+            }
             return Err(format!("已經有叫「{name}」的視窗"));
         }
         let recent = self.read_history();
@@ -592,12 +579,15 @@ impl Launcher {
         };
         let s = |k: &str| l.get(k).and_then(Value::as_str).unwrap_or("").to_string();
         let (profile, name) = (s("profile"), s("name"));
-        // 名單快取之外再即時查一次有沒有同名而且還活著的視窗（#654）；背景夥伴走引擎佇列，不在這裡查。查程序要開外部資料，放背景執行緒
         let (engine, bg) = cfg.profiles.get(&profile).map(|p| (if p.engine.is_empty() { "claude".to_string() } else { p.engine.clone() }, p.mode == LaunchMode::Background)).unwrap_or(("claude".to_string(), false));
         if !bg {
-            let (env1, name1) = (self.env.clone(), name.clone());
-            if tokio::task::spawn_blocking(move || env1.live_window(&engine, &name1)).await.unwrap_or(false) {
+            let (env1, name1, engine1) = (self.env.clone(), name.clone(), engine.clone());
+            if tokio::task::spawn_blocking(move || env1.live_window(&engine1, &name1)).await.unwrap_or(false) {
                 return self.report(&l, "failed", &format!("已經有叫「{name}」的視窗在跑")).await;
+            }
+            let (env2, engine2, name2) = (self.env.clone(), engine.clone(), name.clone());
+            if let Some(why) = tokio::task::spawn_blocking(move || env2.claude_same_window(&engine2, &name2)).await.unwrap_or(None) {
+                return self.report(&l, "failed", &why).await;
             }
         }
         let (is_bg, is_pi) = cfg.profiles.get(&profile).map(|p| (p.mode == LaunchMode::Background, p.engine == "pi")).unwrap_or((false, false));
@@ -674,6 +664,7 @@ impl Launcher {
             }
         };
         self.record(&l, "spawned", &format!("pid={pid}"));
+        self.reopen.spawned(&l);
         if claude_window { crate::launch::window_launch::bind(&name, &id); }
         let me = self.clone();
         tokio::spawn(async move {
@@ -777,6 +768,7 @@ mod tests;
 pub(crate) mod cancel;
 mod fresh;
 mod late;
+mod self_verify;
 mod remember;
 mod hints;
 mod remote_model;

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import * as W from '../../../site/public/link/logic.mjs'
+import * as W from '../../../site_official/public/link/logic.mjs'
 import * as A from '../../ui/lib/account/host-approve.mjs'
 import { hasClaimCode, readPeek } from '../../ui/lib/account/cloud-claim.mjs'
 import { settle, deferred, BIND, HOST, CLOUD, CODE_A, CODE_B, make, preview } from '../helpers/host-approve-flow.mjs'
@@ -32,6 +32,15 @@ test('與官網核准頁同文：文字常數、判斷與說明句逐筆相同�
     assert.equal(A.confirmLine(mine), W.confirmText(theirs))
     assert.equal(A.replaceWarning(mine), W.replaceWarning(theirs))
     assert.equal(A.approveLabel(mine) || '核准', W.approveLabel(theirs))
+  }
+})
+
+test('雲端代理有自報帳號：設定頁核准只加入不綁，說明句講明要綁請在帳號頁配對（existing 與 new 都一樣）', async () => {
+  for (const [state, lead] of [['existing', '這個帳號已經在帳號頁上了'], ['new', '帳號頁上還沒有這個帳號']]) {
+    const m = make({ peek: () => ({ kind: 'cloud', name: '麻糬', age_s: 60, claimed: { vendor: 'muse', email: 'mochi@example.test' }, account_state: state }) })
+    await preview(m)
+    assert.match(m.s.reqText, new RegExp(`${lead}；按核准只會加入、不會綁帳號，要綁請在帳號頁配對。`), state)
+    assert.doesNotMatch(m.s.reqText, /會再綁一個雲端對話|綁定後，代理回報時會長出卡片/, state)
   }
 })
 
@@ -95,7 +104,7 @@ test('沒預覽過就按核准：不送，先預覽並提示再按一次', async
   assert.equal(m.s.reqText.includes('綁定短碼'), true)
 })
 
-const STALE = '設備碼不對，或已經過期（15 分鐘有效）。'
+const STALE = '設備碼不對，或已經過期（10 分鐘有效）。'
 
 test('一組已被拒的碼只問後台一次：先離開欄位、再按核准，不再打第二次，直接顯示原因', async () => {
   const m = make({ peek: () => { throw new Error(STALE) } })
@@ -189,7 +198,7 @@ test('較早的預覽失敗晚回來：丟掉，不把錯誤蓋到較新那組�
   const first = m.flow.look()
   m.s.code = CODE_B
   await m.flow.look()
-  slow.reject(new Error('設備碼不對，或已經過期（15 分鐘有效）。'))
+  slow.reject(new Error('設備碼不對，或已經過期（10 分鐘有效）。'))
   await first
   assert.equal(m.s.msg, '')
   assert.equal(m.s.req.forCode, CODE_B)
@@ -220,7 +229,7 @@ test('欄位已改成別組碼卻沒觸發改動就按確認：不送、重新�
 })
 
 test('改碼後重新預覽失敗：顯示真正的原因，不說「已經重新確認」', async () => {
-  const m = make({ peek: code => { if (code === CODE_B) throw new Error('設備碼不對，或已經過期（15 分鐘有效）。'); return BIND } })
+  const m = make({ peek: code => { if (code === CODE_B) throw new Error('設備碼不對，或已經過期（10 分鐘有效）。'); return BIND } })
   await preview(m)
   m.s.code = CODE_B
   await m.flow.approve()
@@ -290,5 +299,5 @@ test('等待查詢的佔位樣式只在共用樣式檔一處，手機版與電�
   const rule = /\.av-hold small,\.av-hold \.m-fine\{visibility:hidden\}/
   assert.ok(rule.test(read('app/ui/parts/style-shell.css')))
   assert.ok(!/\.av-hold/.test(read('app/ui/themes/base/mobile.css')))
-  for (const f of ['app/ui/pages/m/m.html', 'app/ui/pages/list/list.html']) assert.match(read(f), /parts\/style-shell\.css/, f)
+  for (const f of ['app/ui/pages/list/list.html']) assert.match(read(f), /parts\/style-shell\.css/, f)
 })

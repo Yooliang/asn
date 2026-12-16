@@ -69,8 +69,6 @@ test('手機「⋯」：離線的喚醒排第一、可按；按下去走 resume�
   const rows = phoneOpsRows(manageItems(F({ node: 'Q', status: 'offline' }), pops), F({ node: 'Q', status: 'offline' }))
   assert.equal(phoneOpsRows(manageItems(F({ node: 'Q' }), pops), F({ node: 'Q' })).some(i => i.key === 'resume'), false, '在線不列喚醒')
   assert.deepEqual([rows[0].key, rows[0].ok], ['resume', true])
-  const m = jsSource('ui/pages/m/m.js')
-  assert.match(m, /function pickOp\(op\) \{\s*\n\s*const item = opsItems\.value\.find\(i => i\.key === op\)/)
 })
 
 test('群組按鈕拿掉「輸入邀請碼加入」（電腦與手機同一份）；提示不提邀請碼；加入別的群組照舊走「＋」', () => {
@@ -81,8 +79,7 @@ test('群組按鈕拿掉「輸入邀請碼加入」（電腦與手機同一份�
   assert.doesNotMatch(tip, /邀請碼/)
   assert.ok(tip.length <= 20, tip)
   assert.doesNotMatch(jsSource('ui/pages/list/list.js'), /what === 'join'/, '對話上方不再有 join，名單的「＋」另有自己的入口')
-  assert.doesNotMatch(jsSource('ui/pages/m/m.js'), /key === 'join' && f\.room/)
-  assert.match(jsSource('ui/pages/m/m.js'), /pickPlus\('join'\)|op === 'join'\) groupFlow\.openJoin\(\)/, '手機「＋」的加入群組不動')
+  assert.match(jsSource('ui/pages/list/list.js'), /pick === 'join'\) groupFlow\.openJoin\(\)/, '手機「＋」的加入群組不動')
   assert.match(read('ui/pages/list/list.html'), /groupFlow\.openJoin\(\)/, '電腦名單「＋」的加入群組不動')
 })
 

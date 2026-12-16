@@ -13,6 +13,7 @@ import * as photoNav from '../../ui/lib/photo/photo-nav.mjs'
 import { BAR_PRIORITY, createBarStatus } from '../../ui/lib/status/bar-status.mjs'
 import { installUiLog } from '../../ui/lib/core/ui-log.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
+import { MESSAGES } from '../../ui/lib/notice/message-table.mjs'
 
 const uiDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../ui')
 const ID = '11111111-1111-4111-8111-111111111111'
@@ -59,7 +60,9 @@ test('#2750 守門：畫面層沒有「已存到」這句；save 的結果（pat
   assert.ok(pane.length > 1000)
   assert.doesNotMatch(pane, /已存到/, '畫面上不再有「已存到：…」')
   assert.doesNotMatch(pane, /\$\{path\}/, '沒有把 save 的結果（路徑或位置）拼進任何字串')
-  assert.match(pane, /say\(\{ key: 'save', text: SAVED_OK_TEXT, tone: 'ok', priority: BAR_PRIORITY\.save, friendId: owner, record: false \}\)/, '底部條：只說結果、成功不留記錄（擁有者 12-06）')
+  assert.match(pane, /tell\('save_done', \{\}, \{ friendId: owner \}\)/, '底部條：只說結果、成功不留記錄（擁有者 12-06）')
+  const done = MESSAGES.find(r => r.key === 'save_done')
+  assert.deepEqual([done.text, done.record], [SAVED_OK_TEXT, false], '成功只說已儲存、不留記錄')
   assert.match(pane, /v\.msg = SAVED_OK_TEXT/, '看大圖（兄弟副本）也一樣')
   assert.doesNotMatch(pane, /saveLogLine/, '存檔成功不再另寫記錄行（領隊決定）')
   assert.doesNotMatch(pane, /存檔 成功/, '原文裡沒有「存檔 成功」這一行')

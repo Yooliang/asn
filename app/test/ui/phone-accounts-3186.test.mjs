@@ -78,3 +78,32 @@ test('#3186 只有 Claude 可切跟著指令表走：窄版和寬版（手機橫
   assert.ok(await blockedCount(declared, wide) > 0, '寬版面不帶手機旗標也要擋')
   assert.equal(await blockedCount(null, wide), 0, '電腦照舊可切')
 })
+
+const pressSwitch = async changeBeforePress => {
+  let st = null
+  const props = narrowPanelProps(acctPage(''), { acctTab: 'accounts', phone: true })
+  const m = mountComponent(SettingsPanel, Vue => ({ meAv: '', st: (st = Vue.reactive(accountsState(['claude']))), ...props }))
+  try {
+    for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
+    const card = m.find('[data-acct-card="claude|c@example.com"]')
+    assert.ok(card, '前提：畫得出 claude 的帳號卡')
+    const btn = [...card.querySelectorAll('button.dv-devbtn')].find(b => b.textContent.trim() === '切換' && !b.disabled)
+    assert.ok(btn, '前提：PC 那一列有一顆能按的「切換」')
+    changeBeforePress(st)
+    await m.trigger(btn, 'click')
+    return m.emitted('act').filter(e => e[0] === 'row-switch')
+  } finally { m.unmount() }
+}
+
+const STALE_TARGETS = [
+  ['那台被隱藏', st => { st.devices[0].hidden = true }],
+  ['那台被移除', st => { st.devices[0].removed = true }],
+  ['對方變成不能切換', st => { st.devices[0].vendors[0].switchable = false }],
+]
+
+test('#930 窄版帳號卡按「切換」：照常送 row-switch；按下去時那台已不在能切換的名單（隱藏、移除、變成不能切）就不送', async () => {
+  const sent = await pressSwitch(() => {})
+  assert.equal(sent.length, 1)
+  assert.deepEqual([sent[0][1].vendor, sent[0][1].email, sent[0][1].node], ['claude', 'c@example.com', 'PC'])
+  for (const [why, change] of STALE_TARGETS) assert.deepEqual(await pressSwitch(change), [], why)
+})

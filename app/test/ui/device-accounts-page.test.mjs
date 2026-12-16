@@ -191,11 +191,6 @@ test('muse 夥伴的小徽章是嵌入的 Muse 圖示，不是「其他」的三
   assert.match(badge, /^<svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24"><image width="24" height="24" href="data:image\/png;base64,[A-Za-z0-9+/=]+"\/><\/svg>$/)
 })
 
-test('手機版沒有設定的帳號／設備分類：只做電腦版（手機設定頁維持原狀）', () => {
-  const js = read('ui/pages/m/m.js') + read('ui/pages/m/m.html')
-  assert.ok(!js.includes('settings-panel') && !js.includes('SETTING_CATS'))
-})
-
 test('帳號切換只剩一個勾「允許別台設備替這台切換帳號」，底下只有一行說明，舊的兩個勾與長說明都拿掉（#371；#1860 搬進連線安全）', () => {
   const t = SettingsPanel.template + read('ui/parts/device-detail.mjs') + read('ui/parts/device-desk.mjs')
   assert.ok(t.includes('label="允許別台設備替這台切換帳號"') && t.includes('<small>開了之後，手機或別台設備可以替這台切換 Claude 帳號。</small>'))

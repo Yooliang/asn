@@ -7,7 +7,8 @@ import { withIdentity } from '../helpers/with-identity.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'
 
-const css = styleCss().replace(/\r\n/g, '\n')
+const kitCss = fs.readFileSync(new URL('../../ui/themes/base/kit.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const css = `${styleCss().replace(/\r\n/g, '\n')}\n${kitCss}`
 
 const state = (over = {}) => ({
   autoCheck: true, version: '0.1.13', log: [],
@@ -119,7 +120,7 @@ test('更新頁：一張卡片——開關與文字同一個按鈕、下一行�
     assert.ok(before(track, label.lastChild))
     const row = m.find('.upd-row', card)
     const btn = m.findByText('立即檢查', 'button', row)
-    const status = m.find('.upd-status', row)
+    const status = m.find('.upd-result', row)
     assert.ok(row && btn && status, '按鈕與狀態在同一行容器裡，且都在卡片裡面')
     assert.ok(before(label, btn) && before(btn, status), '開關 → 立即檢查 → 狀態')
     const logTitle = m.findAll('*').filter((x) => x.textContent.includes('版本更新記錄')).at(-1)

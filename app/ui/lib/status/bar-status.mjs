@@ -1,23 +1,8 @@
-// 對話底部那一條（畫面規範 4A-2F，位置 F）的固定函式：這一條只有「額度列」與「訊息」兩種內容，
-// 所有要在這一條上顯示的東西（等回信、跳轉、存檔與照片、語音與通話、夥伴操作、遠端看與打字）一律呼叫這裡，
-// 不自己存「要不要顯示」、不自己決定誰蓋過誰、不自己排消失的計時（開發紀律四之二，擁有者 2026-12-06）。
-// 純邏輯：不碰畫面、不碰 Tauri，node 與瀏覽器都能跑；時鐘、計時器、留記錄的出口、用量列開關都由外面傳進來，測試用假的。
-//
-// 呼叫端只傳：訊息（一行字）、秒數、優先級（0～99 的整數），再加識別鍵、屬於哪位夥伴、樣式（只管顏色）、選項（留記錄、一行放不下時不截的固定頭尾）。
-// 內部只有一條規則：優先級大的先顯示；同優先級最新的先顯示；被蓋住的訊息，等上面那則撤回或到期後依同一規則接著顯示。
-// 沒有「依種類查順位表」：優先級的數字集中在 BAR_PRIORITY，來源只引用名字。
-import { toastDuration } from '../core/ui-kit.mjs'
 import { oneLine } from '../chat/text.mjs'
 
-/** 優先級的合法範圍（整數）。超出範圍或不是整數的值會被夾回來並寫進 console，不會靜默 */
 export const BAR_PRIORITY_MIN = 0
 export const BAR_PRIORITY_MAX = 99
 
-/**
- * 各來源用的優先級。數字之間的先後關係保留 #2177 的規矩：
- * 別台連到這台（beingViewed）> 遠端打字送不出去的紅字 > 語音 > 需要動手的遠端提示 > 存檔 = 失敗 > 夥伴操作進度 > 資訊級遠端狀態 > 其他（等回信、跳轉等）。
- * 別台連到這台的紅字與遠端打字送不出去的紅字（紅條）因此不會被一般訊息蓋掉。新來源要用就引用這裡的名字；不夠用要在同一張 PR 加一列並補測試。
- */
 export const BAR_PRIORITY = Object.freeze({
   beingViewed: 95,
   remoteTyping: 90,
@@ -30,19 +15,19 @@ export const BAR_PRIORITY = Object.freeze({
   other: 20,
 })
 
-/** 沒傳秒數時顯示幾秒就切回額度列（失敗例外：沒傳秒數時用結果提示的 toastDuration，6～12 秒，要給足時間讀） */
 export const BAR_SECONDS_DEFAULT = 5
 
-/**
- * 一行放不下的字數門檻（用字數判定，不量像素）：超過就視為「會被截掉」，除了上條，同時在對話尾端留一行記錄。
- * 手機寬 390 的條約放 28～30 個中文字，取 30：電腦寬的條放得下更多，所以電腦上偶爾多留一行記錄，不會少留。
- */
+const FAIL_HOLD_MIN_MS = 6000
+const FAIL_HOLD_MAX_MS = 12000
+export function failHoldMs(text) {
+  const n = [...String(text ?? '').trim()].length
+  return Math.min(FAIL_HOLD_MAX_MS, FAIL_HOLD_MIN_MS + Math.max(0, Math.ceil((n - 30) / 10)) * 1000)
+}
+
 export const BAR_LONG_CHARS = 30
 
-/** 寫進對話尾端的一行記錄最多幾個字（再長的原因說明只留前面這一段；原文照舊進 console） */
 export const BAR_RECORD_MAX_CHARS = 600
 
-export const HANDOVER_PATH_MARK = '交接檔位置：'
 const flat = s => String(s ?? '').replace(/\s+/g, ' ')
 export function clipRecord(text, max = BAR_RECORD_MAX_CHARS) {
   if (typeof text !== 'object' || text === null) return flat(text).trim().slice(0, max)
@@ -205,8 +190,7 @@ export function createBarStatus({
     if (opts.tone !== undefined && tone !== opts.tone) log('[ASN] 對話底部：不認得的樣式，當一般訊息', String(opts.tone))
     const pr = normalizePriority(opts.priority)
     if (pr.fixed) log('[ASN] 對話底部：優先級要是 0～99 的整數，已改成', pr.value, '（原本是', String(opts.priority), '）')
-    // 沒傳秒數：失敗要給足時間讀（跟結果提示同一個算法，toastDuration：6 秒起、依字數最多 12 秒）；其他一律 5 秒
-    const asked = opts.seconds === undefined && tone === 'fail' ? toastDuration('fail', text) / 1000 : opts.seconds
+    const asked = opts.seconds === undefined && tone === 'fail' ? failHoldMs(text) / 1000 : opts.seconds
     const sec = normalizeSeconds(asked)
     if (sec.fixed) log('[ASN] 對話底部：秒數要是 0 或正數，已改用預設', BAR_SECONDS_DEFAULT, '秒（原本是', String(opts.seconds), '）')
     const fid = typeof opts.friendId === 'string' ? opts.friendId : ''

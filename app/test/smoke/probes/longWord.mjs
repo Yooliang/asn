@@ -75,12 +75,11 @@ export const longWordProbeSource = (sender = '') => `(async () => { try {
 
 const desk = (skin, suffix) => ({ name: 'list-long-word' + suffix, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, longWord: true, ...(skin ? { skin } : {}) }, ready: '#app.win .actionbar', probe: { longWord: true }, shot: 'list-long-word' + suffix + '.png' })
 const narrow = (skin, suffix) => ({ name: 'list-long-word-360' + suffix, page: 'pages/list/list.html', width: 360, height: 640, state: { signedIn: true, groupTab: true, longWord: true, longSender: true, ...(skin ? { skin } : {}) }, ready: '#app.win .chat-area .m-chathead', probe: { longWord: { sender: LONG_SENDER } } })
-const phone = (skin, suffix) => ({ name: 'm-long-word-360' + suffix, page: 'pages/m/m.html', width: 360, state: { signedIn: true, mgroup: true, longWord: true, ...(skin ? { skin } : {}) }, ready: '#app.m .m-chat .chatpane', probe: { longWord: true }, shot: 'm-long-word-360' + suffix + '.png' })
 
 export default {
   key: 'longWord',
   kind: '群組長英數字不撐寬對話區',
   source: probe => longWordProbeSource(probe?.longWord?.sender || ''),
-  scenarios: [desk('', ''), desk('modern', '-modern'), desk('line', '-line'), narrow('', ''), narrow('modern', '-modern'), narrow('line', '-line'), phone('', ''), phone('modern', '-modern'), phone('line', '-line')],
+  scenarios: [desk('', ''), desk('modern', '-modern'), desk('line', '-line'), narrow('', ''), narrow('modern', '-modern'), narrow('line', '-line')],
   table: scenario => { if (!scenario.state.longWord) return undefined; const messages = scenario.state.longSender ? LONG_SENDER_MSGS : LONG_WORD_MSGS; return { relay_room_read: { messages }, android_room_read: { messages } } },
 }

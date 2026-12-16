@@ -55,6 +55,11 @@ const build = (prefs = { value: undefined }) => {
   return { push, native, env, did, prefs }
 }
 const settle = () => new Promise(resolve => setImmediate(resolve))
+const confirmLogout = async (m) => {
+  const btn = await waitFor(() => m.findAll('.logout-set button').find(b => b.textContent.trim() === '登出'), { what: '登出鈕出現' })
+  await m.trigger(btn, 'click')
+  await m.trigger(m.findByText('登出', 'button', m.find('.asn-confirm')), 'click')
+}
 
 test('#3186 前景回報：外殼事件、看得到與否、啟動、前景續命都走同一支；背景不續命', () => {
   const env = fakeEnv(), told = []
@@ -152,8 +157,7 @@ test('#3186 登出：先解除推播登記，再送登出；解除登記失敗�
   globalThis.location = { reload: () => order.push('reload') }
   const m = mountComponent(LogoutPanel, { autostart: false, beforeLogout: push.release })
   try {
-    const btn = await waitFor(() => m.findAll('.logout-set button').find(b => b.textContent.trim() === '登出'), { what: '登出鈕出現' })
-    await m.trigger(btn, 'click')
+    await confirmLogout(m)
     await waitFor(() => order.includes('reload'), { what: '登出後重載' })
     assert.deepEqual(order, ['unregister（auth_logout 未送）', 'reload'])
     assert.ok(calls.includes('auth_logout'))
@@ -169,8 +173,7 @@ test('#3186 登出沒成功：推播馬上重新登記，不用重開 App', asyn
   backend.logoutFails = true
   const m = mountComponent(LogoutPanel, { autostart: false, beforeLogout: push.release })
   try {
-    const btn = await waitFor(() => m.findAll('.logout-set button').find(b => b.textContent.trim() === '登出'), { what: '登出鈕出現' })
-    await m.trigger(btn, 'click')
+    await confirmLogout(m)
     await waitFor(() => asked() > before, { what: '登出失敗後重新取權杖' })
     native.emit({ t: 'token', token: TOKEN })
     await settle()
@@ -186,16 +189,11 @@ test('#3186 前景回報：第二次綁定記一行', () => {
   assert.equal(logged.length, 1)
 })
 
-test('#3186 舊手機頁登出沒成功，也把推播打開', () => {
-  const read = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8')
-  assert.match(read('pages/m/m.js'), /await authApi\.logout\(\); location\.reload\(\) \} catch \(e\) \{ push\?\.resume\(\);/)
-})
-
 test('#3186 兩個登出入口都帶著解除登記；舊手機頁和清單頁共用前景回報', () => {
   const read = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8')
   assert.match(read('lib/settings/settings-panel.mjs'), /<logout-panel [^>]*:before-logout="st\.releasePush"/)
   assert.match(read('lib/roster/narrow-profile.mjs'), /<logout-panel [^>]*:before-logout="st\.releasePush"/)
   assert.match(read('pages/list/list.js'), /releasePush: phonePush\?\.release/)
-  assert.match(read('pages/m/boot.mjs'), /startForegroundReport\(tellFg\)/)
-  assert.doesNotMatch(read('pages/m/boot.mjs'), /__asnFgEvent =|FG_RENEW_MS =/, '舊頁不留自己那一份')
+  assert.match(read('pages/list/phone-push.mjs'), /startForegroundReport\(tell, env\)/)
+  assert.doesNotMatch(read('pages/list/phone-push.mjs'), /__asnFgEvent =|FG_RENEW_MS =/, '清單頁不留自己那一份')
 })

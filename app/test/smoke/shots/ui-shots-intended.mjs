@@ -1,14 +1,15 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { normalizeCatKey } from '../../../ui/lib/settings/settings-cats.mjs'
 
 export const INTENDED_DIR = '../test/golden/shots-intended'
 
 export const baseSettingKeys = async ui => {
   const load = rel => import(pathToFileURL(path.join(ui, rel)).href)
   try {
-    const [cats, mobile] = await Promise.all([load('lib/settings/settings-cats.mjs'), load('lib/mobile/mobile-settings.mjs')])
-    return { desk: cats.SETTING_CATS.map(c => c.key), phone: [...mobile.MOBILE_SETTING_KEYS] }
+    const [cats, narrow] = await Promise.all([load('lib/settings/settings-cats.mjs'), load('lib/roster/narrow-settings.mjs')])
+    return { desk: cats.SETTING_CATS.map(c => c.key), phone: [...narrow.narrowSettingKeys({ phone: true })] }
   } catch (e) {
     console.log(`::warning::讀不到基準版的設定分類清單，新分類的情境照舊算錯誤：${e.message}`)
     return null
@@ -17,10 +18,15 @@ export const baseSettingKeys = async ui => {
 
 export const isNewSettingPage = (sc, keys) => {
   const known = sc.probe?.setPage ? keys?.[sc.probe.mode] : null
-  return Boolean(known?.length) && !known.includes(sc.probe.key)
+  if (!known?.length) return false
+  return !known.includes(sc.probe.key) || known.some(k => k !== sc.probe.key && normalizeCatKey(k) === sc.probe.key)
 }
 
 export const setPageProblem = (sc, why, isNew) => (why && sc.probe?.setPage && !isNew ? `設定頁沒有畫出來（${why}）` : '')
+
+export const mountFailure = (why, isNew = false) => isNew
+  ? { problem: '', probeWhy: `基準版沒有這一類設定，開不到那一頁：${why}` }
+  : { problem: `沒有掛上：${why}`, probeWhy: '' }
 
 const readList = ui => {
   const dir = path.resolve(ui, INTENDED_DIR)

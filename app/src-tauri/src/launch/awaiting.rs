@@ -224,7 +224,7 @@ fn stop_found(os: &dyn Os, host: &dyn StopHost, found: &Awaiting) -> Result<(), 
             ended.extend(switch::ancestors(&table, *p).into_iter().take_while(|a| *a != found.partner.gui_pid));
         }
         let ended: Vec<u32> = ended.into_iter().collect();
-        if switch::wez_has_others(os, found.partner.gui_pid, &ended) {
+        if super::old_window::wez_has_others(os, found.partner.gui_pid, &ended) {
             return Err(stuck_resume::OTHER_TABS_IN_WINDOW.into());
         }
         host.stop_gui(found.partner.gui_pid)
@@ -571,7 +571,7 @@ mod tests {
     #[test]
     fn 停止前再驗_自己的視窗走_stop_gui() {
         let mut os = mux_fake(600_000);
-        os.table = vec![p(600, 1, switch::WEZ_GUI), p(601, 600, "powershell.exe"), p(602, 601, "claude.exe")];
+        os.table = vec![p(600, 1, crate::launch::old_window::WEZ_GUI), p(601, 600, "powershell.exe"), p(602, 601, "claude.exe")];
         os.cmd = HashMap::from([(602, "claude.exe -n 小乙".to_string())]);
         os.started = HashMap::from([(600, 2_000), (601, NOW - 600_000), (602, NOW - 600_000)]);
         os.wez = vec![(600, 2_000)];
@@ -679,7 +679,7 @@ mod tests {
     #[test]
     fn _3891_自己的視窗版也走同一個停止() {
         let mut os = mux_fake(600_000);
-        os.table = vec![p(600, 1, switch::WEZ_GUI), p(601, 600, "powershell.exe"), p(602, 601, "claude.exe")];
+        os.table = vec![p(600, 1, crate::launch::old_window::WEZ_GUI), p(601, 600, "powershell.exe"), p(602, 601, "claude.exe")];
         os.cmd = HashMap::from([(602, "claude.exe -n 小乙".to_string())]);
         os.started = HashMap::from([(600, 2_000), (601, NOW - 600_000), (602, NOW - 600_000)]);
         os.wez = vec![(600, 2_000)];

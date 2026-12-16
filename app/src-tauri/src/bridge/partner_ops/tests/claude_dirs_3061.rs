@@ -42,7 +42,7 @@ fn _3061_喚醒_有資料夾讀不開而對話可能開在那邊_不開第二個
     let ops = PartnerOps::new(relay, r.log.clone(), r.handoff.clone(), r.env.clone(), dirs, Arc::new(|_, _| false));
     ops.set_directory(r.ops.directory.lock().unwrap().clone().unwrap());
     let res = ops.execute(&mk_op("resume", json!({ "name": "離線夥伴", "session_id": SID, "partner_id": id.to_string() })));
-    assert_eq!((res.status, res.detail.as_str()), ("failed", "暫時讀不到這段對話有沒有開著，沒有開新視窗（持續如此請到那台電腦檢查）"));
+    assert_eq!((res.status, res.detail.as_str()), ("failed", "暫時讀不到這段對話有沒有開著，沒有開新夥伴（持續如此請到那台電腦檢查）"));
     assert!(r.launched().is_empty());
 }
 

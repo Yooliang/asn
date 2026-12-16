@@ -113,12 +113,16 @@ class CallVoice(private val activity: MainActivity) {
     return out
   }
 
-  /** names：通話對象與名單上夥伴的名字（JSON 陣列字串）。安卓 13（API 33）以上用 EXTRA_BIASING_STRINGS 讓辨識偏向這些詞；舊版略過。不做自動替換。 */
-  fun listen(names: String? = null) = listenWith(names, false)
+  fun listen(names: String? = null) = listenWith(names, false, "zh-TW")
 
-  fun listenSegmented(names: String? = null) = listenWith(names, true)
+  fun listenSegmented(names: String? = null) = listenWith(names, true, "zh-TW")
 
-  private fun listenWith(names: String?, segmented: Boolean) {
+  fun listen(names: String?, lang: String?) = listenWith(names, false, lang)
+
+  fun listenSegmented(names: String?, lang: String?) = listenWith(names, true, lang)
+
+  private fun listenWith(names: String?, segmented: Boolean, lang: String?) {
+    val tag = if (lang == "en-US") "en-US" else "zh-TW"
     inCall = true
     val hints = parseNames(names)
     activity.runOnUiThread {
@@ -129,8 +133,8 @@ class CallVoice(private val activity: MainActivity) {
         }
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
           putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-          putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-TW")
-          putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "zh-TW")
+          putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag)
+          putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, tag)
           putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
           putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
           putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, activity.packageName)

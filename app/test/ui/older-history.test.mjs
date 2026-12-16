@@ -190,11 +190,10 @@ test('畫面顯示範圍：預設最近 200 列；往上載入後依載入量加
 
 test('接線（靜態）：三個宿主都不再 slice(-200)、都把 loadOlder 交給 chat-pane；傳輸層把 before／limit 帶給 Rust', () => {
   const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
-  for (const f of ['pages/m/m.js', 'pages/list/list.js']) assert.doesNotMatch(read(f), /logOf\(id\)\.slice\(-200\)/, f)
-  for (const f of ['pages/m/m.html', 'pages/list/list.html', 'pages/chat/chat.html']) assert.match(read(f), /:load-older="loadOlder"/, f)
+  for (const f of ['pages/list/list.js']) assert.doesNotMatch(read(f), /logOf\(id\)\.slice\(-200\)/, f)
+  for (const f of ['pages/list/list.html', 'pages/chat/chat.html']) assert.match(read(f), /:load-older="loadOlder"/, f)
   const shape = /relay_chat_history', \{ node, agent: agent \|\| null, partnerId: partnerId \|\| null, before: before \|\| null, limit: limit \|\| null \}/g
-  assert.equal((read('lib/core/tauri.mjs').match(shape) ?? []).length, 2, '出口裡電腦與手機各一份')   // 手機的在 mobileRelayApi（#2106 ⑩）
-  assert.match(jsSource('ui/pages/m/m.js'), /relay: transport, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: opsTransport \} = transportsFor\(capsAndroid\)/)
+  assert.equal((read('lib/core/tauri.mjs').match(shape) ?? []).length, 2, '出口裡電腦與手機各一份')
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(pane, /@scroll\.passive="onScroll"/)
   assert.match(pane, /keepScroll\(keep\.top, keep\.h, el\.scrollHeight\)/)

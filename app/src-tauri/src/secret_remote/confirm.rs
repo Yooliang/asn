@@ -48,6 +48,7 @@ impl Seen {
 pub struct Round {
     pub shown: usize,
     pub sent: usize,
+    pub gone: usize,
     pub denied: usize,
     pub failed: usize,
 }
@@ -62,9 +63,27 @@ pub async fn answer(be: &dyn Backend, token: Option<&str>, req: &PendingReq, sec
     be.reply(body, token).await.map(|_| ())
 }
 
-/// 查一次待確認清單，逐筆跳窗（一次只跳一扇）。已處理過的請求不重複跳窗
+pub const GONE_POLL: Duration = Duration::from_secs(5);
+
+#[cfg(desktop)]
+async fn until_gone(be: &dyn Backend, token: Option<&str>, id: &str, every: Duration) {
+    loop {
+        tokio::time::sleep(every).await;
+        if let Ok(v) = be.pending(token).await {
+            if v.get("requests").and_then(|r| r.as_array()).is_some_and(|list| !list.iter().any(|r| r.get("id").and_then(|x| x.as_str()) == Some(id))) {
+                return;
+            }
+        }
+    }
+}
+
 #[cfg(desktop)]
 pub async fn run_round(be: &dyn Backend, token: Option<&str>, confirmer: &dyn Confirmer, seen: &Seen) -> Result<Round, String> {
+    run_round_every(be, token, confirmer, seen, GONE_POLL).await
+}
+
+#[cfg(desktop)]
+pub async fn run_round_every(be: &dyn Backend, token: Option<&str>, confirmer: &dyn Confirmer, seen: &Seen, gone_every: Duration) -> Result<Round, String> {
     let list = wire::parse_pending(&be.pending(token).await?);
     seen.retain_only(&list);
     let mut round = Round::default();
@@ -83,7 +102,14 @@ pub async fn run_round(be: &dyn Backend, token: Option<&str>, confirmer: &dyn Co
             origin: Some(req.node_name.clone()),
             fingerprint: Some(fingerprint(&req.pub_b64)),
         };
-        let verdict = tokio::time::timeout(creq.timeout + Duration::from_secs(5), confirmer.ask(creq)).await.unwrap_or(Verdict::TimedOut);
+        let asked = tokio::time::timeout(creq.timeout + Duration::from_secs(5), confirmer.ask(creq));
+        let verdict = tokio::select! {
+            v = asked => v.unwrap_or(Verdict::TimedOut),
+            _ = until_gone(be, token, &req.id, gone_every) => {
+                round.gone += 1;
+                continue;
+            }
+        };
         let res = match verdict {
             Verdict::Secret(s) if !s.is_empty() && s.len() <= MAX_SECRET => {
                 let r = answer(be, token, &req, Some(s.as_bytes())).await;

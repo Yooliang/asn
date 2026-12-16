@@ -1,4 +1,3 @@
-// 網頁核准頁（site/public/link）的純邏輯與守門測試：node --test --test-force-exit --test-timeout=120000 supabase/test/approve_page.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -7,8 +6,8 @@ import { fileURLToPath } from 'node:url'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = p => fs.readFileSync(path.join(root, p), 'utf8')
-const L = await import('../../site/public/link/logic.mjs')
-const C = await import('../../site/public/link/config.mjs')
+const L = await import('../../site_official/public/link/logic.mjs')
+const C = await import('../../site_official/public/link/config.mjs')
 
 test('解析短碼：大小寫、空白、連字號都容忍；不在字母表的字、長度不對、授權碼一律不算', () => {
   assert.equal(L.parseUserCode('?code=abcd-2345'), 'ABCD-2345')
@@ -94,7 +93,10 @@ test('登入：PKCE 驗證向量、授權網址、換權杖請求', async () => 
   assert.ok(!/code=/.test(red), '回呼網址不含短碼')
   const u = L.buildAuthorizeUrl({ provider: 'google', state: 'ST_1', challenge: 'CH' })
   assert.ok(u.startsWith(`${C.AUTH_BASE}/auth/v1/authorize?provider=google&redirect_to=`))
-  assert.ok(u.includes(encodeURIComponent('https://asnmessenger.web.app/link/?state=ST_1')))
+  assert.ok(u.includes(encodeURIComponent('https://myasn.app/link/?state=ST_1')))
+  assert.equal(L.redirectTo('ST_1', 'https://asnmessenger.web.app'), 'https://asnmessenger.web.app/link/?state=ST_1', '舊網域進站就回舊網域')
+  assert.equal(L.redirectTo('ST_1', 'https://www.myasn.app'), 'https://www.myasn.app/link/?state=ST_1')
+  assert.equal(L.redirectTo('ST_1', 'https://evil.example'), 'https://myasn.app/link/?state=ST_1', '不認得的來源一律回新網域')
   assert.ok(u.endsWith('&code_challenge=CH&code_challenge_method=s256'))
   assert.equal(L.buildAuthorizeUrl({ provider: 'google&evil=1', state: 's', challenge: 'c' }), null)
   assert.equal(L.buildAuthorizeUrl({ provider: 'facebook', state: 's', challenge: 'c' }), null)
@@ -120,13 +122,14 @@ test('設定與後台一致：網址、公開金鑰和 Rust 內建值相同（�
   const rs = read('app/src-tauri/src/device/identity.rs')
   assert.ok(rs.includes(`"${C.RELAY_URL}"`), '後台網址要和 identity.rs 的 DEFAULT_URL 相同')
   assert.ok(rs.includes(`"${C.ANON_KEY}"`), '公開金鑰要和 identity.rs 的 BUILTIN_ANON 相同')
-  assert.equal(C.AUTH_BASE, C.RELAY_URL.replace(/\/functions\/v1\/relay$/, ''))
+  assert.equal(C.AUTH_BASE, 'https://etccgmkrosbzpltudlgt.supabase.co', '登入與 OAuth 回呼仍走 Supabase 本身的網址，不經收發室的自家網域')
+  assert.equal(C.RELAY_URL, 'https://relay.myasn.app')
   const dl = read('app/src-tauri/src/device/device_login.rs')
   assert.ok(dl.includes(`"${C.SITE_ORIGIN}/link/"`), '主機印出的網址要指向同一個核准頁')
 })
 
 test('頁面守門：沒有外部相依、沒有行內程式、說明要核對短碼、手機與深色模式', () => {
-  const html = read('site/public/link/index.html')
+  const html = read('site_official/public/link/index.html')
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>[^<]/i, '不得有行內程式')
   assert.doesNotMatch(html, /\son[a-z]+\s*=/i, '不得有行內事件處理')
   assert.doesNotMatch(html, /<style[\s>]/i, '樣式放外部檔（CSP 不開 unsafe-inline）')
@@ -136,14 +139,14 @@ test('頁面守門：沒有外部相依、沒有行內程式、說明要核對�
   assert.match(html, /name="referrer" content="no-referrer"/)
   assert.match(html, /name="robots" content="noindex"/)
   assert.match(html, /type="module"/)
-  const css = read('site/public/link/link.css')
+  const css = read('site_official/public/link/link.css')
   assert.match(css, /prefers-color-scheme:\s*dark/)
   assert.doesNotMatch(css, /url\(\s*['"]?https?:/i, 'CSS 不連外')
   assert.doesNotMatch(css, /@import/i)
 })
 
 test('樣式守門：重新查詢時舊說明用看不見但佔位的方式藏起來，三塊說明都在規則裡', () => {
-  const css = read('site/public/link/link.css')
+  const css = read('site_official/public/link/link.css')
   const rule = css.match(/#approve-box\.checking[^{]*\{([^}]*)\}/)
   assert.ok(rule, '缺少查詢中的隱藏規則')
   assert.match(rule[0], /#approve-box\.checking #request/)
@@ -154,13 +157,13 @@ test('樣式守門：重新查詢時舊說明用看不見但佔位的方式藏�
 })
 
 test('腳本守門：不寫 console、不存憑證、儲存空間只放登入往返所需的非機密欄位', () => {
-  for (const f of ['site/public/link/logic.mjs', 'site/public/link/link.mjs', 'site/public/link/config.mjs']) {
+  for (const f of ['site_official/public/link/logic.mjs', 'site_official/public/link/link.mjs', 'site_official/public/link/config.mjs']) {
     const src = read(f)
     assert.doesNotMatch(src, /console\./, `${f} 不得寫 console（短碼以外的東西不進 log）`)
     assert.doesNotMatch(src, /localStorage|indexedDB|document\.cookie/, `${f} 不得長期存任何東西`)
-    assert.doesNotMatch(src, /https?:\/\/(?!asnmessenger\.web\.app|etccgmkrosbzpltudlgt\.supabase\.co)[a-z0-9.-]+/i, `${f} 不得連到別的網站`)
+    assert.doesNotMatch(src, /https?:\/\/(?!(?:www\.)?myasn\.app|relay\.myasn\.app|asnmessenger\.web\.app|etccgmkrosbzpltudlgt\.supabase\.co)[a-z0-9.-]+/i, `${f} 不得連到別的網站`)
   }
-  const ui = read('site/public/link/link.mjs')
+  const ui = read('site_official/public/link/link.mjs')
   const sets = [...ui.matchAll(/sessionStorage\.setItem\(([^)]*)\)/g)].map(m => m[1])
   assert.ok(sets.length >= 1, '登入往返要暫存驗證碼')
   for (const s of sets) assert.doesNotMatch(s, /token|access/i, `不得把憑證存進儲存空間：${s}`)
@@ -169,13 +172,13 @@ test('腳本守門：不寫 console、不存憑證、儲存空間只放登入往
 })
 
 test('主機託管設定：核准頁的 CSP 只開自己的腳本與後台一個來源，不快取、不送來源網址', () => {
-  const fb = JSON.parse(read('site/firebase.json'))
+  const fb = JSON.parse(read('site_official/firebase.json'))
   const rule = fb.hosting.headers.find(h => /link/.test(h.source))
   assert.ok(rule, 'firebase.json 要有 /link 的標頭')
   const h = Object.fromEntries(rule.headers.map(x => [x.key, x.value]))
   const csp = h['Content-Security-Policy']
   assert.match(csp, /script-src 'self'(;|$)/)
-  assert.match(csp, new RegExp(`connect-src ${C.AUTH_BASE.replace(/\./g, '\\.')}(;|$| )`))
+  assert.match(csp, new RegExp(`connect-src ${C.RELAY_URL.replace(/\./g, '\\.')} ${C.AUTH_BASE.replace(/\./g, '\\.')}(;|$| )`))
   assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval|\*/)
   assert.match(csp, /frame-ancestors 'none'/)
   assert.equal(h['Referrer-Policy'], 'no-referrer')
@@ -197,10 +200,10 @@ test('#3521 核准前先查是誰申請的：查詢只送設備碼、憑證在�
   assert.match(L.doneText({ cloud: true, name: '小真', id: 'n1' }), /雲端代理「小真」/)
 })
 
-test('#3521 審查：碼過期時說要重新拿一組，主機與雲端代理的有效時間分開寫', () => {
+test('#3521 審查：碼過期時說要重新拿一組，有效時間一律 10 分鐘', () => {
   const t = L.readPeekReply(400, { error: 'invalid_code' }).text
-  assert.match(t, /主機的 15 分鐘/)
-  assert.match(t, /雲端代理的 10 分鐘/)
+  assert.match(t, /10 分鐘內有效/)
+  assert.doesNotMatch(t, /15 分鐘/)
   assert.match(t, /重新給一組/)
-  assert.match(read('site/public/link/index.html'), /主機的設備碼 15 分鐘內有效，雲端代理的 10 分鐘內有效/)
+  assert.match(read('site_official/public/link/index.html'), /設備碼 10 分鐘內有效/)
 })

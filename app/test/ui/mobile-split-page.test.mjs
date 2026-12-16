@@ -5,9 +5,8 @@ import fs from 'node:fs'
 import { ACCT_SETTING_KEYS, MOBILE_SETTING_KEYS, SETTING_SHEET_KEYS, mobileSettingRows } from '../../ui/lib/mobile/mobile-settings.mjs'
 import { ACCT_SWITCH_REASON, ACCT_TABS, acctSwitchTargets as targetsOf, acctTabOf, isListedSwitchTarget, isSwitchTarget } from '../../ui/lib/mobile/mobile-acct.mjs'
 const SELF = 'PHONE'
-// 手機上一定知道自己是哪一台；原本的測試都在「認得出本機」的情況下
 const acctSwitchTargets = (devs, vendor, a, self = SELF) => targetsOf(devs, vendor, a, self)
-import { settingPage, normalizePage, acctPage } from '../../ui/lib/mobile/mobile-fourth.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { settingPage, normalizePage, acctPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -26,11 +25,7 @@ test('設定清單：「設備」「帳號」兩列，各帶預設分頁進同�
 })
 
 test('頁標題跟著分頁：設備或帳號；看某台細部時是設備；畫面上沒有「設備與帳號」', () => {
-  const js = jsSource('ui/pages/m/m.js'), html = read('ui/pages/m/m.html')
-  assert.match(js, /const acctTitle = computed\(\(\) => acctPageTitle\(acctCur\.value \? 'devices' : acctSw\.tab\)\)/)
-  assert.match(js, /fourthPage\.value\?\.kind === 'acct' \? acctTitle\.value/, '內頁的標題也跟著')
-  assert.ok(!html.includes('設備與帳號）') || true)
-  assert.doesNotMatch(html.replace(/<!--[\s\S]*?-->/g, ''), /設備與帳號/, '樣板（不含註解）沒有「設備與帳號」')
+  assert.doesNotMatch(read('ui/pages/list/list.html').replace(/<!--[\s\S]*?-->/g, ''), /設備與帳號/, '樣板（不含註解）沒有「設備與帳號」')
 })
 
 test('分頁：預設「設備」；壞值一律當設備', () => {
@@ -73,18 +68,9 @@ test('帳號分頁的「切換到…」：能切的可以按；不能切的反�
 })
 
 test('接線與樣板守門：openSetting 兩列都進同一頁並帶分頁、帳號分頁的切換走設備列、設備列有狀態行', () => {
-  const js = jsSource('ui/pages/m/m.js'), html = read('ui/pages/m/m.html'), css = read('ui/themes/base/mobile.css')
-  assert.match(js, /ACCT_SETTING_KEYS\.includes\(key\)\) void openAcct\(\{ tab: key \}\)/)
-  assert.match(js, /tab: acctTabOf\(g\?\.tab\)/, '開頁時設分頁；從夥伴列表設備旁「選項」進來是設備')
-  // 辨認區搬進 AsnDeviceDetail 的手機版面（#1763 C7b-1）：元件吃 :dev="acctCur"
+  const css = read('ui/themes/base/mobile.css')
   assert.match(read('ui/parts/device-detail.mjs'), /<device-identity :identity="dev\.identity" :note="dev\.reportNote \? dev\.reportNote\.text : ''" :busy="Boolean\(dev\.reportNote && dev\.reportNote\.busy\)">/, '回報狀態那一行在詳情（#2158 改：不再是「還沒收到這台的回報」，改成讀取中／讀不到）')
-  // 帳號卡片的設備按鈕（原本的「用在：」一行和「切換到…」按鈕合在一起）：按了走原本的切換流程，使用中的按了不做事
-  assert.ok(!html.includes('m-dv-devck') && !html.includes('✓') && !html.includes('DEVICE_BUTTON_TEXT.current'), '設備按鈕沒有勾勾與「使用中」小字')
-  assert.ok(!html.includes('ROSTER_TEXT.usedOn') && !html.includes('切換到{{'), '拿掉「用在：」與「切換到…」')
-  // #2111 ③：帳號卡設備列的「切換」原位顯示結果、不進確認頁（和電腦同一份流程 switch-result.mjs）
-  assert.match(js, /const acctDevPress = \(b, a, vendor = 'claude'\) => \{\s*if \(b\.state !== 'switch' \|\| !acctCanSwitchTo\(b\.node\)\) return/,'不是「切換」的、不能切到的按了不做事；其餘走共用的原位結果流程')
   for (const cls of ['m-dv-seg', 'm-dv-segbtn', 'm-dv-dev'])assert.ok(css.includes(`.${cls}`), `mobile.css 要有 .${cls}`)
-  // 畫面上沒有「設備與帳號」當作設定列的名稱（頁標題仍是這個內頁的名字）
   assert.ok(!read('ui/lib/settings/settings-cats.mjs').replace(/\/\/.*$/gm, '').includes('設備與帳號'))
 })
 
@@ -114,11 +100,4 @@ test('#930 判斷分兩層：能不能切不看有沒有隱藏；帳號頁的清
   assert.equal(isListedSwitchTarget({ key: SELF, kind: '電腦' }, SELF), false, '本機兩層都不行')
   const claudeOn = { key: 'claude', switchable: true, switchHint: '', accounts: [{ email: 'w@example.test', current: false }] }
   assert.deepEqual(acctSwitchTargets([{ ...hidden, vendors: [claudeOn] }, { ...removed, vendors: [claudeOn] }], 'claude', { account: 'w@example.test' }), [], '帳號頁不列已隱藏、已移除的')
-})
-
-test('#930 送出也走同一個判斷：切不到本機，送出前再擋一次', () => {
-  const js = jsSource('ui/pages/m/m.js')
-  assert.match(js, /const acctCanSwitchTo = node => isSwitchTarget\(/)
-  assert.match(js, /acctSwitchTargetsOf\(acctDevs\.value, vendor, a, info\.node\)/)
-  assert.match(js, /if \(b\.state !== 'switch' \|\| !acctCanSwitchTo\(b\.node\)\) return/)
 })

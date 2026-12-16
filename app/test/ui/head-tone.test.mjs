@@ -19,7 +19,7 @@ test('標題列色調：忙碌疊黃、離線疊灰，其餘維持原樣', () =>
 test('離線疊灰：手機標題列與電腦收件人列都掛 is-offline，樣式是半透明灰、沒有 url 背景；暫離不受影響', () => {
   assert.match(read('lib/roster/narrow-chat-view.mjs'), /const tone = headTone\(friend\.status, friend\)[\s\S]*?'is-offline': !room && tone === 'offline'/)
   assert.match(read('parts/phone-frame.mjs'), /<header class="m-head m-chathead" :class="view\.rootClass">/)
-  assert.match(read('pages/m/m.js'), /narrowHeadView\(\{ friend: chatFriend\.value/)
+  assert.match(read('pages/list/use-narrow-chat.mjs'), /narrowHeadView\(\{ friend: friend\.value/)
   const css = read('themes/base/mobile.css')
   const rule = css.match(/\.m-chathead\.is-offline\{([^}]*)\}/)?.[1] ?? ''
   assert.match(rule, /background:rgba\(120,128,140,\.\d+\)/); assert.doesNotMatch(rule, /url\(/)
@@ -43,16 +43,16 @@ test('提醒條（手機版 hideBusy）：只拿掉忙碌，暫離與離線照�
 })
 
 test('接線守門：手機版傳 hide-busy-warn、標題列掛 is-busy、樣式存在；共用元件用 warnKind 且預設不隱藏', () => {
-  assert.match(read('pages/m/m.js'), /headTone/)
+  const view = read('lib/roster/narrow-chat-view.mjs')
+  assert.match(view, /hideBusyWarn: true/)
+  assert.match(view, /const tone = headTone\(friend\.status, friend\)[\s\S]*?'is-busy': tone === 'busy'/)
   assert.match(read('themes/base/mobile.css'), /\.m-chathead\.is-busy\{background:rgba\(255,213,74,\.\d+\)/)
   const cp = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(cp, /hideBusyWarn: \{ type: Boolean, default: false \}/)
-  assert.match(cp, /<div class="warn" v-if="warn === 'offline'">/)   // 離線仍是整排說明條
-  // 忙碌／暫離：狀態本來就在名字旁的頭像與名牌上，純資訊的「可能無法馬上回應」標籤拿掉了（#2425，畫面規範〈訊息與提示的位置〉）
+  assert.match(cp, /<asn-note v-if="warn === 'offline'" banner>/)
   assert.doesNotMatch(cp, /可能無法馬上回應/)
   assert.doesNotMatch(cp, /<span class="to-busy" v-if="warn/)
-  // 已停止（0.2 B3）：整排說明條，講清楚信不會處理、怎麼恢復；現在是 AsnNote 的 warn 橫幅，附「重開」鈕（#2425）
   assert.match(cp, /<asn-note v-if="warn === 'stopped' && canReopen" kind="warn" banner action-label="重開" @action="reopenPartner">/)
-  assert.match(cp, /warnKind\(props\.friend\?\.status, \{ hideBusy: props\.hideBusyWarn \}\)/)   // 僅顯示條目另有專屬標籤（display-only.test.mjs）
+  assert.match(cp, /warnKind\(props\.friend\?\.status, \{ hideBusy: props\.hideBusyWarn \}\)/)
   assert.doesNotMatch(read('pages/chat/chat.html'), /hide-busy-warn/)
 })

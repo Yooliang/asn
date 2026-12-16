@@ -470,7 +470,7 @@ test('#2479 R2：事件的 target 對 currentTarget 排除；全域 window 只�
   for (const line of ['e.target === other.currentTarget', 'e.target === me', 'e.target === e.currentTarget.owner', 'p.target === e.currentTarget']) assert.equal(js('R2', `if (${line}) f()`), 1, line)
   assert.equal(rs('R2', 'fn a(){ if e.target == e.current_target {} }'), 1)
   const line = 'if (e.source === window) f()'
-  for (const file of ['app/ui/pages/m/m.js', 'app/ui/lib/x.mjs', 'site/app.js']) assert.equal(count('R2', file, line), 0, file)
+  for (const file of ['app/ui/pages/m/m.js', 'app/ui/lib/x.mjs', 'site_official/app.js']) assert.equal(count('R2', file, line), 0, file)
   for (const file of ['plugins/pi/x.mjs', 'plugins/claude-mod/hooks/x.ts', 'supabase/functions/_shared/x.ts', 'release/x.mjs']) assert.equal(count('R2', file, line), 1, file)
 })
 

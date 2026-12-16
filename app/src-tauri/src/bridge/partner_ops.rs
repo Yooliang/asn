@@ -1,20 +1,3 @@
-//! 遠端管理夥伴視窗（電腦端執行）：手機對話頁「⋯」選單下令，後台排進 `partner_op_pending`，這裡取走、在本機執行、回報 `partner_op_result`。
-//! 設計與安全規則見 docs/design/PARTNER-OPS.md；外掛控制檔格式見該文件「外掛控制檔格式」一節。
-//!
-//! 動作：info（唯讀）、rename、model、close、handover（換班接手）、resume（喚醒：視窗已關，用同一個 sessionId 在原工作資料夾接回對話）。作業系統動作（讀命令列、列程序、結束、開視窗）全走
-//! `launch/switch.rs` 的 `Os` 介面與 `OpsEnv`，測試用假實作，不會真的開視窗或結束程序。
-//!
-//! 守門（每條都有單元測試與還原驗證）：
-//! 1. 只依 `~/.claude/sessions/<pid>.json` 對上名字與 sessionId 才動手，對不上回錯；
-//! 2. 絕不用名稱或命令列字串去找程序（命令列只拿來確認「這個已確認的 pid 看起來是 claude」與讀它的啟動參數）；
-//! 3. 使用者自己開的視窗（父殼不是 ASN 開的）只結束 claude 與子孫，留下終端機，不送關閉訊息；
-//! 4. 除 info 外，本機設定「允許遠端開視窗」必須開著，執行前與動手前各驗一次；
-//! 5. 收發室視窗與 ASN 自己的視窗、不是 claude 的程序一律不動；
-//! 6. 每個操作都寫內建收發室 log 與該夥伴的往來記錄。
-//! 喚醒另有四道守門：sessionId 格式不合就不碰任何檔案；已有活著的同名或同 sessionId 視窗不開；
-//! 對話紀錄只比對檔名＝sessionId，工作資料夾必須在本機啟動設定的允許清單內；本機開關關著不開。
-
-
 use super::core::BridgeLog;
 use super::corrlog::{CorrLog, Dir, Entry};
 use crate::partner::id::{DisplayName, PartnerId, RawName};
@@ -37,25 +20,18 @@ use std::sync::{Arc, Mutex};
 
 const KNOWN_OPS: [&str; 8] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"];
 pub(crate) const DETAIL_MAX: usize = 500;
-/// 改名的新名字不合規則時回的話
 const NEW_NAME_HINT: &str = concat!("新名字只能用英數、連字號、中文，1～", partner_name_max!(), " 字，不能以連字號開頭");
 pub(crate) const RESULT_MAX_BYTES: usize = 4096;
-pub(crate) const CONSENT_OFF: &str = super::launcher::TERM_NO_CONSENT; // 與 asn終端的閘門共用同一句
+pub(crate) const CONSENT_OFF: &str = super::launcher::TERM_NO_CONSENT;
 pub(crate) const HANDOFF_SUBDIR: &str = "交接";
-/// 換班接手等前任寫完交接的上限（#1908）。畫面端的放棄上限（ui/lib/partner/partner-ops.mjs 的 HANDOVER_GIVE_UP_MS）必須比它長
 pub(crate) const HANDOFF_WAIT_MS: u64 = 3 * 60 * 60 * 1000;
-/// ACP 工作者（收發室自己跑的背景工作者）只支援詳情、重開、換班接手；其他操作與 Claude 以外的夥伴一律回這句
 pub(crate) const UNSUPPORTED: &str = "這類夥伴不支援這個操作";
 const PROTECTED: &str = "ASN 通知與 ASN 自己的視窗不能操作";
-/// 找 Claude 視窗失敗時回給手機的話（`find_target`）：指令沒帶夥伴代號、那一位現在沒有開著的視窗、對到不只一扇
-const NO_PARTNER_ID: &str = "找不到這個操作要對哪一位夥伴做，沒辦法執行。請回到夥伴頁，從那位夥伴身上重新操作一次；還是不行請告訴管理者。";
+const NO_PARTNER_ID: &str = "找不到這個操作要對哪一位夥伴做，沒辦法執行。請回到夥伴頁，從那位夥伴身上重新操作一次。";
 const NO_PARTNER_WINDOW: &str = "找不到這位夥伴的視窗，可能已經關閉了。如果它還在，稍後再操作一次。";
 const MANY_PARTNER_WINDOWS: &str = "這位夥伴對到不只一個視窗，無法確定是哪一個，請先在電腦上處理";
-/// 換班接手要靠視窗名送交接請求：同名的活視窗不只一扇時不做
 const HANDOVER_SAME_NAME: &str = "有不只一個同名的視窗，沒辦法確定交接請求會送到這一個，請先改名再換班";
-/// pi 視窗的程序可能是哪個執行檔（npm 裝的 pi 由 node 跑；單檔版是 pi，也有人用 bun 跑）。關閉前登記的 pid 必須是其中之一
 const PI_PROC_STEMS: [&str; 3] = ["node", "pi", "bun"];
-/// 找 pi 視窗與內建通道工作者失敗時回給手機的話
 const PI_WINDOW_GONE: &str = "找不到這個 pi 視窗（可能已經關了）";
 const NO_WORKER: &str = "找不到這個工作者";
 const CHAIN_MAX: usize = 12;
@@ -99,14 +75,10 @@ pub(crate) fn handoff_path(base: &Path, key: &str, now_ms: u64) -> Option<PathBu
     inside.then_some(p)
 }
 
-/// 作業系統與本機設定這一側（測試換成假的）
 pub(crate) trait OpsEnv: Send + Sync {
     fn os(&self) -> &dyn Os;
-    /// 本機設定「允許我的其他設備替這台開新視窗」現在是開的嗎（每次現讀，不快取）
     fn allow_remote(&self) -> bool;
-    /// 開視窗（乾淨環境）
     fn launch(&self, plan: &Plan) -> Result<(), String>;
-    /// 剛才在這個執行緒開的視窗是不是退到了原生主控台、為什麼（`設定關掉`／`等不到服務`）；開在自帶終端或不知道就是 None（#1698）
     fn launched_native(&self) -> Option<&'static str> {
         None
     }
@@ -461,9 +433,13 @@ fn pi_model_spec(wire: &str) -> String {
     w.to_string()
 }
 
-/// 等待時間的中文寫法（滿一分鐘用分鐘，否則秒）
 fn wait_text(ms: u64) -> String {
-    if ms >= 60_000 { format!("{} 分鐘", ms / 60_000) } else { format!("{} 秒", ms / 1000) }
+    let (min, sec) = (ms / 60_000, ms % 60_000 / 1000);
+    match (min, sec) {
+        (0, _) => format!("{sec} 秒"),
+        (_, 0) => format!("{min} 分鐘"),
+        _ => format!("{min} 分 {sec} 秒"),
+    }
 }
 
 enum Awaited {

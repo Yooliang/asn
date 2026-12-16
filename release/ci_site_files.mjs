@@ -1,10 +1,3 @@
-// CI 發版：產官網要用的 latest.json 與 index.html（#2022 ②-2）。只寫到 --out 資料夾，不推 main、不部署官網（那是 ②-3 的事）。
-// 邏輯與本機版（local_sign_publish.mjs 第 5、6 步）共用 site_files.mjs：signature 取 .sig 原文、更新說明取 CHANGELOG 最新一段、
-// 電腦版只帶 windows-x86_64（#1964）、版本不得低於線上。
-// 與本機版唯一的行為差異：線上版本「等於」這一版時 CI 放行（重跑同一個標籤 Re-run failed jobs 是正常情形）；低於一律擋。
-// 用法：node release/ci_site_files.mjs --version <版本> --sig <.sig> --changelog <CHANGELOG.md> --index <site/public/index.html> --out <資料夾> --notes-out <更新說明檔>
-//   --notes-out 給 github_release.mjs 的 --notes-file 用（Release 說明與 latest.json 的 notes 同一個來源）。
-// 不讀任何金鑰或權杖；唯一的網路動作是讀線上 latest.json（公開網址）。
 import fs from 'node:fs'
 import path from 'node:path'
 import { isMainScript } from '../build/lib/root.mjs'

@@ -4,8 +4,7 @@
 import { pinMenuLabel } from '../../lib/chat/chat-pins.mjs'
 import { opsNav, secretNav, termReqNav, HOME_TAB, opFailInChatBar } from '../../lib/mobile/mobile.mjs'
 import { launchErrorText, launchProgressView } from '../../lib/mobile/mobile-launch.mjs'
-import { trackLaunch } from '../../lib/mobile/launch-track.mjs'
-import { showResult } from '../../lib/core/ui-kit.mjs'
+import { cancelLaunch, trackLaunch } from '../../lib/mobile/launch-track.mjs'
 import {
   POLL_MS as SECRET_POLL_MS, TEXT as SECRET_TEXT, countdownText,
   errorText as secretError, normalizeList as secretList, nextToAsk,
@@ -41,7 +40,7 @@ const { launch: mobileLaunchApi } = transportsFor(capsAndroid)   // 啟動夥伴
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { isRoomChat, roomIdOf, roomPseudoFriend } from '../../lib/mobile/mobile-rooms.mjs'
 import { PAGE_TAB, launchPage } from '../../lib/mobile/mobile-fourth.mjs'
-import { withReached } from '../../lib/launch/launch-stage.mjs'
+import { isFinalLaunch, withReached } from '../../lib/launch/launch-stage.mjs'
 import { opsTransport, info, nav, fourthNav, lastChat, prefs, friends, nodeNames, banner, core, go, launchResultNotice } from './boot.mjs'
 
 const { reactive, ref, computed, watch } = Vue
@@ -56,16 +55,17 @@ export function useOpsRequests({
 }) {
     let acct
     watch(() => [lchDraft.value, lch.node, lchModelChoice.value.kind === 'list' ? lchModelChoice.value.vendor : ''], ([draft, , vendor]) => { if (draft && vendor) lchModelLoader.ensure(vendor) })
-    // 下拉不顯示了（那台的旗標沒了、換了廠牌或開法）：選擇一起清掉。留著的話，送出會一直被「請重新選一次型號」擋下，畫面上卻沒有地方可以重選
     watch(() => lchModel.value.show, () => { lch.model = pickKeptWhenShown(lchModel.value, lch.model) })
     const onLaunchPage = () => nav.tab === PAGE_TAB && fourthPage.value?.kind === 'launch'
-    // 追進度的迴圈在 lib/mobile/launch-track.mjs；這裡只接畫面：開好了記住是哪一位，人不在那一頁就跳橫幅
+    let launchFollowSeq = 0
     async function followLaunch(t) {
+      const run = ++launchFollowSeq
       const appeared = await trackLaunch(t, {
         api: mobileLaunchApi, friends: () => friends.value, launcherOf: () => lchData.machines[t.node]?.launcher,
-        refreshRoster: () => core.refreshRoster(), onUpdate: v => Object.assign(lch, withReached(lch, v)), alive: () => lch.id === t.id,
+        refreshRoster: () => core.refreshRoster(), onUpdate: v => Object.assign(lch, withReached(lch, v)), alive: () => run === launchFollowSeq && lch.id === t.id,
       })
-      if (!appeared) { launchResultNotice.gaveUp(t, { stopped: lch.id === t.id && lch.stopped, watching: onLaunchPage(), friends: friends.value }); return }
+      if (appeared === 'cancelled') return
+      if (appeared !== true) { launchResultNotice.gaveUp(t, { stopped: lch.id === t.id && lch.stopped, watching: onLaunchPage(), friends: friends.value }); return }
       lch.friendId = resolveTyped(friends.value, t.node, t.name, { live: true })?.id ?? ''
       if (!onLaunchPage()) banner.value = { id: lch.friendId, nick: t.name, line: '已經開好了，點一下開始對話', status: 'online', hue: 200 }
     }
@@ -80,9 +80,9 @@ export function useOpsRequests({
         const r = await mobileLaunchApi.launch(body)
         if (!r?.id) throw new Error('送出失敗')
         launchResultNotice.started()
-        Object.assign(lch, { phase: 'progress', id: r.id, since: Date.now(), friendId: '', stopped: false, reached: 4, ...(({ phase, text }) => ({ vphase: phase, text }))(launchProgressView(null, false)) })
+        Object.assign(lch, { phase: 'progress', id: r.id, since: Date.now(), friendId: '', stopped: false, reached: 4, stuck: '', canCancel: true, cancelling: false, ...(({ phase, text }) => ({ vphase: phase, text }))(launchProgressView(null, false)) })
         if (fourthPage.value?.kind === 'launch') fourthNav.flattenPage()
-        void followLaunch({ id: r.id, node: lch.node, name, model: body.model ?? '' })
+        void followLaunch({ id: r.id, node: lch.node, name, model: body.model ?? '', canCancel: true })
       } catch (e) { lch.error = launchErrorText(e) } finally { lch.busy = false }
     }
     function openLaunched() {
@@ -96,12 +96,21 @@ export function useOpsRequests({
       Object.assign(lch, { phase: 'form', error: '' })
       for (let step = fourthPage.value.step + 1; step <= 3; step++) fourthNav.pushLayer(launchPage(step))
     }
-    const lchActs = { chat: openLaunched, close: closeLaunch, retry: retryLaunch, roster: () => fourthNav.closePage('list') }
+    async function cancelLaunchAct() {
+      if (!lch.id || !lch.canCancel || lch.cancelling) return
+      const t = { id: lch.id, node: lch.node, name: lch.name.trim(), stuck: lch.stuck ?? '', stopped: lch.stopped, vphase: lch.vphase }
+      launchFollowSeq++
+      const r = await cancelLaunch(t, {
+        api: mobileLaunchApi, friends: () => friends.value, refreshRoster: () => core.refreshRoster(),
+        alive: () => lch.id === t.id, onUpdate: v => Object.assign(lch, withReached(lch, v)),
+      })
+      if ((r === 'refused' || r === 'error') && lch.id === t.id && !lch.stopped && !isFinalLaunch(lch.vphase)) {
+        void followLaunch({ ...t, canCancel: true })
+      }
+    }
+    const lchActs = { chat: openLaunched, close: closeLaunch, retry: retryLaunch, roster: () => fourthNav.closePage('list'), cancel: () => void cancelLaunchAct() }
     const lchAct = a => lchActs[a]?.()
-    // ---------- 「⋯」選單：管理這位夥伴的視窗（詳情、改名、切換模型、關閉視窗、換班接手；離線的只有喚醒） ----------
-    // 判斷全部用 lib/partner/partner-ops.mjs 的 menuItems／opFormError／opProgressView，手機不另寫一套。手機只下指令，視窗在那台電腦上
-    const opsCtx = computed(() => ({ machines: lchData.machines, loaded: lchData.loaded, signedIn: acctSigned(), authError: acct.value.error, friends: friends.value, nonWindowNodes: [info.node], phone: true }))   // phone：剛開不久那句取手機句（#2735）
-    // 選單對象：預設是對話頁上那一位；從名單長按叫出來時是被按的那一列（opsTargetId，選單收起就清掉）
+    const opsCtx = computed(() => ({ machines: lchData.machines, loaded: lchData.loaded, signedIn: acctSigned(), authError: acct.value.error, friends: friends.value, nonWindowNodes: [info.node], phone: true }))
     const opsTargetId = ref('')
     const rowFriendOf = id => {
       if (isRoomChat(id)) { const row = roomRowOf(roomIdOf(id)); return row ? roomPseudoFriend(row) : null }
@@ -212,21 +221,15 @@ export function useOpsRequests({
       else if (!fourthNav.backOnce()) return
       await execOp(f, op, input)
     }
-    // 送出並顯示進度（#1800）：詳情的進度留在選單裡；其他動作就地顯示在對話頁頂端，成功幾秒後自己消失、失敗附「重試」。
-    // 非詳情的操作（含封存）與電腦版共用同一份 createOpRunner：連按只認最後一次、重試、自動消失都在那裡
     const opsRunState = { get runs() { return opsRuns.value }, set runs(v) { opsRuns.value = v } }
-    // 封存／取消封存：記在帳號層（後台），立刻重新拉名單；結果用共用的結果提示說明
-    // 失敗不在這裡出提示：createOpRunner 會出一次（電腦手機同一份），這裡再出就變兩次
     const onArchived = async r => {
       if (!r.ok) return
       await core.refreshRoster()
-      showResult('ok', r.text)
     }
-    // 失敗：人正在「對話」分頁看著那位夥伴的對話（底部那一條看得到）才留在那一條上；從夥伴分頁的名單長按叫出選單、對話沒開著時，仍跳結果提示（不會無聲失敗）
-    const opRunner = createOpRunner({ api: opsTransport, state: opsRunState, run: makeOpRun({ onArchived }), failInBar: f => opFailInChatBar(f?.id, { tab: nav.tab, lastChat: lastChat.value }), announce: f => !opFailInChatBar(f?.id, { tab: nav.tab, lastChat: lastChat.value }), onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => { void afterOpDone(d) } })
+    const opRunner = createOpRunner({ api: opsTransport, state: opsRunState, run: makeOpRun({ onArchived }), failInBar: f => opFailInChatBar(f?.id, { tab: nav.tab, lastChat: lastChat.value }), onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => { void afterOpDone(d) } })
     async function afterOpDone({ op }) {
       if (op === 'archive' || op === 'unarchive') return
-      await core.refreshRoster()   // 狀態與名字變了：重新拉名單；對話鍵是夥伴代號，改名不換鍵，進度、釘選與正在看的對話都不用搬
+      await core.refreshRoster()
     }
     async function execOp(f, op, input) {
       if (!showsInSheet(op)) { await opRunner.start(f, op, input); return }

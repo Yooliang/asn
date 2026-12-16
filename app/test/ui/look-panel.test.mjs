@@ -14,6 +14,7 @@ import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB } from '../../ui/shells/platform-attrs.mjs'
+import { narrowPanelProps } from '../../ui/lib/roster/narrow-settings.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { COLS, colOf, parsePlatform, parseList } from '../settings-list-check.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
@@ -37,7 +38,9 @@ for (const [pname, caps, attrs, custom] of PLATFORMS) {
         assert.deepEqual(radios.map(r => r.value), SKINS, '外觀三選一，順序照 SKINS')
         assert.deepEqual(radios.map(r => r.checked), SKINS.map(k => k === skin))
         assert.deepEqual(m.findAll('.skin-mini').map(e => e.className.replace(/\s+/g, ' ')), SKINS.map(k => `skin-mini skin-mini-${k}`), '縮圖 skin-mini 兩邊共用')
-        const want = items.filter(i => i.key !== 'skin' && !(LOOK_HIDDEN_BY_SKIN[skin] ?? []).includes(i.key)).map(i => LABEL[i.key])
+        const ROSTER = ['tabDim', 'groupDim']
+        const shown = items.filter(i => i.key !== 'skin' && !(LOOK_HIDDEN_BY_SKIN[skin] ?? []).includes(i.key))
+        const want = [...shown.filter(i => ROSTER.includes(i.key)), ...shown.filter(i => !ROSTER.includes(i.key))].map(i => LABEL[i.key])
         assert.deepEqual(m.findAll('.asn-segmented').map(s => s.getAttribute('aria-label')), want)
         assert.ok(m.find(attrs.layout === 'stack' ? '.asn-look-skin.is-stack' : '.asn-look-skin.is-split'), '版面類別跟著 layout')
       } finally { m.unmount() }
@@ -45,19 +48,22 @@ for (const [pname, caps, attrs, custom] of PLATFORMS) {
   }
 }
 
+const skinName = l => (l.querySelector('.skin-opt-name') ?? l).textContent.replace('✓', '').trim()
+
 test('AsnSkinPicker 單獨渲染：兩種版面的結構、字與勾選', () => {
   const d = mountComponent(AsnSkinPicker, { skin: 'modern', layout: 'split' })
   try {
-    assert.ok(d.find('fieldset.skin-pick[aria-label="外觀"] > legend'))
-    assert.deepEqual(d.findAll('label.skin-opt').map(l => l.textContent.trim().replace(/^✓\s*/, '')), SKINS.map(k => SKIN_LABEL[k]))
-    assert.deepEqual(d.findAll('label.skin-opt.on').map(l => l.textContent.trim().replace(/^✓\s*/, '')), [SKIN_LABEL.modern])
+    assert.ok(d.find('fieldset.skin-pick[aria-label="外觀"]'))
+    assert.equal(d.find('.asn-look-sec-h').textContent, '主題')
+    assert.deepEqual(d.findAll('label.skin-opt').map(skinName), SKINS.map(k => SKIN_LABEL[k]))
+    assert.deepEqual(d.findAll('label.skin-opt.on').map(skinName), [SKIN_LABEL.modern])
     assert.equal(d.findAll('.m-card').length, 0)
   } finally { d.unmount() }
   const s = mountComponent(AsnSkinPicker, { skin: 'line', layout: 'stack' })
   try {
     assert.ok(s.find('div.m-card.m-form.skin-pick[role="radiogroup"][aria-label="外觀"]'))
-    assert.deepEqual(s.findAll('label.m-check.skin-opt').map(l => l.textContent.trim().replace(/^✓\s*/, '')), SKINS.map(k => SKIN_LABEL[k]))
-    assert.deepEqual(s.findAll('label.skin-opt.on').map(l => l.textContent.trim().replace(/^✓\s*/, '')), [SKIN_LABEL.line])
+    assert.deepEqual(s.findAll('label.m-check.skin-opt').map(skinName), SKINS.map(k => SKIN_LABEL[k]))
+    assert.deepEqual(s.findAll('label.skin-opt.on').map(skinName), [SKIN_LABEL.line])
     assert.equal(s.findAll('fieldset').length, 0)
   } finally { s.unmount() }
   const none = mountComponent(AsnSkinPicker, { skin: '', layout: 'split' })
@@ -74,8 +80,9 @@ test('文字照搬家前：電腦八項（外觀加七個選單）、手機只�
   try {
     const opts = label => [...m.find(`.asn-segmented[aria-label="${label}"]`).querySelectorAll('.asn-seg')].map(o => o.textContent)
     assert.deepEqual(opts('視窗外框'), ['自訂（Aero 風）', 'Windows 原生'])
-    assert.deepEqual(opts('分頁依'), ['活躍度', '廠商', '設備'])
-    assert.deepEqual(opts('分組依'), ['活躍度', '設備'], '分組依的選項排除分頁依已用的那個（engine）')
+    assert.deepEqual(opts('分頁依'), ['狀態', '廠商', '設備'])
+    assert.deepEqual(opts('分組依'), ['狀態', '廠商', '設備'])
+    assert.equal(m.find('.asn-segmented[aria-label="分組依"] .asn-seg[data-value="engine"]').disabled, true, '分頁依已用的那個（engine）不能按')
     assert.equal(m.find('.asn-segmented[aria-label="視窗外框"] .asn-seg[aria-checked="true"]').dataset.value, 'custom')
     assert.equal(m.find('.asn-segmented[aria-label="頭像模式"] .asn-seg[aria-checked="true"]').dataset.value, 'right')
   } finally { m.unmount() }
@@ -133,27 +140,29 @@ test('外觀本身（skin）每個平台都有，不需要能力；「外觀」�
 
 test('兩個殼都把 LOOK_CUSTOM 的值傳給 lookItems（不寫死、不看 caps）', () => {
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /lookItems\(caps, props\.phone \? LOOK_CUSTOM\.mobile : LOOK_CUSTOM\.desktop\)/)
-  assert.match(jsSource('ui/pages/m/m.js'), /lookItems\(capsAndroid, LOOK_CUSTOM\.mobile\)/)
 })
 
-// ---- 手機固定的三個值 ----
 test('手機固定的三個值：清單 dpMode、toolbar、bubble 的手機欄寫的固定值，跟 MOBILE_FIXED_LOOK 一致；對話窗兩處都取自它', () => {
   for (const k of ['dpMode', 'toolbar', 'bubble']) {
     const cell = colOf(ROW(k), COLS.mobile)
     assert.ok(cell.includes(`《ui/lib/settings/look-info.mjs＃${k}: '${MOBILE_FIXED_LOOK[k]}'》`), `${k}：清單手機欄要指到常數的值（${MOBILE_FIXED_LOOK[k]}）`)
   }
   assert.deepEqual({ ...MOBILE_FIXED_LOOK }, { dpMode: 'inline', bubble: 'auto', toolbar: 'bottom' }, '值照舊')
-  const html = read('../../ui/pages/m/m.html')
-  const tags = html.match(/<chat-pane\b[^>]*>/g) ?? []
+  const html = read('../../ui/pages/list/list.html')
+  const tags = html.match(/<chat-pane\b[\s\S]*?<\/chat-pane>/g) ?? []
   assert.equal(tags.length, 1, '手機的對話分頁自己掛一處，另一處在通知頁元件裡')
-  const [t] = tags
-  assert.match(t, /:dp-mode="fixedLook\.dpMode"/); assert.match(t, /:bubble="fixedLook\.bubble"/); assert.match(t, /:toolbar="fixedLook\.toolbar"/)
-  assert.doesNotMatch(t, /\sdp-mode="|\sbubble="|\stoolbar="/, '不再寫死')
+  assert.match(tags[0], /v-bind="narrow\.paneProps"/)
+  const view = read('../../ui/lib/roster/narrow-chat-view.mjs')
+  assert.match(view, /dpMode: MOBILE_FIXED_LOOK\.dpMode, bubble: MOBILE_FIXED_LOOK\.bubble, toolbar: MOBILE_FIXED_LOOK\.toolbar,/)
+  assert.doesNotMatch(view, /\b(?:dpMode|bubble|toolbar): '/, '不再寫死')
+  const chat = read('../../ui/pages/list/use-narrow-chat.mjs')
+  assert.match(chat, /const fixed = narrowChatPaneProps\(\{ isPhone \}\)/)
+  assert.match(chat, /Object\.freeze\(\{ \.\.\.fixed, /)
   const notice = html.match(/<asn-notice-page\b[\s\S]*?<\/asn-notice-page>/)?.[0] ?? ''
-  assert.match(notice, /:pane="\{[^"]*dpMode: fixedLook\.dpMode, bubble: fixedLook\.bubble, toolbar: fixedLook\.toolbar,/)
-  assert.match(read('../../ui/parts/notice-page.mjs'), /<chat-pane [^>]*v-bind="pane"/)
-  assert.match(jsSource('ui/pages/m/m.js'), /fixedLook = MOBILE_FIXED_LOOK/)
-  // 固定值本來就是 LINE 外觀下的有效值（頭像在旁、底色自動）；手機的 look 跟 effectiveLook 的結果同一組
+  assert.match(notice, /:pane="narrowNotice\.pane"/)
+  const page = read('../../ui/parts/notice-page.mjs')
+  assert.match(page, /<chat-pane [^>]*v-bind="pane"/)
+  assert.match(page, /pane: Object\.freeze\(\{ \.\.\.narrowChatPaneProps\(\{ isPhone \}\), active: false, screen \}\)/)
   assert.deepEqual([effectiveLook('line', {}).dpMode, effectiveLook('line', {}).bubble], [MOBILE_FIXED_LOOK.dpMode, MOBILE_FIXED_LOOK.bubble])
 })
 
@@ -161,18 +170,18 @@ test('手機固定的三個值：清單 dpMode、toolbar、bubble 的手機欄�
 test('依外觀藏起來：LINE 藏「頭像模式」「文字底色」「分頁依」、現代藏「工具列位置」，藏起來是整個不在畫面上（不是變灰）；清單的說明跟程式一致', () => {
   const hidden = skin => {
     const m = mountComponent(AsnLookPanel, props(capsDesktop, ATTRS_DESKTOP, true, skin))
-    try { return { labels: m.findAll('.asn-segmented').map(s => s.getAttribute('aria-label')), disabled: m.findAll('.asn-seg[disabled]').length } } finally { m.unmount() }
+    try { return { labels: m.findAll('.asn-segmented').map(s => s.getAttribute('aria-label')), disabled: m.findAll('.asn-seg[disabled]').length - m.findAll('.asn-segmented[aria-label="分組依"] .asn-seg[disabled]').length } } finally { m.unmount() }
   }
-  const all = LOOK_OPTIONS.slice(1).map(k => LABEL[k])
+  const all = ['分頁依', '分組依', '視窗外框', '視窗模式', '頭像模式', '工具列位置', '文字底色']
+  assert.deepEqual([...all].sort(), LOOK_OPTIONS.slice(1).map(k => LABEL[k]).sort())
   const line = hidden('line'), modern = hidden('modern'), aero = hidden('aero')
   assert.deepEqual(aero.labels, all)
   assert.deepEqual(modern.labels, all.filter(l => l !== '工具列位置'))
   assert.deepEqual(line.labels, all.filter(l => !['頭像模式', '文字底色', '分頁依'].includes(l)))
   assert.equal(line.disabled + modern.disabled + aero.disabled, 0, '不再有變灰的選單')
-  assert.ok(!/set-note|disabled/.test(read('../../ui/parts/look-panel.mjs')), '元件裡沒有變灰與說明的殘留')
+  assert.ok(!/set-note/.test(read('../../ui/parts/look-panel.mjs')), '元件裡沒有說明列的殘留')
 })
 
-// ---- 事件 ----
 test('換外觀送 skin（外觀代號）、選單送 pick（{ key, value }），兩種版面一樣', async () => {
   for (const [caps, attrs, custom] of [[capsDesktop, ATTRS_DESKTOP, true], [capsAndroid, ATTRS_ANDROID, false]]) {
     const m = mountComponent(AsnLookPanel, props(caps, attrs, custom, 'aero'))
@@ -204,38 +213,24 @@ test('版面接線：電腦殼真的掛載，「外觀」畫成 split（is-split
   assert.equal(ATTRS_DESKTOP.layout, 'split')
 })
 
-const MOBILE_TAG = read('../../ui/pages/m/m.html').match(/<asn-look-panel\s[^>]*>/)?.[0]
-
 test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給元件；用殼裡同一份接線真的掛載，畫出 is-stack；選外觀寫 prefs.skin', async () => {
-  const js = jsSource('ui/pages/m/m.js')
-  assert.ok(MOBILE_TAG, 'm.html 找不到 asn-look-panel')
-  assert.match(MOBILE_TAG, /\s:layout="lookLayout"/, '手機要傳 :layout（元件預設是 split，沒傳會畫成電腦版面）')
-  assert.equal(/\blookLayout = (\w+)\.layout\b/.exec(js)?.[1], 'ATTRS_ANDROID', 'm.js 的 lookLayout 要取自 ATTRS_ANDROID')
-  assert.match(js, /import \{[^}]*\bATTRS_ANDROID\b[^}]*\} from '\.\.\/\.\.\/shells\/platform-attrs\.mjs'/)
-  assert.match(js, /app\.component\('AsnLookPanel', AsnLookPanel\)/)
-  const setSkinSrc = /setSkin = (k => \{[^\n]*?\})(?:,|\n)/.exec(js)?.[1]
-  assert.ok(setSkinSrc, 'm.js 找不到 setSkin')
-  const Host = {
-    components: { AsnLookPanel },
-    setup() {
-      const { reactive } = globalThis.Vue
-      const prefs = reactive({ skin: 'aero' })
-      const setSkin = new Function('prefs', `return ${setSkinSrc}`)(prefs)
-      return { prefs, lookList: lookItems(capsAndroid, LOOK_CUSTOM.mobile), lookLayout: ATTRS_ANDROID.layout, setSkin }
-    },
-    template: MOBILE_TAG + '</asn-look-panel>',
-  }
-  const m = mountComponent(Host)
+  const panel = read('../../ui/lib/settings/settings-panel.mjs')
+  assert.match(panel, /<asn-look-panel [^>]*:layout="lookLayout"/, '手機要傳 :layout（元件預設是 split，沒傳會畫成電腦版面）')
+  assert.match(panel, /lookLayout = panelLayout/)
+  assert.match(jsSource('ui/pages/list/list.js'), /case 'skin': skin\.value = normalizeSkin\(value\)/, '選外觀寫進 skin')
+  const narrow = narrowPanelProps({ kind: 'setting', cat: 'look' }, { phone: true })
+  assert.equal(narrow.layout, ATTRS_ANDROID.layout)
+  const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
+  const m = mountComponent(SettingsPanel, { st: { ...ST }, ...narrow })
   try {
     assert.ok(m.find('.asn-look-skin.is-stack.m-card'), '手機的外觀要帶 is-stack')
     assertNoEl(m, '.is-split')
     assert.equal(m.findAll('.skin-pick').length, 1)
     assert.equal(m.findAll('label.m-check.skin-opt').length, 3)
     assert.equal(m.findAll('.asn-segmented').length, 0)
-    assert.deepEqual(m.findAll('input').map(i => i.checked), [true, false, false])
+    assert.deepEqual(m.findAll('input[name="skin"]').map(i => i.checked), [true, false, false])
     await m.trigger(m.find('input[value="line"]'), 'change', { checked: true })
-    assert.deepEqual(m.findAll('input').map(i => i.checked), [false, false, true], '選了之後 prefs.skin 換成 line，勾選跟著動')
-    assert.deepEqual(m.findAll('label.skin-opt.on').map(l => l.textContent.trim().replace(/^✓\s*/, '')), [SKIN_LABEL.line])
+    assert.deepEqual(m.emitted('act'), [['skin', 'line']], '選了外觀就送 act(skin)')
   } finally { m.unmount() }
 })
 

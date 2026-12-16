@@ -83,7 +83,7 @@ Claude 直接當 skill 載入（含 frontmatter）；GPT、Gemini、Grok 貼進�
 - `aegis_bridge.py` → `relay_bridge.py`：列名單（快取 60 秒）、寄信；**收信要即時**：訂 Realtime 門鈴，一響就拉 inbox，斷線自動重連；另每 2 分鐘拉一次補漏兼心跳
 - 工具 `ask_colleague` → `contact_partner(member, message)`；可找的對象＝名單上的成員（排除自己）
 - 回信靠 `reply_to` 對回原本的請求；沒有 `reply_to` 的來信也照樣當［通知］交給希緒
-- 沿用 `/api/updates` 與 `web/js/inbox.js` 的輪詢與［通知］流程，文字從「同事」改成「AI 夥伴」
+- 沿用 `/api/updates` 與 `site_demo/js/inbox.js` 的輪詢與［通知］流程，文字從「同事」改成「AI 夥伴」
 - `supabase/persona.md` 的「幫擁有者問同事」改成「用手機聯絡 AI 夥伴」
 - 牧陽的成員之後註冊成仲介成員接進來；公司閘道網址、成員名單不留在 Irori
 
@@ -97,7 +97,7 @@ Claude 直接當 skill 載入（含 frontmatter）；GPT、Gemini、Grok 貼進�
 - 右下角手機圖示 → 打開**希緒的手機**。手機是之後所有衍生功能的入口：桌面是 App 格狀排列，
   第一版放「AI 夥伴」與「設定」兩個 App。「設定」直接打開現有的設定面板；右上角齒輪先留著，
   確認手機版好用後再拿掉。之後新功能一律做成手機裡的 App，不再往畫面上加按鈕。
-  手機的程式要做成可以登記 App 的架構（`web/js/phone/` 底下一個 App 一支檔案）
+  手機的程式要做成可以登記 App 的架構（`site_demo/js/phone/` 底下一個 App 一支檔案）
 - 「AI 夥伴」＝聯絡人清單：頭像（依種類）、顯示名、所在機器、在線小綠點
 - 聯絡人詳細頁可修改工作環境與顯示名（呼叫後端代理 `update`）；也可以用說的請希緒改
 - 點聯絡人 → 她跟對方的訊息往來（**唯讀**；要聯絡誰，用說的請希緒去辦）

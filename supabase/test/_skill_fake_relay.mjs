@@ -19,7 +19,7 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
   const srv = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x'), action = u.searchParams.get('action')
     const body = await readBody(req)
-    st.reqs.push({ action, method: req.method, key: req.headers['x-relay-key'], body, query: Object.fromEntries(u.searchParams) })
+    st.reqs.push({ action, method: req.method, key: req.headers['x-relay-key'], ua: req.headers['user-agent'], body, query: Object.fromEntries(u.searchParams) })
     const out = (code, obj) => {
       res.writeHead(code, { 'content-type': 'application/json', connection: 'close' })
       res.end(JSON.stringify(obj))
@@ -33,7 +33,7 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
     if (action === 'device_code_start') {
       st.claimStarts.push(body)
       if (body?.kind !== 'cloud') return out(400, { error: 'bad_request' })
-      return out(200, { user_code: 'ABCD-2345', device_code: 'device-code-secret-123', expires_in: 600, interval: 1, verify_url: 'https://asnmessenger.web.app/link/?code=ABCD-2345' })
+      return out(200, { user_code: 'ABCD-2345', device_code: 'device-code-secret-123', expires_in: 600, interval: 1, verify_url: 'https://myasn.app/link/?code=ABCD-2345' })
     }
     if (action === 'device_code_poll') {
       st.claimPolls.push(body)

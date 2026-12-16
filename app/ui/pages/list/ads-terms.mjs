@@ -19,21 +19,21 @@ import {
 } from '../../lib/term/term-panel.mjs'
 import { plainMessage, termRemoteErrorText } from '../../lib/notice/plain-errors.mjs'
 import { termRemoteApi, trayApi, shellApi } from '../../lib/core/tauri.mjs'
-import { MODEL_CATALOG, pendingFriend } from '../../lib/partner/partner.mjs'
+import { MODEL_CATALOG, pendingFriend, withLaunchId } from '../../lib/partner/partner.mjs'
 import { bumpRecentCwd } from '../../lib/launch/launch-prefs.mjs'
-import { foregroundOnlyProfile } from '../../lib/partner/partner-launch-ui.mjs'
+import { foregroundOnlyProfile, submitDisplayMode } from '../../lib/partner/partner-launch-ui.mjs'
 import { existingPartnerNoticeText, initialMessageDropped, modelNotAppliedNoticeText, sendFirstMessageOrNotice } from '../../lib/partner/partner-launch-notify.mjs'
-import { resolveTyped } from '../../lib/partner-id.mjs'
+import { resolveNewTyped, resolveTyped } from '../../lib/partner-id.mjs'
 import { piLaunchArgs } from '../../lib/launch/pi-models.mjs'
 import { FAIL_PREFIX, MODEL_PICK_ERR, buildLaunchRequest as remoteLaunchRequest, launchProgressView } from '../../lib/mobile/mobile-launch.mjs'
-import { trackLaunch } from '../../lib/mobile/launch-track.mjs'
+import { cancelLaunch, trackLaunch } from '../../lib/mobile/launch-track.mjs'
 import { isFinalLaunch, withReached } from '../../lib/launch/launch-stage.mjs'
 import { localLaunchRequest } from '../../lib/launch/auto-run.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import { devPrefs, info, savedMe } from './startup-prefs.mjs'
 import {
-  cloudOnline, core, dims, enterChatPane, friends, friendsAct, nodeNames, nodeOrder, roomsPace, setRailTabNow, sync, ui
+  cloudOnline, core, dims, enterChatPane, friends, friendsAct, launchUnseen, nodeNames, nodeOrder, roomsPace, setRailTabNow, sync, ui
 } from './core-roster.mjs'
 import {
   closeLaunchNotice, launchNotice, launchPending, launchPrefs, launchTrack, launchersPace, refreshKnown, remoteLaunchers, replacePace,
@@ -43,7 +43,7 @@ import { listScreen } from './list-screen.mjs'
 import { wakeOnForeground } from '../../lib/core/paced-query.mjs'
 import {
   closeLaunchPicker, closePartnerDlg, dlgAuto, dlgRemoteLauncher, dlgRow, launchModelPick,
-  partnerCanRun, partnerDlg, partnerShowDisplay, piChoice, piInfo
+  partnerCanRun, partnerDlg, partnerDisplayDisabled, partnerInTermService, partnerShowDisplay, piChoice, piInfo
 } from './partner-dialog.mjs'
 import { openChat, setSetRailTab } from './chat-open.mjs'
 
@@ -53,16 +53,18 @@ export async function submitPartnerDlg() {
   if (!partnerDlg.name.trim() || !partnerDlg.cwd) { partnerDlg.error = '請填名字與工作資料夾'; return }
   if (!partnerCanRun.value) { partnerDlg.error = dlgAuto.value.why || '這個廠牌現在不能開'; return }
   partnerDlg.busy = true
+  paintSeq++
   const mode = MODEL_CATALOG.find(m => m.profileId === partnerDlg.profile)?.mode ?? 'window'
   const foregroundOnly = foregroundOnlyProfile(partnerDlg.profile)
-  const display = !foregroundOnly && partnerShowDisplay.value && partnerDlg.display === 'background' ? 'background' : 'foreground'
-  const pend = pendingFriend({ node: partnerDlg.node, device: partnerDlg.deviceLabel, name: partnerDlg.name.trim(), profileId: partnerDlg.profile, mode, launchDisplay: display })
+  const display = submitDisplayMode({ showChoice: !foregroundOnly && partnerShowDisplay.value, choiceDisabled: partnerDisplayDisabled.value, chosen: partnerDlg.display })
+  const pend = pendingFriend({ node: partnerDlg.node, device: partnerDlg.deviceLabel, name: partnerDlg.name.trim(), profileId: dlgAuto.value.profile || partnerDlg.profile, mode, launchDisplay: display, inTermService: partnerInTermService.value })
   launchPending.value = [...launchPending.value, pend]
+  const beforeIds = [...core.friends.keys()]
   let existingHit = false
   let noticed = false
   try {
     if (partnerDlg.node === info.node) {
-      if (partnerShowDisplay.value) {
+      if (partnerShowDisplay.value && !partnerDisplayDisabled.value) {
         launchPrefs.launchDisplay = display === 'background' ? 'background' : 'foreground'
         void saveLaunchPrefs()
       }
@@ -72,6 +74,7 @@ export async function submitPartnerDlg() {
       const request = localLaunchRequest(dlgAuto.value, { name: partnerDlg.name, cwd: partnerDlg.cwd, display, firstMessage: partnerDlg.firstMessage, foregroundOnly, model: launchModelPick.value, viaPi })
       showPartnerProgress(launchProgressView(null, false))
       const opened = await launchSetupApi.partnerLaunchLocal(request)
+      if (typeof opened?.in_term_service === 'boolean') pend.launchInTermService = opened.in_term_service
       if (opened?.existing) {
         existingHit = true
         launchPending.value = launchPending.value.filter(p => p.id !== pend.id)
@@ -86,9 +89,10 @@ export async function submitPartnerDlg() {
       if (!body) throw new Error('那台的 pi 模型清單裡沒有這個模型，請重新選一次')
       const r = await launchApi.launch(body)
       if (!r?.id) throw new Error('送出失敗')
-      launchTrack.value = [...launchTrack.value, { id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), profile: partnerDlg.profile, model: body.model ?? '' }]
-      showPartnerProgress(launchProgressView(null, false), r.id)
-      followPartnerLaunch({ id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), model: body.model ?? '' }, launchApi)
+      launchPending.value = withLaunchId(launchPending.value, pend.id, r.id)
+      launchTrack.value = [...launchTrack.value, { id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), profile: partnerDlg.profile, model: body.model ?? '', pendingId: pend.id }]
+      showPartnerProgress({ ...launchProgressView(null, false), canCancel: true }, r.id)
+      followPartnerLaunch({ id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), model: body.model ?? '', canCancel: true, pendingId: pend.id }, launchApi)
     }
     if (partnerDlg.node === info.node) Object.assign(launchPrefs, bumpRecentCwd(launchPrefs, partnerDlg.cwd))
     void saveLaunchPrefs()
@@ -102,7 +106,7 @@ export async function submitPartnerDlg() {
     if (partnerDlg.node === info.node && !foregroundOnly && !existingHit && partnerDlg.firstMessage.trim()) {
       const first = { node: partnerDlg.node, name: partnerDlg.name.trim(), text: partnerDlg.firstMessage.trim() }
       setTimeout(() => {
-        const target = resolveTyped([...core.friends.values()], first.node, first.name, { live: true })
+        const target = resolveNewTyped([...core.friends.values()], first.node, first.name, beforeIds)
         void sendFirstMessageOrNotice({ target, name: first.name, text: first.text, send: (id, text) => core.send(id, text), show: showLaunchNotice })
       }, 8000)
     }
@@ -116,22 +120,66 @@ export async function submitPartnerDlg() {
 
 const LOCAL_LAUNCH_ID = 'local'
 let followSeq = 0
-function showPartnerProgress({ phase, text }, id = partnerDlg.progress?.id ?? '') {
-  partnerDlg.progress = { ...withReached(partnerDlg.progress, { vphase: phase, text, stopped: false }), id }
+let paintSeq = 0
+function showPartnerProgress(view, id = partnerDlg.progress?.id ?? '') {
+  const { phase, text, ...rest } = view
+  partnerDlg.progress = { ...withReached(partnerDlg.progress, { vphase: phase, text, stopped: false, canCancel: false, cancelling: false, ...rest }), id }
+}
+function dropCancelledLaunch(id, pendingId) {
+  launchTrack.value = launchTrack.value.filter(x => x.id !== id)
+  launchPending.value = launchPending.value.filter(x => x.id !== pendingId && x.launchId !== id)
 }
 function followPartnerLaunch(t, api) {
   const run = ++followSeq
-  const alive = () => run === followSeq && partnerDlg.open && !!partnerDlg.progress
+  const paint = paintSeq
+  const alive = () => run === followSeq
+  const showing = () => alive() && paint === paintSeq && partnerDlg.open && !!partnerDlg.progress
+  let stopped = false
+  launchUnseen.started()
   void trackLaunch(t, {
     api, friends: () => friends.value, launcherOf: () => remoteLaunchers.value[t.node],
     refreshRoster: () => core.refreshRoster(), alive,
     onUpdate: v => {
-      partnerDlg.progress = { ...withReached(partnerDlg.progress, v), id: partnerDlg.progress.id }
-      if (isFinalLaunch(v.vphase)) launchTrack.value = launchTrack.value.filter(x => x.id !== t.id)
+      if (showing()) partnerDlg.progress = { ...withReached(partnerDlg.progress, v), id: partnerDlg.progress.id }
+      stopped = v.stopped === true
+      if (v.vphase === 'cancelled') dropCancelledLaunch(t.id, t.pendingId)
+      else if (showing() && isFinalLaunch(v.vphase)) launchTrack.value = launchTrack.value.filter(x => x.id !== t.id)
     },
-  }).then(appeared => { if (appeared && run === followSeq) partnerDlg.friendId = resolveTyped([...core.friends.values()], t.node, t.name, { live: true })?.id ?? '' })
+  }).then(appeared => {
+    if (appeared === 'cancelled') return
+    if (!appeared) { if (alive()) launchUnseen.gaveUp(t, { stopped, watching: showing(), friends: friends.value }); return }
+    if (showing()) partnerDlg.friendId = resolveTyped([...core.friends.values()], t.node, t.name, { live: true })?.id ?? ''
+  })
+}
+async function cancelPartnerLaunch() {
+  const progress = partnerDlg.progress
+  if (!progress?.id || !progress.canCancel || progress.cancelling) return
+  const id = progress.id
+  const track = launchTrack.value.find(t => t.id === id)
+  const node = track?.node ?? partnerDlg.node
+  const name = track?.name ?? partnerDlg.name.trim()
+  const pendingId = track?.pendingId
+  followSeq++
+  const r = await cancelLaunch({ id, node, name, stuck: progress.stuck ?? '', stopped: progress.stopped, vphase: progress.vphase }, {
+    api: launchApi, friends: () => friends.value, refreshRoster: () => core.refreshRoster(),
+    alive: () => true,
+    onUpdate: v => {
+      if (partnerDlg.progress?.id === id) partnerDlg.progress = { ...withReached(partnerDlg.progress, v), id }
+      if (v.vphase === 'cancelled') dropCancelledLaunch(id, pendingId)
+    },
+  })
+  if ((r === 'refused' || r === 'error') && partnerDlg.progress?.id === id && !partnerDlg.progress.stopped && !isFinalLaunch(partnerDlg.progress.vphase)) {
+    void followPartnerLaunch({ id, node, name, model: track?.model ?? '', canCancel: true, pendingId }, launchApi)
+  }
 }
 export function partnerAct(a) {
+  if (a === 'cancel') { void cancelPartnerLaunch(); return }
+  if (a === 'view') {
+    const pendingId = launchTrack.value.find(t => t.id === partnerDlg.progress?.id)?.pendingId
+    closePartnerDlg()
+    if (pendingId) void openChat(pendingId)
+    return
+  }
   if (a === 'retry') { followSeq++; Object.assign(partnerDlg, { progress: null, step: 3, error: '' }); return }
   const id = partnerDlg.friendId
   closePartnerDlg()
@@ -149,10 +197,9 @@ const startTab = info.shot ? normalizeTab(savedMe.shotTab) : ''
 export const shotTab = ref(startTab || (dims.tabDim === 'device' ? info.node : ''))
 setSetRailTab(key => { shotTab.value = key })
 setRailTabNow(() => shotTab.value)
-export const adI = ref(0)   // 底部小廣告與「開始」頁大幅廣告共用同一個目前位置
-// 廣告：預設是打包備用（ADS）；啟動時與每 6 小時由 Rust 的 ads_fetch 從官網抓一次（--shot 模式不抓），抓不到（回空）就維持現況。內容一律當純文字顯示
-export const ads = ref(ADS)
-export const pageFail = reactive({})   // key → true：這則的網頁載入失敗或逾時，改用樣板
+export const adI = ref(0)
+export const ads = ref(isPhone ? [] : ADS)
+export const pageFail = reactive({})
 const refreshAds = async () => {
   if (isPhone) return
   if (info.shot) return
@@ -309,7 +356,7 @@ export const termPaneFriend = computed(() => termFriends(termPaneRow.value ? [te
 export const termBarApi = Object.freeze({})
 export const termBarBlockedView = computed(() => termBarBlocked(termPaneRow.value))
 export const termBarOps = computed(() => termManageItems(termPaneRow.value))
-export const termClose = reactive({ open: false, id: '', title: '', busy: false, error: '' })   // 「管理 → 關閉視窗」的確認框
+export const termClose = reactive({ open: false, id: '', title: '', busy: false, error: '' })
 export function onTermBarOp(key) {
   if (key !== TERM_CLOSE_KEY || !termPaneRow.value || termPaneRow.value.adopted) return
   Object.assign(termClose, { open: true, id: termPaneRow.value.id, title: termCloseTitle(termPaneRow.value), busy: false, error: '' })

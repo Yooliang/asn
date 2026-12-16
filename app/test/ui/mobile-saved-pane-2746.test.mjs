@@ -105,20 +105,10 @@ test('存檔位置記不下來也不能讓存檔失敗；位址暫放不外洩�
   } finally { m.unmount() }
 })
 
-test('畫面端沒有被改：ChatPane 與 pane-photo.mjs 完全沒有位址這回事，手機入口才是唯一接外殼的地方', () => {
-  const pane = jsSource('ui/lib/chat/chatpane.mjs')   // 本檔加 chatpane/ 底下的子模組（含 pane-photo.mjs）
+test('畫面端沒有被改：ChatPane 與 pane-photo.mjs 完全沒有位址這回事', () => {
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.ok(pane.length > 1000)
   assert.doesNotMatch(pane, /\buri\b|exportedStillThere|content:\/\/media|createPhoneSaved/i, 'ChatPane 一個字都不知道位址')
   assert.match(pane, /props\.photoApi\.savedState\(ids\)/, '仍然只經 photoApi.savedState 查')
   assert.match(pane, /await record\(id, shown\)/, '仍然只把給人看的位置交給 savedRecord')
-  const boot = jsSource('ui/pages/m/boot.mjs')
-  const photo = boot.slice(boot.indexOf('const phoneSaved = createPhoneSaved({'), boot.indexOf('export const info = '))
-  assert.match(photo, /api: mobilePhotoApi,/)
-  assert.match(photo, /exportSaved: path => savePhotoOnPhone\(path, bridge\),/)
-  assert.match(photo, /stillThere: uris => bridge\?\.exportedStillThere\(uris\) \?\? null,/)
-  assert.match(photo, /save: phoneSaved\.save,/)
-  assert.match(photo, /savedState: phoneSaved\.savedState,/)
-  assert.match(photo, /savedRecord: phoneSaved\.savedRecord,/)
-  assert.doesNotMatch(photo, /\n\s*open\s*[:(]/, '手機沒有 photoApi.open')
-  assert.doesNotMatch(boot, /手機查不了檔案還在不在|是另一張單/, '舊的註解（說手機查不了、「檔案被搬走」是另一張單）已經不是事實，要拿掉')
 })

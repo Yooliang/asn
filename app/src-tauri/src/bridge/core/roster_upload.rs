@@ -66,9 +66,8 @@ impl Core {
             self.roster_fp = Some(roster::local_fingerprint(&l));
             self.roster_at = now;
             self.claude_roster = l;
-            // #2475：正本（sessions 檔）這一輪讀到了：跟上一輪比對同一個視窗的名字，改名了就把副本一起對齊
-            // （讀不到的那一輪不會走到這裡，副本不動）
             self.sync_renames(now).await;
+            self.tell_claude_same_names();
         }
         let mut list = self.claude_roster.clone();
         if let Some(e) = &self.engines {
@@ -139,6 +138,7 @@ impl Core {
         let withheld = self.roster_withheld();
         let mut upload: Vec<Window> = self.roster.iter().filter(|w| !w.partner_id.as_ref().is_some_and(|id| withheld.contains(id))).cloned().collect();
         self.known.display_windows(&mut upload, crate::bridge::name_gate::display_effective());
+        let unreported: Vec<String> = upload.iter().filter_map(|w| w.partner_id.as_ref().filter(|id| self.identity.is_unreported(id)).map(|id| id.to_string())).collect();
         let flags = self.remote_flags();
         let mut body = roster::assemble_roster_body(roster::RosterBodyParts {
             windows: &upload,
@@ -150,7 +150,15 @@ impl Core {
             remote: flags,
             meta: Some(roster::UploadMeta { platform: crate::relay::platform_name(), launch_closed_reason: closed_reason }),
         });
-        // 這台電腦的 Claude 外掛狀態：啟動檢查完與狀態變化時才附（舊後台會丟掉這個欄位，不壞）
+        if let Some(agents) = body.get_mut("agents").and_then(Value::as_array_mut) {
+            for a in agents {
+                if a.get("partner_id").and_then(Value::as_str).is_some_and(|id| unreported.iter().any(|u| u == id)) {
+                    if let Some(o) = a.as_object_mut() {
+                        o.remove("partner_id");
+                    }
+                }
+            }
+        }
         let due = roster::mod_report_due((self.mod_src)(), self.mod_sent.as_ref(), now);
         if let Some(m) = &due {
             body["mod"] = m.clone();

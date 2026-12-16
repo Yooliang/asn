@@ -11,10 +11,9 @@ import zlib from 'node:zlib'
 import { SCENARIOS } from '../smoke/smoke-lib.mjs'
 import {
   DEFAULT_COLOR_TOLERANCE, DEFAULT_PIXEL_TOLERANCE, cjkProbeSource, cjkVerdict, clockSource, compareImages, coverage, crc32, decodePng, diffLines, encodePng,
-  formatReport, isMonochrome, pageOf, parseShard, parseShotArgs, shardScenarios, rowStatus, sampleScenarios, scenarioGroup, shotScenarios, sideBySide, snapshotSource, strictFailed, toolBroken, UNSTABLE_SCENARIOS,
+  formatReport, isMonochrome, pageOf, parseShard, parseShotArgs, shardScenarios, rowStatus, sampleScenarios, scenarioGroup, scenarioWidth, shotScenarios, sideBySide, snapshotSource, strictFailed, toolBroken, UNSTABLE_SCENARIOS,
 } from '../smoke/shots/ui-shots-lib.mjs'
 
-// 合成圖：fn(x, y) -> [r, g, b, a]
 const make = (w, h, fn) => { const data = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data.set(fn(x, y), (y * w + x) * 4); return { width: w, height: h, data } }
 const solid = (w, h, c) => make(w, h, () => c)
 
@@ -165,9 +164,9 @@ test('情境：種子是帶 shot 的子集；矩陣涵蓋 412／360／900 與三
   assert.ok(all.length > 100 && all.every(s => s.shot))
   assert.equal(new Set(all.map(s => s.name)).size, all.length, '情境名稱不重複（輸出檔用名稱）')
   assert.deepEqual(coverage(all).missing, [])
-  assert.deepEqual(coverage(all.filter(s => s.page.startsWith('pages/m/m.html'))).missing, ['電腦 900'])
+  assert.deepEqual(coverage(all.filter(s => s.phone === true)).missing, ['電腦 900'])
   assert.ok(!all.some(s => s.name in UNSTABLE_SCENARIOS), '不穩定的情境預設排除')
-  const fake = 'm-msg-ref'
+  const fake = 'list-msg-ref'
   UNSTABLE_SCENARIOS[fake] = '測試暫放的排除原因'
   try {
     const without = shotScenarios(SCENARIOS)
@@ -178,7 +177,7 @@ test('情境：種子是帶 shot 的子集；矩陣涵蓋 412／360／900 與三
   }
   assert.ok(shotScenarios(SCENARIOS, [], { includeUnstable: true }).length >= all.length)
   for (const n of Object.keys(UNSTABLE_SCENARIOS)) assert.ok(SCENARIOS.some(s => s.name === n && s.shot), `${n} 要真的存在，不然排除名單是死的`)
-  assert.deepEqual(shotScenarios(SCENARIOS, ['m-acct-cards']).map(s => s.name), ['m-acct-cards'])
+  assert.deepEqual(shotScenarios(SCENARIOS, ['list-replace-card']).map(s => s.name), ['list-replace-card'])
   const few = sampleScenarios(all, 24)
   assert.equal(few.length, 24)
   const groups = new Set(few.map(s => `${s.page}|${s.width ?? ''}|${s.state.skin ?? 'aero'}`))
@@ -255,10 +254,8 @@ test('--limit 60（CI 用）：設定頁基準情境自成一組，輪得到；�
   const pick = sampleScenarios(all, 60)
   const set = pick.filter(s => s.probe?.setPage)
   assert.ok(set.length >= 8, `限量 60 時設定頁情境太少：${set.length}`)
-  // 設定頁情境在各個「頁面×寬度×外觀」都至少輪到一個，不能全擠在同一種外觀
-  const kinds = new Set(set.map(s => `${s.page}|${s.width ?? 412}|${s.state.skin ?? 'aero'}`))
-  for (const k of ['pages/list/list.html|900|aero', 'pages/list/list.html|900|modern', 'pages/list/list.html|900|line', 'pages/m/m.html|412|aero', 'pages/m/m.html|412|modern', 'pages/m/m.html|412|line', 'pages/m/m.html|360|aero']) assert.ok(kinds.has(k), `限量 60 時設定頁情境沒有輪到 ${k}`)
-  // 設定頁自成一組之後，原本非設定頁的各組（頁面×寬度×外觀）仍然每組都有代表
+  const kinds = new Set(set.map(s => `${s.phone ? '手機' : '電腦'}|${s.width}|${s.state.skin ?? 'aero'}`))
+  for (const k of ['電腦|900|aero', '電腦|900|modern', '電腦|900|line', '手機|412|aero', '手機|412|modern', '手機|412|line', '手機|360|aero']) assert.ok(kinds.has(k), `限量 60 時設定頁情境沒有輪到 ${k}`)
   const old = new Set(all.filter(s => !s.probe?.setPage).map(scenarioGroup))
   const got = new Set(pick.filter(s => !s.probe?.setPage).map(scenarioGroup))
   assert.deepEqual([...old].filter(k => !got.has(k)), [], '限量 60 時原本的組沒有被擠掉')
@@ -312,21 +309,39 @@ test('主程式：找不到瀏覽器＝結束碼 3（不是 0），並寫出帶�
   fs.rmSync(dir, { recursive: true, force: true })
 })
 
-test('#3251 --page m／--shard i/n：只挑手機頁；各片互不重疊、合起來剛好是全部；壞格式有清楚的錯', () => {
-  const mobile = shotScenarios(SCENARIOS, [], { page: 'm' })
-  assert.ok(mobile.length > 100 && mobile.every(s => pageOf(s) === 'm'))
-  assert.ok(shotScenarios(SCENARIOS).length > mobile.length, '還有別的頁面，--page 真的有篩')
-  for (const n of ['m-msg-ref', 'm-msg-ref-modern', 'm-msg-ref-line']) assert.ok(new Set(mobile.map(s => s.name)).has(n) && !(n in UNSTABLE_SCENARIOS), `${n} 已移出排除表，要在手機組裡`)
+test('#3251 --page／--shard i/n：只挑一頁；各片互不重疊、合起來剛好是全部；壞格式有清楚的錯', () => {
+  const picked = shotScenarios(SCENARIOS, [], { page: 'list' })
+  assert.ok(picked.length >= 6 && picked.every(s => pageOf(s) === 'list'), '至少要有 6 個情境，6 片才都分得到')
+  assert.ok(shotScenarios(SCENARIOS).length > picked.length, '還有別的頁面，--page 真的有篩')
   for (const total of [1, 4, 6]) {
-    const parts = Array.from({ length: total }, (_, i) => shardScenarios(mobile, { index: i + 1, total }).map(s => s.name))
-    assert.deepEqual(parts.flat().sort(), mobile.map(s => s.name).sort(), `${total} 片合起來剛好是全部`)
-    assert.equal(new Set(parts.flat()).size, mobile.length, `${total} 片彼此不重疊`)
+    const parts = Array.from({ length: total }, (_, i) => shardScenarios(picked, { index: i + 1, total }).map(s => s.name))
+    assert.deepEqual(parts.flat().sort(), picked.map(s => s.name).sort(), `${total} 片合起來剛好是全部`)
+    assert.equal(new Set(parts.flat()).size, picked.length, `${total} 片彼此不重疊`)
     assert.ok(Math.max(...parts.map(p => p.length)) - Math.min(...parts.map(p => p.length)) <= 1, '各片份量平均')
   }
-  assert.equal(shardScenarios(mobile, null), mobile)
-  const o = parseShotArgs(['--base', 'a', '--new', 'b', '--page', 'm', '--shard', '2/6', '--pixel-tolerance', '0'])
-  assert.deepEqual([o.page, o.shard, o.pixelTolerance], ['m', { index: 2, total: 6 }, 0])
+  assert.equal(shardScenarios(picked, null), picked)
+  const o = parseShotArgs(['--base', 'a', '--new', 'b', '--page', 'list', '--shard', '2/6', '--pixel-tolerance', '0'])
+  assert.deepEqual([o.page, o.shard, o.pixelTolerance], ['list', { index: 2, total: 6 }, 0])
   for (const bad of ['0/4', '5/4', '2', 'a/b', '1/0']) assert.throws(() => parseShard(bad), /--shard/, bad)
+})
+
+test('#4306 --page list --max-width 500：只挑清單頁寬度 500 以下的窄版；6 片都分得到、三套外觀都在；壞值有清楚的錯', () => {
+  const narrow = shotScenarios(SCENARIOS, [], { page: 'list', maxWidth: 500 })
+  const list = shotScenarios(SCENARIOS, [], { page: 'list' })
+  assert.ok(narrow.length >= 60, `窄版情境 ${narrow.length} 個，太少`)
+  assert.ok(narrow.every(s => pageOf(s) === 'list' && scenarioWidth(s) <= 500), '只能有清單頁、寬度 500 以下')
+  assert.deepEqual(narrow.map(s => s.name), list.filter(s => scenarioWidth(s) <= 500).map(s => s.name), '清單頁寬度 500 以下的一個都不能漏')
+  assert.ok(narrow.some(s => scenarioWidth(s) === 500) && narrow.some(s => scenarioWidth(s) === 360), '500 本身要算進來，360 也要有')
+  assert.ok(list.some(s => scenarioWidth(s) > 500) && !narrow.some(s => scenarioWidth(s) > 500), '寬度上限真的有篩')
+  for (const skin of ['aero', 'modern', 'line']) assert.ok(narrow.some(s => (s.state?.skin ?? 'aero') === skin), `窄版要涵蓋外觀 ${skin}`)
+  const phoneShots = narrow.filter(s => s.phone === true).map(s => s.name)
+  for (const n of ['m-set-look-aero', 'm-set-look-modern', 'm-set-look-line']) assert.ok(phoneShots.includes(n) && !(n in UNSTABLE_SCENARIOS), `${n} 不在排除表，手機設定頁要在手機畫面比對裡`)
+  const parts = Array.from({ length: 6 }, (_, i) => shardScenarios(narrow, { index: i + 1, total: 6 }))
+  assert.ok(parts.every(p => p.length >= 6), `6 片每片都要有情境：${parts.map(p => p.length).join('、')}`)
+  assert.deepEqual(shotScenarios(SCENARIOS, [], { page: 'list', maxWidth: 0 }), list, 'maxWidth 0＝不限寬度')
+  assert.equal(parseShotArgs(['--base', 'a', '--new', 'b']).maxWidth, 0)
+  assert.equal(parseShotArgs(['--base', 'a', '--new', 'b', '--page', 'list', '--max-width', '500']).maxWidth, 500)
+  for (const bad of ['0', '-1', 'x', '']) assert.throws(() => parseShotArgs(['--base', 'a', '--new', 'b', '--max-width', bad]), /--max-width/, bad)
 })
 
 test('#3251 容許值 0：差一個像素就判不過（--pixel-tolerance 0），預設 0.1% 仍然放行', () => {
@@ -337,4 +352,26 @@ test('#3251 容許值 0：差一個像素就判不過（--pixel-tolerance 0）�
   assert.equal(rowStatus(row, { pixelTolerance: 0 }), 'diff')
   assert.equal(rowStatus(row), 'ok')
   assert.equal(strictFailed({ rows: [row], cjk: { ok: true }, opts: { pixelTolerance: 0 } }), true)
+})
+
+test('#4306 比對主程式真的把 --max-width 傳給挑選：一般路徑與 --exact 路徑都只剩寬度 500 以下，--list 不開瀏覽器就數得出來', () => {
+  const script = fileURLToPath(new URL('../smoke/shots/ui-shots.mjs', import.meta.url))
+  const run = (...args) => spawnSync(process.execPath, [script, '--list', ...args], { encoding: 'utf8' })
+  const rows = r => r.stdout.split('\n').filter(l => l.includes('\t')).map(l => l.split('\t'))
+  const narrow = run('--page', 'list', '--max-width', '500')
+  assert.equal(narrow.status, 0, narrow.stderr)
+  const want = shotScenarios(SCENARIOS, [], { page: 'list', maxWidth: 500 }).map(s => s.name)
+  assert.ok(want.length > 0 && want.length < shotScenarios(SCENARIOS, [], { page: 'list' }).length)
+  assert.deepEqual(rows(narrow).map(([name]) => name), want)
+  assert.ok(rows(narrow).every(([, , w]) => Number(w) <= 500), narrow.stdout)
+  const wide = shotScenarios(SCENARIOS, [], { page: 'list' }).find(s => scenarioWidth(s) > 500).name
+  const exactWide = run('--page', 'list', '--max-width', '500', '--exact', wide)
+  assert.equal(exactWide.status, 2, exactWide.stdout)
+  assert.match(exactWide.stderr, /沒有對到任何情境/)
+  const exactNarrow = run('--page', 'list', '--max-width', '500', '--exact', want[0])
+  assert.equal(exactNarrow.status, 0, exactNarrow.stderr)
+  assert.deepEqual(rows(exactNarrow).map(([name]) => name), [want[0]])
+  const onlyWidth = run('--max-width', '500')
+  assert.equal(onlyWidth.status, 0, onlyWidth.stderr)
+  assert.doesNotMatch(onlyWidth.stdout, /缺：/)
 })

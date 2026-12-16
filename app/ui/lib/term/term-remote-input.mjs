@@ -10,9 +10,8 @@ import { AsnButton } from '../core/ui-kit.mjs'
 const { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
 
 export const INPUT_LABEL = '打字'
-export const INPUT_TIP = '在那台電腦上這位夥伴的視窗打字（2 分鐘沒打字會自動結束）'
+export const INPUT_TIP = '在那台電腦上這位夥伴的終端打字（2 分鐘沒打字會自動結束）'
 
-// 正在打字時底部條不寫字（擁有者 2026-12-06：自己正在看、正在打別台的終端，本人知道）；底部條上只剩等待、送不出去、快到期、結束的說明
 export const INPUT_TEXT = {
   waiting: '正在連到那台電腦……',
   soon: '1 分鐘後結束',
@@ -210,7 +209,7 @@ export const RemoteInput = {
     return { host, hostShown, phase, note, soon, warn, askPaste, again: start, stop, back, sendLine, sendKey, pasteYes, pasteNo, pasteLines, pasteSummary, PASTE_TEXT, TEXT: INPUT_TEXT }
   },
   template: `
-<div class="term-view term-remote term-remote-input" :class="{ 'term-desk': !barInline }" :data-toast-anchor="phase === 'ended' ? 'chat' : null">
+<div class="term-view term-remote term-remote-input" :class="{ 'term-desk': !barInline }">
   <p class="term-view-ask" role="status" v-if="barInline && (phase === 'starting' || phase === 'waiting')">{{ TEXT.waiting }}</p>
   <p class="term-view-lost" role="status" v-if="barInline && soon && phase !== 'ended'">{{ TEXT.soon }}</p>
   <p class="term-view-lost" role="alert" v-if="barInline && warn">{{ warn }}</p>
@@ -219,7 +218,7 @@ export const RemoteInput = {
     <asn-button level="primary" @click="pasteYes">{{ PASTE_TEXT.yes }}</asn-button>
   </p>
   <div class="term-wait-cover" role="status" v-if="snap !== null && (phase === 'starting' || phase === 'waiting')"><p class="term-wait-note">{{ TEXT.waitReply }}</p></div>
-  <div class="term-view-screen" data-toast-anchor="chat" data-toast-edge="top" ref="host" aria-label="別台電腦上的畫面（可以打字）" v-show="hostShown"></div>
+  <div class="term-view-screen" ref="host" aria-label="別台電腦上的畫面（可以打字）" v-show="hostShown"></div>
   <p class="term-view-lost" role="status" v-if="phase === 'ended'">{{ barInline ? note : '' }}
     <asn-button @click="back">{{ TEXT.back }}</asn-button>
   </p>

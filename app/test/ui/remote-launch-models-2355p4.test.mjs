@@ -6,7 +6,9 @@ import { CODE_TEXT, MODEL_PICK_ERR, NO_MODEL_REPORTED_TEXT, buildLaunchRequest, 
 import { launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice, usedModelLabel } from '../../ui/lib/launch/remote-launch-models.mjs'
 import { createModelLoader } from '../../ui/lib/launch/local-models.mjs'
 import { acpListVendor, acpListWhere } from '../../ui/lib/partner/partner-ops-ui.mjs'
-import { collectLaunchModelUsed, launchOkToastText } from '../../ui/lib/partner/partner-launch-notify.mjs'
+import { collectLaunchModelUsed } from '../../ui/lib/partner/partner-launch-notify.mjs'
+import { messageParts } from '../../ui/lib/notice/notify.mjs'
+import { launchOkSlots } from '../../ui/lib/notice/toast-notify.mjs'
 import { NARROW_RE, NONE_TEXT, REMOTE_REFRESH_HINT, REMOTE_RETRY_LABEL, modelState, remoteView } from '../../ui/lib/launch/remote-models.mjs'
 import { NO_ENGINE_NOTE } from '../../ui/lib/launch/model-catalog.mjs'
 import * as Vue from 'vue'; import { jsSource } from '../helpers/js-module.mjs'
@@ -178,7 +180,6 @@ test('旗標消失、選擇清掉：下拉不顯示時 pickKeptWhenShown 回空�
 })
 
 test('接線：手機與電腦版都在下拉不顯示時清掉選擇', () => {
-  assert.match(jsSource('ui/pages/m/m.js'), /watch\(\(\) => lchModel\.value\.show, \(\) => \{ lch\.model = pickKeptWhenShown\(lchModel\.value, lch\.model\) \}\)/)
   assert.match(jsSource('ui/pages/list/list.js'), /watch\(\(\) => launchModel\.value\.show, \(\) => \{ const kept = pickKeptWhenShown\(launchModel\.value, partnerDlg\.model\); if \(kept !== partnerDlg\.model\) partnerDlg\.model = kept \}\)/)
 })
 
@@ -241,13 +242,13 @@ test('電腦版開好提示：只有那台回報了 model_used 才通知，內�
   const launches = [{ id: 'a', status: 'ok', model_used: 'gemini-4-argon-high' }, { id: 'b', status: 'ok' }, { id: 'c', status: 'ok', model_used: 'a b' }, { id: 'd', status: 'failed', model_used: 'opus' }]
   const got = collectLaunchModelUsed(launches, track)
   assert.deepEqual(got, [{ id: 'a', node: 'Q', name: '小格', modelUsed: 'gemini-4-argon-high' }], '沒回報的（b）、格式不對的（c）、失敗的（d）都不通知；也不拿選的 gemini-x 頂替')
-  assert.deepEqual(launchOkToastText('小格', 'Gemini 4 Argon (High)'), { title: '「小格」在那台開好了', line: '型號：Gemini 4 Argon (High)' })
-  assert.equal(launchOkToastText('', 'x').title, '「夥伴」在那台開好了')
+  assert.deepEqual(messageParts('launch_ok', launchOkSlots('小格', 'Gemini 4 Argon (High)')), { title: '「小格」在那台開好了', text: '型號：Gemini 4 Argon (High)' })
+  assert.equal(messageParts('launch_ok', launchOkSlots('', 'x')).title, '「夥伴」在那台開好了')
   const list = jsSource('ui/pages/list/list.js')
   assert.match(list, /for \(const ok of collectLaunchModelUsed\(rows, trackSnap\)\) showLaunchOkToast\(ok\)/, 'pollLaunchResults 接上開好的提示')
   assert.match(list, /const rows = \(body\?\.launches \?\? \[\]\)\.filter\(r => launchTrack\.value\.some\(t => t\.id === r\.id\) && !dialogWatching\(partnerDlg, r\.id\)\)/, '對話框看過結果或還在等的那一筆不跳（#2739）')
   assert.doesNotMatch(list, /launchOkNoticeText/, '不再用擋畫面的對話框')
-  assert.match(list, /function showLaunchOkToast\(ok\) \{[\s\S]*?usedModelLabel\(remoteLaunchers\.value\[ok\.node\], ok\.modelUsed\)[\s\S]*?windowApi\.showToast\(/, '顯示名用那台的清單查、用右下角提示')
+  assert.match(list, /function showLaunchOkToast\(ok\) \{[\s\S]*?usedModelLabel\(remoteLaunchers\.value\[ok\.node\], ok\.modelUsed\)[\s\S]*?notifyLaunchOk\(/, '顯示名用那台的清單查、用右下角提示')
   assert.match(list, /model: body\.model \?\? ''/, '追蹤項目記下送出的型號')
   assert.equal((list.match(/開好了而且那台回報了實際用的型號/g) ?? []).length, 1, '註解不重複')
 })
@@ -306,17 +307,12 @@ test('acpListWhere：工作者在這台＝本機、在別台＝摘要；Grok、�
   assert.equal(acpListVendor({ ...g, node: 'H' }, { selfNode: 'H' }), 'gemini'); assert.equal(acpListVendor(g, { selfNode: 'H' }), '')
 })
 
-// ---- 接線 ----
 test('接線：手機開新夥伴有型號下拉與「再查一次」、電腦版別台也有；手機切換模型的 Gemini 清單讀摘要', () => {
-  const html = read('ui/pages/m/m.html'), m = jsSource('ui/pages/m/m.js'), list = jsSource('ui/pages/list/list.js'), lhtml = read('ui/pages/list/list.html')
-  assert.match(m, /buildLaunchRequest\(lch, \{[^}]*model: lchModelPick\.value/, '送出帶選的型號')
-  assert.match(m, /modelOk: !lch\.model \|\| !!lchModelPick\.value/)
+  const list = jsSource('ui/pages/list/list.js'), lhtml = read('ui/pages/list/list.html')
   const track = read('ui/lib/mobile/launch-track.mjs')
   assert.match(track, /launchProgressView\(row, appeared, t\.name,[\s\S]*?\{ used, picked: t\.model, label \}\)/, '進度顯示實際型號（顯示名）')
   assert.match(track, /label = usedModelLabel\(launcherOf\(\), used\)/, '顯示名用那台的清單查')
-  assert.match(m, /launcherOf: \(\) => lchData\.machines\[t\.node\]\?\.launcher/, '清單是那台回報的')
-  // 切換模型剛進入讀取：沒有結果的第一拍也算「正在讀取」，不先露出空的輸入框
-  assert.match(m, /opsAcpWhere\.value \? opsAcpViews\.value\.gemini \?\? \{ state: 'pending', models: \[\], note: PENDING_TEXT/)
+  assert.match(list, /trackLaunch\(t, \{\n\s*api, friends: \(\) => friends\.value, launcherOf: \(\) => remoteLaunchers\.value\[t\.node\],/, '清單是那台回報的')
   assert.match(list, /remoteLaunchModelChoice\(dlgRemoteLauncher\.value, dlgRow\.value, dlgAuto\.value\.run\)/)
   assert.match(list, /model: launchModelPick\.value \}\)/, '電腦版別台送出帶型號')
   assert.match(read('ui/lib/partner/partner-ops-ui.mjs'), /machinesByNode\(await props\.api\.launchers\(\)\)\[props\.friend\.node\]/, '別台工作者的清單向後台問 launchers')
@@ -338,18 +334,4 @@ test('守門：換電腦時型號清單重置——電腦版 watch 要盯 partne
   for (const part of ['modelLoader.reset()', 'remoteModelLoader.reset()', 'launchModelViews.value = {}', 'remoteModelViews.value = {}']) {
     assert.ok(m[1].includes(part), `換電腦要清：${part}`)
   }
-})
-
-test('守門：換電腦時型號清單重置——手機 resetLchModels 清讀取器與結果，換電腦與重開新夥伴都要呼叫', () => {
-  const m = jsSource('ui/pages/m/m.js')
-  assert.match(m, /const resetLchModels = \(\) => \{ lchModelLoader\.reset\(\); lchModelViews\.value = \{\} \}/)
-  const pick = m.slice(m.indexOf('function pickLaunchDevice(node)'), m.indexOf('function openLaunchNow('))
-  assert.match(pick, /if \(node !== lch\.node\) \{ lch\.model = ''; resetLchModels\(\) \}/, '換一台電腦：清選擇與清單')
-  const open = m.slice(m.indexOf('function openLaunchNow('), m.indexOf('function openLaunchNow(') + 900)
-  assert.match(open, /Object\.assign\(lch, initialLaunch\(\), \{ vphase: 'sending' \}\)\n\s*resetLchModels\(\)/, '重開新夥伴：清單也重來')
-})
-
-test('守門：手機離開「切換模型」時丟掉讀取結果，換看另一位夥伴不沿用上一台的清單', () => {
-  const m = jsSource('ui/pages/m/m.js')
-  assert.match(m, /if \(phase === 'model' && where\) opsAcpLoader\.ensure\('gemini'\)\n\s*else if \(phase !== 'model'\) \{ opsAcpLoader\.reset\(\); opsAcpViews\.value = \{\} \}/)
 })

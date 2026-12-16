@@ -79,11 +79,9 @@ export function anchorsOf(cell) {
   return [...String(cell ?? '').matchAll(ANCHOR_RE)].map(m => ({ file: m[1].trim(), snippet: m[2].trim() }))
 }
 
-// 掃元件原始碼裡送出的指令字面：act('x'…)、$emit('act', 'x'…)；opProps 打開時再收 op: 'x'
-// （只有「選單項目物件」那種檔案要開，例如 quota-readers.mjs；其他檔的 op: 屬性是別的用途，不能一律算）
 export function scanOpLiterals(sourceText, { opProps = false } = {}) {
   const out = new Set()
-  const res = [/\bact\(\s*'([\w-]+)'/g, /\bemit\(\s*'act'\s*,\s*'([\w-]+)'/g]
+  const res = [/\bact\(\s*'([\w-]+)'/g, /\bemit\(\s*'act'\s*,\s*'([\w-]+)'/g, /\bemit\(\s*'pick'\s*,\s*\{\s*key:\s*'([\w-]+)'/g]
   if (opProps) res.push(/\bop:\s*'([\w-]+)'/g)
   for (const re of res) {
     for (const m of sourceText.matchAll(re)) out.add(m[1])

@@ -56,10 +56,9 @@ test('Gemini：後台有 nodes 時只列在使用中那台、標使用中；沒�
   const roster = { accounts: [gem('g1@x.test', [{ node: 'W', current: true }, { node: 'Q', current: false }]), gem('g2@x.test', [{ node: 'Q', current: true }, { node: 'W', current: false }])] }
   assert.deepEqual(rosterAccountsOn(roster, 'gemini', 'W', { now: NOW }).map(a => [a.email, a.current]), [['g1@x.test', true]])
   assert.deepEqual(rosterAccountsOn(roster, 'gemini', 'Q', { now: NOW }).map(a => [a.email, a.current]), [['g2@x.test', true]])
-  assert.deepEqual(rosterView(roster, { now: NOW }).vendors[0].accounts.map(a => a.current), [true, true])
+  assert.deepEqual(rosterView(roster, { now: NOW }).vendors.find(v => v.key === 'gemini').accounts.map(a => a.current), [true, true])
   const old = { accounts: [gem('g1@x.test', []), gem('g2@x.test', [], { seen_node: 'Q', windows: [{ ...w('five_hour', 50, null), read_node: 'Q' }] })] }
   assert.deepEqual(rosterAccountsOn(old, 'gemini', 'W', { now: NOW }).map(a => [a.email, a.current]), [['g1@x.test', false]])
-  // 時間後面不加「讀的」（#558）
   assert.doesNotMatch(rosterQuota(gem('g1@x.test', []), { now: NOW }).meta, /讀的/)
 })
 
@@ -68,8 +67,8 @@ test('接線：電腦設定頁與手機的帳號卡（同一個元件，#2698）
   assert.match(card, /ring\.reset|view\.bar\.reset/)
   assert.match(card, /view\.bar\.reset/, '5 小時橫條自己的重置時間')
   assert.match(card, /role="progressbar"/)
-  for (const src of [card, read('ui/lib/settings/settings-panel.mjs'), read('ui/pages/m/m.html')]) assert.doesNotMatch(src, /oldText/)
-  for (const f of ['ui/lib/settings/settings-panel.mjs', 'ui/pages/m/m.html']) assert.match(read(f), /<asn-account-card/, `${f} 用帳號卡元件`)
+  for (const src of [card, read('ui/lib/settings/settings-panel.mjs'), read('ui/parts/account-list.mjs')]) assert.doesNotMatch(src, /oldText/)
+  assert.match(read('ui/lib/settings/settings-panel.mjs'), /<asn-account-card/, 'ui/lib/settings/settings-panel.mjs 用帳號卡元件')
   const css = read('ui/themes/base/style.css') + read('ui/themes/base/mobile.css')
   assert.doesNotMatch(css, /quota\.stale\{[^}]*italic/)
 })

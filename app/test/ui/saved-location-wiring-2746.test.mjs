@@ -24,10 +24,6 @@ test('#2746 存檔位置的指令：電腦與手機都有查詢，只有手機�
 test('#2746 第二版：開啟檔案 relay_attachment_open 只登記在電腦的指令清單；手機沒有，手機的 photoApi 也沒有 open', () => {
   assert.match(desk, /relay_attachment_open\b/, '電腦要有 relay_attachment_open')
   assert.doesNotMatch(mobile, /relay_attachment_open\b/, '手機不登記開啟檔案（手機沒有「檔案還在不在」的資訊，也不開檔案）')
-  const boot = jsSource('ui/pages/m/boot.mjs')
-  const phoneApi = boot.slice(boot.indexOf('export const photoApi = {'), boot.indexOf('}', boot.indexOf('export const photoApi = {')))
-  assert.ok(phoneApi.length > 60, '找得到手機的 photoApi')
-  assert.doesNotMatch(phoneApi, /^\s*open\s*[:(]/m, '手機的 photoApi 沒有 open：畫面靠「沒有 photoApi.open」自然區分電腦與手機')
   const api = jsSource('ui/lib/core/tauri.mjs')
   const mobileApi = api.slice(api.indexOf('export const makeMobilePhotoApi'), api.indexOf('export const mobilePhotoApi'))
   assert.ok(mobileApi.includes('relay_attachment_saved_state') && !mobileApi.includes('relay_attachment_open'), '手機出口沒有開啟檔案')

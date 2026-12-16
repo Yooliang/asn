@@ -15,6 +15,7 @@ const rd = (s) => s.replace(/\r+\n/g, '\n')
 const read = (f) => rd(fs.readFileSync(new URL(f, DIR), 'utf8'))
 const files = fs.readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort()
 const down = read(`../rollback/${F.replace('.sql', '_down.sql')}`)
+const LATEST = files.filter((f) => read(f).includes('create or replace function relay.chat_note_text(')).at(-1)
 const fn = (sql, name) => {
   const s = sql.indexOf(`create or replace function ${name}(`)
   assert.ok(s >= 0, name)
@@ -38,7 +39,7 @@ const PC = 'wrk9b2', PHN = 'phn7a1'
 const PID = 'p_0123456789abcdef0123'
 const PUB = 'a'.repeat(43)
 
-async function boot() {
+async function boot(upTo = F) {
   const db = track(new PGlite())
   await db.exec(`create role service_role; create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key, email text, created_at timestamptz default now());
@@ -49,7 +50,7 @@ async function boot() {
     create schema cron; create table cron.job(jobid serial, jobname text, schedule text, command text);
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
     create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`)
-  for (const f of files.filter((f) => f <= F)) await db.exec(read(f).replace(/create extension if not exists \w+[^;]*;/g, ''))
+  for (const f of files.filter((f) => f <= upTo)) await db.exec(read(f).replace(/create extension if not exists \w+[^;]*;/g, ''))
   await db.exec(`insert into auth.users(id, email) values ('${U1}', 'a@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者');
     insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, owner_user, status, machine) values
@@ -64,7 +65,7 @@ const online = (db) => db.exec(`insert into relay.asn_presence(node, window_name
 const rows = async (db) => (await db.query('select id, fanout_id, kind, body from relay.messages')).rows
 
 test('實跑：每個代碼的句子和畫面那份逐字相同；允許／拒絕不接名字；回傳編號就是那一則', { skip }, async () => {
-  const db = await boot()
+  const db = await boot(LATEST)
   for (const hasAsn of [false, true]) {
     if (hasAsn) await online(db)
     for (const code of CODES) {

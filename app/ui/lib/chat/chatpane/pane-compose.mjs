@@ -9,7 +9,6 @@ import { foldBarArrow, SIDE_FOLD_LOCK_TIP, isCollapsed, msgLayout, paneClasses, 
 import { composeReply } from '../reply-quote.mjs'
 import { applyMention, markMentions, mentionOptions, mentionQuery } from '../mention.mjs'
 import { KEYS_TEXT, joinWrapped, findLoginUrls, findNumberedOptions, numberKeys, urlRowView } from '../../term/term-keys.mjs'
-import { confirmKindOf, confirmNoteOf } from '../../notice/confirm-kind.mjs'
 import { loginNote, warnKind } from '../../call/head-tone.mjs'
 import { displayOnlyHint, isDisplayOnly, remoteComposeOn } from '../../partner/display-only.mjs'
 import { keepScroll, olderNote, rearmed, wantsOlder } from '../scrollback.mjs'
@@ -17,7 +16,8 @@ import { composeFieldHeight, lineRows } from '../line-chat.mjs'
 import { linkRefs, parseRepo, refRange } from '../msg-ref.mjs'
 import { withCodeCopy } from '../copy-actions.mjs'
 import { focusComposeNow } from './focus.mjs'
-import { useFollowLatest } from '../follow-latest.mjs'
+import { rowKeys, useFollowLatest } from '../follow-latest.mjs'
+import { BOTTOM_SLACK } from '../../term/term-history.mjs'
 
 const { computed, ref, watch, nextTick, reactive, onBeforeUnmount, onMounted, onUpdated } = Vue
 
@@ -74,6 +74,7 @@ export function usePaneCompose({
     onMounted(() => { offDay = props.screen?.onVisibility(() => { if (props.screen.visible()) dayNow.value = Date.now() }) })
     onBeforeUnmount(() => { clearTimeout(dayTimer); if (typeof offDay === 'function') offDay() })
     const lrows = computed(() => lineRows(props.log, { now: dayNow.value, friendNick: props.friend?.nick }))
+    const rkeys = computed(() => rowKeys(props.log))
     const follow = useFollowLatest(msgsEl)
     const scrollDown = follow.goLatest
     onUpdated(follow.noteAsk)
@@ -87,6 +88,13 @@ export function usePaneCompose({
       if (el && keep) el.scrollTop = keepScroll(keep.top, keep.h, el.scrollHeight)
       keep = null
     }
+    let loadedMore = false
+    function trimAtBottom(el) {
+      const f = props.friend
+      if (!loadedMore || !f || !props.loadOlder || el.scrollHeight - el.scrollTop - el.clientHeight > BOTTOM_SLACK) return
+      loadedMore = false
+      void props.loadOlder(f.id, { trim: true })
+    }
     async function checkTop() {
       const el = msgsEl.value, f = props.friend
       if (!el || !f || !props.loadOlder || keep || Date.now() < holdUntil) return
@@ -98,6 +106,7 @@ export function usePaneCompose({
       let r
       try { r = await props.loadOlder(id) } catch { r = { more: true, added: 0, error: true } }
       if (r?.error) armed = false
+      if (r?.added > 0) loadedMore = true
       older[id] = r && r.more === false ? 'done' : undefined
       await nextTick()
       applyKeep()
@@ -107,6 +116,7 @@ export function usePaneCompose({
       const el = msgsEl.value
       if (!el) return
       follow.noteScroll()
+      trimAtBottom(el)
       if (rearmed(el.scrollTop)) armed = true
       void checkTop()
     }
@@ -128,12 +138,12 @@ export function usePaneCompose({
       if (!typingShown.value) remoteTyping.value = true
       nextTick(() => { if (rinEl.value?.sendLine) rinEl.value.sendLine(text); else restoreDraft(text) })
     }
-    // 手機看別台終端時的按鍵列、複製畫面文字、登入網址（#1512 B）。按鍵跟輸入框同一條路：還沒在打字就先開始，開始了才送；
-    // 那台交給窗格前照樣重讀畫面，停在需要人確認的畫面時數字、Enter、方向鍵會被拿掉（會告訴本人），這裡不另開繞過檢查的入口
     const remoteScreen = ref({ text: '', cols: 0 })
     const onRemoteScreen = s => { if (s && typeof s.text === 'string') remoteScreen.value = s }
-    watch(remoteShown, on => { if (!on) remoteScreen.value = { text: '', cols: 0 } })
-    const keyRowShown = computed(() => props.noBar && remoteShown.value)
+    const pendingTerm = ref(false)
+    watch(() => remoteShown.value || pendingTerm.value, on => { if (!on) remoteScreen.value = { text: '', cols: 0 } })
+    watch(() => props.friend?.id, () => { pendingTerm.value = false })
+    const keyRowShown = computed(() => props.noBar && (remoteShown.value || pendingTerm.value))
     const keysUsable = computed(() => remoteCompose.value)
     const pressKey = k => {
       if (!keysUsable.value || !k?.seq) return
@@ -141,11 +151,7 @@ export function usePaneCompose({
       nextTick(() => rinEl.value?.sendKey?.(k.seq))
     }
     const screenPlain = computed(() => joinWrapped(remoteScreen.value.text, remoteScreen.value.cols))
-    // 畫面停在 Claude 第一次的確認畫面（#1637）：只標出是哪一種、要選哪一項；原畫面照樣顯示，不代按
-    const confirmNote = computed(() => (remoteShown.value ? confirmNoteOf(confirmKindOf(screenPlain.value)) : ''))
-    const waitSnap = computed(() => remoteScreen.value.text)   // 送出後等那台連上時當底圖（#1647、#1762）：最後一幅畫面的原文（帶顏色）直接寫進打字用的 xterm，不轉純文字，等待時顏色不會不見
-    // 按鍵區第二列（#2738）：畫面上有編號選項就放數字鈕（前四個）；沒有才放網址長鈕（四格合併，一個網址直接開、兩個以上從下方滑出清單）。
-    // 兩種同時有時數字優先、網址不放
+    const waitSnap = computed(() => remoteScreen.value.text)
     const numberKeyList = computed(() => numberKeys(findNumberedOptions(screenPlain.value)))
     const urlRow = computed(() => urlRowView(numberKeyList.value.length ? [] : findLoginUrls(screenPlain.value)))
     const copyNote = ref('')
@@ -264,8 +270,8 @@ export function usePaneCompose({
     return {
       composeLocked, tvEl, onTermUsed, abEl, canReopen, reopenPartner, termCompose, composeHint, composeTitle, sendLabel,
       collapsed, classes, side, displayOnly, loginText, isNotice, warn, barArrow, foldLocked, foldTip, lay,
-      isLine, lineRow, lrows, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, setHoldUntil, noteText, onScroll, onRemoteScreen,
-      keyRowShown, keysUsable, pressKey, confirmNote, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
+      isLine, lineRow, lrows, rkeys, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, setHoldUntil, noteText, onScroll, onRemoteScreen,
+      keyRowShown, pendingTerm, keysUsable, pressKey, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
       restoreDraft, send, mention, menuEl, mentionMore, syncMore, bodyHtml, composeFocus, lcToolsOpen,
       lcTyping, openLcTools, onComposeFocus, onComposeBlur, onDraftInput, pickMention, onComposeKey, onEnter,
       nudge

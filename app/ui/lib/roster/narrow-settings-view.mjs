@@ -10,7 +10,7 @@ export function openNarrowCat(fourth, setSt, key) {
   return fourth.open(acctPage())
 }
 
-export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevices, updateWaiting, phone = false, settle = () => null }) {
+export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevices, updateWaiting, phone = false, settle = () => null, addFlow = null }) {
   const { computed, watch } = globalThis.Vue
   const ctx = () => ({ acctTab: setSt.acctTab, phone })
   const page = computed(() => st.fourth?.page ?? null)
@@ -20,6 +20,15 @@ export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevic
   const acctTab = computed(() => setSt.acctTab)
 
   watch(() => panel.value?.catKey, key => { if (key === 'devices') wakeDevices() }, { flush: 'sync' })
+
+  fourth.useStepBack?.(() => {
+    const flow = addFlow?.state
+    if (page.value?.kind !== 'acct' || page.value.node || setSt.acctTab !== 'devices' || !flow?.page || !(flow.bind || flow.vendor)) return false
+    if (flow.busy) return true
+    addFlow.leave()
+    setSt.acctTab = 'accounts'
+    return true
+  })
 
   const afterSettle = run => { const waiting = settle(); if (waiting) void waiting.then(run); else run() }
   const openCat = key => afterSettle(() => openNarrowCat(fourth, setSt, key))
@@ -35,6 +44,10 @@ export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevic
     if (op === 'open-update') return openCat('update')
     if (op === 'open-guide') return openGuides()
     if (op !== 'open-setting') return apply(op, value)
+    if (ACCT_SETTING_KEYS.includes(value)) {
+      if (page.value?.kind === 'acct' && !page.value.node) return setAcctTab(value)
+      return openNarrowCat(fourth, setSt, value)
+    }
     const next = { kind: 'setting', cat: String(value ?? '') }
     if (narrowStepsBack(page.value, next, ctx())) fourth.back(); else fourth.pushLayer(next)
   }

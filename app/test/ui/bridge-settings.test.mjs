@@ -32,7 +32,7 @@ test('收發室開關固定開啟且不能改：打勾、停用，沒有任何�
 test('開著且正在跑：說明由 ASN 負責', async () => {
   const html = await render({ ...base(), bridge: bridge({ enabled: true, running: true }) })
   assert.ok(!html.includes('讓 ASN 負責這台的收發室'), '固定開啟的選項已從畫面拿掉')
-  assert.ok(html.includes('這台的收發信功能目前由 ASN 負責。'))
+  assert.ok(html.includes('這台的收發信由 ASN 負責'))
 })
 
 test('舊版收發室橋在跑：顯示由舊版負責；開關放行才出現「改由 ASN 負責」，按下去先問再做', async () => {
@@ -45,11 +45,11 @@ test('舊版收發室橋在跑：顯示由舊版負責；開關放行才出現�
   assert.ok(ask.includes('要停掉舊版收發信小程式，改由 ASN 負責嗎？') && ask.includes('確定') && ask.includes('取消'))
 })
 
-test('允許其他設備替這台開新視窗：預設關，打開後開關亮起；按下去送出 bridge-launch', async () => {
+test('允許其他設備替這台開新夥伴：預設關，打開後開關亮起；按下去送出 bridge-launch', async () => {
   const off = await render({ ...base(), bridge: bridge() })
-  assert.match(off, /role="switch"[^>]*aria-checked="false"[^>]*aria-label="允許我的其他設備替這台開新視窗"/)
+  assert.match(off, /role="switch"[^>]*aria-checked="false"[^>]*aria-label="允許我的其他設備替這台開新夥伴"/)
   const on = await render({ ...base(), bridge: bridge({ enabled: true, running: true, remoteLaunch: true }) })
-  assert.match(on, /role="switch"[^>]*aria-checked="true"[^>]*aria-label="允許我的其他設備替這台開新視窗"/)
+  assert.match(on, /role="switch"[^>]*aria-checked="true"[^>]*aria-label="允許我的其他設備替這台開新夥伴"/)
   assert.ok(SettingsPanel.template.includes("act('bridge-launch', v)"))
 })
 
@@ -66,8 +66,8 @@ test('守門：新增的指令都在清單裡，樞紐接得住，Rust 端有註
     assert.ok(ex.includes(`invoke('${cmd}'`) && list.includes(call), `前端呼叫 ${cmd}`)
     assert.ok(srcModule('lib.rs').includes(`${cmd},`), `lib.rs 註冊 ${cmd}`)
   }
-  // 畫面任何地方都不顯示節點代號：新區塊不引用 node
   const panel = fs.readFileSync(new URL('../../ui/lib/settings/settings-panel.mjs', import.meta.url), 'utf8')
-  const block = panel.slice(panel.indexOf('aria-label="收發信功能"'), panel.indexOf('</section>', panel.indexOf('aria-label="收發信功能"')))
-  assert.ok(!/node/i.test(block))
+  const block = panel.slice(panel.indexOf(`catKey === 'window'`), panel.indexOf(`catKey === 'update'`))
+  assert.ok(block.includes('aria-label="收發信功能"'), '切到的是視窗與系統匣整頁')
+  assert.ok(!/node/i.test(block), '畫面任何地方都不顯示節點代號')
 })

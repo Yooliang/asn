@@ -42,7 +42,7 @@ test('標題：「指引：<標題>」「設定：<分類名>」；認不得的�
   assert.equal(panelTitle('setting', ''), '設定')
   assert.equal(panelItem('guide', 'nope'), null)
   assert.equal(panelItem('other', 'look'), null)
-  assert.deepEqual(panelTabItem('setting', 'voice'), { id: '@setting', panel: 'setting', nick: '設定：語音', status: '', unread: 0 })
+  assert.deepEqual(panelTabItem('setting', 'voice'), { id: '@setting', panel: 'setting', nick: '設定：提醒與聲音', status: '', unread: 0 })
 })
 
 test('整合模式：各最多一個分頁，點另一項是換內容（分頁不增加）並切過去', () => {
@@ -105,13 +105,11 @@ test('分離模式視窗大小：預設 480×560；壞值、太小、不是數�
 
 test('守門（樞紐）：openPanel 兩種模式都有、大小記在 asn-me.json、跨視窗走事件', () => {
   const hub = jsSource('ui/pages/list/list.js')
-  assert.ok(/async function openPanel\(kind, key\)/.test(hub) && hub.includes('openChatTab(ui, panelTabId(kind), ui.pinnedChat)'), '整合＝開分頁')
-  assert.ok(hub.includes('windowApi.openPanel(kind, panelTitle(kind, key), w, h)') && hub.includes("emit('asn:panel', { kind, key })"), '分離＝開視窗並換內容')
+  assert.ok(/async function openPanel\(kind, key, node\)/.test(hub) && hub.includes('openChatTab(ui, panelTabId(kind), ui.pinnedChat)'), '整合＝開分頁')
+  assert.ok(hub.includes('windowApi.openPanel(kind, panelTitle(kind, key), w, h)') && hub.includes("emit('asn:panel', { kind, key, node })"), '分離＝開視窗並換內容')
   assert.ok(hub.includes('guideSize: sizes.guide, settingSize: sizes.setting') && hub.includes('normalizePanelSize(savedMe.guideSize)'), '視窗大小存檔與讀回')
   assert.ok(hub.includes("c.op === 'panel-size'") && hub.includes("c.op !== 'panel-hello'"), '收視窗大小與 hello')
-  // 設定一變就把快照推給設定視窗（只在分離模式）
   assert.ok(hub.includes("if (ui.mode === 'split') emit('asn:settings', settingsState.value)") && hub.includes('watch(settingsState, pushSettings, { deep: true })'))
-  // 分頁列、右鍵選單
   const { doc } = loadDoc('ui/pages/list/list.html')
   assert.ok(doc.querySelector('[v-for="t in tabItems"].ctab'), '分頁列一個分頁一格')
   const pin = doc.querySelector('[v-if="!chatTabMenuPanel"]')

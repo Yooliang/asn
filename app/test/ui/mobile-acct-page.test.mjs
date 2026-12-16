@@ -9,7 +9,7 @@ import { SWIPE_BLOCK_SELECTOR, tabLabel } from '../../ui/lib/mobile/mobile.mjs'
 import { PAGE_TAB, acctPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
 import { pageTitle } from '../../ui/lib/mobile/mobile-nav.mjs'
 import { nodeTail } from '../../ui/lib/device/device-identity.mjs'
-import { AsnDeviceRow } from '../../ui/parts/device-list.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { AsnDeviceRow } from '../../ui/parts/device-list.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const S = 'aaaaaaaa-0000-4000-8000-000000000001', W = 'bbbbbbbb-0000-4000-8000-000000000002', P = 'cccccccc-0000-4000-8000-000000000003', E = 'dddddddd-0000-4000-8000-000000000004'
@@ -77,35 +77,18 @@ test('還沒讀到或正在讀的回報不當成資料', () => {
 })
 
 test('整頁畫面接線（細部頁）：廠商卡片、帳號列、虛線未回報、離線偏灰、整台空狀態；設備列表與排序見 device-list-page.test.mjs', () => {
-  const html = read('ui', 'pages/m/m.html'), css = read('ui', 'themes/base/mobile.css'), js = jsSource('ui/pages/m/m.js')
-  const pane = /<section class="m-pg m-fourth"[\s\S]*?<!-- \/內頁 -->/.exec(html)[0]
-  // 設備列表搬進 AsnDeviceList／AsnDeviceRow（#1763 C7a）：殼傳 acctDevs，列的畫面（詳情鈕、圓點）在元件的手機版面
-  assert.match(pane, /<asn-device-list[^>]*:devs="acctDevs"/, '先是設備列表')
+  const css = read('ui', 'themes/base/mobile.css')
   const rowStack = AsnDeviceRow.template.slice(AsnDeviceRow.template.indexOf('<li v-else'))
   assert.match(rowStack, /class="m-dv-detail"/)
   assert.match(rowStack, /m-dv-dot/)
-  assert.doesNotMatch(pane, /v-for="v in acctCur\.vendors"/, '#1860：細部頁沒有廠商卡片')
-  // 帳號清單搬進 AsnAccountList（#1763 C8a）：廠牌圖示與「每個帳號一張卡」的迴圈在元件的手機版面（stack），殼只剩 asn-account-list 標籤與 card 插槽；意圖不變
   const listSrc = read('ui', 'parts', 'account-list.mjs')
   const listStack = listSrc.slice(listSrc.indexOf('<section v-else class="m-dv-my"'))
   assert.match(listStack, /vendorIconSvg\(v\.key\)/)
-  assert.match(listStack, /v-for="a in v\.accounts"/)   // 帳號頁的卡片
-  assert.match(pane, /<asn-account-list[^>]*layout="stack"[^>]*:vendors="acctMy\.vendors"[^>]*>\s*<template #card="\{ vendor: v, acct: a \}">\s*<asn-account-card/, '殼只剩帳號清單標籤、card 插槽與帳號卡')
-  assert.doesNotMatch(pane, /acctLines|acctCardGo/, '#1860：設備頁沒有帳號行，也沒有點進帳號頁的跳轉')
-  assert.match(pane, /<asn-account-card[^>]*layout="stack"/, '#2698：帳號頁的卡片是共用的帳號卡元件（手機版面 stack），「使用中」只在設備列的鈕上')
-  assert.match(pane, /class="m-dv-body" :class="{ off:/, '新電腦引導卡與確認／進度的容器')
-  assert.doesNotMatch(pane, /acctSw\.phase === 'confirm'|submitAcct|acctSw\.view/, '#3063：沒有另一套確認頁與進度頁，切換只在帳號頁的設備列')
-  assert.doesNotMatch(pane, /acctSections|ACCT_TEXT\.title\(/)
+  assert.match(listStack, /v-for="a in v\.accounts"/)
   assert.equal(acctPageTitle('devices'), '設備')
   assert.equal(acctPageTitle('accounts'), '帳號')
   assert.equal(acctPageTitle('x'), '設備', '壞值當設備')
-  assert.match(pane, /<asn-page-head :head="acctHead"><\/asn-page-head>/, '標題用 acctHead（跟著分頁；看某台細部時是設備名，#1864），由頁頭元件畫，不再寫死')
-  assert.doesNotMatch(pane.replace(/<!--[\s\S]*?-->/g, ''), /ACCT_PAGE_TITLE|設備與帳號/)
-  // 資料只走電腦版的整理函式，手機端不另寫一套
   assert.match(read('ui', 'lib', 'mobile/mobile-acct.mjs'), /from '\.\.\/device\/device-tree\.mjs'/)
-  assert.match(js, /acctDeviceTree\(/)
-  assert.doesNotMatch(js, /buildDeviceTree|vendorLabel|VENDOR_LABEL/)
-  // 樣式：離線偏灰、虛線框（橫向頁籤已被列表取代）
   for (const sel of ['m-dv-list', 'm-dv-row', 'm-dv-body.off']) assert.ok(css.includes(`.${sel}`), `缺樣式 ${sel}`)
   assert.ok(read('ui', 'parts', 'account-card.css').includes('.asn-acct.is-stack'), '#2698：帳號卡的手機版面樣式在共用的 parts/account-card.css')
   for (const gone of ['m-dv-vendor', 'm-dv-none', 'm-dv-empty', 'm-dv-subbtn', 'm-dv-sw']) assert.ok(!css.includes(`.${gone}`), `#1860：沒人用的 ${gone} 樣式已刪`)
@@ -114,12 +97,6 @@ test('整頁畫面接線（細部頁）：廠商卡片、帳號列、虛線未�
 })
 
 test('流程行為：從夥伴列表進來直接開那台的細部頁；切換走設備列；導覽與分頁標籤維持', () => {
-  const js = jsSource('ui/pages/m/m.js')
-  assert.match(js, /async function openAcctNow\(g\)[\s\S]*?acctSw\.node = g\.node/, '直接開點進來的那台設備')
-  assert.match(js, /const openAcct = g => askBeforeLeave\(acctPage\(\), \(\) => void openAcctNow\(g\)\)/, '開新夥伴第 2 步還沒送出時先問一句')
-  assert.match(js, /run: async note => \{ const v = await runAcctSwitch\(acctTransport, b\.node, email,/, '設備列的「切換」送出並等結果')
-  assert.match(js, /acctList: node => mobileAccountApi\.list\(node\)/)
-  assert.match(js, /fourthNav\.openPage\(acctPage\(acctSw\.node\)\)/, '當內頁打開（#461；蓋在進來的那個分頁上）')
   assert.equal(pageTitle(acctPage()), '設備', '內頁標題（分頁列照樣標著底下那一格）')
   assert.equal(tabLabel('chats'), '對話')
 })

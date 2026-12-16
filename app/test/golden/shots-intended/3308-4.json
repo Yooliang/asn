@@ -1,0 +1,12 @@
+{
+  "reason": "#3308 照稿：主題卡高 123、分頁依與分組依寫「狀態」、第三區標題「頭像與文字」",
+  "scenarios": [
+    "list-set-look-aero",
+    "list-set-look-modern",
+    "list-set-look-line",
+    "list-line-settings",
+    "list-set-narrow-look-aero",
+    "list-set-narrow-look-modern",
+    "list-set-narrow-look-line"
+  ]
+}

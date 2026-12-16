@@ -1,17 +1,16 @@
-// list.js 的「選單、操作對話框、開新夥伴送出與輪詢」（#2479 清債，只搬不改）：原本在 list.js 第 904～1213 行。
-// 不 import list.js（互相 import 載入會卡住）；前面的段落由各檔 import 進來，後面的段落與主檔再從這裡 import。
 import { plain } from '../../lib/chat/text.mjs'
-import { showResult } from '../../lib/core/ui-kit.mjs'
+import { notify } from '../../lib/notice/notify.mjs'
 import { opLineNote, runFor } from '../../lib/mobile/mobile-ops.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
 import { authApi } from '../../lib/core/tauri.mjs'
 import { chatBarApi, launchApi, localTermApi, opsApi, partnerConsoleApi, partnerNoticeApi } from './ops-transport.mjs'
-import { DISMISS_PENDING_KEY, dismissPending, resolvePending } from '../../lib/partner/partner.mjs'
+import { DISMISS_PENDING_KEY, applyLaunchStuck, dismissPending, resolvePending } from '../../lib/partner/partner.mjs'
 import { loadEnvNotice } from '../../lib/notice/env-notice.mjs'
 import {
   BUDDY_CONSOLE_LABEL, CONSOLE_QUERY_TIMEOUT_MS, consoleReq, engineForProfile, withTimeout
 } from '../../lib/partner/partner-launch-ui.mjs'
 import { placeMenu, placeSubmenu, submenuNext } from '../../lib/roster/menu-place.mjs'
+import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
 import { createOpRunner, loadOpsContext } from '../../lib/partner/partner-ops-ui.mjs'
 import { LAUNCH_TRACK_POLL_MS } from '../../lib/launch/launcher-poll.mjs'
@@ -19,14 +18,14 @@ import { dialogWatching } from '../../lib/launch/launch-stage.mjs'
 import { initialOpsCtx, sharedWhy } from '../../lib/partner/partner-ops.mjs'
 import { archiveResultText, runArchive, setForgetter } from '../../lib/partner/archive.mjs'
 import {
-  backgroundRestoreNoticeText, collectLaunchFailures, collectLaunchModelUsed, findBackgroundTimeouts,
-  launchFailedNoticeText, shouldRestoreForeground
+  backgroundRestoreNoticeText, collectLaunchFailures, collectLaunchModelUsed, findInvisibleLaunchTimeouts,
+  launchFailedNoticeText, shouldActOnLaunchTimeout, termServiceTrustNoticeText
 } from '../../lib/partner/partner-launch-notify.mjs'
 import { canOfferModelSwitch, confirmText, copyManualCommand, createModelSwitcher, modelRecord, submitSwitch } from '../../lib/launch/model-switch.mjs'
 import {
   WINDOW_LABEL, barSlots, consoleBlock, groupMenuItems, modelViaPartnerOp, partnerMenuItems
 } from '../../lib/chat/actionbar.mjs'
-import { pinMenuLabel } from '../../lib/chat/chat-pins.mjs'
+import { pinMenuItem } from '../../lib/chat/chat-pins.mjs'
 import { computed, nextTick, reactive, ref, watch } from './boot.mjs'
 import { bridge, chatPins, info, togglePinChat } from './startup-prefs.mjs'
 import { asnMap, core, friends } from './core-roster.mjs'
@@ -86,7 +85,7 @@ export function openPartnerOp(it) {
   const f = buddyMenuFriend.value
   if (!f || !it?.ok) return
   closeBuddyMenu()
-  if (it.key === DISMISS_PENDING_KEY && f.pending === true) { launchPending.value = dismissPending(launchPending.value, f.id); showResult('ok', '已移除這一列；夥伴如果還在跑，出現在名單時會自己回來。', { at: 'list' }); return }
+  if (it.key === DISMISS_PENDING_KEY && f.pending === true) { launchPending.value = dismissPending(launchPending.value, f.id); return }
   if (it.key === 'archive' || it.key === 'unarchive') { void setArchived(f, it.key === 'archive'); return }
   Object.assign(opDlg, { open: true, op: it.key, friend: f, item: it, taken: friends.value.filter(x => x && x.node === f.node && x.agent).map(x => String(x.agent)) })
 }
@@ -101,25 +100,18 @@ setForgetter(f => core.forgetFriend(f))
 async function setArchived(f, archived) {
   const r = await runArchive(opsApi, f, archived)
   if (r.ok) await core.refreshRoster()
-  showResult(r.ok ? 'ok' : 'fail', archiveResultText(f, r), { at: 'list' })
+  if (!r.ok) notify('page_failed', { text: archiveResultText(f, r) })
 }
 export function closeOpDlg() { opDlg.open = false }
-// 夥伴操作的進度：對話框送出後收起，進度就地顯示在名單上方的提示列（#1800）；改名完成要讓釘選跟著換位址
-export const chatOpenFor = { check: () => false }
-export const chatOpenOf = ({ view, paneOnly, active }, id) => view === 'chat' && paneOnly !== 'list' && active === id
 export const opRun = reactive({ runs: {} })
-export const opRunner = createOpRunner({ api: opsApi, state: opRun, failAt: 'list', announce: f => !chatOpenFor.check(f.id), onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
+export const opRunner = createOpRunner({ api: opsApi, state: opRun, onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
 export const opNoteOf = id => opLineNote(runFor(opRun.runs, id))
 export const onOpRun = opRunner.onRun(() => opDlg.friend)
-// 喚醒找不到對話紀錄：關掉操作對話框，改開「新增夥伴」，預選原夥伴所在的電腦
 export function launchNewFromOp(e) { closeOpDlg(); openPartnerDlg(e?.node || '') }
-// 右鍵選單立刻出現（固定有「開啟對話」）；主控台切換項目先顯示「檢查中…」，查到才可按，逾時／查不到就停用
 const buddyConsole = reactive({ state: 'none', visible: true, reason: '' })
-// 「切換模型 ▸」：只有本機的 Claude 視窗會出現；查詢逾時或查不到就停用並說明原因（共用 lib/launch/model-switch.mjs，功能列 #40 也用它）
 const modelSwitcher = createModelSwitcher({ transport: chatBarApi, log: m => console.info('[ASN]', m) })
 export const buddyModel = reactive({ show: false, state: 'none', reason: '', current: '', items: [], open: false, st: null })
 function resetBuddyModel() { Object.assign(buddyModel, { show: false, state: 'none', reason: '', current: '', items: [], open: false, st: null }) }
-// 第 2、3 格（不是 AI 夥伴就沒有）：Claude 視窗的切換模型帶查詢結果（buddyModel），其他照查詢前的條件
 export const buddySlots = computed(() => {
   const c = buddyMenuFriend.value
   if (!c || !buddyOpItems.value.length) return null
@@ -186,21 +178,19 @@ export async function submitModelDlg() {
   })
 }
 export const copyModelManual = () => copyManualCommand(modelDlg)
-export const buddyMenuTitle = computed(() => plain(buddyMenuFriend.value?.nick ?? ''))   // 右鍵選單最上面：對話名稱
-export const buddyPinLabel = computed(() => (buddyMenuFriend.value ? pinMenuLabel(chatPins.value, buddyMenuFriend.value.id) : '釘選'))
-// 右鍵選單選了某一項：先記下選單的對象、關掉選單，再對那位做事（沒有對象就只關選單）
+export const buddyMenuTitle = computed(() => plain(buddyMenuFriend.value?.nick ?? ''))
+export const buddyPin = computed(() => (buddyMenuFriend.value ? pinMenuItem(chatPins.value, buddyMenuFriend.value.id) : { label: '釘選', ok: true, why: '' }))
 export function onBuddyMenuPick(act) {
   const c = buddyMenuFriend.value
   closeBuddyMenu()
   if (c) act(c)
 }
-export function buddyMenuTogglePin() { onBuddyMenuPick(c => togglePinChat(c.id)) }
-// 群組列的右鍵選單（#1479）：名稱、釘選、邀請別人加入／加我的另一個 AI／成員與設定
+export function buddyMenuTogglePin() { if (buddyPin.value.ok) onBuddyMenuPick(c => togglePinChat(c.id)) }
 export const roomMenu = ref(null)
 export const roomMenuPos = reactive({ x: 0, y: 0 })
 export const roomMenuEl = ref(null)
 export const roomMenuItems = computed(() => groupMenuItems({ room: true }))
-export const roomPinLabel = computed(() => (roomMenu.value ? pinMenuLabel(chatPins.value, roomMenu.value.chatId) : '釘選'))
+export const roomPin = computed(() => (roomMenu.value ? pinMenuItem(chatPins.value, roomMenu.value.chatId) : { label: '釘選', ok: true, why: '' }))
 export function closeRoomMenu() { roomMenu.value = null }
 export async function openRoomMenu(room, e) {
   closeBuddyMenu(); closeLaunchPicker()
@@ -211,8 +201,7 @@ export async function openRoomMenu(room, e) {
   const r = roomMenuEl.value?.getBoundingClientRect()
   if (r) Object.assign(roomMenuPos, placeMenu(origin, { w: r.width, h: r.height }, winSize()))
 }
-export function roomMenuTogglePin() { const m = roomMenu.value; closeRoomMenu(); if (m) togglePinChat(m.chatId) }
-// 夥伴操作完成：對話鍵是夥伴代號，改名不換鍵，釘選與對話紀錄都不用搬，這裡不需要再做什麼
+export function roomMenuTogglePin() { if (!roomPin.value.ok) return; const m = roomMenu.value; closeRoomMenu(); if (m) togglePinChat(m.chatId) }
 export function onPartnerOpDone() {}
 export async function openBuddyMenu(c, e) {
   closeLaunchPicker()
@@ -242,10 +231,12 @@ export async function openBuddyMenu(c, e) {
     buddyConsole.reason = String(q?.reason || '')
   }
 }
+const listRowPress = createRowPress({ onLong: (t, at) => (t.room ? openRoomMenu(t.room, at) : openBuddyMenu(t.friend, at)) })
+export const listRowPressOf = t => rowPressBind(listRowPress, t)
 export async function toggleBuddyConsole() {
   const c = buddyMenuFriend.value
-  if (!c || buddyConsole.state !== 'toggle') return   // 反灰（檢查中或切不了）：點了什麼都不做，選單不收起，使用者可以讀說明
-  if (!buddySlots.value?.window.ok) return   // 和大按鈕同一套規則（例如離線）反灰時也不動
+  if (!c || buddyConsole.state !== 'toggle') return
+  if (!buddySlots.value?.window.ok) return
   const eng = c.engine || engineForProfile(c.launchProfile || 'claude')
   const nextVis = !buddyConsole.visible
   try {
@@ -260,6 +251,7 @@ async function pollLaunchResults() {
       const ids = launchTrack.value.map(t => t.id)
       const trackSnap = launchTrack.value
       const body = await launchApi.launchers(ids)
+      launchPending.value = applyLaunchStuck(launchPending.value, trackSnap, body?.launches ?? [])
       const rows = (body?.launches ?? []).filter(r => launchTrack.value.some(t => t.id === r.id) && !dialogWatching(partnerDlg, r.id))
       for (const fail of collectLaunchFailures(rows, trackSnap)) {
         console.info('[ASN] 開新夥伴失敗', fail.detail)
@@ -277,20 +269,21 @@ async function pollLaunchResults() {
   }
   const still = resolvePending(launchPending.value, friends.value)
   const now = Date.now()
-  for (const p of findBackgroundTimeouts(launchPending.value, still, now, info.node)) {
-    p.trustRestored = true   // 每一列只查一次；#884：逾時只是候選，後端讀畫面的監看說這位在信任框（trust）才切前台
+  for (const p of findInvisibleLaunchTimeouts(launchPending.value, still, now, info.node)) {
+    p.trustRestored = true
     void (async () => {
-      let watching = false   // 讀畫面這次實際有沒有在跑（不看設定頁的值：非 Windows 沒設環境變數時，設定頁開著也沒在讀）
-      try { watching = (await partnerNoticeApi?.partnerNoticesActive()) === true } catch { /* 查不到當成沒在跑，照舊切前台 */ }
-      let alerts = []   // 讀畫面監看目前的判斷結果（名字＋代號）
-      if (watching) { try { alerts = await partnerNoticeApi?.partnerNotices() ?? [] } catch { /* 查不到就不切前台 */ } }
-      if (!shouldRestoreForeground({ watching, alerts, name: p.agent })) { console.info('[ASN] 背景啟動逾時但後端沒看到信任框，不切前台', p.agent); return }
-      if (!watching) console.info('[ASN] 讀畫面這次沒在跑，照舊切前台', p.agent)
+      let watching = false
+      try { watching = (await partnerNoticeApi?.partnerNoticesActive()) === true } catch {}
+      let alerts = []
+      if (watching) { try { alerts = await partnerNoticeApi?.partnerNotices() ?? [] } catch {} }
+      if (!shouldActOnLaunchTimeout({ watching, alerts, name: p.agent, inTermService: p.launchInTermService, launchDisplay: p.launchDisplay })) { console.info('[ASN] 啟動逾時但後端沒看到信任框，不通知', p.agent); return }
+      if (!watching) console.info('[ASN] 讀畫面這次沒在跑，照舊通知', p.agent)
+      if (p.launchInTermService === true && p.launchDisplay !== 'background') { showLaunchNotice(termServiceTrustNoticeText(p.agent, p.launchProfile)); return }
       const eng = engineForProfile(p.launchProfile || 'claude')
       let r = null
       try { r = await partnerConsoleApi?.partnerConsoleSet({ engine: eng, name: p.agent, launching: true, visible: true }) } catch (e) { r = { reason: e?.message ?? e } }
       console.info(r?.ok ? '[ASN] 背景啟動卡在「信任此資料夾」，已改為前台顯示' : '[ASN] 背景啟動卡在「信任此資料夾」，沒能改為前台顯示', String(r?.reason ?? ''))
-      showLaunchNotice(backgroundRestoreNoticeText(p.agent, r?.ok === true))
+      showLaunchNotice(backgroundRestoreNoticeText(p.agent, r?.ok === true, p.launchProfile))
     })().catch(() => {})
   }
   launchPending.value = still

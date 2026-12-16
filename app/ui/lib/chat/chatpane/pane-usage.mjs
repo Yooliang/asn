@@ -1,29 +1,24 @@
-// 對話底部用量列（#2708）接進 ChatPane：把這位夥伴的用量整理成畫面資料、管校準數字與重新起算的進行狀態、每分鐘重算一次「資料是否太舊」。
-// 畫面元件與整理規則在 lib/usage/；這裡只接線。電腦與手機同一份，手機另外把「按一下」交給外面升起抽屜（emit 'usage-open'）。
-// 重新起算（#2731）：就地確認的狀態機在 lib/usage/usage-since.mjs；成功後本機先把這位夥伴的起算點蓋上去（立刻從 0 起），後台下一輪名單帶回新起算點就換成後台那份。
 import { mergeLocalUsage, usageView } from '../../usage/usage-model.mjs'
 import { runRecalc } from '../../usage/usage-recalc.mjs'
 import { createSinceFlow, runSince } from '../../usage/usage-since.mjs'
-import { showResult } from '../../core/ui-kit.mjs'
 
-export const USAGE_TICK_MS = 60_000   // 多久重看一次「資料太舊」（太舊的算法用後台給的距今秒數，這裡只是讓畫面跟著更新）
+export const USAGE_TICK_MS = 60_000
 
-export function usePaneUsage({ props, isRoom, isNotice }) {
+export function usePaneUsage({ props, isRoom, isNotice, tell }) {
   const { ref, computed, watch, onMounted, onBeforeUnmount } = globalThis.Vue
-  const calcMap = ref({})                 // { [夥伴代號 或 friend.id]: { running, error } }：這個畫面自己按下去的校準數字狀態
-  const sinceMap = ref({})                // { [夥伴代號 或 friend.id]: { fail, offline } }：重新起算失敗的白話句、連不上
-  const sinceOver = ref({})               // { [夥伴代號 或 friend.id]: { base, at } }：剛起算成功、後台名單還沒帶回來之前，畫面先用的新起算點（base＝按下去時名單上的起算時間）
+  const calcMap = ref({})
+  const sinceMap = ref({})
+  const sinceOver = ref({})
   const tick = ref(0)
-  const sinceTick = ref(0)                // 確認／起算中的狀態變了（狀態機不是響應式的，用這個通知重畫）
-  const localUsage = ref(null)            // 本機夥伴：usage_get／usage_recalc 回的數字，蓋過後台同步來的
-  let timer = null   // 計時器只在畫面真的掛上之後才開（伺服端渲染不會掛上，也不會卸載，開了就關不掉、測試行程結束不了）
+  const sinceTick = ref(0)
+  const localUsage = ref(null)
+  let timer = null
   const flow = createSinceFlow({ onChange: () => { sinceTick.value++ } })
-  onBeforeUnmount(() => { if (timer) clearInterval(timer); timer = null; flow.dispose() })   // 確認的 3 秒計時器也在這裡清掉
+  onBeforeUnmount(() => { if (timer) clearInterval(timer); timer = null; flow.dispose() })
   const keyOf = () => props.friend?.partnerId || props.friend?.id || ''
-  // 校準數字只算夥伴所在的那台電腦；沒給本機節點代號（手機）一律不算本機
   const isLocal = computed(() => !!props.selfNode && props.friend?.node === props.selfNode)
   const localGet = () => (isLocal.value && typeof props.usageApi?.usageGet === 'function' && props.friend?.partnerId ? props.usageApi.usageGet : null)
-  let logged = ''   // 記過的「夥伴＋原因」：關掉的夥伴每分鐘都讀不到，同一件事只記一次（#3015）
+  let logged = ''
   async function loadLocal() {
     const get = localGet(), pid = props.friend?.partnerId
     if (!get) { localUsage.value = null; return }
@@ -65,18 +60,18 @@ export function usePaneUsage({ props, isRoom, isNotice }) {
     const r = await runRecalc({ api, partnerId: props.friend?.partnerId || '' })
     if (r.ok && r.usage) localUsage.value = r.usage
     calcMap.value = { ...calcMap.value, [k]: { running: false, error: r.ok ? '' : r.error } }
-    if (!r.ok) showResult('fail', r.error, { at: 'chat' })   // 失敗走共用的結果提示（位置 D，6 秒起）；條上的數字照舊，手機抽屜裡另留同一句
+    if (!r.ok) tell('usage_recalc_failed', { text: r.error })
     if (r.ok && !r.usage) await loadLocal()
   }
-  const sinceApi = () => [props.usageApi, props.agentApi].find(a => typeof a?.partnerUsageSince === 'function') ?? null   // 電腦＝transport、手機＝抽屜用的那組；兩邊都沒有就說要先更新
+  const sinceApi = () => [props.usageApi, props.agentApi].find(a => typeof a?.partnerUsageSince === 'function') ?? null
   const setMark = (k, mark) => { sinceMap.value = { ...sinceMap.value, [k]: mark } }
   function applySince(k, base, r) {
     if (r.ok) {
       sinceOver.value = { ...sinceOver.value, [k]: { base, at: r.sinceAt } }
       setMark(k, { fail: '', offline: false })
-      showResult('ok', r.text, { at: 'chat' })   // 綠邊 4 秒；數字立刻從 0 起（上面的 sinceOver）
-    } else if (r.kind === 'offline') setMark(k, { fail: '', offline: true })   // 連不上：鈕灰、說明在停住提示（電腦）或鈕上方（手機）；不另跳提示
-    else { setMark(k, { fail: r.text, offline: false }); showResult('fail', r.text, { at: 'chat' }) }   // 失敗：紅邊 6 秒起；條不變高、數字保留舊的，手機抽屜鈕上方留同一句
+      tell('usage_since_done', { text: r.text })
+    } else if (r.kind === 'offline') setMark(k, { fail: '', offline: true })
+    else { setMark(k, { fail: r.text, offline: false }); tell('usage_since_failed', { text: r.text }) }
   }
   async function usageSince() {
     const k = keyOf(), friend = props.friend

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { RELEASES_MAX_AGE_MS, createReleasesRefresher, initialReleases, loadReleases, releasesStale, retryDelayMs, stampReleases } from '../../ui/lib/update/releases.mjs'
 import { playUpdateVersion } from '../../ui/lib/update/play-update.mjs'
-import { tabDot } from '../../ui/lib/mobile/mobile.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { tabDot } from '../../ui/lib/mobile/mobile.mjs'
 
 const MIN = 60_000
 const T0 = 1_000_000_000_000
@@ -147,13 +147,4 @@ test('已有舊資料時重讀失敗：紅點不掉，照退避再試', async ()
   e.now += 30_000
   await e.fire()
   assert.equal(playUpdateVersion(e.rel, '0.2.20'), '0.2.71')
-})
-
-test('接線：m.js 的前景事件走既有的 tellFg，手機自動重讀版本紀錄', () => {
-  const m = jsSource('ui/pages/m/m.js')
-  assert.match(m, /fgListener\?\.\(fg === true\)/)
-  assert.match(m, /void relRefresh\.run\(\)/)
-  assert.match(m, /nav\.tab, t => \{ if \(t === 'me'\) relRefresh\.check\(\)/)
-  assert.equal((m.match(/startForegroundReport\(/g) || []).length, 1, '不另掛一套前景監聽')
-  assert.doesNotMatch(m, /window\.__asnFgEvent =/)
 })

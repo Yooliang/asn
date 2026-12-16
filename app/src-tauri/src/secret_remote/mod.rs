@@ -18,5 +18,7 @@ pub mod wire;
 mod tests;
 #[cfg(test)]
 mod drawer_hold_tests;
+#[cfg(test)]
+mod gone_tests;
 
 pub use wire::Backend;

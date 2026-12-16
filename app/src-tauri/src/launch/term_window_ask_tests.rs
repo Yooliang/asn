@@ -216,7 +216,7 @@ fn 登入失效_按了之後看不出送出_回報而不是當成功() {
 }
 
 #[test]
-fn 已在名單的夥伴停在登入_只有遠端請求那份名單算_本機對話框的名單不算() {
+fn 已在名單的夥伴停在登入_本機對話框與遠端請求同一份名單() {
     for screen in [expired(""), method()] {
         let rig = tagged_rig_with(screen);
         rig.runner.inner.descendants.borrow_mut().push(SESSION_PID);
@@ -226,8 +226,7 @@ fn 已在名單的夥伴停在登入_只有遠端請求那份名單算_本機對
         assert!(sent(&rig).is_empty(), "取框不送任何鍵");
     }
     let notice = PartnerNotice { name: "小乙".into(), code: "login", partner_id: Some(code_of("小乙")) };
-    assert!(askable(&[notice.clone()], &[]).is_empty(), "本機對話框的名單不放登入（本機畫面還沒接登入框）");
-    assert_eq!(remote_askable(&[notice], &[]), vec![code_of("小乙")], "遠端請求的名單放登入");
+    assert_eq!(askable(&[notice], &[]), vec![code_of("小乙")], "停在登入要在名單裡，對話框才有那顆登入鈕");
 }
 
 #[test]
@@ -264,19 +263,20 @@ fn 視窗與夥伴的框帶什麼種類_信任資料夾是視窗_登入是登入
 }
 
 #[test]
-fn 守門_登入框只在遠端請求那份名單_進定時請求要過能力閘門() {
+fn 守門_名單上的夥伴只用一份名單_進定時請求要過能力閘門() {
     let perm = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("view/perm_remote.rs"));
     let tick = perm.split("pub async fn tick(").nth(1).unwrap().split("\n    }\n").next().unwrap();
     for need in ["current_offers(", "e.body()", "send_create(", "create_failed("] {
         assert!(tick.contains(need), "tick 要用 {need}");
     }
     let offers = perm.split("async fn current_offers(").nth(1).unwrap().split("\n    }\n").next().unwrap();
-    assert!(offers.contains("remote_askable_partners()") && !offers.contains("term::askable_partners("), "夥伴那份用遠端請求的名單");
+    assert!(offers.contains("term::askable_partners()"), "夥伴那份和本機對話框用同一份名單");
     assert!(offers.contains("current_window_offers("));
     let windows = perm.split("pub async fn current_window_offers(").nth(1).unwrap().split("\n    }\n").next().unwrap();
     assert!(windows.contains("window_launch::lookup("), "沒有開窗編號的視窗不傳");
     let local = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("view/ask_local.rs"));
-    assert!(!local.contains("remote_askable") && !local.contains("window_phone") && !local.contains("current_window_offers"), "本機對話框不接登入與視窗名那條");
+    assert!(local.contains("askable_partners()"), "本機對話框也看那份名單");
+    assert!(!local.contains("window_phone") && !local.contains("current_window_offers"), "本機對話框不接視窗名那條");
     let phone = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/claude_screen/phone.rs"));
     assert!(phone.contains("pub const LOGIN_ASKABLE: bool = true;"));
     assert_eq!(phone.matches("LOGIN_ASKABLE").count(), 2, "登入進不進清單只有這一處決定");
@@ -345,7 +345,7 @@ fn 守門_沒有夥伴代號的取框與送字只有遠端請求那一支叫得�
     let tests = root.join("launch/term_window_ask_tests.rs");
     for f in files.iter().filter(|f| !f.starts_with(&term_dir) && **f != term_rs && **f != perm && **f != tests) {
         let text = std::fs::read_to_string(f).unwrap();
-        for name in ["window_phone_offer", "window_phone_answer", "askable_window_notices", "login_command_send", "remote_askable_partners"] {
+        for name in ["window_phone_offer", "window_phone_answer", "askable_window_notices", "login_command_send"] {
             assert!(!text.contains(name), "{} 不能叫 {name}", f.display());
         }
     }

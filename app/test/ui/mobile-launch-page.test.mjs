@@ -6,7 +6,7 @@ import { FOURTH_KEEP_MS, LEAVE_ASK_TEXT, PAGE_TAB, acctPage, guidePage, launchPa
 import { createLeaveAsk, createMobileNav, pageTitle } from '../../ui/lib/mobile/mobile-nav.mjs'
 import { HOME_TAB, chatNav, initialNav, normalizeNav, pageNav, tabNav } from '../../ui/lib/mobile/mobile.mjs'
 import { initialLaunch, launchInProgress } from '../../ui/lib/mobile/mobile-launch.mjs'
-import { viewUpdater } from '../../ui/lib/mobile/mobile-ops.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { viewUpdater } from '../../ui/lib/mobile/mobile-ops.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -88,7 +88,6 @@ test('「關閉」一次收起兩步；「開始對話」收起後直接切到�
   const m = harness('me')
   m.r.openPage(launchPage()); m.r.closePage(HOME_TAB); m.flush()
   assert.equal(m.nav.tab, 'chats'); assert.equal(m.nav.chat, false); assert.deepEqual(m.stack(), [initialNav()], '從設定進來的也一樣')
-  assert.match(jsSource('ui/pages/m/m.js'), /function openLaunched\(\) \{[\s\S]*?fourthNav\.closePage\(HOME_TAB\)\n/, 'm.js 的「開始對話」不帶 chat')
 })
 
 test('3 分鐘到了收起、卸載畫面時，背景的開窗照常；再進「開新夥伴」接著顯示進度', () => {
@@ -104,17 +103,7 @@ test('3 分鐘到了收起、卸載畫面時，背景的開窗照常；再進「
   assert.deepEqual(h.st.fourth.page, launchPage()); assert.equal(h.nav.tab, PAGE_TAB)
   for (const v of ['done', 'failed']) assert.equal(launchInProgress({ ...lch, vphase: v }), false, `${v} 之後重新開始`)
   assert.equal(launchInProgress(initialLaunch()), false)
-  // 接線：追蹤只看 lch.id，不看畫面；開好時只要不是正在看開新夥伴就跳橫幅；表單與進度由 lch.phase 決定
-  const js = jsSource('ui/pages/m/m.js'), html = read('ui', 'pages/m/m.html')
-  const track = /async function followLaunch\(t\) \{([\s\S]*?)\n    \}\n/.exec(js)[1]
-  assert.match(track, /alive: \(\) => lch\.id === t\.id/)
-  assert.match(read('ui', 'lib/mobile/launch-track.mjs'), /while \(alive\(\) && now\(\) < stop\)/)   // 迴圈本體（#3105 搬出）
-  assert.doesNotMatch(track.replace(/if \(!onLaunchPage\(\)\) banner\.value =/, ''), /fourth|nav\./, '追蹤不受內頁影響')
-  assert.match(track, /if \(!onLaunchPage\(\)\) banner\.value =/)
-  assert.match(js, /const onLaunchPage = \(\) => nav\.tab === PAGE_TAB && fourthPage\.value\?\.kind === 'launch'\n/, '「人在開新夥伴那一頁」只有一個判斷')
-  assert.match(js, /if \(launchInProgress\(lch\) \|\| \(isLaunch && lch\.phase === 'form'\)\) \{ if \(isLaunch\) goTab\(PAGE_TAB\); else fourthNav\.openPage\(launchPage\(\)\); return \}/, '還在開：接著顯示進度；還在填：接著填')
-  const blk = html.slice(html.indexOf('<div class="m-pgin m-lch"'), html.indexOf('<!-- /內頁 -->'))
-  assert.match(blk, /<asn-launch-stage :form-step="lchStep"[^>]*:progress="lchProgress"[\s\S]*v-if="lch\.phase === 'form' && lchStep === 1"[\s\S]*v-else-if="lch\.phase === 'form' && lchStep === 2"[\s\S]*v-else-if="lch\.phase === 'form'"[\s\S]*<template v-else>[\s\S]*lchActions/)
+  assert.match(read('ui', 'lib/mobile/launch-track.mjs'), /while \(alive\(\) && now\(\) < stop\)/)
 })
 
 test('第 2 步還沒送出時換別的內頁先問：選留下不換、選離開才換；換成開新夥伴自己、單純切頁都不問', () => {
@@ -158,25 +147,6 @@ test('第 2 步還沒送出時換別的內頁先問：選留下不換、選離�
   draft = false
   let ran = 0
   assert.equal(leave.ask(guidePage(), () => { ran++ }), 'ran'); assert.equal(ran, 1)
-})
-
-test('畫面接線：開新夥伴在內頁裡、不再是滿版層；先問的浮層用「⋯」選單的樣式，不用瀏覽器的 confirm', () => {
-  const html = read('ui', 'pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
-  const fourth = html.slice(html.indexOf('<section class="m-pg m-fourth"'), html.indexOf('<!-- /內頁 -->'))
-  assert.match(fourth, /<div class="m-pgin m-lch" v-else-if="fourthPage\.kind === 'launch'">/)
-  assert.match(fourth, /<asn-phone-head chat back :title="fourthTitle" :sub="lch\.node && \(lch\.phase !== 'form' \|\| lchDraft\) \? '開在 ' \+ lch\.deviceLabel : ''" @back="back">/)
-  assert.match(js, /const lchStep = computed\(\(\) => \(fourthPage\.value\?\.kind === 'launch' && !!lch\.node && lch\.phase === 'form' \? fourthPage\.value\.step : 1\)\)/)
-  assert.match(js, /fourthNav\.pushLayer\(launchPage\(lchStep\.value \+ 1\)\)/, '下一步＝多一層')
-  assert.match(js, /if \(fourthPage\.value\?\.kind === 'launch'\) fourthNav\.flattenPage\(\)/, '送出後收成一層')
-  assert.match(js, /const closeLaunch = \(\) => fourthNav\.closePage\(\)/)
-  assert.match(js, /fourthNav\.closePage\(HOME_TAB\)/, '開始對話：收起後直接到對話分頁（就是那一位，不多推一層，#1442）')
-  assert.doesNotMatch(js, /closePage\(HOME_TAB, \{ chat: true \}\)/)
-  assert.doesNotMatch(js, /history\.go\(nav\.step|launchNav|nav\.step === 2/)
-  const ask = /<div class="m-ops" v-if="nav\.sheet === 'leave' && leaveAsk"[\s\S]*?<\/div>/.exec(html)
-  assert.ok(ask, '有先問的浮層'); assert.match(ask[0], /class="m-ops-panel"/); assert.match(ask[0], /answerLeave\(true\)/); assert.match(ask[0], /answerLeave\(false\)/); assert.match(ask[0], /leaveText.lead/)
-  assert.doesNotMatch(js, /\bconfirm\(/, '不用瀏覽器的 confirm（會擋住 WebView）')
-  for (const k of ['settingPage(key)', 'guidePage()', 'acctPage()']) assert.ok(js.includes(`askBeforeLeave(${k}`), `${k} 走先問`)
-  assert.match(js, /watch\(\(\) => nav\.sheet, s => leave\.onSheet\(s\)\)/)
 })
 
 test('進行中的進度只有最新那一次寫得進畫面', () => {

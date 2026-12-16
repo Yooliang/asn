@@ -7,20 +7,22 @@ import { catSummary, normalizeCatKey } from '../../lib/settings/settings-cats.mj
 import { loadCloudNodes, saveCloudNodes, nextCloudNodes, sameNodes } from '../../lib/account/cloud-memory.mjs'
 import { autoFoldSide, isNarrow, sideAutoFolded, toggleCollapsed } from '../../lib/roster/merge.mjs'
 import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
-import { createNarrowSwipe, narrowChatTransform, narrowNeighborKey, narrowPageMount, narrowPagerIndex, narrowPagerTransform, narrowSwipeShift, narrowSwipeState } from '../../lib/roster/narrow-swipe.mjs'
+import { createNarrowSwipe, narrowChatTransform, narrowNeighborKey, narrowPageOffset, narrowSettleLoop, narrowTrackIndex, narrowPagerTransform, narrowSwipeShift, narrowSwipeState } from '../../lib/roster/narrow-swipe.mjs'
 import { FOURTH_CHECK_MS, narrowFourthLabel } from '../../lib/roster/narrow-fourth.mjs'
 import { chatTabHint, createNarrowChatTab } from '../../lib/roster/narrow-chat-tab.mjs'
+import { rememberNarrowTab, narrowSaveTab } from '../../lib/roster/narrow-phone-frame.mjs'
 import { normalizeLastChat } from '../../lib/mobile/mobile-ops.mjs'
 import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
-import { FOURTH_SLOT, PAGER_SETTLE_MS } from '../../lib/mobile/mobile.mjs'
+import { FOURTH_SLOT, PAGER_SETTLE_MS, isNewNotice, noticeLastAt } from '../../lib/mobile/mobile.mjs'
 import {
   chatTabSameZone, closeAllChatTabs, closeIdleChatTabs, idleTabIds, withCallState, dropInsertBefore,
   closeChatTab, closeOtherChatTabs, closeRightChatTabs, isPinned, moveChatTab, toggleChatPin
 } from '../../lib/roster/ctabs.mjs'
 import { termIdOf } from '../../lib/term/term-chat.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
-import { authApi, cliLoginApi, invoke, linkApi, makeAccountsApi, PHONE_ACCOUNT_CMDS, voiceApi } from '../../lib/core/tauri.mjs'
+import { authApi, cliLoginApi, invoke, linkApi, makeAccountsApi, mobileAccountApi, PHONE_ACCOUNT_CMDS, voiceApi } from '../../lib/core/tauri.mjs'
 import { accountSwitchApi } from './ops-transport.mjs'
+import { acctRowRun } from '../../lib/mobile/mobile-acct.mjs'
 import { caps, isPhone, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { cliInstalled } from '../../lib/partner/partner.mjs'
 import { submenuNext } from '../../lib/roster/menu-place.mjs'
@@ -46,7 +48,7 @@ import {
   autoCheck, autostart, chatPins, closeTo, devPrefs, frame, info, meStore, notifyPrefs, savedMe, showNowPlaying, skin, trayOk
 } from './startup-prefs.mjs'
 import {
-  asnLastMap, asnMap, cloudOnline, conn, core, dims, friends,friendsAct, hub, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, nodeFacts, nodeNames, nodeOrder, pane, rosterReady,
+  asnLastMap, asnMap, cloudOnline, conn, core, dims, friends,friendsAct, hub, launchUnseen, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, nodeFacts, nodeNames, nodeOrder, pane, rosterReady,
   tabFriend, ui, win
 } from './core-roster.mjs'
 import {
@@ -58,10 +60,10 @@ import {
   openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel
 } from './partner-dialog.mjs'
 import { buddyMenu, buddyModel, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
-import { applyChatTabClose, callBeats, callTick, mergedCalls, narrowGoto, noticeUnreadN, openChat, setDeviceShown, voiceCfg } from './chat-open.mjs'
+import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
+import { applyChatTabClose, callBeats, callTick, mergedCalls, narrowGoto, openChat, phoneVoice, setDeviceShown, voiceCfg } from './chat-open.mjs'
 import { adI, ads, isTermTab, pageFail, termTabItem, terms } from './ads-terms.mjs'
 
-// 拖放排序的狀態（左邊設備頁籤與上方聊天分頁共用）：drag＝正在拖的是誰；drop＝拖到哪一個上面、左半還是右半（右半＝插在它後面，才放得到最後一個）；clear＝放掉或取消時全部清空
 const dragState = () => {
   const drag = ref(''), drop = reactive({ over: '', after: false })
   return { drag, drop, clear: () => { drag.value = ''; drop.over = ''; drop.after = false } }
@@ -72,7 +74,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       devices: visibleRows(deviceTree.value),
       hasUpload: selfHasUpload.value, nowPlayingOn: showNowPlaying.value, accountCount: rosterAccountCount(rosterView(accounts.state.roster), accounts.state.list.length + accounts.state.grok.length + (accounts.state.codex ? 1 : 0)), accountCurrent: accounts.state.current?.email ?? '',
       skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble, tabDim: dims.tabDim, groupDim: dims.groupDim,
-      notify: notifyPrefs.value, voiceEnabled: ttsVoices.value.enabled, ttsAuto: voiceCfg.tts_auto, sttLang: voiceCfg.stt_lang,
+      notify: notifyPrefs.value, voiceEnabled: isPhone || ttsVoices.value.enabled, ttsAuto: (isPhone ? phoneVoice.cfg() : voiceCfg).tts_auto, sttLang: (isPhone ? phoneVoice.cfg() : voiceCfg).stt_lang,
       closeTo: closeTo.value, trayOk: trayOk.value, autostartSupported: autostart.supported, autostartOn: autostart.on,
       maxPerHour: launchPrefs.maxPerHour, cwdCount: launchPrefs.cwdAllow.length, autoCheck: autoCheck.value, version: info.version,
     }, { narrow: isNarrow({ mode: ui.mode, width: win.width }) })
@@ -121,11 +123,18 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       }
       narrowFourth.leave({ run: () => { if (key === 'chats') { chatTab.open(); return } goTop(key); if (paneOnly.value === 'chat') backToList() } })
     }
+    if (isPhone) rememberNarrowTab({
+      saved: savedMe.navTab, pick: pickTop, list: backToList, watch,
+      now: () => narrowSaveTab(chatTab.showing(), topOf(tab.value)),
+      save: navTab => void patchWithFallback(meStore, { navTab }, { ...savedMe, navTab }).catch(e => console.warn('大分頁沒存起來', e)),
+    })
     const fourthTick = setInterval(() => narrowFourth.check(), FOURTH_CHECK_MS)
     const fourthVisible = () => { if (document.visibilityState === 'visible') narrowFourth.check() }
     document.addEventListener('visibilitychange', fourthVisible)
     onBeforeUnmount(() => { clearInterval(fourthTick); document.removeEventListener('visibilitychange', fourthVisible) })
-    watch(noticeUnreadN, (n, before) => { if (n > before) narrowFourth.noticeArrived() })
+    watch(() => noticeLastAt(friends.value), (at, before) => { if (isNewNotice(before, at)) narrowFourth.noticeArrived() })
+    watch(() => launchUnseen.st.unseen, on => { if (on) narrowFourth.noticeArrived() })
+    watch(() => [fourthViewing.value ? '' : topShown.value, launchUnseen.st.unseen], ([t]) => launchUnseen.viewing(t))
     watch(tab, t => {
       narrowFourth.forget()
       narrowFourth.check()
@@ -137,19 +146,22 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       state: swipe, order: () => TOP_TABS.map(t => t.key), current: () => topShown.value, pick: pickTop, narrow: () => paneOnly.value !== '',
     })
     const swipeOrder = TOP_TABS.map(t => t.key)
-    const swipeIndex = computed(() => narrowPagerIndex(swipeOrder, topShown.value))
+    const trackIndex = computed(() => narrowTrackIndex(swipe, swipeOrder, topShown.value))
+    const pageStyle = key => {
+      const off = paneOnly.value === '' ? 0 : narrowPageOffset(swipe, swipeOrder, topShown.value, key)
+      return off ? { transform: `translate3d(${off * 100}%, 0, 0)` } : {}
+    }
     const swipeNeighbor = computed(() => narrowNeighborKey(swipe, swipeOrder, topShown.value))
     const swipePeek = ref('')
     watch(swipeNeighbor, k => { if (k) swipePeek.value = k })
-    const pageMount = key => paneOnly.value === '' || narrowPageMount(key, { current: topShown.value, neighbor: swipeNeighbor.value, peek: swipe.moving ? swipePeek.value : '', moving: swipe.moving })
-    const swipeStyle = computed(() => ({ '--nsw-x': narrowSwipeShift(swipe) + 'px', '--nsw-pages': swipeOrder.length }))
-    const pagerStyle = computed(() => (paneOnly.value === '' ? {} : { transform: narrowPagerTransform(swipeIndex.value, narrowSwipeShift(swipe), swipeOrder.length) }))
+    const swipeStyle = { '--nsw-pages': swipeOrder.length }
+    const pagerStyle = computed(() => (paneOnly.value === '' ? {} : { transform: narrowPagerTransform(trackIndex.value, narrowSwipeShift(swipe), swipeOrder.length) }))
     const chatPeek = computed(() => paneOnly.value !== '' && (swipe.dragging || swipe.moving) && (topShown.value === 'chats' || swipeNeighbor.value === 'chats' || swipePeek.value === 'chats'))
-    const chatPeekStyle = computed(() => (chatPeek.value ? { transform: narrowChatTransform(swipeIndex.value, narrowSwipeShift(swipe), swipeOrder.indexOf('chats')) } : {}))
+    const chatPeekStyle = computed(() => (chatPeek.value ? { transform: narrowChatTransform(trackIndex.value, narrowSwipeShift(swipe), swipeOrder.indexOf('chats')) } : {}))
     let swipeSettleTimer = 0
-    const swipeSettled = () => { clearTimeout(swipeSettleTimer); swipeSettleTimer = 0; swipe.moving = false; swipePeek.value = '' }
+    const swipeSettled = () => { clearTimeout(swipeSettleTimer); swipeSettleTimer = 0; swipe.moving = false; swipePeek.value = ''; narrowSettleLoop(swipe) }
     watch(() => pagerStyle.value.transform, () => {
-      if (swipe.dragging || paneOnly.value === '') return
+      if (swipe.dragging || swipe.snap || paneOnly.value === '') return
       swipe.moving = true
       clearTimeout(swipeSettleTimer)
       swipeSettleTimer = setTimeout(swipeSettled, PAGER_SETTLE_MS)
@@ -289,6 +301,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const accounts = createAccountsUi({
       invoke, transport: accountSwitchApi, reactive,
       devices: () => launchDeviceRowsList.value.filter(d => d.key !== info.node && asnMap.value[d.key]),
+      remoteRun: isPhone ? acctRowRun(mobileAccountApi) : null,
       nodeLabel: n => launchDeviceRowsList.value.find(d => d.key === n)?.label ?? n,
       local: caps.hostAgents,
       ...(isPhone ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), switchVendors: ['claude'] } : {}),
@@ -384,12 +397,15 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       deviceMenu.value = g.node
     }
     const closeDeviceMenu = () => { deviceMenu.value = '' }
-    // 打開「切換這台的 Claude 帳號」專屬對話框（名單右鍵與設定的「設備」分類共用）
+    const headTabPress = createRowPress({ onLong: (t, at) => (t.avatar ? (avMenu.value = !avMenu.value) : t.tab ? openChatTabMenu(t.tab, at) : openDeviceMenu(t.group, at)) })
+    const groupHeadPressOf = g => (g.kind === 'archived' ? { onContextmenu: e => e.preventDefault() } : rowPressBind(headTabPress, { group: g }))
+    const chatTabPressOf = id => rowPressBind(headTabPress, { tab: id })
+    const avPressOf = () => rowPressBind(headTabPress, { avatar: true })
     const openDeviceAcct = async (node, email = '', vendor = 'claude') => {
       if (!node) return
-      deviceAcct.node = node; deviceAcct.label = deviceTree.value.find(d => d.key === node)?.label ?? accounts.remoteNodes().find(d => d.key === node)?.label ?? ''; deviceAcct.selected = email   // 設備頁籤上點某個帳號的「切換」＝預先選好那個帳號，仍要在對話框按送出
+      deviceAcct.node = node; deviceAcct.label = deviceTree.value.find(d => d.key === node)?.label ?? accounts.remoteNodes().find(d => d.key === node)?.label ?? ''; deviceAcct.selected = email
       void shellApi.showMain().catch(() => {})
-      if (!accounts.state.roster) void accounts.refreshRoster()   // 從名單右鍵直接開、還沒讀過帳號列表：讀一次讓各帳號帶額度
+      if (!accounts.state.roster) void accounts.refreshRoster()
       await accounts.remoteSelect(node, vendor)
     }
     const deviceMenuSwitch = async () => {
@@ -429,5 +445,5 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       const missing = otherDeviceNodes().filter(k => !accounts.state.reports[k])
       if (missing.length) void accounts.loadReports(missing)
     }, { immediate: true })
-  return { catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageMount, chatPeek, chatPeekStyle, pageSrc, pageDone, pageBroken, tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, clearDeviceDrag, onDeviceDragStart, onDeviceDragOver, onDeviceDrop, onDeviceTabKey, onTabDragStart, onTabDragEnd, onTabDragOver, onTabDrop, tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack }
+  return { catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, pageSrc, pageDone, pageBroken, tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, clearDeviceDrag, onDeviceDragStart, onDeviceDragOver, onDeviceDrop, onDeviceTabKey, onTabDragStart, onTabDragEnd, onTabDragOver, onTabDrop, tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, avPressOf, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack }
 }

@@ -49,6 +49,7 @@ import { DEVICE_PAIR_ACTIONS, DEVICE_PAIR_SIGNABLE_ACTIONS, handleDevicePairActi
 import { deviceKeyTrusted } from "../_shared/device_trust.ts";
 import { handleTermViewAction, TERM_VIEW_ACTIONS, TERM_VIEW_SIGNED_ACTIONS } from "../_shared/term_view_ctl.ts";
 import { handlePushAction, notifyPush, PUSH_ACTIONS } from "../_shared/push_ctl.ts";
+import { pushNoticeIfDue } from "../_shared/notice_push.ts";
 import { handleNodeRotate, NODE_ROTATE_ACTION } from "../_shared/node_rotate.ts";
 import { badSenderName } from "../_shared/reserved_sender.ts";
 import { createFcm } from "../_shared/push_fcm.ts";
@@ -149,12 +150,12 @@ const storage: StorageDeps = {
   },
 };
 const rpc = async (fn: string, args: Record<string, unknown>) => await db.rpc(fn, args);
+const pushNotice = (nodeId: string, kind: "waiting" | "owner_mail" = "waiting", messageId: string | null = null) =>
+  signal.background(pushNoticeIfDue({ rpc, fcm }, nodeId, kind, messageId));
 
-const b64u = (n: number) => b64uBytes(crypto.getRandomValues(new Uint8Array(n))); // n 個隨機位元組的 base64url
+const b64u = (n: number) => b64uBytes(crypto.getRandomValues(new Uint8Array(n)));
 const optStr = (v: unknown, n: number) => (typeof v === "string" && v ? v.slice(0, n) : null);
 
-// 登入帳號的動作：用 Supabase 登入憑證（Authorization: Bearer）驗身分，不用節點金鑰（node_claim 另帶 x-relay-key 證明擁有）
-// 網頁版的網域（設定 ASN_WEB_ORIGINS，逗號分隔；沒設就是空：沒有任何網域被當成網頁來源，也沒有跨來源許可）
 const WEB_ORIGINS = webOrigins((k) => Deno.env.get(k));
 
 const accountDeps: AccountDeps = {
@@ -441,14 +442,11 @@ async function handle(req: Request): Promise<Response> {
         else if (hd?.error) console.warn("set_inbox_hold", me.id, hd.error);
         else if (hd?.notify === "failed" || hd?.notify === "rate_limited") console.warn("set_inbox_hold notify", me.id, hd.notify);
         if (!he && !hd?.error) for (const t of new Set<string>((Array.isArray(hd?.bell_topics) ? hd.bell_topics : []).filter((t: unknown): t is string => typeof t === "string" && t.length > 0))) await ring(t);
+        if (hd?.notify === "sent") pushNotice(me.id);
       }
     }
-    // 名單裡視窗帶 renamed_from（改名前的名字）：先把群組成員改名，再做自動入群（否則新名會被當成新視窗、舊名被標離開）
-    // #2498：資料庫丟掉的不合規條目（只丟那一筆、其餘照收）；有丟才多一個 dropped 鍵，沒丟的回應與以前相同，舊版用戶端只讀 ok／count
     const dropped = rosterDropped(data);
-    // 全部不合規（資料庫保留舊名單、count 0）：群組那邊什麼都不做；部分不合規：只用資料庫會收下的條目改名，而且這一輪不做自動離開（不把人移出群組、不動已讀位置），下次全部合規再照常
     const plan = planRosterGroupSync(b.agents, agents, dropped, data.count, me.id);
-    // 有丟條目的那一輪留一行 log（只記節點、筆數、跳過原因代碼；絕不記名字原文）。dropped 最多回 20 筆，所以 dropped_shown 是「顯示出來的筆數」
     if (dropped.length > 0) console.warn("roster_dropped", me.id, { dropped_shown: dropped.length, shown_max: 20, group_sync: plan.skip ? "all_dropped" : "partial_dropped" });
     if (!plan.skip) {
       for (const rn of plan.renames) await applyWindowRename(me.id, rn.from, rn.to);
@@ -479,12 +477,11 @@ async function handle(req: Request): Promise<Response> {
     if (data?.error) return json(400, { error: data.error });
     return json(200, { ok: true });
   }
-  // 橋自己寄的通知（#848 PR-D）：後台以「ASN 通知」回覆寄給這台的那封信；收件人與寄件名由資料庫決定，跨帳號回 409 由橋照舊寄
   if (action === "bridge_notice" && req.method === "POST") {
     const r = await handleBridgeNotice({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me.id, await req.json().catch(() => null));
+    if (r.body.notify === "sent") pushNotice(me.id);
     return json(r.status, r.body);
   }
-  // 對話裡的系統小字（#3066）：電腦端只給夥伴編號與代碼
   if (action === "chat_note" && req.method === "POST") {
     const r = await handleChatNote({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me.id, await req.json().catch(() => null));
     return json(r.status, r.body);
@@ -504,9 +501,9 @@ async function handle(req: Request): Promise<Response> {
     if (data?.error) return json(400, { error: data.error });
     if (data?.notify === "failed" || data?.notify === "rate_limited") console.warn("misroute_notice notify", me.id, data.notify);
     for (const t of new Set<string>((Array.isArray(data?.bell_topics) ? data.bell_topics : []).filter((t: unknown): t is string => typeof t === "string" && t.length > 0))) await ring(t);
+    if (data?.notify === "sent") pushNotice(me.id);
     return json(200, { ok: true, notify: data?.notify ?? "skipped" });
   }
-  // 夥伴卡在要人處理的框上太久：通知這個節點的擁有者。節點一律是金鑰所屬的 me.id
   if (action === "waiting_notice" && req.method === "POST") {
     const p = parseWaitingNotice(await req.json().catch(() => null));
     if (!p) return json(400, { error: "bad_request" });
@@ -516,11 +513,9 @@ async function handle(req: Request): Promise<Response> {
     if (data?.error) return json(400, { error: data.error });
     if (data?.notify === "failed" || data?.notify === "rate_limited") console.warn("waiting_notice notify", me.id, data.notify);
     for (const t of new Set<string>((Array.isArray(data?.bell_topics) ? data.bell_topics : []).filter((t: unknown): t is string => typeof t === "string" && t.length > 0))) await ring(t);
-    // 夥伴在等你：通知真的寄出了才推；收件人＝金鑰所屬節點的擁有者（伺服器端查）
-    if (data?.notify === "sent") signal.background(notifyPush({ rpc: async (fn, args) => await db.rpc(fn, args), fcm }, "waiting", me.id, null));
+    if (data?.notify === "sent") pushNotice(me.id);
     return json(200, { ok: true, notify: data?.notify ?? "skipped" });
   }
-  // 雲端代理啟動時金鑰對到的節點和設定的不同（#832）：停下來之前通知本人。節點一律取自金鑰，代理只帶設定的節點代號
   if (action === "node_mismatch_notice" && req.method === "POST") {
     const p = parseNodeMismatchNotice(await req.json().catch(() => null));
     if (!p) return json(400, { error: "bad_request" });
@@ -539,9 +534,9 @@ async function handle(req: Request): Promise<Response> {
     if (data?.error === "forbidden") return json(403, { error: "forbidden" });
     if (data?.error) return json(400, { error: data.error });
     for (const t of new Set<string>((Array.isArray(data?.bell_topics) ? data.bell_topics : []).filter((t: unknown): t is string => typeof t === "string" && t.length > 0))) await ring(t);
+    if (data?.notify === "sent") pushNotice(me.id);
     return json(200, { ok: true, notify: data?.notify ?? "skipped" });
   }
-  // 橋的回信寄件匣存檔壞了（#1249）：通知本人一次。不收任何參數：節點取自金鑰，文字固定在資料庫函式，同一台每小時最多一則
   if (action === "outbox_bad_notice" && req.method === "POST") {
     const { data, error } = await db.rpc("asn_relay_outbox_bad_notice", { p_node: me.id });
     if (error) { console.error(error); return json(500, { error: "internal" }); }
@@ -557,9 +552,7 @@ async function handle(req: Request): Promise<Response> {
     if (data?.error === "forbidden") return json(403, { error: "forbidden" });
     if (data?.error) return json(400, { error: data.error });
     for (const t of new Set<string>((Array.isArray(data?.bell_topics) ? data.bell_topics : []).filter((t: unknown): t is string => typeof t === "string" && t.length > 0))) await ring(t);
-    // 電腦當機時手機多半沒開 App：通知真的寄出了才推；沿用「夥伴在等你」那一種推播（固定文字「ASN 有新訊息」，同一個每台 60 秒一則的名額、手機在前景時不推），收件人＝金鑰所屬節點的擁有者（伺服器端查）
-    // 電腦當機時手機多半沒開 App：通知真的寄出了才推；沿用「夥伴在等你」那一種推播（固定文字「ASN 有新訊息」，同一個每台 60 秒一則的名額、手機在前景時不推），收件人＝金鑰所屬節點的擁有者（伺服器端查）
-    if (data?.notify === "sent") signal.background(notifyPush({ rpc: async (fn, args) => await db.rpc(fn, args), fcm }, "waiting", me.id, null));
+    if (data?.notify === "sent") pushNotice(me.id);
     return json(200, { ok: true, notify: data?.notify ?? "skipped" });
   }
   if (action === "mux_down_notice" && req.method === "POST") {
@@ -571,12 +564,13 @@ async function handle(req: Request): Promise<Response> {
     if (data?.error) return json(400, { error: data.error });
     if (data?.notify === "failed" || data?.notify === "rate_limited") console.warn("mux_down_notice notify", me.id, data.notify);
     for (const t of new Set<string>((Array.isArray(data?.bell_topics) ? data.bell_topics : []).filter((t: unknown): t is string => typeof t === "string" && t.length > 0))) await ring(t);
+    if (data?.notify === "sent") pushNotice(me.id);
     return json(200, { ok: true, notify: data?.notify ?? "skipped" });
   }
   if (action === "mux_resume_notice" && req.method === "POST") {
-    // #2506：名字壞的只丟那一個、其餘照收（處理在 _shared/mux_down_notice.ts）
     const r = await handleMuxResumeNotice({ rpc }, me, await req.json().catch(() => null));
     for (const t of r.bellTopics) await ring(t);
+    if ((r.body as { notify?: string }).notify === "sent") pushNotice(me.id);
     return json(r.status, r.body);
   }
   if (action === "compact_notice" && req.method === "POST") {
@@ -588,9 +582,9 @@ async function handle(req: Request): Promise<Response> {
     if (data?.error) return json(400, { error: data.error });
     if (data?.notify === "failed" || data?.notify === "rate_limited") console.warn("compact_notice notify", me.id, data.notify);
     for (const t of new Set<string>((Array.isArray(data?.bell_topics) ? data.bell_topics : []).filter((t: unknown): t is string => typeof t === "string" && t.length > 0))) await ring(t);
+    if (data?.notify === "sent") pushNotice(me.id);
     return json(200, { ok: true, notify: data?.notify ?? "skipped" });
   }
-  // ASN 回報在線狀態與版本（每 60 秒一次；關閉時 status=offline＝刪掉那一列）。節點一律是金鑰所屬的 me.id
   if (action === "asn_presence" && req.method === "POST") {
     const p = parseAsnPresence(await req.json().catch(() => null), me.id);
     if (p === null) return json(400, { error: "bad_request" });
@@ -926,12 +920,12 @@ async function handle(req: Request): Promise<Response> {
   if (action && ACCT_ACTIONS.has(action)) {
     const raw = req.method === "POST" ? await req.json().catch(() => null) : null;
     const params = { ...Object.fromEntries(url.searchParams), ...(raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) };
-    // 手機（member 節點）靠本人簽章才准看別台清單、送切換；帳號列表（acct_roster，#374）只認簽章；其他動作不讀簽章
     const signedAcct = (action === "acct_list" || action === "acct_switch" || action === "acct_roster") ? await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER)) : null;
-    const r = await handleAcctAction({ rpc: async (fn, args) => await db.rpc(fn, args), ring, onSubLapsed: (id) => signal.background(notifyPush({ rpc: async (fn, args) => await db.rpc(fn, args), fcm }, "owner_mail", me.id, id)) }, me, action, params, signedAcct, sigStateOf(signedAcct, req.headers.get(SIGN_HEADER)), requireSignedFlag(Deno.env.get("ASN_REQUIRE_SIGNED_ACCT")));
+    const lapsed: string[] = [];
+    const r = await handleAcctAction({ rpc: async (fn, args) => await db.rpc(fn, args), ring, onSubLapsed: (id) => lapsed.push(id) }, me, action, params, signedAcct, sigStateOf(signedAcct, req.headers.get(SIGN_HEADER)), requireSignedFlag(Deno.env.get("ASN_REQUIRE_SIGNED_ACCT")));
+    if (lapsed.length > 0) pushNotice(me.id, "owner_mail", lapsed[0]);
     return json(r.status, r.body);
   }
-  // 手機確認終端送字／代答（見 _shared/term_request.ts）：桌面用節點金鑰建立、領取、回報；手機用本人簽章列出與決定（沒簽章一律 403）
   if (action && TERM_REQ_ACTIONS.has(action)) {
     const raw = req.method === "POST" ? await req.json().catch(() => null) : null;
     const params = { ...Object.fromEntries(url.searchParams), ...(raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) };

@@ -49,12 +49,11 @@ test('漸層 id：每個頭像各自一份，同頁兩個 Gemini 不會共用；
 })
 
 test('守門：AI 頭像只能用 <asn-avatar>，不准再手寫 .avb／.m-vendor／.spk-vendor 加 v-html 小圖', () => {
-  const tpl = { 'ui/pages/list/list.html': read('ui/pages/list/list.html'), 'ui/pages/m/m.html': read('ui/pages/m/m.html'), 'ui/lib/chat/chatpane.mjs': jsSource('ui/lib/chat/chatpane.mjs') }
+  const tpl = { 'ui/pages/list/list.html': read('ui/pages/list/list.html'), 'ui/lib/chat/chatpane.mjs': jsSource('ui/lib/chat/chatpane.mjs') }
   for (const [f, t] of Object.entries(tpl)) {
     for (const bad of ['class="avb', 'class="avb-v', 'm-vendor', 'spk-vendor', 'v-html="vendorBadge(', 'v-html="spkVendor(']) assert.ok(!t.includes(bad), `${f} 還有 ${bad}`)
   }
-  assert.ok(tpl['ui/pages/list/list.html'].includes('<asn-avatar') && tpl['ui/pages/m/m.html'].includes('<asn-avatar') && tpl['ui/lib/chat/chatpane.mjs'].includes('<asn-avatar'))
+  assert.ok(tpl['ui/pages/list/list.html'].includes('<asn-avatar') && tpl['ui/lib/chat/chatpane.mjs'].includes('<asn-avatar'))
   for (const css of ['ui/themes/base/mobile.css', 'ui/themes/base/group.css']) assert.ok(!/\.(m-vendor|spk-vendor)\b/.test(read(css)), `${css} 還留著舊的小圖樣式`)
   assert.match(read('ui/pages/list/list.js'), /app\.component\('asn-avatar', AsnAvatar\)/)
-  assert.match(read('ui/pages/m/m.js'), /app\.component\('asn-avatar', AsnAvatar\)/)
 })

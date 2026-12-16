@@ -22,7 +22,7 @@ export const dnoticeProbeSource = ({ dnotice }) => `(async () => {
   bell.click(); await sleep(300);
   if (mode === 'narrow') {
     const list = document.querySelector('.shell > .list-pane');
-    const page = () => list.querySelector('.content .m-chat');
+    const page = () => [...list.querySelectorAll('.content .m-chat')].find(el => !el.closest('.nsw-pg')?.inert) ?? null;
     const bubbles = () => [...page().querySelectorAll('.msg .m-body')];
     for (let i = 0; i < 40 && !(page() && bubbles().length >= 4 && badge() === ''); i++) await sleep(100);
     if (!listShown(list) || !shown(page())) return { ok: false, why: '窄視窗的通知分頁應該是整頁的手機通知頁' };
@@ -45,7 +45,8 @@ export const dnoticeProbeSource = ({ dnotice }) => `(async () => {
     host().querySelector('.m-head button[aria-label="返回"]').click();
     for (let i = 0; i < 40 && !(page() && !host()); i++) await sleep(100);
     if (host() || !page() || !shown(page())) return { ok: false, why: '按返回後應回到通知頁' };
-    document.querySelector('.m-tabs button[data-tab="list"]').click(); await sleep(400);
+    document.querySelector('.m-tabs button[data-tab="list"]').click();
+    for (let i = 0; i < 40 && (page() || !listShown(list)); i++) await sleep(100);
     if (page() || !listShown(list)) return { ok: false, why: '換到「夥伴」後通知頁應收起' };
     return noScroll() ? { ok: true, why: '' } : { ok: false, why: '換分頁後出現橫向捲動' };
   }

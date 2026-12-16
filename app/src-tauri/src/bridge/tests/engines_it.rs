@@ -1,7 +1,3 @@
-//! 第五段（其他引擎）的整合測試：ACP 背景工作者（標準 ACP 與 agy 原生）、Codex 視窗，接上真的核心。
-//! 引擎的子程序是 node 寫的假程式
-//! （src-tauri/tests/fixtures/ 的 fake-acp-worker.mjs、fake-agy.mjs、fake-codex.mjs），完全不啟動真的 claude／gemini／agy／codex；
-//! 後端是 127.0.0.1 的假伺服器；家目錄、Codex 資料夾、工作資料夾都是暫存資料夾，不碰使用者真的 .claude／.codex／.gemini／.asn。
 use super::*;
 use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, PidBook};
 use crate::bridge::engines::acp_admin::by_shown::ByShown;
@@ -9,6 +5,7 @@ use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
 mod agy_steps_it;
 mod reply_id_it;
+mod codex_usage_2760_it; mod acp_usage_2760_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
@@ -28,7 +25,7 @@ pub(super) fn worker(name: &str, protocol: &str, extra: Value) -> Value {
     let script = if protocol == "agy-stream" { fake("fake-agy.mjs") } else { fake("fake-acp-worker.mjs") };
     let mut w = json!({
         "name": name, "worker_id": format!("wid-{name}"), "engine": "acp", "roster_engine": "gemini", "protocol": protocol, "command": "node", "args": [script], "label": "工作者",
-        "env_pass": ["FAKE_ACP_STATE", "FAKE_ACP_LOAD", "FAKE_ACP_AUTH", "FAKE_AGY_STATE", "FAKE_AGY_STUBBORN", "FAKE_AGY_WRITE_MS", "FAKE_AGY_FAIL_EXIT_MS", "FAKE_AGY_ECHO_PID", "FAKE_AGY_WRITE_GATE", "FAKE_AGY_TREE", "FAKE_X", "FAKE_ACP_MODELS", "FAKE_AGY_MODELS"],
+        "env_pass": ["FAKE_ACP_STATE", "FAKE_ACP_LOAD", "FAKE_ACP_AUTH", "FAKE_AGY_STATE", "FAKE_AGY_STUBBORN", "FAKE_AGY_WRITE_MS", "FAKE_AGY_FAIL_EXIT_MS", "FAKE_AGY_ECHO_PID", "FAKE_AGY_WRITE_GATE", "FAKE_AGY_TREE", "FAKE_X", "FAKE_ACP_MODELS", "FAKE_AGY_MODELS", "FAKE_ACP_USAGE"],
     });
     for (k, v) in extra.as_object().unwrap() {
         w[k] = v.clone();
@@ -1782,7 +1779,7 @@ async fn acp_移除_寫在agents_json的拒絕並說明_不改檔_工作者照�
     let pid = wait_pid(&admin, "Gemini", |_| true).await;
     let before = std::fs::read_to_string(h.work.path().join("agents.json")).unwrap();
     let e = remove_blocking(&admin, "Gemini").await.unwrap_err();
-    assert!(e.contains("另外設定的") && e.contains("告訴管理者") && !e.contains("agents.json"), "{e}");
+    assert!(e.contains("另外設定的") && e.contains("那台電腦的設定") && !e.contains("agents.json"), "{e}");
     assert_eq!(std::fs::read_to_string(h.work.path().join("agents.json")).unwrap(), before, "設定檔一個字都沒改");
     assert_eq!(wait_pid(&admin, "Gemini", |_| true).await, pid, "程序沒被結束");
     h.put_pull(to_agent(1, "Gemini", "一")).await;
@@ -2340,7 +2337,7 @@ async fn acp_改名_設定檔裡的_沒對話的_已停止的_同名的_都擋�
         assert_eq!(rename_blocking(&admin, &old, new).await.unwrap_err(), want, "{new}");
     }
     let e = rename_blocking(&admin, "Gemini", "小新").await.unwrap_err();
-    assert_eq!(e, "這位是另外設定的，請告訴管理者改名");
+    assert_eq!(e, "這位是另外設定的，請到那台電腦改名");
     let bad = rename_blocking(&admin, &old, "-壞").await.unwrap_err();
     assert_eq!(bad, engines::acp_admin::BAD_NAME);
     assert!(h.log_text().contains("擋下：這位是另外設定的"), "擋下的原因也記 log");

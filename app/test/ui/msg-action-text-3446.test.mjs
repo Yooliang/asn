@@ -16,20 +16,20 @@ const sheetsOf = (rel, { narrow = false } = {}) => [...page(rel).matchAll(/<link
 const px = v => Number.parseFloat(v)
 
 const PAGES = [
-  { name: '手機', css: sheetsOf('m/m.html'), body: 'm-body', wrap: ['m', 'm-pg m-chat'] },
+  { name: '手機', css: sheetsOf('list/list.html', { narrow: true }), body: '', wrap: ['chat-stack m-chat'], phone: true },
   { name: '電腦', css: sheetsOf('list/list.html'), body: '', wrap: ['chat-stack'] },
   { name: '電腦窄版', css: sheetsOf('list/list.html', { narrow: true }), body: '', wrap: ['chat-stack m-chat'] },
   { name: '對話視窗', css: sheetsOf('chat/chat.html'), body: '', wrap: [] },
 ]
 
 async function mountIn(pg, skin, { phase = null } = {}) {
-  const b = backend({ phone: pg.body === 'm-body' })
+  const b = backend({ phone: pg.phone === true })
   const log = [
     { k: 'them', text: '明天早上九點開會，記得帶電費單', t: 1, id: 'm1' },
     { k: 'them', text: '', t: 2, id: 'm2', photos: [IMG_C, FILE_A] },
   ]
   const extra = V => (phase ? { dictApi: { newDictation: () => ({ state: V.reactive({ phase, note: '' }), toggle: async () => {}, stop: () => {} }) } } : {})
-  const m = await mountPane(b, [], { log, phone: pg.body === 'm-body', extra })
+  const m = await mountPane(b, [], { log, phone: pg.phone === true, extra })
   const doc = m.document
   doc.documentElement.dataset.skin = skin
   doc.body.className = pg.body
@@ -50,18 +50,16 @@ async function mountIn(pg, skin, { phase = null } = {}) {
 }
 
 for (const pg of PAGES) for (const skin of SKINS) {
-  test(`#3446 ${pg.name}・${skin}：訊息下的回覆、複製與附件下的動作，字都比訊息內文小，而且同一個大小`, async () => {
+  test(`#3446 ${pg.name}・${skin}：附件下的動作，字都比訊息內文小，而且同一個大小`, async () => {
     const { m, done } = await mountIn(pg, skin)
     try {
       const cs = el => m.window.getComputedStyle(el)
       const body = m.findAll('.msg .m-body').find(e => e.textContent.includes('明天早上'))
       assert.ok(body, '找得到訊息內文')
       const bodyPx = px(cs(body).fontSize)
-      const reply = m.findAll('.msg .reply-btn')
       const att = m.findAll('.msg .att-acts button')
-      assert.ok(reply.length >= 2, '找得到回覆、複製')
       assert.ok(att.length >= 2, '找得到附件動作')
-      const sizes = [...reply, ...att].map(e => [e.textContent.trim(), px(cs(e).fontSize)])
+      const sizes = att.map(e => [e.textContent.trim(), px(cs(e).fontSize)])
       for (const [label, size] of sizes) assert.ok(size < bodyPx, `「${label}」${size}px 要比內文 ${bodyPx}px 小`)
       assert.equal(new Set(sizes.map(([, s]) => s)).size, 1, `動作文字要同一個大小：${JSON.stringify(sizes)}`)
     } finally {
@@ -120,10 +118,9 @@ for (const pg of PHONE_PAGES) for (const skin of SKINS) {
     const { m, done } = await mountIn(pg, skin)
     try {
       const cs = el => m.window.getComputedStyle(el)
-      const reply = m.findAll('.msg .reply-btn')
       const att = m.findAll('.msg .att-acts button')
-      assert.ok(reply.length >= 2 && att.length >= 2, '找得到兩排動作')
-      for (const el of [...reply, ...att]) {
+      assert.ok(att.length >= 2, '找得到附件動作')
+      for (const el of att) {
         const label = el.textContent.trim()
         assert.equal(el.dataset.label, label, `「${label}」要帶同字的 data-label，好用原本的字寬撐住按鈕`)
         assert.equal(cs(el).display, 'inline-flex', `「${label}」要能把撐寬的那層疊在字下面`)
@@ -136,7 +133,6 @@ for (const pg of PHONE_PAGES) for (const skin of SKINS) {
         assert.equal(sizer.height, '0px', `「${label}」撐寬的那層不能多佔高度`)
         assert.equal(sizer.visibility, 'hidden', `「${label}」撐寬的那層看不見`)
       }
-      for (const el of reply) assert.equal(cs(el).minHeight, '24px', `「${el.textContent.trim()}」的可按高度要和原本一樣 24px`)
       for (const el of att) assert.equal(cs(el).minHeight, '32px', `「${el.textContent.trim()}」的可按高度照舊 32px`)
     } finally {
       done()
@@ -145,32 +141,26 @@ for (const pg of PHONE_PAGES) for (const skin of SKINS) {
 }
 
 for (const pg of PAGES) for (const skin of SKINS) {
-  test(`#3446 ${pg.name}・${skin}：回覆、複製與附件動作同一個顏色，中間用同一種分隔線`, async () => {
+  test(`#3446 ${pg.name}・${skin}：附件動作同一個顏色，中間的分隔線字級跟動作字一樣`, async () => {
     const { m, done } = await mountIn(pg, skin)
     try {
       const cs = el => m.window.getComputedStyle(el)
-      const reply = m.findAll('.msg .reply-btn')
       const att = m.findAll('.msg .att-acts button')
-      assert.ok(reply.length >= 2 && att.length >= 2, '找得到兩排動作')
-      const colors = [...reply, ...att].map(e => [e.textContent.trim(), cs(e).color])
-      assert.equal(new Set(colors.map(([, c]) => c)).size, 1, `兩排動作要同一個顏色：${JSON.stringify(colors)}`)
-      const row = reply[0].parentElement
-      const kids = [...row.children]
-      const between = kids.slice(kids.indexOf(reply[0]) + 1, kids.indexOf(reply[1]))
-      assert.equal(between.length, 1, '回覆和複製中間要有一條分隔線')
-      const sepReply = between[0]
-      let sepAtt = m.find('.msg .att-acts .act-sep')
-      if (!sepAtt) {
+      assert.ok(att.length >= 2, '找得到附件動作')
+      const colors = att.map(e => [e.textContent.trim(), cs(e).color])
+      assert.equal(new Set(colors.map(([, c]) => c)).size, 1, `附件動作要同一個顏色：${JSON.stringify(colors)}`)
+      let sep = m.find('.msg .att-acts .act-sep')
+      if (!sep) {
         assert.equal(att[0].parentElement.querySelectorAll('button').length, 1, '附件有兩個以上動作時中間要有分隔線')
-        sepAtt = m.document.createElement('i')
-        sepAtt.className = 'act-sep'
-        sepAtt.textContent = '｜'
-        sepAtt.setAttribute('aria-hidden', 'true')
-        att[0].after(sepAtt)
+        sep = m.document.createElement('i')
+        sep.className = 'act-sep'
+        sep.textContent = '｜'
+        sep.setAttribute('aria-hidden', 'true')
+        att[0].after(sep)
       }
-      assert.equal(sepReply.textContent, sepAtt.textContent, '兩排用同一個分隔符號')
-      assert.equal(sepReply.getAttribute('aria-hidden'), 'true', '分隔線不唸出來')
-      for (const k of ['color', 'fontSize', 'fontStyle']) assert.equal(cs(sepReply)[k], cs(sepAtt)[k], `兩排分隔線的 ${k} 要一樣`)
+      assert.equal(sep.textContent, '｜')
+      assert.equal(sep.getAttribute('aria-hidden'), 'true', '分隔線不唸出來')
+      assert.equal(cs(sep).fontSize, cs(att[0]).fontSize)
     } finally {
       done()
     }

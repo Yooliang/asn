@@ -7,7 +7,9 @@ import { mountComponent } from '../helpers/render.mjs'
 import { AsnPhoneTabs } from '../../ui/parts/phone-frame.mjs'
 import { narrowOnlySettingKeys, narrowPageTitle } from '../../ui/lib/roster/narrow-settings.mjs'
 import { TABS } from '../../ui/lib/mobile/mobile.mjs'
-import { tabIcon } from '../../ui/lib/chat/line-icons.mjs'
+import { hasIcon, tabIcon } from '../../ui/lib/chat/line-icons.mjs'
+import { narrowPhoneIcon } from '../../ui/lib/roster/narrow-phone-frame.mjs'
+import { PAGE_TAB } from '../../ui/lib/mobile/mobile-fourth.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui')
 const SHEETS = ['themes/base/mobile.css', 'themes/shared/skin-common.css', 'themes/line/line.css', 'themes/modern/modern.css', 'parts/style-shell.css']
@@ -56,8 +58,7 @@ test('沒有任何後面的樣式把分頁字改回可折行、把圖示改回�
 test('電腦窄版與手機是同一份分頁列：list.html 與 m.html 都掛 asn-phone-tabs，不另畫第二份', () => {
   const read = p => fs.readFileSync(path.join(UI, p), 'utf8')
   assert.match(read('pages/list/list.html'), /<asn-phone-tabs /)
-  assert.match(read('pages/m/m.html'), /<asn-phone-tabs /)
-  assert.ok(!/class="m-tabs"/.test(read('pages/list/list.html')) && !/class="m-tabs"/.test(read('pages/m/m.html')))
+  assert.ok(!/class="m-tabs"/.test(read('pages/list/list.html')))
 })
 
 test('真的設定頁標題掛到第四格：每個都有圖示、字，按鈕帶全名（字被省略時滑過看得到）', () => {
@@ -72,4 +73,18 @@ test('真的設定頁標題掛到第四格：每個都有圖示、字，按鈕�
       assert.ok(btn.querySelector('.m-tab-ic'), '第四格要有圖示')
     } finally { m.unmount?.() }
   }
+})
+
+test('電腦才有的設定分類借用第四格時也有圖示（#3182：視窗與系統匣、啟動設定、用量）', () => {
+  const keys = narrowOnlySettingKeys()
+  assert.ok(['window', 'launch', 'usage'].every(k => keys.includes(k)), keys.join('、'))
+  for (const cat of keys) assert.ok(hasIcon(narrowPhoneIcon(PAGE_TAB, { kind: 'setting', cat }, 'devices')), `${cat} 借用第四格沒有圖示`)
+})
+
+test('有膠囊的外觀，分頁按鈕的左右內距不小於膠囊內縮（#3182：「視窗與系統匣」露出膠囊）', () => {
+  const inset = parseFloat(declsOf(':root[data-skin="modern"] .m-ind')['border-left-width'])
+  assert.ok(inset > 0)
+  const [, side] = declsOf(':root[data-skin="modern"] .shell.narrow-frame .m-tabs button').padding.split(/\s+/)
+  assert.ok(parseFloat({ 'var(--sp-1)': '4px', 'var(--sp-2)': '8px', 'var(--sp-3)': '12px', 'var(--sp-4)': '16px', 'var(--sp-5)': '24px' }[side] ?? side) >= inset, `左右內距 ${side} 小於膠囊內縮 ${inset}px`)
+  assert.equal(declsOf('.shell.narrow-frame .m-tabs button').padding, undefined, '沒有膠囊的復古 Aero 與 LINE 不加內距，不然原本完整的字會被截')
 })

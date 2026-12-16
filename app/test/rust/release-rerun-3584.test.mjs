@@ -7,6 +7,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { localSignPublish, parseArgs, WORKFLOW } from '../../../release/local_sign_publish.mjs'
 import { LINUX_WORKFLOW } from '../../../release/linux_publish.mjs'
+import { prepareWorktree } from '../../../release/auto_publish.mjs'
 import { publishRelease } from '../../../release/github_release.mjs'
 import { sameVersionRerunHint } from '../../../release/same_version_hint.mjs'
 import { buildZip } from '../../../release/zip_lite.mjs'
@@ -14,8 +15,8 @@ import { appImageName, linuxUrl, mergeLinuxLatest, patchLinuxLinks } from '../..
 
 const V = '0.2.38'
 const OLD = '0.2.37'
-const LATEST = 'site/public/update/latest.json'
-const INDEX = 'site/public/index.html'
+const LATEST = 'site_official/public/update/latest.json'
+const INDEX = 'site_official/public/index.html'
 const EXE = `ASN_${V}_x64-setup.exe`
 const APP = `ASN_${V}_amd64.AppImage`
 const DEB = `ASN_${V}_amd64.deb`
@@ -23,9 +24,9 @@ const BRIDGES = ['asn-bridge', 'asn-cli'].flatMap(n => [`${n}_${V}_linux_x86_64`
 const sha256 = b => crypto.createHash('sha256').update(b).digest('hex')
 const b64 = b => Buffer.from(b).toString('base64')
 const MARK = 'release/marker.txt'
-const GONE = 'site/public/gone.txt'
-const SKILL_JSON = 'site/public/skill/version.json'
-const SKILL_DOC = 'site/public/skill/asn-cloud-agent.md'
+const GONE = 'site_official/public/gone.txt'
+const SKILL_JSON = 'site_official/public/skill/version.json'
+const SKILL_DOC = 'site_official/public/skill/asn-cloud-agent.md'
 
 const kp = crypto.generateKeyPairSync('ed25519')
 const keyId = crypto.randomBytes(8)
@@ -241,13 +242,13 @@ function ship(r, linux) {
   r.git(['checkout', '-q', '--detach', `v${V}`])
   write(MARK, 'line\n')
   r.git(['commit', '-q', '-a', '-m', 'hotfix'])
-  r.git(['push', '-q', 'origin', `HEAD:refs/heads/ship/${V}`])
+  r.git(['push', '-q', 'origin', `HEAD:refs/heads/release/${V}`])
   const line = r.git(['rev-parse', 'HEAD']).trim()
   r.git(['checkout', '-q', 'main'])
   write(MARK, 'main\n')
   write(SKILL_JSON, SKILL_4)
   write(SKILL_DOC, SKILL_MD_4)
-  write('site/public/new.txt', 'new\n')
+  write('site_official/public/new.txt', 'new\n')
   fs.rmSync(path.join(r.work, ...GONE.split('/')))
   r.git(['add', '-A'])
   r.git(['commit', '-q', '-m', 'main moves on'])
@@ -261,7 +262,7 @@ const desktopAssets = [[EXE, Buffer.from('win-exe')], [`${EXE}.sig`, Buffer.from
 
 for (const linux of [false, true]) {
   const options = linux ? { linux, siteVersion: V, release: desktopAssets } : { linux, siteVersion: OLD }
-  test(`#3564 ${linux ? 'Linux' : '電腦版'}：有發布線時，部署用主線的 site/ 配發布線的腳本，原工作樹不動`, async () => {
+  test(`#3564 ${linux ? 'Linux' : '電腦版'}：有發布線時，部署用主線的 site_official/ 配發布線的腳本，原工作樹不動`, async () => {
     const { r, s, publish } = world({ ...options, releaseLine: true })
     const head = ship(r, linux)
     const res = await publish()
@@ -291,14 +292,53 @@ test('#3564 有發布線時部署失敗：暫存工作樹清掉、原工作樹�
 })
 
 test('#3564 開關關著：就算遠端有同版的線，部署照舊在原工作樹、切到主線', async () => {
-  const { r, s, publish } = world({ linux: false, siteVersion: OLD })
+  const { r, s, publish } = world({ linux: false, siteVersion: OLD, releaseLine: false })
   ship(r, false)
   const res = await publish()
   assert.equal(res.ok, true, res.error)
   const [d] = s.seen
-  assert.equal(path.resolve(d.cwd), path.resolve(r.work, 'site'))
+  assert.equal(path.resolve(d.cwd), path.resolve(r.work, 'site_official'))
   assert.equal(d.script, 'main\n')
   assert.equal(at(r)[0], r.head())
+})
+
+function workflowsMoveOnMain(r) {
+  r.git(['checkout', '-q', 'main'])
+  for (const rel of [WORKFLOW, LINUX_WORKFLOW]) fs.writeFileSync(path.join(r.work, ...rel.split('/')), 'name: changed on main\n')
+  r.git(['commit', '-q', '-a', '-m', 'workflow moves on'])
+  r.git(['push', '-q', 'origin', 'HEAD:main'])
+}
+
+const prepare = (r, linux) => prepareWorktree({
+  git: args => spawnSync('git', ['-c', 'core.autocrlf=false', ...args], { cwd: r.work, encoding: 'utf8' }),
+  readFile: f => fs.readFileSync(f, 'utf8'), repoRoot: r.work, releaseLine: true, exists: () => true,
+}, { platform: linux ? 'linux' : 'desktop', tag: linux ? `linux-v${V}` : `v${V}` })
+
+for (const linux of [false, true]) {
+  const options = linux ? { linux, siteVersion: V, release: desktopAssets } : { linux, siteVersion: OLD }
+  test(`#3564 演練 ${linux ? 'Linux' : '電腦版'}：切線後主線併了改 release/、site_official/、發版流程檔的提交，自動發佈備好工作樹仍跑到底`, async () => {
+    const { r, s, publish } = world({ ...options, releaseLine: true })
+    const start = ship(r, linux)
+    workflowsMoveOnMain(r)
+    const ready = prepare(r, linux)
+    assert.equal(ready.ok, true, ready.why)
+    assert.deepEqual(at(r), [start, ''])
+    const res = await publish()
+    assert.equal(res.ok, true, res.error)
+    assert.deepEqual(s.seen.map(d => [d.script, d.added]), [['line\n', 'new\n']])
+    assert.equal(r.onMain(WORKFLOW), 'name: changed on main\n')
+  })
+}
+
+test('#3564 演練對照：開關關著時，切線後主線改了發版流程檔，同一版停在來源綁定', async () => {
+  const { r, s, publish } = world({ linux: false, siteVersion: OLD, releaseLine: false })
+  ship(r, false)
+  workflowsMoveOnMain(r)
+  r.git(['checkout', '-q', '--detach', `v${V}`])
+  const res = await publish()
+  assert.equal(res.failedStep, 1, res.error)
+  assert.match(res.error, /位元組不相同/)
+  assert.deepEqual(s.seen, [])
 })
 
 test('#3584 電腦版：推主線被拒（還沒推進去）不帶重跑指令', async () => {

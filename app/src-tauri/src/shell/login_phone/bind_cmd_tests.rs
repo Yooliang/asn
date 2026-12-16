@@ -73,7 +73,7 @@ async fn 整個命令_印網址與短碼_核准後完成_bridge_log_有紀錄但
     let (r, out) = run(&api, d.path(), false, Some(1000)).await;
     r.unwrap();
     let text = out.join("\n");
-    assert!(text.contains("https://asnmessenger.web.app/link/\n") && text.contains("短碼：ABCD-2345") && text.contains("已完成"), "{text}");
+    assert!(text.contains("https://myasn.app/link/\n") && text.contains("短碼：ABCD-2345") && text.contains("已完成"), "{text}");
     assert!(out.iter().all(|l| !(l.contains("https://") && l.contains("ABCD"))));
     let log = std::fs::read_to_string(d.path().join("bridge.log")).unwrap();
     assert!(log.contains("bind: ") && !log.contains("ABCD") && !log.contains("2345"), "{log}");

@@ -1,6 +1,16 @@
-use super::super::acp_sensitive::{multi_linked, opened_path};
-use super::{norm, real_path, valid_conv_id};
+use super::super::acp_sensitive::{multi_linked, opened_path, SensitiveRoots};
+use super::{forms_of, norm, real_path, valid_conv_id};
 use std::path::Path;
+
+pub fn agy_internal_write(paths: &[String], brain: &Path, base: &Path, roots: Option<&SensitiveRoots>) -> bool {
+    let Ok(real_brain) = std::fs::canonicalize(brain) else { return false };
+    let prefix = format!("{}/", norm(&real_brain).trim_end_matches('/'));
+    paths.iter().flat_map(|p| forms_of(p, roots, &[])).any(|form| {
+        real_path(base, &form).is_some_and(|r| {
+            norm(&r).strip_prefix(&prefix).and_then(|rest| rest.split('/').nth(1)).is_some_and(|sys| sys.trim_end_matches(['.', ' ']).eq_ignore_ascii_case(".system_generated"))
+        })
+    })
+}
 
 fn parts_under_brain(p: &str, brain: &Path, base: &Path) -> Option<Vec<String>> {
     let real_brain = std::fs::canonicalize(brain).ok()?;

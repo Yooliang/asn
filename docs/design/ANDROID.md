@@ -20,8 +20,8 @@
 - **模組**：`lib.rs` 把每個電腦端模組宣告成 `#[cfg(desktop)] mod …;`（`desktop` 是 Tauri 建置時給的條件，手機是 `mobile`）。手機建置根本不編譯它們。
 - **指令**：電腦版的 `generate_handler!` 清單不動；手機另有一份短清單（`#[cfg(not(desktop))]`），只有名單與對話需要的指令。電腦端指令在手機上不存在，叫了只會得到「找不到指令」。
 - **相依套件**：`Cargo.toml` 把系統匣（`tray-icon`）、自動更新、系統內建的加密連線（`native-tls`）放在 `cfg(not(target_os = "android"))`；安卓改用純 Rust 的加密連線（`rustls`，不用交叉編譯 OpenSSL）和「開網址」外掛。
-- **設定**：`tauri.android.conf.json` 會自動疊在 `tauri.conf.json` 上：套件名、單一視窗（首頁 `m.html`）、不帶電腦端的打包資源與更新器。電腦版設定檔沒改。
-- **畫面**：手機用另一個首頁 `m.html`，裡面**根本沒有**電腦端設定與按鈕（不是藏起來）；對話區共用 `ChatPane`，不傳功能列、語音、截圖三個屬性就沒有那些按鈕。唯一改到共用元件的地方：`ChatPane` 多一個屬性 `enterSends`（預設 `true`，電腦行為不變），手機傳 `false`，因為軟鍵盤的 Enter 是換行、傳送靠按鈕。
+- **設定**：`tauri.android.conf.json` 會自動疊在 `tauri.conf.json` 上：套件名、單一視窗（首頁 `pages/list/list.html`，與電腦版同一份）、不帶電腦端的打包資源與更新器。
+- **畫面**：手機與電腦載同一個根畫面，手機一律窄版（`ui/shells/current-shell.mjs` 依有沒有手機外殼決定能力表與版面）；電腦才有的功能依能力藏起來，不叫手機沒有的指令。對話區共用 `ChatPane`；手機的 `enterSends` 傳 `false`，因為軟鍵盤的 Enter 是換行、傳送靠按鈕。舊手機頁 `ui/pages/m/` 已不是進入點。
 - **守門測試**：`test/ui/android.test.mjs` 檢查以上每一條（模組有掛條件、手機指令清單沒有電腦端指令、手機畫面不叫電腦端指令、套件名、權限、備份關閉……）；`test/ui/mobile.test.mjs` 測手機的純邏輯。
 
 ## 二、身分與資料夾
@@ -154,7 +154,7 @@ APK 在 `src-tauri/gen/android/app/build/outputs/apk/universal/debug/` 底下。
 
 - 入口：名單頂端的「＋」，或每台電腦（設備群組）標題右邊的「＋ 開新夥伴」。
 - 流程（一頁表單）：選電腦 → 選模型（那台電腦回報的啟動設定 profile）→ 選工作資料夾（那台允許的清單）→ 名字（預設「夥伴-N」）→ 選填「這是誰的接班」（沿用 #153，新視窗出現後由手機送 `partner_succeed`）→ 選填第一句話 → 「開啟」。
-- 不能開就反灰並寫中文原因：沒登入（要先登入）、不在線（這台電腦不在線）、沒開放（這台電腦沒有開放遠端開視窗——橋沒跑或設定頁沒打開「允許我的其他設備替這台開新視窗」）、沒有模型、沒有資料夾。送出前一定先過表單檢查，不能開的電腦選不起來也送不出去。
+- 不能開就反灰並寫中文原因：沒登入（要先登入）、不在線（這台電腦不在線）、沒開放（這台電腦沒有開放遠端開新夥伴——橋沒跑或設定頁沒打開「允許我的其他設備替這台開新夥伴」）、沒有模型、沒有資料夾。送出前一定先過表單檢查，不能開的電腦選不起來也送不出去。
 - 送出後顯示進度：已送出 → 那台電腦正在開視窗 → 等它出現在名單 → 「已經開好了」（可直接開始對話）；失敗顯示原因（後台 2 分鐘內沒被取走會自己標失敗）。可以先關閉表單，完成時頂端橫幅提示。
 - 走現有的後台動作 `launch`／`launchers`（沒有新增動作），手機的 Rust 指令是 `android_launch`／`android_launchers`：**沒有本人簽章在打後台之前就回錯**；內容只放行 node／profile／name／cwd／first_message 五個欄位，指令內容一律不帶。
 - **後台要補一個 migration**（`supabase/migrations/20261022070000_launch_signed.sql`，**尚未套用**）：原本只有 `role='owner'` 的節點准下令，而手機（與登入建立的電腦節點）是 `member`。新增「帶本人簽章、且簽章的人擁有這個節點與租戶（`asn_user_owns_node`）」也視同擁有者；沒簽章＝與以前完全相同。Edge Function `relay` 的 launch／launchers 會讀 `x-asn-user`。部署順序：先套 migration，再部署 relay 函式，再發新版 ASN（反過來也安全，沒簽章的舊行為不變）。Deno 測試：`supabase/functions/_shared/launch_test.ts`。

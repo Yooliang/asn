@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import { UsageBar, UsageSheet } from '../../ui/lib/usage/usage-bar.mjs'
 import { usageView } from '../../ui/lib/usage/usage-model.mjs'
 import { AsnLookPanel } from '../../ui/parts/look-panel.mjs'
-import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
+import { tellProbe } from '../helpers/pane-result.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'
 const kitCss = () => fs.readFileSync(new URL('../../ui/themes/base/kit.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ')
@@ -121,15 +121,14 @@ test('設計稿色碼：三外觀的長條、琥珀膠囊、旗子鈕、小黃�
   const base = styleCss(), css = f => f.replace(/\s+/g, ' ')
   assert.match(base, /--usage-claude:#b8532f/); assert.match(base, /--usage-dot:#d98c00/)
   assert.match(base, /--usage-ok:#2f9a1a;--usage-ok-trk:#d3e8cc;--usage-warn:#d98c00;--usage-warn-trk:#f8e2b8;--usage-bad:#c9302b;--usage-bad-trk:#f2cdcb/)
-  assert.match(base, /--usage-hot-bg:#fbe8c6;--usage-hot-fg:#7a4d00/); assert.match(base, /--usage-bar-bg:linear-gradient\(#f6faff,#e2edf9\)/)
+  assert.match(base, /--usage-hot-bg:#fbe8c6/); assert.match(base, /--usage-hot-fg:#7a4d00/); assert.match(base, /--usage-bar-bg:linear-gradient\(#f6faff,#e2edf9\)/)
   assert.match(base, /--usage-btn-bg:linear-gradient\(#fdfeff 0 45%,#dfeaf6 50%,#eaf2fb\);--usage-btn-bd:#7a9ec4/)
   assert.match(base, /--usage-btnw-bd:#c98a12/)
   assert.match(css(MODERN), /--usage-ok:#2f8a5c;--usage-ok-trk:#d9ece2;--usage-btnw-bg:#fbf0d8;--usage-btnw-bd:#d9a63a;[^}]*--usage-warn:#d79a1e;--usage-warn-trk:#f4e6c8;--usage-bad:#c4463d;--usage-bad-trk:#f1d6d3;--usage-hot-bg:#f6e9cf/)
   assert.match(css(LINE), /--usage-ok:#17803f;--usage-ok-trk:#d4ecdc;--usage-btnw-bg:#fbf0d8;--usage-btnw-bd:#d9a63a/)
   assert.match(css(MODERN), /--usage-rb:999px/); assert.match(css(LINE), /--usage-rb:999px/); assert.match(base, /--usage-rb:3px/)
   const b = base.replace(/\s+/g, ' ')
-  // 條高由 .typing 的 --bar-h 統一定（不再各寫 32px；見 bottom-bar-height.test.mjs），額度列只留左右內距，用量列撐滿整條
-  assert.match(b, /\.usage-strip\{padding:0 12px/); assert.doesNotMatch(b, /\.usage-strip\{[^}]*(?:min-)?height:/); assert.match(b, /\.usage-bar\{[^}]*gap:14px[^}]*height:100%/)
+  assert.match(b, /\.usage-strip\{padding:0 var\(--sp-3\)/); assert.match(kitCss(), /--sp-3:12px/, '左右內距是 --sp-3，值 12px'); assert.doesNotMatch(b, /\.usage-strip\{[^}]*(?:min-)?height:/); assert.match(b, /\.usage-bar\{[^}]*gap:14px[^}]*height:100%/)
   assert.match(b, /\.usage-ic\{[^}]*width:var\(--usage-ic\)/); assert.match(b, /\.usage-bar\{--usage-ic:15px/)
   assert.match(b, /\.usage-acct \.usage-ic-claude\{color:var\(--usage-claude\)\}/)
   assert.match(b, /\.usage-meter\.tone-mid\{background:var\(--usage-warn-trk\)\}/, '軌道跟著色階變淡')
@@ -154,11 +153,13 @@ test('燒橘 Claude 圖示、抽屜頂端把手、抽屜字級列高照設計稿
 })
 
 test('手機頁：「⋯」選單的「用量」排第一項、用錢幣圖示；設定→外觀的開關列是卡片內一列（圖示＋標題說明＋開關），說明用設計稿短句', () => {
-  const html = read('ui/pages/m/m.html')
+  const html = read('ui/pages/list/list.html')
   const frame = read('ui/parts/phone-frame.mjs')
   const menu = frame.slice(frame.indexOf('<template v-if="menu">')), iUsage = menu.indexOf('v-if="view.usage"'), iPin = menu.indexOf('v-if="pin"')
   assert.ok(iUsage > 0 && iUsage < iPin, '用量在最上面'); assert.match(menu.slice(iUsage, iUsage + 300), /name="coin"/)
-  assert.match(read('ui/pages/m/m.js'), /usage: usageMenuShown\.value \? \{ label: USAGE_TEXT\.sheetTitle \} : null/)
+  const narrowChat = read('ui/pages/list/use-narrow-chat.mjs')
+  assert.match(narrowChat, /const usageRow = computed\(\(\) => \(!usageBar\.value && usageAvailable\.value \? \{ label: USAGE_TEXT\.sheetTitle \} : null\)\)/)
+  assert.match(narrowChat, /usage: usageRow\.value/)
   const m = mountComponent(AsnLookPanel, { items: [{ key: 'skin' }], skin: 'aero', layout: 'stack', usageBar: true })
   try {
     assert.ok(m.find('.asn-look-usage .asn-look-usage-row .asn-look-usage-ic svg')); assert.match(m.find('.asn-look-usage-txt').textContent, /對話底部顯示用量列關掉後從「⋯」→「用量」查看/)
@@ -185,23 +186,23 @@ test('灰鈕有說明：明細裡的「重新起算」（連不上、起算中�
     assertNoEl(run, '.usage-pop-small', '起算中不另寫說明字'); assert.ok(run.find('.usage-pop-since-btn.is-busy'))
   } finally { off.unmount(); run.unmount() }
   for (const [name, text] of [['起算連不上', '現在連不上，連線後才能重新起算'], ['起算中', '起算中…']]) {
-    dismissResult()
-    const d = mountComponent(UsageBar, { view: STATES[name] })
+    const probe = tellProbe()
+    const d = mountComponent(UsageBar, { view: STATES[name] }, { provide: probe.provide })
     try {
       const b = d.find('.usage-pop-since-btn')
       assert.equal(b.getAttribute('aria-disabled'), 'true', '用 aria-disabled，不是 disabled：停用的按鈕收不到點擊就沒有說明'); assert.equal(b.getAttribute('disabled'), null)
       await d.trigger(b, 'click')
-      assert.deepEqual([currentResult().kind, currentResult().text, currentResult().at], ['ok', text, 'chat'], `${name}：按一下灰鈕就看得到說明（結果提示，位置同校準失敗：訊息區下緣）`)
+      assert.deepEqual(probe.calls, [['usage_hint_ok', text]], `${name}：按一下灰鈕就看得到說明（對話底部條）`)
       assert.equal((d.emitted('since') ?? []).length, 0, `${name}：灰的鈕不發事件`); assertNoEl(d, '.usage-bubble', '不另開泡泡')
-    } finally { d.unmount(); dismissResult() }
+    } finally { d.unmount() }
   }
   const remote = mountComponent(UsageBar, { view: STATES.非本機 })
   try {
     assert.match(remote.find('.usage-pop-calib .usage-calib-aside').textContent, /要在這位夥伴所在的電腦上才能校準/)
     assert.equal(remote.find('.usage-pop-since-btn').getAttribute('aria-disabled'), 'false', '重新起算在別台電腦照樣能按')
   } finally { remote.unmount() }
-  const ok = mountComponent(UsageBar, { view: STATES.閒著 })
-  try { dismissResult(); await ok.trigger(ok.find('.usage-pop-since-btn'), 'click'); assert.equal(currentResult().text, '', '能按的鈕不出說明（照常發 since）'); assert.equal(ok.emitted('since').length, 1) } finally { ok.unmount() }
+  const probe = tellProbe(), ok = mountComponent(UsageBar, { view: STATES.閒著 }, { provide: probe.provide })
+  try { await ok.trigger(ok.find('.usage-pop-since-btn'), 'click'); assert.deepEqual(probe.calls, [], '能按的鈕不出說明（照常發 since）'); assert.equal(ok.emitted('since').length, 1) } finally { ok.unmount() }
 })
 
 test('手機抽屜：連不上與失敗說明在重新起算鈕上方、確認說明在鈕下方；沒有校準數字；鈕高 44', () => {
@@ -221,7 +222,7 @@ test('手機抽屜列距：分區、內文縮 14、長條 10、問號鈕與氣�
   assert.match(M, /\.usage-sec>:not\(\.usage-sheet-h\):not\(\.usage-sheet-since\)\{margin-left:14px\}/)
   assert.match(M, /\.usage-gauge\{height:10px/)
   assert.match(M, /\.usage-sheet-h \.asn-note\{justify-content:flex-start;margin-left:14px/)
-  assert.match(read('ui/pages/m/m.html'), /class="m-ops-panel usage-panel"/)
+  assert.match(read('ui/pages/list/list.html'), /class="m-ops-panel usage-panel"/)
 })
 
 test('手機抽屜：到了自動交接那一輪壓縮區換琥珀小標，字與電腦停住提示同一句', () => {
@@ -293,7 +294,7 @@ test('無用量資料的夥伴（Codex、Gemini）的帳號：用同一份名冊
 })
 
 test('預覽標記（「【本機視窗…】」「旗標 false」）只在預覽頁，不在正式畫面程式裡', () => {
-  for (const f of ['ui/lib/usage/usage-bar.mjs', 'ui/lib/usage/usage-model.mjs', 'ui/lib/usage/usage-account.mjs', 'ui/lib/chat/chatpane/pane-usage.mjs', 'ui/pages/m/m.html'])
+  for (const f of ['ui/lib/usage/usage-bar.mjs', 'ui/lib/usage/usage-model.mjs', 'ui/lib/usage/usage-account.mjs', 'ui/lib/chat/chatpane/pane-usage.mjs', 'ui/pages/list/list.html'])
     assert.doesNotMatch(read(f), /【本機視窗|【遠端視窗|【自訂設定資料夾/, f)
 })
 
@@ -350,10 +351,10 @@ test('電腦版窄版用量列不溢出（#3959）：帳號先縮、進度條可
   assert.match(b, /\.usage-bar\.is-desk \.usage-acct\{flex-shrink:10\}/, '窄版先縮帳號信箱，不先吃進度條')
   assert.match(b, /\.usage-bar\.is-desk \.usage-ctx\{flex:0 1 auto;min-width:0\}/, '進度條那格可縮，百分比才不會被推出右緣')
   assert.doesNotMatch(LINE + MODERN, /\.usage-ctx|\.usage-meter|\.usage-acct/, '另外兩套外觀只換色票變數，窄版規則在共用樣式就三套都吃到')
-  const px = re => Number(b.match(re)?.[1])
-  const gap = px(/@media \(max-width:640px\)\{.*?\.usage-bar\.is-desk\{gap:(\d+)px\}/)
-  const meterMin = px(/@media \(max-width:640px\)\{.*\.usage-ctx \.usage-meter\{min-width:(\d+)px\}/)
-  const pad = px(/@media \(max-width:640px\)\{\.usage-strip\{padding:0 (\d+)px\}/)
-  const saved = (px(/\.usage-bar\{[^}]*gap:(\d+)px/) - gap) * 3 + (px(/\.usage-bar\.is-desk \.usage-ctx \.usage-meter\{flex:0 1 auto;min-width:(\d+)px\}/) - meterMin) + (px(/\.usage-strip\{padding:0 (\d+)px/) - pad) * 2
+  const px = re => { const v = b.match(re)?.[1], t = v?.match(/^var\(--(sp-\d)\)$/); return t ? Number(kitCss().match(new RegExp(`--${t[1]}:(\\d+)px`))?.[1]) : Number(v?.replace(/px$/, '')) }
+  const gap = px(/@media \(max-width:640px\)\{.*?\.usage-bar\.is-desk\{gap:(\d+px|var\(--sp-\d\))\}/)
+  const meterMin = px(/@media \(max-width:640px\)\{.*\.usage-ctx \.usage-meter\{min-width:(\d+px)\}/)
+  const pad = px(/@media \(max-width:640px\)\{\.usage-strip\{padding:0 (\d+px|var\(--sp-\d\))\}/)
+  const saved = (px(/\.usage-bar\{[^}]*gap:(\d+px|var\(--sp-\d\))/) - gap) * 3 + (px(/\.usage-bar\.is-desk \.usage-ctx \.usage-meter\{flex:0 1 auto;min-width:(\d+px)\}/) - meterMin) + (px(/\.usage-strip\{padding:0 (\d+px|var\(--sp-\d\))/) - pad) * 2
   assert.ok(saved >= 47, `窄版規則共省 ${saved}px，要蓋過並排 520 寬量到的 47px 溢出，百分比右緣才進得了右欄`)
 })

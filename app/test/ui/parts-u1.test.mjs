@@ -232,7 +232,7 @@ test('別名重設守門的偵測是真的：拿掉 .m-body 那一行會被抓�
   assert.ok(miss.some(m => m.includes('--asn-fs')) && miss.some(m => m.includes('--asn-fs-s')), miss.join('\n'))
 })
 
-const OWN_VALUES = new Set(['--asn-hit', '--asn-check', '--asn-switch-w', '--asn-switch-h', '--asn-switch-knob', '--asn-switch-pad', '--asn-switch-off', '--asn-switch-on', '--asn-switch-knob-bg', '--asn-switch-radius', '--asn-switch-knob-radius'])
+const OWN_VALUES = new Set(['--asn-hit', '--asn-check', '--asn-switch-w', '--asn-switch-h', '--asn-switch-knob', '--asn-switch-pad', '--asn-switch-off', '--asn-switch-on', '--asn-switch-knob-bg', '--asn-switch-knob-radius'])
 const rootDecls = css => [...css.replace(/\/\*[\s\S]*?\*\//g, '').match(/(?:^|\n)\s*:root\s*\{([^}]*)\}/)[1].matchAll(/(--asn-[\w-]+)\s*:\s*([^;]+);/g)].map(([, k, v]) => [k, v.trim()])
 const blockDecls = (css, sel) => {
   const b = blocks(css).find(x => x.sel === sel)
@@ -258,7 +258,7 @@ const aliasProblems = (partsCss, knownVars) => {
   }
   return { bad, count: srcOf.size }
 }
-const definedVars = () => new Set(['../../ui/themes/base/kit.css', '../../ui/themes/base/style.css'].flatMap(p => [...read(p).matchAll(/(--[\w-]+)\s*:/g)].map(m => m[1])))
+const definedVars = () => new Set(['../../ui/themes/base/kit.css', '../../ui/themes/base/style.css', '../../ui/themes/base/shared-look.css', '../../ui/themes/aero/aero.css'].flatMap(p => [...read(p).matchAll(/(--[\w-]+)\s*:/g)].map(m => m[1])))
 
 test('守門：parts.css 的 --asn-*（--asn-hit、--asn-check 以外）都是既有變數的別名；.m-body 重設的來源跟 :root 一致', () => {
   const { bad, count } = aliasProblems(CSS, definedVars())
@@ -288,7 +288,7 @@ test('data-input／data-layout：現有樣式沒有任何選擇器用到；parts
     if (f === 'pages/list/list.html' || f === 'pages/m/m.html') assert.ok(/parts\.css/.test(s), `${f} 要載入 parts.css，開關才有樣式（#2718）`)
     else assert.ok(!/parts\.css/.test(s), `${f} 不該載入 parts.css`)
   }
-  for (const [f, name] of [['pages/list/list.js', 'attrs'], ['pages/panel/panel.js', 'ATTRS_DESKTOP'], ['pages/m/m.js', 'ATTRS_ANDROID']]) {
+  for (const [f, name] of [['pages/list/list.js', 'attrs'], ['pages/panel/panel.js', 'ATTRS_DESKTOP']]) {
     assert.match(jsSource(`ui/${f}`), new RegExp(`applyPlatformAttrs\\(document\\.documentElement, ${name}\\)`), f)
   }
 })

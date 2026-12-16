@@ -22,11 +22,10 @@ export function acctErrorText(e) {
     if (CODE_TEXT[m[2]]) return CODE_TEXT[m[2]]
     if (m[1] === '404') return '後台還沒支援切換帳號，請等後台更新後再試。'
     if (m[1] === '401') return '尚未登入，請先到「我」分頁登入。'
-    return '操作失敗，請稍後再試；還是不行請告訴管理者。'
+    return '操作失敗，請稍後再試。'
   }
   if (isOffline(raw)) return `${OFFLINE_TEXT}。`
-  return hasCjk(raw) ? raw : '操作失敗，請稍後再試；還是不行請告訴管理者。'
+  return hasCjk(raw) ? raw : '操作失敗，請稍後再試。'
 }
 
-// 是不是後台的「沒有權限」（HTTP 403）
 export const isForbidden = e => /HTTP 403/.test(typeof e === 'string' ? e : e?.message || '')

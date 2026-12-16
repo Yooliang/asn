@@ -43,16 +43,16 @@ export const repeatWorkflowProblems = src => {
   return p
 }
 
-test('精確比對：m-msg-ref 只命中一個，不命中 -modern、-line；子串寫法仍命中三個（舊行為不變）', () => {
+test('精確比對：list-msg-ref 只命中一個，不命中 -modern、-line；子串寫法仍命中三個（舊行為不變）', () => {
   const pool = shotScenarios(SCENARIOS, [], {})
-  assert.deepEqual(exactScenarios(pool, 'm-msg-ref').map(s => s.name), ['m-msg-ref'])
-  assert.deepEqual(shotScenarios(SCENARIOS, ['m-msg-ref'], { includeUnstable: true }).map(s => s.name).sort(), ['m-msg-ref', 'm-msg-ref-line', 'm-msg-ref-modern'])
+  assert.deepEqual(exactScenarios(pool, 'list-msg-ref').map(s => s.name), ['list-msg-ref'])
+  assert.deepEqual(shotScenarios(SCENARIOS, ['list-msg-ref'], { includeUnstable: true }).map(s => s.name).sort(), ['list-msg-ref', 'list-msg-ref-line', 'list-msg-ref-modern'])
 })
 
 test('精確比對：不存在的名稱要報錯；不穩情境沒加 includeUnstable 也要報錯', () => {
   const pool = shotScenarios(SCENARIOS, [], { includeUnstable: true })
-  assert.throws(() => exactScenarios(pool, 'm-msg-re'), /沒有對到任何情境/)
-  const name = 'm-msg-ref'
+  assert.throws(() => exactScenarios(pool, 'list-msg-re'), /沒有對到任何情境/)
+  const name = 'list-msg-ref'
   UNSTABLE_SCENARIOS[name] = '測試暫放的排除原因'
   try {
     assert.throws(() => exactScenarios(shotScenarios(SCENARIOS, [], {}), name), /include-unstable/)

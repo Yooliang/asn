@@ -106,7 +106,7 @@ pub(crate) fn term_of(os: &dyn Os, table: &[Proc], pid: u32) -> &'static str {
     if chain.iter().any(|p| switch::is_mux_server(&p.name)) {
         return if os.mux_session_of(pid).is_some() { TERM_MUX } else { TERM_UNKNOWN };
     }
-    if !complete || chain.is_empty() || chain.iter().any(|p| p.name == switch::WEZ_GUI) {
+    if !complete || chain.is_empty() || chain.iter().any(|p| super::old_window::is_wez_gui(&p.name)) {
         return TERM_UNKNOWN;
     }
     TERM_NATIVE

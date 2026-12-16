@@ -52,6 +52,7 @@ mod partner_notice;
 mod roster_notice;
 pub mod sys_alert;
 mod name_notice;
+mod claude_same_notice;
 mod names;
 mod identity;
 pub use identity::InboxSelf;
@@ -656,30 +657,19 @@ pub struct Core {
     selftest_busy: bool,
     selftest_next_at: u64,
     selftest_src: selftest::SelftestFn,
-    /// 已經因為「內文沒套用」重送過一次的編號
     not_applied_once: HashSet<MailId>,
     probing: bool,
-    /// 留給只能自己收信視窗的信：編號 → 第一次看到的時間（後台寄出時間優先），超過 AWAIT_GRACE_MS 就退回
     self_pull_first: HashMap<MailId, u64>,
-    /// 已經告訴寄件人「對方要自己收信」的（寄件人位址, 收件夥伴代號）：每組只說一次
     self_pull_told: HashSet<(SenderKey, PartnerId)>,
-    /// 等回覆的信只有收件名、名單上同名好幾位所以沒綁代號：已經記過 log 的信編號（每封只記一次）
     unbound_told: HashSet<MailId>,
-    /// #2475：上一輪每個 Claude 視窗（程序編號＋建立時間）的名字，下一輪重掃正本時比對有沒有改名（見 core/rename.rs）
     rename_prev: Vec<rename::Seen>,
-    /// 改名被擋下、已經告訴過本人的：哪位夥伴 → 講過的（舊名, 新名），同一組只說一次
     rename_told: HashMap<name_notice::ToldKey, (String, String)>,
-    /// 夥伴改名後同步終端對照表的出口（正式＝launch::term::relabel_partner；測試換成會記錄的假函式）
+    claude_same_told: HashMap<name_notice::ToldKey, (String, String)>,
     relabel: Arc<dyn Fn(&str, &str) -> crate::launch::term::Relabel + Send + Sync>,
-    /// #2498：開著時被改成不合 ASN 命名規則的名字，已經講過的：哪位夥伴 → 原名；視窗不在了或名字改好才忘掉
     name_rule_told: HashMap<name_notice::ToldKey, String>,
-    /// #2498：終端清單沒跟上改名（被拒）、已經講過的：哪位夥伴 → （舊名, 新名）
     relabel_told: HashMap<name_notice::ToldKey, (String, String)>,
-    /// #2479：上次交給終端服務認列的那一份、時間、當時對照表的列
     terms_noted: (Vec<crate::launch::term::term_ident::TermSeen>, u64, u64),
-    /// 把認到的代號記到終端對照表（正式＝全域終端服務；測試換成假的）
     term_noter: term_note::TermNoter,
-    /// 終端對照表現在有哪些列（正式＝全域終端服務；測試換成假的）
     term_layout: term_note::TermLayout,
     typed_book: Arc<typed_mail::TypedBook>,
     owner_submit: typed_mail::SubmitState,

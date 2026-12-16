@@ -14,7 +14,7 @@ function onlineWindowMinutes() {
 }
 
 const PHRASES = {
-  'site/public/skill/asn-cloud-agent.md': [
+  'site_official/public/skill/asn-cloud-agent.md': [
     /\*\*(\d+) 分鐘內有呼叫就算在線\*\*/,
     /`agents` 只含 (\d+) 分鐘內有回報的/,
     /超過 (\d+) 分鐘沒回報，名單上就看不到你的視窗/,

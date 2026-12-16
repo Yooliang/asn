@@ -3474,7 +3474,7 @@ fn 允許移動設備查看終端_預設開_關掉只擋移動設備_舊設定�
 #[test]
 fn _3888_開關回報值_看畫面與打字相同_只看遠端開窗() {
     use super::BridgeSettings as S;
-    assert_eq!(super::roster::remote_flags(&S::default()), (false, false), "沒開「允許其他設備替這台開新視窗」：兩個都不行");
+    assert_eq!(super::roster::remote_flags(&S::default()), (false, false), "沒開「允許我的其他設備替這台開新夥伴」：兩個都不行");
     assert_eq!(super::roster::remote_flags(&S { allow_remote_launch: true, ..Default::default() }), (true, true));
     let data = tempfile::tempdir().unwrap();
     std::fs::write(super::settings_path(data.path()), r#"{"allow_remote_launch":true,"remote_input_off":true}"#).unwrap();
@@ -3515,7 +3515,6 @@ async fn 名單回報_帶開關的布林_沒有設定資料夾就不帶_開關�
     let n = fr.st.lock().unwrap().rosters.len();
     assert!(!core.watch_local(T0 + 2_000).await);
     assert_eq!(fr.st.lock().unwrap().rosters.len(), n);
-    // 關掉「允許其他設備替這台開新視窗」：下一次監看就補報，不等間隔，兩個都變 false
     super::write_settings(data.path(), super::BridgeSettings::default()).unwrap();
     assert!(core.watch_local(T0 + 2_300).await);
     let last = fr.st.lock().unwrap().rosters.last().unwrap().clone();

@@ -1,21 +1,17 @@
-// 冒煙探測「登入失效：那一列的黃色重新登入、名單上方提示、卡片標籤」（probe.reloginrow，#2111 ⑤ #1960）。
-// test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）。不帶截圖（不動 ui-shots-diff 的基準）。
-import { BG_RGB_JS, CATCH_END_JS, SLEEP_JS, VIS_OFFSET_JS, openSettingRowJs } from '../smoke-probe-js.mjs'
+import { BG_RGB_JS, CATCH_END_JS, SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
 
-export const reloginrowProbeSource = ({ reloginrow, open = '' }) => `(async () => {
+export const reloginrowProbeSource = () => `(async () => {
   try {
   ${SLEEP_JS}
   ${VIS_OFFSET_JS}
-  const mobile = ${JSON.stringify(reloginrow)} === 'mobile', open = ${JSON.stringify(open)};
-  ${openSettingRowJs()}
   // #2698：電腦與手機同一個帳號卡元件、同一份標記，只有外層容器與名單上方提示的 class 不同
-  const S = { box: mobile ? '.m-dv-my' : '.dv-my', card: '.asn-acct', row: '.asn-acct-devrow', btn: '.dv-devbtn', yellow: '.dv-devbtn.st-relogin', notes: mobile ? '.m-dv-lostnotes' : '.dv-lostnotes', tag: '.asn-acct-lost', why: '.asn-acct-reason' };
+  const S = { box: '.dv-my', card: '.asn-acct', row: '.asn-acct-devrow', btn: '.dv-devbtn', yellow: '.dv-devbtn.st-relogin', notes: '.dv-lostnotes', tag: '.asn-acct-lost', why: '.asn-acct-reason' };
   let y = [];
   for (let i = 0; i < 80 && !y.length; i++) { y = [...document.querySelectorAll(S.box + ' ' + S.yellow)].filter(vis); if (!y.length) await sleep(100) }
   if (!y.length) return { ok: false, why: '登入失效的情境，卻沒有看到黃色「重新登入」鈕' };
   if (y.length !== 1) return { ok: false, why: '黃色鈕應只有失效那一列有一顆，現在有 ' + y.length + ' 顆' };
   const b = y[0], row = b.closest(S.row), card = b.closest(S.card);
-  const word = mobile ? '重新授權' : '重新登入';
+  const word = '重新登入';
   if (b.textContent.trim() !== word) return { ok: false, why: '黃色鈕上的字是「' + b.textContent.trim() + '」，應為「' + word + '」' };
   if (b.disabled) return { ok: false, why: '黃色「' + word + '」鈕應該可以按' };
   ${BG_RGB_JS}
@@ -40,7 +36,7 @@ export const reloginrowProbeSource = ({ reloginrow, open = '' }) => `(async () =
   const tag = [...card.querySelectorAll(S.tag)].find(vis);
   if (!tag || tag.textContent.trim() !== '登入已失效') return { ok: false, why: '帳號卡頂端沒有「登入已失效」標籤' };
   if (!card.textContent.includes('額度暫時看不到')) return { ok: false, why: '額度區沒有寫「額度暫時看不到」' };
-  return { ok: true, why: (mobile ? '手機' : '電腦') + '：黃鈕 ' + Math.round(br.width) + '×' + Math.round(br.height) + '、右緣 ' + Math.round(br.right) + '（同欄），提示「' + nt.trim().slice(0, 60) + '」' };
+  return { ok: true, why: '電腦：黃鈕 ' + Math.round(br.width) + '×' + Math.round(br.height) + '、右緣 ' + Math.round(br.right) + '（同欄），提示「' + nt.trim().slice(0, 60) + '」' };
   ${CATCH_END_JS}`
 
 const base = { signedIn: true }
@@ -48,18 +44,13 @@ const base = { signedIn: true }
 export default {
   key: 'reloginrow',
   kind: '登入失效的重新登入鈕與提示檢查',
-  source: probe => reloginrowProbeSource(probe),
+  source: () => reloginrowProbeSource(),
   scenarios: [
     { name: 'list-acct-relogin', page: 'pages/list/list.html', state: { ...base, devicesPage: true, roster: 'resets', localAcct: true, reloginrow: 'desktop' }, ready: '#app.win .dv-my .asn-acct', probe: { reloginrow: 'desktop' } },
-    { name: 'm-acct-relogin', page: 'pages/m/m.html', state: { ...base, mnoself: 'android', reloginrow: 'mobile' }, ready: '#app.m .m-row-btn', probe: { reloginrow: 'mobile', open: '帳號' } },
   ],
   table: scenario => {
     const k = scenario.state?.reloginrow
-    if (k === 'desktop') return { claude_login_failed: true }   // 本機目前登入的帳號（me@）登入失效
-    if (k === 'mobile') {
-      // 辦公室（Q）現在用的帳號 me@ 登入失效；Q 的 ASN 在線，所以可以從手機要求它重新登入
-      return { android_acct_list: { by: 'node', values: { Q: { asn_online: true, reported_at: new Date().toISOString().slice(0, 16) + ':00.000Z', accounts: [{ vendor: 'claude', email: 'work@example.com', plan: 'claude_pro', current: false }, { vendor: 'claude', email: 'me@example.com', plan: 'claude_max', current: true, login_failed: true }] } }, fallback: null } }
-    }
+    if (k === 'desktop') return { claude_login_failed: true }
     return undefined
   },
 }

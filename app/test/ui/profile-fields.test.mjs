@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { PROFILE_ERR_CLEAR_MS, profileAccountText, profileFieldsState } from '../../ui/lib/settings/profile-fields.mjs'
+import { PROFILE_ERR_CLEAR_MS, profileFieldsState } from '../../ui/lib/settings/profile-fields.mjs'
 import { checkName } from '../../ui/lib/onboard/onboard.mjs'
 
 const ref = value => ({ value })
@@ -124,13 +124,4 @@ test('手機零差異：共用的 profileFieldsState 與搬家前 m.js 裡的名
   assert.deepEqual(after, before)
   const last = JSON.parse(before.at(-1))
   assert.ok(last.timers.length > 0 && last.calls.length > 0, '情境真的走過錯誤與存檔')
-})
-
-test('手機零差異：m.js 只剩接線——名字的邏輯不在 m.js，回傳給畫面的名稱一個沒少', () => {
-  const js = fs.readFileSync(new URL('../../ui/pages/m/m.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-  assert.match(js, /const \{ nameDraft, nameErr, commitName \} = profileFieldsState\(ref, authApi, plainMessage, \{ accountName: \(\) => myName\.value, setAccountName: v => \{ ownerName\.value = v \} \}\)/)
-  assert.match(js, /const accountText = computed\(\(\) => profileAccountText\(acct\.value\)\)/)
-  assert.match(js, /acct, nameDraft, nameErr, commitName,/)
-  assert.match(js, /watch\(myName, v => \{ nameDraft\.value = v \}, \{ immediate: true \}\)/)
-  assert.ok(!/checkAiWakeLimit|authApi\.(set|get)AiWakeLimit|checkName\(|authApi\.setAccountName/.test(js))
 })

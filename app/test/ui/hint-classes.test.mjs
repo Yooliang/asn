@@ -15,7 +15,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { scanText, scanUi, scanUiAt, scanSources, countUses, isScanPath, evaluateMoves, MOVE_NOTE, PAIRED_ALLOWED, PAIRED_NOTE, pairedAllowedKeys, pairedProblems, withoutPaired, withScanned } from '../helpers/hint-classes-scan.mjs'
+import { ALLOW_CLASSES, NOT_HINT_CLASSES, walk, scanText, scanUi, scanUiAt, scanSources, countUses, isScanPath, evaluateMoves, MOVE_NOTE, PAIRED_ALLOWED, PAIRED_NOTE, pairedAllowedKeys, pairedProblems, withoutPaired, withScanned } from '../helpers/hint-classes-scan.mjs'
 import { gitAt as gitIn, resolveBaseRef, existsAt, showAt } from '../helpers/pr-base.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -391,6 +391,11 @@ test('#2425 偵測是真的：新的 class、role 元素上的 class、CSS 選�
   assert.deepEqual([...scanText('<p class="x-warning">x</p><p class="a-notes b-errors c-tips">', '.html')].sort(), ['a-notes', 'b-errors', 'c-tips', 'x-warning'], 'warning 與複數')
 })
 
+test('#4366 已退場的結果提示 class 不在放行清單：asn-toast 三個再出現會被掃成提示類', () => {
+  for (const n of ['asn-toast', 'asn-toast-text', 'asn-toast-close']) assert.equal(ALLOW_CLASSES.has(n), false, n)
+  assert.deepEqual([...scanText('<p class="asn-toast asn-toast-text asn-toast-close">x</p>', '.html')].sort(), ['asn-toast', 'asn-toast-close', 'asn-toast-text'])
+})
+
 test('#2425 偵測補齊：class 陣列、三元、setAttribute、className（= 與 +=）、跳脫的 class=\\"…\\"、模板字串插值、<style> 區塊', () => {
   const s = (x, ext = '.html') => [...scanText(x, ext)].sort()
   assert.deepEqual(s(`<i :class="['x-note', ok && 'y-warn', plain]">`), ['x-note', 'y-warn'], ':class 陣列')
@@ -443,7 +448,19 @@ test('#2425 白名單是精確清單：asn-note-error／asn-note-ok／asn-note-f
   assert.deepEqual([...scanText('<p class="asn-note asn-note-info asn-note-warn asn-note-banner asn-status k-busy k-ok k-fail k-empty k-unreadable" role="status">', '.html')], [])
   assert.deepEqual([...scanText('<p class="asn-note-error asn-note-ok asn-note-fail asn-status-x" role="status">', '.html')].sort(), ['asn-note-error', 'asn-note-fail', 'asn-note-ok', 'asn-status-x'])
   assert.deepEqual([...scanText('<p class="asn-note-error">', '.html')], ['asn-note-error'], '名字像提示也照抓')
-  assert.ok(golden.classes['asn-note-fail'], 'asn-note-fail 是舊的訂閱說明樣式，記在基準裡，只准減少')
+  assert.equal(golden.classes['asn-note-fail'], undefined, 'asn-note-fail 沒人用，樣式已刪')
+})
+
+test('#4366 不算提示的 class 逐個寫了理由、都還在用、不再留在基準裡', () => {
+  const all = walk(path.join(root, 'ui')).map(p => fs.readFileSync(p, 'utf8')).join('\n')
+  for (const [name, why] of Object.entries(NOT_HINT_CLASSES)) {
+    assert.ok(why.length >= 12, `${name} 的理由太短`)
+    assert.ok(new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(all), `${name} 在 ui 裡已找不到，請從 NOT_HINT_CLASSES 刪掉`)
+    assert.equal(golden.classes[name], undefined, `${name} 已登記為非提示，不該還留在基準`)
+    assert.equal(ALLOW_CLASSES.has(name), true, name)
+  }
+  assert.deepEqual(scanText('<p class="menu-warn" role="status">x</p>', '.html'), new Set())
+  assert.deepEqual([...scanText('<p class="other-warn">x</p>', '.html')], ['other-warn'], '登記只放行寫了理由的那幾個名字')
 })
 
 test('#2425 檔案層比對的純邏輯：擴散到新檔、已不用的檔各自抓得到；新 class 不歸這裡管', () => {

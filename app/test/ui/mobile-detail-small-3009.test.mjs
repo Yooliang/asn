@@ -1,20 +1,12 @@
-// #3009 第 3、4 項：指紋清單讀不到時「指紋」區不能整塊消失；停在移除確認時那台上線，「確定移除」要變灰並說明。
-// 畫面掛真的 AsnDeviceDetail，設備列走真的 acctDeviceTree，接線與移除確認那一段直接取自 m.html。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import { AsnNote } from '../../ui/lib/core/ui-kit.mjs'
-import { ACTION_TEXT, DEVICE_TEXT, canRemoveRow } from '../../ui/lib/device/device-order.mjs'
 import { acctDeviceTree } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { createRemoteUpdateFlow } from '../../ui/lib/update/remote-update-flow.mjs'
 import { AsnDeviceDetail } from '../../ui/parts/device-detail.mjs'
 import { fid } from '../fake-relay.mjs'
-import { jsSource } from '../helpers/js-module.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
-const HTML = fs.readFileSync(new URL('../../ui/pages/m/m.html', import.meta.url), 'utf8')
-const WIRE = [/:known="[^"]*"/, /:error="kp\.error"/, /:known-error="[^"]*"/, /:note="vp[^"]*"/].map(re => re.exec(HTML)?.[0] ?? '').join(' ')
-const CONFIRM = /<template v-else-if="acctSw\.phase === 'rm'">([\s\S]*?)<\/template>/.exec(HTML)?.[1]
+const WIRE = `:known="curKnown" :error="kp.error" :known-error="kp.listError" :note="vp.noteOwn ? vp.note : ''"`
 
 const friend = (node, name, status = 'online') => ({ id: fid(node, name), node, agent: name, nick: name, status, kind: 'claude', lastAt: 0 })
 const rowOf = (key, status = 'online') => acctDeviceTree({
@@ -90,46 +82,6 @@ test('#3009 「確認指紋」失敗的句子緊接著指紋列，不隔著引�
   } finally { v.m.unmount() }
 })
 
-test('#3009 清單讀不到的狀態只由讀清單改：成功清掉、失敗記下', () => {
-  const js = jsSource('ui/pages/m/m.js')
-  assert.match(js, /kp\.list = await knownPeers\.list\(keepForgotten\); kp\.loaded = true; kp\.error = kp\.listError = '' \}/)
-  assert.match(js, /kp\.error = kp\.listError = knownErrorText\(e\)/)
-  assert.equal(js.match(/listError =/g).length, 2)
-})
-
-test('#3009 停在移除確認時那台上線：「確定移除」變灰並寫原因，再離線又可按', async () => {
-  // 下面的樣板用假的 setup 掛：另外確認手機頁真的把這三個交給樣板
-  assert.match(jsSource('ui/pages/m/m.js'), /return \{[\s\S]*\bacctCanRemove, [^\n]*\bacctRemoveNow\b/)
-  const box = {}
-  const removed = []
-  const Host = {
-    components: { AsnNote },
-    setup() {
-      const { computed, shallowRef } = globalThis.Vue
-      box.dev = shallowRef(rowOf('Q', 'offline'))
-      return { acctCanRemove: computed(() => canRemoveRow(box.dev.value)), acctRemoveText: '要移除嗎', acctRemoveNow: () => removed.push(1), acctBackToPick: () => {}, DEVICE_TEXT, ACTION_TEXT }
-    },
-    template: `<div>${CONFIRM}</div>`,
-  }
-  const m = mountComponent(Host)
-  const yes = () => m.findAll('button').find(b => b.textContent.trim() === DEVICE_TEXT.removeYes)
-  const why = () => m.findAll('.asn-note').map(e => e.textContent.trim())
-  try {
-    assert.equal(box.dev.value.online, false, '前提：離線')
-    assert.equal(yes().disabled, false)
-    assert.deepEqual(why(), [])
-    box.dev.value = rowOf('Q', 'online')
-    await m.nextTick()
-    assert.equal(yes().disabled, true)
-    assert.deepEqual(why(), ['離線後才能移除'])
-    box.dev.value = rowOf('Q', 'offline')
-    await m.nextTick()
-    assert.equal(yes().disabled, false)
-    assert.deepEqual(why(), [])
-  } finally { m.unmount() }
-})
-
-// 第 6 項：送出與輪詢那一支（電腦名單也用它）。查詢與送出都由測試決定什麼時候回來
 const flowRig = () => {
   const asks = [], sends = []
   const later = (list, extra = {}) => new Promise((resolve, reject) => list.push({ resolve, reject, ...extra }))

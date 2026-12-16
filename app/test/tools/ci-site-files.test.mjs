@@ -9,7 +9,7 @@ import { installerUrl } from '../../../release/release-lib.mjs'
 
 const SIG = 'dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZQpGSVhFRC1TSUctVEVTVA==\n'
 const CHANGELOG = '# 記錄\n\n## 0.2.50（2026-11-22）\n- 新功能：測試。\n\n## 0.2.49（2026-11-21）\n- 舊的。\n'
-const INDEX = '<a href="https://asnmessenger.web.app/update/ASN_0.2.49_x64-setup.exe">下載</a>\r\n<a href="https://asnmessenger.web.app/update/ASN_0.2.49_x64-setup.exe">再下載</a>\r\n'
+const INDEX = '<a href="https://myasn.app/update/ASN_0.2.49_x64-setup.exe">下載</a>\r\n<a href="https://myasn.app/update/ASN_0.2.49_x64-setup.exe">再下載</a>\r\n'
 const NOW = Date.parse('2026-11-22T01:02:03Z')
 
 const online = (obj, status = 200) => async () => ({ ok: status === 200, status, text: async () => (typeof obj === 'string' ? obj : JSON.stringify(obj)) })
@@ -33,7 +33,7 @@ test('buildSiteFiles：latest.json 只帶 windows-x86_64、signature 是 .sig �
   const r = buildSiteFiles({ version: '0.2.50', sigText: SIG, changelog: CHANGELOG, indexHtml: INDEX, pubDate: new Date(NOW), date: '2026-11-22' })
   assert.deepEqual(Object.keys(r.latest.platforms), ['windows-x86_64'])
   assert.equal(r.latest.platforms['windows-x86_64'].signature, SIG.trim())
-  assert.equal(r.latest.platforms['windows-x86_64'].url, 'https://asnmessenger.web.app/update/ASN_0.2.50_x64-setup.exe')
+  assert.equal(r.latest.platforms['windows-x86_64'].url, 'https://myasn.app/update/ASN_0.2.50_x64-setup.exe')
   assert.equal(r.latest.version, '0.2.50')
   assert.equal(r.latest.pub_date, '2026-11-22T01:02:03.000Z')
   assert.equal(r.notes, '- 新功能：測試。')

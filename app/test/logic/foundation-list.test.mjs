@@ -247,3 +247,28 @@ test('還原驗證：真的清單，查檔函式一律回「不存在」時，�
   assert.deepEqual([...namedGuard].sort(), [...guardRows].sort())
   assert.deepEqual([...namedRule].sort(), [...ruleRows].sort())
 })
+
+const HINT_CLASSES = 'app/test/golden/hint-classes.json'
+const OLD_CLASS_RE = /(\d+) ?個舊 ?class|舊 ?class ?(\d+) ?個/g
+export function oldClassMentions(md) {
+  return String(md).split('\n').flatMap((l, i) => [...l.matchAll(OLD_CLASS_RE)].map(m => ({ line: i + 1, n: Number(m[1] ?? m[2]) })))
+}
+export function checkOldClassCount(md, actual) {
+  const found = oldClassMentions(md)
+  if (found.length === 0) return [`${DOC} 找不到「N 個舊 class」或「舊 class N 個」的數字，守門是空的`]
+  return found.filter(f => f.n !== actual).map(f => `${DOC} 第 ${f.line} 行寫 ${f.n} 個舊 class，${HINT_CLASSES} 實際是 ${actual} 個`)
+}
+
+test('#4273 地基清單寫的舊 class 數跟 hint-classes 基準的實數一樣，整份只有一個數字', () => {
+  const actual = Object.keys(JSON.parse(fs.readFileSync(path.join(ROOT, HINT_CLASSES), 'utf8')).classes).length
+  assert.ok(actual > 0, `${HINT_CLASSES} 讀不到 class`)
+  assert.deepEqual(checkOldClassCount(doc, actual), [], `舊 class 少了（或多了）時，${HINT_CLASSES} 與 app/test/golden/hint-registry.json 的 oldClasses 改了，${DOC} 寫到的每一處也要一起改成同一個數字`)
+})
+
+test('#4273 還原驗證：數字改一個、同一列兩個不同數字、兩種寫法、找不到數字，都抓得到', () => {
+  assert.deepEqual(checkOldClassCount('| 甲 | 目前 128 個舊 class | 舊 class 128 個 |\n', 128), [])
+  assert.equal(checkOldClassCount('| 甲 | 目前 129 個舊 class |\n', 128).length, 1, '數字改一個')
+  assert.equal(checkOldClassCount('| 甲 | 目前 128 個舊 class | 提示類舊 class 142 個 |\n', 128).length, 1, '同一列兩個不同數字')
+  assert.deepEqual(oldClassMentions('目前 128 個舊 class；舊class 7 個\n第二行 3個舊class'), [{ line: 1, n: 128 }, { line: 1, n: 7 }, { line: 2, n: 3 }])
+  assert.equal(checkOldClassCount('沒有數字\n', 128).length, 1, '整份找不到數字，守門是空的')
+})

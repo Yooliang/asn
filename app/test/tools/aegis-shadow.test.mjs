@@ -79,6 +79,25 @@ test('對照參數：預設、覆寫、拒絕不合理組合', () => {
   assert.throws(() => cmp.parseArgs(['--b', 'a b']))
 })
 
+test('#4528 預設與存的舊預設收發室網址遷移到 relay.myasn.app，自訂不動', () => {
+  assert.equal(cmp.DEFAULT_URL, 'https://relay.myasn.app')
+  assert.equal(cmp.parseArgs([]).url, 'https://relay.myasn.app')
+  const legacy = 'https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay'
+  assert.equal(cmp.parseArgs(['--url', ' ' + legacy + '/ ']).url, 'https://relay.myasn.app')
+  const errs = []
+  const origError = console.error
+  console.error = (...a) => errs.push(a.join(' '))
+  try {
+    for (const variant of ['HTTPS://ETCCGMKROSBZPLTUDLGT.SUPABASE.CO/functions/v1/relay', legacy + '?x=1', legacy + '#top', legacy.replace('.co/', '.co:443/')])
+      assert.equal(cmp.parseArgs(['--url', variant]).url, 'https://relay.myasn.app', variant)
+  } finally { console.error = origError }
+  assert.equal(errs.length, 4)
+  assert.match(errs[0], /舊預設收發室網址已改用 https:\/\/relay\.myasn\.app/)
+  for (const custom of ['https://other.supabase.co/functions/v1/relay', 'https://relay.myasn.app/v1/relay', legacy + '/extra', legacy.replace('https://', 'https://user@'), legacy.replace('.co/', '.co:8443/')])
+    assert.equal(cmp.parseArgs(['--url', custom]).url, custom)
+  assert.match(unit, /^Environment=ASN_RELAY_URL=https:\/\/relay\.myasn\.app$/m)
+})
+
 test('金鑰檔預設路徑只組路徑', () => {
   assert.equal(cmp.defaultKeyFile('t', { ASN_HOME: '/h' }, '/u'), path.join('/h', 't.key'))
   assert.equal(cmp.defaultKeyFile('t', {}, '/u'), path.join('/u', '.asn', 't.key'))

@@ -22,7 +22,7 @@ export const parseShard = v => {
 }
 export const shardScenarios = (list, shard) => shard ? list.filter((_, i) => i % shard.total === shard.index - 1) : list
 export const parseShotArgs = argv => {
-  const o = { base: '', new: '', out: '', only: [], limit: 0, strict: false, pixelTolerance: DEFAULT_PIXEL_TOLERANCE, colorTolerance: DEFAULT_COLOR_TOLERANCE, tolerance: null, timeoutMs: 15000, browser: '', list: false, jobs: 1, includeUnstable: false, page: '', shard: null, exact: '', repeat: 1, probe: 'none' }
+  const o = { base: '', new: '', out: '', only: [], limit: 0, strict: false, pixelTolerance: DEFAULT_PIXEL_TOLERANCE, colorTolerance: DEFAULT_COLOR_TOLERANCE, tolerance: null, timeoutMs: 15000, browser: '', list: false, jobs: 1, includeUnstable: false, page: '', maxWidth: 0, shard: null, exact: '', repeat: 1, probe: 'none' }
   eachFlag(argv, (a, val, raw) => {
     if (a === '--exact') o.exact = need(a, val())
     else if (a === '--repeat') o.repeat = parseRepeatCount(need(a, val()))
@@ -42,6 +42,7 @@ export const parseShotArgs = argv => {
     else if (a === '--timeout') o.timeoutMs = num(a, val(), 1000, 600000)
     else if (a === '--jobs') o.jobs = Math.floor(num(a, val(), 1, 16))
     else if (a === '--page') o.page = need(a, val())
+    else if (a === '--max-width') o.maxWidth = Math.floor(num(a, val(), 1, 100000))
     else if (a === '--shard') o.shard = parseShard(need(a, val()))
     else if (a === '--browser') o.browser = need(a, val())
     else throw new Error(`不認得的參數：${raw}`)
@@ -50,12 +51,12 @@ export const parseShotArgs = argv => {
   return o
 }
 
-export const scenarioWidth = s => s.width ?? (s.page.startsWith('pages/m/m.html') ? 412 : 1100)
+export const scenarioWidth = s => s.width ?? 1100
 export const scenarioSkin = s => s.state?.skin ?? 'aero'
-export const scenarioGroup = s => `${s.page.split('?')[0]}|${scenarioWidth(s)}|${scenarioSkin(s)}${s.probe?.setPage ? '|設定頁' : ''}`
+export const scenarioGroup = s => `${s.page.split('?')[0]}|${scenarioWidth(s)}|${scenarioSkin(s)}${s.phone ? '|手機' : ''}${s.probe?.setPage ? '|設定頁' : ''}`
 export const UNSTABLE_SCENARIOS = {}
 export const pageOf = s => s.page.split('?')[0].split('/')[1] ?? ''
-export const shotScenarios = (all, only = [], { includeUnstable = false, page = '' } = {}) => all.filter(s => s.shot && (!page || pageOf(s) === page) && (includeUnstable || !(s.name in UNSTABLE_SCENARIOS)) && (!only.length || only.some(f => s.name.includes(f))))
+export const shotScenarios = (all, only = [], { includeUnstable = false, page = '', maxWidth = 0 } = {}) => all.filter(s => s.shot && (!page || pageOf(s) === page) && (!maxWidth || scenarioWidth(s) <= maxWidth) && (includeUnstable || !(s.name in UNSTABLE_SCENARIOS)) && (!only.length || only.some(f => s.name.includes(f))))
 export const sampleScenarios = (list, n, must = []) => {
   if (!n || n >= list.length) return list
   const groups = new Map()
@@ -70,10 +71,9 @@ export const sampleScenarios = (list, n, must = []) => {
   for (const s of list) if (mustSet.has(s.name)) picked.add(s)
   return list.filter(s => picked.has(s))
 }
-// 矩陣：每個「頁面×寬度×外觀」有幾個情境；missing＝要求涵蓋但沒有的項目
 export const REQUIRED_COVERAGE = [
-  { label: '手機 412', test: s => s.page.startsWith('pages/m/m.html') && scenarioWidth(s) === 412 },
-  { label: '手機 360', test: s => s.page.startsWith('pages/m/m.html') && scenarioWidth(s) === 360 },
+  { label: '手機 412', test: s => s.phone === true && scenarioWidth(s) === 412 },
+  { label: '手機 360', test: s => s.phone === true && scenarioWidth(s) === 360 },
   { label: '電腦 900', test: s => s.page.startsWith('pages/list/list.html') && scenarioWidth(s) === 900 },
   { label: '外觀 aero', test: s => scenarioSkin(s) === 'aero' },
   { label: '外觀 modern', test: s => scenarioSkin(s) === 'modern' },

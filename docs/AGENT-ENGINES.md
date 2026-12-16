@@ -334,7 +334,7 @@ ACP 路線（標準 ACP agent）的權限是**真的預防**：agent 要做事�
 | 資料庫 | `relay.roster` 加 `engine` 欄位；`irori_relay_roster` 收 `engine`（格式 `^[a-z][a-z0-9_-]{0,19}$`，不對就當 null，不拒整份名單）；`irori_relay_list(uuid)` 回傳 `engine`。可重複執行、只加欄位 | `supabase/sql/19_roster_engine.sql` |
 | 仲介函式 | roster 動作多帶 `engine` | `supabase/functions/irori-relay/index.ts`、`_shared/roster.ts` |
 | 後端 API | 視窗聯絡人的 `kind` 依 engine（gemini→gemini、codex→gpt、grok→grok、不認得→other、沒帶→claude）並多一個 `engine` 欄位；給使用者看的聯絡人清單寫成「Gemini 背景工作者」，狀態 `login-required`／`quota` 講明白 | `supabase/functions/irori-api/relay.ts` |
-| 前端 | 非 Claude 視窗的頭像加引擎角標、詳細頁多一行「種類：Gemini 背景工作者（由電腦啟動，不是開著的視窗）」、狀態字（需要登入／額度用完） | `web/js/phone/engine_logic.js`、`app_chat.js`、`web/style.css` |
+| 前端 | 非 Claude 視窗的頭像加引擎角標、詳細頁多一行「種類：Gemini 背景工作者（由電腦啟動，不是開著的視窗）」、狀態字（需要登入／額度用完） | `site_demo/js/phone/engine_logic.js`、`app_chat.js`、`site_demo/style.css` |
 
 **部署順序**（這次沒做）：① 跑 `npx supabase db query --linked -f supabase/sql/19_roster_engine.sql` → ② 部署 `irori-relay`、`irori-api` 兩個函式 → ③ 部署前端。SQL 先上線時舊函式照常運作（只是沒有 engine）；前後端對沒有 engine 的資料（舊版機器橋）完全維持原樣。回復：重跑 `04_roster.sql`、`16_tenants.sql` 裡的同名函式（欄位留著無妨）。
 

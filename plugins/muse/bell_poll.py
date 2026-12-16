@@ -26,13 +26,14 @@ def parse_public_config(text):
     relay = values.get("RELAY_URL", "")
     anon = values.get("ANON_KEY", "")
     host = urllib.parse.urlparse(relay).hostname or ""
-    if not anon or not host.endswith(".supabase.co"):
+    if not anon or not (host.endswith(".supabase.co") or host == "relay.myasn.app"):
         raise RuntimeError("public config missing relay/anon")
     return host, anon
 
 
 def public_config(config):
     request = urllib.request.Request(config.public_config_url)
+    request.add_header("User-Agent", asn.USER_AGENT)
     with urllib.request.build_opener(asn.NoRedirect()).open(request, timeout=15) as response:
         text = response.read().decode("utf-8")
     return parse_public_config(text)
@@ -49,7 +50,7 @@ def run_poll(config_path, fast=False):
         proc = subprocess.run(command, capture_output=True, text=True, timeout=90)
         data = json.loads(proc.stdout)
     except Exception as exc:
-        return {"new": [], "error": type(exc).__name__,
+        return {"new": [], "status": 0, "error": type(exc).__name__,
                 "poll_ms": int((time.monotonic() - started) * 1000)}
     new = []
     for mail in data.get("new", []) or []:
@@ -62,10 +63,16 @@ def run_poll(config_path, fast=False):
         })
     return {
         "new": new,
-        "halted": bool(data.get("halted")),
+        "halted": bool(data.get("halted")) or data.get("status") == 401,
         "status": data.get("status"),
+        "error": data.get("error"),
         "poll_ms": int((time.monotonic() - started) * 1000),
     }
+
+
+def result_failed(result):
+    return bool(result.get("halted") or result.get("error")
+                or result.get("status") not in (None, 200))
 
 
 def metrics_path(config):
@@ -112,7 +119,8 @@ class Doorbell:
                 sock = socket.create_connection((proxy.hostname, proxy.port), timeout=10)
                 sock.sendall(
                     f"CONNECT {self.host}:443 HTTP/1.1\r\n"
-                    f"Host: {self.host}:443\r\nProxy-Connection: Keep-Alive\r\n\r\n".encode()
+                    f"Host: {self.host}:443\r\nProxy-Connection: Keep-Alive\r\n"
+                    f"User-Agent: {asn.USER_AGENT}\r\n\r\n".encode()
                 )
                 buf = b""
                 while b"\r\n\r\n" not in buf:
@@ -135,6 +143,7 @@ class Doorbell:
         self.sock.sendall((
             f"GET {path} HTTP/1.1\r\nHost: {self.host}\r\n"
             "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+            f"User-Agent: {asn.USER_AGENT}\r\n"
             f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
         ).encode())
         buf = self.pending
@@ -299,12 +308,13 @@ def main(argv=None):
     bell = None
     joined = False
     last_heartbeat = 0
+    last_result = {"new": [], "status": 200}
 
     def finish(result):
         metrics["updated_at"] = datetime.now(timezone.utc).isoformat()
         save_metrics(config, metrics)
         print(json.dumps(asn.sanitize(result), ensure_ascii=False))
-        return 0
+        return 5 if result_failed(result) else 0
 
     try:
         host, anon = public_config(config)
@@ -337,6 +347,7 @@ def main(argv=None):
         now = time.monotonic()
         if now >= next_poll:
             result = run_poll(args.config)
+            last_result = result
             metrics["fallback_polls"] += 1
             next_poll = time.monotonic() + max(5, args.poll_interval)
             if result["new"] or result.get("halted"):
@@ -391,11 +402,13 @@ def main(argv=None):
             metrics["last_bell_kind"] = kind if isinstance(kind, str) and \
                 re.fullmatch(r"[a-z][a-z0-9_]{0,31}", kind) else None
             result = run_poll(args.config, fast=True)
+            last_result = result
             for delay in (2, 4):
                 if result["new"] or result.get("halted"):
                     break
                 time.sleep(delay)
                 result = run_poll(args.config, fast=True)
+                last_result = result
             latency_ms = int((time.monotonic() - bell_at) * 1000)
             metrics["last_bell_latency_ms"] = latency_ms
             if result["new"]:
@@ -408,7 +421,8 @@ def main(argv=None):
                                "bell_latency_ms": latency_ms, "metrics": metrics})
     if bell:
         bell.close()
-    return finish({"new": [], "doorbell": "joined" if joined else "fallback",
+    return finish({**last_result, "new": [],
+                   "doorbell": "joined" if joined else "fallback",
                    "metrics": metrics})
 
 

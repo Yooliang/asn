@@ -157,7 +157,7 @@ export function createQuotaReaders({ invoke, reactive = x => x, onShareChanged =
     try {
       await api.shareRevoke(vendor, account)
       if (s.code?.key === key) s.code = null
-      s.shareMsg = { key, text: QUOTA_TEXT.revoked }
+      s.shareMsg = { key, text: QUOTA_TEXT.revoked, ok: true }
       onShareChanged()
       return true
     } catch (e) { shareFailed(key, shareFail(e), e); return false } finally { s.busy = false }

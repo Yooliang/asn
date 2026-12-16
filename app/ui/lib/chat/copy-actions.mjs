@@ -1,5 +1,4 @@
 import { copyText } from '../rooms/groups.mjs'
-import { showResult } from '../core/ui-kit.mjs'
 
 export const COPY_LABEL = '複製'
 export const COPY_CODE_TIP = '複製這段程式碼'
@@ -15,14 +14,14 @@ export const codeOf = target => {
   return btn ? btn.nextElementSibling?.textContent ?? '' : null
 }
 
-export async function copyOut(text, { copy = copyText, result = showResult, log = (...a) => console.info(...a) } = {}) {
+export async function copyOut(text, { tell, copy = copyText, log = (...a) => console.info(...a) } = {}) {
   try {
     await copy(String(text))
   } catch (e) {
     log('[ASN] 複製失敗', e?.message)
-    result('fail', COPY_FAILED_TEXT)
+    tell('copy_failed')
     return false
   }
-  result('ok', COPIED_TEXT)
+  tell('copy_done')
   return true
 }

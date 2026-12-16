@@ -25,7 +25,7 @@ test('#1808 第 3 組：skin-common.css 每條規則都同時限定 modern 與 l
   }
 })
 test('#1808 第 3 組：skin-common.css 載入順序在 base 之後、modern 與 line 之前，九個頁面一致', () => {
-  for (const page of ['list', 'chat', 'panel', 'toast', 'm', 'login', 'onboard', 'askpass', 'setup-progress']) {
+  for (const page of ['list', 'chat', 'panel', 'toast', 'login', 'onboard', 'askpass', 'setup-progress']) {
     const html = read(`ui/pages/${page}/${page}.html`)
     const base = html.indexOf('href="../../themes/base/style.css"')
     const common = html.indexOf('href="../../themes/shared/skin-common.css"')

@@ -232,17 +232,20 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         let first = if lookup_first { Err(String::new()) } else { rl.api("send", Some(b.clone())).await };
         let r = match first {
             Ok(r) => r,
-            // 只寫視窗名（#320）：後端只認節點，視窗名當節點會 unknown_to_node。後端不核對視窗存不存在，所以不能盲目改寄，先查名單
             Err(e) if lookup_first || (to_agent.is_empty() && e.contains("unknown_to_node") && !crate::bridge::mail::is_person_alias(&to_node)) => {
                 let members = rl.list().await.map_err(|le| backend(if e.is_empty() { le } else { e.clone() }))?;
-                let w = window_fallback(members.get("members").unwrap_or(&Value::Null), &to_node, &id.node).map_err(|c| {
+                let (w, compliant_path) = window_fallback(members.get("members").unwrap_or(&Value::Null), &to_node, &id.node).map_err(|c| {
                     if lookup_first && c.is_empty() {
                         Fail::new(1, format!("--to {to_node} 的成員代號格式不對，這台（{}）也沒有叫這個名字的視窗", id.node))
                     } else {
                         Fail::new(4, window_fallback_error(&e, &to_node, &id.node, &c))
                     }
                 })?;
-                if me.is_me(&w) {
+                let compliant_self = compliant_path
+                    && me.name.chars().any(|c| crate::bridge::name_gate::is_compliant(&c.to_string()))
+                    && crate::bridge::name_gate::to_compliant(&to_node, "", &|_| false).to_lowercase()
+                        == crate::bridge::name_gate::to_compliant(&me.name, "", &|_| false).to_lowercase();
+                if me.is_me(&w) || me.is_me(&to_node) || compliant_self {
                     return Err(Fail::new(1, format!("收件人就是你自己（{}/{}）；不能寄給自己", id.node, me.name)));
                 }
                 (to_node, to_agent) = (id.node.clone(), w);
@@ -275,17 +278,43 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     Ok(0)
 }
 
-/// 名單（後端 list 的 members）裡找叫 name 的視窗（不分大小寫，含離線的）。
-/// 寄件節點上剛好一個 → Ok(名單上的寫法)；否則 Err(候選「節點/視窗名」，可能是空的)：本機有多個或只有別台有，都不替人猜。
-pub fn window_fallback(members: &Value, name: &str, my_node: &str) -> Result<String, Vec<String>> {
-    let want = name.to_lowercase();
+pub fn window_fallback(members: &Value, typed: &str, my_node: &str) -> Result<(String, bool), Vec<String>> {
+    let exact = find_windows(members, &typed.to_lowercase(), my_node);
+    if !exact.1.is_empty() {
+        return decide_window(exact).map(|w| (w, false));
+    }
+    if !typed.chars().any(|c| crate::bridge::name_gate::is_compliant(&c.to_string())) {
+        return Err(vec![]);
+    }
+    let compliant = crate::bridge::name_gate::to_compliant(typed, "", &|_| false).to_lowercase();
+    let (mine, mut all) = find_windows(members, &compliant, my_node);
+    if !all.is_empty() {
+        let numbered = scan_windows(members, my_node, &|lower| crate::bridge::name_gate::is_numbered_variant(&compliant, lower)).0;
+        if !numbered.is_empty() {
+            for n in numbered {
+                let full = format!("{my_node}/{n}");
+                if !all.contains(&full) {
+                    all.push(full);
+                }
+            }
+            return Err(all);
+        }
+    }
+    decide_window((mine, all)).map(|w| (w, true))
+}
+
+fn find_windows(members: &Value, want: &str, my_node: &str) -> (Vec<String>, Vec<String>) {
+    scan_windows(members, my_node, &|lower| lower == want)
+}
+
+fn scan_windows(members: &Value, my_node: &str, matches: &dyn Fn(&str) -> bool) -> (Vec<String>, Vec<String>) {
     let (mut mine, mut all) = (vec![], vec![]);
     for m in members.as_array().into_iter().flatten() {
         let Some(node) = m.get("id").and_then(Value::as_str) else { continue };
         for key in ["agents", "offline_agents"] {
             for ag in m.get(key).and_then(Value::as_array).into_iter().flatten() {
                 let Some(n) = ag.get("name").and_then(Value::as_str) else { continue };
-                if n.to_lowercase() != want {
+                if !matches(&n.to_lowercase()) {
                     continue;
                 }
                 let full = format!("{node}/{n}");
@@ -298,6 +327,10 @@ pub fn window_fallback(members: &Value, name: &str, my_node: &str) -> Result<Str
             }
         }
     }
+    (mine, all)
+}
+
+fn decide_window((mine, all): (Vec<String>, Vec<String>)) -> Result<String, Vec<String>> {
     match mine.as_slice() {
         [one] => Ok(one.clone()),
         _ => Err(all),

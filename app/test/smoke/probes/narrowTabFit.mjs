@@ -1,7 +1,7 @@
-import { judgeTabFit, NO_ICON_CATS } from '../lib/narrow-tab-fit-judge.mjs'
+import { judgeTabFit } from '../lib/narrow-tab-fit-judge.mjs'
 import { LIST_SHOWN_JS, OK_CATCH_END_JS, SHOWN_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
-const CATS = ['me', 'advanced', 'notify', 'window']
+const CATS = ['me', 'advanced', 'notify', 'window', 'launch', 'usage']
 
 export const narrowTabFitSource = () => `(async () => {
   try {
@@ -27,7 +27,7 @@ export const narrowTabFitSource = () => `(async () => {
     const br = b.getBoundingClientRect(), sr = s.getBoundingClientRect(), ir = ic && ic.getBoundingClientRect();
     const bad = judgeTabFit({
       full: s.textContent.trim(), title: b.getAttribute('title'), spanH: sr.height, lineMax: parseFloat(getComputedStyle(s).fontSize) * 1.6,
-      scrollW: b.scrollWidth, clientW: b.clientWidth, expectIcon: !${JSON.stringify(NO_ICON_CATS)}.includes(cat),
+      scrollW: b.scrollWidth, clientW: b.clientWidth, expectIcon: true, inset: parseFloat(getComputedStyle(document.querySelector('.list-pane .m-tabs .m-ind')).borderLeftWidth) || 0,
       icon: ic ? { display: getComputedStyle(ic).display, width: ir.width, height: ir.height, left: ir.left, right: ir.right } : null,
       bLeft: br.left, bRight: br.right, sLeft: sr.left, sRight: sr.right, W
     });

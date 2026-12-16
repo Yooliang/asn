@@ -80,8 +80,6 @@ test('通知對話（手機通知頁、分開的通知視窗）：引導句在�
 })
 
 test('接線：兩頁的「前往對話」都開那一位；電腦詳情用同一份內文分法', () => {
-  assert.match(jsSource('ui/pages/m/use-peers-settings.mjs'), /go\?\.page === 'chat'\) askBeforeLeave\(null, \(\) => openChat\(go\.friendId\)\)/)
-  assert.match(jsSource('ui/pages/m/m.js'), /usePeersSettings\(\{[^}]*openChat[^}]*\}\)/)
   assert.match(jsSource('ui/pages/list/chat-open.mjs'), /go\?\.page === 'chat'\) return openChat\(go\.friendId\)/)
   assert.match(jsSource('ui/pages/list/chat-open.mjs'), /noticeRows\([^\n]*chatState: chatStateIn\(friends\.value\) \}\)/)
   const html = jsSource('ui/pages/list/list.html')

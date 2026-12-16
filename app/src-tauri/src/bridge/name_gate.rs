@@ -22,24 +22,42 @@ pub fn is_compliant(name: &str) -> bool {
 }
 
 mod compliant;
-pub use compliant::to_compliant;
+pub use compliant::{is_numbered_variant, to_compliant};
 
 pub const fn display_effective() -> bool {
     true
 }
 
+fn canon(s: &str) -> String {
+    let half: String = s
+        .chars()
+        .map(|c| match c {
+            '\u{3000}' => ' ',
+            '\u{FF01}'..='\u{FF5E}' => char::from_u32(c as u32 - 0xFEE0).unwrap_or(c),
+            _ => c,
+        })
+        .collect();
+    half.trim().to_lowercase()
+}
+
 pub fn same_name(a: &str, b: &str) -> bool {
-    fn canon(s: &str) -> std::borrow::Cow<'_, str> {
-        if s.contains('\u{3000}') {
-            std::borrow::Cow::Owned(s.replace('\u{3000}', " "))
-        } else {
-            std::borrow::Cow::Borrowed(s)
-        }
-    }
     canon(a) == canon(b)
 }
 
-/// 視窗現名 `raw` 與最後一個合規的名字 `last_good`（沒有就 None）→ ASN 實際用的名字
+const CLAUDE_JOINERS: [char; 2] = [' ', '-'];
+
+fn joined(s: &str) -> String {
+    canon(s).chars().map(|c| if CLAUDE_JOINERS.contains(&c) { '-' } else { c }).collect()
+}
+
+pub fn claude_same_name(a: &str, b: &str) -> bool {
+    joined(a) == joined(b)
+}
+
+pub fn claude_only_same(a: &str, b: &str) -> bool {
+    joined(a) == joined(b) && a != b
+}
+
 pub fn effective(raw: &str, last_good: Option<&str>) -> Effective {
     let make = |name: &str, pending, from_last_good| Effective { name: name.to_string(), raw: raw.to_string(), pending, from_last_good };
     if is_compliant(raw) {
@@ -111,13 +129,14 @@ mod tests {
         assert!(!same_name("T-甲", "T-乙"));
     }
 
-    /// 目前的規則：只有全形／半形空格。其他差異等西川實測結果出來再加，這裡寫明「現在不相同」，加規則時要連這支一起改
     #[test]
-    fn 同一個名字_其他差異目前不算相同_等實測() {
-        assert!(!same_name("Abc", "abc"), "大小寫：未實測");
-        assert!(!same_name("甲 ", "甲"), "結尾空白：未實測");
-        assert!(!same_name(" 甲", "甲"), "前導空白：未實測");
-        assert!(!same_name("ＡＢ", "AB"), "全形英數字：未實測");
+    fn _2498_同一個名字_大小寫_前後空白_全形英數字都算相同_佩實測() {
+        for (a, b) in [("Abc", "abc"), ("甲 ", "甲"), (" 甲", "甲"), ("\u{3000}甲", "甲"), ("ＡＢ", "AB"), ("ａｂ", "AB"), ("Ａ　Ｂ", "a b")] {
+            assert!(same_name(a, b), "{a:?} 與 {b:?}");
+        }
+        for (a, b) in [("AB", "A B"), ("T-甲", "T-乙")] {
+            assert!(!same_name(a, b), "{a:?} 與 {b:?}");
+        }
     }
 
     #[test]

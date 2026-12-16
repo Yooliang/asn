@@ -24,9 +24,9 @@ const sources = () => {
 
 const capturesClockAtLoad = line => /^(export )?const \w+ = /.test(line) && !line.includes('=>') && /\bDate\.now\(\)|new Date\(\)/.test(line) && !line.includes('SMOKE_NOW =')
 
-test('#3550 m-replace-card：啟動在秒數 54，最後在線還是滿 3 天（用真的探測資料與真的畫面算法）', () => {
+test('#3550 list-replace-card：啟動在秒數 54，最後在線還是滿 3 天（用真的探測資料與真的畫面算法）', () => {
   const pageNow = smokeNowFrom(START_REAL)
-  const table = makeTableAt({ tableFor, now: pageNow })(scenarioByName.get('m-replace-card'))
+  const table = makeTableAt({ tableFor, now: pageNow })(scenarioByName.get('list-replace-card'))
   const lastSeen = table.relay_device_replace_candidates.cards[0].candidates[0].last_seen
   assert.equal(lastSeenText(lastSeen, pageNow), '離線中 · 最後在線 3 天前')
 })

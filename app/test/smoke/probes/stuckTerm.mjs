@@ -1,5 +1,3 @@
-// 冒煙探測「卡在第一次問的畫面：離線也給終端入口＋小字」（probe.stuckTerm，#1632）。由 smoke-registry.mjs 自動收集
-// 'trust'：夥伴離線、讀畫面標 trust、在共用終端服務裡 → 上排有「終端」、下方有小字；'none'：離線沒有標記 → 照舊沒有「終端」也沒有小字
 import { LTERM_NODE, LTERM_PARTNERS } from '../smoke-desk-term.mjs'
 import { SLEEP_JS, VIS_SEL_JS, pollJs } from '../smoke-probe-js.mjs'
 
@@ -13,17 +11,15 @@ export default {
     ${pollJs('wait', 40)}
     ${VIS_SEL_JS}
     const term = () => vis('.chatpane .actionbar button').find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端'));
-    const note = () => vis('.term-stuck-note')[0];
+    const note = () => vis('.term-stuck-note, .term-confirm-note')[0];
     if (${JSON.stringify(probe.stuckTerm)} === 'trust') {
       if (!(await wait(term))) return { ok: false, why: '離線但卡在信任資料夾：按鈕列沒有「終端」' };
-      const n = await wait(note);
-      if (!n) return { ok: false, why: '沒有那行小字' };
-      if (!n.textContent.includes('打開終端') || !n.textContent.includes('Yes, I trust this folder')) return { ok: false, why: '小字內容不對：' + n.textContent };
+      if (note()) return { ok: false, why: '工具列下不該再有常駐提示字' };
       return { ok: true };
     }
     await sleep(2500);
     if (term()) return { ok: false, why: '離線、沒有卡住的標記，不該有「終端」' };
-    if (note()) return { ok: false, why: '沒有卡住的標記，不該有小字' };
+    if (note()) return { ok: false, why: '工具列下不該再有常駐提示字' };
     return { ok: true };
   })()`,
   table: scenario => (scenario.probe?.stuckTerm ? {

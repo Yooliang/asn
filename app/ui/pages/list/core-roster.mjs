@@ -15,6 +15,7 @@ import { createRoomPollCounter } from '../../lib/rooms/room-poll-counter.mjs'
 import { createRoomBellGate } from '../../lib/rooms/bell-rooms.mjs'
 import { createPacedQuery, wakeOnForeground } from '../../lib/core/paced-query.mjs'
 import { createViewingRefill } from '../../lib/core/foreground-refill.mjs'
+import { startForegroundReread } from '../../lib/core/foreground-reread.mjs'
 import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 import { isRoomChat, roomChatId, roomIdOf, roomPseudoFriend } from '../../lib/mobile/mobile-rooms.mjs'
 import { avatarSrc, isAvatarDataUrl, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
@@ -37,20 +38,19 @@ import { createRosterFailWatch } from '../../lib/roster/roster-fail-bar.mjs'
 import { createSysAlertWatch } from '../../lib/notice/sys-alert-bar.mjs'
 import { createPartnerSyncWatch } from '../../lib/partner/partner-sync-bar.mjs'
 import { createKeylessWatch, listedHere } from '../../lib/partner/keyless-watch.mjs'
-import { buildLocalNotices, confirmOf, createLocalNoticeStore, runLocalConfirm } from '../../lib/notice/notice-local.mjs'
-import { showResult } from '../../lib/core/ui-kit.mjs'
+import { installNoticeD } from '../../lib/notice/notify-sinks.mjs'
+import { LAUNCH_KIND, buildLocalNotices, confirmOf, createLocalNoticeStore, runLocalConfirm } from '../../lib/notice/notice-local.mjs'
+import { createLaunchNotice } from '../../lib/launch/launch-notice.mjs'
+import { pageResult } from '../../lib/notice/notify.mjs'
 import { createReloginWatch, roomsNoteText } from '../../lib/account/relogin-bar.mjs'
 import { NOTICE_ID, NOTICE_TAB, withoutNoticeTabs } from '../../lib/notice/notice.mjs'
 import { watchUpdateProgress } from '../../lib/core/progress-events.mjs'
 import { pruneRemoved } from '../../lib/device/device-order.mjs'
 import { withProgress } from '../../lib/update/update.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
-import { devPrefs, info, me, releases, savedMe, setUpd, skin, upd } from './startup-prefs.mjs'
+import { devPrefs, info, me, refreshReleases, releases, savedMe, setUpd, skin, upd } from './startup-prefs.mjs'
 
-// 沒登入的提醒條：這台已有節點金鑰、收發信照常，但登入掉了（或選了暫時不登入）時，名單上方說一次；按「知道了」就先不再提，
-// 登入之後又掉才會再出現。判斷與元件和手機共用（lib/account/relogin-bar.mjs，#1764）：收到清掉登入的事件、群組列表回報登入失效、後台回 401 時立刻再查，
-// 平常每分鐘看一次登入狀態（取不到就不顯示，不吵人）
-let onSignedIn = () => {}   // 設備與帳號那段接上
+let onSignedIn = () => {}
 export function setOnSignedIn(f) { onSignedIn = f }
 const reloginWatch = createReloginWatch({ status: () => authApi.status(), canSkipLogin: () => info.can_skip_login === true, reactive, onSignedIn: () => onSignedIn() })
 export const reloginBar = reloginWatch.st
@@ -83,28 +83,28 @@ if (!info.shot && caps.bridge) {
   void sysAlertWatch.refresh()
   void partnerSyncWatch.refresh()
   void keylessWatch.refresh()
-  setInterval(() => void rosterFailWatch.refresh(), 60_000)   // 登入提醒那行有守門測試逐字釘住，不能合併，所以名單橫幅另掛同節奏一條
-  setInterval(() => void sysAlertWatch.refresh(), 60_000)   // 同上，系統告警橫幅另掛一條
-  setInterval(() => void partnerSyncWatch.refresh(), 60_000)   // 同上，夥伴資料同步橫幅另掛一條
-  setInterval(() => void keylessWatch.refresh(), 60_000)   // 同上，舊內建通道夥伴的通知另掛一條
+  setInterval(() => void rosterFailWatch.refresh(), 60_000)
+  setInterval(() => void sysAlertWatch.refresh(), 60_000)
+  setInterval(() => void partnerSyncWatch.refresh(), 60_000)
+  setInterval(() => void keylessWatch.refresh(), 60_000)
 }
-// 通知分頁最上面的本機通知（位置 G）：舊內建通道夥伴（等級 A）、還沒更新的電腦上的夥伴（等級 C）。關掉的記錄存在這台的本機設定
 export const localDismiss = createLocalNoticeStore({ reactive })
-export const localNotices = computed(() => buildLocalNotices({ keyless, unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st }))
-export const localConfirm = ref(null)   // 按了動作、等使用者確認的那一則：{ key, id, text, yes, danger }
-export const dismissLocalNotice = row => { localDismiss.dismiss(row); if (localConfirm.value?.key === row.key) localConfirm.value = null }
-export const askLocalNotice = (row, id) => { localConfirm.value = { key: row.key, id, ...confirmOf(id, keyless) } }
+export const noticeD = installNoticeD({ reactive })
+let goRosterNow = () => {}
+export const setLaunchGoRoster = f => { goRosterNow = f }
+export const launchUnseen = createLaunchNotice({ reactive, goRoster: () => goRosterNow() })
+export const localNotices = computed(() => buildLocalNotices({ launch: launchUnseen.st.pending, keyless, unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st, notified: noticeD.st.list }))
+export const localConfirm = ref(null)
+export const dismissLocalNotice = row => { localDismiss.dismiss(row); launchUnseen.dismiss(row); if (localConfirm.value?.key === row.key) localConfirm.value = null }
+export const askLocalNotice = (row, id) => { if (row.kind === LAUNCH_KIND) { launchUnseen.act(row, id); return } localConfirm.value = { key: row.key, id, ...confirmOf(id, keyless) } }
 export const cancelLocalNotice = () => { localConfirm.value = null }
 export async function confirmLocalNotice() {
   const c = localConfirm.value
   localConfirm.value = null
-  await runLocalConfirm(c, { watch: keylessWatch, keyless, show: (kind, text) => showResult(kind, text, { at: 'list' }) })
+  await runLocalConfirm(c, { watch: keylessWatch, keyless, show: (kind, text) => pageResult(text, kind) })
 }
 
-// 遠端更新：名單上別台設備比官網最新版舊時，本人（已登入、設備在同一帳號下）可按「更新」，請那台自己更新（後台留請求、
-// 對方 ASN 回報在線時取走並用內建更新器安裝，不經 AI）。remoteMine＝本人帳號下的設備與請求狀態；程式在 account.rs
 const remoteMine = ref({}), remoteErr = reactive({})
-// 送出與輪詢在 lib/update/remote-update-flow.mjs（別的畫面要放「更新」鈕時沿用）
 const remoteFlow = createRemoteUpdateFlow({
   mine: remoteMine, errs: remoteErr, errorText: plainMessage, isHidden: () => !rosterScreen.visible(),
   api: { remoteStatus: () => updateApi.remoteStatus(), remoteRequest: node => updateApi.remoteRequest(node) },
@@ -142,10 +142,10 @@ export const ui = reactive({ mode: modeHere(savedMe.winMode),...normalizeLook(sa
 const viewWidth = () => (isPhone ? Math.min(window.innerWidth, SINGLE_PANE_BELOW - 1) : window.innerWidth)
 export const win = reactive({ width: viewWidth() })
 window.addEventListener('resize', () => onDesktopResize({ win, pane, mode: ui.mode }, viewWidth()))
-// 窄版的返回（階段 3a 的 4b，#3181）：名單是底層，進對話推一筆瀏覽記錄，系統返回或「‹ 名單」退掉那一筆；規則在 lib/roster/narrow-back.mjs，這裡只接線。
-// 切到右邊（進對話）一律叫 enterChatPane，不直接寫 pane.showList；回名單叫 narrowBack.back（見 use-devices-voice.mjs 的 backToList）
 const narrowNow = () => narrowShell({ mode: ui.mode, width: win.width, active: ui.active, hasTabs: ui.tabs.length > 0, showList: pane.showList })
 export const narrowColumn = () => narrowNow().column
+let chatBack = () => false
+export const setChatBack = f => { chatBack = f }
 export const narrowBack = createNarrowBack({
   history: window.history,
   isNarrow: () => narrowNow().narrow,
@@ -153,6 +153,7 @@ export const narrowBack = createNarrowBack({
   hasChat: () => ui.tabs.length > 0,
   showList: () => { pane.showList = true; void Promise.resolve().then(() => narrowBack.whenSettled()).then(() => narrowFourth.comeBack()) },
   showChat: () => { pane.showList = false },
+  showChatOf: id => chatBack(id),
   setSheet: record => { narrowSheetNav.sheet = record },
 })
 export const narrowFourthSt = reactive(narrowFourthState())
@@ -278,9 +279,9 @@ export const sync = () => {
   connWhy.value = s.connWhy ?? ''
   unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null
   localDismiss.prune({ keyless: keyless.loaded ? keyless : null, unnumberedList: unnumberedList.value })
-  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, beingViewed: beingViewed.value })   // 獨立對話視窗讀這份：已經是依外觀算好的有效值
+  launchUnseen.roster(s.friends)
+  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, beingViewed: beingViewed.value })
 }
-// 名單的活躍度（#347）：名單每次更新、再加每 30 秒（讓 8 小時門檻與離線去抖會自己到期）算一輪；狀態放在普通 Map，畫面靠 activityTick 重算
 let activityPrev = new Map()
 export const activityTick = ref(0)
 function refreshActivity() { activityPrev = activityRound(friends.value, { logOf: id => core.viewOf(id) ?? [], prev: activityPrev }); activityTick.value++ }
@@ -294,6 +295,7 @@ export const pushLog = id => {
   logs[id] = l; emit('asn:log', { id, log: l })
   if (room) emit('asn:room', { id, cards: hub.st.cards[roomIdOf(id)] ?? [], note: hub.st.note })
 }
+if (!info.shot) startForegroundReread({ screen: pageScreen, relogin: reloginWatch, releases, loadReleases: refreshReleases, syncReads: () => core.syncReads(), readPoll: isPhone })
 const refillViewing = createViewingRefill({
   active: () => ui.active, covered: coveredByList, narrow: () => narrowNow().narrow,
   markRead: id => core.markRead(id), syncHistory: id => core.syncHistory(id), syncReads: () => core.syncReads(),
@@ -301,16 +303,13 @@ const refillViewing = createViewingRefill({
   pushLog, noticeId: NOTICE_ID,
 })
 if (!info.shot) wakeOnForeground(pageScreen, [refillViewing])
-// 群組訊息編號（#1530）點了、那一則還沒載入：opts.toSeq＝要往前補載到哪一則；補完推一次記錄（分開模式的對話視窗經 asn:log 先收到）
 const roomBack = async (id, seq) => { const r = await hub.loadBack(roomIdOf(id), seq); pushLog(id); return r }
-export const loadOlder = (id, opts) => (isRoomChat(id) ? (Number.isInteger(opts?.toSeq) ? roomBack(id, opts.toSeq) : Promise.resolve({ more: false, added: 0 })) : core.loadOlder(id))
-export const tabFriend = id => friends.value.find(f => f.id === id) ?? roomFriends.value.find(f => f.id === id) ?? pendingRows.value.find(f => f.id === id)   // 對話往上捲到頂：載入更舊的信（分開模式的對話視窗經事件請樞紐代跑）
+export const loadOlder = (id, opts) => (opts?.trim ? Promise.resolve({ more: true, added: 0, trimmed: !isRoomChat(id) && core.trimOlder(id) }) : isRoomChat(id) ? (Number.isInteger(opts?.toSeq) ? roomBack(id, opts.toSeq) : Promise.resolve({ more: false, added: 0 })) : core.loadOlder(id))
+export const tabFriend = id => friends.value.find(f => f.id === id) ?? roomFriends.value.find(f => f.id === id) ?? pendingRows.value.find(f => f.id === id)
 
-// 設備大頭貼：節點 → data URL。好友顯示用哪張由 avatar.mjs 的規則決定（AI 視窗一律自動產生；名單外的寄件人用他那台設備的圖）
 export const avatars = ref({})
 core.on('avatars', () => {
   avatars.value = core.avatarMap(); emit('asn:avatars', avatars.value)
-  // 這台自己設定的大頭貼同步給登入畫面的「上次登入」記憶（只在有圖時寫；Rust 端沒登入過就不動）
   const mine = avatars.value[info.node]
   if (isAvatarDataUrl(mine) && mine !== lastSyncedAvatar) { lastSyncedAvatar = mine; void authApi.setLastAvatar(mine).catch(() => {}) }
 })

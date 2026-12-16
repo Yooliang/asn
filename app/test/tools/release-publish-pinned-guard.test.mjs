@@ -24,7 +24,7 @@ const PINNED = {
       SETUP_NODE,
       download('asn-linux-signed', 'signed-in'),
       download('asn-linux-unsigned', 'unsigned-in'),
-      { env: { GH_TOKEN: TOKEN, TAG: '${{ github.ref_name }}' }, run: script(...VERSION_FROM_TAG, 'node release/ci_linux_publish.mjs --version "$version" --signed-dir signed-in --unsigned-dir unsigned-in --index site/public/index.html --latest site/public/update/latest.json --out "$RUNNER_TEMP/linux-site-files"') },
+      { env: { GH_TOKEN: TOKEN, TAG: '${{ github.ref_name }}' }, run: script(...VERSION_FROM_TAG, 'node release/ci_linux_publish.mjs --version "$version" --signed-dir signed-in --unsigned-dir unsigned-in --index site_official/public/index.html --latest site_official/public/update/latest.json --out "$RUNNER_TEMP/linux-site-files"') },
       { uses: 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02', with: { name: 'asn-linux-site-files', path: `${SITE_DIR}/latest.json\n${SITE_DIR}/index.html\n`, 'if-no-files-found': 'error', 'retention-days': '14', overwrite: 'true' } },
     ],
   },

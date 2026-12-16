@@ -1,20 +1,12 @@
-// 「設備詳情」共用元件 AsnDeviceDetail（#1763 C7b-1，規格 U9 後半）：電腦設定（lib/settings/settings-panel.mjs 的 devices 頁）與手機設定（m.html 的設備與帳號頁）都用這一個。
-// 只負責畫與發事件：不碰 Tauri、不存任何東西。改名、永久移除、顯示回來、額度讀取器、允許切換帳號、允許替手機登入的邏輯一行都沒動，仍在各殼：
-//   電腦＝lib/settings/settings-panel.mjs 的 renameStart／renameSave／renameCancel、removeNow、addMinimax、act('device-show'｜'quota-*'｜'acct-allow-switch'｜'known-login-ok')；
-//   手機＝m.js 的 devRenameStart／devRenameSave／devRenameCancel、acctShowBack、acctAskRemove、pressDevUpdate。
-// 電腦與手機的差異只由版面決定（platform-attrs 的 layout，不新增能力名稱）：split＝電腦（細部頁的標頭、身份卡、額度讀取器、連線安全、信任、改名／隱藏／移除各一張卡），
-//   stack＝手機（#2983 重整：平台、ASN、夥伴、指紋、改名／顯示回來／移除，接在同一塊「m-dv-info」裡）。手機的頁面標頭是整個「設備與帳號」頁共用的（列表、確認、進度都用同一條），不屬於詳情，仍在殼裡。
-// 這一張只搬非資安的部分；屬於 C7b-2、仍在殼裡的東西用插槽留位置（插槽原位展開，不多包一層）：
-//   電腦＝「before」插槽（被擋下的提示與重新接受、「工作管理員／詳情」分頁鈕、工作管理員內容）；
-//   手機＝「block」（被擋下的提示與重新接受）、「buddy」（一位夥伴的那一列，列的畫法和點下去做什麼在殼裡）、「fp」（指紋列、確認這支手機）、「after」（Claude 登入失效列、新電腦引導卡、安裝與登入的確認／進度）。
-// 沿用原本的 class。輸入框的值用 v-model（更新事件 update:*），checkbox 沿用原本的 :checked 寫法。
-import { AsnButton, AsnActions, AsnConfirm, AsnHelp } from '../lib/core/ui-kit.mjs'
+import { AsnButton, AsnActions, AsnConfirm, AsnHelp, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { DeviceIdentity, IDENTITY_TEXT } from '../lib/device/device-identity.mjs'
 import { ACTION_TEXT, DETAIL_BUDDIES_SHOWN, DEVICE_DETAIL_TEXT, DEVICE_TEXT, canRemoveRow, canShowBackRow } from '../lib/device/device-order.mjs'
 import { NAME_MAX, deviceNameError } from '../lib/device/device-known.mjs'
 import { REPLACE_TEXT } from '../lib/device/device-replace.mjs'
+import { ADD_TEXT } from '../lib/account/add-device.mjs'
 import { useStack } from './layout.mjs'
 import { AsnDeviceAuth, AsnDeviceTabs, showsAuth } from './device-auth.mjs'
+import { authWant, takeAuthWant } from '../lib/device/auth-jump.mjs'
 import { AsnDeviceBuddy } from './device-buddy.mjs'
 import { AsnDeviceDesk } from './device-desk.mjs'
 import { AsnPageHead } from './page-head.mjs'
@@ -23,38 +15,43 @@ export const DEVICE_DETAIL_LAYOUTS = Object.freeze(['split', 'stack'])
 
 export const AsnDeviceDetail = {
   name: 'AsnDeviceDetail',
-  components: { AsnButton, AsnActions, AsnConfirm, AsnHelp, DeviceIdentity, AsnDeviceAuth, AsnDeviceTabs, AsnDeviceBuddy, AsnDeviceDesk, AsnPageHead },
+  components: { AsnButton, AsnStatus, AsnActions, AsnConfirm, AsnHelp, DeviceIdentity, AsnDeviceAuth, AsnDeviceTabs, AsnDeviceBuddy, AsnDeviceDesk, AsnPageHead },
   props: {
-    dev: { type: Object, required: true },                                     // 這台設備（device-state 算出來的一列：key、label、identity、self、online、hidden、phone、kind、reportNote…；手機另有 platform、cloud、asnVersion、buddies，見 mobile-acct.mjs 的 acctDeviceTree）
-    layout: { type: String, default: 'split' },                                // split＝電腦、stack＝手機（填別的值一律當 split）
-    known: { type: Object, default: null },                                    // 這台認得的紀錄（殼算：joinKnown 的 byNode；電腦的信任與連線安全、手機的指紋區與第一次見到用）
-    deviceFp: { type: String, default: '' },                                   // 電腦：指紋（本機看自己的、別台看認得的；沒有就不畫那一列）
-    knownSt: { type: Object, default: null },                                  // 電腦：st.known（busy、error、renameError）
-    quota: { type: Object, default: null },                                    // 電腦：st.quotaReaders（額度讀取器；只有這台電腦才畫）
-    quotaText: { type: Object, default: () => ({}) },                          // 電腦：額度讀取器的字（lib/account/quota-readers.mjs 的 QUOTA_TEXT，殼傳進來，元件不自己 import 後台）
-    accounts: { type: Object, default: null },                                 // 電腦：st.accounts（允許別台設備替這台切換帳號）
-    guided: { type: Boolean, default: false },                                 // 手機：新電腦引導卡正在顯示
-    asnUpdate: { type: Object, default: null },                                // 版本下面那一行與「更新」鈕（殼算，見 lib/update/device-update.mjs）；null＝只寫版本
-    avatarOf: { type: Function, default: null },                               // 夥伴列的頭像網址（殼給：一位夥伴 → 網址）；沒給就畫預設頭像
+    dev: { type: Object, required: true },
+    layout: { type: String, default: 'split' },
+    known: { type: Object, default: null },
+    deviceFp: { type: String, default: '' },
+    knownSt: { type: Object, default: null },
+    quota: { type: Object, default: null },
+    quotaText: { type: Object, default: () => ({}) },
+    accounts: { type: Object, default: null },
+    guided: { type: Boolean, default: false },
+    asnUpdate: { type: Object, default: null },
+    avatarOf: { type: Function, default: null },
     pane: { type: String, default: '' },
     extraTabs: { type: Boolean, default: false },
     head: { type: Object, default: null },
-    askRemove: { type: Boolean, default: false },                              // 電腦：永久移除的二次確認正在顯示
-    renaming: { type: Boolean, default: false },                               // 改名輸入框正在顯示
-    nameModel: { type: String, default: '' },                                  // 改名輸入框的字（v-model:name-model）
-    nameHint: { type: String, default: '' },                                   // 名字不合規則的提示（電腦 renameErr、手機 dnHint）
-    renameFail: { type: String, default: '' },                                 // 電腦：改名失敗（st.known.renameError，顯示在身份卡）
-    nameErr: { type: String, default: '' },                                    // 手機：改名失敗（dn.err，顯示在輸入框下）
-    nameBusy: { type: Boolean, default: false },                               // 手機：改名處理中（dn.busy）
-    renameTexts: { type: Object, default: () => ({}) },                        // 手機：改名那一塊的字 { label、hint、save、cancel }（殼傳 mobile-known-peers 的 TEXT，元件不自己 import 手機專用的檔）
-    error: { type: String, default: '' },                                      // 殼的錯誤（電腦 st.known.error、手機 kp.error）
-    knownError: { type: String, default: '' },                                 // 手機：認得的電腦清單讀不到的原因（kp.listError）
-    note: { type: String, default: '' },                                       // 手機：顯示給這台自己的提示（vp.note，殼只在 vp.noteOwn 時才傳）
-    mmOpenModel: { type: Boolean, default: false },                            // 電腦：「加入帳號」按下去才展開輸入欄（v-model:mm-open-model）
-    mmEmailModel: { type: String, default: '' },                               // 電腦：MiniMax 信箱輸入（v-model:mm-email-model）
-    mmKeyModel: { type: String, default: '' },                                 // 電腦：MiniMax 金鑰輸入（v-model:mm-key-model）；送出就清空，不進設定頁快照
+    askRemove: { type: Boolean, default: false },
+    renaming: { type: Boolean, default: false },
+    revocable: { type: Boolean, default: false },
+    askRevoke: { type: Boolean, default: false },
+    revokeBusy: { type: Boolean, default: false },
+    revokeNote: { type: String, default: '' },
+    revokeKind: { type: String, default: 'fail' },
+    nameModel: { type: String, default: '' },
+    nameHint: { type: String, default: '' },
+    renameFail: { type: String, default: '' },
+    nameErr: { type: String, default: '' },
+    nameBusy: { type: Boolean, default: false },
+    renameTexts: { type: Object, default: () => ({}) },
+    error: { type: String, default: '' },
+    knownError: { type: String, default: '' },
+    note: { type: String, default: '' },
+    mmOpenModel: { type: Boolean, default: false },
+    mmEmailModel: { type: String, default: '' },
+    mmKeyModel: { type: String, default: '' },
   },
-  emits: ['back', 'act', 'pane', 'rename-start', 'rename-save', 'rename-cancel', 'show-back', 'remove-ask', 'remove-yes', 'remove-no', 'mm-add', 'asn-update', 'buddy', 'update:nameModel', 'update:mmOpenModel', 'update:mmEmailModel', 'update:mmKeyModel'],
+  emits: ['back', 'act', 'pane', 'rename-start', 'rename-save', 'rename-cancel', 'show-back', 'remove-ask', 'remove-yes', 'remove-no', 'revoke-ask', 'revoke-yes', 'revoke-no', 'mm-add', 'asn-update', 'buddy', 'update:nameModel', 'update:mmOpenModel', 'update:mmEmailModel', 'update:mmKeyModel'],
   setup(props, { emit }) {
     const { computed, ref, watch } = globalThis.Vue
     const stack = useStack(props)
@@ -75,8 +72,10 @@ export const AsnDeviceDetail = {
     const current = computed(() => props.pane || (picked.value === 'auth' && authShown.value ? 'auth' : 'info'))
     const pick = v => { picked.value = v; emit('pane', v) }
     watch(() => props.dev.key, () => { allShown.value = false; picked.value = 'info' })
+    const want = authWant()
+    watch(() => [want.wantedDevice, props.dev.key, authShown.value], () => { if (takeAuthWant(want, props.dev.key, authShown.value)) pick('auth') }, { immediate: true })
     const shownBuddies = computed(() => (allShown.value ? props.dev.buddies ?? [] : (props.dev.buddies ?? []).slice(0, DETAIL_BUDDIES_SHOWN)))
-    return { stack, act, renameText, mmOpen, mmEmail, mmKey, curCanRemove, curCanShowBack, dnBad, asnShown, buddiesShown, fingerShown, allShown, shownBuddies, authShown, current, pick, BUDDIES_SHOWN: DETAIL_BUDDIES_SHOWN, IDENTITY_TEXT, ACTION_TEXT, DEVICE_DETAIL_TEXT, DEVICE_TEXT, NAME_MAX, deviceNameError }
+    return { ADD_TEXT, stack, act, renameText, mmOpen, mmEmail, mmKey, curCanRemove, curCanShowBack, dnBad, asnShown, buddiesShown, fingerShown, allShown, shownBuddies, authShown, current, pick, BUDDIES_SHOWN: DETAIL_BUDDIES_SHOWN, IDENTITY_TEXT, ACTION_TEXT, DEVICE_DETAIL_TEXT, DEVICE_TEXT, NAME_MAX, deviceNameError }
   },
   template: `<section class="dv-dev" v-if="!stack" :aria-label="dev.identity.title">
       <div class="dv-dev-h">
@@ -109,11 +108,14 @@ export const AsnDeviceDetail = {
             <asn-button @click="$emit('rename-start')">{{ ACTION_TEXT.rename }}</asn-button>
             <template v-if="!dev.self">
               <asn-button v-if="curCanShowBack && !askRemove" @click="$emit('show-back')">{{ DEVICE_TEXT.showBack }}</asn-button>
-              <asn-button state="danger" v-if="!askRemove" :disabled="!curCanRemove" @click="$emit('remove-ask')">{{ DEVICE_TEXT.remove }}</asn-button>
+              <template v-if="!dev.cloudOnly"><asn-button state="danger" v-if="!askRemove" :disabled="!curCanRemove" @click="$emit('remove-ask')">{{ DEVICE_TEXT.remove }}</asn-button></template>
+              <asn-button state="danger" class="dv-revoke" v-if="revocable && !askRevoke" :disabled="revokeBusy" @click="$emit('revoke-ask')">{{ ADD_TEXT.revoke }}</asn-button>
             </template>
           </div>
-          <small class="dvid-why" v-if="!dev.self && !curCanRemove">{{ ACTION_TEXT.removeOnline }}</small>
-          <asn-confirm v-if="askRemove" danger :text="DEVICE_TEXT.confirmRemove(dev.identity.title)" :yes="DEVICE_TEXT.removeYes" :no="DEVICE_TEXT.cancel" @yes="$emit('remove-yes')" @no="$emit('remove-no')"></asn-confirm>
+          <small class="dvid-why" v-if="!dev.self && !dev.cloudOnly && !curCanRemove">{{ ACTION_TEXT.removeOnline }}</small>
+          <asn-confirm v-if="revocable && askRevoke" danger :text="ADD_TEXT.revokeConfirm(dev.identity.title)" :yes="ADD_TEXT.revoke" :no="ADD_TEXT.cancel" :busy="revokeBusy" @yes="$emit('revoke-yes')" @no="$emit('revoke-no')"></asn-confirm>
+          <asn-status v-if="revocable && revokeNote" :kind="revokeKind" :text="revokeNote"></asn-status>
+          <asn-confirm v-if="askRemove" danger :text="DEVICE_TEXT.confirmRemove(dev.identity.title) + (revocable ? ADD_TEXT.removeKeeps : '')" :yes="DEVICE_TEXT.removeYes" :yes-off="!curCanRemove" :no="DEVICE_TEXT.cancel" @yes="$emit('remove-yes')" @no="$emit('remove-no')"></asn-confirm>
           <p class="pair-warn" v-if="error" role="alert">{{ error }}</p>
         </div>
       </div>
@@ -157,7 +159,7 @@ export const AsnDeviceDetail = {
         <p class="m-err" v-if="note" role="alert">{{ note }}</p>
         <slot name="after"></slot>
         <template v-if="knownSt"><asn-device-desk :dev="dev" :known="known" :device-fp="deviceFp" :known-st="knownSt" :quota="quota" :quota-text="quotaText" :accounts="accounts" v-model:mm-open-model="mmOpen" v-model:mm-email-model="mmEmail" v-model:mm-key-model="mmKey" @act="act" @mm-add="$emit('mm-add')"></asn-device-desk></template>
-        <div data-toast-anchor="foot">
+        <div>
           <form class="m-known-edit" v-if="renaming" @submit.prevent="$emit('rename-save')">
             <input class="m-input" type="text" :maxlength="NAME_MAX" autocomplete="off" v-model="renameText" :aria-label="renameTexts.label" />
             <small class="m-fine">{{ renameTexts.hint }}</small>
@@ -168,10 +170,13 @@ export const AsnDeviceDetail = {
           <div class="m-dv-btns m-dv-actions" v-else>
             <button class="m-dv-refresh" type="button" :disabled="nameBusy" @click="$emit('rename-start')">{{ ACTION_TEXT.rename }}</button>
             <button type="button" class="m-dv-refresh" v-if="curCanShowBack" @click="$emit('show-back')">{{ DEVICE_TEXT.showBack }}</button>
-            <button type="button" class="m-dv-refresh m-dv-danger" v-if="!dev.self" :disabled="!curCanRemove" @click="$emit('remove-ask')">{{ DEVICE_TEXT.remove }}</button>
-            <asn-help v-if="!dev.self && !curCanRemove" :key="dev.key" :text="ACTION_TEXT.removeAfterOffline"></asn-help>
+            <template v-if="!dev.cloudOnly"><button type="button" class="m-dv-refresh m-dv-danger" v-if="!dev.self" :disabled="!curCanRemove" @click="$emit('remove-ask')">{{ DEVICE_TEXT.remove }}</button></template>
+            <asn-button state="danger" class="dv-revoke" v-if="revocable && !askRevoke" :disabled="revokeBusy" @click="$emit('revoke-ask')">{{ ADD_TEXT.revoke }}</asn-button>
+            <asn-help v-if="!dev.self && !dev.cloudOnly && !curCanRemove" :key="dev.key" :text="ACTION_TEXT.removeAfterOffline"></asn-help>
           </div>
-          <asn-confirm v-if="askRemove" danger :text="DEVICE_TEXT.confirmRemove(dev.identity.title)" :yes="DEVICE_TEXT.removeYes" :no="DEVICE_TEXT.cancel" @yes="$emit('remove-yes')" @no="$emit('remove-no')"></asn-confirm>
+          <asn-confirm v-if="askRemove" danger :text="DEVICE_TEXT.confirmRemove(dev.identity.title) + (revocable ? ADD_TEXT.removeKeeps : '')" :yes="DEVICE_TEXT.removeYes" :yes-off="!curCanRemove" :no="DEVICE_TEXT.cancel" @yes="$emit('remove-yes')" @no="$emit('remove-no')"></asn-confirm>
+          <asn-confirm v-if="revocable && askRevoke" danger :text="ADD_TEXT.revokeConfirm(dev.identity.title)" :yes="ADD_TEXT.revoke" :no="ADD_TEXT.cancel" :busy="revokeBusy" @yes="$emit('revoke-yes')" @no="$emit('revoke-no')"></asn-confirm>
+          <asn-status v-if="revocable && revokeNote" :kind="revokeKind" :text="revokeNote"></asn-status>
           <p class="m-err" v-if="error && !(fingerShown && !known && error === knownError)" role="alert">{{ error }}</p>
         </div>
       </div>

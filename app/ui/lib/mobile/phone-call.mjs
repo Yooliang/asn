@@ -19,14 +19,14 @@ export function createHangUpOnBack({ history, blocked, ensureRecord }) {
   }
 }
 
-export function createPhoneCallApi({ shell, send, reactive, log, holdBack }) {
+export function createPhoneCallApi({ shell, send, reactive, log, holdBack, lang }) {
   if (!shell?.call?.available()) return null
   return {
     phaseText: MOBILE_PHASE_TEXT,
     holdBack,
     keepAwake: on => shell.keepAwake(on),
     newCall: ({ hints, friendId }) => createMobileCall({
-      hints, native: shell.call, reactive, log,
+      hints, lang, native: shell.call, reactive, log,
       send: async (text, opts) => { const r = await send(friendId(), text, opts); if (!r.ok) throw new Error(r.error || '寄信失敗') },
     }),
   }

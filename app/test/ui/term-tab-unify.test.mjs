@@ -11,7 +11,7 @@ import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../h
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8')
 const html = read('ui/pages/list/list.html')
-const pane = html.slice(html.indexOf('<div class="pane term-pane"'), html.indexOf('<!-- 指引、設定的聊天窗'))
+const pane = html.slice(html.indexOf('<div class="pane term-pane"'), html.indexOf('<template v-for="k in PANEL_KINDS"'))
 const compose = pane.slice(pane.indexOf('<div class="tp-compose"'))
 
 test('終端分頁：自己開的分頁有 term-view，舊輸入框只在接手來的窗格出現', () => {
@@ -55,15 +55,14 @@ test('終端分頁：上方掛和夥伴對話同一個功能列，自己開的�
   assert.ok(bar.includes('props.blocked?.[s.key]') && bar.includes('lite.value'), '簡版不向後端查詢')
 })
 
-test('#910 管理選單：自己開的分頁有「關閉視窗」，接手窗格沒有', () => {
+test('#910 管理選單：自己開的分頁有「關閉終端」，接手窗格沒有', () => {
   assert.deepEqual(termManageItems({ id: '4', title: 'agy #4' }).map(i => i.key), [TERM_CLOSE_KEY])
   assert.equal(termManageItems({ id: '4', adopted: true }).length, 0)
   assert.equal(termManageItems(null).length, 0)
 })
 
-test('#910 關閉視窗：先確認（取消不呼叫），確認後用正確的編號呼叫 termStop；失敗給使用者看得懂的話', async () => {
+test('#910 關閉終端：先確認（取消不呼叫），確認後用正確的編號呼叫 termStop；失敗給使用者看得懂的話', async () => {
   const js = jsSource('ui/pages/list/list.js'), html2 = read('ui/pages/list/list.html')
-  // 選單只會打開確認框，不會直接呼叫 termStop；真的呼叫只在確認鈕的流程裡
   const open = js.slice(js.indexOf('function onTermBarOp'), js.indexOf('function termCloseCancel'))
   assert.ok(open.includes('open: true') && !open.includes('termStop') && !open.includes('closeTermRun'), '選單只開確認框')
   assert.match(js.slice(js.indexOf('async function termCloseConfirm')), /^async function termCloseConfirm[\s\S]*?closeTermRun\(localTermApi, row\)[\s\S]*?termPoller\?\.tickNow\(\)/, '確認後關閉並刷新清單')

@@ -17,6 +17,7 @@ export const SECRET_NAMES = {
   '.github/workflows/asn-release-linux.yml': ['ASN_SITE_RECORD_KEY', 'TAURI_SIGNING_PRIVATE_KEY', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD'],
   '.github/workflows/asn-release-android.yml': ['ASN_GOOGLE_SERVICES_JSON', 'ASN_PLAY_SA_JSON_B64', 'ASN_PLAY_UPLOAD_JKS', 'ASN_PLAY_UPLOAD_PASSWORD'],
   '.github/workflows/site-deploy.yml': ['FIREBASE_SERVICE_ACCOUNT_ASNMESSENGER'],
+  '.github/workflows/download-deploy.yml': ['FIREBASE_SERVICE_ACCOUNT_ASNMESSENGER'],
 }
 export const allowedSecrets = file => SECRET_NAMES[file] ?? []
 

@@ -4,7 +4,6 @@ import fs from 'node:fs'
 import { runAcctSwitch } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { SWITCH_CANCELLED_DETAIL, SWITCH_CANCEL_TEXT, SWITCH_NOT_TAKEN_TEXT, cancelFailText, createSwitchTracker, switchResultOf, switchRowKey } from '../../ui/lib/account/switch-result.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
-import { jsSource } from '../helpers/js-module.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../../../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const ID = 'S1'
@@ -123,8 +122,6 @@ test('接線：出口 android_acct_cancel（只帶編號）、手機傳輸有 ac
   try { m = await import(`../../ui/lib/core/tauri.mjs?cancel=${Date.now()}`) } finally { globalThis.__TAURI__ = saved }
   await m.makeMobileAccountApi().cancel('i1')
   assert.deepEqual(calls, [['android_acct_cancel', { id: 'i1' }]])
-  assert.ok(jsSource('ui/pages/m/m.js').includes('acctCancel: id => mobileAccountApi.cancel(id)'))
-  assert.ok(jsSource('ui/pages/m/m.js').includes("note(u.note ?? '', u.cancel ?? null)"))
   const lib = srcModule('lib.rs')
   const handler = /#\[cfg\(not\(desktop\)\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)
   assert.ok(handler[1].includes('android::android_acct_cancel'))

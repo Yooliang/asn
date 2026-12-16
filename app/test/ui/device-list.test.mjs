@@ -11,7 +11,7 @@ import { AsnDeviceList, AsnDeviceRow, DEVICE_LIST_LAYOUTS } from '../../ui/parts
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { ATTRS_ANDROID, ATTRS_DESKTOP } from '../../ui/shells/platform-attrs.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
-import { mountComponent, assertNoEl } from '../helpers/render.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const settle = async (m, n = 4) => { for (let i = 0; i < n; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
@@ -28,22 +28,22 @@ const DEVICES = () => [
 ]
 const mountDesk = (devices = DEVICES(), props = {}) => mountComponent(SettingsPanel, { st: { devices, accounts: ACCT }, meAv: '', catKey: 'devices', ...props })
 
-// 手機殼：用 m.html 裡真的那一段標籤；處理函式換成記錄呼叫的假函式（真的處理函式在 m.js，由 device-list-page 等測試掃原始碼守）
-const HTML = read('../../ui/pages/m/m.html')
-const TAG = /<asn-device-list[\s\S]*?<\/asn-device-list>/.exec(HTML)?.[0]
+const PANEL = read('../../ui/lib/settings/settings-panel.mjs')
+const TAG = /<asn-device-list[\s\S]*?<\/asn-device-list>/.exec(PANEL)?.[0]
 const phoneHost = ({ drag, removed, devs = DEVICES().filter(d => !d.removed) } = {}) => {
   const calls = []
   const rec = name => (...a) => { calls.push([name, ...a.map(x => (x && x.type ? `事件:${x.type}` : x))]) }
   const Host = {
     components: { AsnDeviceList },
     setup() {
-      const { reactive } = globalThis.Vue
       return {
-        deviceListLayout: ATTRS_ANDROID.layout, acctDevs: devs, acctDrag: drag ?? reactive({ key: '', over: '', after: false }),
-        removedBlock: removed ?? { count: 0, items: [] }, acctRowLine: d => `${d.kind} · ${d.online ? '在線' : '離線中'}`,
-        acctRowFp: d => (d.phone ? { kind: 'confirmed', label: '指紋已確認' } : null), acctRowBlocked: d => d.key === 'W',
-        KNOWN_TEXT: { blockedTag: '已擋下', forgetNote: '忘記後下次連線要重新確認。' }, kp: { busy: false },
-        openAcctInfo: rec('open'), gripDown: rec('down'), gripMove: rec('move'), gripUp: rec('up'), gripCancel: rec('cancel'), gripKey: rec('key'), acctRestore: rec('restore'), forgetKnown: rec('forget'),
+        deviceListLayout: ATTRS_ANDROID.layout, devs, dragKey: drag?.key ?? '', overKey: drag?.over ?? '', overAfter: drag?.after ?? false,
+        removed: removed ?? { count: 0, items: [] }, rowLine: d => `${d.kind} · ${d.online ? '在線' : '離線中'}`,
+        deskRowFp: d => (d.phone ? { kind: 'confirmed', label: '指紋已確認' } : null), deskRowBlocked: d => d.key === 'W',
+        KNOWN: { blockedTag: '已擋下' }, st: { known: { busy: false } },
+        openInfo: rec('open'), dragStart: rec('dragstart'), dragOver: rec('dragover'), drop: rec('drop'), clearDrag: rec('dragend'),
+        gripDown: rec('down'), gripMove: rec('move'), gripUp: rec('up'), gripCancel: rec('cancel'), gripKey: rec('key'),
+        act: rec('act'), forget: { ask: rec('forget') },
       }
     },
     template: `<div>${TAG}</div>`,
@@ -82,18 +82,17 @@ test('版面接線（手機）：真的掛載 m.html 的標籤，畫出 stack �
     assert.ok(rows.slice(1).every(r => r.querySelector('button.m-dv-grip')), '其他每列都有把手')
     assert.equal(m.findAll('.m-dv-detail').length, 4)
     assert.ok(m.find('details.m-dv-removed') && m.findAll('li.m-dv-removed-row').length === 2)
-    assert.ok(m.find('details.m-dv-removed p.m-fine'), '有「忘記」那種列時，底下有說明')
   } finally { m.unmount() }
 })
 test('殼的接線字面：電腦取 ATTRS_DESKTOP.layout（split）、手機取 ATTRS_ANDROID.layout（stack）；m.html 傳 :layout，且不再有自己刻的設備列樣板', () => {
   assert.equal(ATTRS_DESKTOP.layout, 'split'); assert.equal(ATTRS_ANDROID.layout, 'stack')
   assert.deepEqual([...DEVICE_LIST_LAYOUTS], ['split', 'stack'])
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /const deviceListLayout = panelLayout/)
-  assert.match(jsSource('ui/pages/m/m.js'), /const deviceListLayout = ATTRS_ANDROID\.layout/)
+  assert.match(read('../../ui/lib/roster/narrow-settings.mjs'), /export const NARROW_PANEL_LAYOUT = 'stack'/)
   assert.match(TAG, /\s:layout="deviceListLayout"/, '元件預設是 split，手機沒傳 :layout 會靜默畫成電腦版面')
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /<asn-device-list :layout="deviceListLayout"/)
-  assert.equal((HTML.match(/m-dv-row|m-dv-removed|m-dv-list/g) || []).length, 0, 'm.html 不再有自己刻的設備列樣板')
-  assert.equal((HTML.match(/<asn-device-list[\s>]/g) || []).length, 1)
+  assert.equal((read('../../ui/pages/list/list.html').match(/m-dv-row|m-dv-removed|m-dv-list/g) || []).length, 0, 'list.html 不再有自己刻的設備列樣板')
+  assert.equal((PANEL.match(/<asn-device-list[\s>]/g) || []).length, 1)
   const desk = read('../../ui/lib/settings/settings-panel.mjs')
   assert.equal((desk.match(/class="dv-row|dv-removed-row|class="dv-list"/g) || []).length, 0, 'settings-panel 不再有自己刻的設備列樣板')
 })
@@ -233,7 +232,7 @@ test('已永久移除（手機）：m.html 的標籤把恢復與忘記接到 acc
     await settle(m)
     await m.trigger(m.findByText('恢復'), 'click'); await m.trigger(m.findByText('忘記'), 'click')
     await m.trigger(m.findAll('.m-dv-detail')[1], 'click')
-    assert.deepEqual(calls, [['restore', 'X'], ['forget', 'Y'], ['open', 'W']])
+    assert.deepEqual(calls, [['act', 'device-restore', 'X'], ['forget', { node: 'Y' }], ['open', 'W']])
   } finally { m.unmount() }
 })
 test('點「詳情」（電腦、手機）：送 open 並帶那一列的 key；電腦不讓點擊往上冒', async () => {

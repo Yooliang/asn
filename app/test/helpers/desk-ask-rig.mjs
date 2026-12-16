@@ -41,10 +41,10 @@ export function fakes({ chooseError = '' } = {}) {
   return { seen, world, local, remote }
 }
 
-export function start(t, { friend = mine, roster = null, signedIn = () => true, covered = () => false, termOn = false, hands = false } = {}) {
+export function start(t, { friend = mine, roster = null, signedIn = () => true, covered = () => false, termOn = false, hands = false, entry = false } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() })
   const f = fakes()
-  const said = [], toggled = [], offs = [], bells = []
+  const said = [], toggled = [], offs = [], bells = [], opened = []
   const hub = { on: (evt, fn) => { if (evt === 'relay-bell') bells.push(fn) } }
   const pane = { termBar: { ready: true, on: termOn }, toggleTerm: () => toggled.push(1), scrollDown: () => {} }
   const win = { shown: true }
@@ -58,7 +58,7 @@ export function start(t, { friend = mine, roster = null, signedIn = () => true, 
     setup() {
       current = globalThis.Vue.shallowRef(friend)
       list = globalThis.Vue.shallowRef(roster)
-      ask = createDeskAsk({ friend: () => current.value, friends: () => list.value ?? [current.value], selfNode: () => 'me', signedIn, screen, pane: () => pane, local: f.local, remote: f.remote, say: x => said.push(x), hub, hands })
+      ask = createDeskAsk({ friend: () => current.value, friends: () => list.value ?? [current.value], selfNode: () => 'me', signedIn, screen, pane: () => pane, local: f.local, remote: f.remote, say: x => said.push(x), hub, hands, entry: entry ? { shownId: () => current.value?.id ?? '', open: id => opened.push(id) } : null })
       return () => null
     },
   })
@@ -67,5 +67,5 @@ export function start(t, { friend = mine, roster = null, signedIn = () => true, 
   const bell = async p => { for (const fn of bells) fn(p); await flush() }
   const show = async next => { current.value = next; await flush() }
   const rosterIs = async next => { list.value = next; await flush() }
-  return { ...f, ask, said, toggled, tick, bell, show, rosterIs, win }
+  return { ...f, ask, said, toggled, opened, tick,bell, show, rosterIs, win }
 }

@@ -14,8 +14,8 @@ import { SiteFilesError, SITE_BASE, compareVersions, fetchOnlineLatest, versionN
 import { keepSameVersionLinux } from './linux_latest_lib.mjs'
 
 export const MAX_TRIES = 3
-export const SITE_FILES = ['site/public/update/latest.json', 'site/public/index.html']
-const SRC_NAMES = { 'site/public/update/latest.json': 'latest.json', 'site/public/index.html': 'index.html' }
+export const SITE_FILES = ['site_official/public/update/latest.json', 'site_official/public/index.html']
+const SRC_NAMES = { 'site_official/public/update/latest.json': 'latest.json', 'site_official/public/index.html': 'index.html' }
 const BOT = { name: 'github-actions[bot]', email: '41898282+github-actions[bot]@users.noreply.github.com' }
 const VERSION_RE = /^\d+\.\d+\.\d+$/
 

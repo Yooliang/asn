@@ -36,6 +36,5 @@ export default {
   source,
   scenarios: [
     { name: 'list-tall-photo', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, bar: 'offline', photoMsg: true }, ready: '#app.win .actionbar', probe: { tallPhoto: true }, shot: 'list-tall-photo.png' },
-    { name: 'm-tall-photo', page: 'pages/m/m.html', width: 412, height: 915, state: { signedIn: true, mbar: 'offline', photoMsg: true }, ready: '#app.m .m-chat .chatpane', probe: { tallPhoto: true }, shot: 'm-tall-photo.png' },
   ],
 }

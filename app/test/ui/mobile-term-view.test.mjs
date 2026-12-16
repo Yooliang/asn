@@ -3,30 +3,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
-import { injectSource, tableFor, SCENARIOS, mtermviewFrames } from '../smoke/smoke-lib.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { injectSource, mtermviewFrames } from '../smoke/smoke-lib.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
-const tag = (src, start) => { const i = src.indexOf(start); assert.ok(i >= 0, `找不到 ${start}`); return src.slice(i, src.indexOf('</chat-pane>', i)) }
-
-test('m.html：對話分頁的 chat-pane 給看畫面三樣，打字只接手機那一份（#1378）', () => {
-  const html = read('../../ui/pages/m/m.html')
-  const t = tag(html, '<chat-pane v-if="chatFriend"')
-  assert.match(t, /:view-active="nav\.tab === 'chats'"/, '在對話分頁上就是正在看那一則（#1438）')
-  assert.match(t, /:self-node="selfNode"/)
-  assert.match(t, /:remote-view-api="mobileRemoteViewApi"/)
-  // remote-input-api 只准接 mobileRemoteInputApi（發起前會先過本人確認）
-  const inputs = [...html.matchAll(/:remote-input-api="([^"]*)"/g)].map(m => m[1])
-  assert.deepEqual(inputs, ['mobileRemoteInputApi'], '只有對話分頁那一個、只接手機那一份')
-  assert.match(t, /:remote-input-api="mobileRemoteInputApi"/)
-  const notice = html.match(/<asn-notice-page\b[\s\S]*?<\/asn-notice-page>/)?.[0]
-  assert.ok(notice, '找得到手機的通知頁')
-  assert.doesNotMatch(notice + read('../../ui/parts/notice-page.mjs'), /remote-view-api|remote-input-api|remoteViewApi|remoteInputApi/, '通知分頁不看終端也不打字')
-  assert.match(read('../../ui/pages/m/m.js'), /mobileRemoteViewApi/)
-  assert.match(read('../../ui/pages/m/boot.mjs'), /remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: opsTransport \} = transportsFor\(capsAndroid\)/, '手機的看畫面與打字從依能力挑傳輸取（#3185），不直接 import 手機那份')
-})
 
 const TOKEN = 'a'.repeat(64)
-// 假的 Rust：認得的電腦列表、發打字憑證、發起。peers 給 null 表示列表讀不到
 const fakeRust = ({ peers = [{ node: 'H', name: '家用機', confirmed: true }], token = TOKEN } = {}) => {
   const calls = []
   const invoke = async (cmd, args) => {
@@ -159,23 +140,6 @@ test('冒煙假 Tauri：listen 記下回呼，指令呼叫後依序送出 __emit
   assert.equal(g.__smokeListeners['term-view-remote-frame'].length, 0)
 })
 
-test('冒煙情境：五個手機看終端情境帶齊假指令與假的本人確認（ok／cancel／no_lock）', () => {
-  const names = SCENARIOS.filter(s => s.name.startsWith('m-term-view')).map(s => s.name)
-  assert.deepEqual(names, ['m-term-view', 'm-term-view-360', 'm-term-view-big', 'm-term-view-land', 'm-term-view-cancel', 'm-term-view-nolock', 'm-term-view-late'])
-  // 橫向（915×412）：曾經終端被擠成 0，探針斷言終端至少半個螢幕高
-  const land = SCENARIOS.find(s => s.name === 'm-term-view-land')
-  assert.equal(land.width, 915)
-  assert.equal(land.height, 412)
-  const t = tableFor(SCENARIOS.find(s => s.name === 'm-term-view'))
-  assert.equal(t.term_view_remote_available, true)
-  assert.equal(t.term_view_remote_start.id, 'v1')
-  assert.ok(t.term_view_remote_start.expires_s > Date.now() / 1000)
-  assert.ok(t.__emitOn.term_view_remote_start.length >= 2)
-  assert.equal(t.__confirmViewer, 'ok')
-  assert.equal(tableFor(SCENARIOS.find(s => s.name === 'm-term-view-cancel')).__confirmViewer, 'cancel')
-  assert.equal(tableFor(SCENARIOS.find(s => s.name === 'm-term-view-nolock')).__confirmViewer, 'no_lock')
-})
-
 const viewRust = calls => async (cmd, args) => {
   if (cmd === 'android_known_token') return TOKEN
   if (cmd === 'term_view_remote_granted') return false
@@ -215,21 +179,15 @@ test('mobileRemoteViewApi：沒有本次畫面授權時，發起都先本人確�
 })
 
 test('守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', () => {
-  // m.js、m.html 裡出現的 remoteViewApi 一律要是 mobileRemoteViewApi（註解除外）
   const strip = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/.*$/gm, '').replace(/<!--[\s\S]*?-->/g, '')
-  // 手機頁：m.js、m.html，以及 ui/lib 下所有 mobile*.mjs（mobile-remote-view.mjs 本身除外：只有它能包裝電腦版的 available／pause／stop）
-  // lib 搬進分組資料夾後（#2479 畫面批）：搬前掃 ui/lib/ 這一層，現在掃每個分組資料夾 lib/<組>/ 這一層（拆檔資料夾不掃，和搬前一樣）
-  // lib 這一層另有直接放的檔（partner-id.mjs 等），只掃分組資料夾
   const mobileLibs = fs.readdirSync(new URL('../../ui/lib/', import.meta.url), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name).flatMap(g => fs.readdirSync(new URL(`../../ui/lib/${g}/`, import.meta.url)).filter(x => /^mobile.*\.mjs$/.test(x) && x !== 'mobile-remote-view.mjs').map(x => `../../ui/lib/${g}/${x}`))
   assert.ok(mobileLibs.length >= 5, '有找到手機的模組')
-  for (const f of ['../../ui/pages/m/m.js', '../../ui/pages/m/m.html', ...mobileLibs]) {
+  for (const f of [...mobileLibs]) {
     const code = strip(read(f))
-    // 大小寫有別：mobileRemoteViewApi（大寫 R）不會被 \bremoteViewApi 比到
     assert.equal([...code.matchAll(/\bremoteViewApi\b/g)].length, 0, `${f} 直接用了 remoteViewApi`)
     assert.doesNotMatch(code, /from '\.\.\/\.\.\/lib\/core\/tauri\.mjs'[^\n]*\bremoteViewApi\b/, `${f} 不能從 tauri.mjs 匯入 remoteViewApi`)
   }
-  // 打字也一樣（#1378）：m.js、m.html、mobile*.mjs 不准引用電腦版的 remoteInputApi（大寫 I 的 mobileRemoteInputApi 不會被比到）
-  for (const f of ['../../ui/pages/m/m.js', '../../ui/pages/m/m.html', ...mobileLibs]) {
+  for (const f of [...mobileLibs]) {
     const code = strip(read(f))
     assert.equal([...code.matchAll(/\bremoteInputApi\b/g)].length, 0, `${f} 直接用了 remoteInputApi`)
     assert.doesNotMatch(code, /\.\.\.remoteInputApi/, `${f} 不能展開 remoteInputApi`)

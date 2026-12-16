@@ -15,6 +15,8 @@ import { fileURLToPath } from 'node:url'
 import { isMainScript } from '../build/lib/root.mjs'
 import { spawnSync } from 'node:child_process'
 import { startViaWmi } from './auto_publish_start.mjs'
+import { releasePrRound } from './release_pr_launch.mjs'
+import { autoReleaseRound } from './release_auto.mjs'
 import { checkTagRefs, spawnAncestorProbe, notOnRefsDetail, baseRefOfTag, RELEASE_LINE_ENABLED } from './release_line.mjs'
 import { checkAlive, writeHeartbeat, installStopHandlers } from './auto_publish_alive.mjs'
 import { decide, applyResult, seed, acknowledge, compareVersions, validateState, STALE_MS } from './auto_publish_core.mjs'
@@ -38,23 +40,23 @@ export const WORKFLOWS = [
   { platform: 'desktop', file: 'asn-release.yml', re: /^v(\d+\.\d+\.\d+)$/ },
   { platform: 'linux', file: 'asn-release-linux.yml', re: /^linux-v(\d+\.\d+\.\d+)$/ },
 ]
-export const SITE_FILES = ['site/public/index.html', 'site/public/update/latest.json']
-// 不放 %LOCALAPPDATA%/ASN（安裝資料夾，重裝會被清）也不放 ~/.asn；放專用資料夾
+export const SITE_FILES = ['site_official/public/index.html', 'site_official/public/update/latest.json']
 const DEFAULT_STATE = path.join(process.env.LOCALAPPDATA || os.homedir(), 'asn-auto-publish', 'state.json')
-// 連續被鎖住超過這段時間就貼一次群組（鎖超過 STALE_MS 會被當殘留接手，這裡是接手之前的告警）
 export const BLOCKED_NOTICE_MS = 30 * 60 * 1000
-// gh 連續失敗（含 403 rate limit）超過這段時間就貼一次群組
 export const GH_FAIL_NOTICE_MS = 30 * 60 * 1000
 
+export const LOCAL_ALERT_CAUSES = ['auto-release-notice']
 export const ALERT_CAUSES = ['post-failed', 'already-running', 'bad-state', 'gh-failed', 'prep-failed', 'pending-bad', 'pending-write-failed', 'daemon-stopped', 'daemon-dead', 'daemon-start-failed', 'daemon-startup-failed', PLATFORMS_FAILED]
 
 export function parseArgs(argv) {
-  const o = { once: false, interval: 120, state: DEFAULT_STATE, room: null, dryRunOnly: false, seedDesktop: null, seedLinux: null, ack: null, ackAlert: null, yes: false, postPending: false, checkAlive: false, error: null }
+  const o = { once: false, interval: 120, state: DEFAULT_STATE, room: null, dryRunOnly: false, seedDesktop: null, seedLinux: null, ack: null, ackAlert: null, yes: false, postPending: false, checkAlive: false, releasePr: false, autoRelease: false, error: null }
   for (let i = 0; i < argv.length && !o.error; i++) {
     const a = argv[i]
     const val = () => { const v = argv[++i]; if (v === undefined || v.startsWith('--')) { o.error = `${a} 後面要有值`; return null } return v }
     if (a === '--once') o.once = true
     else if (a === '--dry-run-only') o.dryRunOnly = true
+    else if (a === '--release-pr') o.releasePr = true
+    else if (a === '--auto-release') o.autoRelease = true
     else if (a === '--interval') { const v = Number(val()); if (!(v >= 10)) o.error = '--interval 要是不小於 10 的秒數'; else o.interval = v }
     else if (a === '--state') o.state = val()
     else if (a === '--room') o.room = val()
@@ -78,8 +80,9 @@ export function parseArgs(argv) {
   if (!o.error && o.ack && (o.seedDesktop || o.seedLinux)) o.error = '--ack 和 --seed 不能同時給'
   if (!o.error && o.ackAlert !== null) {
     if (o.ack || o.seedDesktop || o.seedLinux) o.error = '--ack-alert 不能和 --ack、--seed 同時給'
-    else if (!ALERT_CAUSES.includes(o.ackAlert)) o.error = `不認得的告警類別：${o.ackAlert}（可用：${ALERT_CAUSES.join('、')}）`
+    else if (![...ALERT_CAUSES, ...LOCAL_ALERT_CAUSES].includes(o.ackAlert)) o.error = `不認得的告警類別：${o.ackAlert}（可用：${[...ALERT_CAUSES, ...LOCAL_ALERT_CAUSES].join('、')}）`
   }
+  if (!o.error && (o.releasePr || o.autoRelease) && (o.postPending || o.ack || o.ackAlert !== null || o.seedDesktop || o.seedLinux)) o.error = '--release-pr、--auto-release 只能搭配常駐或巡檢使用'
   return o
 }
 
@@ -163,8 +166,8 @@ export function prepareWorktree(deps, { platform = 'linux', tag } = {}) {
     }
   }
   if (dirty.length) {
-    const r = git(['restore', 'site'])
-    if (r.status !== 0) return fail('git restore site 失敗')
+    const r = git(['restore', 'site_official'])
+    if (r.status !== 0) return fail('git restore site_official 失敗')
   }
   const c = git(['checkout', '--detach', target])
   if (c.status !== 0) return fail(checkoutFailCat, `${checkoutFailCat}（${target}）（${String(c.stderr).trim().slice(0, 200)}）`)
@@ -343,16 +346,15 @@ function enqueueOrAlert(opts, deps, alerts, input, ref) {
   return r
 }
 
-// 貼群組：只准傳固定文案（不可含 git／子程序原文，remote URL 可能帶 token）
-// 失敗時寫告警檔 post-failed（getRef 給目前處理的版本；noAlert 給沒持鎖的分支，免得和持鎖者搶寫告警檔）
 export function makePost(opts, deps, alerts, getRef = () => null) {
-  return (text, { noAlert = false } = {}) => {
+  return (text, { noAlert = false, failNote } = {}) => {
     if (!opts.room) { deps.log(`（沒有 --room，未貼群組）${text}`); return true }
     let r
     try { r = deps.asnCli(['send', '--room', opts.room, '--body', text]) } catch (e) { r = { status: 1, stderr: e.message } }
     if (r.status !== 0) {
       deps.log(`貼群組失敗：${asnCliFail(r)}`)
       if (!noAlert) alerts.raiseAppend('post-failed', 'post-failed', POST_FAILED_FIXED, getRef())
+      if (failNote) alerts.raiseLine('auto-release-notice', 'auto-release-notice', failNote)
       return false
     } else if (!noAlert) alerts.resolve('post-failed')
     return true
@@ -603,10 +605,10 @@ export async function runCommand(opts, deps) {
       return { code: 0, msg: `已確認 ${opts.ack}${n ? `，同版的 ${n} 筆告警一併清除` : ''}` }
     }
     if (opts.ackAlert) {
-      if (!ALERT_CAUSES.includes(opts.ackAlert)) return { code: 2, msg: `不認得的告警類別：${opts.ackAlert}` }
+      if (![...ALERT_CAUSES, ...LOCAL_ALERT_CAUSES].includes(opts.ackAlert)) return { code: 2, msg: `不認得的告警類別：${opts.ackAlert}` }
       const alerts = makeAlerts(opts, deps)
       let active = false
-      try { active = JSON.parse(deps.readFile(alertPathOf(opts))).alerts?.[opts.ackAlert]?.status === 'active' } catch { /* 沒有告警檔＝沒東西可清 */ }
+      try { active = JSON.parse(deps.readFile(alertPathOf(opts))).alerts?.[opts.ackAlert]?.status === 'active' } catch {}
       if (!active) return { code: 0, msg: `${opts.ackAlert} 目前沒有需要清的告警` }
       alerts.resolve(opts.ackAlert)
       deps.log(`--ack-alert：pid ${deps.pid} 清除告警 ${opts.ackAlert}，時間 ${new Date(deps.now()).toISOString()}`)
@@ -699,9 +701,10 @@ export function realDeps(opts, repoRoot = REPO_ROOT, inject = {}) {
       const args = [fileURLToPath(import.meta.url), '--state', o.state, '--interval', String(o.interval)]
       if (o.room) args.push('--room', o.room)
       if (o.dryRunOnly) args.push('--dry-run-only')
+      if (o.releasePr) args.push('--release-pr')
+      if (o.autoRelease) args.push('--auto-release')
       return startViaWmi({ execPath: process.execPath, args, cwd: repoRoot }, inject.start)
     },
-    // 同步等幾毫秒（巡檢啟動常駐程式後等它站穩再確認還活著）
     waitMs: (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms) },
     log: (m) => {
       const line = `[${new Date().toISOString()}] ${m}\n`
@@ -782,6 +785,8 @@ export async function runDaemon(opts, deps, { proc = process, rounds = Infinity,
   for (let i = 0; i < rounds; i++) {
     if (!opts.once) writeHeartbeat(opts, deps)
     try { await runOnce(opts, deps) } catch (e) { deps.log(`這一輪發生例外：${e.stack || e.message}`) }
+    if (opts.releasePr) releasePrRound(opts, deps, makePost(opts, deps, makeAlerts(opts, deps)))
+    if (opts.autoRelease) autoReleaseRound(opts, deps, makePost(opts, deps, makeAlerts(opts, deps)))
     if (opts.once) break
     await sleep(opts.interval * 1000)
   }

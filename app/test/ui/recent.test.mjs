@@ -1,13 +1,7 @@
-// 「最近有活動」的規則（8 小時內、最多 8 個、新到舊）與手機「對話」分頁的清單（0.2.18：30 天內、最多 60 則，最後使用的那一位一定在）；接線守門。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { ACTIVE_CHAT_MAX, ACTIVE_CHAT_WINDOW_MS, RECENT_MAX, RECENT_WINDOW_MS, UNREAD_GROUP_KEY, UNREAD_GROUP_LABEL, activeChats, chatListRows, chatRowsUnread, filterChatRows, lastTrafficAt, recentActivity, rowUnread, showUnreadGroup, unreadChatRows } from '../../ui/lib/roster/recent.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { ACTIVE_CHAT_MAX, ACTIVE_CHAT_WINDOW_MS, RECENT_MAX, RECENT_WINDOW_MS, UNREAD_GROUP_KEY, UNREAD_GROUP_LABEL, activeChats, chatListRows, chatRowsUnread, filterChatRows, lastTrafficAt, recentActivity, rowUnread, showUnreadGroup, unreadChatRows } from '../../ui/lib/roster/recent.mjs'
 
-const ui = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..', 'ui')
-const read = (...p) => fs.readFileSync(path.join(ui, ...p), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-10-23T12:00:00Z')
 const H = n => n * 3600_000
 const F = id => ({ id, nick: id })
@@ -70,31 +64,6 @@ test('未讀那一組（#1438，擁有者定）：只放有未讀的夥伴與群
   assert.equal(chatRowsUnread(unreadChatRows(allRead)), 0, '紅點也跟著消失')
   for (const bad of [null, undefined, 'x', [null, { kind: 'friend' }, { kind: 'friend', friend: { unread: -1 } }, { kind: 'friend', friend: { unread: 1.5 } }]]) assert.deepEqual(unreadChatRows(bad), [], JSON.stringify(bad))
   assert.equal(UNREAD_GROUP_LABEL, '未讀'); assert.equal(UNREAD_GROUP_KEY, 'unread')
-})
-
-test('接線守門（#1438）：對話分頁直接是最後那一則、沒有清單；夥伴名單最上面是「未讀」→ 群組對話 → 設備分組；紅點和「未讀」同一份', () => {
-  const m = read('pages/m/m.html')
-  const chats = m.slice(m.indexOf('aria-label="對話">'), m.indexOf('<section class="m-pg" aria-label="設定">'))   // #1429 起對話後面接設定
-  assert.doesNotMatch(chats, /m-recent|v-for="x in chatRows"|m-search/, '對話分頁不再列清單（直接是那一則）')
-  assert.match(chats, /<chat-pane v-if="chatFriend"/); assert.match(chats, /\{\{ chatEmptyText \}\}/, '沒有最後一則：提示到夥伴挑一位')
-  const list = m.slice(m.indexOf('<section class="m-pg" aria-label="夥伴">'), m.indexOf('<section class="m-pg m-chat" :class="{ shake'))   // #1429 起夥伴是第一頁、後面接對話
-  assert.match(list, /<div class="m-group m-recent" :class="grp\.cls" v-for="grp in topGroups"/, '最上面的組（釘選、未讀）用同一份標記畫（#1479）')
-  assert.match(jsSource('ui/pages/m/m.js'), /\{ key: UNREAD_GROUP_KEY, label: UNREAD_GROUP_LABEL, cls: 'm-unread', rows: unreadRows\.value, shown: unreadShown\.value \}/, '「未讀」全部讀完、或夥伴頁有搜尋字時整組不顯示（#1442）')
-  assert.match(list, /\{\{ grp\.label \}\}（\{\{ grp\.rows\.length \}\}）/)
-  assert.match(list, /<li v-for="x in grp\.rows" :key="x\.id">/)
-  assert.match(list, /<span class="unread" v-if="x\.friend\.unread">\{\{ x\.friend\.unread \}\}<\/span>/); assert.match(list, /<span class="unread" v-if="x\.room\.unread">\{\{ x\.room\.unread \}\}<\/span>/)
-  assert.doesNotMatch(list, /recentRows|RECENT_GROUP/, '不是「最近有活動」')
-  const iU = list.indexOf('v-for="grp in topGroups"'), iR = list.indexOf('m-group m-rooms'), iG = list.indexOf('v-for="g in groups"')
-  assert.ok(iU > 0 && iU < iR && iR < iG, '未讀 → 群組對話 → 設備分組')
-  const js = jsSource('ui/pages/m/m.js')
-  assert.match(js, /const chatAll = computed\(\(\) => chatListRows\(\{ friends: activeFriends\(friends\.value\)\.filter\(f => !isNoticeFriend\(f\) && !isMergedAway\(f\)\)/, '不含已封存、通知、已併進通知的舊列')
-  assert.match(js, /lastId: lastChat\.value \}\)\)/)
-  assert.match(js, /rooms: hub\.rows\(\{ plainText: plain \}\)/, '群組不套夥伴頁的搜尋字')
-  assert.doesNotMatch(js, /chatQuery|chatRows|filterChatRows|savedChat|restoreMobileChat/, '0.2.18 對話清單的死碼清掉了（#1442）')
-  assert.match(js, /const unreadShown = computed\(\(\) => showUnreadGroup\(unreadRows\.value, normalizeSearchQuery\(query\.value\)\)\)/, '夥伴頁有搜尋字時藏起「未讀」（#1442）')
-  assert.match(js, /const unreadRows = computed\(\(\) => unreadChatRows\(chatAll\.value\)\)/, '「未讀」不套夥伴頁的搜尋字（紅點和這一組一定對得上）')
-  assert.match(js, /const unreadTotal = computed\(\(\) => chatRowsUnread\(unreadRows\.value\)\)/, '夥伴分頁的紅點和「未讀」用同一份')
-  assert.doesNotMatch(js, /recentRows/)
 })
 
 test('對話分頁真正列出的清單（chatListRows，手機電腦共用）：活動中的對話 → 有未讀但久沒往來的夥伴 → 所有群組（久沒動靜的排最後）；紅點和清單同一份；搜尋', () => {

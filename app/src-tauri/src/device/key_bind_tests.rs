@@ -240,7 +240,7 @@ async fn 補核准_印出的網址不含短碼_短碼另行顯示_signed_為真�
     let out = said.lock().unwrap().clone();
     let text = out.join("\n");
     let url_line = out.iter().find(|l| l.contains("https://")).expect("要印網址");
-    assert_eq!(url_line.trim(), "https://asnmessenger.web.app/link/");
+    assert_eq!(url_line.trim(), "https://myasn.app/link/");
     assert!(!url_line.contains('?') && !url_line.contains("ABCD") && !url_line.contains("2345"), "網址不帶短碼：{url_line}");
     assert!(out.iter().any(|l| l.trim() == "短碼：ABCD-2345"), "短碼另行顯示：{text}");
     assert!(out.iter().all(|l| !(l.contains("https://") && l.contains("ABCD-2345"))), "短碼和網址不在同一行");
@@ -274,7 +274,7 @@ async fn 補核准_後台給的網址無論是什麼_印出的網頁都是固定
         assert!(!urls[0].contains('?') && !urls[0].contains('#'), "{verify}");
     }
     let t = instructions("ABCD-2345", 600).join("\n");
-    assert!(t.contains("https://asnmessenger.web.app/link/\n") && !t.contains("link/?code"), "{t}");
+    assert!(t.contains("https://myasn.app/link/\n") && !t.contains("link/?code"), "{t}");
 }
 
 #[tokio::test]

@@ -13,7 +13,7 @@ import {
 } from '../../lib/mobile/mobile.mjs'
 import { createSheetCloser } from '../../lib/mobile/sheet-closer.mjs'
 import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
-import { showResult } from '../../lib/core/ui-kit.mjs'
+import { notify } from '../../lib/notice/notify.mjs'
 import { MOBILE_PHASE_TEXT, createMobileCall } from '../../lib/mobile/mobile-call.mjs'
 import { canDictate, createMobileDictation } from '../../lib/mobile/mobile-dictation.mjs'
 import { chatPageState } from '../../lib/mobile/mobile-ops.mjs'
@@ -83,9 +83,8 @@ export function useChats() {
     function togglePinChat(id) {
       const r = togglePin(prefs.chatPins, id)
       if (r.ok) prefs.chatPins = r.state
-      else showResult('fail', r.text)   // 滿 50 個：結果提示說明，不動原本的釘選
+      else notify('page_failed', { text: r.text })
     }
-    // 搜尋時照搜尋條件過濾、仍排最上面（跟電腦版一致，#1479）；封存優先：已封存的不顯示（activeFriends 已排除），釘選紀錄照留
     const pinnedRowsM = computed(() => {
       const out = pinnedTargets(prefs.chatPins, activeFriends(friends.value).filter(f => !isNoticeFriend(f) && !isMergedAway(f)), hub.rows({ plainText: plain })).map(t => (t.friend
         ? { kind: 'friend', id: t.friend.id, at: lastTrafficAt(core?.logOf(t.friend.id) ?? []), friend: t.friend }
@@ -250,6 +249,8 @@ export function useChats() {
     function openChat(id) {
       const f = core.friends.get(id); if (!f) return
       dropPageJump()
+      core.trimOlder(id)
+      pushLog(id)
       lastChat.value = id
       banner.value = null
       fourthNav.openChat()
@@ -269,11 +270,8 @@ export function useChats() {
       setMemberJump({ from: id, to: id, page: to })
       fourthNav.layJump(to, { jumpFrom: id, jumpTo: id })
     }
-    // 對話左上「返回」：從設備詳情點進來的回那台（跟系統返回鍵同一步），其他回「夥伴」分頁
     const chatBack = () => { if (history.state?.jumpBack === true && pageJumpActive()) fourthNav.backOnce(); else goTab('list') }
-    // 對話往上捲到頂：載入更舊的信；群組訊息編號點了、那一則還沒載入（opts.toSeq，#1530）：往前補載到那一則
-    const loadOlder = (id, opts) => (isRoomChat(id) && Number.isInteger(opts?.toSeq) ? hub.loadBack(roomIdOf(id), opts.toSeq) : core.loadOlder(id))
-    // 對話分頁正在顯示某位：標已讀、補往來。切到對話分頁、換了最後使用的那位、名單載入完都會跑
+    const loadOlder = (id, opts) => (opts?.trim ? Promise.resolve({ more: true, added: 0, trimmed: !isRoomChat(id) && core.trimOlder(id) }) : isRoomChat(id) && Number.isInteger(opts?.toSeq) ? hub.loadBack(roomIdOf(id), opts.toSeq) : core.loadOlder(id))
     function showLastChat() {
       const id = lastChat.value
       if (isRoomChat(id)) { if (nav.tab === 'chats') void showRoom(); return }
@@ -311,11 +309,10 @@ export function useChats() {
     const callApi = bridge?.call?.available() ? {
       phaseText: MOBILE_PHASE_TEXT,
       newCall: ({ hints } = {}) => setLiveCall(createMobileCall({
-        hints, native: bridge.call, reactive, log: m => console.info('[ASN]', m),
-        send: async (text, opts) => { const r = await core.send(lastChat.value, text, opts); if (!r.ok) throw new Error(r.error || '寄信失敗') },   // 寄給目前這位；換人時通話會先掛斷
+        hints, lang: () => prefs.voice?.stt_lang, native: bridge.call, reactive, log: m => console.info('[ASN]', m),
+        send: async (text, opts) => { const r = await core.send(lastChat.value, text, opts); if (!r.ok) throw new Error(r.error || '寄信失敗') },
       })),
     } : null
-    // 語音輸入（純輸入法，不限對象）：同一套外殼；這支手機沒有語音辨識服務就不給（畫面不出現按鈕）
     const voiceHeld = ref(false)
     let voiceOnBack = null
     const voiceSheet = bindSheetBack({ record: 'voice', nav, push: sheet => go({ tab: nav.tab, chat: nav.chat, sheet }), gate: fourthNav, isOpen: () => voiceHeld.value, onBack: () => voiceOnBack?.() })
@@ -326,7 +323,7 @@ export function useChats() {
       return () => { voiceOnBack = null; voiceHeld.value = false }
     }
     const dictApi = canDictate(bridge?.call) ? {
-      newDictation: ({ hints, onText } = {}) => createMobileDictation({ hints, onText, native: bridge.call, reactive, log: m => console.info('[ASN]', m) }),
+      newDictation: ({ hints, onText } = {}) => createMobileDictation({ hints, onText, lang: () => prefs.voice?.stt_lang, native: bridge.call, reactive, log: m => console.info('[ASN]', m) }),
       holdBack,
       keepAwake: on => bridge?.keepAwake(on),
     } : null

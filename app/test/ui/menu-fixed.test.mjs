@@ -80,17 +80,12 @@ test('離線的背景工作者、其他引擎不會冒出「喚醒」大按鈕�
 })
 
 test('接線：三處選單都用 aria-disabled＋說明小字，不靠隱藏；點反灰項目不送出也不收起選單', () => {
-  const lhtml = read('ui/pages/list/list.html'), ljs = jsSource('ui/pages/list/list.js'), mhtml = read('ui/pages/m/m.html'), mjs = jsSource('ui/pages/m/m.js')
-  // 電腦版右鍵：每一列都有 aria-disabled 與說明；切換模型與背景／前台切換不再 v-if 隱藏
-  // 守門：點反灰項目在送出之前就返回，而且先返回、後關選單
+  const lhtml = read('ui/pages/list/list.html'), ljs = jsSource('ui/pages/list/list.js')
   const open = ljs.slice(ljs.indexOf('function openPartnerOp'), ljs.indexOf('// 封存／取消封存'))
   assert.ok(open.indexOf('!it?.ok') >= 0 && open.indexOf('!it?.ok') < open.indexOf('closeBuddyMenu()'), '反灰先返回，不收起選單')
   assert.ok(open.indexOf('!it?.ok') < open.indexOf('setArchived(') && open.indexOf('!it?.ok') < open.indexOf('opDlg'), '反灰不會開對話框也不會封存')
   const tog = ljs.slice(ljs.indexOf('async function toggleBuddyConsole'), ljs.indexOf('async function pollLaunchResults'))
   assert.match(tog, /buddyConsole\.state !== 'toggle'\) return/, '反灰的前景／背景切換什麼都不做')
-  // 手機
-  assert.match(mjs, /const opsRows = computed\(\(\) => buildPartnerMenu\(opsFriend\.value, opsCtx\.value, 'phone'\)\)/, '手機「⋯」依這位夥伴篩掉永遠用不到的項目（#1559：跟電腦版共用 buildPartnerMenu，phone 入口內部用 phoneOpsRows）')
-  assert.match(mjs, /function pickOp\(op\) \{\s*\n\s*const item = opsItems\.value\.find\(i => i\.key === op\)\s*\n\s*if \(!item \|\| !item\.ok\) return/, '手機點反灰項目不送出')
 })
 
 test('樣式：反灰只淡化項目名稱，說明維持完整對比；手機說明可換行', () => {

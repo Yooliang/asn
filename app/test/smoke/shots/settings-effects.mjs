@@ -1,14 +1,6 @@
-// 設定項目效果紀錄（#1763 T4）：在無頭 Chrome 開電腦／手機設定頁的每一類，對每個控制項真的操作一次，
-// 記下假 Tauri 收到的指令序列、設定檔（me）欄位差異、localStorage 差異，跟 test/golden/settings-effects.json 比。純邏輯在 settings-effects-lib.mjs。
-//   node test/smoke/shots/settings-effects.mjs                 量一次，跟 golden 比，有差異結束碼 1
-//   ASN_GOLDEN_UPDATE=1 node test/smoke/shots/settings-effects.mjs   重錄 golden（只在「使用者看得到的效果」確定要改時用；只能全量錄，不能搭配 --only）
-//   --only <名稱片段,…>  只跑部分情境（例如 list-set-look,m-set-notify），只比對那幾類
-//   --out <資料夾>       最新紀錄存這裡（settings-effects.json；預設系統暫存）
-//   --timeout 毫秒、--browser 路徑
-// 只用 --headless；不下載瀏覽器；伺服器只綁 127.0.0.1；瀏覽器程序只關自己記下 PID 的那一棵。
 import fs from 'node:fs'
 import path from 'node:path'
-import { closeTarget, evalValue, makeBrowserSession, sleep } from '../lib/cdp-lib.mjs'
+import { closeTarget, evalValue, makeBrowserSession } from '../lib/cdp-lib.mjs'
 import { eachFlag, outDirOf, takeDriverFlag } from '../../../../build/lib/cli-flags.mjs'
 import { crlfJson, writeFileDeep } from '../../../../build/lib/file-out.mjs'
 import { SMOKE_NOW, findBrowser, probeSource } from '../smoke-lib.mjs'
@@ -40,9 +32,8 @@ try { browserPath = findBrowser({ explicit: opts.browser }) } catch (e) { consol
 const session = makeBrowserSession({ dirs: [ui] })
 
 const SAVE_LABEL = /^(儲存|套用|送出|確認|核准|建立)/
-const rootSel = sc => (platformOf(sc) === 'phone' ? '#app.m .m-fourth' : '#app.win .panel-pane')
+const rootSel = sc => (platformOf(sc) === 'phone' ? '#app.win .nf-host' : '#app.win .panel-pane')
 
-// 開一頁、打開該類設定、裝上控制項輔助；fn(S) 做事；用完關掉
 const live = { page: null, sc: null }
 async function dropLive(cdp) {
   if (live.page) await closeTarget(cdp, live.page.targetId)

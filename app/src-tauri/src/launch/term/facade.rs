@@ -404,23 +404,35 @@ pub(crate) fn stop_mux_partner(id: &str) -> Result<(), String> {
     }
 }
 
-/// 代答入口遇到外來訊息的確認框時的回覆（#1254）
 pub const HELD_ANSWER_REFUSED: &str = "這個窗格正在等你確認一則外來訊息，這裡不能代答";
 
-/// 本機看畫面時對著停在外來訊息確認框的窗格打字：字不交
-pub const HELD_LOCAL_REFUSED: &str = "這個窗格正在等你確認一則外來訊息，這裡打的字沒有送出。請用跳出的提示框，或到它自己的終端視窗處理";
+pub const HELD_LOCAL_REFUSED: &str = "這個窗格正在等你確認一則外來訊息，這裡打的字沒有送出。請用跳出的提示框，或到它自己的終端處理";
+
+pub const SWITCH_ANSWER_REFUSED: &str = "這個窗格正在等你確認要不要切換模型，這裡不能代答。請用跳出的提示框，或到它自己的終端處理";
+
+pub const SWITCH_LOCAL_REFUSED: &str = "這個窗格正在等你確認要不要切換模型，這裡打的字沒有送出。請用跳出的提示框，或到它自己的終端處理";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RemoteGuard {
     Normal,
     HeldPrompt,
+    SwitchModelPrompt,
 }
 
 pub fn remote_guard_of(text: &str) -> RemoteGuard {
-    if super::claude_screen::is_held_message(text) { RemoteGuard::HeldPrompt } else { RemoteGuard::Normal }
+    if super::claude_screen::is_held_message(text) {
+        RemoteGuard::HeldPrompt
+    } else if super::claude_screen::classify(text).is_some_and(|s| s.kind == super::claude_screen::ClaudeScreenKind::SwitchModel) {
+        RemoteGuard::SwitchModelPrompt
+    } else {
+        RemoteGuard::Normal
+    }
 }
 
-/// 想開 mux 但因工作群組關掉的原因（設定頁 term-server-why 講一次，不再由環境變數提醒重複回）
+pub fn input_would_answer_switch_model(data: &str) -> bool {
+    data.chars().any(|c| c == '\r' || c == '\n' || c.is_ascii_digit())
+}
+
 #[cfg(term_host)]
 pub(super) static MUX_OFF_REASON: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 

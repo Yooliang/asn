@@ -195,7 +195,7 @@ fn 結束訊號送不出去_原本的結束和紀錄不受影響_2518() {
 #[test]
 fn 打字結束的原因也送_2518() {
     assert_eq!(End::InputIdle.input_notice(), Some("input_idle"));
-    assert_eq!(End::InputStopped.input_notice(), Some("input_stopped"));
+    assert_eq!((End::InputStopped.input_notice(), End::InputUntrusted.input_notice()), (Some("input_stopped"), Some("input_untrusted")));
     assert_eq!(End::HeldPrompt.input_notice(), Some(HELD_PROMPT));
     assert_eq!(End::Failed.input_notice(), None);
 }

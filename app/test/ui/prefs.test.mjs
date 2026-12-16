@@ -79,7 +79,7 @@ test('守門：樞紐用 notifyPlan 決定聲音與右下角通知，存檔寫 n
   const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /const plan = notifyPlan\(n, notifyPrefs\.value, me\.status, \{ desktop: caps\.desktopToast \}\)/)
   assert.match(js, /if \(plan\.sound\) SOUNDS\[plan\.sound\]/)
-  assert.match(js, /if \(plan\.toast\) void windowApi\.showToast\(/)
+  assert.match(js, /if \(plan\.toast\) notifyToast\(n, /)
   assert.match(js, /notify: notifyPrefs\.value, skin: skin\.value, frame:/)
   assert.match(js, /notifyFromSaved\(savedMe\)/)
   assert.match(js, /\bfile: \(\) =>/, '收到檔案有自己的聲音')
@@ -133,7 +133,7 @@ test('守門：設定頁的通知是四個開關、視窗外框是分段鈕，�
     assert.deepEqual(boxes.map(b => b.getAttribute('aria-label')), NOTIFY_ITEMS.map(i => i.label), '四個都是開關，字照 NOTIFY_ITEMS')
     assert.deepEqual(boxes.map(b => b.getAttribute('aria-checked')), ['true', 'false', 'true', 'false'], '開關狀態照目前的值')
     assert.equal(m.findAll('input[type="checkbox"]').length, 0, '不再用勾選框')
-    assert.equal(m.findAll('button').length, boxes.length, '通知頁的按鈕全是開關')
+    assert.equal(m.findAll('button:not(.asn-help)').length, boxes.length, '通知頁除了「？」說明鈕，按鈕全是開關')
     await m.trigger(boxes[1], 'click')
     assert.deepEqual(m.emitted('act'), [['notify', { key: 'msg', on: true }]])
   } finally { m.unmount() }
@@ -160,7 +160,8 @@ test('守門：整合模式分頁列和對話區之間沒有間隙，選中的�
   assert.match(css, /\.chat-area\{[^}]*\}/)
   assert.doesNotMatch(css.match(/\.chat-area\{[^}]*\}/)[0], /gap/, '分頁列與對話區不能有 gap')
   assert.match(css, /\.tabbar\{[^}]*margin-bottom:-1px/)
-  assert.match(css, /\.ctab\.on\{[^}]*margin-bottom:-1px[^}]*background:var\(--panel-head\)/)
+  assert.match(css, /\.ctab\.on\{[^}]*margin-bottom:-1px/)
+  assert.match(css, /\.ctab\.on\{[^}]*background:var\(--panel-head\)/)
 })
 
 test('守門：拖邊緣調整大小需要的權限有開', () => {
