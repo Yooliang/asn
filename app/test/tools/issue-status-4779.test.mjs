@@ -33,7 +33,7 @@ function world({ targetLabels = [LABEL_VERIFY, '領取-皮皮', '驗收-布丁']
     ensureLabel: name => calls.push(['ensure-label', name]),
     add: (n, names) => {
       calls.push(['add', n, ...names])
-      for (const name of names) if (!issues.get(n).labels.some(label => label.name === name)) issues.get(n).labels.push({ name })
+      for (const name of names) if (!issues.get(n).labels.map(label => label.name).includes(name)) issues.get(n).labels.push({ name })
     },
     remove: (n, names) => {
       calls.push(['remove', n, ...names])
@@ -68,7 +68,7 @@ test('#4779 漏補：等驗收、最後有效驗收留言剩真機但未轉清�
     assert.equal(w.issues.get(50).state, 'closed')
     assert.equal(w.checklistLines(50), 1)
     assert.match(w.issues.get(900).body, /- \[ \] #50 安卓真機按返回鍵/)
-    assert.equal(w.issues.get(50).labels.some(label => label.name === LABEL_VERIFY), false)
+    assert.equal(w.issues.get(50).labels.map(label => label.name).includes(LABEL_VERIFY), false)
     assert.equal(w.commentsOn(50).filter(c => c.body.includes('已記到真機驗收清單 #900')).length, 1)
 })
 
@@ -139,7 +139,7 @@ test('#4779 動手前緊貼重讀留言與標籤：掃描後狀態中途改變�
       ['有人回報問題', w => w.commentsByIssue.get(50).push({ body: '布丁：還是有問題，返回鍵按了沒反應', created_at: at(2 * HOUR) })],
       ['改掛待修', w => w.issues.get(50).labels.push({ name: LABEL_FIX })],
       ['改掛等遇到再驗', w => w.issues.get(50).labels.push({ name: LABEL_WAIT_DEVICE })],
-      ['拿掉等驗收', w => { w.issues.get(50).labels = w.issues.get(50).labels.filter(label => label.name !== LABEL_VERIFY) }],
+      ['拿掉等驗收', w => { w.issues.get(50).labels = w.issues.get(50).labels.filter(label => ![label.name].includes(LABEL_VERIFY)) }],
       ['新一輪合併留言', w => w.commentsByIssue.get(50).push({ body: mergedComment({ pr: 99, sha: 'abcdef0123456789', milestone: '0.3' }), created_at: at(2 * HOUR) })],
       ['未知自動留言', w => w.commentsByIssue.get(50).push({ body: '【自動】新的機器通知：狀態已改變', created_at: at(2 * HOUR) })],
       ['新的真機項目取代舊結論', w => w.commentsByIssue.get(50).push(device('新項目'))],
