@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { parseSelfVerifyLog, parseVerifyChecklist, tickableItems } from '../../../ci/self-verify.mjs'
 
 const CHECKLIST = [
@@ -25,6 +26,23 @@ test('#4653 自驗 log 只認固定格式：整行「[自驗 #單號] 項目 結
     { issue: 3816, item: '遠端開同名被擋', result: '過' },
     { issue: 4216, item: '補寫回報時間在 settings.json 之後', result: '沒過' },
   ])
+})
+
+test('#4653 三種真實 log 出口前綴都認：elog、前端 ui.log、bridge.log 毫秒；前綴後接一般文字不認', () => {
+  const log = [
+    '2026-12-16T11:29:22Z info [elog] [自驗 #3816] 遠端開同名 過',
+    '2026-12-16T11:29:22.123Z warn [自驗 #4216] 補寫回報時間 沒過',
+    '1765884562123 [自驗 #4288] Windows 電腦與手機兩台雙向 部分',
+    '2026-12-16T11:29:22Z info [elog] 一般文字中間才出現 [自驗 #3816] 遠端開同名被擋 過',
+    '2026-12-16T11:29:22.123Z info 一般文字 [自驗 #4216] 補寫回報時間 過',
+    '1765884562123 一般文字 [自驗 #4288] Windows 電腦與手機兩台雙向 過',
+  ].join('\n')
+  assert.deepEqual(parseSelfVerifyLog(log), [
+    { issue: 3816, item: '遠端開同名', result: '過' },
+    { issue: 4216, item: '補寫回報時間', result: '沒過' },
+    { issue: 4288, item: 'Windows 電腦與手機兩台雙向', result: '部分' },
+  ])
+  assert.deepEqual(tickableItems(CHECKLIST, log).map(r => r.issue), [3816])
 })
 
 test('#4653 清單解析：未勾與已勾都認，單號與文字分開', () => {
@@ -59,14 +77,18 @@ test('#4653 命令列：讀清單與 log 印出可勾項目；檔案讀不到就
   const log = path.join(dir, 'ui.log')
   fs.writeFileSync(checklist, CHECKLIST)
   fs.writeFileSync(log, '[自驗 #3816] 遠端開同名 過\n')
-  const script = new URL('../../../ci/self-verify.mjs', import.meta.url).pathname
-  const out = execFileSync(process.execPath, [script, checklist, log], { encoding: 'utf8' })
-  assert.match(out, /可以自動勾掉 1 項/)
-  assert.match(out, /- \[x\] #3816/)
-  const bad = spawnSync(process.execPath, [script, checklist, path.join(dir, 'no-such.log')], { encoding: 'utf8' })
-  assert.notEqual(bad.status, 0)
-  assert.doesNotMatch(bad.stdout, /可以自動勾掉/)
-  assert.match(bad.stderr, /讀不到檔案/)
+  try {
+    const script = fileURLToPath(new URL('../../../ci/self-verify.mjs', import.meta.url))
+    const out = execFileSync(process.execPath, [script, checklist, log], { encoding: 'utf8' })
+    assert.match(out, /可以自動勾掉 1 項/)
+    assert.match(out, /- \[x\] #3816/)
+    const bad = spawnSync(process.execPath, [script, checklist, path.join(dir, 'no-such.log')], { encoding: 'utf8' })
+    assert.notEqual(bad.status, 0)
+    assert.doesNotMatch(bad.stdout, /可以自動勾掉/)
+    assert.match(bad.stderr, /讀不到檔案/)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('#4653 一筆過對到同單號多行清單就不勾，寫得更明確只對到一行才勾那一行', () => {

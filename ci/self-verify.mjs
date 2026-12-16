@@ -3,7 +3,7 @@ import { isMainScript } from '../build/lib/root.mjs'
 
 export const SELF_VERIFY_RESULTS = Object.freeze(['過', '沒過', '部分'])
 
-const LOG_LINE = /^\[自驗 #(\d+)\] (.+?) (過|沒過|部分)$/
+const LOG_LINE = /^(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z (?:info|warn|error) (?:\[[^\]]+\] )*|\d{10,} )?\[自驗 #(\d+)\] (.+?) (過|沒過|部分)$/
 const CHECK_ITEM = /^- \[( |x|X)\] #(\d+) (.+)$/
 
 export function parseSelfVerifyLog(text) {
