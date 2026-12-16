@@ -26,17 +26,16 @@ export const AsnAccountCard = {
   components: { AsnButton },
   props: {
     vendor: { type: String, required: true },
-    acct: { type: Object, required: true },                                      // 一個帳號（rosterView 的一列：account、plan、quota、subLapsed…）
-    rows: { type: Array, default: () => [] },                                    // 這個帳號的設備列（accountDeviceRows 的結果；某台額度讀不到時那一列帶 quotaNote，畫在名稱與鈕那一行的下面）
-    loginLost: { type: Boolean, default: false },                                // 有哪一台登入失效（accountLoginLost）
-    busy: { type: Boolean, default: false },                                     // 有動作進行中：「切換」「重新登入」都不能按
-    layout: { type: String, default: 'split' },                                  // split＝電腦、stack＝手機（填別的值一律當 split）
-    resultOf: { type: Function, default: () => null },                           // node → { phase: 'waiting'｜'ok'｜'fail', text }｜null（切換的結果，寫在那一列下方）
+    acct: { type: Object, required: true },
+    rows: { type: Array, default: () => [] },
+    loginLost: { type: Boolean, default: false },
+    busy: { type: Boolean, default: false },
+    layout: { type: String, default: 'split' },
+    resultOf: { type: Function, default: () => null },
     reloginLabel: { type: String, default: '' },
-    reloginDisabled: { type: Function, default: () => false },                   // 設備列 → 這一列的「重新登入」現在不能按（電腦：那台正在重新登入）
+    reloginDisabled: { type: Function, default: () => false },
     cloud: { type: Object, default: null },
     pairable: { type: Boolean, default: false },
-    footAnchor: { type: Boolean, default: false },
   },
   emits: ['switch', 'relogin', 'pair', 'partners'],
   setup(props) {
@@ -98,7 +97,7 @@ export const AsnAccountCard = {
         </div>
         <small class="asn-acct-fivegone" v-if="view.note">{{ view.note }}</small>
       </div>
-      <div class="asn-acct-devs" v-if="rows.length || hasCloud" :data-toast-anchor="footAnchor ? 'foot' : null" role="group" :aria-label="DEVICE_BUTTON_TEXT.group + ' ' + acct.account">
+      <div class="asn-acct-devs" v-if="rows.length || hasCloud" role="group" :aria-label="DEVICE_BUTTON_TEXT.group + ' ' + acct.account">
         <div v-if="hasCloud" :class="['asn-acct-cloud', cloud ? (cloud.online ? 'is-on' : 'is-off') : 'is-empty']" :data-cloud="cloud ? cloud.node : ''">
           <span class="asn-acct-devname">
             <span class="asn-acct-devn" v-if="cloud"><span class="asn-acct-devlabel asn-acct-cloudname" :title="cloud.label">{{ cloud.label }}</span><i class="asn-acct-clouddot" role="img" :title="cloud.text" :aria-label="cloud.text"></i></span>

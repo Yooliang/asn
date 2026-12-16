@@ -29,7 +29,7 @@ export const AsnDialog = {
     return { box }
   },
   template: `<div v-if="layout === 'stack'" class="m-ops" @click.self="backdropClose && $emit('close')">
-    <section class="m-ops-panel" ref="box" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="title" :tabindex="initialFocus ? -1 : null" v-bind="$attrs"><slot></slot></section>
+    <section class="m-ops-panel" ref="box" role="dialog" aria-modal="true" :aria-label="title" :tabindex="initialFocus ? -1 : null" v-bind="$attrs"><slot></slot></section>
   </div>
   <teleport v-else to="body"><div class="dlg-back" @mousedown.self="backdropClose && $emit('close')">
     <div class="dlg" ref="box" role="dialog" aria-modal="true" :aria-label="title" tabindex="-1" v-bind="$attrs">

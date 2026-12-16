@@ -49,8 +49,7 @@ test('#3521 設備碼格子：一格一格打會自動跳下一格，退格先�
 test('#3521 從帳號卡的「配對」打開：貼滿 8 碼只查不加入，按「加入」才配對到那個帳號', async () => {
   const api = fakeApi()
   const done = []
-  const notes = []
-  const f = createCloudClaim({ api, onDone: r => done.push(r), notify: (...a) => notes.push(a), nameOf: v => `${CLOUD_NAME_PREFIX[v]}-7K2Q` })
+  const f = createCloudClaim({ api, onDone: r => done.push(r), nameOf: v => `${CLOUD_NAME_PREFIX[v]}-7K2Q` })
   f.show({ vendor: 'claude', account: ' Me@Example.test ' })
   assert.deepEqual(f.state.bind, BIND)
   assert.match(CLAIM_TEXT.lead(f.state.bind.account), /「me@example\.test」/)
@@ -61,7 +60,6 @@ test('#3521 從帳號卡的「配對」打開：貼滿 8 碼只查不加入，�
   assert.equal(f.state.req.label, '小真')
   await f.join()
   assert.deepEqual(api.calls, [['peek', 'ABCD-2345'], ['peek', 'ABCD-2345'], ['claim', 'ABCD-2345', 'Claude 雲端-7K2Q', BIND]], '加入前再查一次，確認還是同一筆')
-  assert.deepEqual(notes, [['ok', '已配對']])
   assert.equal(done.length, 1)
   assert.equal(f.state.bind, null)
   assert.equal(f.state.open, false)
@@ -125,7 +123,7 @@ test('#3521 配對失敗會說原因、改一格再填滿就再試；配對中�
   let fail = true
   let release
   const api = { peek: async () => ({ kind: 'cloud', name: '小真', age_s: 0 }), claim: async () => { if (fail) throw new Error('節點已達上限'); await new Promise(r => { release = r }); return { id: 'x', name: '小真' } } }
-  const f = createCloudClaim({ api, notify: () => {} })
+  const f = createCloudClaim({ api })
   f.show(BIND)
   f.input(0, 'ABCD2345')
   await flush()
@@ -194,11 +192,10 @@ test('#3521 配對視窗：電腦開對話框，手機開底部抽屜，兩邊�
   }
 })
 
-test('#3521 在格子裡貼上整組設備碼先出現確認畫面，按「完成」才配對完成，關框並提示已配對', async () => {
+test('#3521 在格子裡貼上整組設備碼先出現確認畫面，按「完成」才配對完成，關框', async () => {
   const api = fakeApi()
-  const notes = []
   const m = mountComponent(AsnCloudClaim, Vue => {
-    const flow = createCloudClaim({ api, reactive: Vue.reactive, notify: (...a) => notes.push(a) })
+    const flow = createCloudClaim({ api, reactive: Vue.reactive })
     flow.show(BIND)
     flow.next()
     return { flow, layout: 'split' }
@@ -222,7 +219,6 @@ test('#3521 在格子裡貼上整組設備碼先出現確認畫面，按「完�
     assert.deepEqual(api.calls.map(c => c[0]), ['peek', 'peek', 'claim'])
     assert.match(api.calls[2][2], /^Claude 雲端-[A-HJ-NP-Z2-9]{4}$/)
     assert.ok(!m.document.querySelector('.cc-body'), '成功後框自己關掉')
-    assert.deepEqual(notes, [['ok', '已配對']])
   } finally { m.unmount() }
 })
 
@@ -306,7 +302,7 @@ const staleApi = ({ second, claim } = {}) => {
 
 test('#3521 只貼碼沒按「加入」：後台不會多出節點，取消後那組碼不算用掉、可以再貼', async () => {
   const api = fakeApi()
-  const f = createCloudClaim({ api, notify: () => {} })
+  const f = createCloudClaim({ api })
   f.show(BIND)
   f.input(0, 'ABCD2345')
   await flush()

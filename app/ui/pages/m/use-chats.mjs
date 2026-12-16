@@ -13,7 +13,7 @@ import {
 } from '../../lib/mobile/mobile.mjs'
 import { createSheetCloser } from '../../lib/mobile/sheet-closer.mjs'
 import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
-import { showResult } from '../../lib/core/ui-kit.mjs'
+import { notify } from '../../lib/notice/notify.mjs'
 import { MOBILE_PHASE_TEXT, createMobileCall } from '../../lib/mobile/mobile-call.mjs'
 import { canDictate, createMobileDictation } from '../../lib/mobile/mobile-dictation.mjs'
 import { chatPageState } from '../../lib/mobile/mobile-ops.mjs'
@@ -83,9 +83,8 @@ export function useChats() {
     function togglePinChat(id) {
       const r = togglePin(prefs.chatPins, id)
       if (r.ok) prefs.chatPins = r.state
-      else showResult('fail', r.text)   // 滿 50 個：結果提示說明，不動原本的釘選
+      else notify('page_failed', { text: r.text })
     }
-    // 搜尋時照搜尋條件過濾、仍排最上面（跟電腦版一致，#1479）；封存優先：已封存的不顯示（activeFriends 已排除），釘選紀錄照留
     const pinnedRowsM = computed(() => {
       const out = pinnedTargets(prefs.chatPins, activeFriends(friends.value).filter(f => !isNoticeFriend(f) && !isMergedAway(f)), hub.rows({ plainText: plain })).map(t => (t.friend
         ? { kind: 'friend', id: t.friend.id, at: lastTrafficAt(core?.logOf(t.friend.id) ?? []), friend: t.friend }

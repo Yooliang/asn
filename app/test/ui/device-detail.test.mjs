@@ -60,7 +60,6 @@ test('版面接線（手機）：真的掛載 m.html 的標籤，畫出 stack �
     assert.deepEqual(m.findAll('.m-dv-info h4.m-dv-sech').map(h => h.textContent), [DEVICE_DETAIL_TEXT.asn, DEVICE_DETAIL_TEXT.fingerprint], '#2983 沒有「這台是哪一台」「要處理這台設備」兩個標題；這台有 ASN 與指紋兩區')
     assert.ok(m.find('.m-dv-info .dvid .m-dv-logo svg path'), '最上面是平台標誌')
     assert.ok(m.find('.m-dv-info .m-dv-btns.m-dv-actions button.m-dv-refresh'), '改名鈕（#2105 還沒換的裸按鈕，40 高）')
-    assert.equal(m.find('.m-dv-actions').closest('[data-toast-anchor="foot"]') !== null, true, '底部控制項是結果提示要避開的那一塊（詳情沒有「關閉」鈕了）')
   } finally { m.unmount() }
 })
 test('插槽位置（手機）：block 在最前面；fp 在身份之後、動作之前；每個插槽都不多包一層', async () => {

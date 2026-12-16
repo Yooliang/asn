@@ -100,7 +100,7 @@ export const AsnPhoneChatHead = {
 
 export const PHONE_OPS_TEMPLATE = `
 <div class="m-ops" @click.self="$emit('close')">
-  <section class="m-ops-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="view.title">
+  <section class="m-ops-panel" role="dialog" aria-modal="true" :aria-label="view.title">
     <h2 class="m-ops-h">{{ view.title }}</h2>
     <template v-if="menu">
     <button v-if="view.usage" type="button" class="m-ops-item usage-menu-item" @click="$emit('pick', { kind: 'usage', key: 'usage' })"><usage-icon class="mi-ic" name="coin"></usage-icon><span class="m-opt-t">{{ view.usage.label }}</span></button>

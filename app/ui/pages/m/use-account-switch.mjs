@@ -1,7 +1,5 @@
-// use-account-switch：手機版主程式（ui/pages/m/m.js）setup() 本體的第 3 段（#2479 清債，只搬不改）。
-// 原本在 m.js 第 709～1094 行；順序不變，前面段落宣告的名字由參數傳進來，後面段落用到的名字從回傳值拿。
-// 這段的函式執行時才會用到、但在後面段落才宣告的名字，原本同在一個 setup 裡；這裡先宣告成 let，主檔在那些名字宣告完之後呼叫 bindLate 補上。
 import { ATTRS_ANDROID } from '../../shells/platform-attrs.mjs'
+import { pageResult } from '../../lib/notice/notify.mjs'
 import { phoneFpMark } from '../../lib/device/fp-mark.mjs'
 import { launchEligibility } from '../../lib/mobile/mobile-launch.mjs'
 import { createReloginDrawer } from '../../lib/account/relogin-drawer.mjs'
@@ -49,7 +47,7 @@ import { acctPage } from '../../lib/mobile/mobile-fourth.mjs'
 import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
 import {
   acctTransport, info, nav, fourthNav, friends, conn, nodeOrder, nodeFacts, nodeNames, nodeAsn, nodeAsnLast, nodeCloudOnline, devPrefs,
-  prefs, notifyResult, go
+  prefs, go
 } from './boot.mjs'
 const { accountAuth } = transportsFor(capsAndroid)
 
@@ -225,14 +223,12 @@ export function useAccountSwitch({
       setupStop(); Object.assign(setupSt, { stage: 'done', ok, text, note }); if (!ok) setupShowFailure()
     }
     const setupAsk = node => { setupReset(); Object.assign(setupSt, { node, stage: 'confirm' }) }
-    // 重新登入不走原位確認：帳號頁、設備細部頁、新電腦引導卡都開同一個抽屜（#2557）
     const reloginDrawer = createReloginDrawer({
-      authApi: accountAuth, verifyApi: knownPeers, reactive, notify: notifyResult,
+      authApi: accountAuth, verifyApi: knownPeers, reactive, notify: pageResult,
       openPage: url => openLoginPage(url, SECRET_TEXT.openFail),
       readClipboard,
-      onAuthorized: ({ node }) => { void loadRoster(); void loadAcct(node, true) },   // 帳號頁的「登入已失效」提示跟著消失（#1960）
+      onAuthorized: ({ node }) => { void loadRoster(); void loadAcct(node, true) },
     })
-    // 抽屜佔一筆瀏覽記錄：系統返回鍵退掉那一筆＝按左下那一顆；抽屜自己關掉時把那一筆退掉
     const reloginBack = bindSheetBack({ record: 'relogin', nav, push: sheet => go({ tab: nav.tab, sheet }), gate: fourthNav, isOpen: () => reloginDrawer.state.active, onBack: () => reloginDrawer.dismiss() })
     const openRelogin = (node, account = '', route = '') => {
       if (!reloginBack.open()) return

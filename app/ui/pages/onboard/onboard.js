@@ -1,7 +1,4 @@
-// 電腦版首次登入引導（#166）：登入後、進名單之前先填「帳號名稱」（帳號已有名字就跳過）與「這台設備的名稱」。
-// 名單視窗啟動時判斷要不要來這裡（list.js）；完成後記下本機旗標，轉回名單。判斷與文字在 lib/onboard/onboard.mjs。
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
-import { AsnToast } from '../../lib/core/ui-kit.mjs'
 import { OnboardCard } from '../../lib/onboard/onboard-card.mjs'
 import { ConnectStep } from '../../lib/launch/connect-tools.mjs'
 import { ONBOARD_STORE, TEXT, markOnboarded, planOnboarding } from '../../lib/onboard/onboard.mjs'
@@ -45,7 +42,6 @@ const app = createApp({
     return { TEXT, RESIZE_DIRS, resizeFrom, ctl, steps, failed, connect, connectApi, deviceDefault: info.window_name, api, named, finish, quit: () => shellApi.quitApp() }
   },
 })
-app.component('asn-toast', AsnToast)
 app.component('onboard-card', OnboardCard)
 app.component('connect-step', ConnectStep)
 app.mount('#app')

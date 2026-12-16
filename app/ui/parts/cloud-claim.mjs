@@ -161,7 +161,7 @@ export const AsnCloudClaim = {
   template: `<template v-if="st.open">
     <asn-dialog v-if="!stack" class="cc-modal" :title="T.title" initial-focus=".cc-box" @close="flow.hide()"><asn-cloud-claim-body :flow="flow"></asn-cloud-claim-body></asn-dialog>
     <div v-else class="m-ops" @click.self="flow.hide()">
-      <section class="m-ops-panel cc-sheet" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="T.title">
+      <section class="m-ops-panel cc-sheet" role="dialog" aria-modal="true" :aria-label="T.title">
         <div class="cc-grip" aria-hidden="true"></div>
         <h2 class="m-ops-h">{{ T.title }}</h2>
         <asn-cloud-claim-body :flow="flow"></asn-cloud-claim-body>

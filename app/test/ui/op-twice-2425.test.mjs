@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
+import { currentResult, dismissResult } from '../helpers/page-result.mjs'
 import { createOpRunner } from '../../ui/lib/partner/partner-ops-ui.mjs'
 
 const friend = { id: 'T/小書', node: 'T', agent: '小書', nick: '小書', status: 'online' }

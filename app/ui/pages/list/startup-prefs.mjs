@@ -1,8 +1,6 @@
-// list.js 的「音效、啟動資訊、偏好設定、更新檢查」（#2479 清債，只搬不改）：原本在 list.js 第 138～282 行。
-// 不 import list.js（互相 import 載入會卡住）；前面的段落由各檔 import 進來，後面的段落與主檔再從這裡 import。
 import { applySkin, normalizeSkin } from '../../lib/settings/skin.mjs'
 import { createReleasesLoader, loadReleases } from '../../lib/update/releases.mjs'
-import { showResult } from '../../lib/core/ui-kit.mjs'
+import { notify } from '../../lib/notice/notify.mjs'
 import { normalizeNowPlaying } from '../../lib/roster/now-playing.mjs'
 import { normalizeClose, normalizeFrame, notifyFromSaved } from '../../lib/settings/prefs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
@@ -84,33 +82,26 @@ export const isChatPinned = id => chatIsPinned(chatPins.value, id)
 export function togglePinChat(id) {
   const r = togglePin(chatPins.value, id)
   if (r.ok) chatPins.value = r.state
-  else showResult('fail', r.text, { at: 'list' })   // 滿 50 個：名單區下緣的結果提示說明，不動原本的釘選
+  else notify('page_failed', { text: r.text })
 }
-// 設備順序同步到帳號層（lib/device/device-sync.mjs）：有登入才同步，整份以 rev 較新的為準；沒登入或後台還沒部署就只用本機檔。--shot 截圖模式不動
 export const devSync = createDeviceSync({ prefs: devPrefs, api: { get: authApi.getDevicePrefs, set: authApi.setDevicePrefs }, canSync: async () => (await authApi.status().catch(() => null))?.signed_in === true, shown: listVisible, onVisible: listScreen.onVisibility })
 watch(devPrefs, () => devSync.noteLocal(), { deep: true })
 if (!info.shot) devSync.start()
-// 對話釘選同步到帳號層（lib/chat/pins-sync.mjs）：有登入才同步，後台 rev 是遞增版本號（寫入要＝現有＋1），衝突時在這裡合併重送；沒登入或後台還沒部署就只用本機檔。--shot 截圖模式不動
 const pinsSync = createPinsSync({ getPins: () => chatPins.value, setPins: s => { chatPins.value = s }, api: { get: authApi.getChatPins, set: authApi.setChatPins }, canSync: async () => (await authApi.status().catch(() => null))?.signed_in === true, shown: listVisible, onVisible: listScreen.onVisibility })
 watch(chatPins, () => pinsSync.noteLocal(), { deep: true })
 if (!info.shot) pinsSync.start()
-// 暱稱＝視窗名＝對外名字；以 Rust 端現用名為準，不再從存檔讀
 export const me = reactive({ psm: '', status: 'online', ...savedMe.me, nick: info.window_name })
-// 設備名改名失敗、啟動對齊後的說明：走共用結果提示（kind 由 device-rename 給 ok／fail），手機版 notifyResult 同一寫法
-export const nickNotice = (text, kind = 'ok') => showResult(kind, text, { at: 'list' })
-export const notifyPrefs = ref(notifyFromSaved(savedMe))   // 通知四開關（舊存檔的 sound 在這裡轉過來）
-export const skin = ref(applySkin(savedMe.skin))   // 外觀（lib/settings/skin.mjs）：復古 Aero／現代，存在 me 存檔；套用時也記到本機偏好，其他視窗跟著換
-watch(skin, v => { applySkin(v); void emit('asn:skin', normalizeSkin(v)) })   // 其他視窗：storage 事件之外再送一次 Tauri 事件（skin-boot.js 兩條都聽）
-export const frame = ref(normalizeFrame(savedMe.frame))   // 視窗外框：自訂（預設，含舊存檔）／Windows 原生；Rust 端開視窗時讀同一份存檔
+export const notifyPrefs = ref(notifyFromSaved(savedMe))
+export const skin = ref(applySkin(savedMe.skin))
+watch(skin, v => { applySkin(v); void emit('asn:skin', normalizeSkin(v)) })
+export const frame = ref(normalizeFrame(savedMe.frame))
 await initFrame()
-// 關閉視窗時：縮到系統匣（預設，含舊存檔）／結束程式；登入時自動啟動以系統上的真實設定為準（不存檔）。程式在 tray.rs
 export const closeTo = ref(normalizeClose(savedMe.closeTo))
 export const trayOk = ref(true)
-export const showNowPlaying = ref(normalizeNowPlaying(savedMe.showNowPlaying))   // 顯示正在聽的歌（預設關；開了 Rust 端才去讀系統媒體、才送出）
-export const nowPlaying = ref('')   // 目前正在聽的「歌名 - 歌手」（Rust 端輪詢後推來；沒在聽＝空）
-export const autoAddClaude = ref(true)   // Claude 帳號自動加入／回存：固定開啟（Rust 背景工作每分鐘執行，不再有開關）
+export const showNowPlaying = ref(normalizeNowPlaying(savedMe.showNowPlaying))
+export const nowPlaying = ref('')
+export const autoAddClaude = ref(true)
 export const autostart = reactive({ supported: false, on: false, busy: false, blocked: '', note: '' })
-// ASN 意外關閉時自動重開（todo-next-191 B1；預設關，以系統上的工作排程為準，不另存）
 export const guard = reactive({ supported: false, on: false, busy: false, paused: '', blocked: '' })
 export const applyGuard = v => { if (v) Object.assign(guard, { supported: v.supported === true, on: v.on === true, paused: String(v.paused ?? ''), blocked: String(v.blocked ?? '') }) }
 try {
