@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { boardOf, decide, describe, isOwnBranch, mails, MAX, memberOf, mergeMessage, newPack, numbersOf, OWN_PREFIX, packBody, packTitle, parseMode, refs, toMember, toView, toWatch, withDefaults } from './pack-lib.mjs';
+import { boardOf, decide, describe, isOwnBranch, mails, memberOf, mergeMessage, newPack, numbersOf, OWN_PREFIX, packBody, packTitle, parseMode, refs, SIZE, toMember, toView, toWatch, withDefaults } from './pack-lib.mjs';
 import { CAN_ALL } from './pack-rules.mjs';
 import { OWNER, packQuery, REPO as FULL_NAME, REPO_NAME } from './queries.mjs';
 import { FREE_TURN } from './turn.mjs';
@@ -109,8 +109,7 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
         log('INFO', `合併包：#${member.n}@${member.head} 衝突，跳過`);
         clashed = [...clashed, { n: member.n, head: member.head, main: pack.base }];
       } else if (status === 201) pack = { ...pack, head: data.sha, prs: [...pack.prs, member] };
-      else if (pack.prs.length) pack = { ...pack, prs: [...pack.prs, member] };
-      else log('INFO', `合併包：#${member.n} 的內容已經在主線裡，不用併`);
+      else pack = { ...pack, prs: [...pack.prs, member] };
     }
     return { pack, clashed };
   }
@@ -126,9 +125,11 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
     await update({ pack: start });
     await call('POST', 'git/refs', { ref: `refs/heads/${start.branch}`, sha: base });
     const { pack, clashed } = await mergeAll(start, picked);
-    if (!pack.prs.length) {
+    const moved = pack.head !== start.head;
+    if (!moved || pack.prs.length < SIZE) {
       await dropBranch(pack.branch);
       await update({ pack: null, conflicts: [...known, ...clashed] });
+      log('INFO', moved ? `合併包：只併得進 ${pack.prs.length} 張（${refs(pack.prs)}），不滿 ${SIZE} 張，這一包收掉` : '合併包：這幾張併不出新東西，這一包收掉');
       return;
     }
     const ready = { ...pack, phase: 'ready' };
@@ -153,7 +154,7 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
   async function adopt(node) {
     let sha = node.headRefOid;
     let prs = [];
-    for (let i = 0; i < MAX; i += 1) {
+    for (let i = 0; i < SIZE; i += 1) {
       const { data } = await call('GET', `git/commits/${sha}`);
       const member = memberOf(data);
       if (!member) break;

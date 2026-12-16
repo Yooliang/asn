@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { buildPr, reviewStatus } from '../collector/lib.mjs';
 import { decide, mergeMessage, packBody, plain, toWatch, WATCH } from '../collector/pack-lib.mjs';
 import { mergeReview } from '../collector/pack-rules.mjs';
-import { M0, mainCommit, overview, pass, pr, say, sha, vouchFor, world } from '../test-helpers/pack-world.mjs';
+import { full, M0, mainCommit, overview, pass, pr, say, sha, vouchFor, world } from '../test-helpers/pack-world.mjs';
 
 const main = [mainCommit(M0)];
 const did = (w, method, re) => w.calls.filter((c) => c.method === method && re.test(c.path));
 const landed = (w) => did(w, 'PUT', /merge$/).length;
-async function opened(prs = [pr(11), pr(12)], opt = {}) {
+async function opened(prs = full(), opt = {}) {
   const w = world(opt);
   const p = w.boot();
   await p.round(overview(prs));
@@ -19,17 +19,17 @@ async function opened(prs = [pr(11), pr(12)], opt = {}) {
 test('簽核看寫入權，不看 GitHub 上的身分：成員沒有寫入權，簽了不算', async () => {
   const head = sha(1);
   const comments = [pass(head, 'asn甲', 1, 'MEMBER'), pass(head, 'asn乙', 2, 'MEMBER2')];
-  const no = await opened([pr(11, { comments })], { roles: { MEMBER2: 'read' } });
+  const no = await opened(full({ 11: pr(11, { comments }) }), { roles: { MEMBER2: 'read' } });
   assert.equal(no.w.state, null);
   assert.ok(no.w.logs.some((l) => l.includes('簽核只有 1 位')));
-  const yes = await opened([pr(11, { comments })], { roles: { MEMBER2: 'write' } });
-  assert.equal(yes.w.state.pack.prs.length, 1);
+  const yes = await opened(full({ 11: pr(11, { comments }) }), { roles: { MEMBER2: 'write' } });
+  assert.equal(yes.w.state.pack.prs.length, 5);
 });
 
 test('沒有寫入權的人寫退回：不算', async () => {
   const head = sha(1);
-  const { w } = await opened([pr(11, { comments: [pass(head, 'asn甲', 1), pass(head, 'asn乙', 2), say(`${head}：退回，亂寫的`, 3, '路人')] })]);
-  assert.equal(w.state.pack.prs.length, 1);
+  const { w } = await opened(full({ 11: pr(11, { comments: [pass(head, 'asn甲', 1), pass(head, 'asn乙', 2), say(`${head}：退回，亂寫的`, 3, '路人')] }) }));
+  assert.equal(w.state.pack.prs.length, 5);
 });
 
 test('機器人或已刪除的帳號寫的退回：擋住並寫原因，看板也算退回；進包之後才出現就作廢', async () => {
@@ -39,28 +39,28 @@ test('機器人或已刪除的帳號寫的退回：擋住並寫原因，看板�
   const bot = { __typename: 'Bot', login: 'some-bot' };
   for (const back of [by(null, `${head}：退回，有問題\n審查者：asn甲`), by(bot, `${head}：退回`), by(null, `${head.slice(0, 9)} 先別併`)]) {
     const comments = [...good, back];
-    const { w } = await opened([pr(11, { comments })]);
+    const { w } = await opened(full({ 11: pr(11, { comments }) }));
     assert.equal(w.state, null);
     assert.ok(w.logs.some((l) => /跳過 #11：.*機器人或已刪除的帳號/.test(l)));
     assert.equal(buildPr(pr(11, { comments }), false, mergeReview).rejected, true);
     const b = await opened();
-    await b.p.round(overview([pr(11, { comments }), pr(12), b.w.packNode()]));
+    await b.p.round(overview([...full({ 11: pr(11, { comments }) }), b.w.packNode()]));
     assert.equal(landed(b.w), 0);
     assert.equal(b.w.pulls.get(3701).state, 'closed');
   }
   for (const fine of [by(bot, `${sha('e')}：退回`), by(bot, '退回'), by(null, `${head}：通過`)]) {
-    const { w } = await opened([pr(11, { comments: [...good, fine] })]);
-    assert.equal(w.state.pack.prs.length, 1);
+    const { w } = await opened(full({ 11: pr(11, { comments: [...good, fine] }) }));
+    assert.equal(w.state.pack.prs.length, 5);
   }
 });
 
 test('「可合併」要由有寫入權的人貼；看不到是誰貼的也不行；進包之後被換掉也作廢', async () => {
-  const { w } = await opened([pr(11, { labelBy: '路人' }), pr(12, { labelBy: null }), pr(13)]);
-  assert.deepEqual(w.state.pack.prs.map((p) => p.n), [13]);
+  const { w } = await opened([...full({ 11: pr(11, { labelBy: '路人' }), 12: pr(12, { labelBy: null }) }), pr(16), pr(17)]);
+  assert.deepEqual(w.state.pack.prs.map((p) => p.n), [13, 14, 15, 16, 17]);
   assert.ok(w.logs.some((l) => /跳過 #11：貼「可合併」的人沒有寫入權/.test(l) && /跳過 #12：看不到是誰貼的「可合併」/.test(l)));
 
   const b = await opened();
-  await b.p.round(overview([pr(11, { labelBy: '路人' }), pr(12), b.w.packNode()]));
+  await b.p.round(overview([...full({ 11: pr(11, { labelBy: '路人' }) }), b.w.packNode()]));
   assert.equal(landed(b.w), 0);
   assert.equal(b.w.pulls.get(3701).state, 'closed');
 });
@@ -117,26 +117,26 @@ test('內文提到別人的名字不算署名：不能藉此解除別人的退�
 test('送出合併前重讀：這中間有人退回、拿掉標籤、換版、主線紅了，都不送', async () => {
   const head = sha(1);
   const changed = {
-    退回: [pr(11, { comments: [pass(head, 'asn甲', 1), pass(head, 'asn乙', 2), say(`${head}：退回\n審查者：asn丙`, 3)] }), pr(12)],
-    拿掉標籤: [pr(11, { label: null }), pr(12)],
-    換版: [pr(11, { head: sha('e') }), pr(12)],
-    已經關掉: [pr(12)],
+    退回: full({ 11: pr(11, { comments: [pass(head, 'asn甲', 1), pass(head, 'asn乙', 2), say(`${head}：退回\n審查者：asn丙`, 3)] }) }),
+    拿掉標籤: full({ 11: pr(11, { label: null }) }),
+    換版: full({ 11: pr(11, { head: sha('e') }) }),
+    已經關掉: full({ 11: null }),
   };
   for (const [name, prs] of Object.entries(changed)) {
     const { w, p } = await opened(undefined, { beforeRead: (it, n) => n === 3 && (it.seen = overview([...prs, it.packNode()])) });
-    await p.round(overview([pr(11), pr(12), w.packNode()]));
+    await p.round(overview([...full(), w.packNode()]));
     assert.equal(w.reads, 3, name);
     assert.equal(landed(w), 0, name);
     assert.ok(w.logs.some((l) => l.includes('動手前再看一次')), name);
   }
-  const red = await opened(undefined, { beforeRead: (it, n) => n === 3 && (it.seen = overview([pr(11), pr(12), it.packNode()], [mainCommit(M0, { 'ASN Node 測試': 'FAILURE' })])) });
-  await red.p.round(overview([pr(11), pr(12), red.w.packNode()]));
+  const red = await opened(undefined, { beforeRead: (it, n) => n === 3 && (it.seen = overview([...full(), it.packNode()], [mainCommit(M0, { 'ASN Node 測試': 'FAILURE' })])) });
+  await red.p.round(overview([...full(), red.w.packNode()]));
   assert.equal(landed(red.w), 0);
 });
 
 test('送出合併前開關被關掉：不送', async () => {
   const { w, p } = await opened(undefined, { beforeRead: (it, n) => n === 3 && (it.mode = 'off') });
-  await p.round(overview([pr(11), pr(12), w.packNode()]));
+  await p.round(overview([...full(), w.packNode()]));
   assert.equal(landed(w), 0);
 });
 
@@ -146,10 +146,10 @@ test('fork 的 pack/ 分支不查；貼了標籤的舊 PR 排在 60 張以外也
   assert.deepEqual(toWatch(overview([...forks, pr(11)]), null), [11]);
   const { w } = await (async () => {
     const it = world();
-    await it.boot().round(overview(forks, main, [pr(7)]));
+    await it.boot().round(overview(forks, main, full()));
     return { w: it };
   })();
-  assert.deepEqual(w.state.pack.prs.map((p) => p.n), [7]);
+  assert.deepEqual(w.state.pack.prs.map((p) => p.n), [11, 12, 13, 14, 15]);
 });
 
 test('一次最多問固定張數：自己的包一定問到，其餘輪流，不會有人一直輪不到', () => {
@@ -184,7 +184,7 @@ test('線上每次排程都是重新開始的：貼了標籤的很多時，一�
 test('「可合併」看最近一次是誰貼的：原本貼的人有權，後來被沒有寫入權的人拿掉重貼，不算', () => {
   const node = pr(11);
   const [event] = node.timelineItems.nodes;
-  const plan = (nodes) => decide({ prs: [{ ...node, timelineItems: { nodes } }], commits: main }, null);
+  const plan = (nodes) => decide({ prs: full({ 11: { ...node, timelineItems: { nodes } } }), commits: main }, null);
   assert.equal(plan([event, { ...event, canWrite: false }]).act === 'open', false);
   assert.equal(plan([{ ...event, canWrite: false }, event]).act, 'open');
 });
@@ -236,7 +236,7 @@ test('別人寫的標題與「只改一邊」：編號、關單、點名、圖�
 
 test('會關掉的單只算這個儲存庫的：別的儲存庫同號碼不會誤關', async () => {
   const other = { number: 33, repository: { nameWithOwner: 'x/y' } };
-  const { w } = await opened([pr(11, { closes: [21, other] })]);
+  const { w } = await opened(full({ 11: pr(11, { closes: [21, other] }) }));
   const [made] = did(w, 'POST', /\/pulls$/);
   assert.match(made.body.body, /^Closes #21$/m);
   assert.doesNotMatch(made.body.body, /#33/);
@@ -249,13 +249,13 @@ test('輪不到的時候：照看、照記，不動手；輪到才動，做完�
   const turn = { take: async () => (events.push('take'), busy), check: () => {}, done: async () => events.push('done') };
   const w = world({ turn });
   const p = w.boot();
-  await p.round(overview([pr(11)]));
-  await p.round(overview([pr(11)]));
+  await p.round(overview(full()));
+  await p.round(overview(full()));
   assert.equal(w.writes().length, 0);
   assert.equal(w.logs.filter((l) => l.includes('線上的合併包開著')).length, 1);
   busy = '';
-  await p.round(overview([pr(11)]));
-  assert.equal(w.state.pack.prs.length, 1);
+  await p.round(overview(full()));
+  assert.equal(w.state.pack.prs.length, 5);
   assert.deepEqual(events, ['take', 'take', 'take', 'done']);
 });
 
@@ -271,11 +271,11 @@ test('輪到的時間用完：還沒做完的也停手；沒事要做就不用�
     done: async () => events.push('done'),
   };
   const w = world({ turn });
-  await w.boot().round(overview([pr(11), pr(12)]));
+  await w.boot().round(overview(full()));
   assert.equal(w.writes().length, 2);
   assert.deepEqual(events, ['take', 'done']);
   const quiet = world({ turn });
-  await quiet.boot().round(overview([pr(11, { isDraft: true })]));
+  await quiet.boot().round(overview(full({ 11: pr(11, { isDraft: true }) })));
   assert.equal(events.length, 2);
 });
 
