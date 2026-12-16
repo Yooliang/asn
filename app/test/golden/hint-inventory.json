@@ -20,8 +20,7 @@
    "permission-hint",
    "permission-hold-tip",
    "permission-risk",
-   "term-view-ask",
-   "warn"
+   "term-view-ask"
   ],
   "不納入-元件內": [
    "acct-warn",
@@ -85,7 +84,8 @@
    "tm-restart-err",
    "tm-why",
    "tone-warn",
-   "voice-install"
+   "voice-install",
+   "warn"
   ],
   "不納入-按鈕": [
    "fpm-tip"

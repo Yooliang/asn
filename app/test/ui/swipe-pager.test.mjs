@@ -129,11 +129,12 @@ test('移動：水平位移明顯大於垂直（2 倍）才鎖定；斜的算垂
   assert.equal(state.dragging, true)
   assert.equal(calls.lock, 1)
   assert.equal(first.prevented, true, '水平拖動時要擋掉頁面的捲動')
+  assert.equal(state.shift, 0, '鎖定那一格不跳：位移從 0 開始，不是一口氣跳過死區那 20 像素')
   const next = touch(260, 303)
   pager.move(next)
   assert.equal(calls.lock, 1, '只在剛鎖定那一下叫')
-  assert.equal(state.dx, 60)
-  assert.equal(state.shift, 60, '中間那幾頁跟手一比一')
+  assert.equal(state.dx, 60, 'dx 仍是從按下去起算的全量，換不換頁看它')
+  assert.equal(state.shift, 40, '中間那幾頁跟手一比一，位移從鎖定點（20）起算')
 })
 
 test('移動：事件不能取消（cancelable 為假）就不叫 preventDefault', () => {
@@ -153,14 +154,14 @@ test('移動：沒有起手（被擋或已放手）時直接忽略，不會算�
 
 test('移動：第一頁往右拉、最後一頁往左拉有橡皮筋（打折）；中間頁一比一', () => {
   const first = build({ index: 0 })
-  first.pager.start(touch(200), 'pager'); first.pager.move(touch(260))
-  assert.equal(first.state.shift, 60 * 0.3)
+  first.pager.start(touch(200), 'pager'); first.pager.move(touch(220)); first.pager.move(touch(260))
+  assert.equal(first.state.shift, 40 * 0.3)
   const last = build({ index: 3 })
-  last.pager.start(touch(200), 'pager'); last.pager.move(touch(140))
-  assert.equal(last.state.shift, -60 * 0.3)
+  last.pager.start(touch(200), 'pager'); last.pager.move(touch(180)); last.pager.move(touch(140))
+  assert.equal(last.state.shift, -40 * 0.3)
   const inward = build({ index: 0 })
-  inward.pager.start(touch(200), 'pager'); inward.pager.move(touch(140))
-  assert.equal(inward.state.shift, -60, '往有頁的那邊拉不打折')
+  inward.pager.start(touch(200), 'pager'); inward.pager.move(touch(180)); inward.pager.move(touch(140))
+  assert.equal(inward.state.shift, -40, '往有頁的那邊拉不打折')
   assert.equal(pagerShift(0, 100, 4), 30)
   assert.equal(pagerShift(3, -100, 4), -30)
   assert.equal(pagerShift(2, -100, 4), -100)
@@ -168,11 +169,10 @@ test('移動：第一頁往右拉、最後一頁往左拉有橡皮筋（打折�
 
 test('頁數由呼叫端給：只有兩頁時第二頁就是最後一頁（橡皮筋跟著頁數走，不是寫死四頁）', () => {
   const { pager, state } = build({ index: 1, count: 2 })
-  pager.start(touch(200), 'pager'); pager.move(touch(140))
-  assert.equal(state.shift, -60 * 0.3)
+  pager.start(touch(200), 'pager'); pager.move(touch(180)); pager.move(touch(140))
+  assert.equal(state.shift, -40 * 0.3)
 })
 
-// ---------- 放開：換不換頁 ----------
 function drag(b, from, to, ms = 600) {
   b.pager.start(touch(from), 'pager')
   b.pager.move(touch(to))

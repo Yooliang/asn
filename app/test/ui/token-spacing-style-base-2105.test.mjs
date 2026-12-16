@@ -137,12 +137,12 @@ test('#2105 token 前提：kit.css 的間距變數恰定義一次、值與畫面
   assert.deepEqual([...spDefinitions('/* --sp-2:9px */ .a{padding:var(--sp-2)}').keys()], [], '註釋裡的假定義與引用不算')
 })
 
-test('#2105 style.css 間距：等於 token 值的寫死 px 歸零，token 用處不少於 91，剩餘寫死 px 不多於 116', () => {
+test('#2105 style.css 間距：等於 token 值的寫死 px 歸零，token 用處不少於 90，剩餘寫死 px 不多於 114', () => {
   const found = scan(read('ui/themes/base/style.css'))
-  assert.ok(found.decls.length >= 199, `只掃到 ${found.decls.length} 條間距宣告，守門可能是空的`)
+  assert.ok(found.decls.length >= 197, `只掃到 ${found.decls.length} 條間距宣告，守門可能是空的`)
   assert.deepEqual(found.exact, [], 'padding／margin／gap 裡 4／8／12／16／24px 要改 var(--sp-1)～var(--sp-5)（畫面規範第五節）')
-  assert.ok(found.tokenUses >= 91, `間距 token 只剩 ${found.tokenUses} 處，少於遷移後的 91 處`)
-  assert.ok(found.px.length <= 116, `間距寫死 px 剩 ${found.px.length} 處，高於實測的 116 處（舊掃描 112 處，加間接追到的 --usage-in:5px 四處 gap）`)
+  assert.ok(found.tokenUses >= 90, `間距 token 只剩 ${found.tokenUses} 處，少於遷移後的 90 處`)
+  assert.ok(found.px.length <= 114, `間距寫死 px 剩 ${found.px.length} 處，高於實測的 114 處（舊掃描 112 處，加間接追到的 --usage-in:5px 四處 gap）`)
   assert.deepEqual(found.px.filter(d => d.via).map(d => [d.px, d.via]), [['5px', '--usage-in'], ['5px', '--usage-in'], ['5px', '--usage-in'], ['5px', '--usage-in']], '間接寫死只剩 --usage-in 的 5px（非 token 值）四處')
 })
 

@@ -196,8 +196,6 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .to-line{padding:5px 10px;border-bottom:1px solid;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .to-psm{margin-left:var(--sp-2);font-size:12px}
 .to-busy{margin-left:var(--sp-2);padding:1px var(--sp-2);border-radius:9px;font-size:12px;border:1px solid}
-.warn{display:flex;gap:7px;align-items:center;padding:var(--sp-1) 10px;background:var(--warn-bg);border-bottom:1px solid var(--warn-line);font-size:12px}
-.warn i{flex:none;width:15px;height:15px;border-radius:50%;background:var(--title-fg);color:#fff;font:italic 700 11px/15px Georgia,serif;text-align:center}
 .msgs{flex:1;min-height:0;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:var(--sp-2);user-select:text;-webkit-user-select:text}
 .to-latest{position:relative;height:0;z-index:4}
 .to-latest-btn{position:absolute;right:22px;bottom:10px;width:42px;height:42px;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--panel);color:var(--accent);border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer}

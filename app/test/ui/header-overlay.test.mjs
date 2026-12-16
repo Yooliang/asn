@@ -9,10 +9,9 @@ import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../h
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8')
 
-test('對話頁頭部：與對話區共用同一張背景，正常疊白色半透明、忙碌疊黃色半透明（不再是不透明黃底）', () => {
+test('對話頁頭部：與對話區共用同一張背景，正常疊白色半透明（不再是不透明黃底）', () => {
   const s = styleCss()
   assert.match(s, /\.conv-main \.to-line\{background:rgba\(255,255,255,\.\d+\)/)
-  assert.match(s, /\.conv-main \.warn\{background:rgba\(255,213,74,\.\d+\)/)
 })
 
 test('手機對話頁整頁只有一層背景圖：bg-chat 只在 .m-chat 貼一次，共用的 .chatpane-main 在手機要拿掉；頭部與對話區不得再引用背景圖', () => {

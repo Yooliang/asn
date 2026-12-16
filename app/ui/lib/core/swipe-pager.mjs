@@ -65,7 +65,7 @@ export function createSwipePager({ state, index, count, commit, blocked = () => 
     if (e.target?.closest?.(SCROLL_TERM_SELECTOR)) return
     if (inScrollableX(e.target) || inScrollableX(elementAt(env, e, t))) return
     if (env.selection().length > 0) return
-    Object.assign(state, { mode, x0: t.clientX, y0: t.clientY, t0: now(), dx: 0, shift: 0, width })
+    Object.assign(state, { mode, x0: t.clientX, y0: t.clientY, t0: now(), dx: 0, base: 0, shift: 0, width })
   }
   function move(e) {
     if (!state.mode) return
@@ -73,14 +73,14 @@ export function createSwipePager({ state, index, count, commit, blocked = () => 
     const dx = t.clientX - state.x0, dy = t.clientY - state.y0
     if (!state.locked) {
       const l = swipeLock(dx, dy)
-      if (l === 'v') { state.mode = ''; return }   // 垂直就放手給系統捲動
+      if (l === 'v') { state.mode = ''; return }
       if (l !== 'h') return
-      state.locked = 'h'; state.dragging = true
+      state.locked = 'h'; state.dragging = true; state.base = dx
       onLock()
     }
     if (e.cancelable) e.preventDefault()
     state.dx = dx
-    state.shift = loop ? dx : pagerShift(index(), dx, count())
+    state.shift = loop ? dx - state.base : pagerShift(index(), dx - state.base, count())
   }
   function end() {
     const { mode, locked, dx, t0, width } = state

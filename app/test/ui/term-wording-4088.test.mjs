@@ -136,3 +136,17 @@ test('#4088 卡住提醒講終端不講視窗：清單每一列與同族提示',
     assert.ok(!src.includes('到它的視窗') && !src.includes('終端視窗處理'), f)
   }
 })
+
+import { closeTermRun, termManageItems } from '../../ui/lib/term/term-chat.mjs'
+import { INPUT_TIP } from '../../ui/lib/term/term-remote-input.mjs'
+
+test('#4088 自己開的終端管理選單與別台打字提示講終端不講視窗', async () => {
+  assert.deepEqual(termManageItems({ id: '4' }).map(i => i.label), ['關閉終端'])
+  assert.equal((await closeTermRun({}, { id: '7' })).error, '這台裝置沒有本機終端，不能關閉終端')
+  const info = console.info
+  console.info = () => {}
+  try {
+    assert.equal((await closeTermRun({ termStop: async () => { throw new Error('x') } }, { id: '7' })).error, '沒能關閉這個終端，請稍後再試')
+  } finally { console.info = info }
+  assert.equal(INPUT_TIP, '在那台電腦上這位夥伴的終端打字（2 分鐘沒打字會自動結束）')
+})
