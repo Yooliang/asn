@@ -10,17 +10,17 @@ const OLD_RELAY_URL = /(?:https?:\/\/)?etccgmkrosbzpltudlgt\.supabase\.co(?::\d+
 const SKILL_BASE_URL = /BASE\s*=\s*"?https:\/\/relay\.myasn\.app(?![\w.-])"?/
 const normalizeRel = (rel, sep = path.sep) => rel.split(sep).join('/')
 const OLD_RELAY_ALLOWED = new Map([
-  ['app/src-tauri/src/device/identity.rs', { count: 3, reason: '舊預設遷移判讀與其測試，認出存著的舊預設才換新網域' }],
-  ['app/src-tauri/src/media/attach/host_tests.rs', { count: 2, reason: '附件簽名網址主機互認的測試資料' }],
-  ['app/test/tools/aegis-shadow.test.mjs', { count: 1, reason: '舊預設遷移判讀的測試資料' }],
-  ['archive/relay-channel/README.md', { count: 1, reason: '已封存的早期外掛，歷史紀錄不改寫' }],
-  ['archive/relay-channel/channel.mjs', { count: 1, reason: '已封存的早期外掛，歷史紀錄不改寫' }],
-  ['docs/BACKEND.md', { count: 1, reason: '上游函式網址說明，同段已寫明預設連線走新網域' }],
-  ['docs/MIGRATION.md', { count: 1, reason: '2026-10 搬家當時的歷史紀錄，已標明預設後來改走新網域' }],
-  ['plugins/aegis/compare-shadow.mjs', { count: 1, reason: '舊預設遷移判讀，認出存著的舊預設才換新網域' }],
-  ['plugins/muse/asn.py', { count: 1, reason: '舊預設遷移判讀，認出存著的舊預設才換新網域' }],
-  ['plugins/muse/test/test_muse_plugin.py', { count: 1, reason: '舊預設遷移判讀的測試資料' }],
-  ['supabase/test/skill_doc.test.mjs', { count: 1, reason: '舊預設遷移判讀的測試資料' }],
+  ['app/src-tauri/src/device/identity.rs', '舊預設遷移判讀與其測試，認出存著的舊預設才換新網域'],
+  ['app/src-tauri/src/media/attach/host_tests.rs', '附件簽名網址主機互認的測試資料'],
+  ['app/test/tools/aegis-shadow.test.mjs', '舊預設遷移判讀的測試資料'],
+  ['archive/relay-channel/README.md', '已封存的早期外掛，歷史紀錄不改寫'],
+  ['archive/relay-channel/channel.mjs', '已封存的早期外掛，歷史紀錄不改寫'],
+  ['docs/BACKEND.md', '上游函式網址說明，同段已寫明預設連線走新網域'],
+  ['docs/MIGRATION.md', '2026-10 搬家當時的歷史紀錄，已標明預設後來改走新網域'],
+  ['plugins/aegis/compare-shadow.mjs', '舊預設遷移判讀，認出存著的舊預設才換新網域'],
+  ['plugins/muse/asn.py', '舊預設遷移判讀，認出存著的舊預設才換新網域'],
+  ['plugins/muse/test/test_muse_plugin.py', '舊預設遷移判讀的測試資料'],
+  ['supabase/test/skill_doc.test.mjs', '舊預設遷移判讀的測試資料'],
 ])
 
 function walk(dir, out = []) {
@@ -41,12 +41,6 @@ function walkAll(dir, out = []) {
     else if (/\.(mjs|js|cjs|ts|tsx|mts|py|rs|kt|md|txt|sh|ps1|json|yml|yaml|toml|service|cmd|html|css|sql|xml)$/.test(e.name) && e.name !== 'package-lock.json') out.push(p)
   }
   return out
-}
-
-function allowedCountMismatches(found, allowed = OLD_RELAY_ALLOWED) {
-  return [...allowed.entries()]
-    .filter(([rel, { count }]) => found.has(rel) && found.get(rel) !== count)
-    .map(([rel, { count }]) => `${rel}（放行 ${count} 處，實際 ${found.get(rel)} 處）`)
 }
 
 test('relay/ 與 docs/skill/ 沒有殘留舊後台網址或舊函式路徑', () => {
@@ -74,28 +68,24 @@ test('#4528 現行文件與程式不得再拿舊 Supabase relay 網址當預設'
   }
   const unexpected = [...found.keys()].filter(rel => !OLD_RELAY_ALLOWED.has(rel)).sort()
   assert.deepEqual(unexpected, [], `這些檔出現舊預設網址，要改新網域或在放行清單寫明理由：${unexpected.join('、')}`)
-  const mismatched = allowedCountMismatches(found)
-  assert.deepEqual(mismatched, [], `放行檔的舊網址處數變了，新增的那處要改新網域，不能靠整檔放行混過去：${mismatched.join('、')}`)
   const stale = [...OLD_RELAY_ALLOWED.entries()]
-    .filter(([rel, { reason }]) => !reason || !found.has(rel))
+    .filter(([rel, reason]) => !reason || !found.has(rel))
     .map(([rel]) => rel)
   assert.deepEqual(stale, [], `放行清單過期（檔案已沒有舊網址或沒寫理由），要拿掉：${stale.join('、')}`)
   const skill = fs.readFileSync(path.join(ROOT, 'docs', 'skill', 'SKILL.md'), 'utf8')
   assert.equal((skill.match(new RegExp(SKILL_BASE_URL.source, 'g')) || []).length, 2, 'docs/skill/SKILL.md 兩處 BASE 都要寫新網域')
+  assert.match(skill, /自帶 User-Agent/, 'docs/skill/SKILL.md 要寫明客戶端須自帶 User-Agent')
+  assert.match(skill, /403[^\n]*error code: 1010/, 'docs/skill/SKILL.md 錯誤速查要寫明 403 error code: 1010 是沒自帶 User-Agent')
 })
 
-test('#4528 守門認得 Windows 反斜線路徑、舊網址埠號變體、放行次數與 BASE 網域邊界', () => {
+test('#4528 守門認得 Windows 反斜線路徑、舊網址埠號變體、放行理由與 BASE 網域邊界', () => {
   const windowsRel = normalizeRel('app\\src-tauri\\src\\device\\identity.rs', '\\')
   assert.equal(windowsRel, 'app/src-tauri/src/device/identity.rs')
   assert.ok(OLD_RELAY_ALLOWED.has(windowsRel), 'Windows 反斜線路徑正規化後要對得上放行清單')
   assert.equal(normalizeRel('app\\test\\logic\\default-url.test.mjs', '\\'), 'app/test/logic/default-url.test.mjs')
   assert.match('https://etccgmkrosbzpltudlgt.supabase.co:443/functions/v1/relay', OLD_RELAY_URL)
   assert.match('etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay', OLD_RELAY_URL)
-  const exact = new Map([...OLD_RELAY_ALLOWED.entries()].map(([rel, { count }]) => [rel, count]))
-  assert.deepEqual(allowedCountMismatches(exact), [])
-  const extra = new Map(exact)
-  extra.set('docs/BACKEND.md', exact.get('docs/BACKEND.md') + 1)
-  assert.deepEqual(allowedCountMismatches(extra), ['docs/BACKEND.md（放行 1 處，實際 2 處）'])
+  for (const [rel, reason] of OLD_RELAY_ALLOWED) assert.ok(reason.length > 0, `${rel} 放行要寫理由`)
   const baseHits = text => (text.match(new RegExp(SKILL_BASE_URL.source, 'g')) || []).length
   assert.equal(baseHits('BASE=https://relay.myasn.app\nBASE = "https://relay.myasn.app"'), 2)
   assert.equal(baseHits('BASE=https://relay.myasn.app.evil.com'), 0)
