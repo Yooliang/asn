@@ -1,5 +1,5 @@
 import { applySkin, normalizeSkin } from '../../lib/settings/skin.mjs'
-import { createReleasesLoader, loadReleases } from '../../lib/update/releases.mjs'
+import { createReleasesLoader, rereadReleases } from '../../lib/update/releases.mjs'
 import { notify } from '../../lib/notice/notify.mjs'
 import { normalizeNowPlaying } from '../../lib/roster/now-playing.mjs'
 import { normalizeClose, normalizeFrame, notifyFromSaved } from '../../lib/settings/prefs.mjs'
@@ -149,12 +149,7 @@ export const installUpdate = async () => {
   setUpd(withInstalling(upd))
   try { await updateApi.install() } catch (e) { setUpd(withFailure(upd, plainMessage(e))) }
 }
-// 背景重讀版本紀錄（別台的「更新」鈕靠它知道最新版號）：不閃「讀取中」，讀不到就留著上一次的
-const refreshReleases = async () => {
-  if (releases.phase === 'loading') return
-  const next = await loadReleases(f => siteApi.siteReleases(f))
-  if (next.phase === 'ok') Object.assign(releases, next)
-}
+export const refreshReleases = () => rereadReleases(releases, f => siteApi.siteReleases(f))
 if (!info.shot) {
   setInterval(() => { void refreshReleases(); if (autoCheck.value) void checkUpdate() }, CHECK_MS)
   if (autoCheck.value) void checkUpdate()
