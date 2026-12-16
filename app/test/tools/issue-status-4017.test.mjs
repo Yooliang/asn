@@ -100,7 +100,7 @@ test('#4017 workflow：推送到主線、掛上待修、關單時跑；不用 pu
   assert.match(y, /BEFORE: \$\{\{ github\.event\.before \}\}\n {10}AFTER: \$\{\{ github\.sha \}\}/)
   assert.match(y, /github\.event\.label\.name\s+==\s+'狀態-待修'/)
   assert.match(y, /permissions:\n {2}contents: read\n {2}issues: write\n {2}pull-requests: read/)
-  assert.equal((y.match(/ref: \$\{\{ github\.event\.repository\.default_branch \}\}/g) ?? []).length, 4, '四個工作都只拿預設分支的程式')
+  assert.equal((y.match(/ref: \$\{\{ github\.event\.repository\.default_branch \}\}/g) ?? []).length, 3, '三個工作都只拿預設分支的程式')
   assert.doesNotMatch(y, /pull_request\.head/)
   for (const line of y.split('\n').filter(l => /^\s+run:/.test(l))) assert.doesNotMatch(line, /\$\{\{/, '命令列不插值')
   assert.doesNotMatch(y, /secrets\./)
@@ -287,10 +287,3 @@ test('#4645 清單上已有同一張：不重複加一行，照樣留言並關�
   assert.deepEqual(tool.calls.map(c => c[0]), ['comment', 'close'])
 })
 
-test('#4645 workflow：留言事件跑、PR 的留言不跑、留言內容只走環境變數不進命令列', () => {
-  const y = read('.github/workflows/asn-issue-status.yml')
-  assert.match(y, /issue_comment:\n {4}types: \[created\]/)
-  assert.match(y, /github\.event_name == 'issue_comment' && !github\.event\.issue\.pull_request/)
-  assert.match(y, /EVENT: commented\n {10}ISSUE_NUMBER: \$\{\{ github\.event\.issue\.number \}\}\n {10}COMMENT_BODY: \$\{\{ github\.event\.comment\.body \}\}/)
-  for (const line of y.split('\n').filter(l => /^\s+run:/.test(l))) assert.doesNotMatch(line, /\$\{\{/, '命令列不插值')
-})
