@@ -85,7 +85,7 @@ test('外殼接線：兩個插槽各自要有自己的授權處理，不能靠�
   assert.equal(pn.length, 1)
   assert.equal(pr.length, 1)
   assert.match(pn[0], /kind="new" :dev="dev" :api="accountAuth"><\/asn-auth-entry>/)
-  assert.match(pr[0], /kind="row" :dev="dev" :account="account" :api="accountAuth"><\/asn-auth-entry>/)
+  assert.match(pr[0], /kind="row" :dev="dev" :account="account" :api="accountAuth"( @authorize="askLocalRelogin")?><\/asn-auth-entry>/)
 })
 
 test('操作文件的配對說明寫了被標為已擋下時怎麼做', () => {
