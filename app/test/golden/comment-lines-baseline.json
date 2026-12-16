@@ -887,7 +887,6 @@
     "app/test/logic/boot-fail.test.mjs": 1,
     "app/test/logic/ci-linux-site-push.test.mjs": 4,
     "app/test/logic/ci-site-push.test.mjs": 4,
-    "app/test/logic/default-url.test.mjs": 1,
     "app/test/logic/desktop-commands.test.mjs": 2,
     "app/test/logic/device-replace-errors-1860h.test.mjs": 2,
     "app/test/logic/foundation-list.test.mjs": 26,
