@@ -65,21 +65,24 @@ function rig({ narrow = true, column = 'chat' } = {}) {
   }
 }
 
-function usageRig() {
+function usageRig({ pane = 'chat' } = {}) {
   assert.ok(CASE, '對照表少了 claude|idle|P|ok')
   const t = rig()
   t.back.enter()
   const resets = []
+  const closedViewers = []
   const other = { id: 'P/other', nick: 'other', node: 'P', status: 'idle', partnerId: 'p_00000000000000000099' }
   const ui = reactive({ active: CASE.friend.id })
-  const paneState = reactive({ usageV: USAGE_V, keyRowShown: false, urlRow: null, jumpMember() {}, usageSince() {}, usageRecalc() {}, usageSinceReset() { resets.push(ui.active) } })
+  const paneOnly = ref(pane)
+  const panes = new Map([CASE.friend.id, other.id].map(id => [id, reactive({ usageV: USAGE_V, keyRowShown: false, urlRow: null, jumpMember() {}, usageSince() {}, usageRecalc() {}, usageSinceReset() { resets.push(ui.active) }, closeViewer() { closedViewers.push(id); api.onViewer(id, false) } })]))
+  const paneState = panes.get(CASE.friend.id)
   const api = useNarrowChat({
-    ui, paneOnly: ref('chat'), mergedTabs: ref([CASE.friend, other]), skin: ref('aero'), askBox: ref(null),
-    paneOf: () => paneState, opsCtx: computed(() => CASE.ctx), refreshOpsCtx() {}, runOp() {}, openGroup() {},
+    ui, paneOnly, mergedTabs: ref([CASE.friend, other]), skin: ref('aero'), askBox: ref(null),
+    paneOf: id => panes.get(id) ?? paneState, opsCtx: computed(() => CASE.ctx), refreshOpsCtx() {}, runOp() {}, openGroup() {},
     voice: { state: { mic: { phase: 'idle' }, tts: { error: '' } }, speak() {} },
     sheetNav: t.sheetNav,
   })
-  return { ...t, api, ui, paneState, resets }
+  return { ...t, api, ui, paneState, paneOnly, resets, closedViewers }
 }
 
 function claimRig(opts) {
@@ -283,8 +286,81 @@ test('#4291 寬版（並排）開加入夥伴框與配對框：照常開、不�
   } finally { t.end() }
 })
 
+test('#4291 第 2 項窄版看大圖：開大圖推一筆記錄，返回鍵只關大圖、人還在對話', async () => {
+  const t = usageRig()
+  try {
+    const base = t.depth()
+    t.api.onViewer(CASE.friend.id, true)
+    await settle()
+    assert.deepEqual([t.nav.sheet, t.depth(), t.records('photo')], ['photo', base + 1, 1], '開大圖多一筆記錄')
+    t.press()
+    await settle()
+    assert.deepEqual([t.closedViewers, t.nav.sheet, t.depth(), t.pending(), t.env.column], [[CASE.friend.id], '', base, 0, 'chat'], '返回鍵關大圖、沒有多退、人還在對話')
+    assert.equal(t.back.pushed(), true, '還在對話那一筆上')
+  } finally { t.end() }
+})
+
+test('#4291 第 2 項窄版看大圖：用關閉鈕關掉、或換了對話對象，都退掉那一筆記錄，不留殘記錄', async () => {
+  const scenes = [
+    ['關閉鈕或點背景', t => t.api.onViewer(CASE.friend.id, false)],
+    ['換了對話對象', t => { t.ui.active = 'P/other' }],
+  ]
+  for (const [why, change] of scenes) {
+    const t = usageRig()
+    try {
+      const base = t.depth()
+      t.api.onViewer(CASE.friend.id, true)
+      await settle()
+      assert.equal(t.depth(), base + 1, why)
+      change(t)
+      await settle()
+      assert.equal(t.pending(), 1, why + '：叫了退一筆')
+      t.flush()
+      await settle()
+      assert.deepEqual([t.nav.sheet, t.depth(), t.records('photo'), t.env.column], ['', base, 0, 'chat'], why + '：記錄退乾淨、人還在對話')
+    } finally { t.end() }
+  }
+})
+
+test('#4291 第 2 項寬版開大圖不推記錄，縮到窄版才補推；別的抽屜開著時開大圖不疊記錄、抽屜收起不誤關大圖', async () => {
+  const wide = usageRig({ pane: '' })
+  try {
+    const base = wide.depth()
+    wide.api.onViewer(CASE.friend.id, true)
+    await settle()
+    assert.deepEqual([wide.nav.sheet, wide.depth()], ['', base], '寬版不推記錄')
+    wide.paneOnly.value = 'chat'
+    await settle()
+    assert.deepEqual([wide.nav.sheet, wide.depth(), wide.records('photo')], ['photo', base + 1, 1], '縮到窄版補推一筆')
+  } finally { wide.end() }
+  const t = usageRig()
+  try {
+    const base = t.depth()
+    t.api.openUsage()
+    await settle()
+    t.api.onViewer(CASE.friend.id, true)
+    await settle()
+    assert.deepEqual([t.nav.sheet, t.depth(), t.records('photo')], ['usage', base + 1, 0], '抽屜開著不疊第二筆')
+    t.press()
+    await settle()
+    assert.deepEqual([t.closedViewers, t.nav.sheet, t.depth(), t.env.column], [[], '', base, 'chat'], '返回鍵只收抽屜，不誤關大圖')
+  } finally { t.end() }
+  const inactive = usageRig()
+  try {
+    const base = inactive.depth()
+    inactive.api.onViewer('P/other', true)
+    await settle()
+    assert.deepEqual([inactive.nav.sheet, inactive.depth()], ['', base], '不是正在看的那位開大圖不推記錄')
+    inactive.ui.active = 'P/other'
+    await settle()
+    assert.deepEqual([inactive.nav.sheet, inactive.depth(), inactive.records('photo')], ['photo', base + 1, 1], '切到那位時補推一筆')
+  } finally { inactive.end() }
+})
+
 test('#4291 清單頁真的接上：配對流程交給 bindNarrowClaimBack，用窄版那一份返回記錄', () => {
   const js = read('../../ui/pages/list/list.js')
   assert.match(js, /const cloudClaim = createCloudClaim\(\{ api: cloudApi, reactive \}\)\n\s+bindNarrowClaimBack\(\{ flow: cloudClaim, sheetNav: \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \} \}\)/)
   assert.match(js, /useNarrowChat\(\{[^\n]*sheetNav: \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \}/)
+  const html = read('../../ui/pages/list/list.html')
+  assert.match(html, /@viewer="open => narrow\.onViewer\(t\.id, open\)"/)
 })

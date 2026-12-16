@@ -63,6 +63,25 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const usageSheet = sheetNav
     ? bindSheetBack({ record: 'usage', nav: sheetNav.nav, push: sheetNav.push, gate: sheetNav.gate, isOpen: () => usageOpen.value, onBack: () => closeUsage() })
     : null
+  const viewerOpen = ref(false)
+  let viewerId = ''
+  const photoSheet = sheetNav
+    ? bindSheetBack({
+      record: 'photo', nav: sheetNav.nav, push: sheetNav.push, gate: sheetNav.gate, isOpen: () => viewerOpen.value,
+      onBack: () => { if (!viewerOpen.value) return; viewerOpen.value = false; const id = viewerId; viewerId = ''; paneOf(id)?.closeViewer?.() },
+    })
+    : null
+  const pushViewerRecord = () => {
+    if (!photoSheet || viewerOpen.value || !viewerId || viewerId !== ui.active || paneOnly.value !== 'chat') return
+    if (photoSheet.open()) viewerOpen.value = true
+  }
+  const onViewer = (id, open) => {
+    if (open) { viewerId = id; pushViewerRecord(); return }
+    if (id !== viewerId) return
+    viewerId = ''
+    viewerOpen.value = false
+  }
+  watch(paneOnly, pushViewerRecord)
 
   const openOps = () => { if (!hasOps.value || usageOpen.value) return; void refreshOpsCtx(); opsOpen.value = true }
   const closeOps = () => { opsOpen.value = false }
@@ -110,6 +129,8 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const sinceUsage = () => pane.value?.usageSince?.()
 
   watch(() => friend.value?.id, () => {
+    if (viewerId && viewerId !== friend.value?.id) paneOf(viewerId)?.closeViewer?.()
+    pushViewerRecord()
     opsOpen.value = false
     usageOpen.value = false
     offlineOpen.value = false
@@ -131,6 +152,6 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
     on, stackClass, shakeFor, friend, head, ops: opsView, paneProps, viewActive, usageBar, setUsageBar,
     opsOpen, usageOpen, offlineOpen, urlsOpen, usageView, urlsView, text: USAGE_TEXT,
     openOps, closeOps, pickOps, wake: wakeUp, toggleTerm, toggleOffline, pickOffline,
-    openUsage, closeUsage, sinceUsage, openUrls, closeUrls, pickUrls, startCall,
+    openUsage, closeUsage, sinceUsage, openUrls, closeUrls, pickUrls, startCall, onViewer,
   }
 }
