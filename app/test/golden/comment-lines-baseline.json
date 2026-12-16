@@ -1729,7 +1729,6 @@
     "app/ui/lib/device/new-computer-guide.mjs": 31,
     "app/ui/lib/device/node-platform.mjs": 8,
     "app/ui/lib/device/presence.mjs": 9,
-    "app/ui/lib/device/remote-machines.mjs": 4,
     "app/ui/lib/launch/agent-install.mjs": 14,
     "app/ui/lib/launch/auto-resume.mjs": 10,
     "app/ui/lib/launch/auto-run.mjs": 36,
