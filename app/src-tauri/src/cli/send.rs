@@ -288,14 +288,8 @@ pub fn window_fallback(members: &Value, typed: &str, my_node: &str) -> Result<(S
     }
     let compliant = crate::bridge::name_gate::to_compliant(typed, "", &|_| false).to_lowercase();
     let (mine, mut all) = find_windows(members, &compliant, my_node);
-    if !mine.is_empty() {
-        let prefix = format!("{compliant}-");
-        let numbered = scan_windows(members, my_node, &|lower| {
-            lower.strip_prefix(&prefix).is_some_and(|rest| {
-                !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()) && !rest.starts_with('0') && rest.parse::<u64>().is_ok_and(|n| n >= 2)
-            })
-        })
-        .0;
+    if !all.is_empty() {
+        let numbered = scan_windows(members, my_node, &|lower| crate::bridge::name_gate::is_numbered_variant(&compliant, lower)).0;
         if !numbered.is_empty() {
             for n in numbered {
                 let full = format!("{my_node}/{n}");
