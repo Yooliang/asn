@@ -50,7 +50,7 @@
    "app/src-tauri/src/bridge/partner_ops/transcripts.rs": 1,
    "app/src-tauri/src/bridge/partner_ops/window_find.rs": 1,
    "app/src-tauri/src/cli/caller.rs": 2,
-   "app/src-tauri/src/cli/send.rs": 3,
+   "app/src-tauri/src/cli/send.rs": 2,
    "app/src-tauri/src/mailroom/self_windows.rs": 2
   },
   "R6": {
