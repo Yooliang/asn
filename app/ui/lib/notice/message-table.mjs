@@ -234,6 +234,13 @@ export const MESSAGES = Object.freeze([
     when: '在對話裡複製失敗；原文只進 log',
   }),
   Object.freeze({
+    key: 'share_failed', group: 'copy', tone: 'fail', record: false,
+    adjustable: false, place: ['C', 'A'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.failure, seconds: 'auto',
+    text: '分享沒有成功，請改用「複製」。', slots: {}, action: ACK_ACTION,
+    when: '在對話裡分享訊息失敗；原文只進 log',
+  }),
+  Object.freeze({
     key: 'webview_reloaded', group: 'webview', tone: 'ok', record: false,
     adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
     level: 'info', priority: P.other, seconds: 4,

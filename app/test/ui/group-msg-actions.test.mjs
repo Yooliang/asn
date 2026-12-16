@@ -38,14 +38,13 @@ test('AI 發言者：廠商小圖在頭像欄裡（頭像之後），名字那�
   assert.match(tpl, /<span class="who-badge" :class="'is-' \+ m\.kind" v-if="m\.badge && !\(m\.kind === 'ai' && m\.av\)">/)
 })
 
-test('回覆鈕與叫醒順序同一列，在內文下方；名字那行不再有回覆鈕', () => {
-  const who = line('who')
-  assert.ok(!who.includes('reply-btn'), '名字行沒有回覆鈕')
+test('#3634 訊息下面只剩叫醒順序，在內文下方；回覆與複製改走長按／右鍵選單', () => {
+  assert.ok(!tpl.includes('reply-btn'), '訊息下面沒有回覆、複製兩個字')
   const i = tpl.indexOf('class="m-act"')
-  assert.ok(i > tpl.indexOf('class="m-body"'), '操作列在內文下方')
-  const row = tpl.slice(i, tpl.indexOf('class="call-end-note"'))
-  assert.ok(row.indexOf('class="wake-tags"') > 0 && row.indexOf('class="reply-btn"') >= 0 && row.indexOf('class="reply-btn"') < row.indexOf('class="wake-tags"'), '回覆鈕在最前面，順序標籤接在後面，同一列')
-  assert.match(tpl, /class="m-act" v-if="canReply\(m\) \|\| \(m\.wake && m\.wake\.length\)"/)
+  assert.ok(i > tpl.indexOf('class="m-body"'), '動作列在內文下方')
+  assert.ok(tpl.slice(i, tpl.indexOf('class="call-end-note"')).includes('class="wake-tags"'))
+  assert.match(tpl, /class="m-act" v-if="m\.wake && m\.wake\.length"/)
+  assert.match(tpl, /<msg-menu v-if="msgMenu"/)
 })
 
 test('手機點訊息切換操作列：連結、按鈕、引用不算', () => {
