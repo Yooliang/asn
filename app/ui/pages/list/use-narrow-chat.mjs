@@ -9,7 +9,7 @@ import { createVoiceHold } from '../../lib/mobile/phone-dictation.mjs'
 import { notifyPlan } from '../../lib/mobile/mobile.mjs'
 import { notifyToast } from '../../lib/notice/toast-notify.mjs'
 
-const { computed, ref, watch } = Vue
+const { computed, nextTick, ref, watch } = Vue
 
 export const SHAKE_MS = 700
 export const NARROW_LIST_PANE_PROPS = Object.freeze({ showBack: false, shotApi: null, voice: null })
