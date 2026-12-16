@@ -55,7 +55,7 @@ import {
 } from './core-roster.mjs'
 import { createNarrowGoto } from '../../lib/roster/narrow-goto.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
-import { launchPending, refreshLaunchersOnBell, replacePace, stopBeingViewed } from './launch-state.mjs'
+import { launchPending, launchersPace, refreshLaunchersOnBell, replacePace, stopBeingViewed } from './launch-state.mjs'
 import { pendingHandover } from '../../lib/launch/open-wait.mjs'
 import {
   buddyOpsCtx, closeRoomMenu, onBuddyMenuPick, refreshOpsCtx, roomMenu
@@ -258,15 +258,14 @@ watch(launchPending, (list, before) => {
   sync()
 })
 
-// 指引、設定的聊天窗（跟 openChat 同一套）：整合模式＝右邊開（或換內容並切到）那個分頁；分離模式＝開（或叫出）那扇視窗並換內容
 export async function openPanel(kind, key) {
   if (!panelItem(kind, key)) return
-  if (kind === 'setting') key = normalizeCatKey(key)   // 舊的 accounts 併進 devices
+  if (kind === 'setting') key = normalizeCatKey(key)
   ui.panel[kind] = key
-  if (kind === 'setting' && key === 'devices') void replacePace.wake()   // 打開設備頁（新設備卡片在這裡）立刻補查（#2161）
+  if (kind === 'setting' && key === 'devices') { void replacePace.wake(); void launchersPace.wake() }
   if (ui.mode === 'merged') {
     Object.assign(ui, openChatTab(ui, panelTabId(kind), ui.pinnedChat))
-    enterChatPane()   // 窄視窗只顯示一個窗格時：點了就切到右邊（即使那個分頁本來就開著、active 沒變），並推一筆瀏覽記錄讓系統返回退回名單
+    enterChatPane()
     await shellApi.showMain()
     sync()
     return
@@ -308,11 +307,9 @@ export const sendMsg = async (id, text, opts) => {
   await sendTo(id, text, opts)
 }
 export const nudgeTo = id => (isRoomChat(id) ? undefined : core.nudge(id))
-// 對話底部那一條要留的記錄（整合模式的對話分頁）：e＝{ friendId, text, tone, key }；群組沒有這種記錄
 export const addBarRecord = e => (isRoomChat(e?.friendId) ? false : core.addBarRecord(e?.friendId, e?.text, e?.rid, e?.look))
-// 送一張附件；done（選填）收 { ok, error }：對話框一次選多張時，等這張的結果再送下一張（#1497）。流程跟手機共用（lib/photo/attach-send.mjs），群組送完這邊重畫那個房間
 export const sendAttachTo = createSendAttachTo({ hub, getCore: () => core, afterRoomPost: pushLog })
-export const activateTab = id => { ui.active = id; if (id === panelTabId('setting') && ui.panel.setting === 'devices') void replacePace.wake(); core.markRead(id); sync(); if (isRoomChat(id) && openedRooms.has(id)) { void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() }); void hub.loadCards(roomIdOf(id), 'activateTab') } }   // 指引、設定的分頁 id 不是好友，markRead 會直接略過；切到群組分頁＝現在看著它，有未讀就標已讀
+export const activateTab = id => { ui.active = id; if (id === panelTabId('setting') && ui.panel.setting === 'devices') { void replacePace.wake(); void launchersPace.wake() }; core.markRead(id); sync(); if (isRoomChat(id) && openedRooms.has(id)) { void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() }); void hub.loadCards(roomIdOf(id), 'activateTab') } }
 export const closeOneChatTab = id => { Object.assign(ui, closeChatTab(ui, id)); if (ui.active) core.markRead(ui.active); sync() }
 export const applyChatTabClose = patch => { Object.assign(ui, patch); if (ui.active) core.markRead(ui.active); sync() }
 
