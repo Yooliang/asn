@@ -96,3 +96,52 @@ fn _2498_只寫自己原名_轉好備援也擋寄給自己() {
     assert_eq!(sends.len(), 1, "只有 my_partner 像成員代號會先試寄一次，後端回 unknown_to_node 後查名單擋下");
     assert!(sends.iter().all(|r| r.json()["to_node"] != "T"), "擋下就不改寄給自己");
 }
+
+#[test]
+fn _2498_轉好名長到五十九六十字_撞名序號是截斷後加序號_仍認得是序號版不猜() {
+    for tail in [29usize, 30] {
+        let raw = format!("{} {}", "甲".repeat(29), "乙".repeat(tail));
+        let base = format!("{}-{}", "甲".repeat(29), "乙".repeat(tail));
+        let cut = crate::bridge::name_gate::to_compliant(&raw, "", &|n| n == base);
+        assert_ne!(cut, base, "撞名後要換成序號版");
+        let m = json!([{"id": "T", "agents": [{"name": base.clone()}, {"name": cut.clone()}], "offline_agents": []}]);
+        let got = window_fallback(&m, &raw, "T");
+        assert_eq!(got, Err(vec![format!("T/{base}"), format!("T/{cut}")]), "本機有轉好名又有截斷的序號版：不猜，兩個都列");
+    }
+}
+
+#[test]
+fn _2498_轉好名只有別台_本機只有序號版_候選也列本機序號版() {
+    let m = json!([
+        {"id": "T", "agents": [{"name": "my-partner-2"}], "offline_agents": []},
+        {"id": "W", "agents": [{"name": "my-partner"}], "offline_agents": []}
+    ]);
+    assert_eq!(window_fallback(&m, "my partner", "T"), Err(vec!["W/my-partner".to_string(), "T/my-partner-2".to_string()]));
+}
+
+#[test]
+fn _2498_序號版的判斷_序號從二起_不收零開頭與別的名字() {
+    use crate::bridge::name_gate::is_numbered_variant as v;
+    assert!(v("my-partner", "my-partner-2"));
+    assert!(v("my-partner", "my-partner-10"));
+    assert!(!v("my-partner", "my-partner-1"));
+    assert!(!v("my-partner", "my-partner-02"));
+    assert!(!v("my-partner", "my-partner-"));
+    assert!(!v("my-partner", "my-partner-x"));
+    assert!(!v("my-partner", "other-2"));
+    assert!(!v("my-partner", "my-partner"));
+    let base = format!("{}-{}", "甲".repeat(29), "乙".repeat(30));
+    let cut = crate::bridge::name_gate::to_compliant(&format!("{} {}", "甲".repeat(29), "乙".repeat(30)), "", &|n| n == base);
+    assert!(v(&base, &cut));
+}
+
+#[test]
+fn _2498_原字只在別台_本機只有轉好寫法_與轉好名多個大小寫變體() {
+    let m = json!([
+        {"id": "T", "agents": [{"name": "my-partner"}], "offline_agents": []},
+        {"id": "W", "agents": [{"name": "my partner"}], "offline_agents": []}
+    ]);
+    assert_eq!(window_fallback(&m, "my partner", "T"), Err(vec!["W/my partner".to_string()]), "原字只在別台：不猜到本機轉好的、列候選");
+    let cases = json!([{"id": "T", "agents": [{"name": "My-Partner"}, {"name": "my-partner"}], "offline_agents": []}]);
+    assert_eq!(window_fallback(&cases, "my partner", "T"), Err(vec!["T/My-Partner".to_string(), "T/my-partner".to_string()]), "轉好名有兩個大小寫變體：不猜");
+}

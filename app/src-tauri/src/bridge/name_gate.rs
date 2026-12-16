@@ -22,7 +22,7 @@ pub fn is_compliant(name: &str) -> bool {
 }
 
 mod compliant;
-pub use compliant::to_compliant;
+pub use compliant::{is_numbered_variant, to_compliant};
 
 pub const fn display_effective() -> bool {
     true
