@@ -1,7 +1,3 @@
-//! 第五段（其他引擎）的整合測試：ACP 背景工作者（標準 ACP 與 agy 原生）、Codex 視窗，接上真的核心。
-//! 引擎的子程序是 node 寫的假程式
-//! （src-tauri/tests/fixtures/ 的 fake-acp-worker.mjs、fake-agy.mjs、fake-codex.mjs），完全不啟動真的 claude／gemini／agy／codex；
-//! 後端是 127.0.0.1 的假伺服器；家目錄、Codex 資料夾、工作資料夾都是暫存資料夾，不碰使用者真的 .claude／.codex／.gemini／.asn。
 use super::*;
 use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, PidBook};
 use crate::bridge::engines::acp_admin::by_shown::ByShown;
@@ -9,6 +5,7 @@ use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
 mod agy_steps_it;
 mod reply_id_it;
+mod codex_usage_2760_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
