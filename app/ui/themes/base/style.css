@@ -417,6 +417,7 @@ button,input,select,textarea{color:inherit}
 .msg .m-body.tone-same,.msg .m-body.tone-me,.msg .m-body.tone-them{border-color:transparent}
 #app.win .shell.narrow-frame .list .g-head{color:var(--title-fg)}
 .shell.nsw-chat-peek.only-list > .chat-area{background:var(--panel)}
+.shell.narrow-frame .nsw-pg{background:inherit}
 .nf-host{background:var(--panel)}
 .ctab-x{background:transparent;color:var(--muted)}
 .tb-bottom .toolbar{border-top-color:var(--line);background:linear-gradient(var(--panel-head),var(--panel-soft))}
