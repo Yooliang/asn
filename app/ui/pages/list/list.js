@@ -118,7 +118,7 @@ import {
   askLocalNotice, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, loadOlder, localConfirm, localNotices, logs, lookNow, meAv, mineViewApi, nodeNames, openedRooms,
   partnerSync, pollOpenWindows, pushLog, refreshRooms, reloginBar, remoteBtn, deskRemoteInput,
   requestRemoteUpdate, retryPartnerSync, pendingRows, retryRoster, retrySysAlert, roomFriends, roomRows, roomsNote,
-  narrowBack, narrowFourth, narrowFourthSt, narrowLeave, narrowLeaveSt, narrowSetSt, narrowSheetNav, narrowSheetGate, pushNarrowSheet, rosterFail, sess, setLaunchGoRoster, setOnSignedIn, sizes, sync, sysAlert, ui, usageShare
+  narrowBack, narrowFourth, narrowFourthSt, narrowLeave, narrowLeaveSt, narrowSetSt, narrowSheetNav, narrowSheetGate, pushNarrowSheet, launchUnseen, rosterFail, sess, setLaunchGoRoster, setOnSignedIn, sizes, sync, sysAlert, ui, usageShare
 } from './core-roster.mjs'
 import { listScreen } from './list-screen.mjs'
 import { PANE_TELL } from '../../lib/chat/chatpane/pane-bar.mjs'
@@ -490,7 +490,7 @@ const app = createApp({
     const phoneIndicator = computed(() => narrowPhoneIndicator(phoneTabs.value, phoneCur.value, swipe))
     const phoneTabLabel = t => narrowPhoneLabel(t, fourthLabel.value)
     const phoneTabIcon = t => narrowPhoneIcon(t, fourthPage.value, narrowSet.acctTab)
-    const phoneTabDot = t => narrowPhoneDot(t, { chats: chatsUnreadN.value, partners: partnersUnread.value, notice: noticeUnreadN.value, update: upd.phase === 'available' })
+    const phoneTabDot = t => narrowPhoneDot(t, { chats: chatsUnreadN.value, partners: partnersUnread.value, notice: noticeUnreadN.value + Number(launchUnseen.st.unseen), update: upd.phase === 'available' })
     const pickPhoneTab = t => pickTop(deskTabOf(t))
     const plusOpen = ref(false)
     const pickPlus = op => { plusOpen.value = false; const pick = narrowPlusPick(op); if (pick === 'create') groupFlow.openCreate(); else if (pick === 'join') groupFlow.openJoin(); else if (pick === 'launch') openPartnerDlg() }

@@ -47,7 +47,7 @@ import {
   autoCheck, autostart, chatPins, closeTo, devPrefs, frame, info, meStore, notifyPrefs, savedMe, showNowPlaying, skin, trayOk
 } from './startup-prefs.mjs'
 import {
-  asnLastMap, asnMap, cloudOnline, conn, core, dims, friends,friendsAct, hub, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, nodeFacts, nodeNames, nodeOrder, pane, rosterReady,
+  asnLastMap, asnMap, cloudOnline, conn, core, dims, friends,friendsAct, hub, launchUnseen, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, nodeFacts, nodeNames, nodeOrder, pane, rosterReady,
   tabFriend, ui, win
 } from './core-roster.mjs'
 import {
@@ -127,6 +127,8 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     document.addEventListener('visibilitychange', fourthVisible)
     onBeforeUnmount(() => { clearInterval(fourthTick); document.removeEventListener('visibilitychange', fourthVisible) })
     watch(() => noticeLastAt(friends.value), (at, before) => { if (isNewNotice(before, at)) narrowFourth.noticeArrived() })
+    watch(() => launchUnseen.st.unseen, on => { if (on) narrowFourth.noticeArrived() })
+    watch(() => [fourthViewing.value ? '' : topShown.value, launchUnseen.st.unseen], ([t]) => launchUnseen.viewing(t))
     watch(tab, t => {
       narrowFourth.forget()
       narrowFourth.check()

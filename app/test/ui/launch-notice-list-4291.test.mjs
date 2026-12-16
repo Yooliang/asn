@@ -107,3 +107,31 @@ test('#4291 第 17 項：送出開新夥伴時先讓舊那一輪停止寫畫面�
   assert.match(submit, /\n\s*paintSeq\+\+\n/)
   assert.match(cut('pages/list/ads-terms.mjs', 'function followPartnerLaunch(t, api) {', 'onUpdate: v => {'), /const showing = \(\) => alive\(\) && paint === paintSeq && /)
 })
+
+test('#4291 第 17 項：「還沒看到結果」那列一出現，第四格變回通知並點紅點；看了通知分頁紅點就消', async () => {
+  const V = Vue
+  const unseen = createLaunchNotice({ reactive: V.reactive, goRoster: () => {} })
+  const arrived = []
+  const topShown = V.ref('partners')
+  const fourthViewing = V.ref(false)
+  evaluate(
+    cut('pages/list/use-devices-voice.mjs', 'watch(() => launchUnseen.st.unseen,', 'launchUnseen.viewing(t))'),
+    { watch: V.watch, launchUnseen: unseen, narrowFourth: { noticeArrived: () => arrived.push('notice') }, topShown, fourthViewing },
+    'null')
+  const dot = cut('pages/list/list.js', 'const phoneTabDot = t =>', '})')
+  const phoneDot = evaluate(dot, { narrowPhoneDot: (t, c) => (t === 'notice' ? c.notice : 0), chatsUnreadN: { value: 0 }, partnersUnread: { value: false }, noticeUnreadN: { value: 0 }, upd: { phase: '' }, launchUnseen: unseen }, 'phoneTabDot')
+  assert.equal(phoneDot('notice'), 0)
+  unseen.gaveUp({ id: 'L1', node: 'n1', name: '小書' }, { stopped: true, watching: false, friends: [] })
+  await V.nextTick()
+  assert.deepEqual(arrived, ['notice'], '那列一出現就讓第四格變回通知')
+  assert.equal(phoneDot('notice'), 1, '通知格要有紅點')
+  fourthViewing.value = true
+  topShown.value = 'notice'
+  await V.nextTick()
+  assert.equal(unseen.st.unseen, true, '第四格還停在內頁時不算看過')
+  fourthViewing.value = false
+  await V.nextTick()
+  assert.equal(unseen.st.unseen, false, '看到通知分頁就算看過')
+  assert.equal(phoneDot('notice'), 0)
+  assert.equal(unseen.st.pending?.name, '小書', '紅點消了，那一列還留著')
+})
