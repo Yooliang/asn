@@ -86,13 +86,23 @@ test('#3790 標籤計畫：電腦、Linux、手機三個，已有的略過', () 
 })
 
 const ok = { status: 0, stderr: '' }
-function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', tags = ['v0.3.30', 'linux-v0.3.30', 'android-v0.3.30'], open = [], view = pr(), merged = [], mergeStatus = 0, pushStatus = 0, issues = [], issueStatus = 0, issueListRaw = null } = {}) {
+function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', tags = ['v0.3.30', 'linux-v0.3.30', 'android-v0.3.30'], open = [], view = pr(), merged = [], mergeStatus = 0, pushStatus = 0, issues = [], issueStatus = 0, issueListRaw = null, lag = false, lookupFails = false } = {}) {
   const calls = []
   const w = { mainVersion, tags: [...tags], merged: [...merged] }
   const git = args => {
     calls.push(['git', ...args].join(' '))
     if (args[0] === 'fetch') return { ...ok, stdout: '' }
     if (args[0] === 'show') return { ...ok, stdout: JSON.stringify({ version: w.mainVersion }) }
+    if (args[0] === 'rev-parse') {
+      if (lookupFails) return { status: 1, stdout: '', stderr: 'bad' }
+      const at = args.at(-1)
+      const START = 'e'.repeat(40)
+      const NEWER = 'f'.repeat(40)
+      const table = { 'origin/main': lag ? NEWER : START, [`${MERGE}^1`]: lag ? NEWER : START, [`${MERGE}^2`]: HEAD }
+      return table[at] ? { ...ok, stdout: `${table[at]}\n` } : { status: 1, stdout: '', stderr: 'unknown' }
+    }
+    if (args[0] === 'merge-base') return lookupFails ? { status: 1, stdout: '', stderr: 'bad' } : { ...ok, stdout: `${'e'.repeat(40)}\n` }
+    if (args[0] === 'rev-list') return { ...ok, stdout: '3\n' }
     if (args[0] === 'ls-remote') return { ...ok, stdout: w.tags.map(t => `${'c'.repeat(40)}\trefs/tags/${t}`).join('\n') }
     if (args[0] === 'push') { if (!pushStatus) w.tags.push(args[2].split('/').pop()); return { status: pushStatus, stdout: '', stderr: 'denied' } }
     return { ...ok, stdout: '' }
@@ -319,4 +329,47 @@ test('#3790 真的標籤檢查接進來：版號、更新說明、在主線上�
   assert.match(realWorld({ ancestor: false })('v0.3.31', 'v', MERGE).problems.join(), /不在 origin\/main/)
   const red = [{ databaseId: 1, workflowName: 'ASN Node 測試', status: 'completed', conclusion: 'failure', createdAt: '2026-12-16T00:00:00Z' }]
   assert.match(realWorld({ parentRuns: red })('v0.3.31', 'v', MERGE).problems.join(), /ASN Node 測試.*失敗|沒有跑過/)
+})
+
+
+test('#4604 主線在版本 PR 開出後又進了包：不合併，講明原因，不靜默', () => {
+  const x = world({ lag: true, open: [{ number: 7, headRefName: 'release/0.3.31' }] })
+  const r = run(x)
+  assert.equal(r.status, 'blocked')
+  assert.match(r.text, /又合進 3 個提交.*更新說明沒列到.*重開/)
+  assert.equal(x.calls.some(c => /pr merge/.test(c)), false)
+})
+
+test('#4604 查不到版本 PR 的起點或主線：寧可不合併', () => {
+  const x = world({ lookupFails: true, open: [{ number: 7, headRefName: 'release/0.3.31' }] })
+  const r = run(x)
+  assert.equal(r.status, 'blocked')
+  assert.match(r.text, /查不到版本 PR 的起點或主線/)
+  assert.equal(x.calls.some(c => /pr merge/.test(c)), false)
+})
+
+test('#4604 合併提交已經帶進後來才合進主線的包（人工合併或搶在檢查之間）：不打標籤，講明原因', () => {
+  const x = world({ lag: true, mainVersion: '0.3.31', tags: ['v0.3.30'], merged: [{ number: 7, headRefName: 'release/0.3.31', mergeCommit: { oid: MERGE } }] })
+  const r = run(x)
+  assert.equal(r.status, 'waiting')
+  assert.match(r.text, /帶進了版本 PR 開出之後才合進主線的 3 個提交.*不打標籤/)
+  assert.equal(x.calls.some(c => c.startsWith('git push')), false)
+  assert.equal(x.tagCheckLog.length, 0)
+})
+
+test('#4604 合併提交查不到父提交：不打標籤', () => {
+  const x = world({ lookupFails: true, mainVersion: '0.3.31', tags: ['v0.3.30'], merged: [{ number: 7, headRefName: 'release/0.3.31', mergeCommit: { oid: MERGE } }] })
+  const r = run(x)
+  assert.equal(r.status, 'waiting')
+  assert.match(r.text, /查不到版本 PR 合併提交的父提交/)
+  assert.equal(x.calls.some(c => c.startsWith('git push')), false)
+})
+
+test('#4604 版本 PR 有好幾個提交、主線沒動：照樣能合，合完也照樣能打標籤', () => {
+  const x = world({ open: [{ number: 7, headRefName: 'release/0.3.31' }] })
+  assert.equal(run(x).status, 'merged')
+  assert.ok(x.calls.some(c => c === `git merge-base ${HEAD} ${'e'.repeat(40)}`), '起點用 merge-base 算，不用 head 的上一個提交')
+  assert.equal(x.calls.some(c => c === `git rev-parse --verify --quiet ${HEAD}^`), false)
+  assert.equal(run(x).status, 'tagged')
+  assert.equal(x.calls.some(c => c === `git rev-parse --verify --quiet ${MERGE}^2^`), false)
 })
