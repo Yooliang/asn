@@ -235,14 +235,18 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
             // 只寫視窗名（#320）：後端只認節點，視窗名當節點會 unknown_to_node。後端不核對視窗存不存在，所以不能盲目改寄，先查名單
             Err(e) if lookup_first || (to_agent.is_empty() && e.contains("unknown_to_node") && !crate::bridge::mail::is_person_alias(&to_node)) => {
                 let members = rl.list().await.map_err(|le| backend(if e.is_empty() { le } else { e.clone() }))?;
-                let w = window_fallback(members.get("members").unwrap_or(&Value::Null), &to_node, &id.node).map_err(|c| {
+                let (w, compliant_path) = window_fallback(members.get("members").unwrap_or(&Value::Null), &to_node, &id.node).map_err(|c| {
                     if lookup_first && c.is_empty() {
                         Fail::new(1, format!("--to {to_node} 的成員代號格式不對，這台（{}）也沒有叫這個名字的視窗", id.node))
                     } else {
                         Fail::new(4, window_fallback_error(&e, &to_node, &id.node, &c))
                     }
                 })?;
-                if me.is_me(&w) || me.is_me(&to_node) {
+                let compliant_self = compliant_path
+                    && me.name.chars().any(|c| crate::bridge::name_gate::is_compliant(&c.to_string()))
+                    && crate::bridge::name_gate::to_compliant(&to_node, "", &|_| false).to_lowercase()
+                        == crate::bridge::name_gate::to_compliant(&me.name, "", &|_| false).to_lowercase();
+                if me.is_me(&w) || me.is_me(&to_node) || compliant_self {
                     return Err(Fail::new(1, format!("收件人就是你自己（{}/{}）；不能寄給自己", id.node, me.name)));
                 }
                 (to_node, to_agent) = (id.node.clone(), w);
@@ -275,18 +279,15 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     Ok(0)
 }
 
-pub fn window_fallback(members: &Value, typed: &str, my_node: &str) -> Result<String, Vec<String>> {
+pub fn window_fallback(members: &Value, typed: &str, my_node: &str) -> Result<(String, bool), Vec<String>> {
     let exact = find_windows(members, &typed.to_lowercase(), my_node);
     if !exact.1.is_empty() {
-        return decide_window(exact);
+        return decide_window(exact).map(|w| (w, false));
     }
     if !typed.chars().any(|c| crate::bridge::name_gate::is_compliant(&c.to_string())) {
         return Err(vec![]);
     }
     let compliant = crate::bridge::name_gate::to_compliant(typed, "", &|_| false).to_lowercase();
-    if compliant == typed.to_lowercase() {
-        return Err(vec![]);
-    }
     let (mine, mut all) = find_windows(members, &compliant, my_node);
     if !mine.is_empty() {
         let prefix = format!("{compliant}-");
@@ -306,7 +307,7 @@ pub fn window_fallback(members: &Value, typed: &str, my_node: &str) -> Result<St
             return Err(all);
         }
     }
-    decide_window((mine, all))
+    decide_window((mine, all)).map(|w| (w, true))
 }
 
 fn find_windows(members: &Value, want: &str, my_node: &str) -> (Vec<String>, Vec<String>) {

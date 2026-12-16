@@ -7,13 +7,13 @@ fn _2498_只寫原名_名單是轉好的寫法也找得到_原字優先_別台�
         {"id": "T", "agents": [{"name": "my-partner"}, {"name": "T-視窗甲"}], "offline_agents": []},
         {"id": "W", "agents": [{"name": "other-one"}], "offline_agents": []}
     ]);
-    assert_eq!(window_fallback(&m, "my partner", "T"), Ok("my-partner".to_string()), "原名有空白，名單上是轉好的寫法");
-    assert_eq!(window_fallback(&m, "My Partner", "T"), Ok("my-partner".to_string()), "轉好後一樣不分大小寫");
+    assert_eq!(window_fallback(&m, "my partner", "T"), Ok(("my-partner".to_string(), true)), "原名有空白，名單上是轉好的寫法");
+    assert_eq!(window_fallback(&m, "My Partner", "T"), Ok(("my-partner".to_string(), true)), "轉好後一樣不分大小寫");
     assert_eq!(window_fallback(&m, "other one", "T"), Err(vec!["W/other-one".to_string()]), "轉好的只在別台：不猜，列候選");
     let both = json!([
         {"id": "T", "agents": [{"name": "a b"}, {"name": "a-b"}], "offline_agents": []}
     ]);
-    assert_eq!(window_fallback(&both, "a b", "T"), Ok("a b".to_string()), "原字找得到就用原字，不被轉好的搶走");
+    assert_eq!(window_fallback(&both, "a b", "T"), Ok(("a b".to_string(), false)), "原字找得到就用原字，不被轉好的搶走");
 }
 
 #[test]
@@ -57,7 +57,7 @@ fn _2498_轉好名本機有_同時有序號版_不猜列候選() {
         {"id": "T", "agents": [{"name": "my-partner"}], "offline_agents": []},
         {"id": "W", "agents": [{"name": "my-partner-2"}], "offline_agents": []}
     ]);
-    assert_eq!(window_fallback(&elsewhere, "my partner", "T"), Ok("my-partner".to_string()), "序號版只在別台，本機的照寄");
+    assert_eq!(window_fallback(&elsewhere, "my partner", "T"), Ok(("my-partner".to_string(), true)), "序號版只在別台，本機的照寄");
 }
 
 #[test]
@@ -67,11 +67,11 @@ fn _2498_原名沒有合規字元_不轉成夥伴_原字命中照舊() {
     ]);
     assert_eq!(window_fallback(&m, "___", "T"), Err(vec![]), "全符號名不落到夥伴");
     assert_eq!(window_fallback(&m, "ＡＢ", "T"), Err(vec![]), "全形英文字母沒有合規字元，不落到夥伴");
-    assert_eq!(window_fallback(&m, "夥伴", "T"), Ok("夥伴".to_string()), "原字就是夥伴照舊找得到");
+    assert_eq!(window_fallback(&m, "夥伴", "T"), Ok(("夥伴".to_string(), false)), "原字就是夥伴照舊找得到");
     let exact = json!([
         {"id": "T", "agents": [{"name": "___"}, {"name": "夥伴"}], "offline_agents": []}
     ]);
-    assert_eq!(window_fallback(&exact, "___", "T"), Ok("___".to_string()), "原字有這個視窗照舊優先");
+    assert_eq!(window_fallback(&exact, "___", "T"), Ok(("___".to_string(), false)), "原字有這個視窗照舊優先");
 }
 
 #[test]
@@ -84,8 +84,10 @@ fn _2498_只寫自己原名_轉好備援也擋寄給自己() {
         _ => Resp::ok(json!({})),
     });
     let f = fx(&b.url(), Some("my partner"));
-    let (c, _, err) = go(&f.env, &["send", "--to", "my partner", "--body", "x", "--no-reply"], "");
-    assert_eq!(c, 1, "{err}");
-    assert!(err.contains("收件人就是你自己（T/my partner）"), "{err}");
+    for typed in ["my partner", "my_partner", "my.partner", "My  Partner"] {
+        let (c, _, err) = go(&f.env, &["send", "--to", typed, "--body", "x", "--no-reply"], "");
+        assert_eq!(c, 1, "{typed}: {err}");
+        assert!(err.contains("收件人就是你自己（T/my partner）"), "{typed}: {err}");
+    }
     assert_eq!(b.of("send").len(), 0, "擋下就不寄");
 }

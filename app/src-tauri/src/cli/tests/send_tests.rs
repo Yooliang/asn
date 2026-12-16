@@ -458,8 +458,8 @@ fn roster() -> Value {
 
 #[test]
 fn 名單找視窗_本機剛好一個才改寄_其他都只列候選() {
-    assert_eq!(window_fallback(&roster(), "test-gemini", "T"), Ok("Test-Gemini".to_string()), "不分大小寫，回名單上的寫法");
-    assert_eq!(window_fallback(&roster(), "舊視窗", "T"), Ok("舊視窗".to_string()), "離線的也算");
+    assert_eq!(window_fallback(&roster(), "test-gemini", "T"), Ok(("Test-Gemini".to_string(), false)), "不分大小寫，回名單上的寫法");
+    assert_eq!(window_fallback(&roster(), "舊視窗", "T"), Ok(("舊視窗".to_string(), false)), "離線的也算");
     assert_eq!(window_fallback(&roster(), "W-政策", "T"), Err(vec!["W/W-政策".to_string(), "X/W-政策".to_string()]), "只有別台有：不猜");
     assert_eq!(window_fallback(&roster(), "沒有這個", "T"), Err(vec![]));
     let two = json!([{"id": "T", "agents": [{"name": "Dup"}, {"name": "dup"}]}]);
