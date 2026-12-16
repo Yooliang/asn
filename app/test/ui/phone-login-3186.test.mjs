@@ -30,6 +30,8 @@ test('#4173 手機（沒有開機自動啟動）按登出：先原位確認、�
     assert.equal(confirm.querySelector('.asn-confirm-text').textContent.trim(), LOGOUT_PHONE_NOTE)
     assert.match(LOGOUT_PHONE_NOTE, /這支手機/)
     assert.doesNotMatch(LOGOUT_PHONE_NOTE, /這台電腦/)
+    assert.match(LOGOUT_PHONE_NOTE, /不再收到通知/)
+    assert.doesNotMatch(LOGOUT_PHONE_NOTE, /繼續收發信/)
     assert.deepEqual(m.findAll('button', confirm).map(b => b.textContent.trim()), [LOGOUT_CANCEL_LABEL, '登出'], '取消在左、登出在右')
     assert.deepEqual(calls.filter(([c]) => c === 'auth_logout'), [], '按第一下還沒登出')
     assert.equal(reloads, 0, '按第一下還沒重載')
