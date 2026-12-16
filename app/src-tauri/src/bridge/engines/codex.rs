@@ -1,9 +1,3 @@
-//! Codex CLI 引擎（對應 engines/codex.mjs；調查與取捨見 docs/archive/CODEX-ENGINE.md）。用使用者自己電腦上的 Codex CLI、
-//! 使用者自己的 ChatGPT 登入額度，不碰 API 金鑰。對使用者**開著的互動視窗**（TUI／桌面版）做「名單＋轉交＋回覆」：
-//!   名單 ＝ session_index.jsonl（有名字的 thread）∩ thread-writer-locks（正被某個行程開著）；忙碌 ＝ 最後一個 turn 還沒結束
-//!   轉交 ＝ `codex queue --thread <id> --message=<信>`：寫進 Codex 的佇列，持有該 thread 的行程閒下來就當成使用者訊息處理
-//!   回覆 ＝ 用唯讀的 `codex app-server` 輪詢 thread/turns/list，找到含本信編號的 turn、等它結束，取最終回覆文字
-//!   額度 ＝ account/read、account/rateLimits/read（沒登入、額度用完 → 名單狀態標示，轉交時明確回報，不無聲失敗）
 use super::codex_state::{is_full_access, locked_thread_ids, read_context_usage, read_name_index, read_policy};
 use super::rpc::{Rpc, SpawnOpts};
 use super::{codex_child_env, env_get, BoxFut, Engine, EngineCtx, EngineEvent};

@@ -1,8 +1,3 @@
-//! 直接讀 Codex 資料夾（CODEX_HOME，預設 ~/.codex）裡幾個「穩定、只讀」的檔案。對應 engines/codex-state.mjs：
-//! - session_index.jsonl：thread id ↔ 名字（附加式，後面的行蓋過前面的）
-//! - thread-writer-locks/<thread-id>.lock：某個行程（TUI／桌面版／codex exec）正開著這個 thread 時持有；
-//!   Windows 上持有者以不允許共用的方式開著它，所以「試著用不共用的方式開開看」開得起來＝沒人在用（檔案可能是被強制結束後留下的殘檔）。
-//!   不開 PowerShell，直接用 Win32 的共用模式 0 開檔。
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
@@ -234,10 +229,8 @@ mod tests {
             text.push_str(&format!("{{\"type\":\"item\",\"text\":\"填充內容{i}：中文字中文字中文字中文字\"}}\n"));
         }
         std::fs::write(&f, &text).unwrap();
-        // 每段 4KB：turn_context 在最前面，要往回讀很多段，段落邊界會切到中文字
         let p = read_policy(&f, 4096, 64 << 20).unwrap();
         assert_eq!(p.sandbox, "danger-full-access");
-        // 上限不夠大＝讀不到＝None（呼叫端 fail-closed）
         assert!(read_policy(&f, 4096, 8192).is_none());
     }
 
