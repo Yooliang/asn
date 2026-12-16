@@ -24,6 +24,15 @@ fn cut(s: &str, max: usize) -> String {
     s.chars().take(max).collect::<String>().trim_end_matches('-').to_string()
 }
 
+pub fn is_numbered_variant(base: &str, candidate: &str) -> bool {
+    let Some((head, rest)) = candidate.rsplit_once('-') else { return false };
+    if rest.is_empty() || !rest.bytes().all(|b| b.is_ascii_digit()) || rest.starts_with('0') || !rest.parse::<u64>().is_ok_and(|n| n >= 2) {
+        return false;
+    }
+    let suffix = format!("-{rest}");
+    head == cut(base, PARTNER_NAME_MAX - suffix.chars().count())
+}
+
 pub fn to_compliant(raw: &str, fallback: &str, taken: &dyn Fn(&str) -> bool) -> String {
     if is_compliant(raw) {
         return raw.to_string();
