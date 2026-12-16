@@ -1966,7 +1966,7 @@
     "app/ui/parts/style-shell.css": 10,
     "app/ui/parts/update-panel.mjs": 2,
     "app/ui/shells/caps-web.mjs": 4,
-    "app/ui/shells/page-screen.mjs": 7,
+    "app/ui/shells/page-screen.mjs": 6,
     "app/ui/shells/platform-attrs.mjs": 7,
     "app/ui/shells/transports.mjs": 17,
     "app/ui/themes/base/group.css": 9,
