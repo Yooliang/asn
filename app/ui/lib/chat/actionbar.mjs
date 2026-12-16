@@ -9,14 +9,15 @@ import { headCallView } from '../call/head-call.mjs'
 import { isDisplayOnly } from '../partner/display-only.mjs'
 import { AsnDialog, closeUnlessBusy } from '../core/dialog.mjs'
 import { itemIcon, isDangerItem } from './line-icons.mjs'
-import { confirmText, copyManualCommand, createModelSwitcher, MODEL_SWITCHING_TEXT, modelRecord, modelSwitchBlock, submitSwitch } from '../launch/model-switch.mjs'
+import { confirmText, copyManualCommand, createModelSwitcher, modelRecord, modelSwitchBlock, submitSwitch } from '../launch/model-switch.mjs'
 import { SUBAGENT_POLL_MS, subagentView } from '../tasks/subagents.mjs'
 import { idleCountOf, taskCountOf, taskView } from '../tasks/tasks.mjs'
 import { CONSOLE_QUERY_TIMEOUT_MS, consoleReq, engineForProfile, withTimeout } from '../partner/partner-launch-ui.mjs'
 import { opLineNote, runFor } from '../mobile/mobile-ops.mjs'
 import { WAKE_ENGINES, initialOpsCtx, menuItems, partnerEngine, sharedWhy } from '../partner/partner-ops.mjs'
 import { archiveResultText, runArchive } from '../partner/archive.mjs'
-import { AsnButton, showResult } from '../core/ui-kit.mjs'
+import { AsnButton } from '../core/ui-kit.mjs'
+import { usePaneTell } from './chatpane/pane-bar.mjs'
 import { briefWhy, buildPartnerMenu } from '../partner/partner-menu.mjs'
 import { AsnAvatar } from '../avatar/avatar-badge.mjs'
 import { PartnerOpDialog, PartnerOpStrip, createOpRunner, loadOpsContext } from '../partner/partner-ops-ui.mjs'
@@ -404,6 +405,7 @@ export const ActionBar = {
   emits: ['call', 'ops', 'term', 'back', 'member', 'launch-new', 'op-note', 'op-record'],
   setup(props, { emit }) {
     const { ref, computed, reactive, watch, onMounted, onBeforeUnmount } = globalThis.Vue
+    const { tell } = usePaneTell()
     const cons = reactive({ state: 'none', visible: true, busy: false, reason: '' })
     const model = reactive({ open: false, state: 'none', reason: '', current: '', items: [], st: null })
     const subs = reactive({ open: false, q: null })
@@ -411,13 +413,10 @@ export const ActionBar = {
     const dlg = reactive({ open: false, target: null, busy: false, error: '', manual: '', done: '', copied: false })
     const root = ref(null)
     const opsCtx = reactive(initialOpsCtx())
-    const opDlg = reactive({ open: false, item: null })   // 夥伴管理的對話框（第 2 格的喚醒、ACP／pi 的切換模型也用這個）
-    // 夥伴操作的進度就地顯示在功能列上（#1800），不再用擋畫面的對話框
+    const opDlg = reactive({ open: false, item: null })
     const opRun = reactive({ runs: {} })
-    // 失敗：對話分頁開著（底部那一條看得到）就留在那一條上；不是對話分頁或分頁沒在看，仍跳結果提示
-    const opRunner = createOpRunner({ api: props.api, state: opRun, failAt: 'chat', onRecord: e => emit('op-record', e), failInBar: () => props.opLine === true && props.active !== false })
+    const opRunner = createOpRunner({ api: props.api, state: opRun, onRecord: e => emit('op-record', e), failInBar: () => props.opLine === true && props.active !== false })
     const onOpRun = opRunner.onRun(() => props.friend)
-    // #2177：只回報「這位夥伴」的那一格；換對象、進度消失都會回報 null（並帶著 friendId，收的一方不認別人的）
     if (props.opLine) {
       const note = computed(() => opLineNote(runFor(opRun.runs, props.friend?.id)))
       watch([note, () => props.friend?.id], () => emit('op-note', { friendId: props.friend?.id ?? '', b: note.value, hold: () => opRunner.hold(props.friend?.id), release: () => opRunner.release(props.friend?.id) }), { immediate: true })
@@ -522,7 +521,8 @@ export const ActionBar = {
       const op = key.slice(2)
       if (op === 'archive' || op === 'unarchive') {
         const r = await runArchive(props.api, props.friend, op === 'archive')
-        showResult(r.ok ? 'ok' : 'fail', archiveResultText(props.friend, r), { at: 'chat' })   // 對話視窗：放在訊息區下緣、輸入區上方
+        if (r.ok) tell('archive_done', { text: archiveResultText(props.friend, r) })
+        else tell('archive_failed', { text: archiveResultText(props.friend, r) })
         return
       }
       Object.assign(opDlg, { open: true, item: { key: op, ok: true, reason: '' } })
@@ -589,7 +589,7 @@ export const ActionBar = {
     watch(() => props.friend?.status, () => { void loadConsole(); void loadOps() })
     watch(showSubs, () => startSubs())
     watch(() => slot.value.tasks.ok, ok => { if (!ok) tasks.open = false })
-    return { canRestart, restartPartner, headWake, onLaunchNew, root, plate, offlineNames, termReady, moreItems, pickMore, onWindow, termOn, termTip, termBtn, isRoom, showBar, showGroup, groupAll, pickGroup, onTasks, tasks, taskList, TASKS_TIP, slot, opsAll, pickOps, opRun, opRunner, onOpRun, opDlg, piModels, startCall, cons, model, subs, subView, toggleSubs, onModel, dlg, consoleView, dlgText, toggleConsole, pick, closeDlg, submit, copyManual, CALL_TIP, MODEL_TIP, WAKE_TIP, MODEL_SWITCHING_TEXT }
+    return { canRestart, restartPartner, headWake, onLaunchNew, root, plate, offlineNames, termReady, moreItems, pickMore, onWindow, termOn, termTip, termBtn, isRoom, showBar, showGroup, groupAll, pickGroup, onTasks, tasks, taskList, TASKS_TIP, slot, opsAll, pickOps, opRun, opRunner, onOpRun, opDlg, piModels, startCall, cons, model, subs, subView, toggleSubs, onModel, dlg, consoleView, dlgText, toggleConsole, pick, closeDlg, submit, copyManual, CALL_TIP, MODEL_TIP, WAKE_TIP }
   },
   template: `
 <div class="actionbar" ref="root" v-if="showBar" role="toolbar" aria-label="代理功能列">
@@ -652,7 +652,7 @@ export const ActionBar = {
   <asn-dialog v-if="dlg.open" :title="dlgText.title" @close="closeDlg">
     <p class="launch-notice-body" v-if="!dlg.done">{{ dlgText.lead }}</p>
     <ul class="model-points" v-if="!dlg.done && !dlg.error"><li v-for="p in dlgText.points" :key="p">{{ p }}</li></ul>
-    <p class="launch-notice-body" v-if="dlg.busy">{{ MODEL_SWITCHING_TEXT }}</p>
+    <p class="launch-notice-body" v-if="dlg.busy">{{ dlgText.busy }}</p>
     <p class="launch-notice-body" v-if="dlg.done">{{ dlg.done }}</p>
     <p class="launch-notice-body model-err" v-if="dlg.error">{{ dlg.error }}</p>
     <div v-if="dlg.manual">

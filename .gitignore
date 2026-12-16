@@ -4,24 +4,24 @@ target/
 *.key
 .irori-relay/
 .asn/
-site/shots/
+site_official/shots/
 supabase/.temp/
-site/.firebase/
+site_official/.firebase/
 
 # Claude Code 子代理工作資料夾與暫存
 .claude/
 
 # ASN 自動更新：安裝檔與簽章不進 git（只有 latest.json 進）
-site/public/update/*.exe
-site/public/update/*.apk
-site/public/update/*.sig
+site_official/public/update/*.exe
+site_official/public/update/*.apk
+site_official/public/update/*.sig
 
 # 下載區：官網下載檔不進 git（舊的打包腳本已刪除，本機若留著舊檔也不提交）
-site/public/download/*.zip
-site/public/download/downloads.json
+site_official/public/download/*.zip
+site_official/public/download/downloads.json
 
-download-site/public/
-download-site/.firebase/
+site_download/public/
+site_download/.firebase/
 
 # Python 快取不進 git
 __pycache__/

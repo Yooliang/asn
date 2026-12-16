@@ -111,3 +111,61 @@ fn _4216_外掛說本人沒有切換_不動預設模型_說無法確認才還原
         assert_eq!(model_of(&file), if restored { "sonnet" } else { "opus" }, "{detail}");
     }
 }
+
+fn command_rig() -> Rig {
+    let r = rig(Opt { status: "busy", mod_wait: 30, ..Opt::default() });
+    with_mod(&r);
+    r
+}
+
+fn waited_for(file: &std::path::Path, want: &str) {
+    let waited = std::time::Instant::now();
+    while model_of(file) != want && waited.elapsed() < Duration::from_secs(10) {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+#[test]
+fn _4216_信件打_model_加參數_逾時後本人才按確認_外掛一回報就改回() {
+    let r = command_rig();
+    let file = settings(&r);
+    std::fs::write(&file, json!({ "model": "sonnet" }).to_string()).unwrap();
+    let (good, _) = r.ops.command_blocking(&job_for_220(&r, "model", "haiku"), "sid-220");
+    assert!(!good);
+    std::fs::write(&file, json!({ "model": "haiku" }).to_string()).unwrap();
+    std::fs::write(r.status.join("sid-220.json"), json!({ "sessionId": "sid-220", "at": NOW, "state": "idle", "control": { "id": "mail-1", "ok": true, "detail": "（橋已放棄等待）已切換" } }).to_string()).unwrap();
+    waited_for(&file, "sonnet");
+    assert_eq!(model_of(&file), "sonnet");
+    assert!(r.log.has("等不到回報之後外掛才回報"), "{:?}", r.log.recent());
+}
+
+#[test]
+fn _4216_信件打_model_加參數_時限內切成_整台預設模型也改回() {
+    let r = rig(Opt { status: "busy", mod_wait: 1000, ..Opt::default() });
+    with_mod(&r);
+    let file = settings(&r);
+    std::fs::write(&file, json!({ "model": "sonnet" }).to_string()).unwrap();
+    let (status, written, file2) = (r.status.clone(), Arc::new(AtomicUsize::new(0)), file.clone());
+    *r.os().on_sleep.lock().unwrap() = Some(Box::new(move || {
+        if written.fetch_add(1, Ordering::SeqCst) == 0 {
+            std::fs::write(&file2, json!({ "model": "haiku" }).to_string()).unwrap();
+            std::fs::write(status.join("sid-220.json"), json!({ "sessionId": "sid-220", "at": NOW, "state": "idle", "control": { "id": "mail-1", "ok": true, "detail": "已切換" } }).to_string()).unwrap();
+        }
+    }));
+    let (good, _) = r.ops.command_blocking(&job_for_220(&r, "model", "haiku"), "sid-220");
+    assert!(good);
+    assert_eq!(model_of(&file), "sonnet");
+}
+
+#[test]
+fn _4216_信件打_model_沒帶參數或別的指令_不碰整台預設模型() {
+    let r = command_rig();
+    let file = settings(&r);
+    std::fs::write(&file, json!({ "model": "sonnet" }).to_string()).unwrap();
+    for (cmd, args) in [("model", ""), ("compact", "")] {
+        let _ = r.ops.command_blocking(&job_for_220(&r, cmd, args), "sid-220");
+    }
+    std::fs::write(&file, json!({ "model": "opus" }).to_string()).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(model_of(&file), "opus");
+}

@@ -1,0 +1,9 @@
+{
+  "reason": "#4445 共用按鈕觸控高度定為 44px：更新頁狀態行的重試鈕在手機版面原本寫死 40px，這張改走 44px，四個外觀情境的重試鈕變高、版面跟著位移；只有按鈕高度變，文字與行為不變。",
+  "scenarios": [
+    "m-set-update-360",
+    "m-set-update-aero",
+    "m-set-update-line",
+    "m-set-update-modern"
+  ]
+}

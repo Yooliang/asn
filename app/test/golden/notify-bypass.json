@@ -1,0 +1,9 @@
+{
+  "ui/lib/status/bar-status.mjs": [
+    "ui/lib/chat/chatpane/pane-bar.mjs",
+    "ui/lib/partner/partner-ops.mjs"
+  ],
+  "ui/lib/notice/banner-host.mjs": [],
+  "ui/lib/notice/notice-d-store.mjs": [],
+  "windowApi.showToast": []
+}

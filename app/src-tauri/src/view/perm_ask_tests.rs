@@ -13,7 +13,8 @@ fn create(key: &str, hash: &str) -> Action {
 #[test]
 fn 能力只經一個出口送_一個來源一個名字() {
     let setup = include_str!("../lib/term_cmds.rs").replace("\r\n", "\n");
-    assert_eq!(setup.matches("set_caps_source(").count(), 1);
+    assert_eq!(setup.matches("set_caps_source(").count(), 2);
+    assert!(setup.contains("set_caps_source(perm_remote::ASK_SHOW_CAP, std::sync::Arc::new(perm_remote::show_caps))"));
     assert!(setup.contains("set_caps_source(perm_remote::ASK_SERVE_CAP, std::sync::Arc::new(perm_remote::serve_caps))"));
     let me = include_str!("perm_remote.rs");
     let me = me.split("#[cfg(test)]\nmod tests").next().unwrap();
@@ -29,11 +30,16 @@ fn 能力名稱與後台三處一致() {
     assert!(migration.contains(&format!("'{ASK_SERVE_CAP}'")));
     assert!(migration.matches(&format!("relay.node_cap_fresh(p_node, '{ASK_SERVE_CAP}')")).count() == 1, "建請求那台要有這個能力");
     assert!(ASK_SERVE_VERSION >= 1 && ASK_SERVE_VERSION <= 99, "後台只收 1 到 99 的整數");
+    assert!(line.contains(&format!("\"{ASK_SHOW_CAP}\"")), "{line}");
+    assert!(migration.contains(&format!("'{ASK_SHOW_CAP}'")));
+    assert!(ASK_SHOW_VERSION >= 1 && ASK_SHOW_VERSION <= 99, "後台只收 1 到 99 的整數");
 }
 
 #[test]
 fn 能力來源_開著帶_關著不帶_合起來只有一個物件() {
     assert_eq!(serve_caps().unwrap(), serde_json::json!({ "ask_serve": 1 }));
+    assert_eq!(show_caps().unwrap(), serde_json::json!({ "ask_show": 1 }));
+    assert_eq!(crate::relay::merge_caps([serve_caps(), show_caps()]), Some(serde_json::json!({ "ask_serve": 1, "ask_show": 1 })));
     let login = Some(serde_json::json!({ "login_phone": 2 }));
     assert_eq!(crate::relay::merge_caps([login.clone(), serve_caps()]), Some(serde_json::json!({ "login_phone": 2, "ask_serve": 1 })));
     assert_eq!(crate::relay::merge_caps([None, serve_caps()]), Some(serde_json::json!({ "ask_serve": 1 })));

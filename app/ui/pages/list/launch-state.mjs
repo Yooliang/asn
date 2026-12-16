@@ -17,8 +17,11 @@ import {
   LAUNCHERS_HIDDEN_POLL_MS, LAUNCHERS_LIST_POLL_MS, isAuthDenied, nextLaunchersDelay, shouldRefreshOnBell
 } from '../../lib/launch/launcher-poll.mjs'
 import { createPacedQuery } from '../../lib/core/paced-query.mjs'
+import { latestCall } from '../../lib/core/latest-call.mjs'
 import { bindPanelWins, listScreen } from './list-screen.mjs'
-import { launchOkToastText } from '../../lib/partner/partner-launch-notify.mjs'
+import { notifyLaunchOk } from '../../lib/notice/toast-notify.mjs'
+import { registerSink } from '../../lib/notice/notify.mjs'
+import { toastSink } from '../../lib/notice/notify-sinks.mjs'
 import { usedModelLabel } from '../../lib/launch/remote-launch-models.mjs'
 import { ONBOARD_STORE } from '../../lib/onboard/onboard.mjs'
 import { resolveTyped } from '../../lib/partner-id.mjs'
@@ -29,10 +32,10 @@ import { caps, isPhone, windowPorts as windowApi } from '../../shells/current-sh
 import { createReplaceFlow, newReplaceState, syncAfterReplace } from '../../lib/device/device-replace.mjs'
 import { followSelfRename, renameDeviceFromPage } from '../../lib/device/device-rename.mjs'
 import { reactive, ref, watch } from './boot.mjs'
-import { devSync, info, me, nickNotice, notifyPrefs, reloadReleases } from './startup-prefs.mjs'
+import { pageResult } from '../../lib/notice/notify.mjs'
+import { devSync, info, me, notifyPrefs, reloadReleases } from './startup-prefs.mjs'
 import { core, sess } from './core-roster.mjs'
 
-// 主視窗看不看得到（#2161）：縮到系統匣、最小化時網頁的可見狀態不會變，要問視窗本身；分開模式的指引、設定視窗開著也算看得到
 bindPanelWins(() => sess.panelWins.length > 0)
 export const listSeen = () => listScreen.visible() || sess.panelWins.length > 0
 const listShown = async () => { await listScreen.refresh(); return listSeen() }
@@ -56,16 +59,12 @@ export function showLaunchNotice(notice) {
   Object.assign(launchNotice, { open: true, logPath: launchNoticeLogPath(notice, launchLogPaths.bridgeLog), title: notice.title, body: notice.body })
 }
 export function closeLaunchNotice() { launchNotice.open = false }
-// 別台開好了、那台回報了實際型號：右下角提示（不蓋住畫面、幾秒後自己消失；點一下開那位的對話）。顯示名用那台摘要裡的清單查，查不到顯示代號（usedModelLabel 已寫 console）。
-// 使用者在設定裡關了「右下角通知」就不跳，只寫 console；提示開不起來也只寫 console，不再退回擋畫面的對話框（這則只是告知，不是要使用者處理的事）
+registerSink('F', toastSink(windowApi, { isOn: () => caps.desktopToast && notifyPrefs.value.toast !== false }))
 export function showLaunchOkToast(ok) {
   const label = usedModelLabel(remoteLaunchers.value[ok.node], ok.modelUsed)
-  const t = launchOkToastText(ok.name, label)
-  if (notifyPrefs.value.toast === false) { console.info('[ASN] 右下角通知已關閉，不顯示開好的提示', t.title, label); return }
-  const f = resolveTyped([...core.friends.values()], ok.node, ok.name)   // 剛開好的夥伴：使用者打的名字 → 名單上那一位的代號
-  const cid = f?.id ?? ''   // 名單還沒出現它（或同名不只一位）就不帶對話鍵：提示照跳，點下去不會開錯人
-  void windowApi.showToast({ cid, title: t.title, line: t.line, status: f?.status ?? 'online', hue: hueOf(cid || ok.name), dp: initial(ok.name), av: null })
-    .catch(e => console.info('[ASN] 開好的提示開不起來', String(e?.message ?? e)))
+  const f = resolveTyped([...core.friends.values()], ok.node, ok.name)
+  const cid = f?.id ?? ''
+  notifyLaunchOk(ok.name, label, { cid, status: f?.status ?? 'online', hue: hueOf(cid || ok.name), dp: initial(ok.name), av: null })
 }
 export const stopBeingViewed = id => termRemoteApi.viewedStop(id).catch(e => console.info('[ASN] 結束觀看失敗', String(e?.message ?? e)))
 export const known = reactive({ peers: [], forgotten: [], busy: false, error: '', renameError: '', shown: false, ownFp: '' })
@@ -96,7 +95,7 @@ export async function renameDevice(node, name) {
   try {
     r = await renameDeviceFromPage(invoke, store(ONBOARD_STORE), { node, name, phone: isPhone })
     known.renameError = ''
-    if (node === info.node) followSelfRename({ info, core, me }, r, nickNotice)   // 改的是這台：本機視窗名 Rust 也換了，畫面就地跟上
+    if (node === info.node) followSelfRename({ info, core, me }, r, pageResult)
   } catch (e) {
     console.info('[ASN] 改名沒成功', String(e?.message ?? e ?? ''))
     known.renameError = String(e?.message ?? e ?? '') || '改名沒有成功，請稍後再試。'
@@ -140,22 +139,28 @@ export const refreshCliTools = singleFlight(async () => {
 let launchersDelay = LAUNCHERS_LIST_POLL_MS
 let launchersDenied = false
 export const launchersPace = createPacedQuery({ run: () => refreshLaunchers(), shown: listShown, hiddenMs: LAUNCHERS_HIDDEN_POLL_MS })
-export async function refreshLaunchers() {
-  launchersPace.mark()
-  let err = null
-  try {
-    const body = await launchApi.launchers()
-    const { launchers: map, machines: mach } = splitMachines(body)   // 沒開放（launcher 是 null）的不放進 map，照舊算沒開放
-    remoteLaunchers.value = map
-    remoteMachines.value = mach
-  } catch (e) { err = e }
+function noteLaunchers(err) {
   const denied = !!err && isAuthDenied(err)
   if (denied !== launchersDenied) console.info('[ASN] 查各電腦啟動設定', denied ? `被後台擋下，改成較長間隔重查：${err.message}` : '恢復正常')
   launchersDenied = denied
   launchersDelay = nextLaunchersDelay(launchersDelay, err)
 }
+const loadLaunchers = latestCall({
+  fetch: () => launchApi.launchers(),
+  apply: body => {
+    const { launchers: map, machines: mach } = splitMachines(body)
+    remoteLaunchers.value = map
+    remoteMachines.value = mach
+    noteLaunchers(null)
+  },
+  fail: noteLaunchers,
+})
+export async function refreshLaunchers() {
+  launchersPace.mark()
+  await loadLaunchers()
+}
 let launchersBellAt = 0
-export function refreshLaunchersOnBell() {   // 門鈴（寄信也會敲）只在距上次刷新 30 秒以上才順便刷新
+export function refreshLaunchersOnBell() {
   const now = Date.now()
   if (!shouldRefreshOnBell(launchersBellAt, now)) return
   launchersBellAt = now

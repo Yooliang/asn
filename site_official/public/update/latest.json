@@ -1,0 +1,15 @@
+{
+  "version": "0.3.33",
+  "notes": "- 改善：窄版第四格：三個設定分類補圖示，長標題不再露出膠囊\n- 改善：Muse 夥伴忙碌／等回答狀態回報：共用 presence、心跳輪詢不互洗\n- 改善：自己大頭貼接長按，觸控也能叫出右鍵選單\n- 改善：外觀拆檔第三片：元件樣式裡寫死的色碼改走變數，色碼值不變\n- 改善：外觀頁名單區加組的先後上下鈕，使用者能自己排組\n- 改善：找不到視窗又已停止等待時，不再同時說視窗還開著\n- 改善：開在別台、還沒進名單的夥伴卡住時，發起端對話裡出同一個黃色選項框\n- 改善：窄版補功能：返回鍵先收抽屜\n- 改善：共用按鈕觸控高度定為 44px，滑鼠照舊\n- 改善：窄版補功能：密碼與終端要求抽屜開著時選項框先不放\n- 改善：窄版補功能：移除確認開著時那台上線，「確定移除」變灰\n- 改善：0.4 網頁版：群組對話框改用 AsnDialog、隱私說明合一\n- 改善：名單上停在登入的夥伴，對話裡出只有「登入」的黃色框\n- 改善：窄版補功能：配對中按返回鍵不丟記錄\n- 改善：窄版補功能：手機的登入與首次引導畫面接回手機版背景圖\n- 改善：＃4365 通知一致性 7／7（三）：沒在看的夥伴等你選時，清單頁出詢問入口橫幅\n- 改善：窄版補功能：各台啟動設定重查只收最後一次、電腦版進設備頁補查\n- 改善：手機的登入與首次引導卡片左右置中\n- 改善：開新夥伴放棄等待的畫面分出會自動補送與請自己送\n- 改善：手機窄版四大分頁常駐、滑動只平移；滑動途中不露出分頁列\n- 改善：窄版補功能：新通知看最新一則時間\n- 改善：技能文件新連結改 myasn.app，舊網址留相容說明，版本升 20\n- 改善：窄版補功能：帳號卡切換別台帳號可取消\n- 改善：窄版補功能：手機存相片、開下載清單與圖片分享\n- 改善：官網藍圖與版本更新兩頁換新版面；藍圖只放未來里程碑，開發日誌改名版本更新；首頁線上試玩改指 demo.myasn.app\n- 改善：設定外觀頁拿掉「僅電腦版」標籤\n- 改善：窄版補功能：回前景重查登入提醒條、版本紀錄過期重讀、手機前景每 15 秒取回已讀\n- 修正：窄版夥伴操作框按返回鍵不關、底下退回名單",
+  "pub_date": "2026-12-16T08:00:18.465Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjA2VVpsVTRKYkl2UjN5ZTdqSnRxNHkwUGN2M3l0ck5XQWZNT2F2bUlCV2thTmx4dkFnWWJkRUQ4VlJFcWxCL0tCU2xoRXVQSDhuQ09CcVR3Y0xZYndJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDA3OTkzCWZpbGU6QVNOXzAuMy4zM194NjQtc2V0dXAuZXhlCmFHOUNoUy9KMmYxeUFRemVvNE1qNmdqd2FJOFdlRGcwdDY1SEprMzJuUTRncDR3bmRhZ0Z0SnRXcUw2NEhmbmpVQk9PM0k0OERpR2o0RWtEUnFTTEJRPT0K",
+      "url": "https://myasn.app/update/ASN_0.3.33_x64-setup.exe"
+    },
+    "linux-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjNDaUhrNXY0ZVpBaWg2NW96TjRrdFlQSFJGdVpZK0FLTVNtdXFyaCtUYkV3WDkzeVFuSzdpclNiUGZ6RHc4eHVTRWxQRzRRRWdPKzZVcXNKc1AyV1FRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDA4NzIyCWZpbGU6QVNOXzAuMy4zM19hbWQ2NC5BcHBJbWFnZQpaY2FtTlhuU21oREpvMjIxRnM5YzhPdEFvNUtHT21xSE9oZ1dkdTAzT1hveWlldlJNVGpWOVJqc1BFKzZsYVBYeUV3TGRSbVlRWXhLQ1hQek5aWHZDdz09Cg==",
+      "url": "https://myasn.app/update/ASN_0.3.33_amd64.AppImage"
+    }
+  }
+}

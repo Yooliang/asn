@@ -1,8 +1,6 @@
-// 官網線上核對的假網站（site-verify-online.test.mjs 與 site-verify-online-files.test.mjs 共用）：依路徑回內容，不連網、不真的等。
-// 假的有四塊：官網（site.test：latest.json、首頁、安裝檔與 .sig、技能說明）、首頁連結指到的真網址（只回狀態）、GitHub Release 的檔案清單 API。
 import crypto from 'node:crypto'
 import { Readable } from 'node:stream'
-import { skillVersionInfo } from '../../../site/make-skill-version.mjs'
+import { skillVersionInfo } from '../../../site_official/make-skill-version.mjs'
 
 export const BASE = 'https://site.test'
 const REAL = 'https://myasn.app/update/'

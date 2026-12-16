@@ -64,9 +64,6 @@ test('模板：電腦提示列與手機橫幅沒有開新夥伴鈕、沒有 laun
   const typing = jsSource('ui/lib/chat/chatpane.mjs').match(/<div class="typing"[\s\S]*?<template v-if="barMsg">(?:<span v-if="barMsg\.head"[^>]*>[^<]*<\/span>)?<span class="bar-text" :title="barMsg\.title">([^<]*)<\/span>/)?.[1] ?? ''
   assert.ok(typing.includes('barMsg.mid'))
   assert.doesNotMatch(typing, /launchNewFromBanner|開新夥伴|<button/)
-  assert.doesNotMatch(read('ui/pages/m/m.html'), /launchNewFromBanner/)
-  assert.doesNotMatch(read('ui/pages/m/m.js'), /launchNewFromBanner/)
-  // 對話框：原本的鈕與接線仍在
   assert.match(read('ui/pages/list/list.html'), /@launch-new="launchNewFromOp"/)
   assert.match(jsSource('ui/pages/list/list.js'), /function launchNewFromOp\(e\) \{ closeOpDlg\(\); openPartnerDlg\(e\?\.node \|\| ''\) \}/)
 })

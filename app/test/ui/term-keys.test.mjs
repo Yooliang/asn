@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { hasIcon } from '../../ui/lib/chat/line-icons.mjs'
 import { TERM_KEYS, KEYS_TEXT, LOGIN_HOSTS, LOGIN_MAX, URL_SHORT, joinWrapped, stripAnsi, findLoginUrls, findNumberedOptions, numberKeys, numberKeySpan, urlButtonLabel, urlRowView, droppedGrew } from '../../ui/lib/term/term-keys.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 import { CONFIRM_NO_DEFAULT } from '../../ui/lib/core/ui-kit.mjs'
-import { URLS_TEXT } from '../../ui/pages/m/use-urls-sheet.mjs'
+import { URLS_DRAWER_TEXT } from '../../ui/parts/urls-drawer.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -72,7 +72,7 @@ test('#2737 網址按鈕：格子上只寫簡短網域，完整網域加路徑�
   assert.equal(KEYS_TEXT.openUrl('claude.ai/oauth/authorize'), '開啟網址：claude.ai/oauth/authorize')
   for (const host of LOGIN_HOSTS) { const l = urlButtonLabel(`https://${host}/x`); assert.doesNotMatch(l.short + KEYS_TEXT.openUrl(l.full), /登入/, host) }
   assert.doesNotMatch(KEYS_TEXT.urlMany + KEYS_TEXT.urlListAria(3) + KEYS_TEXT.urlSheetTitle, /登入/)
-  const tpl = fs.readFileSync(path.join(root, 'ui/lib/chat/chatpane/template.mjs'), 'utf8')
+  const tpl = fs.readFileSync(path.join(root, 'ui/lib/chat/chatpane/template.mjs'), 'utf8') + fs.readFileSync(path.join(root, 'ui/lib/term/term-key-area.mjs'), 'utf8')
   assert.doesNotMatch(tpl, /登入網址/)
 })
 
@@ -112,32 +112,29 @@ test('#2737 網址長鈕（第二列左邊四格合併）：沒有網址不出�
 })
 
 test('#2737 網址長鈕的樣板：一顆長鈕（一個網址＝簡短網域＋開新視窗圖示、兩個以上＝多個連結＋數字徽章）；清單用 m.html 現有的 .m-ops 底部抽屜，不新增 class', () => {
-  const tpl = fs.readFileSync(path.join(root, 'ui/lib/chat/chatpane/template.mjs'), 'utf8')
+  const tpl = fs.readFileSync(path.join(root, 'ui/lib/chat/chatpane/template.mjs'), 'utf8') + fs.readFileSync(path.join(root, 'ui/lib/term/term-key-area.mjs'), 'utf8')
   assert.match(tpl, /<button v-if="urlRow\.kind !== 'none'" type="button" class="m-term-login m-term-sub" :aria-label="urlRow\.aria" :title="urlRow\.aria" @click="onUrlRow"><span>\{\{ urlRow\.label \}\}<\/span><line-icon v-if="urlRow\.kind === 'one'" name="external" :size="18"><\/line-icon><span v-else class="m-term-count">\{\{ urlRow\.count \}\}<\/span><\/button>/)
   assert.ok(hasIcon('external'), '線條圖示表裡有開新視窗圖示')
   assert.doesNotMatch(tpl, /v-for="u in loginUrls"|↗/, '舊的一個網址一格與文字箭頭都拿掉了')
-  // 清單抽屜在手機頁（m.html），不在窗格樣板：窗格不放抽屜標記、不自己管開關（返回鍵要靠手機頁的導覽，見 urls-sheet-back-2738.test.mjs）
   assert.doesNotMatch(tpl, /m-ops|urlSheet|pickUrl|closeUrlSheet|urlRow\.items|KEYS_TEXT\.cancel/, '窗格樣板沒有網址清單的抽屜標記、沒有自己的開關')
-  const html = fs.readFileSync(path.join(root, 'ui/pages/m/m.html'), 'utf8')
-  const i = html.indexOf(`<div class="m-ops" v-if="nav.sheet === 'urls' && urlsSheetView" @click.self="closeUrls">`)
-  assert.ok(i > 0, '清單在 m.html，由 nav.sheet === \'urls\' 開著')
-  const sheet = html.slice(i, html.indexOf('<!-- 重新登入 Claude 的專屬抽屜', i))   // 到下一個抽屜的註解為止（換行不論 LF 或 CRLF）
+  const html = fs.readFileSync(path.join(root, 'ui/pages/list/list.html'), 'utf8')
+  assert.match(html, /<asn-urls-drawer v-if="narrow\.urlsOpen && narrow\.urlsView" :view="narrow\.urlsView" @pick="narrow\.pickUrls" @close="narrow\.closeUrls">/, '清單由 narrow.urlsOpen 開著')
+  const drawer = fs.readFileSync(path.join(root, 'ui/parts/urls-drawer.mjs'), 'utf8').replace(/\r\n/g, '\n')
+  const sheet = /template: `([\s\S]*?<\/asn-dialog>)`/.exec(drawer)?.[1] ?? ''
   assert.ok(sheet.length > 100, '抽屜標記有取到')
-  assert.match(sheet, /<section class="m-ops-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="URLS_TEXT\.title">/)
-  assert.match(sheet, /<h2 class="m-ops-h">\{\{ URLS_TEXT\.title \}\}<\/h2>/)
-  assert.match(sheet, /<button v-for="it in urlsSheetView\.items" :key="it\.url" type="button" class="m-ops-item" :title="it\.full" @click="pickUrlsRow\(it\)"><span class="m-opt-t">\{\{ it\.full \}\}<\/span><\/button>/)
-  assert.match(sheet, /<button type="button" class="m-btn m-ops-cancel" @click="closeUrls">\{\{ URLS_TEXT\.cancel \}\}<\/button>/)
-  // 長相沿用 m.html 現有的 .m-ops：用到的每個 class 都是別的抽屜也在用的現有 class（不新增 class），CSS 裡也都有
+  assert.match(sheet, /<asn-dialog layout="stack" :title="T\.title" @close="\$emit\('close'\)">/)
+  assert.match(sheet, /<h2 class="m-ops-h">\{\{ T\.title \}\}<\/h2>/)
+  assert.match(sheet, /<button v-for="it in view\.items" :key="it\.url" type="button" class="m-ops-item" :title="it\.full" @click="\$emit\('pick', it\)"><span class="m-opt-t">\{\{ it\.full \}\}<\/span><\/button>/)
+  assert.match(sheet, /<asn-button class="m-ops-cancel" @click="\$emit\('close'\)">\{\{ T\.cancel \}\}<\/asn-button>/)
   const css = ['base/mobile.css', 'base/style.css'].map(f => fs.readFileSync(path.join(root, 'ui/themes', f), 'utf8')).join('\n')
-  const rest = html.replace(sheet, '')
+  const rest = fs.readFileSync(path.join(root, 'ui/parts/phone-frame.mjs'), 'utf8')
   for (const c of new Set([...sheet.matchAll(/class="([^"]+)"/g)].flatMap(m => m[1].split(/\s+/)))) {
     assert.ok(css.includes(`.${c}`) && rest.includes(c), `清單用的 class「${c}」是專案現有的（不新增 class）`)
   }
   assert.doesNotMatch(css, /\.m-ops[a-z-]*[^{]*urls|urls-sheet|\.m-urls/, '抽屜一條 CSS 都沒新增')
   assert.equal(KEYS_TEXT.urlSheetTitle, '要開哪個連結？')
   assert.equal(KEYS_TEXT.cancel, undefined, '「取消」不再自己寫一份')
-  assert.equal(URLS_TEXT.cancel, CONFIRM_NO_DEFAULT, '抽屜的取消用共用的 CONFIRM_NO_DEFAULT'); assert.equal(URLS_TEXT.cancel, '取消'); assert.equal(URLS_TEXT.title, KEYS_TEXT.urlSheetTitle)
-  // 窗格這一端：一個網址直接開、兩個以上只告訴外面（'urls-open'）、不自己開清單；清單內容（urlRow）與 openLogin 從 setup 回傳給手機頁
+  assert.equal(URLS_DRAWER_TEXT.cancel, CONFIRM_NO_DEFAULT, '抽屜的取消用共用的 CONFIRM_NO_DEFAULT'); assert.equal(URLS_DRAWER_TEXT.cancel, '取消'); assert.equal(URLS_DRAWER_TEXT.title, KEYS_TEXT.urlSheetTitle)
   const pc = jsSource('ui/lib/chat/chatpane/pane-compose.mjs')
   assert.match(pc, /const urlRow = computed\(\(\) => urlRowView\(numberKeyList\.value\.length \? \[\] : findLoginUrls\(screenPlain\.value\)\)\)/)
   assert.match(pc, /if \(row\.kind === 'one'\) openLogin\(row\.items\[0\]\)\s*else if \(row\.kind === 'many'\) emit\('urls-open'\)/)
@@ -145,18 +142,15 @@ test('#2737 網址長鈕的樣板：一顆長鈕（一個網址＝簡短網域�
   assert.match(pc, /const openLogin = u => \{ if \(findLoginUrls\(u\?\.url\)\.length\) openLink\(u\.url\)/, '打開前再用 findLoginUrls 驗一次')
   const cpane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(cpane, /emits: \[[^\]]*'usage-open', 'urls-open'/)
-  // 窗格從 setup 回傳 urlRow 與 openLogin（手機頁用 chatPaneEl.value?.urlRow 讀）：compose 的回傳、chatpane.mjs 的解構與 setup 回傳，共三處
   assert.equal((cpane.match(/numberKeyList, urlRow, onUrlRow, (copyNote, copyScreen, )?openLogin/g) ?? []).length, 3)
-  assert.match(html, /@usage-open="openUsage" @urls-open="openUrls"/, '手機頁接 urls-open')
+  assert.match(html, /@usage-open="narrow\.openUsage" @urls-open="narrow\.openUrls"/, '手機頁接 urls-open')
 })
 
 test('#2738 複製畫面文字：圖示加「複製」兩字；aria-label 與長按提示都是「複製畫面文字」，結果提示走原本的 copyNote', () => {
   assert.equal(KEYS_TEXT.copy, '複製畫面文字'); assert.equal(KEYS_TEXT.copyLabel, '複製')
-  const tpl = fs.readFileSync(path.join(root, 'ui/lib/chat/chatpane/template.mjs'), 'utf8')
-  // 鈕裡面是線條圖示 copy 加看得見的字（字寫在 KEYS_TEXT.copyLabel），讀屏說法與長按提示仍是完整的「複製畫面文字」
+  const tpl = fs.readFileSync(path.join(root, 'ui/lib/chat/chatpane/template.mjs'), 'utf8') + fs.readFileSync(path.join(root, 'ui/lib/term/term-key-area.mjs'), 'utf8')
   assert.match(tpl, /<button type="button" class="m-term-copy" :aria-label="KEYS_TEXT\.copy" :title="KEYS_TEXT\.copy" @click="copyScreen"><line-icon name="copy" :size="22"><\/line-icon>\{\{ KEYS_TEXT\.copyLabel \}\}<\/button>/)
   assert.ok(hasIcon('copy'), '線條圖示表裡有複製圖示')
-  // 復古外觀的 style.css 把 .lic 一律藏起來：複製鈕與網址長鈕在三種外觀都要看得到圖示，所以 mobile.css 單獨顯示它們
   const css = fs.readFileSync(path.join(root, 'ui/themes/base/mobile.css'), 'utf8').replace(/\r\n/g, '\n')
   assert.ok(css.split('\n').some(l => l === '.m-chat .m-term-copy .lic,.m-chat .m-term-login .lic{display:inline-block;flex:none}'))
   assert.match(tpl, /<span class="m-term-copied" role="status" v-if="copyNote">\{\{ copyNote \}\}<\/span>/)
@@ -409,7 +403,7 @@ test('#3281 四選項權限框：第 2、3 顆都以「Yes, 」開頭，鈕面�
   bash.forEach((k, i) => assert.ok(k.label.startsWith(String(i + 1) + ' '), '第 ' + (i + 1) + ' 顆鈕面要以編號開頭：' + k.label))})
 
 test('#3281 數字鈕的畫面：鈕面用選項文字、帶 title，樣式截斷長字（手機與電腦窄版同一份）', () => {
-  const tpl = jsSource('ui/lib/chat/chatpane/template.mjs')
+  const tpl = jsSource('ui/lib/chat/chatpane/template.mjs') + jsSource('ui/lib/term/term-key-area.mjs')
   assert.match(tpl, /v-for="k in numberKeyList"[^>]*:title="k\.title"[^>]*>\{\{ k\.label \}\}<\/button>/)
   const css = fs.readFileSync(path.join(root, 'ui', 'themes', 'base', 'mobile.css'), 'utf8')
   const rule = css.split('\n').find(l => l.startsWith('.m-chat .m-term-key{'))
@@ -443,7 +437,7 @@ test('#3394 數字鈕依個數放寬：兩個各佔三格、三個各佔兩格�
 })
 
 test('#3394 數字鈕的畫面：每顆帶佔幾格、按鍵區帶放寬記號，樣式只在按鍵區底下，複製鈕讓出第二列（手機與電腦窄版同一份）', () => {
-  const tpl = jsSource('ui/lib/chat/chatpane/template.mjs')
+  const tpl = jsSource('ui/lib/chat/chatpane/template.mjs') + jsSource('ui/lib/term/term-key-area.mjs')
   assert.match(tpl, /v-for="k in numberKeyList"[^>]*:style="\{ '--span': k\.span \}"/)
   assert.match(tpl, /class="m-term-keys" :class="\{ 'is-wide-sub': numberKeyList\.some\(k => k\.span > 1\) \}"/)
   const css = fs.readFileSync(path.join(root, 'ui', 'themes', 'base', 'mobile.css'), 'utf8').split('\n')

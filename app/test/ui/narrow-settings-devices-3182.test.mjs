@@ -80,5 +80,5 @@ test('面板的重新登入框跟著面板的版面，手機與面板的把手�
   const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
   const panel = read('../../ui/lib/settings/settings-panel.mjs')
   assert.match(panel, /<asn-account-action [^>]*:layout="accountLayout"/)
-  for (const src of [panel, read('../../ui/pages/m/use-account-switch.mjs')]) assert.match(src, /createGripDrag\(\{/)
+  for (const src of [panel]) assert.match(src, /createGripDrag\(\{/)
 })

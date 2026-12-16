@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..', 'site', 'public')
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..', 'site_official', 'public')
 const html = readFileSync(path.join(root, 'index.html'), 'utf8')
 const section = html.slice(html.indexOf('<section id="download">'), html.indexOf('</section>', html.indexOf('<section id="download">')))
 const keep = section.slice(section.indexOf('id="edge-keep"'))

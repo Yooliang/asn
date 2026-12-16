@@ -63,12 +63,9 @@ test('守門：改名流程不得 location.reload()，且走 applyRename、info 
   const desk = jsSource('ui/pages/list/list.js')
   assert.ok(!desk.includes("invoke('set_window_name'") && !/location\.reload/.test(desk.slice(desk.indexOf('async function renameDevice('), desk.indexOf('async function forgetKnown('))))
   assert.match(desk, /followSelfRename\(\{ info, core, me \}, r, /, '電腦：改的是這台，本機視窗名跟上後畫面就地更新')
-  for (const f of ['pages/m/m.js']) {
-    const src = jsSource('ui/' + f)
-    const lines = src.split(/\r?\n/)
-    const i = lines.findIndex(l => l.includes('followSelfRename({ info, core, me }'))
-    assert.ok(i >= 0, `${f} 找不到改名後的就地更新`)
-    assert.ok(!/reload/.test(lines.slice(Math.max(0, i - 1), i + 3).join('\n')), `${f} 改名後不得重載頁面`)
-    assert.match(src, /const info = reactive\(await shellApi\.startupInfo\(\)\)/, `${f} 的 info 要是響應式`)
-  }
+  const lines = jsSource('ui/pages/list/launch-state.mjs').split(/\r?\n/)
+  const i = lines.findIndex(l => l.includes('followSelfRename({ info, core, me }'))
+  assert.ok(i >= 0, 'launch-state.mjs 找不到改名後的就地更新')
+  assert.ok(!/reload/.test(lines.slice(Math.max(0, i - 1), i + 3).join('\n')), 'launch-state.mjs 改名後不得重載頁面')
+  assert.match(jsSource('ui/pages/list/startup-prefs.mjs'), /const info = reactive\(await shellApi\.startupInfo\(\)\)/, 'startup-prefs.mjs 的 info 要是響應式')
 })

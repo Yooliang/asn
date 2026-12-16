@@ -1,6 +1,5 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import { createHistoryGate } from '../../ui/lib/core/history-gate.mjs'
 import { createLeaveAsk, createMobileNav } from '../../ui/lib/mobile/mobile-nav.mjs'
 import { HOME_TAB, initialNav, opsNav } from '../../ui/lib/mobile/mobile.mjs'
@@ -84,15 +83,4 @@ test('#3041 多層內頁按 backOnce 返回，畫面回到上一層', () => {
   assert.equal(h.r.backOnce(), true)
   h.flush()
   assert.deepEqual([h.st.fourth.page.step, h.r.busy()], [1, false])
-})
-
-test('#3041 單上呼叫點都走 backOnce，不再自己 history.back', () => {
-  const read = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8')
-  for (const p of ['pages/m/use-ops-requests.mjs', 'pages/m/use-chats.mjs', 'pages/m/use-usage-sheet.mjs']) {
-    assert.doesNotMatch(read(p), /history\.back\(\)/, p)
-    assert.match(read(p), /fourthNav\.backOnce\(\)/, p)
-  }
-  assert.match(read('pages/m/use-peers-settings.mjs'), /back: \(\) => fourthNav\.backOnce\(\)/)
-  assert.match(read('pages/m/use-ops-requests.mjs'), /if \(!fourthNav\.backOnce\(\)\) return\n      togglePinChat/)
-  assert.match(read('pages/m/use-ops-requests.mjs'), /if \(fourthNav\.backOnce\(\)\) void setArchived/)
 })

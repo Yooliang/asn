@@ -71,18 +71,16 @@ test('#2111 #1646 未知值、缺欄位、active 一律照現況顯示（方案�
 })
 
 test('#2111 #1646 電腦與手機一致：同一份判斷（rosterView 的 subLapsed）、同一份文字、同一組樣式；畫面層不自己判斷', () => {
-  // #2698：電腦與手機的帳號卡是同一個元件，標籤在元件（parts/account-card.mjs）、說明在圓環的畫面資料（lib/account/quota-ring.mjs）；兩個頁面只接元件
-  const m = read('ui/pages/m/m.html'), mjs = read('ui/pages/m/m.js'), panel = read('ui/lib/settings/settings-panel.mjs'), css = read('ui/themes/base/kit.css')
+  const panel = read('ui/lib/settings/settings-panel.mjs'), css = read('ui/themes/base/kit.css')
   const card = read('ui/parts/account-card.mjs'), ring = read('ui/lib/account/quota-ring.mjs')
   assert.ok(card.includes('SUB_LAPSED_TEXT.tag') && ring.includes('SUB_LAPSED_TEXT.note'), '標籤與說明都走常數')
   assert.match(card, /class="asn-tag-fail" v-if="acct\.subLapsed"/)
-  for (const src of [m, panel]) assert.match(src, /<asn-account-card/, '兩個頁面都用同一個帳號卡元件')
-  // 用完的圓環不和失效說明疊在一起：訂閱失效時一律畫成「讀不到」的灰色虛線圓環，不管額度剩多少
+  for (const src of [panel]) assert.match(src, /<asn-account-card/, '兩個頁面都用同一個帳號卡元件')
   const full = { bars: [{ key: 'weekly', label: '每週', pct: 0, reset: '', expired: false }], exhausted: true }
   assert.equal(quotaRingView(full, { subLapsed: true }).kind, 'blank')
   assert.equal(quotaRingView(full, { subLapsed: true }).sub, SUB_LAPSED_TEXT.note)
-  assert.ok(!/訂閱已失效|訂閱已停止/.test(m + mjs + panel + card), '文字只在共用常數裡')
-  assert.ok(!/sub_state|subState/.test(m + mjs + panel + card + ring), '畫面層都不直接讀 sub_state，只讀 rosterView 算好的 subLapsed')
+  assert.ok(!/訂閱已失效|訂閱已停止/.test(panel + card), '文字只在共用常數裡')
+  assert.ok(!/sub_state|subState/.test(panel + card + ring), '畫面層都不直接讀 sub_state，只讀 rosterView 算好的 subLapsed')
   assert.equal(SUB_LAPSED_TEXT.tag, '訂閱已失效')
   assert.equal(SUB_LAPSED_TEXT.note, '訂閱已停止，額度只剩免費方案。請續訂，或改用其他帳號。')
 })

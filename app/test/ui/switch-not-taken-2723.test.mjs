@@ -7,7 +7,6 @@ import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
 import { acctErrorText } from '../../ui/lib/account/acct-error.mjs'
 import { runAcctSwitch } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { SWITCH_BUSY_TEXT, SWITCH_NOT_TAKEN_TEXT, createSwitchTracker, switchFailReason, switchResultOf, switchRowKey } from '../../ui/lib/account/switch-result.mjs'
-import { jsSource } from '../helpers/js-module.mjs'
 
 const MAIL = 'z@example.test'
 const KEY = switchRowKey('claude', MAIL, 'W')
@@ -54,7 +53,6 @@ test('手機：設備列與整頁切換同一句', async () => {
   assert.deepEqual(rows.slice(10, 13), [NOTE, NOTE, NOTE])
   assert.equal(rows[13], null)
   assert.ok(views.includes(SWITCH_NOT_TAKEN_TEXT), '整頁切換用的就是回報出來的 text')
-  assert.ok(jsSource('ui/pages/m/m.js').includes("onUpdate: u => note(u.note ?? '', u.cancel ?? null)"), '手機設備列要把那一句交給 note')
 })
 
 test('很快就有結果的不寫那一句', async () => {

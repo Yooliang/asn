@@ -22,7 +22,7 @@ const member = (number, title, files = APP) => ({ number, title, files })
 test('#3790 只有動到使用者那邊正式檔的 PR 寫進更新說明', () => {
   assert.equal(shipsToUsers(['app/ui/a.mjs']), true)
   assert.equal(shipsToUsers(['plugins/claude-mod/hooks/control.ts']), true)
-  assert.equal(shipsToUsers(['site/public/link/config.mjs']), true)
+  assert.equal(shipsToUsers(['site_official/public/link/config.mjs']), true)
   assert.equal(shipsToUsers(['shared/a.mjs']), true)
   assert.equal(shipsToUsers(['app/test/ui/a.test.mjs', 'ci/scope.mjs', 'release/release_pr.mjs', 'docs/a.md', 'app/CHANGELOG.md', '.github/workflows/a.yml']), false)
   const { notes, skipped } = composeNotes([member(1, '新增快捷鍵'), member(2, '發版腳本改一下', ['release/a.mjs'])])

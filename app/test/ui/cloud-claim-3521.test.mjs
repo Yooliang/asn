@@ -1,11 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CLAIM_TEXT, CLAIM_PLATFORM, CLOUD_NAME_PREFIX, CODE_LEN, backKey, cleanBind, cloudNameOf, claimCodeOf, codeOfText, createCloudClaim, emptyBoxes, putChars, readPeek, requestAgeMin, claimTargetOf, typedOf } from '../../ui/lib/account/cloud-claim.mjs'
+import { CLAIM_TEXT, CLOUD_NAME_PREFIX, CODE_LEN, backKey, cleanBind, cloudNameOf, claimCodeOf, codeOfText, createCloudClaim, emptyBoxes, putChars, readPeek, requestAgeMin, claimTargetOf, typedOf } from '../../ui/lib/account/cloud-claim.mjs'
 import { CLOUD_SKILL_URL } from '../../ui/lib/account/cloud-invite.mjs'
 import { CLOUD_TEXT } from '../../ui/lib/mobile/mobile-cloud.mjs'
+import { CLAIM_PLATFORM } from '../../ui/lib/account/host-approve.mjs'
 import { AsnCloudClaim } from '../../ui/parts/cloud-claim.mjs'
-import { RELAY_URL } from '../../../site/public/link/config.mjs'
+import { RELAY_URL } from '../../../site_official/public/link/config.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -48,8 +49,7 @@ test('#3521 設備碼格子：一格一格打會自動跳下一格，退格先�
 test('#3521 從帳號卡的「配對」打開：貼滿 8 碼只查不加入，按「加入」才配對到那個帳號', async () => {
   const api = fakeApi()
   const done = []
-  const notes = []
-  const f = createCloudClaim({ api, onDone: r => done.push(r), notify: (...a) => notes.push(a), nameOf: v => `${CLOUD_NAME_PREFIX[v]}-7K2Q` })
+  const f = createCloudClaim({ api, onDone: r => done.push(r), nameOf: v => `${CLOUD_NAME_PREFIX[v]}-7K2Q` })
   f.show({ vendor: 'claude', account: ' Me@Example.test ' })
   assert.deepEqual(f.state.bind, BIND)
   assert.match(CLAIM_TEXT.lead(f.state.bind.account), /「me@example\.test」/)
@@ -60,7 +60,6 @@ test('#3521 從帳號卡的「配對」打開：貼滿 8 碼只查不加入，�
   assert.equal(f.state.req.label, '小真')
   await f.join()
   assert.deepEqual(api.calls, [['peek', 'ABCD-2345'], ['peek', 'ABCD-2345'], ['claim', 'ABCD-2345', 'Claude 雲端-7K2Q', BIND]], '加入前再查一次，確認還是同一筆')
-  assert.deepEqual(notes, [['ok', '已配對']])
   assert.equal(done.length, 1)
   assert.equal(f.state.bind, null)
   assert.equal(f.state.open, false)
@@ -124,7 +123,7 @@ test('#3521 配對失敗會說原因、改一格再填滿就再試；配對中�
   let fail = true
   let release
   const api = { peek: async () => ({ kind: 'cloud', name: '小真', age_s: 0 }), claim: async () => { if (fail) throw new Error('節點已達上限'); await new Promise(r => { release = r }); return { id: 'x', name: '小真' } } }
-  const f = createCloudClaim({ api, notify: () => {} })
+  const f = createCloudClaim({ api })
   f.show(BIND)
   f.input(0, 'ABCD2345')
   await flush()
@@ -193,11 +192,10 @@ test('#3521 配對視窗：電腦開對話框，手機開底部抽屜，兩邊�
   }
 })
 
-test('#3521 在格子裡貼上整組設備碼先出現確認畫面，按「完成」才配對完成，關框並提示已配對', async () => {
+test('#3521 在格子裡貼上整組設備碼先出現確認畫面，按「完成」才配對完成，關框', async () => {
   const api = fakeApi()
-  const notes = []
   const m = mountComponent(AsnCloudClaim, Vue => {
-    const flow = createCloudClaim({ api, reactive: Vue.reactive, notify: (...a) => notes.push(a) })
+    const flow = createCloudClaim({ api, reactive: Vue.reactive })
     flow.show(BIND)
     flow.next()
     return { flow, layout: 'split' }
@@ -221,23 +219,22 @@ test('#3521 在格子裡貼上整組設備碼先出現確認畫面，按「完�
     assert.deepEqual(api.calls.map(c => c[0]), ['peek', 'peek', 'claim'])
     assert.match(api.calls[2][2], /^Claude 雲端-[A-HJ-NP-Z2-9]{4}$/)
     assert.ok(!m.document.querySelector('.cc-body'), '成功後框自己關掉')
-    assert.deepEqual(notes, [['ok', '已配對']])
   } finally { m.unmount() }
 })
 
-test('#3521 帳號卡雲端欄沒配對時有「配對」，按了把這張卡的廠牌與信箱交出去；已配對就不顯示', async () => {
+test('#3521／#3835／#4533 帳號卡雲端欄沒配對時有「＋雲端代理」，按了把這張卡的廠牌與信箱交出去；已配對保留「再配一個」', async () => {
   const { AsnAccountCard } = await import('../../ui/parts/account-card.mjs')
   for (const layout of ['split', 'stack']) {
     const m = mountComponent(AsnAccountCard, { vendor: 'claude', acct: { account: 'me@example.test', plan: 'max', quota: {} }, rows: [], layout, pairable: true })
     try {
       const btn = m.container.querySelector('.asn-acct-cloud .asn-acct-cloudpair')
       assert.ok(btn, `${layout}：空的雲端欄有配對鈕`)
-      assert.equal(btn.textContent.trim(), '配對')
+      assert.equal(btn.textContent.trim(), '＋雲端代理')
       await m.trigger(btn, 'click')
       assert.deepEqual(m.emitted('pair')?.[0], [BIND])
     } finally { m.unmount() }
     const on = mountComponent(AsnAccountCard, { vendor: 'claude', acct: { account: 'me@example.test', plan: 'max', quota: {} }, rows: [], layout, pairable: true, cloud: { node: 'C', label: '小真', online: true, text: '已連線' } })
-    try { assertNoEl(on.container, '.asn-acct-cloudpair', '已配對不再顯示配對鈕') } finally { on.unmount() }
+    try { assert.equal(on.container.querySelector('.asn-acct-cloudpair').textContent.trim(), '再配一個', '#3835 已配對保留再配入口') } finally { on.unmount() }
     const gem = mountComponent(AsnAccountCard, { vendor: 'gemini', acct: { account: 'me@example.test', plan: 'pro', quota: {} }, rows: [], layout, pairable: true })
     try { assertNoEl(gem.container, '.asn-acct-cloud', '雲端代理回報不了的廠牌不畫雲端欄') } finally { gem.unmount() }
   }
@@ -256,11 +253,6 @@ test('#3521 接線：配對只從帳號卡的雲端欄進來，設備清單不�
   assert.match(read('../../ui/pages/list/list.js'), /const cloudClaim = createCloudClaim\(\{ api: cloudApi, reactive \}\)/)
   assert.match(read('../../ui/pages/panel/panel.html'), /<settings-panel [^>]*:cloud-claim="cloudClaim"/)
   assert.match(read('../../ui/pages/panel/panel.js'), /const cloudClaim = createCloudClaim\(\{ api: cloudApi, reactive \}\)/)
-  const mh = read('../../ui/pages/m/m.html')
-  assert.match(mh, /<asn-account-card [^\n]* pairable [^\n]*@pair="openClaim"/)
-  assert.doesNotMatch(mh, /<asn-device-list [^>]*:claim=/)
-  assert.match(read('../../ui/pages/m/m.js'), /app\.component\('AsnCloudClaim', AsnCloudClaim\)/)
-  assert.match(read('../../ui/pages/m/use-account-switch.mjs'), /createCloudClaim\(\{ api: cloudApi \}\)/)
   const tauri = read('../../ui/lib/core/tauri.mjs')
   assert.match(tauri, /peek: code => invoke\('cloud_agent_peek'/)
   assert.match(tauri, /claim: \(code, label, bind, nodeId\) => invoke\('cloud_agent_claim', \{ code, label: label \|\| '', vendor: bind\?\.vendor \|\| null, account: bind\?\.account \|\| null, nodeId: nodeId \|\| null \}\)/)
@@ -310,7 +302,7 @@ const staleApi = ({ second, claim } = {}) => {
 
 test('#3521 只貼碼沒按「加入」：後台不會多出節點，取消後那組碼不算用掉、可以再貼', async () => {
   const api = fakeApi()
-  const f = createCloudClaim({ api, notify: () => {} })
+  const f = createCloudClaim({ api })
   f.show(BIND)
   f.input(0, 'ABCD2345')
   await flush()
@@ -342,7 +334,7 @@ test('#3521 確認畫面的資料：名稱、配對到哪個帳號、幾分鐘�
   assert.equal(CLAIM_TEXT.ago(4), '4 分鐘前')
   assert.equal(claimTargetOf({ vendor: 'codex', account: 'a@b.test' }), 'Codex 帳號「a@b.test」')
   assert.equal(claimTargetOf(null), '')
-  assert.deepEqual(Object.keys(CLAIM_PLATFORM), ['claude', 'codex', 'grok'])
+  assert.deepEqual(Object.keys(CLAIM_PLATFORM), ['claude', 'codex', 'grok', 'muse'], '#3835 muse 補進平台名')
 })
 
 test('#3521 按「加入」時那組碼已過期、被用掉或被別人加走：白話說明、沒有加入、要重拿一組', async () => {
@@ -440,21 +432,6 @@ test('#3521 審查：連線失敗不算碼的錯，同一組碼再貼會重送�
   await flush()
   assert.equal(n, 2, '同一組再貼會重送')
   assert.equal(f.state.stage, 'confirm')
-})
-
-test('#3521 審查：手機配對抽屜掛在頁面最上層、不在會位移的分頁軌道裡，並接系統返回鍵', () => {
-  const html = read('../../ui/pages/m/m.html')
-  const at = html.indexOf('<asn-cloud-claim')
-  assert.ok(at > 0)
-  assert.equal((html.match(/<asn-cloud-claim/g) || []).length, 1)
-  assert.ok(at > html.indexOf('<asn-relogin-drawer'), '和其他抽屜並列在最上層')
-  assert.match(html, /<asn-relogin-drawer :flow="reloginDrawer"><\/asn-relogin-drawer>\s*<asn-cloud-claim :flow="claimFlow" layout="stack"><\/asn-cloud-claim>/, '緊接在重新登入抽屜後面')
-  const sw = read('../../ui/pages/m/use-account-switch.mjs')
-  assert.match(read('../../ui/pages/m/m.js'), /claimFlow, openClaim, openPartners, acctLoginTargets,/, 'setup 的 return 要交出 openClaim，模板才拿得到')
-  assert.match(sw, /go\(\{ tab: nav\.tab, sheet: 'claim' \}\)/)
-  assert.match(sw, /s !== 'claim' && claimFlow\.state\.open\) claimFlow\.hide\(\)/)
-  assert.match(sw, /!on && nav\.sheet === 'claim'\) history\.back\(\)/)
-  assert.match(html, /@pair="openClaim"/)
 })
 
 test('#3521 審查：電腦與窄版的設定頁只在頁面層掛一份配對框，設定面板裡不再掛', () => {

@@ -161,8 +161,7 @@ test('樣式：回覆鈕平時淡、滑過或觸控裝置才明顯；引用列�
 })
 
 test('三個送出入口都把引用序號接到群組發言：電腦版分頁、電腦版分開視窗、手機', () => {
-  const list = jsSource('ui/pages/list/list.js'), chat = read('ui', 'pages/chat/chat.js'), mobile = jsSource('ui/pages/m/m.js')
+  const list = jsSource('ui/pages/list/list.js'), chat = read('ui', 'pages/chat/chat.js')
   assert.match(list, /hub\.post\(roomIdOf\(id\), text, \{ replySeq: opts\?\.replySeq \}\)/)
   assert.match(list, /hub\.post\(roomIdOf\(c\.id\), c\.text, \{ replySeq: c\.replySeq \}\)/)
-  assert.match(mobile, /postRoom\(id, text, opts\)|hub\.post\(roomIdOf\(id\), text, \{ replySeq: opts\?\.replySeq \}\)/)
 })

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { SELF, cases, row, slotsOf } from '../partner-menu-cases.mjs'
 import { managePanelItems, moreMenuItems, opsMenuItems, partnerMenuItems, chatGroupItems } from '../../ui/lib/chat/actionbar.mjs'
-import { MENU_SURFACES, buildPartnerMenu } from '../../ui/lib/partner/partner-menu.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { MENU_SURFACES, buildPartnerMenu } from '../../ui/lib/partner/partner-menu.mjs'
 
 const MATRIX = JSON.parse(fs.readFileSync(new URL('../fixtures/partner-menu-matrix.json', import.meta.url), 'utf8'))
 
@@ -56,10 +56,4 @@ test('夥伴選單一律沒有「納入管理」（#1557 搬到工作管理員�
 
 test('入口寫錯就報錯', () => {
   assert.throws(() => buildPartnerMenu({ node: SELF, agent: 'c' }, {}, 'menu'), /不認得的選單入口：menu/)
-})
-
-test('四個入口只負責畫出來：手機 m.js 用 buildPartnerMenu，不再自己組', () => {
-  const m = jsSource('ui/pages/m/m.js')
-  assert.match(m, /buildPartnerMenu\(opsFriend\.value, opsCtx\.value, 'phone'\)/)
-  assert.doesNotMatch(m, /phoneOpsRows\(/)
 })

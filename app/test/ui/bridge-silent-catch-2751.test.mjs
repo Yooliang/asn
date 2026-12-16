@@ -218,16 +218,13 @@ test('#2751 整條手機路線（真的 androidBridge＋createPhoneSaved，假�
   await assert.rejects(() => phoneStack({ shell: false }).api.reveal(A), e => e.message === OPEN_FAIL_TEXT, '沒有外殼：不再靜靜什麼都沒發生')
 })
 
-// ---------- 接線：手機頁真的走這條路 ----------
 
 test('#2751 接線：手機頁的「開啟資料夾」走 openDownloadsOnPhone（失敗丟白話），對話區用底部那一條顯示；整個畫面層沒有人再直接叫 openDownloads', () => {
-  assert.match(readUi('pages/m/boot.mjs'), /reveal: async \(\) => openDownloadsOnPhone\(bridge\),/)
-  assert.doesNotMatch(readUi('pages/m/boot.mjs'), /bridge\?\.openDownloads\(\)/)
   const callers = []
   const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(mjs|js|html)$/.test(e.name) && /\.openDownloads\(/.test(fs.readFileSync(p, 'utf8'))) callers.push(path.relative(path.join(root, 'ui'), p).split(path.sep).join('/')) } }
   walk(path.join(root, 'ui'))
   assert.deepEqual(callers, ['lib/mobile/mobile.mjs'], '只有外殼橋的 openDownloads 包裝與 openDownloadsOnPhone 在叫外殼的 openDownloads')
   const pane = readUi('lib/chat/chatpane/pane-photo.mjs')
-  assert.match(pane, /const failBar = \(key, e, owner\) => say\(\{ key, text: plainMessage\(e\), tone: 'fail'/, '失敗走底部那一條，字是 plainMessage(e)')
+  assert.match(pane, /const failBar = \(key, e, owner\) => tell\(key === 'save' \? 'save_failed' : 'photo_failed', \{ text: plainMessage\(e\) \}/, '失敗走底部那一條，字是 plainMessage(e)')
   assert.match(pane, /try \{ await call\(id\) \} catch \(e\) \{ failBar\('save', e, owner\)/, '開資料夾失敗走 failBar，不是空吞')
 })

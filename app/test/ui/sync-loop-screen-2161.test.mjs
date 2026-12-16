@@ -66,13 +66,11 @@ test('帳號層同步：沒給畫面時照舊每輪都拉', async () => {
 
 test('設備順序同步有交進畫面', () => {
   assert.match(read('pages/list/startup-prefs.mjs'), /createDeviceSync\(\{[^\n]*shown: listVisible, onVisible: listScreen\.onVisibility \}\)/)
-  assert.match(read('pages/m/boot.mjs'), /createDeviceSync\(\{[^\n]*shown: async \(\) => pageScreen\.visible\(\), onVisible: pageScreen\.onVisibility \}\)/)
   assert.match(read('lib/device/device-sync.mjs'), /createSyncLoop\(\{ schedule, clear, everyMs, pull, shown, onVisible \}\)/)
 })
 
 test('對話釘選同步有交進畫面', () => {
   assert.match(read('pages/list/startup-prefs.mjs'), /createPinsSync\(\{[^\n]*shown: listVisible, onVisible: listScreen\.onVisibility \}\)/)
-  assert.match(read('pages/m/boot.mjs'), /createPinsSync\(\{[^\n]*shown: async \(\) => pageScreen\.visible\(\), onVisible: pageScreen\.onVisibility \}\)/)
   assert.match(read('lib/chat/pins-sync.mjs'), /createSyncLoop\(\{ schedule, clear, everyMs, pull: run, shown, onVisible \}\)/)
 })
 

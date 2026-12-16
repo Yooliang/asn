@@ -4,7 +4,10 @@
 
 use super::*;
 
-/// 兩位同名的夥伴各開一扇視窗（標題上同一個名字、列上記的代號不同）：照代號找，只找得到各自那一扇
+mod remote_trust {
+    include!("term_remote_trust_tests.rs");
+}
+
 #[test]
 fn 同名兩位夥伴_照代號找視窗_互不混進對方() {
     let (rig, _) = mux_rig();

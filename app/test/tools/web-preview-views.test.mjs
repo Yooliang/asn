@@ -6,10 +6,10 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import vm from 'node:vm'
 import { MIN_SIZE, SINGLE_PANE_BELOW } from '../../ui/lib/roster/merge.mjs'
-import { buildPreview } from '../../../web/build.mjs'
-import { GENERIC_FORBIDDEN } from '../../../web/lib/names.mjs'
-import { stepsJs } from '../../../web/lib/page-shim.mjs'
-import { SCREENS, VIEWS } from '../../../web/lib/screens.mjs'
+import { buildPreview } from '../../../site_demo/build.mjs'
+import { GENERIC_FORBIDDEN } from '../../../site_demo/lib/names.mjs'
+import { stepsJs } from '../../../site_demo/lib/page-shim.mjs'
+import { SCREENS, VIEWS } from '../../../site_demo/lib/screens.mjs'
 
 test('預覽站只收整合版面的桌面頁，手機版那套頁面不再出現', () => {
   const states = SCREENS.flatMap(screen => screen.states.map(state => ({ ...state, at: `${screen.title}／${state.title}` })))

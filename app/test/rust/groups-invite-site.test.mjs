@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
-const fb = JSON.parse(read('site', 'firebase.json'))
+const fb = JSON.parse(read('site_official', 'firebase.json'))
 
 test('firebase.json：/i/** 改寫到邀請頁、assetlinks 改寫到 wk/；/i/** 的標頭放行同源腳本、不送 referrer、不快取', () => {
   const rw = Object.fromEntries(fb.hosting.rewrites.map(r => [r.source, r.destination]))
@@ -26,7 +26,7 @@ test('firebase.json：/i/** 改寫到邀請頁、assetlinks 改寫到 wk/；/i/*
 })
 
 test('邀請頁：只有同源腳本、不被索引；有「打開 ASN」、複製邀請碼、下載連結與一次性 24 小時說明', () => {
-  const html = read('site', 'public', 'i', 'index.html')
+  const html = read('site_official', 'public', 'i', 'index.html')
   for (const s of ['打開 ASN', '複製邀請碼', 'href="/#download"', '一次性、24 小時內有效']) assert.ok(html.includes(s), s)
 })
 
@@ -35,7 +35,7 @@ function runPage(pathname) {
   const el = () => ({ hidden: true, textContent: '', href: '', listeners: {}, addEventListener(e, f) { this.listeners[e] = f } })
   for (const id of ['bad', 'code', 'code-row', 'open', 'copy']) els[id] = el()
   const ctx = { location: { pathname }, document: { getElementById: id => els[id] }, navigator: {}, window: { prompt() {} } }
-  vm.runInNewContext(read('site', 'public', 'i', 'i.js'), ctx)
+  vm.runInNewContext(read('site_official', 'public', 'i', 'i.js'), ctx)
   return els
 }
 const CODE = 'AbCdEf0123456789_-xyz'
@@ -50,7 +50,7 @@ test('邀請頁腳本：從網址取碼，組出 asn://invite/<碼>；網址不�
 })
 
 test('Android App Links：manifest 有 autoVerify 的 https 邀請網址；assetlinks 是這個 App 的套件名；tauri 設定的外掛與電腦的 asn:// 一致', () => {
-  const al = JSON.parse(read('site', 'public', 'wk', 'assetlinks.json'))
+  const al = JSON.parse(read('site_official', 'public', 'wk', 'assetlinks.json'))
   assert.equal(al[0].target.package_name, 'tw.yooliang.asn'); assert.deepEqual(al[0].relation, ['delegate_permission/common.handle_all_urls'])
   const conf = JSON.parse(read('app/src-tauri', 'tauri.conf.json')).plugins['deep-link']
   const manifest = read('app/src-tauri', 'gen/android/app/src/main/AndroidManifest.xml')

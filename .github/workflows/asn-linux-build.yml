@@ -86,7 +86,7 @@ jobs:
               if printf '%s\n' "$files" | grep -Ev '^app/src-tauri/gen/android/' | grep -Eq '^(app/src-tauri/|build/|ci/retry-external\.sh$|\.github/workflows/asn-linux-build\.yml$)'; then win=true; fi
               if printf '%s\n' "$files" | grep -Eq '^(app/src-tauri/gen/android/|app/src-tauri/(Cargo\.toml|Cargo\.lock|build\.rs|tauri[^/]*\.json)$|\.github/workflows/asn-linux-build\.yml$)'; then adr=true; fi
               if printf '%s\n' "$files" | grep -Evq '^app/src-tauri/' || printf '%s\n' "$files" | grep -Eq '^app/src-tauri/src/(inbox_mode|secret_remote/link|agent_setup/(device_login|claude_login)|device/device_relay)\.rs$'; then sql=true; fi
-              if printf '%s\n' "$files" | grep -Eq '^(app/ui/|app/test/smoke/|app/package\.json$|app/package-lock\.json$|build/|relay/asn/scripts/(smoke|ui-shots|settings-effects)|release/prep\.mjs$|site/public/link/config\.mjs$|\.github/workflows/asn-linux-build\.yml$)'; then smk=true; fi
+              if printf '%s\n' "$files" | grep -Eq '^(app/ui/|app/test/smoke/|app/package\.json$|app/package-lock\.json$|build/|relay/asn/scripts/(smoke|ui-shots|settings-effects)|release/prep\.mjs$|site_official/public/link/config\.mjs$|\.github/workflows/asn-linux-build\.yml$)'; then smk=true; fi
             fi
           fi
           echo "windows=$win" >> "$GITHUB_OUTPUT"

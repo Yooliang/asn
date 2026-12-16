@@ -1,6 +1,5 @@
-// 對話區的模板字串（#2479 清債，只搬不改）：原本是 chatpane.mjs 裡 ChatPane 的 template，跳脫字元與 ${} 原樣保留。
 export const CHATPANE_TEMPLATE = `
-<open-wait-pane v-if="friend && friend.pending" :friend="friend" :friends="hintNames" :self-node="selfNode" :api="termViewApi" :event-hub="eventHub" :active="active"></open-wait-pane>
+<open-wait-pane v-if="friend && friend.pending" :friend="friend" :friends="hintNames" :self-node="selfNode" :api="termViewApi" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi" :event-hub="eventHub" :active="active" @screen="onRemoteScreen" @term="v => { pendingTerm = v }"><template #keys="k"><term-key-area v-if="noBar" :number-key-list="numberKeyList" :url-row="urlRow" :keys-usable="k.usable" :copy-note="copyNote" :phone="phone" @press="k.press" @copy="copyScreen" @url="onUrlRow"></term-key-area></template><slot name="msgs-tail"></slot></open-wait-pane>
 <div class="pane chatpane" :class="classes" v-else-if="friend">
   <open-wait-pane v-if="friend.entryKind === 'process'" :friend="friend" :friends="hintNames" :self-node="selfNode" :api="termViewApi" :event-hub="eventHub" :active="active" @term="v => { waitTermOn = v }"></open-wait-pane>
   <action-bar :friend="friend" :self-node="selfNode" :api="agentApi" ref="abEl" :op-line="true" @op-note="onOpNote" @op-record="onOpRecord" :active="active" :callable="!!call && !callApi" :term="termBar" v-if="!noBar && !isNotice && (!isRoom || opsItems.length || groupItems.length)" :ops="opsItems" :group="groupItems" :pi-models-for="piModelsFor" @ops="pickMenu" @call="startCall" @term="toggleTerm" :avatar="friendAv" :skin="skin" :show-back="showBack" @back="$emit('back')" @member="jumpMember"></action-bar>
@@ -9,13 +8,7 @@ export const CHATPANE_TEMPLATE = `
   <term-view v-if="termShown" ref="tvEl" @unsent="restoreDraft" @used="onTermUsed":api="termViewApi" :event-hub="eventHub" :partner-id="termPartnerId" :name="termViewName" :active="active" :keep="viewActive === null"></term-view>
   <remote-view v-if="remoteShown && !typingShown" ref="rvEl" :ended-note="typingEndedNote" :api="remoteViewApi" :event-hub="eventHub" :node="friend.node" :name="termViewName" :machine="friend.device || friend.machine || friend.nodeName || ''" :active="remoteLive" :bar-inline="false" @cancel="showMsgs" @status="s => setRemoteBar('view', s)" @started="$emit('remote-started', $event)" @ended="$emit('remote-ended')" @screen="onRemoteScreen"></remote-view>
   <remote-input v-if="typingShown" ref="rinEl" @unsent="restoreDraft" :bar-inline="false" @status="s => setRemoteBar('input', s)" :api="remoteInputApi" :event-hub="eventHub" :node="friend.node" :name="termViewName" :machine="friend.device || friend.machine || friend.nodeName || ''" :active="remoteLive" @back="remoteTyping = false" @screen="onRemoteScreen" :snap="waitSnap" @phase="p => { inputPhase = p }" @refused="onInputRefused"></remote-input>
-  <div class="m-term-keys" :class="{ 'is-wide-sub': numberKeyList.some(k => k.span > 1) }" :data-toast-anchor="phone ? 'foot' : null" v-if="keyRowShown" role="group" :aria-label="KEYS_TEXT.row">
-    <button v-for="k in TERM_KEYS" :key="k.id" type="button" class="m-term-key" :class="'k-' + k.id" :aria-label="k.aria" :disabled="!keysUsable" @click="pressKey(k)">{{ k.label }}</button>
-    <button type="button" class="m-term-copy" :aria-label="KEYS_TEXT.copy" :title="KEYS_TEXT.copy" @click="copyScreen"><line-icon name="copy" :size="22"></line-icon>{{ KEYS_TEXT.copyLabel }}</button>
-    <span class="m-term-copied" role="status" v-if="copyNote">{{ copyNote }}</span>
-    <button v-for="k in numberKeyList" :key="'n' + k.id" type="button" class="m-term-key m-term-sub" :class="'k-' + k.id" :aria-label="k.aria" :title="k.title" :style="{ '--span': k.span }" :disabled="!keysUsable" @click="pressKey(k)">{{ k.label }}</button>
-    <button v-if="urlRow.kind !== 'none'" type="button" class="m-term-login m-term-sub" :aria-label="urlRow.aria" :title="urlRow.aria" @click="onUrlRow"><span>{{ urlRow.label }}</span><line-icon v-if="urlRow.kind === 'one'" name="external" :size="18"></line-icon><span v-else class="m-term-count">{{ urlRow.count }}</span></button>
-  </div>
+  <term-key-area v-if="keyRowShown" :number-key-list="numberKeyList" :url-row="urlRow" :keys-usable="keysUsable" :copy-note="copyNote" :phone="phone" @press="pressKey" @copy="copyScreen" @url="onUrlRow"></term-key-area>
   <div class="conv" v-show="!paneTermShown">
     <div class="conv-main">
       <div class="to-line" :class="{ 'is-offline': !isRoom && friend.status === 'offline' }"><asn-avatar class="to-av" v-if="!isRoom" :src="friendAv" :friend="friend" :status="friend.status" :hue="friend.hue"></asn-avatar><span v-html="emo(friend.nick)"></span>
@@ -30,9 +23,9 @@ export const CHATPANE_TEMPLATE = `
       <asn-note v-if="warn === 'login'" banner>{{ loginText }}</asn-note>
       <asn-note v-if="warn === 'stopped' && canReopen" kind="warn" banner action-label="重開" @action="reopenPartner">{{ plain(friend.nick) }} 已停止，寄來的信不會處理（會收到一則說明）。按「重開」就會恢復。</asn-note>
       <asn-note v-else-if="warn === 'stopped'" banner>{{ plain(friend.nick) }} 已停止，寄來的信不會處理（會收到一則說明）。要恢復請在夥伴管理按「重開」。</asn-note>
-      <div class="msgs" data-toast-anchor="chat" ref="msgsEl" aria-live="polite" @scroll.passive="onScroll">
+      <div class="msgs" ref="msgsEl" aria-live="polite" @scroll.passive="onScroll">
         <div class="older-note" v-if="noteText">{{ noteText }}</div>
-        <template v-for="(m, i) in log" :key="i">
+        <template v-for="(m, i) in log" :key="rkeys[i]">
           <div class="l-day" v-if="lrows[i] && lrows[i].pill">{{ lrows[i].pill }}</div>
           <div v-if="m.k === 'sys'" class="sys" :class="{ nudge: m.nudge || m.event }">{{ sysLine(m, isLine) }}</div>
           <div v-else class="msg" :data-i="i" :class="['al-' + lay(m.k).align, { mine: m.k === 'me', 'act-on': actAt === i, 'l-cont': lrows[i] && lrows[i].cont }]" @click="tapMsg(i, $event)">
@@ -101,7 +94,7 @@ export const CHATPANE_TEMPLATE = `
       <div class="to-latest" v-if="showLatest"><button type="button" class="to-latest-btn" aria-label="捲到最新訊息" title="捲到最新訊息" @click="toLatest"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v13M6 12.5l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><i aria-hidden="true"></i></button></div>
     </div>
   </div>
-  <div class="compose-row" :data-toast-anchor="phone ? 'foot' : null" :class="{ 'is-term': mSwitch && remoteShown }" v-if="!isNotice">
+  <div class="compose-row" :class="{ 'is-term': mSwitch && remoteShown }" v-if="!isNotice">
     <div class="compose-main" :class="{ 'lc-typing': lcTyping, 'lc-row': lineRow }">
       <div class="toolbar" :class="{ 'mc-open': plusOpen, 'mc-has-dict': showDictBtn }" @click="onToolbarClick" @keydown.esc="plusOpen = false">
         <span class="tool-group" v-show="!termCompose">

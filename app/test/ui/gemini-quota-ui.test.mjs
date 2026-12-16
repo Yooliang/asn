@@ -54,7 +54,7 @@ test('「我的帳號」：Gemini 一組，名字寫 Gemini，排在 Claude、Co
     { vendor: 'grok', account: 'k@x.test', plan: '', windows: [], seen_at: iso(NOW - H), seen_node: W, nodes: [] },
     gemini(), claude(), claude({ vendor: 'codex', windows: [] }),
   ]), { nodeLabel, now: NOW })
-  assert.deepEqual(v.vendors.map(g => g.key), ['claude', 'codex', 'gemini', 'grok'])
+  assert.deepEqual(v.vendors.map(g => g.key), ['claude', 'codex', 'gemini', 'grok', 'minimax', 'muse'], '#3835 六家框永遠顯示')
   const g = v.vendors.find(x => x.key === 'gemini')
   assert.equal(g.label, 'Gemini')
   assert.equal(g.accounts[0].plan, 'Google AI Pro')
@@ -64,7 +64,7 @@ test('「我的帳號」：Gemini 一組，名字寫 Gemini，排在 Claude、Co
 test('Claude 不受影響：加了 Gemini 前後，Claude 那一組一模一樣', () => {
   const before = rosterView(roster([claude(), claude({ vendor: 'codex', windows: [] })]), { nodeLabel, now: NOW })
   const after = rosterView(roster([claude(), claude({ vendor: 'codex', windows: [] }), gemini()]), { nodeLabel, now: NOW })
-  assert.deepEqual(after.vendors.filter(g => g.key !== 'gemini'), before.vendors)
+  assert.deepEqual(after.vendors.filter(g => g.key !== 'gemini' && g.accounts.length), before.vendors.filter(g => g.accounts.length), '#3835 空框不算，Claude/Codex 組不變')
   assert.deepEqual(rosterQuota(claude({ nodes: [] }), { nodeLabel, now: NOW }).parts, ['5 小時剩 40%・3 小時前讀的', '每週剩 72%・3 小時前讀的'], 'Claude 沒有設備在回報仍寫「讀的」')
 })
 

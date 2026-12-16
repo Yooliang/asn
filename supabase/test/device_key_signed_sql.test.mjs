@@ -93,8 +93,22 @@ test('#4072 帶簽章換公鑰：接受、當下寄一封不含指紋的通知',
   const m = await mails(db)
   assert.equal(m.length, 1)
   assert.match(m[0], /^工作機：換了裝置金鑰/)
-  assert.doesNotMatch(m[0], /指紋|[0-9a-f]{16}|自動接受/)
-  assert.match(m[0], /認得的電腦」按忘記/)
+  assert.doesNotMatch(m[0], /指紋|[0-9a-f]{16}|按忘記再連/)
+  assert.match(m[0], /同一個帳號、已更新的 ASN 會自動接受新金鑰，不用按忘記/)
+})
+
+test('#4072 換鑰匙通知：最後一份定義 publish_signed 的 migration 講自動接受、不叫人按忘記，其餘照舊', () => {
+  const defs = files.filter(f => read(f).includes('create or replace function public.asn_relay_device_key_publish_signed('))
+  const last = read(defs.at(-1))
+  const prev = read(defs.at(-2))
+  const fn = s => s.match(/create or replace function public\.asn_relay_device_key_publish_signed\([\s\S]*?\$function\$;/)[0]
+  const notice = s => fn(s).match(/'：換了裝置金鑰' \|\| E'\\n'\s*\|\| '([^']*)'/)[1]
+  assert.doesNotMatch(notice(last), /認得的電腦」按忘記/)
+  assert.match(notice(last), /自動接受新金鑰/)
+  assert.match(notice(last), /還沒更新的電腦會先拒絕連線/)
+  assert.equal(fn(last).replace(notice(last), ''), fn(prev).replace(notice(prev), ''))
+  const down = fs.readFileSync(new URL(`../rollback/${defs.at(-1).replace('.sql', '_down.sql')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  assert.equal(fn(down), fn(prev))
 })
 
 test('#4072 沒登記平台的已簽章公鑰，之後沒簽章只補平台不掉簽章', { skip }, async () => {

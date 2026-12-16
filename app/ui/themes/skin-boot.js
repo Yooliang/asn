@@ -1,9 +1,25 @@
-// 外觀（lib/settings/skin.mjs）：畫面出來之前先套上記下來的那一套，免得先閃一下復古 Aero；別的視窗改了外觀，這個視窗跟著換，不用重開。
-// 跨視窗兩條路：localStorage 的 storage 事件，加上名單視窗送的 Tauri 事件 asn:skin（有些平台的 WebView 不保證跨視窗送 storage 事件）。
-// 只讀 localStorage 的 asnSkin，只認 aero／modern／line，壞值當復古 Aero。
 (function () {
   var pick = function (v) { return v === 'modern' || v === 'line' ? v : 'aero' }
-  var set = function (v) { document.documentElement.setAttribute('data-skin', pick(v)) }
+  var BACKDROP = { aero: '#c3def6', modern: '#f6f5f2', line: '#f4f6f9' }
+  var warned = false
+  var complain = function (e) {
+    if (warned) return
+    warned = true
+    console.warn('原生底色沒設成：', e)
+  }
+  var paint = function (s) {
+    if (!window.__TAURI__ || !window.__TAURI__.webviewWindow || document.documentElement.classList.contains('toast-page')) return
+    try {
+      window.__TAURI__.webviewWindow.getCurrentWebviewWindow().setBackgroundColor(BACKDROP[s]).catch(complain)
+    } catch (e) { complain(e) }
+  }
+  var set = function (v) {
+    var s = pick(v)
+    document.documentElement.setAttribute('data-skin', s)
+    var link = document.getElementById('skin-aero-css')
+    if (link) link.media = s === 'aero' ? 'all' : 'not all'
+    paint(s)
+  }
   var s = 'aero'
   try { s = localStorage.getItem('asnSkin') } catch (e) {}
   set(s)

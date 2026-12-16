@@ -13,12 +13,12 @@ import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../h
 
 const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
-test('分類：十二類（設備與帳號拆成設備、帳號；進階設定排在帳號後；雲端代理併進設備頁）、順序與鍵固定、標題與圖示都有、鍵不重複', () => {
-  assert.deepEqual(SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'look', 'notify', 'voice', 'window', 'launch', 'usage', 'update', 'about'])
-  assert.deepEqual(SETTING_CATS.map(c => c.title), ['個人', '設備', '帳號', '進階設定', '外觀', '提醒與聲音', '語音', '視窗與系統匣', '啟動設定', '用量', '更新', '關於'])
+test('分類：十一類（設備與帳號拆成設備、帳號；進階設定排在帳號後；雲端代理併進設備頁；語音併進提醒與聲音）、順序與鍵固定、標題與圖示都有、鍵不重複', () => {
+  assert.deepEqual(SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'look', 'notify', 'window', 'launch', 'usage', 'update', 'about'])
+  assert.deepEqual(SETTING_CATS.map(c => c.title), ['個人', '設備', '帳號', '進階設定', '外觀', '提醒與聲音', '視窗與系統匣', '啟動設定', '用量', '更新', '關於'])
   assert.equal(new Set(SETTING_KEYS).size, SETTING_CATS.length)
   for (const c of SETTING_CATS) assert.ok(/^M[0-9A-Za-z .,-]+$/.test(c.icon), `${c.key} 圖示`)
-  assert.equal(catByKey('voice').title, '語音')
+  assert.equal(catByKey('voice').title, '提醒與聲音', '舊的「語音」入口指到提醒與聲音')
   assert.equal(catByKey('nope'), null)
 })
 
@@ -41,11 +41,10 @@ test('摘要：照目前的值顯示', () => {
   assert.equal(catSummary('accounts', { devices: [{ online: true }], accountCount: 2, accountCurrent: 'a@x.test' }), '2 個帳號，使用中：a@x.test')
   const look = catSummary('look', { frame: 'native', mode: 'merged', dpMode: 'side', toolbar: 'top', bubble: 'bubble', tabDim: 'device', groupDim: 'status' })
   assert.ok(look.includes('Windows 原生'), look)
-  assert.ok(look.includes('分頁依設備、分組依活躍度'), look)   // #1547：分頁依、分組依併進外觀的摘要
-  assert.equal(catSummary('notify', { notify: { toast: true, msg: true, nudge: false, file: false } }), '右下角通知、通知聲音')
-  assert.equal(catSummary('notify', { notify: { toast: false, msg: false, nudge: false, file: false } }), '全部關閉')
-  assert.equal(catSummary('voice', { voiceEnabled: false }), '念出訊息尚未啟用')
-  assert.equal(catSummary('voice', { voiceEnabled: true, ttsAuto: true, sttLang: 'en' }), '自動念：開、輸入語言：英文')
+  assert.ok(look.includes('分頁依設備、分組依活躍度'), look)
+  assert.equal(catSummary('notify', { notify: { toast: true, msg: true, nudge: false, file: false } }), '右下角通知、通知聲音、自動念：關')
+  assert.equal(catSummary('notify', { notify: { toast: false, msg: false, nudge: false, file: false }, ttsAuto: true }), '全部關閉、自動念：開')
+  assert.equal(catSummary('voice', { voiceEnabled: false, notify: { toast: true } }), '右下角通知、念出訊息尚未啟用')
   assert.equal(catSummary('window', { closeTo: 'tray', trayOk: true, autostartSupported: true, autostartOn: true }), '關閉時縮到系統匣、開機啟動：開')
   assert.equal(catSummary('window', { closeTo: 'tray', trayOk: false, autostartSupported: false }), '關閉時結束程式', '建不起系統匣＝一律結束')
   assert.equal(catSummary('launch', { maxPerHour: 6, cwdCount: 3 }), '每小時上限 6 個、白名單 3 個資料夾')
@@ -108,8 +107,7 @@ test('設定表單：每一類都轉得出來，各類原本的項目都在', as
     accounts: ['現在讀不到帳號列表'],
     advanced: ['換帳號、交接、提示、外掛', '與 ASN 互通'],
     look: ['視窗外框', '視窗模式', '頭像模式', '工具列位置', '文字底色', '分頁依', '分組依'],
-    notify: ['右下角通知', '通知聲音', '震動聲音', '收到檔案聲音'],
-    voice: ['念出訊息的聲音', '收到新訊息自動念', '語音輸入的語言', '語音辨識模型', '下載語音辨識', '曉曉', '尚未安裝'],
+    notify: ['右下角通知', '通知聲音', '震動聲音', '收到檔案聲音', '念出訊息的聲音', '收到新訊息自動念', '語音輸入的語言', '語音辨識模型', '下載語音辨識', '曉曉', '尚未安裝'],
     window: ['關閉視窗時', '登入時自動啟動 ASN'],
     launch: ['別的設備一小時最多替這台開', '可以開新夥伴的資料夾', 'Claude Code', '先安裝 Gemini CLI'],
     usage: ['重新整理', '不是帳單', '更新於 14:05', '今天', '約 $1.20', 'claude-opus-4-5', '價目依 Anthropic 官方公開定價'],
@@ -160,13 +158,13 @@ test('設定表單：照目前的值顯示（選中項、勾選、數字、文�
     assertNoEl(m, 'details.set-adv', '#3821：啟動設定最下面不再有「進階」')
     for (const bad of ['密碼小幫手', 'SSH_ASKPASS', 'GIT_ASKPASS', '複製路徑']) assert.ok(!m.container.innerHTML.includes(bad), bad)
   })
-  await withCat('voice', off, (m) => assert.ok(seen(m).includes('念出訊息要由維護者在後台啟用')))
+  await withCat('notify', off, (m) => assert.ok(seen(m).includes('念出訊息要由維護者在後台啟用')))
 })
 
 test('設定表單：通知四個開關照目前的值顯示', async () => {
   const st = fullState(); st.notify = { toast: false, msg: true, nudge: false, file: true }
   await withCat('notify', st, (m) => {
-    assert.deepEqual(checks(m), [['右下角通知', false], ['通知聲音', true], ['震動聲音', false], ['收到檔案聲音', true]])
+    assert.deepEqual(checks(m), [['右下角通知', false], ['通知聲音', true], ['震動聲音', false], ['收到檔案聲音', true], ['收到新訊息自動念', false]])
     assert.ok(!seen(m).includes('音效'))
   })
 })
@@ -180,17 +178,15 @@ test('設定表單：認不得的類別不顯示任何表單項目', async () =>
 
 test('守門：元件送出的每個指令，樞紐的 applySetting 都接得住；元件裡 act 的每個 op 都在清單裡', async () => {
   const shell = fs.readFileSync(new URL('../../ui/lib/settings/settings-panel.mjs', import.meta.url), 'utf8')
-  // 設備詳情搬進共用元件 AsnDeviceDetail（#1763 C7b-1）：額度讀取器、允許切換帳號、允許替手機登入的 act 在元件裡，殼用 @act="act" 接回同一個 act
   const detail = fs.readFileSync(new URL('../../ui/parts/device-detail.mjs', import.meta.url), 'utf8')
   const desk = fs.readFileSync(new URL('../../ui/parts/device-desk.mjs', import.meta.url), 'utf8')
   const comp = shell + '\n' + detail + '\n' + desk
-  // 工作管理員的樹（#1860 F）是設定頁的子元件，它往外送的 op 也經 settings-panel 的 act 交給樞紐
   const tree = fs.readFileSync(new URL('../../ui/lib/tasks/task-tree-view.mjs', import.meta.url), 'utf8')
   assert.match(comp, /<task-tree[^>]*@act="act"/, '設定頁把樹的 act 接到同一個 act')
-  // 「外觀」頁的選單搬進共用元件（#1763 C3），op 名就是項目的 key，殼用 act(p.key, p.value) 轉送：這裡改列電腦殼傳給元件的項目 key（意圖不變）
   assert.match(comp, /@pick="p => act\(p\.key, p\.value\)"/, '設定頁把外觀選單的 pick 接到 act')
   const { lookItems } = await import('../../ui/parts/look-panel.mjs'), { LOOK_CUSTOM } = await import('../../ui/lib/settings/look-info.mjs'), { capsDesktop } = await import('../../ui/shells/caps-desktop.mjs')
-  const used = new Set([...comp.matchAll(/act\('([a-zA-Z-]+)'/g), ...tree.matchAll(/emit\('act', *'([a-zA-Z-]+)'/g)].map(m => m[1]).concat(lookItems(capsDesktop, LOOK_CUSTOM.desktop).map(i => i.key)))
+  const look = fs.readFileSync(new URL('../../ui/parts/look-panel.mjs', import.meta.url), 'utf8')
+  const used = new Set([...comp.matchAll(/act\('([a-zA-Z-]+)'/g), ...tree.matchAll(/emit\('act', *'([a-zA-Z-]+)'/g), ...look.matchAll(/emit\('pick', *\{ *key: *'([a-zA-Z-]+)'/g)].map(m => m[1]).concat(lookItems(capsDesktop, LOOK_CUSTOM.desktop).map(i => i.key)))
   assert.deepEqual([...used].sort(), [...SETTING_OPS].sort(), '元件實際送出的 op 與 SETTING_OPS 一致')
   const hub = jsSource('ui/pages/list/list.js')
   const fn = hub.slice(hub.indexOf('const applySetting'), hub.indexOf('const pushSettings'))
@@ -284,29 +280,29 @@ test('電腦設定第一頁（真的渲染）——登入帳號資訊與我的�
 })
 
 test('守門：手機設定頁——分類列表在上、使用指引在列表後；登出在「個人」內頁最下面（#1093）；帳號在名字下（個人頁）、版本在關於頁', () => {
-  const html = fs.readFileSync(new URL('../../ui/pages/m/m.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-  const a = html.indexOf('<section class="m-pg" aria-label="設定">')
-  const b = html.indexOf('<div class="m-pgin m-set"', a)   // #461：分類頁是內頁
-  const list = html.slice(a, b)
+  const html = read('pages/list/list.html')
+  const a = html.indexOf('<div class="list m-meview nf-home"')
+  const list = html.slice(a, html.indexOf('</div>', a))
   const part = fs.readFileSync(new URL('../../ui/parts/setting-home.mjs', import.meta.url), 'utf8')
   const listAt = part.indexOf('v-for="r in rows"'), guideAt = part.indexOf('m-guide-entry')
-  assert.ok(list.includes('<asn-setting-home :rows="settingRows"') && listAt > 0 && guideAt > listAt, '列表 → 使用指引')
+  assert.ok(a > 0 && list.includes('<asn-setting-home :rows="narrowSet.rows"') && listAt > 0 && guideAt > listAt, '列表 → 使用指引')
   assert.ok(!list.includes('doLogout') && !list.includes('m-logout') && !list.includes('登出'), '#1093：設定列表不再有登出鈕')
-  const detail = html.slice(b, html.indexOf('</section>', b))
-  // 登出鈕在「個人」內頁（settingCat === 'me' 那一塊）最下面、自成一塊；其他分類頁沒有
-  // 「個人」頁改由共用元件 AsnProfilePanel 畫（#1763 C5）：登出鈕與名字、帳號的先後順序看元件的手機版面（stack），殼只負責把 doLogout 接給元件
-  const me = detail.slice(detail.indexOf("settingCat === 'me'"), detail.indexOf("settingCat === 'notify'"))
-  assert.ok(me.includes('<asn-profile-panel') && me.includes('@logout="doLogout"'), '手機殼把 doLogout 接給個人元件')
+  const profile = read('lib/roster/narrow-profile.mjs')
+  const panelSrc = read('lib/settings/settings-panel.mjs')
+  assert.ok(profile.includes('<asn-profile-panel :layout="LAYOUT"') && profile.includes('<template #logout><div class="m-logout"'), '窄版個人頁把登出放進個人元件的登出插槽')
+  assert.ok(panelSrc.includes(`<narrow-profile v-if="catKey === 'me' && profileLayout === 'stack' && profileApi"`), '窄版設定的個人頁用窄版個人元件')
   const comp = fs.readFileSync(new URL('../../ui/parts/profile-panel.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   const stackPart = comp.slice(comp.indexOf('<template v-else>'))
   const outAt = stackPart.indexOf(`@click="$emit('logout')">登出</asn-button>`)
   assert.ok(outAt > stackPart.indexOf('個人訊息<input') && stackPart.slice(stackPart.lastIndexOf('</div>', outAt), outAt).includes('class="m-logout"'), '登出在個人內頁的最後、自成一塊')
-  assert.equal((html.match(/doLogout/g) || []).length, 1, '手機整頁只有一處接登出（沒有直接放登出鈕）')
+  assert.equal((profile.match(/<logout-panel/g) || []).length, 1, '窄版個人頁只有一處接登出（沒有直接放登出鈕）')
+  assert.ok(!/logout|登出/i.test(html), '清單頁本身不放登出')
   assert.equal((comp.match(/>登出<\/asn-button>/g) || []).length, 1, '元件的手機版面只有一顆登出鈕')
   const nameAt = stackPart.indexOf('我的名字<input'), acctAt = stackPart.indexOf('{{ accountText }}')
   assert.ok(nameAt > 0 && acctAt > nameAt && stackPart.slice(nameAt, acctAt).indexOf('m-card') < 0, '帳號文字緊接在我的名字之後、同一張卡')
-  const updAt = detail.indexOf('<asn-update-panel'), verAt = detail.indexOf(':version="info.version"')   // 版本號改由共用元件 AsnAboutPanel 畫（#1763 C1），手機把 info.version 傳進去
-  assert.ok(updAt > 0 && verAt > updAt && verAt > detail.indexOf("settingCat === 'about'"), '檢查更新（共用元件 AsnUpdatePanel，「檢查更新」字樣在元件裡）在「更新」頁、版本號在「關於」頁')
+  const updPage = panelSrc.indexOf(`<template v-if="catKey === 'update'">`), aboutPage = panelSrc.indexOf(`<template v-if="catKey === 'about'">`)
+  const updAt = panelSrc.indexOf('<asn-update-panel'), verAt = panelSrc.indexOf(':version="st.version"')
+  assert.ok(updPage > 0 && updAt > updPage && aboutPage > updAt && verAt > aboutPage, '檢查更新（共用元件 AsnUpdatePanel，「檢查更新」字樣在元件裡）在「更新」頁、版本號在「關於」頁')
   assert.match(fs.readFileSync(new URL('../../ui/themes/base/mobile.css', import.meta.url), 'utf8'), /\.m-logout\{[^}]*margin-top:(2[4-9]|[3-9]\d)px/)
 })
 

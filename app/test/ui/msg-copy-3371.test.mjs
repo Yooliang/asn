@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { COPIED_TEXT, COPY_FAILED_TEXT, codeOf, copyOut, withCodeCopy } from '../../ui/lib/chat/copy-actions.mjs'
+import { codeOf, copyOut, withCodeCopy } from '../../ui/lib/chat/copy-actions.mjs'
 import { renderMarkdown } from '../../ui/lib/chat/markdown.mjs'
 
 const BLOCKS = '先跑：\n\n```bash\ncd app\n```\n\n再跑 `inline`：\n\n```\n<b>x</b></code></pre>\n```'
@@ -28,12 +28,12 @@ test('#3371 只有按在複製鈕上才取那一塊的文字', () => {
 
 test('#3371 複製成功說「已複製」；失敗要講並留記錄，不能沒反應', async () => {
   const seen = []
-  const result = (kind, text) => seen.push([kind, text])
+  const tell = key => seen.push(key)
   const written = []
-  assert.equal(await copyOut('甲', { copy: async t => written.push(t), result }), true)
+  assert.equal(await copyOut('甲', { copy: async t => written.push(t), tell }), true)
   const logs = []
-  assert.equal(await copyOut('乙', { copy: async () => { throw new Error('denied') }, result, log: (...a) => logs.push(a) }), false)
+  assert.equal(await copyOut('乙', { copy: async () => { throw new Error('denied') }, tell, log: (...a) => logs.push(a) }), false)
   assert.deepEqual(written, ['甲'])
-  assert.deepEqual(seen, [['ok', COPIED_TEXT], ['fail', COPY_FAILED_TEXT]])
+  assert.deepEqual(seen, ['copy_done', 'copy_failed'])
   assert.equal(logs.length, 1)
 })

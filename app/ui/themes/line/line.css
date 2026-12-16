@@ -14,16 +14,12 @@
   --accent:#1f9d55; --msg-st-read:#1f9d55; --msg-st-muted:#9aa0a6;
   --ls-hover:#f0f2f5; --ls-soft:#dff3e6;
   --online:#3aa76d;
-  --quota-ok:var(--accent); --quota-warn:#e0a030; --quota-low:#c4463d;   /* 額度圓環／橫條（設計稿 #2698）：LINE 的綠 #1f9d55 就是主色 --accent（--online 是別的綠，不拿來用）；橘、紅沒有現成的變數 */
-  /* 字體以微軟正黑體為首（設計稿） */
+  --quota-ok:var(--accent); --quota-warn:#e0a030; --quota-low:#c4463d;
   --font-ui:"Microsoft JhengHei UI","Microsoft JhengHei","Noto Sans TC","PingFang TC",system-ui,sans-serif;
 }
 
-/* ---------- 電腦版：視窗外框、標題列 ---------- */
 :root[data-skin="line"] .tb:hover{background:var(--ls-hover);border-color:transparent}
 
-/* 下載中（#1526）：拿掉圓角卡片，只留一條直角進度條；左右內距 8px 跟分頁列一樣 */
-:root[data-skin="line"] .upd-fill{background:rgba(34,177,76,.25)}
 :root[data-skin="line"] .ttab:hover{background:var(--ls-hover);color:var(--fg)}
 :root[data-skin="line"] .ttab.on{margin-bottom:0;background:var(--ls-soft);color:var(--accent)}
 :root[data-skin="line"] .rtab:hover{border-color:transparent;background:var(--ls-hover)}
@@ -33,7 +29,7 @@
 :root[data-skin="line"] .search-ic:hover{border-color:var(--line);background:var(--ls-hover);color:var(--fg)}
 :root[data-skin="line"] .buddy:hover,:root[data-skin="line"] .room-btn:hover{background:var(--ls-hover);border-color:transparent}
 
-:root[data-skin="line"] .aero-btn:hover,:root[data-skin="line"] .gs-btn:hover,:root[data-skin="line"] .pane-back:hover,:root[data-skin="line"] .upd-btn:not(.asn-btn):hover{background:var(--ls-hover)}
+:root[data-skin="line"] .aero-btn:hover,:root[data-skin="line"] .gs-btn:hover,:root[data-skin="line"] .pane-back:hover{background:var(--ls-hover)}
 
 :root[data-skin="line"] .ctab:hover{background:var(--ls-hover)}
 :root[data-skin="line"] .ctab.on{border-color:var(--line);background:var(--panel)}
@@ -127,7 +123,7 @@
 :root[data-skin="line"] .compose-main .mc-dict:disabled{opacity:.45;cursor:default}
 :root[data-skin="line"] .compose-main .mc-plus:focus-visible,:root[data-skin="line"] .compose-main .mc-dict:focus-visible,:root[data-skin="line"] .compose-main .composer .composer-send:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 :root[data-skin="line"] .m-chat.is-room .compose-main .mc-dict,:root[data-skin="line"] .m-chat .compose-row.is-term .mc-dict{display:none}
-:root[data-skin="line"] .compose-main .composer .composer-send{order:6;display:block;flex:none;align-self:flex-end;box-sizing:border-box;width:40px;height:40px;min-width:40px;min-height:40px;padding:0;border:0;border-radius:50%;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M6 11l6-6 6 6'/%3E%3C/svg%3E") center/18px 18px no-repeat var(--accent);color:transparent;font-size:0;line-height:0;overflow:hidden;box-shadow:none}
+:root[data-skin="line"] .compose-main .composer .composer-send{order:6;display:block;flex:none;align-self:flex-end;box-sizing:border-box;width:max(40px,var(--btn-h,40px));height:max(40px,var(--btn-h,40px));min-width:max(40px,var(--btn-h,40px));min-height:max(40px,var(--btn-h,40px));padding:0;border:0;border-radius:50%;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M6 11l6-6 6 6'/%3E%3C/svg%3E") center/18px 18px no-repeat var(--accent);color:transparent;font-size:0;line-height:0;overflow:hidden;box-shadow:none}
 :root[data-skin="line"] .compose-main .composer:has(textarea:placeholder-shown) .composer-send{display:none}
 :root[data-skin="line"] .compose-main > .toolbar{display:none}
 :root[data-skin="line"] .compose-main > .toolbar .tool:hover:not(:disabled){background:var(--ls-hover)}
@@ -141,12 +137,9 @@
 :root[data-skin="line"] .compose-main > .voice-install:has(~ .reply-bar){bottom:calc(100% + 8px + 36px + 6px)}
 :root[data-skin="line"] .compose-main > .voice-install{padding:8px 12px;background:#fffbe6}
 
-/* ---------- 工作管理員（0.2.21）：現代外觀的表格與提示，只換顏色、圓角與邊線，結構與 Aero 相同 ---------- */
 :root[data-skin="line"] .tm-tag{background:var(--ls-soft);color:var(--accent)}
-:root[data-skin="line"] .tm-warn{border:1px solid #ecd9a0;border-radius:12px;background:#fffbe6;color:#6b5400}
-/* 輸入框上方工具列：藏原本的彩色圖，換成線條 */
 :root[data-skin="line"] .toolbar .tool{color:var(--muted)}
-/* 電腦「更多」與手機「⋯」：每一項前面一個圖示，兩邊同一個 key 同一個圖（MENU_ICON） */
+:root[data-skin="line"] .dv-vempty{color:var(--muted)}
 :root[data-skin="line"] .more-menu button > .mi-ic{grid-row:1 / span 2}
 :root[data-skin="line"] .more-menu button > :not(.mi-ic){grid-column:2}
 :root[data-skin="line"] .m-ops-item:has(> .mi-ic) > :not(.mi-ic){grid-column:2}
@@ -243,16 +236,8 @@
 :root[data-skin="line"]{--line:#ebedf0}
 :root[data-skin="line"] .m-buddy{border-top-color:transparent}
 
-/* ---------- 設定頁：LINE 風格下停用的選項旁邊那句說明 ---------- */
-:root[data-skin="line"] .set-note{display:block;margin-top:4px;font-size:12.5px;line-height:1.5;color:var(--muted)}
 :root[data-skin="line"] .set-sel:disabled{opacity:.55;cursor:default}
-/* =====================================================================
-   LINE 風格（二）（0.2.22，#1449 第二張）：要搬元件的部分。
-   電腦深色左側圖示欄、手機底部導覽、對話區（頭像在左、連續訊息省略頭像與名字、名字在泡泡上方、時間與已讀在泡泡旁、日期膠囊）、標題列。
-   新節點都只在外觀是 LINE 時才輸出（lib/chat/chatpane.mjs、lib/chat/actionbar.mjs、list.html、m.html），這裡只管它們的樣子。
-   ===================================================================== */
 
-/* ---------- 電腦：最左邊一條 60px 深色圖示欄（夥伴、對話、設定、通知）；選中的有淺底與左側亮色細條，滑過顯示名稱（title），窄視窗也只留圖示 ---------- */
 :root[data-skin="line"] .list-pane{position:relative;box-sizing:border-box;padding-left:60px}
 :root[data-skin="line"] .shell.merged > .list-pane{width:clamp(300px,calc(100vw - 220px),360px)}
 :root[data-skin="line"] .shell.merged.only-list > .list-pane{width:auto}
@@ -278,11 +263,7 @@
 :root[data-skin="line"] .m-tabs .red{top:7px;right:calc(50% - 22px)}
 :root[data-skin="line"] .m-ind{top:0;bottom:auto;height:3px;border:0;border-radius:0 0 3px 3px;background:var(--accent);background-clip:border-box;clip-path:inset(0 30% 0 30%)}
 :root[data-skin="line"] .m-page[data-line-chat] .m-tabs{display:none}
-/* 結果提示的預設位置（找不到底部控制項時才用，#2604）：底部有 58px 的分頁列就浮在它上方（72 = 58 + 14）；對話頁分頁列收起來時不加 */
-:root[data-skin="line"] body.m-body{--toast-bottom:calc(env(safe-area-inset-bottom,0px) + 72px)}
-:root[data-skin="line"] body.m-body:has(.m-page[data-line-chat]){--toast-bottom:calc(env(safe-area-inset-bottom,0px) + var(--sp-5))}
 
-/* ---------- 對話區：日期膠囊、名字在泡泡上方、時間與已讀在泡泡旁、連續訊息省略頭像與名字 ---------- */
 :root[data-skin="line"] .l-day{display:block;width:fit-content;max-width:92%;margin:6px auto;padding:3px 14px;border-radius:999px;background:#5d7399;color:#fff;font-size:12.5px;text-align:center}
 :root[data-skin="line"] .l-name{margin:0 0 2px 2px;font-size:12.5px;line-height:1.3;color:var(--line-bg-ink)}
 :root[data-skin="line"] .l-name .who-dev{color:var(--line-bg-ink)}

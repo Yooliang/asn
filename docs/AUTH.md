@@ -142,7 +142,7 @@ Site URL 不用改。Google 與 GitHub 的授權回呼網址仍是 Supabase 提�
 | 重新導向網址（Redirect URLs）、Site URL | Supabase 主控台 → Authentication → URL Configuration；新增前端網址時要在這裡加白名單 |
 | Google 的 OAuth 用戶端與同意畫面 | Google Cloud 主控台 → API 與服務 → 憑證／OAuth 同意畫面（授權的重新導向 URI 填 Supabase 提供的 callback 網址） |
 | GitHub 的 OAuth App | GitHub → Settings → Developer settings → OAuth Apps（Authorization callback URL 填 Supabase 提供的 callback 網址） |
-| 官網三頁 | `site/public/`（部署見 `site/README.md`） |
+| 官網三頁 | `site_official/public/`（部署見 `site_official/README.md`） |
 
 Client Secret 只存在 Supabase 與各平台主控台，**不進 repo、不寫進文件**。
 

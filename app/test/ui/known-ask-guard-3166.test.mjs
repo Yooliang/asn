@@ -27,8 +27,8 @@ test('守門：四選一的答案、選項不進日誌、事件；畫面層不�
   assert.equal((shared.answer.match(/elog!/g) ?? []).length, 1)
   assert.match(shared.answer, /elog!\("本人表示指紋選項都和那台不一樣，沒有記住"\)/)
   assert.doesNotMatch(phone.android_known_confirm, /fp:/, '確認不收指紋')
-  for (const f of ['../../ui/pages/m/m.js', '../../ui/lib/mobile/mobile-known-peers.mjs']) assert.doesNotMatch(read(f), /console\.\w+\([^)]*(options|\.ch\b|pick|answer)/, `${f} 不把選項、答案寫進 console`)
-  const ui = ['../../ui/pages/m/m.js', '../../ui/pages/m/m.html', '../../ui/lib/mobile/mobile-known-peers.mjs'].map(read).join('\n')
+  for (const f of ['../../ui/pages/list/list.js', '../../ui/lib/account/relogin-drawer.mjs', '../../ui/lib/mobile/mobile-known-peers.mjs']) assert.doesNotMatch(read(f), /console\.\w+\([^)]*(options|\.ch\b|pick|answer)/, `${f} 不把選項、答案寫進 console`)
+  const ui = ['../../ui/pages/list/list.js', '../../ui/pages/list/list.html', '../../ui/lib/account/relogin-drawer.mjs', '../../ui/parts/relogin-drawer.mjs', '../../ui/lib/settings/settings-panel.mjs', '../../ui/lib/mobile/mobile-known-peers.mjs'].map(read).join('\n')
   assert.doesNotMatch(ui, /\.fp8\b|started\??\.fp\b/, '畫面層不讀沒確認電腦的指紋')
 })
 

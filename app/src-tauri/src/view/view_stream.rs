@@ -22,7 +22,6 @@ pub const LOST_AFTER_MS: u64 = 90_000;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ctl {
     Active { paused: bool, viewer_stale: bool },
-    /// 這筆已經不在（結束了，或被新的取代）
     Gone,
 }
 
@@ -36,6 +35,7 @@ pub enum End {
     NotAllowed,
     InputIdle,
     InputStopped,
+    InputUntrusted,
     HeldPrompt,
 }
 
@@ -61,7 +61,7 @@ impl End {
         match self {
             End::TargetEnded | End::NotAllowed | End::InputIdle => Some("target_ended"),
             End::ViewerGone => Some("viewer_gone"),
-            End::Failed | End::InputStopped => Some("failed"),
+            End::Failed | End::InputStopped | End::InputUntrusted => Some("failed"),
             End::HeldPrompt => Some(HELD_PROMPT),
             End::Expired | End::Gone => None,
         }
@@ -112,6 +112,7 @@ impl End {
         match self {
             End::InputIdle => Some("input_idle"),
             End::InputStopped => Some("input_stopped"),
+            End::InputUntrusted => Some("input_untrusted"),
             End::HeldPrompt => Some(HELD_PROMPT),
             _ => None,
         }

@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { segView } from '../../ui/lib/core/ui-kit.mjs'
 import { MODE_LABEL } from '../../ui/lib/roster/merge.mjs'
 import { DEFAULT_DIMS } from '../../ui/lib/roster/dims.mjs'
-import { AsnLookPanel, LOOK_DESKTOP_ONLY, LOOK_GROUP_NOT_TAB, LOOK_HELP, LOOK_OWN_DEVICE, LOOK_RESET, LOOK_SKIN_SUB, LOOK_USED_BY_TAB, lookItems } from '../../ui/parts/look-panel.mjs'
+import { AsnLookPanel, LOOK_GROUP_NOT_TAB, LOOK_HELP, LOOK_OWN_DEVICE, LOOK_RESET, LOOK_SKIN_SUB, LOOK_USED_BY_TAB, lookItems } from '../../ui/parts/look-panel.mjs'
 import { LOOK_CUSTOM } from '../../ui/lib/settings/look-info.mjs'
 import { SKINS } from '../../ui/lib/settings/skin.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
@@ -66,14 +66,15 @@ const mountDesktop = (skin, values = ST) => mountComponent(AsnLookPanel, { items
 test('外觀頁每一項旁都有「？」，點了才出那一行，再點收起（#3308）', async () => {
   const m = mountDesktop('aero')
   try {
-    const rows = m.findAll('.asn-look-opt')
+    const rows = m.findAll('.asn-look-opt').filter(r => r.querySelector('.asn-segmented'))
     assert.equal(rows.length, 7)
+    assert.equal(m.findAll('.asn-look-opt').length, 8, '多一列組的先後（#3301）')
     for (const row of rows) {
       const name = row.querySelector('.asn-segmented').getAttribute('aria-label')
       assert.equal(row.querySelector('.asn-help')?.getAttribute('aria-label'), `${name}說明`)
       assert.ok(!row.querySelector('.asn-note'), `${name} 說明預設收著`)
     }
-    const at = m.findAll('.asn-look-opt').findIndex(r => r.querySelector('.asn-segmented').getAttribute('aria-label') === '視窗外框')
+    const at = rows.findIndex(r => r.querySelector('.asn-segmented').getAttribute('aria-label') === '視窗外框')
     const help = rows[at].querySelector('.asn-help')
     help.click(); await m.nextTick()
     assert.equal(rows[at].querySelector('.asn-note').textContent.trim(), LOOK_HELP.frame)
@@ -92,13 +93,18 @@ test('「不能與分頁依相同」只在有分頁依的外觀才寫（#3308）
   }
 })
 
-test('「僅電腦版」標在視窗與頭像兩區、名單不標；手機沒有（#3308）', () => {
+test('#4541 視窗與對話框設定兩區的標題旁沒有「僅電腦版」標籤和說明鈕；手機照舊沒有說明鈕與預覽', () => {
   const m = mountDesktop('aero')
   try {
-    assert.deepEqual(m.findAll('.asn-look-sec:not(.is-theme)').map(sec => sec.querySelector('.asn-look-only')?.textContent ?? ''), ['', LOOK_DESKTOP_ONLY.tag, LOOK_DESKTOP_ONLY.tag])
+    const heads = m.findAll('.asn-look-sec:not(.is-theme) .asn-look-sec-top')
+    assert.equal(heads.length, 3)
+    for (const head of heads) {
+      assert.doesNotMatch(head.textContent, /僅電腦版/)
+      assert.ok(!head.querySelector('.asn-help'))
+    }
   } finally { m.unmount() }
   const p = mountComponent(AsnLookPanel, { items: lookItems(capsAndroid, LOOK_CUSTOM.mobile), skin: 'aero', values: { ...ST }, layout: 'stack' })
-  try { for (const sel of ['.asn-look-only', '.asn-help', '.asn-look-shot']) assertNoEl(p, sel, sel) } finally { p.unmount() }
+  try { for (const sel of ['.asn-help', '.asn-look-shot']) assertNoEl(p, sel, sel) } finally { p.unmount() }
 })
 
 test('視窗小圖照外框與視窗模式畫（#3308）', () => {
@@ -139,6 +145,7 @@ test('LINE 外觀藏了頭像模式與文字底色，就不畫那張小圖（#33
 })
 
 const sheet = () => fs.readFileSync(new URL('../../ui/parts/style-settings.css', import.meta.url), 'utf8')
+const aeroSheet = () => ['base/shared-look.css', 'aero/aero.css'].map(f => fs.readFileSync(new URL(`../../ui/themes/${f}`, import.meta.url), 'utf8')).join('\n')
 
 test('主題卡縮圖照設計稿 114×62（#3308）', () => {
   assert.match(sheet(), /\n\.skin-mini\{[^}]*?width:114px;height:62px/)
@@ -187,14 +194,14 @@ test('分頁依用掉的那一顆在分組依裡反灰、按了不送出（#3308
   } finally { m.unmount() }
 })
 
-test('名單區有「這台自己的設定」，還原預設只送分頁依與分組依（#3308）', async () => {
+test('名單區有「這台自己的設定」，還原預設送分頁依、分組依與組的先後（#3308、#3301）', async () => {
   const m = mountDesktop('aero')
   try {
     assert.equal(m.find('.asn-look-own').textContent, LOOK_OWN_DEVICE)
     const reset = m.find('.asn-look-reset button')
     assert.equal(reset.textContent.trim(), LOOK_RESET)
     reset.click(); await m.nextTick()
-    assert.deepEqual(m.emitted('pick'), [[{ key: 'tabDim', value: DEFAULT_DIMS.tabDim }], [{ key: 'groupDim', value: DEFAULT_DIMS.groupDim }]])
+    assert.deepEqual(m.emitted('pick'), [[{ key: 'tabDim', value: DEFAULT_DIMS.tabDim }], [{ key: 'groupDim', value: DEFAULT_DIMS.groupDim }], [{ key: 'groupOrder', value: [] }]])
   } finally { m.unmount() }
 })
 
@@ -202,7 +209,7 @@ test('清新外觀藏了分頁依，還原預設就不去動它存的值（#3308
   const m = mountDesktop('line')
   try {
     m.find('.asn-look-reset button').click(); await m.nextTick()
-    assert.deepEqual(m.emitted('pick'), [[{ key: 'groupDim', value: DEFAULT_DIMS.groupDim }]])
+    assert.deepEqual(m.emitted('pick'), [[{ key: 'groupDim', value: DEFAULT_DIMS.groupDim }], [{ key: 'groupOrder', value: [] }]])
   } finally { m.unmount() }
 })
 
@@ -230,5 +237,5 @@ test('兩張小圖照設計稿的尺寸：視窗 230 與 104、對話 300×196�
 
 test('自訂視窗小圖的標題列三套外觀都是藍色，跟原生分得出來（#3308）', () => {
   assert.doesNotMatch(sheet(), /data-skin="(modern|line)"\] \.look-win/)
-  assert.match(sheet(), /\.look-win\.is-custom \.look-win-bar\{background:linear-gradient/)
+  assert.match(aeroSheet(), /\.look-win\.is-custom \.look-win-bar\{background:linear-gradient/)
 })

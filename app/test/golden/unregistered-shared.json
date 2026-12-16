@@ -66,9 +66,6 @@
     "app/ui/lib/core/nomenu.mjs": [
       "blockContextMenu"
     ],
-    "app/ui/lib/core/subscribers.mjs": [
-      "subscribeTo"
-    ],
     "app/ui/lib/core/win-size.mjs": [
       "winSize"
     ],
@@ -216,6 +213,7 @@
     ]
   },
   "notShared": {
-    "app/ui/lib/account/add-device.mjs#ADD_TEXT": "加設備各頁、設備詳情與設定頁共用的畫面文字表，不是行為出口"
+    "app/ui/lib/account/add-device.mjs#ADD_TEXT": "加設備各頁、設備詳情與設定頁共用的畫面文字表，不是行為出口",
+    "app/ui/lib/device/fp-show.mjs#FP_SHOW_TEXT": "電腦跳出 QR Code 的視窗與手機確認指紋浮層共用的畫面文字表，不是行為出口"
   }
 }

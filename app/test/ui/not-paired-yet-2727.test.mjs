@@ -1,12 +1,5 @@
-// #2727：手機開的新視窗，電腦目錄發的編號與後台另發的編號沒對上。
-// 視窗剛開不久、電腦還沒和後台對上號：名單上有這個視窗卻沒有夥伴代號時，手機不送操作（認人只認代號、不拿名字送），
-// 把「這個視窗剛開不久…請先在電腦上處理」寫在「⋯」選單最上方；電腦端收到認不得的代號、而且有剛開的視窗時，退回的也是這一句。
-// 句子取自 Rust 原始碼，不是測試自己造的字串。這是死路句：不接「再按一次就會重試」、不叫人稍後再試、不叫人重新整理名單。
-// 還原驗證：partner-ops.mjs 拿掉 menuItems 的「沒有代號」那一行 → 選單兩支變紅；把 NO_RETRY_HEADS 的 NOT_PAIRED_YET_TEXT 拿掉 → 狀態列兩支變紅；
-// Rust 或畫面端的句子改一個字 → 「逐字相同」變紅；partner-menu.mjs 的 briefWhy 把這句縮短 → 「不縮短」變紅。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { MENU_KEYS, NOT_PAIRED_YET_DESKTOP_TEXT, NOT_PAIRED_YET_TEXT, notPairedYetText, ONLINE_OPS, PI_OPS, REASON, buildOpRequest, isNoPartnerTarget, menuItems, opFormError, opProgressView, sharedWhy } from '../../ui/lib/partner/partner-ops.mjs'
 import { archiveNoCodeText } from '../../ui/lib/partner/archive.mjs'
 import { briefWhy, buildPartnerMenu } from '../../ui/lib/partner/partner-menu.mjs'
@@ -119,13 +112,6 @@ test('#2735 手機維持原句（逐字，也是 Rust 退回的那句）：手�
   const rows = buildPartnerMenu(FRESH(), deskCtx, 'phone').filter(r => ONLINE_OPS.includes(r.key))
   assert.ok(rows.length >= 4)
   for (const r of rows) assert.equal(r.reason, NOT_PAIRED_YET_TEXT, `phone ${r.key}`)
-})
-
-test('#2735 手機的選單設定（opsCtx）真的帶 phone: true；沒帶就會取到電腦句', () => {
-  const src = readFileSync(new URL('../../ui/pages/m/use-ops-requests.mjs', import.meta.url), 'utf8')
-  const line = src.split('\n').find(l => l.includes('const opsCtx = computed('))
-  assert.ok(line, '找得到手機的 opsCtx')
-  assert.match(line, /phone: true/)
 })
 
 test('#2735 電腦句也是死路句：真的退回到電腦版（極少見的競態）時一樣標不可重試、不接重試句', () => {

@@ -16,7 +16,8 @@ import { composeFieldHeight, lineRows } from '../line-chat.mjs'
 import { linkRefs, parseRepo, refRange } from '../msg-ref.mjs'
 import { withCodeCopy } from '../copy-actions.mjs'
 import { focusComposeNow } from './focus.mjs'
-import { useFollowLatest } from '../follow-latest.mjs'
+import { rowKeys, useFollowLatest } from '../follow-latest.mjs'
+import { BOTTOM_SLACK } from '../../term/term-history.mjs'
 
 const { computed, ref, watch, nextTick, reactive, onBeforeUnmount, onMounted, onUpdated } = Vue
 
@@ -73,6 +74,7 @@ export function usePaneCompose({
     onMounted(() => { offDay = props.screen?.onVisibility(() => { if (props.screen.visible()) dayNow.value = Date.now() }) })
     onBeforeUnmount(() => { clearTimeout(dayTimer); if (typeof offDay === 'function') offDay() })
     const lrows = computed(() => lineRows(props.log, { now: dayNow.value, friendNick: props.friend?.nick }))
+    const rkeys = computed(() => rowKeys(props.log))
     const follow = useFollowLatest(msgsEl)
     const scrollDown = follow.goLatest
     onUpdated(follow.noteAsk)
@@ -86,6 +88,13 @@ export function usePaneCompose({
       if (el && keep) el.scrollTop = keepScroll(keep.top, keep.h, el.scrollHeight)
       keep = null
     }
+    let loadedMore = false
+    function trimAtBottom(el) {
+      const f = props.friend
+      if (!loadedMore || !f || !props.loadOlder || el.scrollHeight - el.scrollTop - el.clientHeight > BOTTOM_SLACK) return
+      loadedMore = false
+      void props.loadOlder(f.id, { trim: true })
+    }
     async function checkTop() {
       const el = msgsEl.value, f = props.friend
       if (!el || !f || !props.loadOlder || keep || Date.now() < holdUntil) return
@@ -97,6 +106,7 @@ export function usePaneCompose({
       let r
       try { r = await props.loadOlder(id) } catch { r = { more: true, added: 0, error: true } }
       if (r?.error) armed = false
+      if (r?.added > 0) loadedMore = true
       older[id] = r && r.more === false ? 'done' : undefined
       await nextTick()
       applyKeep()
@@ -106,6 +116,7 @@ export function usePaneCompose({
       const el = msgsEl.value
       if (!el) return
       follow.noteScroll()
+      trimAtBottom(el)
       if (rearmed(el.scrollTop)) armed = true
       void checkTop()
     }
@@ -127,12 +138,12 @@ export function usePaneCompose({
       if (!typingShown.value) remoteTyping.value = true
       nextTick(() => { if (rinEl.value?.sendLine) rinEl.value.sendLine(text); else restoreDraft(text) })
     }
-    // 手機看別台終端時的按鍵列、複製畫面文字、登入網址（#1512 B）。按鍵跟輸入框同一條路：還沒在打字就先開始，開始了才送；
-    // 那台交給窗格前照樣重讀畫面，停在需要人確認的畫面時數字、Enter、方向鍵會被拿掉（會告訴本人），這裡不另開繞過檢查的入口
     const remoteScreen = ref({ text: '', cols: 0 })
     const onRemoteScreen = s => { if (s && typeof s.text === 'string') remoteScreen.value = s }
-    watch(remoteShown, on => { if (!on) remoteScreen.value = { text: '', cols: 0 } })
-    const keyRowShown = computed(() => props.noBar && remoteShown.value)
+    const pendingTerm = ref(false)
+    watch(() => remoteShown.value || pendingTerm.value, on => { if (!on) remoteScreen.value = { text: '', cols: 0 } })
+    watch(() => props.friend?.id, () => { pendingTerm.value = false })
+    const keyRowShown = computed(() => props.noBar && (remoteShown.value || pendingTerm.value))
     const keysUsable = computed(() => remoteCompose.value)
     const pressKey = k => {
       if (!keysUsable.value || !k?.seq) return
@@ -259,8 +270,8 @@ export function usePaneCompose({
     return {
       composeLocked, tvEl, onTermUsed, abEl, canReopen, reopenPartner, termCompose, composeHint, composeTitle, sendLabel,
       collapsed, classes, side, displayOnly, loginText, isNotice, warn, barArrow, foldLocked, foldTip, lay,
-      isLine, lineRow, lrows, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, setHoldUntil, noteText, onScroll, onRemoteScreen,
-      keyRowShown, keysUsable, pressKey, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
+      isLine, lineRow, lrows, rkeys, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, setHoldUntil, noteText, onScroll, onRemoteScreen,
+      keyRowShown, pendingTerm, keysUsable, pressKey, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
       restoreDraft, send, mention, menuEl, mentionMore, syncMore, bodyHtml, composeFocus, lcToolsOpen,
       lcTyping, openLcTools, onComposeFocus, onComposeBlur, onDraftInput, pickMention, onComposeKey, onEnter,
       nudge

@@ -95,7 +95,6 @@ test('#2852 其他失敗照實說（登入、網路、沒帶原因的 404）：�
 
 test('#2852 三個做得到封存的畫面（電腦名單、獨立對話視窗、手機）都接了「從名單拿掉」', () => {
   assert.match(jsSource('ui/pages/list/buddy-menu.mjs'), /setForgetter\(f => core\.forgetFriend\(f\)\)/)
-  assert.match(jsSource('ui/pages/m/boot.mjs'), /setForgetter\(f => core\.forgetFriend\(f\)\)/)
   assert.match(jsSource('ui/pages/chat/chat.js'), /setForgetter\([^\n]*op: 'forget'/)
   assert.match(jsSource('ui/pages/list/chat-open.mjs'), /c\.op === 'forget'[^\n]*core\.forgetFriend/)
 })

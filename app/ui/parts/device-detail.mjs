@@ -121,7 +121,7 @@ export const AsnDeviceDetail = {
           <small class="dvid-why" v-if="!dev.self && !dev.cloudOnly && !curCanRemove">{{ ACTION_TEXT.removeOnline }}</small>
           <asn-confirm v-if="revocable && askRevoke" danger :text="ADD_TEXT.revokeConfirm(dev.identity.title)" :yes="ADD_TEXT.revoke" :no="ADD_TEXT.cancel" :busy="revokeBusy" @yes="$emit('revoke-yes')" @no="$emit('revoke-no')"></asn-confirm>
           <p class="pair-warn" v-if="revocable && revokeNote" role="alert">{{ revokeNote }}</p>
-          <asn-confirm v-if="askRemove" danger :text="DEVICE_TEXT.confirmRemove(dev.identity.title) + (revocable ? ADD_TEXT.removeKeeps : '')" :yes="DEVICE_TEXT.removeYes" :no="DEVICE_TEXT.cancel" @yes="$emit('remove-yes')" @no="$emit('remove-no')"></asn-confirm>
+          <asn-confirm v-if="askRemove" danger :text="DEVICE_TEXT.confirmRemove(dev.identity.title) + (revocable ? ADD_TEXT.removeKeeps : '')" :yes="DEVICE_TEXT.removeYes" :yes-off="!curCanRemove" :no="DEVICE_TEXT.cancel" @yes="$emit('remove-yes')" @no="$emit('remove-no')"></asn-confirm>
           <p class="pair-warn" v-if="error" role="alert">{{ error }}</p>
         </div>
       </div>
@@ -165,7 +165,7 @@ export const AsnDeviceDetail = {
         <p class="m-err" v-if="note" role="alert">{{ note }}</p>
         <slot name="after"></slot>
         <template v-if="knownSt"><asn-device-desk :dev="dev" :known="known" :device-fp="deviceFp" :known-st="knownSt" :quota="quota" :quota-text="quotaText" :accounts="accounts" v-model:mm-open-model="mmOpen" v-model:mm-email-model="mmEmail" v-model:mm-key-model="mmKey" @act="act" @mm-add="$emit('mm-add')"></asn-device-desk></template>
-        <div data-toast-anchor="foot">
+        <div>
           <form class="m-known-edit" v-if="renaming" @submit.prevent="$emit('rename-save')">
             <input class="m-input" type="text" :maxlength="NAME_MAX" autocomplete="off" v-model="renameText" :aria-label="renameTexts.label" />
             <small class="m-fine">{{ renameTexts.hint }}</small>
@@ -180,7 +180,7 @@ export const AsnDeviceDetail = {
             <asn-button state="danger" class="dv-revoke" v-if="revocable && !askRevoke" :disabled="revokeBusy" @click="$emit('revoke-ask')">{{ ADD_TEXT.revoke }}</asn-button>
             <asn-help v-if="!dev.self && !dev.cloudOnly && !curCanRemove" :key="dev.key" :text="ACTION_TEXT.removeAfterOffline"></asn-help>
           </div>
-          <asn-confirm v-if="askRemove" danger :text="DEVICE_TEXT.confirmRemove(dev.identity.title) + (revocable ? ADD_TEXT.removeKeeps : '')" :yes="DEVICE_TEXT.removeYes" :no="DEVICE_TEXT.cancel" @yes="$emit('remove-yes')" @no="$emit('remove-no')"></asn-confirm>
+          <asn-confirm v-if="askRemove" danger :text="DEVICE_TEXT.confirmRemove(dev.identity.title) + (revocable ? ADD_TEXT.removeKeeps : '')" :yes="DEVICE_TEXT.removeYes" :yes-off="!curCanRemove" :no="DEVICE_TEXT.cancel" @yes="$emit('remove-yes')" @no="$emit('remove-no')"></asn-confirm>
           <asn-confirm v-if="revocable && askRevoke" danger :text="ADD_TEXT.revokeConfirm(dev.identity.title)" :yes="ADD_TEXT.revoke" :no="ADD_TEXT.cancel" :busy="revokeBusy" @yes="$emit('revoke-yes')" @no="$emit('revoke-no')"></asn-confirm>
           <p class="m-err" v-if="revocable && revokeNote" role="alert">{{ revokeNote }}</p>
           <p class="m-err" v-if="error && !(fingerShown && !known && error === knownError)" role="alert">{{ error }}</p>

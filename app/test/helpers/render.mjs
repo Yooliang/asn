@@ -59,7 +59,7 @@ const uninstall = (e) => {
 const emitNames = (C) => (Array.isArray(C.emits) ? C.emits : C.emits && typeof C.emits === 'object' ? Object.keys(C.emits) : [])
 const camel = (s) => s.replace(/-(\w)/g, (_, c) => c.toUpperCase())
 
-export function mountComponent(Component, props = {}, { globals = {}, slots } = {}) {
+export function mountComponent(Component, props = {}, { globals = {}, slots, provide = [] } = {}) {
   if (active === 0) env = install(globals)
   else for (const [k, v] of Object.entries(globals)) Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true, enumerable: true })
   active++
@@ -71,6 +71,7 @@ export function mountComponent(Component, props = {}, { globals = {}, slots } = 
   const container = win.document.createElement('div')
   win.document.body.appendChild(container)
   const app = Vue.createApp({ render: () => Vue.h(Component, { ...props, ...listeners }, slots) })
+  for (const [k, v] of provide) app.provide(k, v)
   app.mount(container)
   let done = false
 

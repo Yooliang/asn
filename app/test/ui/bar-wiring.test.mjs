@@ -66,7 +66,7 @@ test('存檔失敗：紅邊；同時在對話尾端留記錄（bar-record，帶�
     assert.match(bar(m).className, /is-failed/)
     assert.equal(records.length, 1, '失敗留記錄一次')
     assert.equal(records[0].friendId, 'M1/p1'); assert.equal(records[0].tone, 'fail'); assert.equal(records[0].key, 'save'); assert.match(records[0].text, /磁碟已滿/)
-    assert.deepEqual(t.armed, [6000], '失敗的字短，排 6 秒（toastDuration）；成功才是 5 秒')
+    assert.deepEqual(t.armed, [6000], '失敗的字短，排 6 秒（failHoldMs）；成功才是 5 秒')
     t.fire(); await settle(m)
     assert.ok(m.find('.typing .usage-bar'), '時間到切回額度列（話已經留在對話裡）')
   } finally { t.restore(); m.unmount() }
@@ -126,6 +126,21 @@ test('先後：遠端打字送不出去的紅字（90）蓋住語音提示（70�
     assert.equal(records.length, 1, '只有語音失敗留記錄一次；遠端提示不留')
     assert.deepEqual(records[0], { friendId: 'M1/p1', text: '通話中，不能同時用語音輸入。', tone: 'fail', key: 'voice' })
   } finally { m.unmount() }
+})
+
+test('等回信那一則只在條上顯示 3 秒，之後切回額度列；還在等也不會再冒出來', async () => {
+  const real = { st: globalThis.setTimeout, ct: globalThis.clearTimeout }
+  const pending = new Map(), armed = []; let seq = 0
+  globalThis.setTimeout = (f, ms, ...a) => { if (ms === 3000) { const id = `three-${++seq}`; pending.set(id, f); armed.push(ms); return id } return real.st(f, ms, ...a) }
+  globalThis.clearTimeout = id => { if (typeof id === 'string' && pending.has(id)) pending.delete(id); else real.ct(id) }
+  const m = await mountShell(V => V.reactive({ friend: F({ waiting: true }), log: [], noBar: true }))
+  try {
+    assert.equal(barText(m), '✎ 已送出，等對方回信…')
+    assert.deepEqual(armed, [3000], '排的是 3 秒，不是 5 秒、也不是不消失')
+    const fs = [...pending.values()]; pending.clear(); fs.forEach(f => f()); await settle(m)
+    assert.ok(m.find('.typing .usage-bar'), '3 秒到就切回額度列')
+    assert.equal(records.length, 0, '等回信不留記錄')
+  } finally { globalThis.setTimeout = real.st; globalThis.clearTimeout = real.ct; m.unmount() }
 })
 
 test('換夥伴：前一位的訊息不殘留（記錄已寫進他自己的對話）', async () => {

@@ -37,7 +37,7 @@ pub(crate) struct TerminalStep {
     pub timeout: &'static str,
 }
 
-pub(crate) const SCREEN_CATALOG: [ScreenEntry; 12] = [
+pub(crate) const SCREEN_CATALOG: [ScreenEntry; 13] = [
     ScreenEntry {
         kind: K::Permission,
         code: "permission",
@@ -128,8 +128,15 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 12] = [
         hint: None,
         terminal: None,
     },
-    // 認不得種類的選單（#1799）：名單標「需要人工確認」，但不跳提醒、不給終端提示，只寫 ui.log
     ScreenEntry { kind: K::Attention, code: "attention", label: "需要人工確認", notice: None, hint: None, terminal: None },
+    ScreenEntry {
+        kind: K::SwitchModel,
+        code: "switch_model",
+        label: "等你回答：切換模型",
+        notice: Some(("夥伴在等你回答", "「{name}」在問要不要切換模型，請到它的對話或視窗選。")),
+        hint: Some("它在問要不要切換模型：直接在下面的畫面選。"),
+        terminal: None,
+    },
     ScreenEntry {
         kind: K::HeldMessage,
         code: "held_message",
@@ -146,7 +153,7 @@ pub(crate) const NO_WINDOW: &str = "no_window";
 pub(crate) const READ_FAILED: &str = "read_failed";
 
 pub(crate) const PEEK_ONLY: [(&str, &str); 4] = [
-    (UNKNOWN, "停在一個認不得的畫面，判斷不出來。請按「終端」自己看。"),
+    (UNKNOWN, "停在一個認不得的畫面，要打開來看才知道。"),
     (BLANK, "視窗還沒出現畫面，可能還在啟動。"),
     (NO_WINDOW, "那台的終端服務裡找不到這個視窗，可能已經結束了。"),
     (READ_FAILED, "那台暫時讀不到這個視窗的畫面。"),
@@ -206,11 +213,10 @@ mod tests {
 
     #[test]
     fn 每個畫面種類都在清單裡_代號不重複() {
-        // 不用 enum 窮舉巨集：逐一列出所有變體；新增變體卻沒進清單，這裡的 match 編譯就會失敗
-        let all = [K::Permission, K::TrustFolder, K::BypassWarning, K::Login, K::UsageLimit, K::UsageMenu, K::OtherAccount, K::PlanApproval, K::Question, K::QuestionView, K::Attention, K::HeldMessage];
+        let all = [K::Permission, K::TrustFolder, K::BypassWarning, K::Login, K::UsageLimit, K::UsageMenu, K::OtherAccount, K::PlanApproval, K::Question, K::QuestionView, K::Attention, K::HeldMessage, K::SwitchModel];
         for k in all {
             match k {
-                K::Permission | K::TrustFolder | K::BypassWarning | K::Login | K::UsageLimit | K::UsageMenu | K::OtherAccount | K::PlanApproval | K::Question | K::QuestionView | K::Attention | K::HeldMessage => {}
+                K::Permission | K::TrustFolder | K::BypassWarning | K::Login | K::UsageLimit | K::UsageMenu | K::OtherAccount | K::PlanApproval | K::Question | K::QuestionView | K::Attention | K::HeldMessage | K::SwitchModel => {}
             }
             assert_eq!(SCREEN_CATALOG.iter().filter(|e| e.kind == k).count(), 1, "{k:?} 要剛好一列");
         }

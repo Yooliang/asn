@@ -217,6 +217,14 @@ def main(argv=None):
                     dirty = True
     if dirty:
         write_json_durable(rooms_path, cursors)
+    if new:
+        try:
+            if asn.read_presence(config)["status"] == "idle":
+                asn.write_presence(config, "busy", detail="處理 ASN 信件", tasks=len(new))
+            roster = run_helper(args.config, "roster",
+                                *(("--detail", detail) if detail else ()))
+        except Exception as exc:
+            roster = {"status": 0, "result": {"error": f"presence: {type(exc).__name__}"}}
     print(json.dumps({
         "status": 200 if rooms.get("status") == 200 else (rooms.get("status") or 0),
         "error": None if rooms.get("status") == 200 else "room_list failed",

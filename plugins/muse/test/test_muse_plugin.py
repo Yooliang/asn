@@ -187,6 +187,69 @@ class ParserTest(unittest.TestCase):
         self.assertFalse(asn.is_self_send("node123", ""))
 
 
+class PresenceTest(unittest.TestCase):
+    def config(self, tmp):
+        return asn.load_config(env={"ASN_AGENT_NAME": "夥伴甲", "ASN_STATE_DIR": tmp})
+
+    def test_busy_round_trip_and_idle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config(tmp)
+            self.assertEqual({"status": "idle", "detail": None}, asn.read_presence(config))
+            asn.write_presence(config, "busy", detail="審查 PR", now=1000)
+            self.assertEqual({"status": "busy", "detail": "審查 PR"},
+                             asn.read_presence(config, now=1100))
+            asn.write_presence(config, "idle", now=1200)
+            self.assertEqual({"status": "idle", "detail": None},
+                             asn.read_presence(config, now=1201))
+
+    def test_busy_expires_back_to_idle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config(tmp)
+            asn.write_presence(config, "busy", detail="處理 ASN 信件", ttl_secs=900, now=1000)
+            self.assertEqual("busy", asn.read_presence(config, now=1900)["status"])
+            self.assertEqual({"status": "idle", "detail": None},
+                             asn.read_presence(config, now=1901))
+
+    def test_busy_detail_counts_tasks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config(tmp)
+            asn.write_presence(config, "busy", detail="審查 PR", tasks=2, now=1000)
+            self.assertEqual("背景工作 2 件・審查 PR",
+                             asn.read_presence(config, now=1100)["detail"])
+
+    def test_waiting_does_not_expire_and_bad_file_is_idle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config(tmp)
+            asn.write_presence(config, "waiting", detail="等你回答：選哪個", now=1000)
+            self.assertEqual("waiting", asn.read_presence(config, now=999999)["status"])
+            with open(asn.presence_path(config), "w", encoding="utf-8") as f:
+                f.write("[]")
+            self.assertEqual({"status": "idle", "detail": None}, asn.read_presence(config))
+
+    def test_merge_detail_keeps_quota(self):
+        self.assertEqual("審查 PR・免費週額度已用 36%",
+                         asn.merge_detail("審查 PR", "免費週額度已用 36%"))
+        self.assertEqual("審查 PR", asn.merge_detail("審查 PR", None))
+        self.assertEqual("免費週額度已用 36%", asn.merge_detail(None, "免費週額度已用 36%"))
+        self.assertIsNone(asn.merge_detail(None, None))
+
+    def test_roster_reads_presence_not_idle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config(tmp)
+            asn.write_presence(config, "busy", detail="審查 PR")
+            sent = {}
+            def fake_api(action, method="GET", body=None, query="", config=None):
+                sent.update(body or {})
+                return 200, {"ok": True, "count": 1}
+            with mock.patch.object(asn, "load_config", return_value=config), \
+                    mock.patch.object(asn, "api", side_effect=fake_api), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(0, asn.main(["roster", "--detail", "免費週額度已用 36%"]))
+            agent = sent["agents"][0]
+            self.assertEqual("busy", agent["status"])
+            self.assertEqual("審查 PR・免費週額度已用 36%", agent["detail"])
+
+
 class BellTest(unittest.TestCase):
     def bell(self, kind):
         return {"event": "broadcast",

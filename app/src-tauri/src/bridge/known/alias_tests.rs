@@ -281,11 +281,12 @@ fn _2622_同一輪兩位要同一個名字_各拿各的_順序固定() {
 }
 
 #[test]
-fn _2622_撞名只認不分大小寫的同名_全形對半形與前後空白目前不算撞() {
+fn _2498_撞名不分大小寫_全形對半形與前後空白都算撞() {
     use super::alias::collides;
     assert!(collides("Foo", "foo"));
     assert!(collides("甲\u{3000}乙", "甲 乙"));
-    assert!(!collides("ＦＯＯ", "foo"), "全形對半形英文字母：未實測，不算撞");
-    assert!(!collides(" foo", "foo"), "前導空白：未實測，不算撞");
-    assert!(!collides("foo ", "foo"), "結尾空白：未實測，不算撞");
+    assert!(collides("ＦＯＯ", "foo"));
+    assert!(collides(" foo", "foo"));
+    assert!(collides("foo ", "foo"));
+    assert!(!collides("foo", "fo o"));
 }

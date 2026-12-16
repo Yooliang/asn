@@ -1,12 +1,12 @@
 import { BUBBLES, DP_MODES, MODES, TOOLBARS, TOOLBAR_LABEL, hasSideCol, msgLayout, normalizeMode, sideOf } from '../lib/roster/merge.mjs'
 import { SKINS, SKIN_LABEL } from '../lib/settings/skin.mjs'
 import { FRAMES, FRAME_LABEL, isNativeFrame } from '../lib/settings/prefs.mjs'
-import { DEFAULT_DIMS, DIMS, groupOptions } from '../lib/roster/dims.mjs'
+import { DEFAULT_DIMS, DIMS, groupOptions, groupOrderRows, moveGroupOrder } from '../lib/roster/dims.mjs'
 import { lookShows } from '../lib/settings/settings-cats.mjs'
 import { settingNeeds } from '../lib/settings/setting-needs.mjs'
 import { useStack } from './layout.mjs'
 import { AsnToggle } from './setting-parts.mjs'
-import { AsnButton, AsnHelp, AsnSegmented } from '../lib/core/ui-kit.mjs'
+import { AsnButton, AsnHelp, AsnNote, AsnSegmented } from '../lib/core/ui-kit.mjs'
 
 export const LOOK_LAYOUTS = Object.freeze(['split', 'stack'])
 
@@ -80,8 +80,6 @@ export const AsnSkinPicker = {
   </div>`,
 }
 
-export const LOOK_DESKTOP_ONLY = Object.freeze({ tag: '僅電腦版', help: '這些設定只有電腦版有，手機沒有。' })
-
 export const LOOK_HELP = Object.freeze({
   frame: '自訂＝ASN 自己畫的 Aero 風標題列與邊框（預設）；Windows 原生＝用作業系統的外框。改了所有視窗立刻換。',
   mode: '分離＝每位好友各一扇對話視窗；整合＝一個視窗，左邊名單、右邊上方一排對話分頁。切換時已開的對話會自動接上（視窗變分頁、分頁變視窗）。',
@@ -95,6 +93,9 @@ export const LOOK_GROUP_NOT_TAB = '不能與分頁依相同。'
 export const LOOK_USED_BY_TAB = '已用在分頁依'
 export const LOOK_OWN_DEVICE = '這台自己的設定'
 export const LOOK_RESET = '還原預設'
+export const LOOK_GROUP_ORDER = '組的先後'
+export const LOOK_GROUP_ORDER_HELP = '名單裡各組的排列順序，用上下鈕調整，這台自己的設定。沒列到的組接在後面；未讀與已封存固定位置，不在這裡排。'
+export const LOOK_GROUP_ORDER_DEVICE = '分組依設備時，組的先後照設備順序，在設備頁調整。'
 
 const PREVIEW_OF = { win: ['frame', 'mode'], chat: ['dpMode', 'bubble'] }
 const PREVIEW_LABEL = { win: '視窗預覽', chat: '頭像與文字預覽' }
@@ -148,7 +149,7 @@ export const AsnLookPreview = {
 
 export const AsnLookPanel = {
   name: 'AsnLookPanel',
-  components: { AsnSkinPicker, AsnToggle, AsnButton, AsnSegmented, AsnHelp, AsnLookPreview },
+  components: { AsnSkinPicker, AsnToggle, AsnButton, AsnSegmented, AsnHelp, AsnNote, AsnLookPreview },
   props: {
     items: { type: Array, default: () => [] },
     skin: { type: String, default: '' },
@@ -170,18 +171,19 @@ export const AsnLookPanel = {
     const previewOf = (kind, items) => (kind && items.some(i => PREVIEW_OF[kind].includes(i.key)) ? kind : '')
     const sections = computed(() => SECTIONS.map(([title, keys, kind]) => {
       const items = shown.value.filter(i => keys.includes(i.key))
-      return { title, items, desktopOnly: !!kind, roster: !kind, preview: previewOf(kind, items) }
+      return { title, items, roster: !kind, preview: previewOf(kind, items) }
     }).filter(x => x.items.length))
     const helpOf = key => (key === 'groupDim' && lookShows(props.skin, 'tabDim') ? LOOK_HELP.groupDim + LOOK_GROUP_NOT_TAB : LOOK_HELP[key])
-    const resetRoster = items => items.forEach(o => emit('pick', { key: o.key, value: DEFAULT_DIMS[o.key] }))
-    return { hasSkin, shown, sections, optionsOf, helpOf, resetRoster, LOOK_DESKTOP_ONLY, LOOK_OWN_DEVICE, LOOK_RESET }
+    const resetRoster = items => { items.forEach(o => emit('pick', { key: o.key, value: DEFAULT_DIMS[o.key] })); emit('pick', { key: 'groupOrder', value: [] }) }
+    const orderRows = computed(() => groupOrderRows(props.values.groupDim, props.values.groupOrder))
+    const moveOrder = (key, dir) => emit('pick', { key: 'groupOrder', value: moveGroupOrder(props.values.groupDim, props.values.groupOrder, key, dir) })
+    return { hasSkin, shown, sections, optionsOf, helpOf, resetRoster, orderRows, moveOrder, LOOK_OWN_DEVICE, LOOK_RESET, LOOK_GROUP_ORDER, LOOK_GROUP_ORDER_HELP, LOOK_GROUP_ORDER_DEVICE }
   },
   template: `<asn-skin-picker v-if="hasSkin" :skin="skin" :layout="layout" @pick="k => $emit('skin', k)"></asn-skin-picker>
   <section v-for="sec in sections" :key="sec.title" class="asn-look-sec is-split">
     <div class="asn-look-sec-top">
       <h3 class="asn-look-sec-h">{{ sec.title }}</h3>
       <span v-if="sec.roster" class="asn-look-own">{{ LOOK_OWN_DEVICE }}</span>
-      <template v-if="sec.desktopOnly"><span class="asn-look-only">{{ LOOK_DESKTOP_ONLY.tag }}</span><asn-help :text="LOOK_DESKTOP_ONLY.help" :label="LOOK_DESKTOP_ONLY.tag + '說明'"></asn-help></template>
     </div>
     <div v-for="o in sec.items" :key="o.key" class="asn-look-opt is-split" :style="'--look-chars:' + o.label.length"><span class="asn-look-opt-lab">{{ o.label }}</span>
       <asn-help :text="helpOf(o.key)" :label="o.label + '說明'"></asn-help>
@@ -189,6 +191,16 @@ export const AsnLookPanel = {
     </div>
     <div v-if="sec.preview" class="asn-look-prev"><span class="asn-look-opt-lab">預覽</span>
       <asn-look-preview :kind="sec.preview" :values="values"></asn-look-preview>
+    </div>
+    <div v-if="sec.roster" class="asn-look-opt is-split" style="--look-chars:4"><span class="asn-look-opt-lab">{{ LOOK_GROUP_ORDER }}</span>
+      <asn-help :text="LOOK_GROUP_ORDER_HELP" :label="LOOK_GROUP_ORDER + '說明'"></asn-help>
+      <div class="asn-look-order">
+        <div v-for="(r, i) in orderRows" :key="r.key" class="asn-look-order-row"><span>{{ r.label }}</span>
+          <asn-button :disabled="i === 0" :title="i === 0 ? '已經在最上面' : '往上移'" :aria-label="r.label + '往上移'" @click="moveOrder(r.key, -1)">↑</asn-button>
+          <asn-button :disabled="i === orderRows.length - 1" :title="i === orderRows.length - 1 ? '已經在最下面' : '往下移'" :aria-label="r.label + '往下移'" @click="moveOrder(r.key, 1)">↓</asn-button>
+        </div>
+        <asn-note v-if="!orderRows.length">{{ LOOK_GROUP_ORDER_DEVICE }}</asn-note>
+      </div>
     </div>
     <div v-if="sec.roster" class="asn-look-reset"><asn-button @click="resetRoster(sec.items)">{{ LOOK_RESET }}</asn-button></div>
   </section>

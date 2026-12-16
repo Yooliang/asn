@@ -208,6 +208,26 @@ test('#3186 l1 手機沒有通話要用的外殼就不給介面', () => {
   assert.equal(createPhoneCallApi({ shell: { call: { available: () => false } } }), null)
 })
 
+test('#4446 通話介面把傳入的語音輸入語言交給通話：英文設定開始聽時用英文，中文設定用中文', async () => {
+  for (const [lang, tag] of [['en', 'en-US'], ['zh', 'zh-TW']]) {
+    const heard = []
+    const call = {
+      available: () => true, micState: () => 'granted', requestMic() {},
+      listen: (...a) => heard.push(a), stopListen() {}, speak() {}, stopSpeak() {}, end() {},
+      onEvent: () => () => {},
+    }
+    const api = createPhoneCallApi({
+      shell: { call, keepAwake() {} }, send: async () => ({ ok: true }), log: () => {}, lang: () => lang,
+    })
+    const session = api.newCall({ hints: () => [], friendId: () => 'M1/p1' })
+    try {
+      assert.equal(await session.start(), true)
+      assert.equal(heard.length, 1)
+      assert.equal(heard[0][2], tag)
+    } finally { await session.end() }
+  }
+})
+
 function narrow({ skin, paneFace, call }) {
   const c = new Map(cases().map(x => [x.name, x])).get('claude|idle|P|ok')
   let n = null
@@ -240,7 +260,7 @@ test('#3186 l1 LINE 外觀的通話鈕在標題列：窗格能通話才有、按
 
 test('#3186 l1 清單頁窄版有接上：只有手機給介面、返回鍵先問通話、傳進窗格、標題列的鈕有作用、手機通話中不另外自動念', () => {
   const open = read('pages/list/chat-open.mjs')
-  assert.match(open, /export const phoneCall = isPhone \? createPhoneCallApi\(\{ shell: phoneShell, send: \(id, text, opts\) => core\.send\(id, text, opts\),[^\n]+holdBack: narrowHangUpOnBack\.hold \}\) : null/)
+  assert.match(open, /export const phoneCall = isPhone \? createPhoneCallApi\(\{ shell: phoneShell, send: \(id, text, opts\) => core\.send\(id, text, opts\),[^\n]+holdBack: narrowHangUpOnBack\.hold, lang: \(\) => phoneVoice\.cfg\(\)\.stt_lang \}\) : null/)
   assert.match(open, /isLocalCall: \(\) => isCallActive\(\) \|\| \(isPhone && Object\.keys\(mergedCalls\)\.length > 0\)/)
   assert.match(read('pages/list/core-roster.mjs'), /addEventListener\('popstate', e => \{ if \(narrowHangUpOnBack\.swallow\(\)\) e\.stopImmediatePropagation\(\) \}\)\r?\nwindow\.addEventListener\('popstate', e => \{ narrowBack\.onPop/)
   assert.match(read('pages/list/core-roster.mjs'), /blocked: \(\) => narrowSheetNav\.sheet !== '' \|\| narrowSheetGate\.busy\(\), ensureRecord: \(\) => narrowBack\.enter\(\)/)

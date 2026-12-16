@@ -22,7 +22,7 @@ export const CHAT_NOTE_TEXT = {
   fail_unsupported: again('這類夥伴不支援這個操作'),
   fail_no_window: failed('找不到這位夥伴的視窗，可能已經關閉了。如果它還在，稍後再操作一次。'),
   fail_unknown_partner: failed('ASN 找不到這位夥伴，可能已經關閉了。如果它還在，稍後再操作一次。'),
-  fail_no_partner_id: failed('找不到這個操作要對哪一位夥伴做，沒辦法執行。請回到夥伴頁，從那位夥伴身上重新操作一次；還是不行請告訴管理者。'),
+  fail_no_partner_id: failed('找不到這個操作要對哪一位夥伴做，沒辦法執行。請回到夥伴頁，從那位夥伴身上重新操作一次。'),
   fail_many_windows: again('這位夥伴對到不只一個視窗，無法確定是哪一個，請先在電腦上處理'),
   fail_pi_gone: again('找不到這個 pi 視窗（可能已經關了）'),
   fail_no_worker: again('找不到這個工作者'),

@@ -63,7 +63,6 @@ export const narrowChatMountProbeSource = () => `(async () => {
   }
   opener().click();
   if (!await until(() => shown(q('.m-ops .m-ops-panel')))) return { ok: false, why: '按「⋯」或名牌沒有升起選單' };
-  if (!q('.m-ops .m-ops-panel').hasAttribute('data-toast-anchor')) return { ok: false, why: '選單沒有掛 sheet 錨點' };
   if (!q('.m-ops .m-ops-cancel')) return { ok: false, why: '選單沒有「取消」' };
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
   if (!await until(() => !q('.m-ops'))) return { ok: false, why: '按 Esc 沒有收起選單' };

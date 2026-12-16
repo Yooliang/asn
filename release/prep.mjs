@@ -5,10 +5,9 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { root } from '../build/lib/root.mjs'
 import { AVATAR_STYLES } from '../app/ui/lib/avatar/avatar-styles.mjs'
-import { RELAY_URL } from '../site/public/link/config.mjs'
+import { RELAY_URL } from '../site_official/public/link/config.mjs'
 import { relayUrlSource } from '../build/lib/relay-url.mjs'
 import { VENDOR_FILES } from '../build/lib/vendor-files.mjs'
-// 套件都裝在 app/node_modules；這支腳本在 release/，從自己所在的資料夾往上找不到它們，所以明指從 app 找
 const { buildSync } = createRequire(path.join(root, 'package.json'))('esbuild')
 const src = path.join(root, 'node_modules', 'vue', 'dist', 'vue.global.prod.js')
 if (!fs.existsSync(src)) { console.error('找不到 node_modules/vue：先執行 npm install'); process.exit(1) }

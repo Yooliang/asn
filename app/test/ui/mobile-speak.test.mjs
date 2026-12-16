@@ -153,7 +153,8 @@ test('設定：mobilePrefs.voice 預設關、壞值退回預設、只存手機�
 test('接線：對話區同一顆喇叭鈕吃 speakApi，手機頁面有傳；Kotlin 外殼有對應方法', () => {
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(pane, /speakApi: \{ type: Object/); assert.doesNotMatch(pane, /v-if="voice && m\.k === 'them'/)
-  assert.match(readFileSync(new URL('../../ui/pages/m/m.html', import.meta.url), 'utf8'), /:speak-api="speakApi"/)
+  assert.match(readFileSync(new URL('../../ui/pages/list/use-narrow-chat.mjs', import.meta.url), 'utf8'), /\.\.\.NARROW_LIST_PANE_PROPS, speakApi: voice, dictApi/)
+  assert.match(readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8'), /v-bind="narrow\.paneProps"/)
   const kt = readFileSync(new URL('../../src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/AsnBridge.kt', import.meta.url), 'utf8')
   for (const f of ['readAvailable', 'readSpeak', 'readStop', 'readVoices']) assert.match(kt, new RegExp(`fun ${f}\\(`))
 })

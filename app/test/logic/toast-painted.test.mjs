@@ -17,5 +17,6 @@ test('#1953 toast_painted 登記成指令、Painted 狀態有註冊，且只在�
   const lib = srcModule('lib.rs')
   assert.ok(lib.includes('wins::toast_painted'))
   assert.ok(lib.includes('.manage(wins::Painted::default())'))
-  assert.ok(!/toast_painted/.test(read('ui', 'pages/m/m.html')), '手機頁面不碰提示視窗指令')
+  assert.ok(!/toast_painted/.test(read('ui', 'pages/list/list.html')), '手機頁面不碰提示視窗指令')
+  assert.ok(!/toast_painted/.test(read('ui', 'pages/list/list.js')), '手機頁面不碰提示視窗指令')
 })

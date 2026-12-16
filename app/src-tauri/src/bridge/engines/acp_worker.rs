@@ -520,9 +520,8 @@ impl Worker {
         Ok(d)
     }
 
-    /// 以固定編號鍵記下型號（#2479）。固定編號鍵有兩位以上在用的不記（同對話帳本）
     fn record_model(&self, file: &std::path::Path, model: &str) -> Result<(), String> {
-        let key = self.i.cfg.key().filter(|k| !self.i.store.is_shared(k)).ok_or("這位夥伴的設定不完整或和別位重複，記不下模型，請告訴管理者處理")?;
+        let key = self.i.cfg.key().filter(|k| !self.i.store.is_shared(k)).ok_or("這位夥伴的設定不完整或和別位重複，記不下模型，請到那台電腦的設定裡補齊，或改掉重複的那一位")?;
         super::acp_models::set(file, &key, model)
     }
 

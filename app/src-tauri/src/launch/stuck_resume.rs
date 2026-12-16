@@ -94,7 +94,7 @@ pub(crate) fn anchored(os: &dyn Os, table: &[Proc], p: &PartnerRef, pid: u32) ->
     if p.mux {
         switch::mux_ancestor(table, pid, &|x| os.started_ms(x)) == Some((p.gui_pid, was))
     } else {
-        switch::asn_wez_of(os, table, pid) == Some(p.gui_pid) && os.started_ms(p.gui_pid) == Some(was)
+        super::old_window::asn_wez_of(os, table, pid) == Some(p.gui_pid) && os.started_ms(p.gui_pid) == Some(was)
     }
 }
 
@@ -177,7 +177,7 @@ pub(crate) fn stop_verified(os: &dyn Os, host: &dyn StopHost, partners: &[Partne
             ended.extend(switch::ancestors(&table, *p).into_iter().take_while(|a| *a != s.partner.gui_pid));
         }
         let ended: Vec<u32> = ended.into_iter().collect();
-        if switch::wez_has_others(os, s.partner.gui_pid, &ended) {
+        if super::old_window::wez_has_others(os, s.partner.gui_pid, &ended) {
             return Err(OTHER_TABS_IN_WINDOW.into());
         }
         host.stop_gui(s.partner.gui_pid)
@@ -392,7 +392,7 @@ mod tests {
     #[test]
     fn 自己的視窗_要在對照表裡的視窗底下() {
         let mut os = mux_fake(600_000);
-        os.table = vec![p(600, 1, switch::WEZ_GUI), p(601, 600, "powershell.exe"), p(602, 601, "claude.exe")];
+        os.table = vec![p(600, 1, crate::launch::old_window::WEZ_GUI), p(601, 600, "powershell.exe"), p(602, 601, "claude.exe")];
         os.cmd = HashMap::from([(602, format!("claude.exe --resume {SID}"))]);
         os.started = HashMap::from([(600, 2_000), (602, NOW - 600_000)]);
         os.wez = vec![(600, 2_000)];
@@ -434,7 +434,7 @@ mod tests {
     #[test]
     fn 停止前再驗_自己的視窗走_stop_gui() {
         let mut os = mux_fake(600_000);
-        os.table = vec![p(600, 1, switch::WEZ_GUI), p(602, 600, "claude.exe")];
+        os.table = vec![p(600, 1, crate::launch::old_window::WEZ_GUI), p(602, 600, "claude.exe")];
         os.cmd = HashMap::from([(602, format!("claude.exe --resume {SID}"))]);
         os.started = HashMap::from([(600, 2_000), (602, NOW - 600_000)]);
         os.wez = vec![(600, 2_000)];
@@ -492,7 +492,7 @@ mod tests {
 
     fn own_window_fake() -> (Fake, PartnerRef) {
         let mut os = mux_fake(600_000);
-        os.table = vec![p(600, 1, switch::WEZ_GUI), p(601, 600, "powershell.exe"), p(602, 601, "claude.exe")];
+        os.table = vec![p(600, 1, crate::launch::old_window::WEZ_GUI), p(601, 600, "powershell.exe"), p(602, 601, "claude.exe")];
         os.cmd = HashMap::from([(602, format!("claude.exe --resume {SID}"))]);
         os.started = HashMap::from([(600, 2_000), (602, NOW - 600_000)]);
         os.wez = vec![(600, 2_000)];

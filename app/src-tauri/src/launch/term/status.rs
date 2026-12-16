@@ -128,6 +128,9 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if super::claude_screen::is_held_message(&text) {
             return Err(HELD_ANSWER_REFUSED.into());
         }
+        if remote_guard_of(&text) == RemoteGuard::SwitchModelPrompt {
+            return Err(SWITCH_ANSWER_REFUSED.into());
+        }
         let Some(seen) = classify_prompt_for(&snap.profile, &text) else {
             return Err("這個提示已經不在畫面上，沒有送出".into());
         };

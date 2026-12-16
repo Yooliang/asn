@@ -2,30 +2,30 @@ import { NOTIFY_ITEMS } from '../lib/settings/prefs.mjs'
 import { PUSH_TEXT } from '../lib/mobile/mobile-push.mjs'
 import { NOW_PLAYING_TEXT } from '../lib/roster/now-playing.mjs'
 import { useLayout } from './layout.mjs'
-import { AsnToggle } from './setting-parts.mjs'
+import { AsnSettingRow, AsnSettingSection, AsnToggle } from './setting-parts.mjs'
 
 export const NOTIFY_LAYOUTS = Object.freeze(['split', 'stack'])
 export const NOW_PLAYING_KEY = 'nowPlaying'
+export const NOTIFY_SECTION_TITLE = '提醒'
+export const NOTIFY_HELP = Object.freeze({ toast: '你沒在看那段對話時，有新訊息會在螢幕右下角跳出提示。' })
 
-// 手機的兩個震動開關（字與順序照搬家前的 m.html）；key 是 prefs 的欄位名
 const VIBRATE_ITEMS = [
   { key: 'vibrateNudge', label: '對方傳來「震動」時，手機跟著震動' },
   { key: 'vibrateMsg', label: '收到新訊息時輕輕震一下' },
 ]
 
-// 這張能力表下有哪些項目（順序：右下角通知那一組、震動、推播）。token＝設定值清單與 setting-needs 裡的標記，測試用它比對 needs。
 export function notifyItems(caps, { nowPlaying = false } = {}) {
   const out = []
-  if (caps?.desktopToast === true) for (const i of NOTIFY_ITEMS) out.push({ kind: 'toggle', key: i.key, label: i.label, token: 'notify' })
-  if (caps?.vibrate === true) for (const i of VIBRATE_ITEMS) out.push({ kind: 'toggle', key: i.key, label: i.label, token: `prefs.${i.key}` })
   if (caps?.push === true) out.push({ kind: 'push', key: 'push', label: PUSH_TEXT.label, token: 'prefs.push' })
-  if (nowPlaying === true) out.push({ kind: 'toggle', key: NOW_PLAYING_KEY, label: NOW_PLAYING_TEXT.label, note: NOW_PLAYING_TEXT.note, token: 'now-playing' })
+  if (caps?.desktopToast === true) for (const i of NOTIFY_ITEMS) out.push({ kind: 'toggle', key: i.key, label: i.label, help: NOTIFY_HELP[i.key] ?? '', token: 'notify' })
+  if (caps?.vibrate === true) for (const i of VIBRATE_ITEMS) out.push({ kind: 'toggle', key: i.key, label: i.label, token: `prefs.${i.key}` })
+  if (nowPlaying === true) out.push({ kind: 'toggle', key: NOW_PLAYING_KEY, label: NOW_PLAYING_TEXT.label, help: NOW_PLAYING_TEXT.note, token: 'now-playing' })
   return out
 }
 
 export const AsnNotifyPanel = {
   name: 'AsnNotifyPanel',
-  components: { AsnToggle },
+  components: { AsnSettingRow, AsnSettingSection, AsnToggle },
   props: {
     items: { type: Array, default: () => [] },
     values: { type: Object, default: () => ({}) },
@@ -35,25 +35,18 @@ export const AsnNotifyPanel = {
   emits: ['toggle', 'push'],
   setup(props) {
     const { computed } = globalThis.Vue
-    const { stack, lay } = useLayout(props)
-    const toggles = computed(() => props.items.filter(i => i.kind === 'toggle'))
-    const pushItem = computed(() => props.items.find(i => i.kind === 'push') ?? null)
-    return { stack, lay, toggles, pushItem }
+    const { lay } = useLayout(props)
+    const rows = computed(() => props.items.filter(i => i.kind === 'toggle' || (i.kind === 'push' && props.push?.show)))
+    const helpOf = i => (i.kind === 'push' ? props.push?.note ?? '' : i.help ?? '')
+    return { lay, rows, helpOf, NOTIFY_SECTION_TITLE }
   },
-  template: `<template v-if="!stack">
-    <asn-toggle v-for="i in toggles" :key="i.key" class="asn-notify-item" :class="lay" :model-value="!!values[i.key]" :label="i.label" @change="v => $emit('toggle', { key: i.key, on: v })"></asn-toggle>
-  </template>
-  <template v-else>
-    <div class="m-card m-form asn-notify-card" :class="lay">
-      <template v-for="i in toggles" :key="i.key">
-        <asn-toggle class="asn-notify-item" :model-value="!!values[i.key]" :label="i.label" @change="v => $emit('toggle', { key: i.key, on: v })"></asn-toggle>
-        <p class="m-fine" v-if="i.note">{{ i.note }}</p>
-      </template>
-      <template v-if="pushItem && push.show">
-        <asn-toggle class="asn-notify-push" :model-value="!!push.checked" :label="pushItem.label" @change="v => $emit('push', v)"></asn-toggle>
-        <p class="m-fine">{{ push.note }}</p>
-        <p class="m-err" role="status" v-if="push.denied">{{ push.denied }}</p>
-      </template>
-    </div>
-  </template>`,
+  template: `<div class="asn-notify-card" :class="lay">
+    <asn-setting-section v-if="rows.length" :title="NOTIFY_SECTION_TITLE">
+      <asn-setting-row v-for="i in rows" :key="i.key" :label="i.label" :help="helpOf(i)">
+        <asn-toggle v-if="i.kind === 'push'" class="asn-notify-push" :model-value="!!push.checked" :aria-label="i.label" @change="v => $emit('push', v)"></asn-toggle>
+        <asn-toggle v-else class="asn-notify-item" :class="lay" :model-value="!!values[i.key]" :aria-label="i.label" @change="v => $emit('toggle', { key: i.key, on: v })"></asn-toggle>
+        <template #under><p class="m-err" role="status" v-if="i.kind === 'push' && push.denied">{{ push.denied }}</p></template>
+      </asn-setting-row>
+    </asn-setting-section>
+  </div>`,
 }

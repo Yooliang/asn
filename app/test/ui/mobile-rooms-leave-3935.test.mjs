@@ -1,6 +1,5 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { ROOM_EMPTY_TEXT, ROOM_GONE_TEXT, reconcileRoomChat, roomItems } from '../../ui/lib/mobile/mobile-rooms.mjs'
 
 const R = (id, name) => ({ id, name, mine: [], members: [] })
@@ -27,10 +26,4 @@ test('清單還沒載入、讀不到、或只有部分清單（登入失效）�
 test('顯示文字分清楚：還有其他群組時不說「目前不在任何群組」', () => {
   assert.notEqual(ROOM_GONE_TEXT, ROOM_EMPTY_TEXT)
   assert.match(ROOM_GONE_TEXT, /不在這個群組/)
-})
-
-test('手機對話分頁有接上對帳（拿掉接線要紅）', () => {
-  const src = readFileSync(new URL('../../ui/pages/m/use-chats.mjs', import.meta.url), 'utf8')
-  assert.match(src, /reconcileRoomChat\(lastChat\.value, rooms\.value/)
-  assert.match(src, /rooms\.value\.length \? ROOM_GONE_TEXT : ROOM_EMPTY_TEXT/)
 })

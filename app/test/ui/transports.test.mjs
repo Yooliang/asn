@@ -279,35 +279,19 @@ test('缺方法就丟錯，並指出缺哪一個', () => {
 })
 
 test('接線：名單核心與手機啟動前段只經 transportsFor 取傳輸，不再直接 import 兩邊的實作', () => {
-  const roster = read('pages/list/core-roster.mjs'), boot = read('pages/m/boot.mjs'), m = read('pages/m/m.js')
+  const roster = read('pages/list/core-roster.mjs')
   assert.match(roster, /transportsFor\(caps\)/)
-  assert.match(boot, /transportsFor\(capsAndroid\)/)
   const importOf = (src, name) => new RegExp(`import \\{[^}]*\\b${name}\\b[^}]*\\} from`).test(src)
   assert.equal(importOf(roster, 'transport'), false, 'core-roster 不直接 import 電腦的 transport')
   assert.equal(importOf(roster, 'remoteViewApi'), false)
-  assert.equal(importOf(boot, 'mobileRelayApi'), false, 'boot 不直接 import 手機的 mobileRelayApi')
-  assert.doesNotMatch(m, /from '[^']*mobile-remote-view\.mjs'/, 'm.js 不直接 import 手機的看畫面實作')
-  assert.match(m, /phoneRemoteView as mobileRemoteViewApi, phoneRemoteInput as mobileRemoteInputApi/, 'm.js 從 boot 取（boot 經 transportsFor 挑）')
   assert.equal(importOf(read('pages/list/list.js'), 'remoteInputApi'), false)
-  // 夥伴管理與啟動夥伴：手機的 boot／啟動設定／管理請求、電腦的選單／啟動狀態／啟動對話都從 transportsFor 取
-  assert.match(boot, /partnerOps: opsTransport/)
-  assert.equal(importOf(boot, 'mobileOpsApi'), false)
-  for (const f of ['pages/m/use-ops-requests.mjs', 'pages/m/use-peers-settings.mjs']) {
-    assert.match(read(f), /launch: mobileLaunchApi \} = transportsFor\(capsAndroid\)/, f)
-    assert.equal(importOf(read(f), 'mobileLaunchApi'), false, `${f} 不直接 import 手機的啟動實作`)
-  }
   assert.match(read('pages/list/ops-transport.mjs'), /transportsFor\(caps\)/)
-  // 本機型號清單（#3185 4-3）：開新夥伴對話框經 ops-transport 的 modelsApi，不再直接用電腦的 transport.agentModels
   assert.match(read('pages/list/ops-transport.mjs'), /models: modelsApi/)
-  // 版本紀錄（#3185 4-5b）：電腦經 ops-transport 的 siteApi、手機經 transportsFor 的 site 組；兩邊都不直接用 transport.siteReleases／mobileSiteApi
   assert.match(read('pages/list/ops-transport.mjs'), /site: siteApi/)
   assert.match(read('pages/list/startup-prefs.mjs'), /siteApi\.siteReleases\(f\)/)
   assert.doesNotMatch(read('pages/list/startup-prefs.mjs'), /\btransport\.siteReleases\b/)
   assert.match(read('pages/list/startup-prefs.mjs'), /createReleasesLoader\(f => siteApi\.siteReleases\(f\), /, '電腦：版本紀錄走共用讀取器，讀法是 siteApi')
   assert.match(read('lib/update/releases.mjs'), /const reload = async \(force = false\) => \{[\s\S]*?loadReleases\(read, \{ force \}\)/, '電腦：重試帶的 force 要原樣傳給 loadReleases')
-  assert.match(read('pages/m/use-peers-settings.mjs'), /loadReleases\(f => siteApi\.siteReleases\(f\), \{ force \}\)/, '手機：force 要原樣傳給 loadReleases')
-  assert.match(read('pages/m/use-peers-settings.mjs'), /site: siteApi, launch: mobileLaunchApi \} = transportsFor\(capsAndroid\)/)
-  assert.equal(importOf(read('pages/m/use-peers-settings.mjs'), 'siteApi'), false)
   assert.match(read('pages/list/partner-dialog.mjs'), /from '\.\/ops-transport\.mjs'/)
   assert.doesNotMatch(read('pages/list/partner-dialog.mjs'), /\btransport\.agentModels\b/)
   for (const f of ['pages/list/buddy-menu.mjs', 'pages/list/launch-state.mjs', 'pages/list/ads-terms.mjs']) {

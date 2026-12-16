@@ -187,7 +187,7 @@ test('#4274 提示清單每一列都有類別、類別都在五類之內，各�
 
 test('#2425 不帶關鍵字的 class（.sys、.typing、.unread、.dlg、m-banner）：不准有新 class、用處不准增加；少了要改基準', () => {
   const d = diffFlat(flattenSites({ classKinds: golden.classKinds }), flattenSites({ classKinds: actual.classKinds }))
-  assert.deepEqual(d.grew, [], `出現新的 class 或用處變多。先在 docs/提示清單.md 登記（或改用 AsnStatus／AsnNote／AsnToast），再改基準。${HOW}`)
+  assert.deepEqual(d.grew, [], `出現新的 class 或用處變多。先在 docs/提示清單.md 登記（或改用 AsnStatus／AsnNote），再改基準。${HOW}`)
   assert.deepEqual(d.shrank, [], '這些已經少了，請把 test/golden/hint-registry.json 的 classKinds 改成現在的數字')
 })
 
@@ -295,7 +295,9 @@ test('#2425 清單格式的檢查：缺欄、重複、不認得的平台／位�
   assert.equal(bad('| 【告知】甲 | 電腦 | D | `AsnToast` | 做完了 |\n'), 1)
   assert.equal(bad('| 【告知】甲 | 電腦 | D | AsnToast | 已搬 |\n'), 1, '元件欄沒有反引號錨點')
   assert.equal(bad('| 【告知】甲 | 電腦 | D | `AsnToast` |\n'), 1, '少一欄')
-  assert.equal(bad('| 【告知】甲 | 電腦、手機 | B／A | `AsnNote` | 部分 |\n'), 0, '多位置用／連接')
+  assert.equal(bad('| 【告知】甲 | 電腦、手機 | 元件內／按鈕狀態 | `AsnNote` | 部分 |\n'), 0, '多位置用／連接，元件內、按鈕狀態是特別值')
+  assert.equal(bad('| 【告知】甲 | 電腦 | G | `AsnToast` | 已搬 |\n'), 1, '2026-12-16 重編後只剩 A～F')
+  assert.equal(bad('| 【告知】甲 | 電腦 | 待搬 | `AsnToast` | 已搬 |\n'), 0, '取消中的舊結果提示記成待搬')
   assert.equal(bad('| 甲 | 電腦 | D | `AsnToast` | 已搬 |\n'), 1, '#4274 沒有類別')
   assert.equal(bad('| 【填寫】甲 | 電腦 | D | `AsnToast` | 已搬 |\n'), 1, '#4274 類別改名成五類以外')
   assert.equal(bad('| 告知甲 | 電腦 | D | `AsnToast` | 已搬 |\n'), 1, '#4274 類別沒有【】')

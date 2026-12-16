@@ -15,8 +15,8 @@ import { appImageName, linuxUrl, mergeLinuxLatest, patchLinuxLinks } from '../..
 
 const V = '0.2.38'
 const OLD = '0.2.37'
-const LATEST = 'site/public/update/latest.json'
-const INDEX = 'site/public/index.html'
+const LATEST = 'site_official/public/update/latest.json'
+const INDEX = 'site_official/public/index.html'
 const EXE = `ASN_${V}_x64-setup.exe`
 const APP = `ASN_${V}_amd64.AppImage`
 const DEB = `ASN_${V}_amd64.deb`
@@ -24,9 +24,9 @@ const BRIDGES = ['asn-bridge', 'asn-cli'].flatMap(n => [`${n}_${V}_linux_x86_64`
 const sha256 = b => crypto.createHash('sha256').update(b).digest('hex')
 const b64 = b => Buffer.from(b).toString('base64')
 const MARK = 'release/marker.txt'
-const GONE = 'site/public/gone.txt'
-const SKILL_JSON = 'site/public/skill/version.json'
-const SKILL_DOC = 'site/public/skill/asn-cloud-agent.md'
+const GONE = 'site_official/public/gone.txt'
+const SKILL_JSON = 'site_official/public/skill/version.json'
+const SKILL_DOC = 'site_official/public/skill/asn-cloud-agent.md'
 
 const kp = crypto.generateKeyPairSync('ed25519')
 const keyId = crypto.randomBytes(8)
@@ -248,7 +248,7 @@ function ship(r, linux) {
   write(MARK, 'main\n')
   write(SKILL_JSON, SKILL_4)
   write(SKILL_DOC, SKILL_MD_4)
-  write('site/public/new.txt', 'new\n')
+  write('site_official/public/new.txt', 'new\n')
   fs.rmSync(path.join(r.work, ...GONE.split('/')))
   r.git(['add', '-A'])
   r.git(['commit', '-q', '-m', 'main moves on'])
@@ -262,7 +262,7 @@ const desktopAssets = [[EXE, Buffer.from('win-exe')], [`${EXE}.sig`, Buffer.from
 
 for (const linux of [false, true]) {
   const options = linux ? { linux, siteVersion: V, release: desktopAssets } : { linux, siteVersion: OLD }
-  test(`#3564 ${linux ? 'Linux' : '電腦版'}：有發布線時，部署用主線的 site/ 配發布線的腳本，原工作樹不動`, async () => {
+  test(`#3564 ${linux ? 'Linux' : '電腦版'}：有發布線時，部署用主線的 site_official/ 配發布線的腳本，原工作樹不動`, async () => {
     const { r, s, publish } = world({ ...options, releaseLine: true })
     const head = ship(r, linux)
     const res = await publish()
@@ -297,7 +297,7 @@ test('#3564 開關關著：就算遠端有同版的線，部署照舊在原工�
   const res = await publish()
   assert.equal(res.ok, true, res.error)
   const [d] = s.seen
-  assert.equal(path.resolve(d.cwd), path.resolve(r.work, 'site'))
+  assert.equal(path.resolve(d.cwd), path.resolve(r.work, 'site_official'))
   assert.equal(d.script, 'main\n')
   assert.equal(at(r)[0], r.head())
 })
@@ -316,7 +316,7 @@ const prepare = (r, linux) => prepareWorktree({
 
 for (const linux of [false, true]) {
   const options = linux ? { linux, siteVersion: V, release: desktopAssets } : { linux, siteVersion: OLD }
-  test(`#3564 演練 ${linux ? 'Linux' : '電腦版'}：切線後主線併了改 release/、site/、發版流程檔的提交，自動發佈備好工作樹仍跑到底`, async () => {
+  test(`#3564 演練 ${linux ? 'Linux' : '電腦版'}：切線後主線併了改 release/、site_official/、發版流程檔的提交，自動發佈備好工作樹仍跑到底`, async () => {
     const { r, s, publish } = world({ ...options, releaseLine: true })
     const start = ship(r, linux)
     workflowsMoveOnMain(r)

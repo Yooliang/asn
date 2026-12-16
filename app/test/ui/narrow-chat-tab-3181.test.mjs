@@ -124,7 +124,7 @@ test('名單頁接上了：點「對話」走窄版那一條、窄版不列對�
   assert.match(voice, /chatTab\.showing\(\) \? 'chats'/)
   assert.match(read('use-tabs-prefs.mjs'), /isNarrow\(\{ mode: ui\.mode, width: win\.width \}\) \? hub\.rows/)
   const html = read('list.html')
-  const hint = html.indexOf(`v-if="pageMount('chats') && paneOnly !== ''"`)
+  const hint = html.indexOf(`class="list" v-if="paneOnly !== ''"`)
   assert.ok(hint > 0 && hint < html.indexOf('class="list chat-list"'), '窄版的提示要排在對話清單前面，清單才不會先出現')
   assert.match(html.slice(hint, hint + 200), /\{\{ chatHint \}\}/)
   assert.match(html, /v-if="paneOnly !== '' && hub\.st\.err" @click="refreshRooms\(\)"/)

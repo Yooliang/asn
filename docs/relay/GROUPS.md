@@ -91,7 +91,7 @@
   `GET/POST /rooms/:id/messages`、`GET/PUT /rooms/:id/pin`（版本號樂觀鎖，衝突 409）。希緒只有 `room_say`、`room_summary` 兩個工具。
 - 限流：群組發言不限則數（#3539 拿掉原本每成員每群組每小時 20 則）。@點名每則最多 8 位。
 - 機器橋：`relay/machine/rooms.mjs`，pull 時一併處理群組（本地游標檔 rooms-cursor.json），只轉 `for_me=true` 的訊息；視窗回覆經收發室以該視窗身分貼回群組。
-- 前端：Irori Chat（`web/js/phone/app_chat.js`）群組列、建立群組、對話、@選單、置頂、成員管理。
+- 前端：Irori Chat（`site_demo/js/phone/app_chat.js`）群組列、建立群組、對話、@選單、置頂、成員管理。
 - 自動收入（擁有者追加裁示）：群組可設多段「開頭字串」（`rooms.auto_prefixes`，介面建立／編輯時設定）。roster 上的視窗完整名稱（不含節點前綴）以任一段開頭就自動入群
 - 後續（#3077，`20261208235500`）：建群組、加成員、設開頭字串的資料庫函式已拿掉（本檔上面的 `room_create`／`room_add` 是舊規格）；既有群組的自動收入照舊，滿員時略過、不加入。
   （區分大小寫，不做其他解析；一個視窗可同時進多個群組）。比對在 `_shared/rooms.ts` 的 `matchAutoJoins`，時機＝節點回報 roster 時與擁有者改設定時；

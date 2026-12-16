@@ -1,14 +1,15 @@
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
-import { AsnButton, AsnToast } from '../../lib/core/ui-kit.mjs'
+import { AsnButton } from '../../lib/core/ui-kit.mjs'
 import { LAST_USED_LABEL, bindNext, PROVIDERS, SKIP_LABEL, STILL_RUNNING_NOTE, canStart, errorText, phaseText, showSkip } from '../../lib/account/login.mjs'
-import { RESIZE_DIRS, authApi, ctl, resizeFrom, shellApi } from '../../lib/core/tauri.mjs'
+import { RESIZE_DIRS, authApi, createWindowHub, ctl, mobileStateApi, resizeFrom, shellApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 import { afterBind, androidBridge } from '../../lib/mobile/mobile.mjs'
+import { watchInvite } from '../../lib/notice/notice-events.mjs'
+import { INVITE_HELD_TEXT, createInviteHold } from '../../lib/rooms/invite-hold.mjs'
 import { initShellFrame as initFrame, isPhone } from '../../shells/current-shell.mjs'
-// 這個視窗的 [ASN] 記錄也寫進 ui.log（#2106 ⑥），行裡帶視窗名
 installUiLog({ source: 'login' })
 
-const { createApp, ref, computed } = Vue
+const { createApp, ref, computed, reactive } = Vue
 await initFrame()
 const info = await shellApi.startupInfo()
 document.title = `Agent Sync Network Messenger (${info.version})`
@@ -48,10 +49,16 @@ const app = createApp({
       if (!showSkip(canSkip, phase.value)) return
       try { await authApi.skip(); if (!info.shot) location.replace('../list/list.html') } catch (e) { error.value = errorText(e); phase.value = 'error' }
     }
-    return { deviceNoun, STILL_RUNNING_NOTE, LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, canSkip, SKIP_LABEL, showSkip, start, skip, finish, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
+    const inviteHold = createInviteHold({ reactive, isMain: () => false, open: () => {}, takePending: () => mobileStateApi.invitePending(), log: m => console.info('[ASN]', m) })
+    if (isPhone) {
+      const inviteHub = createWindowHub()
+      watchInvite(inviteHub, inviteHold.receive)
+      void mobileStateApi.invitePeek().then(inviteHold.receive).catch(e => console.info('[ASN] 邀請碼只讀查詢失敗', String(e?.message ?? e)))
+    }
+    const inviteHeld = computed(() => inviteHold.st.held)
+    return { INVITE_HELD_TEXT, inviteHeld, isPhone, deviceNoun, STILL_RUNNING_NOTE,LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, canSkip, SKIP_LABEL, showSkip, start, skip, finish, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
   },
 })
-app.component('asn-toast', AsnToast)
 app.component('asn-button', AsnButton)
 const vm = app.mount('#app')
 const resumed = !info.can_skip_login && (await authApi.status().catch(() => null))?.signed_in ? vm.finish() : null

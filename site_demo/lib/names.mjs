@@ -1,0 +1,27 @@
+
+const SAFE_HOSTS = String.raw`(?:[\w-]+\.)*example\.com|localhost|127\.0\.0\.1|www\.w3\.org`
+const OFFSITE_URL_SOURCE = String.raw`https?:\/\/(?!(?:${SAFE_HOSTS})(?![\w-]|\.\w))[^\s'"` + '`' + String.raw`<>(){}\[\]$\\,;|^]+`
+
+export const OFFSITE_REPLACEMENT = 'https://example.com'
+export const OFFSITE_URL = new RegExp(OFFSITE_URL_SOURCE, 'g')
+
+export const GENERIC_FORBIDDEN = Object.freeze([
+  // 磁碟路徑：只有示範用的 work、docs 兩個資料夾可以出現
+  { label: '本機路徑', re: /(?<![A-Za-z])[A-Z]:(?:\\{1,2}|\/(?!\/))(?!(?:work|docs)(?![A-Za-z]))[A-Za-z][\w.-]+/ },
+  { label: '本機路徑', re: /(?<![\w.])\/(?:home|Users)\/(?!(?:user|demo)\b)[A-Za-z][\w-]+/ },
+  { label: '信箱', re: /[A-Za-z0-9._%+-]+@(?!example\.(?:com|org)\b)(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\b/ },
+  // 私網：10.x、172.16–31.x、192.168.x、169.254.x，以及 127.0.0.1 以外的 127.x
+  { label: '內網位址', re: /\b(?:(?:192\.168|10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|169\.254)\.\d{1,3}\.\d{1,3}|127\.(?!0\.0\.1\b)\d{1,3}\.\d{1,3}\.\d{1,3})\b/ },
+  { label: '站外網址', re: new RegExp(OFFSITE_URL_SOURCE) },
+])
+
+export const replaceOffsiteUrls = text => text.replace(OFFSITE_URL, OFFSITE_REPLACEMENT)
+
+// renames＝本機換名表的 [[正規表示式, 取代字串], …]；沒有就只換站外網址
+export const renameText = (text, renames = []) => renames.reduce((t, [re, to]) => t.replace(re, to), replaceOffsiteUrls(text))
+
+// 回 [{ label, found, line }]：每一行、每一類各記第一個
+export const findForbidden = (text, forbidden = GENERIC_FORBIDDEN) => text.split('\n').flatMap((row, i) => forbidden.flatMap(({ label, re }) => {
+  const m = re.exec(row)
+  return m ? [{ label, found: m[0], line: i + 1 }] : []
+}))

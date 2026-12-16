@@ -10,9 +10,8 @@ import { sqlFunctionRanges } from './name-key-sql.mjs'
 
 export const BLOCKS = Object.freeze(['core', 'launch', 'ops-cli', 'ui', 'supabase', 'tests'])
 export const MIGRATIONS = 'supabase/migrations/'
-const ROOTS = ['app', 'supabase', 'tools', 'site', 'tests', '.github', 'cloudflare', 'archive', 'release', 'build', 'ci', 'plugins', 'deploy', 'shared']   // 4b：腳本搬出 relay/asn/scripts、tools、.github/scripts 後的新頂層資料夾（舊的保留）；4c：relay/shared 搬到 shared、claude-mod 與 pi-extension 搬進 plugins
+const ROOTS = ['app', 'supabase', 'tools', 'site_official', 'tests', '.github', 'cloudflare', 'archive', 'release', 'build', 'ci', 'plugins', 'deploy', 'shared']
 const LANG = Object.freeze({ '.rs': 'rs', '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.ts': 'js', '.tsx': 'js', '.html': 'html', '.sql': 'sql', '.kt': 'kt' })
-// 守門自己的檔：裡面滿是拿來驗規則的假程式碼。逐一列名，新增守門檔要加在這裡
 const SELF_HELPERS = ['base', 'calls', 'compare', 'entries', 'moves', 'parens', 'r2', 'redefine', 'rules', 'scan', 'sql', 'strip', 'words']
 const SELF = new Set([
   'app/test/ui/name-key-guard.test.mjs',
@@ -26,7 +25,7 @@ const SKIP = /(?:^|\/)(?:vendor|node_modules)\/|\.min\.js$|^supabase\/(?:sql|rol
 const ARCHIVED = ['archive/relay-channel/']
 const SRC = 'app/src-tauri/src/'
 const OPS_CLI = [`${SRC}cli/`, `${SRC}bridge/partner_ops`, `${SRC}bridge/engines/`, `${SRC}self_windows`, `${SRC}mailroom/self_windows`, 'relay/pi-extension/', 'relay/claude-mod/', 'relay/shared/', 'plugins/pi/', 'plugins/claude-mod/', 'shared/', 'tools/', '.github/', 'cloudflare/', 'release/']
-const UI = ['app/ui/', 'app/src-tauri/gen/android/', 'site/']
+const UI = ['app/ui/', 'app/src-tauri/gen/android/', 'site_official/']
 
 export const isTestPath = f => /(?:^|\/)(?:test|tests|__tests__)\/|\.test\.|\.spec\.|_test\.|^relay\/asn\/scripts\/|^(?:ci|build|deploy)\/|^plugins\/aegis\//.test(f) ||
   (f.endsWith('.rs') && (isRustTestFile(path.posix.basename(f)) || path.posix.basename(f).startsWith('test_')))

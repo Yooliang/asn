@@ -6,7 +6,7 @@ import { loadWorkflow, stepsOf, textOf, asList, envNameOf, sorted, usesProblems,
 
 const root = new URL('../../../', import.meta.url)
 const FILE = '.github/workflows/download-deploy.yml'
-const PATHS = ['site/public/update/latest.json', 'download-site/**', 'release/download_site.mjs', '.github/workflows/download-deploy.yml']
+const PATHS = ['site_official/public/update/latest.json', 'site_download/**', 'release/download_site.mjs', '.github/workflows/download-deploy.yml']
 const GATE = "steps.build.outputs.deploy == 'true'"
 const BUILD_RUN = ['set -euo pipefail', 'if [ "$EVENT_NAME" = "schedule" ]; then', '  node release/download_site.mjs --skip-if-current', 'else', '  node release/download_site.mjs', 'fi', ''].join('\n')
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
@@ -61,7 +61,7 @@ test('壞例子：部署到別的站、拿掉組目錄驗簽、不限定 main、
 test('壞例子：latest.json 觸發路徑、部署步驟、線上核對、略過開關被拿掉或關掉都會紅', () => {
   const step = name => `      - name: ${name}\n        if: steps.build.outputs.deploy == 'true'\n`
   for (const bad of [
-    mutate("      - 'site/public/update/latest.json'\n", ''),
+    mutate("      - 'site_official/public/update/latest.json'\n", ''),
     mutate(step('部署下載站'), '      - name: 部署下載站\n        if: false\n'),
     mutate(step('線上核對'), '      - name: 線上核對\n        if: false\n'),
     mutate('download_site.mjs --verify-online', 'download_site.mjs'),
@@ -71,6 +71,6 @@ test('壞例子：latest.json 觸發路徑、部署步驟、線上核對、略�
 })
 
 test('下載站的 Firebase 設定只指向 asn-download，官網設定沒有指向它', () => {
-  assert.equal(JSON.parse(read('download-site/firebase.json')).hosting.site, 'asn-download')
-  assert.equal(JSON.parse(read('site/firebase.json')).hosting.site, undefined)
+  assert.equal(JSON.parse(read('site_download/firebase.json')).hosting.site, 'asn-download')
+  assert.equal(JSON.parse(read('site_official/firebase.json')).hosting.site, undefined)
 })

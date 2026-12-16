@@ -65,14 +65,12 @@ test('守門：畫面不自己比對這兩句', () => {
   assert.deepEqual(offenders('ui', /\.m?js$/, /\/[^/\n]*(尚未登入|還沒下載)[^/\n]*\/\.test|(includes|startsWith)\(['"](尚未登入|還沒下載)|\['(尚未登入|還沒下載)'/, ['ui/lib/notice/plain-errors.mjs']), [])
 })
 
-// 下面那條正規式的名單寫的是各頁匯入時取的別名（tqError、pqError…）；別名要指到上面行為測試過的那一支，不然名單只是名字
 test('守門名單的別名指到被測的那一支：tqError 是 term-ask 的 errorText', () => {
-  assert.match(jsSource('ui/pages/m/use-ops-requests.mjs'), /errorText as tqError[^}]*\}\s*from '\.\.\/\.\.\/lib\/term\/term-ask\.mjs'/)
+  assert.match(jsSource('ui/lib/notice/ask-sheets.mjs'), /errorText as termErrorText[^}]*\}\s*from '\.\.\/term\/term-ask\.mjs'/)
   assert.match(jsSource('ui/lib/mobile/mobile-device-login.mjs'), /export const loginErrorText = e => setupErrorText\(e\)/)
 })
 
-// 代號在 err.code 上：只傳 message 給分流函式就丟了（一審抓到手機開新夥伴頁那一處）
 test('守門：分流函式收整個錯誤，不收 message', () => {
-  const re = /\b(opErrorText|roomErrorText|launchErrorText|groupErrorText|launchersErrorText|setupErrorText|secretError|pqError|tqError|loginErrorText|readSyncSignedOut|looksLikeLoginLost|isSignedOut|isSttMissing|quotaShareErrorText|noteError)\([^()]*\??\.message\b/
+  const re = /\b(opErrorText|roomErrorText|launchErrorText|groupErrorText|launchersErrorText|setupErrorText|secretError|secretErrorText|pqError|tqError|termErrorText|loginErrorText|readSyncSignedOut|looksLikeLoginLost|isSignedOut|isSttMissing|quotaShareErrorText|noteError)\([^()]*\??\.message\b/
   assert.deepEqual(offenders('ui', /\.m?js$/, re, []), [])
 })

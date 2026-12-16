@@ -3,8 +3,8 @@ import { compareVersions } from './auto_publish_core.mjs'
 
 export { SITE_BASE }
 export const LINUX_PLATFORM = 'linux-x86_64'
-export const LATEST_PATH = 'site/public/update/latest.json'
-export const INDEX_PATH = 'site/public/index.html'
+export const LATEST_PATH = 'site_official/public/update/latest.json'
+export const INDEX_PATH = 'site_official/public/index.html'
 
 export const linuxTag = version => `linux-v${version}`
 export const appImageName = version => `ASN_${version}_amd64.AppImage`

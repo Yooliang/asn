@@ -433,7 +433,7 @@ fn term_pid被重用_父程序比子程序晚建立_是不明() {
 
 #[test]
 fn term_asn自帶的gui底下_不是原生也不是mux_是不明() {
-    let o = os(vec![p(40, 999, "explorer.exe"), p(60, 40, switch::WEZ_GUI), p(61, 60, "claude.exe")], &[], &[]);
+    let o = os(vec![p(40, 999, "explorer.exe"), p(60, 40, crate::launch::old_window::WEZ_GUI), p(61, 60, "claude.exe")], &[], &[]);
     assert_eq!(term_of(&o, &o.table, 61), TERM_UNKNOWN);
 }
 

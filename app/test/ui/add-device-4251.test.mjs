@@ -286,7 +286,7 @@ test('#4251 「雲端代理」設定頁只留給舊手機頁', () => {
   for (const phone of [true, false]) assert.ok(!narrowSettingKeys({ phone }).includes('cloud'))
 })
 
-test('#4251 帳號卡按「配對」跳到雲端代理頁、寫明帳號；取消回帳號頁', async () => {
+test('#4251 帳號卡按「＋雲端代理」跳到雲端代理頁、寫明帳號；取消回帳號頁', async () => {
   let claim, h
   const acct = { account: 'a@b.c', plan: 'max', quota: {}, usedOn: [] }
   const m = mountComponent(SettingsPanel, Vue => {
@@ -306,8 +306,120 @@ test('#4251 帳號卡按「配對」跳到雲端代理頁、寫明帳號；取�
   try {
     assert.match(p.container.textContent, /配對到帳號：a@b\.c/)
     await click(p, '.ad-cancel')
-    assert.deepEqual(p.emitted('cancel'), [[BIND]])
+    assert.deepEqual(p.emitted('cancel'), [[BIND, 'claude']], '取消交出 bind 與 vendor')
   } finally { p.unmount() }
+})
+
+test('#3835 電腦廠商框「＋」取消回帳號頁；一般新增取消不跳頁', async () => {
+  for (const [vendor, want] of [['muse', [['open-setting', 'accounts']]], ['', []]]) {
+    let claim
+    const m = mountComponent(SettingsPanel, Vue => {
+      const h = fakeApi()
+      claim = createCloudClaim({ api: h.api, reactive: Vue.reactive, status: signedIn })
+      claim.add.start('agent', vendor ? { vendor } : {})
+      return { st: { devices: [], myAccounts: null }, meAv: '', catKey: 'devices', cloudClaim: claim }
+    })
+    try {
+      await settle(m)
+      await click(m, '.ad-cancel')
+      assert.deepEqual(m.emitted('act'), want, vendor || '一般新增')
+    } finally { m.unmount() }
+  }
+})
+
+test('#4533 帳號頁廠商列兩顆鈕各開各的新增頁，帶著廠商', async () => {
+  for (const [sel, page] of [['.dv-vadd[data-adds="pc"]', 'pc'], ['.dv-vadd[data-adds="agent"]', 'agent']]) {
+    let claim
+    const m = mountComponent(SettingsPanel, Vue => {
+      const h = fakeApi()
+      claim = createCloudClaim({ api: h.api, reactive: Vue.reactive, status: signedIn })
+      return { st: { devices: [], myAccounts: { title: '帳號', vendors: [{ key: 'claude', label: 'Claude', account: '', reported: true, extra: '', accounts: [], switchable: false, switchHint: '' }] } }, meAv: '', catKey: 'accounts', cloudClaim: claim }
+    })
+    try {
+      await settle(m)
+      await click(m, sel)
+      assert.equal(claim.add.state.page, page)
+      assert.equal(claim.add.state.vendor, 'claude')
+      assert.equal(claim.state.open, false)
+      assert.deepEqual(m.emitted('act'), [['open-setting', 'devices']])
+    } finally { m.unmount() }
+  }
+})
+
+test('#4533 廠商展開與否記在本機：重新開帳號頁維持原狀', async () => {
+  const saved = new Map()
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: k => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v), removeItem: k => saved.delete(k) } })
+  const accounts = Array.from({ length: 11 }, (_, i) => ({ account: `u${i}@b.c`, plan: 'max', quota: {}, usedOn: [] }))
+  const open = async () => {
+    const m = mountComponent(SettingsPanel, () => ({ st: { devices: [], myAccounts: { title: '帳號', vendors: [{ key: 'claude', label: 'Claude', account: '', reported: true, extra: '', accounts, switchable: false, switchHint: '' }] } }, meAv: '', catKey: 'accounts' }))
+    await settle(m)
+    return m
+  }
+  const expanded = m => m.find('.dv-vtoggle').getAttribute('aria-expanded')
+  try {
+    const first = await open()
+    assert.equal(expanded(first), 'false')
+    await click(first, '.dv-vtoggle')
+    first.unmount()
+    const second = await open()
+    assert.equal(expanded(second), 'true', '回來不用再展開')
+    await click(second, '.dv-vtoggle')
+    second.unmount()
+    const third = await open()
+    assert.equal(expanded(third), 'false', '收起也記得')
+    third.unmount()
+    saved.set('asnAccountOpen', 'x{')
+    const broken = await open()
+    assert.equal(expanded(broken), 'false', '記錄壞掉當成全部收起')
+    broken.unmount()
+  } finally {
+    if (before) Object.defineProperty(globalThis, 'localStorage', before)
+    else delete globalThis.localStorage
+  }
+})
+
+test('#4533 從帳號頁進來的新增頁：上面寫「← 帳號」，返回與完成都交回帳號頁', async () => {
+  for (const [from, label] of [[{ vendor: 'claude' }, ADD_TEXT.backAccounts], [{}, ADD_TEXT.back]]) {
+    for (const sel of ['.ad-back', '.ad-done']) {
+      let flow
+      const m = mountComponent(AsnAddDevice, Vue => { const f = flowIn(Vue); f.flow.start('pc', from); flow = f.flow; return { flow } })
+      try {
+        assert.equal(m.find('.ad-back').textContent.trim(), label)
+        await click(m, sel)
+        assert.equal(flow.state.page, '')
+        assert.deepEqual(m.emitted('cancel'), [[null, from.vendor ?? '']])
+      } finally { m.unmount() }
+    }
+  }
+})
+
+test('#4533 窄版返回鍵：帳號頁進來的新增頁退回帳號分頁，其他情況照原本的退', async () => {
+  const { useNarrowSettings } = await import('../../ui/lib/roster/narrow-settings-view.mjs')
+  let stepBack, setSt, st
+  const flow = { state: null, left: 0, leave() { this.left++; this.state = { page: '', vendor: '', bind: null } } }
+  const host = mountComponent({ props: ['run'], setup: p => { p.run(); return () => null } }, { run: () => {
+    const Vue = globalThis.Vue
+    setSt = Vue.reactive({ acctTab: 'devices' })
+    st = Vue.reactive({ fourth: { page: { kind: 'acct', node: '' } } })
+    useNarrowSettings({ fourth: { useStepBack: f => { stepBack = f } }, st, setSt, summary: () => '', apply: () => {}, wakeDevices: () => {}, updateWaiting: () => false, addFlow: flow })
+  } })
+  try {
+    flow.state = { page: 'agent', vendor: '', bind: null }
+    assert.equal(stepBack(), false, '設備頁進來的新增頁照原本退')
+    flow.state = { page: 'pc', vendor: 'claude', bind: null, busy: true }
+    assert.equal(stepBack(), true, '忙的時候留在原頁')
+    assert.equal(flow.left, 0)
+    flow.state = { page: 'pc', vendor: 'claude', bind: null }
+    st.fourth = { page: { kind: 'setting', cat: 'me' } }
+    await Promise.resolve()
+    assert.equal(stepBack(), false, '不在設備與帳號頁')
+    st.fourth = { page: { kind: 'acct', node: '' } }
+    await Promise.resolve()
+    assert.equal(stepBack(), true)
+    assert.equal(flow.left, 1)
+    assert.equal(setSt.acctTab, 'accounts')
+  } finally { host.unmount() }
 })
 
 test('#4251 窄版：開「帳號」類的要求換到同一頁的分頁，不另開雲端代理頁', async () => {

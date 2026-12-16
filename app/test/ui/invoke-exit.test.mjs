@@ -258,19 +258,9 @@ test('#2746 電腦版的照片出口：開資料夾只帶附件編號、查存�
 })
 
 test('m.js 第一批：已搬的指令不再直接 invoke、走具名出口', () => {
-  const s = jsSource('ui/pages/m/m.js')
-  const moved = ['relay_list', 'relay_inbox', 'relay_ack', 'relay_send', 'relay_chat_history', 'relay_sent_status', 'relay_read_sync', 'relay_avatar', 'relay_partner_avatar',
-    'relay_set_avatar', 'relay_send_attachment', 'android_partner_op', 'android_partner_ops', 'android_partner_archive', 'relay_attachment_fetch', 'relay_attachment_save', 'relay_attachment_saved_state', 'relay_attachment_saved_record',
-    'secret_req_pending', 'secret_req_reply', 'perm_req_list', 'perm_req_decide', 'android_term_req_list', 'android_term_req_decide']
-  for (const c of moved) assert.ok(!s.includes(`'${c}'`), `${c} 還在 m.js 直接呼叫`)
-  for (const api of ['const { relay: transport, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: opsTransport } = transportsFor(capsAndroid)', 'mobilePhotoApi.fetch(id, expiresAt)', 'createPhoneSaved({\n  api: mobilePhotoApi,',
-    'mobileAskApi.secretPending()', 'mobileAskApi.secretReply(cur.id, value)', 'api: mobileAskApi,', 'mobileAskApi.termReqDecide(args)']) assert.ok(s.includes(api), api)
-  assert.equal((s.match(/mobileAskApi\.termReqList\(\)/g) ?? []).length, 1)
   const ask = src(path.join(UI, 'lib/notice/ask-session.mjs'))
   assert.equal((ask.match(/api\.permReqList\(\)/g) ?? []).length, 3)
   assert.equal((ask.match(/api\.permReqDecide\(args\)/g) ?? []).length, 1)
-  // 手機沒有 ui.log：出口的失敗原文只留在 console.warn；這幾處「下一輪再查」的靜默 catch 要有註解交代
-  assert.equal((s.match(/出口已留警告記錄，下一輪再查/g) ?? []).length, 2)
   assert.equal((ask.match(/出口已留警告記錄，下一輪再查/g) ?? []).length, 3)
 })
 
@@ -298,25 +288,6 @@ test('手機第二批出口：指令名與參數形狀不變', async () => {
   ])
 })
 
-test('m.js 第二批：已搬的指令不再直接 invoke、走具名出口；⑬ 起 m.js 已無直接 invoke', () => {
-  const s = jsSource('ui/pages/m/m.js')
-  const moved = ['setup_remote_status', 'setup_remote_request', 'setup_device_request', 'setup_device_fetch', 'setup_device_cancel', 'startup_info', 'set_presence', 'set_foreground',
-    'invite_pending', 'open_link', 'site_releases', 'android_launchers', 'android_launch', 'android_push_register', 'android_push_unregister']
-  for (const c of moved) assert.ok(!s.includes(`'${c}'`), `${c} 還在 m.js 直接呼叫`)
-  for (const api of ['mobileSetupApi.remoteRequest(node, false)', 'mobileSetupApi.deviceRequest(node, vendor)', 'mobileSetupApi.deviceFetch(rid)', 'mobileSetupApi.deviceCancel(loginSt.rid)',
-    "mobileStateApi.presence(me.status, me.psm ?? '')", 'mobileStateApi.foreground(fg)', 'mobileStateApi.invitePending()', 'shellApi.startupInfo()', 'siteApi.siteReleases(f)',
-    'mobileLaunchApi.launchers()', 'api: mobileLaunchApi','mobileLaunchApi.launch(body)', 'mobilePushApi.register(token)', 'mobilePushApi.unregister()']) assert.ok(s.includes(api), api)
-  assert.equal((s.match(/mobileSetupApi\.remoteStatus\(\)/g) ?? []).length, 2)
-  assert.equal((s.match(/openLink\(/g) ?? []).length, 4)   // 四處開連結（Play 商店、關於頁、官網、登入頁）都走 openLink
-  // 只剩帳號那 4 處（另一張處理）
-  const left = [...s.matchAll(/(?<![\w.$])invoke\('(\w+)'/g)].map(x => x[1])
-  assert.deepEqual(left, [])   // ⑬ 起帳號那 4 處也搬走了
-  // 常呼叫的在線與前景回報：失敗已由出口記一行並去重，這裡的空 catch 要有註解交代、不再多記
-  assert.equal((s.match(/出口的 invoke 已記一行並去重，這裡不再多記/g) ?? []).length, 2)
-  assert.doesNotMatch(s, /mobileStateApi\.(presence|foreground)\([^\n]*console\./)
-})
-
-// ---- ⑫：帳號卡（claude-accounts）與 ai_cli_login：指令名與參數形狀與以前直接 invoke 時完全相同 ----
 test('帳號卡出口：指令名與參數形狀不變', async () => {
   const calls = []
   const m = await load(async (cmd, args) => { calls.push([cmd, args]); return null })
@@ -362,10 +333,8 @@ test('手機帳號與讀額度出口：指令名與參數形狀不變', async ()
 })
 
 test('⑬：m.js 與 quota-readers 不再直接 invoke、走具名出口', () => {
-  const mj = jsSource('ui/pages/m/m.js'), qr = src(path.join(UI, 'lib', 'account/quota-readers.mjs'))
-  assert.ok(!/(?<![\w.$])invoke\(/.test(mj), 'm.js 還有直接 invoke(')
-  assert.ok(!mj.includes("'android_acct_") && !qr.includes("'quota_"), '指令名還寫在呼叫端')
-  for (const call of ['mobileAccountApi.list(node)', 'mobileAccountApi.switchTo(node, email)', 'mobileAccountApi.status(ids)', 'mobileAccountApi.roster()']) assert.ok(mj.includes(call), call)
+  const qr = src(path.join(UI, 'lib', 'account/quota-readers.mjs'))
+  assert.ok(!qr.includes("'quota_"), '指令名還寫在呼叫端')
   for (const call of ['api.get()', 'api.set(source, on === true)', 'api.minimaxAdd(mail, k)', 'api.minimaxRemove(email)', 'api.shareCreate(vendor, account)', 'api.shareRevoke(vendor, account)']) assert.ok(qr.includes(call), call)
   const ex = src(path.join(UI, 'lib/core/tauri.mjs'))
   for (const c of ['android_acct_list', 'android_acct_switch', 'android_acct_status', 'android_acct_roster', 'quota_readers_get', 'quota_readers_set', 'quota_minimax_add', 'quota_minimax_remove', 'quota_share_create', 'quota_share_revoke']) assert.ok(ex.includes(`'${c}'`), c)
@@ -383,12 +352,9 @@ test('⑭：account-roster 不再有 invoke( 字樣，待搬清單為空，指�
   assert.deepEqual(calls, [['acct_roster', undefined], ['android_acct_roster', undefined]])
   const ex = src(path.join(UI, 'lib/core/tauri.mjs'))
   for (const c of ['acct_roster', 'android_acct_roster']) assert.ok(ex.includes(`'${c}'`), c)
-  // 呼叫端仍走出口：電腦（claude-accounts）與手機（m.js）
   assert.ok(src(path.join(UI, 'lib/account/claude-accounts.mjs')).includes('api.roster()'))
-  assert.ok(jsSource('ui/pages/m/m.js').includes('mobileAccountApi.roster()'))
 })
 
-// ---- #2162 ⑦：後端設定層的錯誤代號在出口統一拆開 ----
 test('invoke 出口：設定層錯誤的代號拆到 e.code，e.message 只剩白話句；log 記完整原文（含代號）', async () => {
   const raw = '[settings:write] 設定檔寫入失敗，這次沒有存，稍後再試'
   const { invoke } = await load(async () => { throw raw })

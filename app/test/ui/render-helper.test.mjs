@@ -24,7 +24,7 @@ test('渲染與查詢：用選擇器找得到項目，不靠字串切割', () =>
   const m = panel('update')
   try {
     assert.equal(m.find('[role="switch"][aria-label="自動檢查更新"]').getAttribute('aria-checked'), 'true', '開關狀態照 st 顯示')
-    assert.equal(m.find('.upd-status b').textContent, '已是最新版')
+    assert.equal(m.find('.upd-result .asn-status').textContent, '已是最新版')
     assert.equal(m.findAll('section.set-card').length >= 1, true)
     assert.ok(m.findByText('立即檢查'))
   } finally { m.unmount() }
@@ -96,7 +96,7 @@ test('響應式：st 改了，畫面在下一個 tick 跟著變', async () => {
     st.autoCheck = false; st.upd.status.head = '有新版本'
     await m.nextTick()
     assert.equal(m.find('[role="switch"][aria-label="自動檢查更新"]').getAttribute('aria-checked'), 'false')
-    assert.equal(m.find('.upd-status b').textContent, '有新版本')
+    assert.equal(m.find('.upd-result .asn-status').textContent, '有新版本')
   } finally { m.unmount() }
 })
 

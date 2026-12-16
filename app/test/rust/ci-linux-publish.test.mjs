@@ -153,7 +153,7 @@ for (const [name, over, want] of [
   })
 }
 
-const realSite = rel => fs.readFileSync(new URL(`../../../site/public/${rel}`, import.meta.url), 'utf8')
+const realSite = rel => fs.readFileSync(new URL(`../../../site_official/public/${rel}`, import.meta.url), 'utf8')
 const desktopLatest = version => `${JSON.stringify({ ...JSON.parse(realSite('update/latest.json')), version, platforms: { 'windows-x86_64': JSON.parse(realSite('update/latest.json')).platforms['windows-x86_64'] } }, null, 2)}\n`
 
 function mainRepos() {

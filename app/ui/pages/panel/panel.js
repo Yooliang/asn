@@ -22,12 +22,11 @@ import { winSize } from '../../lib/core/win-size.mjs'
 import { pageScreen } from '../../shells/page-screen.mjs'
 import { FpQrCanvas, QR_TEXT, normalizeQr } from '../../lib/device/fp-qr.mjs'
 import { FP_SHOW_TEXT, FP_SHOW_WINDOW_MS, applyFpShow, groupFp16 } from '../../lib/device/fp-show.mjs'
-import { AsnButton, AsnToast } from '../../lib/core/ui-kit.mjs'
+import { AsnButton } from '../../lib/core/ui-kit.mjs'
 import { capsDesktop } from '../../shells/caps-desktop.mjs'
-export const caps = capsDesktop   // 這個入口的平台能力表（#1763 F1）；目前還沒有元件使用
+export const caps = capsDesktop
 import { ATTRS_DESKTOP, applyPlatformAttrs } from '../../shells/platform-attrs.mjs'
-applyPlatformAttrs(document.documentElement, ATTRS_DESKTOP)   // data-input／data-layout（#1763 F2）；目前沒有樣式用到
-// 這個視窗的 [ASN] 記錄也寫進 ui.log（#2106 ⑥），行裡帶視窗名
+applyPlatformAttrs(document.documentElement, ATTRS_DESKTOP)
 installUiLog({ source: 'panel' })
 
 const { createApp, ref, reactive, computed, onMounted } = Vue
@@ -114,7 +113,6 @@ app.component('settings-panel', SettingsPanel)
 app.component('AsnCloudClaim', AsnCloudClaim)
 app.component('fp-qr-canvas', FpQrCanvas)
 app.component('asn-button', AsnButton)
-app.component('AsnToast', AsnToast)
 await loadAvatarStyle(currentAvatarStyle())
 app.mount('#app')
 blockContextMenu(document)

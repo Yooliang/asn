@@ -30,7 +30,7 @@ async function failedHub() {
   return { hub, calls: () => calls, heal: () => { fail = false } }
 }
 
-for (const [file, errName] of [['pages/m/m.html', 'roomsErr'], ['pages/list/list.html', 'hub.st.err']]) {
+for (const [file, errName] of [['pages/list/list.html', 'hub.st.err']]) {
   test(`#1764 ${file}：第一次就讀不到（群組清單是空的）也看得到失敗提示和重試鈕，按重試會重新讀取`, async () => {
     const { hub, calls, heal } = await failedHub()
     assert.deepEqual(hub.rows(), [], '前提：沒有任何群組資料')
@@ -60,14 +60,11 @@ test('#1764 失敗提示只說發生什麼：沒有錯誤碼、內部名稱，�
 
 test('#1764 重試鈕：電腦與手機同一個 class、同一條樣式（一份畫面一份樣式）', () => {
   const cls = f => [...html(f).matchAll(/<button class="([^"]+)"[^>]*@click="refreshRooms\(\)"/g)].map(m => m[1])
-  assert.deepEqual(cls('pages/m/m.html'), ['rooms-retry'], '手機的重試鈕')
   assert.deepEqual(cls('pages/list/list.html'), ['rooms-retry', 'rooms-retry'], '電腦的重試鈕：窄版夥伴名單一顆、寬版對話清單一顆')
-  // 樣式只准寫一次，而且寫在兩邊都載入的樣式檔
-  // 樣式檔搬進 themes/<組>/ 後（#2479 畫面批）：搬前掃的是 ui/ 根上的 .css（7 個），現在是 themes/ 底下各組資料夾裡的 .css（同樣 7 個）
   const themeDirs = fs.readdirSync(new URL('../../ui/themes/', import.meta.url), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name)
   const sheets = themeDirs.flatMap(d => fs.readdirSync(new URL(`../../ui/themes/${d}/`, import.meta.url)).filter(f => f.endsWith('.css')).map(f => `themes/${d}/${f}`))
   const hits = sheets.flatMap(f => [...html(f).matchAll(/(^|[\s,}])\.rooms-retry\b[^{]*\{/g)].map(() => f))
   assert.deepEqual(hits, ['themes/base/group.css'], `重試鈕的樣式要只寫在 group.css 一處：${hits}`)
   const links = f => [...html(f).matchAll(/href="([^"]+\.css)"/g)].map(m => m[1])
-  for (const f of ['pages/m/m.html', 'pages/list/list.html']) assert.ok(links(f).includes('../../themes/base/group.css'), `${f} 要載入 group.css`)
+  for (const f of ['pages/list/list.html']) assert.ok(links(f).includes('../../themes/base/group.css'), `${f} 要載入 group.css`)
 })

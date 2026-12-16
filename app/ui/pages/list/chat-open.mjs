@@ -11,6 +11,8 @@ import { isRoomChat, roomIdOf } from '../../lib/mobile/mobile-rooms.mjs'
 import { androidBridge } from '../../lib/mobile/mobile.mjs'
 import { bindShellEvents } from '../../lib/mobile/shell-events.mjs'
 import { speakerFor } from '../../lib/mobile/mobile-speak.mjs'
+import { phonePrefsSaver } from './phone-vibrate.mjs'
+import { createPhoneVoice } from './phone-voice.mjs'
 import { avatarFor } from '../../lib/avatar/avatar.mjs'
 import { normalizeSize, sideAutoFolded, switchMode, toggleCollapsed } from '../../lib/roster/merge.mjs'
 import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
@@ -31,6 +33,7 @@ import {
   withoutNoticeTabs
 } from '../../lib/notice/notice.mjs'
 import { chatStateIn } from '../../lib/notice/ask-box.mjs'
+import { notifyToast } from '../../lib/notice/toast-notify.mjs'
 import { createMic } from '../../lib/voice/mic.mjs'
 import { browserAudio } from '../../lib/voice/tts-player.mjs'
 import { createVoiceUi } from '../../lib/voice/voice-ui.mjs'
@@ -48,11 +51,11 @@ import {
 } from './startup-prefs.mjs'
 import {
   avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, openedRooms, pane, pendingRows,
-  pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack
+  pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack, setChatBack
 } from './core-roster.mjs'
 import { createNarrowGoto } from '../../lib/roster/narrow-goto.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
-import { launchPending, refreshLaunchersOnBell, replacePace, stopBeingViewed } from './launch-state.mjs'
+import { launchPending, launchersPace, refreshLaunchersOnBell, replacePace, stopBeingViewed } from './launch-state.mjs'
 import { pendingHandover } from '../../lib/launch/open-wait.mjs'
 import {
   buddyOpsCtx, closeRoomMenu, onBuddyMenuPick, refreshOpsCtx, roomMenu
@@ -69,25 +72,27 @@ export const taskMgr = createTaskManager({ api: taskManagerApi, getFriends: () =
 export const voice = createVoiceUi({ invoke, hub: core.hub, createMic, createAudio: browserAudio, reactive })
 bindShellEvents(window, core.hub)
 export const phoneShell = androidBridge(window)
-export const readAloud = speakerFor({ isPhone, phoneRead: phoneShell?.read, desktop: voice, voice: () => savedMe.mobilePrefs?.voice?.tts_voice ?? '', reactive, log: m => console.info('[ASN]', m) })
-export const phoneDict = isPhone ? createPhoneDictApi({ shell: phoneShell, reactive, log: m => console.info('[ASN]', m) }) : null
-export const phoneCall = isPhone ? createPhoneCallApi({ shell: phoneShell, send: (id, text, opts) => core.send(id, text, opts), reactive, log: m => console.info('[ASN]', m), holdBack: narrowHangUpOnBack.hold }) : null
-export const callTick = ref(0)                 // 通話狀態變動時加一，讓「關閉閒置」的可用判斷重算
-export const mergedCalls = reactive({})        // 整合模式：哪些分頁的 chat-pane 正在通話（chat-pane 的 call-state 事件）
+export const phonePrefs = reactive({ value: savedMe.mobilePrefs })
+export const savePhonePrefs = phonePrefsSaver({ store: meStore, base: savedMe, resave: () => saveMe() })
+export const phoneVoice = createPhoneVoice({ prefs: phonePrefs, save: savePhonePrefs, read: phoneShell?.read, call: phoneShell?.call, reactive, log: m => console.info('[ASN]', m) })
+export const readAloud = speakerFor({ isPhone, phoneRead: phoneShell?.read, desktop: voice, voice: () => phoneVoice.cfg().tts_voice, reactive, log: m => console.info('[ASN]', m) })
+export const phoneDict = isPhone ? createPhoneDictApi({ shell: phoneShell, reactive, log: m => console.info('[ASN]', m), lang: () => phoneVoice.cfg().stt_lang }) : null
+export const phoneCall = isPhone ? createPhoneCallApi({ shell: phoneShell, send: (id, text, opts) => core.send(id, text, opts), reactive, log: m => console.info('[ASN]', m), holdBack: narrowHangUpOnBack.hold, lang: () => phoneVoice.cfg().stt_lang }) : null
+export const callTick = ref(0)
+export const mergedCalls = reactive({})
 export const setPaneCall = (id, on) => { if (on) mergedCalls[id] = true; else delete mergedCalls[id]; callTick.value++ }
-export const callBeats = createCallBeats({ isLocalCall: () => isCallActive() || (isPhone && Object.keys(mergedCalls).length > 0) })   // 通話中（本視窗或對話視窗）不自動念，通話自己會念回信
-core.hub.on('asn:call', p => { callBeats.onBeat(p); callTick.value++ })   // 分開模式：對話視窗的通話廣播（不能寫 hub.on：上面的 hub 是群組的）
-startCallPoll({ anyCall: () => callBeats.anyCall(), pull: why => core.pull(why) })   // 通話中每 2 秒多收一次信，結束就停
+export const callBeats = createCallBeats({ isLocalCall: () => isCallActive() || (isPhone && Object.keys(mergedCalls).length > 0) })
+core.hub.on('asn:call', p => { callBeats.onBeat(p); callTick.value++ })
+startCallPoll({ anyCall: () => callBeats.anyCall(), pull: why => core.pull(why) })
 export const voiceCfg = reactive(normalizeCfg(caps.localSpeech ? await voiceApi.cfgGet().catch(() => null) : null))
 core.on('notify', n => {
   const plan = notifyPlan(n, notifyPrefs.value, me.status, { desktop: caps.desktopToast })
   if (plan.sound) SOUNDS[plan.sound]?.()
-  if (shouldAutoSpeak(n, voiceCfg, me.status) && !callBeats.anyCall()) readAloud?.speakAuto(`auto:${n.friend.id}:${Date.now()}`, n.line)   // 預設關
-  if (n.shake) void windowApi.shake(n.friend.id, ui.mode === 'merged')   // 整合模式抖整個主視窗
-  if (plan.toast) void windowApi.showToast({ cid: n.friend.id, title: plain(n.friend.nick), line: n.line, status: n.friend.status, hue: n.friend.hue, dp: n.friend.dp, av: (a => (a.kind === 'upload' ? a.src : null))(avatarFor(n.friend, { avatars: avatars.value })) })
+  if (isPhone ? phoneVoice.autoSpeak(n, { foreground: document.visibilityState === 'visible', calling: callBeats.anyCall() }) : shouldAutoSpeak(n, voiceCfg, me.status) && !callBeats.anyCall()) readAloud?.speakAuto(`auto:${n.friend.id}:${Date.now()}`, n.line)
+  if (n.shake) void windowApi.shake(n.friend.id, ui.mode === 'merged')
+  if (plan.toast) notifyToast(n, { hue: n.friend.hue, dp: n.friend.dp, av: (a => (a.kind === 'upload' ? a.src : null))(avatarFor(n.friend, { avatars: avatars.value })) })
 })
 
-// 打開一個群組的對話（整合模式開分頁、分開模式開視窗），並讀它的新訊息與確認卡片
 async function openRoomChat(id) {
   const rid = roomIdOf(id)
   const f = roomFriends.value.find(x => x.id === id)
@@ -192,23 +197,29 @@ function openNoticeFromChat() {
   return openNoticeRow(ui.mode === 'merged' ? (noticeAll.value[0]?.key ?? '') : '')
 }
 
-// 群組裡點成員（#1515）：用成員的夥伴代號換成一對一夥伴 id，在夥伴名單裡就照從名單點進去一樣開（整合模式開分頁、分離模式開視窗）；找不到回 false（畫面自己說明）
 export function openMember(key, partnerId) {
   const id = memberFriendId(key, partnerId, core.friends)
   if (!id) return false
+  if (ui.mode === 'merged') narrowBack.jump(ui.active, id)
   void openChat(id)
   return true
 }
+setChatBack(id => {
+  if (!ui.tabs.includes(id)) return false
+  activateTab(id)
+  return true
+})
 export async function openChat(id) {
   if (isRoomChat(id)) return openRoomChat(id)
   if (id === NOTICE_ID || id === NOTICE_TAB) return openNoticeFromChat()
   if (String(id).startsWith('pending:')) return openPendingChat(id)
   const f = core.friends.get(id); if (!f) return
+  core.trimOlder(id)
   core.markRead(id)
-  void core.syncHistory(id)   // 打開對話：向後台補這位夥伴的往來（以後台為準；失敗就用本機快取）
-  if (ui.mode === 'merged') {   // 整合模式：在右邊開分頁（或切過去），不開新視窗
+  void core.syncHistory(id)
+  if (ui.mode === 'merged') {
     Object.assign(ui, openChatTab(ui, id, ui.pinnedChat))
-    enterChatPane()   // 窄視窗只顯示一個窗格時：點了就切到右邊（即使那個分頁本來就開著、active 沒變），並推一筆瀏覽記錄讓系統返回退回名單
+    enterChatPane()
     pushLog(id)
     await shellApi.showMain()
     sync()
@@ -253,15 +264,14 @@ watch(launchPending, (list, before) => {
   sync()
 })
 
-// 指引、設定的聊天窗（跟 openChat 同一套）：整合模式＝右邊開（或換內容並切到）那個分頁；分離模式＝開（或叫出）那扇視窗並換內容
 export async function openPanel(kind, key) {
   if (!panelItem(kind, key)) return
-  if (kind === 'setting') key = normalizeCatKey(key)   // 舊的 accounts 併進 devices
+  if (kind === 'setting') key = normalizeCatKey(key)
   ui.panel[kind] = key
-  if (kind === 'setting' && key === 'devices') void replacePace.wake()   // 打開設備頁（新設備卡片在這裡）立刻補查（#2161）
+  if (kind === 'setting' && key === 'devices') { void replacePace.wake(); void launchersPace.wake() }
   if (ui.mode === 'merged') {
     Object.assign(ui, openChatTab(ui, panelTabId(kind), ui.pinnedChat))
-    enterChatPane()   // 窄視窗只顯示一個窗格時：點了就切到右邊（即使那個分頁本來就開著、active 沒變），並推一筆瀏覽記錄讓系統返回退回名單
+    enterChatPane()
     await shellApi.showMain()
     sync()
     return
@@ -275,11 +285,9 @@ export async function closePanel(kind) {
   else await windowApi.closePanels(kind)
 }
 
-// 對話視窗的指令
 core.hub.on('asn:cmd', async c => {
-  if (c.op === 'hello') { sync(); emit('asn:avatars', avatars.value); pushLog(c.id); core.markRead(c.id) }
+  if (c.op === 'hello') { sync(); emit('asn:avatars', avatars.value); core.trimOlder(c.id); pushLog(c.id); core.markRead(c.id) }
   else if (c.op === 'read') core.markRead(c.id)
-  // 大頭貼欄被視窗太窄自動收起而鎖定時不改（#1293；setup 裡的 sideLocked 在這裡拿不到，用同一個判斷式現算）
   else if (c.op === 'dp') { if (sideAutoFolded({ mode: ui.mode, width: win.width, collapsed: ui.collapsed })) return; ui.collapsed = toggleCollapsed(ui.collapsed) }
   else if (c.op === 'send') {
     if (isRoomChat(c.id)) { await hub.post(roomIdOf(c.id), c.text, { replySeq: c.replySeq }); pushLog(c.id) }
@@ -288,26 +296,23 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'group-menu') await openGroupMenu(c.id, c.what)
   else if (c.op === 'group-decide') await decideCard(c.id, c.cardId, c.approve === true)
   else if (c.op === 'nudge') { if (!isRoomChat(c.id)) await core.nudge(c.id) }
-  else if (c.op === 'bar-record') { if (!isRoomChat(c.id)) core.addBarRecord(c.id, c.text, c.rid, c.look) }   // 對話視窗底部那一條要留的記錄：寫進這位夥伴對話尾端
-  else if (c.op === 'forget') core.forgetFriend({ id: c.id })   // 對話視窗封存時後台查不到那位（#2852）
+  else if (c.op === 'bar-record') { if (!isRoomChat(c.id)) core.addBarRecord(c.id, c.text, c.rid, c.look) }
+  else if (c.op === 'forget') core.forgetFriend({ id: c.id })
   else if (c.op === 'attach') await sendAttachTo(c.id, c.photo, c.caption, r => { if (c.token) emit('asn:attach-done', { id: c.id, token: c.token, ...r }) })
-  else if (c.op === 'viewed-stop') { if (typeof c.id === 'string' && c.id) await stopBeingViewed(c.id) }   // 獨立對話視窗：本人在這台切到那位夥伴的「終端」，請名單視窗結束別台的連線（跟整合模式的分頁同一條路）
-  else if (c.op === 'open-chat') { if (typeof c.id === 'string' && core.friends.has(c.id)) await openChat(c.id) }   // 分離模式的對話視窗點了群組成員（#1515）；id 已在對話視窗換好，這裡再確認在名單裡
-  else if (c.op === 'older') { const r = await loadOlder(c.id, Number.isInteger(c.toSeq) ? { toSeq: c.toSeq } : undefined); emit('asn:older', { id: c.id, ...r }) }
+  else if (c.op === 'viewed-stop') { if (typeof c.id === 'string' && c.id) await stopBeingViewed(c.id) }
+  else if (c.op === 'open-chat') { if (typeof c.id === 'string' && core.friends.has(c.id)) await openChat(c.id) }
+  else if (c.op === 'older') { const r = await loadOlder(c.id, Number.isInteger(c.toSeq) ? { toSeq: c.toSeq } : c.trim === true ? { trim: true } : undefined); emit('asn:older', { id: c.id, ...r }) }
 })
-await core.hub.ready()   // 這個接收處註冊完才往下走（第一扇對話視窗的 hello 不能比它早到）
+await core.hub.ready()
 const sendTo = async (id, text, opts) => { const r = await core.send(id, text, opts); if (!r.ok) console.info('[ASN] send failed', r.error) }
-// 對話窗的送出：群組走群組發言（本人簽章），其餘照舊寄信給夥伴
 export const sendMsg = async (id, text, opts) => {
   if (isRoomChat(id)) { await hub.post(roomIdOf(id), text, { replySeq: opts?.replySeq }); pushLog(id); return }
   await sendTo(id, text, opts)
 }
 export const nudgeTo = id => (isRoomChat(id) ? undefined : core.nudge(id))
-// 對話底部那一條要留的記錄（整合模式的對話分頁）：e＝{ friendId, text, tone, key }；群組沒有這種記錄
 export const addBarRecord = e => (isRoomChat(e?.friendId) ? false : core.addBarRecord(e?.friendId, e?.text, e?.rid, e?.look))
-// 送一張附件；done（選填）收 { ok, error }：對話框一次選多張時，等這張的結果再送下一張（#1497）。流程跟手機共用（lib/photo/attach-send.mjs），群組送完這邊重畫那個房間
 export const sendAttachTo = createSendAttachTo({ hub, getCore: () => core, afterRoomPost: pushLog })
-export const activateTab = id => { ui.active = id; if (id === panelTabId('setting') && ui.panel.setting === 'devices') void replacePace.wake(); core.markRead(id); sync(); if (isRoomChat(id) && openedRooms.has(id)) { void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() }); void hub.loadCards(roomIdOf(id), 'activateTab') } }   // 指引、設定的分頁 id 不是好友，markRead 會直接略過；切到群組分頁＝現在看著它，有未讀就標已讀
+export const activateTab = id => { ui.active = id; if (id === panelTabId('setting') && ui.panel.setting === 'devices') { void replacePace.wake(); void launchersPace.wake() }; core.markRead(id); sync(); if (isRoomChat(id) && openedRooms.has(id)) { void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() }); void hub.loadCards(roomIdOf(id), 'activateTab') } }
 export const closeOneChatTab = id => { Object.assign(ui, closeChatTab(ui, id)); if (ui.active) core.markRead(ui.active); sync() }
 export const applyChatTabClose = patch => { Object.assign(ui, patch); if (ui.active) core.markRead(ui.active); sync() }
 

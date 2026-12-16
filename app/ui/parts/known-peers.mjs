@@ -95,7 +95,7 @@ export const AsnPeerVerify = {
   },
   emits: ['method-close', 'fp-start', 'pick-instead', 'fp-end', 'fp-scan', 'fp-retry', 'choose', 'sheet-close'],
   template: `<div class="m-ops" v-if="vp.method && vp.cur && !vp.sheet && fs.phase === 'idle'" @click.self="$emit('method-close')">
-      <section class="m-ops-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="title">
+      <section class="m-ops-panel" role="dialog" aria-modal="true" :aria-label="title">
         <h2 class="m-ops-h">{{ title }}</h2>
         <p class="m-note m-peer-body">{{ texts.methodBody }}</p>
         <button type="button" class="m-btn m-btn-big m-fps-go" :disabled="vp.busy" @click="$emit('fp-start')">{{ texts.scanButton }}</button>
@@ -104,7 +104,7 @@ export const AsnPeerVerify = {
       </section>
     </div>
     <div class="m-ops" v-if="vp.method && vp.cur && !vp.sheet && fs.phase !== 'idle'">
-      <section :class="['m-ops-panel', 'm-fps', 'm-fps-' + fs.phase]" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="title">
+      <section :class="['m-ops-panel', 'm-fps', 'm-fps-' + fs.phase]" role="dialog" aria-modal="true" :aria-label="title">
         <h2 class="m-ops-h">{{ title }}</h2>
         <template v-if="fs.phase === 'wait'">
           <span class="m-fps-spin" aria-hidden="true"></span>
@@ -134,7 +134,7 @@ export const AsnPeerVerify = {
       </section>
     </div>
     <div class="m-ops" v-if="vp.sheet && vp.cur && vp.ch" @click.self="$emit('sheet-close')">
-      <section class="m-ops-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="title">
+      <section class="m-ops-panel" role="dialog" aria-modal="true" :aria-label="title">
         <h2 class="m-ops-h">{{ title }}</h2>
         <p class="m-note m-peer-body">{{ body }}</p>
         <p class="m-err" v-if="vp.error" role="alert">{{ vp.error }}</p>

@@ -179,7 +179,7 @@ test('#3090 畫面：大手只在有顏色時出現，紅的帶 is-danger', asyn
 })
 
 test('#3090 手機與電腦的名單每一列都放了大手（夥伴分頁與對話分頁）', () => {
-  for (const page of ['m/m', 'list/list']) {
+  for (const page of ['list/list']) {
     const html = read(`../../ui/pages/${page}.html`)
     assert.equal(html.includes('<asn-wait-hand :tone="handOf(c)">'), true, `${page} 夥伴列`)
     assert.equal(html.includes('<asn-wait-hand :tone="handOf(x.friend)">'), true, `${page} 對話列`)

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { GIVE_UP_MS, PENDING_WAIT_MS, POLL_FAIL_MAX, POLL_MS, SETUP_TEXT, setupErrorText, setupLeadOf, setupStateOf, setupStep, setupView } from '../../ui/lib/mobile/mobile-setup.mjs'
-import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { srcModule } from '../helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -60,16 +60,6 @@ test('等不到：剛送出還沒寫進去就繼續等；看過後來不見＝�
 
 test('每 5 秒查一次', () => {
   assert.equal(POLL_MS, 5000)
-})
-
-test('#1860／#2557 手機的入口：「安裝並登入」只進確認；「重新登入」（引導卡、帳號頁設備列、設備細部頁那一列）都開同一個抽屜', () => {
-  const html = read('ui/pages/m/m.html')
-  assert.ok(!html.includes('showSetupButton') && !html.includes('showReloginButton'), '詳情裡的按鈕判斷拿掉了')
-  assert.equal((html.match(/setupAsk\(/g) ?? []).length, 0, '畫面樣板不直接開確認')
-  const js = jsSource('ui/pages/m/m.js')
-  assert.ok(js.includes('openRelogin(d.key)') && js.includes('setupAsk(d.key)'), '新電腦引導卡的動作')
-  assert.ok(js.includes("if (b.state === 'relogin') openRelogin(b.node, account)"), '帳號頁設備列的重新登入')
-  assert.doesNotMatch(js, /setupAsk\([^)]*relogin/, '沒有第二條重新登入的路')
 })
 
 test('重新登入 Claude（#1512 C）：只看那台回報登入失效，不受安裝入口的總開關影響；這只是入口，放不放行由那台電腦決定', async () => {
@@ -148,28 +138,8 @@ test('後台回已經有進行中的要求：明說，再顯示它的狀態', ()
   for (const r of [{ ok: true, already: false }, { ok: true }, null, undefined, { already: 'true' }]) assert.equal(setupLeadOf(r), '', JSON.stringify(r))
 })
 
-test('失敗要醒目：結果用 role="alert"，失敗時把設備卡捲到看得見；安裝不帶 mode；進行中的說明在畫面上', () => {
-  const js = jsSource('ui/pages/m/m.js'), html = read('ui/pages/m/m.html')
-  const fin = js.slice(js.indexOf('const setupShowFailure'), js.indexOf('const setupNo'))
-  assert.ok(fin.includes('scrollIntoView') && fin.includes('if (!ok) setupShowFailure()'), '失敗才捲動')
-  const yes = js.slice(js.indexOf('const setupYes'), js.indexOf('const setupClose'))
-  assert.ok(yes.includes('mobileSetupApi.remoteRequest(node, false)') && read('ui/lib/core/tauri.mjs').includes("call('setup_remote_request', relogin === true ? { node, mode: 'relogin' } : { node })"), '安裝的呼叫維持原樣，只有重新登入多帶 mode（指令名與形狀在出口，#2106 ⑪）')
-  assert.ok(yes.includes('return setupFinish(setupErrorText(e), false)'), '送不出去也是醒目的失敗')
-  const poll = js.slice(js.indexOf('const setupPoll'), js.indexOf('const setupYes'))
-  assert.ok(!poll.includes('catch { return }'), '輪詢出錯不再靜默吞掉')
-  assert.ok(poll.includes('setupStep('))
-})
-
 test('接線守門：先確認才送出、送出只在「確認安裝」、離開頁面就停止輪詢、手機註冊了兩個指令、文字是人話', () => {
-  const js = jsSource('ui/pages/m/m.js'), html = read('ui/pages/m/m.html'), lib = srcModule('lib.rs'), acct = read('src-tauri/src/accounts/account.rs')
-  assert.match(js, /const setupAsk = node => \{ setupReset\(\); Object\.assign\(setupSt, \{ node, stage: 'confirm' \}\) \}/, '按鈕只進確認，不送出')
-  const calls = js.match(/mobileSetupApi\.remoteRequest\(/g) ?? []
-  assert.equal(calls.length, 1, '只有一處送出')
-  const yes = js.slice(js.indexOf('const setupYes'), js.indexOf('const setupClose'))
-  assert.ok(yes.includes("if (setupSt.stage !== 'confirm') return") && yes.includes('mobileSetupApi.remoteRequest(node, false)'), '送出只在確認階段')
-  assert.match(js, /setInterval\(\(\) => void setupPoll\(\), SETUP_POLL_MS\)/)
-  assert.match(js, /acctEpoch\+\+; setupReset\(\)/, '離開設備頁就停止輪詢')
-  assert.match(js, /if \(row\.action === 'install'\) setupAsk\(d\.key\)/, '「安裝並登入」只從新電腦引導卡進確認（#1860：詳情沒有帳號區了）')
+  const lib = srcModule('lib.rs'), acct = read('src-tauri/src/accounts/account.rs')
   const phone = lib.slice(lib.indexOf('#[cfg(not(desktop))]'), lib.indexOf('let builder = builder\n        .setup'))
   assert.ok(phone.includes('account::setup_remote_request') && phone.includes('account::setup_remote_status'), '手機的指令清單要有')
   for (const t of Object.values(SETUP_TEXT).map(x => (typeof x === 'function' ? x('示範電腦') : x))) assert.doesNotMatch(t, /setup|install|asn_|https?:\/\//i, t)

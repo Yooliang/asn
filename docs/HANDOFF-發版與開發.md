@@ -20,8 +20,8 @@
 1. 合併已核可的 PR（`git fetch origin pull/N/head:prN`，核對 SHA，`git merge --no-ff`），跑 `npm test`（前端）與 `cd src-tauri && cargo test --lib`（Rust）。前端有 2 項「缺口」測試（Codex／pi 能關閉）一直是紅的，是刻意標記的缺口，不是你弄壞的。
 2. `npm run release -- --notes "<中文更新說明>"`（桌面版；會自動升版號、打包、簽章）。如果手機端有改，再跑 `npm run release:play -- --upload`（安卓需要環境變數：`JAVA_HOME`＝Android Studio 的 jbr、`ANDROID_HOME`＝Sdk、`NDK_HOME`＝Sdk\ndk\28.2.13676358）。
    - 版號改了以後、推任何東西之前，再跑一次 `npm test`。main 的 CI 測的是舊版號，看不到版號本身造成的紅（0.2.0 踩過：changelog 測試只認 0.1.x，安裝檔發了才發現合回 main 的 PR 紅了）。要換次版號（例如 0.2.x → 0.3.0）時，先用 `node ../release/bump.mjs minor` 改版號，再跑 `npm run release -- --no-bump --notes "…"`。
-3. 官網內容：藍圖、待辦、支援總表、發版與會議記錄都在資料庫（`public.asn_site_*`，寫法見 `site/README.md`），**發版不用再改官網頁面**。發完用 `asn-cli site release --version <版本> --date <YYYY-MM-DD> --commit <短碼> --item "…" --platform 官網 --platform 家用機` 加這一版，再用 `asn-cli site item --key <項目代號> --status released --version <版本>` 把待辦的狀態更新（`npm run release` 結束時會印出這行指令；用法見 `site/README.md`）。只有在官網寫入名單（`relay.site_writers`，以帳號／租戶為單位）上的帳號能寫，名單要有專案負責人的租戶。支援總表這一期還沒有指令，仍由維護者下 SQL。只有改了選單或版面才需要 `node site/make-layout.mjs` 與 `node --test supabase/test/site_layout.test.mjs`。
-4. 提交版本檔與 `site/public/update/*`，推上去。官網檔進 main 之後，`site-deploy` 流程（`.github/workflows/site-deploy.yml`）會自動部署並做線上核對，不用再手動 `firebase deploy`。跑完用 `curl https://myasn.app/update/latest.json` 確認版本（舊網域同路徑並存）；部署或核對失敗怎麼重跑看 [自動發佈運行手冊](release/自動發佈運行手冊.md) 第 10 節；緊急手動部署的前提看 `site/README.md` 的「部署」一節。
+3. 官網內容：藍圖、待辦、支援總表、發版與會議記錄都在資料庫（`public.asn_site_*`，寫法見 `site_official/README.md`），**發版不用再改官網頁面**。發完用 `asn-cli site release --version <版本> --date <YYYY-MM-DD> --commit <短碼> --item "…" --platform 官網 --platform 家用機` 加這一版，再用 `asn-cli site item --key <項目代號> --status released --version <版本>` 把待辦的狀態更新（`npm run release` 結束時會印出這行指令；用法見 `site_official/README.md`）。只有在官網寫入名單（`relay.site_writers`，以帳號／租戶為單位）上的帳號能寫，名單要有專案負責人的租戶。支援總表這一期還沒有指令，仍由維護者下 SQL。只有改了選單或版面才需要 `node site_official/make-layout.mjs` 與 `node --test supabase/test/site_layout.test.mjs`。
+4. 提交版本檔與 `site_official/public/update/*`，推上去。官網檔進 main 之後，`site-deploy` 流程（`.github/workflows/site-deploy.yml`）會自動部署並做線上核對，不用再手動 `firebase deploy`。跑完用 `curl https://myasn.app/update/latest.json` 確認版本（舊網域同路徑並存）；部署或核對失敗怎麼重跑看 [自動發佈運行手冊](release/自動發佈運行手冊.md) 第 10 節；緊急手動部署的前提看 `site_official/README.md` 的「部署」一節。
 5. 在自己這台安裝：先**只關自己記下的 ASN 程序**，再 `MSYS_NO_PATHCONV=1 ./ASN_<版本>_x64-setup.exe /S`（Git Bash 會把 `/S` 當路徑，必須加那個環境變數），然後用 PowerShell `Start-Process "$env:LOCALAPPDATA\ASN\asn.exe"` 啟動。
 6. 在群組貼：版本、主線 commit、合併了哪些 PR（含 SHA）、測試數、沒驗證的事。
 
@@ -30,7 +30,7 @@
 - **`bump.mjs` 不改 `Cargo.lock`，CI 的 `bridge-check` 用 `cargo check --locked`**：先提交版本號再跑 CI 時，`Cargo.lock` 裡 `asn` 那段的版本要一起改。平常的發版流程是打包時順便更新 lock，再一起提交，所以不會碰到。
 - Play 更新說明上限 500 字：`releaseNotes` 取 CHANGELOG 最新一段，超過就截在整條結尾，後面看不到，所以最重要的限制要放第一條。電腦版的更新說明不截斷。
 - **Play 的 versionCode**（0.2.6 起）：`release:play` 自己算＝（主×1000000＋次×1000＋修訂）×10＋尾數，正式版尾數 1、`--test` 測試版 0、`--reissue=N` 重出同一版 2～9；用 `--config` 帶給 tauri，不改 tauri.conf.json。加 `--upload` 時建置前先查 Play 上最大的 versionCode，不比它大就停。舊規則最大用到 2006（0.2.6 測試版）。
-- `release` 會依 `package.json` 升版；如果合併後又要補東西，先 `git checkout -- relay site/public` 還原版本檔再重跑，不然會跳版。
+- `release` 會依 `package.json` 升版；如果合併後又要補東西，先 `git checkout -- relay site_official/public` 還原版本檔再重跑，不然會跳版。
 - **用 `cargo build` 編測試版（沒走 `npm run build`）要先在 `app` 跑 `npm install` 與 `node ../release/prep.mjs`**：`ui/vendor/`（Vue、DiceBear 的打包檔）在 `.gitignore`，新的 checkout／工作樹沒有它，只有 `tauri build` 的 `beforeBuildCommand` 會自動跑 prep。沒跑的話畫面沒有 Vue，整頁會是沒編譯的 `{{ … }}`（2026-11-05 在 30家用 踩到）。編完先看 `ui/vendor/vue.global.prod.js` 在不在；改了 `ui/` 之後 cargo 會不會重新打包畫面我沒驗證過；保險做法是先 `touch src-tauri/src/lib.rs` 再編（我每次都這樣做，沒有比較過不做的結果）。
 - 測試用 `CARGO_TARGET_DIR=<共用的 target 資料夾>`（共用編譯快取，快很多）。
 - 新增 `Command::new` 一定要 `.no_window()`（有守門測試），電腦版專用模組要掛 `#[cfg(desktop)]`（安卓建置會壞，我犯過）。
@@ -56,7 +56,7 @@
 - 前提：同一版的電腦版已用 `v<版本>` 發好（Release 已公開、官網 latest.json 已是這一版）。在 main 上打 `linux-v<版本>` 標籤並推上去，CI（`asn-release-linux.yml`）建 .deb 與 .AppImage（`linux`）和兩個架構的無視窗橋 `asn-bridge`（`linux-bridge`），由 `attest-linux` 併成 artifact `asn-linux-unsigned`（保留 14 天）並做來源證明。
 - CI 全綠後，在發版機器（HEAD 要在最新 origin/main、工作樹完全乾淨）跑 `node release/local_sign_publish.mjs --platform linux --tag linux-v<版本> --room <群組代號>`；先加 `--dry-run` 演練：只到簽章與驗簽，產物寫暫存資料夾，不發布。
 - 腳本做的事：同電腦版的來源綁定與簽章前檢查 → 用同一把更新金鑰簽 AppImage 與兩個 asn-bridge → 驗簽＋反向驗證 → 把 deb、AppImage、兩個 asn-bridge 與各自的 .sig **附加**到既有的 `v<版本>` Release（Release 已公開是預期；同名檔內容一致就不重傳、不同就停，不覆蓋）→ latest.json 只新增 `linux-x86_64`（電腦版項不動）、首頁下載區加 Linux 連結 → 網站檔推主線 → firebase 部署 → 線上核對。不寫官網版本紀錄（電腦版已寫）。同電腦版：這裡的 firebase 部署與線上核對現況仍在本機跑，「網站檔推主線」之後 `site-deploy` 流程也部署核對一次，本機部署隨 #2022 的 2022-8 拆掉。
-- 檔名固定 `ASN_<版本>_amd64.AppImage`／`.deb`；無視窗橋是 `asn-bridge_<版本>_linux_x86_64`／`_aarch64`（靜態執行檔，只掛在 Release 上，不進 latest.json 與首頁）；官網路徑 `/update/ASN_<版本>_amd64.*` 由 `site/firebase.json` 302 轉到 Release。附加之後才失敗直接重跑：已附加且內容一致的檔不再上傳；內容不同會停，先人工確認 Release 上的檔再決定。
+- 檔名固定 `ASN_<版本>_amd64.AppImage`／`.deb`；無視窗橋是 `asn-bridge_<版本>_linux_x86_64`／`_aarch64`（靜態執行檔，只掛在 Release 上，不進 latest.json 與首頁）；官網路徑 `/update/ASN_<版本>_amd64.*` 由 `site_official/firebase.json` 302 轉到 Release。附加之後才失敗直接重跑：已附加且內容一致的檔不再上傳；內容不同會停，先人工確認 Release 上的檔再決定。
 
 **失敗處理（規格 2.6）**
 - **標籤打了之後要改任何東西，就必須 bump 版本、重打新標籤**（失敗就丟掉版號提交重來）：versionCode 已存在時預檢必然失敗，同一版不能再來。

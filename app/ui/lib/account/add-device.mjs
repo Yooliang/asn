@@ -1,8 +1,9 @@
 import { RELAY_URL } from '../../vendor/relay-url.mjs'
+import { ADD_BUTTON_TEXT } from './account-roster.mjs'
 import { copyText, readClipboard } from '../rooms/groups.mjs'
 import { authApi, linkApi } from '../core/tauri.mjs'
 import { CLOUD_SKILL_URL, cleanName, cloudErrorText, DEFAULT_NAME, joined, KEY_ENV, rowsFromList } from './cloud-invite.mjs'
-import { CLAIM_TEXT, backKey, claimCodeOf, cleanBind, emptyBoxes, hasClaimCode, putChars } from './cloud-claim.mjs'
+import { CLAIM_TEXT, backKey, claimCodeOf, claimMismatch, cleanBind, cleanVendor, emptyBoxes, hasClaimCode, putChars, sameAccount } from './cloud-claim.mjs'
 import { NEED_NAME_TEXT, STALE_CODE, UNKNOWN_KIND_TEXT, approveLabel, confirmLine, describeRequest, doneText, readPeekBody, replaceWarning } from './host-approve.mjs'
 
 export const DOWNLOAD_URL = 'https://www.myasn.app'
@@ -12,8 +13,9 @@ export const PASSWORD_PASTE = `請閱讀並照著做：${CLOUD_SKILL_URL}\nASN �
 const SAFETY = '設備碼 10 分鐘內有效、只能用一次。只輸入你剛剛自己申請拿到的設備碼，別人傳給你的不要輸入。'
 
 export const ADD_TEXT = Object.freeze({
-  buttons: Object.freeze({ pc: '＋一般設備', agent: '＋雲端代理', host: '＋雲端設備' }),
+  buttons: Object.freeze({ ...ADD_BUTTON_TEXT, host: '＋雲端設備' }),
   back: '← 設備',
+  backAccounts: '← 帳號',
   titles: Object.freeze({ pc: '一般設備', agent: '雲端代理', host: '雲端設備', code: '輸入設備碼', joined: '輸入設備碼' }),
   pcLead: '在那台電腦或手機安裝 ASN，用同一個帳號登入，它就會出現在設備清單。',
   pcSupport: '支援 Windows、Linux、Android。',
@@ -73,7 +75,7 @@ export const ADD_TEXT = Object.freeze({
 })
 
 const blank = () => ({
-  page: '', way: 'code', from: 'agent', bind: null, copied: '', note: '',
+  page: '', way: 'code', from: 'agent', bind: null, vendor: '', copied: '', note: '',
   boxes: emptyBoxes(), focus: 0, checking: false, req: null, name: '', nodeId: '', account: null, msg: '',
   secret: null, reveal: false, joinedText: '',
 })
@@ -90,10 +92,11 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
   const reset = () => { ask++; epoch++; failed.clear(); Object.assign(s, blank()) }
   const clearCode = msg => { ask++; failed.clear(); Object.assign(s, { boxes: emptyBoxes(), focus: 0, checking: false, req: null, name: '', nodeId: '', msg }) }
 
-  function start(page, { bind } = {}) {
+  function start(page, { bind, vendor } = {}) {
     reset()
     s.listMsg = ''
     s.bind = cleanBind(bind)
+    s.vendor = s.bind?.vendor ?? cleanVendor(vendor)
     s.account = s.bind
     s.from = page === 'host' ? 'host' : 'agent'
     s.page = page
@@ -167,7 +170,7 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
       s.checking = false
       s.name = res.name ?? ''
       s.nodeId = ''
-      s.account = res.cloud ? s.bind : null
+      s.account = res.cloud ? (s.bind ?? res.claimed ?? null) : null
       s.req = { ...res, code, at: now() }
     } catch (e) {
       if (mine !== ask) return
@@ -210,7 +213,7 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
     input(s.focus, text)
   }
 
-  const description = () => (s.req ? describeRequest(s.req, now(), ADD_TEXT.done) : '')
+  const description = () => (s.req ? describeRequest(s.req, now(), ADD_TEXT.done, Boolean(s.account)) : '')
   const bindNote = () => confirmLine(s.req)
   const warning = () => replaceWarning(s.req)
   const confirmLabel = () => approveLabel(s.req) || ADD_TEXT.done
@@ -221,6 +224,8 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
     const bind = seen.bind === true
     const name = bind ? '' : cleanName(s.name)
     if (!bind && !name) { s.msg = NEED_NAME_TEXT; return }
+    if (seen.cloud && claimMismatch(s.bind, s.vendor, seen.claimed)) { s.msg = CLAIM_TEXT.mismatch; return }
+    if (seen.cloud && seen.claimed && s.account && !sameAccount(s.account, seen.claimed)) { s.msg = CLAIM_TEXT.mismatch; return }
     const account = seen.cloud ? s.account : null
     const nodeId = bind ? '' : String(s.nodeId).trim()
     const mine = ++ask
@@ -238,7 +243,8 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
       if (!again.ok) { clearCode(UNKNOWN_KIND_TEXT); return }
       const { name: seenLabel } = seen
       const { name: againLabel } = again
-      if (again.cloud !== seen.cloud || again.bind !== seen.bind || againLabel !== seenLabel || again.replacesKey !== seen.replacesKey) { clearCode(CLAIM_TEXT.changed); return }
+      const claimedChanged = Boolean(again.claimed) !== Boolean(seen.claimed) || (again.claimed && !sameAccount(again.claimed, seen.claimed))
+      if (again.cloud !== seen.cloud || again.bind !== seen.bind || againLabel !== seenLabel || again.replacesKey !== seen.replacesKey || claimedChanged || again.accountState !== seen.accountState) { clearCode(CLAIM_TEXT.changed); return }
       const r = account ? await api.claim(seen.code, name, account, nodeId) : await api.approve(seen.code, name, nodeId, bind)
       if (mine !== ask) return
       const done = { cloud: seen.cloud, bind, name: r?.name || name || seen.name || '', id: r?.id || nodeId }

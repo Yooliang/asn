@@ -15,6 +15,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.MediaStore
+import android.provider.Settings
 import android.util.Log
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
@@ -228,6 +229,19 @@ class AsnBridge(private val activity: MainActivity) {
   @JavascriptInterface fun callRequestMic() = activity.callVoice.requestMic()
   @JavascriptInterface fun callListen(names: String) = activity.callVoice.listen(names)
   @JavascriptInterface fun callListenSegmented(names: String) = activity.callVoice.listenSegmented(names)
+  @JavascriptInterface fun callListenLang(names: String, lang: String) = activity.callVoice.listen(names, lang)
+  @JavascriptInterface fun callListenSegmentedLang(names: String, lang: String) = activity.callVoice.listenSegmented(names, lang)
+  @JavascriptInterface fun callOpenMicSettings(): Boolean {
+    return try {
+      val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null))
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      activity.startActivity(intent)
+      true
+    } catch (e: Exception) {
+      warn("打開系統設定失敗", e)
+      false
+    }
+  }
   @JavascriptInterface fun callStopListen() = activity.callVoice.stopListen()
   @JavascriptInterface fun callSpeak(id: String, text: String) = activity.callVoice.speak(id, text)
   @JavascriptInterface fun callStopSpeak() = activity.callVoice.stopSpeak()

@@ -1,18 +1,3 @@
-// 官網部署前檢查（site/firebase.json 的 hosting.predeploy 會呼叫）。
-// 安裝檔（電腦版 exe、.sig、手機 APK）從 #1585 起不放官網：放在 GitHub Release v<版本>，官網的 update/ASN_<版本>_… 由 firebase.json 302 轉過去
-// （Firebase 免費方案不准再上傳新的 .exe）。所以這裡：
-//   1. 官網目錄的 update/ 底下不准有安裝檔（exe、sig、apk），有就擋：會被轉址蓋過、白佔空間，新的 exe 也上傳不了
-//   2. 這次的 update/latest.json、update/android.json 指的安裝檔，轉到 GitHub 之後真的下載得到：
-//      電腦版的 .sig 要等於 latest.json 裡的簽章、安裝檔要回 200；手機 APK 要回 200、大小等於 android.json 記的。下載不到就擋（不帶著壞連結部署）
-//   2b. 舊版安裝檔（release/legacy-installers.json 的 41 個）也要都在 GitHub 上：firebase.json 一部署，所有舊的 exe、sig、apk 連結都轉到 GitHub，
-//      還沒搬就全部 404。每個檔送一次 HEAD（跟著轉址走），全部 200、大小也對才放行；不然擋，請先跑 github_legacy --apply、--verify
-//   3. 下載區（download/downloads.json：收發室橋的 zip，不是安裝檔）照舊：Firebase 每次部署都把整個網站換成這台電腦上的內容，
-//      zip 不進 git，本機沒有就從線上目前的版本補上並核對，核對不符或下載失敗就擋
-// 安裝檔清單（update/latest.json、update/android.json）的網址一律要寫官網 update/ 底下（#1585 甲案：檔案放 GitHub Release，
-// 官網路徑由 firebase.json 轉址過去）。以前遇到別的主機會靜默略過、不補也不核對，等於帶著沒檢查的網址部署；現在直接擋下。
-// android.json 是歷史檔（官網 APK 已停發），但手機上裝著的舊版仍照自己的網址白名單檢查它，不合格會整份拒絕，所以規則照舊版固定住。
-// android.json 的 git 歷史改不了：歷史上有不合格的只記警告（skipped），不擋部署。下載區（downloads.json）本來就有別站的檔（SKILL.md），不在此限。
-// 用法：node release/site_predeploy.mjs [--site <site 資料夾>] [--base <網站網址>]
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
@@ -21,7 +6,7 @@ import { isMainScript } from '../build/lib/root.mjs'
 import { INSTALLER_FILE_RE, SITE_BASE as DEFAULT_BASE, SITE_UPDATE_OLD, githubUrl, githubUrlForSite, sha256 } from './github_release.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-export const DEFAULT_SITE = path.resolve(here, '..', 'site')
+export const DEFAULT_SITE = path.resolve(here, '..', 'site_official')
 
 const readJson = file => {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return null }

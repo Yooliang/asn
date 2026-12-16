@@ -192,7 +192,7 @@ export const taskmgrSnapshot = (now = Date.now()) => ({
 export const TASKMGR_PROBES = { taskmgr: { taskmgr: true } }
 export const DEVBTN_PROBES = { desktop: { devbtn: 'desktop' } }
 export const MPANE_PROBES = { single: { mpane: true, single: true }, double: { mpane: true, single: false } }
-export const MPANE_CHAT_PROBES = { single: { mpane: true, chat: true, single: true, folded: true }, double: { mpane: true, chat: true, single: false, folded: true }, wide: { mpane: true, chat: true, single: false, folded: false } }
+export const MPANE_CHAT_PROBES = { single: { mpane: true, chat: true, single: true, folded: true }, wide: { mpane: true, chat: true, single: false, folded: false } }
 export const DTABS_PROBE = { dtabs: true }
 export const SKIN_PROBE = { skinCheck: true }
 export const MENU_ICONS_PROBE = { menuIcons: true }

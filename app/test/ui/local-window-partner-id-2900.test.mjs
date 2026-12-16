@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { ActionBar } from '../../ui/lib/chat/actionbar.mjs'
-import { createModelSwitcher, MODEL_SWITCHING_TEXT } from '../../ui/lib/launch/model-switch.mjs'
+import { createModelSwitcher, MODEL_SWITCHING_PLUGIN_TEXT, MODEL_SWITCHING_TEXT } from '../../ui/lib/launch/model-switch.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 
@@ -91,6 +91,26 @@ test('#1763 功能列的切換模型框：切換中的句子跟清單頁那一�
     await click(m, m.findByText('Sonnet'))
     await click(m, m.findByText('關掉並切換', 'button', m.document.body))
     assert.ok(m.document.body.textContent.includes(MODEL_SWITCHING_TEXT), '切換中顯示共用的那一句')
+  } finally {
+    release?.({ ok: true })
+    await settle(m)
+    m.unmount()
+  }
+})
+
+test('#4126 功能列：有外掛的夥伴切換中，進度那一句不說會關窗', async () => {
+  let release
+  const sent = []
+  const a = { ...api(sent), modelSwitchQuery: command('query', sent, { ...QUERY_REPLY, viaPlugin: true }), modelSwitchRun: () => new Promise(done => { release = done }) }
+  const m = await bar(friend(), a)
+  try {
+    await click(m, m.find('[data-slot="model"]'))
+    await click(m, m.findByText('Sonnet'))
+    await click(m, m.findAll('.dlg button', m.document.body).find(b => b.textContent.trim() === '切換'))
+    const text = m.document.body.textContent
+    assert.ok(text.includes(MODEL_SWITCHING_PLUGIN_TEXT), '切換中顯示不關窗的那一句')
+    assert.ok(!text.includes(MODEL_SWITCHING_TEXT))
+    assert.ok(!text.includes('舊視窗關掉'))
   } finally {
     release?.({ ok: true })
     await settle(m)

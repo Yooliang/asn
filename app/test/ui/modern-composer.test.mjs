@@ -28,7 +28,7 @@ test('modern.css：膠囊（單列 52／手機 50、26／25px 圓角、#e6e4df �
   assert.match(blk, /\.compose-main \.composer\{display:contents\}/)
   assert.match(blk, /\.compose-main > \.toolbar\{display:none\}/)
   assert.match(blk, /\.compose-main > \.toolbar\.mc-open\{display:flex;/)
-  assert.match(blk, /\.composer \.composer-send\{[^}]*width:40px;height:40px[^}]*border-radius:50%[^}]*var\(--accent\)/)
+  assert.match(blk, /\.composer \.composer-send\{[^}]*width:max\(40px,var\(--btn-h,40px\)\);height:max\(40px,var\(--btn-h,40px\)\)[^}]*border-radius:50%[^}]*var\(--accent\)/)
   assert.ok(blk.includes('%23fff') && blk.includes('M12 19V5M6 11l6-6 6 6'), '白色向上箭頭')
 })
 

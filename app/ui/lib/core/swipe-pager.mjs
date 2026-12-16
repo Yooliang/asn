@@ -24,12 +24,12 @@ export function pagerShift(index, dx, count) {
   return dx
 }
 
-// 放開時吸附到哪一頁：拖過寬度的一定比例，或夠快（px/ms）
-export function swipeTarget({ index, dx, dt, width, count }) {
+export function swipeTarget({ index, dx, dt, width, count, loop = false }) {
   const v = dt > 0 ? Math.abs(dx) / dt : 0
   const far = Math.abs(dx) >= width * COMMIT_FRAC || (v >= COMMIT_VELOCITY && Math.abs(dx) >= 30)
   if (!far) return index
-  return Math.max(0, Math.min(count - 1, index + (dx < 0 ? 1 : -1)))
+  const to = index + (dx < 0 ? 1 : -1)
+  return loop ? to : Math.max(0, Math.min(count - 1, to))
 }
 
 export const SCROLLX_SELECTOR = '.md-tablewrap, .md-code, .wake-tags'
@@ -54,7 +54,7 @@ function elementAt(env, e, t) {
   }
 }
 
-export function createSwipePager({ state, index, count, commit, blocked = () => false, blockSelector = SWIPE_BLOCK_BASE, onLock = () => {}, now = () => Date.now(), env = browserEnv }) {
+export function createSwipePager({ state, index, count, commit, blocked = () => false, blockSelector = SWIPE_BLOCK_BASE, onLock = () => {}, now = () => Date.now(), env = browserEnv, loop = false }) {
   function start(e, mode) {
     state.mode = ''; state.locked = ''
     if (e.touches.length !== 1 || blocked()) return
@@ -80,13 +80,13 @@ export function createSwipePager({ state, index, count, commit, blocked = () => 
     }
     if (e.cancelable) e.preventDefault()
     state.dx = dx
-    state.shift = pagerShift(index(), dx, count())
+    state.shift = loop ? dx : pagerShift(index(), dx, count())
   }
   function end() {
     const { mode, locked, dx, t0, width } = state
     if (!mode || locked !== 'h') { state.mode = ''; state.locked = ''; state.dragging = false; return }
     state.dragging = false; state.locked = ''
-    const to = swipeTarget({ index: index(), dx, dt: now() - t0, width, count: count() })
+    const to = swipeTarget({ index: index(), dx, dt: now() - t0, width, count: count(), loop })
     state.shift = 0; state.mode = ''
     if (to !== index()) commit(to)
   }

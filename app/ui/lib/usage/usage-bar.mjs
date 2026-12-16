@@ -1,11 +1,6 @@
-// 用量列的畫面元件（#2708、#2731）：電腦（ChatPane 最底下那一條）與手機（同一條＋抽屜）共用，只換樣式（themes 的 .usage-*）。
-// 只顯示、只發事件：since（按重新起算）、recalc（按校準數字）、open（手機按條上任一處）；資料來自 usage-model.mjs 的 usageView，不碰網路。
-// 兩顆鈕（名字不能只差一個字）：「重新起算」＝旗子，從現在起重新累加，起算點存後台，電腦與手機都能按；「校準數字」＝請夥伴所在的電腦重讀對話記錄、重新加總，不動起算點。
-// 條上一律單列、沒有任何鈕、不寫起算日期（擁有者 12/5 晚間）；兩顆鈕都在按下去才看得到的明細裡：電腦是累積那格的明細浮層（停住會出現，按一下累積那格才釘住、裡面的鈕才按得到；點別處或按 Esc 才收），手機是抽屜。
-// 按了變灰的鈕（起算中、連不上、計算中、不在這台電腦）：不發事件，用共用的結果提示（畫面規範位置 D、showResult）說原因，手機沒有停住提示、不能靜默。
-// 條上只放圖示和數字，說明字放在 title、電腦的明細浮層與手機抽屜。圖示是內嵌 SVG，顏色跟著文字色（currentColor）。
 import { USAGE_TEXT } from './usage-model.mjs'
-import { showResult, AsnHoverTip, AsnHelp } from '../core/ui-kit.mjs'
+import { AsnHoverTip, AsnHelp } from '../core/ui-kit.mjs'
+import { usePaneTell } from '../chat/chatpane/pane-bar.mjs'
 
 const ICONS = {
   gauge: '<path d="M4.5 17a7.5 7.5 0 1 1 15 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 17l3.6-4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
@@ -24,8 +19,7 @@ export const UsageIcon = {
 }
 let tipSeq = 0
 const vendorIcon = a => (a?.vendor === 'claude' ? 'claude' : 'vendor')
-// 按了變灰的鈕要說的那一句：走結果提示，位置跟校準失敗的提示同一處（訊息區下緣、輸入區正上方，不蓋住按鈕）；回 true＝已說明，不發事件
-const explainBlocked = item => { if (!item?.disabled) return false; if (item.hint) showResult(item.hint.kind, item.hint.text, { at: 'chat' }); return true }
+const explainBlocked = (item, tell) => { if (!item?.disabled) return false; if (item.hint) tell('usage_hint_ok', { text: item.hint.text }); return true }
 
 export const UsageBar = {
   name: 'UsageBar',
@@ -37,17 +31,17 @@ export const UsageBar = {
   emits: ['since', 'recalc', 'open'],
   setup(props, { emit }) {
     const { ref } = globalThis.Vue
-    const dismissed = ref(false)   // 按過 Esc、滑鼠還停在累積格上：浮層先收著；滑鼠離開或再次取得焦點才解除
-    function onSince() { const b = props.view.since?.btn; if (b && !explainBlocked(b)) emit('since') }
+    const { tell } = usePaneTell()
+    const dismissed = ref(false)
+    function onSince() { const b = props.view.since?.btn; if (b && !explainBlocked(b, tell)) emit('since') }
     function onRecalc() {
       const r = props.view.recalc
-      if (!r || explainBlocked(r)) return
+      if (!r || explainBlocked(r, tell)) return
       emit('recalc')
     }
-    // 明細浮層靠累積那格的焦點留著（:focus-within），滑鼠停住（:hover）也會開；按 Esc 要真的收起來：放掉焦點，並加 is-dismissed 壓過 :hover（滑鼠移進來、離開、再次取得焦點都解除：點一下釘住、滑鼠移開再按 Esc 的情形，下次移上去就要出現）
     function onEsc(ev) { const root = ev.currentTarget; root.querySelector(':focus')?.blur?.(); root.blur?.(); dismissed.value = true }
     const onTap = () => { if (props.phone) emit('open') }
-    const uid = `hover-tip-${++tipSeq}`   // 停住提示的編號：元件用 aria-describedby 指向它，讀螢幕的人也聽得到
+    const uid = `hover-tip-${++tipSeq}`
     return { onSince, onRecalc, onEsc, dismissed, onTap, vendorIcon, USAGE_TEXT, uid }
   },
   template: `<div class="usage-bar" :class="[phone ? 'is-phone' : 'is-desk', view.mode === 'none' ? 'is-none' : '']" :role="phone ? 'button' : 'group'" :tabindex="phone ? 0 : null" :aria-label="phone ? USAGE_TEXT.sheetTitle + '，按一下看明細' : USAGE_TEXT.sheetTitle" @click="onTap" @keydown.enter.self.prevent="onTap" @keydown.space.self.prevent="onTap">

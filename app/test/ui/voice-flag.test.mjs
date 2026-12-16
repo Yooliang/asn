@@ -55,7 +55,4 @@ test('守門：通話兩條路徑（電腦、手機）都帶 voice 旗標；各�
   assert.match(jsSource('ui/pages/list/list.js'), /core\.send\(c\.id, c\.text, \{ voice: c\.voice === true \}\)/)
   assert.match(jsSource('ui/pages/list/list.js'), /const sendTo = async \(id, text, opts\) => \{ const r = await core\.send\(id, text, opts\)/)
   assert.match(read('pages/list/list.html'), /\(text, opts\) => sendTo\(t\.id, text, opts\)/)
-  assert.match(read('pages/m/m.html'), /\(text, opts\) => sendTo\(chatFriend\.id, text, opts\)/)
-  assert.match(jsSource('ui/pages/m/m.js'), /send: async \(text, opts\) => \{ const r = await core\.send\(lastChat\.value, text, opts\)/)
-  assert.match(jsSource('ui/pages/m/m.js'), /const sendTo = async \(id, text, opts\) =>/)
 })

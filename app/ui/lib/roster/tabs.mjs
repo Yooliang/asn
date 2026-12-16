@@ -96,10 +96,6 @@ export function deviceItems(friends, key, match = () => true) {
   return friends.filter(f => !isAsnWindow(f) && (f.node ?? '') === key && match(f)).sort((a, b) => rank(a.status) - rank(b.status) || a.nick.localeCompare(b.nick, 'zh-Hant'))
 }
 
-// ---------- 廣告：底部小輪播與整合模式「開始」頁的大幅輪播共用這份資料。自家產品宣傳＋一則招租，輪播。不用任何 AdSense 或外部廣告程式碼 ----------
-// 平常從官網 site/public/ads.json 線上抓（Rust 的 ads_fetch）；下面這份是打包備用，抓不到時才用，key 集合要跟 ads.json 一致（有守門測試）。
-// 可點的網址只准 https 且網域在 Rust 端 ads.rs 的 ALLOWED_HOSTS 內。政見追蹤那一則的文案出自該專案的 README（政見追蹤平台、每筆都附來源網址）。
-// 招租的聯絡方式還沒給：AD_CONTACT_URL 是空字串時，招租那則照常輪播顯示，但按鈕不可點、不會開任何網址。
 export const AD_CONTACT_URL = ''
 export const ADS = [
   { key: 'cloud-agent', badge: 'TIP', title: '邀請你的雲端代理', sub: '把雲端上的 AI 夥伴加成好友', cta: '', url: '', hue: 205 },
@@ -129,14 +125,11 @@ export function openAdWith(ad, open) {
   return true
 }
 
-// ---------- 設備頁裡的分組 ----------
-// mode＝'status'：待處理／忙碌／活躍／閒置／離線（#3293，statusGroupOf；未讀那組在 unread-group.mjs 接在待處理後面）；mode＝'engine'：Claude／Gemini／Grok…（沒回報類型的歸「其他」，排最後）。空的組不列。
 const STATUS_GROUPS = STATUS_GROUP_LEVELS
 const ENGINE_ORDER = ['claude', 'gemini', 'grok', 'codex', 'deepseek', 'minimax', 'muse']
+export const ENGINE_GROUP_KEYS = Object.freeze([...ENGINE_ORDER, 'other'])
 const ENGINE_LABEL = { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', codex: 'Codex', deepseek: 'DeepSeek', minimax: 'MiniMax', muse: 'Muse', aegis: 'Aegis', gpt: 'GPT', acp: 'ACP', asn: 'ASN', pi: 'Pi' }
-// 節點回報的 kind 只有這幾個值可以拿來推斷廠商；'other' 不採用
 const KIND_VENDORS = ['claude', 'gpt', 'gemini', 'grok']
-// 廠商：好友自己回報的 engine 優先；沒回報（null）就用所在節點的 kind（claude／gpt／gemini／grok）；都沒有＝其他
 export const engineKey = f => {
   const e = String(f?.engine ?? '').trim().toLowerCase()
   if (e) return e

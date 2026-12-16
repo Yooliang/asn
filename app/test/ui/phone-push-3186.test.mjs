@@ -186,16 +186,11 @@ test('#3186 前景回報：第二次綁定記一行', () => {
   assert.equal(logged.length, 1)
 })
 
-test('#3186 舊手機頁登出沒成功，也把推播打開', () => {
-  const read = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8')
-  assert.match(read('pages/m/m.js'), /await authApi\.logout\(\); location\.reload\(\) \} catch \(e\) \{ push\?\.resume\(\);/)
-})
-
 test('#3186 兩個登出入口都帶著解除登記；舊手機頁和清單頁共用前景回報', () => {
   const read = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8')
   assert.match(read('lib/settings/settings-panel.mjs'), /<logout-panel [^>]*:before-logout="st\.releasePush"/)
   assert.match(read('lib/roster/narrow-profile.mjs'), /<logout-panel [^>]*:before-logout="st\.releasePush"/)
   assert.match(read('pages/list/list.js'), /releasePush: phonePush\?\.release/)
-  assert.match(read('pages/m/boot.mjs'), /startForegroundReport\(tellFg\)/)
-  assert.doesNotMatch(read('pages/m/boot.mjs'), /__asnFgEvent =|FG_RENEW_MS =/, '舊頁不留自己那一份')
+  assert.match(read('pages/list/phone-push.mjs'), /startForegroundReport\(tell, env\)/)
+  assert.doesNotMatch(read('pages/list/phone-push.mjs'), /__asnFgEvent =|FG_RENEW_MS =/, '清單頁不留自己那一份')
 })

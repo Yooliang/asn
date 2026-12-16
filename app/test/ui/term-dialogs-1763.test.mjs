@@ -154,7 +154,7 @@ const paneRow = (over = {}) => ({ id: '4', adopted: false, answerUnlocked: false
 test('#1763 R4d 終端分頁掛的三個標籤都有註冊元件，接上原本那幾支動作', () => {
   const read = name => fs.readFileSync(new URL(`../../ui/pages/list/${name}`, import.meta.url), 'utf8')
   const html = read('list.html'), js = read('list.js')
-  const pane = html.slice(html.indexOf('<div class="pane term-pane"'), html.indexOf('<!-- 指引、設定的聊天窗'))
+  const pane = html.slice(html.indexOf('<div class="pane term-pane"'), html.indexOf('<template v-for="k in PANEL_KINDS"'))
   const tag = name => pane.slice(pane.indexOf(`<${name} `), pane.indexOf(`</${name}>`))
   for (const [name, component, wires] of [
     ['asn-term-pane-ask', 'AsnTermPaneAsk', [':row="termPaneRow"', ':busy="terms.busy"', ':error="terms.error"', '@unlock="adoptUnlockAsk"', '@answer="termPaneAnswer"']],

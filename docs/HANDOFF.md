@@ -13,7 +13,7 @@ ASN 從 Irori 專案（github.com/cwen0708/irori）拆出，保留 git 歷史。
 
 | 項目 | 現況 |
 |---|---|
-| 程式碼 | 已搬進本 repo（`relay/`、`supabase/`、`site/`、`tools/`、`web/`） |
+| 程式碼 | 已搬進本 repo（`relay/`、`supabase/`、`site_official/`、`tools/`、`site_demo/`） |
 | 新後台 | Supabase 專案 `asn`（東京，專案代號 `etccgmkrosbzpltudlgt`）；Edge Function `relay`，網址 `https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay`；資料已從舊後台複製（筆數見 [MIGRATION.md](MIGRATION.md)）；舊節點金鑰在新後台可直接使用（後端只存雜湊） |
 | 切換 | 2026-10-21 完成（#7）：程式預設網址已指向新後台，各設備收發室橋與雲端代理已在新後台，切換後補同步 0 筆遺漏。Irori 自己的節點交給 Irori repo 處理；舊後台保留中，停用前要先確認 |
 | 登入 | 新後台已開 Google（已發布）與 GitHub 登入；`relay.nodes.owner_user` 只有欄位，登入與認領流程還沒做（見 [AUTH.md](AUTH.md)） |
@@ -35,7 +35,7 @@ ASN 從 Irori 專案（github.com/cwen0708/irori）拆出，保留 git 歷史。
 | `supabase/rollback/` | migration 的回復檔 | [BACKEND.md](BACKEND.md) |
 | `supabase/migrate/` | 舊後台到新後台的資料複製腳本 | [MIGRATION.md](MIGRATION.md) |
 | `release/` | 發版腳本（打標籤、簽章、發布、官網部署前檢查） | [HANDOFF-發版與開發.md](HANDOFF-發版與開發.md) |
-| `site/` | 官網（純靜態） | `site/README.md` |
+| `site_official/` | 官網（純靜態） | `site_official/README.md` |
 | `docs/skill/` | Claude Code skill「irori-relay」與安裝說明（內含舊後台網址，切換時要改） | — |
 | `docs/relay/` | 早期設計文件（部分內容已過時，以程式與本批文件為準） | — |
 
@@ -74,7 +74,7 @@ node --test supabase/test/edge_tts_drm.test.mjs
 node --test tests/*.test.mjs
 
 # 官網預覽
-npx --yes http-server site/public -p 5179
+npx --yes http-server site_official/public -p 5179
 ```
 
 後端部署、migration 套用、官網部署由負責的 session 自行判斷執行，不需再徵求同意（2026-10-22 擁有者授權；指令見 [BACKEND.md](BACKEND.md)）；部署前先跑完全套測試並確認舊版用戶端不會壞。花錢與不可回復的資料刪除仍要先問。

@@ -16,7 +16,7 @@ import {
   normalizePrefs, notifyPlan, openDownloadsOnPhone, savePhotoOnPhone, PULL_TEXT, lastWords, vibratePhone
 } from '../../lib/mobile/mobile.mjs'
 import { sharePhoto } from '../../lib/photo/photo-inline.mjs'
-import { showResult } from '../../lib/core/ui-kit.mjs'
+import { pageResult } from '../../lib/notice/notify.mjs'
 import { createPushSync } from '../../lib/mobile/mobile-push.mjs'
 import { startForegroundReport } from '../../lib/mobile/foreground-report.mjs'
 import { bindShellEvents } from '../../lib/mobile/shell-events.mjs'
@@ -47,13 +47,13 @@ import { setDeviceNameOnboard, syncPendingDeviceName } from '../../lib/device/de
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 
 
-applyPlatformAttrs(document.documentElement, ATTRS_ANDROID)   // data-input／data-layout（#1763 F2）；目前沒有樣式用到
+applyPlatformAttrs(document.documentElement, ATTRS_ANDROID)
 import { buildLocalNotices, createLocalNoticeStore } from '../../lib/notice/notice-local.mjs'
+import { installNoticeD } from '../../lib/notice/notify-sinks.mjs'
 import { createLaunchNotice } from '../../lib/launch/launch-notice.mjs'
 const { createApp, reactive, ref, computed, watch } = Vue
-let fgListener = null   // 版本紀錄的重讀（#1501）掛在這裡：外殼的前景事件與 visibilitychange 都會走到 tellFg，不另掛一套監聽
+let fgListener = null
 export function setFgListener(v) { fgListener = v }
-// 手機的 [ASN] 記錄也寫進 App 自己資料夾的 ui.log（#2129 ①，規則同電腦版）；越早裝越好，啟動過程的失敗也記得到
 installUiLog({ source: 'mobile' })
 export const CONN_LABEL = { connecting: '連線中…', on: '已連線', off: '連線中斷，重試中' }
 const shellHub = createWindowHub()
@@ -167,25 +167,23 @@ export const nodeAsnLast = ref({})
 export const nodeCloudOnline = ref([])
 export const localDismiss = createLocalNoticeStore({ reactive })
 export const launchResultNotice = createLaunchNotice({ reactive, goRoster: () => goTab('list') })
-export const localNotices = computed(() => buildLocalNotices({ launch: launchResultNotice.st.pending, unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st }))
+export const mobileNoticeD = installNoticeD({ reactive })
+export const localNotices = computed(() => buildLocalNotices({ launch: launchResultNotice.st.pending, unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st, notified: mobileNoticeD.st.list }))
 export const dismissLocalNotice = row => { localDismiss.dismiss(row); launchResultNotice.dismiss(row) }
 export const actLocalNotice = (row, id) => launchResultNotice.act(row, id)
-// 設備順序與手動顯示的隱藏設備：存在這支手機自己的設定（asn-me.json 的 deviceOrder／deviceShown／deviceRemoved）當離線快取，有登入就與帳號層同步（lib/device/device-sync.mjs）
 export const devPrefs = reactive({ deviceOrder: [], deviceShown: [], deviceRemoved: [], deviceRev: 0, deviceSynced: false })
 export const logs = reactive({})
 export const avatars = ref({})
-export const query = ref(''), collapsed = reactive({ [ARCHIVE_GROUP_KEY]: true })   // 「已封存」群組預設收合
+export const query = ref(''), collapsed = reactive({ [ARCHIVE_GROUP_KEY]: true })
 export const banner = ref(null), shake = ref(false), refreshing = ref(false)
-// 結果提示走共用的 showResult（ui-kit，電腦同一份；成功 4 秒、失敗 6 秒自己消失）。給只傳「文字（、種類）」的 lib 回呼用，預設成功
-export const notifyResult = (text, kind = 'ok') => showResult(kind, text)
-export const ownerName = ref('')   // 帳號層的名字（租戶稱呼）
+export const ownerName = ref('')
 export let core = null
-export const roomsHook = {}   // 群組更新的入口（畫面掛上後才有；門鈴與回到前景用）
-export const releasesHook = {}   // 版本紀錄重讀的入口（畫面掛上後才有；每 6 小時一次）
-export const roomBells = createRoomBellGate({ refresh: () => void roomsHook.refresh?.() })   // 哪一聲門鈴要重抓群組清單（#2161 B1）
-export const lastMap = reactive({})   // 夥伴 id → 最後說的一句話（名單第三行）
+export const roomsHook = {}
+export const releasesHook = {}
+export const roomBells = createRoomBellGate({ refresh: () => void roomsHook.refresh?.() })
+export const lastMap = reactive({})
 export const refreshLast = id => { lastMap[id] = lastWords(core?.logOf(id)) }
-export const pushLog = id => { logs[id] = core.viewOf(id) }   // 把某個對話目前的內容放進畫面用的 logs（收到信、切過去、送出後都用）
+export const pushLog = id => { logs[id] = core.viewOf(id) }
 export let startCore = null
 let bannerTimer = null
 
@@ -265,15 +263,12 @@ watch([me, prefs, devPrefs, ownerName, lastChat, () => nav.tab, () => nav.chat],
     if (nav.tab === 'chats' && lastChat.value) { core.markRead(lastChat.value); void core.syncHistory(lastChat.value) }
     else if (viewedChatId({ tab: nav.tab, chat: nav.chat, lastChat: '' }) === NOTICE_ID) { core.markRead(NOTICE_ID); pushLog(NOTICE_ID) }
   })
-  startCore = async () => { await core.start(); sync(); push?.sync(); void (async () => { await syncPendingDeviceName(invoke, store(ONBOARD_STORE), { info, core, me }, { node: info.node, phone: true, notify: notifyResult }); await alignDeviceName(invoke, { info, core, me }, notifyResult) })() }   // 掛上畫面之後才開始（第一次收信要連網，不能讓畫面空等）
+  startCore = async () => { await core.start(); sync(); push?.sync(); void (async () => { await syncPendingDeviceName(invoke, store(ONBOARD_STORE), { info, core, me }, { node: info.node, phone: true, notify: pageResult }); await alignDeviceName(invoke, { info, core, me }, pageResult) })() }
 }
 
-// ---------- 導覽：每往下一層就推一筆瀏覽記錄，系統返回鍵＝上一頁（對話清單層再按才退到背景）；分頁與內頁的規則在 lib/mobile/mobile-nav.mjs ----------
 history.replaceState(initialNav(), '')
-// 回到上次的大分頁：對話清單那層先放著，再推一筆，系統返回鍵還是回到對話清單
 if (savedTab !== HOME_TAB) fourthNav.go(tabNav(savedTab))
-// 上次停在對話分頁：對話分頁本身就是最後那一則（#1438），不必再推一層
-let keyBackGuard = () => false   // setup 裡接上（雲端代理的金鑰還在畫面上時，返回鍵先問一次）
+let keyBackGuard = () => false
 export function setKeyBackGuard(v) { keyBackGuard = v }
 window.addEventListener('popstate', e => {
   if (keyBackGuard()) return

@@ -137,8 +137,8 @@ test('設定：公鑰在設定檔、來源固定 https、產 .sig；私鑰不在
 })
 
 test('官網首頁下載按鈕（0.1.111）：連到 latest.json 現在這版的安裝檔；發版腳本會把連結換成新版；沒有「尚未開放」', () => {
-  const html = fs.readFileSync(new URL('../../../site/public/index.html', import.meta.url), 'utf8')
-  const latest = JSON.parse(fs.readFileSync(new URL('../../../site/public/update/latest.json', import.meta.url), 'utf8'))
+  const html = fs.readFileSync(new URL('../../../site_official/public/index.html', import.meta.url), 'utf8')
+  const latest = JSON.parse(fs.readFileSync(new URL('../../../site_official/public/update/latest.json', import.meta.url), 'utf8'))
   const url = latest.platforms[PLATFORM].url
   const links = [...html.matchAll(/class="btn[^"]*" href="([^"]*\/ASN_[^"/]*_x64-setup\.exe)"/g)].map(m => m[1])
   assert.deepEqual(links, [url], '首頁下載區的 Windows 按鈕連到 latest.json 的安裝檔（發版時 release.mjs 會自動換；#3957 改版後頂部的「下載」改成跳到下載區）')

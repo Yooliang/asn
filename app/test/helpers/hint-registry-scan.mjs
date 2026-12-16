@@ -210,7 +210,7 @@ export const KINDS = ['告知', '問題', '選項', '確認', '輸入']
 export const kindOf = kind => KINDS.find(k => String(kind).startsWith(`【${k}】`)) ?? ''
 export const kindCounts = parsed => Object.fromEntries(KINDS.map(k => [k, parsed.rows.filter(r => kindOf(r.kind) === k).length]))
 export const STATES = ['已搬', '部分', '未搬', '原生']
-export const POSITIONS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', '規範外']
+export const POSITIONS = ['A', 'B', 'C', 'D', 'E', 'F', '按鈕狀態', '元件內', '待搬', '規範外']
 
 const cells = line => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim())
 
@@ -227,10 +227,6 @@ export function parseRegistry(md) {
   return { tables: 1, rows }
 }
 
-/**
- * 清單格式與位置的檢查，回傳問題字串陣列（空＝過）。
- * 位置可以寫 A～G 的一個或幾個（用「／」連接），或「規範外」
- */
 export function checkRegistryFormat(parsed) {
   const errs = []
   if (parsed.tables !== 1) return [`找不到表頭是「${REGISTRY_HEADER.join('｜')}」的表，或不只一張（找到 ${parsed.tables} 張）`]
@@ -243,7 +239,7 @@ export function checkRegistryFormat(parsed) {
     if (seen.has(r.kind)) errs.push(`${where}和第 ${seen.get(r.kind)} 行種類重複`)
     else seen.set(r.kind, r.line)
     if (!PLATFORMS.includes(r.platform)) errs.push(`${where}的平台「${r.platform}」只能是：${PLATFORMS.join('、')}`)
-    if (!(r.position === '規範外' || r.position.split('／').every(p => POSITIONS.slice(0, 7).includes(p)))) errs.push(`${where}的位置「${r.position}」只能是 A～G（可用／連接）或「規範外」`)
+    if (!(r.position === '規範外' || r.position.split('／').every(p => POSITIONS.includes(p) && p !== '規範外'))) errs.push(`${where}的位置「${r.position}」只能是 A～F、按鈕狀態、元件內、待搬（可用／連接）或「規範外」`)
     if (!STATES.includes(r.state)) errs.push(`${where}的狀態「${r.state}」只能是：${STATES.join('、')}`)
     if (r.tokens.length === 0) errs.push(`${where}的元件欄沒有用反引號寫出程式裡的錨點（class、元件名或檔名）`)
   }

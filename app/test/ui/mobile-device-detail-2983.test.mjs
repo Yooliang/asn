@@ -13,8 +13,9 @@ import { EMPTY_PINS, pinChat } from '../../ui/lib/chat/chat-pins.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { fid } from '../fake-relay.mjs'
 
-const HTML = fs.readFileSync(new URL('../../ui/pages/m/m.html', import.meta.url), 'utf8')
-const WIRE = [/:avatar-of="[^"]*"/, /@buddy="[^"]*"/].map(re => re.exec(HTML)?.[0] ?? '').join(' ')
+const HTML = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8')
+const NARROW_PANEL = /<settings-panel v-if="narrowSet\.panel"[^\n]*/.exec(HTML)?.[0] ?? ''
+const WIRE = [/:avatar-of="[^"]*"/, /@buddy="[^"]*"/].map(re => re.exec(NARROW_PANEL)?.[0] ?? '').join(' ')
 const NOW = Date.parse('2026-12-01T12:00:00+08:00')
 const friend = (node, name, o = {}) => ({ id: fid(node, name), node, agent: name, nick: name, status: 'online', kind: 'claude', lastAt: 0, ...o })
 const treeOf = (o = {}) => acctDeviceTree({ selfNode: 'P', now: NOW, ...o })
@@ -27,7 +28,7 @@ const mountPhone = (first, props = {}) => {
     components: { AsnDeviceDetail },
     setup() {
       box.dev = globalThis.Vue.shallowRef(first)
-      return { dev: box.dev, extra: props, openDeviceBuddy: id => picked.push(id), avOf: () => '' }
+      return { dev: box.dev, extra: props, narrowDevice: { openBuddy: id => picked.push(id) }, avOf: () => '' }
     },
     template: `<div><asn-device-detail layout="stack" :dev="dev" v-bind="extra" ${WIRE}></asn-device-detail></div>`,
   }

@@ -24,7 +24,7 @@ test('指引內容的出處：各篇提到的關鍵步驟都在（對照 repo �
   assert.ok(/登入/.test(text('bridge')) && /固定開啟/.test(text('bridge')) && /bridge\.log/.test(text('bridge')) && /改由 ASN 負責/.test(text('bridge')))
   assert.ok(!/邀請碼|Node\.js 22|解除安裝\.cmd|zip/.test(text('bridge')), '不再有舊版 Node 橋的安裝步驟')
   assert.ok(/＋雲端代理/.test(text('cloud')) && /ASN_RELAY_KEY/.test(text('cloud')) && /inbox\.mjs/.test(text('cloud')) && /send\.mjs/.test(text('cloud')) && /--reply-to/.test(text('cloud')))
-  const skill = fs.readFileSync(new URL('../../../site/public/skill/asn-cloud-agent.md', import.meta.url), 'utf8')
+  const skill = fs.readFileSync(new URL('../../../site_official/public/skill/asn-cloud-agent.md', import.meta.url), 'utf8')
   const cmds = guideByKey('cloud').blocks.filter(b => b.k === 'code' && b.t.startsWith('node ')).map(b => b.t.split(' '))
   assert.ok(cmds.length >= 6, '雲端指引的指令太少，檢查規則可能失效')
   for (const [, file, ...args] of cmds) {

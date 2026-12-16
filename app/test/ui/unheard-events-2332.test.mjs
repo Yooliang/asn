@@ -34,5 +34,4 @@ test('#2332 window-spool：只有電腦版會代收，名單收到就立刻收�
   assert.ok(HUB_MIGRATED.includes('window-spool'))
   assert.match(src('src-tauri/src/lib/setup.rs'), /h\.emit\("window-spool", r\.spool_len\(\)\)/)
   assert.match(jsSource('ui/pages/list/list.js'), /core\.on\('window-spool', \(\) => void core\.pull\('spool'\)\)/)
-  assert.ok(!jsSource('ui/pages/m/m.js').includes("'window-spool'"))
 })

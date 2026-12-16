@@ -1,8 +1,3 @@
-// 「雲端代理」頁共用元件 AsnCloudPanel（#1763 C6，U8）：電腦（split，CloudInvitePanel）與手機（stack，m.html＋createMobileCloud）用同一個元件，畫面與行為只搬不改。
-// 資安行為在兩個殼都守（用假金鑰 TEST-KEY-0000，不碰任何真的憑證）：金鑰只顯示一次（預設遮住、按「顯示」才看得到、按「完成」就丟）、
-// 複製呼叫原本的剪貼簿函式（金鑰與「給代理的說明」各一次，說明裡沒有金鑰）、撤銷要二次確認（第一次按不呼叫後端、第二次才送）、取消不呼叫後端。
-// 版面：兩個殼真的掛載確認 split／stack；手機 360 寬不溢出要用真瀏覽器量（happy-dom 不排版），在 PR 的計算樣式比對裡做（scrollWidth ≤ clientWidth）。
-// 「只改一邊」：手機的 m-cloud-* 樣式留在 mobile.css、電腦的 cloud-* 留在 style.css，這一張沒有動 CSS。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -11,7 +6,7 @@ import { CloudInvitePanel, COPY_NOTE, INVITE_NOTE, rowsFromList } from '../../ui
 import { CLOUD_TEXT, createMobileCloud } from '../../ui/lib/mobile/mobile-cloud.mjs'
 import { makeHost, setHost, host as originalHost } from '../../ui/lib/core/host.mjs'
 import { ATTRS_ANDROID, ATTRS_DESKTOP } from '../../ui/shells/platform-attrs.mjs'
-import { mountComponent, assertNoEl } from '../helpers/render.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const FAKE_KEY = 'TEST-KEY-0000'
@@ -49,30 +44,7 @@ async function desktopShell(opts) {
   await settle()
   return { m, be, written, root: '.cloud-set', layoutClass: 'is-split', other: '.is-stack', done: () => { m.unmount(); setHost(originalHost) } }
 }
-const TAG = read('../../ui/pages/m/m.html').match(/<asn-cloud-panel\s[^>]*>/)?.[0]
-async function phoneShell(opts) {
-  const be = fakeBackend(opts)
-  const written = []
-  const js = jsSource('ui/pages/m/m.js')
-  assert.equal(/\bcloudLayout = (\w+)\.layout\b/.exec(js)?.[1], 'ATTRS_ANDROID', 'm.js 的 cloudLayout 要取自 ATTRS_ANDROID')
-  let held = () => 'unset'   // 殼的狀態裡還留著的金鑰物件（手機：createMobileCloud 的 state.created）
-  const Host = {
-    components: { AsnCloudPanel },
-    setup() {
-      const { reactive } = globalThis.Vue
-      const cloud = createMobileCloud({ api: { list: () => be.invoke('cloud_agent_list'), create: name => be.invoke('cloud_agent_create', { name }), revoke: node => be.invoke('cloud_agent_revoke', { node }), rename: (node, name) => be.invoke('cloud_agent_rename', { node, name }), peek: code => be.invoke('cloud_agent_peek', { code }), approve: (code, name, nodeId, bind) => be.invoke('cloud_agent_approve', { code, name, nodeId, bind }) },
-        status: () => be.invoke('auth_status'), clip: { write: async t => { written.push(t) } }, reactive })
-      void cloud.load()
-      held = () => cloud.state.created
-      return { cloud, cloudSt: cloud.state, cloudLayout: ATTRS_ANDROID.layout, CLOUD_TEXT, CLOUD_COPY_NOTE: COPY_NOTE, CLOUD_INVITE_NOTE: INVITE_NOTE }
-    },
-    template: `<div>${TAG}</asn-cloud-panel></div>`,
-  }
-  const m = mountComponent(Host)
-  await settle()
-  return { m, be, written, held: () => held(), root: '.m-cloud', layoutClass: 'is-stack', other: '.is-split', done: () => m.unmount() }
-}
-const SHELLS = [['電腦', desktopShell, { revoke: 'ok' }], ['手機', phoneShell, { revoke: 'ok' }]]
+const SHELLS = [['電腦', desktopShell, { revoke: 'ok' }]]
 const click = async (m, text, nth = 0) => {
   const bs = m.findAll('button').filter(b => b.textContent.trim() === text)
   assert.ok(bs[nth], `找不到按鈕「${text}」`)
@@ -94,18 +66,12 @@ for (const [name, mk] of SHELLS) {
     } finally { s.done() }
   })
 }
-test('殼的接線字面：電腦取 ATTRS_DESKTOP.layout（split）、手機取 ATTRS_ANDROID.layout（stack）；m.html 傳 :layout，且手機不再有自己的 m-cloud-* 樣板', () => {
+test('殼的接線字面：電腦取 ATTRS_DESKTOP.layout（split），元件預設就是 split', () => {
   assert.equal(ATTRS_DESKTOP.layout, 'split'); assert.equal(ATTRS_ANDROID.layout, 'stack')
   assert.match(read('../../ui/lib/account/cloud-invite.mjs'), /props: \{ layout: \{ type: String, default: ATTRS_DESKTOP\.layout \}, screen: \{ type: Object, default: null \}, text: \{ type: Object, default: \(\) => \(\{\}\) \} \}/)
   assert.match(read('../../ui/lib/account/cloud-invite.mjs'), /const layout = computed\(\(\) => \(props\.layout === 'stack' \? 'stack' : 'split'\)\)/)
-  assert.match(TAG, /\s:layout="cloudLayout"/, '元件預設是 split，手機沒傳 :layout 會靜默畫成電腦版面')
-  const html = read('../../ui/pages/m/m.html')
-  assert.equal((html.match(/m-cloud/g) || []).length, 0, 'm.html 不再有自己刻的雲端代理樣板（約 68 行）')
-  assert.ok(!/cloudSt\./.test(html.slice(html.indexOf("settingCat === 'cloud'"), html.indexOf("settingCat === 'look'"))), '手機只把 cloudSt 整個傳給元件，不在 m.html 裡拆欄位')
-  assert.equal((html.match(/<asn-cloud-panel[\s>]/g) || []).length, 1)
 })
 
-// ---- 資安行為（兩個殼都守） ----
 for (const [name, mk] of SHELLS) {
   test(`資安（${name}）：金鑰只顯示一次——預設遮住、按「顯示」才看得到、按「完成」就丟，畫面與文字裡都找不到`, async () => {
     const s = await mk()
@@ -120,10 +86,8 @@ for (const [name, mk] of SHELLS) {
       await click(s.m, '隱藏'); assert.equal(keyInput(s.m).type, 'password')
       await click(s.m, '完成（關掉後看不到金鑰）')
       assert.ok(!keyInput(s.m), '按完成就丟：欄位消失')
-      if (s.held) assert.equal(s.held(), null, '按完成就丟：手機殼的狀態裡也不再留著金鑰（不只是畫面藏起來）')
       assert.ok(!s.m.container.innerHTML.includes(FAKE_KEY), '完成後畫面裡完全找不到金鑰')
       assert.ok(!s.m.container.textContent.includes('已建立'))
-      // 沒有任何路徑能再看到同一把金鑰：清單與按鈕都不含它
       await click(s.m, '邀請雲端代理')
       assert.ok(!keyInput(s.m), '金鑰欄位已經消失')
     } finally { s.done() }
@@ -170,13 +134,13 @@ for (const [name, mk] of SHELLS) {
     } finally { s.done() }
   })
   test(`資安（${name}）：撤銷失敗時講白話、不丟掉清單；撤銷中按鈕變灰不能再按`, async () => {
-    const f = name === '電腦' ? await desktopShell({ revoke: 'fail' }) : await phoneShell({ revoke: 'fail' })
+    const f = await desktopShell({ revoke: 'fail' })
     try {
       await click(f.m, '撤銷', 0); await click(f.m, '確認撤銷')
       assert.ok(f.m.container.textContent.includes('連線逾時，請稍後再試'), '失敗原因顯示在畫面上')
       assert.equal(f.m.findAll('li').length, 2)
     } finally { f.done() }
-    const h = name === '電腦' ? await desktopShell({ revoke: 'hang' }) : await phoneShell({ revoke: 'hang' })
+    const h = await desktopShell({ revoke: 'hang' })
     try {
       await click(h.m, '撤銷', 0); await click(h.m, '確認撤銷')
       assert.ok(h.m.findAll('button').every(b => b.disabled || !/撤銷|改名|邀請|核准/.test(b.textContent)), '撤銷中相關按鈕都變灰')

@@ -39,7 +39,7 @@
 
 原則：**出聲只有一台，但每一台 3D 畫面都顯示字幕、做同樣的表情／手勢／動作**。
 
-- 3D 頁收到 say，用 `web/js/say_policy.js` 的 `sayPlan(job, 自己的 client_id, claim)` 決定要不要出聲：`speaker_client` 是別台、或同瀏覽器沒搶到「唸過了」標記的分頁 → `mute`。
+- 3D 頁收到 say，用 `site_demo/js/say_policy.js` 的 `sayPlan(job, 自己的 client_id, claim)` 決定要不要出聲：`speaker_client` 是別台、或同瀏覽器沒搶到「唸過了」標記的分頁 → `mute`。
 - `mute` 的句子照樣走 `speakText`（同一套標籤解析，沒有另寫一份），字幕、`[happy]`／`[wave]` 這類表情手勢、`[outfit:]`／`[scene:]` 等動作片段與 `actions`（body／motion）都照做；差別只在 `createSpeaker`（`speech.js`）對 `mute` 句子不呼叫 TTS、不播聲音、**嘴巴不動**（沒聲音卻對嘴很怪，也省資源），改成停留 `mutedHoldMs(text)`（每字 200ms，0.7～12 秒）再接下一句，節奏跟出聲那台接近。
 - 以前的作法是把 text 清成空字串，連字幕與文字裡的標籤都一起沒了，現已改掉。
 
@@ -49,7 +49,7 @@
 
 ### 流程
 
-1. 前端（`web/js/proactive_tick.js`）：這台是 leader、看得到畫面、沒在想／講／按住說話時，約每 60 秒 `POST /proactive/tick`（帶 `client_id`、`kind`、`visible`，以及跟 `/chat` 同樣的世界資訊：`outfit`／`scene`／`posture`／`home`／`targets`／`standing_only`／`name`／`user_name`／`from_3d`）。回應 `{ok, speaking, skipped?, next_tick_s}`，下次間隔採後端建議（夾在 30～600 秒）。永遠回 200，前端不用處理錯誤。
+1. 前端（`site_demo/js/proactive_tick.js`）：這台是 leader、看得到畫面、沒在想／講／按住說話時，約每 60 秒 `POST /proactive/tick`（帶 `client_id`、`kind`、`visible`，以及跟 `/chat` 同樣的世界資訊：`outfit`／`scene`／`posture`／`home`／`targets`／`standing_only`／`name`／`user_name`／`from_3d`）。回應 `{ok, speaking, skipped?, next_tick_s}`，下次間隔採後端建議（夾在 30～600 秒）。永遠回 200，前端不用處理錯誤。
 2. 後端 `decide` 依序判斷（任何一步不符合就回 `skipped`，**零副作用**：不呼叫模型、不存世界資訊、不寫 history、不推給別台、不記帳）：
 
 | 順序 | 條件 | skipped | 說明 |
@@ -175,7 +175,7 @@ kv `voice_until`＝`{until, by}`（`voice.ts`），閘門 `checkQuiet` 多一條
 送 `speak_elsewhere`，後端把出聲交給一台沒人在聽的 3D 頁（`speaker_client`＝那台），**整句話沒有任何一台唸**。
 現在 `MainActivity` 有 `foreground` 旗標，`applyTabVisibility` 一律吃它；`onPause` 先關旗標再套用，`onDestroy` 也清掉。
 
-另外 App 在 `applyTabVisibility` 時對 Live 的 WebView 呼叫 `window.iroriHostVisible(true|false)`（`web/js/host_visibility.js`）：
+另外 App 在 `applyTabVisibility` 時對 Live 的 WebView 呼叫 `window.iroriHostVisible(true|false)`（`site_demo/js/host_visibility.js`）：
 WebView.onPause 不保證 `document.visibilityState` 變 hidden，3D 頁可能在背景繼續回報 visible=1、被選成 speaker。
 這支把 `visibilityState`／`hidden` 蓋成外殼說的並觸發 `visibilitychange`，既有的「離開時 POST /device visible=0」「停輪詢」「不唸話」就都照常動作。
 

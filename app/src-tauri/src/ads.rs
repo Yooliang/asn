@@ -303,7 +303,7 @@ mod tests {
 
     #[test]
     fn 站上的_ads_json_能全部通過驗證() {
-        let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../site/public/ads.json")).expect("讀得到官網的 ads.json");
+        let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../site_official/public/ads.json")).expect("讀得到官網的 ads.json");
         let raw: Value = serde_json::from_slice(&bytes).unwrap();
         let n = raw["ads"].as_array().unwrap().len();
         assert_eq!(parse_ads(&bytes, TODAY).len(), n, "官網 ads.json 每一則都要通過 Rust 端驗證");

@@ -44,7 +44,7 @@ function makeReleaseRepo() {
     gitOut(root, ['init', '--bare', '-b', 'main', originDir])
     gitOut(root, ['clone', originDir, authorDir])
     gitOut(authorDir, ['symbolic-ref', 'HEAD', 'refs/heads/main'])
-    for (const rel of ['.github/workflows/asn-release.yml', '.github/workflows/asn-release-linux.yml', 'release/FIREBASE_TOOLS_VERSION', 'site/public/index.html', 'site/public/update/latest.json']) {
+    for (const rel of ['.github/workflows/asn-release.yml', '.github/workflows/asn-release-linux.yml', 'release/FIREBASE_TOOLS_VERSION', 'site_official/public/index.html', 'site_official/public/update/latest.json']) {
       const to = path.join(authorDir, ...rel.split('/'))
       fs.mkdirSync(path.dirname(to), { recursive: true })
       fs.writeFileSync(to, fs.readFileSync(path.join(REPO_ROOT, ...rel.split('/'))))

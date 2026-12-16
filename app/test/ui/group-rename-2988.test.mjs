@@ -32,8 +32,9 @@ const renamed = (body, ref) => { ref.room = { ...ref.room, name: body.name }; re
 function mountSheet(options) {
   let t
   const m = mountComponent(GroupSheet, Vue => { t = setup({ ...options, reactive: Vue.reactive }); t.flow.openManage('g1'); return { flow: t.flow } })
-  return { m, ...t }
+  return { m: inBody(m), ...t }
 }
+const inBody = m => ({ ...m, find: sel => m.find(sel, m.document.body), findAll: sel => m.findAll(sel, m.document.body) })
 const renameButton = m => m.findAll('button').find(b => b.textContent.trim() === '改名')
 const settle = async m => { await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
 const nameBox = m => m.find('.gs-field .gs-input')
@@ -49,7 +50,7 @@ test('#2988 建立者改名：送出修掉頭尾空白的新名字，成功後�
     await t.m.trigger(renameButton(t.m), 'click')
     await settle(t.m)
     assert.deepEqual(t.calls, [['relay_group', { action: 'group_rename', body: { room: 'g1', name: '會計小組' } }]])
-    assert.equal(t.m.find('.gs-title').textContent.trim(), '會計小組：成員與設定')
+    assert.equal(t.m.find('.gs-panel .dlg-head h3').textContent.trim(), '會計小組：成員與設定')
     assert.equal(nameBox(t.m).value, '會計小組')
     assert.ok(renameButton(t.m).disabled)
   } finally { t.m.unmount() }
@@ -63,7 +64,7 @@ test('#2988 改名成功、清單重抓沒跟上（還是舊的）：標題與�
     await t.m.trigger(renameButton(t.m), 'click')
     await settle(t.m)
     assert.equal(t.ref.room.name, '財務小組')
-    assert.equal(t.m.find('.gs-title').textContent.trim(), '會計小組：成員與設定')
+    assert.equal(t.m.find('.gs-panel .dlg-head h3').textContent.trim(), '會計小組：成員與設定')
     assert.equal(nameBox(t.m).value, '會計小組')
     assert.ok(renameButton(t.m).disabled)
   } finally { t.m.unmount() }

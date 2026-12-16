@@ -43,8 +43,8 @@ function world(mod = () => {}) {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'lin-repo-'))
   const wr = (rel, t) => { const f = path.join(repo, ...rel.split('/')); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t) }
   wr('release/FIREBASE_TOOLS_VERSION', '15.35.0\n')
-  wr('site/public/update/latest.json', LATEST_TEXT)
-  wr('site/public/index.html', INDEX)
+  wr('site_official/public/update/latest.json', LATEST_TEXT)
+  wr('site_official/public/index.html', INDEX)
   const app = Buffer.concat([Buffer.from('AI'), crypto.randomBytes(900)])
   const deb = Buffer.concat([Buffer.from('!<arch>'), crypto.randomBytes(700)])
   const bridges = Object.fromEntries(BRIDGES.map(n => [n, Buffer.concat([Buffer.from('\x7fELF'), crypto.randomBytes(500)])]))
@@ -73,17 +73,17 @@ function world(mod = () => {}) {
     if (args[0] === 'worktree') { ev(`git worktree ${args[1]}`, args); return '' }
     if (inDir) {
       if (args[0] === 'add') { ev('git add', args); w.committed = Object.fromEntries(args.slice(2).map(f => [f, fs.readFileSync(path.join(inDir, ...f.split('/')), 'utf8')])); return '' }
-      if (j === 'diff --cached --name-only') return w.siteChanged === '' ? '' : 'site/public/update/latest.json\nsite/public/index.html\n'
+      if (j === 'diff --cached --name-only') return w.siteChanged === '' ? '' : 'site_official/public/update/latest.json\nsite/public/index.html\n'
       if (args[0] === 'commit') { ev('git commit', args); return '' }
       if (args[0] === 'restore') { ev('git restore', args); for (const [f, t] of Object.entries(w.committed)) { const p = path.join(inDir, ...f.split('/')); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, t) } return '' }
       if (j === 'rev-parse HEAD') return `${'f'.repeat(40)}\n`
       throw new Error(`假 git 不認得（-C）：${j}`)
     }
-    const showM = /^show (\S+):(site\/public\/\S+)$/.exec(j)
+    const showM = /^show (\S+):(site_official\/public\/\S+)$/.exec(j)
     if (showM) return showM[2].endsWith('latest.json') ? w.mainLatest ?? LATEST_TEXT : w.mainIndex ?? INDEX
     if (args[0] === 'diff' && args[1] === '--name-only') return w.siteMoved ?? ''
     if (args[0] === 'checkout') { ev('git checkout', args); for (const [f, t] of Object.entries(w.committed ?? {})) fs.writeFileSync(path.join(repo, ...f.split('/')), t); return '' }
-    const blobM = /^rev-parse (\S+):(site\/public\/\S+)$/.exec(j)
+    const blobM = /^rev-parse (\S+):(site_official\/public\/\S+)$/.exec(j)
     if (blobM) return `${blobM[1] === 'origin/main' ? 'blobA' : w.mainSiteBlobAfter}\n`
     if (args[0] === 'push') { w.pushCount++; ev('git push', args); if (w.pushFailTimes >= w.pushCount) throw new Error('rejected'); return '' }
     if (j === 'rev-parse --is-shallow-repository') return w.shallow ? 'true\n' : 'false\n'
@@ -93,7 +93,7 @@ function world(mod = () => {}) {
     if (j === 'rev-parse HEAD') return `${w.head}\n`
     if (/^rev-parse origin\/(main|ship\/[\d.]+)$/.test(j)) return `${ORIG}\n`
     if (j === 'status --porcelain') return w.status
-    if (args[0] === 'status' && args.includes('--')) return ' M site/public/update/latest.json\n M site/public/index.html'
+    if (args[0] === 'status' && args.includes('--')) return ' M site_official/public/update/latest.json\n M site_official/public/index.html'
     if (args[0] === 'branch') return w.contains
     if (args[0] === 'merge-base') { if (!w.ancestor) throw new Error('not ancestor'); return '' }
     if (j === `rev-parse ${TAG}:${LINUX_WORKFLOW}`) return `${w.wfBlob.tag}\n`
@@ -121,9 +121,9 @@ function world(mod = () => {}) {
   const siteUrl = n => `/update/${encodeURIComponent(n)}`
   const served = rel => fs.readFileSync(path.join(w.deployCwd ? path.dirname(w.deployCwd) : repo, rel), 'utf8')
   const onlineFiles = () => ({
-    '/update/latest.json': served('site/public/update/latest.json'),
+    '/update/latest.json': served('site_official/public/update/latest.json'),
     [siteUrl(APP)]: app, [siteUrl(DEB)]: deb, [`${siteUrl(APP)}.sig`]: w.sigText,
-    '/': served('site/public/index.html'),
+    '/': served('site_official/public/index.html'),
   })
   const deps = {
     repoRoot: repo, git, gh, log: m => w.logs.push(m), now: () => Date.parse('2026-11-21T00:00:00Z'), sleep: async () => {}, onlineAttempts: 2, onlineIntervalMs: 1,
@@ -169,7 +169,7 @@ function world(mod = () => {}) {
       const buf = Buffer.isBuffer(body) ? body : Buffer.from(body)
       return { ok: true, status: 200, text: async () => buf.toString('utf8'), arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length) }
     },
-    attachRelease: async args => { ev('attach', args.files.map(f => f.name)); w.siteAtAttach = fs.readFileSync(path.join(repo, 'site/public/update/latest.json'), 'utf8'); if (w.attachFails) throw new Error('attach failed') },
+    attachRelease: async args => { ev('attach', args.files.map(f => f.name)); w.siteAtAttach = fs.readFileSync(path.join(repo, 'site_official/public/update/latest.json'), 'utf8'); if (w.attachFails) throw new Error('attach failed') },
     runTests: () => { ev('tests', []); return { ok: w.testsOk } },
   }
   const opts = { ...parseArgs(['--platform', 'linux', '--tag', TAG]), room: w.room }
@@ -197,10 +197,10 @@ test('全流程：簽章→附加 Release→網站檔推主線→部署→貼群
   const k = kinds(x.w), at = n => k.indexOf(n)
   assert.ok(at('sign') < at('attach') && at('attach') < at('git push') && at('git push') < at('git checkout') && at('git checkout') < at('firebase deploy') && at('firebase deploy') < at('asn-cli send'), k.join(' > '))
   assert.deepEqual(x.w.events.find(e => e.k === 'attach').a, [DEB, APP, `${APP}.sig`, ...BRIDGE_ASSETS])
-  assert.deepEqual(JSON.parse(x.w.committed['site/public/update/latest.json']).platforms['linux-x86_64'].url, `https://myasn.app/update/${APP}`)
+  assert.deepEqual(JSON.parse(x.w.committed['site_official/public/update/latest.json']).platforms['linux-x86_64'].url, `https://myasn.app/update/${APP}`)
   assert.ok(!kinds(x.w).includes('asn-cli site'), 'Linux 不寫官網版本紀錄（電腦版已寫）')
   assert.deepEqual(x.w.events.find(e => e.k === 'git push').a, ['push', 'origin', `${'f'.repeat(40)}:main`])
-  assert.equal(x.w.committed['site/public/update/latest.json'], read(x, 'site/public/update/latest.json'))
+  assert.equal(x.w.committed['site_official/public/update/latest.json'], read(x, 'site_official/public/update/latest.json'))
 })
 
 test('#2022 ②-1 CI 多了 asn-linux-signed（linux-sign 的產物）：允許存在、照常發佈，而且不下載它（本機照舊用未簽章那包自己簽）', async () => {
@@ -214,7 +214,7 @@ test('#2022 ②-1 CI 多了 asn-linux-signed（linux-sign 的產物）：允許�
 
 test('latest.json 只新增 linux-x86_64，windows 項與其他欄位逐字不變；.sig 原文就是 signature', async () => {
   const x = await run()
-  const j = JSON.parse(read(x, 'site/public/update/latest.json'))
+  const j = JSON.parse(read(x, 'site_official/public/update/latest.json'))
   assert.deepEqual(j.platforms['windows-x86_64'], WIN)
   assert.equal(j.version, LATEST.version); assert.equal(j.notes, LATEST.notes); assert.equal(j.pub_date, LATEST.pub_date)
   assert.deepEqual(Object.keys(j.platforms), ['windows-x86_64', 'linux-x86_64'])
@@ -224,7 +224,7 @@ test('latest.json 只新增 linux-x86_64，windows 項與其他欄位逐字不�
 
 test('首頁只加 Linux 連結（deb 與 AppImage），其餘原樣', async () => {
   const x = await run()
-  const html = read(x, 'site/public/index.html')
+  const html = read(x, 'site_official/public/index.html')
   assert.ok(html.includes(`href="https://myasn.app/update/${APP}"`) && html.includes(`href="https://myasn.app/update/${DEB}"`))
   assert.equal(html.replace(/\n        <p>Linux[^\n]*<\/p>/, ''), INDEX)
 })
@@ -241,9 +241,9 @@ test('patchLinuxLinks：首頁已有舊版 Linux 連結（第二次 Linux 發版
   assert.equal(patchLinuxLinks(next, V), next, '同版重跑結果不變')
 })
 test('流程：首頁已有舊版 Linux 連結→第二次發版照常完成並換成新版', async () => {
-  const x = await run(w => { fs.writeFileSync(path.join(w.repo, 'site/public/index.html'), patchLinuxLinks(INDEX, '0.2.37')) })
+  const x = await run(w => { fs.writeFileSync(path.join(w.repo, 'site_official/public/index.html'), patchLinuxLinks(INDEX, '0.2.37')) })
   assert.equal(x.r.ok, true, x.r.error)
-  const html = read(x, 'site/public/index.html')
+  const html = read(x, 'site_official/public/index.html')
   assert.ok(html.includes(`/update/${APP}"`) && !html.includes('0.2.37'))
 })
 test('mergeLinuxLatest／patchLinuxLinks：版本不符、沒有電腦版項、已有 Linux 項、首頁連結不成對都擋', () => {
@@ -328,8 +328,8 @@ test('#2863 合併前的兩包（asn-linux-installers、asn-bridge-unsigned）�
 test('#2863 asn-bridge 不進 latest.json 與首頁：latest.json 逐位元組等於只合併 AppImage 的結果', async () => {
   const x = await run()
   assert.equal(x.r.ok, true, x.r.error)
-  assert.equal(read(x, 'site/public/update/latest.json'), mergeLinuxLatest({ latestText: LATEST_TEXT, version: V, signature: x.w.sigText, url: `https://myasn.app/update/${APP}` }).text)
-  assert.ok(!read(x, 'site/public/index.html').includes('asn-bridge'))
+  assert.equal(read(x, 'site_official/public/update/latest.json'), mergeLinuxLatest({ latestText: LATEST_TEXT, version: V, signature: x.w.sigText, url: `https://myasn.app/update/${APP}` }).text)
+  assert.ok(!read(x, 'site_official/public/index.html').includes('asn-bridge'))
 })
 for (const [name, mod, step, re] of [
   ['asn-bridge 簽完被改動', w => { w.bridgeSignMode = 'tamperAfter' }, 3, /簽章過程中 asn-bridge_.* 被改動/],
@@ -360,8 +360,8 @@ const bad = {
   'SHA256SUMS.txt 與 AppImage 不符': w => { w.zip = w.mkZip(w.app, w.deb, `${'1'.repeat(64)}  ${APP}\n${sha256(w.deb)}  ${DEB}\n`); w.zipDirty = true },
   'SHA256SUMS.txt 與 deb 不符': w => { w.zip = w.mkZip(w.app, w.deb, `${sha256(w.app)}  ${APP}\n${'1'.repeat(64)}  ${DEB}\n`); w.zipDirty = true },
   'zip 裡少了 deb': w => { w.zip = buildZip([{ name: APP, data: w.app }, { name: 'SHA256SUMS.txt', data: Buffer.from(`${sha256(w.app)}  ${APP}\n`) }]); w.zipDirty = true },
-  '官網 latest.json 還是舊版（電腦版沒發）': w => { fs.writeFileSync(path.join(w.repo, 'site/public/update/latest.json'), `${JSON.stringify({ ...LATEST, version: '0.2.37' })}\n`) },
-  '官網 latest.json 已有 linux 項': w => { fs.writeFileSync(path.join(w.repo, 'site/public/update/latest.json'), `${JSON.stringify({ ...LATEST, platforms: { ...LATEST.platforms, 'linux-x86_64': { signature: 'x', url: 'y' } } })}\n`) },
+  '官網 latest.json 還是舊版（電腦版沒發）': w => { fs.writeFileSync(path.join(w.repo, 'site_official/public/update/latest.json'), `${JSON.stringify({ ...LATEST, version: '0.2.37' })}\n`) },
+  '官網 latest.json 已有 linux 項': w => { fs.writeFileSync(path.join(w.repo, 'site_official/public/update/latest.json'), `${JSON.stringify({ ...LATEST, platforms: { ...LATEST.platforms, 'linux-x86_64': { signature: 'x', url: 'y' } } })}\n`) },
   'HEAD 不是最新 origin/main': w => { w.head = 'c'.repeat(40) },
   '工作樹不乾淨': w => { w.status = ' M README.md' },
   '金鑰檔不在': w => { w.keyOk = false },
@@ -402,8 +402,8 @@ test('--dry-run：只到簽章與驗簽（含暫存的網站檔產物），不�
   assert.equal(x.r.completed.length, 6)
   assert.deepEqual(published(x.w), [])
   assert.ok(!kinds(x.w).includes('asn-cli send') && !kinds(x.w).includes('tests') && !x.w.uploaded)
-  assert.equal(read(x, 'site/public/update/latest.json'), LATEST_TEXT)
-  assert.equal(read(x, 'site/public/index.html'), INDEX)
+  assert.equal(read(x, 'site_official/public/update/latest.json'), LATEST_TEXT)
+  assert.equal(read(x, 'site_official/public/index.html'), INDEX)
   assert.ok(x.r.dir.startsWith(os.tmpdir()))
   assert.ok(JSON.parse(fs.readFileSync(path.join(x.r.dir, 'site-out', 'latest.json'), 'utf8')).platforms['linux-x86_64'])
 })
@@ -451,7 +451,7 @@ test('網站檔推主線：主線官網版本比這次新→不套、不推、�
 test('網站檔推主線：標籤之後主線首頁被改過→套在最新主線的首頁上', async () => {
   const x = await run(w => { w.mainIndex = INDEX.replace('<div>Edge</div>', '<div>Edge</div><p>主線新增</p>') })
   assert.equal(x.r.ok, true, x.r.error)
-  assert.ok(/主線新增/.test(x.w.committed['site/public/index.html']) && /Linux（64 位元）/.test(x.w.committed['site/public/index.html']))
+  assert.ok(/主線新增/.test(x.w.committed['site_official/public/index.html']) && /Linux（64 位元）/.test(x.w.committed['site_official/public/index.html']))
 })
 test('網站檔推主線：推送被拒→重試；用盡就中止、不部署；相關測試沒過不提交', async () => {
   const x = await run(w => { w.pushFailTimes = 1 })
@@ -490,10 +490,10 @@ test('#1999 Linux：順序換了——推主線用盡就中止在部署之前，
   assert.ok(!posts.some(p => /線上已是/.test(p)), posts.join(' | '))
 })
 test('#3564 發布線開著：抓發布線，官網兩個檔讀主線的、不讀工作樹那份舊的', async () => {
-  const y = world(w => { fs.writeFileSync(path.join(w.repo, 'site/public/update/latest.json'), '{"version":"0.2.1","platforms":{}}\n') })
+  const y = world(w => { fs.writeFileSync(path.join(w.repo, 'site_official/public/update/latest.json'), '{"version":"0.2.1","platforms":{}}\n') })
   y.deps.releaseLine = true
   const r = await localSignPublish(y.opts, y.deps)
   assert.equal(r.ok, true, r.error)
   assert.ok(y.w.events.some(e => e.k === 'git fetch' && e.a.join(' ').includes('refs/heads/ship/')))
-  assert.ok(y.w.events.some(e => e.k === 'git restore') && y.w.deployCwd !== path.join(y.w.repo, 'site'), y.w.deployCwd)
+  assert.ok(y.w.events.some(e => e.k === 'git restore') && y.w.deployCwd !== path.join(y.w.repo, 'site_official'), y.w.deployCwd)
 })

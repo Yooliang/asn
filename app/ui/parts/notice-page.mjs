@@ -28,7 +28,7 @@ export const AsnNoticePage = {
   <asn-notice-list :rows="rows" :confirm="confirm" @action="(r, id) => $emit('action', r, id)" @dismiss="r => $emit('dismiss', r)" @yes="r => $emit('yes', r)" @no="r => $emit('no', r)"></asn-notice-list>
   <chat-pane v-if="chat" :friend="chat" :me="me" :log="log" :friend-av="friendAv" :me-av="meAv" v-bind="pane" :photo-api="photoApi" :hint-names="hintNames" :load-older="loadOlder"></chat-pane>
   <div class="m-scroll" v-else-if="!rows.length"><div class="empty-list">還沒有通知。</div></div>
-  <ul class="m-notice-go" data-toast-anchor="foot" v-if="gos.length" aria-label="待處理的通知">
+  <ul class="m-notice-go" v-if="gos.length" aria-label="待處理的通知">
     <li v-for="r in gos" :key="r.key"><span class="m-notice-go-tx">{{ r.title }}</span><asn-button @click="$emit('go', r.go)">{{ r.go.label }}</asn-button></li>
   </ul>`,
 }

@@ -86,7 +86,7 @@
 
 ## 裝置端怎麼做
 
-### 網頁（已實作）：`web/js/signal_logic.js`（純邏輯）、`signal_client.js`（EventSource 與計時）、`inbox.js`（接進現有收件匣）
+### 網頁（已實作）：`site_demo/js/signal_logic.js`（純邏輯）、`signal_client.js`（EventSource 與計時）、`inbox.js`（接進現有收件匣）
 
 1. **模式**：`/updates` 回應帶了合格的 `signal`（`p` 是 https）就切到監聽模式；沒帶、瀏覽器沒有 `EventSource`、或監聽失敗後還在冷卻（10 分鐘）就用 25 秒長輪詢。開機的第一次請求（不等待）就能拿到 `signal`；sessionStorage 留有游標的重新整理也會先不等待地問一次，免得白等 25 秒。
 2. **連線**：對 `p`、`b` 各開一條 `EventSource`（瀏覽器原生，Firebase REST 串流，不需要 SDK 與任何金鑰）。事件名 `put`／`patch`，`data` 是 `{"path":"/…","data":…}`；還有 `keep-alive`（忽略）、`cancel`（Rules 拒絕讀取）、`auth_revoked`。
@@ -97,7 +97,7 @@
 4. **計時**：上次拉取後 `poll_s` 秒沒事就保底拉一次；`next_due` 到期後 1 秒也拉一次（提醒要準時；本機與後端時鐘差用 `server_clock.js` 換算）。
 5. **背景**：頁面切到背景就關掉兩條 `EventSource`、停掉計時（跟長輪詢「背景不輪詢」同一個規則）；回前景重開並**立刻打一次** `/updates`。切背景、關頁的 `POST /device?visible=0` 沒變。
 6. **退回長輪詢**（`onFail`，冷卻 10 分鐘後再試監聽）：`EventSource` 被關掉（`readyState` CLOSED）；30 秒內連不上、或斷線後 30 秒沒回來（從第一次出錯算，重連失敗不重新計時）；Firebase 回 `cancel`／`auth_revoked`；建構就丟錯；後端回應不再帶 `signal`；**保底輪詢連續 2 次拉到新結果、卻沒有任何指標事件通知過**（指標壞了，例如後端寫 Firebase 失敗）。
-7. **獨立 /chat 頁**用同一個 `createInbox`（`web/chat/chat.js` → `inbox.js`），自動跟著走；`web/chat/sw.js` 的 `SHELL` 已補兩個新檔。`web/js/phone/app_chat.js` 的 30 秒 `refreshAll` 是聯絡人／紀錄刷新，**不在這次範圍**，沒動。本機版（`isCloud=false`）每 2 秒輪詢，不受影響。
+7. **獨立 /chat 頁**用同一個 `createInbox`（`site_demo/chat/chat.js` → `inbox.js`），自動跟著走；`site_demo/chat/sw.js` 的 `SHELL` 已補兩個新檔。`site_demo/js/phone/app_chat.js` 的 30 秒 `refreshAll` 是聯絡人／紀錄刷新，**不在這次範圍**，沒動。本機版（`isCloud=false`）每 2 秒輪詢，不受影響。
 
 ### Android／其他端（約定，照這個做）
 
@@ -175,7 +175,7 @@ RTDB 這邊：Spark 免費（100 同時連線、10 GB／月下載）。每台裝
 ## 聊天頁的即時更新（Irori Chat：/chat/、/phone/、希緒手機裡的聊天 App）
 
 2026-10-03。**問題**：希緒那一串只在打開時讀一次紀錄；別台說的話、提醒、主動說話、夥伴轉述都要重開才看得到，其他聯絡人串靠 10／30 秒輪詢。
-**做法**：`web/js/chat_live.js`（三個頁面共用一份，掛在 `app_chat.js` 的 `mountChat`）自己對 `p`、`b` 各開一條 EventSource，**不經過 inbox、不呼叫 `/updates`**：
+**做法**：`site_demo/js/chat_live.js`（三個頁面共用一份，掛在 `app_chat.js` 的 `mountChat`）自己對 `p`、`b` 各開一條 EventSource，**不經過 inbox、不呼叫 `/updates`**：
 
 | 訊號 | 意義 | 聊天畫面做什麼 |
 |---|---|---|
