@@ -1955,7 +1955,7 @@
     "app/ui/parts/relogin-drawer.mjs": 3,
     "app/ui/parts/setting-parts.mjs": 3,
     "app/ui/parts/style-settings.css": 3,
-    "app/ui/parts/style-shell.css": 9,
+    "app/ui/parts/style-shell.css": 8,
     "app/ui/parts/update-panel.mjs": 2,
     "app/ui/shells/caps-web.mjs": 4,
     "app/ui/shells/page-screen.mjs": 6,

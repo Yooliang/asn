@@ -182,7 +182,6 @@ html.toast-page,html.toast-page body{background:transparent}
 .av-row{display:flex;gap:var(--sp-3);align-items:center}
 .av-btns{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 
-/* ---------- 自己的大頭貼：點一下換照片（右鍵小選單可改回自動產生） ---------- */
 .me-av{position:relative;flex:none}
 .me-dp{display:block;border:0;cursor:pointer;font:inherit}
 .me-dp:disabled{cursor:progress;opacity:.7}
