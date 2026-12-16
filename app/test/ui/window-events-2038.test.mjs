@@ -221,8 +221,8 @@ test('接線：hello／panel-hello／older／attach 都先 readyFor 才 emit；�
   before(chat, "readyFor(['asn:older'])", "emit('asn:cmd', { op: 'older'", 'older')
   before(chat, "readyFor(['asn:attach-done'])", "emit('asn:cmd', { op: 'attach'", 'attach')
   before(panel, "readyFor(['asn:panel', 'asn:settings', 'asn:state', 'asn:avatars'])", "emit('asn:cmd', { op: 'panel-hello', kind })", 'panel-hello')
-  const list = jsSource('ui/pages/list/list.js')
-  before(list, "core.hub.on('asn:cmd', async c =>", 'await core.hub.ready()   // 這個接收處註冊完', 'list 的 asn:cmd 註冊完才往下')
+  const listAll = jsSource('ui/pages/list/list.js'), list = listAll.slice(listAll.indexOf("core.hub.on('asn:cmd', async c =>"))
+  before(list, "core.hub.on('asn:cmd', async c =>", 'await core.hub.ready()', 'list 的 asn:cmd 註冊完才往下')
 })
 
 // 西川二審（#2361）指出拿掉這三行時其他測試仍全綠：chat.js 是頂層腳本，閉包單元測試跑不到，用原始碼接線守住

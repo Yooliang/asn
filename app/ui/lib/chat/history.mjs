@@ -83,6 +83,7 @@ export function mergeMine(log, entry) {
 
 // ---- 往上捲載入更舊的信 ----
 export const OLDER_PAGE = 50   // 每次向後台要幾則
+export const hiddenStep = (held, shown) => Math.min(OLDER_PAGE, Math.max(0, held - shown))
 
 // 目前記錄裡最早一則真正的信（me／them）的時間（毫秒）；沒有就 null。系統提示行是本機寫的，不拿來當錨點
 export function olderCursor(log) {
