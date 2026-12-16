@@ -2187,6 +2187,36 @@
   {
    "platform": "desk",
    "cat": "notify",
+   "kind": "button",
+   "label": "下載語音辨識",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "stt_install",
+     "args": null,
+     "err": "command stt_install not found"
+    },
+    {
+     "cmd": "tts_voices",
+     "args": null
+    },
+    {
+     "cmd": "stt_status",
+     "args": null
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "voice-install"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "notify",
    "kind": "checkbox",
    "label": "右下角通知",
    "nth": 1,
@@ -2269,6 +2299,64 @@
    "dialog": null,
    "acts": [
     "notify"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "notify",
+   "kind": "select",
+   "label": "語音輸入的語言",
+   "nth": 1,
+   "input": "選「自動判斷」",
+   "calls": [
+    {
+     "cmd": "voice_cfg_set",
+     "args": {
+      "cfg": {
+       "stt_lang": "auto",
+       "stt_model": "small",
+       "tts_auto": false,
+       "tts_voice": ""
+      }
+     },
+     "err": "command voice_cfg_set not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "voice-save"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "notify",
+   "kind": "select",
+   "label": "語音辨識模型",
+   "nth": 1,
+   "input": "選「較快（約 60 MB）」",
+   "calls": [
+    {
+     "cmd": "voice_cfg_set",
+     "args": {
+      "cfg": {
+       "stt_lang": "zh",
+       "stt_model": "base",
+       "tts_auto": false,
+       "tts_voice": ""
+      }
+     },
+     "err": "command voice_cfg_set not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "voice-save"
    ],
    "platformOnly": "desk"
   },
@@ -2360,94 +2448,6 @@
    "dialog": null,
    "acts": [
     "usage-refresh"
-   ],
-   "platformOnly": "desk"
-  },
-  {
-   "platform": "desk",
-   "cat": "voice",
-   "kind": "button",
-   "label": "下載語音辨識",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [
-    {
-     "cmd": "stt_install",
-     "args": null,
-     "err": "command stt_install not found"
-    },
-    {
-     "cmd": "tts_voices",
-     "args": null
-    },
-    {
-     "cmd": "stt_status",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "voice-install"
-   ],
-   "platformOnly": "desk"
-  },
-  {
-   "platform": "desk",
-   "cat": "voice",
-   "kind": "select",
-   "label": "語音輸入的語言",
-   "nth": 1,
-   "input": "選「自動判斷」",
-   "calls": [
-    {
-     "cmd": "voice_cfg_set",
-     "args": {
-      "cfg": {
-       "stt_lang": "auto",
-       "stt_model": "small",
-       "tts_auto": false,
-       "tts_voice": ""
-      }
-     },
-     "err": "command voice_cfg_set not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "voice-save"
-   ],
-   "platformOnly": "desk"
-  },
-  {
-   "platform": "desk",
-   "cat": "voice",
-   "kind": "select",
-   "label": "語音辨識模型",
-   "nth": 1,
-   "input": "選「較快（約 60 MB）」",
-   "calls": [
-    {
-     "cmd": "voice_cfg_set",
-     "args": {
-      "cfg": {
-       "stt_lang": "zh",
-       "stt_model": "base",
-       "tts_auto": false,
-       "tts_voice": ""
-      }
-     },
-     "err": "command voice_cfg_set not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "voice-save"
    ],
    "platformOnly": "desk"
   },
@@ -4393,6 +4393,25 @@
   },
   {
    "platform": "phone",
+   "cat": "notify",
+   "kind": "switch",
+   "label": "收到新訊息自動念",
+   "nth": 1,
+   "input": "勾選",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "mobilePrefs.voice.tts_auto",
+     "to": true
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
    "cat": "update",
    "kind": "button",
    "label": "返回",
@@ -4424,44 +4443,6 @@
    "storage": [],
    "dialog": null,
    "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "voice",
-   "kind": "button",
-   "label": "返回",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [
-    {
-     "from": null,
-     "path": "mobilePrefs.voice.tts_auto",
-     "to": false
-    }
-   ],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": "phone"
-  },
-  {
-   "platform": "phone",
-   "cat": "voice",
-   "kind": "select",
-   "label": "收到新訊息自動念",
-   "nth": 1,
-   "input": "選「開」",
-   "calls": [],
-   "prefs": [
-    {
-     "from": null,
-     "path": "mobilePrefs.voice.tts_auto",
-     "to": true
-    }
-   ],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": "phone"
   }
  ]
 }

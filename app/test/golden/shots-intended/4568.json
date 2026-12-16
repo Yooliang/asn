@@ -1,0 +1,15 @@
+{
+  "reason": "#4568「語音」併進「提醒與聲音」：提醒／念出訊息／語音輸入三段、標題靠左控制靠右、說明收進「？」、自動念改開關；設定清單少一列「語音」",
+  "scenarios": [
+    "list-set-notify-aero",
+    "list-set-notify-line",
+    "list-set-notify-modern",
+    "list-set-narrow-notify-aero",
+    "list-set-narrow-notify-line",
+    "list-set-narrow-notify-modern",
+    "m-set-notify-aero",
+    "m-set-notify-line",
+    "m-set-notify-modern",
+    "m-set-notify-360"
+  ]
+}
