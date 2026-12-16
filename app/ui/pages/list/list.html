@@ -306,6 +306,7 @@
     <div class="chat-stack" :class="narrow.stackClass">
       <template v-if="narrow.on">
         <asn-phone-chat-head :view="narrow.head" :friend="narrow.friend" :avatar="avOf(narrow.friend)" :offline-open="narrow.offlineOpen" @back="backToList" @more="narrow.openOps" @term="narrow.toggleTerm" @offline="narrow.toggleOffline" @pick-offline="narrow.pickOffline" @call="narrow.startCall" @wake="narrow.wake"></asn-phone-chat-head>
+        <asn-banner-host only="ask_pending"></asn-banner-host>
         <asn-phone-ops-sheet v-if="narrow.opsOpen" :view="narrow.ops" @pick="narrow.pickOps" @close="narrow.closeOps"></asn-phone-ops-sheet>
         <asn-urls-drawer v-if="narrow.urlsOpen && narrow.urlsView" :view="narrow.urlsView" @pick="narrow.pickUrls" @close="narrow.closeUrls"></asn-urls-drawer>
         <div class="m-ops" v-if="narrow.usageOpen && narrow.usageView" @click.self="narrow.closeUsage">

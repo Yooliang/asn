@@ -17,6 +17,7 @@ import {
   LAUNCHERS_HIDDEN_POLL_MS, LAUNCHERS_LIST_POLL_MS, isAuthDenied, nextLaunchersDelay, shouldRefreshOnBell
 } from '../../lib/launch/launcher-poll.mjs'
 import { createPacedQuery } from '../../lib/core/paced-query.mjs'
+import { latestCall } from '../../lib/core/latest-call.mjs'
 import { bindPanelWins, listScreen } from './list-screen.mjs'
 import { notifyLaunchOk } from '../../lib/notice/toast-notify.mjs'
 import { registerSink } from '../../lib/notice/notify.mjs'
@@ -138,22 +139,28 @@ export const refreshCliTools = singleFlight(async () => {
 let launchersDelay = LAUNCHERS_LIST_POLL_MS
 let launchersDenied = false
 export const launchersPace = createPacedQuery({ run: () => refreshLaunchers(), shown: listShown, hiddenMs: LAUNCHERS_HIDDEN_POLL_MS })
-export async function refreshLaunchers() {
-  launchersPace.mark()
-  let err = null
-  try {
-    const body = await launchApi.launchers()
-    const { launchers: map, machines: mach } = splitMachines(body)   // 沒開放（launcher 是 null）的不放進 map，照舊算沒開放
-    remoteLaunchers.value = map
-    remoteMachines.value = mach
-  } catch (e) { err = e }
+function noteLaunchers(err) {
   const denied = !!err && isAuthDenied(err)
   if (denied !== launchersDenied) console.info('[ASN] 查各電腦啟動設定', denied ? `被後台擋下，改成較長間隔重查：${err.message}` : '恢復正常')
   launchersDenied = denied
   launchersDelay = nextLaunchersDelay(launchersDelay, err)
 }
+const loadLaunchers = latestCall({
+  fetch: () => launchApi.launchers(),
+  apply: body => {
+    const { launchers: map, machines: mach } = splitMachines(body)
+    remoteLaunchers.value = map
+    remoteMachines.value = mach
+    noteLaunchers(null)
+  },
+  fail: noteLaunchers,
+})
+export async function refreshLaunchers() {
+  launchersPace.mark()
+  await loadLaunchers()
+}
 let launchersBellAt = 0
-export function refreshLaunchersOnBell() {   // 門鈴（寄信也會敲）只在距上次刷新 30 秒以上才順便刷新
+export function refreshLaunchersOnBell() {
   const now = Date.now()
   if (!shouldRefreshOnBell(launchersBellAt, now)) return
   launchersBellAt = now
