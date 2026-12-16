@@ -44,6 +44,7 @@ impl Core {
         move_told(&mut self.roster_withheld_told, &a, &b);
         move_told(&mut self.name_rule_told, &a, &b);
         move_told(&mut self.rename_told, &a, &b);
+        move_told(&mut self.claude_same_told, &a, &b);
         move_told(&mut self.relabel_told, &a, &b);
         let swap = |k: ToldKey| if k == a { b.clone() } else { k };
         self.roster_clip_told = std::mem::take(&mut self.roster_clip_told).into_iter().map(|(k, field)| (swap(k), field)).collect();

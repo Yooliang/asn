@@ -60,8 +60,8 @@ export function workloadOf(openIssues) {
   return load
 }
 
-export function pickVerifier({ roster, exclude = [], workload = {}, seed = 0 }) {
-  const pool = roster.filter(who => !exclude.includes(who))
+export function pickVerifier({ roster, exclude = [], unavailable = [], workload = {}, seed = 0 }) {
+  const pool = roster.filter(who => !exclude.includes(who) && !unavailable.includes(who))
   if (!pool.length) return null
   const start = ((seed % roster.length) + roster.length) % roster.length
   const distance = who => (roster.indexOf(who) - start + roster.length) % roster.length
@@ -139,7 +139,7 @@ export function verifyState(comments) {
   return { assigned, assignees, reminded, result, mergedAt, authorUnknown }
 }
 
-export function planVerify({ issue, comments = [], roster = [], workload = {}, now = Date.now(), extraAuthors = [] }) {
+export function planVerify({ issue, comments = [], roster = [], workload = {}, now = Date.now(), extraAuthors = [], unavailable = [] }) {
   if (!issue || issue.pull_request || issue.state !== 'open') return null
   if (!hasLabel(issue, LABEL_VERIFY) || hasLabel(issue, LABEL_FIX)) return null
   if (hasLabel(issue, LABEL_WAIT_DEVICE)) {
@@ -161,8 +161,8 @@ export function planVerify({ issue, comments = [], roster = [], workload = {}, n
   const reassign = (notice, keepNotice = notice) => {
     if (!authors.length) return unknownPlan()
     const seed = (issue.number ?? 0) + assignees.length
-    const who = pickVerifier({ roster, exclude: [...authors, ...assignees], workload, seed })
-      ?? pickVerifier({ roster, exclude: [...authors, assigned.who], workload, seed })
+    const who = pickVerifier({ roster, exclude: [...authors, ...assignees], unavailable, workload, seed })
+      ?? pickVerifier({ roster, exclude: [...authors, assigned.who], unavailable, workload, seed })
     if (!who) return keepNotice ? { action: 'repair-label', who: assigned.who, previous: null, removeLabels: labelled.filter(candidate => candidate !== assigned.who).map(candidate => VERIFIER_PREFIX + candidate), ...(labelled.includes(assigned.who) ? { addLabel: false } : {}), notice: keepNotice } : null
     return assignPlan(who, assigned.who, labelled.filter(candidate => candidate !== who).map(candidate => VERIFIER_PREFIX + candidate), notice)
   }
@@ -176,17 +176,18 @@ export function planVerify({ issue, comments = [], roster = [], workload = {}, n
         return adoptPlan(eligible[0], null, rejected.map(who => VERIFIER_PREFIX + who), notice)
       }
       if (eligible.length > 1) {
-        const who = pickVerifier({ roster: eligible, exclude: [], workload, seed: issue.number ?? 0 })
+        const who = pickVerifier({ roster: eligible, exclude: [], unavailable, workload, seed: issue.number ?? 0 })
+          ?? pickVerifier({ roster: eligible, exclude: [], workload, seed: issue.number ?? 0 })
         const others = labelled.filter(candidate => candidate !== who)
         const notice = `這張同時掛了 ${labelled.map(candidate => `「${VERIFIER_PREFIX}${candidate}」`).join('、')}，照手上單數與輪流保留「${VERIFIER_PREFIX}${who}」，拿掉其餘驗收標籤${rejected.length ? `（${rejected.map(candidate => `「${VERIFIER_PREFIX}${candidate}」${rejectReason(candidate)}`).join('、')}）` : ''}。`
         return adoptPlan(who, null, others.map(candidate => VERIFIER_PREFIX + candidate), notice)
       }
-      const who = pickVerifier({ roster, exclude: authors, workload, seed: issue.number ?? 0 })
+      const who = pickVerifier({ roster, exclude: authors, unavailable, workload, seed: issue.number ?? 0 })
       if (who) return assignPlan(who, null, labelled.map(candidate => VERIFIER_PREFIX + candidate), rejectNotice(labelled))
-      return { action: 'reject-label', who: null, previous: null, removeLabels: labelled.map(candidate => VERIFIER_PREFIX + candidate), notice: `${rejectNotice(labelled)}名單裡也沒有其他非作者可指定。` }
+      return { action: 'reject-label', who: null, previous: null, removeLabels: labelled.map(candidate => VERIFIER_PREFIX + candidate), notice: `${rejectNotice(labelled)}${roster.some(candidate => !authors.includes(candidate)) ? '名單裡其他非作者目前都不可用，先不指定，下一輪巡檢再試。' : '名單裡也沒有其他非作者可指定。'}` }
     }
     if (!authors.length) return unknownPlan()
-    const who = pickVerifier({ roster, exclude: authors, workload, seed: issue.number ?? 0 })
+    const who = pickVerifier({ roster, exclude: authors, unavailable, workload, seed: issue.number ?? 0 })
     return who ? assignPlan(who, null, []) : null
   }
   const age = now - assigned.at
@@ -252,6 +253,23 @@ export function applyVerify(tool, n, plan, issue) {
 export const mergedComment = ({ pr, sha, milestone }) =>
   `【自動】#${pr} 已合進主線（提交 ${String(sha).slice(0, 8)}${milestone ? `，里程碑 ${milestone}` : ''}），這張單改掛「${LABEL_VERIFY}」。機器會另外指定一位非作者的驗收人，6 小時內回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過，再修的 PR 合進主線後會自動回到「${LABEL_VERIFY}」。`
 
+export function deviceRemainder(body) {
+  const lines = String(body ?? '').split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+  if (!/^結果[：:]\s*部分$/.test(lines[0] ?? '')) return null
+  const item = (lines[1] ?? '').match(/^剩[：:]\s*真機[：:]\s*(.+)$/)?.[1]?.trim()
+  return item ? item : null
+}
+
+export const CHECKLIST_TITLE = '真機驗收清單'
+export const isChecklist = issue => String(issue?.title ?? '').startsWith(CHECKLIST_TITLE)
+export const checklistLine = (n, item) => `- [ ] #${n} ${item}`
+export const checklistHas = (body, n) => new RegExp(`^[-*] \\[[ xX]\\] #${n}(?:\\s|（|\\(|$)`, 'm').test(String(body ?? ''))
+export const checklistHasOpen = (body, n) => new RegExp(`^[-*] \\[ \\] #${n}(?:\\s|（|\\(|$)`, 'm').test(String(body ?? ''))
+export const withChecklistLine = (body, n, item) =>
+  checklistHasOpen(body, n) ? String(body ?? '') : `${String(body ?? '').replace(/\s*$/, '')}\n${checklistLine(n, item)}\n`
+export const deviceComment = ({ checklist, item }) =>
+  `【自動】程式面已驗過、只差真機的「${item}」已記到真機驗收清單 #${checklist}，這張單先關；真機驗完在清單上勾掉，沒過就開新單寫清楚哪裡不對。`
+
 export const isPack = pr => /^合併包/.test(String(pr?.title ?? ''))
 export const packMembers = pr => [...String(pr?.body ?? '').matchAll(/^- #(\d+)[（(]/gm)].map(m => Number(m[1]))
 
@@ -261,8 +279,28 @@ const MERGED_PAGES = 30
 
 export const runGh = (args, input, bin = 'gh') => execFileSync(bin, args, { encoding: 'utf8', input, maxBuffer: 256 * 1024 * 1024 })
 
+export const TRUSTED_BOTS = ['github-actions[bot]', 'asn-console-yooliang[bot]']
+const WRITE_PERMISSIONS = new Set(['admin', 'maintain', 'write'])
+
+export function commentAuthors(repo, run) {
+  const known = new Map()
+  const canWrite = login => {
+    if (!known.has(login)) {
+      let permission = 'none'
+      try { permission = JSON.parse(run(['api', `repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`])).permission } catch (e) { if (!missing(e)) throw e }
+      known.set(login, WRITE_PERMISSIONS.has(permission))
+    }
+    return known.get(login)
+  }
+  return user => {
+    if (user?.type === 'Bot') return TRUSTED_BOTS.includes(user.login)
+    return Boolean(user?.login) && canWrite(user.login)
+  }
+}
+
 export function ghTool(repo, run = runGh) {
   const ensured = new Set()
+  const trustedAuthor = commentAuthors(repo, run)
   return {
     ensureLabel: name => {
       if (ensured.has(name)) return
@@ -279,12 +317,20 @@ export function ghTool(repo, run = runGh) {
     add: (n, names) => { for (const name of names) run(['api', '-X', 'POST', `repos/${repo}/issues/${n}/labels`, '-f', `labels[]=${name}`]) },
     remove: (n, names) => { for (const name of names) { try { run(['api', '-X', 'DELETE', `repos/${repo}/issues/${n}/labels/${encodeURIComponent(name)}`]) } catch (e) { if (!missing(e)) throw e } } },
     comment: (n, body) => run(['issue', 'comment', String(n), '--repo', repo, '--body', body]),
+    checklist: () => {
+      const q = encodeURIComponent(`repo:${repo} is:issue is:open in:title ${CHECKLIST_TITLE}`)
+      const rows = JSON.parse(run(['api', `search/issues?q=${q}&sort=created&order=desc&per_page=20`])).items ?? []
+      return rows.find(r => isChecklist(r) && !r.pull_request && trustedAuthor(r.user)) ?? null
+    },
+    trusted: trustedAuthor,
+    setBody: (n, body) => run(['api', '-X', 'PATCH', `repos/${repo}/issues/${n}`, '--input', '-'], JSON.stringify({ body })),
+    close: n => run(['api', '-X', 'PATCH', `repos/${repo}/issues/${n}`, '--input', '-'], JSON.stringify({ state: 'closed', state_reason: 'completed' })),
     comments: n => {
       const out = []
       for (let page = 1; page <= 10; page++) {
         const rows = JSON.parse(run(['api', `repos/${repo}/issues/${n}/comments?per_page=100&page=${page}`]))
         out.push(...rows)
-        if (rows.length < 100) return out
+        if (rows.length < 100) return out.filter(c => trustedAuthor(c.user))
       }
       throw new Error(`#${n} 的留言翻滿 10 頁還沒讀完，不能確定驗收指定到哪一步`)
     },
@@ -371,6 +417,30 @@ export function listUnmarked(tool, since) {
   return rows
 }
 
+export function transferDevice(tool, n, item) {
+  const issue = tool.issue(n)
+  if (!issue || issue.pull_request || issue.state !== 'open' || isChecklist(issue)) return false
+  if (!hasLabel(issue, LABEL_VERIFY) || hasLabel(issue, LABEL_FIX)) return false
+  const list = tool.checklist()
+  if (!list || list.number === n) {
+    tool.comment(n, '【自動】驗收結果是「部分、只差真機」，但找不到開著的真機驗收清單，這張先不關；請領隊開一張標題以「真機驗收清單」開頭的單，再把上一則驗收留言重貼一次。')
+    throw new Error(`找不到開著的${CHECKLIST_TITLE}，#${n} 先不關`)
+  }
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const fresh = tool.issue(list.number)
+    if (!fresh || fresh.state !== 'open') throw new Error(`真機驗收清單 #${list.number} 已關或讀不到，#${n} 先不關`)
+    if (checklistHasOpen(fresh.body, n)) break
+    tool.setBody(list.number, withChecklistLine(fresh.body, n, item))
+    const after = tool.issue(list.number)
+    if (after && checklistHasOpen(after.body, n)) break
+    if (attempt === 2) throw new Error(`真機驗收清單 #${list.number} 寫了三次都沒留住 #${n} 那條，#${n} 先不關`)
+  }
+  tool.comment(n, deviceComment({ checklist: list.number, item }))
+  tool.close(n)
+  tool.remove(n, [LABEL_VERIFY])
+  return true
+}
+
 export function runEvent(env, tool, log = console.error, now = Date.now()) {
   const done = []
   const failed = []
@@ -420,6 +490,13 @@ export function runEvent(env, tool, log = console.error, now = Date.now()) {
   } else if (env.EVENT === 'closed') {
     const n = Number(env.ISSUE_NUMBER)
     attempt(n, () => applyPlan(tool, n, planClosed(tool.issue(n)), ''))
+  } else if (env.EVENT === 'commented') {
+    const item = deviceRemainder(env.COMMENT_BODY)
+    if (item && !env.COMMENT_AUTHOR) throw new Error('workflow 沒帶 COMMENT_AUTHOR，認不出留言者是不是可信，這則先不處理')
+    if (item) {
+      const n = Number(env.ISSUE_NUMBER)
+      attempt(n, () => tool.trusted({ login: env.COMMENT_AUTHOR, type: env.COMMENT_AUTHOR_TYPE }) && transferDevice(tool, n, item))
+    }
   }
   if (failed.length) throw new Error(`這些單的狀態沒換成：${failed.map(n => `#${n}`).join('、')}`)
   return done

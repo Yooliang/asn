@@ -62,7 +62,7 @@ impl Core {
                 let pids: Vec<String> = wins.iter().map(|w| w.pid.to_string()).collect();
                 self.log.line(&format!("id={} to={target}: {} live windows share this name (pids {}), mail held until one is closed", m.id, wins.len(), pids.join(",")));
                 if !Self::is_system_notice(&o.from_agent) {
-                    let text = dup_session::notice_text_for(&DisplayName::new(target), &wins, self.now, mail::is_person_mail(m), by_code);
+                    let text = dup_session::notice_text_for(&DisplayName::new(target), &wins, self.now, mail::is_person_mail(m), by_code.then(|| self.window(Some(first)).map(|w| w.pid)).flatten());
                     self.send_back(o, &text, Some(first), None).await;
                 }
                 Some(Some(target.to_string()))

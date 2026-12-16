@@ -107,7 +107,7 @@ impl Core {
             self.log.line(&format!("notice to pid={pid} not delivered: the window is not on the roster"));
             return;
         };
-        let twins = self.partners_at(None, &w.name).len();
+        let twins = self.partners_at(None, &w.name).len().max(self.claude_same_ids(&w.name).len());
         if twins <= 1 {
             self.tell_window(w.partner_id.as_ref(), text);
             return;

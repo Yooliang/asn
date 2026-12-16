@@ -1,12 +1,3 @@
-//! 畫面程序掛掉時在 ui.log 留一行（asn#2968）：畫面程序消失後視窗還開著、背景照常跑，沒有這一行就查不出
-//! 畫面是什麼時候、為什麼停的。畫面程序結束就自動重新載入該視窗，載回來跳一句「畫面剛剛停了，已重新載入」；
-//! 60 秒內第二次結束改停在不靠前端程式的靜態提示頁，避免反覆重載鎖死畫面。
-//!
-//! Windows 接 WebView2 的 ProcessFailed，Linux 接 WebKitGTK 的 web-process-terminated。手機版不接：
-//! 那邊畫面程序沒了整個 App 會跟著結束，不是「看起來還開著」。
-//! 寫記錄走 `elog!`（電腦版同一行也寫進 ui.log）。
-
-/// WebView2「畫面沒有回應」的種類代號；恢復前系統會一直重複通知
 #[cfg(any(windows, test))]
 const UNRESPONSIVE: i32 = 2;
 #[cfg(any(windows, test))]
@@ -234,9 +225,7 @@ pub(crate) fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
                 }
             }
             if loaded.toast {
-                if let Err(e) = webview.eval("window.dispatchEvent(new CustomEvent('asn-webview-reloaded'))") {
-                    elog!("[ASN] 畫面重新載入提示送不出去（視窗 {label}）：{e}");
-                }
+                elog!("[ASN] 畫面已重新載入（視窗 {label}）");
             }
         });
     #[cfg(windows)]
