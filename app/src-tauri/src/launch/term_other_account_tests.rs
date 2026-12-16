@@ -204,7 +204,7 @@ fn 無頭版讀到換帳號畫面_帳號設定開著才替本人按完_認不得
 
     watch.tick(&rig.svc, 1_000_000, false, None, &quiet);
     assert!(auto::take_refresh(), "要請收發室問一次帳號設定");
-    assert!(auto::take_asks().is_empty() && sent(&rig).is_empty(), "設定沒開：不讀、不問、不按");
+    assert!(auto::take_asks().is_empty() && sent(&rig).is_empty(), "提示與自動選都關：不讀、不問、不按");
 
     watch.tick(&rig.svc, 1_060_000, true, None, &quiet);
     let asks = auto::take_asks();
@@ -274,6 +274,61 @@ fn 無頭版按換帳號畫面時送鍵失敗_通知寫沒有繼續_紀錄寫沒
     assert!(!notices[0].continued, "按失敗不能告訴本人已經繼續");
     assert!(lines.borrow().iter().any(|l| l.contains("沒有按完")), "{:?}", lines.borrow());
     assert!(!lines.borrow().iter().any(|l| l.contains("已替本人選繼續")));
+    watch.tick(&rig.svc, 1_180_000, true, None, &note);
+    assert!(auto::take_notices().is_empty(), "按失敗通知過了，不再補一則");
+}
+
+#[test]
+fn _2725_無頭版帳號設定沒開_認得的換帳號畫面不按但通知本人一次() {
+    let _queue = queue_guard();
+    use super::super::super::account_watch::HeadlessWatch;
+    use crate::launch::auto_continue as auto;
+    let rig = permission_rig();
+    *rig.runner.inner.screen.borrow_mut() = menu();
+    let quiet = |_: u64, _: &str| {};
+    let mut watch = HeadlessWatch::default();
+    let mut now = 1_000_000;
+    for round in ["第一次停住", "畫面消失後又停住"] {
+        watch.tick(&rig.svc, now, true, None, &quiet);
+        let asks = auto::take_asks();
+        assert_eq!(asks.len(), 1, "{round}");
+        assert!(auto::take_notices().is_empty(), "{round}：還在等回話，先不通知");
+        auto::push_answer(asks[0].clone(), auto::Answer::No);
+        watch.tick(&rig.svc, now + 60_000, true, None, &quiet);
+        let held = auto::take_notices();
+        assert_eq!(held.len(), 1, "{round}");
+        assert!(!held[0].continued, "{round}");
+        watch.tick(&rig.svc, now + 120_000, true, None, &quiet);
+        assert!(auto::take_notices().is_empty(), "{round}：同一段停著只通知一次");
+        *rig.runner.inner.screen.borrow_mut() = SESSION_SCREEN.into();
+        watch.tick(&rig.svc, now + 180_000, true, None, &quiet);
+        *rig.runner.inner.screen.borrow_mut() = menu();
+        now += 240_000;
+    }
+    assert!(sent(&rig).is_empty(), "設定沒開一個鍵都不送");
+}
+
+#[test]
+fn _2725_無頭版問不到帳號設定_等過一輪才通知本人() {
+    let _queue = queue_guard();
+    use super::super::super::account_watch::HeadlessWatch;
+    use crate::launch::auto_continue as auto;
+    let rig = permission_rig();
+    *rig.runner.inner.screen.borrow_mut() = menu();
+    let quiet = |_: u64, _: &str| {};
+    let mut watch = HeadlessWatch::default();
+    watch.tick(&rig.svc, 1_000_000, true, None, &quiet);
+    let asks = auto::take_asks();
+    assert_eq!(asks.len(), 1);
+    auto::push_answer(asks[0].clone(), auto::Answer::Unknown);
+    watch.tick(&rig.svc, 1_030_000, true, None, &quiet);
+    assert!(auto::take_notices().is_empty(), "第一輪還在問，先不通知");
+    watch.tick(&rig.svc, 1_090_000, true, None, &quiet);
+    let held = auto::take_notices();
+    assert_eq!(held.len(), 1);
+    assert!(!held[0].continued);
+    assert!(sent(&rig).is_empty(), "問不到一個鍵都不送");
+    auto::take_asks();
 }
 
 #[test]
