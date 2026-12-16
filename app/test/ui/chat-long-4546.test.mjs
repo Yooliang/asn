@@ -30,9 +30,9 @@ test('列的鍵：有編號用編號，同樣的信重複出現也各有各的�
   assert.equal(new Set(dup).size, 3, '沒編號又完全相同的列也不能撞鍵')
 })
 
-test('畫面列表用穩定的鍵，不用位置；列表開了延後繪製', () => {
+test('畫面列表用穩定的鍵，不用位置；不用延後繪製（會讓開對話停不到最新、跳不到引用）', () => {
   assert.match(read('../../ui/lib/chat/chatpane/template.mjs'), /v-for="\(m, i\) in log" :key="rkeys\[i\]"/)
-  assert.match(read('../../ui/themes/base/style.css'), /\.msgs>\.msg:not\(\.act-on\)\{content-visibility:auto;contain-intrinsic-size:auto \d+px\}/)
+  assert.doesNotMatch(read('../../ui/themes/base/style.css'), /content-visibility/)
 })
 
 test('往上載入過、再回到最底或重新打開：多顯示的列數歸零，只顯示最近 VIEW_BASE 列', async () => {
