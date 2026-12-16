@@ -1,6 +1,6 @@
 # 各廠牌用量盤點與共用格式（#2760）
 
-狀態：盤點與格式定版，Codex 內容用量已接後端。畫面層每區獨立判斷（#3937），判斷看的是正規化後鍵在不在，不是值有沒有：`usageOf` 只在原始用量帶了 `compact`／`compact_limit` 鍵時才帶 `compact`、`compactLimit`，沒帶 `compact`／`compact_limit` 的廠牌壓縮區不出現；帶了但值不明（`null`）照舊顯示「—」（壓縮次數目前不明），不放 0。各廠牌後端接資料不在這份的範圍，見最後一節。
+狀態：盤點與格式定版，Codex、pi 內容用量已接後端。畫面層每區獨立判斷（#3937），判斷看的是正規化後鍵在不在，不是值有沒有：`usageOf` 只在原始用量帶了 `compact`／`compact_limit` 鍵時才帶 `compact`、`compactLimit`，沒帶 `compact`／`compact_limit` 的廠牌壓縮區不出現；帶了但值不明（`null`）照舊顯示「—」（壓縮次數目前不明），不放 0。各廠牌後端接資料不在這份的範圍，見最後一節。
 
 ## 現在各廠牌能拿到什麼
 
@@ -10,7 +10,7 @@
 | Codex | 有 | 無 | 無 | 無 | 有（帳號清單） | 名單回報時讀該視窗 rollout 最後一筆 `token_count`：`last_token_usage.total_tokens` 是已用、`model_context_window` 是上限，算出 `context_pct`／`context_used`／`context_limit`（`bridge/engines/codex_state.rs` 的 `read_context_usage`）；累積 token 與快取還沒接 |
 | Gemini（agy／ACP） | 無 | 無 | 無 | 無 | 有（帳號額度讀取） | `bridge/engines/acp.rs` 三個 context 欄位寫死 `None`；`quota/quota_readers/agy.rs` 讀的是帳號額度，不是單一視窗的內容用量 |
 | Grok | 無 | 無 | 無 | 無 | 有（帳號額度讀取） | `quota/quota_readers/readers.rs` 的 `read_grok` 讀帳號額度；沒有視窗層級的用量回報 |
-| pi | 無 | 無 | 無 | 無 | 依所接的模型帳號 | `bridge/engines/pi.rs` 三個 context 欄位寫死 `None` |
+| pi | 有 | 無 | 無 | 無 | 依所接的模型帳號 | pi 擴充心跳時讀 `ctx.getContextUsage()` 的 `tokens`／`contextWindow`，寫進視窗登記檔的 `contextUsed`／`contextLimit`（`plugins/pi/inbox.mjs`），橋算出 `context_pct`／`context_used`／`context_limit`（`bridge/engines/pi.rs`）；`tokens` 是 null（壓縮後、下一輪回覆前）或讀不到就維持沒有、不放 0 |
 | MiniMax | 無 | 無 | 無 | 無 | 有（帳號額度讀取） | quota readers 讀帳號額度；沒有視窗層級的用量回報 |
 
 「帳號額度」和「視窗用量」是兩件事：前者是這個帳號還剩多少額度（設定與帳號頁在用），後者是這一位夥伴的對話用了多少內容、累積多少 token（用量列與抽屜在用）。這份定的是後者的共用格式；前者不併進來。
@@ -48,7 +48,7 @@
 
 ## 還沒做的（追蹤在 #2760）
 
-- Gemini（agy）、pi 的視窗用量後端來源，以及 Codex 的累積 token／快取讀取：各自的對話記錄或事件裡有沒有，要逐家查證後接進名單回報（`context_pct` 等三欄與 `usage`），畫面不用再改。Codex 內容用量已接（rollout `token_count`）。
+- Gemini（agy）的視窗用量後端來源，以及 Codex／pi 的累積 token／快取讀取：各自的對話記錄或事件裡有沒有，要逐家查證後接進名單回報（`context_pct` 等三欄與 `usage`），畫面不用再改。Codex 內容用量已接（rollout `token_count`）、pi 內容用量已接（擴充 `getContextUsage()` 進登記檔）。Gemini 背景工作者的 stream-json `result` 只有 `usage.input_tokens`、沒有上限，語意未查證前不接；狀態列的 `context_window` 只有互動 agy 視窗有、且不帶視窗對應。
 - Grok、MiniMax 只有帳號額度、沒有視窗用量來源的證據；查證前不假裝有。
 - 沒有壓縮概念的廠牌，壓縮區要消失或改名、不放空欄位（#2760 的寫法）：前端已照鍵判斷（原始用量沒帶 `compact`／`compact_limit` 就不畫壓縮區），但後台 `relay.partner_usage_json` 還一律送 `compact`、`compact_limit` 兩個鍵（沒值是 `null`），真實資料上還走不到消失；接其他廠牌時要對沒有壓縮概念的廠牌拿掉這兩個鍵。
 - `usage_targets` 目前只巡 Claude；其他廠牌接上時，巡檢清單要跟著擴，測試要證明非 Claude 視窗也會被巡到。

@@ -1,15 +1,8 @@
-// 窄殼（電腦的窄視窗、手機）要有的最少狀態，以及寬度跨過窄版門檻時怎麼處理（#3180 階段 1，總單 #3179）。
-// 純邏輯，不碰 DOM、不碰 Tauri；電腦與手機共用。窄版的判斷沿用 merge.mjs 的 singlePane／isNarrow，不另寫門檻。
-//
-// 最少狀態只有四樣：
-//   narrow   現在是不是窄版（一次只顯示一個窗格）
-//   selected 目前選中的夥伴（好友或群組的 id；'' 是沒有）
-//   column   窄版時顯示哪一欄：''（並排，不是窄版）、'list'（名單）、'chat'（對話）
-//   tab      窄版分頁：list（夥伴）、chats（對話）、me（設定）、notice（通知），就是手機底部那四個分頁（lib/mobile/mobile.mjs 的 TABS）
 import { isNarrow, singlePane } from './merge.mjs'
 import { HOME_TAB, normalizeTab } from '../mobile/mobile.mjs'
+import { panelKindOf } from '../settings/panels.mjs'
+import { normalizeCatKey } from '../settings/settings-cats.mjs'
 
-// 由現在的輸入算出窄殼狀態。active＝目前分頁的夥伴 id、hasTabs＝有沒有開著的對話分頁、showList＝使用者按了「返回名單」
 export function narrowShell({ mode, width, active, hasTabs, showList, tab }) {
   const column = singlePane({ mode, width, hasTabs, showList })
   return { narrow: column !== '', selected: typeof active === 'string' ? active : '', column, tab: normalizeTab(tab) }
@@ -34,4 +27,23 @@ export function onDesktopResize({ win, pane, mode }, width) {
   const from = win.width
   win.width = width
   pane.showList = resizeState({ showList: pane.showList }, { mode, from, to: width }).showList
+}
+
+export function panelCarryOver({ narrow, active, panel }) {
+  if (!narrow) return null
+  const kind = panelKindOf(active)
+  if (kind === 'guide') return { kind: 'guide' }
+  if (kind !== 'setting') return null
+  const cat = normalizeCatKey(String(panel?.setting ?? ''))
+  return cat ? { kind: 'setting', cat } : { kind: 'none' }
+}
+
+export function carryPanelToFourth({ watch, column, ui, toList, openCat, openGuides }) {
+  watch([() => column() === 'chat', () => ui.active], ([narrow, active]) => {
+    const to = panelCarryOver({ narrow, active, panel: ui.panel })
+    if (!to) return
+    toList()
+    if (to.kind === 'setting') openCat(to.cat)
+    else if (to.kind === 'guide') openGuides()
+  }, { immediate: true })
 }
