@@ -11,7 +11,6 @@ export const tableAt = makeTableAt({ tableFor, now: SMOKE_NOW })
 
 export const scenarioMobile = sc => sc.page.startsWith('pages/m/m.html')
 export const setViewport = (S, { width, height, mobile }) => S('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile })
-// 這個情境一開始的視窗：寬度沒指定時手機 412、電腦 1100（scenarioWidth），高度預設 800
 export const applyScenarioViewport = (S, sc) => setViewport(S, { width: scenarioWidth(sc), height: sc.height ?? 800, mobile: scenarioMobile(sc) })
 
 export const adStillSource = () => `;(() => {
