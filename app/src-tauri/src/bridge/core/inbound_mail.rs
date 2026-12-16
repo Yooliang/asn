@@ -77,10 +77,8 @@ impl Core {
                 }
             },
         };
-        // 收件位址到這裡換一次代號，之後問視窗都拿它；同名時 matched 有好幾位。
-        // 寫代號寄來的：就是認出的那位（不在名單上就沒有這一位，照「找不到／先留著」處理），matched 只是同名的那幾位，給同名檢查數人頭
         let mut matched = self.partners_at(None, &target);
-        let to = match &by_id {
+        let mut to = match &by_id {
             Some(id) => {
                 if !matched.contains(id) {
                     matched = vec![id.clone()];
@@ -89,7 +87,10 @@ impl Core {
             }
             None => matched.first().cloned(),
         };
-        // 「寄回成功才 ack」的引擎（Aegis）：寄件人說不需回覆也照問、照回（和 Node 版一樣）；其他引擎維持原行為
+        if to.is_none() && self.dup_held.contains_key(&m.id) {
+            matched = self.claude_same_ids(&target);
+            to = matched.first().cloned();
+        }
         let always = { let eng = self.engine_of(to.as_ref()); self.engines.as_ref().is_some_and(|e| e.always_replies(&eng)) };
         let no_reply = (!wants_reply(m.expects_reply, &m.body) && !always) || m.is_system_notice();
         let mut p = Pending::new(&m.id, &m.from_node, &from_agent, &target, self.now, no_reply);
@@ -116,12 +117,9 @@ impl Core {
             self.ack_ids(&[m.id.clone()]).await;
             return None;
         };
-        // 同名的 Claude 視窗有兩個以上（#584）：不交給收發員，跟寄件人講清楚，信留在信箱等剩一個時自動重送
-        if let Some(r) = self.dup_gate(&m, (&to, &matched), &Origin::of(&p)).await {
+        if let Some(r) = self.dup_gate(&m, (&to, &matched), &Origin::of(&p), by_id.is_some()).await {
             return r;
         }
-        // 本人傳來的「/指令」：目標是有 ASN 外掛的 Claude 視窗就交給外掛執行（背景等它做完，不擋其他信）；
-        // 其他視窗（沒有外掛、Codex、Gemini 等）照舊當普通信投遞，並另外回一封說明
         let mut no_mod_notice = false;
         if let Some(cmd) = slash::parse(&m) {
             let po = self.partner_ops.clone();

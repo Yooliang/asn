@@ -4,7 +4,7 @@ export const devbtnProbeSource = () => `(async () => {
   ${SLEEP_JS}
   ${VIS_OFFSET_JS}
   // #2698：電腦與手機是同一個帳號卡元件，設備列與鈕的標記一樣，只有外層容器不同
-  const sel = '.dv-my .asn-acct-devrow .dv-devbtn';
+  const sel = ':is(.dv-my, .nf-host .m-dv-my) .asn-acct-devrow .dv-devbtn';
   let btns = [];
   for (let i = 0; i < 60; i++) { btns = [...document.querySelectorAll(sel)].filter(vis); if (btns.some(b => (b.classList.contains('current') || b.classList.contains('st-current')))) break; await sleep(100) }
   const on = btns.filter(b => (b.classList.contains('current') || b.classList.contains('st-current')));
@@ -12,7 +12,7 @@ export const devbtnProbeSource = () => `(async () => {
   for (const b of btns) { const t = b.textContent.trim(); if (!WORDS.includes(t)) return { ok: false, why: '設備鈕上的字「' + t + '」不在固定的五種裡' } }
   // #2111 ②：同一張卡裡所有鈕同尺寸（電腦 92×28、手機 100×40）、同一欄靠右（右緣一致、貼近卡片右邊）
   const W = 92, H = 28;
-  for (const c of [...document.querySelectorAll('.dv-my .asn-acct')].filter(vis)) {
+  for (const c of [...document.querySelectorAll(':is(.dv-my, .nf-host .m-dv-my) .asn-acct')].filter(vis)) {
     const cbtns = [...c.querySelectorAll('.dv-devbtn')].filter(vis);
     if (!cbtns.length) continue;
     const k = c.getBoundingClientRect();
@@ -30,7 +30,7 @@ export const devbtnProbeSource = () => `(async () => {
     ${BG_RGB_JS}
     if (!(rgb[0] < 140 && rgb[1] < 140 && rgb[2] < 150)) return { ok: false, why: '使用中的「' + t + '」不是深灰底：' + getComputedStyle(b).backgroundColor };
   }
-  const box = document.querySelector('.dv-my');
+  const box = [...document.querySelectorAll(':is(.dv-my, .nf-host .m-dv-my)')].find(vis);
   if (box.textContent.includes('用在：')) return { ok: false, why: '還有「用在：」那一行' };
   // 卡片與裡面的東西都不超出窗格（窄的時候額度條原本會把卡片撐出去）：卡片在「我的帳號」區內、卡片裡看得到的元素都在卡片內
   const area = box.getBoundingClientRect();

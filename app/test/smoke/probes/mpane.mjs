@@ -24,6 +24,31 @@ export const mpaneProbeSource = ({ single }) => `(async () => {
   ${BOTH_JS}
   if (wantSingle && both) return { ok: false, why: '寬 ' + W + ' 應該一次只顯示一個窗格，但名單 ' + Math.round(list.getBoundingClientRect().width) + 'px、右邊 ' + Math.round(chat.getBoundingClientRect().width) + 'px 同時顯示' };
   if (!wantSingle && !both) return { ok: false, why: '寬 ' + W + ' 應該左右並排，但只顯示一個窗格' };
+  if (wantSingle) {
+    if (!listShown(list) || shown(chat)) return { ok: false, why: '單窗格開著設定時應落在名單欄的窄版頁，右窗格不露出' };
+    const host = () => list.querySelector('.nf-host');
+    for (let i = 0; i < 40 && !host()?.querySelector('.asn-acct'); i++) await sleep(100);
+    const first = host()?.querySelector('.asn-acct');
+    if (!first || !shown(first) || first.getBoundingClientRect().width < 120) return { ok: false, why: '帳號卡看不到或太窄：' + (first ? Math.round(first.getBoundingClientRect().width) : '不存在') };
+    if (list.getBoundingClientRect().right > W + 1 || !noScroll()) return { ok: false, why: '名單單獨顯示時超出視窗寬 ' + W };
+    const up = host().querySelector('.m-head button[aria-label="返回"]');
+    if (!up) return { ok: false, why: '窄版設定頁沒有返回鈕' };
+    up.click(); await sleep(500);
+    if (host() || !shown(list.querySelector('.nf-home'))) return { ok: false, why: '窄版設定頁按返回應回到設定清單' };
+    const noticeTab = list.querySelector('.m-tabs button[data-tab="notice"]');
+    if (!noticeTab) return { ok: false, why: '名單上方找不到「通知」分頁' };
+    noticeTab.click(); await sleep(400);
+    if (!noticeTab.classList.contains('on')) return { ok: false, why: '點了「通知」分頁，分頁要亮在通知' };
+    // 從名單再開一次設定的帳號：在名單欄開內頁、看得到帳號卡
+    const gear = list.querySelector('.m-tabs button[data-tab="me"]');
+    if (!gear) return { ok: false, why: '名單找不到設定分頁' };
+    gear.click(); await sleep(300);
+    const acct = [...list.querySelectorAll('.nf-home .m-set-list .m-row-btn')].find(e => e.textContent.includes('帳號'));
+    if (!acct) return { ok: false, why: '設定清單找不到帳號' };
+    acct.click(); await sleep(700);
+    if (!listShown(list) || shown(chat) || !shown(list.querySelector('.nf-host .asn-acct'))) return { ok: false, why: '從名單開帳號後應在名單欄顯示帳號卡' };
+    return { ok: true, why: '' };
+  }
   if (!shown(chat)) return { ok: false, why: '開著設定時右窗格沒顯示' };
   const cw = chat.getBoundingClientRect().width;
   if (cw < ${MPANE_CHAT_MIN}) return { ok: false, why: '右窗格只有 ' + Math.round(cw) + 'px（至少 ${MPANE_CHAT_MIN}）' };
@@ -33,27 +58,6 @@ export const mpaneProbeSource = ({ single }) => `(async () => {
   if (h.getBoundingClientRect().height > lh * 2 + 2) return { ok: false, why: '設定標題高 ' + Math.round(h.getBoundingClientRect().height) + 'px，被擠成直排' };
   const card = document.querySelector('.panel-pane .asn-acct');   // #2698：共用的帳號卡元件
   if (!card || !shown(card) || card.getBoundingClientRect().width < 120) return { ok: false, why: '帳號卡看不到或太窄：' + (card ? Math.round(card.getBoundingClientRect().width) : '不存在') };
-  if (wantSingle) {
-    if (!tabsAbove()) return { ok: false, why: '單窗格顯示右邊時，上方要有四個大分頁（在對話上方、不超出視窗寬 ' + W + '）' };
-    const back = chat.querySelector('button[aria-label="返回名單"]');
-    if (!back || !shown(back)) return { ok: false, why: '單窗格顯示右邊時沒有「返回名單」按鈕' };
-    if (back.disabled) return { ok: false, why: '返回名單按鈕不能按' };
-    // 對話頁上方的大分頁點了要回到名單，而且亮在點的那一個（階段 3a）
-    const noticeTab = list.querySelector('.m-tabs button[data-tab="notice"]');
-    if (!noticeTab) return { ok: false, why: '對話頁上方找不到「通知」分頁' };
-    noticeTab.click(); await sleep(400);
-    if (!listShown(list) || shown(chat)) return { ok: false, why: '在對話頁點上方的大分頁，應該回到名單' };
-    if (!noticeTab.classList.contains('on')) return { ok: false, why: '點了「通知」分頁，分頁要亮在通知' };
-    if (list.getBoundingClientRect().right > W + 1 || !noScroll()) return { ok: false, why: '名單單獨顯示時超出視窗寬 ' + W };
-    // 從名單再開一次設定的帳號：在名單欄開內頁、看得到帳號卡
-    const gear = list.querySelector('.m-tabs button[data-tab="me"]');
-    if (!gear) return { ok: false, why: '名單找不到設定分頁' };
-    gear.click(); await sleep(300);
-    const acct = [...list.querySelectorAll('.nf-home .m-set-list .m-row-btn')].find(e => e.textContent.includes('帳號'));
-    if (!acct) return { ok: false, why: '設定清單找不到帳號' };
-    acct.click(); await sleep(700);
-    if (!listShown(list) || shown(chat) || !shown(list.querySelector('.nf-host .asn-acct'))) return { ok: false, why: '從名單開帳號後應在名單欄顯示帳號卡' };
-  }
   ${OK_END_JS}`
 
 export const MPANE_CONV_MIN = 160

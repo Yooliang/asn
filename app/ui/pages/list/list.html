@@ -192,8 +192,8 @@
         </div>
         </section>
         <section class="nsw-pg" data-page="settings" :inert="paneOnly !== '' && topShown !== 'settings'" :aria-hidden="paneOnly !== '' && topShown !== 'settings' ? 'true' : undefined" aria-label="設定" :style="pageStyle('settings')">
-    <asn-phone-head v-if="paneOnly !== '' && tab !== 'guide'" :avatar="meAv" :avatar-class="'st-' + me.status" title="設定" @avatar="pickTop('settings')"></asn-phone-head>
-        <div class="list guide-list" v-if="tab === 'guide'">
+    <asn-phone-head v-if="paneOnly !== ''" :avatar="meAv" :avatar-class="'st-' + me.status" title="設定" @avatar="pickTop('settings')"></asn-phone-head>
+        <div class="list guide-list" v-if="paneOnly === '' && tab === 'guide'">
           <button class="pane-back guide-back" type="button" @click="tab = 'settings'">‹ 設定</button>
           <ul>
             <li v-for="g in GUIDES" :key="g.key">
@@ -204,7 +204,7 @@
             </li>
           </ul>
         </div>
-        <div class="list m-meview nf-home" v-if="paneOnly !== '' && tab !== 'guide'">
+        <div class="list m-meview nf-home" v-if="paneOnly !== ''">
           <asn-setting-home :rows="narrowSet.rows" :has-dot="narrowSet.hasDot" @open="narrowSet.openCat" @guides="narrowSet.openGuides"></asn-setting-home>
         </div>
         <div class="list cat-list" v-if="paneOnly === '' && tab === 'settings'">

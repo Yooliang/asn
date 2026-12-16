@@ -1,5 +1,17 @@
 import { createSheetCloser } from './sheet-closer.mjs'
 
+export function createSheetHold({ record, nav, push, gate }) {
+  const held = Vue.ref(false)
+  let close = null
+  const sheet = bindSheetBack({ record, nav, push, gate, isOpen: () => held.value, onBack: () => close?.() })
+  return onBack => {
+    if (!sheet.open()) return null
+    close = onBack
+    held.value = true
+    return () => { close = null; held.value = false }
+  }
+}
+
 export function afterSheetRecord(nav, record, run) {
   const { watch, nextTick } = Vue
   if (nav?.sheet !== record) { run(); return }
