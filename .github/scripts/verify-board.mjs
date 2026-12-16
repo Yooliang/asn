@@ -7,18 +7,18 @@ const ASSIGN_RE = /指定驗收(?:人)?[：:]\s*([^\s，。；、）)]+)/
 const labelNames = issue => (issue.labels ?? []).map(l => (typeof l === 'string' ? l : l.name))
 
 export function assignedOf(issue) {
-  const fromLabel = labelNames(issue).find(n => n.startsWith('驗收-') && n.length > 3)?.slice(3) ?? null
+  const labelVerifier = labelNames(issue).find(n => n.startsWith('驗收-') && n.length > 3)?.slice(3) ?? null
   let latest = null
   for (const c of issue.comments ?? []) {
-    const name = String(c.body ?? '').match(ASSIGN_RE)?.[1]
-    if (!name) continue
+    const verifier = String(c.body ?? '').match(ASSIGN_RE)?.[1]
+    if (!verifier) continue
     const at = Date.parse(c.created_at ?? c.createdAt ?? '')
-    if (!latest || (Number.isFinite(at) && at >= latest.at)) latest = { name, at: Number.isFinite(at) ? at : null }
+    if (!latest || (Number.isFinite(at) && at >= latest.at)) latest = { verifier, at: Number.isFinite(at) ? at : null }
   }
-  const name = fromLabel ?? latest?.name ?? null
-  if (!name) return null
-  const at = latest && latest.name === name ? latest.at : null
-  return { name, at }
+  const verifier = labelVerifier ?? latest?.verifier ?? null
+  if (!verifier) return null
+  const at = latest && latest.verifier === verifier ? latest.at : null
+  return { verifier, at }
 }
 
 export function remainingText(at, now) {
@@ -30,25 +30,25 @@ export function remainingText(at, now) {
 }
 
 export function verifyRows(issues, now = Date.now()) {
-  const byName = new Map()
+  const byVerifier = new Map()
   for (const issue of issues ?? []) {
     if (!issue || issue.pull_request || String(issue.state ?? '').toLowerCase() !== 'open') continue
     if (!labelNames(issue).includes(LABEL_VERIFY)) continue
     const assigned = assignedOf(issue)
     if (!assigned) continue
-    const row = byName.get(assigned.name) ?? []
+    const row = byVerifier.get(assigned.verifier) ?? []
     row.push({ number: issue.number, remaining: remainingText(assigned.at, now) })
-    byName.set(assigned.name, row)
+    byVerifier.set(assigned.verifier, row)
   }
-  return [...byName.entries()]
+  return [...byVerifier.entries()]
     .sort(([a], [b]) => a.localeCompare(b, 'zh-Hant'))
-    .map(([name, items]) => ({ name, items: items.sort((x, y) => x.number - y.number) }))
+    .map(([verifier, items]) => ({ verifier, items: items.sort((x, y) => x.number - y.number) }))
 }
 
 export function formatVerifyColumn(rows) {
   const lines = ['| 夥伴 | 正在驗 |', '| --- | --- |']
   if (!rows.length) lines.push('| （無） |  |')
-  for (const row of rows) lines.push(`| ${row.name} | ${row.items.map(i => `#${i.number}（${i.remaining}）`).join('、')} |`)
+  for (const row of rows) lines.push(`| ${row.verifier} | ${row.items.map(i => `#${i.number}（${i.remaining}）`).join('、')} |`)
   return lines.join('\n')
 }
 
