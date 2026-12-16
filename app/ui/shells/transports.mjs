@@ -11,10 +11,10 @@ export const TRANSPORT_METHODS = Object.freeze({
   relay: ['list', 'inbox', 'ack', 'send', 'history', 'sentStatus', 'readSync', 'avatar', 'partnerAvatar', 'setAvatar', 'sendAttachment'],
   remoteView: ['available', 'start', 'pause', 'stop'],
   remoteInput: ['start', 'send', 'pause', 'stop'],
-  partnerOps: ['partnerOp', 'partnerOps', 'partnerArchive', 'partnerUsageSince'],   // 管理夥伴（#3185 4-2）：電腦送 relay_partner_*、手機送 android_partner_*
-  launch: ['launch', 'launchers'],   // 啟動夥伴：電腦送 relay_launch*、手機送 android_launch*
-  models: ['agentModels'],   // 本機各家 CLI 的型號清單（#3185 4-3）：電腦送 agent_models、手機沒有本機探測，回 { models: null } 不送指令
-  site: ['siteReleases'],   // 版本紀錄（#3185 4-5b）：兩邊都送 site_releases
+  partnerOps: ['partnerOp', 'partnerOps', 'partnerArchive', 'partnerUsageSince'],
+  launch: ['launch', 'launchers', 'launchCancel'],
+  models: ['agentModels'],
+  site: ['siteReleases'],
   rooms: ['rooms', 'read', 'post', 'attach'],
   accountAuth: ['supported', 'nodeState', 'nodeKey', 'pairClear', 'deviceRequest', 'deviceFetch', 'deviceCancel', 'remoteStatus', 'remoteRequest', 'secretPending', 'secretReply'],
 })
