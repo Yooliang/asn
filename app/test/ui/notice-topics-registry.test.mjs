@@ -326,6 +326,11 @@ test('還原驗證：表一多一個後台沒在寄的使用中種類，第 2 �
   const extra = fresh(checkUsedIsSent(topicRows(editLine(r.line, l => `${l}\n${l.replace('`' + r.code + '`', '`zz_not_sent`')}`)), SQL.sent), checkUsedIsSent(ROWS, SQL.sent))
   assert.equal(extra.length, 1, fail(extra))
   assert.match(extra[0], /zz_not_sent 寫「使用中」/)
+  const notEnabled = ROWS.find(x => x.code === 'inbox_watch')
+  if (notEnabled) {
+    const absent = topicRows(editLine(notEnabled.line, l => setCell(l.replace('`inbox_watch`', '`zz_not_sent`'), '狀態', NOT_ENABLED)))
+    assert.match(fail(checkUsedIsSent(absent, SQL.sent)), /zz_not_sent 寫「尚未啟用」.*找不到後台寄它的地方/)
+  }
   const key = FRONT.map(([k]) => k).find(k => ROWS.some(x => x.code === k))
   const gone = fresh(checkFrontKeys(ROWS.filter(x => x.code !== key), FRONT), checkFrontKeys(ROWS, FRONT))
   assert.equal(gone.length, 1, fail(gone))
@@ -374,6 +379,11 @@ test('還原驗證：表一格式改壞（代碼大寫、重複、分類、狀�
   assert.match(fail(bad(l => setCell(l, '預設層級', LEVEL_OFF))), /預設層級不能寫「關」/)
   const old = ROWS.find(r => r.status === OLD)
   if (old) assert.match(fail(checkTopicFormat(topicRows(editLine(old.line, l => setCell(l, '預設層級', LEVEL_PAGE))))), /預設層級要寫「關」/)
+  const notEnabled = ROWS.find(r => r.code === 'inbox_watch')
+  if (notEnabled) {
+    const levelOff = topicRows(editLine(notEnabled.line, l => setCell(setCell(l, '狀態', NOT_ENABLED), '預設層級', LEVEL_OFF)))
+    assert.match(fail(checkTopicFormat(levelOff)), /inbox_watch 是「尚未啟用」，預設層級不能寫「關」/)
+  }
 })
 
 test('還原驗證：優先序與可調改壞，第 6、7 項都會報錯', { skip }, () => {
