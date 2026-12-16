@@ -298,16 +298,13 @@ const refillViewing = createViewingRefill({
   pushLog, noticeId: NOTICE_ID,
 })
 if (!info.shot) wakeOnForeground(pageScreen, [refillViewing])
-// 群組訊息編號（#1530）點了、那一則還沒載入：opts.toSeq＝要往前補載到哪一則；補完推一次記錄（分開模式的對話視窗經 asn:log 先收到）
 const roomBack = async (id, seq) => { const r = await hub.loadBack(roomIdOf(id), seq); pushLog(id); return r }
-export const loadOlder = (id, opts) => (isRoomChat(id) ? (Number.isInteger(opts?.toSeq) ? roomBack(id, opts.toSeq) : Promise.resolve({ more: false, added: 0 })) : core.loadOlder(id))
-export const tabFriend = id => friends.value.find(f => f.id === id) ?? roomFriends.value.find(f => f.id === id) ?? pendingRows.value.find(f => f.id === id)   // 對話往上捲到頂：載入更舊的信（分開模式的對話視窗經事件請樞紐代跑）
+export const loadOlder = (id, opts) => (opts?.trim ? Promise.resolve({ more: true, added: 0, trimmed: !isRoomChat(id) && core.trimOlder(id) }) : isRoomChat(id) ? (Number.isInteger(opts?.toSeq) ? roomBack(id, opts.toSeq) : Promise.resolve({ more: false, added: 0 })) : core.loadOlder(id))
+export const tabFriend = id => friends.value.find(f => f.id === id) ?? roomFriends.value.find(f => f.id === id) ?? pendingRows.value.find(f => f.id === id)
 
-// 設備大頭貼：節點 → data URL。好友顯示用哪張由 avatar.mjs 的規則決定（AI 視窗一律自動產生；名單外的寄件人用他那台設備的圖）
 export const avatars = ref({})
 core.on('avatars', () => {
   avatars.value = core.avatarMap(); emit('asn:avatars', avatars.value)
-  // 這台自己設定的大頭貼同步給登入畫面的「上次登入」記憶（只在有圖時寫；Rust 端沒登入過就不動）
   const mine = avatars.value[info.node]
   if (isAvatarDataUrl(mine) && mine !== lastSyncedAvatar) { lastSyncedAvatar = mine; void authApi.setLastAvatar(mine).catch(() => {}) }
 })
