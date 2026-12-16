@@ -97,7 +97,27 @@ pub(crate) fn live_seen_via(show: bool, live: Vec<(String, Option<String>)>, use
     live_seen_as(live, used, true, |sid| k.as_ref().and_then(|k| k.last_good_for(sid)), |sid| k.as_ref().and_then(|k| k.alias_for_session(sid)))
 }
 
-/// 接回前查一次：要用的名字被別段對話的活視窗佔著就回白話錯誤（原因也記 log），不開第二個同名視窗
+pub(crate) const SAME_FIX_WAKE: &str = "請先替其中一個改名，或先關掉那扇視窗，再喚醒";
+pub(crate) const SAME_FIX_OPEN: &str = "請換一個名字";
+
+pub(crate) fn ensure_not_claude_same(live: &[(String, Option<String>)], name: &str, session: &str, fix: &str) -> Result<(), String> {
+    let hit = live.iter().find(|(n, sid)| sid.as_deref() != Some(session) && crate::bridge::name_gate::claude_only_same(n, name));
+    match hit {
+        Some((n, _)) => {
+            elog!("[接回] 另一個視窗的名字會被 Claude 當成同名，不接回：對話 {session}、要用的名字 {name}、現有視窗 {n}");
+            Err(format!("另一個視窗現在叫「{n}」，Claude 會把它和「{name}」當成同一個名字，{fix}"))
+        }
+        None => Ok(()),
+    }
+}
+
+pub(crate) fn ensure_open_not_claude_same(engine: &str, name: &str) -> Result<(), String> {
+    if !engine.is_empty() && engine != "claude" {
+        return Ok(());
+    }
+    ensure_not_claude_same(&live_windows_real(), name, "", SAME_FIX_OPEN)
+}
+
 pub(crate) fn ensure_name_free(live: &[(String, Option<String>)], name: &str, session: &str) -> Result<(), String> {
     if name_held_by_other(live, name, session) {
         elog!("[接回] 名字已被另一段對話的活視窗使用，不接回：對話 {session}、名字 {name}");
@@ -345,7 +365,33 @@ mod tests {
         vec![(n.to_string(), Some(sid.to_string()))]
     }
 
-    /// 開關開著：現名不合規的活視窗，ASN 用的名字（沿用舊名）也算佔著；拿掉 `live_seen_as` 的換算這裡會紅
+    #[test]
+    fn _2498_手動喚醒_現名只差空格與連字號_擋下並寫出那扇視窗實際的名字() {
+        for held in ["my partner", "My Partner", "my\u{3000}partner", "my-partner "] {
+            let err = ensure_not_claude_same(&win(held, SID_A), "my-partner", SID_B, SAME_FIX_WAKE).unwrap_err();
+            assert!(err.contains(&format!("「{held}」")) && err.contains("當成同一個名字") && err.ends_with("再喚醒"), "{held}：{err}");
+            assert!(ensure_not_claude_same(&win(held, SID_A), "my-partner", "", SAME_FIX_OPEN).unwrap_err().ends_with("請換一個名字"), "開新夥伴的字：{held}");
+            assert!(ensure_not_claude_same(&win(held, SID_A), "my-partner", SID_A, SAME_FIX_WAKE).is_ok(), "同一段對話自己不算別人：{held}");
+        }
+        assert!(ensure_not_claude_same(&win("my-partner", SID_A), "my-partner", SID_B, SAME_FIX_WAKE).is_ok(), "字面相同交給原本的撞名檢查");
+        assert!(ensure_not_claude_same(&win("my partners", SID_A), "my-partner", SID_B, SAME_FIX_WAKE).is_ok(), "差一個字不算同名");
+    }
+
+    #[test]
+    fn _2498_開機自動接回_兩位只差空格與連字號_兩位都開得起來() {
+        let none = |_: &str| None;
+        let live = live_seen_as(win("my partner", SID_A), "my-partner", true, none, none);
+        assert!(ensure_name_free(&live, "my-partner", SID_B).is_ok(), "自動接回不用 claude_same_name 擋");
+        let local = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/launch/local.rs")).unwrap();
+        let (b, e) = (local.find("pub fn start_resumed_window").unwrap(), local.find("pub(crate) fn plan_resumed_window").unwrap());
+        assert!(!local[b..e].contains("claude_same"), "開機接回路徑不准擋 Claude 同名");
+        assert!(local.contains("ensure_open_not_claude_same("), "電腦上開新夥伴要查 Claude 同名");
+        let launcher = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/bridge/launcher.rs")).unwrap();
+        assert!(launcher.contains("claude_same_window("), "手機遠端開新夥伴要查 Claude 同名");
+        let ops = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/bridge/partner_ops/resume_ops.rs")).unwrap();
+        assert!(ops.contains("ensure_not_claude_same(&live, name, sid, crate::launch::resume_name::SAME_FIX_WAKE)"), "手動喚醒要查 Claude 同名");
+    }
+
     #[test]
     fn _2498_開窗前撞名_開關開著_活視窗的_asn_用的名字也算佔用() {
         let lg = |sid: &str| (sid == SID_A).then(|| "T-甲".to_string());

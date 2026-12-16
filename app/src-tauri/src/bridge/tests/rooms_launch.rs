@@ -721,6 +721,9 @@ impl LaunchEnv for FakeEnv {
     fn live_window(&self, _engine: &str, name: &str) -> bool {
         self.live.iter().any(|n| n == name)
     }
+    fn claude_same_window(&self, _engine: &str, name: &str) -> Option<String> {
+        self.live.iter().find(|n| crate::bridge::name_gate::claude_only_same(n, name)).map(|n| format!("另一個視窗現在叫「{n}」，Claude 會把它和「{name}」當成同一個名字，請換一個名字"))
+    }
     fn pi_listed(&self, provider: &str, model: &str) -> bool {
         self.pi_list.iter().any(|(p, m)| p == provider && m == model)
     }
@@ -1148,6 +1151,20 @@ async fn 遠端開視窗_名單上沒有但本機還活著的同名視窗_回報
     // 擋下的不算開過：每小時上限只記實際開的那一個
     let hist: Vec<u64> = serde_json::from_str(&std::fs::read_to_string(l.h.work.path().join("launch-history.json")).unwrap()).unwrap();
     assert_eq!(hist.len(), 1);
+}
+
+#[tokio::test]
+async fn _2498_遠端開視窗_活視窗現名只差空格與連字號_回報原因_不開第二個() {
+    let mut l = lharness(|s, p| FakeEnv::with(s, p, |e| { e.live = vec!["my partner".into()]; }), (30_000, 60_000, 20)).await;
+    let cwd = l.proj.path().to_path_buf();
+    l.h.fr.st.lock().unwrap().launches.push(lreq(1, "my-partner", &cwd, json!({})));
+    l.h.core.pull("bell", T0).await;
+    wait_until(|| results(&l.h).len() == 1).await;
+    let r = results(&l.h)[0].clone();
+    assert_eq!(r["status"], "failed");
+    let d = r["detail"].as_str().unwrap();
+    assert!(d.contains("「my partner」") && d.contains("當成同一個名字") && d.ends_with("請換一個名字"), "{d}");
+    assert!(l.env.started.lock().unwrap().is_empty(), "不開第二個");
 }
 
 #[tokio::test]
