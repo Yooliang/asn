@@ -105,7 +105,7 @@ test('#4644 workflow：與真機轉單共用同一個留言觸發，格式檢查
   const y = read('.github/workflows/asn-issue-status.yml')
   assert.match(y, /issue_comment:\n {4}types: \[created\]/)
   assert.equal((y.match(/issue_comment:/g) ?? []).length, 1, '留言觸發只有一個')
-  assert.match(y, /verify-comment:\n {4}needs: device-remainder\n {4}if: \$\{\{ always\(\) && !cancelled\(\) && github\.event_name == 'issue_comment' && !github\.event\.issue\.pull_request && contains\(github\.event\.issue\.labels\.\*\.name, '狀態-等驗收'\) \}\}/, '排在真機轉單後面跑；轉單失敗或被跳過也要跑（always），但條件式仍擋 PR 與沒掛等驗收的單，取消時不跑')
+  assert.match(y, /verify-comment:\n {4}needs: device-remainder\n {4}if: \$\{\{ always\(\) && !cancelled\(\) && github\.event_name\s+==\s+'issue_comment' && !github\.event\.issue\.pull_request && contains\(github\.event\.issue\.labels\.\*\.name, '狀態-等驗收'\) \}\}/, '排在真機轉單後面跑；轉單失敗或被跳過也要跑（always），但條件式仍擋 PR 與沒掛等驗收的單，取消時不跑')
   assert.match(y, /EVENT: comment\n {10}ISSUE_NUMBER: \$\{\{ github\.event\.issue\.number \}\}\n {10}ISSUE_IS_PR: \$\{\{ github\.event\.issue\.pull_request != null \}\}\n {10}ISSUE_LABELS: \$\{\{ toJson\(github\.event\.issue\.labels\.\*\.name\) \}\}\n {10}COMMENT_BODY: \$\{\{ github\.event\.comment\.body \}\}\n {10}COMMENT_AUTHOR: \$\{\{ github\.event\.comment\.user\.login \}\}\n {10}COMMENT_AUTHOR_TYPE: \$\{\{ github\.event\.comment\.user\.type \}\}/, '留言內容、標籤與留言者只走 env')
   for (const line of y.split('\n').filter(l => /^\s+run:/.test(l))) assert.doesNotMatch(line, /\$\{\{/, '命令列不插值')
   assert.doesNotMatch(y, /pull_request_target|secrets\./)
