@@ -7,7 +7,8 @@ import { withIdentity } from '../helpers/with-identity.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'
 
-const css = styleCss().replace(/\r\n/g, '\n')
+const kitCss = fs.readFileSync(new URL('../../ui/themes/base/kit.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const css = `${styleCss().replace(/\r\n/g, '\n')}\n${kitCss}`
 
 const state = (over = {}) => ({
   autoCheck: true, version: '0.1.13', log: [],

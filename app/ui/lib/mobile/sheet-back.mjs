@@ -1,5 +1,15 @@
 import { createSheetCloser } from './sheet-closer.mjs'
 
+export function afterSheetRecord(nav, record, run) {
+  const { watch, nextTick } = Vue
+  if (nav?.sheet !== record) { run(); return }
+  const stop = watch(() => nav.sheet, s => {
+    if (s === record) return
+    stop()
+    void nextTick(run)
+  })
+}
+
 export function bindSheetBack({ record, nav, push, gate, isOpen, onBack }) {
   const { watch } = Vue
   const closer = createSheetCloser({ sheet: record, nav, fourthNav: gate, who: () => '', gone: () => !isOpen() })
