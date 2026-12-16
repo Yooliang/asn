@@ -7,6 +7,8 @@ export const NO_VIEW_CODES = Object.freeze(['no_window'])
 export const STUCK_TEXT = Object.freeze({
   gaveUp: '已停止等待，那扇視窗還開著。',
   firstNotSent: '第一句話沒有送出，看完畫面後請自己再送。',
+  stopped: '已停止等待。',
+  firstNotSentGone: '第一句話沒有送出。',
   viewAction: '看畫面',
   subView: '要你處理才會繼續。按「看畫面」就能在這裡回答。',
   subLook: '要你處理才會繼續。按「看畫面」可以看它停在哪。',
@@ -61,6 +63,9 @@ export function stuckFromRow(row) {
 export function stuckTextOf(s, name) {
   if (!s) return ''
   const head = s.code ? stuckLineOf(s.code, name) : ''
-  const tail = s.gaveUp ? [STUCK_TEXT.gaveUp, s.firstNotSent ? STUCK_TEXT.firstNotSent : ''].filter(Boolean).join('') : ''
+  const gone = NO_VIEW_CODES.includes(s.code)
+  const stopped = gone ? STUCK_TEXT.stopped : STUCK_TEXT.gaveUp
+  const unsent = gone ? STUCK_TEXT.firstNotSentGone : STUCK_TEXT.firstNotSent
+  const tail = s.gaveUp ? [stopped, s.firstNotSent ? unsent : ''].filter(Boolean).join('') : ''
   return head ? head + tail : `「${name}」${tail}`
 }
