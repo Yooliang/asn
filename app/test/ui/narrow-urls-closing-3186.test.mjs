@@ -118,7 +118,7 @@ test('網址抽屜：抽屜已開著、⋯ 選單開著、用量抽屜開著、�
     assert.equal(t.api.usageOpen.value, true)
     t.api.openUrls()
     await settleUrls()
-    assert.deepEqual([t.api.urlsOpen.value, t.sheet.nav.sheet, t.sheet.depth()], [false, '', 1], '用量抽屜開著時不疊上去')
+    assert.deepEqual([t.api.urlsOpen.value, t.sheet.nav.sheet, t.sheet.depth()], [false, 'usage', 2], '用量抽屜開著時不疊上去')
   } finally { t.sheet.end() }
   t = urlsRig({ pane: { urlRow: urlRowView([URL_A]) } })
   try {
