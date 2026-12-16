@@ -1595,7 +1595,7 @@
     "app/test/ui/update-panel.test.mjs": 8,
     "app/test/ui/update.test.mjs": 3,
     "app/test/ui/usage-bar-2708.test.mjs": 10,
-    "app/test/ui/usage-bar-design-2708.test.mjs": 13,
+    "app/test/ui/usage-bar-design-2708.test.mjs": 12,
     "app/test/ui/usage-compact-hot-2728.test.mjs": 6,
     "app/test/ui/usage-model-2708.test.mjs": 3,
     "app/test/ui/usage-pane-timer-2708.test.mjs": 1,
