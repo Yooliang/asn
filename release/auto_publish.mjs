@@ -45,7 +45,8 @@ const DEFAULT_STATE = path.join(process.env.LOCALAPPDATA || os.homedir(), 'asn-a
 export const BLOCKED_NOTICE_MS = 30 * 60 * 1000
 export const GH_FAIL_NOTICE_MS = 30 * 60 * 1000
 
-export const ALERT_CAUSES = ['post-failed', 'already-running', 'bad-state', 'gh-failed', 'prep-failed', 'pending-bad', 'pending-write-failed', 'daemon-stopped', 'daemon-dead', 'daemon-start-failed', 'daemon-startup-failed', 'auto-release-notice', PLATFORMS_FAILED]
+export const LOCAL_ALERT_CAUSES = ['auto-release-notice']
+export const ALERT_CAUSES = ['post-failed', 'already-running', 'bad-state', 'gh-failed', 'prep-failed', 'pending-bad', 'pending-write-failed', 'daemon-stopped', 'daemon-dead', 'daemon-start-failed', 'daemon-startup-failed', PLATFORMS_FAILED]
 
 export function parseArgs(argv) {
   const o = { once: false, interval: 120, state: DEFAULT_STATE, room: null, dryRunOnly: false, seedDesktop: null, seedLinux: null, ack: null, ackAlert: null, yes: false, postPending: false, checkAlive: false, releasePr: false, autoRelease: false, error: null }
@@ -79,7 +80,7 @@ export function parseArgs(argv) {
   if (!o.error && o.ack && (o.seedDesktop || o.seedLinux)) o.error = '--ack 和 --seed 不能同時給'
   if (!o.error && o.ackAlert !== null) {
     if (o.ack || o.seedDesktop || o.seedLinux) o.error = '--ack-alert 不能和 --ack、--seed 同時給'
-    else if (!ALERT_CAUSES.includes(o.ackAlert)) o.error = `不認得的告警類別：${o.ackAlert}（可用：${ALERT_CAUSES.join('、')}）`
+    else if (![...ALERT_CAUSES, ...LOCAL_ALERT_CAUSES].includes(o.ackAlert)) o.error = `不認得的告警類別：${o.ackAlert}（可用：${[...ALERT_CAUSES, ...LOCAL_ALERT_CAUSES].join('、')}）`
   }
   if (!o.error && (o.releasePr || o.autoRelease) && (o.postPending || o.ack || o.ackAlert !== null || o.seedDesktop || o.seedLinux)) o.error = '--release-pr、--auto-release 只能搭配常駐或巡檢使用'
   return o
@@ -604,7 +605,7 @@ export async function runCommand(opts, deps) {
       return { code: 0, msg: `已確認 ${opts.ack}${n ? `，同版的 ${n} 筆告警一併清除` : ''}` }
     }
     if (opts.ackAlert) {
-      if (!ALERT_CAUSES.includes(opts.ackAlert)) return { code: 2, msg: `不認得的告警類別：${opts.ackAlert}` }
+      if (![...ALERT_CAUSES, ...LOCAL_ALERT_CAUSES].includes(opts.ackAlert)) return { code: 2, msg: `不認得的告警類別：${opts.ackAlert}` }
       const alerts = makeAlerts(opts, deps)
       let active = false
       try { active = JSON.parse(deps.readFile(alertPathOf(opts))).alerts?.[opts.ackAlert]?.status === 'active' } catch { /* 沒有告警檔＝沒東西可清 */ }

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { AUTO_RELEASE_EVERY_MS, STUCK_ROUNDS_TO_POST, autoReleaseRound } from '../../../release/release_auto.mjs'
-import { ALERT_CAUSES, alertPathOf, makeAlerts, makePost } from '../../../release/auto_publish.mjs'
+import { ALERT_CAUSES, alertPathOf, makeAlerts, makePost, parseArgs } from '../../../release/auto_publish.mjs'
 
 const world = sendStatus => {
   const files = new Map()
@@ -39,7 +39,8 @@ test('#4567：出錯與結果通知貼不出去各留一行，可用 --ack-alert
   assert.equal(lines.length, 2)
   assert.match(lines[0], /出錯/)
   assert.match(lines[1], /結果.*0\.3\.33/)
-  assert.ok(ALERT_CAUSES.includes('auto-release-notice'))
+  assert.equal(parseArgs(['--ack-alert', 'auto-release-notice']).error, null)
+  assert.ok(!ALERT_CAUSES.includes('auto-release-notice'), '只寫告警檔，不在送後台的類別裡')
 })
 
 test('#4567：貼得出去就不留告警', () => {
