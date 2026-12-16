@@ -133,7 +133,7 @@ test('守門：設定頁的通知是四個開關、視窗外框是分段鈕，�
     assert.deepEqual(boxes.map(b => b.getAttribute('aria-label')), NOTIFY_ITEMS.map(i => i.label), '四個都是開關，字照 NOTIFY_ITEMS')
     assert.deepEqual(boxes.map(b => b.getAttribute('aria-checked')), ['true', 'false', 'true', 'false'], '開關狀態照目前的值')
     assert.equal(m.findAll('input[type="checkbox"]').length, 0, '不再用勾選框')
-    assert.equal(m.findAll('button').length, boxes.length, '通知頁的按鈕全是開關')
+    assert.equal(m.findAll('button:not(.asn-help)').length, boxes.length, '通知頁除了「？」說明鈕，按鈕全是開關')
     await m.trigger(boxes[1], 'click')
     assert.deepEqual(m.emitted('act'), [['notify', { key: 'msg', on: true }]])
   } finally { m.unmount() }

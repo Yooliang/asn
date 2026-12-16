@@ -305,7 +305,7 @@
     <div class="chat-stack" :class="narrow.stackClass">
       <template v-if="narrow.on">
         <asn-phone-chat-head :view="narrow.head" :friend="narrow.friend" :avatar="avOf(narrow.friend)" :offline-open="narrow.offlineOpen" @back="backToList" @more="narrow.openOps" @term="narrow.toggleTerm" @offline="narrow.toggleOffline" @pick-offline="narrow.pickOffline" @call="narrow.startCall" @wake="narrow.wake"></asn-phone-chat-head>
-        <asn-banner-host only="ask_pending"></asn-banner-host>
+        <asn-banner-host only="ask_pending context_near_full"></asn-banner-host>
         <asn-note v-if="peerVerify && peerVerify.strip()" kind="warn" :action-label="peerVerify.texts.stripButton" @action="peerVerify.openMethodSheet">{{ peerVerify.texts.stripTitle }}</asn-note>
         <asn-status v-if="peerVerify && peerVerify.chatNote()" kind="fail" :text="peerVerify.chatNote()"></asn-status>
         <asn-phone-ops-sheet v-if="narrow.opsOpen" :view="narrow.ops" @pick="narrow.pickOps" @close="narrow.closeOps"></asn-phone-ops-sheet>
