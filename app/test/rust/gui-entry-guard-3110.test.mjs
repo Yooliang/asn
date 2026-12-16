@@ -7,19 +7,20 @@ import { isRustTestFile, rustProd, rustShape } from '../helpers/hint-registry-sc
 
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'src-tauri', 'src')
 
+const ENTRY_METHODS = 'start_in_workspace\\w*|spawn_in_workspace_clean|spawn_gui|gui_path|spawn_clean|spawn_detached|start|spawn'
+
 const PATTERNS = [
   { re: /\b(WezTerm|WezTermDir|Runner)\s*::\s*(?:r#)?(start_in_workspace\w*|spawn_in_workspace_clean|spawn_gui|gui_path|spawn_clean|spawn_detached|start|spawn)(?![\w])/g, label: m => `${m[1]}::${m[2]}`, name: m => m[2] },
+  { find: aliasHits },
   { re: />\s*::\s*(?:r#)?(start_in_workspace\w*|spawn_in_workspace_clean|spawn_gui|gui_path|spawn_clean|spawn_detached|start|spawn)(?![\w])/g, label: m => `>::${m[1]}`, name: m => m[1] },
   { re: /\b(runner|self)\s*\.\s*(?:r#)?(spawn|spawn_clean|spawn_detached)\s*\(/g, label: m => `${m[1]}.${m[2]}`, name: m => m[2] },
   { re: /\.\s*(?:r#)?(spawn_clean|spawn_detached)\s*\(/g, label: m => m[1], name: m => m[1] },
   { re: /\b(?:r#)?(gui_path|spawn_gui|start_in_workspace\w*|spawn_in_workspace_clean)\s*\(/g, label: m => m[1], name: m => m[1] },
   { re: /\.\s*(?:r#)?(start)\s*\(\s*[^)\s]/g, label: () => '.start', name: m => m[1] },
   { re: /\.\s*(?:r#)?(spawn)\s*\(\s*&/g, label: () => '.spawn', name: m => m[1] },
-  { re: /\.\s*(?:r#)?(spawn)\s*\(\s*[A-Za-z_][\w.:]*(?:\([^()]*\))?\??\s*,(?:[^()]|\([^()]*\))*,/g, label: () => '.spawn', name: m => m[1] },
+  { find: spawnHits },
   { re: /\.\s*(?:r#)?(gui)(?![\w(])/g, label: () => 'dir.gui', name: m => m[1] },
-  { re: /\b(?:let|for)\s+(?:mut\s+)?[\w:]+\s*\{[^}]*?\b(?:r#)?(gui)\s*(?::|,|\})/g, label: () => 'WezTermDir{gui}', name: m => m[1] },
-  { re: /[\w:]+\s*\{[^}]*?\b(?:r#)?(gui)\s*(?::|,|\})[^}]*\}\s*(?:if\s[^=>]*?)?=>/g, label: () => 'WezTermDir{gui}', name: m => m[1] },
-  { re: /\(\s*[\w:]+\s*\{[^}]*?\b(?:r#)?(gui)\s*(?::|,|\})[^}]*\}\s*:/g, label: () => 'WezTermDir{gui}', name: m => m[1] },
+  { find: destrHits },
 ]
 
 const GATE_PATTERNS = [
@@ -48,10 +49,10 @@ const ALLOWED = [
 ]
 
 const DEAD = [
-  { file: 'launch/wezterm/startup.rs', def: /pub fn (?:r#)?start\s*\(/g, entry: 'WezTerm::start', reason: '死入口：正式碼無呼叫端，只有測試呼叫；留著是公開的 GUI 開窗入口，新增帶參數的 .start(／WezTerm::start 呼叫或取函式指標會被掃描擋下要登記理由' },
-  { file: 'launch/wezterm/cli_ops.rs', def: /pub fn (?:r#)?spawn\s*\(/g, entry: 'WezTerm::spawn', reason: '死入口：正式碼無呼叫端，只有測試呼叫；mux 開窗格走 open_mux 的 runner.run_clean 下 cli spawn --new-window，不走這支；新增 .spawn(&／三參數 .spawn(／WezTerm::spawn 呼叫或取函式指標會被掃描擋下要登記理由' },
+  { file: 'launch/wezterm/startup.rs', def: /pub fn (?:r#)?start\s*\(/g, entry: 'WezTerm::start', reason: '死入口：正式碼無呼叫端，只有測試呼叫；留著是公開的 GUI 開窗入口，新增帶參數的 .start(／WezTerm::start／別名 W::start 呼叫或取函式指標會被掃描擋下要登記理由' },
+  { file: 'launch/wezterm/cli_ops.rs', def: /pub fn (?:r#)?spawn\s*\(/g, entry: 'WezTerm::spawn', reason: '死入口：正式碼無呼叫端，只有測試呼叫；mux 開窗格走 open_mux 的 runner.run_clean 下 cli spawn --new-window，不走這支；新增 .spawn(&／三參數 .spawn(（首參巢狀呼叫／區塊也算）／WezTerm::spawn／別名 W::spawn／R::spawn 呼叫或取函式指標會被掃描擋下要登記理由' },
   { file: 'launch/wezterm/startup.rs', def: /pub fn (?:r#)?start_in_workspace_clean\s*\(/g, entry: 'WezTerm::start_in_workspace_clean', reason: '死入口：正式碼無呼叫端，正式路徑直接呼叫 spawn_in_workspace_clean 再 wait_sock_classified 分段判斷失敗；新增呼叫會被掃描擋下要登記理由' },
-  { file: 'launch/wezterm/finder.rs', def: /pub (?:r#)?gui\s*:/g, entry: 'WezTermDir.gui 欄位', reason: 'gui 欄位是 pub，直取可繞過 gui_path 的 NO_GUI 檢查，所以 gui_path 不是型別上的唯一出口；目前直取只有 gui_path 本體一處已登記，欄位改 private 或新增直取都要重新登記' },
+  { file: 'launch/wezterm/finder.rs', def: /pub (?:r#)?gui\s*:/g, entry: 'WezTermDir.gui 欄位', reason: 'gui 欄位是 pub，直取可繞過 gui_path 的 NO_GUI 檢查，所以 gui_path 不是型別上的唯一出口；目前直取只有 gui_path 本體一處已登記，巢狀／閉包／let-else 解構取 gui 也會被掃描擋下，欄位改 private 或新增直取／解構都要重新登記' },
 ]
 
 const GATE_ALLOWED = [
@@ -60,6 +61,248 @@ const GATE_ALLOWED = [
   { file: 'launch/term/watch.rs', impl: '', fn: 'live_with', callee: 'set_panel_service', count: 1, reason: '全正式碼唯一一處寫面板服務狀態，就在 watch 的 if background 裡寫 service_for 的結果；別處再寫（例如寫死 On）會被登記擋下' },
   { file: 'launch/term/open.rs', impl: 'impl<R: Runner, F: Fs> TermService<R, F>', fn: 'start', callee: 'panel_error', count: 1, reason: '面板入口 start 開頭擋下服務沒在用，解析指令與開窗之前' },
 ]
+
+function skipWs(shape, i) {
+  while (i < shape.length && /\s/.test(shape[i])) i++
+  return i
+}
+
+function matchPair(shape, open) {
+  const pairs = { '(': ')', '[': ']', '{': '}' }
+  const close = pairs[shape[open]]
+  let depth = 0
+  for (let i = open; i < shape.length; i++) {
+    if (shape[i] === shape[open]) depth++
+    else if (shape[i] === close && --depth === 0) return i
+  }
+  return shape.length - 1
+}
+
+function skipAngle(shape, open) {
+  let depth = 0
+  for (let i = open; i < shape.length; i++) {
+    if (shape.startsWith('->', i)) { i++; continue }
+    if (shape[i] === '<') depth++
+    else if (shape[i] === '>' && --depth === 0) return i + 1
+  }
+  return shape.length
+}
+
+function splitTop(shape, from, to) {
+  const parts = []
+  let start = from
+  let paren = 0
+  let bracket = 0
+  let brace = 0
+  for (let i = from; i < to; i++) {
+    const c = shape[i]
+    if (c === ':' && shape[i + 1] === ':' && shape[i + 2] === '<') { i = skipAngle(shape, i + 2) - 1; continue }
+    if (c === '<' && paren === 0 && bracket === 0 && brace === 0) {
+      const end = skipAngle(shape, i)
+      if (/^\s*::/.test(shape.slice(end, to))) { i = end - 1; continue }
+    }
+    if (c === '(') paren++
+    else if (c === ')') paren--
+    else if (c === '[') bracket++
+    else if (c === ']') bracket--
+    else if (c === '{') brace++
+    else if (c === '}') brace--
+    else if (c === ',' && paren === 0 && bracket === 0 && brace === 0) { parts.push([start, i]); start = i + 1 }
+  }
+  parts.push([start, to])
+  return parts
+}
+
+function topArrow(shape, from, to) {
+  let paren = 0
+  let bracket = 0
+  let brace = 0
+  for (let i = from; i < to; i++) {
+    const c = shape[i]
+    if (c === '(') paren++
+    else if (c === ')') paren--
+    else if (c === '[') bracket++
+    else if (c === ']') bracket--
+    else if (c === '{') brace++
+    else if (c === '}') brace--
+    else if (c === '=' && shape[i + 1] === '>' && paren === 0 && bracket === 0 && brace === 0) return i
+  }
+  return -1
+}
+
+function useAliases(shape) {
+  const aliases = new Map()
+  for (const m of shape.matchAll(/\buse\s+([^;]+);/g)) {
+    for (const a of m[1].matchAll(/\b(WezTermDir|WezTerm|Runner)\s+as\s+(?:r#)?([A-Za-z_]\w*)/g)) {
+      if (a[2] !== '_') aliases.set(a[2], a[1])
+    }
+    for (const a of m[1].matchAll(/\b(WezTermDir|WezTerm|Runner)\s*::\s*\{\s*self\s+as\s+(?:r#)?([A-Za-z_]\w*)/g)) {
+      if (a[2] !== '_') aliases.set(a[2], a[1])
+    }
+  }
+  return aliases
+}
+
+function aliasHits(shape) {
+  const hits = []
+  for (const [alias, canonical] of useAliases(shape)) {
+    if (alias === canonical) continue
+    const re = new RegExp(`\\b(?:r#)?${alias}\\s*::\\s*(?:r#)?(${ENTRY_METHODS})(?![\\w])`, 'g')
+    for (const m of shape.matchAll(re)) {
+      hits.push({ at: m.index + m[0].lastIndexOf(m[1]), name: m[1], label: `${canonical}::${m[1]}` })
+    }
+  }
+  return hits.sort((a, b) => a.at - b.at)
+}
+
+function spawnHits(shape) {
+  const hits = []
+  for (const m of shape.matchAll(/\.\s*(?:r#)?spawn(?![\w])/g)) {
+    let i = skipWs(shape, m.index + m[0].length)
+    if (shape.startsWith('::<', i)) i = skipWs(shape, skipAngle(shape, i + 2))
+    if (shape[i] !== '(') continue
+    const close = matchPair(shape, i)
+    const inner = shape.slice(i + 1, close)
+    if (/^\s*(?:async\s+(?:move\s+)?(?:\{|\|)|(?:move\s+)?\|)/.test(inner)) continue
+    const args = splitTop(shape, i + 1, close).filter(([a, b]) => shape.slice(a, b).trim().length > 0)
+    if (args.length >= 3) hits.push({ at: m.index + m[0].lastIndexOf('spawn'), name: 'spawn', label: '.spawn' })
+  }
+  return hits
+}
+
+function fnSignature(shape, from) {
+  let angle = 0
+  let brace = 0
+  let params = null
+  for (let i = from; i < shape.length; i++) {
+    const c = shape[i]
+    if (shape.startsWith('->', i)) { i++; continue }
+    if (c === '{') {
+      if (params && angle === 0 && brace === 0) return { params, body: i }
+      brace++
+    } else if (c === '}') {
+      if (brace === 0) break
+      brace--
+    } else if (brace === 0 && c === '<') angle++
+    else if (brace === 0 && c === '>' && angle > 0) angle--
+    else if (brace === 0 && angle === 0 && c === ';') break
+    else if (brace === 0 && angle === 0 && c === '(' && !params) {
+      const close = matchPair(shape, i)
+      const after = shape.slice(skipWs(shape, close + 1))
+      if (/^(?:\{|;|->|where(?![\w]))/.test(after)) params = [i, close]
+      i = close
+    }
+  }
+  return { params, body: -1 }
+}
+
+function patternRanges(shape) {
+  const ranges = []
+  for (const m of shape.matchAll(/\b(let|for)\b/g)) {
+    const start = m.index + m[0].length
+    if (m[1] === 'for') {
+      const before = shape.slice(Math.max(0, m.index - 40), m.index).replace(/\s+$/, '')
+      if (/[\w>\]]$/.test(before) && !/\b(?:else|return|move)$/.test(before)) continue
+      if (shape[skipWs(shape, start)] === '<') continue
+    }
+    let paren = 0
+    let bracket = 0
+    let brace = 0
+    for (let i = start; i < shape.length; i++) {
+      const c = shape[i]
+      if (paren === 0 && bracket === 0 && brace === 0) {
+        if (c === ';') { ranges.push([start, i]); break }
+        if (m[1] === 'let' && c === '=' && shape[i + 1] !== '=' && shape[i + 1] !== '>' && !'<>!+-*/%&|^.'.includes(shape[i - 1] ?? '')) { ranges.push([start, i]); break }
+        if (m[1] === 'for' && shape.startsWith('in', i) && !/[\w]/.test(shape[i - 1] ?? '') && !/[\w]/.test(shape[i + 2] ?? '')) { ranges.push([start, i]); break }
+      }
+      if (c === '(') paren++
+      else if (c === ')') paren--
+      else if (c === '[') bracket++
+      else if (c === ']') bracket--
+      else if (c === '{') brace++
+      else if (c === '}') brace--
+      if (paren < 0 || bracket < 0 || brace < 0) break
+    }
+  }
+  for (const m of shape.matchAll(/\bfn\s+(?:r#)?[A-Za-z_]\w*/g)) {
+    const sig = fnSignature(shape, m.index + m[0].length)
+    if (sig.params) ranges.push(sig.params)
+  }
+  for (const m of shape.matchAll(/\|/g)) {
+    if (shape[m.index + 1] === '|' || shape[m.index - 1] === '|') continue
+    const before = shape.slice(Math.max(0, m.index - 40), m.index).replace(/\s+$/, '')
+    if (!/(?:^|[=(:,;{[]|=>|&|\bmove|\breturn)$/.test(before)) continue
+    let paren = 0
+    let bracket = 0
+    let brace = 0
+    let angle = 0
+    let valid = true
+    for (let i = m.index + 1; i < shape.length; i++) {
+      const c = shape[i]
+      if (c === '(') paren++
+      else if (c === ')') paren--
+      else if (c === '[') bracket++
+      else if (c === ']') bracket--
+      else if (c === '{') brace++
+      else if (c === '}') brace--
+      else if (c === '<') angle++
+      else if (c === '>' && angle > 0) angle--
+      if (paren < 0 || bracket < 0 || brace < 0) { valid = false; break }
+      if (paren === 0 && bracket === 0 && brace === 0) {
+        if (c === '|' && shape[i + 1] !== '|' && shape[i - 1] !== '|') { if (valid) ranges.push([m.index, i]); break }
+        if (c === ';' || (c === '=' && angle === 0)) break
+      }
+    }
+  }
+  for (const m of shape.matchAll(/\bmatch\b/g)) {
+    let paren = 0
+    let bracket = 0
+    for (let i = m.index + m[0].length; i < shape.length; i++) {
+      const c = shape[i]
+      if (c === '(') paren++
+      else if (c === ')') paren--
+      else if (c === '[') bracket++
+      else if (c === ']') bracket--
+      else if (paren === 0 && bracket === 0 && c === ';') break
+      else if (paren === 0 && bracket === 0 && c === '{') {
+        const close = matchPair(shape, i)
+        if (topArrow(shape, i + 1, close) < 0) { i = close; continue }
+        for (const [a, b] of splitTop(shape, i + 1, close)) {
+          const arrow = topArrow(shape, a, b)
+          if (arrow >= 0) ranges.push([a, arrow])
+        }
+        break
+      }
+      if (paren < 0 || bracket < 0) break
+    }
+  }
+  for (const m of shape.matchAll(/\b(?:assert_matches|debug_assert_matches|matches)!\s*\(/g)) {
+    const open = m.index + m[0].length - 1
+    const close = matchPair(shape, open)
+    for (const part of splitTop(shape, open + 1, close).slice(1)) ranges.push(part)
+  }
+  return ranges
+}
+
+function destrHits(shape) {
+  const ranges = patternRanges(shape)
+  const names = new Set(['WezTermDir'])
+  for (const [alias, canonical] of useAliases(shape)) if (canonical === 'WezTermDir') names.add(alias)
+  const hits = []
+  for (const name of names) {
+    const re = new RegExp(`\\b(?:r#)?${name}\\s*\\{`, 'g')
+    for (const m of shape.matchAll(re)) {
+      if (!ranges.some(([a, b]) => m.index >= a && m.index < b)) continue
+      const open = m.index + m[0].length - 1
+      const close = matchPair(shape, open)
+      for (const [a, b] of splitTop(shape, open + 1, close)) {
+        const field = shape.slice(a, b).match(/^(\s*(?:ref\s+)?(?:mut\s+)?(?:r#)?)(gui)(?![\w])\s*(?::|@|$)/)
+        if (field) hits.push({ at: a + field[1].length, name: 'gui', label: 'WezTermDir{gui}' })
+      }
+    }
+  }
+  return hits.sort((x, y) => x.at - y.at)
+}
 
 function productFiles(dir = SRC) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => {
@@ -90,20 +333,9 @@ function contextRanges(shape) {
 function fnRanges(shape) {
   const ranges = []
   for (const m of shape.matchAll(/\bfn\s+(?:r#)?([A-Za-z_]\w*)/g)) {
-    const paren = shape.indexOf('(', m.index + m[0].length)
-    if (paren < 0) continue
-    let depth = 0
-    let close = paren
-    for (; close < shape.length; close++) {
-      if (shape[close] === '(') depth++
-      else if (shape[close] === ')' && --depth === 0) break
-    }
-    let open = -1
-    for (let i = close + 1; i < shape.length; i++) {
-      if (shape[i] === '{') { open = i; break }
-      if (shape[i] === ';') break
-    }
-    if (open >= 0) ranges.push({ name: m[1], from: open, to: matchBrace(shape, open) })
+    const sig = fnSignature(shape, m.index + m[0].length)
+    if (sig.body >= 0) ranges.push({ name: m[1], from: m.index, to: matchBrace(shape, sig.body) })
+    else if (sig.params) ranges.push({ name: m[1], from: m.index, to: sig.params[1] })
   }
   return ranges
 }
@@ -115,15 +347,15 @@ function scanWith(file, text, patterns) {
   const seen = new Set()
   const found = []
   for (const p of patterns) {
-    for (const m of shape.matchAll(p.re)) {
-      const name = p.name(m)
-      const at = m.index + m[0].lastIndexOf(name)
+    const hits = p.find ? p.find(shape) : [...shape.matchAll(p.re)].map(m => ({ at: m.index + m[0].lastIndexOf(p.name(m)), label: p.label(m) }))
+    for (const hit of hits) {
+      const at = hit.at
       if (seen.has(at)) continue
       seen.add(at)
       if (/\bfn\s+(?:r#)?$/.test(shape.slice(0, at))) continue
       const owner = ranges.filter(r => at > r.from && at < r.to).sort((a, b) => (a.to - a.from) - (b.to - b.from))[0]
       const impl = owner ? (contexts.filter(r => owner.from > r.from && owner.from < r.to).sort((a, b) => (a.to - a.from) - (b.to - b.from))[0]?.impl ?? '') : ''
-      found.push({ file, impl, fn: owner?.name ?? '<module>', callee: p.label(m), line: shape.slice(0, at).split('\n').length, at })
+      found.push({ file, impl, fn: owner?.name ?? '<module>', callee: hit.label, line: shape.slice(0, at).split('\n').length, at })
     }
   }
   return found.sort((a, b) => a.at - b.at).map(({ at, ...rest }) => rest)
@@ -208,7 +440,7 @@ function assertArms(body, offGuard, unavailableGuard, hostCall, afterHost) {
   assert.ok(b.indexOf(afterHost) > iHost, 'Unavailable 分流後落到退路')
 }
 
-test('#3110 GUI 入口呼叫點逐項登記：正式 Rust 碼的 gui_path／spawn_gui／start_in_workspace*／spawn_in_workspace_clean／.start(帶參數／.spawn(&與三參數／runner.spawn*／dir.gui 直取與解構／UFCS 與函式指標／r# 前綴與放行清單逐項（檔案、impl、所在函式、被呼叫名、次數）相同，新增未登記入口紅燈', () => {
+test('#3110 GUI 入口呼叫點逐項登記：正式 Rust 碼的 gui_path／spawn_gui／start_in_workspace*／spawn_in_workspace_clean／.start(帶參數／.spawn(&與三參數／runner.spawn*／dir.gui 直取與巢狀／閉包解構／UFCS 與 use as 別名 UFCS 與函式指標／r# 前綴與放行清單逐項（檔案、impl、所在函式、被呼叫名、次數）相同，新增未登記入口紅燈', () => {
   const sites = callSites()
   const want = ALLOWED.map(({ file, impl, fn, callee, count }) => ({ file, impl, fn, callee, count }))
     .sort((a, b) => `${a.file} ${a.impl} ${a.fn} ${a.callee}`.localeCompare(`${b.file} ${b.impl} ${b.fn} ${b.callee}`))
@@ -230,7 +462,7 @@ test('#3110 死入口與 pub gui 欄位登記：WezTerm::start／WezTerm::spawn�
   assert.ok(!sites.some(s => s.callee === '.start' && s.file.startsWith('launch/wezterm/')), 'WezTerm::start 正式碼無呼叫端')
 })
 
-test('#3110 掃描器認得出假入口：跨行呼叫、新檔 w.start／w.spawn／dir.gui／runner.spawn／UFCS／函式指標／r# 前綴／解構 gui／spawn(sock) 無 &／改名 runner 都算，定義只排除該次命中不跳整行，字串與測試模組裡的不算，執行緒與 Command 的 spawn 不算，換所在函式或 impl 計數鍵不同', () => {
+test('#3110 掃描器認得出假入口：跨行呼叫、新檔 w.start／w.spawn／dir.gui／runner.spawn／UFCS／函式指標／r# 前綴／巢狀／閉包／let-else 解構 gui（建構 WezTermDir{gui,cli} 不算）／spawn(sock) 無 & 與首參巢狀呼叫／區塊的三參數 spawn／改名 runner／use as 別名 UFCS 都算，定義只排除該次命中不跳整行，字串與測試模組裡的不算，執行緒與 Command 的 spawn 不算，換所在函式或 impl 計數鍵不同', () => {
   const fake = [
     'pub fn sneak(w: &WezTerm) { w.start(cwd, cmd); }',
     'pub fn sneak2(w: &WezTerm) { w.spawn(&sock, cwd, cmd); let g = dir.gui.clone(); self.runner.spawn(g, args, env); }',
@@ -269,10 +501,91 @@ test('#3110 掃描器認得出假入口：跨行呼叫、新檔 w.start／w.spaw
     { fn: 'destr', callee: 'WezTermDir{gui}' },
     { fn: 'destr2', callee: 'WezTermDir{gui}' },
   ])
+  const nestedDestr = [
+    'pub fn iflet(opt: Option<WezTermDir>) { if let Some(WezTermDir { gui, .. }) = opt { let _ = gui; } }',
+    'pub fn tuple(pair: (WezTermDir, u8)) { let (WezTermDir { gui, .. }, n) = pair; }',
+    'pub fn tuple2(pair: (u8, WezTermDir)) { let (n, WezTermDir { cli, gui }) = pair; }',
+    'pub fn matchtuple(pair: (WezTermDir, u8)) { match pair { (WezTermDir { gui, .. }, _) => gui, _ => None }; }',
+    'pub fn matchsome(opt: Option<WezTermDir>) { match opt { Some(WezTermDir { gui: g, .. }) => g, _ => None }; }',
+    'pub fn closure() { let f = |WezTermDir { gui, .. }: WezTermDir| gui; let g = move |(WezTermDir { gui, .. }, n): (WezTermDir, u8)| gui; }',
+    'pub fn letelse(opt: Option<WezTermDir>) { let Some(WezTermDir { gui, .. }) = opt else { return }; }',
+    'pub fn letelse2(pair: (WezTermDir, u8)) { let (WezTermDir { gui, .. }, _) = pair else { return }; }',
+    'pub fn whilelet(mut it: It) { while let Some(WezTermDir { gui, .. }) = it.next() { let _ = gui; } }',
+    'pub fn forloop(dirs: Vec<WezTermDir>) { for WezTermDir { gui, .. } in dirs { let _ = gui; } }',
+    'pub fn param(WezTermDir { gui, .. }: WezTermDir) { let _ = gui; }',
+    'pub fn paramtuple((WezTermDir { gui, .. }, n): (WezTermDir, u8)) { let _ = gui; }',
+    'pub fn outer(o: Outer) { let Outer { dir: WezTermDir { gui, .. } } = o; }',
+    'pub fn matches(dir: WezTermDir) -> bool { matches!(dir, WezTermDir { gui: Some(_), .. }) }',
+    '',
+  ].join('\n')
+  assert.deepEqual(scanText('launch/sneak.rs', nestedDestr).map(({ fn, callee }) => ({ fn, callee })), [
+    { fn: 'iflet', callee: 'WezTermDir{gui}' },
+    { fn: 'tuple', callee: 'WezTermDir{gui}' },
+    { fn: 'tuple2', callee: 'WezTermDir{gui}' },
+    { fn: 'matchtuple', callee: 'WezTermDir{gui}' },
+    { fn: 'matchsome', callee: 'WezTermDir{gui}' },
+    { fn: 'closure', callee: 'WezTermDir{gui}' },
+    { fn: 'closure', callee: 'WezTermDir{gui}' },
+    { fn: 'letelse', callee: 'WezTermDir{gui}' },
+    { fn: 'letelse2', callee: 'WezTermDir{gui}' },
+    { fn: 'whilelet', callee: 'WezTermDir{gui}' },
+    { fn: 'forloop', callee: 'WezTermDir{gui}' },
+    { fn: 'param', callee: 'WezTermDir{gui}' },
+    { fn: 'paramtuple', callee: 'WezTermDir{gui}' },
+    { fn: 'outer', callee: 'WezTermDir{gui}' },
+    { fn: 'matches', callee: 'WezTermDir{gui}' },
+  ])
+  const builds = [
+    'pub fn make(gui: Option<PathBuf>, cli: PathBuf) -> WezTermDir { WezTermDir { gui, cli } }',
+    'pub fn make2(gui: Option<PathBuf>, cli: PathBuf) { let dir = WezTermDir { gui, cli }; let pair = (WezTermDir { gui: None, cli: c2 }, 1); let opt = Some(WezTermDir { gui: None, cli: c3 }); }',
+    'pub fn make3(x: u8) { match x { _ => WezTermDir { gui: None, cli: c }, }; match WezTermDir { gui: None, cli: c2 } { _ => 1 }; }',
+    'pub fn make4() { let f = || WezTermDir { gui: None, cli: c }; let g = |n: u8| WezTermDir { gui: None, cli: c2 }; }',
+    'pub fn make5() { if let Some(x) = Some(WezTermDir { gui: None, cli: c }) { let _ = x; } let Some(y) = Some(WezTermDir { gui: None, cli: c2 }) else { return }; }',
+    'pub struct WezTermDir { pub gui: Option<PathBuf>, pub cli: PathBuf }',
+    '',
+  ].join('\n')
+  assert.deepEqual(scanText('launch/sneak.rs', builds), [])
   const bareSpawn = 'pub fn sp(w: &WezTerm, r: &dyn Runner) { w.spawn(sock, cwd, cmd); r.spawn(prog, args, env); r.spawn_clean(prog, args, env); }\n'
   assert.deepEqual(scanText('launch/sneak.rs', bareSpawn).map(s => s.callee), ['.spawn', '.spawn', 'spawn_clean'])
   const threads = 'pub fn th() { std::thread::spawn(move || work(a, b)); s.spawn(move || row(a, b, c)); cmd.spawn(); handle.spawn(task); }\n'
   assert.deepEqual(scanText('launch/sneak.rs', threads), [])
+  const nestedSpawn = [
+    'pub fn sp1(w: &WezTerm) { w.spawn(sock.clone().as_path(), cwd, cmd); }',
+    'pub fn sp2(w: &WezTerm) { w.spawn(make_sock(a, b), cwd, cmd); }',
+    'pub fn sp3(w: &WezTerm) { w.spawn({ let s = sock.clone(); s.as_path() }, cwd, cmd); }',
+    'pub fn sp4(w: &WezTerm) { w.spawn((*sock).as_path(), cwd, cmd); }',
+    'pub fn sp5(r: &dyn Runner) { r.spawn(prog, &[a, b], &[(k, v)]); r.spawn(prog, args, env,); }',
+    'pub fn sp6(w: &WezTerm) { w.spawn(if c { p1 } else { p2 }, cwd, cmd); w.spawn(match x { A => p1, B => p2 }, cwd, cmd); }',
+    '',
+  ].join('\n')
+  assert.deepEqual(scanText('launch/sneak.rs', nestedSpawn).map(({ fn, callee }) => ({ fn, callee })), [
+    { fn: 'sp1', callee: '.spawn' },
+    { fn: 'sp2', callee: '.spawn' },
+    { fn: 'sp3', callee: '.spawn' },
+    { fn: 'sp4', callee: '.spawn' },
+    { fn: 'sp5', callee: '.spawn' },
+    { fn: 'sp5', callee: '.spawn' },
+    { fn: 'sp6', callee: '.spawn' },
+    { fn: 'sp6', callee: '.spawn' },
+  ])
+  const twoArgSpawn = 'pub fn sp(w: &WezTerm) { w.spawn(sock, cwd); w.spawn(sock, cwd,); x.spawn(make(a, b), cwd); s.spawn(move |a, b| row(a, b)); }\n'
+  assert.deepEqual(scanText('launch/sneak.rs', twoArgSpawn), [])
+  const aliased = [
+    'use crate::launch::wezterm::WezTerm as W;',
+    'use crate::launch::wezterm::{Runner as R, WezTermDir as D};',
+    'pub fn sneak(w: &W, r: &dyn R, d: &D) { W::start(w, cwd, cmd); R::spawn(r, prog, args, env); D::gui_path(d); let f = W::spawn; }',
+    'pub fn sneak2(d: D) { let D { gui, .. } = d; }',
+    'pub fn sneak3() { use super::WezTerm as W2; W2::spawn_gui(w, args); }',
+    '',
+  ].join('\n')
+  assert.deepEqual(scanText('launch/sneak.rs', aliased).map(({ fn, callee }) => ({ fn, callee })), [
+    { fn: 'sneak', callee: 'WezTerm::start' },
+    { fn: 'sneak', callee: 'Runner::spawn' },
+    { fn: 'sneak', callee: 'WezTermDir::gui_path' },
+    { fn: 'sneak', callee: 'WezTerm::spawn' },
+    { fn: 'sneak2', callee: 'WezTermDir{gui}' },
+    { fn: 'sneak3', callee: 'WezTerm::spawn_gui' },
+  ])
   const impls = 'impl WinTermHost for LiveTerms {\n    fn service(&self) { self.spawn_gui(args); }\n}\nimpl PiTermHost for LiveTerms {\n    fn service(&self) { self.spawn_gui(args); }\n}\n'
   assert.deepEqual(tally(scanText('launch/sneak.rs', impls)), [
     { file: 'launch/sneak.rs', impl: 'impl PiTermHost for LiveTerms', fn: 'service', callee: 'spawn_gui', count: 1 },
