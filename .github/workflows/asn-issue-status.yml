@@ -31,6 +31,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: pushed
+          ASN_VERIFY_UNAVAILABLE: ${{ vars.ASN_VERIFY_UNAVAILABLE }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
         run: node .github/scripts/issue-status.mjs
@@ -77,6 +78,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: verify-labeled
+          ASN_VERIFY_UNAVAILABLE: ${{ vars.ASN_VERIFY_UNAVAILABLE }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: node .github/scripts/issue-status.mjs
 
@@ -92,6 +94,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: verify-patrol
+          ASN_VERIFY_UNAVAILABLE: ${{ vars.ASN_VERIFY_UNAVAILABLE }}
         run: node .github/scripts/issue-status.mjs
 
   device-remainder:
