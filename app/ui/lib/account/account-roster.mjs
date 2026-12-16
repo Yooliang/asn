@@ -306,9 +306,10 @@ export const DEVICE_BUTTON_TEXT = { group: '用在哪幾台' }
 
 export const CLOUD_PAIR_VENDORS = Object.freeze(['claude', 'codex', 'grok', 'muse'])
 export const ROSTER_VENDORS = Object.freeze(['claude', 'codex', 'gemini', 'grok', 'minimax', 'muse'])
+export const ADD_BUTTON_TEXT = Object.freeze({ pc: '＋一般設備', agent: '＋雲端代理' })
 export const ACCOUNT_LIST_TEXT = Object.freeze({ empty: '還沒有帳號', emptyPair: '還沒有帳號，按右上角的「＋」新增雲端', add: '＋', addLabel: label => `新增雲端到${label}`, expand: label => `展開${label}帳號`, collapse: label => `收起${label}帳號` })
 export const accountAccordionOn = ({ accounts = 0, devices = 0 } = {}) => accounts > 10 || devices > 20
-export const CLOUD_SLOT_TEXT = Object.freeze({ title: '雲端', empty: '尚未配對', pair: '配對', pairAgain: '再配一個', partners: '加入夥伴', online: '已連線', offline: '已配對，目前離線' })
+export const CLOUD_SLOT_TEXT = Object.freeze({ title: '雲端', empty: '尚未配對', pair: ADD_BUTTON_TEXT.agent, pairAgain: '再配一個', partners: '加入夥伴', online: '已連線', offline: '已配對，目前離線' })
 export const CLOUD_VENDOR_NAME = Object.freeze({ claude: 'Duet', codex: 'dots', gemini: 'Spark', grok: 'Grok Bot', minimax: 'MaxClaw', muse: 'Muse' })
 export const cloudTitleOf = vendor => { const name = CLOUD_VENDOR_NAME[String(vendor ?? '').toLowerCase()]; return name ? `${CLOUD_SLOT_TEXT.title} ${name}` : CLOUD_SLOT_TEXT.title }
 

@@ -611,7 +611,7 @@ use self::facade::{hide_gui};
 #[cfg(term_host)]
 use self::facade::{GLOBAL, MUX_OFF_REASON};
 #[allow(unused_imports)]
-pub use self::facade::{HELD_ANSWER_REFUSED, HELD_LOCAL_REFUSED, Relabel, RemoteGuard, remote_guard_of};
+pub use self::facade::{HELD_ANSWER_REFUSED, HELD_LOCAL_REFUSED, SWITCH_ANSWER_REFUSED, SWITCH_LOCAL_REFUSED, Relabel, RemoteGuard, input_would_answer_switch_model, remote_guard_of};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
 pub use self::facade::{TermAdoptReq, TermAdoptUnlockReq, TermAnswerReq, TermReadReq, TermRenameReq, TermSendReq, TermStarted, TermStatusReq, TermStopReq, adopt_candidates_live, adopt_live, start_remote};

@@ -94,12 +94,10 @@ const app = createApp({
       off = eventHub.subscribe('asn:older', r => { if (r?.id === fid) done(r) })
       timer = setTimeout(() => done({ more: true, added: 0, error: true }), 60_000)
       void (async () => {
-        // 先掛好再送，回報不會比接收處早到；掛不起來就記一行、照送（最差等到逾時）
         try { await eventHub.readyFor(['asn:older']) } catch (e) { console.warn(`[ASN] 事件 asn:older 沒掛好，照送：${e?.message ?? e}`) }
-        if (!over) emit('asn:cmd', { op: 'older', id: fid, ...(Number.isInteger(opts?.toSeq) ? { toSeq: opts.toSeq } : {}) })
+        if (!over) emit('asn:cmd', { op: 'older', id: fid, ...(Number.isInteger(opts?.toSeq) ? { toSeq: opts.toSeq } : {}), ...(opts?.trim === true ? { trim: true } : {}) })
       })()
     })
-    // 群組裡點成員（#1515）：用成員的夥伴代號換成夥伴 id，在夥伴名單裡就請名單視窗照從名單點進去一樣開；找不到回 false（畫面自己說明）
     const openMember = (key, partnerId) => {
       const id = memberFriendId(key, partnerId, snap.value?.friends ?? [])
       if (!id) return false
