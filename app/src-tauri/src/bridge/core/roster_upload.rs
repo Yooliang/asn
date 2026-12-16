@@ -66,9 +66,8 @@ impl Core {
             self.roster_fp = Some(roster::local_fingerprint(&l));
             self.roster_at = now;
             self.claude_roster = l;
-            // #2475：正本（sessions 檔）這一輪讀到了：跟上一輪比對同一個視窗的名字，改名了就把副本一起對齊
-            // （讀不到的那一輪不會走到這裡，副本不動）
             self.sync_renames(now).await;
+            self.tell_claude_same_names();
         }
         let mut list = self.claude_roster.clone();
         if let Some(e) = &self.engines {

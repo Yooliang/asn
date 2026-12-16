@@ -35,7 +35,7 @@
 
 ## 二、各用戶端怎麼指向後台
 
-新預設後台：`https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay`（Supabase 專案 `asn`）。程式內預設值已改；環境變數 `ASN_RELAY_URL` 仍可覆寫（改名是 #14，這期不動）。舊後台（專案 `hwtahctsgjcemtwzlvnq` 的 `irori-relay`）只在回退時才手動指回。
+新預設後台（2026-10 切換當時的歷史紀錄）：`https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay`（Supabase 專案 `asn`）。2026-12-16 起預設連線網址已改走 `https://relay.myasn.app`（#4528），舊網址照常可用；下表是當時各用戶端的指向方式，照現行預設讀。程式內預設值已改；環境變數 `ASN_RELAY_URL` 仍可覆寫（改名是 #14，這期不動）。舊後台（專案 `hwtahctsgjcemtwzlvnq` 的 `irori-relay`）只在回退時才手動指回。
 
 | 用戶端 | 設定方式 | 備註 |
 |---|---|---|

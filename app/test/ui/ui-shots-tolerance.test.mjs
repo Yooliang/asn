@@ -114,7 +114,7 @@ test('旗標：--mobile-tolerance 才啟用，預設不啟用', () => {
 })
 
 test('workflow：手機組用常數旗標，不再寫死容許值數字', () => {
-  const cmd = WF.split('\n').find(l => /ui-shots\.mjs/.test(l) && /--page m /.test(l))
+  const cmd = WF.split('\n').find(l => /ui-shots\.mjs/.test(l) && /--max-width 500 /.test(l))
   assert.ok(cmd)
   assert.match(cmd, /--strict --mobile-tolerance$/)
   assert.equal(/--pixel-tolerance|--color-tolerance/.test(cmd), false)
