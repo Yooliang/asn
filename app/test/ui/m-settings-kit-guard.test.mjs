@@ -131,6 +131,7 @@ test('#2105 手機帳號動作（AsnAccountAction 的手機版面）：四顆都
   assert.equal(buttons(stack).length, 4, '確認、先不要、開啟登入頁、關閉都是共用按鈕')
   assert.equal((stack.match(/(?<![\w-])m-btn(?![\w-])/g) ?? []).length, 0, '舊 m-btn 歸零（開啟登入頁保留 m-btn-big 尺寸）')
   assert.match(SET, /components: \{[^}]*\bAsnAccountAction\b/)
-  assert.equal((SET.match(/<asn-account-action[^>]*:layout="accountLayout"/g) ?? []).length, 2, '重新登入、安裝並登入兩處都傳版面')
+  assert.equal((SET.match(/<asn-account-action[^>]*:layout="accountLayout"/g) ?? []).length, 1, '安裝並登入傳版面')
+  assert.match(SET, /return \{ layout: accountLayout\.value, alertOnFail: true,/, '重新登入傳版面')
   assert.equal(((SET + HTML).match(/m-dv-(setup|confirm|prog|login|code|sbtns)(?![\w-])/g) ?? []).length, 0, '設定面板與清單頁不再自己刻確認、進度、登入顯示的樣板')
 })
