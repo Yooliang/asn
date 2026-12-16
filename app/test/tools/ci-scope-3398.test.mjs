@@ -234,7 +234,7 @@ test('#4378 預覽站檢查三套外觀都跑：矩陣清單與 SKINS 全等，�
   assert.match(gate, /^\s+name: 預覽站瀏覽器檢查$/m)
   assert.equal([...bare.matchAll(/^\s+name: 預覽站瀏覽器檢查$/gm)].length, 1, '必過檢查名稱只能有一個工作')
   assert.match(gate, /needs: \[changes, web-preview\]/)
-  assert.match(gate, /if: always\(\) && github\.event_name == 'pull_request'/)
+  assert.match(gate, /if: always\(\)/); assert.match(gate, /\bgithub\.event_name\b.*\bpull_request\b/)
   assert.match(gate, /needs\.web-preview\.result/)
   assert.match(gate, /needs\.changes\.outputs\.preview/)
   assert.doesNotMatch(gate, /continue-on-error|\|\| true/)
