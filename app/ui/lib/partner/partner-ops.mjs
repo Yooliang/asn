@@ -10,7 +10,6 @@ import { sameAsCurrentName } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { formatTokenCount } from '../usage/usage-format.mjs'
 import { displayDeviceName } from '../device/device-known.mjs'
-import { HANDOVER_PATH_MARK } from '../status/bar-status.mjs'
 
 export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
 export const ONLINE_OPS = ['info', 'rename', 'model', 'close', 'handover']
@@ -464,10 +463,10 @@ function handoverLog(result) {
 // 名字帶 op：這是管理夥伴視窗的進度；「開新夥伴」的進度是 mobile-launch.mjs 的 launchProgressView，簽章不同（#2773）。
 export function opProgressView(row, opts) {
   const v = progressOf(row, opts)
-  if (v.done && row?.result?.noted === true) v.noted = true   // #3066：電腦端已在對話裡記了系統小字，這裡不用再留本機那行
-  if (v.done && typeof row?.result?.note_rid === 'string') v.noteRid = row.result.note_rid   // #3163：後台那則沒帶原因，這裡的完整那行用同一個編號取代它
+  if (v.done && row?.result?.noted === true) v.noted = true
+  if (v.done && typeof row?.result?.note_rid === 'string') v.noteRid = row.result.note_rid
   const where = typeof row?.result?.handoff_path === 'string' ? row.result.handoff_path.replace(/[\u0000-\u001f\u007f]/g, ' ').trim() : ''
-  if (v.noteRid && where && v.phase === 'done' && opts?.op === 'handover') v.recText = { head: `${v.text}。${HANDOVER_PATH_MARK}`, path: where, tail: displayDeviceName(opts.device) ? `（在 ${short(displayDeviceName(opts.device), 60)}）` : '' }
+  if (v.noteRid && where && v.phase === 'done' && opts?.op === 'handover') v.recText = { head: `${v.text}。交接檔位置：`, path: where, tail: displayDeviceName(opts.device) ? `（在 ${short(displayDeviceName(opts.device), 60)}）` : '' }
   return v
 }
 function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
