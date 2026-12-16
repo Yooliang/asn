@@ -1,5 +1,5 @@
 import { hasTyped, procPidOf, resolveTyped } from '../partner-id.mjs'
-import { STUCK_TEXT, stuckAskOf, stuckHintOf, stuckShortOf, stuckViewable } from './stuck-where.mjs'
+import { stuckAskOf, stuckHintOf, stuckShortOf, stuckTailOf, stuckViewable } from './stuck-where.mjs'
 
 export const OPEN_WAIT_MS = 60_000
 export const OPEN_WAIT_POLL_MS = 2_000
@@ -36,9 +36,8 @@ export function remotePendingView(friend, { hasView = false, hasInput = false, a
 }
 
 function stuckNoteOf(friend, withHint, noAnswer) {
-  const gave = friend.gaveUp ? STUCK_TEXT.gaveUp + (friend.firstNotSent ? STUCK_TEXT.firstNotSent : '') : ''
   const hint = noAnswer ? stuckAskOf(friend.stuck, friend.agent) : stuckHintOf(friend.stuck, friend.agent)
-  return (withHint && hint !== stuckShortOf(friend.stuck) ? hint : '') + gave
+  return (withHint && hint !== stuckShortOf(friend.stuck) ? hint : '') + stuckTailOf(friend)
 }
 
 export function openWaitQuery(friend, selfNode) {

@@ -69,7 +69,7 @@
 .asn-acct-cloud .asn-acct-devname{flex:1 1 calc(var(--fs-1) * 10 + 16px)}
 .asn-acct-cloudname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .asn-acct-devn .asn-acct-cloudname{max-width:calc(100% - 14px)}
-.asn-acct-clouddot{flex:none;width:8px;height:8px;border-radius:50%;background:#9aa5b1}
+.asn-acct-clouddot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--col-acct-acct-clouddot-bg)}
 .asn-acct-cloudstate{flex:none;max-width:100%;padding:0 7px;border:1px solid var(--line);border-radius:4px;font-size:var(--fs-1);line-height:1.6;color:var(--muted);white-space:nowrap}
 .asn-acct-cloud.is-on .asn-acct-clouddot{background:var(--online,#2fa35f)}
 .asn-acct .asn-acct-cloudpair{flex:none;margin-left:auto}
