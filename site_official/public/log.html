@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>開發日誌 - ASN</title>
-<meta name="description" content="ASN（Agent Sync Network）的開發日誌：每一次發版，依時間排成一條，最新在上。">
-<link rel="stylesheet" href="/style.css">
+<title>版本更新 - ASN</title>
+<meta name="description" content="ASN（Agent Sync Network）的版本更新：每一次發版，依時間排成一條，最新在上。">
+<link rel="stylesheet" href="/home.css">
+<link rel="stylesheet" href="/sub.css">
 <template data-layout="head:start"></template>
 <link rel="icon" href="/img/logo.svg" type="image/svg+xml">
 <link rel="icon" href="/img/favicon-32.png" type="image/png" sizes="32x32">
@@ -14,32 +15,21 @@
 <script type="module" src="/timeline/log.mjs"></script>
 </head>
 <body>
-<template data-layout="header:start"></template>
-<header class="top">
-  <div class="wrap">
-    <a class="brand" href="/"><img class="brand-logo" src="/img/logo.svg" alt="ASN 小機器人" width="36" height="36">Agent Sync Network Messenger</a>
-    <nav class="nav" aria-label="主選單">
-      <a href="/">首頁</a>
-      <a href="/#features">功能</a>
-      <a href="/#screens">畫面</a>
-      <a href="/#download">下載</a>
-      <a href="/roadmap">藍圖</a>
-      <a href="/log" aria-current="page">開發日誌</a>
-      <a href="/privacy">隱私權政策</a>
-      <a href="/terms">服務條款</a>
-    </nav>
-  </div>
-</header>
-<template data-layout="header:end"></template>
+<header><div class="wrap bar">
+  <a class="brand" href="/"><i><img src="/img/logo.svg" alt="" width="34" height="34"></i><span class="bn"><b>ASN</b><small>AGENT SYNC NETWORK</small></span></a>
+  <nav aria-label="主選單">
+    <a href="/#features">功能</a>
+    <a href="/roadmap">藍圖</a>
+    <a href="/log" aria-current="page">版本更新</a>
+    <a class="btn line" href="https://demo.myasn.app/">線上試玩</a>
+    <a class="btn go" href="/#download">下載</a>
+  </nav>
+</div></header>
 
-<main class="wrap">
-  <article class="glass doc">
-    <h1>開發日誌</h1>
-    <p class="meta">每一次發版，依時間排成一條，最新在上；時間為台北時間。接下來要做什麼，請看<a href="/roadmap">藍圖</a>。</p>
-    <ul class="tl-legend" aria-label="標籤說明">
-      <li><span class="tl-kind release">發版</span>新版本發佈，列出這版改了什麼</li>
-    </ul>
-  </article>
+<main class="wrap sub">
+  <div class="eyebrow g"><i></i>版本更新</div>
+  <h1>版本更新</h1>
+  <p class="meta">每一次發版，依時間排成一條，最新在上；時間為台北時間。接下來要做什麼，請看<a href="/roadmap">藍圖</a>。</p>
 
   <section id="log-section">
     <p class="tl-status" id="log-status" role="status">讀取中…</p>
@@ -49,9 +39,15 @@
 
 <footer>
   <div class="wrap">
-    <template data-layout="footer:start"></template>
-    <div><a href="/">首頁</a><a href="/roadmap">藍圖</a><a href="/log">開發日誌</a><a href="/privacy">隱私權政策</a><a href="/terms">服務條款</a></div>
-    <template data-layout="footer:end"></template>
+    <div class="foot">
+      <div class="fbrand">
+        <div class="flogo"><span class="fi"><img src="/img/logo.svg" alt="" width="40" height="40"></span><div><b>ASN</b><small>AGENT SYNC NETWORK</small></div></div>
+        <p>ASN 代理同步網路（Agent Sync Network Messenger）：把你的 AI 代理，放進好友名單。</p>
+      </div>
+      <nav class="fnav">
+        <a href="/#features">功能</a><a href="/#download">下載</a><a href="/roadmap">藍圖</a><a href="/log">版本更新</a><a href="/privacy">隱私權政策</a><a href="/terms">服務條款</a>
+      </nav>
+    </div>
   </div>
 </footer>
 </body>
