@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { parseSelfVerifyLog, parseVerifyChecklist, tickableItems } from '../../../ci/self-verify.mjs'
+import { malformedSelfVerifyLines, parseSelfVerifyLog, parseVerifyChecklist, tickableItems } from '../../../ci/self-verify.mjs'
 
 const CHECKLIST = [
   '- [ ] #3816 無頭版那台：先開一個停在確認畫面的夥伴再遠端開同名（應被擋），關掉第一個再開同名（應開得起來）',
@@ -113,4 +113,86 @@ test('#4653 最後一筆以清單行為單位：後來沒過或部分覆蓋先�
 test('#4653 ci/self-verify.mjs 不含字面 NUL 位元組，git 認得是文字檔', () => {
   const bytes = fs.readFileSync(new URL('../../../ci/self-verify.mjs', import.meta.url))
   assert.equal(bytes.includes(0), false)
+})
+
+test('#4653 空白與 tab 分隔照收：行首尾空白、欄位間多個空白或 tab 都認，項目內空白收成一個', () => {
+  const log = [
+    '  [自驗  #3816]\t遠端開同名被擋\t過  ',
+    '[自驗 #4216]  補寫回報時間   在 settings.json 之後  沒過',
+    '2026-12-16T11:29:22Z\tinfo\t[elog]\t[自驗 #4288] Windows 電腦與手機兩台雙向 部分',
+  ].join('\n')
+  assert.deepEqual(parseSelfVerifyLog(log), [
+    { issue: 3816, item: '遠端開同名被擋', result: '過' },
+    { issue: 4216, item: '補寫回報時間 在 settings.json 之後', result: '沒過' },
+    { issue: 4288, item: 'Windows 電腦與手機兩台雙向', result: '部分' },
+  ])
+  assert.deepEqual(malformedSelfVerifyLines(log), [])
+})
+
+test('#4653 極短項目文字不勾：去空白後少於 4 個字就算只對到一行也不勾，4 個字才勾', () => {
+  assert.deepEqual(tickableItems(CHECKLIST, '[自驗 #3816] 開 過\n'), [])
+  assert.deepEqual(tickableItems(CHECKLIST, '[自驗 #3816] 同名 過\n'), [])
+  assert.deepEqual(tickableItems(CHECKLIST, '[自驗 #3816] 開同名 過\n'), [])
+  assert.deepEqual(tickableItems(CHECKLIST, '[自驗 #3816] 遠端開同 過\n').map(r => r.issue), [3816])
+})
+
+test('#4653 清單重複行先去重：同一行重複出現只勾一次，已勾過的同一行不再勾', () => {
+  const duplicated = [CHECKLIST.split('\n')[0], CHECKLIST.split('\n')[0]].join('\n')
+  assert.deepEqual(tickableItems(duplicated, '[自驗 #3816] 遠端開同名 過\n').map(r => r.issue), [3816])
+  const alreadyDone = ['- [x] #3816 遠端開同名被擋', '- [ ] #3816 遠端開同名被擋'].join('\n')
+  assert.deepEqual(tickableItems(alreadyDone, '[自驗 #3816] 遠端開同名被擋 過\n'), [])
+})
+
+test('#4653 格式不對的自驗行挑得出來：行首是自驗標記但結果或單號不對算格式錯，一般 log 提到不算', () => {
+  const log = [
+    '[自驗 #3816] 遠端開同名被擋 成功',
+    '[自驗] 沒單號 過',
+    '2026-12-16T11:29:22Z info [elog] [自驗 #4216] 補寫回報時間',
+    '一般 log 行提到 [自驗 #3816] 遠端開同名被擋 成功 不算',
+    '[自驗 #3816] 遠端開同名被擋 過',
+  ].join('\n')
+  assert.deepEqual(malformedSelfVerifyLines(log), [
+    '[自驗 #3816] 遠端開同名被擋 成功',
+    '[自驗] 沒單號 過',
+    '2026-12-16T11:29:22Z info [elog] [自驗 #4216] 補寫回報時間',
+  ])
+})
+
+test('#4653 命令列：log 一筆都解析不到或有格式錯的行就失敗、不印可勾；多個 log 照給的先後，後面覆蓋前面', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'self-verify-4653-'))
+  const checklist = path.join(dir, 'checklist.md')
+  const first = path.join(dir, 'first.log')
+  const second = path.join(dir, 'second.log')
+  const empty = path.join(dir, 'empty.log')
+  const malformed = path.join(dir, 'malformed.log')
+  fs.writeFileSync(checklist, CHECKLIST)
+  fs.writeFileSync(first, '[自驗 #3816] 遠端開同名 過\n')
+  fs.writeFileSync(second, '[自驗 #3816] 遠端開同名 沒過\n')
+  fs.writeFileSync(empty, '一般 log，沒有自驗紀錄\n')
+  fs.writeFileSync(malformed, '[自驗 #3816] 遠端開同名 成功\n[自驗 #3816] 遠端開同名 過\n')
+  try {
+    const script = fileURLToPath(new URL('../../../ci/self-verify.mjs', import.meta.url))
+    const laterFails = spawnSync(process.execPath, [script, checklist, first, second], { encoding: 'utf8' })
+    assert.equal(laterFails.status, 0)
+    assert.match(laterFails.stdout, /沒有可以自動勾掉的項目/)
+    const laterPasses = spawnSync(process.execPath, [script, checklist, second, first], { encoding: 'utf8' })
+    assert.equal(laterPasses.status, 0)
+    assert.match(laterPasses.stdout, /可以自動勾掉 1 項/)
+    const none = spawnSync(process.execPath, [script, checklist, empty], { encoding: 'utf8' })
+    assert.notEqual(none.status, 0)
+    assert.doesNotMatch(none.stdout, /可以自動勾掉|沒有可以自動勾掉/)
+    assert.match(none.stderr, /一筆自驗紀錄都解析不到/)
+    const bad = spawnSync(process.execPath, [script, checklist, malformed], { encoding: 'utf8' })
+    assert.notEqual(bad.status, 0)
+    assert.doesNotMatch(bad.stdout, /可以自動勾掉/)
+    assert.match(bad.stderr, /格式不對/)
+    assert.match(bad.stderr, /遠端開同名 成功/)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('#4653 極短的後來沒過照樣擋下先前的過：寫太短不能勾，但失敗訊號不忽略', () => {
+  const log = '[自驗 #3816] 遠端開同名 過\n[自驗 #3816] 同名 沒過\n'
+  assert.deepEqual(tickableItems(CHECKLIST, log), [])
 })
