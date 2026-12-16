@@ -63,20 +63,20 @@ test('needs 裡出現的每個能力名稱都在表裡；類別層每一類都�
 
 test('沒登記就紅：SETTING_CATS 每一類都要在類別需求表明確出現；沒登記的類別不放行', () => {
   assert.deepEqual(missingCatNeeds(catKeys), [])
-  const { 'cat.voice': _removed, ...noVoice } = CAT_NEEDS
-  assert.deepEqual(missingCatNeeds(catKeys, noVoice), ['cat.voice'], '刪掉一類登記要被抓到')
+  const { 'cat.notify': _removed, ...noNotify } = CAT_NEEDS
+  assert.deepEqual(missingCatNeeds(catKeys, noNotify), ['cat.notify'], '刪掉一類登記要被抓到')
   assert.deepEqual(missingCatNeeds([...catKeys, 'brandNew']), ['cat.brandNew'], 'SETTING_CATS 多一類沒登記要被抓到')
   assert.ok(!catsFor(capsDesktop, [...catKeys, 'brandNew']).includes('brandNew'), '沒登記的類別預設不放行')
   assert.ok(isRegistered('frame') && isRegistered('mode') && !isRegistered('不存在的指令'), '需求是 [] 也算登記')
 })
 
-test('手機的設定類別由 caps-android 算出來，等於 10 類（F1 之前的 8 類加 #2923 的進階設定、#2304 的語音，順序固定）', () => {
-  assert.deepEqual(MOBILE_SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'cloud', 'look', 'notify', 'voice', 'update', 'about'])
+test('手機的設定類別由 caps-android 算出來，等於 9 類（F1 之前的 8 類加 #2923 的進階設定，順序固定；語音併在提醒與聲音）', () => {
+  assert.deepEqual(MOBILE_SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'cloud', 'look', 'notify', 'update', 'about'])
   assert.deepEqual(catsFor(capsAndroid, catKeys), MOBILE_SETTING_KEYS.filter(k => k !== 'cloud'))
 })
 
-test('電腦的設定類別由 caps-desktop 算出來，等於電腦的 12 類（快照）', () => {
-  assert.deepEqual(catsFor(capsDesktop, catKeys), ['me', 'devices', 'accounts', 'advanced', 'look', 'notify', 'voice', 'window', 'launch', 'usage', 'update', 'about'])
+test('電腦的設定類別由 caps-desktop 算出來，等於電腦的 11 類（快照）', () => {
+  assert.deepEqual(catsFor(capsDesktop, catKeys), ['me', 'devices', 'accounts', 'advanced', 'look', 'notify', 'window', 'launch', 'usage', 'update', 'about'])
   assert.deepEqual(catsFor(capsDesktop, catKeys), catKeys)
   assert.deepEqual(catsFor(capsWeb, catKeys).filter(k => settingNeeds(`cat.${k}`).length), [], '網頁沒有任何能力，需要能力的類別都不該出現')
 })

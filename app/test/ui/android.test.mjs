@@ -195,12 +195,12 @@ test('滿版：名單、我、對話三頁左右不留外距與外框', () => {
 test('手機開新夥伴：只走要本人簽章的指令；不用電腦版不簽章的 relay_launch', () => {
   const m = /#\[cfg\(not\(desktop\)\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)
   const names = m[1].split(',').map(s => s.trim().replace(/^\w+::/, '')).filter(Boolean)
-  assert.ok(names.includes('android_launch') && names.includes('android_launchers'), '手機要有遠端開視窗的兩個指令')
+  assert.ok(names.includes('android_launch') && names.includes('android_launchers') && names.includes('android_launch_cancel'), '手機要有遠端開視窗與取消的指令')
   assert.ok(names.includes('relay_partner_list') && names.includes('relay_partner_succeed'), '接班設定（#153）也走簽章指令')
-  assert.ok(!names.includes('relay_launch') && !names.includes('relay_launchers') && !names.includes('partner_launch_local'), '手機不用電腦版的（不簽章／本機開視窗）指令')
+  assert.ok(!names.includes('relay_launch') && !names.includes('relay_launchers') && !names.includes('relay_launch_cancel') && !names.includes('partner_launch_local'), '手機不用電腦版的（不簽章／本機開視窗）指令')
   const relay = srcModule('relay.rs')
   assert.match(relay, /pub async fn launch_signed[\s\S]*?ok_or_else\(\|\| crate::err_code::signed_out\("無法替電腦開新夥伴"\)\)\?;[\s\S]*?api_signed\("launch"/, '沒憑證在打後台之前就回錯')
-  assert.match(relay, /pub async fn launchers_signed[\s\S]*?ok_or_else\(\|\| crate::err_code::signed_out\("無法查詢電腦的啟動設定"\)\)\?;[\s\S]*?api_signed\("launchers"/)
+  assert.match(relay, /pub async fn launchers_signed[\s\S]*?ok_or_else\(\|\| crate::err_code::signed_out\("無法查詢電腦的啟動設定"\)\)\?;[\s\S]*?api_signed\("launchers"/); assert.match(relay, /pub async fn launch_cancel_signed[\s\S]*?ok_or_else\(\|\| crate::err_code::signed_out\("無法取消這次開窗"\)\)\?;[\s\S]*?api_signed\("launch_cancel"/)
   assert.match(read('..', 'supabase', 'functions', 'relay', 'index.ts'), /action === "launch" \|\| action === "launchers" \|\| action === "launch_cancel"\) \? await signedUserId/)
 })
 

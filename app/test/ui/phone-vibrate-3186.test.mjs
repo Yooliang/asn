@@ -94,7 +94,7 @@ test('#3186 手機不放電腦的提示音、不叫右下角通知；電腦照�
 
 test('#3186 手機通知分頁有兩個震動開關；清單頁、舊手機頁都走同一個出口', () => {
   const keys = notifyItems({ push: capsAndroid.push, vibrate: capsAndroid.vibrate }).map(i => i.key)
-  assert.deepEqual(keys, ['vibrateNudge', 'vibrateMsg', 'push'])
+  assert.deepEqual(keys, ['push', 'vibrateNudge', 'vibrateMsg'])
   const read = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8')
   assert.match(read('lib/settings/settings-panel.mjs'), /notifyItems\(\{ push: caps\.push, vibrate: caps\.vibrate \}\)/)
   assert.match(read('pages/list/list.js'), /core\.on\('notify', n => phoneVibrate\.onNotice\(n, view\.value === 'chat' && paneOnly\.value !== 'list' \? ui\.active : ''\)\)/)

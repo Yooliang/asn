@@ -284,7 +284,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
       voiceVoices.value = null; voiceVoicesFailed.value = false
       try { const r = await readVoices(); voiceVoicesFailed.value = !!r?.error; voiceVoices.value = phoneVoices(r?.voices) } catch (e) { console.info('[ASN] 讀聲音清單沒成功', String(e?.message ?? e)); voiceVoicesFailed.value = true; voiceVoices.value = [] }
     }
-    watch(settingCat, c => { if (c === 'voice') void loadVoiceVoices() })
+    watch(settingCat, c => { if (c === 'notify') void loadVoiceVoices() })
     const setVoicePref = patch => { prefs.voice = normalizeVoicePrefs({ ...prefs.voice, ...patch }) }
     const lookList = lookItems(capsAndroid, LOOK_CUSTOM.mobile), lookLayout = ATTRS_ANDROID.layout, setSkin = k => { prefs.skin = k }, fixedLook = MOBILE_FIXED_LOOK
     const updateList = PLAY_ITEMS, updateLayout = ATTRS_ANDROID.layout
@@ -388,7 +388,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     const lchDraft = computed(() => lchStep.value > 1)
     const lchCanNext = computed(() => !!lch.node && (lchStep.value === 1 ? lchElig.value.ok : !lchPickErr.value))
     function nextLaunch() { if (!lchCanNext.value || fourthPage.value?.kind !== 'launch' || lchStep.value === 3) return; lch.error = ''; fourthNav.pushLayer(launchPage(lchStep.value + 1)) }
-    const lchProgress = computed(() => (lch.phase === 'form' ? null : { vphase: lch.vphase, text: lch.text, stopped: lch.stopped, reached: lch.reached, stuck: lch.stuck ?? '' }))
+    const lchProgress = computed(() => (lch.phase === 'form' ? null : { vphase: lch.vphase, text: lch.text, stopped: lch.stopped, reached: lch.reached, stuck: lch.stuck ?? '', canCancel: lch.canCancel === true, cancelling: lch.cancelling === true }))
     const lchActions = computed(() => (lchProgress.value ? launchStage({ progress: lchProgress.value }).actions : []))
     const lchChips = computed(() => launchChips({ device: lch.deviceLabel, vendor: lchRow.value?.label, model: lch.piModel || lchModel.value.models?.find(m => m.id === lch.model)?.label, name: lch.name }))
     const closeLaunch = () => fourthNav.closePage()
