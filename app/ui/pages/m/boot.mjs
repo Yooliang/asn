@@ -323,5 +323,4 @@ export const PtrZone = {
   </div>`,
 }
 
-// 左右滑動切換大分頁的手勢狀態（夥伴／對話／設定／通知的橫向翻頁）
-export const sw = reactive({ mode: '', locked: '', x0: 0, y0: 0, t0: 0, dx: 0, shift: 0, width: 360, dragging: false, moving: false })
+export const sw = reactive({ mode: '', locked: '', x0: 0, y0: 0, t0: 0, dx: 0, base: 0, shift: 0, width: 360, dragging: false, moving: false })
