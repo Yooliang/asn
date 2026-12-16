@@ -60,6 +60,9 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const urlsSheet = sheetNav
     ? bindSheetBack({ record: 'linkpick', nav: sheetNav.nav, push: sheetNav.push, gate: sheetNav.gate, isOpen: () => urlsOpen.value, onBack: () => { urlsOpen.value = false } })
     : null
+  const usageSheet = sheetNav
+    ? bindSheetBack({ record: 'usage', nav: sheetNav.nav, push: sheetNav.push, gate: sheetNav.gate, isOpen: () => usageOpen.value, onBack: () => closeUsage() })
+    : null
 
   const openOps = () => { if (!hasOps.value || usageOpen.value) return; void refreshOpsCtx(); opsOpen.value = true }
   const closeOps = () => { opsOpen.value = false }
@@ -94,7 +97,11 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
     urlsOpen.value = false
     pane.value?.openLogin?.(it)
   }
-  const openUsage = () => { if (usageView.value && !opsOpen.value) usageOpen.value = true }
+  const openUsage = () => {
+    if (usageOpen.value || opsOpen.value || !usageView.value) return
+    if (usageSheet && !usageSheet.open()) return
+    usageOpen.value = true
+  }
   function closeUsage() {
     if (!usageOpen.value) return
     usageOpen.value = false

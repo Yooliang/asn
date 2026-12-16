@@ -181,11 +181,9 @@ pub(super) fn start_perm_remote_poller(
 ) {
     use tauri::Manager;
     relay.set_caps_source(perm_remote::ASK_SERVE_CAP, std::sync::Arc::new(perm_remote::serve_caps));
+    relay.set_caps_source(perm_remote::ASK_SHOW_CAP, std::sync::Arc::new(perm_remote::show_caps));
     tauri::async_runtime::spawn(async move {
         let mut tracker = perm_remote::Tracker::default();
-        // 掃描與建立／撤回維持每 TICK_SECS 一輪；領取手機決定（perm_req_take）有進行中的請求才發：
-        // 保底每 TAKE_FALLBACK_SECS 一次，後台敲門鈴（perm_wake）就立刻發一次。叫醒只領取，不多跑掃描（寬限以輪計）
-        // 注意：保底是在每 TICK_SECS（3 秒）一輪的 tick 上檢查，所以門鈴漏接時最壞約 12 秒（保底 10 秒，落在 3 秒一輪的下一個檢查點）才領到
         let tick_every = std::time::Duration::from_secs(perm_remote::TICK_SECS);
         let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + tick_every, tick_every);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);

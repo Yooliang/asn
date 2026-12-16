@@ -4,7 +4,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { SysAlertBar, SYS_ALERT_TEXT, createSysAlertWatch } from '../../ui/lib/notice/sys-alert-bar.mjs'
+import { SYS_ALERT_TEXT, SYS_ALERT_ACTION, SYS_ALERT_ACTION_BUSY, createSysAlertWatch } from '../../ui/lib/notice/sys-alert-bar.mjs'
+import { MESSAGES } from '../../ui/lib/notice/message-table.mjs'
+const rowOf = k => MESSAGES.find(r => r.key === k)
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -61,20 +63,6 @@ test('重試後仍失敗：橫幅留著、按鈕恢復可再按', async () => {
   assert.equal(b.retryCalls, 2)
 })
 
-test('橫幅用既有元件 AsnNote 的 warn 橫幅版、附真的有作用的「重試」；文字用使用者的話，不含代號、狀態碼、路徑', () => {
-  const t = SysAlertBar.template
-  assert.match(t, /<asn-note v-if="show" kind="warn" banner>/)
-  assert.match(t, /<template #action><asn-button level="text" :disabled="retrying" @click="\$emit\('retry'\)">/)
-  assert.match(SYS_ALERT_TEXT, /重試/)
-  assert.match(SYS_ALERT_TEXT, /群組/)
-  assert.doesNotMatch(SYS_ALERT_TEXT, /system_alert|daemon|alert\.json|HTTP|\d{3}|403|429|bridge\.log|ui\.log|\\|\//i)
-})
-
-test('接線：電腦版 list.html 掛橫幅、在名單橫幅旁；手機 m.html／m.js 沒有（代寄只有電腦版的橋做）', () => {
-  const html = read('ui/pages/list/list.html')
-  assert.ok(html.indexOf('<roster-fail-bar') < html.indexOf('<sys-alert-bar') && html.indexOf('<sys-alert-bar') < html.indexOf('class="upd-bar"'), '放在既有橫幅帶裡')
-})
-
 test('排版：巡檢告警那段結尾的括號各占一行；運行手冊的 --room 說明改成由電腦版代寄', () => {
   assert.doesNotMatch(read('../release/auto_publish_alive.mjs'), /\}`\)[ \t]{2,}\}/, '括號之間不留兩個以上的空白')
 })
@@ -85,7 +73,7 @@ test('接線：list.js 的計時器與重試走 bridgeApi；登入提醒與名�
   assert.match(js, /setInterval\(\(\) => void rosterFailWatch\.refresh\(\), 60_000\)/)
   assert.match(js, /setInterval\(\(\) => void sysAlertWatch\.refresh\(\), 60_000\)/)
   assert.match(js, /retry: \(\) => bridgeApi\.retrySysAlert\(\)/)
-  assert.match(js, /app\.component\('sys-alert-bar', SysAlertBar\)/)
+  assert.match(js, /bindBanner\(watch, 'sys_alert_failed', \(\) => \(\{ on: sysAlert\.show, busy: sysAlert\.retrying \}\), \{ onAction: retrySysAlert \}\)/)
   assert.match(read('ui/lib/core/tauri.mjs'), /retrySysAlert: \(\) => invoke\('bridge_retry_sys_alert'\)/)
 })
 
@@ -96,4 +84,17 @@ test('接線：Rust 端有指令、已註冊（既有那段連續字串沒被切
   const mod = srcModule('bridge/mod.rs')
   assert.match(mod, /pub sys_alert_fail: bool/)
   assert.match(mod, /pub sys_alert_retrying: bool/)
+})
+
+test('橫幅走訊息表：位置 A、警告、附「重試」與「重試中…」；文字用使用者的話；畫面不再有專屬橫幅', () => {
+  const r = rowOf('sys_alert_failed')
+  assert.deepEqual(r.place, ['A'])
+  assert.equal(r.level, 'warn')
+  assert.equal(r.text, SYS_ALERT_TEXT)
+  assert.equal(r.action, SYS_ALERT_ACTION)
+  assert.equal(r.actionBusy, SYS_ALERT_ACTION_BUSY)
+  assert.match(SYS_ALERT_TEXT, /群組/)
+  assert.doesNotMatch(SYS_ALERT_TEXT, /system_alert|daemon|alert\.json|HTTP|\d{3}|403|429|bridge\.log|ui\.log|\\|\//i)
+  assert.doesNotMatch(read('ui/pages/list/list.html'), /<sys-alert-bar/)
+  assert.doesNotMatch(read('ui/pages/m/m.html'), /sys-alert-bar|sys_alert_failed/)
 })
