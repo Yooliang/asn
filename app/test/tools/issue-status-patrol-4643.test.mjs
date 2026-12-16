@@ -7,7 +7,7 @@ const job = workflow.slice(workflow.indexOf('\n  verify-patrol:'), workflow.inde
 
 test('#4643 排程不照時間跑：有人留言或改標籤也帶起巡檢', () => {
   const condition = job.match(/\n {4}if: (.*)/)[1]
-  for (const part of ["event_name == 'schedule'", "event_name == 'issue_comment'", "event_name == 'issues' && github.event.action == 'labeled'"]) assert.ok(condition.includes(part), part)
+  for (const part of [/event_name\s+==\s+'schedule'/, /event_name\s+==\s+'issue_comment'/, /event_name\s+==\s+'issues' && github\.event\.action\s+==\s+'labeled'/]) assert.match(condition, part)
 })
 
 test('#4643 事件帶起的巡檢同一小時只跑一次，跑失敗不算跑過', () => {
