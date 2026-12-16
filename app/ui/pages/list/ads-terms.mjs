@@ -33,7 +33,7 @@ import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import { devPrefs, info, savedMe } from './startup-prefs.mjs'
 import {
-  cloudOnline, core, dims, enterChatPane, friends, friendsAct, nodeNames, nodeOrder, roomsPace, setRailTabNow, sync, ui
+  cloudOnline, core, dims, enterChatPane, friends, friendsAct, launchUnseen, nodeNames, nodeOrder, roomsPace, setRailTabNow, sync, ui
 } from './core-roster.mjs'
 import {
   closeLaunchNotice, launchNotice, launchPending, launchPrefs, launchTrack, launchersPace, refreshKnown, remoteLaunchers, replacePace,
@@ -53,6 +53,7 @@ export async function submitPartnerDlg() {
   if (!partnerDlg.name.trim() || !partnerDlg.cwd) { partnerDlg.error = '請填名字與工作資料夾'; return }
   if (!partnerCanRun.value) { partnerDlg.error = dlgAuto.value.why || '這個廠牌現在不能開'; return }
   partnerDlg.busy = true
+  paintSeq++
   const mode = MODEL_CATALOG.find(m => m.profileId === partnerDlg.profile)?.mode ?? 'window'
   const foregroundOnly = foregroundOnlyProfile(partnerDlg.profile)
   const display = submitDisplayMode({ showChoice: !foregroundOnly && partnerShowDisplay.value, choiceDisabled: partnerDisplayDisabled.value, chosen: partnerDlg.display })
@@ -118,20 +119,29 @@ export async function submitPartnerDlg() {
 
 const LOCAL_LAUNCH_ID = 'local'
 let followSeq = 0
+let paintSeq = 0
 function showPartnerProgress({ phase, text }, id = partnerDlg.progress?.id ?? '') {
   partnerDlg.progress = { ...withReached(partnerDlg.progress, { vphase: phase, text, stopped: false }), id }
 }
 function followPartnerLaunch(t, api) {
   const run = ++followSeq
-  const alive = () => run === followSeq && partnerDlg.open && !!partnerDlg.progress
+  const paint = paintSeq
+  const alive = () => run === followSeq
+  const showing = () => alive() && paint === paintSeq && partnerDlg.open && !!partnerDlg.progress
+  let stopped = false
+  launchUnseen.started()
   void trackLaunch(t, {
     api, friends: () => friends.value, launcherOf: () => remoteLaunchers.value[t.node],
     refreshRoster: () => core.refreshRoster(), alive,
     onUpdate: v => {
-      partnerDlg.progress = { ...withReached(partnerDlg.progress, v), id: partnerDlg.progress.id }
-      if (isFinalLaunch(v.vphase)) launchTrack.value = launchTrack.value.filter(x => x.id !== t.id)
+      if (showing()) partnerDlg.progress = { ...withReached(partnerDlg.progress, v), id: partnerDlg.progress.id }
+      stopped = v.stopped === true
+      if (showing() && isFinalLaunch(v.vphase)) launchTrack.value = launchTrack.value.filter(x => x.id !== t.id)
     },
-  }).then(appeared => { if (appeared && run === followSeq) partnerDlg.friendId = resolveTyped([...core.friends.values()], t.node, t.name, { live: true })?.id ?? '' })
+  }).then(appeared => {
+    if (!appeared) { if (alive()) launchUnseen.gaveUp(t, { stopped, watching: showing(), friends: friends.value }); return }
+    if (showing()) partnerDlg.friendId = resolveTyped([...core.friends.values()], t.node, t.name, { live: true })?.id ?? ''
+  })
 }
 export function partnerAct(a) {
   if (a === 'view') {
