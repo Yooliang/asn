@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { NOTICE_CATS, NOTICE_CAT_ALL, noticeCategory } from '../../ui/lib/notice/notice.mjs'
 import { MESSAGES, PUSH_THRESHOLD, ADJUST_MAX } from '../../ui/lib/notice/message-table.mjs'
+import { argAt, checkInboxWatchWhen, checkSentRegistered as checkSentRegisteredBase, lineOf, scanInboxWatchSchedule, sqlLiteral, stripSqlComments } from '../helpers/inbox-watch-schedule.mjs'
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url))
 const DOC = 'docs/通知種類.md'
@@ -24,8 +25,8 @@ const PREFIX_HEAD = ['前綴寫法', '目前次數', '規則']
 const CODE_RE = /^[a-z_]{1,30}$/
 const CAT_ZH = { stuck: '卡住', login: '登入', quota: '額度', security: '安全', handoff: '交接', other: '其他' }
 const CATS = Object.values(CAT_ZH)
-const USED = '使用中', OLD = '舊名'
-const STATUSES = [USED, OLD]
+const USED = '使用中', NOT_ENABLED = '尚未啟用', OLD = '舊名'
+const STATUSES = [USED, NOT_ENABLED, OLD]
 const LEVEL_OFF = '關', LEVEL_PAGE = '只進通知頁', LEVEL_PUSH = '跳鎖屏'
 const LEVELS = [LEVEL_OFF, LEVEL_PAGE, LEVEL_PUSH]
 const RULE_NEW = '新訊息一律用這個', RULE_OLD = '舊寫法，只能減少，不准新增'
@@ -45,50 +46,9 @@ const topicRows = md => tableOf(md, TOPIC_HEAD)?.map(({ cells: c, line }) => ({ 
 const prefixRows = md => tableOf(md, PREFIX_HEAD)?.map(({ cells: c, line }) => ({ form: unquote(c[0]), raw: c[0], count: c[1], rule: c[2], n: c.length, line }))
 const noTable = head => [`${DOC} 找不到表頭逐字是「| ${head.join(' | ')} |」的表`]
 
-// ---------- 後台寄出的種類：從 supabase/migrations/*.sql 取 ----------
-// 資料庫異動檔是歷史紀錄，舊檔不會改，所以取的是「所有檔案加起來」。三種寫法各自怎麼抓：
-//  寫法一（字面值）：public.asn_relay_send_notice(p_node, 'login', …) → 第二個參數是單引號字串，就是種類。
-//  寫法二（case 對應）：第二個參數是 case … end → 只取 then／else 後面的字面值；
-//    when 後面拿來比對的值不取（例如 forward_stuck_manual 是呼叫端傳進來的參數值，不是種類）。
-//  寫法三（'notice:x' 常數）：完整的單引號字串 'notice:<種類>'，例如 v_kind constant text := 'notice:bridge'。
-//    查詢條件、網頁不收的清單裡同樣的字面值也一併抓（寧可多抓）。
-// 看不懂的寫法（第二個參數是變數、'notice:' 後面接了別的變數…）不略過，直接報錯，逼人回來更新這裡的取法。
-// 多抓到、其實沒在寄的，在 NOT_SENT 明確排除並寫原因（表一那一列要刪掉或改成「舊名」）。
 const NOT_SENT = new Map([
-  // ['種類代碼', '為什麼不算後台在寄'],
 ])
 const FORMS = ['字面值', 'case 對應', "'notice:x' 常數"]
-const stripSqlComments = src => src.replace(/^[ \t]*--.*$/gm, '')   // 只拿掉整行註解，行數不變；行尾註解不動（寧可多抓）
-const lineOf = (src, i) => src.slice(0, i).split('\n').length
-const sqlLiteral = s => /^'([^']*)'$/.exec(s)?.[1] ?? null
-
-// 從左括號後面開始，讀出第 n 個參數（0 起算）：看得懂單引號字串（兩個單引號是跳脫）與巢狀括號；讀不到回 null
-function argAt(src, from, n) {
-  let depth = 0, cur = '', k = 0
-  for (let i = from; i < src.length; i++) {
-    const c = src[i]
-    if (c === "'") {
-      let j = i + 1
-      while (j < src.length && !(src[j] === "'" && src[j + 1] !== "'")) j += src[j] === "'" ? 2 : 1
-      cur += src.slice(i, j + 1)
-      i = j
-      continue
-    }
-    if (c === '(') depth++
-    else if (c === ')' && depth > 0) depth--
-    else if ((c === ',' || c === ')') && depth === 0) {
-      if (k === n) return cur.trim()
-      if (c === ')') return null
-      k++
-      cur = ''
-      continue
-    }
-    cur += c
-  }
-  return null
-}
-
-// 掃一個檔：found＝抓到的種類（哪一種寫法、在哪裡），unknown＝看不懂的寫法
 function scanSql(rel, raw) {
   const src = stripSqlComments(raw), found = [], unknown = []
   const at = i => `${rel} 第 ${lineOf(src, i)} 行`
@@ -122,19 +82,21 @@ function scanSql(rel, raw) {
 
 function scanMigrations() {
   const files = fs.readdirSync(path.join(REPO, MIGRATIONS)).filter(f => f.endsWith('.sql')).sort()
-  const found = [], unknown = []
+  const found = [], unknown = [], entries = []
   for (const f of files) {
-    const r = scanSql(`${MIGRATIONS}/${f}`, read(`${MIGRATIONS}/${f}`))
+    const rel = `${MIGRATIONS}/${f}`, src = read(rel)
+    entries.push({ rel, src })
+    const r = scanSql(rel, src)
     found.push(...r.found)
     unknown.push(...r.unknown)
   }
-  const sent = new Map()   // 種類 → 出現的位置（排除 NOT_SENT 之後）
+  const schedule = scanInboxWatchSchedule(entries)
+  unknown.push(...schedule.unknown)
+  const sent = new Map()
   for (const h of found) if (!NOT_SENT.has(h.kind)) sent.set(h.kind, [...(sent.get(h.kind) ?? []), h.where])
-  return { files, found, unknown, sent }
+  return { files, found, unknown, sent, inboxWatch: schedule.state }
 }
 
-// ---------- 前端分類表的鍵：解析 notice.mjs 原始碼裡 TOPIC_CAT 的物件字面值（它沒有匯出） ----------
-// 回傳 [鍵, 值] 的清單；找不到物件、或裡面有看不懂的寫法（展開、計算鍵…）回 null
 function topicCatEntries(src) {
   const at = src.search(/\bconst\s+TOPIC_CAT\s*=\s*\{/)
   if (at < 0) return null
@@ -184,26 +146,12 @@ function rustPrefixes() {
   return { files, counts: countPrefixes(files.map(f => [f.slice(RUST_SRC.length + 1), read(f)])) }
 }
 
-// ---------- 六項檢查（純函式，回傳錯誤清單） ----------
 const coded = rows => (rows ?? []).filter(r => r.code !== null && r.n === TOPIC_HEAD.length)
 
-// 第 1 項：後台寄出的每一種都登記在表一，狀態是「使用中」
-function checkSentRegistered(rows, sent) {
-  const by = new Map(coded(rows).map(r => [r.code, r]))
-  const errs = []
-  for (const [kind, where] of sent) {
-    const r = by.get(kind)
-    if (!r) errs.push(`後台有寄 ${kind}（${where[0]}），但 ${DOC} 表一沒有登記。請在表一加一列：種類代碼、分類、誰寄出、什麼時候寄，狀態寫「${USED}」`)
-    else if (r.status !== USED) errs.push(`後台有寄 ${kind}（${where[0]}），但 ${DOC} 第 ${r.line} 行的狀態是「${r.status}」，要改成「${USED}」`)
-  }
-  return errs
-}
+const checkSentRegistered = (rows, sent, inboxWatch) => checkSentRegisteredBase(rows, sent, inboxWatch, { coded, doc: DOC, migrations: MIGRATIONS })
+const checkUsedIsSent = (rows, sent) => coded(rows).filter(r => (r.status === USED || r.status === NOT_ENABLED) && !sent.has(r.code))
+  .map(r => `${DOC} 第 ${r.line} 行的 ${r.code} 寫「${r.status}」，但 ${MIGRATIONS} 裡找不到後台寄它的地方。已經不寄了就刪掉這一列；前端分類表還留著它，就把狀態改成「${OLD}」`)
 
-// 第 2 項：表一寫「使用中」的，後台真的有在寄
-const checkUsedIsSent = (rows, sent) => coded(rows).filter(r => r.status === USED && !sent.has(r.code))
-  .map(r => `${DOC} 第 ${r.line} 行的 ${r.code} 寫「${USED}」，但 ${MIGRATIONS} 裡找不到後台寄它的地方。已經不寄了就刪掉這一列；前端分類表還留著它，就把狀態改成「${OLD}」`)
-
-// 第 3 項：表一每一列的分類，等於前端實際分到的結果
 const checkCategories = (rows, catOf = noticeCategory) => coded(rows).flatMap(r => {
   const real = CAT_ZH[catOf('notice:' + r.code)]
   return real === r.cat ? [] : [`${DOC} 第 ${r.line} 行：${r.code} 登記的分類是「${r.cat}」，但前端實際分到「${real}」。表一要照程式現在的結果填；要改分類，表一和前端分類表（${NOTICE_SRC} 的 TOPIC_CAT）同一張 PR 一起改`]
@@ -280,7 +228,7 @@ function checkTopicFormat(rows) {
     if (!CATS.includes(r.cat)) errs.push(`${at}：分類「${r.cat}」不在允許的清單裡（${CATS.join('、')}）`)
     if (!STATUSES.includes(r.status)) errs.push(`${at}：狀態「${r.status}」不在允許的清單裡（${STATUSES.join('、')}）`)
     if (!LEVELS.includes(r.level)) errs.push(`${at}：預設層級「${r.level}」不在允許的清單裡（${LEVELS.join('、')}）`)
-    else if (r.status === USED && r.level === LEVEL_OFF) errs.push(`${at}：${r.code} 是「${USED}」，預設層級不能寫「${LEVEL_OFF}」；真的不寄了就把狀態改成「${OLD}」`)
+    else if ((r.status === USED || r.status === NOT_ENABLED) && r.level === LEVEL_OFF) errs.push(`${at}：${r.code} 是「${r.status}」，預設層級不能寫「${LEVEL_OFF}」；真的不寄了就把狀態改成「${OLD}」`)
     else if (r.status === OLD && r.level !== LEVEL_OFF) errs.push(`${at}：${r.code} 是「${OLD}」，預設層級要寫「${LEVEL_OFF}」，現在寫「${r.level}」`)
     if (!r.sender || !r.when) errs.push(`${at}：「誰寄出」和「什麼時候寄」不能空白`)
     errs.push(...checkPriority(r, at), ...checkAdjustFlag(r, at))
@@ -299,6 +247,7 @@ const PREFIX = rustPrefixes()
 test('通知種類：取法自我檢查（三種寫法都抓得到、沒有看不懂的寫法、分類名稱和前端一致）', () => {
   assert.ok(SQL.files.length > 0, `${MIGRATIONS} 底下沒有 .sql 檔，資料夾是不是搬了`)
   assert.equal(SQL.unknown.length, 0, `後台寄通知的地方有這支測試看不懂的寫法：請改成字面值或 case 對應，或更新測試的取法${fail(SQL.unknown)}`)
+  assert.ok(SQL.inboxWatch, '收信卡住監控的排程設定一個都沒抓到，看不出 inbox_watch 有沒有開寄信')
   for (const form of FORMS) {
     assert.ok(SQL.found.some(h => h.form === form), `「${form}」這種寫法一個都沒抓到，多半是後台改了寫法或函式名稱，請更新測試的取法`)
   }
@@ -312,13 +261,13 @@ test('通知種類：取法自我檢查（三種寫法都抓得到、沒有看�
   assert.ok([...PREFIX.counts.values()].some(c => c.files.some(f => f.startsWith('bridge/'))), 'bridge/ 底下六種前綴一個都沒數到，請檢查掃描範圍')
 })
 
-test('通知種類 1：後台寄出的每一種通知都登記在表一，狀態是「使用中」', () => {
+test('通知種類 1：後台寄出的每一種通知都登記在表一，狀態與什麼時候寄照實際寄送與排程填', () => {
   assert.ok(SQL.sent.size > 0, '後台寄出的種類一個都沒抓到')
-  const errs = checkSentRegistered(ROWS, SQL.sent)
+  const errs = [...checkSentRegistered(ROWS, SQL.sent, SQL.inboxWatch), ...checkInboxWatchWhen(coded(ROWS), SQL.inboxWatch, DOC)]
   assert.equal(errs.length, 0, fail(errs))
 })
 
-test('通知種類 2：表一寫「使用中」的種類，後台真的有在寄', () => {
+test('通知種類 2：表一寫「使用中」或「尚未啟用」的種類，後台真的有寄信程式', () => {
   const errs = checkUsedIsSent(ROWS, SQL.sent)
   assert.equal(errs.length, 0, fail(errs))
 })
@@ -363,11 +312,11 @@ const fresh = (errs, base) => errs.filter(e => !base.includes(e))
 const setCell = (line, head, value) => `| ${cellsOf(line).map((c, i) => (i === TOPIC_HEAD.indexOf(head) ? value : c)).join(' | ')} |`
 
 test('還原驗證：表一少一個使用中的種類、狀態寫成舊名，第 1 項都會報錯', { skip }, () => {
-  const r = firstUsed(), base = checkSentRegistered(ROWS, SQL.sent)
-  const dropped = fresh(checkSentRegistered(topicRows(editLine(r.line, () => null)), SQL.sent), base)
+  const r = firstUsed(), base = checkSentRegistered(ROWS, SQL.sent, SQL.inboxWatch)
+  const dropped = fresh(checkSentRegistered(topicRows(editLine(r.line, () => null)), SQL.sent, SQL.inboxWatch), base)
   assert.equal(dropped.length, 1, fail(dropped))
   assert.match(dropped[0], new RegExp(`後台有寄 ${r.code}（.*沒有登記`))
-  const renamed = fresh(checkSentRegistered(topicRows(editLine(r.line, l => l.replace(`| ${USED} |`, `| ${OLD} |`))), SQL.sent), base)
+  const renamed = fresh(checkSentRegistered(topicRows(editLine(r.line, l => l.replace(`| ${USED} |`, `| ${OLD} |`))), SQL.sent, SQL.inboxWatch), base)
   assert.equal(renamed.length, 1, fail(renamed))
   assert.match(renamed[0], new RegExp(`後台有寄 ${r.code}（.*要改成「${USED}」`))
 })
@@ -377,6 +326,11 @@ test('還原驗證：表一多一個後台沒在寄的使用中種類，第 2 �
   const extra = fresh(checkUsedIsSent(topicRows(editLine(r.line, l => `${l}\n${l.replace('`' + r.code + '`', '`zz_not_sent`')}`)), SQL.sent), checkUsedIsSent(ROWS, SQL.sent))
   assert.equal(extra.length, 1, fail(extra))
   assert.match(extra[0], /zz_not_sent 寫「使用中」/)
+  const notEnabled = ROWS.find(x => x.code === 'inbox_watch')
+  if (notEnabled) {
+    const absent = topicRows(editLine(notEnabled.line, l => setCell(l.replace('`inbox_watch`', '`zz_not_sent`'), '狀態', NOT_ENABLED)))
+    assert.match(fail(checkUsedIsSent(absent, SQL.sent)), /zz_not_sent 寫「尚未啟用」.*找不到後台寄它的地方/)
+  }
   const key = FRONT.map(([k]) => k).find(k => ROWS.some(x => x.code === k))
   const gone = fresh(checkFrontKeys(ROWS.filter(x => x.code !== key), FRONT), checkFrontKeys(ROWS, FRONT))
   assert.equal(gone.length, 1, fail(gone))
@@ -425,6 +379,11 @@ test('還原驗證：表一格式改壞（代碼大寫、重複、分類、狀�
   assert.match(fail(bad(l => setCell(l, '預設層級', LEVEL_OFF))), /預設層級不能寫「關」/)
   const old = ROWS.find(r => r.status === OLD)
   if (old) assert.match(fail(checkTopicFormat(topicRows(editLine(old.line, l => setCell(l, '預設層級', LEVEL_PAGE))))), /預設層級要寫「關」/)
+  const notEnabled = ROWS.find(r => r.code === 'inbox_watch')
+  if (notEnabled) {
+    const levelOff = topicRows(editLine(notEnabled.line, l => setCell(setCell(l, '狀態', NOT_ENABLED), '預設層級', LEVEL_OFF)))
+    assert.match(fail(checkTopicFormat(levelOff)), /inbox_watch 是「尚未啟用」，預設層級不能寫「關」/)
+  }
 })
 
 test('還原驗證：優先序與可調改壞，第 6、7 項都會報錯', { skip }, () => {
