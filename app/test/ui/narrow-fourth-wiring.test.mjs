@@ -80,5 +80,6 @@ test('#4291 第 21 項：有新通知讓回看的是通知最新一則的時間�
   assert.match(v, /watch\(\(\) => noticeLastAt\(friends\.value\), \(at, before\) => \{ if \(isNewNotice\(before, at\)\) narrowFourth\.noticeArrived\(\) \}\)/)
   assert.match(v, /import \{[^}]*\bisNewNotice\b[^}]*\bnoticeLastAt\b[^}]*\} from '\.\.\/\.\.\/lib\/mobile\/mobile\.mjs'/)
   assert.doesNotMatch(v, /watch\(noticeUnreadN/, '不能再用未讀數變多來判斷新通知')
-  assert.equal(v.split('narrowFourth.noticeArrived(').length - 1, 1, '讓回只能有一個來源')
+  assert.equal(v.split('narrowFourth.noticeArrived(').length - 1, 2, '讓回只有兩個來源：通知最新一則的時間、開新夥伴「還沒看到結果」那列')
+  assert.match(v, /watch\(\(\) => launchUnseen\.st\.unseen, on => \{ if \(on\) narrowFourth\.noticeArrived\(\) \}\)/)
 })

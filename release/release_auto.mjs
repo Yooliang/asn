@@ -206,6 +206,11 @@ export function autoReleaseOnce({ git, gh, log, dryRun = false, tagCheck = realT
 
 const rounds = new WeakMap()
 
+const lostNotice = (what, r) => {
+  const about = [r.number ? `版本 PR #${r.number}` : '', r.version ? `版本 ${r.version}` : '', r.follow?.version ? `版本 ${r.follow.version}` : ''].filter(Boolean).join('、')
+  return { noAlert: true, failNote: `自動發版的${what}通知沒貼到群組${about ? `（${about}）` : ''}，內容看 auto-publish.log` }
+}
+
 export function autoReleaseRound(opts, deps, post, { run = autoReleaseOnce } = {}) {
   const state = rounds.get(deps) ?? { at: -Infinity, last: '', stuckText: '', stuck: 0, stuckPosted: false }
   rounds.set(deps, state)
@@ -224,15 +229,15 @@ export function autoReleaseRound(opts, deps, post, { run = autoReleaseOnce } = {
   }
   deps.log(`自動發版 ${r.status}：${r.text}`)
   const speak = r.status === 'merged' || r.status === 'tagged' || r.follow?.status === 'tagged'
-  if (speak) post(`自動發版：${r.text}`, { noAlert: true })
-  else if (r.status === 'error' && state.last !== r.text) post(`自動發版出錯，之後會再試：${r.text}`, { noAlert: true })
+  if (speak) post(`自動發版：${r.text}`, lostNotice('結果', r))
+  else if (r.status === 'error' && state.last !== r.text) post(`自動發版出錯，之後會再試：${r.text}`, lostNotice('出錯', r))
   state.last = r.status === 'error' ? r.text : ''
   if (r.status === 'blocked' || r.status === 'waiting') {
     if (state.stuckText === r.text) state.stuck += 1
     else Object.assign(state, { stuckText: r.text, stuck: 1, stuckPosted: false })
     if (state.stuck >= STUCK_ROUNDS_TO_POST && !state.stuckPosted) {
       state.stuckPosted = true
-      post(`自動發版卡住了（連續 ${state.stuck} 輪同一原因）：${r.text}`, { noAlert: true })
+      post(`自動發版卡住了（連續 ${state.stuck} 輪同一原因）：${r.text}`, lostNotice('「卡住了」', r))
     }
   } else Object.assign(state, { stuckText: '', stuck: 0, stuckPosted: false })
   return r
