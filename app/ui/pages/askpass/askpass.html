@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ASN 密碼請求</title>
 <link rel="stylesheet" href="../../themes/base/style.css">
-<link rel="stylesheet" href="../../themes/aero/aero.css">
+<link rel="stylesheet" href="../../themes/base/shared-look.css">
+<link rel="stylesheet" href="../../themes/aero/aero.css" id="skin-aero-css">
 <link rel="stylesheet" href="../../parts/style-shell.css">
 <link rel="stylesheet" href="../../parts/style-chat-media.css">
 <link rel="stylesheet" href="../../parts/style-settings.css">
@@ -42,7 +43,6 @@
     </asn-actions>
   </form>
   <p v-else class="ap-note">{{ err || '載入中…' }}</p>
-  <asn-toast></asn-toast>
 </div>
 <script src="../../vendor/vue.global.prod.js"></script>
 <script type="module" src="askpass.js"></script>

@@ -316,7 +316,7 @@ export const SettingsPanel = {
                「⋯」選單放標頭右端；重新登入的確認與進度接在那台設備列下方；查詢代碼的確認、結果與代碼接在卡片最下面 -->
           <asn-account-list v-if="st.myAccounts" :layout="accountLayout" :title="st.myAccounts.title" :empty="st.myAccounts.empty || ''" :notices="loginNotices" :vendors="st.myAccounts.vendors" :pairable="Boolean(cloudClaim)" :device-count="devs.length" @add="addCloud">
                 <template #card="{ vendor: v, acct: a }">
-                  <asn-account-card :vendor="v.key" :acct="a" :rows="devRows(v.key, a)" :cloud="cloudSlotOf(v.key, a)" :pairable="Boolean(cloudClaim)" :login-lost="loginLostOf(v.key, a)" :busy="busyNow" :layout="accountLayout" :foot-anchor="accountLayout === 'stack'" :result-of="node => rowResult(v.key, a, node)" :relogin-disabled="b => reloginHere(b.node)" @switch="b => pressDev(v.key, a, b)" @relogin="b => pressDev(v.key, a, b)" @pair="pairCloud" @partners="b => cloudClaim.partners.show(b)">
+                  <asn-account-card :vendor="v.key" :acct="a" :rows="devRows(v.key, a)" :cloud="cloudSlotOf(v.key, a)" :pairable="Boolean(cloudClaim)" :login-lost="loginLostOf(v.key, a)" :busy="busyNow" :layout="accountLayout" :result-of="node => rowResult(v.key, a, node)" :relogin-disabled="b => reloginHere(b.node)" @switch="b => pressDev(v.key, a, b)" @relogin="b => pressDev(v.key, a, b)" @pair="pairCloud" @partners="b => cloudClaim.partners.show(b)">
                     <template #menu>
                       <asn-more-menu v-if="caps.quotaReader && st.quotaReaders" :items="accountMenuItems(a.shared)" :disabled="st.quotaReaders.busy" :label="'更多動作 ' + a.account" @pick="pickMenu(v.key, a, $event)"></asn-more-menu>
                     </template>

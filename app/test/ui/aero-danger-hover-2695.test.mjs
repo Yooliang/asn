@@ -69,7 +69,7 @@ test('#2695 第 1 片：三份 parts 樣式只留版面，Aero 的顏色、背�
 })
 
 test('#2695 第 1 片：從三份 parts 搬走的配色，aero.css 真的接住了', () => {
-  const aero = plainRules(css('themes/aero/aero.css'))
+  const aero = plainRules(css('themes/base/shared-look.css') + '\n' + css('themes/aero/aero.css'))
   const body = sel => aero.filter(r => r.sel === sel).map(r => r.body).join(';')
   assert.match(body('.photo'), /border-color:#9bb8d6/, 'style-chat-media：照片縮圖的框色')
   assert.match(body('.photo'), /background:#f4f8fc/, 'style-chat-media：照片縮圖的底色')
@@ -78,4 +78,5 @@ test('#2695 第 1 片：從三份 parts 搬走的配色，aero.css 真的接住�
   assert.match(body('.win'), /url\(\.\.\/\.\.\/img\/bg-app\.webp\)/, 'style-settings：視窗背景圖')
   assert.match(body('.look-win.is-custom .look-win-bar'), /background:linear-gradient\(#cfe3f8,#a9c8ea\);color:#1d3a5c;border-bottom-color:#8ea9c8/, 'style-settings：自訂視窗小圖的標題列')
   assert.doesNotMatch(css('themes/aero/aero.css'), /url\(\.\.\/img\//, 'aero.css 在 themes/aero/ 底下，不能寫 ../img/')
+  assert.doesNotMatch(css('themes/base/shared-look.css'), /url\(\.\.\/img\//, 'shared-look.css 在 themes/base/ 底下，不能寫 ../img/')
 })

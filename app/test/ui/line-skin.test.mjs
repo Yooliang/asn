@@ -79,17 +79,18 @@ test('設定頁（#1547）：被當前外觀用不到的選項整個藏起來，
 
 test('skin-boot.js：認得 line，壞值回復古 Aero（在假的視窗裡真的跑一次）', () => {
   const run = (stored, ev) => {
-    const attrs = {}, handlers = {}
-    const ctx = { document: { documentElement: { setAttribute: (k, v) => { attrs[k] = v } } }, localStorage: { getItem: () => stored }, window: { addEventListener: (k, f) => { handlers[k] = f } } }
+    const attrs = {}, handlers = {}, link = { media: 'all' }
+    const ctx = { document: { documentElement: { setAttribute: (k, v) => { attrs[k] = v } }, getElementById: id => (id === 'skin-aero-css' ? link : null) }, localStorage: { getItem: () => stored }, window: { addEventListener: (k, f) => { handlers[k] = f } } }
     ctx.window.__TAURI__ = { event: { listen: (n, f) => { handlers[n] = f } } }
     vm.runInNewContext(read('ui/themes/skin-boot.js'), ctx)
     if (ev) handlers.storage({ key: 'asnSkin', newValue: ev })
-    return attrs['data-skin']
+    return attrs['data-skin'] + '|' + link.media
   }
-  assert.equal(run('line'), 'line'); assert.equal(run('modern'), 'modern'); assert.equal(run('aero'), 'aero')
-  for (const bad of [null, '', 'neon', 'LINE']) assert.equal(run(bad), 'aero', String(bad))
-  assert.equal(run('aero', 'line'), 'line', '別的視窗切成 LINE，這個視窗跟著換')
-  assert.equal(run('line', 'oops'), 'aero')
+  assert.equal(run('line'), 'line|not all'); assert.equal(run('modern'), 'modern|not all'); assert.equal(run('aero'), 'aero|all')
+  for (const bad of [null, '', 'neon', 'LINE']) assert.equal(run(bad), 'aero|all', String(bad))
+  assert.equal(run('aero', 'line'), 'line|not all', '別的視窗切成 LINE，這個視窗跟著換，復古 Aero 樣式表一起停用')
+  assert.equal(run('line', 'oops'), 'aero|all')
+  assert.equal(run('line', 'aero'), 'aero|all', '切回復古 Aero 要把樣式表接回來')
 })
 
 test('line.css：每條規則都限定在 LINE 底下（縮圖除外）；九個頁面都在 modern.css 之後載入；LINE 專屬色票是變數', () => {

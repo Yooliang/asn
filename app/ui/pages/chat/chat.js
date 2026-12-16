@@ -1,8 +1,6 @@
-// 單一好友的對話視窗（分開模式）：只顯示，狀態與動作都交給名單視窗裡的樞紐（用事件溝通）。版面在 lib/chat/chatpane.mjs。
 import { LineIcon } from '../../lib/chat/line-icons.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
-import { AsnToast } from '../../lib/core/ui-kit.mjs'
 import { avatarSrc, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
 import { currentAvatarStyle, loadAvatarStyle, syncAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
 import { normalizeLook } from '../../lib/roster/merge.mjs'
@@ -17,7 +15,7 @@ import { usageAccountFromShare } from '../../lib/usage/usage-account.mjs'
 import { RESIZE_DIRS, createWindowHub, ctl, emit, initFrame, invoke, permAskApi, photoApi, resizeFrom, shotApi, termViewApi, usageApi, windowApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 import { createDeskAsk } from '../../lib/notice/desk-ask.mjs'
-import { installNoticeD } from '../../lib/notice/notify-sinks.mjs'
+import { installBanner, installNoticeD } from '../../lib/notice/notify-sinks.mjs'
 import { pendingHandover } from '../../lib/launch/open-wait.mjs'
 import { setForgetter } from '../../lib/partner/archive.mjs'
 import { AsnAskBox } from '../../parts/ask-box.mjs'
@@ -149,7 +147,7 @@ const app = createApp({
 })
 app.component('chat-pane', ChatPane)
 app.component('asn-ask-box', AsnAskBox)
-app.component('AsnToast', AsnToast)   // 結果提示（封存結果等）：頁面根部掛一個，呼叫端用 showResult
+installBanner(app)
 app.component('line-icon', LineIcon)
 await loadAvatarStyle(currentAvatarStyle())
 app.mount('#app')

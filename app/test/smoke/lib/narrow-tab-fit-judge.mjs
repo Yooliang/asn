@@ -1,5 +1,3 @@
-export const NO_ICON_CATS = ['window']
-
 export const judgeTabFit = m => {
   const r = Math.round
   if (!m.full || m.full === '通知') return '第 4 格的字應是內頁標題，實際「' + m.full + '」'
@@ -13,6 +11,7 @@ export const judgeTabFit = m => {
     if (ic.left < m.bLeft - 1 || ic.right > m.bRight + 1) return '圖示跑出按鈕（圖示 ' + r(ic.left) + '～' + r(ic.right) + '，按鈕 ' + r(m.bLeft) + '～' + r(m.bRight) + '）'
   }
   if (m.sLeft < m.bLeft - 1 || m.sRight > m.bRight + 1) return '字跑出按鈕'
+  if (m.sLeft < m.bLeft + m.inset - 1 || m.sRight > m.bRight - m.inset + 1) return '字超出膠囊（字 ' + r(m.sLeft) + '～' + r(m.sRight) + '，膠囊 ' + r(m.bLeft + m.inset) + '～' + r(m.bRight - m.inset) + '）'
   if (m.bRight > m.W + 1) return '按鈕超出視窗'
   return ''
 }

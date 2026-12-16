@@ -19,6 +19,7 @@ export function createBannerHost({ setTimer = (f, ms) => setTimeout(f, ms), clea
     if (!key || !text) { log('[ASN] 頂端橫幅：沒有鍵或沒有字，不顯示'); return false }
     const needsAction = msg.level === 'warn' || msg.level === 'danger'
     if (needsAction && !msg.action) { log('[ASN] 頂端橫幅：警告與危險一定要附動作，不顯示', key); return false }
+    if (msg.action && typeof msg.onAction !== 'function') { log('[ASN] 頂端橫幅：有動作文字卻沒有動作，不顯示', key); return false }
     drop(key)
     const it = { key, text, level: msg.level, priority: Number.isFinite(msg.priority) ? msg.priority : BAR_PRIORITY.other, action: msg.action ?? '', onAction: typeof msg.onAction === 'function' ? msg.onAction : null, closable: msg.closable !== false, seq: ++seq, handle: null }
     if (Number.isFinite(msg.seconds) && msg.seconds > 0) it.handle = setTimer(() => { if (items.get(key) === it) { items.delete(key); emit() } }, Math.round(msg.seconds * 1000))

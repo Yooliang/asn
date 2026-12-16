@@ -39,7 +39,7 @@ import { createPartnerSyncWatch } from '../../lib/partner/partner-sync-bar.mjs'
 import { createKeylessWatch, listedHere } from '../../lib/partner/keyless-watch.mjs'
 import { installNoticeD } from '../../lib/notice/notify-sinks.mjs'
 import { buildLocalNotices, confirmOf, createLocalNoticeStore, runLocalConfirm } from '../../lib/notice/notice-local.mjs'
-import { showResult } from '../../lib/core/ui-kit.mjs'
+import { pageResult } from '../../lib/notice/notify.mjs'
 import { createReloginWatch, roomsNoteText } from '../../lib/account/relogin-bar.mjs'
 import { NOTICE_ID, NOTICE_TAB, withoutNoticeTabs } from '../../lib/notice/notice.mjs'
 import { watchUpdateProgress } from '../../lib/core/progress-events.mjs'
@@ -99,13 +99,10 @@ export const cancelLocalNotice = () => { localConfirm.value = null }
 export async function confirmLocalNotice() {
   const c = localConfirm.value
   localConfirm.value = null
-  await runLocalConfirm(c, { watch: keylessWatch, keyless, show: (kind, text) => showResult(kind, text, { at: 'list' }) })
+  await runLocalConfirm(c, { watch: keylessWatch, keyless, show: (kind, text) => pageResult(text, kind) })
 }
 
-// 遠端更新：名單上別台設備比官網最新版舊時，本人（已登入、設備在同一帳號下）可按「更新」，請那台自己更新（後台留請求、
-// 對方 ASN 回報在線時取走並用內建更新器安裝，不經 AI）。remoteMine＝本人帳號下的設備與請求狀態；程式在 account.rs
 const remoteMine = ref({}), remoteErr = reactive({})
-// 送出與輪詢在 lib/update/remote-update-flow.mjs（別的畫面要放「更新」鈕時沿用）
 const remoteFlow = createRemoteUpdateFlow({
   mine: remoteMine, errs: remoteErr, errorText: plainMessage, isHidden: () => !rosterScreen.visible(),
   api: { remoteStatus: () => updateApi.remoteStatus(), remoteRequest: node => updateApi.remoteRequest(node) },
