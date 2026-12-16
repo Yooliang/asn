@@ -54,10 +54,10 @@ pub fn mark_line(wins: &[DupWin]) -> String {
 }
 
 pub fn notice_text(shown: &DisplayName, wins: &[DupWin], now_ms: u64, with_buttons: bool) -> String {
-    notice_text_for(shown, wins, now_ms, with_buttons, false)
+    notice_text_for(shown, wins, now_ms, with_buttons, None)
 }
 
-pub fn notice_text_for(shown: &DisplayName, wins: &[DupWin], now_ms: u64, with_buttons: bool, by_code: bool) -> String {
+pub fn notice_text_for(shown: &DisplayName, wins: &[DupWin], now_ms: u64, with_buttons: bool, recipient: Option<u32>) -> String {
     let n = wins.len();
     let count = if n == 2 { "兩".to_string() } else { n.to_string() };
     let same = same_conversation(wins);
@@ -66,7 +66,7 @@ pub fn notice_text_for(shown: &DisplayName, wins: &[DupWin], now_ms: u64, with_b
     } else {
         format!("這台電腦有{count}個視窗都叫「{shown}」，這封信沒送出。\n")
     };
-    out.push_str(match (with_buttons, by_code) {
+    out.push_str(match (with_buttons, recipient.is_some()) {
         (true, false) => "請按下面的「關掉」關掉其中一個，剩一個時會自動重送。\n",
         (false, false) => "請這台電腦的主人關掉其中一個，剩一個時會自動重送。\n",
         (true, true) => "請按下面的「關掉」關掉另一個視窗，這封信就會送出；如果關掉的是收件的那個，這封信會退回給你。\n",
@@ -77,10 +77,12 @@ pub fn notice_text_for(shown: &DisplayName, wins: &[DupWin], now_ms: u64, with_b
             "{}. {}，{}\n",
             i + 1,
             ago_text(w.started_ms, now_ms),
-            if w.by_asn { "ASN 開的" } else { "自己開的" }
+            if recipient == Some(w.pid) { "收件的是這一個" } else if w.by_asn { "ASN 開的" } else { "自己開的" }
         ));
     }
-    if let Some(k) = keep_hint(wins) {
+    if let Some(k) = recipient.and_then(|p| wins.iter().position(|w| w.pid == p)) {
+        out.push_str(&format!("建議留下第 {} 個（收件的那個）。\n", k + 1));
+    } else if let Some(k) = keep_hint(wins) {
         out.push_str(&format!("建議留下第 {k} 個（ASN 開的）。\n"));
     }
     if same {

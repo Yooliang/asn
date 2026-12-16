@@ -30,17 +30,10 @@ export const listenLocal = async server => {
   return `http://127.0.0.1:${server.address().port}`
 }
 
-// ---- 啟動無頭瀏覽器 ----
-// 回傳 { child, ready }：child 是瀏覽器行程（呼叫端要記下它的 PID 好收尾）；ready 在偵錯連線檔出現並讀好時給 { port, wsPath }。
-// 四支腳本的差異用參數帶：
-//   fixedScale：加 --force-device-scale-factor=1、--font-render-hinting=none（截圖與量測要固定縮放與字型微調；smoke-ui 不加）
-//   detailed：smoke-ui、ui-shots 要的完整版——藏視窗（windowsHide）、記下瀏覽器 stderr 最後 2000 字、行程被訊號結束也不再等、
-//             失敗訊息帶結束碼／訊號／stderr（#752）；不開時（hit-targets、settings-effects）只看結束碼，失敗訊息只有一句
-//   exitNote：detailed 失敗訊息裡「（」後面、結束碼前的補充說明（smoke-ui 是「無頭模式啟動失敗；」）
-// fatal：瀏覽器行程本身啟動不起來（找不到執行檔之類）時，呼叫端的「無法執行」處理
+export const FIXED_RENDER_ARGS = Object.freeze(['--force-device-scale-factor=1', '--font-render-hinting=none', '--disable-partial-raster'])
 export function launchBrowser({ browserPath, profile, fatal, fixedScale = false, detailed = false, exitNote = '' }) {
   const args = ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking',
-    ...(fixedScale ? ['--force-device-scale-factor=1', '--font-render-hinting=none'] : []),
+    ...(fixedScale ? FIXED_RENDER_ARGS : []),
     `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank']
   const child = spawn(browserPath, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: detailed })
   let browserErr = ''
@@ -140,26 +133,17 @@ export const openTarget = async cdp => {
 }
 export const closeTarget = (cdp, targetId) => cdp.send('Target.closeTarget', { targetId }).catch(() => {})
 
-// 固定時區（台北）與「減少動態」：截圖、量測、紀錄每次才一樣（ui-shots、hit-targets、settings-effects）
 export const emulateReproducible = async S => {
   await S('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Taipei' })
   await S('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+  await S('Emulation.setFocusEmulationEnabled', { enabled: true })
 }
 
-// 在頁面裡算一個運算式，回傳它的值（S＝這一頁的 send）
 export const evalValue = async (S, expression, awaitPromise = false) => (await S('Runtime.evaluate', { expression, awaitPromise, returnByValue: true })).result.value
-// 截目前這一頁，回傳 PNG 的 Buffer
 export const capturePng = async S => Buffer.from((await S('Page.captureScreenshot', { format: 'png' })).data, 'base64')
 
-// 「頁面掛上了沒」的檢查：回傳一個每次重量的函式，結果 { ok, why }；量不到（頁面還沒就緒、評估丟錯）一律當沒掛上
 export const makeMountCheck = (S, expr) => async () => { try { return (await evalValue(S, expr)) ?? { ok: false, why: '頁面還沒就緒' } } catch { return { ok: false, why: '頁面還沒就緒' } } }
 
-// 等頁面掛上：check 是 makeMountCheck 的函式；每 pollMs（預設 200）毫秒量一次、最多等 timeoutMs，
-// 回傳最後一次量到的 { ok, why }，另帶 waitedMs（實際等了多久）與 stalledMs（等的期間測試行程自己停掉的毫秒）。
-// #2744：stalledMs 選項是「回傳測試行程累計停頓毫秒」的函式（見 stall-watch.mjs）；等的期間新增的停頓不算進 timeoutMs（期限順延同樣毫秒）。
-// 沒傳、或沒有停頓時，期限與原本逐位元相同。now、nap 可注入（測試用假時鐘）
-// 判逾時前先 nap(0) 讓停頓計時器跑一次再判：停頓若剛好發生在最後一次量測的等待裡，計時器要等這一輪處理完才輪得到，額度還沒入帳就判逾時會誤判；
-// 沒有停頓時 nap(0) 不推進時間（假時鐘）、也不多量一次，次數與結束時間不變
 export const waitMounted = async (check, timeoutMs, { now = Date.now, nap = sleep, stalledMs = () => 0, pollMs = 200 } = {}) => {
   const start = now(), stalledAtStart = stalledMs()
   const credit = () => stalledMs() - stalledAtStart

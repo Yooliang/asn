@@ -98,7 +98,7 @@ async fn _4684_空格與連字號只差一字_claude_當同名_不轉交_說明�
     h.core.refresh_roster(T0).await;
     h.fr.put(owner(7, "幫我看一下", "my-partner"));
     h.core.pull("test", T0).await;
-    assert!(h.said().is_empty(), "不交給收發員：{:?}", h.said());
+    assert!(said_mail(&h).is_empty(), "不交給收發員：{:?}", said_mail(&h));
     let b = bodies(&h, &uid(7));
     assert_eq!(b.len(), 1, "{b:?}");
     assert!(b[0].contains("有兩個視窗都叫"), "{}", b[0]);
@@ -107,7 +107,7 @@ async fn _4684_空格與連字號只差一字_claude_當同名_不轉交_說明�
     std::fs::remove_file(h.sessions.path().join("5020.json")).unwrap();
     h.core.refresh_roster(T0 + 120_000).await;
     h.core.pull("test", T0 + 120_000).await;
-    assert!(h.said().iter().any(|t| t.contains("幫我看一下")), "剩一個自動重送：{:?}", h.said());
+    assert!(said_mail(&h).iter().any(|t| t.contains("幫我看一下")), "剩一個自動重送：{:?}", said_mail(&h));
 }
 
 #[tokio::test]
@@ -130,11 +130,11 @@ async fn _4684_寫的名字那扇關掉_剩另一種寫法的那扇_扣住的信
         h.core.refresh_roster(T0).await;
         h.fr.put(owner(9, "幫我看一下", asked));
         h.core.pull("test", T0).await;
-        assert!(h.said().is_empty(), "{asked}：先扣住");
+        assert!(said_mail(&h).is_empty(), "{asked}：先扣住");
         std::fs::remove_file(h.sessions.path().join(format!("{close_pid}.json"))).unwrap();
         h.core.refresh_roster(T0 + 120_000).await;
         h.core.pull("test", T0 + 120_000).await;
-        assert!(h.said().iter().any(|t| t.contains("幫我看一下")), "{asked} 關 {close_pid}：剩一扇就自動重送：{:?} {:?}", h.said(), bodies(&h, &uid(9)));
+        assert!(said_mail(&h).iter().any(|t| t.contains("幫我看一下")), "{asked} 關 {close_pid}：剩一扇就自動重送：{:?} {:?}", said_mail(&h), bodies(&h, &uid(9)));
         assert!(!bodies(&h, &uid(9)).iter().any(|b| b.contains("找不到")), "不回找不到");
     }
 }
@@ -153,6 +153,35 @@ async fn _4684_寫代號寄的信被扣住_說明講清楚關掉收件那扇會�
     let text_coded = bodies(&h, &uid(9)).join("\n");
     assert!(text_coded.contains("如果關掉的是收件的那個，這封信會退回給你"), "寫代號：{text_coded}");
     assert!(!text_coded.contains("剩一個時會自動重送"), "寫代號不能承諾自動重送：{text_coded}");
+    assert!(text_coded.contains("1. 開啟時間不明，收件的是這一個") && text_coded.contains("建議留下第 1 個（收件的那個）"), "標出收件的那一扇、建議留下它：{text_coded}");
     let text_named = bodies(&h, &uid(8)).join("\n");
     assert!(text_named.contains("剩一個時會自動重送") && !text_named.contains("會退回給你"), "寫名字：{text_named}");
+    assert!(!text_named.contains("收件的是這一個") && !text_named.contains("收件的那個"), "寫名字不標收件：{text_named}");
+}
+
+#[tokio::test]
+async fn _4684_名單過期時第二扇才開_信進來先重讀名單_不轉交() {
+    let mut h = rig(10_000).await;
+    std::fs::write(h.sessions.path().join("5020.json"), json!({"pid": 5020, "sessionId": "sid-x", "name": "my partner", "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 300}).to_string()).unwrap();
+    h.core.refresh_roster(T0).await;
+    std::fs::write(h.sessions.path().join("5021.json"), json!({"pid": 5021, "sessionId": "sid-y", "name": "my-partner", "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 300}).to_string()).unwrap();
+    h.fr.put(owner(9, "幫我看一下", "my partner"));
+    h.core.pull("test", T0 + 20_000).await;
+    assert!(said_mail(&h).is_empty(), "名單過期：先重讀才發現有兩扇，不轉交：{:?}", said_mail(&h));
+    assert!(bodies(&h, &uid(9)).iter().any(|b| b.contains("有兩個視窗都叫")), "{:?}", bodies(&h, &uid(9)));
+}
+
+#[tokio::test]
+async fn _4684_名單剛重讀過_信進來不重讀() {
+    let mut h = rig(10_000).await;
+    std::fs::write(h.sessions.path().join("5020.json"), json!({"pid": 5020, "sessionId": "sid-x", "name": "my partner", "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 300}).to_string()).unwrap();
+    h.core.refresh_roster(T0).await;
+    std::fs::write(h.sessions.path().join("5021.json"), json!({"pid": 5021, "sessionId": "sid-y", "name": "my-partner", "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 300}).to_string()).unwrap();
+    h.fr.put(owner(9, "幫我看一下", "my partner"));
+    h.core.pull("test", T0 + 1_000).await;
+    assert!(said_mail(&h).iter().any(|t| t.contains("幫我看一下")), "五秒內剛重讀過就信名單：{:?}", said_mail(&h));
+}
+
+fn said_mail(h: &H) -> Vec<String> {
+    h.said().into_iter().filter(|t| !t.contains("會被 Claude 當成")).collect()
 }
