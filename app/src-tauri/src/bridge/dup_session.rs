@@ -53,8 +53,11 @@ pub fn mark_line(wins: &[DupWin]) -> String {
     format!("{MARK_PREFIX} {}〕", items.join(" "))
 }
 
-/// 給寄件人的說明。with_buttons＝寄件人是本人（看得到按鈕、按了會以本人簽章寄回指令）；AI 寄件人只拿文字
 pub fn notice_text(shown: &DisplayName, wins: &[DupWin], now_ms: u64, with_buttons: bool) -> String {
+    notice_text_for(shown, wins, now_ms, with_buttons, false)
+}
+
+pub fn notice_text_for(shown: &DisplayName, wins: &[DupWin], now_ms: u64, with_buttons: bool, by_code: bool) -> String {
     let n = wins.len();
     let count = if n == 2 { "兩".to_string() } else { n.to_string() };
     let same = same_conversation(wins);
@@ -63,10 +66,11 @@ pub fn notice_text(shown: &DisplayName, wins: &[DupWin], now_ms: u64, with_butto
     } else {
         format!("這台電腦有{count}個視窗都叫「{shown}」，這封信沒送出。\n")
     };
-    out.push_str(if with_buttons {
-        "請按下面的「關掉」關掉其中一個，剩一個時會自動重送。\n"
-    } else {
-        "請這台電腦的主人關掉其中一個，剩一個時會自動重送。\n"
+    out.push_str(match (with_buttons, by_code) {
+        (true, false) => "請按下面的「關掉」關掉其中一個，剩一個時會自動重送。\n",
+        (false, false) => "請這台電腦的主人關掉其中一個，剩一個時會自動重送。\n",
+        (true, true) => "請按下面的「關掉」關掉另一個視窗，這封信就會送出；如果關掉的是收件的那個，這封信會退回給你。\n",
+        (false, true) => "請這台電腦的主人關掉另一個視窗，這封信就會送出；如果關掉的是收件的那個，這封信會退回給你。\n",
     });
     for (i, w) in wins.iter().enumerate() {
         out.push_str(&format!(
