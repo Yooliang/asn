@@ -27,8 +27,6 @@ test('#3790 版本 PR 條件都齊才放行，少一項就列出原因', () => {
     [{ title: 'x' }, /標題/],
     [{ mergeable: 'CONFLICTING' }, /不能合併/],
     [{ labels: [{ name: '停發版' }] }, /停發版/],
-    [{ body: '### 標題帶內部用語、沒進更新說明的單號\n- x' }, /要人處理/],
-    [{ body: '### 合併包有列、但找不到合併紀錄的單號\n#1' }, /要人處理/],
     [{ body: '### 併之前要處理\n- 超過上限' }, /要人處理/],
     [{ files: [{ path: 'app/CHANGELOG.md' }, { path: 'app/ui/a.mjs' }] }, /版本檔與更新說明以外/],
     [{ files: [] }, /讀不到 PR 改了哪些檔/],
@@ -88,7 +86,7 @@ test('#3790 標籤計畫：電腦、Linux、手機三個，已有的略過', () 
 })
 
 const ok = { status: 0, stderr: '' }
-function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', tags = ['v0.3.30', 'linux-v0.3.30', 'android-v0.3.30'], open = [], view = pr(), merged = [], mergeStatus = 0, pushStatus = 0 } = {}) {
+function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', tags = ['v0.3.30', 'linux-v0.3.30', 'android-v0.3.30'], open = [], view = pr(), merged = [], mergeStatus = 0, pushStatus = 0, issues = [], issueStatus = 0 } = {}) {
   const calls = []
   const w = { mainVersion, tags: [...tags], merged: [...merged] }
   const git = args => {
@@ -102,6 +100,7 @@ function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', 
   const gh = args => {
     calls.push(['gh', ...args].join(' '))
     if (args[0] === 'api') return { ...ok, stdout: 'release-bot\n' }
+    if (args[0] === 'issue') return args[1] === 'list' ? { ...ok, stdout: JSON.stringify(issues) } : { status: issueStatus, stdout: '', stderr: 'no issue' }
     if (args[1] === 'diff') return { ...ok, stdout: goodPatch }
     if (args[1] === 'list' && args.includes('merged')) return { ...ok, stdout: JSON.stringify(w.merged.map(m => ({ isCrossRepository: cross, author: { login: author }, ...m }))) }
     if (args[1] === 'list') return { ...ok, stdout: JSON.stringify(open) }
@@ -117,6 +116,43 @@ function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', 
   return { w, git, gh, calls, tagCheck, tagCheckLog, logs: [], log(m) { this.logs.push(m) } }
 }
 const run = (x, extra = {}) => autoReleaseOnce({ git: x.git, gh: x.gh, log: m => x.log(m), tagCheck: x.tagCheck, ...extra })
+
+const REWRITE_BODY = '### 標題帶內部用語、沒進更新說明的單號\n- `改善：asn-cli 的 x` ← #11\n\n### 合併包有列、但找不到合併紀錄的單號\n#12（請人工確認要不要寫進更新說明）\n\n### 必填檢查\n- [x] x'
+
+test('#4521 內部用語與找不到紀錄的段落不再擋合併，只有官網收不下的「併之前要處理」擋', () => {
+  assert.deepEqual(mergeBlockers(pr({ body: REWRITE_BODY }), { authors: AUTHORS }), [])
+  assert.match(mergeBlockers(pr({ body: '### 併之前要處理\n- 超過上限' }), { authors: AUTHORS }).join('；'), /要人處理/)
+})
+
+test('#4521 合併後開「重寫更新說明」的單：列出條目、掛 0.3、已有同名單不重開、開單失敗不影響發版', () => {
+  const open = [{ number: 7, headRefName: 'release/0.3.31' }]
+  const a = world({ open, view: pr({ body: REWRITE_BODY }) })
+  const r = run(a)
+  assert.equal(r.status, 'merged')
+  const made = a.calls.find(c => c.startsWith('gh issue create'))
+  assert.match(made, /--milestone 0\.3 --title 重寫 0\.3\.31 更新說明 --body /)
+  assert.match(made, /asn-cli 的 x.*#11/s)
+  assert.match(made, /#12/)
+  assert.match(r.text, /已開單/)
+  const dup = world({ open, view: pr({ body: REWRITE_BODY }), issues: [{ number: 9, title: '重寫 0.3.31 更新說明' }] })
+  assert.match(run(dup).text, /已有單，沒重開/)
+  assert.equal(dup.calls.some(c => c.startsWith('gh issue create')), false)
+  const bad = world({ open, view: pr({ body: REWRITE_BODY }), issueStatus: 1 })
+  const rb = run(bad)
+  assert.equal(rb.status, 'merged')
+  assert.match(rb.text, /開重寫更新說明的單失敗/)
+  const none = world({ open, view: pr() })
+  run(none)
+  assert.equal(none.calls.some(c => c.startsWith('gh issue')), false)
+})
+
+test('#4521 只報告模式不開單，只說會開', () => {
+  const x = world({ open: [{ number: 7, headRefName: 'release/0.3.31' }], view: pr({ body: REWRITE_BODY }) })
+  const r = run(x, { dryRun: true })
+  assert.equal(r.status, 'would-merge')
+  assert.match(r.text, /會開單/)
+  assert.equal(x.calls.some(c => c.startsWith('gh issue')), false)
+})
 
 test('#3790 沒有版本 PR、標籤也齊全：什麼都不做', () => {
   const x = world()

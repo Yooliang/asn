@@ -6,7 +6,35 @@ import { tagOnAcceptedRef } from './release_line.mjs'
 
 export const AUTO_RELEASE_EVERY_MS = 10 * 60 * 1000
 export const STUCK_ROUNDS_TO_POST = 6
-export const NEEDS_HUMAN_SECTIONS = ['標題帶內部用語、沒進更新說明的單號', '合併包有列、但找不到合併紀錄的單號', '併之前要處理']
+export const NEEDS_HUMAN_SECTIONS = ['併之前要處理']
+export const REWRITE_SECTIONS = ['標題帶內部用語、沒進更新說明的單號', '合併包有列、但找不到合併紀錄的單號']
+
+export function rewriteRows(body) {
+  const lines = String(body ?? '').split('\n')
+  const rows = []
+  for (const h of REWRITE_SECTIONS) {
+    const at = lines.indexOf(`### ${h}`)
+    if (at < 0) continue
+    for (const l of lines.slice(at + 1)) {
+      if (/^#{1,6} /.test(l)) break
+      if (l.trim()) rows.push(l.trim())
+    }
+  }
+  return rows
+}
+
+export const rewriteTitle = version => `重寫 ${version} 更新說明`
+
+function rewriteIssue({ gh, version, number, rows, dryRun }) {
+  if (!rows.length) return ''
+  const title = rewriteTitle(version)
+  if (dryRun) return `（只報告）會開單「${title}」`
+  const found = gh(['issue', 'list', '--repo', DEFAULT_REPO, '--state', 'all', '--search', `"${title}" in:title`, '--json', 'number,title'])
+  if (found.status === 0 && JSON.parse(found.stdout || '[]').some(i => i.title === title)) return `；「${title}」已有單，沒重開`
+  const body = ['版本 PR #' + number + ' 自動發版時沒擋，但這些條目要有人重寫成使用者看得懂的話（接 #4521、#3790）：', '', ...rows, '', '改好的條目貼在這張單上，由有官網寫入金鑰的人寫進官網版本紀錄。'].join('\n')
+  const made = gh(['issue', 'create', '--repo', DEFAULT_REPO, '--milestone', '0.3', '--title', title, '--body', body])
+  return made.status === 0 ? `；已開單「${title}」` : `；${fail('開重寫更新說明的單', made)}`
+}
 const OK_CONCLUSIONS = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL'])
 const BRANCH_RE = /^release\/(\d+\.\d+\.\d+)$/
 const SHA_RE = /^[0-9a-f]{40}$/
@@ -164,11 +192,13 @@ export function autoReleaseOnce({ git, gh, log, dryRun = false, tagCheck = realT
   const diff = gh(['pr', 'diff', String(number), '--repo', DEFAULT_REPO])
   pr.patch = diff.status === 0 ? diff.stdout : ''
   const problems = mergeBlockers(pr, { authors: allowed })
+  const rows = rewriteRows(pr.body)
   if (problems.length) return { status: 'blocked', number, text: `版本 PR #${number} 還不能自動合併：${problems.join('；')}` }
-  if (dryRun) return { status: 'would-merge', number, text: `版本 PR #${number} 條件都齊了（只報告，沒合併）` }
+  if (dryRun) return { status: 'would-merge', number, text: `版本 PR #${number} 條件都齊了（只報告，沒合併）${rewriteIssue({ gh, version: versionOfBranch(pr.headRefName), number, rows, dryRun })}` }
   const merged = gh(['pr', 'merge', String(number), '--repo', DEFAULT_REPO, '--merge', '--match-head-commit', pr.headRefOid])
   if (merged.status !== 0) return { status: 'error', number, text: fail(`合併 #${number}`, merged) }
-  return { status: 'merged', number, text: `版本 PR #${number} 已自動合併；標籤下一輪打` }
+  const issued = rewriteIssue({ gh, version: versionOfBranch(pr.headRefName), number, rows, dryRun })
+  return { status: 'merged', number, text: `版本 PR #${number} 已自動合併；標籤下一輪打${issued}` }
 }
 
 const rounds = new WeakMap()
