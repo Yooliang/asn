@@ -1,11 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AUTO_RELEASE_EVERY_MS, STUCK_ROUNDS_TO_POST, autoReleaseOnce, autoReleaseRound, checkRollupProblems, diffProblems, mergeBlockers, realTagCheck, rewriteRows, tagPlan, versionOfBranch } from '../../../release/release_auto.mjs'
+import { AUTO_RELEASE_EVERY_MS, STUCK_ROUNDS_TO_POST, autoReleaseOnce, autoReleaseRound, checkRollupProblems, diffProblems, latePackProblems, mergeBlockers, realTagCheck, rewriteRows, tagPlan, versionOfBranch } from '../../../release/release_auto.mjs'
 import { COMMIT_PATHS } from '../../../release/release-tag.mjs'
 import { parseArgs } from '../../../release/auto_publish.mjs'
 
 const HEAD = 'a'.repeat(40)
 const MERGE = 'b'.repeat(40)
+const CUTOFF = 'e'.repeat(40)
+const LATE_MAIN = 'f'.repeat(40)
+const CUTOFF_LINE = `機器產生的版本 PR（參考 #3790）：版號 0.3.30 → 0.3.31，範圍是 v0.3.30 之後到主線 ${CUTOFF.slice(0, 8)}。`
 const green = [{ __typename: 'CheckRun', name: 'node', status: 'COMPLETED', conclusion: 'SUCCESS' }, { __typename: 'CheckRun', name: 'site', status: 'COMPLETED', conclusion: 'SKIPPED' }]
 const AUTHORS = ['release-bot']
 const file = (name, minus, plus) => `diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -1,3 +1,3 @@\n x\n-${minus}\n+${plus}\n y\n`
@@ -16,7 +19,7 @@ const goodPatch = [
   file('app/src-tauri/Cargo.lock', 'version = "0.3.30"', 'version = "0.3.31"'),
   'diff --git a/app/CHANGELOG.md b/app/CHANGELOG.md\n--- a/app/CHANGELOG.md\n+++ b/app/CHANGELOG.md\n@@ -1,2 +1,5 @@\n+## 0.3.31（2026-12-16）\n+\n+- 改善：甲\n x\n',
 ].join('')
-const pr = (over = {}) => ({ isCrossRepository: false, author: { login: 'release-bot' }, patch: goodPatch, state: 'OPEN', isDraft: false, title: 'release: 0.3.31', headRefName: 'release/0.3.31', headRefOid: HEAD, mergeable: 'MERGEABLE', labels: [], body: '## 說明\n更新說明', files: COMMIT_PATHS.map(path => ({ path })), statusCheckRollup: green, ...over })
+const pr = (over = {}) => ({ isCrossRepository: false, author: { login: 'release-bot' }, patch: goodPatch, state: 'OPEN', isDraft: false, title: 'release: 0.3.31', headRefName: 'release/0.3.31', headRefOid: HEAD, mergeable: 'MERGEABLE', labels: [], body: `## 說明\n${CUTOFF_LINE}\n更新說明`, files: COMMIT_PATHS.map(path => ({ path })), statusCheckRollup: green, ...over })
 
 test('#3790 版本 PR 條件都齊才放行，少一項就列出原因', () => {
   assert.deepEqual(mergeBlockers(pr(), { authors: AUTHORS }), [])
@@ -93,6 +96,8 @@ function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', 
     calls.push(['git', ...args].join(' '))
     if (args[0] === 'fetch') return { ...ok, stdout: '' }
     if (args[0] === 'show') return { ...ok, stdout: JSON.stringify({ version: w.mainVersion }) }
+    if (args[0] === 'rev-parse') return { ...ok, stdout: `${CUTOFF}\n` }
+    if (args[0] === 'log' || args[0] === 'diff') return { ...ok, stdout: '' }
     if (args[0] === 'ls-remote') return { ...ok, stdout: w.tags.map(t => `${'c'.repeat(40)}\trefs/tags/${t}`).join('\n') }
     if (args[0] === 'push') { if (!pushStatus) w.tags.push(args[2].split('/').pop()); return { status: pushStatus, stdout: '', stderr: 'denied' } }
     return { ...ok, stdout: '' }
@@ -102,11 +107,11 @@ function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', 
     if (args[0] === 'api') return { ...ok, stdout: 'release-bot\n' }
     if (args[0] === 'issue') return args[1] === 'list' ? { ...ok, stdout: issueListRaw ?? JSON.stringify(issues) } : { status: issueStatus, stdout: '', stderr: 'no issue' }
     if (args[1] === 'diff') return { ...ok, stdout: goodPatch }
-    if (args[1] === 'list' && args.includes('merged')) return { ...ok, stdout: JSON.stringify(w.merged.map(m => ({ isCrossRepository: cross, author: { login: author }, ...m }))) }
+    if (args[1] === 'list' && args.includes('merged')) return { ...ok, stdout: JSON.stringify(w.merged.map(m => ({ body: pr().body, isCrossRepository: cross, author: { login: author }, ...m }))) }
     if (args[1] === 'list') return { ...ok, stdout: JSON.stringify(open) }
     if (args[1] === 'view') return { ...ok, stdout: JSON.stringify({ ...view, author: { login: author }, isCrossRepository: cross }) }
     if (args[1] === 'merge') {
-      if (!mergeStatus) { w.mainVersion = '0.3.31'; w.merged = [{ number: 7, headRefName: 'release/0.3.31', mergeCommit: { oid: MERGE } }] }
+      if (!mergeStatus) { w.mainVersion = '0.3.31'; w.merged = [{ number: 7, headRefName: 'release/0.3.31', mergeCommit: { oid: MERGE }, body: view.body }] }
       return { status: mergeStatus, stdout: '', stderr: 'no' }
     }
     return { ...ok, stdout: '' }
@@ -117,7 +122,7 @@ function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', 
 }
 const run = (x, extra = {}) => autoReleaseOnce({ git: x.git, gh: x.gh, log: m => x.log(m), tagCheck: x.tagCheck, ...extra })
 
-const REWRITE_BODY = '### 標題帶內部用語、沒進更新說明的單號\n- `改善：asn-cli 的 x` ← #11\n\n### 合併包有列、但找不到合併紀錄的單號\n#12（請人工確認要不要寫進更新說明）\n\n### 必填檢查\n- [x] x'
+const REWRITE_BODY = CUTOFF_LINE + '\n\n### 標題帶內部用語、沒進更新說明的單號\n- `改善：asn-cli 的 x` ← #11\n\n### 合併包有列、但找不到合併紀錄的單號\n#12（請人工確認要不要寫進更新說明）\n\n### 必填檢查\n- [x] x'
 
 test('#4521 內部用語與找不到紀錄的段落不再擋合併，只有官網收不下的「併之前要處理」擋', () => {
   assert.deepEqual(mergeBlockers(pr({ body: REWRITE_BODY }), { authors: AUTHORS }), [])
@@ -319,4 +324,47 @@ test('#3790 真的標籤檢查接進來：版號、更新說明、在主線上�
   assert.match(realWorld({ ancestor: false })('v0.3.31', 'v', MERGE).problems.join(), /不在 origin\/main/)
   const red = [{ databaseId: 1, workflowName: 'ASN Node 測試', status: 'completed', conclusion: 'failure', createdAt: '2026-12-16T00:00:00Z' }]
   assert.match(realWorld({ parentRuns: red })('v0.3.31', 'v', MERGE).problems.join(), /ASN Node 測試.*失敗|沒有跑過/)
+})
+
+const lateGit = ({ files = 'app/ui/settings.mjs', member = true, packList = '#4581', logStatus = 0 } = {}) => args => {
+  if (args[0] === 'log') {
+    if (logStatus) return { status: logStatus, stdout: '', stderr: 'bad' }
+    const pack = `${'1'.repeat(40)}\0Merge pull request #99 from Yooliang/pack/auto-x\0${packList}\n`
+    const one = member ? `${'2'.repeat(40)}\0Merge pull request #4581: 設定「提醒與聲音」併入語音\0` : ''
+    return { status: 0, stdout: `${pack}\x01${one}\x01`, stderr: '' }
+  }
+  if (args[0] === 'diff') return { status: 0, stdout: `${files}\0`, stderr: '' }
+  return { status: 0, stdout: '', stderr: '' }
+}
+
+test('#4604 截止點後主線又合進會出貨的包、說明沒列到：擋下並列出單號，補上對照列就放行', () => {
+  const body = `## 說明\n${CUTOFF_LINE}`
+  assert.match(latePackProblems({ git: lateGit(), body, toSha: LATE_MAIN }).join('；'), /#4581.*沒列到/)
+  assert.deepEqual(latePackProblems({ git: lateGit(), body: `${body}\n- \`改善：提醒與聲音併入語音\` ← #4581`, toSha: LATE_MAIN }), [])
+  assert.deepEqual(latePackProblems({ git: lateGit({ files: 'docs/a.md' }), body, toSha: LATE_MAIN }), [])
+  assert.match(latePackProblems({ git: lateGit({ member: false, packList: '#77' }), body, toSha: LATE_MAIN }).join('；'), /#77/)
+})
+
+test('#4604 主線還停在截止點就放行；讀不到截止點或查不到主線合了什麼，一律擋下不靜默出貨', () => {
+  assert.deepEqual(latePackProblems({ git: lateGit(), body: CUTOFF_LINE, toSha: CUTOFF }), [])
+  assert.match(latePackProblems({ git: lateGit(), body: '## 說明\n沒有截止點', toSha: LATE_MAIN }).join('；'), /讀不到.*截止點/)
+  assert.match(latePackProblems({ git: lateGit({ logStatus: 1 }), body: CUTOFF_LINE, toSha: LATE_MAIN }).join('；'), /查不到範圍截止點/)
+  assert.match(latePackProblems({ git: lateGit(), body: CUTOFF_LINE, toSha: '' }).join('；'), /讀不到要比對的主線提交/)
+})
+
+test('#4604 自動合併與打標籤都先過漏列守門：漏列就不合併、也不推標籤', () => {
+  const open = world({ open: [{ number: 7, headRefName: 'release/0.3.31' }] })
+  const openGit = open.git
+  open.git = args => (args[0] === 'rev-parse' ? { status: 0, stdout: `${LATE_MAIN}\n`, stderr: '' } : args[0] === 'log' || args[0] === 'diff' ? lateGit()(args) : openGit(args))
+  const blocked = run(open)
+  assert.equal(blocked.status, 'blocked')
+  assert.match(blocked.text, /#4581/)
+  assert.equal(open.calls.some(c => /pr merge/.test(c)), false)
+  const merged = world({ mainVersion: '0.3.31', tags: ['v0.3.30'], merged: [{ number: 7, headRefName: 'release/0.3.31', mergeCommit: { oid: MERGE } }] })
+  const mergedGit = merged.git
+  merged.git = args => (args[0] === 'rev-parse' ? { status: 0, stdout: `${LATE_MAIN}\n`, stderr: '' } : args[0] === 'log' || args[0] === 'diff' ? lateGit()(args) : mergedGit(args))
+  const waiting = run(merged)
+  assert.equal(waiting.status, 'waiting')
+  assert.match(waiting.text, /#4581/)
+  assert.equal(merged.calls.some(c => c.startsWith('git push')), false)
 })

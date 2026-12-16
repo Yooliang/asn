@@ -3,6 +3,7 @@ import { checkTag, DEFAULT_REPO, TAG_PREFIXES } from './tag_check.mjs'
 import { STOP_LABEL } from './release_gate.mjs'
 import { remoteTags } from './deploy_record.mjs'
 import { tagOnAcceptedRef } from './release_line.mjs'
+import { composeNotes, membersSince } from './release_pr.mjs'
 
 export const AUTO_RELEASE_EVERY_MS = 10 * 60 * 1000
 export const STUCK_ROUNDS_TO_POST = 6
@@ -118,6 +119,43 @@ export function mergeBlockers(pr, { authors = [] } = {}) {
   return problems
 }
 
+export function latePackProblems({ git, body, toSha }) {
+  const text = String(body ?? '')
+  const cutoff = /範圍是 \S+ 之後到主線 ([0-9a-f]{8,40})。/.exec(text)?.[1]
+  if (!cutoff) return ['讀不到版本 PR 內文寫的範圍截止點，無法確認更新說明有沒有漏列，已擋下；請把截止點那句補回內文，或重切版本 PR']
+  if (!SHA_RE.test(String(toSha))) return ['讀不到要比對的主線提交，無法確認更新說明有沒有漏列，已擋下']
+  if (String(toSha).startsWith(cutoff)) return []
+  const mapped = new Set()
+  for (const row of text.split(/\r?\n/)) {
+    const arrow = /←\s*(.+)$/.exec(row)
+    if (arrow) for (const [, n] of arrow[1].matchAll(/#(\d+)/g)) mapped.add(Number(n))
+  }
+  const skippedAt = text.indexOf('### 沒進更新說明的單號')
+  if (skippedAt >= 0) {
+    const section = text.slice(skippedAt).split(/\r?\n/).slice(1)
+    for (const row of section) {
+      if (/^#{1,6} /.test(row)) break
+      for (const [, n] of row.matchAll(/#(\d+)/g)) mapped.add(Number(n))
+    }
+  }
+  let found
+  try {
+    const gitText = args => {
+      const r = git(args)
+      if (r.status !== 0) throw new Error('git failed')
+      return r.stdout
+    }
+    found = membersSince(gitText, cutoff, toSha)
+  } catch {
+    return [`查不到範圍截止點 ${cutoff} 之後主線合進了什麼，無法確認更新說明有沒有漏列，已擋下；確認截止點還在主線上再試`]
+  }
+  const { notes, internal } = composeNotes(found.members)
+  const shipped = [...notes, ...internal].flatMap(n => n.numbers)
+  const late = [...new Set([...shipped, ...found.missing])].filter(n => !mapped.has(n)).sort((a, b) => a - b)
+  if (!late.length) return []
+  return [`範圍截止點 ${cutoff} 之後主線又合進 ${late.map(n => `#${n}`).join('、')}，標籤會帶到、更新說明卻沒列到，已擋下；把這些補進更新說明與內文的對照列，或關掉這張重切版本 PR`]
+}
+
 export const tagPlan = (version, existing) => TAG_PREFIXES.map(prefix => ({ prefix, tag: `${prefix}${version}`, exists: existing.has(`${prefix}${version}`) }))
 
 const fail = (step, r) => `${step}失敗：${String(r.stderr || r.stdout || '').trim().slice(0, 200)}`
@@ -156,10 +194,10 @@ function tagStep({ version, sha, git, tagCheck, dryRun, log }) {
 }
 
 function mergedPrOf({ gh, version, authors }) {
-  const r = gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'merged', '--head', `release/${version}`, '--limit', '5', '--json', 'number,headRefName,mergeCommit,isCrossRepository,author'])
+  const r = gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'merged', '--head', `release/${version}`, '--limit', '5', '--json', 'number,headRefName,mergeCommit,isCrossRepository,author,body'])
   if (r.status !== 0) return { error: fail('查已合併的版本 PR', r) }
   const hit = JSON.parse(r.stdout || '[]').find(p => p.headRefName === `release/${version}` && p.isCrossRepository === false && authors.includes(p.author?.login) && SHA_RE.test(String(p.mergeCommit?.oid)))
-  return hit ? { number: hit.number, sha: hit.mergeCommit.oid } : { error: null }
+  return hit ? { number: hit.number, sha: hit.mergeCommit.oid, body: hit.body } : { error: null }
 }
 
 export function ownLogin(gh) {
@@ -180,6 +218,9 @@ export function autoReleaseOnce({ git, gh, log, dryRun = false, tagCheck = realT
     const merged = mergedPrOf({ gh, version: mainVersion, authors: allowed })
     if (merged.error) return { status: 'error', text: merged.error }
     if (!merged.sha) return { status: 'idle', text: `主線版號 ${mainVersion} 還有標籤沒打，但找不到對應已合併的版本 PR，不自動打標籤` }
+    const parent = git(['rev-parse', `${merged.sha}^1`])
+    const late = latePackProblems({ git, body: merged.body, toSha: parent.status === 0 ? parent.stdout.trim() : '' })
+    if (late.length) return { status: 'waiting', version: mainVersion, tagged: [], waiting: late, text: `版本 ${mainVersion} 的標籤還在等：${late.join('；')}` }
     const r = tagStep({ version: mainVersion, sha: merged.sha, git, tagCheck, dryRun, log })
     return { status: r.tagged.length ? 'tagged' : 'waiting', version: mainVersion, tagged: r.tagged, waiting: r.waiting, text: r.tagged.length ? `版本 ${mainVersion} 已打標籤：${r.tagged.join('、')}` : `版本 ${mainVersion} 的標籤還在等：${r.waiting.join('；')}` }
   }
@@ -194,7 +235,8 @@ export function autoReleaseOnce({ git, gh, log, dryRun = false, tagCheck = realT
   const pr = JSON.parse(view.stdout)
   const diff = gh(['pr', 'diff', String(number), '--repo', DEFAULT_REPO])
   pr.patch = diff.status === 0 ? diff.stdout : ''
-  const problems = mergeBlockers(pr, { authors: allowed })
+  const mainHead = git(['rev-parse', 'origin/main'])
+  const problems = [...mergeBlockers(pr, { authors: allowed }), ...latePackProblems({ git, body: pr.body, toSha: mainHead.status === 0 ? mainHead.stdout.trim() : '' })]
   const rows = rewriteRows(pr.body)
   if (problems.length) return { status: 'blocked', number, text: `版本 PR #${number} 還不能自動合併：${problems.join('；')}` }
   if (dryRun) return { status: 'would-merge', number, text: `版本 PR #${number} 條件都齊了（只報告，沒合併）${rewriteIssue({ gh, version: versionOfBranch(pr.headRefName), number, rows, dryRun })}` }
