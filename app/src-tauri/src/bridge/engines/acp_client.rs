@@ -27,6 +27,16 @@ pub struct AcpOpts {
 pub struct AcpClient {
     rpc: Rpc,
     chunks: Arc<Mutex<SessionIdTable<String>>>,
+    usage: Arc<Mutex<SessionIdTable<(u64, u64)>>>,
+}
+
+pub fn usage_of_update(u: &Value) -> Option<(u64, u64)> {
+    if u.get("sessionUpdate").and_then(Value::as_str) != Some("usage_update") {
+        return None;
+    }
+    let used = u.get("used").and_then(Value::as_u64)?;
+    let size = u.get("size").and_then(Value::as_u64)?;
+    (size > 0).then_some((used, size))
 }
 
 const REQUEST_TIMEOUT_MS: u64 = 60_000;
@@ -35,6 +45,8 @@ impl AcpClient {
     pub fn spawn(o: AcpOpts) -> Result<AcpClient, String> {
         let chunks: Arc<Mutex<SessionIdTable<String>>> = Arc::new(Mutex::new(HashMap::new()));
         let c2 = chunks.clone();
+        let usage: Arc<Mutex<SessionIdTable<(u64, u64)>>> = Arc::new(Mutex::new(HashMap::new()));
+        let u2 = usage.clone();
         let (perm, act) = (o.on_permission.clone(), o.on_activity.clone());
         let rpc = Rpc::spawn(SpawnOpts {
             command: o.command,
@@ -52,6 +64,12 @@ impl AcpClient {
                         let sid = m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("").to_string();
                         let text = u.pointer("/content/text").and_then(Value::as_str).unwrap_or("");
                         c2.lock().unwrap().entry(sid).or_default().push_str(text);
+                    }
+                    if let Some(pair) = usage_of_update(&u) {
+                        let sid = m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("").to_string();
+                        if !sid.is_empty() {
+                            u2.lock().unwrap().insert(sid, pair);
+                        }
                     }
                     return;
                 }
@@ -83,7 +101,7 @@ impl AcpClient {
             on_unparsed_line: None,
             on_end: o.on_end,
         })?;
-        Ok(AcpClient { rpc, chunks })
+        Ok(AcpClient { rpc, chunks, usage })
     }
 
     pub fn pid(&self) -> u32 {
@@ -143,7 +161,31 @@ impl AcpClient {
         let out = self.chunks.lock().unwrap().get(sid).cloned().unwrap_or_default();
         Ok((out, r.get("stopReason").and_then(Value::as_str).map(String::from)))
     }
+    pub fn context_usage(&self, sid: &str) -> Option<(u64, u64)> {
+        self.usage.lock().unwrap().get(sid).copied()
+    }
     pub fn stop(&self) {
         self.rpc.stop();
+    }
+}
+
+#[cfg(test)]
+mod usage_tests {
+    use super::usage_of_update;
+    use serde_json::json;
+
+    #[test]
+    fn 用量更新_2760_只收合理的一對() {
+        assert_eq!(usage_of_update(&json!({"sessionUpdate":"usage_update","used":262144,"size":1048576})), Some((262144, 1048576)));
+        assert_eq!(usage_of_update(&json!({"sessionUpdate":"usage_update","used":0,"size":1048576})), Some((0, 1048576)));
+        for bad in [
+            json!({"sessionUpdate":"usage_update","used":10,"size":0}),
+            json!({"sessionUpdate":"usage_update","used":-1,"size":100}),
+            json!({"sessionUpdate":"usage_update","used":"10","size":100}),
+            json!({"sessionUpdate":"usage_update","size":100}),
+            json!({"sessionUpdate":"agent_message_chunk","used":10,"size":100}),
+        ] {
+            assert_eq!(usage_of_update(&bad), None, "{bad}");
+        }
     }
 }
