@@ -1,16 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cloudWorld, PEM, reply, T0 } from '../test-helpers/cloud-world.mjs';
-import { M0, mainCommit, pass, pr, sha } from '../test-helpers/pack-world.mjs';
+import { full, M0, mainCommit, pass, pr, sha } from '../test-helpers/pack-world.mjs';
 
 const busy = [{ id: 1, name: 'ASN Node 測試', event: 'push', status: 'in_progress', head_branch: 'main', head_sha: M0, created_at: new Date(T0).toISOString(), updated_at: new Date(T0).toISOString(), check_suite_node_id: 's', pull_requests: [] }];
 const errors = (c) => c.logs.filter((l) => l.startsWith('ERROR'));
-const two = () => [pr(11), pr(12)];
-
 
 test('看板關著或沒設定過：什麼都不讀、不寫、不碰金鑰', async () => {
   for (const board of ['off', null, '亂寫']) {
-    const c = cloudWorld({ board, pack: 'on', prs: two() });
+    const c = cloudWorld({ board, pack: 'on', prs: full() });
     assert.equal(await c.boot()(), 'off');
     assert.equal(c.requests.length + c.db.writes.length + c.secretReads, 0);
   }
@@ -26,7 +24,7 @@ test('還沒有 GitHub App：不動，說一次就好', async () => {
 });
 
 test('看板照原本的位置與格式送，私有的東西不會混進去', async () => {
-  const c = cloudWorld({ prs: two() });
+  const c = cloudWorld({ prs: full() });
   assert.equal(await c.boot()(), 'done');
   const shown = c.db.data.get('console');
   assert.deepEqual(Object.keys(shown).sort(), ['hour', 'main', 'now', 'pack', 'progress', 'progressAt', 'prs', 'updatedAt']);
@@ -35,15 +33,15 @@ test('看板照原本的位置與格式送，私有的東西不會混進去', as
 });
 
 test('試跑：照讀、記下會怎麼做，但不送看板；合併包寫 on 也只試算', async () => {
-  const c = cloudWorld({ board: 'test', pack: 'on', prs: two() });
+  const c = cloudWorld({ board: 'test', pack: 'on', prs: full() });
   assert.equal(await c.boot()(), 'done');
   assert.equal(c.db.data.has('console'), false);
   assert.equal(c.changed().length, 0);
-  assert.ok(c.logs.some((l) => l.includes('（試算）會開一包 2 張')));
+  assert.ok(c.logs.some((l) => l.includes('（試算）會開一包 5 張')));
 });
 
 test('合併包開到一半有人關掉：動手前會再看一次開關', async () => {
-  const c = cloudWorld({ pack: 'on', prs: two() });
+  const c = cloudWorld({ pack: 'on', prs: full() });
   const update = c.db.update;
   c.db.update = async (...args) => {
     await update(...args);
@@ -90,7 +88,7 @@ test('鎖比一輪最久能動手的時間長', async () => {
 });
 
 test('拖太久就不准再動手，也不覆蓋別人的狀態', async () => {
-  const c = cloudWorld({ pack: 'on', prs: two() });
+  const c = cloudWorld({ pack: 'on', prs: full() });
   c.slow = 16_000;
   await c.boot()();
   assert.ok(c.changed().length > 0);
@@ -125,7 +123,7 @@ test('沒事做時放慢：4 分鐘內的都略過；有東西在跑就每分鐘
 });
 
 test('只送有變的；換了新的程序也記得送過什麼；隔太久沒跑就整份重送', async () => {
-  const c = cloudWorld({ runs: busy, prs: two() });
+  const c = cloudWorld({ runs: busy, prs: full() });
   const sent = [];
   const update = c.db.update;
   c.db.update = (path, values) => {
@@ -171,11 +169,11 @@ test('連不上：記錯、看板停在上一份、慢慢退，恢復後照常',
 
 
 test('整段走完：開包、檢查、合進主線，每一步都換一個新的程序', async () => {
-  const c = cloudWorld({ pack: 'on', runs: busy, prs: two() });
+  const c = cloudWorld({ pack: 'on', runs: busy, prs: full() });
   await c.boot('a')();
   assert.equal(c.packState().n, 3701);
-  assert.deepEqual(c.packState().prs.map((p) => p.n), [11, 12]);
-  c.prs = [...two(), c.gh.packNode()];
+  assert.deepEqual(c.packState().prs.map((p) => p.n), [11, 12, 13, 14, 15]);
+  c.prs = [...full(), c.gh.packNode()];
   c.later(1);
   await c.boot('b')();
   assert.equal(c.did('PUT', /pulls\/3701\/merge$/).length, 1);
@@ -185,7 +183,7 @@ test('整段走完：開包、檢查、合進主線，每一步都換一個新�
 });
 
 test('開包開到一半程序沒了：新的程序收掉殘留重來，不會多開', async () => {
-  const c = cloudWorld({ pack: 'on', runs: busy, prs: two(), failOn: (m, p) => m === 'POST' && /\/pulls$/.test(p) && c.breaking });
+  const c = cloudWorld({ pack: 'on', runs: busy, prs: full(), failOn: (m, p) => m === 'POST' && /\/pulls$/.test(p) && c.breaking });
   c.breaking = true;
   await c.boot('a')();
   assert.equal(c.packState().phase, 'ready');
@@ -197,18 +195,18 @@ test('開包開到一半程序沒了：新的程序收掉殘留重來，不會�
 });
 
 test('工作機開著的包會被認回，不會另外再開一包', async () => {
-  const c = cloudWorld({ pack: 'on', runs: busy, prs: two() });
+  const c = cloudWorld({ pack: 'on', runs: busy, prs: full() });
   await c.boot('a')();
   c.db.data.delete('collector/pack');
-  c.prs = [...two(), c.gh.packNode()];
+  c.prs = [...full(), c.gh.packNode()];
   c.later(1);
   await c.boot('b')();
-  assert.deepEqual(c.packState().prs.map((p) => p.n), [11, 12]);
+  assert.deepEqual(c.packState().prs.map((p) => p.n), [11, 12, 13, 14, 15]);
   assert.equal(c.gh.pulls.size, 1);
 });
 
 test('工作機舉著手：線上照送看板，合併包先不動；手放下或過期就接手', async () => {
-  const c = cloudWorld({ pack: 'on', runs: busy, prs: two() });
+  const c = cloudWorld({ pack: 'on', runs: busy, prs: full() });
   await c.db.set('collector/hand/local', { id: '工作機', at: c.clock - 10 * 60_000 + 90_000 });
   const tick = c.boot();
   assert.equal(await tick(), 'done');
@@ -221,16 +219,16 @@ test('工作機舉著手：線上照送看板，合併包先不動；手放下�
 });
 
 test('改到檢查流程的那張不進包，寫明要人工合', async () => {
-  const c = cloudWorld({ pack: 'on', prs: [pr(11), pr(12, { files: ['.github/workflows/a.yml'] })] });
+  const c = cloudWorld({ pack: 'on', prs: [...full({ 12: pr(12, { files: ['.github/workflows/a.yml'] }) }), pr(16)] });
   await c.boot()();
-  assert.deepEqual(c.packState().prs.map((p) => p.n), [11]);
+  assert.deepEqual(c.packState().prs.map((p) => p.n), [11, 13, 14, 15, 16]);
   assert.ok(c.logs.some((l) => l.includes('跳過 #12：這張要人工合')));
 });
 
 test('停住的通知留在那張包 PR；主線紅只記下來，不留言', async () => {
-  const c = cloudWorld({ pack: 'on', runs: busy, prs: two() });
+  const c = cloudWorld({ pack: 'on', runs: busy, prs: full() });
   await c.boot('a')();
-  c.prs = [...two(), c.gh.packNode({ headRefOid: sha('e') })];
+  c.prs = [...full(), c.gh.packNode({ headRefOid: sha('e') })];
   c.later(1);
   await c.boot('b')();
   const [comment, ...more] = c.did('POST', /comments$/);
@@ -238,7 +236,7 @@ test('停住的通知留在那張包 PR；主線紅只記下來，不留言', as
   assert.match(comment.body.body, /停住/);
   assert.equal(more.length, 0);
 
-  const red = cloudWorld({ pack: 'on', prs: two(), main: [mainCommit(M0, { 'ASN Node 測試': 'FAILURE' })] });
+  const red = cloudWorld({ pack: 'on', prs: full(), main: [mainCommit(M0, { 'ASN Node 測試': 'FAILURE' })] });
   await red.boot()();
   assert.equal(red.changed().length, 0);
   assert.ok(red.logs.some((l) => l.includes('主線紅了')));
@@ -247,7 +245,7 @@ test('停住的通知留在那張包 PR；主線紅只記下來，不留言', as
 test('線上看不到組織成員身分：用對儲存庫有沒有寫入權來認，路人與機器人不算', async () => {
   const head = sha(1);
   const by = (login, type, min) => ({ ...pass(head, login, min), author: { __typename: type, login } });
-  const c = cloudWorld({ pack: 'on', prs: [pr(11, { head, comments: [by('甲', 'User', 1), by('乙', 'User', 2)] })] });
+  const c = cloudWorld({ pack: 'on', prs: full({ 11: pr(11, { head, comments: [by('甲', 'User', 1), by('乙', 'User', 2)] }) }) });
   c.roles = { 甲: 'write', 乙: 'read' };
   await c.boot()();
   assert.equal(c.packState(), null);
@@ -256,9 +254,9 @@ test('線上看不到組織成員身分：用對儲存庫有沒有寫入權來�
   const ok = cloudWorld({ pack: 'on', prs: c.prs });
   ok.roles = { 甲: 'write', 乙: 'admin' };
   await ok.boot()();
-  assert.equal(ok.packState().prs.length, 1);
+  assert.equal(ok.packState().prs.length, 5);
 
-  const bot = cloudWorld({ pack: 'on', prs: [pr(11, { head, comments: [by('甲', 'User', 1), by('乙', 'Bot', 2)] })] });
+  const bot = cloudWorld({ pack: 'on', prs: full({ 11: pr(11, { head, comments: [by('甲', 'User', 1), by('乙', 'Bot', 2)] }) }) });
   bot.roles = ok.roles;
   await bot.boot()();
   assert.equal(bot.packState(), null);
@@ -273,10 +271,10 @@ function permission(c, status, body) {
 const probes = (c) => c.logs.filter((l) => l.includes('權限查詢'));
 
 test('問不到寫入權：看板照送、席數當零並記錯；合併包不動手', async () => {
-  const c = permission(cloudWorld({ pack: 'on', prs: two() }), 500, { message: 'boom' });
+  const c = permission(cloudWorld({ pack: 'on', prs: full() }), 500, { message: 'boom' });
   assert.equal(await c.boot()(), 'done');
   const { prs } = c.db.data.get('console');
-  assert.deepEqual(prs.map((p) => [p.n, p.seats, p.rejected]), [[11, 0, false], [12, 0, false]]);
+  assert.deepEqual(prs.map((p) => [p.n, p.seats, p.rejected]), [11, 12, 13, 14, 15].map((n) => [n, 0, false]));
   assert.ok(errors(c).some((l) => l.includes('看板') && l.includes('500')));
   assert.equal(c.changed().length, 0);
   assert.equal(c.packState(), null);
@@ -315,7 +313,7 @@ test('試問的結果不對：講得出是 App 權限不夠、問太多次、帳
 });
 
 test('線上的鐘跟資料庫差太多：看板照送，合併包不動手並記錯', async () => {
-  const c = cloudWorld({ pack: 'on', prs: two() });
+  const c = cloudWorld({ pack: 'on', prs: full() });
   c.db.now = () => c.clock - 5 * 60_000;
   assert.equal(await c.boot()(), 'done');
   assert.equal(c.changed().length, 0);
@@ -325,7 +323,7 @@ test('線上的鐘跟資料庫差太多：看板照送，合併包不動手並�
 
 
 test('私鑰與權杖不會進資料庫、log 或送去 GitHub 以外的地方', async () => {
-  const c = cloudWorld({ pack: 'on', runs: busy, prs: two() });
+  const c = cloudWorld({ pack: 'on', runs: busy, prs: full() });
   await c.boot()();
   const kept = JSON.stringify([[...c.db.data], c.logs]);
   assert.ok(!kept.includes('token-1') && !kept.includes('PRIVATE KEY') && !kept.includes(PEM.split('\n')[1]));
