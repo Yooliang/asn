@@ -88,7 +88,6 @@
 .asn-more-item.danger{color:var(--kit-fail)}
 
 .asn-tag-fail{display:inline-block; padding:0 var(--sp-1); font-size:var(--fs-1); font-weight:600; line-height:1.6; color:var(--kit-fail); border:1px solid var(--kit-fail); border-radius:var(--radius-1)}
-.asn-note-fail{display:block; font-size:var(--fs-2); line-height:1.5; color:var(--kit-fail); overflow-wrap:anywhere}
 .ln-list{list-style:none; margin:0; padding:var(--sp-2) var(--sp-3); display:flex; flex-direction:column; gap:var(--sp-2); min-width:0}
 .ln-row{display:flex; flex-direction:column; gap:var(--sp-1); padding:var(--sp-2) var(--sp-3); border:1px solid var(--line); border-radius:var(--radius-1); background:var(--panel-soft); color:var(--fg); min-width:0}
 .ln-keyless{border-color:var(--kit-warn-line)}

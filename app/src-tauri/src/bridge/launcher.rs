@@ -372,8 +372,8 @@ pub struct Launcher {
     tx: mpsc::UnboundedSender<Launched>,
     seen: Mutex<crate::key_tables::RequestIdSet>,
     inflight: Mutex<HashSet<String>>,
+    reopen: self_verify::Reopen,
     warned: Mutex<String>,
-    /// 開窗前登記「新對話 → 預留編號」的入口（#2903，見 launcher/fresh.rs）；沒接上＝完全照舊
     inherit: Mutex<Option<fresh::InheritHook>>,
     cancel: cancel::Cancels,
     confirm_ms: u64,
@@ -394,7 +394,7 @@ impl Launcher {
     pub fn new_with_grace(relay: Arc<Relay>, log: Arc<BridgeLog>, work_dir: PathBuf, env: Arc<dyn LaunchEnv>, names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync>, timing: (u64, u64, u64), bg_model_grace_ms: u64) -> (Arc<Launcher>, mpsc::UnboundedReceiver<Launched>) {
         let (tx, rx) = mpsc::unbounded_channel();
         let l = Launcher {
-            relay, log, work_dir, env, names, tx, seen: Mutex::new(HashSet::new()), inflight: Mutex::new(HashSet::new()), warned: Mutex::new(String::new()), inherit: Mutex::new(None), cancel: Default::default(),
+            relay, log, work_dir, env, names, tx, seen: Mutex::new(HashSet::new()), inflight: Mutex::new(HashSet::new()), reopen: Default::default(), warned: Mutex::new(String::new()), inherit: Mutex::new(None), cancel: Default::default(),
             confirm_ms: timing.0, late_ms: timing.1, poll_ms: timing.2, bg_model_grace_ms,
         };
         (Arc::new(l), rx)
@@ -500,6 +500,7 @@ impl Launcher {
         if awaiting_holds(name) {
             if self.env.windowless() {
                 self.log.line(SELF_VERIFY_HEADLESS_SAME_NAME);
+                self.reopen.blocked(l);
             }
             return Err(format!("已經有叫「{name}」的視窗"));
         }
@@ -655,6 +656,7 @@ impl Launcher {
             }
         };
         self.record(&l, "spawned", &format!("pid={pid}"));
+        self.reopen.spawned(&l);
         if claude_window { crate::launch::window_launch::bind(&name, &id); }
         let me = self.clone();
         tokio::spawn(async move {
@@ -758,6 +760,7 @@ mod tests;
 pub(crate) mod cancel;
 mod fresh;
 mod late;
+mod self_verify;
 mod remember;
 mod hints;
 mod remote_model;

@@ -15,7 +15,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { ALLOW_CLASSES, scanText, scanUi, scanUiAt, scanSources, countUses, isScanPath, evaluateMoves, MOVE_NOTE, PAIRED_ALLOWED, PAIRED_NOTE, pairedAllowedKeys, pairedProblems, withoutPaired, withScanned } from '../helpers/hint-classes-scan.mjs'
+import { ALLOW_CLASSES, NOT_HINT_CLASSES, walk, scanText, scanUi, scanUiAt, scanSources, countUses, isScanPath, evaluateMoves, MOVE_NOTE, PAIRED_ALLOWED, PAIRED_NOTE, pairedAllowedKeys, pairedProblems, withoutPaired, withScanned } from '../helpers/hint-classes-scan.mjs'
 import { gitAt as gitIn, resolveBaseRef, existsAt, showAt } from '../helpers/pr-base.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -448,7 +448,19 @@ test('#2425 白名單是精確清單：asn-note-error／asn-note-ok／asn-note-f
   assert.deepEqual([...scanText('<p class="asn-note asn-note-info asn-note-warn asn-note-banner asn-status k-busy k-ok k-fail k-empty k-unreadable" role="status">', '.html')], [])
   assert.deepEqual([...scanText('<p class="asn-note-error asn-note-ok asn-note-fail asn-status-x" role="status">', '.html')].sort(), ['asn-note-error', 'asn-note-fail', 'asn-note-ok', 'asn-status-x'])
   assert.deepEqual([...scanText('<p class="asn-note-error">', '.html')], ['asn-note-error'], '名字像提示也照抓')
-  assert.ok(golden.classes['asn-note-fail'], 'asn-note-fail 是舊的訂閱說明樣式，記在基準裡，只准減少')
+  assert.equal(golden.classes['asn-note-fail'], undefined, 'asn-note-fail 沒人用，樣式已刪')
+})
+
+test('#4366 不算提示的 class 逐個寫了理由、都還在用、不再留在基準裡', () => {
+  const all = walk(path.join(root, 'ui')).map(p => fs.readFileSync(p, 'utf8')).join('\n')
+  for (const [name, why] of Object.entries(NOT_HINT_CLASSES)) {
+    assert.ok(why.length >= 12, `${name} 的理由太短`)
+    assert.ok(new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(all), `${name} 在 ui 裡已找不到，請從 NOT_HINT_CLASSES 刪掉`)
+    assert.equal(golden.classes[name], undefined, `${name} 已登記為非提示，不該還留在基準`)
+    assert.equal(ALLOW_CLASSES.has(name), true, name)
+  }
+  assert.deepEqual(scanText('<p class="menu-warn" role="status">x</p>', '.html'), new Set())
+  assert.deepEqual([...scanText('<p class="other-warn">x</p>', '.html')], ['other-warn'], '登記只放行寫了理由的那幾個名字')
 })
 
 test('#2425 檔案層比對的純邏輯：擴散到新檔、已不用的檔各自抓得到；新 class 不歸這裡管', () => {

@@ -3,12 +3,12 @@
  "kinds": 47,
  "kindsNote": "32→43（#2651）：擁有者 11-30 裁示清單要涵蓋告知、問題、選項、確認、輸入五類，補登記 11 列程式裡本來就有、之前沒登記的東西（問題 3、選項 4、確認 2、輸入 2），錨點在 base 都找得到，不是新增的種類；畫面沒有改。之前 31→32 是 #2771 第 4 項補登記 .asn-acct-bubble。42→47（#4173 第 7 項）：補登記 5 列程式裡本來就有、之前沒登記的（告知 2：進度與步驟、帳號切換完成；輸入 3：截圖框選、圖片標註、重新登入步驟），錨點在 base 都找得到，不是新增的種類；畫面沒有改。聊天輸入框是對話畫面本體，檔頭註明不登記。",
  "kindCounts": {"告知": 25, "問題": 7, "選項": 4, "確認": 5, "輸入": 6},
- "oldClasses": 108,
+ "oldClasses": 92,
  "classKinds": {
   "dlg": {"classes": ["dlg","dlg-back","dlg-body","dlg-head","dlg-x","partner-dlg","term-list-dlg"], "uses": 28},
   "m-banner": {"classes": ["m-banner","m-banner-act","m-banner-tx"], "uses": 12},
   "sys": {"classes": ["sys"], "uses": 8},
-  "typing": {"classes": ["lc-typing","typing","typing-ask","typing-danger","typing-info","typing-op","typing-remote","typing-warn"], "uses": 19},
+  "typing": {"classes": ["lc-typing","typing-ask","typing-danger","typing-info","typing-op","typing-remote"], "uses": 13},
   "unread": {"classes": ["nt-unread","unread"], "uses": 22}
  },
  "native": {

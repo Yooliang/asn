@@ -1,5 +1,5 @@
 export const RELEASE_LINE_ENABLED = false
-export const LINE_PREFIX = 'ship/'
+export const LINE_PREFIX = 'release/'
 
 export const TAG_VERSION_RE = /^(?:android-|linux-)?v([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})$/
 
@@ -56,3 +56,4 @@ export const spawnAncestorProbe = (git, sha) => ref => {
 export const notOnRefsDetail = (tag, sha, tried) => tried.length === 1
   ? `標籤 ${tag} 的提交 ${sha.slice(0, 8)} 不是 ${tried[0].ref} 的祖先（${tried[0].detail}），不切換工作樹`
   : `標籤 ${tag} 的提交 ${sha.slice(0, 8)} 不在接受的線上（${describeTried(tried)}），不切換工作樹`
+export const lineTitleOf = version => `release: ${version}（發版線，不合併）`
