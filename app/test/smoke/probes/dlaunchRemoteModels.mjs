@@ -1,9 +1,3 @@
-// 冒煙探測「電腦版替別台開新夥伴第 2 頁的型號下拉、開好後的通知」（probe.dlaunchRemoteModels，#2355 P4）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-// 別台（辦公室）回報的摘要：Gemini 的清單用 agy 的實機樣本（src-tauri/tests/fixtures/agy-models/sample.txt），跟手機（mlaunchModels）、電腦版本機（dlaunchModels）同一份。
-//   ready＝讀到清單；claude＝四個別名；unavailable＝讀不到（白話原因＋「再查一次」，按了重新向後台問）；noflag＝那台沒有 launch_model：不出下拉，只有一句說明
-//   flagoff／flagoff-submit＝選了型號之後那台的 launch_model 不見：下拉消失、選擇清掉，送出不被擋也不帶型號
-// 開法：新手引導卡（這台電腦沒有視窗）→ Claude 那一列的「開一個視窗」＝對話框在第 2 頁（這台）→ 〈 上一步 → 選「辦公室」→ 下一步 〉＝別台的第 2 頁。
-// 為了拍到選項，把下拉撐成清單（size）；收合版（closed）不撐開，拍實際畫面。
 import { messageParts } from '../../../ui/lib/notice/notify.mjs'
 import { launchOkSlots } from '../../../ui/lib/notice/toast-notify.mjs'
 import { hueOf, initial } from '../../../ui/lib/chat/text.mjs'
