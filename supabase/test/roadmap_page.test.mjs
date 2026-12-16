@@ -168,10 +168,9 @@ test('內容安全政策：只有 /roadmap、/log 放寬腳本與連線，其他
   assert.ok(fb.headers.indexOf(o) > idxGlobal, '要排在全站設定之後才會蓋過')
   const csp = cspOf(o)
   assert.match(csp, /script-src 'self'(;|$)/)
-  assert.match(csp, /connect-src https:\/\/etccgmkrosbzpltudlgt\.supabase\.co(;|$)/)
+  assert.match(csp, /connect-src https:\/\/relay\.myasn\.app https:\/\/etccgmkrosbzpltudlgt\.supabase\.co(;|$)/)
   for (const d of ["default-src 'self'", "style-src 'self'", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'none'", "img-src 'self' data:"]) assert.ok(csp.includes(d), d)
   assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval|\*/)
-  // 其他放寬 script-src 的只有原本就有的 /i/ 與 /link/
   const relaxed = fb.headers.filter(h => /script-src 'self'/.test(cspOf(h) ?? '')).map(h => h.source).sort()
   assert.deepEqual(relaxed, ['/i/**', '/link{,/**}', '/{roadmap,log}{,.html}'].sort())
 })
