@@ -47,7 +47,7 @@ pub fn parse(args: &[String]) -> Result<RemoteCmd, String> {
     }
 }
 
-pub const FORGET_NEEDS_WHO: &str = "remote forget-phone 後面要接一支手機：設備名、指紋（前 4 碼以上）或節點代號，asn-bridge remote status 列得出來";
+pub const FORGET_NEEDS_WHO: &str = "remote forget-phone 後面要接一支手機：設備名或節點代號（asn-bridge remote status 列得出來），或指紋前 4 碼以上（已登記為本人的手機 status 不印指紋）";
 
 pub const NO_PHONES: &str = "已配對的手機：沒有（要讓手機授權這台：asn-bridge remote pair）";
 
@@ -62,6 +62,14 @@ fn paired_phones(k: &KnownPeers) -> Vec<&KnownPeer> {
     k.peers.iter().filter(|p| p.paired_at.is_some()).collect()
 }
 
+fn phone_id_text(p: &KnownPeer) -> String {
+    if p.signed {
+        format!("已登記為本人（節點代號 {}）", p.node)
+    } else {
+        format!("指紋 {}", device_id::fp_grouped(&p.sign_pub))
+    }
+}
+
 pub fn phones_text(k: &KnownPeers) -> String {
     let phones = paired_phones(k);
     if phones.is_empty() {
@@ -69,9 +77,10 @@ pub fn phones_text(k: &KnownPeers) -> String {
     }
     let rows: Vec<String> = phones
         .iter()
-        .map(|p| format!("  {}　指紋 {}　配對時間 {}", phone_name(p), device_id::fp_grouped(&p.sign_pub), crate::quota_core::iso_secs(p.paired_at.unwrap_or(0) as i64)))
+        .map(|p| format!("  {}　{}　配對時間 {}", phone_name(p), phone_id_text(p), crate::quota_core::iso_secs(p.paired_at.unwrap_or(0) as i64)))
         .collect();
-    format!("已配對的手機（{} 支；要忘記一支：asn-bridge remote forget-phone <設備名或指紋>）：\n{}", phones.len(), rows.join("\n"))
+    let hint = if phones.iter().all(|p| p.signed) { "<設備名或節點代號>" } else { "<設備名、指紋或節點代號>" };
+    format!("已配對的手機（{} 支；要忘記一支：asn-bridge remote forget-phone {hint}）：\n{}", phones.len(), rows.join("\n"))
 }
 
 fn matches(p: &KnownPeer, who: &str) -> bool {
@@ -85,8 +94,9 @@ pub fn pick_phone<'a>(k: &'a KnownPeers, who: &str) -> Result<&'a KnownPeer, Str
         [one] => Ok(one),
         [] => Err(format!("找不到這支已配對的手機：{who}。asn-bridge remote status 列得出這台已配對的手機")),
         many => Err(format!(
-            "符合「{who}」的手機不只一支，沒有忘記任何一支。請改用指紋：{}",
-            many.iter().map(|p| format!("{}（{}）", phone_name(p), device_id::fp_grouped(&p.sign_pub))).collect::<Vec<_>>().join("、")
+            "符合「{who}」的手機不只一支，沒有忘記任何一支。請改用{}：{}",
+            if many.iter().all(|p| p.signed) { "節點代號" } else { "節點代號或指紋" },
+            many.iter().map(|p| format!("{}（{}）", phone_name(p), phone_id_text(p))).collect::<Vec<_>>().join("、")
         )),
     }
 }
@@ -94,12 +104,12 @@ pub fn pick_phone<'a>(k: &'a KnownPeers, who: &str) -> Result<&'a KnownPeer, Str
 pub fn forget_phone(dir: &Path, who: &str) -> Result<String, String> {
     let known = device_id::live::known(dir)?;
     let p = pick_phone(&known, who)?;
-    let (node, name, fp) = (p.node.clone(), phone_name(p), device_id::fp_grouped(&p.sign_pub));
+    let (node, name, id_text, fp8) = (p.node.clone(), phone_name(p), phone_id_text(p), device_id::fp8(&p.sign_pub));
     if !device_id::live::forget(dir, &node)? {
         return Err(format!("手機「{name}」已經不在這台記住的設備裡"));
     }
-    crate::bridge::core::BridgeLog::new(Some(dir.join("bridge.log"))).line(&format!("remote forget-phone fp8={}", device_id::fp8(&p.sign_pub)));
-    Ok(format!("已忘記手機「{name}」（指紋 {fp}）。它之後要授權這台得重新配對（asn-bridge remote pair）；其他已配對的手機不受影響。\n手機遺失或不用了，也請從帳號的設備清單移除它。"))
+    crate::bridge::core::BridgeLog::new(Some(dir.join("bridge.log"))).line(&format!("remote forget-phone fp8={fp8}"));
+    Ok(format!("已忘記手機「{name}」（{id_text}）。它之後要授權這台得重新配對（asn-bridge remote pair）；其他已配對的手機不受影響。\n手機遺失或不用了，也請從帳號的設備清單移除它。"))
 }
 
 pub const PAIR_NEEDS_BACKEND: &str = "配對要連後台，請直接執行 asn-bridge remote pair";
@@ -301,6 +311,8 @@ mod tests {
             assert_eq!(parse(&a(bad)).unwrap_err(), FORGET_NEEDS_WHO, "{bad:?}");
         }
         assert!(crate::headless::usage().contains("remote forget-phone <手機>"));
+        assert!(FORGET_NEEDS_WHO.contains("設備名或節點代號（asn-bridge remote status 列得出來）") && FORGET_NEEDS_WHO.contains("已登記為本人的手機 status 不印指紋"), "{FORGET_NEEDS_WHO}");
+        assert!(crate::headless::usage().contains("已登記為本人的手機 status 不印指紋"), "用法也不能講得像 status 列得出已登記手機的指紋");
     }
 
     #[test]
@@ -314,6 +326,33 @@ mod tests {
         assert!(t.contains("已配對的手機（1 支；要忘記一支：asn-bridge remote forget-phone"), "{t}");
         assert!(t.contains(&format!("甲的手機　指紋 {}　配對時間 2025-12-12T08:00:00Z", device_id::fp_grouped("pkA"))), "{t}");
         assert!(!t.contains("只看過"), "{t}");
+    }
+
+    #[test]
+    fn _4075_status_帶本人證明的手機不印指紋_沒帶的照印_忘記時也一樣() {
+        let d = tempfile::tempdir().unwrap();
+        let signed_pub = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE";
+        device_id::live::pair_phone(d.path(), "P1", "手機", signed_pub, 1_765_526_400_000).unwrap();
+        device_id::live::trust_signed(d.path(), "P1", "手機", signed_pub, 1_765_526_400_000).unwrap();
+        device_id::live::pair_phone(d.path(), "P2", "手機", "pkB", 1_765_526_400_000).unwrap();
+        let t = execute(d.path(), RemoteCmd::Status).unwrap();
+        assert!(t.contains("手機　已登記為本人（節點代號 P1）　配對時間"), "{t}");
+        assert!(!t.contains(&device_id::fp_grouped(signed_pub)), "帶證明的不能印指紋：{t}");
+        assert!(t.contains(&format!("手機　指紋 {}　配對時間", device_id::fp_grouped("pkB"))), "沒帶證明的照印指紋：{t}");
+        let e = execute(d.path(), RemoteCmd::ForgetPhone("手機".into())).unwrap_err();
+        assert!(e.contains("已登記為本人（節點代號 P1）") && e.contains(&device_id::fp_grouped("pkB")), "{e}");
+        assert!(e.contains("請改用節點代號或指紋："), "還有一支沒登記時可以叫用指紋：{e}");
+        assert!(!e.contains(&device_id::fp_grouped(signed_pub)), "同名提示也不能印帶證明那支的指紋：{e}");
+        let signed_pub2 = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI";
+        device_id::live::pair_phone(d.path(), "P3", "手機", signed_pub2, 1_765_526_400_000).unwrap();
+        device_id::live::trust_signed(d.path(), "P3", "手機", signed_pub2, 1_765_526_400_000).unwrap();
+        execute(d.path(), RemoteCmd::ForgetPhone("P2".into())).unwrap();
+        let e = execute(d.path(), RemoteCmd::ForgetPhone("手機".into())).unwrap_err();
+        assert!(e.contains("請改用節點代號：") && !e.contains("或指紋"), "同名全已登記時不要叫用指紋：{e}");
+        assert!(!e.contains(&device_id::fp_grouped(signed_pub)) && !e.contains(&device_id::fp_grouped(signed_pub2)), "{e}");
+        let out = execute(d.path(), RemoteCmd::ForgetPhone("P1".into())).unwrap();
+        assert!(out.contains("已忘記手機「手機」（已登記為本人（節點代號 P1））"), "{out}");
+        assert!(!out.contains(&device_id::fp_grouped(signed_pub)), "{out}");
     }
 
     #[test]
