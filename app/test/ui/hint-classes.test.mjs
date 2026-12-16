@@ -15,7 +15,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { scanText, scanUi, scanUiAt, scanSources, countUses, isScanPath, evaluateMoves, MOVE_NOTE, PAIRED_ALLOWED, PAIRED_NOTE, pairedAllowedKeys, pairedProblems, withoutPaired, withScanned } from '../helpers/hint-classes-scan.mjs'
+import { ALLOW_CLASSES, scanText, scanUi, scanUiAt, scanSources, countUses, isScanPath, evaluateMoves, MOVE_NOTE, PAIRED_ALLOWED, PAIRED_NOTE, pairedAllowedKeys, pairedProblems, withoutPaired, withScanned } from '../helpers/hint-classes-scan.mjs'
 import { gitAt as gitIn, resolveBaseRef, existsAt, showAt } from '../helpers/pr-base.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -389,6 +389,11 @@ test('#2425 偵測是真的：新的 class、role 元素上的 class、CSS 選�
   assert.deepEqual([...scanText('<span v-if="a > 1" role="status" class="x-count">', '.html')], ['x-count'], '屬性值裡有 > 也要抓到')
   assert.deepEqual([...scanText(`<span v-if='a > 1' role='status' class='y-count'>`, '.html')], ['y-count'], '單引號')
   assert.deepEqual([...scanText('<p class="x-warning">x</p><p class="a-notes b-errors c-tips">', '.html')].sort(), ['a-notes', 'b-errors', 'c-tips', 'x-warning'], 'warning 與複數')
+})
+
+test('#4366 已退場的結果提示 class 不在放行清單：asn-toast 三個再出現會被掃成提示類', () => {
+  for (const n of ['asn-toast', 'asn-toast-text', 'asn-toast-close']) assert.equal(ALLOW_CLASSES.has(n), false, n)
+  assert.deepEqual([...scanText('<p class="asn-toast asn-toast-text asn-toast-close">x</p>', '.html')].sort(), ['asn-toast', 'asn-toast-close', 'asn-toast-text'])
 })
 
 test('#2425 偵測補齊：class 陣列、三元、setAttribute、className（= 與 +=）、跳脫的 class=\\"…\\"、模板字串插值、<style> 區塊', () => {
