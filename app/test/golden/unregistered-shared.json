@@ -117,13 +117,6 @@
       "roomIdOf",
       "roomPseudoFriend"
     ],
-    "app/ui/lib/mobile/mobile-setup.mjs": [
-      "SETUP_TEXT",
-      "setupErrorText",
-      "setupLeadOf",
-      "setupStateOf",
-      "setupStep"
-    ],
     "app/ui/lib/onboard/onboard.mjs": [
       "ONBOARD_STORE",
       "TEXT",
