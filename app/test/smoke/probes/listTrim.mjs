@@ -51,10 +51,10 @@ export const listTrimProbeSource = probe => `(async () => {
     await real({ click: at(btn) });
     for (let i = 0; i < 20 && !vis(document.querySelector('.gs-panel')); i++) await sleep(100);
     const panel = document.querySelector('.gs-panel');
-    const title = panel && panel.querySelector('.gs-title') ? panel.querySelector('.gs-title').textContent.trim() : '';
+    const title = panel && panel.querySelector('.dlg-head h3') ? panel.querySelector('.dlg-head h3').textContent.trim() : '';
     if (!vis(panel) || !title.includes(want)) return { ok: false, why: '點「' + item + '」沒有打開對應的視窗：' + JSON.stringify(title) };
     if (vis(document.querySelector('.launch-picker'))) return { ok: false, why: '選了「' + item + '」選單沒有收起' };
-    await real({ click: at(panel.querySelector('.gs-x')) });
+    await real({ click: at(panel.querySelector('.dlg-x')) });
     if (vis(document.querySelector('.gs-panel'))) return { ok: false, why: '關不掉「' + item + '」的視窗' };
   }
   await real({ click: at(tab('夥伴')) });

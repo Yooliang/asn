@@ -4,10 +4,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createGroupFlow } from '../../ui/lib/rooms/group-flow.mjs'
-import { createGroupApi } from '../../ui/lib/rooms/groups.mjs'
+import { PRIVACY_NOTE, createGroupApi } from '../../ui/lib/rooms/groups.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
-// group-sheet.mjs 一載入就取 Vue：先掛一個空元件讓共用的那份 Vue 在全域，再載入它
 let GroupSheet
 {
   const warm = mountComponent({ render: () => null })
@@ -16,7 +15,7 @@ let GroupSheet
 
 const FRIEND = { id: 'H/財務', node: 'H', agent: '財務', nick: '財務', status: 'online', device: '家用機' }
 const LOG = [{ k: 'me', text: '清單整理好了嗎？', t: 1 }, { k: 'them', who: '財務', text: '整理好了。', t: 2 }]
-const HELP = '群組裡的人和他們的 AI 都看得到你在群組說的話。'
+const HELP = PRIVACY_NOTE
 
 function mountSheet(log = LOG) {
   let flow
@@ -27,8 +26,9 @@ function mountSheet(log = LOG) {
     })
     return { flow }
   })
-  return { m, flow }
+  return { m: inBody(m), flow }
 }
+const inBody = m => ({ ...m, find: sel => m.find(sel, m.document.body), findAll: sel => m.findAll(sel, m.document.body) })
 const bodyText = m => m.find('.gs-body').textContent.replace(/\s+/g, '')
 const squash = s => s.replace(/\s+/g, '')
 
