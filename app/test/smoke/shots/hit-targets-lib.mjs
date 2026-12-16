@@ -10,8 +10,7 @@ export const MIN_TARGET_PX = 44
 export const WORSEN_SLACK_PX = 1
 export const TEXT_MAX = 20
 
-// 頁面內執行：量 root（預設手機設定內頁 .m-fourth）底下所有看得到、沒被停用的可點元素，回傳 { ok, why, total, violations: [{ tag, text, cls, w, h }] }
-export const hitTargetSource = ({ rootSel = '#app.m .m-fourth', min = MIN_TARGET_PX, textMax = TEXT_MAX } = {}) => `(() => {
+export const hitTargetSource = ({ rootSel = '#app.win .nf-host',min = MIN_TARGET_PX, textMax = TEXT_MAX } = {}) => `(() => {
   try {
     const root = document.querySelector(${JSON.stringify(rootSel)});
     if (!root) return { ok: false, why: '找不到量測範圍 ' + ${JSON.stringify(rootSel)}, total: 0, violations: [] };

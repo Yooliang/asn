@@ -46,10 +46,10 @@ try { browserPath = findBrowser({ explicit: opts.browser }) } catch (e) {
   console.log(`畫面截圖比對已略過（工具沒有跑，不是「沒有差異」）：${e.message}`)
   console.log(`::warning::畫面截圖比對沒有跑：${e.message}`)
   writeReport(formatReport({ rows: [], meta: { ...baseMeta, skipped: e.message }, opts }))
-  process.exit(3)   // 工具壞了固定非 0（步驟是 continue-on-error，不擋 PR，但會顯示警告）
+  process.exit(3)
 }
 for (const [label, dir] of [['--base', baseUi], ['--new', newUi]]) {
-  if (!fs.existsSync(path.join(dir, 'pages/m/m.html'))) fatal(`${label} ${dir} 不像 ui 資料夾（找不到 m.html）`)
+  if (!fs.existsSync(path.join(dir, 'pages/list/list.html'))) fatal(`${label} ${dir} 不像 ui 資料夾（找不到 list.html）`)
   if (!fs.existsSync(path.join(dir, 'vendor', 'vue.global.prod.js'))) fatal(`${label} ${dir} 沒有 vendor/（先在那份程式碼裡執行 node ../release/prep.mjs）`)
 }
 const baseKeys = await baseSettingKeys(baseUi)
