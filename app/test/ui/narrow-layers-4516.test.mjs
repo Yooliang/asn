@@ -74,3 +74,18 @@ test('#4516 聊天區模板看的是「有沒有要顯示的夥伴」，不是�
 test('#4516 拖動中不在最外層寫每次都變的樣式變數', () => {
   assert.doesNotMatch(read('pages/list/use-devices-voice.mjs'), /--nsw-x/)
 })
+
+test('#4516 清新外觀的對話畫面：名單窗格不當定位基準（它高度是 0），滑出去時名單本體鋪到底', () => {
+  const view = (skin, extra = '') => {
+    const doc = new Window({ url: 'http://localhost/' }).document
+    const style = doc.createElement('style'); style.textContent = styleCss() + read('themes/line/line.css'); doc.head.appendChild(style)
+    doc.documentElement.dataset.skin = skin
+    doc.body.innerHTML = `<div class="shell merged narrow-frame only-chat nsw-chat-peek" ${extra}><div class="pane list-pane"><div class="m-tabs"></div><div class="body"></div></div><section class="chat-area"></section></div>`
+    const of = sel => doc.defaultView.getComputedStyle(doc.querySelector(sel))
+    return { pane: of('.list-pane'), body: of('.list-pane > .body') }
+  }
+  const line = view('line', 'data-line-chat=""')
+  assert.equal(line.pane.position, 'static')
+  assert.equal(line.body.bottom, '0px')
+  assert.equal(view('line').body.bottom, '58px')
+})
