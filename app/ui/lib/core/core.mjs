@@ -14,13 +14,14 @@ import { WAKE_ENGINES, partnerEngine } from '../partner/partner-ops.mjs'
 import { coalesced, overlayLocal } from '../partner/local-status.mjs'
 import { isProcessName, archivedKeysOf, buildFriends, cleanPsm, expectsReplyTo, isAsnWindow, mergeFriends, withoutCloudNode } from '../roster/roster.mjs'
 import { friendId, isPartnerId, readSavedArchive } from '../partner-id.mjs'
-import { contextAlertText, createContextWatch } from '../account/context-usage.mjs'
+import { createContextWatch } from '../account/context-usage.mjs'
 import { announcesLogin } from '../partner/partner-status.mjs'
 import { routeMail, stubFriend } from '../partner/routing.mjs'
 import { NOTICE_ID, isLegacyNoticeFriend, isMergedAway, isNoticeFriend, isNoticeKind, isSystemNotice, noticeFriend } from '../notice/notice.mjs'
 import { hasNudge, hueOf, initial, plain, stripNudge, stripReplyHead, unwrapShell } from '../chat/text.mjs'
 import { friendlySendError } from '../partner/display-only.mjs'
-import { notify } from '../notice/notify.mjs'
+import { notify, messageText } from '../notice/notify.mjs'
+import { peerName } from '../notice/toast-notify.mjs'
 import { clipRecordLine, recordRow, recordSink } from '../notice/notify-sinks.mjs'
 import { takeChatNote } from '../chat/chat-note.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
@@ -220,14 +221,14 @@ export class AsnCore {
       const f = this.#decorate({ unread: 0, waiting: false, replyTo: null, ...withoutCloudNode(old ?? {}), ...m, backendStatus: m.status, contextPct: m.status === 'offline' ? null : (m.contextPct ?? null), modLoaded: m.modLoaded ?? null, deviceMod: m.deviceMod ?? null, elevated: m.elevated === true })   // 上下文用量每輪以名單為準，不沿用舊值。backendStatus＝名單給的原值（overlayLocal 看它決定要不要蓋；不存檔）
       next.set(m.id, f)
       if (this.rosterLoaded && !isAsnWindow(f) && announcesLogin(prev.get(m.id), f.status)) {   // 只有從離線或要重新登入、變成真的能用才發；轉成要重新登入、額度用完、狀態不明不發
-        queueMicrotask(() => this.emit('notify', { kind: 'login', friend: f, line: '已經登入', sound: 'login', toast: true }))
+        queueMicrotask(() => this.emit('notify', { kind: 'login', friend: f, line: messageText('login_ok', { peer: peerName(f.nick) }), sound: 'login', toast: true }))
       }
     }
     for (const f of this.friends.values()) if (isNoticeFriend(f) || isMergedAway(f)) next.set(f.id, f)   // 通知對話與已併走的舊列不在名單裡，原樣留著
     this.friends = next
     for (const a of this.contextWatch.update([...next.values()].filter(f => !isAsnWindow(f)))) {
       const f = next.get(a.id)
-      queueMicrotask(() => this.emit('notify', { kind: 'context', friend: f, line: contextAlertText(f.nick, a.pct), pct: a.pct, toast: true }))
+      queueMicrotask(() => this.emit('notify', { kind: 'context', friend: f, line: messageText('context_near_full', { peer: peerName(f.nick), pct: a.pct }), pct: a.pct, toast: true }))
     }
     this.cwdOf = new Map(live.map(l => [l.id, '']))
     for (const m of Array.isArray(members) ? members : []) for (const a of Array.isArray(m?.agents) ? m.agents : []) if (a && a.cwd_label && friendId(m.id, a.partner_id)) this.cwdOf.set(friendId(m.id, a.partner_id), String(a.cwd_label))
@@ -417,7 +418,7 @@ export class AsnCore {
         }
         if (quietN) {
           this.log(`spool delivered ${quietN} message(s) quietly`)
-          this.emit('notify', { kind: 'msg', friend: quietLast, line: `收到 ${quietN} 封你不在時代收的信`, sound: 'msg', toast: true, digest: true })
+          this.emit('notify', { kind: 'msg', friend: quietLast, line: messageText('digest_msgs', { peer: peerName(quietLast.nick), n: quietN }), count: quietN, sound: 'msg', toast: true, digest: true })
         }
         if (itemErr) this.#setConn('off', '有信件處理失敗（已跳過，詳見記錄）')
       } while (this.again)
@@ -468,7 +469,7 @@ export class AsnCore {
     // 別台設備已經讀過：進對話但不提示；合併提示也不算它（回 null）。對話正開著時已讀位置是這裡剛推進的，照常提示
     if (already && !visible) { if (quiet) return null }
     else if (shown && !quiet) this.emit('notify', { kind: 'msg', friend: f, line: text ? plain(text) : noticeOf(photos), sound: 'msg', toast: !visible, hasFile: photos.some(a => a.kind === 'file'), at: t, mine: m.from_node === this.selfNode })
-    if (nudge && !quiet && !(already && !visible)) this.emit('notify', { kind: 'nudge', friend: f, line: '傳送了一個震動', sound: 'nudge', toast: !visible, shake: visible })
+    if (nudge && !quiet && !(already && !visible)) this.emit('notify', { kind: 'nudge', friend: f, line: messageText('nudge_in_toast', { peer: peerName(f.nick) }), sound: 'nudge', toast: !visible, shake: visible })
     // 回信是扇出給我所有設備的：我在別台設備上說的話這台還沒有，順手補一次（人在別台說、這台只看到 AI 的回覆就會斷掉）
     if (typeof m.fanout_id === 'string') void this.syncHistory(r.id, { force: true })
     return f

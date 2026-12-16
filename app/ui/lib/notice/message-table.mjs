@@ -3,6 +3,7 @@ import { ROSTER_FAIL_TEXT, ROSTER_FAIL_ACTION } from '../roster/roster-fail-bar.
 import { BAR_PRIORITY } from '../status/bar-status.mjs'
 import { SAVED_OK_TEXT } from '../photo/photo-inline.mjs'
 import { MEMBER_NOT_FRIEND } from '../rooms/groups.mjs'
+import { REMOTE_MESSAGES } from './message-remote.mjs'
 
 const P = Object.freeze({ ...BAR_PRIORITY, rosterFail: 60, askPending: 80 })
 
@@ -288,4 +289,47 @@ export const MESSAGES = Object.freeze([
     text: '你已傳送震動。', slots: {},
     when: '自己送出震動',
   }),
+  Object.freeze({
+    key: 'new_msg',
+    adjustable: false, place: ['F'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 4,
+    title: '{peer}', text: '{line}', slots: { peer: '夥伴名', line: '白話' },
+    when: '收到夥伴的新訊息、那段對話不在眼前；設定關掉「右下角通知」就不跳',
+  }),
+  Object.freeze({
+    key: 'nudge_in_toast',
+    adjustable: false, place: ['F'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 4,
+    title: '{peer}', text: '傳送了一個震動', slots: { peer: '夥伴名' },
+    when: '收到夥伴的震動、那段對話不在眼前',
+  }),
+  Object.freeze({
+    key: 'login_ok',
+    adjustable: false, place: ['F'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 4,
+    title: '{peer}', text: '已經登入', slots: { peer: '夥伴名' },
+    when: '夥伴登入完成',
+  }),
+  Object.freeze({
+    key: 'context_near_full',
+    adjustable: false, place: ['F'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.failure, seconds: 4,
+    title: '{peer}', text: '{peer} 的上下文已用 {pct}%，快要壓縮了', slots: { peer: '夥伴名', pct: '白話' },
+    when: '夥伴的上下文快滿了；要人處理，同時進通知分頁',
+  }),
+  Object.freeze({
+    key: 'digest_msgs',
+    adjustable: false, place: ['F'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 4,
+    title: '{peer}', text: '收到 {n} 封你不在時代收的信', slots: { peer: '夥伴名', n: '白話' },
+    when: '開啟時一次收到多封代收的信，只跳一則摘要',
+  }),
+  Object.freeze({
+    key: 'launch_ok',
+    adjustable: false, place: ['F'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 4,
+    title: '「{peer}」在那台開好了', text: '型號：{model}', slots: { peer: '夥伴名', model: '白話' },
+    when: '替別台開的夥伴開好了，那台回報了實際型號',
+  }),
+  ...REMOTE_MESSAGES,
 ])

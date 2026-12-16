@@ -4,7 +4,8 @@
 //   flagoff／flagoff-submit＝選了型號之後那台的 launch_model 不見：下拉消失、選擇清掉，送出不被擋也不帶型號
 // 開法：新手引導卡（這台電腦沒有視窗）→ Claude 那一列的「開一個視窗」＝對話框在第 2 頁（這台）→ 〈 上一步 → 選「辦公室」→ 下一步 〉＝別台的第 2 頁。
 // 為了拍到選項，把下拉撐成清單（size）；收合版（closed）不撐開，拍實際畫面。
-import { launchOkToastText } from '../../../ui/lib/partner/partner-launch-notify.mjs'
+import { messageParts } from '../../../ui/lib/notice/notify.mjs'
+import { launchOkSlots } from '../../../ui/lib/notice/toast-notify.mjs'
 import { hueOf, initial } from '../../../ui/lib/chat/text.mjs'
 import { AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, FLAGOFF_DONE_JS, FLAGOFF_KASE_JS, MODEL_CARDS_JS, MODEL_CLOSED_GUARD_JS, MODEL_HINT_JS, MODEL_LIST_GUARD_JS, MODEL_LIST_OPEN_JS, MODEL_OPTS_JS, PARTNER_DLG_JS, RETRY_ABSENT_GUARD_JS, RETRY_REQUIRED_GUARD_JS, SLEEP_JS, TXT_SPLIT_JS, UNKNOWN_CHECK_GUARD_JS, UNPINNED_MODEL_GUARD_JS, VIS_JS, openLaunchDialogJs, pollMsJs, realJs } from '../smoke-probe-js.mjs'
 import { CLAUDE_NONE, FIRST, GEM_CONSTS_JS, GEM_GONE, GEM_STALE, claudeAliasesJs, geminiListJs, launcher, noFlag, unavailableNoteJs } from '../smoke-agy.mjs'
@@ -162,10 +163,9 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
 
 const scene = (name, kase, { closed = false, shot = true } = {}) => listScene({ name, state: { signedIn: true, dlaunch: true, drm: kase }, probe: { dlaunchRemoteModels: { kase, closed } }, shot })
 
-// 開好後的右下角提示的實景：toast.html 吃跟 show_toast 一樣的網址參數（wins.rs 的 toast_url），內容用正式的 launchOkToastText 做，不手寫一份
 const toastScene = (() => {
-  const t = launchOkToastText('小格', FIRST.name)
-  const q = new URLSearchParams({ cid: 'Q/小格', title: t.title, line: t.line, status: 'online', hue: String(hueOf('Q/小格')), dp: initial('小格') })
+  const t = messageParts('launch_ok', launchOkSlots('小格', FIRST.name))
+  const q = new URLSearchParams({ cid: 'Q/小格', title: t.title, line: t.text, status: 'online', hue: String(hueOf('Q/小格')), dp: initial('小格') })
   return { name: 'toast-launch-ok', page: `pages/toast/toast.html?${q}`, width: 270, height: 96, state: { signedIn: true }, ready: '#app', shot: 'toast-launch-ok.png' }
 })()
 

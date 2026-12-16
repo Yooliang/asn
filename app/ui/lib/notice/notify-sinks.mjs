@@ -18,6 +18,14 @@ export function recordSink(write) {
   }
 }
 
+export function toastSink(windowApi, { isOn = () => true, log = (...a) => console.info(...a) } = {}) {
+  const failed = e => log('[ASN] 右下角提示開不起來', String(e?.message ?? e))
+  return {
+    visible: () => isOn(),
+    show: (msg, ctx) => { try { void Promise.resolve(windowApi.showToast({ ...ctx?.toast, title: msg.title, line: msg.text })).catch(failed) } catch (e) { failed(e) } },
+  }
+}
+
 export function barSink(bar, { isOpen = () => true } = {}) {
   return {
     visible: (msg, ctx) => isOpen(msg.friendId || ctx?.friendId || ''),
