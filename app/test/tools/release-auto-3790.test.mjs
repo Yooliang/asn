@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AUTO_RELEASE_EVERY_MS, STUCK_ROUNDS_TO_POST, autoReleaseOnce, autoReleaseRound, checkRollupProblems, diffProblems, mergeBlockers, realTagCheck, rewriteRows, tagPlan, versionOfBranch } from '../../../release/release_auto.mjs'
+import { AUTO_RELEASE_EVERY_MS, STUCK_ROUNDS_TO_POST, autoReleaseOnce, autoReleaseRound, checkRollupProblems, diffProblems, mergeBlockers, realTagCheck, rewriteRows, tagPlan, unlistedAfterCutoff, versionOfBranch } from '../../../release/release_auto.mjs'
 import { COMMIT_PATHS } from '../../../release/release-tag.mjs'
 import { parseArgs } from '../../../release/auto_publish.mjs'
 
@@ -16,7 +16,8 @@ const goodPatch = [
   file('app/src-tauri/Cargo.lock', 'version = "0.3.30"', 'version = "0.3.31"'),
   'diff --git a/app/CHANGELOG.md b/app/CHANGELOG.md\n--- a/app/CHANGELOG.md\n+++ b/app/CHANGELOG.md\n@@ -1,2 +1,5 @@\n+## 0.3.31（2026-12-16）\n+\n+- 改善：甲\n x\n',
 ].join('')
-const pr = (over = {}) => ({ isCrossRepository: false, author: { login: 'release-bot' }, patch: goodPatch, state: 'OPEN', isDraft: false, title: 'release: 0.3.31', headRefName: 'release/0.3.31', headRefOid: HEAD, mergeable: 'MERGEABLE', labels: [], body: '## 說明\n更新說明', files: COMMIT_PATHS.map(path => ({ path })), statusCheckRollup: green, ...over })
+const BODY = '## 說明\n機器產生的版本 PR（參考 #3790）：版號 0.3.30 → 0.3.31，範圍是 v0.3.30 之後到主線 abc12345。\n\n### 更新說明每一條對到的 PR\n- `改善：甲` ← #11\n'
+const pr = (over = {}) => ({ isCrossRepository: false, author: { login: 'release-bot' }, patch: goodPatch, state: 'OPEN', isDraft: false, title: 'release: 0.3.31', headRefName: 'release/0.3.31', headRefOid: HEAD, mergeable: 'MERGEABLE', labels: [], body: BODY, files: COMMIT_PATHS.map(path => ({ path })), statusCheckRollup: green, ...over })
 
 test('#3790 版本 PR 條件都齊才放行，少一項就列出原因', () => {
   assert.deepEqual(mergeBlockers(pr(), { authors: AUTHORS }), [])
@@ -86,14 +87,17 @@ test('#3790 標籤計畫：電腦、Linux、手機三個，已有的略過', () 
 })
 
 const ok = { status: 0, stderr: '' }
-function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', tags = ['v0.3.30', 'linux-v0.3.30', 'android-v0.3.30'], open = [], view = pr(), merged = [], mergeStatus = 0, pushStatus = 0, issues = [], issueStatus = 0, issueListRaw = null } = {}) {
+function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', tags = ['v0.3.30', 'linux-v0.3.30', 'android-v0.3.30'], open = [], view = pr(), merged = [], mergeStatus = 0, pushStatus = 0, issues = [], issueStatus = 0, issueListRaw = null, afterLog = '', afterFiles = {} } = {}) {
   const calls = []
   const w = { mainVersion, tags: [...tags], merged: [...merged] }
-  const git = args => {
-    calls.push(['git', ...args].join(' '))
+  const git = raw => {
+    const args = raw[0] === '-c' ? raw.slice(2) : raw
+    calls.push(['git', ...raw].join(' '))
     if (args[0] === 'fetch') return { ...ok, stdout: '' }
     if (args[0] === 'show') return { ...ok, stdout: JSON.stringify({ version: w.mainVersion }) }
     if (args[0] === 'ls-remote') return { ...ok, stdout: w.tags.map(t => `${'c'.repeat(40)}\trefs/tags/${t}`).join('\n') }
+    if (args[0] === 'log') return { ...ok, stdout: afterLog }
+    if (args[0] === 'diff') return { ...ok, stdout: afterFiles[args.at(-1)] ?? '' }
     if (args[0] === 'push') { if (!pushStatus) w.tags.push(args[2].split('/').pop()); return { status: pushStatus, stdout: '', stderr: 'denied' } }
     return { ...ok, stdout: '' }
   }
@@ -117,7 +121,7 @@ function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', 
 }
 const run = (x, extra = {}) => autoReleaseOnce({ git: x.git, gh: x.gh, log: m => x.log(m), tagCheck: x.tagCheck, ...extra })
 
-const REWRITE_BODY = '### 標題帶內部用語、沒進更新說明的單號\n- `改善：asn-cli 的 x` ← #11\n\n### 合併包有列、但找不到合併紀錄的單號\n#12（請人工確認要不要寫進更新說明）\n\n### 必填檢查\n- [x] x'
+const REWRITE_BODY = BODY + '\n### 標題帶內部用語、沒進更新說明的單號\n- `改善：asn-cli 的 x` ← #11\n\n### 合併包有列、但找不到合併紀錄的單號\n#12（請人工確認要不要寫進更新說明）\n\n### 必填檢查\n- [x] x'
 
 test('#4521 內部用語與找不到紀錄的段落不再擋合併，只有官網收不下的「併之前要處理」擋', () => {
   assert.deepEqual(mergeBlockers(pr({ body: REWRITE_BODY }), { authors: AUTHORS }), [])
@@ -319,4 +323,34 @@ test('#3790 真的標籤檢查接進來：版號、更新說明、在主線上�
   assert.match(realWorld({ ancestor: false })('v0.3.31', 'v', MERGE).problems.join(), /不在 origin\/main/)
   const red = [{ databaseId: 1, workflowName: 'ASN Node 測試', status: 'completed', conclusion: 'failure', createdAt: '2026-12-16T00:00:00Z' }]
   assert.match(realWorld({ parentRuns: red })('v0.3.31', 'v', MERGE).problems.join(), /ASN Node 測試.*失敗|沒有跑過/)
+})
+
+const afterRecord = (commit, subject, body = '') => `${commit}\0${subject}\0${body}\x01`
+const shippedLog = afterRecord('e'.repeat(40), 'Merge pull request #4581: 設定提醒與聲音併入語音')
+const shippedFiles = { ['e'.repeat(40)]: 'app/ui/parts/setting-parts.mjs\0' }
+
+test('#4604 版本 PR 切出後主線又進了會出貨的包、更新說明沒列：擋下自動合併並列單號', () => {
+  const x = world({ open: [{ number: 7, headRefName: 'release/0.3.31' }], afterLog: shippedLog, afterFiles: shippedFiles })
+  const r = run(x)
+  assert.equal(r.status, 'blocked')
+  assert.match(r.text, /#4581/)
+  assert.match(r.text, /更新說明沒列/)
+  assert.equal(x.calls.some(c => c.includes('pr merge')), false)
+})
+
+test('#4604 切出後只進文件包、或進的包已補進更新說明對照：不擋', () => {
+  const doc = world({ open: [{ number: 7, headRefName: 'release/0.3.31' }], afterLog: shippedLog, afterFiles: { ['e'.repeat(40)]: 'docs/說明.md\0' } })
+  assert.equal(run(doc).status, 'merged')
+  const listed = world({ open: [{ number: 7, headRefName: 'release/0.3.31' }], view: pr({ body: `${BODY}- \`改善：提醒與聲音併入語音\` ← #4581\n` }), afterLog: shippedLog, afterFiles: shippedFiles })
+  assert.equal(run(listed).status, 'merged')
+})
+
+test('#4604 截止點讀不到、查不到主線紀錄、合併包列了卻找不到合併紀錄：都擋下不靜默出貨', () => {
+  const git = args => args[0] === 'log' ? afterRecord('f'.repeat(40), 'Merge pull request #4600 from Yooliang/pack/auto-1', '#4581') : ''
+  assert.deepEqual(unlistedAfterCutoff({ git, body: BODY }), { numbers: [4581], error: null })
+  assert.match(unlistedAfterCutoff({ git, body: '## 說明\n沒有截止點' }).error, /讀不到.*截止點/)
+  const broken = () => { throw new Error('git failed') }
+  assert.match(unlistedAfterCutoff({ git: broken, body: BODY }).error, /查不到範圍截止點/)
+  assert.match(mergeBlockers(pr({ unlisted: [4581] }), { authors: AUTHORS }).join('；'), /更新說明沒列的包（#4581）/)
+  assert.match(mergeBlockers(pr({ unlistedError: '讀不到截止點' }), { authors: AUTHORS }).join('；'), /讀不到截止點/)
 })

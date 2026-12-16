@@ -3,6 +3,7 @@ import { checkTag, DEFAULT_REPO, TAG_PREFIXES } from './tag_check.mjs'
 import { STOP_LABEL } from './release_gate.mjs'
 import { remoteTags } from './deploy_record.mjs'
 import { tagOnAcceptedRef } from './release_line.mjs'
+import { membersSince, shipsToUsers } from './release_pr.mjs'
 
 export const AUTO_RELEASE_EVERY_MS = 10 * 60 * 1000
 export const STUCK_ROUNDS_TO_POST = 6
@@ -95,6 +96,37 @@ export function diffProblems(patch, version = '') {
   return problems
 }
 
+export const cutoffOf = body => /範圍是 \S+ 之後到主線 ([0-9a-f]{7,40})/.exec(String(body ?? ''))?.[1] ?? null
+
+export function listedNoteNumbers(body) {
+  const lines = String(body ?? '').split(/\r?\n/)
+  const at = lines.findIndex(l => l.trim() === '### 更新說明每一條對到的 PR')
+  if (at < 0) return new Set()
+  const rows = []
+  for (const l of lines.slice(at + 1)) {
+    if (/^#{1,6} /.test(l)) break
+    rows.push(l)
+  }
+  return new Set([...rows.join('\n').matchAll(/#(\d+)/g)].map(m => Number(m[1])))
+}
+
+export function unlistedAfterCutoff({ git, body }) {
+  const cutoff = cutoffOf(body)
+  if (!cutoff) return { numbers: [], error: '讀不到版本 PR 內文的範圍截止點，無法確認更新說明有沒有漏列切出後進主線的包' }
+  let found
+  try {
+    found = membersSince(git, cutoff, 'origin/main')
+  } catch {
+    return { numbers: [], error: `查不到範圍截止點 ${cutoff} 之後的主線紀錄，無法確認更新說明有沒有漏列` }
+  }
+  const listed = listedNoteNumbers(body)
+  const numbers = [
+    ...found.members.filter(m => shipsToUsers(m.files) && !listed.has(m.number)).map(m => m.number),
+    ...found.missing.filter(n => !listed.has(n)),
+  ]
+  return { numbers: [...new Set(numbers)].sort((a, b) => a - b), error: null }
+}
+
 export function mergeBlockers(pr, { authors = [] } = {}) {
   const version = versionOfBranch(pr?.headRefName)
   if (!version) return ['不是版本 PR（分支名不是 release/版號）']
@@ -113,6 +145,8 @@ export function mergeBlockers(pr, { authors = [] } = {}) {
   if (!files.length) problems.push('讀不到 PR 改了哪些檔')
   const stray = files.filter(f => !COMMIT_PATHS.includes(f))
   if (stray.length) problems.push(`改到版本檔與更新說明以外的檔（${stray.slice(0, 3).join('、')}${stray.length > 3 ? ' 等' : ''}）`)
+  if (pr.unlistedError) problems.push(pr.unlistedError)
+  if (pr.unlisted?.length) problems.push(`版本 PR 切出後主線又進了更新說明沒列的包（${pr.unlisted.map(n => `#${n}`).join('、')}），合併打標籤會把說明外的內容一起出貨；先補更新說明與內文對照，或關掉這張重開版本 PR`)
   problems.push(...checkRollupProblems(pr.statusCheckRollup))
   problems.push(...diffProblems(pr.patch, version))
   return problems
@@ -194,6 +228,10 @@ export function autoReleaseOnce({ git, gh, log, dryRun = false, tagCheck = realT
   const pr = JSON.parse(view.stdout)
   const diff = gh(['pr', 'diff', String(number), '--repo', DEFAULT_REPO])
   pr.patch = diff.status === 0 ? diff.stdout : ''
+  const gitOut = args => { const r = git(['-c', 'core.quotepath=off', ...args]); if (r.status !== 0) throw new Error(fail('查主線紀錄', r)); return r.stdout }
+  const afterCutoff = unlistedAfterCutoff({ git: gitOut, body: pr.body })
+  pr.unlisted = afterCutoff.numbers
+  pr.unlistedError = afterCutoff.error
   const problems = mergeBlockers(pr, { authors: allowed })
   const rows = rewriteRows(pr.body)
   if (problems.length) return { status: 'blocked', number, text: `版本 PR #${number} 還不能自動合併：${problems.join('；')}` }
