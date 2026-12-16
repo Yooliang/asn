@@ -117,12 +117,9 @@ impl Core {
             self.ack_ids(&[m.id.clone()]).await;
             return None;
         };
-        // 同名的 Claude 視窗有兩個以上（#584）：不交給收發員，跟寄件人講清楚，信留在信箱等剩一個時自動重送
-        if let Some(r) = self.dup_gate(&m, (&to, &matched), &Origin::of(&p)).await {
+        if let Some(r) = self.dup_gate(&m, (&to, &matched), &Origin::of(&p), by_id.is_some()).await {
             return r;
         }
-        // 本人傳來的「/指令」：目標是有 ASN 外掛的 Claude 視窗就交給外掛執行（背景等它做完，不擋其他信）；
-        // 其他視窗（沒有外掛、Codex、Gemini 等）照舊當普通信投遞，並另外回一封說明
         let mut no_mod_notice = false;
         if let Some(cmd) = slash::parse(&m) {
             let po = self.partner_ops.clone();

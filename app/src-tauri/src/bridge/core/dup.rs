@@ -22,9 +22,7 @@ impl Core {
         matched.iter().filter(|&id| self.engine_of(Some(id)) == "claude").count()
     }
 
-    /// 回 Some(結果)＝這封信在這裡處理完（handle_mail_raw 直接回傳它）；None＝照常往下轉交。
-    /// `at`＝（收件的那一位, 收件名對到的同名那幾位）：收件人寫代號時那一位就是信上寫的，不是名單排第一的
-    pub(super) async fn dup_gate(&mut self, m: &Mail, at: (&PartnerId, &[PartnerId]), o: &Origin) -> Option<Option<String>> {
+    pub(super) async fn dup_gate(&mut self, m: &Mail, at: (&PartnerId, &[PartnerId]), o: &Origin, by_code: bool) -> Option<Option<String>> {
         let po = self.partner_ops.clone()?;
         let (first, matched) = at;
         if self.engine_of(Some(first)) != "claude" || self.is_respond(Some(first)) {
@@ -64,7 +62,7 @@ impl Core {
                 let pids: Vec<String> = wins.iter().map(|w| w.pid.to_string()).collect();
                 self.log.line(&format!("id={} to={target}: {} live windows share this name (pids {}), mail held until one is closed", m.id, wins.len(), pids.join(",")));
                 if !Self::is_system_notice(&o.from_agent) {
-                    let text = dup_session::notice_text(&DisplayName::new(target), &wins, self.now, mail::is_person_mail(m));
+                    let text = dup_session::notice_text_for(&DisplayName::new(target), &wins, self.now, mail::is_person_mail(m), by_code);
                     self.send_back(o, &text, Some(first), None).await;
                 }
                 Some(Some(target.to_string()))

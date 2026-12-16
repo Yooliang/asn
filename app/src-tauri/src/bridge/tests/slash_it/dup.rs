@@ -138,3 +138,21 @@ async fn _4684_寫的名字那扇關掉_剩另一種寫法的那扇_扣住的信
         assert!(!bodies(&h, &uid(9)).iter().any(|b| b.contains("找不到")), "不回找不到");
     }
 }
+
+#[tokio::test]
+async fn _4684_寫代號寄的信被扣住_說明講清楚關掉收件那扇會退回_寫名字寄的維持原說法() {
+    let mut h = rig(10_000).await;
+    for (pid, sid, name) in [(5020, "sid-x", "my partner"), (5021, "sid-y", "my-partner")] {
+        std::fs::write(h.sessions.path().join(format!("{pid}.json")), json!({"pid": pid, "sessionId": sid, "name": name, "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 300}).to_string()).unwrap();
+    }
+    h.core.refresh_roster(T0).await;
+    let code = h.core.roster.iter().find(|w| w.pid == 5020).and_then(|w| w.partner_id.clone()).expect("有代號").to_string();
+    h.fr.put(owner(9, "寫代號", &code));
+    h.fr.put(owner(8, "寫名字", "my partner"));
+    h.core.pull("test", T0).await;
+    let text_coded = bodies(&h, &uid(9)).join("\n");
+    assert!(text_coded.contains("如果關掉的是收件的那個，這封信會退回給你"), "寫代號：{text_coded}");
+    assert!(!text_coded.contains("剩一個時會自動重送"), "寫代號不能承諾自動重送：{text_coded}");
+    let text_named = bodies(&h, &uid(8)).join("\n");
+    assert!(text_named.contains("剩一個時會自動重送") && !text_named.contains("會退回給你"), "寫名字：{text_named}");
+}
