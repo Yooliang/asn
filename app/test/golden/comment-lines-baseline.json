@@ -754,7 +754,7 @@
     "app/src-tauri/src/shell/self_update_tests.rs": 11,
     "app/src-tauri/src/shell/tray.rs": 44,
     "app/src-tauri/src/shell/updater.rs": 20,
-    "app/src-tauri/src/shell/webview_watch.rs": 14,
+    "app/src-tauri/src/shell/webview_watch.rs": 6,
     "app/src-tauri/src/shell/wins.rs": 86,
     "app/src-tauri/src/shell/wins/tests.rs": 10,
     "app/src-tauri/src/site_releases.rs": 9,

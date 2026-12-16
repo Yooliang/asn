@@ -242,13 +242,6 @@ export const MESSAGES = Object.freeze([
     when: '在對話裡分享訊息失敗；原文只進 log',
   }),
   Object.freeze({
-    key: 'webview_reloaded', group: 'webview', tone: 'ok', record: false,
-    adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
-    level: 'info', priority: P.other, seconds: 4,
-    text: '畫面剛剛停了，已重新載入', slots: {},
-    when: '這一頁的畫面程序自己停了、系統已自動重新載入；只有掛了頂端橫幅的頁面（名單、對話、手機）說，其他頁只留 log',
-  }),
-  Object.freeze({
     key: 'page_failed', group: 'page_failed', tone: 'fail', record: false,
     adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
     level: 'warn', priority: P.failure, seconds: 'auto',
