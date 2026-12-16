@@ -105,21 +105,28 @@ pub(super) async fn relay_room_post(app: State<'_, App>, auth: State<'_, auth::A
     relay_of(&app)?.room_post_signed(&body, token.as_deref()).await
 }
 
-/// 還沒交給畫面的邀請碼（第一次點連結時畫面可能還沒載入）。畫面啟動時取走；之後的連結走 asn:invite 事件
 #[cfg(feature = "gui")]
 #[derive(Default)]
 pub(super) struct InviteInbox(pub(super) std::sync::Mutex<Option<String>>);
 
 #[cfg(feature = "gui")]
-#[tauri::command]
-pub(super) fn invite_pending(inbox: State<'_, InviteInbox>) -> Option<String> {
-    inbox.0.lock().ok().and_then(|mut g| g.take())
+fn pending_dir(app: &App) -> Option<&std::path::Path> {
+    app.shot.is_none().then_some(app.data_dir.as_path())
 }
 
 #[cfg(feature = "gui")]
 #[tauri::command]
-pub(super) fn invite_peek(inbox: State<'_, InviteInbox>) -> Option<String> {
-    inbox.0.lock().ok().and_then(|g| g.clone())
+pub(super) fn invite_pending(app: State<'_, App>, inbox: State<'_, InviteInbox>) -> Option<String> {
+    let in_memory = inbox.0.lock().ok().and_then(|mut g| g.take());
+    let on_disk = pending_dir(&app).and_then(|dir| invite_link::take_pending(dir, heartbeat::now_ms()));
+    in_memory.or(on_disk)
+}
+
+#[cfg(feature = "gui")]
+#[tauri::command]
+pub(super) fn invite_peek(app: State<'_, App>, inbox: State<'_, InviteInbox>) -> Option<String> {
+    let in_memory = inbox.0.lock().ok().and_then(|g| g.clone());
+    in_memory.or_else(|| pending_dir(&app).and_then(|dir| invite_link::peek_pending(dir, heartbeat::now_ms())))
 }
 
 #[cfg(feature = "gui")]
@@ -134,6 +141,13 @@ pub(super) fn deliver_invite(app: &tauri::AppHandle, link: invite_link::InviteLi
     if let Some(inbox) = app.try_state::<InviteInbox>() {
         if let Ok(mut g) = inbox.0.lock() {
             *g = Some(code.clone());
+        }
+    }
+    if let Some(a) = app.try_state::<App>() {
+        if let Some(dir) = pending_dir(&a) {
+            if let Err(e) = invite_link::save_pending(dir, &code, heartbeat::now_ms()) {
+                elog!("[ASN] 邀請碼落盤失敗，行程重開後可能要重新點連結：{e}");
+            }
         }
     }
     let _ = app.emit("asn:invite", code);

@@ -102,3 +102,14 @@ test('冷啟動停在引導、重載後回名單：只讀查詢不取走，邀�
   assert.equal(reloaded.flow.state.view, 'join'); assert.equal(reloaded.flow.state.input, CODE)
   assert.equal(shell, null, '名單取走後外殼清掉，不會重開一次')
 })
+
+test('#3995 新手機登入後行程重開：外殼落盤那一份還在，名單取走即清、登入頁只讀不刪', () => {
+  const relay = read('src-tauri/src/lib/relay_cmds.rs')
+  const link = read('src-tauri/src/mailroom/invite_link.rs')
+  assert.match(relay, /fn deliver_invite[\s\S]*?save_pending\(dir, &code/, '收到邀請就落盤，不只放記憶體')
+  assert.match(relay, /fn invite_pending[\s\S]*?take_pending\(dir/, '名單取走落盤那一份')
+  assert.match(relay, /fn invite_peek[\s\S]*?peek_pending\(dir/, '登入頁只讀查詢落盤那一份')
+  assert.match(link, /PENDING_FILE: &str = "invite-pending\.txt"/)
+  assert.match(link, /SECRET_SETTINGS/, '邀請碼落盤用私有權限')
+  assert.match(link, /待加入邀請落盤_3995/, '落盤、只讀、取走、過期有 Rust 行為測試守')
+})
