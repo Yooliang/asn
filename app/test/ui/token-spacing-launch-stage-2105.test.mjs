@@ -7,24 +7,42 @@ import { fileURLToPath } from 'node:url'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const TOKENS = { '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px' }
-const EXACT = new Set(Object.values(TOKENS))
+const EXACT = new Set(Object.values(TOKENS).map(v => parseFloat(v)))
 
 function spacingDecls(css) {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
-  return [...bare.matchAll(/(?:^|[;{])\s*((?:padding|margin|gap|row-gap|column-gap)(?:-[a-z]+)*)\s*:([^;}]+)/g)]
+  return [...bare.matchAll(/(?:^|[;{])\s*((?:padding|margin|(?:grid-)?(?:row-|column-)?gap)(?:-[a-z]+)*)\s*:([^;}]+)/gi)]
     .map(m => ({ prop: m[1], value: m[2].trim() }))
 }
 
+function withoutSpVarFallbacks(value) {
+  let out = ''
+  let rest = value
+  for (;;) {
+    const m = /[Vv][Aa][Rr]\(\s*--sp-[1-5](?![\w-])/.exec(rest)
+    if (!m) return out + rest
+    let depth = 0
+    let end = -1
+    for (let i = m.index + m[0].indexOf('('); i < rest.length; i++) {
+      if (rest[i] === '(') depth++
+      else if (rest[i] === ')' && --depth === 0) { end = i; break }
+    }
+    if (end === -1) return out + rest
+    out += `${rest.slice(0, m.index)}var()`
+    rest = rest.slice(end + 1)
+  }
+}
+
 function hardcodedPx(value) {
-  const withoutVars = value.replace(/var\([^)]*\)/g, 'var()')
-  return [...withoutVars.matchAll(/(?<![\w.])(\d+(?:\.\d+)?px)\b/g)].map(m => m[1])
+  const withoutSpVars = withoutSpVarFallbacks(value)
+  return [...withoutSpVars.matchAll(/(?<![\w.])((?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px)\b/gi)].map(m => m[1])
 }
 
 function spacingTokenClasses(css) {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
   const classes = new Set()
   for (const rule of bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    if (!rule[2].includes('var(--sp-')) continue
+    if (!/var\(\s*--sp-[1-5](?![\w-])/i.test(rule[2])) continue
     const selector = rule[1].replace(/\[[^\]]*\]/g, '')
     for (const cls of selector.matchAll(/\.([A-Za-z_-][\w-]*)/g)) classes.add(cls[1])
   }
@@ -35,14 +53,24 @@ function usesClass(text, cls) {
   return new RegExp(`(?<![\\w-])${cls}(?![\\w-])`).test(text.replaceAll('location.search', 'location'))
 }
 
+function loadsKitCss(html) {
+  const bare = html.replace(/<!--[\s\S]*?(?:--!?>|$)/g, '')
+  return /<link\b(?:[^>"']|"[^"]*"|'[^']*')*?(?<![\w:-])href\s*=\s*(?:"(?:[^"]*\/)?themes\/base\/kit\.css(?:[?#][^"]*)?\s*"|'(?:[^']*\/)?themes\/base\/kit\.css(?:[?#][^']*)?\s*'|(?:[^\s"'`=<>]*\/)?themes\/base\/kit\.css(?:[?#][^\s"'`=<>]*)?(?=[\s>]))/i.test(bare)
+}
+
+function kitlessClassViolations(html, files, classes) {
+  if (loadsKitCss(html)) return []
+  return files.flatMap(({ file, text }) => classes.filter(cls => usesClass(text, cls)).map(cls => `${file} 用到 ${cls}`))
+}
+
 function scan(css) {
   const decls = spacingDecls(css)
   const px = decls.flatMap(d => hardcodedPx(d.value).map(v => ({ ...d, px: v })))
   return {
     decls,
     px,
-    exact: px.filter(d => EXACT.has(d.px)),
-    tokenUses: decls.reduce((n, d) => n + (d.value.match(/var\(--sp-[1-5]\)/g) ?? []).length, 0),
+    exact: px.filter(d => EXACT.has(parseFloat(d.px))),
+    tokenUses: decls.reduce((n, d) => n + (d.value.match(/[Vv][Aa][Rr]\(\s*--sp-[1-5]\s*(?:,|\))/g) ?? []).length, 0),
   }
 }
 
@@ -61,8 +89,22 @@ test('#2105 launch-stage 間距：等於 token 值的寫死 px 歸零，token �
   assert.ok(found.px.length <= 4, `間距寫死 px 剩 ${found.px.length} 處，高於遷移後的 4 處（遷移前 14 處）`)
 })
 
-test('#2105 間距掃描規則：只看 padding／margin／gap，var() 內的備援值不算寫死，calc() 裡的算', () => {
+test('#2105 間距掃描規則：只看 padding／margin／gap，只有 var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，px 大小寫、小數與科學記號寫法正規化後比對', () => {
   assert.deepEqual(scan('.a{padding:8px 10px;margin-top:4px;gap:6px}').exact.map(d => d.px), ['8px', '4px'])
+  assert.deepEqual(scan('.a{padding:12PX;margin:4.0px;gap:16.00Px;row-gap:24.000pX}').exact.map(d => d.px), ['12PX', '4.0px', '16.00Px', '24.000pX'])
+  assert.deepEqual(scan('.a{padding:12.5px;margin:4.5PX;gap:8.1px}').exact, [])
+  assert.deepEqual(scan('.a{padding:12e0px;margin:1.2e1px;gap:.12e2px;row-gap:1200e-2px}').exact.map(d => d.px), ['12e0px', '1.2e1px', '.12e2px', '1200e-2px'])
+  assert.deepEqual(scan('.a{padding:12E+0PX;margin:.4e1px;gap:400e-2px;row-gap:0.16e2px}').exact.map(d => d.px), ['12E+0PX', '.4e1px', '400e-2px', '0.16e2px'])
+  assert.deepEqual(scan('.a{padding:var(--x,12e0px);margin:calc(12e0px);gap:var(--sp-3,12e0px)}').exact.map(d => d.px), ['12e0px', '12e0px'])
+  assert.deepEqual(scan('.a{padding:12.5e0px;margin:125e-1px;gap:.125e2px}').exact, [])
+  assert.deepEqual(scan('.a{PADDING:12px;Margin-Top:4PX;GRID-GAP:8px;grid-row-gap:16px}').exact.map(d => d.px), ['12px', '4PX', '8px', '16px'])
+  assert.deepEqual(scan('.a{padding:VAR( --sp-3 , 12px )}').exact, [])
+  assert.deepEqual(scan('.a{padding:var(--sp-2,calc(8px + 4px))}').exact, [])
+  assert.deepEqual(scan('.a{padding:var(--x,12px)}').exact.map(d => d.px), ['12px'])
+  assert.deepEqual(scan('.a{padding:var(--sp-6,12px);margin:var(--sp-22,8px);gap:var(--brand-gap,16px)}').exact.map(d => d.px), ['12px', '8px', '16px'])
+  assert.deepEqual(scan('.a{padding:var(--x,calc(8px))}').exact.map(d => d.px), ['8px'])
+  assert.equal(scan('.a{gap:VAR(--sp-2,8px);margin:var(--x,12px)}').tokenUses, 1)
+  assert.deepEqual(spacingTokenClasses('.a{padding:VAR( --sp-2 )} .b{padding:var(--sp-6)} .c{gap:var(--sp-22)}'), ['a'])
   assert.deepEqual(scan('.a{padding:var(--sp-2,8px) var(--sp-3);border:8px solid red;font-size:12px;width:16px}').exact, [])
   assert.deepEqual(scan('.a{padding:calc(8px + env(safe-area-inset-top,0px)) 10px}').exact.map(d => d.px), ['8px'])
   assert.equal(scan('.a{gap:var(--sp-2);margin:0 var(--sp-3)}').tokenUses, 2)
@@ -88,19 +130,38 @@ test('#2105 載入 launch-stage 的頁面都有載入定義 token 的 kit.css（
   assert.ok(loading.length >= 2, `只找到 ${loading.length} 個載入 launch-stage.css 的頁面`)
   for (const f of loading) {
     if (f === 'toast/toast.html') continue
-    assert.ok(read(`ui/pages/${f}`).includes('themes/base/kit.css'), `${f} 用了 var(--sp-…) 卻沒載入 kit.css`)
+    assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--sp-…) 卻沒以 link href 載入 kit.css`)
   }
   const spClasses = spacingTokenClasses(read('ui/parts/launch-stage.css'))
   assert.ok(spClasses.length >= 5, `只從 launch-stage.css 導出 ${spClasses.length} 個用到 var(--sp-…) 的 class，守門可能是空的`)
   assert.ok(spClasses.includes('lst-title'), '導出的 class 清單應含 lst-title，導出規則可能壞了')
-  const toastFiles = fs.readdirSync(path.join(root, 'ui/pages/toast'))
-    .filter(f => /\.(?:html|js|mjs)$/.test(f))
+  const toastDir = path.join(root, 'ui/pages/toast')
+  const toastFiles = fs.readdirSync(toastDir, { recursive: true })
+    .map(f => String(f).split(path.sep).join('/'))
+    .filter(f => fs.statSync(path.join(toastDir, f)).isFile())
     .map(f => `ui/pages/toast/${f}`)
   assert.ok(toastFiles.includes('ui/pages/toast/toast.html') && toastFiles.length >= 2, `只找到 ${toastFiles.length} 個 toast 檔`)
-  for (const file of toastFiles) {
-    const text = read(file)
-    for (const cls of spClasses) {
-      assert.ok(!usesClass(text, cls), `${file} 用到 ${cls}，要先讓 toast 載入 kit.css`)
-    }
-  }
+  const violations = kitlessClassViolations(
+    read('ui/pages/toast/toast.html'),
+    toastFiles.map(file => ({ file, text: read(file) })),
+    spClasses,
+  )
+  assert.deepEqual(violations, [], 'toast 還沒載入 kit.css，要先讓 toast 載入 kit.css 才能用遷移的間距規則')
+})
+
+test('#2105 toast kit.css 判定：註釋裡的假連結不算載入，子目錄用到 lst-title 照樣抓，真 link 才跳過 class 掃描', () => {
+  const files = [{ file: 'ui/pages/toast/sub/probe.js', text: '<div class="lst-title">' }]
+  const expected = ['ui/pages/toast/sub/probe.js 用到 lst-title']
+  assert.deepEqual(kitlessClassViolations('<!-- themes/base/kit.css -->', files, ['lst-title']), expected)
+  assert.deepEqual(kitlessClassViolations('<!-- <link rel="stylesheet" href="../../themes/base/kit.css"> -->', files, ['lst-title']), expected)
+  assert.equal(loadsKitCss('themes/base/kit.css'), false)
+  assert.equal(loadsKitCss('<link data-href="../../themes/base/kit.css">'), false)
+  assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css.evil">'), false)
+  assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css">'), true)
+  assert.equal(loadsKitCss("<link href='../../themes/base/kit.css'>"), true)
+  assert.equal(loadsKitCss('<LINK HREF=../../themes/base/kit.css>'), true)
+  assert.equal(loadsKitCss('<link href=../../themes/base/kit.css/>'), false)
+  assert.equal(loadsKitCss('<link href="../../themes/base/kit.css"/>'), true)
+  assert.equal(loadsKitCss('<link href=../../themes/base/kit.css />'), true)
+  assert.deepEqual(kitlessClassViolations('<link rel="stylesheet" href="../../themes/base/kit.css">', files, ['lst-title']), [])
 })

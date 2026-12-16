@@ -33,13 +33,13 @@ Deno.test("收件人、寄件名、kind 由用戶端帶來也不會傳進資料�
   assertEquals(t.calls, [{ fn: "asn_relay_send_bridge_notice", args: { p_node: "N", p_reply_to: ID, p_body: "內文" } }]);
 });
 
-Deno.test("寄出：敲每個門鈴（去重）；不推播（扇出給本人也不推，FCM 第一版只推寄給本人和夥伴在等你）", async () => {
+Deno.test("寄出：敲每個門鈴（去重）；處理函式自己不推播（要不要推由 index 依資料庫取用結果決定）", async () => {
   const t = deps({ ok: true, notify: "sent", id: ID, bell_topics: ["b1", "b1", "b2", "", 3], fanout: 2 });
   const r = await handleBridgeNotice(t.d, "N", { reply_to: ID, body: "x" });
   assertEquals(r, { status: 200, body: { ok: true, notify: "sent", id: ID } });
   assertEquals(t.rings, ["b1", "b2"]);
   const src = Deno.readTextFileSync(new URL("./bridge_notice.ts", import.meta.url)).replace(/^\s*\/\/.*$/gm, "");
-  assert(!/push/i.test(src), "橋通知不推播");
+  assert(!/push/i.test(src), "處理函式不自己推播");
 });
 
 Deno.test("沒寄出（限流、每封上限、失敗）：200 照實回 notify，不敲門鈴不推播", async () => {

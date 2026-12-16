@@ -1,18 +1,7 @@
-// 網頁版的閘道（#1751 第 0 階段）：網頁用「登入身分」打後台，不持有長期金鑰，只能做明確列入的動作。
-//
-// 請求長相：沒有 x-relay-key，帶 x-asn-user（Bearer 登入憑證）加 x-asn-web（瀏覽器代號，瀏覽器自己產的亂數）。
-// 後台每次都重新驗憑證，再核對登入記錄（relay.web_sessions）：記錄裡沒有、已登出、或瀏覽器代號對不上，都不放行。
-// 第一次來的登入（且動作有在放行清單內）才會建立網頁節點與登入記錄；新的瀏覽器第一次登入，寄一封信給本人。
-//
-// 規則：
-//   - 放行清單只有明確列入的動作，其餘一律回 403 web_forbidden（預設拒絕）。守門測試比對 index.ts 的所有動作，新動作一定要在「放行」或「禁止」兩份清單之一明列。
-//   - 網頁來源（Origin 是網頁版的網域）的請求一律走網頁路線；憑證裡沒有 session_id 一律拒絕。電腦與手機的請求缺 session_id 照舊處理。
-//   - 網頁登入的憑證只能走網頁路線，在網頁路線之外一律 403 web_forbidden。
-//   - 跨來源許可只給網頁版的網域（設定 ASN_WEB_ORIGINS，逗號分隔；沒設就是空，誰都不給）。
-//   - 網頁分支只在請求的 Origin 是設定的網頁版網域時才啟用；沒設網域（站點還沒建）或 Origin 不在清單裡，帶瀏覽器代號一律 403，什麼都不寫。
 import { type AuthUser, bearerToken, type Reply } from "./account.ts";
 import { SIGN_HEADER } from "./owner_sign.ts";
-import { notifyPush, type PushDeps } from "./push_ctl.ts";
+import { pushNoticeIfDue } from "./notice_push.ts";
+import type { PushDeps } from "./push_ctl.ts";
 import { UUID_RE as UUID } from "./id_format.ts";
 
 export const WEB_HEADER = "x-asn-web";
@@ -38,7 +27,7 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "node_update_request", "node_update_status",
   "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_alert", "device_key_bind_start", "device_rename", "leave",
   "device_replace_candidates", "device_replace", "device_replace_dismiss",
-  "account_bootstrap", "account_name", "account_settings", "account_device_prefs", "account_chat_pins",
+  "account_bootstrap", "account_name", "account_settings", "account_device_prefs", "account_chat_pins", "account_notice_prefs",
   "account_flags",
   "perm_req_create", "perm_req_take", "perm_req_result", "perm_req_list", "perm_req_decide",
   "term_req_create", "term_req_take", "term_req_result", "term_req_list", "term_req_decide",
@@ -239,10 +228,6 @@ function parseNotice(v: unknown): WebNotice | null {
   return { notify: typeof o.notify === "string" ? o.notify : "failed", bell_topics: topics, mail_id: typeof o.mail_id === "string" ? o.mail_id : null };
 }
 
-/**
- * 新的瀏覽器第一次登入：通知信已經由資料庫寄出，這裡敲門鈴、再推手機（照「寄給本人」的做法，推播類別 owner_mail，信件編號與節點都來自資料庫回應與已驗過的登入記錄）。
- * 推播在背景跑、永遠不丟例外；寄信失敗（notify 不是 sent）或沒有信件編號就不推。沒有新通知時什麼都不做。
- */
 export async function announceWebLogin(
   deps: { ring: (topic: string) => Promise<void>; push: PushDeps; background: (p: Promise<unknown>) => void },
   g: { me: WebMe; notice: WebNotice | null },
@@ -250,21 +235,13 @@ export async function announceWebLogin(
   const n = g.notice;
   if (!n) return;
   for (const t of n.bell_topics) await deps.ring(t);
-  if (n.notify === "sent" && n.mail_id) deps.background(notifyPush(deps.push, "owner_mail", g.me.id, n.mail_id));
+  if (n.notify === "sent" && n.mail_id) deps.background(pushNoticeIfDue(deps.push, g.me.id, "owner_mail", n.mail_id));
 }
 
-/**
- * 判斷這個請求是不是走網頁路線，是的話一次做完：驗憑證、核對登入記錄、檢查放行清單。
- *   none  ＝不是網頁請求，呼叫端照舊處理
- *   reply ＝網頁請求但不能繼續（401、403、429…），直接把這個回出去
- *   web   ＝通過；me 是網頁節點，之後與一般節點同樣處理
- * 順序：先確認是誰（登出過的打任何動作都是 401），再看動作在不在放行清單（不在 403）。沒有登記過的瀏覽器打禁止的動作，不會因此被建立。
- */
 export async function gateWebRequest(deps: WebDeps, r: WebRequestInfo): Promise<WebGate> {
   const fromWeb = isWebOrigin(deps.origins, r.origin);
-  if (r.hasKey) return fromWeb ? reply(403, WEB_FORBIDDEN) : { kind: "none" }; // 網頁不持有節點金鑰；帶金鑰的網頁來源一律拒絕
+  if (r.hasKey) return fromWeb ? reply(403, WEB_FORBIDDEN) : { kind: "none" };
   if (!fromWeb && !r.device) return { kind: "none" };
-  // 沒設網頁版網域，或來源不是網頁版網域：網頁分支不啟用。帶瀏覽器代號一律 403，不驗憑證、不寫登入記錄、不建節點、不發通知
   if (!fromWeb) return reply(403, WEB_FORBIDDEN);
   if (!r.device || !WEB_DEVICE.test(r.device)) return reply(401, "unauthorized");
   const token = bearerToken(r.userHeader);

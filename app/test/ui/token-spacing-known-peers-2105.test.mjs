@@ -8,17 +8,13 @@ import { fileURLToPath } from 'node:url'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const TOKENS = { '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px' }
-const EXACT = new Set(Object.values(TOKENS))
+const EXACT = new Set(Object.values(TOKENS).map(v => parseFloat(v)))
+const SP_NAME = /^--sp-[1-5]$/
 const stripComments = css => css.replace(/\/\*[\s\S]*?\*\//g, '')
 
 function spacingDecls(css) {
-  return [...stripComments(css).matchAll(/(?:^|[;{])\s*((?:padding|margin|gap|row-gap|column-gap)(?:-[a-z]+)*)\s*:([^;}]+)/gi)]
+  return [...stripComments(css).matchAll(/(?:^|[;{])\s*((?:padding|margin|(?:grid-)?(?:row-|column-)?gap)(?:-[a-z]+)*)\s*:([^;}]+)/gi)]
     .map(m => ({ prop: m[1].toLowerCase(), value: m[2].trim() }))
-}
-
-function hardcodedPx(value) {
-  const withoutVars = value.replace(/var\([^)]*\)/gi, 'var()')
-  return [...withoutVars.matchAll(/(?<![\w.])(\d+(?:\.\d+)?px)\b/gi)].map(m => m[1].toLowerCase())
 }
 
 function customProps(css) {
@@ -30,34 +26,79 @@ function customProps(css) {
   return props
 }
 
-function indirectPx(props, name, seen = new Set()) {
-  if (seen.has(name) || !props.has(name)) return []
-  const next = new Set(seen).add(name)
-  return props.get(name).flatMap(value => [
-    ...hardcodedPx(value),
-    ...[...value.matchAll(/var\(\s*(--[\w-]+)/gi)].flatMap(m => indirectPx(props, m[1], next)),
-  ])
+function varSpans(value) {
+  const spans = []
+  const re = /var\(/gi
+  let m
+  while ((m = re.exec(value)) !== null) {
+    if (m.index > 0 && /[\w-]/.test(value[m.index - 1])) continue
+    let depth = 1
+    let comma = -1
+    let i = m.index + 4
+    for (; i < value.length && depth > 0; i++) {
+      const ch = value[i]
+      if (ch === '(') depth++
+      else if (ch === ')') {
+        depth--
+        if (depth === 0) break
+      } else if (ch === ',' && depth === 1 && comma < 0) comma = i
+    }
+    const closed = depth === 0
+    const end = closed ? i + 1 : value.length
+    const innerEnd = closed ? i : value.length
+    spans.push({
+      start: m.index,
+      end,
+      name: value.slice(m.index + 4, comma < 0 ? innerEnd : comma).trim(),
+      fallback: comma < 0 ? null : value.slice(comma + 1, innerEnd),
+    })
+    re.lastIndex = end
+  }
+  return spans
+}
+
+function plainPx(text, via) {
+  return [...text.matchAll(/(?<![\w.])((?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?px)\b/gi)]
+    .map(m => (via ? { px: m[1], via } : { px: m[1] }))
+}
+
+function hardcodedPx(value, defs, seen = new Set(), via = null) {
+  const found = []
+  let at = 0
+  for (const span of varSpans(value)) {
+    found.push(...plainPx(value.slice(at, span.start), via))
+    if (!SP_NAME.test(span.name)) {
+      const innerVia = via ?? (/^--[\w-]+$/.test(span.name) ? span.name : null)
+      if (!/^--[\w-]+$/.test(span.name)) found.push(...plainPx(span.name, via))
+      const next = new Set(seen)
+      next.add(span.name)
+      if (defs.has(span.name) && !seen.has(span.name)) {
+        for (const def of defs.get(span.name)) found.push(...hardcodedPx(def, defs, next, innerVia))
+      }
+      if (span.fallback !== null) found.push(...hardcodedPx(span.fallback, defs, next, via))
+    }
+    at = span.end
+  }
+  found.push(...plainPx(value.slice(at), via))
+  return found
 }
 
 function scan(css) {
   const decls = spacingDecls(css)
   const props = customProps(css)
-  const direct = decls.flatMap(d => hardcodedPx(d.value).map(v => ({ ...d, px: v })))
-  const indirect = decls.flatMap(d => [...d.value.matchAll(/var\(\s*(--[\w-]+)/gi)]
-    .flatMap(m => indirectPx(props, m[1]).map(v => ({ ...d, px: v, via: m[1] }))))
-  const px = [...direct, ...indirect]
+  const px = decls.flatMap(d => hardcodedPx(d.value, props).map(v => ({ ...d, ...v })))
   return {
     decls,
     px,
-    exact: px.filter(d => EXACT.has(d.px)),
-    tokenUses: decls.reduce((n, d) => n + [...d.value.matchAll(/var\(\s*(--sp-[1-5])\s*[,)]/gi)].length, 0),
+    exact: px.filter(d => EXACT.has(parseFloat(d.px))),
+    tokenUses: decls.reduce((n, d) => n + [...d.value.matchAll(/[Vv][Aa][Rr]\(\s*--sp-[1-5]\s*[,)]/g)].length, 0),
   }
 }
 
 function spacingTokenClasses(css) {
   const classes = new Set()
   for (const rule of stripComments(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    if (!/var\(\s*--sp-/i.test(rule[2])) continue
+    if (!/[Vv][Aa][Rr]\(\s*--sp-[1-5]\s*(?:,|\))/.test(rule[2])) continue
     const selector = rule[1].replace(/\[[^\]]*\]/g, '')
     for (const cls of selector.matchAll(/\.([A-Za-z_-][\w-]*)/g)) classes.add(cls[1])
   }
@@ -206,10 +247,10 @@ test('#2105 known-peers 間距：等於 token 值的寫死 px 歸零，token 用
   assert.ok(found.px.length <= 0, `間距寫死 px 剩 ${found.px.length} 處，高於遷移後的 0 處（遷移前 2 處）`)
 })
 
-test('#2105 間距掃描規則：只看 padding／margin／gap，大小寫不拘，自訂屬性藏的 exact px 被間距參照也要抓', () => {
+test('#2105 間距掃描規則：等值異寫、非 token var 備援與自訂變數間接寫死都算寫死，只有 var(--sp-1)～var(--sp-5) 備援免計', () => {
   assert.deepEqual(scan('.a{padding:8px 10px;margin-top:4px;gap:6px}').exact.map(d => d.px), ['8px', '4px'])
   assert.deepEqual(scan('.a{PADDING:8px}').exact.map(d => d.px), ['8px'])
-  assert.deepEqual(scan('.a{Padding:8PX}').exact.map(d => d.px), ['8px'])
+  assert.deepEqual(scan('.a{Padding:8PX}').exact.map(d => d.px), ['8PX'])
   assert.deepEqual(scan('.a{--pad:8px;padding:var(--pad)}').exact.map(d => [d.px, d.via]), [['8px', '--pad']])
   assert.deepEqual(scan('.a{--pad:8px 12px;padding:var(--pad)}').exact.map(d => d.px), ['8px', '12px'])
   assert.deepEqual(scan('.a{--a:var(--b);--b:8px;padding:var(--a)}').exact.map(d => d.px), ['8px'])
@@ -217,14 +258,29 @@ test('#2105 間距掃描規則：只看 padding／margin／gap，大小寫不拘
   assert.deepEqual(scan('.a{--pad:8px;width:var(--pad)}').exact, [])
   assert.deepEqual(scan('.a{--pad:8px}').exact, [])
   assert.deepEqual(scan('.a{padding:var(--sp-2,8px) var(--sp-3);border:8px solid red;font-size:12px;width:16px}').exact, [])
+  assert.deepEqual(scan('.a{padding:12PX;margin:4.0px;gap:16.00Px;row-gap:24.000pX}').exact.map(d => d.px), ['12PX', '4.0px', '16.00Px', '24.000pX'])
+  assert.deepEqual(scan('.a{padding:12.5px;margin:4.5PX;gap:8.1px}').exact, [])
+  assert.deepEqual(scan('.a{padding:12e0px;margin:1.2e1px;gap:.12e2px;row-gap:1200e-2px}').exact.map(d => d.px), ['12e0px', '1.2e1px', '.12e2px', '1200e-2px'])
+  assert.deepEqual(scan('.a{padding:VAR( --sp-3 , 12px )}').exact, [])
+  assert.deepEqual(scan('.a{padding:var(--x,12px);margin:var(--sp-6,12px);gap:var(--sp-22,12px)}').exact.map(d => d.px), ['12px', '12px', '12px'])
+  assert.deepEqual(scan('.a{padding:var(--SP-2,8px)}').exact.map(d => d.px), ['8px'])
+  assert.deepEqual(scan('.a{--custom:var(--sp-2,8px);padding:var(--custom)}').exact, [])
+  assert.deepEqual(scan('.a{--a:var(--b);--b:var(--a);padding:var(--a)}').exact, [])
+  assert.deepEqual(scan('.a{--a:4.0px;--b:var(--a);gap:var(--b)}').exact.map(d => d.px), ['4.0px'])
+  assert.deepEqual(scan('.a{grid-gap:8px;grid-row-gap:12px;grid-column-gap:16px;GRID-GAP:4PX}').exact.map(d => d.px), ['8px', '12px', '16px', '4PX'])
   assert.deepEqual(scan('.a{padding:calc(8px + env(safe-area-inset-top,0px)) 10px}').exact.map(d => d.px), ['8px'])
   assert.equal(scan('.a{gap:var(--sp-2);margin:0 var(--sp-3)}').tokenUses, 2)
+  assert.equal(scan('.a{gap:VAR(--sp-2);margin:0 var( --sp-3 , 12px )}').tokenUses, 2)
   assert.deepEqual(scan('/* .a{padding:8px} */ .b{gap:6px}').exact, [])
   assert.deepEqual(scan('.a{row-gap:8px;column-gap:12px;margin-inline-start:4px}').exact.map(d => d.px), ['8px', '12px', '4px'])
   assert.deepEqual(scan('.a{margin:-8px}').exact.map(d => d.px), ['8px'])
   assert.deepEqual(
     spacingTokenClasses('.a .b{padding:var(--sp-2)} .c{gap:8px} .d,.e{margin:var(--sp-1)} @media (min-width:1px){.f{padding:var(--sp-3)}} /* .g{padding:var(--sp-4)} */'),
     ['a', 'b', 'd', 'e', 'f'],
+  )
+  assert.deepEqual(
+    spacingTokenClasses('.a{padding:VAR(--sp-3)} .b{margin:var( --sp-3 , 12px )} .c{gap:var(--sp-6)} .d{padding:var(--sp-22)} .e{padding:var(--x)}'),
+    ['a', 'b'],
   )
   assert.equal(usesClass('location.search', 'search'), false)
   assert.equal(usesClass('<div class="m-fps-row">', 'm-fps-row'), true)

@@ -322,7 +322,7 @@
 要徹底清掉時，順序是先離開名單、再刪檔（離開要用到金鑰檔）：
 
 1. 讓 `aegis-rs` 節點離開名單，金鑰立即作廢。`asn-bridge`、`asn-cli` 沒有離開的子命令，在 Aegis 上用節點金鑰呼叫後台的 `?action=leave`（同 [docs/skill/SKILL.md](../skill/SKILL.md) 的「離開」一節；金鑰走標準輸入，不進命令列）：
-   `sudo -u cwen0708 sh -c 'printf "x-relay-key: %s" "$(cat /home/cwen0708/.asn-rs/aegis-rs.key)" | curl -s -X POST -H @- "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay?action=leave"'`
+   `sudo -u cwen0708 sh -c 'printf "x-relay-key: %s" "$(cat /home/cwen0708/.asn-rs/aegis-rs.key)" | curl -s -X POST -H @- "https://relay.myasn.app?action=leave"'`
    回 `{"ok":true}` 才往下做。
 2. 刪 `/etc/systemd/system/asn-bridge-shadow.service`、`~/asn-bridge`、`~/.asn-rs`。
 
@@ -346,7 +346,7 @@ Type=simple
 User=cwen0708
 # 沿用舊單元的環境變數（舊名 IRORI_* 由程式相容），切換時不必改白名單
 Environment=ASN_RELAY_ID=aegis
-Environment=ASN_RELAY_URL=https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay
+Environment=ASN_RELAY_URL=https://relay.myasn.app
 Environment=IRORI_AEGIS_ALLOW=aegis,xiao-liang,xiao-yin,xiao-mu,hen,li-li,xiao-hui,xiao-wen,xiao-zhen,xi-xu
 # 金鑰仍放 ~/.irori-relay/aegis.key（chmod 600）；需要時用 ASN_HOME 明指，單元檔裡不放金鑰
 Environment=ASN_HOME=/home/cwen0708/.irori-relay

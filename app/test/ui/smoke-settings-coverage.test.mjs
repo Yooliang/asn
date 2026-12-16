@@ -9,7 +9,7 @@ import { SETTING_CATS } from '../../ui/lib/settings/settings-cats.mjs'
 import { SCENARIOS, SET_SCENARIOS, SET_STATE_GAPS, SET_STATE_MATRIX, injectSource, probeKind, probeSource, tableFor } from '../smoke/smoke-lib.mjs'
 
 const SKINS = ['aero', 'modern', 'line']
-const PHONE_360 = ['look', 'update', 'notify', 'about']
+const PHONE_360 = ['look', 'update', 'notify', 'notices', 'about']
 const STATES = ['empty', 'error', 'busy']
 const STATE_CATS = ['devices', 'accounts', 'cloud']
 const byName = new Map(SCENARIOS.map(s => [s.name, s]))
@@ -23,18 +23,18 @@ const stateNames = STATE_CATS.flatMap(c => STATES.filter(st => !(`${c}:${st}` in
 const NARROW_W = 360
 const narrowNames = SETTING_CATS.flatMap(c => SKINS.map(k => `list-set-narrow-${c.key}-${k}`))
 
-test('分類來源：電腦 11 類、手機 9 類、手機的類除了舊手機頁的雲端代理都在電腦那份裡（來源改了這支要跟著看）', () => {
-  assert.equal(SETTING_CATS.length, 11)
-  assert.equal(MOBILE_SETTING_KEYS.length, 9)
+test('分類來源：電腦 12 類、手機 10 類、手機的類除了舊手機頁的雲端代理都在電腦那份裡（來源改了這支要跟著看）', () => {
+  assert.equal(SETTING_CATS.length, 12)
+  assert.equal(MOBILE_SETTING_KEYS.length, 10)
   for (const k of MOBILE_SETTING_KEYS.filter(k => k !== 'cloud')) assert.ok(deskHas(k), `手機的 ${k} 電腦那份沒有`)
   for (const k of PHONE_360) assert.ok(MOBILE_SETTING_KEYS.includes(k), `${k} 不是手機的設定類`)
   for (const k of STATE_CATS) assert.ok((deskHas(k) || k === 'cloud') && MOBILE_SETTING_KEYS.includes(k), `${k} 要有`)
 })
 
-test('覆蓋清單：每一類 × 三套外觀（電腦 900、手機 412）、手機四類再加 360，都在 SCENARIOS 裡', () => {
-  assert.equal(deskNames.length, 33)
-  assert.equal(phoneNames.length, 27)
-  assert.equal(phone360.length, 4)
+test('覆蓋清單：每一類 × 三套外觀（電腦 900、手機 412）、手機五類再加 360，都在 SCENARIOS 裡', () => {
+  assert.equal(deskNames.length, 36)
+  assert.equal(phoneNames.length, 30)
+  assert.equal(phone360.length, 5)
   const missing = [...deskNames, ...phoneNames, ...phone360].filter(n => !byName.has(n))
   assert.deepEqual(missing, [], `少了這些設定頁情境：${missing.join('、')}`)
   for (const n of deskNames) { const s = byName.get(n); assert.equal(s.page, 'pages/list/list.html', n); assert.equal(s.width, 900, n); assert.equal(s.state.skin ?? 'aero', n.split('-').pop(), n) }
@@ -42,8 +42,8 @@ test('覆蓋清單：每一類 × 三套外觀（電腦 900、手機 412）、�
   for (const n of phone360) { const s = byName.get(n); assert.equal(s.page, 'pages/m/m.html', n); assert.equal(s.width, 360, n); assert.equal(s.state.skin ?? 'aero', 'aero', n) }
 })
 
-test('電腦窄版：每一類 × 三套外觀共 33 個，360 寬、整合模式、帶窄版探測；外觀取自名稱最後一段；不跟 900 寬的情境混用名稱', () => {
-  assert.equal(narrowNames.length, 33)
+test('電腦窄版：每一類 × 三套外觀共 36 個，360 寬、整合模式、帶窄版探測；外觀取自名稱最後一段；不跟 900 寬的情境混用名稱', () => {
+  assert.equal(narrowNames.length, 36)
   const missing = narrowNames.filter(n => !byName.has(n))
   assert.deepEqual(missing, [], `少了這些電腦窄版設定情境：${missing.join('、')}`)
   for (const n of narrowNames) {
@@ -59,11 +59,9 @@ test('電腦窄版：每一類 × 三套外觀共 33 個，360 寬、整合模�
     assert.equal(me.winMode, 'merged', `${n} 要是整合模式`)
     assert.equal(me.session.panel.setting, n.split('-')[3], `${n} 的存檔沒有停在那一類`)
   }
-  // 900 寬的電腦與手機情境都不帶窄版探測（窄版那一段只跑在 360 寬）
   for (const n of [...deskNames, ...phoneNames, ...phone360, ...stateNames]) assert.ok(!byName.get(n).probe.narrow, `${n} 不該帶窄版探測`)
-  // 窄版探測的內容：真的有「返回名單」「設定分頁」「設定清單那一列」三個動作，而且只有帶 narrow 的情境才有
   const withNarrow = probeSource(byName.get('list-set-narrow-me-aero').probe), without = probeSource(byName.get('list-set-me-aero').probe)
-  for (const part of ['返回名單', '從設定清單點進去後', '字被裁掉', '字被省略號截掉', '跑出視窗']) { assert.ok(withNarrow.includes(part), `窄版探測少了「${part}」`); assert.ok(!without.includes(part), `一般探測不該有「${part}」`) }
+  for (const part of ['按返回後應回到設定清單', '從設定清單點進去後', '字被裁掉', '字被省略號截掉', '跑出視窗']) { assert.ok(withNarrow.includes(part), `窄版探測少了「${part}」`); assert.ok(!without.includes(part), `一般探測不該有「${part}」`) }
 })
 
 test('多狀態：設備、帳號、雲端代理三類的每個狀態，不是有情境就是有寫明做不出來的原因（沒有第三種）', () => {

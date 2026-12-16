@@ -76,7 +76,9 @@ pub trait Driver: Send + Sync {
     fn current_model(&self) -> Option<String> {
         None
     }
-    /// 原生切換模型（不重啟、對話不斷）；不支援的驅動回錯誤
+    fn context_usage(&self) -> Option<(u64, u64)> {
+        None
+    }
     fn set_model(&self, _model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async { Err("這類工作者沒有原生的切換模型".to_string()) })
     }
@@ -326,6 +328,9 @@ impl Worker {
     }
     pub fn pid(&self) -> u32 {
         self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).map_or(0, |d| d.pid())
+    }
+    pub fn context_usage(&self) -> Option<(u64, u64)> {
+        self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).and_then(|d| d.context_usage())
     }
     pub fn status(&self) -> &'static str {
         let s = self.st.lock().unwrap();

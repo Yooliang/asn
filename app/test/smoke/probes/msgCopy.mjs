@@ -21,7 +21,12 @@ export const msgCopyProbeSource = () => `(async () => {
   if (!msg) return { ok: false, why: '找不到有程式碼區塊的那則訊息' };
   const ended = [...pane.querySelectorAll('.msg')].find(b => vis(b) && b.textContent.includes('對方結束了通話'));
   if (!ended) return { ok: false, why: '找不到只有結束通話記號的那則訊息' };
-  if (ended.querySelector('.m-act [aria-label="複製這則訊息"]')) return { ok: false, why: '沒有可見文字的訊息不該有「複製」' };
+  const rightClick = el => { const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 8, clientY: r.top + 8 })) };
+  const copyItem = () => pane.querySelector('.msg-menu-item[data-key="copy"]');
+  if (pane.querySelector('.reply-btn')) return { ok: false, why: '訊息下面不該再有「回覆」「複製」兩個字' };
+  rightClick(ended.querySelector('.m-main'));
+  await sleep(200);
+  if (pane.querySelector('.msg-menu')) return { ok: false, why: '沒有可見文字的訊息不該叫得出選單' };
   const codeBtn = msg.querySelector('.md-pre .md-copy');
   if (!codeBtn || !vis(codeBtn)) return { ok: false, why: '程式碼區塊右上角沒有看得到的複製鈕' };
   const pre = msg.querySelector('.md-pre pre');
@@ -30,10 +35,10 @@ export const msgCopyProbeSource = () => `(async () => {
   codeBtn.click();
   await sleep(200);
   if (copied[0] !== ${JSON.stringify(COMMAND)}) return { ok: false, why: '程式碼區塊複製到的內容不對：' + JSON.stringify(copied[0]) };
-  msg.querySelector('.m-body p').click();
+  rightClick(msg.querySelector('.m-body p'));
   await sleep(200);
-  const whole = msg.querySelector('.m-act [aria-label="複製這則訊息"]');
-  if (!whole || !vis(whole) || whole.textContent.trim() !== '複製') return { ok: false, why: '點訊息後動作列沒有看得到的「複製」' };
+  const whole = copyItem();
+  if (!whole || !vis(whole) || whole.textContent.trim() !== '複製') return { ok: false, why: '對訊息按右鍵沒有看得到的「複製」' };
   whole.click();
   await sleep(200);
   if (copied[1] !== ${JSON.stringify(REPLY)}) return { ok: false, why: '整則複製到的內容不對：' + JSON.stringify(copied[1]) };
@@ -41,7 +46,15 @@ export const msgCopyProbeSource = () => `(async () => {
   const bar = pane.querySelector('.typing');
   if (!bar) return { ok: false, why: '找不到對話底部那一條' };
   bar.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true, pointerType: 'mouse' }));
-  whole.focus();
+  const para = msg.querySelector('.m-body p');
+  const pr = para.getBoundingClientRect();
+  rightClick(para);
+  await sleep(200);
+  const menu = pane.querySelector('.msg-menu');
+  const mr = menu?.getBoundingClientRect();
+  if (!mr || mr.left < 0 || mr.top < 0 || mr.right > innerWidth + 1 || mr.bottom > innerHeight + 1) return { ok: false, why: '右鍵選單沒有整個在視窗裡' };
+  const nearX = Math.min(Math.abs(mr.left - pr.left - 8), Math.abs(mr.right - pr.left - 8)), nearY = Math.min(Math.abs(mr.top - pr.top - 8), Math.abs(mr.bottom - pr.top - 8));
+  if (nearX > 2 || nearY > 2) return { ok: false, why: '右鍵選單沒有開在游標旁：差 ' + Math.round(nearX) + ',' + Math.round(nearY) };
   ${OK_CATCH_END_JS}`
 
 export default {

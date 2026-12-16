@@ -25,12 +25,13 @@ export const SET_STATE_GAPS = {
   'devices:busy': '設備頁的清單、已記住的電腦、帳號回報都在背景讀，讀的時候畫面照舊顯示現有清單、沒有讀取中的樣子；讓它們永遠不回，截圖和「有資料」一樣（量過），不是獨立的狀態',
   'accounts:busy': '帳號頁讀額度與帳號庫時沒有讀取中的樣子，畫面和「錯誤」逐像素相同（電腦與手機都量過）：這個頁面把「還沒讀到」和「讀失敗」畫成同一個畫面',
 }
-export const SET_PHONE_360 = ['look', 'update', 'notify', 'about']
+export const SET_PHONE_360 = ['look', 'update', 'notify', 'notices', 'about']
+const NOTICE_WANT = ['終端服務中斷與接回', '換班接手等太久', '不能調整']
 const SET_WANT_DESK = {
-  me: ['我的名字'], devices: ['運作中', '＋雲端代理'], accounts: ['Claude'], advanced: ['Claude', '換帳號、交接、提示、外掛', '與 ASN 互通'], look: ['復古 Aero', '清新 Bubble', '分組依'], notify: ['通知聲音', '念出訊息的聲音', '語音辨識模型'],
+  me: ['我的名字'], devices: ['運作中', '＋雲端代理'], accounts: ['Claude'], advanced: ['Claude', '換帳號、交接、提示、外掛', '與 ASN 互通'], look: ['復古 Aero', '清新 Bubble', '分組依'], notify: ['通知聲音', '念出訊息的聲音', '語音辨識模型'], notices: NOTICE_WANT,
   window: ['關閉視窗時'], launch: ['別的設備一小時最多替這台開'], usage: ['重新整理'], update: ['自動檢查更新'], about: ['隱私權政策'],
 }
-const SET_WANT_PHONE = { me: ['我的名字'], devices: ['運作中'], accounts: ['Claude'], advanced: ['Claude', '換帳號、交接、提示、外掛', '與 ASN 互通'], cloud: ['邀請雲端代理'], look: ['復古 Aero', '現代 Flat', '清新 Bubble'], notify: ['收到新訊息時輕輕震一下', '念出訊息的聲音', '收到新訊息自動念', '語音輸入的語言'], update: ['版本紀錄'], about: ['隱私權政策'] }
+const SET_WANT_PHONE = { me: ['我的名字'], devices: ['運作中'], accounts: ['Claude'], advanced: ['Claude', '換帳號、交接、提示、外掛', '與 ASN 互通'], cloud: ['邀請雲端代理'], look: ['復古 Aero', '現代 Flat', '清新 Bubble'], notify: ['收到新訊息時輕輕震一下', '念出訊息的聲音', '收到新訊息自動念', '語音輸入的語言'], notices: NOTICE_WANT, update: ['版本紀錄'], about: ['隱私權政策'] }
 const SET_WANT_STATE = {
   'desk:devices': { empty: ['運作中'], error: ['運作中'] },
   'desk:accounts': { empty: ['還沒有帳號', '＋一般設備', '＋雲端代理'], error: ['現在讀不到帳號列表'] },
@@ -137,6 +138,14 @@ export const setPageProbeSource = ({ skin = 'aero', mode, key, heading, want = [
       if (!root) await sleep(100);
     }
     if (!root) return { ok: false, why: '內頁標題沒有出現「' + heading + '」：' + [...document.querySelectorAll('#app.m .m-fourth .m-title')].map(e => e.textContent.trim()).join('／') };
+  } else if (${JSON.stringify(narrow)}) {
+    for (let i = 0; i < 80 && !root; i++) {
+      const host = document.querySelector('#app.win .list-pane .nf-host');
+      const lit = (document.querySelector('#app.win .list-pane .m-tabs button.on span')?.textContent ?? '').trim();
+      if (host?.querySelector('.panel-set') && lit === rowName) root = host;
+      if (!root) await sleep(100);
+    }
+    if (!root) return { ok: false, why: '窄版沒有落在「' + rowName + '」那一頁' };
   } else {
     for (let i = 0; i < 80 && !root; i++) {
       // #1864：所有設定分類的頁內標題，在復古外觀都用樣式收起（標題在分頁標籤），元素還在，所以不要求看得見；現代與 LINE 沒有分頁標籤，照舊看得見（下面依外觀斷言）
@@ -146,7 +155,7 @@ export const setPageProbeSource = ({ skin = 'aero', mode, key, heading, want = [
     }
     if (!root) return { ok: false, why: '分類標題沒有出現「' + heading + '」：' + [...document.querySelectorAll('#app.win .panel-h')].map(e => e.textContent.trim()).join('／') };
   }
-  if (mode === 'desk') {
+  if (mode === 'desk' && !${JSON.stringify(narrow)}) {
     const h = root.querySelector('.panel-h');
     const shown = h ? getComputedStyle(h).display : 'none';
     if (skin === 'aero' && shown !== 'none') return { ok: false, why: '復古外觀「' + key + '」頁內標題應收起（分頁標籤已寫），但 display 是 ' + shown };

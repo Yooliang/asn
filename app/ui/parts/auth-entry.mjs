@@ -13,7 +13,7 @@ export const AsnAuthEntry = {
       const e = entry.value
       const pick = { node: props.dev.key, label: props.dev.label, account: props.kind === 'row' ? props.account?.email ?? '' : '', route: e.route }
       emit('authorize', pick)
-      props.api?.authorize?.(pick)
+      if (e.route !== 'local') props.api?.authorize?.(pick)
     }
     return { entry, press }
   },

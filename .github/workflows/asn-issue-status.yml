@@ -5,6 +5,8 @@ on:
     branches: [main]
   issues:
     types: [labeled, closed]
+  schedule:
+    - cron: '17 * * * *'
 
 permissions:
   contents: read
@@ -59,4 +61,33 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: closed
           ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: node .github/scripts/issue-status.mjs
+
+  verify-labeled:
+    if: ${{ github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == '狀態-等驗收' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: 掛上等驗收時指定非作者的驗收人
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: verify-labeled
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: node .github/scripts/issue-status.mjs
+
+  verify-patrol:
+    if: ${{ github.event_name == 'schedule' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: 每小時巡檢等驗收的單，滿 4 小時提醒、滿 6 小時換人
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: verify-patrol
         run: node .github/scripts/issue-status.mjs

@@ -26,13 +26,14 @@ def parse_public_config(text):
     relay = values.get("RELAY_URL", "")
     anon = values.get("ANON_KEY", "")
     host = urllib.parse.urlparse(relay).hostname or ""
-    if not anon or not host.endswith(".supabase.co"):
+    if not anon or not (host.endswith(".supabase.co") or host == "relay.myasn.app"):
         raise RuntimeError("public config missing relay/anon")
     return host, anon
 
 
 def public_config(config):
     request = urllib.request.Request(config.public_config_url)
+    request.add_header("User-Agent", asn.USER_AGENT)
     with urllib.request.build_opener(asn.NoRedirect()).open(request, timeout=15) as response:
         text = response.read().decode("utf-8")
     return parse_public_config(text)
@@ -118,7 +119,8 @@ class Doorbell:
                 sock = socket.create_connection((proxy.hostname, proxy.port), timeout=10)
                 sock.sendall(
                     f"CONNECT {self.host}:443 HTTP/1.1\r\n"
-                    f"Host: {self.host}:443\r\nProxy-Connection: Keep-Alive\r\n\r\n".encode()
+                    f"Host: {self.host}:443\r\nProxy-Connection: Keep-Alive\r\n"
+                    f"User-Agent: {asn.USER_AGENT}\r\n\r\n".encode()
                 )
                 buf = b""
                 while b"\r\n\r\n" not in buf:
@@ -141,6 +143,7 @@ class Doorbell:
         self.sock.sendall((
             f"GET {path} HTTP/1.1\r\nHost: {self.host}\r\n"
             "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+            f"User-Agent: {asn.USER_AGENT}\r\n"
             f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
         ).encode())
         buf = self.pending

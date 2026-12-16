@@ -103,6 +103,43 @@ class ConfigTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 asn.load_config(env={}, config_path=path)
 
+    def test_4528_default_and_stored_legacy_relay_url_migrate(self):
+        self.assertEqual("https://relay.myasn.app", asn.load_config(env={}).relay_url)
+        legacy = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            config = asn.load_config(env={"ASN_RELAY_URL": " " + legacy + "/ "})
+        self.assertEqual("https://relay.myasn.app", config.relay_url)
+        self.assertIn("relay.myasn.app", err.getvalue())
+        asn._migration_notice_printed = False
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            for variant in ("HTTPS://ETCCGMKROSBZPLTUDLGT.SUPABASE.CO/functions/v1/relay",
+                            legacy + "?x=1", legacy + "#top",
+                            legacy.replace(".co/", ".co:443/")):
+                self.assertEqual("https://relay.myasn.app", asn.load_config(
+                    env={"ASN_RELAY_URL": variant}).relay_url, variant)
+        self.assertEqual(1, err.getvalue().count("舊預設收發室網址已改用"),
+                         "同一個程序遷移說明只印一次")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "config.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"relay_url": legacy.upper().replace("FUNCTIONS/V1/RELAY", "functions/v1/relay")}, f)
+            asn._migration_notice_printed = False
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual("https://relay.myasn.app",
+                                 asn.load_config(env={}, config_path=path).relay_url)
+            self.assertIn("舊預設收發室網址已改用 https://relay.myasn.app", err.getvalue(),
+                          "設定檔路徑遷移也要印說明")
+        for custom in ("https://other.supabase.co/functions/v1/relay",
+                       "https://relay.myasn.app/v1/relay",
+                       legacy + "/extra",
+                       legacy.replace("https://", "https://user@"),
+                       legacy.replace(".co/", ".co:8443/")):
+            self.assertEqual(custom, asn.load_config(
+                env={"ASN_RELAY_URL": custom}).relay_url)
+
     def test_relay_url_must_be_https(self):
         with self.assertRaises(ValueError):
             asn.load_config(env={"ASN_RELAY_URL": "http://example.com/relay"})
@@ -116,6 +153,49 @@ class CredentialTest(unittest.TestCase):
         request = asn.build_request("whoami", config, env={"ASN_RELAY_KEY": "test-key-value"})
         self.assertEqual("test-key-value", request.get_header("X-relay-key"))
         self.assertNotIn("test-key-value", request.full_url)
+
+    def test_4701_every_python_request_carries_custom_user_agent(self):
+        config = asn.load_config(env={})
+        request = asn.build_request("whoami", config, env={"ASN_RELAY_KEY": "test-key-value"})
+        self.assertEqual("asn-client/1", request.get_header("User-agent"))
+        seen = {}
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.return_value = (
+            b'export const RELAY_URL = "https://relay.myasn.app"\n'
+            b'export const ANON_KEY = "public-anon"\n')
+        opener = mock.MagicMock()
+        def capture(req, timeout=None):
+            seen["ua"] = req.get_header("User-agent")
+            return response
+        opener.open.side_effect = capture
+        with mock.patch.object(bell_poll.urllib.request, "build_opener", return_value=opener):
+            host, anon = bell_poll.public_config(config)
+        self.assertEqual(("relay.myasn.app", "public-anon"), (host, anon))
+        self.assertEqual("asn-client/1", seen["ua"])
+
+    def test_4701_doorbell_socket_requests_carry_custom_user_agent(self):
+        sent = []
+        raw = mock.MagicMock()
+        raw.recv.return_value = b"HTTP/1.1 200 Connection Established\r\n\r\n"
+        raw.sendall.side_effect = sent.append
+        wrapped = mock.MagicMock()
+        wrapped.recv.return_value = b"HTTP/1.1 101 Switching Protocols\r\n\r\n"
+        wrapped.sendall.side_effect = sent.append
+        context = mock.MagicMock()
+        context.wrap_socket.return_value = wrapped
+        door = bell_poll.Doorbell("relay.myasn.app", "anon", "topic")
+        with mock.patch.dict(bell_poll.os.environ, {"https_proxy": "http://127.0.0.1:8080"}), \
+                mock.patch.object(bell_poll.socket, "create_connection", return_value=raw), \
+                mock.patch.object(bell_poll.ssl, "create_default_context", return_value=context), \
+                mock.patch.object(door, "send_json"), \
+                mock.patch.object(door, "recv_json",
+                                  return_value={"event": "phx_reply", "payload": {"status": "ok"}}):
+            door.connect()
+        self.assertEqual(2, len(sent))
+        self.assertTrue(sent[0].startswith(b"CONNECT relay.myasn.app:443"))
+        self.assertIn(b"User-Agent: asn-client/1\r\n", sent[0])
+        self.assertTrue(sent[1].startswith(b"GET /realtime/v1/websocket"))
+        self.assertIn(b"User-Agent: asn-client/1\r\n", sent[1])
 
     def test_missing_credential_is_a_clear_error(self):
         config = asn.load_config(env={})
@@ -250,6 +330,51 @@ class PresenceTest(unittest.TestCase):
             self.assertEqual("審查 PR・免費週額度已用 36%", agent["detail"])
 
 
+class AttachmentTest(unittest.TestCase):
+    def upload(self, upload_url, relay_url="https://relay.myasn.app"):
+        config = asn.load_config(env={"ASN_RELAY_URL": relay_url})
+        calls = []
+        def fake_api(action, method="GET", body=None, query="", config=None):
+            calls.append(action)
+            if action == "attach_init":
+                return 200, {"id": "att-1", "upload_url": upload_url}
+            return 200, {"ok": True}
+        response = mock.MagicMock(status=200)
+        opener = mock.MagicMock()
+        opener.open.return_value.__enter__.return_value = response
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "photo.webp")
+            with open(path, "wb") as f:
+                f.write(b"RIFF\x04\x00\x00\x00WEBP")
+            with mock.patch.object(asn, "api", side_effect=fake_api), \
+                    mock.patch.object(asn.urllib.request, "build_opener",
+                                      return_value=opener):
+                result = asn.upload_attachments([path], config)
+        return result, calls, opener.open.call_args.args[0]
+
+    def test_4654_official_signed_upload_url_is_allowed(self):
+        for url in (
+                "https://etccgmkrosbzpltudlgt.supabase.co/storage/v1/upload/sign/x?token=t",
+                "https://etccgmkrosbzpltudlgt.supabase.co:443/storage/v1/upload/sign/x",
+                "https://relay.myasn.app/upload/x"):
+            with self.subTest(url=url):
+                (ids, labels), calls, put = self.upload(url)
+                self.assertEqual("asn-client/1", put.get_header("User-agent"))
+                self.assertEqual(["att-1"], ids)
+                self.assertEqual(["attach_init", "attach_commit"], calls)
+
+    def test_4654_unofficial_or_insecure_upload_url_is_refused(self):
+        for url in (
+                "https://evil.example.com/upload/x",
+                "https://other.supabase.co/storage/v1/upload/sign/x",
+                "http://etccgmkrosbzpltudlgt.supabase.co/storage/v1/upload/sign/x",
+                "https://etccgmkrosbzpltudlgt.supabase.co:8443/storage/v1/upload/sign/x",
+                "https://relay.myasn.app:8443/upload/x"):
+            with self.subTest(url=url):
+                with self.assertRaisesRegex(ValueError, "attach_init_failed"):
+                    self.upload(url)
+
+
 class BellTest(unittest.TestCase):
     def bell(self, kind):
         return {"event": "broadcast",
@@ -267,6 +392,10 @@ class BellTest(unittest.TestCase):
         host, anon = bell_poll.parse_public_config(text)
         self.assertEqual("abc.supabase.co", host)
         self.assertEqual("public-anon", anon)
+        host, anon = bell_poll.parse_public_config(
+            'export const RELAY_URL = "https://relay.myasn.app"\n'
+            'export const ANON_KEY = "public-anon"\n')
+        self.assertEqual("relay.myasn.app", host)
         with self.assertRaises(RuntimeError):
             bell_poll.parse_public_config('export const RELAY_URL = "https://x.example.com/r"')
 

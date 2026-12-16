@@ -242,6 +242,27 @@ class AsnBridge(private val activity: MainActivity) {
       false
     }
   }
+  @JavascriptInterface fun shareText(text: String): String {
+    val task = FutureTask(Callable<String> {
+      try {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        activity.startActivity(Intent.createChooser(send, null))
+        ExportedItem.OK_JSON
+      } catch (e: Exception) {
+        warn("叫出分享面板失敗", e)
+        ExportedItem.failureJson(ExportedItem.FAILED, ExportedItem.safeDetail(e))
+      }
+    })
+    activity.runOnUiThread(task)
+    return try {
+      task.get(OPEN_WAIT_SECONDS, TimeUnit.SECONDS)
+    } catch (e: Exception) {
+      if (e is InterruptedException) Thread.currentThread().interrupt()
+      task.cancel(false)
+      warn("等主執行緒叫出分享面板沒等到結果", e)
+      ExportedItem.failureJson(ExportedItem.FAILED, ExportedItem.safeDetail(e))
+    }
+  }
   @JavascriptInterface fun callStopListen() = activity.callVoice.stopListen()
   @JavascriptInterface fun callSpeak(id: String, text: String) = activity.callVoice.speak(id, text)
   @JavascriptInterface fun callStopSpeak() = activity.callVoice.stopSpeak()
