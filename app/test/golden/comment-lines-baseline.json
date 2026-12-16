@@ -2061,7 +2061,7 @@
     "release/site_record_check.mjs": 19,
     "release/site_record_platforms.mjs": 16,
     "release/site_verify_online.mjs": 4,
-    "release/tag_check.mjs": 12,
+    "release/tag_check.mjs": 11,
     "release/verify_online.mjs": 19,
     "release/verify_sig.mjs": 25,
     "release/verify_wezterm_linux_pins.mjs": 7,
