@@ -83,7 +83,7 @@ test('窄的時候整排不換行、平均排成一列（用面板寬度判斷�
   const css = styleCss()
   assert.match(css, /\.dv-dev\{container-type:inline-size\}/)
   assert.match(css, /\.dv-tabs\{display:flex;align-items:center;flex-wrap:nowrap;/)
-  assert.match(css, /@container \(max-width:480px\)\{[^\n]*\.dv-tabs\{gap:4px\}\.dv-tabs \.asn-btn\{flex:1 1 auto;min-width:0\}/)
+  assert.match(css, /@container \(max-width:480px\)\{[^\n]*\.dv-tabs\{gap:var\(--sp-1\)\}\.dv-tabs \.asn-btn\{flex:1 1 auto;min-width:0\}/)
 })
 
 test('危險鈕：永久移除用共用按鈕的危險狀態', () => {
