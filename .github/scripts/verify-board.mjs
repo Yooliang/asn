@@ -32,7 +32,7 @@ export function remainingText(at, now) {
 export function verifyRows(issues, now = Date.now()) {
   const byName = new Map()
   for (const issue of issues ?? []) {
-    if (!issue || issue.pull_request || issue.state !== 'open') continue
+    if (!issue || issue.pull_request || String(issue.state ?? '').toLowerCase() !== 'open') continue
     if (!labelNames(issue).includes(LABEL_VERIFY)) continue
     const assigned = assignedOf(issue)
     if (!assigned) continue
@@ -56,6 +56,7 @@ export function fetchIssues(run) {
   const listed = JSON.parse(run(['issue', 'list', '--state', 'open', '--label', LABEL_VERIFY, '--limit', '200', '--json', 'number,state,labels']))
   return listed.map(issue => ({
     ...issue,
+    state: String(issue.state ?? '').toLowerCase(),
     comments: JSON.parse(run(['api', `repos/{owner}/{repo}/issues/${issue.number}/comments?per_page=100`])),
   }))
 }
