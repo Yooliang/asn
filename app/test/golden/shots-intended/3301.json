@@ -1,0 +1,15 @@
+{
+  "reason": "#3301 外觀頁名單區新增「組的先後」上下鈕列，設定外觀情境畫面與舊版一定不同",
+  "scenarios": [
+    "list-set-look-aero",
+    "list-set-look-line",
+    "list-set-look-modern",
+    "list-set-narrow-look-aero",
+    "list-set-narrow-look-line",
+    "list-set-narrow-look-modern",
+    "list-390-settings-aero",
+    "list-390-settings-line",
+    "list-390-settings-modern",
+    "list-line-settings"
+  ]
+}
