@@ -68,22 +68,7 @@
         <div class="av-note" v-if="avMsg" role="status">{{ avMsg }}</div>
       </div>
     </div>
-    <relogin-bar variant="desk" :show="reloginBar.show" @login="goLogin" @dismiss="dismissReloginBar"></relogin-bar>
-    <asn-note v-if="reloginBar.notSavedShow" kind="warn" banner><template #action><asn-button level="text" @click="goLogin">{{ LOGIN_NOT_SAVED_ACTION }}</asn-button><asn-button level="text" @click="dismissNotSaved">{{ LOGIN_NOT_SAVED_DISMISS }}</asn-button></template>{{ LOGIN_NOT_SAVED_TEXT }}</asn-note>
-    <roster-fail-bar :show="rosterFail.show" :retrying="rosterFail.retrying" @retry="retryRoster"></roster-fail-bar>
-    <sys-alert-bar :show="sysAlert.show" :retrying="sysAlert.retrying" @retry="retrySysAlert"></sys-alert-bar>
-    <partner-sync-bar :show="partnerSync.show" :retrying="partnerSync.retrying" :directory="partnerSync.directory" @retry="retryPartnerSync" @open-log="openLaunchLogFolder"></partner-sync-bar>
     <asn-banner-host></asn-banner-host>
-    <div class="upd-bar" v-if="upd.phase !== 'idle'" role="status" :class="{ failed: upd.phase === 'failed', dl: upd.phase === 'installing' }">
-      <span class="upd-text" v-if="upd.phase === 'available'">{{ updateNoticeText(upd.info) }}</span>
-      <div class="upd-prog" v-else-if="upd.phase === 'installing'" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="progressPct(upd.done, upd.total) ?? undefined" :aria-valuetext="progressText(upd.done, upd.total)">
-        <div class="upd-fill" :style="{ width: (progressPct(upd.done, upd.total) ?? 0) + '%' }"></div>
-        <span class="upd-text">{{ progressText(upd.done, upd.total) }}</span>
-      </div>
-      <span class="upd-text" v-else>更新失敗：{{ upd.error }}</span>
-      <button class="aero-btn upd-btn" type="button" v-if="upd.phase !== 'installing'" @click.stop="installUpdate">{{ upd.phase === 'failed' ? '重試' : '更新' }}</button>
-    </div>
-    <!-- 四個大分頁（0.2.18，和手機同樣的字、同樣的順序）：夥伴／對話／設定／通知（#1429）。左邊直排的設備頁籤只在「夥伴」裡 -->
     <nav class="top-tabs" role="tablist" aria-label="大分頁" v-if="paneOnly === ''">
       <button v-for="t in (skin === 'line' ? TOP_TABS_LINE : TOP_TABS)" :key="t.key" class="ttab" :class="['ttab-' + t.key, { on: topShown === t.key }]" type="button" role="tab" :aria-selected="topShown === t.key" :aria-label="(t.key === 'notice' && fourthLabel ? fourthLabel : t.label) + (t.key === 'notice' && noticeUnreadN ? '（' + noticeUnreadN + ' 則未讀）' : '')" :title="skin === 'line' ? t.label : null" @click="pickTop(t.key)">
         <line-icon class="ttab-ic" v-if="skin === 'line'" :name="t.key" :size="22"></line-icon>

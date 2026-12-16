@@ -48,7 +48,7 @@ export function createNotify({ table = MESSAGES, thresholds = D_THRESHOLDS, sink
     const eff = effectivePriority(row, adjust)
     if (eff < 0) { log('[ASN] 通知：使用者已調低到不通知', key); return { ok: true, shown: [], wroteD: false, muted: true } }
     const friendId = typeof ctx.friendId === 'string' ? ctx.friendId : ''
-    const msg = { key, group: groupOf(row, ctx), tone: row.tone ?? '', record: ctx.record !== undefined ? ctx.record : row.record, tail: typeof ctx.tail === 'string' ? ctx.tail : '', look: ctx.look, text: filled.text, level: row.level, priority: eff, seconds: noticeSeconds(row, filled.text), friendId, rid: ctx.rid, action: row.action ?? '', onAction: ctx.onAction ?? (row.action === ACK_ACTION ? () => withdraw(key, ctx) : undefined) }
+    const msg = { key, group: groupOf(row, ctx), tone: row.tone ?? '', record: ctx.record !== undefined ? ctx.record : row.record, tail: typeof ctx.tail === 'string' ? ctx.tail : '', look: ctx.look, text: filled.text, level: row.level, priority: eff, seconds: noticeSeconds(row, filled.text), friendId, rid: ctx.rid, action: row.action ?? '', actionBusy: row.actionBusy ?? '', busy: ctx.busy === true, onClose: ctx.onClose, onAction: ctx.onAction ?? (row.action === ACK_ACTION ? () => withdraw(key, ctx) : undefined) }
     const shown = []
     const away = !foreground()
     const stays = row.seconds === 0
@@ -60,7 +60,7 @@ export function createNotify({ table = MESSAGES, thresholds = D_THRESHOLDS, sink
     }
     for (const p of row.also) if (seen(p, msg, ctx)) { sink(p, ctx).show(msg, ctx); shown.push(p) }
     let wroteD = false
-    if (enterD(row, thresholds, eff) && sink('D')?.write) {
+    if (ctx.quiet !== true && enterD(row, thresholds, eff) && sink('D')?.write) {
       const dkey = [key, friendId, msg.text].join('\x00')
       const prev = dEntries.get(dkey)
       const entry = { dkey, key, text: msg.text, level: row.level, priority: eff, friendId, at: now(), count: (prev?.count ?? 0) + 1, ended: false }

@@ -1,45 +1,21 @@
-import { AsnButton } from '../core/ui-kit.mjs'
 import { isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { ROOM_LOAD_FAIL_TEXT } from '../mobile/mobile-rooms.mjs'
-import { RELOGIN_BAR_ACTION, RELOGIN_BAR_DISMISS, RELOGIN_BAR_HINT, RELOGIN_BAR_TEXT, showReloginBar } from './login.mjs'
+import { RELOGIN_BAR_TEXT, showReloginBar } from './login.mjs'
 
-/** 後台（Rust）在登入被清掉時發的事件；字串要和 src-tauri/src/accounts/auth_notice.rs 的 AUTH_LOST_EVENT 一樣 */
 export const AUTH_LOST_EVENT = 'auth-signed-out'
 
-/** 這台是電腦或手機：只換「這台電腦」的稱呼，其餘文字兩邊一模一樣 */
 export const reloginBarText = device => (device === 'phone' ? RELOGIN_BAR_TEXT.replace('這台電腦', '這支手機') : RELOGIN_BAR_TEXT)
 
-/** 換到新憑證卻存不下來時，視窗頂端說的一句話（電腦與手機同一句；後台狀態的 login_not_saved 為真時顯示） */
-export const LOGIN_NOT_SAVED_TEXT = '這次登入沒能保存，下次開啟需要重新登入'
-export const LOGIN_NOT_SAVED_ACTION = '重新登入'
-export const LOGIN_NOT_SAVED_DISMISS = RELOGIN_BAR_DISMISS
-
-/** 群組清單原本的位置：登入失效、只列得出這台能看到的群組時說的一句話（電腦與手機同一句） */
 export const ROOMS_NEED_LOGIN_TEXT = '需要重新登入才看得到所有群組。'
-/** 群組清單原位的說明：讀不到就說讀不到，沒帶簽章（登入失效）就說要重新登入；都正常回空字串（畫面不多出任何東西） */
 export const roomsNoteText = ({ err = false, signed = true } = {}) => (err ? ROOM_LOAD_FAIL_TEXT : signed === false ? ROOMS_NEED_LOGIN_TEXT : '')
-/** 名單（夥伴列表）讀不到（連不上 ASN）時，在名單原本的位置說的一句話：電腦與手機同一句，講發生什麼事、要怎麼辦（#1808） */
 export const ROSTER_LOAD_FAIL_TEXT = '連不上 ASN，請檢查網路。'
-/** 名單還在連線中（還沒判成連不上也還沒連上）：電腦與手機同一句，不能說「沒有夥伴」或「連不上」（#1808） */
 export const ROSTER_CONNECTING_TEXT = '正在連上 ASN…'
 
-/** 群組列表的結果是不是「沒帶本人簽章」（後台只回得出這台的群組）；舊版 Rust 沒有 signed 欄位＝當作有簽章 */
 export const roomsUnsigned = r => r?.signed === false
-/** 登入已經失效（要重新登入才會好）；暫時連不上不算 */
 export const roomsLoginLost = r => r?.signed === false && (r?.reason === 'login_expired' || r?.reason === 'not_signed_in')
-/** 錯誤訊息像不像「登入失效」：後台回 401、或 Rust 回的登入已過期 */
 export const looksLikeLoginLost = e => isSignedOut(e) || /\b401\b|登入已過期|請重新登入/.test(msgOf(e))
 
-/**
- * 提醒條的狀態與觸發。觸發：收到清掉登入的事件、群組列表回報登入已失效、任何請求回 401、回到前景；平常每分鐘也看一次。
- * status：() => Promise<{signed_in}>；hub：事件中心（可晚點用 attach 給）；canSkipLogin：() => 這台有沒有節點金鑰
- * 不取得登入狀態時（取不到）就不顯示，不吵人。
- */
 export function createReloginWatch({ status, hub = null, canSkipLogin, reactive = x => x, onSignedIn = () => {} }) {
-  // notSaved：後台狀態的 login_not_saved（這次登入沒存下來）；notSavedShow：真的要顯示的那一條。
-  // 兩條橫幅同時成立時只顯示一條：「需要重新登入」成立（不管有沒有按過知道了）就藏起來這則；
-  // 這則按「知道了」只在這次啟動期間不再顯示，狀態只放在記憶體，下次開 App 狀態還在就會再出現。
-  // signedIn：最近一次查到的登入狀態（還沒查到是 false）；電腦對話裡別台的選項框要登入才問後台
   const st = reactive({ show: false, notSaved: false, notSavedShow: false, signedIn: false })
   let unsub = null
   let dismissed = false
@@ -101,22 +77,4 @@ export function createReloginWatch({ status, hub = null, canSkipLogin, reactive 
       return refresh()
     },
   }
-}
-
-export const ReloginBar = {
-  name: 'ReloginBar',
-  components: { AsnButton },
-  props: {
-    show: { type: Boolean, default: false },
-    variant: { type: String, default: 'desk' },
-  },
-  emits: ['login', 'dismiss'],
-  setup(props) {
-    return { RELOGIN_BAR_HINT, RELOGIN_BAR_ACTION, RELOGIN_BAR_DISMISS, text: () => reloginBarText(props.variant) }
-  },
-  template: `<div class="relogin-bar" :class="variant === 'phone' ? 'm-upd' : 'upd-bar'" v-if="show" role="status">
-    <span :class="variant === 'phone' ? 'm-upd-tx' : 'upd-text'" :title="RELOGIN_BAR_HINT">{{ text() }}</span>
-    <asn-button :class="variant === 'phone' ? 'm-upd-btn' : 'upd-btn'" @click.stop="$emit('dismiss')">{{ RELOGIN_BAR_DISMISS }}</asn-button>
-    <asn-button level="primary" :class="variant === 'phone' ? 'm-upd-btn' : 'upd-btn'" @click.stop="$emit('login')">{{ RELOGIN_BAR_ACTION }}</asn-button>
-  </div>`,
 }

@@ -1,11 +1,14 @@
-import { ROSTER_FAIL_TEXT, ROSTER_FAIL_ACTION } from '../roster/roster-fail-bar.mjs'
+import { ROSTER_FAIL_TEXT, ROSTER_FAIL_ACTION, ROSTER_FAIL_ACTION_BUSY } from '../roster/roster-fail-bar.mjs'
+import { LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_TEXT, RELOGIN_BAR_ACTION } from '../account/login.mjs'
+import { SYS_ALERT_TEXT, SYS_ALERT_ACTION, SYS_ALERT_ACTION_BUSY } from './sys-alert-bar.mjs'
+import { PARTNER_SYNC_TEXT, PARTNER_SYNC_ACTION, PARTNER_SYNC_ACTION_BUSY, PARTNER_DIRECTORY_TEXT, PARTNER_DIRECTORY_ACTION } from '../partner/partner-sync-bar.mjs'
 
 import { BAR_PRIORITY } from '../status/bar-status.mjs'
 import { SAVED_OK_TEXT } from '../photo/photo-inline.mjs'
 import { MEMBER_NOT_FRIEND } from '../rooms/groups.mjs'
 import { COPIED_TEXT, COPY_FAILED_TEXT } from '../chat/copy-actions.mjs'
 
-const P = Object.freeze({ ...BAR_PRIORITY, rosterFail: 60, askPending: 80 })
+const P = Object.freeze({ ...BAR_PRIORITY, rosterFail: 60, askPending: 80, relogin: 75, notSaved: 65, partnerDirectory: 59, sysAlert: 58, partnerSync: 57, updateFailed: 55, updating: 41, updateAvailable: 40 })
 
 export const PLACES = Object.freeze(['A', 'B', 'C', 'D', 'E', 'F'])
 export const PLACE_NAME = Object.freeze({ A: '視窗頂端橫幅', B: '訊息串系統訊息', C: '對話底部狀態列', D: '通知分頁', E: '選項框', F: '右下角小視窗' })
@@ -20,6 +23,8 @@ export const ADJUST_MAX = 99
 export const DANGER_MIN_PRIORITY = 80
 export const SECONDS_AUTO = 'auto'
 export const ACK_ACTION = '知道了'
+const UPDATE_ACTION = '更新'
+const UPDATE_RETRY_ACTION = '重試'
 
 const CAMERA_MISS = '打不開相機：請到手機的「設定 → 應用程式 → ASN → 權限」確認相機已允許；也可以改按「傳照片」從相簿選。'
 
@@ -245,8 +250,64 @@ export const MESSAGES = Object.freeze([
     key: 'roster_upload_failed',
     adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
     level: 'warn', priority: P.rosterFail, seconds: 0,
-    text: ROSTER_FAIL_TEXT, slots: {}, action: ROSTER_FAIL_ACTION,
+    text: ROSTER_FAIL_TEXT, slots: {}, action: ROSTER_FAIL_ACTION, actionBusy: ROSTER_FAIL_ACTION_BUSY,
     when: '這台的夥伴名單連續上傳失敗滿 5 分鐘；成功一次就撤回',
+  }),
+  Object.freeze({
+    key: 'relogin_needed',
+    adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.relogin, seconds: 0,
+    text: '{text}', slots: { text: '白話' }, action: RELOGIN_BAR_ACTION,
+    when: '這台已有節點金鑰、收發信照常，但登入掉了（或選了暫時不登入）；按 × 就先不再提，登入之後又掉才會再出現；電腦與手機各自給「這台電腦」或「這支手機」的那一句',
+  }),
+  Object.freeze({
+    key: 'login_not_saved',
+    adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.notSaved, seconds: 0,
+    text: LOGIN_NOT_SAVED_TEXT, slots: {}, action: LOGIN_NOT_SAVED_ACTION,
+    when: '換到新憑證卻存不下來；「需要重新登入」成立時不顯示這則；按 × 只在這次啟動期間不再顯示',
+  }),
+  Object.freeze({
+    key: 'sys_alert_failed',
+    adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.sysAlert, seconds: 0,
+    text: SYS_ALERT_TEXT, slots: {}, action: SYS_ALERT_ACTION, actionBusy: SYS_ALERT_ACTION_BUSY,
+    when: '自動發佈的告警沒能送到群組（後台不接受或試了 24 小時都沒寄成）；只有設了群組的那台電腦會出現；恢復就撤回',
+  }),
+  Object.freeze({
+    key: 'partner_sync_failed',
+    adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.partnerSync, seconds: 0,
+    text: PARTNER_SYNC_TEXT, slots: {}, action: PARTNER_SYNC_ACTION, actionBusy: PARTNER_SYNC_ACTION_BUSY,
+    when: '夥伴資料連續同步失敗滿 30 分鐘；成功一次就撤回；只有電腦版有',
+  }),
+  Object.freeze({
+    key: 'partner_directory_failed',
+    adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.partnerDirectory, seconds: 0,
+    text: PARTNER_DIRECTORY_TEXT, slots: {}, action: PARTNER_DIRECTORY_ACTION,
+    when: '夥伴資料檔一直讀不成、收信暫停；按鈕開記錄資料夾；只有電腦版有',
+  }),
+  Object.freeze({
+    key: 'update_available',
+    adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
+    level: 'info', priority: P.updateAvailable, seconds: 0,
+    text: '{text}', slots: { text: '白話' }, action: UPDATE_ACTION,
+    when: '有新版本；按「更新」才下載安裝；只有能自己更新的版本會出現',
+  }),
+  Object.freeze({
+    key: 'update_running',
+    adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
+    level: 'info', priority: P.updating, seconds: 0,
+    text: '{text}', slots: { text: '白話' },
+    when: '正在下載與安裝新版；文字寫目前進度；做完或失敗就換成別的列',
+  }),
+  Object.freeze({
+    key: 'update_failed',
+    adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.updateFailed, seconds: 0,
+    text: '更新失敗：{text}', slots: { text: '白話' }, action: UPDATE_RETRY_ACTION,
+    when: '下載或安裝新版失敗；白話原因，按「重試」再更新一次',
   }),
   Object.freeze({
     key: 'ask_pending',

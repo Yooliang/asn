@@ -11,19 +11,14 @@
   --accent:#2f7a70; --msg-st-read:#2f7a70; --msg-st-muted:#9aa0a6;
   --modern-hover:#f0eee9; --modern-me:#e3efec; --modern-them:#efeeea; --modern-soft:#d8ebe7;
   --online:#3aa76d;
-  --quota-warn:#e0a030; --quota-low:#c4463d;   /* 額度圓環／橫條：剩不到三成橘、不到一成紅（設計稿 #2698）；綠沿用 --online（#3aa76d） */
-  /* 字體以微軟正黑體為首（設計稿） */
+  --quota-warn:#e0a030; --quota-low:#c4463d;
   --font-ui:"Microsoft JhengHei UI","Microsoft JhengHei","Noto Sans TC","PingFang TC",system-ui,sans-serif;
 }
-/* 基準字級：電腦 14px、手機 15px（Aero 是 13px／16px） */
 :root[data-skin="modern"] body{font-size:14px}
 :root[data-skin="modern"] body.m-body,:root[data-skin="modern"] .chat-area.m-body{font-size:15px}
 
-/* ---------- 電腦版：視窗外框、標題列 ---------- */
 :root[data-skin="modern"] .tb:hover{background:var(--modern-hover);border-color:transparent}
 
-/* 下載中（#1526）：拿掉圓角卡片，只留一條直角進度條；左右內距 8px 跟分頁列一樣 */
-:root[data-skin="modern"] .upd-fill{background:var(--modern-soft)}
 :root[data-skin="modern"] .ttab:hover{background:var(--modern-hover);color:var(--fg)}
 :root[data-skin="modern"] .ttab.on{margin-bottom:0;background:var(--modern-soft);color:var(--accent)}
 :root[data-skin="modern"] .rtab:hover{border-color:transparent;background:var(--modern-hover)}
@@ -37,7 +32,7 @@
 :root[data-skin="modern"] .search-in svg circle,:root[data-skin="modern"] .search-in svg path{stroke-width:1.75}
 :root[data-skin="modern"] .buddy:hover,:root[data-skin="modern"] .room-btn:hover{background:var(--modern-hover);border-color:transparent}
 
-:root[data-skin="modern"] .aero-btn:hover,:root[data-skin="modern"] .gs-btn:hover,:root[data-skin="modern"] .pane-back:hover,:root[data-skin="modern"] .upd-btn:not(.asn-btn):hover{background:var(--modern-hover)}
+:root[data-skin="modern"] .aero-btn:hover,:root[data-skin="modern"] .gs-btn:hover,:root[data-skin="modern"] .pane-back:hover{background:var(--modern-hover)}
 
 :root[data-skin="modern"] .ctab:hover{background:var(--modern-hover)}
 :root[data-skin="modern"] .ctab.on{border-color:var(--line);background:var(--panel)}
