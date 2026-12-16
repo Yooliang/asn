@@ -57,6 +57,7 @@ import { createNarrowGoto } from '../../lib/roster/narrow-goto.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
 import { launchPending, launchersPace, refreshLaunchersOnBell, replacePace, stopBeingViewed } from './launch-state.mjs'
 import { pendingHandover } from '../../lib/launch/open-wait.mjs'
+import { authWant } from '../../lib/device/auth-jump.mjs'
 import {
   buddyOpsCtx, closeRoomMenu, onBuddyMenuPick, refreshOpsCtx, roomMenu
 } from './buddy-menu.mjs'
@@ -164,15 +165,14 @@ function markNoticeOne(key) {
   if (left === 0) markAllNotices()
   else noticeView.opened = opened
 }
-// 通知上的「查看設備」等去處按鈕（#1860 H；去哪由 notice.mjs 的 noticeGoOf 決定，手機同一份規則）：新設備通知 → 設定 → 設備
-// 登入失效、夥伴要重新登入、額度（page＝acct）：電腦版的「設備與帳號」就是設定的設備頁，各台電腦的「重新登入」都在那一頁
-// 前往對話（#3083）：開那位夥伴的對話
 let deviceShownNow = () => false
 export function setDeviceShown(f) { deviceShownNow = f }
+let pickWideDevice = () => {}
+export function setWideDevicePick(f) { pickWideDevice = f }
 export const narrowGoto = createNarrowGoto({
-  hasDevice: node => deviceShownNow(node),
+  hasDevice: node => deviceShownNow(node), aim: node => { authWant().target = node }, pickWide: node => pickWideDevice(node),
   column: narrowColumn, back: () => narrowBack.back(), settled: () => narrowBack.whenSettled(), fourth: narrowFourth, st: narrowFourthSt, setSt: narrowSetSt,
-  openWide: (kind, key) => openPanel(kind, key), showNoticeTab: () => setRailTab('notice'), shown: async () => { await shellApi.showMain(); sync() },
+  openWide: (kind, key, node) => openPanel(kind, key, node), showNoticeTab: () => setRailTab('notice'), shown: async () => { await shellApi.showMain(); sync() },
 })
 export const goNotice = go => { if (go?.page === 'devices') return narrowGoto.panel('setting', 'devices'); if (go?.page === 'acct') return narrowGoto.panel('setting', 'devices', go.node); if (go?.page === 'chat') return openChat(go.friendId) }
 export async function openNoticeRow(key) {
@@ -259,7 +259,7 @@ watch(launchPending, (list, before) => {
   sync()
 })
 
-export async function openPanel(kind, key) {
+export async function openPanel(kind, key, node) {
   if (!panelItem(kind, key)) return
   if (kind === 'setting') key = normalizeCatKey(key)
   ui.panel[kind] = key
@@ -273,7 +273,7 @@ export async function openPanel(kind, key) {
   }
   const { w, h } = sizes[kind]
   await windowApi.openPanel(kind, panelTitle(kind, key), w, h)
-  emit('asn:panel', { kind, key })
+  emit('asn:panel', { kind, key, node })
 }
 export async function closePanel(kind) {
   if (ui.mode === 'merged') { Object.assign(ui, closeChatTab(ui, panelTabId(kind))); sync() }
