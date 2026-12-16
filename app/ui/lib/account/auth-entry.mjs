@@ -8,7 +8,12 @@ export const claudeStateOf = dev => [...(dev?.vendors ?? []), ...(dev?.missing ?
 
 export const authRouteOf = dev => (hasLoginPhone(dev?.caps) ? 'device' : 'legacy')
 
+export const localReloginOf = (dev, account) => dev?.self === true && dev.phone !== true && dev.cloud !== true && account?.loginFailed === true && [...(dev.vendors ?? [])].find(v => v.key === 'claude')?.relogin?.kind === 'local'
+
+export const localReloginRowOf = (dev, account) => localReloginOf(dev, account) && [...(dev.vendors ?? [])].find(v => v.key === 'claude').accounts.find(a => a.loginFailed === true)?.email === account.email
+
 export function authEntryOf(dev, { supported = true, legacy = true, account = null } = {}) {
+  if (localReloginOf(dev, account)) return { show: true, enabled: true, reason: '', route: 'local', label: ENTRY_TEXT.rowButton }
   if (!dev || dev.self === true || dev.phone === true || dev.cloud === true) return HIDDEN
   const state = claudeStateOf(dev)
   const row = account !== null
