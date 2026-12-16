@@ -3,7 +3,7 @@
 .photo{padding:0;border-width:1px;border-style:solid;border-radius:var(--radius-1);cursor:zoom-in;overflow:hidden;line-height:0}
 .photo img{display:block;max-width:220px;max-height:180px;object-fit:contain}
 .photo.gone,.photo:disabled{cursor:default}
-:root{--att-r:4px}
+:root{--att-r:var(--radius-1,4px)}
 .msg .photos{align-items:flex-start}
 .att,.att-acts-wrap{display:inline-flex;flex-direction:column;gap:var(--sp-1);max-width:100%}
 .att-acts-wrap{gap:2px}

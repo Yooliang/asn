@@ -13,12 +13,14 @@ Deno.test("app_crash_notice：POST 動作存在，只呼叫一支 RPC，參數�
   assert(code.includes('db.rpc("asn_relay_app_crash_notice", { p_node: me.id })'));
 });
 
-Deno.test("app_crash_notice：通知真的寄出了才推播，沿用夥伴在等你那一種（固定文字），收件人只由伺服器端用金鑰所屬節點查", () => {
-  const pushes = [...code.matchAll(/notifyPush\(\{.*?, fcm \}, "(\w+)", ([^)]*)\)/g)].map((m) => [m[1], m[2].trim()]);
-  assertEquals(pushes, [["waiting", "me.id, null"]]);
-  assert(code.includes('if (data?.notify === "sent") signal.background(notifyPush('), "只有 notify=sent 才推，而且放背景跑，不拖慢也不影響回應");
-  assert(code.indexOf("await ring(t)") < code.indexOf("notifyPush("), "先敲門鈴，再推播");
+Deno.test("app_crash_notice：通知真的寄出了才問資料庫要不要推，沿用夥伴在等你那一種（固定文字），收件人只由伺服器端用金鑰所屬節點查", () => {
+  const pushes = [...code.matchAll(/pushNotice\(([^)]*)\)/g)].map((m) => m[1].trim());
+  assertEquals(pushes, ["me.id"]);
+  assert(code.includes('if (data?.notify === "sent") pushNotice(me.id);'), "只有 notify=sent 才問要不要推");
+  assert(code.indexOf("await ring(t)") < code.indexOf("pushNotice("), "先敲門鈴，再推播");
+  assertEquals(code.includes("notifyPush("), false, "不自己決定推播");
   assertEquals(code.includes("p_user"), false, "不自己組收件人");
+  assert(src.includes("signal.background(pushNoticeIfDue({ rpc, fcm }, nodeId, kind, messageId));"), "推播放背景跑，不拖慢也不影響回應");
 });
 
 Deno.test("app_crash_notice：不讀請求內容、不碰 kind，錯誤碼與 outbox_bad_notice 一致", () => {

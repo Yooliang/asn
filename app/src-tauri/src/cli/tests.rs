@@ -17,6 +17,7 @@ mod inbox_tests;
 mod recv_tests;
 mod room_tests;
 mod secret_tests;
+mod send_name_tests;
 mod send_tests;
 mod site_tests;
 mod quota_chain_tests;
@@ -138,6 +139,12 @@ pub fn backend(status: u16) -> Fake {
             _ => Resp::ok(json!({"id": NEW_ID})),
         }
     })
+}
+
+pub fn no_cid(mut j: Value) -> Value {
+    let id = j.as_object_mut().and_then(|m| m.remove("client_id")).expect("寄信要帶 client_id");
+    assert!(id.as_str().is_some_and(|s| s.len() == 36), "client_id 要是 UUID：{id}");
+    j
 }
 
 pub fn read_dir_names(p: &Path) -> Vec<String> {

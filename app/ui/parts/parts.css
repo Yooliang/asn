@@ -28,16 +28,21 @@
 
 .asn-sec{box-sizing:border-box; min-width:0; max-width:calc(var(--sp-5) * 33); margin:0 0 var(--sp-4)}
 .asn-sec-title{margin:0 0 var(--sp-1); padding-bottom:var(--sp-1); border-bottom:1px solid var(--asn-line); font-size:var(--asn-fs); font-weight:700; color:var(--title-fg,var(--asn-fg))}
+.asn-sec-title.has-aside{display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--asn-gap-s)}
+.asn-sec-aside{margin-left:auto; font-size:var(--asn-fs); font-weight:400; color:var(--asn-muted)}
 .is-split > .asn-sec{padding:0 var(--sp-3)}
-.asn-notify-card.is-split{padding-top:var(--sp-3)}
+.asn-notify-card.is-split,.asn-window-set.is-split{padding-top:var(--sp-3)}
 .is-stack > .asn-sec{padding:0 var(--sp-4)}
+.asn-sec > .asn-sec-line{display:flex; flex-direction:column; align-items:flex-start; gap:var(--asn-gap-s); padding-left:calc(var(--sp-3) + 2px); font-size:var(--asn-fs)}
+.is-stack .asn-sec-line > .asn-btn{align-self:flex-end}
+.asn-sec > .asn-note.asn-note-info{padding-left:calc(var(--sp-3) + 2px)}
 
 .asn-row{display:flex; flex-wrap:wrap; align-items:center; gap:var(--asn-gap-s); min-width:0; min-height:var(--asn-hit)}
 .asn-row-label{display:flex; flex-direction:column; min-width:0; flex:0 1 auto; font-size:var(--asn-fs); overflow-wrap:anywhere}
 .asn-row-hint{font-size:var(--asn-fs-s); color:var(--asn-muted)}
 .asn-row-ctl{display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:var(--asn-gap-s); min-width:0; margin-left:auto; flex:0 1 auto}
 .asn-sec > .asn-row{min-height:max(var(--asn-hit), calc(var(--sp-5) + var(--sp-2) + 2px)); padding-left:calc(var(--sp-3) + 2px)}
-.asn-row-ctl > .asn-select{width:calc(var(--sp-5) * 9); max-width:100%}
+.asn-row-ctl > .asn-select,.asn-row-ctl > .asn-text{width:calc(var(--sp-5) * 9); max-width:100%}
 :root[data-input="touch"] .asn-row-ctl > .asn-select{width:calc(var(--sp-5) * 6)}
 .asn-sec > .asn-row.asn-sec-head{margin:0 0 var(--sp-1); padding-left:0; border-bottom:1px solid var(--asn-line)}
 .asn-sec-head > .asn-sec-title{margin:0; padding:0; border:0}
@@ -46,6 +51,7 @@
 :root[data-input="touch"] .asn-row > .asn-help{width:var(--asn-hit); height:var(--asn-hit); margin:calc((18px - var(--asn-hit)) / 2); border-width:calc((var(--asn-hit) - 18px) / 2); border-color:transparent; font-size:var(--fs-1); background-clip:padding-box; box-shadow:inset 0 0 0 1px var(--asn-line)}
 .asn-row > small, .asn-row > p{order:1; flex-basis:100%; margin:0}
 .asn-row > .asn-note.asn-note-info{order:1; box-sizing:border-box; flex-basis:100%; justify-content:flex-start; padding:var(--sp-2) var(--sp-3); border-radius:var(--asn-radius); background:var(--asn-bg-soft); font-size:var(--asn-fs); line-height:1.5}
+.asn-row > .asn-note.asn-note-warn{order:1; flex-basis:100%}
 
 .asn-toggle{display:inline-flex; align-items:center; gap:var(--asn-gap-s); min-height:var(--asn-hit); padding:0; border:0; background:transparent; font:inherit; font-size:var(--asn-fs); color:var(--asn-fg); cursor:pointer; text-align:left}
 .asn-toggle-track{flex:none; display:inline-flex; align-items:center; box-sizing:border-box; width:var(--asn-switch-w); height:var(--asn-switch-h); padding:var(--asn-switch-pad); border-radius:var(--asn-switch-radius); background:var(--asn-switch-off)}

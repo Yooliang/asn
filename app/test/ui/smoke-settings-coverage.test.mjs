@@ -59,11 +59,9 @@ test('電腦窄版：每一類 × 三套外觀共 36 個，360 寬、整合模�
     assert.equal(me.winMode, 'merged', `${n} 要是整合模式`)
     assert.equal(me.session.panel.setting, n.split('-')[3], `${n} 的存檔沒有停在那一類`)
   }
-  // 900 寬的電腦與手機情境都不帶窄版探測（窄版那一段只跑在 360 寬）
   for (const n of [...deskNames, ...phoneNames, ...phone360, ...stateNames]) assert.ok(!byName.get(n).probe.narrow, `${n} 不該帶窄版探測`)
-  // 窄版探測的內容：真的有「返回名單」「設定分頁」「設定清單那一列」三個動作，而且只有帶 narrow 的情境才有
   const withNarrow = probeSource(byName.get('list-set-narrow-me-aero').probe), without = probeSource(byName.get('list-set-me-aero').probe)
-  for (const part of ['返回名單', '從設定清單點進去後', '字被裁掉', '字被省略號截掉', '跑出視窗']) { assert.ok(withNarrow.includes(part), `窄版探測少了「${part}」`); assert.ok(!without.includes(part), `一般探測不該有「${part}」`) }
+  for (const part of ['按返回後應回到設定清單', '從設定清單點進去後', '字被裁掉', '字被省略號截掉', '跑出視窗']) { assert.ok(withNarrow.includes(part), `窄版探測少了「${part}」`); assert.ok(!without.includes(part), `一般探測不該有「${part}」`) }
 })
 
 test('多狀態：設備、帳號、雲端代理三類的每個狀態，不是有情境就是有寫明做不出來的原因（沒有第三種）', () => {
