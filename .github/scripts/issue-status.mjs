@@ -3,6 +3,7 @@ import { isMainScript } from '../../build/lib/root.mjs'
 
 export const LABEL_VERIFY = '狀態-等驗收'
 export const LABEL_FIX = '狀態-待修'
+export const LABEL_WAIT_DEVICE = '等遇到再驗'
 export const CLAIM_PREFIX = '領取-'
 export const VERIFIER_PREFIX = '驗收-'
 export const REMIND_AFTER_MS = 4 * 60 * 60 * 1000
@@ -141,6 +142,10 @@ export function verifyState(comments) {
 export function planVerify({ issue, comments = [], roster = [], workload = {}, now = Date.now(), extraAuthors = [] }) {
   if (!issue || issue.pull_request || issue.state !== 'open') return null
   if (!hasLabel(issue, LABEL_VERIFY) || hasLabel(issue, LABEL_FIX)) return null
+  if (hasLabel(issue, LABEL_WAIT_DEVICE)) {
+    const stale = verifierLabels(issue)
+    return stale.length ? { action: 'repair-label', who: null, previous: null, removeLabels: stale, notice: `這張掛了「${LABEL_WAIT_DEVICE}」，只差真機、由真機驗收清單另計，不指定驗收人、不受期限，已拿掉${stale.map(label => `「${label}」`).join('、')}。` } : null
+  }
   const { assigned, assignees, reminded, result, authorUnknown } = verifyState(comments)
   if (result && assigned && result.at >= assigned.at) return null
   const authors = authorsOf(issue, comments, roster, extraAuthors)
