@@ -13,6 +13,7 @@ export const STUCK_SCREENS = [
   { code: "question", label: "等你回答：問題", notice: { title: "夥伴在問你問題", body: "「{name}」在等你選一個答案，請到它的視窗回答。" }, hint: null, terminal: null, confirm: null },
   { code: "question_view", label: "等你回答：問題", notice: { title: "夥伴在問你問題", body: "「{name}」在等你選答案，請到它的視窗回答。" }, hint: null, terminal: null, confirm: null },
   { code: "attention", label: "需要人工確認", notice: null, hint: null, terminal: null, confirm: null },
+  { code: "switch_model", label: "等你回答：切換模型", notice: { title: "夥伴在等你回答", body: "「{name}」在問要不要切換模型，請到它的對話或視窗選。" }, hint: "它在問要不要切換模型：直接在下面的畫面選。", terminal: null, confirm: null },
   { code: "held_message", label: "等你確認：外來訊息", notice: { title: "夥伴收到外來訊息", body: "「{name}」收到一則外來訊息，等你決定要不要放行。" }, hint: "它收到一則外來訊息，在等你決定要不要放行：請用跳出的提示框，或到它自己的終端視窗處理；這裡打的字不會送出。", terminal: null, confirm: null },
   { code: "unknown", label: "停在一個認不得的畫面，要打開來看才知道。", notice: null, hint: null, terminal: null, confirm: null },
   { code: "blank", label: "視窗還沒出現畫面，可能還在啟動。", notice: null, hint: null, terminal: null, confirm: null },

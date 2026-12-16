@@ -171,6 +171,7 @@ fn full_kind(screen: &ClaudeScreen, o: &ClaudeOption) -> Option<OptionKind> {
         ClaudeScreenKind::PlanApproval if !o.label.starts_with("Yes, ") => return None,
         ClaudeScreenKind::UsageMenu | ClaudeScreenKind::TrustFolder | ClaudeScreenKind::BypassWarning | ClaudeScreenKind::OtherAccount | ClaudeScreenKind::PlanApproval => OptionKind::AllowAlways,
         ClaudeScreenKind::Attention if screen.pickable => OptionKind::Other,
+        ClaudeScreenKind::SwitchModel => OptionKind::Other,
         ClaudeScreenKind::Login if o.n == 1 && o.label == LOGIN_BUTTON => OptionKind::Other,
         _ => return None,
     })
@@ -188,6 +189,7 @@ pub fn goes_to_phone(code: &str) -> bool {
         || code == status_code(ClaudeScreenKind::OtherAccount)
         || code == status_code(ClaudeScreenKind::PlanApproval)
         || code == status_code(ClaudeScreenKind::Attention)
+        || code == status_code(ClaudeScreenKind::SwitchModel)
         || (LOGIN_ASKABLE && code == status_code(ClaudeScreenKind::Login))
 }
 
@@ -249,10 +251,9 @@ pub fn phone_text(screen: &str) -> Option<PromptText> {
     let found = classify(screen)?;
     match found.kind {
         ClaudeScreenKind::Attention if found.pickable => unknown_menu_box(screen),
+        ClaudeScreenKind::SwitchModel => unknown_menu_box(screen),
         ClaudeScreenKind::Permission => permission_text(screen),
-        // 外來訊息只顯示整理過的摘要（寄件名、前幾行），不放畫面原文
         ClaudeScreenKind::HeldMessage => Some(PromptText { text: held_phone_text(&held_view(screen)), complete: true, only_too_long: false, bind: held_bind(screen), countdown_allowed: false }),
-        // 額度選單照原文（游標不算）：選項或重置時間變了雜湊就不同，答不出去
         ClaudeScreenKind::UsageMenu => usage_menu_bind(screen).map(plain_prompt),
         ClaudeScreenKind::TrustFolder => whole_box(screen, &[TRUST_HEAD]),
         ClaudeScreenKind::BypassWarning => whole_box(screen, &[BYPASS_HEAD]),

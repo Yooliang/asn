@@ -8,31 +8,19 @@
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClaudeScreenKind {
-    /// 工具權限詢問：選單第一項是 Yes，另有一項以 No 開頭
     Permission,
-    /// 信任資料夾
     TrustFolder,
-    /// 第一次使用略過權限模式的警告。字串取自執行檔，尚未實測真實畫面；同意與否一律由本人按（#2439）
     BypassWarning,
-    /// 未登入或登入失效。只標狀態
     Login,
-    /// 額度用完。只標狀態
     UsageLimit,
-    /// 額度用完後 Claude 問「What do you want to do?」的選單（#1512）。全部選項都給本人按，
-    /// 付費類要按住（#2439）；舊版手機仍只拿得到「停下來等」「在這裡等」兩項
     UsageMenu,
-    /// 換帳號後接回舊對話時問的兩層選單（#2725）。逐字認得才算；自動選「繼續」輪得到時不當成停著（term/watch.rs）
     OtherAccount,
-    /// Claude 寫好計畫、問要不要開始做（#2439）。全文在計畫檔裡（`claude_screen/plan.rs`、`term/plan_file.rs`）
     PlanApproval,
-    /// AI 用選項框問的單選題（AskUserQuestion）：按數字鍵就送出
     Question,
-    /// 選項框，但手機不能按：多選、一次多題，或正停在自由輸入那一列
     QuestionView,
-    /// 看起來停在某個選單，但不是認得的種類：需要人工確認
     Attention,
-    /// 外來訊息確認框：只能由本人在電腦或手機的提示框上按，其他代答路徑一律不收
     HeldMessage,
+    SwitchModel,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,9 +65,10 @@ pub(crate) const BYPASS_YES: &str = "Yes, I accept";
 pub(crate) const TRUST_QUESTION: &str = "Quick safety check";
 pub(crate) const BYPASS_QUESTION: &str = "Bypass Permissions mode";
 const LOGIN_MENU: &str = "Select login method";
+const SWITCH_MODEL_TITLE: &str = "Switch model?";
+const SWITCH_MODEL_YES: &str = "Yes, switch to ";
+const SWITCH_MODEL_NO: &str = "No, go back";
 const LOGIN_EXPIRED: &str = "Please run /login";
-/// 登入失效那一行（#1512 C 收緊）：Claude Code 把錯誤掛在 ⎿ 底下，原樣是「<固定開頭> · Please run /login」。
-/// 開頭只認這幾種（字串取自 claude.exe 內嵌文字）；● 開頭的是模型自己的回覆，一律不算
 const LOGIN_ERROR_HEADS: [&str; 3] = ["Login expired", "OAuth token revoked", "API Error"];
 const LOGIN_ERROR_TAIL: &str = " · Please run /login";
 
@@ -528,6 +517,14 @@ fn judge(m: Menu, single_cursor: bool, context: &str, confirm_footer: bool) -> C
     if context.contains(LOGIN_MENU) || m.question.contains(LOGIN_MENU) {
         return screen(ClaudeScreenKind::Login, &m.question, m.options, m.cursor, None, None);
     }
+    let switch_model = m.numbered
+        && labels.len() == 2
+        && labels[0].strip_prefix(SWITCH_MODEL_YES).is_some_and(|model| !model.trim().is_empty())
+        && labels[1] == SWITCH_MODEL_NO
+        && context.lines().any(|l| l.trim() == SWITCH_MODEL_TITLE);
+    if switch_model {
+        return screen(ClaudeScreenKind::SwitchModel, &m.question, m.options, m.cursor, None, None);
+    }
     let asks = m.question.starts_with("Do you want to ") && m.question.ends_with('?');
     let yes_first = m.options.first().is_some_and(|o| o.n == 1 && o.label == "Yes");
     let deny = m.options.iter().rev().find(|o| o.label == "No" || o.label.starts_with("No,")).map(|o| o.n);
@@ -648,6 +645,8 @@ mod sensitive_tests;
 
 #[cfg(test)]
 mod unknown_menu_tests;
+#[cfg(test)]
+mod switch_model_tests;
 
 #[cfg(test)]
 mod input_tests;
