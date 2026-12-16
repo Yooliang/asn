@@ -1,10 +1,6 @@
-// 電腦對話裡的詢問清單（asn#2439）：照正在看的那位決定問誰。
-// 自己這台的夥伴問這台的程式（內容不離開這台），別台的問後台（和手機同一條、本人簽章）。
-// 回的形狀和後台清單一樣 { requests, recent }，詢問狀態（ask-session.mjs）不用分兩套。
-import { waitsChoice } from './ask-box.mjs'
+import { waitsYou } from './ask-box.mjs'
 import { resultOf } from './perm-ask.mjs'
 
-/** 送給別台之後，最多多久內持續向後台問結果 */
 export const REMOTE_WAIT_MS = 60_000
 /** 一次讀不到框不算沒了（畫面重畫的空檔） */
 export const REDRAW_MS = 4_000
@@ -57,7 +53,7 @@ export function createDeskAskApi({ friend, selfNode, local, remote, now = Date.n
     const theirs = r => r?.node === f.node && (temp ? r.launch_id === f.launchId : r.partner_id === f.partnerId)
     waiting = new Map([...waiting].filter(([, until]) => until > now()))
     let requests = [], recent = results
-    if (waiting.size || (other && (temp || waitsChoice(f) || remoteShown === f.id))) {
+    if (waiting.size || (other && (temp || waitsYou(f) || remoteShown === f.id))) {
       const raw = await remote.permReqList()
       waiting = new Map([...waiting].filter(([id]) => !resultOf(raw, id)))
       recent = [...results, ...(Array.isArray(raw?.recent) ? raw.recent : [])]
