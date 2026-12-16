@@ -122,7 +122,8 @@ test('設定與後台一致：網址、公開金鑰和 Rust 內建值相同（�
   const rs = read('app/src-tauri/src/device/identity.rs')
   assert.ok(rs.includes(`"${C.RELAY_URL}"`), '後台網址要和 identity.rs 的 DEFAULT_URL 相同')
   assert.ok(rs.includes(`"${C.ANON_KEY}"`), '公開金鑰要和 identity.rs 的 BUILTIN_ANON 相同')
-  assert.equal(C.AUTH_BASE, C.RELAY_URL.replace(/\/functions\/v1\/relay$/, ''))
+  assert.equal(C.AUTH_BASE, 'https://etccgmkrosbzpltudlgt.supabase.co', '登入與 OAuth 回呼仍走 Supabase 本身的網址，不經收發室的自家網域')
+  assert.equal(C.RELAY_URL, 'https://relay.myasn.app')
   const dl = read('app/src-tauri/src/device/device_login.rs')
   assert.ok(dl.includes(`"${C.SITE_ORIGIN}/link/"`), '主機印出的網址要指向同一個核准頁')
 })
@@ -160,7 +161,7 @@ test('腳本守門：不寫 console、不存憑證、儲存空間只放登入往
     const src = read(f)
     assert.doesNotMatch(src, /console\./, `${f} 不得寫 console（短碼以外的東西不進 log）`)
     assert.doesNotMatch(src, /localStorage|indexedDB|document\.cookie/, `${f} 不得長期存任何東西`)
-    assert.doesNotMatch(src, /https?:\/\/(?!(?:www\.)?myasn\.app|asnmessenger\.web\.app|etccgmkrosbzpltudlgt\.supabase\.co)[a-z0-9.-]+/i, `${f} 不得連到別的網站`)
+    assert.doesNotMatch(src, /https?:\/\/(?!(?:www\.)?myasn\.app|relay\.myasn\.app|asnmessenger\.web\.app|etccgmkrosbzpltudlgt\.supabase\.co)[a-z0-9.-]+/i, `${f} 不得連到別的網站`)
   }
   const ui = read('site_official/public/link/link.mjs')
   const sets = [...ui.matchAll(/sessionStorage\.setItem\(([^)]*)\)/g)].map(m => m[1])
@@ -177,7 +178,7 @@ test('主機託管設定：核准頁的 CSP 只開自己的腳本與後台一個
   const h = Object.fromEntries(rule.headers.map(x => [x.key, x.value]))
   const csp = h['Content-Security-Policy']
   assert.match(csp, /script-src 'self'(;|$)/)
-  assert.match(csp, new RegExp(`connect-src ${C.AUTH_BASE.replace(/\./g, '\\.')}(;|$| )`))
+  assert.match(csp, new RegExp(`connect-src ${C.RELAY_URL.replace(/\./g, '\\.')} ${C.AUTH_BASE.replace(/\./g, '\\.')}(;|$| )`))
   assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval|\*/)
   assert.match(csp, /frame-ancestors 'none'/)
   assert.equal(h['Referrer-Policy'], 'no-referrer')
