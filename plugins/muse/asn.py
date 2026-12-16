@@ -15,7 +15,8 @@ import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
-DEFAULT_RELAY_URL = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
+DEFAULT_RELAY_URL = "https://relay.myasn.app"
+LEGACY_RELAY_URL = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
 DEFAULT_PUBLIC_CONFIG_URL = "https://asnmessenger.web.app/link/config.mjs"
 DEFAULT_DYNAMIC_CREDENTIALS_DIR = "/opt/muse/skills/custom-connector-setup/bin"
 SECRET_CONFIG_FIELDS = {"relay_key", "api_key", "key", "token", "password", "cookie", "bell_topic"}
@@ -102,8 +103,18 @@ def load_config(env=None, config_path=None):
     if "acct_interval_secs" in values:
         values["acct_interval_secs"] = int(values["acct_interval_secs"])
     config = Config(**{k: v for k, v in values.items() if k in CONFIG_FIELDS})
+    migrated = migrate_relay_url(config.relay_url)
+    if migrated != config.relay_url:
+        print("存的舊預設收發室網址已改用 " + DEFAULT_RELAY_URL, file=sys.stderr)
+        config.relay_url = migrated
     validate_relay_url(config.relay_url)
     return config
+
+
+def migrate_relay_url(url):
+    if isinstance(url, str) and url.strip().rstrip("/") == LEGACY_RELAY_URL:
+        return DEFAULT_RELAY_URL
+    return url
 
 
 def validate_relay_url(url):

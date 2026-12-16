@@ -13,7 +13,7 @@ User=cwen0708
 # 試跑節點的資料夾，與舊的 ~/.irori-relay 分開
 Environment=ASN_HOME=/home/cwen0708/.asn-rs
 Environment=ASN_RELAY_ID=aegis-rs
-Environment=ASN_RELAY_URL=https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay
+Environment=ASN_RELAY_URL=https://relay.myasn.app
 Environment=ASN_ENGINES=aegis
 # 白名單與現有單元相同（逗號分隔的成員代號）
 Environment=ASN_AEGIS_ALLOW=aegis,xiao-liang,xiao-yin,xiao-mu,hen,li-li,xiao-hui,xiao-wen,xiao-zhen,xi-xu

@@ -103,6 +103,27 @@ class ConfigTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 asn.load_config(env={}, config_path=path)
 
+    def test_4528_default_and_stored_legacy_relay_url_migrate(self):
+        self.assertEqual("https://relay.myasn.app", asn.load_config(env={}).relay_url)
+        legacy = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            config = asn.load_config(env={"ASN_RELAY_URL": " " + legacy + "/ "})
+        self.assertEqual("https://relay.myasn.app", config.relay_url)
+        self.assertIn("relay.myasn.app", err.getvalue())
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "config.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"relay_url": legacy}, f)
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual("https://relay.myasn.app",
+                                 asn.load_config(env={}, config_path=path).relay_url)
+        for custom in ("https://other.supabase.co/functions/v1/relay",
+                       "https://relay.myasn.app/v1/relay",
+                       legacy + "/extra"):
+            self.assertEqual(custom, asn.load_config(
+                env={"ASN_RELAY_URL": custom}).relay_url)
+
     def test_relay_url_must_be_https(self):
         with self.assertRaises(ValueError):
             asn.load_config(env={"ASN_RELAY_URL": "http://example.com/relay"})
@@ -267,6 +288,10 @@ class BellTest(unittest.TestCase):
         host, anon = bell_poll.parse_public_config(text)
         self.assertEqual("abc.supabase.co", host)
         self.assertEqual("public-anon", anon)
+        host, anon = bell_poll.parse_public_config(
+            'export const RELAY_URL = "https://relay.myasn.app"\n'
+            'export const ANON_KEY = "public-anon"\n')
+        self.assertEqual("relay.myasn.app", host)
         with self.assertRaises(RuntimeError):
             bell_poll.parse_public_config('export const RELAY_URL = "https://x.example.com/r"')
 
