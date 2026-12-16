@@ -11,12 +11,10 @@ import { formatUiLogLine, installUiLog } from '../../ui/lib/core/ui-log.mjs'; im
 const UI = fileURLToPath(new URL('../../ui/', import.meta.url))
 const read = f => fs.readFileSync(UI + f, 'utf8')
 
-// html → 視窗名（寫進 ui.log 的來源標籤）。null＝主視窗（不帶標籤）。手機 m.html 也要裝（#2129 ①：手機也寫 ui.log）
 export const PAGES = {
-  'pages/list/list.html': null,   // 主視窗：自己有 installUiLog({ invoke })，不帶來源標籤
+  'pages/list/list.html': null,
   'pages/chat/chat.html': 'chat', 'pages/login/login.html': 'login', 'pages/onboard/onboard.html': 'onboard', 'pages/panel/panel.html': 'panel',
   'pages/shot/shot.html': 'shot', 'pages/askpass/askpass.html': 'askpass', 'pages/setup-progress/setup-progress.html': 'setup-progress', 'pages/toast/toast.html': 'toast',
-  'pages/m/m.html': 'mobile',
 }
 const entryOf = html => /<script type="module" src="([^"]+)"/.exec(read(html))?.[1]
 
@@ -26,17 +24,16 @@ test('ui 底下每個 html 頁面都登記在清單裡（新增頁面要先決�
   assert.deepEqual(htmls, Object.keys(PAGES).sort())
 })
 
-test('每個頁面入口（電腦與手機）都裝了 installUiLog（小窗帶視窗名）', () => {
+test('每個頁面入口都裝了 installUiLog（小窗帶視窗名）', () => {
   for (const [html, name] of Object.entries(PAGES)) {
-    const js = jsSource('ui/' + html.slice(0, html.lastIndexOf('/') + 1) + entryOf(html))   // 入口 script 的 src 寫在頁面同一個資料夾，不帶資料夾
+    const js = jsSource('ui/' + html.slice(0, html.lastIndexOf('/') + 1) + entryOf(html))
     assert.match(js, /import \{ installUiLog \} from '\.\.\/\.\.\/lib\/core\/ui-log\.mjs'/, `${html} 的入口沒匯入 installUiLog`)
     const expect = name === null ? /\ninstallUiLog\(\{ invoke \}\)/ : new RegExp(`\\ninstallUiLog\\(\\{ source: '${name}' \\}\\)`)
     assert.match(js, expect, `${html} 的入口沒裝 installUiLog`)
   }
 })
 
-test('手機 m.js 也裝 installUiLog；Rust 端 ui_log 指令與 ui_log 模組不再限電腦版，且在手機的 handler 清單裡註冊（#2129 ①）', () => {
-  assert.match(jsSource('ui/pages/m/m.js'), /\ninstallUiLog\(\{ source: 'mobile' \}\)/)
+test('Rust 端 ui_log 指令與 ui_log 模組不再限電腦版，且在手機的 handler 清單裡註冊（#2129 ①）', () => {
   const lib = srcModule('lib.rs')
   const cmd = /((?:#\[[^\n]*\]\n)*)fn ui_log\(/.exec(lib)
   assert.ok(cmd, '找不到 ui_log 指令')

@@ -5,8 +5,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { analyzeTest, auditDir, renderTable, summarize } from '../../../ci/test-audit.mjs'
 
-// 假的 ui 檔清單：分析函式不依賴真實檔案
-const UI = new Set(['pages/list/list.js', 'pages/list/list.html', 'pages/m/m.html', 'pages/m/m.js', 'lib/settings/settings-panel.mjs', 'lib/update/about-info.mjs', 'themes/base/style.css'])
+const UI = new Set(['pages/list/list.js', 'pages/list/list.html', 'lib/settings/settings-panel.mjs', 'lib/update/about-info.mjs', 'themes/base/style.css'])
 const run = (src, name = 'x.test.mjs') => analyzeTest(src, name, UI)
 
 test('讀 ui 原始碼：各種寫法都解析成 ui/ 相對路徑', () => {
@@ -14,12 +13,12 @@ test('讀 ui 原始碼：各種寫法都解析成 ui/ 相對路徑', () => {
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
 const a = read('../../ui/lib/settings/settings-panel.mjs')
 const b = fs.readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8')
-const c = fs.readFileSync(path.join(root, 'ui', 'pages/m/m.html'), 'utf8')
+const c = fs.readFileSync(path.join(root, 'ui', 'pages/list/list.html'), 'utf8')
 const d = srcModule('lib.rs')
 assert.match(a, /x/)
 `)
-  assert.deepEqual(r.reads, ['ui/lib/settings/settings-panel.mjs', 'ui/pages/list/list.js', 'ui/pages/m/m.html'])
-  assert.deepEqual(r.fragile, ['ui/lib/settings/settings-panel.mjs', 'ui/pages/list/list.js', 'ui/pages/m/m.html'].filter(x => x !== 'ui/pages/list/list.js'))
+  assert.deepEqual(r.reads, ['ui/lib/settings/settings-panel.mjs', 'ui/pages/list/list.html', 'ui/pages/list/list.js'])
+  assert.deepEqual(r.fragile, ['ui/lib/settings/settings-panel.mjs', 'ui/pages/list/list.html'])
 })
 
 test('ui 目錄 helper：無前綴字面值才算，沒有 helper 時不誤抓', () => {
@@ -43,7 +42,7 @@ assert.equal(aboutInfo(1), 1)
 
 test('字串斷言計數（粗估）', () => {
   const r = run(`
-const js = fs.readFileSync(new URL('../../ui/pages/m/m.js', import.meta.url), 'utf8')
+const js = fs.readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8')
 assert.match(js, /a/)
 assert.doesNotMatch(js, /b/)
 assert.ok(js.includes('c'))
