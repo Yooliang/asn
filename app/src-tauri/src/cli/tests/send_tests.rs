@@ -3,14 +3,6 @@ use super::*;
 use crate::cli::send::{parse_args, resolve_reply_flag, window_fallback};
 
 const NEED_FLAG: &str = "請說明要不要回信：等對方回就加 --reply，只是告知就加 --no-reply";
-// 與 Node 的 sentMarkName 對照（node -e 算出來的值）：橋讀的記號檔名兩邊必須一致
-/// 寄信內文會帶 client_id（#1135）：確認是 UUID 後拿掉，其餘欄位照原樣比對
-fn no_cid(mut j: Value) -> Value {
-    let id = j.as_object_mut().and_then(|m| m.remove("client_id")).expect("寄信要帶 client_id");
-    assert!(id.as_str().is_some_and(|s| s.len() == 36), "client_id 要是 UUID：{id}");
-    j
-}
-
 const MARK_PC1: &str = "97cf92a05181dcad4bc73a244d7dd8a048010e13";
 const MARK_W_POLICY: &str = "1abddf9b1ffc0ef4839ba1b077fca66d976ce29c";
 
@@ -466,8 +458,8 @@ fn roster() -> Value {
 
 #[test]
 fn 名單找視窗_本機剛好一個才改寄_其他都只列候選() {
-    assert_eq!(window_fallback(&roster(), "test-gemini", "T"), Ok("Test-Gemini".to_string()), "不分大小寫，回名單上的寫法");
-    assert_eq!(window_fallback(&roster(), "舊視窗", "T"), Ok("舊視窗".to_string()), "離線的也算");
+    assert_eq!(window_fallback(&roster(), "test-gemini", "T"), Ok(("Test-Gemini".to_string(), false)), "不分大小寫，回名單上的寫法");
+    assert_eq!(window_fallback(&roster(), "舊視窗", "T"), Ok(("舊視窗".to_string(), false)), "離線的也算");
     assert_eq!(window_fallback(&roster(), "W-政策", "T"), Err(vec!["W/W-政策".to_string(), "X/W-政策".to_string()]), "只有別台有：不猜");
     assert_eq!(window_fallback(&roster(), "沒有這個", "T"), Err(vec![]));
     let two = json!([{"id": "T", "agents": [{"name": "Dup"}, {"name": "dup"}]}]);
@@ -475,7 +467,6 @@ fn 名單找視窗_本機剛好一個才改寄_其他都只列候選() {
     assert_eq!(window_fallback(&json!(null), "x", "T"), Err(vec![]), "壞資料不丟錯");
 }
 
-/// 假後端：只寫節點的 send，節點不是 T／W 就回 unknown_to_node；list 回 roster()
 fn roster_backend() -> Fake {
     Fake::start(|req: &Req, _| match req.action().as_str() {
         "list" => Resp::ok(json!({"members": roster()})),
