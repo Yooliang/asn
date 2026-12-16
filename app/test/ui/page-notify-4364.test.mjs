@@ -8,7 +8,8 @@ import { bannerSink } from '../../ui/lib/notice/notify-sinks.mjs'
 import { createNotify, pageResult, registerSink } from '../../ui/lib/notice/notify.mjs'
 import { ACK_ACTION, MESSAGES } from '../../ui/lib/notice/message-table.mjs'
 import { COPIED_TEXT, COPY_FAILED_TEXT, copyOut } from '../../ui/lib/chat/copy-actions.mjs'
-import { toastDuration } from '../../ui/lib/core/ui-kit.mjs'
+import * as ui from '../../ui/lib/core/ui-kit.mjs'
+import { failHoldMs } from '../../ui/lib/status/bar-status.mjs'
 import { createNoticeDStore } from '../../ui/lib/notice/notice-d-store.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
@@ -153,13 +154,12 @@ test('#4364 失敗的呼叫點都改成 page_failed（附白話文字），成�
   for (const f of ['pages/list/list.js', 'pages/list/launch-state.mjs', 'pages/m/boot.mjs', 'pages/m/use-account-switch.mjs', 'pages/m/use-peers-settings.mjs']) assert.match(read(f), /pageResult/, f)
 })
 
-test('#4364 失敗要說多久：失敗 6 秒起，依字數延長、上限 12 秒；成功 4 秒；字數用 [...text].length', () => {
-  for (const n of [0, 1, 30, 31, 80, 500]) assert.equal(toastDuration('ok', '字'.repeat(n)), 4000, `ok ${n} 字`)
-  const fail = n => toastDuration('fail', '字'.repeat(n))
-  assert.deepEqual([0, 30, 31, 40, 80, 200].map(fail), [6000, 6000, 7000, 7000, 11000, 12000])
-  assert.equal(toastDuration('fail', '😀'.repeat(31)), 7000)
-  assert.equal(toastDuration('weird', '字'.repeat(80)), 11000)
-  assert.equal(toastDuration('fail', undefined), 6000)
+test('#4364 失敗要說多久：失敗 6 秒起，依字數延長、上限 12 秒；字數用 [...text].length；函式在 bar-status', () => {
+  const fail = n => failHoldMs('字'.repeat(n))
+  assert.deepEqual([0, 1, 30, 31, 40, 80, 200, 500].map(fail), [6000, 6000, 6000, 7000, 7000, 11000, 12000, 12000])
+  assert.equal(failHoldMs('😀'.repeat(31)), 7000)
+  assert.equal(failHoldMs(undefined), 6000)
+  assert.equal(typeof ui.toastDuration, 'undefined')
 })
 
 test('#4364 夥伴操作：成功不再另外跳提示；失敗且不在底部那一條時，說一次 page_failed', async () => {
