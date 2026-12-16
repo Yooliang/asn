@@ -124,7 +124,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       narrowFourth.leave({ run: () => { if (key === 'chats') { chatTab.open(); return } goTop(key); if (paneOnly.value === 'chat') backToList() } })
     }
     if (isPhone) rememberNarrowTab({
-      saved: savedMe.navTab, pick: pickTop, watch,
+      saved: savedMe.navTab, pick: pickTop, list: backToList, watch,
       now: () => narrowSaveTab(chatTab.showing(), topOf(tab.value)),
       save: navTab => void patchWithFallback(meStore, { navTab }, { ...savedMe, navTab }).catch(e => console.warn('大分頁沒存起來', e)),
     })

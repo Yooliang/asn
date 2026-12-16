@@ -17,8 +17,9 @@ export const narrowPhoneIcon = (t, fourthPage, acctTab) => (t === PAGE_TAB ? bor
 export const narrowPhoneDot = (t, { chats = 0, partners = false, notice = 0, update = false } = {}) => tabDot(t, { chats: chats + (partners ? 1 : 0), notice, update })
 export const narrowSaveTab = (chatShown, top) => phoneTabOf(chatShown ? 'chats' : top)
 export const narrowRestoreTop = raw => (typeof raw === 'string' && raw ? deskTabOf(restoreMobileTab(raw)) : '')
-export function rememberNarrowTab({ saved, now, pick, save, watch }) {
+export function rememberNarrowTab({ saved, now, pick, list, save, watch }) {
   const back = narrowRestoreTop(saved)
+  if (back && back !== 'chats') list()
   if (back) pick(back)
   watch(now, key => { if (key) save(key) })
 }
