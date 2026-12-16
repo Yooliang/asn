@@ -1961,7 +1961,7 @@
     "app/ui/themes/base/group.css": 1,
     "app/ui/themes/base/kit.css": 4,
     "app/ui/themes/base/mobile.css": 26,
-    "app/ui/themes/line/line.css": 89,
+    "app/ui/themes/line/line.css": 52,
     "app/ui/themes/modern/modern.css": 29,
     "app/ui/themes/shared/skin-common.css": 11,
     "build/build-hooks-exe.mjs": 12,
