@@ -526,6 +526,21 @@ fn 送字可選擇是否另送換行鍵且換行先壓成單行() {
 }
 
 #[test]
+fn 切換模型框開著_訊息送出與自動代答都拒絕_一個鍵都不送() {
+    let rig = make(default_profiles(), vec![]);
+    let id = rig.svc.start("agy", &rig.cwd, &rig.config).unwrap();
+    *rig.runner.inner.screen.borrow_mut() = "──────────────────────────────\n Switch model?\n Your next response will be slower and use more tokens\n\n This conversation is cached for the current model. Switching to Sonnet means the full history gets re-read.\n\n ❯ 1. Yes, switch to Sonnet\n   2. No, go back\n".into();
+    let before = count_cmd(&rig.runner, "send-text");
+    let send = rig.svc.confirm_send(&id, "1", true).unwrap_err();
+    assert!(send.contains("切換模型"), "{send}");
+    let send = rig.svc.confirm_send(&id, "你好", true).unwrap_err();
+    assert!(send.contains("切換模型"), "帶 Enter 的訊息送出也擋：{send}");
+    let answer = rig.svc.answer(&id, "menu", 1).unwrap_err();
+    assert!(answer.contains("切換模型"), "{answer}");
+    assert_eq!(count_cmd(&rig.runner, "send-text"), before, "拒絕時一個鍵都不送");
+}
+
+#[test]
 fn 沒有授權記錄就不能代送_信任後才可以() {
     let trust = "Do you trust the contents of this directory? (Yes, proceed y / No, quit n)\nGrok Build  1.0.70\n";
     let menu = "Pick one\n  Alpha\n> Beta\n  Gamma\n";

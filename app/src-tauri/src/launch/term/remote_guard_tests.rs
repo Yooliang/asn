@@ -42,7 +42,7 @@ fn 守門_所有代答與送鍵入口都碰不到外來訊息的確認框() {
 fn 守門_本機看畫面打字_停在外來訊息框時這批字不交_也不結束打字() {
     let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
     let th = lib.split(".name(\"asn-term-input\".into())").nth(1).expect("本機送字的執行緒").split(".name(\"asn-term-view\"").next().unwrap();
-    let g = th.find("terms.remote_input_guard(&id) == launch::term::RemoteGuard::HeldPrompt").expect("交之前先查畫面");
+    let g = th.find("let guard = terms.remote_input_guard(&id);").expect("交之前先查畫面");
     assert!(g < th.find("terms.view_input(&id, &text, paste)").unwrap(), "查完才交");
     let refuse = &th[g..th.find("terms.view_input(&id, &text, paste)").unwrap()];
     assert!(refuse.contains("HELD_LOCAL_REFUSED") && refuse.contains("continue;") && !refuse.contains("break"), "字不交、提示一句、打字不結束");
@@ -144,4 +144,26 @@ fn 守門_手機那支取框與送鍵只有兩個入口_本機入口只給本機
     for bad in ["send_bytes", "send_text", ".api("] {
         assert!(!own.contains(bad), "{bad}");
     }
+}
+
+#[test]
+fn 切換模型框開著_打字守衛擋_enter_與數字鍵_其他鍵照常() {
+    let screen = "──────────────────────────────\n Switch model?\n Your next response will be slower and use more tokens\n\n This conversation is cached for the current model. Switching to Sonnet means the full history gets re-read.\n\n ❯ 1. Yes, switch to Sonnet\n   2. No, go back\n";
+    assert_eq!(remote_guard_of(screen), RemoteGuard::SwitchModelPrompt);
+    for data in ["\r", "\n", "1", "2", "a1", "貼上的字\n第二行", "編號 3"] {
+        assert!(input_would_answer_switch_model(data), "{data:?} 會替本人選");
+    }
+    for data in ["a", "\u{1b}[B", "\u{1b}", "\u{7f}", "你好"] {
+        assert!(!input_would_answer_switch_model(data), "{data:?} 不會選到選項");
+    }
+    let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
+    let th = lib.split(".name(\"asn-term-input\".into())").nth(1).expect("本機送字的執行緒").split(".name(\"asn-term-view\"").next().unwrap();
+    let g = th.find("RemoteGuard::SwitchModelPrompt").expect("本機打字先查切換模型框");
+    assert!(g < th.find("terms.view_input(&id, &text, paste)").unwrap(), "查完才交");
+    let refuse = &th[g..th.find("terms.view_input(&id, &text, paste)").unwrap()];
+    assert!(refuse.contains("input_would_answer_switch_model(&text)") && refuse.contains("SWITCH_LOCAL_REFUSED") && refuse.contains("continue;") && !refuse.contains("break"), "Enter 與數字鍵不交、提示一句、打字不結束");
+    let port = include_str!("../../view/live_port.rs");
+    let g = port.find("RemoteGuard::SwitchModelPrompt").expect("遠端打字先查切換模型框");
+    assert!(g < port.find("self.terms.view_input(").unwrap(), "查完才交");
+    assert!(port[g..].contains("input_would_answer_switch_model(&k.d)"), "遠端打字逐批擋 Enter 與數字鍵");
 }

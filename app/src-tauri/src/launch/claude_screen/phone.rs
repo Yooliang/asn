@@ -76,8 +76,8 @@ pub fn phone_options(screen: &ClaudeScreen, complete: bool) -> Vec<ClaudeOption>
             })
             .collect(),
         ClaudeScreenKind::Question if complete => screen.options.clone(),
+        ClaudeScreenKind::SwitchModel if complete => screen.options.clone(),
         ClaudeScreenKind::Login => login_choices(screen),
-        // 舊版手機沒有「按住」：認字給不花錢的兩顆，編號照畫面上的
         ClaudeScreenKind::UsageMenu => screen
             .options
             .iter()

@@ -23,6 +23,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         } else if !snap.send_granted || snap.cwd.trim().is_empty() {
             return Err("這個工作資料夾還沒有使用者的授權，不能代送".into());
         }
+        let screen = w.get_text(&snap.window.sock, snap.pane_id, Some(-STATUS_LINES))?;
+        if remote_guard_of(&screen) == RemoteGuard::SwitchModelPrompt {
+            return Err(SWITCH_ANSWER_REFUSED.into());
+        }
         if enter {
             w.send_line_and_enter(&snap.window.sock, snap.pane_id, text)
         } else {

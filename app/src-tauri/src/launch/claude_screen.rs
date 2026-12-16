@@ -492,6 +492,31 @@ fn menu_shaped_cursor(lines: &[&str], i: usize, has_footer: bool) -> bool {
     above + below >= 1 && no_dialogue_after && (has_footer || numbered(body).is_some() || above + below >= 2)
 }
 
+fn switch_title_bound(context: &str) -> bool {
+    let lines: Vec<&str> = context.lines().collect();
+    let Some(title) = lines.iter().rposition(|l| l.trim() == SWITCH_MODEL_TITLE) else { return false };
+    if lines.len() - title > 10 {
+        return false;
+    }
+    let mut paragraphs: Vec<Vec<&str>> = Vec::new();
+    for line in &lines {
+        if line.trim().is_empty() {
+            if paragraphs.last().is_some_and(|p: &Vec<&str>| !p.is_empty()) {
+                paragraphs.push(Vec::new());
+            }
+        } else {
+            if paragraphs.is_empty() {
+                paragraphs.push(Vec::new());
+            }
+            paragraphs.last_mut().unwrap().push(line.trim());
+        }
+    }
+    let paragraphs: Vec<&Vec<&str>> = paragraphs.iter().filter(|p| !p.is_empty()).collect();
+    let Some(at) = paragraphs.iter().rposition(|p| p.first() == Some(&SWITCH_MODEL_TITLE)) else { return false };
+    let after = paragraphs.len() - at - 1;
+    after <= 1
+}
+
 fn judge(m: Menu, single_cursor: bool, context: &str, confirm_footer: bool) -> ClaudeScreen {
     let labels: Vec<&str> = m.options.iter().map(|o| o.label.as_str()).collect();
     let n_of = |want: &str| m.options.iter().find(|o| o.label == want).map(|o| o.n);
@@ -519,9 +544,11 @@ fn judge(m: Menu, single_cursor: bool, context: &str, confirm_footer: bool) -> C
     }
     let switch_model = m.numbered
         && labels.len() == 2
+        && m.options[0].n == 1
+        && m.options[1].n == 2
         && labels[0].strip_prefix(SWITCH_MODEL_YES).is_some_and(|model| !model.trim().is_empty())
         && labels[1] == SWITCH_MODEL_NO
-        && context.lines().any(|l| l.trim() == SWITCH_MODEL_TITLE);
+        && switch_title_bound(context);
     if switch_model {
         return screen(ClaudeScreenKind::SwitchModel, &m.question, m.options, m.cursor, None, None);
     }
