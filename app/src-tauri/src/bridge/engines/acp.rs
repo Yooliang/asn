@@ -119,6 +119,10 @@ impl Driver for AcpDriver {
     fn current_model(&self) -> Option<String> {
         self.sh.models.lock().unwrap().1.clone()
     }
+    fn context_usage(&self) -> Option<(u64, u64)> {
+        let sid = self.session_id();
+        self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).and_then(|c| c.context_usage(&sid))
+    }
     fn set_model(&self, model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async move {
             let Some(client) = self.sh.client.lock().unwrap().clone().filter(|c| c.alive()) else { return Err("工作者沒有在跑".to_string()) };
@@ -476,6 +480,14 @@ impl AcpEngine {
 
     fn window_of(w: &Worker) -> Window {
         let cfg = w.cfg();
+        let (context_used, context_limit) = match w.context_usage() {
+            Some((used, size)) => (Some(used), Some(size)),
+            None => (None, None),
+        };
+        let context_pct = match (context_used, context_limit) {
+            (Some(used), Some(size)) if size > 0 => Some(((used.saturating_mul(100) / size).min(100)) as u8),
+            _ => None,
+        };
         Window {
             name: cfg.name.clone(),
             status: Some(w.status().to_string()),
@@ -488,7 +500,7 @@ impl AcpEngine {
             no_fallback: true,
             cwd_label_override: Some(cfg.label.clone()),
             detail: None,
-            context_pct: None, context_used: None, context_limit: None,
+            context_pct, context_used, context_limit,
             mod_loaded: false,
             model: Some(w.effective_model()).filter(|m| !m.is_empty()),
             hidden: None,
