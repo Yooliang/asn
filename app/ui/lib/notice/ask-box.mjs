@@ -49,6 +49,9 @@ export const chatStateIn = friends => id => {
   return f.status === 'online' || f.status === 'busy' ? false : undefined
 }
 
+export const pendingAskRow = (rows, selfNode, viewingId = '') =>
+  (rows ?? []).find(f => f.pending && f.launchId && f.node !== selfNode && f.id !== viewingId) ?? null
+
 export const askFor = (list, f) => {
   if (!f || f.room) return null
   const key = f.pending ? 'launchId' : 'partnerId'

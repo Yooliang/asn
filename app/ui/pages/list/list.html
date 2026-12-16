@@ -131,6 +131,7 @@
                     <span class="unread" v-if="c.unread">{{ c.unread }}</span>
                     <asn-wait-hand :tone="handOf(c)"></asn-wait-hand>
                   </button>
+                  <asn-ask-box v-if="c.pending && rowAskBox && rowAskBody && rowAskBody.ask.friendId === c.id" :box="rowAskBox" :body="rowAskBody" @pointerdown.stop @contextmenu.stop></asn-ask-box>
                 </li>
                 <template v-if="g.kind === 'device' && g.node === selfNode">
                   <li v-for="r in termRoster" :key="r.id">
