@@ -26,7 +26,7 @@ import { existingPartnerNoticeText, initialMessageDropped, modelNotAppliedNotice
 import { resolveNewTyped, resolveTyped } from '../../lib/partner-id.mjs'
 import { piLaunchArgs } from '../../lib/launch/pi-models.mjs'
 import { FAIL_PREFIX, MODEL_PICK_ERR, buildLaunchRequest as remoteLaunchRequest, launchProgressView } from '../../lib/mobile/mobile-launch.mjs'
-import { trackLaunch } from '../../lib/mobile/launch-track.mjs'
+import { cancelLaunch, trackLaunch } from '../../lib/mobile/launch-track.mjs'
 import { isFinalLaunch, withReached } from '../../lib/launch/launch-stage.mjs'
 import { localLaunchRequest } from '../../lib/launch/auto-run.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
@@ -89,8 +89,8 @@ export async function submitPartnerDlg() {
       if (!r?.id) throw new Error('送出失敗')
       launchPending.value = withLaunchId(launchPending.value, pend.id, r.id)
       launchTrack.value = [...launchTrack.value, { id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), profile: partnerDlg.profile, model: body.model ?? '', pendingId: pend.id }]
-      showPartnerProgress(launchProgressView(null, false), r.id)
-      followPartnerLaunch({ id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), model: body.model ?? '' }, launchApi)
+      showPartnerProgress({ ...launchProgressView(null, false), canCancel: true }, r.id)
+      followPartnerLaunch({ id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), model: body.model ?? '', canCancel: true, pendingId: pend.id }, launchApi)
     }
     if (partnerDlg.node === info.node) Object.assign(launchPrefs, bumpRecentCwd(launchPrefs, partnerDlg.cwd))
     void saveLaunchPrefs()
@@ -118,8 +118,13 @@ export async function submitPartnerDlg() {
 
 const LOCAL_LAUNCH_ID = 'local'
 let followSeq = 0
-function showPartnerProgress({ phase, text }, id = partnerDlg.progress?.id ?? '') {
-  partnerDlg.progress = { ...withReached(partnerDlg.progress, { vphase: phase, text, stopped: false }), id }
+function showPartnerProgress(view, id = partnerDlg.progress?.id ?? '') {
+  const { phase, text, ...rest } = view
+  partnerDlg.progress = { ...withReached(partnerDlg.progress, { vphase: phase, text, stopped: false, canCancel: false, cancelling: false, ...rest }), id }
+}
+function dropCancelledLaunch(id, pendingId) {
+  launchTrack.value = launchTrack.value.filter(x => x.id !== id)
+  launchPending.value = launchPending.value.filter(x => x.id !== pendingId && x.launchId !== id)
 }
 function followPartnerLaunch(t, api) {
   const run = ++followSeq
@@ -129,11 +134,28 @@ function followPartnerLaunch(t, api) {
     refreshRoster: () => core.refreshRoster(), alive,
     onUpdate: v => {
       partnerDlg.progress = { ...withReached(partnerDlg.progress, v), id: partnerDlg.progress.id }
-      if (isFinalLaunch(v.vphase)) launchTrack.value = launchTrack.value.filter(x => x.id !== t.id)
+      if (v.vphase === 'cancelled') dropCancelledLaunch(t.id, t.pendingId)
+      else if (isFinalLaunch(v.vphase)) launchTrack.value = launchTrack.value.filter(x => x.id !== t.id)
     },
-  }).then(appeared => { if (appeared && run === followSeq) partnerDlg.friendId = resolveTyped([...core.friends.values()], t.node, t.name, { live: true })?.id ?? '' })
+  }).then(appeared => { if (appeared === true && run === followSeq) partnerDlg.friendId = resolveTyped([...core.friends.values()], t.node, t.name, { live: true })?.id ?? '' })
+}
+async function cancelPartnerLaunch() {
+  const progress = partnerDlg.progress
+  if (!progress?.id || !progress.canCancel || progress.cancelling) return
+  const id = progress.id
+  const pendingId = launchTrack.value.find(t => t.id === id)?.pendingId
+  followSeq++
+  await cancelLaunch({ id, node: partnerDlg.node, name: partnerDlg.name.trim(), stuck: progress.stuck ?? '', stopped: progress.stopped, vphase: progress.vphase }, {
+    api: launchApi, friends: () => friends.value, refreshRoster: () => core.refreshRoster(),
+    alive: () => partnerDlg.open && partnerDlg.progress?.id === id,
+    onUpdate: v => {
+      partnerDlg.progress = { ...withReached(partnerDlg.progress, v), id }
+      if (v.vphase === 'cancelled') dropCancelledLaunch(id, pendingId)
+    },
+  })
 }
 export function partnerAct(a) {
+  if (a === 'cancel') { void cancelPartnerLaunch(); return }
   if (a === 'view') {
     const pendingId = launchTrack.value.find(t => t.id === partnerDlg.progress?.id)?.pendingId
     closePartnerDlg()

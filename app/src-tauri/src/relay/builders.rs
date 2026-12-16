@@ -92,13 +92,12 @@ pub fn build_launchers_body(ids: Option<&[String]>) -> Result<Value, String> {
     }
 }
 
-/// 夥伴視窗管理的動作：詳情、改名、切換模型、關閉、轉交下一任、喚醒、重開、移除。
-/// 要與畫面 ui/lib/partner/partner-ops.mjs 的 OPS、後台 supabase/functions/_shared/partner_ops.ts 的 PARTNER_OPS、
-/// 執行端 bridge/partner_ops.rs 的 KNOWN_OPS 同一份清單（測試會對）；電腦版與手機版送出都經過這裡。
-/// 重開（restart）、移除（remove）跟詳情一樣只帶 node／夥伴代號（沒有代號才帶 name）／op（後台 parsePartnerOp 也不收額外欄位）。
+pub fn build_launch_cancel_body(id: &str) -> Result<Value, String> {
+    if is_uuid_str(id) { Ok(json!({ "id": id })) } else { Err("這次開窗的編號格式不對".into()) }
+}
+
 pub const PARTNER_OPS: [&str; 8] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"];
 
-/// 模型字串：1～60 字，只允許英數與 . _ [ ] -（與後台同一條規則）
 pub fn valid_model_str(s: &str) -> bool {
     let n = s.chars().count();
     (1..=60).contains(&n) && s.chars().all(|c| c.is_ascii_alphanumeric() || "._[]-".contains(c))

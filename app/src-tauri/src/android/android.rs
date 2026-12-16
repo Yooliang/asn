@@ -95,7 +95,6 @@ pub async fn android_launchers(app: State<'_, App>, auth: State<'_, crate::auth:
     r.launchers_signed(ids.as_deref(), token.as_deref()).await
 }
 
-/// 下令在某台電腦開新夥伴（後台再驗一次：本人、那台有這個模型與資料夾、名字沒重、每小時上限）。要本人簽章；沒登入回錯，不打後台。回 { id }
 #[tauri::command]
 pub async fn android_launch(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, body: serde_json::Value) -> Result<serde_json::Value, String> {
     let r = relay_of(&app)?;
@@ -103,9 +102,14 @@ pub async fn android_launch(app: State<'_, App>, auth: State<'_, crate::auth::Au
     r.launch_signed(&body, token.as_deref()).await
 }
 
-// ---------- 遠端管理夥伴視窗（詳情、改名、切換模型、關閉、轉交下一任；動作在那台電腦上，手機只下指令） ----------
+#[tauri::command]
+pub async fn android_launch_cancel(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, id: String) -> Result<serde_json::Value, String> {
+    let r = relay_of(&app)?;
+    let token = crate::account::signing_token(&auth).await;
+    r.launch_cancel_signed(&id, token.as_deref()).await
+}
 
-/// 下令管理某台電腦上的某個夥伴視窗（後台再驗一次：本人、兩台都是你的、名單上有、有開放、名字、忙碌、每小時上限）。要本人簽章；沒登入回錯，不打後台。回 { id }
+
 #[tauri::command]
 pub async fn android_partner_op(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, body: serde_json::Value) -> Result<serde_json::Value, String> {
     let r = relay_of(&app)?;

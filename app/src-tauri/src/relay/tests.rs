@@ -579,14 +579,14 @@ async fn 遠端開視窗_沒有本人簽章不送出_有簽章帶標頭() {
     let (url, seen) = fake_server(200);
     let r = Relay::new(url, "secret-key".into(), "P".into(), "P-ASN".into());
     let req = json!({ "node": "H", "profile": "claude", "name": "夥伴-1", "cwd": "c" });
-    assert!(r.launch_signed(&req, None).await.unwrap_err().contains("尚未登入"));
-    assert!(r.launch_signed(&req, Some("")).await.is_err(), "空憑證等於沒有");
+    assert!(r.launch_signed(&req, None).await.unwrap_err().contains("尚未登入")); assert!(r.launch_signed(&req, Some("")).await.is_err(), "空憑證等於沒有");
     assert!(r.launchers_signed(None, None).await.is_err());
+    assert!(r.launch_cancel_signed("11111111-1111-1111-1111-111111111111", None).await.unwrap_err().contains("尚未登入")); assert!(r.launch_cancel_signed("x", Some("usertoken-9")).await.is_err(), "編號格式不對不打後台");
     assert!(seen.lock().unwrap().is_empty(), "沒簽章時完全沒有打後台");
-    r.launch_signed(&req, Some("usertoken-9")).await.unwrap();
-    r.launchers_signed(None, Some("usertoken-9")).await.unwrap();
+    r.launch_signed(&req, Some("usertoken-9")).await.unwrap(); r.launchers_signed(None, Some("usertoken-9")).await.unwrap();
+    r.launch_cancel_signed("11111111-1111-1111-1111-111111111111", Some("usertoken-9")).await.unwrap();
     let s = seen.lock().unwrap();
-    assert_eq!(s.len(), 2);
+    assert_eq!(s.len(), 3); assert!(s[2].contains("action=launch_cancel") && s[2].contains("11111111-1111-1111-1111-111111111111"), "{}", s[2]);
     assert!(s.iter().all(|q| q.to_lowercase().contains("x-asn-user: bearer usertoken-9") && q.to_lowercase().contains("x-relay-key: secret-key")));
     assert!(s[0].contains("action=launch ") || s[0].contains("action=launch\r") || s[0].contains("action=launch"), "{}", s[0]);
 }

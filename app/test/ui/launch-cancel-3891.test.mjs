@@ -1,0 +1,127 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { LAUNCH_CANCELLED_TEXT, CANCEL_GONE_TEXT, CANCEL_SENDING_TEXT, launchCancelErrorText, launchProgressView } from '../../ui/lib/mobile/mobile-launch.mjs'
+import { cancelLaunch, trackLaunch } from '../../ui/lib/mobile/launch-track.mjs'
+import { LAUNCH_ACTION_TEXT, isFinalLaunch, launchStage } from '../../ui/lib/launch/launch-stage.mjs'
+import { applyLaunchStuck } from '../../ui/lib/partner/partner.mjs'
+import { collectLaunchFailures } from '../../ui/lib/partner/partner-launch-notify.mjs'
+import { makeMobileLaunchApi } from '../../ui/lib/core/tauri.mjs'
+import { TRANSPORT_METHODS } from '../../ui/shells/transports.mjs'
+
+const ID = '11111111-1111-1111-1111-111111111111'
+const stuckRow = { id: ID, status: 'unconfirmed', stuck_code: 'trust', detail: '已停止等待，視窗仍開著' }
+
+test('#3891 發起端取消：後台取消狀態換成進度字，已取消與被拒都照實講', () => {
+  assert.deepEqual(launchProgressView({ ...stuckRow, cancel_status: 'pending' }, false, '小書'), { phase: 'cancelling', text: CANCEL_SENDING_TEXT, cancelState: 'pending' })
+  assert.deepEqual(launchProgressView({ ...stuckRow, cancel_status: 'taken' }, false, '小書').phase, 'cancelling')
+  assert.deepEqual(launchProgressView({ id: ID, status: 'failed', cancel_status: 'done', cancel_outcome: 'closed', cancel_detail: '已關掉' }, false, '小書'), { phase: 'cancelled', text: LAUNCH_CANCELLED_TEXT, cancelState: 'done' })
+  assert.equal(launchProgressView({ id: ID, status: 'failed', cancel_status: 'done', cancel_outcome: 'gone' }, false, '小書').text, CANCEL_GONE_TEXT)
+  const refused = launchProgressView({ ...stuckRow, cancel_status: 'done', cancel_outcome: 'refused', cancel_detail: '這位夥伴已經對上號，不能用取消關掉' }, false, '小書')
+  assert.equal(refused.text, '這位夥伴已經對上號，不能用取消關掉')
+  assert.equal(refused.cancelState, 'done')
+  assert.ok(refused.stuck)
+})
+
+test('#3891 發起端取消：電腦與手機共用的進度畫面，卡住時給取消、取消中不重複給、已取消給再試一次', () => {
+  const stuck = { vphase: 'waiting', text: '停在確認畫面', stuck: 'trust', stopped: true, reached: 5, canCancel: true }
+  for (const canView of [true, false]) {
+    const s = launchStage({ progress: stuck, canView })
+    assert.ok(s.actions.includes('cancel'), `canView=${canView}`)
+    assert.equal(LAUNCH_ACTION_TEXT.cancel, '取消這次開窗')
+  }
+  assert.ok(!launchStage({ progress: { ...stuck, canCancel: false }, canView: true }).actions.includes('cancel'), '本機開窗沒有開窗編號，不給取消')
+  assert.ok(!launchStage({ progress: { ...stuck, cancelling: true }, canView: true }).actions.includes('cancel'))
+  assert.deepEqual(launchStage({ progress: { vphase: 'cancelling', text: CANCEL_SENDING_TEXT, reached: 5, canCancel: false, cancelling: true } }).actions, ['close'])
+  assert.deepEqual(launchStage({ progress: { vphase: 'cancelled', text: LAUNCH_CANCELLED_TEXT, reached: 5 } }).actions, ['retry', 'close'])
+  assert.equal(isFinalLaunch('cancelled'), true)
+  assert.ok(launchStage({ progress: { vphase: 'opening', text: '正在啟動', reached: 4, canCancel: true } }).actions.includes('cancel'))
+})
+
+test('#3891 發起端取消：送出開窗編號、等那台回報關掉，畫面變已取消', async () => {
+  const sent = []
+  const updates = []
+  let polls = 0
+  const api = {
+    launchCancel: async id => { sent.push(id); return { ok: true, cancel_status: 'pending' } },
+    launchers: async ids => {
+      assert.deepEqual(ids, [ID])
+      polls++
+      return { launches: [{ ...stuckRow, ...(polls < 2 ? { cancel_status: 'taken' } : { status: 'failed', cancel_status: 'done', cancel_outcome: 'closed', cancel_detail: '已關掉' }) }] }
+    },
+  }
+  const r = await cancelLaunch({ id: ID, node: 'Q', name: '小書', stuck: 'trust', stopped: true, vphase: 'waiting' }, {
+    api, onUpdate: v => updates.push(v), alive: () => true, sleep: async () => {},
+  })
+  assert.equal(r, 'cancelled')
+  assert.deepEqual(sent, [ID])
+  assert.equal(updates[0].vphase, 'cancelling')
+  assert.deepEqual([updates.at(-1).vphase, updates.at(-1).text, updates.at(-1).canCancel, updates.at(-1).cancelling], ['cancelled', LAUNCH_CANCELLED_TEXT, false, false])
+})
+
+test('#3891 發起端取消：還沒被取走就取消、後台直接回已不在，不用再等', async () => {
+  const updates = []
+  const api = {
+    launchCancel: async () => ({ ok: true, cancel_status: 'done', cancel_outcome: 'gone', cancel_detail: '已經不在了' }),
+    launchers: async () => { throw new Error('不該再查') },
+  }
+  const r = await cancelLaunch({ id: ID, node: 'Q', name: '小書', stopped: false, vphase: 'sending' }, { api, onUpdate: v => updates.push(v), alive: () => true, sleep: async () => {} })
+  assert.equal(r, 'cancelled')
+  assert.equal(updates.at(-1).text, CANCEL_GONE_TEXT)
+})
+
+test('#3891 發起端取消：那台拒絕時照實顯示原因，不再給取消鈕', async () => {
+  const updates = []
+  const api = {
+    launchCancel: async () => ({ ok: true, cancel_status: 'pending' }),
+    launchers: async () => ({ launches: [{ ...stuckRow, cancel_status: 'done', cancel_outcome: 'refused', cancel_detail: '找不到這次開窗的紀錄，請到那台電腦確認' }] }),
+  }
+  const r = await cancelLaunch({ id: ID, node: 'Q', name: '小書', stuck: 'trust', stopped: true, vphase: 'waiting' }, { api, onUpdate: v => updates.push(v), alive: () => true, sleep: async () => {} })
+  assert.equal(r, 'refused')
+  assert.deepEqual([updates.at(-1).text, updates.at(-1).canCancel, updates.at(-1).stopped], ['找不到這次開窗的紀錄，請到那台電腦確認', false, true])
+})
+
+test('#3891 發起端取消：送出失敗講白話，取消鈕回來可以再按', async () => {
+  const updates = []
+  const api = { launchCancel: async () => { throw new Error('launch_cancel HTTP 429 rate_limited') }, launchers: async () => ({ launches: [] }) }
+  const r = await cancelLaunch({ id: ID, node: 'Q', name: '小書', stuck: 'trust', stopped: true, vphase: 'waiting' }, { api, onUpdate: v => updates.push(v), alive: () => true, sleep: async () => {} })
+  assert.equal(r, 'error')
+  assert.deepEqual([updates.at(-1).text, updates.at(-1).canCancel, updates.at(-1).cancelling], ['這台設備這個小時取消太多次了，請稍後再試', true, false])
+  assert.equal(launchCancelErrorText('launch_cancel HTTP 404 not_found'), '找不到這次開窗的紀錄，可能已經處理完了，請看名單確認')
+  assert.ok(!launchCancelErrorText('launch_cancel HTTP 500 internal').includes('HTTP'))
+})
+
+test('#3891 發起端取消：追蹤中看到已取消就停，逾時停下仍留著取消鈕', async () => {
+  const updates = []
+  const r = await trackLaunch({ id: ID, node: 'Q', name: '小書', canCancel: true }, {
+    api: { launchers: async () => ({ launches: [{ id: ID, status: 'failed', cancel_status: 'done', cancel_outcome: 'closed' }] }) },
+    friends: () => [], launcherOf: () => null, refreshRoster: async () => {}, onUpdate: v => updates.push(v), alive: () => true, sleep: async () => {},
+  })
+  assert.equal(r, 'cancelled')
+  assert.deepEqual([updates.at(-1).vphase, updates.at(-1).canCancel], ['cancelled', false])
+
+  let clock = 0
+  const late = []
+  await trackLaunch({ id: ID, node: 'Q', name: '小書', canCancel: true }, {
+    api: { launchers: async () => ({ launches: [stuckRow] }) },
+    friends: () => [], launcherOf: () => null, refreshRoster: async () => {}, onUpdate: v => late.push(v), alive: () => true,
+    now: () => clock, sleep: async ms => { clock += ms + 200_000 },
+  })
+  assert.deepEqual([late.at(-1).stopped, late.at(-1).canCancel], [true, true])
+})
+
+test('#3891 發起端取消：已取消的暫時列拿掉，背景不跳失敗提示', () => {
+  const pending = [{ id: 'pending:Q:1', node: 'Q', agent: '小書', stuck: 'trust' }, { id: 'pending:Q:2', node: 'Q', agent: '小明' }]
+  const tracks = [{ id: ID, pendingId: 'pending:Q:1', name: '小書' }]
+  const row = { id: ID, status: 'failed', detail: '已關掉', cancel_status: 'done', cancel_outcome: 'closed' }
+  assert.deepEqual(applyLaunchStuck(pending, tracks, [row]).map(p => p.id), ['pending:Q:2'])
+  assert.deepEqual(collectLaunchFailures([row], tracks), [])
+  assert.equal(collectLaunchFailures([{ ...row, cancel_outcome: 'refused' }], tracks).length, 1)
+})
+
+test('#3891 發起端取消：手機走要本人簽章的指令，傳輸清單兩邊都要有這個方法', async () => {
+  const calls = []
+  const api = makeMobileLaunchApi(async (cmd, args) => { calls.push([cmd, args]); return { ok: true } })
+  await api.launchCancel(ID)
+  assert.deepEqual(calls, [['android_launch_cancel', { id: ID }]])
+  assert.ok(TRANSPORT_METHODS.launch.includes('launchCancel'))
+})

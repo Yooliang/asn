@@ -67,26 +67,27 @@ export const transport = {
   ack: ids => invoke('relay_ack', { ids }),
   rooms: () => invoke('relay_rooms'),
   send: payload => invoke('relay_send', { payload }),
-  history: (node, agent, partnerId, before, limit) => invoke('relay_chat_history', { node, agent: agent || null, partnerId: partnerId || null, before: before || null, limit: limit || null }),   // 後台的往來記錄（要登入；本機只當快取）
-  partnerOp: body => invoke('relay_partner_op', { body }),          // 管理夥伴視窗（詳情、改名、關閉、換班接手、喚醒；要本人簽章）→ { id }
-  selfWindowDefault: taken => invoke('self_window_default', { taken }),   // 「接進收發室」的預設名字（agy-1…）
-  selfWindowRegister: req => invoke('self_window_register', req),       // { pid, name, taken } → { name }；本人按「接進收發室」後才呼叫，電腦端核對程序與名字
-  partnerOps: ids => invoke('relay_partner_ops', { ids }),          // 查上面那些操作的進度 → { ops: [...] }
-  readSync: body => invoke('relay_read_sync', { body }),            // 已讀多端同步：送出我這端的已讀位置、取回整個帳號的（要本人簽章；沒登入或舊後台就回錯，前端靜默）
-  partnerArchive: body => invoke('relay_partner_archive', { body }),  // 封存／取消封存夥伴（記在帳號層，要本人簽章）→ { ok, archived }
-  partnerUsageSince: body => invoke('relay_partner_usage_since', { body }),  // 用量列「重新起算」（#2731，起算點記在後台、跟夥伴代號走，要本人簽章）body＝{ node, partner_id } → { ok, since_at, since_total }；失敗丟錯或回 { ok:false }
-  authStatus: () => invoke('auth_status'),                           // → { signed_in, email }
+  history: (node, agent, partnerId, before, limit) => invoke('relay_chat_history', { node, agent: agent || null, partnerId: partnerId || null, before: before || null, limit: limit || null }),
+  partnerOp: body => invoke('relay_partner_op', { body }),
+  selfWindowDefault: taken => invoke('self_window_default', { taken }),
+  selfWindowRegister: req => invoke('self_window_register', req),
+  partnerOps: ids => invoke('relay_partner_ops', { ids }),
+  readSync: body => invoke('relay_read_sync', { body }),
+  partnerArchive: body => invoke('relay_partner_archive', { body }),
+  partnerUsageSince: body => invoke('relay_partner_usage_since', { body }),
+  authStatus: () => invoke('auth_status'),
   sentStatus: ids => invoke('relay_sent_status', { ids }).then(r => r?.status ?? []),
-  avatar: node => invoke('relay_avatar', { node }),                 // 某台設備上傳的大頭貼（按需取）
-  partnerAvatar: partner => invoke('relay_partner_avatar', { partner }),   // 夥伴自己換的頭像（按需取；名單帶 avatar_updated_at 才取）
-  setAvatar: avatar => invoke('relay_set_avatar', { avatar }),      // 上傳自己這台的大頭貼；null＝移除
-  sendAttachment: payload => invoke('relay_send_attachment', { payload }),   // 寄照片或檔案：Rust 端檢查、要上傳網址、上傳、確認、寄信
+  avatar: node => invoke('relay_avatar', { node }),
+  partnerAvatar: partner => invoke('relay_partner_avatar', { partner }),
+  setAvatar: avatar => invoke('relay_set_avatar', { avatar }),
+  sendAttachment: payload => invoke('relay_send_attachment', { payload }),
   launch: body => invoke('relay_launch', { body }),
   launchers: ids => invoke('relay_launchers', { ids: ids ?? null }),
-  accountSwitch: (vendor, email) => invoke(vendor === 'grok' ? 'grok_account_switch' : 'claude_account_switch', { email }),   // 帳號卡「這台」那一列的切換（#2111 ③）：vendor＝claude|grok → 切換結果（失敗丟白話原因）
+  launchCancel: id => invoke('relay_launch_cancel', { id }),
+  accountSwitch: (vendor, email) => invoke(vendor === 'grok' ? 'grok_account_switch' : 'claude_account_switch', { email }),
   cliDetect: () => invoke('ai_cli_detect'),
-  cliStatus: force => invoke('ai_cli_status', { force: force === true }),   // 設定頁「已安裝的工具」：[{ id, installed, version, version_state, latest, login, login_count }]；force＝重新檢查（略過快取）
-  cliInstall: toolId => invoke('ai_cli_install', { toolId }),   // 設定頁 Claude 那一列「進行安裝／進行更新」（#1548 ⑤）：已驗數位簽章的流程 → { ok, message, opened_login }；使用者同意後才呼叫
+  cliStatus: force => invoke('ai_cli_status', { force: force === true }),
+  cliInstall: toolId => invoke('ai_cli_install', { toolId }),
   partnerLaunchLocal: req => invoke('partner_launch_local', { req }),
   partnerConsoleQuery: req => invoke('partner_console_query', { req }),
   partnerConsoleSet: req => invoke('partner_console_set', { req }),
@@ -535,10 +536,9 @@ export const makeMobileOpsApi = (call = invoke) => ({
   partnerOp: body => call('android_partner_op', { body }),
   partnerOps: ids => call('android_partner_ops', { ids }),
   partnerArchive: body => call('android_partner_archive', { body }),
-  partnerUsageSince: body => call('android_partner_usage_since', { body }),   // 用量列「重新起算」（#2731）：手機直接送後台，不經夥伴所在的電腦
+  partnerUsageSince: body => call('android_partner_usage_since', { body }),
 })
 export const mobileOpsApi = makeMobileOpsApi()
-// 手機的照片放大與收到的檔案：取回、存進 App 私有資料夾（再由外殼複製到「下載/ASN」）
 export const makeMobilePhotoApi = (call = invoke) => ({
   fetch: (id, expiresAt = null) => call('relay_attachment_fetch', { id, expiresAt }),
   save: (id, name) => call('relay_attachment_save', { id, name }),
@@ -606,9 +606,10 @@ export const mobileStateApi = makeMobileStateApi()
 export const makeMobileLaunchApi = (call = invoke) => ({
   launchers: ids => call('android_launchers', Array.isArray(ids) ? { ids } : {}),
   launch: body => call('android_launch', { body }),
+  launchCancel: id => call('android_launch_cancel', { id }),
 })
 export const mobileLaunchApi = makeMobileLaunchApi()
-// 手機沒有本機型號探測（電腦版才有 agent_models）：回 { models: null }，畫面端的 modelState 會得到 none（#2355）
+
 export const makeMobileModelsApi = () => ({
   agentModels: async () => ({ models: null }),
 })
