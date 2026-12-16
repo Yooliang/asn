@@ -249,6 +249,8 @@ export function useChats() {
     function openChat(id) {
       const f = core.friends.get(id); if (!f) return
       dropPageJump()
+      core.trimOlder(id)
+      pushLog(id)
       lastChat.value = id
       banner.value = null
       fourthNav.openChat()
@@ -268,11 +270,8 @@ export function useChats() {
       setMemberJump({ from: id, to: id, page: to })
       fourthNav.layJump(to, { jumpFrom: id, jumpTo: id })
     }
-    // 對話左上「返回」：從設備詳情點進來的回那台（跟系統返回鍵同一步），其他回「夥伴」分頁
     const chatBack = () => { if (history.state?.jumpBack === true && pageJumpActive()) fourthNav.backOnce(); else goTab('list') }
-    // 對話往上捲到頂：載入更舊的信；群組訊息編號點了、那一則還沒載入（opts.toSeq，#1530）：往前補載到那一則
-    const loadOlder = (id, opts) => (isRoomChat(id) && Number.isInteger(opts?.toSeq) ? hub.loadBack(roomIdOf(id), opts.toSeq) : core.loadOlder(id))
-    // 對話分頁正在顯示某位：標已讀、補往來。切到對話分頁、換了最後使用的那位、名單載入完都會跑
+    const loadOlder = (id, opts) => (opts?.trim ? Promise.resolve({ more: true, added: 0, trimmed: !isRoomChat(id) && core.trimOlder(id) }) : isRoomChat(id) && Number.isInteger(opts?.toSeq) ? hub.loadBack(roomIdOf(id), opts.toSeq) : core.loadOlder(id))
     function showLastChat() {
       const id = lastChat.value
       if (isRoomChat(id)) { if (nav.tab === 'chats') void showRoom(); return }

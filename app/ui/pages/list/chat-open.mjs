@@ -209,11 +209,12 @@ export async function openChat(id) {
   if (id === NOTICE_ID || id === NOTICE_TAB) return openNoticeFromChat()
   if (String(id).startsWith('pending:')) return openPendingChat(id)
   const f = core.friends.get(id); if (!f) return
+  core.trimOlder(id)
   core.markRead(id)
-  void core.syncHistory(id)   // 打開對話：向後台補這位夥伴的往來（以後台為準；失敗就用本機快取）
-  if (ui.mode === 'merged') {   // 整合模式：在右邊開分頁（或切過去），不開新視窗
+  void core.syncHistory(id)
+  if (ui.mode === 'merged') {
     Object.assign(ui, openChatTab(ui, id, ui.pinnedChat))
-    enterChatPane()   // 窄視窗只顯示一個窗格時：點了就切到右邊（即使那個分頁本來就開著、active 沒變），並推一筆瀏覽記錄讓系統返回退回名單
+    enterChatPane()
     pushLog(id)
     await shellApi.showMain()
     sync()
@@ -279,11 +280,9 @@ export async function closePanel(kind) {
   else await windowApi.closePanels(kind)
 }
 
-// 對話視窗的指令
 core.hub.on('asn:cmd', async c => {
-  if (c.op === 'hello') { sync(); emit('asn:avatars', avatars.value); pushLog(c.id); core.markRead(c.id) }
+  if (c.op === 'hello') { sync(); emit('asn:avatars', avatars.value); core.trimOlder(c.id); pushLog(c.id); core.markRead(c.id) }
   else if (c.op === 'read') core.markRead(c.id)
-  // 大頭貼欄被視窗太窄自動收起而鎖定時不改（#1293；setup 裡的 sideLocked 在這裡拿不到，用同一個判斷式現算）
   else if (c.op === 'dp') { if (sideAutoFolded({ mode: ui.mode, width: win.width, collapsed: ui.collapsed })) return; ui.collapsed = toggleCollapsed(ui.collapsed) }
   else if (c.op === 'send') {
     if (isRoomChat(c.id)) { await hub.post(roomIdOf(c.id), c.text, { replySeq: c.replySeq }); pushLog(c.id) }
@@ -292,16 +291,15 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'group-menu') await openGroupMenu(c.id, c.what)
   else if (c.op === 'group-decide') await decideCard(c.id, c.cardId, c.approve === true)
   else if (c.op === 'nudge') { if (!isRoomChat(c.id)) await core.nudge(c.id) }
-  else if (c.op === 'bar-record') { if (!isRoomChat(c.id)) core.addBarRecord(c.id, c.text, c.rid, c.look) }   // 對話視窗底部那一條要留的記錄：寫進這位夥伴對話尾端
-  else if (c.op === 'forget') core.forgetFriend({ id: c.id })   // 對話視窗封存時後台查不到那位（#2852）
+  else if (c.op === 'bar-record') { if (!isRoomChat(c.id)) core.addBarRecord(c.id, c.text, c.rid, c.look) }
+  else if (c.op === 'forget') core.forgetFriend({ id: c.id })
   else if (c.op === 'attach') await sendAttachTo(c.id, c.photo, c.caption, r => { if (c.token) emit('asn:attach-done', { id: c.id, token: c.token, ...r }) })
-  else if (c.op === 'viewed-stop') { if (typeof c.id === 'string' && c.id) await stopBeingViewed(c.id) }   // 獨立對話視窗：本人在這台切到那位夥伴的「終端」，請名單視窗結束別台的連線（跟整合模式的分頁同一條路）
-  else if (c.op === 'open-chat') { if (typeof c.id === 'string' && core.friends.has(c.id)) await openChat(c.id) }   // 分離模式的對話視窗點了群組成員（#1515）；id 已在對話視窗換好，這裡再確認在名單裡
-  else if (c.op === 'older') { const r = await loadOlder(c.id, Number.isInteger(c.toSeq) ? { toSeq: c.toSeq } : undefined); emit('asn:older', { id: c.id, ...r }) }
+  else if (c.op === 'viewed-stop') { if (typeof c.id === 'string' && c.id) await stopBeingViewed(c.id) }
+  else if (c.op === 'open-chat') { if (typeof c.id === 'string' && core.friends.has(c.id)) await openChat(c.id) }
+  else if (c.op === 'older') { const r = await loadOlder(c.id, Number.isInteger(c.toSeq) ? { toSeq: c.toSeq } : c.trim === true ? { trim: true } : undefined); emit('asn:older', { id: c.id, ...r }) }
 })
-await core.hub.ready()   // 這個接收處註冊完才往下走（第一扇對話視窗的 hello 不能比它早到）
+await core.hub.ready()
 const sendTo = async (id, text, opts) => { const r = await core.send(id, text, opts); if (!r.ok) console.info('[ASN] send failed', r.error) }
-// 對話窗的送出：群組走群組發言（本人簽章），其餘照舊寄信給夥伴
 export const sendMsg = async (id, text, opts) => {
   if (isRoomChat(id)) { await hub.post(roomIdOf(id), text, { replySeq: opts?.replySeq }); pushLog(id); return }
   await sendTo(id, text, opts)

@@ -63,6 +63,44 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const usageSheet = sheetNav
     ? bindSheetBack({ record: 'usage', nav: sheetNav.nav, push: sheetNav.push, gate: sheetNav.gate, isOpen: () => usageOpen.value, onBack: () => closeUsage() })
     : null
+  const viewerOpen = ref(false)
+  let viewerId = ''
+  const closeViewerPane = () => {
+    const id = viewerId
+    if (!id) return
+    viewerId = ''
+    viewerOpen.value = false
+    paneOf(id)?.closeViewer?.()
+  }
+  const photoSheet = sheetNav
+    ? bindSheetBack({
+      record: 'photo', nav: sheetNav.nav, push: sheetNav.push, gate: sheetNav.gate, isOpen: () => viewerOpen.value,
+      onBack: () => { if (viewerOpen.value) closeViewerPane() },
+    })
+    : null
+  const pushViewerRecord = () => {
+    if (!photoSheet || viewerOpen.value || !viewerId || viewerId !== ui.active || paneOnly.value !== 'chat') return
+    if (photoSheet.open()) { viewerOpen.value = true; return }
+    if (sheetNav.gate.busy()) void sheetNav.gate.whenSettled().then(pushViewerRecord)
+  }
+  const onViewer = (id, open) => {
+    if (open) {
+      const prev = viewerId
+      viewerId = id
+      if (prev && prev !== id) paneOf(prev)?.closeViewer?.()
+      pushViewerRecord()
+      return
+    }
+    if (id !== viewerId) return
+    viewerId = ''
+    viewerOpen.value = false
+  }
+  watch(paneOnly, (v, prev) => {
+    if (v === '') { viewerOpen.value = false; return }
+    if (v === 'list' && prev === '') { closeViewerPane(); return }
+    pushViewerRecord()
+  })
+  if (sheetNav) watch(() => sheetNav.nav.sheet, s => { if (!s) pushViewerRecord() })
 
   const opsSheet = sheetNav
     ? bindSheetBack({ record: 'ops', nav: sheetNav.nav, push: sheetNav.push, gate: sheetNav.gate, isOpen: () => opsOpen.value, onBack: () => closeOps() })
@@ -127,6 +165,8 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const sinceUsage = () => pane.value?.usageSince?.()
 
   watch(() => friend.value?.id, () => {
+    if (viewerId && viewerId !== friend.value?.id && paneOnly.value !== '') closeViewerPane()
+    pushViewerRecord()
     opsOpen.value = false
     usageOpen.value = false
     offlineOpen.value = false
@@ -148,6 +188,6 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
     on, stackClass, shakeFor, friend, head, ops: opsView, paneProps, viewActive, usageBar, setUsageBar,
     opsOpen, usageOpen, offlineOpen, urlsOpen, usageView, urlsView, text: USAGE_TEXT,
     openOps, closeOps, pickOps, wake: wakeUp, toggleTerm, toggleOffline, pickOffline,
-    openUsage, closeUsage, sinceUsage, openUrls, closeUrls, pickUrls, startCall,
+    openUsage, closeUsage, sinceUsage, openUrls, closeUrls, pickUrls, startCall, onViewer,
   }
 }

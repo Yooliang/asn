@@ -1,4 +1,5 @@
 import { RELAY_URL } from '../../vendor/relay-url.mjs'
+import { ADD_BUTTON_TEXT } from './account-roster.mjs'
 import { copyText, readClipboard } from '../rooms/groups.mjs'
 import { authApi, linkApi } from '../core/tauri.mjs'
 import { CLOUD_SKILL_URL, cleanName, cloudErrorText, DEFAULT_NAME, joined, KEY_ENV, rowsFromList } from './cloud-invite.mjs'
@@ -12,8 +13,9 @@ export const PASSWORD_PASTE = `請閱讀並照著做：${CLOUD_SKILL_URL}\nASN �
 const SAFETY = '設備碼 10 分鐘內有效、只能用一次。只輸入你剛剛自己申請拿到的設備碼，別人傳給你的不要輸入。'
 
 export const ADD_TEXT = Object.freeze({
-  buttons: Object.freeze({ pc: '＋一般設備', agent: '＋雲端代理', host: '＋雲端設備' }),
+  buttons: Object.freeze({ ...ADD_BUTTON_TEXT, host: '＋雲端設備' }),
   back: '← 設備',
+  backAccounts: '← 帳號',
   titles: Object.freeze({ pc: '一般設備', agent: '雲端代理', host: '雲端設備', code: '輸入設備碼', joined: '輸入設備碼' }),
   pcLead: '在那台電腦或手機安裝 ASN，用同一個帳號登入，它就會出現在設備清單。',
   pcSupport: '支援 Windows、Linux、Android。',

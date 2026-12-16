@@ -111,7 +111,7 @@ test('開新夥伴對話框：選 pi 不動使用者的顯示方式偏好、第�
   const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /foregroundOnlyProfile\(partnerDlg\.profile\)/, '送出時依 pi 限制強制前台')
   assert.match(js, /localLaunchRequest\(dlgAuto\.value, \{ name: partnerDlg\.name, cwd: partnerDlg\.cwd, display, firstMessage: partnerDlg\.firstMessage, foregroundOnly,/, '送出內容由 localLaunchRequest 組')
-  assert.match(js, /if \(partnerShowDisplay\.value\) \{[^}]*launchPrefs\.launchDisplay/, '只有看得到顯示方式時才記偏好')
+  assert.match(js, /if \(partnerShowDisplay\.value && !partnerDisplayDisabled\.value\) \{[^}]*launchPrefs\.launchDisplay/, '只有看得到顯示方式且沒反灰時才記偏好')
   assert.match(js, /foregroundOnlyProfile\(m\.profileId\) \? 'foreground'/, '選 pi 時預設前台')
 })
 
