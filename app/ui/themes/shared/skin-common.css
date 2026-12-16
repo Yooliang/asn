@@ -7,12 +7,7 @@
 :root[data-skin="modern"] .tb,:root[data-skin="line"] .tb{border-color:transparent;background:transparent;box-shadow:none;color:var(--muted)}
 :root[data-skin="modern"] .tb.close:hover,:root[data-skin="line"] .tb.close:hover{background:#d9534f;color:#fff}
 :root[data-skin="modern"] .tb svg,:root[data-skin="line"] .tb svg{filter:none}
-/* ---------- 名單：本人資訊、上方四個大分頁、左邊設備頁籤、清單 ---------- */
 :root[data-skin="modern"] .me,:root[data-skin="line"] .me{background:transparent}
-:root[data-skin="modern"] .upd-bar,:root[data-skin="line"] .upd-bar{background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:none}
-:root[data-skin="modern"] .upd-bar.dl,:root[data-skin="line"] .upd-bar.dl{padding:6px 8px 0;background:transparent;border:0;border-radius:0}
-:root[data-skin="modern"] .upd-prog,:root[data-skin="line"] .upd-prog{height:20px;border:1px solid var(--line);background:var(--panel)}
-:root[data-skin="modern"] .upd-prog > .upd-text,:root[data-skin="line"] .upd-prog > .upd-text{line-height:18px;color:var(--fg)}
 :root[data-skin="modern"] .top-tabs,:root[data-skin="line"] .top-tabs{background:transparent;padding:6px 8px;gap:6px}
 :root[data-skin="modern"] .ttab,:root[data-skin="line"] .ttab{height:30px;border:0;border-radius:999px;background:transparent;color:var(--muted)}
 :root[data-skin="modern"] .body,:root[data-skin="line"] .body{background:var(--panel-soft)}
@@ -28,7 +23,7 @@
 :root[data-skin="modern"] .unread,:root[data-skin="line"] .unread,:root[data-skin="modern"] .rtab-count,:root[data-skin="line"] .rtab-count{background:var(--accent);box-shadow:none}
 :root[data-skin="modern"] .c-foot,:root[data-skin="line"] .c-foot{background:transparent}
 :root[data-skin="modern"] .ad,:root[data-skin="line"] .ad{border:1px solid var(--line);border-radius:12px;box-shadow:none}
-:root[data-skin="modern"] .aero-btn,:root[data-skin="line"] .aero-btn,:root[data-skin="modern"] .gs-btn,:root[data-skin="line"] .gs-btn,:root[data-skin="modern"] .pane-back,:root[data-skin="line"] .pane-back,:root[data-skin="modern"] .upd-btn:not(.asn-btn),:root[data-skin="line"] .upd-btn:not(.asn-btn){
+:root[data-skin="modern"] .aero-btn,:root[data-skin="line"] .aero-btn,:root[data-skin="modern"] .gs-btn,:root[data-skin="line"] .gs-btn,:root[data-skin="modern"] .pane-back,:root[data-skin="line"] .pane-back{
   border:1px solid var(--line);border-radius:8px;background:var(--panel);box-shadow:none;color:var(--fg);text-shadow:none}
 :root[data-skin="modern"] .dlg,:root[data-skin="line"] .dlg{border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:0 12px 32px rgba(0,0,0,.14)}
 :root[data-skin="modern"] .dlg-head,:root[data-skin="line"] .dlg-head{background:transparent;border-bottom:1px solid var(--line);text-shadow:none}

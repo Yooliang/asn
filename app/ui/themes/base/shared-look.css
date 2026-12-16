@@ -132,8 +132,6 @@
 .an-msg{background:rgba(160,30,25,.9)}
 .usage-tbl th,.usage-tbl td{border-top-color:var(--line)}
 .acct-name em{color:#2a7a3a}
-.upd-bar.failed{background:#fde4e0;border-bottom-color:#d98a80}
-.upd-bar.dl{background:transparent}
 .settings select:hover,.settings textarea:hover,.settings input:not([type=checkbox]):not([type=radio]):not([type=file]):hover{border-color:#8fb6de}
 .settings select:focus-visible,.settings textarea:focus-visible,.settings input:not([type=checkbox]):not([type=radio]):not([type=file]):focus-visible{outline-color:var(--accent);border-color:var(--accent)}
 .call-meter{background:rgba(0,0,0,.12)}
