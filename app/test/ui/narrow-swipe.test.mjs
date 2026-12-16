@@ -261,8 +261,8 @@ test('窄版設定探測裁切檢查：非目前頁整組略過，目前頁跑�
 test('#4516 窄版停在清單時聊天欄不畫電腦版分頁列：拖向或拖離對話的途中不露出', () => {
   const line = read('pages/list/list.html').split('\n').find(l => l.includes('class="tabbar" role="tablist"'))
   const shown = new Function('narrow', 'paneOnly', `return ${line.match(/v-if="([^"]*)"/)[1]}`)
-  assert.equal(shown({ on: false }, ''), true, '寬版照舊')
-  assert.equal(shown({ on: false }, 'chat'), true, '窄版停在通知或面板分頁時保留返回鈕那一列')
-  assert.equal(shown({ on: true }, 'chat'), false)
-  assert.equal(shown({ on: false }, 'list'), false, '滑動途中露出來的聊天欄')
+  assert.equal(shown({ friend: null }, ''), true, '寬版照舊')
+  assert.equal(shown({ friend: null }, 'chat'), true, '窄版停在通知或面板分頁時保留返回鈕那一列')
+  assert.equal(shown({ friend: {} }, 'chat'), false)
+  assert.equal(shown({ friend: null }, 'list'), false, '滑動途中露出來的聊天欄')
 })
