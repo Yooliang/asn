@@ -9,7 +9,7 @@ import { memStore } from '../helpers.mjs'
 globalThis.Vue = { computed: fn => ({ get value() { return fn() } }), ref: v => ({ value: v }), nextTick: fn => Promise.resolve().then(fn) }
 const { rowKeys } = await import('../../ui/lib/chat/follow-latest.mjs')
 
-const read = rel => fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
+const read = rel => fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8').replace(/\r\n/g, '\n')
 const ID = 'W/政策'
 const rows = n => Array.from({ length: n }, (_, i) => ({ k: i % 2 ? 'me' : 'them', id: `m${i}`, text: `第${i}則`, t: 1000 + i }))
 const mk = n => {
