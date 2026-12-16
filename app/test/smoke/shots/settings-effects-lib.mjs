@@ -355,7 +355,7 @@ export const describeChange = c => {
 
 export const EFFECT_SHARD_CATS = [
   ['cloud', 'accounts', 'launch', 'window', 'usage'],
-  ['me', 'advanced', 'look'],
+  ['me', 'advanced', 'look', 'notices'],
   ['devices', 'about', 'notify', 'update'],
 ]
 export const EFFECT_SCENARIO_RE = /^(list|m)-set-[a-z]+-aero$/
