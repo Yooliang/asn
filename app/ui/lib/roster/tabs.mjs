@@ -125,13 +125,10 @@ export function openAdWith(ad, open) {
   return true
 }
 
-// ---------- 設備頁裡的分組 ----------
-// mode＝'status'：待處理／忙碌／活躍／閒置／離線（#3293，statusGroupOf；未讀那組在 unread-group.mjs 接在待處理後面）；mode＝'engine'：Claude／Gemini／Grok…（沒回報類型的歸「其他」，排最後）。空的組不列。
 const STATUS_GROUPS = STATUS_GROUP_LEVELS
 const ENGINE_ORDER = ['claude', 'gemini', 'grok', 'codex', 'deepseek', 'minimax', 'muse']
 export const ENGINE_GROUP_KEYS = Object.freeze([...ENGINE_ORDER, 'other'])
 const ENGINE_LABEL = { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', codex: 'Codex', deepseek: 'DeepSeek', minimax: 'MiniMax', muse: 'Muse', aegis: 'Aegis', gpt: 'GPT', acp: 'ACP', asn: 'ASN', pi: 'Pi' }
-// 節點回報的 kind 只有這幾個值可以拿來推斷廠商；'other' 不採用
 const KIND_VENDORS = ['claude', 'gpt', 'gemini', 'grok']
 // 廠商：好友自己回報的 engine 優先；沒回報（null）就用所在節點的 kind（claude／gpt／gemini／grok）；都沒有＝其他
 export const engineKey = f => {

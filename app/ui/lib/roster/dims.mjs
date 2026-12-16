@@ -13,7 +13,6 @@ const KEYS = DIMS.map(d => d.key)
 // 「活躍度」維度（#347）：鍵名沿用 status，舊設定照樣能讀；分組改看 f.activity（activity.mjs 算的），不再看忙閒
 const STATUS_LIST = ACTIVITY_LEVELS
 
-// 分組可選的維度：除了分頁用掉的那個，剩下兩個
 export const groupOptions = (tabDim, skin) => (skin === 'line' ? DIMS : DIMS.filter(d => d.key !== tabDim))
 
 export const applyGroupOrder = (groups, groupOrder) => { const rank = new Map(uniqueStrings(groupOrder).map((k, i) => [k, i])); return rank.size ? groups.map((g, i) => ({ g, i })).sort((a, b) => (rank.get(a.g.key) ?? rank.size + a.i) - (rank.get(b.g.key) ?? rank.size + b.i)).map(x => x.g) : groups }
