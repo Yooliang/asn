@@ -22,8 +22,24 @@ function appended(next, prev) {
   return next.slice(at)
 }
 
+export const LATEST_CORRECTION_MAX_FRAMES = 30
+export const LATEST_CORRECTION_MAX_MS = 1000
+export const LATEST_CORRECTION_STABLE_FRAMES = 3
+
+export function latestCorrectionStep(state, sample) {
+  if (!sample.pinned) return { done: true, reason: 'unpinned', top: null, state }
+  if (state && sample.top < state.expectedTop - 2) return { done: true, reason: 'user-scroll', top: null, state }
+  const frames = (state?.frames ?? 0) + 1
+  const startedAt = state?.startedAt ?? sample.now
+  const stable = state && sample.height === state.height && Math.abs(sample.top - state.expectedTop) <= 1 ? state.stable + 1 : 0
+  const next = { frames, stable, height: sample.height, expectedTop: sample.targetTop, startedAt }
+  if (stable >= LATEST_CORRECTION_STABLE_FRAMES) return { done: true, reason: 'stable', top: sample.targetTop, state: next }
+  if (frames >= LATEST_CORRECTION_MAX_FRAMES || sample.now - startedAt >= LATEST_CORRECTION_MAX_MS) return { done: true, reason: 'bound', top: sample.targetTop, state: next }
+  return { done: false, reason: 'correct', top: sample.targetTop, state: next }
+}
+
 export function useFollowLatest(msgsEl) {
-  let pinned = true, lastTop = 0
+  let pinned = true, lastTop = 0, correctionGen = 0
   const missed = ref(false)
   const askSeen = ref(false)
   const showLatest = computed(() => missed.value && !askSeen.value)
@@ -48,33 +64,42 @@ export function useFollowLatest(msgsEl) {
   const goLatest = () => {
     pinned = true
     missed.value = false
-    return nextTick(() => {
+    const gen = ++correctionGen
+    const step = (state, now) => {
       const el = msgsEl.value
-      if (!el) return
-      el.scrollTop = latestTop(el)
-      lastTop = el.scrollTop
-    })
+      if (!el || gen !== correctionGen) return
+      const decision = latestCorrectionStep(state, { pinned, now, height: el.scrollHeight, top: el.scrollTop, targetTop: latestTop(el) })
+      if (decision.top !== null) {
+        el.scrollTop = decision.top
+        lastTop = el.scrollTop
+        decision.state.expectedTop = el.scrollTop
+      }
+      if (decision.done || typeof requestAnimationFrame !== 'function') return
+      requestAnimationFrame(t => step(decision.state, t))
+    }
+    return nextTick(() => step(null, typeof performance !== 'undefined' ? performance.now() : Date.now()))
   }
 
   const followTail = () => { if (pinned) return goLatest() }
 
-  const holdAsk = top => nextTick(() => {
+  const holdAsk = top => { correctionGen++; return nextTick(() => {
     const el = msgsEl.value, ask = askAt()
     if (!ask) return
     el.scrollTop += ask.top - top
     lastTop = el.scrollTop
-  })
+  }) }
 
   const noteScroll = () => {
     noteAsk()
     const el = msgsEl.value
     if (!el || !el.clientHeight) return
     if (el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_SLACK) { pinned = true; missed.value = false }
-    else if (el.scrollTop < lastTop) pinned = false
+    else if (el.scrollTop < lastTop) { pinned = false; correctionGen++ }
     lastTop = el.scrollTop
   }
 
   const holdRow = (next, prev) => {
+    correctionGen++
     const el = msgsEl.value
     if (!el || !el.clientHeight) return
     const boxTop = () => el.getBoundingClientRect().top

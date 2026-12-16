@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { normalizeCatKey } from '../../../ui/lib/settings/settings-cats.mjs'
 
 export const INTENDED_DIR = '../test/golden/shots-intended'
 
@@ -17,7 +18,8 @@ export const baseSettingKeys = async ui => {
 
 export const isNewSettingPage = (sc, keys) => {
   const known = sc.probe?.setPage ? keys?.[sc.probe.mode] : null
-  return Boolean(known?.length) && !known.includes(sc.probe.key)
+  if (!known?.length) return false
+  return !known.includes(sc.probe.key) || known.some(k => k !== sc.probe.key && normalizeCatKey(k) === sc.probe.key)
 }
 
 export const setPageProblem = (sc, why, isNew) => (why && sc.probe?.setPage && !isNew ? `設定頁沒有畫出來（${why}）` : '')

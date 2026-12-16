@@ -79,8 +79,9 @@ export default {
     { op: 'match', pat: /\$emit\('yes'\)">\{\{ box\.yes \}\}/, why: '畫面接線：「忘記」與「重新認這台」都先問；確認框預設焦點在取消', from: 'forget-confirm.test.mjs:50', msg: '確認鈕的字跟著問的是哪一種', lf: true },
   ],
   'app/ui/parts/notify-panel.mjs': [
-    { op: 'match', pat: /<template v-if="pushItem && push\.show">\s*<asn-toggle class="asn-notify-push" :model-value="!!push\.checked" :label="pushItem\.label" @change="v => \$emit\('push', v\)"><\/asn-toggle>/, why: '設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', from: 'android-push.test.mjs:162', lf: true },
-    { op: 'match', pat: /v-if="push\.denied"/, why: '設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', from: 'android-push.test.mjs:163', lf: true },
+    { op: 'match', pat: /<asn-toggle v-if="i\.kind === 'push'" class="asn-notify-push" :model-value="!!push\.checked" :aria-label="i\.label" @change="v => \$emit\('push', v\)"><\/asn-toggle>/, why: '設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', from: 'android-push.test.mjs:162', lf: true },
+    { op: 'match', pat: /v-if="i\.kind === 'push' && push\.denied"/, why: '設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', from: 'android-push.test.mjs:163', lf: true },
+    { op: 'match', pat: /i\.kind === 'push' && props\.push\?\.show/, why: '設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', from: 'android-push.test.mjs:162', lf: true },
     { op: 'match', pat: /label: PUSH_TEXT\.label/, why: '設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', from: 'android-push.test.mjs:164', msg: '開關的字以 PUSH_TEXT.label 為準', lf: true },
   ],
   'app/ui/parts/parts.css': [

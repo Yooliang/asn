@@ -22,7 +22,7 @@ test('chatpane：只有群組裡別人的訊息、有成員鍵才能點；名字
 
 test('電腦：整合模式的分頁走 openChat；分離模式的對話視窗請名單視窗代開（open-chat），名單視窗再確認在名單裡', () => {
   const js = jsSource('ui/pages/list/list.js')
-  assert.match(js, /function openMember\(key, partnerId\) \{\n?\s*const id = memberFriendId\(key, partnerId, core\.friends\)\n?\s*if \(!id\) return false\n?\s*void openChat\(id\)\n?\s*return true\n?\s*\}/)
+  assert.match(js, /function openMember\(key, partnerId\) \{\n?\s*const id = memberFriendId\(key, partnerId, core\.friends\)\n?\s*if \(!id\) return false\n?\s*if \(ui\.mode === 'merged'\) narrowBack\.jump\(ui\.active, id\)\n?\s*void openChat\(id\)\n?\s*return true\n?\s*\}/)
   assert.match(js, /else if \(c\.op === 'open-chat'\) \{ if \(typeof c\.id === 'string' && core\.friends\.has\(c\.id\)\) await openChat\(c\.id\) \}/)
   assert.match(read('ui/pages/list/list.html'), /:open-member="openMember"/)
   assert.match(read('ui/pages/chat/chat.html'), /<chat-pane :open-member="openMember"/)

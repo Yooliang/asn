@@ -1,5 +1,7 @@
 import { MESSAGES, ACK_ACTION, D_THRESHOLDS, PUSH_THRESHOLD, ADJUST_MUTE, ADJUST_MAX, SECONDS_AUTO } from './message-table.mjs'
-import { toastDuration } from '../core/ui-kit.mjs'
+import { failHoldMs } from '../status/bar-status.mjs'
+
+export { failHoldMs as noticeFailMs }
 
 const TOKEN = /\{([a-zA-Z]+)\}/g
 
@@ -32,7 +34,7 @@ export const pushLevel = (eff, pushThreshold = PUSH_THRESHOLD) => (eff < 0 ? 'of
 export const enterD = (row, thresholds = D_THRESHOLDS, priority = row.priority) =>
   !row.backend && row.place.some(p => p !== 'B') && priority >= thresholds[row.level]
 
-export const noticeSeconds = (row, text) => (row.seconds === SECONDS_AUTO ? toastDuration('fail', text) / 1000 : row.seconds)
+export const noticeSeconds = (row, text) => (row.seconds === SECONDS_AUTO ? failHoldMs(text) / 1000 : row.seconds)
 
 export const barKeyOf = (row, ctx) => (row.group ?? row.key) + (typeof ctx?.id === 'string' && ctx.id ? ':' + ctx.id : '')
 

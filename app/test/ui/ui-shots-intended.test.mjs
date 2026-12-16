@@ -91,6 +91,16 @@ test('#4080 基準版沒有那一類設定：基準畫不出來不算錯；基�
   assert.equal(setPageProblem(setSc('me'), '', false), '')
 })
 
+test('#4568 基準版有一類被併進這一頁：基準畫不出併進來的字不算錯；併完之後的基準照舊算錯', () => {
+  const before = { desk: ['me', 'notify', 'voice'], phone: ['me', 'notify', 'voice'] }
+  assert.equal(isNewSettingPage(setSc('notify'), before), true)
+  assert.equal(isNewSettingPage(setSc('notify', 'desk'), before), true)
+  assert.equal(isNewSettingPage(setSc('me'), before), false)
+  const after = { desk: ['me', 'notify'], phone: ['me', 'notify'] }
+  assert.equal(isNewSettingPage(setSc('notify'), after), false)
+  assert.match(setPageProblem(setSc('notify'), '頁上少了字', false), /設定頁沒有畫出來/)
+})
+
 test('#4080 分類清單讀的是指定那一份 ui；讀不到回 null', async t => {
   const ui = tree(t)
   const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(ui, rel)), { recursive: true }); fs.writeFileSync(path.join(ui, rel), text) }
