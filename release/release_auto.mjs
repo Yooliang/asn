@@ -6,7 +6,38 @@ import { tagOnAcceptedRef } from './release_line.mjs'
 
 export const AUTO_RELEASE_EVERY_MS = 10 * 60 * 1000
 export const STUCK_ROUNDS_TO_POST = 6
-export const NEEDS_HUMAN_SECTIONS = ['標題帶內部用語、沒進更新說明的單號', '合併包有列、但找不到合併紀錄的單號', '併之前要處理']
+export const NEEDS_HUMAN_SECTIONS = ['併之前要處理']
+export const REWRITE_SECTIONS = ['標題帶內部用語、沒進更新說明的單號', '合併包有列、但找不到合併紀錄的單號']
+
+export function rewriteRows(body) {
+  const lines = String(body ?? '').split('\n')
+  const rows = []
+  for (const h of REWRITE_SECTIONS) {
+    const at = lines.indexOf(`### ${h}`)
+    if (at < 0) continue
+    for (const l of lines.slice(at + 1)) {
+      if (/^#{1,6} /.test(l)) break
+      if (l.trim()) rows.push(l.trim())
+    }
+  }
+  return rows
+}
+
+export const rewriteTitle = version => `重寫 ${version} 更新說明`
+
+function rewriteIssue({ gh, version, number, rows, dryRun }) {
+  if (!rows.length) return ''
+  const title = rewriteTitle(version)
+  if (dryRun) return `（只報告）會開單「${title}」`
+  const found = gh(['issue', 'list', '--repo', DEFAULT_REPO, '--state', 'all', '--search', `"${title}" in:title`, '--json', 'number,title'])
+  let titles = null
+  if (found.status === 0) { try { titles = JSON.parse(found.stdout || '[]').map(x => x.title) } catch { titles = null } }
+  if (titles === null) return `；查「${title}」有沒有單失敗，沒開單`
+  if (titles.includes(title)) return `；「${title}」已有單，沒重開`
+  const body = ['版本 PR #' + number + ' 自動發版時沒擋，但這些條目要有人重寫成使用者看得懂的話（接 #4521、#3790）：', '', ...rows, '', '改好的條目貼在這張單上，由有官網寫入金鑰的人寫進官網版本紀錄。'].join('\n')
+  const made = gh(['issue', 'create', '--repo', DEFAULT_REPO, '--milestone', '0.3', '--title', title, '--body', body])
+  return made.status === 0 ? `；已開單「${title}」` : `；${fail('開重寫更新說明的單', made)}`
+}
 const OK_CONCLUSIONS = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL'])
 const BRANCH_RE = /^release\/(\d+\.\d+\.\d+)$/
 const SHA_RE = /^[0-9a-f]{40}$/
@@ -32,7 +63,7 @@ export function checkRollupProblems(rollup) {
 const VERSION_LINE = /^\s*"?version"?\s*[:=]\s*"\d+\.\d+\.\d+"\s*,?\s*$/
 const STRUCTURE_CHANGE = /^(?:rename (?:from|to)|copy (?:from|to)|new file mode|deleted file mode|old mode|new mode|similarity index|Binary files|GIT binary patch)/m
 
-export function diffProblems(patch) {
+export function diffProblems(patch, version = '') {
   const text = String(patch ?? '').replace(/\r/g, '')
   if (!text.trim()) return ['讀不到 PR 的差異內容']
   if (STRUCTURE_CHANGE.test(text)) return ['差異裡有改名、新增、刪除、改權限或二進位檔']
@@ -44,16 +75,21 @@ export function diffProblems(patch) {
     if (!name || name[1] !== name[2]) { problems.push('差異裡有對不上的檔名'); continue }
     const file = name[2]
     seen.add(file)
-    const body = sec.split('\n').filter(l => /^[+-]/.test(l) && !/^(?:\+\+\+|---) /.test(l))
+    const lines = sec.split('\n')
+    const firstHunk = lines.findIndex(l => l.startsWith('@@'))
+    const body = (firstHunk < 0 ? [] : lines.slice(firstHunk)).filter(l => /^[+-]/.test(l))
     const added = body.filter(l => l[0] === '+').map(l => l.slice(1))
     const removed = body.filter(l => l[0] === '-').map(l => l.slice(1))
     if (file === FILES.changelog) {
       if (removed.length) problems.push(`${file} 有被刪掉的行`)
+      const heading = added.filter(l => /^## /.test(l))
+      if (heading.length !== 1 || !heading[0].startsWith(`## ${version}（`)) problems.push(`${file} 新增的標題不是這一版（${version}）`)
       const odd = added.filter(l => l.trim() && !/^## \d+\.\d+\.\d+（\d{4}-\d{2}-\d{2}）\s*$/.test(l) && !/^- \S/.test(l))
       if (odd.length) problems.push(`${file} 新增了不是標題或條列的行`)
       continue
     }
     if (removed.length !== 1 || added.length !== 1 || !VERSION_LINE.test(removed[0]) || !VERSION_LINE.test(added[0])) problems.push(`${file} 改的不只是版本那一行`)
+    else if (!added[0].includes(`"${version}"`)) problems.push(`${file} 新的版本不是這一版（${version}）`)
   }
   for (const f of COMMIT_PATHS) if (!seen.has(f) && f !== FILES.pluginJson) problems.push(`差異裡沒有 ${f}`)
   return problems
@@ -78,7 +114,7 @@ export function mergeBlockers(pr, { authors = [] } = {}) {
   const stray = files.filter(f => !COMMIT_PATHS.includes(f))
   if (stray.length) problems.push(`改到版本檔與更新說明以外的檔（${stray.slice(0, 3).join('、')}${stray.length > 3 ? ' 等' : ''}）`)
   problems.push(...checkRollupProblems(pr.statusCheckRollup))
-  problems.push(...diffProblems(pr.patch))
+  problems.push(...diffProblems(pr.patch, version))
   return problems
 }
 
@@ -159,11 +195,13 @@ export function autoReleaseOnce({ git, gh, log, dryRun = false, tagCheck = realT
   const diff = gh(['pr', 'diff', String(number), '--repo', DEFAULT_REPO])
   pr.patch = diff.status === 0 ? diff.stdout : ''
   const problems = mergeBlockers(pr, { authors: allowed })
+  const rows = rewriteRows(pr.body)
   if (problems.length) return { status: 'blocked', number, text: `版本 PR #${number} 還不能自動合併：${problems.join('；')}` }
-  if (dryRun) return { status: 'would-merge', number, text: `版本 PR #${number} 條件都齊了（只報告，沒合併）` }
+  if (dryRun) return { status: 'would-merge', number, text: `版本 PR #${number} 條件都齊了（只報告，沒合併）${rewriteIssue({ gh, version: versionOfBranch(pr.headRefName), number, rows, dryRun })}` }
   const merged = gh(['pr', 'merge', String(number), '--repo', DEFAULT_REPO, '--merge', '--match-head-commit', pr.headRefOid])
   if (merged.status !== 0) return { status: 'error', number, text: fail(`合併 #${number}`, merged) }
-  return { status: 'merged', number, text: `版本 PR #${number} 已自動合併；標籤下一輪打` }
+  const issued = rewriteIssue({ gh, version: versionOfBranch(pr.headRefName), number, rows, dryRun })
+  return { status: 'merged', number, text: `版本 PR #${number} 已自動合併；標籤下一輪打${issued}` }
 }
 
 const rounds = new WeakMap()

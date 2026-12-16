@@ -27,8 +27,6 @@ test('#3790 版本 PR 條件都齊才放行，少一項就列出原因', () => {
     [{ title: 'x' }, /標題/],
     [{ mergeable: 'CONFLICTING' }, /不能合併/],
     [{ labels: [{ name: '停發版' }] }, /停發版/],
-    [{ body: '### 標題帶內部用語、沒進更新說明的單號\n- x' }, /要人處理/],
-    [{ body: '### 合併包有列、但找不到合併紀錄的單號\n#1' }, /要人處理/],
     [{ body: '### 併之前要處理\n- 超過上限' }, /要人處理/],
     [{ files: [{ path: 'app/CHANGELOG.md' }, { path: 'app/ui/a.mjs' }] }, /版本檔與更新說明以外/],
     [{ files: [] }, /讀不到 PR 改了哪些檔/],
@@ -50,17 +48,28 @@ test('#3790 別人開的版本 PR、沒有發版帳號清單，都不放行', ()
 })
 
 test('#3790 差異內容：版本檔只准動版本那一行，更新說明只准新增', () => {
-  assert.deepEqual(diffProblems(goodPatch), [])
+  assert.deepEqual(diffProblems(goodPatch, '0.3.31'), [])
   const sneaky = goodPatch.replace('+version = "0.3.31"', '+version = "0.3.31"\n+build = "x.rs"')
-  assert.match(diffProblems(sneaky).join(), /Cargo.toml 改的不只是版本那一行/)
+  assert.match(diffProblems(sneaky, '0.3.31').join(), /Cargo.toml 改的不只是版本那一行/)
   const other = goodPatch.replace('-  "version": "0.3.30",', '-  "name": "asn",')
-  assert.match(diffProblems(other).join(), /不只是版本/)
+  assert.match(diffProblems(other, '0.3.31').join(), /不只是版本/)
   const del = goodPatch.replace('@@ -1,2 +1,5 @@', '@@ -1,2 +1,5 @@\n-舊的一行')
-  assert.match(diffProblems(del).join(), /CHANGELOG.md 有被刪掉的行/)
+  assert.match(diffProblems(del, '0.3.31').join(), /CHANGELOG.md 有被刪掉的行/)
   const junk = goodPatch.replace('+- 改善：甲', '+- 改善：甲\n+curl evil')
-  assert.match(diffProblems(junk).join(), /不是標題或條列/)
-  assert.match(diffProblems(`${goodPatch}diff --git a/x b/x\nnew file mode 100644\n`).join(), /改名、新增、刪除/)
-  assert.match(diffProblems(goodPatch.split('diff --git a/app/src-tauri/Cargo.lock')[0]).join(), /差異裡沒有 app\/src-tauri\/Cargo.lock/)
+  assert.match(diffProblems(junk, '0.3.31').join(), /不是標題或條列/)
+  assert.match(diffProblems(`${goodPatch}diff --git a/x b/x\nnew file mode 100644\n`, '0.3.31').join(), /改名、新增、刪除/)
+  assert.match(diffProblems(goodPatch.split('diff --git a/app/src-tauri/Cargo.lock')[0], '0.3.31').join(), /差異裡沒有 app\/src-tauri\/Cargo.lock/)
+})
+
+test('#3790 差異內容：新增的版本要等於分支版號，標題也要是這一版，++／-- 開頭的內容行照樣算', () => {
+  assert.match(diffProblems(goodPatch.replace('+version = "0.3.31"', '+version = "9.9.9"'), '0.3.31').join(), /Cargo.toml 新的版本不是這一版/)
+  assert.match(diffProblems(goodPatch.replace('+  "version": "0.3.31",', '+  "version": "0.3.99",'), '0.3.31').join(), /package.json 新的版本不是這一版/)
+  assert.match(diffProblems(goodPatch, '0.3.32').join(), /新的版本不是這一版/)
+  assert.match(diffProblems(goodPatch.replace('+## 0.3.31（2026-12-16）', '+## 0.3.99（2026-12-16）'), '0.3.31').join(), /標題不是這一版/)
+  const hidden = goodPatch.replace('+- 改善：甲', '+- 改善：甲\n+++ b/evil\n+--- a/evil')
+  assert.match(diffProblems(hidden, '0.3.31').join(), /不是標題或條列/)
+  const hiddenRemoval = goodPatch.replace('@@ -1,2 +1,5 @@', '@@ -1,2 +1,5 @@\n--- 舊的一行')
+  assert.match(diffProblems(hiddenRemoval, '0.3.31').join(), /CHANGELOG.md 有被刪掉的行/)
 })
 
 test('#3790 檢查結果：舊式狀態要成功、略過與中立算過', () => {
@@ -77,7 +86,7 @@ test('#3790 標籤計畫：電腦、Linux、手機三個，已有的略過', () 
 })
 
 const ok = { status: 0, stderr: '' }
-function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', tags = ['v0.3.30', 'linux-v0.3.30', 'android-v0.3.30'], open = [], view = pr(), merged = [], mergeStatus = 0, pushStatus = 0 } = {}) {
+function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', tags = ['v0.3.30', 'linux-v0.3.30', 'android-v0.3.30'], open = [], view = pr(), merged = [], mergeStatus = 0, pushStatus = 0, issues = [], issueStatus = 0, issueListRaw = null } = {}) {
   const calls = []
   const w = { mainVersion, tags: [...tags], merged: [...merged] }
   const git = args => {
@@ -91,6 +100,7 @@ function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', 
   const gh = args => {
     calls.push(['gh', ...args].join(' '))
     if (args[0] === 'api') return { ...ok, stdout: 'release-bot\n' }
+    if (args[0] === 'issue') return args[1] === 'list' ? { ...ok, stdout: issueListRaw ?? JSON.stringify(issues) } : { status: issueStatus, stdout: '', stderr: 'no issue' }
     if (args[1] === 'diff') return { ...ok, stdout: goodPatch }
     if (args[1] === 'list' && args.includes('merged')) return { ...ok, stdout: JSON.stringify(w.merged.map(m => ({ isCrossRepository: cross, author: { login: author }, ...m }))) }
     if (args[1] === 'list') return { ...ok, stdout: JSON.stringify(open) }
@@ -106,6 +116,48 @@ function world({ author = 'release-bot', cross = false, mainVersion = '0.3.30', 
   return { w, git, gh, calls, tagCheck, tagCheckLog, logs: [], log(m) { this.logs.push(m) } }
 }
 const run = (x, extra = {}) => autoReleaseOnce({ git: x.git, gh: x.gh, log: m => x.log(m), tagCheck: x.tagCheck, ...extra })
+
+const REWRITE_BODY = '### 標題帶內部用語、沒進更新說明的單號\n- `改善：asn-cli 的 x` ← #11\n\n### 合併包有列、但找不到合併紀錄的單號\n#12（請人工確認要不要寫進更新說明）\n\n### 必填檢查\n- [x] x'
+
+test('#4521 內部用語與找不到紀錄的段落不再擋合併，只有官網收不下的「併之前要處理」擋', () => {
+  assert.deepEqual(mergeBlockers(pr({ body: REWRITE_BODY }), { authors: AUTHORS }), [])
+  assert.match(mergeBlockers(pr({ body: '### 併之前要處理\n- 超過上限' }), { authors: AUTHORS }).join('；'), /要人處理/)
+})
+
+test('#4521 合併後開「重寫更新說明」的單：列出條目、掛 0.3、已有同名單不重開、開單失敗不影響發版', () => {
+  const open = [{ number: 7, headRefName: 'release/0.3.31' }]
+  const a = world({ open, view: pr({ body: REWRITE_BODY }) })
+  const r = run(a)
+  assert.equal(r.status, 'merged')
+  const made = a.calls.find(c => c.startsWith('gh issue create'))
+  assert.match(made, /--milestone 0\.3 --title 重寫 0\.3\.31 更新說明 --body /)
+  assert.match(made, /asn-cli 的 x.*#11/s)
+  assert.match(made, /#12/)
+  assert.match(r.text, /已開單/)
+  const dup = world({ open, view: pr({ body: REWRITE_BODY }), issues: [{ number: 9, title: '重寫 0.3.31 更新說明' }] })
+  assert.match(run(dup).text, /已有單，沒重開/)
+  assert.equal(dup.calls.some(c => c.startsWith('gh issue create')), false)
+  const bad = world({ open, view: pr({ body: REWRITE_BODY }), issueStatus: 1 })
+  const rb = run(bad)
+  assert.equal(rb.status, 'merged')
+  assert.match(rb.text, /開重寫更新說明的單失敗/)
+  const garbled = world({ open, view: pr({ body: REWRITE_BODY }), issueListRaw: '<html>' })
+  const rg = run(garbled)
+  assert.equal(rg.status, 'merged')
+  assert.match(rg.text, /查「重寫 0\.3\.31 更新說明」有沒有單失敗，沒開單/)
+  assert.equal(garbled.calls.some(c => c.startsWith('gh issue create')), false)
+  const none = world({ open, view: pr() })
+  run(none)
+  assert.equal(none.calls.some(c => c.startsWith('gh issue')), false)
+})
+
+test('#4521 只報告模式不開單，只說會開', () => {
+  const x = world({ open: [{ number: 7, headRefName: 'release/0.3.31' }], view: pr({ body: REWRITE_BODY }) })
+  const r = run(x, { dryRun: true })
+  assert.equal(r.status, 'would-merge')
+  assert.match(r.text, /會開單/)
+  assert.equal(x.calls.some(c => c.startsWith('gh issue')), false)
+})
 
 test('#3790 沒有版本 PR、標籤也齊全：什麼都不做', () => {
   const x = world()

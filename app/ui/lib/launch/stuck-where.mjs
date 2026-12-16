@@ -2,6 +2,7 @@ import { STUCK_SCREENS } from './stuck-screens.mjs'
 
 export const GAVE_UP_MARK = '已停止等待，視窗仍開著'
 export const FIRST_NOT_SENT_MARK = '第一句話還沒送出'
+export const FIRST_LATER_MARK = '第一句話還沒送出，按確認、視窗開好後會自動補送'
 export const NO_VIEW_CODES = Object.freeze(['no_window'])
 
 export const STUCK_TEXT = Object.freeze({
@@ -9,6 +10,7 @@ export const STUCK_TEXT = Object.freeze({
   firstNotSent: '第一句話沒有送出，看完畫面後請自己再送。',
   stopped: '已停止等待。',
   firstNotSentGone: '第一句話沒有送出。',
+  firstLater: '第一句話還沒送出，按確認後會自動補送。',
   viewAction: '看畫面',
   subView: '要你處理才會繼續。按「看畫面」就能在這裡回答。',
   subLook: '要你處理才會繼續。按「看畫面」可以看它停在哪。',
@@ -57,14 +59,15 @@ export function stuckFromRow(row) {
   const detail = String(row.detail ?? '')
   const gaveUp = detail.startsWith(GAVE_UP_MARK)
   if (!code && !gaveUp) return null
-  return { code, gaveUp, firstNotSent: gaveUp && detail.includes(FIRST_NOT_SENT_MARK) }
+  return { code, gaveUp, firstNotSent: gaveUp && detail.includes(FIRST_NOT_SENT_MARK), firstLater: gaveUp && detail.includes(FIRST_LATER_MARK) }
 }
 
-export function stuckTailOf({ code, stuck = code, gaveUp, firstNotSent }) {
+export function stuckTailOf({ code, stuck = code, gaveUp, firstNotSent, firstLater }) {
   if (!gaveUp) return ''
   const gone = NO_VIEW_CODES.includes(stuck)
   const stopped = gone ? STUCK_TEXT.stopped : STUCK_TEXT.gaveUp
   if (!firstNotSent) return stopped
+  if (firstLater) return stopped + STUCK_TEXT.firstLater
   return stopped + (gone ? STUCK_TEXT.firstNotSentGone : STUCK_TEXT.firstNotSent)
 }
 
