@@ -217,6 +217,19 @@ test('藍圖頁：里程碑是寫死的未來規劃（0.3 目前這版到 0.9）
   assert.equal(M.buildRoadmapTimeline, undefined)
 })
 
+test('支援總表格子的改寫：只留結果，不提人名與實測過程；只改五格且各自帶舊字樣才動', () => {
+  const sql = read('supabase/migrations/20261216150000_site_matrix_no_person.sql')
+  assert.doesNotMatch(sql, /擁有者|asn[真雯雪佩]/)
+  const rows = [...sql.matchAll(/^\s+\('([a-z-]+)', '([a-z]+)', '([^']*)', '([^']*)'\)/gm)]
+  assert.deepEqual(rows.map(m => `${m[1]}|${m[2]}`), ['claude|account', 'gemini|open', 'grok-local|open', 'grok-local|adopt', 'pi|adopt'])
+  for (const m of rows) {
+    assert.ok(m[3].length >= 2 && !m[4].includes(m[3]), `${m[1]}|${m[2]}：新字不能還帶舊字樣`)
+    assert.doesNotMatch(m[4], /實測：|在家用機|負責人|家用機/, `${m[1]}|${m[2]}：只留結果，不寫在哪台機器實測、誰實測`)
+  }
+  assert.match(sql, /position\(v\.old_mark in asn_site_matrix_cells\.body\) > 0/)
+  assert.doesNotMatch(sql, /\b(insert|delete|drop|truncate|alter)\b/i)
+})
+
 test('版本更新：只列發版、最新在上、同一天多版依版本新到舊；不含任何會議', () => {
   const d = rowsFromSeed()
   const log = M.buildLog(d.releases)
