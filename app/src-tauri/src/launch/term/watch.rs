@@ -115,7 +115,6 @@ pub(super) fn write_screen_code(dir: &Path, sid: &str, code: Option<&str>, now: 
     let _ = crate::settings::atomic::write(&path, body.as_bytes(), crate::settings::atomic::STATE);
 }
 
-/// 背景讀 Claude 夥伴視窗的畫面，判斷卡在哪（todo-next-162）。Windows 預設開；只標狀態與提醒本人，沒有按鈕，也不送字
 #[cfg(feature = "gui")]
 pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
     use super::screen_watch::{pace_of, Schedule, ENV_SCREEN_WATCH, TICK_MS};
