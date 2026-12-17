@@ -125,3 +125,37 @@ test('#4365 只畫詢問入口的宿主掛起來之後，跟著橫幅出現與�
 test('#4365 清單頁把開對話的函式與窄版窗格交給詢問入口', () => {
   assert.match(jsSource('ui/pages/list/list.js'), /useDeskAsk\(\{[^}]*open: openChat, paneOnly \}/)
 })
+
+test('#4594 還沒進名單的暫時列在等：出橫幅、按「前往」開那一列；正在看它或不再等就撤掉', async t => {
+  const host = banner(t)
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+  const boot = mountComponent({ render: () => null })
+  t.after(() => boot.unmount())
+  const { useDeskAsk } = await import('../../ui/pages/list/use-desk-ask.mjs')
+  const { pendingFriend, withLaunchId } = await import('../../ui/lib/partner/partner.mjs')
+  const { waiting } = await import('../helpers/desk-ask-rig.mjs')
+  const base = pendingFriend({ node: 'w', device: '辦公室', name: '小甲', profileId: 'claude', mode: 'window', t0: 1 })
+  const row = { ...withLaunchId([base], base.id, 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeee1')[0], stuck: 'permission', psm: waiting }
+  const opened = []
+  let ui, rows
+  const m = mountComponent({
+    setup() {
+      const { ref, reactive } = globalThis.Vue
+      ui = reactive({ active: idle.id })
+      rows = ref([row])
+      useDeskAsk({ view: ref('chat'), ui, friends: ref([idle]), pendingRows: rows, selfNode: 'me', signedIn: () => false, say: () => {}, hub: { on: () => {} }, paneOnly: ref(''), open: id => opened.push(id) })
+      return () => null
+    },
+  })
+  t.after(() => m.unmount())
+  assert.equal(host.current()?.text, '小甲 等待選擇')
+  assert.equal(host.act('ask_pending'), true)
+  assert.deepEqual(opened, [row.id])
+  ui.active = row.id
+  await globalThis.Vue.nextTick()
+  assert.equal(host.current(), null, '正在看那一列，不另外出')
+  ui.active = idle.id
+  rows.value = [{ ...row, stuck: '', psm: '' }]
+  await globalThis.Vue.nextTick()
+  assert.equal(host.current(), null, '不再等了就沒有')
+})
