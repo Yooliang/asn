@@ -254,7 +254,14 @@ export function makeAlerts(opts, deps) {
   const save = (alerts) => {
     try { atomicWrite(deps, p, JSON.stringify({ updatedAt: new Date(deps.now()).toISOString(), alerts }, null, 2)) } catch (e) { deps.log(`寫告警檔失敗（不影響發版）：${e.message}`) }
   }
-  return {
+  const withLock = (fn, fallback) => {
+    const lockPath = `${p}.lock`
+    let lock
+    try { lock = acquireLock(lockPath, deps) } catch (e) { deps.log(`寫告警檔失敗（不影響發版）：取告警鎖失敗：${e.message}`); return fallback }
+    if (!lock.got && lock.pid !== deps.pid) { deps.log(`告警檔正被 pid ${lock.pid ?? '未知'} 寫，這次不寫（不影響發版）`); return fallback }
+    try { return fn() } finally { if (lock.got) releaseLock(lockPath, deps, lock.content) }
+  }
+  const api = {
     raise(cause, reason, message, ref = null) {
       try {
         const now = new Date(deps.now()).toISOString()
@@ -334,6 +341,15 @@ export function makeAlerts(opts, deps) {
         return hit.length
       } catch (e) { deps.log(`寫告警檔失敗（不影響發版）：${e.message}`); return 0 }
     },
+  }
+  return {
+    raise: (...a) => withLock(() => api.raise(...a)),
+    raiseAppend: (...a) => withLock(() => api.raiseAppend(...a)),
+    raiseLine: (...a) => withLock(() => api.raiseLine(...a)),
+    resolve: (cause) => withLock(() => api.resolve(cause)),
+    dropRefs: (cause, covered) => withLock(() => api.dropRefs(cause, covered), 1),
+    resolveIfDrained: (cause, covered, queueEmpty) => withLock(() => api.resolveIfDrained(cause, covered, queueEmpty), { remain: 1, resolved: false }),
+    resolveByRef: (key) => withLock(() => api.resolveByRef(key), 0),
   }
 }
 
