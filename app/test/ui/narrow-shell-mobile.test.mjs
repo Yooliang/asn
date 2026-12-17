@@ -55,7 +55,7 @@ const withoutAllowed = (file, text) => ALLOWED.filter(a => a.file === file).redu
 test('守門：手機端（pages/m、lib/mobile）不自己判斷窄版——不寫 matchMedia、不讀視窗寬度去比門檻、不抄 780 或窄版判斷', () => {
   const files = mobileFiles()
   assert.ok(files.length > 20, `掃到的檔案太少（${files.length}）：資料夾改名了？守門會變成什麼都沒掃`)
-  assert.ok(files.includes('lib/mobile/mobile.mjs') && files.includes('lib/mobile/mobile-nav.mjs'), '主要的手機檔不在掃描範圍內')
+  assert.ok(files.includes('lib/mobile/mobile.mjs') && files.includes('lib/mobile/mobile-fourth.mjs'), '主要的手機檔不在掃描範圍內')
   const hits = files.flatMap(f => narrowJudgeHits(withoutAllowed(f, read(f))).map(h => `${f}：${h}`))
   assert.deepEqual(hits, [], `手機端不該自己判斷窄版（${hits.join('；')}）。要判斷窄版就用 lib/roster/merge.mjs 的 isNarrow 或 lib/roster/narrow-shell.mjs 的 narrowShell，不要另寫一份。`)
   const swipeHits = narrowJudgeHits(withoutAllowed('lib/core/swipe-pager.mjs', read('lib/core/swipe-pager.mjs')))

@@ -2,10 +2,10 @@ import { capsAndroid } from '../../shells/caps-android.mjs'
 import { capsDesktop } from '../../shells/caps-desktop.mjs'
 import { SETTING_CATS, catByKey } from '../settings/settings-cats.mjs'
 import { catsFor } from '../settings/setting-needs.mjs'
-import { MOBILE_SETTING_KEYS, settingIcon } from '../mobile/mobile-settings.mjs'
+import { MOBILE_SETTING_KEYS, mobileSettingTitle, settingIcon } from '../mobile/mobile-settings.mjs'
 import { normalizePage, pageLayers, pageTabName, samePage } from '../mobile/mobile-fourth.mjs'
-import { pageTitle } from '../mobile/mobile-nav.mjs'
 import { acctHeadView, acctPageTitle, acctTabOf } from '../mobile/mobile-acct.mjs'
+import { GUIDE_ENTRY_LABEL, phoneGuide } from '../mobile/mobile-guides.mjs'
 
 export const NARROW_PANEL_LAYOUT = 'stack'
 
@@ -29,11 +29,16 @@ export function narrowPageLayers(raw, ctx = {}) {
   return isNarrowOnly(page, ctx) ? [page] : pageLayers(page)
 }
 
+function sharedPageTitle(page) {
+  if (page.kind === 'setting') return mobileSettingTitle(page.cat)
+  return page.guide ? (phoneGuide(page.guide)?.guide.title ?? GUIDE_ENTRY_LABEL) : GUIDE_ENTRY_LABEL
+}
+
 export function narrowPageTitle(raw, ctx = {}) {
   const page = narrowNormalizePage(raw, ctx)
   if (!page) return ''
   if (page.kind === 'acct') return acctPageTitle(page.node ? 'devices' : ctx.acctTab)
-  return isNarrowOnly(page, ctx) ? catByKey(page.cat)?.title ?? '' : pageTitle(page)
+  return isNarrowOnly(page, ctx) ? catByKey(page.cat)?.title ?? '' : sharedPageTitle(page)
 }
 
 export const narrowDeviceOnScreen = (viewing, panel) => Boolean(viewing) && panel?.catKey === 'devices' && Boolean(panel?.dev)

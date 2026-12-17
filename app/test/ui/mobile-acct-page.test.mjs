@@ -7,7 +7,7 @@ import { acctPageTitle, acctDeviceTree, acctNeedsLoad, acctPickDevice, acctRepor
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { SWIPE_BLOCK_SELECTOR, tabLabel } from '../../ui/lib/mobile/mobile.mjs'
 import { PAGE_TAB, acctPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
-import { pageTitle } from '../../ui/lib/mobile/mobile-nav.mjs'
+import { narrowPageTitle } from '../../ui/lib/roster/narrow-settings.mjs'
 import { nodeTail } from '../../ui/lib/device/device-identity.mjs'
 import { AsnDeviceRow } from '../../ui/parts/device-list.mjs'
 
@@ -96,6 +96,6 @@ test('整頁畫面接線（細部頁）：廠商卡片、帳號列、虛線未�
 })
 
 test('流程行為：從夥伴列表進來直接開那台的細部頁；切換走設備列；導覽與分頁標籤維持', () => {
-  assert.equal(pageTitle(acctPage()), '設備', '內頁標題（分頁列照樣標著底下那一格）')
+  assert.equal(narrowPageTitle(acctPage(), { phone: true }), '設備', '內頁標題（分頁列照樣標著底下那一格）')
   assert.equal(tabLabel('chats'), '對話')
 })
