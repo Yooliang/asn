@@ -74,7 +74,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const catSub = key => catSummary(key, {
       devices: visibleRows(deviceTree.value),
       hasUpload: selfHasUpload.value, nowPlayingOn: showNowPlaying.value, accountCount: rosterAccountCount(rosterView(accounts.state.roster), accounts.state.list.length + accounts.state.grok.length + (accounts.state.codex ? 1 : 0)), accountCurrent: accounts.state.current?.email ?? '',
-      skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble, tabDim: dims.tabDim, groupDim: dims.groupDim,
+      skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked === true,
       notify: notifyPrefs.value, voiceEnabled: isPhone || ttsVoices.value.enabled, ttsAuto: (isPhone ? phoneVoice.cfg() : voiceCfg).tts_auto, sttLang: (isPhone ? phoneVoice.cfg() : voiceCfg).stt_lang,
       closeTo: closeTo.value, trayOk: trayOk.value, autostartSupported: autostart.supported, autostartOn: autostart.on,
       maxPerHour: launchPrefs.maxPerHour, cwdCount: launchPrefs.cwdAllow.length, autoCheck: autoCheck.value, version: info.version,
@@ -216,16 +216,14 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const menuCloseOther = () => runTabMenu(id => applyChatTabClose(closeOtherChatTabs(ui, id, ui.pinnedChat)))
     const menuCloseRight = () => runTabMenu(id => applyChatTabClose(closeRightChatTabs(ui, id, ui.pinnedChat)))
     const menuCloseAll = () => { closeChatTabMenu(); applyChatTabClose(closeAllChatTabs(ui, ui.pinnedChat)) }
-    const tabFriendOf = id => withCallState(tabFriend(id), mergedCalls[id] || callBeats.isCalling(id))   // 通話中的分頁算忙碌，關閉閒置不關
+    const tabFriendOf = id => withCallState(tabFriend(id), mergedCalls[id] || callBeats.isCalling(id))
     const hasIdleTabs = computed(() => callTick.value >= 0 && idleTabIds(ui.tabs, ui.pinnedChat, tabFriendOf).length > 0)
     const menuCloseIdle = () => { closeChatTabMenu(); applyChatTabClose(closeIdleChatTabs(ui, ui.pinnedChat, tabFriendOf)) }
-    // 「通知」內容分頁不能固定（還原時本來就會丟掉，釘了看起來像壞了）
     const menuTogglePin = () => runTabMenu(id => { if (id === NOTICE_TAB) return; const r = toggleChatPin(ui, id, ui.pinnedChat); ui.pinnedChat = r.pinned; ui.tabs = r.tabs })
-    const chatTabMenuPanel = computed(() => isPanelTab(chatTabMenu.value) || chatTabMenu.value === NOTICE_TAB)   // 指引、設定、通知的分頁不能固定，選單不給「固定分頁」
+    const chatTabMenuPanel = computed(() => isPanelTab(chatTabMenu.value) || chatTabMenu.value === NOTICE_TAB)
     const isChatTabPinned = id => isPinned(id, ui.pinnedChat)
-    // 左邊設備頁籤的手動排序：滑鼠拖放，或聚焦頁籤後按 Alt+上／下（設定的「設備與帳號」也有上移／下移鈕）。本機固定第一、不能拖
     const { drag: deviceDrag, drop: deviceDrop, clear: clearDeviceDrag } = dragState()
-    const applyDeviceMove = (key, dir) => { devPrefs.deviceOrder = moveDevice(deviceTree.value.map(d => d.key), key, dir, { selfNode: info.node, visible: dev.value.all.map(d => d.key) }) }
+    const applyDeviceMove = (key, dir) => { devPrefs.deviceOrder = moveDevice(deviceTree.value.map(d => d.key), key, dir, { selfNode: info.node, visible: dims.tabDim === 'device' ? dev.value.all.map(d => d.key) : null }) }
     const onDeviceDragStart = (key, e) => { if (key === info.node) { e.preventDefault(); return } deviceDrag.value = key; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', key) }
     const onDeviceDragOver = (key, e) => {
       if (!deviceDrag.value || deviceDrag.value === key) return

@@ -119,7 +119,7 @@ test('改名（電腦）：改名 → 輸入框（v-model）→ 不合規則的�
   } finally { m.unmount() }
 })
 test('改名（電腦）：名字太長要顯示提示並不能儲存；後台回的改名錯誤顯示在身份卡', async () => {
-  const m = mountDesk({ known: KNOWN([], { renameError: '改名沒成功' }) }, { dev: 'W' })
+  const m = mountDesk({ renameError: '改名沒成功', renameNode: 'W' }, { dev: 'W' })
   try {
     await settle(m)
     assert.equal(m.find('.set-card p.asn-status.k-fail').textContent.trim(), '改名沒成功')
@@ -130,7 +130,7 @@ test('改名（電腦）：名字太長要顯示提示並不能儲存；後台�
   } finally { m.unmount() }
 })
 test('改名（手機）：m.html 的標籤把開始、儲存、取消接到 devRenameStart／devRenameSave／devRenameCancel；輸入框綁 dn.text；提示與失敗各顯示', async () => {
-  const m = mountNarrow({ known: KNOWN([peer('W')], { renameError: '沒成功' }) })
+  const m = mountNarrow({ renameError: '沒成功', renameNode: 'W' })
   try {
     await settle(m)
     assertNoEl(m, 'form.m-known-edit')

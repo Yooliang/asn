@@ -104,7 +104,10 @@ test('#4541 視窗與對話框設定兩區的標題旁沒有「僅電腦版」�
     }
   } finally { m.unmount() }
   const p = mountComponent(AsnLookPanel, { items: lookItems(capsAndroid, LOOK_CUSTOM.mobile), skin: 'aero', values: { ...ST }, layout: 'stack' })
-  try { for (const sel of ['.asn-help', '.asn-look-shot']) assertNoEl(p, sel, sel) } finally { p.unmount() }
+  try {
+    assertNoEl(p, '.asn-look-shot')
+    assert.deepEqual(p.findAll('.asn-look-sec:not(.is-theme) .asn-look-sec-h').map(h => h.textContent), ['名單'])
+  } finally { p.unmount() }
 })
 
 test('視窗小圖照外框與視窗模式畫（#3308）', () => {
@@ -201,7 +204,7 @@ test('名單區有「這台自己的設定」，還原預設送分頁依、分�
     const reset = m.find('.asn-look-reset button')
     assert.equal(reset.textContent.trim(), LOOK_RESET)
     reset.click(); await m.nextTick()
-    assert.deepEqual(m.emitted('pick'), [[{ key: 'tabDim', value: DEFAULT_DIMS.tabDim }], [{ key: 'groupDim', value: DEFAULT_DIMS.groupDim }], [{ key: 'groupOrder', value: [] }]])
+    assert.deepEqual(m.emitted('pick'), [[{ key: 'tabDim', value: DEFAULT_DIMS.tabDim }], [{ key: 'groupDim', value: '' }], [{ key: 'groupOrder', value: [] }]])
   } finally { m.unmount() }
 })
 
@@ -209,7 +212,7 @@ test('清新外觀藏了分頁依，還原預設就不去動它存的值（#3308
   const m = mountDesktop('line')
   try {
     m.find('.asn-look-reset button').click(); await m.nextTick()
-    assert.deepEqual(m.emitted('pick'), [[{ key: 'groupDim', value: DEFAULT_DIMS.groupDim }], [{ key: 'groupOrder', value: [] }]])
+    assert.deepEqual(m.emitted('pick'), [[{ key: 'groupDim', value: '' }], [{ key: 'groupOrder', value: [] }]])
   } finally { m.unmount() }
 })
 
