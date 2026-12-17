@@ -74,7 +74,7 @@ pub fn install_tool(tool_id: &str, open_login_after: bool) -> InstallResult {
         ok: true,
         message: format!("{msg}{tail}"),
         opened_login: opened,
-        login_manual: tail == "請手動開啟終端機執行登入指令。",
+        login_manual: !opened && matches!(plan, LoginPlan::Manual | LoginPlan::Open),
     }
 }
 
