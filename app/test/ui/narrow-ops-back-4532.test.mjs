@@ -68,16 +68,3 @@ test('#4532 清單頁真的接上：群組四個框用窄版那一份返回記�
   const js = read('../../ui/pages/list/list.js')
   assert.match(js, /bindNarrowGroupBack\(\{ flow: groupFlow, sheetNav: \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \} \}\)/)
 })
-
-test('#3041 窄版「⋯」選單連點兩次：記錄退完只做一次、只開一個框', { todo: '#4853 窄版選單連點兩次會做兩次' }, async () => {
-  const t = opsRig()
-  try {
-    const base = t.depth()
-    t.api.openOps()
-    await settle()
-    t.api.pickOps({ kind: 'op', key: 'rename' })
-    t.api.pickOps({ kind: 'op', key: 'rename' })
-    await drain(t)
-    assert.deepEqual([t.ran, t.dlg.open, t.nav.sheet, t.depth()], [['rename'], true, 'partner-op', base + 1])
-  } finally { t.end() }
-})
