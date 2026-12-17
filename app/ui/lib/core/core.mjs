@@ -35,15 +35,14 @@ const LOG_KEEP = 2000   // 存檔最多留幾列（往上捲載入的也算）
 // 絕不送出會被拒絕的存檔；記憶體裡的往來記錄不動，更舊的之後可以再向後台取。
 export const SAVE_BUDGET = 6_000_000
 export const LOG_KEEP_MIN = 50
-const byteLength = s => new TextEncoder().encode(s).length   // 中文一字 3 位元組，不能用字串長度
-// 「沒有夥伴編號的條目」這一批與上一批是不是同一批（只決定記錄要不要再寫一次，不拿來認人、不組成鍵）：逐筆比節點與名字。在線與離線兩種共用這一個比法
+const byteLength = s => new TextEncoder().encode(s).length
 const sameUnnumbered = (a, b) => a.length === b.length && a.every((s, i) => s.node === b[i]?.node && s.name === b[i]?.name)
 export const NARROW_VIEW_BASE = 40
-export const VIEW_BASE = 200   // 畫面預設顯示最近幾列；往上載入更舊的之後，依載入範圍加寬
+export const VIEW_BASE = 200
 const STATUS_POLL_MS = 15_000
-const STATUS_MIN_GAP_MS = 10_000   // 非強制的寄出狀態查詢，距上次完成不到這麼久就略過（#2161）
-const STATUS_FORCE_WHY = new Set(['startup', 'send', 'resume', 'force'])   // 這幾種原因不受最小間隔與「畫面看得到」限制；force 連年齡分級也不管
-const HISTORY_MIN_GAP_MS = 20_000   // 同一位夥伴的往來記錄，兩次向後台取的最短間隔（強制重取除外）
+const STATUS_MIN_GAP_MS = 10_000
+const STATUS_FORCE_WHY = new Set(['startup', 'send', 'resume', 'force'])
+const HISTORY_MIN_GAP_MS = 20_000
 const STEP_MS = 60_000              // 收信流程裡任何一個「等外面回應」的步驟最久等多久；超過就放棄這一步，不讓 pulling 旗標永遠卡住、定時收信整個停擺
 
 // 等一個承諾，最久 ms 毫秒；逾時就以錯誤結束（原承諾若之後才回來，結果丟掉）
@@ -138,10 +137,10 @@ export class AsnCore {
     this.readOff = false         // 後台還沒支援已讀同步（404）：這次執行不再問
     this.readTimer = null
     this.readBusy = false
-    this.olderBusy = new Set()     // 正在往上載入更舊的信的好友（同一時間只跑一個）
-    this.olderDone = new Set()     // 後台已沒有更早的信（或不支援往上載入）的好友：這次執行不再問
+    this.olderBusy = new Set()
+    this.olderDone = new Set()
     this.viewBase = VIEW_BASE
-    this.olderExtra = new Map()    // 好友 id → 往上載入而多顯示的列數（畫面顯示 = 最近 VIEW_BASE + 這個數字）
+    this.olderExtra = new Map()
   }
 
   on(evt, fn) { this.hub.subscribe(evt, fn); return this }
@@ -764,7 +763,6 @@ export class AsnCore {
   }
   #log(id) { if (!this.logs.has(id)) this.logs.set(id, []); return this.logs.get(id) }
   logOf(id) { return this.logs.get(id) ?? [] }
-  // 畫面要顯示的範圍：最近 VIEW_BASE 列，加上往上載入而多出來的
   paneViewOf(id) { return this.logOf(id).slice(-(this.viewBase + (this.olderExtra.get(id) ?? 0))) }
   viewOf(id) { return this.logOf(id).slice(-(VIEW_BASE + (this.olderExtra.get(id) ?? 0))) }
   snapshot() { return { conn: this.conn, connWhy: this.connWhy, unnumbered: this.unnumbered.length, unnumberedList: this.unnumbered.map(u => ({ node: u.node, name: u.name })), windowName: this.windowName, selfNode: this.selfNode, nodeOrder: [...this.nodeOrder], nodeNames: { ...this.nodeNames }, nodeFacts: { ...this.nodeFacts }, asn: this.asn, asnLast: this.asnLast, cloudOnline: this.cloudOnline, friends:[...this.friends.values()].map(f => ({ ...f })) } }
