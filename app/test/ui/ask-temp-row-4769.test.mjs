@@ -37,8 +37,8 @@ test('#4769 挑列：框開著的那一列還是候選就留在那列，不在�
   assert.equal(pendingAskRow([A, B], 'me', '', listOf(askA(), askB()), B.id), B)
   assert.equal(pendingAskRow([A, B], 'me', '', listOf(askA()), B.id), B)
   assert.equal(pendingAskRow([A, B], 'me', B.id, listOf(askA(), askB()), B.id), A)
-  assert.equal(pendingAskRow([A], 'me', '', listOf(askA()), B.id), A)
-  assert.equal(pendingAskRow([A], 'me', '', [], 'gone'), A)
+  assert.equal(pendingAskRow([A, B], 'me', '', listOf(askB()), 'gone'), B)
+  assert.equal(pendingAskRow([A, B], 'me', A.id, listOf(askA(), askB()), A.id), B)
 })
 
 test('#4769 一輪只問一次後台，同一輪就拿到第二列的請求', async () => {
@@ -68,6 +68,28 @@ test('#4769 後台查不到時丟錯照舊往外丟、記住的清單不清空�
   assert.equal(picker.friend(), A)
   await picker.remote.permReqDecide({ id: REQ_B, choiceN: 1, hash: 'h' })
   assert.deepEqual(f.seen.decided, [{ id: REQ_B, choiceN: 1, hash: 'h' }])
+})
+
+test('#4769 查詢途中主框不再看暫時列：照查之前那一列濾，不丟錯', async t => {
+  for (const after of [null, { id: 'p1', node: 'w', partnerId: 'pid-1' }]) {
+    const f = fakes()
+    f.world.requests = [askA(), askB()]
+    let cur = A
+    const remote = { permReqList: async () => { const raw = await f.remote.permReqList(); cur = after; return raw }, permReqDecide: f.remote.permReqDecide }
+    const api = createDeskAskApi({ friend: () => cur, selfNode: () => 'me', local: f.local, remote })
+    const got = await api.permReqList()
+    assert.deepEqual(got.requests.map(r => r.id), [REQ_A])
+  }
+})
+
+test('#4769 查詢途中主框換看另一列暫時列：照新那一列濾', async () => {
+  const f = fakes()
+  f.world.requests = [askA(), askB()]
+  let cur = A
+  const remote = { permReqList: async () => { const raw = await f.remote.permReqList(); cur = B; return raw }, permReqDecide: f.remote.permReqDecide }
+  const api = createDeskAskApi({ friend: () => cur, selfNode: () => 'me', local: f.local, remote })
+  const got = await api.permReqList()
+  assert.deepEqual(got.requests.map(r => r.id), [REQ_B])
 })
 
 const wired = (t, rows) => start(t, {
