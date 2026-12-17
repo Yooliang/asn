@@ -235,7 +235,23 @@ test('#4378 預覽站檢查三套外觀都跑：矩陣清單與 SKINS 全等，�
   assert.equal([...bare.matchAll(/^\s+name: 預覽站瀏覽器檢查$/gm)].length, 1, '必過檢查名稱只能有一個工作')
   assert.match(gate, /needs: \[changes, web-preview\]/)
   assert.match(gate, /if: always\(\)/); assert.match(gate, /\bgithub\.event_name\b.*\bpull_request\b/)
-  assert.match(gate, /needs\.web-preview\.result/)
-  assert.match(gate, /needs\.changes\.outputs\.preview/)
   assert.doesNotMatch(gate, /continue-on-error|\|\| true/)
+  const problems = g => {
+    const out = []
+    for (const [name, expr] of [['CHANGES', 'needs.changes.result'], ['PREVIEW', 'needs.changes.outputs.preview'], ['CHECK', 'needs.web-preview.result']]) {
+      if (!new RegExp(`^ {10}${name}: \\$\\{\\{ ${expr.replaceAll('.', '\\.')} \\}\\}$`, 'm').test(g)) out.push(`${name} 沒接到 ${expr}`)
+    }
+    if (!/\[ "\$CHANGES" != "success" \]/.test(g)) out.push('沒檢查 changes 成功')
+    if (!/\[ "\$PREVIEW" = "true" \]/.test(g) || !/\[ "\$CHECK" = "success" \] \|\|/.test(g)) out.push('preview=true 時沒檢查預覽站結果 success')
+    if (!/\[ "\$PREVIEW" = "false" \]/.test(g) || !/\[ "\$CHECK" = "skipped" \] \|\|/.test(g)) out.push('preview=false 時沒檢查預覽站結果 skipped')
+    if (!/else\n\s+echo "無法辨識的判斷輸出：\$PREVIEW"\n\s+exit 1/.test(g)) out.push('其他輸出值不紅')
+    return out
+  }
+  assert.deepEqual(problems(gate), [])
+  const broken = (from, to) => { assert.ok(gate.includes(from), `找不到要改的段落：${from}`); return problems(gate.replace(from, to)).length }
+  assert.ok(broken('[ "$CHECK" = "success" ] ||', 'true ||') > 0, '把預覽站結果的比較改成 true')
+  assert.ok(broken('if [ "$PREVIEW" = "true" ]; then\n            [ "$CHECK" = "success" ] || { echo "預覽站檢查結果不是 success（$CHECK）"; exit 1; }', 'if [ "$PREVIEW" = "true" ]; then\n            true') > 0, 'PREVIEW=true 分支不比結果')
+  assert.ok(broken('[ "$CHECK" = "skipped" ] ||', 'true ||') > 0, 'preview=false 時不檢查略過')
+  assert.ok(broken('CHECK: ${{ needs.web-preview.result }}', 'CHECK: success') > 0, 'CHECK 寫死 success')
+  assert.ok(broken('if [ "$CHANGES" != "success" ]; then', 'if false; then') > 0, '不檢查 changes 成功')
 })
