@@ -59,7 +59,6 @@ export const narrowSwipeProbeSource = () => `(async () => {
   if (!await until(() => !shell.classList.contains('nsw-drag') && Math.abs(tx(list().querySelector('.nsw-pager'))) < 0.5, 20)) return { ok: false, why: '放開沒拖夠之後，軌道沒有彈回原位：' + tx(list().querySelector('.nsw-pager')) };
   if (topKey() !== order[0]) return { ok: false, why: '沒拖夠不該換分頁：' + order[0] + ' → ' + topKey() };
 
-  // #4810 第一頁往右拖一小段放手：接回來的那一頁要留到彈回完才歸位
   const tail = () => tx(list().querySelector('.nsw-pg[data-page="' + order[order.length - 1] + '"]'));
   el.dispatchEvent(mk('touchstart', el, 200, y));
   for (const x of [220, 260, 300]) { el.dispatchEvent(mk('touchmove', el, x, y)); await sleep(30) }
