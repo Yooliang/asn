@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { canOfferCall, canOfferConsole, consoleButtonView, friendEngine, groupMenuItems, opsMenuItems } from '../../ui/lib/chat/actionbar.mjs'
+import { canOfferCall, canOfferConsole, friendEngine, groupMenuItems, opsMenuItems } from '../../ui/lib/chat/actionbar.mjs'
 import { roomHue, roomInitial } from '../../ui/lib/rooms/groups.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -27,12 +27,6 @@ test('通話按鈕：夥伴在線、有語音功能才給；離線或等待中�
   assert.equal(canOfferCall(null), false)
 })
 
-test('前台／後台按鈕的字：看得到＝後台隱藏，看不到＝前台顯示，都有提示', () => {
-  assert.equal(consoleButtonView(true).label, '後台隱藏')
-  assert.equal(consoleButtonView(false).label, '前台顯示')
-  for (const v of [true, false]) assert.match(consoleButtonView(v).tip, /[一-鿿]/)
-})
-
 test('代理用哪家指令：名單寫的優先，沒寫看啟動設定，再沒有就是 Claude', () => {
   assert.equal(friendEngine({ engine: 'codex' }), 'codex')
   assert.equal(friendEngine({ launchProfile: 'codex' }), 'codex')
@@ -42,12 +36,12 @@ test('代理用哪家指令：名單寫的優先，沒寫看啟動設定，再�
 test('功能列按鈕都有中文 aria-label 與提示（能用放說明、反灰放原因），圖示檔存在且是 SVG', () => {
   const t = read('ui/lib/chat/actionbar.mjs')
   const imgs = [...t.matchAll(/(?:src="|icon: \{ type: String, default: '|icon="|\? ')(\.\.\/\.\.\/img\/[^"']+)["']/g)].map(m => m[1])
-  assert.deepEqual(imgs, ['../../img/ab-more.svg', '../../img/ab-call.svg', '../../img/ab-wake.svg', '../../img/ab-model.svg', '../../img/ab-agent.svg', '../../img/ab-tasks.svg', '../../img/ab-group.svg'])
-  imgs.push('../../img/ab-window.svg')
+  assert.deepEqual(imgs, ['../../img/ab-more.svg', '../../img/ab-call.svg', '../../img/ab-wake.svg', '../../img/ab-window.svg', '../../img/ab-model.svg', '../../img/ab-agent.svg', '../../img/ab-tasks.svg', '../../img/ab-group.svg'])
+  imgs.push('../../img/ab-term.svg')
   for (const m of imgs) assert.match(fs.readFileSync(path.join(root, 'ui', 'pages/list', m), 'utf8'), /^<svg/, m)
 })
 
-test('固定 6 顆（#539）：通話、前台／後台、切換模型、子代理、工作項目、管理；樣板不用 v-if 藏單顆，反灰用 aria-disabled', () => {
+test('固定 6 顆（#539）：通話、終端、切換模型、子代理、工作項目、管理；樣板不用 v-if 藏單顆，反灰用 aria-disabled', () => {
   const t = read('ui/lib/chat/actionbar.mjs')
   assert.equal([...t.matchAll(/class="abtn"/g)].length, 6)
   const order = ['call', 'window', 'model', 'subs', 'tasks'].map(k => t.indexOf(`data-slot="${k}"`))

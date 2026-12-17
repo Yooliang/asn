@@ -71,7 +71,7 @@ test('#1960 電腦畫面：黃色鈕只在失效那列且在列尾（同一欄�
   assert.ok(hRow.includes('登入已失效'), '設備名下方寫登入已失效')
   assert.ok(!wRow.includes('st-relogin') && !wRow.includes('重新登入'), '其他列沒有')
   assert.match(wRow, /<button[^>]*dv-devbtn[^>]*>[^<]*<\/button><\/div>/, '其他列的鈕也在列尾，與失效那列同一欄')
-  const notes = html.match(/<ul class="dv-lostnotes"[^>]*>.*?<\/ul>/s)?.[0] ?? ''
+  const notes = html.match(/<div class="dv-lostlist"[^>]*>.*?<\/div>/s)?.[0] ?? ''
   assert.ok(notes.includes('30家用') && notes.includes('Claude'), '提示寫設備名與廠商名')
   assert.ok(!notes.includes('<button'), '提示本身不放鈕')
   assert.ok(html.includes('<span class="asn-acct-lost">登入已失效</span>'), '頂端標籤')
@@ -81,7 +81,7 @@ test('#1960 電腦畫面：黃色鈕只在失效那列且在列尾（同一欄�
 
 test('#1960 別台失效：提示寫那台的名字、鈕在那台那一列', async () => {
   const html = await page(failedThere())
-  const notes = html.match(/<ul class="dv-lostnotes"[^>]*>.*?<\/ul>/s)?.[0] ?? ''
+  const notes = html.match(/<div class="dv-lostlist"[^>]*>.*?<\/div>/s)?.[0] ?? ''
   assert.ok(notes.includes('工作機的 Claude 帳號') && !notes.includes('這台（'))
   const lines = rowsHtml(html)
   assert.ok(lines.find(l => l.includes('工作機')).includes('st-relogin'))
@@ -93,7 +93,7 @@ test('#1960 重新登入成功後（帳號回報不再失效）：提示、標�
     dev('H', '30家用', [claude([acc(MAIL, true), acc(OTHER)])], { self: true }),
     dev('W', '工作機', [claude([acc(MAIL), acc(OTHER, true)])]),
   ])
-  for (const t of ['dv-lostnotes', 'asn-acct-lost', 'st-relogin', '額度暫時看不到', '登入已失效']) assert.ok(!html.includes(t), `不應再有：${t}`)
+  for (const t of ['dv-lostlist', 'asn-acct-lost', 'st-relogin', '額度暫時看不到', '登入已失效']) assert.ok(!html.includes(t), `不應再有：${t}`)
   assert.ok(html.includes('剩餘 80%'))
   assert.match(read('ui/lib/account/relogin-flow.mjs'), /onDone\(ok, s\.node\)/)
   assert.match(jsSource('ui/pages/list/list.js'), /onDone: \(ok, node\) => \{ if \(!ok\) return; void accounts\.refreshRoster\(\)/)

@@ -10,23 +10,11 @@ export const MODEL_CATALOG = [
   { id: 'codex', toolId: 'codex', profileId: 'codex', label: 'Codex', mode: 'window', modeLabel: '開在 ASN 終端', channels: { term: { status: 'window', why: '開在 ASN 終端' }, acp: { status: 'no', why: 'Codex 不支援' }, pi: { status: 'untested', why: 'pi 有 openai-codex 提供者' } } },
   { id: 'gemini', toolId: 'agy', profileId: 'gemini', label: 'Gemini', mode: 'background', modeLabel: '沒有畫面，收到信才起來', channels: { term: { status: 'noinbox', why: '可以開在 ASN 終端，但收不到信' }, acp: { status: 'ok', why: '沒有畫面，可以收發信' }, pi: { status: 'no', why: 'pi 不支援 Gemini 訂閱登入' } } },
   { id: 'grok', toolId: 'grok', profileId: 'grok', label: 'Grok', mode: 'background', modeLabel: '沒有畫面，收到信才起來', channels: { term: { status: 'noinbox', why: '可以開在 ASN 終端，但收不到信' }, acp: { status: 'ok', why: '沒有畫面，可以收發信' }, pi: { status: 'untested', why: 'pi 有 xai 提供者' } } },
-  { id: 'pi', toolId: 'pi', profileId: 'pi', label: 'pi', mode: 'window', modeLabel: '開在 ASN 終端，只能開在前台', foregroundOnly: true, channelOnly: true, channels: { term: { status: 'window', why: '開在 ASN 終端，靠 pi 擴充收發信' }, acp: { status: 'no', why: 'pi 不支援' }, pi: { status: 'ok', why: '可以切換提供者和模型' } } },
+  { id: 'pi', toolId: 'pi', profileId: 'pi', label: 'pi', mode: 'window', modeLabel: '開在 ASN 終端', foregroundOnly: true, channelOnly: true, channels: { term: { status: 'window', why: '開在 ASN 終端，靠 pi 擴充收發信' }, acp: { status: 'no', why: 'pi 不支援' }, pi: { status: 'ok', why: '可以切換提供者和模型' } } },
 ]
 
-/**
- * asn終端的虛擬項目（gemini-term／grok-term）：那台回報時自己加的，不是另一個廠牌。
- * 認 mode 是 term，也認「<目錄 id>-term」這個 id（後台以前把 mode 丟掉，舊資料只剩 id）
- */
 export const isTermProfile = p => p?.mode === 'term' || (typeof p?.id === 'string' && MODEL_CATALOG.some(m => p.id === `${m.id}-term`))
 
-/**
- * 每個模型的三條通道（#351 第 1 步，只是資料與文字）：term＝asn終端（原生 cli）、acp＝acp通道（無介面）、pi＝asn終端（pi shell）。
- * status：ok 可用／window 開在 ASN 終端（終端服務沒開時退回原生主控台）／noinbox 開得起來但收不到信／untested 理論可行但沒實測／no 不支援或刻意不做。
- * channels.*.why 會直接顯示在畫面上：只寫使用者能據以行動的話，議題編號、版本、內部原因寫在註解（#931）。
- * 給開發者的背景：Claude 的 acp 是刻意不做（帳務風險，#273）；Gemini／Grok 的終端 0.1.84／0.1.86 起可開、acp 0.1.70 起有真機。
- * 回 [{ key, label, status, statusText, why }]；目錄上沒有 channels 的（自訂設定）回空陣列。
- */
-// 排列順序＝優先序（擁有者 10/27 決定）：acp通道＞asn終端（pi shell）＞asn終端（原生 cli）；使用者自己開的 CLI 加外掛排最後、不在這裡
 export const CHANNEL_LABEL = { acp: 'acp通道', pi: 'asn終端（pi shell）', term: 'asn終端（原生 cli）' }
 export const CHANNEL_STATUS_TEXT = { ok: '可用', window: '開在 ASN 終端', noinbox: '收不到信', untested: '可以試試看', no: '不支援' }
 export function channelRows(row) {

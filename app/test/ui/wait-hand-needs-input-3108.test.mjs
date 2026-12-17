@@ -24,12 +24,13 @@ test('#3108 名單只回報在等人、沒有畫面字：出手，框是開終�
   assert.equal(chatStateIn([f])(f.id), true)
 })
 
-test('#3108 需要登入、額度用完的在等不是選擇：不出手', () => {
-  for (const code of ['login', 'usage_limit']) {
-    const f = friendOf({ detail: label(code) })
-    assert.equal(waitTone(f), '', code)
-    assert.equal(boxView({ friend: f, canOpen: true }), null, code)
-  }
+test('#3867 需要登入的名單出手、額度用完不出手，框照舊等請求才出', () => {
+  const login = friendOf({ detail: label('login') })
+  assert.equal(waitTone(login), 'normal', '停在登入，名單舉手')
+  assert.equal(boxView({ friend: login, canOpen: true }), null, '沒有請求就不出框，登入框照請求出')
+  const limit = friendOf({ detail: label('usage_limit') })
+  assert.equal(waitTone(limit), '', '額度用完不是要人動手')
+  assert.equal(boxView({ friend: limit, canOpen: true }), null)
   assert.notEqual(waitTone(friendOf({ detail: label('usage_menu') })), '', '額度用完但要人選的照樣出手')
   assert.equal(waitTone(friendOf({ detail: '等你回答' })), 'normal', '外掛的說明')
 })
@@ -55,7 +56,7 @@ test('#3108 下一輪名單不再等，手收掉', async t => {
   assert.equal(waitTone(get()), '')
 })
 
-test('#3108 本機現讀同一套：畫面狀態沒變也要出手、等完收掉、需要登入不出手', () => {
+test('#3108 本機現讀同一套：畫面狀態沒變也要出手、等完收掉、需要登入也出手', () => {
   const id = fid('T', '甲')
   const base = new Map([[id, { id, node: 'T', partnerId: PID('T', '甲'), agent: '甲', nick: '甲', status: 'away', psm: '', contextPct: null }]])
   const local = o => [{ name: '甲', partner_id: PID('T', '甲'), ...o }]
@@ -63,5 +64,5 @@ test('#3108 本機現讀同一套：畫面狀態沒變也要出手、等完收�
   assert.ok(waiting, '同樣是暫離、只有在不在等人不同，也要更新')
   assert.equal(waitTone(waiting.get(id)), 'normal')
   assert.equal(waitTone(overlayLocal(waiting, 'T', local({ status: 'idle' })).get(id)), '')
-  assert.equal(waitTone(overlayLocal(base, 'T', local({ status: 'waiting', detail: label('login') })).get(id)), '')
+  assert.equal(waitTone(overlayLocal(base, 'T', local({ status: 'waiting', detail: label('login') })).get(id)), 'normal')
 })

@@ -80,10 +80,8 @@ export const AsnConfirm = {
   </div>`,
 }
 
-// ---------- 狀態行 ----------
-export const STATUS_KINDS = Object.freeze(['busy', 'ok', 'fail', 'empty', 'unreadable'])
+export const STATUS_KINDS = Object.freeze(['busy', 'ok', 'warn', 'fail', 'empty', 'unreadable'])
 export const STATUS_TEXT = Object.freeze({ loading: '正在讀取…', retry: '重試' })
-/** 狀態行的畫法：種類不合法就當「空」；讀不到才有「重試」 */
 export function statusView({ kind = 'empty', retry = false } = {}) {
   const k = STATUS_KINDS.includes(kind) ? kind : 'empty'
   return { kind: k, classes: ['asn-status', `k-${k}`], spin: k === 'busy', retry: k === 'unreadable' && retry === true }

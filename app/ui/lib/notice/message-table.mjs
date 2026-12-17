@@ -313,7 +313,7 @@ export const MESSAGES = Object.freeze([
   }),
   Object.freeze({
     key: 'ask_pending',
-    adjustable: false, place: ['E'], also: [], entry: 'A', background: '系統通知', backend: 'waiting',
+    adjustable: false, place: ['E'], also: [], entry: '', background: '系統通知', backend: 'waiting',
     level: 'warn', priority: P.askPending, seconds: 0,
     text: '{peer} 等待選擇', slots: { peer: '夥伴名' }, action: '前往',
     when: '夥伴提問、要權限或要確認外來訊息，等你回答；回答或處理後才消失，不可按 × 關',

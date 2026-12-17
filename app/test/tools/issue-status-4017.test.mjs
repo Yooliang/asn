@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { LABEL_FIX, LABEL_VERIFY, applyPlan, checklistHas, deviceRemainder, ghTool, issuesFromPr, isPack, listUnmarked, packMembers, runGh, mergedComment, planClosed, planFixLabeled, planMerged, runEvent, transferDevice, withChecklistLine, applyVerify, authorsOf, commentAuthors,pickVerifier, planVerify, rosterFromLabels, prAuthorsOf, resultIn, verifyState, workloadOf } from '../../../.github/scripts/issue-status.mjs'
+import { everyoneActive } from '../helpers/verify-activity.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
@@ -20,6 +21,8 @@ const fakeTool = issues => {
     comments: () => [],
     labelEvents: () => [],
     labelNames: () => [],
+    recentComments: () => [],
+    recentLabelEvents() { return everyoneActive(this.labelNames()) },
     openIssues: () => [],
   }
 }

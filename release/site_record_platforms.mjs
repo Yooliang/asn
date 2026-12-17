@@ -111,7 +111,7 @@ export async function run({ argv, gh, asnCli, readPlatforms, log = console.log }
 export const READ_PLATFORMS_TIMEOUT_MS = 15000
 export const realReadPlatforms = async (version, { fetchImpl = fetch, timeoutMs = READ_PLATFORMS_TIMEOUT_MS } = {}) => {
   const here = path.dirname(fileURLToPath(import.meta.url))
-  const { AUTH_BASE, ANON_KEY } = await import(pathToFileURL(path.join(here, '../site_official/public/link/config.mjs')).href)
+  const { AUTH_BASE, ANON_KEY } = await import(pathToFileURL(path.join(here, '../shared/backend-config.mjs')).href)
   const res = await fetchImpl(`${AUTH_BASE}/rest/v1/asn_site_releases?select=platforms&version=eq.${version}`, { signal: AbortSignal.timeout(timeoutMs), headers: { apikey: ANON_KEY, Authorization: `Bearer ${ANON_KEY}`, Accept: 'application/json' } })
   if (!res.ok) throw new Error(`讀版本紀錄失敗：HTTP ${res.status}`)
   const rows = await res.json()

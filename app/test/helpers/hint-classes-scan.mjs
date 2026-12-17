@@ -6,19 +6,20 @@ import { stripHtmlComments, stripSlashComments } from './name-key-strip.mjs'
 
 export const HINT_RE = /(?:^|-)(note|hint|err|error|warn|warning|why|tip|notice|banner|toast)s?(?:$|-)/
 export const NOT_HINT_CLASSES = Object.freeze({
+  "cmp-warn": "工作管理員樹上節點名稱旁的小標籤（狀態點一類），標示比對結果，不是提示字",
   "dv-block": "設備詳情電腦版「被擋下」的紅框整塊容器，裡面是一句說明加「重新接受」鈕；框外殼不是提示字，框裡那句說明（pair-warn）另外算、之後處理",
   "dv-devconfirm": "帳號切換框（確認框與進度框）共用的下邊距修飾，只管間距，不是提示字",
   "dv-prog": "帳號切換進度框的整塊容器（前導句、結果句、補充句加關閉鈕）；框外殼不算提示，框裡那句成敗的字（結果句、補充句）另外算、之後會處理，不能因為登記就沒人看",
   "m-dv-block": "設備詳情手機版「被擋下」的紅框整塊容器，內含說明、確認列與「重新接受」鈕；框外殼不是提示字，框裡那句說明（m-err）另外算、之後處理",
   "m-dv-prog": "帳號切換進度框的手機版整塊容器；框外殼不算提示，框裡那句成敗的字（粗體結果、m-fine 補充）另外算、之後會處理，不能因為登記就沒人看",
-  "m-notice-go": "通知頁「待處理」清單（位置 D 的內容列），列出要本人去按的項目，不是提示字",
-  "m-notice-go-tx": "通知頁「待處理」清單每一列的標題字，是清單內容，不是提示字",
+  "m-notice-go": "通知頁每一則通知自己的去處按鈕那一格，是按鈕的容器，不是提示字",
   "me-np": "名單左下「正在播放」的顯示字，role=status 只為了讓讀屏聽到，不是提示",
   "menu-warn": "啟動選單裡「N 個終端等你回答」的按鈕項目，按鈕本身的狀態不算提示",
   "notice-list": "通知分頁（位置 D）的版面容器，名稱帶 notice 但裝的是通知頁內容，不是提示字",
   "notice-pane": "通知分頁（位置 D）右側內容窗格的版面容器，裝通知詳情，不是提示字",
   "pv-count": "照片檢視器的「第幾張」計數，role=status 只為了讓讀屏聽到，不是提示",
   "tone-err": "名單上遠端更新鈕的失敗色，按鈕狀態不算提示",
+  "tone-warn": "終端清單每一列的授權狀態字色（狀態點一類），跟 tone-ok 成對，不是提示字",
   "toast": "右下角小視窗（位置 F）那一頁自己的版面；F 已走共用出口（#4474）",
   "toast-body": "右下角小視窗（位置 F）內文區的版面；F 已走共用出口（#4474）",
   "toast-page": "透明小視窗頁（toast、setup-progress）的 html 標記，themes/skin-boot.js 靠它跳過塗底色，不能改名",
@@ -28,7 +29,7 @@ export const NOT_HINT_CLASSES = Object.freeze({
 })
 export const ALLOW_CLASSES = Object.freeze(new Set([
   ...Object.keys(NOT_HINT_CLASSES),
-  'asn-status', 'k-busy', 'k-ok', 'k-fail', 'k-empty', 'k-unreadable',
+  'asn-status', 'k-busy', 'k-ok', 'k-warn', 'k-fail', 'k-empty', 'k-unreadable',
   'asn-note', 'asn-note-info', 'asn-note-warn', 'asn-note-banner', 'asn-note-text', 'asn-note-action',
   'asn-confirm',
   'asn-hover-tip',

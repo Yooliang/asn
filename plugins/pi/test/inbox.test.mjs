@@ -74,6 +74,25 @@ test('視窗狀態檔帶內容用量_2760：getContextUsage 的 tokens／context
   assert.match(ts, /context: contextOf\(ctx\)/)
 })
 
+test('視窗狀態檔的內容用量壞值_2760：NaN、Infinity、負數、四捨五入後是 0、只給一欄都不寫；小數四捨五入成整數', () => {
+  const base = { sessionId: 's', name: 'n', pid: 1, cwd: '', state: 'idle', at: 1 }
+  const bad = [
+    { tokens: NaN, contextWindow: 200000 }, { tokens: 100000, contextWindow: NaN },
+    { tokens: Infinity, contextWindow: 200000 }, { tokens: 100000, contextWindow: Infinity }, { tokens: -Infinity, contextWindow: 200000 },
+    { tokens: -1, contextWindow: 200000 }, { tokens: 100000, contextWindow: -200000 },
+    { tokens: 0.4, contextWindow: 200000 }, { tokens: 100000, contextWindow: 0.4 },
+    { tokens: 100000 }, { contextWindow: 200000 }, { tokens: 100000, contextWindow: '200000' }, { tokens: 100000n, contextWindow: 200000 },
+  ]
+  for (const context of bad) {
+    const rec = windowRecord({ ...base, context })
+    assert.equal('contextUsed' in rec || 'contextLimit' in rec, false, String(context.tokens) + '／' + String(context.contextWindow))
+    assert.doesNotMatch(JSON.stringify(rec), /null/)
+  }
+  const frac = windowRecord({ ...base, context: { tokens: 1234.6, contextWindow: 200000.2, percent: 0.6 } })
+  assert.deepEqual([frac.contextUsed, frac.contextLimit], [1235, 200000])
+  assert.match(JSON.stringify(frac), /"contextUsed":1235,"contextLimit":200000/)
+})
+
 test('收件匣：依時間排序取出；壞檔、檔名與 id 不符、暫存檔略過；不重複取', () => {
   const d = tmp()
   put(d, 's', entry(ID2, 20))

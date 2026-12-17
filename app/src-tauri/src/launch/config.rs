@@ -178,6 +178,20 @@ pub struct LaunchReq<'a> {
     pub cwd: String,
 }
 
+pub fn allowed_cwd(config: &LaunchConfig, cwd: &str) -> Result<PathBuf, String> {
+    if cwd.trim().is_empty() {
+        return Err("工作資料夾不在允許清單裡".into());
+    }
+    let canon = canonical_launch_cwd(cwd)?;
+    if !config.cwd_allow.contains(&canon) {
+        return Err("工作資料夾不在允許清單裡".into());
+    }
+    if !canon.is_dir() {
+        return Err(format!("工作資料夾不存在：{cwd}"));
+    }
+    Ok(canon)
+}
+
 pub fn check_launch(config: &LaunchConfig, req: &mut LaunchReq<'_>, recent: &[u64], now_ms: u64) -> Result<(), String> {
     if !crate::bridge::name_gate::is_compliant(req.name) {
         return Err("視窗名格式不對".into());
@@ -190,17 +204,7 @@ pub fn check_launch(config: &LaunchConfig, req: &mut LaunchReq<'_>, recent: &[u6
             prof.disabled_reason.clone()
         });
     }
-    if req.cwd.trim().is_empty() {
-        return Err("工作資料夾不在允許清單裡".into());
-    }
-    let cwd_canon = canonical_launch_cwd(&req.cwd)?;
-    let allow: HashSet<PathBuf> = config.cwd_allow.iter().cloned().collect();
-    if !allow.contains(&cwd_canon) {
-        return Err("工作資料夾不在允許清單裡".into());
-    }
-    if !cwd_canon.is_dir() {
-        return Err(format!("工作資料夾不存在：{}", req.cwd));
-    }
+    let cwd_canon = allowed_cwd(config, &req.cwd)?;
     req.cwd = cwd_canon.to_string_lossy().into_owned();
     let hour_ago = now_ms.saturating_sub(HOUR_MS);
     let count = recent.iter().filter(|t| **t > hour_ago).count();

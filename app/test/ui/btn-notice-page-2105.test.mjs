@@ -12,5 +12,5 @@ test('#2105 通知頁待處理列改用共用按鈕，舊 class 歸零', () => {
   assert.ok(!/\b(aero-btn|m-btn|gs-btn)\b/.test(src), 'notice-page 還有舊按鈕 class')
   assert.match(src, /import \{ AsnButton \} from '\.\.\/lib\/core\/ui-kit\.mjs'/)
   assert.match(src, /components: \{ AsnButton \}/)
-  assert.match(src, /<asn-button @click="\$emit\('go', r\.go\)">\{\{ r\.go\.label \}\}<\/asn-button>/)
+  assert.match(src, /<asn-button @click="\$emit\('go', m\.go\)">\{\{ m\.go\.label \}\}<\/asn-button>/)
 })
