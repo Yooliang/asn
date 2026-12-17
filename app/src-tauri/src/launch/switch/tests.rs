@@ -1,7 +1,7 @@
 use super::*;
 use {crate::launch::old_window::wez_has_others, std::cell::RefCell};
 
-mod by_window; mod fresh_session_2898; mod mux_name_3816; mod never_talked_4039;
+mod by_window; mod fresh_session_2898; mod manual_here_5013; mod mux_name_3816; mod never_talked_4039;
 
 fn v(a: &[&str]) -> Vec<String> {
     a.iter().map(|s| s.to_string()).collect()
@@ -152,7 +152,7 @@ fn 改寫_結果再解析模型是新的() {
 
 #[test]
 fn 手動指令_路徑空白與單引號() {
-    let m = manual_command(r"D:\my proj", &v(&[r"C:\Program Files\c\claude.exe", "-n", "it's", "--model", "opus"]));
+    let m = manual_command_for("windows", r"D:\my proj", &v(&[r"C:\Program Files\c\claude.exe", "-n", "it's", "--model", "opus"]), None);
     assert_eq!(m, r"Set-Location -LiteralPath 'D:\my proj'; $psi = New-Object Diagnostics.ProcessStartInfo 'C:\Program Files\c\claude.exe', '-n it''s --model opus'; $psi.UseShellExecute = $false; $psi.WorkingDirectory = 'D:\my proj'; [Diagnostics.Process]::Start($psi).WaitForExit()");
 }
 

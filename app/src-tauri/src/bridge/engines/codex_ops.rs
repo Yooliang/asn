@@ -14,7 +14,7 @@
 //! - 切換模型：關閉後照原命令列重開，去掉舊的 `-m`／`--model`，在 `resume` 前面插入 `-m <新模型>`；
 //!   重開後確認出現新的 codex 程序（不是舊 pid、命令列帶著新模型與同一個接續目標）。
 //! - 對話進行中（名單狀態忙碌）不動，回「等它閒置」。
-use crate::launch::switch::{asn_host_of, close_session, in_windows_terminal, is_idle, kill_set_with, manual_command, opened_by_asn, parse_cmdline, wait_until, Os, Plan, Proc, Timing};
+use crate::launch::switch::{asn_host_of, close_session, in_windows_terminal, is_idle, kill_set_with, manual_command_here, opened_by_asn, parse_cmdline, wait_until, Os, Plan, Proc, Timing};
 use crate::partner::directory::PartnerDirectory;
 use crate::partner::id::PartnerId;
 use serde_json::{json, Value};
@@ -182,7 +182,7 @@ pub(crate) fn switch_model(os: &dyn Os, timing: &Timing, directory: &PartnerDire
     let t = resolve(os, &table, directory, id)?;
     let (host, allowed, in_wt) = guard(os, &table, &t)?;
     let argv = rewrite_args(&t.args, &t.resume_target, model);
-    let manual = manual_command(&dir.to_string_lossy(), &argv);
+    let manual = manual_command_here(&dir.to_string_lossy(), &argv, None);
     let old: Vec<u32> = table.iter().map(|p| p.pid).collect();
     close_session(os, timing, t.pid, &allowed, host, host.is_some()).map_err(|e| format!("{e}（手動：{manual}）"))?;
     let plan = Plan { name: wire_text(directory, id), cwd: dir, argv, in_wt };
@@ -214,6 +214,8 @@ mod tests {
     use super::*;
     use std::cell::RefCell;
     use std::collections::HashMap;
+
+    mod manual_5013;
 
     /// 假的作業系統：程序表、命令列、存活狀態都在記憶體裡；記錄被結束的 pid；可模擬「結束後（或重開後）出現的程序」
     struct FakeOs {
