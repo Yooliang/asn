@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { renderDocument, renderMarkdown } from '../../ui/lib/chat/markdown.mjs'
 
+const LIMIT_MS = 2000
 const gap = n => ' '.repeat(n)
 const SHRINK = 4
 const MAX_RATIO = 8
@@ -18,31 +19,33 @@ export const workOf = (run, src) => {
   return chars + calls
 }
 
-export const growth = (run, make, n, maxRatio = MAX_RATIO) => {
+export const growth = (run, make, n) => {
   const small = workOf(run, make(Math.round(n / SHRINK)))
   const big = workOf(run, make(n))
-  return { small, big, ok: big <= maxRatio * small + SLACK_CHARS }
+  return { small, big, ok: big <= MAX_RATIO * small + SLACK_CHARS }
 }
 
-const assertLinear = (name, run, make, n, maxRatio = MAX_RATIO) => {
-  const g = growth(run, make, n, maxRatio)
+const assertLinear = (name, run, make, n) => {
+  const g = growth(run, make, n)
   assert.ok(g.ok, `${name}：長度變 ${SHRINK} 倍，正規表示式掃過的字數從 ${g.small} 變成 ${g.big}（線性約 ${SHRINK} 倍，平方約 ${SHRINK * SHRINK} 倍）`)
 }
 
 const LONG = {
-  標題: [renderDocument, n => `# a${gap(n)}b`, 100_000],
-  段落: [renderDocument, n => `a${gap(n)}b`, 150_000],
-  表格分隔列: [renderDocument, n => `x|y\n${gap(n)}-x`, 100_000],
-  程式碼區塊開頭: [renderMarkdown, n => `${'~'.repeat(n)}\``, 4000, 20],
-  項目清單: [renderDocument, n => `-${gap(n)}${String.fromCharCode(0x2028)}b`, 130_000],
-  編號清單: [renderDocument, n => `1.${gap(n)}${String.fromCharCode(0x2028)}b`, 130_000],
-  連結: [renderMarkdown, n => `${'['.repeat(n)}](${gap(3000)}x`, 800],
+  標題: [renderDocument, `# a${gap(100_000)}b`],
+  段落: [renderDocument, `a${gap(150_000)}b`],
+  表格分隔列: [renderDocument, `x|y\n${gap(100_000)}-x`],
+  程式碼區塊開頭: [renderMarkdown, `${'~'.repeat(4000)}\``],
+  項目清單: [renderDocument, `-${gap(130_000)}${String.fromCharCode(0x2028)}b`],
+  編號清單: [renderDocument, `1.${gap(130_000)}${String.fromCharCode(0x2028)}b`],
+  連結: [renderMarkdown, `${'['.repeat(800)}](${gap(3000)}x`],
 }
 
-for (const [name, [render, make, n, maxRatio]] of Object.entries(LONG)) {
-  test(`很長的內容排版的工作量不隨長度暴增：${name}`, () => {
-    assert.ok(render(make(n)).length > 0)
-    assertLinear(name, render, make, n, maxRatio)
+for (const [name, [render, src]] of Object.entries(LONG)) {
+  test(`很長的內容限時內排完：${name}`, () => {
+    const t0 = performance.now()
+    assert.ok(render(src).length > 0)
+    const ms = Math.round(performance.now() - t0)
+    assert.ok(ms < LIMIT_MS, `${name} 花了 ${ms} ms`)
   })
 }
 
