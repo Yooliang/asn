@@ -2,6 +2,9 @@ name: ASN 畫面截圖比對
 
 on:
   pull_request:
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       only:
@@ -33,9 +36,10 @@ on:
 permissions:
   contents: read
 
-# 同一張 PR 推新的提交時，取消舊的那次
+# 同一張 PR 推新的提交時，取消舊的那次；推到 main 的每次推送各用自己的提交當群組，
+# 連續推送不互相取消，每次的預覽站檢查都跑完，看得出是哪一次弄紅主線（#4378）
 concurrency:
-  group: asn-ui-shots-${{ github.event.pull_request.number || github.ref }}
+  group: asn-ui-shots-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -215,7 +219,7 @@ jobs:
   web-preview:
     name: 預覽站瀏覽器檢查（${{ matrix.skin }}）
     needs: changes
-    if: needs.changes.outputs.preview == 'true' && github.event_name == 'pull_request'
+    if: needs.changes.outputs.preview == 'true' && (github.event_name == 'pull_request' || github.event_name == 'push')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -260,7 +264,7 @@ jobs:
   web-preview-gate:
     name: 預覽站瀏覽器檢查
     needs: [changes, web-preview]
-    if: always() && github.event_name == 'pull_request'
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
