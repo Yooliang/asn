@@ -151,18 +151,23 @@ test('真的檔：主線失敗通知監看的每個名稱，都對得上某支 w
 
 const BASH = (process.platform === 'win32' ? ['C:/Program Files/Git/bin/bash.exe', 'C:/Program Files (x86)/Git/bin/bash.exe'] : ['/bin/bash', '/usr/bin/bash']).find(p => fs.existsSync(p))
 const posix = p => p.split(path.sep).join('/')
-const scopeRun = () => stepsOf(loadWorkflow(read('.github/workflows/asn-linux-build.yml'), 'asn-linux-build.yml').wf.jobs.scope).find(st => st.id === 's').run
-const SCOPE_READS = ['ci', 'build', '.github']
-const runScope = (event, files, fail = false) => {
+const linuxBuildWf = () => loadWorkflow(read('.github/workflows/asn-linux-build.yml'), 'asn-linux-build.yml').wf
+const scopeRun = () => stepsOf(linuxBuildWf().jobs.scope).find(st => st.id === 's').run
+const SCOPE_READS = () => stepsOf(linuxBuildWf().jobs.scope).find(st => /^actions\/checkout@/.test(st.uses ?? ''))['with']['sparse-checkout'].trim().split('\n').map(l => l.trim())
+const runScope = (event, files, fail = false, checkedOut = true) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scope-'))
   const out = path.join(dir, 'out')
   const fake = 'gh() { if [ -n "${FAKE_FAIL:-}" ]; then return 1; fi; printf \'%s\' "${FAKE_FILES:-}"; }\n'
   try {
-    for (const d of SCOPE_READS) fs.symlinkSync(new URL(d, root), path.join(dir, d), 'junction')
+    const reads = checkedOut ? SCOPE_READS() : []
+    for (const d of reads) {
+      fs.mkdirSync(path.dirname(path.join(dir, d)), { recursive: true })
+      fs.symlinkSync(new URL(d, root), path.join(dir, d), 'junction')
+    }
     const r = spawnSync(BASH, ['-c', fake + scopeRun()], { cwd: dir, encoding: 'utf8', env: { ...process.env, EVENT: event, PR: '1', MERGE_SHA: 'c'.repeat(40), GITHUB_REPOSITORY: 'o/r', GH_TOKEN: 'x', GITHUB_OUTPUT: posix(out), GITHUB_STEP_SUMMARY: posix(path.join(dir, 'sum')), FAKE_FILES: files.join('\n'), FAKE_FAIL: fail ? '1' : '' } })
     assert.equal(r.status, 0, `scope 結束碼 ${r.status}：${r.stderr}`)
     const got = Object.fromEntries(fs.readFileSync(out, 'utf8').split('\n').filter(Boolean).map(l => l.split('=')))
-    return { got, extra: fs.readdirSync(dir).filter(f => f !== 'out' && f !== 'sum' && !SCOPE_READS.includes(f)), log: r.stdout }
+    return { got, extra: fs.readdirSync(dir).filter(f => f !== 'out' && f !== 'sum' && !reads.some(d => d.split('/')[0] === f)), log: r.stdout }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
@@ -231,7 +236,12 @@ test('#3893 PR 不再用路徑篩選觸發，改由 scope 的 core 決定；core
   }
 })
 
-test('#3893 純文件 PR 只跑 scope 和閘、沒有 checkout：合併前檢查從 scope 的紀錄拿到這輪測的合併提交，判可合', { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }, () => {
+test('#3893 scope 取不出程式或判斷失敗時，core 當成在範圍', { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }, () => {
+  assert.equal(runScope('pull_request', ['docs/a.md']).got.core, 'false')
+  assert.equal(runScope('pull_request', ['docs/a.md'], false, false).got.core, 'true')
+})
+
+test('#3893 純文件 PR 只跑 scope 和閘、不取出完整程式：合併前檢查從 scope 的紀錄拿到這輪測的合併提交，判可合', { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }, () => {
   const { got, log } = runScope('pull_request', ['docs/開發紀律.md'])
   assert.deepEqual(got, OFF)
   const merge = 'c'.repeat(40)

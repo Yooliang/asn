@@ -47,10 +47,10 @@ export function parseTriggerPaths(yaml, event) {
   for (const l of lines.slice(start + 1)) {
     if (/^\s*(#.*)?$/.test(l)) continue
     const indent = l.match(/^ */)[0].length
-    if (indent <= 2) break   // 離開 pull_request 區塊
+    if (indent <= 2) break
     const k = l.match(/^ {4}(paths|paths-ignore):\s*(#.*)?$/)
     if (k) { key = k[1] === 'paths' ? 'paths' : 'pathsIgnore'; out[key] = []; continue }
-    if (/^ {4}\S/.test(l)) { key = null; continue }   // 同層的別的鍵（branches、types…）
+    if (/^ {4}\S/.test(l)) { key = null; continue }
     const item = key && l.match(/^\s+-\s+(?:'([^']*)'|"([^"]*)"|(\S+))\s*(#.*)?$/)
     if (item) out[key].push(item[1] ?? item[2] ?? item[3])
   }
