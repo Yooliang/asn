@@ -1651,7 +1651,7 @@
     "app/ui/lib/call/call-view.mjs": 4,
     "app/ui/lib/call/head-call.mjs": 7,
     "app/ui/lib/call/head-tone.mjs": 8,
-    "app/ui/lib/chat/actionbar.mjs": 93,
+    "app/ui/lib/chat/actionbar.mjs": 92,
     "app/ui/lib/chat/bare-url.mjs": 3,
     "app/ui/lib/chat/chat-note.mjs": 6,
     "app/ui/lib/chat/chat-pins.mjs": 23,

@@ -377,6 +377,42 @@ export const OfflineMenuButton = {
 </div>`,
 }
 
+export const OPS_RETRY_BASE_MS = 5_000
+export const OPS_RETRY_MAX_MS = 5 * 60_000
+export const opsRetryDelay = attempt => Math.min(OPS_RETRY_MAX_MS, OPS_RETRY_BASE_MS * 2 ** Math.max(0, attempt))
+
+export function createOpsRetry({ run, screen = null, network = null, setTimer = setTimeout, clearTimer = clearTimeout }) {
+  let attempt = 0, timer = null, pending = false, stopped = false
+  const online = () => !network || network.online()
+  const visible = () => !screen || screen.visible()
+  const clear = () => { if (timer !== null) { clearTimer(timer); timer = null } }
+  const arm = ms => { clear(); timer = setTimer(() => { timer = null; void fire() }, ms) }
+  async function fire() {
+    if (stopped || !pending) return
+    await screen?.refresh?.()
+    if (stopped || !pending) return
+    if (!visible()) return
+    if (!online()) { arm(OPS_RETRY_MAX_MS); return }
+    pending = false
+    run()
+  }
+  const wake = () => { if (!stopped && pending && visible() && online()) { clear(); pending = false; run() } }
+  const offs = []
+  if (screen?.onVisibility) offs.push(screen.onVisibility(wake))
+  if (screen?.onFocus) screen.onFocus(wake)
+  if (network?.onOnline) network.onOnline(wake)
+  return {
+    fail() {
+      if (stopped) return
+      pending = true
+      arm(online() ? opsRetryDelay(attempt) : OPS_RETRY_MAX_MS)
+      attempt++
+    },
+    ok() { attempt = 0; pending = false; clear() },
+    stop() { stopped = true; pending = false; clear(); for (const off of offs) if (typeof off === 'function') off() },
+  }
+}
+
 const CALL_TIP = '語音通話：用說的跟這位夥伴對話，回信會念出來（再按掛斷）'
 const MODEL_TIP = '切換這個代理使用的模型'
 const TASKS_TIP = '看這個代理正在跑的背景工作'
@@ -401,6 +437,8 @@ export const ActionBar = {
     skin: { type: String, default: '' },
     showBack: { type: Boolean, default: false },
     term: { type: Object, default: null },
+    screen: { type: Object, default: null },
+    network: { type: Object, default: null },
   },
   emits: ['call', 'ops', 'term', 'back', 'member', 'launch-new', 'op-note', 'op-record'],
   setup(props, { emit }) {
@@ -503,15 +541,15 @@ export const ActionBar = {
         if (sameFriend(props.friend, f)) subs.q = q
       } catch (e) { console.info('[ASN] 子代理查詢', e.message) }
     }
-    let opsRetry = null
+    const opsRetry = createOpsRetry({ run: () => { if (props.friend) void loadOps() }, screen: props.screen, network: props.network })
     async function loadOps() {
       const f = props.friend
       if (lite.value || !props.api || !f || f.room === true) return
       const ctx = await loadOpsContext(props.api)
       if (!sameFriend(props.friend, f)) return
       Object.assign(opsCtx, ctx)
-      // 查詢失敗（登入狀態或電腦設定）：幾秒後自動再查，直到查到為止
-      if (ctx.signedIn === null || !ctx.loaded) { clearTimeout(opsRetry); opsRetry = setTimeout(() => { if (props.friend) void loadOps() }, 5000) }
+      if (ctx.signedIn === null || !ctx.loaded) opsRetry.fail()
+      else opsRetry.ok()
     }
     async function pickOps(key) {
       if (!key.startsWith('p:')) { emit('ops', key); return }
@@ -583,9 +621,9 @@ export const ActionBar = {
     }
     const onDoc = e => { if ((model.open || subs.open || tasks.open) && root.value && !root.value.contains(e.target)) { model.open = false; subs.open = false; tasks.open = false } }
     onMounted(() => { document.addEventListener('mousedown', onDoc, true); if (props.active) void loadConsole(); startSubs(); void loadOps() })
-    onBeforeUnmount(() => { document.removeEventListener('mousedown', onDoc, true); stopSubs(); clearTimeout(opsRetry) })
+    onBeforeUnmount(() => { document.removeEventListener('mousedown', onDoc, true); stopSubs(); opsRetry.stop() })
     watch(() => props.active, a => { if (a) { void loadConsole(); void loadSubs(); void loadOps() } })
-    watch(() => props.friend?.id, () => { model.open = false; subs.open = false; tasks.open = false; tasks.q = null; opDlg.open = false; void loadConsole(); startSubs(); void loadOps() })
+    watch(() => props.friend?.id, () => { model.open = false; subs.open = false; tasks.open = false; tasks.q = null; opDlg.open = false; opsRetry.ok(); void loadConsole(); startSubs(); void loadOps() })
     watch(() => props.friend?.status, () => { void loadConsole(); void loadOps() })
     watch(showSubs, () => startSubs())
     watch(() => slot.value.tasks.ok, ok => { if (!ok) tasks.open = false })
