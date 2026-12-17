@@ -121,7 +121,7 @@
 .filecard:hover:not(:disabled){border-color:var(--accent);background:#eaf3fc}
 .spk:hover,.spk.on{border-color:#8fb6de;background:linear-gradient(#fbfdff,#d6e8fa);color:var(--title-fg)}
 .tool.mic.rec{border-color:#d9302b;background:linear-gradient(#fff3f2,#f6c9c6);color:#c0211c}
-.voice-install{background:#fffbe6;border-top-color:var(--line)}
+.voice-install{border-top-color:var(--line)}
 .annot{background:rgba(10,24,40,.9);color:#fff}
 .an-btn:hover:not(:disabled),.an-size:hover{border-color:#8fb6de;background:linear-gradient(#fbfdff,#d6e8fa)}
 .an-btn.on,.an-size.on{border-color:var(--accent);background:linear-gradient(#e3f0fd,#c3dcf5)}

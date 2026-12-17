@@ -46,7 +46,6 @@
   "term-view-paste": ["ui/lib/term/term-view.mjs"],
   "term-wait-cover": ["ui/lib/term/term-remote-input.mjs"],
   "term-wait-note": ["ui/lib/term/term-remote-input.mjs","ui/parts/style-settings.css"],
-  "voice-install": ["ui/lib/chat/chatpane/template.mjs"],
   "warn": ["ui/themes/base/mobile.css","ui/parts/device-list.mjs","ui/parts/style-settings.css"]
  },
  "moved": {
