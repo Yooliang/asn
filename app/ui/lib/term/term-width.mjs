@@ -23,23 +23,43 @@ export function cellWidth(cp) {
   return 1
 }
 
-/** 一段字佔幾格（測試與探測用） */
-export const stringWidth = s => [...String(s)].reduce((n, c) => n + cellWidth(c.codePointAt(0)), 0)
-
 const widthOf = props => (props >> 1) & 3
-/** xterm 的字寬提供者（介面同它內建的 Unicode 6：charProperties 回傳「寬度與是否接在前一個字上」的打包值） */
+export const stringWidth = s => {
+  let total = 0
+  let preceding = 0
+  for (const c of String(s)) {
+    const props = wezTermWidthProvider.charProperties(c.codePointAt(0), preceding)
+    total += widthOf(props) - (props & 1 ? widthOf(preceding) : 0)
+    preceding = props
+  }
+  return total
+}
+
+const KIND_ZWJ = 1
+const KIND_RI_ODD = 2
+const KIND_EMOJI = 3
+const isSkinTone = cp => cp >= 0x1f3fb && cp <= 0x1f3ff
+const isRegional = cp => cp >= 0x1f1e6 && cp <= 0x1f1ff
+const isEmojiGraphic = cp => (cp >= 0x2190 && cp <= 0x2bff) || (cp >= 0x1f000 && cp <= 0x1faff)
 export const wezTermWidthProvider = {
   version: 'asn-wide',
   wcwidth: cp => cellWidth(cp),
   charProperties(cp, preceding) {
     let width = cellWidth(cp)
+    const prevWidth = widthOf(preceding)
+    const prevKind = preceding >> 3
     let join = width === 0 && preceding !== 0
+    if (prevWidth && ((prevKind === KIND_ZWJ && isEmojiGraphic(cp)) || isSkinTone(cp) || (isRegional(cp) && prevKind === KIND_RI_ODD))) join = true
     if (join) {
-      const old = widthOf(preceding)
-      if (!old) join = false
-      else if (old > width) width = old
+      if (!prevWidth) join = false
+      else width = (isSkinTone(cp) || cp === 0xfe0f) && prevKind === KIND_EMOJI ? Math.max(prevWidth, 2) : prevWidth
     }
-    return ((width & 3) << 1) | (join ? 1 : 0)
+    let kind = 0
+    if (cp === 0x200d && prevKind === KIND_EMOJI) kind = KIND_ZWJ
+    else if (isRegional(cp) && !(join && prevKind === KIND_RI_ODD)) kind = KIND_RI_ODD
+    else if (isSkinTone(cp) || (join && cellWidth(cp) === 0)) kind = prevKind === KIND_EMOJI ? KIND_EMOJI : 0
+    else if (isEmojiGraphic(cp)) kind = KIND_EMOJI
+    return (kind << 3) | ((width & 3) << 1) | (join ? 1 : 0)
   },
 }
 
