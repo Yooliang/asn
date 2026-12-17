@@ -169,7 +169,6 @@
 
 .m-sheet-body{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:14px;padding:14px var(--sp-4) var(--sp-5);background:var(--panel);border-top:1px solid var(--line)}
 .m-opt-t{font-size:16px;font-weight:600;min-width:0;overflow-wrap:anywhere}
-.m-ops-panel .asn-note{margin:0 0 6px;white-space:normal}
 .m-field{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--title-fg)}
 .m-field .set-sel,.m-field .set-input,.m-field .set-area{min-height:44px;border:1px solid var(--line);border-radius:8px;padding:var(--sp-2) var(--sp-3);background:var(--panel);user-select:text;-webkit-user-select:text;width:100%}
 .m-form .set-input:disabled,.m-form .set-sel:disabled,.m-field .set-sel:disabled,.m-field .set-input:disabled,.m-field .set-area:disabled{background:var(--panel-soft);color:var(--muted)}
