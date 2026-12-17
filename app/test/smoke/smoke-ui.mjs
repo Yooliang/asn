@@ -10,7 +10,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { capturePng, closeTarget, evalValue, makeBrowserSession, openTarget, sleep } from './lib/cdp-lib.mjs'
 import { writeFileDeep } from '../../../build/lib/file-out.mjs'
-import { applyScenarioViewport, loadScenarioPage, openReproduciblePage, pagerSettleResult, widenProbe } from './lib/scenario-page.mjs'
+import { applyScenarioTouch, applyScenarioViewport, loadScenarioPage, openReproduciblePage, pagerSettleResult, widenProbe } from './lib/scenario-page.mjs'
 import { runWithRetry, warmUp } from './lib/smoke-retry.mjs'
 import { watchStall } from './lib/stall-watch.mjs'
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from './smoke-input.mjs'
@@ -39,16 +39,14 @@ const chooserWaiters = []
 async function runScenario(cdp, sc, base) {
   const errors = []
   const { targetId, sessionId, S } = await openTarget(cdp)
-  listenSmokePage(cdp, sessionId, S, { errors, SMOKE_FILES, chooserWaiters, log: true })   // 探測要「真的」滑鼠或按鍵：頁面呼叫 __smokeInput，由這裡送
+  listenSmokePage(cdp, sessionId, S, { errors, SMOKE_FILES, chooserWaiters, log: true })
   await enableSmokePage(S)
+  await applyScenarioTouch(S, sc)
   await applyScenarioViewport(S, sc)
-  // 情境帶 reducedMotion（#1592）：用偵錯協定把「減少動態」開起來，交替動畫停住、畫面固定，截圖才每次一樣
-  // 沒帶的情境也要明確設成 no-preference，免得 runner 上的 Chrome 預設回報 reduce 讓動畫檢查全部讀到 none
   await S('Emulation.setEmulatedMedia', motionMedia(sc))
-  // #2744：等掛上期間監看測試行程自己的停頓與還沒載完的檔案；停頓不算進等待額度，沒掛上時把當場狀況留在紀錄裡（失敗訊息仍只印白話那句）
   const watch = await watchStall(cdp, sessionId, S)
   let loaded
-  try { loaded = await loadScenarioPage(S, sc, { base, source: injectSource(tableFor(sc)), timeoutMs: opts.timeoutMs, watch }) } finally { watch.stop() }   // 載入中途丟錯也要解掉計時器與網路事件訂閱
+  try { loaded = await loadScenarioPage(S, sc, { base, source: injectSource(tableFor(sc)), timeoutMs: opts.timeoutMs, watch }) } finally { watch.stop() }
   const { evalCheck, check: mounted, scene } = loaded
   if (scene) console.info(`[冒煙] ${sc.name} 卡住現場：${scene.detail}`)
   const pollSnapshot = async () => { try { return await evalValue(S, settleSnapshotSource()) } catch { return null } }
