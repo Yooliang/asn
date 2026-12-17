@@ -26,9 +26,13 @@ include!("build_guard.rs");
 fn declare_term_cfgs() {
     println!("cargo:rustc-check-cfg=cfg(term_host)");
     println!("cargo:rustc-check-cfg=cfg(headless_term)");
+    println!("cargo:rustc-check-cfg=cfg(linux_term)");
     let linux = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux");
     if cfg!(feature = "gui") || linux {
         println!("cargo:rustc-cfg=term_host");
+    }
+    if linux {
+        println!("cargo:rustc-cfg=linux_term");
     }
     if linux && !cfg!(feature = "gui") {
         println!("cargo:rustc-cfg=headless_term");
