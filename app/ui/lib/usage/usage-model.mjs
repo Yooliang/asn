@@ -70,7 +70,6 @@ export function ageText(ms) {
   return `${Math.round(h / 24)} 天前`
 }
 
-/** 重新計算失敗的原文 → 給人看的一句話（集中在 notice/plain-errors.mjs）；原文由呼叫端寫進記錄，不上畫面 */
 export const calcFailText = usageRecalcErrorText
 
 export function mergeLocalUsage(synced, local) {
