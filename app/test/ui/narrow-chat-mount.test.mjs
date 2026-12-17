@@ -4,6 +4,8 @@ import fs from 'node:fs'
 import { cases } from '../partner-menu-cases.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { NARROW_CHAT_PANE_PROPS } from '../../ui/lib/roster/narrow-chat-view.mjs'
+import { capsAndroid } from '../../ui/shells/caps-android.mjs'
+import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { USAGE_TEXT } from '../../ui/lib/usage/usage-model.mjs'
 import { NOT_PAIRED_YET_DESKTOP_TEXT, NOT_PAIRED_YET_TEXT } from '../../ui/lib/partner/partner-ops.mjs'
 import { closeChatTab, openChatTab } from '../../ui/lib/roster/ctabs.mjs'
@@ -46,7 +48,7 @@ function rig({ caseName = 'claude|idle|P|ok', column = 'chat', skin = 'aero', pa
   const api = useNarrowChat({
     ui, paneOnly, mergedTabs, skin: skinRef, askBox, paneOf: id => (id === c.friend.id ? paneState : null),
     opsCtx: computed(() => c.ctx), refreshOpsCtx: () => { calls.refresh++ }, runOp: (f, key) => calls.runOp.push([f.id, key]), openGroup: (id, key) => calls.openGroup.push([id, key]), voice,
-    ...(isPhone === undefined ? {} : { isPhone }),
+    ...(isPhone === undefined ? {} : { isPhone, caps: isPhone ? capsAndroid : capsDesktop }),
     ...(deviceCss ? { deviceCss } : {}),
   })
   return { api, ui, paneOnly, mergedTabs, paneState, calls, friend: c.friend, other, voice, askBox }

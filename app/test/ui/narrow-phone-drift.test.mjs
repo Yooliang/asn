@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
 import { narrowChatPaneProps, narrowHeadView, narrowOpsView } from '../../ui/lib/roster/narrow-chat-view.mjs'
@@ -33,7 +34,7 @@ test('共用守門還原驗證：拿掉共用標籤、加回副本都抓得到',
 })
 
 test('對話窗格固定參數照舊：窄版與手機同值', () => {
-  const props = narrowChatPaneProps({ isPhone: true })
+  const props = narrowChatPaneProps({ isPhone: true, touchKeyboard: capsAndroid.touchKeyboard })
   assert.equal(props.noBar, true)
   assert.equal(props.camera, true)
   assert.equal(props.phone, true)

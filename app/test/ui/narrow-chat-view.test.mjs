@@ -1,5 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { capsAndroid } from '../../ui/shells/caps-android.mjs'
+import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import fs from 'node:fs'
 import { cases, row } from '../partner-menu-cases.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
@@ -23,10 +25,10 @@ test('手機參數單一來源：固定的那幾個參數與手機 m.html 一致
   assert.equal(NARROW_CHAT_PANE_PROPS.dpMode, MOBILE_FIXED_LOOK.dpMode)
   assert.equal(NARROW_CHAT_PANE_PROPS.bubble, MOBILE_FIXED_LOOK.bubble)
   assert.equal(NARROW_CHAT_PANE_PROPS.toolbar, MOBILE_FIXED_LOOK.toolbar)
-  const onPhone = narrowChatPaneProps({ isPhone: true })
+  const onPhone = narrowChatPaneProps({ isPhone: true, touchKeyboard: capsAndroid.touchKeyboard })
   assert.ok(Object.isFrozen(onPhone))
   assert.deepEqual({ ...onPhone }, { ...NARROW_CHAT_PANE_PROPS, enterSends: false, active: false })
-  assert.deepEqual({ ...narrowChatPaneProps({ isPhone: false }) }, { ...NARROW_CHAT_PANE_PROPS }, '電腦不帶這兩項：沿用電腦自己的 Enter 送出與聚焦')
+  assert.deepEqual({ ...narrowChatPaneProps({ isPhone: false, touchKeyboard: capsDesktop.touchKeyboard }) }, { ...NARROW_CHAT_PANE_PROPS }, '電腦不帶這兩項：沿用電腦自己的 Enter 送出與聚焦')
 })
 
 test('⋯ 選單：234 個真實情境，項目、順序、變灰原因逐格等於手機的輸出（管理項目＋邀請／群組項目）', () => {

@@ -18,7 +18,7 @@ test('清單頁接線：只有手機的更新列走 Play 說法；設定分頁�
   const list = read('../../ui/pages/list/list.js')
   const voice = read('../../ui/pages/list/use-devices-voice.mjs')
   assert.match(voice, /updateText: playUpdateSummary\(playView\.value\),/)
-  assert.match(voice, /mobile: isPhone && key === 'update' \}\)/)
+  assert.match(voice, /mobile: caps\.storeUpdate && key === 'update' \}\)/)
   assert.match(list, /useDevicesVoice\(\{[^\n]*playView: phonePlay\.view \}\)/)
   assert.match(list, /const playNew = \(\) => phonePlay\.view\.value\?\.kind === 'new'/)
   assert.match(list, /updateWaiting: \(\) => \(upd\.phase !== 'idle' && !!upd\.info\) \|\| playNew\(\)/)
