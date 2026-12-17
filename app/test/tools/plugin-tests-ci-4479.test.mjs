@@ -32,10 +32,10 @@ test('#4479 plugins/claude-mod 的測試有 CI 在跑，改壞會紅', () => {
     assert.match(read(`plugins/claude-mod/hooks/${f}`), /from 'claude-code\/testing'/, `${f} 要用 claude-code/testing 寫`)
     assert.ok((read(`plugins/claude-mod/hooks/${f}`).match(/^test\(/gm) ?? []).length > 0, `${f} 裡要有真的測試，不能被掏空`)
   }
-  const runner = read('ci/run-claude-mod-tests.mjs')
-  assert.match(runner, /plugins.*claude-mod.*hooks/, '執行器要掃 plugins/claude-mod/hooks')
-  assert.match(runner, /\.test\.ts/, '執行器要挑 .test.ts 測試檔')
-  assert.match(runner, /process\.exit\(failures\.length === 0 \? 0 : 1\)/, '執行器有失敗要以非零結束碼離開')
-  const step = stepLines(/^\s+run: node --experimental-strip-types ci\/run-claude-mod-tests\.mjs\s*$/)
+  for (const shim of ['ci/claude-mod-testing.mjs', 'ci/claude-mod-test-loader.mjs', 'ci/run-claude-mod-tests.mjs']) {
+    assert.ok(!fs.existsSync(new URL(shim, root)), `${shim} 是自寫的對照層，比正版寬，不准留著`)
+  }
+  const step = stepLines(/plugin test plugins\/claude-mod/)
+  assert.match(step, /^\s+run: npx --yes @anthropic-ai\/claude-code@2\.1\.336 plugin test plugins\/claude-mod\s*$/m, '要用釘住版本的正版 claude plugin test 跑，不准換成沒釘版本或自寫執行器')
   assert.doesNotMatch(step, /continue-on-error|\|\| true|set \+e|^\s+if:/m, '這一步不准吞掉失敗或被條件略過')
 })
