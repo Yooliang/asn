@@ -34,7 +34,6 @@ pub struct ClaudeScreen {
     pub kind: ClaudeScreenKind,
     pub question: String,
     pub options: Vec<ClaudeOption>,
-    /// 目前游標所在的選項（從 0 算）；沒有選單是 0
     pub cursor: usize,
     pub allow_once: Option<u32>,
     pub deny: Option<u32>,
