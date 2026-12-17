@@ -81,7 +81,7 @@ const mountTree = (dev, list, extraSt = {}, platform, status) => mountComponent(
 const buttonOf = (root, label) => [...root.querySelectorAll('button')].find(b => b.textContent.trim() === label)
 
 test('#3494 窄版改名：輸入框有名稱與說明、儲存與取消鈕有字；改名失敗的原因畫在詳情上，不吞掉', async () => {
-  const m = mountTree('Q', friends, { known: { ...known, renameError: '這個名字已經有別台在用' } })
+  const m = mountTree('Q', friends, { known, renameError: '這個名字已經有別台在用', renameNode: 'Q' })
   try {
     await settle(m)
     const fail = [...m.container.querySelectorAll('.m-dv-info .m-err')].find(e => e.textContent.includes('這個名字已經有別台在用'))

@@ -281,7 +281,7 @@ export default {
     { op: 'match', pat: /<asn-device-replace :layout="deviceDetailLayout"/, why: '殼的接線字面：電腦取 ATTRS_DESKTOP.layout（split）、手機取 ATTRS_ANDROID.layout（stack）；兩個殼都傳 :layout，不再自己刻詳情與換新電腦樣板', from: 'device-detail.test.mjs:122', lf: true },
     { op: 'match', pat: /joinKnown\(allDevs\.value, peers\.value\)/, why: 'joinKnown：列的 key＝紀錄的 node；不在畫面列表裡的（含已永久移除的設備）是舊紀錄，才有地方取消授權或忘記', from: 'device-known.test.mjs:27', msg: '傳全部的列（含已移除的），指紋圖示才對得到' },
     { op: 'match', pat: /removedDevices\(allDevs\.value, peers\.value\)/, why: 'joinKnown：列的 key＝紀錄的 node；不在畫面列表裡的（含已永久移除的設備）是舊紀錄，才有地方取消授權或忘記', from: 'device-known.test.mjs:28', msg: '只剩紀錄的收進「已移除的設備」，名單還沒讀到時不列' },
-    { op: 'match', pat: /st\.known\.renameError/, why: '改名失敗：錯誤顯示在名字下面，開始改名與取消時清掉；重讀名單失敗不算改名失敗', from: 'device-known.test.mjs:38' },
+    { op: 'match', pat: /renameFailOf\(curDev\)/, why: '改名失敗：錯誤顯示在名字下面，開始改名與取消時清掉；重讀名單失敗不算改名失敗', from: 'device-known.test.mjs:38' },
     { op: 'match', pat: /renameCancel = \(\) => \{[^}]*renaming\.value = false[^}]*act\('device-rename-clear'\)/, why: '改名失敗：錯誤顯示在名字下面，開始改名與取消時清掉；重讀名單失敗不算改名失敗', from: 'device-known.test.mjs:39', msg: '取消時清掉舊錯誤' },
     { op: 'match', pat: /renameStart = \(\) => \{[^}]*act\('device-rename-clear'\)/, why: '改名失敗：錯誤顯示在名字下面，開始改名與取消時清掉；重讀名單失敗不算改名失敗', from: 'device-known.test.mjs:40', msg: '開始改名時清掉舊錯誤' },
     { op: 'match', pat: /if \(renaming\.value\) act\('device-rename-clear'\)/, why: '改名失敗：錯誤顯示在名字下面，開始改名與取消時清掉；重讀名單失敗不算改名失敗', from: 'device-known.test.mjs:41', msg: '離開這台時也清' },
