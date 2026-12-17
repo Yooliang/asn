@@ -106,6 +106,14 @@ export const MsgMenu = {
     const enter = (item, e) => { if (props.state.mode === 'mouse') step(item.more ? 'hover' : 'leave', e.currentTarget.getBoundingClientRect()) }
     const toMain = () => { page.value = 'main'; void layout() }
     function onKey(e) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const items = [...(panelEl.value?.querySelectorAll('.msg-menu-item:not([aria-disabled])') ?? [])]
+        if (!items.length || !panelEl.value?.contains(e.target)) return
+        e.preventDefault()
+        const at = items.indexOf(e.target.closest('.msg-menu-item'))
+        items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus({ preventScroll: true })
+        return
+      }
       if (e.key !== 'Escape') return
       e.preventDefault()
       e.stopImmediatePropagation()

@@ -13,16 +13,18 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
   const share = shellShareText(globalThis.window) ?? webShare()
   const menuTargets = computed(() => (isRoom.value ? props.friend?.mentionable ?? [] : []))
   const menuItems = computed(() => msgMenuItems({ room: isRoom.value, targets: menuTargets.value, canShare: !!share }))
-  let pointer = '', bubble = null, release = null
+  let pointer = '', bubble = null, release = null, returnFocus = null
 
   function closeMenu() {
     if (!msgMenu.value) return
     msgMenu.value = null
     release?.()
     release = null
+    if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true })
+    returnFocus = null
   }
   const hasMenu = m => canReply(m) && !!shownBody(m).text
-  const bubbleOf = target => (target?.closest?.('.msg-ref, .md-copy') ? null : target?.closest?.('.m-body') ?? null)
+  const bubbleOf = target => (target?.closest?.('.msg-ref, .md-copy') ? null : target?.closest?.('.m-body') ?? target?.closest?.('.msg')?.querySelector('.m-body') ?? null)
   function open(m, at) {
     if (!bubble?.isConnected || !hasMenu(m)) return
     const { left, top, width, height } = bubble.getBoundingClientRect()
@@ -48,6 +50,18 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
     bubble = el
     press.menu({ m }, e)
   }
+  function menuKey(m, e) {
+    if (e.target !== e.currentTarget || e.isComposing) return
+    if (e.key !== 'Enter' && e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return
+    const el = bubbleOf(e.currentTarget)
+    if (!el || !hasMenu(m)) return
+    e.preventDefault()
+    bubble = el
+    pointer = 'mouse'
+    returnFocus = e.currentTarget
+    const r = el.getBoundingClientRect()
+    open(m, { clientX: r.left, clientY: r.bottom })
+  }
   const menuSwallow = e => { if (press.swallowClick()) { e.stopImmediatePropagation(); e.preventDefault() } }
 
   async function shareOut(text) {
@@ -63,6 +77,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
     const s = msgMenu.value
     if (!s) return
     if (key === 'select' && s.mode === 'touch') { msgMenu.value = { ...s, selecting: true }; return }
+    returnFocus = null
     closeMenu()
     if (key === 'select') selectAll(bubble)
     else if (key === 'reply') startReply(s.m, props.log.indexOf(s.m))
@@ -72,6 +87,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
   function menuTag(label) {
     const s = msgMenu.value
     if (!s) return
+    returnFocus = null
     closeMenu()
     const target = replyTarget(s.m, { friend: props.friend, meName: props.me.nick, index: props.log.indexOf(s.m) })
     if (!target) return
@@ -84,5 +100,5 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
   watch(() => props.viewActive ?? props.active, on => { if (!on) closeMenu() })
   onBeforeUnmount(closeMenu)
 
-  return { msgMenu, menuItems, menuTargets, hasMenu, menuDown, menuMove: e => press.move(e), menuUp: () => press.up(), menuContext, menuSwallow, menuPick, menuTag, closeMenu }
+  return { msgMenu, menuItems, menuTargets, hasMenu, menuDown, menuMove: e => press.move(e), menuUp: () => press.up(), menuContext, menuKey, menuSwallow, menuPick, menuTag, closeMenu }
 }
