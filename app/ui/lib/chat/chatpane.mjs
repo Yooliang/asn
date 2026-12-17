@@ -50,7 +50,7 @@ const STATUS = STATUS_LABEL   // 狀態字來自 partner-status.mjs 的唯一對
 export const ChatPane = {
   name: 'ChatPane',
   components: { ...UI_KIT, UsageBar, Annotator, ActionBar, CallView, ConfirmCards, AsnAvatar, AsnAskBox, TermView, RemoteView, RemoteInput, AttActions, AttPhoto, OpenWaitPane, TermKeyArea, VoiceScreen, MsgMenu },
-  props: { ...CHATPANE_PROPS, ...PANE_MENU_PROPS },
+  props: { ...CHATPANE_PROPS, ...PANE_MENU_PROPS, askBox: { type: Object, default: null }, askBody: { type: Object, default: null } },
   emits: ['send', 'nudge', 'toggle-dp', 'attach', 'call-state', 'group-decide', 'group-menu', 'remote-started', 'remote-ended', 'back', 'op-hold', 'op-release', 'usage-open', 'urls-open', 'bar-record', 'viewed-stop', 'ask-open', 'viewer'],
   setup(props, { emit }) {
     const { bar, say, tell, untell, barMsg, fid } = usePaneBar({ props, emit })

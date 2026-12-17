@@ -1665,7 +1665,7 @@
     "app/ui/lib/chat/chatpane/pane-talk.mjs": 26,
     "app/ui/lib/chat/chatpane/pane-term.mjs": 27,
     "app/ui/lib/chat/chatpane/pane-usage.mjs": 8,
-    "app/ui/lib/chat/chatpane/props.mjs": 34,
+    "app/ui/lib/chat/chatpane/props.mjs": 39,
     "app/ui/lib/chat/compose.mjs": 9,
     "app/ui/lib/chat/history.mjs": 15,
     "app/ui/lib/chat/line-chat.mjs": 21,
