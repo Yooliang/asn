@@ -20,7 +20,6 @@ import { COLS, colOf, parsePlatform, parseList } from '../settings-list-check.mj
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const DOC = read('../../../docs/設定值清單.md')
-// 平台、能力表、平台屬性、自訂選項有沒有（網頁還沒有殼，先當沒有）
 const PLATFORMS = [['desktop', capsDesktop, ATTRS_DESKTOP, LOOK_CUSTOM.desktop], ['android', capsAndroid, ATTRS_ANDROID, LOOK_CUSTOM.mobile], ['web', capsWeb, ATTRS_WEB, false]]
 const LABEL = { skin: '外觀', frame: '視窗外框', mode: '視窗模式', dpMode: '頭像模式', toolbar: '工具列位置', bubble: '文字底色', tabDim: '分頁依', groupDim: '分組依', sortBy: '排序依' }
 const ST = { skin: 'aero', frame: 'custom', mode: 'merged', dpMode: 'right', toolbar: 'bottom', bubble: 'color', tabDim: 'engine', groupDim: 'device' }

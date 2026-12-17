@@ -11,9 +11,7 @@ import { mountComponent } from '../helpers/render.mjs'; import { jsSource } from
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
-// 畫面標記：每個選項在畫面上的 aria-label（外觀是單選，GitHub 是勾選）
 const MARK = { skin: '外觀', frame: '視窗外框', mode: '視窗模式', dpMode: '頭像模式', toolbar: '工具列位置', bubble: '文字底色', tabDim: '分頁依', groupDim: '分組依', sortBy: '排序依' }
-// 9 個選項 × 3 種外觀（true＝顯示）。定案表，不從程式取
 const TABLE = {
   skin: { aero: true, modern: true, line: true },
   frame: { aero: true, modern: true, line: true },

@@ -1,4 +1,3 @@
-// 名單搜尋：有關鍵字時跨所有分頁（設備／廠商／狀態）比對；沒有關鍵字時只顯示目前分頁。
 import { DEFAULT_SORT_BY, groupItems, normalizeSortBy, pageItems } from '../roster/dims.mjs'
 import { activityRank, levelOf } from '../roster/activity.mjs'
 import { withoutAsn } from '../roster/roster.mjs'
@@ -41,7 +40,6 @@ export function sortFriends(items, cmp = null) {
   return [...items].sort(cmp ?? ((a, b) => statusRank(a.status) - statusRank(b.status) || a.nick.localeCompare(b.nick, 'zh-Hant')))
 }
 
-/** 有搜尋字：全部好友中篩選；無搜尋字：只取目前分頁 */
 export function rosterListItems(friends, { tabDim, tabKey, query, plainText, pins, sortBy }) {
   const q = normalizeSearchQuery(query)
   const match = f => friendMatchesQuery(f, q, plainText)
