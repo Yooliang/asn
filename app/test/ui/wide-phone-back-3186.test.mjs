@@ -1,8 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { createNarrowBack } from '../../ui/lib/roster/narrow-back.mjs'
+import { createNarrowBack, NARROW_CHAT, PHONE_HOLD_MARK } from '../../ui/lib/roster/narrow-back.mjs'
 import { createHangUpOnBack } from '../../ui/lib/mobile/phone-call.mjs'
+
+const NARROW_RECORD_KEY = 'asnNarrow'
 
 function rig({ narrow = false, phone = true } = {}) {
   const stack = [null]
@@ -118,6 +120,8 @@ test('#3186 窄版手機通話返回照舊：掛斷後留在對話、記錄還�
   const r = rig({ narrow: true })
   let hung = 0
   const release = r.hang.hold(() => { hung++; release() })
+  assert.deepEqual(r.history.state, { [NARROW_RECORD_KEY]: NARROW_CHAT }, '窄版的通話記錄是對話那一筆')
+  assert.ok(!r.history.state[PHONE_HOLD_MARK])
   r.history.back()
   assert.equal(hung, 1)
   assert.equal(r.history.depth, 1)
@@ -126,6 +130,6 @@ test('#3186 窄版手機通話返回照舊：掛斷後留在對話、記錄還�
 
 test('#3186 清單頁把手機身分與通話記錄接上', () => {
   const src = fs.readFileSync(new URL('../../ui/pages/list/core-roster.mjs', import.meta.url), 'utf8')
-  assert.match(src, /phone: \(\) => isPhone,\r?\n\}\)/)
+  assert.match(src, /setSheet: record => \{ narrowSheetNav\.sheet = record \}, phone: \(\) => isPhone,\r?\n\}\)/)
   assert.match(src, /ensureRecord: \(\) => narrowBack\.hold\(\), restores: \(\) => narrowNow\(\)\.narrow/)
 })
