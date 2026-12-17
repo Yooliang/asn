@@ -1,0 +1,107 @@
+name: ASN Linux 安裝檢查（官網那一行指令）
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/asn-linux-install-check.yml'
+      - 'site_official/public/install.sh'
+      - 'site_official/public/move-install.sh'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: asn-linux-install-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install-check:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    defaults:
+      run:
+        shell: bash
+    env:
+      INSTALL_URL: https://www.myasn.app/install.sh
+      NODE_ID: ci-fake-node
+    steps:
+      - name: 確認架構與 systemd
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          systemctl show-environment >/dev/null
+          id -un
+
+      - name: 第一次：跑到印出核准短碼為止，不登入
+        run: |
+          mkdir -p "$RUNNER_TEMP/logs"
+          rm -rf "$HOME/.asn"
+          timeout 120 sh -c 'curl -fsSL "$INSTALL_URL" | sh' </dev/null >"$RUNNER_TEMP/logs/first.txt" 2>&1 || true
+          cat "$RUNNER_TEMP/logs/first.txt"
+          grep -Eq 'https://myasn\.app/link/\?code=[A-Z0-9]{4}-[A-Z0-9]{5}' "$RUNNER_TEMP/logs/first.txt"
+          grep -q '核准前請確認' "$RUNNER_TEMP/logs/first.txt"
+          test ! -e "$HOME/.asn/node"
+          bridge="$HOME/.local/lib/asn-bridge/asn-bridge"
+          test -x "$bridge"
+          "$bridge" --version
+          systemctl cat asn-bridge.service >/dev/null 2>&1 && exit 1
+          echo 第一次檢查通過
+
+      - name: 預放假的節點代號與金鑰，再跑一次：裝服務、不覆蓋金鑰
+        run: |
+          mkdir -p "$HOME/.asn"
+          printf '%s\n' "$NODE_ID" >"$HOME/.asn/node"
+          printf 'ci-fake-key-not-real\n' >"$HOME/.asn/$NODE_ID.key"
+          sha256sum "$HOME/.asn/$NODE_ID.key" >"$RUNNER_TEMP/logs/key.sha"
+          sha256sum "$HOME"/.local/lib/asn-bridge/asn-* >"$RUNNER_TEMP/logs/bin.sha"
+          sh -c 'curl -fsSL "$INSTALL_URL" | sh' </dev/null >"$RUNNER_TEMP/logs/second.txt" 2>&1 || {
+            cat "$RUNNER_TEMP/logs/second.txt"
+            sudo journalctl -u asn-bridge --no-pager | tail -40 || true
+            exit 1
+          }
+          cat "$RUNNER_TEMP/logs/second.txt"
+          grep -q '沿用原本的金鑰' "$RUNNER_TEMP/logs/second.txt"
+          sha256sum -c "$RUNNER_TEMP/logs/key.sha"
+          sha256sum -c "$RUNNER_TEMP/logs/bin.sha"
+          systemctl cat asn-bridge.service >"$RUNNER_TEMP/logs/unit1.txt"
+          systemctl is-enabled asn-bridge.service
+          test "$(systemctl show asn-bridge.service --property=User --value)" = "$(id -un)"
+          test "$(id -un)" != root
+          grep -q "^Environment=ASN_RELAY_ID=$NODE_ID" "$RUNNER_TEMP/logs/unit1.txt"
+
+      - name: 同一台再重跑一次：結果不變
+        run: |
+          sh -c 'curl -fsSL "$INSTALL_URL" | sh' </dev/null >"$RUNNER_TEMP/logs/third.txt" 2>&1 || {
+            cat "$RUNNER_TEMP/logs/third.txt"
+            sudo journalctl -u asn-bridge --no-pager | tail -40 || true
+            exit 1
+          }
+          cat "$RUNNER_TEMP/logs/third.txt"
+          grep -q '沿用原本的金鑰' "$RUNNER_TEMP/logs/third.txt"
+          grep -q '保留原本的設定' "$RUNNER_TEMP/logs/third.txt"
+          sha256sum -c "$RUNNER_TEMP/logs/key.sha"
+          sha256sum -c "$RUNNER_TEMP/logs/bin.sha"
+          systemctl cat asn-bridge.service >"$RUNNER_TEMP/logs/unit2.txt"
+          diff "$RUNNER_TEMP/logs/unit1.txt" "$RUNNER_TEMP/logs/unit2.txt"
+          systemctl is-enabled asn-bridge.service
+          test "$(systemctl show asn-bridge.service --property=User --value)" = "$(id -un)"
+
+      - name: 沒過時上傳程式輸出
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: asn-linux-install-check-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/logs/*.txt
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
