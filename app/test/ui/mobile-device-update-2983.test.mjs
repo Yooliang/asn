@@ -78,7 +78,7 @@ const open = (first, o = {}) => {
     label: () => card().querySelector('.asn-btn')?.textContent.trim() ?? '',
     err: () => card().querySelector('.asn-status.k-fail[role="alert"]')?.textContent.trim() ?? '',
     spinning: () => Boolean(card().querySelector('.m-dv-devname .asn-status .asn-spin')),
-    reason: async () => {   // 打開「？」看裡面那一句
+    reason: async () => {
       const help = card().querySelector('.asn-help')
       if (help.getAttribute('aria-expanded') === 'false') await m.trigger(help, 'click')
       return [help.getAttribute('aria-label'), card().querySelector('.asn-note').textContent.trim()]
