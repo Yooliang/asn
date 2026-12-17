@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { rigHub } from '../helpers/rig-hub.mjs'
 
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
@@ -29,7 +29,7 @@ test('#5078 往上捲出現「回到最新」時貼上多行：確認框出現�
     cp.pasteNote = '要送出 2 行'
     await settle(m)
     assert.ok(m.find('.asn-confirm'), '貼上多行要先確認')
-    assert.equal(m.container.querySelector('.term-view-latest'), null, '確認框出現時不畫「回到最新」')
+    assertNoEl(m, '.term-view-latest', '確認框出現時不畫「回到最新」')
     cp.pendingPaste = ''
     await settle(m)
     assert.ok(m.find('.term-view-latest'), '確認完又回來')
