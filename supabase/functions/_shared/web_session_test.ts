@@ -20,7 +20,7 @@ import { TERM_REQ_ACTIONS } from "./term_request.ts";
 import { TERM_VIEW_ACTIONS } from "./term_view_ctl.ts";
 import { USAGE_ACTIONS } from "./usage.ts";
 import {
-  announceWebLogin, browserLabel, gateWebRequest, handleWebAction, isWebOrigin, memoVerify, sessionIdOfToken, WEB_ALLOWED_ACTIONS, WEB_DENIED_ACTIONS, WEB_FORBIDDEN,
+  announceWebLogin, browserLabel, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, isWebOrigin, memoVerify, sessionIdOfToken, WEB_ALLOWED_ACTIONS, WEB_DENIED_ACTIONS, WEB_FORBIDDEN,
   webCorsHeaders, webCredentialCheck, type WebDeps, webOrigins, webPreflight, type WebRequestInfo, withWebCors,
 } from "./web_session.ts";
 
@@ -289,7 +289,7 @@ Deno.test("web_sessions_list／web_logout_all：只用閘道驗過的使用者�
     calls.push({ fn, args });
     return Promise.resolve({ data: fn === "asn_relay_web_logout_all" ? { count: 2, bell_topics: ["b1", 7, "b2"] } : [{ node: "w1", browser: "Chrome（Windows）", current: true }], error: null });
   };
-  const who = { user: { id: USER, email: null, name: null }, sessionId: SID };
+  const who = { user: { id: USER, email: null, name: null }, sessionId: SID, me: { id: "w1" } };
   const l = await handleWebAction({ rpc }, "web_sessions_list", who);
   assertEquals([l?.status, (l?.body.sessions as unknown[]).length], [200, 1]);
   assertEquals(calls[0], { fn: "asn_relay_web_sessions_list", args: { p_user: USER, p_session: SID } });
@@ -299,6 +299,85 @@ Deno.test("web_sessions_list／web_logout_all：只用閘道驗過的使用者�
   assertEquals(await handleWebAction({ rpc }, "list", who), null);
   const bad = await handleWebAction({ rpc: () => Promise.resolve({ data: null, error: { message: "x" } }) }, "web_logout_all", who);
   assertEquals(bad?.status, 500);
+});
+
+const logoutRpc = (result: unknown) => {
+  const calls: Call[] = [];
+  const rpc: WebDeps["rpc"] = (fn, args) => {
+    calls.push({ fn, args });
+    return Promise.resolve({ data: result, error: null });
+  };
+  return { rpc, calls };
+};
+const WHO = { user: { id: USER, email: null, name: null }, sessionId: SID, me: { id: "w1" } };
+
+Deno.test("web_logout：只登出自己這一筆（閘道驗過的網頁節點），不看請求本文；回那筆的門鈴", async () => {
+  const { rpc, calls } = logoutRpc({ count: 1, bell_topics: ["bell-w1"] });
+  const r = await handleWebAction({ rpc }, "web_logout", WHO, () => Promise.resolve({ node: "w9" }));
+  assertEquals([r?.status, r?.body, r?.bellTopics], [200, { ok: true, count: 1 }, ["bell-w1"]]);
+  assertEquals(calls, [{ fn: "asn_relay_web_logout_one", args: { p_user: USER, p_node: "w1" } }]);
+});
+
+Deno.test("web_logout_node：登出清單裡指定的一筆；別人帳號的回 404 白話；本文不對 400 且不打資料庫；資料庫壞 500", async () => {
+  const ok = logoutRpc({ count: 1, bell_topics: ["bell-w2"] });
+  const r = await handleWebAction({ rpc: ok.rpc }, "web_logout_node", WHO, () => Promise.resolve({ node: "w2" }));
+  assertEquals([r?.status, r?.bellTopics], [200, ["bell-w2"]]);
+  assertEquals(ok.calls, [{ fn: "asn_relay_web_logout_one", args: { p_user: USER, p_node: "w2" } }]);
+  const other = await handleWebAction(logoutRpc({ error: "not_found" }), "web_logout_node", WHO, () => Promise.resolve({ node: "zz" }));
+  assertEquals([other?.status, other?.body.error, other?.bellTopics], [404, "not_found", []]);
+  assert(typeof other?.body.message === "string" && !/[A-Za-z_]{4,}/.test(other.body.message as string), "白話");
+  for (const b of [null, {}, { node: 5 }, { node: "bad id!" }]) {
+    const none = logoutRpc({ count: 1 });
+    const x = await handleWebAction({ rpc: none.rpc }, "web_logout_node", WHO, () => Promise.resolve(b));
+    assertEquals([x?.status, none.calls.length], [400, 0], JSON.stringify(b));
+  }
+  const broken = await handleWebAction({ rpc: () => Promise.resolve({ data: null, error: { message: "x" } }) }, "web_logout_node", WHO, () => Promise.resolve({ node: "w2" }));
+  assertEquals(broken?.status, 500);
+});
+
+const signDeps = (result: unknown, user: string | null = USER) => {
+  const calls: Call[] = [];
+  return {
+    calls,
+    deps: {
+      verifyJwt: (t: string) => Promise.resolve(user && t === TOKEN ? { id: user, email: null, name: null } : null),
+      rpc: (fn: string, args: Record<string, unknown>) => { calls.push({ fn, args }); return Promise.resolve({ data: result, error: null }); },
+    },
+  };
+};
+
+Deno.test("電腦與手機（一般路線）：清單、登出一筆、登出全部都要本人簽章；送請求的節點是金鑰所屬的那台", async () => {
+  const me = { id: "pc1" };
+  const l = signDeps({ sessions: [{ node: "w1" }] });
+  const lr = await handleDeviceWebAction(l.deps, me, "device_web_sessions", "Bearer " + TOKEN, null);
+  assertEquals([lr.status, lr.body], [200, { sessions: [{ node: "w1" }] }]);
+  assertEquals(l.calls, [{ fn: "asn_relay_device_web_sessions", args: { p_user: USER, p_actor: "pc1" } }]);
+  const one = signDeps({ count: 1, bell_topics: ["bell-w1"] });
+  const or = await handleDeviceWebAction(one.deps, me, "device_web_logout", "Bearer " + TOKEN, { node: "w1" });
+  assertEquals([or.status, or.body, or.bellTopics], [200, { ok: true, count: 1 }, ["bell-w1"]]);
+  assertEquals(one.calls, [{ fn: "asn_relay_device_web_logout", args: { p_user: USER, p_actor: "pc1", p_node: "w1" } }]);
+  const all = signDeps({ count: 2, bell_topics: ["a", "b"] });
+  const ar = await handleDeviceWebAction(all.deps, me, "device_web_logout_all", "Bearer " + TOKEN, { node: "w1" });
+  assertEquals([ar.status, ar.body, ar.bellTopics], [200, { ok: true, count: 2 }, ["a", "b"]]);
+  assertEquals(all.calls, [{ fn: "asn_relay_device_web_logout", args: { p_user: USER, p_actor: "pc1", p_node: null } }]);
+  for (const a of DEVICE_WEB_ACTIONS) {
+    const n = signDeps({ count: 1 }, null);
+    const r = await handleDeviceWebAction(n.deps, me, a, "Bearer " + TOKEN, { node: "w1" });
+    assertEquals([r.status, n.calls.length], [401, 0], a + " 沒簽章");
+  }
+  const bad = signDeps({ count: 1 });
+  assertEquals((await handleDeviceWebAction(bad.deps, me, "device_web_logout", "Bearer " + TOKEN, {})).status, 400);
+  assertEquals(bad.calls.length, 0);
+  const nf = signDeps({ error: "not_found" });
+  assertEquals((await handleDeviceWebAction(nf.deps, me, "device_web_logout", "Bearer " + TOKEN, { node: "zz" })).status, 404);
+});
+
+Deno.test("網頁打電腦手機版的清單與登出：閘道一律 403，不往下走", async () => {
+  for (const a of DEVICE_WEB_ACTIONS) {
+    const { deps } = fake();
+    const g = await gateWebRequest(deps, req({ action: a }));
+    assertEquals(g.kind === "reply" ? [g.status, g.body.error] : g.kind, [403, WEB_FORBIDDEN], a);
+  }
 });
 
 Deno.test("memoVerify：只記成功的結果、過了時間就重驗", async () => {
@@ -332,7 +411,7 @@ const stripLineComments = (s: string) => s.replace(/^\s*\/\/.*$/gm, "").replace(
 function dispatchedActions(): Set<string> {
   const all = new Set<string>();
   for (const s of [ACCOUNT_ACTIONS, CLOUD_CHANNEL_ACCOUNT_ACTIONS, ACCT_ACTIONS, ATTACH_ACTIONS, DEVICE_CODE_ACTIONS, DEVICE_PAIR_ACTIONS, GROUP_ACTIONS, LAUNCH_ACTIONS, PARTNER_OP_ACTIONS, PERM_REQ_ACTIONS,
-    PUSH_ACTIONS, QUOTA_SHARE_ACTIONS, SECRET_ACTIONS, SITE_ACTIONS, TERM_REQ_ACTIONS, TERM_VIEW_ACTIONS, USAGE_ACTIONS, OWNER_ONLY_ACTIONS]) for (const a of s) all.add(a);
+    PUSH_ACTIONS, QUOTA_SHARE_ACTIONS, SECRET_ACTIONS, SITE_ACTIONS, TERM_REQ_ACTIONS, TERM_VIEW_ACTIONS, USAGE_ACTIONS, OWNER_ONLY_ACTIONS, DEVICE_WEB_ACTIONS]) for (const a of s) all.add(a);
   for (const m of stripLineComments(indexSrc).matchAll(/action === "([a-z_]+)"/g)) all.add(m[1]);
   for (const m of stripLineComments(roomsSrc).matchAll(/action === "(room_[a-z_]+)"/g)) all.add(m[1]);
   for (const a of ["quota_read", "node_rotate_key"]) all.add(a); // 以常數比對的
@@ -350,19 +429,18 @@ Deno.test("守門：放行與禁止兩份清單不重疊；清單裡的動作名
   const both = [...WEB_ALLOWED_ACTIONS].filter((a) => WEB_DENIED_ACTIONS.has(a));
   assertEquals(both, []);
   const all = dispatchedActions();
-  all.add("web_sessions_list"); all.add("web_logout_all");
+  for (const a of ["web_sessions_list", "web_logout_all", "web_logout", "web_logout_node"]) all.add(a);
   const ghost = [...WEB_ALLOWED_ACTIONS, ...WEB_DENIED_ACTIONS].filter((a) => !all.has(a));
   assertEquals(ghost, [], "清單裡有不存在的動作：" + ghost.join("、"));
 });
 
 Deno.test("守門：第 0 階段的放行清單只有讀取類與網頁自己的動作（不含寄信、決定、發節點、開視窗）", () => {
-  const sensitive = [...ACCOUNT_ACTIONS, ...PERM_REQ_ACTIONS, ...TERM_REQ_ACTIONS, ...SECRET_ACTIONS, ...LAUNCH_ACTIONS, ...PARTNER_OP_ACTIONS, ...TERM_VIEW_ACTIONS, ...GROUP_ACTIONS,
+  const sensitive = [...DEVICE_WEB_ACTIONS, ...ACCOUNT_ACTIONS, ...PERM_REQ_ACTIONS, ...TERM_REQ_ACTIONS, ...SECRET_ACTIONS, ...LAUNCH_ACTIONS, ...PARTNER_OP_ACTIONS, ...TERM_VIEW_ACTIONS, ...GROUP_ACTIONS,
     ...ACCT_ACTIONS, ...DEVICE_CODE_ACTIONS, ...CLOUD_CHANNEL_ACCOUNT_ACTIONS, "cloud_channels_report", ...DEVICE_PAIR_ACTIONS, ...QUOTA_SHARE_ACTIONS, ...PUSH_ACTIONS, "send", "register", "reissue", "invite", "node_rotate_key", "roster", "asn_presence"];
   assertEquals(sensitive.filter((a) => WEB_ALLOWED_ACTIONS.has(a)), []);
-  assertEquals([...WEB_ALLOWED_ACTIONS].sort(), ["ack", "avatar", "chat_history", "inbox", "list", "partner_avatar", "read_sync", "web_logout_all", "web_sessions_list", "whoami"]);
+  assertEquals([...WEB_ALLOWED_ACTIONS].sort(), ["ack", "avatar", "chat_history", "inbox", "list", "partner_avatar", "read_sync", "web_logout", "web_logout_all", "web_logout_node", "web_sessions_list", "whoami"]);
 });
 
-// ---- index.ts 的接法（結構守門：順序錯了、少一道就紅）----
 Deno.test("index.ts：網頁閘道在帳號動作、金鑰驗證之前；網頁憑證在網頁路線之外被擋；預檢在所有驗證之前", () => {
   const code = stripLineComments(indexSrc);
   const at = (s: string) => {

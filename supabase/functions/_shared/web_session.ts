@@ -2,7 +2,9 @@ import { type AuthUser, bearerToken, type Reply } from "./account.ts";
 import { SIGN_HEADER } from "./owner_sign.ts";
 import { pushNoticeIfDue } from "./notice_push.ts";
 import type { PushDeps } from "./push_ctl.ts";
-import { UUID_RE as UUID } from "./id_format.ts";
+import { NODE_ID_RE, UUID_RE as UUID } from "./id_format.ts";
+import { rpcCall } from "./rpc_call.ts";
+import { signedUserId } from "./owner_sign.ts";
 
 export const WEB_HEADER = "x-asn-web";
 export const WEB_FORBIDDEN = "web_forbidden";
@@ -20,9 +22,14 @@ export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   "partner_avatar",
   "web_sessions_list",
   "web_logout_all",
+  "web_logout",
+  "web_logout_node",
 ]);
 
+export const DEVICE_WEB_ACTIONS: ReadonlySet<string> = new Set(["device_web_sessions", "device_web_logout", "device_web_logout_all"]);
+
 export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
+  "device_web_sessions", "device_web_logout", "device_web_logout_all",
   "register", "reissue", "invite", "site_record_write", "node_create", "node_claim", "node_rotate_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "cloud_channel_list", "cloud_channel_invite", "cloud_channels_report",
   "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "node_update_request", "node_update_status",
   "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_alert", "device_key_bind_start", "device_rename", "leave",
@@ -318,12 +325,38 @@ export async function webCredentialCheck(
 const NOT_WEB_TTL_MS = 60_000;
 const sessionKindCache = new Map<string, number>();
 
-/** 網頁專用的動作（登入清單、登出全部）。回 null 表示不是這兩個動作 */
+type ActionReply = Reply & { bellTopics: string[] };
+
+const LOGOUT_ERRORS: Record<string, { status: number; message: string }> = {
+  not_found: { status: 404, message: "找不到這筆網頁登入，可能已經被刪除。" },
+  bad_request: { status: 400, message: "請求內容不正確。" },
+  internal: { status: 500, message: "後台出了問題，請稍後再試。" },
+};
+
+const failReply = (code: string): ActionReply => {
+  const m = LOGOUT_ERRORS[code] ?? LOGOUT_ERRORS.bad_request;
+  if (!LOGOUT_ERRORS[code]) console.error("web logout", code);
+  return { status: m.status, body: { error: code in LOGOUT_ERRORS ? code : "bad_request", message: m.message }, bellTopics: [] };
+};
+const call = rpcCall(failReply, true);
+
+const topicsOf = (d: Record<string, unknown>): string[] =>
+  Array.isArray(d.bell_topics) ? d.bell_topics.filter((t): t is string => typeof t === "string" && t.length > 0) : [];
+
+const logoutReply = (d: Record<string, unknown>): ActionReply =>
+  ({ status: 200, body: { ok: true, count: typeof d.count === "number" ? d.count : 0 }, bellTopics: topicsOf(d) });
+
+const nodeOfBody = (b: unknown): string | null => {
+  const n = asRecord(b)?.node;
+  return typeof n === "string" && NODE_ID_RE.test(n) ? n : null;
+};
+
 export async function handleWebAction(
   deps: Pick<WebDeps, "rpc">,
   action: string,
-  who: { user: AuthUser; sessionId: string },
-): Promise<(Reply & { bellTopics: string[] }) | null> {
+  who: { user: AuthUser; sessionId: string; me: { id: string } },
+  body: () => Promise<unknown> = () => Promise.resolve(null),
+): Promise<ActionReply | null> {
   if (action === "web_sessions_list") {
     const { data, error } = await deps.rpc("asn_relay_web_sessions_list", { p_user: who.user.id, p_session: who.sessionId });
     if (error) { console.error("web_sessions_list", error); return { status: 500, body: { error: "internal" }, bellTopics: [] }; }
@@ -333,8 +366,33 @@ export async function handleWebAction(
     const { data, error } = await deps.rpc("asn_relay_web_logout_all", { p_user: who.user.id });
     const d = asRecord(data);
     if (error || !d || d.error) { console.error("web_logout_all", error ?? d?.error); return { status: 500, body: { error: "internal" }, bellTopics: [] }; }
-    const topics = Array.isArray(d.bell_topics) ? d.bell_topics.filter((t): t is string => typeof t === "string" && t.length > 0) : [];
-    return { status: 200, body: { ok: true, count: typeof d.count === "number" ? d.count : 0 }, bellTopics: topics };
+    return logoutReply(d);
+  }
+  if (action === "web_logout" || action === "web_logout_node") {
+    const node = action === "web_logout" ? who.me.id : nodeOfBody(await body());
+    if (!node) return failReply("bad_request");
+    const r = await call(deps, "asn_relay_web_logout_one", { p_user: who.user.id, p_node: node });
+    return "data" in r ? logoutReply(r.data) : r;
   }
   return null;
+}
+
+export async function handleDeviceWebAction(
+  deps: Pick<WebDeps, "rpc" | "verifyJwt">,
+  me: { id: string },
+  action: string,
+  signHeader: string | null,
+  body: unknown,
+): Promise<ActionReply> {
+  const user = await signedUserId(deps.verifyJwt, signHeader);
+  if (!user) return { status: 401, body: { error: "unauthorized" }, bellTopics: [] };
+  if (action === "device_web_sessions") {
+    const r = await call(deps, "asn_relay_device_web_sessions", { p_user: user, p_actor: me.id });
+    if (!("data" in r)) return r;
+    return { status: 200, body: { sessions: Array.isArray(r.data.sessions) ? r.data.sessions : [] }, bellTopics: [] };
+  }
+  const node = action === "device_web_logout" ? nodeOfBody(body) : null;
+  if (action === "device_web_logout" && !node) return failReply("bad_request");
+  const r = await call(deps, "asn_relay_device_web_logout", { p_user: user, p_actor: me.id, p_node: node });
+  return "data" in r ? logoutReply(r.data) : r;
 }
