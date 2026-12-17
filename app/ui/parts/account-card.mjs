@@ -1,4 +1,4 @@
-import { AsnButton } from '../lib/core/ui-kit.mjs'
+import { AsnButton, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { LOGIN_LOST_TEXT, SUB_LAPSED_TEXT, DEVICE_BUTTON_TEXT, DEVICE_ROW_TEXT, CLOUD_SLOT_TEXT, CLOUD_PAIR_VENDORS, cloudTitleOf } from '../lib/account/account-roster.mjs'
 import { PLAN_UNKNOWN, planLabel } from '../lib/account/account-quota.mjs'
 import { RING_TEXT, quotaRingView } from '../lib/account/quota-ring.mjs'
@@ -15,7 +15,7 @@ const arcOf = pct => { const len = (RING_C * pct) / 100; return `${len.toFixed(2
 
 export const AsnAccountCard = {
   name: 'AsnAccountCard',
-  components: { AsnButton },
+  components: { AsnButton, AsnStatus },
   props: {
     vendor: { type: String, required: true },
     acct: { type: Object, required: true },
@@ -98,16 +98,17 @@ export const AsnAccountCard = {
           <asn-button fixed class="asn-acct-cloudpair" v-if="pairable && pairableVendor" :disabled="busy" :aria-label="(cloud ? CLOUD_SLOT_TEXT.pairAgain : CLOUD_SLOT_TEXT.pair) + ' ' + acct.account" @click="$emit('pair', { vendor, account: acct.account })">{{ cloud ? CLOUD_SLOT_TEXT.pairAgain : CLOUD_SLOT_TEXT.pair }}</asn-button>
           <asn-button fixed class="asn-acct-cloudpartners" v-if="cloud && pairable" :disabled="busy" :aria-label="CLOUD_SLOT_TEXT.partners + ' ' + cloud.label" @click="$emit('partners', { node: cloud.node, label: cloud.label })">{{ CLOUD_SLOT_TEXT.partners }}</asn-button>
         </div>
-        <div :class="['asn-acct-devrow', { lost: b.state === 'relogin' || b.state === 'expired' }]" v-for="b in rows" :key="b.node">
+        <div :class="['asn-acct-devrow', { lost: (b.state === 'relogin' || b.state === 'expired') && b.authState?.phase !== 'pending' }]" v-for="b in rows" :key="b.node">
           <div class="asn-acct-dev">
             <span class="asn-acct-devname">
               <span class="asn-acct-devn"><span class="asn-acct-devlabel">{{ b.label }}</span><template v-if="ageOf(b)"><span class="asn-acct-age" tabindex="0" :aria-label="DEVICE_ROW_TEXT.readTip + '：' + ageOf(b)" @focus="showTip(b.node)" @blur="hideTip" @pointerenter="hoverIn(b.node, $event)" @pointerleave="hoverOut($event)" @pointerdown="pressDown(b.node, $event)" @pointerup="pressUp" @pointercancel="pressUp" @contextmenu.prevent>{{ ageOf(b) }}</span><span class="asn-acct-bubble" role="tooltip" v-if="tipNode === b.node">{{ DEVICE_ROW_TEXT.readTip }}</span></template></span>
               <small class="asn-acct-reason" v-if="b.reason" :id="whyId(b)">{{ b.reason }}</small>
             </span>
             <asn-button fixed class="dv-devbtn" v-if="b.state !== 'expired' && b.state !== 'relogin'" :state="b.look === 'switch' ? '' : b.look" :disabled="b.state !== 'switch' || busy" :aria-describedby="b.reason ? whyId(b) : null" @click="$emit('switch', b)">{{ DEVICE_ROW_TEXT[b.state] }}</asn-button>
-            <asn-button fixed class="dv-devbtn dv-relogin-btn" :state="b.state" v-else-if="b.state === 'relogin'" :disabled="busy || reloginDisabled(b)" @click="$emit('relogin', b)">{{ reloginLabel || LOGIN_LOST_TEXT.button }}</asn-button>
+            <asn-button fixed class="dv-devbtn dv-relogin-btn" :state="b.state" v-else-if="b.state === 'relogin'" :disabled="busy || reloginDisabled(b) || b.authState?.phase === 'pending'" @click="$emit('relogin', b)">{{ reloginLabel || LOGIN_LOST_TEXT.button }}</asn-button>
           </div>
           <small class="asn-acct-quotafail" v-if="b.quotaNote">{{ b.quotaNote }}</small>
+          <asn-status v-if="b.authState" :kind="b.authState.kind" :text="b.authState.text"></asn-status>
           <slot name="dev-extra" :b="b"></slot>
           <span :class="['dv-devres', resultOf(b.node).phase]" role="status" v-if="resultOf(b.node)">{{ resultOf(b.node).text }}</span>
           <asn-button fixed class="dv-devcancel" v-if="resultOf(b.node)?.cancel" :aria-label="resultOf(b.node).cancel.aria" @click="resultOf(b.node).cancel.run()">{{ resultOf(b.node).cancel.label }}</asn-button>
