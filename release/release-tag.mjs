@@ -76,7 +76,6 @@ export function parseArgs(argv) {
 export const SKIPPED_NOTE = version => `這一版沒有上架，內容併入 ${version}`
 export const nextPatch = v => { const [a, b, c] = v.split('.').map(Number); return `${a}.${b}.${c + 1}` }
 
-// 台北時間（UTC+8）的日期 YYYY-MM-DD
 export const taipeiDate = d => new Date(d.getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10)
 
 // ---- 純函式：各檔的版本讀寫（寫法參考 release/bump.mjs，但不 import 它：它一載入就執行）----
