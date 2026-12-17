@@ -28,9 +28,12 @@ test('#1799 前端沒有任何路徑會顯示「停在一個選單」提醒（�
 test('#1799 後端不把「認不得的選單」放進提醒清單，只寫 ui.log', () => {
   const term = readModule(path.join(root, 'src-tauri/src/launch/term.rs'))
   const body = term.split('pub fn start_screen_watch(')[1].split('pub fn live(')[0]
-  assert.match(body, /notice_for\(&DisplayName::new\(name\), code\)/, '提醒清單要經過 notice_for（attention 回 None）')
-  assert.ok(!body.includes('PartnerNotice { name: name.clone(), code }'), '不能繞過 notice_for')
-  assert.match(body, /attention_log_line\(&DisplayName::new\(name\)\)/, '判斷結果要寫 ui.log')
+  assert.match(body, /record_notice\(/, '監看迴圈要經過共用的記錄函式')
+  assert.ok(!body.includes('PartnerNotice { name: name.clone(), code }') && !body.includes('notices.insert('), '監看迴圈不能自己把判斷結果放進提醒清單')
+  const record = term.split('fn record_notice(')[1].split('\n}\n')[0]
+  assert.match(record, /notice_for\(&DisplayName::new\(name\), code\)/, '提醒清單要經過 notice_for（attention 回 None）')
+  assert.ok(!record.includes('PartnerNotice { name: name.clone(), code }'), '不能繞過 notice_for')
+  assert.match(record, /attention_log_line\(&DisplayName::new\(name\)\)/, '判斷結果要寫 ui.log')
   assert.match(term, /pub fn notice_for\([^)]*\) -> Option<PartnerNotice> \{\n\s+\(code != ATTENTION_CODE\)/)
 })
 
