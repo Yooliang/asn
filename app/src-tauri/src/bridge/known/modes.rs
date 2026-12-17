@@ -1,4 +1,5 @@
 use super::*;
+use crate::key_tables::SessionIdTable;
 
 const MODE_KEEP_MS: u64 = 30 * 24 * 3_600_000;
 
@@ -45,7 +46,7 @@ impl Known {
         }
     }
 
-    pub(super) fn absorb_modes(&mut self, old: HashMap<String, Mode>) {
+    pub(super) fn absorb_modes(&mut self, old: SessionIdTable<Mode>) {
         for (session, m) in old {
             self.modes.entry(session).or_insert(m);
         }
@@ -135,8 +136,8 @@ mod tests {
     fn _4814_舊存檔沒有這張表_有旗標的列補得回來_空的不猜() {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join(KNOWN_FILE);
-        let row = |name: &str, session: &str, perm: Vec<String>| json!({ "name": name, "engine": "claude", "seen": NOW, "session": session, "cwd": "D:/w", "asn_opened": false, "perm": perm });
-        let partners = json!({ test_id("甲").to_string(): row("甲", "sid-auto", auto()), test_id("乙").to_string(): row("乙", "sid-empty", vec![]) });
+        let row = |session: &str, perm: Vec<String>| json!({ "name": "舊夥伴", "engine": "claude", "seen": NOW, "session": session, "cwd": "D:/w", "asn_opened": false, "perm": perm });
+        let partners = json!({ test_id("甲").to_string(): row("sid-auto", auto()), test_id("乙").to_string(): row("sid-empty", vec![]) });
         std::fs::write(&f, json!({ "version": 1, "partners": partners }).to_string()).unwrap();
         let k = Known::load(&f, NOW);
         assert_eq!(k.mode_of("sid-auto"), Some(auto()));

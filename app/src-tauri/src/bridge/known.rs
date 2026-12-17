@@ -77,7 +77,7 @@ enum Disk {
 
 #[derive(Default, Debug)]
 pub struct Known {
-    modes: HashMap<String, modes::Mode>,
+    modes: crate::key_tables::SessionIdTable<modes::Mode>,
     disk: Disk,
     rows: HashMap<PartnerId, Row>,
     dirty: bool,
