@@ -96,5 +96,4 @@ test('橫幅走訊息表：位置 A、警告、附「重試」與「重試中…
   assert.match(SYS_ALERT_TEXT, /群組/)
   assert.doesNotMatch(SYS_ALERT_TEXT, /system_alert|daemon|alert\.json|HTTP|\d{3}|403|429|bridge\.log|ui\.log|\\|\//i)
   assert.doesNotMatch(read('ui/pages/list/list.html'), /<sys-alert-bar/)
-  assert.doesNotMatch(read('ui/pages/m/m.html'), /sys-alert-bar|sys_alert_failed/)
 })

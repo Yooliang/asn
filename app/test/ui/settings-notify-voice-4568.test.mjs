@@ -89,11 +89,3 @@ test('#4568 手機列內的「？」看起來 18px，點得到整個觸控高度
   assert.match(rule, /border-width:calc\(\(var\(--asn-hit\) - 18px\) \/ 2\)/)
   assert.match(rule, /margin:calc\(\(18px - var\(--asn-hit\)\) \/ 2\)/)
 })
-
-test('#4568 舊手機頁：語音設定跟著併進提醒與聲音，打開時讀聲音清單', () => {
-  const html = read('pages/m/m.html')
-  const block = html.slice(html.indexOf(`settingCat === 'notify'`), html.indexOf(`settingCat === 'update'`))
-  assert.match(block, /<asn-notify-panel/)
-  assert.match(block, /<asn-voice-panel/)
-  assert.match(read('pages/m/use-peers-settings.mjs'), /watch\(settingCat, c => \{ if \(c === 'notify'\) void loadVoiceVoices\(\) \}\)/)
-})

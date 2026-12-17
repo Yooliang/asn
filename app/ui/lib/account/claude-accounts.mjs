@@ -16,17 +16,11 @@ export const SWITCH_NOTICE = '已切換，開著的 Claude 視窗不用重開。
 export const INCOMPLETE_LABEL = '登入不完整'
 export const INCOMPLETE_REASON = '這個帳號存的登入不完整，請重新登入一次再加入'
 export const loginIncomplete = a => a?.login_incomplete === true || a?.incomplete === true
-// 那台電腦目前的 Claude 登入失效（橋接程式從對話紀錄判定後隨帳號回報帶來的布林）：標紅、不用請使用者去猜為什麼視窗全停
-export const LOGIN_FAILED_LABEL = '登入失效'
 export const loginFailed = a => a?.login_failed === true
-// 帳號卡右上那一格：使用中的帳號登入失效時，「使用中」與「登入失效」同一格交替（#1592）；讀螢幕的人聽到兩個狀態，不靠顏色
 export const CURRENT_LABEL = '使用中'
-export const CURRENT_FAILED_ARIA = `${CURRENT_LABEL}，${LOGIN_FAILED_LABEL}`
 
-// 上次確認可用（#1512 C）：切走前核對成功的時間。Rust 只給毫秒數（usable_at_ms），沒有就不顯示
 export const USABLE_AT_LABEL = '上次確認可用'
 export function usableAtText(a, tz) {
-  // 本機的帳號清單帶毫秒（usable_at_ms）；別台經後台回報的帶 UTC 字串（usable_at，#1512 C2）
   const ms = a?.usable_at_ms != null ? Number(a.usable_at_ms) : typeof a?.usable_at === 'string' ? Date.parse(a.usable_at) : NaN
   if (!Number.isFinite(ms) || ms <= 0) return ''
   const d = new Date(ms)

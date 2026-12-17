@@ -226,11 +226,6 @@
     "app/ui/pages/list/use-devices-voice.mjs": 5,
     "app/ui/pages/list/use-tabs-prefs.mjs": 3,
     "app/ui/pages/login/login.js": 2,
-    "app/ui/pages/m/boot.mjs": 7,
-    "app/ui/pages/m/m.js": 1,
-    "app/ui/pages/m/use-account-switch.mjs": 3,
-    "app/ui/pages/m/use-chats.mjs": 1,
-    "app/ui/pages/m/use-ops-requests.mjs": 2,
     "app/ui/pages/setup-progress/setup-progress.js": 2,
     "app/ui/pages/shot/shot.js": 2,
     "app/ui/pages/toast/toast.js": 1

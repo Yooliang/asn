@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { kindOf, scopeOf } from '../../../ci/scope.mjs'
 import { importSpecs } from '../helpers/import-specs.mjs'
+import { SKINS } from '../../ui/lib/settings/skin.mjs'
 
 const repo = new URL('../../../', import.meta.url)
 const exists = f => fs.existsSync(new URL(f, repo))
@@ -212,8 +213,45 @@ test('#3486 預覽站檢查的工作：看 changes 的 preview、只在 PR 跑�
   assert.match(job, /needs: changes\n/)
   assert.match(job, /if: needs\.changes\.outputs\.preview == 'true'/)
   assert.match(job, /\bgithub\.event_name\b.*\bpull_request\b/)
-  assert.ok(job.indexOf('node site_demo/build.mjs') > 0 && job.indexOf('node site_demo/build.mjs') < job.indexOf('node site_demo/check.mjs --skin aero'), '要先建再檢查')
+  assert.ok(job.indexOf('node site_demo/build.mjs') > 0 && job.indexOf('node site_demo/build.mjs') < job.indexOf('node site_demo/check.mjs --skin ${{ matrix.skin }}'), '要先建再檢查')
   assert.ok(job.indexOf('node release/prep.mjs') < job.indexOf('node site_demo/build.mjs'), '建之前要先產 vendor')
   assert.doesNotMatch(job.replace(/^\s*#.*$/gm, ''), /continue-on-error|\|\| true/)
   assert.match(wf, /preview: \$\{\{ steps\.diff\.outputs\.preview \}\}/)
+})
+
+test('#4378 預覽站檢查三套外觀都跑：矩陣清單與 SKINS 全等，彙總守必過檢查名稱', () => {
+  const wf = fs.readFileSync(new URL('.github/workflows/asn-ui-shots.yml', repo), 'utf8').replace(/\r\n/g, '\n')
+  const bare = wf.replace(/^\s*#.*$/gm, '')
+  const job = bare.match(/^  web-preview:\n([\s\S]*?)(?=^  \S|(?![\s\S]))/m)?.[1] ?? ''
+  assert.ok(job, '找不到 web-preview 工作')
+  const list = job.match(/^\s+skin: \[([^\]]*)\]/m)?.[1].split(',').map(x => x.trim()).filter(Boolean) ?? []
+  assert.deepEqual([...list].sort(), [...SKINS].sort(), '矩陣外觀清單要與 SKINS 全等（無多、無少、無重複）')
+  assert.match(job, /fail-fast: false/)
+  assert.match(job, /^\s+name: 預覽站瀏覽器檢查（\$\{\{ matrix\.skin \}\}）$/m)
+  assert.doesNotMatch(job, /check\.mjs --skin (?!\$\{\{ matrix\.skin \}\})/, '檢查指令不准寫死某一套外觀')
+  const gate = bare.match(/^  web-preview-gate:\n([\s\S]*?)(?=^  \S|(?![\s\S]))/m)?.[1] ?? ''
+  assert.ok(gate, '找不到 web-preview-gate 彙總工作')
+  assert.match(gate, /^\s+name: 預覽站瀏覽器檢查$/m)
+  assert.equal([...bare.matchAll(/^\s+name: 預覽站瀏覽器檢查$/gm)].length, 1, '必過檢查名稱只能有一個工作')
+  assert.match(gate, /needs: \[changes, web-preview\]/)
+  assert.match(gate, /if: always\(\)/); assert.match(gate, /\bgithub\.event_name\b.*\bpull_request\b/)
+  assert.doesNotMatch(gate, /continue-on-error|\|\| true/)
+  const problems = g => {
+    const out = []
+    for (const [name, expr] of [['CHANGES', 'needs.changes.result'], ['PREVIEW', 'needs.changes.outputs.preview'], ['CHECK', 'needs.web-preview.result']]) {
+      if (!new RegExp(`^ {10}${name}: \\$\\{\\{ ${expr.replaceAll('.', '\\.')} \\}\\}$`, 'm').test(g)) out.push(`${name} 沒接到 ${expr}`)
+    }
+    if (!/\[ "\$CHANGES" != "success" \]/.test(g)) out.push('沒檢查 changes 成功')
+    if (!/\[ "\$PREVIEW" = "true" \]/.test(g) || !/\[ "\$CHECK" = "success" \] \|\|/.test(g)) out.push('preview=true 時沒檢查預覽站結果 success')
+    if (!/\[ "\$PREVIEW" = "false" \]/.test(g) || !/\[ "\$CHECK" = "skipped" \] \|\|/.test(g)) out.push('preview=false 時沒檢查預覽站結果 skipped')
+    if (!/else\n\s+echo "無法辨識的判斷輸出：\$PREVIEW"\n\s+exit 1/.test(g)) out.push('其他輸出值不紅')
+    return out
+  }
+  assert.deepEqual(problems(gate), [])
+  const broken = (from, to) => { assert.ok(gate.includes(from), `找不到要改的段落：${from}`); return problems(gate.replace(from, to)).length }
+  assert.ok(broken('[ "$CHECK" = "success" ] ||', 'true ||') > 0, '把預覽站結果的比較改成 true')
+  assert.ok(broken('if [ "$PREVIEW" = "true" ]; then\n            [ "$CHECK" = "success" ] || { echo "預覽站檢查結果不是 success（$CHECK）"; exit 1; }', 'if [ "$PREVIEW" = "true" ]; then\n            true') > 0, 'PREVIEW=true 分支不比結果')
+  assert.ok(broken('[ "$CHECK" = "skipped" ] ||', 'true ||') > 0, 'preview=false 時不檢查略過')
+  assert.ok(broken('CHECK: ${{ needs.web-preview.result }}', 'CHECK: success') > 0, 'CHECK 寫死 success')
+  assert.ok(broken('if [ "$CHANGES" != "success" ]; then', 'if false; then') > 0, '不檢查 changes 成功')
 })

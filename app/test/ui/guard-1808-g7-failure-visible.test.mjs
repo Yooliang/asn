@@ -41,8 +41,8 @@ function ancestors(lines, idx) {
   return out
 }
 
-test('#1764 版面：群組讀不到的說明在電腦版與手機版都不在「有資料才畫」的區塊裡面', () => {
-  for (const [file, cls] of [['ui/pages/m/m.html', 'm-rooms-note'], ['ui/pages/list/list.html', 'asn-status']]) {
+test('#1764 版面：群組讀不到的說明不在「有資料才畫」的區塊裡面', () => {
+  for (const [file, cls] of [['ui/pages/list/list.html', 'asn-status']]) {
     const lines = read(file).split('\n')
     const i = lines.findIndex(l => l.includes('v-if="roomsNote"'))
     assert.ok(i >= 0, `${file} 有 roomsNote 的位置（#1764 補上的那一行）`)
@@ -68,14 +68,12 @@ test('#1764 定義了失敗文字就一定有人用：失敗／需要登入這�
   assert.deepEqual(unused.map(u => u[0]), [], '這些失敗文字只有定義、沒有任何畫面使用（#1764 的同一種漏）')
 })
 
-/** 取 Rust match 裡 `=> "白話"` 的字串 */
 const arms = src => [...src.matchAll(/=>\s*"([^"]+)"/g)].map(m => m[1])
-// 內部代號：snake_case 識別字、HTTP、純狀態碼、動作名
 const INTERNAL = /[a-z]+_[a-z_]+|HTTP|\b[45]\d\d\b|\blaunch\b/
 
-test('#1808 名單讀不到：電腦與手機引用同一個常數，畫面上不再有各寫各的內聯字串', () => {
-  const list = jsSource('ui/pages/list/list.js'), mobile = jsSource('ui/pages/m/m.js')
-  for (const [name, src] of [['pages/list/list.js', list], ['pages/m/m.js', mobile]]) {
+test('#1808 名單讀不到：畫面引用同一個常數，不再有各寫各的內聯字串', () => {
+  const list = jsSource('ui/pages/list/list.js')
+  for (const [name, src] of [['pages/list/list.js', list]]) {
     assert.match(src, /import \{[^}]*\bROSTER_LOAD_FAIL_TEXT\b[^}]*\} from '\.\.\/\.\.\/lib\/account\/relogin-bar\.mjs'/, `${name} 要從 relogin-bar.mjs 引用名單讀不到的常數`)
     assert.match(src, /conn\.value === 'off' \? ROSTER_LOAD_FAIL_TEXT/,`${name} 連不上時要顯示這個常數`)
     assert.ok(!src.includes('還沒連上 ASN。') && !/'連不上 ASN，請檢查網路。'/.test(src), `${name} 不能再有內聯的名單讀不到字串`)
@@ -83,9 +81,9 @@ test('#1808 名單讀不到：電腦與手機引用同一個常數，畫面上�
   assert.equal(ROSTER_LOAD_FAIL_TEXT, '連不上 ASN，請檢查網路。')
 })
 
-test('#1808 名單連線中：電腦與手機都只能引用 ROSTER_CONNECTING_TEXT，不能內聯「正在連上」', () => {
+test('#1808 名單連線中：只能引用 ROSTER_CONNECTING_TEXT，不能內聯「正在連上」', () => {
   assert.equal(ROSTER_CONNECTING_TEXT, '正在連上 ASN…')
-  for (const f of ['ui/pages/list/list.js', 'ui/pages/m/m.js']) {
+  for (const f of ['ui/pages/list/list.js']) {
     const src = jsSource(f)
     assert.match(src, /\bROSTER_CONNECTING_TEXT\b[^\n]*from '\.\.\/\.\.\/lib\/account\/relogin-bar\.mjs'/, `${f} 要從 relogin-bar.mjs 引用連線中的常數`)
     assert.match(src, /conn\.value (?:!== 'on'|=== 'connecting') \? ROSTER_CONNECTING_TEXT/, `${f} 連線中要顯示這個常數`)

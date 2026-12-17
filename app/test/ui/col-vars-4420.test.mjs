@@ -60,7 +60,7 @@ test('#4420 把變數代回原值後，原本的色碼一個都沒變（真資�
 })
 
 test('#4420 載入這幾份元件樣式的頁面都載了基底樣式，變數才有值', () => {
-  const pages = ['chat/chat.html', 'list/list.html', 'm/m.html', 'panel/panel.html'].map(p => `pages/${p}`)
+  const pages = ['chat/chat.html', 'list/list.html', 'panel/panel.html'].map(p => `pages/${p}`)
   const found = []
   for (const dir of fs.readdirSync(path.join(UI, 'pages'))) for (const file of fs.readdirSync(path.join(UI, 'pages', dir)).filter(x => x.endsWith('.html'))) {
     const html = read(`pages/${dir}/${file}`)

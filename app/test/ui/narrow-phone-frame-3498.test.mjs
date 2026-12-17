@@ -124,9 +124,8 @@ test('窄版視窗鈕在框外（#3498 第 2 步）：手機框內不放視窗�
   assert.ok(html.indexOf('<header class="titlebar"') < html.indexOf('<div class="shell"'), '標題列是手機框的外層、排在框前面')
   assert.match(html, /<header class="titlebar" data-tauri-drag-region>/)
   assert.match(html, /<nav class="rail" role="tablist" aria-label="設備頁籤" v-if="paneOnly === '' && isDevice && skin !== 'line'">/, '左邊設備小頁籤只在寬版，窄版跟手機一樣沒有')
-  assert.match(shell, /#app\.win \.shell\.narrow-frame \.list \.g-head\{font-size:16px;font-weight:700;min-height:44px;padding:0 var\(--sp-3\)\}/, '窄版分組標題對齊手機 .m-ghead 粗體大字')
-  assert.match(css('themes/base/style.css'), /#app\.win \.shell\.narrow-frame \.list \.g-head\{color:var\(--title-fg\)\}/, '分組標題的字色跟手機 .m-ghead 一樣')
-  assert.match(css('themes/base/mobile.css'), /\.m-ghead\{[^}]*min-height:44px;padding:0 var\(--sp-3\);[^}]*font-weight:700;color:var\(--title-fg\);/)
+  assert.match(shell, /#app\.win \.shell\.narrow-frame \.list \.g-head\{font-size:16px;font-weight:700;min-height:44px;padding:0 var\(--sp-3\)\}/, '窄版分組標題是粗體大字')
+  assert.match(css('themes/base/style.css'), /#app\.win \.shell\.narrow-frame \.list \.g-head\{color:var\(--title-fg\)\}/, '分組標題的字色用標題色')
 })
 
 test('窄版對話頁頭不被視窗鈕疊住（#3498 第 2 步）：探測量框內無視窗鈕、頁頭按鈕矩形與外層視窗鈕不相交', () => {
@@ -171,7 +170,6 @@ test('窄版搜尋框對齊手機（#3498 第 2 步）：簡單圓角框、框�
   assert.match(shell, /#app\.win \.shell\.narrow-frame \.search input\{min-height:44px;border-radius:22px;padding-top:0;padding-bottom:0;padding-left:var\(--sp-4\);padding-right:var\(--sp-4\)\}/)
   assert.match(shell, /#app\.win \.shell\.narrow-frame \.search-in\{display:none\}/)
   assert.match(shell, /:root\[data-skin="line"\] #app\.win \.shell\.narrow-frame \.search input\{border-radius:999px;padding-left:38px\}/)
-  assert.match(css('themes/base/mobile.css'), /\.m-search input\{width:100%;min-height:44px;border:1px solid var\(--line\);border-radius:22px;padding:0 var\(--sp-4\);/, '手機搜尋框就是這份尺寸')
 })
 
 test('窄版外觀設定不列沒作用的分頁依／分組依（#3498 第 2 步）：三套外觀選單與摘要都藏，拉寬照舊、存檔值不動', () => {
