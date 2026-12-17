@@ -135,11 +135,12 @@ export function makeAlerts(opts, deps) {
     resolveByRef(key) {
       try {
         const cur = load().alerts
-        const hit = Object.keys(cur).filter((c) => cur[c]?.status === 'active' && typeof cur[c].ref === 'string' && (cur[c].ref === key || cur[c].ref.startsWith(`${key}（`)))
+        const srcOf = (a) => [...new Set([...(Array.isArray(a.refs) ? a.refs : [a.ref ?? null]), ...(typeof a.ref === 'string' ? [a.ref] : [])])]
+        const hit = Object.keys(cur).filter((c) => cur[c]?.status === 'active' && srcOf(cur[c]).some((r) => baseRef(r) === key))
         if (!hit.length) return 0
-        const at = new Date(deps.now()).toISOString()
-        save({ ...cur, ...Object.fromEntries(hit.map((c) => [c, { ...cur[c], status: 'resolved', resolvedAt: at }])) })
-        return hit.length
+        const at = new Date(deps.now()).toISOString(); let done = 0
+        const next = Object.fromEntries(hit.map((c) => { const refs = srcOf(cur[c]).filter((r) => baseRef(r) !== key); if (!refs.length) done++; return [c, refs.length ? { ...cur[c], refs, ref: [...refs].reverse().find((r) => typeof r === 'string') ?? null } : { ...cur[c], refs, status: 'resolved', resolvedAt: at }] }))
+        save({ ...cur, ...next }); return done
       } catch (e) { deps.log(`寫告警檔失敗（不影響發版）：${e.message}`); return 0 }
     },
   }

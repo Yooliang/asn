@@ -14,6 +14,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
   const menuTargets = computed(() => (isRoom.value ? props.friend?.mentionable ?? [] : []))
   const menuItems = computed(() => msgMenuItems({ room: isRoom.value, targets: menuTargets.value, canShare: !!share }))
   let pointer = '', bubble = null, release = null, returnFocus = null
+  const roving = shallowRef(null)
 
   function closeMenu() {
     if (!msgMenu.value) return
@@ -24,6 +25,9 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
     returnFocus = null
   }
   const hasMenu = m => canReply(m) && !!shownBody(m).text
+  const tabMsg = computed(() => (roving.value && props.log.includes(roving.value) && hasMenu(roving.value) ? roving.value : [...props.log].reverse().find(hasMenu) ?? null))
+  const menuTab = m => (hasMenu(m) ? (m === tabMsg.value ? 0 : -1) : null)
+  const menuFocus = (m, e) => { if (e.target === e.currentTarget && hasMenu(m)) roving.value = m }
   const bubbleOf = target => (target?.closest?.('.msg-ref, .md-copy') ? null : target?.closest?.('.m-body') ?? null)
   function open(m, at) {
     if (!bubble?.isConnected || !hasMenu(m)) return
@@ -52,6 +56,16 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
   }
   function menuKey(m, e) {
     if (e.target !== e.currentTarget || e.isComposing) return
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+      const rows = [...(e.currentTarget.closest('.msgs')?.querySelectorAll('.msg.has-menu') ?? [])]
+      const at = rows.indexOf(e.currentTarget)
+      if (at < 0 || rows.length < 2) return
+      e.preventDefault()
+      const to = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : Math.max(0, Math.min(rows.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))
+      roving.value = props.log[Number(rows[to].dataset.i)] ?? roving.value
+      rows[to].focus()
+      return
+    }
     if (e.key !== 'Enter' && e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return
     const el = e.currentTarget.querySelector('.m-body')
     if (!el || !hasMenu(m)) return
@@ -96,9 +110,9 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
     nextTick(() => { const box = composeEl.value; box?.focus(); box?.setSelectionRange?.(box.value.length, box.value.length) })
   }
 
-  watch(() => props.friend?.id, closeMenu)
+  watch(() => props.friend?.id, () => { closeMenu(); roving.value = null })
   watch(() => props.viewActive ?? props.active, on => { if (!on) closeMenu() })
   onBeforeUnmount(closeMenu)
 
-  return { msgMenu, menuItems, menuTargets, hasMenu, menuDown, menuMove: e => press.move(e), menuUp: () => press.up(), menuContext, menuKey, menuSwallow, menuPick, menuTag, closeMenu }
+  return { msgMenu, menuItems, menuTargets, hasMenu, menuDown, menuMove: e => press.move(e), menuUp: () => press.up(), menuContext, menuKey, menuTab, menuFocus, menuSwallow, menuPick, menuTag, closeMenu }
 }
