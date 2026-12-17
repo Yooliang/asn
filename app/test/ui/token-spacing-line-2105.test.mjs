@@ -238,7 +238,7 @@ test('#2105 載入 line.css 的頁面都有載入定義 token 的 kit.css（toas
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => read(`ui/pages/${f}`).includes('themes/line/line.css'))
-  assert.ok(loading.length >= 9, `只找到 ${loading.length} 個載入 line.css 的頁面`)
+  assert.ok(loading.length >= 8, `只找到 ${loading.length} 個載入 line.css 的頁面`)
   for (const f of loading.filter(f => f !== 'toast/toast.html')) {
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--sp-…) 卻沒載入 kit.css`)
   }

@@ -6,19 +6,19 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { MOBILE_CAT_TITLE, MOBILE_SETTING_KEYS, SETTING_SHEET_KEYS, mobileSettingRows, mobileSettingTitle } from '../../ui/lib/mobile/mobile-settings.mjs'
 import { settingPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
-import { OLD_PHONE_CLOUD_CAT, SETTING_CATS, catSummary } from '../../ui/lib/settings/settings-cats.mjs'
+import { SETTING_CATS, catSummary } from '../../ui/lib/settings/settings-cats.mjs'
 import { notifySummary } from '../../ui/lib/settings/prefs.mjs'
 const THIS = fileURLToPath(import.meta.url), NAME = 'mobile' + 'CatSummary'
 import { normalizeNav, pageNav, tabNav } from '../../ui/lib/mobile/mobile.mjs'
 
 test('分類：只放手機有的設定，鍵、名稱、圖示都沿用電腦版的分類定義', () => {
-  assert.deepEqual(MOBILE_SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'cloud', 'look', 'notify', 'notices', 'update', 'about'])
-  assert.deepEqual(SETTING_SHEET_KEYS, ['me', 'advanced', 'cloud', 'look', 'notify', 'notices', 'update', 'about'])
+  assert.deepEqual(MOBILE_SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'look', 'notify', 'notices', 'update', 'about'])
+  assert.deepEqual(SETTING_SHEET_KEYS, ['me', 'advanced', 'look', 'notify', 'notices', 'update', 'about'])
   assert.ok(!MOBILE_SETTING_KEYS.includes('known'), '認得的電腦已併進設備頁')
   const rows = mobileSettingRows({})
   assert.deepEqual(rows.map(r => r.key), MOBILE_SETTING_KEYS)
   for (const r of rows) {
-    const c = r.key === 'cloud' ? OLD_PHONE_CLOUD_CAT : SETTING_CATS.find(x => x.key === r.key)
+    const c = SETTING_CATS.find(x => x.key === r.key)
     assert.ok(c, `${r.key} 不在電腦版分類裡`)
     assert.equal(r.title, MOBILE_CAT_TITLE[r.key] ?? c.title, '手機只改 notify 的標題'); assert.equal(r.icon, c.icon)
     assert.ok(r.icon.length > 0)
@@ -43,10 +43,9 @@ test('摘要：每列一行目前值；欄位缺少不丟錯', () => {
   for (const r of mobileSettingRows()) assert.equal(typeof r.summary, 'string')
 })
 
-test('手機與電腦共用同一個摘要函式：同一輸入的手機列與電腦摘要一字不差（設備、雲端代理、關於、個人不含名字）', () => {
+test('手機與電腦共用同一個摘要函式：同一輸入的手機列與電腦摘要一字不差（設備、關於、個人不含名字）', () => {
   const devs = [{ online: true }, { online: false }]
   assert.equal(rowSummary('devices', { devices: devs }), catSummary('devices', { devices: devs }))
-  assert.equal(rowSummary('cloud', {}), catSummary('cloud', {}))
   assert.equal(rowSummary('about', { version: '0.2.40' }), catSummary('about', { version: '0.2.40' }))
   assert.equal(rowSummary('me', { hasUpload: true }), catSummary('me', { hasUpload: true }))
   assert.equal(rowSummary('accounts', { accountCount: 3 }), catSummary('accounts', { accountCount: 3 }))

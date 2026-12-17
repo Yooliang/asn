@@ -65,7 +65,7 @@
 
 另外 `core.mjs:74-77` 做的是 `const guarded = { ...transport }`：傳什麼進來都會被帶著走，沒有任何「只認契約」的檢查。對話窗也把整包 `transport` 當 `agent-api` 傳給 ChatPane（`ui/pages/chat/chat.html:22`、`ui/pages/chat/chat.js:57`、`ui/lib/chat/chatpane.mjs:54`），功能列（`ui/lib/chat/actionbar.mjs:328-372`）從這包裡取終端與切模型的方法。
 
-手機已經是切開的：`ui/pages/m/m.js:69-81` 的 `transport` 只有 11 個收發信方法，管理夥伴與帳號切換另放 `opsTransport`（`m.js:83-87`）、`acctTransport`（`m.js:89-94`）。**0.2.19 等於把電腦版整理成跟手機一樣的形狀。**
+手機已經是切開的：`ui/pages/m/m.js:69-81`（舊手機頁，已於 #3186 刪除）的 `transport` 只有 11 個收發信方法，管理夥伴與帳號切換另放 `opsTransport`（`m.js:83-87`）、`acctTransport`（`m.js:89-94`）。**0.2.19 等於把電腦版整理成跟手機一樣的形狀。**
 
 #### 分類表（0.2.19 的搬遷依據）
 
@@ -73,7 +73,7 @@
 
 | 歸類 | 方法（行號） | 說明 |
 |---|---|---|
-| **mailTransport**（AsnCore 契約，12 個） | `list`(13) `localWindows`(14，電腦版專有、手機沒有，選用) `inbox`(15) `ack`(16) `send`(18) `history`(19) `sentStatus`(27) `readSync`(24) `avatar`(28) `partnerAvatar`(29) `setAvatar`(30) `sendAttachment`(31) | 手機 `m.js:69-81` 的 11 個＝這份扣掉 `localWindows` |
+| **mailTransport**（AsnCore 契約，12 個） | `list`(13) `localWindows`(14，電腦版專有、手機沒有，選用) `inbox`(15) `ack`(16) `send`(18) `history`(19) `sentStatus`(27) `readSync`(24) `avatar`(28) `partnerAvatar`(29) `setAvatar`(30) `sendAttachment`(31) | 手機 `m.js:69-81`（舊手機頁，已於 #3186 刪除）的 11 個＝這份扣掉 `localWindows` |
 | **desktopExtras / ops**（經後台、Rust 簽章的遠端管理，7 個） | `rooms`(17) `partnerOp`(20) `partnerOps`(23) `partnerArchive`(25) `authStatus`(26) `launch`(32) `launchers`(33) | 不是信，但電腦與手機都用（手機走 `opsTransport`）。`rooms` 在 UI 搜不到直接呼叫點（推斷：由其他模組間接用，0.2.19 開工時再查） |
 | **desktopExtras / self**（本機視窗登記，2 個） | `selfWindowDefault`(21) `selfWindowRegister`(22) | 「接進收發室」 |
 | **desktopExtras / launch**（啟動與設定，8 個） | `cliDetect`(34) `partnerLaunchLocal`(35) `partnerConsoleQuery`(36) `partnerConsoleSet`(37) `launchCwdCandidates`(58) `launchCwdBrowse`(59) `launchPrefsGet`(60) `launchPrefsSet`(61) | |
@@ -224,7 +224,7 @@ export const transport        = flat({ mailTransport, desktopExtras })   // 相�
 | `ui/lib/transport-contract.mjs`（新） | 契約清單與 `pickMailTransport` |
 | `ui/lib/core/core.mjs:3,74-78` | 契約註解對齊、改用白名單 |
 | `ui/pages/list/list.js`（1927 行，import 在 `:41`，用到 transport 的點約 60 處，見 `:188-1789`） | 改 import；`new AsnCore({ transport: mailTransport … })`（`:278`） |
-| `ui/pages/m/m.js:42-81` | 本來就是切開的；把本地的 `transport` 物件改為 `pickMailTransport`，與電腦版共用契約檢查 |
+| `ui/pages/m/m.js:42-81`（舊手機頁，已於 #3186 刪除） | 本來就是切開的；把本地的 `transport` 物件改為 `pickMailTransport`，與電腦版共用契約檢查 |
 | `ui/pages/chat/chat.js:11,57`、`ui/pages/chat/chat.html:22` | 對話窗 `agent-api` 改傳 `desktopExtras`（含 `ops` 與 `switch`） |
 | `ui/lib/chat/actionbar.mjs`、`archive.mjs`、`partner-ops-ui.mjs`、`model-switch.mjs`、`term-panel.mjs`、`term-chat.mjs`、`connect-tools.mjs`、`env-notice.mjs`、`remote-machines.mjs`、`mobile-acct.mjs` | 參數名 `api`／`transport` 不變，只確認收到的是哪一份（多半不需改，只改呼叫端傳入） |
 | `test/` | 新增契約測試（見下） |
@@ -233,7 +233,7 @@ export const transport        = flat({ mailTransport, desktopExtras })   // 相�
 
 1. 先加 `transport-contract.mjs` 與契約測試，不動任何現有檔。
 2. `tauri.mjs` 拆出兩個物件並保留 `transport` 相容出口；此時全部呼叫端仍用 `transport`，**整套測試必須全綠**。
-3. 逐檔把呼叫端改成明確匯入（先 `chat.js`，再 `list.js`，最後 `m.js`）。
+3. 逐檔把呼叫端改成明確匯入（先 `chat.js`，再 `list.js`，最後 `m.js`（舊手機頁，已於 #3186 刪除））。
 4. `core.mjs` 改白名單。
 5. 寫 `ASNCORE-TRANSPORT.md`。
 6. 刪相容出口（0.2.19 內完成，不順延）。
@@ -244,7 +244,7 @@ export const transport        = flat({ mailTransport, desktopExtras })   // 相�
 - **契約靜態檢查**：掃 `ui/lib/core/core.mjs` 原始碼裡所有 `this.transport.<名字>`，斷言名字都在 `MAIL_TRANSPORT_METHODS` 內（沿用 `auto_resume.rs:489` 那種掃原始碼的守門寫法）。
 - **反向守門**：斷言 `mailTransport` 的鍵裡沒有任何 `term*`、`launch*`、`partner*Permission*`、`pi*` 開頭的方法；斷言 `new AsnCore({ transport: { ...mailTransport, termSend: spy } })` 之後 `core.transport.termSend` 為 `undefined`（白名單生效）。
 - 既有 `core.test.mjs`、`partner-ops-ui.test.mjs`、`mobile-*.test.mjs` 不改一行就要綠（若需改，代表行為變了，要回頭查）。
-- `npm run smoke:ui`（`package.json` 的 script）跑一次，確認 `list.html`、`chat.html`、`m.html` 三個入口都能開。
+- `npm run smoke:ui`（`package.json` 的 script）跑一次，確認 `list.html`、`chat.html`、`m.html`（舊手機頁，已於 #3186 刪除）三個入口都能開。
 
 ### 4.6 實機驗收
 
@@ -687,7 +687,7 @@ pub trait PlatformHost: Send + Sync {
 | 4 | 兩份目錄資料（JS 與 Rust、前端與 shared）漂移 | 0.2.20 起以 manifest 為唯一來源，兩邊都由它產生或比對；`partner.test.mjs:9` 的一致性測試保留並改為比對 manifest |
 | 5 | 守門測試只是形式，掃字串容易被繞過 | 守門以**型別簽名**為主（適配函式簽名裡根本沒有金鑰、窗格型別），字串掃描為輔；審查清單固定列「新增的適配方法簽名」一項 |
 | 6 | 實機回歸成本高（多廠商×多平台×手機電腦），拖慢發版 | 驗收清單文件化、可分工；每版只驗該版動到的廠商＋一組共通煙霧測試；`smoke:ui` 與 `cargo test` 在 CI 跑 |
-| 7 | 手機與電腦共用核心，改一邊另一邊壞 | 0.2.19 起契約測試同時載入 `m.js` 與 `list.js` 的傳輸物件；每版驗收含手機 |
+| 7 | 手機與電腦共用核心，改一邊另一邊壞 | 0.2.19 起契約測試同時載入 `m.js`（舊手機頁，已於 #3186 刪除）與 `list.js` 的傳輸物件；每版驗收含手機 |
 | 8 | 還有一批在途功能（#931、0.2.11、0.2.12、0.2.13）同時改這些檔 | §9.2 的排程；每版開工前重對 main，更新本文件的行號與推斷處 |
 | 9 | 版本表被打亂（某版超時、拆版） | 本計畫每版自成一件事、可獨立回退；0.2.21～0.2.23 已預先拆三版（§6） |
 | 10 | 畫面判斷規則會隨各家 CLI 版本變動（既有問題） | 不在這輪解決；搬進適配後單家改動範圍縮小，且樣本測試集中，是順帶改善 |
@@ -701,7 +701,7 @@ pub trait PlatformHost: Send + Sync {
 | # | 問題 | 建議（修訂後） | 兩審意見 | 影響版本 |
 |---|---|---|---|---|
 | Q1 | **「插件」是否永遠只指內建模組？** 要不要保留日後載入外部插件的可能（那會改變安全模型，需另開一輪設計） | 本輪只做內建；介面不為外部載入預留任何動態載入機制，避免誤開後門 | G：堅守內建，不預留動態載入。西：同意（只做內建） | 全部 |
-| Q2 | **0.2.19 要切兩份還是三份？** #935 寫兩份（`mailTransport`／`desktopExtras`）；遠端管理那 7 個既不是信、電腦與手機又都用（手機另放 `opsTransport`，`m.js:83`） | 維持兩份，`desktopExtras.ops` 命名空間承接；手機的 `opsTransport` 日後與它對齊 | G：維持兩份。西：同意兩份 | 0.2.19 |
+| Q2 | **0.2.19 要切兩份還是三份？** #935 寫兩份（`mailTransport`／`desktopExtras`）；遠端管理那 7 個既不是信、電腦與手機又都用（手機另放 `opsTransport`，`m.js:83`（舊手機頁，已於 #3186 刪除）） | 維持兩份，`desktopExtras.ops` 命名空間承接；手機的 `opsTransport` 日後與它對齊 | G：維持兩份。西：同意兩份 | 0.2.19 |
 | Q3 | **#931 的「原始 cli 視窗」確切指什麼？** 見 §2.3.1 兩種解讀 | **定案：解讀①**（擁有者 2026-11-07）。兩種解讀各自的承接方式與改動量已寫在 §2.3.1：①只說明、使用者自己開（改動小）；②ASN 開的不進終端服務的普通視窗（改動中） | G：傾向②（ASN 幫開、未經 WezTerm 託管；自開接管屬 `term_adopt`）。西：傾向①（#931 留言已寫明，直接採用）。**兩審不一致** | 0.2.20 起 |
 | Q4 | **0.2.21 是否拆版？** | **已定：拆三版**——0.2.21 Grok＋Codex、0.2.22 pi、0.2.23 Claude（最後）；權限鏈（0.2.24）與設定（0.2.25）各自獨立；版本順延，#935 同步更新 | G：強烈建議拆（Grok/Codex 先行，pi/Claude 隨後）。西：拆三刀，Claude 單獨一版；0.2.22 權限鏈拆出或延後。採三刀 | 0.2.21～0.2.25 |
 | Q5 | **新舊並存要留多久？** | **不用執行期旗標，逐家一個可單獨 revert 的 commit。** 旗標會留下沒有新檢查的舊路徑；退路是 revert 該家的 commit | G：保留一版舊分支作緊急退路（僅 0.2.20、0.2.21）。西：不建議旗標，改逐家 commit。**採西的；G 的目的（緊急退路）由可 revert commit 達成** | 0.2.20～0.2.23 |

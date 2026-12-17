@@ -213,11 +213,15 @@ jobs:
           retention-days: 7
 
   web-preview:
-    name: 預覽站瀏覽器檢查
+    name: 預覽站瀏覽器檢查（${{ matrix.skin }}）
     needs: changes
     if: needs.changes.outputs.preview == 'true' && github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        skin: [aero, modern, line]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
@@ -249,9 +253,38 @@ jobs:
         shell: bash
         run: node site_demo/build.mjs
 
-      - name: 預覽站瀏覽器檢查（aero）
+      - name: 預覽站瀏覽器檢查（${{ matrix.skin }}）
         shell: bash
-        run: node site_demo/check.mjs --skin aero
+        run: node site_demo/check.mjs --skin ${{ matrix.skin }}
+
+  web-preview-gate:
+    name: 預覽站瀏覽器檢查
+    needs: [changes, web-preview]
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: 依是否動到預覽站判斷結果
+        shell: bash
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          PREVIEW: ${{ needs.changes.outputs.preview }}
+          CHECK: ${{ needs.web-preview.result }}
+        run: |
+          echo "判斷結果：$CHANGES、是否跑預覽站檢查：$PREVIEW、三套外觀結果：$CHECK"
+          if [ "$CHANGES" != "success" ]; then
+            echo "判斷是否動到畫面的工作沒有成功（$CHANGES）"
+            exit 1
+          fi
+          if [ "$PREVIEW" = "true" ]; then
+            [ "$CHECK" = "success" ] || { echo "預覽站檢查結果不是 success（$CHECK）"; exit 1; }
+          elif [ "$PREVIEW" = "false" ]; then
+            [ "$CHECK" = "skipped" ] || { echo "沒動到預覽站卻不是略過（$CHECK）"; exit 1; }
+            echo "沒動到預覽站範圍，略過預覽站檢查"
+          else
+            echo "無法辨識的判斷輸出：$PREVIEW"
+            exit 1
+          fi
 
   ui-shots-effects:
     name: 設定項目效果紀錄 ${{ matrix.shard }}/3
