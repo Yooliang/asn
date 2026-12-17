@@ -1,13 +1,13 @@
 import { vendorIconSvg } from '../lib/roster/vendor-icons.mjs'
 import { ACCOUNT_LIST_TEXT, ADD_BUTTON_TEXT, CLOUD_PAIR_VENDORS, accountAccordionOn } from '../lib/account/account-roster.mjs'
-import { AsnButton } from '../lib/core/ui-kit.mjs'
+import { AsnButton, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { useStack } from './layout.mjs'
 
 export const ACCOUNT_LIST_LAYOUTS = Object.freeze(['split', 'stack'])
 
 export const AsnAccountList = {
   name: 'AsnAccountList',
-  components: { AsnButton },
+  components: { AsnButton, AsnStatus },
   props: {
     layout: { type: String, default: 'split' },
     vendors: { type: Array, default: () => [] },
@@ -44,7 +44,7 @@ export const AsnAccountList = {
   },
   template: `<section v-if="!stack" class="dv-my" :aria-label="title">
       <small v-if="empty">{{ empty }}</small>
-      <ul class="dv-lostnotes" role="status" v-if="notices.length"><li v-for="n in notices" :key="n.key">{{ n.text }}</li></ul>
+      <div class="dv-lostlist" v-if="notices.length"><asn-status v-for="n in notices" :key="n.key" kind="warn" :text="n.text"></asn-status></div>
       <div class="dv-my-v" v-for="v in vendors" :key="v.key" :data-vendor="v.key">
         <header class="dv-vh">
           <asn-button class="dv-vtoggle" v-if="accordion" :aria-expanded="String(isOpen(v))" :aria-label="isOpen(v) ? T.collapse(v.label) : T.expand(v.label)" @click="toggle(v)"><span class="dv-vicon" aria-hidden="true" v-html="vendorIconSvg(v.key)"></span><b>{{ v.label }}</b><span class="dv-vchev" aria-hidden="true">{{ isOpen(v) ? '▾' : '▸' }}</span></asn-button>
@@ -60,7 +60,7 @@ export const AsnAccountList = {
     </section>
     <section v-else class="m-dv-my" role="region" :aria-label="title">
       <p class="m-fine" v-if="empty">{{ empty }}</p>
-      <ul class="m-dv-lostnotes" role="status" v-if="notices.length"><li v-for="n in notices" :key="n.key">{{ n.text }}</li></ul>
+      <div class="dv-lostlist" v-if="notices.length"><asn-status v-for="n in notices" :key="n.key" kind="warn" :text="n.text"></asn-status></div>
       <div class="m-dv-my-v" v-for="v in vendors" :key="v.key" :data-vendor="v.key">
         <header class="m-dv-vh">
           <asn-button class="m-dv-vtoggle" v-if="accordion" :aria-expanded="String(isOpen(v))" :aria-label="isOpen(v) ? T.collapse(v.label) : T.expand(v.label)" @click="toggle(v)"><span class="m-dv-vi" aria-hidden="true" v-html="vendorIconSvg(v.key)"></span><b>{{ v.label }}</b><span class="m-dv-vchev" aria-hidden="true">{{ isOpen(v) ? '▾' : '▸' }}</span></asn-button>

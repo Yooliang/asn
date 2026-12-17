@@ -491,14 +491,13 @@ mod sys {
             _ => Err("建不了工作排程".into()),
         }
     }
-    /// 刪排程；找不到不算錯
     pub fn remove() -> Result<(), String> {
         let n = name();
         if !exists() {
             return Ok(());
         }
         let o = Command::new("schtasks").no_window().args(super::delete_args(&n)).output().map_err(|e| format!("刪不了工作排程：{e}"))?;
-        if o.status.success() || crate::bridge::handoff::schtasks_not_found(&o.stderr) || crate::bridge::handoff::schtasks_not_found(&o.stdout) {
+        if o.status.success() || crate::bridge::handoff::task_absent(&n) {
             Ok(())
         } else {
             Err("刪不了工作排程".into())

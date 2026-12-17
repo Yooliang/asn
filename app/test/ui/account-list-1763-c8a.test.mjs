@@ -158,17 +158,16 @@ test('空清單句：有 empty 才畫（電腦 <small>、手機 <p class="m-fine
   }
 })
 
-test('登入失效條：有項目才畫（電腦 ul.dv-lostnotes、手機 ul.m-dv-lostnotes，role=status，一項一個 li）；空陣列不畫；位置在空清單句之後、廠牌區段之前', async () => {
+test('登入失效條：有項目才畫（電腦手機同一個 .dv-lostlist，一項一行警告狀態行）；空陣列不畫；位置在空清單句之後、廠牌區段之前', async () => {
   assert.equal(NOTICES.length, 1, '前提：loginLostNotices 真的算出一則')
   assert.ok(NOTICES[0].text.includes(LOGIN_LOST_TEXT.who('家用機', true)), '前提：文字是真函式寫的')
-  for (const [layout, cls, sec] of [['split', 'dv-lostnotes', 'dv-my-v'], ['stack', 'm-dv-lostnotes', 'm-dv-my-v']]) {
+  for (const [layout, cls, sec] of [['split', 'dv-lostlist', 'dv-my-v'], ['stack', 'dv-lostlist', 'm-dv-my-v']]) {
     const { slots } = makeSlots()
     const m = await mountList({ layout, vendors: MY.vendors, title: MY.title, notices: NOTICES }, slots)
     try {
-      const ul = m.find(`ul.${cls}`)
+      const ul = m.find(`.${cls}`)
       assert.ok(ul, `${layout}：有登入失效條`)
-      assert.equal(ul.getAttribute('role'), 'status')
-      assert.deepEqual([...ul.querySelectorAll('li')].map(li => li.textContent), NOTICES.map(n => n.text))
+      assert.deepEqual([...ul.querySelectorAll('.asn-status.k-warn')].map(p => p.textContent.trim()), NOTICES.map(n => n.text))
       assert.equal(ul.nextElementSibling.className, sec, `${layout}：後面接廠牌區段`)
     } finally { m.unmount() }
     const none = await mountList({ layout, vendors: MY.vendors, title: MY.title, notices: [] }, slots)
@@ -215,7 +214,7 @@ test('預設插槽：放在所有廠牌區段之後、還在整塊裡面（最�
     const noVendors = await mountList({ layout, vendors: [], title: EMPTY_MY.title, empty: ROSTER_TEXT.empty, notices: NOTICES }, slots)
     try {
       const kids = [...noVendors.container.firstElementChild.children]
-      assert.deepEqual(kids.map(k => k.tagName.toLowerCase()), [layout === 'split' ? 'small' : 'p', 'ul', 'ul'], `${layout}：空清單句、登入失效條、預設插槽`)
+      assert.deepEqual(kids.map(k => k.tagName.toLowerCase()), [layout === 'split' ? 'small' : 'p', 'div', 'ul'], `${layout}：空清單句、登入失效條、預設插槽`)
       assert.equal(kids.at(-1).className, 'probe-tail')
     } finally { noVendors.unmount() }
   }

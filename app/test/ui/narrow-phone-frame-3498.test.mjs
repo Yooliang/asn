@@ -160,8 +160,8 @@ test('窄版名單列全部設備（#3498 第 2 步）：三套外觀不照選�
   assert.deepEqual(narrowRosterPlan({ narrow: false, skin: 'aero', tabDim: 'device', groupDim: 'status', tab: 'R' }), { flat: false, tabKey: 'R', groupDim: 'status' }, '拉寬回寬版直欄與原本選的設備照舊')
   assert.deepEqual(narrowRosterPlan({ narrow: false, skin: 'line', tabDim: 'device', groupDim: 'status', tab: 'R' }), { flat: true, tabKey: null, groupDim: 'status' }, '寬版 LINE 照舊不分頁、分組不變')
   const prefs = read('pages/list/use-tabs-prefs.mjs')
-  assert.match(prefs, /narrowRosterPlan\(\{ narrow: isNarrow\(\{ mode: ui\.mode, width: win\.width \}\), skin: skin\.value, tabDim: dims\.tabDim, groupDim: dims\.groupDim, groupPicked: dims\.groupPicked, tab: tab\.value \}\)/)
-  assert.match(prefs, /launchPending\.value\.filter\(p => flat \|\|/, '開啟中注入用同一個 flat 判斷')
+  assert.match(prefs, /narrowRosterPlan\(\{ narrow: isNarrow\(\{ mode: ui\.mode, width: win\.width \}\), skin: skin\.value, tabDim: dims\.tabDim, groupDim: dims\.groupDim, groupPicked: dims\.groupPicked, tab: tab\.value, only: keepOnlyView\(onlyView\.value, onlyOptions\.value\) \}\)/)
+  assert.match(prefs, /launchPending\.value\.filter\(p => !tabKey \|\|/, '開啟中注入用同一個 tabKey 判斷')
 })
 
 test('窄版搜尋框對齊手機（#3498 第 2 步）：簡單圓角框、框內右邊放大鏡鈕不顯示，LINE 留左邊放大鏡', () => {
