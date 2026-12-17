@@ -1,0 +1,4 @@
+{
+  "reason": "通知頁整頁只有一個清單：本機通知與後台通知照時間穿插、去處按鈕放在自己那一則裡，上方本機卡片區與底部待處理列拿掉；視窗頂端的「等待選擇」橫幅拿掉（asn#4803 第 1 件）",
+  "scenarios": ["list-390-notice-aero", "list-390-notice-modern", "list-390-notice-line", "list-notice-narrow", "list-narrow-notice-device", "list-line-nav-notice-narrow", "list-awaiting"]
+}
