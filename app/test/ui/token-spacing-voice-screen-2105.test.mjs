@@ -35,8 +35,9 @@ function propertyInitialValues(css) {
     }
     const body = bare.slice(m.index + m[0].length, depth === 0 ? i - 1 : bare.length)
       .replace(/"[^"]*"|'[^']*'/g, '""')
-    const initial = body.match(/(?:^|;)\s*initial-value\s*:([^;]+)/i)
-    if (initial) found.push({ name: m[1], value: initial[1].trim() })
+    for (const initial of body.matchAll(/(?:^|;)\s*initial-value\s*:([^;]+)/gi)) {
+      found.push({ name: m[1], value: initial[1].trim() })
+    }
   }
   return found
 }
@@ -169,6 +170,7 @@ test('#2105 token 前提：kit.css 的間距變數值與畫面規範第五節一
   assert.equal(spDefinitions(':root{--sp-2:8px;--sp-2:9px}').length, 2)
   assert.deepEqual(spDefinitions('/* --sp-2:9px */ .a{padding:var(--sp-2)}'), [])
   assert.deepEqual(spDefinitions('@property --sp-2{syntax:"<length>";inherits:false;initial-value:9px}'), [{ token: '--sp-2', value: '9px' }])
+  assert.deepEqual(spDefinitions('@property --sp-2{syntax:"<length>";inherits:false;initial-value:8px;initial-value:9px}'), [{ token: '--sp-2', value: '8px' }, { token: '--sp-2', value: '9px' }])
   assert.deepEqual(spDefinitions('/* @property --sp-2{initial-value:9px} */ .a{padding:var(--sp-2)}'), [])
 })
 
@@ -222,6 +224,7 @@ test('#2105 間距掃描規則：只看 padding／margin／gap／grid-gap／scro
   assert.deepEqual(scan('@property --pad{syntax:"<length>";inherits:false;initial-value:12px} .a{padding:var(--pad)}').exact.map(d => d.px), ['12px'])
   assert.deepEqual(scan('@PROPERTY --pad{INITIAL-VALUE:1.2e1PX;syntax:"<length>";inherits:false} .a{padding:calc(var(--pad) + 2px)}').exact.map(d => d.px), ['1.2e1PX'])
   assert.deepEqual(scan('@property --pad{syntax:"<length>";inherits:false;initial-value:6px} @property --pad{syntax:"<length>";inherits:false;initial-value:8px} .a{padding:var(--pad)}').exact.map(d => d.px), ['8px'])
+  assert.deepEqual(scan('@property --pad{syntax:"<length>";inherits:false;initial-value:6px;INITIAL-VALUE:12px} .a{padding:var(--pad)}').exact.map(d => d.px), ['12px'])
   assert.deepEqual(scan('@property --pad{syntax:"*";inherits:false} .a{padding:var(--pad,12px);margin:var(--pad)}').exact.map(d => d.px), ['12px'])
   assert.deepEqual(scan('/* @property --pad{initial-value:12px} */ .a{padding:var(--pad)}').exact, [])
   assert.deepEqual(scan('.a{--pád:12px;padding:var(--pád)}').exact.map(d => d.px), ['12px'])
