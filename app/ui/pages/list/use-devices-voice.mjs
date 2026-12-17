@@ -82,8 +82,6 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       updateText: playUpdateSummary(playView.value),
     }, { narrow: isNarrow({ mode: ui.mode, width: win.width }), mobile: isPhone && key === 'update' })
     const view = computed(() => (ui.tabs.length ? 'chat' : 'home'))
-    // 窄視窗（#1192）：兩個窗格放不下就一次只顯示一個。從名單開對話、群組、設定、終端時（每個 openChatTab 之後）叫 enterChatPane（core-roster.mjs）切到右邊；
-    // 不監看 ui.tabs／ui.active：終端消失自動關分頁也會改到它們，使用者在名單看到一半會被切走。按「返回名單」回名單
     const paneOnly = computed(() => narrowShell({ mode: ui.mode, width: win.width, active: ui.active, hasTabs: ui.tabs.length > 0, showList: pane.showList }).column)
     // 並排但右邊放不下展開的大頭貼欄時，自動收起（不改存檔的設定）
     const sideFolded = computed(() => ui.collapsed === true || autoFoldSide({ mode: ui.mode, width: win.width }))
