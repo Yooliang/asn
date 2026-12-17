@@ -1,7 +1,4 @@
-// 發版結果通知文字（#1892 規格 2.3）：純函式，輸入 { guardResult, auto, results }，輸出 { level, text }。
-// results 以 job 代號為鍵，值為 success／failure／skipped／cancelled（缺的視為 skipped）。
-
-export const JOBS = ['preflight-play', 'desktop', 'attest', 'install-check', 'site-draft', 'android-build', 'android-upload']
+export const JOBS =['preflight-play', 'desktop', 'attest', 'install-check', 'site-draft', 'android-build', 'android-upload']
 export const LINUX_JOBS = ['linux', 'linux-bridge', 'attest-linux']
 export const ALL_JOBS = [...JOBS, ...LINUX_JOBS]
 export const JOB_NAME = {
@@ -52,10 +49,8 @@ export const autoEnabled = value => value === true || value === 'true'
 
 const names = list => list.map(j => JOB_NAME[j]).join('、')
 
-// jobs：這次 workflow 實際有的 job（預設全部）；只有電腦版與官網時不帶 Play 三個 job，文字就不提 Play
 export function notifyStatus({ guardResult, auto, results = {}, version, runUrl, jobUrls = {}, guardStep, jobs: jobList = JOBS, playAlpha } = {}) {
   const JOBS_IN = ALL_JOBS.filter(j => jobList.includes(j))
-  // 只有 Linux 的 workflow（沒有電腦版 job）：文字說 Linux，不提電腦版與 Play
   const linuxOnly = JOBS_IN.includes('linux') && !JOBS_IN.includes('desktop')
   const withPlay = JOBS_IN.some(j => j === 'preflight-play' || j.startsWith('android-'))
   const playOnly = withPlay && !JOBS_IN.some(j => ['desktop', 'attest', 'install-check', 'site-draft'].includes(j))
