@@ -1,6 +1,3 @@
-// 「外觀」頁共用元件 AsnLookPanel／AsnSkinPicker（#1763 C3，U5）：電腦（split）與手機（stack）用同一個元件，畫面只搬不改。
-// 守門：三張能力表 × 三套外觀都渲染得出來；lookItems 與 LOOK_CUSTOM 跟設定值清單的平台欄一致（手機是「無（未做）」，不用 caps）；
-// 兩個殼真的掛載確認版面（電腦 is-split、手機 is-stack）；LINE／現代下用不到的選項整個藏起來；換外觀、選單的事件接到原本的函式；手機固定的三個值取自常數。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
