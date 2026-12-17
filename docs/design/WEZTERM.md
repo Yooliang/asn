@@ -330,6 +330,8 @@
 
 為了讓 main 隨時可以發版，第 1 階段（#573）的 WezTerm 開窗放在開關後面。
 
+Linux（電腦版與無視窗版，#4972）一律開在終端服務：不看設定頁開關與 `bridge.json` 的 `term_server_on`，也沒有系統終端的退路（`linux_term`，定義在 `app/src-tauri/build.rs`）。`ASN_TERM_WEZTERM=0`／`ASN_TERM_MUX=0` 仍能關掉，關掉後開夥伴會回白話原因。原本開在系統終端的夥伴不強關，同名再開時會認出它還活著，但不能從 ASN 切前景。
+
 - **`ASN_TERM_WEZTERM`**：ASN 開的夥伴視窗走自帶的 WezTerm。**Windows 預設開（0.2.4 起）；`=0` 才退回原生主控台。** 其他平台要明講 `=1`。 其他值都算開。
 - **`ASN_TERM_MUX`**（#607）：開在共用的 mux（伺服器終端）。**Windows 預設開（0.2.4 起）；`=0` 才關**，其他平台要明講 `=1`，其他值都算開。**WezTerm 開關也開才有效**；WezTerm 關著時這個沒有作用。這是對 #607 的刻意改動，關係的唯一定義在 `win_term::switches_from`。
 - 兩個開關都在 ASN 啟動時讀一次，執行中改環境變數不會生效，要重開 ASN。
@@ -348,7 +350,7 @@
 
 ## Linux 按需取得 WezTerm（#893 第 3 張）
 
-Linux 沒有安裝檔可以附帶 WezTerm。本人開了夥伴共用終端服務、而 `ASN_WEZTERM_DIR` 與 PATH 都找不到 wezterm 時，ASN 在背景從本 repo 自建的 GitHub release（上游版本加 ASN 修補，與 Windows 同一批）取得固定版本（`launch/wezterm_fetch.rs`），取好後重開 ASN 才會用上。
+Linux 沒有安裝檔可以附帶 WezTerm。`ASN_WEZTERM_DIR` 與 PATH 都找不到 wezterm 時（Linux 兩種建置都會取；無視窗版另看遠端總開關），ASN 在背景從本 repo 自建的 GitHub release（上游版本加 ASN 修補，與 Windows 同一批）取得固定版本（`launch/wezterm_fetch.rs`），取好後下一次開夥伴就用得上。PATH 上自行安裝的 wezterm 優先於取得版，可能沒有 ASN 的記憶體修補（#2460）。
 
 - 版本與雜湊：唯一來源是 `build/wezterm-pins.json`（Windows 的 `fetch-wezterm.mjs`、Rust、CI 探測腳本都讀它或有測試核對）。
 - 發行版：讀 `/etc/os-release` 的 `ID`、`VERSION_ID`；Ubuntu 20.04／22.04／24.04、Debian 10／11／12（x86_64）；ARM 只有 Ubuntu 22.04／24.04 與 Debian 12。ARM（aarch64，uname 的 arm64 也認）的表是 `wezterm-pins.json` 的 `linux_aarch64`，與 `linux` 同形，目前有 ubuntu-22.04（24.04 也用它）與 debian-12 兩包（#2863），Ubuntu 20.04、Debian 10／11 的 ARM 還沒有支援；挑檔的唯一出口是 `wezterm_fetch/pick.rs` 的 `pin_key`，ARM 缺鍵就不下載、不退回 x64 的檔，安裝資料夾名稱多一段 `-aarch64`（x86_64 不變）。其他的不下載，回「請用套件管理員安裝 wezterm，或設定 ASN_WEZTERM_DIR」。
@@ -363,7 +365,7 @@ Linux 沒有安裝檔可以附帶 WezTerm。本人開了夥伴共用終端服務
 - 大小核對：實收位元組數必須等於 pins 的 `size`（Windows 是 `windows_bundle.size`），不等就當失敗，和雜湊不符一樣刪檔、報錯。
 - 失敗會記下原因分類與時間（`<資料目錄>/ASN/wezterm/fetch-state.json`），一天內不自動重下；設定頁按「重試」才忽略退避。成功就清掉紀錄。
 - 原因分類（`network`／`disk`／`mismatch`／`unsupported`／`unrunnable`／`other`）各有一句給使用者看的話（`ui/lib/term/term-server-setting.mjs`）；網址、雜湊、錯誤碼只寫進 log。
-- Linux 找不到 wezterm 但這台能自動取得時，設定頁照樣顯示「夥伴共用同一個終端服務」開關；打開後馬上在背景取得，狀態與重試鈕顯示在開關底下。Windows 的畫面不變。
+- Linux 的設定頁沒有「夥伴共用同一個終端服務」開關，只寫「夥伴開在 ASN 終端裡」；缺 wezterm、取得中、取得失敗與重試鈕顯示在那一行底下。Windows 的畫面不變。
 
 ### 缺少系統函式庫與中途斷線的分類（#893 第 5 張）
 
