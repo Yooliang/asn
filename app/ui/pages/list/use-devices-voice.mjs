@@ -222,7 +222,6 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const menuTogglePin = () => runTabMenu(id => { if (id === NOTICE_TAB) return; const r = toggleChatPin(ui, id, ui.pinnedChat); ui.pinnedChat = r.pinned; ui.tabs = r.tabs })
     const chatTabMenuPanel = computed(() => isPanelTab(chatTabMenu.value) || chatTabMenu.value === NOTICE_TAB)   // 指引、設定、通知的分頁不能固定，選單不給「固定分頁」
     const isChatTabPinned = id => isPinned(id, ui.pinnedChat)
-    // 左邊設備頁籤的手動排序：滑鼠拖放，或聚焦頁籤後按 Alt+上／下（設定的「設備與帳號」也有上移／下移鈕）。本機固定第一、不能拖
     const { drag: deviceDrag, drop: deviceDrop, clear: clearDeviceDrag } = dragState()
     const applyDeviceMove = (key, dir) => { devPrefs.deviceOrder = moveDevice(deviceTree.value.map(d => d.key), key, dir, { selfNode: info.node, visible: dims.tabDim === 'device' ? dev.value.all.map(d => d.key) : null }) }
     const onDeviceDragStart = (key, e) => { if (key === info.node) { e.preventDefault(); return } deviceDrag.value = key; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', key) }

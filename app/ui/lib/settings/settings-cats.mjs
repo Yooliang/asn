@@ -1,5 +1,4 @@
 // 設定頁的分類定義與每類「一行目前值摘要」（純邏輯，node 與瀏覽器都能跑）。
-// 設定頁只列分類，點一類才開對話框顯示詳細項目；存檔格式與各設定的行為都不在這裡動。
 import { FRAME_LABEL, CLOSE_LABEL, notifySummary } from './prefs.mjs'
 import { MODE_LABEL, DP_LABEL, TOOLBAR_LABEL, BUBBLE_LABEL } from '../roster/merge.mjs'
 import { GROUP_DIMS, TAB_DIMS, shownGroupDim } from '../roster/dims.mjs'
@@ -45,7 +44,6 @@ const onOff = v => (v ? '開' : '關')
 const dimLabel = (list, k) => list.find(d => d.key === k)?.label ?? ''
 const join = parts => parts.filter(Boolean).join('、')
 
-// 帳號頁的摘要：各廠牌帳號總數（呼叫端加總，手機與電腦同一個出口）
 function accountSummary(s) {
   const n = Number.isInteger(s.accountCount) ? s.accountCount : 0
   if (!n) return s.accountCurrent ? `使用中：${s.accountCurrent}（還沒加入帳號庫）` : '還沒有加入過帳號'

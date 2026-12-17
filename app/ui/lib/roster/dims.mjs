@@ -36,7 +36,6 @@ export const withGroupDim = (cur, value) => {
   if (GROUP_KEYS.includes(value)) return { groupDim: value, groupPicked: true }
   return { groupDim: normalizeDims({ tabDim: cur.tabDim }).groupDim, groupPicked: false }
 }
-// 讀存檔：新欄位優先；舊存檔只有 groupMode（status／engine）→ 分頁依設備，分組照舊值
 export function loadDims(saved) {
   const s = saved ?? {}
   if (s.tabDim || s.groupDim) return normalizeDims(s)
@@ -96,8 +95,6 @@ export function pageItems(friends, dim, key, match = () => true, cmp = null) {
   return friends.filter(f => !isAsnWindow(f) && (key === null || of(f) === key) && match(f)).sort(cmp ?? ((a, b) => activityRank(levelOf(a)) - activityRank(levelOf(b)) || a.nick.localeCompare(b.nick, 'zh-Hant')))
 }
 
-// 頁籤裡的分組；設備組用設備名、本機那組排第一，其餘照設備名
-// deviceOrder＝帳號層的設備順序（和「分頁依設備」同一份）：設備分組也照它排，沒列在裡面的接在後面（照設備名）
 export function groupItems(items, groupDim, { selfNode, selfName = '', nodeNames = null, deviceOrder = [], groupOrder = [], cmp = null } = {}) {
   if (groupDim === NO_DIM) return items.length ? [{ key: NO_DIM, kind: NO_DIM, label: '', items: [...items].sort(needsYouFirst) }] : []
   if (groupDim === 'device') {

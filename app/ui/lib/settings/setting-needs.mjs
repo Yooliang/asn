@@ -69,7 +69,6 @@ export const ITEM_NEEDS = build(
   group([], 'skin', 'prefs.skin', 'file.me.skin', 'file.local.asnSkin'),
   group(['desktopWindow'], 'frame', 'file.me.frame'),
   group(['desktopWindow'], 'mode', 'file.me.winMode'),
-  // 頭像模式、工具列位置、文字底色、分頁依：手機固定單欄、固定值，是設計選擇，不放進能力表，清單標「無（未做）」
   group([], 'dpMode', 'file.me.dpMode'),
   group([], 'toolbar', 'file.me.toolbar'),
   group([], 'bubble', 'file.me.bubble'),
