@@ -8,6 +8,18 @@ fn _4814_查不到命令列回記號值_不當成沒帶旗標() {
 }
 
 #[tokio::test]
+async fn _4814_沒有讀命令列的工具_不當成沒帶旗標記下來() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    put_session_with_id(h.sessions.path(), 5000, "T-乙", "sess-yi");
+    h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), T0);
+    assert!(h.core.window_probe.is_none());
+    h.core.refresh_roster(T0).await;
+    let now = Known::load(&h.work.path().join(KNOWN_FILE), T0);
+    assert!(now.entries().iter().any(|e| e.facts.session == "sess-yi"), "這位要記進認得的夥伴：{:?}", now.entries());
+    assert_eq!(now.mode_of("sess-yi"), None, "沒有工具可讀，不能記成沒帶旗標");
+}
+
+#[tokio::test]
 async fn _4814_手開的視窗也記原本權限_讀不到命令列不記_視窗沒了紀錄還在() {
     let mut h = harness(&[("T-乙", "idle"), ("T-丙", "idle"), ("T-丁", "idle")]).await;
     put_session_with_id(h.sessions.path(), 5000, "T-乙", "sess-yi");

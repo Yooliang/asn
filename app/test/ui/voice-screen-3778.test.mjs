@@ -224,3 +224,9 @@ test('#3778 狀態與音波只看階段和音量', () => {
   assert.deepEqual(voiceBars({ phase: 'listening', levels: quiet }), Array(DICT_LEVELS).fill(3))
   assert.deepEqual(voiceBars({ phase: 'listening', levels: [1] }).slice(-2), [4, 48])
 })
+
+test('#4832 重新接上時狀態字換成重新接上中', () => {
+  assert.equal(voiceStatus({ phase: 'listening', levels: [], reconnecting: true }), 'reconnect')
+  assert.equal(voiceStatus({ phase: 'idle', levels: [], reconnecting: true }), 'stopped')
+  assert.equal(VOICE_TEXT.reconnect, '重新接上中…')
+})

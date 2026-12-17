@@ -67,6 +67,7 @@ function setup(over = {}) {
   }
   const logs = []
   const deps = {
+    releaseLine: false,
     git, run, rules: RULES,
     readFile: p => fs.readFileSync(path.resolve(dir, p), 'utf8'),
     writeFile: (p, t) => { calls.push({ kind: 'write', path: p }); fs.writeFileSync(path.resolve(dir, p), t) },

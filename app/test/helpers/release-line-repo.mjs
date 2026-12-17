@@ -85,10 +85,16 @@ function buildRepo(dir, { enabled, fileVersion, changelogTop, packs, tags }) {
 export function withRepo({ enabled = true, fileVersion = '0.3.29', changelogTop = '0.3.29', packs = 6, tags = [] } = {}, body) {
   const opts = { enabled, fileVersion, changelogTop, packs, tags }
   const { dir, info } = copyOfTemplate(JSON.stringify(opts), 'release-line-4661-', d => buildRepo(d, opts))
+  const drop = () => fs.rmSync(dir, { recursive: true, force: true })
+  let result
   try {
     const work = path.join(dir, 'work')
-    return body({ dir, work, git: gitIn(work), merges: info.merges })
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true })
+    result = body({ dir, work, git: gitIn(work), merges: info.merges })
+  } catch (e) {
+    drop()
+    throw e
   }
+  if (typeof result?.then === 'function') return result.finally(drop)
+  drop()
+  return result
 }

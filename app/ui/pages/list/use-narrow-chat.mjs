@@ -116,6 +116,7 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   }
   const closeOps = () => { opsOpen.value = false }
   function pickOps({ kind, key } = {}) {
+    if (!opsOpen.value) return
     const f = friend.value
     closeOps()
     if (!f) return

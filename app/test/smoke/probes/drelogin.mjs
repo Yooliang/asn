@@ -30,7 +30,7 @@ export const dreloginProbeSource = (kind = 'remote') => `(async () => {
   if (!entry) return { ok: false, why: '登入失效的帳號頁沒有黃色「重新登入」鈕' };
   if (entry.textContent.trim() !== '重新登入') return { ok: false, why: '鈕上的字不對：' + entry.textContent.trim() };
   if (calls('setup_remote_request').length || calls('ai_cli_login').length) return { ok: false, why: '還沒按就送出了' };
-  if (KIND === 'drawer') { await sleep(1500); (entryBtn() || entry).click(); } else await tap(entry);
+  if (KIND === 'drawer') { await sleep(1500); (entryBtn() || entry).click(); } else if (innerWidth < 500) { await sleep(1500); (entryBtn() || entry).click(); } else await tap(entry);
   if (KIND === 'drawer') {
     const sheet = await wait(() => [...document.querySelectorAll('.m-rl')].find(vis));
     if (!sheet) return { ok: false, why: '按了鈕沒有開下方抽屜' };
@@ -46,7 +46,7 @@ export const dreloginProbeSource = (kind = 'remote') => `(async () => {
   if (KIND === 'local' && !(dtext.includes('官方') && dtext.includes('不會把網址送到手機'))) return { ok: false, why: '本機確認框沒寫清楚做什麼：' + dtext.slice(0, 80) };
   const yes = [...dlg.querySelectorAll('button')].find(b => /確認重新登入|開始登入/.test(b.textContent));
   if (!yes) return { ok: false, why: '確認框沒有確認鈕' };
-  await tap(yes);
+  if (innerWidth < 500) yes.click(); else await tap(yes);
   const prog = () => box() && box().querySelector('.dv-prog.dv-devconfirm');
   if (KIND === 'local') {
     if (!(await wait(() => calls('ai_cli_login').length === 1))) return { ok: false, why: '確認後沒有開登入終端（ai_cli_login）' };
@@ -65,6 +65,17 @@ export const dreloginProbeSource = (kind = 'remote') => `(async () => {
   globalThis.__smokeOverride = { setup_remote_status: { nodes: [{ id: 'Q', setup: { state: 'taken', detail: null, replaced: null } }] } };
   if (!(await wait(() => prog() && prog().textContent.includes('登入網址會送到你的手機'), 120))) return { ok: false, why: '那台接手後沒說網址送到手機：' + (prog() ? prog().textContent : '') };
   if (document.body.textContent.includes('https://')) return { ok: false, why: '畫面上出現了網址' };
+  if (KIND === 'pending') {
+    globalThis.__smokeOverride = { setup_remote_status: { nodes: [{ id: 'Q', setup: { state: 'done', detail: null, replaced: null } }] } };
+    const card = () => box() && box().querySelector('.asn-acct');
+    if (!(await wait(() => card() && card().textContent.includes('授權確認中'), 120))) return { ok: false, why: '完成後那一列沒寫授權確認中' };
+    const again = entryBtn() || [...box().querySelectorAll('.dv-relogin-btn')].find(vis);
+    if (again && !again.disabled) return { ok: false, why: '確認中還能按重新登入' };
+    if (card().textContent.includes('登入已失效')) return { ok: false, why: '確認中還寫登入已失效' };
+    const close = [...box().querySelectorAll('button')].find(b => b.textContent.trim() === '關閉');
+    if (close) await tap(close);
+    return { ok: true, why: '' };
+  }
   globalThis.__smokeOverride = { setup_remote_status: { nodes: [{ id: 'Q', setup: { state: 'failed', detail: '這台電腦還沒安裝 Claude Code，重新登入不會替你安裝', replaced: null } }] } };
   const bad = await wait(() => { const p = prog(); return p && p.getAttribute('role') === 'alert' && p.textContent.includes('還沒安裝 Claude Code') ? p : null }, 120);
   if (!bad) return { ok: false, why: '失敗結果沒有用 alert 顯示原因：' + (prog() ? prog().getAttribute('role') + prog().textContent : '') };
@@ -84,6 +95,8 @@ const CASES = [
   { name: 'list-drelogin-remote', kind: 'remote', shot: 'list-drelogin-remote.png' },
   { name: 'list-drelogin-local', kind: 'local', shot: 'list-drelogin-local.png' },
   { name: 'list-drelogin-healthy', kind: 'healthy' },
+  { name: 'list-drelogin-pending', kind: 'pending', shot: 'list-drelogin-pending.png' },
+  { name: 'list-drelogin-pending-390', kind: 'pending', width: 390, height: 760, shot: 'list-drelogin-pending-390.png' },
   { name: 'list-drelogin-drawer', kind: 'drawer', shot: 'list-drelogin-drawer.png' },
   { name: 'list-drelogin-drawer-390', kind: 'drawer', width: 390, height: 760, shot: 'list-drelogin-drawer-390.png' },
 ]

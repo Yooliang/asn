@@ -1,4 +1,4 @@
-export const RELEASE_LINE_ENABLED = false
+export const RELEASE_LINE_ENABLED = true
 export const LINE_PREFIX = 'release/'
 
 export const TAG_VERSION_RE = /^(?:android-|linux-)?v([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})$/
