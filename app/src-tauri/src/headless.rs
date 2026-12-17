@@ -314,10 +314,8 @@ fn run(o: RunOpts) -> i32 {
             }
         };
         relay.set_bridge_running(true);
-        // 回報這台使用中的 Claude 帳號（#2856）：桌面版額度列的帳號信箱靠它；原因與失敗寫 bridge.log
         let acct_log = Arc::new(crate::bridge::core::BridgeLog::new(Some(work_dir.join("bridge.log"))));
         let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), acct_log, work_dir.clone()));
-        // 在線與版本回報（#2865）：與電腦版同一個迴圈；更新請求自己更新（#2863），安裝請求回報「不能」
         let agent = crate::self_update::Agent::new(relay.clone(), install, work_dir.clone(), running.window_busy.clone());
         let restart = agent.restart.clone();
         init_perm_switch(perm_wake.is_some(), &work_dir);
@@ -577,19 +575,6 @@ mod tests {
         assert!(![0, 2, 3].contains(&code), "2、3 是服務設定裡不重啟的結束碼");
         assert_eq!(parse_args(&a(&["selfcheck"]), None).unwrap(), Cmd::SelfCheck);
         assert!(usage().contains("selfcheck"), "搬安裝位置的腳本靠說明裡這個字判斷能不能自己更新");
-    }
-
-    #[test]
-    fn _2863_選項框傳到手機的開關_遠端管理開且沒關選項框才開_四種組合() {
-        let d = tempfile::tempdir().unwrap();
-        for (manage, perm_off_set, expect_off) in [(true, false, false), (true, true, true), (false, false, true), (false, true, true)] {
-            crate::bridge::update_settings(d.path(), |s| {
-                s.allow_remote_launch = manage;
-                s.perm_phone_off = perm_off_set;
-            })
-            .unwrap();
-            assert_eq!(perm_off(d.path()), expect_off, "遠端管理 {manage}、選項框關閉 {perm_off_set}");
-        }
     }
 
     #[test]

@@ -202,3 +202,16 @@ fn 無視窗版的開關每輪重讀_啟動時先照設定關一次_要在第一
     let presence = head.find("let presence = spawn_presence(&relay, agent, &work_dir)").unwrap();
     assert!(init < presence, "回報能力之前就要先照設定關好，免得剛開機那一分鐘誤報 ask_serve");
 }
+
+#[test]
+fn _2863_選項框傳到手機的開關_遠端管理開且沒關選項框才開_四種組合() {
+    let d = tempfile::tempdir().unwrap();
+    for (manage, perm_off_set, expect_off) in [(true, false, false), (true, true, true), (false, false, true), (false, true, true)] {
+        crate::bridge::update_settings(d.path(), |s| {
+            s.allow_remote_launch = manage;
+            s.perm_phone_off = perm_off_set;
+        })
+        .unwrap();
+        assert_eq!(crate::headless::perm_off(d.path()), expect_off, "遠端管理 {manage}、選項框關閉 {perm_off_set}");
+    }
+}
