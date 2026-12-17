@@ -95,3 +95,12 @@
 | 檔案 | 內容 | 預期 |
 |---|---|---|
 | claude-permission-scrolled-more-lines.txt | 擁有者截圖逐字抄：長指令的權限框被捲動，標題捲出畫面；有安全提示（左邊框「│ 」）、虛線分隔、選項只有 Yes／No；選項下方有 `↑ 10 more lines`；頁尾 `Esc to cancel · Tab to amend · ctrl+x ctrl+k twice to stop background agents`；最底實線右邊帶視窗名 | 判成 Permission、不完整（手機只給拒絕）。檔案是 LF，測試用 `.replace("\r\n", "\n")` 讀，LF／CRLF 都能處理 |
+
+## #5034 加的（合成）
+
+自己打開的選擇清單：卡住提示不該通知的反例。排版照 Claude 這兩個畫面的樣子寫，選項與對話標題是示意，不是實機取樣（實機樣本另開單追）。
+
+| 檔案 | 內容 | 預期 |
+|---|---|---|
+| claude-model-picker.synthetic.txt | 打 `/model` 開的選型號清單：有編號、有游標，選項正上方那一行是說明句、不是問句 | 不通知（認不出的選單只在選項正上方那一行是問句時才算） |
+| claude-resume-picker.synthetic.txt | 打 `/resume` 開的翻紀錄清單：沒有編號，游標在對話標題上 | 不通知 |
