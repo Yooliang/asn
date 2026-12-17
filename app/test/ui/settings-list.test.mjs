@@ -12,7 +12,7 @@ import { SETTING_CATS } from '../../ui/lib/settings/settings-cats.mjs'
 import { MOBILE_SETTING_KEYS } from '../../ui/lib/mobile/mobile-settings.mjs'
 import { DEFAULT_PREFS, normalizePrefs } from '../../ui/lib/mobile/mobile.mjs'
 import { AGENT_INSTALL_UI } from '../../ui/lib/core/flags.mjs'
-import { DEFAULT_DIMS, DIMS } from '../../ui/lib/roster/dims.mjs'
+import { DEFAULT_DIMS, DEFAULT_SORT_BY, DIMS, SORT_BYS } from '../../ui/lib/roster/dims.mjs'
 import { DEFAULT_SKIN, SKIN_LABEL } from '../../ui/lib/settings/skin.mjs'
 import { FRAME_LABEL, CLOSE_LABEL, NOTIFY_ITEMS, normalizeFrame, normalizeClose, notifyFromSaved } from '../../ui/lib/settings/prefs.mjs'
 import { MODE_LABEL, DP_LABEL, BUBBLE_LABEL, TOOLBAR_LABEL, DEFAULT_LOOK, normalizeMode } from '../../ui/lib/roster/merge.mjs'
@@ -62,6 +62,7 @@ const defaults = () => {
     { token: 'tabDim', includes: [dimLabel(DEFAULT_DIMS.tabDim)] },
     { token: 'groupDim', includes: [dimLabel(DEFAULT_DIMS.groupDim)] },
     { token: 'file.me.groupOrder', includes: ['空清單'] },
+    { token: 'sortBy', startsWith: SORT_BYS.find(s => s.key === DEFAULT_SORT_BY).label },
     { token: 'skin', includes: [SKIN_LABEL[DEFAULT_SKIN]] },
     { token: 'avatar-style',startsWith: avatarStyleOf(undefined).name },
     { token: 'frame', includes: [FRAME_LABEL[normalizeFrame(undefined)]] },
