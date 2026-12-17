@@ -373,7 +373,7 @@ button,input,select,textarea{color:inherit}
 .ab-sep{background:var(--line)}
 .ab-menu button{background:none}
 .ab-sub-kind{color:var(--muted)}
-.ab-idle{color:var(--muted)}
+.ab-idle{color:var(--muted)}.ab-menu small.ab-idle{display:block;margin-left:0}
 .ab-menu .ab-idle-head{border-top-color:var(--line)}
 .ab-sub-idle .ab-sub-text{color:var(--muted)}
 .conv,.compose-row{background:var(--panel-soft)}

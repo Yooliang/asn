@@ -95,9 +95,9 @@ export const MENU_ICON = {
   call: 'call',
   subs: 'subs',
   tasks: 'tasks',
+  takeover: 'adopt',
 }
 
-/** 危險動作（移除）的圖示用紅色，和現代外觀的危險按鈕同色 */
 export const DANGER_KEYS = new Set(['remove'])
 
 const bareKey = key => String(key ?? '').replace(/^p:/, '')
