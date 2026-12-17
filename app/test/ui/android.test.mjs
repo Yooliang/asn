@@ -304,9 +304,9 @@ test('通話（#99）：麥克風執行期才問、語音走系統內建，手�
 
 test('通話鈕只在對話頁工具列、只給 AI 夥伴；清單頁與對話頁的 html 不直接掛通話介面', () => {
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
-  assert.match(pane, /v-if="showCallBtn( && !displayOnly)?"[^>]*@click="startCall"/, '工具列的通話鈕（僅顯示條目沒有）')
+  assert.match(pane, /v-if="showCallBtn && noBar( && !displayOnly)?"[^>]*@click="startCall"/, '工具列的通話鈕只在沒有上方功能列時出現（僅顯示條目沒有）')
   assert.match(pane, /const showCallBtn = computed\(\(\) => !!props\.callApi && !!call && !isNotice\.value && canCallPartner\(props\.friend\)\)/, '顯示條件：手機傳了通話、對方是 AI 夥伴')
-  assert.match(pane, /:callable="!!call && !callApi"/, '手機沒有上方功能列，不會多出第二顆通話鈕')
+  assert.match(pane, /:callable="!!call"/, '有上方功能列時（寬版）通話鈕在功能列，不會兩顆')
   for (const f of ['pages/list/list.html', 'pages/chat/chat.html']) assert.doesNotMatch(read('ui', f), /call-api/, `${f} 不直接掛通話介面，由程式依平台傳進窗格`)
 })
 
