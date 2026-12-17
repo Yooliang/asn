@@ -45,7 +45,7 @@ test('#3184 掃描規則：假 title 與假 contextmenu 未登記抓得到，有
   const fake = scanTouchText('ui/pages/list/fake.html', '<button :title="tip">圖示</button>\n<div @contextmenu="openMenu"></div>')
   assert.deepEqual(fake.map(i => i.kind).sort(), ['contextmenu', 'title'])
   const { unregistered } = compareTouchInventory(golden.items, [...scan.items, ...fake])
-  assert.equal(unregistered.length, 2, '加一處假 title 與一處假 contextmenu，未登記要紅')
+  assert.deepEqual(unregistered.filter(k => k.includes('fake.html')).sort(), fake.map(i => i.key).sort(), '加一處假 title 與一處假 contextmenu，未登記要紅')
   assert.deepEqual(scanTouchText('ui/x.mjs', '<button :title="tip" :aria-label="tip">圖示</button>'), [], 'title 與 aria-label 表達式相同才排除')
   assert.equal(scanTouchText('ui/x.mjs', '<button :title="reason" aria-label="通話">圖示</button>').length, 1, 'title 與 aria-label 不同要登記')
   assert.equal(scanTouchText('ui/x.mjs', '<asn-dialog :title="heading"></asn-dialog>').length, 1, '非 asn-button 元件 title 穿透也要登記')

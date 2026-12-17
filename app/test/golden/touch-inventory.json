@@ -92,6 +92,15 @@
    "test": "test/ui/nomenu.test.mjs"
   },
   {
+   "key": "contextmenu|ui/pages/list/list.html|@contextmenu.stop",
+   "kind": "contextmenu",
+   "file": "ui/pages/list/list.html",
+   "anchor": "@contextmenu.stop",
+   "status": "已有觸控替代",
+   "note": "名單列上詢問框只擋右鍵冒泡到列選單，框內選項長按確認",
+   "test": "test/ui/ask-temp-row-3867.test.mjs"
+  },
+  {
    "key": "contextmenu|ui/pages/list/list.html|@contextmenu=\"o.hold && $event.preventDefault()\"",
    "kind": "contextmenu",
    "file": "ui/pages/list/list.html",
