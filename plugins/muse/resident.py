@@ -66,17 +66,12 @@ def tick(config_path=None, seconds=50, poll_interval=60, spawn=None, runner=None
     state_dir = config.resolved_state_dir()
     os.makedirs(state_dir, mode=0o700, exist_ok=True)
     heartbeat_started = ensure_heartbeat(config_path, spawn=spawn)
-    if os.path.exists(os.path.join(state_dir, "recv.halt")):
+    if asn.recv_halted(state_dir):
         return summarize({"new": [], "doorbell": "halted", "halted": True},
                          heartbeat_started)
     bell = run_bell_poll(config_path, seconds, poll_interval, runner=runner)
     if bell.get("status") == 401 or bell.get("halted"):
-        halt_path = os.path.join(state_dir, "recv.halt")
-        fd = os.open(halt_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write("unauthorized\n")
-            f.flush()
-            os.fsync(f.fileno())
+        asn.write_recv_halt(state_dir)
     return summarize(bell, heartbeat_started)
 
 

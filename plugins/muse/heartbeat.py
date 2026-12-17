@@ -43,6 +43,10 @@ def main(argv=None):
     state_path = os.path.join(state_dir, "heartbeat.json")
     beats = 0
     while True:
+        if asn.recv_halted(state_dir):
+            print(json.dumps({"beats": beats, "last_status": None, "halted": True},
+                             ensure_ascii=False))
+            return 1
         try:
             status = beat(args.config)
         except Exception:
@@ -54,6 +58,11 @@ def main(argv=None):
                 json.dump({"beats": beats, "last_status": status, "updated_at": time.time()}, f)
         except Exception:
             pass
+        if status == 401:
+            asn.write_recv_halt(state_dir)
+            print(json.dumps({"beats": beats, "last_status": status, "halted": True},
+                             ensure_ascii=False))
+            return 1
         if args.once:
             print(json.dumps({"beats": beats, "last_status": status}, ensure_ascii=False))
             return 0 if status == 200 else 1

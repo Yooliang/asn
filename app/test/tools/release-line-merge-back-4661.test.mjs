@@ -200,3 +200,46 @@ test('#4661 常駐程式開自動發版跑一輪，走的是發版線那一套�
     assert.equal(made[made.indexOf('--head') + 1], syncBranchOf('0.3.30'))
   })
 })
+
+function skippedLine({ git, merges, work }, handWritten) {
+  git(['checkout', '--quiet', '-b', 'release/0.3.31', merges[4]])
+  for (const [file, text] of Object.entries(versionFiles('0.3.31'))) fs.writeFileSync(path.join(work, file), text)
+  const log = path.join(work, 'app/CHANGELOG.md')
+  fs.writeFileSync(log, fs.readFileSync(log, 'utf8').replace('## ', '## 0.3.31（2026-12-17）\n- 修正：線上的一條\n\n## 0.3.30（2026-12-17）\n- 這一版沒有上架，內容併入 0.3.31\n\n## '))
+  git(['commit', '--quiet', '-am', 'release: 0.3.31'])
+  const tags = ['v0.3.31', 'android-v0.3.31', 'linux-v0.3.31']
+  for (const t of tags) git(['tag', t])
+  git(['push', '--quiet', 'origin', 'release/0.3.31', ...tags])
+  git(['checkout', '--quiet', '--detach', 'origin/main'])
+  if (handWritten) {
+    fs.writeFileSync(log, fs.readFileSync(log, 'utf8').replace('## ', '## 0.3.30（2026-12-16）\n- 修正：人手補的那一段\n\n## '))
+    git(['commit', '--quiet', '-am', '手補 0.3.30'])
+    git(['push', '--quiet', 'origin', 'HEAD:main'])
+  }
+}
+
+test('#4661 合回：發版線跳過的版號補了一段，合回主線時一起帶回，順序由新到舊、不少段', () => {
+  withRepo({}, ctx => {
+    skippedLine(ctx, false)
+    const gh = fakeGh(ctx.git)
+    assert.equal(once(ctx, gh).status, 'opened')
+    ctx.git(['fetch', '--quiet', 'origin', syncBranchOf('0.3.31')])
+    const text = ctx.git(['show', 'FETCH_HEAD:app/CHANGELOG.md'])
+    assert.match(text, /## 0\.3\.31（2026-12-17）\n- 修正：線上的一條\n\n## 0\.3\.30（2026-12-17）\n- 這一版沒有上架，內容併入 0\.3\.31\n\n## 0\.3\.29/)
+    assert.equal(text.match(/## 0\.3\.30（/g).length, 1)
+  })
+})
+
+test('#4661 合回：主線已經手補過跳過的那一段，以主線為準，不重複也不覆蓋', () => {
+  withRepo({}, ctx => {
+    skippedLine(ctx, true)
+    const gh = fakeGh(ctx.git)
+    assert.equal(once(ctx, gh).status, 'opened')
+    ctx.git(['fetch', '--quiet', 'origin', syncBranchOf('0.3.31')])
+    const text = ctx.git(['show', 'FETCH_HEAD:app/CHANGELOG.md'])
+    assert.equal(text.match(/## 0\.3\.30（/g).length, 1)
+    assert.match(text, /人手補的那一段/)
+    assert.doesNotMatch(text, /這一版沒有上架/)
+    assert.match(text, /## 0\.3\.31（2026-12-17）\n- 修正：線上的一條\n\n## 0\.3\.30（2026-12-16）/)
+  })
+})

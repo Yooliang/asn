@@ -5,15 +5,15 @@ import { createNarrowFourth, narrowFourthState } from '../../ui/lib/roster/narro
 import { bindSheetBack } from '../../ui/lib/mobile/sheet-back.mjs'
 import { createNarrowLeaveAsk, narrowLeaveState } from '../../ui/lib/roster/narrow-leave-ask.mjs'
 import { createNarrowBack } from '../../ui/lib/roster/narrow-back.mjs'
-import { CLOUD_KEY_REPORT, CloudInvitePanel } from '../../ui/lib/account/cloud-invite.mjs'
+import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
+import { createCloudClaim } from '../../ui/lib/account/cloud-claim.mjs'
 import { CLOUD_LEAVE_TEXT } from '../../ui/lib/mobile/mobile-cloud.mjs'
 import { AsnLeaveAsk } from '../../ui/parts/leave-ask.mjs'
-import { makeHost, setHost, host as originalHost } from '../../ui/lib/core/host.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
 const FAKE_KEY = 'TEST-KEY-0000'
-const CLOUD_PAGE = { kind: 'setting', cat: 'notify' }
+const CLOUD_PAGE = { kind: 'acct', node: '' }
 const GUIDE_PAGE = { kind: 'guide', guide: '' }
 const settle = async (n = 12) => { for (let i = 0; i < n; i++) await new Promise(r => setTimeout(r, 0)) }
 
@@ -37,29 +37,20 @@ function fakeHistory() {
   return h
 }
 
-function fakeBackend() {
-  return async (cmd, args) => {
-    if (cmd === 'auth_status') return { signed_in: true, email: 'me@example.com' }
-    if (cmd === 'cloud_agent_list') return { nodes: [] }
-    if (cmd === 'cloud_agent_create') return { id: 'C9', name: args.name, key: FAKE_KEY, invite: '假的邀請說明' }
-    return null
-  }
-}
-
-const Reporter = {
-  props: { report: { type: Function, default: null } },
-  setup(props, { slots }) {
-    globalThis.Vue.provide(CLOUD_KEY_REPORT, v => props.report?.(v))
-    return () => slots.default?.()
-  },
-}
+const fakeApi = () => ({
+  list: async () => ({ nodes: [] }),
+  create: async () => ({ id: 'C9', name: '雲端代理', key: FAKE_KEY }),
+  peek: async () => ({ kind: 'cloud', name: '夥伴甲', requested_ms: Date.now() }),
+  approve: async () => ({ id: 'C1', name: '夥伴甲' }),
+  claim: async () => ({ id: 'C2', name: '夥伴甲' }),
+  revoke: async () => ({}),
+})
 
 async function shell() {
-  setHost(makeHost({ core: { invoke: fakeBackend() } }))
   const history = fakeHistory()
   const box = {}
   const Host = {
-    components: { CloudInvitePanel, AsnLeaveAsk, Reporter },
+    components: { SettingsPanel, AsnLeaveAsk },
     setup() {
       const { reactive } = globalThis.Vue
       const fourthSt = reactive(narrowFourthState())
@@ -77,9 +68,10 @@ async function shell() {
       const env = { column: 'list' }
       box.ctl = createNarrowFourth({ history, st: fourthSt, isNarrow: () => true, column: () => env.column, showList: () => { env.column = 'list' }, guard: leaveAsk })
       box.fourthSt = fourthSt
-      return { fourthSt, askSt, answer: leaveAsk.answer, setKey: leaveAsk.setKey, wide }
+      const claimOf = () => createCloudClaim({ api: fakeApi(), reactive: globalThis.Vue.reactive, status: async () => ({ signed_in: true }) })
+      return { fourthSt, askSt, answer: leaveAsk.answer, setKey: leaveAsk.setKey, wide, narrowClaim: claimOf(), wideClaim: claimOf(), st: { devices: [] } }
     },
-    template: `<div><reporter :report="setKey"><cloud-invite-panel v-if="fourthSt.viewing && fourthSt.fourth?.page?.cat === 'notify'" layout="split"></cloud-invite-panel></reporter><section v-if="wide" id="wide"><cloud-invite-panel layout="split"></cloud-invite-panel></section><asn-leave-ask :st="askSt" @answer="answer"></asn-leave-ask></div>`,
+    template: `<div><settings-panel v-if="fourthSt.viewing && fourthSt.fourth?.page?.kind === 'acct'" :st="st" cat-key="devices" me-av="" :cloud-claim="narrowClaim" :cloud-key="setKey"></settings-panel><section v-if="wide" id="wide"><settings-panel :st="st" cat-key="devices" me-av="" :cloud-claim="wideClaim"></settings-panel></section><asn-leave-ask :st="askSt" @answer="answer"></asn-leave-ask></div>`,
   }
   const m = mountComponent(Host, {}, { globals: { history } })
   history.onpop = state => { box.records.onPop(state); box.ctl.onPop(state) }
@@ -89,18 +81,25 @@ async function shell() {
     await m.trigger(b, 'click')
     await settle()
   }
-  return { m, ask: box.ask, wide: box.wide, ctl: box.ctl, history, nav: box.nav, fourthSt: box.fourthSt, click, done: () => { m.unmount(); setHost(originalHost) } }
+  return { m, ask: box.ask, wide: box.wide, ctl: box.ctl, history, nav: box.nav, fourthSt: box.fourthSt, click, done: () => { m.unmount() } }
+}
+
+async function press(s, sel, root = null) {
+  const b = root ? root.querySelector(sel) : s.m.find(sel)
+  assert.ok(b, `找不到 ${sel}`)
+  await s.m.trigger(b, 'click')
+  await settle()
 }
 
 async function openCloudWithKey(s) {
   assert.equal(s.ctl.open(CLOUD_PAGE), true)
   await settle()
-  await s.click('邀請雲端代理')
-  await s.click('建立')
-  assert.equal(s.m.find('input[aria-label="金鑰"]').value, FAKE_KEY, '金鑰真的在畫面上')
+  await press(s, '.ad-add-agent')
+  await press(s, '.ad-way-password')
+  await press(s, '.ad-make')
+  assert.equal(s.m.find('.ad-secret').value, FAKE_KEY, '金鑰真的在畫面上')
   assert.equal(s.ask.needs(), true, '金鑰在畫面上，離開要先問')
 }
-
 const dialog = s => s.m.find('.m-ops > section.m-ops-panel.m-leave')
 
 test('#3186 i-3 窄版金鑰還在畫面上按返回鈕：先跳出「金鑰還在畫面上」，留下什麼都不動，離開才丟金鑰退回', async () => {
@@ -122,7 +121,7 @@ test('#3186 i-3 窄版金鑰還在畫面上按返回鈕：先跳出「金鑰還�
     assert.equal(s.history.index, 1, '留下：確認那一筆退掉，內頁還在')
     assert.equal(s.nav.sheet, '')
     assert.equal(s.fourthSt.viewing, true)
-    assert.equal(s.m.find('input[aria-label="金鑰"]').value, FAKE_KEY, '留下：金鑰還在')
+    assert.equal(s.m.find('.ad-secret').value, FAKE_KEY, '留下：金鑰還在')
     assert.equal(s.ask.needs(), true)
     assert.equal(s.ctl.back(), true)
     await settle()
@@ -130,7 +129,7 @@ test('#3186 i-3 窄版金鑰還在畫面上按返回鈕：先跳出「金鑰還�
     assertNoEl(s.m, '.m-ops', '離開：抽屜收掉')
     assert.equal(s.fourthSt.viewing, false, '離開：退出內頁')
     assert.equal(s.fourthSt.fourth, null)
-    assertNoEl(s.m, 'input[aria-label="金鑰"]', '離開：金鑰丟掉')
+    assertNoEl(s.m, '.ad-secret', '離開：金鑰丟掉')
     assert.equal(s.ask.needs(), false)
   } finally { s.done() }
 })
@@ -150,13 +149,13 @@ test('#3186 i-3 窄版金鑰還在畫面上按系統返回鍵：歷史補回、�
     assertNoEl(s.m, '.m-ops', '確認開著再按返回鍵＝留下，抽屜收掉')
     assert.equal(s.history.index, 1, '只退掉確認，沒有離開內頁')
     assert.equal(s.fourthSt.viewing, true)
-    assert.equal(s.m.find('input[aria-label="金鑰"]').value, FAKE_KEY)
+    assert.equal(s.m.find('.ad-secret').value, FAKE_KEY)
     s.history.back()
     await settle()
     await s.click(CLOUD_LEAVE_TEXT.leave)
     assert.equal(s.history.index, 0, '離開：真的退掉那一層')
     assert.equal(s.fourthSt.viewing, false)
-    assertNoEl(s.m, 'input[aria-label="金鑰"]')
+    assertNoEl(s.m, '.ad-secret')
   } finally { s.done() }
 })
 
@@ -167,9 +166,9 @@ test('#3186 i-3 窄版金鑰還在畫面上換開別的內頁：也要先問；�
     assert.equal(s.ctl.open(GUIDE_PAGE), true)
     await settle()
     assert.ok(dialog(s), '換開別頁先問')
-    assert.equal(s.fourthSt.fourth.page.kind, 'setting', '問的時候還在雲端頁')
+    assert.equal(s.fourthSt.fourth.page.kind, 'acct', '問的時候還在雲端頁')
     await s.click(CLOUD_LEAVE_TEXT.stay)
-    assert.equal(s.fourthSt.fourth.page.kind, 'setting')
+    assert.equal(s.fourthSt.fourth.page.kind, 'acct')
     assert.equal(s.ctl.open(GUIDE_PAGE), true)
     await settle()
     await s.click(CLOUD_LEAVE_TEXT.leave)
@@ -198,7 +197,6 @@ test('#3186 i-3 接線：核心把確認交給內頁、清單頁掛了抽屜、�
   assert.match(js, /app\.component\('AsnLeaveAsk', AsnLeaveAsk\)/)
   assert.match(js, /narrowLeave, narrowLeaveSt, fourthViewing,/)
   assert.equal(narrowLeaveState().text, CLOUD_LEAVE_TEXT)
-  assert.match(read('../../ui/lib/account/cloud-invite.mjs'), /watch\(created, c => \{ reportKey\?\.\(!!c\) \}\)/)
   assert.match(read('../../ui/pages/list/list.html'), /<settings-panel v-if="narrowSet\.panel" v-bind="narrowSet\.panel" :cloud-key="narrowLeave\.setKey"/)
   const panelSrc = read('../../ui/lib/settings/settings-panel.mjs')
   assert.match(panelSrc, /watch\(\(\) => Boolean\(addSt\.value\?\.secret\), has => props\.cloudKey\?\.\(has\)\)/)
@@ -219,7 +217,7 @@ test('#3186 i-3 窄版金鑰還在畫面上點大分頁、滑動換分頁、開�
     await s.click(CLOUD_LEAVE_TEXT.stay)
     assert.deepEqual(ran, [], '留下：不換')
     assert.equal(s.fourthSt.viewing, true)
-    assert.equal(s.m.find('input[aria-label="金鑰"]').value, FAKE_KEY)
+    assert.equal(s.m.find('.ad-secret').value, FAKE_KEY)
     assert.equal(s.ctl.leave({ run: () => ran.push('go') }), true)
     await settle()
     await s.click(CLOUD_LEAVE_TEXT.leave)
@@ -227,7 +225,7 @@ test('#3186 i-3 窄版金鑰還在畫面上點大分頁、滑動換分頁、開�
     assert.equal(s.fourthSt.viewing, false)
     assertNoEl(s.m, '.m-ops', '只問一次，沒有第二次詢問')
     assert.equal(s.ask.needs(), false)
-    assertNoEl(s.m, 'input[aria-label="金鑰"]')
+    assertNoEl(s.m, '.ad-secret')
   } finally { s.done() }
 })
 
@@ -250,14 +248,14 @@ test('#3186 i-3 窄版金鑰還在畫面上在內頁裡換層（pushLayer）：�
     assert.equal(s.ctl.pushLayer(GUIDE_PAGE), true)
     await settle()
     assert.ok(dialog(s), '換層先問')
-    assert.equal(s.fourthSt.fourth.page.kind, 'setting')
+    assert.equal(s.fourthSt.fourth.page.kind, 'acct')
     await s.click(CLOUD_LEAVE_TEXT.stay)
-    assert.equal(s.fourthSt.fourth.page.kind, 'setting')
+    assert.equal(s.fourthSt.fourth.page.kind, 'acct')
     assert.equal(s.ctl.pushLayer(GUIDE_PAGE), true)
     await settle()
     await s.click(CLOUD_LEAVE_TEXT.leave)
     assert.equal(s.fourthSt.fourth.page.kind, 'guide')
-    assertNoEl(s.m, 'input[aria-label="金鑰"]')
+    assertNoEl(s.m, '.ad-secret')
   } finally { s.done() }
 })
 
@@ -293,17 +291,11 @@ async function wideKey(s) {
   s.wide.value = true
   await settle()
   const root = s.m.find('#wide')
-  const press = async text => {
-    const b = [...root.querySelectorAll('button')].find(x => x.textContent.trim() === text)
-    assert.ok(b, `寬版找不到按鈕「${text}」`)
-    await s.m.trigger(b, 'click')
-    await settle()
-  }
-  await press('邀請雲端代理')
-  await press('建立')
-  assert.equal(root.querySelector('input[aria-label="金鑰"]').value, FAKE_KEY, '寬版金鑰在畫面上')
+  await press(s, '.ad-add-agent', root)
+  await press(s, '.ad-way-password', root)
+  await press(s, '.ad-make', root)
+  assert.equal(root.querySelector('.ad-secret').value, FAKE_KEY, '寬版金鑰在畫面上')
 }
-
 test('#3186 i-3 寬窄雙實例：寬版建了金鑰、窄版沒有金鑰，窄版開外觀與關於都直接做、不跳確認', async () => {
   const s = await shell()
   try {
@@ -331,7 +323,7 @@ test('#3186 i-3 寬窄雙實例：窄版進出雲端代理，不會把寬版金�
     await s.click(CLOUD_LEAVE_TEXT.leave)
     assert.equal(s.ask.needs(), false)
     assert.equal(s.fourthSt.fourth.page.cat, 'look')
-    assert.equal(s.m.find('#wide input[aria-label="金鑰"]').value, FAKE_KEY, '窄版卸載後寬版金鑰還在')
+    assert.equal(s.m.find('#wide .ad-secret').value, FAKE_KEY, '窄版卸載後寬版金鑰還在')
     assert.equal(s.ctl.open(GUIDE_PAGE), true)
     await settle()
     assertNoEl(s.m, '.m-ops', '離開後不再問')

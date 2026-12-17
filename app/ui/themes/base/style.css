@@ -454,7 +454,6 @@ html.frame-native .win{box-shadow:none}
 .settings select,.settings textarea,.settings input:not([type=checkbox]):not([type=radio]):not([type=file]){border-color:var(--line);background:var(--panel);color:var(--fg)}
 .list.settings label.chk input[type=checkbox],.settings input[type=checkbox]{accent-color:var(--accent);background:none}
 .set-card{border-color:var(--line);background:var(--panel-soft)}
-.set-code{border-color:var(--line);background:var(--panel-soft)}
 .hero-page{background:transparent}
 .callview{background:linear-gradient(#f4f9ff,var(--panel-head))}
 .call-top{color:var(--title-fg)}

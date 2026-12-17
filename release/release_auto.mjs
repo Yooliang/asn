@@ -169,6 +169,7 @@ export function realTagCheck({ git, gh, repo = DEFAULT_REPO, lineEnabled = RELEA
     const probe = {
       isAncestorOfMain: () => tagOnAcceptedRef(tag, ancestor, lineEnabled),
       parentOfTag: () => { const r = git(['rev-parse', `${sha}^`]); if (r.status !== 0) throw new Error('no parent'); return r.stdout.trim() },
+      commitOfTag: () => sha,
       lineOf: () => (ancestor('origin/main') ? null : lineProblems(args => { const r = git(args); if (r.status !== 0) throw new Error(String(r.stderr || r.stdout).trim().slice(0, 100)); return r.stdout }, sha, { version: tag.slice(prefix.length) })),
     }
     const ghOut = args => { const r = gh(args); if (r.status !== 0) throw new Error('gh failed'); return r.stdout }
@@ -376,6 +377,7 @@ export function autoReleaseRound(opts, deps, post, { run = autoReleaseOnce } = {
   const speak = r.status === 'merged' || r.status === 'tagged' || r.follow?.status === 'tagged'
   if (speak) post(`自動發版：${r.text}`, lostNotice('結果', r))
   else if (r.status === 'error' && state.last !== r.text) post(`自動發版出錯，之後會再試：${r.text}`, lostNotice('出錯', r))
+  for (const notice of new Set([r.notice, r.follow?.notice].filter(Boolean))) post(`自動發版卡住了：${notice}`, lostNotice('「卡住了」', r))
   state.last = r.status === 'error' ? r.text : ''
   if (r.status === 'blocked' || r.status === 'waiting') {
     if (state.stuckText === r.text) state.stuck += 1

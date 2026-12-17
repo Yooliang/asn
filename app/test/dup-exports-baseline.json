@@ -20,13 +20,6 @@
       "ui/parts/account-card.mjs"
     ]
   },
-  "INVITE_NOTE": {
-    "copies": 2,
-    "files": [
-      "ui/lib/account/cloud-invite.mjs",
-      "ui/lib/rooms/groups.mjs"
-    ]
-  },
   "LOGIN_HOSTS": {
     "copies": 2,
     "files": [

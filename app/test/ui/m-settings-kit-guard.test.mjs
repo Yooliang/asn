@@ -9,10 +9,7 @@ const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/
 const HTML = read('../../ui/pages/list/list.html')
 const SET = read('../../ui/lib/settings/settings-panel.mjs')
 const NARROW_PROFILE = read('../../ui/lib/roster/narrow-profile.mjs')
-const EXPECTED_BUTTONS = 17
-
-const CLOUD_PANEL = read('../../ui/parts/cloud-panel.mjs')
-const CLOUD_STACK = CLOUD_PANEL.slice(CLOUD_PANEL.indexOf('<div v-else class="m-card m-form m-cloud'))
+const EXPECTED_BUTTONS = 3
 
 const buttons = src => [...src.matchAll(/<asn-button([^>]*)>([\s\S]*?)<\/asn-button>/g)].map(m => ({ attrs: m[1], text: m[2], at: m.index }))
 const find = (click, src = SET) => {
@@ -38,24 +35,7 @@ test('#2105 手機設定頁：切得到那一段，沒有 m-btn、沒有裸 <but
   const moved = mountedUpdateButtons(), profile = mountedProfileButtons()
   assert.equal(moved, 2, '「更新」元件真的畫出 2 顆共用按鈕')
   assert.equal(profile, 1, '「個人」元件的手機版面真的畫出 1 顆共用按鈕（登出；搬家前 m.html 裡就是 1 顆）')
-  const cloud = buttons(CLOUD_STACK).length
-  assert.equal(cloud, 14, '「雲端代理」元件的手機樣板有 14 顆共用按鈕（搬家前 m.html 裡就是 14 顆）')
-  assert.ok(!/<button[\s>]/.test(CLOUD_STACK) && !/\bm-btn\b/.test(CLOUD_STACK), '雲端代理元件沒有裸 button、沒有 m-btn')
-  assert.ok(moved + profile + cloud >= EXPECTED_BUTTONS, `共用按鈕至少 ${EXPECTED_BUTTONS} 顆（更新元件 ${moved} 顆＋個人元件 ${profile} 顆＋雲端代理元件 ${cloud} 顆）`)
-})
-
-test('#2105 手機設定頁：雲端邀請三組確認，取消在左、主要在右，同一個動作列', () => {
-  const pairs = [['建立', "$emit('cancel-form')", "$emit('create')"], ['核准', "$emit('cancel-approve')", "$emit('approve')"], ['改名儲存', "$emit('cancel-rename')", "$emit('rename')"]]
-  const S = CLOUD_STACK
-  for (const [name, no, yes] of pairs) {
-    const n = find(no, S), y = find(yes, S)
-    assert.ok(n.at < y.at, `${name}：取消要在主要鈕左邊`)
-    assert.match(n.text, /text\.cancel/, `${name}：取消字樣`)
-    assert.ok(!/level="primary"/.test(n.attrs), `${name}：取消不是主要鈕`)
-    assert.match(y.attrs, /level="primary"/, `${name}：主要鈕`)
-    assert.ok(!S.slice(n.at, y.at).includes('</asn-actions>'), `${name}：兩顆在同一個動作列`)
-    assert.ok(S.lastIndexOf('<asn-actions>', n.at) > S.lastIndexOf('</asn-actions>', n.at), `${name}：取消在動作列裡`)
-  }
+  assert.ok(moved + profile >= EXPECTED_BUTTONS, `共用按鈕至少 ${EXPECTED_BUTTONS} 顆（更新元件 ${moved} 顆＋個人元件 ${profile} 顆）`)
 })
 
 test('#2105 手機設定頁：登出與撤銷是危險鈕，其他不是；文字沒被改', () => {
@@ -71,9 +51,6 @@ test('#2105 手機設定頁：登出與撤銷是危險鈕，其他不是；文�
   try { assert.equal(ml.findAll('button.asn-btn')[0].disabled, true, '登出中變灰') } finally { ml.unmount() }
   assert.match(NARROW_PROFILE, /<asn-profile-panel :layout="LAYOUT"/)
   assert.match(NARROW_PROFILE, /<template #logout><div class="m-logout"><logout-panel [^>]*><\/logout-panel><\/div><\/template>/)
-  assert.match(find("$emit('revoke', r.id)", CLOUD_STACK).attrs, /state="danger"/)
-  for (const click of ["$emit('open-rename', r.id)", "$emit('create')", "$emit('cancel-form')"]) assert.ok(!/state="danger"/.test(find(click, CLOUD_STACK).attrs), `${click} 不該是危險鈕`)
-  assert.equal(find("$emit('revoke', r.id)", CLOUD_STACK).text, '{{ st.confirmId === r.id ? text.revokeSure : text.revoke }}')
 })
 
 test('#2105 手機設備詳情與換新電腦（AsnDeviceDetail／AsnDeviceReplace 的手機版面）：裸按鈕只剩動作列與夥伴列（詳情 4、換新電腦 0）、改名與換新電腦走共用按鈕；m.js 註冊元件', () => {
@@ -89,15 +66,17 @@ test('#2105 手機設備詳情與換新電腦（AsnDeviceDetail／AsnDeviceRepla
   assert.equal(buttons(replaceStack).length, 2, '換新電腦的保留、取代是共用按鈕（#2105）')
 })
 
-test('#2105 手機被擋下與指紋列（AsnPeerBlocked／AsnPeerFingerprint 的手機版面）：裸按鈕數量照搬（3＋1）、沒有共用按鈕；m.js 註冊元件、m.html 不再自己刻', () => {
+test('#2105 手機被擋下與指紋列（AsnPeerBlocked／AsnPeerFingerprint 的手機版面）：共用按鈕 3＋1、沒有裸按鈕與 m-btn；m.js 註冊元件、m.html 不再自己刻', () => {
   const src = read('../../ui/parts/known-peers.mjs')
   const blockedStack = src.slice(src.indexOf('<div class="m-dv-block"'), src.indexOf('export const AsnPeerFingerprint'))
   const fpPart = src.slice(src.indexOf('export const AsnPeerFingerprint'), src.indexOf('export const AsnForgetConfirm'))
   assert.ok(blockedStack.includes('m-dv-confirm') && fpPart.includes('m-dv-fprow'), '前提：切得到手機版面')
   const raw = s => (s.match(/<button[\s>]/g) ?? []).length
-  assert.equal(raw(blockedStack), 3, '重新認這台、確認中的取消與確定')
-  assert.equal(raw(fpPart), 1, '確認指紋')
-  assert.equal(buttons(blockedStack).length + buttons(fpPart).length, 0, '手機版面沒有共用按鈕（#2105 另案換）')
+  assert.equal(raw(blockedStack) + raw(fpPart), 0, '手機版面沒有裸按鈕')
+  assert.equal(buttons(blockedStack).length, 3, '重新認這台、確認中的取消與確定')
+  assert.equal(buttons(fpPart).length, 1, '確認指紋')
+  assert.ok(!/\bm-btn\b/.test(blockedStack + fpPart), '沒有舊 m-btn')
+  assert.match(find("$emit('yes')", blockedStack).attrs, /state="danger"/)
   assert.equal((HTML.match(/m-dv-block|m-dv-fprow/g) ?? []).length, 0, 'list.html 不自己刻被擋下與指紋列的樣板')
 })
 
