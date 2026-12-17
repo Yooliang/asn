@@ -221,8 +221,10 @@ impl PartnerOps {
         if !super::procscan::is_pi_process(&me.name, &args) {
             return failed("找不到原本那個 pi 視窗（名單可能過期了），所以沒有接手");
         }
+        if super::procscan::runs_in_background(&me.name, &args) || os.stdin_on_terminal(pid) == Some(false) {
+            return failed("這個 pi 是在背景跑的，沒有人在終端機操作它，不能接手；原本的 pi 沒有動。要讓 ASN 管理，請在終端機直接開 pi（不加 -p 或 --mode）再按接手");
+        }
         let cwd = os.cwd(pid);
-        // 同一個資料夾裡別的 pi（不含它自己）：有就無法確定是哪一段對話
         let others = table.iter().filter(|p| p.pid != pid && os.cwd(p.pid).is_some_and(|c| Some(&c) == cwd.as_ref()) && super::procscan::is_pi_process(&p.name, &pa::split_cmdline(&os.cmdline(p.pid).unwrap_or_default()))).count();
         let facts = pa::Facts { args: &args, cwd: cwd.as_deref(), started_ms: os.started_ms(pid), others_same_cwd: others };
         let files = pa::list_session_files(&pa::sessions_dir(&self.env.pi_agent_dir()));

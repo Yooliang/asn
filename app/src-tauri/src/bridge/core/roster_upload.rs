@@ -112,7 +112,13 @@ impl Core {
             None => (Value::Null, None),
         };
         let registered = super::procscan::registered_pids(&self.roster);
-        let (mut procs, snap) = tokio::task::spawn_blocking(move || (super::procscan::scan_system_excluding(&registered), crate::launch::console::window_snapshot())).await.unwrap_or_default();
+        let (mut procs, snap) = tokio::task::spawn_blocking(move || {
+            let mut procs = super::procscan::scan_system_excluding(&registered);
+            super::procscan::mark_unattended(&mut procs, &|pid| super::procscan::stdin_on_terminal(std::path::Path::new("/proc"), pid));
+            (procs, crate::launch::console::window_snapshot())
+        })
+        .await
+        .unwrap_or_default();
         roster::apply_hidden(&mut self.roster, &snap);
         crate::launch::console::reveal_stranded_windows(&self.roster, &snap);
         crate::quota_readers::note_agy_roster(&self.roster, now as i64);
