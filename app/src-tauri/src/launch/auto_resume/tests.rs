@@ -595,8 +595,7 @@ fn 隱藏視窗沒上線_把它顯示出來並明講_沒顯示成功也要告訴
     let st2 = run(vec![hidden("丙")], &f2);
     assert_eq!(*f2.revealed.borrow(), ["丙"]);
     assert_eq!(st2.failed[0].reason, NOT_SEEN_HIDDEN);
-    assert!(st2.failed[0].reason.contains("前台"));
-    // 隱藏但順利上線：不碰它
+    assert!(st2.failed[0].reason.contains("按「終端」"));
     let f3 = Fake::new();
     let st3 = run(vec![hidden("丁")], &f3);
     assert_eq!(st3.resumed, ["丁"]);

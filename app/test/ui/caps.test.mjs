@@ -9,12 +9,12 @@ import { capsWeb } from '../../ui/shells/caps-web.mjs'
 import { CAT_NEEDS, ITEM_NEEDS, catsFor, isRegistered, missingCatNeeds, settingNeeds } from '../../ui/lib/settings/setting-needs.mjs'
 import { SETTING_CATS } from '../../ui/lib/settings/settings-cats.mjs'
 import { MOBILE_SETTING_KEYS } from '../../ui/lib/mobile/mobile-settings.mjs'
-import { confirmViewer, confirmWithToken, scanFingerprint } from '../../ui/lib/mobile/mobile-confirm.mjs'
+import { confirmViewer, confirmWithToken } from '../../ui/lib/mobile/mobile-confirm.mjs'
 import { normalizeQr } from '../../ui/lib/device/fp-qr.mjs'
 import { bindShellEvents } from '../../ui/lib/mobile/shell-events.mjs'
 import { createEventHub } from '../../ui/lib/core/event-hub.mjs'
 
-const NAMES = ['tray', 'desktopWindow', 'autostart', 'guard', 'bridge', 'localSpeech', 'readAloud', 'hostAgents', 'claudeLocalLogs', 'push', 'shellSelfUpdate', 'vibrate', 'desktopToast', 'quotaReader', 'taskManager', 'biometric', 'qrShow', 'qrScan']
+const NAMES = ['tray', 'desktopWindow', 'autostart', 'guard', 'bridge', 'localSpeech', 'readAloud', 'hostAgents', 'claudeLocalLogs', 'push', 'shellSelfUpdate', 'vibrate', 'desktopToast', 'quotaReader', 'taskManager', 'biometric', 'qrShow']
 const catKeys = SETTING_CATS.map(c => c.key)
 const src = f => readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
 
@@ -81,7 +81,6 @@ test('電腦的設定類別由 caps-desktop 算出來，等於電腦的 12 類�
   assert.deepEqual(catsFor(capsWeb, catKeys).filter(k => settingNeeds(`cat.${k}`).length), [], '網頁沒有任何能力，需要能力的類別都不該出現')
 })
 
-// #2627：biometric／qrShow／qrScan 每個殼的值，以及值的依據（現有程式真的做得到、或真的沒有）
 const FP = 'a'.repeat(64)
 const fakeWin = (methods) => {
   const calls = []
@@ -93,26 +92,25 @@ const fakeWin = (methods) => {
 }
 const QR21 = { size: 21, rows: Array.from({ length: 21 }, () => '0'.repeat(21)) }
 
-test('biometric／qrShow／qrScan 三項在三個殼的值', () => {
-  assert.deepEqual([capsAndroid.biometric, capsAndroid.qrShow, capsAndroid.qrScan], [true, false, true])
-  assert.deepEqual([capsDesktop.biometric, capsDesktop.qrShow, capsDesktop.qrScan], [false, true, false])
-  assert.deepEqual([capsWeb.biometric, capsWeb.qrShow, capsWeb.qrScan], [false, false, false])
+test('biometric／qrShow 在三個殼的值；手機沒有掃 QR Code 這一項', () => {
+  assert.deepEqual([capsAndroid.biometric, capsAndroid.qrShow], [true, false])
+  assert.deepEqual([capsDesktop.biometric, capsDesktop.qrShow], [false, true])
+  assert.deepEqual([capsWeb.biometric, capsWeb.qrShow], [false, false])
+  for (const c of [capsAndroid, capsDesktop, capsWeb]) assert.equal('qrScan' in c, false)
 })
 
-test('手機 biometric／qrScan 為 true 的依據：外殼有這幾個方法時，現有函式真的呼叫到外殼並回 ok', async () => {
-  const { win, calls } = fakeWin(['confirmViewer', 'confirmWithToken', 'scanFingerprint'])
+test('手機 biometric 為 true 的依據：外殼有這幾個方法時，現有函式真的呼叫到外殼並回 ok', async () => {
+  const { win, calls } = fakeWin(['confirmViewer', 'confirmWithToken'])
   assert.equal(await confirmViewer(win), 'ok')
   assert.equal(await confirmWithToken(FP, win), 'ok')
-  assert.equal(await scanFingerprint(FP, win), 'ok')
-  assert.deepEqual(calls, ['confirmViewer', 'confirmWithToken', 'scanFingerprint'])
-  assert.equal(capsAndroid.biometric && capsAndroid.qrScan, true)
+  assert.deepEqual(calls, ['confirmViewer', 'confirmWithToken'])
+  assert.equal(capsAndroid.biometric, true)
 })
 
-test('電腦與網頁 biometric／qrScan 為 false 的依據：沒有安卓外殼時一律 cancel，不可能通過', async () => {
+test('電腦與網頁 biometric 為 false 的依據：沒有安卓外殼時一律 cancel，不可能通過', async () => {
   assert.equal(await confirmViewer({}), 'cancel')
   assert.equal(await confirmWithToken(FP, {}), 'cancel')
-  assert.equal(await scanFingerprint(FP, {}), 'cancel')
-  for (const c of [capsDesktop, capsWeb]) assert.equal(c.biometric || c.qrScan, false)
+  for (const c of [capsDesktop, capsWeb]) assert.equal(c.biometric, false)
 })
 
 test('qrShow 的依據：畫 QR 的資料驗證在，只有電腦的 panel.js 用，手機 m.js 不畫 QR', () => {

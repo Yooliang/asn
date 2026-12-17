@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 import { MODEL_CATALOG } from '../../ui/lib/launch/model-catalog.mjs'
-import { BUDDY_CONSOLE_LABEL, CONSOLE_QUERY_TIMEOUT_MS, buddyConsoleItem, consoleReq, consoleToggleLabel, withTimeout,launchDeviceRows, launchDisableReason, remoteModelRows, showDisplayModeChoice, foregroundOnlyProfile } from '../../ui/lib/partner/partner-launch-ui.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { CONSOLE_QUERY_TIMEOUT_MS, withTimeout, launchDeviceRows, launchDisableReason, remoteModelRows, foregroundOnlyProfile } from '../../ui/lib/partner/partner-launch-ui.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { localLaunchRequest } from '../../ui/lib/launch/auto-run.mjs'
 
 test('設備選單：本機排第一', () => {
   const rows = launchDeviceRows(
@@ -18,33 +19,14 @@ test('無法開啟時有繁中原因', () => {
   assert.equal(launchDisableReason('H', { selfNode: 'H', partnerModels: [{ installed: true }], remoteLaunchers: {} }), '')
 })
 
-test('主控台選單文字顯示相反狀態', () => {
-  assert.equal(consoleToggleLabel(true), '切到背景')
-  assert.equal(consoleToggleLabel(false), '叫回前台')
-})
-
-test('右鍵選單的「背景／前台切換」：文字固定不隨狀態改字，檢查中或切不了就反灰，查到才可按', () => {
-  assert.equal(BUDDY_CONSOLE_LABEL, '背景／前台切換')
-  for (const state of ['checking', 'none']) assert.equal(buddyConsoleItem(state).label, '背景／前台切換', state)
-  for (const state of ['checking', 'none']) assert.equal(buddyConsoleItem(state).disabled, true, state)
-  assert.deepEqual(buddyConsoleItem('toggle'), { label: '背景／前台切換', disabled: false, tip: '' })
-  assert.ok(!/無法切換|檢查中|切到背景|叫回前台/.test(JSON.stringify(['checking', 'none', 'toggle'].map(x => buddyConsoleItem(x).label))), '文字不隨狀態改字')
-  // 反灰時滑鼠提示要說明原因：Rust 回的原因原樣顯示，沒有就用預設說明
-  const why = '這個視窗開在 Windows Terminal 的分頁裡，不能切換'
-  assert.equal(buddyConsoleItem('none', why).tip, why)
-  assert.match(buddyConsoleItem('none').tip, /找不到/)
-  assert.equal(buddyConsoleItem('toggle', why).tip, '', '能按的時候不放提示')
-  assert.match(jsSource('ui/pages/list/list.js'), /label: s\[1\]\.label === WINDOW_LABEL\.acp \? WINDOW_LABEL\.acp : BUDDY_CONSOLE_LABEL/, '右鍵的字固定（ACP 工作者寫 ACP 模式）')
-})
-
-test('名單右鍵選單的固定項目不依賴查詢結果，而且查詢有逾時', () => {
+test('#4973 名單右鍵與開新夥伴框沒有前台／背景', () => {
   const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8')
   const menu = html.slice(html.indexOf('class="av-menu buddy-menu"'), html.indexOf('class="av-menu launch-picker"'))
   const openChat = menu.split('\n').find(l => l.includes('開啟對話'))
   assert.ok(openChat && !/v-if/.test(openChat), '「開啟對話」是固定項目，不能掛 v-if')
-  assert.ok(!/<ul[^>]*v-if=[^>]*buddyConsole/.test(menu), '選單本身不能等主控台查詢')
-  const js = jsSource('ui/pages/list/list.js')
-  assert.match(js, /withTimeout\(partnerConsoleApi\?\.partnerConsoleQuery\(/, '查詢要包 withTimeout')
+  assert.doesNotMatch(html, /buddy-why-console|toggleBuddyConsole|partner-display|顯示方式|前台|背景運行/)
+  const request = localLaunchRequest({ run: 'term', profile: 'claude' }, { name: 'a', cwd: 'x' })
+  assert.equal('display' in request, false, '開新夥伴不再送顯示方式')
 })
 
 test('查詢逾時或失敗都回 null，不卡住', async () => {
@@ -54,11 +36,6 @@ test('查詢逾時或失敗都回 null，不卡住', async () => {
   assert.equal(await withTimeout(Promise.reject(new Error('x')), 500), null)
   assert.deepEqual(await withTimeout(Promise.resolve({ ok: 1 }), 500), { ok: 1 })
   assert.ok(CONSOLE_QUERY_TIMEOUT_MS <= 2000)
-})
-
-test('背景選項只給互動視窗 profile', () => {
-  assert.equal(showDisplayModeChoice('claude'), true)
-  assert.equal(showDisplayModeChoice('gemini'), false)
 })
 
 test('別台設備的模型列：用它回報的 profile 與標籤，不看本機偵測；沒有回報就是空的', () => {
@@ -77,49 +54,24 @@ test('開新夥伴對話框：模型列依設備切換（本機偵測／別台�
   assert.match(js, /void refreshLaunchers\(\)\.then\(/)
 })
 
-test('右鍵選單反灰時把原因接到滑鼠提示（list.js 存 reason、list.html 綁 title）', () => {
-  const js = jsSource('ui/pages/list/list.js')
-  assert.match(js, /buddyConsole\.reason = String\(q\?\.reason/)
-  assert.match(js, /barSlots\(c, \{ selfNode: info\.node, api: true, wake: false, console: buddyConsole,/, '原因由 barSlots 從 buddyConsole（state、reason）算出')
-})
-
-test('主控台查詢請求帶明確欄位（引擎、名字、條目種類、選填 pid），不從顯示名解析', () => {
-  assert.deepEqual(consoleReq({ agent: '擁有者', engine: 'claude' }, 'claude'), { engine: 'claude', name: '擁有者' })
-  assert.deepEqual(consoleReq({ agent: 'grok #4321（前景）', entryKind: 'process' }, 'grok'), { engine: 'grok', name: 'grok #4321（前景）', kind: 'process' })
-  assert.deepEqual(consoleReq({ nick: '甲', entryKind: 'process', pid: 77 }, 'codex'), { engine: 'codex', name: '甲', kind: 'process', pid: 77 })
-  assert.equal('pid' in consoleReq({ agent: 'x', pid: 'abc' }, 'pi'), false, '壞的 pid 不送')
-  const code = 'p_0123456789abcdef0123'
-  assert.deepEqual(consoleReq({ agent: '擁有者', partnerId: code }, 'claude'), { engine: 'claude', name: '擁有者', partner_id: code }, '認人用名單帶的夥伴代號')
-  const js =jsSource('ui/pages/list/list.js')
-  assert.ok(!/c\.engine === 'acp'/.test(js.slice(js.indexOf('async function openBuddyMenu'), js.indexOf('async function toggleBuddyConsole'))), 'ACP 工作者也要查，才拿得到沒有終端機視窗的原因')
-  assert.match(js, /partnerConsoleSet\(\{ \.\.\.consoleReq\(c, eng\)/)
-})
-
-test('pi 是互動式：只能前台，不給背景選項；其他模型的顯示方式照舊', () => {
-  assert.equal(showDisplayModeChoice('pi'), false)
+test('pi 是互動式：第一句話交給啟動端，說明不提前台', () => {
   assert.equal(foregroundOnlyProfile('pi'), true)
   for (const id of ['claude', 'codex', 'gemini', 'grok']) assert.equal(foregroundOnlyProfile(id), false, id)
-  assert.equal(showDisplayModeChoice('claude'), true)
-  assert.equal(showDisplayModeChoice('codex'), true)
   const pi = MODEL_CATALOG.find(m => m.profileId === 'pi')
   assert.equal(pi.mode, 'window', 'pi 的 mode 保持 window')
-  assert.doesNotMatch(pi.modeLabel, /尚在擴充|手動/, '拿掉過時的說明')
-  assert.match(pi.modeLabel, /前台/)
+  assert.doesNotMatch(pi.modeLabel, /尚在擴充|手動|前台/)
 })
 
-test('開新夥伴對話框：選 pi 不動使用者的顯示方式偏好、第一句話交給啟動端', () => {
+test('開新夥伴對話框：第一句話交給啟動端', () => {
   const js = jsSource('ui/pages/list/list.js')
-  assert.match(js, /foregroundOnlyProfile\(partnerDlg\.profile\)/, '送出時依 pi 限制強制前台')
-  assert.match(js, /localLaunchRequest\(dlgAuto\.value, \{ name: partnerDlg\.name, cwd: partnerDlg\.cwd, display, firstMessage: partnerDlg\.firstMessage, foregroundOnly,/, '送出內容由 localLaunchRequest 組')
-  assert.match(js, /if \(partnerShowDisplay\.value && !partnerDisplayDisabled\.value\) \{[^}]*launchPrefs\.launchDisplay/, '只有看得到顯示方式且沒反灰時才記偏好')
-  assert.match(js, /foregroundOnlyProfile\(m\.profileId\) \? 'foreground'/, '選 pi 時預設前台')
+  assert.match(js, /foregroundOnlyProfile\(partnerDlg\.profile\)/)
+  assert.match(js, /localLaunchRequest\(dlgAuto\.value, \{ name: partnerDlg\.name, cwd: partnerDlg\.cwd, firstMessage: partnerDlg\.firstMessage, foregroundOnly,/, '送出內容由 localLaunchRequest 組')
 })
 
 test('別台回報的清單：目錄外的背景設定用回報的模式；Grok、pi 沿用目錄', () => {
   const rows = remoteModelRows({ profiles: [{ id: 'grok', label: 'Grok（背景運行、內建通道）', engine: 'acp', mode: 'background' }, { id: 'pi', label: 'pi（互動視窗）', engine: 'pi', mode: 'window' }, { id: 'mybg', label: '自訂', mode: 'background' }, { id: 'mywin', label: '舊版' }], cwd_allow: ['x'] })
   assert.deepEqual(rows.map(r => [r.profileId, r.mode]), [['grok', 'background'], ['pi', 'window'], ['mybg', 'background'], ['mywin', 'window']])
   assert.equal(rows[2].modeLabel, '用 acp通道，沒有畫面')
-  assert.equal(showDisplayModeChoice('grok'), false, '背景夥伴沒有前台／背景可選')
   assert.equal(foregroundOnlyProfile('pi'), true)
 })
 

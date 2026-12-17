@@ -85,7 +85,7 @@ const FLOWS = {
   if (low.length) return bad('窄版框裡的按鈕要用共用按鈕的手機高度（40）：' + low.join('、'));`,
   term: `
   if (!await until(box)) return bad('對話裡沒有出框');
-  const term = await until(() => [...document.querySelectorAll('.chatpane .actionbar .abtn')].find(x => shown(x) && x.getAttribute('aria-label') === '終端' && !x.disabled));
+  const term = await until(() => [...document.querySelectorAll('.chatpane .actionbar .abtn')].find(x => shown(x) && x.getAttribute('aria-label') === '終端' && x.getAttribute('aria-disabled') !== 'true'));
   if (!term) return bad('按鈕列沒有「終端」');
   term.click();
   if (!await until(() => !box())) return bad('看終端時框還在');`,

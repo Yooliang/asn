@@ -15,11 +15,7 @@ const MACH = machinesByNode({ machines: [{ node: 'H', launcher: { profiles: [{ i
 const ctx = { machines: MACH, loaded: true, signedIn: true, phone: true, asn: { H: [{ window_name: 'H-ASN' }] } }
 const deskCtx = { machines: MACH, loaded: true, signedIn: true, asn: { H: [{ window_name: 'H-ASN' }] } }
 const W = (agent, extra = {}) => ({ id: fid('H', agent), node: 'H', partnerId: PID('H', agent), agent, nick: agent, status: 'online', engine: 'claude', kind: 'claude', device: '設備H', ...extra })
-// 真實名單裡「沒有夥伴代號、卻列在畫面上」的只有兩種（buildFriends 會把在線、非程序條目、沒有合法代號的列丟掉，只進 skipped）：
-// 1. 電腦版名單的「啟動中」暫時列（pendingFriend 產生，還沒有代號；只在電腦版名單，手機名單沒有這種列）；
-// 2. 沒帶 kind、名字是程序名樣子、引擎 claude 或 pi 的舊程序名條目（以程序編號為鍵；手機只有這一種）。手機的主要保護是電腦端退回句＋NO_RETRY_HEADS。
-// FRESH 用第 1 種真的產生器；LEGACY 用真的名單資料丟進 buildFriends 得到第 2 種
-const FRESH = (extra = {}) => ({ ...pendingFriend({ node: 'H', device: '設備H', name: '新視窗', profileId: 'claude', mode: 'new', launchDisplay: 'foreground', t0: 1 }), ...extra })
+const FRESH = (extra = {}) => ({ ...pendingFriend({ node: 'H', device: '設備H', name: '新視窗', profileId: 'claude', mode: 'new', t0: 1 }), ...extra })
 const MEMBERS = agents => [{ id: 'H', name: '設備H', agents }]
 const LEGACY = () => buildFriends(MEMBERS([{ name: 'codex #301（前景）', online: true, engine: 'claude' }]), { selfNode: 'P', selfName: '' })[0]
 

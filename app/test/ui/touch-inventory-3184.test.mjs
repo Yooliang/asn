@@ -108,7 +108,7 @@ test('#3184 分類前提：actionbar 五格 reason 與 device-list 寬版拖曳�
 
 test('#3184 變灰說明前提：夥伴與群組選單、任務停止鈕的原因都有可見小字', () => {
   const list = fs.readFileSync(path.join(root, 'ui', 'pages', 'list', 'list.html'), 'utf8')
-  for (const title of ['buddyModelItem.reason', 'buddyModelWhy', 'buddyPin.why', 'buddySlots.window.reason', 'it.reason', 'roomPin.why']) {
+  for (const title of ['buddyModelItem.reason', 'buddyModelWhy', 'buddyPin.why', 'it.reason', 'roomPin.why']) {
     const line = list.split('\n').find(l => l.includes(`:title="${title}"`))
     assert.ok(line, `list.html 要有 title=${title} 那一列`)
     assert.ok(line.includes('class="asn-why"'), `list.html ${title} 的原因要有可見小字 asn-why`)

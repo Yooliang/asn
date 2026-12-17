@@ -117,7 +117,7 @@ pub(crate) fn pi_cwd(cwd: &Path) -> PathBuf {
 pub(crate) fn open_pi_real(name: &str, command: &str, args: &[String], cwd: &Path, hidden: bool, env: &[(String, String)]) -> Result<PiOpened, String> {
     let cwd = &pi_cwd(cwd);
     let host = host();
-    let r = open_pi_gated(super::win_term::wezterm_windows(), host.as_deref(), super::config::child_env(), command, args, cwd, hidden, env, &|| super::local::start_console_window_env(name, command, args, cwd, hidden, env))?;
+    let r = open_pi_gated(super::win_term::wezterm_windows(), host.as_deref(), super::config::child_env(), command, args, cwd, hidden, env, &|| super::local::start_console_window_env(name, command, args, cwd, false, env))?;
     if let Some(n) = r.note {
         super::term::view_log(&format!("經 pi 開「{name}」：{n}"));
     }

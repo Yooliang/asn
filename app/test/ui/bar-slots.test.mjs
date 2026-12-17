@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { BAR_KEYS, TASKS_WHY, barSlots, modelViaPartnerOp } from '../../ui/lib/chat/actionbar.mjs'
+import { BAR_KEYS, NO_TERM_WHY, TASKS_WHY, barSlots, modelViaPartnerOp } from '../../ui/lib/chat/actionbar.mjs'
 import { WHY_MAX, briefWhy } from '../../ui/lib/partner/partner-menu.mjs'
 import { REASON } from '../../ui/lib/partner/partner-ops.mjs'
 import { canOfferSubagents } from '../../ui/lib/tasks/subagents.mjs'; import { jsSource } from '../helpers/js-module.mjs'
@@ -10,14 +10,14 @@ import { canOfferSubagents } from '../../ui/lib/tasks/subagents.mjs'; import { j
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
 const F = (o = {}) => ({ id: 'H/a', partnerId: 'p_00000000000000000004', node: 'H', agent: 'a', nick: 'a', status: 'idle', engine: 'claude', ...o })
 const ops = { loaded: true, signedIn: true, machines: { H: { online: true, launcher: { profiles: [] } } } }
-const CTX = { selfNode: 'H', api: true, callable: true, console: { state: 'toggle', visible: true }, subagents: true, tasks: true, ops, manageCount: 5 }
+const CTX = { selfNode: 'H', api: true, callable: true, subagents: true, tasks: true, ops, manageCount: 5 }
 const view = (f, ctx = CTX) => Object.fromEntries(barSlots(f, ctx).map(s => [s.key, s]))
 const oks = (f, ctx = CTX) => barSlots(f, ctx).map(s => s.ok)
 
 test('固定 6 格、順序不變；任何夥伴都 6 格；反灰一定有原因、能用一定沒有；原因 20 字內', () => {
   const kinds = [F(), F({ status: 'offline' }), F({ engine: 'gemini' }), F({ engine: 'grok' }), F({ engine: 'pi' }), F({ receivable: false }), F({ entryKind: 'process', engine: 'pi' }), F({ pending: true }), F({ node: 'W' }), F({ engine: 'codex' }), null]
   for (const f of kinds) {
-    for (const ctx of [CTX, {}, { ...CTX, console: { state: 'checking' } }, { ...CTX, ops: { signedIn: false } }]) {
+    for (const ctx of [CTX, {}, { ...CTX, ops: { signedIn: false } }]) {
       const s = barSlots(f, ctx)
       assert.deepEqual(s.map(x => x.key), BAR_KEYS, JSON.stringify(f))
       for (const x of s) {
@@ -30,14 +30,12 @@ test('固定 6 格、順序不變；任何夥伴都 6 格；反灰一定有原�
   assert.deepEqual(BAR_KEYS, ['call', 'window', 'model', 'subs', 'tasks', 'manage'])
 })
 
-test('閒置的本機 Claude：沒有背景工作時工作項目反灰，其餘全部可按；第 2 格依視窗狀態寫後台隱藏／前台顯示', () => {
-  assert.deepEqual(oks(F()), [true, true, true, true, false, true])
+test('閒置的本機 Claude：沒有背景工作時工作項目反灰；第 2 格看得到終端是可按的「終端」，看不到是反灰的「終端」', () => {
+  const ready = { ...CTX, term: true }
+  assert.deepEqual(oks(F(), ready), [true, true, true, true, false, true])
   assert.deepEqual([view(F()).tasks.reason, view(F()).tasks.count], [TASKS_WHY.none, 0])
-  assert.equal(view(F()).window.label, '後台隱藏')
-  assert.equal(view(F(), { ...CTX, console: { state: 'toggle', visible: false } }).window.label, '前台顯示')
-  const checking = view(F(), { ...CTX, console: { state: 'checking' } }).window
-  assert.deepEqual([checking.ok, checking.label, checking.reason], [false, '前台／後台', '檢查中…'])
-  assert.equal(view(F(), { ...CTX, console: { state: 'none', reason: '' } }).window.reason, '找不到這個夥伴的視窗')
+  assert.deepEqual([view(F(), ready).window.label, view(F(), ready).window.term], ['終端', true])
+  assert.deepEqual([view(F()).window.label, view(F()).window.ok, view(F()).window.reason], ['終端', false, NO_TERM_WHY])
   assert.equal(view(F(), { ...CTX, manageCount: 0 }).manage.ok, false, '管理選單沒有項目就反灰')
   assert.equal(view(F(), { ...CTX, callable: false }).call.reason, '這個畫面沒有語音功能')
 })
@@ -48,7 +46,6 @@ test('離線的 Claude：第 2 格變「喚醒」可按；通話、切換模型�
   assert.equal(v.call.reason, '夥伴離線，不能通話')
   assert.deepEqual([v.window.label, v.window.wake], ['喚醒', true])
   for (const k of ['model', 'subs']) assert.equal(v[k].reason, '夥伴離線，要先喚醒', k)
-  assert.equal(view(F({ status: 'offline' }), { ...CTX, wake: false }).window.reason, '夥伴離線，要先喚醒', '右鍵（wake:false）照舊反灰')
 })
 
 test('ACP 工作者（名單上 engine 是 gemini／grok）：第 2 格「ACP 模式」反灰；切換模型可按（照右鍵 menuItems）；子代理不適用', () => {
@@ -62,7 +59,7 @@ test('ACP 工作者（名單上 engine 是 gemini／grok）：第 2 格「ACP �
   }
   assert.equal(view(F({ engine: 'gemini', status: 'offline' })).model.reason, '工作者已離線')
   assert.equal(view(F({ engine: 'gemini' }), { ...CTX, ops: { signedIn: false } }).model.ok, false, '沒登入就跟右鍵一樣反灰')
-  assert.equal(view(F({ engine: 'grok', kind: 'grok', node: 'G' })).window.label, '前台／後台', '雲端代理不是 ACP')
+  assert.equal(view(F({ engine: 'grok', kind: 'grok', node: 'G' })).window.label, '終端', '雲端代理不是 ACP')
 })
 
 test('pi 視窗：切換模型可按（向 pi 查清單）、子代理不適用；別台電腦的 pi 照右鍵規則', () => {
@@ -70,7 +67,7 @@ test('pi 視窗：切換模型可按（向 pi 查清單）、子代理不適用�
   assert.equal(v.model.ok, true)
   assert.equal(modelViaPartnerOp(F({ engine: 'pi' })), true)
   assert.equal(v.subs.reason, '只有 Claude 有子代理')
-  assert.equal(v.window.label, '後台隱藏', 'pi 有視窗，照前台／後台')
+  assert.equal(v.window.label, '終端', 'pi 照一般夥伴放「終端」')
   assert.equal(modelViaPartnerOp(F()), false, 'Claude 用型號選單')
 })
 
@@ -90,7 +87,7 @@ test('別台電腦、沒有 transport、沒選到夥伴', () => {
   for (const k of ['window', 'subs']) assert.equal(w[k].reason, '視窗在另一台電腦上', k)
   assert.equal(w.model.reason, '視窗在另一台電腦上')
   const noApi = view(F(), { ...CTX, api: false })
-  assert.equal(noApi.window.reason, '這個畫面不能切換視窗')
+  assert.equal(noApi.window.reason, NO_TERM_WHY)
   assert.equal(noApi.model.reason, '這個畫面不能切換模型')
   assert.ok(barSlots(null).every(s => !s.ok && s.reason === '沒有選到夥伴'))
 })
@@ -113,9 +110,9 @@ test('長原因縮成 20 字內：認得的換短說法，其餘截斷', () => {
   for (const r of Object.values(REASON)) assert.ok(briefWhy(r).length <= WHY_MAX, r)
 })
 
-test('接線：名單右鍵用 barSlots 的第 2、3 格與 partnerMenuItems；ACP／pi 的切換模型開夥伴管理對話框', () => {
+test('接線：名單右鍵用 barSlots 的第 3 格與 partnerMenuItems；ACP／pi 的切換模型開夥伴管理對話框', () => {
   const js = jsSource('ui/pages/list/list.js'), html = read('ui/pages/list/list.html'), bar = read('ui/lib/chat/actionbar.mjs')
-  assert.match(js, /const s = barSlots\(c, \{ selfNode: info\.node, api: true, wake: false, console: buddyConsole, ops: buddyOpsCtx\.value, modelQuery: buddyModel\.show \? buddyModel : null \}\)/)
+  assert.match(js, /const s = barSlots\(c, \{ selfNode: info\.node, api: true, ops: buddyOpsCtx\.value, modelQuery: buddyModel\.show \? buddyModel : null \}\)/)
   assert.doesNotMatch(js, /it\.key === 'adopt'/, '#1557：右鍵沒有納入管理（搬到工作管理員）')
   assert.doesNotMatch(bar + js + read('ui/lib/launch/model-switch.mjs') + read('ui/lib/tasks/subagents.mjs'), /friend\.engine === 'acp'|c\.engine === 'acp'/, 'ACP 一律看 partnerEngine')
 })

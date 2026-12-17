@@ -14,7 +14,6 @@
   "空狀態：class:empty（ui/pages/list/list.html）": 2,
   "空狀態：class:gs-empty（ui/lib/rooms/group-sheet.mjs）": 2,
   "載入中：class:att-spin（ui/lib/photo/att-photo.mjs）": 1,
-  "載入中：class:m-fps-spin（ui/parts/known-peers.mjs）": 1,
   "載入中：class:m-rl-spin（ui/parts/relogin-drawer.mjs）": 1,
   "載入中：class:term-view-loading（ui/lib/term/term-view.mjs）": 2,
   "載入中：text:不是「正在讀取…」的寫法（ui/lib/account/account-quota.mjs）": 1,

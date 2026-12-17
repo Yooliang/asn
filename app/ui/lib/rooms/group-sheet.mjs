@@ -1,4 +1,4 @@
-import { INVITE_NOTE, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, aiRowInfo } from './groups.mjs'
+import { INVITE_INPUT_HINT, INVITE_NOTE, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, aiRowInfo } from './groups.mjs'
 import { AsnActions, AsnButton, AsnHelp, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { AsnDialog } from '../core/dialog.mjs'
 
@@ -18,7 +18,7 @@ export const GroupSheet = {
     watch(() => [s.view, s.focusAdd], ([view, focusAdd]) => {
       if (view === 'manage' && focusAdd) nextTick(() => addHead.value?.scrollIntoView({ block: 'start' }))
     })
-    return { s, title, fmtTime, onSeed, addHead, aiRowInfo, INVITE_NOTE, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX }
+    return { s, title, fmtTime, onSeed, addHead, aiRowInfo, INVITE_INPUT_HINT, INVITE_NOTE, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX }
   },
   template: `
 <asn-dialog v-if="s.view" class="gs-panel" :title="title" @close="flow.close()">
@@ -57,17 +57,17 @@ export const GroupSheet = {
           <asn-note v-else-if="s.target && s.target.type === 'friend' && s.seed > 0">這段對話在這台裝置上沒有可預覽的內容（對方看到的是雲端上最近的紀錄）。</asn-note>
         </template>
         <template v-else-if="s.step === 'link' && s.link">
-          <p class="gs-lead">把這個連結傳給要邀請的人：</p>
-          <input class="gs-input gs-link" readonly :value="s.link.link" aria-label="邀請連結" @focus="$event.target.select()">
-          <asn-note><b>{{ INVITE_NOTE }}</b>用掉就失效。<template v-if="s.link.expiresAt">到期：{{ fmtTime(s.link.expiresAt) }}。</template>也可以直接傳邀請碼：<code class="gs-code">{{ s.link.code }}</code></asn-note>
+          <p class="gs-lead">把這個{{ s.link.shareWhat }}傳給要邀請的人：</p>
+          <input class="gs-input gs-link" readonly :value="s.link.share" :aria-label="'邀請' + (s.link.link ? '連結' : '碼')" @focus="$event.target.select()">
+          <asn-note><b>{{ INVITE_NOTE }}</b>用掉就失效。<template v-if="s.link.expiresAt">到期：{{ fmtTime(s.link.expiresAt) }}。</template><template v-if="s.link.link">也可以直接傳邀請碼：<code class="gs-code">{{ s.link.code }}</code></template></asn-note>
         </template>
-        <p class="gs-lead" v-else-if="s.step === 'revoked'">邀請已撤銷，這個連結不能再用了。</p>
+        <p class="gs-lead" v-else-if="s.step === 'revoked'">邀請已撤銷，這個邀請不能再用了。</p>
       </template>
 
       <template v-else-if="s.view === 'join'">
         <template v-if="s.step === 'input'">
           <label class="gs-field">邀請連結或邀請碼
-            <input class="gs-input" v-model="s.input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上 https://myasn.app/i/… 或 asn://invite/…" @keydown.enter.prevent="flow.lookup()">
+            <input class="gs-input" v-model="s.input" autocomplete="off" autocapitalize="off" spellcheck="false" :placeholder="INVITE_INPUT_HINT" @keydown.enter.prevent="flow.lookup()">
           </label>
         </template>
         <template v-else-if="s.step === 'preview' && s.join">
