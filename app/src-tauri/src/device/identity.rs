@@ -42,11 +42,21 @@ pub fn base_url(env: Option<String>) -> String {
 fn base_url_with_log(env: Option<String>, log: &dyn Fn(&str)) -> String {
     let url = env.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| DEFAULT_URL.to_string());
     let url = url.trim().trim_end_matches('/');
-    if url == LEGACY_URL {
+    if is_legacy_default(url) {
         log(&format!("後台網址存的是舊預設值 {LEGACY_URL}，這台改用 {DEFAULT_URL}；自訂網址不受影響"));
         return DEFAULT_URL.to_string();
     }
     url.to_string()
+}
+
+fn is_legacy_default(url: &str) -> bool {
+    let Some(rest) = url.get(..8).filter(|p| p.eq_ignore_ascii_case("https://")).map(|_| &url[8..]) else { return false };
+    let (authority, tail) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    let host = authority.strip_suffix(":443").unwrap_or(authority);
+    let path = &tail[..tail.find(['?', '#']).unwrap_or(tail.len())];
+    let legacy = LEGACY_URL.strip_prefix("https://").unwrap_or(LEGACY_URL);
+    let (legacy_host, legacy_path) = legacy.split_at(legacy.find('/').unwrap_or(legacy.len()));
+    host.eq_ignore_ascii_case(legacy_host) && path.trim_end_matches('/') == legacy_path
 }
 
 pub fn valid_id(s: &str) -> bool {
@@ -331,5 +341,34 @@ mod tests {
         }
         assert!(logs.borrow().is_empty(), "沒遷移就不記遷移 log：{:?}", logs.borrow());
         assert_eq!(base_url(Some(LEGACY_URL.into())), DEFAULT_URL, "正式入口 base_url 也要遷移");
+    }
+
+    #[test]
+    fn _4528_舊預設網址的大寫主機_帶查詢字串_井字號_埠號443也遷移_其餘自訂不動_和三份副本同一套判讀() {
+        let logs = std::cell::RefCell::new(Vec::new());
+        let log = |msg: &str| logs.borrow_mut().push(msg.to_string());
+        for variant in [
+            "HTTPS://ETCCGMKROSBZPLTUDLGT.SUPABASE.CO/functions/v1/relay",
+            &format!("{LEGACY_URL}?x=1"),
+            &format!("{LEGACY_URL}#top"),
+            &LEGACY_URL.replace(".co/", ".co:443/"),
+            &format!("{LEGACY_URL}/?x=1"),
+        ] {
+            assert_eq!(base_url_with_log(Some(variant.to_string()), &log), DEFAULT_URL, "{variant}");
+        }
+        assert_eq!(logs.borrow().len(), 5, "每次遷移都記一行");
+        logs.borrow_mut().clear();
+        for custom in [
+            "https://other.supabase.co/functions/v1/relay".to_string(),
+            "https://relay.myasn.app/v1/relay".to_string(),
+            format!("{LEGACY_URL}/extra"),
+            LEGACY_URL.replace("https://", "https://user@"),
+            LEGACY_URL.replace(".co/", ".co:8443/"),
+            LEGACY_URL.replace("https://", "http://"),
+            LEGACY_URL.replace(".co/", ".co.evil.com/"),
+        ] {
+            assert_eq!(base_url_with_log(Some(custom.clone()), &log), custom, "自訂網址不動：{custom}");
+        }
+        assert!(logs.borrow().is_empty(), "{:?}", logs.borrow());
     }
 }
