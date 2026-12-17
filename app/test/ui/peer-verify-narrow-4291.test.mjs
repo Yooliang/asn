@@ -160,7 +160,7 @@ test('#4291 第 3 項：清單頁只在手機建這份流程，並把浮層、�
   assert.match(html, /<asn-status v-if="peerVerify && peerVerify\.chatNote\(\)" kind="fail" :text="peerVerify\.chatNote\(\)"><\/asn-status>/)
   assert.match(html, /<chat-pane v-for="t in mergedTabs"[^>]*@remote-started="r => peerVerify && peerVerify\.onRemoteStarted\(r\)" @remote-ended="peerVerify && peerVerify\.onRemoteEnded\(\)"/)
   const js = read('ui/pages/list/list.js')
-  assert.match(js, /const peerVerify = useNarrowPeerVerify\(\{ isPhone, reactive, watch, panel: \(\) => narrowSet\.panel, sheetNav: \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \} \}\)/)
+  assert.match(js, /const peerVerify = useNarrowPeerVerify\(\{ isPhone, reactive, watch, panel: \(\) => peerVerifyPanel\(\{[^}]*narrowPanel: narrowSet\.panel \}\), sheetNav: \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \} \}\)/)
   assert.match(js, /app\.component\('AsnPeerVerify', AsnPeerVerify\)/)
   assert.ok(pv)
 })
