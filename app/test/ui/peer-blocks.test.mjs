@@ -126,7 +126,7 @@ test('AsnForgetConfirm：標題、問句、取消在左、確認在右（危險�
   try {
     await settle(m)
     const d = document.body.querySelector('.dlg'); assert.ok(d && d.getAttribute('aria-label') === '忘記這台設備？')
-    assert.equal(text(d.querySelector('.dlg-head h3')), '忘記這台設備？'); assert.equal(text(d.querySelector('p.launch-notice-body')), '問句 第二行')
+    assert.equal(text(d.querySelector('.dlg-head h3')), '忘記這台設備？'); assert.equal(text(d.querySelector('.keep-lines .asn-note-text')), '問句 第二行')
     const [no, yes] = [...d.querySelectorAll('.asn-actions.partner-actions button')]
     assert.deepEqual([text(no), text(yes)], ['取消', '忘記']); assert.ok(no.classList.contains('forget-cancel')); assert.ok(yes.className.includes('st-danger') && !no.className.includes('st-danger'))
     assert.equal(document.activeElement === no, true, '預設焦點在取消')

@@ -7,7 +7,7 @@ const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'ut
 
 test('#4291 第 18 項：手機登入頁收到群組邀請時顯示暫存提示，字只用共用的一句、不顯示邀請碼', () => {
   const html = read('pages/login/login.html'), js = read('pages/login/login.js')
-  assert.match(html, /<p class="login-note" v-if="inviteHeld" role="status">\{\{ INVITE_HELD_TEXT \}\}<\/p>/, '登入頁要有邀請暫存提示')
+  assert.match(html, /<asn-note v-if="inviteHeld" role="status">\{\{ INVITE_HELD_TEXT \}\}<\/asn-note>/, '登入頁要有邀請暫存提示')
   assert.ok(js.includes("import { INVITE_HELD_TEXT, createInviteHold } from '../../lib/rooms/invite-hold.mjs'"), '提示句與暫存走共用出口')
   assert.ok(!js.includes(INVITE_HELD_TEXT) && !html.includes(INVITE_HELD_TEXT), '不另寫一份提示句')
   assert.match(js, /createInviteHold\(\{ reactive, isMain: \(\) => false,/, '登入頁一律先暫存，不開加入框')

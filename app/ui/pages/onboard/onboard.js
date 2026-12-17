@@ -1,4 +1,5 @@
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
+import { AsnStatus } from '../../lib/core/ui-kit.mjs'
 import { OnboardCard } from '../../lib/onboard/onboard-card.mjs'
 import { ConnectStep } from '../../lib/launch/connect-tools.mjs'
 import { ONBOARD_STORE, TEXT, markOnboarded, planOnboarding } from '../../lib/onboard/onboard.mjs'
@@ -44,5 +45,6 @@ const app = createApp({
 })
 app.component('onboard-card', OnboardCard)
 app.component('connect-step', ConnectStep)
+app.component('asn-status', AsnStatus)
 app.mount('#app')
 blockContextMenu(document)
