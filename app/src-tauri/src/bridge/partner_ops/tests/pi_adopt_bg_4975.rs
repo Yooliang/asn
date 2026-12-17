@@ -4,7 +4,7 @@ const LINUX_PI: &str = "/usr/bin/node /home/a/.npm-global/lib/node_modules/@mari
 
 #[test]
 fn _4975_背景跑的_pi_不能接手_什麼都不關也不開() {
-    for extra in ["--mode rpc", "--mode json", "-p 整理這個資料夾"] {
+    for extra in ["--mode rpc", "--mode json", "--mode=rpc", "--mode=json", "--mode=print", "-p 整理這個資料夾"] {
         let r = rig(Opt::default());
         let pid = put_user_pi(&r, &[(SID_A, NOW)]);
         *r.env.cfg.lock().unwrap() = Ok(pi_adopt_cfg(&r));
