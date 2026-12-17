@@ -227,6 +227,17 @@ pub(super) async fn model_switch_run(m: State<'_, bridge::Manager>, req: launch:
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
+pub(super) async fn claude_takeover_run(m: State<'_, bridge::Manager>, req: bridge::partner_ops::TakeoverReq) -> Result<Value, String> {
+    let ops = m.partner_ops();
+    tauri::async_runtime::spawn_blocking(move || bridge::partner_ops::takeover(ops, &req)).await.map_err(|e| {
+        elog!("[接手] 背景工作中斷：{e}");
+        "接手做到一半中斷了。請看那位夥伴還在不在；不在的話按「喚醒」接回".to_string()
+    })
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
 pub(super) async fn launch_prefs_get(app: State<'_, App>) -> Result<Value, String> {
     launch::launch_prefs_get(app.data_dir.clone()).await
 }
