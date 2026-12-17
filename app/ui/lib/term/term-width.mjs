@@ -24,7 +24,6 @@ export function cellWidth(cp) {
 }
 
 const widthOf = props => (props >> 1) & 3
-/** 一段字佔幾格（測試與探測用） */
 export const stringWidth = s => {
   let total = 0
   let preceding = 0
@@ -40,7 +39,6 @@ const KIND_ZWJ = 1
 const KIND_RI_ODD = 2
 const isSkinTone = cp => cp >= 0x1f3fb && cp <= 0x1f3ff
 const isRegional = cp => cp >= 0x1f1e6 && cp <= 0x1f1ff
-/** xterm 的字寬提供者（介面同它內建的 Unicode 6：charProperties 回傳「寬度與是否接在前一個字上」的打包值） */
 export const wezTermWidthProvider = {
   version: 'asn-wide',
   wcwidth: cp => cellWidth(cp),
