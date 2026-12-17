@@ -86,7 +86,7 @@ const blank = () => ({
 
 export const accountValue = a => (a ? `${a.vendor} ${a.account}` : '')
 
-export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o => o), now = () => Date.now(), copy = copyText, read = readClipboard, status = () => authApi.status(), openUrl = url => linkApi.openLink(url), timer = { set: setTimeout, clear: clearTimeout } }) {
+export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o => o), now = () => Date.now(), copy = copyText, read = readClipboard, status = () => authApi.status(), openUrl = url => linkApi.openLink(url), timer = { set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id) } }) {
   const s = reactive({ ...blank(), busy: false, signedIn: null, rows: [], revoked: [], listMsg: '', listKind: '' })
   const say = (text, kind = 'fail') => { s.listMsg = text; s.listKind = text ? kind : '' }
   let ask = 0

@@ -165,6 +165,28 @@ test('#4341 複製密碼後 60 秒清剪貼簿；按完成或離開也清', asyn
   assert.equal(c.flow.state.listMsg, ADD_TEXT.droppedSecret)
 })
 
+test('#4825 預設 timer 不能把瀏覽器的 setTimeout 當物件方法叫（Illegal invocation）', async () => {
+  const realSet = globalThis.setTimeout, realClear = globalThis.clearTimeout
+  const scheduled = [], cleared = []
+  const guard = name => function (...a) {
+    if (this !== undefined && this !== globalThis) throw new Error(`Illegal invocation: ${name}`)
+    return name === 'setTimeout' ? (scheduled.push(a), scheduled.length) : cleared.push(a[0])
+  }
+  globalThis.setTimeout = guard('setTimeout')
+  globalThis.clearTimeout = guard('clearTimeout')
+  try {
+    const written = []
+    const a = flowOf(undefined, { copy: async t => { written.push(t) } })
+    a.flow.start('agent'); await a.flow.makePassword(); await a.flow.copyPassword()
+    assert.deepEqual(written, ['SECRET-KEY-VALUE'])
+    assert.equal(scheduled.length, 1)
+    assert.equal(scheduled[0][1], CLIP_CLEAR_MS)
+    await a.flow.copyPassword()
+    assert.deepEqual(cleared, [1], '再複製一次要先取消前一個計時')
+    assert.equal(scheduled.length, 2)
+  } finally { globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear }
+})
+
 test('#4341 清剪貼簿失敗不能沒聲音：畫面提醒用別的內容蓋掉，回到前景再試；離開時清單頁也講', async () => {
   let fail = true, now = 1_000_000
   const written = []
