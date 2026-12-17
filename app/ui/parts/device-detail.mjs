@@ -1,4 +1,4 @@
-import { AsnButton, AsnActions, AsnConfirm, AsnHelp, AsnStatus } from '../lib/core/ui-kit.mjs'
+import { AsnButton, AsnActions, AsnConfirm, AsnHelp, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { DeviceIdentity, IDENTITY_TEXT } from '../lib/device/device-identity.mjs'
 import { ACTION_TEXT, DETAIL_BUDDIES_SHOWN, DEVICE_DETAIL_TEXT, DEVICE_TEXT, canRemoveRow, canShowBackRow } from '../lib/device/device-order.mjs'
 import { NAME_MAX, deviceNameError } from '../lib/device/device-known.mjs'
@@ -15,7 +15,7 @@ export const DEVICE_DETAIL_LAYOUTS = Object.freeze(['split', 'stack'])
 
 export const AsnDeviceDetail = {
   name: 'AsnDeviceDetail',
-  components: { AsnButton, AsnStatus, AsnActions, AsnConfirm, AsnHelp, DeviceIdentity, AsnDeviceAuth, AsnDeviceTabs, AsnDeviceBuddy, AsnDeviceDesk, AsnPageHead },
+  components: { AsnButton, AsnActions, AsnConfirm, AsnHelp, AsnNote, AsnStatus, DeviceIdentity, AsnDeviceAuth, AsnDeviceTabs, AsnDeviceBuddy, AsnDeviceDesk, AsnPageHead },
   props: {
     dev: { type: Object, required: true },
     layout: { type: String, default: 'split' },
@@ -93,7 +93,7 @@ export const AsnDeviceDetail = {
         <div class="set-card">
           <h3 class="set-h">{{ IDENTITY_TEXT.title }}</h3>
           <small class="pair-warn" v-if="renameFail" role="alert">{{ renameFail }}</small>
-          <device-identity :identity="dev.identity" :note="dev.reportNote ? dev.reportNote.text : ''" :busy="Boolean(dev.reportNote && dev.reportNote.busy)"></device-identity>
+          <device-identity :identity="dev.identity" :note="dev.reportNote ? dev.reportNote.text : ''" :kind="dev.reportNote ? dev.reportNote.kind : 'ok'"></device-identity>
         </div>
         <asn-device-desk :dev="dev" :known="known" :device-fp="deviceFp" :known-st="knownSt" :quota="quota" :quota-text="quotaText" :accounts="accounts" v-model:mm-open-model="mmOpen" v-model:mm-email-model="mmEmail" v-model:mm-key-model="mmKey" @act="act" @mm-add="$emit('mm-add')"></asn-device-desk>
         <div class="set-card dvid-actions">
@@ -112,7 +112,7 @@ export const AsnDeviceDetail = {
               <asn-button state="danger" class="dv-revoke" v-if="revocable && !askRevoke" :disabled="revokeBusy" @click="$emit('revoke-ask')">{{ ADD_TEXT.revoke }}</asn-button>
             </template>
           </div>
-          <small class="dvid-why" v-if="!dev.self && !dev.cloudOnly && !curCanRemove">{{ ACTION_TEXT.removeOnline }}</small>
+          <asn-note v-if="!dev.self && !dev.cloudOnly && !curCanRemove">{{ ACTION_TEXT.removeOnline }}</asn-note>
           <asn-confirm v-if="revocable && askRevoke" danger :text="ADD_TEXT.revokeConfirm(dev.identity.title)" :yes="ADD_TEXT.revoke" :no="ADD_TEXT.cancel" :busy="revokeBusy" @yes="$emit('revoke-yes')" @no="$emit('revoke-no')"></asn-confirm>
           <asn-status v-if="revocable && revokeNote" :kind="revokeKind" :text="revokeNote"></asn-status>
           <asn-confirm v-if="askRemove" danger :text="DEVICE_TEXT.confirmRemove(dev.identity.title) + (revocable ? ADD_TEXT.removeKeeps : '')" :yes="DEVICE_TEXT.removeYes" :yes-off="!curCanRemove" :no="DEVICE_TEXT.cancel" @yes="$emit('remove-yes')" @no="$emit('remove-no')"></asn-confirm>
@@ -131,7 +131,7 @@ export const AsnDeviceDetail = {
       <asn-device-auth v-if="current === 'auth'" :dev="dev"><template #auth-row="p"><slot name="auth-row" v-bind="p"></slot></template><template #auth-new="p"><slot name="auth-new" v-bind="p"></slot></template></asn-device-auth>
       <div class="m-dv-info" v-else-if="current === 'info'">
         <small class="m-err" v-if="renameFail" role="alert">{{ renameFail }}</small>
-        <device-identity :identity="dev.identity" :mark="{ platform: dev.platform, cloud: dev.cloud, kind: dev.kindLabel || dev.kind }" :first-seen-ms="!dev.self && known ? known.firstSeenMs : 0" :note="dev.reportNote ? dev.reportNote.text : ''" :busy="Boolean(dev.reportNote && dev.reportNote.busy)"></device-identity>
+        <device-identity :identity="dev.identity" :mark="{ platform: dev.platform, cloud: dev.cloud, kind: dev.kindLabel || dev.kind }" :first-seen-ms="!dev.self && known ? known.firstSeenMs : 0" :note="dev.reportNote ? dev.reportNote.text : ''" :kind="dev.reportNote ? dev.reportNote.kind : 'ok'"></device-identity>
         <div v-if="asnShown">
           <h4 class="m-dv-sech">{{ DEVICE_DETAIL_TEXT.asn }}</h4>
           <div class="m-card">
@@ -193,11 +193,11 @@ export const DEVICE_REPLACE_LAYOUTS = Object.freeze(['split', 'stack'])
 
 export const AsnDeviceReplace = {
   name: 'AsnDeviceReplace',
-  components: { AsnButton },
+  components: { AsnButton, AsnStatus },
   props: {
-    cards: { type: Array, default: () => [] },                                 // 要畫的卡（lib/device/device-replace.mjs 的 replaceCardsView 算出來的）
-    state: { type: Object, default: () => ({ busy: '', note: '', error: '' }) }, // 流程狀態（busy＝處理中的那張卡 id、note、error）
-    layout: { type: String, default: 'split' },                                // split＝電腦、stack＝手機（填別的值一律當 split）
+    cards: { type: Array, default: () => [] },
+    state: { type: Object, default: () => ({ busy: '', note: '', error: '' }) },
+    layout: { type: String, default: 'split' },
   },
   emits: ['pick', 'keep', 'replace'],
   setup(props) {
@@ -216,8 +216,8 @@ export const AsnDeviceReplace = {
           <asn-button level="primary" :disabled="Boolean(state.busy)" @click="$emit('replace', c.id, c.sel)">{{ state.busy === c.id ? REPLACE_TEXT.busy : c.replaceLabel }}</asn-button>
         </div>
       </section>
-      <p class="dv-replace-note" role="status" v-if="state.note">{{ state.note }}</p>
-      <p class="dv-replace-err" role="alert" v-if="state.error">{{ state.error }}</p>
+      <asn-status v-if="state.note" kind="ok" :text="state.note"></asn-status>
+      <asn-status v-if="state.error" kind="fail" :text="state.error"></asn-status>
     </template>
     <template v-else>
       <section class="m-dv-replace" v-for="c in cards" :key="c.id" :data-replace="c.id" role="region" :aria-label="c.title">
@@ -232,7 +232,7 @@ export const AsnDeviceReplace = {
           <asn-button level="primary" :disabled="Boolean(state.busy)" @click="$emit('replace', c.id, c.sel)">{{ state.busy === c.id ? REPLACE_TEXT.busy : c.replaceLabel }}</asn-button>
         </div>
       </section>
-      <p class="m-note m-dv-replace-note" role="status" v-if="state.note">{{ state.note }}</p>
-      <p class="m-err m-dv-replace-err" role="alert" v-if="state.error">{{ state.error }}</p>
+      <asn-status v-if="state.note" kind="ok" :text="state.note"></asn-status>
+      <asn-status v-if="state.error" kind="fail" :text="state.error"></asn-status>
     </template>`,
 }

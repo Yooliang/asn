@@ -1,5 +1,4 @@
 {
- ".github/scripts/issue-status.mjs": 1,
  "app/src-tauri/src/accounts/auth_notice.rs": 1,
  "app/src-tauri/src/bridge/directory_snapshot.rs": 1,
  "app/src-tauri/src/bridge/engines/acp_config.rs": 1,
