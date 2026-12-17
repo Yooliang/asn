@@ -24,4 +24,17 @@ class ShareNameTest {
     assertEquals(ShareName.MAX_CHARS, got.length)
     assertEquals(true, got.endsWith(".webp"))
   }
+
+  @Test fun stageWritesOneFileAndDropsOldOnes() {
+    val cache = java.nio.file.Files.createTempDirectory("share").toFile()
+    try {
+      val old = ShareName.stage(cache, "old.txt", byteArrayOf(1), now = 1_000L)
+      old.parentFile!!.setLastModified(1_000L)
+      val fresh = ShareName.stage(cache, "../a/b.webp", byteArrayOf(1, 2, 3), now = ShareName.KEEP_MS + 5_000L)
+      assertEquals("b.webp", fresh.name)
+      assertEquals(listOf<Byte>(1, 2, 3), fresh.readBytes().toList())
+      assertEquals(true, fresh.canonicalPath.startsWith(java.io.File(cache, ShareName.DIR).canonicalPath))
+      assertEquals(false, old.exists())
+    } finally { cache.deleteRecursively() }
+  }
 }

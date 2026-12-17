@@ -264,11 +264,7 @@ class AsnBridge(private val activity: MainActivity) {
   }
   @JavascriptInterface fun shareFile(name: String, mime: String, base64: String): String {
     val send = try {
-      val dir = File(activity.cacheDir, ShareName.DIR)
-      dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > ShareName.KEEP_MS) it.deleteRecursively() }
-      val slot = File(dir, System.currentTimeMillis().toString()).apply { mkdirs() }
-      val file = File(slot, ShareName.safe(name))
-      file.writeBytes(Base64.decode(base64, Base64.DEFAULT))
+      val file = ShareName.stage(activity.cacheDir, name, Base64.decode(base64, Base64.DEFAULT))
       val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
       Intent(Intent.ACTION_SEND).setType(mime.ifBlank { "application/octet-stream" }).putExtra(Intent.EXTRA_STREAM, uri)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newRawUri(null, uri) }
