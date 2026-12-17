@@ -96,7 +96,7 @@ export function useTabsPrefs() {
     watch(dev, d => { if (!normalizeTab(tab.value, d.all.map(x => x.key))) tab.value = d.all[0]?.key ?? '' }, { immediate: true })
     const shown = computed(() => {
       if (!isDevice.value && !isNarrow({ mode: ui.mode, width: win.width })) return []
-      const { flat, tabKey, groupDim } = narrowRosterPlan({ narrow: isNarrow({ mode: ui.mode, width: win.width }), skin: skin.value, groupDim: dims.groupDim, tab: tab.value })
+      const { flat, tabKey, groupDim } = narrowRosterPlan({ narrow: isNarrow({ mode: ui.mode, width: win.width }), skin: skin.value, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked, tab: tab.value })
       const o = { tabDim: dims.tabDim, tabKey, groupDim, selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, deviceOrder: devPrefs.deviceOrder, groupOrder: dims.groupOrder, query: query.value, plainText: plain, pins: chatPins.value }
       // 「通知」對話不進名單（連搜尋也不列），只在「通知」分頁看
       const base = withoutNoticeItems(rosterShownGroups(activeFriends(friendsAct.value), o))

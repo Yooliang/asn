@@ -2,7 +2,7 @@
 // 設定頁只列分類，點一類才開對話框顯示詳細項目；存檔格式與各設定的行為都不在這裡動。
 import { FRAME_LABEL, CLOSE_LABEL, notifySummary } from './prefs.mjs'
 import { MODE_LABEL, DP_LABEL, TOOLBAR_LABEL, BUBBLE_LABEL } from '../roster/merge.mjs'
-import { DIMS } from '../roster/dims.mjs'
+import { GROUP_DIMS, TAB_DIMS, shownGroupDim } from '../roster/dims.mjs'
 import { SKIN_SHORT, normalizeSkin } from './skin.mjs'
 import { deviceSummary } from '../device/device-tree.mjs'
 import { AUTO_LABEL } from '../voice/voice-prefs.mjs'
@@ -37,12 +37,12 @@ export const catByKey = key => {
 
 export const LOOK_OPTIONS = ['skin', 'frame', 'mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim']
 export const LOOK_HIDDEN_BY_SKIN = Object.freeze({ modern: ['toolbar'], line: ['dpMode', 'bubble', 'tabDim'] })
-export const LOOK_HIDDEN_NARROW = Object.freeze(['tabDim', 'groupDim'])
+export const LOOK_HIDDEN_NARROW = Object.freeze(['tabDim'])
 export const lookShows = (skin, key, narrow = false) => !(LOOK_HIDDEN_BY_SKIN[skin] ?? []).includes(key) && !(narrow && LOOK_HIDDEN_NARROW.includes(key))
 export const lookOptions = (skin, narrow = false) => LOOK_OPTIONS.filter(k => lookShows(skin, k, narrow))
 
 const onOff = v => (v ? '開' : '關')
-const dimLabel = k => DIMS.find(d => d.key === k)?.label ?? ''
+const dimLabel = (list, k) => list.find(d => d.key === k)?.label ?? ''
 const join = parts => parts.filter(Boolean).join('、')
 
 // 帳號頁的摘要：各廠牌帳號總數（呼叫端加總，手機與電腦同一個出口）
@@ -73,7 +73,7 @@ export function catSummary(key, s = {}, opts) {
       const show = k => lookShows(sk, k, opts?.narrow === true)
       return join([SKIN_SHORT[sk] ?? SKIN_SHORT.aero, FRAME_LABEL[s.frame] ?? FRAME_LABEL.custom, MODE_LABEL[s.mode],
         show('dpMode') && `頭像${DP_LABEL[s.dpMode] ?? ''}`, show('toolbar') && `工具列${TOOLBAR_LABEL[s.toolbar] ?? ''}`, show('bubble') && `底色${BUBBLE_LABEL[s.bubble] ?? ''}`,
-        show('tabDim') && `分頁依${dimLabel(s.tabDim)}`, show('groupDim') && `分組依${dimLabel(s.groupDim)}`])
+        show('tabDim') && `分頁依${dimLabel(TAB_DIMS, s.tabDim)}`, show('groupDim') && `分組依${dimLabel(GROUP_DIMS, shownGroupDim({ ...s, narrow: opts?.narrow === true }))}`])
     }
     case 'notify': {
       const read = s.voiceEnabled === false ? '念出訊息尚未啟用' : `自動念：${AUTO_LABEL[s.ttsAuto ? 'on' : 'off']}`

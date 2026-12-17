@@ -9,18 +9,32 @@ import { DEVICE_TAB_MAX, ENGINE_GROUP_KEYS, deviceTabs, displayVendorKey, engine
 
 export const DIMS = [{ key: 'status', label: '活躍度' }, { key: 'engine', label: '廠商' }, { key: 'device', label: '設備' }]
 export const DEFAULT_DIMS = { tabDim: 'device', groupDim: 'status' }
-const KEYS = DIMS.map(d => d.key)
+export const NO_DIM = 'none'
+export const NARROW_GROUP_DIM = 'device'
+export const TAB_DIMS = [...DIMS, { key: NO_DIM, label: '不分' }]
+export const GROUP_DIMS = [...DIMS, { key: NO_DIM, label: '不分組' }]
+const TAB_KEYS = TAB_DIMS.map(d => d.key)
+const GROUP_KEYS = GROUP_DIMS.map(d => d.key)
 const STATUS_LIST = ACTIVITY_LEVELS
 
-export const groupOptions = (tabDim, skin) => (skin === 'line' ? DIMS : DIMS.filter(d => d.key !== tabDim))
+export const groupOptions = (tabDim, skin) => (skin === 'line' ? GROUP_DIMS : GROUP_DIMS.filter(d => d.key === NO_DIM || d.key !== tabDim))
 
 export const applyGroupOrder = (groups, groupOrder) => { const rank = new Map(uniqueStrings(groupOrder).map((k, i) => [k, i])); return rank.size ? groups.map((g, i) => ({ g, i })).sort((a, b) => (rank.get(a.g.key) ?? rank.size + a.i) - (rank.get(b.g.key) ?? rank.size + b.i)).map(x => x.g) : groups }
-export function normalizeDims({ tabDim, groupDim, skin, groupOrder } = {}) {
-  const t = KEYS.includes(tabDim) ? tabDim : DEFAULT_DIMS.tabDim
+export function normalizeDims({ tabDim, groupDim, skin, groupOrder, groupPicked } = {}) {
+  const t = TAB_KEYS.includes(tabDim) ? tabDim : DEFAULT_DIMS.tabDim
   const opts = groupOptions(t, skin).map(d => d.key)
-  const g = opts.includes(groupDim) ? groupDim : opts.includes(DEFAULT_DIMS.groupDim) ? DEFAULT_DIMS.groupDim : opts[0]
+  const picked = groupPicked === true && GROUP_KEYS.includes(groupDim)
+  const g = picked || opts.includes(groupDim) ? groupDim : opts.includes(DEFAULT_DIMS.groupDim) ? DEFAULT_DIMS.groupDim : opts[0]
   const order = uniqueStrings(groupOrder)
-  return order.length ? { tabDim: t, groupDim: g, groupOrder: order } : { tabDim: t, groupDim: g }
+  return { tabDim: t, groupDim: g, ...(picked && { groupPicked: true }), ...(order.length && { groupOrder: order }) }
+}
+export const shownGroupDim = ({ narrow, skin, tabDim, groupDim, groupPicked } = {}) => {
+  if (narrow) return groupPicked === true && GROUP_KEYS.includes(groupDim) ? groupDim : NARROW_GROUP_DIM
+  return normalizeDims({ tabDim, groupDim, skin }).groupDim
+}
+export const withGroupDim = (cur, value) => {
+  if (GROUP_KEYS.includes(value)) return { groupDim: value, groupPicked: true }
+  return { groupDim: normalizeDims({ tabDim: cur.tabDim }).groupDim, groupPicked: false }
 }
 // 讀存檔：新欄位優先；舊存檔只有 groupMode（status／engine）→ 分頁依設備，分組照舊值
 export function loadDims(saved) {
@@ -28,7 +42,10 @@ export function loadDims(saved) {
   if (s.tabDim || s.groupDim) return normalizeDims(s)
   return normalizeDims({ tabDim: 'device', groupDim: s.groupMode === 'engine' ? 'engine' : 'status' })
 }
-export const withTabDim = (cur, tabDim) => normalizeDims({ ...cur, tabDim })
+export const withTabDim = (cur, tabDim) => {
+  const next = normalizeDims({ ...cur, tabDim, groupPicked: false })
+  return cur?.groupPicked === true ? { ...next, groupPicked: true } : next
+}
 export const groupOrderRows = (groupDim, groupOrder) => {
   const base = groupDim === 'status' ? STATUS_GROUP_LEVELS.map(([k, label]) => ({ key: `status:${k}`, label }))
     : groupDim === 'engine' ? ENGINE_GROUP_KEYS.map(k => ({ key: `engine:${k}`, label: engineLabel(k) })) : []
@@ -42,7 +59,7 @@ export const moveGroupOrder = (groupDim, groupOrder, key, dir) => {
   const kept = uniqueStrings(groupOrder).map(k => (keys.includes(k) ? queue.shift() : k))
   return [...kept, ...queue]
 }
-export const dimsToSave = (cur = {}) => ({ tabDim: cur.tabDim, groupDim: cur.groupDim, groupOrder: uniqueStrings(cur.groupOrder) })
+export const dimsToSave = (cur = {}) => ({ tabDim: cur.tabDim, groupDim: cur.groupDim, groupOrder: uniqueStrings(cur.groupOrder), groupPicked: cur.groupPicked === true })
 
 const online = f => f.status !== 'offline'
 const sumTab = (t, friends) => { for (const f of friends) { t.total++; if (online(f)) t.online++; if (!isArchived(f)) t.unread += f.unread || 0 } return t }
@@ -51,7 +68,9 @@ export function pageTabs(friends, dim, { selfNode, selfName = '', nodeNames = nu
   let all, hidden = []
   const seen = friends
   if (dim !== 'device') friends = withoutAsn(friends)
-  if (dim === 'status') {
+  if (dim === NO_DIM) {
+    all = [sumTab({ key: 'all', label: '全部', short: '', dot: '', unread: 0, online: 0, total: 0 }, friends)]
+  } else if (dim === 'status') {
     all = STATUS_LIST.map(([key, label]) => sumTab({ key, label, short: '', dot: key, unread: 0, online: 0, total: 0 }, friends.filter(f => levelOf(f) === key)))
   } else if (dim === 'engine') {
     const by = new Map()
@@ -80,6 +99,7 @@ export function pageItems(friends, dim, key, match = () => true, cmp = null) {
 // 頁籤裡的分組；設備組用設備名、本機那組排第一，其餘照設備名
 // deviceOrder＝帳號層的設備順序（和「分頁依設備」同一份）：設備分組也照它排，沒列在裡面的接在後面（照設備名）
 export function groupItems(items, groupDim, { selfNode, selfName = '', nodeNames = null, deviceOrder = [], groupOrder = [], cmp = null } = {}) {
+  if (groupDim === NO_DIM) return items.length ? [{ key: NO_DIM, kind: NO_DIM, label: '', items: [...items].sort(needsYouFirst) }] : []
   if (groupDim === 'device') {
     const by = new Map(), noName = new Set()
     const nameOf = (k, f) => (k === selfNode && selfName) || deviceNameOf(k, { nodeNames, fallback: f.device })
