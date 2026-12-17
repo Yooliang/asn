@@ -67,13 +67,12 @@ function judge(pack, node, prs, main) {
   if (c.failed.length || (c.cancelled.length && !c.pending)) return is('stop', `${RED_WHY}${[...c.failed, ...c.cancelled.map((x) => `${x}（被取消）`)].join('、')}`);
   const changed = pack.prs.map((m) => whatChanged(m, prs)).filter(Boolean);
   if (changed.length) return is('void', changed.join('、'));
-  if (node.mergeable === 'CONFLICTING') return is('void', '主線動過，這一包合不進去了');
+  if (main.sha !== pack.base || node.mergeable === 'CONFLICTING') return is('void', '主線動過，這一包合不進去了');
   const ran = EVERY_TIME.every((name) => c.runs.some((r) => r.name === name && r.conclusion === 'SUCCESS'));
   const unsure = prs.some((p) => p.unsure && pack.prs.some((m) => m.n === p.number));
   if (c.pending || c.partial || !c.passed || !ran || node.isDraft || unsure) return is('checking');
   if (main.state === 'red') return { ...is('mainRed'), failed: main.failed };
   if (main.state !== 'green') return is('waitMain', '主線還沒全綠');
-  if (main.sha !== pack.base && node.mergeable !== 'MERGEABLE') return is('waitMain', '主線動過，GitHub 還在算能不能合');
   return is('merge');
 }
 
