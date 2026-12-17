@@ -26,7 +26,7 @@ test('#1763 C8b 鎖：手機殼（m.html）不再有確認、進度、登入顯�
 })
 
 test('#1763 C8b 零差異：元件逐字用原本的 class（電腦 dv-*、手機 m-dv-*），沒有新增 class', () => {
-  for (const cls of [...PHONE_CLASSES, ...DESK_CLASSES, 'dv-ibtns', 'note', 'm-fine', 'm-err', 'm-btn-big']) assert.ok(has(part, cls), `元件要有原本的 ${cls}`)
+  for (const cls of [...PHONE_CLASSES, ...DESK_CLASSES, 'dv-ibtns', 'm-fine', 'm-btn-big']) assert.ok(has(part, cls), `元件要有原本的 ${cls}`)
 })
 
 test('#1763 C8b 接線：電腦殼的帳號卡一個、授權分頁本機一個 <asn-account-action>（版面都跟著面板）、手機殼兩個（stack）；元件有註冊', () => {
@@ -113,7 +113,7 @@ test('電腦殼（真的掛載）：進度與結果：等待中沒有關閉鈕�
     await settle(bad)
     const prog = bad.find('.dv-prog.dv-devconfirm')
     assert.equal(prog.getAttribute('role'), 'alert')
-    assert.equal(prog.querySelector('p.note').textContent, '舊的設定被換掉了')
+    assert.equal(prog.querySelector('p.asn-note').textContent, '舊的設定被換掉了')
     await bad.trigger(prog.querySelector('.dv-ibtns button'), 'click')
     assert.deepEqual(bad.emitted('act'), [['relogin-close', undefined]])
   } finally { bad.unmount() }

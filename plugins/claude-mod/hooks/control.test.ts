@@ -515,3 +515,18 @@ test('#3908 submit 只送內文、認信資訊另外帶：解析後交給送出�
   expect(r.submits).toEqual(['幫我看一下'])
   expect(r.submitMails).toEqual([mail])
 })
+
+test('#4828 認信資訊帶要不要回覆：布林照收、不是布林就拒絕、沒帶也行', async () => {
+  const id = '11111111-2222-3333-4444-555555555555'
+  for (const reply of [true, false]) {
+    const mail = { from: 'u:3cda66252c34', id, reply }
+    expect(parseControl(sub({ text: '幫我看一下', mail }), NOW)).toEqual({ kind: 'submit', id: 's1', text: '幫我看一下', at: NOW - 1000, mail })
+    const r = rig({ control: sub({ text: '幫我看一下', mail }) })
+    await r.ctl.poll(r.io)
+    await flush()
+    expect(r.submitMails).toEqual([mail])
+  }
+  for (const reply of ['yes', 1, null]) {
+    expect(parseControl(sub({ text: '幫我看一下', mail: { from: 'u:3cda66252c34', id, reply } }), NOW).kind).toBe('reject')
+  }
+})

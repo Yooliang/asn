@@ -120,35 +120,71 @@ export function resultIn(body, who) {
   return null
 }
 
-export function verifyState(comments) {
+const MACHINE_LABELER = 'github-actions[bot]'
+
+export function relabelTimes(labelEvents) {
+  const rows = (labelEvents ?? [])
+    .filter(e => (e?.event === 'labeled' || e?.event === 'unlabeled') && [LABEL_FIX, LABEL_VERIFY].includes(e?.label?.name))
+    .map((e, i) => ({ at: Date.parse(e.created_at ?? ''), i, on: e.event === 'labeled', label: e.label.name, machine: e.actor?.login === MACHINE_LABELER }))
+    .sort((a, b) => a.at - b.at || a.i - b.i)
+  const times = []
+  const has = new Set()
+  let sawFix = false
+  for (const row of rows) {
+    if (row.on) has.add(row.label)
+    else has.delete(row.label)
+    if (row.label === LABEL_FIX && row.on) sawFix = true
+    if (sawFix && has.has(LABEL_VERIFY) && !has.has(LABEL_FIX)) {
+      if (!row.machine) times.push(row.at)
+      sawFix = false
+    }
+  }
+  return times
+}
+
+export function verifyState(comments, labelEvents = []) {
   let assigned = null
   let assignees = []
   let reminded = false
   let result = null
   let mergedAt = 0
   let authorUnknown = false
+  let relabeled = null
+  const resets = relabelTimes(labelEvents)
+  let nextReset = 0
+  const applyResets = at => {
+    while (nextReset < resets.length && !(resets[nextReset] > at)) {
+      relabeled = { at: resets[nextReset], previous: assigned?.who ?? relabeled?.previous ?? null }
+      assigned = null; assignees = []; reminded = false; result = null; authorUnknown = false
+      nextReset++
+    }
+  }
   for (const c of comments) {
     const body = String(c.body ?? '').trimStart()
     const at = Date.parse(c.created_at ?? c.createdAt ?? '')
+    applyResets(at)
     const assign = body.match(ASSIGN_RE)
     if (assign) { assigned = { who: assign[1], at }; assignees.push(assign[1]); reminded = false; result = null; authorUnknown = false; continue }
     if (assigned && REMIND_RE.test(body)) { reminded = true; continue }
-    if (/^【自動】#\d+ 已合進主線/.test(body)) { mergedAt = at; assigned = null; assignees = []; reminded = false; result = null; authorUnknown = false; continue }
+    if (/^【自動】#\d+ 已合進主線/.test(body)) { mergedAt = at; assigned = null; assignees = []; reminded = false; result = null; authorUnknown = false; relabeled = null; continue }
     if (AUTHOR_UNKNOWN_RE.test(body)) { authorUnknown = true; continue }
     const found = assigned ? resultIn(body, assigned.who) : null
     if (found) result = { at, deviceOnly: found.deviceOnly }
   }
-  return { assigned, assignees, reminded, result, mergedAt, authorUnknown }
+  applyResets(Infinity)
+  return { assigned, assignees, reminded, result, mergedAt, authorUnknown, relabeled }
 }
 
-export function planVerify({ issue, comments = [], roster = [], workload = {}, now = Date.now(), extraAuthors = [], unavailable = [] }) {
+const RELABEL_NOTICE = `這張由「${LABEL_FIX}」改回「${LABEL_VERIFY}」，視同重新進等驗收，先前的驗收結果不算`
+
+export function planVerify({ issue, comments = [], labelEvents = [], roster = [], workload = {}, now = Date.now(), extraAuthors = [], unavailable = [] }) {
   if (!issue || issue.pull_request || issue.state !== 'open') return null
   if (!hasLabel(issue, LABEL_VERIFY) || hasLabel(issue, LABEL_FIX)) return null
   if (hasLabel(issue, LABEL_WAIT_DEVICE)) {
     const stale = verifierLabels(issue)
     return stale.length ? { action: 'repair-label', who: null, previous: null, removeLabels: stale, notice: `這張掛了「${LABEL_WAIT_DEVICE}」，只差真機、由真機驗收清單另計，不指定驗收人、不受期限，已拿掉${stale.map(label => `「${label}」`).join('、')}。` } : null
   }
-  const { assigned, assignees, reminded, result, authorUnknown } = verifyState(comments)
+  const { assigned, assignees, reminded, result, authorUnknown, relabeled } = verifyState(comments, labelEvents)
   if (result && assigned && result.at >= assigned.at) return null
   const authors = authorsOf(issue, comments, roster, extraAuthors)
   const labelled = verifierLabels(issue).map(label => label.slice(VERIFIER_PREFIX.length))
@@ -189,6 +225,13 @@ export function planVerify({ issue, comments = [], roster = [], workload = {}, n
       return { action: 'reject-label', who: null, previous: null, removeLabels: labelled.map(candidate => VERIFIER_PREFIX + candidate), notice: `${rejectNotice(labelled)}${roster.some(candidate => !authors.includes(candidate)) ? '名單裡其他非作者目前都不可用，先不指定，下一輪巡檢再試。' : '名單裡也沒有其他非作者可指定。'}` }
     }
     if (!authors.length) return unknownPlan()
+    if (relabeled) {
+      const original = relabeled.previous
+      const blocked = original ? (rejectReason(original) ?? (unavailable.includes(original) ? '目前不在驗收人可用名單' : null)) : null
+      if (original && !blocked) return assignPlan(original, null, [], `${RELABEL_NOTICE}，原驗收人優先。`)
+      const who = pickVerifier({ roster, exclude: authors, unavailable, workload, seed: issue.number ?? 0 })
+      return who ? assignPlan(who, null, [], original ? `${RELABEL_NOTICE}；原驗收人 ${original} ${blocked}，照常改挑。` : `${RELABEL_NOTICE}。`) : null
+    }
     const who = pickVerifier({ roster, exclude: authors, unavailable, workload, seed: issue.number ?? 0 })
     return who ? assignPlan(who, null, []) : null
   }
@@ -318,12 +361,14 @@ const PENDING_AUTO_ALLOW = [
   DEVICE_MISSING_RE,
 ]
 
-export function pendingDeviceRemainder(comments) {
+export function pendingDeviceRemainder(comments, labelEvents = []) {
   let noticedItem = null
   let missingNoticed = false
+  const lastRelabel = Math.max(-Infinity, ...relabelTimes(labelEvents))
   for (let i = comments.length - 1; i >= 0; i--) {
     const body = String(comments[i].body ?? '').trimStart()
     if (!body) continue
+    if (lastRelabel > -Infinity && !(Date.parse(comments[i].created_at ?? comments[i].createdAt ?? '') >= lastRelabel)) return null
     if (/^【自動】#\d+ 已合進主線/.test(body)) return null
     const item = deviceRemainder(body)
     if (item) return { item, noticed: noticedItem === item, missingNoticed }
@@ -436,6 +481,15 @@ export function ghTool(repo, run = runGh) {
       }
       throw new Error(`#${n} 的留言翻滿 10 頁還沒讀完，不能確定驗收指定到哪一步`)
     },
+    labelEvents: n => {
+      const out = []
+      for (let page = 1; page <= 10; page++) {
+        const rows = JSON.parse(run(['api', `repos/${repo}/issues/${n}/events?per_page=100&page=${page}`]))
+        out.push(...rows.filter(e => e.event === 'labeled' || e.event === 'unlabeled'))
+        if (rows.length < 100) return out
+      }
+      throw new Error(`#${n} 的標籤紀錄翻滿 10 頁還沒讀完，不能確定是不是從待修改回等驗收`)
+    },
     labelNames: () => {
       const out = []
       for (let page = 1; page <= 10; page++) {
@@ -529,7 +583,7 @@ export function transferDevice(tool, n, item, { noticed = false, missingNoticed 
     const fresh = tool.issue(n)
     if (!fresh || fresh.pull_request || fresh.state !== 'open' || isChecklist(fresh)) return false
     if (!hasLabel(fresh, LABEL_VERIFY) || hasLabel(fresh, LABEL_FIX) || hasLabel(fresh, LABEL_WAIT_DEVICE)) return false
-    const pending = pendingDeviceRemainder(tool.comments(n))
+    const pending = pendingDeviceRemainder(tool.comments(n), tool.labelEvents(n))
     if (!pending || pending.item !== item) return false
     noticed = pending.noticed
     missingNoticed = pending.missingNoticed
@@ -570,9 +624,9 @@ export function runEvent(env, tool, log = console.error, now = Date.now()) {
     }
     return context
   }
-  const verifyOne = (n, issue, pr = null, comments = null) => {
+  const verifyOne = (n, issue, pr = null, comments = null, labelEvents = null) => {
     const { roster, workload } = verifyContext()
-    const plan = planVerify({ issue: { ...issue, number: n }, comments: comments ?? tool.comments(n), roster, workload, now, extraAuthors: pr ? prAuthorsOf(pr, roster) : [], unavailable })
+    const plan = planVerify({ issue: { ...issue, number: n }, comments: comments ?? tool.comments(n), labelEvents: labelEvents ?? tool.labelEvents(n), roster, workload, now, extraAuthors: pr ? prAuthorsOf(pr, roster) : [], unavailable })
     const before = verifierLabels(issue)
     const done = applyVerify(tool, n, plan, issue)
     if (done && plan?.who && plan.addLabel !== false && !before.includes(VERIFIER_PREFIX + plan.who)) workload[plan.who] = (workload[plan.who] ?? 0) + 1
@@ -604,9 +658,10 @@ export function runEvent(env, tool, log = console.error, now = Date.now()) {
       seen.add(issue.number)
       attempt(issue.number, () => {
         const comments = tool.comments(issue.number)
-        const pending = isChecklist(issue) || hasLabel(issue, LABEL_WAIT_DEVICE) ? null : pendingDeviceRemainder(comments)
+        const labelEvents = tool.labelEvents(issue.number)
+        const pending = isChecklist(issue) || hasLabel(issue, LABEL_WAIT_DEVICE) ? null : pendingDeviceRemainder(comments, labelEvents)
         if (pending) return transferDevice(tool, issue.number, pending.item, { noticed: pending.noticed, missingNoticed: pending.missingNoticed, recheckPending: true })
-        return verifyOne(issue.number, issue, null, comments)
+        return verifyOne(issue.number, issue, null, comments, labelEvents)
       })
     }
   } else if (env.EVENT === 'fix-labeled') {

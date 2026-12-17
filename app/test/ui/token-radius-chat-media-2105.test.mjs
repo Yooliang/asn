@@ -135,11 +135,11 @@ test('#2105 token 前提：kit.css 的 :root 定義 --radius-1 為 4px，且全�
   }
 })
 
-test('#2105 style-chat-media 圓角：等於 --radius-1 的寫死 4px 歸零，token 用處不少於 8，剩餘寫死 px 不多於 11', () => {
+test('#2105 style-chat-media 圓角：等於 --radius-1 的寫死 4px 歸零，token 用處不少於 7，剩餘寫死 px 不多於 11', () => {
   const found = scan(read('ui/parts/style-chat-media.css'))
-  assert.ok(found.decls.length >= 23, `只掃到 ${found.decls.length} 條圓角宣告，守門可能是空的`)
+  assert.ok(found.decls.length >= 22, `只掃到 ${found.decls.length} 條圓角宣告，守門可能是空的`)
   assert.deepEqual(found.exact, [], 'border-radius 裡的 4px 要改 var(--radius-1)')
-  assert.ok(found.tokenUses >= 8, `圓角 token 只剩 ${found.tokenUses} 處，少於這片遷移的 8 處`)
+  assert.ok(found.tokenUses >= 7, `圓角 token 只剩 ${found.tokenUses} 處，少於現值 7 處（#4341 第 16 項刪雲端代理面板的孤兒樣式後）`)
   assert.ok(found.px.length <= 11, `圓角寫死 px 剩 ${found.px.length} 處，高於遷移後的 11 處（遷移前 19 處）`)
 })
 
@@ -197,8 +197,8 @@ test('#2105 載入 style-chat-media 的頁面除 toast 外都有載入定義 tok
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--radius-1) 卻沒載入 kit.css`)
   }
   const radiusClasses = radiusTokenClasses(read('ui/parts/style-chat-media.css'))
-  assert.ok(radiusClasses.length >= 9, `只從 style-chat-media.css 導出 ${radiusClasses.length} 個用到 var(--radius-1) 的 class，守門可能是空的`)
-  for (const cls of ['photo', 'att-acts', 'pv-body', 'doc-paper', 'filecard', 'an-msg', 'settings', 'set-code', 'connect-card']) {
+  assert.ok(radiusClasses.length >= 8, `只從 style-chat-media.css 導出 ${radiusClasses.length} 個用到 var(--radius-1) 的 class，守門可能是空的`)
+  for (const cls of ['photo', 'att-acts', 'pv-body', 'doc-paper', 'filecard', 'an-msg', 'settings', 'connect-card']) {
     assert.ok(radiusClasses.includes(cls), `導出的 class 清單應含 ${cls}，導出規則可能壞了`)
   }
   const toastDir = path.join(root, 'ui/pages/toast')

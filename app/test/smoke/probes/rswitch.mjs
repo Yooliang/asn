@@ -6,7 +6,7 @@ export const rswitchProbeSource = ({ mode, mail }) => `(async () => {
   ${VIS_OFFSET_JS}
   const mode = ${JSON.stringify(mode)}, mail = ${JSON.stringify(mail)};
   // #2698：電腦與手機同一個帳號卡元件、同一份標記（結果句 .dv-devres 緊接在被按那一列 .asn-acct-dev 後面）；卡片頂端沒有「使用中」標籤了
-  const S = { card: '.dv-my .asn-acct', mail: '.asn-acct-mail', row: '.asn-acct-dev', btn: '.dv-devbtn', res: '.asn-status' };
+  const S = { card: '.dv-my .asn-acct', mail: '.asn-acct-mail', row: '.asn-acct-dev', btn: '.dv-devbtn', res: '.dv-my .asn-status' };
   const cardOf = () => [...document.querySelectorAll(S.card)].filter(vis).find(c => (c.querySelector(S.mail)?.textContent ?? '').includes(mail));
   let btn = null;
   for (let i = 0; i < 80 && !btn; i++) { btn = [...(cardOf()?.querySelectorAll(S.btn + ':not(.st-current):not(.st-busy):not(.st-blocked):not(.st-relogin)') ?? [])].find(vis) || null; if (!btn) await sleep(100) }

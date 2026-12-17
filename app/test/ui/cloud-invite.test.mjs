@@ -1,10 +1,9 @@
-// 邀請雲端代理（issue #13）：純邏輯、畫面轉得出來、接線守門（Rust 指令登錄、金鑰不落地）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { CloudInvitePanel, COPY_NOTE, DEFAULT_NAME, INVITE_NOTE, agoText, cleanName, joined, rowView, rowsFromList, startCloudPoll } from '../../ui/lib/account/cloud-invite.mjs'
+import { DEFAULT_NAME, agoText, cleanName, joined, rowView, rowsFromList, startCloudPoll } from '../../ui/lib/account/cloud-invite.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 
@@ -51,40 +50,20 @@ test('後台回應 → 清單：格式不對的丟掉；剛建立的代理有人
   assert.equal(joined(rows, 'zzz'), false)
 })
 
-test('說明文字：金鑰只顯示一次、貼到秘密環境變數；給代理的說明沒有金鑰', () => {
-  assert.match(COPY_NOTE, /只會顯示這一次.*關掉就再也看不到/)
-  assert.match(COPY_NOTE, /ASN_RELAY_KEY/)
-  assert.match(COPY_NOTE, /秘密環境變數/)
-  assert.match(INVITE_NOTE, /沒有金鑰/)
-})
-
-test('元件轉得出來：登入後有「邀請雲端代理」鈕；畫面純中文、不出現節點代號字樣', async () => {
-  globalThis.Vue = Vue
-  const html = await renderToString(Vue.createSSRApp({ render: () => Vue.h(CloudInvitePanel) }))
-  for (const w of ['雲端代理', '邀請雲端代理']) assert.ok(html.includes(w), w)
-  assert.ok(!/節點/.test(html), '一般使用者看不到「節點」這種字')
-  assert.ok(!/localStorage/.test(html))
-})
-
 test('#4251 電腦與窄版的設定頁不再有「邀請雲端代理」', async () => {
   globalThis.Vue = Vue
   const st = { accounts: { list: [], current: null, codexLine: '', busy: false, confirmDel: '', msg: '', trustOwn: false, autoAdd: false, autoNote: '', mod: '', remote: { node: '', devices: [], list: [], loading: false, busy: false, msg: '' } }, notify: {}, upd: { status: { tone: 'ok', head: '', lines: [] } } }
   for (const k of ['cloud', 'devices', 'accounts', 'look']) assert.ok(!(await renderToString(Vue.createSSRApp({ render: () => Vue.h(SettingsPanel, { st, catKey: k, meAv: '' }) }))).includes('邀請雲端代理'), k)
 })
 
-test('守門：金鑰只在元件記憶體——不寫 localStorage／檔案／記錄，也不放進給代理的說明', () => {
-  const js = read('ui/lib/account/cloud-invite.mjs').split(String.fromCharCode(10)).filter(l => !l.trim().startsWith('//')).join(String.fromCharCode(10))   // 註解不算
-  const panel = read('ui/parts/cloud-panel.mjs').split(String.fromCharCode(10)).filter(l => !l.trim().startsWith('//')).join(String.fromCharCode(10))   // 畫面搬進共用元件（#1763 C6）：兩個檔都不准有
-  for (const banned of ['localStorage', 'sessionStorage', 'indexedDB', 'console.', 'store_save', 'store(', 'navigator.clipboard', 'invoke(']) assert.ok(!panel.includes(banned), `共用元件不該出現 ${banned}（它只畫、不存、不碰剪貼簿）`)
+test('#4341 第 16 項：雲端代理面板已刪——元件檔不在、cloud-invite 只剩共用邏輯、mobile-cloud 只剩離開確認字', () => {
+  assert.equal(fs.existsSync(new URL('../../ui/parts/cloud-panel.mjs', import.meta.url)), false)
+  const js = read('ui/lib/account/cloud-invite.mjs')
+  assert.doesNotMatch(js, /CloudInvitePanel|AsnCloudPanel|COPY_NOTE|INVITE_NOTE|CLOUD_KEY_REPORT/)
+  assert.doesNotMatch(read('ui/lib/mobile/mobile-cloud.mjs'), /CLOUD_TEXT/)
   for (const banned of ['localStorage', 'sessionStorage', 'indexedDB', 'console.', 'store_save', 'store(']) assert.ok(!js.includes(banned), `不該出現 ${banned}`)
-  assert.match(js, /onUnmounted\(.*created\.value = null/, '離開畫面就丟掉金鑰')
-  assert.match(js, /const done = \(\) => \{ created\.value = null/, '按完成就丟掉金鑰')
-  // 給代理的說明用的是 created.invite（Rust 組好、不含金鑰），不是自己拼 key
-  const line = js.split(String.fromCharCode(10)).find(l => l.includes('const copyInvite'))
-  assert.ok(line && line.includes('created.value.invite') && !line.includes('.key'))
 })
-
-test('接線：前端三個指令都在 Rust 登錄；撤銷是兩段式（先「撤銷」再「確認撤銷」）', () => {
+test('接線：前端指令都在 Rust 登錄', () => {
   const tauri = read('ui/lib/core/tauri.mjs')
   const lib = srcModule('lib.rs')
   for (const cmd of ['cloud_agent_create', 'cloud_agent_list', 'cloud_agent_revoke', 'cloud_agent_rename']) {
@@ -93,7 +72,6 @@ test('接線：前端三個指令都在 Rust 登錄；撤銷是兩段式（先�
     assert.match(read('src-tauri/src/mailroom/cloud_invite.rs'), new RegExp(`pub async fn ${cmd}\\(`))
   }
   assert.ok(lib.includes('mod cloud_invite;'))
-  assert.ok(read('ui/lib/account/cloud-invite.mjs').includes("confirmId.value !== id"))
 })
 
 test('Rust 端：只用登入憑證（Authorization）呼叫後台三個動作，不帶節點金鑰；說明的網址是官網技能說明', () => {
@@ -104,24 +82,16 @@ test('Rust 端：只用登入憑證（Authorization）呼叫後台三個動作�
   assert.ok(!prod.includes('x-relay-key') && !prod.includes('Some(&id.key)'), '雲端代理邀請不碰節點金鑰')
 })
 
-test('核准無畫面主機：前端指令有登錄、走登入憑證、畫面有入口、金鑰不經過這裡', async () => {
+test('核准無畫面主機：前端指令有登錄；核准流程不碰金鑰', () => {
   assert.ok(read('ui/lib/core/tauri.mjs').includes("invoke('cloud_agent_approve'"))
   assert.ok(srcModule('lib.rs').includes('cloud_invite::cloud_agent_approve'))
-  const js = read('ui/lib/account/cloud-invite.mjs')
-  assert.ok(read('ui/parts/cloud-panel.mjs').includes('輸入設備碼核准主機') && js.includes('@open-approve="openApprove"') && js.includes('createHostApprove({ s: st, api: cloudApi'))
-  const ap = read('ui/lib/account/host-approve.mjs')
-  assert.ok(!/\.key\b/.test(ap), '核准流程不碰金鑰')
+  assert.ok(!/\.key\b/.test(read('ui/lib/account/host-approve.mjs')), '核准流程不碰金鑰')
 })
 
-test('改名：電腦版有入口、走 cloudApi.rename、名字不合格不送、Rust 端有指令', () => {
-  const js = read('ui/lib/account/cloud-invite.mjs')
-  assert.ok(js.includes('cloudApi.rename(') && js.includes('@open-rename="openRename"') && read('ui/parts/cloud-panel.mjs').includes("$emit('open-rename', r.id)"))
-  const rn = js.slice(js.indexOf('const rename = async'), js.indexOf('const openForm'))
-  assert.ok(rn.indexOf("if (!n)") < rn.indexOf('cloudApi.rename('), '先檢查名字才送')
-  assert.ok(!/\.key\b/.test(rn), '改名流程不碰金鑰')
+test('改名：Rust 端有指令、前端有呼叫', () => {
   assert.ok(read('ui/lib/core/tauri.mjs').includes("invoke('cloud_agent_rename'"))
+  assert.ok(srcModule('lib.rs').includes('cloud_invite::cloud_agent_rename'))
 })
-
 const fakeScreen = () => {
   const subs = []
   const s = { on: true, visible: () => s.on, onVisibility: fn => { subs.push(fn) }, fire: () => { for (const f of subs) f() } }
@@ -161,7 +131,6 @@ test('雲端代理頁：沒給畫面時照舊每輪都讀', async () => {
 
 test('電腦設定頁有交畫面', () => {
   const norm = f => read(f).replace(/\s+/g, ' ')
-  assert.match(read('ui/lib/account/cloud-invite.mjs'), /startCloudPoll\(\{ load: refresh, screen: props\.screen \}\)/)
   assert.match(read('ui/lib/settings/settings-panel.mjs'), /startCloudPoll\(\{ load: \(\) => add\.value\.load\(\), screen: props\.screen \}\)/)
   const list = norm('ui/pages/list/list.html')
   assert.equal((list.match(/<settings-panel[^>]*:screen="listScreen"/g) || []).length, 2, '清單頁兩處設定面板都交 listScreen')

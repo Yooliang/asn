@@ -50,13 +50,21 @@ fn base_url_with_log(env: Option<String>, log: &dyn Fn(&str)) -> String {
 }
 
 fn is_legacy_default(url: &str) -> bool {
+    same_site(url, LEGACY_URL)
+}
+
+pub(crate) fn is_default_url(url: &str) -> bool {
+    same_site(url, DEFAULT_URL)
+}
+
+fn same_site(url: &str, site: &str) -> bool {
     let Some(rest) = url.get(..8).filter(|p| p.eq_ignore_ascii_case("https://")).map(|_| &url[8..]) else { return false };
     let (authority, tail) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
     let host = authority.strip_suffix(":443").unwrap_or(authority);
     let path = &tail[..tail.find(['?', '#']).unwrap_or(tail.len())];
-    let legacy = LEGACY_URL.strip_prefix("https://").unwrap_or(LEGACY_URL);
-    let (legacy_host, legacy_path) = legacy.split_at(legacy.find('/').unwrap_or(legacy.len()));
-    host.eq_ignore_ascii_case(legacy_host) && path.trim_end_matches('/') == legacy_path
+    let want = site.strip_prefix("https://").unwrap_or(site);
+    let (want_host, want_path) = want.split_at(want.find('/').unwrap_or(want.len()));
+    host.eq_ignore_ascii_case(want_host) && path.trim_end_matches('/') == want_path
 }
 
 pub fn valid_id(s: &str) -> bool {

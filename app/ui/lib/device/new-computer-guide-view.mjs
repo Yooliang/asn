@@ -1,15 +1,11 @@
-// 新手引導卡（#1605）的畫面元件：電腦版名單與手機設備卡共用。資料與規則在 new-computer-guide.mjs。
-// props：rows（guideRows 的結果）、hint（手機：某一列的補充說明，{ key, text }）
-// canRecheck／rechecking：有「重新檢查」鈕（電腦版）、正在檢查中（鈕反灰、寫「正在檢查…」）；事件 recheck
-// 事件：act（按動作鈕，帶那一列）、site（點官網，帶 site）、hide（先不用）
 import { GUIDE_TEXT } from './new-computer-guide.mjs'
-import { AsnButton } from '../core/ui-kit.mjs'
+import { AsnButton, AsnStatus } from '../core/ui-kit.mjs'
 
 const ACTION_TEXT = { open: GUIDE_TEXT.open, login: GUIDE_TEXT.login, install: GUIDE_TEXT.install }
 
 export const NewGuideCard = {
   name: 'NewGuideCard',
-  components: { AsnButton },
+  components: { AsnButton, AsnStatus },
   props: { rows: { type: Array, required: true }, hint: { type: Object, default: null }, rechecking: { type: Boolean, default: false }, canRecheck: { type: Boolean, default: false } },
   emits: ['act', 'site', 'hide', 'recheck'],
   setup() { return { T: GUIDE_TEXT, actionText: r => ACTION_TEXT[r.action] ?? '' } },
@@ -19,7 +15,7 @@ export const NewGuideCard = {
       <li class="ng-row" v-for="r in rows" :key="r.key" :data-vendor="r.key">
         <span class="ng-name">{{ r.label }}</span>
         <span class="ng-act">
-          <span class="ng-checking" v-if="r.checking" role="status">{{ T.checking }}</span>
+          <asn-status v-if="r.checking" kind="busy" :text="T.checking"></asn-status>
           <asn-button class="ng-btn" v-else-if="r.action" :data-act="r.action" @click="$emit('act', r)">{{ actionText(r) }}</asn-button>
         </span>
         <p class="ng-note" v-if="r.note">{{ r.note }}</p>

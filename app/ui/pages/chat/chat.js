@@ -19,10 +19,9 @@ import { installBanner, installNoticeD } from '../../lib/notice/notify-sinks.mjs
 import { pendingHandover } from '../../lib/launch/open-wait.mjs'
 import { setForgetter } from '../../lib/partner/archive.mjs'
 import { AsnAskBox } from '../../parts/ask-box.mjs'
-import { pageScreen, windowScreen } from '../../shells/page-screen.mjs'
+import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 import { caps } from '../../shells/current-shell.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
-// 這個視窗的 [ASN] 記錄也寫進 ui.log（#2106 ⑥），行裡帶視窗名
 installUiLog({ source: 'chat' })
 
 const { createApp, ref, computed, onMounted, reactive, watch } = Vue
@@ -123,11 +122,12 @@ const app = createApp({
     const deskAsk = createDeskAsk({
       friend: () => (f.value && !f.value.room ? f.value : null), friends: () => roster.value,
       selfNode: () => selfNode.value, signedIn: () => snap.value?.signedIn === true, screen: paneScreen, pane: () => paneEl.value,
-      local: { offer: deskAskApi?.partnerAskOffer ?? (async () => null), choose: deskAskApi?.partnerAskChoose ?? (async () => null) }, remote: permAskApi, say: barRecord, hub: eventHub,
+      local: { offer: deskAskApi?.partnerAskOffer ?? (async () => null), choose: deskAskApi?.partnerAskChoose ?? (async () => null) }, remote: permAskApi, ops: chatBarApi, say: barRecord, hub: eventHub,
     })
     return {
       ...deskAsk,
       paneScreen,
+      pageNetwork,
       paneEl,
       openMember,
       cards,

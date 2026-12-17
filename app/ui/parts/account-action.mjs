@@ -1,11 +1,11 @@
-import { AsnButton, AsnActions } from '../lib/core/ui-kit.mjs'
+import { AsnButton, AsnActions, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { useStack } from './layout.mjs'
 
 export const ACCOUNT_ACTION_LAYOUTS = Object.freeze(['split', 'stack'])
 
 export const AsnAccountAction = {
   name: 'AsnAccountAction',
-  components: { AsnButton, AsnActions },
+  components: { AsnButton, AsnActions, AsnNote, AsnStatus },
   props: {
     layout: { type: String, default: 'split' },
     stage: { type: String, default: 'waiting' },
@@ -43,7 +43,7 @@ export const AsnAccountAction = {
     <div class="dv-prog dv-devconfirm" :role="fail ? 'alert' : 'status'" aria-live="polite" v-else-if="!stack">
       <p v-if="lead">{{ lead }}</p>
       <p>{{ text }}</p>
-      <p class="note" v-if="note">{{ note }}</p>
+      <asn-note v-if="note">{{ note }}</asn-note>
       <span class="dv-ibtns" v-if="done"><asn-button @click="$emit('close')">{{ close }}</asn-button></span>
     </div>
     <div class="m-dv-setup" v-else>
@@ -56,7 +56,7 @@ export const AsnAccountAction = {
       <div class="m-dv-login" role="region" :aria-label="title" v-else-if="stage === 'show'">
         <b>{{ title }}</b>
         <asn-button level="primary" class="m-btn-big" @click="$emit('open')">{{ open }}</asn-button>
-        <p class="m-err" v-if="error" role="alert">{{ error }}</p>
+        <asn-status kind="fail" v-if="error" :text="error"></asn-status>
         <p class="m-fine">{{ body }}</p>
         <p class="m-dv-code" translate="no">{{ code }}</p>
         <p class="m-fine" aria-live="polite">{{ left }}</p>

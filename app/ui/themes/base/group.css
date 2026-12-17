@@ -19,8 +19,7 @@
 .gs-pick-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gs-sub{color:var(--muted);font-size:11px}.gs-sub.off{color:var(--offline)}
 .gs-lead{margin:0;font-size:14px;line-height:1.55}
-.gs-note{margin:0;font-size:12px;line-height:1.5;color:var(--muted)}
-.gs-err{flex:none;margin:0;padding:var(--sp-2) 14px;font-size:13px;color:var(--close);font-weight:600}
+.gs-status{flex:none;margin:0;padding:var(--sp-2) 14px}
 .gs-warn{margin:0;font-size:13px;color:#8a5a00;background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:6px;padding:6px var(--sp-2)}
 .gs-h{margin:var(--sp-1) 0 0;font-size:12px;color:var(--muted);font-weight:700}
 .gs-h.gs-focus{color:var(--title-fg);background:var(--panel-head);border-radius:4px;padding:var(--sp-1) 6px;scroll-margin-top:var(--sp-2)}
@@ -43,6 +42,7 @@
 .m-act .wake-tags{margin:0}
 .att-acts:not(.off) button:hover{color:var(--accent);text-decoration:underline}
 @media (hover:none){.m-act{display:none}.msg.act-on .m-act{display:flex;opacity:1;pointer-events:auto}.msg.has-menu .m-body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}}
+.msg.has-menu:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:6px}
 .msg.menu-on{background:rgba(255,214,90,.35);border-radius:6px}
 .msg.menu-on .m-body{outline:2px solid rgba(214,158,0,.8);outline-offset:-1px}
 .msg-menu-layer{position:fixed;inset:0;z-index:80}

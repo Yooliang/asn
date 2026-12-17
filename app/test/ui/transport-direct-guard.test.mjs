@@ -124,7 +124,7 @@ test('#3185 pi 的呼叫走 desktopOnly.piLocal；手機拿到的是空的、不
 test('#3185 桌面提問走 desktopOnly.deskAsk；手機拿到的是空的、不丟錯', () => {
   const read = f => fs.readFileSync(path.join(root, 'ui', 'pages', f), 'utf8')
   assert.match(read('list/use-desk-ask.mjs'), /offer: deskAskApi\?\.partnerAskOffer \?\? \(async \(\) => null\), choose: deskAskApi\?\.partnerAskChoose \?\? \(async \(\) => null\)/)
-  assert.match(read('list/use-desk-ask.mjs'), /import \{ deskAskApi \} from '\.\/ops-transport\.mjs'/)
+  assert.match(read('list/use-desk-ask.mjs'), /import \{ deskAskApi, opDialogApi \} from '\.\/ops-transport\.mjs'/)
   assert.match(read('chat/chat.js'), /offer: deskAskApi\?\.partnerAskOffer \?\? \(async \(\) => null\), choose: deskAskApi\?\.partnerAskChoose \?\? \(async \(\) => null\)/)
   assert.match(read('chat/chat.js'), /deskAsk: deskAskApi, chatBar: chatBarApi \} = transportsFor\(caps\)\.desktopOnly \?\? \{\}/)
   assert.match(read('list/ops-transport.mjs'), /deskAsk: deskAskApi, partnerConsole: partnerConsoleApi, taskManager: taskManagerApi, accountSwitch: accountSwitchApi, chatBar: chatBarApi \} = picked\.desktopOnly \?\? \{\}/)

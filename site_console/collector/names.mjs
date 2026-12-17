@@ -19,6 +19,7 @@ const JOBS = {
   'windows-check': ['Windows 版檢查', 'build'],
   'smoke-ui': ['開畫面試跑', 'test'],
   'smoke-ui-gate': ['開畫面試跑（彙總）', 'test'],
+  'linux-build-gate': ['編譯與測試（彙總）', 'build'],
   'rust-test': ['核心程式測試', 'test'],
   build: ['打包安裝檔', 'build'],
   'node-test': ['介面邏輯測試', 'test'],

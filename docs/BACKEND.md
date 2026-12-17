@@ -4,6 +4,8 @@
 函式網址：`https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay`
 預設連線網址：`https://relay.myasn.app`（Cloudflare Worker 轉發：`/auth/v1`、`/realtime/v1`（含 WebSocket）、`/storage/v1`、`/rest/v1`、`/graphql/v1` 原樣轉 Supabase，其餘轉 relay 函式）。上面的舊網址照常可用，舊版 App 繼續打舊網址不受影響；沒有設定環境變數、也沒存網址的安裝，升級後預設就改走新網域（附件簽名網址仍是 Supabase 的主機，用戶端認這一對官方主機）。自己存的是舊預設網址的裝置，升級後自動改走新網域並記一行 log（雲端代理的 `relay.env` 由 `claim.mjs` 改寫）；自訂網址照舊不動。
 
+入口備援（asn#4528）：用預設網址的安裝，遇到「入口自己壞」（連不上、沒有後台 JSON 的 5xx、內文是 Cloudflare 錯誤碼的 429）就自動改走上面的舊網址，寄信重送沿用同一個 client_id，後台去重；走備援期間每 60 秒背景探一次入口，好了換回。後台自己回的 429（寄太快）與 401 不切。登入網址與門鈴網址跟著換。自訂網址的安裝不動。判斷只寫在 `app/src-tauri/src/relay/entry.rs`，案例表在 `app/test/golden/relay-entry-cases.json`。Python 外掛與說明文字另案處理。
+
 ## 結構
 
 ```

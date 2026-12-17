@@ -111,7 +111,7 @@ test('#2988 後台拒絕：白話說原因，對話框不關，欄位保留打�
     await t.m.trigger(nameBox(t.m), 'input', { value: '會計小組' })
     await t.m.trigger(renameButton(t.m), 'click')
     await settle(t.m)
-    assert.equal(t.m.find('.gs-err').textContent.trim(), '只有建立群組的人可以改名。')
+    assert.equal(t.m.find('.gs-status').textContent.trim(), '只有建立群組的人可以改名。')
     assert.equal(t.flow.state.view, 'manage')
     assert.equal(nameBox(t.m).value, '會計小組')
   } finally { t.m.unmount() }

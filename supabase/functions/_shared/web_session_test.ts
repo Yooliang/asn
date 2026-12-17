@@ -1,26 +1,7 @@
-// 網頁版閘道（web_session.ts）的測試：身分、放行清單（預設拒絕）、缺 session_id、登出、跨來源許可、帳號動作先過放行清單、網頁憑證不能走網頁路線之外。
-// 執行：SUPABASE_URL=http://x SUPABASE_SERVICE_ROLE_KEY=x deno test -A supabase/functions/_shared/
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { ACCOUNT_ACTIONS, type AuthUser } from "./account.ts";
-import { ACCT_ACTIONS } from "./account_switch.ts";
-import { ACTIONS as ATTACH_ACTIONS } from "./attachments.ts";
-import { DEVICE_CODE_ACTIONS } from "./device_code.ts";
-import { CLOUD_CHANNEL_ACCOUNT_ACTIONS } from "./cloud_channels.ts";
-import { DEVICE_PAIR_ACTIONS } from "./device_pair.ts";
-import { GROUP_ACTIONS } from "./groups.ts";
-import { LAUNCH_ACTIONS } from "./launch.ts";
-import { PARTNER_OP_ACTIONS } from "./partner_ops.ts";
-import { PERM_REQ_ACTIONS } from "./perm_request.ts";
-import { PUSH_ACTIONS } from "./push_ctl.ts";
-import { QUOTA_SHARE_ACTIONS } from "./quota_read.ts";
-import { OWNER_ONLY_ACTIONS } from "./rooms.ts";
-import { SECRET_ACTIONS } from "./secret_remote.ts";
-import { SITE_ACTIONS } from "./site_write.ts";
-import { TERM_REQ_ACTIONS } from "./term_request.ts";
-import { TERM_VIEW_ACTIONS } from "./term_view_ctl.ts";
-import { USAGE_ACTIONS } from "./usage.ts";
 import {
-  announceWebLogin, browserLabel, gateWebRequest, handleWebAction, isWebOrigin, memoVerify, sessionIdOfToken, WEB_ALLOWED_ACTIONS, WEB_DENIED_ACTIONS, WEB_FORBIDDEN,
+  announceWebLogin, browserLabel, gateWebRequest, handleWebAction, isWebOrigin, memoVerify, sessionIdOfToken, WEB_ACTION_LEVELS, WEB_ALLOWED_ACTIONS, WEB_DENIED_ACTIONS, WEB_FORBIDDEN,
   webCorsHeaders, webCredentialCheck, type WebDeps, webOrigins, webPreflight, type WebRequestInfo, withWebCors,
 } from "./web_session.ts";
 
@@ -322,25 +303,110 @@ Deno.test("browserLabel：只取瀏覽器與系統名稱，不存完整 User-Age
   assert(!browserLabel("Mozilla/5.0 (Windows NT 10.0) Chrome/130.0.6723.92 Safari/537.36").includes("130"));
 });
 
-// ---- 守門：放行清單與實際分派的動作比對（仿 rpc_names_test.ts）----
 const FUNCS = new URL("../", import.meta.url);
-const indexSrc = Deno.readTextFileSync(new URL("relay/index.ts", FUNCS)).replace(/\r\n/g, "\n");
-const roomsSrc = Deno.readTextFileSync(new URL("_shared/rooms.ts", FUNCS)).replace(/\r\n/g, "\n");
+const readSrc = (p: string) => Deno.readTextFileSync(new URL(p, FUNCS)).replace(/\r\n/g, "\n");
+const indexSrc = readSrc("relay/index.ts");
 const stripLineComments = (s: string) => s.replace(/^\s*\/\/.*$/gm, "").replace(/\s\/\/.*$/gm, "");
 
-/** index.ts 裡實際會分派的所有動作名：字面比對的、各模組匯出的動作集合、群組 room_ 開頭的 */
-function dispatchedActions(): Set<string> {
-  const all = new Set<string>();
-  for (const s of [ACCOUNT_ACTIONS, CLOUD_CHANNEL_ACCOUNT_ACTIONS, ACCT_ACTIONS, ATTACH_ACTIONS, DEVICE_CODE_ACTIONS, DEVICE_PAIR_ACTIONS, GROUP_ACTIONS, LAUNCH_ACTIONS, PARTNER_OP_ACTIONS, PERM_REQ_ACTIONS,
-    PUSH_ACTIONS, QUOTA_SHARE_ACTIONS, SECRET_ACTIONS, SITE_ACTIONS, TERM_REQ_ACTIONS, TERM_VIEW_ACTIONS, USAGE_ACTIONS, OWNER_ONLY_ACTIONS]) for (const a of s) all.add(a);
-  for (const m of stripLineComments(indexSrc).matchAll(/action === "([a-z_]+)"/g)) all.add(m[1]);
-  for (const m of stripLineComments(roomsSrc).matchAll(/action === "(room_[a-z_]+)"/g)) all.add(m[1]);
-  for (const a of ["quota_read", "node_rotate_key"]) all.add(a); // 以常數比對的
-  return all;
+const WEB_LIST_NAMES = new Set(["WEB_ALLOWED_ACTIONS", "WEB_DENIED_ACTIONS"]);
+const DISPATCH_FILES = [
+  { path: "relay/index.ts", own: false },
+  { path: "_shared/rooms.ts", own: true, roomPrefix: true },
+  { path: "_shared/web_session.ts", own: true },
+];
+
+type DispatchSrc = { code: string; names: Map<string, unknown>; roomPrefix?: boolean };
+
+async function loadDispatchSrc(path: string, own: boolean, roomPrefix = false): Promise<DispatchSrc> {
+  const code = stripLineComments(readSrc(path));
+  const at = new URL(path, FUNCS);
+  const names = new Map<string, unknown>();
+  if (own) for (const [k, v] of Object.entries(await import(at.href))) names.set(k, v);
+  for (const m of code.matchAll(/import\s*\{([^}]*)\}\s*from\s*"(\.[^"]+\.ts)"/g)) {
+    const mod = await import(new URL(m[2], at).href);
+    for (const part of m[1].split(",")) {
+      const [orig, alias] = part.trim().replace(/^type\s+/, "").split(/\s+as\s+/);
+      if (orig) names.set((alias ?? orig).trim(), mod[orig.trim()]);
+    }
+  }
+  return { code, names, roomPrefix };
 }
 
-Deno.test("守門：index.ts 實際分派的每個動作，都要在網頁的「放行」或「禁止」清單明列（新動作漏列就紅）", () => {
-  const all = dispatchedActions();
+function collectActions(files: DispatchSrc[], skip: ReadonlySet<string> = WEB_LIST_NAMES): { actions: Set<string>; unresolved: string[] } {
+  const actions = new Set<string>();
+  const unresolved: string[] = [];
+  const take = (name: string, v: unknown) => {
+    if (v instanceof Set) for (const a of v) actions.add(String(a));
+    else if (typeof v === "string") actions.add(v);
+    else unresolved.push(name);
+  };
+  for (const f of files) {
+    for (const m of f.code.matchAll(/\b([A-Z][A-Z0-9_]*)\.has\(action\b/g)) if (!skip.has(m[1])) take(m[1], f.names.get(m[1]));
+    for (const m of f.code.matchAll(/\baction [!=]== ([A-Z][A-Z0-9_]*)\b/g)) take(m[1], f.names.get(m[1]));
+    for (const m of f.code.matchAll(/\baction [!=]== "([a-z0-9_]+)"/g)) actions.add(m[1]);
+    if (f.roomPrefix) for (const m of f.code.matchAll(/"(room_[a-z0-9_]+)"/g)) actions.add(m[1]);
+  }
+  return { actions, unresolved };
+}
+
+const ODD_DISPATCH = /switch\s*\(\s*action\b|[=!]==?\s*action\b|\.includes\(\s*action\b|(?<![.\w])action\s*[=!]=(?!=)|(?<![.\w])action\??\.startsWith\((?!"room_"\))|\b[a-z]\w*\.has\(\s*action\b/g;
+const oddDispatch = (code: string) => [...code.matchAll(ODD_DISPATCH)].map((m) => m[0]);
+
+const dispatchSrcs = await Promise.all(DISPATCH_FILES.map((f) => loadDispatchSrc(f.path, f.own, f.roomPrefix)));
+const dispatched = () => collectActions(dispatchSrcs).actions;
+
+const LEVEL_OF = new Map<string, string>();
+const LEVEL_DUPES: string[] = [];
+for (const [lv, list] of Object.entries(WEB_ACTION_LEVELS)) for (const a of list) {
+  if (LEVEL_OF.has(a)) LEVEL_DUPES.push(a);
+  LEVEL_OF.set(a, lv);
+}
+
+Deno.test("守門：自動收集分派的動作，看得到集合、常數、字面三種寫法，找不到定義的名字就紅", () => {
+  const fake = (code: string, names: Record<string, unknown> = {}, roomPrefix = false): DispatchSrc => ({ code, names: new Map(Object.entries(names)), roomPrefix });
+  const r = collectActions([
+    fake(
+      'if (FOO_ACTIONS.has(action)) x(); if (ZZ_OPS.has(action as string)) q(); if (action === BAR_ACTION) y(); if (action === "baz") z(); if (action !== "qux2") u(); if (GHOST_ACTIONS.has(action)) w(); if (WEB_DENIED_ACTIONS.has(action)) v();',
+      { FOO_ACTIONS: new Set(["foo_a", "foo_b"]), ZZ_OPS: new Set(["zz_op"]), BAR_ACTION: "bar" },
+    ),
+    fake('const OWN = new Set(["room_make"]); if (action === "room_say") s();', {}, true),
+  ]);
+  assertEquals([...r.actions].sort(), ["bar", "baz", "foo_a", "foo_b", "qux2", "room_make", "room_say", "zz_op"]);
+  assertEquals(r.unresolved, ["GHOST_ACTIONS"]);
+  const real = collectActions(dispatchSrcs);
+  assertEquals(real.unresolved, [], "分派用到的集合或常數找不到定義：" + real.unresolved.join("、"));
+  for (const a of ["fp_show_request", "fp_show_take", "quota_read", "node_rotate_key", "room_create", "room_post", "web_sessions_list", "web_logout_all"]) {
+    assert(real.actions.has(a), "應該收得到 " + a);
+  }
+});
+
+Deno.test("守門：分派只准用認得的寫法（switch、反過來比、includes、非嚴格比較、別的前綴、小寫集合都紅）", () => {
+  for (const bad of ['switch (action) { case "zz": }', 'if ("zz" === action) x();', 'if (["zz"].includes(action ?? "")) x();', 'if (action == "zz") x();', 'if (action?.startsWith("zz_")) x();', 'if (ops.has(action)) x();']) {
+    assert(oddDispatch(bad).length > 0, "應該認出：" + bad);
+  }
+  for (const ok of ['if (FOO_ACTIONS.has(action)) x();', 'if (action === "zz") x();', 'if (action !== "zz" && y) x();', 'if (action?.startsWith("room_")) x();', 'if (r.action !== null && A.has(r.action)) x();']) {
+    assertEquals(oddDispatch(ok), [], "不該擋：" + ok);
+  }
+  const odd = dispatchSrcs.flatMap((f, i) => oddDispatch(f.code).map((m) => DISPATCH_FILES[i].path + "：" + m));
+  assertEquals(odd, [], "分派寫法守門認不得，新動作會漏掉級別：" + odd.join("、"));
+});
+
+Deno.test("守門：index.ts 寫到的每個動作集合，成員全都要被收集到（收集規則少一個集合就紅）", () => {
+  const all = dispatched();
+  const names = new Set([...stripLineComments(indexSrc).matchAll(/\b([A-Z][A-Z0-9_]*_ACTIONS)\b/g)].map((m) => m[1]).filter((n) => n !== "WEB_ALLOWED_ACTIONS" && n !== "WEB_DENIED_ACTIONS"));
+  assert(names.size >= 20, "index.ts 應該用到二十個以上的動作集合：" + names.size);
+  const idx = dispatchSrcs[0].names;
+  const lost: string[] = [];
+  for (const n of names) {
+    const v = idx.get(n);
+    assert(v instanceof Set, n + " 不是集合");
+    for (const a of v) if (!all.has(a)) lost.push(n + ":" + a);
+  }
+  assertEquals(lost, [], "這些集合的動作沒被收集到：" + lost.join("、"));
+});
+
+Deno.test("守門：分派的每個動作，都要在網頁的「放行」或「禁止」清單明列（新動作漏列就紅）", () => {
+  const all = dispatched();
   assert(all.size > 120, "應該掃得到一百二十個以上的動作：" + all.size);
   const missing = [...all].filter((a) => !WEB_ALLOWED_ACTIONS.has(a) && !WEB_DENIED_ACTIONS.has(a));
   assertEquals(missing, [], "沒有明列放行或禁止：" + missing.join("、"));
@@ -349,20 +415,47 @@ Deno.test("守門：index.ts 實際分派的每個動作，都要在網頁的「
 Deno.test("守門：放行與禁止兩份清單不重疊；清單裡的動作名都真的存在（不留過期的名字）", () => {
   const both = [...WEB_ALLOWED_ACTIONS].filter((a) => WEB_DENIED_ACTIONS.has(a));
   assertEquals(both, []);
-  const all = dispatchedActions();
-  all.add("web_sessions_list"); all.add("web_logout_all");
+  const all = dispatched();
   const ghost = [...WEB_ALLOWED_ACTIONS, ...WEB_DENIED_ACTIONS].filter((a) => !all.has(a));
   assertEquals(ghost, [], "清單裡有不存在的動作：" + ghost.join("、"));
 });
 
-Deno.test("守門：第 0 階段的放行清單只有讀取類與網頁自己的動作（不含寄信、決定、發節點、開視窗）", () => {
-  const sensitive = [...ACCOUNT_ACTIONS, ...PERM_REQ_ACTIONS, ...TERM_REQ_ACTIONS, ...SECRET_ACTIONS, ...LAUNCH_ACTIONS, ...PARTNER_OP_ACTIONS, ...TERM_VIEW_ACTIONS, ...GROUP_ACTIONS,
-    ...ACCT_ACTIONS, ...DEVICE_CODE_ACTIONS, ...CLOUD_CHANNEL_ACCOUNT_ACTIONS, "cloud_channels_report", ...DEVICE_PAIR_ACTIONS, ...QUOTA_SHARE_ACTIONS, ...PUSH_ACTIONS, "send", "register", "reissue", "invite", "node_rotate_key", "roster", "asn_presence"];
-  assertEquals(sensitive.filter((a) => WEB_ALLOWED_ACTIONS.has(a)), []);
-  assertEquals([...WEB_ALLOWED_ACTIONS].sort(), ["ack", "avatar", "chat_history", "inbox", "list", "partner_avatar", "read_sync", "web_logout_all", "web_sessions_list", "whoami"]);
+Deno.test("守門：每個分派的動作都有級別，而且只有一個；對照表裡沒有不存在的動作", () => {
+  assertEquals(LEVEL_DUPES, [], "同一個動作列了兩個級別：" + LEVEL_DUPES.join("、"));
+  const all = dispatched();
+  const unlabeled = [...all].filter((a) => !LEVEL_OF.has(a));
+  assertEquals(unlabeled, [], "沒標級別的動作：" + unlabeled.join("、"));
+  const ghost = [...LEVEL_OF.keys()].filter((a) => !all.has(a));
+  assertEquals(ghost, [], "對照表裡有不存在的動作：" + ghost.join("、"));
 });
 
-// ---- index.ts 的接法（結構守門：順序錯了、少一道就紅）----
+Deno.test("守門：放行清單只准 A 級；B、C 級要經手機允許、D 級網頁永不提供、待定的第一版不放行", () => {
+  const notA = [...WEB_ALLOWED_ACTIONS].filter((a) => LEVEL_OF.get(a) !== "A").map((a) => a + "（" + (LEVEL_OF.get(a) ?? "沒標") + "）");
+  assertEquals(notA, [], "這些不是 A 級，不能放進放行清單：" + notA.join("、"));
+});
+
+Deno.test("守門：母單 2.3 點名的類別照名字擋，級別被改成 A 也會紅", () => {
+  const MUST_D = /^(node_|cloud_node_|cloud_channel|device_replace|device_key_|secret_|perm_req_|push_|acct_share_|asn_setup_|asn_update_|site_|fp_show_)|^(register|reissue|invite|leave|roster|report|report_get|jev_pair)$|_notice$/;
+  const NOT_A = /^(term_req_|term_view_|launch|partner_op|partner_archive$|partner_usage_since$|acct_)|^(group_confirm_decide|group_ai_add|group_allow_others|group_invite_create|device_code_approve)$/;
+  const all = [...LEVEL_OF.keys()];
+  const notD = all.filter((a) => MUST_D.test(a) && LEVEL_OF.get(a) !== "D");
+  assertEquals(notD, [], "這些照母單是 D 級：" + notD.join("、"));
+  const isA = all.filter((a) => NOT_A.test(a) && LEVEL_OF.get(a) === "A");
+  assertEquals(isA, [], "這些照母單不能是 A 級：" + isA.join("、"));
+  assert(all.filter((a) => MUST_D.test(a)).length > 60, "名字規則應該蓋到六十個以上的 D 級動作");
+});
+
+Deno.test("守門：級別對照照母單 2.3、2.4 的幾個關鍵動作", () => {
+  const expect: Record<string, string> = {
+    node_create: "D", register: "D", push_register: "D", secret_reply: "D", perm_req_decide: "D", attach_sweep: "D", account_flags: "D", group_upgrade: "D", room_create: "D", fp_show_request: "D",
+    device_code_approve: "B", group_confirm_decide: "B", group_ai_add: "B", group_allow_others: "B", acct_switch: "B", launch: "B", partner_op: "B", term_req_decide: "B",
+    term_view_start: "B", term_view_report: "C", group_invite_create: "C",
+    send: "A", attach_url: "A", device_code_peek: "A", group_create: "A", account_chat_pins: "A", tts: "A",
+    set_name: "待定", account_settings: "待定", account_name: "待定", whoami: "A",
+  };
+  for (const [a, lv] of Object.entries(expect)) assertEquals(LEVEL_OF.get(a), lv, a);
+});
+
 Deno.test("index.ts：網頁閘道在帳號動作、金鑰驗證之前；網頁憑證在網頁路線之外被擋；預檢在所有驗證之前", () => {
   const code = stripLineComments(indexSrc);
   const at = (s: string) => {

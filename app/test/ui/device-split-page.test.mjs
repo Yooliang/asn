@@ -154,7 +154,6 @@ test('#4251 設備頁與帳號頁不放舊的雲端代理區塊；分類鍵 list
   const dev = panel.slice(panel.indexOf("<template v-if=\"cat === 'devices'\">"), panel.indexOf("<template v-if=\"catKey === 'look'\">"))
   const acc = panel.slice(panel.indexOf("<template v-if=\"cat === 'accounts'\">"), panel.indexOf("<template v-if=\"cat === 'devices'\">"))
   assert.ok(!panel.includes('<cloud-invite-panel'), '電腦設定頁不再有雲端代理區塊')
-  assert.ok(read('ui/parts/cloud-panel.mjs').includes('請先在「個人」登入'))
   assert.ok(acc.includes('<asn-account-list') && !dev.includes('<asn-account-list'))
   assert.ok(!/設備與帳號/.test(read('ui/lib/settings/settings-cats.mjs').replace(/\/\/.*$/gm, '')))
 })

@@ -11,9 +11,7 @@ import { mountComponent } from '../helpers/render.mjs'; import { jsSource } from
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
-// 畫面標記：每個選項在畫面上的 aria-label（外觀是單選，GitHub 是勾選）
-const MARK = { skin: '外觀', frame: '視窗外框', mode: '視窗模式', dpMode: '頭像模式', toolbar: '工具列位置', bubble: '文字底色', tabDim: '分頁依', groupDim: '分組依' }
-// 8 個選項 × 3 種外觀（true＝顯示）。定案表，不從程式取
+const MARK = { skin: '外觀', frame: '視窗外框', mode: '視窗模式', dpMode: '頭像模式', toolbar: '工具列位置', bubble: '文字底色', tabDim: '分頁依', groupDim: '分組依', sortBy: '排序依' }
 const TABLE = {
   skin: { aero: true, modern: true, line: true },
   frame: { aero: true, modern: true, line: true },
@@ -23,6 +21,7 @@ const TABLE = {
   bubble: { aero: true, modern: true, line: false },
   tabDim: { aero: true, modern: true, line: false },
   groupDim: { aero: true, modern: true, line: true },
+  sortBy: { aero: true, modern: true, line: true },
 }
 const baseState = (skin, extra = {}) => ({ skin, frame: 'custom', mode: 'merged', dpMode: 'right', toolbar: 'bottom', bubble: 'bubble', tabDim: 'engine', groupDim: 'device', ghRefs: true, ...extra })
 const shownOn = (m, key) => {
@@ -30,7 +29,7 @@ const shownOn = (m, key) => {
   return m.find(sel) !== null
 }
 
-test('#1547 外觀分類顯示的選項：8 個選項 × 3 種外觀逐一對照定案表', () => {
+test('#1547 外觀分類顯示的選項：9 個選項 × 3 種外觀逐一對照定案表', () => {
   for (const skin of ['aero', 'modern', 'line']) {
     const m = mountComponent(SettingsPanel, { st: baseState(skin), catKey: 'look' })
     try {
@@ -43,11 +42,11 @@ test('#1547 外觀分類顯示的選項：8 個選項 × 3 種外觀逐一對照
   }
 })
 
-test('#3308 外觀分類裡選項的順序：外觀、分頁依、分組依、視窗外框、視窗模式、頭像模式、工具列位置、文字底色', () => {
+test('#3308 外觀分類裡選項的順序：外觀、分頁依、分組依、排序依、視窗外框、視窗模式、頭像模式、工具列位置、文字底色', () => {
   const m = mountComponent(SettingsPanel, { st: baseState('aero'), catKey: 'look' })
   try {
     const labels = m.findAll('.asn-segmented, input[type="checkbox"], .skin-pick').map(el => (el.getAttribute('aria-label') ?? ''))
-    assert.deepEqual(labels, [MARK.skin, MARK.tabDim, MARK.groupDim, MARK.frame, MARK.mode, MARK.dpMode, MARK.toolbar, MARK.bubble])
+    assert.deepEqual(labels, [MARK.skin, MARK.tabDim, MARK.groupDim, MARK.sortBy, MARK.frame, MARK.mode, MARK.dpMode, MARK.toolbar, MARK.bubble])
   } finally { m.unmount() }
 })
 

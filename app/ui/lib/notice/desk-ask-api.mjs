@@ -1,5 +1,5 @@
-import { waitsYou } from './ask-box.mjs'
-import { resultOf } from './perm-ask.mjs'
+import { isAwayTempRow, pendingAskRow, waitsYou } from './ask-box.mjs'
+import { normalizeList, resultOf } from './perm-ask.mjs'
 
 export const REMOTE_WAIT_MS = 60_000
 export const REDRAW_MS = 4_000
@@ -46,9 +46,9 @@ export function createDeskAskApi({ friend, selfNode, local, remote, now = Date.n
   async function permReqList() {
     const f = friend()
     const mine = isOwnPartner(f, selfNode())
-    const temp = f?.pending === true && !!f.launchId && f.node !== selfNode()
+    const temp = isAwayTempRow(f, selfNode())
     const other = temp || (!!f && !f.room && !!f.partnerId && !mine)
-    const theirs = r => r?.node === f.node && (temp ? r.launch_id === f.launchId : r.partner_id === f.partnerId)
+    const theirs = x => r => r?.node === x.node && (temp ? r.launch_id === x.launchId : r.partner_id === x.partnerId)
     waiting = new Map([...waiting].filter(([, until]) => until > now()))
     let requests = [], recent = results
     if (waiting.size || (other && (temp || waitsYou(f) || remoteShown === f.id))) {
@@ -56,8 +56,10 @@ export function createDeskAskApi({ friend, selfNode, local, remote, now = Date.n
       waiting = new Map([...waiting].filter(([id]) => !resultOf(raw, id)))
       recent = [...results, ...(Array.isArray(raw?.recent) ? raw.recent : [])]
       if (other) {
-        requests = (Array.isArray(raw?.requests) ? raw.requests : []).filter(theirs)
-        remoteShown = requests.length ? f.id : ''
+        const g = friend()
+        const at = temp && isAwayTempRow(g, selfNode()) ? g : f
+        requests = (Array.isArray(raw?.requests) ? raw.requests : []).filter(theirs(at))
+        remoteShown = requests.length ? at.id : ''
       }
     }
     if (mine) requests = await ownRows(f)
@@ -84,4 +86,15 @@ export function createDeskAskApi({ friend, selfNode, local, remote, now = Date.n
   }
 
   return { permReqList, permReqDecide }
+}
+
+export function rowAskPicker({ rows, selfNode, viewingId, boxOn, remote }) {
+  let list = []
+  const friend = () => pendingAskRow(rows(), selfNode(), viewingId(), list, boxOn())
+  async function permReqList() {
+    const raw = await remote.permReqList()
+    list = normalizeList(raw)
+    return raw
+  }
+  return { friend, remote: { permReqList, permReqDecide: args => remote.permReqDecide(args) } }
 }

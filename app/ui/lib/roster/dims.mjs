@@ -3,8 +3,10 @@ import { isAsnWindow, withoutAsn } from './roster.mjs'
 import { uniqueStrings } from '../core/value.mjs'
 import { applyDeviceOrder } from '../device/device-order.mjs'
 import { deviceNameOf, unnamedLabelOf } from '../device/device-known.mjs'
-import { ACTIVITY_LEVELS, STATUS_GROUP_LEVELS, activityRank, levelOf, needsYouFirst } from './activity.mjs'
-import { isArchived } from '../partner/archive.mjs'
+import { ACTIVITY_LEVELS, PENDING_GROUP_KEYS, STATUS_GROUP_LEVELS, activityRank, levelOf, needsYouFirst } from './activity.mjs'
+import { ARCHIVE_GROUP_KEY, ARCHIVE_GROUP_LABEL, isArchived } from '../partner/archive.mjs'
+import { UNREAD_GROUP_KEY, UNREAD_GROUP_LABEL } from './recent.mjs'
+import { ROOM_GROUP_KEY, ROOM_GROUP_LABEL } from '../mobile/mobile-rooms.mjs'
 import { DEVICE_TAB_MAX, ENGINE_GROUP_KEYS, deviceTabs, displayVendorKey, engineKey, engineLabel, engineRank, groupInDevice, shortOf } from './tabs.mjs'
 
 export const DIMS = [{ key: 'status', label: '活躍度' }, { key: 'engine', label: '廠商' }, { key: 'device', label: '設備' }]
@@ -16,17 +18,23 @@ export const GROUP_DIMS = [...DIMS, { key: NO_DIM, label: '不分組' }]
 const TAB_KEYS = TAB_DIMS.map(d => d.key)
 const GROUP_KEYS = GROUP_DIMS.map(d => d.key)
 const STATUS_LIST = ACTIVITY_LEVELS
+export const SORT_BYS = [{ key: 'recent', label: '最後對話' }, { key: 'name', label: '名字' }, { key: 'status', label: '狀態' }]
+export const DEFAULT_SORT_BY = 'recent'
+export const normalizeSortBy = v => (SORT_BYS.some(s => s.key === v) ? v : DEFAULT_SORT_BY)
+export const sortByUsedBy = ({ tabDim, groupDim }) => (tabDim === 'status' ? '分頁依' : groupDim === 'status' ? '分組依' : '')
+export const sortByChoices = used => SORT_BYS.map(d => ({ value: d.key, label: d.label, disabled: d.key === 'status' && used !== '', title: d.key === 'status' && used ? `已用在${used}` : '' }))
 
 export const groupOptions = (tabDim, skin) => (skin === 'line' ? GROUP_DIMS : GROUP_DIMS.filter(d => d.key === NO_DIM || d.key !== tabDim))
 
 export const applyGroupOrder = (groups, groupOrder) => { const rank = new Map(uniqueStrings(groupOrder).map((k, i) => [k, i])); return rank.size ? groups.map((g, i) => ({ g, i })).sort((a, b) => (rank.get(a.g.key) ?? rank.size + a.i) - (rank.get(b.g.key) ?? rank.size + b.i)).map(x => x.g) : groups }
-export function normalizeDims({ tabDim, groupDim, skin, groupOrder, groupPicked } = {}) {
+export function normalizeDims({ tabDim, groupDim, skin, groupOrder, groupPicked, sortBy } = {}) {
   const t = TAB_KEYS.includes(tabDim) ? tabDim : DEFAULT_DIMS.tabDim
   const opts = groupOptions(t, skin).map(d => d.key)
   const picked = groupPicked === true && GROUP_KEYS.includes(groupDim)
   const g = picked || opts.includes(groupDim) ? groupDim : opts.includes(DEFAULT_DIMS.groupDim) ? DEFAULT_DIMS.groupDim : opts[0]
   const order = uniqueStrings(groupOrder)
-  return { tabDim: t, groupDim: g, ...(picked && { groupPicked: true }), ...(order.length && { groupOrder: order }) }
+  const sort = normalizeSortBy(sortBy)
+  return { tabDim: t, groupDim: g, ...(picked && { groupPicked: true }), ...(order.length && { groupOrder: order }), ...(sort !== DEFAULT_SORT_BY && { sortBy: sort }) }
 }
 export const shownGroupDim = ({ narrow, skin, tabDim, groupDim, groupPicked } = {}) => {
   if (narrow) return groupPicked === true && GROUP_KEYS.includes(groupDim) ? groupDim : NARROW_GROUP_DIM
@@ -45,20 +53,49 @@ export const withTabDim = (cur, tabDim) => {
   const next = normalizeDims({ ...cur, tabDim, groupPicked: false })
   return cur?.groupPicked === true ? { ...next, groupPicked: true } : next
 }
-export const groupOrderRows = (groupDim, groupOrder) => {
-  const base = groupDim === 'status' ? STATUS_GROUP_LEVELS.map(([k, label]) => ({ key: `status:${k}`, label }))
-    : groupDim === 'engine' ? ENGINE_GROUP_KEYS.map(k => ({ key: `engine:${k}`, label: engineLabel(k) })) : []
-  return applyGroupOrder(base, groupOrder)
+export const DEVICES_GROUP_KEY = 'device:*'
+const groupRankOf = (rank, g) => rank.get(g.key) ?? (g.kind === 'device' ? rank.get(DEVICES_GROUP_KEY) : undefined)
+const fullOrder = groupOrder => {
+  const out = uniqueStrings(groupOrder)
+  return out.length && !out.includes(UNREAD_GROUP_KEY) ? [UNREAD_GROUP_KEY, ...out] : out
 }
-export const moveGroupOrder = (groupDim, groupOrder, key, dir) => {
-  const keys = groupOrderRows(groupDim, groupOrder).map(r => r.key)
+export const placeGroups = (groups, groupOrder) => {
+  const rank = new Map(uniqueStrings(groupOrder).map((k, i) => [k, i]))
+  const fixed = [], lead = [], runs = []
+  for (const g of groups) {
+    const r = groupRankOf(rank, g)
+    if (PENDING_GROUP_KEYS.includes(g.key)) fixed.push(g)
+    else if (r !== undefined) runs.push({ r, gs: [g] })
+    else if (runs.length) runs.at(-1).gs.push(g)
+    else lead.push(g)
+  }
+  const atUnread = rank.get(UNREAD_GROUP_KEY)
+  if (lead.length && atUnread !== undefined) runs.push({ r: atUnread, gs: lead.splice(0) })
+  return [...fixed, ...lead, ...runs.sort((a, b) => a.r - b.r).flatMap(x => x.gs)]
+}
+const dimOrderRows = groupDim => (groupDim === 'status' ? STATUS_GROUP_LEVELS.filter(([k]) => !PENDING_GROUP_KEYS.includes(`status:${k}`)).map(([k, label]) => ({ key: `status:${k}`, label }))
+  : groupDim === 'engine' ? ENGINE_GROUP_KEYS.map(k => ({ key: `engine:${k}`, label: engineLabel(k) }))
+    : groupDim === 'device' ? [{ key: DEVICES_GROUP_KEY, label: '各設備' }]
+      : groupDim === NO_DIM ? [{ key: NO_DIM, label: '全部夥伴' }] : [])
+export const groupOrderRows = (groupDim, groupOrder, { rooms = false } = {}) => placeGroups([
+  { key: UNREAD_GROUP_KEY, label: UNREAD_GROUP_LABEL },
+  ...(rooms ? [{ key: ROOM_GROUP_KEY, label: ROOM_GROUP_LABEL }] : []),
+  ...applyGroupOrder(dimOrderRows(groupDim), groupOrder),
+  { key: ARCHIVE_GROUP_KEY, label: ARCHIVE_GROUP_LABEL },
+], groupOrder)
+export const moveGroupOrder = (groupDim, groupOrder, key, dir, opts = {}) => {
+  const keys = groupOrderRows(groupDim, groupOrder, opts).map(r => r.key)
   const i = keys.indexOf(key), j = i + dir
   if (i >= 0 && j >= 0 && j < keys.length) [keys[i], keys[j]] = [keys[j], keys[i]]
-  const queue = [...keys]
-  const kept = uniqueStrings(groupOrder).map(k => (keys.includes(k) ? queue.shift() : k))
-  return [...kept, ...queue]
+  const full = fullOrder(groupOrder), queue = [...keys]
+  const out = [...full.map(k => (keys.includes(k) ? queue.shift() : k)), ...queue]
+  if (keys.includes(ROOM_GROUP_KEY) || !full.includes(ROOM_GROUP_KEY)) return out
+  const prev = full.slice(0, full.indexOf(ROOM_GROUP_KEY)).findLast(k => keys.includes(k))
+  const rest = out.filter(k => k !== ROOM_GROUP_KEY)
+  rest.splice(prev ? rest.indexOf(prev) + 1 : 0, 0, ROOM_GROUP_KEY)
+  return rest
 }
-export const dimsToSave = (cur = {}) => ({ tabDim: cur.tabDim, groupDim: cur.groupDim, groupOrder: uniqueStrings(cur.groupOrder), groupPicked: cur.groupPicked === true })
+export const dimsToSave = (cur = {}) => ({ tabDim: cur.tabDim, groupDim: cur.groupDim, groupOrder: uniqueStrings(cur.groupOrder), groupPicked: cur.groupPicked === true, sortBy: normalizeSortBy(cur.sortBy) })
 
 const online = f => f.status !== 'offline'
 const sumTab = (t, friends) => { for (const f of friends) { t.total++; if (online(f)) t.online++; if (!isArchived(f)) t.unread += f.unread || 0 } return t }

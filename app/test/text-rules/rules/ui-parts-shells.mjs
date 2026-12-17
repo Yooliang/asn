@@ -27,7 +27,7 @@ export default {
     { op: 'match', pat: /:role="fail \? 'alert' : 'status'" :aria-live="fail \? 'assertive' : 'polite'"/, why: '失敗要醒目：結果用 role="alert"，失敗時把設備卡捲到看得見；安裝不帶 mode；進行中的說明在畫面上', from: 'mobile-setup.test.mjs:154', lf: true },
     { op: 'match', pat: /fail: computed\(\(\) => props\.alertOnFail && done\.value && !props\.ok\)/, why: '失敗要醒目：失敗＝結束了而且沒成功（要用 alert 提示的才算），和搬家前 setupSt.stage === \'done\' && !setupSt.ok 同一個條件', from: 'mobile-setup.test.mjs:154', lf: true },
     { op: 'match', pat: /<p class="m-fine" v-if="lead">\{\{ lead \}\}<\/p>/, why: '失敗要醒目：結果用 role="alert"，失敗時把設備卡捲到看得見；安裝不帶 mode；進行中的說明在畫面上', from: 'mobile-setup.test.mjs:155', lf: true },
-    { op: 'match', pat: /<p class="m-err" v-if="error" role="alert">\{\{ error \}\}<\/p>/, why: '③ 開失敗：框裡顯示白話、原文進 console.info、按鈕仍在', from: 'open-login-link.test.mjs:44', lf: true },
+    { op: 'match', pat: /<asn-status kind="fail" v-if="error" :text="error"><\/asn-status>/, why: '③ 開失敗：框裡顯示白話、原文進 console.info、按鈕仍在', from: 'open-login-link.test.mjs:44', lf: true },
     { op: 'match', pat: /<asn-button level=\"primary\" @click=\"\$emit\('yes'\)\">\{\{ yes \}\}<\/asn-button>/, why: '接線守門：先確認才送出、送出只在「確認安裝」、離開頁面就停止輪詢、手機註冊了兩個指令、文字是人話', from: 'mobile-setup.test.mjs:177', lf: true },
     { op: 'notMatch', pat: /__TAURI__|invoke\(|caps-|localStorage|fetch\(|clipboard|copy/i, why: '元件只畫與發事件：不碰 Tauri、不存、不呼叫後端，登入代碼不給複製', from: 'mobile-device-login.test.mjs:118', msg: '帳號動作元件不准碰 Tauri、儲存、後端、剪貼簿', lf: true },
   ],
@@ -39,9 +39,6 @@ export default {
   ],
   'app/ui/parts/launch-dialogs.mjs': [
     { op: 'has', pat: 'v-if="notice.logPath" @click="$emit(\'open-log\')"', why: '#1895 list.js 用同一個函式決定路徑；框的按鈕跟路徑綁在一起', from: 'auto-resume.test.mjs:115' },
-  ],
-  'app/ui/parts/cloud-panel.mjs': [
-    { op: 'match', pat: /components: \{ AsnButton, AsnActions \}/, why: '#2105 三個元件都有註冊共用元件（否則共用按鈕畫不出來）', from: 'panels-kit-guard.test.mjs:41', msg: '共用元件自己註冊按鈕與動作列', lf: true },
   ],
   'app/ui/parts/device-detail.mjs': [
     { op: 'notMatch', pat: /asn-device-(detail|replace)["' ]*class|class="asn-device/, why: '元件只畫與發事件：沒有 invoke、儲存、剪貼簿、v-html、行內樣式；不新增 class；不 import caps、生物辨識、QR', from: 'device-detail.test.mjs:418', msg: '根元素不加新 class（沒有 CSS 要配）', lf: true },

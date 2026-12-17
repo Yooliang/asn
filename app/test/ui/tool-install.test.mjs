@@ -136,3 +136,18 @@ test('#1548 ⑤ 安裝狀態還不知道（偵測沒回來：installed 為 undef
     assert.equal(view({ installed, status: behind }), null, '也不出「進行更新」：沒確定裝了就不說有新版可更新')
   }
 })
+
+test('#2100 更新確認文字講明已登入就不開終端機；開不起來時結果叫人自己登入', async () => {
+  const { t } = make(() => ({ ok: true, message: '', opened_login: false, login_manual: true }))
+  t.ask('update')
+  const v = claudeView(t, { installed: true, status: behind })
+  assert.match(v.confirm.text, /已經登入就不開/)
+  assert.match(v.confirm.text, /還沒登入（或查不到登入狀態）/)
+  await t.confirm()
+  assert.match(t.state.text, /已更新完成/)
+  assert.match(t.state.text, /請自己開終端機登入 Claude/)
+  const done = make(() => ({ ok: true, message: '', opened_login: false, login_manual: false }))
+  done.t.ask('update')
+  await done.t.confirm()
+  assert.equal(done.t.state.text, TOOL_INSTALL_TEXT.doneUpdate, '已登入略過登入終端機時只寫更新完成')
+})

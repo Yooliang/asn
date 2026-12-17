@@ -1,7 +1,7 @@
 import { BUBBLES, DP_MODES, MODES, TOOLBARS, TOOLBAR_LABEL, hasSideCol, msgLayout, normalizeMode, sideOf } from '../lib/roster/merge.mjs'
 import { SKINS, SKIN_LABEL } from '../lib/settings/skin.mjs'
 import { FRAMES, FRAME_LABEL, isNativeFrame } from '../lib/settings/prefs.mjs'
-import { DEFAULT_DIMS, GROUP_DIMS, NO_DIM, TAB_DIMS, groupOptions, groupOrderRows, moveGroupOrder, shownGroupDim } from '../lib/roster/dims.mjs'
+import { DEFAULT_DIMS, DEFAULT_SORT_BY, GROUP_DIMS, TAB_DIMS, groupOptions, groupOrderRows, moveGroupOrder, normalizeSortBy, shownGroupDim, sortByChoices, sortByUsedBy } from '../lib/roster/dims.mjs'
 import { lookShows } from '../lib/settings/settings-cats.mjs'
 import { settingNeeds } from '../lib/settings/setting-needs.mjs'
 import { useStack } from './layout.mjs'
@@ -19,9 +19,10 @@ const LOOK_ALL = [
   { key: 'bubble', label: '文字底色' },
   { key: 'tabDim', label: '分頁依' },
   { key: 'groupDim', label: '分組依' },
+  { key: 'sortBy', label: '排序依' },
 ]
 
-export const LOOK_EVERYWHERE = Object.freeze(['skin', 'groupDim'])
+export const LOOK_EVERYWHERE = Object.freeze(['skin', 'groupDim', 'sortBy'])
 
 export function lookItems(caps, custom) {
   return LOOK_ALL
@@ -90,15 +91,15 @@ export const LOOK_HELP = Object.freeze({
   bubble: '訊息文字的底色。透明＝原樣（預設）；色彩＝每則訊息一個泡泡、雙方同一色；自動＝對方一色、自己一色。',
   tabDim: '名單切成幾頁，頁籤在名單左邊一列。',
   groupDim: '名單分成幾段，標題顯示段名與人數。',
+  sortBy: '每一段裡夥伴的先後。最後對話＝最近有訊息的在上面（預設）；名字＝照名字；狀態＝活躍、閒置、離線，分頁依或分組依已經照活躍度分時不能選。釘選的排在每一段前面，等你回應的夥伴仍排最先。',
 })
 export const LOOK_GROUP_NOT_TAB = '不能與分頁依相同。'
 export const LOOK_USED_BY_TAB = '已用在分頁依'
 export const LOOK_OWN_DEVICE = '這台自己的設定'
 export const LOOK_RESET = '還原預設'
 export const LOOK_GROUP_ORDER = '組的先後'
-export const LOOK_GROUP_ORDER_HELP = '名單裡各組的排列順序，用上下鈕調整，這台自己的設定。沒列到的組接在後面；未讀與已封存固定位置，不在這裡排。'
-export const LOOK_GROUP_ORDER_DEVICE = '分組依設備時，組的先後照設備順序，在設備頁調整。'
-export const LOOK_GROUP_ORDER_NONE = '不分組時沒有組可以排。'
+export const LOOK_GROUP_ORDER_HELP = '名單裡各組的排列順序，用上下鈕調整，這台自己的設定。「待處理」那一組固定在最前面；這裡沒列到的組（像新出現的廠商）跟著原本在它上面的那一組。'
+export const LOOK_GROUP_ORDER_DEVICE = '各設備之間的先後照設備順序，在設備頁調整。'
 
 const PREVIEW_OF = { win: ['frame', 'mode'], chat: ['dpMode', 'bubble'] }
 const PREVIEW_LABEL = { win: '視窗預覽', chat: '頭像與文字預覽' }
@@ -167,23 +168,24 @@ export const AsnLookPanel = {
     const shown = computed(() => props.items.filter(i => i.key !== 'skin' && lookShows(props.skin, i.key, props.layout === 'stack')))
     const narrow = computed(() => props.layout === 'stack')
     const groupDim = computed(() => shownGroupDim({ ...props.values, narrow: narrow.value, skin: props.skin }))
-    const valueOf = key => (key === 'groupDim' ? groupDim.value : props.values[key])
+    const valueOf = key => (key === 'groupDim' ? groupDim.value : key === 'sortBy' ? normalizeSortBy(props.values.sortBy) : props.values[key])
     const groupChoices = () => {
       const free = (narrow.value ? GROUP_DIMS : groupOptions(props.values.tabDim, props.skin)).map(d => d.key)
       return GROUP_DIMS.map(d => ({ value: d.key, label: dimLabel(d), disabled: !free.includes(d.key), title: free.includes(d.key) ? '' : LOOK_USED_BY_TAB }))
     }
-    const optionsOf = key => (key === 'groupDim' ? groupChoices() : OPTIONS[key]())
-    const SECTIONS = [['名單', ['tabDim', 'groupDim']], ['視窗', ['frame', 'mode'], 'win'], ['對話框設定', ['dpMode', 'toolbar', 'bubble'], 'chat']]
+    const sortChoices = () => sortByChoices(sortByUsedBy({ tabDim: lookShows(props.skin, 'tabDim', narrow.value) ? props.values.tabDim : '', groupDim: groupDim.value }))
+    const optionsOf = key => (key === 'groupDim' ? groupChoices() : key === 'sortBy' ? sortChoices() : OPTIONS[key]())
+    const SECTIONS = [['名單', ['tabDim', 'groupDim', 'sortBy']], ['視窗', ['frame', 'mode'], 'win'], ['對話框設定', ['dpMode', 'toolbar', 'bubble'], 'chat']]
     const previewOf = (kind, items) => (kind && items.some(i => PREVIEW_OF[kind].includes(i.key)) ? kind : '')
     const sections = computed(() => SECTIONS.map(([title, keys, kind]) => {
       const items = shown.value.filter(i => keys.includes(i.key))
       return { title, items, roster: !kind, preview: previewOf(kind, items) }
     }).filter(x => x.items.length))
     const helpOf = key => (key === 'groupDim' && lookShows(props.skin, 'tabDim', narrow.value) ? LOOK_HELP.groupDim + LOOK_GROUP_NOT_TAB : LOOK_HELP[key])
-    const resetRoster = items => { items.forEach(o => emit('pick', { key: o.key, value: o.key === 'groupDim' ? '' : DEFAULT_DIMS[o.key] })); emit('pick', { key: 'groupOrder', value: [] }) }
-    const orderRows = computed(() => groupOrderRows(groupDim.value, props.values.groupOrder))
-    const orderNote = computed(() => (groupDim.value === NO_DIM ? LOOK_GROUP_ORDER_NONE : LOOK_GROUP_ORDER_DEVICE))
-    const moveOrder = (key, dir) => emit('pick', { key: 'groupOrder', value: moveGroupOrder(groupDim.value, props.values.groupOrder, key, dir) })
+    const resetRoster = items => { items.forEach(o => emit('pick', { key: o.key, value: o.key === 'groupDim' ? '' : o.key === 'sortBy' ? DEFAULT_SORT_BY : DEFAULT_DIMS[o.key] })); emit('pick', { key: 'groupOrder', value: [] }) }
+    const orderRows = computed(() => groupOrderRows(groupDim.value, props.values.groupOrder, { rooms: narrow.value }))
+    const orderNote = computed(() => (groupDim.value === 'device' ? LOOK_GROUP_ORDER_DEVICE : ''))
+    const moveOrder = (key, dir) => emit('pick', { key: 'groupOrder', value: moveGroupOrder(groupDim.value, props.values.groupOrder, key, dir, { rooms: narrow.value }) })
     return { hasSkin, shown, sections, optionsOf, valueOf, helpOf, resetRoster, orderRows, orderNote, moveOrder, LOOK_OWN_DEVICE, LOOK_RESET, LOOK_GROUP_ORDER, LOOK_GROUP_ORDER_HELP }
   },
   template: `<asn-skin-picker v-if="hasSkin" :skin="skin" :layout="layout" @pick="k => $emit('skin', k)"></asn-skin-picker>
@@ -206,7 +208,7 @@ export const AsnLookPanel = {
           <asn-button :disabled="i === 0" :title="i === 0 ? '已經在最上面' : '往上移'" :aria-label="r.label + '往上移'" @click="moveOrder(r.key, -1)">↑</asn-button>
           <asn-button :disabled="i === orderRows.length - 1" :title="i === orderRows.length - 1 ? '已經在最下面' : '往下移'" :aria-label="r.label + '往下移'" @click="moveOrder(r.key, 1)">↓</asn-button>
         </div>
-        <asn-note v-if="!orderRows.length">{{ orderNote }}</asn-note>
+        <asn-note v-if="orderNote">{{ orderNote }}</asn-note>
       </div>
     </div>
     <div v-if="sec.roster" class="asn-look-reset"><asn-button @click="resetRoster(sec.items)">{{ LOOK_RESET }}</asn-button></div>

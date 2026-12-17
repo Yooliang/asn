@@ -41,7 +41,7 @@ function openList() {
         openMember: noop, backToList: noop, stopBeingViewed: noop, opNoteOf: () => '', avOf: () => '', openGroupMenu: noop, decideCard: noop, loadOlder: noop,
         setPaneCall: noop, sendTo: noop, nudgeTo: noop, addBarRecord: noop, sendAttachTo: noop, toggleDp: noop, openAskTerm: noop,
       }
-      return { ...toRefs(s), ...still, mergedTabs: computed(() => tabs), paneRef: desk.paneRef }
+      return { ...toRefs(s), ...still, wideLogs: reactive({}), mergedTabs: computed(() => tabs), paneRef: desk.paneRef }
     },
   }
   const realInterval = globalThis.setInterval

@@ -2,15 +2,15 @@ use super::*;
 use crate::bridge::mail::Mail;
 use crate::bridge::partner_ops::SubmitOutcome;
 
-type Calls = Arc<Mutex<Vec<(String, String, Option<String>, String)>>>;
+type Calls = Arc<Mutex<Vec<(String, String, (String, bool), String)>>>;
 
 fn submitter(h: &mut H, outcomes: Vec<SubmitOutcome>) -> Calls {
     let calls: Calls = Arc::default();
     let into = calls.clone();
     let queue = Arc::new(Mutex::new(outcomes));
-    h.core.set_owner_submitter(Arc::new(move |_: &crate::partner::id::PartnerId, sid: &str, id: &str, reply_from: Option<&str>, text: &str, mark: &dyn Fn() -> Result<(), String>| {
+    h.core.set_owner_submitter(Arc::new(move |_: &crate::partner::id::PartnerId, sid: &str, id: &str, mail_from: (&str, bool), text: &str, mark: &dyn Fn() -> Result<(), String>| {
         mark().unwrap();
-        into.lock().unwrap().push((sid.to_string(), id.to_string(), reply_from.map(str::to_string), text.to_string()));
+        into.lock().unwrap().push((sid.to_string(), id.to_string(), (mail_from.0.to_string(), mail_from.1), text.to_string()));
         let mut q = queue.lock().unwrap();
         if q.len() > 1 { q.remove(0) } else { q[0].clone() }
     }));
@@ -88,7 +88,7 @@ async fn 外掛夠新_本人的信只送內文_認信資訊另外帶_記已送�
     let (sid, id, reply_from, text) = calls.lock().unwrap()[0].clone();
     assert_eq!((sid.as_str(), id.as_str()), (SID, uid(1).as_str()));
     assert_eq!(text, "內文-1", "視窗裡只出現內文，不帶抬頭與回信說明");
-    assert_eq!(reply_from.as_deref(), Some(A), "認信資訊另外帶給外掛");
+    assert_eq!(reply_from, (A.to_string(), true), "認信資訊另外帶給外掛");
     assert_eq!(h.fr.acked(), vec![uid(1)]);
     assert!(book(&h).contains("\"sent\""), "{}", book(&h));
     h.core.tick(T0 + 2_100_000).await;
@@ -112,13 +112,13 @@ async fn 外掛版本不夠新_不貼整封信_照舊代送() {
 }
 
 #[tokio::test]
-async fn 不用回覆的本人信_只送內文_不帶認信資訊() {
+async fn 不用回覆的本人信_只送內文_照樣帶認信資訊_回覆欄是否() {
     let mut h = ready().await;
     let calls = submitter(&mut h, vec![SubmitOutcome::Resolved]);
     pull(&mut h, own(1, A, false)).await;
     assert_eq!(count(&calls), 1);
     let (_, _, reply_from, text) = calls.lock().unwrap()[0].clone();
-    assert_eq!((reply_from, text.as_str()), (None, "內文-1"), "reply=no 不自動回信，外掛不用記這封");
+    assert_eq!((reply_from, text.as_str()), ((A.to_string(), false), "內文-1"), "reply=no 也帶位址與編號，外掛靠回覆欄分辨");
 }
 
 #[tokio::test]

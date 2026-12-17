@@ -5,6 +5,31 @@ import { renderDocument, renderMarkdown } from '../../ui/lib/chat/markdown.mjs'
 
 const LIMIT_MS = 2000
 const gap = n => ' '.repeat(n)
+const SHRINK = 4
+const MAX_RATIO = 8
+const SLACK_CHARS = 2000
+let seq = 0
+
+export const workOf = (run, src) => {
+  const exec = RegExp.prototype.exec
+  let chars = 0
+  let calls = 0
+  RegExp.prototype.exec = function (str) { calls++; chars += String(str).length; return exec.call(this, str) }
+  try { run(`${src}${++seq}`) } finally { RegExp.prototype.exec = exec }
+  return chars + calls
+}
+
+export const growth = (run, make, n) => {
+  const small = workOf(run, make(Math.round(n / SHRINK)))
+  const big = workOf(run, make(n))
+  return { small, big, ok: big <= MAX_RATIO * small + SLACK_CHARS }
+}
+
+const assertLinear = (name, run, make, n) => {
+  const g = growth(run, make, n)
+  assert.ok(g.ok, `${name}：長度變 ${SHRINK} 倍，正規表示式掃過的字數從 ${g.small} 變成 ${g.big}（線性約 ${SHRINK} 倍，平方約 ${SHRINK * SHRINK} 倍）`)
+}
+
 const LONG = {
   標題: [renderDocument, `# a${gap(100_000)}b`],
   段落: [renderDocument, `a${gap(150_000)}b`],
@@ -24,12 +49,24 @@ for (const [name, [render, src]] of Object.entries(LONG)) {
   })
 }
 
+test('工作量判斷本身：線性放行、平方擋下、與機器快慢無關（同樣輸入數字每次一樣）', () => {
+  const make = n => 'x'.repeat(n)
+  const linear = src => { /x/.exec(src) }
+  const quadratic = src => { for (let i = 0; i < src.length; i += 10) /y/.exec(src.slice(i)) }
+  assert.ok(growth(linear, make, 20_000).ok)
+  assert.equal(growth(quadratic, make, 20_000).ok, false)
+  assert.ok(Math.abs(workOf(quadratic, make(5000)) - workOf(quadratic, make(5000))) <= 10, '同樣輸入同樣工作量')
+  const noisy = src => { linear(src); const end = performance.now() + 30; while (performance.now() < end) Math.sqrt(2) }
+  assert.ok(growth(noisy, make, 20_000).ok, '被打斷或機器慢不影響，因為不量時間')
+  const exec = RegExp.prototype.exec
+  assert.throws(() => workOf(() => { throw new Error('x') }, 'a'), /x/)
+  assert.equal(RegExp.prototype.exec, exec, '量完一定還原 exec')
+})
+
 test('#3964 找不到結尾的「[」不再每個都掃 4000 字，顯示照舊', () => {
   const src = '[a '.repeat(19_999)
-  const t0 = performance.now()
   assert.equal(renderMarkdown(src), `<p>${src.trimEnd()}</p>`)
-  const ms = Math.round(performance.now() - t0)
-  assert.ok(ms < 300, `花了 ${ms} ms`)
+  assert.equal(linkTries(() => renderMarkdown(`${src}!`)).tries, 0, '找不到「]」就不該試連結')
   assert.match(renderMarkdown('[a [甲](https://a.tw)'), /<a href="https:\/\/a\.tw"/)
 })
 
@@ -53,6 +90,16 @@ test('#4162 後面沒有「)」的「[文字](」不再每個都試連結，顯�
   const near = linkTries(() => renderMarkdown('[a]( x [甲](https://a.tw)'))
   assert.match(near.html, /<p>\[a\]\( x <a href="https:\/\/a\.tw" rel="noopener noreferrer nofollow">甲<\/a><\/p>/)
   assert.ok(near.tries > 0)
+})
+
+test('#3964「]」在近處但後面不是「(」時不再每個「[」都試連結，顯示照舊', () => {
+  const src = `${'[a '.repeat(1000)}] ) `.repeat(19)
+  const got = linkTries(() => renderMarkdown(src))
+  assert.equal(got.html, `<p>${src.trimEnd()}</p>`)
+  assert.equal(got.tries, 0)
+  assert.equal(renderMarkdown('[甲\\]乙](https://a.tw)'), '<p><a href="https://a.tw" rel="noopener noreferrer nofollow">甲]乙</a></p>')
+  assert.equal(renderMarkdown('[甲\\\\](https://a.tw)'), '<p><a href="https://a.tw" rel="noopener noreferrer nofollow">甲\\</a></p>')
+  assert.match(renderMarkdown('[a ] ) [甲](https://a.tw)'), /<a href="https:\/\/a\.tw"/)
 })
 
 const table = (cols, rows) => `${'a|'.repeat(cols)}\n${'-|'.repeat(cols)}\n${'|\n'.repeat(rows)}`
@@ -84,11 +131,10 @@ test('切段規則改寫後顯示結果照舊', () => {
 })
 
 test('#3086 找不到結尾的強調記號不再每個都掃到段尾，顯示照舊', () => {
-  for (const src of ['*a '.repeat(19_999), '**a '.repeat(14_999), '~~a '.repeat(14_999), '_a '.repeat(19_999)]) {
-    const t0 = performance.now()
+  for (const [mark, n] of [['*a ', 19_999], ['**a ', 14_999], ['~~a ', 14_999], ['_a ', 19_999]]) {
+    const src = mark.repeat(n)
     assert.equal(renderMarkdown(src), `<p>${src.trimEnd()}</p>`)
-    const ms = Math.round(performance.now() - t0)
-    assert.ok(ms < 300, `花了 ${ms} ms`)
+    assertLinear(`強調記號 ${mark.trim()}`, renderMarkdown, k => mark.repeat(k), n)
   }
   assert.equal(renderMarkdown(`${'*a '.repeat(50)}**b** ~~c~~`), `<p>${'*a '.repeat(50)}<strong>b</strong> <del>c</del></p>`)
 })

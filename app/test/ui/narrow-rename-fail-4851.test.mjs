@@ -24,9 +24,9 @@ test('#4851 窄版手機拿不到認得的電腦（known 是空）時，改名�
   const m = mountPhone({ known: null, renameError: '這個名字已經有別台在用', renameNode: 'Q' })
   try {
     await settle(m)
-    const fail = [...m.container.querySelectorAll('.m-dv-info .m-err')].find(e => e.textContent.includes('這個名字已經有別台在用'))
+    const fail = [...m.container.querySelectorAll('.m-dv-info .asn-status')].find(e => e.textContent.includes('這個名字已經有別台在用'))
     assert.ok(fail, '手機上改名失敗要看得到原因')
-    assert.equal(fail.getAttribute('role'), 'alert')
+    assert.equal(fail.getAttribute('role'), 'status')
   } finally { m.unmount() }
 })
 
@@ -53,7 +53,7 @@ test('#4851 沒有改名失敗時，窄版詳情不多畫失敗那一行', async
   const m = mountPhone({ known: null, renameError: '', renameNode: '' })
   try {
     await settle(m)
-    assert.ok(![...m.container.querySelectorAll('.m-dv-info .m-err')].some(e => e.textContent.includes('名字')))
+    assert.ok(![...m.container.querySelectorAll('.m-dv-info .asn-status')].some(e => e.textContent.includes('名字')))
   } finally { m.unmount() }
 })
 
