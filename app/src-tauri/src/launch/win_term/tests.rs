@@ -295,12 +295,12 @@ fn 守門_開關預設關_開窗與關閉的分岔點都看同一個開關() {
     let win = local.split("fn start_window_windows").nth(1).unwrap().split("fn start_console_window_windows").next().unwrap();
     assert!(win.contains("start_console_window_windows(title, command, args, cwd, console_hidden, &[])"), "退路＝0.1.113 的開法，參數原樣（顯示方式由呼叫端指定）");
     let noted = local.split("pub(super) fn start_window_noted").nth(1).unwrap().split("fn start_window_windows").next().unwrap();
-    assert!(noted.contains("start_window_windows(title, command, args, cwd, hidden, hidden)"), "一般開新夥伴：自帶終端與退路主控台用同一個顯示方式（和 0.1.113 一樣）");
+    assert!(noted.contains("start_window_windows(title, command, args, cwd, hidden, false)"), "退回原生主控台一律看得見：畫面上沒有叫出視窗的入口");
     let pi = include_str!("../pi_term.rs");
     assert!(pi.contains("open_pi_gated(super::win_term::wezterm_windows(),"), "經 pi 的正式入口用開關");
+    assert!(pi.contains("start_console_window_env(name, command, args, cwd, false, env)"), "pi 退回原生主控台一律看得見");
 }
 
-/// 守門（1.1）：各條路都經 local::start_window 這一個開窗點，不各自開 WezTerm 或主控台
 #[test]
 fn 守門_各條路都走同一個開窗點() {
     let local = crate::settings::src_scan::module_source("launch/local.rs");

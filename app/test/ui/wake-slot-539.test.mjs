@@ -14,7 +14,7 @@ const ops = { loaded: true, signedIn: true, machines: { H: { online: true, launc
 const CTX = { selfNode: 'H', api: true, callable: true, console: { state: 'toggle', visible: true }, subagents: true, tasks: true, ops, manageCount: 5 }
 const win = (f, ctx = CTX) => barSlots(f, ctx).find(s => s.key === 'window')
 
-test('第 2 格：離線的 Claude／pi 變「喚醒」可按（條件照 menuItems 的 resume）；在線照舊前後台；ACP 照舊反灰', () => {
+test('第 2 格：離線的 Claude／pi 變「喚醒」可按（條件照 menuItems 的 resume）；在線是終端；ACP 照舊反灰', () => {
   assert.equal(WAKE_LABEL, '喚醒')
   for (const engine of ['claude', 'pi']) {
     const w = win(F({ engine, status: 'offline' }))
@@ -22,7 +22,7 @@ test('第 2 格：離線的 Claude／pi 變「喚醒」可按（條件照 menuIt
   }
   assert.deepEqual(barSlots(F({ status: 'offline' }), CTX).map(s => s.key), BAR_KEYS, '還是固定 6 格、順序不變')
   const on = win(F())
-  assert.deepEqual([on.label, on.ok, Boolean(on.wake)], ['後台隱藏', true, false])
+  assert.deepEqual([on.label, on.ok, Boolean(on.wake)], ['終端', false, false])
   const acp = win(F({ engine: 'gemini', status: 'offline' }))
   assert.deepEqual([acp.label, acp.ok, Boolean(acp.wake)], ['ACP 模式', false, false])
 })
@@ -39,15 +39,10 @@ test('喚醒不能按時反灰並寫原因（20 字內）：電腦不在線、�
   assert.deepEqual([remote.label, remote.ok], ['喚醒', true], '別台電腦上的離線視窗也能叫醒（p:resume 本來就走遠端）')
 })
 
-test('名單右鍵不用第 2 格當喚醒（wake:false）：照舊「前台／後台」反灰；右鍵選單自己保留喚醒', () => {
-  const w = win(F({ status: 'offline' }), { ...CTX, wake: false })
-  assert.deepEqual([w.label, w.ok, w.reason, Boolean(w.wake)], ['前台／後台', false, '夥伴離線，要先喚醒', false])
+test('名單右鍵選單自己保留喚醒', () => {
   const right = partnerMenuItems(F({ status: 'offline' }), ops, 'H')
   assert.equal(right.find(i => i.key === 'p:resume')?.ok, true, '右鍵沒有大按鈕列，喚醒留著')
-  const list = jsSource('ui/pages/list/list.js')
-  assert.match(list, /barSlots\(c, \{ selfNode: info\.node, api: true, wake: false,/, '右鍵呼叫 barSlots 時關掉喚醒')
 })
-
 test('對話頁「管理」選單拿掉喚醒（已在第 2 格）；說明文字也不再寫喚醒', () => {
   const f = F({ status: 'offline' })
   const items = managePanelItems(f, ops, [], { selfNode: 'H' })

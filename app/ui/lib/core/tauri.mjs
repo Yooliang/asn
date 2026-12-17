@@ -89,79 +89,68 @@ export const transport = {
   cliStatus: force => invoke('ai_cli_status', { force: force === true }),
   cliInstall: toolId => invoke('ai_cli_install', { toolId }),
   partnerLaunchLocal: req => invoke('partner_launch_local', { req }),
-  partnerConsoleQuery: req => invoke('partner_console_query', { req }),
-  partnerConsoleSet: req => invoke('partner_console_set', { req }),
-  termEnvNotice: () => invoke('term_env_notice'),            // 共用終端服務開著、而且使用者環境變數裡有看起來像金鑰的變數時回一句話（只含變數名字），否則 null（只在電腦版）
-  partnerPermissionPrompt: partnerId => invoke('partner_permission_prompt', { partnerId }),   // { name, text, hash, complete }；照夥伴代號找視窗
+  termEnvNotice: () => invoke('term_env_notice'),
+  partnerPermissionPrompt: partnerId => invoke('partner_permission_prompt', { partnerId }),
   partnerPermissionChoose: (partnerId, hash, n) => invoke('partner_permission_choose', { partnerId, hash, n }),
   partnerPermissionAnswer: (partnerId, hash, allow) => invoke('partner_permission_answer', { partnerId, hash, allow }),
-  // 對話裡的選項框（asn#2439）：自己這台夥伴的框與本人按的選項，不經後台（只在電腦版）
   partnerAskOffer: partnerId => invoke('partner_ask_offer', { partnerId }),
   partnerAskChoose: (partnerId, hash, n) => invoke('partner_ask_choose', { partnerId, hash, n }),
-  autoResumeStatus: () => invoke('auto_resume_status'),      // 電腦重開後自動接回的結果（#767）；沒有就是 null
-  partnerNoticesActive: () => invoke('partner_notices_active'),   // 讀畫面這次實際有沒有在跑（true/false）；查不到由呼叫端當成沒在跑
-  partnerNotices: () => invoke('partner_notices'),           // 夥伴卡住的提醒：[{ name, code }]（只有視窗名與固定代號）
-  termList: () => invoke('term_list'),                       // 這次由 ASN 開啟的終端：[{ id, profile, pid, started_ms, cwd }]（只在電腦版）
-  termStatus: req => invoke('term_status', { req }),         // { id } → { state, prompt? }；等你回答時帶 prompt
-  termRead: req => invoke('term_read', { req }),             // { id, lines } → 畫面最後幾行的純文字（只讀，不送任何鍵）
-  termSend: req => invoke('term_send', { req }),             // { id, text, enter }；只在使用者按下「確認送出」後呼叫（後端另外檢查資料夾授權）
-  compactHandoffRequest: partnerId => invoke('compact_handoff_request', { partnerId }),   // 工作管理員「交接」鈕（#1852）：只送夥伴代號，由內建收發室驗證後執行
-  termStop: req => invoke('term_stop', { req }),             // { id }；對接手的窗格只是「解除接手」，不會結束那個程式
-  termAdoptCandidates: () => invoke('term_adopt_candidates'), // [{ pid, pane_id, started_ms, profile, tab_title, cwd_raw, cwd_authorized, version_verified, version_note, already_adopted }]
-  termAdopt: req => invoke('term_adopt', { req }),           // { pid, pane_id, started_ms } → { id }；使用者按「接手」後才呼叫
-  termAdoptUnlock: req => invoke('term_adopt_unlock', { req }), // { id, allow_answer, allow_send }；只在使用者確認後呼叫，只有本機桌面能開
-  termAnswer: req => invoke('term_answer', { req }),         // { id, prompt_kind, n } → { keys }；只在使用者按下送出後呼叫
-  modelSwitchQuery: req => invoke('model_switch_query', { req }),   // 讀這個 Claude 視窗的目前模型與是否閒置
-  modelSwitchRun: req => invoke('model_switch_run', { req }),       // 關掉那一個視窗、照原參數重開（--resume＋新 --model）
-  subagentsQuery: req => invoke('subagents_query', { req }),         // 這個 Claude 視窗正在跑的子代理（讀對話記錄檔）
-  tasksQuery: req => invoke('tasks_query', { req }),                 // 這個 Claude 視窗正在跑的背景工作（讀外掛寫的狀態檔，#539 之三）
-  launchCwdCandidates: () => invoke('launch_cwd_candidates'),   // 白名單＋自動建議（Rust 端合併、去重、略過不存在的）
-  launchCwdBrowse: () => invoke('launch_cwd_browse'),   // Rust 端開「選擇資料夾」；→ 路徑（已寫進本機白名單）或 null
-  launchCwdRemove: cwd => invoke('launch_cwd_remove', { cwd }),   // 設定頁「移除」：依路徑從本機白名單拿掉一筆 → 移除後的清單；找不到丟白話原因
+  autoResumeStatus: () => invoke('auto_resume_status'),
+  partnerNoticesActive: () => invoke('partner_notices_active'),
+  partnerNotices: () => invoke('partner_notices'),
+  termList: () => invoke('term_list'),
+  termStatus: req => invoke('term_status', { req }),
+  termRead: req => invoke('term_read', { req }),
+  termSend: req => invoke('term_send', { req }),
+  compactHandoffRequest: partnerId => invoke('compact_handoff_request', { partnerId }),
+  termStop: req => invoke('term_stop', { req }),
+  termAdoptCandidates: () => invoke('term_adopt_candidates'),
+  termAdopt: req => invoke('term_adopt', { req }),
+  termAdoptUnlock: req => invoke('term_adopt_unlock', { req }),
+  termAnswer: req => invoke('term_answer', { req }),
+  modelSwitchQuery: req => invoke('model_switch_query', { req }),
+  modelSwitchRun: req => invoke('model_switch_run', { req }),
+  subagentsQuery: req => invoke('subagents_query', { req }),
+  tasksQuery: req => invoke('tasks_query', { req }),
+  launchCwdCandidates: () => invoke('launch_cwd_candidates'),
+  launchCwdBrowse: () => invoke('launch_cwd_browse'),
+  launchCwdRemove: cwd => invoke('launch_cwd_remove', { cwd }),
   launchPrefsGet: () => invoke('launch_prefs_get'),
   launchPrefsSet: prefs => invoke('launch_prefs_set', { prefs }),
-  claudeQuotaState: () => invoke('claude_quota_state'),             // 這台目前登入的 Claude 帳號的額度查詢狀態（#1883）：→ { email, status: ok|login_expired|rate_limited|unavailable|none, read_at, windows }
-  piModels: force => invoke('pi_models', { force: force === true }),               // 經 pi 開新夥伴（#351）：→ [{ provider, model, context, thinking, images }]，只含已設好憑證的提供者；沒有 pi 回 []
-  agentModels: ({ vendor, force } = {}) => invoke('agent_models', { vendor: vendor ?? null, force: force === true }),   // 本機各家 CLI 的型號清單（#2355）：→ { models: [{ vendor, status, code?, stale?, age_s?, models: [{ id, name }] }] }；不帶 vendor＝四家，不帶 force＝只讀快取
-  piProviders: force => invoke('pi_providers', { force: force === true }),       // → [{ provider, state: ready|not_ready|missing|unknown }]；不讀憑證
-  piSetupStatus: () => invoke('pi_setup_status'),     // 讓自己開的 pi 連上 ASN（#240 方案 A）：→ { pi, ext, installed, stale }
-  piSetupInstall: () => invoke('pi_setup_install'),   // 使用者同意後才呼叫：pi install 擴充 → 新狀態
-  piSetupRemove: () => invoke('pi_setup_remove'),     // 移除我們裝的那一筆 → 新狀態
+  claudeQuotaState: () => invoke('claude_quota_state'),
+  piModels: force => invoke('pi_models', { force: force === true }),
+  agentModels: ({ vendor, force } = {}) => invoke('agent_models', { vendor: vendor ?? null, force: force === true }),
+  piProviders: force => invoke('pi_providers', { force: force === true }),
+  piSetupStatus: () => invoke('pi_setup_status'),
+  piSetupInstall: () => invoke('pi_setup_install'),
+  piSetupRemove: () => invoke('pi_setup_remove'),
 }
-// 照片放大與另存（對話視窗各自呼叫，不經樞紐）：Rust 端換短效下載網址、下載、檢查
 export const photoApi = {
-  fetch: (id, expiresAt = null) => invoke('relay_attachment_fetch', { id, expiresAt }),   // → { name, mime, data_url }；expiresAt＝附件到期（毫秒），快取只存到那時
-  save: (id, name) => invoke('relay_attachment_save', { id, name }),   // Rust 端跳出「另存新檔」對話框：→ 存檔路徑；使用者按取消 → null（不下載）
-  reveal: id => invoke('relay_attachment_reveal', { id }),   // 開啟這個附件存檔的資料夾（#2746）：只帶附件編號，路徑由 Rust 用編號查存檔位置表，前端從不傳路徑；檔案不在了丟白話原因
-  open: id => invoke('relay_attachment_open', { id }),   // 用系統預設的程式開這個附件存好的檔案（#2746 第二版）：只帶附件編號；只有後端說 can_open 的才會成功，其餘丟白話原因。只有電腦有，手機沒有這個函式
-  savedState: ids => invoke('relay_attachment_saved_state', { ids }),   // 這批附件存過的、檔案還在不在：→ [{ id, state: 'here'|'moved'|'unknown', can_open }]，從沒存過的不會出現；can_open＝還在、而且可以直接開啟；一次最多 50 個（對話區分批）
+  fetch: (id, expiresAt = null) => invoke('relay_attachment_fetch', { id, expiresAt }),
+  save: (id, name) => invoke('relay_attachment_save', { id, name }),
+  reveal: id => invoke('relay_attachment_reveal', { id }),
+  open: id => invoke('relay_attachment_open', { id }),
+  savedState: ids => invoke('relay_attachment_saved_state', { ids }),
 }
-// 夥伴累積 token（#2708，只在電腦版）：本機夥伴的用量走這兩條命令，不等後台來回
 export const usageApi = {
-  usageGet: partnerId => invoke('usage_get', { partnerId }),         // → { total, here, before, sub, cache_read, age_s, kept_old, custom_config } 或 null（還沒有這位夥伴的帳）
-  usageRecalc: partnerId => invoke('usage_recalc', { partnerId }),   // 重讀本機對話記錄整份重算 → 新數字（同上）；失敗丟白話錯誤字串
+  usageGet: partnerId => invoke('usage_get', { partnerId }),
+  usageRecalc: partnerId => invoke('usage_recalc', { partnerId }),
 }
-// 截圖（Rust 端隱藏 ASN 視窗、擷取所有螢幕、開框選視窗）：capture 回 PNG 的 Blob，使用者取消回 null；Linux 版 supported 為 false（按鈕隱藏）
-// 在畫面裡看終端（#597）：只有電腦版的畫面傳這個給 chat-pane
 export const termViewApi = {
-  open: ({ id, partnerId }) => invoke('term_view_open', { id: id ?? null, partnerId: partnerId || null }),   // 給終端編號或夥伴代號 → 觀看編號
+  open: ({ id, partnerId }) => invoke('term_view_open', { id: id ?? null, partnerId: partnerId || null }),
   close: viewId => invoke('term_view_close', { viewId }),
-  pane: ({ typed, pid }) => invoke('term_view_pane', { typed: typed ?? null, pid: pid ?? null }),   // 暫時列給名字、codex 僅顯示列給程序編號（#3113）→ { id, name, since_ms } 或 null
-  // 分頁不在畫面上就暫停讀取窗格（連線和畫面留著），切回來再恢復並補推最新的一幅。舊版沒有這個指令，呼叫會失敗（畫面端吞掉）
+  pane: ({ typed, pid }) => invoke('term_view_pane', { typed: typed ?? null, pid: pid ?? null }),
   pause: (viewId, paused) => invoke('term_view_set', { viewId, paused: !!paused }),
-  available: partnerId => invoke('term_view_available', { partnerId }),   // 這位夥伴在不在共用終端服務裡（#900）→ true／false
-  state: partnerId => invoke('term_view_state', { partnerId }),   // 終端狀態（#2424）→ { state: 'ok'|'waiting'|'gone', reason }
-  // 在畫面裡打字（#597 D）：只有這個本機命令，Rust 端檢查開著的畫面、視窗在前景、窗格是 ASN 開的、授權
+  available: partnerId => invoke('term_view_available', { partnerId }),
+  state: partnerId => invoke('term_view_state', { partnerId }),
   input: (viewId, data, paste, ime) => invoke('term_view_input', { viewId, data, paste: !!paste, ime: !!ime }),
-  // 往上看更早的內容（#904 B3）：一次回 { text, lines, truncated, meta }，text 最後 meta.rows 行是目前畫面、之前都是歷史；失敗丟字串
   history: (viewId, lines) => invoke('term_view_history', { viewId, lines }),
-  notices: () => invoke('partner_notices'),   // 畫面上的一行提示用：只有視窗名與固定代號
+  notices: () => invoke('partner_notices'),
 }
 
-// 看別台電腦上夥伴的畫面（#597）：只能看，沒有打字的命令。只有電腦版的畫面傳這個給 chat-pane
 export const remoteViewApi = {
-  available: node => invoke('term_view_remote_available', { node }),   // 這台能不能看那台 → true／false（不跳提示）
-  start: (toNode, partner, machine) => invoke('term_view_remote_start', { toNode, partner, machine: machine || null }),   // 直接發起（不確認本人）→ { id, expires_s }
+  available: node => invoke('term_view_remote_available', { node }),
+  start: (toNode, partner, machine) => invoke('term_view_remote_start', { toNode, partner, machine: machine || null }),
   pause: (id, paused) => invoke('term_view_remote_set', { id, paused: !!paused }),
   stop: id => invoke('term_view_remote_stop', { id }),
 }

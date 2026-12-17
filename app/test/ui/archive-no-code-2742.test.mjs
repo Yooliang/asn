@@ -13,8 +13,7 @@ import { PID } from '../fake-relay.mjs'
 const MACH = machinesByNode({ machines: [{ node: 'H', launcher: { profiles: [{ id: 'claude' }], cwd_allow: ['D:\\Github\\asn'] }, online: true }] })
 const ctx = { machines: MACH, loaded: true, signedIn: true }
 const SENTENCE = '這個視窗剛開不久，等它準備好才能封存'
-// 沒有代號的列：用真的「啟動中」產生器；有代號的列：用真的後台名單轉換（buildFriends）
-const FRESH = (extra = {}) => ({ ...pendingFriend({ node: 'H', device: '設備H', name: '新視窗', profileId: 'claude', mode: 'new', launchDisplay: 'foreground', t0: 1 }), ...extra })
+const FRESH = (extra = {}) => ({ ...pendingFriend({ node: 'H', device: '設備H', name: '新視窗', profileId: 'claude', mode: 'new', t0: 1 }), ...extra })
 const CODED = () => buildFriends([{ id: 'H', name: '設備H', agents: [{ name: '小文', partner_id: PID('H', '小文') }] }], { selfNode: 'P', selfName: '' })[0]
 const archiveOf = (friend, c = ctx) => manageItems(friend, c).find(i => i.key === 'archive')
 

@@ -8,14 +8,14 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { TERM_BACK_TIP, TERM_LABEL, TERM_REOPEN_NOTE, TERM_STATE_TEXT, TERM_TIP, TERM_WAITING_NOTE, askTermService, nextTermState, restoreTop, scrollMemo, termButtonView, termEntry } from '../../ui/lib/term/term-entry.mjs'
 import { infoRows } from '../../ui/lib/partner/partner-ops.mjs'
-import { WINDOW_LABEL, barSlots } from '../../ui/lib/chat/actionbar.mjs'
+import { NO_TERM_WHY, REOPEN_WHY, barSlots } from '../../ui/lib/chat/actionbar.mjs'
 import { TERM_VIEW_LOST } from '../../ui/lib/term/term-view.mjs'
 import { REMOTE_LABEL } from '../../ui/lib/term/term-remote.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
 const friend = (o = {}) => ({ id: 'H/小乙', agent: '小乙', nick: '小乙', node: 'H', status: 'online', engine: 'claude', ...o })
-const windowSlot = ctx => barSlots(friend(), { selfNode: 'H', api: true, console: { state: 'toggle', visible: true }, ...ctx }).find(s => s.key === 'window')
+const windowSlot = ctx => barSlots(friend(), { selfNode: 'H', api: true, ...ctx }).find(s => s.key === 'window')
 
 test('入口三種狀態：已登記＝終端；暫時接不回＝反灰、不叫人重開；確定不在＝才有重開那句；查不到＝都沒有', () => {
   assert.deepEqual(termEntry(true, 'ok'), { term: true, waiting: false, note: '' })
@@ -30,16 +30,14 @@ test('入口三種狀態：已登記＝終端；暫時接不回＝反灰、不�
   assert.deepEqual(termEntry(true, false), termEntry(true, 'gone'))
 })
 
-test('第 2 格：暫時接不回＝反灰＋「正在重新連上」、不叫人重開；確定不在＝照舊前台／後台，說明多帶重開那句', () => {
+test('第 2 格：暫時接不回＝反灰＋「正在重新連上」、不叫人重開；確定不在＝反灰的「終端」，原因叫人重開', () => {
   const w = windowSlot({ term: false, termWaiting: true })
   assert.equal(w.ok, false, '按鈕不可按')
   assert.equal(w.reason, TERM_WAITING_NOTE)
   assert.ok(!w.reason.includes('重新開一次'), '不提示重開')
   assert.ok(!w.term)
   const g = windowSlot({ term: false, termNote: TERM_REOPEN_NOTE })
-  assert.equal(g.ok, true, '確定不在：前台／後台照常可用')
-  assert.equal(g.note, TERM_REOPEN_NOTE)
-  assert.equal(windowSlot({ term: false }).note, '')
+  assert.deepEqual([g.label, g.ok, g.reason], [TERM_LABEL, false, REOPEN_WHY])
 })
 
 test('詳情的終端那一列和按鈕同一份狀態', () => {
@@ -54,15 +52,11 @@ test('詳情的終端那一列和按鈕同一份狀態', () => {
   assert.ok(TERM_STATE_TEXT.gone.includes('重新開一次這位夥伴'))
 })
 
-test('第 2 格：在服務裡的夥伴是「終端」；舊夥伴照舊前台／後台', () => {
+test('第 2 格：在服務裡的夥伴是可按的「終端」；看不到的是反灰的「終端」並寫原因', () => {
   const t = windowSlot({ term: true })
-  assert.equal(t.label, TERM_LABEL)
-  assert.equal(t.ok, true)
-  assert.equal(t.term, true)
+  assert.deepEqual([t.label, t.ok, t.term], [TERM_LABEL, true, true])
   const c = windowSlot({ term: false })
-  assert.equal(c.label, WINDOW_LABEL.hide, '舊夥伴：前台／後台')
-  assert.ok(!c.term)
-  assert.equal(windowSlot({}).label, WINDOW_LABEL.hide, '名單右鍵等沒傳 term 的照舊')
+  assert.deepEqual([c.label, c.ok, c.reason, Boolean(c.term)], [TERM_LABEL, false, NO_TERM_WHY, false])
 })
 
 test('第 2 格：離線的夥伴仍是喚醒、手機仍是反灰，不放終端', () => {
@@ -191,7 +185,7 @@ test('電腦端指令 term_view_available：只回 bool、只讀對照表、照�
   }
 })
 import { STUCK_NOTES, stuckCodeOf, termBaseOk } from '../../ui/lib/term/term-entry.mjs'
-import { backgroundRestoreNoticeText } from '../../ui/lib/partner/partner-launch-notify.mjs'
+import { termServiceTrustNoticeText } from '../../ui/lib/partner/partner-launch-notify.mjs'
 import { STUCK_SCREENS } from '../../ui/lib/launch/stuck-screens.mjs'
 import { AWAITING_DETAIL } from '../../ui/lib/partner/awaiting.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
@@ -251,7 +245,7 @@ test('#2277 到終端怎麼選只有一份來源：前端的字由 screen_catalo
   assert.deepEqual(Object.keys(STUCK_NOTES), ['trust', 'bypass_warning'])
   const labels = /Yes, I trust this folder|Yes, I accept|No, exit/
   assert.ok(!labels.test(read('ui', 'lib', 'term', 'term-entry.mjs')), '前端不再自己寫一份選項字樣')
-  assert.ok(!labels.test(read('ui', 'lib', 'partner', 'partner-launch-notify.mjs')), '背景啟動提醒不自己寫一份')
+  assert.ok(!labels.test(read('ui', 'lib', 'partner', 'partner-launch-notify.mjs')), '開夥伴逾時提醒不自己寫一份')
   assert.ok(!labels.test(read('src-tauri', 'src', 'bridge', 'launcher', 'hints.rs').split('#[cfg(test)]')[0]), '開窗逾時提示不自己寫一份')
   const rs = read('src-tauri', 'src', 'launch', 'stuck_notice.rs').split('#[cfg(test)]')[0]
   assert.ok(!labels.test(rs) && !/const [A-Z_]+: &str/.test(rs), 'Rust 逾時說明不再自己寫一份代號與選項字樣')
@@ -260,7 +254,7 @@ test('#2277 到終端怎麼選只有一份來源：前端的字由 screen_catalo
   const [yes, accept, no] = [grab('TRUST_YES'), grab('BYPASS_YES'), grab('TRUST_NO')]
   assert.ok(STUCK_NOTES.trust.includes(`「${yes}」`))
   assert.ok(STUCK_NOTES.bypass_warning.includes(`「${accept}」`) && STUCK_NOTES.bypass_warning.includes(`「${no}」`))
-  assert.ok(backgroundRestoreNoticeText('小乙', true, 'claude').body.includes(`「${yes}」`))
+  assert.ok(termServiceTrustNoticeText('小乙', 'claude').body.includes(`「${yes}」`))
 })
 import { TERM_REPROBE_DELAYS_MS, TERM_WAIT_POLL_MS, createReprobe, createWaitPoll } from '../../ui/lib/term/term-entry.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
