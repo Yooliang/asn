@@ -5,7 +5,6 @@ import fs from 'node:fs'
 const root = new URL('../../../', import.meta.url)
 const readme = fs.readFileSync(new URL('README.md', root), 'utf8')
 
-// 沿用官網已公開的示範畫面圖（site_official/public/index.html 引用同一批），不另造圖
 const shots = [
   'site_official/public/img/hero-desktop.webp',
   'site_official/public/img/hero-phone-list.webp',
