@@ -465,3 +465,30 @@ test('手冊第 9 節：新排程用 -Force 直接覆蓋、不先 Unregister；�
 test('ALERT_CAUSES 含 daemon-start-failed', () => {
   assert.ok(ALERT_CAUSES.includes('daemon-start-failed'))
 })
+
+test('#2448 runMain 巡檢丟例外：記「巡檢失敗」，不誤記常駐程式啟動失敗', async () => {
+  const e = aliveEnv({ pid: null })
+  e.deps.exists = () => { throw new Error('exists 壞了') }
+  const r = await runMain(['--check-alive', '--state', STATE], { deps: e.deps, proc: new EventEmitter() })
+  assert.equal(r.code, 1)
+  assert.ok(e.calls.logs.some((l) => l.includes('巡檢失敗')), 'log 要分得出是巡檢失敗')
+  assert.ok(!e.fsMap.has(ALERT) || !alertOf(e).alerts['daemon-startup-failed'], '不能寫 daemon-startup-failed 告警')
+})
+
+test('#2448 runMain --ack 丟例外：記「一次性指令失敗」，不誤記常駐程式啟動失敗', async () => {
+  const e = env()
+  e.deps.createLock = () => { throw new Error('createLock 壞了') }
+  const r = await runMain(['--ack', 'desktop@0.2.99', '--state', STATE], { deps: e.deps, proc: new EventEmitter() })
+  assert.equal(r.code, 1)
+  assert.ok(e.calls.logs.some((l) => l.includes('一次性指令失敗')), 'log 要分得出是一次性指令失敗')
+  assert.ok(!e.fsMap.has(ALERT) || !alertOf(e).alerts['daemon-startup-failed'], '不能寫 daemon-startup-failed 告警')
+})
+
+test('#2448 runMain 常駐模式丟例外：照舊記啟動失敗並寫告警', async () => {
+  const e = env()
+  e.deps.git = () => { throw new Error('git 壞了') }
+  const r = await runMain(['--state', STATE], { deps: e.deps, proc: new EventEmitter() })
+  assert.equal(r.code, 1)
+  assert.ok(e.calls.logs.some((l) => l.includes('啟動失敗')), '常駐模式照舊記啟動失敗')
+  assert.equal(alertOf(e).alerts['daemon-startup-failed'].status, 'active')
+})

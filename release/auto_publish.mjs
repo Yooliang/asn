@@ -735,8 +735,12 @@ export async function runMain(argv, { deps: injected, cwd = process.cwd(), proc 
   try {
     return await dispatch(opts, deps, rs, proc)
   } catch (e) {
-    // 沒攔到的例外：沒有主控台，不留下就沒人知道
-    return startupFailed(opts, deps, `未預期的例外：${e.stack || e.message}`, 1)
+    const mode = opts.postPending ? '代貼' : opts.checkAlive ? '巡檢' : (opts.ack || opts.ackAlert || opts.seedDesktop || opts.seedLinux) ? '一次性指令' : null
+    if (!mode) return startupFailed(opts, deps, `未預期的例外：${e.stack || e.message}`, 1)
+    const why = `${mode}失敗：未預期的例外：${e.stack || e.message}`
+    deps.log(why)
+    console.error(why)
+    return { code: 1 }
   }
 }
 
