@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = p => fs.readFileSync(path.join(root, p), 'utf8')
 const L = await import('../../site_official/public/link/logic.mjs')
-const C = await import('../../site_official/public/link/config.mjs')
+const C = await import('../../shared/backend-config.mjs')
 
 test('解析短碼：大小寫、空白、連字號都容忍；不在字母表的字、長度不對、授權碼一律不算', () => {
   assert.equal(L.parseUserCode('?code=abcd-2345'), 'ABCD-2345')
@@ -157,7 +157,7 @@ test('樣式守門：重新查詢時舊說明用看不見但佔位的方式藏�
 })
 
 test('腳本守門：不寫 console、不存憑證、儲存空間只放登入往返所需的非機密欄位', () => {
-  for (const f of ['site_official/public/link/logic.mjs', 'site_official/public/link/link.mjs', 'site_official/public/link/config.mjs']) {
+  for (const f of ['site_official/public/link/logic.mjs', 'site_official/public/link/link.mjs', 'shared/backend-config.mjs']) {
     const src = read(f)
     assert.doesNotMatch(src, /console\./, `${f} 不得寫 console（短碼以外的東西不進 log）`)
     assert.doesNotMatch(src, /localStorage|indexedDB|document\.cookie/, `${f} 不得長期存任何東西`)
