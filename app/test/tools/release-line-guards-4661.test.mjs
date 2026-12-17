@@ -32,7 +32,7 @@ function inRepo(body) {
   })
 }
 
-test('#4661 發版線往回找起點：版本提交的內容和版本 PR 用同一套規則檢查', () => {
+test('#4661 發版線往回找起點：版本提交的內容用發版共用的那套規則檢查', () => {
   inRepo(g => {
     const tip = lineCommit(g, bump('0.3.30'))
     assert.deepEqual(lineProblems(g, tip, { mainRef: 'main', version: '0.3.30' }).problems, [])

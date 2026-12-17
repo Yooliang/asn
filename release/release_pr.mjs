@@ -93,8 +93,8 @@ export function prBody({ version, previous, lastTag, sha, notes, skipped, missin
   const section = (heading, rows) => rows.length ? ['', `### ${heading}`, ...rows] : []
   return [
     '## 說明',
-    `機器產生的版本 PR（參考 #3790）：版號 ${previous} → ${version}，範圍是最近上架的 ${lastTag} 之後到起點 ${sha}。`,
-    '更新說明是照各 PR 標題整理的，**要人看過、改過再併**。產生這張 PR 的程式不合併、不打標籤、不發版。',
+    `機器產生的發版線 PR（參考 #3790、#4661）：版號 ${previous} → ${version}，範圍是最近上架的 ${lastTag} 之後到起點 ${sha}。`,
+    '更新說明是照各 PR 標題整理的，**要人看過**，要改就改在發版分支上。產生這張 PR 的程式不合併；三個標籤由自動發版那一輪檢查過才打。',
     '',
     `起點：${sha}`,
     '這是發版線：標籤打在這條分支上，內容是上面這個起點加版號與更新說明；主線之後進來的包不在這個版本裡。這張 PR 是草稿，**不合併**，只是給人看更新說明與喊停的地方，發完由程式關掉。',
@@ -115,7 +115,7 @@ export function prBody({ version, previous, lastTag, sha, notes, skipped, missin
     '無',
     '',
     '## 回退方式',
-    '關掉這張 PR；已經併了就 git revert。',
+    `還沒打標籤就放棄這條線：node release/release_pr.mjs --abandon-line ${version}。`,
     '',
   ].join('\n')
 }
@@ -151,7 +151,7 @@ export function writeRelease(tree, { version, date, lines, base, published = nul
 
 function afterCreateFailed({ git, gh, branch, log, error }) {
   const keep = why => {
-    log(`${why}，遠端分支 ${branch} 留著；沒有對應的版本 PR 就要人工刪掉，否則之後不會再開`)
+    log(`${why}，遠端分支 ${branch} 留著；沒有對應的發版線 PR 就要人工刪掉，否則之後不會再開`)
     throw error
   }
   let found
@@ -196,14 +196,14 @@ const TAG_KINDS = ['v', 'android-v', 'linux-v']
 
 const ENABLED_LINE = /^export const RELEASE_LINE_ENABLED = true\s*$/m
 
-export function lineSwitchProblem(git, sha) {
+export function lineSwitchProblem(git, sha, where = '起點') {
   let text
   try {
     text = git(['show', `${sha}:release/release_line.mjs`])
   } catch (e) {
-    return `讀不到起點 ${sha.slice(0, 8)} 上的 release/release_line.mjs（${String(e?.stderr || e?.message || e).trim().slice(0, 100)}），不知道總開關有沒有打開`
+    return `讀不到${where} ${sha.slice(0, 8)} 上的 release/release_line.mjs（${String(e?.stderr || e?.message || e).trim().slice(0, 100)}），不知道總開關有沒有打開`
   }
-  return ENABLED_LINE.test(text) ? '' : `起點 ${sha.slice(0, 8)} 上發布線的總開關還沒打開，標籤檢查不會收發版線上的標籤`
+  return ENABLED_LINE.test(text) ? '' : `${where} ${sha.slice(0, 8)} 上發布線的總開關還沒打開，標籤檢查不會收發版線上的標籤`
 }
 
 export function latestVersion(git) {
@@ -221,7 +221,7 @@ function lineBlockedBy({ git, gh, released, publishedTag }) {
   const open = JSON.parse(gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', String(OPEN_PR_LIMIT), '--json', 'number,headRefName,isCrossRepository']))
   if (openListFull(open)) return { why: OPEN_PR_FULL }
   const waiting = open.filter(p => p.headRefName.startsWith('release/') && p.isCrossRepository === false)
-  if (waiting.length) return { why: `已經有開著的版本 PR（${refs(waiting.map(p => p.number))}）` }
+  if (waiting.length) return { why: `已經有開著的發版線或合回 PR（${refs(waiting.map(p => p.number))}）` }
   if (git(['ls-remote', '--heads', 'origin', `refs/heads/${branchOf(next)}`]).trim()) return { why: `遠端已經有分支 ${branchOf(next)}` }
   return { next, why: null }
 }
@@ -240,7 +240,8 @@ export function createReleaseLine({ git, gh, log, warn, dryRun = false, workDir 
     return null
   }
   const { sha, lastTag } = pick
-  const switchProblem = lineSwitchProblem(git, sha)
+  const tip = git(['rev-parse', 'origin/main']).trim()
+  const switchProblem = lineSwitchProblem(git, tip, '主線最新提交') || lineSwitchProblem(git, sha)
   if (switchProblem) {
     log(`不開發版線：${switchProblem}`)
     return null

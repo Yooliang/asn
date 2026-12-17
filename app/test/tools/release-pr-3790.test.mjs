@@ -56,7 +56,9 @@ test('#3790 PR 內文過得了檢查表本身的規則（不靠 release 分支�
   assert.deepEqual(result.errors, [])
   assert.match(body, /`修正：@someone 回報的下一版問題` ← #2/)
   assert.match(body, /### 沒進更新說明的單號\n#3/)
-  assert.match(body, /要人看過、改過再併/)
+  assert.match(body, /\*\*要人看過\*\*，要改就改在發版分支上/)
+  assert.match(body, /node release\/release_pr\.mjs --abandon-line 0\.3\.30/)
+  assert.doesNotMatch(body, /版本 PR|再併|git revert/)
   assert.match(body, new RegExp(`範圍是最近上架的 v0\\.3\\.29 之後到起點 ${'b'.repeat(40)}。`))
   assert.match(body, new RegExp(`\n起點：${'b'.repeat(40)}\n`), '起點寫完整 40 碼，打標籤前才比得準')
   assert.match(body, /草稿，\*\*不合併\*\*/)
@@ -72,7 +74,7 @@ function daemonEnv(status, stdout) {
   return e
 }
 
-test('#3790 常駐程式沒開旗標就不跑版本 PR', async () => {
+test('#3790 常駐程式沒開旗標就不開發版線', async () => {
   const e = daemonEnv(0, '')
   await daemon(e, {}, 2, RELEASE_PR_EVERY_MS)
   assert.equal(prSpawns(e).length, 0)
@@ -91,6 +93,7 @@ test('#3790 沒開成只貼一次固定句，不帶子程序原文，發佈迴�
   await daemon(e, { releasePr: true, dryRunOnly: true }, 3, RELEASE_PR_EVERY_MS)
   assert.equal(prSpawns(e).length, 3)
   assert.deepEqual(e.calls.posts, [FAILED_MESSAGE])
+  assert.match(FAILED_MESSAGE, /^發版線沒開成/)
   assert.equal(prSpawns(e)[0][1].includes('--dry-run'), true)
   assert.equal(e.calls.gh.length, 6)
 })

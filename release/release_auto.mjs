@@ -194,7 +194,7 @@ export function ownLogin(gh) {
 const rounds = new WeakMap()
 
 const lostNotice = (what, r) => {
-  const about = [r.number ? `版本 PR #${r.number}` : '', r.version ? `版本 ${r.version}` : '', r.follow?.version ? `版本 ${r.follow.version}` : ''].filter(Boolean).join('、')
+  const about = [r.number ? `PR #${r.number}` : '', r.version ? `版本 ${r.version}` : '', r.follow?.version ? `版本 ${r.follow.version}` : ''].filter(Boolean).join('、')
   return { noAlert: true, failNote: `自動發版的${what}通知沒貼到群組${about ? `（${about}）` : ''}，內容看 auto-publish.log` }
 }
 

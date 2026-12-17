@@ -50,7 +50,7 @@ test('#4661 常駐那一輪只剩發版線：舊標題的版本 PR 不讀、不�
   assert.equal(idle.status, 'idle', idle.text)
 })
 
-test('#4661 常駐開線：不看主線上的總開關、不帶 --release-line，一律跑開發版線那支', () => {
+test('#4661 常駐開線：不帶 --release-line、不在這裡看總開關，一律跑主線上開發版線那支，總開關由那支自己看', () => {
   for (const enabled of [true, false]) {
     withRepo({ enabled }, ({ work, git }) => {
       let argv = null

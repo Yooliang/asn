@@ -229,10 +229,10 @@ test('#4898 不是發版帳號開的 PR 落後就停下來講，不推；只報�
   })
 })
 
-test('#4898 同一輪合了版本 PR 又跑一次合回，兩次帶出同一則落後通知只貼一次', () => {
+test('#4898 同一輪合了回主線又跑一次合回，兩次帶出同一則落後通知只貼一次', () => {
   const posts = []
   const notice = '版號合回的 PR #4400 已照最新主線重做 3 次，每次檢查還沒跑完主線又往前，還沒合進去，要人看一下（例如先停一下合併包，讓它合進去）'
-  const result = { status: 'merged', number: 7, text: '版本 PR #7 已自動合併', notice }
+  const result = { status: 'merged', number: 7, text: '版號 0.3.30 已合回主線', notice }
   autoReleaseRound({}, { git: () => {}, gh: () => {}, log: () => {}, now: () => AUTO_RELEASE_EVERY_MS }, t => posts.push(t), { run: () => result })
   assert.deepEqual(posts.filter(t => t.startsWith('自動發版卡住了')), [`自動發版卡住了：${notice}`])
 })

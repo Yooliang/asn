@@ -99,7 +99,7 @@ test('#4707 開發版線那一輪讀不到標籤時間也回失敗並講原因',
   }
   const gh = args => (String(args[1]).includes('/releases/tags/') ? '{"draft":false}' : '[]')
   const out = []
-  const code = releasePr(['--release-line'], { git, gh, log: s => out.push(s), warn: s => out.push(s), now: new Date(TAGGED + 600 * MINUTE) })
+  const code = releasePr([], { git, gh, log: s => out.push(s), warn: s => out.push(s), now: new Date(TAGGED + 600 * MINUTE) })
   assert.equal(code, 1)
   assert.match(out.join('\n'), /發版線沒開成[\s\S]*讀不到上一版 v0\.3\.34 的標籤時間/)
 })

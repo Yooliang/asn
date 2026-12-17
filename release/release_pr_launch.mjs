@@ -5,7 +5,7 @@ import path from 'node:path'
 export const RELEASE_PR_EVERY_MS = 15 * 60 * 1000
 export const RELEASE_PR_TIMEOUT_MS = 5 * 60 * 1000
 export const openedMessage = (version, number) => `發版線已開：版本 ${version}${number ? `（#${number}）` : ''}。這張是草稿、不用合併，檢查過了會自動打標籤；更新說明是機器整理的，要改就改在發版分支上。`
-export const FAILED_MESSAGE = '版本 PR 沒開成，之後會再試，原因看 auto-publish.log；發版流程不受影響'
+export const FAILED_MESSAGE = '發版線沒開成，之後會再試，原因看 auto-publish.log；發版流程不受影響'
 const OPENED = /^ASN_RELEASE_PR_OPENED (\d+\.\d+\.\d+) ?(\d*)\r?$/m
 
 export function runFromMain(deps, { dryRun = false, tmpRoot = os.tmpdir() } = {}) {
@@ -45,7 +45,7 @@ export function releasePrRound(opts, deps, post, { run = runFromMain } = {}) {
   } catch (e) {
     r = { status: 1, stdout: '', stderr: e.message }
   }
-  deps.log(`版本 PR 檢查結束碼 ${r.status}\n--- stdout ---\n${r.stdout ?? ''}\n--- stderr ---\n${r.stderr ?? ''}`)
+  deps.log(`開發版線結束碼 ${r.status}\n--- stdout ---\n${r.stdout ?? ''}\n--- stderr ---\n${r.stderr ?? ''}`)
   if (r.status !== 0) {
     if (!state.told) state.told = post(FAILED_MESSAGE, { noAlert: true })
     return
