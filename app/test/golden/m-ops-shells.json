@@ -5,8 +5,8 @@
       "m-ops-panel": 1
     },
     "ui/parts/known-peers.mjs": {
-      "m-ops": 3,
-      "m-ops-panel": 3
+      "m-ops": 1,
+      "m-ops-panel": 1
     },
     "ui/parts/phone-frame.mjs": {
       "m-ops": 1,

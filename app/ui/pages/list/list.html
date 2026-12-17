@@ -17,7 +17,6 @@
 <link rel="stylesheet" href="../../parts/ask-box.css">
 <link rel="stylesheet" href="../../parts/launch-stage.css">
 <link rel="stylesheet" href="../../parts/relogin-drawer.css">
-<link rel="stylesheet" href="../../parts/known-peers.css">
 <link rel="stylesheet" href="../../parts/voice-screen.css">
 <link rel="stylesheet" href="../../themes/base/kit.css">
 <link id="narrow-phone-css" rel="stylesheet" href="../../themes/base/mobile.css" media="not all">
@@ -307,7 +306,7 @@
       <template v-if="narrow.friend">
         <asn-phone-chat-head :view="narrow.head" :friend="narrow.friend" :avatar="avOf(narrow.friend)" :offline-open="narrow.offlineOpen" @back="backToList" @more="narrow.openOps" @term="narrow.toggleTerm" @offline="narrow.toggleOffline" @pick-offline="narrow.pickOffline" @call="narrow.startCall" @wake="narrow.wake"></asn-phone-chat-head>
         <asn-banner-host only="ask_pending context_near_full"></asn-banner-host>
-        <asn-note v-if="peerVerify && peerVerify.strip()" kind="warn" :action-label="peerVerify.texts.stripButton" @action="peerVerify.openMethodSheet">{{ peerVerify.texts.stripTitle }}</asn-note>
+        <asn-note v-if="peerVerify && peerVerify.strip()" kind="warn" :action-label="peerVerify.texts.stripButton" @action="peerVerify.openSheet">{{ peerVerify.texts.stripTitle }}</asn-note>
         <asn-status v-if="peerVerify && peerVerify.chatNote()" kind="fail" :text="peerVerify.chatNote()"></asn-status>
         <asn-phone-ops-sheet v-if="narrow.opsOpen" :view="narrow.ops" @pick="narrow.pickOps" @close="narrow.closeOps"></asn-phone-ops-sheet>
         <asn-urls-drawer v-if="narrow.urlsOpen && narrow.urlsView" :view="narrow.urlsView" @pick="narrow.pickUrls" @close="narrow.closeUrls"></asn-urls-drawer>
@@ -549,7 +548,7 @@
 <asn-cloud-claim v-if="cloudClaim" :flow="cloudClaim"></asn-cloud-claim>
 <asn-leave-ask :st="narrowLeaveSt" @answer="narrowLeave.answer"></asn-leave-ask>
 <asn-narrow-asks :asks="narrowAsks"></asn-narrow-asks>
-<asn-peer-verify v-if="peerVerify" :vp="peerVerify.vp" :fs="peerVerify.fs" :title="peerVerify.title()" :body="peerVerify.body" :texts="peerVerify.texts" :show-texts="peerVerify.showTexts" @method-close="peerVerify.closeMethodSheet" @fp-start="peerVerify.fpShowStart" @pick-instead="peerVerify.methodPickInstead" @fp-end="peerVerify.fpShowEnd" @fp-scan="peerVerify.fpShowScan" @fp-retry="peerVerify.fpShowRetry" @choose="peerVerify.choosePeer" @sheet-close="peerVerify.closePeerSheet"></asn-peer-verify>
+<asn-peer-verify v-if="peerVerify" :vp="peerVerify.vp" :title="peerVerify.title()" :body="peerVerify.body" :texts="peerVerify.texts" @choose="peerVerify.choosePeer" @sheet-close="peerVerify.closePeerSheet"></asn-peer-verify>
 </div>
 <script src="../../vendor/vue.global.prod.js"></script>
 <script type="module" src="list.js"></script>

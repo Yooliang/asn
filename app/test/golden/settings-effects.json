@@ -10349,10 +10349,18 @@
    "label": "確認",
    "nth": 1,
    "input": "按一下",
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "android_known_challenge",
+     "args": {
+      "node": "R"
+     },
+     "err": "command android_known_challenge not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
-   "dialog": "確認「書房電腦」的指紋按「用相機掃」之後，那台電腦會自動跳出一個 QR Code，再用相機掃它；",
+   "dialog": null,
    "platformOnly": "phone"
   },
   {
