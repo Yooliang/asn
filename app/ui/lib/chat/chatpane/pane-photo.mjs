@@ -217,16 +217,13 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     const fileItems = p => {
       if (photoExpired(p)) return []
       if (isDesk.value) return actionItems({ phone: false, reveal: revealHere(p), open: openHere(p) })
-      if (previewKind(p)) return previewFileItems({ share: canShare.value && typeof globalThis.navigator?.share === 'function', reveal: revealHere(p) })
+      if (previewKind(p)) return previewFileItems({ share: canShare.value, reveal: revealHere(p) })
       return revealHere(p) ? revealOnlyItems() : []
     }
-    // 檔案卡第二行的提示與點一下的行為，同一個函式決定（photo-inline.mjs 的 fileCardMode）
     const fileFlags = p => ({ desk: isDesk.value, reveal: revealHere(p), open: openHere(p), preview: !!previewKind(p) })
     const fileHint = p => fileCardHint(fileFlags(p))
-    // 看大圖正開著的那一張（和單張圖、檔案卡同一份 savedMap，不另查）
     const viewerHere = computed(() => !!viewer.value && revealHere(viewer.value))
     const viewerOpen = computed(() => !!viewer.value && openHere(viewer.value))
-    // 要查的附件：沒過期的檔案卡、載入完成（ready）的單張圖，加上正開著的看大圖；方格裡的圖與已過期的不變、不查（#2299）
     const askIds = computed(() => {
       const ids = []
       for (const m of props.log) {

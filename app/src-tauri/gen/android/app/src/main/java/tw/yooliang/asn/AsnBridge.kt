@@ -2,10 +2,12 @@ package tw.yooliang.asn
 
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Base64
 import android.os.Build
 import android.os.Process
 import android.system.Os
@@ -20,6 +22,7 @@ import android.util.Log
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileDescriptor
 import java.io.FileInputStream
@@ -236,10 +239,12 @@ class AsnBridge(private val activity: MainActivity) {
       false
     }
   }
-  @JavascriptInterface fun shareText(text: String): String {
+  @JavascriptInterface fun shareText(text: String): String =
+    openShareSheet(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text))
+
+  private fun openShareSheet(send: Intent): String {
     val task = FutureTask(Callable<String> {
       try {
-        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
         activity.startActivity(Intent.createChooser(send, null))
         ExportedItem.OK_JSON
       } catch (e: Exception) {
@@ -256,6 +261,22 @@ class AsnBridge(private val activity: MainActivity) {
       warn("等主執行緒叫出分享面板沒等到結果", e)
       ExportedItem.failureJson(ExportedItem.FAILED, ExportedItem.safeDetail(e))
     }
+  }
+  @JavascriptInterface fun shareFile(name: String, mime: String, base64: String): String {
+    val send = try {
+      val dir = File(activity.cacheDir, ShareName.DIR)
+      dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > ShareName.KEEP_MS) it.deleteRecursively() }
+      val slot = File(dir, System.currentTimeMillis().toString()).apply { mkdirs() }
+      val file = File(slot, ShareName.safe(name))
+      file.writeBytes(Base64.decode(base64, Base64.DEFAULT))
+      val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
+      Intent(Intent.ACTION_SEND).setType(mime.ifBlank { "application/octet-stream" }).putExtra(Intent.EXTRA_STREAM, uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newRawUri(null, uri) }
+    } catch (e: Exception) {
+      warn("準備要分享的檔案失敗", e)
+      return ExportedItem.failureJson(ExportedItem.FAILED, ExportedItem.safeDetail(e))
+    }
+    return openShareSheet(send)
   }
   @JavascriptInterface fun callStopListen() = activity.callVoice.stopListen()
   @JavascriptInterface fun callSpeak(id: String, text: String) = activity.callVoice.speak(id, text)

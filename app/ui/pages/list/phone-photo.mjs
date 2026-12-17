@@ -10,12 +10,14 @@ export function createListPhotoApi({ isPhone, desktop, phone, bridge, log = () =
     stillThere: uris => bridge?.exportedStillThere(uris) ?? null,
     log,
   })
+  const shell = bridge?.shareFile ?? null
+  const canShare = !!shell || typeof globalThis.navigator?.share === 'function'
   return {
     fetch: (id, expiresAt = null) => phone.fetch(id, expiresAt),
     save: saved.save,
     reveal: async () => openDownloadsOnPhone(bridge),
     savedState: saved.savedState,
     savedRecord: saved.savedRecord,
-    share: (id, name) => sharePhoto({ fetchFull: i => phone.fetch(i, null), id, name }),
+    ...(canShare && { share: (id, name) => sharePhoto({ fetchFull: i => phone.fetch(i, null), id, name, shell }) }),
   }
 }

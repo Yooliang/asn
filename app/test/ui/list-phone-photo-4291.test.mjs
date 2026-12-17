@@ -8,17 +8,19 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 
 function phoneApi() {
   const st = phoneStack()
+  const shared = []
+  st.bridge.shareFile = async (...a) => { shared.push(a); return { ok: true } }
   const fetched = []
   const phone = { ...st.rust, fetch: async (id, expiresAt) => { fetched.push([id, expiresAt]); return { name: 'a.png', mime: 'image/png', data_url: PNG } } }
   const api = createListPhotoApi({ isPhone: true, desktop: { save: async () => { throw new Error('不該走電腦那份') } }, phone, bridge: st.bridge })
-  return { st, api, fetched }
+  return { st, api, fetched, shared }
 }
 
 test('#4291 第 1 項：電腦照舊拿電腦的 photoApi；手機拿手機那份（存進「下載」、開下載清單、分享、沒有開啟檔案）', async () => {
   const desktop = { save: async () => '/tmp/x', open: async () => {} }
   assert.equal(createListPhotoApi({ isPhone: false, desktop, phone: {}, bridge: null }), desktop)
 
-  const { st, api, fetched } = phoneApi()
+  const { st, api, fetched, shared } = phoneApi()
   assert.equal(typeof api.open, 'undefined')
   assert.equal(typeof api.share, 'function')
 
@@ -33,13 +35,10 @@ test('#4291 第 1 項：電腦照舊拿電腦的 photoApi；手機拿手機那�
   await api.reveal('att-1')
   assert.equal(st.calls.open, 1)
 
-  const shared = []
-  const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
-  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { share: async d => { shared.push(d) }, canShare: () => true } })
-  try { await api.share('att-1', 'a.png') } finally { Object.defineProperty(globalThis, 'navigator', nav) }
+  await api.share('att-1', 'a.png')
   assert.deepEqual(fetched.at(-1), ['att-1', null])
   assert.equal(shared.length, 1)
-  assert.equal(shared[0].files[0].name, 'a.png')
+  assert.deepEqual(shared[0].slice(0, 2), ['a.png', 'image/png'])
 })
 
 test('#4291 第 1 項：名單頁把手機那份交給對話區與通知頁，不再直接傳電腦的 photoApi', () => {
