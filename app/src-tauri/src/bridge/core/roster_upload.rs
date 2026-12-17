@@ -112,9 +112,18 @@ impl Core {
             None => (Value::Null, None),
         };
         let registered = super::procscan::registered_pids(&self.roster);
-        let (mut procs, snap) = tokio::task::spawn_blocking(move || (super::procscan::scan_system_excluding(&registered), crate::launch::console::window_snapshot())).await.unwrap_or_default();
+        let (mut procs, snap, stranded) = tokio::task::spawn_blocking(move || {
+            let snap = crate::launch::console::window_snapshot();
+            let scan = super::procscan::enabled();
+            let table = if scan { super::procscan::system_table() } else { Vec::new() };
+            let procs = super::procscan::scan_excluding(&table, std::process::id(), &registered);
+            let stranded = crate::launch::console::stranded_partners(&table, &snap);
+            (procs, snap, stranded)
+        })
+        .await
+        .unwrap_or_default();
         roster::apply_hidden(&mut self.roster, &snap);
-        crate::launch::console::reveal_stranded_windows(&self.roster, &snap);
+        crate::launch::console::reveal_stranded_windows(&self.roster, &stranded, &snap);
         crate::quota_readers::note_agy_roster(&self.roster, now as i64);
         procs.retain(|p| !awaiting.iter().any(|a| a.pids.contains(&p.pid)));
         procs.extend(awaiting.iter().enumerate().map(|(i, a)| super::procscan::ProcAgent { partner_id: awaiting_ids.get(i).cloned(), ..crate::launch::awaiting::proc_agent(a) }));

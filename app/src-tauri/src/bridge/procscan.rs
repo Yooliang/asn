@@ -169,15 +169,9 @@ fn identify(p: &ProcInfo) -> Option<(&'static str, Vec<String>)> {
 
 const NON_RUN_SUBCOMMANDS: &[&str] = &["mcp", "login", "logout", "config", "install", "update", "upgrade", "doctor", "auth", "plugin", "plugins", "setup-token", "completion"];
 
-/// 這組參數是不是真的在跑一個代理（排除 --version、--help、子指令；claude 只算 -p／--print 的非互動執行，互動視窗另有 sessions 名單）
 fn is_run(engine: &str, args: &[String]) -> bool {
-    if args.iter().any(|a| matches!(a.as_str(), "--version" | "-v" | "-V" | "--help" | "-h")) {
+    if !is_invocation(args) {
         return false;
-    }
-    if let Some(first) = args.first() {
-        if NON_RUN_SUBCOMMANDS.contains(&first.to_lowercase().as_str()) {
-            return false;
-        }
     }
     if engine == "claude" {
         return args.iter().any(|a| a == "-p" || a == "--print" || a.starts_with("--print="));
@@ -185,7 +179,14 @@ fn is_run(engine: &str, args: &[String]) -> bool {
     true
 }
 
-/// 這組參數是不是背景（無人操作）執行：-p／--print、exec、agent stdio／headless／serve、--mode json／rpc
+fn is_invocation(args: &[String]) -> bool {
+    !args.iter().any(|a| matches!(a.as_str(), "--version" | "-v" | "-V" | "--help" | "-h")) && !args.first().is_some_and(|f| NON_RUN_SUBCOMMANDS.contains(&f.to_lowercase().as_str()))
+}
+
+pub fn interactive_run(p: &ProcInfo) -> Option<(&'static str, Vec<String>)> {
+    identify(p).filter(|(_, args)| is_invocation(args) && !is_background(args))
+}
+
 fn is_background(args: &[String]) -> bool {
     let has = |x: &str| args.iter().any(|a| a == x);
     has("-p")

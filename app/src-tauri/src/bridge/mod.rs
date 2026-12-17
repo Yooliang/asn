@@ -133,14 +133,10 @@ fn term_fetch_status() -> crate::launch::wezterm_fetch::FetchStatus {
     if cfg!(windows) {
         return none;
     }
-    crate::launch::mux::default_base().map_or(none, |b| crate::launch::wezterm_fetch::status(&b))
+    crate::launch::mux::default_base().map_or(none, |b| crate::launch::wezterm_fetch::status_with_fallback(&b, crate::launch::wezterm::locate(&crate::launch::wezterm::RealFs).is_ok()))
 }
 
-/// 讀收發室設定。**唯讀**：不搬檔、不寫檔（收發室每輪都讀、橋也在讀，搬檔只准在畫面那一側寫入時發生，見 [`update_settings`]）。
-/// 壞檔、缺檔、型別不對都回預設（壞檔記一行 `[ASN]` log，同一個檔 60 秒最多一行）。有記憶體快取：檔案修改時間與大小沒變就不重讀。
-/// 檔案位置是 `<data_dir>/bridge.json`，`data_dir` 由呼叫端給（無視窗橋給的是節點工作資料夾），所以不走固定的 Scope。
 pub fn read_settings(data_dir: &Path) -> BridgeSettings {
-    // 內建收發室固定開啟（擁有者 10-24：預設且不可關閉）；檔案缺少、損壞、寫 false 都一樣
     doc_to_settings(&crate::settings::peek_in::<crate::settings::BridgeDoc>(data_dir).value)
 }
 pub fn remote_management_on(data_dir: &Path) -> bool {
@@ -427,10 +423,9 @@ impl Manager {
             s.term_server_off = !on;
             s.term_server_on = on;
         })?;
-        // Linux 剛打開、而且找不到終端程式：馬上在背景去取（一天內失敗過就照退避不連網），畫面才有狀態可以顯示
         if on && !cfg!(windows) {
             let (env_wez, env_mux) = (crate::flags::switch_raw(crate::launch::win_term::ENV_WEZTERM), crate::flags::switch_raw(crate::launch::win_term::ENV_MUX));
-            let found = crate::launch::wezterm::locate(&crate::launch::wezterm::RealFs).is_ok();
+            let found = crate::launch::wezterm::patched_found(&crate::launch::wezterm::RealFs);
             if crate::launch::wezterm_fetch::should_fetch(true, env_wez.as_deref(), env_mux.as_deref(), found) {
                 crate::launch::wezterm_fetch::spawn_background(false);
             }
