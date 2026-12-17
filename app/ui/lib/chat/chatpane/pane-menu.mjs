@@ -24,7 +24,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
     returnFocus = null
   }
   const hasMenu = m => canReply(m) && !!shownBody(m).text
-  const bubbleOf = target => (target?.closest?.('.msg-ref, .md-copy') ? null : target?.closest?.('.m-body') ?? target?.closest?.('.msg')?.querySelector('.m-body') ?? null)
+  const bubbleOf = target => (target?.closest?.('.msg-ref, .md-copy') ? null : target?.closest?.('.m-body') ?? null)
   function open(m, at) {
     if (!bubble?.isConnected || !hasMenu(m)) return
     const { left, top, width, height } = bubble.getBoundingClientRect()
@@ -53,7 +53,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
   function menuKey(m, e) {
     if (e.target !== e.currentTarget || e.isComposing) return
     if (e.key !== 'Enter' && e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return
-    const el = bubbleOf(e.currentTarget)
+    const el = e.currentTarget.querySelector('.m-body')
     if (!el || !hasMenu(m)) return
     e.preventDefault()
     bubble = el

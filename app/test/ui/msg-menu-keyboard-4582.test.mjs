@@ -1,4 +1,4 @@
-import { test } from 'node:test'
+import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
@@ -74,5 +74,23 @@ test('#4582 對訊息列內層元素送 Enter 不開選單', async t => {
   const body = row(m).querySelector('.m-body')
   assert.ok(body, '訊息內文存在')
   await key(m, body, { key: 'Enter' })
+  assertNoEl(m, '.msg-menu-layer')
+})
+
+test('#4582 在訊息內文外（名字）按右鍵或長按，訊息選單不開、原生右鍵不被擋', async t => {
+  const m = pane(t)
+  const avatar = row(m).querySelector('.who-name')
+  assert.ok(avatar, '名字存在')
+  const menu = new m.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })
+  avatar.dispatchEvent(menu)
+  await m.nextTick()
+  assert.equal(menu.defaultPrevented, false, '原生右鍵不被擋')
+  assertNoEl(m, '.msg-menu-layer')
+  mock.timers.enable({ apis: ['setTimeout'] })
+  avatar.dispatchEvent(new m.window.PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', clientX: 5, clientY: 5 }))
+  mock.timers.tick(500)
+  mock.timers.reset()
+  avatar.dispatchEvent(new m.window.PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }))
+  await m.nextTick()
   assertNoEl(m, '.msg-menu-layer')
 })
