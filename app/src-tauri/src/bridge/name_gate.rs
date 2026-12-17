@@ -480,8 +480,8 @@ mod tests {
             ("partner_console_set", &[".addressed("]),
             ("model_switch_query", &[".addressed("]),
             ("model_switch_run", &[".addressed("]),
+            ("claude_takeover_run", &["partner_ops::takeover("]),
         ];
-        // 不比 sessions：(命令, 理由)。理由要寫「下游比的是什麼」或「根本不是夥伴視窗的名字」
         const KEEP: &[(&str, &str)] = &[
             ("partner_launch_local", "開新夥伴，名字是新名字；同名檢查在 live_partner_pid／bring_partner_to_front 內逐字比現名"),
             ("term_view_remote_start", "送去別台，對方用 ASN 用的名字"),

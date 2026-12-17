@@ -324,13 +324,23 @@ pub(crate) fn normalize_cwd(p: &str) -> String {
     trimmed.to_string()
 }
 
-/// 可複製的手動重開指令（PowerShell）：不依賴我們自己，使用者貼進終端機就能接續對話。
 pub(crate) fn manual_command(cwd: &str, argv: &[String]) -> String {
     let call = argv.iter().enumerate().map(|(i, a)| if i == 0 { format!("& {}", local::ps_quote(a)) } else { local::ps_quote(a) }).collect::<Vec<_>>().join(" ");
     format!("Set-Location -LiteralPath {}; {}", local::ps_quote(cwd), call)
 }
 
-/// 命令列裡 `-EncodedCommand` 帶的 PowerShell 腳本原文；沒有這個參數、解不開＝None
+pub(crate) fn manual_command_for(os: &str, cwd: &str, argv: &[String], config_dir: Option<&Path>) -> String {
+    let dir = config_dir.map(|d| d.to_string_lossy().into_owned());
+    if os == "windows" {
+        let env = dir.map(|d| format!("$env:CLAUDE_CONFIG_DIR = {}; ", local::ps_quote(&d))).unwrap_or_default();
+        return format!("{env}{}", manual_command(cwd, argv));
+    }
+    let quote = crate::launch::profiles::shell_quote;
+    let env = dir.map(|d| format!("CLAUDE_CONFIG_DIR={} ", quote(&d))).unwrap_or_default();
+    let call = argv.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" ");
+    format!("cd {} && {env}{call}", quote(cwd))
+}
+
 pub(crate) fn decoded_ps_command(line: &str) -> Option<String> {
     let args = parse_cmdline(line);
     let i = args.iter().position(|a| a.eq_ignore_ascii_case("-EncodedCommand"))?;
