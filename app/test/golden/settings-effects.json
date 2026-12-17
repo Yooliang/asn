@@ -3999,7 +3999,7 @@
    "acts": [
     "groupOrder"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4027,7 +4027,7 @@
    "acts": [
     "groupOrder"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4055,7 +4055,7 @@
    "acts": [
     "groupOrder"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4083,7 +4083,7 @@
    "acts": [
     "groupOrder"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4111,7 +4111,7 @@
    "acts": [
     "groupOrder"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4139,7 +4139,7 @@
    "acts": [
     "groupOrder"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4167,7 +4167,7 @@
    "acts": [
     "groupOrder"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4195,7 +4195,7 @@
    "acts": [
     "groupOrder"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4211,9 +4211,10 @@
    "acts": [
     "tabDim",
     "groupDim",
+    "sortBy",
     "groupOrder"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4226,7 +4227,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4239,7 +4240,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4252,7 +4253,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4265,7 +4266,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4278,7 +4279,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4291,7 +4292,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4304,7 +4305,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4317,7 +4318,20 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "desk"
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "button",
+   "label": "？",
+   "nth": 9,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4348,6 +4362,130 @@
     "frame"
    ],
    "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "radio",
+   "label": "不分",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|設備#2"
+   ],
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "tabDim",
+     "to": "none"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "radio|不分#1",
+   "kind": "radio",
+   "label": "設備",
+   "nth": 2,
+   "input": "點選",
+   "reveals": [
+    "radio|狀態#3"
+   ],
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "device"
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
+    },
+    {
+     "from": null,
+     "path": "tabDim",
+     "to": "none"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupDim"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "radio",
+   "label": "不分組",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|狀態#3"
+   ],
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "none"
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupDim"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "radio|不分組#1",
+   "kind": "radio",
+   "label": "狀態",
+   "nth": 3,
+   "input": "點選",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "none"
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
+    },
+    {
+     "from": null,
+     "path": "sortBy",
+     "to": "status"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "sortBy"
+   ],
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4431,6 +4569,28 @@
    "platform": "desk",
    "cat": "look",
    "kind": "radio",
+   "label": "名字",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "sortBy",
+     "to": "name"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "sortBy"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "radio",
    "label": "左",
    "nth": 1,
    "input": "點選",
@@ -4466,7 +4626,7 @@
    "acts": [
     "tabDim"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4476,12 +4636,20 @@
    "label": "設備",
    "nth": 2,
    "input": "點選",
+   "reveals": [
+    "radio|狀態#3"
+   ],
    "calls": [],
    "prefs": [
     {
      "from": null,
      "path": "groupDim",
      "to": "device"
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     },
     {
      "from": null,
@@ -4494,7 +4662,7 @@
    "acts": [
     "groupDim"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4504,6 +4672,7 @@
    "nth": 2,
    "input": "點選",
    "reveals": [
+    "radio|狀態#3",
     "button|↓#5",
     "button|↑#5",
     "button|↓#6",
@@ -4517,6 +4686,11 @@
      "from": null,
      "path": "groupDim",
      "to": "engine"
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -4524,7 +4698,7 @@
    "acts": [
     "groupDim"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4554,6 +4728,11 @@
       "engine:muse",
       "engine:other"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -4561,7 +4740,7 @@
    "acts": [
     "groupOrder"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4591,6 +4770,11 @@
       "engine:minimax",
       "engine:other"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -4598,7 +4782,7 @@
    "acts": [
     "groupOrder"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4628,6 +4812,11 @@
       "engine:other",
       "engine:muse"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -4635,7 +4824,7 @@
    "acts": [
     "groupOrder"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4665,6 +4854,11 @@
       "engine:muse",
       "engine:other"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -4672,7 +4866,7 @@
    "acts": [
     "groupOrder"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4702,6 +4896,11 @@
       "engine:minimax",
       "engine:other"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -4709,7 +4908,7 @@
    "acts": [
     "groupOrder"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4739,6 +4938,11 @@
       "engine:other",
       "engine:muse"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -4746,7 +4950,40 @@
    "acts": [
     "groupOrder"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "radio|廠商#2",
+   "kind": "radio",
+   "label": "狀態",
+   "nth": 3,
+   "input": "點選",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "engine"
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
+    },
+    {
+     "from": null,
+     "path": "sortBy",
+     "to": "status"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "sortBy"
+   ],
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4803,6 +5040,22 @@
    "platform": "desk",
    "cat": "look",
    "kind": "radio",
+   "label": "最後對話",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "sortBy"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "radio",
    "label": "清新 Bubble圓潤氣泡",
    "nth": 1,
    "input": "點選",
@@ -4842,14 +5095,15 @@
    "reveals": [
     "radio|復古 Aero玻璃與漸層✓#1",
     "radio|清新 Bubble圓潤氣泡#1",
+    "radio|不分#1",
     "radio|狀態#2",
     "radio|廠商#2",
-    "button|？#6",
+    "button|？#7",
     "radio|左#1",
     "radio|右#1",
     "radio|整合#2",
-    "button|？#7",
     "button|？#8",
+    "button|？#9",
     "radio|透明#1",
     "radio|色彩#1",
     "radio|自動#1"
@@ -4917,7 +5171,7 @@
    "acts": [
     "tabDim"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4959,7 +5213,7 @@
    "acts": [
     "groupOrder"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -5001,7 +5255,7 @@
    "acts": [
     "groupOrder"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -5043,7 +5297,7 @@
    "acts": [
     "groupOrder"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -5085,7 +5339,7 @@
    "acts": [
     "groupOrder"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -5127,7 +5381,7 @@
    "acts": [
     "groupOrder"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -5169,7 +5423,7 @@
    "acts": [
     "groupOrder"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -5188,6 +5442,11 @@
     },
     {
      "from": null,
+     "path": "groupPicked",
+     "to": true
+    },
+    {
+     "from": null,
      "path": "tabDim",
      "to": "status"
     }
@@ -5197,7 +5456,7 @@
    "acts": [
     "groupDim"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -5207,13 +5466,19 @@
    "nth": 2,
    "input": "點選",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "groupDim"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -5260,7 +5525,7 @@
     "radio|現代 Flat米白與青綠#1",
     "radio|輸入框上方#1",
     "radio|輸入框下方#1",
-    "button|？#8"
+    "button|？#9"
    ],
    "calls": [],
    "prefs": [],
@@ -5373,7 +5638,7 @@
    "acts": [
     "tabDim"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -9864,6 +10129,16 @@
    "prefs": [
     {
      "from": null,
+     "path": "groupOrder",
+     "to": []
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": false
+    },
+    {
+     "from": null,
      "path": "lastChat",
      "to": "Q/p_2ed862fa313e0f1e2a7e"
     },
@@ -9990,6 +10265,16 @@
     }
    ],
    "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": false
+    },
     {
      "from": null,
      "path": "lastChat",
@@ -10698,6 +10983,74 @@
   {
    "platform": "phone",
    "cat": "look",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": false
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupDim",
+    "sortBy",
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "button",
+   "label": "？",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "button",
+   "label": "？",
+   "nth": 2,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "button",
+   "label": "？",
+   "nth": 3,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
    "kind": "radio",
    "label": "✓ 復古 Aero",
    "nth": 1,
@@ -10712,6 +11065,653 @@
    "platform": "phone",
    "cat": "look",
    "kind": "radio",
+   "label": "不分組",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "none"
+    },
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupDim"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "radio",
+   "label": "名字",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": false
+    },
+    {
+     "from": null,
+     "path": "sortBy",
+     "to": "name"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "sortBy"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "radio",
+   "label": "廠商",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "button|↓#1",
+    "button|↑#1",
+    "button|↓#2",
+    "button|↑#2",
+    "button|↓#3",
+    "button|↑#3",
+    "button|↓#4",
+    "button|↑#4",
+    "button|↓#5",
+    "button|↑#5",
+    "button|↓#6",
+    "button|↑#6",
+    "button|↓#7",
+    "button|↑#7"
+   ],
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "engine"
+    },
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupDim"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|廠商#1",
+   "kind": "button",
+   "label": "↑",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "engine"
+    },
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": [
+      "engine:gemini",
+      "engine:claude",
+      "engine:grok",
+      "engine:codex",
+      "engine:deepseek",
+      "engine:minimax",
+      "engine:muse",
+      "engine:other"
+     ]
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|廠商#1",
+   "kind": "button",
+   "label": "↑",
+   "nth": 2,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "engine"
+    },
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": [
+      "engine:claude",
+      "engine:grok",
+      "engine:gemini",
+      "engine:codex",
+      "engine:deepseek",
+      "engine:minimax",
+      "engine:muse",
+      "engine:other"
+     ]
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|廠商#1",
+   "kind": "button",
+   "label": "↑",
+   "nth": 3,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "engine"
+    },
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": [
+      "engine:claude",
+      "engine:gemini",
+      "engine:codex",
+      "engine:grok",
+      "engine:deepseek",
+      "engine:minimax",
+      "engine:muse",
+      "engine:other"
+     ]
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|廠商#1",
+   "kind": "button",
+   "label": "↑",
+   "nth": 4,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "engine"
+    },
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": [
+      "engine:claude",
+      "engine:gemini",
+      "engine:grok",
+      "engine:deepseek",
+      "engine:codex",
+      "engine:minimax",
+      "engine:muse",
+      "engine:other"
+     ]
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|廠商#1",
+   "kind": "button",
+   "label": "↑",
+   "nth": 5,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "engine"
+    },
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": [
+      "engine:claude",
+      "engine:gemini",
+      "engine:grok",
+      "engine:codex",
+      "engine:minimax",
+      "engine:deepseek",
+      "engine:muse",
+      "engine:other"
+     ]
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|廠商#1",
+   "kind": "button",
+   "label": "↑",
+   "nth": 6,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "engine"
+    },
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": [
+      "engine:claude",
+      "engine:gemini",
+      "engine:grok",
+      "engine:codex",
+      "engine:deepseek",
+      "engine:muse",
+      "engine:minimax",
+      "engine:other"
+     ]
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|廠商#1",
+   "kind": "button",
+   "label": "↑",
+   "nth": 7,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "engine"
+    },
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": [
+      "engine:claude",
+      "engine:gemini",
+      "engine:grok",
+      "engine:codex",
+      "engine:deepseek",
+      "engine:minimax",
+      "engine:other",
+      "engine:muse"
+     ]
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|廠商#1",
+   "kind": "button",
+   "label": "↓",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "engine"
+    },
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": [
+      "engine:gemini",
+      "engine:claude",
+      "engine:grok",
+      "engine:codex",
+      "engine:deepseek",
+      "engine:minimax",
+      "engine:muse",
+      "engine:other"
+     ]
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|廠商#1",
+   "kind": "button",
+   "label": "↓",
+   "nth": 2,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "engine"
+    },
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": [
+      "engine:claude",
+      "engine:grok",
+      "engine:gemini",
+      "engine:codex",
+      "engine:deepseek",
+      "engine:minimax",
+      "engine:muse",
+      "engine:other"
+     ]
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|廠商#1",
+   "kind": "button",
+   "label": "↓",
+   "nth": 3,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "engine"
+    },
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": [
+      "engine:claude",
+      "engine:gemini",
+      "engine:codex",
+      "engine:grok",
+      "engine:deepseek",
+      "engine:minimax",
+      "engine:muse",
+      "engine:other"
+     ]
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|廠商#1",
+   "kind": "button",
+   "label": "↓",
+   "nth": 4,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "engine"
+    },
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": [
+      "engine:claude",
+      "engine:gemini",
+      "engine:grok",
+      "engine:deepseek",
+      "engine:codex",
+      "engine:minimax",
+      "engine:muse",
+      "engine:other"
+     ]
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|廠商#1",
+   "kind": "button",
+   "label": "↓",
+   "nth": 5,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "engine"
+    },
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": [
+      "engine:claude",
+      "engine:gemini",
+      "engine:grok",
+      "engine:codex",
+      "engine:minimax",
+      "engine:deepseek",
+      "engine:muse",
+      "engine:other"
+     ]
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|廠商#1",
+   "kind": "button",
+   "label": "↓",
+   "nth": 6,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "engine"
+    },
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": [
+      "engine:claude",
+      "engine:gemini",
+      "engine:grok",
+      "engine:codex",
+      "engine:deepseek",
+      "engine:muse",
+      "engine:minimax",
+      "engine:other"
+     ]
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|廠商#1",
+   "kind": "button",
+   "label": "↓",
+   "nth": 7,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "engine"
+    },
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": [
+      "engine:claude",
+      "engine:gemini",
+      "engine:grok",
+      "engine:codex",
+      "engine:deepseek",
+      "engine:minimax",
+      "engine:other",
+      "engine:muse"
+     ]
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "radio",
+   "label": "最後對話",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": false
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "sortBy"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "radio",
    "label": "清新 Bubble",
    "nth": 1,
    "input": "點選",
@@ -10721,6 +11721,16 @@
    ],
    "calls": [],
    "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": false
+    },
     {
      "from": null,
      "path": "skin",
@@ -10767,7 +11777,18 @@
     "radio|清新 Bubble#1"
    ],
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": false
+    }
+   ],
    "storage": [
     {
      "key": "asnSkin",
@@ -10785,6 +11806,302 @@
    "platform": "phone",
    "cat": "look",
    "kind": "radio",
+   "label": "狀態",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "button|↓#1",
+    "button|↑#1",
+    "button|↓#2",
+    "button|↑#2",
+    "button|↓#3",
+    "button|↑#3",
+    "button|↓#4",
+    "button|↑#4"
+   ],
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupDim"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|狀態#1",
+   "kind": "button",
+   "label": "↑",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": [
+      "status:busy",
+      "status:pending",
+      "status:active",
+      "status:idle",
+      "status:offline"
+     ]
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|狀態#1",
+   "kind": "button",
+   "label": "↑",
+   "nth": 2,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": [
+      "status:pending",
+      "status:active",
+      "status:busy",
+      "status:idle",
+      "status:offline"
+     ]
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|狀態#1",
+   "kind": "button",
+   "label": "↑",
+   "nth": 3,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": [
+      "status:pending",
+      "status:busy",
+      "status:idle",
+      "status:active",
+      "status:offline"
+     ]
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|狀態#1",
+   "kind": "button",
+   "label": "↑",
+   "nth": 4,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": [
+      "status:pending",
+      "status:busy",
+      "status:active",
+      "status:offline",
+      "status:idle"
+     ]
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|狀態#1",
+   "kind": "button",
+   "label": "↓",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": [
+      "status:busy",
+      "status:pending",
+      "status:active",
+      "status:idle",
+      "status:offline"
+     ]
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|狀態#1",
+   "kind": "button",
+   "label": "↓",
+   "nth": 2,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": [
+      "status:pending",
+      "status:active",
+      "status:busy",
+      "status:idle",
+      "status:offline"
+     ]
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|狀態#1",
+   "kind": "button",
+   "label": "↓",
+   "nth": 3,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": [
+      "status:pending",
+      "status:busy",
+      "status:idle",
+      "status:active",
+      "status:offline"
+     ]
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|狀態#1",
+   "kind": "button",
+   "label": "↓",
+   "nth": 4,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": [
+      "status:pending",
+      "status:busy",
+      "status:active",
+      "status:offline",
+      "status:idle"
+     ]
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "radio",
+   "label": "狀態",
+   "nth": 2,
+   "input": "點選",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": false
+    },
+    {
+     "from": null,
+     "path": "sortBy",
+     "to": "status"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "sortBy"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "radio",
    "label": "現代 Flat",
    "nth": 1,
    "input": "點選",
@@ -10794,6 +12111,16 @@
    ],
    "calls": [],
    "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": false
+    },
     {
      "from": null,
      "path": "skin",
@@ -10840,7 +12167,18 @@
     "radio|現代 Flat#1"
    ],
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": false
+    }
+   ],
    "storage": [
     {
      "key": "asnSkin",
@@ -10853,6 +12191,33 @@
     "skin"
    ],
    "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "radio",
+   "label": "設備",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "device"
+    },
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupDim"
+   ],
+   "platformOnly": null
   },
   {
    "platform": "phone",
@@ -11220,6 +12585,16 @@
    "prefs": [
     {
      "from": null,
+     "path": "groupOrder",
+     "to": []
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": false
+    },
+    {
+     "from": null,
      "path": "me.status",
      "to": "busy"
     }
@@ -11248,6 +12623,16 @@
     }
    ],
    "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": false
+    },
     {
      "from": null,
      "path": "me.psm",
