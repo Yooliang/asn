@@ -83,7 +83,8 @@ const blank = () => ({
 export const accountValue = a => (a ? `${a.vendor} ${a.account}` : '')
 
 export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o => o), now = () => Date.now(), copy = copyText, read = readClipboard, status = () => authApi.status(), openUrl = url => linkApi.openLink(url) }) {
-  const s = reactive({ ...blank(), busy: false, signedIn: null, rows: [], revoked: [], listMsg: '' })
+  const s = reactive({ ...blank(), busy: false, signedIn: null, rows: [], revoked: [], listMsg: '', listKind: '' })
+  const say = (text, kind = 'fail') => { s.listMsg = text; s.listKind = text ? kind : '' }
   let ask = 0
   let epoch = 0
   let loadMsg = ''
@@ -94,7 +95,7 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
 
   function start(page, { bind, vendor } = {}) {
     reset()
-    s.listMsg = ''
+    say('')
     s.bind = cleanBind(bind)
     s.vendor = s.bind?.vendor ?? cleanVendor(vendor)
     s.account = s.bind
@@ -105,7 +106,7 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
   function leave() {
     const had = !!s.secret
     reset()
-    if (had) s.listMsg = ADD_TEXT.droppedSecret
+    if (had) say(ADD_TEXT.droppedSecret, 'fail')
   }
 
   async function load() {
@@ -113,19 +114,19 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
       const st = await status()
       s.signedIn = st?.signed_in === true
       s.rows = s.signedIn ? rowsFromList(await api.list(), now()) : []
-      if (loadMsg && s.listMsg === loadMsg) s.listMsg = ''
+      if (loadMsg && s.listMsg === loadMsg) say('')
       loadMsg = ''
-    } catch (e) { s.listMsg = loadMsg = cloudErrorText(e) }
+    } catch (e) { loadMsg = cloudErrorText(e); say(loadMsg, 'fail') }
   }
 
   async function rename(id, name) {
     const next = cleanName(name)
     if (!next) return
-    s.listMsg = ''
+    say('')
     try {
       await api.rename(id, next)
       await load()
-    } catch (e) { s.listMsg = cloudErrorText(e) }
+    } catch (e) { say(cloudErrorText(e), 'fail') }
   }
 
   async function download() {
@@ -262,13 +263,13 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
     s.busy = true; s.msg = ''
     try {
       const c = await api.create(DEFAULT_NAME)
-      if (my !== epoch) { s.listMsg = ADD_TEXT.lostSecret; return }
+      if (my !== epoch) { say(ADD_TEXT.lostSecret, 'fail'); return }
       s.secret = { id: c.id, name: c.name, key: c.key }
       s.reveal = false; s.copied = ''
       await load()
     } catch (e) {
       if (my === epoch) s.msg = cloudErrorText(e)
-      else s.listMsg = cloudErrorText(e)
+      else say(cloudErrorText(e), 'fail')
     } finally { s.busy = false }
   }
 
@@ -276,16 +277,16 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
 
   async function revoke(id) {
     if (s.busy) return false
-    s.busy = true; s.listMsg = ''
+    s.busy = true; say('')
     try {
       await api.revoke(id)
       if (s.secret?.id === id) reset()
       s.revoked = [...s.revoked, id]
-      s.listMsg = ADD_TEXT.revoked
+      say(ADD_TEXT.revoked, 'ok')
       await load()
       return true
     } catch (e) {
-      s.listMsg = cloudErrorText(e)
+      say(cloudErrorText(e), 'fail')
       return false
     } finally { s.busy = false }
   }

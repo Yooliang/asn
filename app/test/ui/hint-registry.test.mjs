@@ -166,7 +166,7 @@ test('#2425 清單→程式：清單每一列的錨點（class、元件名、原
   assert.deepEqual(miss, [], `這些清單列對不上程式。程式裡已經沒有這一種就刪掉那一列（並把基準的種類數改小）；改名了就改元件欄。${HOW}`)
 })
 
-test('#2425 程式→清單：程式裡掃到的每一類（.sys、.typing、.unread、.dlg、m-banner、獨立 toast 視窗、原生對話框、系統匣、Kotlin 通知與生物辨識…）都對得到清單某一列', () => {
+test('#2425 程式→清單：程式裡掃到的每一類（.sys、.typing、.unread、.dlg、獨立 toast 視窗、原生對話框、系統匣、Kotlin 通知與生物辨識…）都對得到清單某一列', () => {
   const un = unlistedSites(registry.rows, ctx)
   assert.deepEqual(un, [], `程式裡有這些提示來源，docs/提示清單.md 沒有哪一列的「元件」欄用反引號寫它。新增一種提示要先在清單登記一列（種類、平台、位置、元件、狀態），再改基準。${HOW}`)
 })
@@ -185,7 +185,7 @@ test('#4274 提示清單每一列都有類別、類別都在五類之內，各�
   assert.equal(Object.values(golden.kindCounts).reduce((a, b) => a + b, 0), golden.kinds, '基準的 kindCounts 加總要等於 kinds')
 })
 
-test('#2425 不帶關鍵字的 class（.sys、.typing、.unread、.dlg、m-banner）：不准有新 class、用處不准增加；少了要改基準', () => {
+test('#2425 不帶關鍵字的 class（.sys、.typing、.unread、.dlg）：不准有新 class、用處不准增加；少了要改基準', () => {
   const d = diffFlat(flattenSites({ classKinds: golden.classKinds }), flattenSites({ classKinds: actual.classKinds }))
   assert.deepEqual(d.grew, [], `出現新的 class 或用處變多。先在 docs/提示清單.md 登記（或改用 AsnStatus／AsnNote），再改基準。${HOW}`)
   assert.deepEqual(d.shrank, [], '這些已經少了，請把 test/golden/hint-registry.json 的 classKinds 改成現在的數字')
@@ -222,14 +222,13 @@ test('#2425 基準檔只准往下降：每個數字都不能比 PR base（或本
   assert.deepEqual(d.grew, [], `基準檔只准減少：這些數字比 base 大。清單補登記 base 程式裡本來就有的種類可以過（錨點在 base 找得到），程式新增的種類不行。${HOW}`)
 })
 
-// ── 偵測與比對邏輯是真的（假資料；還原驗證的自動版）──
-test('#2425 偵測是真的：新的 .sys／.typing2／.unread／.dlg／m-banner class 抓得到，role 上的一般 class、一般字眼不誤抓', () => {
+test('#2425 偵測是真的：新的 .sys／.typing2／.unread／.dlg class 抓得到，role 上的一般 class、一般字眼不誤抓', () => {
   const run = (text, rel = 'ui/x.html') => scanSources([{ rel, text }], { re: EXTRA_RE, roleAny: false })
   const names = (text, rel) => [...run(text, rel).classes.keys()].sort()
   assert.deepEqual(names('<div class="xx-sys-new">a</div>'), ['xx-sys-new'])
   assert.deepEqual(names('<i class="typing2 plain">'), ['typing2'])
   assert.deepEqual(names('<span :class="{ unread: n > 0 }">'), ['unread'])
-  assert.deepEqual(names('.dlg-back{} .dlg .t{} .m-banner-act{} .systems{} .typist{}', 'ui/x.css'), ['dlg', 'dlg-back', 'm-banner-act'])
+  assert.deepEqual(names('.dlg-back{} .dlg .t{} .systems{} .typist{}', 'ui/x.css'), ['dlg', 'dlg-back'])
   assert.deepEqual(names('<p role="status" class="plain big">'), [], 'role 上的一般 class 不歸這一關')
   assert.deepEqual(names(`el.className = 'sys nudge'; log('typing')`, 'ui/x.js'), ['sys'])
   assert.equal(run('<i class="sys">a</i><i class="sys">b</i>').uses.get('sys'), 2)

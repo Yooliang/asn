@@ -25,7 +25,6 @@ export const SETTING_CATS = [
   { key: 'about', title: '關於', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5' },
 ]
 export const SETTING_KEYS = SETTING_CATS.map(c => c.key)
-export const OLD_PHONE_CLOUD_CAT = Object.freeze({ key: 'cloud', title: '雲端代理', icon: 'M7 18a4 4 0 1 1 1-7.9A5.5 5.5 0 0 1 18.5 11 3.5 3.5 0 0 1 18 18z' })
 const CAT_ALIAS = { voice: 'notify' }
 export const normalizeCatKey = key => CAT_ALIAS[key] ?? key
 export const catByKey = key => {
@@ -33,7 +32,7 @@ export const catByKey = key => {
   const vendor = advancedVendorOf(k)
   if (vendor) return { ...SETTING_CATS.find(c => c.key === ADVANCED_KEY), key: k, title: advancedVendor(vendor).title }
   if (k === AVATAR_STYLE_PAGE) return { ...SETTING_CATS.find(c => c.key === 'me'), key: k, title: AVATAR_STYLE_TEXT.title }
-  return SETTING_CATS.find(c => c.key === k) ?? (k === OLD_PHONE_CLOUD_CAT.key ? OLD_PHONE_CLOUD_CAT : null)
+  return SETTING_CATS.find(c => c.key === k) ?? null
 }
 
 export const LOOK_OPTIONS = ['skin', 'frame', 'mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim']
@@ -68,11 +67,8 @@ export function catSummary(key, s = {}, opts) {
       return accountSummary(s)
     case ADVANCED_KEY:
       return ADVANCED_TEXT.summary
-    case 'cloud':
-      return '讓雲端 AI 代理加入好友名單'
     case 'look': {
       if (mobile) return SKIN_SHORT[normalizeSkin(s.skin)]
-      // 摘要只列畫面上看得到的選項；被當前外觀藏起來的不顯示原值（#1547）
       const sk = s.skin
       const show = k => lookShows(sk, k, opts?.narrow === true)
       return join([SKIN_SHORT[sk] ?? SKIN_SHORT.aero, FRAME_LABEL[s.frame] ?? FRAME_LABEL.custom, MODE_LABEL[s.mode],

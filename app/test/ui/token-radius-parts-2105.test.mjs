@@ -103,7 +103,7 @@ test('#2105 載入 parts.css 的頁面都有真 link rel=stylesheet 載入定義
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => read(`ui/pages/${f}`).includes('parts/parts.css'))
-  assert.deepEqual(loading.sort(), ['list/list.html', 'm/m.html'])
+  assert.deepEqual(loading.sort(), ['list/list.html'])
   for (const f of loading) {
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--radius-1) 卻沒真載入 kit.css`)
   }

@@ -121,7 +121,7 @@ test('#2105 載入 mobile-page 的頁面都有載入定義 token 的 kit.css', (
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => read(`ui/pages/${f}`).includes('themes/base/mobile-page.css'))
-  assert.ok(loading.length >= 2, `只找到 ${loading.length} 個載入 mobile-page.css 的頁面`)
+  assert.ok(loading.length >= 1, `只找到 ${loading.length} 個載入 mobile-page.css 的頁面`)
   for (const f of loading) {
     assert.ok(read(`ui/pages/${f}`).includes('themes/base/kit.css'), `${f} 用了 var(--fs-…) 卻沒載入 kit.css`)
   }

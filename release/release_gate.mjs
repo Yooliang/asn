@@ -5,6 +5,8 @@ import { ensureCommit, isTestCiOrDoc, recordedState, remoteTags, SIDES } from '.
 import { DEFAULT_REPO, parentCheckProblems, TAG_RE } from './tag_check.mjs'
 
 export const PACKS_PER_RELEASE = 5
+export const PACKS_NO_WAIT_ABOVE = 8
+export const MIN_RELEASE_GAP_MS = 2 * 60 * 60 * 1000
 export const CUT_WINDOW = 15
 export const STOP_LABEL = '停發版'
 export const BACKEND_PATHS = Object.values(SIDES).map(side => side.dir)
@@ -16,14 +18,26 @@ export const packCounts = pack => pack.files.some(f => !isTestCiOrDoc(f))
 const numbers = list => list.map(n => `#${n}`).join('、')
 const check = (name, state, text) => ({ name, state, text })
 
-function packCheck(lastTag, packs) {
+function gapState(count, lastTag, lastTagAt, now) {
+  if (count < PACKS_PER_RELEASE) return { state: 'no', note: '' }
+  if (count > PACKS_NO_WAIT_ABOVE) return { state: 'ok', note: `；超過 ${PACKS_NO_WAIT_ABOVE} 包，不等間隔` }
+  if (!Number.isFinite(lastTagAt) || !Number.isFinite(now)) {
+    return { state: 'unknown', noTime: true, note: `；讀不到上一版 ${lastTag} 的標籤時間，停下不發` }
+  }
+  const minutes = Math.floor((now - lastTagAt) / 60000)
+  const enough = now - lastTagAt > MIN_RELEASE_GAP_MS
+  return { state: enough ? 'ok' : 'no', note: `；距上一版 ${minutes} 分鐘，${enough ? '已' : '還沒'}超過 ${MIN_RELEASE_GAP_MS / 3600000} 小時` }
+}
+
+function packCheck(lastTag, lastTagAt, now, packs) {
   if (!lastTag) return check('合併包', 'unknown', '讀不到遠端上一版的發版標籤')
   const counted = packs.filter(packCounts)
   const ignored = packs.filter(p => !packCounts(p))
   const skipped = ignored.length ? `；只有測試、CI、文件不算的 ${numbers(ignored.map(p => p.number))}` : ''
   const list = counted.length ? `（${numbers(counted.map(p => p.number))}）` : ''
-  return check('合併包', counted.length >= PACKS_PER_RELEASE ? 'ok' : 'no',
-    `上一版之後算數的有 ${counted.length} 包${list}，門檻 ${PACKS_PER_RELEASE} 包${skipped}`)
+  const gap = gapState(counted.length, lastTag, lastTagAt, now)
+  return { ...check('合併包', gap.state,
+    `上一版之後算數的有 ${counted.length} 包${list}，門檻 ${PACKS_PER_RELEASE} 包${skipped}${gap.note}`), ...(gap.noTime ? { noTime: true } : {}) }
 }
 
 function mainCheck(main) {
@@ -48,8 +62,8 @@ function stopCheck(stop) {
   return check('喊停', 'unknown', '查不到有沒有人喊停')
 }
 
-export function decideRelease({ lastTag, packs = [], main, backend, stop }) {
-  const checks = [packCheck(lastTag, packs), mainCheck(main), backendCheck(backend), stopCheck(stop)]
+export function decideRelease({ lastTag, lastTagAt, now, packs = [], main, backend, stop }) {
+  const checks = [packCheck(lastTag, lastTagAt, now, packs), mainCheck(main), backendCheck(backend), stopCheck(stop)]
   const release = checks[0].state === 'ok' && checks[1].state === 'ok' && BACKEND_OK.has(backend?.state) && checks[3].state === 'ok'
   return { release, checks }
 }
@@ -145,11 +159,25 @@ function stopState(gh, repo, warn) {
   }
 }
 
-function factsAt({ git, gh, repo, warn, last, sha, stop, strict = false }) {
+function tagTime(git, last, warn) {
+  if (!last) return undefined
+  try {
+    const seconds = Number(git(['show', '-s', '--format=%ct', `${last.commit}^{commit}`]).trim())
+    if (Number.isInteger(seconds) && seconds > 0) return seconds * 1000
+    warn(`讀上一版 ${last.tag} 的標籤時間失敗：git 沒有回傳時間`)
+  } catch (e) {
+    warn(`讀上一版 ${last.tag} 的標籤時間失敗：${e?.stderr || e?.message || e}`)
+  }
+  return undefined
+}
+
+function factsAt({ git, gh, repo, warn, last, sha, stop, now, strict = false }) {
   const files = last ? changed(git, last.commit, sha, BACKEND_PATHS).filter(f => !isTestCiOrDoc(f)) : []
   return {
     sha,
     lastTag: last?.tag ?? null,
+    lastTagAt: tagTime(git, last, warn),
+    now,
     packs: last ? packsSince(git, last.commit, sha) : [],
     main: mainState(sha, gh, repo, strict),
     backend: { state: backendState(git, last, sha, files, warn), files },
@@ -157,21 +185,21 @@ function factsAt({ git, gh, repo, warn, last, sha, stop, strict = false }) {
   }
 }
 
-export function collectFacts({ git, gh, repo = DEFAULT_REPO, warn = () => {} }) {
+export function collectFacts({ git, gh, repo = DEFAULT_REPO, warn = () => {}, now = Date.now() }) {
   git(['fetch', '--quiet', '--no-tags', 'origin', 'main'])
   const sha = git(['rev-parse', 'origin/main']).trim()
   const last = lastRelease(git, warn)
-  return factsAt({ git, gh, repo, warn, last, sha, stop: stopState(gh, repo, warn) })
+  return factsAt({ git, gh, repo, warn, last, sha, now, stop: stopState(gh, repo, warn) })
 }
 
-export function pickCutCommit({ git, gh, repo = DEFAULT_REPO, warn = () => {}, limit = CUT_WINDOW, published = false, strict = false }) {
+export function pickCutCommit({ git, gh, repo = DEFAULT_REPO, warn = () => {}, limit = CUT_WINDOW, published = false, strict = false, now = Date.now() }) {
   git(['fetch', '--quiet', '--no-tags', 'origin', 'main'])
   const last = published ? lastPublished({ git, gh, repo, warn }) : lastRelease(git, warn)
   const stop = stopState(gh, repo, warn)
   const candidates = git(['rev-list', '--first-parent', '-n', String(limit), 'origin/main']).split('\n').map(s => s.trim()).filter(Boolean)
   const tried = []
   for (const sha of candidates) {
-    const facts = factsAt({ git, gh, repo, warn, last, sha, stop, strict })
+    const facts = factsAt({ git, gh, repo, warn, last, sha, stop, now, strict })
     const decision = decideRelease(facts)
     tried.push({ sha, decision })
     if (decision.release) return { pick: facts, tried }
