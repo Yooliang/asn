@@ -6,6 +6,8 @@ import { srcModule } from '../helpers/rs-module.mjs'
 import { host, makeHost, setHost } from '../../ui/lib/core/host.mjs'
 import { authApi } from '../../ui/lib/core/tauri.mjs'
 import { NoticePrefsPanel } from '../../ui/lib/settings/notice-panel.mjs'
+import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
+import { narrowPanelProps } from '../../ui/lib/roster/narrow-settings.mjs'
 import { NOTICE_API, NOTICE_FIXED, NOTICE_GROUPS } from '../../ui/lib/settings/notice-prefs.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -32,14 +34,14 @@ test('#4568 通知設定：可調的每一種都有一列，不可調的每一�
 
 const settle = async m => { for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 
-async function withPanel(handlers, fn) {
+async function withPanel(handlers, fn, [component, props] = [NoticePrefsPanel, { layout: 'split' }]) {
   const calls = [], boot = host
   setHost(makeHost({ core: { invoke: async (cmd, args) => {
     calls.push([cmd, args])
     if (!handlers[cmd]) return null
     return handlers[cmd](args)
   } } }))
-  const m = mountComponent(NoticePrefsPanel, { layout: 'split' }, { provide: [[NOTICE_API, authApi]] })
+  const m = mountComponent(component, props, { provide: [[NOTICE_API, authApi]] })
   try { await settle(m); await fn(m, calls) } finally { m.unmount(); setHost(boot) }
 }
 
@@ -102,12 +104,12 @@ test('#4568 通知設定：沒登入只說要去哪裡登入，不打後台', as
   })
 })
 
-test('#4568 通知設定：手機那一頁接同一個元件', () => {
-  assert.match(read('../../ui/pages/m/m.html'), /settingCat === 'notices'">\s*<notice-prefs-panel layout="stack">/)
-  const js = read('../../ui/pages/m/m.js')
-  assert.ok(js.includes("import { NoticePrefsPanel } from '../../lib/settings/notice-panel.mjs'"))
-  assert.ok(js.includes("app.component('notice-prefs-panel', NoticePrefsPanel)"))
-  assert.ok(js.includes('app.provide(NOTICE_API, authApi)'))
+test('#4568 通知設定：手機那一頁接同一個元件', async () => {
+  const props = narrowPanelProps({ kind: 'setting', cat: 'notices' }, { phone: true })
+  await withPanel({ auth_status: signedIn, auth_notice_prefs_get: items() }, async m => {
+    assert.ok(m.find('.is-stack'), '手機要用直排版面')
+    assert.equal(segs(m, 'app_crash').length, 3)
+  }, [SettingsPanel, { st: {}, meAv: '', ...props }])
 })
 
 test('#4568 通知設定：每一個掛了設定面板的頁面都把帳號指令交給元件', () => {
@@ -116,7 +118,7 @@ test('#4568 通知設定：每一個掛了設定面板的頁面都把帳號指�
     const dir = new URL(`${name}/`, root)
     return fs.readdirSync(dir).some(f => f.endsWith('.html') && /<(settings-panel|notice-prefs-panel)[\s>]/.test(fs.readFileSync(new URL(f, dir), 'utf8')))
   }).sort()
-  assert.deepEqual(mounting, ['list', 'm', 'panel'])
+  assert.deepEqual(mounting, ['list', 'panel'])
   for (const name of mounting) assert.ok(read(`../../ui/pages/${name}/${name}.js`).includes('app.provide(NOTICE_API, authApi)'), name)
 })
 

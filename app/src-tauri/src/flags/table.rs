@@ -107,7 +107,7 @@ pub static FLAGS: &[Flag] = &[
     prod("ASN_RECV_HEARTBEAT_MS", old!("RECV_HEARTBEAT_MS"), "30000", "收信心跳（毫秒）", &["mailroom/heartbeat.rs"], Pin::Value("30000")),
     prod("ASN_RECV_STALE_MS", old!("RECV_STALE_MS"), "90000", "心跳過期（毫秒）", &["mailroom/heartbeat.rs"], Pin::Value("90000")),
     prod("ASN_PULL_BACKOFF_MS", old!("PULL_BACKOFF_MS"), "5000,10000,20000,40000,60000", "收信失敗退避（逗號分隔毫秒）", &["cli/env.rs"], Pin::Value("5000,10000,20000,40000,60000")),
-    prod("ASN_SEAL_NODE_KEY", None, "關（設 1 加密、0 不加密）", "Windows 節點金鑰是否加密存放（過渡期開關）", &["device/secret_file.rs"], Pin::Value("false")),
+    prod("ASN_SEAL_NODE_KEY", None, "開（設 1 加密、0 不加密）", "Windows 節點金鑰是否加密存放（過渡期開關）", &["device/secret_file.rs"], Pin::Value("true")),
     prod("ASN_TERM_WEZTERM", None, "Windows 開、其他平台關（設 0 關、1 開）", "是否用自帶 WezTerm 開視窗（名字定義在 win_term.rs 的常數，term.rs、bridge/mod.rs 經常數讀）；Linux 無視窗版一律開，只有設 0 會關", &["launch/win_term.rs"], Pin::Value("Windows 開、其他平台關")).typed(Typed::PlatformSwitch),
     prod("ASN_TERM_MUX", None, "Windows 開、其他平台關（設 0 關、1 開）", "共用終端服務（mux）開關（名字定義在 win_term.rs 的常數，term.rs、bridge/mod.rs 經常數讀）；Linux 無視窗版一律開，只有設 0 會關", &["launch/win_term.rs"], Pin::Value("Windows 開、其他平台關")).typed(Typed::PlatformSwitch),
     prod("ASN_SCREEN_WATCH", None, "預設開（設 0 關）", "讀夥伴畫面判斷卡在哪（名字定義在 screen_watch.rs 的常數）", &["launch/screen_watch.rs"], Pin::Value("預設開")).typed(Typed::PlatformSwitch),

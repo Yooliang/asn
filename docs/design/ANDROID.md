@@ -12,7 +12,7 @@
 | 層 | 共用 | 只有電腦版 | 只有手機版 |
 | --- | --- | --- | --- |
 | Rust（`src-tauri/src/`） | 收寄信（`relay`）、登入與權杖（`auth`、`account`）、附件（`attach`）、大頭貼、門鈴（`bell`）、心跳與改名、`identity` | `bridge`、`launch`、`askpass`、`cli`、`claude_*`、`codex_accounts`、`acct_remote`、`usage`、`tray`、`updater`、`wins`（多視窗）、`shot`、`stt`／`tts`／`voicecfg`、`ads`、`agent_tools`、`cloud_invite` | `android`（私有資料夾、開瀏覽器、收到的檔案）、`appdir`（算私有資料夾，電腦上也能測） |
-| 前端（`ui/`） | `lib/core/core.mjs`（收寄信與記錄）、`lib/chat/chatpane.mjs`（對話版面）、頭像、照片、文字、登入文字 | `list.html`／`chat.html`／`login.html` 等多視窗頁面與設定面板 | `m.html`、`m.js`、`mobile.css`、`lib/mobile/mobile.mjs`（單欄、導覽、提示規則、外殼橋） |
+| 前端（`ui/`） | `lib/core/core.mjs`（收寄信與記錄）、`lib/chat/chatpane.mjs`（對話版面）、頭像、照片、文字、登入文字 | `list.html`／`chat.html`／`login.html` 等多視窗頁面與設定面板 | `mobile.css`、`lib/mobile/mobile.mjs`（單欄、導覽、提示規則、外殼橋） |
 | 殼 | — | Windows／Linux 打包 | `src-tauri/gen/android/`（Kotlin 外殼 `MainActivity`、`AsnBridge`） |
 
 隔開的方式：
@@ -21,7 +21,7 @@
 - **指令**：電腦版的 `generate_handler!` 清單不動；手機另有一份短清單（`#[cfg(not(desktop))]`），只有名單與對話需要的指令。電腦端指令在手機上不存在，叫了只會得到「找不到指令」。
 - **相依套件**：`Cargo.toml` 把系統匣（`tray-icon`）、自動更新、系統內建的加密連線（`native-tls`）放在 `cfg(not(target_os = "android"))`；安卓改用純 Rust 的加密連線（`rustls`，不用交叉編譯 OpenSSL）和「開網址」外掛。
 - **設定**：`tauri.android.conf.json` 會自動疊在 `tauri.conf.json` 上：套件名、單一視窗（首頁 `pages/list/list.html`，與電腦版同一份）、不帶電腦端的打包資源與更新器。
-- **畫面**：手機與電腦載同一個根畫面，手機一律窄版（`ui/shells/current-shell.mjs` 依有沒有手機外殼決定能力表與版面）；電腦才有的功能依能力藏起來，不叫手機沒有的指令。對話區共用 `ChatPane`；手機的 `enterSends` 傳 `false`，因為軟鍵盤的 Enter 是換行、傳送靠按鈕。舊手機頁 `ui/pages/m/` 已不是進入點。
+- **畫面**：手機與電腦載同一個根畫面，手機一律窄版（`ui/shells/current-shell.mjs` 依有沒有手機外殼決定能力表與版面）；電腦才有的功能依能力藏起來，不叫手機沒有的指令。對話區共用 `ChatPane`；手機的 `enterSends` 傳 `false`，因為軟鍵盤的 Enter 是換行、傳送靠按鈕。舊手機頁 `ui/pages/m/` 已於 #3186 刪除，手機現在跑的是 `ui/pages/list/` 的窄版。
 - **守門測試**：`test/ui/android.test.mjs` 檢查以上每一條（模組有掛條件、手機指令清單沒有電腦端指令、手機畫面不叫電腦端指令、套件名、權限、備份關閉……）；`test/ui/mobile.test.mjs` 測手機的純邏輯。
 
 ## 二、身分與資料夾

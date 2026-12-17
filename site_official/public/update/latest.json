@@ -6,6 +6,10 @@
     "windows-x86_64": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybno3blZyWWIwNUtacW94ZHZoM2tBZWg4SHpkYjFiQXNNTDVxY0I1dEpCeTUycHF0TTdRUERrRU51UkR5Y0VFdng2aFJrSFRsbTMzNU1PQ0lpTlFOSlFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDY2MDYwCWZpbGU6QVNOXzAuMy4zNl94NjQtc2V0dXAuZXhlCnVSYkxyS3F5bFFubytscFo4azQwc2NJRndDa0dPcG1zMy93c3FDYjlJaXA1UktMWldCb3VvSWhQcmQvcFZOb0Z3cVdGY0ovZnUrcXFxUUN6SkZhN0R3PT0K",
       "url": "https://myasn.app/update/ASN_0.3.36_x64-setup.exe"
+    },
+    "linux-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybnl3OVhZU0lhVlpZOTVUckVEaHZibUlQNkZGelg0bHRNQ1Nmc3U1dzVxWnJpNXVyYmxtZXVwaTFmbk9FUUFxNEc5eHkwMkZLS2R4UzAyZ3M5eGRja2c0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDY2NzMyCWZpbGU6QVNOXzAuMy4zNl9hbWQ2NC5BcHBJbWFnZQpxcnJ2L3k0RzBrMXo3cTlKaEh1SjNsYWlEWktmbWdZbndpRUZYWDhIUDFBcmdKWitYVW9teVMwakFFb1JMNXFaMDBHb2xLUlhXQ2dzWW5FMnN6RHRDUT09Cg==",
+      "url": "https://myasn.app/update/ASN_0.3.36_amd64.AppImage"
     }
   }
 }

@@ -65,7 +65,7 @@ test('#3790 PR 內文過得了檢查表本身的規則（不靠 release 分支�
 })
 
 const IDENT = ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'core.autocrlf=false']
-const gitIn = cwd => args => execFileSync('git', [...IDENT, ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+const gitIn = cwd => args => execFileSync('git', [...IDENT, ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_COMMITTER_DATE: '2026-12-01T00:00:00Z' } })
 
 const json = version => `{\n  "name": "asn",\n  "version": "${version}"\n}\n`
 const versionFiles = version => ({

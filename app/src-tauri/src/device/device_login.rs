@@ -369,7 +369,7 @@ mod tests {
     fn 存金鑰_讀回一致_權限_600_並寫節點代號() {
         let d = tempfile::tempdir().unwrap();
         save_key(d.path(), "t1-box", "SECRETKEY_once_only").unwrap();
-        assert_eq!(std::fs::read_to_string(d.path().join("t1-box.key")).unwrap(), "SECRETKEY_once_only");
+        assert_eq!(crate::secret_file::stored_node_key(d.path(), "t1-box"), "SECRETKEY_once_only");
         assert_eq!(std::fs::read_to_string(d.path().join("node")).unwrap(), "t1-box");
         #[cfg(unix)]
         {
@@ -419,7 +419,7 @@ mod tests {
         let said = Mutex::new(String::new());
         let id = login(&reqwest::Client::new(), &url, d.path(), &|m| said.lock().unwrap().push_str(&format!("{m}\n")), &crate::key_bind::tests::plain_keys()).await.unwrap();
         assert_eq!(id, "t1-box");
-        assert_eq!(std::fs::read_to_string(d.path().join("t1-box.key")).unwrap(), "SECRETKEY_once_only");
+        assert_eq!(crate::secret_file::stored_node_key(d.path(), "t1-box"), "SECRETKEY_once_only");
         let out = said.lock().unwrap().clone();
         assert!(out.contains("ABCD-2345") && out.contains("t1-box"), "{out}");
         assert!(out.contains("https://myasn.app/link/?code=ABCD-2345"), "login 要印出核准網址\n{out}");
