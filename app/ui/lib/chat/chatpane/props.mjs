@@ -17,6 +17,7 @@ export const CHATPANE_PROPS = {
     network: { type: Object, default: null },
     winMode: { type: String, default: 'split' },
     photoApi: { type: Object, default: null },
+    photoLog: { type: Array, default: null },
     shotApi: { type: Object, default: null },
     noBar: { type: Boolean, default: false },
     viewActive: { type: Boolean, default: null },

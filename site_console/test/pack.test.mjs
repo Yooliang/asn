@@ -191,16 +191,27 @@ test('主線紅了不開新包，只寄一次；綠過之後再紅才再寄', as
   assert.ok(w.state.pack && p);
 });
 
-test('合包：主線動過時，要等 GitHub 說仍能乾淨合併；撞到就作廢', async () => {
+test('合包：主線動過就作廢、在新主線上重開（主線要求併到最新才能合），GitHub 說可合併也一樣', async () => {
   const moved = [mainCommit(sha(9))];
-  const a = await opened();
-  await a.p.round(overview([...a.prs, a.w.packNode({ mergeable: 'UNKNOWN' })], moved));
-  assert.deepEqual([a.w.state.pack.n, landed(a.w)], [3701, 0]);
-  await a.p.round(overview([...a.prs, a.w.packNode()], moved));
-  assert.equal(landed(a.w), 1);
-  const b = await opened();
-  await b.p.round(overview([...b.prs, b.w.packNode({ mergeable: 'CONFLICTING' })], moved));
-  assert.equal(b.w.pulls.get(3701).state, 'closed');
+  const { w, p, prs } = await opened();
+  w.main = sha(9);
+  await p.round(overview([...prs, w.packNode()], moved));
+  assert.deepEqual([landed(w), w.state.pack, w.pulls.get(3701).state], [0, null, 'closed']);
+  await p.round(overview(prs, moved));
+  assert.deepEqual([w.state.pack.base, w.state.pack.prs.length], [sha(9), 5]);
+});
+
+test('合包：主線動過時檢查還沒跑完也直接作廢', async () => {
+  const { w, p, prs } = await opened();
+  w.main = sha(9);
+  await p.round(overview([...prs, w.packNode(running)], [mainCommit(sha(9))]));
+  assert.equal(w.pulls.get(3701).state, 'closed');
+});
+
+test('合包：主線沒動、和主線衝突也作廢', async () => {
+  const { w, p, prs } = await opened();
+  await p.round(overview([...prs, w.packNode({ mergeable: 'CONFLICTING' })]));
+  assert.equal(w.pulls.get(3701).state, 'closed');
 });
 
 test('合包：Node 與後端測試還沒出現在包上，不能當成全過', async () => {
