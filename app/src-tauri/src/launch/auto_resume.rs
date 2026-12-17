@@ -416,9 +416,9 @@ pub fn resume_entries_why<G>(work_dir: &Path, entries: Vec<KnownEntry>, resume: 
     let failed: Vec<String> = st.failed.iter().map(|f| f.name.clone()).collect();
     if why.notice && why.reboot {
         let reasons = reason_kinds(&st.failed);
-        super::mux_round::queue_reboot_notice(work_dir, &st.resumed, &failed, &reasons, st.at);
+        super::mux_round::queue_reboot_notice(work_dir, &st.resumed, &failed, &reasons, st.at, &st.reset);
     } else if why.notice {
-        super::mux_round::queue_resume_notice(work_dir, broke, &failed, st.at);
+        super::mux_round::queue_resume_notice(work_dir, broke, &failed, st.at, &st.reset);
     }
     st
 }

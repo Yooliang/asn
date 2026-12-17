@@ -83,3 +83,22 @@ Deno.test("t2705 壓縮交接通知：n 不合格的回 null；失敗種類的�
   ];
   for (const b of bad) assertEquals(parseCompactNotice(b), null, JSON.stringify(b));
 });
+
+Deno.test("#2498 接回結果：被改回存檔名的名字只收合規的字串、沒有就不多欄位", () => {
+  assertEquals(parseMuxResumeNotice({ count: 2, resumed: 2, failed: [], renamed: ["乙"] }), { count: 2, resumed: 2, failed: [], renamed: ["乙"] });
+  assertEquals(parseMuxResumeNotice({ count: 2, resumed: 2, failed: [], renamed: ["乙", "", 3, "長".repeat(65)] }), { count: 2, resumed: 2, failed: [], renamed: ["乙"] });
+  assertEquals(parseMuxResumeNotice({ count: 2, resumed: 2, failed: [], renamed: [] }), { count: 2, resumed: 2, failed: [] });
+  assertEquals(parseMuxResumeNotice({ count: 2, resumed: 2, failed: [], renamed: "乙" }), { count: 2, resumed: 2, failed: [] });
+  assertEquals(parseMuxResumeNotice({ count: 2, resumed: 2, failed: [], renamed: Array.from({ length: 101 }, () => "乙") }), { count: 2, resumed: 2, failed: [] });
+});
+
+import { handleMuxResumeNotice } from "./mux_down_notice.ts";
+
+Deno.test("#2498 接回結果：有被改回的名字才把 p_renamed 交給資料庫函式", async () => {
+  const calls: Record<string, unknown>[] = [];
+  const rpc = (_fn: string, args: Record<string, unknown>) => { calls.push(args); return Promise.resolve({ data: { ok: true, notify: "sent" }, error: null }); };
+  await handleMuxResumeNotice({ rpc }, { id: "H" }, { count: 2, resumed: 2, failed: [], renamed: ["乙"] });
+  await handleMuxResumeNotice({ rpc }, { id: "H" }, { count: 2, resumed: 2, failed: [] });
+  assertEquals(calls[0].p_renamed, ["乙"]);
+  assertEquals("p_renamed" in calls[1], false);
+});
