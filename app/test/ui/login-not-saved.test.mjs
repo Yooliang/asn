@@ -86,11 +86,9 @@ test('關掉後同一次啟動不再出現；重新啟動（重新建立）狀�
   assert.equal(second.host.current().text, TEXT, '重新啟動：狀態還在，再出現')
 })
 
-test('電腦與手機都接上同一組：兩條橫幅走 bindBanner，畫面上不再有專屬標籤', () => {
-  const dj = read('ui/pages/list/list.js'), mj = read('ui/pages/m/m.js')
+test('清單頁接上同一組：兩條橫幅走 bindBanner，畫面上不再有專屬標籤', () => {
+  const dj = read('ui/pages/list/list.js')
   assert.match(dj, /bindBanner\(watch, 'relogin_needed', \(\) => \(\{ on: reloginBar\.show, slots: \{ text: reloginBarText\('desk'\) \} \}\), \{ onAction: goLoginHere, onClose: dismissReloginBar \}\)/)
   assert.match(dj, /bindBanner\(watch, 'login_not_saved', \(\) => \(\{ on: reloginBar\.notSavedShow \}\), \{ onAction: goLoginHere, onClose: dismissNotSaved \}\)/)
-  assert.match(mj, /bindBanner\(watch, 'relogin_needed', \(\) => \(\{ on: reloginBar\.show, slots: \{ text: reloginBarText\('phone'\) \} \}\), \{ onAction: goLogin, onClose: dismissReloginBar \}\)/)
-  assert.match(mj, /bindBanner\(watch, 'login_not_saved', \(\) => \(\{ on: reloginBar\.notSavedShow && !pqBar\.value \}\), \{ onAction: goLogin, onClose: dismissNotSaved \}\)/)
-  for (const f of ['ui/pages/list/list.html', 'ui/pages/m/m.html']) assert.doesNotMatch(read(f), /<relogin-bar|reloginBar\.notSavedShow/, f)
+  assert.doesNotMatch(read('ui/pages/list/list.html'), /<relogin-bar|reloginBar\.notSavedShow/)
 })

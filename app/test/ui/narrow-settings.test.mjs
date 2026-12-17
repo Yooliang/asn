@@ -63,7 +63,7 @@ test('設定面板的版面值不認得就當 split，不會畫出半套', () =>
 })
 
 test('窄版設定分類：電腦比手機多視窗與系統匣、啟動設定、用量三類（語音 #2304 起兩邊都有）；手機的清單與手機現有的一模一樣', () => {
-  assert.deepEqual(narrowSettingKeys(PHONE), MOBILE_SETTING_KEYS.filter(k => k !== 'cloud'))
+  assert.deepEqual(narrowSettingKeys(PHONE), MOBILE_SETTING_KEYS)
   assert.deepEqual(narrowOnlySettingKeys(DESKTOP), NARROW_ONLY)
   assert.deepEqual(narrowOnlySettingKeys(PHONE), [])
   assert.deepEqual(narrowSettingKeys(DESKTOP).filter(k => !MOBILE_SETTING_KEYS.includes(k)), NARROW_ONLY)

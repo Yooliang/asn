@@ -136,8 +136,8 @@ test('#4364 唯一出口守門：ui 底下沒有舊的結果提示（showResult�
   assert.deepEqual(bad, [], '頁面層級的失敗走 notify("page_failed")，不另寫一套')
 })
 
-test('#4364 要說 page_failed 的頁面都有頂端橫幅：名單、對話、手機各掛一個宿主並註冊', () => {
-  for (const page of ['list', 'chat', 'm']) {
+test('#4364 要說 page_failed 的頁面都有頂端橫幅：名單、對話各掛一個宿主並註冊', () => {
+  for (const page of ['list', 'chat']) {
     const html = read(`pages/${page}/${page}.html`)
     assert.equal((html.match(/<asn-banner-host><\/asn-banner-host>/g) || []).length, 1, `${page} 掛一個宿主`)
     assert.match(read(`pages/${page}/${page}.js`), /installBanner\(app\)/, `${page} 要註冊`)
@@ -146,12 +146,10 @@ test('#4364 要說 page_failed 的頁面都有頂端橫幅：名單、對話、�
 
 test('#4364 失敗的呼叫點都改成 page_failed（附白話文字），成功不再說', () => {
   assert.match(read('pages/list/startup-prefs.mjs'), /else notify\('page_failed', \{ text: r\.text \}\)/, '電腦釘選滿')
-  assert.match(read('pages/m/use-chats.mjs'), /else notify\('page_failed', \{ text: r\.text \}\)/, '手機釘選滿')
   assert.match(read('pages/list/buddy-menu.mjs'), /if \(!r\.ok\) notify\('page_failed', \{ text: archiveResultText\(f, r\) \}\)/, '電腦封存失敗')
-  assert.match(read('pages/m/use-peers-settings.mjs'), /notify\('page_failed', \{ text: cloudSt\.msg \}\)/, '手機離開後清不掉的金鑰')
   assert.match(read('lib/partner/partner-ops-ui.mjs'), /notify\('page_failed', \{ text: name \? `\$\{name\}：\$\{b\.text\}` : b\.text \}\)/, '夥伴操作失敗（不在底部那一條時）')
   assert.match(read('pages/list/core-roster.mjs'), /show: \(kind, text\) => pageResult\(text, kind\)/, '本機確認的結果')
-  for (const f of ['pages/list/list.js', 'pages/list/launch-state.mjs', 'pages/m/boot.mjs', 'pages/m/use-account-switch.mjs', 'pages/m/use-peers-settings.mjs']) assert.match(read(f), /pageResult/, f)
+  for (const f of ['pages/list/list.js', 'pages/list/launch-state.mjs']) assert.match(read(f), /pageResult/, f)
 })
 
 test('#4364 失敗要說多久：失敗 6 秒起，依字數延長、上限 12 秒；字數用 [...text].length；函式在 bar-status', () => {

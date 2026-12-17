@@ -128,3 +128,58 @@ test('#4661 合回：和主線衝突就照最新主線重做，不強合', () =>
     assert.ok(!merged(gh))
   })
 })
+
+test('#4661 合回：前一版的合回沒進主線就發了下一版，兩段更新說明一起補回，檢查過得了也合得了', () => {
+  withRepo({}, ctx => {
+    releaseOnLine(ctx)
+    const first = fakeGh(ctx.git)
+    once(ctx, first)
+    first.state = 'CLOSED'
+    ctx.git(['checkout', '--quiet', '--detach', 'v0.3.30'])
+    for (const [file, text] of Object.entries(versionFiles('0.3.31'))) fs.writeFileSync(path.join(ctx.work, file), text)
+    const log = path.join(ctx.work, 'app/CHANGELOG.md')
+    fs.writeFileSync(log, fs.readFileSync(log, 'utf8').replace('## ', '## 0.3.31（2026-12-17）\n- 修正：下一版的一條\n\n## '))
+    ctx.git(['commit', '--quiet', '-am', 'release: 0.3.31'])
+    const tags = ['v0.3.31', 'android-v0.3.31', 'linux-v0.3.31']
+    for (const t of tags) ctx.git(['tag', t])
+    ctx.git(['push', '--quiet', 'origin', ...tags])
+    ctx.git(['checkout', '--quiet', '--detach', 'v0.3.29'])
+    const gh = fakeGh(ctx.git)
+    assert.equal(once(ctx, gh).status, 'opened')
+    ctx.git(['fetch', '--quiet', 'origin', syncBranchOf('0.3.31')])
+    assert.match(ctx.git(['show', 'FETCH_HEAD:app/CHANGELOG.md']), /## 0\.3\.31（2026-12-17）\n- 修正：下一版的一條\n\n## 0\.3\.30（2026-12-16）\n- 修正：線上的一條\n\n## 0\.3\.29/)
+    const r = once(ctx, gh)
+    assert.equal(r.status, 'merged', r.text)
+  })
+})
+
+test('#4661 合回：分支上被多改了版本行以外的內容就不合併', () => {
+  withRepo({}, ctx => {
+    releaseOnLine(ctx)
+    const gh = fakeGh(ctx.git)
+    once(ctx, gh)
+    const branch = syncBranchOf('0.3.30')
+    ctx.git(['fetch', '--quiet', 'origin', branch])
+    ctx.git(['checkout', '--quiet', '--detach', 'FETCH_HEAD'])
+    fs.appendFileSync(path.join(ctx.work, 'app/package.json'), '{"extra": true}\n')
+    ctx.git(['commit', '--quiet', '-am', 'extra'])
+    ctx.git(['push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`])
+    ctx.git(['checkout', '--quiet', '--detach', 'v0.3.29'])
+    const r = once(ctx, gh)
+    assert.equal(r.status, 'waiting', r.text)
+    assert.match(r.text, /app\/package\.json 改的不只是版本那一行/)
+    assert.ok(!merged(gh))
+  })
+})
+
+test('#4661 合回：合併時鎖定檢查過的那個提交', () => {
+  withRepo({}, ctx => {
+    releaseOnLine(ctx)
+    const gh = fakeGh(ctx.git)
+    once(ctx, gh)
+    once(ctx, gh)
+    const args = gh.calls.find(a => a[1] === 'merge')
+    ctx.git(['fetch', '--quiet', 'origin', syncBranchOf('0.3.30')])
+    assert.equal(args[args.indexOf('--match-head-commit') + 1], ctx.git(['rev-parse', 'FETCH_HEAD']).trim())
+  })
+})

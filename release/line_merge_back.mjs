@@ -29,9 +29,18 @@ export function pendingMergeBack(run) {
   return { version, sha: tags.get(tagPlan(version, new Set())[0].tag), main }
 }
 
-function writeMergeBack({ run, workDir, version, sha }) {
-  const released = parseChangelog(run(['show', `${sha}:${FILES.changelog}`])).find(e => e.version === version)
-  if (!released?.lines.length) throw new Error(`版本提交的更新說明沒有 ${version} 這一段`)
+function missingSections(run, { version, sha, main }) {
+  const have = new Set(parseChangelog(run(['show', `origin/main:${FILES.changelog}`])).map(e => e.version))
+  const missing = parseChangelog(run(['show', `${sha}:${FILES.changelog}`]))
+    .filter(e => compareVersions(e.version, main) > 0 && compareVersions(e.version, version) <= 0 && !have.has(e.version))
+    .sort((a, b) => compareVersions(a.version, b.version))
+  if (!have.has(version) && !missing.find(e => e.version === version)?.lines.length) throw new Error(`版本提交的更新說明沒有 ${version} 這一段`)
+  return missing
+}
+
+function writeMergeBack({ run, workDir, todo }) {
+  const { version } = todo
+  const missing = missingSections(run, todo)
   const tree = path.join(workDir, 'sync')
   const branch = syncBranchOf(version)
   run(['worktree', 'add', '--quiet', '--detach', tree, 'origin/main'])
@@ -39,7 +48,7 @@ function writeMergeBack({ run, workDir, version, sha }) {
     const at = rel => path.join(tree, rel)
     const texts = Object.fromEntries(Object.entries(FILES).map(([key, rel]) => [key, fs.readFileSync(at(rel), 'utf8')]))
     const next = writeVersions(texts, version)
-    next.changelog = addChangelogSection(texts.changelog, { version, date: released.date, notes: released.lines.join('\n') })
+    next.changelog = missing.reduce((text, e) => addChangelogSection(text, { version: e.version, date: e.date, notes: e.lines.join('\n') }), texts.changelog)
     for (const [key, rel] of Object.entries(FILES)) fs.writeFileSync(at(rel), next[key])
     run(['-C', tree, 'add', '--', ...COMMIT_PATHS])
     run(['-C', tree, 'commit', '--quiet', '-m', syncTitleOf(version)])
@@ -49,7 +58,7 @@ function writeMergeBack({ run, workDir, version, sha }) {
   }
 }
 
-function syncPrProblems(pr, { version, authors, patch }) {
+function syncPrProblems(pr, { version, versions, authors, patch }) {
   const problems = []
   if (pr.isDraft) problems.push('PR 是草稿')
   if (pr.isCrossRepository !== false) problems.push('PR 不是從這個倉庫自己的分支開的')
@@ -58,7 +67,7 @@ function syncPrProblems(pr, { version, authors, patch }) {
   if ((pr.labels ?? []).some(l => (l?.name ?? l) === STOP_LABEL)) problems.push(`掛了「${STOP_LABEL}」`)
   const stray = (pr.files ?? []).map(f => f?.path ?? f).filter(f => !COMMIT_PATHS.includes(f))
   if (stray.length) problems.push(`改到版本檔與更新說明以外的檔（${stray.slice(0, 3).join('、')}）`)
-  problems.push(...diffProblems(patch, version))
+  problems.push(...diffProblems(patch, version, versions))
   problems.push(...checkRollupProblems(pr.statusCheckRollup))
   if (pr.mergeable !== 'MERGEABLE') problems.push('GitHub 還不能合併')
   return problems
@@ -89,7 +98,7 @@ export function mergeBackOnce({ git, gh, log, authors, dryRun = false, tmpRoot =
       if (dryRun) return { status: 'would-open', version, text: `版號 ${version} 要合回主線（只報告，沒開 PR）` }
       const workDir = fs.mkdtempSync(path.join(tmpRoot, 'asn-merge-back-'))
       try {
-        writeMergeBack({ run, workDir, version, sha })
+        writeMergeBack({ run, workDir, todo })
         const body = path.join(workDir, 'body.md')
         fs.writeFileSync(body, `## 說明\n\n版本 ${version} 的三個標籤已經打在 ${sha}，把版號與更新說明合回主線（#4661）。只改版本檔與更新說明。\n`)
         const url = ask('開版號合回的 PR', ['pr', 'create', '--repo', DEFAULT_REPO, '--base', 'main', '--head', branch, '--title', syncTitleOf(version), '--body-file', body]).trim()
@@ -105,13 +114,14 @@ export function mergeBackOnce({ git, gh, log, authors, dryRun = false, tmpRoot =
       if (dryRun) return { status: 'would-redo', version, number: open.number, text: `版號合回的 PR #${number} 和主線衝突（只報告）` }
       const workDir = fs.mkdtempSync(path.join(tmpRoot, 'asn-merge-back-'))
       try {
-        writeMergeBack({ run, workDir, version, sha })
+        writeMergeBack({ run, workDir, todo })
       } finally {
         fs.rmSync(workDir, { recursive: true, force: true })
       }
       return { status: 'redone', version, number: open.number, text: `版號合回的 PR #${number} 和主線衝突，已照最新主線重做` }
     }
-    const problems = syncPrProblems(pr, { version, authors, patch: ask(`讀 #${number} 的差異`, ['pr', 'diff', number, '--repo', DEFAULT_REPO]) })
+    const versions = missingSections(run, todo).map(e => e.version)
+    const problems = syncPrProblems(pr, { version, versions, authors, patch: ask(`讀 #${number} 的差異`, ['pr', 'diff', number, '--repo', DEFAULT_REPO]) })
     if (problems.length) return { status: 'waiting', version, number: open.number, text: `版號合回的 PR #${number} 還不能合併：${problems.join('；')}` }
     if (dryRun) return { status: 'would-merge', version, number: open.number, text: `版號合回的 PR #${number} 條件都齊了（只報告）` }
     ask(`合併 #${number}`, ['pr', 'merge', number, '--repo', DEFAULT_REPO, '--merge', '--match-head-commit', pr.headRefOid])
