@@ -107,3 +107,64 @@ test('管理查詢失敗重查接線：對話視窗與名單視窗都交進畫�
   assert.match(pageScreen, /onFocus: fn => \{ window\.addEventListener\('focus', fn\); return \(\) => window\.removeEventListener\('focus', fn\) \}/)
   assert.match(pageScreen, /onOnline: fn => \{ window\.addEventListener\('online', fn\); return \(\) => window\.removeEventListener\('online', fn\) \}/)
 })
+
+function harnessReal({ visible = true, online = true } = {}) {
+  const s = { visible, online, runs: 0, refreshes: 0, cleared: 0, seq: 0, timers: new Map(), visFns: [], focusFns: [], onlineFns: [] }
+  const screen = {
+    visible: () => s.visible,
+    refresh: async () => { s.refreshes++ },
+    onVisibility: fn => { s.visFns.push(fn); return () => {} },
+    onFocus: fn => { s.focusFns.push(fn); return () => {} },
+  }
+  const network = { online: () => s.online, onOnline: fn => { s.onlineFns.push(fn); return () => {} } }
+  const retry = createOpsRetry({
+    run: () => { s.runs++ },
+    screen,
+    network,
+    setTimer: (f, ms) => { const id = ++s.seq; s.timers.set(id, { f, ms }); return id },
+    clearTimer: id => { s.cleared++; s.timers.delete(id) },
+  })
+  const fireAll = async () => { for (const [id, t] of [...s.timers]) { s.timers.delete(id); await t.f() } }
+  return { s, retry, fireAll }
+}
+
+test('管理查詢失敗重查：看不到畫面時來了恢復連線不查，轉可見才補查一次（#4867）', () => {
+  const { s, retry } = harnessReal({ visible: false })
+  retry.fail()
+  s.online = true
+  for (const fn of s.onlineFns) fn()
+  assert.equal(s.runs, 0, '看不到畫面時恢復連線不查')
+  s.visible = true
+  for (const fn of s.visFns) fn()
+  assert.equal(s.runs, 1, '轉可見才補查')
+})
+
+test('管理查詢失敗重查：離線時轉可見或取得焦點不查，恢復連線才補查一次（#4867）', () => {
+  const { s, retry } = harnessReal({ online: false })
+  retry.fail()
+  for (const fn of s.visFns) fn()
+  for (const fn of s.focusFns) fn()
+  assert.equal(s.runs, 0, '離線時轉可見、取得焦點都不查')
+  s.online = true
+  for (const fn of s.onlineFns) fn()
+  assert.equal(s.runs, 1, '恢復連線才補查')
+})
+
+test('管理查詢失敗重查：失敗後又成功，等待中的重查取消，到點也不再查（#4867）', async () => {
+  const { s, retry, fireAll } = harnessReal()
+  retry.fail()
+  retry.ok()
+  assert.equal(s.cleared, 1, '成功時取消等待中的計時器')
+  await fireAll()
+  assert.equal(s.runs, 0, '已經查到了，不再多查')
+})
+
+test('管理查詢失敗重查：卸下時清掉計時器，到點也不再去問畫面（#4867）', async () => {
+  const { s, retry, fireAll } = harnessReal()
+  retry.fail()
+  retry.stop()
+  assert.equal(s.cleared, 1, '卸下時清掉計時器')
+  await fireAll()
+  assert.equal(s.runs, 0)
+  assert.equal(s.refreshes, 0, '卸下後不再問視窗看不看得到')
+})
