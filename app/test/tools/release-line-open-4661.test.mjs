@@ -268,3 +268,17 @@ test('#4661 全綠要嚴：Linux 建置沒跑過的提交不能當起點', () =>
     assert.equal(git(['ls-remote', '--heads', 'origin', 'refs/heads/release/0.3.30']).trim(), '')
   })
 })
+
+const manyOpen = count => Array.from({ length: count }, (_, i) => ({ number: i + 1, headRefName: `fix/${i}`, isCrossRepository: false }))
+
+test('#4661 開線：開著的 PR 滿上限當沒讀完，不開線；少一張照開', () => {
+  for (const [count, opened] of [[100, false], [99, true]]) {
+    withRepo({}, ({ git }) => {
+      const { gh } = fakeGh({ open: manyOpen(count) })
+      const { code, logs } = start(git, gh, ['--release-line'])
+      assert.equal(code, 0, logs)
+      assert.equal(/開著的 PR 剛好 100 張/.test(logs), !opened, logs)
+      assert.equal(git(['ls-remote', '--heads', 'origin', 'refs/heads/release/0.3.30']).trim() !== '', opened)
+    })
+  }
+})
