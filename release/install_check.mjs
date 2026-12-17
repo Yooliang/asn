@@ -42,7 +42,7 @@ export function publishedWithSetup(releases) {
   for (const r of Array.isArray(releases) ? releases : []) {
     const m = TAG_VERSION.exec(String(r?.tag_name ?? ''))
     if (!m || r.draft || r.prerelease) continue
-    const asset = (r.assets ?? []).find(a => a?.name === installerName(m[1]) && Number(a.size) > 0)
+    const asset = (r.assets ?? []).find(({ name: fileName, size } = {}) => fileName === installerName(m[1]) && Number(size) > 0)
     if (asset) out.push({ version: m[1], tag: r.tag_name, asset: { name: asset.name, size: Number(asset.size) } })
   }
   return out.sort((a, b) => compareVersions(b.version, a.version))
@@ -87,14 +87,15 @@ export function judgeLaunch(res, version) {
   const problems = []
   if (res.code !== 0) problems.push(`程式沒有正常結束（${res.code === 'timeout' ? '逾時被關掉' : `結束碼 ${res.code}`}）`)
   const reqs = res.reqs ?? []
-  if (!reqs.some(q => q.action === 'list')) problems.push('沒有向後台要名單')
-  if (!reqs.some(q => q.action === 'inbox' && q.agent === SHOT_WINDOW)) problems.push('沒有收信')
-  if (!reqs.some(q => q.action === 'ack' && q.agent === SHOT_WINDOW)) problems.push('收到信沒有回報已收')
+  const asked = (wanted, onlyFor = null) => reqs.some(q => q.action === wanted && (onlyFor === null || q.forWindow === onlyFor))
+  if (!asked('list')) problems.push('沒有向後台要名單')
+  if (!asked('inbox', SHOT_WINDOW)) problems.push('沒有收信')
+  if (!asked('ack', SHOT_WINDOW)) problems.push('收到信沒有回報已收')
   const online = (res.presence ?? []).find(p => p.status === 'online')
   if (!online) problems.push('沒有回報在線')
   else if (online.version !== version) problems.push(`程式回報自己是 ${online.version}，應該是 ${version}`)
-  const hb = res.heartbeat
-  if (!hb || hb.name !== SHOT_WINDOW) problems.push('執行中沒有寫心跳檔')
+  const { name: heartbeatWindow = null } = res.heartbeat ?? {}
+  if (heartbeatWindow !== SHOT_WINDOW) problems.push('執行中沒有寫心跳檔')
   for (const f of ['list.png', 'chat.png']) if (!(res.files ?? []).includes(f)) problems.push(`缺截圖 ${f}`)
   for (const p of res.shotProblems ?? []) problems.push(p)
   if (res.chatCount === null || res.chatCount === undefined) problems.push('對話存檔沒有寫出來（或讀不出來）')

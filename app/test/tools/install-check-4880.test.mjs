@@ -86,7 +86,7 @@ test('判定安裝：全部正常才是空陣列；每一項壞掉各有自己�
 
 const goodLaunch = (over = {}) => ({
   code: 0,
-  reqs: [{ action: 'list' }, { action: 'inbox', agent: SHOT_WINDOW }, { action: 'ack', agent: SHOT_WINDOW }],
+  reqs: [{ action: 'list' }, { action: 'inbox', forWindow: SHOT_WINDOW }, { action: 'ack', forWindow: SHOT_WINDOW }],
   presence: [{ status: 'online', version: '0.3.36' }, { status: 'offline', version: '0.3.36' }],
   heartbeat: { pid: 1, name: SHOT_WINDOW, t: 1 },
   files: ['list.png', 'chat.png'],

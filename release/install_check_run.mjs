@@ -124,7 +124,7 @@ async function shotSummary(r, out) {
   if (r.code !== 0) console.log(`--- 程式輸出（末 40 行）---\n${maskSecrets(r.log).trim().split('\n').slice(-40).join('\n')}`)
   return {
     code: r.code,
-    reqs: r.relay.reqs.map(q => ({ action: q.action, agent: q.agent })),
+    reqs: r.relay.reqs.map(q => ({ action: q.action, forWindow: q.agent })),
     presence: r.relay.presence,
     heartbeat: r.heartbeat,
     files: r.files,
