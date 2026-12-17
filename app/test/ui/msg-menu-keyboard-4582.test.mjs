@@ -169,3 +169,19 @@ test('#4936 新訊息進來不搶正在操作的焦點', async t => {
   assert.ok(m.window.document.activeElement === rows(m)[1], '焦點留在第二則')
   assert.deepEqual(tabs(m), ['-1', '0', '-1', '-1'])
 })
+
+test('#4936 方向鍵與 Home／End 移焦點不禁止捲動，目標列在可視區外也要捲進來', async t => {
+  const m = pane3(t)
+  const seen = []
+  for (const el of rows(m)) { const orig = el.focus.bind(el); el.focus = opts => { seen.push(opts); orig(opts) } }
+  rows(m)[2].focus()
+  seen.length = 0
+  await key(m, rows(m)[2], { key: 'Home' })
+  assert.ok(m.window.document.activeElement === rows(m)[0], 'Home 到第一則')
+  await key(m, rows(m)[0], { key: 'End' })
+  assert.ok(m.window.document.activeElement === rows(m)[2], 'End 到最後一則')
+  await key(m, rows(m)[2], { key: 'ArrowUp' })
+  assert.ok(m.window.document.activeElement === rows(m)[1], '上移一則')
+  assert.equal(seen.length, 3)
+  assert.ok(seen.every(opts => !opts?.preventScroll), '移焦點不可帶 preventScroll，否則長對話焦點列捲不進可視區')
+})

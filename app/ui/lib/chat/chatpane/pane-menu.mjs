@@ -63,7 +63,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
       e.preventDefault()
       const to = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : Math.max(0, Math.min(rows.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))
       roving.value = props.log[Number(rows[to].dataset.i)] ?? roving.value
-      rows[to].focus({ preventScroll: true })
+      rows[to].focus()
       return
     }
     if (e.key !== 'Enter' && e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return
