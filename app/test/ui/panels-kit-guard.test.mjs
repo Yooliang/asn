@@ -1,6 +1,3 @@
-// 守門（#2105 搬頁面：登入面板、語音辨識下載）：
-// 這兩處一律用共用按鈕——不再出現舊 class、不再有裸 <button>；取消在左、確定在右（主要鈕）；登出／撤銷／結束是危險鈕。
-// 規範見 docs/畫面規範.md 第二、四節。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'; import { jsSource } from '../helpers/js-module.mjs'
@@ -8,12 +5,10 @@ import fs from 'node:fs'; import { jsSource } from '../helpers/js-module.mjs'
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const LOGIN = read('../../ui/lib/account/login-panel.mjs')
 const CHAT = jsSource('ui/lib/chat/chatpane.mjs')
-// 聊天窗只管語音辨識下載那一區（其餘按鈕不在這一張範圍）
 const VOICE = CHAT.slice(CHAT.indexOf('class="voice-install"'), CHAT.indexOf('class="reply-bar"'))
 
 const SCOPES = { '登入面板': LOGIN, '語音辨識下載': VOICE }
 
-/** 取出所有共用按鈕：{ text, attrs, at } */
 const buttons = src => [...src.matchAll(/<asn-button([^>]*)>([\s\S]*?)<\/asn-button>/g)].map(m => ({ attrs: m[1], text: m[2], at: m.index }))
 const find = (src, click, nth = -1) => {
   const hit = buttons(src).filter(b => b.attrs.includes(`@click="${click}"`))
@@ -47,7 +42,6 @@ test('#2105 成對的確認：取消在左、確定在右，確定是主要鈕�
     assert.ok(!between.includes('</asn-actions>'), `${name}：兩顆在同一個動作列`)
     assert.ok(src.lastIndexOf('<asn-actions>', n.at) > src.lastIndexOf('</asn-actions>', n.at), `${name}：取消在動作列裡`)
   }
-  // 登出確認：取消在最左，後面才是兩種登出
   const c = find(LOGIN, 'cancel', 1), a = find(LOGIN, 'logout(false)'), b = find(LOGIN, 'logout(true)')
   assert.ok(c.at < a.at && a.at < b.at, '登出確認：取消、只登出、登出並結束')
   assert.ok(LOGIN.lastIndexOf('<asn-actions>', c.at) > LOGIN.lastIndexOf('</asn-actions>', c.at), '登出確認在動作列裡')
@@ -58,11 +52,9 @@ test('#2105 登出、撤銷、結束是危險鈕；取消與一般動作不是',
   for (const [src, click, nth] of [[LOGIN, 'cancel', 0], [LOGIN, 'cancel', 1], [VOICE, 'voice.dismissInstall()']]) {
     assert.ok(!/state="danger"/.test(find(src, click, nth).attrs), `${click} 不該是危險鈕`)
   }
-  // 文字沒被改
   assert.equal(find(LOGIN, 'ask').text, '登出')
 })
 
-// 設定頁與內嵌面板都搬完了：這幾條舊按鈕的規則不得回來（#2105 清理）
 test('#2105 舊按鈕規則已清：.settings／.av-btns 底下的 aero-btn 與 logout-btn 不得再出現在三套樣式', () => {
   for (const f of ['themes/base/style.css', 'parts/style-shell.css', 'parts/style-chat-media.css', 'parts/style-settings.css', 'themes/line/line.css', 'themes/modern/modern.css']) {
     const css = fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
