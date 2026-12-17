@@ -97,9 +97,9 @@ test('設備列的結果：切換中帶著取消鈕時一起交給畫面；取�
     note(SWITCH_CANCEL_TEXT.busy, null); seen.push(switchResultOf(state, key))
     return { ok: false, fail: { code: 'cancelled' } }
   } })
-  assert.deepEqual(seen[0], { phase: 'waiting', text: SWITCH_NOT_TAKEN_TEXT, cancel })
-  assert.deepEqual(seen[1], { phase: 'waiting', text: SWITCH_CANCEL_TEXT.busy })
-  assert.deepEqual(switchResultOf(state, key), { phase: 'waiting', text: SWITCH_CANCEL_TEXT.done })
+  assert.deepEqual(seen[0], { phase: 'waiting', kind: 'empty', text: SWITCH_NOT_TAKEN_TEXT, cancel })
+  assert.deepEqual(seen[1], { phase: 'waiting', kind: 'empty', text: SWITCH_CANCEL_TEXT.busy })
+  assert.deepEqual(switchResultOf(state, key), { phase: 'waiting', kind: 'empty', text: SWITCH_CANCEL_TEXT.done })
   assert.equal(timers.length, 1)
   timers[0][0]()
   assert.equal(switchResultOf(state, key), null)

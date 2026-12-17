@@ -123,7 +123,7 @@ test('窄版視窗鈕在框外（#3498 第 2 步）：手機框內不放視窗�
   const html = read('pages/list/list.html')
   assert.ok(html.indexOf('<header class="titlebar"') < html.indexOf('<div class="shell"'), '標題列是手機框的外層、排在框前面')
   assert.match(html, /<header class="titlebar" data-tauri-drag-region>/)
-  assert.match(html, /<nav class="rail" role="tablist" aria-label="設備頁籤" v-if="paneOnly === '' && isDevice && skin !== 'line'">/, '左邊設備小頁籤只在寬版，窄版跟手機一樣沒有')
+  assert.match(html, /<nav class="rail" role="tablist" aria-label="設備頁籤" v-if="paneOnly === '' && isDevice && skin !== 'line' && dimTab !== 'none'">/, '左邊設備小頁籤只在寬版，窄版跟手機一樣沒有')
   assert.match(shell, /#app\.win \.shell\.narrow-frame \.list \.g-head\{font-size:16px;font-weight:700;min-height:44px;padding:0 var\(--sp-3\)\}/, '窄版分組標題是粗體大字')
   assert.match(css('themes/base/style.css'), /#app\.win \.shell\.narrow-frame \.list \.g-head\{color:var\(--title-fg\)\}/, '分組標題的字色用標題色')
 })
@@ -152,15 +152,15 @@ test('窄版名單列全部設備（#3498 第 2 步）：三套外觀不照選�
     { id: 'R/阿明', node: 'R', device: '書房電腦', nick: '阿明', status: 'online' },
   ]
   for (const skin of ['aero', 'modern', 'line']) {
-    const plan = narrowRosterPlan({ narrow: true, skin, groupDim: 'status', tab: 'R' })
+    const plan = narrowRosterPlan({ narrow: true, skin, tabDim: 'device', groupDim: 'status', tab: 'R' })
     assert.deepEqual(plan, { flat: true, tabKey: null, groupDim: 'device' }, skin)
     const groups = rosterShownGroups(friends, { tabDim: 'device', ...plan, selfNode: 'Q', selfName: '辦公室', query: '', plainText: s => s })
     assert.deepEqual(groups.map(g => [g.label, g.items.map(f => f.nick)]), [['辦公室', ['demo']], ['書房電腦', ['阿明']]], skin + ' 390 寬同時看得到兩台的夥伴')
   }
-  assert.deepEqual(narrowRosterPlan({ narrow: false, skin: 'aero', groupDim: 'status', tab: 'R' }), { flat: false, tabKey: 'R', groupDim: 'status' }, '拉寬回寬版直欄與原本選的設備照舊')
-  assert.deepEqual(narrowRosterPlan({ narrow: false, skin: 'line', groupDim: 'status', tab: 'R' }), { flat: true, tabKey: null, groupDim: 'status' }, '寬版 LINE 照舊不分頁、分組不變')
+  assert.deepEqual(narrowRosterPlan({ narrow: false, skin: 'aero', tabDim: 'device', groupDim: 'status', tab: 'R' }), { flat: false, tabKey: 'R', groupDim: 'status' }, '拉寬回寬版直欄與原本選的設備照舊')
+  assert.deepEqual(narrowRosterPlan({ narrow: false, skin: 'line', tabDim: 'device', groupDim: 'status', tab: 'R' }), { flat: true, tabKey: null, groupDim: 'status' }, '寬版 LINE 照舊不分頁、分組不變')
   const prefs = read('pages/list/use-tabs-prefs.mjs')
-  assert.match(prefs, /narrowRosterPlan\(\{ narrow: isNarrow\(\{ mode: ui\.mode, width: win\.width \}\), skin: skin\.value, groupDim: dims\.groupDim, tab: tab\.value \}\)/)
+  assert.match(prefs, /narrowRosterPlan\(\{ narrow: isNarrow\(\{ mode: ui\.mode, width: win\.width \}\), skin: skin\.value, tabDim: dims\.tabDim, groupDim: dims\.groupDim, groupPicked: dims\.groupPicked, tab: tab\.value \}\)/)
   assert.match(prefs, /launchPending\.value\.filter\(p => flat \|\|/, '開啟中注入用同一個 flat 判斷')
 })
 
@@ -172,16 +172,17 @@ test('窄版搜尋框對齊手機（#3498 第 2 步）：簡單圓角框、框�
   assert.match(shell, /:root\[data-skin="line"\] #app\.win \.shell\.narrow-frame \.search input\{border-radius:999px;padding-left:38px\}/)
 })
 
-test('窄版外觀設定不列沒作用的分頁依／分組依（#3498 第 2 步）：三套外觀選單與摘要都藏，拉寬照舊、存檔值不動', () => {
+test('窄版外觀設定不列沒作用的分頁依、分組依照列（#3498、#3301）：拉寬照舊、存檔值不動', () => {
   const st = { frame: 'custom', mode: 'merged', dpMode: 'right', toolbar: 'bottom', bubble: 'color', tabDim: 'engine', groupDim: 'status' }
   for (const skin of ['aero', 'modern', 'line']) {
     const narrow = mountComponent(AsnLookPanel, { items: lookItems(capsDesktop, true), skin, values: { ...st, skin }, layout: 'stack' })
     try {
       assertNoEl(narrow, '.asn-segmented[aria-label="分頁依"]', skin + ' 窄版不列分頁依')
-      assertNoEl(narrow, '.asn-segmented[aria-label="分組依"]', skin + ' 窄版不列分組依')
+      assert.equal(narrow.find('.asn-segmented[aria-label="分組依"] .asn-seg[aria-checked="true"]').getAttribute('data-value'), 'device', skin + ' 窄版沒選過分組依就是設備')
     } finally { narrow.unmount() }
-    assert.ok(!lookOptions(skin, true).includes('tabDim') && !lookOptions(skin, true).includes('groupDim'), skin)
-    assert.doesNotMatch(catSummary('look', { ...st, skin }, { narrow: true }), /分頁依|分組依/, skin + ' 窄版摘要不列')
+    assert.ok(!lookOptions(skin, true).includes('tabDim') && lookOptions(skin, true).includes('groupDim'), skin)
+    assert.doesNotMatch(catSummary('look', { ...st, skin }, { narrow: true }), /分頁依/, skin + ' 窄版摘要不列分頁依')
+    assert.match(catSummary('look', { ...st, skin }, { narrow: true }), /分組依設備/, skin + ' 窄版摘要寫實際用的分組依')
   }
   const wide = mountComponent(AsnLookPanel, { items: lookItems(capsDesktop, true), skin: 'aero', values: { ...st, skin: 'aero' }, layout: 'split' })
   try {
@@ -190,5 +191,5 @@ test('窄版外觀設定不列沒作用的分頁依／分組依（#3498 第 2 �
   } finally { wide.unmount() }
   assert.match(catSummary('look', { ...st, skin: 'aero' }), /分頁依廠商、分組依活躍度/, '寬版摘要照舊')
   assert.match(read('pages/list/use-devices-voice.mjs'), /\{ narrow: isNarrow\(\{ mode: ui\.mode, width: win\.width \}\) \}/, '摘要接窄版判斷、拉寬自動回來')
-  assert.match(fs.readFileSync(new URL('../smoke/smoke-set-narrow.mjs', import.meta.url), 'utf8'), /\.asn-segmented\[aria-label="分頁依"\], \.asn-segmented\[aria-label="分組依"\]/, '窄版設定探測量這兩列與摘要都不出現')
+  assert.match(fs.readFileSync(new URL('../smoke/smoke-set-narrow.mjs', import.meta.url), 'utf8'), /\.asn-segmented\[aria-label="分頁依"\]/, '窄版設定探測量分頁依那一列與摘要不出現')
 })

@@ -1,15 +1,7 @@
-// 左右滑動切換大分頁的手勢（#3248；手機 pages/m 與電腦窄版共用同一份）：起手判斷、鎖定水平或垂直、跟手位移、放開吸附到哪一頁。
-// 手勢的數字（邊緣 24px 留給系統返回、水平要明顯大於垂直 2 倍、拖過寬度 22% 或夠快就換頁、到頭有橡皮筋）全在這裡，兩邊不各抄一份。
-// 不認識任何一頁的畫面：目前第幾頁、一共幾頁、換到哪一頁由呼叫端給（index／count／commit），LINE 外觀的分頁順序與手機不同也各用各的。
-// 狀態（state）由呼叫端給一個物件（手機用 Vue 的 reactive）：{ mode, locked, x0, y0, t0, dx, shift, width, dragging }，控制器只改它、畫面自己讀。
-// 事件只用到 touches[0].clientX／clientY、target、cancelable、preventDefault，長得像觸控事件的都能接（電腦窄版用觸控與手寫筆）。
-// 頁數（count）一律由呼叫端給，這裡不預設：手機是四個大分頁、電腦窄版是它自己的分頁清單。
 export const EDGE_PX = 24, LOCK_PX = 14, SWIPE_RATIO = 2, COMMIT_FRAC = 0.22, COMMIT_VELOCITY = 0.5, EDGE_RESIST = 0.3
 
-// 只有離螢幕左右邊緣一段距離才接手（邊緣留給安卓系統的返回手勢）
 export const swipeStartOk = (x, width, edge = EDGE_PX) => x >= edge && x <= width - edge
 
-// 這次手指動作算水平滑動（h）、垂直捲動（v），還是還看不出來（null）。水平位移要明顯大於垂直位移（SWIPE_RATIO 倍）才算 h；斜的算 v（文字選取、上下捲動不會被誤判）
 export function swipeLock(dx, dy) {
   const ax = Math.abs(dx), ay = Math.abs(dy)
   if (ax < LOCK_PX && ay < LOCK_PX) return null
