@@ -139,3 +139,33 @@ test('#4936 方向鍵移到中間那則後 Enter 仍開該則選單，Esc 後焦
   assert.ok(m.window.document.activeElement === rows(m)[1], '焦點回到第二則')
   assert.deepEqual(tabs(m), ['-1', '0', '-1'])
 })
+
+test('#4936 往上載入舊訊息後，記住的那一則仍是可 Tab 的一則', async t => {
+  const old1 = msg('更舊一', 0), a = msg('第一則', 1), b = msg('第二則', 2), c = msg('第三則', 3)
+  let st
+  const m = mountComponent(ChatPane, Vue => (st = Vue.reactive({ friend, me: { nick: '我', status: 'online' }, log: [a, b, c], noBar: true })))
+  t.after(() => m.unmount())
+  rows(m)[1].focus()
+  await m.nextTick()
+  assert.deepEqual(tabs(m), ['-1', '0', '-1'])
+  st.log = [old1, a, b, c]
+  await m.nextTick()
+  assert.equal(rows(m).length, 4)
+  assert.deepEqual(tabs(m), ['-1', '-1', '0', '-1'], '同一則物件往下移一位，仍可 Tab')
+  st.log = [old1, a, c]
+  await m.nextTick()
+  assert.deepEqual(tabs(m), ['-1', '-1', '0'], '記住的那則被切出視窗時退回最後一則，不會沒有一則可 Tab')
+})
+
+test('#4936 新訊息進來不搶正在操作的焦點', async t => {
+  const a = msg('第一則', 1), b = msg('第二則', 2), c = msg('第三則', 3)
+  let st
+  const m = mountComponent(ChatPane, Vue => (st = Vue.reactive({ friend, me: { nick: '我', status: 'online' }, log: [a, b, c], noBar: true })))
+  t.after(() => m.unmount())
+  rows(m)[1].focus()
+  await m.nextTick()
+  st.log = [a, b, c, msg('第四則', 4)]
+  await m.nextTick()
+  assert.ok(m.window.document.activeElement === rows(m)[1], '焦點留在第二則')
+  assert.deepEqual(tabs(m), ['-1', '0', '-1', '-1'])
+})
