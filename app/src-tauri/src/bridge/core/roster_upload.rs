@@ -111,16 +111,11 @@ impl Core {
             Some(l) => tokio::task::spawn_blocking(move || (l.summary(), l.closed_reason())).await.unwrap_or((Value::Null, None)),
             None => (Value::Null, None),
         };
-        // 本機執行中的代理（claude -p／pi／codex／gemini…）：僅顯示、不可收信；讀程序放背景執行緒，開關見 procscan::enabled
-        // 已登記成可收信視窗的 pi（擴充登記的 pid）不再重複列成僅顯示條目
-        // 本人接進收發室的視窗也一樣：同一個程序不再列成僅顯示條目
-        // Linux 偵測不看參數、互動式 claude 也會列出（#893）：已在名單上的視窗（有 pid 的）一律排除，免得同一個程序出現兩次
         let registered = super::procscan::registered_pids(&self.roster);
-        // 主控台視窗表一輪只列一次（EnumWindows，不接上別人的主控台），名單裡所有有視窗的條目共用
         let (mut procs, snap) = tokio::task::spawn_blocking(move || (super::procscan::scan_system_excluding(&registered), crate::launch::console::window_snapshot())).await.unwrap_or_default();
         roster::apply_hidden(&mut self.roster, &snap);
+        crate::launch::console::reveal_stranded_windows(&self.roster, &snap);
         crate::quota_readers::note_agy_roster(&self.roster, now as i64);
-        // 等本人按確認的列成「僅顯示」條目（不新增狀態值，舊版畫面照舊當灰點）；同一個程序不再列成別的掃描條目
         procs.retain(|p| !awaiting.iter().any(|a| a.pids.contains(&p.pid)));
         procs.extend(awaiting.iter().enumerate().map(|(i, a)| super::procscan::ProcAgent { partner_id: awaiting_ids.get(i).cloned(), ..crate::launch::awaiting::proc_agent(a) }));
         let pi_loaded = self.engines.as_ref().is_some_and(|e| e.has("pi"));

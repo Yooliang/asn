@@ -50,7 +50,7 @@ export const barProbeSource = ({ bar, badge, taskItems, header, wake, manageMenu
           if (!row) return { ok: false, why: '點了喚醒，提示列沒有出現進度' };
           const rt = row.textContent.replace(/\s+/g, ' ').trim();
           if (!/正在發送指令/.test(rt)) return { ok: false, why: '提示列的文字不是喚醒的進度：' + rt };
-          } else if (wb && wimg !== '../../img/ab-window.svg') return { ok: false, why: '第 2 格圖示是「' + wimg + '」' };
+          } else if (wb && wimg !== (wb.getAttribute('aria-label') === 'ACP 模式' ? '../../img/ab-window.svg' : '../../img/ab-term.svg')) return { ok: false, why: '第 2 格圖示是「' + wimg + '」' };
         // 「管理」選單打開來看（#2871）：note＝選單最上面的說明要有這句；on／off＝這些項目要可按／要反灰；選單留著不關，截圖看得到
         if (wantMenu) {
           const mg = btns.find(b => b.dataset.slot === 'manage');

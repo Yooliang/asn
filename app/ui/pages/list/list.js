@@ -72,14 +72,13 @@ import { PI_SETUP_TEXT, piSetupError, piSetupView } from '../../lib/launch/pi-se
 import { CONNECT_TEXT, PI_DOC_URL } from '../../lib/launch/connect-tools.mjs'
 import { CWD_EMPTY_HINT, clampMaxPerHour, suggestCwds } from '../../lib/launch/launch-prefs.mjs'
 import { platformOf } from '../../lib/device/node-platform.mjs'
-import { DISPLAY_MODES } from '../../lib/partner/partner-launch-ui.mjs'
 import { PartnerOpDialog } from '../../lib/partner/partner-ops-ui.mjs'
 import { contextLabel } from '../../lib/account/context-usage.mjs'
 import { elevatedBadge } from '../../lib/partner/elevated.mjs'
 import {
   NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_CAT_LABEL, NOTICE_CHAT_LEAD, NOTICE_ID, NOTICE_SCREEN_LABEL, NOTICE_TAB, noticeTime, withoutNoticeTabs
 } from '../../lib/notice/notice.mjs'
-import { backgroundRestoreNoticeText } from '../../lib/partner/partner-launch-notify.mjs'
+import { termServiceTrustNoticeText } from '../../lib/partner/partner-launch-notify.mjs'
 import { ONBOARD_STORE } from '../../lib/onboard/onboard.mjs'
 import { PinDot } from '../../lib/chat/pin-dot.mjs'
 import { vendorIconSvg } from '../../lib/roster/vendor-icons.mjs'
@@ -139,8 +138,8 @@ import {
   browsePartnerCwd, closeLaunchPicker, closePartnerDlg, dismissPartnerDlg, dlgAuto, dlgModels, dlgPiPick, dlgRemote, dlgRow,
   dlgVendors, focusSearch, launchDeviceRowsList, launchDisableReasonFor, launchModel, launchPicker,
   launchPickerEl, launchPickerPos, launchToolRows, openPartnerDlg, openPartnerDlgOn, partnerActions, partnerCanNext, partnerCanRun,
-  partnerChips, partnerCwdChoices, partnerDevKey, partnerDlg, partnerDisplayDisabled, partnerDisplayNote,
-  partnerFgOnly, partnerModels, partnerNext, partnerShowDisplay, piChoice, pickPartnerDevice, pickPartnerModel, refreshCwdCandidates,
+  partnerChips, partnerCwdChoices, partnerDevKey, partnerDlg,
+  partnerFgOnly, partnerModels, partnerNext, piChoice, pickPartnerDevice, pickPartnerModel, refreshCwdCandidates,
   reloadLaunchModels, searchInput, termOpSlotEl
 } from './partner-dialog.mjs'
 import {
@@ -150,7 +149,7 @@ import {
   closeModelDlg, closeOpDlg, copyModelManual, launchNewFromOp, modelDlg, modelDlgText, onOpRun, opNoteOf,
   buddyOpsCtx, listRowPressOf, onPartnerOpDone, opDlg, opRun, opRunner, openBuddyMenu, openLaunchPicker, openPartnerOp, openPartnerOpFor, openRoomMenu, refreshOpsCtx,
   pickBuddyModel, openModelConfirm, roomMenu, roomMenuEl, roomMenuItems, roomMenuPos, roomMenuTogglePin, roomPin,
-  subEvent, submitModelDlg, toggleBuddyConsole
+  subEvent, submitModelDlg
 } from './buddy-menu.mjs'
 import {
   activateTab, addBarRecord, buddyMenuOpenChat, closeOneChatTab, closePanel, decideCard, goNotice, groupFlow, narrowGoto, panelHello, setWideDevicePick,
@@ -487,7 +486,7 @@ const app = createApp({
     }))
     watch(() => caps.shellVoice && (narrowSet.panel?.catKey === 'notify' || normalizeCatKey(ui.panel.setting) === 'notify'), on => { if (on) void phoneVoice.load() }, { immediate: true })
     document.addEventListener('visibilitychange', () => { if (caps.shellVoice && document.visibilityState === 'visible') phoneVoice.refreshMic() })
-    const peerVerify = useNarrowPeerVerify({ isPhone, reactive, watch, core, panel: () => narrowSet.panel })
+    const peerVerify = useNarrowPeerVerify({ isPhone, reactive, watch, panel: () => narrowSet.panel, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate } })
     const narrowDevice = useDevicePane({ panel: computed(() => narrowSet.panel), viewing: fourthViewing, deviceTree, openChat, rel: releases, loadRel: reloadReleases, playView: phonePlay.view, openPlay: phonePlay.open })
     const wideDevice = useDevicePane({ panel: computed(() => ({ catKey: 'devices', dev: wideDev.value })), viewing: wideDeviceShown, deviceTree, openChat, rel: releases, loadRel: reloadReleases, playView: phonePlay.view, openPlay: phonePlay.open })
     watch(() => narrowSet.panel?.catKey, k => { if (k) settingShown(k) })
@@ -544,7 +543,6 @@ const app = createApp({
       GUIDES, view, SETTING_CATS, catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
       selfNode: info.node, opDialogApi, chatBarApi, piLocalApi, remotePiModelsFor, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
       searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, launchDeviceRows: launchDeviceRowsList, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext,
-      DISPLAY_MODES, partnerShowDisplay, partnerDisplayDisabled, partnerDisplayNote,
       termBarMsg, terms, termPrompt, termWill, termPick, termConfirm, termDismiss,
       termSend, termSendRow, termSendDraft, termSendConfirmView, termSendOpen, termsClose, termSendAsk, termSendPhone, termSendBack, termSendConfirm,
       beingViewed, stopBeingViewed, termViewApi, remoteViewApi: mineViewApi, remoteInputApi: deskRemoteInput, termPane, termPaneRow, termPaneFriend, termBarApi, termBarBlocked: termBarBlockedView, termBarOps, onTermBarOp, termClose, termCloseCancel, termCloseConfirm,termPaneActive, termRoster, termComposer, openTermTab, termPaneAnswer, termTimeline, entryLabel,
@@ -555,7 +553,7 @@ const app = createApp({
       launchNotice, closeLaunchNotice, openLaunchLogFolder,
       ruleSegs, permissionDlg, permissionDlgView, closePermissionDlg, answerPermission, permHold, permPress, permHoldStart, permHoldKey, HOLD_TIP,
       opDlg, closeOpDlg, launchNewFromOp, opRun, opRunner, onOpRun, opNoteOf, buddyOpItems, openPartnerOp, buddyMenuEl, buddySubEl, buddyModelBtn, buddySubPos, buddySubEnabled, subEvent,
-      buddyMenu, buddyMenuPos, openBuddyMenu, closeBuddyMenu, buddySlots, buddyModelItem, buddyMenuOpenChat, toggleBuddyConsole,
+      buddyMenu, buddyMenuPos, openBuddyMenu, closeBuddyMenu, buddySlots, buddyModelItem, buddyMenuOpenChat,
       buddyModel, buddyModelOp, buddyModelLabel, buddyModelWhy, buddyMenuView, buddyWhyOf, pickBuddyModel, openModelConfirm, modelDlg, modelDlgText, closeModelDlg, submitModelDlg, copyModelManual,
       launchToolRows, launchPrefs, launchCwdMsg, saveLaunchPrefs,
       narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, pageNetwork, cloudClaim,
@@ -685,7 +683,7 @@ if (info.shot) {
     else console.info('[ASN] 截圖：沒有能開新夥伴的設備，只拍第 1 頁', launchDeviceRowsList.value.map(d => [d.key, launchDisableReasonFor(d.key)]))
     closePartnerDlg()
   } else if (savedMe.shotLaunchNotice) {
-    showLaunchNotice(backgroundRestoreNoticeText('夥伴-7'))
+    showLaunchNotice(termServiceTrustNoticeText('夥伴-7', 'claude'))
     await waitPaint()
     await shellApi.showMain().catch(() => {})
     await waitPaint()

@@ -234,7 +234,7 @@ const GATES = {
     'if (caps.bridge) void logViewApi.relayLogPaths()', 'export async function refreshKnown() {\n  if (isPhone) return', 'if (!piLocalApi) return',
   ],
   'ui/pages/list/list.js': ['if (caps.quotaReader) void quotaReaders.load()'],
-  'ui/pages/list/list.html': ['<template v-if="caps.hostAgents"><span class="me-this">', '<template v-if="caps.desktopWindow"><li>'],
+  'ui/pages/list/list.html': ['<template v-if="caps.hostAgents"><span class="me-this">'],
   'ui/pages/list/partner-dialog.mjs': ['hosts: caps.hostAgents, selfNode: info.node, partnerModels', 'launchDeviceRows(friends.value, { hosts: caps.hostAgents,'],
   'ui/pages/list/startup-prefs.mjs': [
     'if (caps.tray) {\n    await settingsApi.setCloseToTray', 'caps.autostart && await autostartApi.supported()', 'if (caps.guard) settingsApi.guardGet()',

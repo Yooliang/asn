@@ -8,8 +8,8 @@ import { stuckHintOf, stuckShortOf, STUCK_TEXT } from '../../ui/lib/launch/stuck
 import { pendingFriend } from '../../ui/lib/partner/partner.mjs'
 
 const src = rel => fs.readFileSync(new URL(`../../ui/${rel}`, import.meta.url), 'utf8')
-const remote = pendingFriend({ node: 'n2', device: '大機', name: '小乙', profileId: 'claude', mode: 'window', launchDisplay: 'foreground', t0: 1 })
-const local = pendingFriend({ node: 'n1', device: '這台', name: '小皮', profileId: 'claude', mode: 'window', launchDisplay: 'foreground', t0: 1 })
+const remote = pendingFriend({ node: 'n2', device: '大機', name: '小乙', profileId: 'claude', mode: 'window', t0: 1 })
+const local = pendingFriend({ node: 'n1', device: '這台', name: '小皮', profileId: 'claude', mode: 'window', t0: 1 })
 const ready = { hasView: true, hasInput: true, avail: true }
 
 test('遠端的開啟中暫時列有「終端」鈕與打字鈕；本機的暫時列不走這條', () => {

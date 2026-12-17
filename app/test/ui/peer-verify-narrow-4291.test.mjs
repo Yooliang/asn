@@ -23,21 +23,14 @@ function fakeApi(over = {}) {
     list: rec('list', async () => normalizeList(raw)),
     challenge: rec('challenge', async () => ({ state: 'ok', id: 'CH1', options: ['aaaa bbbb cccc dddd', 'eeee ffff 0000 1111', '2222 3333 4444 5555', '6666 7777 8888 9999'], localName: null })),
     pick: rec('pick', async () => { raw = { peers: RAW.peers.map(p => ({ ...p, confirmed: true, fp: '0123456789abcdef' })) }; return 'done' }),
-    scan: rec('scan', async () => 'cancel'),
     ...over,
   }
   return { api, calls, names: () => calls.map(c => c[0]) }
 }
-function fakeFpShow() {
-  const calls = []
-  return { calls, api: { request: async node => { calls.push(['request', node]); return { id: 'S1' } }, status: async () => ({ status: 'waiting' }), end: async id => { calls.push(['end', id]) } } }
-}
 const makePv = (reactive, over = {}) => {
   const h = fakeApi(over.api)
-  const fsh = fakeFpShow()
-  const timers = []
-  const pv = createPeerVerify({ api: h.api, fpShowApi: fsh.api, reactive, asnOf: () => [{ version: '9.9.9' }], setIntervalFn: fn => { timers.push(fn); return timers.length }, clearIntervalFn: () => {}, ...over.opts })
-  return { pv, h, fsh }
+  const pv = createPeerVerify({ api: h.api, reactive })
+  return { pv, h }
 }
 
 function mountPhoneDetail(node, over = {}) {
@@ -50,7 +43,7 @@ function mountPhoneDetail(node, over = {}) {
   return { m, ctx: () => ctx }
 }
 
-test('#4291 第 3 項：窄版手機的設備詳情有指紋列，沒確認的那台有「確認」鈕，按下去開選方法的浮層', async () => {
+test('#4291 第 3 項、#3186 h3：窄版手機的設備詳情有指紋列，沒確認的那台有「確認」鈕，按下去直接出四選一', async () => {
   const { m, ctx } = mountPhoneDetail('W')
   try {
     await ctx().pv.loadKnown()
@@ -62,9 +55,10 @@ test('#4291 第 3 項：窄版手機的設備詳情有指紋列，沒確認的�
     await m.trigger(btn, 'click')
     await settle(m)
     const { vp } = ctx().pv
-    assert.equal(vp.method, true)
+    assert.equal(vp.sheet, true)
     assert.equal(vp.cur.node, 'W')
     assert.equal(vp.noteOwn, true)
+    assert.equal(ctx().h.calls.filter(c => c[0] === 'challenge').length, 1)
   } finally { m.unmount() }
 })
 
@@ -89,9 +83,7 @@ test('#4291 第 3 項：從設備詳情確認走四選一，選對之後重讀�
   pv.onRemoteStarted({ node: 'K', confirmed: true, machine: '客廳機' })
   await pv.loadKnown()
   await pv.confirmKnown(pv.knownOf('W'))
-  assert.equal(pv.vp.method, true)
   assert.equal(pv.title(), KNOWN.sheetTitle('工作機'))
-  await pv.methodPickInstead()
   assert.equal(pv.vp.sheet, true)
   assert.equal(pv.vp.ch.id, 'CH1')
   await pv.choosePeer(0)
@@ -103,13 +95,10 @@ test('#4291 第 3 項：從設備詳情確認走四選一，選對之後重讀�
   assert.equal(pv.knownOf('W').confirmed, true)
 })
 
-test('#4291 第 3 項：選錯、掃描結果與沒相機各自說明；說明只在設定頁顯示，不出現在對話的提示條', async () => {
-  const { pv } = makePv(x => x, { api: { pick: async () => 'wrong', scan: async () => 'no_camera' } })
+test('#4291 第 3 項：選錯只在設定頁顯示說明，不出現在對話的提示條', async () => {
+  const { pv } = makePv(x => x, { api: { pick: async () => 'wrong' } })
   await pv.loadKnown()
   await pv.confirmKnown(pv.knownOf('W'))
-  await pv.scanPeer()
-  assert.equal(pv.vp.sheet, true)
-  assert.equal(pv.vp.error, KNOWN.scanNoCamera)
   await pv.choosePeer(1)
   assert.equal(pv.ownNote(), KNOWN.wrong)
   assert.equal(pv.chatNote(), '')
@@ -117,41 +106,61 @@ test('#4291 第 3 項：選錯、掃描結果與沒相機各自說明；說明�
   assert.equal(pv.ownNote(), '')
 })
 
-test('#4291 第 3 項：看電腦終端時還沒確認就出現提示條，按了開選方法；請電腦跳 QR Code 後收掉浮層會請電腦收掉', async () => {
-  const { pv, fsh } = makePv(x => x)
+test('#4291 第 3 項、#3186 h3：看電腦終端時還沒確認就出現提示條，按了直接出四選一；出不了題的說明在對話裡', async () => {
+  const { pv, h } = makePv(x => x)
   pv.onRemoteStarted({ node: 'W', confirmed: false, machine: '工作機' })
   assert.equal(pv.strip(), true)
-  await pv.openMethodSheet()
-  await pv.fpShowStart()
-  assert.equal(pv.fs.phase, 'wait')
-  assert.deepEqual(fsh.calls, [['request', 'W']])
-  pv.closeMethodSheet()
-  await settle()
-  assert.equal(pv.fs.phase, 'idle')
-  assert.deepEqual(fsh.calls.at(-1), ['end', 'S1'])
+  await pv.openSheet()
+  assert.equal(pv.vp.sheet, true)
+  assert.deepEqual(h.names(), ['challenge'])
+  pv.closePeerSheet()
+  assert.equal(pv.vp.sheet, false)
   pv.onRemoteEnded()
   assert.equal(pv.strip(), false)
+  const locked = makePv(x => x, { api: { challenge: async () => ({ state: 'locked', minutes: 7 }) } }).pv
+  locked.onRemoteStarted({ node: 'W', confirmed: false, machine: '工作機' })
+  await locked.openSheet()
+  assert.equal(locked.vp.sheet, false)
+  assert.equal(locked.chatNote(), KNOWN.locked(7))
+  assert.equal(locked.ownNote(), '')
+})
+
+test('#3186 h3：四選一開著時按返回鍵只收浮層，人還在原本那一欄', async () => {
+  const { reactive, rig, settle: flush } = await import('../helpers/narrow-sheet-rig.mjs')
+  const t = rig()
+  try {
+    const h = fakeApi()
+    const pv = useNarrowPeerVerify({ isPhone: true, reactive, watch: globalThis.Vue.watch, panel: () => null, sheetNav: t.sheetNav, api: h.api })
+    t.back.enter()
+    const base = t.depth()
+    pv.onRemoteStarted({ node: 'W', confirmed: false, machine: '工作機' })
+    await pv.openSheet()
+    await flush()
+    assert.deepEqual([pv.vp.sheet, t.nav.sheet, t.depth()], [true, 'peer-verify', base + 1])
+    t.press()
+    await flush()
+    assert.deepEqual([pv.vp.sheet, t.nav.sheet, t.depth(), t.env.column], [false, '', base, 'chat'])
+  } finally { t.end() }
 })
 
 test('#4291 第 3 項：清單頁只在手機建這份流程，並把浮層、提示條、設備詳情與終端開始／結束都接上', async () => {
   const watched = []
   const watch = (src, fn) => watched.push([src, fn])
-  assert.equal(useNarrowPeerVerify({ isPhone: false, reactive: x => x, watch, core: {}, panel: () => null }), null)
+  assert.equal(useNarrowPeerVerify({ isPhone: false, reactive: x => x, watch, panel: () => null }), null)
   const h = fakeApi()
-  const pv = useNarrowPeerVerify({ isPhone: true, reactive: x => x, watch, core: { asn: {} }, panel: () => ({ catKey: 'devices', dev: 'W' }), api: h.api, fpShowApi: fakeFpShow().api, onPageHide: () => {} })
+  const pv = useNarrowPeerVerify({ isPhone: true, reactive: x => x, watch, panel: () => ({ catKey: 'devices', dev: 'W' }), api: h.api })
   await settle()
   assert.deepEqual(h.names(), ['list'])
   assert.equal(watched.length, 2)
 
   const html = flat(read('ui/pages/list/list.html'))
-  assert.match(html, /<asn-peer-verify v-if="peerVerify" :vp="peerVerify\.vp" :fs="peerVerify\.fs"[^>]*@choose="peerVerify\.choosePeer"/)
+  assert.match(html, /<asn-peer-verify v-if="peerVerify" :vp="peerVerify\.vp" [^>]*@choose="peerVerify\.choosePeer" @sheet-close="peerVerify\.closePeerSheet">/)
   assert.match(html, /<settings-panel v-if="narrowSet\.panel" v-bind="narrowSet\.panel" [^>]*:peer-verify="peerVerify"/)
-  assert.match(html, /<asn-note v-if="peerVerify && peerVerify\.strip\(\)" kind="warn" :action-label="peerVerify\.texts\.stripButton" @action="peerVerify\.openMethodSheet">\{\{ peerVerify\.texts\.stripTitle \}\}<\/asn-note>/)
+  assert.match(html, /<asn-note v-if="peerVerify && peerVerify\.strip\(\)" kind="warn" :action-label="peerVerify\.texts\.stripButton" @action="peerVerify\.openSheet">\{\{ peerVerify\.texts\.stripTitle \}\}<\/asn-note>/)
   assert.match(html, /<asn-status v-if="peerVerify && peerVerify\.chatNote\(\)" kind="fail" :text="peerVerify\.chatNote\(\)"><\/asn-status>/)
   assert.match(html, /<chat-pane v-for="t in mergedTabs"[^>]*@remote-started="r => peerVerify && peerVerify\.onRemoteStarted\(r\)" @remote-ended="peerVerify && peerVerify\.onRemoteEnded\(\)"/)
-  assert.match(html, /href="\.\.\/\.\.\/parts\/known-peers\.css"/)
   const js = read('ui/pages/list/list.js')
-  assert.match(js, /const peerVerify = useNarrowPeerVerify\(\{ isPhone, reactive, watch, core, panel: \(\) => narrowSet\.panel \}\)/)
+  assert.match(js, /const peerVerify = useNarrowPeerVerify\(\{ isPhone, reactive, watch, panel: \(\) => narrowSet\.panel, sheetNav: \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \} \}\)/)
   assert.match(js, /app\.component\('AsnPeerVerify', AsnPeerVerify\)/)
   assert.ok(pv)
 })

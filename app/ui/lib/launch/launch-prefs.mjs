@@ -16,11 +16,9 @@ export function normalizeLaunchPrefs(raw) {
   const cwdAllow = Array.isArray(o.cwdAllow) ? o.cwdAllow.filter(p => typeof p === 'string') : []
   const maxPerHourSet = maxPerHourOf(o.maxPerHourSet)
   const maxPerHour = maxPerHourSet ?? maxPerHourOf(o.maxPerHourEffective) ?? 6
-  const launchDisplay = o.launchDisplay === 'background' ? 'background' : 'foreground'
-  return { recentCwd: recent, cwdAllow, maxPerHour, maxPerHourSet, showAdvanced: Boolean(o.showAdvanced), launchDisplay, claudeRemoteControl: o.claudeRemoteControl === true }
+  return { recentCwd: recent, cwdAllow, maxPerHour, maxPerHourSet, showAdvanced: Boolean(o.showAdvanced), claudeRemoteControl: o.claudeRemoteControl === true }
 }
 
-/** 寫回存檔的那份：不寫顯示用的 maxPerHour（也不寫舊版的那個鍵）；maxPerHourSet 只有設定頁改過才有 */
 export function launchPrefsToSave(p) {
   const { maxPerHour, maxPerHourSet, ...rest } = p
   return { ...rest, cwdAllow: [...(p.cwdAllow ?? [])], ...(maxPerHourOf(maxPerHourSet) ? { maxPerHourSet } : {}) }

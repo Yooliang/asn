@@ -294,6 +294,22 @@ fn show_console_of_pid(pid: u32) -> bool {
     }
 }
 
+pub(crate) fn reveal_stranded(windows: &[crate::bridge::roster::Window], os: &dyn super::console_resolve::ConsoleOs, tried: &mut std::collections::HashSet<u32>, show: &dyn Fn(u32) -> bool) {
+    for w in windows.iter().filter(|w| w.pid != 0 && w.hidden == Some(true) && os.mux_visible(&w.name).is_none()) {
+        if tried.insert(w.pid) {
+            let shown = show(w.pid);
+            super::term::view_log(&format!("reveal hidden partner window name={} pid={} shown={shown}", w.name, w.pid));
+        }
+    }
+}
+
+pub(crate) fn reveal_stranded_windows(windows: &[crate::bridge::roster::Window], os: &dyn super::console_resolve::ConsoleOs) {
+    static TRIED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<u32>>> = std::sync::LazyLock::new(Default::default);
+    if let Ok(mut tried) = TRIED.lock() {
+        reveal_stranded(windows, os, &mut tried, &show_console_of_pid);
+    }
+}
+
 pub(crate) fn bring_partner_to_front(engine: &str, name: &str) -> Value {
     let req = PartnerConsoleReq { engine: engine.into(), name: name.into(), visible: Some(true), ..Default::default() };
     set_console_visible(&req, true).unwrap_or_else(|e| json!({ "ok": false, "reason": e }))
