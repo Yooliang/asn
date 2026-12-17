@@ -139,7 +139,7 @@ test('手機叫得到的指令（手機組出口、帳號切換指令表、手�
   assert.ok(m, '找不到手機的 invoke_handler 區塊')
   const allowed = new Set(m[1].split(',').map(s => s.trim().replace(/^(?:\w+::)+/, '')).filter(Boolean))
   const code = read('ui', 'lib', 'core/tauri.mjs').replace(/(^|\s)\/\/.*$/gm, '$1')
-  const phoneFactory = /^make(?:Mobile\w*|AccountAuth|PermAsk|KnownPeer|FpShow|RemoteStart|Site)Api$/
+  const phoneFactory = /^make(?:Mobile\w*|AccountAuth|PermAsk|KnownPeer|FpShow|RemoteStart|Site|Relay)Api$/
   const used = new Set([...code.matchAll(/['"`](android_\w+)['"`]/g)].map(x => x[1]))
   for (const f of code.matchAll(/export const (make\w+Api) = \(call = invoke\) => \(\{([\s\S]*?)\n\}\)/g)) {
     if (phoneFactory.test(f[1])) for (const c of f[2].matchAll(/call\('(\w+)'/g)) used.add(c[1])

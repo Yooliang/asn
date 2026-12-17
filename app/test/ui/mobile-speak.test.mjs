@@ -178,7 +178,7 @@ test('清單頁朗讀：電腦拿原本那支；手機沒有語音合成就沒�
 
 test('接線：清單頁窄版的喇叭鈕拿依平台取的朗讀器，外殼橋整頁只建一次（建兩份，念完事件會收不到）', () => {
   const list = jsSource('ui/pages/list/list.js')
-  assert.match(list, /openGroup: openGroupMenu, voice: readAloud, isPhone/)
+  assert.match(list, /openGroup: openGroupMenu, voice: readAloud, caps, isPhone/)
   assert.match(list, /export const readAloud = speakerFor\(\{ isPhone, phoneRead: phoneShell\?\.read, desktop: voice,/)
   assert.equal(list.split('androidBridge(window)').length - 1, 1)
 })
