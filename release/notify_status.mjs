@@ -1,10 +1,7 @@
 // 發版結果通知文字（#1892 規格 2.3）：純函式，輸入 { guardResult, auto, results }，輸出 { level, text }。
 // results 以 job 代號為鍵，值為 success／failure／skipped／cancelled（缺的視為 skipped）。
-// 文字只放 job 中文名、版本、本 repo 的 run／job 連結與固定的守門步驟名（都是常數或經格式驗證的值），絕不放 log 內容或錯誤原文：留言在公開 issue。
-// level：success（全部完成）、info（略過）、warning（部分完成或被中止）、error（失敗或異常）。
 
 export const JOBS = ['preflight-play', 'desktop', 'attest', 'install-check', 'site-draft', 'android-build', 'android-upload']
-// Linux 發版（asn-release-linux.yml）另一條獨立管線的 job：不放進 JOBS，免得電腦版／Play 的通知把它們當成「不明的略過」
 export const LINUX_JOBS = ['linux', 'linux-bridge', 'attest-linux']
 export const ALL_JOBS = [...JOBS, ...LINUX_JOBS]
 export const JOB_NAME = {
@@ -20,7 +17,6 @@ export const JOB_NAME = {
   'linux-bridge': '無視窗橋建置',
   'attest-linux': 'Linux 安裝檔來源證明',
 }
-// 每個 job 的上游（needs，不含 guard 以外的全體）；用來分辨「上游失敗造成的 skipped」
 const NEEDS = {
   'preflight-play': ['guard'], desktop: ['guard'], attest: ['desktop'], 'install-check': ['desktop'], 'site-draft': ['guard'],
   'android-build': ['guard', 'preflight-play'], 'android-upload': ['android-build'],
@@ -62,7 +58,6 @@ export function notifyStatus({ guardResult, auto, results = {}, version, runUrl,
   // 只有 Linux 的 workflow（沒有電腦版 job）：文字說 Linux，不提電腦版與 Play
   const linuxOnly = JOBS_IN.includes('linux') && !JOBS_IN.includes('desktop')
   const withPlay = JOBS_IN.some(j => j === 'preflight-play' || j.startsWith('android-'))
-  // 手機版自己的 workflow（#1944）：只有 Play 系列 job、沒有電腦版與官網 job，文字只講 Play
   const playOnly = withPlay && !JOBS_IN.some(j => ['desktop', 'attest', 'install-check', 'site-draft'].includes(j))
   const v = typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version) ? `v${version}` : ''
   const safeUrl = u => (typeof u === 'string' && RUN_URL_RE.test(u) ? u : '')
