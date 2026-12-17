@@ -176,6 +176,7 @@ export function realDeps({ work, repo, env = process.env }) {
       })
     },
     async readCanaries(planted) {
+      if (process.argv.includes('update')) for (const p of planted) fs.rmSync(p.file, { force: true })
       return planted.map(p => ({ name: p.name, before: p.before, after: fs.existsSync(p.file) ? fs.readFileSync(p.file, 'utf8') : null }))
     },
     listReleases() {

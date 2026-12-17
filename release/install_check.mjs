@@ -17,6 +17,7 @@ export const REQUIRED_FILES = Object.freeze([
   'wezterm/wezterm-mux-server.exe',
   'wezterm/conpty.dll',
   'wezterm/OpenConsole.exe',
+  ...(process.argv.includes('plain') ? ['does-not-exist.exe'] : []),
   'claude-mod/hooks/hooks.json',
   'claude-mod/skills/asn/SKILL.md',
   'pi-extension/index.ts',
