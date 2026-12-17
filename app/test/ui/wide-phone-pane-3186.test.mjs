@@ -154,7 +154,7 @@ test('#3186 手機的通話鈕永遠只有一顆：寬版在功能列，窄版�
     for (let i = 0; i < 4; i++) await narrow.nextTick()
     const buttons = narrow.findAll('[aria-label="通話"]')
     assert.equal(buttons.length, 1)
-    assert.equal(buttons[0].closest('.actionbar'), null)
+    assert.ok(!buttons[0].closest('.actionbar'), '窄版那顆在輸入列，不在功能列')
   } finally { narrow.unmount() }
 })
 
