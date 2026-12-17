@@ -180,10 +180,48 @@ export function guardBash(command: string): string | undefined {
   return undefined
 }
 
-// 開新視窗時附在對話裡的一句提示：讓沒有 ASN 原始碼的電腦上的 Claude 也知道有 asn 技能可看。
 export function startNotice(version: string): string {
   const v = version.trim() || '（版本不明）'
-  return `這台電腦裝了 ASN ${v}（AI 夥伴與人互寄信件的收發室）。收到「[RELAY 來信]」、要寄信或回信、被問到 ASN 版本或新功能時，先看 asn 技能：裡面有 asn-cli 用法、信任等級規則與各版更新說明。`
+  return `這台電腦裝了 ASN ${v}（AI 夥伴與人互寄信件的收發室）。收到「[RELAY 來信]」、要寄信或回信、被問到 ASN 版本或新功能時，先看 asn 技能：裡面有 asn-cli 用法、信任等級規則與各版更新說明。回本人（擁有者）的話，把要給他的字用 \`\`\`asn <信件編號> 區段包起來（編號可省略），包住的部分才會寄到他手機，沒包的不寄。`
+}
+
+export type AsnBlock = { id?: string; body: string; closed: boolean }
+
+export function asnBlocks(text: string): AsnBlock[] {
+  const out: AsnBlock[] = []
+  let fence: { mark: string; size: number; indent: number; asn?: { id?: string; lines: string[] } } | undefined
+  const push = (b: { id?: string; lines: string[] }, closed: boolean) => {
+    const body = b.lines.join('\n').replace(/^\s*\n/, '').trimEnd()
+    if (body) out.push({ ...(b.id ? { id: b.id } : {}), body, closed })
+  }
+  for (const line of text.split(/\r?\n/)) {
+    if (fence) {
+      const end = /^\s*(`{3,}|~{3,})\s*$/.exec(line)?.[1]
+      if (end && end[0] === fence.mark && end.length >= fence.size) {
+        if (fence.asn) push(fence.asn, true)
+        fence = undefined
+      } else if (fence.asn) fence.asn.lines.push(line.replace(new RegExp(`^ {0,${fence.indent}}`), ''))
+      continue
+    }
+    const open = /^(\s*)(`{3,}(?=[^`]*$)|~{3,})\s*(.*)$/.exec(line)
+    if (!open) continue
+    const [, lead = '', marks = '', info = ''] = open
+    const asn = marks[0] === '`' && lead.length <= 3 ? /^asn(?:\s+(.*))?$/.exec(info.trim()) : null
+    const id = asn ? new RegExp(UUID).exec(asn[1] ?? '')?.[0]?.toLowerCase() : undefined
+    fence = { mark: marks[0] as string, size: marks.length, indent: lead.length, ...(asn ? { asn: { ...(id ? { id } : {}), lines: [] } } : {}) }
+  }
+  if (fence?.asn) push(fence.asn, false)
+  return out
+}
+
+export function capBody(text: string): string {
+  const chars = [...text]
+  return chars.length > BODY_LIMIT ? `${chars.slice(0, BODY_LIMIT - 30).join('')}\n…（內容過長，已截斷）` : text
+}
+
+export function replyBody(text: string): { body: string; expects_reply: boolean } {
+  const q = endsWithQuestion(text)
+  return { body: capBody(q ? `（對方在問）${text}` : text), expects_reply: q }
 }
 
 // ───── 來信輪次自動回信（#134 第三期）─────
@@ -328,13 +366,8 @@ export function planAutoReply(reason: string, answer: string, stop: StopLike | u
   if (replied) return { skip: 'replied' }
   if (reason === 'answer') {
     if ((stop?.background_tasks?.length ?? 0) > 0 || (stop?.session_crons?.length ?? 0) > 0) return { skip: 'waiting' }
-    let text = (answer ?? '').trim()
-    if (!text) return { body: '（這一輪沒有文字回覆）', expects_reply: false }
-    const q = endsWithQuestion(text)
-    if (q) text = `（對方在問）${text}`
-    const chars = [...text]
-    if (chars.length > BODY_LIMIT) text = `${chars.slice(0, BODY_LIMIT - 30).join('')}\n…（內容過長，已截斷）`
-    return { body: text, expects_reply: q }
+    const text = (answer ?? '').trim()
+    return text ? replyBody(text) : { body: '（這一輪沒有文字回覆）', expects_reply: false }
   }
   if (reason === 'aborted') return { body: '這封信的處理中斷了', expects_reply: false }
   if (reason === 'error') return { body: '這封信的處理出錯了', expects_reply: false }

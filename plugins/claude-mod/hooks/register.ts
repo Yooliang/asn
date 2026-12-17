@@ -1,18 +1,34 @@
 import type { Register } from 'claude-code'
-import { bashTargets, buildSendArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, startNotice, trackFromText, unwrapDelivery, unwrapForwarded, type StopLike } from './lib'
-import { createTurns, MISSED_BODY, remindText, type Mail } from './turns'
+import { bashTargets, buildSendArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, startNotice, trackFromText, unwrapDelivery, unwrapForwarded, type SendConfig, type StopLike } from './lib'
+import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, ownerNote, remindText, type Mail, type OutboxIo } from './turns'
 import { ABANDONED_NOTE, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
 import { agentsWithin, createStatus, questionDetail, questionPrompt } from './status'
 
 const TOOL = 'mcp__asn__asn_send'
+
+function outboxIo($: any, cfg: SendConfig): OutboxIo {
+  return {
+    send: async input => {
+      const c = await resolveCli(cfg, () => $.env.get('LOCALAPPDATA'), p => $.fs.stat(p) as never)
+      const built = buildSendArgv(input, c)
+      if ('error' in built) return built.error
+      const r = await $.process.run(built.argv, { timeoutMs: 60000 })
+      return r.exitCode === 0 ? undefined : `exit ${r.exitCode}`
+    },
+    sid: () => $.session.id(),
+    load: key => $.store.get(key),
+    save: (key, value) => $.store.set(key, value),
+    log: text => $.ui.log(text),
+  }
+}
 
 export const register: Register = (on, options) => {
   const str = (k: string): string => (typeof options[k] === 'string' ? (options[k] as string) : '')
   const st = createStatus() // 視窗狀態檔，見 status.ts
   const ctl = createControl(st, Date.now()) // 橋寫的控制檔（rename／model），見 control.ts
   let ctlTimer: { cancel: () => void } | undefined
-  // 來信輪次自動回信（見 README「第三期」）：turn.start 記下來信、本輪寄過就標已回、turn.complete 才寄
   const turns = createTurns()
+  const outbox = createOutbox(turns)
   let stopSeen: StopLike | undefined
   const cfg = () => ({ asnCliPath: str('asn_cli_path') })
   let mailboxSeen: string | undefined
@@ -52,9 +68,15 @@ export const register: Register = (on, options) => {
   on('session.append', async ($, e, next) => {
     const { name: rowKind } = e.message
     const queued = rowKind === 'queued_command'
-    if (e.agentId !== undefined || e.door === 'queue' || (!queued && e.door !== 'prompt')) return next(e)
+    if (e.agentId !== undefined || e.door === 'queue') return next(e)
     const blocks = e.message.content
     const text = blocks.map(b => (b.type === 'text' ? b.text : '')).join('\n')
+    if (e.door === 'response') {
+      const kept = await next(e)
+      if (e.message.type === 'assistant') await outbox.row(outboxIo($, cfg()), e.uuid, text)
+      return kept
+    }
+    if (!queued && e.door !== 'prompt') return next(e)
     const box = queued && isForwarded(text)
       ? await mailbox(
           async () => [await $.env.get('ASN_MAILBOX_NAME'), await $.env.get('IRORI_MAILBOX_NAME')],
@@ -64,7 +86,12 @@ export const register: Register = (on, options) => {
         )
       : undefined
     const forwarded = queued ? unwrapForwarded(text, box) : undefined
-    const note = turns.appended(text, queued, forwarded === undefined ? undefined : trackFromText(forwarded, ''))
+    const phoned = e.origin?.kind === 'plugin' && (e.origin as { asUser?: boolean }).asUser ? turns.takePhone(text) : undefined
+    const relayed = phoned || queued ? undefined : trackFromText(text, '')
+    const owners = phoned ? ownerNote(phoned.mail) : relayed && isOwner(relayed.from) ? ownerNote(relayed) : undefined
+    const merged = turns.appended(text, queued, forwarded === undefined ? undefined : trackFromText(forwarded, ''))
+    const note = [owners, merged].filter(Boolean).join('\n\n')
+    if (queued) await outbox.remember(outboxIo($, cfg()), turns.lastOwner()?.from)
     const last = blocks.map(b => b.type).lastIndexOf('text')
     if (!note || last < 0) return next(e)
     const content = blocks.map((b, i) => (i === last && b.type === 'text' ? { ...b, text: `${b.text}\n\n${note}` } : b))
@@ -81,12 +108,18 @@ export const register: Register = (on, options) => {
         void st.heartbeat({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() })
         void ctl.poll({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage(), run: (command, args) => $.command.run({ command, args }), submit: async (text, mail) => {
           const entry = mail ? turns.expect(text, mail) : undefined
+          const unphone = turns.phone(text, mail)
+          const forget = () => {
+            unphone()
+            if (entry) turns.forget(entry)
+          }
+          await outbox.remember(outboxIo($, cfg()), mail?.from)
           try {
             const r = await $.prompt.submit({ text, wait: SUBMIT_WAIT, asUser: SUBMIT_AS_USER })
-            if (entry && r.drop !== undefined) turns.forget(entry)
+            if (r.drop !== undefined) forget()
             return r
           } catch (err) {
-            if (entry) turns.forget(entry)
+            forget()
             throw err
           }
         }, now: () => Date.now() })
@@ -130,10 +163,17 @@ export const register: Register = (on, options) => {
     const c = await resolveCli(cfg(), () => $.env.get('LOCALAPPDATA'), p => $.fs.stat(p) as never)
     const built = buildSendArgv(e as never, c)
     if ('error' in built) return { result: `asn_send 失敗：${built.error}`, isError: true } as never
-    const r = await $.process.run(built.argv, { timeoutMs: 60000 })
-    const ok = r.exitCode === 0
-    const sent = e as unknown as { to?: string; reply_to?: string }
-    if (ok) turns.replied({ to: sent.to, replyTo: sent.reply_to })
+    const sent = e as unknown as { to?: string; reply_to?: string; body?: string }
+    let r = { exitCode: 0, stdout: '', stderr: '' }
+    const run = async () => {
+      r = await $.process.run(built.argv, { timeoutMs: 60000 })
+      return r.exitCode === 0
+    }
+    const to = (sent.to ?? '').trim()
+    const outcome = e.agentId === undefined && to ? await outbox.tool(to, sent.body ?? '', (sent.reply_to ?? '').trim().toLowerCase(), run) : (await run()) ? 'sent' : 'failed'
+    if (outcome !== 'failed') turns.replied({ to: sent.to, replyTo: sent.reply_to })
+    if (outcome === 'duplicate') return { result: '已寄過：這一輪已經寄出同樣內容給同一位收件人，沒有重寄' } as never
+    const ok = outcome === 'sent'
     const text = ok ? r.stdout.trim() : `asn_send 失敗（exit ${r.exitCode}）：${(r.stderr || r.stdout).trim()}`
     return { result: text, ...(ok ? {} : { isError: true }) } as never
   }).catch(($, e, next) => (next.called ? next(e) : { deny: 'asn_send 發生內部錯誤' }))
@@ -161,6 +201,8 @@ export const register: Register = (on, options) => {
           )
         : undefined
       turns.start(e.turnId, e.text, trackFromText(unwrapDelivery(e.text, box), e.turnId))
+      outbox.begin(e.turnId, e.text)
+      await outbox.remember(outboxIo($, cfg()), turns.lastOwner()?.from)
     }
     if (e.agentId === undefined) st.turnStart({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }, e.turnId)
     return next(e)
@@ -176,8 +218,10 @@ export const register: Register = (on, options) => {
 
   on('turn.complete', async ($, e, next) => {
     if (e.agentId === undefined) st.turnComplete({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }, e.reason)
+    const failed = e.agentId === undefined && outbox.busy(e.turnId) ? await outbox.end(outboxIo($, cfg()), e.turnId) : []
     const closed = e.agentId === undefined ? turns.close(e.turnId) : undefined
-    if (closed) {
+    const unsent = e.reason === 'answer' ? failed : []
+    if (closed || unsent.length > 0) {
       const send = async (t: Mail, body: string, expectsReply: boolean) => {
         const c = await resolveCli(cfg(), () => $.env.get('LOCALAPPDATA'), p => $.fs.stat(p) as never)
         const built = buildSendArgv({ to: t.from, body, expects_reply: expectsReply, reply_to: t.id }, c)
@@ -188,23 +232,23 @@ export const register: Register = (on, options) => {
         }
       }
       try {
-        // classic.Stop 與 turn.complete 的先後沒保證：Stop 還沒到就稍等一下再判斷有沒有背景工作
-        if (e.reason === 'answer' && stopSeen === undefined) await $.clock.sleep(600).catch(() => undefined)
+        if (closed && e.reason === 'answer' && stopSeen === undefined) await $.clock.sleep(600).catch(() => undefined)
         const stop = stopSeen
-        const out = turns.settle(closed, e.reason, (stop?.background_tasks?.length ?? 0) > 0)
+        const out = closed ? turns.settle(closed, e.reason, (stop?.background_tasks?.length ?? 0) > 0) : { notices: [], remind: [] }
         if (out.auto) {
           const plan = planAutoReply(e.reason, e.answer, stop, out.auto.replied)
           if ('body' in plan) await send(out.auto, plan.body, plan.expects_reply)
         }
         const why = planAutoReply(e.reason, '', undefined, false)
         for (const m of out.notices) await send(m, e.reason !== 'answer' && 'body' in why ? why.body : MISSED_BODY, false)
-        if (out.remind.length > 0) {
+        const asks = [...(out.remind.length > 0 ? [remindText(out.remind)] : []), ...(unsent.length > 0 ? [failedText(unsent)] : [])]
+        if (asks.length > 0) {
           const missed = async () => {
             $.ui.log('asn 回信提醒送不出去，改寄通知給寄件人')
             for (const m of turns.giveUp(out.remind)) await send(m, MISSED_BODY, false)
           }
           void Promise.resolve()
-            .then(() => $.prompt.submit({ text: remindText(out.remind) }))
+            .then(() => $.prompt.submit({ text: asks.join('\n\n') }))
             .then(r => (r.drop !== undefined ? missed() : undefined))
             .catch(missed)
             .catch(err => $.ui.log(`asn 自動回信失敗：${err instanceof Error ? err.message : String(err)}`))
@@ -212,9 +256,7 @@ export const register: Register = (on, options) => {
       } catch (err) {
         try {
           $.ui.log(`asn 自動回信失敗：${err instanceof Error ? err.message : String(err)}`)
-        } catch {
-          /* 吞掉 */
-        }
+        } catch {}
       }
     }
     return next(e)
