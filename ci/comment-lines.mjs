@@ -62,6 +62,7 @@ const DIRECTIVE = new RegExp(`^(?:${[
   `deno-lint-ignore(?:-file)?(?:\\s+${DENO_RULE})*`,
   `SPDX-License-Identifier:\\s*${SPDX_ID}(?:\\s+(?:AND|OR|WITH)\\s+${SPDX_ID})*`,
   '<reference(?:\\s+(?:lib|types|path|no-default-lib|resolution-mode|preserve)="[\\w@./:-]*")+\\s*/>',
+  '[A-Z]+(?: [A-Z]+)* PLUGIN\\. AUTO-GENERATED\\. DO NOT REMOVE\\.',
 ].join('|')})$`)
 const SHEBANG = /^\s*#!\s*\/[\w./+-]+(?:\s+-[\w-]+)*(?:\s+[\w.+-]+)?(?:\s+-{1,2}[\w=.-]+)*\s*$/
 const CODING = /^\s*#\s*(?:-\*-\s*coding[:=]\s*[\w.-]+\s*-\*-|coding[:=]\s*[\w.-]+)\s*$/
