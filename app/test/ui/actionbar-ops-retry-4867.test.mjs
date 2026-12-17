@@ -9,14 +9,14 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8')
 
 function harness({ visible = true, online = true } = {}) {
-  const state = { visible, online, runs: 0, timers: [], visFns: [], focusFns: [], onlineFns: [] }
+  const state = { visible, online, runs: 0, timers: [], visFns: [], focusFns: [], onlineFns: [], offs: 0 }
   const screen = {
     visible: () => state.visible,
     refresh: async () => {},
-    onVisibility: fn => { state.visFns.push(fn); return () => {} },
-    onFocus: fn => { state.focusFns.push(fn) },
+    onVisibility: fn => { state.visFns.push(fn); return () => { state.offs++ } },
+    onFocus: fn => { state.focusFns.push(fn); return () => { state.offs++ } },
   }
-  const network = { online: () => state.online, onOnline: fn => { state.onlineFns.push(fn) } }
+  const network = { online: () => state.online, onOnline: fn => { state.onlineFns.push(fn); return () => { state.offs++ } } }
   const retry = createOpsRetry({
     run: () => { state.runs++ },
     screen,
@@ -69,8 +69,22 @@ test('管理查詢失敗重查：卸下後不再重查（#4867）', async () => 
   const { state, retry, fire } = harness()
   retry.fail()
   retry.stop()
+  assert.equal(state.offs, 3, '卸下時可見、焦點、連線三個監聽都要拿掉')
   await fire()
   assert.equal(state.runs, 0)
+})
+
+test('管理查詢失敗重查：排好之後才斷線，到點不打、改排封頂間隔（#4867）', async () => {
+  const { state, retry, fire } = harness()
+  retry.fail()
+  assert.equal(state.timers[0].ms, OPS_RETRY_BASE_MS)
+  state.online = false
+  await fire()
+  assert.equal(state.runs, 0, '到點時離線不打查詢')
+  assert.equal(state.timers.at(-1).ms, OPS_RETRY_MAX_MS, '離線改排封頂間隔保底')
+  state.online = true
+  for (const fn of state.onlineFns) fn()
+  assert.equal(state.runs, 1, '恢復連線補查一次')
 })
 
 test('管理查詢失敗重查接線：對話視窗與名單視窗都交進畫面與網路（#4867）', () => {
@@ -79,5 +93,17 @@ test('管理查詢失敗重查接線：對話視窗與名單視窗都交進畫�
   assert.match(read('ui/lib/chat/chatpane/template.mjs'), /:screen="screen" :network="network"/)
   assert.match(read('ui/pages/chat/chat.html'), /:screen="paneScreen" :network="pageNetwork"/)
   assert.match(read('ui/pages/chat/chat.js'), /const paneScreen = windowScreen\(pageScreen/)
-  assert.match(read('ui/pages/list/list.html'), /:screen="listScreen" :network="pageNetwork"/)
+  const list = read('ui/pages/list/list.html')
+  const merged = list.match(/<chat-pane v-for="t in mergedTabs"[^>]*>/s)
+  assert.ok(merged, '名單視窗合併模式有 chat-pane')
+  assert.match(merged[0], /:screen="listScreen" :network="pageNetwork"/, '合併模式對話要交進畫面與網路')
+  const termBar = list.match(/<action-bar v-if="termPaneFriend"[^>]*>/)
+  assert.ok(termBar, '名單視窗有終端工具列')
+  assert.match(termBar[0], /:screen="listScreen" :network="pageNetwork"/, '終端工具列要交進畫面與網路')
+  const settings = list.match(/<settings-panel[^>]*>/)
+  assert.ok(settings, '名單視窗有設定頁')
+  assert.doesNotMatch(settings[0], /:network=/, '設定頁不收 network，不要接錯')
+  const pageScreen = read('ui/shells/page-screen.mjs')
+  assert.match(pageScreen, /onFocus: fn => \{ window\.addEventListener\('focus', fn\); return \(\) => window\.removeEventListener\('focus', fn\) \}/)
+  assert.match(pageScreen, /onOnline: fn => \{ window\.addEventListener\('online', fn\); return \(\) => window\.removeEventListener\('online', fn\) \}/)
 })

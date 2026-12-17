@@ -78,7 +78,7 @@ test('「⋯」搬到大按鈕區：收件人列不再有選單，大按鈕區�
   assert.ok(!/to-menu/.test(pane), '收件人列不該再有「⋯」')
   assert.ok(!/to-menu/.test(read('ui/themes/base/group.css')))
   assert.match(pane, /<action-bar [^>]*v-if="!noBar && !isNotice && \(!isRoom \|\| opsItems\.length \|\| groupItems\.length\)" :ops="opsItems" :group="groupItems" :pi-models-for="piModelsFor" @ops="pickMenu"/, '群組對話也要有大按鈕區')
-  assert.match(pane, /groupMenu: \{ type: Boolean, default: false \},\s+\/\/ 電腦版：對話上方大按鈕區/, 'groupMenu 的說明在自己那行（#1570）')
+  assert.match(pane, /groupMenu: \{ type: Boolean, default: false \},/, 'groupMenu 欄位還在（說明已搬 PR 說明，#4867）')
   assert.doesNotMatch(pane, /piModelsFor: \{[^\n]*\/\/[^\n]*\/\//, 'piModelsFor 那行不再接著別的註解')
   assert.match(read('ui/themes/base/style.css'), /\.ab-ops\{position:fixed;z-index:70/)
   // 一對一的 6 格只在不是群組時出現；群組只有「群組」一顆（管理沒有項目就不顯示）

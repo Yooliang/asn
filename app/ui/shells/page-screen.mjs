@@ -1,23 +1,17 @@
-// 這個畫面現在看不看得到、什麼時候變了、什麼時候失去焦點。
-// 功能層（lib/）不直接碰 document；要依畫面狀態停輪詢、取消按住的東西，由入口把這一個交給它（lib/notice/ask-session.mjs）。
 export const pageScreen = Object.freeze({
   visible: () => document.visibilityState === 'visible',
   onVisibility: fn => { document.addEventListener('visibilitychange', fn); return () => document.removeEventListener('visibilitychange', fn) },
   onBlur: fn => window.addEventListener('blur', fn),
-  onFocus: fn => window.addEventListener('focus', fn),
+  onFocus: fn => { window.addEventListener('focus', fn); return () => window.removeEventListener('focus', fn) },
   covered: () => !!document.querySelector('.dlg-back, .m-ops'),
 })
 
 export const pageNetwork = Object.freeze({
   online: () => navigator.onLine !== false,
-  onOnline: fn => window.addEventListener('online', fn),
+  onOnline: fn => { window.addEventListener('online', fn); return () => window.removeEventListener('online', fn) },
   onOffline: fn => window.addEventListener('offline', fn),
 })
 
-/**
- * 電腦的視窗用：縮到系統匣、縮到最小時網頁的可見狀態不會跟著變（啟動參數關掉了遮蔽偵測），要問視窗本身。
- * shown：() => Promise<boolean>。呼叫端定時叫 refresh()；問不到維持上一次的答案
- */
 export function windowScreen(base, shown) {
   let on = true, warned = false
   const subs = []

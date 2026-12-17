@@ -399,8 +399,8 @@ export function createOpsRetry({ run, screen = null, network = null, setTimer = 
   const wake = () => { if (!stopped && pending && visible() && online()) { clear(); pending = false; run() } }
   const offs = []
   if (screen?.onVisibility) offs.push(screen.onVisibility(wake))
-  if (screen?.onFocus) screen.onFocus(wake)
-  if (network?.onOnline) network.onOnline(wake)
+  if (screen?.onFocus) offs.push(screen.onFocus(wake))
+  if (network?.onOnline) offs.push(network.onOnline(wake))
   return {
     fail() {
       if (stopped) return
