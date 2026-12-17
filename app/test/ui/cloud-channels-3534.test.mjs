@@ -127,7 +127,6 @@ test('#3534 接線：配對流程帶著加入夥伴的子流程；電腦設定�
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /@partners="b => cloudClaim\.partners\.show\(b\)"/)
   const parts = read('../../ui/parts/cloud-claim.mjs')
   assert.match(parts, /<template v-if="ps\.open">/)
-  assert.match(parts, /<asn-dialog v-else layout="stack" class="cc-sheet" :title="C\.title"/, '手機的加入夥伴抽屜用共用外殼（外殼自己掛 sheet 錨點）')
   const tauri = read('../../ui/lib/core/tauri.mjs')
   assert.match(tauri, /channels: node => invoke\('cloud_channel_list', \{ node \}\)/)
   assert.match(tauri, /invite: \(node, channel, label\) => invoke\('cloud_channel_invite', \{ node, channel, label \}\)/)
@@ -135,33 +134,31 @@ test('#3534 接線：配對流程帶著加入夥伴的子流程；電腦設定�
   assert.equal((lib.match(/cloud_invite::cloud_channel_list, cloud_invite::cloud_channel_invite/g) || []).length, 2, '電腦版與手機版的指令清單都要登記')
 })
 
-test('#3534 畫面：電腦開對話框、手機開底部抽屜，列出頻道與按鈕', async () => {
-  for (const layout of ['split', 'stack']) {
-    const api = { ...fakeApi(), peek: async () => ({}), claim: async () => ({}) }
-    const m = mountComponent(AsnCloudClaim, Vue => {
-      const flow = createCloudClaim({ api, reactive: Vue.reactive })
-      flow.partners.show(SLOT)
-      return { flow, layout }
-    })
-    try {
-      for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
-      const doc = m.document
-      if (layout === 'split') { assert.ok(doc.querySelector('.dlg .cch-list')); assertNoEl(doc.body, '.m-ops .cch-list') }
-      else { assert.ok(doc.querySelector('.m-ops .cc-sheet .cch-list')); assertNoEl(doc.body, '.dlg .cch-list') }
-      const rows = doc.querySelectorAll('.cch-row')
-      assert.equal(rows.length, 4)
-      assert.equal(rows[0].querySelector('.cch-bring').textContent.trim(), '帶入')
-      assert.ok(!rows[1].querySelector('.cch-bring'), '代理所在沒有帶入鈕')
-      assert.ok(!rows[2].querySelector('.cch-bring'), '已加入沒有帶入鈕')
-      assert.equal(rows[3].querySelector('.cch-bring').textContent.trim(), '重新產生')
-      await m.trigger(rows[0].querySelector('.cch-bring'), 'click')
-      await m.nextTick()
-      assert.equal(doc.querySelector('.cch-input').value, 'Claude')
-      await m.trigger(doc.querySelector('.cch-join'), 'click')
-      for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
-      assert.match(doc.querySelector('.cch-paste').textContent, /--join JOIN-CODE-1/)
-    } finally { m.unmount() }
-  }
+test('#3534 畫面：加入夥伴開對話框，列出頻道與按鈕', async () => {
+  const api = { ...fakeApi(), peek: async () => ({}), claim: async () => ({}) }
+  const m = mountComponent(AsnCloudClaim, Vue => {
+    const flow = createCloudClaim({ api, reactive: Vue.reactive })
+    flow.partners.show(SLOT)
+    return { flow }
+  })
+  try {
+    for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
+    const doc = m.document
+    assert.ok(doc.querySelector('.dlg .cch-list'))
+    assertNoEl(doc.body, '.m-ops .cch-list')
+    const rows = doc.querySelectorAll('.cch-row')
+    assert.equal(rows.length, 4)
+    assert.equal(rows[0].querySelector('.cch-bring').textContent.trim(), '帶入')
+    assert.ok(!rows[1].querySelector('.cch-bring'), '代理所在沒有帶入鈕')
+    assert.ok(!rows[2].querySelector('.cch-bring'), '已加入沒有帶入鈕')
+    assert.equal(rows[3].querySelector('.cch-bring').textContent.trim(), '重新產生')
+    await m.trigger(rows[0].querySelector('.cch-bring'), 'click')
+    await m.nextTick()
+    assert.equal(doc.querySelector('.cch-input').value, 'Claude')
+    await m.trigger(doc.querySelector('.cch-join'), 'click')
+    for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
+    assert.match(doc.querySelector('.cch-paste').textContent, /--join JOIN-CODE-1/)
+  } finally { m.unmount() }
 })
 
 test('#3534 帳號卡：已配對的雲端欄有「加入夥伴」，按了交出那台雲端的代號；沒配對時沒有', async () => {
