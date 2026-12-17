@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DOWN, M1, M2, M3, RELAY, withRepo } from '../helpers/backend-deploy-repo.mjs'
-import { FAKE_KEY, planBackend, runBackend, SETUP_COMMANDS } from '../../../release/backend_auto.mjs'
-import { BACKEND_EVERY_MS, BACKEND_FAILED_MESSAGE, backendRound, blockedMessage, deployedMessage } from '../../../release/backend_launch.mjs'
+import { FAKE_KEY, main, planBackend, runBackend, SETUP_COMMANDS } from '../../../release/backend_auto.mjs'
+import { BACKEND_EVERY_MS, BACKEND_FAILED_MESSAGE, backendRound, blockedMessage, deployedMessage, gateOpenMessage } from '../../../release/backend_launch.mjs'
 import { main as deployMain, migrationCommand, PGLITE_VERSION, PROJECT_REF } from '../../../release/backend_deploy.mjs'
 import { destructiveParts } from '../../../release/migration_risk.mjs'
 import { MAIN_LINE_MUST_PASS } from '../../../release/tag_check.mjs'
@@ -12,7 +12,7 @@ import { MAIN_LINE_MUST_PASS } from '../../../release/tag_check.mjs'
 const runsAs = conclusion => JSON.stringify(MAIN_LINE_MUST_PASS.map((workflowName, i) => ({ workflowName, databaseId: i, status: 'completed', conclusion })))
 const ghFor = green => args => runsAs(green(args[args.indexOf('--commit') + 1]) ? 'success' : 'failure')
 
-function auto(repo, { green = () => true, fail, status = 401, dryRun = false } = {}) {
+function auto(repo, { green = () => true, fail, status = 401, dryRun = false, revoke, via = runBackend } = {}) {
   const commands = []
   const probes = []
   const logs = []
@@ -29,10 +29,10 @@ function auto(repo, { green = () => true, fail, status = 401, dryRun = false } =
     if (command.startsWith('npm ')) write(cwd, 'node_modules/@electric-sql/pglite/package.json', JSON.stringify({ version: PGLITE_VERSION }))
     else write(cwd, 'supabase/.temp/project-ref', PROJECT_REF)
   }
-  const result = runBackend({
+  const result = via({
     git: repo.git, gh: ghFor(green), log: s => logs.push(s), warn: s => logs.push(s), dryRun, exec,
     tmpRoot: repo.dir,
-    deploy: opts => deployMain({ ...opts, run, probe: async () => 401 }),
+    deploy: opts => revoke && opts.argv[0] === 'revoke' ? revoke() : deployMain({ ...opts, run, probe: async () => 401 }),
     probe: async (url, headers) => {
       probes.push(headers.authorization ?? '')
       if (status instanceof Error) throw status
@@ -112,6 +112,20 @@ for (const [name, status, reason] of [['不是 401', 200, /401/], ['呼叫不到
   }))
 }
 
+for (const [name, revoke] of [['回非 0', async () => 1], ['丟錯', async () => { throw new Error('推不上去') }]]) {
+  test(`#3790 煙測沒過、撤銷紀錄又${name}：閘沒關上，群組要講發版會照常放行`, () => withRepo(async repo => {
+    await repo.baseline()
+    repo.release()
+    repo.commit({ [M2]: 'create table two (id int);' })
+    const r = await auto(repo, { status: 500, revoke, via: async deps => ({ code: await main([], deps) }) })
+    assert.equal(r.code, 1)
+    assert.deepEqual(repo.gate(), { state: 'deployed', release: true })
+    const d = daemon([{ status: r.code, stdout: r.text, stderr: '' }])
+    d.step()
+    assert.deepEqual(d.posts, [gateOpenMessage('資料庫')])
+  }))
+}
+
 test('#3790 會刪資料的 migration、改舊 migration：停下來不碰正式庫', () => withRepo(async repo => {
   await repo.baseline()
   const before = repo.records('db')
@@ -155,18 +169,27 @@ test('#3790 會刪資料的判斷：看會不會執行到，不看函式本體�
   ]) assert.ok(destructiveParts(sql).includes(part), sql)
 })
 
-function daemon(results) {
+function daemon(results, sent = () => true) {
   const posts = []
+  const options = []
   const logs = []
   let now = 0
   const deps = { now: () => now, log: s => logs.push(s) }
   const step = () => {
     now += BACKEND_EVERY_MS
-    backendRound({}, deps, message => { posts.push(message); return true }, { run: () => results.shift() })
+    backendRound({}, deps, (message, extra) => { posts.push(message); options.push(extra); return sent() }, { run: () => results.shift() })
   }
-  return { posts, logs, step }
+  return { posts, options, logs, step }
 }
 const ok = stdout => ({ status: 0, stdout, stderr: '' })
+
+test('#3790 常駐程式：閘沒關上的那一句貼不出去要下一輪再貼，貼出去就不重貼，也不另貼固定句', () => {
+  const answers = [false, true]
+  const d = daemon([{ status: 1, stdout: 'ASN_BACKEND_GATE_OPEN relay 函式\n', stderr: '' }, ok(''), ok('')], () => answers.shift() ?? true)
+  for (let i = 0; i < 3; i++) d.step()
+  assert.deepEqual(d.posts, [gateOpenMessage('relay 函式'), gateOpenMessage('relay 函式')])
+  assert.ok(d.options.every(o => !o?.noAlert), '貼不出去要掛警示')
+})
 
 test('#3790 常駐程式：部署成功貼一次；失敗貼一次不重貼；卡住連兩輪同原因才講', () => {
   const d = daemon([

@@ -12,6 +12,7 @@ import { DEFAULT_REPO, parentCheckProblems } from './tag_check.mjs'
 export const BACKEND_AUTO_ENABLED = true
 export const DEPLOYED_MARKER = 'ASN_BACKEND_DEPLOYED'
 export const BLOCKED_MARKER = 'ASN_BACKEND_BLOCKED'
+export const GATE_OPEN_MARKER = 'ASN_BACKEND_GATE_OPEN'
 export const FAKE_KEY = 'asn-smoke-not-a-key'
 export const SETUP_COMMANDS = [
   `npm i --no-save --no-package-lock @electric-sql/pglite@${PGLITE_VERSION} supabase@2`,
@@ -91,9 +92,15 @@ async function smoke(probe) {
 async function revokeRecords({ sides, tree, deploy, log, warn }) {
   const stuck = []
   for (const { side } of sides) {
-    if (await deploy({ argv: ['revoke', side.key], cwd: tree, log, warn }) !== 0) stuck.push(side.label)
+    let code
+    try {
+      code = await deploy({ argv: ['revoke', side.key], cwd: tree, log, warn })
+    } catch (e) {
+      warn(`撤銷${side.label}的部署紀錄失敗：${String(e?.stderr || e?.message || e).trim().slice(0, 200)}`)
+    }
+    if (code !== 0) stuck.push(side.label)
   }
-  return stuck.length ? `；${stuck.join('、')}的部署紀錄沒撤銷成功，發版閘可能放行，要馬上停發版` : ''
+  return stuck.join('、')
 }
 
 async function deployAt({ git, sha, sides, exec, deploy, probe, log, warn, tmpRoot }) {
@@ -104,10 +111,10 @@ async function deployAt({ git, sha, sides, exec, deploy, probe, log, warn, tmpRo
     for (const command of SETUP_COMMANDS) exec(command, tree)
     for (const { side, changes } of sides) {
       const argv = side.key === 'db' ? ['db', ...changes.map(c => c.file).sort()] : ['fn']
-      if (await deploy({ argv, cwd: tree, log, warn }) !== 0) return `${side.label}部署沒有完成`
+      if (await deploy({ argv, cwd: tree, log, warn }) !== 0) return { problem: `${side.label}部署沒有完成` }
     }
     const problem = await smoke(probe)
-    return problem && problem + await revokeRecords({ sides, tree, deploy, log, warn })
+    return { problem, stuck: problem && await revokeRecords({ sides, tree, deploy, log, warn }) }
   } finally {
     try {
       if (fs.existsSync(tree)) git(['worktree', 'remove', '--force', tree])
@@ -133,8 +140,8 @@ export async function runBackend({ git, gh, repo = DEFAULT_REPO, log, warn, dryR
     return { status: 'would-deploy', sha }
   }
   log(`後台：開始部署 ${sha}（${labels}）`)
-  const problem = await deployAt({ git, sha, sides: plan.sides, exec, deploy, probe, log, warn, tmpRoot })
-  return problem ? { status: 'failed', reason: problem } : { status: 'deployed', sha, labels }
+  const { problem, stuck } = await deployAt({ git, sha, sides: plan.sides, exec, deploy, probe, log, warn, tmpRoot })
+  return problem ? { status: 'failed', reason: problem, stuck } : { status: 'deployed', sha, labels }
 }
 
 const run = (cmd, args) => execFileSync(cmd, args, { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 120000, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -155,7 +162,8 @@ export async function main(argv = process.argv.slice(2), {
     if (r.status === 'deployed') log(`${DEPLOYED_MARKER} ${r.sha.slice(0, 8)} ${r.labels}`)
     if (r.status === 'blocked') log(`${BLOCKED_MARKER} ${r.reason}`)
     if (r.status !== 'failed') return 0
-    warn(r.reason)
+    if (r.stuck) log(`${GATE_OPEN_MARKER} ${r.stuck}`)
+    warn(r.stuck ? `${r.reason}；${r.stuck}的部署紀錄沒撤銷成功，發版閘可能放行，要馬上停發版` : r.reason)
     return 1
   } catch (e) {
     warn(`後台自動部署沒做成：${String(e?.stderr || e?.message || e).trim()}`)

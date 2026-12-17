@@ -8,9 +8,11 @@ export const BACKEND_TIMEOUT_MS = 20 * 60 * 1000
 export const BACKEND_FAILED_MESSAGE = '後台自動部署沒做成，需要的後台沒上之前不會發版；不會自動重套資料庫，原因看 auto-publish.log'
 export const deployedMessage = (sha, labels) => `後台已自動部署（主線 ${sha}：${labels}）`
 export const blockedMessage = reason => `後台有改動沒有自動部署，要人處理：${reason}`
+export const gateOpenMessage = labels => `後台部署沒通過檢查，${labels}的部署紀錄又撤銷失敗：自動發版可能照常放行，請馬上停發版`
 
 const DEPLOYED = /^ASN_BACKEND_DEPLOYED ([0-9a-f]{8}) (.+?)\r?$/m
 const BLOCKED = /^ASN_BACKEND_BLOCKED (.+?)\r?$/m
+const GATE_OPEN = /^ASN_BACKEND_GATE_OPEN (.+?)\r?$/m
 const SECRET = /(sbp_|eyJ)[A-Za-z0-9_.-]+/g
 
 export function runBackendFromMain(deps, { dryRun = false, tmpRoot = os.tmpdir() } = {}) {
@@ -24,6 +26,10 @@ export function runBackendFromMain(deps, { dryRun = false, tmpRoot = os.tmpdir()
 const rounds = new WeakMap()
 
 function report(state, r, post) {
+  const open = GATE_OPEN.exec(r.stdout ?? '')?.[1]
+  if (open) state.urgent = gateOpenMessage(open)
+  if (state.urgent && post(state.urgent)) state.urgent = ''
+  if (open) return
   if (r.status !== 0) {
     if (state.told !== 'failed' && post(BACKEND_FAILED_MESSAGE, { noAlert: true })) state.told = 'failed'
     return
