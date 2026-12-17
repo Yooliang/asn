@@ -15,3 +15,10 @@ test('npm test 的測試清單包含 plugins/pi/test', () => {
   assert.match(runner, /testFilesUnder\(path\.join\(root, PI_TEST\)\)/, '清單要真的掃 pi 的測試資料夾')
   assert.ok(testFilesUnder(path.join(APP, '../plugins/pi/test')).length >= 4, 'pi 外掛的測試檔都在')
 })
+
+test('npm test 的測試清單包含 site_console/test（#4642：合併工具的判斷拿掉，CI 要紅）', () => {
+  const runner = fs.readFileSync(path.join(APP, '../ci/run-tests.mjs'), 'utf8')
+  assert.match(runner, /SITE_TEST = path\.join\('\.\.', 'site_console', 'test'\)/)
+  assert.match(runner, /testFilesUnder\(path\.join\(root, SITE_TEST\)\)/, '清單要真的掃站台的測試資料夾')
+  assert.ok(testFilesUnder(path.join(APP, '../site_console/test')).length >= 10, '站台的測試檔都在')
+})
