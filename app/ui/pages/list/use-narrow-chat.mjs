@@ -1,4 +1,4 @@
-import { narrowHeadView, narrowOpsView, narrowHasOps, narrowChatPaneProps } from '../../lib/roster/narrow-chat-view.mjs'
+import { narrowHeadView, narrowOpsView, narrowHasOps, narrowChatPaneProps, widePhoneChatPaneProps } from '../../lib/roster/narrow-chat-view.mjs'
 import { headCallView } from '../../lib/call/head-call.mjs'
 import { offlineView } from '../../lib/rooms/group-offline.mjs'
 import { USAGE_TEXT } from '../../lib/usage/usage-model.mjs'
@@ -35,7 +35,8 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const dictApi = dict && sheetNav ? { ...dict, holdBack: createVoiceHold(sheetNav) } : dict
   const menuHold = sheetNav ? createSheetHold({ ...sheetNav, record: 'msgmenu' }) : null
   const narrowProps = computed(() => Object.freeze({ ...fixed, menuHold, ...NARROW_LIST_PANE_PROPS, speakApi: voice, dictApi, usageBar: usageBar.value, callApi: call }))
-  const paneProps = computed(() => (paneOnly.value !== '' ? narrowProps.value : NO_PROPS))
+  const wideProps = isPhone ? Object.freeze({ ...widePhoneChatPaneProps(), menuHold, speakApi: voice, dictApi, callApi: call }) : NO_PROPS
+  const paneProps = computed(() => (paneOnly.value !== '' ? narrowProps.value : wideProps))
   const viewActive = id => (isPhone ? paneOnly.value !== 'list' && ui.active === id : null)
 
   const opsOpen = ref(false)
