@@ -97,6 +97,7 @@ export const LOOK_GROUP_NOT_TAB = '不能與分頁依相同。'
 export const LOOK_USED_BY_TAB = '已用在分頁依'
 export const LOOK_OWN_DEVICE = '這台自己的設定'
 export const LOOK_RESET = '還原預設'
+export const LOOK_SORT_HELP_NO_TAB = '每一段裡夥伴的先後。最後對話＝最近有訊息的在上面（預設）；名字＝照名字；狀態＝活躍、閒置、離線，分組依已經照活躍度分時不能選。釘選的排在每一段前面，等你回應的夥伴仍排最先。'
 export const LOOK_RESET_DONE = '已經是預設'
 export const LOOK_GROUP_ORDER = '組的先後'
 export const LOOK_GROUP_ORDER_HELP = '名單裡各組的排列順序，用上下鈕調整，這台自己的設定。「待處理」那一組固定在最前面；這裡沒列到的組（像新出現的廠商）跟著原本在它上面的那一組。'
@@ -183,7 +184,7 @@ export const AsnLookPanel = {
       const items = shown.value.filter(i => keys.includes(i.key))
       return { title, items, roster: !kind, preview: previewOf(kind, items) }
     }).filter(x => x.items.length))
-    const helpOf = key => (key === 'groupDim' && tabLimits() ? LOOK_HELP.groupDim + LOOK_GROUP_NOT_TAB : LOOK_HELP[key])
+    const helpOf = key => (key === 'groupDim' && tabLimits() ? LOOK_HELP.groupDim + LOOK_GROUP_NOT_TAB : key === 'sortBy' && !tabLimits() ? LOOK_SORT_HELP_NO_TAB : LOOK_HELP[key])
     const resetKeys = items => items.map(o => o.key)
     const resetDone = items => rosterAtDefault(props.values, resetKeys(items))
     const resetRoster = items => rosterResetPicks(resetKeys(items)).forEach(p => emit('pick', p))

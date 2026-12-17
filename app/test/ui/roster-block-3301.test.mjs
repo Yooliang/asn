@@ -1,12 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { DEFAULT_DIMS, DEFAULT_SORT_BY, loadDims, normalizeSortBy, rosterAtDefault, rosterPick, rosterResetPicks, shownGroupDim, withGroupDim, withTabDim } from '../../ui/lib/roster/dims.mjs'
-import { AsnLookPanel, LOOK_GROUP_NOT_TAB, LOOK_HELP, LOOK_RESET, LOOK_RESET_DONE, lookItems } from '../../ui/parts/look-panel.mjs'
+import { DEFAULT_DIMS, DEFAULT_SORT_BY, loadDims, rosterAtDefault, rosterPick, rosterResetPicks, shownGroupDim } from '../../ui/lib/roster/dims.mjs'
+import { AsnLookPanel, LOOK_GROUP_NOT_TAB, LOOK_HELP, LOOK_RESET, LOOK_RESET_DONE, LOOK_SORT_HELP_NO_TAB, lookItems } from '../../ui/parts/look-panel.mjs'
 import { LOOK_CUSTOM } from '../../ui/lib/settings/look-info.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
-import { mountComponent } from '../helpers/render.mjs'
+import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 
 const LOOK = { frame: 'custom', mode: 'merged', dpMode: 'right', toolbar: 'bottom', bubble: 'color' }
 const FRESH = { tabDim: DEFAULT_DIMS.tabDim, groupDim: DEFAULT_DIMS.groupDim, groupPicked: false, groupOrder: [], sortBy: DEFAULT_SORT_BY }
@@ -42,7 +42,7 @@ test('#3301 第四片：名單四項任何一項跟預設不同，「還原預�
     try {
       const b = resetBtn(m)
       assert.equal(b.disabled, false, name)
-      assert.equal(m.find('.asn-look-reset .asn-note'), null, name)
+      assertNoEl(m, '.asn-look-reset .asn-note', name)
     } finally { m.unmount() }
   }
 })
@@ -73,35 +73,37 @@ test('#3301 第四片：還原送出的每一項照名單真的套用的函式�
   assert.equal(shownGroupDim({ ...after, narrow: true }), 'device', '窄版回到沒選過的設備分組')
 })
 
-test('#3301 第四片：「還原預設」算的結果跟名單畫面套設定同一套：rosterPick 用的就是 list.js 套值用的那幾個函式', () => {
+test('#3301 第四片：名單畫面套設定與「還原預設」走同一個 rosterPick，不各寫一份', () => {
   const list = src('../../ui/pages/list/list.js'), ads = src('../../ui/pages/list/ads-terms.mjs')
-  assert.match(ads, /export const setTabDim = v => Object\.assign\(dims, withTabDim\(dims, v\)\)/)
+  assert.match(ads, /export const setTabDim = v => Object\.assign\(dims, rosterPick\(dims, 'tabDim', v\)\)/)
   assert.match(list, /case 'tabDim': setTabDim\(value\); break/)
-  assert.match(list, /case 'groupDim': Object\.assign\(dims, withGroupDim\(dims, value\)\); break/)
-  assert.match(list, /case 'groupOrder': dims\.groupOrder = Array\.isArray\(value\) \? value\.filter\(v => typeof v === 'string'\) : \[\]; break/)
-  assert.match(list, /case 'sortBy': dims\.sortBy = normalizeSortBy\(value\); break/)
+  assert.match(list, /case 'groupDim': case 'groupOrder': case 'sortBy': Object\.assign\(dims, rosterPick\(dims, op, value\)\); break/)
+  assert.doesNotMatch(list + ads, /withGroupDim|withTabDim|dims\.sortBy = |dims\.groupOrder = /)
+  assert.match(src('../../ui/parts/look-panel.mjs'), /rosterAtDefault\(props\.values, resetKeys\(items\)\)/)
   const cur = { ...loadDims({ tabDim: 'engine', groupDim: 'status', groupPicked: true, sortBy: 'name', groupOrder: ['archived', 3] }) }
-  assert.deepEqual(rosterPick(cur, 'tabDim', 'device'), withTabDim(cur, 'device'))
-  assert.deepEqual(rosterPick(cur, 'groupDim', ''), withGroupDim(cur, ''))
-  assert.deepEqual(rosterPick(cur, 'sortBy', 'bogus'), { sortBy: normalizeSortBy('bogus') })
+  assert.deepEqual(rosterPick(cur, 'sortBy', 'bogus'), { sortBy: DEFAULT_SORT_BY })
   assert.deepEqual(rosterPick(cur, 'groupOrder', ['archived', 3]), { groupOrder: ['archived'] })
   assert.deepEqual(rosterPick(cur, 'skin', 'line'), {})
-  assert.match(src('../../ui/parts/look-panel.mjs'), /rosterAtDefault\(props\.values, resetKeys\(items\)\)/)
 })
 
-test('#3301 第四片：窄版沒有左欄，分組依不受分頁依限制，說明也不說「不能與分頁依相同」；排序依的「狀態」不看分頁依反灰', () => {
+test('#3301 第四片：窄版沒有左欄，分組依不受分頁依限制，說明也不說「不能與分頁依相同」；排序依的「狀態」不看分頁依反灰，說明只提分組依', async () => {
   const values = { ...FRESH, tabDim: 'status', groupDim: 'engine', groupPicked: true }
+  const helpText = async (m, label) => { m.find(`[aria-label="${label}說明"]`).click(); await m.nextTick(); return m.container.textContent }
   const narrow = mount(values, { layout: 'stack' })
   try {
     assert.equal(narrow.find('.asn-segmented[aria-label="分組依"] .asn-seg[data-value="status"]').disabled, false)
     assert.equal(narrow.find('.asn-segmented[aria-label="排序依"] .asn-seg[data-value="status"]').disabled, false)
-    narrow.find('[aria-label="分組依說明"]').click()
-    assert.ok(!narrow.container.textContent.includes(LOOK_GROUP_NOT_TAB))
+    const g = await helpText(narrow, '分組依')
+    assert.ok(g.includes(LOOK_HELP.groupDim) && !g.includes(LOOK_GROUP_NOT_TAB))
+    const t = await helpText(narrow, '排序依')
+    assert.ok(t.includes(LOOK_SORT_HELP_NO_TAB) && !t.includes(LOOK_HELP.sortBy))
   } finally { narrow.unmount() }
   const wide = mount(values)
   try {
     assert.equal(wide.find('.asn-segmented[aria-label="分組依"] .asn-seg[data-value="status"]').disabled, true)
     assert.equal(wide.find('.asn-segmented[aria-label="排序依"] .asn-seg[data-value="status"]').disabled, true)
+    assert.ok((await helpText(wide, '分組依')).includes(LOOK_HELP.groupDim + LOOK_GROUP_NOT_TAB))
+    assert.ok((await helpText(wide, '排序依')).includes(LOOK_HELP.sortBy))
   } finally { wide.unmount() }
   assert.match(LOOK_HELP.tabDim, /只看/)
 })

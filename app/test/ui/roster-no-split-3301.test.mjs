@@ -125,7 +125,7 @@ test('#3301 畫面接線：不分時沒有左欄、不分組時沒有標頭、�
   assert.match(html, /<nav class="rail"[^>]*v-if="[^"]*dimTab !== 'none'">/)
   assert.match(html, /<button class="g-head" type="button" v-if="g\.kind !== 'none'"/)
   const list = jsSource('ui/pages/list/list.js')
-  assert.match(list, /case 'groupDim': Object\.assign\(dims, withGroupDim\(dims, value\)\); break/)
+  assert.match(list, /case 'groupDim': case 'groupOrder': case 'sortBy': Object\.assign\(dims, rosterPick\(dims, op, value\)\); break/)
   assert.match(list, /groupPicked: dims\.groupPicked === true/)
   assert.match(read('pages/list/use-devices-voice.mjs'), /groupPicked: dims\.groupPicked === true/)
   assert.match(read('pages/list/use-devices-voice.mjs'), /visible: dims\.tabDim === 'device' \? dev\.value\.all\.map\(d => d\.key\) : null/)

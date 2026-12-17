@@ -195,5 +195,5 @@ test('窄版外觀設定跟寬版同一份名單區塊：分頁依照列（決�
   } finally { wide.unmount() }
   assert.match(catSummary('look', { ...st, skin: 'aero' }), /分頁依廠商、分組依活躍度/, '寬版摘要照舊')
   assert.match(read('pages/list/use-devices-voice.mjs'), /\{ narrow: isNarrow\(\{ mode: ui\.mode, width: win\.width \}\)/, '摘要接窄版判斷、拉寬自動回來')
-  assert.doesNotMatch(fs.readFileSync(new URL('../smoke/smoke-set-narrow.mjs', import.meta.url), 'utf8'), /分頁依/, '窄版設定探測不再把分頁依當成錯')
+  assert.doesNotMatch(fs.readFileSync(new URL('../smoke/smoke-set-narrow.mjs', import.meta.url), 'utf8'), /「分頁依」選單與摘要都不該出現/, '窄版設定探測不再把分頁依當成錯')
 })

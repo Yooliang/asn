@@ -94,7 +94,7 @@ test('#1547 切外觀的後台寫法：skin 指令只改 skin，不碰分頁依�
   const list = jsSource('ui/pages/list/list.js')
   assert.ok(list.includes("case 'skin': skin.value = normalizeSkin(value); break"), "applySetting 的 'skin' 只設 skin")
   assert.ok(!/watch\(skin,[^\n]*(dims|ui\.(dpMode|toolbar|bubble))/.test(list), '切外觀的監看不寫回分頁依／分組依／頭像／工具列／底色')
-  assert.ok(list.includes('const setTabDim = v => Object.assign(dims, withTabDim(dims, v))') && list.includes("case 'tabDim': setTabDim(value); break"), '只有使用者自己改分頁依才連帶調分組依')
+  assert.ok(jsSource('ui/pages/list/ads-terms.mjs').includes("export const setTabDim = v => Object.assign(dims, rosterPick(dims, 'tabDim', v))") && list.includes("case 'tabDim': setTabDim(value); break"), '只有使用者自己改分頁依才連帶調分組依')
 })
 
 test('#2077 LINE 下「分組依」不排除被藏起來的分頁依：三個選項都可選；其他外觀分頁依用掉的那個不能按', () => {
