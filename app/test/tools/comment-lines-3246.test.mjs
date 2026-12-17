@@ -5,48 +5,17 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import {
-  COMMENT_BASELINE, COMMENT_BASELINE_GIT, COMMENT_UPDATE_CMD, SKIPPED_PATHS, TOOL_GENERATED, UNSCANNED_EXT, baselineGrowth, commentBaselineText, commentLines,
-  compareComments, countCommentLines, explainWorse, isScannedFile, isToolGenerated, kindOfFile, readCommentBaseline, renamedSince, scanComments, scannedFiles,
+  SKIPPED_PATHS, TOOL_GENERATED, UNSCANNED_EXT, baselineGrowth, changedSince, commentGrowth, commentLines,
+  compareComments, countCommentLines, explainWorse, isScannedFile, isToolGenerated, kindOfFile, renamedSince, scanComments, scannedFiles,
 } from '../../../ci/comment-lines.mjs'
 import { repoRoot } from '../../../build/lib/root.mjs'
-import { resolveBaseRef, existsAt, showAt } from '../helpers/pr-base.mjs'
+import { resolveBaseRef } from '../helpers/pr-base.mjs'
 
-const baseline = readCommentBaseline()
-const current = scanComments()
-
-test('#3246 棘輪（不准增加）：沒有任何檔案的註釋行數比基準多，也沒有帶註釋的新檔案', () => {
-  const { worse } = compareComments(baseline, current)
-  assert.deepEqual(worse, [], `程式裡不再寫註釋：理由寫在 PR 說明與議題，名字取清楚、邏輯拆小；要保留的限制寫成測試。${COMMENT_UPDATE_CMD} 只用在註釋變少的時候，不要拿來放行新增。\n${explainWorse(worse)}`)
-})
-
-test('#3246 棘輪（只准減少）：有檔案的註釋減少了，要把基準更新成新的數字', t => {
-  const { better } = compareComments(baseline, current)
-  if (better.length) t.diagnostic(`註釋變少了，請執行 ${COMMENT_UPDATE_CMD} 更新基準：${better.slice(0, 8).map(b => `${b.file} ${b.allowed}→${b.now}`).join('；')}${better.length > 8 ? `…共 ${better.length} 個檔` : ''}`)
-})
-
-test('#3246 基準檔只准減少：相對 PR base（或本機 origin/main）不准有任何檔案變多、不准加進新檔案', t => {
+test('#4157 棘輪：這張改到的檔，註釋行數不准比合併基底多，也不准有帶註釋的新檔案（改名沿用舊路徑）', t => {
   const { ref, skip } = resolveBaseRef(repoRoot)
   if (skip) { t.skip(skip); return }
-  if (!existsAt(repoRoot, ref, COMMENT_BASELINE_GIT)) { t.skip(`${ref} 上還沒有基準檔（第一次加入）`); return }
-  const base = JSON.parse(showAt(repoRoot, ref, COMMENT_BASELINE_GIT)).files
-  const { grew, added } = baselineGrowth(base, baseline, renamedSince(repoRoot, ref))
-  assert.deepEqual(grew, [], '基準檔只准減少：這些檔案的註釋行數比 base 上的基準多（改名的檔案只能沿用舊路徑的數字，不能因為改名變多），請刪掉新增的註釋，不要改基準')
-  assert.deepEqual(added, [], '基準檔不准新增檔案：新檔案不要有註釋；這些是這張 PR 加進基準的（git 認得出來的改名不算新檔案）')
-})
-
-const trackedByGit = () => new Set(execFileSync('git', ['-c', 'core.quotepath=off', 'ls-files', '-z'], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter(Boolean))
-
-test('#3246 基準檔的形狀：鍵排序固定、數字是正整數、檔案都在版控裡、都在掃描範圍內', () => {
-  const tracked = trackedByGit()
-  const keys = Object.keys(baseline)
-  assert.deepEqual(keys, [...keys].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)), `基準檔的鍵要排序（${COMMENT_UPDATE_CMD} 產生）`)
-  for (const [file, n] of Object.entries(baseline)) {
-    assert.ok(Number.isInteger(n) && n > 0, `${file}：行數要是正整數（0 的檔案不要留在基準裡）`)
-    assert.ok(fs.existsSync(path.join(repoRoot, file)), `${file}：檔案已不存在，請更新基準`)
-    assert.ok(tracked.has(file), `${file}：不在版控裡（本機暫存的檔案不能進基準），請更新基準`)
-    assert.ok(isScannedFile(file), `${file}：不在掃描範圍內，請更新基準`)
-  }
-  assert.equal(fs.readFileSync(COMMENT_BASELINE, 'utf8').replace(/\r\n/g, '\n'), commentBaselineText(baseline), `基準檔格式要和 ${COMMENT_UPDATE_CMD} 產生的一樣`)
+  const { base, worse } = commentGrowth(repoRoot, ref)
+  assert.deepEqual(worse, [], `程式裡不再寫註釋：理由寫在 PR 說明與議題，名字取清楚、邏輯拆小；要保留的限制寫成測試。\n${explainWorse(worse, repoRoot, base)}`)
 })
 
 test('#3246 副檔名不漏：版控裡每一種副檔名，不是有掃，就是明白列在「不掃清單」', () => {
@@ -110,11 +79,12 @@ test('#3264 範圍：被排除的產生檔和登記的範本逐字相同（改�
   for (const p of TOOL_GENERATED) assert.ok(files.some(f => (p.endsWith('/') ? f.startsWith(p) : f === p)), `${p}：版控裡已經沒有這個檔，請從 TOOL_GENERATED 拿掉`)
 })
 
-test('#3246 範圍：基準裡有我們自己寫的 Kotlin，沒有被排除的產生檔', () => {
-  assert.ok((baseline[`${GEN}app/src/main/java/tw/yooliang/asn/AsnBridge.kt`] ?? 0) > 0, 'AsnBridge.kt 的註釋要在基準裡')
-  assert.deepEqual(Object.keys(baseline).filter(isToolGenerated), [], '基準裡不留被排除的產生檔')
-  const ours = Object.keys(baseline).filter(f => f.startsWith(`${GEN}app/src/`) && f.endsWith('.kt'))
-  assert.ok(ours.length >= 10, `自己寫的 Kotlin 應該有十幾個在基準裡，現在 ${ours.length} 個`)
+test('#3246 範圍：我們自己寫的 Kotlin 有掃，被排除的產生檔不掃', () => {
+  const scanned = scannedFiles()
+  assert.ok(scanned.includes(`${GEN}app/src/main/java/tw/yooliang/asn/AsnBridge.kt`), 'AsnBridge.kt 要在掃描範圍裡')
+  assert.deepEqual(scanned.filter(isToolGenerated), [], '掃描範圍裡不留被排除的產生檔')
+  const ours = scanned.filter(f => f.startsWith(`${GEN}app/src/`) && f.endsWith('.kt'))
+  assert.ok(ours.length >= 10, `自己寫的 Kotlin 應該有十幾個在掃描範圍裡，現在 ${ours.length} 個`)
 })
 
 test('#3246 範圍：掃描的是版控裡的程式檔，vendor、node_modules、*.min.js、archive、docs、patches 不掃', () => {
@@ -129,22 +99,6 @@ test('#3246 範圍：掃描的是版控裡的程式檔，vendor、node_modules�
   assert.equal(isScannedFile('README.md'), false)
   assert.ok(scannedFiles().includes('ci/comment-lines.mjs'), '掃描器自己也在範圍內')
   assert.ok(scannedFiles().includes('supabase/functions/relay/index.ts'))
-})
-
-test('#3246 產生基準只算版控裡的檔案：本機還沒加進版控的檔案不進基準，但守門照樣會掃到它', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-comment-3246-git-'))
-  try {
-    const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' })
-    git('init', '-q')
-    fs.writeFileSync(path.join(dir, 'tracked.mjs'), 'const a = 1 // 版控裡的\n')
-    fs.writeFileSync(path.join(dir, 'local.mjs'), 'const b = 2 // 本機暫存的\n')
-    git('add', 'tracked.mjs')
-    assert.deepEqual(scanComments(dir, { trackedOnly: true }), { 'tracked.mjs': 1 })
-    assert.deepEqual(scanComments(dir), { 'local.mjs': 1, 'tracked.mjs': 1 })
-    assert.deepEqual(scannedFiles(dir, { trackedOnly: true }), ['tracked.mjs'])
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true })
-  }
 })
 
 const n = (text, kind) => countCommentLines(text, kind)
@@ -297,12 +251,63 @@ test('#3246 自證 紅燈：新增一行註釋 → 紅（寫出檔案與行）�
     const worse = compareComments({}, { 'ui/a.mjs': 1 }).worse
     assert.deepEqual(worse, [{ file: 'ui/a.mjs', now: 1, allowed: 0, isNew: true }])
     const msg = explainWorse(worse, dir, null)
-    assert.match(msg, /ui\/a\.mjs：現在 1 行有註釋，基準 0 行（新檔案）/)
+    assert.match(msg, /ui\/a\.mjs：現在 1 行有註釋，改之前 0 行（新檔案）/)
     assert.match(msg, /第 2 行：新增的說明/)
     assert.deepEqual(compareComments({ 'ui/a.mjs': 1 }, { 'ui/a.mjs': 1 }), { worse: [], better: [] })
     assert.deepEqual(compareComments({ 'ui/a.mjs': 1 }, { 'ui/a.mjs': 2 }).worse.map(w => w.now), [2])
     assert.deepEqual(compareComments({ 'ui/a.mjs': 2 }, { 'ui/a.mjs': 1 }).better, [{ file: 'ui/a.mjs', allowed: 2, now: 1 }])
     assert.deepEqual(compareComments({ 'ui/a.mjs': 1 }, {}), { worse: [], better: [{ file: 'ui/a.mjs', allowed: 1, now: 0 }] })
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('#4157 自證 跟合併基底逐檔比：加註釋、新檔帶註釋、還沒進版控的新檔、改名又加註釋都紅；刪註釋、原樣改名、主線後來的改動都不算', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-comment-4157-'))
+  try {
+    const git = (...args) => execFileSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8' })
+    const put = (file, text) => fs.writeFileSync(path.join(dir, file), text)
+    const body = Array.from({ length: 20 }, (_, i) => `export const v${i} = ${i}`).join('\n') + '\n'
+    fs.mkdirSync(path.join(dir, 'ui'), { recursive: true })
+    put('ui/a.mjs', `${body}export const w = 1 // 舊的行尾\n`)
+    put('ui/c.mjs', `${body}export const k = 2 // 主線之後會清掉\n`)
+    git('init', '-q', '-b', 'main')
+    git('add', '.')
+    git('commit', '-q', '-m', 'base')
+    git('checkout', '-q', '-b', 'work')
+    const grown = () => commentGrowth(dir, 'main').worse
+    assert.deepEqual(grown(), [])
+
+    put('ui/a.mjs', `${body}export const w = 1 // 舊的行尾\n// 這次加的\n`)
+    assert.deepEqual(grown(), [{ file: 'ui/a.mjs', now: 2, allowed: 1, isNew: false }], '還沒提交的改動也算')
+    git('commit', '-qam', 'add')
+    assert.deepEqual(grown(), [{ file: 'ui/a.mjs', now: 2, allowed: 1, isNew: false }], '提交之後一樣紅')
+
+    put('ui/a.mjs', body)
+    assert.deepEqual(grown(), [], '刪掉註釋：綠')
+    git('commit', '-qam', 'clean')
+
+    put('ui/n.mjs', '// 新檔的說明\nexport const n = 1\n')
+    assert.deepEqual(grown(), [{ file: 'ui/n.mjs', now: 1, allowed: 0, isNew: true }], '還沒進版控的新檔帶註釋：紅')
+    git('add', 'ui/n.mjs')
+    git('commit', '-qm', 'new')
+    assert.deepEqual(grown(), [{ file: 'ui/n.mjs', now: 1, allowed: 0, isNew: true }], '提交的新檔帶註釋：紅')
+    git('rm', '-q', 'ui/n.mjs')
+    git('commit', '-qm', 'drop')
+
+    git('mv', 'ui/c.mjs', 'ui/d.mjs')
+    assert.deepEqual(changedSince(dir, 'main'), [{ file: 'ui/a.mjs', from: 'ui/a.mjs' }, { file: 'ui/d.mjs', from: 'ui/c.mjs' }])
+    assert.deepEqual(grown(), [], '原樣改名：沿用舊路徑的數字，不紅')
+    fs.appendFileSync(path.join(dir, 'ui', 'd.mjs'), '// 搬過去加的\n')
+    assert.deepEqual(grown(), [{ file: 'ui/d.mjs', now: 2, allowed: 1, isNew: false }], '改名又加註釋：紅')
+    git('checkout', '-q', '--', '.')
+    git('reset', '-q', '--hard')
+
+    git('checkout', '-q', 'main')
+    put('ui/c.mjs', body)
+    git('commit', '-qam', 'main cleans c')
+    git('checkout', '-q', 'work')
+    assert.deepEqual(grown(), [], '主線分叉之後清掉的註釋，不算這張加的：跟分叉點比，不跟主線現在的頭比')
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }

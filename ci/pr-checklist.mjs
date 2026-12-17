@@ -1,8 +1,7 @@
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import path from 'node:path'
 import { isMainScript } from '../build/lib/root.mjs'
-import { COMMENT_BASELINE_GIT, commentCountOf, commentLines, isScannedFile, kindOfFile, readCommentBaseline, renamedSince } from './comment-lines.mjs'
+import { commentLines, isScannedFile, kindOfFile, renamedSince } from './comment-lines.mjs'
 import { existsAt, showAt } from '../app/test/helpers/pr-base.mjs'
 
 export const ITEMS = [
@@ -374,7 +373,7 @@ export function changedFiles(base, cwd) {
   return { files, added }
 }
 
-export const STALE_HOW = '怎麼辦：把改到的那幾行附近（同一個差異區塊，含上下 3 行）的註釋一條一條看過（能不能安全刪、裡面的資訊要不要搬走），全部刪光；該保留的理由寫進 PR 說明或議題，限制寫成測試。刪完把基準檔那個檔的數字手改成現在的行數（刪光就拿掉那一筆，不要整批 --update），再在 PR 說明勾「改到的檔有舊註釋要核查嗎」，寫核查了哪幾處、刪了幾行、搬去哪裡。'
+export const STALE_HOW = '怎麼辦：把改到的那幾行附近（同一個差異區塊，含上下 3 行）的註釋一條一條看過（能不能安全刪、裡面的資訊要不要搬走），全部刪光；該保留的理由寫進 PR 說明或議題，限制寫成測試。刪完在 PR 說明勾「改到的檔有舊註釋要核查嗎」，寫核查了哪幾處、刪了幾行、搬去哪裡。'
 
 const rangeOf = (start, count) => {
   const s = Number(start)
@@ -396,13 +395,11 @@ export const commentsWithin = (text, kind, ranges) => commentLines(text, kind).f
 
 const lineList = rows => rows.slice(0, 5).map(r => r.line).join('、') + (rows.length > 5 ? ` 等 ${rows.length} 行` : '')
 
-export function staleCommentCheck({ files = [], body = '', pack = false, baseBaseline, headBaseline = {}, counts = {}, near = {} } = {}) {
-  if (!baseBaseline) return { required: false, ok: true, skipped: true, stale: [], problems: [], why: '' }
+export function staleCommentCheck({ files = [], body = '', pack = false, near } = {}) {
+  if (!near) return { required: false, ok: true, skipped: true, stale: [], problems: [], why: '' }
   const seen = files.filter(file => near[file])
   const had = seen.filter(file => near[file].was.length > 0)
   const left = seen.filter(file => near[file].now.length > 0)
-  const unsynced = had.filter(file => !left.includes(file) && (headBaseline[file] ?? 0) > (counts[file] ?? 0))
-  const grew = files.filter(file => (headBaseline[file] ?? 0) > (baseBaseline[file] ?? 0))
   const problems = []
   if (had.length && !pack) {
     const item = parseChecklist(body, [STALE_ITEM])[0]
@@ -415,15 +412,7 @@ export function staleCommentCheck({ files = [], body = '', pack = false, baseBas
     const detail = left.slice(0, 5).map(file => `${file}（第 ${lineList(near[file].now)} 行）`).join('、')
     problems.push(`這張 PR 改到的那幾行附近，還有註釋沒清掉：${detail}${left.length > 5 ? ` 等 ${left.length} 個檔` : ''}。${STALE_HOW}`)
   }
-  if (unsynced.length) {
-    const detail = unsynced.slice(0, 5).map(file => `${file}（現在 ${counts[file] ?? 0} 行有註釋，基準檔還記 ${headBaseline[file]} 行）`).join('、')
-    problems.push(`附近的註釋清掉了，但基準檔沒同步：${detail}。${STALE_HOW}`)
-  }
-  if (grew.length) {
-    const detail = grew.slice(0, 5).map(file => `${file}（${baseBaseline[file] ?? 0} 增為 ${headBaseline[file]}）`).join('、')
-    problems.push(`基準檔的數字只准減少，這張 PR 改到的檔有增加：${detail}。`)
-  }
-  const done = pack ? `合併包只有合併提交，附近原本的舊註釋由各成員 PR 核查過，這裡不再要求第六項；仍清掉的註釋、基準檔同步與數字增加照查`
+  const done = pack ? `合併包只有合併提交，附近原本的舊註釋由各成員 PR 核查過，這裡不再要求第六項；附近還沒清掉的註釋照查`
     : `核查 ${had.length} 個檔（${had.slice(0, 5).join('、')}${had.length > 5 ? ` 等 ${had.length} 個` : ''}），改到的行附近註釋都已清光；核查內容合不合理由簽核的人看`
   return { required: had.length > 0 || problems.length > 0, ok: problems.length === 0, stale: had, problems, why: problems.length ? problems.join(' ') : done }
 }
@@ -437,16 +426,9 @@ export function isPurePack(base, headRef, cwd = process.cwd(), tip = 'HEAD') {
 
 export function staleCommentInput(base, files, cwd = process.cwd()) {
   const mergeBase = git(['merge-base', base, 'HEAD'], cwd).trim()
-  const baseBaseline = existsAt(cwd, mergeBase, COMMENT_BASELINE_GIT) ? JSON.parse(showAt(cwd, mergeBase, COMMENT_BASELINE_GIT)).files : null
-  const headFile = path.join(cwd, COMMENT_BASELINE_GIT)
-  const headBaseline = fs.existsSync(headFile) ? readCommentBaseline(headFile) : {}
   const renames = renamedSince(cwd, mergeBase)
-  if (baseBaseline) for (const [file, from] of renames) if (!(file in baseBaseline) && from in baseBaseline) baseBaseline[file] = baseBaseline[from]
-  const counts = {}
   const near = {}
   for (const file of files) {
-    const n = commentCountOf(file, cwd)
-    if (n !== null) counts[file] = n
     const from = renames.get(file) ?? file
     if (!isScannedFile(file) || !existsAt(cwd, mergeBase, from) || !existsAt(cwd, 'HEAD', file)) continue
     const ranges = hunkRanges(git(['diff', '-U3', '-M', '--no-color', '--no-ext-diff', mergeBase, 'HEAD', '--', ...new Set([from, file])], cwd))
@@ -455,7 +437,7 @@ export function staleCommentInput(base, files, cwd = process.cwd()) {
       now: commentsWithin(showAt(cwd, 'HEAD', file), kindOfFile(file), ranges.after),
     }
   }
-  return { baseBaseline, headBaseline, counts, near }
+  return { near }
 }
 
 export function historyLines(ref, { format = '%s', cwd } = {}) {
@@ -481,7 +463,7 @@ function main() {
   try {
     comments = staleCommentInput(base, files)
   } catch (e) {
-    missing.push(`取不到舊註釋的基準資料（${String(e.message).split('\n')[0]}）`)
+    missing.push(`取不到改到的行附近的舊註釋（${String(e.message).split('\n')[0]}）`)
   }
   let pack = false
   try {
