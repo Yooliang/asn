@@ -20,6 +20,8 @@ import {
 } from '../../lib/roster/ctabs.mjs'
 import { termIdOf } from '../../lib/term/term-chat.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
+import { playUpdateSummary } from '../../lib/update/play-update.mjs'
+import { NARROW_VIEW_BASE, VIEW_BASE } from '../../lib/core/core.mjs'
 import { authApi, cliLoginApi, invoke, linkApi, makeAccountsApi, mobileAccountApi, PHONE_ACCOUNT_CMDS, voiceApi } from '../../lib/core/tauri.mjs'
 import { accountSwitchApi } from './ops-transport.mjs'
 import { acctRowRun } from '../../lib/mobile/mobile-acct.mjs'
@@ -49,7 +51,7 @@ import {
   autoCheck, autostart, chatPins, closeTo, devPrefs, frame, info, meStore, notifyPrefs, savedMe, showNowPlaying, skin, trayOk
 } from './startup-prefs.mjs'
 import {
-  asnLastMap, asnMap, cloudOnline, conn, core, dims, friends,friendsAct, hub, launchUnseen, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, nodeFacts, nodeNames, nodeOrder, pane, rosterReady,
+  asnLastMap, asnMap, cloudOnline, conn, core, dims, friends,friendsAct, hub, launchUnseen, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, narrowSheetGate, nodeFacts, nodeNames, nodeOrder, pane, rosterReady,
   tabFriend, ui, win
 } from './core-roster.mjs'
 import {
@@ -70,7 +72,7 @@ const dragState = () => {
   return { drag, drop, clear: () => { drag.value = ''; drop.over = ''; drop.after = false } }
 }
 
-export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPinned, shown, selfHasUpload, avMenu }) {
+export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPinned, shown, selfHasUpload, avMenu, playView }) {
     const catSub = key => catSummary(key, {
       devices: visibleRows(deviceTree.value),
       hasUpload: selfHasUpload.value, nowPlayingOn: showNowPlaying.value, accountCount: rosterAccountCount(rosterView(accounts.state.roster), accounts.state.list.length + accounts.state.grok.length + (accounts.state.codex ? 1 : 0)), accountCurrent: accounts.state.current?.email ?? '',
@@ -78,20 +80,14 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       notify: notifyPrefs.value, voiceEnabled: isPhone || ttsVoices.value.enabled, ttsAuto: (isPhone ? phoneVoice.cfg() : voiceCfg).tts_auto, sttLang: (isPhone ? phoneVoice.cfg() : voiceCfg).stt_lang,
       closeTo: closeTo.value, trayOk: trayOk.value, autostartSupported: autostart.supported, autostartOn: autostart.on,
       maxPerHour: launchPrefs.maxPerHour, cwdCount: launchPrefs.cwdAllow.length, autoCheck: autoCheck.value, version: info.version,
-    }, { narrow: isNarrow({ mode: ui.mode, width: win.width }) })
+      updateText: playUpdateSummary(playView.value),
+    }, { narrow: isNarrow({ mode: ui.mode, width: win.width }), mobile: isPhone && key === 'update' })
     const view = computed(() => (ui.tabs.length ? 'chat' : 'home'))
-    // 窄視窗（#1192）：兩個窗格放不下就一次只顯示一個。從名單開對話、群組、設定、終端時（每個 openChatTab 之後）叫 enterChatPane（core-roster.mjs）切到右邊；
-    // 不監看 ui.tabs／ui.active：終端消失自動關分頁也會改到它們，使用者在名單看到一半會被切走。按「返回名單」回名單
     const paneOnly = computed(() => narrowShell({ mode: ui.mode, width: win.width, active: ui.active, hasTabs: ui.tabs.length > 0, showList: pane.showList }).column)
-    // 並排但右邊放不下展開的大頭貼欄時，自動收起（不改存檔的設定）
     const sideFolded = computed(() => ui.collapsed === true || autoFoldSide({ mode: ui.mode, width: win.width }))
     const sideLocked = computed(() => sideAutoFolded({ mode: ui.mode, width: win.width, collapsed: ui.collapsed }))
-    // 自動收起鎖定時不改 ui.collapsed（鈕已反灰，這裡再擋一次，鍵盤或程式觸發也一樣）
     const toggleDp = () => { if (sideLocked.value) return; ui.collapsed = toggleCollapsed(ui.collapsed) }
-    // 返回名單：窄版推過的那一筆瀏覽記錄退掉才切（系統返回鍵也走同一條）；沒推過就直接切。規則在 lib/roster/narrow-back.mjs
     const backToList = () => narrowBack.back()
-    // 四個大分頁（階段 3a，#3181）：窄版的對話頁上方也有這一排（和手機一樣在最上面），在那裡點哪一個，除了換分頁，還要回到名單，
-    // 不然名單窗格被隱藏，點了看不到變化。並排或名單在前時，點分頁就只是換分頁（和以前一樣）
     const fourthViewing = computed(() => narrowFourthSt.viewing && paneOnly.value === 'list')
     const fourthLabel = computed(() => (paneOnly.value === '' ? null : narrowFourthLabel(narrowFourthSt.fourth, narrowSetSt)))
     const fourthHead = computed(() => narrowPageHead(narrowFourthSt.fourth?.page, { devices: deviceTree.value, hiddenTag: DEVICE_TEXT.hiddenTag }))
@@ -106,6 +102,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     })
     watch(() => ui.active, chatTab.remember, { immediate: true })
     watch(paneOnly, chatTab.columnChanged)
+    watch(paneOnly, only => core.setViewBase(only !== '' ? NARROW_VIEW_BASE : VIEW_BASE), { immediate: true })
     watch(() => chatTab.target(), () => void chatTab.arrive())
     window.addEventListener('focus', () => void chatTab.arrive())
     const chatHint = computed(() => chatTabHint({ last: lastChat.value, rosterReady: rosterReady.value, offline: conn.value === 'off', rooms: hub.st }))
@@ -129,6 +126,8 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       now: () => narrowSaveTab(chatTab.showing(), topOf(tab.value)),
       save: navTab => void patchWithFallback(meStore, { navTab }, { ...savedMe, navTab }).catch(e => console.warn('大分頁沒存起來', e)),
     })
+    narrowBack.useTabs({ top: () => topOf(tab.value), goHome: () => goTop('partners'), others: narrowSheetGate })
+    watch(() => [paneOnly.value, topOf(tab.value)], narrowBack.syncTab, { immediate: true })
     const fourthTick = setInterval(() => narrowFourth.check(), FOURTH_CHECK_MS)
     const fourthVisible = () => { if (document.visibilityState === 'visible') narrowFourth.check() }
     document.addEventListener('visibilitychange', fourthVisible)

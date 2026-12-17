@@ -1,6 +1,6 @@
 import { TEXT as KNOWN, groupFp, createForgetConfirm, isBlockedPeer, isForgottenDevice } from '../device/known-peers.mjs'
 import { KNOWN_PEER_FAILED_TEXT } from '../notice/plain-errors.mjs'
-import { FpMark, deskFpMark } from '../device/fp-mark.mjs'
+import { FpMark, deskFpMark, phoneFpMark } from '../device/fp-mark.mjs'
 import { AsnDialog } from '../core/dialog.mjs'
 import { NAME_MAX, deviceNameError, joinKnown, removedDevices, shortFp } from '../device/device-known.mjs'
 import { TEXT as PHONE_KNOWN_TEXT } from '../mobile/mobile-known-peers.mjs'
@@ -56,6 +56,7 @@ import { DESK_RELOGIN_TEXT } from '../account/relogin-flow.mjs'
 import { localReloginRowOf } from '../account/auth-entry.mjs'
 import { installPanelProps } from '../launch/agent-install.mjs'
 import { AGENT_INSTALL_UI } from '../core/flags.mjs'
+import { useRemoteGuide } from '../device/remote-guide.mjs'
 import { QUOTA_TEXT, accountMenuItems, shareConfirmOf, shareKey } from '../account/quota-readers.mjs'
 import { TEXT as TM } from '../tasks/task-manager.mjs'
 import { TaskTree } from '../tasks/task-tree-view.mjs'
@@ -74,7 +75,7 @@ export const SETTING_OPS = [
 export const SettingsPanel = {
   components: { ...UI_KIT, AsnAvatarStylePage, AsnAboutPanel,AsnNotifyPanel, AsnVoicePanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnProfilePanel, NarrowProfile, AsnDeviceList, AsnAccountList, AsnAccountCard, AsnAccountAction, AsnRemoteCliBox, AsnRemoteLoginRows, AsnDeviceDetail, AsnDeviceReplace, AsnPeerBlocked, AsnPeerFingerprint, AsnPeerForgotten, AsnForgetConfirm, AsnDialog, LoginPanel, LogoutPanel, OtherAccountAutoPanel, NoticePrefsPanel, AsnAddDevice, FpMark, TaskTree, AsnAdvancedSettings, AsnAuthEntry, AsnToggle, AsnSettingSection, AsnSettingRow, AsnSelect, AsnText },
   props: { title: { type: String, default: '' }, st: { type: Object, required: true }, catKey: { type: String, required: true }, meAv: { type: String, default: '' }, dev: { type: String, default: '' }, askRemove: { type: Boolean, default: false }, layout: { type: String, default: ATTRS_DESKTOP.layout }, deviceStack: { type: Boolean, default: false }, phone: { type: Boolean, default: false }, profileApi: { type: Object, default: null }, accountAuth: { type: Object, default: null }, usageBar: { type: Boolean, default: null }, installUi: { type: Boolean, default: AGENT_INSTALL_UI }, deviceUpdate: { type: Object, default: null }, avatarOf: { type: Function, default: null }, cloudClaim: { type: Object, default: null }, remoteCli: { type: Object, default: null }, screen: { type: Object, default: null }, cloudKey: { type: Function, default: null }, peerVerify: { type: Object, default: null } },
-  emits: ['act', 'avatar-file', 'usage-bar', 'dev', 'device-update', 'buddy'],
+  emits: ['act', 'avatar-file', 'usage-bar', 'dev', 'device-update', 'buddy', 'launch'],
   setup(props, { emit }) {
     const { ref, reactive, toRefs, computed, watch, onMounted, onBeforeUnmount } = globalThis.Vue
     const cat = computed(() => (props.catKey === 'cloud' ? 'devices' : normalizeCatKey(props.catKey)))
@@ -291,7 +292,7 @@ export const SettingsPanel = {
       return fail.why === KNOWN_PEER_FAILED_TEXT ? KNOWN.forgetFailed(row.label) : fail.why
     })
     const blockedKey = key => isBlockedPeer(joined.value.byNode[key])
-    const deskRowFp = d => (d.phone && !d.self ? deskFpMark(joined.value.byNode[d.key], joined.value.byNode[d.key] && shortFp(joined.value.byNode[d.key].fingerprint)) : null)
+    const deskRowFp = d => (d.phone && !d.self ? deskFpMark(joined.value.byNode[d.key], joined.value.byNode[d.key] && shortFp(joined.value.byNode[d.key].fingerprint)) : !d.self && props.peerVerify ? phoneFpMark(props.peerVerify.knownOf(d.key)) : null)
     const deskRowBlocked = d => blockedKey(d.key)
     const deviceFp = computed(() => (curDev.value?.self && props.st.known && props.st.known.ownFp ? groupFp(props.st.known.ownFp) : curKnown.value ? groupFp(curKnown.value.fingerprint) : ''))
     const detailLayout = computed(() => (panelLayout.value === 'stack' || props.deviceStack ? 'stack' : 'split'))
@@ -313,7 +314,8 @@ export const SettingsPanel = {
     const installPanel = computed(() => (props.installUi ? installPanelProps(props.st.install) : null))
     const { lay: windowLay } = useLayout(props)
     const closeOptions = CLOSE_CHOICES.map(value => ({ value, label: CLOSE_LABEL[value] }))
-    return { installPanel, renameFailOf, ADD_TEXT, add, addSt, askRevoke, revocable, revokeNow, startAdd, pairCloud, addCloud, addPc, addCancel, openVendors, keepOpen, panelLayout, detailLayout, deviceHead, peerBlockedLayout, renameTexts, PHONE_KNOWN_TEXT, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, curForgotten, blockedKey, knownReadError, retryKnown, forgetFailLine, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, deskFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, phoneKnown, forgetBox, forget, gripKey, rowLine,
+    const remoteGuide = useRemoteGuide({ dev: () => curDev.value, flow: () => props.remoteCli, installUi: () => props.installUi, unread: () => Boolean(props.st.rosterUnread), act, launch: v => emit('launch', v) })
+    return { remoteGuide, installPanel, renameFailOf, ADD_TEXT, add, addSt, askRevoke, revocable, revokeNow, startAdd, pairCloud, addCloud, addPc, addCancel, openVendors, keepOpen, panelLayout, detailLayout, deviceHead, peerBlockedLayout, renameTexts, PHONE_KNOWN_TEXT, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, curForgotten, blockedKey, knownReadError, retryKnown, forgetFailLine, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, deskFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, phoneKnown, forgetBox, forget, gripKey, rowLine,
       accountLayout, QUOTA_TEXT, shareKey, mmEmail, mmKey, mmOpen, addMinimax, devRows, cloudSlotOf, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, loginLostOf, loginNotices, reloginHere, reloginAttrs, askLocalRelogin, localReloginRowOf, busyNow, pressDev,
       act, profileLayout, updateList, updateLayout, notifyList, notifyLayout, notifyValues, notifyToggle, voiceList, voiceLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerHelp, termServerStateLine, termFetchLine, TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote,
       rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, gripDown, gripMove, gripUp, gripCancel, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
@@ -344,7 +346,7 @@ export const SettingsPanel = {
               <small v-else-if="!st.accounts.current">這台電腦目前沒有 Claude 登入。</small>
             </template>
             <small v-if="st.accounts.autoNote" role="status">{{ st.accounts.autoNote }}</small>
-            <small v-if="st.accounts.msg" role="status">{{ st.accounts.msg }}</small>
+            <asn-status v-if="st.accounts.msg" :kind="st.accounts.msgKind" :text="st.accounts.msg"></asn-status>
           </div>
           <asn-account-list v-if="st.myAccounts" :layout="accountLayout" :title="st.myAccounts.title" :empty="st.myAccounts.empty || ''" :notices="loginNotices" :vendors="st.myAccounts.vendors" :pairable="Boolean(cloudClaim)" :device-count="devs.length" adds-device @add="addCloud" @add-pc="addPc" :open-vendors="openVendors" @open-change="keepOpen">
                 <template #card="{ vendor: v, acct: a }">
@@ -451,7 +453,7 @@ export const SettingsPanel = {
             <asn-status v-if="forgetFailLine" kind="fail" :text="forgetFailLine"></asn-status>
             <asn-status v-if="knownReadError" kind="unreadable" :text="knownReadError" retry @retry="retryKnown"></asn-status>
           </template>
-          <asn-device-detail v-else :layout="detailLayout" :head="deviceHead" :dev="curDev" :known="phoneKnown || curKnown" :known-error="peerVerify ? peerVerify.kp.listError : ''" :note="peerVerify ? peerVerify.ownNote() : ''" :device-fp="deskFp" :asn-update="deviceUpdate" :avatar-of="avatarOf" @asn-update="$emit('device-update')" @buddy="$emit('buddy', $event)" :known-st="phone ? null : st.known" :quota="st.quotaReaders" :quota-text="QUOTA_TEXT" :accounts="st.accounts" :pane="view === 'tasks' && !st.taskMgr ? 'info' : view" @pane="setView" :ask-remove="askRemove" :revocable="revocable" :ask-revoke="askRevoke" :revoke-busy="Boolean(addSt && addSt.busy)" :revoke-note="(addSt && addSt.listMsg) || ''" :revoke-kind="(addSt && addSt.listKind) || 'fail'" @revoke-ask="askRevoke = true" @revoke-no="askRevoke = false" @revoke-yes="revokeNow"
+          <asn-device-detail v-else :layout="detailLayout" :head="deviceHead" :dev="curDev" :guided="remoteGuide.on" :known="phoneKnown || curKnown" :known-error="peerVerify ? peerVerify.kp.listError : ''" :note="peerVerify ? peerVerify.ownNote() : ''" :device-fp="deskFp" :asn-update="deviceUpdate" :avatar-of="avatarOf" @asn-update="$emit('device-update')" @buddy="$emit('buddy', $event)" :known-st="phone ? null : st.known" :quota="st.quotaReaders" :quota-text="QUOTA_TEXT" :accounts="st.accounts" :pane="view === 'tasks' && !st.taskMgr ? 'info' : view" @pane="setView" :ask-remove="askRemove" :revocable="revocable" :ask-revoke="askRevoke" :revoke-busy="Boolean(addSt && addSt.busy)" :revoke-note="(addSt && addSt.listMsg) || ''" :revoke-kind="(addSt && addSt.listKind) || 'fail'" @revoke-ask="askRevoke = true" @revoke-no="askRevoke = false" @revoke-yes="revokeNow"
             :renaming="renaming" v-model:name-model="renameText" :name-hint="renameErr" :rename-texts="renameTexts" :name-busy="Boolean(st.known && st.known.busy)" :extra-tabs="!phone && curDev.self && Boolean(st.taskMgr)" :rename-fail="renameFailOf(curDev)" :error="(st.known && st.known.error) || ''" v-model:mm-open-model="mmOpen" v-model:mm-email-model="mmEmail" v-model:mm-key-model="mmKey"
             @back="backToList" @act="act" @rename-start="renameStart" @rename-save="renameSave" @rename-cancel="renameCancel" @show-back="act('device-show', curDev.key)" @remove-ask="askRemove = true" @remove-yes="removeNow" @remove-no="askRemove = false" @mm-add="addMinimax">
             <template #before>
@@ -494,7 +496,7 @@ export const SettingsPanel = {
             </template>
             <template #auth-new="{ dev }"><asn-auth-entry kind="new" :dev="dev" :api="accountAuth"></asn-auth-entry></template>
             <template #auth-row="{ dev, account }"><asn-auth-entry kind="row" :dev="dev" :account="account" :api="accountAuth" @authorize="askLocalRelogin"></asn-auth-entry><asn-account-action v-if="reloginHere(dev.key) && localReloginRowOf(dev, account)" v-bind="reloginAttrs(dev.label)" @yes="act('relogin-yes')" @no="act('relogin-no')" @close="act('relogin-close')"></asn-account-action></template>
-            <template #after><asn-remote-cli-box v-if="remoteCli" :flow="remoteCli" :dev="curDev" :install-ui="installUi"></asn-remote-cli-box></template>
+            <template #after><asn-remote-cli-box v-if="remoteCli" :flow="remoteCli" :dev="curDev" :install-ui="installUi" :guide="remoteGuide" :relogin-box="remoteGuide.device && reloginHere(curDev.key) && st.relogin.kind === 'remote' ? reloginAttrs(curDev.label) : null" @relogin-yes="act('relogin-yes')" @relogin-no="act('relogin-no')" @relogin-close="act('relogin-close')"></asn-remote-cli-box></template>
           </asn-device-detail>
         </div>
       </template>

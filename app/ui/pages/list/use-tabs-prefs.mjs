@@ -1,7 +1,6 @@
-// list.js 的「分頁、廣告、名單搜尋、大頭貼、設定開關」（#2479 清債，只搬不改）：setup() 的前一段，原本在 list.js 第 186～315 行（tab～panelGuide）。
-// 組合函式：主檔的 setup() 依原順序呼叫；不 import list.js（互相 import 載入會卡住），需要的東西從前面的檔案 import。
 import { chatListRows, chatRowsUnread, filterChatRows, lastTrafficAt } from '../../lib/roster/recent.mjs'
 import { withUnreadGroup } from '../../lib/roster/unread-group.mjs'
+import { placeGroups } from '../../lib/roster/dims.mjs'
 import { lastWords } from '../../lib/mobile/mobile.mjs'
 import { isMergedAway } from '../../lib/notice/notice.mjs'
 import { AD_MS, FIXED_TABS, topOf, goAd, moreUnread, nextAd, normalizeTab, openAdWith, prevAd } from '../../lib/roster/tabs.mjs'
@@ -106,7 +105,7 @@ export function useTabsPrefs() {
     const onlyView = ref('')
     const onlyOptions = computed(() => (isNarrow({ mode: ui.mode, width: win.width }) ? onlyViewOptions(dims.tabDim, dev.value.all) : []))
     watch(onlyOptions, opts => { onlyView.value = keepOnlyView(onlyView.value, opts) })
-    const partnerGroups = computed(() => ((isDevice.value || isNarrow({ mode: ui.mode, width: win.width })) ? withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value), chatAll.value, normalizeSearchQuery(query.value), id => lastWords(core.viewOf(id) ?? [])) : []))
+    const partnerGroups = computed(() => ((isDevice.value || isNarrow({ mode: ui.mode, width: win.width })) ? placeGroups(withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value), chatAll.value, normalizeSearchQuery(query.value), id => lastWords(core.viewOf(id) ?? [])), dims.groupOrder) : []))
     const onlyLabel = computed(() => onlyOptions.value.find(o => o.value && o.value === onlyView.value)?.label ?? '')
     const emptyText = computed(() => (normalizeSearchQuery(query.value) ? searchEmptyText(onlyLabel.value) : conn.value === 'off' ? ROSTER_LOAD_FAIL_TEXT : conn.value !== 'on' ? ROSTER_CONNECTING_TEXT : onlyLabel.value ? onlyEmptyText(onlyLabel.value) : '這一頁目前沒有視窗。'))
     const openAd = a => openAdWith(a, url => void linkApi.openUrl(url))

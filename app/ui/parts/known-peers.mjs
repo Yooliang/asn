@@ -1,4 +1,4 @@
-import { AsnButton, AsnActions, AsnStatus } from '../lib/core/ui-kit.mjs'
+import { AsnButton, AsnActions, AsnStatus, AsnNote } from '../lib/core/ui-kit.mjs'
 import { AsnDialog } from '../lib/core/dialog.mjs'
 import { FpMark, phoneFpMark } from '../lib/device/fp-mark.mjs'
 import { useStack } from './layout.mjs'
@@ -38,7 +38,7 @@ export const AsnPeerBlocked = {
 
 export const AsnPeerFingerprint = {
   name: 'AsnPeerFingerprint',
-  components: { FpMark, AsnButton },
+  components: { FpMark, AsnButton, AsnNote },
   props: {
     known: { type: Object, required: true },
     caps: { type: Object, default: () => ({}) },
@@ -100,8 +100,8 @@ export const AsnPeerVerify = {
         <template v-if="fs.phase === 'wait'">
           <span class="m-fps-spin" aria-hidden="true"></span>
           <p class="m-note m-peer-body m-fps-msg" role="status">{{ showTexts.wait }}</p>
-          <p class="m-fps-sub" v-if="fs.note" role="status">{{ fs.note }}</p>
-          <p class="m-fps-sub">{{ showTexts.waitNote }}</p>
+          <asn-note v-if="fs.note">{{ fs.note }}</asn-note>
+          <asn-note>{{ showTexts.waitNote }}</asn-note>
           <asn-button class="m-ops-cancel" @click="$emit('fp-end')">{{ showTexts.cancel }}</asn-button>
         </template>
         <template v-else-if="fs.phase === 'shown'">
