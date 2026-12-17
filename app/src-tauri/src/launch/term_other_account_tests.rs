@@ -413,3 +413,29 @@ fn 視窗版共用的判斷按失敗_通知寫沒有繼續_紀錄寫沒有按完
     assert!(!notices[0].continued);
     assert!(lines.borrow().iter().any(|l| l.contains("沒有按完")), "{:?}", lines.borrow());
 }
+
+#[test]
+fn 無頭版讀到權限框_提示表有它_手機要傳的請求本文與選項都有() {
+    let _queue = queue_guard();
+    use super::super::super::account_watch::HeadlessWatch;
+    let rig = permission_rig();
+    let quiet = |_: u64, _: &str| {};
+    let mut watch = HeadlessWatch::default();
+    watch.tick(&rig.svc, 1_000_000, false, None, &quiet);
+    let shown = crate::launch::term::partner_notices();
+    assert_eq!(shown.iter().filter(|n| n.code == "permission").count(), 1, "{shown:?}");
+    let offer = rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).unwrap();
+    let body = crate::perm_remote::offer_body(&offer);
+    assert!(body["prompt_text"].as_str().unwrap().contains("mkdir c1dir"), "{body}");
+    assert!(body["options"].as_array().is_some_and(|o| o.len() >= 2), "{body}");
+
+    crate::launch::screen_watch::set_user_off(true);
+    watch.tick(&rig.svc, 1_060_000, false, None, &quiet);
+    crate::launch::screen_watch::set_user_off(false);
+    assert!(crate::launch::term::partner_notices().is_empty(), "關著「選項框傳到手機」就清空，已發的請求會被撤回");
+
+    watch.tick(&rig.svc, 1_120_000, false, None, &quiet);
+    *rig.runner.inner.screen.borrow_mut() = SESSION_SCREEN.into();
+    watch.tick(&rig.svc, 1_180_000, false, None, &quiet);
+    assert!(crate::launch::term::partner_notices().is_empty(), "畫面回到正常，提示表跟著清掉");
+}

@@ -190,6 +190,7 @@ pub struct Config {
     pub view_gate: Option<fn(&std::path::Path) -> bool>,
     /// 無視窗版看畫面輪詢的叫醒鈴：後台敲這台的看畫面門鈴時叫它。沒有輪詢就是 None
     pub view_wake: Option<std::sync::Arc<tokio::sync::Notify>>,
+    pub perm_wake: Option<std::sync::Arc<tokio::sync::Notify>>,
 }
 
 impl Config {
@@ -249,6 +250,7 @@ impl Config {
             engines: engines.spec,
             view_gate: None,
             view_wake: None,
+            perm_wake: None,
             engines_pi_added: engines.pi_added,
             engine_env: std::env::vars().collect(),
             agents_file: if cfg!(test) { work_dir_agents } else { crate::envc::get_os("ASN_AGENTS_FILE").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| crate::identity::relay_home().join("agents.json")) },

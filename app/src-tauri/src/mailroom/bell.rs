@@ -181,12 +181,20 @@ pub fn parse_incoming(text: &str, topic: &str) -> Incoming {
 
 /// 這一聲要不要叫醒看畫面的輪詢（無視窗版的橋用；和電腦版同一張分流表 [`ring_actions`]）
 pub fn wake_view(ring: &Ring, wake: &tokio::sync::Notify) {
+    wake_on(ring, wake, |a| matches!(a, BellAction::WakeView));
+}
+
+pub fn wake_perm(ring: &Ring, wake: &tokio::sync::Notify) {
+    wake_on(ring, wake, |a| matches!(a, BellAction::WakePerm));
+}
+
+fn wake_on(ring: &Ring, wake: &tokio::sync::Notify, want: fn(&BellAction) -> bool) {
     #[cfg(desktop)]
-    if ring_actions(ring).iter().any(|a| matches!(a, BellAction::WakeView)) {
+    if ring_actions(ring).iter().any(want) {
         wake.notify_one();
     }
     #[cfg(not(desktop))]
-    let _ = (ring, wake);
+    let _ = (ring, wake, want);
 }
 
 /// 長駐：每次門鈴／入群成功呼叫 on_ring。永不返回（由呼叫端放進背景任務）。

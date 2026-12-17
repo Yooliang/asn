@@ -180,3 +180,22 @@ fn 提示的記錄與發布只有一份_讀畫面的監看都經過它() {
     let notices = include_str!("../launch/term/notices.rs");
     assert_eq!(notices.matches("PARTNER_NOTICES.lock()").count(), 3, "只有發布、清除、讀取三處碰提示表");
 }
+
+#[test]
+fn 無頭版也接上選項框傳到手機_登記能力_叫醒鈴_輪詢_監看都在() {
+    let head = crate::settings::src_scan::prod_source(include_str!("../headless.rs"));
+    assert_eq!(head.matches("set_caps_source(crate::perm_remote::ASK_SERVE_CAP, Arc::new(crate::perm_remote::serve_caps))").count(), 1);
+    assert!(head.contains("perm_remote::run_poller("));
+    assert!(head.contains("cfg.perm_wake = perm_wake_for(&o);") && head.contains("perm_wake.and_then(|wake| start_perm("));
+    assert!(!head.contains("ASK_SHOW_CAP"), "看的那一端不是無視窗版");
+    let watch = include_str!("../launch/term/account_watch.rs");
+    assert!(watch.contains("super::notices::record_notice(") && watch.contains("super::notices::publish_notices(") && watch.contains("super::notices::clear_published("));
+    let run = include_str!("../bridge/mod/start_run.rs");
+    assert!(run.contains("crate::bell::wake_perm(ring, p)"));
+}
+
+#[test]
+fn 無視窗版的開關是遠端管理加選項框那一項_任一個關就不傳() {
+    let head = crate::settings::src_scan::prod_source(include_str!("../headless.rs"));
+    assert!(head.contains("perm_phone_off || !crate::bridge::remote_management_on(&dir)"));
+}
