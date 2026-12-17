@@ -235,14 +235,11 @@ pub fn partner_permission_choose(terms: &LiveTerms, partner: &PartnerId, hash: &
     terms.permission_choose_with(partner, hash, n, terms.live_session_of(partner))
 }
 
-/// 本機畫面的命令用：開關關著或沒有提示就是空的。不讀畫面，只回背景工作判斷好的結果
 #[cfg(feature = "gui")]
 pub fn partner_notices() -> Vec<PartnerNotice> {
     PARTNER_NOTICES.lock().map(|g| g.clone()).unwrap_or_default()
 }
 
-/// 讀畫面這次實際有沒有在跑：環境/平台預設開，且使用者沒在設定頁關掉。
-/// 非 Windows 沒設 ASN_SCREEN_WATCH=1 就是沒跑，就算設定頁的開關顯示開著
 #[cfg(feature = "gui")]
 pub fn screen_watch_active() -> bool {
     super::screen_watch::require_enabled(crate::flags::switch_raw(super::screen_watch::ENV_SCREEN_WATCH).as_deref()).is_ok()

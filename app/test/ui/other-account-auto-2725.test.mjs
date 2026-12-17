@@ -1,9 +1,7 @@
-// #2725 ②：換帳號後自動選繼續。畫面開關的行為（讀不到不假裝知道、存不成不停在看起來存好的樣子），
-// 以及只在電腦版（gui）編譯、Rust 測試碰不到的監看接線（讀原始碼守）。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { srcModule } from '../helpers/rs-module.mjs'
-import { otherAccountAutoState } from '../../ui/lib/settings/other-account-auto.mjs'
+import { OTHER_ACCOUNT_AUTO_NOTE, otherAccountAutoState } from '../../ui/lib/settings/other-account-auto.mjs'
 
 const ref = value => ({ value })
 const text = e => e.message
@@ -13,6 +11,15 @@ const fake = ({ get = true, set = on => on } = {}) => {
   return { calls, getOtherAccountAuto: () => answer(get), setOtherAccountAuto: on => { calls.push(on); return answer(set(on)) } }
 }
 const clicked = state => !(state.on.value === true)
+
+test('#2725 說明字：講清適用範圍，Linux 要開在 ASN 自己的終端裡，不寫畫面監看與環境變數名', () => {
+  assert.ok(OTHER_ACCOUNT_AUTO_NOTE.includes('只對由 ASN 開的 Claude 夥伴有作用；Linux 電腦要打開「夥伴共用同一個終端服務」，讓夥伴開在 ASN 自己的終端裡才看得到。Claude Code 會記住這個選擇'))
+  assert.ok(!OTHER_ACCOUNT_AUTO_NOTE.includes('WezTerm'))
+  assert.ok(!OTHER_ACCOUNT_AUTO_NOTE.includes('Windows'))
+  assert.ok(!OTHER_ACCOUNT_AUTO_NOTE.includes('畫面監看'))
+  assert.ok(!OTHER_ACCOUNT_AUTO_NOTE.includes('ASN_SCREEN_WATCH'))
+  assert.ok(!OTHER_ACCOUNT_AUTO_NOTE.includes('目前只對 Windows'))
+})
 
 test('#2725 讀不到：值是未知、寫原因，按了不送', async () => {
   const api = fake({ get: new Error('這項設定暫時讀不到，請稍後再試') })
@@ -42,13 +49,14 @@ test('#2725 存成了才改；存不成停在原值並寫原因', async () => {
 const lf = rel => srcModule(rel).replace(/\r\n/g, '\n')
 const watch = lf('launch/term/watch.rs')
 const account = lf('launch/term/account_watch.rs')
-const REFRESH = /if !prompts \{(?:(?!if !auto::should_read)[^])*?if now >= refresh_at \{\s*auto::request_refresh\(\);\s*refresh_at = now \+ auto::REFRESH_EVERY_MS;\s*\}\s*\}\s*if !auto::should_read/
+const REFRESH = /if !prompts \{(?:(?!let read = auto::should_read)[^])*?if now >= refresh_at \{\s*auto::request_refresh\(\);\s*refresh_at = now \+ auto::REFRESH_EVERY_MS;\s*\}\s*\}\s*let read = auto::should_read/
 const SKIP = /if !prompts \{\s*if let Some\(line\) = schedule\.done\(&id, pace, view\.is_ok\(\), now\) \{\s*note\(now, &line\);\s*\}\s*continue;\s*\}/
 const wiring = (src, acct) => {
   const press = src.indexOf('account.see(&*terms, (&id, name), &noticed, text, now, &note)')
   const skip = SKIP.exec(src)?.index ?? -1
   return {
-    either: src.includes('let prompts = !super::screen_watch::user_off();') && src.includes('if !auto::should_read(prompts, auto::wanted()) {\n                continue;'),
+    either: src.includes('let prompts = !super::screen_watch::user_off();') && src.includes('let read = auto::should_read(prompts, auto::wanted());') && !src.includes('if !auto::should_read(') && !/if !read \{\s*continue;/.test(src),
+    notifyOnly: src.includes('(Some((_, name)), Ok(Some((_, text)))) if read => account.see(') && src.includes('account.tell_only((&id, name), &noticed, text, now, &note);'),
     refresh: REFRESH.test(src),
     answers: src.includes('account.take_answers(now);') && acct.includes('self.menu.answered(&ask, answer, now);'),
     asks: acct.includes('auto::Act::Ask(ask) => auto::push_ask(ask),'),
@@ -57,9 +65,9 @@ const wiring = (src, acct) => {
     stopsThere: press >= 0 && skip > press && src.indexOf('stuck.tick_session(') > skip && src.indexOf('write_screen_code(&screen_dir') > skip,
   }
 }
-const all = { either: true, refresh: true, answers: true, asks: true, onlyOnPress: true, notified: true, stopsThere: true }
+const all = { either: true, notifyOnly: true, refresh: true, answers: true, asks: true, onlyOnPress: true, notified: true, stopsThere: true }
 
-test('#2725 監看接線：任一個需要就讀、問到才按、按完通知', () => {
+test('#2725 監看接線：提示與自動選都關也讀畫面、只通知不問不按；問到才按、按完通知', () => {
   assert.deepEqual(wiring(watch, account), all)
 })
 
@@ -86,7 +94,8 @@ test('#2725 接線守門抓得到：照舊只看卡住提示的開關、提示�
     assert.ok(account.includes(from), `原始碼裡要有：${from}`)
     return wiring(watch, account.replace(from, to))
   }
-  assert.equal(broken('if !auto::should_read(prompts, auto::wanted()) {', 'if !prompts {').either, false)
+  assert.equal(broken('let read = auto::should_read(prompts, auto::wanted());', 'let read = auto::should_read(prompts, auto::wanted());\n            if !read {\n                continue;\n            }').either, false)
+  assert.equal(broken('account.tell_only((&id, name), &noticed, text, now, &note);', 'let _ = ();').notifyOnly, false)
   assert.equal(broken('if !prompts {\n                    if let Some(line) = schedule.done(', 'if false {\n                    if let Some(line) = schedule.done(').stopsThere, false)
   assert.equal(brokenAccount('auto::Act::Nothing => {}', 'auto::Act::Nothing => { let _ = terms.other_account_continue(id); }').onlyOnPress, false)
 })

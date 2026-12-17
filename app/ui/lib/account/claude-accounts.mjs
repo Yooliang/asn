@@ -16,17 +16,11 @@ export const SWITCH_NOTICE = '已切換，開著的 Claude 視窗不用重開。
 export const INCOMPLETE_LABEL = '登入不完整'
 export const INCOMPLETE_REASON = '這個帳號存的登入不完整，請重新登入一次再加入'
 export const loginIncomplete = a => a?.login_incomplete === true || a?.incomplete === true
-// 那台電腦目前的 Claude 登入失效（橋接程式從對話紀錄判定後隨帳號回報帶來的布林）：標紅、不用請使用者去猜為什麼視窗全停
-export const LOGIN_FAILED_LABEL = '登入失效'
 export const loginFailed = a => a?.login_failed === true
-// 帳號卡右上那一格：使用中的帳號登入失效時，「使用中」與「登入失效」同一格交替（#1592）；讀螢幕的人聽到兩個狀態，不靠顏色
 export const CURRENT_LABEL = '使用中'
-export const CURRENT_FAILED_ARIA = `${CURRENT_LABEL}，${LOGIN_FAILED_LABEL}`
 
-// 上次確認可用（#1512 C）：切走前核對成功的時間。Rust 只給毫秒數（usable_at_ms），沒有就不顯示
 export const USABLE_AT_LABEL = '上次確認可用'
 export function usableAtText(a, tz) {
-  // 本機的帳號清單帶毫秒（usable_at_ms）；別台經後台回報的帶 UTC 字串（usable_at，#1512 C2）
   const ms = a?.usable_at_ms != null ? Number(a.usable_at_ms) : typeof a?.usable_at === 'string' ? Date.parse(a.usable_at) : NaN
   if (!Number.isFinite(ms) || ms <= 0) return ''
   const d = new Date(ms)
@@ -71,45 +65,41 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     return acctErrorText(e)
   }
   const s = reactive({
-    list: [], loginFailed: false, grok: [], current: null, currentErr: '', codex: null, codexErr: '', msg: '', busy: false, confirmDel: '',
-    allowSwitch: true,   // 「允許切換帳號」（#371）：讓手機或別台設備替這台切換
+    list: [], loginFailed: false, grok: [], current: null, currentErr: '', codex: null, codexErr: '', msg: '', msgKind: '', busy: false, confirmDel: '',
+    allowSwitch: true,
     remote: { node: '', vendor: 'claude', list: [], reportedAt: '', asnOnline: false, loading: false, busy: false, msg: '' },
-    incoming: [],   // 等本機使用者按確認的遠端切換指令：{ id, email, from, fromLabel }
-    done: [],       // 免確認（本人簽章／信任自己的設備）已經切好、讓使用者看一眼的：{ id, email, from, fromLabel }；可按「還原」
-    reports: {},    // 節點 → 那台電腦的帳號回報（設備分類用）：{ error, asnOnline, reportedAt, accounts }
+    incoming: [],
+    done: [],
+    reports: {},
     savedSeq: 0,
-    autoNote: '',   // 背景自動加入成功時的一行小字
-    mod: null,      // Claude 外掛狀態 {state, version?, reason?}（Rust 背景工作寫好；null＝不顯示，白話由 mod-line.mjs 組）
-    quotaState: normalizeQuotaState(null),   // 這台目前登入帳號的額度查詢狀態（claude_quota_state，#1883）
-    rowSwitch: {},  // 帳號卡設備列的切換結果（#2111 ③）：key（廠商｜帳號｜設備）→ { phase: busy｜ok｜fail｜waiting, text }
-    roster: null,   // 後台的帳號列表（#374，acct_roster）；讀不到是 null，畫面退回各設備自己回報的數字
+    autoNote: '',
+    mod: null,
+    quotaState: normalizeQuotaState(null),
+    rowSwitch: {},
+    roster: null,
     switchVendors,
   })
-  // 帳號列表：打開「設備與帳號」時讀一次，之後跟額度一樣每 5 分鐘（list.js 排程）。
-  // 讀不到沿用上一次讀成功的；從沒成功過才是 null（退回各設備自己回報的）。只記 console，不吵使用者
+  const say = (text, kind) => { s.msg = text; s.msgKind = text ? kind : '' }
   const refreshRoster = async () => { s.roster = await fetchRoster(() => api.roster(), undefined, s.roster) }
   const refresh = async () => {
     if (!local) return
-    try { s.list = await api.list() } catch (e) { s.msg = errText(e) }
-    try { s.current = (await api.current()) ?? null; s.currentErr = '' } catch (e) { s.current = null; s.currentErr = errText(e) || CURRENT_UNREADABLE }   // 讀不到不等於沒登入：畫面寫「讀不到目前登入的帳號」，不沿用舊值（#1880）
-    try { s.grok = (await api.grokList()) ?? [] } catch { s.grok = [] }   // 舊版 Rust 沒有這個指令就當沒有
+    try { s.list = await api.list() } catch (e) { say(errText(e), 'fail') }
+    try { s.current = (await api.current()) ?? null; s.currentErr = '' } catch (e) { s.current = null; s.currentErr = errText(e) || CURRENT_UNREADABLE }
+    try { s.grok = (await api.grokList()) ?? [] } catch { s.grok = [] }
     try { s.codex = (await api.codexCurrent()) ?? null; s.codexErr = '' } catch (e) { s.codex = null; s.codexErr = errText(e) }
-    try { s.mod = (await api.modReport()) ?? null } catch { /* 舊版 Rust 沒有這個指令就不顯示 */ }
-    try { s.loginFailed = (await api.loginFailed()) === true } catch { s.loginFailed = false }   // 本機的登入失效判定（#1645，只讀）；舊版 Rust 沒有這個指令就當沒失效
+    try { s.mod = (await api.modReport()) ?? null } catch { console.warn('[ASN]', '讀外掛狀態沒成功') }
+    try { s.loginFailed = (await api.loginFailed()) === true } catch { s.loginFailed = false }
     await refreshQuota()
   }
-  // 只重讀這台目前登入帳號的額度查詢狀態（每 5 分鐘、打開設定頁時呼叫；不重抓帳號清單）。
-  // 查詢由 Rust 每 10 分鐘做一次；讀不到（舊版 Rust 沒有這個指令）就維持原樣，畫面寫「讀取中」
   const refreshQuota = async () => {
     if (!local) return
-    try { s.quotaState = normalizeQuotaState(await api.quotaState()) } catch { /* 舊版沒有這個指令：維持原樣 */ }
+    try { s.quotaState = normalizeQuotaState(await api.quotaState()) } catch { console.warn('[ASN]', '讀額度查詢狀態沒成功') }
   }
-  // 帳號庫變了，就把新清單回報給收發室（讓擁有者設備看得到）；後台沒部署或沒連線都不吵使用者
-  const report = async () => { if (!local) return; try { await api.remoteReport() } catch { /* 略過 */ } }
+  const report = async () => { if (!local) return; try { await api.remoteReport() } catch { console.warn('[ASN]', '回報帳號清單沒成功') } }
   const run = async fn => {
     if (s.busy) return
     s.busy = true
-    try { s.msg = await fn() } catch (e) { s.msg = errText(e) }
+    try { say(await fn(), 'ok') } catch (e) { say(errText(e), 'fail') }
     s.busy = false
     s.confirmDel = ''
     await refresh()
@@ -191,8 +181,8 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     for (const row of ask) s.incoming.push(incomingRow(row))
     const done = box?.done ?? []
     for (const row of done) {
-      if (row.error) { s.msg = errText(row.error); continue }
-      s.msg = `${nodeLabel(row.requested_by)} 要求切換，已切到 ${row.email}。${SWITCH_NOTICE}`
+      if (row.error) { say(errText(row.error), 'fail'); continue }
+      say(`${nodeLabel(row.requested_by)} 要求切換，已切到 ${row.email}。${SWITCH_NOTICE}`, 'ok')
       s.done.push(incomingRow(row))
     }
     if (done.length) { await refresh(); void report() }
@@ -202,14 +192,13 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     const it = s.incoming.find(x => x.id === id)
     s.incoming = s.incoming.filter(x => x.id !== id)
     if (!it) return
-    try { await api.remoteApply(id, true); s.msg = `已依 ${it.fromLabel} 的要求切換到 ${it.email}。${SWITCH_NOTICE}` } catch (e) { s.msg = errText(e) }
+    try { await api.remoteApply(id, true); say(`已依 ${it.fromLabel} 的要求切換到 ${it.email}。${SWITCH_NOTICE}`, 'ok') } catch (e) { say(errText(e), 'fail') }
     await refresh(); void report()
   }
-  // 本機 Grok：切到帳號庫裡的另一個帳號（整份登入檔換掉；開著的 Grok 要重開才生效）
   const grokSwitch = async email => {
     if (s.busy) return
     s.busy = true
-    try { const o = await api.grokSwitch(email); s.msg = String(o?.notice ?? '已切換') } catch (e) { s.msg = errText(e) }
+    try { const o = await api.grokSwitch(email); say(String(o?.notice ?? '已切換'), 'ok') } catch (e) { say(errText(e), 'fail') }
     s.busy = false
     await refresh(); void report()
   }
@@ -234,10 +223,9 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     synced,
   })
   const dismissDone = id => { s.done = s.done.filter(x => x.id !== id) }
-  // 還原到切換前（本機備份；只有這個按鈕能用，遠端指令碰不到）
   const undo = async id => {
     dismissDone(id)
-    try { s.msg = String((await api.undo()) ?? '') } catch (e) { s.msg = errText(e) }
+    try { say(String((await api.undo()) ?? ''), 'ok') } catch (e) { say(errText(e), 'fail') }
     await refresh(); void report()
   }
   const decline = async id => {
@@ -257,20 +245,18 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     try { s.allowSwitch = (await api.allowGet()) !== false } catch { s.allowSwitch = true }
   }
   const setAllowSwitch = async on => {
-    try { await api.allowSet(on); s.allowSwitch = on === true } catch (e) { s.msg = errText(e) }
+    try { await api.allowSet(on); s.allowSwitch = on === true } catch (e) { say(errText(e), 'fail') }
   }
   return {
     state: s,
     refresh, refreshQuota, refreshRoster, report, onAuto, loadReports, retryReports, remoteNodes, remoteSelect, remoteLoad, remoteSwitch, switchRow, grokSwitch, readIncoming, approve, decline, dismissDone, undo, loadTrust, setAllowSwitch,
     addCurrent: () => run(async () => { const a = await api.save(); s.savedSeq++; return `已加入 ${a.email}。` }),
-    // 登入不完整的帳號畫面上已經反灰；這裡再擋一次（Rust 端 switch_impl 也會拒絕）
     switchTo: async email => {
-      if ((s.list ?? []).some(a => a.email === email && loginIncomplete(a))) { s.msg = INCOMPLETE_REASON; return }
+      if ((s.list ?? []).some(a => a.email === email && loginIncomplete(a))) { say(INCOMPLETE_REASON, 'fail'); return }
       return run(async () => { const r = await api.switchTo(email); return `已切換到 ${r.email}。${SWITCH_NOTICE}` })
     },
-    // 刪除要按兩次（第一次變成「確認刪除」），避免誤觸
     remove: (email, confirmed = false) => {
-      if (!confirmed && s.confirmDel !== email) { s.confirmDel = email; s.msg = ''; return }
+      if (!confirmed && s.confirmDel !== email) { s.confirmDel = email; say(''); return }
       return run(async () => { await api.remove(email); return `已刪除 ${email}。` })
     },
   }

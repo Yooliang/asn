@@ -1,42 +1,17 @@
 {
- "note": "#4359 收尾盤點（2026-12-16）：hint-classes 108 個舊 class 與提示清單 47 種逐項分類（42＋#4732 補登記 5 種）。六處待搬＝位置 A～F 且還沒走 notify／共用出口；已搬待刪＝已由共用出口或元件承載、只剩舊 class 名或樣式定義在基準；待刪-死CSS＝沒有使用處、只剩樣式定義，沒有已搬承載（voice-note）；不納入＝元件內、按鈕狀態、原生或規範外，照 #4359 設計第 6 點不進訊息表。voice-install 是輸入區元件內的安裝提示、m-ptr 是下拉更新指示、dragging 是拖曳狀態，三者都不是按鈕，歸不納入-元件內。registry 以 docs/提示清單.md 的位置與狀態欄照規則機械推導，守門逐項比對：原生歸不納入-原生；位置含 A～F 且已搬歸已搬待刪、未搬或部分歸六處待搬；其餘照位置欄歸不納入。class 逐項看使用處人工分，守門只斷言逐項覆蓋、無重複、總數與基準一致，只防漏項與重複、不防分錯類，分錯要靠審查抓。基準變少時同步刪這裡對應那一筆。",
+ "note": "#4359 收尾盤點（2026-12-16）：hint-classes 108 個舊 class 與提示清單 47 種逐項分類（42＋#4732 補登記 5 種）。六處待搬＝位置 A～F 且還沒走 notify／共用出口；已搬待刪＝已由共用出口或元件承載、只剩舊 class 名或樣式定義在基準；待刪-死CSS＝沒有使用處、只剩樣式定義，沒有已搬承載（voice-note）；不納入＝元件內、按鈕狀態、原生或規範外，照 #4359 設計第 6 點不進訊息表。voice-install 是輸入區元件內的安裝提示，不是按鈕，歸不納入-元件內。registry 以 docs/提示清單.md 的位置與狀態欄照規則機械推導，守門逐項比對：原生歸不納入-原生；位置含 A～F 且已搬歸已搬待刪、未搬或部分歸六處待搬；其餘照位置欄歸不納入。class 逐項看使用處人工分，守門只斷言逐項覆蓋、無重複、總數與基準一致，只防漏項與重複、不防分錯類，分錯要靠審查抓。基準變少時同步刪這裡對應那一筆。",
  "classes": {
   "六處待搬": [
-   "m-banner",
-   "m-banner-act",
-   "m-banner-tx",
    "m-hold-tip",
-   "m-notice",
-   "m-notice-go",
-   "m-notice-go-tx",
-   "m-ops-lead",
    "m-ops-shared",
-   "m-peer-strip",
    "m-perm-warn",
    "m-perm-warn-h",
-   "m-prog",
-   "m-room-note",
-   "m-rooms-note",
-   "notice-list",
-   "notice-pane",
    "older-note",
    "op-strip",
    "permission-hint",
    "permission-hold-tip",
    "permission-risk",
-   "term-view-ask",
-   "toast",
-   "toast-body",
-   "toast-page",
-   "warn"
-  ],
-  "已搬待刪": [
-   "asn-note-fail",
-   "typing",
-   "typing-warn"
-  ],
-  "待刪-死CSS": [
-   "voice-note"
+   "term-view-ask"
   ],
   "不納入-元件內": [
    "acct-warn",
@@ -47,7 +22,6 @@
    "call-note",
    "call-status",
    "cmp-warn",
-   "dragging",
    "dv-block",
    "dv-devconfirm",
    "dv-devres",
@@ -77,7 +51,6 @@
    "m-guide-note",
    "m-note",
    "m-peer-body",
-   "m-ptr",
    "m-term-copied",
    "menu-shared",
    "model-err",
@@ -90,7 +63,6 @@
    "onboard-note",
    "pair-warn",
    "partner-err",
-   "pv-count",
    "pv-msg",
    "term-remote-state",
    "term-view-loading",
@@ -100,13 +72,12 @@
    "term-wait-note",
    "tm-restart-err",
    "tm-why",
-   "tone-err",
    "tone-warn",
-   "voice-install"
+   "voice-install",
+   "warn"
   ],
   "不納入-按鈕": [
-   "fpm-tip",
-   "ttab-notice"
+   "fpm-tip"
   ],
   "不納入-規範外": [
    "ap-left",
@@ -115,9 +86,7 @@
    "boot-fail",
    "fps-err",
    "m-hint",
-   "me-np",
    "menu-note",
-   "menu-warn",
    "partner-hint",
    "sp"
   ]
@@ -125,7 +94,6 @@
  "registry": {
   "六處待搬": [
    "【告知】右下角小視窗",
-   "【告知】手機頂端浮動橫幅",
    "【告知】訊息區頂端黃條",
    "【問題】對話框",
    "【告知】訊息串系統訊息",

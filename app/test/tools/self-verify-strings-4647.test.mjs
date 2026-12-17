@@ -76,3 +76,15 @@ test('#3816 試點：launcher.rs 寫的那一行常數在對照表裡，且只�
   assert.ok(ticked[0].text.includes('應被擋'))
   assert.ok(!ticked.some(item => item.text.includes('應開得起來')))
 })
+
+test('#3816 試點第二行：self_verify.rs 的常數在對照表裡，且只勾到開得起來那一行、不勾擋下那一行', () => {
+  const rs = read('app/src-tauri/src/bridge/launcher/self_verify.rs')
+  const found = /const REOPEN_LINE: &str = "([^"]+)";/.exec(rs)
+  assert.ok(found, 'self_verify.rs 要有 REOPEN_LINE 常數')
+  const m = /^\[自驗 #3816\] (.+) 過$/.exec(found[1])
+  assert.ok(m, `格式不對：${found[1]}`)
+  assert.ok(table.rows.some(r => r.issue === 3816 && r.items.includes(m[1])), '常數裡的項目字串要在對照表裡')
+  const ticked = tickableItems(fixture, found[1])
+  assert.equal(ticked.length, 1)
+  assert.ok(ticked[0].text.includes('應開得起來'))
+})

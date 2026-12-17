@@ -10,7 +10,7 @@ import { releaseTag, FILES, COMMIT_PATHS, PINS_PATH, WEZTERM_WORKFLOW, TAG_PREFI
 const REPO = fileURLToPath(new URL('../../../', import.meta.url))
 const CUR = JSON.parse(fs.readFileSync(path.join(REPO, FILES.packageJson), 'utf8')).version
 const NEXT = nextPatch(CUR)
-const LINE = `ship/${NEXT}`
+const LINE = `release/${NEXT}`
 const TAGS = [`v${NEXT}`, `linux-v${NEXT}`, `android-v${NEXT}`]
 const RULES = [{ glob: 'app/ui/**', platforms: ['desktop', 'linux', 'android'] }]
 
@@ -76,7 +76,7 @@ test('#3564 開著：發布線推不上去時，標籤一個都不會上遠端�
   const s = makeRepo()
   try {
     const hook = path.join(s.bare, 'hooks', 'update')
-    fs.writeFileSync(hook, '#!/bin/sh\ncase "$1" in refs/heads/ship/*) exit 1 ;; esac\nexit 0\n', { mode: 0o755 })
+    fs.writeFileSync(hook, '#!/bin/sh\ncase "$1" in refs/heads/release/*) exit 1 ;; esac\nexit 0\n', { mode: 0o755 })
     const r = await s.release()
     assert.equal(r.ok, false)
     assert.equal(r.failedStep, '推標籤')

@@ -7,7 +7,7 @@ import { main, PGLITE_VERSION, PROJECT_REF } from '../../../release/backend_depl
 import { collectFacts, decideRelease, PACKS_PER_RELEASE } from '../../../release/release_gate.mjs'
 import { MAIN_MUST_PASS } from '../../../release/tag_check.mjs'
 
-export const gitIn = cwd => args => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+export const gitIn = cwd => args => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_COMMITTER_DATE: '2026-12-01T00:00:00Z' } })
 
 export const M1 = 'supabase/migrations/20260101000000_one.sql'
 export const M2 = 'supabase/migrations/20260102000000_two.sql'

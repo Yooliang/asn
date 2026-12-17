@@ -48,7 +48,7 @@ export const narrowSwipeProbeSource = () => `(async () => {
   if (!shell.classList.contains('nsw-drag')) return { ok: false, why: '拖動中整個外殼沒有 nsw-drag（目前這頁不會跟著手指）' };
   if (!prevented) return { ok: false, why: '鎖定水平之後沒有攔掉瀏覽器預設的捲動' };
   const moved = tx(list().querySelector('.nsw-pager'));
-  if (!(moved < -30 && moved > -50)) return { ok: false, why: '拖了 40px，並排軌道的位移應約 -40，實際 ' + moved };
+  if (!(moved < -10 && moved > -30)) return { ok: false, why: '拖了 40px（鎖定前的 20px 不算），並排軌道的位移應約 -20，實際 ' + moved };
   const peek = document.querySelector('.chat-area').getBoundingClientRect();
   if (!(peek.left < W - 10 && peek.left > W - 90)) return { ok: false, why: '拖動時隔壁的對話頁沒有從右邊露出來，左緣 ' + peek.left + '／視窗寬 ' + W };
   const slots = [...document.querySelectorAll('.nsw-pg')].map(el => el.getAttribute('data-page'));
@@ -58,6 +58,16 @@ export const narrowSwipeProbeSource = () => `(async () => {
   el.dispatchEvent(mk('touchend', el, 300, y));
   if (!await until(() => !shell.classList.contains('nsw-drag') && Math.abs(tx(list().querySelector('.nsw-pager'))) < 0.5, 20)) return { ok: false, why: '放開沒拖夠之後，軌道沒有彈回原位：' + tx(list().querySelector('.nsw-pager')) };
   if (topKey() !== order[0]) return { ok: false, why: '沒拖夠不該換分頁：' + order[0] + ' → ' + topKey() };
+
+  const tail = () => tx(list().querySelector('.nsw-pg[data-page="' + order[order.length - 1] + '"]'));
+  el.dispatchEvent(mk('touchstart', el, 200, y));
+  for (const x of [220, 260, 300]) { el.dispatchEvent(mk('touchmove', el, x, y)); await sleep(30) }
+  await sleep(500);
+  el.dispatchEvent(mk('touchend', el, 300, y));
+  await sleep(60);
+  if (topKey() !== order[0]) return { ok: false, why: '往右沒拖夠不該換分頁：' + topKey() };
+  if (!(tail() < -10)) return { ok: false, why: '放手彈回途中，接回來的那一頁就被撤走了：位移 ' + tail() };
+  if (!await until(() => Math.abs(tail()) < 0.5, 20)) return { ok: false, why: '彈回完之後接回來的那一頁沒有歸位：' + tail() };
 
   // 二、真的觸控（偵錯協定）：往左滑換到「對話」＝直接進最後那一則、往右滑回「夥伴」
   await real({ gesture: [420, y, -250, 0] });

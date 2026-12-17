@@ -1,5 +1,5 @@
 export const CHATPANE_TEMPLATE = `
-<open-wait-pane v-if="friend && friend.pending" :friend="friend" :friends="hintNames" :self-node="selfNode" :api="termViewApi" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi" :event-hub="eventHub" :active="active" @screen="onRemoteScreen" @term="v => { pendingTerm = v }"><template #keys="k"><term-key-area v-if="noBar" :number-key-list="numberKeyList" :url-row="urlRow" :keys-usable="k.usable" :copy-note="copyNote" :phone="phone" @press="k.press" @copy="copyScreen" @url="onUrlRow"></term-key-area></template><slot name="msgs-tail"></slot></open-wait-pane>
+<open-wait-pane v-if="friend && friend.pending" :friend="friend" :friends="hintNames" :self-node="selfNode" :api="termViewApi" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi" :event-hub="eventHub" :active="active" @screen="onRemoteScreen" @term="v => { pendingTerm = v }"><template #keys="k"><term-key-area v-if="noBar" :number-key-list="numberKeyList" :url-row="urlRow" :keys-usable="k.usable" :copy-note="copyNote" :phone="phone" @press="k.press" @copy="copyScreen" @url="onUrlRow"></term-key-area></template><slot name="msgs-tail"><asn-ask-box v-if="askBox" :box="askBox" :body="askBody" @open="$emit('ask-open')"></asn-ask-box></slot></open-wait-pane>
 <div class="pane chatpane" :class="classes" v-else-if="friend">
   <open-wait-pane v-if="friend.entryKind === 'process'" :friend="friend" :friends="hintNames" :self-node="selfNode" :api="termViewApi" :event-hub="eventHub" :active="active" @term="v => { waitTermOn = v }"></open-wait-pane>
   <action-bar :friend="friend" :self-node="selfNode" :api="agentApi" ref="abEl" :op-line="true" @op-note="onOpNote" @op-record="onOpRecord" :active="active" :callable="!!call && !callApi" :term="termBar" v-if="!noBar && !isNotice && (!isRoom || opsItems.length || groupItems.length)" :ops="opsItems" :group="groupItems" :pi-models-for="piModelsFor" @ops="pickMenu" @call="startCall" @term="toggleTerm" :avatar="friendAv" :skin="skin" :show-back="showBack" @back="$emit('back')" @member="jumpMember"></action-bar>
@@ -16,10 +16,7 @@ export const CHATPANE_TEMPLATE = `
         <span class="to-busy to-readonly" v-if="displayOnly">{{ DISPLAY_ONLY_TAG }}</span>
       </div>
       <confirm-cards v-if="isRoom" :cards="roomCards" @decide="(id, ok) => $emit('group-decide', id, ok)"></confirm-cards>
-      <div class="warn" v-if="warn === 'offline'">
-        <i>i</i>
-        <span>{{ plain(friend.nick) }} 目前離線，訊息會先留在 ASN，對方上線後才收得到。</span>
-      </div>
+      <asn-note v-if="warn === 'offline'" banner>{{ plain(friend.nick) }} 目前離線，訊息會先留在 ASN，對方上線後才收得到。</asn-note>
       <asn-note v-if="warn === 'login'" banner>{{ loginText }}</asn-note>
       <asn-note v-if="warn === 'stopped' && canReopen" kind="warn" banner action-label="重開" @action="reopenPartner">{{ plain(friend.nick) }} 已停止，寄來的信不會處理（會收到一則說明）。按「重開」就會恢復。</asn-note>
       <asn-note v-else-if="warn === 'stopped'" banner>{{ plain(friend.nick) }} 已停止，寄來的信不會處理（會收到一則說明）。要恢復請在夥伴管理按「重開」。</asn-note>
@@ -86,7 +83,7 @@ export const CHATPANE_TEMPLATE = `
             </div>
           </div>
         </template>
-        <slot name="msgs-tail"></slot>
+        <slot name="msgs-tail"><asn-ask-box v-if="askBox" :box="askBox" :body="askBody" @open="$emit('ask-open')"></asn-ask-box></slot>
       </div>
       <div class="to-latest" v-if="showLatest"><button type="button" class="to-latest-btn" aria-label="捲到最新訊息" title="捲到最新訊息" @click="toLatest"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v13M6 12.5l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><i aria-hidden="true"></i></button></div>
     </div>

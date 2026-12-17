@@ -9,6 +9,7 @@ import { NEED_NAME_TEXT, STALE_CODE, UNKNOWN_KIND_TEXT, approveLabel, confirmLin
 export const DOWNLOAD_URL = 'https://www.myasn.app'
 export const INSTALL_COMMAND = 'curl -fsSL https://www.myasn.app/install.sh | sh'
 export const PASSWORD_PASTE = `請閱讀並照著做：${CLOUD_SKILL_URL}\nASN 後端網址：${RELAY_URL}\n連線密碼我會設在環境變數 ${KEY_ENV}，不要印出或寫進任何檔案。`
+export const CLIP_CLEAR_MS = 60_000
 
 const SAFETY = '設備碼 10 分鐘內有效、只能用一次。只輸入你剛剛自己申請拿到的設備碼，別人傳給你的不要輸入。'
 
@@ -50,6 +51,9 @@ export const ADD_TEXT = Object.freeze({
   copyPassword: '複製密碼',
   copiedPassword: '已複製密碼',
   onceNote: `只會顯示這一次。貼到平台的「秘密環境變數」，名稱 ${KEY_ENV}，不要貼進聊天。`,
+  clipNote: '複製密碼後 60 秒會嘗試自動清掉剪貼簿（不保證清得掉）：貼完請回到這裡，才清得掉；清掉的是剪貼簿裡當時的內容，中間複製了別的也會被清。',
+  clipCleared: '已清掉剪貼簿。',
+  clipFail: '沒能清掉剪貼簿，密碼可能還在裡面。請複製別的內容蓋掉。',
   doneSecret: '完成（關掉後看不到密碼）',
   joined: name => `「${name}」已加入。`,
   codeLead: Object.freeze({ agent: '輸入對方給你的 8 碼設備碼，可以整組直接貼上。', host: '輸入主機印出的 8 碼設備碼，可以整組直接貼上。' }),
@@ -77,35 +81,62 @@ export const ADD_TEXT = Object.freeze({
 const blank = () => ({
   page: '', way: 'code', from: 'agent', bind: null, vendor: '', copied: '', note: '',
   boxes: emptyBoxes(), focus: 0, checking: false, req: null, name: '', nodeId: '', account: null, msg: '',
-  secret: null, reveal: false, joinedText: '',
+  secret: null, reveal: false, joinedText: '', clipNote: '', clipKind: '',
 })
 
 export const accountValue = a => (a ? `${a.vendor} ${a.account}` : '')
 
-export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o => o), now = () => Date.now(), copy = copyText, read = readClipboard, status = () => authApi.status(), openUrl = url => linkApi.openLink(url) }) {
-  const s = reactive({ ...blank(), busy: false, signedIn: null, rows: [], revoked: [], listMsg: '' })
+export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o => o), now = () => Date.now(), copy = copyText, read = readClipboard, status = () => authApi.status(), openUrl = url => linkApi.openLink(url), timer = { set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id) } }) {
+  const s = reactive({ ...blank(), busy: false, signedIn: null, rows: [], revoked: [], listMsg: '', listKind: '' })
+  const say = (text, kind = 'fail') => { s.listMsg = text; s.listKind = text ? kind : '' }
   let ask = 0
   let epoch = 0
   let loadMsg = ''
   const failed = new Map()
+  let clearTimerId = null, copiedAt = 0, copiedText = ''
+  const stopClearTimer = () => { if (clearTimerId != null) { timer.clear(clearTimerId); clearTimerId = null } }
+  async function clearClipboard() {
+    stopClearTimer()
+    if (!copiedText) return true
+    const mine = copiedText
+    try {
+      await copy('')
+      if (copiedText !== mine) return true
+      copiedText = ''; copiedAt = 0
+      s.clipNote = ADD_TEXT.clipCleared; s.clipKind = 'ok'
+      return true
+    } catch (e) {
+      console.info('[ASN] 清剪貼簿失敗', String(e?.message ?? e))
+      if (copiedText !== mine) return true
+      s.clipNote = ADD_TEXT.clipFail; s.clipKind = 'fail'
+      return false
+    }
+  }
+  const onVisible = () => { if (copiedText && now() - copiedAt >= CLIP_CLEAR_MS) void clearClipboard() }
 
   const reset = () => { ask++; epoch++; failed.clear(); Object.assign(s, blank()) }
   const clearCode = msg => { ask++; failed.clear(); Object.assign(s, { boxes: emptyBoxes(), focus: 0, checking: false, req: null, name: '', nodeId: '', msg }) }
 
   function start(page, { bind, vendor } = {}) {
     reset()
-    s.listMsg = ''
+    say('')
+    void clearClipboard().then(ok => { if (!ok) say(ADD_TEXT.clipFail); else if (s.clipNote === ADD_TEXT.clipCleared) { s.clipNote = ''; s.clipKind = '' } })
     s.bind = cleanBind(bind)
     s.vendor = s.bind?.vendor ?? cleanVendor(vendor)
     s.account = s.bind
     s.from = page === 'host' ? 'host' : 'agent'
     s.page = page
   }
-  const close = () => { if (!s.busy) reset() }
-  function leave() {
+  async function close() {
+    if (s.busy) return
+    reset()
+    if (!await clearClipboard()) say(ADD_TEXT.clipFail)
+  }
+  async function leave() {
     const had = !!s.secret
     reset()
-    if (had) s.listMsg = ADD_TEXT.droppedSecret
+    if (had) say(ADD_TEXT.droppedSecret, 'fail')
+    if (!await clearClipboard()) say(had ? ADD_TEXT.droppedSecret + ADD_TEXT.clipFail : ADD_TEXT.clipFail)
   }
 
   async function load() {
@@ -113,19 +144,19 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
       const st = await status()
       s.signedIn = st?.signed_in === true
       s.rows = s.signedIn ? rowsFromList(await api.list(), now()) : []
-      if (loadMsg && s.listMsg === loadMsg) s.listMsg = ''
+      if (loadMsg && s.listMsg === loadMsg) say('')
       loadMsg = ''
-    } catch (e) { s.listMsg = loadMsg = cloudErrorText(e) }
+    } catch (e) { loadMsg = cloudErrorText(e); say(loadMsg, 'fail') }
   }
 
   async function rename(id, name) {
     const next = cleanName(name)
     if (!next) return
-    s.listMsg = ''
+    say('')
     try {
       await api.rename(id, next)
       await load()
-    } catch (e) { s.listMsg = cloudErrorText(e) }
+    } catch (e) { say(cloudErrorText(e), 'fail') }
   }
 
   async function download() {
@@ -137,14 +168,24 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
     try {
       await copy(text)
       s.copied = what; s.note = ''
+      return true
     } catch (e) {
       console.info('[ASN] 複製沒有成功', String(e?.message ?? e))
       s.copied = ''; s.note = CLAIM_TEXT.copyFail
+      return false
     }
   }
   const copyTalk = () => copyOf('talk', s.way === 'password' ? PASSWORD_PASTE : CLAIM_TEXT.paste)
   const copyCommand = () => copyOf('command', INSTALL_COMMAND)
-  const copyPassword = () => (s.secret?.key ? copyOf('password', s.secret.key) : undefined)
+  async function copyPassword() {
+    if (!s.secret?.key) return
+    const key = s.secret.key
+    if (!await copyOf('password', key)) return
+    s.clipNote = ''; s.clipKind = ''
+    copiedText = key; copiedAt = now()
+    stopClearTimer()
+    clearTimerId = timer.set(() => { void clearClipboard() }, CLIP_CLEAR_MS)
+  }
 
   const setWay = way => { if (s.busy) return; s.way = way === 'password' ? 'password' : 'code'; s.copied = ''; s.note = ''; s.msg = '' }
 
@@ -262,13 +303,13 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
     s.busy = true; s.msg = ''
     try {
       const c = await api.create(DEFAULT_NAME)
-      if (my !== epoch) { s.listMsg = ADD_TEXT.lostSecret; return }
+      if (my !== epoch) { say(ADD_TEXT.lostSecret, 'fail'); return }
       s.secret = { id: c.id, name: c.name, key: c.key }
       s.reveal = false; s.copied = ''
       await load()
     } catch (e) {
       if (my === epoch) s.msg = cloudErrorText(e)
-      else s.listMsg = cloudErrorText(e)
+      else say(cloudErrorText(e), 'fail')
     } finally { s.busy = false }
   }
 
@@ -276,19 +317,21 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
 
   async function revoke(id) {
     if (s.busy) return false
-    s.busy = true; s.listMsg = ''
+    s.busy = true; say('')
     try {
       await api.revoke(id)
-      if (s.secret?.id === id) reset()
+      const own = s.secret?.id === id
+      if (own) reset()
+      const clipOk = own ? await clearClipboard() : true
       s.revoked = [...s.revoked, id]
-      s.listMsg = ADD_TEXT.revoked
+      say(clipOk ? ADD_TEXT.revoked : ADD_TEXT.revoked + ADD_TEXT.clipFail, clipOk ? 'ok' : 'fail')
       await load()
       return true
     } catch (e) {
-      s.listMsg = cloudErrorText(e)
+      say(cloudErrorText(e), 'fail')
       return false
     } finally { s.busy = false }
   }
 
-  return { state: s, start, close, leave, load, download, copyTalk, copyCommand, copyPassword, setWay, toCode, fromCode, input, back, paste, check, confirm, confirmLabel, description, bindNote, warning, makePassword, secretJoined, revoke, rename }
+  return { state: s, start, close, leave, clearClipboard, onVisible, load, download, copyTalk, copyCommand, copyPassword, setWay, toCode, fromCode, input, back, paste, check, confirm, confirmLabel, description, bindNote, warning, makePassword, secretJoined, revoke, rename }
 }

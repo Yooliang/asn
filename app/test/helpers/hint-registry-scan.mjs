@@ -16,7 +16,6 @@ export const EXTRA_CLASS_KEYS = Object.freeze({
   typing: /(?:^|-)typing\d*(?:$|-)/,
   unread: /(?:^|-)unread\d*(?:$|-)/,
   dlg: /(?:^|-)dlg\d*(?:$|-)/,
-  'm-banner': /(?:^|-)m-banner\d*(?:$|-)/,
 })
 export const EXTRA_RE = { test: n => Object.values(EXTRA_CLASS_KEYS).some(r => r.test(n)) }
 export const keyOfClass = n => Object.keys(EXTRA_CLASS_KEYS).find(k => EXTRA_CLASS_KEYS[k].test(n))

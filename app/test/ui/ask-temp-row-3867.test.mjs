@@ -88,7 +88,7 @@ test('#3867 開窗中的窗格放得下對話裡的框', async () => {
   const pane = { ...OpenWaitPane, props: [], setup: () => ({ friend: temp(), view, open: false, blocked: '', remote: true, plain: s => s }) }
   const html = await renderToString(Vue.createSSRApp({ render: () => Vue.h(pane, null, { default: () => [Vue.h('i', { class: 'ask-slot' })] }) }))
   assert.match(html, /class="ask-slot"/)
-  assert.match(read('ui/lib/chat/chatpane/template.mjs').split('\n')[1], /<slot name="msgs-tail"><\/slot><\/open-wait-pane>/)
+  assert.match(read('ui/lib/chat/chatpane/template.mjs').split('\n')[1], /<slot name="msgs-tail"><asn-ask-box [^\n]*?<\/asn-ask-box><\/slot><\/open-wait-pane>/)
 })
 
 test('#3867 清單頁接線：正在看的那位含暫時列、開窗回來掛上編號', () => {

@@ -91,11 +91,11 @@ function world(mod = () => {}) {
     if (args[0] === 'fetch') { ev('git fetch', args); return '' }
     if (j === `rev-parse ${TAG}^{commit}`) return `${SHA}\n`
     if (j === 'rev-parse HEAD') return `${w.head}\n`
-    if (/^rev-parse origin\/(main|ship\/[\d.]+)$/.test(j)) return `${ORIG}\n`
+    if (/^rev-parse origin\/(main|release\/[\d.]+)$/.test(j)) return `${ORIG}\n`
     if (j === 'status --porcelain') return w.status
     if (args[0] === 'status' && args.includes('--')) return ' M site_official/public/update/latest.json\n M site_official/public/index.html'
     if (args[0] === 'branch') return w.contains
-    if (args[0] === 'merge-base') { if (!w.ancestor) throw new Error('not ancestor'); return '' }
+    if (args[0] === 'merge-base') { if (!w.ancestor || (!w.line && String(args.at(-1)).startsWith('origin/release/'))) throw new Error('not ancestor'); return '' }
     if (j === `rev-parse ${TAG}:${LINUX_WORKFLOW}`) return `${w.wfBlob.tag}\n`
     if (/^rev-parse origin\/\S+:\.github\//.test(j)) return `${w.wfBlob.main}\n`
     if (j === `show ${TAG}:app/src-tauri/tauri.conf.json`) return w.conf
@@ -490,10 +490,10 @@ test('#1999 Linux：順序換了——推主線用盡就中止在部署之前，
   assert.ok(!posts.some(p => /線上已是/.test(p)), posts.join(' | '))
 })
 test('#3564 發布線開著：抓發布線，官網兩個檔讀主線的、不讀工作樹那份舊的', async () => {
-  const y = world(w => { fs.writeFileSync(path.join(w.repo, 'site_official/public/update/latest.json'), '{"version":"0.2.1","platforms":{}}\n') })
+  const y = world(w => { w.line = true; fs.writeFileSync(path.join(w.repo, 'site_official/public/update/latest.json'), '{"version":"0.2.1","platforms":{}}\n') })
   y.deps.releaseLine = true
   const r = await localSignPublish(y.opts, y.deps)
   assert.equal(r.ok, true, r.error)
-  assert.ok(y.w.events.some(e => e.k === 'git fetch' && e.a.join(' ').includes('refs/heads/ship/')))
+  assert.ok(y.w.events.some(e => e.k === 'git fetch' && e.a.join(' ').includes('refs/heads/release/')))
   assert.ok(y.w.events.some(e => e.k === 'git restore') && y.w.deployCwd !== path.join(y.w.repo, 'site_official'), y.w.deployCwd)
 })

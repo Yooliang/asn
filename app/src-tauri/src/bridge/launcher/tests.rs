@@ -284,6 +284,11 @@ impl LaunchEnv for VerifyEnv {
 }
 
 fn verify_run(windowless: bool, max: u32, awaiting: bool, listed: bool) -> (Result<String, String>, Arc<BridgeLog>) {
+    let (got, log, _l) = verify_keep(windowless, max, awaiting, listed);
+    (got, log)
+}
+
+fn verify_keep(windowless: bool, max: u32, awaiting: bool, listed: bool) -> (Result<String, String>, Arc<BridgeLog>, Arc<Launcher>) {
     let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let env = Arc::new(VerifyEnv { windowless, allow: cwd.path().to_path_buf(), max });
     let log = Arc::new(BridgeLog::new(None));
@@ -294,7 +299,7 @@ fn verify_run(windowless: bool, max: u32, awaiting: bool, listed: bool) -> (Resu
     let req = json!({"profile": "claude", "name": "小甲", "cwd": cwd.path().display().to_string()});
     let listed_names: Vec<String> = if listed { vec!["小甲".into()] } else { vec![] };
     let got = l.verify_with(&cfg, &req, &listed_names, None, &|_| awaiting);
-    (got, log)
+    (got, log, l)
 }
 
 #[test]
@@ -321,4 +326,54 @@ fn _3816_沒擋下_或擋的不是等確認的同名_都不寫自驗紀錄() {
     let (got, log) = verify_run(false, 6, true, false);
     assert!(got.is_err());
     assert_eq!(log.count("[自驗"), 0, "有視窗的版本不寫");
+}
+
+const REOPEN_LINE: &str = "[自驗 #3816] 關掉第一個再開同名（應開得起來） 過";
+
+fn req_of(id: &str, who: &str) -> Value {
+    json!({"id": id, "name": who})
+}
+
+#[test]
+fn _3816_先被擋過_後來同名開成功_才寫開得起來那一行_只寫一次() {
+    let (got, log, l) = verify_keep(true, 6, true, false);
+    assert!(got.is_err());
+    assert_eq!(log.count(REOPEN_LINE), 0, "只被擋、還沒開成功不寫");
+    l.reopen.spawned(&req_of("id1", "小甲"));
+    assert_eq!(log.count(REOPEN_LINE), 0, "啟動那一點不寫");
+    l.note_reopened(&req_of("id0", "小甲"));
+    assert_eq!(log.count(REOPEN_LINE), 0, "開窗編號對不上不寫");
+    l.note_reopened(&req_of("id1", "小甲"));
+    assert_eq!(log.count(REOPEN_LINE), 1, "{:?}", log.recent());
+    l.reopen.spawned(&req_of("id1", "小甲"));
+    l.note_reopened(&req_of("id1", "小甲"));
+    assert_eq!(log.count(REOPEN_LINE), 1, "寫過就清掉，再開不重寫");
+    assert_eq!(log.recent().into_iter().find(|x| x.contains("開得起來")).unwrap(), REOPEN_LINE, "只有固定詞彙加結果");
+}
+
+#[test]
+fn _3816_平常開新夥伴_或擋的是別的名字_或有視窗版_都不寫開得起來那一行() {
+    let (got, log, l) = verify_keep(true, 6, false, false);
+    assert!(got.is_ok());
+    l.reopen.spawned(&req_of("id1", "小甲"));
+    l.note_reopened(&req_of("id1", "小甲"));
+    assert_eq!(log.count(REOPEN_LINE), 0, "沒被擋過，平常開新夥伴不寫");
+    let (_, log, l) = verify_keep(true, 6, true, false);
+    l.reopen.spawned(&req_of("id1", "小乙"));
+    l.note_reopened(&req_of("id1", "小乙"));
+    assert_eq!(log.count(REOPEN_LINE), 0, "被擋的是小甲，開成功的是小乙");
+    let (_, log, l) = verify_keep(false, 6, true, false);
+    l.reopen.spawned(&req_of("id1", "小甲"));
+    l.note_reopened(&req_of("id1", "小甲"));
+    assert_eq!(log.count(REOPEN_LINE), 0, "有視窗的版本不記被擋、不寫");
+}
+
+#[test]
+fn _3816_大小寫不同的同名也算同名() {
+    let (_, log, l) = verify_keep(true, 6, true, false);
+    l.reopen.spawned(&req_of("id1", "Ａ小甲"));
+    l.reopen.blocked(&req_of("b", "Abc"));
+    l.reopen.spawned(&req_of("id2", "aBC"));
+    l.note_reopened(&req_of("id2", "ABC"));
+    assert_eq!(log.count(REOPEN_LINE), 1);
 }

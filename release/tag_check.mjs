@@ -7,9 +7,9 @@ import { execFileSync } from 'node:child_process'
 import { isMainScript } from '../build/lib/root.mjs'
 import { changelogSections, sectionItems } from './site_record_check.mjs'
 import { acceptedRefsOfTag, tagOnAcceptedRef } from './release_line.mjs'
+import { lineProblems } from './line_check.mjs'
 
 export const TAG_RE = /^v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/
-// 前綴：電腦版 'v'（預設，行為不變）；手機版 'android-v'（#1944，分開打標籤）；Linux 版 'linux-v'。只收這三個
 export const TAG_PREFIXES = ['v', 'android-v', 'linux-v']
 export const TAG_REGEX = { v: TAG_RE, 'android-v': /^android-v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/, 'linux-v': /^linux-v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/ }
 
@@ -118,7 +118,12 @@ export function checkTag({ tag, files, git, prefix = 'v', gh, repo }) {
   const accepted = acceptedRefsOfTag(tag)
   if (!ancestor) problems.push(accepted.length === 1 ? '標籤的 commit 不在 origin/main 上（標籤只能打在 main）' : `標籤的 commit 不在 ${accepted.join(' 或 ')} 上（標籤只能打在 main 或同版號的發布線）`)
 
-  if (typeof gh === 'function') problems.push(...parentCheckProblems({ tag, git, gh, repo }))
+  const line = ancestor && typeof git.lineOf === 'function' ? git.lineOf(tag) : null
+  if (line) problems.push(...line.problems)
+  if (typeof gh === 'function') {
+    const lineGit = line ? { ...git, parentOfTag: () => { if (!line.start) throw new Error('no line start'); return line.start } } : git
+    problems.push(...parentCheckProblems({ tag, git: lineGit, gh, repo, strict: Boolean(line) }))
+  }
 
   return { ok: problems.length === 0, version, problems }
 }
@@ -141,7 +146,11 @@ export function main(argv = process.argv.slice(2), env = process.env, {
     packageJson: rd('package.json'), cargoLock: rd('src-tauri/Cargo.lock'), cargoToml: rd('src-tauri/Cargo.toml'),
     tauriConf: rd('src-tauri/tauri.conf.json'), changelog: rd('CHANGELOG.md'),
   }
-  const git = { isAncestorOfMain: t => tagOnAcceptedRef(t, ref => { try { run(['merge-base', '--is-ancestor', `${t}^{commit}`, ref]); return true } catch { return false } }), parentOfTag: parentOf }
+  const onRef = (t, ref) => { try { run(['merge-base', '--is-ancestor', `${t}^{commit}`, ref]); return true } catch { return false } }
+  const mainHits = new Map()
+  const onMain = t => { if (!mainHits.has(t)) mainHits.set(t, onRef(t, 'origin/main')); return mainHits.get(t) }
+  const lineOf = t => (onMain(t) ? null : lineProblems(a => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }), t, { version: t.slice(prefix.length) }))
+  const git = { isAncestorOfMain: t => tagOnAcceptedRef(t, ref => (ref === 'origin/main' ? onMain(t) : onRef(t, ref))), parentOfTag: parentOf, lineOf }
   const r = checkTag({ tag, files, git, prefix, gh, repo: env.GITHUB_REPOSITORY || DEFAULT_REPO })
   if (!r.ok) {
     log(`標籤檢查沒過（${r.problems.length} 項）：`)

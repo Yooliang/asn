@@ -54,8 +54,6 @@ export const recorderSource = () => `(() => {
   }, true);
 })();`
 
-// ---------- 頁面內：列舉與操作控制項 ----------
-// rootSel：電腦＝設定分頁；手機＝內頁（.m-fourth，可見的那個）。kind 'none'＝不操作，只量背景底噪
 export const fxHelperSource = rootSel => `(() => {
   const vis = e => !!e && e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden';
   // 結尾的箭頭符號（手機的「官網↗」「版本紀錄▸」）不算字：電腦與手機同一個項目才認得是同一個
@@ -354,7 +352,7 @@ export const describeChange = c => {
 }
 
 export const EFFECT_SHARD_CATS = [
-  ['cloud', 'accounts', 'launch', 'window', 'usage'],
+  ['accounts', 'launch', 'window', 'usage'],
   ['me', 'advanced', 'look', 'notices'],
   ['devices', 'about', 'notify', 'update'],
 ]

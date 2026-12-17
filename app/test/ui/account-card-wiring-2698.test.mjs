@@ -44,7 +44,7 @@ test('#2698 「開放查詢」「額度回報」字樣不再當標籤畫在帳�
 
 test('#2698 各鈕的行為不改：電腦照舊送 row-switch／relogin-ask、手機照舊走 acctDevPress／acctReloginPress', () => {
   assert.match(panel, /act\('row-switch', \{ vendor, email: a\.account, node: b\.node, label: b\.label, self: b\.self \}\)/)
-  assert.match(panel, /act\('relogin-ask', \{ node: b\.node, kind: b\.relogin \}\)/)
+  assert.match(panel, /act\('relogin-ask', \{ node: b\.node, kind: b\.relogin, account: a\.account, label: b\.label \}\)/)
   assert.match(panel, /@switch="b => pressDev\(v\.key, a, b\)"/)
   assert.match(panel, /@relogin="b => pressDev\(v\.key, a, b\)"/)
 })
@@ -107,9 +107,8 @@ test('#2698 舊的額度條、帳號卡樣式從 style-settings.css 與 mobile.c
   const ss = noComments(read('ui/parts/style-settings.css')), mc = noComments(read('ui/themes/base/mobile.css'))
   for (const cls of ['dv-bars', 'dv-bar', 'dv-bl', 'dv-bp', 'dv-br', 'dv-track', 'dv-fill', 'dv-devbtn', 'dv-devrow', 'dv-devs', 'dv-devname', 'dv-devn', 'dv-devread', 'dv-devwhy', 'dv-age', 'dv-cur', 'dv-quota', 'dv-who', 'dv-plan', 'dv-old', 'dv-lost']) assert.ok(!new RegExp(`\\.${cls}(?![\\w-])`).test(ss), `style-settings.css 不該再有 .${cls}`)
   for (const cls of ['m-dv-bars', 'm-dv-bar', 'm-dv-bl', 'm-dv-bp', 'm-dv-br', 'm-dv-track', 'm-dv-fill', 'm-dv-devs', 'm-dv-devread', 'm-dv-devres', 'm-dv-quota', 'm-dv-qmeta', 'm-dv-planrow', 'm-dv-plan', 'm-dv-act', 'm-dv-cur', 'm-dv-lost', 'm-dv-mail', 'm-dv-side', 'm-dv-acct']) assert.ok(!new RegExp(`\\.${cls}(?![\\w-])`).test(mc), `mobile.css 不該再有 .${cls}`)
-  // 還有人用的留著：設備詳情的 MiniMax 列（dv-acct／dv-mail／dv-side）、詳情頁登入失效那一列（m-dv-devrow／m-dv-dev）、切換結果行（dv-devres）
   for (const keep of ['dv-acct', 'dv-mail', 'dv-side', 'dv-devres', 'dv-devconfirm']) assert.match(ss, new RegExp(`\\.${keep}[{.,]`), `style-settings.css 還要有 .${keep}`)
-  for (const keep of ['m-dv-devrow', 'm-dv-dev', 'm-dv-devname']) assert.match(mc, new RegExp(`\\.${keep}[{.,]`), `mobile.css 還要有 .${keep}`)
+  for (const keep of ['m-dv-devrow', 'm-dv-devname']) assert.match(mc, new RegExp(`\\.${keep}[{.,]`), `mobile.css 還要有 .${keep}`)
 })
 
 test('#3196 設備列的「額度讀不到」說明：獨立一行、灰色小字、窄螢幕換行；不用紅字；字從 QUOTA_LINES 來、頁面不各寫一份', () => {

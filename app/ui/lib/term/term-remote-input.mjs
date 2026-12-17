@@ -10,9 +10,8 @@ import { AsnButton } from '../core/ui-kit.mjs'
 const { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
 
 export const INPUT_LABEL = '打字'
-export const INPUT_TIP = '在那台電腦上這位夥伴的視窗打字（2 分鐘沒打字會自動結束）'
+export const INPUT_TIP = '在那台電腦上這位夥伴的終端打字（2 分鐘沒打字會自動結束）'
 
-// 正在打字時底部條不寫字（擁有者 2026-12-06：自己正在看、正在打別台的終端，本人知道）；底部條上只剩等待、送不出去、快到期、結束的說明
 export const INPUT_TEXT = {
   waiting: '正在連到那台電腦……',
   soon: '1 分鐘後結束',

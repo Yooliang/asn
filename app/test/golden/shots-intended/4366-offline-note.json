@@ -1,0 +1,27 @@
+{
+  "reason": "#4366 第 1b 張：對話上方「夥伴目前離線，訊息會先留在 ASN」那一條，從舊的黃底橫條（左邊一顆「i」小圓、字 12px）換成共用的資訊橫幅（AsnNote banner，和「要登入」「已停止」同一個元件、同一種樣式）。只有這一條的底色、左邊圖示與字級不同，高度與位置微調；其他畫面沒有差異。",
+  "scenarios": [
+    "list-390-chat-aero",
+    "list-390-chat-line",
+    "list-390-chat-modern",
+    "list-bar-cloud-offline",
+    "list-bar-fixed-offline",
+    "list-chat-offline-note",
+    "list-inline-pics-conv-aero",
+    "list-inline-pics-conv-line",
+    "list-inline-pics-conv-modern",
+    "list-inline-pics-states-aero",
+    "list-inline-pics-states-line",
+    "list-inline-pics-states-modern",
+    "list-line-list",
+    "list-line-msgs",
+    "list-line-nav",
+    "list-modern-more",
+    "list-modern-msgs",
+    "list-multi-photo",
+    "list-photo-zoom",
+    "list-tall-photo",
+    "list-term-stuck-none",
+    "list-term-stuck-trust"
+  ]
+}
