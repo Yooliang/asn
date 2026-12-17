@@ -3,33 +3,83 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { renderDocument, renderMarkdown } from '../../ui/lib/chat/markdown.mjs'
 
-const LIMIT_MS = 2000
 const gap = n => ' '.repeat(n)
-const LONG = {
-  標題: [renderDocument, `# a${gap(100_000)}b`],
-  段落: [renderDocument, `a${gap(150_000)}b`],
-  表格分隔列: [renderDocument, `x|y\n${gap(100_000)}-x`],
-  程式碼區塊開頭: [renderMarkdown, `${'~'.repeat(4000)}\``],
-  項目清單: [renderDocument, `-${gap(130_000)}${String.fromCharCode(0x2028)}b`],
-  編號清單: [renderDocument, `1.${gap(130_000)}${String.fromCharCode(0x2028)}b`],
-  連結: [renderMarkdown, `${'['.repeat(800)}](${gap(3000)}x`],
+const RUNS = 5
+const SHRINK = 4
+const MAX_RATIO = 8
+const SLACK_MS = 10
+let seq = 0
+
+export const bestMs = (run, make, n) => {
+  let best = Infinity
+  for (let i = 0; i < RUNS; i++) {
+    const src = `${make(n)}${++seq}`
+    const t0 = performance.now()
+    run(src)
+    best = Math.min(best, performance.now() - t0)
+  }
+  return best
 }
 
-for (const [name, [render, src]] of Object.entries(LONG)) {
-  test(`很長的內容限時內排完：${name}`, () => {
-    const t0 = performance.now()
-    assert.ok(render(src).length > 0)
-    const ms = Math.round(performance.now() - t0)
-    assert.ok(ms < LIMIT_MS, `${name} 花了 ${ms} ms`)
+export const growth = (run, make, n) => {
+  const small = bestMs(run, make, Math.round(n / SHRINK))
+  const big = bestMs(run, make, n)
+  return { small, big, ok: big <= MAX_RATIO * small + SLACK_MS }
+}
+
+const assertLinear = (name, run, make, n) => {
+  const g = growth(run, make, n)
+  assert.ok(g.ok, `${name}：長度變 ${SHRINK} 倍，時間從 ${g.small.toFixed(2)} ms 變成 ${g.big.toFixed(2)} ms（線性約 ${SHRINK} 倍，平方約 ${SHRINK * SHRINK} 倍）`)
+}
+
+const MAX_PLAIN_RATIO = 20
+
+const assertNearPlain = (name, run, make, plain, n) => {
+  const odd = bestMs(run, make, n)
+  const base = bestMs(run, plain, n)
+  assert.ok(odd <= MAX_PLAIN_RATIO * base + SLACK_MS, `${name}：同樣長度，花了 ${odd.toFixed(2)} ms，一般文字只要 ${base.toFixed(2)} ms（超過 ${MAX_PLAIN_RATIO} 倍）`)
+}
+
+const LONG = {
+  標題: [renderDocument, n => `# a${gap(n)}b`, 100_000],
+  段落: [renderDocument, n => `a${gap(n)}b`, 150_000],
+  表格分隔列: [renderDocument, n => `x|y\n${gap(n)}-x`, 100_000],
+  程式碼區塊開頭: [renderMarkdown, n => `${'~'.repeat(n)}\``, 4000],
+  項目清單: [renderDocument, n => `-${gap(n)}${String.fromCharCode(0x2028)}b`, 130_000],
+  編號清單: [renderDocument, n => `1.${gap(n)}${String.fromCharCode(0x2028)}b`, 130_000],
+  連結: [renderMarkdown, n => `${'['.repeat(n)}](${gap(3000)}x`, 800],
+}
+
+for (const [name, [render, make, n]] of Object.entries(LONG)) {
+  test(`很長的內容排版時間不隨長度暴增：${name}`, () => {
+    assert.ok(render(make(n)).length > 0)
+    assertLinear(name, render, make, n)
   })
 }
 
+test('時間判斷本身：線性放行、機器慢一倍與偶爾被打斷放行、平方成長擋下；與一般文字比的也一樣', () => {
+  const spin = ms => { const end = performance.now() + ms; while (performance.now() < end) Math.sqrt(2) }
+  const linear = factor => src => spin(factor * src.length / 1000)
+  const make = n => 'x'.repeat(n)
+  assert.ok(growth(linear(1), make, 20_000).ok)
+  assert.ok(growth(linear(2), make, 20_000).ok, '機器慢一倍')
+  let calls = 0
+  const noisy = src => { spin(src.length / 1000); if (++calls % 3 === 0) spin(40) }
+  assert.ok(growth(noisy, make, 20_000).ok, '偶爾被別的程式打斷')
+  const quadratic = src => spin(src.length * src.length / 5_000_000)
+  assert.equal(growth(quadratic, make, 20_000).ok, false)
+  assert.equal(growth(src => spin(2 * src.length * src.length / 5_000_000), make, 20_000).ok, false, '機器慢一倍的平方照樣擋')
+  const slow = src => spin((src.startsWith('[') ? 100 : 1) * src.length / 10_000)
+  assert.throws(() => assertNearPlain('x', slow, n => '['.repeat(n), n => 'x'.repeat(n), 20_000), /超過 20 倍/)
+  const alike = src => spin(2 * src.length / 10_000)
+  assertNearPlain('x', alike, n => '['.repeat(n), n => 'x'.repeat(n), 20_000)
+})
+
 test('#3964 找不到結尾的「[」不再每個都掃 4000 字，顯示照舊', () => {
   const src = '[a '.repeat(19_999)
-  const t0 = performance.now()
   assert.equal(renderMarkdown(src), `<p>${src.trimEnd()}</p>`)
-  const ms = Math.round(performance.now() - t0)
-  assert.ok(ms < 300, `花了 ${ms} ms`)
+  assertLinear('找不到結尾的「[」', renderMarkdown, n => '[a '.repeat(n), 19_999)
+  assertNearPlain('找不到結尾的「[」', renderMarkdown, n => '[a '.repeat(n), n => 'xa '.repeat(n), 19_999)
   assert.match(renderMarkdown('[a [甲](https://a.tw)'), /<a href="https:\/\/a\.tw"/)
 })
 
@@ -94,11 +144,10 @@ test('切段規則改寫後顯示結果照舊', () => {
 })
 
 test('#3086 找不到結尾的強調記號不再每個都掃到段尾，顯示照舊', () => {
-  for (const src of ['*a '.repeat(19_999), '**a '.repeat(14_999), '~~a '.repeat(14_999), '_a '.repeat(19_999)]) {
-    const t0 = performance.now()
+  for (const [mark, n] of [['*a ', 19_999], ['**a ', 14_999], ['~~a ', 14_999], ['_a ', 19_999]]) {
+    const src = mark.repeat(n)
     assert.equal(renderMarkdown(src), `<p>${src.trimEnd()}</p>`)
-    const ms = Math.round(performance.now() - t0)
-    assert.ok(ms < 300, `花了 ${ms} ms`)
+    assertLinear(`強調記號 ${mark.trim()}`, renderMarkdown, k => mark.repeat(k), n)
   }
   assert.equal(renderMarkdown(`${'*a '.repeat(50)}**b** ~~c~~`), `<p>${'*a '.repeat(50)}<strong>b</strong> <del>c</del></p>`)
 })
