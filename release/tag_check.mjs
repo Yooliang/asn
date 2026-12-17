@@ -30,7 +30,7 @@ const isNewer = (a, b) => {
   return Number(a.attempt ?? 0) > Number(b.attempt ?? 0)
 }
 
-export function mainLayerProblems({ runs, strict = false }) {
+export function mainLayerProblems({ runs, strict = false, label = '主線檢查', where = '在標籤提交的上一個提交上' }) {
   const latest = new Map()
   for (const r of Array.isArray(runs) ? runs : []) {
     if (!r || typeof r !== 'object' || typeof r.workflowName !== 'string') continue
@@ -42,11 +42,11 @@ export function mainLayerProblems({ runs, strict = false }) {
   for (const [name, mustRun] of [...(strict ? MAIN_LINE_MUST_PASS : MAIN_MUST_PASS).map(n => [n, true]), ...(strict ? MAIN_LINE_IF_RAN : MAIN_IF_RAN).map(n => [n, false])]) {
     const r = latest.get(name)
     if (!r) {
-      if (mustRun) problems.push(`主線檢查「${name}」在標籤提交的上一個提交上沒有跑過，已擋下：${todo}`)
+      if (mustRun) problems.push(`${label}「${name}」${where}沒有跑過，已擋下：${todo}`)
       continue
     }
-    if (r.status !== 'completed') problems.push(`主線檢查「${name}」還在跑（或排隊中），已擋下：${todo}`)
-    else if (r.conclusion !== 'success') problems.push(`主線檢查「${name}」失敗了，已擋下：${todo}`)
+    if (r.status !== 'completed') problems.push(`${label}「${name}」還在跑（或排隊中），已擋下：${todo}`)
+    else if (r.conclusion !== 'success') problems.push(`${label}「${name}」失敗了，已擋下：${todo}`)
   }
   return problems
 }
@@ -83,11 +83,19 @@ const jsonVersion = text => {
   try { const v = JSON.parse(String(text ?? '')).version; return typeof v === 'string' ? v : null } catch { return null }
 }
 
-// files：{ packageJson, cargoLock, cargoToml, tauriConf, changelog }（全是檔案文字）
-// git：{ isAncestorOfMain(tag) → boolean }（呼叫端用 git merge-base --is-ancestor，失敗要拋或回 false）
-// 回 { ok, version, problems }，problems 是中文字串清單
-// prefix：'v'（預設）或 'android-v'；不認得的前綴直接判失敗
-// gh、repo：有給 gh 才做發版閘（父提交在主線的檢查）；CLI 一律會給，沒有任何開關可以關掉它
+export function tagCommitCheckProblems({ tag, git, gh, repo = DEFAULT_REPO }) {
+  let sha = null
+  try { sha = git.commitOfTag(tag) } catch { sha = null }
+  if (typeof sha !== 'string' || !SHA_RE.test(sha)) return ['找不到標籤指到的提交，已擋下；確認標籤存在，再重跑 guard']
+  let runs
+  try {
+    if (!REPO_RE.test(String(repo))) throw new Error('repo')
+    runs = JSON.parse(String(gh(['run', 'list', '--repo', repo, '--commit', sha, '--limit', '100', '--json', 'databaseId,workflowName,status,conclusion,createdAt,attempt'])))
+  } catch { return [LOOKUP_FAILED] }
+  if (!Array.isArray(runs)) return [LOOKUP_FAILED]
+  return mainLayerProblems({ runs, strict: true, label: '發版線提交的檢查', where: '在標籤指到的提交上' })
+}
+
 export function checkTag({ tag, files, git, prefix = 'v', gh, repo }) {
   const problems = []
   const re = TAG_REGEX[prefix]
@@ -123,6 +131,7 @@ export function checkTag({ tag, files, git, prefix = 'v', gh, repo }) {
   if (typeof gh === 'function') {
     const lineGit = line ? { ...git, parentOfTag: () => { if (!line.start) throw new Error('no line start'); return line.start } } : git
     problems.push(...parentCheckProblems({ tag, git: lineGit, gh, repo, strict: Boolean(line) }))
+    if (line) problems.push(...tagCommitCheckProblems({ tag, git, gh, repo }))
   }
 
   return { ok: problems.length === 0, version, problems }
@@ -150,7 +159,8 @@ export function main(argv = process.argv.slice(2), env = process.env, {
   const mainHits = new Map()
   const onMain = t => { if (!mainHits.has(t)) mainHits.set(t, onRef(t, 'origin/main')); return mainHits.get(t) }
   const lineOf = t => (onMain(t) ? null : lineProblems(a => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }), t, { version: t.slice(prefix.length) }))
-  const git = { isAncestorOfMain: t => tagOnAcceptedRef(t, ref => (ref === 'origin/main' ? onMain(t) : onRef(t, ref))), parentOfTag: parentOf, lineOf }
+  const commitOf = t => execFileSync('git', ['rev-parse', `${t}^{commit}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  const git = { isAncestorOfMain: t => tagOnAcceptedRef(t, ref => (ref === 'origin/main' ? onMain(t) : onRef(t, ref))), parentOfTag: parentOf, commitOfTag: commitOf, lineOf }
   const r = checkTag({ tag, files, git, prefix, gh, repo: env.GITHUB_REPOSITORY || DEFAULT_REPO })
   if (!r.ok) {
     log(`標籤檢查沒過（${r.problems.length} 項）：`)

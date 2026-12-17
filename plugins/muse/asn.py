@@ -119,6 +119,23 @@ def load_config(env=None, config_path=None):
     return config
 
 
+def halt_path(state_dir):
+    return os.path.join(state_dir, "recv.halt")
+
+
+def recv_halted(state_dir):
+    return os.path.exists(halt_path(state_dir))
+
+
+def write_recv_halt(state_dir):
+    os.makedirs(state_dir, mode=0o700, exist_ok=True)
+    fd = os.open(halt_path(state_dir), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write("unauthorized\n")
+        f.flush()
+        os.fsync(f.fileno())
+
+
 def migrate_relay_url(url):
     if not isinstance(url, str):
         return url
