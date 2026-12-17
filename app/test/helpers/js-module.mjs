@@ -1,10 +1,3 @@
-// 一支 JS 檔（ui/pages/list/list.js、ui/pages/m/m.js、ui/lib/chat/chatpane.mjs…）拆成「本檔＋同名資料夾裡的子模組檔」之後（#2479 清債），
-// 掃原始碼找字的測試改讀這個：回「同名資料夾裡所有 .js／.mjs（照路徑排序）＋本檔」接起來的原文，子檔在前、本檔在最後
-// （跟 rs-module.mjs 同一個慣例；舊測試常切到第一個出現的位置，子檔在前才不會被提早切到）。
-// 例：jsSource('ui/lib/chat/chatpane.mjs') → ui/lib/chat/chatpane/*.mjs 加上 ui/lib/chat/chatpane.mjs。
-// 沒有同名資料夾時，就是原樣讀本檔。不支援巢狀以外的規則：資料夾裡的子資料夾也會一起讀。
-// 頁面入口例外（畫面批搬位置後）：ui/pages/<頁>/<頁>.js 的子模組檔和入口放在同一個資料夾（原本的 ui/list/、ui/m/ 併進 pages/list/、pages/m/），
-// 所以「同名資料夾」就是入口所在的資料夾，子檔＝同資料夾裡除了入口本身以外的 .js／.mjs。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

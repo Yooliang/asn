@@ -1,11 +1,3 @@
-// 「帳號卡」共用元件 AsnAccountCard（#2698，議題 Yooliang/asn#2698）：電腦設定頁（lib/settings/settings-panel.mjs 的帳號頁）與手機帳號頁（pages/m/m.html）用同一份標記，
-// 差別只有版面類別 is-split（電腦）／is-stack（手機），尺寸與外觀都在 parts/account-card.css 與三套外觀的樣式裡。
-// 左右分欄：標頭（信箱、方案、⋯）→ 橫貫整張卡的分隔線 → 左欄額度圓環（兩種額度時 5 小時畫成圓環下方的橫條）、右欄設備列（一台一列，鈕靠這一列右端）。
-// 只負責畫與發事件：不碰 Tauri、不存任何東西。資料都由殼傳進來（額度怎麼算、設備列怎麼排、誰能切換，照原本的共用函式）：
-//   電腦＝settings-panel.mjs 的 devRows／pressDev／rowResult；手機＝use-account-switch.mjs 的 acctDevRows／acctDevPress／acctRowResult。
-// 各鈕的行為不改，只是搬位置：按「切換」送 switch、按「重新登入」送 relogin（都帶那一列），殼接到原本的處理函式。
-// 沒有進行中的動作時才能按；使用中、離線中、不能切換的鈕是不能按的狀態（AsnButton 的 state）。
-// 電腦獨有的東西用插槽放回原位：menu（標頭右端的「⋯」選單，查詢代碼只有電腦有）、dev-extra（設備列下方展開的重新登入確認與進度）、foot（查詢代碼的確認、結果與代碼）。
 import { AsnButton } from '../lib/core/ui-kit.mjs'
 import { LOGIN_LOST_TEXT, SUB_LAPSED_TEXT, DEVICE_BUTTON_TEXT, DEVICE_ROW_TEXT, CLOUD_SLOT_TEXT, CLOUD_PAIR_VENDORS, cloudTitleOf } from '../lib/account/account-roster.mjs'
 import { PLAN_UNKNOWN, planLabel } from '../lib/account/account-quota.mjs'
