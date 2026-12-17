@@ -372,7 +372,7 @@ export const SettingsPanel = {
             <label class="chk chk-num"><span>總額度用到</span><input class="set-input num" type="number" min="50" max="99" :value="st.bridge.compactQuotaPct" :disabled="st.bridge.busy" @change="act('bridge-compact-quota', Number($event.target.value))" aria-label="總額度用到幾趴以前仍自動交接" /><span>% 以前仍自動交接</span></label>
             <small>用量到 80% 時，如果這個 Claude 視窗已經壓縮過「數字減 1」次、5 小時與每週總額度又還沒用到上面填的百分比，就趕在下一次壓縮之前自動交給新視窗。例如填 2：壓縮過 1 次之後，用量再到 80% 就交接。額度用超過填的百分比、或讀不到額度，就只寄信提醒。關掉也只寄信提醒，不會自動交接。</small>
             <asn-toggle :model-value="!!st.bridge.screenWatch" :disabled="st.bridge.busy" label="夥伴卡住時跳提示" @change="v => act('bridge-screen-watch', v)"></asn-toggle>
-            <small>ASN 會定時看夥伴視窗的畫面，停在要你回答的地方時，在這台電腦跳提示；權限詢問可以直接按允許或拒絕。沒傳到其他設備的提示，那邊只看得到「等你回答：權限」這類固定字。目前只支援 Windows 上由 ASN 開的 Claude 夥伴。上面的「換帳號後自動選繼續」開著時，這裡關掉了仍會看畫面，只找換帳號那一種。</small>
+            <small>ASN 會定時看夥伴視窗的畫面，停在要你回答的地方時，在這台電腦跳提示；權限詢問可以直接按允許或拒絕。沒傳到其他設備的提示，那邊只看得到「等你回答：權限」這類固定字。只對由 ASN 開的 Claude 夥伴有作用。上面的「換帳號後自動選繼續」開著時，這裡關掉了仍會看畫面，只找換帳號那一種。</small>
             <asn-toggle :model-value="!!st.bridge.permPhone" :disabled="st.bridge.busy" label="權限框傳到其他設備" @change="v => act('bridge-perm-phone', v)"></asn-toggle>
             <small>夥伴停著等你選的時候，你的手機和其他電腦開著 ASN 會跳出同一個框，可以直接在那裡回答。框的內容和選項會經過 ASN 的伺服器、只傳給你登入的設備，回答或過期後就清掉；裡面可能有指令、路徑、帳號信箱或計畫內容。關掉就只在這台電腦上問你。</small>
             <small v-if="st.bridge.error">{{ st.bridge.error }}</small>
