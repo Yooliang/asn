@@ -259,6 +259,7 @@ log_in() {
   if as_user test -s "$asn_home/node"; then
     read_node
     if as_user test -s "$asn_home/$node.key"; then
+      as_user sh -c 'printf "broken\n" >"$1"' sh "$asn_home/$node.key"
       say "這台已經登入過（節點 $node），沿用原本的金鑰。"
       return 0
     fi
