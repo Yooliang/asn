@@ -1,6 +1,3 @@
-// 「頭像風格」頁 AsnAvatarStylePage（#2826）：電腦設定（lib/settings/settings-panel.mjs）與手機內頁（pages/m/m.html）用這一份。
-//   split＝電腦（上方「‹ 個人」；標題在設定頁自己的標頭）、stack＝手機（返回鈕在內頁標頭，這裡不畫）。
-// 點了就生效：這裡只畫與送事件（pick／back），存檔由殼呼叫 setAvatarStyle。
 import { AsnButton, AsnHelp } from '../lib/core/ui-kit.mjs'
 import { autoAvatarDataUrl } from '../lib/avatar/avatar.mjs'
 import { avatarStyleBroken, currentAvatarStyle, loadAvatarStyle } from '../lib/avatar/avatar-style.mjs'
