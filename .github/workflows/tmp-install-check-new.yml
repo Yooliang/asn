@@ -1,0 +1,54 @@
+name: tmp 安裝檢查 --new 路徑驗證（驗完就丟，不合併）
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tmp-install-check-new.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [plain, update]
+        case: [good, mismatch]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: 關掉換行轉換
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/asn-node-setup
+
+      - name: 下載已上架的 v0.3.36 安裝檔當作「這一版的安裝檔」
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CASE: ${{ matrix.case }}
+        run: |
+          set -euo pipefail
+          mkdir installer-in
+          gh release download v0.3.36 -R "$GITHUB_REPOSITORY" -p ASN_0.3.36_x64-setup.exe -D installer-in
+          if [ "$CASE" = "mismatch" ]; then mv installer-in/ASN_0.3.36_x64-setup.exe installer-in/ASN_0.3.37_x64-setup.exe; fi
+
+      - name: 安裝檢查（跟發版工作同一段指令）
+        working-directory: app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ matrix.case == 'good' && 'v0.3.36' || 'v0.3.37' }}
+          MODE: ${{ matrix.mode }}
+        run: |
+          set -euo pipefail
+          new_version="${TAG#v}"
+          node ../release/install_check_run.mjs --mode "$MODE" --new "$GITHUB_WORKSPACE/installer-in/ASN_${new_version}_x64-setup.exe" --new-version "$new_version" --work "$RUNNER_TEMP/asn-install-check"
