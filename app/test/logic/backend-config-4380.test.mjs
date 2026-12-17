@@ -20,10 +20,11 @@ const oldSourceReaders = files => files.filter(({ text }) => OLD_SOURCE.test(tex
 
 test('原始檔在 shared/backend-config.mjs，匯出照舊五個；官網目錄的公開檔與原始檔逐位元組相同', async () => {
   assert.equal(BACKEND_CONFIG, SOURCE)
-  assert.equal(path.relative(DEFAULT_SITE, COPY).split(path.sep).join('/'), 'public/link/config.mjs')
+  assert.equal(SITE_CONFIG_REL, 'link/config.mjs', '公開網址 /link/config.mjs 是對外契約，雲端代理與 Muse 外掛在執行時抓，不能改')
+  assert.equal(path.dirname(COPY), path.join(DEFAULT_SITE, 'public', 'link'))
   const mod = await import(new URL('../../../shared/backend-config.mjs', import.meta.url).href)
   assert.deepEqual(Object.keys(mod).sort(), [...EXPORTS].sort())
-  assert.ok(fs.readFileSync(COPY).equals(fs.readFileSync(SOURCE)), 'site_official/public/link/config.mjs 是部署時從 shared/backend-config.mjs 產生的，兩份要一樣；要改改原始檔再跑 node release/site_predeploy.mjs')
+  assert.ok(fs.readFileSync(COPY).equals(fs.readFileSync(SOURCE)), `${path.relative(root, COPY)} 是部署時從 shared/backend-config.mjs 產生的，兩份要一樣；要改改原始檔再跑 node release/site_predeploy.mjs`)
 })
 
 test('官網部署前步驟會產生公開檔：沒有就寫、壞了就蓋回、已經一樣就不動', async () => {
@@ -65,7 +66,7 @@ test('守門自測：讀舊原始路徑的寫法都抓得到，公開網址與�
   assert.deepEqual(oldSourceReaders(good.map((text, i) => ({ file: `g${i}`, text }))), [])
 })
 
-test('Node 端的程式、測試、workflow 不再讀舊原始路徑 site_official/public/link/config.mjs', () => {
+test('Node 端的程式、測試、workflow 不再讀舊原始路徑（官網目錄裡那份 link/config.mjs）', () => {
   const tracked = execFileSync('git', ['-C', root, 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\0').filter(f => CODE_EXT.test(f))
   assert.ok(tracked.length > 500, '讀不到 repo 的檔案清單')
   const files = tracked.filter(f => fs.existsSync(path.join(root, f))).map(file => ({ file, text: fs.readFileSync(path.join(root, file), 'utf8') }))
