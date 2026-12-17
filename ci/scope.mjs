@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import { isMainScript } from '../build/lib/root.mjs'
+import { parseTriggerPaths, pathsMatch } from './premerge-check.mjs'
 
 export const SHOTS_RULES = [
   [/^\.github\/pull_request_template\.md$/, 'none'],
@@ -46,7 +47,21 @@ export const scopeOf = files => {
   }
 }
 
-if (isMainScript(import.meta.url)) {
+export const pushScope = (yaml, files) => {
+  const list = files.map(f => f.trim()).filter(Boolean)
+  const { paths } = parseTriggerPaths(yaml, 'push')
+  if (!list.length || !paths) return { run: true, hits: [] }
+  const hits = list.filter(f => pathsMatch(paths, f))
+  return { run: hits.length > 0, hits }
+}
+
+const workflowArg = process.argv.indexOf('--workflow')
+
+if (isMainScript(import.meta.url) && workflowArg > 0) {
+  const { run, hits } = pushScope(fs.readFileSync(process.argv[workflowArg + 1], 'utf8'), fs.readFileSync(0, 'utf8').split('\n'))
+  for (const f of hits) console.error(`命中推主線的路徑：${f}`)
+  console.log(`run=${run}`)
+} else if (isMainScript(import.meta.url)) {
   const { shots, effects, preview, hits } = scopeOf(fs.readFileSync(0, 'utf8').split('\n'))
   for (const [f, k] of hits) console.error(`命中畫面比對範圍：${f}（${k}）`)
   console.log(`shots=${shots}`)

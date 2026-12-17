@@ -53,6 +53,15 @@ jobs:
       sql: ${{ steps.s.outputs.sql }}
       core: ${{ steps.s.outputs.core }}
     steps:
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            ci
+            build/lib
+            .github/workflows
+
       - id: s
         env:
           GH_TOKEN: ${{ github.token }}
@@ -66,7 +75,7 @@ jobs:
             echo "本輪測的合併提交：pull/$PR/merge=$MERGE_SHA"
             if files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')" && [ -n "$files" ]; then
               win=false; adr=false; smk=false; sql=false; core=false
-              if printf '%s\n' "$files" | grep -Eq '^(app/|shared/|docs/release/|supabase/(migrations|rollback|test|tools)/|supabase/functions/_shared/(login_domains\.json|secret_remote\.ts)$|release/|build/|ci/|plugins/|deploy/|\.github/workflows/asn-linux-build\.yml$)'; then core=true; fi
+              if ! scoped="$(printf '%s\n' "$files" | env -u GH_TOKEN node ci/scope.mjs --workflow .github/workflows/asn-linux-build.yml)" || [ "$scoped" != run=false ]; then core=true; fi
               if printf '%s\n' "$files" | grep -Ev '^app/src-tauri/gen/android/' | grep -Eq '^(app/src-tauri/|build/|ci/retry-external\.sh$|\.github/workflows/asn-linux-build\.yml$)'; then win=true; fi
               if printf '%s\n' "$files" | grep -Eq '^(app/src-tauri/gen/android/|app/src-tauri/(Cargo\.toml|Cargo\.lock|build\.rs|tauri[^/]*\.json)$|\.github/workflows/asn-linux-build\.yml$)'; then adr=true; fi
               if printf '%s\n' "$files" | grep -Evq '^app/src-tauri/' || printf '%s\n' "$files" | grep -Eq '^app/src-tauri/src/(inbox_mode|secret_remote/link|agent_setup/(device_login|claude_login)|device/device_relay)\.rs$'; then sql=true; fi

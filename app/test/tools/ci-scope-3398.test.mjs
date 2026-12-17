@@ -2,7 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { kindOf, scopeOf } from '../../../ci/scope.mjs'
+import { spawnSync } from 'node:child_process'
+import { kindOf, pushScope, scopeOf } from '../../../ci/scope.mjs'
+import { loadWorkflow, stepsOf } from '../helpers/workflow-model.mjs'
 import { importSpecs } from '../helpers/import-specs.mjs'
 import { SKINS } from '../../ui/lib/settings/skin.mjs'
 
@@ -254,4 +256,28 @@ test('#4378 預覽站檢查三套外觀都跑：矩陣清單與 SKINS 全等，�
   assert.ok(broken('[ "$CHECK" = "skipped" ] ||', 'true ||') > 0, 'preview=false 時不檢查略過')
   assert.ok(broken('CHECK: ${{ needs.web-preview.result }}', 'CHECK: success') > 0, 'CHECK 寫死 success')
   assert.ok(broken('if [ "$CHANGES" != "success" ]; then', 'if false; then') > 0, '不檢查 changes 成功')
+})
+
+test('#3893 pushScope：照 workflow 推主線的路徑判斷要不要跑；清單空、沒有推主線的路徑都當要跑', () => {
+  const linux = fs.readFileSync(new URL('.github/workflows/asn-linux-build.yml', repo), 'utf8')
+  assert.deepEqual(pushScope(linux, ['docs/a.md', 'README.md']), { run: false, hits: [] })
+  assert.deepEqual(pushScope(linux, ['docs/a.md', 'app/ui/a.mjs', '']), { run: true, hits: ['app/ui/a.mjs'] })
+  assert.equal(pushScope(linux, ['', ' ']).run, true)
+  assert.equal(pushScope('on:\n  pull_request:\n    paths:\n      - a/**\n', ['b/x']).run, true)
+  assert.equal(pushScope('on:\n  push:\n    branches:\n      - main\n    paths:\n      - a/**\n      - \'!a/x\'\n  pull_request:\n    paths:\n      - b/**\n', ['b/y', 'a/x']).run, false)
+  const cli = input => spawnSync(process.execPath, ['ci/scope.mjs', '--workflow', '.github/workflows/asn-linux-build.yml'], { cwd: repo, input, encoding: 'utf8' })
+  assert.equal(cli('docs/a.md\n').stdout, 'run=false\n')
+  assert.equal(cli('docs/a.md\napp/a.mjs\n').stdout, 'run=true\n')
+  assert.notEqual(spawnSync(process.execPath, ['ci/scope.mjs', '--workflow', '沒有這個檔.yml'], { cwd: repo, input: 'a\n', encoding: 'utf8' }).status, 0)
+})
+
+test('#3893 Linux 建置的 scope 用 ci/scope.mjs 判斷 core，只取出判斷要的三個資料夾，跑的時候不帶 token', () => {
+  const steps = stepsOf(loadWorkflow(fs.readFileSync(new URL('.github/workflows/asn-linux-build.yml', repo), 'utf8'), 'asn-linux-build.yml').wf.jobs.scope)
+  const co = steps.find(st => /^actions\/checkout@/.test(st.uses ?? ''))
+  assert.ok(co, 'scope 要先取出 ci/scope.mjs 才能判斷')
+  assert.equal(String(co.with['persist-credentials']), 'false')
+  assert.deepEqual(co.with['sparse-checkout'].trim().split('\n').map(l => l.trim()), ['ci', 'build/lib', '.github/workflows'])
+  const run = steps.find(st => st.id === 's').run
+  assert.match(run, /env -u GH_TOKEN node ci\/scope\.mjs --workflow \.github\/workflows\/asn-linux-build\.yml/)
+  assert.doesNotMatch(run, /supabase\/\(migrations/, 'core 的路徑不在 workflow 裡另寫一份')
 })

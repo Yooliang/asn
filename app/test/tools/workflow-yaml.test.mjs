@@ -149,20 +149,20 @@ test('真的檔：主線失敗通知監看的每個名稱，都對得上某支 w
   for (const n of watched) assert.ok(names.has(n), `監看名稱「${n}」沒有對應的 workflow name:`)
 })
 
-// #2834：Linux 建置的 scope job 決定哪些整套檢查在 PR 跑。路徑樣式寫漏或改壞，檢查會靜默消失，所以用表格實跑那段 shell：
-// 假的 gh 用 shell 函式蓋過（不連網），給一張「檔名清單 → windows／android／smoke 三個輸出」的表。
 const BASH = (process.platform === 'win32' ? ['C:/Program Files/Git/bin/bash.exe', 'C:/Program Files (x86)/Git/bin/bash.exe'] : ['/bin/bash', '/usr/bin/bash']).find(p => fs.existsSync(p))
 const posix = p => p.split(path.sep).join('/')
-const scopeRun = () => stepsOf(loadWorkflow(read('.github/workflows/asn-linux-build.yml'), 'asn-linux-build.yml').wf.jobs.scope)[0].run
+const scopeRun = () => stepsOf(loadWorkflow(read('.github/workflows/asn-linux-build.yml'), 'asn-linux-build.yml').wf.jobs.scope).find(st => st.id === 's').run
+const SCOPE_READS = ['ci', 'build', '.github']
 const runScope = (event, files, fail = false) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scope-'))
   const out = path.join(dir, 'out')
   const fake = 'gh() { if [ -n "${FAKE_FAIL:-}" ]; then return 1; fi; printf \'%s\' "${FAKE_FILES:-}"; }\n'
   try {
+    for (const d of SCOPE_READS) fs.symlinkSync(new URL(d, root), path.join(dir, d), 'junction')
     const r = spawnSync(BASH, ['-c', fake + scopeRun()], { cwd: dir, encoding: 'utf8', env: { ...process.env, EVENT: event, PR: '1', MERGE_SHA: 'c'.repeat(40), GITHUB_REPOSITORY: 'o/r', GH_TOKEN: 'x', GITHUB_OUTPUT: posix(out), GITHUB_STEP_SUMMARY: posix(path.join(dir, 'sum')), FAKE_FILES: files.join('\n'), FAKE_FAIL: fail ? '1' : '' } })
     assert.equal(r.status, 0, `scope 結束碼 ${r.status}：${r.stderr}`)
     const got = Object.fromEntries(fs.readFileSync(out, 'utf8').split('\n').filter(Boolean).map(l => l.split('=')))
-    return { got, extra: fs.readdirSync(dir).filter(f => f !== 'out' && f !== 'sum'), log: r.stdout }
+    return { got, extra: fs.readdirSync(dir).filter(f => f !== 'out' && f !== 'sum' && !SCOPE_READS.includes(f)), log: r.stdout }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
@@ -332,7 +332,7 @@ const shotsDecisionAfter = (change, before = []) => {
     git('init', '-q')
     git('config', 'core.quotepath', 'true')
     git('config', 'diff.renames', 'true')
-    for (const f of ['ci/scope.mjs', 'build/lib/root.mjs']) {
+    for (const f of ['ci/scope.mjs', 'ci/premerge-check.mjs', 'build/lib/root.mjs']) {
       fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true })
       fs.copyFileSync(new URL(f, root), path.join(repo, f))
     }

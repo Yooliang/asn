@@ -38,10 +38,9 @@ export function globToRegExp(glob) {
   return new RegExp(`^${re}$`)
 }
 
-/** 從 workflow 文字取 on.pull_request 底下的 paths／paths-ignore（沒寫就是 null）。只認這支 repo 用的縮排寫法 */
-export function parsePullRequestPaths(yaml) {
+export function parseTriggerPaths(yaml, event) {
   const lines = String(yaml ?? '').replace(/\r\n/g, '\n').split('\n')
-  const start = lines.findIndex(l => /^ {2}pull_request:\s*(#.*)?$/.test(l))
+  const start = lines.findIndex(l => l.replace(/\s*(#.*)?$/, '') === `  ${event}:`)
   const out = { paths: null, pathsIgnore: null }
   if (start < 0) return out
   let key = null
@@ -58,7 +57,8 @@ export function parsePullRequestPaths(yaml) {
   return out
 }
 
-/** 依 GitHub 規則（照順序，`!` 開頭的是排除）判斷檔案是否命中 paths */
+export const parsePullRequestPaths = yaml => parseTriggerPaths(yaml, 'pull_request')
+
 export function pathsMatch(patterns, file) {
   let hit = false
   for (const p of patterns) {
