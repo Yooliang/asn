@@ -95,7 +95,7 @@ test('對話窗格參數：窄版（顯示名單或對話）一律是手機長�
   assert.deepEqual(Object.keys(NARROW_LIST_PANE_PROPS).sort(), ['shotApi', 'showBack', 'voice'])
 })
 
-test('Enter 與自動聚焦跟著「是不是手機」、不跟寬度：手機 Enter 換行、不聚焦（階段 5 換成窄版根畫面時），電腦窄版 Enter 送出、自動聚焦', async () => {
+test('Enter 換行跟著觸控鍵盤、自動聚焦跟著是不是手機，都不跟寬度：手機 Enter 換行、不聚焦（階段 5 換成窄版根畫面時），電腦窄版 Enter 送出、自動聚焦', async () => {
   const run = async isPhone => {
     const sends = []
     const r = rig({ isPhone })

@@ -16,7 +16,7 @@ const BY_CASE = new Map(CASES.map(c => [c.name, c]))
 const pick = caseKey => { const c = BY_CASE.get(caseKey); assert.ok(c, `對照表少了 ${caseKey}`); return c }
 const friendOf = (name, extra = {}) => ({ ...pick(name).friend, device: '工作機', ...extra })
 
-test('手機參數單一來源：固定的那幾個參數與手機 m.html 一致，頭像／泡泡／工具列取手機的固定長相；鍵盤行為跟著「是不是手機」', () => {
+test('手機參數單一來源：固定的那幾個參數與手機 m.html 一致，頭像／泡泡／工具列取手機的固定長相；Enter 換行跟著觸控鍵盤、自動聚焦跟著是不是手機', () => {
   assert.ok(Object.isFrozen(NARROW_CHAT_PANE_PROPS))
   assert.deepEqual({ ...NARROW_CHAT_PANE_PROPS }, {
     noBar: true, camera: true, phone: true, winMode: 'merged', hideBusyWarn: true,

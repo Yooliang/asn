@@ -159,7 +159,7 @@ test('接線：對話區同一顆喇叭鈕吃 speakApi，手機頁面有傳；Ko
   for (const f of ['readAvailable', 'readSpeak', 'readStop', 'readVoices']) assert.match(kt, new RegExp(`fun ${f}\\(`))
 })
 
-test('清單頁朗讀：手機旗標下拿到手機朗讀器，念出走外殼、不叫桌面那支（tts_speak）', () => {
+test('清單頁朗讀：語音交給外殼時拿到手機朗讀器，念出走外殼、不叫桌面那支（tts_speak）', () => {
   const n = fakeNative(), desktopCalls = []
   const desktop = { speak: () => desktopCalls.push('tts_speak'), speakAuto: () => desktopCalls.push('tts_speak') }
   const sp = speakerFor({ shellVoice: true, phoneRead: n, desktop, voice: () => 'cmn-tw-x-abc-local' })

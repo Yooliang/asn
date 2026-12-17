@@ -128,5 +128,7 @@ test('#4381 三個新能力跟相近的那個分開：語音交給外殼不是�
   assert.deepEqual(pair('localSpeech', 'shellVoice'), [[true, false], [false, true], [false, false]], 'localSpeech 是這台電腦自己跑語音；shellVoice 是念出、聽寫、通話交給手機外殼')
   assert.deepEqual(pair('shellSelfUpdate', 'storeUpdate'), [[true, false], [false, true], [false, false]], 'shellSelfUpdate 是外殼自己下載安裝；storeUpdate 是只帶人去商店頁更新')
   assert.deepEqual({ ...narrowChatPaneProps({ touchKeyboard: true }) }, { ...narrowChatPaneProps(), enterSends: false }, 'touchKeyboard 只讓 Enter 換行，不動別的參數')
-  assert.doesNotMatch(src('pages/list/use-narrow-chat.mjs').match(/const shakeFor = id => \{[^}]*\}/)[0], /touchKeyboard/, '對話抖一下跟鍵盤無關，不掛在 touchKeyboard 底下')
+  const shake = src('pages/list/use-narrow-chat.mjs').match(/const shakeFor = id => \{[\s\S]*?\n  \}/)
+  assert.ok(shake, '找不到 shakeFor，對話抖一下改名了要跟著改這支')
+  assert.doesNotMatch(shake[0], /touchKeyboard/, '對話抖一下跟鍵盤無關，不掛在 touchKeyboard 底下')
 })
