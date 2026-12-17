@@ -209,6 +209,8 @@ async function main() {
 
     await openApp('launch')
     await shootSettings('ready')
+    const prefs = await invoke('launch_prefs_get')
+    await invoke('launch_prefs_set', { prefs: { ...prefs, cwdAllow: [...(prefs?.cwdAllow ?? []), work] } })
     const launched = await invoke('partner_launch_local', { req: { profile: 'claude', name: PARTNER, cwd: work } })
     log(`開新夥伴的回覆：${JSON.stringify(launched)}`)
     assert.equal(launched.mode, 'window')

@@ -22,3 +22,10 @@ test('假的 claude 只回版本；其他背景呼叫直接結束、不留紀錄
   for (const args of [['plugin', 'list'], ['-p', '/usage'], ['--dangerously-skip-permissions', '-n', 'ci-mate']]) assert.equal(go(args).status, 0, args.join(' '))
   assert.deepEqual(fs.readdirSync(dir), ['claude'])
 })
+
+test('開夥伴之前先照使用者的走法把工作資料夾加進允許清單', () => {
+  const src = fs.readFileSync(new URL('../../../build/linux-desktop-check.mjs', import.meta.url), 'utf8')
+  const add = src.indexOf("invoke('launch_prefs_set'"), launch = src.indexOf("invoke('partner_launch_local'")
+  assert.ok(add > 0 && add < launch)
+  assert.match(src, /cwdAllow: \[\.\.\.\(prefs\?\.cwdAllow \?\? \[\]\), work\]/)
+})
