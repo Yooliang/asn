@@ -8,7 +8,7 @@ import { addChangelogSection, parseChangelog } from '../app/ui/lib/update/change
 import { compareVersions } from './auto_publish_core.mjs'
 import { isTestCiOrDoc, remoteTags } from './deploy_record.mjs'
 import { collectFacts, CUT_WINDOW, decideRelease, pickCutCommit, renderReport } from './release_gate.mjs'
-import { COMMIT_PATHS, FILES, nextPatch, readVersions, taipeiDate, writeVersions } from './release-tag.mjs'
+import { COMMIT_PATHS, FILES, nextPatch, SKIPPED_NOTE, readVersions, taipeiDate, writeVersions } from './release-tag.mjs'
 import { checkText, LIMITS } from './site_record_check.mjs'
 import { capNotes, splitInternal } from './release_notes_tidy.mjs'
 import { lineTitleOf, TAG_VERSION_RE } from './release_line.mjs'
@@ -132,7 +132,7 @@ function blockedBy({ git, gh, sha, lastTag }) {
   return { current, next, why: null }
 }
 
-export const SKIPPED_NOTE = version => `這一版沒有上架，內容併入 ${version}`
+export { SKIPPED_NOTE }
 
 export function skippedVersions(published, version) {
   const [a, b] = published.split('.')
