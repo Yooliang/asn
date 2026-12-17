@@ -102,6 +102,7 @@ const runPick = (env, { comments = [], labels = [LABEL_VERIFY, '領取-皮皮'],
     ensureLabel: () => {},
     pushedPrs: () => [],
     comments: () => comments,
+    labelEvents: () => [],
     labelNames: () => ['領取-皮皮', '領取-布丁', '領取-芋圓'],
     openIssues: () => [{ number: 6, ...open(labels) }],
   }

@@ -89,15 +89,17 @@ test('#4646 真路徑：fetchIssues 用 api 分頁讀等驗收單與留言，查
       { number: 402, state: 'open', labels: [{ name: '狀態-等驗收' }], pull_request: {} },
     ])
     if (/\/issues\/401\/comments/.test(path)) return JSON.stringify([assign('布丁', '2026-12-16T11:00:00Z')])
+    if (/\/issues\/401\/events/.test(path)) return '[]'
     throw new Error(`沒預期的呼叫：${args.join(' ')}`)
   }
   const text = formatVerifyColumn(verifyRows(fetchIssues(run), NOW))
   assert.match(text, /\| 布丁 \| #401（剩 5 小時） \|/)
   assert.doesNotMatch(text, /#402/)
-  assert.equal(calls.length, 2)
+  assert.equal(calls.length, 3)
   assert.equal(calls[0][0], 'api')
   assert.match(calls[0][1], /^repos\/\{owner\}\/\{repo\}\/issues\?state=open&labels=%E7%8B%80%E6%85%8B-%E7%AD%89%E9%A9%97%E6%94%B6&per_page=100&page=1$/)
   assert.equal(calls[1][1], 'repos/{owner}/{repo}/issues/401/comments?per_page=100&page=1')
+  assert.equal(calls[2][1], 'repos/{owner}/{repo}/issues/401/events?per_page=100&page=1')
 })
 
 test('#4646 留言超過 100 則翻頁讀完：最新指定在第二頁也判得到', () => {
@@ -121,6 +123,7 @@ test('#4646 等驗收單超過 100 張翻頁讀完：第 101 張也進欄，不�
     if (/\/issues\?.*page=1$/.test(args[1])) return JSON.stringify(page1)
     if (/\/issues\?.*page=2$/.test(args[1])) return JSON.stringify([{ number: 2001, state: 'open', labels: [{ name: '狀態-等驗收' }, { name: '驗收-布丁' }] }])
     if (/\/comments/.test(args[1])) return JSON.stringify(args[1].includes('/2001/') ? [assign('布丁', '2026-12-16T11:00:00Z')] : [])
+    if (/\/events/.test(args[1])) return '[]'
     throw new Error(`沒預期的呼叫：${args.join(' ')}`)
   }
   const text = formatVerifyColumn(verifyRows(fetchIssues(run), NOW))
@@ -180,6 +183,7 @@ test('#4646 分頁讀到同一張單兩次：照後讀到的那筆（標籤較�
     if (/\/issues\?.*page=1$/.test(args[1])) return JSON.stringify(page1)
     if (/\/issues\?.*page=2$/.test(args[1])) return JSON.stringify([{ number: 901, state: 'open', labels: [{ name: '狀態-等驗收' }, { name: '狀態-待修' }, { name: '驗收-布丁' }] }])
     if (/\/comments/.test(args[1])) return JSON.stringify(args[1].includes('/901/') ? [assign('布丁', '2026-12-16T11:00:00Z')] : [])
+    if (/\/events/.test(args[1])) return '[]'
     throw new Error(`沒預期的呼叫：${args.join(' ')}`)
   }
   const issues = fetchIssues(run)

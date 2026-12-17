@@ -26,6 +26,7 @@ function world({ targetLabels = [LABEL_VERIFY, '領取-皮皮', '驗收-布丁']
   const tool = {
     issue: n => issues.get(n) ?? null,
     comments: n => [...(commentsByIssue.get(n) ?? [])],
+    labelEvents: () => [],
     openIssues: () => [...issues.values()].filter(issue => issue.state === 'open'  && !issue.pull_request),
     labelNames: () => ['領取-皮皮', '領取-布丁', '領取-芋圓'],
     checklist: () => [...issues.values()].find(issue => issue.state === 'open' && issue.title.startsWith('真機驗收清單')) ?? null,
@@ -293,6 +294,7 @@ function githubWorld(deviceAuthor) {
     if (path.startsWith('repos/o/r/issues?state=open')) return JSON.stringify([target, checklist])
     if (path.startsWith('repos/o/r/labels?')) return JSON.stringify(['領取-皮皮', '領取-布丁', '領取-芋圓'].map(name => ({ name })))
     if (path.startsWith('repos/o/r/issues/50/comments?')) return JSON.stringify(comments)
+    if (path.startsWith('repos/o/r/issues/50/events?')) return '[]'
     if (path.startsWith('search/issues?')) return JSON.stringify({ items: [checklist] })
     if (path === 'repos/o/r/issues/50') return JSON.stringify(target)
     if (path === 'repos/o/r/issues/900') return JSON.stringify(checklist)

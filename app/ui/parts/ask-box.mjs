@@ -57,7 +57,7 @@ export const AsnAskBox = {
       <div class="asn-askbox-bd">
         <asn-ask-body v-if="body" v-bind="body"></asn-ask-body>
         <asn-note v-if="box.away">{{ box.away }}</asn-note>
-        <asn-button class="asn-askbox-go" v-if="box.open" @click="$emit('open')">{{ box.open }}</asn-button>
+        <asn-button class="asn-askbox-go" v-if="box.open" :disabled="box.openOff" @click="$emit('open')">{{ box.open }}</asn-button>
         <button type="button" class="asn-askbox-link" v-if="box.see" @click="$emit('open')">{{ box.see }}</button>
       </div>
     </section>`,

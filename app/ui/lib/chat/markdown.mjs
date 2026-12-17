@@ -90,9 +90,16 @@ function inline(s, depth = 0) {
       buf += run; i = j; continue
     }
     if (c === '[') {
-      if (nextClose < i && nextClose !== -1) nextClose = s.indexOf(']', i)
+      if (nextClose < i && nextClose !== -1) {
+        nextClose = -1
+        let run = 0
+        for (let j = i + 1; j < n; j++) {
+          if (s[j] === ']' && run % 2 === 0) { nextClose = j; break }
+          run = s[j] === '\\' ? run + 1 : 0
+        }
+      }
       if (nextParen < i && nextParen !== -1) nextParen = s.indexOf(')', i)
-      const head = nextClose !== -1 && nextClose - i < 4000 && nextParen !== -1 && nextParen - i < 4000 ? s.slice(i, i + 4000) : ''
+      const head = nextClose !== -1 && nextClose - i < 4000 && s[nextClose + 1] === '(' && nextParen !== -1 && nextParen - i < 4000 ? s.slice(i, i + 4000) : ''
       const m = head && (LINK.exec(head) || TITLE_ONLY_LINK.exec(head))
       if (m) {
         const url = linkOf((m[2] ?? '').replace(/^<|>$/g, ''))

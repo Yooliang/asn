@@ -41,13 +41,16 @@ export function latestChecks(checks) {
 }
 
 const AGGREGATE = /（彙總）|（合併比對）/;
-const aggregateBase = (name) => (name === 'smoke-ui-gate' ? 'smoke-ui' : AGGREGATE.test(name) ? name.replace(AGGREGATE, '').trim() : null);
+const WHOLE_WORKFLOW_GATES = new Set(['linux-build-gate']);
+const aggregateBase = (name) => (name === 'smoke-ui-gate' ? 'smoke-ui' : WHOLE_WORKFLOW_GATES.has(name) ? name : AGGREGATE.test(name) ? name.replace(AGGREGATE, '').trim() : null);
 
 export function settleAggregates(checks) {
   return checks.map((c) => {
     const base = aggregateBase(c.name);
     if (!base || c.state !== 'fail') return c;
-    const parts = checks.filter((x) => x.workflow === c.workflow && x !== c && !aggregateBase(x.name) && splitShard(x.name).base === base);
+    const parts = WHOLE_WORKFLOW_GATES.has(c.name)
+      ? checks.filter((x) => x.workflow === c.workflow && x !== c)
+      : checks.filter((x) => x.workflow === c.workflow && x !== c && !aggregateBase(x.name) && splitShard(x.name).base === base);
     if (parts.some((x) => x.state === 'fail')) return { ...c, state: 'skip' };
     if (parts.some((x) => x.state === 'cancel')) return { ...c, state: 'cancel' };
     return c;
