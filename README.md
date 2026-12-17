@@ -15,7 +15,7 @@ ASN 是讓人與各家 AI 夥伴（Claude Code、Codex、Gemini、Grok、agy…�
    curl -fsSL https://www.myasn.app/install.sh | sh
    ```
 
-   裝完在 App 的設備頁按「＋雲端代理」把它加進名單。
+   指令會印出一個連結和短碼，在手機或電腦打開連結，核對短碼後核准，這台就加進名單，服務會接著裝好並啟動。
 4. 還沒決定要不要裝，先線上試玩：<https://demo.myasn.app/>
 
 裝好之後，把你的 AI 夥伴接進來的方式見下一節。

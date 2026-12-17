@@ -17,3 +17,9 @@ test('#1847 README 有「三分鐘裝起來」，下載入口與官網一致', (
 test('#1847 README 不再寫已過時的搬家未切換狀態', () => {
   assert.doesNotMatch(readme, /搬家進行中|尚未切換/)
 })
+
+test('#1847 README Linux 安裝第 3 步寫核准流程，不寫按「＋雲端代理」', () => {
+  assert.match(readme, /短碼/)
+  assert.match(readme, /核對短碼後核准/)
+  assert.doesNotMatch(readme, /裝完在 App 的設備頁按「＋雲端代理」/)
+})
