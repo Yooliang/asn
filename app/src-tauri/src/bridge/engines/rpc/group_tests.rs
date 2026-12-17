@@ -89,8 +89,7 @@ async fn _2376_wait_stopping_回來時_群組已經收完() {
     rpc.stop();
     assert!(crate::bridge::orphans::wait_stopping(std::time::Duration::from_secs(30)).await);
     t.assert_stopped_now();
-    // 無視窗橋停下之後真的有等
-    let src = include_str!("../../../headless.rs");
+    let src = crate::settings::src_scan::prod_source(include_str!("../../../headless.rs"));
     let after = &src[src.find("running.stop();").unwrap()..];
     assert!(after[..after.find("\n        code\n").unwrap()].contains("orphans::wait_stopping("));
 }
