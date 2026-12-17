@@ -179,9 +179,8 @@ impl PartnerOps {
         if !switch::is_idle(t.status.as_deref()) {
             return Err(refuse(STILL_WORKING));
         }
-        match self.guard(t) {
+        match self.guard_here(t) {
             Ok((_, allowed, _)) => Ok(allowed),
-            Err(e) if e == CONSENT_OFF => Err(refuse(format!("{e}，原本的視窗沒有關閉。到這台的設定打開它，再按一次接手"))),
             Err(e) => Err(refuse(e)),
         }
     }
@@ -269,7 +268,7 @@ impl PartnerOps {
         let gone = |stage: &'static str, reason: String| Stopped { stage, reason, manual: ready.manual.clone(), closed: true };
         if let Err(e) = self.env.launch(&ready.plan) {
             if !self.env.launch_parked() {
-                return Err(gone("launch", format!("原本的 Claude 已經關掉了，但新的沒開起來（{e}）。在那台電腦的終端機貼上下面的指令，可以接回同一段對話")));
+                return Err(gone("launch", format!("原本的 Claude 已經關掉了，但新的沒開起來（{e}）")));
             }
             self.log.line(&format!("takeover: spawn timed out but the pane is parked for background reclaim, keep waiting: {e}"));
         }
@@ -287,7 +286,7 @@ impl PartnerOps {
         match found {
             Some(pid) => Ok(json!({ "ok": true, "newPid": pid, "sessionId": sid, "cwd": ready.plan.cwd.to_string_lossy(), "manual": ready.manual })),
             None => {
-                let base = "原本的 Claude 已經關掉了，新的已送出開啟，但一直沒看到它上線。先看 ASN 的終端裡有沒有它；沒有的話，在那台電腦的終端機貼上下面的指令接回同一段對話";
+                let base = "原本的 Claude 已經關掉了，新的已送出開啟，但一直沒看到它上線。先看 ASN 的終端裡有沒有它";
                 let code = self.env.screen_code(&ready.partner);
                 let extra = crate::launch::stuck_notice::message_for(&DisplayName::new(&ready.plan.name), code);
                 Err(gone("verify", extra.map_or_else(|| base.to_string(), |m| format!("{base}。{m}"))))

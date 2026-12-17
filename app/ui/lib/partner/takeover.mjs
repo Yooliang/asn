@@ -6,6 +6,7 @@ import { partnerEngine } from './partner-ops.mjs'
 
 export const TAKEOVER_LABEL = '接手'
 export const TAKEOVER_TIP = '關掉原本的視窗，在 ASN 終端接回同一段對話'
+export const TAKEOVER_NOTE = '移到 ASN 終端'
 export const TAKEOVER_ELSEWHERE = '請到那台電腦操作'
 export const TAKEOVER_TEXT = Object.freeze({
   checking: '正在確認能不能接手…',
@@ -25,7 +26,7 @@ export const TAKEOVER_TEXT = Object.freeze({
   notExternal: '找不到在別的終端機開著的這一位。它可能已經關掉，或本來就是 ASN 開的。',
   unknown: '查不到能不能接手，請稍後再查一次。',
   failed: '接手沒有完成。請看這位夥伴還在不在；不在的話按「喚醒」接回。',
-  manual: '原本的視窗已經關掉。把下面這行貼到終端機，可以接回同一段對話：',
+  manual: '把下面這行貼到終端機，可以接回同一段對話：',
 })
 
 const plain = (text, fallback) => (hasCjk(String(text ?? '')) ? String(text) : fallback)

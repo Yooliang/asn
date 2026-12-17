@@ -5,7 +5,7 @@ import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 import { ActionBar, barSlots, managePanelItems, moreMenuItems, partnerMenuItems } from '../../ui/lib/chat/actionbar.mjs'
 import { PartnerOpDialog } from '../../ui/lib/partner/partner-ops-ui.mjs'
-import { TAKEOVER_ELSEWHERE, TAKEOVER_TEXT, TakeoverDialog, showTakeoverElsewhere } from '../../ui/lib/partner/takeover.mjs'
+import { TAKEOVER_ELSEWHERE, TAKEOVER_NOTE, TAKEOVER_TEXT, TakeoverDialog, showTakeoverElsewhere } from '../../ui/lib/partner/takeover.mjs'
 import { createTaskManager } from '../../ui/lib/tasks/task-manager.mjs'
 
 const PID = 'p_0123456789abcdef0123'
@@ -150,4 +150,12 @@ test('#4974 手機與別台：詳情裡「自己開的」Claude 放反灰的接�
     assert.equal(m.document.getElementById(btn.getAttribute('aria-describedby')).textContent, TAKEOVER_ELSEWHERE)
     assertNoEl(m.document.body, '.model-manual', '這裡不能操作')
   } finally { m.unmount() }
+})
+
+test('#4974 「更多」裡的接手帶一行「移到 ASN 終端」，失敗框不把「視窗已經關掉」講兩次', () => {
+  assert.equal(TAKEOVER_NOTE, '移到 ASN 終端')
+  const chat = fs.readFileSync(new URL('../../ui/lib/chat/actionbar.mjs', import.meta.url), 'utf8')
+  assert.match(chat, /key: 'takeover'[^\n]*note: TAKEOVER_NOTE/)
+  assert.equal(chat.split('v-else-if="it.note">{{ it.note }}</small>').length - 1, 2)
+  assert.ok(!TAKEOVER_TEXT.manual.includes('已經關掉'))
 })
