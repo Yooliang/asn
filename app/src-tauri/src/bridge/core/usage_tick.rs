@@ -1,5 +1,3 @@
-//! 夥伴累積 token（#2708）的橋巡檢：每個 tick 叫一次，到點才在背景對每個有代號的 Claude 視窗接著讀對話記錄、存帳。
-//! 算法、存檔與間隔都在 `usage_totals.rs`；這裡只挑出要巡檢的視窗。用量不進名單指紋。
 use super::*;
 
 impl Core {
@@ -13,9 +11,6 @@ impl Core {
         crate::bridge::usage_totals::tick(dir, usage_targets(&self.reportable_windows()), now);
     }
 
-    /// 送名單時要帶的用量列（只留名單上的視窗）。節流：巡檢換了新一輪、或距上次帶出已 55 秒以上才帶，
-    /// 其他時候回空（夥伴同步就不多這個欄位，後台沿用上次的值）。
-    /// 每列另帶 `compact_limit`（設定的自動交接次數，沒開自動交接就不帶；#2728）。節流不動：改了次數，最晚下一個節流間隔到後台
     pub(super) fn usage_report_rows(&mut self, now: u64) -> Vec<serde_json::Value> {
         let Some(dir) = self.cfg.data_dir.clone() else { return Vec::new() };
         let generation = crate::bridge::usage_totals::published_gen(&dir);
@@ -24,14 +19,16 @@ impl Core {
         }
         self.usage_sent_gen = generation;
         self.usage_sent_at = now;
-        let live: Vec<String> = usage_targets(&self.reportable_windows()).into_iter().map(|t| t.1).collect();
+        let windows = self.reportable_windows();
+        let live: Vec<String> = usage_targets(&windows).into_iter().map(|t| t.1).collect();
         let live_rows = crate::bridge::usage_totals::published_rows(&dir, now).into_iter().filter(|r| live.iter().any(|s| *s == r.session_id)).collect();
-        let rows: Vec<serde_json::Value> = crate::bridge::usage_totals::rows_with_custom(live_rows, crate::bridge::usage_totals::custom_of).into_iter().filter_map(|r| serde_json::to_value(r).ok()).collect();
-        with_compact_limit(rows, self.compact_limit())
+        let all: Vec<serde_json::Value> = crate::bridge::usage_totals::rows_with_custom(live_rows, crate::bridge::usage_totals::custom_of).into_iter().filter_map(|r| serde_json::to_value(r).ok()).collect();
+        let (rows, codex) = split_codex(all, &codex_sids(&windows));
+        let mut out = with_compact_limit(rows, self.compact_limit());
+        out.extend(codex);
+        out
     }
 
-    /// 這台設定的自動交接次數（#2728）：沒開自動交接是 None。讀設定的方式與 compact_notice.rs 的巡檢一樣
-    /// （讀不到資料夾＝預設：開著、3 次），所以這裡帶出去的數字就是自動交接實際用的那個
     fn compact_limit(&self) -> Option<u32> {
         let (off, n) = match self.cfg.data_dir.as_ref().map(|d| crate::bridge::read_settings(d)) {
             Some(s) => (s.compact_handoff_off, s.compact_handoff_n),
@@ -74,12 +71,20 @@ pub(crate) fn usage_send_due(generation: u64, sent_generation: u64, now: u64, se
 pub(crate) fn usage_targets(windows: &[roster::Window]) -> Vec<crate::bridge::usage_totals::Target> {
     windows
         .iter()
-        .filter(|w| w.engine == "claude")
+        .filter(|w| w.engine == "claude" || w.engine == "codex")
         .filter_map(|w| {
             let sid = w.session_id.clone().filter(|s| roster::valid_sid(s))?;
             Some((w.partner_id.clone()?, sid.clone(), crate::bridge::compact::count_of(&sid)))
         })
         .collect()
+}
+
+fn codex_sids(windows: &[roster::Window]) -> Vec<String> {
+    windows.iter().filter(|w| w.engine == "codex").filter_map(|w| w.session_id.clone()).collect()
+}
+
+fn split_codex(rows: Vec<serde_json::Value>, codex: &[String]) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
+    rows.into_iter().partition(|r| !r.get("session_id").and_then(|v| v.as_str()).is_some_and(|s| codex.iter().any(|c| c == s)))
 }
 
 #[cfg(test)]
@@ -93,14 +98,31 @@ mod tests {
     }
 
     #[test]
-    fn 只巡檢有代號且對話編號合格的_claude_視窗() {
+    fn 只巡檢有代號且對話編號合格的_claude_與_codex_視窗() {
         let ok = "p_0123456789abcdef0123";
-        let mut codex = win("丙", Some("sess-cccc"), Some(ok));
+        let mut codex = win("丙", Some("019b2c3d-0000-7000-8000-00000000000c"), Some(ok));
         codex.engine = "codex".into();
-        let ws = vec![win("甲", Some("sess-aaaa"), Some(ok)), win("沒代號", Some("sess-bbbb"), None), win("沒對話", None, Some(ok)), win("壞編號", Some("a/b"), Some(ok)), codex];
+        let mut acp = win("丁", Some("sess-dddd"), Some(ok));
+        acp.engine = "acp".into();
+        let ws = vec![win("甲", Some("sess-aaaa"), Some(ok)), win("沒代號", Some("sess-bbbb"), None), win("沒對話", None, Some(ok)), win("壞編號", Some("a/b"), Some(ok)), codex, acp];
         let t = usage_targets(&ws);
-        assert_eq!(t.len(), 1);
-        assert_eq!((t[0].0.to_string().as_str(), t[0].1.as_str()), (ok, "sess-aaaa"));
+        let got: Vec<(&str, Option<u32>)> = t.iter().map(|x| (x.1.as_str(), x.2)).collect();
+        assert_eq!(got, vec![("sess-aaaa", None), ("019b2c3d-0000-7000-8000-00000000000c", None)]);
+        assert!(t.iter().all(|x| x.0.to_string() == ok));
+        assert_eq!(codex_sids(&ws), vec!["019b2c3d-0000-7000-8000-00000000000c".to_string()]);
+    }
+
+    #[test]
+    fn codex_的用量列不帶自動交接次數_claude_照帶() {
+        let codex = "019b2c3d-0000-7000-8000-00000000000c".to_string();
+        let (rows, other) = split_codex(vec![row("sess-aaaa"), row(&codex), serde_json::json!(7)], &[codex.clone()]);
+        let mut out = with_compact_limit(rows, Some(4));
+        out.extend(other);
+        assert_eq!(out.len(), 3);
+        assert_eq!(out[0]["compact_limit"], serde_json::json!(4));
+        assert_eq!(out[1], serde_json::json!(7));
+        assert_eq!(out[2]["session_id"], serde_json::json!(codex));
+        assert!(out[2].get("compact_limit").is_none(), "自動交接只管 Claude，Codex 列不帶次數");
     }
 
     #[test]
@@ -199,6 +221,7 @@ mod tests {
         let src = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/core/usage_tick.rs")).replace("\r\n", "\n");
         let body = src.split("fn usage_report_rows(").nth(1).unwrap().split("\n    }\n").next().unwrap();
         assert!(body.contains("with_compact_limit(rows, self.compact_limit())"), "usage_report_rows 要把設定的自動交接次數帶進每一列");
+        assert!(body.contains("split_codex(all, &codex_sids(&windows))") && body.contains("out.extend(codex);"), "Codex 列分開、不帶自動交接次數，但照樣送出");
         assert!(src.contains(r#"obj.insert("compact_limit".to_string(), serde_json::json!(n))"#), "欄位名要是 compact_limit（後台 asn_relay_partner_usage_put 收的名字）");
         assert!(src.contains("(!handoff_off).then_some(n)"), "沒開自動交接要不帶，不能改成帶 0");
     }

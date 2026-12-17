@@ -1,4 +1,4 @@
-use super::codex_state::{is_full_access, locked_thread_ids, read_context_usage, read_name_index, read_policy};
+use super::codex_state::{is_full_access, locked_thread_ids, read_context_usage, read_name_index, read_policy, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
 use super::rpc::{Rpc, SpawnOpts};
 use super::{codex_child_env, env_get, BoxFut, Engine, EngineCtx, EngineEvent};
 use crate::bridge::roster::Window;
@@ -441,7 +441,7 @@ impl Inner {
                 Ok(r) => turn_open(r.pointer("/data/0").unwrap_or(&Value::Null)),
                 Err(_) => false,
             };
-            let (context_pct, context_used, context_limit) = match th.get("path").and_then(Value::as_str).and_then(|p| read_context_usage(std::path::Path::new(p), 1 << 18, 8 << 20)) {
+            let (context_pct, context_used, context_limit) = match th.get("path").and_then(Value::as_str).and_then(|p| read_context_usage(std::path::Path::new(p), ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES)) {
                 Some((pct, used, limit)) => (Some(pct), Some(used), Some(limit)),
                 None => (None, None, None),
             };
@@ -484,6 +484,8 @@ impl Inner {
                 None => best.push(w),
             }
         }
+        #[cfg(all(feature = "gui", desktop))]
+        crate::bridge::usage_totals::codex::set_rollouts(best.iter().filter_map(|(w, cw)| Some((w.session_id.clone()?, std::path::PathBuf::from(cw.path.clone()?)))).collect());
         best
     }
 
