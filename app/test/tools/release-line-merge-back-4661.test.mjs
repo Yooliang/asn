@@ -212,7 +212,7 @@ function skippedLine({ git, merges, work }, handWritten) {
   git(['push', '--quiet', 'origin', 'release/0.3.31', ...tags])
   git(['checkout', '--quiet', '--detach', 'origin/main'])
   if (handWritten) {
-    fs.writeFileSync(log, fs.readFileSync(log, 'utf8').replace('## ', '## 0.3.30（2026-12-16）\n- 修正：人手補的那一段\n\n## '))
+    fs.writeFileSync(log, fs.readFileSync(log, 'utf8').replace('## ', handWritten === 'same' ? '## 0.3.30（2026-12-17）\n- 這一版沒有上架，內容併入 0.3.31\n\n## ' : '## 0.3.30（2026-12-16）\n- 修正：人手補的那一段\n\n## '))
     git(['commit', '--quiet', '-am', '手補 0.3.30'])
     git(['push', '--quiet', 'origin', 'HEAD:main'])
   }
@@ -230,16 +230,22 @@ test('#4661 合回：發版線跳過的版號補了一段，合回主線時一�
   })
 })
 
-test('#4661 合回：主線已經手補過跳過的那一段，以主線為準，不重複也不覆蓋', () => {
+test('#4661 合回：主線手補過跳過的那一段，內容和標籤相同就照常開、不重複；不同就停下來講，不蓋掉', () => {
   withRepo({}, ctx => {
-    skippedLine(ctx, true)
+    skippedLine(ctx, 'same')
     const gh = fakeGh(ctx.git)
     assert.equal(once(ctx, gh).status, 'opened')
     ctx.git(['fetch', '--quiet', 'origin', syncBranchOf('0.3.31')])
     const text = ctx.git(['show', 'FETCH_HEAD:app/CHANGELOG.md'])
     assert.equal(text.match(/## 0\.3\.30（/g).length, 1)
-    assert.match(text, /人手補的那一段/)
-    assert.doesNotMatch(text, /這一版沒有上架/)
-    assert.match(text, /## 0\.3\.31（2026-12-17）\n- 修正：線上的一條\n\n## 0\.3\.30（2026-12-16）/)
+    assert.match(text, /## 0\.3\.31（2026-12-17）\n- 修正：線上的一條\n\n## 0\.3\.30（2026-12-17）\n- 這一版沒有上架/)
+  })
+  withRepo({}, ctx => {
+    skippedLine(ctx, true)
+    const gh = fakeGh(ctx.git)
+    const r = once(ctx, gh)
+    assert.equal(r.status, 'error', r.text)
+    assert.match(r.text, /0\.3\.30.*被人改過.*不一樣/)
+    assert.ok(!gh.calls.some(a => a[1] === 'create'))
   })
 })
