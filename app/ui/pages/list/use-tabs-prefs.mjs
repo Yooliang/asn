@@ -1,5 +1,5 @@
 import { chatListRows, chatRowsUnread, filterChatRows, lastTrafficAt } from '../../lib/roster/recent.mjs'
-import { withUnreadGroup } from '../../lib/roster/unread-group.mjs'
+import { withLastLines, withUnreadGroup } from '../../lib/roster/unread-group.mjs'
 import { placeGroups } from '../../lib/roster/dims.mjs'
 import { lastWords } from '../../lib/mobile/mobile.mjs'
 import { isMergedAway } from '../../lib/notice/notice.mjs'
@@ -102,7 +102,13 @@ export function useTabsPrefs() {
       return withArchivedGroup(injectPendingGroups(base, launchPending.value.filter(p => flat || !tab.value || dims.tabDim !== 'device' || p.node === tab.value)), archived)
     })
     const narrowRooms = computed(() => (isNarrow({ mode: ui.mode, width: win.width }) ? hub.rows({ query: query.value, plainText: plain }) : []))
-    const partnerGroups = computed(() => ((isDevice.value || isNarrow({ mode: ui.mode, width: win.width })) ? placeGroups(withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value), chatAll.value, normalizeSearchQuery(query.value), id => lastWords(core.viewOf(id) ?? [])), dims.groupOrder) : []))
+    const lastOf = id => lastWords(core.viewOf(id) ?? [])
+    const placedGroups = () => placeGroups(withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value), chatAll.value, normalizeSearchQuery(query.value), lastOf), dims.groupOrder)
+    const partnerGroups = computed(() => {
+      const narrow = isNarrow({ mode: ui.mode, width: win.width })
+      if (narrow) return withLastLines(placedGroups(), lastOf)
+      return isDevice.value ? placedGroups() : []
+    })
     const emptyText = computed(() => (normalizeSearchQuery(query.value) ? '沒有符合的聯絡人。' : conn.value === 'off' ? ROSTER_LOAD_FAIL_TEXT : conn.value !== 'on' ? ROSTER_CONNECTING_TEXT : '這一頁目前沒有視窗。'))
     const openAd = a => openAdWith(a, url => void linkApi.openUrl(url))
     const { avBusy, avMsg, say, avApi, pickAvatar, uploadPicked } = useAvatarPick(ref, v => core.setSelfAvatar(v))
