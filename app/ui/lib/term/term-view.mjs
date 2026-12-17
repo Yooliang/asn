@@ -488,7 +488,7 @@ export const TermView = {
   <div class="term-view-screen" ref="host" aria-label="終端畫面" @scroll.passive="onScroll" @wheel.passive="onPullUp" @click="onScreenClick" @paste.capture="onPaste" @keydown.capture="onKeyDown"></div>
   <p class="term-view-loading" v-if="histLoading" role="status">讀取更早的內容…</p>
   <p class="term-view-loading" style="background:#222" v-if="histCut && histTop" role="status">內容太多，只顯示最近的一部分</p>
-  <asn-button class="term-view-latest" v-if="behind" @click="jumpLatest">{{ TERM_VIEW_LATEST }}</asn-button>
+  <asn-button class="term-view-latest" v-if="behind && !pendingPaste" @click="jumpLatest">{{ TERM_VIEW_LATEST }}</asn-button>
   <asn-confirm v-if="pendingPaste" :text="pasteNote" :yes="PASTE_TEXT.yes" :no="PASTE_TEXT.no" @yes="confirmPaste" @no="cancelPaste"></asn-confirm>
   <p class="term-view-lost" v-if="inputError" role="status">{{ inputError }}</p>
   <p class="term-view-lost" v-if="lostText" role="status">{{ lostText }}<asn-button @click="retry">重試</asn-button></p>

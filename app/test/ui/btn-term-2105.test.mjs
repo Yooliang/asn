@@ -24,7 +24,7 @@ test('#2105 終端三檔：貼上取消在左、送出是主要級在右；回�
   assert.match(i, /<asn-button @click="back">/)
   assert.match(read('lib/term/term-remote.mjs'), /<asn-button v-if="barInline \|\| !expired" @click="again">/)
   const v = read('lib/term/term-view.mjs')
-  assert.match(v, /<asn-button class="term-view-latest" v-if="behind" @click="jumpLatest">/)
+  assert.match(v, /<asn-button class="term-view-latest" v-if="behind && !pendingPaste" @click="jumpLatest">/)
   assert.match(v, /<asn-confirm [^>]*@yes="confirmPaste" @no="cancelPaste">/)
   assert.match(v, /<asn-button @click="retry">重試<\/asn-button>/)
 })
