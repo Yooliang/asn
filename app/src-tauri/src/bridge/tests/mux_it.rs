@@ -259,7 +259,7 @@ async fn t1818_接回做完_請後台寄結果_帶人數和沒接回的名字_�
     let dir = h.core.cfg.work_dir.clone();
     h.core.mux_resume_notice_tick(T0).await;
     assert!(h.fr.mux_resume_notices().is_empty(), "沒排就不呼叫");
-    mux_round::queue_resume_notice(&dir, 3, &["丙".to_string()], now());
+    mux_round::queue_resume_notice(&dir, 3, &["丙".to_string()], now(), &[]);
     h.core.mux_resume_notice_tick(T0).await;
     h.core.mux_resume_notice_tick(T0 + 1_000).await;
     let n = h.fr.mux_resume_notices();
@@ -275,7 +275,7 @@ async fn t1818_接回結果_寄送失敗隔一分鐘再試_舊後台不重試_�
     let mut h = harness(&[("T-乙", "idle")]).await;
     let dir = h.core.cfg.work_dir.clone();
     h.fr.st.lock().unwrap().mux_notice_notify = "failed".into();
-    mux_round::queue_resume_notice(&dir, 2, &[], now());
+    mux_round::queue_resume_notice(&dir, 2, &[], now(), &[]);
     h.core.mux_resume_notice_tick(T0).await;
     h.core.mux_resume_notice_tick(T0 + 30_000).await;
     assert_eq!(h.fr.mux_resume_notices().len(), 1, "一分鐘內不重試");
@@ -288,15 +288,14 @@ async fn t1818_接回結果_寄送失敗隔一分鐘再試_舊後台不重試_�
     let mut old = harness(&[("T-乙", "idle")]).await;
     let dir = old.core.cfg.work_dir.clone();
     old.fr.st.lock().unwrap().mux_resume_status = 404;
-    mux_round::queue_resume_notice(&dir, 1, &[], now());
+    mux_round::queue_resume_notice(&dir, 1, &[], now(), &[]);
     old.core.mux_resume_notice_tick(T0).await;
     old.core.mux_resume_notice_tick(T0 + 120_000).await;
     assert_eq!(old.fr.mux_resume_notices().len(), 1);
     assert!(mux_round::read_resume_notice(&dir).is_none());
-    // 完成後過了一小時還沒送成：放棄
     let mut late = harness(&[("T-乙", "idle")]).await;
     let dir = late.core.cfg.work_dir.clone();
-    mux_round::queue_resume_notice(&dir, 1, &[], now().saturating_sub(3_601_000));
+    mux_round::queue_resume_notice(&dir, 1, &[], now().saturating_sub(3_601_000), &[]);
     late.core.mux_resume_notice_tick(T0).await;
     assert!(late.fr.mux_resume_notices().is_empty());
     assert!(mux_round::read_resume_notice(&dir).is_none());
@@ -307,7 +306,7 @@ async fn t1818_接回結果_名字超長或空白_整理過再寄_寄得出去()
     let mut h = harness(&[("T-乙", "idle")]).await;
     let dir = h.core.cfg.work_dir.clone();
     let long = "長".repeat(100);
-    mux_round::queue_resume_notice(&dir, 3, &[long.clone(), "".to_string(), "  ".to_string()], now());
+    mux_round::queue_resume_notice(&dir, 3, &[long.clone(), "".to_string(), "  ".to_string()], now(), &[]);
     h.core.mux_resume_notice_tick(T0).await;
     let n = h.fr.mux_resume_notices();
     assert_eq!(n.len(), 1);
@@ -323,7 +322,7 @@ async fn _3681_整台重開機的接回通知帶原因_接回名字_沒接回名
     let mut h = harness(&[("T-乙", "idle")]).await;
     let dir = h.core.cfg.work_dir.clone();
     let at = now();
-    mux_round::queue_reboot_notice(&dir, &["甲".to_string(), "丙".to_string()], &["乙".to_string()], &["login", "launch"], at);
+    mux_round::queue_reboot_notice(&dir, &["甲".to_string(), "丙".to_string()], &["乙".to_string()], &["login", "launch"], at, &[]);
     h.core.mux_resume_notice_tick(T0).await;
     let n = h.fr.mux_resume_notices();
     assert_eq!(n.len(), 1, "同一波合成一則：{n:?}");
@@ -336,16 +335,34 @@ async fn _3681_重開機通知的名字也整理過_太長截短_空的補名字
     let mut h = harness(&[("T-乙", "idle")]).await;
     let dir = h.core.cfg.work_dir.clone();
     let long = "長".repeat(80);
-    mux_round::queue_reboot_notice(&dir, &[long, "  ".to_string()], &[], &[], now());
+    mux_round::queue_reboot_notice(&dir, &[long, "  ".to_string()], &[], &[], now(), &[]);
     h.core.mux_resume_notice_tick(T0).await;
     let n = h.fr.mux_resume_notices();
     let names = n[0]["resumed_names"].as_array().unwrap();
     assert_eq!(names[0].as_str().unwrap().chars().count(), 64);
     assert_eq!(names[1], "未命名夥伴");
-    mux_round::queue_resume_notice(&dir, 2, &["丙".to_string()], now());
+    mux_round::queue_resume_notice(&dir, 2, &["丙".to_string()], now(), &[]);
     h.core.mux_resume_notice_tick(T0 + 120_000).await;
     let old = &h.fr.mux_resume_notices()[1];
     for key in ["cause", "resumed_names", "reasons", "at"] {
         assert!(old.get(key).is_none(), "{key} 不該出現在終端服務中斷的通知：{old}");
     }
+}
+
+#[tokio::test]
+async fn _2498_接回通知帶被改回存檔名的名字_整理過_沒有就不多欄位() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let dir = h.core.cfg.work_dir.clone();
+    let long = "長".repeat(80);
+    mux_round::queue_resume_notice(&dir, 2, &[], now(), &["乙".to_string(), long, "  ".to_string()]);
+    h.core.mux_resume_notice_tick(T0).await;
+    mux_round::queue_reboot_notice(&dir, &["甲".to_string()], &[], &[], now(), &["甲".to_string()]);
+    h.core.mux_resume_notice_tick(T0 + 120_000).await;
+    mux_round::queue_resume_notice(&dir, 1, &[], now(), &[]);
+    h.core.mux_resume_notice_tick(T0 + 240_000).await;
+    let n = h.fr.mux_resume_notices();
+    let first = n[0]["renamed"].as_array().unwrap();
+    assert_eq!((first[0].as_str(), first[1].as_str().unwrap().chars().count(), first[2].as_str()), (Some("乙"), 64, Some("未命名夥伴")));
+    assert_eq!(n[1]["renamed"], json!(["甲"]));
+    assert!(n[2].get("renamed").is_none(), "沒有被改回就不多欄位：{}", n[2]);
 }
