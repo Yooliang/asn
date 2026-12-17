@@ -154,7 +154,7 @@ export const narrowBack = createNarrowBack({
   showList: () => { pane.showList = true; void Promise.resolve().then(() => narrowBack.whenSettled()).then(() => narrowFourth.comeBack()) },
   showChat: () => { pane.showList = false },
   showChatOf: id => chatBack(id),
-  setSheet: record => { narrowSheetNav.sheet = record },
+  setSheet: record => { narrowSheetNav.sheet = record }, phone: () => isPhone,
 })
 export const narrowFourthSt = reactive(narrowFourthState())
 export const narrowSetSt = reactive({ acctTab: 'devices' })
@@ -180,7 +180,7 @@ export const narrowSheetGate = {
   whenSettled: () => Promise.all([narrowBack.whenSettled(), narrowFourth.whenSettled()]).then(() => {}),
 }
 export const pushNarrowSheet = record => narrowBack.pushSheet(record)
-export const narrowHangUpOnBack = createHangUpOnBack({ history: window.history, blocked: () => narrowSheetNav.sheet !== '' || narrowSheetGate.busy(), ensureRecord: () => narrowBack.enter() })
+export const narrowHangUpOnBack = createHangUpOnBack({ history: window.history, blocked: () => narrowSheetNav.sheet !== '' || narrowSheetGate.busy(), ensureRecord: () => narrowBack.hold(), restores: () => narrowNow().narrow })
 window.addEventListener('popstate', e => { if (narrowHangUpOnBack.swallow()) e.stopImmediatePropagation() })
 window.addEventListener('popstate', e => { narrowBack.onPop(e.state); narrowFourth.onPop(e.state) })
 // 實際生效的頭像模式與文字底色（LINE 風格固定、其他外觀照使用者的值）。只用來「讀」；存檔與設定頁仍是 ui.dpMode／ui.bubble 自己的值，不會被洗掉

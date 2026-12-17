@@ -3,13 +3,14 @@ import { createHistoryGate } from '../core/history-gate.mjs'
 export const NARROW_CHAT = 'narrow-chat'
 export const NARROW_HOME_MARK = 'asnNarrowHome'
 export const NARROW_TAB_MARK = 'asnNarrowTab'
+export const PHONE_HOLD_MARK = 'asnPhoneHold'
 const HOME_TAB = 'partners'
 const TABS_WITH_BACK = ['settings', 'notice']
 const KEY = 'asnNarrow'
 const isChatState = s => s?.[KEY] === NARROW_CHAT
 const jumpOf = s => (isChatState(s) && s.jumpFrom && s.jumpTo ? { from: s.jumpFrom, to: s.jumpTo } : null)
 
-export function createNarrowBack({ history, isNarrow, column, hasChat, showList, showChat, showChatOf = () => false, setSheet = () => {} }) {
+export function createNarrowBack({ history, isNarrow, column, hasChat, showList, showChat, showChatOf = () => false, setSheet = () => {}, phone = () => false }) {
   const gate = createHistoryGate(history)
   let pushed = isChatState(history.state)
   let here = jumpOf(history.state)
@@ -57,8 +58,24 @@ export function createNarrowBack({ history, isNarrow, column, hasChat, showList,
     else gate.back({ list: true })
   }
 
+  function hold() {
+    if (isNarrow() || !phone()) return enter()
+    let released = false
+    const record = () => {
+      if (released) return
+      if (gate.busy()) { void gate.whenSettled().then(record); return }
+      showChat()
+      if (history.state?.[PHONE_HOLD_MARK] !== true) put({ [PHONE_HOLD_MARK]: true })
+    }
+    record()
+    return () => {
+      released = true
+      if (history.state?.[PHONE_HOLD_MARK] === true && !gate.busy()) gate.back({ hold: true })
+    }
+  }
+
   function pushSheet(record) {
-    if (gate.busy() || !isNarrow()) return false
+    if (gate.busy() || !(isNarrow() || phone())) return false
     put(pushed ? { [KEY]: NARROW_CHAT, asnNarrowSheet: record } : { asnNarrowSheet: record })
     sheetPushed = true
     here = null
@@ -89,5 +106,5 @@ export function createNarrowBack({ history, isNarrow, column, hasChat, showList,
     syncTab()
   }
 
-  return { enter, jump, back, onPop, pushSheet, useTabs, syncTab, pushed: () => pushed, jumped: () => here, busy: gate.busy, whenSettled: gate.whenSettled }
+  return { enter, hold, jump, back, onPop, pushSheet, useTabs, syncTab, pushed: () => pushed, jumped: () => here, busy: gate.busy, whenSettled: gate.whenSettled }
 }
