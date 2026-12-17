@@ -69,7 +69,7 @@ test('#2425 P9 接線：記錄由操作執行器完成時寫，電腦名單右�
   assert.ok(['op_working', 'op_done', 'op_failed'].every(k => MESSAGES.find(r => r.key === k).record === false), '夥伴操作的條上訊息自己不留記錄，記錄由操作執行器寫')
   assert.match(read('../../ui/lib/chat/chatpane/pane-bar.mjs'), /tell\(n\.phase === 'failed' \? 'op_failed' : n\.phase === 'done' \? 'op_done' : 'op_working', \{ text: n\.text \}\)/)
   assert.match(read('../../ui/pages/chat/chat.js'), /rid: e\?\.rid, look: e\?\.look/)
-  assert.match(read('../../ui/pages/list/chat-open.mjs'), /core\.addBarRecord\(c\.id, c\.text, c\.rid, c\.look\)/)
+  assert.match(read('../../ui/pages/list/chat-open.mjs'), /else if \(c\.op === 'bar-record'\) addBarRecord\(\{ friendId: c\.id, text: c\.text, rid: c\.rid, look: c\.look \}\)/)
   assert.match(read('../../ui/lib/chat/chatpane/template.mjs'), /:class="\{ nudge: m\.nudge \|\| m\.event \}"/)
 })
 

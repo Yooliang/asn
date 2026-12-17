@@ -160,4 +160,16 @@ test('#3867 清單頁接線：暫時列的記錄先留著、轉正交接時送�
   assert.match(src, /for \(const e of pendingRecords\.handover\(from, to\)\) core\.addBarRecord\(to, e\.text, e\.rid, e\.look\)/)
   assert.match(src, /pendingRows\.value\.some\(p => p\.id === e\?\.friendId\)/)
   assert.match(src, /else if \(c\.op === 'bar-record'\) addBarRecord\(/)
+  assert.match(src, /const to = pendingRecords\.movedTo\(e\?\.friendId\)\n  if \(to\) return core\.addBarRecord\(to, e\?\.text, e\?\.rid, e\?\.look\)/, '轉正後才到的那一行改送正式那一位')
+})
+
+test('#3867 「已轉去誰」表有上限，超過丟最舊那列', async () => {
+  const { createPendingRecordCarry } = await import('../../ui/lib/launch/open-wait.mjs')
+  const carry = createPendingRecordCarry(2)
+  carry.handover('pending:w:1', 'w/a')
+  carry.handover('pending:w:2', 'w/b')
+  carry.handover('pending:w:3', 'w/c')
+  assert.equal(carry.movedTo('pending:w:1'), '', '最舊那列被丟掉')
+  assert.equal(carry.movedTo('pending:w:2'), 'w/b')
+  assert.equal(carry.movedTo('pending:w:3'), 'w/c')
 })
