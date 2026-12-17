@@ -34,6 +34,7 @@ export const UNDRIVEN = {
   '提醒與聲音頁的推播開關只有手機外殼支援推播時才畫，效果紀錄的假手機外殼沒有這項支援；接線由 phone-push-3186.test.mjs 守': ['push'],
   '更新頁的「到 Play 商店更新」只在手機、Play 上有比手上新的版本時才畫，效果紀錄的假手機外殼沒有這項支援；接線由 list-play-update-4291.test.mjs 守': ['open-play'],
   '語音頁的試聽與麥克風權限到系統設定開啟只有手機外殼才畫，效果紀錄的假手機外殼沒有這項支援；接線由 list-phone-voice-2304.test.mjs 守': ['voice-preview', 'voice-mic-settings'],
+  '設備清單的「重試」只在讀不到認得的電腦時才畫，假後台的名單讀得到；接線由 narrow-offline-known-4291.test.mjs 守': ['known-refresh'],
 }
 const undriven = Object.values(UNDRIVEN).flat()
 const driven = new Set(golden.entries.flatMap(e => e.acts ?? []))
