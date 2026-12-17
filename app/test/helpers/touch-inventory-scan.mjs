@@ -23,8 +23,11 @@ function contextmenuAnchors(text) {
     for (const m of line.matchAll(/v-bind\s*=\s*(?:"(([A-Za-z_$][\w$]*)\([^"]*)"|'(([A-Za-z_$][\w$]*)\([^']*)')/g)) {
       const name = m[2] ?? m[4]
       const defined = new RegExp(`\\b${name}\\s*=\\s*(?:async\\s*)?(?:\\([^)]*\\)|[A-Za-z_$][\\w$]*)\\s*=>`).exec(text)
-      const returnsContextmenu = defined && /onContextmenu|contextmenu/.test(text.slice(defined.index, defined.index + 600))
-      if (/press|hold/i.test(name) || returnsContextmenu) out.push(clean(`v-bind="${quoted(m, 1)}"`))
+      let body = defined ? text.slice(defined.index, defined.index + 600) : ''
+      const nextDef = body.slice(1).search(/\n\s*(?:const|let|var|function)\s+[A-Za-z_$]/)
+      if (nextDef >= 0) body = body.slice(0, nextDef + 1)
+      const returnsContextmenu = defined && /onContextmenu|contextmenu/.test(body)
+      if (/(?:^(?:press|hold)|(?:Press|Hold))(?=[A-Z]|$)/.test(name) || returnsContextmenu) out.push(clean(`v-bind="${m[1] ?? m[3]}"`))
     }
   }
   return out
