@@ -1,4 +1,5 @@
-import { normalizePrefs, notifyPlan, vibratePhone } from '../../lib/mobile/mobile.mjs'
+import { normalizePrefs, vibratePhone } from '../../lib/mobile/mobile.mjs'
+import { notifyPlan } from '../../lib/notice/notify-plan.mjs'
 import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
 
 const KEYS = Object.freeze(['vibrateMsg', 'vibrateNudge'])
@@ -11,7 +12,7 @@ export const phonePrefsSaver = ({ store, base, resave, warn = console.warn }) =>
     .catch(e => warn('手機偏好沒存起來', e))
 }
 
-export function createPhoneVibrate({ prefs, save, bridge, doc = globalThis.document, nav = globalThis.navigator }) {
+export function createPhoneVibrate({ caps, prefs, save, bridge, doc = globalThis.document, nav = globalThis.navigator }) {
   const current = () => normalizePrefs(prefs.value)
   return {
     values: () => { const { vibrateMsg, vibrateNudge } = current(); return { vibrateMsg, vibrateNudge } },
@@ -21,6 +22,6 @@ export function createPhoneVibrate({ prefs, save, bridge, doc = globalThis.docum
       save(prefs.value)
       return true
     },
-    onNotice: (n, openId) => vibratePhone(bridge, notifyPlan(n, { openId, foreground: doc.visibilityState === 'visible', prefs: current() }).vibrate, nav),
+    onNotice: (n, openId) => vibratePhone(bridge, notifyPlan(n, { caps, openId, foreground: doc.visibilityState === 'visible', phone: current() }).vibrate, nav),
   }
 }

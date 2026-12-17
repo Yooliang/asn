@@ -227,7 +227,7 @@ const GATES = {
   'ui/lib/settings/settings-panel.mjs': [':me-av="meAv" :autostart="caps.autostart"', '<logout-panel :autostart="caps.autostart" :before-logout="st.releasePush">'],
   'ui/pages/list/ads-terms.mjs': ['if (isPhone) return\n  if (info.shot) return'],
   'ui/pages/list/chat-open.mjs': [
-    'caps.localSpeech ? await voiceApi.cfgGet()', 'if (caps.tray) void trayApi.setUnread(n)', 'if (!isPhone) void trayApi.setNowPlaying(on)',
+    'caps.localSpeech ? await voiceApi.cfgGet()', 'if (caps.tray) void trayApi.setUnread(n)', 'if (caps.tray) void trayApi.setNowPlaying(on)',
   ],
   'ui/pages/list/core-roster.mjs': ['if (!info.shot && caps.bridge) {\n  void rosterFailWatch.refresh()'],
   'ui/pages/list/launch-state.mjs': [

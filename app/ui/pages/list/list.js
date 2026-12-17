@@ -197,7 +197,7 @@ import { LAUNCH_ACTION_TEXT } from '../../lib/launch/launch-stage.mjs'
 const phonePush = caps.push && !info.shot ? createPhonePush({ native: phoneShell?.push ?? null, prefs: phonePrefs, state: reactive({ value: 'unavailable' }), save: savePhonePrefs }) : null
 const phonePlay = createPhonePlay({ isPhone, rel: releases, version: () => info.version, open: url => linkApi.openLink(url), computed })
 const playNew = () => phonePlay.view.value?.kind === 'new'
-const phoneVibrate = caps.vibrate && !info.shot ? createPhoneVibrate({ prefs: phonePrefs, save: savePhonePrefs, bridge: phoneShell }) : null
+const phoneVibrate = caps.vibrate && !info.shot ? createPhoneVibrate({ caps, prefs: phonePrefs, save: savePhonePrefs, bridge: phoneShell }) : null
 const listPhotoApi = createListPhotoApi({ isPhone, desktop: photoApi, phone: mobilePhotoApi, bridge: phoneShell, log: m => console.info('[ASN]', m) })
 
 const termTell = createTermTell({ ref })
@@ -286,7 +286,7 @@ const app = createApp({
     }))
     const narrowAccountAuth = Object.freeze({ ...accountAuthApi, authorize: pick => narrowAsks.openRelogin(pick) })
     const narrowRemoteCli = isPhone ? createRemoteCli({ api: mobileSetupApi, reactive, openLink: linkApi.openLink, screen: listScreen }) : null
-    const narrow = reactive(useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox: deskAsk.askBox, paneOf: deskAsk.paneOf, opsCtx: buddyOpsCtx, refreshOpsCtx, runOp: openPartnerOpFor, openGroup: openGroupMenu, voice: readAloud, isPhone, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, extraPhoneCss: () => paneOnly.value !== '', deviceCss: () => wideDeviceShown.value, dict: phoneDict, call: phoneCall, open: openChat, visible: () => listScreen.visible(), selfNode: () => info.node }))
+    const narrow = reactive(useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox: deskAsk.askBox, paneOf: deskAsk.paneOf, opsCtx: buddyOpsCtx, refreshOpsCtx, runOp: openPartnerOpFor, openGroup: openGroupMenu, voice: readAloud, caps, isPhone, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, extraPhoneCss: () => paneOnly.value !== '', deviceCss: () => wideDeviceShown.value, dict: phoneDict, call: phoneCall, open: openChat, visible: () => listScreen.visible(), selfNode: () => info.node }))
     core.on('notify', n => { if (n.shake) narrow.shakeFor(n.friend.id) })
     core.on('notify', narrow.onNotice)
     if (phoneVibrate) core.on('notify', n => phoneVibrate.onNotice(n, view.value === 'chat' && paneOnly.value !== 'list' ? ui.active : ''))

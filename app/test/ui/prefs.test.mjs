@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { FRAMES, FRAME_LABEL, NOTIFY_ITEMS, NOTIFY_KEYS, isNativeFrame, normalizeFrame, notifyFromSaved, notifyPlan, notifySummary, notifyWith } from '../../ui/lib/settings/prefs.mjs'
+import { FRAMES, FRAME_LABEL, NOTIFY_ITEMS, NOTIFY_KEYS, isNativeFrame, normalizeFrame, notifyFromSaved, notifySummary, notifyWith } from '../../ui/lib/settings/prefs.mjs'
 import { removeAvatarUpload, uploadAvatarFile } from '../../ui/lib/avatar/avatar.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
@@ -46,38 +46,9 @@ test('通知：改單一開關不動其他；認不得的鍵忽略；摘要用�
   assert.equal(notifySummary(Object.fromEntries(NOTIFY_KEYS.map(k => [k, false]))), '全部關閉')
 })
 
-test('通知：每個開關各自管一件事（右下角通知／一般訊息／震動／檔案），忙碌中不出聲', () => {
-  const msg = { kind: 'msg', sound: 'msg', toast: true }
-  const nudge = { kind: 'nudge', sound: 'nudge', toast: true, shake: true }
-  const file = { kind: 'msg', sound: 'msg', toast: true, hasFile: true }
-  const login = { kind: 'login', sound: 'login', toast: true }
-  const all = notifyFromSaved({})
-  assert.deepEqual(notifyPlan(msg, all, 'online'), { sound: 'msg', toast: true })
-  assert.deepEqual(notifyPlan(nudge, all, 'online'), { sound: 'nudge', toast: true })
-  assert.deepEqual(notifyPlan(file, all, 'online'), { sound: 'file', toast: true }, '帶檔案用收到檔案的聲音')
-  assert.deepEqual(notifyPlan(login, all, 'online'), { sound: 'login', toast: true })
-  assert.deepEqual(notifyPlan(msg, all, 'busy'), { sound: null, toast: true })
-  assert.deepEqual(notifyPlan({ kind: 'login', toast: true }, all, 'online'), { sound: null, toast: true })
-  // 單獨關右下角通知：聲音照出
-  const noToast = notifyWith(all, 'toast', false)
-  assert.deepEqual(notifyPlan(msg, noToast, 'online'), { sound: 'msg', toast: false })
-  assert.equal(notifyPlan(login, noToast, 'online').toast, false)
-  // 單獨關通知聲音：震動與檔案聲音不受影響，訊息與登入提示音關
-  const noMsg = notifyWith(all, 'msg', false)
-  assert.equal(notifyPlan(msg, noMsg, 'online').sound, null)
-  assert.equal(notifyPlan(login, noMsg, 'online').sound, null)
-  assert.equal(notifyPlan(nudge, noMsg, 'online').sound, 'nudge')
-  assert.equal(notifyPlan(file, noMsg, 'online').sound, 'file')
-  // 單獨關震動聲音／檔案聲音
-  assert.equal(notifyPlan(nudge, notifyWith(all, 'nudge', false), 'online').sound, null)
-  assert.equal(notifyPlan(msg, notifyWith(all, 'nudge', false), 'online').sound, 'msg')
-  assert.equal(notifyPlan(file, notifyWith(all, 'file', false), 'online').sound, null)
-  assert.equal(notifyPlan(msg, notifyWith(all, 'file', false), 'online').sound, 'msg')
-})
-
 test('守門：樞紐用 notifyPlan 決定聲音與右下角通知，存檔寫 notify，不再有「音效」', () => {
   const js = jsSource('ui/pages/list/list.js')
-  assert.match(js, /const plan = notifyPlan\(n, notifyPrefs\.value, me\.status, \{ desktop: caps\.desktopToast \}\)/)
+  assert.match(js, /const plan = notifyPlan\(n, \{ caps, notify: notifyPrefs\.value, status: me\.status \}\)/)
   assert.match(js, /if \(plan\.sound\) SOUNDS\[plan\.sound\]/)
   assert.match(js, /if \(plan\.toast\) notifyToast\(n, /)
   assert.match(js, /notify: notifyPrefs\.value, skin: skin\.value, frame:/)

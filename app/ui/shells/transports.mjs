@@ -3,7 +3,7 @@
 // 其他傳輸（夥伴管理、照片、帳號切換…）還是各入口自己接，後續一組一組搬進來（見 docs/唯一出口.md 該列的「還沒收斂的副本」）。
 // 不求通用：只有 desktop（電腦本機）、phone（手機）兩種，web（網頁）只預留位置，要選到時丟白話錯誤、不假裝能用。
 // 這裡是唯一認得「電腦那份」與「手機那份」兩邊實作的地方（shells/ 本來就是唯一可以看平台的地方）；加一種傳輸只改這個檔。
-import { desktopAccountAuthApi, mobileAccountAuthApi, mobileLaunchApi, mobileModelsApi, mobileOpsApi, mobileRelayApi, mobileRoomApi, remoteInputApi, remoteViewApi, roomApi, siteApi, transport as desktopRelay } from '../lib/core/tauri.mjs'
+import { desktopAccountAuthApi, mobileAccountAuthApi, mobileLaunchApi, mobileModelsApi, mobileOpsApi, mobileRoomApi, relayApi, remoteInputApi, remoteViewApi, roomApi, siteApi, transport as desktopRelay } from '../lib/core/tauri.mjs'
 import { mobileRemoteInputApi, mobileRemoteViewApi } from '../lib/mobile/mobile-remote-view.mjs'
 
 /** 每一組傳輸最少要有的方法（兩種傳輸都必須有；電腦那份另有只在電腦才有的方法，不在這裡）。名稱照 AsnCore 與聊天窗現在呼叫的樣子 */
@@ -37,7 +37,7 @@ export const DESKTOP_ONLY_METHODS = Object.freeze({
  */
 export const DEFAULT_IMPLS = Object.freeze({
   desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi, rooms: roomApi, accountAuth: desktopAccountAuthApi, desktopOnly:Object.freeze({ launchSetup: desktopRelay, localTerm: desktopRelay, partnerNotice: desktopRelay, piLocal: desktopRelay, deskAsk: desktopRelay, partnerConsole: desktopRelay, taskManager: desktopRelay, accountSwitch: desktopRelay, chatBar: desktopRelay }) }),
-  phone: Object.freeze({ relay: mobileRelayApi, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: mobileOpsApi, launch: mobileLaunchApi, models: mobileModelsApi, site: siteApi, rooms: mobileRoomApi, accountAuth: mobileAccountAuthApi }),
+  phone: Object.freeze({ relay: relayApi, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: mobileOpsApi, launch: mobileLaunchApi, models: mobileModelsApi, site: siteApi, rooms: mobileRoomApi, accountAuth: mobileAccountAuthApi }),
   web: null,
 })
 

@@ -1,0 +1,19 @@
+{
+  "lib/mobile/mobile-speak.mjs": 2,
+  "lib/roster/narrow-chat-view.mjs": 8,
+  "pages/list/ads-terms.mjs": 3,
+  "pages/list/chat-open.mjs": 6,
+  "pages/list/core-roster.mjs": 5,
+  "pages/list/launch-state.mjs": 8,
+  "pages/list/list.js": 18,
+  "pages/list/phone-photo.mjs": 2,
+  "pages/list/phone-play.mjs": 2,
+  "pages/list/use-devices-voice.mjs": 8,
+  "pages/list/use-narrow-chat.mjs": 5,
+  "pages/list/use-narrow-peer-verify.mjs": 2,
+  "pages/login/login.html": 1,
+  "pages/login/login.js": 7,
+  "pages/onboard/onboard.html": 1,
+  "pages/onboard/onboard.js": 3,
+  "parts/notice-page.mjs": 2
+}
