@@ -729,18 +729,14 @@ function startupFailed(opts, deps, why, code) {
 export async function runMain(argv, { deps: injected, cwd = process.cwd(), proc = process } = {}) {
   const opts = parseArgs(argv)
   if (opts.error) { console.error(opts.error); return { code: 2 } }
-  const rs = resolveStatePath(opts.state, cwd)
-  opts.state = rs.state
+  const rs = resolveStatePath(opts.state, cwd); opts.state = rs.state
   const deps = injected ?? realDeps(opts)
   try {
     return await dispatch(opts, deps, rs, proc)
   } catch (e) {
     const mode = opts.postPending ? '代貼' : opts.checkAlive ? '巡檢' : (opts.ack || opts.ackAlert || opts.seedDesktop || opts.seedLinux) ? '一次性指令' : null
     if (!mode) return startupFailed(opts, deps, `未預期的例外：${e.stack || e.message}`, 1)
-    const why = `${mode}失敗：未預期的例外：${e.stack || e.message}`
-    deps.log(why)
-    console.error(why)
-    return { code: 1 }
+    const why = `${mode}失敗：未預期的例外：${e.stack || e.message}`; deps.log(why); console.error(why); return { code: 1 }
   }
 }
 
