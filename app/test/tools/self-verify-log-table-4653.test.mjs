@@ -62,3 +62,12 @@ test('#4653 守門自己會紅：多一條沒登記的常數、表上少一條�
   assert.equal(got[1], null)
   assert.ok(tableLines('| a | `[自驗 #3816] 項目文字 過` |').every(l => parseSelfVerifyLog(l).length === 1))
 })
+
+test('#4653 開發紀律六之六寫「一項多步每步各列一行」，引用的判讀測試真的存在', () => {
+  const doc = read('docs/開發紀律.md')
+  const section = doc.slice(doc.indexOf('## 六之六、自驗紀錄'), doc.indexOf('## 七、後台與資料'))
+  assert.match(section, /清單一項含多步時：每一步各列一行/)
+  const cited = /「(一筆過對到同單號多行清單就不勾)」/.exec(section)
+  assert.ok(cited, '規則要點名判讀測試')
+  assert.ok(read('app/test/tools/self-verify-4653.test.mjs').includes(cited[1]), `點名的測試不見了：${cited[1]}`)
+})

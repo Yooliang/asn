@@ -48,9 +48,9 @@ const source = () => `(async () => {
     if (!nameInput) return fail('第 3 頁找不到名字欄');
     nameInput.value = '小格'; nameInput.dispatchEvent(new Event('input', { bubbles: true })); await sleep(150);
     const go = btn('開始');
-    if (!go || go.disabled) return fail('「開始」不能按：' + txt(dlg().querySelector('.partner-err')));
+    if (!go || go.disabled) return fail('「開始」不能按：' + txt(dlg().querySelector('.asn-status')));
     await real({ click: at(go) }, 600);
-    if (!calls('relay_launch')[0]) return fail('沒有送出開窗請求：' + txt(dlg()?.querySelector('.partner-err')));
+    if (!calls('relay_launch')[0]) return fail('沒有送出開窗請求：' + txt(dlg()?.querySelector('.asn-status')));
     const close = btn('關閉');
     if (close) await real({ click: at(close) }, 400);
     const office = await waitFor(() => [...document.querySelectorAll('.rtab.dev')].find(b => vis(b) && txt(b).includes('辦')), 40);

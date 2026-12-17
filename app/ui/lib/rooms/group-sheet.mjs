@@ -1,5 +1,5 @@
 import { INVITE_NOTE, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, aiRowInfo } from './groups.mjs'
-import { AsnActions, AsnButton, AsnHelp } from '../core/ui-kit.mjs'
+import { AsnActions, AsnButton, AsnHelp, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { AsnDialog } from '../core/dialog.mjs'
 
 const { computed, ref, watch, nextTick } = Vue
@@ -7,7 +7,7 @@ const TITLE = { create: '建立群組', invite: '邀請別人加入', join: '加
 
 export const GroupSheet = {
   name: 'GroupSheet',
-  components: { AsnActions, AsnButton, AsnDialog, AsnHelp },
+  components: { AsnActions, AsnButton, AsnDialog, AsnHelp, AsnNote, AsnStatus },
   props: { flow: { type: Object, required: true } },
   setup(props) {
     const s = props.flow.state
@@ -35,8 +35,8 @@ export const GroupSheet = {
             <span class="gs-pick-name">{{ c.label }}</span><small class="gs-sub" v-if="aiRowInfo(c).device">{{ aiRowInfo(c).device }}</small><small class="gs-sub off" v-if="aiRowInfo(c).offline">{{ aiRowInfo(c).offlineText }}</small>
           </label>
         </fieldset>
-        <p class="gs-note" v-else>名單上還沒有你的夥伴，先建立空群組也可以，之後再邀請別人或帶夥伴進來。</p>
-        <p class="gs-note">{{ PRIVACY_NOTE }}</p>
+        <asn-note v-else>名單上還沒有你的夥伴，先建立空群組也可以，之後再邀請別人或帶夥伴進來。</asn-note>
+        <asn-note>{{ PRIVACY_NOTE }}</asn-note>
       </template>
 
       <template v-else-if="s.view === 'invite'">
@@ -54,12 +54,12 @@ export const GroupSheet = {
           <ol class="gs-seedlist" v-if="s.preview.length" aria-label="對方會看到的內容">
             <li v-for="(m, i) in s.preview" :key="i"><b>{{ m.who }}</b><span>{{ m.text }}</span></li>
           </ol>
-          <p class="gs-note" v-else-if="s.target && s.target.type === 'friend' && s.seed > 0">這段對話在這台裝置上沒有可預覽的內容（對方看到的是雲端上最近的紀錄）。</p>
+          <asn-note v-else-if="s.target && s.target.type === 'friend' && s.seed > 0">這段對話在這台裝置上沒有可預覽的內容（對方看到的是雲端上最近的紀錄）。</asn-note>
         </template>
         <template v-else-if="s.step === 'link' && s.link">
           <p class="gs-lead">把這個連結傳給要邀請的人：</p>
           <input class="gs-input gs-link" readonly :value="s.link.link" aria-label="邀請連結" @focus="$event.target.select()">
-          <p class="gs-note"><b>{{ INVITE_NOTE }}</b>用掉就失效。<template v-if="s.link.expiresAt">到期：{{ fmtTime(s.link.expiresAt) }}。</template>也可以直接傳邀請碼：<code class="gs-code">{{ s.link.code }}</code></p>
+          <asn-note><b>{{ INVITE_NOTE }}</b>用掉就失效。<template v-if="s.link.expiresAt">到期：{{ fmtTime(s.link.expiresAt) }}。</template>也可以直接傳邀請碼：<code class="gs-code">{{ s.link.code }}</code></asn-note>
         </template>
         <p class="gs-lead" v-else-if="s.step === 'revoked'">邀請已撤銷，這個連結不能再用了。</p>
       </template>
@@ -72,8 +72,8 @@ export const GroupSheet = {
         </template>
         <template v-else-if="s.step === 'preview' && s.join">
           <p class="gs-lead">{{ s.join.lead }}</p>
-          <p class="gs-note" v-if="s.join.expiresAt">邀請到期：{{ fmtTime(s.join.expiresAt) }}</p>
-          <p class="gs-note">{{ PRIVACY_NOTE }}</p>
+          <asn-note v-if="s.join.expiresAt">邀請到期：{{ fmtTime(s.join.expiresAt) }}</asn-note>
+          <asn-note>{{ PRIVACY_NOTE }}</asn-note>
         </template>
       </template>
 
@@ -103,14 +103,14 @@ export const GroupSheet = {
           <li v-for="a in s.addable" :key="a.key"><span class="gs-av ai" aria-hidden="true">{{ a.label.slice(0, 1) }}</span><span class="gs-name">{{ a.label }}</span><small class="gs-sub" v-if="aiRowInfo(a).device">{{ aiRowInfo(a).device }}</small><small class="gs-sub off" v-if="aiRowInfo(a).offline">{{ aiRowInfo(a).offlineText }}</small><asn-button :disabled="s.busy" @click="flow.addAi(a.key)">帶進來</asn-button></li>
           <li class="gs-empty" v-if="!s.addable.length">你名下沒有其他夥伴可以帶進來。</li>
         </ul>
-        <p class="gs-note">{{ PRIVACY_NOTE }}</p>
+        <asn-note>{{ PRIVACY_NOTE }}</asn-note>
         <p class="gs-warn" v-if="s.leaving">確定要退出這個群組嗎？你和你帶進來的夥伴都會一起退出。</p>
       </template>
 
-      <p class="gs-note" v-if="s.note" role="status">{{ s.note }}</p>
+      <asn-note v-if="s.note" role="status">{{ s.note }}</asn-note>
     </div>
 
-    <p class="gs-err" v-if="s.error" role="alert">{{ s.error }}</p>
+    <asn-status class="gs-status" v-if="s.error" kind="fail" :text="s.error"></asn-status>
     <footer class="gs-foot">
       <template v-if="s.view === 'create'">
         <asn-button @click="flow.close()">取消</asn-button>
