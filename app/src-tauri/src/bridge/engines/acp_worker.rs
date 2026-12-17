@@ -50,24 +50,19 @@ pub trait Guard: Send + Sync {
     fn check_tool(&self, info: &Req, state: &str, full_access: bool, brain: Option<&std::path::Path>) -> Result<(), String>;
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ContextRead {
-    Unheard,
-    Unknown,
-    Known(u64, u64),
-}
+pub use super::acp_client::ContextRead;
 
 pub fn remember_context(last: &mut Option<(String, (u64, u64))>, sid: &str, read: ContextRead) -> Option<(u64, u64)> {
     match read {
         ContextRead::Known(used, size) => {
-            *last = Some((sid.to_string(), (used, size)));
+            *last = (!sid.is_empty()).then(|| (sid.to_string(), (used, size)));
             Some((used, size))
         }
         ContextRead::Unknown => {
             *last = None;
             None
         }
-        ContextRead::Unheard => last.as_ref().filter(|(s, _)| s == sid).map(|(_, p)| *p),
+        ContextRead::Unheard => last.as_ref().filter(|(s, _)| !sid.is_empty() && s == sid).map(|(_, p)| *p),
     }
 }
 
@@ -353,9 +348,12 @@ impl Worker {
         self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).map_or(0, |d| d.pid())
     }
     pub fn context_usage(&self) -> Option<(u64, u64)> {
-        let sid = self.session_id();
+        let stored = self.session_id();
         let mut s = self.st.lock().unwrap();
-        let read = s.driver.as_ref().filter(|d| d.alive()).map_or(ContextRead::Unheard, |d| d.context_read());
+        let (sid, read) = match s.driver.as_ref().filter(|d| d.alive()) {
+            Some(d) => (d.session_id(), d.context_read()),
+            None => (stored, ContextRead::Unheard),
+        };
         remember_context(&mut s.last_context, &sid, read)
     }
     pub fn status(&self) -> &'static str {

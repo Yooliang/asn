@@ -7,13 +7,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 struct Probe {
+    sid: String,
     alive: AtomicBool,
     read: Mutex<ContextRead>,
 }
 
 impl Driver for Probe {
     fn session_id(&self) -> String {
-        String::new()
+        self.sid.clone()
     }
     fn resume_lost(&self) -> bool {
         false
@@ -37,7 +38,7 @@ impl Driver for Probe {
 }
 
 fn worker(dir: &std::path::Path) -> WorkerHandle {
-    let cfg = normalize_worker(&serde_json::json!({"name": "A", "engine": "acp", "command": "x", "protocol": "acp"}), std::path::Path::new("/wd"), 0).unwrap().0;
+    let cfg = normalize_worker(&serde_json::json!({"name": "A", "worker_id": "k1", "engine": "acp", "command": "x", "protocol": "acp"}), std::path::Path::new("/wd"), 0).unwrap().0;
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     Worker::new(WorkerInit {
         cfg: Arc::new(cfg),
@@ -46,7 +47,7 @@ fn worker(dir: &std::path::Path) -> WorkerHandle {
         approvals: Approvals::new(),
         notify: Arc::new(|_| {}),
         store: super::Store::open(dir.join(super::SESSIONS_FILE), Arc::new(|_| {})),
-        make_driver: Arc::new(|_| Arc::new(Probe { alive: AtomicBool::new(true), read: Mutex::new(ContextRead::Unheard) })),
+        make_driver: Arc::new(|_| Arc::new(Probe { sid: String::new(), alive: AtomicBool::new(true), read: Mutex::new(ContextRead::Unheard) })),
         events: tx,
         pids: PidBook::new(dir),
         handoff_dir: None,
@@ -56,8 +57,8 @@ fn worker(dir: &std::path::Path) -> WorkerHandle {
     })
 }
 
-fn put(w: &Worker, read: ContextRead) -> Arc<Probe> {
-    let d = Arc::new(Probe { alive: AtomicBool::new(true), read: Mutex::new(read) });
+fn put(w: &Worker, sid: &str, read: ContextRead) -> Arc<Probe> {
+    let d = Arc::new(Probe { sid: sid.into(), alive: AtomicBool::new(true), read: Mutex::new(read) });
     w.st.lock().unwrap().driver = Some(d.clone());
     d
 }
@@ -72,6 +73,8 @@ fn 內容用量_2760_收過新值才記_說不合理就清_沒聽到時只給同
     assert_eq!(remember_context(&mut last, "s1", ContextRead::Known(30, 100)), Some((30, 100)));
     assert_eq!(remember_context(&mut last, "s1", ContextRead::Unknown), None);
     assert_eq!(remember_context(&mut last, "s1", ContextRead::Unheard), None, "說過不合理之後不再拿舊值出來");
+    assert_eq!(remember_context(&mut last, "", ContextRead::Known(5, 10)), Some((5, 10)));
+    assert_eq!(remember_context(&mut last, "", ContextRead::Unheard), None, "還沒有對話編號時不記，免得換班後對上別段");
 }
 
 #[tokio::test]
@@ -79,23 +82,35 @@ async fn 內容用量_2760_驅動死了或換新驅動還沒送用量_名單保�
     let dir = tempfile::tempdir().unwrap();
     let w = worker(dir.path());
     w.i.store.set(&w.i.cfg, "s1");
+    assert_eq!(w.session_id(), "s1");
     assert_eq!(w.context_usage(), None);
-    let d = put(&w, ContextRead::Known(1000, 4000));
+    let d = put(&w, "s1", ContextRead::Known(1000, 4000));
     assert_eq!(w.context_usage(), Some((1000, 4000)));
     d.stop();
     assert_eq!(w.context_usage(), Some((1000, 4000)), "驅動死了保留最後已知值");
     w.st.lock().unwrap().driver = None;
     assert_eq!(w.context_usage(), Some((1000, 4000)), "沒有驅動也保留");
-    put(&w, ContextRead::Unheard);
-    assert_eq!(w.context_usage(), Some((1000, 4000)), "新驅動還沒送用量時沿用");
-    put(&w, ContextRead::Known(2000, 4000));
+    put(&w, "s1", ContextRead::Unheard);
+    assert_eq!(w.context_usage(), Some((1000, 4000)), "新驅動接回同一段對話、還沒送用量時沿用");
+    put(&w, "s1", ContextRead::Known(2000, 4000));
     assert_eq!(w.context_usage(), Some((2000, 4000)));
-    put(&w, ContextRead::Unknown);
+    put(&w, "s1", ContextRead::Unknown);
     assert_eq!(w.context_usage(), None, "送來不合理的值：清掉，不繼續顯示舊數字");
-    put(&w, ContextRead::Unheard);
+    put(&w, "s1", ContextRead::Unheard);
     assert_eq!(w.context_usage(), None);
-    put(&w, ContextRead::Known(500, 4000));
+}
+
+#[tokio::test]
+async fn 內容用量_2760_接不回舊對話改開新的_帳本還沒更新也不顯示舊對話的值() {
+    let dir = tempfile::tempdir().unwrap();
+    let w = worker(dir.path());
+    w.i.store.set(&w.i.cfg, "s1");
+    put(&w, "s1", ContextRead::Known(3800, 4000));
+    assert_eq!(w.context_usage(), Some((3800, 4000)));
+    put(&w, "s2", ContextRead::Unheard);
+    assert_eq!(w.context_usage(), None, "驅動已改開 s2，帳本還是 s1：不拿 s1 的值");
+    w.st.lock().unwrap().driver = None;
+    assert_eq!(w.context_usage(), Some((3800, 4000)), "驅動沒了才回到帳本的對話");
     w.i.store.set(&w.i.cfg, "s2");
-    put(&w, ContextRead::Unheard);
-    assert_eq!(w.context_usage(), None, "換了對話不拿上一段的值");
+    assert_eq!(w.context_usage(), None, "帳本換了對話不拿上一段的值");
 }

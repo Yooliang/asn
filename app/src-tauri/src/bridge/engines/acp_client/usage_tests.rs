@@ -1,5 +1,4 @@
-use super::{usage_of_update, AcpClient, AcpOpts};
-use crate::bridge::engines::acp_worker::ContextRead;
+use super::{store_usage, usage_of_update, AcpClient, AcpOpts, ContextRead};
 use crate::bridge::engines::BoxFut;
 use serde_json::json;
 use std::sync::Arc;
@@ -28,6 +27,20 @@ fn 用量更新_2760_只收合理的一對() {
     assert_eq!(usage_of_update(&json!({"sessionUpdate":"usage_update","size":100})), Some(ContextRead::Unknown));
     assert_eq!(usage_of_update(&json!({"sessionUpdate":"usage_update","used":10})), Some(ContextRead::Unknown));
     assert_eq!(usage_of_update(&json!({"sessionUpdate":"agent_message_chunk","used":10,"size":100})), None);
+}
+
+#[test]
+fn 用量不合理_2760_每段對話變成不合理時記一次原文() {
+    let mut t = std::collections::HashMap::new();
+    assert!(!store_usage(&mut t, "s1".into(), ContextRead::Known(10, 100)));
+    assert!(store_usage(&mut t, "s1".into(), ContextRead::Unknown), "由合理變不合理要記");
+    assert!(!store_usage(&mut t, "s1".into(), ContextRead::Unknown), "一直不合理不重複記");
+    assert!(store_usage(&mut t, "s2".into(), ContextRead::Unknown), "另一段對話第一次不合理也要記");
+    assert!(!store_usage(&mut t, "s1".into(), ContextRead::Known(20, 100)));
+    assert!(store_usage(&mut t, "s1".into(), ContextRead::Unknown));
+    assert!(!store_usage(&mut t, String::new(), ContextRead::Unknown), "沒有對話編號的不收");
+    assert!(!t.contains_key(""));
+    assert_eq!(t.get("s1"), Some(&ContextRead::Unknown));
 }
 
 #[tokio::test]

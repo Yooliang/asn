@@ -9,7 +9,13 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use super::acp_worker::ContextRead;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContextRead {
+    Unheard,
+    Unknown,
+    Known(u64, u64),
+}
 
 pub struct AcpOpts {
     pub command: String,
@@ -44,6 +50,14 @@ pub fn usage_of_update(u: &Value) -> Option<ContextRead> {
     })
 }
 
+pub fn store_usage(t: &mut SessionIdTable<ContextRead>, sid: String, read: ContextRead) -> bool {
+    if sid.is_empty() {
+        return false;
+    }
+    let before = t.insert(sid, read);
+    read == ContextRead::Unknown && before != Some(ContextRead::Unknown)
+}
+
 const REQUEST_TIMEOUT_MS: u64 = 60_000;
 
 impl AcpClient {
@@ -52,6 +66,7 @@ impl AcpClient {
         let c2 = chunks.clone();
         let usage: Arc<Mutex<SessionIdTable<ContextRead>>> = Arc::new(Mutex::new(HashMap::new()));
         let u2 = usage.clone();
+        let ulog = o.log.clone();
         let (perm, act) = (o.on_permission.clone(), o.on_activity.clone());
         let rpc = Rpc::spawn(SpawnOpts {
             command: o.command,
@@ -72,8 +87,8 @@ impl AcpClient {
                     }
                     if let Some(read) = usage_of_update(&u) {
                         let sid = m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("").to_string();
-                        if !sid.is_empty() {
-                            u2.lock().unwrap().insert(sid, read);
+                        if store_usage(&mut u2.lock().unwrap(), sid, read) {
+                            ulog(format!("ACP 內容用量不合理，名單先不顯示用量：{u}"));
                         }
                     }
                     return;
@@ -152,7 +167,6 @@ impl AcpClient {
     }
     pub async fn load_session(&self, sid: &str, cwd: &str) -> Result<Value, RpcError> {
         let r = self.rpc.request("session/load", json!({ "sessionId": sid, "cwd": cwd, "mcpServers": [] }), REQUEST_TIMEOUT_MS).await?;
-        self.keep_only(sid);
         self.chunks.lock().unwrap().insert(sid.to_string(), String::new());
         Ok(r)
     }
