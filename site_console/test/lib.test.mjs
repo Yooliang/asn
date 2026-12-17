@@ -71,6 +71,16 @@ test('#4889 整支彙總閘：別的 job 已紅不重複算，只有閘自己紅
   assert.equal(jobInfo('ASN Linux 建置', 'linux-build-gate').label, '編譯與測試（彙總）');
 });
 
+test('#3893 官網的整支彙總閘：演練已紅不重複算，只有閘自己紅才算；名稱顯示中文', () => {
+  const gate = check('site-gate', 'fail', 9, 'site-deploy');
+  assert.equal(settleAggregates([check('site-dryrun', 'fail', 1, 'site-deploy'), gate])[1].state, 'skip');
+  assert.equal(settleAggregates([check('site-dryrun', 'cancel', 1, 'site-deploy'), gate])[1].state, 'cancel');
+  assert.equal(settleAggregates([check('scope', 'pass', 0, 'site-deploy'), gate])[1].state, 'fail');
+  assert.equal(jobInfo('site-deploy', 'site-gate').label, '官網上線前檢查（彙總）');
+  assert.deepEqual(jobInfo('site-deploy', 'scope'), { label: '判斷官網要不要演練', kind: 'site' });
+  assert.deepEqual(jobInfo('ASN Linux 建置', 'scope'), { label: '判斷要跑哪些', kind: 'build' });
+});
+
 test('階段：沒過 > 退回 > 衝突 > 在跑 > 排隊 > 等審 > 可以合併；草稿不會說可以合併', () => {
   const t = { pass: 5, run: 0, queue: 0, fail: 0, cancel: 0 };
   const pr = { t, seats: 2, rejected: false, conflict: false, draft: false };
