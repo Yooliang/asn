@@ -38,12 +38,17 @@ function mainMovesOn({ git, work }, name = 'later') {
   return elsewhere(['rev-parse', 'HEAD']).stdout.trim()
 }
 
-function fakeGh(git, { author = 'bot', forced = 0, isDraft = false, labels = [] } = {}) {
-  const head = () => git(['rev-parse', `refs/fake/${gh.branch}`]).trim()
+function fakeGh(remote, { author = 'bot', forced = 0, isDraft = false, labels = [] } = {}) {
+  const at = spawnGit(remote)
+  const read = args => {
+    const r = at(args)
+    if (r.status !== 0) throw new Error(`遠端讀不到：${args.join(' ')}：${r.stderr}`)
+    return r.stdout
+  }
+  const head = () => read(['rev-parse', `refs/heads/${gh.branch}`]).trim()
   const gh = args => {
     gh.calls.push(args)
     const ok = stdout => ({ status: 0, stdout, stderr: '' })
-    git(['fetch', '--quiet', 'origin', '+refs/heads/*:refs/fake/*'])
     if (args[1] === 'list') return ok(JSON.stringify(gh.state ? [{ number: 4400, state: gh.state, isCrossRepository: false }] : []))
     if (args[1] === 'create') {
       gh.state = 'OPEN'
@@ -52,11 +57,10 @@ function fakeGh(git, { author = 'bot', forced = 0, isDraft = false, labels = [] 
       return ok('https://github.com/Yooliang/asn/pull/4400\n')
     }
     if (args[1] === 'view') return ok(JSON.stringify({ number: 4400, title: gh.title, isDraft, isCrossRepository: false, author: { login: author }, mergeable: 'MERGEABLE', headRefOid: head(), labels, files: COMMIT_PATHS.map(p => ({ path: p })), statusCheckRollup: [{ name: 't', status: 'COMPLETED', conclusion: 'SUCCESS' }] }))
-    if (args[1] === 'diff') return ok(git(['diff', '--no-color', `refs/fake/main...refs/fake/${gh.branch}`]))
+    if (args[1] === 'diff') return ok(read(['diff', '--no-color', `refs/heads/main...refs/heads/${gh.branch}`]))
     if (args[0] === 'api' && /\/issues\/4400\/events/.test(args.join(' '))) return gh.eventsFail ? { status: 1, stdout: '', stderr: 'HTTP 502' } : ok(gh.forced > 2 ? `2\n${gh.forced - 2}\n` : `${gh.forced}\n`)
     if (args[1] === 'merge') {
-      const behind = spawnSync('git', ['merge-base', '--is-ancestor', 'refs/fake/main', head()], { cwd: gh.cwd }).status !== 0
-      if (behind) return { status: 1, stdout: '', stderr: 'GraphQL: Head branch is out of date. Review and try the merge again. (mergePullRequest)' }
+      if (at(['merge-base', '--is-ancestor', 'refs/heads/main', head()]).status !== 0) return { status: 1, stdout: '', stderr: 'GraphQL: Head branch is out of date. Review and try the merge again. (mergePullRequest)' }
       gh.state = 'MERGED'
       return ok('')
     }
@@ -69,8 +73,7 @@ function fakeGh(git, { author = 'bot', forced = 0, isDraft = false, labels = [] 
 
 const setup = (ctx, opts) => {
   releaseOnLine(ctx)
-  const gh = fakeGh(ctx.git, opts)
-  gh.cwd = ctx.work
+  const gh = fakeGh(path.join(ctx.dir, 'origin.git'), opts)
   assert.equal(once(ctx, gh).status, 'opened')
   return gh
 }
@@ -215,4 +218,41 @@ test('#4898 同一輪合了版本 PR 又跑一次合回，兩次帶出同一則�
   const result = { status: 'merged', number: 7, text: '版本 PR #7 已自動合併', notice }
   autoReleaseRound({}, { git: () => {}, gh: () => {}, log: () => {}, now: () => AUTO_RELEASE_EVERY_MS }, t => posts.push(t), { run: () => result })
   assert.deepEqual(posts.filter(t => t.startsWith('自動發版卡住了')), [`自動發版卡住了：${notice}`])
+})
+
+test('#4898 合回分支的頭只在遠端、本機沒有那個提交，照樣認得出落後並照最新主線重做', () => {
+  withRepo({}, ctx => {
+    const gh = setup(ctx)
+    const main = mainMovesOn(ctx)
+    const sync = syncBranchOf('0.3.30')
+    ctx.git(['update-ref', '-d', `refs/remotes/origin/${sync}`])
+    ctx.git(['reflog', 'expire', '--expire=now', '--all'])
+    ctx.git(['gc', '--quiet', '--prune=now'])
+    const remoteHead = spawnGit(path.join(ctx.dir, 'origin.git'))(['rev-parse', `refs/heads/${sync}`]).stdout.trim()
+    assert.notEqual(spawnGit(ctx.work)(['cat-file', '-e', remoteHead]).status, 0, '前提：本機不該有合回分支的頭')
+    const r = once(ctx, gh)
+    assert.equal(r.status, 'redone', r.text)
+    assert.equal(parentOfSync(ctx), main)
+  })
+})
+
+test('#4898 查不出落後（merge-base 出錯）就回「出錯」，不當成沒落後，也不推、不合', () => {
+  withRepo({}, ctx => {
+    const gh = setup(ctx)
+    const before = parentOfSync(ctx)
+    mainMovesOn(ctx)
+    const real = spawnGit(ctx.work)
+    const pushes = []
+    const git = args => {
+      if (args[0] === 'merge-base') return { status: 128, stdout: '', stderr: 'fatal: Not a valid commit name' }
+      if (args.includes('push')) pushes.push(args)
+      return real(args)
+    }
+    const r = mergeBackOnce({ git, gh, log: () => {}, authors: ['bot'] })
+    assert.equal(r.status, 'error', r.text)
+    assert.match(r.text, /git merge-base失敗：fatal: Not a valid commit name/)
+    assert.deepEqual(pushes, [])
+    assert.ok(!merged(gh))
+    assert.equal(parentOfSync(ctx), before)
+  })
 })

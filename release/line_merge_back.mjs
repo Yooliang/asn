@@ -17,8 +17,7 @@ export const syncTitleOf = version => `release: ${version} 版號合回主線`
 const fail = (step, r) => `${step}失敗：${String(r.stderr || r.stdout || '').trim().slice(0, 200)}`
 export const REDO_NOTICE_EVERY = 3
 
-function behindMain(git, run, branch, head) {
-  run(['fetch', '--quiet', 'origin', branch])
+function behindMain(git, head) {
   const r = git(['merge-base', '--is-ancestor', 'origin/main', head])
   if (r.status === 0) return false
   if (r.status === 1) return true
@@ -126,7 +125,7 @@ export function mergeBackOnce({ git, gh, log, authors, dryRun = false, tmpRoot =
     }
     const number = String(open.number)
     const pr = JSON.parse(ask(`讀 #${number}`, ['pr', 'view', number, '--repo', DEFAULT_REPO, '--json', 'number,title,isDraft,isCrossRepository,author,mergeable,headRefOid,labels,files,statusCheckRollup']))
-    const behind = pr.mergeable !== 'CONFLICTING' && behindMain(git, run, branch, pr.headRefOid)
+    const behind = pr.mergeable !== 'CONFLICTING' && behindMain(git, pr.headRefOid)
     if (pr.mergeable === 'CONFLICTING' || behind) {
       const why = behind ? '落後主線' : '和主線衝突'
       if (!authors.includes(pr.author?.login)) return { status: 'blocked', version, number: open.number, text: `版號合回的 PR #${number} ${why}，而且不是發版帳號開的，要人處理` }
