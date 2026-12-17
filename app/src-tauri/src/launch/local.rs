@@ -315,7 +315,7 @@ pub(crate) fn relaunch_blocked() -> Option<String> {
 pub(super) fn start_window_noted(title: &str, command: &str, args: &[String], cwd: &Path, hidden: bool) -> Result<super::win_term::Opened, String> {
     #[cfg(windows)]
     {
-        start_window_windows(title, command, args, cwd, hidden, hidden)
+        start_window_windows(title, command, args, cwd, hidden, false)
     }
     #[cfg(not(windows))]
     {

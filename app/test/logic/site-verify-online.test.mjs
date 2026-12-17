@@ -3,9 +3,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { verifySiteOnline, main } from '../../../release/site_verify_online.mjs'
-import { BASE, latest, SKILL, mk } from '../helpers/site-online-fake.mjs'
+import { BASE, latest, SKILL, mk, CONFIG } from '../helpers/site-online-fake.mjs'
 
-const run = (state, extra = {}) => { const m = mk(state); return verifySiteOnline({ expectedLatest: latest, expectedSkill: SKILL, base: BASE, fetchFn: m.fetchFn, sleep: async () => {}, now: () => 7, attempts: 3, ...extra }).then(r => ({ ...r, calls: m.calls })) }
+const run = (state, extra = {}) => { const m = mk(state); return verifySiteOnline({ expectedLatest: latest, expectedSkill: SKILL, expectedConfig: CONFIG, base: BASE, fetchFn: m.fetchFn, sleep: async () => {}, now: () => 7, attempts: 3, ...extra }).then(r => ({ ...r, calls: m.calls })) }
 
 test('一致：通過、第 1 次就過；每次請求都帶 ?t= 與 no-cache；安裝檔連結去重後各 HEAD 一次', async () => {
   const r = await run()
@@ -32,9 +32,8 @@ test('延遲後才一致：第 3 次重試成功，且有等待', async () => {
   const m = mk({ latest: { ...latest, version: 'old' } })
   let sleeps = 0
   const r = await verifySiteOnline({
-    expectedLatest: latest, expectedSkill: SKILL, base: BASE, attempts: 5, sleep: async () => { sleeps++; },
+    expectedLatest: latest, expectedSkill: SKILL, expectedConfig: CONFIG, base: BASE, attempts: 5, sleep: async () => { sleeps++; },
     fetchFn: async (url, o) => {
-      // 第 3 輪起 CDN 才更新
       if (sleeps >= 2) return mk({}).fetchFn(url, o)
       return m.fetchFn(url, o)
     },
@@ -52,13 +51,12 @@ test('安裝檔連結轉址後不是 200：失敗', async () => {
 
 test('首頁找不到安裝檔連結：失敗；連不上：失敗', async () => {
   assert.equal((await run({ home: '<a href="/#download">x</a>' })).ok, false)
-  const r = await verifySiteOnline({ expectedLatest: latest, expectedSkill: SKILL, base: BASE, attempts: 2, sleep: async () => {}, fetchFn: async () => { throw new Error('boom') } })
+  const r = await verifySiteOnline({ expectedLatest: latest, expectedSkill: SKILL, expectedConfig: CONFIG, base: BASE, attempts: 2, sleep: async () => {}, fetchFn: async () => { throw new Error('boom') } })
   assert.equal(r.ok, false)
   assert.match(r.problems.join('\n'), /連不上/)
 })
 
-// 本機檔：latest.json 與 skill/version.json 兩份，依路徑結尾回（只看結尾：倉庫放在哪個資料夾不能影響結果）
-const files = (l = latest) => p => JSON.stringify(/[\\/]skill[\\/]version\.json$/.test(p) ? SKILL : l)
+const files = (l = latest) => p => (/[\\/]shared[\\/]backend-config\.mjs$/.test(p) ? CONFIG : JSON.stringify(/[\\/]skill[\\/]version\.json$/.test(p) ? SKILL : l))
 
 test('假的本機檔只認路徑結尾：倉庫放在名字含 skill 的資料夾，latest.json 仍回 latest（#3099）', () => {
   const repo = 'C:\\work\\skills\\asn\\site_official\\public'

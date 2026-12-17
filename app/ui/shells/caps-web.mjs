@@ -19,5 +19,4 @@ export const capsWeb = Object.freeze({
   taskManager: false,
   biometric: false,
   qrShow: false,
-  qrScan: false,
 })

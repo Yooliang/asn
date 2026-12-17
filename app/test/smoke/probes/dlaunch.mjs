@@ -4,8 +4,8 @@ import { CLAUDE, detectTools, listScene } from '../smoke-launch.mjs'
 const DETECT = detectTools(['claude', 'codex', 'agy'])
 const STATUS = { tools: [{ id: 'claude', installed: true, login: 'in', login_count: 1 }, { id: 'codex', installed: true, login: 'out', login_count: 0 }, { id: 'agy', installed: true, login: 'unknown', login_count: 0 }] }
 
-export const dlaunchProbeSource = ({ step = 2, termServer = true, pref = 'foreground' } = {}) => `(async () => {
-  const want = ${JSON.stringify({ step, termServer, pref })};
+export const dlaunchProbeSource = ({ step = 2, termServer = true } = {}) => `(async () => {
+  const want = ${JSON.stringify({ step, termServer })};
   ${SLEEP_JS}
   ${VIS_JS}
   ${AT_JS}
@@ -25,7 +25,7 @@ export const dlaunchProbeSource = ({ step = 2, termServer = true, pref = 'foregr
     const steps = [...dlg().querySelectorAll('.lst-steps li')].map(txt).join('|');
     if (steps !== '設備|模型|設定|啟動|回報|完成') return { ok: false, why: '步驟列不對：' + steps };
     if (dlg().querySelector('.partner-run') || dlg().querySelector('input[name="partner-run"]')) return { ok: false, why: '第 2 頁還有「運行」選項' };
-    // 只看畫面上看得到的字（innerText 不含被收起的第 3 頁；第 3 頁「顯示方式」的「背景運行」是另一回事）
+    // 只看畫面上看得到的字（innerText 不含被收起的第 3 頁）
     const shown = dlg().innerText.replace(/\\s+/g, ' ');
     if (shown.includes('運行')) return { ok: false, why: '對話框畫面上還寫著「運行」：' + shown.slice(0, 160) };
     const cardInfo = c => ({ label: txt(c.querySelector('.pmodel-lb')), tag: txt(c.querySelector('.pmodel-tag')), disabled: c.disabled === true })
@@ -73,33 +73,12 @@ export const dlaunchProbeSource = ({ step = 2, termServer = true, pref = 'foregr
     if (bad) return { ok: false, why: bad };
     const labels = [...dlg().querySelectorAll('label')].filter(vis).map(l => txt(l).slice(0, 12));
     for (const w of ['名字', '工作資料夾', '第一句話']) { if (!labels.some(l => l.startsWith(w))) return { ok: false, why: '第 3 頁少了「' + w + '」：' + labels.join('、') } }
-    const disp = [...dlg().querySelectorAll('.partner-display')].find(vis);
-    if (!disp || !txt(disp).includes('顯示方式') || !txt(disp).includes('前台顯示') || !txt(disp).includes('背景運行')) return { ok: false, why: 'Claude 第 3 頁沒有「顯示方式」：' + txt(disp) };
-    const dispOpts = [...disp.querySelectorAll('input[name="partner-display"]')];
-    const checked = dispOpts.find(i => i.checked)?.value;
-    if (checked !== want.pref) return { ok: false, why: '「顯示方式」一開始應該照原本存的偏好 ' + want.pref + '：' + checked };
-    if (want.termServer) {
-      if (!disp.disabled || !dispOpts.every(i => i.matches(':disabled'))) return { ok: false, why: '終端服務開著時「顯示方式」應該反灰：' + txt(disp) };
-      if (!txt(disp).includes('夥伴開在終端服務裡，前台／背景沒有差別')) return { ok: false, why: '「顯示方式」反灰旁邊沒有說明：' + txt(disp) };
-    } else {
-      if (disp.disabled || dispOpts.some(i => i.matches(':disabled'))) return { ok: false, why: '終端服務沒開時「顯示方式」應該可以選：' + txt(disp) };
-      if (txt(disp).includes('夥伴開在終端服務裡')) return { ok: false, why: '終端服務沒開時不該有反灰說明：' + txt(disp) };
-    }
+    if (dlg().querySelector('.partner-display') || dlg().innerText.includes('顯示方式')) return { ok: false, why: '第 3 頁不該有「顯示方式」' };
     if ([...dlg().querySelectorAll('.partner-sum')].some(vis)) return { ok: false, why: '第 3 頁還有摘要列' };
     if ([...dlg().querySelectorAll('select[aria-label="經 pi 開的模型"]')].some(vis)) return { ok: false, why: '第 3 頁還有 pi 的模型下拉' };
     const go = [...dlg().querySelectorAll('.partner-actions .aero-btn.primary')].find(vis);
     if (!go || txt(go) !== '開始') return { ok: false, why: '第 3 頁的按鈕應該寫「開始」：' + txt(go) };
     if (want.step === 3) {
-      // Gemini 沒有顯示方式（只有本機的視窗廠牌才有）
-      const back = [...dlg().querySelectorAll('.partner-actions .aero-btn')].find(b => txt(b).includes('上一步'));
-      back.click(); await sleep(200);
-      cards()[2].click(); await sleep(150);
-      bad = await goPage3(); if (bad) return { ok: false, why: bad };
-      if ([...dlg().querySelectorAll('.partner-display')].some(vis)) return { ok: false, why: 'Gemini 不該有「顯示方式」' };
-      [...dlg().querySelectorAll('.partner-actions .aero-btn')].find(b => txt(b).includes('上一步')).click(); await sleep(200);
-      cards()[0].click(); await sleep(150);
-      bad = await goPage3(); if (bad) return { ok: false, why: '回到 Claude：' + bad };
-      if (![...dlg().querySelectorAll('.partner-display')].some(vis)) return { ok: false, why: '回到 Claude 之後「顯示方式」沒有回來' };
       await sleep(200);
       return { ok: true, why: '' };
     }
@@ -108,22 +87,13 @@ export const dlaunchProbeSource = ({ step = 2, termServer = true, pref = 'foregr
     if (!name || !name.value.trim()) return { ok: false, why: '名字沒有預設值' };
     const cwd = dlg().querySelector('select[aria-label="工作資料夾"]');
     if (!cwd || !cwd.value) return { ok: false, why: '工作資料夾沒有預設值' };
-    if (!want.termServer) {
-      dispOpts.find(i => i.value === 'background').click();
-      if (!(await waitFor(() => dispOpts.find(i => i.value === 'background').checked, 20))) return { ok: false, why: '終端服務沒開時點「背景運行」沒有選起來' };
-    }
     const n0 = calls('partner_launch_local').length;
-    const p0 = calls('launch_prefs_set').length;
     go.click();
     if (!(await waitFor(() => calls('partner_launch_local').length > n0, 40))) return { ok: false, why: '按「開始」沒有呼叫 partner_launch_local' };
     const req = calls('partner_launch_local').pop()[1]?.req ?? {};
     if (req.profile !== 'claude') return { ok: false, why: '送出的 profile 應該是 claude：' + JSON.stringify(req) };
     if ('run' in req) return { ok: false, why: '送出的內容不該有 run：' + JSON.stringify(req) };
-    const wantDisplay = want.termServer ? 'foreground' : 'background';
-    if (req.display !== wantDisplay) return { ok: false, why: '送出的 display 應該是 ' + wantDisplay + '：' + JSON.stringify(req) };
-    if (!(await waitFor(() => calls('launch_prefs_set').length > p0, 40))) return { ok: false, why: '送出後沒有存啟動偏好，驗不到顯示方式偏好有沒有被覆寫' };
-    const saved = calls('launch_prefs_set').slice(p0).map(c => c[1]?.prefs?.launchDisplay);
-    if (!saved.every(v => v === 'background')) return { ok: false, why: (want.termServer ? '反灰送出不該覆寫原本的背景偏好' : '選背景送出要把偏好記成背景') + '，存的是：' + saved.join('、') };
+    if ('display' in req) return { ok: false, why: '送出的內容不該有 display：' + JSON.stringify(req) };
     return { ok: true, why: '' };
   ${CATCH_END_JS}`
 
@@ -136,7 +106,7 @@ export default {
   scenarios: [
     scene('list-launch-dlg2', 2),
     scene('list-launch-dlg3', 3),
-    scene('list-launch-dlg-submit', { step: 'submit', pref: 'background' }, false),
+    scene('list-launch-dlg-submit', { step: 'submit' }, false),
     scene('list-launch-dlg-submit-bg', { step: 'submit', termServer: false }, false),
   ],
   table: (scenario, t) => {
@@ -145,7 +115,7 @@ export default {
     return {
       open_link: null, ai_cli_login: null, grok_accounts_list: [], launch_cwd_candidates: ['D:/work'],
       bridge_status: { term_server_active: cfg.termServer !== false },
-      launch_prefs_get: { launchDisplay: cfg.pref ?? 'foreground', cwdAllow: ['D:/work'], recentCwd: [] }, launch_prefs_set: null,
+      launch_prefs_get: { cwdAllow: ['D:/work'], recentCwd: [] }, launch_prefs_set: null,
       ai_cli_detect: DETECT, ai_cli_status: STATUS, pi_models: [], pi_providers: [], partner_launch_local: { ok: true },
       claude_accounts_list: CLAUDE, claude_account_current: CLAUDE[0],
       agent_models: { by: 'vendor', values: { gemini: { models: [{ vendor: 'gemini', status: 'ok', models: [{ id: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)' }] }] } }, fallback: { models: [] } },

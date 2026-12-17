@@ -13,14 +13,6 @@ function trustAskText(profileId) {
   return '第一次問是否信任此資料夾。請到 ASN 打開這個夥伴的終端確認'
 }
 
-export function backgroundRestoreNoticeText(partnerName, restored = true, profileId = '') {
-  const name = String(partnerName ?? '').trim() || '夥伴'
-  return {
-    title: restored ? '已改為前台顯示' : '背景啟動卡住了',
-    body: `「${name}」背景啟動沒有成功，${restored ? '已改為前台顯示。' : ''}可能卡在 ${trustAskText(profileId)}；詳細原因可以看記錄檔。`,
-  }
-}
-
 export function initialMessageDropped(opened, request, typed) {
   if (opened?.initial_dropped) return true
   return String(typed ?? '').trim() !== '' && String(request?.first_message ?? '').trim() === ''
@@ -117,7 +109,7 @@ export function findInvisibleLaunchTimeouts(pending, still, now, selfNode, timeo
   const out = []
   for (const p of pending) {
     if (!live.has(p)) continue
-    if ((p.launchDisplay !== 'background' && p.launchInTermService !== true) || p.node !== selfNode) continue
+    if (p.launchInTermService !== true || p.node !== selfNode) continue
     if (p.trustRestored) continue
     if (now - (p.launchSince ?? 0) <= timeoutMs) continue
     out.push(p)
@@ -137,13 +129,6 @@ export function collectLaunchFailures(launches, track) {
   return out
 }
 
-/** #884：逾時後只在夥伴真的停在信任框時才切前台。判斷用後端讀畫面監看給的狀態代號（partner_notices 的 trust），前端不另寫文字比對 */
-export function hasTrustNotice(notices, name) {
-  return (Array.isArray(notices) ? notices : []).some(i => i?.code === 'trust' && typeof name === 'string' && name !== '' && i?.name === name)
-}
-
-export function shouldActOnLaunchTimeout({ watching, alerts, name, inTermService = false, launchDisplay = '' }) {
-  if (watching !== true) return true
-  if (inTermService === true && launchDisplay !== 'background') return false
-  return hasTrustNotice(alerts, name)
+export function shouldActOnLaunchTimeout({ watching }) {
+  return watching !== true
 }

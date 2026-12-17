@@ -147,7 +147,7 @@ test('固定 6 顆大按鈕情境（#539）：閒置 Claude、離線 Claude、AC
   }
   assert.deepEqual(BAR_PROBES.acp.bar[1], ['window', 'ACP 模式', true])
   assert.deepEqual([BAR_PROBES.offline.bar[1], BAR_PROBES.offline.wake], [['window', '喚醒', false], true], '離線時第 2 格是喚醒、可按')
-  assert.deepEqual(BAR_PROBES.claude.bar[1], ['window', '後台隱藏', false], '在線時照舊前後台')
+  assert.deepEqual(BAR_PROBES.claude.bar[1], ['window', '終端', true], '在線、不在終端服務裡是反灰的「終端」')
   assert.match(barProbeSource(BAR_PROBES.offline), /img\/ab-wake\.svg/)
   const ctx = vm.createContext({}); ctx.globalThis = ctx
   vm.runInContext(injectSource(tableFor(SCENARIOS.find(s => s.name === 'list-bar-fixed-acp'))), ctx)

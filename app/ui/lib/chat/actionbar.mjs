@@ -1,10 +1,3 @@
-// 對話視窗上方的大按鈕功能列（#40，仿舊 MSN 對話視窗頂端那排）。
-// 分層原則（擁有者 10/21）：只影響「這一則訊息」的（傳檔、截圖、表情、震動、語音）留在輸入框旁的小工具列；影響「整個代理」的才放這裡。
-// #539：一對一固定 6 格（通話／前台顯示・後台隱藏或 ACP 模式，離線時是「喚醒」／切換模型／子代理／工作項目／管理），用不到的反灰、原因寫在提示（20 字內），不再隱藏。
-// 格子的內容與反灰規則全部在純函式 barSlots；名單右鍵（list.js）也用同一個函式與 partnerMenuItems，兩邊不各寫一套。
-// #539 之二：群組對話放「群組」一顆（groupMenuItems）；群組沒有「管理」。
-// #539 之三：「工作項目」顯示背景工作件數（從個人訊息讀，遠端也有）；按下去列出本機 Claude 視窗正在跑的背景工作（tasks_query）。
-// 反灰一律用 aria-disabled（不用原生 disabled）：滑鼠停上去看得到 title 的原因、鍵盤 Tab 停得到；點了在 handler 裡擋掉。
 import { headCallView } from '../call/head-call.mjs'
 import { isDisplayOnly } from '../partner/display-only.mjs'
 import { AsnDialog, closeUnlessBusy } from '../core/dialog.mjs'
@@ -12,7 +5,7 @@ import { itemIcon, isDangerItem } from './line-icons.mjs'
 import { confirmText, copyManualCommand, createModelSwitcher, modelRecord, modelSwitchBlock, submitSwitch } from '../launch/model-switch.mjs'
 import { SUBAGENT_POLL_MS, subagentView } from '../tasks/subagents.mjs'
 import { idleCountOf, taskCountOf, taskView } from '../tasks/tasks.mjs'
-import { CONSOLE_QUERY_TIMEOUT_MS, consoleReq, engineForProfile, withTimeout } from '../partner/partner-launch-ui.mjs'
+import { CONSOLE_QUERY_TIMEOUT_MS, engineForProfile, withTimeout } from '../partner/partner-launch-ui.mjs'
 import { opLineNote, runFor } from '../mobile/mobile-ops.mjs'
 import { WAKE_ENGINES, initialOpsCtx, menuItems, partnerEngine, sharedWhy } from '../partner/partner-ops.mjs'
 import { archiveResultText, runArchive } from '../partner/archive.mjs'
@@ -25,10 +18,9 @@ import { canInviteFrom } from '../rooms/groups.mjs'
 import { offlineView } from '../rooms/group-offline.mjs'
 import { placeMenu } from '../roster/menu-place.mjs'
 import { winSize } from '../core/win-size.mjs'
-import { TERM_BACK_TIP, TERM_LABEL, TERM_TIP, TERM_WAITING_NOTE, termButtonView } from '../term/term-entry.mjs'
+import { TERM_BACK_TIP, TERM_BTN_TERM, TERM_LABEL, TERM_TIP, TERM_WAITING_NOTE, termButtonView } from '../term/term-entry.mjs'
 import { PLATE_LABEL } from '../partner/partner-status.mjs'
 
-/** 這位代理用哪一家的指令（名單上沒寫就看啟動設定，再沒有就當 Claude）。 */
 export function friendEngine(friend) {
   return friend?.engine || engineForProfile(friend?.launchProfile || 'claude')
 }
@@ -40,16 +32,14 @@ export function sameFriend(a, b) {
 }
 
 
-/** 「前台／後台」在查詢之前就已經知道不能用的原因（能用回空字串）；判斷與 canOfferConsole 完全相同。 */
 export function consoleBlock(friend, selfNode) {
   if (!friend) return '沒有選到夥伴'
-  if (friend.room === true) return '群組沒有視窗可以切換'
+  if (friend.room === true) return '群組沒有終端可看'
   if (friend.pending) return '視窗還在開啟中'
   if (partnerEngine(friend) === 'acp') return '內建通道執行，沒有視窗'
   if (friend.node !== selfNode) return '視窗在另一台電腦上'
   return ''
 }
-/** 能不能切換主控台視窗：只有本機、非內建通道、已經開起來的視窗。 */
 export function canOfferConsole(friend, selfNode) {
   return !consoleBlock(friend, selfNode)
 }
@@ -68,53 +58,34 @@ export function canOfferCall(friend, opts = {}) {
   return !callBlock(friend, opts)
 }
 
-/**
- * 喚醒（離線的 AI 夥伴）：#539 收尾起放在大按鈕第 2 格（離線時取代前台／後台），走 p:resume；「管理」選單不再列，名單右鍵照舊列。
- * 只有離線的 Claude 視窗與 pi 視窗才算（兩者都能喚醒，#468）；不能按的原因照 menuItems。回 { show, ok, reason }。
- */
 export function wakeButtonView(friend, ctx = {}) {
   if (!friend || friend.pending || friend.room === true || friend.status !== 'offline' || !WAKE_ENGINES.includes(partnerEngine(friend))) return { show: false, ok: false, reason: '' }
   const it = menuItems(friend, ctx).find(i => i.key === 'resume')
   return it ? { show: true, ok: it.ok, reason: it.reason } : { show: false, ok: false, reason: '' }
 }
 
-// ---------- 固定 6 格 ----------
 export const BAR_KEYS = ['call', 'window', 'model', 'subs', 'tasks', 'manage']
-export const WINDOW_LABEL = { hide: '後台隱藏', show: '前台顯示', idle: '前台／後台', acp: 'ACP 模式' }
+export const ACP_LABEL = 'ACP 模式'
 export const WAKE_LABEL = '喚醒'
-// 工作項目反灰的原因：沒有背景工作、在別台電腦（件數照樣顯示，列表只有本機讀得到）
 export const TASKS_WHY = { none: '目前沒有背景工作', remote: '只有本機看得到列表', noApi: '這個畫面不能查看' }
-// 手機沒有的功能（#539 之四）：反灰並寫原因
-export const PHONE_WHY = { window: '手機不能切換前台／後台', subs: '手機看不到子代理', tasks: '手機看不到工作列表' }
-export const BAR_LABEL = { call: '通話', window: WINDOW_LABEL.idle, model: '切換模型', subs: '子代理', tasks: '工作項目', manage: '管理' }
+export const PHONE_WHY = { window: '手機不能從這裡看終端', subs: '手機看不到子代理', tasks: '手機看不到工作列表' }
+export const NO_TERM_WHY = '這位夥伴沒有可看的終端'
+export const REOPEN_WHY = '重開這位夥伴後才能看終端'
+export const BAR_LABEL = { call: '通話', window: TERM_LABEL, model: '切換模型', subs: '子代理', tasks: '工作項目', manage: '管理' }
 const OFFLINE_WHY = '夥伴離線，要先喚醒'
 const slot = (key, label, why) => ({ key, label, ok: !why, reason: why ? briefWhy(why) : '' })
 
-// 前台／後台：查到能切才可按；查詢中、查不到都反灰
-function consoleStateWhy(c = {}) {
-  if (c.state === 'toggle') return ''
-  if (c.state === 'checking') return '檢查中…'
-  return c.reason || '找不到這個夥伴的視窗'
-}
-// 第 2 格：ACP 固定反灰；離線的 Claude／pi 是「喚醒」（ctx.wake === false 時不換，名單右鍵用）；其餘前台／後台
 function windowSlot(f, engine, ctx) {
-  if (engine === 'acp') return { key: 'window', label: WINDOW_LABEL.acp, ok: false, reason: '內建通道執行，沒有視窗' }
-  // 離線但卡在第一次問的畫面（信任資料夾／略過權限同意，#1632）：視窗其實已經開著，喚醒只會再開一個，這一格改給「終端」讓本人自己選
-  if (ctx.termStuck === true && f.status === 'offline' && !ctx.phone && ctx.wake !== false) return { ...slot('window', ctx.termLabel || TERM_LABEL, ''), term: true }
-  const wake = ctx.wake === false ? null : wakeButtonView(f, ctx.ops ?? {})
-  if (wake?.show) return { ...slot('window', WAKE_LABEL, wake.ok ? '' : (wake.reason || '現在不能喚醒')), wake: true }
-  if (ctx.phone) return slot('window', WINDOW_LABEL.idle, PHONE_WHY.window)
-  // 在共用終端服務裡的夥伴：這一格改成「終端」（#902，按下在 ASN 裡看終端）；名單右鍵、手機不傳 term，照舊
+  if (engine === 'acp') return { key: 'window', label: ACP_LABEL, ok: false, reason: '內建通道執行，沒有視窗' }
+  if (ctx.termStuck === true && f.status === 'offline' && !ctx.phone) return { ...slot('window', ctx.termLabel || TERM_LABEL, ''), term: true }
+  const wake = wakeButtonView(f, ctx.ops ?? {})
+  if (wake.show) return { ...slot('window', WAKE_LABEL, wake.ok ? '' : (wake.reason || '現在不能喚醒')), wake: true }
+  if (ctx.phone) return slot('window', TERM_LABEL, PHONE_WHY.window)
   if (ctx.term === true) return { ...slot('window', ctx.termLabel || TERM_LABEL, ''), term: true }
-  // 終端暫時接不回（背景重試中）：前台／後台鈕先反灰，說明寫正在重新連上，不叫人重開（#2424）
-  if (ctx.termWaiting === true) return slot('window', WINDOW_LABEL.idle, TERM_WAITING_NOTE)
-  const c = ctx.console ?? {}
-  const why = consoleBlock(f, ctx.selfNode) || (f.status === 'offline' ? OFFLINE_WHY : '') || (ctx.api ? '' : '這個畫面不能切換視窗') || consoleStateWhy(c)
-  const label = why ? WINDOW_LABEL.idle : c.visible ? WINDOW_LABEL.hide : WINDOW_LABEL.show
-  // 確定不在終端裡：說明多帶一句怎麼辦（不再常駐在按鈕下方）
-  return { ...slot('window', label, why), note: !why && ctx.termNote ? String(ctx.termNote) : '' }
+  if (ctx.termWaiting === true) return slot('window', TERM_LABEL, TERM_WAITING_NOTE)
+  const why = consoleBlock(f, ctx.selfNode) || (f.status === 'offline' ? OFFLINE_WHY : '') || (ctx.termNote ? REOPEN_WHY : NO_TERM_WHY)
+  return slot('window', TERM_LABEL, why)
 }
-// 切換模型的查詢結果（Claude 視窗；右鍵選單開選單時就查）：沒給就只看查詢前的條件
 function modelQueryWhy(q) {
   if (!q) return ''
   if (q.state === 'checking') return '檢查中…'
@@ -152,15 +123,6 @@ function tasksSlot(f, ctx) {
   return { ...slot('tasks', BAR_LABEL.tasks, why), count, idle }
 }
 
-/**
- * 一對一對話上方的固定 6 格（#539）：回 [{ key, label, ok, reason }]，順序固定為 BAR_KEYS；不能用的 ok:false，reason 20 字內。
- * ctx：{ selfNode, api（有沒有 transport）, callable（有沒有語音）, console（{ state, visible, reason }：查主控台的結果）,
- *        subagents（能不能查子代理）, tasks（能不能查背景工作列表）, subLabel, ops（夥伴管理要用的設定：loadOpsContext）, modelQuery（選填：切換模型的查詢結果）, manageCount（管理選單有幾項）,
- *        phone（手機：視窗在別台電腦上，前台／後台、子代理、工作項目列表都反灰並寫原因；切換模型走遠端夥伴管理）,
- *        wake（false＝第 2 格不換成喚醒；名單右鍵沒有大按鈕列，喚醒留在右鍵選單裡）,
- *        term（true＝這位夥伴在共用終端服務裡：第 2 格放「終端」，slot 多帶 term:true） }
- * 第 2 格依夥伴類型：ACP 工作者固定「ACP 模式」反灰；離線的 Claude／pi 是「喚醒」（slot 多帶 wake:true）；其他是前台顯示／後台隱藏。「工作項目」多帶 count（正在跑的背景工作件數，沒有＝0）與 idle（閒置件數）。
- */
 export function barSlots(friend, ctx = {}) {
   if (!friend) return BAR_KEYS.map(k => ({ key: k, label: BAR_LABEL[k], ok: false, reason: '沒有選到夥伴', ...(k === 'tasks' ? { count: 0, idle: 0 } : {}) }))
   const engine = partnerEngine(friend)
@@ -212,15 +174,8 @@ export function nameplateView(friend) {
 }
 
 
-/** 「更多」裡由 pickMore 自己處理的 key（通話、前台／後台、子代理、工作項目、切換模型）；其餘的 p: 開頭交給 pickOps、沒有前綴的經 ops 事件交給名單視窗。測試與 pickMore 共用這一份。 */
-export const MORE_OWN_KEYS = Object.freeze(['call', 'window', 'subs', 'tasks', 'p:model'])
+export const MORE_OWN_KEYS = Object.freeze(['call', 'subs', 'tasks', 'p:model'])
 
-/**
- * 電腦版現代外觀「更多」選單的項目。順序與手機「⋯」一致：先是 buildPartnerMenu 的 more 段（跟手機同一組：喚醒、切換模型排最前，離線才有喚醒），
- * 再接 chatGroupItems（邀請別人加入；群組是邀請、加 AI、成員與設定）；分隔線之後才是電腦獨有的：
- * 通話、前台／後台（有「終端」鈕時不列）、子代理、工作項目、納入管理。群組只有群組那三項。
- * ctx：{ ops（loadOpsContext 的結果）, selfNode, slots（barSlots 的結果依 key 做成的物件）, term（有「終端」鈕）, subLabel }
- */
 export function moreMenuItems(friend, ctx = {}) {
   if (!friend) return []
   const slots = ctx.slots ?? {}
@@ -230,20 +185,13 @@ export function moreMenuItems(friend, ctx = {}) {
   const slotRow = (key, label, s) => ({ key, label, ok: s?.ok === true, reason: s?.ok === true ? '' : briefWhy(s?.reason ?? '') })
   const own = []
   if (slots.call) own.push(slotRow('call', BAR_LABEL.call, slots.call))
-  const w = slots.window
-  if (w && !ctx.term && !w.term && !w.wake && partnerEngine(friend) !== 'acp') own.push(slotRow('window', w.label, w))
   if (slots.subs) own.push(slotRow('subs', ctx.subLabel || BAR_LABEL.subs, slots.subs))
   if (slots.tasks) own.push(slotRow('tasks', slots.tasks.count > 0 ? `${BAR_LABEL.tasks}（${slots.tasks.count}）` : BAR_LABEL.tasks, slots.tasks))
   const head = [...manage, ...shared]
   return [...head, ...own.map((i, n) => (n === 0 && head.length ? { ...i, sep: true } : i))]
 }
 
-// 「把這台電腦上開著的終端納入管理」不在夥伴選單裡（#1557 搬到「設定 → 設備 → 這台電腦 → 工作管理員」，task-manager.mjs）：它跟點到的那位夥伴無關
 
-/**
- * 名單右鍵的管理段：共用清單（buildPartnerMenu 的 context：詳情、改名、關閉視窗、換班接手、喚醒（只在離線時）、重開、移除、封存）。
- * 切換模型、前台／後台不在這裡（右鍵各有自己那一格）。key 加「p:」前綴；反灰原因縮成 20 字內。不是 AI 夥伴回空陣列。
- */
 export function partnerMenuItems(friend, ctx = {}) {
   return buildPartnerMenu(friend, ctx, 'context')
 }
@@ -255,23 +203,8 @@ export function managePanelItems(friend, ctx = {}, extra = []) {
   return [...partner, ...rest]
 }
 
-/** 前台／後台按鈕的字與提示。 */
-export function consoleButtonView(visible) {
-  return visible
-    ? { label: WINDOW_LABEL.hide, tip: '把這個代理的視窗收到背景，對話照常進行' }
-    : { label: WINDOW_LABEL.show, tip: '把這個代理的視窗叫回前台' }
-}
-
-/**
- * 大按鈕＋選單（「管理」與群組的「群組」共用）：選單搬到 body 用 position:fixed 定位（不被對話區的捲動容器、輸入框蓋住或裁掉）。
- * 不能用時反灰（aria-disabled），原因放提示；點了不打開。
- */
 const MANAGE_TIP = '詳情、改名、邀請別人加入等管理動作'
 
-/**
- * 三顆彈出選單鈕（管理／更多／離線名單）共用的開關、定位、點外面與 Esc 收起（setup 裡呼叫）。
- * anchorOf：按鈕的外框 → 選單要貼的座標；blocked：回 true 時按了不打開；canPick：項目能不能送出；focusBack：Esc 收起後把焦點還給按鈕。
- */
 function usePopover({ emit, anchorOf, blocked = () => false, canPick = it => it.ok !== false, focusBack = false }) {
   const { ref, reactive, nextTick, onMounted, onBeforeUnmount } = globalThis.Vue
   const open = ref(false)
@@ -444,7 +377,6 @@ export const ActionBar = {
   setup(props, { emit }) {
     const { ref, computed, reactive, watch, onMounted, onBeforeUnmount } = globalThis.Vue
     const { tell } = usePaneTell()
-    const cons = reactive({ state: 'none', visible: true, busy: false, reason: '' })
     const model = reactive({ open: false, state: 'none', reason: '', current: '', items: [], st: null })
     const subs = reactive({ open: false, q: null })
     const tasks = reactive({ open: false, q: null, loading: false })
@@ -467,10 +399,10 @@ export const ActionBar = {
     const subView = computed(() => subagentView(subs.q))
     const taskList = computed(() => taskView(tasks.q, slot.value.tasks.count, slot.value.tasks.idle))
     const lite = computed(() => Boolean(props.blocked))
-    const headWake = computed(() => headCallView(props.friend, opsCtx).kind === 'wake')   // 右上角：離線可喚醒時，通話圖示換成紅色喚醒圖示（#1866）
+    const headWake = computed(() => headCallView(props.friend, opsCtx).kind === 'wake')
     const opsAll = computed(() => (lite.value ? props.ops.map(i => ({ ...i, ok: true, reason: '' })) : props.api && !isRoom.value ? managePanelItems(props.friend, opsCtx, props.ops) : props.ops.map(i => ({ ...i, ok: true, reason: '' }))))
     const slotList = computed(() => barSlots(props.friend, {
-      selfNode: props.selfNode, api: Boolean(props.api), callable: props.callable, console: cons,
+      selfNode: props.selfNode, api: Boolean(props.api), callable: props.callable,
       subagents: Boolean(props.api?.subagentsQuery), tasks: Boolean(props.api?.tasksQuery), subLabel: subView.value.label, ops: opsCtx, manageCount: opsAll.value.length,
       term: !lite.value && props.term?.ready === true, termStuck: props.term?.ready === true && props.term?.stuck === true, termLabel: props.term?.label || '', termWaiting: props.term?.waiting === true, termNote: props.term?.note || '',
     }).map(s => (props.blocked?.[s.key] ? { ...s, ok: false, reason: props.blocked[s.key], wake: false, ...(s.key === 'tasks' ? { count: 0, idle: 0 } : {}) } : s)))
@@ -486,11 +418,10 @@ export const ActionBar = {
     const termReady = computed(() => !lite.value && slot.value.window?.term === true)
     const moreItems = computed(() => (lite.value || !props.api || !props.friend
       ? (isRoom.value ? groupAll.value : opsAll.value)
-      : moreMenuItems(props.friend, { ops: opsCtx, selfNode: props.selfNode, slots: slot.value, term: termReady.value, subLabel: subView.value.label })))
+      : moreMenuItems(props.friend, { ops: opsCtx, selfNode: props.selfNode, slots: slot.value, subLabel: subView.value.label })))
     function pickMore(key) {
       if (MORE_OWN_KEYS.includes(key)) {
         if (key === 'call') startCall()
-        else if (key === 'window') onWindow()
         else if (key === 'subs') toggleSubs()
         else if (key === 'tasks') onTasks()
         else onModel()
@@ -498,7 +429,6 @@ export const ActionBar = {
       }
       void pickOps(key)
     }
-    const consoleView = computed(() => consoleButtonView(cons.visible))
     const termOn = computed(() => props.term?.on === true)
     const termTip = computed(() => (termOn.value ? TERM_BACK_TIP : props.term?.tip || TERM_TIP))
     const termBtn = computed(() => termButtonView(termOn.value, props.term?.label || ''))
@@ -510,27 +440,9 @@ export const ActionBar = {
       return f.node === props.selfNode ? (props.api.piModels ?? null) : (props.piModelsFor?.(f.node) ?? null)
     })
 
-    async function loadConsole() {
-      const f = props.friend
-      if (lite.value || !props.api || !canOfferConsole(f, props.selfNode) || f.status === 'offline') { cons.state = 'none'; cons.reason = ''; return }
-      cons.state = 'checking'; cons.reason = ''
-      const q = await withTimeout(props.api.partnerConsoleQuery(consoleReq(props.friend, engine.value)), CONSOLE_QUERY_TIMEOUT_MS)
-      if (!sameFriend(props.friend, f)) return
-      if (q?.can_toggle ?? q?.canToggle) { cons.state = 'toggle'; cons.visible = Boolean(q.visible) } else { cons.state = 'none'; cons.reason = String(q?.reason || '') }
-    }
-    // 第 2 格：離線時是喚醒（開夥伴管理的喚醒對話框，和名單右鍵同一條 p:resume），其他時候切前台／後台
     function onWindow() {
       if (slot.value.window.wake) { void pickOps('p:resume'); return }
-      if (slot.value.window.term) { emit('term'); return }
-      void toggleConsole()
-    }
-    async function toggleConsole() {
-      if (!slot.value.window.ok || cons.busy || cons.state !== 'toggle') return
-      cons.busy = true
-      try {
-        const r = await props.api.partnerConsoleSet({ ...consoleReq(props.friend, engine.value), visible: !cons.visible })
-        if (r?.ok) cons.visible = Boolean(r.visible)
-      } catch (e) { console.info('[ASN] 主控台切換', e.message) } finally { cons.busy = false }
+      if (slot.value.window.term) emit('term')
     }
     let subTimer = null
     async function loadSubs() {
@@ -620,14 +532,14 @@ export const ActionBar = {
       if (tasks.open) { tasks.q = null; void loadTasks() }
     }
     const onDoc = e => { if ((model.open || subs.open || tasks.open) && root.value && !root.value.contains(e.target)) { model.open = false; subs.open = false; tasks.open = false } }
-    onMounted(() => { document.addEventListener('mousedown', onDoc, true); if (props.active) void loadConsole(); startSubs(); void loadOps() })
+    onMounted(() => { document.addEventListener('mousedown', onDoc, true); startSubs(); void loadOps() })
     onBeforeUnmount(() => { document.removeEventListener('mousedown', onDoc, true); stopSubs(); opsRetry.stop() })
-    watch(() => props.active, a => { if (a) { void loadConsole(); void loadSubs(); void loadOps() } })
-    watch(() => props.friend?.id, () => { model.open = false; subs.open = false; tasks.open = false; tasks.q = null; opDlg.open = false; opsRetry.ok(); void loadConsole(); startSubs(); void loadOps() })
-    watch(() => props.friend?.status, () => { void loadConsole(); void loadOps() })
+    watch(() => props.active, a => { if (a) { void loadSubs(); void loadOps() } })
+    watch(() => props.friend?.id, () => { model.open = false; subs.open = false; tasks.open = false; tasks.q = null; opDlg.open = false; opsRetry.ok(); startSubs(); void loadOps() })
+    watch(() => props.friend?.status, () => { void loadOps() })
     watch(showSubs, () => startSubs())
     watch(() => slot.value.tasks.ok, ok => { if (!ok) tasks.open = false })
-    return { canRestart, restartPartner, headWake, onLaunchNew, root, plate, offlineNames, termReady, moreItems, pickMore, onWindow, termOn, termTip, termBtn, isRoom, showBar, showGroup, groupAll, pickGroup, onTasks, tasks, taskList, TASKS_TIP, slot, opsAll, pickOps, opRun, opRunner, onOpRun, opDlg, piModels, startCall, cons, model, subs, subView, toggleSubs, onModel, dlg, consoleView, dlgText, toggleConsole, pick, closeDlg, submit, copyManual, CALL_TIP, MODEL_TIP, WAKE_TIP }
+    return { canRestart, restartPartner, headWake, onLaunchNew, root, plate, offlineNames, termReady, moreItems, pickMore, onWindow, termOn, termTip, termBtn, isRoom, showBar, showGroup, groupAll, pickGroup, onTasks, tasks, taskList, TASKS_TIP, slot, opsAll, pickOps, opRun, opRunner, onOpRun, opDlg, piModels, startCall, model, subs, subView, toggleSubs, onModel, dlg, dlgText, ACP_LABEL, TERM_BTN_TERM, pick, closeDlg, submit, copyManual, CALL_TIP, MODEL_TIP, WAKE_TIP }
   },
   template: `
 <div class="actionbar" ref="root" v-if="showBar" role="toolbar" aria-label="代理功能列">
@@ -635,8 +547,8 @@ export const ActionBar = {
     <button class="abtn" type="button" data-slot="call" :aria-disabled="slot.call.ok ? null : 'true'" aria-label="通話" :title="slot.call.ok ? CALL_TIP : slot.call.reason" @click="startCall">
       <img src="../../img/ab-call.svg" alt="" width="32" height="32"><span class="ab-name">通話</span>
     </button>
-    <button class="abtn" type="button" data-slot="window" :class="{ on: slot.window.term && termOn }" :aria-pressed="slot.window.term ? String(termOn) : null" :aria-disabled="slot.window.ok && (slot.window.wake || slot.window.term || !cons.busy) ? null : 'true'" :aria-label="slot.window.term ? termBtn.label : slot.window.label" :title="slot.window.ok ? (slot.window.wake ? WAKE_TIP : slot.window.term ? termTip : slot.window.note ? consoleView.tip + '（' + slot.window.note + '）' : consoleView.tip) : slot.window.reason" @click="onWindow">
-      <img :src="slot.window.wake ? '../../img/ab-wake.svg' : slot.window.term ? termBtn.icon : '../../img/ab-window.svg'" alt="" width="32" height="32"><span class="ab-name">{{ slot.window.term ? termBtn.label : slot.window.label }}</span>
+    <button class="abtn" type="button" data-slot="window" :class="{ on: slot.window.term && termOn }" :aria-pressed="slot.window.term ? String(termOn) : null" :aria-disabled="slot.window.ok ? null : 'true'" :aria-label="slot.window.term ? termBtn.label : slot.window.label" :title="slot.window.ok ? (slot.window.wake ? WAKE_TIP : termTip) : slot.window.reason" @click="onWindow">
+      <img :src="slot.window.wake ? '../../img/ab-wake.svg' : slot.window.term ? termBtn.icon : slot.window.label === ACP_LABEL ? '../../img/ab-window.svg' : TERM_BTN_TERM.icon" alt="" width="32" height="32"><span class="ab-name">{{ slot.window.term ? termBtn.label : slot.window.label }}</span>
     </button>
     <div class="ab-wrap">
       <button class="abtn" type="button" data-slot="model" :class="{ on: model.open }" :aria-disabled="slot.model.ok ? null : 'true'" aria-haspopup="true" :aria-expanded="model.open" aria-label="切換模型" :title="slot.model.ok ? MODEL_TIP : slot.model.reason" @click="onModel">
