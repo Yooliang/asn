@@ -364,7 +364,7 @@ const app = createApp({
         case 'skin': skin.value = normalizeSkin(value); break
         case 'avatar-style': setAvatarStyle(value, emit); break
         case 'tabDim': setTabDim(value); break
-        case 'groupDim': case 'groupOrder': case 'sortBy': Object.assign(dims, rosterPick(dims, op, value)); break
+        case 'groupDim': case 'groupOrder': case 'sortBy': Object.assign(dims, rosterPick(dims, op, value, { skin: skin.value })); break
         case 'voice-save': if (isPhone) phoneVoice.set(value); else await saveVoice(value); break
         case 'voice-install': await installFromSettings(); break
         case 'voice-preview': if (isPhone) phoneVoice.preview(); break

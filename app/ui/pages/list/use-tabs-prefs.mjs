@@ -103,7 +103,7 @@ export function useTabsPrefs() {
     })
     const narrowRooms = computed(() => (isNarrow({ mode: ui.mode, width: win.width }) ? hub.rows({ query: query.value, plainText: plain }) : []))
     const onlyView = ref('')
-    const onlyOptions = computed(() => (isNarrow({ mode: ui.mode, width: win.width }) ? onlyViewOptions(dims.tabDim, dev.value.all) : []))
+    const onlyOptions = computed(() => (isNarrow({ mode: ui.mode, width: win.width }) ? onlyViewOptions(dims.tabDim, dev.value.all, skin.value) : []))
     watch(onlyOptions, opts => { onlyView.value = keepOnlyView(onlyView.value, opts) })
     const partnerGroups = computed(() => ((isDevice.value || isNarrow({ mode: ui.mode, width: win.width })) ? placeGroups(withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value), chatAll.value, normalizeSearchQuery(query.value), id => lastWords(core.viewOf(id) ?? [])), dims.groupOrder) : []))
     const onlyLabel = computed(() => onlyOptions.value.find(o => o.value && o.value === onlyView.value)?.label ?? '')

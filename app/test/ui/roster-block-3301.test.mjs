@@ -75,11 +75,11 @@ test('#3301 第四片：還原送出的每一項照名單真的套用的函式�
 
 test('#3301 第四片：名單畫面套設定與「還原預設」走同一個 rosterPick，不各寫一份', () => {
   const list = src('../../ui/pages/list/list.js'), ads = src('../../ui/pages/list/ads-terms.mjs')
-  assert.match(ads, /export const setTabDim = v => Object\.assign\(dims, rosterPick\(dims, 'tabDim', v\)\)/)
+  assert.match(ads, /export const setTabDim = v => Object\.assign\(dims, rosterPick\(dims, 'tabDim', v, \{ skin: skin\.value \}\)\)/)
   assert.match(list, /case 'tabDim': setTabDim\(value\); break/)
-  assert.match(list, /case 'groupDim': case 'groupOrder': case 'sortBy': Object\.assign\(dims, rosterPick\(dims, op, value\)\); break/)
+  assert.match(list, /case 'groupDim': case 'groupOrder': case 'sortBy': Object\.assign\(dims, rosterPick\(dims, op, value, \{ skin: skin\.value \}\)\); break/)
   assert.doesNotMatch(list + ads, /withGroupDim|withTabDim|dims\.sortBy = |dims\.groupOrder = /)
-  assert.match(src('../../ui/parts/look-panel.mjs'), /rosterAtDefault\(props\.values, resetKeys\(items\)\)/)
+  assert.match(src('../../ui/parts/look-panel.mjs'), /rosterAtDefault\(props\.values, resetKeys\(items\), \{ skin: props\.skin \}\)/)
   const cur = { ...loadDims({ tabDim: 'engine', groupDim: 'status', groupPicked: true, sortBy: 'name', groupOrder: ['archived', 3] }) }
   assert.deepEqual(rosterPick(cur, 'sortBy', 'bogus'), { sortBy: DEFAULT_SORT_BY })
   assert.deepEqual(rosterPick(cur, 'groupOrder', ['archived', 3]), { groupOrder: ['archived'] })

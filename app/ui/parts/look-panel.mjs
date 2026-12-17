@@ -186,7 +186,7 @@ export const AsnLookPanel = {
     }).filter(x => x.items.length))
     const helpOf = key => (key === 'groupDim' && tabLimits() ? LOOK_HELP.groupDim + LOOK_GROUP_NOT_TAB : key === 'sortBy' && !tabLimits() ? LOOK_SORT_HELP_NO_TAB : LOOK_HELP[key])
     const resetKeys = items => items.map(o => o.key)
-    const resetDone = items => rosterAtDefault(props.values, resetKeys(items))
+    const resetDone = items => rosterAtDefault(props.values, resetKeys(items), { skin: props.skin })
     const resetRoster = items => rosterResetPicks(resetKeys(items)).forEach(p => emit('pick', p))
     const orderRows = computed(() => groupOrderRows(groupDim.value, props.values.groupOrder, { rooms: narrow.value }))
     const orderNote = computed(() => (groupDim.value === 'device' ? LOOK_GROUP_ORDER_DEVICE : ''))

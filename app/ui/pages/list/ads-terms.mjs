@@ -29,7 +29,7 @@ import { isFinalLaunch, withReached } from '../../lib/launch/launch-stage.mjs'
 import { localLaunchRequest } from '../../lib/launch/auto-run.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
-import { devPrefs, info, savedMe } from './startup-prefs.mjs'
+import { devPrefs, info, savedMe, skin } from './startup-prefs.mjs'
 import {
   cloudOnline, core, dims, enterChatPane, friends, friendsAct, launchUnseen, nodeNames, nodeOrder, roomsPace, setRailTabNow, sync, ui
 } from './core-roster.mjs'
@@ -178,7 +178,7 @@ export function partnerAct(a) {
   if (a === 'chat' && id && core.friends.get(id)) void openChat(id)
 }
 
-export const setTabDim = v => Object.assign(dims, rosterPick(dims, 'tabDim', v))
+export const setTabDim = v => Object.assign(dims, rosterPick(dims, 'tabDim', v, { skin: skin.value }))
 export const selfDeviceName = computed(() => deviceNameOf(info.node, { nodeNames: nodeNames.value, friends: friends.value, fallback: info.window_name }) || info.window_name)
 export const pages = computed(() => pageTabs(friendsAct.value, dims.tabDim, { selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, cloudOnline: cloudOnline.value }))
 
