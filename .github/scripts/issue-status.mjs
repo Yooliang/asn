@@ -78,11 +78,21 @@ const signName = (raw, known) => {
   return [bare, bare.replace(/^asn/i, '')].find(name => known.has(name)) ?? null
 }
 
+const signHead = body => String(body ?? '').trimStart().replace(/^[#*\-\s]+/, '').replace(/\*\*/g, '').split('\n')[0]
+
+export function claimerOf(body, roster) {
+  const known = new Set(roster)
+  const raw = signHead(body).match(SIGN_RES[0])?.[1]
+  if (!raw) return null
+  const bare = raw.replace(/^asn/i, '')
+  return signName(raw, known) ?? [...known].filter(name => bare.startsWith(name)).sort((a, b) => b.length - a.length)[0] ?? null
+}
+
 export function signersOf(body, roster) {
   const known = new Set(roster)
   const text = String(body ?? '').trimStart()
   if (text.startsWith('【自動】')) return []
-  const head = text.replace(/^[#*\-\s]+/, '').replace(/\*\*/g, '').split('\n')[0]
+  const head = signHead(text)
   const found = new Set()
   const first = SIGN_RES.map(re => signName(head.match(re)?.[1], known)).find(Boolean)
   if (first) found.add(first)
@@ -144,7 +154,6 @@ const ASSIGN_RE = /^【自動】指定驗收人：([^，\s]+)，/
 const REMIND_RE = /^【自動】提醒驗收人：([^，\s]+)，/
 const AUTHOR_UNKNOWN_RE = /^【自動】還沒指定驗收人：認不出作者/
 const DEVICE_ONLY_RE = /(?:剩：真機|剩真機|只差真機|真機[^\n]{0,12}(?:待|未驗|另計))/
-const CLAIM_COMMENT_RE = /^【領取】([^\s，,：:]+)/
 const AUTHOR_LINE_RE = /(?:^|\n)\s*(?:[-*]\s*)?(?:作者|實作者|領取人)[：:]\s*([^\s，,。；;）)]+)/g
 const RESULT_WORD_RE = /^(?:通過|部分通過|沒過|未過|不通過|部分|過)(?:$|[\s，,。；;：:（(])/
 
@@ -156,8 +165,8 @@ export function authorsOf(issue, comments = [], roster = [], extra = []) {
   for (const name of labelNames(issue)) if (name.startsWith(CLAIM_PREFIX)) found.add(name.slice(CLAIM_PREFIX.length))
   for (const c of comments) {
     const body = String(c.body ?? '').trimStart()
-    const who = body.match(CLAIM_COMMENT_RE)?.[1]
-    if (who && known.has(who)) found.add(who)
+    const who = claimerOf(body, roster)
+    if (who) found.add(who)
     if (ASSIGN_RE.test(body)) {
       const listed = body.match(/作者名單：([^\s。；;]+)/)?.[1]
       if (listed) for (const author of listed.split('、')) if (author) found.add(author)

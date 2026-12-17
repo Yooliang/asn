@@ -44,10 +44,9 @@ export const TEXT = {
   stopFail: '停止失敗，請稍後再試',
   view: '看畫面',
   viewTip: '打開這位夥伴的對話頁，按「終端」看它停在哪個畫面；ASN 不會代你按任何確認',
-  // 納入管理（#1557，從夥伴選單搬來）：自己開的、還沒交給 ASN 的那一列放這顆；按了打開跟以前同一個接手清單
   adopt: '納入管理',
-  adoptTip: '你自己在終端開的 grok、claude、agy、pi 或 codex，可以交給 ASN 看狀態、提醒你回答；預設只能看，要代送文字得另外允許。',
-  // 壓縮次數（#1852）
+  adoptTip: '你自己在終端開的 Claude 會走「接手」：關掉原本的視窗，在 ASN 終端接回同一段對話。grok、agy、pi、codex 則是交給 ASN 看狀態、提醒你回答，預設只能看。',
+  noCodeTakeover: '這個視窗還沒和名單對上，暫時不能接手，請稍後再試',
   handover: '交接',
   handoverTip: '請這位夥伴寫交接檔、開新視窗接手、關掉這個視窗（不查額度）',
   handoverAsked: '已請這台電腦交接，幾秒後清單會更新。',
@@ -288,18 +287,8 @@ function confirmBody(r, rows, now) {
   return { ...base, title: `要停止「${name}」的這個視窗嗎？`, lines, notes }
 }
 
-// ---------- 控制器：頁面開著時才每 5 秒更新 ----------
+export const initialState = () => ({ open: false, loading: false, error: '', snapshot: null, confirm: null, busy: false, note: '', wakeNote: '', restartAsk: null, restart: null, restartFrozen: null, restartWant: null, restartError: null, restartUntil: null, restartNeed: null, takeover: null })
 
-// restartAsk：正在原位確認重啟的節點鍵；restart：正在重啟的節點鍵；restartFrozen：重啟終端服務當下記的那一組（舊服務停了、清單找不到它時撐著畫面）；restartError：{ key, text }
-export const initialState = () => ({ open: false, loading: false, error: '', snapshot: null, confirm: null, busy: false, note: '', wakeNote: '', restartAsk: null, restart: null, restartFrozen: null, restartWant: null, restartError: null, restartUntil: null, restartNeed: null })
-
-// 控制器的 view() 另外帶 tree（ASN ＞ 終端服務 ＞ 代理，見 task-tree.mjs）；rows 還是平的一份，找列、停止與測試都用它
-
-/**
- * 控制器（狀態都在 state，畫面只讀 view()）。deps：
- *   api（taskManagerList、termStop、partnerOp、partnerOps）、getFriends()、getSelfNode()、getOpsCtx()（登入與電腦設定）、
- *   refreshOps()（重查登入與電腦設定）、sendMail(friendId, text)（以本人身分寄信）、now()、setTimer／clearTimer、runOp（測試可換）
- */
 export function createTaskManager(deps) {
   const { api, getFriends, getSelfNode, getOpsCtx, refreshOps = async () => {}, openChat = () => {}, confirmPrefix = () => '', sendMail, now = Date.now, setTimer = (f, ms) => setInterval(f, ms), clearTimer = t => clearInterval(t), runOp = runPartnerOp, state = initialState(), log = m => console.info('[ASN]', m) } = deps
   let timer = null
@@ -328,6 +317,7 @@ export function createTaskManager(deps) {
   function open() {
     if (state.open) return
     state.open = true
+    state.takeover = null
     state.note = ''
     state.wakeNote = ''
     void refreshOps()
@@ -353,7 +343,20 @@ export function createTaskManager(deps) {
     state.confirm = { ...confirmView(r, rowsNow(), now(), confirmPrefix()), key, busy: false, result: '' }
   }
 
-  function cancel() { if (!state.busy) state.confirm = null }
+  function cancel() {
+    if (state.takeover) { state.takeover = null; void refresh() }
+    else if (!state.busy) state.confirm = null
+  }
+
+  function takeover(key) {
+    const r = findRow(key)
+    if (r?.kind !== 'claude') return false
+    state.note = r.partner_id ? '' : TEXT.noCodeTakeover
+    state.takeover = r.partner_id ? { partnerId: r.partner_id, name: r.name } : null
+    return true
+  }
+
+  const takeoverView = () => (state.takeover ? { ...state.takeover } : null)
 
   async function confirm() {
     const c = state.confirm
@@ -587,8 +590,9 @@ export function createTaskManager(deps) {
       rows, tree: treeView(merged, r => viewRow(r, n, c), treeUi()), empty: state.snapshot !== null && !rows.length,
       dupBanner: dupBanner(groups),
       known, note: state.note, wakeNote: state.wakeNote, busy: state.busy,
+      takeover: takeoverView(),
       confirm: state.confirm ? { ...state.confirm } : null,    }
   }
 
-  return { state, open, close, refresh, ask, cancel, confirm, wake, handover, openScreen, askRestart, cancelRestart, confirmRestart, view }
+  return { state, open, close, refresh, ask, cancel, confirm, takeover, wake, handover, openScreen, askRestart, cancelRestart, confirmRestart, view }
 }

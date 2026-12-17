@@ -11,6 +11,11 @@ pub(crate) struct TakeoverReq {
     pub session_id: String,
 }
 
+#[derive(Clone, Debug, serde::Deserialize)]
+pub(crate) struct TakeoverLookReq {
+    pub partner_id: PartnerId,
+}
+
 pub(crate) struct Site {
     pub os: &'static str,
     pub config_root: Option<PathBuf>,
@@ -147,6 +152,19 @@ impl PartnerOps {
         done
     }
 
+    pub(super) fn takeover_look_at(&self, partner: &PartnerId, site: &Site) -> Value {
+        let hits = self.partner_windows(std::slice::from_ref(partner));
+        let os = self.env.os();
+        let table = os.processes();
+        let Some(win) = hits.first().filter(|_| !hits.iter().any(|w| switch::opened_by_asn(os, &table, w.pid))) else {
+            return json!({ "external": false });
+        };
+        let req = TakeoverReq { partner_id: partner.clone(), pid: win.pid, session_id: win.session_id.clone() };
+        let checked = unsupported(site.os).map_or_else(|| self.takeover_ready(&req, site).map(|_| ()), |why| Err(refuse(why)));
+        let (ok, reason) = checked.map_or_else(|s| (false, s.reason), |()| (true, String::new()));
+        json!({ "external": true, "ok": ok, "reason": reason, "pid": req.pid, "sessionId": req.session_id })
+    }
+
     fn takeover_window(&self, req: &TakeoverReq) -> Result<switch::Target, Stopped> {
         let hits = self.partner_windows(std::slice::from_ref(&req.partner_id));
         match hits.as_slice() {
@@ -161,9 +179,8 @@ impl PartnerOps {
         if !switch::is_idle(t.status.as_deref()) {
             return Err(refuse(STILL_WORKING));
         }
-        match self.guard(t) {
+        match self.guard_here(t) {
             Ok((_, allowed, _)) => Ok(allowed),
-            Err(e) if e == CONSENT_OFF => Err(refuse(format!("{e}，原本的視窗沒有關閉。到這台的設定打開它，再按一次接手"))),
             Err(e) => Err(refuse(e)),
         }
     }
@@ -251,7 +268,7 @@ impl PartnerOps {
         let gone = |stage: &'static str, reason: String| Stopped { stage, reason, manual: ready.manual.clone(), closed: true };
         if let Err(e) = self.env.launch(&ready.plan) {
             if !self.env.launch_parked() {
-                return Err(gone("launch", format!("原本的 Claude 已經關掉了，但新的沒開起來（{e}）。在那台電腦的終端機貼上下面的指令，可以接回同一段對話")));
+                return Err(gone("launch", format!("原本的 Claude 已經關掉了，但新的沒開起來（{e}）")));
             }
             self.log.line(&format!("takeover: spawn timed out but the pane is parked for background reclaim, keep waiting: {e}"));
         }
@@ -269,7 +286,7 @@ impl PartnerOps {
         match found {
             Some(pid) => Ok(json!({ "ok": true, "newPid": pid, "sessionId": sid, "cwd": ready.plan.cwd.to_string_lossy(), "manual": ready.manual })),
             None => {
-                let base = "原本的 Claude 已經關掉了，新的已送出開啟，但一直沒看到它上線。先看 ASN 的終端裡有沒有它；沒有的話，在那台電腦的終端機貼上下面的指令接回同一段對話";
+                let base = "原本的 Claude 已經關掉了，新的已送出開啟，但一直沒看到它上線。先看 ASN 的終端裡有沒有它，沒有的話才貼下面這行";
                 let code = self.env.screen_code(&ready.partner);
                 let extra = crate::launch::stuck_notice::message_for(&DisplayName::new(&ready.plan.name), code);
                 Err(gone("verify", extra.map_or_else(|| base.to_string(), |m| format!("{base}。{m}"))))
@@ -284,6 +301,16 @@ pub(crate) fn takeover(ops: Option<Arc<PartnerOps>>, req: &TakeoverReq) -> Value
         None => {
             elog!("[接手] 收發室沒在跑，不動任何視窗：程序 {}", req.pid);
             switch::fail("check", NOT_READY, "", false)
+        }
+    }
+}
+
+pub(crate) fn takeover_look(ops: Option<Arc<PartnerOps>>, req: &TakeoverLookReq) -> Value {
+    match ops {
+        Some(ops) => ops.takeover_look_at(&req.partner_id, &Site::real()),
+        None => {
+            elog!("[接手] 收發室沒在跑，查不了能不能接手");
+            json!({ "external": false })
         }
     }
 }

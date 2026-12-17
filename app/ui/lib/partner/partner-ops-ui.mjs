@@ -14,15 +14,13 @@ import { switchModelsFor } from '../launch/model-catalog.mjs'
 import { createModelSwitcher } from '../launch/model-switch.mjs'
 import { createModelLoader } from '../launch/local-models.mjs'
 import { dropDraft } from '../chat/draft-store.mjs'
+import { TakeoverElsewhere, showTakeoverElsewhere } from './takeover.mjs'
 
 const errText = e => String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || '原因不明'
-// 寫進 ui.log 的原文要完整，不截斷（開發紀律三之 2）
 const rawText = e => String(e?.message ?? e ?? '').trim() || '原因不明'
 
-// 查「能不能管理」要用的設定：有沒有登入、各台電腦在線與否與開放與否。查不到的一律當沒查到（loaded:false → 反灰並說明）
 export async function loadOpsContext(api) {
   const out = { machines: {}, loaded: false, signedIn: null, checking: false, authError: '', loadError: '' }
-  // 查詢失敗不能當成「沒登入」：登入狀態維持未知（null），並記下真正的原因
   try {
     const st = await api.authStatus?.()
     if (st && typeof st.signed_in === 'boolean') out.signedIn = st.signed_in
@@ -270,7 +268,7 @@ export const opStatusKind = view => OP_STATUS_KIND[view?.phase] ?? ''
 
 export const PartnerOpDialog = {
   name: 'PartnerOpDialog',
-  components: { AsnDialog, AsnActions, AsnButton, AsnNote, AsnStatus },
+  components: { TakeoverElsewhere, AsnDialog, AsnActions, AsnButton, AsnNote, AsnStatus },
   props: {
     friend: { type: Object, required: true },
     op: { type: String, required: true },
@@ -380,7 +378,7 @@ export const PartnerOpDialog = {
       if (isLocalClaude) void loadClaudeWindow()
     })
     onBeforeUnmount(() => { closed = true; acpLoader?.reset() })
-    return { text, form, st, submit, close, opStatusKind, T: OP_PROGRESS_TEXT, launchNew,name, pi, piNote, acpModels, acpView, reloadAcp, isSelfPull, PARTNER_NAME_MAX, isClaudeModel, claudeWindow, claudeChoices, claudeNote, pickClaude }
+    return { text, form, st, submit, close, opStatusKind, T: OP_PROGRESS_TEXT, launchNew,name, pi, piNote, acpModels, acpView, reloadAcp, isSelfPull, PARTNER_NAME_MAX, showTakeoverElsewhere, isClaudeModel, claudeWindow, claudeChoices, claudeNote, pickClaude }
   },
   template: `
 <asn-dialog :title="text.title" @close="close">
@@ -433,6 +431,7 @@ export const PartnerOpDialog = {
     <asn-note v-for="l in (st.view && st.view.extra) || []" :key="l">{{ l }}</asn-note>
     <dl class="op-rows" v-if="st.view && st.view.rows && st.view.rows.length"><template v-for="r in st.view.rows" :key="r.label"><dt>{{ r.label }}</dt><dd>{{ r.value }}</dd></template></dl>
     <asn-status text="沒有更多資料。" v-if="st.view && st.view.rows && !st.view.rows.length"></asn-status>
+    <takeover-elsewhere v-if="st.view && showTakeoverElsewhere(st.view.result, friend, selfNode)"></takeover-elsewhere>
     <asn-actions class="partner-actions">
       <asn-button level="primary" v-if="st.view && st.view.action && st.view.action.kind === 'launch-new'" @click="launchNew">{{ T.launchNew }}</asn-button>
       <asn-button level="primary" v-if="st.view && st.view.phase === 'failed' && !st.view.noRetry" @click="submit">{{ T.retry }}</asn-button>
