@@ -137,7 +137,7 @@ test('#3489 建置出來的示範頁：設備授權頁有三種狀態、資料�
   const { DEMO } = await import(pathToFileURL(path.join(dist, 'screens.js')).href)
   const page = DEMO.pages.find(p => p.key === 'device-auth')
   assert.ok(page, '示範頁少了設備授權這一頁')
-  assert.deepEqual(page.go.map(s => s.text ?? s.click), ['設備', '詳情', '.dv-tabs .dv-auth-tab'])
+  assert.deepEqual(page.go.map(s => s.text ?? s.click), ['設定', '設備', '詳情', '.dv-tabs .dv-auth-tab'])
   const data = Object.fromEntries(page.variants.map(v => [v.id, v.data]))
   assert.deepEqual(data.reported, {})
   assert.deepEqual(data['no-report'].acct_remote_list.values.Q, { accounts: [], asn_online: false, reported_at: '' })
