@@ -3,7 +3,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { isMainScript, repoRoot } from '../build/lib/root.mjs'
 import { rustNoComments } from '../app/test/helpers/hint-registry-scan.mjs'
-import { existsAt, gitAt, resolveBaseRef, showAt } from '../app/test/helpers/pr-base.mjs'
+import { existsAt, gitAt, isMainPush, resolveBaseRef, showAt } from '../app/test/helpers/pr-base.mjs'
 import {
   stripCssComments, stripHashComments, stripHtmlComments, stripHtmlStyleComments, stripSlashComments, stripSqlComments, stripXmlComments,
 } from '../app/test/helpers/name-key-strip.mjs'
@@ -140,15 +140,6 @@ export function compareComments(base, cur) {
   return { worse, better }
 }
 
-export function renamedSince(repoDir, ref) {
-  const parts = execFileSync('git', ['-c', 'core.quotepath=off', 'diff', '-M', '--name-status', '-z', '--diff-filter=R', ref], {
-    cwd: repoDir, encoding: 'utf8', maxBuffer: 1 << 28,
-  }).split('\0').filter(Boolean)
-  const renames = new Map()
-  for (let i = 0; i + 2 < parts.length; i += 3) renames.set(parts[i + 2], parts[i + 1])
-  return renames
-}
-
 export function baselineGrowth(oldBase, newBase, renames = new Map()) {
   const total = files => Object.values(files).reduce((a, b) => a + b, 0)
   const grew = []
@@ -178,6 +169,15 @@ export function changedSince(repoDir, ref) {
   }).split('\0').filter(Boolean)
   for (const file of untracked) out.push({ file, from: file })
   return out
+}
+
+export const renamedSince = (repoDir, ref) => new Map(changedSince(repoDir, ref).filter(e => e.from !== e.file).map(e => [e.file, e.from]))
+
+export function growthBase(repoDir, env = process.env) {
+  if (!isMainPush(env)) return resolveBaseRef(repoDir, env)
+  try { gitAt(repoDir, ['rev-parse', '--verify', '--quiet', 'HEAD^1']); return { ref: 'HEAD^1' } } catch {
+    return { skip: '推主線這一輪只抓了一層歷史，拿不到上一筆提交可以比（完整比對在「ASN Node 測試」那一支）' }
+  }
 }
 
 export function commentGrowth(repoDir, ref) {
@@ -239,6 +239,8 @@ if (isMainScript(import.meta.url)) {
     if (text === null) { console.error(`找不到檔案：${file}`); process.exit(2) }
     for (const r of commentLines(text, kind)) console.log(String(r.line).padStart(6), r.text)
   } else {
+    const unknown = args.filter(a => a.startsWith('-'))
+    if (unknown.length) { console.error(`不認得的參數：${unknown.join(' ')}。#4157 起不存基準檔，不用更新；要看某個檔的註釋行用 --lines 路徑`); process.exit(2) }
     const cur = scanComments(repoRoot)
     const total = Object.values(cur).reduce((a, b) => a + b, 0)
     const byKind = {}

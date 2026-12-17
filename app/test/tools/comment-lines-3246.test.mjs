@@ -5,14 +5,13 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import {
-  SKIPPED_PATHS, TOOL_GENERATED, UNSCANNED_EXT, baselineGrowth, changedSince, commentGrowth, commentLines,
+  SKIPPED_PATHS, TOOL_GENERATED, UNSCANNED_EXT, baselineGrowth, changedSince, commentGrowth, commentLines, growthBase,
   compareComments, countCommentLines, explainWorse, isScannedFile, isToolGenerated, kindOfFile, renamedSince, scanComments, scannedFiles,
 } from '../../../ci/comment-lines.mjs'
 import { repoRoot } from '../../../build/lib/root.mjs'
-import { resolveBaseRef } from '../helpers/pr-base.mjs'
 
 test('#4157 棘輪：這張改到的檔，註釋行數不准比合併基底多，也不准有帶註釋的新檔案（改名沿用舊路徑）', t => {
-  const { ref, skip } = resolveBaseRef(repoRoot)
+  const { ref, skip } = growthBase(repoRoot)
   if (skip) { t.skip(skip); return }
   const { base, worse } = commentGrowth(repoRoot, ref)
   assert.deepEqual(worse, [], `程式裡不再寫註釋：理由寫在 PR 說明與議題，名字取清楚、邏輯拆小；要保留的限制寫成測試。\n${explainWorse(worse, repoRoot, base)}`)
@@ -300,7 +299,16 @@ test('#4157 自證 跟合併基底逐檔比：加註釋、新檔帶註釋、還�
     assert.deepEqual(grown(), [], '原樣改名：沿用舊路徑的數字，不紅')
     fs.appendFileSync(path.join(dir, 'ui', 'd.mjs'), '// 搬過去加的\n')
     assert.deepEqual(grown(), [{ file: 'ui/d.mjs', now: 2, allowed: 1, isNew: false }], '改名又加註釋：紅')
-    git('checkout', '-q', '--', '.')
+    git('reset', '-q', '--hard')
+
+    git('mv', 'ui/c.mjs', 'ui/e.mjs')
+    put('ui/e.mjs', '// 整個重寫\nexport const z = 0\n')
+    assert.deepEqual(grown(), [{ file: 'ui/e.mjs', now: 1, allowed: 0, isNew: true }], '改名又改得面目全非：git 不當改名，就是帶註釋的新檔，紅')
+    git('reset', '-q', '--hard')
+
+    put('ui/copy.mjs', fs.readFileSync(path.join(dir, 'ui', 'c.mjs'), 'utf8'))
+    git('add', 'ui/copy.mjs')
+    assert.deepEqual(grown(), [{ file: 'ui/copy.mjs', now: 1, allowed: 0, isNew: true }], '複製不是改名：帶註釋的新檔，紅')
     git('reset', '-q', '--hard')
 
     git('checkout', '-q', 'main')
@@ -308,6 +316,29 @@ test('#4157 自證 跟合併基底逐檔比：加註釋、新檔帶註釋、還�
     git('commit', '-qam', 'main cleans c')
     git('checkout', '-q', 'work')
     assert.deepEqual(grown(), [], '主線分叉之後清掉的註釋，不算這張加的：跟分叉點比，不跟主線現在的頭比')
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('#4157 自證 推主線那一輪跟上一筆提交比：直接推上來的註釋會紅；只抓了一層歷史就略過並講原因；不是推主線照舊跟主線比', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-comment-4157-push-'))
+  const push = { GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/main' }
+  try {
+    const git = (...args) => execFileSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8' })
+    fs.writeFileSync(path.join(dir, 'a.mjs'), 'export const a = 1\n')
+    git('init', '-q', '-b', 'main')
+    git('add', '.')
+    git('commit', '-q', '-m', 'first')
+    assert.match(growthBase(dir, push).skip, /拿不到上一筆提交/)
+    fs.writeFileSync(path.join(dir, 'a.mjs'), 'export const a = 1 // 直接推上主線的\n')
+    git('commit', '-qam', 'direct')
+    git('update-ref', 'refs/remotes/origin/main', 'main')
+    const { ref } = growthBase(dir, push)
+    assert.equal(ref, 'HEAD^1')
+    assert.deepEqual(commentGrowth(dir, ref).worse, [{ file: 'a.mjs', now: 1, allowed: 0, isNew: false }])
+    assert.deepEqual(growthBase(dir, {}), { ref: 'origin/main' })
+    assert.deepEqual(growthBase(dir, { ...push, ASN_HINT_BASE: git('rev-parse', 'HEAD^1').trim() }).ref, git('rev-parse', 'HEAD^1').trim())
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
