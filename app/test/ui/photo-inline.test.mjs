@@ -204,7 +204,7 @@ test('守門：圖片下方有動作列；過期沒有任何動作；電腦沒�
   assert.match(tpl, /<att-photo [^>]*><\/att-photo>\s*<att-actions v-if="photoApi && picActs\(p\) !== 'none'"/)
   assert.equal(actsMode('expired'), 'none')
   assert.match(pane, /const canShare = computed\(\(\) => !!\(props\.phone && props\.photoApi && typeof props\.photoApi\.share === 'function'\)\)/)
-  assert.match(pane, /actionItems\(\{ phone: canShare\.value, reveal: revealHere\(p\), open: openHere\(p\) \}\)/)
+  assert.match(pane, /actionItems\(\{ phone: !!\(props\.phone && props\.photoApi\), reveal: revealHere\(p\), open: openHere\(p\) \}\)\.filter\(it => canShare\.value \|\| it\.key !== 'share'\)/)
   assert.doesNotMatch(read('ui/pages/list/list.js') + read('ui/pages/chat/chat.js') + read('ui/pages/list/list.html') + read('ui/pages/chat/chat.html'), /:phone=|photoApi[^\n]*share/, '電腦版不傳 phone、也沒有 share')
   assert.match(pane, /props\.photoApi\.fetch\(p\.id, expiryMs\(p\)\)/)
 })

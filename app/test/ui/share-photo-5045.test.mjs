@@ -40,3 +40,16 @@ test('#5045 外殼的方法名字對得上，分享出去的檔有給讀取權�
   assert.match(body, /FLAG_GRANT_READ_URI_PERMISSION/)
   assert.match(body, /\.fileprovider/)
 })
+
+test('#5045 掛上真的對話區：手機兩邊都不能分享，照片下面是「儲存」，存過後只有「開啟資料夾」，沒有「另存新檔」也沒有「分享」', async () => {
+  const { IMG_C, backend, mountPane, labels, act, settle } = await import('../helpers/saved-loc-pane.mjs')
+  const b = backend({ phone: true })
+  delete b.api.share
+  const m = await mountPane(b, [IMG_C], { phone: true })
+  try {
+    assert.deepEqual(labels(m, IMG_C), ['儲存'])
+    await m.trigger(act(m, IMG_C, 'save'), 'click')
+    await settle(m)
+    assert.deepEqual(labels(m, IMG_C), ['開啟資料夾'])
+  } finally { m.unmount() }
+})
