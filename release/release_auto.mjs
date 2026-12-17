@@ -237,8 +237,10 @@ export function lineBlockers(pr, { authors = [] } = {}) {
 const BASE_TAG_RE = /最近上架的 (v\d+\.\d+\.\d+) 之後/
 const SECTION_RE = /^## \d+\.\d+\.\d+（\d{4}-\d{2}-\d{2}）\n(?:- \S[^\n]*\n)+\n?$/
 
-const SECTIONS_AT = /^(?=## )/m
-const versionOfSection = s => /^## (\d+\.\d+\.\d+)（/.exec(s)?.[1] ?? null
+export const SECTIONS_AT = /^(?=## )/m
+export const versionOfSection = s => /^## (\d+\.\d+\.\d+)（/.exec(s)?.[1] ?? null
+
+export const isSkippedSection = (section, version) => new RegExp(`^## \\d+\\.\\d+\\.\\d+（\\d{4}-\\d{2}-\\d{2}）\\r?\\n- ${SKIPPED_NOTE(version)}\\r?\\n\\r?\\n?$`).test(section)
 
 export function changelogProblems({ base, tip, version, published = null }) {
   const cut = base.search(/^## /m)
@@ -250,8 +252,7 @@ export function changelogProblems({ base, tip, version, published = null }) {
   const [added, ...below] = tipSections
   if (!tipSections.length || !baseSections.length) return ['更新說明不是「最上面加一段，其餘和底稿一字不差」']
   if (!SECTION_RE.test(added) || !added.startsWith(`## ${version}（`)) return [`更新說明新增的不是剛好一段「${version}」的標題加條列`]
-  const rewritten = s => new RegExp(`^## \\d+\\.\\d+\\.\\d+（\\d{4}-\\d{2}-\\d{2}）\\n- ${SKIPPED_NOTE(version)}\\n\\n?$`).test(s)
-  const keepBelow = below.filter(s => !(abandoned(versionOfSection(s)) && (rewritten(s) || baseSections.includes(s))))
+  const keepBelow = below.filter(s => !(abandoned(versionOfSection(s)) && (isSkippedSection(s, version) || baseSections.includes(s))))
   const keepBase = baseSections.filter(s => !abandoned(versionOfSection(s)))
   if (keepBelow.length !== keepBase.length || keepBelow.some((s, i) => s !== keepBase[i])) return ['更新說明不是「最上面加一段，其餘和底稿一字不差」']
   return []
