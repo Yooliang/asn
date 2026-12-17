@@ -128,3 +128,18 @@ test('#3472 改寬補點：寬度專屬的假回應步驟也要補上，不只�
   post({ type: 'preview-resize' })
   await waitFor(() => window.__smokeOverride?.acct === '窄版的', { what: '改窄後補上假回應' })
 })
+
+test('#3489 建置出來的示範頁：設備授權頁有三種狀態、資料都和底稿不同，檢查走得到那一頁的步驟也在', async t => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-web-auth-demo-'))
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }))
+  const dist = path.join(out, 'dist')
+  await buildPreview({ out: dist, prep: false, names: { renames: [], forbidden: GENERIC_FORBIDDEN }, log: () => {} })
+  const { DEMO } = await import(pathToFileURL(path.join(dist, 'screens.js')).href)
+  const page = DEMO.pages.find(p => p.key === 'device-auth')
+  assert.ok(page, '示範頁少了設備授權這一頁')
+  assert.deepEqual(page.go.map(s => s.text ?? s.click), ['設備', '詳情', '.dv-tabs .dv-auth-tab'])
+  const data = Object.fromEntries(page.variants.map(v => [v.id, v.data]))
+  assert.deepEqual(data.reported, {})
+  assert.deepEqual(data['no-report'].acct_remote_list.values.Q, { accounts: [], asn_online: false, reported_at: '' })
+  assert.equal(data['auth-lost'].acct_remote_list.values.Q.accounts[0].login_failed, true)
+})
