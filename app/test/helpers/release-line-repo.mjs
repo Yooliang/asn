@@ -5,7 +5,8 @@ import { execFileSync } from 'node:child_process'
 import { repoRoot } from '../../../build/lib/root.mjs'
 
 export const IDENT = ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'core.autocrlf=false']
-export const gitIn = cwd => args => execFileSync('git', [...IDENT, ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+export const FIXTURE_COMMIT_DATE = '2026-12-01T00:00:00Z'
+export const gitIn = cwd => args => execFileSync('git', [...IDENT, ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_COMMITTER_DATE: FIXTURE_COMMIT_DATE } })
 export const json = version => `{\n  "name": "asn",\n  "version": "${version}"\n}\n`
 export const versionFiles = version => ({
   'app/package.json': json(version),
