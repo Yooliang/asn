@@ -195,6 +195,7 @@ const SCOPE_TABLE = [
   ['只改畫面', 'pull_request', ['app/ui/pages/x.mjs'], { ...NONE, smoke: 'true' }],
   ['只改冒煙測試資料', 'pull_request', ['app/test/smoke/x.mjs'], { ...NONE, smoke: 'true' }],
   ['只改截圖工具：這支不管的資料夾，整支都不跑', 'pull_request', ['relay/asn/scripts/smoke-ui.mjs'], OFF],
+  ['已不存在的 relay/asn/scripts 跟核心檔一起改：不觸發冒煙（#4888 死樣式）', 'pull_request', ['app/test/ui/x.test.mjs', 'relay/asn/scripts/smoke/x.mjs', 'relay/asn/scripts/ui-shots/x.mjs', 'relay/asn/scripts/settings-effects/x.mjs'], NONE],
   ['只改官網：這支不管的資料夾，整支都不跑', 'pull_request', ['site_official/public/index.html'], OFF],
   ['只改後台網址設定的原始檔：要跑冒煙', 'pull_request', ['shared/backend-config.mjs'], { ...NONE, smoke: 'true' }],
   ['只改別的 workflow', 'pull_request', ['.github/workflows/site-deploy.yml'], OFF],
