@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { loadMovedMe } from '../../ui/lib/mobile/legacy-phone-prefs.mjs'
 import { EMPTY_PINS } from '../../ui/lib/chat/chat-pins.mjs'
+import { CODE_UNREADABLE } from '../../ui/lib/settings/settings-save.mjs'
+import { phonePrefsSaver } from '../../ui/pages/list/phone-vibrate.mjs'
 import { fid } from '../fake-relay.mjs'
 
 const POLICY = fid('W', 'W-政策'), DOCS = fid('W', 'W-文件'), LATER = fid('W', 'W-之後')
@@ -60,6 +62,22 @@ test('寫回失敗：畫面照樣拿到搬好的那份、原因進 log，舊鍵�
   assert.equal(said.length, 1)
   assert.equal(store.read().mobilePrefs.skin, 'line')
 })
+
+for (const [what, code] of [['寫入出錯', ''], ['檔案一直被占用、補存也失敗', CODE_UNREADABLE]]) {
+  test(`${what}之後改震動開關：舊的外觀與釘選還在檔裡，下次開啟搬得回來`, async () => {
+    const store = fileStore({ skin: 'aero', mobilePrefs: oldPrefs })
+    const write = store.patch
+    let broken = true
+    store.patch = async fields => { if (broken) throw Object.assign(new Error(what), { code }); return write(fields) }
+    const me = await loadMovedMe(store, { warn: () => {} })
+    broken = false
+    await phonePrefsSaver({ store, base: me, resave: () => {} })({ ...me.mobilePrefs, vibrateMsg: false })
+    const again = await loadMovedMe(store)
+    assert.equal(again.skin, 'line')
+    assert.deepEqual(again.chatPins.pins.map(p => p.id), [POLICY, DOCS])
+    assert.equal(again.mobilePrefs.vibrateMsg, false)
+  })
+}
 
 test('清單頁一載入就走這條，之後讀到的都是搬好的那份', () => {
   const src = fs.readFileSync(new URL('../../ui/pages/list/startup-prefs.mjs', import.meta.url), 'utf8')

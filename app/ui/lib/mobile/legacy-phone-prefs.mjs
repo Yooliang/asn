@@ -12,6 +12,6 @@ export async function loadMovedMe(store, { warn = console.warn } = {}) {
     ...(chatPins !== undefined ? { chatPins: mergePins(saved.chatPins, chatPins) } : {}),
   }
   const next = { ...saved, ...moved }
-  await patchWithFallback(store, moved, () => next).catch(e => warn('舊手機頁的外觀與釘選沒寫回，下次開啟再搬', e))
-  return next
+  const written = await patchWithFallback(store, moved, () => next).catch(e => { warn('舊手機頁的外觀與釘選沒寫回，下次開啟再搬', e); return false })
+  return written ? next : { ...next, mobilePrefs: saved.mobilePrefs }
 }
