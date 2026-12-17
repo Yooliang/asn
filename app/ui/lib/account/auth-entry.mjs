@@ -43,6 +43,7 @@ export function authEntryOf(dev, { supported = true, legacy = true, account = nu
   const wanted = row || another || NEEDS_AUTH.includes(state) || state === STATE.NOT_INSTALLED
   if (!wanted) return HIDDEN
   const grey = reason => (row && !failed ? HIDDEN : { show: true, enabled: false, reason, route: '', label })
+  if (dev.authState?.phase === 'pending') return { show: true, enabled: false, reason: dev.authState.text, route: '', label }
   if (!supported) return grey(ENTRY_TEXT.desktop)
   if (!online) return grey(ENTRY_TEXT.offline)
   if (state === STATE.NOT_INSTALLED) return grey(ENTRY_TEXT.notInstalled)

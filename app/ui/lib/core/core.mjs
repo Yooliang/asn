@@ -197,12 +197,11 @@ export class AsnCore {
     await this.flush()
   }
 
-  // ---------- 名單 ----------
   async refreshRoster() {
     this.paced.list.mark(); let members
     try { members = (await this.transport.list())?.members; this.#setConn('on') }
-    catch (e) { this.log(`list failed: ${e.message}`); this.#setConn('off', connReason(e)); return }
-    const locals = await this.#readLocal()   // 先讀本機再換名單（#3035）：換上名單到蓋回本機狀態之間不能有 await，否則別的更新會把後台舊狀態畫出去
+    catch (e) { this.log(`list failed: ${e.message}`); this.listFailed = true; this.#setConn('off', connReason(e)); this.emit('state'); return }
+    const locals = await this.#readLocal()
     this.nodeOrder = (Array.isArray(members) ? members : []).map(m => m?.id).filter(x => typeof x === 'string')
     this.asn = asnByNode(members); this.asnLast = asnLastByNode(members); this.cloudOnline = cloudOnlineNodes(members)
     this.nodeNames = nodeNamesOf(members)

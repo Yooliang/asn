@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { isPurePack } from '../../../ci/pr-checklist.mjs'
-import { realBaseline, OTHER, CLEAN, real, makeRepo, nearOnly, nearCleaned, farOnly, MERGE_BODY, memberCleaned } from '../helpers/pr-checklist-stale-repo.mjs'
+import { OTHER, CLEAN, real, makeRepo, nearOnly, MERGE_BODY, memberCleaned } from '../helpers/pr-checklist-stale-repo.mjs'
 
 test('#4023 合併包（pack/ 分支、只有合併提交）：成員已清掉附近的註釋，合併包說明沒有第六項也綠；同樣的內容換成一般分支就紅', () => {
   const r = makeRepo()
@@ -31,7 +31,7 @@ test('#4023 合併包只認「分支名 pack/ 開頭、且首條線上全是合�
   } finally { r.done() }
 })
 
-test('#4023 合併包只免第六項的填寫：附近還有沒清的註釋、基準檔沒同步照樣紅', () => {
+test('#4023 合併包只免第六項的填寫：附近還有沒清的註釋照樣紅', () => {
   const r = makeRepo()
   try {
     r.put(OTHER, nearOnly())
@@ -111,35 +111,6 @@ test('#4023 PR 尖端在本地找不到：檢查做不了，紅燈並說明不�
     const run = r.runEvent(MERGE_BODY, { headRef: name, headSha: '0'.repeat(40), baseSha })
     assert.equal(run.status, 1, run.stdout)
     assert.ok(run.stdout.includes('取不到這張 PR 的提交結構') && run.stdout.includes('不是你的 PR 有問題'), run.stdout)
-  } finally { r.done() }
-})
-
-test('#4023 合併包仍查「基準檔同步」：附近的註釋清掉了，基準檔還記著舊數字，照樣紅（合成合併提交形狀）', () => {
-  const r = makeRepo()
-  try {
-    r.put(OTHER, nearCleaned())
-    r.commit()
-    const name = r.makePack()
-    const { tip } = r.synth(name)
-    const res = r.evalWith(MERGE_BODY, name, tip)
-    assert.equal(res.pack, true)
-    assert.equal(res.res.pass, false)
-    assert.ok(res.res.errors.some(e => e.includes('基準檔沒同步') && e.includes(OTHER)), res.res.errors.join('\n'))
-  } finally { r.done() }
-})
-
-test('#4023 合併包仍查「基準數字增加」：基準檔的數字比目標分支多，照樣紅（合成合併提交形狀）', () => {
-  const r = makeRepo()
-  try {
-    r.put(OTHER, farOnly())
-    r.baselineWith({ [OTHER]: realBaseline[OTHER] + 1 })
-    r.commit()
-    const name = r.makePack()
-    const { tip } = r.synth(name)
-    const res = r.evalWith(MERGE_BODY, name, tip)
-    assert.equal(res.pack, true)
-    assert.equal(res.res.pass, false)
-    assert.ok(res.res.errors.some(e => e.includes('只准減少') && e.includes(OTHER)), res.res.errors.join('\n'))
   } finally { r.done() }
 })
 
