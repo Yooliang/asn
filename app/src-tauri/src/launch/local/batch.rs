@@ -114,7 +114,7 @@ fn quoted(arg: &str) -> String {
 }
 
 fn bare(arg: &str) -> bool {
-    !arg.is_empty() && !arg.ends_with('\\') && arg.chars().all(|c| if c.is_ascii() { c.is_ascii_alphanumeric() || "-_.,:=+@/\\".contains(c) } else { !c.is_control() && !c.is_whitespace() })
+    !arg.is_empty() && !arg.ends_with('\\') && arg.chars().all(|c| if c.is_ascii() { c.is_ascii_alphanumeric() || "-_.:+@/\\".contains(c) } else { !c.is_control() && !c.is_whitespace() })
 }
 
 pub(super) fn cmd_line(argv: &[String]) -> Option<String> {
