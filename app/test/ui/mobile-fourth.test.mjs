@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { FOURTH_KEEP_MS, PAGE_TAB, acctPage, fourthOnNotice, launchPage, needsLeaveAsk, fourthExpired, fourthMsLeft, fourthOnTab, guidePage, normalizePage, openFourth, pageLayers, settingPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
 import { createMobileNav, pageTitle } from '../../ui/lib/mobile/mobile-nav.mjs'
-import { HOME_TAB, TABS, chatNav, chatsUnread, initialNav, isNewNotice, noticeLastAt, offlineNav, opsNav, photoNav, urlsNav, noticeUnread, normalizeNav, pageNav, tabDot, tabIndex, tabLabel, tabList, tabNav, viewedChatId } from '../../ui/lib/mobile/mobile.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { HOME_TAB, TABS, chatNav, chatsUnread, initialNav, isNewNotice, noticeLastAt, offlineNav, opsNav, photoNav, urlsNav, noticeUnread, normalizeNav, pageNav, tabDot, tabIndex, tabLabel, tabList, tabNav } from '../../ui/lib/mobile/mobile.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
