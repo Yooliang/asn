@@ -51,14 +51,6 @@ def write_json_durable(path, value):
         os.fsync(f.fileno())
 
 
-def write_halt(halt_path):
-    fd = os.open(halt_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write("unauthorized\n")
-        f.flush()
-        os.fsync(f.fileno())
-
-
 def subscription_detail_from_text(text):
     parsed = asn.parse_subscription(text)
     if parsed is None:
@@ -104,8 +96,7 @@ def main(argv=None):
     inbox_path = os.path.join(state_dir, "inbox.jsonl")
     rooms_path = os.path.join(state_dir, "rooms.json")
     acct_state_path = os.path.join(state_dir, "acct_report.json")
-    halt_path = os.path.join(state_dir, "recv.halt")
-    if os.path.exists(halt_path):
+    if asn.recv_halted(state_dir):
         print(json.dumps({"halted": True, "new": []}, ensure_ascii=False))
         return 5
     os.makedirs(state_dir, mode=0o700, exist_ok=True)
@@ -119,7 +110,7 @@ def main(argv=None):
     seen = {m.get("id") for m in read_jsonl(inbox_path)}
     who = {"status": 200, "result": {}} if args.fast else run_helper(args.config, "whoami")
     if who.get("status") == 401:
-        write_halt(halt_path)
+        asn.write_recv_halt(state_dir)
         print(json.dumps({"status": 401, "error": "unauthorized", "halted": True,
                           "new": []}, ensure_ascii=False))
         return 5
@@ -155,7 +146,7 @@ def main(argv=None):
     if inbox.get("status") != 200:
         halted = inbox.get("status") == 401
         if halted:
-            write_halt(halt_path)
+            asn.write_recv_halt(state_dir)
         print(json.dumps({"status": inbox.get("status") or 0, "error": "inbox failed",
                           "halted": halted, "new": []}, ensure_ascii=False))
         return 5
