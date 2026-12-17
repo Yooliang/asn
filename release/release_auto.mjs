@@ -169,6 +169,7 @@ export function realTagCheck({ git, gh, repo = DEFAULT_REPO, lineEnabled = RELEA
     const probe = {
       isAncestorOfMain: () => tagOnAcceptedRef(tag, ancestor, lineEnabled),
       parentOfTag: () => { const r = git(['rev-parse', `${sha}^`]); if (r.status !== 0) throw new Error('no parent'); return r.stdout.trim() },
+      commitOfTag: () => sha,
       lineOf: () => (ancestor('origin/main') ? null : lineProblems(args => { const r = git(args); if (r.status !== 0) throw new Error(String(r.stderr || r.stdout).trim().slice(0, 100)); return r.stdout }, sha, { version: tag.slice(prefix.length) })),
     }
     const ghOut = args => { const r = gh(args); if (r.status !== 0) throw new Error('gh failed'); return r.stdout }
