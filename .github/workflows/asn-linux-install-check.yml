@@ -36,6 +36,19 @@ jobs:
       INSTALL_URL: https://www.myasn.app/install.sh
       NODE_ID: ci-fake-node
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: 決定要跑哪一份 install.sh（PR 跑 PR 裡那份，手動觸發跑官網現況）
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "INSTALL_SCRIPT=$GITHUB_WORKSPACE/site_official/public/install.sh" >> "$GITHUB_ENV"
+          else
+            curl -fsSL "$INSTALL_URL" -o "$RUNNER_TEMP/install.sh"
+            echo "INSTALL_SCRIPT=$RUNNER_TEMP/install.sh" >> "$GITHUB_ENV"
+          fi
+
       - name: 確認架構與 systemd
         run: |
           test "$(uname -m)" = "${{ matrix.arch }}"
@@ -46,7 +59,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/logs"
           rm -rf "$HOME/.asn"
-          timeout 120 sh -c 'curl -fsSL "$INSTALL_URL" | sh' </dev/null >"$RUNNER_TEMP/logs/first.txt" 2>&1 || true
+          timeout 120 sh -c 'cat "$INSTALL_SCRIPT" | sh' </dev/null >"$RUNNER_TEMP/logs/first.txt" 2>&1 || true
           cat "$RUNNER_TEMP/logs/first.txt"
           grep -Eq 'https://myasn\.app/link/\?code=[A-Z0-9]{4}-[A-Z0-9]{4}' "$RUNNER_TEMP/logs/first.txt"
           grep -q '核准前請確認' "$RUNNER_TEMP/logs/first.txt"
@@ -64,7 +77,7 @@ jobs:
           printf 'ci-fake-key-not-real\n' >"$HOME/.asn/$NODE_ID.key"
           sha256sum "$HOME/.asn/$NODE_ID.key" >"$RUNNER_TEMP/logs/key.sha"
           sha256sum "$HOME"/.local/lib/asn-bridge/asn-* >"$RUNNER_TEMP/logs/bin.sha"
-          sh -c 'curl -fsSL "$INSTALL_URL" | sh' </dev/null >"$RUNNER_TEMP/logs/second.txt" 2>&1 || {
+          sh -c 'cat "$INSTALL_SCRIPT" | sh' </dev/null >"$RUNNER_TEMP/logs/second.txt" 2>&1 || {
             cat "$RUNNER_TEMP/logs/second.txt"
             sudo journalctl -u asn-bridge --no-pager | tail -40 || true
             exit 1
@@ -81,7 +94,7 @@ jobs:
 
       - name: 同一台再重跑一次：結果不變
         run: |
-          sh -c 'curl -fsSL "$INSTALL_URL" | sh' </dev/null >"$RUNNER_TEMP/logs/third.txt" 2>&1 || {
+          sh -c 'cat "$INSTALL_SCRIPT" | sh' </dev/null >"$RUNNER_TEMP/logs/third.txt" 2>&1 || {
             cat "$RUNNER_TEMP/logs/third.txt"
             sudo journalctl -u asn-bridge --no-pager | tail -40 || true
             exit 1
