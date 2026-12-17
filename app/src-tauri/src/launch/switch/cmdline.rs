@@ -199,6 +199,8 @@ pub(crate) fn valid_model(m: &str) -> bool {
         && m.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '[' | ']' | '-' | '/'))
 }
 
+pub(crate) const REMOTE_CONTROL_FLAG: &str = "--remote-control";
+
 pub(crate) const REPLACED_VALUE_FLAGS: [&str; 4] = ["--model", "-n", "--name", "--session-id"];
 
 pub(crate) fn rewrite_args(args: &[String], session_id: &str, name: &str, model: &str) -> Vec<String> {
@@ -248,12 +250,12 @@ fn rewrite_args_with(args: &[String], session: Option<(&str, &str)>, label: &str
         if !name.is_empty() && crate::bridge::name_gate::is_compliant(name) {
             // 位置不動，只把值換成目前的名字
             if a == "--remote-control" {
-                kept.extend(["--remote-control".to_string(), name.to_string()]);
+                kept.extend([REMOTE_CONTROL_FLAG.to_string(), name.to_string()]);
                 i += if rest.get(i + 1).is_some_and(|v| !v.starts_with('-')) { 2 } else { 1 };
                 continue;
             }
             if a.starts_with("--remote-control=") {
-                kept.extend(["--remote-control".to_string(), name.to_string()]);
+                kept.extend([REMOTE_CONTROL_FLAG.to_string(), name.to_string()]);
                 i += 1;
                 continue;
             }
@@ -324,8 +326,10 @@ pub(crate) fn normalize_cwd(p: &str) -> String {
 }
 
 pub(crate) fn manual_command(cwd: &str, argv: &[String]) -> String {
-    let call = argv.iter().enumerate().map(|(i, a)| if i == 0 { format!("& {}", local::ps_quote(a)) } else { local::ps_quote(a) }).collect::<Vec<_>>().join(" ");
-    format!("Set-Location -LiteralPath {}; {}", local::ps_quote(cwd), call)
+    let path = std::env::var("PATH").ok();
+    let start = local::ps_start_info(argv, path.as_deref(), &|p| p.is_file()).join("; ");
+    let dir = local::ps_quote(cwd);
+    format!("Set-Location -LiteralPath {dir}; {start}; $psi.WorkingDirectory = {dir}; [Diagnostics.Process]::Start($psi).WaitForExit()")
 }
 
 pub(crate) fn manual_command_for(os: &str, cwd: &str, argv: &[String], config_dir: Option<&Path>) -> String {

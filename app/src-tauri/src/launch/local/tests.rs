@@ -441,7 +441,7 @@ fn 長路徑前綴被去掉() {
 fn 視窗腳本_路徑有空白_名字有中文() {
     let args: Vec<String> = ["--dangerously-skip-permissions", "-n", "擁有者-1", "--remote-control", "擁有者-1"].iter().map(|s| s.to_string()).collect();
     let sc = build_window_script("擁有者-1", r"C:\Program Files\Claude Code\claude.exe", &args);
-    assert!(sc.contains(r"& 'C:\Program Files\Claude Code\claude.exe' '--dangerously-skip-permissions' '-n' '擁有者-1' '--remote-control' '擁有者-1'"));
+    assert!(sc.contains(r"ProcessStartInfo 'C:\Program Files\Claude Code\claude.exe', '--dangerously-skip-permissions -n 擁有者-1 --remote-control 擁有者-1'"));
     assert!(sc.contains("WindowTitle = '擁有者-1'"));
     assert!(sc.contains("程式已結束"));
     let reset = sc.find("?1003l").expect("結束後關掉滑鼠追蹤");
@@ -454,7 +454,7 @@ fn 視窗腳本_先設環境變數再跑指令_單引號加倍() {
     let env = vec![("ASN_PI_NAME".to_string(), "小皮's".to_string()), ("bad name".to_string(), "x".to_string())];
     let sc = build_window_script_env("T", "pi", &["-e".to_string(), "C:/a b/index.ts".to_string()], &env);
     let set = sc.find("$env:ASN_PI_NAME = '小皮''s'").expect("有設名字");
-    let call = sc.find("& 'pi' '-e' 'C:/a b/index.ts'").expect("有跑指令");
+    let call = sc.find(r#"ProcessStartInfo 'pi', '-e "C:/a b/index.ts"'"#).expect("有跑指令");
     assert!(set < call, "環境變數要在指令之前");
     assert!(!sc.contains("bad name"), "不合法的變數名丟掉");
     assert_eq!(build_window_script("T", "pi", &[]), build_window_script_env("T", "pi", &[], &[]), "沒有額外環境時和舊行為一樣");
@@ -467,7 +467,7 @@ fn 外層參數有_noexit_且編碼可還原() {
     let a = window_launcher_args("測 試", "claude", &args);
     assert!(a.contains("-NoExit"));
     let enc = a.rsplit(' ').next().unwrap();
-    assert!(decode(enc).contains("& 'claude' '-n' '測 試'"));
+    assert!(decode(enc).contains(r#"ProcessStartInfo 'claude', '-n "測 試"'"#));
 }
 
 #[test]
@@ -489,7 +489,7 @@ fn 視窗腳本_結束時寫標記檔_不給標記就和舊的一樣() {
     let plain = build_window_script_env("測試名", "codex", &args, &[]);
     let marker = std::path::PathBuf::from(r"C:\Temp\asn-exit-n0nce.txt");
     let sc = build_window_script_marked("測試名", "codex", &args, &[], Some((&marker, NONCE)));
-    let call = sc.find("& 'codex' 'resume' '測試名'").expect("有跑指令");
+    let call = sc.find("ProcessStartInfo 'codex', 'resume 測試名'").expect("有跑指令");
     let write = sc.find(r"[IO.File]::WriteAllText('C:\Temp\asn-exit-n0nce.txt', ('[asn-exit n0nce ' + $code + ']'))").expect("有寫標記");
     assert!(call < write && write < sc.find("程式已結束").unwrap(), "先跑指令、再寫標記、最後才印結束訊息");
     assert_eq!(build_window_script_marked("測試名", "codex", &args, &[], None), plain);

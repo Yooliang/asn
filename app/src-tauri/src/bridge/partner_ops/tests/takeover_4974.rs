@@ -286,6 +286,23 @@ fn _4974_開窗時帶的第一句話不再送一次() {
     }
 }
 
+#[test]
+fn _4974_帶值旗標後面的第一句話不再送一次() {
+    for flag in [
+        "--resume", "-r", "--permission-mode", "--settings", "--effort", "--append-system-prompt", "--system-prompt", "--agent", "--fallback-model", "--debug-file", "--agents", "--autocompact", "--plugin-dir",
+        "--plugin-url", "--setting-sources", "--system-prompt-snapshot", "--input-format", "--output-format", "--json-schema", "--max-budget-usd", "--permission-prompts", "--environment",
+        "--remote-control-session-name-prefix", "--prompt-suggestions", "--from-pr", "--cloud", "--teleport", "--remote-control", "--debug", "-d",
+    ] {
+        let c = case();
+        let value = if flag == "--resume" || flag == "-r" { SID } else { "值" };
+        let args: Vec<String> = [c.bin.to_string_lossy().as_ref(), flag, value, "把資料刪掉"].iter().map(|s| s.to_string()).collect();
+        set_cmd(&c.r, &args);
+        assert_eq!(run(&c)["ok"], true, "{flag}");
+        let argv = c.r.launched()[0].2.clone();
+        assert!(!argv.iter().any(|a| a == "把資料刪掉"), "{flag}: {argv:?}");
+    }
+}
+
 struct FlipOnClaim(Arc<FakeEnv>, Box<dyn Fn() + Send + Sync>);
 
 impl OpsEnv for FlipOnClaim {
@@ -392,7 +409,7 @@ fn _4974_windows_的接回指令是_powershell_寫法() {
     *c.r.env.appear.lock().unwrap() = None;
     let v = c.r.ops.takeover_at(&c.req, &site(&c.r, "windows"));
     let manual = v["manual"].as_str().unwrap();
-    assert!(manual.starts_with("$env:CLAUDE_CONFIG_DIR = '") && manual.contains("Set-Location -LiteralPath '") && manual.contains("'--resume' 'sid-220'") && manual.contains("it''s $HOME"), "{manual}");
+    assert!(manual.starts_with("$env:CLAUDE_CONFIG_DIR = '") && manual.contains("Set-Location -LiteralPath '") && manual.contains("--resume sid-220") && manual.contains("it''s $HOME"), "{manual}");
 }
 
 #[test]
