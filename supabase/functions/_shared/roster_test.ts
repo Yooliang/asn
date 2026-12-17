@@ -56,12 +56,16 @@ Deno.test("roster #2760：已用或上限帶了但不收（超過上限、不是
     { name: "C", context_pct: 50, context_used: 1.5, context_limit: 200000 },
     { name: "D", context_pct: 50, context_used: 100000, context_limit: 0 },
     { name: "E", context_pct: 50, context_used: "100000", context_limit: 200000 },
+    { name: "J", context_pct: 50, context_used: -1, context_limit: 200000 },
+    { name: "K", context_pct: 50, context_limit: 0 },
     { name: "F", context_pct: 50, context_used: 100000000, context_limit: 100000000 },
     { name: "G", context_pct: 93 },
     { name: "H", context_pct: 93, context_used: null, context_limit: null },
     { name: "I", context_pct: 40, context_used: 80000 },
   ]);
   assertEquals(out.map((a) => [a.context_pct, a.context_used, a.context_limit]), [
+    [null, null, null],
+    [null, null, null],
     [null, null, null],
     [null, null, null],
     [null, null, null],

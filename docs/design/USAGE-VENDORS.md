@@ -37,7 +37,7 @@
 | `since_total` | token | 起算後的量 | 可 |
 | `custom_config` | 布林 | 這位用的是自訂設定 | 可 |
 
-內容用量不放在 `usage` 裡，走名單既有的三個欄位：`context_pct`（百分比，0～100 的整數）、`context_used`（token）、`context_limit`（token）。三個都沒有、但有 `usage` 時這一區仍在，寫「目前讀不到這個視窗的內容用量」；只有百分比沒有已用／上限時，畫面只寫百分比。已用或上限有送、但後台不收（超過 100,000,000、不是整數、負數、上限為 0）時，百分比也一起不收，三欄都空，畫面寫讀不到，不出現有百分比沒數字的情形（後台名單整理 `supabase/functions/_shared/roster.ts` 的 `contextFields`，#2760）。
+內容用量不放在 `usage` 裡，走名單既有的三個欄位：`context_pct`（百分比，0～100 的整數）、`context_used`（token）、`context_limit`（token）。三個都沒有、但有 `usage` 時這一區仍在，寫「目前讀不到這個視窗的內容用量」；只有百分比沒有已用／上限時，畫面只寫百分比。已用或上限有送、但後台不收（超過 100,000,000、不是整數、負數、上限為 0）時，百分比也一起不收，三欄都空，照三個都沒有的規則顯示（有 `usage` 寫讀不到，沒有就是無用量資料），不出現有百分比沒數字的情形（後台名單整理 `supabase/functions/_shared/roster.ts` 的 `contextFields`，#2760）。
 
 ## 畫面規則
 

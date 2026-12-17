@@ -85,7 +85,7 @@ export function contextPct(v: unknown): number | null {
 export function contextCount(v: unknown): number | null {
   return typeof v === "number" && Number.isSafeInteger(v) && v >= 0 && v <= 100000000 ? v : null;
 }
-export function contextFields(a: Record<string, unknown> | null | undefined): Pick<RosterAgent, "context_pct" | "context_used" | "context_limit"> {
+function contextFields(a: Record<string, unknown> | null | undefined): Pick<RosterAgent, "context_pct" | "context_used" | "context_limit"> {
   const used = contextCount(a?.context_used);
   const limit = contextCount(a?.context_limit) || null;
   if ((a?.context_used != null && used === null) || (a?.context_limit != null && limit === null)) return { context_pct: null, context_used: null, context_limit: null };
