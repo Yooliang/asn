@@ -153,7 +153,6 @@
     ]
   },
   "notShared": {
-    "app/ui/lib/account/add-device.mjs#ADD_TEXT": "加設備各頁、設備詳情與設定頁共用的畫面文字表，不是行為出口",
     "app/ui/lib/settings/notice-prefs.mjs#NOTICE_API": "通知設定元件的注入代號，只有兩個頁面 provide、元件本身 inject，不是行為出口"
   }
 }

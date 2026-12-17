@@ -52,7 +52,7 @@ test('AsnPeerBlocked（手機 stack）：提示加原位確認；沒在確認時
     assert.equal(text(root.querySelector('p.asn-status.k-fail')), '提示')
     assert.equal(!!m.find('.dv-block'), false, '手機版面沒有電腦版面的 class')
     assert.equal(!!m.find('.m-dv-confirm'), false, '還沒按之前沒有確認區')
-    const ask = root.querySelector(':scope > button.m-btn.m-dv-danger')
+    const ask = root.querySelector(':scope > button.asn-btn.st-danger')
     assert.ok(ask && text(ask) === '重新認這台')
     await m.trigger(ask, 'click')
     assert.deepEqual(m.emitted('ask'), [[]])
@@ -61,9 +61,9 @@ test('AsnPeerBlocked（手機 stack）：提示加原位確認；沒在確認時
   try {
     const box = c.find('.m-dv-block > .m-dv-confirm')
     assert.ok(box && box.getAttribute('role') === 'alertdialog' && text(box.querySelector('p')) === '確定？')
-    assert.equal(!!c.find('.m-dv-block > button.m-dv-danger'), false, '確認中不再畫「重新認這台」')
+    assert.equal(!!c.find('.m-dv-block > button.asn-btn'), false, '確認中不再畫「重新認這台」')
     const [no, yes] = [...box.querySelectorAll('.m-dv-sbtns button')]
-    assert.deepEqual([text(no), text(yes)], ['取消', '確定重新認']); assert.ok(yes.className.includes('m-dv-danger'))
+    assert.deepEqual([text(no), text(yes)], ['取消', '確定重新認']); assert.ok(yes.className.includes('st-danger'))
     await c.trigger(no, 'click'); await c.trigger(yes, 'click')
     assert.deepEqual(c.emitted('no'), [[]]); assert.deepEqual(c.emitted('yes'), [[]]); assert.deepEqual(c.emitted('ask'), [])
   } finally { c.unmount() }
@@ -86,7 +86,7 @@ test('AsnPeerFingerprint（手機）：已確認＝指紋圖示加字加指紋�
   try {
     const row = u.find('p.m-dv-fprow')
     assert.equal(text(row.querySelector(':scope > span:not(.fpm)')), FP_MARK_TEXT.phoneOff); assert.equal(row.querySelector('.fpm').getAttribute('data-kind'), 'unconfirmed'); assert.equal(!!row.querySelector('code'), false, '沒確認的不碰指紋')
-    const btn = row.querySelector('button.m-btn'); assert.ok(btn && text(btn) === '確認')
+    const btn = row.querySelector('button.asn-btn'); assert.ok(btn && text(btn) === '確認')
     await u.trigger(btn, 'click'); assert.deepEqual(u.emitted('confirm'), [[]])
     assert.equal(!!u.find('p.m-fine'), false, '指紋列底下沒有別的小字')
   } finally { u.unmount() }

@@ -169,7 +169,7 @@ test('#1803 分組標題與頁籤：夥伴列沒有 device、名字只在 nodeNa
 test('#1803 守門：電腦版左上角的設備名只顯示不能改（list.html 沒有輸入欄、list.js 沒有 commitNick）；手機個人頁不寫死「這支手機」', () => {
   const html = read('ui/pages/list/list.html'), js = jsSource('ui/pages/list/list.js')
   assert.doesNotMatch(js, /commitNick|nickText/, '電腦版沒有第二個改名入口')
-  for (const f of uiFiles('ui').filter(x => /\.(html|mjs|js)$/.test(x) && !x.endsWith('cloud-invite.mjs') && !x.endsWith('cloud-panel.mjs') && !x.endsWith('onboard-card.mjs') && !x.endsWith('settings-panel.mjs') && !x.endsWith('device-detail.mjs'))) {
+  for (const f of uiFiles('ui').filter(x => /\.(html|mjs|js)$/.test(x) && !x.endsWith('cloud-invite.mjs') && !x.endsWith('onboard-card.mjs') && !x.endsWith('settings-panel.mjs') && !x.endsWith('device-detail.mjs'))) {
     const s = read(f).replace(/\/\/.*$/gm, '')
     for (const mm of s.matchAll(/v-model="([^"]*)"[^>]*(?:aria-label|class)="[^"]*(?:設備名|設備的名字|nick-input)/g)) assert.fail(`${f} 還有可編輯的設備名欄位：${mm[1]}`)
   }
