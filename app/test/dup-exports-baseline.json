@@ -13,13 +13,6 @@
       "ui/lib/mobile/mobile-launch.mjs"
     ]
   },
-  "CONN_LABEL": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/startup-prefs.mjs",
-      "ui/pages/m/boot.mjs"
-    ]
-  },
   "HOLD_MS": {
     "copies": 2,
     "files": [
@@ -140,27 +133,6 @@
       "ui/lib/term/term-ask.mjs"
     ]
   },
-  "avatars": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/core-roster.mjs",
-      "ui/pages/m/boot.mjs"
-    ]
-  },
-  "bridge": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/startup-prefs.mjs",
-      "ui/pages/m/boot.mjs"
-    ]
-  },
-  "caps": {
-    "copies": 2,
-    "files": [
-      "ui/pages/m/m.js",
-      "ui/pages/panel/panel.js"
-    ]
-  },
   "clean": {
     "copies": 2,
     "files": [
@@ -173,20 +145,6 @@
     "files": [
       "ui/lib/account/cloud-invite.mjs",
       "ui/lib/mobile/mobile-known-peers.mjs"
-    ]
-  },
-  "conn": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/core-roster.mjs",
-      "ui/pages/m/boot.mjs"
-    ]
-  },
-  "core": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/core-roster.mjs",
-      "ui/pages/m/boot.mjs"
     ]
   },
   "countdownText": {
@@ -210,34 +168,6 @@
       "ui/lib/term/term-ask.mjs"
     ]
   },
-  "devPrefs": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/startup-prefs.mjs",
-      "ui/pages/m/boot.mjs"
-    ]
-  },
-  "dismissLocalNotice": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/core-roster.mjs",
-      "ui/pages/m/boot.mjs"
-    ]
-  },
-  "dismissNotSaved": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/core-roster.mjs",
-      "ui/pages/m/boot.mjs"
-    ]
-  },
-  "dismissReloginBar": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/core-roster.mjs",
-      "ui/pages/m/boot.mjs"
-    ]
-  },
   "errorText": {
     "copies": 6,
     "files": [
@@ -247,27 +177,6 @@
       "ui/lib/notice/perm-ask.mjs",
       "ui/lib/notice/secret-ask.mjs",
       "ui/lib/term/term-ask.mjs"
-    ]
-  },
-  "friends": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/core-roster.mjs",
-      "ui/pages/m/boot.mjs"
-    ]
-  },
-  "goLogin": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/core-roster.mjs",
-      "ui/pages/m/boot.mjs"
-    ]
-  },
-  "info": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/startup-prefs.mjs",
-      "ui/pages/m/boot.mjs"
     ]
   },
   "isCollapsed": {
@@ -284,67 +193,11 @@
       "ui/lib/roster/ctabs.mjs"
     ]
   },
-  "localDismiss": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/core-roster.mjs",
-      "ui/pages/m/boot.mjs"
-    ]
-  },
-  "localNotices": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/core-roster.mjs",
-      "ui/pages/m/boot.mjs"
-    ]
-  },
-  "loginNote": {
-    "copies": 2,
-    "files": [
-      "ui/lib/call/head-tone.mjs",
-      "ui/pages/m/boot.mjs"
-    ]
-  },
-  "logs": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/core-roster.mjs",
-      "ui/pages/m/boot.mjs"
-    ]
-  },
-  "me": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/startup-prefs.mjs",
-      "ui/pages/m/boot.mjs"
-    ]
-  },
   "moreMenuItems": {
     "copies": 2,
     "files": [
       "ui/lib/chat/actionbar.mjs",
       "ui/lib/core/ui-kit.mjs"
-    ]
-  },
-  "nodeFacts": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/core-roster.mjs",
-      "ui/pages/m/boot.mjs"
-    ]
-  },
-  "nodeNames": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/core-roster.mjs",
-      "ui/pages/m/boot.mjs"
-    ]
-  },
-  "nodeOrder": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/core-roster.mjs",
-      "ui/pages/m/boot.mjs"
     ]
   },
   "normalizeList": {
@@ -370,32 +223,11 @@
       "ui/lib/settings/prefs.mjs"
     ]
   },
-  "photoApi": {
-    "copies": 2,
-    "files": [
-      "ui/lib/core/tauri.mjs",
-      "ui/pages/m/boot.mjs"
-    ]
-  },
-  "pushLog": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/core-roster.mjs",
-      "ui/pages/m/boot.mjs"
-    ]
-  },
   "refOf": {
     "copies": 2,
     "files": [
       "ui/lib/chat/msg-ref.mjs",
       "ui/lib/chat/session.mjs"
-    ]
-  },
-  "reloginBar": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/core-roster.mjs",
-      "ui/pages/m/boot.mjs"
     ]
   },
   "renameDevice": {
@@ -405,25 +237,11 @@
       "ui/pages/list/launch-state.mjs"
     ]
   },
-  "roomBells": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/core-roster.mjs",
-      "ui/pages/m/boot.mjs"
-    ]
-  },
   "toggleCollapsed": {
     "copies": 2,
     "files": [
       "ui/lib/roster/merge.mjs",
       "ui/lib/tasks/task-tree.mjs"
-    ]
-  },
-  "unnumberedList": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/core-roster.mjs",
-      "ui/pages/m/boot.mjs"
     ]
   },
   "usageView": {

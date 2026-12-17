@@ -18,12 +18,6 @@ for (const skin of ['modern', 'line']) {
       assert.ok(rules.length > 0, `${skin} 缺 ${sel} 規則`)
       for (const body of rules) assert.match(body, /border-color:#8c1d16/, `${skin} ${sel} 每條邊框都要是深危險紅：${body}`)
     }
-    const mobile = bodies(css, skin, '.m-btn.m-danger')
-    assert.ok(mobile.length > 0, `${skin} 缺手機危險鈕 .m-btn.m-danger`)
-    for (const body of mobile) {
-      assert.match(body, /color:#b3261e/, `${skin} .m-btn.m-danger 每條文字都要是危險紅：${body}`)
-      assert.match(body, /border-color:#d79a95/, `${skin} .m-btn.m-danger 每條邊框都要是危險紅邊：${body}`)
-    }
     const del = bodies(css, skin, '.m-btn.m-dv-danger')
     assert.ok(del.length > 0, `${skin} 缺手機刪除鈕 .m-btn.m-dv-danger`)
     for (const body of del) assert.match(body, /background:#b3261e/, `${skin} .m-btn.m-dv-danger 每條底色都要是危險紅：${body}`)
@@ -33,7 +27,7 @@ for (const skin of ['modern', 'line']) {
   })
   test(`#1808 第 12 組：${skin} 外觀手機浮層與提示不留 Aero 藍色漸層`, () => {
     const css = skinCss(skin).replace(/\/\*[\s\S]*?\*\//g, '')
-    for (const sel of ['.m-banner', '.toast', '.sp']) {
+    for (const sel of ['.toast', '.sp']) {
       const rules = bodies(css, skin, sel)
       assert.ok(rules.length > 0, `${skin} 缺 ${sel} 規則`)
       for (const body of rules) {

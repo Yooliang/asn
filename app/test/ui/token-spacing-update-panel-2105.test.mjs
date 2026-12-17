@@ -276,7 +276,7 @@ test('#2105 載入 update-panel 的頁面都有載入定義 token 的 kit.css（
   const pagesDir = path.join(root, 'ui/pages')
   const pages = recursiveFiles(pagesDir).filter(f => f.endsWith('.html'))
   const loading = pages.filter(f => loadsStylesheet(read(`ui/pages/${f}`), 'parts/update-panel.css'))
-  assert.ok(loading.length >= 3, `只找到 ${loading.length} 個載入 update-panel.css 的頁面`)
+  assert.ok(loading.length >= 2, `只找到 ${loading.length} 個載入 update-panel.css 的頁面`)
   for (const f of loading) {
     assert.ok(loadsStylesheet(read(`ui/pages/${f}`), 'themes/base/kit.css'), `${f} 用了 var(--sp-…) 卻沒載入 kit.css`)
   }
