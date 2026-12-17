@@ -73,7 +73,7 @@ test('關閉內頁（關閉鈕、返回鍵退到頭）都回到內頁底下的�
 
 test('雲端金鑰在畫面上時 30 分鐘才收起（呼叫端給 keep）', () => {
   const h = harness('me')
-  h.r.openPage(settingPage('cloud'))
+  h.r.openPage(settingPage('notify'))
   h.r.goTab('list'); h.flush()
   h.clock.t += FOURTH_KEEP_MS + 1000
   assert.equal(h.r.check(CLOUD_KEEP), false); assert.ok(h.st.fourth)

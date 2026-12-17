@@ -149,7 +149,7 @@ export function main(argv = process.argv.slice(2), env = process.env, {
   const onRef = (t, ref) => { try { run(['merge-base', '--is-ancestor', `${t}^{commit}`, ref]); return true } catch { return false } }
   const mainHits = new Map()
   const onMain = t => { if (!mainHits.has(t)) mainHits.set(t, onRef(t, 'origin/main')); return mainHits.get(t) }
-  const lineOf = t => (onMain(t) ? null : lineProblems(a => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }), t))
+  const lineOf = t => (onMain(t) ? null : lineProblems(a => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }), t, { version: t.slice(prefix.length) }))
   const git = { isAncestorOfMain: t => tagOnAcceptedRef(t, ref => (ref === 'origin/main' ? onMain(t) : onRef(t, ref))), parentOfTag: parentOf, lineOf }
   const r = checkTag({ tag, files, git, prefix, gh, repo: env.GITHUB_REPOSITORY || DEFAULT_REPO })
   if (!r.ok) {

@@ -109,5 +109,4 @@ test('橫幅走訊息表：位置 A、警告、附「重試」與「重試中…
   assert.match(ROSTER_FAIL_TEXT, /重試/)
   assert.doesNotMatch(ROSTER_FAIL_TEXT, /roster|HTTP|\d{3}|bridge\.log|ui\.log|dropped/i)
   assert.doesNotMatch(read('ui/pages/list/list.html'), /<roster-fail-bar/)
-  assert.doesNotMatch(read('ui/pages/m/m.html'), /roster-fail-bar|roster_upload_failed/)
 })

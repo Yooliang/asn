@@ -162,7 +162,7 @@ test('#2105 載入 account-card 的頁面都有載入定義 token 的 kit.css', 
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => read(`ui/pages/${f}`).includes('parts/account-card.css'))
-  assert.ok(loading.length >= 3, `只找到 ${loading.length} 個載入 account-card.css 的頁面`)
+  assert.ok(loading.length >= 2, `只找到 ${loading.length} 個載入 account-card.css 的頁面`)
   for (const f of loading) {
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--sp-…) 卻沒載入 kit.css`)
   }

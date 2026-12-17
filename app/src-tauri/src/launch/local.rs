@@ -38,8 +38,10 @@ pub fn partner_launch_local(_node: &str, work_dir: &Path, data_dir: &Path, req: 
         if live.is_none() && super::awaiting::real_holds_name(&req.name, false) {
             return Err(super::awaiting::name_taken_msg(&req.name));
         }
+        if live.is_none() {
+            super::resume_name::ensure_open_not_claude_same(prof.engine.as_str(), &req.name)?;
+        }
         if let Some(mut out) = existing_partner_reply(live, || super::console::bring_partner_to_front(prof.engine.as_str(), &req.name)) {
-            // 對話框填了開場訊息：夥伴已經在跑，不會再收到開場訊息，明說沒送出
             if !req.first_message.trim().is_empty() {
                 out["initial_dropped"] = json!(true);
             }
