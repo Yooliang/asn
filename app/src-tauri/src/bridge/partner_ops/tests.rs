@@ -220,7 +220,7 @@ impl OpsEnv for FakeEnv {
     }
     fn handover_record(&self) -> Option<PathBuf> {
         Some(self.pi_home.with_file_name("remote-handovers.json"))
-    } fn handover_next_dir(&self) -> Option<PathBuf> { self.pi_home.parent().map(Path::to_path_buf) }
+    } fn handover_next_dir(&self) -> Option<PathBuf> { self.pi_home.parent().map(Path::to_path_buf) } fn known_names(&self) -> Option<crate::bridge::known::Known> { crate::bridge::known::Known::load_at(Some(&self.pi_home.with_file_name(crate::bridge::known::KNOWN_FILE))) }
     fn handoff_wait_ms(&self) -> u64 {
         self.wait_ms.load(Ordering::SeqCst)
     }
@@ -3452,7 +3452,7 @@ fn claude_的編號找不到紀錄_照舊一句() {
     assert_eq!(resume(&r, "離線夥伴", "aaaaaaaa-1111-4222-8333-444444444444").detail, NO_RECORD, "不是 pi 的編號就不提 pi");
 }
 
-mod owner_submit; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod lock_identity; mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216;
+mod owner_submit; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity;mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216;
 
 
 #[test]

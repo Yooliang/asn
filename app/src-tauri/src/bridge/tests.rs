@@ -2848,7 +2848,7 @@ mod respond_it;
 mod rooms_launch; mod headless_handoff_it;
 mod self_pull_it;
 mod elevated_it;
-mod awaiting_it;
+mod awaiting_it; mod wake_mode_4814;
 mod rename_it;
 mod name_gate_it;
 mod directory_snapshot_it;
