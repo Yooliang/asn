@@ -51,7 +51,7 @@ import {
   autoCheck, autostart, chatPins, closeTo, devPrefs, frame, info, meStore, notifyPrefs, savedMe, showNowPlaying, skin, trayOk
 } from './startup-prefs.mjs'
 import {
-  asnLastMap, asnMap, cloudOnline, conn, core, dims, friends,friendsAct, hub, launchUnseen, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, nodeFacts, nodeNames, nodeOrder, pane, rosterReady,
+  asnLastMap, asnMap, cloudOnline, conn, core, dims, friends,friendsAct, hub, launchUnseen, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, narrowSheetGate, nodeFacts, nodeNames, nodeOrder, pane, rosterReady,
   tabFriend, ui, win
 } from './core-roster.mjs'
 import {
@@ -126,6 +126,8 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       now: () => narrowSaveTab(chatTab.showing(), topOf(tab.value)),
       save: navTab => void patchWithFallback(meStore, { navTab }, { ...savedMe, navTab }).catch(e => console.warn('大分頁沒存起來', e)),
     })
+    narrowBack.useTabs({ top: () => topOf(tab.value), goHome: () => goTop('partners'), others: narrowSheetGate })
+    watch(() => [paneOnly.value, topOf(tab.value)], narrowBack.syncTab, { immediate: true })
     const fourthTick = setInterval(() => narrowFourth.check(), FOURTH_CHECK_MS)
     const fourthVisible = () => { if (document.visibilityState === 'visible') narrowFourth.check() }
     document.addEventListener('visibilitychange', fourthVisible)
