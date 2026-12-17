@@ -83,6 +83,7 @@ export function createCallSession({
   let pending = 0, awaiting = 0, chain = Promise.resolve()
   let speakFlag = false, guard = false, guardTimer = null, replyTimer = null, spoken = 0
   let seen = new Set()
+  let sinceAt = null
   let unsub = null
   let sentCalls = 0, closing = false   // sentCalls：這次通話已寄出幾封語音信（對方的結束記號只認這之後的回信）；closing：對方要掛斷，念完就結束
 
@@ -151,6 +152,7 @@ export function createCallSession({
     if (!state.active || !t0) return
     for (const m of entries ?? []) {
       if (m?.k !== 'them') continue
+      if (sinceAt !== null && Number.isFinite(m.t) && m.t < sinceAt) continue
       const key = logKey(m)
       if (seen.has(key)) continue
       seen.add(key)
@@ -197,6 +199,8 @@ export function createCallSession({
     activeSession = api
     Object.assign(state, { active: true, phase: 'starting', muted: false, seconds: 0, level: 0 })
     seen = new Set((entries ?? []).filter(m => m?.k === 'them').map(logKey))
+    sinceAt = Math.max(-Infinity, ...(entries ?? []).filter(m => m?.k === 'them' && Number.isFinite(m.t)).map(m => m.t))
+    if (sinceAt === -Infinity) sinceAt = null
     const fail = (msg, red = true) => { setNote(state, msg, red); state.active = false; state.phase = 'idle'; if (activeSession === api) activeSession = null; return false }
     let st
     try { st = await sttStatus() } catch (e) { return my === gen ? fail(e?.message || '語音功能沒有回應，請再試一次。') : false }
