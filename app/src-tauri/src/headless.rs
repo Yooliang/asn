@@ -295,7 +295,6 @@ fn run(o: RunOpts) -> i32 {
     }
 
     let launch = launch_env_for(&o, &work_dir);
-    // 看畫面與遠端打字（#2863）：有內建終端的模式才輪詢；自動回信沒有，名單上也照實回報不能看
     cfg.view_wake = view_wake_for(&o);
     cfg.view_gate = Some(view_gate_for(&o));
     cfg.perm_wake = perm_wake_for(&o);
@@ -340,7 +339,6 @@ fn run(o: RunOpts) -> i32 {
         }
         relay.set_bridge_running(false);
         running.stop();
-        // 引擎與收發室的子程序群組要收完才能離開（寬限後的 SIGKILL 由背景任務送）
         if !crate::bridge::orphans::wait_stopping(std::time::Duration::from_secs(8)).await {
             say("asn-bridge：有子程序在時限內沒有收完");
         }
@@ -408,7 +406,6 @@ fn start_perm(_relay: &Arc<crate::relay::Relay>, _work_dir: std::path::PathBuf, 
     None
 }
 
-/// 起看畫面輪詢。內建終端沒接上（拿不到收信鎖等）就不起
 fn start_view(relay: &Arc<crate::relay::Relay>, data_dir: std::path::PathBuf, node: String, url: Option<String>, wake: Arc<tokio::sync::Notify>) -> Option<crate::rt::JoinHandle<()>> {
     let log = Arc::new(crate::bridge::core::BridgeLog::new(Some(data_dir.join("bridge.log"))));
     let Some(terms) = crate::launch::term::global() else {

@@ -188,7 +188,6 @@ pub struct Config {
     pub respond: Option<String>,
     /// 無視窗版才給：這台現在能不能被看畫面（回 false 時名單回報的兩個遠端開關都報關）。電腦版是 None，照本機開關回報
     pub view_gate: Option<fn(&std::path::Path) -> bool>,
-    /// 無視窗版看畫面輪詢的叫醒鈴：後台敲這台的看畫面門鈴時叫它。沒有輪詢就是 None
     pub view_wake: Option<std::sync::Arc<tokio::sync::Notify>>,
     pub perm_wake: Option<std::sync::Arc<tokio::sync::Notify>>,
 }
