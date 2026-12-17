@@ -5,8 +5,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { malformedSelfVerifyLines, parseSelfVerifyLog, parseVerifyChecklist, tickableItems } from '../../../ci/self-verify.mjs'
+import { malformedSelfVerifyLines, parseSelfVerifyLog, parseSince, parseVerifyChecklist, tickableItems } from '../../../ci/self-verify.mjs'
 
+const SINCE = '2026-12-16T00:00:00Z'
+const T = '2026-12-16T11:29:22Z info [elog] '
 const CHECKLIST = [
   '- [ ] #3816 無頭版那台：先開一個停在確認畫面的夥伴再遠端開同名（應被擋），關掉第一個再開同名（應開得起來）',
   '- [ ] #4216 逾時後本人在終端按 Yes，外掛補寫回報時間是否一定在 Claude 寫完 settings.json 之後',
@@ -76,13 +78,13 @@ test('#4653 命令列：讀清單與 log 印出可勾項目；檔案讀不到就
   const checklist = path.join(dir, 'checklist.md')
   const log = path.join(dir, 'ui.log')
   fs.writeFileSync(checklist, CHECKLIST)
-  fs.writeFileSync(log, '[自驗 #3816] 遠端開同名 過\n')
+  fs.writeFileSync(log, `${T}[自驗 #3816] 遠端開同名 過\n`)
   try {
     const script = fileURLToPath(new URL('../../../ci/self-verify.mjs', import.meta.url))
-    const out = execFileSync(process.execPath, [script, checklist, log], { encoding: 'utf8' })
+    const out = execFileSync(process.execPath, [script, '--since', SINCE, checklist, log], { encoding: 'utf8' })
     assert.match(out, /可以自動勾掉 1 項/)
     assert.match(out, /- \[x\] #3816/)
-    const bad = spawnSync(process.execPath, [script, checklist, path.join(dir, 'no-such.log')], { encoding: 'utf8' })
+    const bad = spawnSync(process.execPath, [script, '--since', SINCE, checklist, path.join(dir, 'no-such.log')], { encoding: 'utf8' })
     assert.notEqual(bad.status, 0)
     assert.doesNotMatch(bad.stdout, /可以自動勾掉/)
     assert.match(bad.stderr, /讀不到檔案/)
@@ -166,23 +168,23 @@ test('#4653 命令列：log 一筆都解析不到或有格式錯的行就失敗�
   const empty = path.join(dir, 'empty.log')
   const malformed = path.join(dir, 'malformed.log')
   fs.writeFileSync(checklist, CHECKLIST)
-  fs.writeFileSync(first, '[自驗 #3816] 遠端開同名 過\n')
-  fs.writeFileSync(second, '[自驗 #3816] 遠端開同名 沒過\n')
+  fs.writeFileSync(first, `${T}[自驗 #3816] 遠端開同名 過\n`)
+  fs.writeFileSync(second, `${T}[自驗 #3816] 遠端開同名 沒過\n`)
   fs.writeFileSync(empty, '一般 log，沒有自驗紀錄\n')
-  fs.writeFileSync(malformed, '[自驗 #3816] 遠端開同名 成功\n[自驗 #3816] 遠端開同名 過\n')
+  fs.writeFileSync(malformed, `${T}[自驗 #3816] 遠端開同名 成功\n${T}[自驗 #3816] 遠端開同名 過\n`)
   try {
     const script = fileURLToPath(new URL('../../../ci/self-verify.mjs', import.meta.url))
-    const laterFails = spawnSync(process.execPath, [script, checklist, first, second], { encoding: 'utf8' })
+    const laterFails = spawnSync(process.execPath, [script, '--since', SINCE, checklist, first, second], { encoding: 'utf8' })
     assert.equal(laterFails.status, 0)
     assert.match(laterFails.stdout, /沒有可以自動勾掉的項目/)
-    const laterPasses = spawnSync(process.execPath, [script, checklist, second, first], { encoding: 'utf8' })
+    const laterPasses = spawnSync(process.execPath, [script, '--since', SINCE, checklist, second, first], { encoding: 'utf8' })
     assert.equal(laterPasses.status, 0)
     assert.match(laterPasses.stdout, /可以自動勾掉 1 項/)
-    const none = spawnSync(process.execPath, [script, checklist, empty], { encoding: 'utf8' })
+    const none = spawnSync(process.execPath, [script, '--since', SINCE, checklist, empty], { encoding: 'utf8' })
     assert.notEqual(none.status, 0)
     assert.doesNotMatch(none.stdout, /可以自動勾掉|沒有可以自動勾掉/)
     assert.match(none.stderr, /一筆自驗紀錄都解析不到/)
-    const bad = spawnSync(process.execPath, [script, checklist, malformed], { encoding: 'utf8' })
+    const bad = spawnSync(process.execPath, [script, '--since', SINCE, checklist, malformed], { encoding: 'utf8' })
     assert.notEqual(bad.status, 0)
     assert.doesNotMatch(bad.stdout, /可以自動勾掉/)
     assert.match(bad.stderr, /格式不對/)
@@ -211,14 +213,88 @@ test('#4653 缺項目文字算格式錯：空白三個以上或 tab 也不靜默
   const checklist = path.join(dir, 'checklist.md')
   const emptyItem = path.join(dir, 'empty-item.log')
   fs.writeFileSync(checklist, CHECKLIST)
-  fs.writeFileSync(emptyItem, '[自驗 #3816] 遠端開同名 過\n[自驗 #3816]   過\n')
+  fs.writeFileSync(emptyItem, `${T}[自驗 #3816] 遠端開同名 過\n${T}[自驗 #3816]   過\n`)
   try {
     const script = fileURLToPath(new URL('../../../ci/self-verify.mjs', import.meta.url))
-    const run = spawnSync(process.execPath, [script, checklist, emptyItem], { encoding: 'utf8' })
+    const run = spawnSync(process.execPath, [script, '--since', SINCE, checklist, emptyItem], { encoding: 'utf8' })
     assert.notEqual(run.status, 0)
     assert.doesNotMatch(run.stdout, /可以自動勾掉|沒有可以自動勾掉/)
     assert.match(run.stderr, /格式不對/)
     assert.match(run.stderr, /\[自驗 #3816\] {3}過/)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('#4653 起算時間：早於起算時間與沒有時間的自驗行不算，起算時間當下與之後的才算', () => {
+  const since = parseSince('2026-12-16T12:00:00Z')
+  assert.equal(since, Date.parse('2026-12-16T12:00:00Z'))
+  const line = at => `${at} [自驗 #3816] 遠端開同名 過`
+  const log = [
+    line('2026-12-16T11:59:59Z info'),
+    line('1765886399999'),
+    line('2026-12-16T12:00:00Z info'),
+    '[自驗 #4216] 補寫回報時間 過',
+  ].join('\n')
+  assert.equal(parseSelfVerifyLog(log).length, 4)
+  assert.deepEqual(parseSelfVerifyLog(log, since).map(e => e.issue), [3816])
+  assert.deepEqual(tickableItems(CHECKLIST, log, since).map(r => r.issue), [3816])
+  const old = [line('2026-12-16T11:59:59Z info'), line('1765886399999')].join('\n')
+  assert.deepEqual(tickableItems(CHECKLIST, old, since), [])
+  assert.deepEqual(tickableItems(CHECKLIST, '[自驗 #3816] 遠端開同名 過', since), [])
+})
+
+test('#4653 起算時間：舊版留下的「過」不能蓋掉新版的結果，也不能讓新版沒寫的項目被勾', () => {
+  const since = parseSince('2026-12-16T12:00:00Z')
+  const oldPass = '2026-12-16T10:00:00Z info [elog] [自驗 #3816] 遠端開同名 過'
+  const newFail = '2026-12-16T13:00:00Z info [elog] [自驗 #3816] 遠端開同名 沒過'
+  assert.deepEqual(tickableItems(CHECKLIST, `${oldPass}\n${newFail}`, since), [])
+  const newPass = '2026-12-16T13:00:00Z info [elog] [自驗 #3816] 遠端開同名 過'
+  const oldFail = '2026-12-16T10:00:00Z info [elog] [自驗 #3816] 遠端開同名 沒過'
+  assert.deepEqual(tickableItems(CHECKLIST, `${oldFail}\n${newPass}`, since).map(r => r.issue), [3816])
+  assert.deepEqual(tickableItems(CHECKLIST, `${oldPass}\n${newPass.replace('#3816', '#4216').replace('遠端開同名', '補寫回報時間')}`, since).map(r => r.issue), [4216])
+})
+
+test('#4653 起算時間：之前的格式錯行不擋，沒有時間的格式錯行照擋', () => {
+  const since = parseSince('2026-12-16T12:00:00Z')
+  const oldBad = '2026-12-16T10:00:00Z info [elog] [自驗 #3816] 遠端開同名 成功'
+  const undatedBad = '[自驗 #3816] 遠端開同名 成功'
+  assert.deepEqual(malformedSelfVerifyLines(oldBad, since), [])
+  assert.deepEqual(malformedSelfVerifyLines(undatedBad, since), [undatedBad])
+  assert.equal(malformedSelfVerifyLines(oldBad).length, 1)
+})
+
+test('#4653 起算時間的格式：要有日期、時間與時區，亂寫的不收', () => {
+  assert.equal(parseSince('2026-12-16T19:00:00+08:00'), Date.parse('2026-12-16T11:00:00Z'))
+  for (const bad of ['', undefined, 'yesterday', '2026-12-16', '2026-12-16T11:00:00', '1765886399999', '2026-13-45T11:00:00Z']) {
+    assert.equal(parseSince(bad), null, String(bad))
+  }
+})
+
+test('#4653 命令列：沒給或給錯起算時間就失敗、不印可勾；給了只勾起算時間之後的', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'self-verify-4653-'))
+  const checklist = path.join(dir, 'checklist.md')
+  const log = path.join(dir, 'bridge.log')
+  fs.writeFileSync(checklist, CHECKLIST)
+  fs.writeFileSync(log, '2026-12-16T10:00:00Z info [自驗 #3816] 遠端開同名 過\n')
+  try {
+    const script = fileURLToPath(new URL('../../../ci/self-verify.mjs', import.meta.url))
+    const run = args => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' })
+    for (const args of [[checklist, log], ['--since', checklist, log], ['--since', 'yesterday', checklist, log]]) {
+      const r = run(args)
+      assert.notEqual(r.status, 0, args.join(' '))
+      assert.doesNotMatch(r.stdout, /可以自動勾掉|沒有可以自動勾掉/)
+      assert.match(r.stderr, /--since/)
+    }
+    const before = run(['--since', '2026-12-16T12:00:00Z', checklist, log])
+    assert.notEqual(before.status, 0)
+    assert.doesNotMatch(before.stdout, /可以自動勾掉/)
+    assert.match(before.stderr, /一筆自驗紀錄都解析不到/)
+    const after = run(['--since', '2026-12-16T09:00:00Z', checklist, log])
+    assert.equal(after.status, 0)
+    assert.match(after.stdout, /可以自動勾掉 1 項/)
+    const placed = run([checklist, log, '--since', '2026-12-16T09:00:00Z'])
+    assert.equal(placed.status, 0)
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
