@@ -3,6 +3,7 @@
 import { createToolInstall } from '../../lib/launch/tool-install.mjs'
 import { hueOf, initial } from '../../lib/chat/text.mjs'
 import { errorText as knownError, normalizeView as knownView } from '../../lib/device/known-peers.mjs'
+import { asSettingsView, errorText as phoneKnownError, knownPeers } from '../../lib/mobile/mobile-known-peers.mjs'
 import { launchNoticeLogPath } from '../../lib/launch/auto-resume.mjs'
 import { plainMessage, rawMessage } from '../../lib/notice/plain-errors.mjs'
 import {
@@ -71,8 +72,15 @@ export const known = reactive({ peers: [], forgotten: [], busy: false, error: ''
 async function loadOwnFp() {
   try { known.ownFp = String(await knownDeviceApi.ownFingerprint() ?? '').slice(0, 16) } catch (e) { console.info('[ASN] 這台的指紋讀不到', String(e?.message ?? e)) }
 }
+async function refreshPhoneKnown() {
+  try {
+    let forgotten = []
+    const peers = await knownPeers.list(f => { forgotten = f })
+    Object.assign(known, asSettingsView(peers, forgotten), { shown: true, listError: '', error: known.error === known.listError ? '' : known.error })
+  } catch (e) { console.info('[ASN] 認得的電腦讀不到', String(e?.message ?? e)); known.error = known.listError = phoneKnownError(e); known.shown = true }
+}
 export async function refreshKnown() {
-  if (isPhone) return
+  if (isPhone) return refreshPhoneKnown()
   void loadOwnFp()
   try {
     const view = knownView(await knownDeviceApi.list())
@@ -112,11 +120,11 @@ export async function renameDevice(node, name) {
 }
 export async function forgetKnown(node) {
   known.busy = true
-  try { await knownDeviceApi.forget(node); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 忘記這台失敗', String(e?.message ?? e)); known.error = knownError(e) } finally { known.busy = false }
+  try { if (isPhone) await knownPeers.forget(node); else await knownDeviceApi.forget(node); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 忘記這台失敗', String(e?.message ?? e)); known.error = (isPhone ? phoneKnownError : knownError)(e) } finally { known.busy = false }
 }
 export async function restoreKnown(node) {
   known.busy = true
-  try { await knownDeviceApi.restore(node); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 重新記住沒成功', String(e?.message ?? e)); known.error = knownError(e) } finally { known.busy = false }
+  try { if (isPhone) await knownPeers.restore(node); else await knownDeviceApi.restore(node); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 重新記住沒成功', String(e?.message ?? e)); known.error = (isPhone ? phoneKnownError : knownError)(e) } finally { known.busy = false }
 }
 export async function openLaunchLogFolder() {
   try { await logViewApi.openMachineLogDir() } catch (e) { console.info('[ASN] 開啟記錄資料夾', e.message) }
