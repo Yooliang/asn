@@ -260,8 +260,8 @@ fn _4973_藏著的夥伴視窗只叫出一次_終端服務裡與看得見的不�
         true
     };
     let mut tried = Default::default();
-    reveal_stranded(&windows, &snap, &mut tried, &show);
-    reveal_stranded(&windows, &snap, &mut tried, &show);
+    reveal_stranded(&windows, &[], &snap, &mut tried, &show);
+    reveal_stranded(&windows, &[], &snap, &mut tried, &show);
     assert_eq!(*shown.borrow(), vec![10]);
 }
 
@@ -269,5 +269,58 @@ fn _4973_藏著的夥伴視窗只叫出一次_終端服務裡與看得見的不�
 fn _4973_收發室每輪名單都會叫出藏著的視窗() {
     let src = include_str!("../../bridge/core/roster_upload.rs").replace("\r\n", "\n");
     let after = src.split("roster::apply_hidden(&mut self.roster, &snap);").nth(1).expect("名單先標 hidden");
-    assert!(after.contains("console::reveal_stranded_windows(&self.roster, &snap);"), "標完 hidden 之後要叫出藏著的視窗");
+    assert!(after.contains("console::reveal_stranded_windows(&self.roster, &stranded, &snap);"), "標完 hidden 之後要叫出藏著的視窗");
+    assert!(src.contains("let stranded = crate::launch::console::stranded_partners(&table, &snap);"), "還沒上名單的也要從程序表認出來");
+}
+
+#[test]
+fn _5041_升級前就藏著_還沒上名單的原生主控台夥伴也會叫出一次() {
+    use crate::bridge::procscan::ProcInfo;
+    use crate::bridge::roster::Window;
+    use crate::launch::switch::Proc;
+    let cli = "C:\\Users\\a\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\claude-code\\cli.js";
+    let node = |pid: u32, ppid: u32, rest: &[&str]| ProcInfo {
+        pid,
+        ppid,
+        exe: "node.exe".into(),
+        cmdline: ["C:\\Program Files\\nodejs\\node.exe", cli].iter().chain(rest).map(|s| s.to_string()).collect(),
+        start_secs: None,
+        light: false,
+    };
+    let table = vec![
+        node(41, 40, &["-n", "卡在信任提示"]),
+        node(51, 50, &["-p", "-n", "背景跑的"]),
+        node(61, 60, &[]),
+        node(71, 70, &["--name=服務裡"]),
+        node(81, 80, &["-n", "看得見"]),
+        node(91, 90, &["-n", "已上名單"]),
+        ProcInfo { pid: 101, ppid: 100, exe: "codex.exe".into(), cmdline: vec!["codex.exe".into()], start_secs: None, light: false },
+        node(111, 110, &["mcp", "serve", "-n", "子指令"]),
+        node(122, 121, &["-n", "走 claude.cmd"]),
+        ProcInfo { pid: 131, ppid: 130, exe: "claude.exe".into(), cmdline: ["C:\\Users\\a\\.local\\bin\\claude.exe", "-n", "原生安裝"].map(String::from).to_vec(), start_secs: None, light: false },
+    ];
+    let mut procs: Vec<Proc> = table.iter().flat_map(|p| [Proc { pid: p.ppid, ppid: 1, name: "powershell.exe".into() }, Proc { pid: p.pid, ppid: p.ppid, name: p.exe.to_lowercase() }]).collect();
+    procs.retain(|p| p.pid != 121);
+    procs.extend([Proc { pid: 120, ppid: 1, name: "powershell.exe".into() }, Proc { pid: 121, ppid: 120, name: "cmd.exe".into() }]);
+    let snap = WindowSnapshot {
+        console: [40, 50, 60, 70, 90, 100, 110, 120, 130].map(|p| (p, false)).into_iter().chain([(80, true)]).collect(),
+        mux_views: vec![("服務裡".into(), false)],
+        procs,
+        own: 9999,
+        ..Default::default()
+    };
+    let stranded = stranded_partners(&table, &snap);
+    let names = ["卡在信任提示", "已上名單", "走 claude.cmd", "原生安裝"];
+    assert_eq!(stranded, names.iter().zip([41, 91, 122, 131]).map(|(n, p)| (n.to_string(), p)).collect::<Vec<_>>());
+    let mut windows = [Window::claude("已上名單", None, "", 91, 0, None)];
+    crate::bridge::roster::apply_hidden(&mut windows, &snap);
+    let shown = std::cell::RefCell::new(Vec::new());
+    let show = |pid| {
+        shown.borrow_mut().push(pid);
+        true
+    };
+    let mut tried = Default::default();
+    reveal_stranded(&windows, &stranded, &snap, &mut tried, &show);
+    reveal_stranded(&windows, &stranded, &snap, &mut tried, &show);
+    assert_eq!(*shown.borrow(), vec![91, 41, 122, 131]);
 }
