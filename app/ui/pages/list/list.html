@@ -524,7 +524,7 @@
       <p class="partner-hint partner-fgonly" v-if="partnerFgOnly">pi 只能開在前台；開好後約一分鐘內會出現在名單上，可以收信、回信。</p>
       <label>第一句話（選填）<textarea class="set-area" rows="2" v-model="partnerDlg.firstMessage" maxlength="4000" aria-label="第一句話"></textarea></label>
       </div>
-      <p class="partner-err" v-if="partnerDlg.error" role="alert">{{ partnerDlg.error }}</p>
+      <asn-status v-if="partnerDlg.error" kind="fail" :text="partnerDlg.error"></asn-status>
       <div class="partner-actions" v-if="partnerDlg.progress">
         <button v-for="a in partnerActions" :key="a" class="aero-btn" type="button" :class="{ primary: a === 'chat' || a === 'retry' || a === 'roster' || a === 'view' }" @click="partnerAct(a)">{{ LAUNCH_ACTION_TEXT[a] }}</button>
       </div>

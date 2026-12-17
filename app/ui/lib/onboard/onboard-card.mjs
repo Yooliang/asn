@@ -1,11 +1,8 @@
-// 首次登入引導的畫面元件（電腦版 onboard.html 與手機版 m.html 共用）。邏輯在 onboard.mjs；這裡只管填寫與逐步前進。
-// 每一步按下一步時就存（帳號名稱走後台、設備名稱走本機改名），最後一步完成才呼叫 done（由外面設旗標、進名單）。
-// 這個檔在 node 也要能載入（測試），所以 Vue 只在 setup 裡取用。
 import { STEP_ACCOUNT, STEP_DEVICE, TEXT, checkName, stepLabel } from './onboard.mjs'
-import { AsnButton } from '../core/ui-kit.mjs'
+import { AsnButton, AsnNote } from '../core/ui-kit.mjs'
 
 export const OnboardCard = {
-  components: { AsnButton },
+  components: { AsnButton, AsnNote },
   props: {
     steps: { type: Array, required: true },
     deviceDefault: { type: String, default: '' },
@@ -47,7 +44,7 @@ export const OnboardCard = {
         <input v-else class="set-input" v-model="deviceText" maxlength="40" autocomplete="off" enterkeyhint="done" :disabled="busy" aria-label="設備名稱">
       </label>
       <p class="login-sub onboard-hint">{{ hint }}</p>
-      <p class="login-sub onboard-note" v-if="note" role="status">{{ note }}</p>
+      <asn-note v-if="note">{{ note }}</asn-note>
       <p class="login-err" v-if="error" role="alert">{{ error }}</p>
       <asn-button type="submit" level="primary" :disabled="busy">{{ busy ? TEXT.saving : (last ? TEXT.done : TEXT.next) }}</asn-button>
       <p class="login-note" v-if="last">{{ TEXT.settingsNote }}</p>
