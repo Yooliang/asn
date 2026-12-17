@@ -1,5 +1,3 @@
-// list.js 的「分頁、廣告、終端對話、接手、權限」（#2479 清債，只搬不改）：原本在 list.js 第 1466～1758 行。
-// 不 import list.js（互相 import 載入會卡住）；前面的段落由各檔 import 進來，後面的段落與主檔再從這裡 import。
 import { ADS, normalizeTab, pickAds } from '../../lib/roster/tabs.mjs'
 import { pageTabs, rosterPick } from '../../lib/roster/dims.mjs'
 import { closeChatTab, openChatTab } from '../../lib/roster/ctabs.mjs'
@@ -180,9 +178,7 @@ export function partnerAct(a) {
   if (a === 'chat' && id && core.friends.get(id)) void openChat(id)
 }
 
-// 設定頁改「分頁依」：分組若撞到自動換成剩下兩個裡的第一個
 export const setTabDim = v => Object.assign(dims, rosterPick(dims, 'tabDim', v))
-// 這台設備的名字（#1388）：後台的設備名，和別台看到的同一個；名單還沒讀到就先用視窗名
 export const selfDeviceName = computed(() => deviceNameOf(info.node, { nodeNames: nodeNames.value, friends: friends.value, fallback: info.window_name }) || info.window_name)
 export const pages = computed(() => pageTabs(friendsAct.value, dims.tabDim, { selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, cloudOnline: cloudOnline.value }))
 
