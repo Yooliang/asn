@@ -77,6 +77,7 @@ enum Disk {
 
 #[derive(Default, Debug)]
 pub struct Known {
+    modes: crate::key_tables::SessionIdTable<modes::Mode>,
     disk: Disk,
     rows: HashMap<PartnerId, Row>,
     dirty: bool,
@@ -128,6 +129,7 @@ impl Known {
             }
         }
         k.boot_ms = v.get("boot_ms").and_then(Value::as_u64);
+        k.load_modes(&v, now);
         k.archived = v
             .get("archived")
             .and_then(Value::as_array)
@@ -152,6 +154,7 @@ impl Known {
     fn absorb(&mut self, old: Known) {
         self.disk = old.disk;
         self.boot_ms = self.boot_ms.or(old.boot_ms);
+        self.absorb_modes(old.modes);
         for id in old.archived {
             if !self.rows.contains_key(&id) {
                 self.archived.insert(id);
@@ -346,6 +349,7 @@ impl Known {
             })
             .collect();
         let mut body = json!({ "version": VERSION, "partners": partners });
+        self.write_modes(&mut body, now);
         if let Some(b) = self.boot_ms {
             body["boot_ms"] = json!(b);
         }
@@ -428,6 +432,7 @@ pub(crate) fn test_id(tag: &str) -> PartnerId {
 }
 
 mod alias;
+mod modes;
 #[cfg(test)]
 mod alias_tests;
 #[cfg(test)]
