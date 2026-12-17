@@ -8,7 +8,8 @@ import { diffProblems } from './diff_check.mjs'
 import { checkRollupProblems, tagPlan, tagSplitProblem } from './release_auto.mjs'
 import { STOP_LABEL } from './release_gate.mjs'
 import { TAG_VERSION_RE } from './release_line.mjs'
-import { COMMIT_PATHS, FILES, writeVersions } from './release-tag.mjs'
+import { COMMIT_PATHS, FILES, SKIPPED_NOTE, writeVersions } from './release-tag.mjs'
+import { findLineStart } from './line_check.mjs'
 import { DEFAULT_REPO } from './tag_check.mjs'
 
 export const syncBranchOf = version => `release/sync-${version}`
@@ -54,9 +55,31 @@ function missingSections(run, { version, sha, main }) {
   return missing
 }
 
+const SECTION_AT = /^(?=## )/m
+const sectionVersion = text => /^## (\d+\.\d+\.\d+)（/.exec(text)?.[1] ?? null
+const sectionsOf = text => new Map(text.split(SECTION_AT).map(sec => [sectionVersion(sec), sec]).filter(([v]) => v))
+const isSkippedSection = (sec, version) => sec.trimEnd().split(/\r?\n/).length === 2 && sec.split(/\r?\n/)[1] === `- ${SKIPPED_NOTE(version)}`
+const sameSection = (a, b) => a.trimEnd() === b.trimEnd()
+
+export function syncedChangelog(run, todo, mainText) {
+  const { version, sha } = todo
+  let text = missingSections(run, todo).reduce((acc, e) => addChangelogSection(acc, { version: e.version, date: e.date, notes: e.lines.join('\n') }), mainText)
+  const tag = sectionsOf(run(['show', `${sha}:${FILES.changelog}`]))
+  const start = findLineStart(run, sha).start
+  const origin = start ? sectionsOf(run(['show', `${start}:${FILES.changelog}`])) : new Map()
+  for (const [v, tagSec] of tag) {
+    if (compareVersions(v, version) >= 0 || !isSkippedSection(tagSec, version)) continue
+    const mainSec = sectionsOf(text).get(v)
+    if (!mainSec || sameSection(mainSec, tagSec) || !origin.has(v)) continue
+    if (!sameSection(mainSec, origin.get(v))) throw new Error(`主線上 ${v} 的更新說明在發版線開出之後被人改過，和標籤上的也不一樣，沒有蓋掉，要人處理`)
+    const fresh = tagSec.trimEnd() + mainSec.slice(mainSec.trimEnd().length)
+    text = text.split(SECTION_AT).map(sec => (sectionVersion(sec) === v ? fresh : sec)).join('')
+  }
+  return text
+}
+
 function writeMergeBack({ run, workDir, todo }) {
   const { version } = todo
-  const missing = missingSections(run, todo)
   const tree = path.join(workDir, 'sync')
   const branch = syncBranchOf(version)
   run(['worktree', 'add', '--quiet', '--detach', tree, 'origin/main'])
@@ -64,7 +87,7 @@ function writeMergeBack({ run, workDir, todo }) {
     const at = rel => path.join(tree, rel)
     const texts = Object.fromEntries(Object.entries(FILES).map(([key, rel]) => [key, fs.readFileSync(at(rel), 'utf8')]))
     const next = writeVersions(texts, version)
-    next.changelog = missing.reduce((text, e) => addChangelogSection(text, { version: e.version, date: e.date, notes: e.lines.join('\n') }), texts.changelog)
+    next.changelog = syncedChangelog(run, todo, texts.changelog)
     for (const [key, rel] of Object.entries(FILES)) fs.writeFileSync(at(rel), next[key])
     run(['-C', tree, 'add', '--', ...COMMIT_PATHS])
     run(['-C', tree, 'commit', '--quiet', '-m', syncTitleOf(version)])
@@ -74,7 +97,7 @@ function writeMergeBack({ run, workDir, todo }) {
   }
 }
 
-function syncPrProblems(pr, { version, versions, authors, patch }) {
+function syncPrProblems(pr, { version, authors, patch, expected, got }) {
   const problems = []
   if (pr.isDraft) problems.push('PR 是草稿')
   if (pr.isCrossRepository !== false) problems.push('PR 不是從這個倉庫自己的分支開的')
@@ -83,7 +106,8 @@ function syncPrProblems(pr, { version, versions, authors, patch }) {
   if ((pr.labels ?? []).some(l => (l?.name ?? l) === STOP_LABEL)) problems.push(`掛了「${STOP_LABEL}」`)
   const stray = (pr.files ?? []).map(f => f?.path ?? f).filter(f => !COMMIT_PATHS.includes(f))
   if (stray.length) problems.push(`改到版本檔與更新說明以外的檔（${stray.slice(0, 3).join('、')}）`)
-  problems.push(...diffProblems(patch, version, versions))
+  problems.push(...diffProblems(patch, version).filter(p => !p.startsWith(FILES.changelog)))
+  if (got !== expected) problems.push('更新說明和標籤上的不一致（版號段落或「沒有上架」的改寫對不上）')
   problems.push(...checkRollupProblems(pr.statusCheckRollup))
   if (pr.mergeable !== 'MERGEABLE') problems.push('GitHub 還不能合併')
   return problems
@@ -148,8 +172,8 @@ export function mergeBackOnce({ git, gh, log, authors, dryRun = false, tmpRoot =
       const notice = times % REDO_NOTICE_EVERY === 0 ? { notice: `版號合回的 PR #${number} 已照最新主線重做 ${times} 次，每次檢查還沒跑完主線又往前，還沒合進去，要人看一下（例如先停一下合併包，讓它合進去）` } : {}
       return { status: 'redone', version, number: open.number, text: `版號合回的 PR #${number} 落後主線，已照最新主線重做，等檢查全綠再合`, ...notice }
     }
-    const versions = missingSections(run, todo).map(e => e.version)
-    const problems = syncPrProblems(pr, { version, versions, authors, patch: ask(`讀 #${number} 的差異`, ['pr', 'diff', number, '--repo', DEFAULT_REPO]) })
+    const expected = syncedChangelog(run, todo, run(['show', `origin/main:${FILES.changelog}`]))
+    const problems = syncPrProblems(pr, { version, authors, expected, got: run(['show', `${pr.headRefOid}:${FILES.changelog}`]), patch: ask(`讀 #${number} 的差異`, ['pr', 'diff', number, '--repo', DEFAULT_REPO]) })
     if (problems.length) return { status: 'waiting', version, number: open.number, text: `版號合回的 PR #${number} 還不能合併：${problems.join('；')}` }
     if (dryRun) return { status: 'would-merge', version, number: open.number, text: `版號合回的 PR #${number} 條件都齊了（只報告）` }
     ask(`合併 #${number}`, ['pr', 'merge', number, '--repo', DEFAULT_REPO, '--merge', '--match-head-commit', pr.headRefOid])
