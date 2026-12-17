@@ -61,7 +61,7 @@ const NO_PROFILE: &str = "這台電腦的啟動設定裡沒有可用的 Claude�
 const NO_PROGRAM: &str = "找不到啟動 Claude 要用的程式，重開一定會失敗，原本的視窗沒有關閉。請到這台的 設定 → 啟動設定 確認 Claude 的位置";
 const SECOND_WINDOW: &str = "這段對話還有另一個視窗開著，原本的視窗沒有關閉。請先關掉另一個再接手";
 const FLAGS_WITHOUT_VALUE: [&str; 5] = ["--dangerously-skip-permissions", "--verbose", "--continue", "-c", "--fork-session"];
-const FLAGS_WITH_ONE_VALUE: [&str; 11] = ["--resume", "-r", "--model", "--permission-mode", "--settings", "--session-id", "-n", "--name", "--effort", "--append-system-prompt", "--system-prompt"];
+const OTHER_VALUE_FLAGS: [&str; 7] = ["--resume", "-r", "--permission-mode", "--settings", "--effort", "--append-system-prompt", "--system-prompt"];
 
 fn unsupported(os: &str) -> Option<&'static str> {
     (os != "windows" && os != "linux").then_some(NOT_ON_THIS_SYSTEM)
@@ -81,7 +81,7 @@ fn without_first_prompt(args: &[String]) -> Vec<String> {
         let after_flag = i == 0
             || FLAGS_WITHOUT_VALUE.contains(&rest[i - 1].as_str())
             || (rest[i - 1].starts_with("--") && rest[i - 1].contains('='))
-            || (i >= 2 && FLAGS_WITH_ONE_VALUE.contains(&rest[i - 2].as_str()) && !rest[i - 1].starts_with('-'));
+            || (i >= 2 && switch::REPLACED_VALUE_FLAGS.iter().chain(&OTHER_VALUE_FLAGS).any(|f| *f == rest[i - 2]) && !rest[i - 1].starts_with('-'));
         if a == "--tmux" || a.starts_with("--worktree=") || (!a.starts_with('-') && after_flag) {
             i += 1;
             continue;

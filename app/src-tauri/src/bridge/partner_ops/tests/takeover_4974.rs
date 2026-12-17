@@ -268,7 +268,7 @@ fn _4974_命令列只寫_claude_而找不到_改用啟動設定的那一支() {
 
 #[test]
 fn _4974_開窗時帶的第一句話不再送一次() {
-    for tail in [vec!["把資料刪掉"], vec!["--verbose", "把資料刪掉"], vec!["--", "把資料刪掉"], vec!["--resume", SID, "把資料刪掉"], vec!["--worktree", "新分支"], vec!["--model", "opus", "把資料刪掉"], vec!["--model=opus", "把資料刪掉"], vec!["--permission-mode", "plan", "把資料刪掉"]] {
+    for tail in [vec!["把資料刪掉"], vec!["--verbose", "把資料刪掉"], vec!["--", "把資料刪掉"], vec!["--resume", SID, "把資料刪掉"], vec!["--worktree", "新分支"], vec!["--model", "opus", "把資料刪掉"], vec!["--model=opus", "把資料刪掉"], vec!["--permission-mode", "plan", "把資料刪掉"], vec!["-n", "舊名", "把資料刪掉"]] {
         let c = case();
         let args: Vec<String> = std::iter::once(c.bin.to_string_lossy().into_owned()).chain(tail.iter().map(|s| s.to_string())).collect();
         set_cmd(&c.r, &args);

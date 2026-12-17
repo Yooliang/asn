@@ -199,6 +199,8 @@ pub(crate) fn valid_model(m: &str) -> bool {
         && m.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '[' | ']' | '-' | '/'))
 }
 
+pub(crate) const REPLACED_VALUE_FLAGS: [&str; 4] = ["--model", "-n", "--name", "--session-id"];
+
 /// 照原參數重開用的新參數（含程式本身）：去掉舊的 --model／--resume／-r／--continue／-c／-n／--name／
 /// --session-id／--fork-session，在程式後面插入 `-n <名字> --resume <sessionId> --model <新模型>`；其餘參數原樣保留。
 /// 名字是空的就不加 -n（也不把舊的 -n 帶回來，因為舊的 -n 可能已被 /rename 改掉）。
@@ -260,7 +262,7 @@ fn rewrite_args_with(args: &[String], session: Option<(&str, &str)>, label: &str
             }
         }
         match a {
-            "--model" | "-n" | "--name" | "--session-id" => {
+            a if REPLACED_VALUE_FLAGS.contains(&a) => {
                 i += if i + 1 < rest.len() { 2 } else { 1 };
                 continue;
             }
