@@ -73,7 +73,7 @@ export const register: Register = (on, options) => {
     const text = blocks.map(b => (b.type === 'text' ? b.text : '')).join('\n')
     if (e.door === 'response') {
       const kept = await next(e)
-      if (e.message.type === 'assistant') await outbox.row(outboxIo($, cfg()), e.uuid, text)
+      if (e.message.type === 'assistant') void outbox.row(outboxIo($, cfg()), e.uuid, text)
       return kept
     }
     if (!queued && e.door !== 'prompt') return next(e)

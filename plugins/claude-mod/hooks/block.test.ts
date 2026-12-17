@@ -14,7 +14,7 @@ const mail = (id: string, from = OWNER) =>
 const block = (body: string, id?: string, fence = FENCE) => `${fence}asn${id ? ` ${id}` : ''}\n${body}\n${fence}`
 const sendArgv = (body: string, id?: string, to = OWNER) => [CLI, 'send', '--to', to, '--body', body, '--no-reply', ...(id ? ['--reply-to', id] : [])]
 
-type Opts = { sid?: string; store?: Record<string, unknown>; fail?: boolean; brokenStore?: boolean }
+type Opts = { hold?: Promise<unknown>; sid?: string; store?: Record<string, unknown>; fail?: boolean; brokenStore?: boolean }
 
 const rig = async ($: any, on: any, o: Opts = {}) => {
   const ran: string[][] = []
@@ -58,8 +58,9 @@ const rig = async ($: any, on: any, o: Opts = {}) => {
     rows.push(e.message.content.map((b: any) => b.text ?? '').join(''))
     return next(e)
   })
-  on('process.run', (_: unknown, e: { argv: string[] }) => {
+  on('process.run', async (_: unknown, e: { argv: string[] }) => {
     ran.push([...e.argv])
+    await o.hold
     return { value: { exitCode: state.fail ? 1 : 0, stdout: 'sent id=1\n', stderr: '' } } as never
   })
   on('tool.call', () => ({ result: 'ok' }))
@@ -69,7 +70,7 @@ const rig = async ($: any, on: any, o: Opts = {}) => {
 }
 
 let serial = 0
-const say = ($: any, text: string, uuid = `row-${++serial}`, extra: object = {}) =>
+const append = ($: any, text: string, uuid = `row-${++serial}`, extra: object = {}) =>
   $.session.append({
     message: { type: 'assistant', role: 'assistant', content: [{ type: 'text', text }] },
     door: 'response',
@@ -77,6 +78,13 @@ const say = ($: any, text: string, uuid = `row-${++serial}`, extra: object = {})
     uuid,
     ...extra,
   })
+const settle = () => new Promise(res => setTimeout(res, 20))
+const say = async ($: any, text: string, uuid?: string, extra?: object) => {
+  const out = await append($, text, uuid, extra)
+  await settle()
+  return out
+}
+
 const start = ($: any, text: string, turnId = 't1') => $.turn.start({ text, turnId })
 const stop = ($: any, background: unknown[] = [], crons: unknown[] = []) =>
   $.classic.Stop({ stop_hook_active: false, background_tasks: background, session_crons: crons } as never)
@@ -327,4 +335,18 @@ test('鍵盤打的字絕對不附，就算和手機傳的一模一樣', OPT, asy
 test('開窗提示寫明用 asn 區段回本人', () => {
   expect(startNotice('1.0.0')).toContain('```asn <信件編號>')
   expect(startNotice('1.0.0')).toContain('沒包的不寄')
+})
+
+test('寄信指令一直不回時，回答那一列照樣立刻放行，回了才算寄出', OPT, async ($, on) => {
+  let release = () => {}
+  const hold = new Promise<void>(resolve => { release = resolve })
+  const r = await rig($, on, { hold })
+  await start($, mail(A))
+  const state = await Promise.race([say($, block('做好了')).then(() => 'returned'), new Promise(res => setTimeout(() => res('still waiting'), 1000))])
+  expect([state, r.ran.length, r.rows.length]).toEqual(['returned', 1, 1])
+  release()
+  await stop($)
+  await done($)
+  expect(r.ran).toEqual([sendArgv('做好了', A)])
+  expect(r.reminders()).toEqual([])
 })
