@@ -14,7 +14,7 @@ const mail = (id: string, from = OWNER) =>
 const block = (body: string, id?: string, fence = FENCE) => `${fence}asn${id ? ` ${id}` : ''}\n${body}\n${fence}`
 const sendArgv = (body: string, id?: string, to = OWNER) => [CLI, 'send', '--to', to, '--body', body, '--no-reply', ...(id ? ['--reply-to', id] : [])]
 
-type Opts = { sid?: string; store?: Record<string, unknown>; fail?: boolean }
+type Opts = { sid?: string; store?: Record<string, unknown>; fail?: boolean; brokenStore?: boolean }
 
 const rig = async ($: any, on: any, o: Opts = {}) => {
   const ran: string[][] = []
@@ -23,7 +23,14 @@ const rig = async ($: any, on: any, o: Opts = {}) => {
   const rows: string[] = []
   const state: { control?: string; fail: boolean } = { fail: !!o.fail }
   const clock = mock.clock(on, { now: Date.now() })
-  mock.store(on, o.store)
+  if (o.brokenStore) {
+    on('store.get', () => {
+      throw new Error('鎖住了')
+    })
+    on('store.set', () => {
+      throw new Error('鎖住了')
+    })
+  } else mock.store(on, o.store)
   on('env.get', () => ({ value: 'C:/Users/u' }) as never)
   on('session.id', () => ({ value: o.sid ?? 's1' }) as never)
   on('fs.read', (_: unknown, e: { path: string }) => {
@@ -196,6 +203,15 @@ test('接回對話、壓縮重播舊回答：不在輪次中的列不寄，同�
   await say($, block('舊話', A), 'old-row')
   await $.session.append({ message: { type: 'assistant', role: 'assistant', content: [{ type: 'text', text: block('壓縮帶回來的') }] }, door: 'compaction', origin: { kind: 'engine' }, uuid: 'c-row' })
   expect(r.ran.length).toBe(1)
+})
+
+test('記寄過的列寫不進去：照樣寄，同一列仍只寄一次', OPT, async ($, on) => {
+  const r = await rig($, on, { brokenStore: true })
+  await start($, mail(A))
+  await say($, block('好了', A), 'same-row')
+  await say($, block('好了嗎', A), 'same-row')
+  expect(r.ran.length).toBe(1)
+  expect(r.logs.join('\n')).toContain('記下已寄區段失敗')
 })
 
 test('重開之後記得寄過的列：store 裡有的不重寄', { options: { asn_cli_path: CLI } }, async ($, on) => {
