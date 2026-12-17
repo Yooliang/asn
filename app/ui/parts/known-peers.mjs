@@ -75,7 +75,7 @@ export const AsnForgetConfirm = {
 
 export const AsnPeerVerify = {
   name: 'AsnPeerVerify',
-  components: { AsnButton },
+  components: { AsnButton, AsnNote, AsnStatus },
   props: {
     vp: { type: Object, required: true },
     title: { type: String, default: '' },
@@ -86,8 +86,8 @@ export const AsnPeerVerify = {
   template: `<div class="m-ops" v-if="vp.sheet && vp.cur && vp.ch" @click.self="$emit('sheet-close')">
       <section class="m-ops-panel" role="dialog" aria-modal="true" :aria-label="title">
         <h2 class="m-ops-h">{{ title }}</h2>
-        <p class="m-note m-peer-body">{{ body }}</p>
-        <p class="m-err" v-if="vp.error" role="alert">{{ vp.error }}</p>
+        <asn-note class="m-peer-body">{{ body }}</asn-note>
+        <asn-status kind="fail" v-if="vp.error" role="alert" :text="vp.error"></asn-status>
         <asn-button class="m-peer-opt m-btn-big" v-for="(o, i) in vp.ch.options" :key="i" :disabled="vp.busy" @click="$emit('choose', i)">{{ o }}</asn-button>
         <asn-button :disabled="vp.busy" @click="$emit('choose', -1)">{{ texts.noneOption }}</asn-button>
         <asn-button class="m-ops-cancel" :disabled="vp.busy" @click="$emit('sheet-close')">{{ texts.cancel }}</asn-button>

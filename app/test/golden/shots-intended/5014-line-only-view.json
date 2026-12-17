@@ -1,0 +1,15 @@
+{
+  "reason": "#5014：清新（LINE）外觀的窄版不再給「只看」下拉，搜尋框拉回整列寬。名單頁看得到時像素有差；設定、裝置、帳號等頁時名單頁在左邊畫面外（x 為負值），結構快照列到這個搜尋列，所以結構少 7 行、像素 0%。畫面是刻意改的，不是壞掉。",
+  "scenarios": [
+    "list-390-account-line",
+    "list-390-device-line",
+    "list-390-inner-line",
+    "list-390-plus-line",
+    "list-390-roster-line",
+    "list-390-settings-line",
+    "list-set-narrow-accounts-line",
+    "list-set-narrow-devices-line",
+    "m-set-accounts-line",
+    "m-set-devices-line"
+  ]
+}
