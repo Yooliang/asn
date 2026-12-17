@@ -144,16 +144,19 @@ export function fileCardMode({ desk = false, reveal = false, open = false, previ
 const FILE_HINTS = { preview: TEXT.filePreview, open: TEXT.fileOpen, reveal: TEXT.fileReveal, save: TEXT.fileSave }
 export const fileCardHint = o => FILE_HINTS[fileCardMode(o)]
 
-export const SHARE_NO_SUPPORT = '這支手機不能直接分享照片，請改按「儲存」。'
-export const SHARE_FILE_NO_SUPPORT = '這支手機不能直接分享這個檔案，請改按「儲存」。'
+export const SHARE_NO_SUPPORT = '這支手機不能直接分享照片。'
+export const SHARE_FAILED = '分享不出去，請再試一次。'
+export const SHARE_FILE_NO_SUPPORT = '這支手機不能直接分享這個檔案。'
 
-/**
- * 手機「分享」：把大圖交給系統的分享面板（用網頁的分享功能，不用外殼新增命令）。
- * fetchFull(id) 回 { data_url, mime }；人自己關掉分享面板不算錯；這支手機不支援就丟白話。
- */
-export async function sharePhoto({ fetchFull, id, name, nav = globalThis.navigator, toBlob = dataUrlBlob }) {
-  if (typeof nav?.share !== 'function') throw new Error(SHARE_NO_SUPPORT)
+export async function sharePhoto({ fetchFull, id, name, shell = null, nav = globalThis.navigator, toBlob = dataUrlBlob }) {
+  if (!shell && typeof nav?.share !== 'function') throw new Error(SHARE_NO_SUPPORT)
   const r = await fetchFull(id)
+  if (shell) {
+    const [head, base64 = ''] = String(r.data_url).split(',')
+    const out = await shell(name || 'photo.webp', /^data:([^;,]+)/.exec(head)?.[1] ?? r.mime ?? 'image/webp', base64)
+    if (!out?.ok) throw new Error(SHARE_FAILED)
+    return
+  }
   const blob = await toBlob(r.data_url)
   const file = new File([blob], name || 'photo.webp', { type: blob.type || r.mime || 'image/webp' })
   if (typeof nav.canShare === 'function' && !nav.canShare({ files: [file] })) throw new Error(file.type.startsWith('image/') ? SHARE_NO_SUPPORT : SHARE_FILE_NO_SUPPORT)
