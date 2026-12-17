@@ -286,7 +286,7 @@ impl PartnerOps {
         match found {
             Some(pid) => Ok(json!({ "ok": true, "newPid": pid, "sessionId": sid, "cwd": ready.plan.cwd.to_string_lossy(), "manual": ready.manual })),
             None => {
-                let base = "原本的 Claude 已經關掉了，新的已送出開啟，但一直沒看到它上線。先看 ASN 的終端裡有沒有它";
+                let base = "原本的 Claude 已經關掉了，新的已送出開啟，但一直沒看到它上線。先看 ASN 的終端裡有沒有它，沒有的話才貼下面這行";
                 let code = self.env.screen_code(&ready.partner);
                 let extra = crate::launch::stuck_notice::message_for(&DisplayName::new(&ready.plan.name), code);
                 Err(gone("verify", extra.map_or_else(|| base.to_string(), |m| format!("{base}。{m}"))))

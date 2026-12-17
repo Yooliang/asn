@@ -4,6 +4,7 @@ import { copyManualCommand } from '../launch/model-switch.mjs'
 import { hasCjk } from '../notice/plain-errors.mjs'
 import { partnerEngine } from './partner-ops.mjs'
 
+export const TAKEOVER_API = 'asn:takeover-api'
 export const TAKEOVER_LABEL = '接手'
 export const TAKEOVER_TIP = '關掉原本的視窗，在 ASN 終端接回同一段對話'
 export const TAKEOVER_NOTE = '移到 ASN 終端'
@@ -79,12 +80,13 @@ export const initialTakeover = () => ({ phase: 'checking', look: null, reason: '
 export const TakeoverDialog = {
   name: 'TakeoverDialog',
   components: { AsnDialog, AsnActions, AsnButton, AsnStatus },
-  props: { api: { type: Object, required: true }, partnerId: { type: String, required: true }, name: { type: String, default: '' } },
+  props: { api: { type: Object, default: null }, partnerId: { type: String, required: true }, name: { type: String, default: '' } },
   emits: ['close', 'done'],
   setup(props, { emit }) {
-    const { computed, reactive, onMounted } = globalThis.Vue
+    const { computed, inject, reactive, onMounted } = globalThis.Vue
+    const api = props.api ?? inject(TAKEOVER_API, null)
     const st = reactive(initialTakeover())
-    const flow = createTakeoverDialog({ api: props.api, partnerId: props.partnerId, state: st })
+    const flow = createTakeoverDialog({ api, partnerId: props.partnerId, state: st })
     const submit = async () => { if (await flow.submit()) emit('done', { partnerId: props.partnerId, text: TAKEOVER_TEXT.done(props.name) }) }
     const close = () => { if (st.phase !== 'busy') emit('close') }
     onMounted(() => void flow.check())

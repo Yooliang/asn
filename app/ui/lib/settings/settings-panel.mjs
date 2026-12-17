@@ -484,7 +484,6 @@ export const SettingsPanel = {
                 <small>重開機後會自動接回的名字；要接回請按「喚醒」，不在這裡停止。</small>
               </details>
               <asn-note v-if="st.taskMgr.wakeNote">{{ st.taskMgr.wakeNote }}</asn-note>
-              <takeover-dialog v-if="st.taskMgr.takeover" v-bind="st.taskMgr.takeover" @close="act('tm-cancel')"></takeover-dialog>
               <asn-dialog v-if="st.taskMgr.confirm" :title="st.taskMgr.confirm.title" @close="act('tm-cancel')">
                 <div class="tm-facts"><p v-for="l in st.taskMgr.confirm.lines" :key="l">{{ l }}</p></div>
                 <asn-note v-for="n in st.taskMgr.confirm.notes" :key="n">{{ n }}</asn-note>
@@ -647,6 +646,7 @@ export const SettingsPanel = {
       <template v-if="catKey === 'about'">
         <asn-about-panel :about="about" :version="st.version" :layout="aboutLayout" :show-log-viewer="aboutLogViewer" :log-msg="st.uiLogMsg" @open-link="url => act('open-link', url)" @open-update="act('open-update')" @open-guide="act('open-guide')" @open-log="act('open-ui-log')"></asn-about-panel>
       </template>
+      <takeover-dialog v-if="st.taskMgr && st.taskMgr.takeover" v-bind="st.taskMgr.takeover" @close="act('tm-cancel')"></takeover-dialog>
       <asn-forget-confirm v-if="forgetBox" :box="forgetBox" :cancel="KNOWN.forgetCancel" @yes="forget.yes" @no="forget.no"></asn-forget-confirm>
     </div>`,
 }

@@ -126,6 +126,8 @@ import { listScreen } from './list-screen.mjs'
 import { pageNetwork } from '../../shells/page-screen.mjs'
 import { PANE_TELL } from '../../lib/chat/chatpane/pane-bar.mjs'
 import { NOTICE_API } from '../../lib/settings/notice-prefs.mjs'
+import { TAKEOVER_API } from '../../lib/partner/takeover.mjs'
+import { taskManagerApi } from './ops-transport.mjs'
 import { createTermTell } from './term-tell.mjs'
 import {
   addLaunchCwd, addSuggestedCwd, cliStatus, cliStatusBusy, cliTools, closeLaunchNotice,
@@ -619,6 +621,7 @@ app.component('asn-page-head', AsnPageHead)
 app.component('asn-notice-list', AsnNoticeList)
 await loadAvatarStyle(currentAvatarStyle())
 app.provide(NOTICE_API, authApi)
+app.provide(TAKEOVER_API, taskManagerApi)
 app.provide(PANE_TELL, termTell.api)
 const root = app.mount('#app')
 

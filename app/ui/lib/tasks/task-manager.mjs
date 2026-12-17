@@ -317,6 +317,7 @@ export function createTaskManager(deps) {
   function open() {
     if (state.open) return
     state.open = true
+    state.takeover = null
     state.note = ''
     state.wakeNote = ''
     void refreshOps()
@@ -355,7 +356,7 @@ export function createTaskManager(deps) {
     return true
   }
 
-  const takeoverView = () => (state.takeover ? { ...state.takeover, api } : null)
+  const takeoverView = () => (state.takeover ? { ...state.takeover } : null)
 
   async function confirm() {
     const c = state.confirm

@@ -392,6 +392,7 @@ fn _4974_送出開啟但一直沒上線_講舊的已經關了並給接回指令(
     let v = run(&c);
     assert_eq!((v["ok"].as_bool(), v["stage"].as_str(), v["closed"].as_bool()), (Some(false), Some("verify"), Some(true)), "{v}");
     assert!(v["reason"].as_str().unwrap().contains("已經關掉了"), "{v}");
+    assert!(v["reason"].as_str().unwrap().contains("沒有的話才貼下面這行"), "{v}");
     assert_manual_resumes(&c, &v);
     assert!(!c.r.env.claim_opening(SID, &crate::bridge::alert_key::test_partner("下一位")), "新的可能只是開得慢，登記要留著，不然會開出第二扇");
 }

@@ -5,7 +5,7 @@ import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 import { ActionBar, barSlots, managePanelItems, moreMenuItems, partnerMenuItems } from '../../ui/lib/chat/actionbar.mjs'
 import { PartnerOpDialog } from '../../ui/lib/partner/partner-ops-ui.mjs'
-import { TAKEOVER_ELSEWHERE, TAKEOVER_NOTE, TAKEOVER_TEXT, TakeoverDialog, showTakeoverElsewhere } from '../../ui/lib/partner/takeover.mjs'
+import { TAKEOVER_API, TAKEOVER_ELSEWHERE, TAKEOVER_NOTE, TAKEOVER_TEXT, TakeoverDialog, showTakeoverElsewhere } from '../../ui/lib/partner/takeover.mjs'
 import { createTaskManager } from '../../ui/lib/tasks/task-manager.mjs'
 
 const PID = 'p_0123456789abcdef0123'
@@ -128,12 +128,12 @@ test('#4974 工作管理員：Claude 那一列的「納入管理」走接手，�
   assert.equal(tm.takeover(grok.key), false)
   assert.equal(tm.view().takeover, null)
   assert.equal(tm.takeover(claude.key), true)
-  assert.deepEqual(tm.view().takeover, { partnerId: PID, name: '小牧', api: a })
+  assert.deepEqual(tm.view().takeover, { partnerId: PID, name: '小牧' })
   tm.cancel()
   assert.equal(tm.view().takeover, null)
   const src = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8')
   assert.match(src('pages/list/list.js'), /case 'tm-adopt': if \(!taskMgr\.takeover\(String\(value \?\? ''\)\)\) void adoptLoad\(\)/)
-  assert.match(src('lib/settings/settings-panel.mjs'), /<takeover-dialog v-if="st\.taskMgr\.takeover"/)
+  assert.match(src('lib/settings/settings-panel.mjs'), /<takeover-dialog v-if="st\.taskMgr && st\.taskMgr\.takeover"/)
 })
 
 test('#4974 手機與別台：詳情裡「自己開的」Claude 放反灰的接手，寫請到那台電腦操作', async () => {
@@ -158,4 +158,27 @@ test('#4974 「更多」裡的接手帶一行「移到 ASN 終端」，失敗框
   assert.match(chat, /key: 'takeover'[^\n]*note: TAKEOVER_NOTE/)
   assert.equal(chat.split('<small class="ab-idle" v-else-if="it.note">{{ it.note }}</small>').length - 1, 2)
   assert.ok(!TAKEOVER_TEXT.manual.includes('已經關掉'))
+})
+
+test('#4974 工作管理員的快照經事件送到設定視窗後仍查得到能不能接手', async () => {
+  const rows = [{ kind: 'claude', name: '小牧', engine: 'claude', pid: 220, by_asn: false, partner_id: PID, status: 'idle', memory_bytes: 1, started_ms: 1, cwd: '', term_id: null, live: true }]
+  const tm = createTaskManager({ api: { taskManagerList: async () => ({ rows, known: [] }) }, getFriends: () => [], getSelfNode: () => 'M1', getOpsCtx: () => ops, setTimer: () => 1, clearTimer: () => {}, log: () => {} })
+  tm.open()
+  await new Promise(r => setTimeout(r, 0))
+  tm.takeover(tm.view().rows[0].key)
+  tm.close()
+  assert.ok(tm.view().takeover, '切到別頁時進行中的接手框不被卸掉')
+  tm.open()
+  assert.equal(tm.view().takeover, null, '重開工作管理員不再跳出舊的接手框')
+  tm.takeover(tm.view().rows[0].key)
+  const sent = JSON.parse(JSON.stringify(tm.view().takeover))
+  const asked = []
+  const desk = { claudeTakeoverQuery: async req => { asked.push(req.partner_id); return { external: true, ok: true, pid: 220, sessionId: 's' } } }
+  const m = await mountComponent(TakeoverDialog, sent, { provide: [[TAKEOVER_API, desk]] })
+  try {
+    await waitFor(() => asked.length === 1)
+    assert.deepEqual(asked, [PID])
+  } finally { m.unmount() }
+  const src = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8')
+  for (const page of ['pages/panel/panel.js', 'pages/list/list.js']) assert.match(src(page), /app\.provide\(TAKEOVER_API, /)
 })
