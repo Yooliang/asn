@@ -157,8 +157,8 @@ function scan(css) {
 test('#2105 token 前提：kit.css 的間距變數值與畫面規範第五節一致，且全樹只有這一處定義', () => {
   const kit = read('ui/themes/base/kit.css')
   const defs = spDefinitions(kit)
-  for (const [name, value] of Object.entries(TOKENS)) {
-    assert.deepEqual(defs.filter(d => d.token === name).map(d => d.value), [value], `${name} 應在 kit.css 恰定義一次且為 ${value}`)
+  for (const [tokenName, value] of Object.entries(TOKENS)) {
+    assert.deepEqual(defs.filter(d => d.token === tokenName).map(d => d.value), [value], `${tokenName} 應在 kit.css 恰定義一次且為 ${value}`)
   }
   const cssFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true })
     .map(f => String(f).split(path.sep).join('/'))
