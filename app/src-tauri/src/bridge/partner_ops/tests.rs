@@ -2440,17 +2440,14 @@ fn 接手_做不到就不接手_回中文原因_工作者入口完全沒被呼�
     grok_rig(&r, json!([{ "session_id": GROK_SID, "pid": 7001, "cwd": "D:\\x", "opened_at": "" }, { "session_id": "01a16c71-c809-7650-898d-fde24188667f", "pid": 7001, "cwd": "D:\\x", "opened_at": "" }]), true);
     let a = with_acp(&r, &["Grok"]);
     none(&r, &a, "grok #7001（前景）", "同時對得上 2 段");
-    // 對話資料夾不在
     let r = rig(Opt::default());
     grok_rig(&r, grok_active(&r), false);
     let a = with_acp(&r, &["Grok"]);
     none(&r, &a, "grok #7001（前景）", "找不到這段對話的紀錄資料夾");
-    // 那個 pid 不是 grok（名單過期、pid 被重用）
     let r = rig(Opt::default());
     grok_rig(&r, grok_active(&r), true);
     let a = with_acp(&r, &["Grok"]);
     none(&r, &a, "grok #231（前景）", "已經不在執行");
-    // 沒有 grok 的資料夾設定、沒有 ACP 引擎
     let r = rig(Opt::default());
     grok_rig(&r, grok_active(&r), true);
     *r.ops.grok_home.lock().unwrap() = None;
@@ -2459,7 +2456,6 @@ fn 接手_做不到就不接手_回中文原因_工作者入口完全沒被呼�
     let r = rig(Opt::default());
     grok_rig(&r, grok_active(&r), true);
     assert!(adopt_run(&r, "grok #7001（前景）").detail.contains("沒有載入內建通道功能"));
-    // 遠端開關關著
     let r = rig(Opt { allow_first: 0, ..Opt::default() });
     grok_rig(&r, grok_active(&r), true);
     let a = with_acp(&r, &["Grok"]);
