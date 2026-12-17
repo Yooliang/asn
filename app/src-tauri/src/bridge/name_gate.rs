@@ -277,9 +277,8 @@ mod tests {
     #[test]
     fn 守門_n字面只准減少() {
         let got = counts(&["\"-n\"", "\"--name\"", "\"--remote-control\""]);
-        // 前四個檔是唯一出口列 59 登記的；remote_control 是 #2426 的遠端控制開關（唯一放 --remote-control 的地方）；forward_selftest 與 worker 是自己啟動 headless 工作者時用固定名字，不是夥伴接回
         let want = expect(&[
-            ("launch/switch/cmdline.rs", 5),   // switch.rs 切開後，重組參數那幾個函式在 switch/cmdline.rs
+            ("launch/switch/cmdline.rs", 5),
             ("launch/resume_name.rs", 5),
             ("launch/profiles.rs", 1),
             ("launch/live_process.rs", 2),

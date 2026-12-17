@@ -107,7 +107,6 @@ pub(crate) fn ps_start_info(argv: &[String], path: Option<&str>, is_file: &dyn F
     vec![format!("$psi = New-Object Diagnostics.ProcessStartInfo {}, {}", ps_quote(prog), ps_quote(&mux_cmdline(&argv))), "$psi.UseShellExecute = $false".to_string()]
 }
 
-/// -EncodedCommand 要的格式：UTF-16LE 的 Base64，中文、空白與引號都不必再跳脫。
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(super) fn encode_ps_command(script: &str) -> String {
     use base64::Engine;

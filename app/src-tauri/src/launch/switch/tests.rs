@@ -156,7 +156,6 @@ fn 手動指令_路徑空白與單引號() {
     assert_eq!(m, r"Set-Location -LiteralPath 'D:\my proj'; $psi = New-Object Diagnostics.ProcessStartInfo 'C:\Program Files\c\claude.exe', '-n it''s --model opus'; $psi.UseShellExecute = $false; $psi.WorkingDirectory = 'D:\my proj'; [Diagnostics.Process]::Start($psi).WaitForExit()");
 }
 
-// ---- 閒置判斷
 
 #[test]
 fn 閒置判斷() {

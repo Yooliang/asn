@@ -246,9 +246,7 @@ fn rewrite_args_with(args: &[String], session: Option<(&str, &str)>, label: &str
             kept.extend(rest[i..].iter().cloned());
             break;
         }
-        // 名字不合規則就不放進 --remote-control（保留舊值）
         if !name.is_empty() && crate::bridge::name_gate::is_compliant(name) {
-            // 位置不動，只把值換成目前的名字
             if a == "--remote-control" {
                 kept.extend([REMOTE_CONTROL_FLAG.to_string(), name.to_string()]);
                 i += if rest.get(i + 1).is_some_and(|v| !v.starts_with('-')) { 2 } else { 1 };
