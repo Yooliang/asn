@@ -68,18 +68,17 @@ pub(super) fn build_window_script_marked(title: &str, command: &str, args: &[Str
     let env_set = env_lines(env);
     let argv: Vec<String> = std::iter::once(command.to_string()).chain(args.iter().cloned()).collect();
     let path = env.iter().find(|(k, _)| k.eq_ignore_ascii_case("PATH")).map(|(_, v)| v.clone()).or_else(|| std::env::var("PATH").ok());
-    let start = ps_start_info(&argv, path.as_deref(), &|p| p.is_file()).join("\n");
+    let run = match ps_run(&argv, path.as_deref(), &|p| p.is_file(), true) {
+        PsRun::Process(lines) => format!("{}\n$psi.WorkingDirectory = (Get-Location).ProviderPath\n$p = [Diagnostics.Process]::Start($psi)\n$p.WaitForExit()\n$code = $p.ExitCode", lines.join("\n")),
+        PsRun::Call(call) => format!("{call}\n$code = $LASTEXITCODE"),
+    };
     format!(
         "try {{ $Host.UI.RawUI.WindowTitle = {title} }} catch {{}}\n\
          {env_set}\
          $code = -1073741510\n\
          $p = $null\n\
          try {{\n\
-         {start}\n\
-         $psi.WorkingDirectory = (Get-Location).ProviderPath\n\
-         $p = [Diagnostics.Process]::Start($psi)\n\
-         $p.WaitForExit()\n\
-         $code = $p.ExitCode\n\
+         {run}\n\
          }} catch {{\n\
          Write-Host ('[ASN] 無法啟動：' + $_.Exception.Message) -ForegroundColor Red\n\
          $code = -1\n\
@@ -92,19 +91,39 @@ pub(super) fn build_window_script_marked(title: &str, command: &str, args: &[Str
          }}\n",
         title = ps_quote(title),
         env_set = env_set,
-        start = start,
+        run = run,
         marker_line = marker_line,
         reset = TERMINAL_RESET_PS
     )
 }
 
-pub(crate) fn ps_start_info(argv: &[String], path: Option<&str>, is_file: &dyn Fn(&Path) -> bool) -> Vec<String> {
-    let mut argv = resolve_for_wrap(argv, path, is_file);
-    if argv.first().map(|p| p.to_ascii_lowercase()).is_some_and(|p| p.ends_with(".cmd") || p.ends_with(".bat")) {
-        argv.splice(0..0, ["cmd.exe".to_string(), "/c".to_string()]);
+pub(crate) enum PsRun {
+    Process(Vec<String>),
+    Call(String),
+}
+
+pub(crate) fn ps_run(argv: &[String], path: Option<&str>, is_file: &dyn Fn(&Path) -> bool, avoid_batch: bool) -> PsRun {
+    let first = argv.first().map(String::as_str).unwrap_or("");
+    let found = if Path::new(first).extension().is_some() {
+        first.to_string()
+    } else {
+        let bases: Vec<std::path::PathBuf> = if first.contains(['\\', '/']) {
+            vec![first.into()]
+        } else {
+            path.unwrap_or("").split(';').filter(|d| !d.is_empty()).map(|d| Path::new(d.trim_matches('"')).join(first)).collect()
+        };
+        let hit = bases.iter().find_map(|b| ["ps1", "exe", "cmd", "bat"].iter().map(|e| std::path::PathBuf::from(format!("{}.{e}", b.to_string_lossy()))).find(|p| is_file(p)));
+        hit.map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| first.to_string())
+    };
+    let low = found.to_ascii_lowercase();
+    if low.ends_with(".exe") {
+        let argv: Vec<String> = std::iter::once(found.clone()).chain(argv.iter().skip(1).cloned()).collect();
+        return PsRun::Process(vec![format!("$psi = New-Object Diagnostics.ProcessStartInfo {}, {}", ps_quote(&found), ps_quote(&mux_cmdline(&argv))), "$psi.UseShellExecute = $false".to_string()]);
     }
-    let prog = argv.first().map(String::as_str).unwrap_or("");
-    vec![format!("$psi = New-Object Diagnostics.ProcessStartInfo {}, {}", ps_quote(prog), ps_quote(&mux_cmdline(&argv))), "$psi.UseShellExecute = $false".to_string()]
+    let sibling = Path::new(&found).with_extension("ps1");
+    let command = if avoid_batch && (low.ends_with(".cmd") || low.ends_with(".bat")) && is_file(&sibling) { sibling.to_string_lossy().into_owned() } else { first.to_string() };
+    let words: Vec<String> = std::iter::once(command.as_str()).chain(argv.iter().skip(1).map(String::as_str)).map(ps_quote).collect();
+    PsRun::Call(format!("& {}", words.join(" ")))
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]

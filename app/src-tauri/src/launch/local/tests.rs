@@ -452,9 +452,9 @@ fn 視窗腳本_路徑有空白_名字有中文() {
 #[test]
 fn 視窗腳本_先設環境變數再跑指令_單引號加倍() {
     let env = vec![("ASN_PI_NAME".to_string(), "小皮's".to_string()), ("bad name".to_string(), "x".to_string())];
-    let sc = build_window_script_env("T", "pi", &["-e".to_string(), "C:/a b/index.ts".to_string()], &env);
+    let sc = build_window_script_env("T", "no-such-pi", &["-e".to_string(), "C:/a b/index.ts".to_string()], &env);
     let set = sc.find("$env:ASN_PI_NAME = '小皮''s'").expect("有設名字");
-    let call = sc.find(r#"ProcessStartInfo 'pi', '-e "C:/a b/index.ts"'"#).expect("有跑指令");
+    let call = sc.find("& 'no-such-pi' '-e' 'C:/a b/index.ts'").expect("有跑指令");
     assert!(set < call, "環境變數要在指令之前");
     assert!(!sc.contains("bad name"), "不合法的變數名丟掉");
     assert_eq!(build_window_script("T", "pi", &[]), build_window_script_env("T", "pi", &[], &[]), "沒有額外環境時和舊行為一樣");
@@ -464,10 +464,10 @@ fn 視窗腳本_先設環境變數再跑指令_單引號加倍() {
 #[test]
 fn 外層參數有_noexit_且編碼可還原() {
     let args = vec!["-n".to_string(), "測 試".to_string()];
-    let a = window_launcher_args("測 試", "claude", &args);
+    let a = window_launcher_args("測 試", "no-such-claude", &args);
     assert!(a.contains("-NoExit"));
     let enc = a.rsplit(' ').next().unwrap();
-    assert!(decode(enc).contains(r#"ProcessStartInfo 'claude', '-n "測 試"'"#));
+    assert!(decode(enc).contains("& 'no-such-claude' '-n' '測 試'"));
 }
 
 #[test]
@@ -486,15 +486,14 @@ const NONCE: &str = "n0nce";
 #[test]
 fn 視窗腳本_結束時寫標記檔_不給標記就和舊的一樣() {
     let args = vec!["resume".to_string(), "測試名".to_string()];
-    let plain = build_window_script_env("測試名", "codex", &args, &[]);
+    let plain = build_window_script_env("測試名", "no-such-codex", &args, &[]);
     let marker = std::path::PathBuf::from(r"C:\Temp\asn-exit-n0nce.txt");
-    let sc = build_window_script_marked("測試名", "codex", &args, &[], Some((&marker, NONCE)));
-    let call = sc.find("ProcessStartInfo 'codex', 'resume 測試名'").expect("有跑指令");
+    let sc = build_window_script_marked("測試名", "no-such-codex", &args, &[], Some((&marker, NONCE)));
+    let call = sc.find("& 'no-such-codex' 'resume' '測試名'").expect("有跑指令");
     let write = sc.find(r"[IO.File]::WriteAllText('C:\Temp\asn-exit-n0nce.txt', ('[asn-exit n0nce ' + $code + ']'))").expect("有寫標記");
     assert!(call < write && write < sc.find("程式已結束").unwrap(), "先跑指令、再寫標記、最後才印結束訊息");
-    assert_eq!(build_window_script_marked("測試名", "codex", &args, &[], None), plain);
+    assert_eq!(build_window_script_marked("測試名", "no-such-codex", &args, &[], None), plain);
     assert!(!plain.contains("asn-exit"), "不給標記就不寫");
-    // 暗號只留英數（不能被塞進引號或指令）
     let evil = build_window_script_marked("t", "x", &[], &[], Some((&marker, "a'b; c")));
     assert!(evil.contains("[asn-exit abc ") && !evil.contains("a'b"), "{evil}");
 }

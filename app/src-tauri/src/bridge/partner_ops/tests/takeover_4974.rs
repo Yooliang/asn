@@ -409,7 +409,7 @@ fn _4974_windows_的接回指令是_powershell_寫法() {
     *c.r.env.appear.lock().unwrap() = None;
     let v = c.r.ops.takeover_at(&c.req, &site(&c.r, "windows"));
     let manual = v["manual"].as_str().unwrap();
-    assert!(manual.starts_with("$env:CLAUDE_CONFIG_DIR = '") && manual.contains("Set-Location -LiteralPath '") && manual.contains("--resume sid-220") && manual.contains("it''s $HOME"), "{manual}");
+    assert!(manual.starts_with("$env:CLAUDE_CONFIG_DIR = '") && manual.contains("Set-Location -LiteralPath '") && manual.contains("--resume") && manual.contains("sid-220") && manual.contains("it''s $HOME"), "{manual}");
 }
 
 #[test]
