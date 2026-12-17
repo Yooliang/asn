@@ -157,12 +157,12 @@ async function main() {
 
   const run = script => wd('POST', `/session/${session}/execute/sync`, { script, args: [] })
 
-  const shot = async name => {
+  const shot = async shotLabel => {
     const b64 = await wd('GET', `/session/${session}/screenshot`)
     const png = Buffer.from(b64, 'base64')
-    fs.writeFileSync(path.join(out, `${name}.png`), png)
-    log(`已截圖 ${name}.png`)
-    assert.ok(name === 'failed' || inkRatio(png) > 0.01, `${name}.png 幾乎整片同一個顏色，畫面沒有畫出來`)
+    fs.writeFileSync(path.join(out, `${shotLabel}.png`), png)
+    log(`已截圖 ${shotLabel}.png`)
+    assert.ok(shotLabel === 'failed' || inkRatio(png) > 0.01, `${shotLabel}.png 幾乎整片同一個顏色，畫面沒有畫出來`)
   }
 
   const openApp = async label => {
