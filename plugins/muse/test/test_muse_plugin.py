@@ -16,6 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 import asn
 import bell_poll
+import heartbeat
 import poll
 import resident
 
@@ -602,6 +603,60 @@ class ResidentTest(unittest.TestCase):
                 code = resident.main([])
         self.assertEqual(1, code)
         self.assertEqual(summary, json.loads(out.getvalue()))
+
+
+class HeartbeatTest(unittest.TestCase):
+    def config_file(self, tmp):
+        path = os.path.join(tmp, "config.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"state_dir": os.path.join(tmp, "state")}, f)
+        return path
+
+    def test_heartbeat_halted_does_not_beat(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config_file(tmp)
+            state = os.path.join(tmp, "state")
+            os.makedirs(state)
+            with open(os.path.join(state, "recv.halt"), "w", encoding="utf-8") as f:
+                f.write("unauthorized\n")
+            out = io.StringIO()
+            with mock.patch.object(
+                    heartbeat, "beat",
+                    side_effect=AssertionError("halted must not beat")):
+                with contextlib.redirect_stdout(out):
+                    code = heartbeat.main(["--config", config, "--once"])
+            self.assertEqual(1, code)
+            data = json.loads(out.getvalue())
+            self.assertTrue(data["halted"])
+            self.assertEqual(0, data["beats"])
+            self.assertIsNone(data["last_status"])
+
+    def test_heartbeat_unauthorized_writes_halt_and_stops(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config_file(tmp)
+            calls = []
+
+            def beat(config_path):
+                calls.append(config_path)
+                if len(calls) > 1:
+                    raise AssertionError("401 must stop the loop")
+                return 401
+
+            def no_sleep(secs):
+                raise AssertionError("401 must stop before sleeping")
+
+            out = io.StringIO()
+            with mock.patch.object(heartbeat, "beat", side_effect=beat):
+                with mock.patch.object(heartbeat.time, "sleep", no_sleep):
+                    with contextlib.redirect_stdout(out):
+                        code = heartbeat.main(["--config", config])
+            self.assertEqual(1, code)
+            self.assertEqual(1, len(calls))
+            data = json.loads(out.getvalue())
+            self.assertTrue(data["halted"])
+            self.assertEqual(401, data["last_status"])
+            self.assertTrue(os.path.exists(
+                os.path.join(tmp, "state", "recv.halt")))
 
 
 if __name__ == "__main__":

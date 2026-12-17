@@ -16,17 +16,23 @@ export const GROUP_DIMS = [...DIMS, { key: NO_DIM, label: '不分組' }]
 const TAB_KEYS = TAB_DIMS.map(d => d.key)
 const GROUP_KEYS = GROUP_DIMS.map(d => d.key)
 const STATUS_LIST = ACTIVITY_LEVELS
+export const SORT_BYS = [{ key: 'recent', label: '最後對話' }, { key: 'name', label: '名字' }, { key: 'status', label: '狀態' }]
+export const DEFAULT_SORT_BY = 'recent'
+export const normalizeSortBy = v => (SORT_BYS.some(s => s.key === v) ? v : DEFAULT_SORT_BY)
+export const sortByUsedBy = ({ tabDim, groupDim }) => (tabDim === 'status' ? '分頁依' : groupDim === 'status' ? '分組依' : '')
+export const sortByChoices = used => SORT_BYS.map(d => ({ value: d.key, label: d.label, disabled: d.key === 'status' && used !== '', title: d.key === 'status' && used ? `已用在${used}` : '' }))
 
 export const groupOptions = (tabDim, skin) => (skin === 'line' ? GROUP_DIMS : GROUP_DIMS.filter(d => d.key === NO_DIM || d.key !== tabDim))
 
 export const applyGroupOrder = (groups, groupOrder) => { const rank = new Map(uniqueStrings(groupOrder).map((k, i) => [k, i])); return rank.size ? groups.map((g, i) => ({ g, i })).sort((a, b) => (rank.get(a.g.key) ?? rank.size + a.i) - (rank.get(b.g.key) ?? rank.size + b.i)).map(x => x.g) : groups }
-export function normalizeDims({ tabDim, groupDim, skin, groupOrder, groupPicked } = {}) {
+export function normalizeDims({ tabDim, groupDim, skin, groupOrder, groupPicked, sortBy } = {}) {
   const t = TAB_KEYS.includes(tabDim) ? tabDim : DEFAULT_DIMS.tabDim
   const opts = groupOptions(t, skin).map(d => d.key)
   const picked = groupPicked === true && GROUP_KEYS.includes(groupDim)
   const g = picked || opts.includes(groupDim) ? groupDim : opts.includes(DEFAULT_DIMS.groupDim) ? DEFAULT_DIMS.groupDim : opts[0]
   const order = uniqueStrings(groupOrder)
-  return { tabDim: t, groupDim: g, ...(picked && { groupPicked: true }), ...(order.length && { groupOrder: order }) }
+  const sort = normalizeSortBy(sortBy)
+  return { tabDim: t, groupDim: g, ...(picked && { groupPicked: true }), ...(order.length && { groupOrder: order }), ...(sort !== DEFAULT_SORT_BY && { sortBy: sort }) }
 }
 export const shownGroupDim = ({ narrow, skin, tabDim, groupDim, groupPicked } = {}) => {
   if (narrow) return groupPicked === true && GROUP_KEYS.includes(groupDim) ? groupDim : NARROW_GROUP_DIM
@@ -58,7 +64,7 @@ export const moveGroupOrder = (groupDim, groupOrder, key, dir) => {
   const kept = uniqueStrings(groupOrder).map(k => (keys.includes(k) ? queue.shift() : k))
   return [...kept, ...queue]
 }
-export const dimsToSave = (cur = {}) => ({ tabDim: cur.tabDim, groupDim: cur.groupDim, groupOrder: uniqueStrings(cur.groupOrder), groupPicked: cur.groupPicked === true })
+export const dimsToSave = (cur = {}) => ({ tabDim: cur.tabDim, groupDim: cur.groupDim, groupOrder: uniqueStrings(cur.groupOrder), groupPicked: cur.groupPicked === true, sortBy: normalizeSortBy(cur.sortBy) })
 
 const online = f => f.status !== 'offline'
 const sumTab = (t, friends) => { for (const f of friends) { t.total++; if (online(f)) t.online++; if (!isArchived(f)) t.unread += f.unread || 0 } return t }

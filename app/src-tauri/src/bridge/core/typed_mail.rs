@@ -35,7 +35,7 @@ impl Stage {
     }
 }
 
-pub(in crate::bridge) type OwnerSubmitter = Arc<dyn Fn(&PartnerId, &str, &str, Option<&str>, &str, &dyn Fn() -> Result<(), String>) -> SubmitOutcome + Send + Sync>;
+pub(in crate::bridge) type OwnerSubmitter = Arc<dyn Fn(&PartnerId, &str, &str, (&str, bool), &str, &dyn Fn() -> Result<(), String>) -> SubmitOutcome + Send + Sync>;
 
 const SUBMIT_IDLE_PATIENCE_MS: u64 = 5 * 60_000;
 
@@ -75,7 +75,7 @@ pub(in crate::bridge) struct SubmitState {
 
 impl SubmitState {
     pub(super) fn use_ops(&mut self, ops: Arc<PartnerOps>) {
-        self.submitter = Some(Arc::new(move |partner: &PartnerId, sid: &str, id: &str, reply_from: Option<&str>, text: &str, mark: &dyn Fn() -> Result<(), String>| ops.submit_owner_mail(partner, sid, id, reply_from, text, mark)));
+        self.submitter = Some(Arc::new(move |partner: &PartnerId, sid: &str, id: &str, mail_from: (&str, bool), text: &str, mark: &dyn Fn() -> Result<(), String>| ops.submit_owner_mail(partner, sid, id, mail_from, text, mark)));
     }
 }
 
@@ -168,11 +168,11 @@ impl Core {
     }
 
     async fn submit_owner_mail(&mut self, send: OwnerSubmitter, m: &Mail, to: &PartnerId, sid: &str, text: &str) -> Typed {
-        let reply_from = (m.expects_reply == Some(true)).then(|| from_address(m));
+        let (from, reply) = (from_address(m), m.expects_reply == Some(true));
         let (book, partner, id, body, sid_owned, now) = (self.typed_book.clone(), to.clone(), m.id.to_string(), text.to_string(), sid.to_string(), self.now);
         let joined = tokio::task::spawn_blocking(move || {
             let mark = || book.set(&id, Stage::Typing, now);
-            send(&partner, &sid_owned, &id, reply_from.as_deref(), &body, &mark)
+            send(&partner, &sid_owned, &id, (from.as_str(), reply), &body, &mark)
         })
         .await;
         let outcome = match joined {

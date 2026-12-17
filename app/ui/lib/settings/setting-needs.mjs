@@ -76,6 +76,7 @@ export const ITEM_NEEDS = build(
   group([], 'tabDim', 'file.me.tabDim'),
   group([], 'groupDim', 'file.me.groupDim', 'file.me.groupPicked'),
   group([], 'groupOrder', 'file.me.groupOrder'),
+  group([], 'sortBy', 'file.me.sortBy'),
   group([], 'app.usage-bar', 'file.local.asnUsageBar'),
   group([], 'avatar-style', 'file.local.asnAvatarStyle'),
   group(['desktopToast'], 'notify', 'file.me.notify'),

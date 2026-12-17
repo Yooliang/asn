@@ -22,7 +22,7 @@ import { installRowView } from '../../lib/launch/tool-install.mjs'
 import { launchInstallOn } from '../../lib/core/flags.mjs'
 import { SETTING_CATS, normalizeCatKey } from '../../lib/settings/settings-cats.mjs'
 import { advancedVendorOf } from '../../lib/settings/advanced.mjs'
-import { DIMS, groupOptions, withGroupDim } from '../../lib/roster/dims.mjs'
+import { DIMS, groupOptions, normalizeSortBy, withGroupDim } from '../../lib/roster/dims.mjs'
 import { createReportScheduler } from '../../lib/core/report-reload.mjs'
 import { emo, initial, plain } from '../../lib/chat/text.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
@@ -124,6 +124,7 @@ import {
   narrowBack, narrowFourth, narrowFourthSt, narrowLeave, narrowLeaveSt, narrowSetSt, narrowSheetNav, narrowSheetGate, pushNarrowSheet, launchUnseen, rosterFail, sess, setLaunchGoRoster, setOnSignedIn, sizes, sync, sysAlert, ui, usageShare, rosterUnread
 } from './core-roster.mjs'
 import { listScreen } from './list-screen.mjs'
+import { pageNetwork } from '../../shells/page-screen.mjs'
 import { PANE_TELL } from '../../lib/chat/chatpane/pane-bar.mjs'
 import { NOTICE_API } from '../../lib/settings/notice-prefs.mjs'
 import { createTermTell } from './term-tell.mjs'
@@ -320,7 +321,7 @@ const app = createApp({
       status: me.status, psm: me.psm, hasUpload: selfHasUpload.value, avBusy: avBusy.value, avMsg: avMsg.value,
       avSelf: selfSeed(info.node, info.window_name), avMates: sampleSeeds(friends.value),
       notify: phoneVibrate ? { ...notifyPrefs.value, ...phoneVibrate.values() } : notifyPrefs.value, skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble,
-      tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked === true, groupOrder: dims.groupOrder ?? [],
+      tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked === true, groupOrder: dims.groupOrder ?? [], sortBy: normalizeSortBy(dims.sortBy),
       voice: isPhone ? phoneVoice.view() : { cfg: { tts_voice: voiceCfg.tts_voice, tts_auto: voiceCfg.tts_auto, stt_lang: voiceCfg.stt_lang, stt_model: voiceCfg.stt_model }, enabled: ttsVoices.value.enabled, voices: ttsVoices.value.voices, sttReady: Boolean(sttSt.value?.ready), installBusy: voice.state.install.busy, note: voice.state.install.text || voiceMsg.value, sttHelp: sttText.value },
       taskMgr: taskMgr.view(),
       devices: deviceTree.value, rosterUnread: rosterUnread.value, myAccounts: myAccounts.value, quotaReaders: quotaReadersView(quotaReaders.state),
@@ -363,6 +364,7 @@ const app = createApp({
         case 'tabDim': setTabDim(value); break
         case 'groupDim': Object.assign(dims, withGroupDim(dims, value)); break
         case 'groupOrder': dims.groupOrder = Array.isArray(value) ? value.filter(v => typeof v === 'string') : []; break
+        case 'sortBy': dims.sortBy = normalizeSortBy(value); break
         case 'voice-save': if (isPhone) phoneVoice.set(value); else await saveVoice(value); break
         case 'voice-install': await installFromSettings(); break
         case 'voice-preview': if (isPhone) phoneVoice.preview(); break
@@ -554,7 +556,7 @@ const app = createApp({
       buddyMenu, buddyMenuPos, openBuddyMenu, closeBuddyMenu, buddySlots, buddyModelItem, buddyMenuOpenChat, toggleBuddyConsole,
       buddyModel, buddyModelOp, buddyModelLabel, buddyModelWhy, buddyMenuView, buddyWhyOf, pickBuddyModel, openModelConfirm, modelDlg, modelDlgText, closeModelDlg, submitModelDlg, copyModelManual,
       launchToolRows, launchPrefs, launchCwdMsg, saveLaunchPrefs,
-      narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, cloudClaim,
+      narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, pageNetwork, cloudClaim,
       phoneTabs, phoneCur, phoneIndicator, phoneTabLabel, phoneTabIcon, phoneTabDot, pickPhoneTab, plusOpen, pickPlus, narrowHead, narrowHeadSub,
     }
   },

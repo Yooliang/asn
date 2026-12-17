@@ -437,7 +437,7 @@ export const lineProbeSource = kind => `(async () => {
     const w = await pickSkin(v); if (w) return { ok: false, why: 'LINE 外觀：' + w };
     await sleep(300);
     if (stateOf() !== HIDE[v].join('、')) return { ok: false, why: 'LINE 外觀：' + '切到「' + v + '」後，被藏起來的選項應是「' + HIDE[v].join('、') + '」，實際是「' + stateOf() + '」' };
-    if ([...document.querySelectorAll('.asn-seg[disabled]')].some(b => b.closest('.asn-segmented').getAttribute('aria-label') !== '分組依')) return { ok: false, why: 'LINE 外觀：' + '外觀頁不該再有變灰的選單' };
+    if ([...document.querySelectorAll('.asn-seg[disabled]')].some(b => { const l = b.closest('.asn-segmented').getAttribute('aria-label'); return l !== '分組依' && !(l === '排序依' && b.dataset.value === 'status' && (b.getAttribute('title') || '').startsWith('已用在')) })) return { ok: false, why: 'LINE 外觀：' + '外觀頁不該再有變灰的選單' };
   }
   return { ok: true, why: '' };
   } catch (e) { return { ok: false, why: 'LINE 外觀：' + '探測出錯：' + e.message } }

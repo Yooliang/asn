@@ -11,7 +11,7 @@ import { flush, fakes, remoteRow, start } from '../helpers/desk-ask-rig.mjs'
 
 const LAUNCH = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
 const OTHER = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeef'
-const read = p => fs.readFileSync(new URL('../../' + p, import.meta.url), 'utf8')
+const read = p => fs.readFileSync(new URL('../../' + p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const temp = (node = 'w', launchId = LAUNCH) => {
   const row = pendingFriend({ node, device: '辦公室', name: '小戊', profileId: 'claude', mode: 'window', t0: 1 })
   return launchId ? withLaunchId([row], row.id, launchId)[0] : row
@@ -116,4 +116,60 @@ test('#3867 暫時列掛框接線：第二份現成詢問只追暫時列，框�
   assert.match(read('ui/pages/list/use-desk-ask.mjs'), /friend: picker\.friend, friends: rows,[\s\S]*remote: picker\.remote,/)
   assert.match(read('ui/pages/list/list.js'), /rowAskBox: deskAsk\.rowAskBox, rowAskBody: deskAsk\.rowAskBody/)
   assert.match(read('ui/pages/list/list.html'), /<asn-ask-box v-if="c\.pending && rowAskBox && rowAskBody && rowAskBody\.ask\.friendId === c\.id" :box="rowAskBox" :body="rowAskBody" @pointerdown\.stop @contextmenu\.stop><\/asn-ask-box>/)
+})
+
+test('#3867 轉正前後框接得上：暫時列按了同意，「已同意」那一行帶到正式那一位的對話', async t => {
+  const { createPendingRecordCarry, pendingHandover } = await import('../../ui/lib/launch/open-wait.mjs')
+  const row = temp()
+  const a = start(t, { friend: row })
+  a.world.requests = [windowRow({ options_full: [{ n: 1, label: 'Yes', kind: 'allow_once' }] })]
+  await a.tick(POLL_MS)
+  await flush()
+  assert.equal(a.ask.askBox.value?.mode, 'choose')
+  await a.tick(2_000)
+  a.ask.askBody.value.acts.press({ n: 1, hold: false })
+  await flush()
+  a.world.recent = [{ id: a.world.requests[0].id, status: 'done' }]
+  await a.tick(2_000)
+  await flush()
+  assert.deepEqual(a.said, [{ text: '已同意', friendId: row.id, record: true }])
+  const carry = createPendingRecordCarry()
+  const delivered = []
+  const deliver = (id, e) => delivered.push({ id, text: e.text })
+  for (const e of a.said) carry.hold(e.friendId, e)
+  assert.deepEqual(delivered, [], '還沒轉正前不寫進任何人的對話')
+  const formal = { id: 'w/p_' + '3'.repeat(20), node: 'w', agent: '小戊', nick: '小戊', partnerId: 'p_' + '3'.repeat(20), status: 'online' }
+  const [hand] = pendingHandover([row], [], [formal])
+  assert.deepEqual(hand, { from: row.id, to: formal.id })
+  for (const e of carry.handover(hand.from, hand.to)) deliver(hand.to, e)
+  assert.deepEqual(delivered, [{ id: formal.id, text: '已同意' }])
+  assert.equal(carry.movedTo(row.id), formal.id, '結果晚到、轉正後才寫的那一行也要認得去正式那一位')
+  assert.deepEqual(carry.handover(row.id, formal.id), [], '同一列不重複帶')
+})
+
+test('#3867 暫時列開不起來就收掉留著的那一行，不寫進別人的對話', async () => {
+  const { createPendingRecordCarry } = await import('../../ui/lib/launch/open-wait.mjs')
+  const carry = createPendingRecordCarry()
+  carry.hold('pending:w:1', { text: '已同意' })
+  assert.deepEqual(carry.handover('pending:w:1', null), [])
+  assert.equal(carry.movedTo('pending:w:1'), '')
+})
+
+test('#3867 清單頁接線：暫時列的記錄先留著、轉正交接時送進正式那一位，分開視窗的記錄也走同一條', () => {
+  const src = read('ui/pages/list/chat-open.mjs')
+  assert.match(src, /for \(const e of pendingRecords\.handover\(from, to\)\) core\.addBarRecord\(to, e\.text, e\.rid, e\.look\)/)
+  assert.match(src, /pendingRows\.value\.some\(p => p\.id === e\?\.friendId\)/)
+  assert.match(src, /else if \(c\.op === 'bar-record'\) addBarRecord\(/)
+  assert.match(src, /const to = pendingRecords\.movedTo\(e\?\.friendId\)\n  if \(to\) return core\.addBarRecord\(to, e\?\.text, e\?\.rid, e\?\.look\)/, '轉正後才到的那一行改送正式那一位')
+})
+
+test('#3867 「已轉去誰」表有上限，超過丟最舊那列', async () => {
+  const { createPendingRecordCarry } = await import('../../ui/lib/launch/open-wait.mjs')
+  const carry = createPendingRecordCarry(2)
+  carry.handover('pending:w:1', 'w/a')
+  carry.handover('pending:w:2', 'w/b')
+  carry.handover('pending:w:3', 'w/c')
+  assert.equal(carry.movedTo('pending:w:1'), '', '最舊那列被丟掉')
+  assert.equal(carry.movedTo('pending:w:2'), 'w/b')
+  assert.equal(carry.movedTo('pending:w:3'), 'w/c')
 })

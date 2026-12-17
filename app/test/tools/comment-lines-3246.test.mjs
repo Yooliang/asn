@@ -397,3 +397,8 @@ test('#3246 自證 改名：用真的 git 抓改名（搬過去不紅、搬過�
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('#4860 舊的註釋基準檔已刪，不准被合併衝突解回來', () => {
+  assert.equal(fs.existsSync(path.join(repoRoot, 'app/test/golden/comment-lines-baseline.json')), false,
+    '這個檔自 #4157 起沒有程式讀，#4860 已刪；它又出現多半是併主線解衝突時選錯邊，請刪掉')
+})

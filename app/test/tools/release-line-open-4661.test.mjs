@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { ENABLED, gitIn, json, versionFiles, withRepo } from '../helpers/release-line-repo.mjs'
-import { abandonLine, latestVersion, lineSwitchProblem, main, OPENED_MARKER } from '../../../release/release_pr.mjs'
+import { abandonLine, latestVersion, lineSwitchProblem, main, OPENED_MARKER, skippedVersions, SKIPPED_NOTE, writeRelease } from '../../../release/release_pr.mjs'
 import { COMMIT_PATHS } from '../../../release/release-tag.mjs'
 import { MAIN_LINE_MUST_PASS } from '../../../release/tag_check.mjs'
 
@@ -281,4 +281,38 @@ test('#4661 開線：開著的 PR 滿上限當沒讀完，不開線；少一張�
       assert.equal(git(['ls-remote', '--heads', 'origin', 'refs/heads/release/0.3.30']).trim() !== '', opened)
     })
   }
+})
+
+test('#4661 開線：中間被放棄的版號自動補一段「沒有上架」，更新說明不跳號', () => {
+  withRepo({ tags: ['v0.3.30', 'android-v0.3.30', 'linux-v0.3.30'] }, ({ git }) => {
+    assert.equal(abandonLine({ git, gh: fakeGh().gh, log: () => {}, version: '0.3.30' }).done, true)
+    const { code, logs } = start(git, fakeGh({ published: ['v0.3.29'] }).gh, ['--release-line'])
+    assert.equal(code, 0, logs)
+    git(['fetch', '--quiet', 'origin', 'release/0.3.31'])
+    const changelog = git(['show', 'FETCH_HEAD:app/CHANGELOG.md'])
+    assert.match(changelog, /## 0\.3\.31（2026-12-16）\n[^#]*\n## 0\.3\.30（2026-12-16）\n- 這一版沒有上架，內容併入 0\.3\.31\n\n## 0\.3\.29/)
+    const versions = [...changelog.matchAll(/^## (\d+\.\d+\.\d+)/gm)].map(m => m[1])
+    assert.deepEqual(versions.slice(0, 3), ['0.3.31', '0.3.30', '0.3.29'])
+  })
+})
+
+test('#4661 開線：沒跳號時更新說明不多一段；跳兩號補兩段；跨次版號或底稿已有那一段不補', () => {
+  assert.deepEqual(skippedVersions('0.3.29', '0.3.30'), [])
+  assert.deepEqual(skippedVersions('0.3.29', '0.3.32'), ['0.3.30', '0.3.31'])
+  assert.deepEqual(skippedVersions('0.3.29', '0.4.0'), [])
+  withRepo({}, ({ git, work }) => {
+    const base = git(['show', 'HEAD:app/CHANGELOG.md'])
+    const run = (published, version, text) => {
+      writeRelease(work, { version, date: '2026-12-17', lines: ['修正：新的一條'], base: text, published })
+      return fs.readFileSync(path.join(work, 'app/CHANGELOG.md'), 'utf8')
+    }
+    const two = run('0.3.29', '0.3.32', base)
+    assert.deepEqual([...two.matchAll(/^## (\d+\.\d+\.\d+)/gm)].map(m => m[1]).slice(0, 4), ['0.3.32', '0.3.31', '0.3.30', '0.3.29'])
+    assert.equal(two.split(SKIPPED_NOTE('0.3.32')).length - 1, 2)
+    const none = run('0.3.29', '0.3.30', base)
+    assert.doesNotMatch(none, /沒有上架/)
+    const hand = run('0.3.29', '0.3.31', base.replace('## ', '## 0.3.30（2026-12-16）\n- 修正：人手補的\n\n## '))
+    assert.match(hand, /人手補的/)
+    assert.doesNotMatch(hand, /沒有上架/)
+  })
 })

@@ -118,9 +118,6 @@ export default {
     { op: 'notMatch', pat: /(?<![\w.$])invoke\(/, why: '⑫：claude-accounts 與 list.js 不再直接 invoke、走具名出口', from: 'invoke-exit.test.mjs:322', msg: 'claude-accounts.mjs 還有直接 invoke(' },
     { op: 'has', pat: 'makeAccountsApi(invoke)', why: '⑫：claude-accounts 與 list.js 不再直接 invoke、走具名出口', from: 'invoke-exit.test.mjs:324' },
   ],
-  'app/ui/lib/account/cloud-invite.mjs': [
-    { op: 'match', pat: /components: \{ AsnCloudPanel \}/, why: '#2105 三個元件都有註冊共用元件（否則共用按鈕畫不出來）', from: 'panels-kit-guard.test.mjs:42', msg: '雲端邀請面板註冊共用元件', lf: true },
-  ],
   'app/ui/lib/launch/connect-tools.mjs': [
     { op: 'notMatch', pat: /會自動安裝或更新/, why: '外掛結果照 Rust 實際回報顯示（和設定頁同一份文字）；查不到結果就不寫成功字樣', from: 'connect-tools.test.mjs:77', msg: '不再寫死成功字串' },
   ],

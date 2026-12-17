@@ -4,11 +4,11 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { isMainScript, repoRoot } from '../build/lib/root.mjs'
 import { isFixTitle } from '../ci/pr-checklist.mjs'
-import { addChangelogSection } from '../app/ui/lib/update/changelog.mjs'
+import { addChangelogSection, parseChangelog } from '../app/ui/lib/update/changelog.mjs'
 import { compareVersions } from './auto_publish_core.mjs'
 import { isTestCiOrDoc, remoteTags } from './deploy_record.mjs'
 import { collectFacts, CUT_WINDOW, decideRelease, pickCutCommit, renderReport } from './release_gate.mjs'
-import { COMMIT_PATHS, FILES, nextPatch, readVersions, taipeiDate, writeVersions } from './release-tag.mjs'
+import { COMMIT_PATHS, FILES, nextPatch, SKIPPED_NOTE, readVersions, taipeiDate, writeVersions } from './release-tag.mjs'
 import { checkText, LIMITS } from './site_record_check.mjs'
 import { capNotes, splitInternal } from './release_notes_tidy.mjs'
 import { lineTitleOf, TAG_VERSION_RE } from './release_line.mjs'
@@ -132,14 +132,32 @@ function blockedBy({ git, gh, sha, lastTag }) {
   return { current, next, why: null }
 }
 
-export function writeRelease(tree, { version, date, lines, base = null }) {
+export { SKIPPED_NOTE }
+
+export function skippedVersions(published, version) {
+  const [a, b] = published.split('.')
+  if (version.split('.').slice(0, 2).join('.') !== `${a}.${b}`) return []
+  const out = []
+  for (let v = nextPatch(published); compareVersions(v, version) < 0 && out.length < 50; v = nextPatch(v)) out.push(v)
+  return out
+}
+
+function withSkippedSections(text, { published, version, date }) {
+  if (!published) return text
+  const have = new Set(parseChangelog(text).map(e => e.version))
+  return skippedVersions(published, version)
+    .filter(v => !have.has(v))
+    .reduce((acc, v) => addChangelogSection(acc, { version: v, date, notes: SKIPPED_NOTE(version) }), text)
+}
+
+export function writeRelease(tree, { version, date, lines, base = null, published = null }) {
   const at = rel => path.join(tree, rel)
   const read = () => Object.fromEntries(Object.entries(FILES).map(([key, rel]) => [key, fs.readFileSync(at(rel), 'utf8')]))
   if (base === null) execFileSync(process.execPath, [path.join(tree, 'release', 'bump.mjs'), 'patch'], { cwd: tree, stdio: ['ignore', 'pipe', 'pipe'] })
   const texts = read()
   const versioned = writeVersions(texts, version)
   for (const key of base === null ? ['cargoLock'] : Object.keys(FILES).filter(k => k !== 'changelog')) fs.writeFileSync(at(FILES[key]), versioned[key])
-  fs.writeFileSync(at(FILES.changelog), addChangelogSection(base ?? texts.changelog, { version, date, notes: lines.join('\n') }))
+  fs.writeFileSync(at(FILES.changelog), addChangelogSection(withSkippedSections(base ?? texts.changelog, { published, version, date }), { version, date, notes: lines.join('\n') }))
   const wrong = Object.entries(readVersions(read())).filter(([, v]) => v !== version)
   if (wrong.length) throw new Error(`改完版號不一致：${wrong.map(([key, v]) => `${FILES[key]}＝${v}`).join('、')}`)
 }
@@ -165,12 +183,12 @@ function afterCreateFailed({ git, gh, branch, log, error }) {
   throw error
 }
 
-function openPr({ git, gh, workDir, sha, version, date, lines, body, log, base = null, draft = false }) {
+function openPr({ git, gh, workDir, sha, version, date, lines, body, log, base = null, published = null, draft = false }) {
   const tree = path.join(workDir, 'edit')
   const branch = branchOf(version)
   git(['worktree', 'add', '--quiet', '--detach', tree, sha])
   try {
-    writeRelease(tree, { version, date, lines, base })
+    writeRelease(tree, { version, date, lines, base, published })
     git(['-C', tree, 'add', '--', ...COMMIT_PATHS])
     git(['-C', tree, 'commit', '--quiet', '-m', draft ? lineTitleOf(version) : titleOf(version)])
     git(['-C', tree, 'push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`])
@@ -308,7 +326,7 @@ export function createReleaseLine({ git, gh, log, warn, dryRun = false, workDir 
   }
   const dir = workDir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'asn-release-line-'))
   try {
-    const url = openPr({ git, gh, workDir: dir, sha, version, date, lines, body, log, base, draft: true })
+    const url = openPr({ git, gh, workDir: dir, sha, version, date, lines, body, log, base, published: lastTag.slice(1), draft: true })
     const number = /\/pull\/(\d+)/.exec(url)?.[1] ?? ''
     log(`發版線已開：${url}`)
     log(`${OPENED_MARKER} ${version} ${number}`)

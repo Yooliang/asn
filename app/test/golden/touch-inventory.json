@@ -1487,24 +1487,6 @@
    "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
-   "key": "title|ui/parts/cloud-panel.mjs|<small title=\"r.title\">",
-   "kind": "title",
-   "file": "ui/parts/cloud-panel.mjs",
-   "anchor": "<small title=\"r.title\">",
-   "status": "待補",
-   "note": "狀態小字的完整說明只在 title，觸控看不到（#3184）",
-   "test": "test/ui/cloud-panel.test.mjs"
-  },
-  {
-   "key": "title|ui/parts/cloud-panel.mjs|<small title=\"r.title\">#2",
-   "kind": "title",
-   "file": "ui/parts/cloud-panel.mjs",
-   "anchor": "<small title=\"r.title\">",
-   "status": "待補",
-   "note": "狀態小字的完整說明只在 title，觸控看不到（#3184）",
-   "test": "test/ui/cloud-panel.test.mjs"
-  },
-  {
    "key": "title|ui/parts/known-peers.mjs|<asn-dialog title=\"box.title\">",
    "kind": "title",
    "file": "ui/parts/known-peers.mjs",

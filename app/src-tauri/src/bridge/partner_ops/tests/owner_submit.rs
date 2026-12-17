@@ -42,10 +42,10 @@ fn 外掛回報送出了_記已送出_控制檔只帶內文和認信資訊_做�
         std::fs::write(&status, json!({ "sessionId": SID, "at": NOW, "state": "busy", "control": { "id": c["id"], "ok": true, "detail": "submit ms=112 wait=false asUser=true next=resolved" } }).to_string()).unwrap();
     }));
     let (n, mark) = marked();
-    assert_eq!(r.ops.submit_owner_mail(&me, SID, MAIL, Some(FROM), TEXT, &mark), SubmitOutcome::Resolved);
+    assert_eq!(r.ops.submit_owner_mail(&me, SID, MAIL, (FROM, true), TEXT, &mark), SubmitOutcome::Resolved);
     let c = seen.lock().unwrap().clone().unwrap();
     assert_eq!((c["id"].as_str(), c["op"].as_str(), c["text"].as_str(), c["at"].as_u64()), (Some(MAIL), Some("submit"), Some(TEXT), Some(NOW)));
-    assert_eq!((c["mail"]["from"].as_str(), c["mail"]["id"].as_str()), (Some(FROM), Some(MAIL)), "認信資訊另外帶，不靠抬頭：{c}");
+    assert_eq!((c["mail"]["from"].as_str(), c["mail"]["id"].as_str(), c["mail"]["reply"].as_bool()), (Some(FROM), Some(MAIL), Some(true)), "認信資訊另外帶，不靠抬頭：{c}");
     assert!(c.get("wait").is_none() && c.get("asUser").is_none(), "wait 與 asUser 不由橋決定：{c}");
     assert_eq!(n.load(Ordering::SeqCst), 1);
     assert!(!r.control.join("sid-220.json").exists());
@@ -57,7 +57,7 @@ fn 外掛回報含不重送_當待確認() {
     let (r, me) = with_plugin(Opt { mod_wait: 5000, mod_probe: PROBE_NEVER, ..Opt::default() });
     plugin_answers(&r, false, "submit ms=0 wait=false asUser=true next=error 外掛在這封信寫入之後重新載入過，無法確認有沒有已經送出，不重送");
     let (_, mark) = marked();
-    let got = r.ops.submit_owner_mail(&me, SID, MAIL, Some(FROM), TEXT, &mark);
+    let got = r.ops.submit_owner_mail(&me, SID, MAIL, (FROM, true), TEXT, &mark);
     assert!(matches!(&got, SubmitOutcome::Unsure(d) if d.contains("不重送")), "{got:?}");
 }
 
@@ -67,7 +67,7 @@ fn 外掛回報被引擎丟掉或出錯_是確定沒送_不算待確認() {
         let (r, me) = with_plugin(Opt { mod_wait: 5000, mod_probe: PROBE_NEVER, ..Opt::default() });
         plugin_answers(&r, false, detail);
         let (_, mark) = marked();
-        let got = r.ops.submit_owner_mail(&me, SID, MAIL, Some(FROM), TEXT, &mark);
+        let got = r.ops.submit_owner_mail(&me, SID, MAIL, (FROM, true), TEXT, &mark);
         assert!(matches!(&got, SubmitOutcome::Refused(d) if d.contains(detail)), "{got:?}");
     }
 }
@@ -76,7 +76,7 @@ fn 外掛回報被引擎丟掉或出錯_是確定沒送_不算待確認() {
 fn 一直沒回報_先記成待核對_不當失敗_控制檔留著讓外掛稍後還能讀() {
     let (r, me) = with_plugin(Opt { mod_wait: 0, mod_probe: PROBE_NEVER, ..Opt::default() });
     let (_, mark) = marked();
-    let got = r.ops.submit_owner_mail(&me, SID, MAIL, Some(FROM), TEXT, &mark);
+    let got = r.ops.submit_owner_mail(&me, SID, MAIL, (FROM, true), TEXT, &mark);
     assert!(matches!(&got, SubmitOutcome::Pending(d) if d.contains("外掛還沒回報送出")), "{got:?}");
     assert!(r.control.join("sid-220.json").exists(), "還沒結案，控制檔不能收掉：外掛可能還沒讀到");
 }
@@ -93,7 +93,7 @@ fn 外掛回報排隊的信被叫回輸入框_當待確認_不退回代送() {
     let (r, me) = with_plugin(Opt { mod_wait: 5000, mod_probe: PROBE_NEVER, ..Opt::default() });
     plugin_answers(&r, false, "submit ms=9 wait=false asUser=true next=drop reason=the prompt was removed from the queue before it ran");
     let (_, mark) = marked();
-    let got = r.ops.submit_owner_mail(&me, SID, MAIL, Some(FROM), TEXT, &mark);
+    let got = r.ops.submit_owner_mail(&me, SID, MAIL, (FROM, true), TEXT, &mark);
     assert!(matches!(&got, SubmitOutcome::Unsure(d) if d.contains("removed from the queue")), "{got:?}");
 }
 
@@ -105,16 +105,16 @@ fn 外掛中途沒了_記待確認_不重送() {
         std::fs::write(&status, json!({ "sessionId": SID, "at": NOW, "state": "idle", "detail": "已結束" }).to_string()).unwrap();
     }));
     let (_, mark) = marked();
-    assert!(matches!(r.ops.submit_owner_mail(&me, SID, MAIL, Some(FROM), TEXT, &mark), SubmitOutcome::Unsure(_)));
+    assert!(matches!(r.ops.submit_owner_mail(&me, SID, MAIL, (FROM, true), TEXT, &mark), SubmitOutcome::Unsure(_)));
 }
 
 #[test]
 fn 沒有外掛或視窗換了_不寫控制檔_不記已嘗試() {
     let (r, me) = with_plugin(Opt { mod_wait: 5000, mod_probe: PROBE_NEVER, ..Opt::default() });
     let (n, mark) = marked();
-    assert!(matches!(r.ops.submit_owner_mail(&me, "sid-231", MAIL, None, TEXT, &mark), SubmitOutcome::Skipped(_)));
+    assert!(matches!(r.ops.submit_owner_mail(&me, "sid-231", MAIL, (FROM, true), TEXT, &mark), SubmitOutcome::Skipped(_)));
     std::fs::remove_file(r.status.join("sid-220.json")).unwrap();
-    assert!(matches!(r.ops.submit_owner_mail(&me, SID, MAIL, Some(FROM), TEXT, &mark), SubmitOutcome::Skipped(_)));
+    assert!(matches!(r.ops.submit_owner_mail(&me, SID, MAIL, (FROM, true), TEXT, &mark), SubmitOutcome::Skipped(_)));
     assert_eq!(n.load(Ordering::SeqCst), 0);
     assert!(!r.control.exists() || !r.control.join("sid-220.json").exists());
 }
@@ -129,11 +129,11 @@ fn 先記已嘗試才寫控制檔_記不下就不寫() {
         *into.lock().unwrap() = Some(control.exists());
         Ok(())
     };
-    let _ = r.ops.submit_owner_mail(&me, SID, MAIL, Some(FROM), TEXT, &mark);
+    let _ = r.ops.submit_owner_mail(&me, SID, MAIL, (FROM, true), TEXT, &mark);
     assert_eq!(*order.lock().unwrap(), Some(false), "標記要在控制檔寫出之前");
     let (r2, me2) = with_plugin(Opt { mod_wait: 0, mod_probe: PROBE_NEVER, ..Opt::default() });
     let refuse = || Err("磁碟滿了".to_string());
-    assert!(matches!(r2.ops.submit_owner_mail(&me2, SID, MAIL, Some(FROM), TEXT, &refuse), SubmitOutcome::Skipped(d) if d.contains("磁碟滿了")));
+    assert!(matches!(r2.ops.submit_owner_mail(&me2, SID, MAIL, (FROM, true), TEXT, &refuse), SubmitOutcome::Skipped(d) if d.contains("磁碟滿了")));
     assert!(!r2.control.join("sid-220.json").exists());
 }
 
@@ -143,10 +143,19 @@ fn 同一位還有別的外掛操作在做_不等_立刻退回_不寫控制檔()
     assert!(r.ops.claim(&[me.to_string()]));
     let (n, mark) = marked();
     let t0 = std::time::Instant::now();
-    assert!(matches!(r.ops.submit_owner_mail(&me, SID, MAIL, Some(FROM), TEXT, &mark), SubmitOutcome::Skipped(_)));
+    assert!(matches!(r.ops.submit_owner_mail(&me, SID, MAIL, (FROM, true), TEXT, &mark), SubmitOutcome::Skipped(_)));
     assert!(t0.elapsed() < std::time::Duration::from_secs(1), "搶不到就立刻退回，不在收信路徑上等");
     assert_eq!(n.load(Ordering::SeqCst), 0);
     assert!(!r.control.join("sid-220.json").exists());
     r.ops.release(&[me.to_string()]);
     assert!(r.ops.claim(&[me.to_string()]));
+}
+
+#[test]
+fn 不要求回覆的本人信_控制檔照樣帶位址和編號_回覆欄是否() {
+    let (r, me) = with_plugin(Opt { mod_wait: 0, mod_probe: PROBE_NEVER, ..Opt::default() });
+    let (_, mark) = marked();
+    let _ = r.ops.submit_owner_mail(&me, SID, MAIL, (FROM, false), TEXT, &mark);
+    let c: Value = serde_json::from_str(&std::fs::read_to_string(r.control.join("sid-220.json")).unwrap()).unwrap();
+    assert_eq!((c["mail"]["from"].as_str(), c["mail"]["id"].as_str(), c["mail"]["reply"].as_bool()), (Some(FROM), Some(MAIL), Some(false)), "不要求回覆也要帶位址與編號：{c}");
 }

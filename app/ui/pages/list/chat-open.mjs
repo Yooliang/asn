@@ -57,7 +57,7 @@ import { afterSheetRecord } from '../../lib/mobile/sheet-back.mjs'
 import { createNarrowGoto } from '../../lib/roster/narrow-goto.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
 import { launchPending, launchersPace, refreshLaunchersOnBell, replacePace, stopBeingViewed } from './launch-state.mjs'
-import { pendingHandover } from '../../lib/launch/open-wait.mjs'
+import { createPendingRecordCarry, pendingHandover } from '../../lib/launch/open-wait.mjs'
 import { authWant, createPanelAim } from '../../lib/device/auth-jump.mjs'
 import {
   buddyOpsCtx, closeRoomMenu, onBuddyMenuPick, refreshOpsCtx, roomMenu
@@ -249,10 +249,11 @@ function swapPendingTab(from, to) {
   void core.syncHistory(to)
   pushLog(to)
 }
-// 暫時列消失（連上了或開不起來）：開著的分頁換成那位夥伴，開不起來就收掉
+const pendingRecords = createPendingRecordCarry()
 watch(launchPending, (list, before) => {
   pendingRows.value = list
   for (const { from, to } of pendingHandover(before, list, friends.value)) {
+    for (const e of pendingRecords.handover(from, to)) core.addBarRecord(to, e.text, e.rid, e.look)
     if (!ui.tabs.includes(from)) continue
     const was = ui.active === from
     if (to && was && !ui.tabs.includes(to)) swapPendingTab(from, to)
@@ -301,7 +302,7 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'group-menu') await openGroupMenu(c.id, c.what)
   else if (c.op === 'group-decide') await decideCard(c.id, c.cardId, c.approve === true)
   else if (c.op === 'nudge') { if (!isRoomChat(c.id)) await core.nudge(c.id) }
-  else if (c.op === 'bar-record') { if (!isRoomChat(c.id)) core.addBarRecord(c.id, c.text, c.rid, c.look) }
+  else if (c.op === 'bar-record') addBarRecord({ friendId: c.id, text: c.text, rid: c.rid, look: c.look })
   else if (c.op === 'forget') core.forgetFriend({ id: c.id })
   else if (c.op === 'attach') await sendAttachTo(c.id, c.photo, c.caption, r => { if (c.token) emit('asn:attach-done', { id: c.id, token: c.token, ...r }) })
   else if (c.op === 'viewed-stop') { if (typeof c.id === 'string' && c.id) await stopBeingViewed(c.id) }
@@ -315,7 +316,13 @@ export const sendMsg = async (id, text, opts) => {
   await sendTo(id, text, opts)
 }
 export const nudgeTo = id => (isRoomChat(id) ? undefined : core.nudge(id))
-export const addBarRecord = e => (isRoomChat(e?.friendId) ? false : core.addBarRecord(e?.friendId, e?.text, e?.rid, e?.look))
+export const addBarRecord = e => {
+  if (isRoomChat(e?.friendId)) return false
+  const to = pendingRecords.movedTo(e?.friendId)
+  if (to) return core.addBarRecord(to, e?.text, e?.rid, e?.look)
+  if (pendingRows.value.some(p => p.id === e?.friendId)) { pendingRecords.hold(e.friendId, { text: e?.text, rid: e?.rid, look: e?.look }); return true }
+  return core.addBarRecord(e?.friendId, e?.text, e?.rid, e?.look)
+}
 export const sendAttachTo = createSendAttachTo({ hub, getCore: () => core, afterRoomPost: pushLog })
 export const activateTab = id => { ui.active = id; if (id === panelTabId('setting') && ui.panel.setting === 'devices') { void replacePace.wake(); void launchersPace.wake() }; core.markRead(id); sync(); if (isRoomChat(id) && openedRooms.has(id)) { void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() }); void hub.loadCards(roomIdOf(id), 'activateTab') } }
 export const closeOneChatTab = id => { Object.assign(ui, closeChatTab(ui, id)); if (ui.active) core.markRead(ui.active); sync() }
