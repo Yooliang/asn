@@ -134,7 +134,7 @@ test('#1972 守門：repo 內每支有 pull_request 觸發的 workflow 都在監
 test('#1972 改到 wezterm 檔：wezterm-build 紅燈／缺 run → 不可', () => {
   const files = realWorkflows()
   assert.equal(shouldTrigger(files['wezterm-build.yml'], ['build/wezterm/wezterm-src-prepare.sh']), true)
-  assert.equal(shouldTrigger(files['wezterm-build.yml'], ['app/ui/a.js']), false)
+  assert.equal(shouldTrigger(files['wezterm-build.yml'], ['app/ui/a.js']), true, '#3893 每張 PR 都觸發，由 scope 判斷要不要重建')
   const mk = over => [...four(), wf('wezterm-build', over)]
   assert.equal(run(mk()).ok, true)
   assert.equal(run(mk({ run: null, merge: null })).ok, false)

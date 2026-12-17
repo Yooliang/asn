@@ -272,6 +272,17 @@ test('#3893 pushScope：照 workflow 推主線的路徑判斷要不要跑；清�
   assert.notEqual(spawnSync(process.execPath, ['ci/scope.mjs', '--workflow', '沒有這個檔.yml'], { cwd: repo, input: 'a\n', encoding: 'utf8' }).status, 0)
 })
 
+test('#3893 沒有推主線觸發的 workflow（終端機自建）：照 scope.mjs 登記的路徑判斷；沒登記的當要跑', () => {
+  const wez = fs.readFileSync(new URL('.github/workflows/wezterm-build.yml', repo), 'utf8')
+  assert.equal(pushScope(wez, ['docs/a.md', 'app/ui/a.mjs'], 'wezterm-build.yml').run, false)
+  for (const f of ['patches/wezterm/0001-a.patch', 'build/wezterm/wezterm-build-linux.sh', 'build/wezterm/wezterm-aarch64-release.mjs', '.github/workflows/wezterm-build.yml']) assert.deepEqual(pushScope(wez, ['docs/a.md', f], 'wezterm-build.yml'), { run: true, hits: [f] }, f)
+  assert.equal(pushScope(wez, ['build/wezterm/README.md'], 'wezterm-build.yml').run, false)
+  assert.equal(pushScope(wez, ['docs/a.md'], '別支.yml').run, true)
+  const cli = input => spawnSync(process.execPath, ['ci/scope.mjs', '--workflow', '.github/workflows/wezterm-build.yml'], { cwd: repo, input, encoding: 'utf8' }).stdout
+  assert.equal(cli('docs/a.md\n'), 'run=false\n')
+  assert.equal(cli('docs/a.md\npatches/wezterm/x.patch\n'), 'run=true\n')
+})
+
 test('#3893 Linux 建置的 scope 用 ci/scope.mjs 判斷 core，只取出判斷要的三個資料夾，跑的時候不帶 token', () => {
   const steps = stepsOf(loadWorkflow(fs.readFileSync(new URL('.github/workflows/asn-linux-build.yml', repo), 'utf8'), 'asn-linux-build.yml').wf.jobs.scope)
   const co = steps.find(st => /^actions\/checkout@/.test(st.uses ?? ''))

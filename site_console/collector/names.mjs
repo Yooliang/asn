@@ -36,6 +36,7 @@ const JOBS = {
   'site-dryrun': ['官網上線前檢查', 'site'],
   'site-deploy': ['官網上線', 'site'],
   'site-gate': ['官網上線前檢查（彙總）', 'site'],
+  'wezterm-gate': ['終端機自建（彙總）', 'build'],
   alert: ['主線失敗通知', 'rule'],
 };
 
