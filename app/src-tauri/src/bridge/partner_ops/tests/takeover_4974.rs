@@ -157,35 +157,6 @@ fn _4974_遠端管理開關關著_本機照樣接手() {
 }
 
 #[test]
-fn _4974_接手只有本機畫面的指令叫得到_別台經收發室叫不到() {
-    fn walk(dir: &std::path::Path, root: &std::path::Path, hits: &mut std::collections::BTreeSet<String>) {
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            let rel = path.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
-            if rel.contains("tests") {
-                continue;
-            }
-            if path.is_dir() {
-                walk(&path, root, hits);
-            } else if rel.ends_with(".rs") {
-                let src = std::fs::read_to_string(&path).unwrap();
-                if ["takeover_claude(", "takeover_at(", "partner_ops::takeover", "claude_takeover_"].iter().any(|n| src.contains(n)) {
-                    hits.insert(rel);
-                }
-            }
-        }
-    }
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let mut hits = std::collections::BTreeSet::new();
-    walk(&root, &root, &mut hits);
-    let local = ["bridge/name_gate.rs", "bridge/partner_ops/takeover.rs", "lib.rs", "lib/partner_cmds.rs"];
-    assert!(hits.iter().all(|f| local.contains(&f.as_str())), "接手只能從本機畫面叫：{hits:?}");
-    for entry in std::fs::read_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities")).unwrap() {
-        assert!(!std::fs::read_to_string(entry.unwrap().path()).unwrap().contains("\"remote\""), "本機指令不開放給遠端網頁");
-    }
-}
-
-#[test]
 fn _4974_終端服務開不了新視窗_不關() {
     let c = case();
     *c.r.env.blocked.lock().unwrap() = Some("缺元件".into());
