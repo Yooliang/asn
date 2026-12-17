@@ -111,6 +111,7 @@ test('#4017 workflow：推送到主線、掛上待修、關單時跑；不用 pu
   assert.match(y, /issue_comment:\n {4}types: \[created\]/)
   assert.match(y, /device-remainder:\n {4}if: \$\{\{ github\.event_name\s+==\s+'issue_comment' && !github\.event\.issue\.pull_request && contains\(github\.event\.issue\.labels\.\*\.name, '狀態-等驗收'\) \}\}/, '只在等驗收的單跑，PR 留言不跑')
   assert.match(y, /device-remainder:[\s\S]*?concurrency:\n {6}group: asn-issue-status-device-remainder\n {6}cancel-in-progress: false/, '兩張同時轉不會互相蓋清單')
+  assert.match(y, /verify-patrol:\n {4}needs: patrol-due\n {4}if: \$\{\{ needs\.patrol-due\.outputs\.due == 'true' \}\}\n {4}concurrency:\n {6}group: asn-issue-status-device-remainder\n {6}cancel-in-progress: false/, '巡檢補漏與留言轉單進同一排隊群組，不同時動同一張單或同一張清單')
   assert.match(y, /EVENT: commented\n {10}ISSUE_NUMBER: \$\{\{ github\.event\.issue\.number \}\}\n {10}COMMENT_BODY: \$\{\{ github\.event\.comment\.body \}\}\n {10}COMMENT_AUTHOR: \$\{\{ github\.event\.comment\.user\.login \}\}\n {10}COMMENT_AUTHOR_TYPE: \$\{\{ github\.event\.comment\.user\.type \}\}/, '留言內容與留言者只走 env')
   assert.equal((y.match(/issue_comment:/g) ?? []).length, 1, '留言觸發只有一個，兩個留言工作共用')
   assert.match(y, /verify-comment:\n {4}needs: device-remainder\n {4}if: \$\{\{ always\(\) && !cancelled\(\) && github\.event_name\s+==\s+'issue_comment' && !github\.event\.issue\.pull_request && contains\(github\.event\.issue\.labels\.\*\.name, '狀態-等驗收'\) \}\}/, '格式檢查排在真機轉單後面，轉單失敗或被跳過也要跑（always），條件式仍擋 PR 與沒掛等驗收的單')
@@ -267,10 +268,11 @@ test('#4645 只認固定兩行開頭：結果部分、剩真機加項目；過�
   assert.equal(deviceRemainder(''), null)
 })
 
-test('#4645 清單加一行：帶原單號、沒勾；清單上已有同一張沒勾的就不重複加，勾掉的舊項不擋新項', () => {
+test('#4645 清單加一行：帶原單號、沒勾；同一單號同一項目沒勾就不重複加，同一單號的新項目不遺失，勾掉的舊項不擋新項', () => {
   const body = '清單說明\n\n- [ ] #4553 安卓真機拖動\n- [x] #4533 返回鍵\n'
   assert.equal(withChecklistLine(body, 4288, 'Windows 與手機雙向'), `${body}- [ ] #4288 Windows 與手機雙向\n`)
-  assert.equal(withChecklistLine(body, 4553, '別的項目'), body)
+  assert.equal(withChecklistLine(body, 4553, '安卓真機拖動'), body)
+  assert.equal(withChecklistLine(body, 4553, '別的項目'), `${body}- [ ] #4553 別的項目\n`, '同一張單的舊項目未勾，不擋新項目')
   assert.equal(checklistHas(body, 4533), true)
   assert.equal(checklistHas(body, 455), false)
   assert.equal(checklistHas('* [ ] #4288（安卓）\n', 4288), true)
@@ -308,8 +310,8 @@ test('#4645 找不到清單：原單不關、在原單留言講怎麼辦、整�
   assert.match(tool.calls[0][2], /先不關/)
 })
 
-test('#4645 清單上已有同一張：不重複加一行，照樣留言並關原單', () => {
-  const list = { number: 4647, ...checklistIssue('- [ ] #4288 已手動記好\n') }
+test('#4645 清單上已有同一單號同一項目未勾：不重複加一行，照樣留言並關原單', () => {
+  const list = { number: 4647, ...checklistIssue('- [ ] #4288 Windows 與手機雙向\n') }
   const tool = deviceTool({ 4288: open([LABEL_VERIFY]), 4647: list }, list)
   assert.equal(transferDevice(tool, 4288, 'Windows 與手機雙向'), true)
   assert.deepEqual(tool.calls.map(c => c[0]), ['comment', 'close', 'remove'])

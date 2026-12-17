@@ -34,9 +34,7 @@ const UI = fileURLToPath(new URL('../../ui', import.meta.url))
 const ls = (rel, dirs) => fs.readdirSync(path.join(UI, rel), { withFileTypes: true }).filter((e) => dirs ? e.isDirectory() : e.isFile() && /\.m?js$/.test(e.name)).map((e) => e.name).sort()
 const scan = (name) => ({ name, src: (name === 'pages/list/list.js' ? jsSource('ui/pages/list/list.js') : fs.readFileSync(path.join(UI, name), 'utf8')).replace(/\r\n/g, '\n') })
 const readDir = (sub) => sub === '' ? [...ls('pages', true).filter((p) => fs.existsSync(path.join(UI, 'pages', p, `${p}.js`))).map((p) => scan(`pages/${p}/${p}.js`)), scan('themes/skin-boot.js')]
-  : sub === 'm' ? ls('pages/m').filter((f) => f !== 'm.js').map((f) => scan(`pages/m/${f}`))
   : [...ls('lib').map((f) => scan(`lib/${f}`)), ...ls('lib', true).flatMap((g) => [...ls(`lib/${g}`).map((f) => scan(`lib/${g}/${f}`)), ...ls(`lib/${g}`, true).flatMap((d) => ls(`lib/${g}/${d}`).map((f) => scan(`lib/${g}/${d}/${f}`)))])]
-// ↑ 搬進 pages/<頁>/、lib/<組>/ 後（#2479 畫面批）各範圍對回搬前掃的檔：''＝搬前 ui/ 根的 .js（各頁入口＋themes/skin-boot.js；list.js 連同同資料夾的子模組一起讀，import 寫法已和入口一致，不必再把 '../' 改成 './'）；'m'＝搬前 ui/m/（pages/m/ 除了入口）；'lib'＝搬前 lib/ 與拆檔資料夾（lib/ 根、lib/<組>/、lib/<組>/<同名檔>/），名字帶資料夾，import 才解得對
 export const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1')
 
 const TABLE = new Set([...rustEventNames(), ...jsEventNames()])
@@ -193,22 +191,19 @@ export const emitSitesOf = (files, file) => {
   return out
 }
 
-// 哪些 lib 檔的 hub 是呼叫端傳進來的：lib 檔 → { 視窗入口檔: 該視窗傳給它的 hub }。原因都寫在這裡；新增訂閱的 lib 檔沒登記就紅，登記了卻沒訂閱也紅（棘輪）
 export const LIB_WIRING = {
   'lib/account/account-events.mjs': { 'pages/list/list.js': 'core' },
-  'lib/launch/agent-install.mjs': { 'pages/list/list.js': 'core', 'pages/panel/panel.js': 'none:設定面板只借 installPanelProps 這個純函式，不經 hub 訂閱' }, 'pages/m/boot.mjs': { 'pages/m/m.js': 'core' }, 'pages/m/use-ops-requests.mjs': { 'pages/m/m.js': 'core' },
-  'lib/notice/notice-events.mjs': { 'pages/list/list.js': 'core', 'pages/m/m.js': 'core', 'pages/login/login.js': 'win:inviteHub' },
+  'lib/launch/agent-install.mjs': { 'pages/list/list.js': 'core', 'pages/panel/panel.js': 'none:設定面板只借 installPanelProps 這個純函式，不經 hub 訂閱' },
+  'lib/notice/notice-events.mjs': { 'pages/list/list.js': 'core', 'pages/login/login.js': 'win:inviteHub' },
   'lib/core/progress-events.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'none:只經 voice-ui.mjs 借 sttProgressText 這個純函式，不呼叫會訂閱的 watch* 函式' },
-  'lib/account/relogin-bar.mjs': { 'pages/list/list.js': 'core', 'pages/m/m.js': 'core' },
+  'lib/account/relogin-bar.mjs': { 'pages/list/list.js': 'core' },
   'lib/voice/voice-ui.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
-  'lib/term/term-view.mjs': { 'pages/list/list.js': 'core', 'pages/m/m.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
-  'lib/term/term-remote.mjs': { 'pages/list/list.js': 'core', 'pages/m/m.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
-  'lib/term/term-remote-input.mjs': { 'pages/list/list.js': 'core', 'pages/m/m.js': 'core', 'pages/chat/chat.js': 'win:eventHub' }, 'lib/notice/desk-ask.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
+  'lib/term/term-view.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
+  'lib/term/term-remote.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
+  'lib/term/term-remote-input.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub' }, 'lib/notice/desk-ask.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
 }
-// 同一視窗同一事件名被兩座以上 hub 訂閱、但分析不精確或有正當理由的：'入口檔:事件名' → 原因。只准少、不准多
 const HUB_DUP_ALLOW = {}
 
-// 整個分析：回傳各視窗的 事件名 → hub 集合，以及不能判定的地方
 export const analyze = (files, wiring = LIB_WIRING) => {
   const problems = []
   const tauriFile = files.find((f) => f.name === 'lib/core/tauri.mjs')
@@ -254,12 +249,11 @@ export const analyze = (files, wiring = LIB_WIRING) => {
 }
 const dupsOf = (windows) => Object.entries(windows).flatMap(([w, per]) => [...per].filter(([, hubs]) => hubs.size > 1).map(([evt, hubs]) => `${w}:${evt}（${[...hubs].join('、')}）`))
 
-// ---------- 載入真實檔案 ----------
-const uiFiles = [...readDir(''), ...readDir('lib'), ...readDir('m')]
+const uiFiles = [...readDir(''), ...readDir('lib')]
 
 test('掃描範圍不是空的（防假綠）：找得到入口檔、tauri.mjs、事件表與事件中心', () => {
   assert.ok(uiFiles.length > 50, `ui 檔太少（${uiFiles.length}），掃描範圍可能壞了`)
-  for (const n of ['pages/list/list.js', 'pages/m/m.js', 'pages/chat/chat.js', 'pages/panel/panel.js', 'themes/skin-boot.js', 'lib/core/tauri.mjs', 'lib/core/rust-events.mjs', 'lib/core/event-hub.mjs']) assert.ok(uiFiles.some((f) => f.name === n), `找不到 ${n}`)
+  for (const n of ['pages/list/list.js', 'pages/chat/chat.js', 'pages/panel/panel.js', 'themes/skin-boot.js', 'lib/core/tauri.mjs', 'lib/core/rust-events.mjs', 'lib/core/event-hub.mjs']) assert.ok(uiFiles.some((f) => f.name === n), `找不到 ${n}`)
   assert.ok(TABLE.size >= 30, '事件表讀不到')
   for (const sub of ['', 'lib']) {
     const dir = path.join(UI, sub)
@@ -366,9 +360,8 @@ test('G6 同一個事件名在同一扇視窗只被一座 hub 訂閱（tauri 模
   assert.deepEqual(extra, [], `同一視窗同一事件被兩座以上的 hub 訂閱（會註冊兩次、各收一份）：${extra.join('；')}`)
   const stale = Object.keys(HUB_DUP_ALLOW).filter((k) => !found.some((d) => keyOf(d) === k))
   assert.deepEqual(stale, [], `白名單裡這些已經沒有重複，請刪掉：${stale.join('、')}`)
-  // 有掃到東西才算數（防假綠）
   assert.ok(Object.keys(windows).length >= 5, '視窗入口檔太少')
-  assert.ok(windows['pages/list/list.js'].size > 10 && windows['pages/chat/chat.js'].size > 5 && windows['pages/m/m.js'].size > 5, '各視窗的訂閱表是空的，分析壞了')
+  assert.ok(windows['pages/list/list.js'].size > 10 && windows['pages/chat/chat.js'].size > 5, '各視窗的訂閱表是空的，分析壞了')
   assert.ok(windows['pages/chat/chat.js'].has('term-view-frame') && windows['pages/list/list.js'].has('asn:cmd'), '常數與 core.hub 的訂閱要解得出來')
 })
 

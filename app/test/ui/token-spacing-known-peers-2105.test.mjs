@@ -333,7 +333,7 @@ test('#2105 載入掃描規則：遞迴含子目錄，JS 注入 link 也算，�
 test('#2105 載入 known-peers.css 的頁面都有 kit.css，沒載 kit 的頁面沒用到遷移的間距 class', () => {
   const files = new Map(walkFiles(path.join(root, 'ui'), 'ui').map(f => [f, read(f)]))
   const referencing = [...files.keys()].filter(f => cssRef(files.get(f), 'known-peers.css'))
-  assert.ok(referencing.length >= 2, `只找到 ${referencing.length} 個參照 known-peers.css 的檔，守門可能是空的`)
+  assert.ok(referencing.length >= 1, `只找到 ${referencing.length} 個參照 known-peers.css 的檔，守門可能是空的`)
   const pages = [...files.keys()].filter(f => f.startsWith('ui/pages/') && f.endsWith('.html'))
   assert.ok(pages.length >= 2, `只找到 ${pages.length} 個頁面，守門可能是空的`)
   const noKitPages = pages.filter(page => ![...pageGraph(page, files)].some(f => cssRef(files.get(f) ?? '', 'kit.css')))

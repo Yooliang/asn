@@ -13,7 +13,7 @@ import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
 const FAKE_KEY = 'TEST-KEY-0000'
-const CLOUD_PAGE = { kind: 'setting', cat: 'cloud' }
+const CLOUD_PAGE = { kind: 'setting', cat: 'notify' }
 const GUIDE_PAGE = { kind: 'guide', guide: '' }
 const settle = async (n = 12) => { for (let i = 0; i < n; i++) await new Promise(r => setTimeout(r, 0)) }
 
@@ -79,7 +79,7 @@ async function shell() {
       box.fourthSt = fourthSt
       return { fourthSt, askSt, answer: leaveAsk.answer, setKey: leaveAsk.setKey, wide }
     },
-    template: `<div><reporter :report="setKey"><cloud-invite-panel v-if="fourthSt.viewing && fourthSt.fourth?.page?.cat === 'cloud'" layout="split"></cloud-invite-panel></reporter><section v-if="wide" id="wide"><cloud-invite-panel layout="split"></cloud-invite-panel></section><asn-leave-ask :st="askSt" @answer="answer"></asn-leave-ask></div>`,
+    template: `<div><reporter :report="setKey"><cloud-invite-panel v-if="fourthSt.viewing && fourthSt.fourth?.page?.cat === 'notify'" layout="split"></cloud-invite-panel></reporter><section v-if="wide" id="wide"><cloud-invite-panel layout="split"></cloud-invite-panel></section><asn-leave-ask :st="askSt" @answer="answer"></asn-leave-ask></div>`,
   }
   const m = mountComponent(Host, {}, { globals: { history } })
   history.onpop = state => { box.records.onPop(state); box.ctl.onPop(state) }
