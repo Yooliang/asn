@@ -89,6 +89,7 @@ import { accountLine, codexLine } from '../../lib/account/claude-accounts.mjs'
 import { createQuotaReaders, quotaReadersView } from '../../lib/account/quota-readers.mjs'
 import { installView } from '../../lib/launch/agent-install.mjs'
 import { reloginSnap } from '../../lib/account/relogin-flow.mjs'
+import { pressReloginAsk } from '../../lib/account/auth-entry.mjs'
 import { GUIDE_TEXT } from '../../lib/device/new-computer-guide.mjs'
 import { NewGuideCard } from '../../lib/device/new-computer-guide-view.mjs'
 import { accountDeviceRows, nodeLabelOf, rosterQuotaFor, rosterView, selfClaudeQuota } from '../../lib/account/account-roster.mjs'
@@ -384,7 +385,7 @@ const app = createApp({
         case 'install-terminal': await agentInstall.openTerminal(); break
         case 'install-close': agentInstall.dismiss(); break
         case 'install-allow': await agentInstall.setRemoteAllow(value === true); break
-        case 'relogin-ask': reloginFlow.ask(String(value?.node ?? ''), value?.kind === 'local' ? 'local' : 'remote'); break
+        case 'relogin-ask': await pressReloginAsk(value, { api: accountAuthApi, devOf: node => deviceTree.value.find(d => d.key === node), confirm: (node, kind) => reloginFlow.ask(node, kind), drawer: pick => narrowAsks.openRelogin(pick), authPage: node => narrowGoto.panel('setting', 'devices', node), show: () => shellApi.showMain() }); break
         case 'relogin-yes': await reloginFlow.yes(); break
         case 'relogin-no': reloginFlow.no(); break
         case 'relogin-close': reloginFlow.close(); break
