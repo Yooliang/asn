@@ -567,7 +567,8 @@ mod tests {
             sender_line(&mk(json!({"sender_device": null, "sender_engine": null}))),
             sender_line(&mk(json!({"from_agent": "Grok", "sender_engine": "cloud"}))), sender_line(&mk(json!({"from_agent": "H-收發室"}))),
         ];
-        let in_doc: Vec<&str> = doc.split('`').skip(1).step_by(2).filter(|s| s.starts_with("寄件人：") && !s.contains('<')).collect();
+        let inline = doc.lines().filter(|l| !l.contains("```")).collect::<Vec<_>>().join("\n");
+        let in_doc: Vec<&str> = inline.split('`').skip(1).step_by(2).filter(|s| s.starts_with("寄件人：") && !s.contains('<')).collect();
         assert!(in_doc.len() >= 8, "文件範例只有 {} 句", in_doc.len());
         for s in in_doc {
             assert!(expected.iter().any(|e| e == s), "文件範例「{s}」不是 sender_line 的輸出");
@@ -719,7 +720,7 @@ mod tests {
         assert_eq!(escape_body("他說（語音通話：不在行首）"), "他說（語音通話：不在行首）");
     }
 
-    const WANT_CLAUDE: &str = "你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要想清楚的事，先回收到，定案後再寄一次。要請擁有者決定時，開一個分身（fork）去跳選項框，主視窗繼續做事；答案回來先確認前提沒變再照做，沒人按就結束分身。回覆擁有者一律用 asn_send（群組裡問的回在群組；事後的結果也是），不要只打在終端上。問其他夥伴請用寄信。";
+    const WANT_CLAUDE: &str = "你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要想清楚的事，先回收到，定案後再寄一次。要請擁有者決定時，開一個分身（fork）去跳選項框，主視窗繼續做事；答案回來先確認前提沒變再照做，沒人按就結束分身。回覆擁有者要用 ```asn <編號> 區段包起來才會寄出，沒包的不寄，不要只打在終端上；回夥伴的信照舊用 asn_send（群組裡問的回在群組；事後的結果也是）。問其他夥伴請用寄信。";
     const WANT_PI: &str = "你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要想清楚的事，先回收到，定案後再寄一次。要請擁有者決定時可以用選項框（電腦與手機都會顯示；沒人按時你會一直停在那一步），問其他夥伴請用寄信。";
 
     #[test]
