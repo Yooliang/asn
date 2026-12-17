@@ -15,6 +15,22 @@ export const syncBranchOf = version => `release/sync-${version}`
 export const syncTitleOf = version => `release: ${version} 版號合回主線`
 
 const fail = (step, r) => `${step}失敗：${String(r.stderr || r.stdout || '').trim().slice(0, 200)}`
+export const REDO_NOTICE_EVERY = 3
+
+function behindMain(git, head) {
+  const r = git(['merge-base', '--is-ancestor', 'origin/main', head])
+  if (r.status === 0) return false
+  if (r.status === 1) return true
+  throw new Error(fail('git merge-base', r))
+}
+
+function redoneTimes(ask, number) {
+  const out = ask(`數 #${number} 重做過幾次`, ['api', '--paginate', `repos/${DEFAULT_REPO}/issues/${number}/events?per_page=100`, '--jq', '[.[] | select(.event == "head_ref_force_pushed")] | length'])
+  return out.split('\n').map(s => s.trim()).filter(Boolean).reduce((sum, s) => {
+    if (!/^\d+$/.test(s)) throw new Error(`數 #${number} 重做過幾次失敗：讀到「${s.slice(0, 40)}」`)
+    return sum + Number(s)
+  }, 0)
+}
 
 export function pendingMergeBack(run) {
   const tags = remoteTags(run)
@@ -76,7 +92,7 @@ function syncPrProblems(pr, { version, versions, authors, patch }) {
 export function mergeBackOnce({ git, gh, log, authors, dryRun = false, tmpRoot = os.tmpdir() }) {
   const run = args => {
     const r = git(args)
-    if (r.status !== 0) throw new Error(fail(`git ${args[0]}`, r))
+    if (r.status !== 0) throw new Error(fail(`git ${args[0] === '-C' ? args[2] : args[0]}`, r))
     return r.stdout
   }
   const ask = (step, args) => {
@@ -109,16 +125,28 @@ export function mergeBackOnce({ git, gh, log, authors, dryRun = false, tmpRoot =
     }
     const number = String(open.number)
     const pr = JSON.parse(ask(`讀 #${number}`, ['pr', 'view', number, '--repo', DEFAULT_REPO, '--json', 'number,title,isDraft,isCrossRepository,author,mergeable,headRefOid,labels,files,statusCheckRollup']))
-    if (pr.mergeable === 'CONFLICTING') {
-      if (!authors.includes(pr.author?.login)) return { status: 'blocked', version, number: open.number, text: `版號合回的 PR #${number} 和主線衝突，而且不是發版帳號開的，要人處理` }
-      if (dryRun) return { status: 'would-redo', version, number: open.number, text: `版號合回的 PR #${number} 和主線衝突（只報告）` }
+    const behind = pr.mergeable !== 'CONFLICTING' && behindMain(git, pr.headRefOid)
+    if (pr.mergeable === 'CONFLICTING' || behind) {
+      const why = behind ? '落後主線' : '和主線衝突'
+      if (!authors.includes(pr.author?.login)) return { status: 'blocked', version, number: open.number, text: `版號合回的 PR #${number} ${why}，而且不是發版帳號開的，要人處理` }
+      const held = behind ? [pr.isDraft && 'PR 是草稿', (pr.labels ?? []).some(l => (l?.name ?? l) === STOP_LABEL) && `掛了「${STOP_LABEL}」`].filter(Boolean) : []
+      if (held.length) return { status: 'waiting', version, number: open.number, text: `版號合回的 PR #${number} 落後主線，但${held.join('、')}，先不重做` }
+      if (dryRun) return { status: 'would-redo', version, number: open.number, text: `版號合回的 PR #${number} ${why}（只報告）` }
+      const before = behind ? redoneTimes(ask, number) : 0
       const workDir = fs.mkdtempSync(path.join(tmpRoot, 'asn-merge-back-'))
       try {
         writeMergeBack({ run, workDir, todo })
+      } catch (e) {
+        const text = `版號合回的 PR #${number} ${why}，照最新主線重做失敗：${e.message}`
+        log(text)
+        return { status: 'error', version, number: open.number, text }
       } finally {
         fs.rmSync(workDir, { recursive: true, force: true })
       }
-      return { status: 'redone', version, number: open.number, text: `版號合回的 PR #${number} 和主線衝突，已照最新主線重做` }
+      if (!behind) return { status: 'redone', version, number: open.number, text: `版號合回的 PR #${number} 和主線衝突，已照最新主線重做` }
+      const times = before + 1
+      const notice = times % REDO_NOTICE_EVERY === 0 ? { notice: `版號合回的 PR #${number} 已照最新主線重做 ${times} 次，每次檢查還沒跑完主線又往前，還沒合進去，要人看一下（例如先停一下合併包，讓它合進去）` } : {}
+      return { status: 'redone', version, number: open.number, text: `版號合回的 PR #${number} 落後主線，已照最新主線重做，等檢查全綠再合`, ...notice }
     }
     const versions = missingSections(run, todo).map(e => e.version)
     const problems = syncPrProblems(pr, { version, versions, authors, patch: ask(`讀 #${number} 的差異`, ['pr', 'diff', number, '--repo', DEFAULT_REPO]) })
