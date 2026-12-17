@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process'
 import { parseWorkflowYaml, WorkflowYamlError } from '../helpers/workflow-yaml.mjs'
 import { loadWorkflow, parseFailure, isMap, stepsOf } from '../helpers/workflow-model.mjs'
 import { importSpecs } from '../helpers/import-specs.mjs'
+import { BASH, JQ, posix, scopeStepRun, runScopeStep, runGateStep, needsJson } from '../helpers/workflow-pr-gate.mjs'
 import { evaluate, extractMergeSha, pathsMatch } from '../../../ci/premerge-check.mjs'
 
 const root = new URL('../../../', import.meta.url)
@@ -149,29 +150,9 @@ test('真的檔：主線失敗通知監看的每個名稱，都對得上某支 w
   for (const n of watched) assert.ok(names.has(n), `監看名稱「${n}」沒有對應的 workflow name:`)
 })
 
-const BASH = (process.platform === 'win32' ? ['C:/Program Files/Git/bin/bash.exe', 'C:/Program Files (x86)/Git/bin/bash.exe'] : ['/bin/bash', '/usr/bin/bash']).find(p => fs.existsSync(p))
-const posix = p => p.split(path.sep).join('/')
 const linuxBuildWf = () => loadWorkflow(read('.github/workflows/asn-linux-build.yml'), 'asn-linux-build.yml').wf
-const scopeRun = () => stepsOf(linuxBuildWf().jobs.scope).find(st => st.id === 's').run
-const SCOPE_READS = () => stepsOf(linuxBuildWf().jobs.scope).find(st => /^actions\/checkout@/.test(st.uses ?? ''))['with']['sparse-checkout'].trim().split('\n').map(l => l.trim())
-const runScope = (event, files, fail = false, checkedOut = true) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scope-'))
-  const out = path.join(dir, 'out')
-  const fake = 'gh() { if [ -n "${FAKE_FAIL:-}" ]; then return 1; fi; printf \'%s\' "${FAKE_FILES:-}"; }\n'
-  try {
-    const reads = checkedOut ? SCOPE_READS() : []
-    for (const d of reads) {
-      fs.mkdirSync(path.dirname(path.join(dir, d)), { recursive: true })
-      fs.symlinkSync(new URL(d, root), path.join(dir, d), 'junction')
-    }
-    const r = spawnSync(BASH, ['-c', fake + scopeRun()], { cwd: dir, encoding: 'utf8', env: { ...process.env, EVENT: event, PR: '1', MERGE_SHA: 'c'.repeat(40), GITHUB_REPOSITORY: 'o/r', GH_TOKEN: 'x', GITHUB_OUTPUT: posix(out), GITHUB_STEP_SUMMARY: posix(path.join(dir, 'sum')), FAKE_FILES: files.join('\n'), FAKE_FAIL: fail ? '1' : '' } })
-    assert.equal(r.status, 0, `scope 結束碼 ${r.status}：${r.stderr}`)
-    const got = Object.fromEntries(fs.readFileSync(out, 'utf8').split('\n').filter(Boolean).map(l => l.split('=')))
-    return { got, extra: fs.readdirSync(dir).filter(f => f !== 'out' && f !== 'sum' && !reads.some(d => d.split('/')[0] === f)), log: r.stdout }
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true })
-  }
-}
+const scopeRun = () => scopeStepRun(linuxBuildWf().jobs.scope)
+const runScope = (event, files, fail = false, checkedOut = true) => runScopeStep(linuxBuildWf().jobs.scope, event, files, fail, checkedOut)
 const ALL = { windows: 'true', android: 'true', smoke: 'true', sql: 'true', core: 'true' }
 const NONE = { windows: 'false', android: 'false', smoke: 'false', sql: 'true', core: 'true' }
 const OFF = { windows: 'false', android: 'false', smoke: 'false', sql: 'false', core: 'false' }
@@ -222,7 +203,6 @@ test('scope：「檔名清單 → core／windows／android／smoke／sql」的�
   }
 })
 
-const JQ = ['/usr/bin/jq', '/usr/local/bin/jq', '/opt/homebrew/bin/jq', 'C:/Program Files/Git/usr/bin/jq.exe'].find(p => fs.existsSync(p))
 const linuxBuild = () => loadWorkflow(read('.github/workflows/asn-linux-build.yml'), 'asn-linux-build.yml').wf
 const CORE_SAMPLES = ['docs/開發紀律.md', 'docs/release/a.md', 'docs/releasex.md', 'site/a.html', 'site_official/public/index.html', 'shared/backend-config.mjs', 'relay/asn/scripts/smoke-ui.mjs', 'supabase/functions/x/index.ts', 'supabase/functions/_shared/login_domains.json', 'supabase/functions/_shared/secret_remote.ts', 'supabase/functions/_shared/other.ts', 'supabase/migrations/1.sql', 'supabase/rollback/1.sql', 'supabase/test/a.test.mjs', 'supabase/tools/a.mjs', 'supabase/config.toml', '.github/workflows/asn-linux-build.yml', '.github/workflows/site-deploy.yml', 'ci/run-root-tests.mjs', 'ci/retry-external.sh', 'ci/x/y.mjs', 'release/a.mjs', 'build/a.mjs', 'plugins/a/b.json', 'deploy/a.sh', 'app/a.mjs', 'shared/a.json', 'README.md', 'patches/wezterm/a.patch']
 test('#3893 PR 不再用路徑篩選觸發，改由 scope 的 core 決定；core 認的檔跟推主線的路徑清單一模一樣（兩邊不准分家）', { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }, () => {
@@ -255,17 +235,8 @@ test('#3893 純文件 PR 只跑 scope 和閘、不取出完整程式：合併前
   assert.equal(result.ok, true)
 })
 
-const gateRun = () => stepsOf(linuxBuild().jobs['linux-build-gate'])[0].run
-const runGate = needs => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-'))
-  try {
-    const r = spawnSync(BASH, ['-e', '-c', gateRun()], { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${path.dirname(JQ)}${path.delimiter}${process.env.PATH}`, NEEDS: needs, GITHUB_STEP_SUMMARY: posix(path.join(dir, 'sum')) } })
-    return { code: r.status, text: r.stdout }
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true })
-  }
-}
-const needsOf = results => JSON.stringify(Object.fromEntries(Object.entries(results).map(([k, v]) => [k, { result: v, outputs: {} }])))
+const runGate = needs => runGateStep(linuxBuild().jobs['linux-build-gate'], needs)
+const needsOf = needsJson
 const GATE_TABLE = [
   ['純文件 PR：scope 成功、其餘全略過', { scope: 'success', 'rust-test': 'skipped', 'sql-tests': 'skipped' }, 0],
   ['有跑的都成功', { scope: 'success', 'rust-test': 'success', 'smoke-ui': 'skipped' }, 0],

@@ -35,6 +35,7 @@ const JOBS = {
   '設定項目效果紀錄（合併比對）': ['設定效果比對（彙總）', 'shot'],
   'site-dryrun': ['官網上線前檢查', 'site'],
   'site-deploy': ['官網上線', 'site'],
+  'site-gate': ['官網上線前檢查（彙總）', 'site'],
   alert: ['主線失敗通知', 'rule'],
 };
 
