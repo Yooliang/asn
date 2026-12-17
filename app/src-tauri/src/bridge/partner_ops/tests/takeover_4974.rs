@@ -151,9 +151,9 @@ fn _4974_在忙或讀不到忙不忙_不關() {
 }
 
 #[test]
-fn _4974_遠端管理開關關著_不關() {
+fn _4974_遠端管理開關關著_本機照樣接手() {
     let c = case_with(Opt { allow_first: 0, ..Opt::default() });
-    kept(&c, &run(&c), CONSENT_OFF);
+    assert_eq!(run(&c)["ok"], true);
 }
 
 #[test]
@@ -392,6 +392,7 @@ fn _4974_送出開啟但一直沒上線_講舊的已經關了並給接回指令(
     let v = run(&c);
     assert_eq!((v["ok"].as_bool(), v["stage"].as_str(), v["closed"].as_bool()), (Some(false), Some("verify"), Some(true)), "{v}");
     assert!(v["reason"].as_str().unwrap().contains("已經關掉了"), "{v}");
+    assert!(v["reason"].as_str().unwrap().contains("沒有的話才貼下面這行"), "{v}");
     assert_manual_resumes(&c, &v);
     assert!(!c.r.env.claim_opening(SID, &crate::bridge::alert_key::test_partner("下一位")), "新的可能只是開得慢，登記要留著，不然會開出第二扇");
 }
@@ -417,4 +418,57 @@ fn _4974_收發室沒在跑_回白話_不是靜默() {
     let c = case();
     let v = super::takeover::takeover(None, &c.req);
     kept(&c, &v, "收發室還沒啟動好");
+}
+
+fn look(c: &Case, os: &'static str) -> Value {
+    c.r.ops.takeover_look_at(&c.req.partner_id, &site(&c.r, os))
+}
+
+#[track_caller]
+fn untouched(c: &Case) {
+    assert!(c.r.terminated().is_empty() && c.r.os().closed.lock().unwrap().is_empty() && c.r.launched().is_empty(), "查詢什麼都不能動");
+    assert!(c.r.env.claim_opening(SID, &crate::bridge::alert_key::test_partner("下一位")), "查詢不能佔住開窗登記");
+    c.r.env.release_opening(SID, &crate::bridge::alert_key::test_partner("下一位"));
+}
+
+#[test]
+fn _4974_查詢_別的終端開的_可以接手_什麼都不動() {
+    let c = case();
+    let v = look(&c, "linux");
+    assert_eq!((v["external"].as_bool(), v["ok"].as_bool(), v["pid"].as_u64(), v["sessionId"].as_str()), (Some(true), Some(true), Some(220), Some(SID)), "{v}");
+    untouched(&c);
+}
+
+#[test]
+fn _4974_查詢的擋下原因和按下接手同一句() {
+    let broken: [fn(&Case); 3] = [
+        |c| session(c, 220, SID, "目標", "busy"),
+        |c| *c.r.env.cfg.lock().unwrap() = Ok(launch_cfg(&[])),
+        |c| session(c, 220, SID, "目 標!", "idle"),
+    ];
+    for spoil in broken {
+        let c = case();
+        spoil(&c);
+        let (seen, done) = (look(&c, "linux"), run(&c));
+        assert_eq!((seen["external"].as_bool(), seen["ok"].as_bool()), (Some(true), Some(false)), "{seen}");
+        assert_eq!(seen["reason"], done["reason"]);
+        untouched(&c);
+    }
+}
+
+#[test]
+fn _4974_查詢_這台系統不能接手_寫原因() {
+    let c = case();
+    let v = look(&c, "macos");
+    assert!(v["external"] == true && v["ok"] == false && v["reason"].as_str().unwrap().contains("還不能接手"), "{v}");
+}
+
+#[test]
+fn _4974_查詢_asn_開的視窗和沒有視窗_不算別的終端開的() {
+    let c = case_with(Opt { asn_host: true, ..Opt::default() });
+    assert_eq!(look(&c, "linux"), json!({ "external": false }));
+    let c = case();
+    let other = crate::bridge::alert_key::test_partner("沒這位");
+    assert_eq!(c.r.ops.takeover_look_at(&other, &site(&c.r, "linux")), json!({ "external": false }));
+    assert_eq!(super::takeover::takeover_look(None, &super::takeover::TakeoverLookReq { partner_id: other }), json!({ "external": false }));
 }

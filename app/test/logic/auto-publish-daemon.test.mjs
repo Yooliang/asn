@@ -923,7 +923,6 @@ test('#2229 雜檔刪不掉、或有清單外改動而停下：都寫 prep-faile
   assert.ok(x.message.includes('還沒發佈'))
 })
 
-// ---- #2287 --ack 一併清同版告警、--ack-alert、post-failed 寫明原文與版本 ----
 const seedAlerts = (e, alerts) => e.fsMap.set(ALERT, JSON.stringify({ updatedAt: 'x', alerts }))
 const act = (cause, ref) => ({ cause, reason: cause, message: 'm', ref, firstAt: 'a', lastAt: 'a', count: 1, status: 'active' })
 const failedState = () => seededState({ done: { 'desktop@0.2.44': { result: 'seeded' }, 'linux@0.2.44': { result: 'seeded' }, 'desktop@0.2.45': { result: 'dryrun-failed', at: 'x', runId: '1' }, 'desktop@0.2.46': { result: 'dryrun-failed', at: 'x', runId: '2' } } })
@@ -932,14 +931,15 @@ test('#2287 --ack 成功：同 ref 的告警一起 resolve，其他 ref 不動',
   const e = env({ files: { [STATE]: JSON.stringify(failedState()) } })
   seedAlerts(e, { 'post-failed': act('post-failed', 'desktop@0.2.45'), 'prep-failed': act('prep-failed', 'desktop@0.2.46（v0.2.46）'), 'gh-failed': act('gh-failed', null) })
   const r = await runCommand(parseArgs(['--ack', 'desktop@0.2.45', '--state', STATE]), e.deps)
-  assert.equal(r.code, 0)
-  const a = alertOf(e).alerts
-  assert.equal(a['post-failed'].status, 'resolved')
-  assert.ok(a['post-failed'].resolvedAt)
-  assert.equal(a['prep-failed'].status, 'active')
-  assert.equal(a['gh-failed'].status, 'active')
+  assert.equal(r.code, 0); const a = alertOf(e).alerts
+  assert.equal(a['post-failed'].status, 'resolved'); assert.ok(a['post-failed'].resolvedAt)
+  assert.equal(a['prep-failed'].status, 'active'); assert.equal(a['gh-failed'].status, 'active')
 })
 
+test('#2448 --ack 只拿掉該版來源：post-failed 還混著來源不明（代貼例外）時不整筆標恢復', async () => {
+  const e = env({ files: { [STATE]: JSON.stringify(failedState()) } }); seedAlerts(e, { 'post-failed': { ...act('post-failed', 'desktop@0.2.45'), refs: ['desktop@0.2.45', null] } })
+  assert.equal((await runCommand(parseArgs(['--ack', 'desktop@0.2.45', '--state', STATE]), e.deps)).code, 0)
+  const a = alertOf(e).alerts['post-failed']; assert.equal(a.status, 'active', '來源不明那筆還在，不能跟著消失'); assert.deepEqual(a.refs, [null]); assert.equal(a.ref, null) })
 test('#2287 --ack 失敗（找不到紀錄）：告警不動', async () => {
   const e = env({ files: { [STATE]: JSON.stringify(failedState()) } })
   seedAlerts(e, { 'post-failed': act('post-failed', 'desktop@9.9.9') })
