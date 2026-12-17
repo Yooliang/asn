@@ -46,5 +46,6 @@ export function createDeskAsk({ friend, friends, selfNode, signedIn, screen, pan
   })
   if (entry) bindAskEntry({ ...entry, friends, session })
   const openAskTerm = () => { const p = pane(); if (p?.termBar?.ready && !p.termBar.on) p.toggleTerm() }
-  return { askBox, askBody, openAskTerm, handOf }
+  const boxOn = () => (session.pq.cur ? session.pq.friendId : '')
+  return { askBox, askBody, openAskTerm, handOf, boxOn }
 }

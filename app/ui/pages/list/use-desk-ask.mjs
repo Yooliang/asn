@@ -1,5 +1,5 @@
 import { createDeskAsk } from '../../lib/notice/desk-ask.mjs'
-import { pendingAskRow } from '../../lib/notice/ask-box.mjs'
+import { rowAskPicker } from '../../lib/notice/desk-ask-api.mjs'
 import { permAskApi } from '../../lib/core/tauri.mjs'
 import { deskAskApi } from './ops-transport.mjs'
 import { windowPorts as windowApi } from '../../shells/current-shell.mjs'
@@ -21,9 +21,11 @@ export function useDeskAsk({ view, ui, friends, pendingRows, selfNode, signedIn,
     friend: viewing, friends: () => friends.value, selfNode: () => selfNode, signedIn, screen, say, hub, hands: true, entry: { shownId, open },
     pane: () => panes[ui.active] ?? null, local, remote: permAskApi,
   })
-  const rowAsk = createDeskAsk({
-    friend: () => pendingAskRow(rows(), selfNode, viewing()?.id ?? ''), friends: rows,
-    selfNode: () => selfNode, signedIn, screen, say, hub, pane: () => null, local, remote: permAskApi,
+  let rowAsk = null
+  const picker = rowAskPicker({ rows, selfNode: () => selfNode, viewingId: () => viewing()?.id ?? '', boxOn: () => rowAsk?.boxOn() ?? '', remote: permAskApi })
+  rowAsk = createDeskAsk({
+    friend: picker.friend, friends: rows,
+    selfNode: () => selfNode, signedIn, screen, say, hub, pane: () => null, local, remote: picker.remote,
   })
   const paneOf = id => panes[id] ?? null
   return { ...ask, rowAskBox: rowAsk.askBox, rowAskBody: rowAsk.askBody, setPane, paneRef, paneOf }
