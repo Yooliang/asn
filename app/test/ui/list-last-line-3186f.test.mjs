@@ -1,0 +1,75 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { placeGroups } from '../../ui/lib/roster/dims.mjs'
+import { chatListRows } from '../../ui/lib/roster/recent.mjs'
+import { withLastLines, withUnreadGroup } from '../../ui/lib/roster/unread-group.mjs'
+import { withRoomsGroup } from '../../ui/lib/roster/narrow-chat-tab.mjs'
+import { isNarrow } from '../../ui/lib/roster/merge.mjs'
+import { lastWords } from '../../ui/lib/mobile/mobile.mjs'
+import { normalizeSearchQuery } from '../../ui/lib/chat/search.mjs'
+
+const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const NOW = Date.parse('2026-12-18T02:00:00Z')
+const friend = (nick, extra = {}) => ({ id: `H/${nick}`, node: 'H', nick, psm: `${nick}的資料夾`, status: 'online', unread: 0, ...extra })
+const amy = friend('阿明')
+const quiet = friend('小靜')
+const fresh = friend('未讀者', { unread: 2 })
+const said = text => [{ k: 'them', text, t: NOW - 1000 }]
+const LOGS = { [amy.id]: said('報表整理好了'), [fresh.id]: said('有新的一則') }
+const room = { chatId: 'room:g1', name: '產品小組', count: 3, unread: 0, last: '小工：明天十點開會。', at: NOW - 5000 }
+const emptyRoom = { chatId: 'room:g2', name: '空群組', count: 2, unread: 0, last: '', at: NOW - 9000 }
+const DEVICE_GROUP = { key: 'H', kind: 'device', label: '家用', items: [amy, quiet, fresh] }
+
+const source = read('../../ui/pages/list/use-tabs-prefs.mjs')
+const between = (from, to) => {
+  const start = source.indexOf(from), end = source.indexOf(to, start + from.length)
+  assert.ok(start >= 0 && end > start, `use-tabs-prefs 找不到「${from}」到「${to}」這一段`)
+  return source.slice(start, end)
+}
+const region = between('const narrowRooms = computed(', '\n') + '\n' + between('const lastOf = id =>', 'const onlyLabel = computed(')
+
+const groupsAt = (width, { byDevice = false } = {}) => {
+  const rooms = [room, emptyRoom]
+  const env = {
+    computed: fn => ({ get value() { return fn() } }),
+    isNarrow, placeGroups, withUnreadGroup, withRoomsGroup, withLastLines, lastWords, normalizeSearchQuery,
+    plain: s => s, hub: { rows: () => rooms }, ui: { mode: 'merged' }, win: { width }, query: { value: '' }, dims: { groupOrder: [] },
+    isDevice: { value: byDevice }, shown: { value: [DEVICE_GROUP] },
+    core: { viewOf: id => LOGS[id] ?? [] },
+    chatAll: { value: chatListRows({ friends: [amy, quiet, fresh], logOf: id => LOGS[id] ?? [], rooms, now: NOW }) },
+  }
+  return new Function(...Object.keys(env), `${region}\nreturn partnerGroups.value`)(...Object.values(env))
+}
+const rowIn = (groups, key, id) => groups.find(g => g.key === key)?.items.find(c => c.id === id)
+
+test('#3186 f 窄版：不在未讀組的夥伴列在副標下面帶最後一句，沒講過話的不帶', () => {
+  const groups = groupsAt(380)
+  assert.equal(rowIn(groups, 'H', amy.id).lastLine, '報表整理好了')
+  assert.equal(rowIn(groups, 'H', amy.id).psm, '阿明的資料夾')
+  assert.equal(rowIn(groups, 'H', quiet.id).lastLine, undefined)
+  assert.equal(amy.lastLine, undefined)
+})
+
+test('#3186 f 窄版：群組列本來就拿最後一句當副標，不再多一行', () => {
+  const groups = groupsAt(380)
+  assert.equal(rowIn(groups, 'rooms', room.chatId).psm, '小工：明天十點開會。')
+  assert.equal(rowIn(groups, 'rooms', room.chatId).lastLine, undefined)
+  assert.equal(rowIn(groups, 'rooms', emptyRoom.chatId).psm, '')
+})
+
+test('#3186 f 窄版：未讀組本來就只顯示最後一句，不再多一行', () => {
+  const unread = rowIn(groupsAt(380), 'unread', fresh.id)
+  assert.equal(unread.psm, '有新的一則')
+  assert.equal(unread.lastLine, undefined)
+})
+
+test('#3186 f 寬版依設備分組照舊，不加最後一句', () => {
+  const groups = groupsAt(1200, { byDevice: true })
+  assert.equal(rowIn(groups, 'H', amy.id).lastLine, undefined)
+  assert.equal(groupsAt(1200).length, 0)
+})
+
+test('#3186 f 名單樣板把最後一句畫在副標下面', () => {
+  assert.match(read('../../ui/pages/list/list.html'), /<span class="b-psm" v-if="c\.psm" v-html="emo\(c\.psm\)"><\/span>\n\s*<span class="b-psm b-last" v-if="c\.lastLine">\{\{ c\.lastLine \}\}<\/span>/)
+})

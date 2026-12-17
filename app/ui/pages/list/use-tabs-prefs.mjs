@@ -1,5 +1,5 @@
 import { chatListRows, chatRowsUnread, filterChatRows, lastTrafficAt } from '../../lib/roster/recent.mjs'
-import { withUnreadGroup } from '../../lib/roster/unread-group.mjs'
+import { withLastLines, withUnreadGroup } from '../../lib/roster/unread-group.mjs'
 import { placeGroups } from '../../lib/roster/dims.mjs'
 import { lastWords } from '../../lib/mobile/mobile.mjs'
 import { isMergedAway } from '../../lib/notice/notice.mjs'
@@ -105,7 +105,13 @@ export function useTabsPrefs() {
     const onlyView = ref('')
     const onlyOptions = computed(() => (isNarrow({ mode: ui.mode, width: win.width }) ? onlyViewOptions(dims.tabDim, dev.value.all) : []))
     watch(onlyOptions, opts => { onlyView.value = keepOnlyView(onlyView.value, opts) })
-    const partnerGroups = computed(() => ((isDevice.value || isNarrow({ mode: ui.mode, width: win.width })) ? placeGroups(withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value), chatAll.value, normalizeSearchQuery(query.value), id => lastWords(core.viewOf(id) ?? [])), dims.groupOrder) : []))
+    const lastOf = id => lastWords(core.viewOf(id) ?? [])
+    const placedGroups = () => placeGroups(withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value), chatAll.value, normalizeSearchQuery(query.value), lastOf), dims.groupOrder)
+    const partnerGroups = computed(() => {
+      const narrow = isNarrow({ mode: ui.mode, width: win.width })
+      if (narrow) return withLastLines(placedGroups(), lastOf)
+      return isDevice.value ? placedGroups() : []
+    })
     const onlyLabel = computed(() => onlyOptions.value.find(o => o.value && o.value === onlyView.value)?.label ?? '')
     const emptyText = computed(() => (normalizeSearchQuery(query.value) ? searchEmptyText(onlyLabel.value) : conn.value === 'off' ? ROSTER_LOAD_FAIL_TEXT : conn.value !== 'on' ? ROSTER_CONNECTING_TEXT : onlyLabel.value ? onlyEmptyText(onlyLabel.value) : '這一頁目前沒有視窗。'))
     const openAd = a => openAdWith(a, url => void linkApi.openUrl(url))
