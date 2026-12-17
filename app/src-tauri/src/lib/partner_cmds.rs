@@ -209,6 +209,17 @@ pub(super) async fn model_switch_run(m: State<'_, bridge::Manager>, req: launch:
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
+pub(super) async fn claude_takeover_query(m: State<'_, bridge::Manager>, req: bridge::partner_ops::TakeoverLookReq) -> Result<Value, String> {
+    let ops = m.partner_ops();
+    tauri::async_runtime::spawn_blocking(move || bridge::partner_ops::takeover_look(ops, &req)).await.map_err(|e| {
+        elog!("[接手] 查能不能接手時背景工作中斷：{e}");
+        "查不到能不能接手，請稍後再試".to_string()
+    })
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
 pub(super) async fn claude_takeover_run(m: State<'_, bridge::Manager>, req: bridge::partner_ops::TakeoverReq) -> Result<Value, String> {
     let ops = m.partner_ops();
     tauri::async_runtime::spawn_blocking(move || bridge::partner_ops::takeover(ops, &req)).await.map_err(|e| {

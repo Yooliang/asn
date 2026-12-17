@@ -94,3 +94,94 @@ test('#4582 在訊息內文外（名字）按右鍵或長按，訊息選單不�
   await m.nextTick()
   assertNoEl(m, '.msg-menu-layer')
 })
+
+const msg = (text, seq) => ({ k: 'them', t: Date.now(), text, who: '甲', seq })
+function pane3(t) {
+  const m = mountComponent(ChatPane, { friend, me: { nick: '我', status: 'online' }, log: [msg('第一則', 1), msg('第二則', 2), msg('第三則', 3)], noBar: true })
+  t.after(() => m.unmount())
+  return m
+}
+const rows = m => m.findAll('.msgs .msg.has-menu')
+const tabs = m => rows(m).map(e => e.getAttribute('tabindex'))
+
+test('#4936 多則訊息只有一則可 Tab（預設最後一則），其餘 tabindex=-1', t => {
+  const m = pane3(t)
+  assert.equal(rows(m).length, 3)
+  assert.deepEqual(tabs(m), ['-1', '-1', '0'])
+})
+
+test('#4936 方向鍵上下在訊息間移動焦點並更新可 Tab 的那一則，到底不繞圈', async t => {
+  const m = pane3(t)
+  rows(m)[2].focus()
+  await key(m, rows(m)[2], { key: 'ArrowUp' })
+  assert.ok(m.window.document.activeElement === rows(m)[1], '上移一則')
+  assert.deepEqual(tabs(m), ['-1', '0', '-1'])
+  await key(m, rows(m)[1], { key: 'ArrowDown' })
+  assert.ok(m.window.document.activeElement === rows(m)[2], '下移一則')
+  await key(m, rows(m)[2], { key: 'ArrowDown' })
+  assert.ok(m.window.document.activeElement === rows(m)[2], '最後一則再下不繞回第一則')
+  await key(m, rows(m)[2], { key: 'Home' })
+  assert.ok(m.window.document.activeElement === rows(m)[0], 'Home 到第一則')
+  assert.deepEqual(tabs(m), ['0', '-1', '-1'])
+  await key(m, rows(m)[0], { key: 'End' })
+  assert.ok(m.window.document.activeElement === rows(m)[2], 'End 到最後一則')
+})
+
+test('#4936 方向鍵移到中間那則後 Enter 仍開該則選單，Esc 後焦點回該則且仍是可 Tab 的一則', async t => {
+  const m = pane3(t)
+  rows(m)[2].focus()
+  await key(m, rows(m)[2], { key: 'ArrowUp' })
+  await key(m, rows(m)[1], { key: 'Enter' })
+  assert.ok(m.find('.msg-menu'), 'Enter 開選單')
+  m.window.dispatchEvent(new m.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  await m.nextTick()
+  assertNoEl(m, '.msg-menu-layer')
+  assert.ok(m.window.document.activeElement === rows(m)[1], '焦點回到第二則')
+  assert.deepEqual(tabs(m), ['-1', '0', '-1'])
+})
+
+test('#4936 往上載入舊訊息後，記住的那一則仍是可 Tab 的一則', async t => {
+  const old1 = msg('更舊一', 0), a = msg('第一則', 1), b = msg('第二則', 2), c = msg('第三則', 3)
+  let st
+  const m = mountComponent(ChatPane, Vue => (st = Vue.reactive({ friend, me: { nick: '我', status: 'online' }, log: [a, b, c], noBar: true })))
+  t.after(() => m.unmount())
+  rows(m)[1].focus()
+  await m.nextTick()
+  assert.deepEqual(tabs(m), ['-1', '0', '-1'])
+  st.log = [old1, a, b, c]
+  await m.nextTick()
+  assert.equal(rows(m).length, 4)
+  assert.deepEqual(tabs(m), ['-1', '-1', '0', '-1'], '同一則物件往下移一位，仍可 Tab')
+  st.log = [old1, a, c]
+  await m.nextTick()
+  assert.deepEqual(tabs(m), ['-1', '-1', '0'], '記住的那則被切出視窗時退回最後一則，不會沒有一則可 Tab')
+})
+
+test('#4936 新訊息進來不搶正在操作的焦點', async t => {
+  const a = msg('第一則', 1), b = msg('第二則', 2), c = msg('第三則', 3)
+  let st
+  const m = mountComponent(ChatPane, Vue => (st = Vue.reactive({ friend, me: { nick: '我', status: 'online' }, log: [a, b, c], noBar: true })))
+  t.after(() => m.unmount())
+  rows(m)[1].focus()
+  await m.nextTick()
+  st.log = [a, b, c, msg('第四則', 4)]
+  await m.nextTick()
+  assert.ok(m.window.document.activeElement === rows(m)[1], '焦點留在第二則')
+  assert.deepEqual(tabs(m), ['-1', '0', '-1', '-1'])
+})
+
+test('#4936 方向鍵與 Home／End 移焦點不禁止捲動，目標列在可視區外也要捲進來', async t => {
+  const m = pane3(t)
+  const seen = []
+  for (const el of rows(m)) { const orig = el.focus.bind(el); el.focus = opts => { seen.push(opts); orig(opts) } }
+  rows(m)[2].focus()
+  seen.length = 0
+  await key(m, rows(m)[2], { key: 'Home' })
+  assert.ok(m.window.document.activeElement === rows(m)[0], 'Home 到第一則')
+  await key(m, rows(m)[0], { key: 'End' })
+  assert.ok(m.window.document.activeElement === rows(m)[2], 'End 到最後一則')
+  await key(m, rows(m)[2], { key: 'ArrowUp' })
+  assert.ok(m.window.document.activeElement === rows(m)[1], '上移一則')
+  assert.equal(seen.length, 3)
+  assert.ok(seen.every(opts => !opts?.preventScroll), '移焦點不可帶 preventScroll，否則長對話焦點列捲不進可視區')
+})

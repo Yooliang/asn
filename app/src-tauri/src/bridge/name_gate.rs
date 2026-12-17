@@ -470,6 +470,7 @@ mod tests {
             ("model_switch_query", &[".addressed("]),
             ("model_switch_run", &[".addressed("]),
             ("claude_takeover_run", &["partner_ops::takeover("]),
+            ("claude_takeover_query", &["partner_ops::takeover_look("]),
         ];
         const KEEP: &[(&str, &str)] = &[
             ("partner_launch_local", "開新夥伴，名字是新名字；同名檢查在 live_partner_pid／bring_partner_to_front 內逐字比現名"),

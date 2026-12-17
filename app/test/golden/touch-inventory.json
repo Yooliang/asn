@@ -920,6 +920,15 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
+   "key": "title|ui/lib/partner/takeover.mjs|<asn-dialog title=\"heading\">",
+   "kind": "title",
+   "file": "ui/lib/partner/takeover.mjs",
+   "anchor": "<asn-dialog title=\"heading\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/takeover-4974.test.mjs"
+  },
+  {
    "key": "title|ui/lib/photo/annotator.mjs|<button class=\"an-btn\" title=\"復原（Ctrl+Z）\">",
    "kind": "title",
    "file": "ui/lib/photo/annotator.mjs",
