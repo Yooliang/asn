@@ -69,6 +69,9 @@ test('視窗狀態檔帶內容用量_2760：getContextUsage 的 tokens／context
     assert.equal(rec.contextUsed, undefined, JSON.stringify(context))
     assert.equal(rec.contextLimit, undefined, JSON.stringify(context))
   }
+  const ts = fs.readFileSync(new URL('../index.ts', import.meta.url), 'utf8')
+  assert.match(ts, /ctx\.getContextUsage\?\.\(\)/)
+  assert.match(ts, /context: contextOf\(ctx\)/)
 })
 
 test('收件匣：依時間排序取出；壞檔、檔名與 id 不符、暫存檔略過；不重複取', () => {

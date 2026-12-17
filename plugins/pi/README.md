@@ -107,7 +107,7 @@ pi 擴充是完整 Node，能用 `fetch`、`WebSocket`、計時器，不像 Clau
 ## 限制
 
 - bash 守門以命令字串判斷（含 `--to` 且無 `--reply`／`--no-reply` 旗標字樣），內文剛好含有這些字樣會放行；這是提醒用的守門，不是安全邊界。
-- `index.ts` 大部分只能靠 pi 載入驗證；`node --test` 涵蓋 `lib.mjs`（純邏輯）、`execFile` 實際呼叫（用 127.0.0.1 假伺服器），以及 `test/context-wiring.test.mjs` 用假的 pi 載入 `index.ts`、實際觸發開場與工作事件，檢查登記檔寫進的內容用量（#2760）。這支要 Node 22.18 以上（直接載入 TypeScript），`typebox` 在測試裡換成空殼。
+- `index.ts` 大部分只能靠 pi 載入驗證；`node --test` 涵蓋 `lib.mjs`、`inbox.mjs`、`control.mjs`（純邏輯）、`execFile` 實際呼叫（用 127.0.0.1 假伺服器），以及 `test/context-wiring.test.mjs` 用假的 pi 載入 `index.ts`、實際觸發開場與工作事件，檢查登記檔寫進的內容用量（#2760）。這支要 Node 22.18 以上（直接載入 TypeScript），`typebox` 在測試裡換成空殼。
 
 ## 開發
 
