@@ -195,7 +195,8 @@ const SCOPE_TABLE = [
   ['只改畫面', 'pull_request', ['app/ui/pages/x.mjs'], { ...NONE, smoke: 'true' }],
   ['只改冒煙測試資料', 'pull_request', ['app/test/smoke/x.mjs'], { ...NONE, smoke: 'true' }],
   ['只改截圖工具：這支不管的資料夾，整支都不跑', 'pull_request', ['relay/asn/scripts/smoke-ui.mjs'], OFF],
-  ['只改官網的後台網址設定：這支不管的資料夾，整支都不跑', 'pull_request', ['site_official/public/link/config.mjs'], OFF],
+  ['只改官網：這支不管的資料夾，整支都不跑', 'pull_request', ['site_official/public/index.html'], OFF],
+  ['只改後台網址設定的原始檔：要跑冒煙', 'pull_request', ['shared/backend-config.mjs'], { ...NONE, smoke: 'true' }],
   ['只改別的 workflow', 'pull_request', ['.github/workflows/site-deploy.yml'], OFF],
   ['文件加畫面：照常跑', 'pull_request', ['docs/a.md', 'app/ui/x.mjs'], { ...NONE, smoke: 'true' }],
   ['只改 prep.mjs', 'pull_request', ['release/prep.mjs'], { ...NONE, smoke: 'true' }],
@@ -206,7 +207,7 @@ const SCOPE_TABLE = [
   ['只改測試', 'pull_request', ['app/test/ui/x.test.mjs'], NONE],
   ['搬出 app/ui（舊檔名也算）', 'pull_request', ['docs/moved.md', 'app/ui/pages/old.mjs'], { ...NONE, smoke: 'true' }],
   ['本檔', 'pull_request', ['.github/workflows/asn-linux-build.yml'], ALL],
-  ['shared 底下的資料檔', 'pull_request', ['shared/test-vectors/a.json'], NONE],
+  ['shared 底下其他資料檔：不跑冒煙', 'pull_request', ['shared/test-vectors/a.json'], NONE],
   ['長得像但不是（app/uix、builder/）', 'pull_request', ['app/uix/a.js', 'builder/a'], NONE],
   ['長得像但不是（builder/、appx/）：整支都不跑', 'pull_request', ['builder/a', 'appx/b'], OFF],
   ['畫面檔名帶引號與命令替換', 'pull_request', ['app/ui/$(touch PWNED3)".js'], { ...NONE, smoke: 'true' }],
@@ -223,7 +224,7 @@ test('scope：「檔名清單 → core／windows／android／smoke／sql」的�
 
 const JQ = ['/usr/bin/jq', '/usr/local/bin/jq', '/opt/homebrew/bin/jq', 'C:/Program Files/Git/usr/bin/jq.exe'].find(p => fs.existsSync(p))
 const linuxBuild = () => loadWorkflow(read('.github/workflows/asn-linux-build.yml'), 'asn-linux-build.yml').wf
-const CORE_SAMPLES = ['docs/開發紀律.md', 'docs/release/a.md', 'docs/releasex.md', 'site/a.html', 'site_official/public/link/config.mjs', 'relay/asn/scripts/smoke-ui.mjs', 'supabase/functions/x/index.ts', 'supabase/functions/_shared/login_domains.json', 'supabase/functions/_shared/secret_remote.ts', 'supabase/functions/_shared/other.ts', 'supabase/migrations/1.sql', 'supabase/rollback/1.sql', 'supabase/test/a.test.mjs', 'supabase/tools/a.mjs', 'supabase/config.toml', '.github/workflows/asn-linux-build.yml', '.github/workflows/site-deploy.yml', 'ci/run-root-tests.mjs', 'ci/retry-external.sh', 'ci/x/y.mjs', 'release/a.mjs', 'build/a.mjs', 'plugins/a/b.json', 'deploy/a.sh', 'app/a.mjs', 'shared/a.json', 'README.md', 'patches/wezterm/a.patch']
+const CORE_SAMPLES = ['docs/開發紀律.md', 'docs/release/a.md', 'docs/releasex.md', 'site/a.html', 'site_official/public/index.html', 'shared/backend-config.mjs', 'relay/asn/scripts/smoke-ui.mjs', 'supabase/functions/x/index.ts', 'supabase/functions/_shared/login_domains.json', 'supabase/functions/_shared/secret_remote.ts', 'supabase/functions/_shared/other.ts', 'supabase/migrations/1.sql', 'supabase/rollback/1.sql', 'supabase/test/a.test.mjs', 'supabase/tools/a.mjs', 'supabase/config.toml', '.github/workflows/asn-linux-build.yml', '.github/workflows/site-deploy.yml', 'ci/run-root-tests.mjs', 'ci/retry-external.sh', 'ci/x/y.mjs', 'release/a.mjs', 'build/a.mjs', 'plugins/a/b.json', 'deploy/a.sh', 'app/a.mjs', 'shared/a.json', 'README.md', 'patches/wezterm/a.patch']
 test('#3893 PR 不再用路徑篩選觸發，改由 scope 的 core 決定；core 認的檔跟推主線的路徑清單一模一樣（兩邊不准分家）', { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }, () => {
   const on = linuxBuild().doc.on
   assert.equal(on.pull_request, null, 'pull_request 底下不准再寫條件，每張 PR 都要觸發，閘才會回報')
