@@ -5,4 +5,4 @@
 @keyframes m-fps-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.m-fps-spin{animation:none}}
 .m-fps-row{display:flex;gap:var(--sp-2);flex-wrap:wrap}
-.m-fps-row>.m-btn{flex:1 1 auto}
+.m-fps-row>.asn-btn{flex:1 1 auto}

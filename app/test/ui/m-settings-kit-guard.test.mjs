@@ -89,15 +89,17 @@ test('#2105 手機設備詳情與換新電腦（AsnDeviceDetail／AsnDeviceRepla
   assert.equal(buttons(replaceStack).length, 2, '換新電腦的保留、取代是共用按鈕（#2105）')
 })
 
-test('#2105 手機被擋下與指紋列（AsnPeerBlocked／AsnPeerFingerprint 的手機版面）：裸按鈕數量照搬（3＋1）、沒有共用按鈕；m.js 註冊元件、m.html 不再自己刻', () => {
+test('#2105 手機被擋下與指紋列（AsnPeerBlocked／AsnPeerFingerprint 的手機版面）：共用按鈕 3＋1、沒有裸按鈕與 m-btn；m.js 註冊元件、m.html 不再自己刻', () => {
   const src = read('../../ui/parts/known-peers.mjs')
   const blockedStack = src.slice(src.indexOf('<div class="m-dv-block"'), src.indexOf('export const AsnPeerFingerprint'))
   const fpPart = src.slice(src.indexOf('export const AsnPeerFingerprint'), src.indexOf('export const AsnForgetConfirm'))
   assert.ok(blockedStack.includes('m-dv-confirm') && fpPart.includes('m-dv-fprow'), '前提：切得到手機版面')
   const raw = s => (s.match(/<button[\s>]/g) ?? []).length
-  assert.equal(raw(blockedStack), 3, '重新認這台、確認中的取消與確定')
-  assert.equal(raw(fpPart), 1, '確認指紋')
-  assert.equal(buttons(blockedStack).length + buttons(fpPart).length, 0, '手機版面沒有共用按鈕（#2105 另案換）')
+  assert.equal(raw(blockedStack) + raw(fpPart), 0, '手機版面沒有裸按鈕')
+  assert.equal(buttons(blockedStack).length, 3, '重新認這台、確認中的取消與確定')
+  assert.equal(buttons(fpPart).length, 1, '確認指紋')
+  assert.ok(!/\bm-btn\b/.test(blockedStack + fpPart), '沒有舊 m-btn')
+  assert.match(find("$emit('yes')", blockedStack).attrs, /state="danger"/)
   assert.equal((HTML.match(/m-dv-block|m-dv-fprow/g) ?? []).length, 0, 'list.html 不自己刻被擋下與指紋列的樣板')
 })
 
