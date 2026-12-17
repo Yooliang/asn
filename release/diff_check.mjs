@@ -3,7 +3,7 @@ import { COMMIT_PATHS, FILES } from './release-tag.mjs'
 const VERSION_LINE = /^\s*"?version"?\s*[:=]\s*"\d+\.\d+\.\d+"\s*,?\s*$/
 const STRUCTURE_CHANGE = /^(?:rename (?:from|to)|copy (?:from|to)|new file mode|deleted file mode|old mode|new mode|similarity index|Binary files|GIT binary patch)/m
 
-export function diffProblems(patch, version = '') {
+export function diffProblems(patch, version = '', versions = [version]) {
   const text = String(patch ?? '').replace(/\r/g, '')
   if (!text.trim()) return ['讀不到 PR 的差異內容']
   if (STRUCTURE_CHANGE.test(text)) return ['差異裡有改名、新增、刪除、改權限或二進位檔']
@@ -23,7 +23,7 @@ export function diffProblems(patch, version = '') {
     if (file === FILES.changelog) {
       if (removed.length) problems.push(`${file} 有被刪掉的行`)
       const heading = added.filter(l => /^## /.test(l))
-      if (heading.length !== 1 || !heading[0].startsWith(`## ${version}（`)) problems.push(`${file} 新增的標題不是這一版（${version}）`)
+      if (heading.length !== versions.length || !versions.every(v => heading.some(h => h.startsWith(`## ${v}（`)))) problems.push(`${file} 新增的標題不是這一版（${versions.join('、')}）`)
       const odd = added.filter(l => l.trim() && !/^## \d+\.\d+\.\d+（\d{4}-\d{2}-\d{2}）\s*$/.test(l) && !/^- \S/.test(l))
       if (odd.length) problems.push(`${file} 新增了不是標題或條列的行`)
       continue

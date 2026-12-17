@@ -190,8 +190,8 @@ fn pinned_value(name: &str, bridge: &crate::bridge::core::Config, aegis: &crate:
         "ASN_SEAL_NODE_KEY" => crate::secret_file::seal_node_key_from(None).to_string(),
         "ASN_TERM_WEZTERM" | "ASN_TERM_MUX" => platform_default(),
         "ASN_SCREEN_WATCH" => {
-            if crate::launch::screen_watch::enabled(None) == cfg!(windows) {
-                "Windows 開、其他平台關".to_string()
+            if crate::launch::screen_watch::enabled(None) {
+                "預設開".to_string()
             } else {
                 "實際與平台預設不符".to_string()
             }

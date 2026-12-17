@@ -16,19 +16,17 @@ test('#3537 名字欄上限和規則同一個數字（CHANNEL_NAME_MAX），不�
   assert.equal(cleanPartnerName('字'.repeat(CHANNEL_NAME_MAX)), '字'.repeat(CHANNEL_NAME_MAX), '剛好上限可以')
   assert.equal(cleanPartnerName('字'.repeat(CHANNEL_NAME_MAX + 1)), '', '多一個字就不行')
   const api = { channels: async () => LIST, invite: async () => ({}) }
-  for (const layout of ['split', 'stack']) {
-    const m = mountComponent(AsnCloudClaim, Vue => {
-      const flow = createCloudClaim({ api: { ...api, peek: async () => ({}), claim: async () => ({}) }, reactive: Vue.reactive })
-      flow.partners.show(SLOT)
-      return { flow, layout }
-    })
-    try {
-      await settle(m)
-      await m.trigger(m.document.querySelector('.cch-bring'), 'click')
-      await m.nextTick()
-      assert.equal(m.document.querySelector('.cch-input').getAttribute('maxlength'), String(CHANNEL_NAME_MAX), layout)
-    } finally { m.unmount() }
-  }
+  const m = mountComponent(AsnCloudClaim, Vue => {
+    const flow = createCloudClaim({ api: { ...api, peek: async () => ({}), claim: async () => ({}) }, reactive: Vue.reactive })
+    flow.partners.show(SLOT)
+    return { flow }
+  })
+  try {
+    await settle(m)
+    await m.trigger(m.document.querySelector('.cch-bring'), 'click')
+    await m.nextTick()
+    assert.equal(m.document.querySelector('.cch-input').getAttribute('maxlength'), String(CHANNEL_NAME_MAX))
+  } finally { m.unmount() }
   assert.doesNotMatch(read('../../ui/parts/cloud-claim.mjs'), /:maxlength="\d+"/)
 })
 
@@ -40,7 +38,7 @@ test('#3537 清單頁窄版（電腦的 split）：設定面板收得到加入�
   const flowOf = Vue => createCloudClaim({ api: { channels: async () => LIST, invite: async () => ({}), peek: async () => ({}), claim: async () => ({}) }, reactive: Vue.reactive })
   for (const how of ['x', 'esc']) {
     let flow
-    const m = mountComponent(AsnCloudClaim, Vue => { flow = flowOf(Vue); flow.partners.show(SLOT); return { flow, layout: 'split' } })
+    const m = mountComponent(AsnCloudClaim, Vue => { flow = flowOf(Vue); flow.partners.show(SLOT); return { flow } })
     try {
       await settle(m)
       assert.equal(flow.partners.state.open, true)
@@ -52,29 +50,27 @@ test('#3537 清單頁窄版（電腦的 split）：設定面板收得到加入�
   }
 })
 
-test('#3537 名字欄按 Enter：中文輸入法選字中（isComposing）不送出，選好再按才送；電腦與手機同一份', async () => {
-  for (const layout of ['split', 'stack']) {
-    const calls = []
-    const api = { channels: async () => LIST, invite: async (...a) => { calls.push(a); return { id: 'n1', name: a[2], join_code: 'CODE-1', expires_at: 'x' } }, peek: async () => ({}), claim: async () => ({}) }
-    const m = mountComponent(AsnCloudClaim, Vue => {
-      const flow = createCloudClaim({ api, reactive: Vue.reactive })
-      flow.partners.show(SLOT)
-      return { flow, layout }
-    })
-    try {
-      await settle(m)
-      await m.trigger(m.document.querySelector('.cch-bring'), 'click')
-      await m.nextTick()
-      const input = m.document.querySelector('.cch-input')
-      const press = isComposing => input.dispatchEvent(new m.window.KeyboardEvent('keydown', { key: 'Enter', isComposing, bubbles: true, cancelable: true }))
-      press(true)
-      await settle(m)
-      assert.equal(calls.length, 0, `${layout}：選字中按 Enter 不能送出`)
-      press(false)
-      await settle(m)
-      assert.equal(calls.length, 1, `${layout}：選好字再按 Enter 才送出`)
-    } finally { m.unmount() }
-  }
+test('#3537 名字欄按 Enter：中文輸入法選字中（isComposing）不送出，選好再按才送', async () => {
+  const calls = []
+  const api = { channels: async () => LIST, invite: async (...a) => { calls.push(a); return { id: 'n1', name: a[2], join_code: 'CODE-1', expires_at: 'x' } }, peek: async () => ({}), claim: async () => ({}) }
+  const m = mountComponent(AsnCloudClaim, Vue => {
+    const flow = createCloudClaim({ api, reactive: Vue.reactive })
+    flow.partners.show(SLOT)
+    return { flow }
+  })
+  try {
+    await settle(m)
+    await m.trigger(m.document.querySelector('.cch-bring'), 'click')
+    await m.nextTick()
+    const input = m.document.querySelector('.cch-input')
+    const press = isComposing => input.dispatchEvent(new m.window.KeyboardEvent('keydown', { key: 'Enter', isComposing, bubbles: true, cancelable: true }))
+    press(true)
+    await settle(m)
+    assert.equal(calls.length, 0, '選字中按 Enter 不能送出')
+    press(false)
+    await settle(m)
+    assert.equal(calls.length, 1, '選好字再按 Enter 才送出')
+  } finally { m.unmount() }
 })
 
 test('#3537 頻道很長、夥伴名字很長時，狀態字收成省略號、游標停上去看得到全文，不撐出橫向捲軸', async () => {
@@ -85,7 +81,7 @@ test('#3537 頻道很長、夥伴名字很長時，狀態字收成省略號、�
   const m = mountComponent(AsnCloudClaim, Vue => {
     const flow = createCloudClaim({ api: { channels: async () => LONG, invite: async () => ({}), peek: async () => ({}), claim: async () => ({}) }, reactive: Vue.reactive })
     flow.partners.show(SLOT)
-    return { flow, layout: 'split' }
+    return { flow }
   })
   try {
     await settle(m)

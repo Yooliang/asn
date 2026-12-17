@@ -111,7 +111,7 @@ test('#4017 workflow：推送到主線、掛上待修、關單時跑；不用 pu
   assert.match(y, /issue_comment:\n {4}types: \[created\]/)
   assert.match(y, /device-remainder:\n {4}if: \$\{\{ github\.event_name\s+==\s+'issue_comment' && !github\.event\.issue\.pull_request && contains\(github\.event\.issue\.labels\.\*\.name, '狀態-等驗收'\) \}\}/, '只在等驗收的單跑，PR 留言不跑')
   assert.match(y, /device-remainder:[\s\S]*?concurrency:\n {6}group: asn-issue-status-device-remainder\n {6}cancel-in-progress: false/, '兩張同時轉不會互相蓋清單')
-  assert.match(y, /verify-patrol:\n {4}if: \$\{\{ github\.event_name\s+==\s+'schedule' \}\}\n {4}concurrency:\n {6}group: asn-issue-status-device-remainder\n {6}cancel-in-progress: false/, '巡檢補漏與留言轉單進同一排隊群組，不同時動同一張單或同一張清單')
+  assert.match(y, /verify-patrol:\n {4}needs: patrol-due\n {4}if: \$\{\{ needs\.patrol-due\.outputs\.due == 'true' \}\}\n {4}concurrency:\n {6}group: asn-issue-status-device-remainder\n {6}cancel-in-progress: false/, '巡檢補漏與留言轉單進同一排隊群組，不同時動同一張單或同一張清單')
   assert.match(y, /EVENT: commented\n {10}ISSUE_NUMBER: \$\{\{ github\.event\.issue\.number \}\}\n {10}COMMENT_BODY: \$\{\{ github\.event\.comment\.body \}\}\n {10}COMMENT_AUTHOR: \$\{\{ github\.event\.comment\.user\.login \}\}\n {10}COMMENT_AUTHOR_TYPE: \$\{\{ github\.event\.comment\.user\.type \}\}/, '留言內容與留言者只走 env')
   assert.equal((y.match(/issue_comment:/g) ?? []).length, 1, '留言觸發只有一個，兩個留言工作共用')
   assert.match(y, /verify-comment:\n {4}needs: device-remainder\n {4}if: \$\{\{ always\(\) && !cancelled\(\) && github\.event_name\s+==\s+'issue_comment' && !github\.event\.issue\.pull_request && contains\(github\.event\.issue\.labels\.\*\.name, '狀態-等驗收'\) \}\}/, '格式檢查排在真機轉單後面，轉單失敗或被跳過也要跑（always），條件式仍擋 PR 與沒掛等驗收的單')

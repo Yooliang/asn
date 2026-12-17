@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { LABEL_VERIFY, applyVerify, pickVerifier, planVerify } from '../../../.github/scripts/issue-status.mjs'
+import fs from 'node:fs'
+import { LABEL_VERIFY, applyVerify, parseUnavailable, pickVerifier, planVerify, runEvent } from '../../../.github/scripts/issue-status.mjs'
 
 const HOUR = 60 * 60 * 1000
 const at = ms => new Date(ms).toISOString()
@@ -88,4 +89,71 @@ test('#4662 擋下不合格人工標籤後改指定跳過不可用者：全部�
   assert.match(tool.calls[1][2], /其他非作者目前都不可用/)
   const cleaned = { number: 4662, ...open([LABEL_VERIFY, '領取-皮皮']) }
   assert.equal(planVerify({ issue: cleaned, comments: [], roster, workload: {}, now: 0, unavailable: ['布丁', '芋圓'] }), null)
+})
+
+const runPick = (env, { comments = [], labels = [LABEL_VERIFY, '領取-皮皮'], now = 0 } = {}) => {
+  const calls = []
+  const tool = {
+    calls,
+    issue: n => ({ number: n, ...open(labels) }),
+    add: (n, names) => calls.push(['add', n, ...names]),
+    remove: (n, names) => calls.push(['remove', n, ...names]),
+    comment: (n, body) => calls.push(['comment', n, body]),
+    ensureLabel: () => {},
+    pushedPrs: () => [],
+    comments: () => comments,
+    labelNames: () => ['領取-皮皮', '領取-布丁', '領取-芋圓'],
+    openIssues: () => [{ number: 6, ...open(labels) }],
+  }
+  runEvent({ EVENT: 'verify-labeled', ISSUE_NUMBER: '6', ...env }, tool, () => {}, now)
+  return calls
+}
+
+test('#4662 不可用名單解析：沒設、空字串、前後空白、空項、重複都當沒事，只留有名字的', () => {
+  assert.deepEqual(parseUnavailable(undefined), [])
+  assert.deepEqual(parseUnavailable(''), [])
+  assert.deepEqual(parseUnavailable('  , ,'), [])
+  assert.deepEqual(parseUnavailable(' 布丁 , 布丁,芋圓 ,'), ['布丁', '芋圓'])
+})
+
+test('#4662 變數真的傳進挑人：名單有人就跳過，名單空或沒設照舊', () => {
+  const picked = env => runPick(env).find(c => c[0] === 'add')?.[2]
+  assert.equal(picked({}), '驗收-布丁')
+  assert.equal(picked({ ASN_VERIFY_UNAVAILABLE: '' }), '驗收-布丁')
+  assert.equal(picked({ ASN_VERIFY_UNAVAILABLE: ' , ' }), '驗收-布丁')
+  assert.equal(picked({ ASN_VERIFY_UNAVAILABLE: '布丁' }), '驗收-芋圓')
+  assert.equal(picked({ ASN_VERIFY_UNAVAILABLE: ' 布丁 , 布丁 ' }), '驗收-芋圓')
+  assert.equal(picked({ ASN_VERIFY_UNAVAILABLE: '布丁,芋圓' }), undefined)
+})
+
+test('#4662 已指定的人進了不可用名單、還沒回結果：巡檢那輪就換人，不等滿 6 小時；名單沒他就照舊不動', () => {
+  const comments = [assignAt('布丁', 0)]
+  const labels = [LABEL_VERIFY, '領取-皮皮', '驗收-布丁']
+  const roster = ['布丁', '皮皮', '芋圓']
+  const issue = { number: 7, ...open(labels) }
+  const plan = planVerify({ issue, comments, roster, workload: {}, now: HOUR, unavailable: ['布丁'] })
+  assert.equal(plan.action, 'assign')
+  assert.equal(plan.who, '芋圓')
+  assert.equal(plan.previous, '布丁')
+  assert.equal(plan.early, true)
+  assert.equal(planVerify({ issue, comments, roster, workload: {}, now: HOUR, unavailable: ['芋圓'] }), null)
+  assert.equal(planVerify({ issue, comments, roster, workload: {}, now: HOUR, unavailable: [] }), null)
+  assert.equal(planVerify({ issue, comments, roster: ['布丁', '皮皮'], workload: {}, now: HOUR, unavailable: ['布丁'] }), null, '沒有別人可換就不動、不留言')
+  const calls = runPick({ ASN_VERIFY_UNAVAILABLE: '布丁' }, { comments, labels, now: HOUR })
+  assert.deepEqual(calls.filter(c => c[0] === 'add'), [['add', 6, '驗收-芋圓']])
+  assert.match(calls.find(c => c[0] === 'comment')[2], /接替 布丁（布丁 目前不在驗收人可用名單，不等滿 6 小時，換下一位）/)
+  assert.deepEqual(runPick({}, { comments, labels, now: HOUR }).filter(c => c[0] !== 'ensure-label'), [])
+})
+
+test('#4662 已指定不可用的人但已回結果：不換人', () => {
+  const comments = [assignAt('布丁', 0), { body: '布丁：結果：過\n剩：無', created_at: at(HOUR) }]
+  const issue = { number: 7, ...open([LABEL_VERIFY, '領取-皮皮', '驗收-布丁']) }
+  assert.equal(planVerify({ issue, comments, roster: ['布丁', '皮皮', '芋圓'], workload: {}, now: 2 * HOUR, unavailable: ['布丁'] }), null)
+})
+
+test('#4662 工作流程把變數傳進三個會挑人的工作', () => {
+  const y = fs.readFileSync(new URL('../../../.github/workflows/asn-issue-status.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  for (const ev of ['pushed', 'verify-labeled', 'verify-patrol']) {
+    assert.match(y, new RegExp(`EVENT: ${ev}\\n {10}ASN_VERIFY_UNAVAILABLE: \\$\\{\\{ vars\\.ASN_VERIFY_UNAVAILABLE \\}\\}`), ev)
+  }
 })

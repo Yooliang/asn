@@ -3,7 +3,7 @@
 import { groupItems } from '../roster/dims.mjs'
 import { friendMatchesQuery, normalizeSearchQuery, pinnedRecentOrder, sortFriends } from '../chat/search.mjs'
 import { withoutAsn } from '../roster/roster.mjs'
-import { NOTICE_ID, NOTICE_LABEL, isNoticeFriend } from '../notice/notice.mjs'
+import { NOTICE_LABEL, isNoticeFriend } from '../notice/notice.mjs'
 import { noticeOf } from '../photo/photo.mjs'
 import { PAGE_TAB, normalizePage } from './mobile-fourth.mjs'
 import { DEFAULT_SKIN, normalizeSkin } from '../settings/skin.mjs'
@@ -14,40 +14,18 @@ import { onShellEvent } from './shell-events.mjs'
 import { SWIPE_BLOCK_BASE } from '../core/swipe-pager.mjs'
 import { OPEN_FAIL_TEXT, exportFailText, parseExportResult, parseOpenResult, parseStillThere } from './mobile-saved.mjs'
 
-// ---------- 單欄導覽 ----------
-// 狀態：{ tab: 'chats' | 'list' | 'notice' | 'me' | 'page', sheet: '' | 'ops' | …, chat: true | false }。sheet＝蓋在分頁上的一層：「⋯」選單（底部浮層）、要密碼、終端請求、群組對話框、換內頁前的確認（leave）。
-// 四個固定分頁（和電腦版同樣的字、同樣的順序；#1429 起）：夥伴（list）、對話（chats）、設定（me）、通知（notice）。
-// 對話分頁直接就是最後在聊的那一則（#1438，擁有者選 B，回到 0.2.17 的做法）；還沒有最後一則時顯示提示，請到「夥伴」挑一位。
-// nav.chat 只在「⋯」選單等浮層開著時是 true（那幾筆記錄沿用 chatNav），一般不會再多推一層。
-// 'page'＝內頁（設備與帳號、設定的某一項、使用指引、開新夥伴；見 lib/mobile/mobile-fourth.mjs）：暫時佔用第四格（通知那一格），分頁字換成內頁的標題，
-// 能左右滑過去、滑回來；離開滿 3 分鐘、或這段時間有新通知進來，第四格就變回「通知」（0.2.17 的做法，#1429 改回來）。
-// 每往下一層（對話清單→其他分頁、對話清單→一則對話、分頁→內頁、對話→選單）就在瀏覽記錄推一筆；系統的返回鍵＝瀏覽器上一頁，外殼（WryActivity）已接好，對話清單層再按才退到背景。
 export const TABS = ['list', 'chats', 'me', 'notice']
 export const TAB_LABEL = { chats: '對話', list: '夥伴', notice: NOTICE_LABEL, me: '設定' }
-export const HOME_TAB = 'chats'   // 底層分頁：開 App 的第一頁，切到其他分頁推一筆記錄，切回來＝上一頁
-export const FOURTH_SLOT = 'notice'   // 內頁暫時佔用的那一格（第四格）
-// 分頁列上的字：前三個固定；第四格有內頁時用內頁的標題（pageTitle），沒有內頁就是「通知」
+export const HOME_TAB = 'chats'
+export const FOURTH_SLOT = 'notice'
 export const tabLabel = (t, pageTitle = '') => (t === PAGE_TAB ? String(pageTitle ?? '') || NOTICE_LABEL : TAB_LABEL[t] ?? '')
-// 目前有哪些分頁：永遠四個（pager 的頁數、指示條、左右滑的範圍都是 4）；有內頁時第四格是內頁（PAGE_TAB），沒有就是通知
 export const tabList = fourth => (fourth?.page ? TABS.map(t => (t === FOURTH_SLOT ? PAGE_TAB : t)) : TABS)
-// 通知分頁的未讀紅點：通知對話有未讀就亮；對話分頁的紅點不算通知的未讀
 export const noticeUnread = friends => { const f = (Array.isArray(friends) ? friends : []).find(isNoticeFriend); return Number.isInteger(f?.unread) && f.unread > 0 ? f.unread : 0 }
-// 通知最新一則的時間（毫秒）：判斷「有新通知進來」用。看時間不看未讀數：名單重載時通知那一列可能先不見再出現（未讀數 0→N），那不是新通知；
-// 標成已讀也不會讓時間變。沒有通知那一列回 null
 export const noticeLastAt = friends => { const f = (Array.isArray(friends) ? friends : []).find(isNoticeFriend); return Number.isFinite(f?.lastAt) && f.lastAt > 0 ? f.lastAt : null }
-// 前後兩次的時間：兩次都有、而且變新了，才算新通知（從沒有變成有＝名單剛載入或重載，不算）
 export const isNewNotice = (prev, next) => Number.isFinite(prev) && Number.isFinite(next) && next > prev
 export const chatsUnread = friends => Math.max(0, totalUnread(friends) - noticeUnread(friends))
-// 聊天的未讀紅點（chats＝對話清單的未讀，chatRowsUnread 那一份，含群組）掛在「夥伴」分頁，不掛「對話」（#1429，擁有者定：對話分頁打開的是最後那一則，紅點掛那裡看不出是誰傳的）；
-// 通知的紅點掛在第四格（內頁佔著第四格時照樣亮在那一格）
-// 「設定」分頁（me）：Play 上有新版（update＝true，lib/update/play-update.mjs 判斷）時亮
 export const tabDot = (t, { chats = 0, notice = 0, update = false } = {}) => (t === 'list' ? chats > 0 : t === 'notice' || t === PAGE_TAB ? notice > 0 : t === 'me' ? update === true : false)
-// 正在看的對話（標已讀、算「看得到」用）：對話分頁就是最後那一則（#1438 改回 0.2.17：不再先列清單）；通知分頁看的是通知。chat 參數留著不用
-export const viewedChatId = ({ tab, lastChat }) => (tab === 'chats' ? lastChat || '' : tab === 'notice' ? NOTICE_ID : '')
-// 夥伴操作失敗能不能留在對話底部那一條：只有人正在「對話」分頁看著這位的對話才算。夥伴分頁（lastChat 在那裡也有值）、設定、通知與內頁
-// 上看不到那一條，這時失敗要走結果提示，不然就是無聲失敗（從夥伴名單長按列叫出選單操作就是這種情況）
-export const opFailInChatBar = (friendId, { tab, lastChat } = {}) => Boolean(friendId) && tab === HOME_TAB && friendId === viewedChatId({ tab, lastChat })
-export const tabIndex = (t, tabs = TABS) => Math.max(0, (Array.isArray(tabs) ? tabs : TABS).indexOf(t))   // 當 map 的回呼用時第二個參數是索引，不是清單
+export const tabIndex = (t, tabs = TABS) => Math.max(0, (Array.isArray(tabs) ? tabs : TABS).indexOf(t))
 export const normalizeTab = t => (TABS.includes(t) ? t : HOME_TAB)
 export const initialNav = () => ({ tab: HOME_TAB, sheet: '', chat: false })
 export const tabNav = t => ({ tab: normalizeTab(t), sheet: '', chat: false })

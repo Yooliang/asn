@@ -48,7 +48,7 @@ export const ITEM_NEEDS = build(
   group([], 'device-restore'),
   group([], 'device-rename', 'device-rename-clear', 'file.settings.window_name'),
   group([], 'replace-pick', 'replace-do', 'replace-keep'),
-  group([], 'known-forget', 'known-restore'),
+  group([], 'known-forget', 'known-restore', 'known-refresh'),
   group(['hostAgents'], 'known-login-ok'),
   group(['taskManager'], 'tm-open', 'tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake', 'tm-adopt', 'tm-view', 'tm-handover', 'tm-restart-ask', 'tm-restart-cancel', 'tm-restart-confirm'),
   group([], 'row-switch'),

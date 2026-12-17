@@ -167,29 +167,43 @@ test('#4075 認領畫面認不出類型：和核准畫面同一條異常路徑�
   } finally { console.info = old }
 })
 
-test('#3521 配對視窗：電腦開對話框，手機開底部抽屜，兩邊同一個元件；8 格設備碼', async () => {
-  for (const layout of ['split', 'stack']) {
-    const m = mountComponent(AsnCloudClaim, Vue => {
-      const flow = createCloudClaim({ api: fakeApi(), reactive: Vue.reactive })
-      flow.show(BIND)
-      flow.next()
-      return { flow, layout }
-    })
-    try {
-      await flush(m)
-      const doc = m.document
-      if (layout === 'split') {
-        assert.ok(doc.querySelector('.dlg .cc-boxes'), '電腦是對話框')
-        assertNoEl(doc.body, '.m-ops .cc-sheet')
-      } else {
-        assert.ok(doc.querySelector('.m-ops .cc-sheet .cc-boxes'), '手機是底部抽屜')
-        assertNoEl(doc.body, '.dlg .cc-boxes')
-      }
-      assert.equal(doc.querySelectorAll('.cc-box').length, 8, '8 格設備碼')
-      assert.equal(doc.querySelector('.cc-box').getAttribute('autocomplete'), 'one-time-code')
-      assert.match(doc.querySelector('.cc-lead').textContent, /me@example\.test/)
-    } finally { m.unmount() }
-  }
+test('#3521 配對視窗：開對話框，8 格設備碼', async () => {
+  const m = mountComponent(AsnCloudClaim, Vue => {
+    const flow = createCloudClaim({ api: fakeApi(), reactive: Vue.reactive })
+    flow.show(BIND)
+    flow.next()
+    return { flow }
+  })
+  try {
+    await flush(m)
+    const doc = m.document
+    assert.ok(doc.querySelector('.dlg .cc-boxes'), '配對框是對話框')
+    assertNoEl(doc.body, '.m-ops')
+    assert.equal(doc.querySelectorAll('.cc-box').length, 8, '8 格設備碼')
+    assert.equal(doc.querySelector('.cc-box').getAttribute('autocomplete'), 'one-time-code')
+    assert.match(doc.querySelector('.cc-lead').textContent, /me@example\.test/)
+  } finally { m.unmount() }
+})
+
+test('#4341 配對元件只有對話框版面：不收 layout、沒有手寫抽屜，傳了 stack 也還是對話框', async () => {
+  assert.ok(!('layout' in AsnCloudClaim.props), '配對元件不再有版面可選')
+  const src = read('../../ui/parts/cloud-claim.mjs')
+  assert.doesNotMatch(src, /m-ops|layout="stack"|cc-sheet|cc-grip/)
+  const css = read('../../ui/parts/style-settings.css') + read('../../ui/themes/base/style.css')
+  assert.doesNotMatch(css, /cc-sheet|cc-grip/)
+  const api = { ...fakeApi(), channels: async () => ({ channels: [] }) }
+  const m = mountComponent(AsnCloudClaim, Vue => {
+    const flow = createCloudClaim({ api, reactive: Vue.reactive })
+    flow.show(BIND)
+    flow.partners.show({ node: 'C', label: '小真' })
+    return { flow, layout: 'stack' }
+  })
+  try {
+    await flush(m)
+    assert.ok(m.document.querySelector('.dlg.cc-modal'), '配對框是對話框')
+    assert.equal(m.document.querySelectorAll('.dlg').length, 2, '加入夥伴也是對話框')
+    assertNoEl(m.document.body, '.m-ops')
+  } finally { m.unmount() }
 })
 
 test('#3521 在格子裡貼上整組設備碼先出現確認畫面，按「完成」才配對完成，關框', async () => {
@@ -198,7 +212,7 @@ test('#3521 在格子裡貼上整組設備碼先出現確認畫面，按「完�
     const flow = createCloudClaim({ api, reactive: Vue.reactive })
     flow.show(BIND)
     flow.next()
-    return { flow, layout: 'split' }
+    return { flow }
   })
   try {
     await flush(m)
@@ -438,9 +452,10 @@ test('#3521 審查：電腦與窄版的設定頁只在頁面層掛一份配對�
   assert.doesNotMatch(read('../../ui/lib/settings/settings-panel.mjs'), /asn-cloud-claim|AsnCloudClaim/)
   const list = read('../../ui/pages/list/list.html')
   assert.equal((list.match(/<asn-cloud-claim/g) || []).length, 1)
-  assert.match(list, /<asn-cloud-claim [^>]*layout="split"/)
+  assert.doesNotMatch(list, /<asn-cloud-claim [^>]*layout=/)
   assert.match(read('../../ui/pages/list/list.js'), /app\.component\('AsnCloudClaim', AsnCloudClaim\)/)
   const panel = read('../../ui/pages/panel/panel.html')
   assert.equal((panel.match(/<asn-cloud-claim/g) || []).length, 1)
+  assert.doesNotMatch(panel, /<asn-cloud-claim [^>]*layout=/)
   assert.match(read('../../ui/pages/panel/panel.js'), /app\.component\('AsnCloudClaim', AsnCloudClaim\)/)
 })

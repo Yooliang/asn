@@ -593,7 +593,6 @@ html.askpass-page,html.askpass-page body{background:var(--panel)}
 .cc-box:focus{outline-color:var(--accent)}
 .cc-dash{color:var(--muted)}
 .cc-req-row dt{color:var(--muted)}
-.cc-grip{background:var(--line)}
 .cch-row{border-bottom-color:var(--line)}
 .cch-state{color:var(--muted)}
 .cch-row.is-joined .cch-state{color:var(--accent)}
