@@ -64,7 +64,7 @@ test('#2105 AsnConfirm：沒給「取消」文字時預設寫「取消」；忙�
 })
 
 test('#2105 狀態行：五種各一種寫法；進行中有轉圈、讀不到才有「重試」', async () => {
-  assert.deepEqual([...STATUS_KINDS], ['busy', 'ok', 'fail', 'empty', 'unreadable'])
+  assert.deepEqual([...STATUS_KINDS], ['busy', 'ok', 'warn', 'fail', 'empty', 'unreadable'])
   assert.equal(statusView({ kind: 'busy' }).spin, true)
   assert.equal(statusView({ kind: 'ok' }).spin, false)
   assert.equal(statusView({ kind: 'nonsense' }).kind, 'empty', '不認得的種類當「空」')

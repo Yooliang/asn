@@ -5,7 +5,7 @@ export const reloginrowProbeSource = () => `(async () => {
   ${SLEEP_JS}
   ${VIS_OFFSET_JS}
   // #2698：電腦與手機同一個帳號卡元件、同一份標記，只有外層容器與名單上方提示的 class 不同
-  const S = { box: '.dv-my', card: '.asn-acct', row: '.asn-acct-devrow', btn: '.dv-devbtn', yellow: '.dv-devbtn.st-relogin', notes: '.dv-lostnotes', tag: '.asn-acct-lost', why: '.asn-acct-reason' };
+  const S = { box: '.dv-my', card: '.asn-acct', row: '.asn-acct-devrow', btn: '.dv-devbtn', yellow: '.dv-devbtn.st-relogin', notes: '.dv-lostlist', tag: '.asn-acct-lost', why: '.asn-acct-reason' };
   let y = [];
   for (let i = 0; i < 80 && !y.length; i++) { y = [...document.querySelectorAll(S.box + ' ' + S.yellow)].filter(vis); if (!y.length) await sleep(100) }
   if (!y.length) return { ok: false, why: '登入失效的情境，卻沒有看到黃色「重新登入」鈕' };

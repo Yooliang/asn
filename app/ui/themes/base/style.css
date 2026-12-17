@@ -80,6 +80,10 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .search-box input{padding-right:30px}
 .search-in{position:absolute;top:50%;right:3px;width:22px;height:22px;margin-top:-11px;padding:0;border:0;border-radius:3px;cursor:pointer;display:grid;place-items:center}
 .search-in:focus-visible{outline:2px solid;outline-offset:0}
+.only-view{flex:none;display:flex;align-items:center;gap:var(--sp-1);font-size:12px}
+.only-view .asn-select{min-height:26px;max-width:8em;font-size:12px}
+.only-view.on .asn-select{background:var(--btn-primary-bg);border-color:var(--btn-primary-line);color:#fff;font-weight:600}
+.only-view.on .asn-select option{color:var(--asn-fg);background:var(--asn-bg);font-weight:400}
 .buddy-menu,.launch-picker,.device-menu,.av-menu.buddy-menu,.av-menu.launch-picker,.av-menu.device-menu{position:fixed;z-index:62;margin:0;max-width:min(320px,calc(100vw - 16px))}
 .buddy-subpop,.av-menu.buddy-subpop{z-index:63;list-style:none;padding:2px 0;width:max-content}
 .menu-shared{display:block;max-width:260px;padding:3px var(--sp-3) 5px;font-size:11px;line-height:1.35;white-space:normal;list-style:none;border-bottom:1px solid}
@@ -140,6 +144,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .b-text{flex:1;min-width:0;display:flex;flex-direction:column}
 .b-nick,.b-psm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .b-psm{font-size:12px}
+.b-last{opacity:.75}
 .unread{flex:none;min-width:18px;padding:0 5px;border-radius:9px;background:var(--busy);color:#fff;font-size:11px;font-weight:700;text-align:center;line-height:18px}
 .empty-list{padding:18px 14px;text-align:center;line-height:1.7}
 .op-strip{margin:var(--sp-1) var(--sp-2) 0;display:flex;flex-direction:column;gap:var(--sp-1)}
@@ -504,7 +509,6 @@ html.askpass-page,html.askpass-page body{background:var(--panel)}
 .dv-vh{background:var(--panel-soft);border-bottom-color:var(--line)}
 .dv-vicon{color:var(--fg)}
 .dv-acct{border-color:var(--line);background:var(--panel)}
-.dv-lostnotes{border-color:var(--kit-warn-line);background:var(--panel-soft);color:var(--kit-warn)}
 .dv-code{border-color:var(--line)}
 .dv-my-v{border-color:var(--line)}
 .dv-qname details summary{color:var(--muted, inherit)}

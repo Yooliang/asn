@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { LABEL_VERIFY, ghTool, runEvent } from '../../../.github/scripts/issue-status.mjs'
+import { everyoneActive } from '../helpers/verify-activity.mjs'
 
 const HOUR = 60 * 60 * 1000
 const at = ms => new Date(ms).toISOString()
@@ -30,6 +31,8 @@ function github(labels, comments, permission = login => PERMISSIONS[login]) {
     }
     if (path.startsWith('repos/o/r/issues?state=open')) return JSON.stringify([issue])
     if (path.startsWith('repos/o/r/labels?')) return JSON.stringify(['領取-皮皮', '領取-布丁', '領取-芋圓'].map(name => ({ name })))
+    if (path.startsWith('repos/o/r/issues/comments?since=')) return '[]'
+    if (path.startsWith('repos/o/r/issues/events?')) return JSON.stringify(everyoneActive(['領取-皮皮', '領取-布丁', '領取-芋圓']))
     if (path.startsWith('repos/o/r/issues/50/comments?')) return JSON.stringify(comments)
     if (path.startsWith('repos/o/r/issues/50/events?')) return '[]'
     if (path.startsWith('repos/o/r/labels/')) return '{}'

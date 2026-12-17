@@ -38,7 +38,7 @@ export const narrowGuideProbeSource = () => `(async () => {
   const head = article().querySelector('h2');
   if (!head || head.textContent.trim() !== title) return { ok: false, why: '單篇標題應是「' + title + '」，實際「' + (head ? head.textContent.trim() : '') + '」' };
   if (items().length) return { ok: false, why: '單篇不該還留著篇目清單' };
-  if (document.querySelector('.nf-host .m-guide-note')) return { ok: false, why: '電腦窄版的單篇不該帶手機版的附註' };
+  if (document.querySelector('.nf-host .asn-status.k-warn')) return { ok: false, why: '電腦窄版的單篇不該帶手機版的附註' };
   if (history.length !== base + 2) return { ok: false, why: '進篇目與單篇應各推一筆記錄（長度 ' + base + ' → ' + history.length + '）' };
   document.querySelector('.nf-host .m-head button[aria-label="返回"]').click();
   if (!await until(() => depth() === 1 && items().length === total && !article())) return { ok: false, why: '單篇按返回應退回篇目（depth ' + depth() + '）' };

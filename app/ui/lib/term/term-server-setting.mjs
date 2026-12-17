@@ -44,7 +44,8 @@ export const TERM_FIXED_MISSING_NOTE = '還缺 WezTerm，現在開不了夥伴�
 export function termFixedProblem(st) {
   const none = { text: '', canRetry: false }
   if (!st || typeof st !== 'object') return none
-  if (!st.termServerActive) return { text: TERM_FIXED_OFF_NOTE, canRetry: false }
+  const why = typeof st.termServerWhy === 'string' ? st.termServerWhy.trim().replace(/。$/, '') : ''
+  if (!st.termServerActive) return { text: why ? `${why}。現在開不了夥伴。` : TERM_FIXED_OFF_NOTE, canRetry: false }
   if (!st.termServerMissing) return none
   const fetch = termFetchLine(st)
   return fetch.text ? fetch : { text: TERM_FIXED_MISSING_NOTE, canRetry: false }
