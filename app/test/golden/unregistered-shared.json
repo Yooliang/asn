@@ -33,12 +33,6 @@
     "app/ui/lib/core/win-size.mjs": [
       "winSize"
     ],
-    "app/ui/lib/device/device-known.mjs": [
-      "deviceNameError",
-      "deviceNameOf",
-      "displayDeviceName",
-      "unnamedLabelOf"
-    ],
     "app/ui/lib/device/known-peers.mjs": [
       "TEXT"
     ],
