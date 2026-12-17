@@ -80,9 +80,8 @@ export function createReplaceFlow({ state, api, beforeReplace = async () => true
   const fail = (what, e) => { log(`[ASN] ${what}沒成功`, msgOf(e)); state.error = msgOf(e) || REPLACE_TEXT.failed }
   async function load() {
     try {
-      state.raw = await api.candidates()
+      state.raw = await api.candidates(); state.rawAt = now()
     } catch (e) {
-      // 沒登入或後台暫時不通時沒有卡可出；卡片是偶爾才出現的提示，不為它在設備頁放一條常駐錯誤，原文寫 log
       log('[ASN] 讀不到新設備卡片', msgOf(e))
     }
   }
@@ -121,4 +120,13 @@ export function createReplaceFlow({ state, api, beforeReplace = async () => true
   return { load, view, choose, replace, dismiss }
 }
 
-export const newReplaceState = () => ({ raw: null, pick: {}, busy: '', error: '', note: '' })
+export const newReplaceState = () => ({ raw: null, rawAt: 0, pick: {}, busy: '', error: '', note: '' })
+
+export function newDevicePendingOf(devices, state, node, since = 0) {
+  const n = str(node)
+  if (!n) return undefined
+  if ((Array.isArray(devices) ? devices : []).some(d => d && d.key === n && d.removed)) return false
+  const cards = state?.raw?.cards
+  if (!Array.isArray(cards) || !(Number(state?.rawAt) > (Number(since) || 0))) return undefined
+  return cards.some(c => str(c?.node) === n)
+}
