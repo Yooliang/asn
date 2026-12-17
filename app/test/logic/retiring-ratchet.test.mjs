@@ -12,11 +12,8 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const DOC = 'docs/退場清單.md'
-// 登記過的列（退場中＋已退場）不能比這個少：防整張表被清掉、或表格解析壞了卻沒人發現。
-// 刪掉程式之後那一列是搬到「已退場」表，不是消失，所以兩張表合起來算。
-export const MIN_ROWS = 4
+export const MIN_ROWS = 5
 
-// ---- 數法（跟清單「怎麼數」那一節同一套）----
 const SKIP_DIRS = new Set(['node_modules', 'test', 'tests', '__tests__'])
 const skipFile = name => /\.test\.|_test\./.test(name) || /\.(md|txt)$/.test(name)
 

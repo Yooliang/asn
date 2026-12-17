@@ -70,9 +70,9 @@ test('沒登記就紅：SETTING_CATS 每一類都要在類別需求表明確出�
   assert.ok(isRegistered('frame') && isRegistered('mode') && !isRegistered('不存在的指令'), '需求是 [] 也算登記')
 })
 
-test('手機的設定類別由 caps-android 算出來，等於 10 類（F1 之前的 8 類加 #2923 的進階設定與 #4568 的通知設定，順序固定；語音併在提醒與聲音）', () => {
-  assert.deepEqual(MOBILE_SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'cloud', 'look', 'notify', 'notices', 'update', 'about'])
-  assert.deepEqual(catsFor(capsAndroid, catKeys), MOBILE_SETTING_KEYS.filter(k => k !== 'cloud'))
+test('手機的設定類別由 caps-android 算出來，等於 9 類（F1 之前的 7 類加 #2923 的進階設定與 #4568 的通知設定，順序固定；語音併在提醒與聲音）', () => {
+  assert.deepEqual(MOBILE_SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'look', 'notify', 'notices', 'update', 'about'])
+  assert.deepEqual(catsFor(capsAndroid, catKeys), MOBILE_SETTING_KEYS)
 })
 
 test('電腦的設定類別由 caps-desktop 算出來，等於電腦的 12 類（快照）', () => {

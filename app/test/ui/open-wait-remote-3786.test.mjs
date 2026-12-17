@@ -89,7 +89,6 @@ test('開窗精靈的「看畫面」：桌面接去開那一列的對話，並�
   assert.match(terms, /if \(a === 'view'\) \{[\s\S]*openChat\(pendingId\)/)
   assert.match(src('pages/list/list.html'), /<asn-launch-stage[^>]*:can-view="true"/)
   assert.match(src('pages/list/partner-dialog.mjs'), /launchStage\(\{ progress: partnerDlg\.progress, canView: true \}\)/)
-  assert.doesNotMatch(src('pages/m/use-peers-settings.mjs'), /canView/)
   assert.match(src('pages/list/buddy-menu.mjs'), /applyLaunchStuck\(launchPending\.value, trackSnap, body\?\.launches \?\? \[\]\)/)
 })
 

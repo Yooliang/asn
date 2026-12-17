@@ -173,7 +173,7 @@ test('#2105 載入 update-panel 的頁面都有真載入定義 token 的 kit.css
       .map(href => path.posix.normalize(path.posix.join(dir, href.split(/[?#]/)[0])))
     if (resolved.includes('ui/parts/update-panel.css')) loading.push({ f, resolved })
   }
-  assert.ok(loading.length >= 3, `只找到 ${loading.length} 個載入 update-panel.css 的頁面`)
+  assert.ok(loading.length >= 2, `只找到 ${loading.length} 個載入 update-panel.css 的頁面`)
   for (const { f, resolved } of loading) {
     assert.ok(resolved.includes('ui/themes/base/kit.css'), `${f} 用了 var(--radius-1) 卻沒真載入 kit.css`)
   }

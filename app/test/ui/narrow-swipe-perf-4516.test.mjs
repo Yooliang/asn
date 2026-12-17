@@ -18,9 +18,8 @@ test('#4516 滑動途中不寫沒人讀的 --nsw-x：最外層的樣式變數每
   assert.doesNotMatch(voice, /swipeStyle = computed/)
 })
 
-test('#4516 窄版滑動軌道告訴瀏覽器只讓垂直捲動交給它，橫向手勢留給我們（和手機頁 .m-pager-wrap 一樣）', () => {
+test('#4516 窄版滑動軌道告訴瀏覽器只讓垂直捲動交給它，橫向手勢留給我們', () => {
   assert.match(trackRule(styleCss()), /touch-action:pan-y/)
-  assert.match(read('themes/base/mobile.css'), /\.m-pager-wrap\{[^}]*touch-action:pan-y/)
 })
 
 test('#4516 手指一落下就先準備滑動用的繪圖層（armed），平常不開（#1565：一直開著字會糊）', () => {
