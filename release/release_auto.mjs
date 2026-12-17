@@ -3,7 +3,10 @@ import { checkTag, DEFAULT_REPO, TAG_PREFIXES } from './tag_check.mjs'
 import { STOP_LABEL } from './release_gate.mjs'
 import { remoteTags } from './deploy_record.mjs'
 import { lineTitleOf, LINE_FETCH_ARGS, RELEASE_LINE_ENABLED, tagOnAcceptedRef } from './release_line.mjs'
-import { lineProblems } from './line_check.mjs'
+import { lineProblems, OPEN_PR_FULL, OPEN_PR_LIMIT, openListFull } from './line_check.mjs'
+import { diffProblems, lineContentProblems } from './diff_check.mjs'
+
+export { diffProblems }
 
 export const AUTO_RELEASE_EVERY_MS = 10 * 60 * 1000
 export const STUCK_ROUNDS_TO_POST = 6
@@ -126,41 +129,6 @@ export function checkRollupProblems(rollup) {
   return problems
 }
 
-const VERSION_LINE = /^\s*"?version"?\s*[:=]\s*"\d+\.\d+\.\d+"\s*,?\s*$/
-const STRUCTURE_CHANGE = /^(?:rename (?:from|to)|copy (?:from|to)|new file mode|deleted file mode|old mode|new mode|similarity index|Binary files|GIT binary patch)/m
-
-export function diffProblems(patch, version = '') {
-  const text = String(patch ?? '').replace(/\r/g, '')
-  if (!text.trim()) return ['讀不到 PR 的差異內容']
-  if (STRUCTURE_CHANGE.test(text)) return ['差異裡有改名、新增、刪除、改權限或二進位檔']
-  const problems = []
-  const sections = text.split(/^diff --git /m).filter(Boolean)
-  const seen = new Set()
-  for (const sec of sections) {
-    const name = /^a\/(\S+) b\/(\S+)/.exec(sec)
-    if (!name || name[1] !== name[2]) { problems.push('差異裡有對不上的檔名'); continue }
-    const file = name[2]
-    seen.add(file)
-    const lines = sec.split('\n')
-    const firstHunk = lines.findIndex(l => l.startsWith('@@'))
-    const body = (firstHunk < 0 ? [] : lines.slice(firstHunk)).filter(l => /^[+-]/.test(l))
-    const added = body.filter(l => l[0] === '+').map(l => l.slice(1))
-    const removed = body.filter(l => l[0] === '-').map(l => l.slice(1))
-    if (file === FILES.changelog) {
-      if (removed.length) problems.push(`${file} 有被刪掉的行`)
-      const heading = added.filter(l => /^## /.test(l))
-      if (heading.length !== 1 || !heading[0].startsWith(`## ${version}（`)) problems.push(`${file} 新增的標題不是這一版（${version}）`)
-      const odd = added.filter(l => l.trim() && !/^## \d+\.\d+\.\d+（\d{4}-\d{2}-\d{2}）\s*$/.test(l) && !/^- \S/.test(l))
-      if (odd.length) problems.push(`${file} 新增了不是標題或條列的行`)
-      continue
-    }
-    if (removed.length !== 1 || added.length !== 1 || !VERSION_LINE.test(removed[0]) || !VERSION_LINE.test(added[0])) problems.push(`${file} 改的不只是版本那一行`)
-    else if (!added[0].includes(`"${version}"`)) problems.push(`${file} 新的版本不是這一版（${version}）`)
-  }
-  for (const f of COMMIT_PATHS) if (!seen.has(f) && f !== FILES.pluginJson) problems.push(`差異裡沒有 ${f}`)
-  return problems
-}
-
 export function mergeBlockers(pr, { authors = [] } = {}) {
   const version = versionOfBranch(pr?.headRefName)
   if (!version) return ['不是版本 PR（分支名不是 release/版號）']
@@ -196,11 +164,18 @@ export function realTagCheck({ git, gh, repo = DEFAULT_REPO, lineEnabled = RELEA
     const probe = {
       isAncestorOfMain: () => tagOnAcceptedRef(tag, ancestor, lineEnabled),
       parentOfTag: () => { const r = git(['rev-parse', `${sha}^`]); if (r.status !== 0) throw new Error('no parent'); return r.stdout.trim() },
-      lineOf: () => (ancestor('origin/main') ? null : lineProblems(args => { const r = git(args); if (r.status !== 0) throw new Error(String(r.stderr || r.stdout).trim().slice(0, 100)); return r.stdout }, sha)),
+      lineOf: () => (ancestor('origin/main') ? null : lineProblems(args => { const r = git(args); if (r.status !== 0) throw new Error(String(r.stderr || r.stdout).trim().slice(0, 100)); return r.stdout }, sha, { version: tag.slice(prefix.length) })),
     }
     const ghOut = args => { const r = gh(args); if (r.status !== 0) throw new Error('gh failed'); return r.stdout }
     return checkTag({ tag, files, git: probe, prefix, gh: ghOut, repo })
   }
+}
+
+export function tagSplitProblem(version, onRemote, sha) {
+  const plan = tagPlan(version, new Set(onRemote.keys()))
+  const stray = plan.filter(p => p.exists && onRemote.get(p.tag) !== sha)
+  if (!stray.length) return ''
+  return `版本 ${version} 已經有的標籤（${stray.map(p => `${p.tag} 在 ${String(onRemote.get(p.tag)).slice(0, 8)}`).join('、')}）和這次要打的提交 ${String(sha).slice(0, 8)} 不是同一個，補打會讓三個標籤指到不同內容，先停下來讓人處理`
 }
 
 function tagStep({ version, sha, body, git, tagCheck, dryRun, log, lagCheck = true }) {
@@ -208,7 +183,10 @@ function tagStep({ version, sha, body, git, tagCheck, dryRun, log, lagCheck = tr
   if (fetched.status !== 0) { log(fail('更新主線', fetched)); return { tagged: [], waiting: ['更新主線失敗'] } }
   const lag = lagCheck ? mergedLagProblem({ git, merged: sha, body }) : ''
   if (lag) { log(`自動打標籤等一下再試：${lag}`); return { tagged: [], waiting: [lag] } }
-  const existing = new Set(remoteTags(args => { const r = git(args); if (r.status !== 0) throw new Error(fail('讀遠端標籤', r)); return r.stdout }).keys())
+  const onRemote = remoteTags(args => { const r = git(args); if (r.status !== 0) throw new Error(fail('讀遠端標籤', r)); return r.stdout })
+  const existing = new Set(onRemote.keys())
+  const split = tagSplitProblem(version, onRemote, sha)
+  if (split) { log(`自動打標籤停下來：${split}`); return { tagged: [], waiting: [split] } }
   const tagged = []
   const waiting = []
   for (const p of tagPlan(version, existing)) {
@@ -245,7 +223,7 @@ export function lineBlockers(pr, { authors = [] } = {}) {
   if (!files.length) problems.push('讀不到 PR 改了哪些檔')
   const stray = files.filter(f => !COMMIT_PATHS.includes(f))
   if (stray.length) problems.push(`改到版本檔與更新說明以外的檔（${stray.slice(0, 3).join('、')}${stray.length > 3 ? ' 等' : ''}）`)
-  problems.push(...diffProblems(pr.patch, version).filter(p => !p.startsWith(FILES.changelog)))
+  problems.push(...lineContentProblems(pr.patch, version))
   return problems
 }
 
@@ -270,9 +248,11 @@ export function lineTagOnce({ git, gh, log, dryRun = false, lineEnabled = RELEAS
     const fetched = git(args)
     if (fetched.status !== 0) return { status: 'error', text: fail('更新主線與發版線', fetched) }
   }
-  const listed = gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', '100', '--json', 'number,headRefName,isCrossRepository'])
+  const listed = gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', String(OPEN_PR_LIMIT), '--json', 'number,headRefName,isCrossRepository'])
   if (listed.status !== 0) return { status: 'error', text: fail('查開著的發版線', listed) }
-  const open = JSON.parse(listed.stdout || '[]').filter(p => versionOfBranch(p.headRefName) && p.isCrossRepository === false)
+  const all = JSON.parse(listed.stdout || '[]')
+  if (openListFull(all)) return { status: 'blocked', text: `${OPEN_PR_FULL}，不自動打標籤` }
+  const open = all.filter(p => versionOfBranch(p.headRefName) && p.isCrossRepository === false)
   if (!open.length) return { status: 'idle', text: '沒有開著的發版線' }
   if (open.length > 1) return { status: 'blocked', text: `開著的發版線不只一條（${open.map(p => `#${p.number}`).join('、')}），不自動打標籤` }
   const number = open[0].number
@@ -286,7 +266,7 @@ export function lineTagOnce({ git, gh, log, dryRun = false, lineEnabled = RELEAS
   const tip = git(['rev-parse', `origin/release/${version}`])
   if (tip.status !== 0 || tip.stdout.trim() !== pr.headRefOid) problems.push('遠端發版線的最新提交和 PR 不一致（有人剛推過），等下一輪')
   const run = args => { const r = git(args); if (r.status !== 0) throw new Error(String(r.stderr || r.stdout).trim().slice(0, 100)); return r.stdout }
-  const found = lineProblems(run, pr.headRefOid)
+  const found = lineProblems(run, pr.headRefOid, { version })
   problems.push(...found.problems)
   const baseTag = BASE_TAG_RE.exec(String(pr.body))?.[1]
   if (!baseTag) problems.push('PR 內文沒有記「最近上架的 版本」，不知道更新說明的底稿是哪一版')
@@ -301,8 +281,8 @@ export function lineTagOnce({ git, gh, log, dryRun = false, lineEnabled = RELEAS
   if (found.start && found.start !== lineStartOfBody(pr.body)) problems.push(`PR 內文記的起點和歷史找到的起點不同（${String(lineStartOfBody(pr.body)).slice(0, 8)}、${found.start.slice(0, 8)}）`)
   if (problems.length) return { status: 'blocked', number, version, text: `發版線 #${number} 還不能自動打標籤：${problems.join('；')}` }
   const r = tagStep({ version, sha: pr.headRefOid, git, tagCheck, dryRun, log, lagCheck: false })
-  const have = new Set(remoteTags(args => { const x = git(args); if (x.status !== 0) throw new Error(fail('讀遠端標籤', x)); return x.stdout }).keys())
-  const complete = tagPlan(version, have).every(p => p.exists)
+  const have = remoteTags(args => { const x = git(args); if (x.status !== 0) throw new Error(fail('讀遠端標籤', x)); return x.stdout })
+  const complete = tagPlan(version, new Set(have.keys())).every(p => p.exists) && !tagSplitProblem(version, have, pr.headRefOid)
   let closed = ''
   if (complete && !dryRun) {
     const done = gh(['pr', 'close', String(number), '--repo', DEFAULT_REPO, '--comment', `版本 ${version} 的三個標籤都打好了，這張發版線的 PR 不合併，由程式關掉；分支留給清理。`])
@@ -340,9 +320,11 @@ export function autoReleaseOnce({ git, gh, log, dryRun = false, tagCheck = realT
     const r = tagStep({ version: mainVersion, sha: merged.sha, body: merged.body, git, tagCheck, dryRun, log })
     return { status: r.tagged.length ? 'tagged' : 'waiting', version: mainVersion, tagged: r.tagged, waiting: r.waiting, text: r.tagged.length ? `版本 ${mainVersion} 已打標籤：${r.tagged.join('、')}` : `版本 ${mainVersion} 的標籤還在等：${r.waiting.join('；')}` }
   }
-  const listed = gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', '100', '--json', 'number,headRefName'])
+  const listed = gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', String(OPEN_PR_LIMIT), '--json', 'number,headRefName'])
   if (listed.status !== 0) return { status: 'error', text: fail('查開著的版本 PR', listed) }
-  const open = JSON.parse(listed.stdout || '[]').filter(p => versionOfBranch(p.headRefName))
+  const all = JSON.parse(listed.stdout || '[]')
+  if (openListFull(all)) return { status: 'blocked', text: `${OPEN_PR_FULL}，不自動合併` }
+  const open = all.filter(p => versionOfBranch(p.headRefName))
   if (!open.length) return { status: 'idle', text: '沒有開著的版本 PR' }
   if (open.length > 1) return { status: 'blocked', text: `開著的版本 PR 不只一張（${open.map(p => `#${p.number}`).join('、')}），不自動合併` }
   const number = open[0].number
