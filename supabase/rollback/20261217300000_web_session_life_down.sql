@@ -96,7 +96,20 @@ as $function$
 $function$;
 revoke all on function public.asn_relay_web_sessions_list(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.asn_relay_web_sessions_list(uuid, uuid) to service_role;
-drop function if exists public.asn_relay_device_web_logout(uuid, text, text);
+create or replace function public.asn_relay_web_sessions_purge()
+ returns integer language plpgsql security definer set search_path to ''
+as $function$
+declare v_n integer;
+begin
+  delete from relay.web_sessions where signed_out_at is not null and signed_out_at < now() - interval '90 days';
+  get diagnostics v_n = row_count;
+  return v_n;
+end;
+$function$;
+revoke all on function public.asn_relay_web_sessions_purge() from public, anon, authenticated;
+grant execute on function public.asn_relay_web_sessions_purge() to service_role;
+
+drop function if exists public.asn_relay_device_web_logout(uuid, text, text, boolean);
 drop function if exists public.asn_relay_device_web_sessions(uuid, text);
 drop function if exists public.asn_relay_web_session_valid(uuid);
 drop function if exists public.asn_relay_web_logout_one(uuid, text);

@@ -3,6 +3,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { ACCOUNT_ACTIONS, type AuthUser } from "./account.ts";
 import { ACCT_ACTIONS } from "./account_switch.ts";
+import { SIGN_HEADER } from "./owner_sign.ts";
 import { ACTIONS as ATTACH_ACTIONS } from "./attachments.ts";
 import { DEVICE_CODE_ACTIONS } from "./device_code.ts";
 import { CLOUD_CHANNEL_ACCOUNT_ACTIONS } from "./cloud_channels.ts";
@@ -21,7 +22,7 @@ import { TERM_VIEW_ACTIONS } from "./term_view_ctl.ts";
 import { USAGE_ACTIONS } from "./usage.ts";
 import {
   announceWebLogin, browserLabel, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, isWebOrigin, memoVerify, sessionIdOfToken, WEB_ALLOWED_ACTIONS, WEB_DENIED_ACTIONS, WEB_FORBIDDEN,
-  webCorsHeaders, webCredentialCheck, type WebDeps, webOrigins, webPreflight, type WebRequestInfo, withWebCors,
+  webCorsHeaders, webCredentialCheck, webCredentialTokens, type WebDeps, webOrigins, webPreflight, type WebRequestInfo, withWebCors,
 } from "./web_session.ts";
 
 const WEB = "https://web.example.test";
@@ -311,14 +312,14 @@ const logoutRpc = (result: unknown) => {
 };
 const WHO = { user: { id: USER, email: null, name: null }, sessionId: SID, me: { id: "w1" } };
 
-Deno.test("web_logout：只登出自己這一筆（閘道驗過的網頁節點），不看請求本文；回那筆的門鈴", async () => {
+Deno.test("議題第 3 項：網頁按「登出這台」只登出自己這一筆（閘道驗過的網頁節點），不看請求本文；回那筆的門鈴", async () => {
   const { rpc, calls } = logoutRpc({ count: 1, bell_topics: ["bell-w1"] });
   const r = await handleWebAction({ rpc }, "web_logout", WHO, () => Promise.resolve({ node: "w9" }));
   assertEquals([r?.status, r?.body, r?.bellTopics], [200, { ok: true, count: 1 }, ["bell-w1"]]);
   assertEquals(calls, [{ fn: "asn_relay_web_logout_one", args: { p_user: USER, p_node: "w1" } }]);
 });
 
-Deno.test("web_logout_node：登出清單裡指定的一筆；別人帳號的回 404 白話；本文不對 400 且不打資料庫；資料庫壞 500", async () => {
+Deno.test("議題第 4 項：網頁從清單登出指定的一筆；別人帳號的回 404 白話；本文不對 400 且不打資料庫；資料庫壞 500", async () => {
   const ok = logoutRpc({ count: 1, bell_topics: ["bell-w2"] });
   const r = await handleWebAction({ rpc: ok.rpc }, "web_logout_node", WHO, () => Promise.resolve({ node: "w2" }));
   assertEquals([r?.status, r?.bellTopics], [200, ["bell-w2"]]);
@@ -346,7 +347,7 @@ const signDeps = (result: unknown, user: string | null = USER) => {
   };
 };
 
-Deno.test("電腦與手機（一般路線）：清單、登出一筆、登出全部都要本人簽章；送請求的節點是金鑰所屬的那台", async () => {
+Deno.test("議題第 5 項：設備頁的清單、登出一筆、登出全部都要本人簽章，送請求的節點是金鑰所屬那台；登出全部不看本文、明講 p_all", async () => {
   const me = { id: "pc1" };
   const l = signDeps({ sessions: [{ node: "w1" }] });
   const lr = await handleDeviceWebAction(l.deps, me, "device_web_sessions", "Bearer " + TOKEN, null);
@@ -355,11 +356,11 @@ Deno.test("電腦與手機（一般路線）：清單、登出一筆、登出全
   const one = signDeps({ count: 1, bell_topics: ["bell-w1"] });
   const or = await handleDeviceWebAction(one.deps, me, "device_web_logout", "Bearer " + TOKEN, { node: "w1" });
   assertEquals([or.status, or.body, or.bellTopics], [200, { ok: true, count: 1 }, ["bell-w1"]]);
-  assertEquals(one.calls, [{ fn: "asn_relay_device_web_logout", args: { p_user: USER, p_actor: "pc1", p_node: "w1" } }]);
+  assertEquals(one.calls, [{ fn: "asn_relay_device_web_logout", args: { p_user: USER, p_actor: "pc1", p_node: "w1", p_all: false } }]);
   const all = signDeps({ count: 2, bell_topics: ["a", "b"] });
   const ar = await handleDeviceWebAction(all.deps, me, "device_web_logout_all", "Bearer " + TOKEN, { node: "w1" });
   assertEquals([ar.status, ar.body, ar.bellTopics], [200, { ok: true, count: 2 }, ["a", "b"]]);
-  assertEquals(all.calls, [{ fn: "asn_relay_device_web_logout", args: { p_user: USER, p_actor: "pc1", p_node: null } }]);
+  assertEquals(all.calls, [{ fn: "asn_relay_device_web_logout", args: { p_user: USER, p_actor: "pc1", p_node: null, p_all: true } }]);
   for (const a of DEVICE_WEB_ACTIONS) {
     const n = signDeps({ count: 1 }, null);
     const r = await handleDeviceWebAction(n.deps, me, a, "Bearer " + TOKEN, { node: "w1" });
@@ -370,6 +371,36 @@ Deno.test("電腦與手機（一般路線）：清單、登出一筆、登出全
   assertEquals(bad.calls.length, 0);
   const nf = signDeps({ error: "not_found" });
   assertEquals((await handleDeviceWebAction(nf.deps, me, "device_web_logout", "Bearer " + TOKEN, { node: "zz" })).status, 404);
+  const unknown = signDeps({ count: 1 });
+  assertEquals((await handleDeviceWebAction(unknown.deps, me, "device_web_logout_some", "Bearer " + TOKEN, { node: "w1" })).status, 400);
+  assertEquals(unknown.calls.length, 0, "不認得的動作不打資料庫，也不會被當成登出全部");
+});
+
+Deno.test("設備頁的錯誤：別台設備管別人帳號 403 白話；資料庫回不認得的錯誤碼當後台問題 500，不當成請求不對", async () => {
+  const me = { id: "pc2" };
+  const plain = (m: unknown) => typeof m === "string" && !/[A-Za-z_]{4,}/.test(m);
+  for (const a of DEVICE_WEB_ACTIONS) {
+    const no = signDeps({ error: "not_owner" });
+    const r = await handleDeviceWebAction(no.deps, me, a, "Bearer " + TOKEN, { node: "w1" });
+    assertEquals([r.status, r.body.error, r.bellTopics], [403, "not_owner", []], a);
+    assert(plain(r.body.message), a + " 白話");
+  }
+  const weird = signDeps({ error: "something_new" });
+  const w = await handleDeviceWebAction(weird.deps, me, "device_web_logout", "Bearer " + TOKEN, { node: "w1" });
+  assertEquals([w.status, w.body.error], [500, "internal"]);
+  const none = signDeps({ count: 1 }, null);
+  const u = await handleDeviceWebAction(none.deps, me, "device_web_sessions", "Bearer " + TOKEN, null);
+  assertEquals(u.status, 401);
+  assert(plain(u.body.message), "401 也要白話");
+});
+
+Deno.test("網頁憑證放在本人簽章標頭打設備頁動作：被認出是網頁（回 web），不會進設備頁的處理", async () => {
+  for (const a of DEVICE_WEB_ACTIONS) {
+    const r = new Request("https://x/relay?action=" + a, { method: "POST", headers: { [SIGN_HEADER]: "Bearer " + TOKEN } });
+    const tokens = webCredentialTokens(r, a, () => false);
+    assertEquals(tokens, [TOKEN], a);
+    assertEquals(await webCredentialCheck(fake({ sessionIsWeb: true }).deps, tokens, new Map()), "web", a);
+  }
 });
 
 Deno.test("網頁打電腦手機版的清單與登出：閘道一律 403，不往下走", async () => {
@@ -453,6 +484,8 @@ Deno.test("index.ts：網頁閘道在帳號動作、金鑰驗證之前；網頁�
   assert(at("gateWebRequest(") < at('action === "register"'));
   assert(at("gateWebRequest(") < at("const key = web ? null"), "金鑰驗證在網頁閘道之後");
   assert(code.includes("const me = nodes[0]"), "之後的動作都以 me 為準");
+  assert(at("const me = nodes[0]") < at("DEVICE_WEB_ACTIONS.has(action)"), "設備頁的網頁登入管理要在金鑰驗過、知道是哪台之後");
+  assert(at("webCredentialCheck(") < at("DEVICE_WEB_ACTIONS.has(action)"), "網頁憑證要先被擋下");
   assert(at("webCredentialCheck(") < at('action === "register"'), "網頁憑證的擋下要在第一個動作分支之前");
   assert(code.includes("withWebCors(WEB_ORIGINS, req, await handle(req))"), "回應補跨來源許可標頭");
   assert(code.includes("sessionId: sessionIdOfToken(token, u.id)"), "驗憑證時一併取 session_id");

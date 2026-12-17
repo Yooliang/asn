@@ -14,6 +14,7 @@ declare
   v_nodes text[];
   v_topics jsonb;
 begin
+  perform pg_advisory_xact_lock(hashtext('web_touch:' || p_user::text));
   with ended as (
     update relay.web_sessions set signed_out_at = now()
      where user_id = p_user and id = any(coalesce(p_ids, array[]::uuid[])) and signed_out_at is null
@@ -176,7 +177,7 @@ begin
     return jsonb_build_object('error', 'bad_request');
   end if;
   if not public.asn_user_owns_node(p_user, p_actor) or exists (select 1 from relay.nodes where id = p_actor and kind = 'web') then
-    return jsonb_build_object('error', 'not_found');
+    return jsonb_build_object('error', 'not_owner');
   end if;
   return jsonb_build_object('sessions', public.asn_relay_web_sessions_list(p_user, null));
 end;
@@ -184,23 +185,39 @@ $function$;
 revoke all on function public.asn_relay_device_web_sessions(uuid, text) from public, anon, authenticated;
 grant execute on function public.asn_relay_device_web_sessions(uuid, text) to service_role;
 
-create or replace function public.asn_relay_device_web_logout(p_user uuid, p_actor text, p_node text default null)
+create or replace function public.asn_relay_device_web_logout(p_user uuid, p_actor text, p_node text, p_all boolean)
  returns jsonb language plpgsql security definer set search_path to ''
 as $function$
 begin
-  if p_user is null or p_actor is null then
+  if p_user is null or p_actor is null or p_all is null or (p_all = (p_node is not null)) then
     return jsonb_build_object('error', 'bad_request');
   end if;
   if not public.asn_user_owns_node(p_user, p_actor) or exists (select 1 from relay.nodes where id = p_actor and kind = 'web') then
-    return jsonb_build_object('error', 'not_found');
+    return jsonb_build_object('error', 'not_owner');
   end if;
-  if p_node is null then
+  if p_all then
     return public.asn_relay_web_logout_all(p_user);
   end if;
   return public.asn_relay_web_logout_one(p_user, p_node);
 end;
 $function$;
-revoke all on function public.asn_relay_device_web_logout(uuid, text, text) from public, anon, authenticated;
-grant execute on function public.asn_relay_device_web_logout(uuid, text, text) to service_role;
+revoke all on function public.asn_relay_device_web_logout(uuid, text, text, boolean) from public, anon, authenticated;
+grant execute on function public.asn_relay_device_web_logout(uuid, text, text, boolean) to service_role;
+
+create or replace function public.asn_relay_web_sessions_purge()
+ returns integer language plpgsql security definer set search_path to ''
+as $function$
+declare v_n integer;
+begin
+  perform relay.web_end_sessions(i.user_id, i.ids, 'idle')
+     from (select user_id, array_agg(id) as ids from relay.web_sessions
+            where signed_out_at is null and last_seen_at < now() - relay.web_idle_timeout() group by user_id) i;
+  delete from relay.web_sessions where signed_out_at is not null and signed_out_at < now() - interval '90 days';
+  get diagnostics v_n = row_count;
+  return v_n;
+end;
+$function$;
+revoke all on function public.asn_relay_web_sessions_purge() from public, anon, authenticated;
+grant execute on function public.asn_relay_web_sessions_purge() to service_role;
 
 commit;

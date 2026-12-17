@@ -1,10 +1,9 @@
 import { type AuthUser, bearerToken, type Reply } from "./account.ts";
-import { SIGN_HEADER } from "./owner_sign.ts";
+import { SIGN_HEADER, signedUserId } from "./owner_sign.ts";
 import { pushNoticeIfDue } from "./notice_push.ts";
 import type { PushDeps } from "./push_ctl.ts";
 import { NODE_ID_RE, UUID_RE as UUID } from "./id_format.ts";
 import { rpcCall } from "./rpc_call.ts";
-import { signedUserId } from "./owner_sign.ts";
 
 export const WEB_HEADER = "x-asn-web";
 export const WEB_FORBIDDEN = "web_forbidden";
@@ -328,17 +327,19 @@ const sessionKindCache = new Map<string, number>();
 type ActionReply = Reply & { bellTopics: string[] };
 
 const LOGOUT_ERRORS: Record<string, { status: number; message: string }> = {
-  not_found: { status: 404, message: "找不到這筆網頁登入，可能已經被刪除。" },
-  bad_request: { status: 400, message: "請求內容不正確。" },
+  not_found: { status: 404, message: "找不到這筆網頁登入，請重新整理登入清單再試。" },
+  not_owner: { status: 403, message: "這台設備不能管理這個帳號的網頁登入，請重新登入 ASN 再試。" },
+  bad_request: { status: 400, message: "這筆登入的資料不完整，請重新整理登入清單再試。" },
   internal: { status: 500, message: "後台出了問題，請稍後再試。" },
 };
 
-const failReply = (code: string): ActionReply => {
-  const m = LOGOUT_ERRORS[code] ?? LOGOUT_ERRORS.bad_request;
-  if (!LOGOUT_ERRORS[code]) console.error("web logout", code);
-  return { status: m.status, body: { error: code in LOGOUT_ERRORS ? code : "bad_request", message: m.message }, bellTopics: [] };
+const failWith = (fn: string) => (code: string): ActionReply => {
+  const known = code in LOGOUT_ERRORS;
+  if (!known) console.error(fn, code);
+  const key = known ? code : "internal";
+  return { status: LOGOUT_ERRORS[key].status, body: { error: key, message: LOGOUT_ERRORS[key].message }, bellTopics: [] };
 };
-const call = rpcCall(failReply, true);
+const callRpc = (deps: Pick<WebDeps, "rpc">, fn: string, args: Record<string, unknown>) => rpcCall(failWith(fn), true)(deps, fn, args);
 
 const topicsOf = (d: Record<string, unknown>): string[] =>
   Array.isArray(d.bell_topics) ? d.bell_topics.filter((t): t is string => typeof t === "string" && t.length > 0) : [];
@@ -370,8 +371,8 @@ export async function handleWebAction(
   }
   if (action === "web_logout" || action === "web_logout_node") {
     const node = action === "web_logout" ? who.me.id : nodeOfBody(await body());
-    if (!node) return failReply("bad_request");
-    const r = await call(deps, "asn_relay_web_logout_one", { p_user: who.user.id, p_node: node });
+    if (!node) return failWith("asn_relay_web_logout_one")("bad_request");
+    const r = await callRpc(deps, "asn_relay_web_logout_one", { p_user: who.user.id, p_node: node });
     return "data" in r ? logoutReply(r.data) : r;
   }
   return null;
@@ -385,14 +386,23 @@ export async function handleDeviceWebAction(
   body: unknown,
 ): Promise<ActionReply> {
   const user = await signedUserId(deps.verifyJwt, signHeader);
-  if (!user) return { status: 401, body: { error: "unauthorized" }, bellTopics: [] };
+  if (!user) return { status: 401, body: { error: "unauthorized", message: "登入已過期，請重新登入 ASN。" }, bellTopics: [] };
   if (action === "device_web_sessions") {
-    const r = await call(deps, "asn_relay_device_web_sessions", { p_user: user, p_actor: me.id });
+    const r = await callRpc(deps, "asn_relay_device_web_sessions", { p_user: user, p_actor: me.id });
     if (!("data" in r)) return r;
     return { status: 200, body: { sessions: Array.isArray(r.data.sessions) ? r.data.sessions : [] }, bellTopics: [] };
   }
-  const node = action === "device_web_logout" ? nodeOfBody(body) : null;
-  if (action === "device_web_logout" && !node) return failReply("bad_request");
-  const r = await call(deps, "asn_relay_device_web_logout", { p_user: user, p_actor: me.id, p_node: node });
+  const fn = "asn_relay_device_web_logout";
+  let args: { p_node: string | null; p_all: boolean };
+  if (action === "device_web_logout") {
+    const node = nodeOfBody(body);
+    if (!node) return failWith(fn)("bad_request");
+    args = { p_node: node, p_all: false };
+  } else if (action === "device_web_logout_all") {
+    args = { p_node: null, p_all: true };
+  } else {
+    return failWith(fn)("bad_request");
+  }
+  const r = await callRpc(deps, fn, { p_user: user, p_actor: me.id, ...args });
   return "data" in r ? logoutReply(r.data) : r;
 }
