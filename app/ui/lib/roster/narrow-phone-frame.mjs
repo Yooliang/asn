@@ -31,6 +31,7 @@ export const ONLY_ALL_LABEL = '全部'
 export const onlyViewOptions = (tabDim, tabs) => (tabDim === NO_DIM || !Array.isArray(tabs) || tabs.length < 2 ? []
   : [{ value: '', label: ONLY_ALL_LABEL }, ...tabs.map(t => ({ value: t.key, label: t.label }))])
 export const onlyEmptyText = label => `${label}目前沒有視窗。要看其他的，「${ONLY_VIEW_LABEL}」選「${ONLY_ALL_LABEL}」。`
+export const searchEmptyText = label => (label ? `${label}沒有符合的聯絡人。要搜全部，「${ONLY_VIEW_LABEL}」選「${ONLY_ALL_LABEL}」。` : '沒有符合的聯絡人。')
 export const keepOnlyView = (only, options) => (options.some(o => o.value === only) ? only : '')
 
 export function narrowRosterPlan({ narrow, skin, tabDim, groupDim, groupPicked, tab, only = '' } = {}) {

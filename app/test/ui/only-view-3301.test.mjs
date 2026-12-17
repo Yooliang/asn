@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { keepOnlyView, narrowRosterPlan, onlyEmptyText, onlyViewOptions, ONLY_ALL_LABEL } from '../../ui/lib/roster/narrow-phone-frame.mjs'
+import { keepOnlyView, narrowRosterPlan, onlyEmptyText, onlyViewOptions, searchEmptyText, ONLY_ALL_LABEL } from '../../ui/lib/roster/narrow-phone-frame.mjs'
 import { pageTabs } from '../../ui/lib/roster/dims.mjs'
 import { rosterShownGroups } from '../../ui/lib/chat/search.mjs'
 
@@ -71,6 +71,12 @@ test('#3301 只看：已封存的夥伴跟著只看篩', () => {
 test('#3301 只看：選了一台卻沒有夥伴時，空白頁說那台沒有、怎麼看其他的', () => {
   assert.equal(onlyEmptyText('書房電腦'), '書房電腦目前沒有視窗。要看其他的，「只看」選「全部」。')
   assert.match(read('pages/list/use-tabs-prefs.mjs'), /onlyLabel\.value \? onlyEmptyText\(onlyLabel\.value\) : '這一頁目前沒有視窗。'/)
+})
+
+test('#3301 只看：選了一台又搜尋不到時，空白頁說只搜了那台、怎麼改回搜全部；沒選只看時維持原句', () => {
+  assert.equal(searchEmptyText('書房電腦'), '書房電腦沒有符合的聯絡人。要搜全部，「只看」選「全部」。')
+  assert.equal(searchEmptyText(''), '沒有符合的聯絡人。')
+  assert.match(read('pages/list/use-tabs-prefs.mjs'), /normalizeSearchQuery\(query\.value\) \? searchEmptyText\(onlyLabel\.value\) :/)
 })
 
 test('#3301 只看：清單頁接上，不存檔、搜尋框右側、選了非全部變主色', () => {
