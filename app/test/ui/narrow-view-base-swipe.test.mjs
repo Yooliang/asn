@@ -77,7 +77,7 @@ test('接線（靜態）：窄版才改範圍；對話窗的記錄走 paneViewOf
 })
 
 const friend = { id: 'M1/p1', node: 'M1', agent: 'a', nick: '甲', engine: 'claude', status: 'idle', partnerId: 'p_' + 'a'.repeat(20) }
-const mk = (k, text, t) => ({ k, text, t, who: '甲' })
+const mk = (k, text, t, extra = {}) => ({ k, text, t, who: '甲', ...extra })
 
 test('點引用：原訊息還在被收起來的舊訊息裡，先補出來再跳過去（補完停在目標、不跳回頂端）', async t => {
   const older = Array.from({ length: 60 }, (_, i) => mk('them', i === 5 ? '要找的原話' : `舊 ${i}`, 1000 + i))
@@ -117,4 +117,30 @@ test('未讀比窄版範圍多：標已讀與未讀數都看整批記錄，不�
     assert.equal(f.unread, 0)
     assert.equal(core.readMarks[readKey(f)], lastIncomingAt(full), '已讀位置推到整批最後一則收到的信')
   })
+})
+
+const shot = (n, t) => mk('them', `圖${n}`, t, { photos: [{ id: `p${n}`, kind: 'image', name: `${n}.webp`, bytes: 10, thumb: 'data:image/png;base64,AA', expires_at: '2099-01-01T00:00:00Z', expired: false }] })
+
+test('看大圖：能翻的範圍照原本（整批），不被窄版的 40 則縮小；窗口滿了來新照片張數也更新', async t => {
+  const wide = Array.from({ length: 9 }, (_, i) => shot(i + 1, 100 + i))
+  const view = wide.slice(-2)
+  let state, cp = null
+  const Shell = { inheritAttrs: false, render() { return globalThis.Vue.h(ChatPane, { ...this.$attrs, ref: el => { cp = el } }) } }
+  const m = mountComponent(Shell, V => (state = V.reactive({
+    friend, log: view, photoLog: wide, skin: 'aero', noBar: true, active: true, me: { nick: '我' },
+    photoApi: { fetch: async () => ({ data_url: 'data:image/png;base64,AA' }), savedState: async () => [] },
+  })))
+  t.after(() => m.unmount())
+  await cp.openPhoto(wide[8].photos[0])
+  assert.equal(cp.viewer.total, 9, '共幾張看整批，不是畫出來的 2 則')
+  assert.equal(cp.viewer.n, 9)
+  state.log = [view[1], shot(10, 200)]
+  state.photoLog = [...wide, shot(10, 200)]
+  await m.Vue.nextTick(); await m.Vue.nextTick()
+  assert.equal(cp.viewer.total, 10, '來新照片、清單長度沒變也要更新張數')
+  state.photoLog = [...state.photoLog.slice(1), shot(11, 300)]
+  state.log = [view[1], shot(11, 300)]
+  await m.Vue.nextTick(); await m.Vue.nextTick()
+  assert.equal(cp.viewer.total, 10, '清單滿了：最舊的掉、新的進，張數不變')
+  assert.equal(cp.viewer.n, 8, '但正在看的這張往前挪一格，位置要更新')
 })

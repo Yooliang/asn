@@ -38,7 +38,8 @@ test('同對話限定：照片串只看傳進來的那一份 log，別的對話�
   assert.deepEqual(ids(photoSeq(chatB, { now: NOW })), ['p2'])
   assert.equal(locate(photoSeq(chatA, { now: NOW }), 'p2'), -1)
   // 接線：看大圖的串只由這個畫面的 log 算，沒有第二個來源
-  assert.match(jsSource('ui/lib/chat/chatpane.mjs'), /photoSeq\(props\.log/)
+  assert.match(jsSource('ui/lib/chat/chatpane.mjs'), /photoSeq\(photoLogNow\(\)/)
+  assert.match(jsSource('ui/lib/chat/chatpane.mjs'), /const photoLogNow = \(\) => props\.photoLog \?\? props\.log/)
 })
 
 test('上一張、下一張、到頭到尾停住不繞回', () => {
