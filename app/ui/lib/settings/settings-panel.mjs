@@ -526,14 +526,15 @@ export const SettingsPanel = {
           <asn-setting-row label="電腦重開後自動接回夥伴" help="重開前還開著、由 ASN 開的夥伴，登入 Windows 後會接回原本的對話。權限和原本相同，收到信就會繼續工作，也會用到額度。關掉就要自己按「喚醒」。">
             <asn-toggle :model-value="!!st.bridge.autoResume" :disabled="st.bridge.busy" aria-label="電腦重開後自動接回夥伴" @change="v => act('bridge-auto-resume', v)"></asn-toggle>
           </asn-setting-row>
-          <template v-if="st.bridge.termServerFixed">
-            <div class="asn-sec-line" data-term-fixed><small>{{ TERM_FIXED_NOTE }}</small></div>
-            <asn-note kind="info" data-env-notice v-if="st.bridge.envNotice">{{ st.bridge.envNotice }}</asn-note>
-            <div class="asn-sec-line" data-term-fixed-problem v-if="termFixedProblem(st.bridge).text">
-              <small role="status">{{ termFixedProblem(st.bridge).text }}</small>
-              <span class="pair-btns" v-if="termFixedProblem(st.bridge).canRetry"><asn-button level="text" :disabled="st.bridge.busy" @click="act('bridge-term-fetch-retry')">重試</asn-button></span>
-            </div>
-          </template>
+          <asn-setting-row v-if="st.bridge.termServerFixed" data-term-fixed :label="TERM_FIXED_NOTE">
+            <template #under>
+              <asn-note kind="info" data-env-notice v-if="st.bridge.envNotice">{{ st.bridge.envNotice }}</asn-note>
+              <template v-if="termFixedProblem(st.bridge).text">
+                <small role="status" data-term-fixed-problem>{{ termFixedProblem(st.bridge).text }}</small>
+                <span class="pair-btns" v-if="termFixedProblem(st.bridge).canRetry"><asn-button level="text" :disabled="st.bridge.busy" @click="act('bridge-term-fetch-retry')">重試</asn-button></span>
+              </template>
+            </template>
+          </asn-setting-row>
           <asn-setting-row v-else-if="st.bridge.termServerSupported" label="夥伴共用同一個終端服務" :help="termServerHelp(st.bridge)">
             <asn-toggle :model-value="!!st.bridge.termServer" :disabled="st.bridge.busy || st.bridge.termServerLocked" aria-label="夥伴共用同一個終端服務" @change="v => act('bridge-term-server', v)"></asn-toggle>
             <template #under>

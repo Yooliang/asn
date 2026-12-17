@@ -47,3 +47,8 @@ test('#4972 後端的固定開欄位一路帶到設定頁', () => {
   assert.ok(list.includes('termServerFixed: s.term_server_fixed === true'))
   assert.ok(list.includes('termServerFixed: bridge.termServerFixed'))
 })
+
+test('#4972 夥伴開在哪裡那句自己成一列，不黏在上一個開關底下像它的說明', async () => {
+  const html = await render(fixed())
+  assert.match(html, new RegExp(`<div class="asn-row"[^>]*data-term-fixed[^>]*><div class="asn-row-label"><span>${TERM_FIXED_NOTE}</span>`))
+})
