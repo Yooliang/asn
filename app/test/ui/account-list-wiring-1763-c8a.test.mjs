@@ -12,7 +12,7 @@ const panel = noMarkupComments(PANEL), lhtml = noMarkupComments(HTML), list = no
 const has = (src, cls) => new RegExp(`(?<![\\w-])${cls}(?![\\w-])`).test(src)
 const settle = async m => { for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 
-const LIST_CLASSES = ['dv-my', 'dv-my-v', 'dv-vh', 'dv-vicon', 'dv-lostnotes', 'dv-accts', 'm-dv-my', 'm-dv-my-v', 'm-dv-vh', 'm-dv-vi', 'm-dv-lostnotes', 'm-dv-accts', 'dv-vadd', 'dv-vtoggle', 'dv-vchev', 'dv-vempty', 'm-dv-vadd', 'm-dv-vtoggle', 'm-dv-vchev', 'm-dv-vempty']
+const LIST_CLASSES = ['dv-my', 'dv-my-v', 'dv-vh', 'dv-vicon', 'dv-lostlist', 'dv-accts', 'm-dv-my', 'm-dv-my-v', 'm-dv-vh', 'm-dv-vi', 'm-dv-accts', 'dv-vadd', 'dv-vtoggle', 'dv-vchev', 'dv-vempty', 'm-dv-vadd', 'm-dv-vtoggle', 'm-dv-vchev', 'm-dv-vempty']
 const STAY_DESK = ['dv-acctpage', 'dv-acctnotes', 'dv-none']
 
 test('#1763 C8a 鎖：電腦殼（settings-panel.mjs）與手機殼（m.html）不再有帳號清單自己的 class', () => {
@@ -20,7 +20,7 @@ test('#1763 C8a 鎖：電腦殼（settings-panel.mjs）與手機殼（m.html）�
     assert.ok(!has(panel, cls), `settings-panel.mjs 不該再有 ${cls}（搬進 ui/parts/account-list.mjs 了）`)
     assert.ok(!has(lhtml, cls), `list.html 不該再有 ${cls}（搬進 ui/parts/account-list.mjs 了）`)
   }
-  for (const cls of ['class="dv-my"', 'class="m-dv-my"', 'class="dv-accts"', 'class="m-dv-accts"', 'class="dv-lostnotes"', 'class="m-dv-lostnotes"']) {
+  for (const cls of ['class="dv-my"', 'class="m-dv-my"', 'class="dv-accts"', 'class="m-dv-accts"', 'class="dv-lostlist"']) {
     assert.ok(!PANEL.includes(cls) && !HTML.includes(cls), `殼的原文不該有 ${cls}`)
   }
 })
@@ -135,7 +135,7 @@ test('手機殼（真的掛載）：m.html 裡真的標籤畫出 section.m-dv-my
     assert.deepEqual(m.findAll('.m-dv-my-v').map(s => s.getAttribute('data-vendor')), ['claude', 'codex', 'gemini', 'grok', 'minimax', 'muse'], '#3835 六家廠商框永遠顯示')
     assert.equal(m.findAll('.m-dv-accts > li.asn-acct.is-stack').length, 3, '三張帳號卡都是手機版面')
     assert.ok(!/(^|[^\w-])dv-(my|vh|accts|lostnotes)/.test(m.container.innerHTML), '沒有電腦版面的 class')
-    assertNoEl(m, '.m-dv-lostnotes')
+    assertNoEl(m, '.dv-lostlist')
   } finally { m.unmount() }
 })
 
@@ -148,9 +148,9 @@ test('手機殼（真的掛載）：登入失效條、還沒登入 Codex 的電�
   try {
     await settle(m)
     const sec = m.find('section.m-dv-my')
-    assert.deepEqual([...m.find('ul.m-dv-lostnotes').querySelectorAll('li')].map(li => li.textContent), notices.map(n => n.text))
+    assert.deepEqual([...m.find('.dv-lostlist').querySelectorAll('.asn-status.k-warn')].map(p => p.textContent.trim()), notices.map(n => n.text))
     const kids = [...sec.children].map(c => c.className)
-    assert.deepEqual(kids, ['m-dv-lostnotes', ...Array(6).fill('m-dv-my-v')], '失效條 → 六個廠牌區段')
+    assert.deepEqual(kids, ['dv-lostlist', ...Array(6).fill('m-dv-my-v')], '失效條 → 六個廠牌區段')
     const card = m.find('[data-acct-card="claude|two@x.test"]')
     assert.ok(card && sec.contains(card), '前提：找得到帳號 two 的卡，在整塊裡面')
     const btn = [...card.querySelectorAll('button.dv-devbtn')].find(b => b.textContent.trim() === '切換' && !b.disabled)
