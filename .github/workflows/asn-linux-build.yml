@@ -410,7 +410,7 @@ jobs:
           exit "$fail"
 
       - name: 把 gradle 發行包放回快取路徑
-        if: ${{ always() && steps.gradle-zip-cache.outputs.cache-hit != 'true' }}
+        if: ${{ steps.gradle-zip-cache.outputs.cache-hit != 'true' }}
         shell: bash
         run: |
           set -euo pipefail

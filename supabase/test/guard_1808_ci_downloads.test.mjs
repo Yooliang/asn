@@ -60,10 +60,11 @@ test('#1627 快取沒命中時，android-kotlin 最後一步把驗過雜湊的 z
   const gradlewSteps = list.map((s, i) => (/\.\/gradlew/.test(s) ? i : -1)).filter(i => i >= 0)
   assert.ok(stash > Math.max(...gradlewSteps), '放回 zip 要在最後一個 gradlew 步驟之後，wrapper 才不會又把 zip 刪掉')
   const s = list[stash]
-  assert.match(s, /if: \$\{\{ always\(\) && steps\.gradle-zip-cache\.outputs\.cache-hit != 'true' \}\}/, '只在快取沒命中時跑，命中就不用多下載一次')
+  assert.match(s, /if: \$\{\{ steps\.gradle-zip-cache\.outputs\.cache-hit != 'true' \}\}/, '只在快取沒命中時跑，命中就不用多下載一次；不用 always()，編譯紅了存快取的 post 本來就不跑，不多下載一次')
   assert.match(s, /retry-external\.sh[\s\S]*curl -fL/, '下載要包在 retry-external.sh 裡')
   assert.match(s, /distributionUrl/, '下載網址要讀 wrapper 設定，不另外寫死版本')
   assert.match(s, /distributionSha256Sum[\s\S]*sha256sum/, '下載回來的 zip 要用 distributionSha256Sum 核對')
+  assert.match(s, /if \[ "\$got" != "\$want" \]; then\s+rm -f "\$zip\.part"/, '算出的雜湊要跟設定裡的比，不符才走刪檔；比對改成永遠不成立也要紅')
   assert.match(s, /rm -f "\$zip\.part"[\s\S]*exit 1/, '雜湊不符要刪掉並讓這一步紅，不存進快取')
   assert.match(s, /\.gradle\/wrapper\/dists\/\*\/\*\/[\s\S]*mv "\$zip\.part" "\$zip"/, '驗過的 zip 要放回快取路徑釘的那個目錄')
 })
