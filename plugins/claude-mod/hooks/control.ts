@@ -82,7 +82,6 @@ export function parseControl(text: string, now: number): ControlRequest {
     return { kind: 'submit', id, text: t, at, mail: { from, id: mailId.toLowerCase(), ...(reply === undefined ? {} : { reply }) } }
   }
   if (op === 'command') {
-    // 從手機傳 / 指令：command 不含開頭斜線，args 可空（電腦端只轉本人簽章、以 / 開頭的信）
     if (typeof command !== 'string' || !COMMAND_RE.test(command)) return { kind: 'reject', id, detail: '指令名稱不合法（只收英數與 : _ -，上限 64 字，不含開頭斜線）' }
     if (args !== undefined && typeof args !== 'string') return { kind: 'reject', id, detail: '指令參數必須是文字' }
     const g = (args ?? '').trim()
