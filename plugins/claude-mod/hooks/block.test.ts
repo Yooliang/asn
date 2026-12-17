@@ -107,8 +107,8 @@ const asnSend = ($: any, body: string, reply_to?: string, to = OWNER) =>
   $.tool.call({ tool: 'mcp__asn__asn_send', to, body, expects_reply: false, ...(reply_to ? { reply_to } : {}) } as never)
 
 const PLUGIN = { kind: 'plugin', name: 'asn', asUser: true }
-const phoneIn = async ($: any, r: Awaited<ReturnType<typeof rig>>, text: string, withMail?: string) => {
-  r.state.control = JSON.stringify({ id: `c-${++serial}`, op: 'submit', text, at: Date.now() + 5, ...(withMail ? { mail: { from: OWNER, id: withMail } } : {}) })
+const phoneIn = async ($: any, r: Awaited<ReturnType<typeof rig>>, text: string, withMail?: string, reply?: boolean) => {
+  r.state.control = JSON.stringify({ id: `c-${++serial}`, op: 'submit', text, at: Date.now() + 5, ...(withMail ? { mail: { from: OWNER, id: withMail, ...(reply === undefined ? {} : { reply }) } } : {}) })
   await r.clock.advance(1600)
 }
 
@@ -350,3 +350,32 @@ test('寄信指令一直不回時，回答那一列照樣立刻放行，回了�
   expect(r.ran).toEqual([sendArgv('做好了', A)])
   expect(r.reminders()).toEqual([])
 })
+
+for (const reply of [true, false]) {
+  const kind = reply ? '要求回覆' : '不要求回覆'
+  test(`#4828 手機傳的${kind}的話：沒包區段也沒用 asn_send，做完提醒一次，說明照附`, OPT, async ($, on) => {
+    const r = await rig($, on)
+    await phoneIn($, r, '幫我看一下', A, reply)
+    await promptRow($, '幫我看一下', PLUGIN)
+    expect(r.rows[0]).toContain(PHONE)
+    await start($, '幫我看一下')
+    await say($, '只在終端講')
+    await stop($)
+    await done($)
+    expect(r.ran).toEqual([])
+    expect(r.reminders().length).toBe(1)
+    expect(r.reminders()[0]).toContain(`reply_to=${A}`)
+  })
+
+  test(`#4828 手機傳的${kind}的話：用區段回了就寄出、不提醒`, OPT, async ($, on) => {
+    const r = await rig($, on)
+    await phoneIn($, r, '幫我看一下', A, reply)
+    await promptRow($, '幫我看一下', PLUGIN)
+    await start($, '幫我看一下')
+    await say($, `終端的話\n${block('看完了', A)}`)
+    await stop($)
+    await done($)
+    expect(r.ran).toEqual([sendArgv('看完了', A)])
+    expect(r.reminders()).toEqual([])
+  })
+}

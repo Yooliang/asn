@@ -1,12 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import {
   CANARY_NAME, INSTALLED_MARK, INSTALLING_MARK, MODES, REQUIRED_FILES, SHOT_WINDOW, STEP_LABELS, assertCiRunner,
-  composeResult, countChats, installCommand, judgeInstall, judgeLaunch, judgeUpgrade, normalizeVersion, pickPair,
-  publishedWithSetup, summaryMarkdown,
+  composeResult, countChats, currentSetupProblems, installCommand, judgeInstall, judgeLaunch, judgeUpgrade, normalizeVersion,
+  pickPair, publishedWithSetup, summaryMarkdown,
 } from '../../../release/install_check.mjs'
-import { parseArgs, parseJsonLines, powershell, runInstallCheck } from '../../../release/install_check_run.mjs'
+import { chooseVersions, parseArgs, parseJsonLines, powershell, realDeps, runInstallCheck } from '../../../release/install_check_run.mjs'
 import { WEZTERM_FILES } from '../../../build/fetch-wezterm.mjs'
 
 const read = rel => fs.readFileSync(new URL(`../../../${rel}`, import.meta.url), 'utf8')
@@ -183,6 +185,38 @@ test('參數：--mode 只收 plain、update；--work 必填；--repo 要是 擁�
   assert.match(parseArgs([]).error, /--work/)
   assert.match(parseArgs(['--work', 'w', '--repo', 'oops']).error, /擁有者\/名稱/)
   assert.match(parseArgs(['--x']).error, /不認得的參數/)
+})
+
+test('參數：--new 與 --new-version 要一起給；檔名要是這一版的安裝檔名；版號要是 主.次.修', () => {
+  const ok = parseArgs(['--work', 'w', '--mode', 'update', '--new', 'D:\\in\\ASN_0.3.37_x64-setup.exe', '--new-version', '0.3.37'])
+  assert.equal(ok.error, undefined)
+  assert.deepEqual([ok.setup, ok.version, ok.mode], ['D:\\in\\ASN_0.3.37_x64-setup.exe', '0.3.37', 'update'])
+  assert.match(parseArgs(['--work', 'w', '--new', 'D:\\in\\ASN_0.3.37_x64-setup.exe']).error, /要一起給/)
+  assert.match(parseArgs(['--work', 'w', '--new-version', '0.3.37']).error, /要一起給/)
+  assert.match(parseArgs(['--work', 'w', '--new', 'D:\\in\\ASN_0.3.36_x64-setup.exe', '--new-version', '0.3.37']).error, /檔名要是 ASN_0\.3\.37_x64-setup\.exe/)
+  assert.match(parseArgs(['--work', 'w', '--new', 'D:\\in\\ASN_v0.3.37_x64-setup.exe', '--new-version', 'v0.3.37']).error, /主\.次\.修/)
+  assert.deepEqual(currentSetupProblems('in/ASN_0.3.37_x64-setup.exe', '0.3.37'), [])
+  assert.match(currentSetupProblems('', '0.3.37')[0], /實際是 空的/)
+})
+
+test('挑版本（發版用）：沒給 --new 是演練、拿已上架最新兩版；給了就把 --new 當這一版、上一版取比它舊的最近一個', () => {
+  assert.equal(chooseVersions({}, REAL).current.version, '0.3.36')
+  const real = chooseVersions({ setup: 'D:\\in\\ASN_0.3.37_x64-setup.exe', version: '0.3.37' }, REAL, p => `R:${p}`)
+  assert.deepEqual(real.current, { version: '0.3.37', setup: 'R:D:\\in\\ASN_0.3.37_x64-setup.exe' })
+  assert.equal(real.previous.version, '0.3.36')
+  assert.equal(chooseVersions({ setup: 'x\\ASN_0.3.36_x64-setup.exe', version: '0.3.36' }, REAL).previous.version, '0.3.34', '這一版已經上架過也不會拿自己當上一版')
+  assert.match(chooseVersions({ setup: 'x\\ASN_0.1.0_x64-setup.exe', version: '0.1.0' }, REAL).problem, /找不到比 0\.1\.0 舊/)
+})
+
+test('本機的安裝檔：這一版直接用給的檔，不去 GitHub 下載（下載會要 gh，沒給檔才走下載）', async () => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'install-check-4880-'))
+  try {
+    const deps = realDeps({ work, repo: 'Yooliang/asn', env: { PATH: '' } })
+    assert.equal(await deps.fetchSetup({ version: '0.3.37', setup: 'D:\\in\\ASN_0.3.37_x64-setup.exe' }), 'D:\\in\\ASN_0.3.37_x64-setup.exe')
+    assert.deepEqual(fs.readdirSync(work), [])
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true })
+  }
 })
 
 test('PowerShell 執行：成功回標準輸出；失敗或起不來都丟錯，並帶出它自己的錯誤輸出，不只說「失敗」', () => {

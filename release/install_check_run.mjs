@@ -4,8 +4,8 @@ import path from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { isMainScript } from '../build/lib/root.mjs'
 import {
-  APP_ID, APP_NAME, CANARY_NAME, INSTALLED_MARK, MODES, assertCiRunner, composeResult, countChats, installCommand,
-  judgeInstall, judgeLaunch, judgeUpgrade, pickPair, summaryMarkdown,
+  APP_ID, APP_NAME, CANARY_NAME, INSTALLED_MARK, MODES, assertCiRunner, composeResult, countChats, currentSetupProblems,
+  installCommand, judgeInstall, judgeLaunch, judgeUpgrade, pickPair, summaryMarkdown,
 } from './install_check.mjs'
 
 const DEFAULT_REPO = 'Yooliang/asn'
@@ -61,12 +61,26 @@ export function parseArgs(argv) {
     if (a === '--mode') out.mode = argv[++i]
     else if (a === '--work') out.work = argv[++i]
     else if (a === '--repo') out.repo = argv[++i]
+    else if (a === '--new') out.setup = argv[++i]
+    else if (a === '--new-version') out.version = argv[++i]
     else return { error: `不認得的參數：${a}` }
   }
   if (!Object.hasOwn(MODES, out.mode)) return { error: `--mode 只能是 ${Object.keys(MODES).join('、')}` }
   if (!out.work) return { error: '要用 --work 指定放安裝檔與截圖的資料夾' }
   if (!/^[\w.-]+\/[\w.-]+$/.test(out.repo)) return { error: '--repo 要寫成 擁有者/名稱' }
+  if (Boolean(out.setup) !== Boolean(out.version)) return { error: '--new 和 --new-version 要一起給' }
+  if (out.setup) {
+    const problems = currentSetupProblems(out.setup, out.version)
+    if (problems.length) return { error: problems.join('；') }
+  }
   return out
+}
+
+export function chooseVersions(args, releases, resolve = path.resolve) {
+  if (!args.setup) return pickPair(releases)
+  const pair = pickPair(releases, { current: args.version })
+  if (pair.problem) return pair
+  return { previous: pair.previous, current: { version: args.version, setup: resolve(args.setup) } }
 }
 
 export function powershell(script, run = spawnSync) {
@@ -192,8 +206,9 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   const work = path.resolve(args.work)
   fs.mkdirSync(work, { recursive: true })
   const deps = realDeps({ work, repo: args.repo, env })
-  const pair = pickPair(deps.listReleases())
+  const pair = chooseVersions(args, deps.listReleases())
   if (pair.problem) throw new Error(pair.problem)
+  if (pair.current.setup && !fs.existsSync(pair.current.setup)) throw new Error(`找不到這一版的安裝檔：${pair.current.setup}`)
   const result = await runInstallCheck({ previous: pair.previous, current: pair.current, mode: args.mode, deps })
   const md = summaryMarkdown(result, { previous: pair.previous, current: pair.current, mode: args.mode })
   console.log(md)

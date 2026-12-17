@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { secretUsageProblems, allowedSecrets } from '../helpers/workflow-secrets.mjs'
-import { loadWorkflow, parseFailure, flowProblems, tagTriggerProblems, topPermsProblems, usesProblems, usesOf, pipefailProblems, indentProblems, runProblems, runBlocks, needsOf, permsOf, stepsOf, jobsOf, envNameOf, secretsOf, textOf, sorted, isMap, hasKeyDeep } from '../helpers/workflow-model.mjs'
+import { loadWorkflow, parseFailure, flowProblems, tagTriggerProblems, topPermsProblems, usesProblems, usesOf, pipefailProblems, indentProblems, runProblems, runBlocks, needsOf, permsOf, stepsOf, jobsOf, envNameOf, secretsOf, textOf, sorted, isMap, hasKeyDeep, orderProblems } from '../helpers/workflow-model.mjs'
 import { statusFromNeeds } from '../../../release/notify_run.mjs'
 import { JOBS, GUARD_STEPS } from '../../../release/notify_status.mjs'
 
@@ -23,8 +23,8 @@ const listFiles = dir => {
 }
 const T = textOf
 
-const ALL_JOBS = ['guard', 'desktop', 'attest', 'desktop-sign', 'desktop-publish', 'site-publish', 'site-draft', 'notify', 'site-record']
-const NOTIFY_JOBS = ['guard', 'desktop', 'attest', 'site-draft']
+const ALL_JOBS = ['guard', 'desktop', 'attest', 'install-check', 'desktop-sign', 'desktop-publish', 'site-publish', 'site-draft', 'notify', 'site-record']
+const NOTIFY_JOBS = ['guard', 'desktop', 'attest', 'install-check', 'site-draft']
 const SIGN_JOB = 'desktop-sign'
 const PUBLISH_JOB = 'desktop-publish'
 const SITE_PUBLISH_JOB = 'site-publish'
@@ -37,6 +37,7 @@ const TABLE = {
   guard: { perms: { contents: 'read', actions: 'read' } },
   desktop: { perms: { contents: 'read' } },
   attest: { perms: { contents: 'read', 'id-token': 'write', attestations: 'write' } },
+  'install-check': { perms: { contents: 'read' } },
   'desktop-sign': { perms: { contents: 'read' } },
   'desktop-publish': { perms: { contents: 'write' } },
   'site-publish': { perms: { contents: 'write', actions: 'write' } },
@@ -50,12 +51,6 @@ const GH_TOKEN_OK = st => isMap(st.env) && /^\$\{\{\s*github\.token\s*\}\}$/.tes
 
 const signStepsOf = job => stepsOf(job).filter(st => /secrets\./.test(T(st)))
 const usesKeyFile = t => /signer\s+sign\b[^\n]*\s(?:-f|--private-key-path)\b/.test(t) || /(?:echo|printf|cat)[^\n]*TAURI_SIGNING_PRIVATE_KEY[^\n]*>/.test(t) || /RUNNER_TEMP[^\n]*\.key\b/.test(t)
-const orderProblems = (who, text, order) => order.flatMap((k, i) => {
-  const at = text.indexOf(k)
-  if (at < 0) return [`${who} 缺 ${k}`]
-  return i > 0 && text.indexOf(order[i - 1]) >= 0 && at < text.indexOf(order[i - 1]) ? [`${who} 的順序不對：${k} 要在 ${order[i - 1]} 之後`] : []
-})
-
 const checkSign = jobs => {
   const bad = []
   for (const [name, j] of Object.entries(jobs)) {
@@ -88,7 +83,7 @@ const checkSign = jobs => {
   if (!/persist-credentials:\s*false/.test(t)) bad.push('desktop-sign 的 checkout 要 persist-credentials: false')
   if (!/retention-days:\s*14\b/.test(t.slice(Math.max(0, t.indexOf('name: asn-installer-signed'))))) bad.push('asn-installer-signed 的保留天數要跟 unsigned 一樣是 14')
   if (/contents:\s*write|id-token|attestations/.test(t)) bad.push('desktop-sign 的權限只有 contents: read')
-  if (needsOf(sj).slice().sort().join() !== 'attest,desktop') bad.push('desktop-sign 的 needs 要剛好是 desktop、attest')
+  if (needsOf(sj).slice().sort().join() !== 'attest,desktop,install-check') bad.push('desktop-sign 的 needs 要剛好是 desktop、attest、install-check')
   if (/gh release|create-release|action-gh-release|site_official\/public|firebase/.test(t)) bad.push('desktop-sign 不建 Release、不動官網')
   if (usesKeyFile(t)) {
     if (!/chmod\s+600\b/.test(t)) bad.push('私鑰暫存檔要 chmod 600')
@@ -279,10 +274,10 @@ export const checkSignInstall = job => {
   return bad
 }
 
-test('#2022 desktop-sign：needs desktop＋attest；權限只有 contents: read；順序、上傳 artifact、不碰 Release 與官網；tauri 版本走 package-lock', () => {
+test('#2022 desktop-sign：needs desktop＋attest＋install-check；權限只有 contents: read；順序、上傳 artifact、不碰 Release 與官網；tauri 版本走 package-lock', () => {
   const jobs = jobsOf(release)
   const d = jobs[SIGN_JOB]
-  assert.deepEqual(needsOf(d), ['desktop', 'attest'])
+  assert.deepEqual(needsOf(d), ['desktop', 'attest', 'install-check'])
   assert.equal(sorted(permsOf(d)), 'contents: read')
   assert.match(T(d), /name:\s*asn-installer-signed/)
   assert.match(T(d), /npm ci --ignore-scripts/)
@@ -488,10 +483,10 @@ test('2 secrets：除 asn-release-android.yml 外，其他 workflow 與 .github/
   }
 })
 
-test('3 權限白名單：逐 job 比對 3.2 表；頂層只有 contents: read；全檔 contents: write 只有 desktop-publish 與 site-publish 兩處（9 個 job 各一份 permissions）', () => {
+test('3 權限白名單：逐 job 比對 3.2 表；頂層只有 contents: read；全檔 contents: write 只有 desktop-publish 與 site-publish 兩處（10 個 job 各一份 permissions）', () => {
   const w = loadWorkflow(release, RELEASE).wf
   const jobs = w.jobs
-  assert.equal(Object.values(jobs).filter(j => j.permissions !== undefined).length, 9)
+  assert.equal(Object.values(jobs).filter(j => j.permissions !== undefined).length, 10)
   for (const j of ALL_JOBS) assert.equal(sorted(permsOf(jobs[j])), sorted(TABLE[j].perms), j)
   assert.deepEqual(w.perms, { contents: 'read' })
   assert.equal([...T(w.doc).matchAll(/contents:\s*write/g)].length, 2)
@@ -679,7 +674,7 @@ test('壞例子 4：action 改 @v4、換成短 SHA、本地路徑不在 .github/
 
 test('壞例子 5：notify 拿掉 if: always()／少 needs；順序錯會紅', () => {
   assert.ok(flagged(mutate('    if: always()\n    runs-on: ubuntu-24.04', '    runs-on: ubuntu-24.04'), /notify 要有 if: always/))
-  assert.ok(flagged(mutate('      - attest\n      - site-draft\n    if: always()', '      - attest\n    if: always()'), /notify 的 needs 缺 site-draft/))
+  assert.ok(flagged(mutate('      - install-check\n      - site-draft\n    if: always()', '      - install-check\n    if: always()'), /notify 的 needs 缺 site-draft/))
   assert.ok(flagged(mutate('      - guard\n      - desktop\n      - attest', '      - guard\n      - attest'), /notify 的 needs 缺 desktop/))
   assert.ok(flagged(mutate('    needs: desktop\n    runs-on', '    needs: guard\n    runs-on'), /attest 要在 desktop 之後/))
   assert.ok(flagged(mutate("    needs: guard\n    if: needs.guard.outputs.auto == 'true'\n    runs-on: ubuntu-24.04", "    needs:\n      - guard\n      - desktop\n    if: needs.guard.outputs.auto == 'true'\n    runs-on: ubuntu-24.04"), /site-draft 只能依賴 guard/))
@@ -791,7 +786,7 @@ test('#2022 壞例子：environment 掛到 desktop／別的 job、desktop-sign �
 
 test('#2022 壞例子：pull_request 觸發、desktop-sign 的 needs 少一個、順序顛倒、建 Release 都會紅', () => {
   assert.ok(hit(mutate('on:\n  push:', 'on:\n  pull_request:\n  push:'), /pull_request/))
-  assert.ok(hit(mutate('    needs:\n      - desktop\n      - attest\n    runs-on: ubuntu-24.04\n    timeout-minutes: 20\n    environment', '    needs:\n      - desktop\n    runs-on: ubuntu-24.04\n    timeout-minutes: 20\n    environment'), /desktop-sign 的 needs/))
+  assert.ok(hit(mutate('    needs:\n      - desktop\n      - attest\n      - install-check\n    runs-on: ubuntu-24.04\n    timeout-minutes: 20\n    environment', '    needs:\n      - desktop\n      - install-check\n    runs-on: ubuntu-24.04\n    timeout-minutes: 20\n    environment'), /desktop-sign 的 needs/))
   assert.ok(hit(mutate('          test -s "$INSTALLER.sig"\n', '          test -s "$INSTALLER.sig"\n          gh release create v1 "$INSTALLER"\n'), /不建 Release/))
 })
 
