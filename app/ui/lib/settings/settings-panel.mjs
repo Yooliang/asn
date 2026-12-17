@@ -250,7 +250,7 @@ export const SettingsPanel = {
       if (c) act(c.op, c.op === 'quota-share' ? { vendor, account: a.account, shared: a.shared } : { vendor, account: a.account })
     }
     const pressDev = (vendor, a, b) => {
-      if (b.state === 'relogin') { act('relogin-ask', { node: b.node, kind: b.relogin }); return }
+      if (b.state === 'relogin') { act('relogin-ask', { node: b.node, kind: b.relogin, account: a.account, label: b.label }); return }
       if (b.state !== 'switch' || busyNow.value) return
       if (!switchTargets(vendor, a).some(x => x.node === b.node)) return
       act('row-switch', { vendor, email: a.account, node: b.node, label: b.label, self: b.self })

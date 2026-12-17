@@ -44,7 +44,7 @@ test('#2698 「開放查詢」「額度回報」字樣不再當標籤畫在帳�
 
 test('#2698 各鈕的行為不改：電腦照舊送 row-switch／relogin-ask、手機照舊走 acctDevPress／acctReloginPress', () => {
   assert.match(panel, /act\('row-switch', \{ vendor, email: a\.account, node: b\.node, label: b\.label, self: b\.self \}\)/)
-  assert.match(panel, /act\('relogin-ask', \{ node: b\.node, kind: b\.relogin \}\)/)
+  assert.match(panel, /act\('relogin-ask', \{ node: b\.node, kind: b\.relogin, account: a\.account, label: b\.label \}\)/)
   assert.match(panel, /@switch="b => pressDev\(v\.key, a, b\)"/)
   assert.match(panel, /@relogin="b => pressDev\(v\.key, a, b\)"/)
 })
