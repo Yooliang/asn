@@ -292,19 +292,31 @@ fn show_console_of_pid(pid: u32) -> bool {
     }
 }
 
-pub(crate) fn reveal_stranded(windows: &[crate::bridge::roster::Window], os: &dyn super::console_resolve::ConsoleOs, tried: &mut std::collections::HashSet<u32>, show: &dyn Fn(u32) -> bool) {
-    for w in windows.iter().filter(|w| w.pid != 0 && w.hidden == Some(true) && os.mux_visible(&w.name).is_none()) {
-        if tried.insert(w.pid) {
-            let shown = show(w.pid);
-            super::term::view_log(&format!("reveal hidden partner window name={} pid={} shown={shown}", w.name, w.pid));
+pub(crate) fn stranded_partners(table: &[crate::bridge::procscan::ProcInfo], os: &dyn super::console_resolve::ConsoleOs) -> Vec<(String, u32)> {
+    table
+        .iter()
+        .filter_map(|p| match crate::bridge::procscan::interactive_run(p)? {
+            ("claude", args) => Some((super::live_process::name_in_args(&args)?, p.pid)),
+            _ => None,
+        })
+        .filter(|(name, pid)| os.mux_visible(name).is_none() && crate::bridge::roster::hidden_of(os, *pid) == Some(true))
+        .collect()
+}
+
+pub(crate) fn reveal_stranded(windows: &[crate::bridge::roster::Window], unlisted: &[(String, u32)], os: &dyn super::console_resolve::ConsoleOs, tried: &mut std::collections::HashSet<u32>, show: &dyn Fn(u32) -> bool) {
+    let listed = windows.iter().filter(|w| w.pid != 0 && w.hidden == Some(true) && os.mux_visible(&w.name).is_none()).map(|w| (w.name.as_str(), w.pid));
+    for (name, pid) in listed.chain(unlisted.iter().map(|(n, p)| (n.as_str(), *p))) {
+        if tried.insert(pid) {
+            let shown = show(pid);
+            super::term::view_log(&format!("reveal hidden partner window name={name} pid={pid} shown={shown}"));
         }
     }
 }
 
-pub(crate) fn reveal_stranded_windows(windows: &[crate::bridge::roster::Window], os: &dyn super::console_resolve::ConsoleOs) {
+pub(crate) fn reveal_stranded_windows(windows: &[crate::bridge::roster::Window], unlisted: &[(String, u32)], os: &dyn super::console_resolve::ConsoleOs) {
     static TRIED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<u32>>> = std::sync::LazyLock::new(Default::default);
     if let Ok(mut tried) = TRIED.lock() {
-        reveal_stranded(windows, os, &mut tried, &show_console_of_pid);
+        reveal_stranded(windows, unlisted, os, &mut tried, &show_console_of_pid);
     }
 }
 

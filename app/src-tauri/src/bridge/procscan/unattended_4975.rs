@@ -47,6 +47,6 @@ fn _4975_標背景只動不分前景背景的條目() {
 #[test]
 fn _4975_收發室每輪名單都會標出背景的_linux_程序() {
     let src = include_str!("../core/roster_upload.rs").replace("\r\n", "\n");
-    let scan = src.split("super::procscan::scan_system_excluding(&registered);").nth(1).expect("名單先掃程序");
+    let scan = src.split("super::procscan::scan_excluding(&table, std::process::id(), &registered);").nth(1).expect("名單先掃程序");
     assert!(scan.contains("super::procscan::mark_unattended(&mut procs, &|pid| super::procscan::stdin_on_terminal(std::path::Path::new(\"/proc\"), pid));"));
 }

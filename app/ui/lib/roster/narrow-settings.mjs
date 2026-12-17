@@ -14,7 +14,16 @@ const capsOf = phone => (phone === true ? capsAndroid : capsDesktop)
 
 export const narrowSettingKeys = ({ phone = false } = {}) => catsFor(capsOf(phone), ALL_KEYS)
 
-export const narrowOnlySettingKeys = ({ phone = false } = {}) => narrowSettingKeys({ phone }).filter(key => !MOBILE_SETTING_KEYS.includes(key))
+export const wideSettingCats = ({ phone = false } = {}) => (phone === true ? SETTING_CATS.filter(c => narrowSettingKeys({ phone }).includes(c.key)) : SETTING_CATS)
+
+export const widePhonePanelProps = ({ phone = false, peerVerify = null } = {}) => Object.freeze(phone === true ? { phone: true, peerVerify } : {})
+
+export const peerVerifyPanel = ({ paneOnly, view, active, tabId, cat, dev, narrowPanel = null }) => {
+  if (paneOnly !== '') return narrowPanel
+  return { catKey: view === 'chat' && active === tabId ? cat : '', dev }
+}
+
+export const narrowOnlySettingKeys =({ phone = false } = {}) => narrowSettingKeys({ phone }).filter(key => !MOBILE_SETTING_KEYS.includes(key))
 
 const isNarrowOnly = (page, ctx) => page?.kind === 'setting' && narrowOnlySettingKeys(ctx).includes(page.cat)
 
