@@ -69,10 +69,17 @@ export function parseArgs(argv) {
   return out
 }
 
-const powershell = script => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', timeout: 60_000 }).trim()
+export function powershell(script, run = spawnSync) {
+  const r = run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', timeout: 60_000 })
+  if (r.error || r.status !== 0) {
+    const why = String(r.error?.message ?? (r.stderr || r.stdout) ?? '').trim().slice(0, 800)
+    throw new Error(`PowerShell 執行失敗（結束碼 ${r.status ?? '沒有'}）：${why}`)
+  }
+  return String(r.stdout ?? '').trim()
+}
 
 function stopStrays(dir) {
-  powershell(`Get-Process -Name asn -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith('${dir}\\', [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force`)
+  powershell(`Get-Process -Name asn -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith('${dir}\\', [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue; exit 0`)
 }
 
 async function waitForMark(dir) {

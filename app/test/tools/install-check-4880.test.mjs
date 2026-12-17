@@ -6,7 +6,7 @@ import {
   composeResult, countChats, installCommand, judgeInstall, judgeLaunch, judgeUpgrade, normalizeVersion, pickPair,
   publishedWithSetup, summaryMarkdown,
 } from '../../../release/install_check.mjs'
-import { parseArgs, parseJsonLines, runInstallCheck } from '../../../release/install_check_run.mjs'
+import { parseArgs, parseJsonLines, powershell, runInstallCheck } from '../../../release/install_check_run.mjs'
 
 const read = rel => fs.readFileSync(new URL(`../../../${rel}`, import.meta.url), 'utf8')
 const setupAsset = (v, size) => ({ name: `ASN_${v}_x64-setup.exe`, size })
@@ -177,6 +177,16 @@ test('參數：--mode 只收 plain、update；--work 必填；--repo 要是 擁�
   assert.match(parseArgs([]).error, /--work/)
   assert.match(parseArgs(['--work', 'w', '--repo', 'oops']).error, /擁有者\/名稱/)
   assert.match(parseArgs(['--x']).error, /不認得的參數/)
+})
+
+test('PowerShell 執行：成功回標準輸出；失敗或起不來都丟錯，並帶出它自己的錯誤輸出，不只說「失敗」', () => {
+  const seen = []
+  const ok = powershell('x', (file, args) => { seen.push([file, args.slice(0, 3)]); return { status: 0, stdout: ' {"a":1}\n', stderr: '' } })
+  assert.equal(ok, '{"a":1}')
+  assert.deepEqual(seen, [['powershell.exe', ['-NoProfile', '-NonInteractive', '-Command']]])
+  assert.throws(() => powershell('x', () => ({ status: 1, stdout: '', stderr: '找不到路徑 D:\\w\\asn.exe' })), /結束碼 1.*找不到路徑 D:\\w\\asn\.exe/)
+  assert.throws(() => powershell('x', () => ({ status: 1, stdout: '只有標準輸出的錯誤', stderr: '' })), /只有標準輸出的錯誤/)
+  assert.throws(() => powershell('x', () => ({ status: null, error: new Error('ETIMEDOUT') })), /結束碼 沒有.*ETIMEDOUT/)
 })
 
 test('gh 分頁輸出：一行一筆，空行略過，壞行丟錯', () => {
