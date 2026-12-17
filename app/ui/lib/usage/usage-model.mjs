@@ -81,9 +81,8 @@ export const calcFailText = usageRecalcErrorText
  */
 export function mergeLocalUsage(synced, local) {
   if (!local || typeof local !== 'object' || countOf(local.total) === null) return synced ?? null
-  const base = synced && typeof synced === 'object' ? synced : { has: true, account: null, ctxPct: null, compact: null, compactLimit: null, device: '', calc: 'idle', calcError: '' }
+  const base = synced && typeof synced === 'object' ? synced : { has: true, account: null, ctxPct: null, device: '', calc: 'idle', calcError: '' }
   const st = base.tokens && typeof base.tokens === 'object' ? base.tokens : null
-  // 本視窗以本機為準（比後台新）；之前的視窗取本機與後台較大者（夥伴換過電腦時後台才完整）；合計＝兩者相加，且不小於本機自己算的合計
   const here = countOf(local.here)
   const before = Math.max(countOf(local.before) ?? 0, countOf(st?.before) ?? 0)
   const tokens = { total: Math.max(local.total, (here ?? 0) + before), here, before, sub: countOf(local.sub), cacheRead: countOf(local.cache_read) }
@@ -113,11 +112,12 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
   const ctx = pct === null ? null : { pct, text: `${pct}%`, tone: ctxTone(pct), title: USAGE_TEXT.ctxTip(pct) }
   const ctxUsed = countOf(friend.contextUsed ?? uu.ctxUsed), ctxLimit = countOf(friend.contextLimit ?? uu.ctxLimit)
   const ctxDetail = !ctxPresent ? null : { pct, tone: ctxTone(pct), line: pct === null ? USAGE_TEXT.ctxNone : ctxUsed !== null && ctxLimit ? USAGE_TEXT.ctxLine(formatTokenCount(ctxUsed), formatTokenCount(ctxLimit)) : USAGE_TEXT.ctxLinePct(pct), tip: USAGE_TEXT.ctxTipLines }
-  const n = countOf(uu.compact), limit = countOf(uu.compactLimit) ?? countOf(compactLimit)   // 後台隨用量帶來的優先（#2728 起電腦端會送）；沒帶才用呼叫端從本機設定讀來的；都沒有就不亮琥珀
-  const hot = isCompactHot(n, limit, pct)   // 與自動交接同一個判斷：有讀數要輪數到了而且用量 ≥ 80%，沒讀數只看次數（見 isCompactHot）
-  // 次數不明（後台沒帶、本機也沒有）畫「—」，不能放 0：0 會讓人以為沒壓縮過
-  const compact = !compactPresent ? null : n === null ? { n: null, limit, hot: false, text: '—', title: USAGE_TEXT.compactUnknown } : { n, limit, hot, text: String(n), title: hot ? USAGE_TEXT.compactHot(n) : USAGE_TEXT.compactTip(n) }
-  const compactDetail = !compactPresent ? null : { n, limit, hot, remain: compactRemain(n, limit), line: n === null ? USAGE_TEXT.compactUnknown : hot ? USAGE_TEXT.compactHot(n) : USAGE_TEXT.compactLine(n, limit, compactRemain(n, limit)), tip: USAGE_TEXT.compactTipLines(limit) }
+  const engine = String(friend?.engine ?? '').trim().toLowerCase()
+  const compactShown = compactPresent && (!engine || engine === 'claude')
+  const n = countOf(uu.compact), limit = !compactShown ? null : countOf(uu.compactLimit) ?? countOf(compactLimit)
+  const hot = isCompactHot(n, limit, pct)
+  const compact = !compactShown ? null : n === null ? { n: null, limit, hot: false, text: '—', title: USAGE_TEXT.compactUnknown } : { n, limit, hot, text: String(n), title: hot ? USAGE_TEXT.compactHot(n) : USAGE_TEXT.compactTip(n) }
+  const compactDetail = !compactShown ? null : { n, limit, hot, remain: compactRemain(n, limit), line: n === null ? USAGE_TEXT.compactUnknown : hot ? USAGE_TEXT.compactHot(n) : USAGE_TEXT.compactLine(n, limit, compactRemain(n, limit)), tip: USAGE_TEXT.compactTipLines(limit) }
   const t = t0
 
   const calc = local?.running ? 'running' : local?.error ? 'failed' : uu.calc === 'running' || uu.calc === 'failed' ? uu.calc : 'idle'
