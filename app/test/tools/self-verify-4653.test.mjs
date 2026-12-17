@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { malformedSelfVerifyLines, parseSelfVerifyLog, parseSince, parseVerifyChecklist, tickableItems } from '../../../ci/self-verify.mjs'
+import { malformedSelfVerifyLines, parseSelfVerifyLog, parseSince, parseVerifyChecklist, renderTickable, stepNotes, tickableItems } from '../../../ci/self-verify.mjs'
 
 const SINCE = '2026-12-16T00:00:00Z'
 const T = '2026-12-16T11:29:22Z info [elog] '
@@ -295,6 +295,65 @@ test('#4653 命令列：沒給或給錯起算時間就失敗、不印可勾；�
     assert.match(after.stdout, /可以自動勾掉 1 項/)
     const placed = run([checklist, log, '--since', '2026-12-16T09:00:00Z'])
     assert.equal(placed.status, 0)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+const STEPS = [
+  '- [ ] #3816 無頭版那台：先開一個停在確認畫面的夥伴再遠端開同名（應被擋）',
+  '- [ ] #3816 無頭版那台：關掉第一個再開同名（應開得起來）',
+  '- [ ] #4216 逾時後本人在終端按 Yes，外掛補寫回報時間是否一定在 Claude 寫完 settings.json 之後',
+].join('\n')
+const BLOCKED = '[自驗 #3816] 先開一個停在確認畫面的夥伴再遠端開同名（應被擋）'
+const REOPEN = '[自驗 #3816] 關掉第一個再開同名（應開得起來）'
+
+test('#4653 輸出兩段：可勾清單，以及每一項對到的最後一行 log（先前的行不當證據）', () => {
+  const log = [`2026-12-16T11:00:00Z info ${BLOCKED} 沒過`, `2026-12-16T11:30:00Z info ${BLOCKED} 過`, `2026-12-16T11:45:00Z info ${REOPEN} 過`].join('\n')
+  const rows = tickableItems(STEPS, log)
+  assert.deepEqual(rows.map(r => r.evidence), [`${BLOCKED} 過`, `${REOPEN} 過`])
+  const text = renderTickable(rows)
+  assert.match(text, /可以自動勾掉 2 項/)
+  assert.match(text, /證據（log 裡最後那一行，貼到單上）/)
+  assert.ok(text.indexOf('證據') > text.indexOf('- [x] #3816'))
+  assert.ok(text.includes(`${BLOCKED} 過`) && text.includes(`${REOPEN} 過`))
+  assert.ok(!text.includes('沒過'), '被後來的過取代的舊結果不出現在證據裡')
+})
+
+test('#4653 一項有多步：每步各一行，只做完一步就說還差哪一步，全做完就說全部做完', () => {
+  const half = tickableItems(STEPS, `2026-12-16T11:30:00Z info ${BLOCKED} 過`)
+  const notes = stepNotes(STEPS, half)
+  assert.equal(notes.length, 1)
+  assert.match(notes[0], /#3816 共 2 步：已勾 0、這次可勾 1、還差 1（無頭版那台：關掉第一個再開同名（應開得起來））/)
+  const both = tickableItems(STEPS, `2026-12-16T11:30:00Z info ${BLOCKED} 過\n2026-12-16T11:45:00Z info ${REOPEN} 過`)
+  assert.match(stepNotes(STEPS, both)[0], /共 2 步：已勾 0、這次可勾 2、還差 0，全部做完/)
+  assert.deepEqual(stepNotes(STEPS, []), [stepNotes(STEPS, [])[0]].filter(Boolean))
+  assert.match(renderTickable(half, notes), /一項有多步的：\n- #3816 共 2 步/)
+})
+
+test('#4653 只有一步的單號不出多步說明；已勾的步數算進「已勾」', () => {
+  const rows = tickableItems(STEPS, '2026-12-16T11:00:00Z info [自驗 #4216] 補寫回報時間 過')
+  assert.deepEqual(rows.map(r => r.issue), [4216])
+  assert.deepEqual(stepNotes(STEPS, rows).filter(n => n.includes('#4216')), [])
+  const done = STEPS.replace('- [ ] #3816 無頭版那台：先開', '- [x] #3816 無頭版那台：先開')
+  const second = tickableItems(done, `2026-12-16T11:45:00Z info ${REOPEN} 過`)
+  assert.match(stepNotes(done, second)[0], /已勾 1、這次可勾 1、還差 0，全部做完/)
+  assert.deepEqual(stepNotes('- [ ] #4216 補寫回報時間', []), [])
+})
+
+test('#4653 命令列：印出可勾清單、證據與多步說明', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'self-verify-4653-'))
+  const checklist = path.join(dir, 'checklist.md')
+  const log = path.join(dir, 'bridge.log')
+  fs.writeFileSync(checklist, STEPS)
+  fs.writeFileSync(log, `2026-12-16T11:30:00Z info ${BLOCKED} 過\n`)
+  try {
+    const script = fileURLToPath(new URL('../../../ci/self-verify.mjs', import.meta.url))
+    const out = execFileSync(process.execPath, [script, '--since', SINCE, checklist, log], { encoding: 'utf8' })
+    assert.match(out, /可以自動勾掉 1 項/)
+    assert.match(out, /證據（log 裡最後那一行，貼到單上）：\n- #3816 [^\n]+\n {2}\[自驗 #3816\] 先開一個停在確認畫面的夥伴再遠端開同名（應被擋） 過/)
+    assert.match(out, /一項有多步的：\n- #3816 共 2 步/)
+    assert.doesNotMatch(out, /2026-12-16|info/, '證據不帶時間與等級前綴，貼到單上只有固定詞彙')
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
