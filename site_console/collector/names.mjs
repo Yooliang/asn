@@ -7,6 +7,7 @@ const WORKFLOWS = {
   'ASN PR 範本檢查': { label: '說明範本檢查', kind: 'rule' },
   'ASN 主線失敗通知': { label: '主線失敗通知', kind: 'rule' },
   'site-deploy': { label: '官網更新', kind: 'site' },
+  'WezTerm 自建（20240203 正式版＋上游': { label: '終端機自建', kind: 'build' },
 };
 
 const JOBS = {

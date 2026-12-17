@@ -1,4 +1,4 @@
-name: 'WezTerm 自建（20240203 正式版＋上游 #7706＋ASN 修補）'
+name: WezTerm 自建（20240203 正式版＋上游
 
 on:
   pull_request:

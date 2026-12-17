@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNow, latestChecks, prStage, reviewerOf, reviewStatus, settleAggregates, shortTitle } from '../collector/lib.mjs';
-import { jobInfo } from '../collector/names.mjs';
+import { jobInfo, workflowInfo } from '../collector/names.mjs';
 
 const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
@@ -82,11 +82,12 @@ test('#3893 官網的整支彙總閘：演練已紅不重複算，只有閘自�
 });
 
 test('#3893 終端機自建的整支彙總閘：建置已紅不重複算，只有閘自己紅才算；名稱顯示中文', () => {
-  const flow = 'WezTerm 自建';
+  const flow = 'WezTerm 自建（20240203 正式版＋上游';
   const gate = check('wezterm-gate', 'fail', 9, flow);
   assert.equal(settleAggregates([check('Windows（windows-2022）', 'fail', 1, flow), gate])[1].state, 'skip');
   assert.equal(settleAggregates([check('判斷終端機要不要重建', 'pass', 0, flow), gate])[1].state, 'fail');
   assert.equal(jobInfo(flow, 'wezterm-gate').label, '終端機自建（彙總）');
+  assert.equal(workflowInfo(flow).label, '終端機自建');
 });
 
 test('階段：沒過 > 退回 > 衝突 > 在跑 > 排隊 > 等審 > 可以合併；草稿不會說可以合併', () => {
