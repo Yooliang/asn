@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { acctDeviceTree } from '../../ui/lib/mobile/mobile-acct.mjs'
-import { INCOMPLETE_LABEL, LOGIN_FAILED_LABEL, loginFailed } from '../../ui/lib/account/claude-accounts.mjs'
+import { INCOMPLETE_LABEL, loginFailed } from '../../ui/lib/account/claude-accounts.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-10-31T12:00:00Z')
@@ -13,8 +13,7 @@ const accountsOf = list => {
   return acctDeviceTree({ friends, nodeOrder: ['S', 'W'], selfNode: 'S', reports, now: NOW }).find(d => d.key === 'W').vendors.find(v => v.key === 'claude').accounts
 }
 
-test('標籤是純繁體中文：登入失效、登入不完整', () => {
-  assert.equal(LOGIN_FAILED_LABEL, '登入失效')
+test('標籤是純繁體中文：登入不完整', () => {
   assert.equal(INCOMPLETE_LABEL, '登入不完整')
 })
 

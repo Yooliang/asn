@@ -89,10 +89,9 @@ test('整頁畫面接線（細部頁）：廠商卡片、帳號列、虛線未�
   assert.equal(acctPageTitle('accounts'), '帳號')
   assert.equal(acctPageTitle('x'), '設備', '壞值當設備')
   assert.match(read('ui', 'lib', 'mobile/mobile-acct.mjs'), /from '\.\.\/device\/device-tree\.mjs'/)
-  for (const sel of ['m-dv-list', 'm-dv-row', 'm-dv-body.off']) assert.ok(css.includes(`.${sel}`), `缺樣式 ${sel}`)
+  for (const sel of ['m-dv-list', 'm-dv-row']) assert.ok(css.includes(`.${sel}`), `缺樣式 ${sel}`)
   assert.ok(read('ui', 'parts', 'account-card.css').includes('.asn-acct.is-stack'), '#2698：帳號卡的手機版面樣式在共用的 parts/account-card.css')
   for (const gone of ['m-dv-vendor', 'm-dv-none', 'm-dv-empty', 'm-dv-subbtn', 'm-dv-sw']) assert.ok(!css.includes(`.${gone}`), `#1860：沒人用的 ${gone} 樣式已刪`)
-  assert.match(/\.m-dv-body\.off\{([^}]*)\}/.exec(css)[1], /grayscale/)
   assert.match(SWIPE_BLOCK_SELECTOR, /\.m-dv-grip/, '拖排序把手時不能被分頁手勢搶走')
 })
 

@@ -185,10 +185,11 @@ function openPr({ git, gh, workDir, sha, version, date, lines, body, log, base =
 }
 
 export function createReleasePr({ git, gh, log, warn, dryRun = false, workDir = null, now = new Date() }) {
-  const facts = collectFacts({ git, gh, warn })
+  const facts = collectFacts({ git, gh, warn, now: now.getTime() })
   const decision = decideRelease(facts)
   if (!decision.release) {
     log(renderReport(facts, decision))
+    stopWithoutTagTime(decision)
     return null
   }
   const { sha, lastTag } = facts
@@ -259,11 +260,17 @@ function lineBlockedBy({ git, gh, released, publishedTag }) {
   return { next, why: null }
 }
 
+function stopWithoutTagTime(decision) {
+  const blind = decision.checks.find(c => c.noTime)
+  if (blind) throw new Error(blind.text)
+}
+
 export function createReleaseLine({ git, gh, log, warn, dryRun = false, workDir = null, now = new Date() }) {
-  const { pick, tried } = pickCutCommit({ git, gh, warn, published: true, strict: true })
+  const { pick, tried } = pickCutCommit({ git, gh, warn, published: true, strict: true, now: now.getTime() })
   if (!pick) {
     log(`不開發版線：主線最近 ${CUT_WINDOW} 個提交裡找不到可以當起點的`)
     for (const t of tried) log(`  ${t.sha.slice(0, 8)}：${t.decision.checks.filter(c => c.state !== 'ok').map(c => c.text).join('；') || '符合'}`)
+    if (tried[0]) stopWithoutTagTime(tried[0].decision)
     return null
   }
   const { sha, lastTag } = pick

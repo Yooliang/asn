@@ -45,6 +45,5 @@ test('#4803 取代卡片讀成功才記讀取時間，處理完重讀後那列�
 test('#4803 接線：電腦窄版與手機都把設備清單與取代卡片狀態交給判斷，進通知頁補讀卡片', () => {
   assert.match(src('parts/notice-page.mjs'), /newDevicePending: \(node, since\) => newDevicePendingOf\(devices\.value, replaceState, node, since\)/)
   assert.match(src('pages/list/list.js'), /replaceState: replaceSt, refreshReplace: \(\) => replacePace\.wake\(\)/)
-  assert.match(src('pages/m/use-peers-settings.mjs'), /newDevicePendingOf\(acctAllDevs\.value, replaceSt, node, since\)/)
-  assert.match(src('pages/m/use-peers-settings.mjs'), /if \(t === 'notice'\) void replaceFlow\.load\(\)/)
+  assert.match(src('pages/list/list.js'), /devices: deviceTree, roster:/)
 })

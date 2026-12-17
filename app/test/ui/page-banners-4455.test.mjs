@@ -128,7 +128,6 @@ test('#4455 守門：ui 底下沒有繞過 notify 自己畫的頂端橫幅（掛
   const ALLOWED = new Map([
     ['lib/notice/banner-host.mjs', '橫幅宿主本身'],
     ['lib/chat/chatpane/template.mjs', '對話窗內的停止與登入說明（位置 B 搬進來前，#4365）'],
-    ['pages/m/m.html', '手機的夥伴詢問入口條（#4365 搬進來）'],
   ])
   const found = new Set()
   const walk = dir => {
@@ -146,5 +145,5 @@ test('#4455 守門：ui 底下沒有繞過 notify 自己畫的頂端橫幅（掛
   const gone = [...ALLOWED.keys()].filter(f => !found.has(f))
   assert.deepEqual(gone, [], '清單裡這些已經沒有橫幅了，請從清單刪掉（只准減少）')
   const OLD_TAGS = /<(relogin-bar|roster-fail-bar|sys-alert-bar|partner-sync-bar)\b|class="upd-bar"/
-  for (const p of ['list/list.html', 'm/m.html', 'chat/chat.html'].map(f => 'pages/' + f)) assert.doesNotMatch(read(p), OLD_TAGS, p)
+  for (const p of ['list/list.html', 'chat/chat.html'].map(f => 'pages/' + f)) assert.doesNotMatch(read(p), OLD_TAGS, p)
 })
