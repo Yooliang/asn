@@ -30,11 +30,21 @@ Deno.test("login：只收視窗名，內容與工具名都丟掉", () => {
   assertEquals(parseWaitingNotice({ window: "", kind: "login" }), null);
 });
 
-Deno.test("stuck_prompt（#2256）：收畫面片段（換行留著、控制字元換空白、限 600 字），工具名丟掉", () => {
+Deno.test("stuck_prompt（#2256）：收畫面片段（換行留著、控制字元換空白、限 600 字），工具名（不是畫面代號）丟掉", () => {
   assertEquals(parseWaitingNotice({ window: "asn雯", kind: "stuck_prompt", detail: "Do you want to proceed?\n ❯ 1. Yes\u001b[0m\n   2. No", tool: "Bash" }), { window: "asn雯", kind: "stuck_prompt", detail: "Do you want to proceed?\n ❯ 1. Yes [0m\n   2. No", tool: null });
   assertEquals(parseWaitingNotice({ window: "asn雯", kind: "stuck_prompt" }), { window: "asn雯", kind: "stuck_prompt", detail: null, tool: null });
   assertEquals([...(parseWaitingNotice({ window: "asn雯", kind: "stuck_prompt", detail: "甲".repeat(700) })?.detail ?? "")].length, 600);
   assertEquals(parseWaitingNotice({ window: "asn雯", kind: "stuck_prompt", detail: 1 }), null);
+});
+
+Deno.test("stuck_prompt（#5059）：tool 只收停住的畫面代號，其餘丟掉", () => {
+  for (const tool of ["trust", "question", "question_view", "plan_approval", "attention"]) {
+    assertEquals(parseWaitingNotice({ window: "asn雯", kind: "stuck_prompt", detail: "x", tool })?.tool, tool);
+  }
+  for (const tool of ["permission", "switch_model", "Bash", "trust ", "TRUST", 1, null, undefined]) {
+    assertEquals(parseWaitingNotice({ window: "asn雯", kind: "stuck_prompt", detail: "x", tool })?.tool, null, String(tool));
+  }
+  assertEquals(parseWaitingNotice({ window: "asn雯", kind: "input", tool: "trust" })?.tool, null);
 });
 
 Deno.test("forward_stuck：只收固定的原因代號與 1～2 位數字的次數，其餘丟掉", () => {

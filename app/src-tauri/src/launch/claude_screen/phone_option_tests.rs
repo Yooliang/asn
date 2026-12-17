@@ -10,6 +10,7 @@ fn screen() -> ClaudeScreen {
         allow_once: Some(1),
         deny: Some(3),
         pickable: false,
+        submit: None,
     }
 }
 

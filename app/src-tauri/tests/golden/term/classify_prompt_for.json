@@ -119,6 +119,12 @@
     "grok": "None",
     "pi": "None"
   },
+  "fixture/claude-model-picker.synthetic.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
   "fixture/claude-permission-bash.txt": {
     "agy": "None",
     "claude": "None",
@@ -156,6 +162,12 @@
     "pi": "None"
   },
   "fixture/claude-plan-approval.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/claude-resume-picker.synthetic.txt": {
     "agy": "None",
     "claude": "None",
     "grok": "None",

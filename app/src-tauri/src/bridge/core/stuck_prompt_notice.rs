@@ -38,8 +38,12 @@ impl Core {
     }
 
     pub(in crate::bridge) fn stuck_prompt_enqueue(&mut self, now: u64, p: StuckPrompt) {
+        if !p.tells_partner() && self.cfg.wait_alert {
+            return;
+        }
         if self.stuck_todo.len() < TODO_MAX {
-            self.stuck_todo.push(StuckItem { p, at: now, owner_done: false, partner_done: false });
+            let partner_done = !p.tells_partner();
+            self.stuck_todo.push(StuckItem { p, at: now, owner_done: false, partner_done });
         }
     }
 

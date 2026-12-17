@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import * as nodeModule from 'node:module'
+
+const [major, minor] = process.versions.node.split('.').map(Number)
+assert.ok((major > 22 || (major === 22 && minor >= 18)) && typeof nodeModule.registerHooks === 'function', `這支測試要 Node 22.18 以上（直接載入 TypeScript），現在是 ${process.versions.node}`)
+
+nodeModule.registerHooks({
+  resolve(spec, ctx, next) {
+    if (spec === 'typebox') return { url: 'data:text/javascript,export const Type = new Proxy({}, { get: () => () => ({}) })', shortCircuit: true }
+    return next(spec, ctx)
+  },
+})
+
+const { default: extension } = await import('../index.ts')
+const SID = '11111111-1111-4111-8111-111111111111'
+
+async function start(t, getContextUsage) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-ctx-'))
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE }
+  process.env.HOME = home
+  process.env.USERPROFILE = home
+  const handlers = new Map()
+  const pi = {
+    on: (name, fn) => handlers.set(name, [...(handlers.get(name) ?? []), fn]),
+    registerTool: () => {},
+    getSessionName: () => undefined,
+  }
+  const ctx = {
+    mode: 'tui',
+    cwd: home,
+    hasUI: false,
+    isIdle: () => true,
+    model: { id: 'claude-x', provider: 'anthropic' },
+    sessionManager: { getSessionId: () => SID, getEntries: () => [] },
+    modelRegistry: { getAvailable: () => [], getAll: () => [] },
+    ...(getContextUsage ? { getContextUsage } : {}),
+  }
+  const fire = async (name) => {
+    for (const fn of handlers.get(name) ?? []) await fn({}, ctx)
+  }
+  let stopped = false
+  t.after(async () => {
+    if (!stopped) await fire('session_shutdown')
+    for (const [k, v] of Object.entries(saved)) v === undefined ? delete process.env[k] : (process.env[k] = v)
+    fs.rmSync(home, { recursive: true, force: true })
+  })
+  extension(pi)
+  await fire('session_start')
+  const file = path.join(home, '.asn', 'pi-windows', `${SID}.json`)
+  return {
+    read: () => JSON.parse(fs.readFileSync(file, 'utf8')),
+    fire,
+    stop: async () => {
+      stopped = true
+      await fire('session_shutdown')
+      assert.equal(fs.existsSync(file), false, '關掉後登記檔要移除')
+    },
+  }
+}
+
+test('#2760 pi 開場就把 getContextUsage 的用量寫進登記檔的 contextUsed／contextLimit', async (t) => {
+  const s = await start(t, () => ({ tokens: 120000, contextWindow: 200000, percent: 60 }))
+  const rec = s.read()
+  assert.equal(rec.contextUsed, 120000)
+  assert.equal(rec.contextLimit, 200000)
+  assert.equal(rec.model, 'claude-x')
+  await s.stop()
+})
+
+test('#2760 pi 每次更新登記都重新讀用量，不沿用開場那次的值；壓縮後讀不到就拿掉', async (t) => {
+  let tokens = 1000
+  const s = await start(t, () => ({ tokens, contextWindow: 200000, percent: tokens === null ? null : tokens / 2000 }))
+  assert.equal(s.read().contextUsed, 1000)
+  tokens = 50000
+  await s.fire('agent_start')
+  assert.equal(s.read().contextUsed, 50000)
+  assert.equal(s.read().state, 'busy')
+  tokens = 90000
+  await s.fire('agent_settled')
+  assert.equal(s.read().contextUsed, 90000)
+  tokens = null
+  await s.fire('agent_start')
+  assert.equal(s.read().contextUsed, undefined, '壓縮後還沒有新用量時不留舊值')
+  assert.equal(s.read().contextLimit, undefined)
+  await s.stop()
+})
+
+test('#2760 pi 讀用量丟錯、沒有這個方法或壓縮後還沒有數字：照樣登記，只是不寫用量', async (t) => {
+  const cases = {
+    丟錯: () => { throw new Error('boom') },
+    沒有這個方法: undefined,
+    回空: () => undefined,
+    壓縮後: () => ({ tokens: null, contextWindow: 200000, percent: null }),
+  }
+  for (const [label, getContextUsage] of Object.entries(cases)) {
+    await t.test(label, async (t2) => {
+      const s = await start(t2, getContextUsage)
+      const rec = s.read()
+      assert.equal(rec.sessionId, SID)
+      assert.equal(rec.contextUsed, undefined)
+      assert.equal(rec.contextLimit, undefined)
+      await s.stop()
+    })
+  }
+})

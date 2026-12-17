@@ -177,8 +177,6 @@ html.askpass-page,html.askpass-page body{margin:0}
 .onboard-field{display:flex;flex-direction:column;gap:6px;font-size:13px}
 .onboard-field .set-input{min-height:32px;padding:var(--sp-1) var(--sp-2);font-size:14px}
 .onboard-progress{text-align:center}
-.onboard-hint{margin:0;text-align:center}
-.onboard-form .login-note{text-align:center;color:var(--muted)}
 .login-name{display:flex;flex-direction:column;gap:var(--sp-1)}
 .login-name-row{display:flex;gap:6px}
 .login-name-row .set-input{flex:1;min-width:0}

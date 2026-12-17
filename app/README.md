@@ -11,7 +11,7 @@ Tauri 2（Rust）＋ Vue 3；多視窗：好友名單一扇、每位好友的對
 
 ### Windows
 
-需要：Node 22+、Rust（`winget install --id Rustlang.Rustup -e`，再 `rustup default stable-msvc`）、Visual Studio C++ 建置工具、WebView2（Windows 11 內建）。
+需要：Node 22.18 以上、Rust（`winget install --id Rustlang.Rustup -e`，再 `rustup default stable-msvc`）、Visual Studio C++ 建置工具、WebView2（Windows 11 內建）。
 
 ```
 cd app
@@ -22,7 +22,7 @@ npm run build        # 出 exe 與安裝檔（src-tauri/target/release/asn.exe�
 
 ### Linux（deb／AppImage）
 
-需要：Node 22+、Rust stable（`rustup default stable`）、Tauri 2 的 Linux 依賴（Ubuntu／Debian 範例）：
+需要：Node 22.18 以上、Rust stable（`rustup default stable`）、Tauri 2 的 Linux 依賴（Ubuntu／Debian 範例）：
 
 ```
 sudo apt-get update

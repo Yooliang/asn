@@ -34,13 +34,11 @@ pub struct ClaudeScreen {
     pub kind: ClaudeScreenKind,
     pub question: String,
     pub options: Vec<ClaudeOption>,
-    /// 目前游標所在的選項（從 0 算）；沒有選單是 0
     pub cursor: usize,
-    /// 「允許這一次」對應的選項編號。只有條件全符合才有值
     pub allow_once: Option<u32>,
-    /// 「拒絕」對應的選項編號。只有條件全符合才有值
     pub deny: Option<u32>,
     pub pickable: bool,
+    pub submit: Option<u32>,
 }
 
 const CURSOR: char = '❯';
@@ -59,6 +57,7 @@ const QUESTION_FOOTER: &str = "Enter to select";
 const QUESTION_CHAT: &str = "Chat about this";
 const QUESTION_TYPE: &str = "Type something";
 const QUESTION_TYPE_DOT: &str = "Type something.";
+const QUESTION_TYPE_ELSE: &str = "Type something else";
 pub(crate) const TRUST_NO: &str = "No, exit";
 pub(crate) const TRUST_YES: &str = "Yes, I trust this folder";
 pub(crate) const BYPASS_YES: &str = "Yes, I accept";
@@ -205,6 +204,9 @@ pub fn classify(text: &str) -> Option<ClaudeScreen> {
     if let Some(q) = question_box(lines) {
         return Some(q.screen);
     }
+    if let Some(m) = multi_question(lines) {
+        return Some(m.screen);
+    }
     if input_box_at_bottom(lines) {
         return notice_above_input(lines);
     }
@@ -282,6 +284,11 @@ fn usage_notice_row(lines: &[&str]) -> Option<usize> {
     let (end, lookback) = input.map_or((lines.len(), NOTICE_LOOKBACK), |i| (i - 1, USAGE_LOOKBACK));
     let above = &lines[..end];
     (end.saturating_sub(lookback)..end).rev().find(|&i| is_usage_error_row(above, i) && !conversation_moved_on(&above[i + 1..]))
+}
+
+pub(crate) fn shows_usage_notice(text: &str) -> bool {
+    let lines: Vec<&str> = text.lines().collect();
+    (0..lines.len()).any(|i| lines[i].trim_start().strip_prefix('⎿').is_some_and(|rest| indent_of(lines[i]) <= 2 && usage_limit_name(rest.trim_start()).is_some() && !belongs_to_reply(&lines, i)))
 }
 
 fn indent_of(line: &str) -> usize {
@@ -369,7 +376,7 @@ fn conversation_moved_on(after: &[&str]) -> bool {
 }
 
 fn screen(kind: ClaudeScreenKind, question: &str, options: Vec<ClaudeOption>, cursor: usize, allow_once: Option<u32>, deny: Option<u32>) -> ClaudeScreen {
-    ClaudeScreen { kind, question: question.to_string(), options, cursor, allow_once, deny, pickable: false }
+    ClaudeScreen { kind, question: question.to_string(), options, cursor, allow_once, deny, pickable: false, submit: None }
 }
 
 struct Menu {
@@ -709,4 +716,4 @@ use self::phone::{FULL_LABEL_MAX, hide_cursor, usage_phone_label};
 #[allow(unused_imports)]
 pub use self::phone::{FullOption, OptionKind, PHONE_ALLOW_ONCE, PHONE_DENY, PHONE_HELD_DELIVER, PHONE_HELD_DENY, PHONE_USAGE_STOP, PHONE_USAGE_WAIT, LOGIN_ASKABLE, LOGIN_BUTTON, LOGIN_COMMAND, LOGIN_PHONE_TEXT, goes_to_phone, goes_to_window_ask, login_needs_command, option_kind_code, phone_options, phone_options_full, phone_text};
 #[allow(unused_imports)]
-use self::question::{QuestionBox, is_free_input_row, question_box, question_row};
+use self::question::{QuestionBox, is_free_input_row, multi_question, question_box, question_row};

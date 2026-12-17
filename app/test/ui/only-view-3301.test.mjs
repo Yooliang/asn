@@ -46,8 +46,7 @@ test('#3301 只看：選到的那頁不見了就回全部', () => {
   assert.equal(keepOnlyView('R', []), '')
 })
 
-test('#3301 只看：窄版 LINE 外觀選了一台一樣只留那台；分頁依廠商時只留那個廠商', () => {
-  assert.deepEqual(shownNicks(narrowRosterPlan({ narrow: true, skin: 'line', tabDim: 'device', groupDim: 'status', tab: '', only: 'Q' })), [['辦公室', ['demo']]])
+test('#3301 只看：分頁依廠商時只留那個廠商', () => {
   const plan = narrowRosterPlan({ narrow: true, skin: 'modern', tabDim: 'engine', groupDim: 'status', tab: '', only: 'codex' })
   assert.deepEqual(shownNicks(plan, { tabDim: 'engine' }).flatMap(([, n]) => n), ['阿明'])
 })
@@ -82,7 +81,7 @@ test('#3301 只看：選了一台又搜尋不到時，空白頁說只搜了那�
 test('#3301 只看：清單頁接上，不存檔、搜尋框右側、選了非全部變主色', () => {
   const prefs = read('pages/list/use-tabs-prefs.mjs')
   assert.match(prefs, /const onlyView = ref\(''\)/)
-  assert.match(prefs, /onlyViewOptions\(dims\.tabDim, dev\.value\.all\)/)
+  assert.match(prefs, /onlyViewOptions\(dims\.tabDim, dev\.value\.all, skin\.value\)/)
   assert.match(prefs, /watch\(onlyOptions, opts => \{ onlyView\.value = keepOnlyView\(onlyView\.value, opts\) \}\)/)
   assert.match(prefs, /only: keepOnlyView\(onlyView\.value, onlyOptions\.value\)/)
   assert.doesNotMatch(read('pages/list/list.js'), /saveMe\([^)]*onlyView/)

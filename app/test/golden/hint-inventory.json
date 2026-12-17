@@ -19,18 +19,10 @@
    "call-end-note",
    "call-note",
    "call-status",
-   "launch-notice-body",
-   "login-err",
-   "login-note",
    "m-err",
-   "m-fine",
    "m-note",
    "m-term-copied",
    "menu-shared",
-   "model-err",
-   "ng-hint",
-   "ng-note",
-   "onboard-hint",
    "pv-msg",
    "term-remote-state",
    "term-view-loading",
@@ -45,11 +37,9 @@
    "fpm-tip"
   ],
   "不納入-規範外": [
-   "av-note",
    "boot-fail",
    "m-hint",
    "menu-note",
-   "partner-hint",
    "sp"
   ]
  },
