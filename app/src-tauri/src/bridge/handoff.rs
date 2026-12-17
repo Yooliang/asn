@@ -69,24 +69,62 @@ pub fn kill_pid(pid: u32) -> Result<(), String> {
     }
 }
 
-/// schtasks 的輸出（原始位元組）是不是在說「找不到這個排程」。
-/// 繁中 Windows 輸出 Big5（「系統找不到指定的檔案」），其他語言常是 UTF-8 或英文，所以直接在位元組上找，不先解碼。
-pub(crate) fn schtasks_not_found(raw: &[u8]) -> bool {
-    const UTF8: &[u8] = "找不到".as_bytes();
-    const BIG5: &[u8] = &[0xA7, 0xE4, 0xA4, 0xA3, 0xA8, 0xEC]; // 「找不到」的 Big5（CP950）
-    let has = |needle: &[u8]| raw.windows(needle.len()).any(|w| w == needle);
-    let en = String::from_utf8_lossy(raw).to_lowercase();
-    has(UTF8) || has(BIG5) || en.contains("cannot find") || en.contains("does not exist")
+pub(crate) fn task_listed(csv: &[u8], task: &str) -> Option<bool> {
+    let want = task.trim_start_matches('\\');
+    if want.is_empty() {
+        return None;
+    }
+    let csv = csv.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(csv);
+    let mut rows = 0usize;
+    for line in csv.split(|b| *b == b'\n') {
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        if line.is_empty() {
+            continue;
+        }
+        let name = csv_first_field(line)?;
+        rows += 1;
+        let name = name.strip_prefix(b"\\").unwrap_or(&name);
+        if name.eq_ignore_ascii_case(want.as_bytes()) {
+            return Some(true);
+        }
+    }
+    if rows == 0 { None } else { Some(false) }
 }
 
-/// 停用失敗後，排程算不算「本來就不存在」：/Change 的輸出說找不到，或 /Query 失敗而且它的輸出也說找不到。
-/// /Query 結束碼非 0 不夠：權限不足等也會是非 0，那時排程其實在，不能當成不存在。
-/// `query`＝/Query 的（是否成功, 原始輸出）；沒跑成（None）只看 /Change 的文字
-pub(crate) fn task_gone(change_output: &[u8], query: Option<(bool, &[u8])>) -> bool {
-    schtasks_not_found(change_output) || matches!(query, Some((false, out)) if schtasks_not_found(out))
+fn csv_first_field(line: &[u8]) -> Option<Vec<u8>> {
+    if line.first() != Some(&b'"') {
+        return None;
+    }
+    let mut field = Vec::new();
+    let mut i = 1;
+    loop {
+        match line.get(i) {
+            None => return None,
+            Some(b'"') if line.get(i + 1) == Some(&b'"') => {
+                field.push(b'"');
+                i += 2;
+            }
+            Some(b'"') => {
+                return if line.get(i + 1) == Some(&b',') { Some(field) } else { None };
+            }
+            Some(b) => {
+                field.push(*b);
+                i += 1;
+            }
+        }
+    }
 }
 
-/// 停用工作排程（只停用）。非 Windows 沒有這個排程，視為完成
+pub(crate) fn task_gone(task: &str, list: Option<(bool, &[u8])>) -> bool {
+    matches!(list, Some((true, csv)) if task_listed(csv, task) == Some(false))
+}
+
+#[cfg(windows)]
+pub(crate) fn task_absent(task: &str) -> bool {
+    let list = std::process::Command::new("schtasks").no_window().args(["/Query", "/FO", "CSV", "/NH"]).output().ok().map(|o| (o.status.success(), o.stdout));
+    task_gone(task, list.as_ref().map(|(ok, csv)| (*ok, csv.as_slice())))
+}
+
 pub fn disable_task(task: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -94,23 +132,11 @@ pub fn disable_task(task: &str) -> Result<(), String> {
         if out.status.success() {
             return Ok(());
         }
-        // 排程根本不存在＝沒有東西要停用（不當錯誤）。不能只靠文字：繁中 Windows 的輸出是 Big5，當 UTF-8 解會永遠比不到「找不到」。
-        // 文字比對（原始位元組）對不上時，再問一次 /Query：查得到＝排程在，只是停用不了；查不到＝不存在
-        let mut raw = out.stderr.clone();
-        raw.extend_from_slice(&out.stdout);
-        let query = std::process::Command::new("schtasks").no_window().args(["/Query", "/TN", task]).output().ok().map(|o| {
-            let mut q = o.stderr.clone();
-            q.extend_from_slice(&o.stdout);
-            (o.status.success(), q)
-        });
-        if task_gone(&raw, query.as_ref().map(|(ok, q)| (*ok, q.as_slice()))) {
+        let query_ok = std::process::Command::new("schtasks").no_window().args(["/Query", "/TN", task]).output().map(|o| o.status.success()).unwrap_or(false);
+        if !query_ok && task_absent(task) {
             return Ok(());
         }
-        // 停用失敗、/Query 也沒說找不到（權限不足等）：照原本的失敗回，並留一行 log 方便查
-        elog!("停用工作排程 {task} 失敗：/Change 結束碼 {:?}，/Query {}", out.status.code(), match &query {
-            Some((ok, _)) => format!("{}", if *ok { "查得到（排程在）" } else { "失敗但輸出不是找不到" }),
-            None => "沒跑成".to_string(),
-        });
+        elog!("停用工作排程 {task} 失敗：/Change 結束碼 {:?}，/Query 查得到={query_ok}", out.status.code());
         Err(format!("停用不了工作排程 {task}"))
     }
     #[cfg(not(windows))]
@@ -173,31 +199,49 @@ mod tests {
     use super::*;
     use std::cell::RefCell;
     #[test]
-    fn schtasks_找不到_big5_utf8_英文都認_別的錯誤不認() {
-        // 繁中 Windows 的 schtasks 輸出：「錯誤: 系統找不到指定的檔案。」（Big5 位元組）
-        let big5: &[u8] = &[0xBF, 0xF9, 0xB3, 0x6F, 0x3A, 0x20, 0xA8, 0x74, 0xB2, 0xCE, 0xA7, 0xE4, 0xA4, 0xA3, 0xA8, 0xEC, 0xAB, 0xFC, 0xA9, 0x77, 0xAA, 0xBA, 0xC0, 0xC9, 0xAE, 0xD7, 0xA1, 0x43];
-        assert!(!String::from_utf8_lossy(big5).contains("找不到"), "當 UTF-8 解會壞掉（舊寫法就是這樣永遠比不到）");
-        assert!(schtasks_not_found(big5));
-        assert!(schtasks_not_found("錯誤: 系統找不到指定的檔案。".as_bytes()));
-        assert!(schtasks_not_found(b"ERROR: The system cannot find the file specified."));
-        assert!(!schtasks_not_found("錯誤: 存取被拒。".as_bytes()));
-        assert!(!schtasks_not_found(&[0xBF, 0xF9, 0xB3, 0x6F, 0x3A, 0x20, 0xA6, 0x73, 0xA8, 0xFA]), "別的 Big5 訊息不算");
+    fn 排程清單_csv_比對名稱_不靠語言字串() {
+        let csv = br#""\Microsoft\Windows\Defrag\ScheduledDefrag","N/A","Ready"
+"\AsnBridge-H","2026/12/19 09:00:00","Ready"
+"#;
+        assert_eq!(task_listed(csv, "AsnBridge-H"), Some(true));
+        assert_eq!(task_listed(csv, "asnbridge-h"), Some(true));
+        assert_eq!(task_listed(csv, "\\AsnBridge-H"), Some(true));
+        assert_eq!(task_listed(csv, "ScheduledDefrag"), Some(false));
+        assert_eq!(task_listed(csv, "IroriRelayMachine-H"), Some(false));
+        let comma = br#""\AsnBridge-a,b","N/A","Ready"
+"#;
+        assert_eq!(task_listed(comma, "AsnBridge-a,b"), Some(true));
+        assert_eq!(task_listed(comma, "AsnBridge-a"), Some(false));
+        let quote = br#""\AsnBridge-a""b","N/A","Ready"
+"#;
+        assert_eq!(task_listed(quote, "AsnBridge-a\"b"), Some(true));
+        let mut big5 = Vec::new();
+        big5.extend_from_slice(b"\"\\");
+        big5.extend_from_slice(&[0xA4, 0xA4, 0xA4, 0xE5]);
+        big5.extend_from_slice(br#"","N/A","Ready"
+"\AsnBridge-H","N/A","Ready"
+"#);
+        assert_eq!(task_listed(&big5, "AsnBridge-H"), Some(true));
+        assert_eq!(task_listed(b"", "AsnBridge-H"), None);
+        assert_eq!(task_listed(b"\r\n\r\n", "AsnBridge-H"), None);
+        assert_eq!(task_listed(b"INFO: no tasks\r\n", "AsnBridge-H"), None);
+        assert_eq!(task_listed(br#""\AsnBridge-H""#, "AsnBridge-H"), None);
+        assert_eq!(task_listed(br#""\AsnBridge-H"#, "AsnBridge-H"), None);
+        assert_eq!(task_listed(csv, ""), None);
     }
 
     #[test]
-    fn 停用失敗後_排程是不是本來就不存在() {
-        let big5: &[u8] = &[0xA8, 0x74, 0xB2, 0xCE, 0xA7, 0xE4, 0xA4, 0xA3, 0xA8, 0xEC];
-        let denied = "錯誤: 存取被拒。".as_bytes();
-        assert!(task_gone(big5, None), "文字說找不到，/Query 沒跑成也算");
-        assert!(task_gone(b"", Some((false, big5))), "/Query 失敗而且輸出也說找不到（Big5）＝不存在");
-        assert!(task_gone(b"", Some((false, "ERROR: The system cannot find the file specified.".as_bytes()))));
-        assert!(task_gone(b"", Some((false, "錯誤: 系統找不到指定的檔案。".as_bytes()))));
-        assert!(!task_gone(b"", Some((false, denied))), "/Query 失敗但是權限不足：排程可能在，不能當成不存在");
-        assert!(!task_gone(b"", Some((false, b""))), "/Query 失敗、沒有輸出：不確定，不當成不存在");
-        assert!(!task_gone(b"", Some((true, b""))), "查得到：排程在，只是停用不了");
-        assert!(!task_gone(b"", None), "什麼都不確定：不當成不存在");
+    fn 停用失敗後_清單成功且查不到才算不存在() {
+        let absent = br#""\Other","N/A","Ready"
+"#;
+        let listed = br#""\AsnBridge-H","N/A","Ready"
+"#;
+        assert!(task_gone("AsnBridge-H", Some((true, absent))));
+        assert!(!task_gone("AsnBridge-H", Some((true, listed))));
+        assert!(!task_gone("AsnBridge-H", Some((false, absent))), "列清單失敗：不確定，不當成不存在");
+        assert!(!task_gone("AsnBridge-H", Some((true, b""))), "清單是空的：解析不了，不當成不存在");
+        assert!(!task_gone("AsnBridge-H", None), "清單沒跑成：不當成不存在");
     }
-
 
     #[derive(Default)]
     struct Fake {
