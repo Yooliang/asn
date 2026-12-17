@@ -42,7 +42,7 @@ test('#4582 聚焦訊息按 Enter 開選單，方向鍵走項目，Esc 收起後
   m.window.dispatchEvent(new m.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
   await m.nextTick()
   assertNoEl(m, '.msg-menu-layer')
-  assert.equal(m.window.document.activeElement, row(m), '焦點回到訊息列')
+  assert.ok(m.window.document.activeElement === row(m), '焦點回到訊息列')
 })
 
 test('#4582 Shift+F10 與選單鍵也開選單；一般按鍵與內層按鈕的 Enter 不誤開', async t => {
