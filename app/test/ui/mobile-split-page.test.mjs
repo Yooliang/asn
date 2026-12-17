@@ -69,7 +69,7 @@ test('帳號分頁的「切換到…」：能切的可以按；不能切的反�
 
 test('接線與樣板守門：openSetting 兩列都進同一頁並帶分頁、帳號分頁的切換走設備列、設備列有狀態行', () => {
   const css = read('ui/themes/base/mobile.css')
-  assert.match(read('ui/parts/device-detail.mjs'), /<device-identity :identity="dev\.identity" :note="dev\.reportNote \? dev\.reportNote\.text : ''" :busy="Boolean\(dev\.reportNote && dev\.reportNote\.busy\)">/, '回報狀態那一行在詳情（#2158 改：不再是「還沒收到這台的回報」，改成讀取中／讀不到）')
+  assert.match(read('ui/parts/device-detail.mjs'), /<device-identity :identity="dev\.identity" :note="dev\.reportNote \? dev\.reportNote\.text : ''" :kind="dev\.reportNote \? dev\.reportNote\.kind : 'ok'">/, '回報狀態那一行在詳情（#2158 改：不再是「還沒收到這台的回報」，改成讀取中／讀不到）')
   for (const cls of ['m-dv-seg', 'm-dv-segbtn', 'm-dv-dev'])assert.ok(css.includes(`.${cls}`), `mobile.css 要有 .${cls}`)
   assert.ok(!read('ui/lib/settings/settings-cats.mjs').replace(/\/\/.*$/gm, '').includes('設備與帳號'))
 })
