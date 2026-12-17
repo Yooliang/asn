@@ -277,12 +277,6 @@ export const makeKnownPeerApi = (call = invoke) => ({
   confirm: (id, challenge) => call('android_known_confirm', { id, challenge }),
   forget: (node, challenge) => call('android_known_forget', { node, challenge }),
   restore: (node, challenge) => call('android_known_restore', { node, challenge }),
-  scanConfirm: (node, challenge) => call('android_known_scan_confirm', { node, challenge }),
-})
-export const makeFpShowApi = (call = invoke) => ({
-  request: node => call('android_fp_show_request', { node }),
-  status: id => call('android_fp_show_status', { id }),
-  end: id => call('android_fp_show_end', { id }),
 })
 export const fpShowCancel = id => invoke('fp_show_cancel', { id })
 export const makeAgentSetupApi = (call = invoke) => ({

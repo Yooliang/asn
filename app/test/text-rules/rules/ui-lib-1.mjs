@@ -164,14 +164,12 @@ export default {
   'app/ui/lib/mobile/mobile-confirm.mjs': [
     { op: 'match', pat: /NO_LOCK_TEXT = '這支手機沒有設定螢幕鎖，請先設定再查看終端'/, why: '手機查看前要先通過本人確認：前端模組、外殼、鎖死的 biometric 版本', from: 'android.test.mjs:583', lf: true },
     { op: 'match', pat: /if \(!bridge \|\| typeof bridge\[method\] !== 'function'\) return 'cancel'/, why: '手機查看前要先通過本人確認：前端模組、外殼、鎖死的 biometric 版本', from: 'android.test.mjs:584', msg: '橋不存在不能回 ok', lf: true },
-    { op: 'match', pat: /const SCAN_RESULTS = \[\.\.\.RESULTS, 'denied', 'no_camera', 'bad_qr'\]/, why: '守門：掃到的字不經過網頁——橋只回狀態字、Rust 命令只收節點與憑證、畫面沒有任何讀掃描內容的地方', from: 'mobile-known-peers.test.mjs:456', lf: true },
-    { op: 'match', pat: /resolve\(allowed\.includes\(r\) \? r : 'cancel'\)/, why: '守門：掃到的字不經過網頁——橋只回狀態字、Rust 命令只收節點與憑證、畫面沒有任何讀掃描內容的地方', from: 'mobile-known-peers.test.mjs:457', msg: '外殼回什麼字都先過白名單，不在名單內一律 cancel', lf: true },
+    { op: 'match', pat: /resolve\(RESULTS\.includes\(r\) \? r : 'cancel'\)/,why: '守門：掃到的字不經過網頁——橋只回狀態字、Rust 命令只收節點與憑證、畫面沒有任何讀掃描內容的地方', from: 'mobile-known-peers.test.mjs:457', msg: '外殼回什麼字都先過白名單，不在名單內一律 cancel', lf: true },
   ],
   'app/ui/lib/mobile/mobile-known-peers.mjs': [
-    { op: 'match', pat: /import \{ confirmWithToken, scanFingerprint \} from '\.\/mobile-confirm\.mjs'/, why: '守門：android_known_confirm／forget 前一定先 gate（要憑證、過本人確認）；先回答、再本人確認、最後才記住；只有 mobile-known-peers.mjs 叫這些命令', from: 'mobile-known-peers.test.mjs:307', lf: true },
+    { op: 'match', pat: /import \{ confirmWithToken \} from '\.\/mobile-confirm\.mjs'/, why: '守門：android_known_confirm／forget 前一定先 gate（要憑證、過本人確認）；先回答、再本人確認、最後才記住；只有 mobile-known-peers.mjs 叫這些命令', from: 'mobile-known-peers.test.mjs:307', lf: true },
     { op: 'notMatch', pat: /confirmViewer/, why: '守門：android_known_confirm／forget 前一定先 gate（要憑證、過本人確認）；先回答、再本人確認、最後才記住；只有 mobile-known-peers.mjs 叫這些命令', from: 'mobile-known-peers.test.mjs:308', msg: '不用沒有憑證的那種', lf: true },
     { op: 'notMatch', pat: /remember|{ node: peer.node, fp/, why: '守門：android_known_confirm／forget 前一定先 gate（要憑證、過本人確認）；先回答、再本人確認、最後才記住；只有 mobile-known-peers.mjs 叫這些命令', from: 'mobile-known-peers.test.mjs:309', msg: '不再有「記住這台」、不送指紋', lf: true },
-    { op: 'match', pat: /api\.scanConfirm\(node, challenge\)/, why: '守門：掃到的字不經過網頁——橋只回狀態字、Rust 命令只收節點與憑證、畫面沒有任何讀掃描內容的地方', from: 'mobile-known-peers.test.mjs:462', lf: true },
   ],
   'app/ui/lib/mobile/mobile-ops.mjs': [
     { op: 'match', pat: /export const hideAfterMs/, why: '#1800 手機與電腦共用同一份元件與文字：按鈕字只來自 OP_PROGRESS_TEXT', from: 'op-progress-inline-1800.test.mjs:141', lf: true },
@@ -392,7 +390,6 @@ export default {
     { op: 'match', pat: /confirm: \(id, challenge\) => call\('android_known_confirm', \{ id, challenge \}\)/, why: '守門：android_known_confirm／forget 前一定先 gate（要憑證、過本人確認）；先回答、再本人確認、最後才記住；只有 mobile-known-peers.mjs 叫這些命令', from: 'mobile-known-peers.test.mjs:293', msg: 'confirm 要帶憑證', lf: true },
     { op: 'match', pat: /forget: \(node, challenge\) => call\('android_known_forget', \{ node, challenge \}\)/, why: '守門：android_known_confirm／forget 前一定先 gate（要憑證、過本人確認）；先回答、再本人確認、最後才記住；只有 mobile-known-peers.mjs 叫這些命令', from: 'mobile-known-peers.test.mjs:294', msg: 'forget 要帶憑證', lf: true },
     { op: 'match', pat: /token: \(action, node\) => call\('android_known_token', \{ action, node \}\)/, why: '守門：android_known_confirm／forget 前一定先 gate（要憑證、過本人確認）；先回答、再本人確認、最後才記住；只有 mobile-known-peers.mjs 叫這些命令', from: 'mobile-known-peers.test.mjs:295', lf: true },
-    { op: 'match', pat: /call\('android_known_scan_confirm', \{ node, challenge \}\)/, why: '守門：掃到的字不經過網頁——橋只回狀態字、Rust 命令只收節點與憑證、畫面沒有任何讀掃描內容的地方', from: 'mobile-known-peers.test.mjs:460', msg: '只帶節點與憑證', lf: true },
     { op: 'match', pat: /partnerOp: body => call\('android_partner_op', \{ body \}\)/, why: '接線：送出走手機的 Rust 指令、先過 opFormError、輪詢用 runPartnerOp；不能按的不送', from: 'mobile-ops.test.mjs:157', lf: true },
     { op: 'match', pat: /partnerOps: ids => call\('android_partner_ops', \{ ids \}\)/, why: '接線：送出走手機的 Rust 指令、先過 opFormError、輪詢用 runPartnerOp；不能按的不送', from: 'mobile-ops.test.mjs:157', lf: true },
     { op: 'match', pat: /startInput: \(toNode, partner, machine, challenge\) => call\('term_view_remote_start', \{ toNode, partner, machine: machine \|\| null, scope: 'input', challenge \}\)/, why: '守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', from: 'mobile-term-view.test.mjs:243' },
