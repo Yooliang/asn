@@ -91,7 +91,7 @@ test('指引頁元件：篇目列出全部、點一篇發 pick；單篇畫標示
   const d = mountComponent(AsnGuidePage, { guides, open })
   try {
     await settle(d)
-    assert.equal(d.find('.m-guide-note').textContent.trim(), withNote.note)
+    assert.equal(d.find('.asn-status.k-warn').textContent.trim(), withNote.note)
     assert.ok(!d.find('.m-guide-list'))
     assert.ok(d.find('.guide-article'))
   } finally { d.unmount() }
@@ -110,7 +110,7 @@ test('電腦窄版的指引：篇目沒有手機專用標籤、單篇沒有手�
       t.v.pickGuide(key)
       assert.equal(t.v.guideOpen.value.guide.key, key)
       const doc = mountComponent(AsnGuidePage, { guides: t.v.guides, open: t.v.guideOpen.value })
-      try { await settle(doc); assert.equal(doc.container.querySelectorAll('.m-guide-note').length, 0, key) } finally { doc.unmount() }
+      try { await settle(doc); assert.equal(doc.container.querySelectorAll('.asn-status.k-warn').length, 0, key) } finally { doc.unmount() }
     }
   } finally { t.env.unmount() }
 })

@@ -331,10 +331,8 @@ test('沒有 sendPhoto 的舊 transport：回「不能傳照片」，不丟例�
 // ---- 接線守門 ----
 
 test('守門：前端每個 invoke 的 relay_ 指令都有在 Rust 的 generate_handler 裡註冊（含三個照片指令）', () => {
-  const lib = srcModule('lib.rs')
-  const handler = lib.slice(lib.indexOf('generate_handler!['), lib.indexOf(']', lib.indexOf('generate_handler![')))
-  const tauri = read('ui/lib/core/tauri.mjs')
-  const relayBlock = /export const makeRelayApi = \(call = invoke\) => \(\{[\s\S]*?\n\}\)/.exec(tauri)?.[0] ?? ''
+  const lib = srcModule('lib.rs'), handler = lib.slice(lib.indexOf('generate_handler!['), lib.indexOf(']', lib.indexOf('generate_handler![')))
+  const tauri = read('ui/lib/core/tauri.mjs'), relayBlock = /export const makeRelayApi = \(call = invoke\) => \(\{[\s\S]*?\n\}\)/.exec(tauri)?.[0] ?? ''
   const used = [...tauri.matchAll(/invoke\('(relay_[a-z_]+)'/g), ...relayBlock.matchAll(/call\('(relay_[a-z_]+)'/g)].map(m => m[1])
   for (const c of ['relay_send_attachment', 'relay_attachment_fetch', 'relay_attachment_save']) assert.ok(used.includes(c), `前端沒呼叫 ${c}`)
   for (const c of used) assert.match(handler, new RegExp(`\\b${c}\\b`), `${c} 沒註冊`)
