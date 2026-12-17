@@ -9,7 +9,6 @@ use std::path::Path;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Which {
-    /// 遠端管理（總開關）
     Manage,
     Mobile,
     Perm,

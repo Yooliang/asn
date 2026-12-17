@@ -159,34 +159,19 @@ pub struct Config {
     pub claude_pre: Vec<String>,
     pub model: String,
     pub extra_env: Vec<(String, String)>,
-    /// 名單裡也列出 ASN 自己的視窗名
     pub report_asn_window: bool,
-    /// 附件下載指令前綴（不含 --id）。ASN 自己的命令列：`<asn-cli 完整路徑> attach`
     pub attach_cmd: Option<String>,
-    /// 群組「要看更多」的指令前綴（`<asn-cli 完整路徑> room`）
     pub room_cmd: Option<String>,
-    /// 群組順位延遲的間隔（毫秒，預設 60000；ASN_ROOM_STAGGER_MS，0＝關閉）：第 N 順位的信等 (N-1) × 間隔再轉交
     pub room_stagger_ms: u64,
-    /// 依視窗名的往來記錄資料夾（預設 `~/.asn/handoff`；測試一律指到暫存資料夾）
     pub handoff_dir: PathBuf,
-    /// 其他引擎（第五段）：ASN_ENGINES（舊名 IRORI_ENGINES）的值（逗號分隔的 acp／codex）；None＝自動（有 agents.json 載 acp、有 ~/.codex 載 codex）
     pub engines: Option<String>,
-    /// engines 是舊名清單補上 pi 的（#467，啟動時記一行 log）
     pub engines_pi_added: bool,
-    /// 引擎子程序環境的來源（啟動時的環境變數快照）
     pub engine_env: Vec<(String, String)>,
-    /// ACP 工作者設定檔（預設 `~/.asn/agents.json`，與舊橋同一份；ASN_AGENTS_FILE 可改，舊名 IRORI_AGENTS_FILE 仍可用）
     pub agents_file: PathBuf,
-    /// 使用者家目錄（找 ~/.codex；測試指到暫存資料夾）
     pub home: PathBuf,
-    /// 引擎名單重列的間隔
     pub engine_refresh_ms: u64,
-    /// 「只有引擎」模式（無視窗橋）：不啟動 `claude -p` 收發室 worker；沒指定收件人的信交給預設成員（default_agent／bridge.json 的 unaddressed_to）
     pub engine_only: bool,
-    /// 自動回信模式（Linux 無視窗主機）：收發室 worker 自己當一個對外可收信的視窗，值＝這個視窗的名字。
-    /// 寄給它的信、沒指定收件人的信、群組裡被叫醒的訊息都交給 worker 回答並寄回；名單上以 claude 引擎、idle／busy 狀態回報
     pub respond: Option<String>,
-    /// 無視窗版才給：這台現在能不能被看畫面（回 false 時名單回報的兩個遠端開關都報關）。電腦版是 None，照本機開關回報
     pub view_gate: Option<fn(&std::path::Path) -> bool>,
     pub view_wake: Option<std::sync::Arc<tokio::sync::Notify>>,
     pub perm_wake: Option<std::sync::Arc<tokio::sync::Notify>>,
