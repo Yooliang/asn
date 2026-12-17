@@ -70,6 +70,38 @@ test('attest 失敗：同樣算電腦版失敗', () => {
   has(r({ attest: 'failure' }), '電腦版失敗', '安裝檔來源證明', 'Play 已上傳')
 })
 
+test('安裝檢查沒過（#4880）：算電腦版失敗，通知寫明卡在「安裝檢查」；其他電腦版步驟都成功時不說電腦版就緒', () => {
+  const x = r({ 'install-check': 'failure' })
+  has(x, '【發版失敗】', '電腦版失敗（卡在安裝檢查）', 'Play 已上傳')
+  lacks(x, '電腦版就緒', '尚未上線', '發版異常', '不明的略過')
+  assert.equal(x.level, 'error')
+  const both = r({ 'install-check': 'failure', attest: 'failure' })
+  has(both, '卡在安裝檔來源證明、安裝檢查')
+  const sibling = r({ 'install-check': 'failure', 'site-draft': 'failure' })
+  has(sibling, '電腦版失敗（卡在安裝檢查）', '另外：官網紀錄草稿也沒產出')
+  const draftOnly = r({ 'site-draft': 'failure' })
+  has(draftOnly, '電腦版就緒')
+})
+
+test('安裝檢查：desktop 失敗而被略過是連帶、不單獨列；上游都成功卻略過就是發版異常；取消另外附記', () => {
+  const chained = r({ desktop: 'failure', attest: 'skipped', 'install-check': 'skipped' })
+  has(chained, '電腦版失敗（卡在電腦版建置與測試）')
+  lacks(chained, '安裝檢查', '不明的略過')
+  const odd = r({ 'install-check': 'skipped' })
+  has(odd, '【發版異常】', '安裝檢查')
+  has(r({ 'install-check': 'cancelled', 'site-draft': 'cancelled' }), '【發版中止】')
+  has(r({ 'install-check': 'cancelled', desktop: 'failure', attest: 'skipped' }), '電腦版失敗', '另有被取消：安裝檢查')
+})
+
+test('安裝檢查：只有電腦版與安裝檢查時，全成功是 CI 完成；沒過是電腦版失敗；沒傳安裝檢查的 workflow 照舊', () => {
+  const DESK_CHECK = ['desktop', 'attest', 'install-check', 'site-draft']
+  const allOk = Object.fromEntries(DESK_CHECK.map(j => [j, 'success']))
+  const run = patch => notifyStatus({ guardResult: 'success', auto: true, results: { ...allOk, ...patch }, jobs: DESK_CHECK, version: '0.2.37', runUrl: RUN })
+  has(run({}), '【CI 完成】', '未簽章安裝檔已就緒'); lacks(run({}), 'Play')
+  has(run({ 'install-check': 'failure' }), '【發版失敗】', '電腦版失敗（卡在安裝檢查）'); lacks(run({ 'install-check': 'failure' }), 'Play', '電腦版就緒')
+  has(run({ 'install-check': 'skipped' }), '【發版異常】', '安裝檢查')
+})
+
 test('desktop 和 android 都失敗：兩邊都失敗，分行列出', () => {
   const x = r({ desktop: 'failure', attest: 'skipped', 'android-build': 'failure', 'android-upload': 'skipped' })
   has(x, '兩邊都失敗', '電腦版：卡在電腦版建置與測試', 'Play：卡在Android 建置')
@@ -142,7 +174,7 @@ test('文字只放中文名、版本、run 連結：錯誤原文與非 https 連
   for (const j of [...JOBS, 'guard']) assert.ok(JOB_NAME[j])
 })
 
-test('窮舉：每一種結果組合（4^6）都有 level 與非空文字，且 success 只在全部成功時出現', () => {
+test('窮舉：每一種結果組合（4^7）都有 level 與非空文字，且 success 只在全部成功時出現', () => {
   const vals = ['success', 'failure', 'skipped', 'cancelled']
   let count = 0
   const walk = (i, acc) => {
@@ -159,7 +191,8 @@ test('窮舉：每一種結果組合（4^6）都有 level 與非空文字，且 
     for (const v of vals) walk(i + 1, { ...acc, [JOBS[i]]: v })
   }
   walk(0, {})
-  assert.equal(count, 4 ** 6)
+  assert.equal(JOBS.length, 7)
+  assert.equal(count, 4 ** JOBS.length)
 })
 
 test('#1926 一審：連結只收本 repo 的 Actions 執行頁；步驟名只收固定清單', () => {
