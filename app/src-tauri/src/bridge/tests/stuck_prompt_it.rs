@@ -62,7 +62,7 @@ async fn _5034_信任資料夾提問計畫_只通知擁有者_不寄進停在選
         let owner: Vec<Value> = h.fr.wait_notices().into_iter().filter(|b| b["kind"] == "stuck_prompt").collect();
         assert_eq!(owner.len(), 1, "{code} 擁有者那份：{owner:?}");
         assert!(owner[0]["detail"].as_str().unwrap().contains("1. 紅色"), "{code}");
-        assert!(h.fr.sent().iter().all(|b| b["to_agent"] != "T-乙"), "{code} 不寄進夥伴視窗：{:?}", h.fr.sent());
+        assert!(h.fr.sent().is_empty(), "{code} 不寄進夥伴視窗：{:?}", h.fr.sent());
         h.core.stuck_prompt_send(T0 + 120_000).await;
         assert_eq!(h.fr.wait_notices().iter().filter(|b| b["kind"] == "stuck_prompt").count(), 1, "{code} 送完就不再送");
     }
