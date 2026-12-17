@@ -61,6 +61,16 @@ test('彙整項：各份被取消 → 不算沒過；各份沒過 → 只算各�
   assert.equal(settleAggregates([check('手機畫面比對 1/6', 'pass'), gate])[1].state, 'fail');
 });
 
+test('#4889 整支彙總閘：別的 job 已紅不重複算，只有閘自己紅才算；名稱顯示中文', () => {
+  const gate = check('linux-build-gate', 'fail', 9, 'ASN Linux 建置');
+  const rust = (state) => check('rust-test', state, 1, 'ASN Linux 建置');
+  assert.equal(settleAggregates([rust('fail'), gate])[1].state, 'skip');
+  assert.equal(settleAggregates([rust('pass'), check('smoke-ui-gate', 'fail', 2, 'ASN Linux 建置'), gate])[2].state, 'skip');
+  assert.equal(settleAggregates([rust('pass'), check('scope', 'pass', 0, 'ASN Linux 建置'), gate])[2].state, 'fail');
+  assert.equal(settleAggregates([check('rust-test', 'fail', 1, '別支'), gate])[1].state, 'fail');
+  assert.equal(jobInfo('ASN Linux 建置', 'linux-build-gate').label, '編譯與測試（彙總）');
+});
+
 test('階段：沒過 > 退回 > 衝突 > 在跑 > 排隊 > 等審 > 可以合併；草稿不會說可以合併', () => {
   const t = { pass: 5, run: 0, queue: 0, fail: 0, cancel: 0 };
   const pr = { t, seats: 2, rejected: false, conflict: false, draft: false };
