@@ -66,8 +66,8 @@ test('只在寫字的忙碌輪沒併入：原本那位照常自動回，後來�
   assert.deepEqual(ids(first.remind), [])
   r.start('t2', pasted(mail(B)))
   const second = r.end('t2')
-  assert.equal(second.auto.id, B)
-  assert.equal(second.auto.from, OWNER)
+  assert.equal(second.auto, undefined)
+  assert.deepEqual(second.remind.map(m => [m.from, m.id]), [[OWNER, B]])
 })
 
 test('併入當輪：兩邊都不自動回整段答案，指示逐封回，漏掉的先提醒、再沒回就通知各自的寄件人', () => {
@@ -209,16 +209,16 @@ test('按 Esc 時還沒併入的信：不算在這一輪，之後自己那一輪
   assert.equal(out.auto.id, A)
   assert.deepEqual(ids(out.notices), [])
   r.start('t2', pasted(mail(B)))
-  assert.equal(r.end('t2').auto.id, B)
+  assert.deepEqual(ids(r.end('t2').remind), [B])
 })
 
-test('併過信但還有背景工作：先不提醒，下一輪做完再提醒', () => {
+test('併過信但還有背景工作：夥伴信先不提醒、本人信照樣提醒，下一輪做完再提醒夥伴信', () => {
   const r = rig()
   r.start('t1', mail(A, MEMBER))
   r.insert(mail(B), 't1')
-  quiet(r.end('t1', 'answer', true))
+  assert.deepEqual(ids(r.end('t1', 'answer', true).remind), [B])
   r.start('t2', '<task-notification>做完了</task-notification>')
-  assert.deepEqual(ids(r.end('t2').remind), [A, B])
+  assert.deepEqual(ids(r.end('t2').remind), [A])
 })
 
 test('提醒本身被併進別的輪次：那一輪結束時通知還沒回的', () => {

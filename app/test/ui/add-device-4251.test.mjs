@@ -191,6 +191,7 @@ test('#4251 手動密碼頁：密碼欄遮住，按顯示才看得到；完成�
   try {
     await click(m, '.ad-make')
     assert.equal(m.find('.ad-secret').getAttribute('type'), 'password')
+    assert.ok(m.container.textContent.includes(ADD_TEXT.clipNote), '複製後會清剪貼簿的提示要在畫面上')
     await click(m, '.ad-reveal')
     assert.equal(m.find('.ad-secret').getAttribute('type'), 'text')
     await click(m, '.ad-done')

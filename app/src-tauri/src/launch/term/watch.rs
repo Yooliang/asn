@@ -115,7 +115,6 @@ pub(super) fn write_screen_code(dir: &Path, sid: &str, code: Option<&str>, now: 
     let _ = crate::settings::atomic::write(&path, body.as_bytes(), crate::settings::atomic::STATE);
 }
 
-/// 背景讀 Claude 夥伴視窗的畫面，判斷卡在哪（todo-next-162）。Windows 預設開；只標狀態與提醒本人，沒有按鈕，也不送字
 #[cfg(feature = "gui")]
 pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
     use super::screen_watch::{pace_of, Schedule, ENV_SCREEN_WATCH, TICK_MS};
@@ -147,12 +146,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
             if !prompts {
                 notices.clear();
                 unknown_menus.clear();
-                if let Ok(mut g) = PARTNER_NOTICES.lock() {
-                    g.clear();
-                }
-                if let Ok(mut g) = UNKNOWN_MENUS.lock() {
-                    g.clear();
-                }
+                super::notices::clear_published();
                 if now >= refresh_at {
                     auto::request_refresh();
                     refresh_at = now + auto::REFRESH_EVERY_MS;
@@ -234,36 +228,14 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                 if let Some((_, sid)) = matched.iter().find(|(w, _)| *w == id) {
                     write_screen_code(&screen_dir, sid, code, now);
                 }
-                match (code, all.iter().find(|(w, _)| *w == id)) {
-                    (Some(code), Some((_, name))) => match notice_for(&DisplayName::new(name), code) {
-                        Some(n) => {
-                            let partner_id = noticed.iter().find(|(row, _)| *row == id).map(|(_, partner)| partner.clone());
-                            notices.insert(id.clone(), PartnerNotice { partner_id, ..n });
-                            attention_logged.remove(&id);
-                        }
-                        None => {
-                            notices.remove(&id);
-                            if attention_logged.insert(id.clone()) {
-                                note(now, &attention_log_line(&DisplayName::new(name)));
-                            }
-                        }
-                    },
-                    _ => {
-                        notices.remove(&id);
-                        attention_logged.remove(&id);
-                    }
-                }
+                let shown = all.iter().find(|(w, _)| *w == id).map(|(_, name)| name.as_str());
+                let partner_id = noticed.iter().find(|(row, _)| *row == id).map(|(_, partner)| partner.clone());
+                super::notices::record_notice(&mut notices, &mut attention_logged, &id, shown, code, partner_id, &|line| note(now, line));
                 if let Some(line) = schedule.done(&id, pace, result.is_ok(), now) {
                     note(now, &line);
                 }
             }
-            if let Ok(mut g) = PARTNER_NOTICES.lock() {
-                *g = notices.values().cloned().collect();   // 提示關著時上面清空了，這裡寫回去也是空的
-            }
-            if let Ok(mut g) = UNKNOWN_MENUS.lock() {
-                *g = noticed.iter().filter(|(row, _)| unknown_menus.contains(row)).map(|(_, partner)| partner.clone()).collect();
-            }
-            // 兩扇以上同時讀不到畫面：多半是終端服務卡住（程序還在，只看程序的監看看不出來），請監看馬上重看一次（#1887）
+            super::notices::publish_notices(&notices, &unknown_menus, &noticed);
             if schedule.take_wake(now) {
                 super::mux_watch::request_recheck();
                 note(now, "好幾扇視窗同時讀不到畫面，請終端服務監看馬上重看一次");

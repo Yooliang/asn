@@ -131,8 +131,7 @@ impl PartnerOps {
             self.log.line(&format!("resume refused: session={sid}, name {name} is held by a live window of another session"));
             return failed(why);
         }
-        let plan = Plan { name: name.to_string(), cwd: PathBuf::from(crate::launch::local::strip_verbatim_prefix(&canon.to_string_lossy())), argv, in_wt: false };
-        // 6. 動手前再驗一次本機開關
+        let plan = Plan { name: name.to_string(), cwd: PathBuf::from(crate::launch::local::strip_verbatim_prefix(&canon.to_string_lossy())), argv: crate::launch::auto_resume::with_recorded_perm(argv, self.env.known_names().and_then(|k| k.mode_of(sid))), in_wt: false };
         if !self.env.allow_remote() {
             return failed(CONSENT_OFF);
         }

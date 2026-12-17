@@ -3,7 +3,7 @@ import { STATE } from '../lib/device/device-state.mjs'
 import { CURRENT_LABEL, INCOMPLETE_LABEL, loginIncomplete } from '../lib/account/claude-accounts.mjs'
 import { LOGIN_LOST_TEXT } from '../lib/account/account-roster.mjs'
 
-import { AsnButton } from '../lib/core/ui-kit.mjs'
+import { AsnButton, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { planLabel } from '../lib/account/account-quota.mjs'
 
 export const AUTH_VENDORS = Object.freeze(['claude', 'codex', 'gemini', 'grok'])
@@ -35,6 +35,7 @@ export const AsnDeviceTabs = {
 
 export const AsnDeviceAuth = {
   name: 'AsnDeviceAuth',
+  components: { AsnStatus },
   props: { dev: { type: Object, required: true } },
   setup(props) {
     const { computed } = globalThis.Vue
@@ -46,15 +47,17 @@ export const AsnDeviceAuth = {
       <section class="set-card" v-for="s in sections" :key="s.key" :data-vendor="s.key" :aria-label="s.label">
         <h3 class="set-h">{{ s.label }}</h3>
         <small v-if="s.note">{{ s.note }}</small>
+        <asn-status v-if="s.key === 'claude' && dev.authState && !s.accounts.some(a => a.authState)" :kind="dev.authState.kind" :text="dev.authState.text"></asn-status>
         <ul class="dv-accts" v-if="s.accounts.length">
           <li class="dv-acct" v-for="a in s.accounts" :key="a.email" :data-email="a.email">
             <span class="dv-mail">{{ a.email }}</span>
             <span class="dv-side">
               <span class="dv-tag" v-if="a.plan">{{ planLabel(a.plan) }}</span>
               <span class="dv-tag on" v-if="a.current">{{ CURRENT_LABEL }}</span>
-              <span class="asn-acct-lost" v-if="a.loginFailed">{{ LOGIN_LOST_TEXT.tag }}</span>
+              <span class="asn-acct-lost" v-if="a.loginFailed && a.authState?.phase !== 'pending'">{{ LOGIN_LOST_TEXT.tag }}</span>
               <span class="asn-acct-lost" v-else-if="loginIncomplete(a)">{{ INCOMPLETE_LABEL }}</span>
             </span>
+            <asn-status v-if="a.authState" :kind="a.authState.kind" :text="a.authState.text"></asn-status>
             <slot name="auth-row" v-if="s.key === 'claude'" :dev="dev" :account="a"></slot>
           </li>
         </ul>

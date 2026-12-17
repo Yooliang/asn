@@ -53,7 +53,7 @@ test('#4420 把變數代回原值後，原本的色碼一個都沒變（真資�
   const back = Object.fromEntries(PARTS.map(f => [f, [...read(`parts/${f}.css`).matchAll(/var\((--col-[\w-]+)\)/g)].map(m => defs.get(m[1]))]))
   assert.deepEqual(back['ask-box'].filter(v => v === '#b3261e').length, 6)
   assert.deepEqual(back['update-panel'], ['#7a9ec4', '#eef5fc', '#d9c26a', '#fff6d6', '#7a9ec4', '#fff', '#c28a00'])
-  assert.deepEqual(back['relogin-drawer'], ['#fff'])
+  assert.deepEqual(back['relogin-drawer'], ['rgba(15,30,50,.45)', 'rgba(0,0,0,.25)', '#fff'])
   assert.deepEqual(back['account-card'], ['#9aa5b1'])
   assert.deepEqual(back['about-panel'], ['#6b7a8c', '#6b7a8c'])
   assert.equal(back['ask-box'].length, 19)

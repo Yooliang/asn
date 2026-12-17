@@ -118,7 +118,7 @@ export const waitUntil = async ({ scenario, what, poll, isDone, timeoutMs = SETT
 }
 
 export const PAGER_SETTLE_WAIT_MS = 3000
-export const PAGER_SELECTOR = '.m-pager, .nsw-pager'
+export const PAGER_SELECTOR = '.nsw-pager'
 export const pagerSettleSource = () => `(async () => {
   const ps = [...document.querySelectorAll(${JSON.stringify(PAGER_SELECTOR)})];
   if (!ps.length) return { ok: true, why: '' };
