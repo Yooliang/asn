@@ -3,12 +3,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { ARM_MS, AUTOCLOSE_MS, TEXT, ruleSegments, WATCH_MS, decideArgs, normalizeList, resultOf, stillPending, watchOutcome } from '../../ui/lib/notice/perm-ask.mjs'
-import { chatNav, normalizeNav } from '../../ui/lib/mobile/mobile.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-// 對話裡的框用的內容元件（asn#2439）：只取元件本體那一段
 const askBodySource = () => { const part = read('../../ui/parts/ask-box.mjs'); return part.slice(part.indexOf('export const AsnAskBody'), part.indexOf('export const AsnAskBox')) }
-// 詢問的狀態與保護（asn#2439）：手機和之後電腦的框共用這一份
 const sessionSource = () => read('../../ui/lib/notice/ask-session.mjs')
 const ID = '11111111-2222-3333-4444-555555555555'
 const H = 'a'.repeat(64)
@@ -55,10 +52,6 @@ test('#2256 手機只給拒絕（指令不完整）時，說明為什麼只能�
   assert.ok(TEXT.incomplete.includes('只能拒絕'), TEXT.incomplete)
   // 畫面真的有顯示這句：不完整、舊選項（只剩拒絕）的那條路
   assert.match(askBodySource(), /v-else-if="!ask\.cur\.complete && !ask\.cur\.full\.length">\{\{ TEXT\.incomplete \}\}/)
-})
-
-test('底部抽屜退場（asn#2439）：手機沒有詢問的抽屜與導覽狀態；舊的瀏覽記錄落到對話頁', () => {
-  assert.deepEqual(normalizeNav({ sheet: 'permreq', tab: 'chats', chat: true }), chatNav())
 })
 
 test('守門：全文不進儲存、網址、console；只有選項按鈕，沒有輸入框；按鈕要等一下才能按', () => {

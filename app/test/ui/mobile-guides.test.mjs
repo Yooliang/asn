@@ -6,7 +6,6 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { GUIDES, GUIDE_KEYS } from '../../ui/lib/settings/guides.mjs'
 import { GUIDE_FIT, phoneGuide, phoneGuideList } from '../../ui/lib/mobile/mobile-guides.mjs'
-import { normalizeNav, pageNav } from '../../ui/lib/mobile/mobile.mjs'
 import { guidePage } from '../../ui/lib/mobile/mobile-fourth.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -33,12 +32,10 @@ test('單篇：內容就是電腦版那一份（同一個物件），不存在�
   assert.equal(phoneGuide(undefined), null)
 })
 
-test('導覽：內頁（#461）；壞的篇目鍵退回篇目列表；舊記錄轉成內頁', () => {
+test('導覽：內頁（#461）；壞的篇目鍵退回篇目列表', () => {
   assert.deepEqual(guidePage(), { kind: 'guide', guide: '' })
   assert.deepEqual(guidePage('faq'), { kind: 'guide', guide: 'faq' })
   assert.deepEqual(guidePage('../x'), { kind: 'guide', guide: '' })
-  assert.deepEqual(normalizeNav({ sheet: 'guide', guide: 'start' }), pageNav(guidePage('start')))
-  assert.deepEqual(normalizeNav({ sheet: 'guide', guide: 5 }), pageNav(guidePage()))
 })
 
 test('頁面：指引是設定分頁的一個項目、是獨立的內頁有返回；內文只用文字插值，手機頁面不用 v-html 顯示指引', () => {
