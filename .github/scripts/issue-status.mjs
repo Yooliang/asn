@@ -219,18 +219,23 @@ export function planVerify({ issue, comments = [], roster = [], workload = {}, n
 const authorListText = authors => authors?.length ? `作者名單：${authors.join('、')}。` : ''
 const noticeText = notice => notice ? ` ${notice}` : ''
 
+const verifyFormatText = who =>
+  `驗收留言固定兩行開頭：第一行「${who}：結果：過／沒過／部分」，第二行「剩：無」或「剩：真機：〈項目〉」，後面寫「看了什麼：…」「跑了什麼：…」「對照單上哪一條：…」；格式缺了機器會留言提醒補`
+
 export const assignComment = ({ who, previous, authors, notice }) => (previous
-  ? `【自動】指定驗收人：${who}，接替 ${previous}（6 小時內沒有驗收結果，換下一位）。請在 6 小時內留言「${who}：結果：過／沒過／部分」回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。只差真機的寫明剩下的真機項目，不受這個期限。`
-  : `【自動】指定驗收人：${who}，請在 6 小時內留言「${who}：結果：過／沒過／部分」回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。只差真機的寫明剩下的真機項目，不受這個期限。`) + authorListText(authors) + noticeText(notice)
+  ? `【自動】指定驗收人：${who}，接替 ${previous}（6 小時內沒有驗收結果，換下一位）。請在 6 小時內回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。${verifyFormatText(who)}。只差真機的第二行寫「剩：真機：〈項目〉」，不受這個期限。`
+  : `【自動】指定驗收人：${who}，請在 6 小時內回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。${verifyFormatText(who)}。只差真機的第二行寫「剩：真機：〈項目〉」，不受這個期限。`) + authorListText(authors) + noticeText(notice)
 
 export const adoptComment = ({ who, authors, notice }) =>
-  `【自動】指定驗收人：${who}，照單上人工掛的「${VERIFIER_PREFIX}${who}」標籤接手驗收，不推翻人工標籤。請在 6 小時內留言「${who}：結果：過／沒過／部分」回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。只差真機的寫明剩下的真機項目，不受這個期限。` + authorListText(authors) + noticeText(notice)
+  `【自動】指定驗收人：${who}，照單上人工掛的「${VERIFIER_PREFIX}${who}」標籤接手驗收，不推翻人工標籤。請在 6 小時內回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。${verifyFormatText(who)}。只差真機的第二行寫「剩：真機：〈項目〉」，不受這個期限。` + authorListText(authors) + noticeText(notice)
 
 export const authorUnknownComment = () =>
   `【自動】還沒指定驗收人：認不出作者（沒有「${CLAIM_PREFIX}名字」標籤、【領取】留言，單或關聯 PR 也沒寫作者），怕指定到作者自己，先不指定。請補「${CLAIM_PREFIX}名字」標籤或留言「【領取】名字 開始」，下一輪巡檢就會指定非作者驗收人。`
 
 export const remindComment = ({ who }) =>
-  `【自動】提醒驗收人：${who}，這張單指定驗收已滿 4 小時，還沒有結果；滿 6 小時會自動換下一位。驗完請留言「${who}：結果：過／沒過／部分」：通過就關單，沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。`
+  `【自動】提醒驗收人：${who}，這張單指定驗收已滿 4 小時，還沒有結果；滿 6 小時會自動換下一位。驗完請照固定格式留言：通過就關單，沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。${verifyFormatText(who)}。`
+
+export const labelRepairComment = notice => `【自動】驗收標籤修復：${notice}`
 
 export function applyVerify(tool, n, plan, issue) {
   if (!plan) return false
@@ -243,7 +248,7 @@ export function applyVerify(tool, n, plan, issue) {
     tool.add(n, [VERIFIER_PREFIX + plan.who])
   }
   if (plan.action === 'repair-label' || plan.action === 'reject-label') {
-    if (plan.notice) tool.comment(n, `【自動】驗收標籤修復：${plan.notice}`)
+    if (plan.notice) tool.comment(n, labelRepairComment(plan.notice))
     return true
   }
   tool.comment(n, plan.action === 'adopt-label' ? adoptComment(plan) : assignComment(plan))
@@ -251,24 +256,115 @@ export function applyVerify(tool, n, plan, issue) {
 }
 
 export const mergedComment = ({ pr, sha, milestone }) =>
-  `【自動】#${pr} 已合進主線（提交 ${String(sha).slice(0, 8)}${milestone ? `，里程碑 ${milestone}` : ''}），這張單改掛「${LABEL_VERIFY}」。機器會另外指定一位非作者的驗收人，6 小時內回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過，再修的 PR 合進主線後會自動回到「${LABEL_VERIFY}」。`
+  `【自動】#${pr} 已合進主線（提交 ${String(sha).slice(0, 8)}${milestone ? `，里程碑 ${milestone}` : ''}），這張單改掛「${LABEL_VERIFY}」。機器會另外指定一位非作者的驗收人，6 小時內回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過，再修的 PR 合進主線後會自動回到「${LABEL_VERIFY}」。驗收留言固定兩行開頭：第一行「結果：過／沒過／部分」（指定驗收人照指定留言署名寫「名字：結果：…」也算），第二行「剩：無」或「剩：真機：〈項目〉」，後面寫「看了什麼：…」「跑了什麼：…」「對照單上哪一條：…」；格式缺了機器會留言提醒補。`
+
+const cleanLine = line => String(line).trim().replace(/^[#>\-\s]+/, '').replace(/\*\*/g, '').trim()
+const cleanLines = body => String(body ?? '').split(/\r?\n/).map(cleanLine).filter(Boolean)
+const isPlaceholder = text => !text || /^[.…·\s]+$/.test(text) || /^〈[^〉]*〉$/.test(text) || /^<[^>]*>$/.test(text)
+const NOT_SIGNATURE = new Set(['自動', '領取', '注意', '提醒', '備註', '說明', '補充', '結論', '驗收', '結果', '更新', '進度', '狀態', '問題', '原因', '方法', '步驟', '驗收人', '驗收者', '作者', '指定驗收人'])
+const isSignatureName = name => Boolean(name) && !NOT_SIGNATURE.has(name) && !/^[\d\p{P}]+$/u.test(name)
+const stripSignature = line => {
+  const bracket = line.match(/^【([^】\s]{1,12})】\s*(?=結果\s*[：:])/)
+  if (bracket && isSignatureName(bracket[1])) return line.slice(bracket[0].length)
+  const named = line.match(/^([^\s：:【】]{1,12}?)\s*[：:]\s*(?=結果\s*[：:])/)
+  if (named && isSignatureName(named[1])) return line.slice(named[0].length)
+  return line
+}
 
 export function deviceRemainder(body) {
-  const lines = String(body ?? '').split(/\r?\n/).map(l => l.trim()).filter(Boolean)
-  if (!/^結果[：:]\s*部分$/.test(lines[0] ?? '')) return null
-  const item = (lines[1] ?? '').match(/^剩[：:]\s*真機[：:]\s*(.+)$/)?.[1]?.trim()
-  return item ? item : null
+  const lines = cleanLines(body)
+  if (!lines.length || lines[0].startsWith('【自動】') || lines[0].startsWith('【領取】')) return null
+  if (!/^結果\s*[：:]\s*部分$/.test(stripSignature(lines[0]))) return null
+  const item = (lines[1] ?? '').match(/^剩\s*[：:]\s*真機\s*[：:]\s*(.+)$/)?.[1]?.trim()
+  return item && !isPlaceholder(item) ? item : null
 }
 
 export const CHECKLIST_TITLE = '真機驗收清單'
 export const isChecklist = issue => String(issue?.title ?? '').startsWith(CHECKLIST_TITLE)
 export const checklistLine = (n, item) => `- [ ] #${n} ${item}`
-export const checklistHas = (body, n) => new RegExp(`^[-*] \\[[ xX]\\] #${n}(?:\\s|（|\\(|$)`, 'm').test(String(body ?? ''))
-export const checklistHasOpen = (body, n) => new RegExp(`^[-*] \\[ \\] #${n}(?:\\s|（|\\(|$)`, 'm').test(String(body ?? ''))
+const checklistEntries = body => String(body ?? '').split(/\r?\n/).flatMap(line => {
+  const found = line.match(/^[-*]\s+\[([ xX])\]\s+#(\d+)(?:\s+(.*\S)\s*|\s*[（(](.*)[）)]\s*|\s*)$/)
+  return found ? [{ checked: found[1] !== ' ', number: Number(found[2]), item: (found[3] ?? found[4] ?? '').trim() }] : []
+})
+const sameChecklistItem = (entry, n, item) => entry.number === n
+  && (entry.item === item || (entry.item.startsWith(item) && /[\s（(，、：:]/.test(entry.item[item.length] ?? '')))
+export const checklistHas = (body, n) => checklistEntries(body).some(entry => entry.number === n)
+export const checklistHasOpen = (body, n, item) => checklistEntries(body)
+  .some(entry => !entry.checked && (item === undefined ? entry.number === n : sameChecklistItem(entry, n, item)))
+export const checklistRecorded = (body, n, item, noticed = false) => checklistEntries(body)
+  .some(entry => sameChecklistItem(entry, n, item) && (!entry.checked || noticed))
 export const withChecklistLine = (body, n, item) =>
-  checklistHasOpen(body, n) ? String(body ?? '') : `${String(body ?? '').replace(/\s*$/, '')}\n${checklistLine(n, item)}\n`
+  checklistHasOpen(body, n, item) ? String(body ?? '') : `${String(body ?? '').replace(/\s*$/, '')}\n${checklistLine(n, item)}\n`
 export const deviceComment = ({ checklist, item }) =>
   `【自動】程式面已驗過、只差真機的「${item}」已記到真機驗收清單 #${checklist}，這張單先關；真機驗完在清單上勾掉，沒過就開新單寫清楚哪裡不對。`
+export const deviceMissingComment = () =>
+  '【自動】驗收結果是「部分、只差真機」，但找不到開著的真機驗收清單，這張先不關；請領隊開一張標題以「真機驗收清單」開頭的單，開好後每小時巡檢會自動補轉關單，不用重貼驗收留言。'
+
+const DEVICE_NOTICED_RE = /^【自動】程式面已驗過、只差真機的「(.*)」已記到真機驗收清單 #\d+/
+const DEVICE_MISSING_RE = /^【自動】驗收結果是「部分、只差真機」，但找不到開著的真機驗收清單/
+const PENDING_AUTO_ALLOW = [
+  ASSIGN_RE,
+  REMIND_RE,
+  AUTHOR_UNKNOWN_RE,
+  /^【自動】驗收標籤修復：/,
+  /^【自動】這則驗收留言格式還缺：/,
+  DEVICE_NOTICED_RE,
+  DEVICE_MISSING_RE,
+]
+
+export function pendingDeviceRemainder(comments) {
+  let noticedItem = null
+  let missingNoticed = false
+  for (let i = comments.length - 1; i >= 0; i--) {
+    const body = String(comments[i].body ?? '').trimStart()
+    if (!body) continue
+    if (/^【自動】#\d+ 已合進主線/.test(body)) return null
+    const item = deviceRemainder(body)
+    if (item) return { item, noticed: noticedItem === item, missingNoticed }
+    if (!PENDING_AUTO_ALLOW.some(re => re.test(body))) return null
+    if (noticedItem === null) noticedItem = body.match(DEVICE_NOTICED_RE)?.[1] ?? null
+    if (DEVICE_MISSING_RE.test(body)) missingNoticed = true
+  }
+  return null
+}
+
+const BASIS = [
+  ['看了什麼', /^看了什麼\s*[:：]\s*(.*)$/],
+  ['跑了什麼', /^跑了什麼\s*[:：]\s*(.*)$/],
+  ['對照單上哪一條', /^(?:對照單上哪一條|對照哪一條|對照單號|對照)\s*[:：]\s*(.*)$/],
+]
+
+const VERIFY_START_RE = /^(?:結果\s*(?:[：:]|是\s*(?:過|沒過|部分|通過))|驗收結果\s*[：:]|驗收\s*[：:]|驗過了?(?=$|[\s，,。；;：:（(！!])|(?:通過|部分通過|沒過|未過|不通過|部分|過)了?(?=$|[\s，,。；;：:（(！!]))/
+
+export function verifyCommentCheck(body) {
+  const lines = cleanLines(body)
+  const first = lines[0] ?? ''
+  const firstResult = stripSignature(first)
+  const looksVerify = VERIFY_START_RE.test(firstResult)
+    || lines.some(line => /^結果\s*[:：]/.test(stripSignature(line)))
+    || /^[^：:\s]{1,12}[：:]\s*結果\s*[：:]\s*(?:過|沒過|部分)\s*$/.test(first)
+    || lines.some(line => BASIS.some(([, re]) => re.test(line)))
+  if (!looksVerify || first.startsWith('【自動】') || first.startsWith('【領取】')) return { isVerify: false, missing: [] }
+  const missing = []
+  const result = (firstResult.match(/^結果\s*[:：]\s*(過|沒過|部分)\s*$/) ?? [])[1]
+  if (!result) missing.push('第一行「結果：過／沒過／部分」')
+  const rest = (lines[1] ?? '').match(/^剩\s*[:：]\s*(無|真機\s*[:：]\s*(.+))$/)
+  const restKind = rest ? (rest[1] === '無' ? '無' : '真機') : null
+  if (!rest || (restKind === '真機' && isPlaceholder(rest[2].trim()))) missing.push('第二行「剩：無」或「剩：真機：〈項目〉」')
+  else if (result === '過' && restKind !== '無') missing.push('「結果：過」時第二行要「剩：無」')
+  else if (result === '部分' && restKind !== '真機') missing.push('「結果：部分」時第二行要「剩：真機：〈項目〉」')
+  for (const [name, re] of BASIS) {
+    const at = lines.findIndex(line => re.test(line))
+    const inline = at >= 0 ? (lines[at].match(re) ?? [])[1]?.trim() : ''
+    const next = at >= 0 ? (lines[at + 1] ?? '') : ''
+    const filled = at >= 0 && (!isPlaceholder(inline) || (next && !BASIS.some(([, other]) => other.test(next)) && !isPlaceholder(next)))
+    if (!filled) missing.push(`依據「${name}：…」`)
+  }
+  return { isVerify: true, result: result ?? null, missing }
+}
+
+export const verifyReminder = missingParts =>
+  `【自動】這則驗收留言格式還缺：${missingParts.join('、')}。請補一則完整的（舊的不用改）：\n結果：過／沒過／部分（指定驗收人可在前面署名，寫「名字：結果：…」）\n剩：無（只剩真機時寫「剩：真機：〈項目〉」）\n看了什麼：…\n跑了什麼：…\n對照單上哪一條：…`
 
 export const isPack = pr => /^合併包/.test(String(pr?.title ?? ''))
 export const packMembers = pr => [...String(pr?.body ?? '').matchAll(/^- #(\d+)[（(]/gm)].map(m => Number(m[1]))
@@ -417,25 +513,39 @@ export function listUnmarked(tool, since) {
   return rows
 }
 
-export function transferDevice(tool, n, item) {
+export function transferDevice(tool, n, item, { noticed = false, missingNoticed = false, recheckPending = false } = {}) {
   const issue = tool.issue(n)
   if (!issue || issue.pull_request || issue.state !== 'open' || isChecklist(issue)) return false
   if (!hasLabel(issue, LABEL_VERIFY) || hasLabel(issue, LABEL_FIX)) return false
   const list = tool.checklist()
+  const stillPending = () => {
+    if (!recheckPending) return true
+    const fresh = tool.issue(n)
+    if (!fresh || fresh.pull_request || fresh.state !== 'open' || isChecklist(fresh)) return false
+    if (!hasLabel(fresh, LABEL_VERIFY) || hasLabel(fresh, LABEL_FIX) || hasLabel(fresh, LABEL_WAIT_DEVICE)) return false
+    const pending = pendingDeviceRemainder(tool.comments(n))
+    if (!pending || pending.item !== item) return false
+    noticed = pending.noticed
+    missingNoticed = pending.missingNoticed
+    return true
+  }
+  if (!stillPending()) return false
   if (!list || list.number === n) {
-    tool.comment(n, '【自動】驗收結果是「部分、只差真機」，但找不到開著的真機驗收清單，這張先不關；請領隊開一張標題以「真機驗收清單」開頭的單，再把上一則驗收留言重貼一次。')
+    if (!missingNoticed) tool.comment(n, deviceMissingComment())
     throw new Error(`找不到開著的${CHECKLIST_TITLE}，#${n} 先不關`)
   }
+  const recorded = body => checklistRecorded(body, n, item, noticed)
   for (let attempt = 0; attempt < 3; attempt++) {
     const fresh = tool.issue(list.number)
     if (!fresh || fresh.state !== 'open') throw new Error(`真機驗收清單 #${list.number} 已關或讀不到，#${n} 先不關`)
-    if (checklistHasOpen(fresh.body, n)) break
+    if (recorded(fresh.body)) break
     tool.setBody(list.number, withChecklistLine(fresh.body, n, item))
     const after = tool.issue(list.number)
-    if (after && checklistHasOpen(after.body, n)) break
+    if (after && recorded(after.body)) break
     if (attempt === 2) throw new Error(`真機驗收清單 #${list.number} 寫了三次都沒留住 #${n} 那條，#${n} 先不關`)
   }
-  tool.comment(n, deviceComment({ checklist: list.number, item }))
+  if (!stillPending()) return false
+  if (!noticed) tool.comment(n, deviceComment({ checklist: list.number, item }))
   tool.close(n)
   tool.remove(n, [LABEL_VERIFY])
   return true
@@ -453,9 +563,9 @@ export function runEvent(env, tool, log = console.error, now = Date.now()) {
     }
     return context
   }
-  const verifyOne = (n, issue, pr = null) => {
+  const verifyOne = (n, issue, pr = null, comments = null) => {
     const { roster, workload } = verifyContext()
-    const plan = planVerify({ issue: { ...issue, number: n }, comments: tool.comments(n), roster, workload, now, extraAuthors: pr ? prAuthorsOf(pr, roster) : [] })
+    const plan = planVerify({ issue: { ...issue, number: n }, comments: comments ?? tool.comments(n), roster, workload, now, extraAuthors: pr ? prAuthorsOf(pr, roster) : [] })
     const before = verifierLabels(issue)
     const done = applyVerify(tool, n, plan, issue)
     if (done && plan?.who && plan.addLabel !== false && !before.includes(VERIFIER_PREFIX + plan.who)) workload[plan.who] = (workload[plan.who] ?? 0) + 1
@@ -481,8 +591,16 @@ export function runEvent(env, tool, log = console.error, now = Date.now()) {
     attempt(n, () => verifyOne(n, tool.issue(n)))
   } else if (env.EVENT === 'verify-patrol') {
     const { openIssues } = verifyContext()
+    const seen = new Set()
     for (const issue of openIssues.filter(i => hasLabel(i, LABEL_VERIFY) && !hasLabel(i, LABEL_FIX))) {
-      attempt(issue.number, () => verifyOne(issue.number, issue))
+      if (seen.has(issue.number)) continue
+      seen.add(issue.number)
+      attempt(issue.number, () => {
+        const comments = tool.comments(issue.number)
+        const pending = isChecklist(issue) || hasLabel(issue, LABEL_WAIT_DEVICE) ? null : pendingDeviceRemainder(comments)
+        if (pending) return transferDevice(tool, issue.number, pending.item, { noticed: pending.noticed, missingNoticed: pending.missingNoticed, recheckPending: true })
+        return verifyOne(issue.number, issue, null, comments)
+      })
     }
   } else if (env.EVENT === 'fix-labeled') {
     const n = Number(env.ISSUE_NUMBER)
@@ -497,6 +615,20 @@ export function runEvent(env, tool, log = console.error, now = Date.now()) {
       const n = Number(env.ISSUE_NUMBER)
       attempt(n, () => tool.trusted({ login: env.COMMENT_AUTHOR, type: env.COMMENT_AUTHOR_TYPE }) && transferDevice(tool, n, item))
     }
+  } else if (env.EVENT === 'comment') {
+    const n = Number(env.ISSUE_NUMBER)
+    const labels = JSON.parse(env.ISSUE_LABELS || '[]')
+    const check = verifyCommentCheck(env.COMMENT_BODY)
+    if (env.ISSUE_IS_PR !== 'true' && labels.includes(LABEL_VERIFY) && check.isVerify && check.missing.length && !env.COMMENT_AUTHOR) throw new Error('workflow 沒帶 COMMENT_AUTHOR，認不出留言者是不是可信，這則先不處理')
+    attempt(n, () => {
+      if (env.ISSUE_IS_PR === 'true' || !labels.includes(LABEL_VERIFY)) return false
+      if (!check.isVerify || !check.missing.length) return false
+      if (!tool.trusted({ login: env.COMMENT_AUTHOR, type: env.COMMENT_AUTHOR_TYPE })) return false
+      const issue = tool.issue(n)
+      if (!issue || issue.pull_request || issue.state !== 'open' || !hasLabel(issue, LABEL_VERIFY) || hasLabel(issue, LABEL_FIX)) return false
+      tool.comment(n, verifyReminder(check.missing))
+      return true
+    })
   }
   if (failed.length) throw new Error(`這些單的狀態沒換成：${failed.map(n => `#${n}`).join('、')}`)
   return done

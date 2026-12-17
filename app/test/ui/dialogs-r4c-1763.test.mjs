@@ -53,7 +53,7 @@ test('#1763 R4c 關閉終端確認框：取消在左、兩顆鈕各發各的事�
   assert.equal(box(m).getAttribute('aria-label'), closing.title)
   assert.equal(box(m).querySelector('p.asn-lead')?.textContent.trim(), TERM_CLOSE_NOTE, '主句是黑字原字級')
   assert.equal(all(m, '.asn-note').length, 0)
-  assert.deepEqual(labels(m), ['取消', '關閉視窗'])
+  assert.deepEqual(labels(m), ['取消', '關閉終端'])
   assert.equal(all(m, '.asn-status').length, 0)
   await press(m, buttons(m)[1])
   assert.deepEqual(m.emitted('confirm'), [[]])

@@ -29,11 +29,13 @@ test('#1763 C8b 零差異：元件逐字用原本的 class（電腦 dv-*、手�
   for (const cls of [...PHONE_CLASSES, ...DESK_CLASSES, 'dv-ibtns', 'm-fine', 'm-btn-big']) assert.ok(has(part, cls), `元件要有原本的 ${cls}`)
 })
 
-test('#1763 C8b 接線：電腦殼一個 <asn-account-action>（版面跟著面板）、手機殼兩個（stack）；元件有註冊', () => {
-  assert.equal((panel.match(/<asn-account-action[\s>]/g) ?? []).length, 2)
-  assert.equal((panel.match(/<asn-account-action[^>]*:layout="accountLayout"/g) ?? []).length, 2, '兩個標籤的版面都跟著面板（窄版就是 stack）')
+test('#1763 C8b 接線：電腦殼的帳號卡一個、授權分頁本機一個 <asn-account-action>（版面都跟著面板）、手機殼兩個（stack）；元件有註冊', () => {
+  assert.equal((panel.match(/<asn-account-action[\s>]/g) ?? []).length, 3)
+  assert.equal((panel.match(/<asn-account-action[^>]*:layout="accountLayout"/g) ?? []).length, 1)
+  assert.equal((panel.match(/<asn-account-action[^>]*v-bind="reloginAttrs\(/g) ?? []).length, 2)
+  assert.match(panel, /return \{ layout: accountLayout\.value, alertOnFail: true,/, '重新登入的兩個標籤版面都跟著面板（窄版就是 stack）')
   assert.match(PANEL, /const accountLayout = panelLayout\b/)
-  assert.match(panel, /<template #dev-extra="\{ b \}">\s*<asn-account-action v-if="b\.state === 'relogin' && reloginHere\(b\.node\)" :layout="accountLayout" alert-on-fail :stage="st\.relogin\.stage" :ok="st\.relogin\.ok"/)
+  assert.match(panel, /<template #dev-extra="\{ b \}">\s*<asn-account-action v-if="b\.state === 'relogin' && reloginHere\(b\.node\)" v-bind="reloginAttrs\(b\.label\)" @yes="act\('relogin-yes'\)"/)
   assert.match(panel, /@yes="act\('relogin-yes'\)" @no="act\('relogin-no'\)" @close="act\('relogin-close'\)"><\/asn-account-action>/)
   assert.match(PANEL, /import \{ AsnAccountAction \} from '\.\.\/\.\.\/parts\/account-action\.mjs'/)
   assert.match(PANEL, /components: \{[^}]*\bAsnAccountAction\b/)

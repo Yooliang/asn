@@ -27,7 +27,7 @@ test('旗標仍是關，五個新操作進了元件的操作清單', () => {
 test('面板原始碼讀 st.install 並用共用元件 asn-account-action 畫', () => {
   const panel = read('ui/lib/settings/settings-panel.mjs')
   assert.match(panel, /installPanelProps\(props\.st\.install\)/)
-  assert.equal((panel.match(/<asn-account-action[\s>]/g) ?? []).length, 2)
+  assert.equal((panel.match(/<asn-account-action[\s>]/g) ?? []).length, 3)
   for (const op of ['install-yes', 'install-no', 'install-close', 'install-cancel', 'install-terminal']) assert.ok(panel.includes(`act('${op}'`), op)
 })
 

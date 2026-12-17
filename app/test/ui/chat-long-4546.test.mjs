@@ -71,10 +71,8 @@ test('畫面端：捲回最底時才要求歸零，而且只在往上載入過�
   assert.match(src, /follow\.noteScroll\(\)\n\s+trimAtBottom\(el\)/)
 })
 
-test('三個地方的載入函式都認「歸零」要求，打開對話時也先歸零', () => {
+test('兩個地方的載入函式都認「歸零」要求，打開對話時也先歸零', () => {
   assert.match(read('../../ui/pages/list/core-roster.mjs'), /opts\?\.trim \? Promise\.resolve\(\{ more: true, added: 0, trimmed: !isRoomChat\(id\) && core\.trimOlder\(id\) \}\)/)
-  assert.match(read('../../ui/pages/m/use-chats.mjs'), /opts\?\.trim \? Promise\.resolve\(\{ more: true, added: 0, trimmed: !isRoomChat\(id\) && core\.trimOlder\(id\) \}\)/)
-  assert.match(read('../../ui/pages/m/use-chats.mjs'), /core\.trimOlder\(id\)\n\s+pushLog\(id\)\n\s+lastChat\.value = id/)
   assert.match(read('../../ui/pages/list/chat-open.mjs'), /core\.trimOlder\(id\)\n\s+core\.markRead\(id\)/)
   assert.match(read('../../ui/pages/list/chat-open.mjs'), /core\.trimOlder\(c\.id\); pushLog\(c\.id\)/)
   assert.match(read('../../ui/pages/list/chat-open.mjs'), /\? \{ toSeq: c\.toSeq \} : c\.trim === true \? \{ trim: true \}/)

@@ -6,19 +6,10 @@
       "ROSTER_TEXT",
       "nodeLabelOf"
     ],
-    "app/ui/lib/account/acct-error.mjs": [
-      "acctErrorText"
-    ],
     "app/ui/lib/account/claude-accounts.mjs": [
       "INCOMPLETE_LABEL",
-      "INCOMPLETE_REASON",
       "accountLine",
       "loginIncomplete"
-    ],
-    "app/ui/lib/account/login.mjs": [
-      "PROVIDERS",
-      "canStart",
-      "errorText"
     ],
     "app/ui/lib/avatar/avatar-badge.mjs": [
       "AsnAvatar"
@@ -41,23 +32,16 @@
       "CALL_END_NOTE",
       "splitCallEnd"
     ],
-    "app/ui/lib/call/head-call.mjs": [
-      "headCallView"
-    ],
     "app/ui/lib/chat/chat-pins.mjs": [
-      "isPinned",
       "normalizePins"
     ],
     "app/ui/lib/chat/line-icons.mjs": [
-      "LineIcon",
-      "isDangerItem",
-      "itemIcon"
+      "LineIcon"
     ],
     "app/ui/lib/chat/pin-dot.mjs": [
       "PinDot"
     ],
     "app/ui/lib/chat/search.mjs": [
-      "friendMatchesQuery",
       "normalizeSearchQuery"
     ],
     "app/ui/lib/core/clamp.mjs": [
@@ -75,18 +59,8 @@
       "displayDeviceName",
       "unnamedLabelOf"
     ],
-    "app/ui/lib/device/device-replace.mjs": [
-      "REPLACE_TEXT"
-    ],
     "app/ui/lib/device/known-peers.mjs": [
       "TEXT"
-    ],
-    "app/ui/lib/device/new-computer-guide.mjs": [
-      "GUIDE_TEXT"
-    ],
-    "app/ui/lib/launch/local-models.mjs": [
-      "createModelLoader",
-      "viewsSetter"
     ],
     "app/ui/lib/launch/model-id.mjs": [
       "isValidModelId"
@@ -97,37 +71,21 @@
     "app/ui/lib/launch/pi-models.mjs": [
       "cleanPiModels"
     ],
-    "app/ui/lib/launch/remote-launch-models.mjs": [
-      "remoteLaunchModelChoice"
-    ],
-    "app/ui/lib/launch/remote-models.mjs": [
-      "PENDING_TEXT"
-    ],
-    "app/ui/lib/mobile/mobile-acct.mjs": [
-      "acctPageTitle",
-      "acctTabOf"
-    ],
     "app/ui/lib/mobile/mobile-guides.mjs": [
-      "GUIDE_ENTRY_LABEL",
-      "GUIDE_ENTRY_SUB"
+      "GUIDE_ENTRY_LABEL"
     ],
     "app/ui/lib/mobile/mobile-rooms.mjs": [
-      "ROOM_LOAD_FAIL_TEXT",
       "isRoomChat",
-      "roomIdOf",
-      "roomPseudoFriend"
+      "roomIdOf"
     ],
     "app/ui/lib/onboard/onboard.mjs": [
       "ONBOARD_STORE",
-      "TEXT",
-      "checkName",
-      "planOnboarding"
+      "checkName"
     ],
     "app/ui/lib/partner/archive.mjs": [
       "activeFriends",
       "isArchived",
-      "runArchive",
-      "setForgetter"
+      "runArchive"
     ],
     "app/ui/lib/partner/display-only.mjs": [
       "isDisplayOnly"
@@ -136,20 +94,12 @@
       "normalizePhotos",
       "photoExpired"
     ],
-    "app/ui/lib/rooms/group-offline.mjs": [
-      "offlineView"
-    ],
     "app/ui/lib/roster/ctabs.mjs": [
       "closeChatTab",
       "orderTabs"
     ],
     "app/ui/lib/roster/dims.mjs": [
       "DIMS"
-    ],
-    "app/ui/lib/roster/recent.mjs": [
-      "UNREAD_GROUP_KEY",
-      "UNREAD_GROUP_LABEL",
-      "lastTrafficAt"
     ],
     "app/ui/lib/roster/roster-fail-bar.mjs": [
       "createRosterFailWatch"
@@ -207,6 +157,6 @@
   },
   "notShared": {
     "app/ui/lib/account/add-device.mjs#ADD_TEXT": "加設備各頁、設備詳情與設定頁共用的畫面文字表，不是行為出口",
-    "app/ui/lib/device/fp-show.mjs#FP_SHOW_TEXT": "電腦跳出 QR Code 的視窗與手機確認指紋浮層共用的畫面文字表，不是行為出口"
+    "app/ui/lib/settings/notice-prefs.mjs#NOTICE_API": "通知設定元件的注入代號，只有兩個頁面 provide、元件本身 inject，不是行為出口"
   }
 }

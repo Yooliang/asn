@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
@@ -51,11 +52,6 @@ function spacingTokenClasses(css) {
 
 function usesClass(text, cls) {
   return new RegExp(`(?<![\\w-])${cls}(?![\\w-])`).test(text.replaceAll('location.search', 'location'))
-}
-
-function loadsKitCss(html) {
-  const bare = html.replace(/<!--[\s\S]*?(?:--!?>|$)/g, '')
-  return /<link\b(?:[^>"']|"[^"]*"|'[^']*')*?(?<![\w:-])href\s*=\s*(?:"(?:[^"]*\/)?themes\/base\/kit\.css(?:[?#][^"]*)?\s*"|'(?:[^']*\/)?themes\/base\/kit\.css(?:[?#][^']*)?\s*'|(?:[^\s"'`=<>]*\/)?themes\/base\/kit\.css(?:[?#][^\s"'`=<>]*)?(?=[\s>]))/i.test(bare)
 }
 
 function kitlessClassViolations(html, files, classes) {
@@ -139,7 +135,7 @@ test('#2105 載入 style-chat-media 的頁面都有載入定義 token 的 kit.cs
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => read(`ui/pages/${f}`).includes('parts/style-chat-media.css'))
-  assert.ok(loading.length >= 9, `只找到 ${loading.length} 個載入 style-chat-media.css 的頁面`)
+  assert.ok(loading.length >= 8, `只找到 ${loading.length} 個載入 style-chat-media.css 的頁面`)
   for (const f of loading) {
     if (f === 'toast/toast.html') continue
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--sp-…) 卻沒載入 kit.css`)

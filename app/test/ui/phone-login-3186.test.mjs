@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
-import { phaseText } from '../../ui/lib/account/login.mjs'
+import { LOGOUT_CANCEL_LABEL, LOGOUT_PHONE_NOTE, phaseText } from '../../ui/lib/account/login.mjs'
 
 const calls = []
 let reloads = 0
@@ -17,16 +17,44 @@ globalThis.__TAURI__ = {
 }
 const { LogoutPanel } = await import('../../ui/lib/account/login-panel.mjs')
 
-test('#3186 手機（沒有開機自動啟動）按登出：不出確認框、直接登出並重載（安卓不會自己重開）', async () => {
+test('#4173 手機（沒有開機自動啟動）按登出：先原位確認、按第一下不登出，確認後才登出並重載', async () => {
   calls.length = 0
   reloads = 0
   const m = mountComponent(LogoutPanel, { autostart: false }, { globals: { location: { reload: () => { reloads += 1 } } } })
   try {
     const btn = await waitFor(() => m.findAll('.logout-set button').find(b => b.textContent.trim() === '登出'), { what: '登出鈕出現' })
     await m.trigger(btn, 'click')
+    const confirm = m.find('.asn-confirm')
+    assert.ok(confirm, '出現原位確認')
     assertNoEl(m, '[role=alertdialog]', '手機不問「登出並關閉」')
+    assert.equal(confirm.querySelector('.asn-confirm-text').textContent.trim(), LOGOUT_PHONE_NOTE)
+    assert.match(LOGOUT_PHONE_NOTE, /這支手機/)
+    assert.doesNotMatch(LOGOUT_PHONE_NOTE, /這台電腦/)
+    assert.match(LOGOUT_PHONE_NOTE, /不再收到通知/)
+    assert.doesNotMatch(LOGOUT_PHONE_NOTE, /繼續收發信/)
+    assert.deepEqual(m.findAll('button', confirm).map(b => b.textContent.trim()), [LOGOUT_CANCEL_LABEL, '登出'], '取消在左、登出在右')
+    assert.deepEqual(calls.filter(([c]) => c === 'auth_logout'), [], '按第一下還沒登出')
+    assert.equal(reloads, 0, '按第一下還沒重載')
+    await m.trigger(m.findByText('登出', 'button', confirm), 'click')
     await waitFor(() => reloads === 1, { what: '登出後重載' })
     assert.deepEqual(calls.filter(([c]) => c === 'auth_logout'), [['auth_logout', { stop: false }]])
+  } finally { m.unmount() }
+})
+
+test('#4173 手機登出確認按取消：回原狀、不登出', async () => {
+  calls.length = 0
+  reloads = 0
+  const m = mountComponent(LogoutPanel, { autostart: false }, { globals: { location: { reload: () => { reloads += 1 } } } })
+  try {
+    const btn = await waitFor(() => m.findAll('.logout-set button').find(b => b.textContent.trim() === '登出'), { what: '登出鈕出現' })
+    await m.trigger(btn, 'click')
+    const confirm = m.find('.asn-confirm')
+    assert.ok(confirm, '出現原位確認')
+    await m.trigger(m.findByText(LOGOUT_CANCEL_LABEL, 'button', confirm), 'click')
+    assertNoEl(m, '.asn-confirm', '取消後確認收起來')
+    assert.ok(m.findAll('.logout-set button').find(b => b.textContent.trim() === '登出'), '取消後登出鈕回來')
+    assert.deepEqual(calls.filter(([c]) => c === 'auth_logout'), [], '取消沒有登出')
+    assert.equal(reloads, 0, '取消沒有重載')
   } finally { m.unmount() }
 })
 

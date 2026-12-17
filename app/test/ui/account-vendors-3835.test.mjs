@@ -239,13 +239,11 @@ test('#3835 電腦新增設備流程：廠商框加號不帶帳號、自報預�
   assert.equal(api2.calls.filter(c => c[0] === 'claim').length, 0)
 })
 
-test('#3835／#4533 兩個殼的加號：設定頁分成一般設備與雲端代理兩顆，手機舊頁照舊開配對流程', () => {
+test('#3835／#4533 加號：設定頁分成一般設備與雲端代理兩顆', () => {
   const panel = read('../../ui/lib/settings/settings-panel.mjs')
   assert.match(panel, /:pairable="Boolean\(cloudClaim\)" :device-count="devs\.length" adds-device @add="addCloud" @add-pc="addPc"/)
   assert.match(panel, /const addCloud = vendor => \{ add\.value\.start\('agent', \{ vendor \}\); act\('open-setting', 'devices'\) \}/)
   assert.match(panel, /const addPc = vendor => \{ startAdd\('pc', \{ vendor \}\); act\('open-setting', 'devices'\) \}/)
-  const m = read('../../ui/pages/m/m.html')
-  assert.match(m, /pairable :device-count="acctDevs\.length" @add="vendor => openClaim\(\{ vendor \}\)"/)
 })
 
 test('#4533 廠商列兩顆鈕：有沒有帳號都在，各自交出廠牌；接不了配對的廠商沒有', async () => {

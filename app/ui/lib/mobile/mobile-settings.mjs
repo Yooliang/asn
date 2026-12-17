@@ -1,11 +1,11 @@
-import { OLD_PHONE_CLOUD_CAT, SETTING_CATS, catByKey, catSummary } from '../settings/settings-cats.mjs'
+import { SETTING_CATS, catByKey, catSummary } from '../settings/settings-cats.mjs'
 import { ADVANCED_KEY, advancedVendorOf } from '../settings/advanced.mjs'
 import { AVATAR_STYLE_PAGE } from '../avatar/avatar-styles.mjs'
 import { PLAY_LATEST_TEXT, playNewText } from '../update/play-update.mjs'
 import { capsAndroid } from '../../shells/caps-android.mjs'
 import { catsFor } from '../settings/setting-needs.mjs'
 
-export const MOBILE_SETTING_KEYS = catsFor(capsAndroid, SETTING_CATS.map(c => c.key)).flatMap(k => (k === ADVANCED_KEY ? [k, OLD_PHONE_CLOUD_CAT.key] : [k]))
+export const MOBILE_SETTING_KEYS = catsFor(capsAndroid, SETTING_CATS.map(c => c.key))
 export const MOBILE_CAT_TITLE = {}
 const catOf = key => { const c = catByKey(key); return c && MOBILE_CAT_TITLE[key] ? { ...c, title: MOBILE_CAT_TITLE[key] } : c }
 export const ACCT_SETTING_KEYS = ['devices', 'accounts']
