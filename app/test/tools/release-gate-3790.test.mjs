@@ -12,6 +12,8 @@ const quietPack = number => ({ number, files: ['app/test/ui/version.test.mjs', '
 const packs = n => Array.from({ length: n }, (_, i) => appPack(4101 + i))
 const ready = over => ({
   lastTag: 'v0.3.28',
+  lastTagAt: Date.UTC(2026, 11, 16, 0),
+  now: Date.UTC(2026, 11, 16, 3),
   packs: packs(PACKS_PER_RELEASE),
   main: { problems: [] },
   backend: { state: 'none', files: [] },
@@ -69,6 +71,7 @@ function fakeRepo({ backend = [], held = [], remoteDown = false } = {}) {
     if (args[0] === 'fetch') return ''
     if (args[0] === 'rev-parse') return `${SHA}\n`
     if (args[0] === 'cat-file') return ''
+    if (args[0] === 'show') return '1765843200\n'
     if (args[0] === 'ls-remote') {
       if (remoteDown) throw new Error('連不到遠端')
       return `${'b'.repeat(40)}\trefs/tags/v0.3.9\n${'c'.repeat(40)}\trefs/tags/v0.3.28\n`
@@ -95,7 +98,7 @@ test('#3790 指令只認合併包的合併提交，印出會發', () => {
   assert.equal(r.code, 0)
   assert.match(r.text, /這次會發/)
   assert.match(r.text, /算數的有 5 包（#4101、#4102、#4103、#4104、#4105）/)
-  assert.deepEqual([...new Set(r.calls)].sort(), ['api', 'cat-file', 'diff', 'fetch', 'log', 'ls-remote', 'rev-parse', 'run'])
+  assert.deepEqual([...new Set(r.calls)].sort(), ['api', 'cat-file', 'diff', 'fetch', 'log', 'ls-remote', 'rev-parse', 'run', 'show'])
 })
 
 test('#3790 指令：動到後台印無法確認、掛停發版標籤印出單號', () => {
