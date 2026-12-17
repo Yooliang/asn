@@ -12,8 +12,9 @@ const fake = ({ get = true, set = on => on } = {}) => {
 }
 const clicked = state => !(state.on.value === true)
 
-test('#2725 說明字：講清適用範圍，Linux 要開在 ASN 自己的終端裡，不寫畫面監看與環境變數名', () => {
-  assert.ok(OTHER_ACCOUNT_AUTO_NOTE.includes('只對由 ASN 開的 Claude 夥伴有作用；Linux 電腦要打開「夥伴共用同一個終端服務」，讓夥伴開在 ASN 自己的終端裡才看得到。Claude Code 會記住這個選擇'))
+test('#2725 說明字：講清適用範圍，不寫畫面監看與環境變數名', () => {
+  assert.ok(OTHER_ACCOUNT_AUTO_NOTE.includes('只對由 ASN 開的 Claude 夥伴有作用。Claude Code 會記住這個選擇'))
+  assert.ok(!OTHER_ACCOUNT_AUTO_NOTE.includes('共用同一個終端服務'))
   assert.ok(!OTHER_ACCOUNT_AUTO_NOTE.includes('WezTerm'))
   assert.ok(!OTHER_ACCOUNT_AUTO_NOTE.includes('Windows'))
   assert.ok(!OTHER_ACCOUNT_AUTO_NOTE.includes('畫面監看'))

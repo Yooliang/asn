@@ -62,7 +62,7 @@ import { TaskTree } from '../tasks/task-tree-view.mjs'
 import { LAUNCH_MAX_NOTE } from '../launch/launch-prefs.mjs'
 import { UI_KIT } from '../core/ui-kit.mjs'
 import { AsnAuthEntry } from '../../parts/auth-entry.mjs'
-import { TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote, termFetchLine, termServerHelp, termServerStateLine } from '../term/term-server-setting.mjs'
+import { TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote, termFetchLine, termServerHelp, termServerStateLine, TERM_FIXED_NOTE, termFixedProblem } from '../term/term-server-setting.mjs'
 
 export const SETTING_OPS = [
   'quota-refresh','quota-mm-add', 'quota-mm-remove', 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close', 'quota-cancel',
@@ -315,7 +315,7 @@ export const SettingsPanel = {
     const closeOptions = CLOSE_CHOICES.map(value => ({ value, label: CLOSE_LABEL[value] }))
     return { installPanel, renameFailOf, ADD_TEXT, add, addSt, askRevoke, revocable, revokeNow, startAdd, pairCloud, addCloud, addPc, addCancel, openVendors, keepOpen, panelLayout, detailLayout, deviceHead, peerBlockedLayout, renameTexts, PHONE_KNOWN_TEXT, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, curForgotten, blockedKey, knownReadError, retryKnown, forgetFailLine, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, deskFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, phoneKnown, forgetBox, forget, gripKey, rowLine,
       accountLayout, QUOTA_TEXT, shareKey, mmEmail, mmKey, mmOpen, addMinimax, devRows, cloudSlotOf, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, loginLostOf, loginNotices, reloginHere, reloginAttrs, askLocalRelogin, localReloginRowOf, busyNow, pressDev,
-      act, profileLayout, updateList, updateLayout, notifyList, notifyLayout, notifyValues, notifyToggle, voiceList, voiceLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerHelp, termServerStateLine, termFetchLine, TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote,
+      act, profileLayout, updateList, updateLayout, notifyList, notifyLayout, notifyValues, notifyToggle, voiceList, voiceLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerHelp, termServerStateLine, termFetchLine, TERM_SERVER_MISSING_NOTE, TERM_FIXED_NOTE, termFixedProblem, termServerWhyLine, keyProtectionNote,
       rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, gripDown, gripMove, gripUp, gripCancel, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
       AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       lookList, lookLayout, caps,
@@ -385,7 +385,7 @@ export const SettingsPanel = {
             <label class="chk chk-num"><span>總額度用到</span><input class="set-input num" type="number" min="50" max="99" :value="st.bridge.compactQuotaPct" :disabled="st.bridge.busy" @change="act('bridge-compact-quota', Number($event.target.value))" aria-label="總額度用到幾趴以前仍自動交接" /><span>% 以前仍自動交接</span></label>
             <small>用量到 80% 時，如果這個 Claude 視窗已經壓縮過「數字減 1」次、5 小時與每週總額度又還沒用到上面填的百分比，就趕在下一次壓縮之前自動交給新視窗。例如填 2：壓縮過 1 次之後，用量再到 80% 就交接。額度用超過填的百分比、或讀不到額度，就只寄信提醒。關掉也只寄信提醒，不會自動交接。</small>
             <asn-toggle :model-value="!!st.bridge.screenWatch" :disabled="st.bridge.busy" label="夥伴卡住時跳提示" @change="v => act('bridge-screen-watch', v)"></asn-toggle>
-            <small>ASN 會定時看夥伴視窗的畫面，停在要你回答的地方時，在這台電腦跳提示；權限詢問可以直接按允許或拒絕。沒傳到其他設備的提示，那邊只看得到「等你回答：權限」這類固定字。只對由 ASN 開的 Claude 夥伴有作用；Linux 電腦要打開「夥伴共用同一個終端服務」，讓夥伴開在 ASN 自己的終端裡才看得到。上面的「換帳號後自動選繼續」開著時，這裡關掉了仍會看畫面，只找換帳號那一種。</small>
+            <small>ASN 會定時看夥伴視窗的畫面，停在要你回答的地方時，在這台電腦跳提示；權限詢問可以直接按允許或拒絕。沒傳到其他設備的提示，那邊只看得到「等你回答：權限」這類固定字。只對由 ASN 開的 Claude 夥伴有作用。上面的「換帳號後自動選繼續」開著時，這裡關掉了仍會看畫面，只找換帳號那一種。</small>
             <asn-toggle :model-value="!!st.bridge.permPhone" :disabled="st.bridge.busy" label="權限框傳到其他設備" @change="v => act('bridge-perm-phone', v)"></asn-toggle>
             <small>夥伴停著等你選的時候，你的手機和其他電腦開著 ASN 會跳出同一個框，可以直接在那裡回答。框的內容和選項會經過 ASN 的伺服器、只傳給你登入的設備，回答或過期後就清掉；裡面可能有指令、路徑、帳號信箱或計畫內容。關掉就只在這台電腦上問你。</small>
             <small v-if="st.bridge.error">{{ st.bridge.error }}</small>
@@ -526,7 +526,15 @@ export const SettingsPanel = {
           <asn-setting-row label="電腦重開後自動接回夥伴" help="重開前還開著、由 ASN 開的夥伴，登入 Windows 後會接回原本的對話。權限和原本相同，收到信就會繼續工作，也會用到額度。關掉就要自己按「喚醒」。">
             <asn-toggle :model-value="!!st.bridge.autoResume" :disabled="st.bridge.busy" aria-label="電腦重開後自動接回夥伴" @change="v => act('bridge-auto-resume', v)"></asn-toggle>
           </asn-setting-row>
-          <asn-setting-row v-if="st.bridge.termServerSupported" label="夥伴共用同一個終端服務" :help="termServerHelp(st.bridge)">
+          <template v-if="st.bridge.termServerFixed">
+            <div class="asn-sec-line" data-term-fixed><small>{{ TERM_FIXED_NOTE }}</small></div>
+            <asn-note kind="info" data-env-notice v-if="st.bridge.envNotice">{{ st.bridge.envNotice }}</asn-note>
+            <div class="asn-sec-line" data-term-fixed-problem v-if="termFixedProblem(st.bridge).text">
+              <small role="status">{{ termFixedProblem(st.bridge).text }}</small>
+              <span class="pair-btns" v-if="termFixedProblem(st.bridge).canRetry"><asn-button level="text" :disabled="st.bridge.busy" @click="act('bridge-term-fetch-retry')">重試</asn-button></span>
+            </div>
+          </template>
+          <asn-setting-row v-else-if="st.bridge.termServerSupported" label="夥伴共用同一個終端服務" :help="termServerHelp(st.bridge)">
             <asn-toggle :model-value="!!st.bridge.termServer" :disabled="st.bridge.busy || st.bridge.termServerLocked" aria-label="夥伴共用同一個終端服務" @change="v => act('bridge-term-server', v)"></asn-toggle>
             <template #under>
               <asn-note v-if="termServerStateLine(st.bridge)">{{ termServerStateLine(st.bridge) }}</asn-note>

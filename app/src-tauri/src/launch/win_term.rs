@@ -399,7 +399,11 @@ pub(crate) fn open_window_only(blocked: Option<String>, host: Option<&dyn WinTer
 }
 
 #[cfg_attr(not(headless_term), allow(dead_code))]
-pub(crate) const HEADLESS_NOT_READY: &str = "內建終端服務沒有啟動，這次沒有開窗。請重新啟動 asn-bridge run（收件匣模式不能開窗）";
+pub(crate) const HEADLESS_NOT_READY: &str = if cfg!(feature = "gui") {
+    "內建終端服務沒有啟動，這次沒有開窗。請重開 ASN 再試一次"
+} else {
+    "內建終端服務沒有啟動，這次沒有開窗。請重新啟動 asn-bridge run（收件匣模式不能開窗）"
+};
 #[cfg_attr(not(headless_term), allow(dead_code))]
 pub(crate) const HEADLESS_OPEN_FAILED: &str = "內建終端服務開不起來，這次沒有開窗。常見是那台磁碟滿了或資料夾權限不對，排除後再試";
 #[cfg_attr(not(headless_term), allow(dead_code))]
