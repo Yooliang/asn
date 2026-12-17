@@ -73,11 +73,11 @@ const open = (first, o = {}) => {
   const view = {
     be, box, m,
     card,
-    lines: () => [...card().querySelectorAll('.m-dv-devname b, .m-dv-devname small')].map(e => e.textContent.trim()),
+    lines: () => [...card().querySelectorAll('.m-dv-devname b, .m-dv-devname small, .m-dv-devname .asn-status')].map(e => e.textContent.trim()),
     button: () => card().querySelector('.asn-btn'),
     label: () => card().querySelector('.asn-btn')?.textContent.trim() ?? '',
-    err: () => card().querySelector('.m-err[role="alert"]')?.textContent.trim() ?? '',
-    spinning: () => Boolean(card().querySelector('.m-dv-devname small .asn-spin')),
+    err: () => card().querySelector('.asn-status.k-fail[role="alert"]')?.textContent.trim() ?? '',
+    spinning: () => Boolean(card().querySelector('.m-dv-devname .asn-status .asn-spin')),
     reason: async () => {   // 打開「？」看裡面那一句
       const help = card().querySelector('.asn-help')
       if (help.getAttribute('aria-expanded') === 'false') await m.trigger(help, 'click')
