@@ -87,6 +87,18 @@ node release/backend_deploy.mjs fn
 npx -y supabase@2 db query --linked "select count(*) from relay.messages"
 ```
 
+### 自動部署（2026-12-18 起）
+
+資料庫與 relay 函式平常不用人部署：發版常駐程式帶 `--release-pr` 時，每 5 分鐘跑一次主線上最新的 `release/backend_auto.mjs`。
+
+- **什麼時候部署**：主線上有比部署紀錄新的 migration 或函式改動，而且那個提交的整套主線檢查全綠（最新提交還在跑就往回找最近一個全綠、含改動的提交）。不看合併包數與發版間隔。
+- **怎麼做**：在暫時工作樹裝相依、`supabase link`，照下面的指令先套 migration（照檔名順序）、再部署函式，最後不帶金鑰與假金鑰各呼叫一次 relay，都要回 401。部署紀錄照舊。
+- **停下來等人的情況**：會刪資料的 migration（清掉資料表、欄位、型別，改欄位型別，整欄改寫，刪資料列，建立定期清除的排程；判斷在 `release/migration_risk.mjs`，函式本體裡的刪除不算）、舊 migration 被改或刪、部署紀錄不完整。連兩輪同一個原因就在群組講一次。會刪資料的要先問擁有者，同意後照下面的指令人工部署，紀錄完成後自動發版自然放行。
+- **失敗**：停在那裡，群組貼一次固定句，原因在 `auto-publish.log`。套到一半的紀錄只有開始沒有完成，之後不會自動重套；查清楚正式庫狀態後由人用 `--take-over` 接手。部署完的煙測沒過（或呼叫不到 relay）也一樣：這次部署的那幾邊紀錄會撤銷成未完成（同 `revoke`），自動發版因此停住；確認線上正常後用 `fn --take-over`、`db --record-only --take-over` 補記。
+- **自動發版**照舊檢查後台有沒有部署好，是最後一道。
+- **跑常駐程式的那台**要先做過 `supabase login`。
+- **關掉**：把 `release/backend_auto.mjs` 的 `BACKEND_AUTO_ENABLED` 改成 `false` 併進主線。
+
 ### 部署指令與部署紀錄（#4143）
 
 資料庫與 relay 函式的部署**只走 `release/backend_deploy.mjs`**。它照順序跑指令，並在遠端留紀錄：標籤 `backend-db/<UTC 時間>/start|done`、`backend-fn/<UTC 時間>/start|done`，指向部署的提交。紀錄只新增，不搬移、不刪除；不在本機建標籤；這些標籤不會觸發發版流程。自動發版檢查（`release/release_gate.mjs`）讀這份紀錄。
