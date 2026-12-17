@@ -334,7 +334,7 @@ async fn 本機限速_一小時最多六則_其餘排到下一小時() {
     r.h.core.tick(T0 + 30 * 60_000).await;
     assert_eq!(reqs(&r).len(), 6, "同一小時只送 6 則");
     r.h.core.tick(T0 + HOUR + 1_000).await;
-    assert_eq!(reqs(&r).len(), 11, "下一小時補完");
+    assert_eq!(reqs(&r).len(), 12, "下一小時補完");
     assert_eq!(r.h.core.log.count("本機每小時最多送 6 則"), 1, "log 一小時只記一次");
 }
 
@@ -532,7 +532,7 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 #[test]
 fn 對照表三方一致_橋的表_通知種類表三_自動發佈的類別_後台的句子() {
     let mine: Vec<(String, String)> = CODE_TABLE.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
-    assert_eq!(mine.len(), 11);
+    assert_eq!(mine.len(), 12);
     for (cause, code) in &mine {
         assert_eq!(&cause.replace('-', "_"), code, "對照表只是連字號換底線的固定列舉");
         assert_eq!(code_of(cause), Some(code.as_str()));
@@ -553,12 +553,11 @@ fn 對照表三方一致_橋的表_通知種類表三_自動發佈的類別_後�
     doc_codes.sort();
     mine_codes.sort();
     assert_eq!(doc_codes, mine_codes, "和 docs/通知種類.md 表三逐項相同");
-    // 後台的 11 句（資料庫函式裡的 when '代碼' then）
-    let sql = read_repo("supabase/migrations/20261129200000_system_alert.sql");
+    let sql = read_repo("supabase/migrations/20261218010000_patrol_failed_alert.sql");
     let mut sql_codes: Vec<String> = sql.lines().filter_map(|l| l.trim().strip_prefix("when '")).filter_map(|l| l.split('\'').next()).map(str::to_string).collect();
     sql_codes.sort();
     sql_codes.dedup();
-    assert_eq!(sql_codes, mine_codes, "和後台登記的 11 句逐項相同");
+    assert_eq!(sql_codes, mine_codes, "和後台登記的 12 句逐項相同");
 }
 
 #[test]
