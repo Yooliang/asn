@@ -205,28 +205,19 @@ export function noticeRows(log, { unread = 0, opened = [], hideDev = [], chatSta
     const { title, summary } = noticeLines(m.text)
     return {
       key, title, summary, text: String(m.text ?? ''), rest: noticeRest(m.text), screen: noticeScreen(m.text)?.screen ?? '', t: Number(m.t) || 0, dev: devOf(m),
-      kind: typeof m.kind === 'string' ? m.kind : '', cat: noticeCategory(m.kind), go: noticeGoOf(m.kind, m.node, m.about, chatState), chat: noticeChatBody(m), unread: pos < n && !seen.has(key),
+      kind: typeof m.kind === 'string' ? m.kind : '', node: typeof m.node === 'string' ? m.node.trim() : '', cat: noticeCategory(m.kind), go: noticeGoOf(m.kind, m.node, m.about, chatState), chat: noticeChatBody(m), unread: pos < n && !seen.has(key),
     }
   })
 }
-// 帶有去處按鈕的通知（手機通知分頁底部那一列，#2730）：新的在前，最多 max 則；按鈕屬於那一則通知，跟最後一則是什麼無關。
-// 原因消失的通知不再卡著：
-// ① 同一台電腦、同一個主題只留最新一則（反覆通知不會把幾列都填滿）；
-// ② 登入失效、夥伴要重新登入：呼叫端用 loginLost(節點) 告知那台現在還有沒有登入失效——false＝已恢復就不列；
-//    true 或 undefined（還不知道，例如那台還沒回報）照列，不拿「不知道」當「已恢復」；
-// ③ 額度：呼叫端用 quotaOut(節點, 通知時間) 告知那台的額度是不是還用完（#2690）——false＝已恢復就不列；
-//    true 或 undefined 照舊用時效：信的時間（t，毫秒）超過 maxAgeMs 就不列。
-// ④ 前往對話（#3083）：同一台電腦、同一個主題再按夥伴分開；chatState 回 false（名單明確看得出那位沒在等）就不列。
-// now 由呼叫端傳入（測試可注入）；沒有時間戳（t 為 0）的信無從判斷，照列。
 export const NOTICE_GO_QUOTA_MAX_AGE_MS = 24 * 60 * 60 * 1000
 const GO_LOGIN_TOPICS = ['login', 'waiting_login']
-export function noticeGoRows(log, { max = 3, now = Date.now(), loginLost = () => undefined, quotaOut = () => undefined, quotaMaxAgeMs = NOTICE_GO_QUOTA_MAX_AGE_MS, chatState = () => null } = {}) {
+export function noticeGoRows(log, { max = 3, now = Date.now(), loginLost = () => undefined, quotaOut = () => undefined, quotaMaxAgeMs = NOTICE_GO_QUOTA_MAX_AGE_MS, chatState = () => null, newDevicePending = () => undefined } = {}) {
   const seen = new Set()
   const out = []
   for (const r of noticeRows(log, { chatState })) {
     if (!r.go) continue
     const topic = r.kind.slice(NOTICE_KIND_PREFIX.length)
-    if (r.go.node) {   // 沒有節點的種類（新設備）不是「某台電腦」的狀況，每一則各自一列
+    if (r.go.node) {
       const id = `${r.go.node}|${topic}|${r.go.friendId ?? ''}`
       if (seen.has(id)) continue
       seen.add(id)
@@ -234,6 +225,7 @@ export function noticeGoRows(log, { max = 3, now = Date.now(), loginLost = () =>
     if (r.go.friendId && chatState(r.go.friendId) === false) continue
     if (GO_LOGIN_TOPICS.includes(topic) && loginLost(r.go.node) === false) continue
     if (topic === 'quota' && r.t > 0 && (now - r.t > quotaMaxAgeMs || quotaOut(r.go.node, r.t) === false)) continue
+    if (topic === 'new_device' && r.node && newDevicePending(r.node, r.t) === false) continue
     out.push(r)
   }
   return out.slice(0, max)

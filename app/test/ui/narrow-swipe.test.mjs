@@ -106,6 +106,19 @@ test('#4553 接回去的那一頁搬到旁邊：拖動中看得到、吸附完�
   assert.deepEqual(offsets({ loop: -1 }, 'chats'), [0, 0, 0, 0])
 })
 
+test('#4810 頭尾拖一段放手彈回：接回來的那一頁留到吸附完才歸位，不在放手那一刻撤走', () => {
+  const offsets = (state, current) => KEYS.map(k => narrowPageOffset(state, KEYS, current, k))
+  for (const [current, x0, x1, want] of [['partners', 250, 320, [0, 0, 0, -4]], ['notice', 320, 250, [4, 0, 0, 0]]]) {
+    const w = build({ current })
+    drag(w, x0, x1)
+    assert.deepEqual(w.picked, [], '沒拖夠，不換頁')
+    assert.deepEqual(offsets(w.state, current), want)
+    assert.deepEqual(offsets(w.state, 'chats'), [0, 0, 0, 0], '彈回途中點了別的分頁：照那一頁')
+    narrowSettleLoop(w.state, f => f())
+    assert.deepEqual(offsets(w.state, current), [0, 0, 0, 0])
+  }
+})
+
 test('#4553 接線：四格各自吃位移、歸位那一下不帶動畫、搬出軌道的頁有底色', () => {
   const html = read('pages/list/list.html')
   for (const page of KEYS) assert.match(html, new RegExp(`data-page="${page}"[^>]*:style="pageStyle\\('${page}'\\)"`))
