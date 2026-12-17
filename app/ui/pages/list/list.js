@@ -22,7 +22,7 @@ import { installRowView } from '../../lib/launch/tool-install.mjs'
 import { launchInstallOn } from '../../lib/core/flags.mjs'
 import { SETTING_CATS, normalizeCatKey } from '../../lib/settings/settings-cats.mjs'
 import { advancedVendorOf } from '../../lib/settings/advanced.mjs'
-import { DIMS, groupOptions, normalizeSortBy, withGroupDim } from '../../lib/roster/dims.mjs'
+import { DIMS, groupOptions, normalizeSortBy, rosterPick } from '../../lib/roster/dims.mjs'
 import { createReportScheduler } from '../../lib/core/report-reload.mjs'
 import { emo, initial, plain } from '../../lib/chat/text.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
@@ -367,9 +367,7 @@ const app = createApp({
         case 'skin': skin.value = normalizeSkin(value); break
         case 'avatar-style': setAvatarStyle(value, emit); break
         case 'tabDim': setTabDim(value); break
-        case 'groupDim': Object.assign(dims, withGroupDim(dims, value)); break
-        case 'groupOrder': dims.groupOrder = Array.isArray(value) ? value.filter(v => typeof v === 'string') : []; break
-        case 'sortBy': dims.sortBy = normalizeSortBy(value); break
+        case 'groupDim': case 'groupOrder': case 'sortBy': Object.assign(dims, rosterPick(dims, op, value, { skin: skin.value })); break
         case 'voice-save': if (isPhone) phoneVoice.set(value); else await saveVoice(value); break
         case 'voice-install': await installFromSettings(); break
         case 'voice-preview': if (isPhone) phoneVoice.preview(); break

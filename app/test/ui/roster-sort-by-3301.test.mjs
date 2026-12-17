@@ -87,7 +87,7 @@ test('#3301 外觀頁名單區有排序依，寬版窄版都有，按了送出 s
 test('#3301 排序依接線：名單用 dims.sortBy，設定快照帶它，指令寫回 dims，操作清單有登記', () => {
   assert.match(read('../../ui/pages/list/use-tabs-prefs.mjs'), /sortBy: dims\.sortBy/)
   assert.match(jsSource('ui/pages/list/list.js'), /sortBy: normalizeSortBy\(dims\.sortBy\)/)
-  assert.match(jsSource('ui/pages/list/list.js'), /case 'sortBy': dims\.sortBy = normalizeSortBy\(value\)/)
+  assert.match(jsSource('ui/pages/list/list.js'), /case 'groupDim': case 'groupOrder': case 'sortBy': Object\.assign\(dims, rosterPick\(dims, op, value, \{ skin: skin\.value \}\)\); break/)
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /'sortBy'/)
 })
 
