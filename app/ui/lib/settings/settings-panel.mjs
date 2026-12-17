@@ -344,7 +344,7 @@ export const SettingsPanel = {
               <small v-else-if="!st.accounts.current">這台電腦目前沒有 Claude 登入。</small>
             </template>
             <small v-if="st.accounts.autoNote" role="status">{{ st.accounts.autoNote }}</small>
-            <small v-if="st.accounts.msg" role="status">{{ st.accounts.msg }}</small>
+            <asn-status v-if="st.accounts.msg" :kind="st.accounts.msgKind" :text="st.accounts.msg"></asn-status>
           </div>
           <asn-account-list v-if="st.myAccounts" :layout="accountLayout" :title="st.myAccounts.title" :empty="st.myAccounts.empty || ''" :notices="loginNotices" :vendors="st.myAccounts.vendors" :pairable="Boolean(cloudClaim)" :device-count="devs.length" adds-device @add="addCloud" @add-pc="addPc" :open-vendors="openVendors" @open-change="keepOpen">
                 <template #card="{ vendor: v, acct: a }">
