@@ -62,7 +62,7 @@ function lineGh({ git, body, labels = [], draft = true, author = 'bot', tagsFail
     if (args[0] === 'api') return ok('[]')
     if (args[0] === 'run') return ok(JSON.stringify(MAIN_LINE_MUST_PASS.filter(n => !(noLinux && n === 'ASN Linux 建置')).map((workflowName, i) => ({ databaseId: i + 1, workflowName, status: 'completed', conclusion: 'success', createdAt: '2026-12-15T00:00:00Z', attempt: 1 }))))
     if (args[0] === 'issue') return ok('[]')
-    if (args[0] === 'pr' && args[1] === 'list') return ok(JSON.stringify(gh.open ? [{ number: 4300, headRefName: gh.open, isCrossRepository: cross }] : []))
+    if (args[0] === 'pr' && args[1] === 'list') return ok(JSON.stringify(gh.open ? [{ number: 4300, headRefName: gh.open, isCrossRepository: cross, title: lineTitleOf(gh.open.slice('release/'.length)) }] : []))
     if (args[0] === 'pr' && args[1] === 'view') return ok(JSON.stringify(view(gh.version)))
     if (args[0] === 'pr' && args[1] === 'diff') return ok(view(gh.version).patch)
     if (args[0] === 'pr' && args[1] === 'close') return ok('')
