@@ -62,7 +62,7 @@ pub fn remember_context(last: &mut Option<(String, (u64, u64))>, sid: &str, read
             *last = None;
             None
         }
-        ContextRead::Unheard => last.as_ref().filter(|(s, _)| !sid.is_empty() && s == sid).map(|(_, p)| *p),
+        ContextRead::Unheard => last.as_ref().filter(|(s, _)| s == sid).map(|(_, p)| *p),
     }
 }
 
