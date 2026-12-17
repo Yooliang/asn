@@ -49,6 +49,9 @@ jobs:
       - name: Muse 外掛測試（plugins/muse）
         run: python3 -m unittest discover -s plugins/muse/test
 
+      - name: Claude 外掛測試（plugins/claude-mod）
+        run: node --experimental-strip-types ci/run-claude-mod-tests.mjs
+
       - name: 控制台測試（site_console）
         working-directory: site_console
         run: node --test
