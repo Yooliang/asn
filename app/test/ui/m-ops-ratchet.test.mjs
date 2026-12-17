@@ -9,7 +9,7 @@ const APP = fileURLToPath(new URL('../../', import.meta.url))
 const GOLDEN = path.join(APP, 'test/golden/m-ops-shells.json')
 const SHELL = 'ui/lib/core/dialog.mjs'
 const SHARED_DRAWERS = { 'ui/parts/relogin-drawer.mjs': 'relogin', 'ui/parts/urls-drawer.mjs': 'linkpick', 'ui/parts/secret-sheet.mjs': 'secret-ask', 'ui/parts/term-req-sheet.mjs': 'term-ask', 'ui/parts/leave-ask.mjs': 'narrow-leave' }
-const UNUSED_DRAWERS = ['ui/parts/cloud-claim.mjs']
+const UNUSED_DRAWERS = []
 const UPDATE = 'ASN_GOLDEN_UPDATE=1 node --test test/ui/m-ops-ratchet.test.mjs'
 
 const walk = dir => fs.readdirSync(path.join(APP, dir), { withFileTypes: true }).flatMap(e =>

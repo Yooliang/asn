@@ -130,11 +130,11 @@ test('#2105 token 前提：kit.css 的間距變數值與畫面規範第五節一
   assert.deepEqual(spDefinitions('/* --sp-2:9px */ .a{padding:var(--sp-2)}'), [])
 })
 
-test('#2105 style-settings 間距：等於 token 值的寫死 px 歸零，token 用處不少於 194，剩餘寫死 px 不多於 142', () => {
+test('#2105 style-settings 間距：等於 token 值的寫死 px 歸零，token 用處不少於 191，剩餘寫死 px 不多於 142', () => {
   const found = scan(read('ui/parts/style-settings.css'))
   assert.ok(found.decls.length > 300, `只掃到 ${found.decls.length} 條間距宣告，守門可能是空的`)
   assert.deepEqual(found.exact, [], 'padding／margin／gap 裡 4／8／12／16／24px 要改 var(--sp-1)～var(--sp-5)（畫面規範第五節）')
-  assert.ok(found.tokenUses >= 194, `間距 token 只剩 ${found.tokenUses} 處，少於遷移後的 194 處（遷移前 61 處、這片遷移 133 處）`)
+  assert.ok(found.tokenUses >= 191, `間距 token 只剩 ${found.tokenUses} 處，少於 191 處（遷移後 194 處；#4341 刪雲端配對抽屜的死樣式又少 4 處）`)
   assert.ok(found.px.length <= 142, `間距寫死 px 剩 ${found.px.length} 處，高於遷移後的 142 處（遷移前 275 處）`)
 })
 
