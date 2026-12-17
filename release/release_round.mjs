@@ -26,8 +26,10 @@ export function releaseOnce({ git, gh, log, dryRun = false, lineEnabled = RELEAS
     }
   }
   step('版本 PR', () => autoReleaseOnce({ ...common, tagCheck }))
+  const notices = results.map(r => r.notice).filter(Boolean)
+  const notice = notices.length ? { notice: notices.join('；') } : {}
   const spoken = results.filter(r => r.status !== 'idle')
-  if (!spoken.length) return { status: 'idle', text: results.map(r => r.text).join('；') }
+  if (!spoken.length) return { status: 'idle', text: results.map(r => r.text).join('；'), ...notice }
   const main = [...spoken].sort((a, b) => PRIORITY.indexOf(a.status) - PRIORITY.indexOf(b.status))[0]
-  return { ...main, text: spoken.map(r => r.text).join('；') }
+  return { ...main, text: spoken.map(r => r.text).join('；'), ...notice }
 }
