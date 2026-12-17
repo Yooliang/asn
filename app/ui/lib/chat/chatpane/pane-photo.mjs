@@ -147,10 +147,8 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     }
     const revealSaved = viaSaved(id => props.photoApi.reveal(id))
     const openSaved = viaSaved(id => props.photoApi.open(id))
-    // ---- 對話裡的圖片直接顯示（#1911）：縮圖先放著，捲進畫面才自動下載大圖（同時最多 2 張、其餘排隊；超過大小門檻要人按） ----
-    // 大圖放在 shownPhotos（photo.mjs）：看得到的圖釘住不丟，捲出畫面後依「最久沒看」與總量上限才丟；點開大圖與這裡共用同一份
-    const picTick = ref(0)                           // 大圖記憶體有變就加一，畫面重畫
-    const jobs = reactive({}), forced = reactive({}), inView = reactive({})   // 下載狀態、人按過「下載照片」、目前在畫面內
+    const picTick = ref(0)
+    const jobs = reactive({}), forced = reactive({}), inView = reactive({})
     const photoLogNow = () => props.photoLog ?? props.log
     const attPhoto = id => { for (const m of photoLogNow()) for (const p of m?.photos ?? []) if (p?.id === id) return p; return null }
     const fetchQueue = createFetchQueue({
@@ -286,7 +284,6 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
         if (viewer.value && viewer.value.id === p.id) viewer.value.msg = plainMessage(e)
       }
     }
-    // 文件預覽（#3000）：開在看大圖那一層，另存、開資料夾、關閉、Esc、手機返回鍵都沿用看大圖的；沒有上一張下一張（文件不在照片串裡）
     async function openDoc(p) {
       zoomer.reset()
       const msg = photoLogNow().find(m => m?.photos?.some(x => x.id === p.id))
@@ -306,7 +303,6 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
         if (still()) viewer.value.msg = plainMessage(e)
       }
     }
-    // 同一個對話（或群組）的照片串（#1728）：只看這個畫面的 log，依信件時間排；看圖開著時新訊息進來也會跟著更新張數
     const whoOf = m => (m.k === 'me' ? plain(props.me.nick) : plain(m.who || props.friend.nick))
     const seqNow = () => photoSeq(photoLogNow(), { who: whoOf, now: Date.now() })
     function syncNav() {
@@ -317,7 +313,6 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       v.n = st.n; v.total = st.total; v.who = seq[i].who; v.at = fmtDate(seq[i].t)
     }
     watch([() => photoLogNow(), () => photoLogNow().length], syncNav)
-    // 切到上一張／下一張：到頭、到尾就停；每次都重新開圖，縮放自然歸零
     async function stepViewer(dir, via = '箭頭') {
       const v = viewer.value; if (!v || v.doc) return
       const seq = seqNow(), i = locate(seq, v.id)

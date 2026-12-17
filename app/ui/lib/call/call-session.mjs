@@ -85,7 +85,7 @@ export function createCallSession({
   let seen = new Set()
   let sinceAt = null
   let unsub = null
-  let sentCalls = 0, closing = false   // sentCalls：這次通話已寄出幾封語音信（對方的結束記號只認這之後的回信）；closing：對方要掛斷，念完就結束
+  let sentCalls = 0, closing = false
 
   const refresh = makeRefresh(state, () => t0, () => (speakFlag ? 'speaking' : pending > 0 ? 'recognizing' : awaiting > 0 ? 'waiting' : 'listening'))
   const dropUtterance = () => { utter = null; preroll = []; prerollLen = 0; ep.reset() }
