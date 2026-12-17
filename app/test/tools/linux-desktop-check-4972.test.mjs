@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import zlib from 'node:zlib'
 import { spawnSync } from 'node:child_process'
-import { ancestry, fakeClaudeScript, parentOf, sessionOf } from '../../../build/linux-desktop-check.mjs'
+import { ancestry, fakeClaudeScript, parentOf, sessionOf, inkRatio } from '../../../build/linux-desktop-check.mjs'
 
 test('父程序鏈照 /proc 的 stat 往上走，名字裡有括號和空白也不會認錯', () => {
   assert.equal(parentOf('42 (a ) b) S 7 42 42 0'), 7)
@@ -35,4 +36,34 @@ test('終端服務是 ASN 的子程序沒關係，要看的是它有自己的工
   const src = fs.readFileSync(new URL('../../../build/linux-desktop-check.mjs', import.meta.url), 'utf8')
   assert.match(src, /assert\.equal\(sidOf\(mux\.pid\), mux\.pid/)
   assert.doesNotMatch(src, /夥伴還掛在 ASN 本身底下/)
+})
+
+const png = (width, height, ink) => {
+  const chunk = (type, body) => {
+    const head = Buffer.alloc(8)
+    head.writeUInt32BE(body.length, 0)
+    head.write(type, 4, 'latin1')
+    return Buffer.concat([head, body, Buffer.alloc(4)])
+  }
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(width, 0)
+  ihdr.writeUInt32BE(height, 4)
+  ihdr[8] = 8
+  ihdr[9] = 6
+  const rows = []
+  for (let y = 0; y < height; y++) {
+    const row = Buffer.alloc(width * 4, 200)
+    if (y < ink) row.fill(20)
+    for (let i = row.length - 1; i >= 4; i--) row[i] -= row[i - 4]
+    rows.push(Buffer.from([1]), row)
+  }
+  return Buffer.concat([Buffer.alloc(8), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))])
+}
+
+test('整片同一個顏色的截圖認得出來，有內容的認得出來', () => {
+  assert.equal(inkRatio(png(40, 100, 0)), 0)
+  assert.equal(inkRatio(png(40, 100, 25)), 0.25)
+  const src = fs.readFileSync(new URL('../../../build/linux-desktop-check.mjs', import.meta.url), 'utf8')
+  assert.match(src, /inkRatio\(png\) > 0\.01/)
+  assert.match(src, /await painted\(\)\n    await sleep\(1500\)\n    await shot\('after-reattach'\)/)
 })

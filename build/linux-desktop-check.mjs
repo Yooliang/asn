@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import zlib from 'node:zlib'
 import os from 'node:os'
 import path from 'node:path'
 import { webkitEnv } from './lib/webkit-env.mjs'
@@ -36,6 +37,37 @@ done
 export const parentOf = stat => Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1])
 
 export const sessionOf = stat => Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[3])
+
+export const inkRatio = png => {
+  let width = 0, height = 0, channels = 0
+  const parts = []
+  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
+    const size = png.readUInt32BE(at), type = png.toString('latin1', at + 4, at + 8), body = png.subarray(at + 8, at + 8 + size)
+    if (type === 'IHDR') {
+      width = body.readUInt32BE(0)
+      height = body.readUInt32BE(4)
+      channels = body[8] === 8 && body[12] === 0 ? { 2: 3, 6: 4 }[body[9]] ?? 0 : 0
+    }
+    if (type === 'IDAT') parts.push(body)
+  }
+  assert.ok(width && height && channels, '截圖的格式認不得，沒辦法判斷是不是空白')
+  const raw = zlib.inflateSync(Buffer.concat(parts)), stride = width * channels, seen = new Map()
+  let above = Buffer.alloc(stride)
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)], row = Buffer.from(raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)))
+    for (let i = 0; i < stride; i++) {
+      const a = i < channels ? 0 : row[i - channels], b = above[i], c = i < channels ? 0 : above[i - channels]
+      const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c)
+      row[i] += [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][filter]
+    }
+    for (let x = 0; x < stride; x += channels) {
+      const colour = row.readUIntBE(x, 3)
+      seen.set(colour, (seen.get(colour) ?? 0) + 1)
+    }
+    above = row
+  }
+  return 1 - Math.max(...seen.values()) / (width * height)
+}
 
 const exeOf = pid => {
   try { return fs.readlinkSync(`/proc/${pid}/exe`).replace(/ \(deleted\)$/, '') } catch { return '' }
@@ -127,8 +159,10 @@ async function main() {
 
   const shot = async name => {
     const b64 = await wd('GET', `/session/${session}/screenshot`)
-    fs.writeFileSync(path.join(out, `${name}.png`), Buffer.from(b64, 'base64'))
+    const png = Buffer.from(b64, 'base64')
+    fs.writeFileSync(path.join(out, `${name}.png`), png)
     log(`已截圖 ${name}.png`)
+    assert.ok(name === 'failed' || inkRatio(png) > 0.01, `${name}.png 幾乎整片同一個顏色，畫面沒有畫出來`)
   }
 
   const openApp = async label => {
@@ -147,6 +181,8 @@ async function main() {
     }, 90)
     log(`ASN 開起來了（${label}）`)
   }
+
+  const painted = () => waitFor('名單畫面畫出來', () => run('const app = document.querySelector("#app"); return !!app && !app.hasAttribute("v-cloak") && app.innerText.trim().length > 0'), 90)
 
   const quitApp = async () => {
     await run('setTimeout(() => window.__TAURI__.core.invoke("quit_app"), 200); return true')
@@ -227,6 +263,8 @@ async function main() {
     log(`ASN 記的窗格：${JSON.stringify(pane)}`)
     await sleep(8000)
     assert.ok(alive(pid) && await beating(), '夥伴開起來不久就停了')
+    await painted()
+    await sleep(1500)
     await shot('after-launch')
 
     await quitApp()
@@ -248,6 +286,8 @@ async function main() {
     const screen = screens.find(s => s.includes(MARKER))
     log(`終端服務有 ${panes.length} 個窗格；重開後讀到的夥伴畫面：\n${screen ?? screens.join('\n---\n')}`)
     assert.ok(screen, '重開後讀不到夥伴原本的畫面')
+    await painted()
+    await sleep(1500)
     await shot('after-reattach')
     await quitApp()
     log('檢查通過')
