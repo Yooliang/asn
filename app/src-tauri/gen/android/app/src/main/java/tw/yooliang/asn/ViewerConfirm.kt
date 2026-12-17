@@ -12,28 +12,16 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 
-// 手機上的本人確認（生物辨識或螢幕鎖）。結果只有三種：ok／cancel（取消或失敗）／no_lock（沒設螢幕鎖），
-// 交回網頁的 window.__asnConfirmViewer(callbackId, result)。一次只處理一個，忙著時新的一律回 cancel。
-// 有帶憑證（challenge）的那種（「記住這台」「忘記」）：**只有在驗證通過的那一刻**（onAuthenticationSucceeded、API 29 以下的 RESULT_OK）
-// 才呼叫 writeConsentMarker，在 `<filesDir>/.irori-asn/consent/<憑證的 SHA-256 小寫十六進位>` 寫一個檔；Rust 端（consent.rs）收到憑證時
-// 核對並刪掉這個檔才算數。資料夾要和 Rust 的 app.data_dir／consent 一致：手機的 data_dir 是 filesDir 底下的 `.irori-asn`（datadir.rs 的 FALLBACK_NAME）。
-// 每次 ask 都有自己的世代編號（generation）：提示框的回呼與 API 29 以下的結果都帶著當時的編號，
-// 只有編號仍是目前這一筆時才會寫檔或回覆；被取代的舊提示框就算還在畫面上，也寫不出新憑證的檔。
-// 範圍：這道關只防網頁內容直接呼叫（不防 root 或原生層被改）。
-// 檔名由這裡自己算雜湊，不用網頁給的字串組路徑；沒有任何 @JavascriptInterface 方法會寫這個檔。
-// 掃 QR code 核對指紋（FingerprintScan）時多帶一段掃到的字（scanText）：同樣**只有在驗證通過的那一刻**，verified 先把它寫成
-// `<憑證的 SHA-256>.scan`（UTF-8、最多 200 字），再寫憑證檔；掃到的字不經過網頁，網頁只拿到 ok／cancel 等狀態字。
 object ViewerConfirm {
   const val REQ = 4711
-  private const val REQ_SPAN = 1000   // requestCode ＝ REQ ＋ (世代編號 % REQ_SPAN)，讓舊畫面的結果對得出是哪一筆
-  private const val STALE_MS = 130_000L   // 比網頁的 120 秒逾時長一點；回呼沒回來時不讓 pending 永遠卡住
+  private const val REQ_SPAN = 1000
+  private const val STALE_MS = 130_000L
   private var pending: String? = null
   private var pendingSince = 0L
   private var pendingChallenge: String? = null
   private var pendingGen = 0L
   private var genCounter = 0L
   private var pendingPrompt: BiometricPrompt? = null
-  private var pendingScan: String? = null
   private const val CONSENT_DIR = ".irori-asn/consent"
   private const val CHALLENGE_LEN = 64
 
@@ -43,20 +31,16 @@ object ViewerConfirm {
     pending = null
     pendingChallenge = null
     pendingGen = 0L
-    pendingScan = null
   }
 
   private fun cancelPrompt() {
     val p = pendingPrompt
     pendingPrompt = null
-    try { p?.cancelAuthentication() } catch (e: Exception) { /* 提示框已經不在了 */ }
+    try { p?.cancelAuthentication() } catch (e: Exception) { }
   }
 
-  /** challenge＝null：查看電腦終端前的確認（不寫任何檔）；有值：64 個小寫十六進位字元的憑證，驗證通過時寫憑證檔 */
-  fun ask(activity: MainActivity, callbackId: String, challenge: String? = null, scanText: String? = null) {
+  fun ask(activity: MainActivity, callbackId: String, challenge: String? = null) {
     if (challenge != null && !validChallenge(challenge)) { reply(activity, callbackId, "cancel"); return }
-    // 掃到的字只跟著憑證走；沒有憑證或太長就不跳框
-    if (scanText != null && (challenge == null || scanText.length > FingerprintScan.MAX_CHARS)) { reply(activity, callbackId, "cancel"); return }
     val old = pending
     if (old != null) {
       if (android.os.SystemClock.elapsedRealtime() - pendingSince <= STALE_MS) { reply(activity, callbackId, "cancel"); return }
@@ -64,10 +48,8 @@ object ViewerConfirm {
       pending = null
       pendingChallenge = null
       pendingGen = 0L
-      pendingScan = null
       reply(activity, old, "cancel")
     }
-    // 框上的字：查看終端是固定字；帶憑證的只用 Rust 發憑證時寫的說明檔（動作＋電腦名＋指紋），讀不到就不跳框
     val title = if (challenge == null) VIEW_TITLE else readDescription(activity, challenge)
     if (title == null) { reply(activity, callbackId, "cancel"); return }
     val km = activity.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
@@ -76,7 +58,6 @@ object ViewerConfirm {
     pending = callbackId
     pendingChallenge = challenge
     pendingGen = gen
-    pendingScan = scanText
     pendingSince = android.os.SystemClock.elapsedRealtime()
     try {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -120,15 +101,9 @@ object ViewerConfirm {
   private fun verified(activity: MainActivity, gen: Long) {
     if (pending == null || gen != pendingGen) return
     val ch = pendingChallenge
-    if (ch != null) {
-      val scan = pendingScan
-      // 先寫掃到的字、再寫憑證檔：憑證檔出現時，掃描檔一定已經在
-      if (scan != null && !writeScanData(activity, ch, scan)) { finish(activity, "cancel", gen); return }
-      if (!writeConsentMarker(activity, ch)) {
-        if (scan != null) removeScanData(activity, ch)
-        finish(activity, "cancel", gen)
-        return
-      }
+    if (ch != null && !writeConsentMarker(activity, ch)) {
+      finish(activity, "cancel", gen)
+      return
     }
     finish(activity, "ok", gen)
   }
@@ -166,26 +141,6 @@ object ViewerConfirm {
     }
   }
 
-  /** 掃描檔：`<雜湊>.scan`，內容是掃到的字。只有 verified 能叫；回有沒有寫成功 */
-  private fun writeScanData(activity: MainActivity, challenge: String, text: String): Boolean {
-    return try {
-      val dir = File(activity.filesDir, CONSENT_DIR)
-      if (!dir.isDirectory && !dir.mkdirs()) return false
-      val name = hashOf(challenge) + ".scan"
-      File(dir, name).writeText(text.take(FingerprintScan.MAX_CHARS), Charsets.UTF_8)
-      true
-    } catch (e: Exception) {
-      false
-    }
-  }
-
-  private fun removeScanData(activity: MainActivity, challenge: String) {
-    try {
-      File(File(activity.filesDir, CONSENT_DIR), hashOf(challenge) + ".scan").delete()
-    } catch (e: Exception) {
-    }
-  }
-
   private fun finish(activity: MainActivity, result: String, gen: Long) {
     if (gen != pendingGen) return
     val id = pending ?: return
@@ -193,7 +148,6 @@ object ViewerConfirm {
     pendingChallenge = null
     pendingGen = 0L
     pendingPrompt = null
-    pendingScan = null
     reply(activity, id, result)
   }
 

@@ -230,7 +230,7 @@ fn 守門_手機確認與忘記只有兩個命令能叫_橋_收發室不碰() {
     let code = &crate::settings::src_scan::prod_source(&rs);
     let owners = |pat: &str| -> Vec<String> { code.match_indices(pat).map(|(i, _)| owner_at(code, i)).collect() };
     let confirm = owners("live::confirm(");
-    assert!(!confirm.is_empty() && confirm.iter().all(|f| f == "android_known_scan_confirm"), "{confirm:?}");
+    assert!(confirm.is_empty(), "手機命令不自己記住，只走共用的確認：{confirm:?}");
     let passed = owners("known_ask::confirm_passed(");
     assert!(!passed.is_empty() && passed.iter().all(|f| f == "android_known_confirm"), "{passed:?}");
     let desk = std::fs::read_to_string(root.join("lib/view_backend.rs")).unwrap().replace("\r\n", "\n");
@@ -681,7 +681,7 @@ fn 守門_入口只有畫面的命令_橋_cli_手機都接不到() {
     let code = &crate::settings::src_scan::prod_source(&rs);
     for (i, _) in code.match_indices("device_id::") {
         let f = owner_at(code, i);
-        assert!(["android_known_list", "android_known_challenge", "android_known_answer", "android_known_token", "android_known_confirm", "android_known_forget", "android_known_restore", "android_known_rename", "android_known_scan_confirm"].contains(&f.as_str()), "不能從這裡碰設備金鑰：{f}");
+        assert!(["android_known_list", "android_known_challenge", "android_known_answer", "android_known_token", "android_known_confirm", "android_known_forget", "android_known_restore", "android_known_rename"].contains(&f.as_str()), "不能從這裡碰設備金鑰：{f}");
     }
     assert!(!code.contains("live::key"), "手機的命令不碰設備私鑰");
 }
