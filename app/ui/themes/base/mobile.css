@@ -352,7 +352,7 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 .m-body .photo-viewer .pv-next{right:8px}
 :root[data-skin="modern"] .m-body .photo-viewer .pv-nav{background:rgba(15,22,32,.55)}
 .m-body .photo-viewer.pv-multi .pv-body{padding-left:10px;padding-right:10px}
-.m-notice-go{margin:0;padding:var(--sp-2) 0}
+.m-notice-go{display:flex;justify-content:flex-end;gap:var(--sp-2);margin:0;padding:var(--sp-2) var(--sp-3) var(--sp-1)}
 .m-chat .spk{position:relative}
 .m-chat .spk::after{content:"";position:absolute;inset:-12px -10px}
 

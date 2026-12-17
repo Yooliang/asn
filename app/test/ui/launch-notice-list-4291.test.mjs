@@ -1,3 +1,5 @@
+import { withoutAsn } from '../../ui/lib/roster/roster.mjs'
+import { waitsChoice } from '../../ui/lib/notice/ask-box.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -25,7 +27,7 @@ function listPage({ friends = [], row = () => ({ status: 'ok' }) } = {}) {
   const went = []
   const notices = evaluate(
     cut('pages/list/core-roster.mjs', 'let goRosterNow =', '...confirmOf(id, keyless) } }'),
-    { reactive: V.reactive, computed: V.computed, ref: V.ref, createLaunchNotice, buildLocalNotices, LAUNCH_KIND, confirmOf, keyless: {}, unnumberedList: V.ref([]), nodeNames: V.ref({}), localDismiss: createLocalNoticeStore({ reactive: V.reactive }), noticeD: { st: { list: [] } } },
+    { reactive: V.reactive, computed: V.computed, ref: V.ref, friends: V.ref([]), withoutAsn, waitsChoice, createLaunchNotice, buildLocalNotices, LAUNCH_KIND, confirmOf, keyless: {}, unnumberedList: V.ref([]), nodeNames: V.ref({}), localDismiss: createLocalNoticeStore({ reactive: V.reactive }), noticeD: { st: { list: [] } } },
     '{ setLaunchGoRoster, launchUnseen, localNotices, localConfirm, dismissLocalNotice, askLocalNotice }')
   notices.setLaunchGoRoster(() => went.push('partners'))
 
