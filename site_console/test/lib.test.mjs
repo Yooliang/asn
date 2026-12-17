@@ -77,6 +77,8 @@ test('#3893 官網的整支彙總閘：演練已紅不重複算，只有閘自�
   assert.equal(settleAggregates([check('site-dryrun', 'cancel', 1, 'site-deploy'), gate])[1].state, 'cancel');
   assert.equal(settleAggregates([check('scope', 'pass', 0, 'site-deploy'), gate])[1].state, 'fail');
   assert.equal(jobInfo('site-deploy', 'site-gate').label, '官網上線前檢查（彙總）');
+  assert.deepEqual(jobInfo('site-deploy', 'scope'), { label: '判斷官網要不要演練', kind: 'site' });
+  assert.deepEqual(jobInfo('ASN Linux 建置', 'scope'), { label: '判斷要跑哪些', kind: 'build' });
 });
 
 test('階段：沒過 > 退回 > 衝突 > 在跑 > 排隊 > 等審 > 可以合併；草稿不會說可以合併', () => {

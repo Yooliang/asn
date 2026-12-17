@@ -39,6 +39,10 @@ const JOBS = {
   alert: ['主線失敗通知', 'rule'],
 };
 
+const WORKFLOW_JOBS = {
+  'site-deploy': { scope: ['判斷官網要不要演練', 'site'] },
+};
+
 const SHIP = /發版/;
 
 export function workflowInfo(workflow) {
@@ -60,7 +64,7 @@ export function splitShard(name) {
 export function jobInfo(workflow, name) {
   const { base, shard } = splitShard(name);
   const flow = workflowInfo(workflow);
-  const hit = JOBS[base];
+  const hit = WORKFLOW_JOBS[workflow]?.[base] ?? JOBS[base];
   const label = hit ? hit[0] : base;
   const kind = flow.kind === 'ship' ? 'ship' : hit ? hit[1] : flow.kind;
   return { label: shard ? `${label} ${shard}` : label, kind };
