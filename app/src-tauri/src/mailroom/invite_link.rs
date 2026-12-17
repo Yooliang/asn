@@ -13,8 +13,14 @@ impl InviteLink {
     }
 }
 
+pub const INVITE_PREFIXES: [&str; 4] = ["asn://invite/", "https://myasn.app/i/", "https://www.myasn.app/i/", "https://asnmessenger.web.app/i/"];
+
+fn after_prefix(u: &str) -> Option<&str> {
+    INVITE_PREFIXES.iter().find_map(|p| strip_prefix_ci(u, p))
+}
+
 pub fn malformed_note(raw: &str) -> String {
-    let code = ["asn://invite/", "https://myasn.app/i/", "https://www.myasn.app/i/", "https://asnmessenger.web.app/i/"].iter().find_map(|p| strip_prefix_ci(raw, p)).unwrap_or("").split(['?', '#', '/']).next().unwrap_or("");
+    let code = after_prefix(raw).unwrap_or("").split(['?', '#', '/']).next().unwrap_or("");
     let head: String = code.chars().take(4).collect();
     let bad = code.chars().filter(|c| !(c.is_ascii_alphanumeric() || *c == '_' || *c == '-')).count();
     format!("邀請連結的碼格式不對：長 {} 字、不合規字元 {bad} 個、開頭「{head}」（其餘不留）", code.chars().count())
@@ -23,17 +29,8 @@ pub fn malformed_note(raw: &str) -> String {
 const MALFORMED_MAX_CHARS: usize = 200;
 
 pub fn invite_link_from_url(url: &str) -> Option<InviteLink> {
-    let u = url.trim();
-    let rest = if let Some(r) = strip_prefix_ci(u, "asn://invite/") {
-        r
-    } else if let Some(r) = strip_prefix_ci(u, "https://myasn.app/i/")
-        .or_else(|| strip_prefix_ci(u, "https://www.myasn.app/i/"))
-        .or_else(|| strip_prefix_ci(u, "https://asnmessenger.web.app/i/"))
-    {
-        r
-    } else {
-        return None;
-    };
+    let u = url.trim_matches(|c: char| c.is_whitespace() || c == '\u{FEFF}');
+    let rest = after_prefix(u)?;
     let code = rest.split(['?', '#', '/']).next().unwrap_or("");
     if crate::relay::valid_invite_code(code) {
         return Some(InviteLink::Code(code.to_string()));
@@ -172,6 +169,27 @@ mod tests {
         assert_eq!(invite_link_from_url(&long).unwrap().payload().chars().count(), 200);
         let ctl = invite_link_from_url("asn://invite/ab\ncd\u{7}").unwrap();
         assert_eq!(ctl, InviteLink::Malformed("asn://invite/ab\u{FFFD}cd\u{FFFD}".to_string()));
+    }
+
+    #[test]
+    fn 共用案例_前綴與每一筆結果都和前端官網一致() {
+        let v: serde_json::Value = serde_json::from_str(include_str!("../../../../shared/test-vectors/invite-link.json")).unwrap();
+        let path = v["path"].as_str().unwrap();
+        let mut want = vec![v["scheme"].as_str().unwrap().to_string()];
+        want.extend(v["hosts"].as_array().unwrap().iter().map(|h| format!("https://{}{path}", h.as_str().unwrap())));
+        assert_eq!(INVITE_PREFIXES.iter().map(|p| p.to_string()).collect::<Vec<_>>(), want);
+        let cases = v["cases"].as_array().unwrap();
+        assert!(cases.len() > 20);
+        for c in cases {
+            let input = c["in"].as_str().unwrap();
+            let got = invite_link_from_url(input);
+            match c["kind"].as_str().unwrap() {
+                "code" => assert_eq!(got, Some(InviteLink::Code(c["code"].as_str().unwrap().to_string())), "{input}"),
+                "malformed" => assert!(matches!(got, Some(InviteLink::Malformed(_))), "{input} 應該是格式不對，卻是 {got:?}"),
+                "none" => assert!(got.is_none(), "{input} 不是邀請連結，卻是 {got:?}"),
+                k => panic!("案例種類不認得：{k}"),
+            }
+        }
     }
 
     #[test]

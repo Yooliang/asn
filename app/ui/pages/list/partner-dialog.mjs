@@ -7,8 +7,8 @@ import { MODEL_CATALOG, cliInstalled, defaultPartnerName, modelUiRow } from '../
 import { cwdChoices, hasCwd, localCwds, mergeCwdLists, withPickedCwd } from '../../lib/launch/launch-prefs.mjs'
 import { platformOf } from '../../lib/device/node-platform.mjs'
 import {
-  DISPLAY_MODE_SERVICE_NOTE, displayChoiceDisabled, launchDeviceRows, launchInTermService, localProfileEngine, launchDisableReason,
-  remoteModelRows, showDisplayModeChoice, foregroundOnlyProfile
+  launchDeviceRows, launchInTermService, localProfileEngine, launchDisableReason,
+  remoteModelRows, foregroundOnlyProfile
 } from '../../lib/partner/partner-launch-ui.mjs'
 import {
   launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice
@@ -33,7 +33,7 @@ import {
 export const launchToolRows = computed(() => MODEL_CATALOG.map(m => modelUiRow(m, cliTools.value[m.toolId ?? m.id])))
 export const partnerModels = computed(() => launchToolRows.value)
 export const dlgModels = computed(() => (partnerDlg.node && partnerDlg.node !== info.node ? remoteModelRows(remoteLaunchers.value[partnerDlg.node]) : partnerModels.value))
-export const partnerDlg = reactive({ open: false, node: '', deviceLabel: '', profile: 'claude', name: '', cwd: '', firstMessage: '', busy: false, error: '', modeLabel: '', display: 'foreground', step: 1, piModel: '', vendor: '', model: '', progress: null, friendId: '' })
+export const partnerDlg = reactive({ open: false, node: '', deviceLabel: '', profile: 'claude', name: '', cwd: '', firstMessage: '', busy: false, error: '', modeLabel: '', step: 1, piModel: '', vendor: '', model: '', progress: null, friendId: '' })
 export const partnerActions = computed(() => (partnerDlg.progress ? launchStage({ progress: partnerDlg.progress, canView: true }).actions : []))
 export const partnerFgOnly = computed(() => partnerDlg.node === info.node && foregroundOnlyProfile(partnerDlg.profile))
 export const dlgRow = computed(() => (partnerDlg.vendor && dlgVendors.value.find(m => m.id === partnerDlg.vendor)) || dlgModels.value.find(m => m.profileId === partnerDlg.profile))
@@ -104,9 +104,6 @@ watch(() => launchModel.value.show, () => { const kept = pickKeptWhenShown(launc
 export const dlgPiPick = computed(() => dlgAuto.value.run === 'pi' && piChoice.value.ok)
 export const partnerChips = computed(() => launchChips({ device: partnerDlg.deviceLabel, vendor: dlgRow.value?.label, model: dlgPiPick.value ? partnerDlg.piModel : launchModel.value.models?.find(m => m.id === partnerDlg.model)?.label, name: partnerDlg.name }))
 export const partnerCanRun = computed(() => dlgAuto.value.ok)
-export const partnerShowDisplay = computed(() => partnerDlg.node === info.node && showDisplayModeChoice(partnerDlg.profile))
-export const partnerDisplayDisabled = computed(() => partnerShowDisplay.value && displayChoiceDisabled(bridge.termServerActive))
-export const partnerDisplayNote = computed(() => (partnerDisplayDisabled.value ? DISPLAY_MODE_SERVICE_NOTE : ''))
 export const partnerInTermService = computed(() => launchInTermService({ local: partnerDlg.node === info.node, run: dlgAuto.value.run, termServerActive: bridge.termServerActive }))
 const launchCtx = computed(() => ({ hosts: caps.hostAgents, selfNode: info.node, partnerModels: partnerModels.value, remoteLaunchers: remoteLaunchers.value, remoteMachines: remoteMachines.value, friends: friends.value, asn: asnMap.value, cloudOnline: cloudOnline.value }))
 export const launchDeviceRowsList = computed(() => launchDeviceRows(friends.value, { hosts: caps.hostAgents, selfNode: info.node, nodeNames: nodeNames.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, removed: devPrefs.deviceRemoved, cloudOnline: cloudOnline.value }))
@@ -147,14 +144,10 @@ export function pickPartnerModel(m) {
   partnerDlg.piModel = ''
   partnerDlg.modeLabel = m.modeLabel
   partnerDlg.name = defaultPartnerName(friends.value, m.viaPiOnly ? m.id : m.profileId)
-  // pi 是互動式，只能前台；換回其他模型時還原成使用者上次的選擇
-  partnerDlg.display = foregroundOnlyProfile(m.profileId) ? 'foreground' : (launchPrefs.launchDisplay === 'background' ? 'background' : 'foreground')
 }
-// #351 三頁精靈（#2354 改名）：1. 設備 2. 廠牌（加型號）3. 設定（名字、工作資料夾、第一句話，本機視窗廠牌另有顯示方式）。「＋」進來預先選這台（不能開就不選）；
-// 帶 nodeKey 進來（某台設備的入口）預先選那台，但一樣從第 1 頁開始
 export function openPartnerDlg(nodeKey = '') {
   closeLaunchPicker()
-  if (!nodeKey || nodeKey === info.node) { void refreshCliTools(); void refreshCliStatus(false) }   // 開這台：順便重新偵測（剛裝好 AI 不用重開 ASN）、再查一次登入（卡片的「尚未登入」）；不等它，結果回來對話框自己更新
+  if (!nodeKey || nodeKey === info.node) { void refreshCliTools(); void refreshCliStatus(false) }
   partnerDlg.open = true
   partnerDlg.node = ''
   partnerDlg.deviceLabel = ''
@@ -167,15 +160,13 @@ export function openPartnerDlg(nodeKey = '') {
   const pre = [nodeKey, info.node].find(k => k && !launchDisableReasonFor(k))
   if (pre) pickPartnerDevice(pre)
 }
-// 第 1 頁選設備：第 2 頁的廠牌、運行與第 3 頁的資料夾都跟著這台重算
 export function pickPartnerDevice(nodeKey) {
-  if (launchDisableReasonFor(nodeKey) || nodeKey === partnerDlg.node) return   // 再點同一台：保留第 2、3 頁已選的
+  if (launchDisableReasonFor(nodeKey) || nodeKey === partnerDlg.node) return
   partnerDlg.node = nodeKey
-  partnerDlg.deviceLabel = deviceNameOf(nodeKey, { nodeNames: nodeNames.value, friends: friends.value }) || nodeKey   // 裝置名稱是空字串也退回節點代號
+  partnerDlg.deviceLabel = deviceNameOf(nodeKey, { nodeNames: nodeNames.value, friends: friends.value }) || nodeKey
   partnerDlg.error = ''
   partnerDlg.piModel = ''
-  if (nodeKey === info.node && PI_VIA_READY) void loadPiInfo()   // 經 pi 只能在這台開（遠端開 pi 帶模型還沒做）
-  partnerDlg.display = launchPrefs.launchDisplay === 'background' ? 'background' : 'foreground'
+  if (nodeKey === info.node && PI_VIA_READY) void loadPiInfo()
   const first = dlgVendors.value.find(m => !m.disabled)
   if (first) pickPartnerModel(first)
   partnerDlg.cwd = partnerCwdChoices.value[0] ?? ''

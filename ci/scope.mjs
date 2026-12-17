@@ -23,12 +23,11 @@ export const SHOTS_RULES = [
   [/^release\//, 'none'],
   [/^build\/(lib\/|dicebear-entry\.mjs$)/, 'all'],
   [/^build\//, 'none'],
-  [/^site_official\/public\/link\/config\.mjs$/, 'all'],
   [/^(supabase|docs|site_official|site_console|deploy|plugins|cloudflare|patches|archive)\//, 'none'],
   [/^(README|AGENTS|CLAUDE|SECURITY|THIRD_PARTY_NOTICES)\.md$|^LICENSE$/, 'none'],
 ]
 
-export const PREVIEW_RE = /^(site_demo\/|app\/ui\/|app\/test\/smoke\/|app\/test\/fake-relay\.mjs$|app\/package(-lock)?\.json$|release\/prep\.mjs$|build\/lib\/|build\/dicebear-entry\.mjs$|app\/src-tauri\/tests\/|site_official\/public\/link\/config\.mjs$|\.github\/workflows\/asn-ui-shots\.yml$|ci\/scope\.mjs$)/
+export const PREVIEW_RE = /^(site_demo\/|app\/ui\/|app\/test\/smoke\/|app\/test\/fake-relay\.mjs$|app\/package(-lock)?\.json$|release\/prep\.mjs$|build\/lib\/|build\/dicebear-entry\.mjs$|app\/src-tauri\/tests\/|shared\/backend-config\.mjs$|\.github\/workflows\/asn-ui-shots\.yml$|ci\/scope\.mjs$)/
 
 export const kindOf = file => {
   for (const [re, kind] of SHOTS_RULES) if (re.test(file)) return kind

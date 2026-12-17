@@ -110,7 +110,7 @@ test('追進度迴圈：後台回的代號一路帶到畫面更新，名單上�
 })
 
 test('名單上的開啟中暫時列：拿到代號就改講停在哪，連上或沒有代號就照舊', () => {
-  const pend = pendingFriend({ node: 'n9', device: '大機', name: '小乙', profileId: 'claude', mode: 'window', launchDisplay: 'foreground', t0: 1 })
+  const pend = pendingFriend({ node: 'n9', device: '大機', name: '小乙', profileId: 'claude', mode: 'window', t0: 1 })
   const tracks = [{ id: 'L1', pendingId: pend.id }]
   assert.equal(applyLaunchStuck([pend], tracks, []).at(0), pend)
   assert.equal(applyLaunchStuck([pend], tracks, [{ id: 'L1', status: 'taken' }]).at(0), pend)

@@ -69,7 +69,9 @@ test('邀請（群組）：只看得到加入後的訊息，不帶紀錄', async
   assert.match(t.flow.state.lead, /加入後的訊息/); assert.equal(t.flow.state.preview.length, 0)
   await t.flow.confirmInvite()
   assert.deepEqual(t.calls[0][1], { action: 'group_invite_create', body: { kind: 'room', room: 'g1' } })
-  assert.equal(t.flow.state.link.link, `https://myasn.app/i/${CODE}`, '後台沒回連結就自己組新網域')
+  assert.equal(t.flow.state.link.link, '', '後台沒回連結，前端不自己組')
+  assert.equal(t.flow.state.link.share, CODE); assert.equal(t.flow.state.link.shareWhat, '邀請碼')
+  await t.flow.copyLink(); assert.deepEqual(t.copied, [CODE])
 })
 
 test('邀請：複製失敗給提示；產生失敗顯示中文', async () => {

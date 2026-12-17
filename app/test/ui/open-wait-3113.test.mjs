@@ -8,7 +8,7 @@ import { OPEN_WAIT_MS, SLOW_OPEN_TEXT, openWaitQuery, openWaitView, pendingHando
 import { pendingFriend } from '../../ui/lib/partner/partner.mjs'
 
 const src = rel => fs.readFileSync(new URL(`../../ui/${rel}`, import.meta.url), 'utf8')
-const pend = pendingFriend({ node: 'n1', device: 'PC', name: '小皮', profileId: 'pi', mode: 'local', launchDisplay: 'foreground', t0: 1 })
+const pend = pendingFriend({ node: 'n1', device: 'PC', name: '小皮', profileId: 'pi', mode: 'local', t0: 1 })
 const proc = { id: 'n1/proc:42', node: 'n1', agent: 'codex · 小扣 #42（前景）', nick: 'codex · 小扣', entryKind: 'process', engine: 'codex' }
 const PANE = { id: '7', name: '小皮', since_ms: 1000 }
 const SENTENCE = '超過 1 分鐘還沒連上，可能停在登入或詢問畫面，請按「終端」處理。'

@@ -3,12 +3,10 @@ import { notify } from '../../lib/notice/notify.mjs'
 import { opLineNote, runFor } from '../../lib/mobile/mobile-ops.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
 import { authApi } from '../../lib/core/tauri.mjs'
-import { chatBarApi, launchApi, localTermApi, opsApi, partnerConsoleApi, partnerNoticeApi } from './ops-transport.mjs'
+import { chatBarApi, launchApi, localTermApi, opsApi, partnerNoticeApi } from './ops-transport.mjs'
 import { DISMISS_PENDING_KEY, applyLaunchStuck, dismissPending, resolvePending } from '../../lib/partner/partner.mjs'
 import { loadEnvNotice } from '../../lib/notice/env-notice.mjs'
-import {
-  BUDDY_CONSOLE_LABEL, CONSOLE_QUERY_TIMEOUT_MS, consoleReq, engineForProfile, withTimeout
-} from '../../lib/partner/partner-launch-ui.mjs'
+import { engineForProfile } from '../../lib/partner/partner-launch-ui.mjs'
 import { placeMenu, placeSubmenu, submenuNext } from '../../lib/roster/menu-place.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
@@ -18,12 +16,12 @@ import { dialogWatching } from '../../lib/launch/launch-stage.mjs'
 import { initialOpsCtx, sharedWhy } from '../../lib/partner/partner-ops.mjs'
 import { archiveResultText, runArchive, setForgetter } from '../../lib/partner/archive.mjs'
 import {
-  backgroundRestoreNoticeText, collectLaunchFailures, collectLaunchModelUsed, findInvisibleLaunchTimeouts,
+  collectLaunchFailures, collectLaunchModelUsed, findInvisibleLaunchTimeouts,
   launchFailedNoticeText, shouldActOnLaunchTimeout, termServiceTrustNoticeText
 } from '../../lib/partner/partner-launch-notify.mjs'
 import { canOfferModelSwitch, confirmText, copyManualCommand, createModelSwitcher, modelRecord, submitSwitch } from '../../lib/launch/model-switch.mjs'
 import {
-  WINDOW_LABEL, barSlots, consoleBlock, groupMenuItems, modelViaPartnerOp, partnerMenuItems
+  barSlots, groupMenuItems, modelViaPartnerOp, partnerMenuItems
 } from '../../lib/chat/actionbar.mjs'
 import { pinMenuItem } from '../../lib/chat/chat-pins.mjs'
 import { computed, nextTick, reactive, ref, watch } from './boot.mjs'
@@ -73,11 +71,8 @@ export async function refreshOpsCtx() {
   opsCtxAt = Date.now()
   const ctx = await loadOpsContext({ authStatus: () => authApi.status(), launchers: ids => launchApi.launchers(ids) })
   Object.assign(opsCtx, ctx)
-  if (ctx.signedIn === null || !ctx.loaded) opsCtxAt = 0   // 查詢失敗不要擋住下一次重查
+  if (ctx.signedIn === null || !ctx.loaded) opsCtxAt = 0
 }
-// 右鍵選單和對話上方大按鈕／「管理」用同一份項目與反灰規則（#539 第 7 點）：
-// 前台／後台（或 ACP 模式）與切換模型＝barSlots 的第 2、3 格；其餘＝partnerMenuItems（key 去掉 p: 前綴）。
-// 右鍵沒有大按鈕列，所以第 2 格不換成喚醒（wake:false），喚醒留在右鍵選單裡；對話頁的「管理」則拿掉喚醒（在第 2 格）
 export const buddyOpsCtx = computed(() => ({ ...opsCtx, friends: friends.value, asn: asnMap.value }))
 export const buddyOpItems = computed(() => partnerMenuItems(buddyMenuFriend.value, buddyOpsCtx.value).map(i => ({ ...i, key: i.key.slice(2) })))
 export const opDlg = reactive({ open: false, op: '', friend: null, item: null, taken: [] })
@@ -108,23 +103,21 @@ export const opRunner = createOpRunner({ api: opsApi, state: opRun, onRecord: e 
 export const opNoteOf = id => opLineNote(runFor(opRun.runs, id))
 export const onOpRun = opRunner.onRun(() => opDlg.friend)
 export function launchNewFromOp(e) { closeOpDlg(); openPartnerDlg(e?.node || '') }
-const buddyConsole = reactive({ state: 'none', visible: true, reason: '' })
 const modelSwitcher = createModelSwitcher({ transport: chatBarApi, log: m => console.info('[ASN]', m) })
 export const buddyModel = reactive({ show: false, state: 'none', reason: '', current: '', items: [], open: false, st: null })
 function resetBuddyModel() { Object.assign(buddyModel, { show: false, state: 'none', reason: '', current: '', items: [], open: false, st: null }) }
 export const buddySlots = computed(() => {
   const c = buddyMenuFriend.value
   if (!c || !buddyOpItems.value.length) return null
-  const s = barSlots(c, { selfNode: info.node, api: true, wake: false, console: buddyConsole, ops: buddyOpsCtx.value, modelQuery: buddyModel.show ? buddyModel : null })
-  // 右鍵的字固定不隨狀態改（「背景／前台切換」）；ACP 工作者和大按鈕一樣寫「ACP 模式」
-  return { window: { ...s[1], label: s[1].label === WINDOW_LABEL.acp ? WINDOW_LABEL.acp : BUDDY_CONSOLE_LABEL }, model: s[2] }
+  const s = barSlots(c, { selfNode: info.node, api: true, ops: buddyOpsCtx.value, modelQuery: buddyModel.show ? buddyModel : null })
+  return { model: s[2] }
 })
-export const buddyModelOp = computed(() => modelViaPartnerOp(buddyMenuFriend.value))   // ACP 工作者、pi 視窗：切換模型開對話框（ACP 輸入代號、pi 向 pi 查清單），不用子選單
+export const buddyModelOp = computed(() => modelViaPartnerOp(buddyMenuFriend.value))
 export const buddySubEnabled = computed(() => Boolean(buddySlots.value?.model.ok) && !buddyModelOp.value && buddyModel.items.length > 0)
 let buddySubTimer = null
-watch([() => buddyOpItems.value.length, () => buddyConsole.state, () => buddyModel.show], () => { if (buddyMenu.value) void placeBuddyMenu() })
+watch([() => buddyOpItems.value.length, () => buddyModel.show], () => { if (buddyMenu.value) void placeBuddyMenu() })
 async function placeBuddySub() {
-  Object.assign(buddySubPos, { x: 0, y: 0, ready: false })   // 先放回左上角再量：上一次的位置會把「靠右的剩餘寬度」壓窄，量到的寬度就不準
+  Object.assign(buddySubPos, { x: 0, y: 0, ready: false })
   await nextTick()
   const a = buddyModelBtn.value?.getBoundingClientRect()
   const r = buddySubEl.value?.getBoundingClientRect()
@@ -142,9 +135,8 @@ export function subEvent(ev, delay = 0) {
   if (delay) buddySubTimer = setTimeout(run, delay)
   else run()
 }
-// 右鍵選單的說明小字：同一個原因影響多個項目只在最上方寫一次（notes），各項目只留自己獨有的原因（why）
 export const buddyMenuView = computed(() => sharedWhy([
-  ...(buddySlots.value ? [{ key: 'console', ok: buddySlots.value.window.ok, reason: buddySlots.value.window.reason }, { key: 'model', ok: buddySlots.value.model.ok, reason: buddySlots.value.model.reason }] : []),
+  ...(buddySlots.value ? [{ key: 'model', ok: buddySlots.value.model.ok, reason: buddySlots.value.model.reason }] : []),
   ...buddyOpItems.value,
 ]))
 export const buddyModelItem = computed(() => ({ key: 'model', label: '切換模型', ok: Boolean(buddySlots.value?.model.ok), reason: buddySlots.value?.model.reason ?? '' }))
@@ -154,8 +146,7 @@ export const buddyModelWhy = computed(() => buddySlots.value?.model.reason ?? ''
 export const modelDlg = reactive({ open: false, name: '', friendId: '', target: null, current: '', busy: false, error: '', manual: '', done: '', copied: false, st: null })
 export const modelDlgText = computed(() => confirmText(modelDlg.name, modelDlg.current, modelDlg.target?.label ?? '', { ownWindow: Boolean(modelDlg.st?.raw?.ownWindow), viaPlugin: Boolean(modelDlg.st?.raw?.viaPlugin) }))
 export function closeModelDlg() { closeUnlessBusy(modelDlg) }
-const buddyConsoleState = () => buddyConsole.state
-export function closeBuddyMenu() { clearTimeout(buddySubTimer); buddyMenu.value = ''; buddyMenuFriend.value = null; buddyConsole.state = 'none'; resetBuddyModel() }
+export function closeBuddyMenu() { clearTimeout(buddySubTimer); buddyMenu.value = ''; buddyMenuFriend.value = null; resetBuddyModel() }
 async function loadBuddyModel(c) {
   buddyModel.state = 'checking'
   const st = await modelSwitcher.query(c.partnerId)
@@ -212,39 +203,13 @@ export async function openBuddyMenu(c, e) {
   buddyMenu.value = c.id
   void refreshOpsCtx()
   void placeBuddyMenu()
-  buddyConsole.visible = true
   const eng = c.engine || engineForProfile(c.launchProfile || 'claude')
   resetBuddyModel()
   buddyModel.show = canOfferModelSwitch(c, { selfNode: info.node, engine: eng })
   if (buddyModel.show) void loadBuddyModel(c)
-  const why = consoleBlock(c, info.node)
-  if (why) { buddyConsole.state = 'none'; buddyConsole.reason = why; return }   // 查之前就知道不能用：把原因寫在項目下面
-  buddyConsole.state = 'checking'
-  buddyConsole.reason = ''
-  const q = await withTimeout(partnerConsoleApi?.partnerConsoleQuery(consoleReq(c, eng)), CONSOLE_QUERY_TIMEOUT_MS)
-  if (buddyMenuFriend.value?.id !== c.id) return
-  if (q?.can_toggle ?? q?.canToggle) {
-    buddyConsole.state = 'toggle'
-    buddyConsole.visible = Boolean(q.visible)
-  } else {
-    buddyConsole.state = 'none'
-    buddyConsole.reason = String(q?.reason || '')
-  }
 }
 const listRowPress = createRowPress({ onLong: (t, at) => (t.room ? openRoomMenu(t.room, at) : openBuddyMenu(t.friend, at)) })
 export const listRowPressOf = t => rowPressBind(listRowPress, t)
-export async function toggleBuddyConsole() {
-  const c = buddyMenuFriend.value
-  if (!c || buddyConsole.state !== 'toggle') return
-  if (!buddySlots.value?.window.ok) return
-  const eng = c.engine || engineForProfile(c.launchProfile || 'claude')
-  const nextVis = !buddyConsole.visible
-  try {
-    const r = await partnerConsoleApi?.partnerConsoleSet({ ...consoleReq(c, eng), visible: nextVis })
-    if (r?.ok) buddyConsole.visible = Boolean(r.visible)
-  } catch (e) { console.info('[ASN] 主控台切換', e.message) }
-  closeBuddyMenu()
-}
 async function pollLaunchResults() {
   if (launchTrack.value.length) {
     try {
@@ -274,16 +239,9 @@ async function pollLaunchResults() {
     void (async () => {
       let watching = false
       try { watching = (await partnerNoticeApi?.partnerNoticesActive()) === true } catch {}
-      let alerts = []
-      if (watching) { try { alerts = await partnerNoticeApi?.partnerNotices() ?? [] } catch {} }
-      if (!shouldActOnLaunchTimeout({ watching, alerts, name: p.agent, inTermService: p.launchInTermService, launchDisplay: p.launchDisplay })) { console.info('[ASN] 啟動逾時但後端沒看到信任框，不通知', p.agent); return }
-      if (!watching) console.info('[ASN] 讀畫面這次沒在跑，照舊通知', p.agent)
-      if (p.launchInTermService === true && p.launchDisplay !== 'background') { showLaunchNotice(termServiceTrustNoticeText(p.agent, p.launchProfile)); return }
-      const eng = engineForProfile(p.launchProfile || 'claude')
-      let r = null
-      try { r = await partnerConsoleApi?.partnerConsoleSet({ engine: eng, name: p.agent, launching: true, visible: true }) } catch (e) { r = { reason: e?.message ?? e } }
-      console.info(r?.ok ? '[ASN] 背景啟動卡在「信任此資料夾」，已改為前台顯示' : '[ASN] 背景啟動卡在「信任此資料夾」，沒能改為前台顯示', String(r?.reason ?? ''))
-      showLaunchNotice(backgroundRestoreNoticeText(p.agent, r?.ok === true, p.launchProfile))
+      if (!shouldActOnLaunchTimeout({ watching })) { console.info('[ASN] 啟動逾時但讀畫面在跑，交給它提醒', p.agent); return }
+      console.info('[ASN] 讀畫面這次沒在跑，照舊通知', p.agent)
+      showLaunchNotice(termServiceTrustNoticeText(p.agent, p.launchProfile))
     })().catch(() => {})
   }
   launchPending.value = still

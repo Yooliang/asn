@@ -35,24 +35,26 @@ test('更多：離線有喚醒、在線沒有', () => {
   assert.equal(keys(off)[0], 'p:resume')
   assert.ok(off.find(i => i.key === 'p:resume').ok, '離線的 Claude 視窗喚醒可按')
   assert.ok(!keys(build(F('H', '小文'))).includes('p:resume'))
-  assert.ok(!keys(build(F('H', '小文'))).includes('p:console'), '前台／後台不在管理那段（手機也不列）')
+  assert.ok(!keys(build(F('H', '小文'))).includes('p:console'), '管理那段沒有主控台項目')
 })
 
-test('更多：電腦獨有的項目都在分隔線之後（通話、前台／後台、子代理、工作項目；納入管理 #1557 搬到工作管理員）', () => {
+test('更多：電腦獨有的項目都在分隔線之後（通話、子代理、工作項目；納入管理 #1557 搬到工作管理員）', () => {
   const items = build(F('H', '小文'))
   const at = items.findIndex(i => i.sep)
   assert.ok(at > 0, '有分隔線')
-  assert.deepEqual(keys(items).slice(at), ['call', 'window', 'subs', 'tasks'])
+  assert.deepEqual(keys(items).slice(at), ['call', 'subs', 'tasks'])
   assert.ok(!keys(items).includes('p:adopt'))
   assert.ok(items.slice(0, at).every(i => !['call', 'window', 'subs', 'tasks', 'p:adopt'].includes(i.key)), '分隔線之前沒有電腦獨有的')
   assert.equal(items.filter(i => i.sep).length, 1)
 })
 
-test('更多：有「終端」鈕時不再列前台／後台；離線時（第 2 格是喚醒）也不列', () => {
+test('#4973 更多：沒有前台／後台，也沒有第二顆「終端」', () => {
   const f = F('H', '小文')
-  const withTerm = build(f, { term: true })
-  assert.ok(!keys(withTerm).includes('window'))
-  assert.ok(!keys(build(F('H', '小離', { status: 'offline' }))).includes('window'))
+  for (const extra of [{}, { term: true }]) {
+    const items = build(f, extra)
+    assert.ok(!keys(items).includes('window'))
+    assert.ok(!items.some(i => /前台|後台|終端/.test(i.label)), items.map(i => i.label).join())
+  }
 })
 
 test('更多：群組只有群組那三項，不分隔、沒有通話等電腦項目', () => {
