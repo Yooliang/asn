@@ -50,3 +50,15 @@ test('#2378 resolveIfDrained：來源清單空且佇列也空，才標 resolved'
   assert.equal(alertOf(e).alerts['post-failed'].status, 'resolved')
   assert.ok(!e.fsMap.has(path.join(path.dirname(STATE), 'alert.json.lock')))
 })
+
+test('#2378 拿不到鎖先短暫重試：對方寫完放鎖後這筆告警要寫得進去，不丟掉', () => {
+  const e = env({ alive: [4242] })
+  const other = { ...e.deps, pid: 9999 }
+  e.fsMap.set(LOCK, '4242\n' + String(Date.parse('2026-11-21T10:00:00Z')))
+  let waits = 0
+  other.waitMs = () => { waits++; e.fsMap.delete(LOCK) }
+  makeAlerts(opts, other).raise('daemon-dead', 'not-running', '重試後寫入的告警')
+  assert.ok(waits >= 1, '拿不到鎖要先等一下再重試，不能直接丟掉')
+  assert.equal(alertOf(e).alerts['daemon-dead'].status, 'active')
+  assert.ok(!e.fsMap.has(LOCK), '寫完要還鎖')
+})
