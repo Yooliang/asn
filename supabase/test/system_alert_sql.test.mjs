@@ -22,7 +22,7 @@ const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261129200000_system_alert.sql'
 const MIG2 = '20261212140000_node_kind_sender_alert.sql'
 const MIG3 = '20261212160000_node_kind_only.sql'
-const MIG4 = '20261218010000_patrol_failed_alert.sql'   // 最新版 alert_sentence 登記表（12 種，含 patrol_failed）
+const MIG4 = '20261218010000_patrol_failed_alert.sql'
 const DOC = new URL('../../docs/通知種類.md', import.meta.url)
 const DOWN = new URL('../rollback/20261129200000_system_alert_down.sql', import.meta.url)
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')

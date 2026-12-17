@@ -1,25 +1,8 @@
-//! 自動發佈系統告警的代寄（#2440）。
-//!
-//! 發版機器上的自動發佈常駐程式與巡檢出事時，只把事情寫進告警檔（`alert.json`，格式見 release/auto_publish.mjs）。
-//! 這裡每隔一段時間讀那個檔，把「還沒恢復、還沒通知過」的告警用節點金鑰呼叫後台 `system_alert` 動作，寫進設定好的群組。
-//! 句子、前綴、設備名、時間、限流都由後台決定，這裡只給群組、種類代碼，以及訊號、程式、短細節。
-//!
-//! 規則：
-//! - 沒設群組（`bridge.json` 的 `sys_alert_room` 空白或格式不對）就完全不讀告警檔、不寄、不記 log（這台沒打算用）。
-//! - 只讀告警檔裡的 `status`、`firstAt`、`reason`（物件的鍵當類別）。`reason` 只用來認停機訊號，不當去重依據；`message`、`ref`、`refs` 不讀、不寄、不進 log。
-//! - 告警檔的類別（連字號）轉後台代碼（底線）只走 [`CODE_TABLE`] 這張固定的 12 列對照表，不在表上的不寄、只記 log（不記原文）。
-//! - 一件事＝類別＋`firstAt`（告警檔在原因變了或恢復後再發生時會換新的 `firstAt`）；同一件事只寄一則，狀態存工作資料夾的 `sys-alert-sent.json`（走 `settings::atomic::write`），
-//!   重開 ASN 不重寄。已恢復的告警不補寄，只寫 log（登記表只有問題句，把已經好了的事貼出去，群組會以為它現在是壞的）。
-//! - 失敗：暫時性（連線、5xx、404、408、425）照 1 分、5 分、15 分、1 小時退避，之後每小時一次，從第一次嘗試起超過 24 小時放棄；
-//!   429 等到下一個整點；403、unknown_code、bad_* 這類不重試。放棄與不重試的都記 log 並讓主畫面橫幅出現。
-//!   本機另外限速：任何一小時最多送 6 則。
 use super::*;
 use crate::bridge::roster_health::SysAlertHealth;
 use crate::key_tables::{AlertKeyMap, AlertKeySet};
 use std::path::Path;
 
-/// 告警檔的類別 → 後台登記的種類代碼。固定 12 列，**不用字串取代**：不在表上的一律不寄。
-/// 要和 `docs/通知種類.md` 表三、`release/auto_publish.mjs` 的 `ALERT_CAUSES` 逐項相同（守門測試比對）
 pub const CODE_TABLE: [(&str, &str); 12] = [
     ("post-failed", "post_failed"),
     ("already-running", "already_running"),
@@ -35,16 +18,11 @@ pub const CODE_TABLE: [(&str, &str); 12] = [
     ("patrol-failed", "patrol_failed"),
 ];
 
-/// 告警來源的程式檔名（電腦版自己填，不讀檔）
 pub const PROGRAM: &str = "auto_publish.mjs";
-/// `daemon_stopped` 才帶的訊號，值只能是這四個（見 release/auto_publish_alive.mjs）
 const SIGNALS: [&str; 4] = ["SIGINT", "SIGTERM", "SIGBREAK", "SIGHUP"];
-/// 去重狀態檔（橋工作資料夾）
 pub const SENT_FILE: &str = "sys-alert-sent.json";
 const STORE_VERSION: u64 = 1;
-/// 告警檔最大（超過不讀）
 const FILE_MAX: u64 = 256 * 1024;
-/// 最多每隔這麼久讀一次告警檔
 const READ_GAP_MS: u64 = 30_000;
 const HOUR_MS: u64 = 3_600_000;
 const DAY_MS: u64 = 24 * HOUR_MS;
@@ -283,7 +261,6 @@ impl Core {
         }
     }
 
-    /// 清理：不在告警檔、超過 7 天的紀錄移除（類別只有 12 種，筆數不會超過 12）
     fn sa_prune(&mut self, now: u64) {
         let before = self.sys_alert.items.len();
         self.sys_alert.items.retain(|_, i| now.saturating_sub(i.first_ms) < KEEP_MS);
