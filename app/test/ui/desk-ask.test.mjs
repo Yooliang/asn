@@ -370,7 +370,7 @@ const read = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'ut
 test('守門：電腦兩頁有接畫面（對話框蓋著）與登入狀態', () => {
   const list = read('pages/list/list.js'), merged = read('pages/list/use-desk-ask.mjs'), chat = read('pages/chat/chat.js')
   assert.match(list, /useDeskAsk\(\{[^}]*signedIn: \(\) => reloginBar\.signedIn/)
-  assert.match(merged, /signedIn, screen: windowScreen\(pageScreen, windowApi\.mainVisible\)/)
+  assert.match(merged, /const screen = windowScreen\(pageScreen, windowApi\.mainVisible\)/)
   assert.match(chat, /const paneScreen = windowScreen\(pageScreen, \(\) => windowApi\.chatVisible\(id\)\)/)
   assert.match(chat, /signedIn: \(\) => snap\.value\?\.signedIn === true, screen: paneScreen/)
   assert.match(read('pages/list/core-roster.mjs'), /emit\('asn:state', \{[^\n]*signedIn: reloginBar\.signedIn/, '分開的對話視窗拿得到登入狀態')
@@ -380,7 +380,7 @@ test('守門：電腦兩頁有接畫面（對話框蓋著）與登入狀態', ()
   assert.match(merged, /say, hub,/)
   assert.match(chat, /say: barRecord, hub: eventHub/, '分開視窗聽得到門鈴')
   for (const [page, html] of [['list', read('pages/list/list.html')], ['chat', read('pages/chat/chat.html')]]) {
-    assert.match(html, /<template #msgs-tail><asn-ask-box [^>]*:box="askBox" :body="askBody" @open="openAskTerm">/, `${page} 接上框`)
+    assert.match(html, /<chat-pane [^]*?:ask-box="[^"]*askBox[^"]*" :ask-body="[^"]*askBody[^"]*" @ask-open="openAskTerm"/, `${page} 接上框`)
     assert.ok(html.includes('href="../../parts/ask-box.css"'), `${page} 載入框的樣式`)
   }
 })

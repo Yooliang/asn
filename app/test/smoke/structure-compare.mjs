@@ -100,7 +100,7 @@ export const STRUCTURE_JS = `
       cur: tabBtns.find(b => b.classList.contains('on'))?.querySelector('span')?.textContent.trim() ?? '',
     };
     if (page === 'swipe') {
-      const pager = document.querySelector('.m-pager, .nsw-pager');
+      const pager = document.querySelector('.nsw-pager');
       const pages = pager ? [...pager.querySelectorAll(':scope > section')].map(el => el.getAttribute('aria-label') || '') : [];
       return { swipe: { pages, pager: pager && pager.classList.contains('dragging') ? '拖動中' : '沒拖動' } };
     }

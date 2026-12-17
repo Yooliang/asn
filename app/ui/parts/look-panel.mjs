@@ -1,7 +1,7 @@
 import { BUBBLES, DP_MODES, MODES, TOOLBARS, TOOLBAR_LABEL, hasSideCol, msgLayout, normalizeMode, sideOf } from '../lib/roster/merge.mjs'
 import { SKINS, SKIN_LABEL } from '../lib/settings/skin.mjs'
 import { FRAMES, FRAME_LABEL, isNativeFrame } from '../lib/settings/prefs.mjs'
-import { DEFAULT_DIMS, DIMS, groupOptions, groupOrderRows, moveGroupOrder } from '../lib/roster/dims.mjs'
+import { DEFAULT_DIMS, GROUP_DIMS, NO_DIM, TAB_DIMS, groupOptions, groupOrderRows, moveGroupOrder, shownGroupDim } from '../lib/roster/dims.mjs'
 import { lookShows } from '../lib/settings/settings-cats.mjs'
 import { settingNeeds } from '../lib/settings/setting-needs.mjs'
 import { useStack } from './layout.mjs'
@@ -21,9 +21,11 @@ const LOOK_ALL = [
   { key: 'groupDim', label: '分組依' },
 ]
 
+export const LOOK_EVERYWHERE = Object.freeze(['skin', 'groupDim'])
+
 export function lookItems(caps, custom) {
   return LOOK_ALL
-    .filter(i => i.key === 'skin' || (custom === true && settingNeeds(i.key).every(n => caps?.[n] === true)))
+    .filter(i => LOOK_EVERYWHERE.includes(i.key) || (custom === true && settingNeeds(i.key).every(n => caps?.[n] === true)))
     .map(i => ({ key: i.key, label: i.label, token: i.key }))
 }
 
@@ -44,7 +46,7 @@ const OPTIONS = {
   dpMode: () => DP_MODES.map(v => ({ value: v, label: LOOK_SHORT.dpMode[v] })),
   toolbar: () => TOOLBARS.map(v => ({ value: v, label: TOOLBAR_LABEL[v] })),
   bubble: () => BUBBLES.map(v => ({ value: v, label: LOOK_SHORT.bubble[v] })),
-  tabDim: () => DIMS.map(d => ({ value: d.key, label: dimLabel(d) })),
+  tabDim: () => TAB_DIMS.map(d => ({ value: d.key, label: dimLabel(d) })),
 }
 
 export const AsnSkinPicker = {
@@ -87,7 +89,7 @@ export const LOOK_HELP = Object.freeze({
   toolbar: '對話裡那排工具鈕放在輸入框的上方或下方。預設：輸入框上方。',
   bubble: '訊息文字的底色。透明＝原樣（預設）；色彩＝每則訊息一個泡泡、雙方同一色；自動＝對方一色、自己一色。',
   tabDim: '名單切成幾頁，頁籤在名單左邊一列。',
-  groupDim: '頁內再分幾段，標題顯示段名與人數。',
+  groupDim: '名單分成幾段，標題顯示段名與人數。',
 })
 export const LOOK_GROUP_NOT_TAB = '不能與分頁依相同。'
 export const LOOK_USED_BY_TAB = '已用在分頁依'
@@ -96,6 +98,7 @@ export const LOOK_RESET = '還原預設'
 export const LOOK_GROUP_ORDER = '組的先後'
 export const LOOK_GROUP_ORDER_HELP = '名單裡各組的排列順序，用上下鈕調整，這台自己的設定。沒列到的組接在後面；未讀與已封存固定位置，不在這裡排。'
 export const LOOK_GROUP_ORDER_DEVICE = '分組依設備時，組的先後照設備順序，在設備頁調整。'
+export const LOOK_GROUP_ORDER_NONE = '不分組時沒有組可以排。'
 
 const PREVIEW_OF = { win: ['frame', 'mode'], chat: ['dpMode', 'bubble'] }
 const PREVIEW_LABEL = { win: '視窗預覽', chat: '頭像與文字預覽' }
@@ -162,9 +165,12 @@ export const AsnLookPanel = {
     const { computed } = globalThis.Vue
     const hasSkin = computed(() => props.items.some(i => i.key === 'skin'))
     const shown = computed(() => props.items.filter(i => i.key !== 'skin' && lookShows(props.skin, i.key, props.layout === 'stack')))
+    const narrow = computed(() => props.layout === 'stack')
+    const groupDim = computed(() => shownGroupDim({ ...props.values, narrow: narrow.value, skin: props.skin }))
+    const valueOf = key => (key === 'groupDim' ? groupDim.value : props.values[key])
     const groupChoices = () => {
-      const free = groupOptions(props.values.tabDim, props.skin).map(d => d.key)
-      return DIMS.map(d => ({ value: d.key, label: dimLabel(d), disabled: !free.includes(d.key), title: free.includes(d.key) ? '' : LOOK_USED_BY_TAB }))
+      const free = (narrow.value ? GROUP_DIMS : groupOptions(props.values.tabDim, props.skin)).map(d => d.key)
+      return GROUP_DIMS.map(d => ({ value: d.key, label: dimLabel(d), disabled: !free.includes(d.key), title: free.includes(d.key) ? '' : LOOK_USED_BY_TAB }))
     }
     const optionsOf = key => (key === 'groupDim' ? groupChoices() : OPTIONS[key]())
     const SECTIONS = [['名單', ['tabDim', 'groupDim']], ['視窗', ['frame', 'mode'], 'win'], ['對話框設定', ['dpMode', 'toolbar', 'bubble'], 'chat']]
@@ -173,11 +179,12 @@ export const AsnLookPanel = {
       const items = shown.value.filter(i => keys.includes(i.key))
       return { title, items, roster: !kind, preview: previewOf(kind, items) }
     }).filter(x => x.items.length))
-    const helpOf = key => (key === 'groupDim' && lookShows(props.skin, 'tabDim') ? LOOK_HELP.groupDim + LOOK_GROUP_NOT_TAB : LOOK_HELP[key])
-    const resetRoster = items => { items.forEach(o => emit('pick', { key: o.key, value: DEFAULT_DIMS[o.key] })); emit('pick', { key: 'groupOrder', value: [] }) }
-    const orderRows = computed(() => groupOrderRows(props.values.groupDim, props.values.groupOrder))
-    const moveOrder = (key, dir) => emit('pick', { key: 'groupOrder', value: moveGroupOrder(props.values.groupDim, props.values.groupOrder, key, dir) })
-    return { hasSkin, shown, sections, optionsOf, helpOf, resetRoster, orderRows, moveOrder, LOOK_OWN_DEVICE, LOOK_RESET, LOOK_GROUP_ORDER, LOOK_GROUP_ORDER_HELP, LOOK_GROUP_ORDER_DEVICE }
+    const helpOf = key => (key === 'groupDim' && lookShows(props.skin, 'tabDim', narrow.value) ? LOOK_HELP.groupDim + LOOK_GROUP_NOT_TAB : LOOK_HELP[key])
+    const resetRoster = items => { items.forEach(o => emit('pick', { key: o.key, value: o.key === 'groupDim' ? '' : DEFAULT_DIMS[o.key] })); emit('pick', { key: 'groupOrder', value: [] }) }
+    const orderRows = computed(() => groupOrderRows(groupDim.value, props.values.groupOrder))
+    const orderNote = computed(() => (groupDim.value === NO_DIM ? LOOK_GROUP_ORDER_NONE : LOOK_GROUP_ORDER_DEVICE))
+    const moveOrder = (key, dir) => emit('pick', { key: 'groupOrder', value: moveGroupOrder(groupDim.value, props.values.groupOrder, key, dir) })
+    return { hasSkin, shown, sections, optionsOf, valueOf, helpOf, resetRoster, orderRows, orderNote, moveOrder, LOOK_OWN_DEVICE, LOOK_RESET, LOOK_GROUP_ORDER, LOOK_GROUP_ORDER_HELP }
   },
   template: `<asn-skin-picker v-if="hasSkin" :skin="skin" :layout="layout" @pick="k => $emit('skin', k)"></asn-skin-picker>
   <section v-for="sec in sections" :key="sec.title" class="asn-look-sec is-split">
@@ -187,7 +194,7 @@ export const AsnLookPanel = {
     </div>
     <div v-for="o in sec.items" :key="o.key" class="asn-look-opt is-split" :style="'--look-chars:' + o.label.length"><span class="asn-look-opt-lab">{{ o.label }}</span>
       <asn-help :text="helpOf(o.key)" :label="o.label + '說明'"></asn-help>
-      <asn-segmented :options="optionsOf(o.key)" :value="values[o.key]" :label="o.label" @pick="v => $emit('pick', { key: o.key, value: v })"></asn-segmented>
+      <asn-segmented :options="optionsOf(o.key)" :value="valueOf(o.key)" :label="o.label" @pick="v => $emit('pick', { key: o.key, value: v })"></asn-segmented>
     </div>
     <div v-if="sec.preview" class="asn-look-prev"><span class="asn-look-opt-lab">預覽</span>
       <asn-look-preview :kind="sec.preview" :values="values"></asn-look-preview>
@@ -199,7 +206,7 @@ export const AsnLookPanel = {
           <asn-button :disabled="i === 0" :title="i === 0 ? '已經在最上面' : '往上移'" :aria-label="r.label + '往上移'" @click="moveOrder(r.key, -1)">↑</asn-button>
           <asn-button :disabled="i === orderRows.length - 1" :title="i === orderRows.length - 1 ? '已經在最下面' : '往下移'" :aria-label="r.label + '往下移'" @click="moveOrder(r.key, 1)">↓</asn-button>
         </div>
-        <asn-note v-if="!orderRows.length">{{ LOOK_GROUP_ORDER_DEVICE }}</asn-note>
+        <asn-note v-if="!orderRows.length">{{ orderNote }}</asn-note>
       </div>
     </div>
     <div v-if="sec.roster" class="asn-look-reset"><asn-button @click="resetRoster(sec.items)">{{ LOOK_RESET }}</asn-button></div>

@@ -47,7 +47,7 @@ test('冒煙截圖前等滑頁停下來：沒有 pager 直接過；動畫跑完�
 
 test('#4306 清單頁窄版的 .nsw-pager 也要等停下來才截圖（減少動態時沒有轉場，靠 0.5 秒逾時保險才拿掉 moving）', async () => {
   const { pagerSettleSource, PAGER_SELECTOR } = await import('../smoke/smoke-lib.mjs')
-  assert.deepEqual(PAGER_SELECTOR.split(',').map(s => s.trim()).sort(), ['.m-pager', '.nsw-pager'])
+  assert.deepEqual(PAGER_SELECTOR.split(',').map(s => s.trim()).sort(), ['.nsw-pager'])
   const css = rd('parts/style-shell.css')
   assert.match(css, /\.shell\.narrow-frame \.nsw-pager\.dragging,\.shell\.narrow-frame \.nsw-pager\.moving\{will-change:transform\}/, '清單頁的滑頁一樣用 will-change 標示轉場中')
   const g = globalThis

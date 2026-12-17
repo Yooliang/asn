@@ -39,6 +39,7 @@ export const TEXT = {
   reacceptConfirm: label => `重新認${nameOf(label)}？按下去會清掉記住的指紋，它下次連上來會當成第一次，並再通知你。只有你剛重灌或換掉它時才按；如果你沒動過它，不要按。`,
   blockedTag: '已擋下',
   listUnreadable: '暫時讀不到這台認得的電腦，請重試。',
+  forgetFailed: label => `忘記${nameOf(label)}沒有成功，請稍後再試。`,
   firstSeen: t => `第一次見到：${t}`,
   fingerprint: '指紋',
   ownFp: fp => `這台電腦的指紋：${groupFp(fp)}`,

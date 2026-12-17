@@ -6,7 +6,7 @@ export const rswitchProbeSource = ({ mode, mail }) => `(async () => {
   ${VIS_OFFSET_JS}
   const mode = ${JSON.stringify(mode)}, mail = ${JSON.stringify(mail)};
   // #2698：電腦與手機同一個帳號卡元件、同一份標記（結果句 .dv-devres 緊接在被按那一列 .asn-acct-dev 後面）；卡片頂端沒有「使用中」標籤了
-  const S = { card: '.dv-my .asn-acct', mail: '.asn-acct-mail', row: '.asn-acct-dev', btn: '.dv-devbtn', res: '.dv-devres' };
+  const S = { card: '.dv-my .asn-acct', mail: '.asn-acct-mail', row: '.asn-acct-dev', btn: '.dv-devbtn', res: '.asn-status' };
   const cardOf = () => [...document.querySelectorAll(S.card)].filter(vis).find(c => (c.querySelector(S.mail)?.textContent ?? '').includes(mail));
   let btn = null;
   for (let i = 0; i < 80 && !btn; i++) { btn = [...(cardOf()?.querySelectorAll(S.btn + ':not(.st-current):not(.st-busy):not(.st-blocked):not(.st-relogin)') ?? [])].find(vis) || null; if (!btn) await sleep(100) }
@@ -31,7 +31,7 @@ export const rswitchProbeSource = ({ mode, mail }) => `(async () => {
   if (!res) return { ok: false, why: '等了 20 秒，那一列下方沒有出現結果句（鈕上出現過的字：' + [...seen].join('、') + '）' };
   if (!seen.has('切換中…')) return { ok: false, why: '送出後鈕沒有變成「切換中…」（出現過：' + [...seen].join('、') + '）' };
   const want = mode === 'ok' ? 'ok' : 'fail';
-  if (!res.classList.contains(want)) return { ok: false, why: '結果句不是 ' + want + '：' + res.className + '「' + res.textContent.trim() + '」' };
+  if (!res.classList.contains('k-' + want)) return { ok: false, why: '結果句不是 ' + want + '：' + res.className + '「' + res.textContent.trim() + '」' };
   const text = res.textContent.trim();
   const expected = mode === 'ok' ? '已切換，' + name + ' 現在用這個帳號。' : '沒有切換成功：找不到這個帳號的登入檔。';
   if (text !== expected) return { ok: false, why: '結果句寫「' + text + '」，應為「' + expected + '」' };

@@ -156,3 +156,27 @@ fn 到期重發仍然最多六次() {
     assert_eq!(t.plan(&o, NOW + 100), vec![]);
 }
 
+
+#[test]
+fn 輪詢本體只有一份_視窗版只是呼叫它() {
+    let setup = include_str!("../lib/term_cmds.rs").replace("\r\n", "\n");
+    assert!(setup.contains("perm_remote::run_poller("));
+    assert!(!setup.contains("perm_remote::Tracker"), "迴圈本體在 perm_remote，這裡不另寫一份");
+    assert!(!setup.contains("perm_req_take"));
+    let me = include_str!("perm_remote.rs");
+    let me = me.split("#[cfg(test)]\nmod tests").next().unwrap();
+    assert_eq!(me.matches("pub async fn run_poller(").count(), 1);
+    assert_eq!(me.matches("Tracker::default()").count(), 1);
+}
+
+#[test]
+fn 提示的記錄與發布只有一份_讀畫面的監看都經過它() {
+    let watch = include_str!("../launch/term/watch.rs").replace("\r\n", "\n");
+    assert!(watch.contains("super::notices::record_notice("));
+    assert!(watch.contains("super::notices::publish_notices("));
+    assert!(watch.contains("super::notices::clear_published("));
+    assert!(!watch.contains("PARTNER_NOTICES.lock()"), "監看迴圈不直接寫提示表");
+    assert!(!watch.contains("UNKNOWN_MENUS.lock()"));
+    let notices = include_str!("../launch/term/notices.rs");
+    assert_eq!(notices.matches("PARTNER_NOTICES.lock()").count(), 3, "只有發布、清除、讀取三處碰提示表");
+}

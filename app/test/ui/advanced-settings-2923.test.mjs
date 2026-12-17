@@ -20,9 +20,9 @@ const { OTHER_ACCOUNT_AUTO_LABEL } = await import('../../ui/lib/settings/other-a
 const { piSetupView, PI_SETUP_TEXT } = await import('../../ui/lib/launch/pi-setup.mjs')
 const { narrowPanelProps } = await import('../../ui/lib/roster/narrow-settings.mjs')
 const { MOBILE_SETTING_KEYS } = await import('../../ui/lib/mobile/mobile-settings.mjs')
-const { PAGE_TAB, pageIcon, pageLayers, pageTabName, settingPage } = await import('../../ui/lib/mobile/mobile-fourth.mjs')
-const { createMobileNav, pageTitle } = await import('../../ui/lib/mobile/mobile-nav.mjs')
-const { initialNav } = await import('../../ui/lib/mobile/mobile.mjs')
+const { pageIcon, pageLayers, pageTabName, settingPage } = await import('../../ui/lib/mobile/mobile-fourth.mjs')
+const { pageTitle } = await import('../../ui/lib/mobile/mobile-nav.mjs')
+const { createNarrowFourth, narrowFourthState } = await import('../../ui/lib/roster/narrow-fourth.mjs')
 
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
@@ -175,19 +175,20 @@ test('#2923 手機清單與各家頁：Claude 只有帳號層那一項，pi 寫�
   try { assert.deepEqual(buttonTexts(codex), []); assert.ok(textOf(codex).includes('尚無相關設定')) } finally { codex.unmount() }
 })
 
-test('#2923 手機：某一家是清單上面多一層，系統返回鍵回清單、再按才離開內頁', () => {
-  const entries = [initialNav()]
-  let idx = 0
+test('#2923 手機與窄版：某一家是清單上面多一層，返回鍵回清單、再按才收起內頁', () => {
+  const entries = [{ state: null }]
+  let index = 0
   const queue = []
   const history = {
-    pushState(s) { entries.splice(idx + 1); entries.push(structuredClone(s)); idx = entries.length - 1 },
-    replaceState(s) { entries[idx] = structuredClone(s) },
+    get state() { return entries[index].state },
+    pushState(state) { entries.splice(index + 1); entries.push({ state }); index++ },
+    replaceState(state) { entries[index] = { state } },
     back() { queue.push(-1) },
     go(d) { if (d) queue.push(d) },
   }
-  const nav = { ...initialNav() }, st = { fourth: null }
-  const r = createMobileNav({ history, nav, st })
-  const press = () => { history.back(); while (queue.length) { idx = Math.max(0, idx + queue.shift()); r.onPop(structuredClone(entries[idx])) } }
+  const st = narrowFourthState()
+  const ctl = createNarrowFourth({ history, st, isNarrow: () => true, column: () => 'list', showList: () => {} })
+  const press = () => { history.back(); while (queue.length) { index = Math.max(0, index + queue.shift()); ctl.onPop(entries[index].state) } }
 
   const claude = settingPage('advanced:claude')
   assert.deepEqual(pageLayers(claude), [settingPage('advanced'), claude])
@@ -197,14 +198,13 @@ test('#2923 手機：某一家是清單上面多一層，系統返回鍵回清�
   assert.equal(pageTabName(settingPage('advanced')), '', '清單照標題')
   assert.equal(pageIcon(claude), 'advanced')
 
-  r.openPage(settingPage('advanced'))
-  r.pushLayer(claude)
+  assert.equal(ctl.open(settingPage('advanced')), true)
+  ctl.pushLayer(claude)
   assert.equal(st.fourth.page.cat, 'advanced:claude')
   press()
-  assert.equal(nav.tab, PAGE_TAB)
-  assert.equal(st.fourth.page.cat, 'advanced', '返回鍵回各家清單')
+  assert.deepEqual([st.viewing, st.fourth?.page.cat], [true, 'advanced'], '返回鍵回各家清單')
   press()
-  assert.notEqual(nav.tab, PAGE_TAB, '清單再返回才離開內頁')
+  assert.deepEqual([st.viewing, st.fourth], [false, null], '清單再返回才收起內頁')
 })
 
 test('#2923 手機接線：清單點一家走 pushLayer；分頁字用 pageTabName', () => {

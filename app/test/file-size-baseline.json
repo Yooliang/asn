@@ -49,10 +49,10 @@
     "test/tools/play-upload.test.mjs": 514,
     "test/tools/release-workflow-guard.test.mjs": 815,
     "test/ui/account-roster.test.mjs": 530,
-    "test/ui/android.test.mjs": 515,
+    "test/ui/android.test.mjs": 514,
     "test/ui/event-gate.test.mjs": 558,
     "test/ui/name-key-guard.test.mjs": 772,
     "test/ui/photo.test.mjs": 526,
-    "test/ui/pr-checklist.test.mjs": 784
+    "test/ui/pr-checklist.test.mjs": 783
   }
 }

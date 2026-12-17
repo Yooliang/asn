@@ -98,9 +98,6 @@
       "closeChatTab",
       "orderTabs"
     ],
-    "app/ui/lib/roster/dims.mjs": [
-      "DIMS"
-    ],
     "app/ui/lib/roster/roster-fail-bar.mjs": [
       "createRosterFailWatch"
     ],

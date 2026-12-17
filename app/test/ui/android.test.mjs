@@ -213,11 +213,10 @@ test('名單每列：廠商小徽章疊在頭像右下角（約 40%、白底圓�
   assert.ok(w / a >= 0.35 && w / a <= 0.45, `徽章約頭像寬的 40%（${w}/${a}）`)
 })
 
-test('翻頁手勢的共用本體與返回導覽：邊緣不接手、正在選文字不接手、垂直放手給系統捲動；退回對話分頁走共用等待閘', () => {
+test('翻頁手勢的共用本體：邊緣不接手、正在選文字不接手、垂直放手給系統捲動', () => {
   const pager = read('ui', 'lib', 'core/swipe-pager.mjs')
   assert.match(pager, /swipeStartOk\(t\.clientX, width\)/, '邊緣不接手'); assert.match(pager, /closest\?\.\(blockSelector\)/); assert.match(pager, /env\.selection\(\)\.length > 0/, '正在選文字不接手')
   assert.match(pager, /swipeLock\(dx, dy\)/); assert.match(pager, /if \(l === 'v'\) \{ state\.mode = ''; return \}/, '垂直就放手給系統捲動')
-  assert.match(read('ui', 'lib', 'mobile/mobile-nav.mjs'), /function switchTab\(t, \{ chat = false \} = \{\}\) \{[\s\S]*?if \(nav\.tab === HOME_TAB\) go\(tabNav\(t\)\)[\s\S]*?else if \(t === HOME_TAB\) gate\.back\(chat \? \{ tab: HOME_TAB, chat: true \} : \{ tab: HOME_TAB \}\)/, '退回對話分頁一律記著導覽中（走共用等待閘的 back，先記再退；whenSettled 要等 popstate，#1438）')
 })
 
 test('「我的名字」可改且走帳號名稱指令、「我」頂端顯示帳號名；頭像是圓角方形不是圓形（.m-pic）', () => {

@@ -4,7 +4,6 @@ import { mountComponent } from '../helpers/render.mjs'
 import '../helpers/saved-loc-pane.mjs'
 import { createMobileDictation, DICT_NOTES, DICT_LEVELS } from '../../ui/lib/mobile/mobile-dictation.mjs'
 import { RELISTEN_MS } from '../../ui/lib/mobile/mobile-call.mjs'
-import { normalizeNav, chatNav } from '../../ui/lib/mobile/mobile.mjs'
 const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
 const { voiceStatus, voiceBars, VOICE_TEXT, VOICE_QUIET_LEVEL, VOICE_QUIET_SAMPLES } = await import('../../ui/parts/voice-screen.mjs')
 
@@ -226,6 +225,8 @@ test('#3778 狀態與音波只看階段和音量', () => {
   assert.deepEqual(voiceBars({ phase: 'listening', levels: [1] }).slice(-2), [4, 48])
 })
 
-test('#3778 重整或往前走回到語音那一筆記錄：回到對話頁，不重開語音畫面', () => {
-  assert.deepEqual(normalizeNav({ tab: 'chats', sheet: 'voice', chat: true }), chatNav())
+test('#4832 重新接上時狀態字換成重新接上中', () => {
+  assert.equal(voiceStatus({ phase: 'listening', levels: [], reconnecting: true }), 'reconnect')
+  assert.equal(voiceStatus({ phase: 'idle', levels: [], reconnecting: true }), 'stopped')
+  assert.equal(VOICE_TEXT.reconnect, '重新接上中…')
 })

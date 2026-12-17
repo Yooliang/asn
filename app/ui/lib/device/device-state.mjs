@@ -249,10 +249,9 @@ export function deviceReportStatus({ rep = null, online = true, self = false, ph
   return (rep?.failCount ?? 0) >= REPORT_FAIL_LIMIT ? REPORT_STATUS.FAILED : REPORT_STATUS.LOADING
 }
 
-/** 設備詳情「這台是誰」下方那一行灰字：{ text, busy }（busy＝前面轉圈）；不用寫的回 null。電腦、手機共用 */
 export function reportNote(status) {
-  if (status === REPORT_STATUS.LOADING) return { text: REPORT_TEXT.loading, busy: true }
-  if (status === REPORT_STATUS.FAILED) return { text: REPORT_TEXT.failed, busy: false }
+  if (status === REPORT_STATUS.LOADING) return { text: REPORT_TEXT.loading, kind: 'busy' }
+  if (status === REPORT_STATUS.FAILED) return { text: REPORT_TEXT.failed, kind: 'unreadable' }
   return null
 }
 
