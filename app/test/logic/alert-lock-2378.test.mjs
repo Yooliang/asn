@@ -1,5 +1,3 @@
-// #2378：alert.json 讀改寫要拿鎖，兩個寫入者交錯時後寫的不能蓋掉先寫的；
-// 另外補 resolveIfDrained「佇列沒空就不標恢復」的守門（#2371 二審提出）。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
