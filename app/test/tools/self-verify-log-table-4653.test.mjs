@@ -2,9 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseSelfVerifyLog, malformedSelfVerifyLines } from '../../../ci/self-verify.mjs'
 
-const root = new URL('../../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../../', import.meta.url))
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n')
 
 export const tableLines = md => md.split('\n').filter(l => l.startsWith('|') && l.includes('[自驗')).map(l => {
