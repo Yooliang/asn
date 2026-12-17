@@ -1,12 +1,3 @@
-//! Codex 視窗的「關閉」與「切換模型」（#235）。
-//!
-//! **未用真的 Codex 實機驗證**（這台家用機沒有 Codex，也沒有帳號）：
-//! 官方文件只確認啟動時可指定模型（`codex --model <名稱>`）、互動中可用 `/model`；`codex resume` 能不能同時換模型沒有官方依據。
-//! 所以下面的行為都用「假的作業系統與假的 Codex 命令列」驗證邏輯；等有帳號要補實測：
-//!   1. 用 `codex resume <名字或 thread 編號>` 開的視窗，命令列長什麼樣（是 codex.exe 還是 node 包著、有沒有子程序）；
-//!   2. `codex -m <模型> resume <名字>` 重開後，是不是真的接續原對話並用新模型；
-//!   3. 結束行程後，thread 的鎖（thread-writer-locks）是不是會釋放。
-//!
 use crate::launch::switch::{asn_host_of, close_session, in_windows_terminal, is_idle, kill_set_with, manual_command_here, opened_by_asn, parse_cmdline, wait_until, Os, Plan, Proc, Timing};
 use crate::partner::directory::PartnerDirectory;
 use crate::partner::id::PartnerId;
