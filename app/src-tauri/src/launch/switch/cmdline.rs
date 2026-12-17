@@ -325,9 +325,12 @@ pub(crate) fn normalize_cwd(p: &str) -> String {
 
 pub(crate) fn manual_command(cwd: &str, argv: &[String]) -> String {
     let path = std::env::var("PATH").ok();
-    let start = local::ps_start_info(argv, path.as_deref(), &|p| p.is_file()).join("; ");
     let dir = local::ps_quote(cwd);
-    format!("Set-Location -LiteralPath {dir}; {start}; $psi.WorkingDirectory = {dir}; [Diagnostics.Process]::Start($psi).WaitForExit()")
+    let run = match local::ps_run(argv, path.as_deref(), &|p| p.is_file(), false) {
+        local::PsRun::Process(lines) => format!("{}; $psi.WorkingDirectory = {dir}; [Diagnostics.Process]::Start($psi).WaitForExit()", lines.join("; ")),
+        local::PsRun::Call(call) => call,
+    };
+    format!("Set-Location -LiteralPath {dir}; {run}")
 }
 
 pub(crate) fn manual_command_for(os: &str, cwd: &str, argv: &[String], config_dir: Option<&Path>) -> String {
