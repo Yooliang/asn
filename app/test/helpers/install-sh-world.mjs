@@ -70,7 +70,7 @@ export async function world() {
   const stub = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
   const read = rel => (fs.existsSync(path.join(dir, rel)) ? fs.readFileSync(path.join(dir, rel), 'utf8') : '')
 
-  const run = ({ os: osName = 'Linux', machine = 'x86_64', uid = '1000', name = 'asn', sudoUser = '', asnUser = '', systemd = true, activeOther = '', blankExecStart = '', loginExit = '0', curlFails = '', failing = {}, script = fs.readFileSync(INSTALL, 'utf8') } = {}) => {
+  const run = ({ os: osName = 'Linux', machine = 'x86_64', uid = '1000', name = 'asn', sudoUser = '', asnUser = '', systemd = true, activeOther = '', blankExecStart = '', oldSystemd = false, loginExit = '0', curlFails = '', failing = {}, script = fs.readFileSync(INSTALL, 'utf8') } = {}) => {
     stub('uname', `if [ "$1" = -s ]; then echo ${osName}; else echo ${machine}; fi`)
     stub('id', `case "$*" in -u) echo ${uid} ;; -un) echo ${name} ;; '-u root') echo 0 ;; '-u asn') echo 1000 ;; '-u bob') echo 1001 ;; *) exit 1 ;; esac`)
     stub('sudo', 'echo "sudo $*" >> "$ASN_TEST_DIR/calls"; "$@"')
@@ -86,10 +86,11 @@ both() { cat "$u" "$d" 2>/dev/null; }
 case "$1" in
   show-environment) exit ${systemd ? 0 : 1} ;;
   is-active) case "$3" in asn-bridge.service) [ -f "$ASN_TEST_DIR/active" ] || exit 3 ;; ${activeOther || 'none'}) ;; *) exit 3 ;; esac; exit 0 ;;
-  cat) [ -f "$u" ] || exit 1; exit 0 ;;
+  cat) [ -f "$u" ] || exit 1; for f in "$u" "$u.d"/*.conf; do [ ! -f "$f" ] || { echo "# $f"; cat "$f"; echo; }; done; exit 0 ;;
   show) case "$3" in
       --property=FragmentPath) [ ! -f "$u" ] || echo "$u" ;;
       --property=User) sed -n 's/^User=//p' "$u" ;;
+      --property=OOMPolicy) ${oldSystemd ? ':' : 'echo stop'} ;;
       --property=Restart) both | sed -n 's/^Restart=//p' | tail -n 1 ;;
       --property=ExecStart) [ "$n" != "${blankExecStart || 'none'}" ] || exit 0; l=$(both | sed -n 's/^ExecStart=\(\/[^ ]* run.*\)$/\1/p' | tail -n 1); [ -z "$l" ] || echo "{ path=$(echo "$l" | cut -d' ' -f1) ; argv[]=$l ; ignore_errors=no ; pid=0 }" ;;
       --property=ExecStartPre) both | sed -n 's/^ExecStartPre=-\(.*\)$/{ path=guard ; argv[]=\1 ; ignore_errors=yes }/p' ;;
