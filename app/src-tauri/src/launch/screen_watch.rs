@@ -1,26 +1,13 @@
-//! 讀夥伴畫面判斷卡在哪（todo-next-162 第 2 段）的排程。只決定「這一輪讀哪幾扇」，不碰檔案與程序，好測。
-//! Windows 預設開（ASN_SCREEN_WATCH=0 或設定頁關掉），其他平台要 =1。讀畫面本身有開銷，所以有三道限制：每分鐘總量上限、讀失敗就退避、空記憶體低就整個暫停。
 #![cfg_attr(not(test), allow(dead_code))]
 use crate::key_tables::{TermIdSet, TermIdTable};
 
 pub const ENV_SCREEN_WATCH: &str = "ASN_SCREEN_WATCH";
-// 使用者在設定頁關掉了（存在 bridge.json 的 screen_watch_off；啟動時和改設定時更新）
 user_off_switch!();
 
-/// 環境變數怎麼算開（和 win_term 的開關同一套）：Windows 預設開，`0` 才關，其他值都算開；
-/// 其他平台要明講 `1`（讀畫面要 WezTerm 窗格，自帶終端目前只打包 Windows）
-pub fn enabled_on(windows: bool, value: Option<&str>) -> bool {
-    if windows {
-        value != Some("0")
-    } else {
-        value == Some("1")
-    }
-}
 pub fn enabled(value: Option<&str>) -> bool {
-    enabled_on(cfg!(windows), value)
+    value != Some("0")
 }
 
-/// 開關關著就不准用權限命令：不能經這條路讀畫面或送字
 pub fn check_allowed(env_on: bool, user_off: bool) -> Result<(), String> {
     if env_on && !user_off {
         Ok(())
@@ -232,19 +219,11 @@ mod tests {
     }
 
     #[test]
-    fn windows_預設開_只有_0_才關_打錯字不會悄悄關掉() {
-        for v in [None, Some(""), Some("1"), Some("true"), Some("11")] {
-            assert!(enabled_on(true, v), "{v:?}");
+    fn 各平台預設開_只有剛好_0_才關_打錯字不會悄悄關掉() {
+        for v in [None, Some(""), Some("1"), Some("true"), Some("11"), Some(" 0"), Some("00")] {
+            assert!(enabled(v), "{v:?}");
         }
-        assert!(!enabled_on(true, Some("0")));
-    }
-
-    #[test]
-    fn 其他平台_要明講_1_才開() {
-        assert!(enabled_on(false, Some("1")));
-        for v in [None, Some(""), Some("0"), Some("true"), Some("11")] {
-            assert!(!enabled_on(false, v), "{v:?}");
-        }
+        assert!(!enabled(Some("0")));
     }
 
     #[test]

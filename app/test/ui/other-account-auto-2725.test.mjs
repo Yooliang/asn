@@ -1,9 +1,7 @@
-// #2725 ②：換帳號後自動選繼續。畫面開關的行為（讀不到不假裝知道、存不成不停在看起來存好的樣子），
-// 以及只在電腦版（gui）編譯、Rust 測試碰不到的監看接線（讀原始碼守）。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { srcModule } from '../helpers/rs-module.mjs'
-import { otherAccountAutoState } from '../../ui/lib/settings/other-account-auto.mjs'
+import { OTHER_ACCOUNT_AUTO_NOTE, otherAccountAutoState } from '../../ui/lib/settings/other-account-auto.mjs'
 
 const ref = value => ({ value })
 const text = e => e.message
@@ -13,6 +11,14 @@ const fake = ({ get = true, set = on => on } = {}) => {
   return { calls, getOtherAccountAuto: () => answer(get), setOtherAccountAuto: on => { calls.push(on); return answer(set(on)) } }
 }
 const clicked = state => !(state.on.value === true)
+
+test('#2725 說明字：講清適用範圍，不寫畫面監看與環境變數名', () => {
+  assert.ok(OTHER_ACCOUNT_AUTO_NOTE.includes('只對由 ASN 開的 Claude 夥伴有作用。Claude Code 會記住這個選擇'))
+  assert.ok(!OTHER_ACCOUNT_AUTO_NOTE.includes('Windows'))
+  assert.ok(!OTHER_ACCOUNT_AUTO_NOTE.includes('畫面監看'))
+  assert.ok(!OTHER_ACCOUNT_AUTO_NOTE.includes('ASN_SCREEN_WATCH'))
+  assert.ok(!OTHER_ACCOUNT_AUTO_NOTE.includes('目前只對 Windows'))
+})
 
 test('#2725 讀不到：值是未知、寫原因，按了不送', async () => {
   const api = fake({ get: new Error('這項設定暫時讀不到，請稍後再試') })
