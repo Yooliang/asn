@@ -44,7 +44,9 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const offlineOpen = ref(false)
   const urlsOpen = ref(false)
 
-  const usageAvailable = computed(() => !!friend.value && friend.value.room !== true)
+  const usageTarget = computed(() => friend.value ?? (isPhone && paneOnly.value === '' ? mergedTabs.value.find(t => t.id === ui.active) ?? null : null))
+  const usagePane = computed(() => (usageTarget.value ? paneOf(usageTarget.value.id) : null))
+  const usageAvailable = computed(() => !!usageTarget.value && usageTarget.value.room !== true)
   const usageRow = computed(() => (!usageBar.value && usageAvailable.value ? { label: USAGE_TEXT.sheetTitle } : null))
   const opsView = computed(() => narrowOpsView({ friend: friend.value, ctx: opsCtx.value, usage: usageRow.value, isPhone, selfNode: selfNode() || '' }))
   const hasOps = computed(() => narrowHasOps(opsView.value))
@@ -56,7 +58,7 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const head = computed(() => (friend.value
     ? narrowHeadView({ friend: friend.value, skin: skin.value, askLine: askBox.value?.headLine ?? '', hasOps: hasOps.value, wake: wake.value, term: term.value, offline: offline.value, call: headCall.value })
     : null))
-  const usageView = computed(() => (usageAvailable.value ? pane.value?.usageV ?? null : null))
+  const usageView = computed(() => (usageAvailable.value ? usagePane.value?.usageV ?? null : null))
   const urlsView = computed(() => {
     const p = pane.value
     const row = p?.keyRowShown === true ? p.urlRow : null
@@ -169,15 +171,16 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   }
   const openUsage = () => {
     if (usageOpen.value || opsOpen.value || !usageView.value) return
-    if (usageSheet && !usageSheet.open()) return
+    if (usageSheet && !usageSheet.open() && paneOnly.value !== '') return
     usageOpen.value = true
   }
   function closeUsage() {
     if (!usageOpen.value) return
     usageOpen.value = false
-    pane.value?.usageSinceReset?.()
+    usagePane.value?.usageSinceReset?.()
   }
-  const sinceUsage = () => pane.value?.usageSince?.()
+  const sinceUsage = () => usagePane.value?.usageSince?.()
+  watch(() => usageTarget.value?.id, () => { usageOpen.value = false })
 
   watch(watching, id => {
     if (viewerId && viewerId !== id && paneOnly.value !== '') closeViewerPane()
