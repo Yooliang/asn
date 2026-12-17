@@ -195,10 +195,10 @@ test('m.html：改名表單只用文字節點與輸入框（不走 v-html）', (
   assert.doesNotMatch(stackPart, /v-html/)
   assert.match(stackPart, /:maxlength="NAME_MAX"/)
   assert.match(stackPart, /\{\{ renameTexts\.hint \}\}/)
-  assert.match(stackPart, /\{\{ nameHint \}\}/, '輸入時即時提示')
+  assert.match(stackPart, /:text="nameHint"/, '輸入時即時提示')
   assert.match(stackPart, /@click="\$emit\('rename-cancel'\)">\{\{ renameTexts\.cancel \}\}/)
   assert.match(stackPart, /\{\{ renameTexts\.save \}\}/)
-  assert.match(stackPart, /\{\{ nameErr \}\}/, '後台的錯誤顯示出來')
+  assert.match(stackPart, /:text="nameErr"/, '後台的錯誤顯示出來')
 })
 
 test('m.html：設備頁最上面沒有「這支手機的名字」改名區塊（#1860）；改名只在那台自己的詳情', () => {
