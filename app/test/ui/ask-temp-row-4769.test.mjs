@@ -6,6 +6,8 @@ import { POLL_MS, WATCH_MS, normalizeList } from '../../ui/lib/notice/perm-ask.m
 import { createDeskAskApi, rowAskPicker } from '../../ui/lib/notice/desk-ask-api.mjs'
 import { pendingFriend, withLaunchId } from '../../ui/lib/partner/partner.mjs'
 import { fakes, flush, remoteRow, start } from '../helpers/desk-ask-rig.mjs'
+import { makeHost, setHost, host } from '../../ui/lib/core/host.mjs'
+import { mountComponent } from '../helpers/render.mjs'
 
 const LAUNCH_A = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeee1'
 const LAUNCH_B = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeee2'
@@ -145,4 +147,44 @@ test('#4769 清單頁接線：第二份詢問的挑列與後台都走 rowAskPick
   const src = read('ui/pages/list/use-desk-ask.mjs')
   assert.equal(src.match(/rowAskPicker\(/g)?.length, 1)
   assert.doesNotMatch(src, /pendingAskRow/)
+})
+
+const listPage = async (t, requests, view = 'list') => {
+  const saved = host
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() })
+  setHost(makeHost({ core: { invoke: async cmd => (cmd === 'perm_req_list' ? { requests, recent: [] } : null) } }))
+  const boot = mountComponent({ render: () => null })
+  t.after(() => boot.unmount())
+  const { useDeskAsk } = await import('../../ui/pages/list/use-desk-ask.mjs')
+  let got
+  const m = mountComponent({
+    setup() {
+      const { ref, reactive } = globalThis.Vue
+      got = useDeskAsk({ view: ref(view), ui: reactive({ active: A.id }), friends: ref([]), pendingRows: ref([A]), selfNode: 'me', signedIn: () => true, say: () => {}, hub: { on: () => {} }, open: () => {}, paneOnly: ref('list') })
+      got.setPane(A.id, { termBar: { ready: true, on: false }, toggleTerm: () => {}, scrollDown: () => {} })
+      return () => null
+    },
+  })
+  t.after(() => { m.unmount(); setHost(saved) })
+  t.mock.timers.tick(POLL_MS)
+  await flush()
+  return got
+}
+
+test('#4769 名單列上的詢問框不出「開啟終端」：那一列有終端窗格也一樣', async t => {
+  const ask = await listPage(t, [{ ...askA(), options: [] }])
+  assert.equal(ask.rowAskBody.value?.ask.friendId, A.id)
+  assert.equal(ask.rowAskBox.value?.mode, 'away')
+})
+
+test('#4769 名單列上的詢問框可以選時，也不出「看畫面」', async t => {
+  const ask = await listPage(t, [askA()])
+  assert.equal(ask.rowAskBox.value?.mode, 'choose')
+  assert.equal(ask.rowAskBox.value?.see, '')
+})
+
+test('#4769 對照：同一份窗格接在主框，看著那一列時會出「開啟終端」', async t => {
+  const ask = await listPage(t, [{ ...askA(), options: [] }], 'chat')
+  assert.equal(ask.askBody.value?.ask.friendId, A.id)
+  assert.equal(ask.askBox.value?.mode, 'open')
 })
