@@ -147,7 +147,6 @@ export const isAdoptable = f => isGrokAdoptable(f) || isPiAdoptable(f) || isSelf
 export const PI_ADOPT_ACK = '我已了解：會先關掉原本的 pi（終端機留著）；ASN 看不到它忙不忙，正在做的事會被中斷；只有型號與供應商會帶過來'
 export const dialogEngine = f => (isSelfPullable(f) ? 'self_pull' : isGrokAdoptable(f) ? 'adopt' : isPiAdoptable(f) ? 'pi_adopt' : partnerEngine(f))
 
-// 同一個原因影響多個項目時只寫一次：回 { notes（共用說明，每個原因一行）, rows（項目加 why：只剩各自獨有的原因）}
 export function sharedWhy(items) {
   const list = Array.isArray(items) ? items : []
   const count = new Map()
