@@ -4757,12 +4757,13 @@ mod mux_mode {
             assert_eq!(notice_for(&shown, code), Some(PartnerNotice { name: "甲".into(), code, partner_id: None }), "{code} 的提醒不受影響");
         }
         assert!(attention_log_line(&shown).contains("甲") && attention_log_line(&shown).contains("只記錄、不提醒"));
-        // 背景工作一定經過 notice_for，不能直接把判斷結果塞進提醒清單；而且要寫 ui.log
         let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
         let body = src.split("pub fn start_screen_watch(").nth(1).unwrap().split("pub fn live(").next().unwrap();
-        assert!(body.contains("notice_for(&DisplayName::new(name), code)"), "提醒清單要經過 notice_for");
-        assert!(!body.contains("PartnerNotice { name: name.clone(), code }"), "不能繞過 notice_for 直接放進提醒清單");
-        assert!(body.contains("attention_log_line(&DisplayName::new(name))"), "認不得的選單要寫進 ui.log");
+        assert!(body.contains("record_notice("), "背景工作要經過共用的記錄函式");
+        let record = src.split("fn record_notice(").nth(1).unwrap().split("\n}\n").next().unwrap();
+        assert!(record.contains("notice_for(&DisplayName::new(name), code)"), "提醒清單要經過 notice_for");
+        assert!(!body.contains("PartnerNotice { name: name.clone(), code }") && !record.contains("PartnerNotice { name: name.clone(), code }"), "不能繞過 notice_for 直接放進提醒清單");
+        assert!(record.contains("attention_log_line(&DisplayName::new(name))"), "認不得的選單要寫進 ui.log");
     }
 
     #[test]

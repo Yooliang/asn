@@ -146,69 +146,108 @@ pub fn attention_log_line(shown: &DisplayName) -> String {
     format!("[ASN] 夥伴「{shown}」的畫面像停在一個認不得的選單，只記錄、不提醒")
 }
 
-/// 背景工作最新的判斷結果（只給本機畫面的命令讀）
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub(super) static PARTNER_NOTICES: Mutex<Vec<PartnerNotice>> = Mutex::new(Vec::new());
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub(super) static UNKNOWN_MENUS: Mutex<Vec<PartnerId>> = Mutex::new(Vec::new());
 
-#[cfg(any(feature = "gui", test))]
+#[cfg(term_host)]
+pub(super) fn record_notice(notices: &mut crate::key_tables::TermIdMap<PartnerNotice>, attention_logged: &mut crate::key_tables::TermIdKeys, id: &str, shown: Option<&str>, code: Option<&'static str>, partner_id: Option<PartnerId>, note: &dyn Fn(&str)) {
+    match (code, shown) {
+        (Some(code), Some(name)) => match notice_for(&DisplayName::new(name), code) {
+            Some(n) => {
+                notices.insert(id.to_string(), PartnerNotice { partner_id, ..n });
+                attention_logged.remove(id);
+            }
+            None => {
+                notices.remove(id);
+                if attention_logged.insert(id.to_string()) {
+                    note(&attention_log_line(&DisplayName::new(name)));
+                }
+            }
+        },
+        _ => {
+            notices.remove(id);
+            attention_logged.remove(id);
+        }
+    }
+}
+
+#[cfg(term_host)]
+pub(super) fn publish_notices(notices: &crate::key_tables::TermIdMap<PartnerNotice>, unknown_menus: &crate::key_tables::TermIdKeys, noticed: &[(String, PartnerId)]) {
+    if let Ok(mut g) = PARTNER_NOTICES.lock() {
+        *g = notices.values().cloned().collect();
+    }
+    if let Ok(mut g) = UNKNOWN_MENUS.lock() {
+        *g = noticed.iter().filter(|(row, _)| unknown_menus.contains(row)).map(|(_, partner)| partner.clone()).collect();
+    }
+}
+
+#[cfg(term_host)]
+pub(super) fn clear_published() {
+    if let Ok(mut g) = PARTNER_NOTICES.lock() {
+        g.clear();
+    }
+    if let Ok(mut g) = UNKNOWN_MENUS.lock() {
+        g.clear();
+    }
+}
+
+#[cfg(any(term_host, test))]
 pub fn askable(notices: &[PartnerNotice], unknown_menus: &[PartnerId]) -> Vec<PartnerId> {
     let known = notices.iter().filter(|n| super::claude_screen::goes_to_phone(n.code)).filter_map(|n| n.partner_id.clone());
     known.chain(unknown_menus.iter().cloned()).collect()
 }
 
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 #[allow(dead_code)]
 pub fn askable_windows(notices: &[PartnerNotice]) -> Vec<PartnerNotice> {
     notices.iter().filter(|n| n.partner_id.is_none() && super::claude_screen::goes_to_window_ask(n.code)).cloned().collect()
 }
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 #[allow(dead_code)]
 pub fn askable_window_notices() -> Vec<PartnerNotice> {
     askable_windows(&partner_notices())
 }
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub fn askable_partners() -> Vec<PartnerId> {
     askable(&partner_notices(), &UNKNOWN_MENUS.lock().map(|g| g.clone()).unwrap_or_default())
 }
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub fn screen_watch_set_user_off(off: bool) {
     super::screen_watch::set_user_off(off);
 }
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub(super) fn screen_watch_required() -> Result<(), String> {
     super::screen_watch::require_enabled(crate::flags::switch_raw(super::screen_watch::ENV_SCREEN_WATCH).as_deref())
 }
 
-/// 傳到手機的權限框。夥伴畫面不離開電腦的唯一例外（#853）：只有這個框的文字和選項，只給 `perm_remote` 用
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub fn partner_phone_offer(terms: &LiveTerms, partner: &PartnerId) -> Result<PhoneOffer, String> {
     screen_watch_required()?;
     terms.phone_offer_with(partner, terms.live_session_of(partner))
 }
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 #[allow(dead_code)]
 pub fn window_phone_offer(terms: &LiveTerms, notice: &PartnerNotice) -> Result<PhoneOffer, String> {
     screen_watch_required()?;
     terms.window_phone_offer(&notice.name)
 }
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 #[allow(dead_code)]
 pub fn window_phone_answer(terms: &LiveTerms, notice: &PartnerNotice, hash: &str, n: u32) -> Result<(), String> {
     screen_watch_required()?;
     terms.window_phone_answer(&notice.name, hash, n)
 }
 
-/// 手機按了一個選項（只給 `perm_remote` 用）。回送出的那一項要記哪一句對話小字（#3163）
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub fn partner_phone_answer(terms: &LiveTerms, partner: &PartnerId, hash: &str, n: u32) -> Result<Option<&'static str>, String> {
     screen_watch_required()?;
     terms.phone_answer_noting(partner, hash, n, terms.live_session_of(partner))
@@ -235,7 +274,7 @@ pub fn partner_permission_choose(terms: &LiveTerms, partner: &PartnerId, hash: &
     terms.permission_choose_with(partner, hash, n, terms.live_session_of(partner))
 }
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub fn partner_notices() -> Vec<PartnerNotice> {
     PARTNER_NOTICES.lock().map(|g| g.clone()).unwrap_or_default()
 }
