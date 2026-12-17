@@ -4,8 +4,6 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { ACCT_TEXT, acctButtonDevices, runAcctSwitch } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { acctErrorText } from '../../ui/lib/account/acct-error.mjs'
-import { normalizeNav, pageNav, tabNav } from '../../ui/lib/mobile/mobile.mjs'
-import { PAGE_TAB, acctPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -17,12 +15,6 @@ test('哪些設備卡有「切換 Claude 帳號」：別台電腦才有；本機
   assert.deepEqual(acctButtonDevices(groups, 'S').map(g => g.node), ['W'])
   assert.deepEqual(acctButtonDevices([], 'S'), [])
   assert.deepEqual(acctButtonDevices(null, 'S'), [])
-})
-
-test('導覽：設備與帳號是一個內頁（#461）；舊的 acct 浮層記錄讀回來轉成它', () => {
-  assert.deepEqual(pageNav(acctPage()), { tab: PAGE_TAB, sheet: '', chat: false, page: { kind: 'acct', node: '' } })
-  assert.deepEqual(normalizeNav({ tab: 'chats', sheet: 'acct' }), pageNav(acctPage()))
-  assert.deepEqual(normalizeNav(pageNav(acctPage('W'))), pageNav(acctPage('W')))
 })
 
 test('帳號頁底下要老實說明手機看不到剩餘額度', () => {

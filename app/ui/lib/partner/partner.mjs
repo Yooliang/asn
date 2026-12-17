@@ -63,7 +63,7 @@ export function applyLaunchStuck(pending, tracks, rows) {
 
 export function injectPendingGroups(groups, pending) {
   if (!pending.length) return groups
-  const inGroup = (g, p) => (g.kind === 'device' && g.node === p.node) || g.key === 'status:pending'
+  const inGroup = (g, p) => (g.kind === 'device' && g.node === p.node) || g.key === 'status:pending' || g.kind === 'none'
   const loose = pending.filter(p => !groups.some(g => inGroup(g, p)))
   const out = groups.map(g => {
     const extra = pending.filter(p => inGroup(g, p))

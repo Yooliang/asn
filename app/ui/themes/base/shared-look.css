@@ -151,9 +151,6 @@
 .rtab.dev-drop-before{box-shadow:0 -3px 0 var(--accent)}
 .rtab.dev-drop-after{box-shadow:0 3px 0 var(--accent)}
 .dv-tag.me{border-color:var(--line);background:none}
-.dv-devres.ok{color:#2e7d32}
-.dv-devres.fail{color:#b3261e}
-.dv-devres.waiting{color:var(--muted)}
 .pane{background:rgba(255,255,255,.6)}
 .conv-main .to-line{background:rgba(255,255,255,.4);border-bottom-color:rgba(255,255,255,.7)}
 .conv-main .to-line.is-offline{background:rgba(120,128,140,.42);border-bottom-color:rgba(88,96,108,.6)}

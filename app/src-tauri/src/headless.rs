@@ -40,7 +40,7 @@ pub struct RunOpts {
     pub respond: bool,
 }
 
-const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respond]\n       asn-bridge login [--url <後端網址>] [--home <資料夾>]\n       asn-bridge remote status | on | off | mobile on|off | pair | bind | fingerprint | forget-phone <手機>\n\
+const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respond]\n       asn-bridge login [--url <後端網址>] [--home <資料夾>]\n       asn-bridge remote status | on | off | mobile on|off | perm on|off | pair | bind | fingerprint | forget-phone <手機>\n\
   login          還沒有金鑰時用：印出短碼，請人在已登入的 ASN 輸入核准，金鑰自動存進資料夾的 <代號>.key（權限 600，不會顯示）\n\
   run            讀資料夾（ASN_HOME，預設 ~/.asn，舊的 ~/.irori-relay 也認）裡的節點金鑰，啟動內建的收發信核心（收信、門鈴、名單回報）\n\
   --engine-only  只有引擎：不啟動 claude -p 的自動回信 worker（也可設環境變數 ASN_BRIDGE_ENGINE_ONLY=1）\n\
@@ -49,9 +49,10 @@ const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respon
   --respond      自動回信模式：沒有互動視窗的 Linux 主機，讓內建 claude -p 自己當一個可收信的視窗（名單回報、收信、群組叫醒都由它回答並寄回；需已登入 claude）\n\
                  （視窗名取 ASN_INBOX_NAME，預設節點代號；也可設環境變數 ASN_RESPOND=1；與 --inbox、--engine-only 互斥）\n\
   remote         遠端管理開關（這台沒有設定頁，用它看與改；不用重新啟動就生效）：\n\
-\x20\x20\x20\x20remote status         列出遠端管理、手機可看兩項現在是開還是關、怎麼改，這台的設備金鑰是否已登記為你本人，以及這台已配對的手機\n\
+\x20\x20\x20\x20remote status         列出遠端管理、手機可看、選項框傳到手機三項現在是開還是關、怎麼改，這台的設備金鑰是否已登記為你本人，以及這台已配對的手機\n\
 \x20\x20\x20\x20remote on|off         開或關遠端管理（同一個帳號的其他設備能不能看這台的終端畫面、替這台開關視窗）\n\
-\x20\x20\x20\x20remote mobile on|off  開或關手機可看（要先開遠端管理才有作用；預設開）\n\
+\x20\x20\x20\x20remote mobile on|off  開或關手機可看，只管看終端畫面（要先開遠端管理才有作用；預設開）\n\
+\x20\x20\x20\x20remote perm on|off    開或關「夥伴停在選單時，選項框傳到手機」（要先開遠端管理才有作用；預設開；remote mobile off 不會關它，要另外 remote perm off）\n\
 \x20\x20\x20\x20remote pair           印出配對碼，讓手機第一次授權這台（已登記為本人時不用核對指紋；還沒登記時會印指紋請核對。請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
 \x20\x20\x20\x20remote bind           把這台的設備金鑰登記為你本人的設備：印出要打開的網頁與一組 8 碼短碼，請在已登入的 ASN 輸入核准，核准後你的電腦和手機連這台不用再核對指紋（請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
 \x20\x20\x20\x20remote fingerprint    只印這台的指紋（唯讀）\n\
@@ -294,10 +295,11 @@ fn run(o: RunOpts) -> i32 {
     }
 
     let launch = launch_env_for(&o, &work_dir);
-    // 看畫面與遠端打字（#2863）：有內建終端的模式才輪詢；自動回信沒有，名單上也照實回報不能看
     cfg.view_wake = view_wake_for(&o);
     cfg.view_gate = Some(view_gate_for(&o));
+    cfg.perm_wake = perm_wake_for(&o);
     let view_wake = cfg.view_wake.clone();
+    let perm_wake = cfg.perm_wake.clone();
     let (view_dir, view_node, view_url) = (work_dir.clone(), id.node.clone(), anon_url.clone());
     crate::rt::block_on(async move {
         let running = match crate::bridge::start_with(cfg, relay.clone(), anon_url, launch) {
@@ -312,14 +314,14 @@ fn run(o: RunOpts) -> i32 {
             }
         };
         relay.set_bridge_running(true);
-        // 回報這台使用中的 Claude 帳號（#2856）：桌面版額度列的帳號信箱靠它；原因與失敗寫 bridge.log
         let acct_log = Arc::new(crate::bridge::core::BridgeLog::new(Some(work_dir.join("bridge.log"))));
         let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), acct_log, work_dir.clone()));
-        // 在線與版本回報（#2865）：與電腦版同一個迴圈；更新請求自己更新（#2863），安裝請求回報「不能」
         let agent = crate::self_update::Agent::new(relay.clone(), install, work_dir.clone(), running.window_busy.clone());
         let restart = agent.restart.clone();
+        init_perm_switch(perm_wake.is_some(), &work_dir);
         let presence = spawn_presence(&relay, agent, &work_dir);
         let view = view_wake.and_then(|wake| start_view(&relay, view_dir, view_node, view_url, wake));
+        let perm = perm_wake.and_then(|wake| start_perm(&relay, work_dir.clone(), wake));
         let code = wait_for_stop_or_update(&restart).await;
         acct.abort();
         say("asn-bridge：收到停止訊號，收尾中");
@@ -331,9 +333,11 @@ fn run(o: RunOpts) -> i32 {
         if let Some(v) = view {
             v.abort();
         }
+        if let Some(p) = perm {
+            p.abort();
+        }
         relay.set_bridge_running(false);
         running.stop();
-        // 引擎與收發室的子程序群組要收完才能離開（寬限後的 SIGKILL 由背景任務送）
         if !crate::bridge::orphans::wait_stopping(std::time::Duration::from_secs(8)).await {
             say("asn-bridge：有子程序在時限內沒有收完");
         }
@@ -373,7 +377,48 @@ fn view_gate_for(o: &RunOpts) -> fn(&std::path::Path) -> bool {
     }
 }
 
-/// 起看畫面輪詢。內建終端沒接上（拿不到收信鎖等）就不起
+fn perm_wake_for(o: &RunOpts) -> Option<Arc<tokio::sync::Notify>> {
+    (cfg!(headless_term) && wants_terminal(o)).then(Default::default)
+}
+
+pub(crate) fn perm_off(dir: &std::path::Path) -> bool {
+    crate::bridge::read_settings(dir).perm_phone_off || !crate::bridge::remote_management_on(dir)
+}
+
+#[cfg(headless_term)]
+fn init_perm_switch(wanted: bool, dir: &std::path::Path) {
+    if wanted {
+        crate::perm_remote::set_user_off(perm_off(dir));
+    }
+}
+
+#[cfg(not(headless_term))]
+fn init_perm_switch(_wanted: bool, _dir: &std::path::Path) {}
+
+#[cfg(headless_term)]
+fn start_perm(relay: &Arc<crate::relay::Relay>, work_dir: std::path::PathBuf, wake: Arc<tokio::sync::Notify>) -> Option<crate::rt::JoinHandle<()>> {
+    let log = crate::bridge::core::BridgeLog::new(Some(work_dir.join("bridge.log")));
+    let Some(terms) = crate::launch::term::global() else {
+        log.line("perm: 內建終端沒有接上，這次不能把夥伴的選項框傳到手機");
+        return None;
+    };
+    relay.set_caps_source(crate::perm_remote::ASK_SERVE_CAP, Arc::new(crate::perm_remote::serve_caps));
+    let relay = relay.clone();
+    Some(crate::rt::spawn(async move {
+        let dir = work_dir.clone();
+        crate::perm_remote::run_poller(relay, terms, work_dir, wake, move || {
+            crate::perm_remote::set_user_off(perm_off(&dir));
+            true
+        })
+        .await;
+    }))
+}
+
+#[cfg(not(headless_term))]
+fn start_perm(_relay: &Arc<crate::relay::Relay>, _work_dir: std::path::PathBuf, _wake: Arc<tokio::sync::Notify>) -> Option<crate::rt::JoinHandle<()>> {
+    None
+}
+
 fn start_view(relay: &Arc<crate::relay::Relay>, data_dir: std::path::PathBuf, node: String, url: Option<String>, wake: Arc<tokio::sync::Notify>) -> Option<crate::rt::JoinHandle<()>> {
     let log = Arc::new(crate::bridge::core::BridgeLog::new(Some(data_dir.join("bridge.log"))));
     let Some(terms) = crate::launch::term::global() else {
@@ -544,6 +589,8 @@ mod tests {
     fn _2863_4_自動回信不輪詢看畫面_也不回報能看() {
         let respond = RunOpts { respond: true, ..Default::default() };
         assert!(view_wake_for(&respond).is_none(), "--respond 不啟動輪詢");
+        assert!(perm_wake_for(&respond).is_none(), "--respond 不傳選項框");
+        assert_eq!(perm_wake_for(&RunOpts::default()).is_some(), cfg!(headless_term), "run");
         assert_eq!(view_wake_for(&RunOpts::default()).is_some(), cfg!(headless_term), "run");
         assert_eq!(view_wake_for(&RunOpts { engine_only: true, ..Default::default() }).is_some(), cfg!(headless_term), "--engine-only");
         let d = tempfile::tempdir().unwrap();

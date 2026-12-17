@@ -10,8 +10,7 @@ const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isD
 const HISTORY_CALL = /history\.(pushState|replaceState|back|go|forward)\b/g
 
 const ALLOWED = Object.freeze({
-  'ui/lib/core/history-gate.mjs': 3,
-  'ui/lib/mobile/mobile-nav.mjs': 9,
+  'ui/lib/core/history-gate.mjs': 2,
   'ui/lib/mobile/phone-call.mjs': 1,
   'ui/lib/mobile/sheet-closer.mjs': 1,
   'ui/lib/roster/narrow-back.mjs': 2,
@@ -31,7 +30,7 @@ const used = () => {
 test('#1537 #1466 手機返回鍵：動瀏覽記錄的地方只准在登記的檔，不准每個畫面各寫一套', () => {
   const now = used()
   const extra = Object.keys(now).filter(f => !(f in ALLOWED))
-  assert.deepEqual(extra, [], `這些檔新增了 history.pushState／back／go 等呼叫；返回鍵的規則要接進 mobile-nav.mjs、sheet-closer.mjs 或 history-gate.mjs，不要另寫：${extra.join('、')}`)
+  assert.deepEqual(extra, [], `這些檔新增了 history.pushState／back／go 等呼叫；返回鍵的規則要接進 narrow-back.mjs、narrow-fourth.mjs、sheet-closer.mjs 或 history-gate.mjs，不要另寫：${extra.join('、')}`)
 })
 
 test('#1537 #1466 手機返回鍵：登記的檔裡動瀏覽記錄的次數只准減少，不准變多', () => {
@@ -46,8 +45,8 @@ test('#1537 #1466 登記表沒有已經不存在或已經不呼叫的檔（少�
   assert.deepEqual(stale, [], `登記了但已經沒有呼叫：${stale.join('、')}`)
 })
 
-test('#1537 #1466 看大圖與群組離線名單的返回鍵行為各有一支行為測試守著，拿掉就紅', () => {
-  const src = fs.readFileSync(path.join(root, 'test/ui/mobile-fourth.test.mjs'), 'utf8')
-  assert.match(src, /手機看大圖（#1537）/)
-  assert.match(src, /群組「N 人離線」名單（#1466）/)
+test('#1537 看大圖的返回鍵行為有一支行為測試守著，拿掉就紅', () => {
+  const src = fs.readFileSync(path.join(root, 'test/ui/narrow-sheet-back-4291.test.mjs'), 'utf8')
+  assert.match(src, /#4291 第 2 項窄版看大圖：開大圖推一筆記錄，返回鍵只關大圖/)
+  assert.match(src, /#1537 窄版看大圖靠對話窗格送/)
 })
