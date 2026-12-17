@@ -11,21 +11,19 @@ export const openedMessage = (version, number, line = false) => line
 export const FAILED_MESSAGE = '版本 PR 沒開成，之後會再試，原因看 auto-publish.log；發版流程不受影響'
 const OPENED = /^ASN_RELEASE_PR_OPENED (\d+\.\d+\.\d+) ?(\d*)\r?$/m
 
-export function runFromMain(deps, { dryRun = false, tmpRoot = os.tmpdir() } = {}) {
+export function inMainTree(deps, { tmpRoot, prefix, extra = [] }, body) {
   const git = args => {
     const r = deps.git(args)
     if (r.status !== 0) throw new Error(`git ${args[0]} 失敗：${String(r.stderr).trim().slice(0, 200)}`)
   }
   git(['fetch', '--quiet', '--no-tags', 'origin', 'main'])
-  const base = fs.mkdtempSync(path.join(tmpRoot, 'asn-release-pr-'))
+  const base = fs.mkdtempSync(path.join(tmpRoot, prefix))
   try {
     const tree = path.join(base, 'script')
     git(['worktree', 'add', '--quiet', '--detach', tree, 'origin/main'])
-    const line = !lineSwitchProblem(() => fs.readFileSync(path.join(tree, 'release', 'release_line.mjs'), 'utf8').replace(/\r/g, ''), 'origin/main')
-    const args = [path.join(tree, 'release', 'release_pr.mjs'), '--work-dir', base, ...(line ? ['--release-line'] : []), ...(dryRun ? ['--dry-run'] : [])]
-    return { ...deps.spawn(process.execPath, args, { cwd: tree, timeout: RELEASE_PR_TIMEOUT_MS }), line }
+    return body({ base, tree })
   } finally {
-    for (const name of ['edit', 'script']) {
+    for (const name of [...extra, 'script']) {
       const tree = path.join(base, name)
       if (!fs.existsSync(tree)) continue
       const r = deps.git(['worktree', 'remove', '--force', tree])
@@ -33,6 +31,14 @@ export function runFromMain(deps, { dryRun = false, tmpRoot = os.tmpdir() } = {}
     }
     try { fs.rmSync(base, { recursive: true, force: true }) } catch (e) { deps.log(`刪暫存資料夾失敗（${base}）：${e.message}`) }
   }
+}
+
+export function runFromMain(deps, { dryRun = false, tmpRoot = os.tmpdir() } = {}) {
+  return inMainTree(deps, { tmpRoot, prefix: 'asn-release-pr-', extra: ['edit'] }, ({ base, tree }) => {
+    const line = !lineSwitchProblem(() => fs.readFileSync(path.join(tree, 'release', 'release_line.mjs'), 'utf8').replace(/\r/g, ''), 'origin/main')
+    const args = [path.join(tree, 'release', 'release_pr.mjs'), '--work-dir', base, ...(line ? ['--release-line'] : []), ...(dryRun ? ['--dry-run'] : [])]
+    return { ...deps.spawn(process.execPath, args, { cwd: tree, timeout: RELEASE_PR_TIMEOUT_MS }), line }
+  })
 }
 
 const rounds = new WeakMap()
