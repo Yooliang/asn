@@ -414,7 +414,7 @@ function dispatchedActions(): Set<string> {
     PUSH_ACTIONS, QUOTA_SHARE_ACTIONS, SECRET_ACTIONS, SITE_ACTIONS, TERM_REQ_ACTIONS, TERM_VIEW_ACTIONS, USAGE_ACTIONS, OWNER_ONLY_ACTIONS, DEVICE_WEB_ACTIONS]) for (const a of s) all.add(a);
   for (const m of stripLineComments(indexSrc).matchAll(/action === "([a-z_]+)"/g)) all.add(m[1]);
   for (const m of stripLineComments(roomsSrc).matchAll(/action === "(room_[a-z_]+)"/g)) all.add(m[1]);
-  for (const a of ["quota_read", "node_rotate_key"]) all.add(a); // 以常數比對的
+  for (const a of ["quota_read", "node_rotate_key"]) all.add(a);
   return all;
 }
 
