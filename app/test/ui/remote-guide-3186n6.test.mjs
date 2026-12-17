@@ -125,7 +125,7 @@ test('#3186 n6 安裝入口開著時，沒登入的 Claude 按「安裝並登入
   const refused = mount(dev, { installUi: true, setupSt: { node: W, stage: 'done', ok: false } })
   try {
     await refused.m.nextTick()
-    assert.equal(refused.m.find('.ng-hint').textContent.trim(), GUIDE_TEXT.installSwitch)
+    assert.equal(refused.m.find('.ng-row .asn-status.k-warn').textContent.trim(), GUIDE_TEXT.installSwitch)
   } finally { refused.m.unmount() }
 })
 

@@ -1,11 +1,11 @@
 import { GUIDE_TEXT } from './new-computer-guide.mjs'
-import { AsnButton, AsnStatus } from '../core/ui-kit.mjs'
+import { AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 
 const ACTION_TEXT = { open: GUIDE_TEXT.open, login: GUIDE_TEXT.login, install: GUIDE_TEXT.install }
 
 export const NewGuideCard = {
   name: 'NewGuideCard',
-  components: { AsnButton, AsnStatus },
+  components: { AsnButton, AsnNote, AsnStatus },
   props: { rows: { type: Array, required: true }, hint: { type: Object, default: null }, rechecking: { type: Boolean, default: false }, canRecheck: { type: Boolean, default: false } },
   emits: ['act', 'site', 'hide', 'recheck'],
   setup() { return { T: GUIDE_TEXT, actionText: r => ACTION_TEXT[r.action] ?? '' } },
@@ -18,10 +18,10 @@ export const NewGuideCard = {
           <asn-status v-if="r.checking" kind="busy" :text="T.checking"></asn-status>
           <asn-button class="ng-btn" v-else-if="r.action" :data-act="r.action" @click="$emit('act', r)">{{ actionText(r) }}</asn-button>
         </span>
-        <p class="ng-note" v-if="r.note">{{ r.note }}</p>
-        <p class="ng-note" v-if="r.site">{{ r.site.before }}<a class="ng-link" href="#" role="link" @click.prevent="$emit('site', r.site)">{{ r.site.name }}</a>{{ r.site.after }}</p>
-        <p class="ng-note ng-edge" v-if="r.site">{{ T.edgeKeep }}</p>
-        <p class="ng-note ng-hint" v-if="hint && hint.key === r.key && hint.text" role="alert">{{ hint.text }}</p>
+        <asn-note v-if="r.note">{{ r.note }}</asn-note>
+        <asn-note v-if="r.site">{{ r.site.before }}<a class="ng-link" href="#" role="link" @click.prevent="$emit('site', r.site)">{{ r.site.name }}</a>{{ r.site.after }}</asn-note>
+        <asn-note class="ng-edge" v-if="r.site">{{ T.edgeKeep }}</asn-note>
+        <asn-status kind="warn" v-if="hint && hint.key === r.key && hint.text" role="alert" :text="hint.text"></asn-status>
       </li>
     </ul>
     <div class="ng-foot">

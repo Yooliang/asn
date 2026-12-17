@@ -107,6 +107,27 @@ test('純文件或純測試一位就夠；混到程式、改名搬來的、檔�
   assert.match(reasons({ comments: [], files: ['docs/a.md'] }), /簽核/);
 });
 
+test('#4308 合併包判斷與雲端排程是敏感類：只改 collector、cloud 或守它們的測試，一位不夠', () => {
+  const one = { comments: [pass(A, 'asn甲')] };
+  const strict = [
+    'site_console/collector/pack-rules.mjs',
+    'site_console/collector/pack-rules.test.mjs',
+    'site_console/cloud/tick.mjs',
+    'site_console/cloud/README.md',
+    'site_console/cloud/tick.test.mjs',
+    'site_console/test/pack-rules.test.mjs',
+    'site_console/test/cloud-tick.test.mjs',
+    'site_console/test/lib.test.mjs',
+    'site_console/test-helpers/pack-world.mjs',
+  ];
+  for (const f of strict) {
+    assert.equal(isLight({ files: { totalCount: 1, nodes: [{ path: f, changeType: 'MODIFIED' }] } }), false, f);
+    assert.match(reasons({ ...one, files: [f] }), /簽核/, f);
+  }
+  assert.match(reasons({ ...one, files: ['docs/a.md', 'site_console/test/pack-rules.test.mjs'] }), /簽核/);
+  assert.equal(reasons({ ...one, files: ['site_console/README.md'] }), '');
+});
+
 test('簽核結果：席數照 lib 的算法，另外給認得出名字的人', () => {
   const r = mergeReview([pass(A, 'asn甲', 1), pass(A, 'asn乙', 2)], A);
   assert.deepEqual([r.seats, r.names, r.rejected], [2, ['asn甲', 'asn乙'], false]);

@@ -1,8 +1,8 @@
 import { STEP_ACCOUNT, STEP_DEVICE, TEXT, checkName, stepLabel } from './onboard.mjs'
-import { AsnButton, AsnNote } from '../core/ui-kit.mjs'
+import { AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 
 export const OnboardCard = {
-  components: { AsnButton, AsnNote },
+  components: { AsnButton, AsnNote, AsnStatus },
   props: {
     steps: { type: Array, required: true },
     deviceDefault: { type: String, default: '' },
@@ -38,15 +38,15 @@ export const OnboardCard = {
     return { TEXT, STEP_ACCOUNT, STEP_DEVICE, step, last, head, hint, progress, accountText, deviceText, busy, error, note, submit }
   },
   template: `<form class="onboard-form" @submit.prevent="submit" novalidate>
-      <p class="login-note onboard-progress" v-if="progress">{{ progress }}</p>
+      <asn-note class="onboard-progress" v-if="progress">{{ progress }}</asn-note>
       <label class="onboard-field"><b>{{ head }}</b>
         <input v-if="step === STEP_ACCOUNT" class="set-input" v-model="accountText" maxlength="40" autocomplete="off" enterkeyhint="done" :disabled="busy" aria-label="帳號名稱">
         <input v-else class="set-input" v-model="deviceText" maxlength="40" autocomplete="off" enterkeyhint="done" :disabled="busy" aria-label="設備名稱">
       </label>
-      <p class="login-sub onboard-hint">{{ hint }}</p>
+      <asn-note>{{ hint }}</asn-note>
       <asn-note v-if="note">{{ note }}</asn-note>
-      <p class="login-err" v-if="error" role="alert">{{ error }}</p>
+      <asn-status kind="fail" v-if="error" role="alert" :text="error"></asn-status>
       <asn-button type="submit" level="primary" :disabled="busy">{{ busy ? TEXT.saving : (last ? TEXT.done : TEXT.next) }}</asn-button>
-      <p class="login-note" v-if="last">{{ TEXT.settingsNote }}</p>
+      <asn-note v-if="last">{{ TEXT.settingsNote }}</asn-note>
     </form>`,
 }
