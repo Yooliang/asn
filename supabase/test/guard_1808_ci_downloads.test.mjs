@@ -51,6 +51,23 @@ test('#1627 gradle 發行包快取只存 zip，且還原後一定先用 distribu
   assert.match(props, /^distributionSha256Sum=[0-9a-f]{64}\s*$/m, '核對用的雜湊要寫在 wrapper 設定裡')
 })
 
+test('#1627 快取沒命中時，android-kotlin 最後一步把驗過雜湊的 zip 放回快取路徑，post 存快取才找得到', () => {
+  const list = steps(job('android-kotlin'))
+  const cache = stepIndex(list, /gradle-wrapper-zip-/)
+  assert.match(list[cache], /id: gradle-zip-cache/, '快取步驟要有 id，最後一步才知道有沒有命中')
+  const stash = stepIndex(list, /name: 把 gradle 發行包放回快取路徑/)
+  assert.ok(stash >= 0, '少了把 zip 放回快取路徑的步驟，wrapper 解開後會刪掉 zip，post 存快取永遠找不到')
+  const gradlewSteps = list.map((s, i) => (/\.\/gradlew/.test(s) ? i : -1)).filter(i => i >= 0)
+  assert.ok(stash > Math.max(...gradlewSteps), '放回 zip 要在最後一個 gradlew 步驟之後，wrapper 才不會又把 zip 刪掉')
+  const s = list[stash]
+  assert.match(s, /if: \$\{\{ always\(\) && steps\.gradle-zip-cache\.outputs\.cache-hit != 'true' \}\}/, '只在快取沒命中時跑，命中就不用多下載一次')
+  assert.match(s, /retry-external\.sh[\s\S]*curl -fL/, '下載要包在 retry-external.sh 裡')
+  assert.match(s, /distributionUrl/, '下載網址要讀 wrapper 設定，不另外寫死版本')
+  assert.match(s, /distributionSha256Sum[\s\S]*sha256sum/, '下載回來的 zip 要用 distributionSha256Sum 核對')
+  assert.match(s, /rm -f "\$zip\.part"[\s\S]*exit 1/, '雜湊不符要刪掉並讓這一步紅，不存進快取')
+  assert.match(s, /\.gradle\/wrapper\/dists\/\*\/\*\/[\s\S]*mv "\$zip\.part" "\$zip"/, '驗過的 zip 要放回快取路徑釘的那個目錄')
+})
+
 test('#1796 build job 的 apt 安裝走 apt-install.sh（有整步上限），不直接 apt-get install', () => {
   const list = steps(job('build'))
   const inst = stepIndex(list, /id: aptinstall/)
