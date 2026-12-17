@@ -2,6 +2,7 @@
 //! 對應 engines/acp-client.mjs。只實作「送一句、拿回覆」需要的：initialize → session/new（或 session/load）→ session/prompt，
 //! 並收集 session/update 通知裡的 agent_message_chunk 文字；agent 要求權限（session/request_permission）交給呼叫端的政策判斷。
 //! 沒宣告的用戶端能力（fs/*、terminal/*）一律回 method not found，所以 agent 只能用自己的工具。
+use super::acp_worker::ContextRead;
 use super::rpc::{Log, Rpc, RpcError, SpawnOpts};
 use super::BoxFut;
 use crate::key_tables::SessionIdTable;
@@ -27,16 +28,20 @@ pub struct AcpOpts {
 pub struct AcpClient {
     rpc: Rpc,
     chunks: Arc<Mutex<SessionIdTable<String>>>,
-    usage: Arc<Mutex<SessionIdTable<(u64, u64)>>>,
+    usage: Arc<Mutex<SessionIdTable<ContextRead>>>,
 }
 
-pub fn usage_of_update(u: &Value) -> Option<(u64, u64)> {
+const MAX_TOKENS: f64 = 9_007_199_254_740_992.0;
+
+pub fn usage_of_update(u: &Value) -> Option<ContextRead> {
     if u.get("sessionUpdate").and_then(Value::as_str) != Some("usage_update") {
         return None;
     }
-    let used = u.get("used").and_then(Value::as_u64)?;
-    let size = u.get("size").and_then(Value::as_u64)?;
-    (size > 0).then_some((used, size))
+    let count = |k: &str| u.get(k).and_then(Value::as_f64).filter(|n| n.is_finite() && *n >= 0.0 && *n <= MAX_TOKENS).map(|n| n.round() as u64);
+    Some(match (count("used"), count("size")) {
+        (Some(used), Some(size)) if size > 0 => ContextRead::Known(used, size),
+        _ => ContextRead::Unknown,
+    })
 }
 
 const REQUEST_TIMEOUT_MS: u64 = 60_000;
@@ -45,7 +50,7 @@ impl AcpClient {
     pub fn spawn(o: AcpOpts) -> Result<AcpClient, String> {
         let chunks: Arc<Mutex<SessionIdTable<String>>> = Arc::new(Mutex::new(HashMap::new()));
         let c2 = chunks.clone();
-        let usage: Arc<Mutex<SessionIdTable<(u64, u64)>>> = Arc::new(Mutex::new(HashMap::new()));
+        let usage: Arc<Mutex<SessionIdTable<ContextRead>>> = Arc::new(Mutex::new(HashMap::new()));
         let u2 = usage.clone();
         let (perm, act) = (o.on_permission.clone(), o.on_activity.clone());
         let rpc = Rpc::spawn(SpawnOpts {
@@ -65,10 +70,10 @@ impl AcpClient {
                         let text = u.pointer("/content/text").and_then(Value::as_str).unwrap_or("");
                         c2.lock().unwrap().entry(sid).or_default().push_str(text);
                     }
-                    if let Some(pair) = usage_of_update(&u) {
+                    if let Some(read) = usage_of_update(&u) {
                         let sid = m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("").to_string();
                         if !sid.is_empty() {
-                            u2.lock().unwrap().insert(sid, pair);
+                            u2.lock().unwrap().insert(sid, read);
                         }
                     }
                     return;
@@ -139,6 +144,7 @@ impl AcpClient {
     pub async fn new_session_full(&self, cwd: &str) -> Result<(String, Value), RpcError> {
         let r = self.rpc.request("session/new", json!({ "cwd": cwd, "mcpServers": [] }), REQUEST_TIMEOUT_MS).await?;
         let sid = r.get("sessionId").and_then(Value::as_str).map(String::from).ok_or(RpcError { message: "session/new: 沒有回 sessionId".into(), code: None })?;
+        self.keep_only(&sid);
         Ok((sid, r))
     }
     /// 切換這段對話的模型（ACP 的 session/set_model；對方不支援會回錯誤）
@@ -148,6 +154,7 @@ impl AcpClient {
     /// 把先前存的 session 載回來（agent 宣告 loadSession 才能用）；載入時 agent 可能重播歷史，所以載完把累積文字清掉
     pub async fn load_session(&self, sid: &str, cwd: &str) -> Result<Value, RpcError> {
         let r = self.rpc.request("session/load", json!({ "sessionId": sid, "cwd": cwd, "mcpServers": [] }), REQUEST_TIMEOUT_MS).await?;
+        self.keep_only(sid);
         self.chunks.lock().unwrap().insert(sid.to_string(), String::new());
         Ok(r)
     }
@@ -161,8 +168,12 @@ impl AcpClient {
         let out = self.chunks.lock().unwrap().get(sid).cloned().unwrap_or_default();
         Ok((out, r.get("stopReason").and_then(Value::as_str).map(String::from)))
     }
-    pub fn context_usage(&self, sid: &str) -> Option<(u64, u64)> {
-        self.usage.lock().unwrap().get(sid).copied()
+    pub fn context_read(&self, sid: &str) -> ContextRead {
+        self.usage.lock().unwrap().get(sid).copied().unwrap_or(ContextRead::Unheard)
+    }
+    fn keep_only(&self, sid: &str) {
+        self.chunks.lock().unwrap().retain(|k, _| k == sid);
+        self.usage.lock().unwrap().retain(|k, _| k == sid);
     }
     pub fn stop(&self) {
         self.rpc.stop();
@@ -170,22 +181,4 @@ impl AcpClient {
 }
 
 #[cfg(test)]
-mod usage_tests {
-    use super::usage_of_update;
-    use serde_json::json;
-
-    #[test]
-    fn 用量更新_2760_只收合理的一對() {
-        assert_eq!(usage_of_update(&json!({"sessionUpdate":"usage_update","used":262144,"size":1048576})), Some((262144, 1048576)));
-        assert_eq!(usage_of_update(&json!({"sessionUpdate":"usage_update","used":0,"size":1048576})), Some((0, 1048576)));
-        for bad in [
-            json!({"sessionUpdate":"usage_update","used":10,"size":0}),
-            json!({"sessionUpdate":"usage_update","used":-1,"size":100}),
-            json!({"sessionUpdate":"usage_update","used":"10","size":100}),
-            json!({"sessionUpdate":"usage_update","size":100}),
-            json!({"sessionUpdate":"agent_message_chunk","used":10,"size":100}),
-        ] {
-            assert_eq!(usage_of_update(&bad), None, "{bad}");
-        }
-    }
-}
+mod usage_tests;

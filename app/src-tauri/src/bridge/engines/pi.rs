@@ -7,7 +7,7 @@
 //!   寫成功就回報「已轉交」；擴充注入對話後把檔移到 done/。同編號重投是覆蓋，不會變兩封。
 //! - 不開任何子程序、不碰金鑰；回信由 pi 自己用 asn_send（reply_to 帶編號）寄，核心照 Claude 視窗的方式認直接回覆。
 use super::{BoxFut, Engine, EngineCtx, EngineEvent};
-use crate::bridge::roster::{valid_sid, Window};
+use crate::bridge::roster::{usage_pct, valid_sid, Window};
 use crate::names::PARTNER_NAME_MAX;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -90,7 +90,7 @@ fn context_fields(v: &Value) -> (Option<u8>, Option<u64>, Option<u64>) {
     let used = v.get("contextUsed").and_then(Value::as_u64).filter(|n| *n > 0);
     let limit = v.get("contextLimit").and_then(Value::as_u64).filter(|n| *n > 0);
     match (used, limit) {
-        (Some(used), Some(limit)) => (Some(((used as u128 * 100 + limit as u128 / 2) / limit as u128).min(100) as u8), Some(used), Some(limit)),
+        (Some(used), Some(limit)) => (usage_pct(used, limit), Some(used), Some(limit)),
         _ => (None, None, None),
     }
 }

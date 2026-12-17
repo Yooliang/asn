@@ -92,8 +92,7 @@ pub fn read_context_usage(rollout: &Path, chunk: usize, max_bytes: u64) -> Optio
         let info = j.pointer("/payload/info")?;
         let used = info.pointer("/last_token_usage/total_tokens")?.as_u64()?;
         let limit = info.get("model_context_window")?.as_u64().filter(|n| *n > 0)?;
-        let pct = ((used as u128 * 100 + limit as u128 / 2) / limit as u128).min(100) as u8;
-        Some((pct, used, limit))
+        Some((crate::bridge::roster::usage_pct(used, limit)?, used, limit))
     })
 }
 
