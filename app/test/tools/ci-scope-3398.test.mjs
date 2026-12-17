@@ -71,6 +71,7 @@ const PREVIEW_TABLE = [
   ['冒煙零件', ['app/test/smoke/lib/cdp-lib.mjs'], true],
   ['prep 與相依清單', ['release/prep.mjs', 'app/package-lock.json'], true],
   ['建置共用檔', ['build/lib/vendor-files.mjs'], true],
+  ['後端網址設定檔的原始檔：prep 會產進畫面（#4380）', ['shared/backend-config.mjs'], true],
   ['打包入口', ['build/dicebear-entry.mjs'], true],
   ['實機樣本', ['app/src-tauri/tests/fixtures/agy-models/sample.txt'], true],
   ['只動文件', ['docs/開發紀律.md'], false],

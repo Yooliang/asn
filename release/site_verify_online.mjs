@@ -63,7 +63,7 @@ async function installerProblems({ platform, entry, base, fetchFn, t, ctx, downl
   return [...sigBad, ...hashBad]
 }
 
-export async function checkOnce({ expectedLatest, expectedSkill, expectedConfig, configBases = [base], base, fetchFn, t, ctx = { passed: new Set(), releases: new Map() }, downloadTimeoutMs = 120000 }) {
+export async function checkOnce({ expectedLatest, expectedSkill, expectedConfig, base, configBases = [base], fetchFn, t, ctx = { passed: new Set(), releases: new Map() }, downloadTimeoutMs = 120000 }) {
   const problems = []
   const lj = await call(fetchFn, `${base}/update/latest.json`, t, 'GET')
   if (lj.err) problems.push(lj.err)
@@ -92,7 +92,7 @@ export async function checkOnce({ expectedLatest, expectedSkill, expectedConfig,
   if (entries.length === 0) problems.push('repo 的 latest.json 沒有任何平台的安裝檔項，無法核對安裝檔')
   for (const [platform, entry] of entries) problems.push(...await installerProblems({ platform, entry, base, fetchFn, t, ctx, downloadTimeoutMs }))
   problems.push(...await skillProblems({ fetchFn, base, t, skill: expectedSkill }))
-  problems.push(...await sameTextProblems({ fetchFn, bases: configBases, path: `/${SITE_CONFIG_REL}`, t, expected: expectedConfig, label: '後端網址設定檔，原始檔 shared/backend-config.mjs' }))
+  problems.push(...await sameTextProblems({ fetchFn, bases: configBases, path: `/${SITE_CONFIG_REL}`, t, expected: expectedConfig, label: '後端網址設定檔，原始檔 shared/backend-config.mjs', hint: '官網可能還沒部署到最新的原始檔，重跑官網部署' }))
   return problems
 }
 

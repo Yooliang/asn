@@ -35,12 +35,12 @@ export async function sigProblems({ fetchFn, url, t, expected, label }) {
   return sig.value.trim() === String(expected).trim() ? [] : [`線上 ${label} 與預期不同`]
 }
 
-export async function sameTextProblems({ fetchFn, bases, path, t, expected, label }) {
+export async function sameTextProblems({ fetchFn, bases, path, t, expected, label, hint = '' }) {
   const problems = []
   for (const base of bases) {
     const r = await getOnline(fetchFn, `${base}${path}`, t, 'text')
     if (r.err) problems.push(r.err)
-    else if (r.value !== expected) problems.push(`線上 ${base}${path}（${label}）與 repo 的不同`)
+    else if (r.value !== expected) problems.push(`線上 ${base}${path}（${label}）與 repo 的不同${hint ? `；${hint}` : ''}`)
   }
   return problems
 }

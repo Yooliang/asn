@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { verifySiteOnline, main, CONFIG_BASES } from '../../../release/site_verify_online.mjs'
+import { verifySiteOnline, main, checkOnce, CONFIG_BASES } from '../../../release/site_verify_online.mjs'
 import { BACKEND_CONFIG } from '../../../release/site_predeploy.mjs'
 import { BASE, EXE_NAME, APP_NAME, FILES, SIGS, latest, latestBoth, SKILL, SKILL_MD, mk, releaseBody, CONFIG, OLD_BASE } from '../helpers/site-online-fake.mjs'
 
@@ -136,7 +136,7 @@ test('#4380 後端網址設定檔：兩個網址都等於 repo 的原始檔才�
   assert.deepEqual(ok.calls.filter(c => new URL(c.url).pathname === '/link/config.mjs').map(c => new URL(c.url).origin), [BASE, OLD_BASE])
   const oldDiff = await go({ oldConfig: CONFIG.replace('relay.test', 'relay.tesx') }, both)
   assert.equal(oldDiff.ok, false)
-  assert.match(oldDiff.text, /線上 https:\/\/old\.test\/link\/config\.mjs（後端網址設定檔，原始檔 shared\/backend-config\.mjs）與 repo 的不同/)
+  assert.match(oldDiff.text, /線上 https:\/\/old\.test\/link\/config\.mjs（後端網址設定檔，原始檔 shared\/backend-config\.mjs）與 repo 的不同；官網可能還沒部署到最新的原始檔，重跑官網部署/)
   assert.doesNotMatch(oldDiff.text, /relay\.tes|public-test-key/)
   assert.match((await go({ config: null }, both)).text, /https:\/\/site\.test\/link\/config\.mjs 回 HTTP 404/)
   const m = mk()
@@ -154,11 +154,18 @@ test('#4380 正式核對兩個官網網址都看；只給 --base 時只看那一
   await assert.rejects(() => verifySiteOnline({ expectedLatest: latest, expectedSkill: SKILL, base: BASE, fetchFn: mk().fetchFn, sleep: async () => {} }), /缺少預期的後端網址設定檔內容/)
 })
 
-test('#4380 CLI 讀的預期內容就是 repo 的 shared/backend-config.mjs', async () => {
+test('#4380 命令列讀的預期內容就是 repo 的 shared/backend-config.mjs', async () => {
   const asked = []
   const readFile = p => { asked.push(p); return /backend-config\.mjs$/.test(p) ? CONFIG : JSON.stringify(/version\.json$/.test(p) ? SKILL : latest) }
   assert.equal(await main(['--base', BASE, '--attempts', '1'], { readFile, log: () => {}, sleep: async () => {}, fetchFn: mk().fetchFn }), 0)
   assert.ok(asked.includes(BACKEND_CONFIG))
   assert.equal(path.relative(fileURLToPath(new URL('../../../', import.meta.url)), BACKEND_CONFIG).split(path.sep).join('/'), 'shared/backend-config.mjs')
   assert.equal(await main(['--base', BASE, '--attempts', '1'], { readFile, log: () => {}, sleep: async () => {}, fetchFn: mk({ config: 'export const RELAY_URL = "x"\n' }).fetchFn }), 1)
+})
+
+test('#4380 直接呼叫一輪核對、不帶要看的網址：預設看 base 那一個，不會因為參數順序丟錯', async () => {
+  const m = mk()
+  const problems = await checkOnce({ expectedLatest: latest, expectedSkill: SKILL, expectedConfig: CONFIG, base: BASE, fetchFn: m.fetchFn, t: 7 })
+  assert.deepEqual(problems, [])
+  assert.deepEqual(m.calls.filter(c => new URL(c.url).pathname === '/link/config.mjs').map(c => new URL(c.url).origin), [BASE])
 })
