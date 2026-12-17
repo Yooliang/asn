@@ -76,9 +76,26 @@ export function usePaneTalk({
       jumpLand.start(msgsEl.value, el, { onActive: () => setHoldUntil(Date.now() + 400) })
       el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400)
     }
-    function jumpTo(m, i) {
+    const OLDER_TRIES = 8
+    async function jumpTo(m, i) {
       const q = msgQuote(m)
-      const at = findQuoted(props.log, i, q, { meName: props.me.nick })
+      const find = () => { const now = props.log.indexOf(m); return findQuoted(props.log, now >= 0 ? now : i, q, { meName: props.me.nick }) }
+      let at = find()
+      if (at < 0 && !isRoom.value && props.loadOlder && props.friend) {
+        const owner = fid()
+        const box = msgsEl.value, mine = !getKeep() && !!box
+        if (mine) setKeep({ top: box.scrollTop, h: box.scrollHeight })
+        try {
+          for (let n = 0; at < 0 && n < OLDER_TRIES; n++) {
+            let r
+            try { r = await props.loadOlder(props.friend.id) } catch { r = { error: true } }
+            await nextTick(); await new Promise(res => requestAnimationFrame(() => res()))
+            if (fid() !== owner) return
+            at = find()
+            if (!r || r.error || (!r.added && !r.busy && !r.more)) break
+          }
+        } finally { if (mine) setKeep(null) }
+      }
       const el = at >= 0 ? msgsEl.value?.querySelector(`[data-i="${at}"]`) : null
       if (!el) { noteFor('找不到原訊息，可能在更早的紀錄。'); return }
       untell('jump_note')

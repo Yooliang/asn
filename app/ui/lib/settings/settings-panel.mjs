@@ -1,6 +1,6 @@
 import { TEXT as KNOWN, groupFp, createForgetConfirm, isBlockedPeer, isForgottenDevice } from '../device/known-peers.mjs'
 import { KNOWN_PEER_FAILED_TEXT } from '../notice/plain-errors.mjs'
-import { FpMark, deskFpMark } from '../device/fp-mark.mjs'
+import { FpMark, deskFpMark, phoneFpMark } from '../device/fp-mark.mjs'
 import { AsnDialog } from '../core/dialog.mjs'
 import { NAME_MAX, deviceNameError, joinKnown, removedDevices, shortFp } from '../device/device-known.mjs'
 import { TEXT as PHONE_KNOWN_TEXT } from '../mobile/mobile-known-peers.mjs'
@@ -291,7 +291,7 @@ export const SettingsPanel = {
       return fail.why === KNOWN_PEER_FAILED_TEXT ? KNOWN.forgetFailed(row.label) : fail.why
     })
     const blockedKey = key => isBlockedPeer(joined.value.byNode[key])
-    const deskRowFp = d => (d.phone && !d.self ? deskFpMark(joined.value.byNode[d.key], joined.value.byNode[d.key] && shortFp(joined.value.byNode[d.key].fingerprint)) : null)
+    const deskRowFp = d => (d.phone && !d.self ? deskFpMark(joined.value.byNode[d.key], joined.value.byNode[d.key] && shortFp(joined.value.byNode[d.key].fingerprint)) : !d.self && props.peerVerify ? phoneFpMark(props.peerVerify.knownOf(d.key)) : null)
     const deskRowBlocked = d => blockedKey(d.key)
     const deviceFp = computed(() => (curDev.value?.self && props.st.known && props.st.known.ownFp ? groupFp(props.st.known.ownFp) : curKnown.value ? groupFp(curKnown.value.fingerprint) : ''))
     const detailLayout = computed(() => (panelLayout.value === 'stack' || props.deviceStack ? 'stack' : 'split'))
@@ -344,7 +344,7 @@ export const SettingsPanel = {
               <small v-else-if="!st.accounts.current">這台電腦目前沒有 Claude 登入。</small>
             </template>
             <small v-if="st.accounts.autoNote" role="status">{{ st.accounts.autoNote }}</small>
-            <small v-if="st.accounts.msg" role="status">{{ st.accounts.msg }}</small>
+            <asn-status v-if="st.accounts.msg" :kind="st.accounts.msgKind" :text="st.accounts.msg"></asn-status>
           </div>
           <asn-account-list v-if="st.myAccounts" :layout="accountLayout" :title="st.myAccounts.title" :empty="st.myAccounts.empty || ''" :notices="loginNotices" :vendors="st.myAccounts.vendors" :pairable="Boolean(cloudClaim)" :device-count="devs.length" adds-device @add="addCloud" @add-pc="addPc" :open-vendors="openVendors" @open-change="keepOpen">
                 <template #card="{ vendor: v, acct: a }">

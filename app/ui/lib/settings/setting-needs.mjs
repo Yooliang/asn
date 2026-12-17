@@ -84,7 +84,8 @@ export const ITEM_NEEDS = build(
   group(['vibrate'], 'prefs.vibrateMsg'),
   group(['push'], 'prefs.push', 'push'),
   group([], 'prefs.voice'),
-  group(['localSpeech'], 'voice-save', 'file.voice.tts_voice', 'file.voice.tts_auto', 'file.voice.stt_lang', 'file.voice.stt_model'),
+  group([], 'voice-save'),
+  group(['localSpeech'], 'file.voice.tts_voice', 'file.voice.tts_auto', 'file.voice.stt_lang', 'file.voice.stt_model'),
   group(['localSpeech'], 'voice-install'),
   group([], 'voice-preview'),
   group([], 'voice-mic-settings'),
@@ -121,11 +122,9 @@ export const ITEM_NEEDS = build(
   group([], 'flag.LOG_REPORT_ROOM'),
   group([], 'app.guide-hidden', 'file.local.asnNewComputerGuideHidden'),
   group(['hostAgents'], 'app.launch-display', 'file.launch-prefs.launchDisplay'),
-  // 手機沒有視窗：視窗大小、頭像欄收合、釘選的對話分頁
   group(['desktopWindow'], 'app.window-layout', 'file.me.dpCollapsed', 'file.me.pinnedChat', 'file.me.splitSize', 'file.me.mergedSize', 'file.me.guideSize', 'file.me.settingSize'),
-  // 十三、內部存檔欄位
   group(['hostAgents'], 'file.me.autoAddClaude'),
-  group(['desktopWindow'], 'file.me.session'),
+  group([], 'file.me.session'),
   group([], 'file.me.deviceRev', 'file.me.deviceSynced'),
   group([], 'file.me.lastChat', 'file.me.navTab'),
   group([], 'file.me.pendingDeviceName', 'file.me.pendingDeviceNameBase'),

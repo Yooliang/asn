@@ -21,6 +21,7 @@ import {
 import { termIdOf } from '../../lib/term/term-chat.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { playUpdateSummary } from '../../lib/update/play-update.mjs'
+import { NARROW_VIEW_BASE, VIEW_BASE } from '../../lib/core/core.mjs'
 import { authApi, cliLoginApi, invoke, linkApi, makeAccountsApi, mobileAccountApi, PHONE_ACCOUNT_CMDS, voiceApi } from '../../lib/core/tauri.mjs'
 import { accountSwitchApi } from './ops-transport.mjs'
 import { acctRowRun } from '../../lib/mobile/mobile-acct.mjs'
@@ -101,6 +102,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     })
     watch(() => ui.active, chatTab.remember, { immediate: true })
     watch(paneOnly, chatTab.columnChanged)
+    watch(paneOnly, only => core.setViewBase(only !== '' ? NARROW_VIEW_BASE : VIEW_BASE), { immediate: true })
     watch(() => chatTab.target(), () => void chatTab.arrive())
     window.addEventListener('focus', () => void chatTab.arrive())
     const chatHint = computed(() => chatTabHint({ last: lastChat.value, rosterReady: rosterReady.value, offline: conn.value === 'off', rooms: hub.st }))

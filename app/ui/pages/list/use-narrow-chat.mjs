@@ -67,6 +67,9 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const usageSheet = sheetNav
     ? bindSheetBack({ record: 'usage', nav: sheetNav.nav, push: sheetNav.push, gate: sheetNav.gate, isOpen: () => usageOpen.value, onBack: () => closeUsage() })
     : null
+  const offlineSheet = sheetNav
+    ? bindSheetBack({ record: 'offline', nav: sheetNav.nav, push: sheetNav.push, gate: sheetNav.gate, isOpen: () => offlineOpen.value, onBack: () => { offlineOpen.value = false } })
+    : null
   const viewerOpen = ref(false)
   let viewerId = ''
   const closeViewerPane = () => {
@@ -143,11 +146,14 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
     if (!p || !p.mSwitch) return
     if (p.remoteShown) p.showMsgs(); else p.showTerm()
   }
-  const toggleOffline = () => { offlineOpen.value = !offlineOpen.value }
+  const toggleOffline = () => {
+    if (!offlineOpen.value && offlineSheet && !offlineSheet.open()) return
+    offlineOpen.value = !offlineOpen.value
+  }
   function pickOffline(it) {
     if (!it?.key) return
     offlineOpen.value = false
-    pane.value?.jumpMember?.(it.key)
+    afterSheetRecord(sheetNav?.nav, 'offline', () => pane.value?.jumpMember?.(it.key))
   }
   const openUrls = () => {
     if (urlsOpen.value || opsOpen.value || usageOpen.value || !urlsView.value) return
