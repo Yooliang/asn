@@ -150,7 +150,7 @@ export const topFields = (src, startRe, deviceFields) => {
   }
   return part.map(s => s.trim()).filter(Boolean).flatMap(s => {
     if (s.startsWith('...deviceFieldsToSave')) return deviceFields
-    if (s.startsWith('...dimsToSave')) return ['tabDim', 'groupDim', 'groupOrder']
+    if (s.startsWith('...dimsToSave')) return ['tabDim', 'groupDim', 'groupOrder', 'groupPicked']
     const name = /^([A-Za-z_$][\w$]*)\s*(:|$)/.exec(s)
     if (!name) throw new Error(`看不懂的存檔欄位：${s.slice(0, 40)}`)
     return [name[1]]
