@@ -47,7 +47,7 @@ function openLine(git, gh) {
   return gh.body
 }
 
-function lineGh({ git, body, labels = [], draft = true, author = 'bot', tagsFail = false, noLinux = false, cross = false }) {
+function lineGh({ git, body, labels = [], draft = true, author = 'bot', tagsFail = false, noLinux = false, cross = false, tipChecks = null }) {
   const calls = []
   const view = version => {
     git(['fetch', '--quiet', 'origin', `release/${version}`])
@@ -60,6 +60,7 @@ function lineGh({ git, body, labels = [], draft = true, author = 'bot', tagsFail
     const ok = stdout => ({ status: 0, stdout, stderr: '' })
     if (args[0] === 'api' && args[1] === 'user') return ok('bot\n')
     if (args[0] === 'api') return ok('[]')
+    if (args[0] === 'run' && tipChecks && args[args.indexOf('--commit') + 1] === gh.tip) return ok(JSON.stringify(tipChecks.map((c, i) => ({ databaseId: 100 + i, createdAt: '2026-12-16T00:00:00Z', attempt: 1, ...c }))))
     if (args[0] === 'run') return ok(JSON.stringify(MAIN_LINE_MUST_PASS.filter(n => !(noLinux && n === 'ASN Linux 建置')).map((workflowName, i) => ({ databaseId: i + 1, workflowName, status: 'completed', conclusion: 'success', createdAt: '2026-12-15T00:00:00Z', attempt: 1 }))))
     if (args[0] === 'issue') return ok('[]')
     if (args[0] === 'pr' && args[1] === 'list') return ok(JSON.stringify(gh.open ? [{ number: 4300, headRefName: gh.open, isCrossRepository: cross, title: lineTitleOf(gh.open.slice('release/'.length)) }] : []))
@@ -321,5 +322,26 @@ test('#4661 打標籤與開線：最近的 Release 是草稿就略過，取下�
     const code = main(['--release-line', '--dry-run'], { git, gh: createGh({ published: ['v0.3.29'], drafts: ['v0.3.30'] }), log: m => logs.push(m), warn: m => logs.push(m), now: new Date('2026-12-15T20:00:00Z') })
     assert.equal(code, 0)
     assert.match(logs.join('\n'), /從最近上架的 v0\.3\.29 起算/)
+  })
+})
+
+test('#4661 打標籤：版本提交自己的檢查紅了或還在跑，不打標籤、一個都不推；綠了下一輪才打', () => {
+  const green = [{ workflowName: 'ASN Node 測試', status: 'completed', conclusion: 'success' }, { workflowName: 'ASN 後端測試', status: 'completed', conclusion: 'success' }, { workflowName: 'ASN Linux 建置', status: 'completed', conclusion: 'success' }]
+  const withNode = result => green.map(c => (c.workflowName === 'ASN Node 測試' ? { ...c, ...result } : c))
+  setup({ packs: 8, lineGh: { tipChecks: withNode({ conclusion: 'failure' }) } }, ({ git, gh }) => {
+    git(['fetch', '--quiet', 'origin', 'release/0.3.30'])
+    gh.tip = git(['rev-parse', 'FETCH_HEAD']).trim()
+    const red = run(git, gh)
+    assert.notEqual(red.status, 'tagged', red.text)
+    assert.match(red.text, /發版線提交的檢查「ASN Node 測試」失敗了/)
+    assert.deepEqual(remoteTagList(git).filter(t => /0\.3\.30/.test(t)), [])
+  })
+  setup({ packs: 8, lineGh: { tipChecks: withNode({ status: 'in_progress', conclusion: null }) } }, ({ git, gh }) => {
+    git(['fetch', '--quiet', 'origin', 'release/0.3.30'])
+    gh.tip = git(['rev-parse', 'FETCH_HEAD']).trim()
+    const waiting = run(git, gh)
+    assert.notEqual(waiting.status, 'tagged', waiting.text)
+    assert.match(waiting.text, /ASN Node 測試」還在跑/)
+    assert.deepEqual(remoteTagList(git).filter(t => /0\.3\.30/.test(t)), [])
   })
 })
