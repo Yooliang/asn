@@ -6,7 +6,7 @@ export const ME_FIELDS_PENDING = Object.freeze(['pendingDeviceName', 'pendingDev
 
 export const ONBOARD_FIELDS = Object.freeze(['done'])
 
-export const LAUNCH_PREFS_FIELDS = Object.freeze(['claudeRemoteControl', 'cwdAllow', 'launchDisplay', 'maxPerHourSet', 'recentCwd', 'showAdvanced'])
+export const LAUNCH_PREFS_FIELDS = Object.freeze(['claudeRemoteControl', 'cwdAllow', 'maxPerHourSet', 'recentCwd', 'showAdvanced'])
 
 export const DOC_FIELDS = Object.freeze({
   'acct-prefs': ['remote_trust_own', 'remote_trust_signed', 'remote_allow_switch'],

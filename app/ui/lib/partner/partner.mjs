@@ -18,7 +18,7 @@ export function defaultPartnerName(friends, profileId) {
 }
 
 let pendingSeq = 0
-export function pendingFriend({ node, device, name, profileId, mode, launchDisplay, inTermService, t0 }) {
+export function pendingFriend({ node, device, name, profileId, mode, inTermService, t0 }) {
   return {
     id: `pending:${node}:${t0 ?? Date.now()}-${++pendingSeq}`,
     node,
@@ -31,7 +31,6 @@ export function pendingFriend({ node, device, name, profileId, mode, launchDispl
     pending: true,
     launchProfile: profileId,
     launchMode: mode,
-    launchDisplay: launchDisplay === 'background' ? 'background' : 'foreground',
     launchInTermService: inTermService === true,
     launchSince: t0 ?? Date.now(),
     engine: profileId === 'gemini' ? 'gemini' : profileId === 'grok' ? 'grok' : null,

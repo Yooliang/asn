@@ -282,84 +282,16 @@ test('兩端給人核對的指紋一樣：電腦版設定頁回完整 16 碼，�
   }
 })
 
-test('掃 QR code 的文字：照規格、繁體中文', () => {
-  assert.equal(TEXT.scanButton, '用相機掃電腦上的 QR Code')
-  assert.equal(TEXT.scanFallback, '沒辦法掃，改用選的')
-  assert.equal(TEXT.scanMismatch, '掃到的指紋和這支手機記住的不一樣，可能被換過，已經擋下。請到設定 → 設備，開那台的「詳情」按「重新認這台」，再重新連線。')
-  assert.equal(TEXT.scanBad, '這不是 ASN 的指紋 QR Code，請掃那台電腦跳出來的那個。')
-  assert.equal(TEXT.scanNoCamera, '沒辦法用相機，改用選的。')
-  assert.match(TEXT.methodBody, /自動跳出一個 QR Code/, '#1863 起電腦自動跳出，不用到設定頁找')
-  assert.doesNotMatch(TEXT.methodBody + TEXT.scanBad, /設定頁/)
-})
-
-function fakeScan(status, answers = {}) {
-  const calls = []
-  const api = makeKnownPeers({
-    confirm: async ch => { calls.push(['confirm', ch]); return 'ok' },
-    scan: async ch => { calls.push(['scan', ch]); return status },
-    invoke: async (cmd, args) => { calls.push([cmd, args]); if (answers[cmd] instanceof Error) throw answers[cmd]; if (cmd === 'android_known_token' && !(cmd in answers)) return TOKEN; return cmd in answers ? answers[cmd] : 'ok' },
-  })
-  return { api, calls }
-}
-const STOK = ['android_known_token', { action: 'scan', node: 'pc' }]
-
-test('掃描：先要 scan 憑證、外殼掃並過本人確認，通過才叫 android_known_scan_confirm（只帶節點與憑證）', async () => {
-  const { api, calls } = fakeScan('ok')
-  assert.equal(await api.scan('pc'), 'done')
-  assert.deepEqual(calls, [STOK, ['scan', TOKEN], ['android_known_scan_confirm', { node: 'pc', challenge: TOKEN }]])
-  assert.equal(await fakeScan('ok').api.scan(''), 'cancel')
-})
-
-test('掃描：取消、沒相機、被拒、掃到的不是 ASN 的（外殼說的）都不叫 Rust 判斷', async () => {
-  for (const [st, want] of [['cancel', 'cancel'], ['denied', 'no_camera'], ['no_camera', 'no_camera'], ['bad_qr', 'bad_qr'], ['weird', 'cancel']]) {
-    const f = fakeScan(st)
-    assert.equal(await f.api.scan('pc'), want, st)
-    assert.deepEqual(f.calls, [STOK, ['scan', TOKEN]], st)
-  }
-  await assert.rejects(() => fakeScan('no_lock').api.scan('pc'), /螢幕鎖/)
-})
-
-test('掃描：Rust 的判斷原樣對應；被擋住或鎖住的不開相機；不認得的回覆丟錯', async () => {
-  for (const [out, want] of [['ok', 'done'], ['mismatch', 'mismatch'], ['bad_qr', 'bad_qr'], ['blocked', 'blocked'], ['locked', 'locked'], ['not_verified', 'not_ready']]) {
-    assert.equal(await fakeScan('ok', { android_known_scan_confirm: out }).api.scan('pc'), want, out)
-  }
-  await assert.rejects(() => fakeScan('ok', { android_known_scan_confirm: 'weird' }).api.scan('pc'), /unexpected/)
-  await assert.rejects(() => fakeScan('ok', { android_known_scan_confirm: true }).api.scan('pc'), /unexpected/, '只認得字串狀態')
-  for (const e of ['blocked', 'locked', 'not_ready']) {
-    const f = fakeScan('ok', { android_known_token: new Error(e) })
-    assert.equal(await f.api.scan('pc'), e)
-    assert.deepEqual(f.calls, [STOK], '要不到憑證就不開相機')
-  }
-  await assert.rejects(() => fakeScan('ok', { android_known_token: new Error('boom') }).api.scan('pc'), /boom/)
-  await assert.rejects(() => fakeScan('ok', { android_known_token: '' }).api.scan('pc'), /no_token/)
-})
-
-test('守門：掃到的字不經過網頁——橋只回狀態字、Rust 命令只收節點與憑證、畫面沒有任何讀掃描內容的地方', async () => {
-  const kp = read('../../ui/lib/mobile/mobile-known-peers.mjs')
-  const exit = read('../../ui/lib/core/tauri.mjs')
-  assert.equal((exit.match(/android_known_scan_confirm/g) ?? []).length, 1, '出口只有一處叫')
-  assert.equal((kp.match(/api\.scanConfirm\(/g) ?? []).length, 1, '只有 scan 那一處叫')
-  const scanFn = kp.slice(kp.indexOf('scan: async node'), kp.indexOf('/** 替這台改名'))
-  assert.doesNotMatch(scanFn, /scanText|\.text\b|decoded|JSON\.parse/, '沒有任何讀掃描內容的寫法')
-  // 外殼的橋收（回呼編號、憑證），不回傳字串
-  const { scanFingerprint } = await import('../../ui/lib/mobile/mobile-confirm.mjs')
-  const win = { AsnAndroid: { scanFingerprint(id, ch) { this.got = [id, ch]; setTimeout(() => win.__asnConfirmViewer(id, 'ok'), 0) } } }; bindShellEvents(win, createEventHub())
-  assert.equal(await scanFingerprint('ab'.repeat(32), win), 'ok')
-  assert.equal(win.AsnAndroid.got[1], 'ab'.repeat(32))
-  assert.equal(await scanFingerprint('壞的', win), 'cancel', '憑證格式不對不送')
-  const bad = { AsnAndroid: { scanFingerprint(id) { setTimeout(() => bad.__asnConfirmViewer(id, 'asn-fp:v1:pc:0123456789abcdef'), 0) } } }; bindShellEvents(bad, createEventHub())
-  assert.equal(await scanFingerprint('ab'.repeat(32), bad), 'cancel', '就算外殼回了一段字，也不當結果、不往下傳')
-  assert.equal(await scanFingerprint('ab'.repeat(32), {}), 'cancel', '沒有外殼＝取消')
-  for (const st of ['denied', 'no_camera', 'bad_qr', 'no_lock', 'cancel']) {
-    const w = { AsnAndroid: { scanFingerprint(id) { setTimeout(() => w.__asnConfirmViewer(id, st), 0) } } }; bindShellEvents(w, createEventHub())
-    assert.equal(await scanFingerprint('ab'.repeat(32), w), st)
-  }
-  // 查看終端與記住的確認，不接受掃描專用的狀態字
-  const { confirmWithToken } = await import('../../ui/lib/mobile/mobile-confirm.mjs')
-  const w2 = { AsnAndroid: { confirmWithToken(id) { setTimeout(() => w2.__asnConfirmViewer(id, 'denied'), 0) } } }; bindShellEvents(w2, createEventHub())
-  assert.equal(await confirmWithToken('ab'.repeat(32), w2), 'cancel')
-  const js = jsSource('ui/pages/list/list.js')
-  assert.doesNotMatch(js, /scanFingerprint|android_known_scan|AsnAndroid/, 'list.js 只透過 mobile-known-peers.mjs')
+test('#3186 h3：手機認指紋只剩四選一，沒有掃描的出口；本人確認只認三種狀態字', async () => {
+  const api = makeKnownPeers({ confirm: async () => 'ok', invoke: async () => 'ok' })
+  assert.equal(api.scan, undefined)
+  assert.doesNotMatch(read('../../ui/lib/core/tauri.mjs'), /android_known_scan/)
+  const shell = await import('../../ui/lib/mobile/mobile-confirm.mjs')
+  assert.equal(shell.scanFingerprint, undefined)
+  const w = { AsnAndroid: { confirmWithToken(id) { setTimeout(() => w.__asnConfirmViewer(id, 'denied'), 0) } } }
+  bindShellEvents(w, createEventHub())
+  assert.equal(await shell.confirmWithToken('ab'.repeat(32), w), 'cancel')
+  assert.doesNotMatch(jsSource('ui/pages/list/list.js'), /AsnAndroid/)
 })
 
 test('還原邏輯（模擬）：A 在看，從設定頁確認 B，成功、取消、失敗收掉後 A 都回來；沒暫存時不動', () => {

@@ -13,7 +13,7 @@ import { chatTabHint, createNarrowChatTab } from '../../lib/roster/narrow-chat-t
 import { rememberNarrowTab, narrowSaveTab } from '../../lib/roster/narrow-phone-frame.mjs'
 import { normalizeLastChat } from '../../lib/mobile/mobile-ops.mjs'
 import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
-import { FOURTH_SLOT, PAGER_SETTLE_MS, isNewNotice, noticeLastAt } from '../../lib/mobile/mobile.mjs'
+import { FOURTH_SLOT, PAGER_SETTLE_MS, isNewNotice, normalizePrefs, noticeLastAt } from '../../lib/mobile/mobile.mjs'
 import {
   chatTabSameZone, closeAllChatTabs, closeIdleChatTabs, idleTabIds, withCallState, dropInsertBefore,
   closeChatTab, closeOtherChatTabs, closeRightChatTabs, isPinned, moveChatTab, toggleChatPin
@@ -64,7 +64,7 @@ import {
 } from './partner-dialog.mjs'
 import { buddyMenu, buddyModel, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
-import { applyChatTabClose, callBeats, callTick, mergedCalls, narrowGoto, openChat, phoneVoice, setDeviceShown, voiceCfg } from './chat-open.mjs'
+import { applyChatTabClose, callBeats, callTick, mergedCalls, narrowGoto, openChat, phonePrefs, phoneVoice, setDeviceShown, voiceCfg } from './chat-open.mjs'
 import { adI, ads, isTermTab, pageFail, termTabItem, terms } from './ads-terms.mjs'
 
 const dragState = () => {
@@ -80,8 +80,8 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       notify: notifyPrefs.value, voiceEnabled: isPhone || ttsVoices.value.enabled, ttsAuto: (isPhone ? phoneVoice.cfg() : voiceCfg).tts_auto, sttLang: (isPhone ? phoneVoice.cfg() : voiceCfg).stt_lang,
       closeTo: closeTo.value, trayOk: trayOk.value, autostartSupported: autostart.supported, autostartOn: autostart.on,
       maxPerHour: launchPrefs.maxPerHour, cwdCount: launchPrefs.cwdAllow.length, autoCheck: autoCheck.value, version: info.version,
-      updateText: playUpdateSummary(playView.value),
-    }, { narrow: isNarrow({ mode: ui.mode, width: win.width }), mobile: isPhone && key === 'update' })
+      updateText: playUpdateSummary(playView.value), vibrateMsg: normalizePrefs(phonePrefs.value).vibrateMsg, vibrateNudge: normalizePrefs(phonePrefs.value).vibrateNudge,
+    }, { narrow: isNarrow({ mode: ui.mode, width: win.width }), mobile: isPhone })
     const view = computed(() => (ui.tabs.length ? 'chat' : 'home'))
     const paneOnly = computed(() => narrowShell({ mode: ui.mode, width: win.width, active: ui.active, hasTabs: ui.tabs.length > 0, showList: pane.showList }).column)
     const sideFolded = computed(() => ui.collapsed === true || autoFoldSide({ mode: ui.mode, width: win.width }))

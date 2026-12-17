@@ -191,8 +191,7 @@ mod headless {
     }
 
     #[test]
-    #[cfg(headless_term)]
-    fn _2863_同名即時防護在_linux_對真程序有效() {
+    fn _4972_同名即時防護在_linux_對真程序有效() {
         let d = tempfile::tempdir().unwrap();
         let exe = d.path().join("claude");
         std::fs::copy("/bin/sleep", &exe).unwrap();

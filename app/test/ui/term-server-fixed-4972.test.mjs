@@ -52,3 +52,10 @@ test('#4972 夥伴開在哪裡那句自己成一列，不黏在上一個開關�
   const html = await render(fixed())
   assert.match(html, new RegExp(`<div class="asn-row"[^>]*data-term-fixed[^>]*><div class="asn-row-label"><span>${TERM_FIXED_NOTE}</span>`))
 })
+
+test('#4972 啟動方式讓終端服務被擋下時講真正的原因，不說成被系統設定關掉', async () => {
+  const why = '這次的啟動方式會讓夥伴跟著 ASN 一起關閉，所以夥伴開在一般視窗'
+  const html = await render(fixed({ termServerActive: false, termServerWhy: why }))
+  assert.ok(html.includes('這次的啟動方式會讓夥伴跟著 ASN 一起關閉'))
+  assert.ok(!html.includes(TERM_FIXED_OFF_NOTE))
+})

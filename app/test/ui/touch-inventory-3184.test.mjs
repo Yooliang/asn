@@ -106,22 +106,67 @@ test('#3184 分類前提：actionbar 五格 reason 與 device-list 寬版拖曳�
   }
 })
 
+const whyIdExpr = expr => (/^'[^'\s]+'( \+ [A-Za-z_$][\w$.]*)?$/.test(expr) ? expr : null)
+const describedWhy = line => {
+  const described = [...line.matchAll(/(?:^|\s)(:?)aria-describedby="([^"]*)"/g)]
+  const smalls = [...line.matchAll(/<small class="asn-why" (:?)id="([^"]*)"/g)]
+  if (described.length !== 1 || smalls.length !== 1) return null
+  const [, colon, value] = described[0]
+  const ternary = colon ? value.match(/^([A-Za-z_$][\w$.]*) \? null : (.+)$/) : null
+  if (colon && !ternary) return null
+  const target = colon ? ternary[2] : `'${value}'`
+  const own = smalls[0][1] ? smalls[0][2] : `'${smalls[0][2]}'`
+  if (!whyIdExpr(target) || !whyIdExpr(own)) return null
+  return { cond: colon ? ternary[1] : null, target, own }
+}
+
 test('#3184 變灰說明前提：夥伴與群組選單、任務停止鈕的原因都有可見小字', () => {
   const list = fs.readFileSync(path.join(root, 'ui', 'pages', 'list', 'list.html'), 'utf8')
-  for (const title of ['buddyModelItem.reason', 'buddyModelWhy', 'buddyPin.why', 'buddySlots.window.reason', 'it.reason', 'roomPin.why']) {
-    const line = list.split('\n').find(l => l.includes(`:title="${title}"`))
-    assert.ok(line, `list.html 要有 title=${title} 那一列`)
-    assert.ok(line.includes('class="asn-why"'), `list.html ${title} 的原因要有可見小字 asn-why`)
-    assert.ok(line.includes('aria-describedby'), `list.html ${title} 要用 aria-describedby 指到可見小字`)
+  const staticIds = []
+  const expectedCond = { 'buddyPin.why': 'buddyPin.ok', 'it.reason': 'it.ok', 'roomPin.why': 'roomPin.ok' }
+  for (const title of ['buddyModelItem.reason', 'buddyModelWhy', 'buddyPin.why', 'it.reason', 'roomPin.why']) {
+    const lines = list.split('\n').filter(l => l.includes(`:title="${title}"`))
+    assert.equal(lines.length, 1, `list.html title=${title} 要恰好一列，實際 ${lines.length} 列`)
+    const why = describedWhy(lines[0])
+    assert.ok(why, `list.html ${title} 的 aria-describedby 與 asn-why 要各恰好一個且寫法認得出來`)
+    assert.equal(why.target, why.own, `list.html ${title} 的 aria-describedby 指到 ${why.target}，同一列 asn-why 的 id 是 ${why.own}`)
+    assert.equal(why.cond, expectedCond[title] ?? null, `list.html ${title} 的 describedby 條件要是 ${expectedCond[title] ?? '無條件'}，實際 ${why.cond}`)
+    if (!why.own.includes(' + ')) staticIds.push(why.own)
     const item = golden.items.find(i => i.file === 'ui/pages/list/list.html' && i.anchor.includes(`title="${title}"`))
     assert.equal(item?.status, '變灰說明', `list.html ${title} 標變灰說明`)
     assert.equal(item?.test, 'test/ui/touch-inventory-3184.test.mjs', `list.html ${title} 的對應測試是這支`)
   }
+  const duplicated = staticIds.filter((id, i) => staticIds.indexOf(id) !== i)
+  assert.ok(duplicated.every(id => id === "'buddy-why-model'"), `五列靜態 id 只有 buddy-why-model 可以重複，實際重複 ${duplicated}`)
+  for (const id of new Set(staticIds)) {
+    const bare = id.slice(1, -1)
+    assert.equal(list.split(`id="${bare}"`).length - 1, staticIds.filter(x => x === id).length, `list.html 全檔 id="${bare}" 的處數要跟五列裡的一樣，別處不准再用`)
+  }
+  const rows = list.split('\n')
+  const modelAt = rows.findIndex(l => l.includes(':title="buddyModelWhy"'))
+  assert.ok(rows[modelAt - 1]?.includes('<li v-if="!buddyModelOp" class="model-sub">'), 'buddyModelWhy 那列要緊接在 v-if="!buddyModelOp" 的 li 裡')
+  assert.ok(rows[modelAt + 2]?.includes('<li v-else>') && rows[modelAt + 2].includes(':title="buddyModelItem.reason"'), 'buddyModelItem 那列要在相鄰的 v-else li 裡，兩列不能同時出現')
   const tree = fs.readFileSync(path.join(root, 'ui', 'lib', 'tasks', 'task-tree-view.mjs'), 'utf8')
   assert.ok(tree.includes('<small class="tm-why" v-if="!node.viewOnly && !node.canStop && node.why">{{ node.why }}</small>'), '任務停止鈕不能按的原因要有可見小字 tm-why')
   const stop = golden.items.find(i => i.anchor.includes('class="tm-stop"'))
   assert.equal(stop?.status, '變灰說明', 'tm-stop 標變灰說明')
   assert.equal(stop?.test, 'test/ui/touch-inventory-3184.test.mjs', 'tm-stop 的對應測試是這支')
+})
+
+test('#3184 變灰說明指錯列抓得到：指到別列、分支反寫、串接不同、認不出的寫法都不放行', () => {
+  const row = (described, small) => `<button ${described} :title="x"><small class="asn-why" ${small}>原因</small></button>`
+  assert.deepEqual(describedWhy(row('aria-describedby="buddy-why-console"', 'id="buddy-why-console"')), { cond: null, target: "'buddy-why-console'", own: "'buddy-why-console'" })
+  const wrong = describedWhy(row('aria-describedby="buddy-why-pin"', 'id="buddy-why-console"'))
+  assert.notEqual(wrong.target, wrong.own, '指到別列真實存在的 id 要抓得到')
+  assert.equal(describedWhy(row(`:aria-describedby="roomPin.ok ? 'room-why-pin' : null"`, 'id="room-why-pin"')), null, '三元分支反寫不放行')
+  const joined = describedWhy(row(`:aria-describedby="it.ok ? null : 'buddy-why-' + it.key"`, `:id="'buddy-why-' + it.label"`))
+  assert.notEqual(joined.target, joined.own, '前綴相同但串接不同要抓得到')
+  assert.equal(describedWhy(row(':aria-describedby="whyId"', 'id="buddy-why-pin"')), null, '變數寫法認不出來就紅')
+  assert.equal(describedWhy(row('aria-describedby="buddy-why-pin buddy-why-model"', 'id="buddy-why-pin"')), null, 'id 清單不放行')
+  assert.equal(describedWhy(row('aria-describedby="buddy-why-pin" aria-describedby="buddy-why-pin"', 'id="buddy-why-pin"')), null, '兩個 describedby 不放行')
+  assert.equal(describedWhy(row(`:aria-describedby="!roomPin.ok ? null : 'room-why-pin'"`, 'id="room-why-pin"')), null, '條件取反不放行')
+  assert.equal(describedWhy(row(`:aria-describedby="a ? 'other' : b ? null : 'room-why-pin'"`, 'id="room-why-pin"')), null, '巢狀三元不放行')
+  assert.equal(describedWhy(row(':aria-describedby="roomPin.ok ? null : whyId"', 'id="room-why-pin"')), null, '三元目標是變數不放行')
 })
 
 test('#3184 比對邏輯：未登記與過期各自抓得到，沒變是綠', () => {

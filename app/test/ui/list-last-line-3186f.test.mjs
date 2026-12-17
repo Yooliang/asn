@@ -22,7 +22,12 @@ const emptyRoom = { chatId: 'room:g2', name: '空群組', count: 2, unread: 0, l
 const DEVICE_GROUP = { key: 'H', kind: 'device', label: '家用', items: [amy, quiet, fresh] }
 
 const source = read('../../ui/pages/list/use-tabs-prefs.mjs')
-const region = source.slice(source.indexOf('const narrowRooms = computed('), source.indexOf('const emptyText = computed('))
+const between = (from, to) => {
+  const start = source.indexOf(from), end = source.indexOf(to, start + from.length)
+  assert.ok(start >= 0 && end > start, `use-tabs-prefs 找不到「${from}」到「${to}」這一段`)
+  return source.slice(start, end)
+}
+const region = between('const narrowRooms = computed(', '\n') + '\n' + between('const lastOf = id =>', 'const onlyLabel = computed(')
 
 const groupsAt = (width, { byDevice = false } = {}) => {
   const rooms = [room, emptyRoom]

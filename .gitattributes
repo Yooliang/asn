@@ -4,6 +4,10 @@
 site_official/public/skill/*.md text eol=lf
 site_official/public/skill/*.json text eol=lf
 
+# 後端網址設定檔與它在官網的副本：線上核對逐字比對，在 Windows 部署也要一致（#4380）
+shared/backend-config.mjs text eol=lf
+site_official/public/link/config.mjs text eol=lf
+
 # 安卓專案的 gradlew 在 Linux／macOS 上直接執行：一律 LF（gradlew.bat 照 *.bat 規則用 CRLF）
 app/src-tauri/gen/android/gradlew text eol=lf
 

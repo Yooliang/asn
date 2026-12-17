@@ -10,12 +10,14 @@ on:
     paths:
       - 'site_official/**'
       - 'release/site_predeploy.mjs'
+      - 'shared/backend-config.mjs'
       - 'release/legacy-installers.json'
       - '.github/workflows/site-deploy.yml'
   pull_request:
     paths:
       - 'site_official/**'
       - 'release/site_predeploy.mjs'
+      - 'shared/backend-config.mjs'
       - 'release/legacy-installers.json'
       - '.github/workflows/site-deploy.yml'
   workflow_dispatch:
