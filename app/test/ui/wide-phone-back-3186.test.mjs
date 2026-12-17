@@ -61,6 +61,36 @@ test('#3186 寬版手機：通話中按返回＝掛斷，之後不留按了沒�
   assert.equal(r.history.depth, 0)
 })
 
+test('#3186 寬版手機：抽屜開著時通話自己結束，收掉抽屜後不留一筆按了沒反應的返回', () => {
+  const r = rig()
+  r.history.pushState({ page: 'before' }, '')
+  let hung = 0
+  const release = r.hang.hold(() => hung++)
+  r.back.pushSheet('relogin')
+  release()
+  r.history.back()
+  assert.equal(r.env.sheet, '')
+  assert.deepEqual(r.history.state, { page: 'before' })
+  assert.equal(r.history.depth, 1)
+  assert.equal(r.back.busy(), false)
+  assert.equal(hung, 0)
+})
+
+test('#3186 寬版手機：舊通話那一筆壓在抽屜下時又開新通話，收掉抽屜後停在新通話那一筆', () => {
+  const r = rig()
+  let hung = 0
+  const first = r.hang.hold(() => {})
+  r.back.pushSheet('relogin')
+  first()
+  r.hang.hold(() => hung++)
+  const depth = r.history.depth
+  r.history.back()
+  assert.equal(r.env.sheet, '')
+  assert.ok(r.history.depth < depth)
+  r.history.back()
+  assert.equal(hung, 1)
+})
+
 test('#3186 寬版手機：按鈕掛斷後收掉通話那一筆', () => {
   const r = rig()
   let hung = 0

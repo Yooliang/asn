@@ -17,6 +17,7 @@ export function createNarrowBack({ history, isNarrow, column, hasChat, showList,
   let sheetPushed = false
   let tabs = null
   let tabHeld = history.state?.[NARROW_TAB_MARK] === true
+  let holding = null
   const put = (state, replace = false) => (replace ? history.replaceState(state, '') : history.pushState(state, ''))
 
   function syncTab() {
@@ -61,17 +62,20 @@ export function createNarrowBack({ history, isNarrow, column, hasChat, showList,
   function hold() {
     if (isNarrow() || !phone()) return enter()
     let released = false
+    const release = () => {
+      released = true
+      if (holding === release) holding = null
+      if (history.state?.[PHONE_HOLD_MARK] === true && !gate.busy()) gate.back({ hold: true })
+    }
     const record = () => {
       if (released) return
       if (gate.busy()) { void gate.whenSettled().then(record); return }
       showChat()
       if (history.state?.[PHONE_HOLD_MARK] !== true) put({ [PHONE_HOLD_MARK]: true })
     }
+    holding = release
     record()
-    return () => {
-      released = true
-      if (history.state?.[PHONE_HOLD_MARK] === true && !gate.busy()) gate.back({ hold: true })
-    }
+    return release
   }
 
   function pushSheet(record) {
@@ -102,6 +106,7 @@ export function createNarrowBack({ history, isNarrow, column, hasChat, showList,
       tabHeld = false
       tabs.goHome()
     }
+    if (!holding && state?.[PHONE_HOLD_MARK] === true) { gate.back({ hold: true }); return }
     gate.settle()
     syncTab()
   }
