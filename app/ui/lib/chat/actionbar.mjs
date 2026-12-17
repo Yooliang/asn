@@ -20,6 +20,7 @@ import { placeMenu } from '../roster/menu-place.mjs'
 import { winSize } from '../core/win-size.mjs'
 import { TERM_BACK_TIP, TERM_BTN_TERM, TERM_LABEL, TERM_TIP, TERM_WAITING_NOTE, termButtonView } from '../term/term-entry.mjs'
 import { PLATE_LABEL } from '../partner/partner-status.mjs'
+import { TAKEOVER_LABEL, TAKEOVER_TIP, TakeoverDialog, createTakeoverLook } from '../partner/takeover.mjs'
 
 export function friendEngine(friend) {
   return friend?.engine || engineForProfile(friend?.launchProfile || 'claude')
@@ -82,6 +83,7 @@ function windowSlot(f, engine, ctx) {
   if (wake.show) return { ...slot('window', WAKE_LABEL, wake.ok ? '' : (wake.reason || '現在不能喚醒')), wake: true }
   if (ctx.phone) return slot('window', TERM_LABEL, PHONE_WHY.window)
   if (ctx.term === true) return { ...slot('window', ctx.termLabel || TERM_LABEL, ''), term: true }
+  if (ctx.takeover?.external) return { key: 'window', label: TAKEOVER_LABEL, ok: ctx.takeover.ok === true, reason: ctx.takeover.ok ? '' : ctx.takeover.reason, takeover: true }
   if (ctx.termWaiting === true) return slot('window', TERM_LABEL, TERM_WAITING_NOTE)
   const why = consoleBlock(f, ctx.selfNode) || (f.status === 'offline' ? OFFLINE_WHY : '') || (ctx.termNote ? REOPEN_WHY : NO_TERM_WHY)
   return slot('window', TERM_LABEL, why)
@@ -174,7 +176,7 @@ export function nameplateView(friend) {
 }
 
 
-export const MORE_OWN_KEYS = Object.freeze(['call', 'subs', 'tasks', 'p:model'])
+export const MORE_OWN_KEYS = Object.freeze(['call', 'subs', 'tasks', 'takeover', 'p:model'])
 
 export function moreMenuItems(friend, ctx = {}) {
   if (!friend) return []
@@ -187,6 +189,7 @@ export function moreMenuItems(friend, ctx = {}) {
   if (slots.call) own.push(slotRow('call', BAR_LABEL.call, slots.call))
   if (slots.subs) own.push(slotRow('subs', ctx.subLabel || BAR_LABEL.subs, slots.subs))
   if (slots.tasks) own.push(slotRow('tasks', slots.tasks.count > 0 ? `${BAR_LABEL.tasks}（${slots.tasks.count}）` : BAR_LABEL.tasks, slots.tasks))
+  if (slots.window?.takeover) own.push({ key: 'takeover', label: slots.window.label, ok: slots.window.ok, reason: slots.window.reason })
   const head = [...manage, ...shared]
   return [...head, ...own.map((i, n) => (n === 0 && head.length ? { ...i, sep: true } : i))]
 }
@@ -353,7 +356,7 @@ const WAKE_TIP = '叫醒這個夥伴，接回原本的對話'
 
 export const ActionBar = {
   name: 'ActionBar',
-  components: { AsnButton, AsnDialog, PartnerOpDialog, PartnerOpStrip, OpsMenuButton, MoreMenuButton, OfflineMenuButton, AsnAvatar },
+  components: { AsnButton, AsnDialog, TakeoverDialog, PartnerOpDialog, PartnerOpStrip, OpsMenuButton, MoreMenuButton, OfflineMenuButton, AsnAvatar },
   props: {
     opSlot: { type: Object, default: null },
     opLine: { type: Boolean, default: false },
@@ -401,11 +404,21 @@ export const ActionBar = {
     const lite = computed(() => Boolean(props.blocked))
     const headWake = computed(() => headCallView(props.friend, opsCtx).kind === 'wake')
     const opsAll = computed(() => (lite.value ? props.ops.map(i => ({ ...i, ok: true, reason: '' })) : props.api && !isRoom.value ? managePanelItems(props.friend, opsCtx, props.ops) : props.ops.map(i => ({ ...i, ok: true, reason: '' }))))
+    const takeover = createTakeoverLook({ api: props.api, friend: () => props.friend, selfNode: () => props.selfNode, active: () => props.active })
+    const takeoverDlg = reactive({ open: false, friendId: '', partnerId: '', name: '' })
+    function openTakeover() {
+      if (!slot.value.window.ok) { void takeover.refresh(); return }
+      Object.assign(takeoverDlg, { open: true, friendId: props.friend.id, partnerId: props.friend.partnerId, name: name.value })
+    }
+    function onTakenOver(r) {
+      emit('op-record', { friendId: takeoverDlg.friendId, op: 'takeover', text: r.text, tone: 'ok', key: 'op', look: 'event' })
+      void takeover.refresh()
+    }
     const slotList = computed(() => barSlots(props.friend, {
       selfNode: props.selfNode, api: Boolean(props.api), callable: props.callable,
       subagents: Boolean(props.api?.subagentsQuery), tasks: Boolean(props.api?.tasksQuery), subLabel: subView.value.label, ops: opsCtx, manageCount: opsAll.value.length,
-      term: !lite.value && props.term?.ready === true, termStuck: props.term?.ready === true && props.term?.stuck === true, termLabel: props.term?.label || '', termWaiting: props.term?.waiting === true, termNote: props.term?.note || '',
-    }).map(s => (props.blocked?.[s.key] ? { ...s, ok: false, reason: props.blocked[s.key], wake: false, ...(s.key === 'tasks' ? { count: 0, idle: 0 } : {}) } : s)))
+      takeover: takeover.look.value, term: !lite.value && props.term?.ready === true, termStuck: props.term?.ready === true && props.term?.stuck === true, termLabel: props.term?.label || '', termWaiting: props.term?.waiting === true, termNote: props.term?.note || '',
+    }).map(s => (props.blocked?.[s.key] ? { ...s, ok: false, reason: props.blocked[s.key], wake: false, takeover: false, ...(s.key === 'tasks' ? { count: 0, idle: 0 } : {}) } : s)))
     const slot = computed(() => Object.fromEntries(slotList.value.map(s => [s.key, s])))
     const showBar = computed(() => Boolean(props.api) || opsAll.value.length > 0 || (isRoom.value && props.group.length > 0))
     const showGroup = computed(() => isRoom.value && props.group.length > 0)
@@ -424,13 +437,14 @@ export const ActionBar = {
         if (key === 'call') startCall()
         else if (key === 'subs') toggleSubs()
         else if (key === 'tasks') onTasks()
+        else if (key === 'takeover') openTakeover()
         else onModel()
         return
       }
       void pickOps(key)
     }
     const termOn = computed(() => props.term?.on === true)
-    const termTip = computed(() => (termOn.value ? TERM_BACK_TIP : props.term?.tip || TERM_TIP))
+    const termTip = computed(() => (slot.value.window.takeover ? TAKEOVER_TIP : termOn.value ? TERM_BACK_TIP : props.term?.tip || TERM_TIP))
     const termBtn = computed(() => termButtonView(termOn.value, props.term?.label || ''))
     const switcher = computed(() => (props.api ? createModelSwitcher({ transport: props.api, log: m => console.info('[ASN]', m) }) : null))
     const dlgText = computed(() => confirmText(name.value, model.current, dlg.target?.label ?? '', { ownWindow: Boolean(model.st?.raw?.ownWindow), viaPlugin: Boolean(model.st?.raw?.viaPlugin) }))
@@ -442,6 +456,7 @@ export const ActionBar = {
 
     function onWindow() {
       if (slot.value.window.wake) { void pickOps('p:resume'); return }
+      if (slot.value.window.takeover) { openTakeover(); return }
       if (slot.value.window.term) emit('term')
     }
     let subTimer = null
@@ -539,7 +554,7 @@ export const ActionBar = {
     watch(() => props.friend?.status, () => { void loadOps() })
     watch(showSubs, () => startSubs())
     watch(() => slot.value.tasks.ok, ok => { if (!ok) tasks.open = false })
-    return { canRestart, restartPartner, headWake, onLaunchNew, root, plate, offlineNames, termReady, moreItems, pickMore, onWindow, termOn, termTip, termBtn, isRoom, showBar, showGroup, groupAll, pickGroup, onTasks, tasks, taskList, TASKS_TIP, slot, opsAll, pickOps, opRun, opRunner, onOpRun, opDlg, piModels, startCall, model, subs, subView, toggleSubs, onModel, dlg, dlgText, ACP_LABEL, TERM_BTN_TERM, pick, closeDlg, submit, copyManual, CALL_TIP, MODEL_TIP, WAKE_TIP }
+    return { canRestart, restartPartner, takeoverDlg, onTakenOver, headWake, onLaunchNew, root, plate, offlineNames, termReady, moreItems, pickMore, onWindow, termOn, termTip, termBtn, isRoom, showBar, showGroup, groupAll, pickGroup, onTasks, tasks, taskList, TASKS_TIP, slot, opsAll, pickOps, opRun, opRunner, onOpRun, opDlg, piModels, startCall, model, subs, subView, toggleSubs, onModel, dlg, dlgText, ACP_LABEL, TERM_BTN_TERM, pick, closeDlg, submit, copyManual, CALL_TIP, MODEL_TIP, WAKE_TIP }
   },
   template: `
 <div class="actionbar" ref="root" v-if="showBar" role="toolbar" aria-label="代理功能列">
@@ -595,6 +610,7 @@ export const ActionBar = {
       </ul>
     </div>
   </template>
+  <takeover-dialog v-if="takeoverDlg.open" :api="api" :partner-id="takeoverDlg.partnerId" :name="takeoverDlg.name" @close="takeoverDlg.open = false" @done="onTakenOver"></takeover-dialog>
   <partner-op-dialog v-if="opDlg.open" :friend="friend" :op="opDlg.item.key" :item="opDlg.item" :api="api" :self-node="selfNode" :pi-models="piModels" @close="opDlg.open = false" @run="onOpRun" @launch-new="onLaunchNew"></partner-op-dialog>
   <teleport :to="opSlot" :disabled="!opSlot" v-if="!opLine"><partner-op-strip :runner="opRunner" :runs="opRun.runs" :only="friend && friend.id"></partner-op-strip></teleport>
   <ops-menu-button v-if="showGroup" slot-key="group" label="群組" icon="../../img/ab-group.svg" tip="邀請、加 AI、成員與設定" :items="groupAll" @pick="pickGroup"></ops-menu-button>

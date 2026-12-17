@@ -11,6 +11,11 @@ pub(crate) struct TakeoverReq {
     pub session_id: String,
 }
 
+#[derive(Clone, Debug, serde::Deserialize)]
+pub(crate) struct TakeoverLookReq {
+    pub partner_id: PartnerId,
+}
+
 pub(crate) struct Site {
     pub os: &'static str,
     pub config_root: Option<PathBuf>,
@@ -145,6 +150,19 @@ impl PartnerOps {
             self.env.release_opening(&req.session_id, &ready.partner);
         }
         done
+    }
+
+    pub(super) fn takeover_look_at(&self, partner: &PartnerId, site: &Site) -> Value {
+        let hits = self.partner_windows(std::slice::from_ref(partner));
+        let os = self.env.os();
+        let table = os.processes();
+        let Some(win) = hits.first().filter(|_| !hits.iter().any(|w| switch::opened_by_asn(os, &table, w.pid))) else {
+            return json!({ "external": false });
+        };
+        let req = TakeoverReq { partner_id: partner.clone(), pid: win.pid, session_id: win.session_id.clone() };
+        let checked = unsupported(site.os).map_or_else(|| self.takeover_ready(&req, site).map(|_| ()), |why| Err(refuse(why)));
+        let (ok, reason) = checked.map_or_else(|s| (false, s.reason), |()| (true, String::new()));
+        json!({ "external": true, "ok": ok, "reason": reason, "pid": req.pid, "sessionId": req.session_id })
     }
 
     fn takeover_window(&self, req: &TakeoverReq) -> Result<switch::Target, Stopped> {
@@ -284,6 +302,16 @@ pub(crate) fn takeover(ops: Option<Arc<PartnerOps>>, req: &TakeoverReq) -> Value
         None => {
             elog!("[接手] 收發室沒在跑，不動任何視窗：程序 {}", req.pid);
             switch::fail("check", NOT_READY, "", false)
+        }
+    }
+}
+
+pub(crate) fn takeover_look(ops: Option<Arc<PartnerOps>>, req: &TakeoverLookReq) -> Value {
+    match ops {
+        Some(ops) => ops.takeover_look_at(&req.partner_id, &Site::real()),
+        None => {
+            elog!("[接手] 收發室沒在跑，查不了能不能接手");
+            json!({ "external": false })
         }
     }
 }

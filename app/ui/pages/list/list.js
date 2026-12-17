@@ -459,15 +459,15 @@ const app = createApp({
         case 'tm-ask': taskMgr.ask(String(value ?? '')); break
         case 'tm-cancel': taskMgr.cancel(); break
         case 'tm-confirm': await taskMgr.confirm(); break
-        case 'tm-view': taskMgr.openScreen(String(value ?? '')); break   // 視窗開著、在等你按確認的夥伴（#1635）：打開它的對話頁看終端
+        case 'tm-view': taskMgr.openScreen(String(value ?? '')); break
         case 'tm-wake': await taskMgr.wake(String(value ?? '')); break
-        case 'tm-restart-ask': taskMgr.askRestart(String(value ?? '')); break   // 「重啟」：原位確認（#1860 F）
+        case 'tm-restart-ask': taskMgr.askRestart(String(value ?? '')); break
         case 'tm-restart-cancel': taskMgr.cancelRestart(); break
         case 'tm-restart-confirm': await taskMgr.confirmRestart(); break
-        case 'tm-handover': await taskMgr.handover(String(value ?? '')); break   // 「請交接」列的「交接」鈕（#1852）
-        case 'tm-adopt': void adoptLoad(); break   // 工作管理員「納入管理」（#1557）：打開跟以前同一個接手清單，安全檢查照舊
+        case 'tm-handover': await taskMgr.handover(String(value ?? '')); break
+        case 'tm-adopt': if (!taskMgr.takeover(String(value ?? ''))) void adoptLoad(); break
         case 'avatar-remove': await removeAvatar(); break
-        case 'avatar-upload': avBusy.value = true; try { say((await uploadAvatarFile(value, { toDataUrl: async u => u, setAvatar: v => core.setSelfAvatar(v) })).message) } finally { avBusy.value = false } break   // 分離視窗已在自己那邊裁好圖，送來的是 data URL
+        case 'avatar-upload': avBusy.value = true; try { say((await uploadAvatarFile(value, { toDataUrl: async u => u, setAvatar: v => core.setSelfAvatar(v) })).message) } finally { avBusy.value = false } break
         default: break
       }
     }
