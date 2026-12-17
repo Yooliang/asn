@@ -1,4 +1,3 @@
-// 名單視窗（合併模式的對話）接上對話裡的選項框（asn#2439）：只接這一頁的東西，框與保護在 lib/notice/。
 import { createDeskAsk } from '../../lib/notice/desk-ask.mjs'
 import { pendingAskRow } from '../../lib/notice/ask-box.mjs'
 import { permAskApi } from '../../lib/core/tauri.mjs'
