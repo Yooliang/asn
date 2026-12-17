@@ -201,9 +201,6 @@ pub(crate) fn valid_model(m: &str) -> bool {
 
 pub(crate) const REPLACED_VALUE_FLAGS: [&str; 4] = ["--model", "-n", "--name", "--session-id"];
 
-/// 照原參數重開用的新參數（含程式本身）：去掉舊的 --model／--resume／-r／--continue／-c／-n／--name／
-/// --session-id／--fork-session，在程式後面插入 `-n <名字> --resume <sessionId> --model <新模型>`；其餘參數原樣保留。
-/// 名字是空的就不加 -n（也不把舊的 -n 帶回來，因為舊的 -n 可能已被 /rename 改掉）。
 pub(crate) fn rewrite_args(args: &[String], session_id: &str, name: &str, model: &str) -> Vec<String> {
     rewrite_args_opts(args, Some(session_id), name, Some(model), None)
 }
