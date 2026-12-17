@@ -40,15 +40,15 @@ export function sortFriends(items, cmp = null) {
   return [...items].sort(cmp ?? ((a, b) => statusRank(a.status) - statusRank(b.status) || a.nick.localeCompare(b.nick, 'zh-Hant')))
 }
 
-export function rosterListItems(friends, { tabDim, tabKey, query, plainText, pins, sortBy }) {
+export function rosterListItems(friends, { tabDim, tabKey, query, plainText, pins, sortBy, searchKey = null }) {
   const q = normalizeSearchQuery(query)
   const match = f => friendMatchesQuery(f, q, plainText)
   const cmp = rosterOrder(pins, sortBy)
-  if (q) return sortFriends(withoutAsn(friends).filter(match), cmp)
+  if (q) return searchKey ? pageItems(withoutAsn(friends), tabDim, searchKey, match, cmp) : sortFriends(withoutAsn(friends).filter(match), cmp)
   return pageItems(friends, tabDim, tabKey, match, cmp)
 }
 
-export function rosterShownGroups(friends, { tabDim, tabKey, groupDim, selfNode, selfName, nodeNames, deviceOrder, groupOrder, query, plainText, pins, sortBy }) {
-  const items = rosterListItems(friends, { tabDim, tabKey, query, plainText, pins, sortBy })
+export function rosterShownGroups(friends, { tabDim, tabKey, groupDim, selfNode, selfName, nodeNames, deviceOrder, groupOrder, query, plainText, pins, sortBy, searchKey }) {
+  const items = rosterListItems(friends, { tabDim, tabKey, query, plainText, pins, sortBy, searchKey })
   return groupItems(items, groupDim, { selfNode, selfName, nodeNames, deviceOrder, groupOrder, cmp: rosterOrder(pins, sortBy) })
 }
