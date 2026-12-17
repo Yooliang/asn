@@ -1,5 +1,6 @@
 import { AsnButton } from '../lib/core/ui-kit.mjs'
 import { AsnAccountAction } from './account-action.mjs'
+import { NewGuideCard } from '../lib/device/new-computer-guide-view.mjs'
 import { remoteDeviceActs, remoteLoginTargets } from '../lib/mobile/remote-cli.mjs'
 
 const loginAction = (node, label) => `<asn-account-action v-if="loginOn(${node})" layout="stack" :stage="lg.stage" :ok="lg.ok" :title="lg.stage === 'show' ? T.forWhom(lg.name || ${label}, V[lg.vendor]) : T.confirmTitle(${label}, V[lg.vendor])" :body="lg.stage === 'show' ? T.howTo : T.confirmBody(V[lg.vendor])" :need="T.confirmNeed" :yes="T.yes" :no="T.no" :text="lg.text" :close="T.close" :open="T.open" :error="lg.openErr" :code="lg.code" :left="T.left(lg.left)" @yes="flow.login.yes()" @no="flow.login.no()" @close="flow.login.close()" @open="flow.login.openPage()"></asn-account-action>`
@@ -8,8 +9,9 @@ const shared = flow => ({ lg: flow.login.st, T: flow.LOGIN_TEXT, V: flow.LOGIN_V
 
 export const AsnRemoteCliBox = {
   name: 'AsnRemoteCliBox',
-  components: { AsnButton, AsnAccountAction },
-  props: { flow: { type: Object, required: true }, dev: { type: Object, required: true }, installUi: { type: Boolean, default: false } },
+  components: { AsnButton, AsnAccountAction, NewGuideCard },
+  props: { flow: { type: Object, required: true }, dev: { type: Object, required: true }, installUi: { type: Boolean, default: false }, guide: { type: Object, default: null }, reloginBox: { type: Object, default: null } },
+  emits: ['relogin-yes', 'relogin-no', 'relogin-close'],
   setup(props) {
     const { computed, watch, onBeforeUnmount } = globalThis.Vue
     const acts = computed(() => remoteDeviceActs(props.dev, props.installUi))
@@ -21,7 +23,10 @@ export const AsnRemoteCliBox = {
     onBeforeUnmount(() => props.flow.leave(node.value))
     return { ...shared(props.flow), acts, node, label, su, setupOn, S: props.flow.SETUP_TEXT }
   },
-  template: `<div class="m-dv-remote" v-if="acts.install || acts.login.length || setupOn || loginOn(node)">
+  template: `<new-guide-card v-if="guide && guide.on" :rows="guide.rows" :hint="guide.hint" @act="guide.press" @site="guide.site" @hide="guide.hide"></new-guide-card>
+    <div class="ng-reshow-wrap" v-else-if="guide && guide.reshow"><button type="button" class="ng-reshow" @click="guide.show">{{ guide.showText }}</button></div>
+    <asn-account-action v-if="reloginBox" v-bind="reloginBox" @yes="$emit('relogin-yes')" @no="$emit('relogin-no')" @close="$emit('relogin-close')"></asn-account-action>
+    <div class="m-dv-remote" v-if="acts.install || acts.login.length || setupOn || loginOn(node)">
       <div class="m-dv-sbtns" v-if="acts.install || acts.login.length">
         <asn-button class="m-dv-install" v-if="acts.install" @click="flow.setup.ask(node)">{{ S.button }}</asn-button>
         <asn-button class="m-dv-codex" v-for="k in acts.login" :key="k" @click="flow.login.ask(node, k)">{{ T.button(V[k]) }}</asn-button>

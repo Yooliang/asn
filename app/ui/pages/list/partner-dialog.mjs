@@ -194,6 +194,11 @@ export function pickPartnerDevice(nodeKey) {
     })
   }
 }
+export function openPartnerDlgOn({ node, vendor }) {
+  openPartnerDlg(node)
+  const m = dlgVendors.value.find(v => v.id === vendor && !v.disabled)
+  if (m) pickPartnerModel(m)
+}
 export function closePartnerDlg() { partnerDlg.open = false; partnerDlg.error = '' }
 export function dismissPartnerDlg() { closeUnlessBusy(partnerDlg) }
 // 對話框打開時本機的 CLI 可能還沒查完（本機暫時不能開、沒被預先選起來）：查完後還停在第 1 頁、還沒選設備，就補選本機
