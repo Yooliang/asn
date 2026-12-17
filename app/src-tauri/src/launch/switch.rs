@@ -480,7 +480,7 @@ pub(crate) fn run_with_plugin(os: &dyn Os, dir: impl Into<crate::claude_dirs::Di
         return fail("check", NEVER_TALKED_MODEL, "", false);
     }
     let argv = rewrite_args(&target.args, &target.session_id, &target.name, &req.model);
-    let config_root = dir.first().parent().map(Path::to_path_buf);
+    let config_root = crate::claude_dirs::record_of(&dir, target.pid, |v| v.get("sessionId").and_then(Value::as_str) == Some(target.session_id.as_str())).and_then(|r| r.path.parent()?.parent().map(Path::to_path_buf));
     let config_dir = config_root.as_deref().filter(|r| *r != crate::claude_dirs::launch_roots(&crate::claude_accounts::claude_home()).1);
     let manual = manual_command_here(&cwd.to_string_lossy(), &argv, config_dir);
     let table = os.processes();
