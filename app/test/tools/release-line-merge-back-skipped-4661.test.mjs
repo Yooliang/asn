@@ -125,3 +125,21 @@ test('#4661 合回：版號合回的 PR 只加了新的一段、沒帶「沒有�
     assert.ok(!gh.calls.some(a => a[1] === 'merge'))
   })
 })
+
+test('#4661 合回：主線在發版線開出之後改了沒被放棄的舊段落，也停下來講', () => {
+  withRepo({ packs: 6 }, ctx => {
+    mainWithOriginal(ctx)
+    abandonedLine(ctx)
+    ctx.git(['checkout', '--quiet', '-B', 'main', 'origin/main'])
+    const log = path.join(ctx.work, 'app/CHANGELOG.md')
+    fs.writeFileSync(log, fs.readFileSync(log, 'utf8').replace('- 改善：舊的一條', '- 改善：被改過的一條'))
+    ctx.git(['commit', '--quiet', '-am', '主線改了 0.3.29'])
+    ctx.git(['push', '--quiet', 'origin', 'main'])
+    ctx.git(['checkout', '--quiet', '--detach', 'origin/main'])
+    const gh = fakeGh(ctx.git)
+    const r = once(ctx, gh)
+    assert.equal(r.status, 'error', r.text)
+    assert.match(r.text, /0\.3\.29.*被人改過/)
+    assert.ok(!gh.calls.some(a => a[1] === 'create'))
+  })
+})

@@ -5,10 +5,10 @@ import { addChangelogSection, parseChangelog } from '../app/ui/lib/update/change
 import { compareVersions } from './auto_publish_core.mjs'
 import { remoteTags } from './deploy_record.mjs'
 import { diffProblems } from './diff_check.mjs'
-import { checkRollupProblems, tagPlan, tagSplitProblem } from './release_auto.mjs'
+import { checkRollupProblems, isSkippedSection, SECTIONS_AT, tagPlan, tagSplitProblem, versionOfSection } from './release_auto.mjs'
 import { STOP_LABEL } from './release_gate.mjs'
 import { TAG_VERSION_RE } from './release_line.mjs'
-import { COMMIT_PATHS, FILES, SKIPPED_NOTE, writeVersions } from './release-tag.mjs'
+import { COMMIT_PATHS, FILES, writeVersions } from './release-tag.mjs'
 import { findLineStart } from './line_check.mjs'
 import { DEFAULT_REPO } from './tag_check.mjs'
 
@@ -55,27 +55,30 @@ function missingSections(run, { version, sha, main }) {
   return missing
 }
 
-const SECTION_AT = /^(?=## )/m
-const sectionVersion = text => /^## (\d+\.\d+\.\d+)（/.exec(text)?.[1] ?? null
-const sectionsOf = text => new Map(text.split(SECTION_AT).map(sec => [sectionVersion(sec), sec]).filter(([v]) => v))
-const isSkippedSection = (sec, version) => sec.trimEnd().split(/\r?\n/).length === 2 && sec.split(/\r?\n/)[1] === `- ${SKIPPED_NOTE(version)}`
+const sectionsOf = text => new Map(text.split(SECTIONS_AT).map(sec => [versionOfSection(sec), sec]).filter(([v]) => v))
 const sameSection = (a, b) => a.trimEnd() === b.trimEnd()
 
 export function syncedChangelog(run, todo, mainText) {
   const { version, sha } = todo
-  let text = missingSections(run, todo).reduce((acc, e) => addChangelogSection(acc, { version: e.version, date: e.date, notes: e.lines.join('\n') }), mainText)
-  const tag = sectionsOf(run(['show', `${sha}:${FILES.changelog}`]))
+  const eol = /\r\n/.test(mainText) ? '\r\n' : '\n'
+  const lf = text => text.replace(/\r\n/g, '\n')
+  const stop = (v, why) => { throw new Error(`主線上 ${v} 的更新說明${why}，和標籤上的不一樣，沒有蓋掉，要人處理`) }
+  let text = missingSections(run, todo).reduce((acc, e) => addChangelogSection(acc, { version: e.version, date: e.date, notes: e.lines.join('\n') }), lf(mainText))
+  const tag = sectionsOf(lf(run(['show', `${sha}:${FILES.changelog}`])))
   const start = findLineStart(run, sha).start
-  const origin = start ? sectionsOf(run(['show', `${start}:${FILES.changelog}`])) : new Map()
-  for (const [v, tagSec] of tag) {
-    if (compareVersions(v, version) >= 0 || !isSkippedSection(tagSec, version)) continue
-    const mainSec = sectionsOf(text).get(v)
-    if (!mainSec || sameSection(mainSec, tagSec) || !origin.has(v)) continue
-    if (!sameSection(mainSec, origin.get(v))) throw new Error(`主線上 ${v} 的更新說明在發版線開出之後被人改過，和標籤上的也不一樣，沒有蓋掉，要人處理`)
+  const origin = start ? sectionsOf(lf(run(['show', `${start}:${FILES.changelog}`]))) : new Map()
+  for (const [v, mainSec] of sectionsOf(text)) {
+    const tagSec = tag.get(v)
+    if (!tagSec && compareVersions(v, version) > 0) continue
+    if (tagSec && sameSection(mainSec, tagSec)) continue
+    if (!tagSec) stop(v, '有標籤上沒有的段落')
+    if (!isSkippedSection(tagSec, version) || !origin.has(v) || !sameSection(mainSec, origin.get(v))) stop(v, '在發版線開出之後被人改過')
     const fresh = tagSec.trimEnd() + mainSec.slice(mainSec.trimEnd().length)
-    text = text.split(SECTION_AT).map(sec => (sectionVersion(sec) === v ? fresh : sec)).join('')
+    text = text.split(SECTIONS_AT).map(sec => (versionOfSection(sec) === v ? fresh : sec)).join('')
   }
-  return text
+  const done = sectionsOf(text)
+  for (const [v, tagSec] of tag) if (!done.has(v) || !sameSection(done.get(v), tagSec)) stop(v, '缺了這一段或內容對不上')
+  return eol === '\r\n' ? text.replace(/\n/g, '\r\n') : text
 }
 
 function writeMergeBack({ run, workDir, todo }) {
