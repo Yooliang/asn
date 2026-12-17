@@ -190,7 +190,6 @@ export function noticeScreen(text) {
 
 export const rowKey = (m, i) => (typeof m.id === 'string' && m.id ? m.id : `t${m.t}-${i}`)
 export const LEGACY_DEV_NAMES = LEGACY_UNNAMED
-// hideDev＝另外不顯示的設備名
 export function noticeRows(log, { unread = 0, opened = [], hideDev = [], chatState = () => null } = {}) {
   const seen = new Set(Array.isArray(opened) ? opened : [])
   const devOf = m => (typeof m.dev === 'string' && !hideDev.includes(m.dev) && !LEGACY_DEV_NAMES.includes(m.dev) ? m.dev : '')
