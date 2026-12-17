@@ -14,19 +14,14 @@
    "term-view-ask"
   ],
   "不納入-元件內": [
-   "an-msg",
    "asn-row-hint",
-   "att-ov",
    "call-end-note",
-   "call-note",
-   "call-status",
    "launch-notice-body",
    "login-err",
    "login-note",
    "m-err",
    "m-fine",
    "m-note",
-   "m-term-copied",
    "menu-shared",
    "model-err",
    "ng-hint",
@@ -35,18 +30,12 @@
    "onboard-hint",
    "pair-warn",
    "pv-msg",
-   "term-remote-state",
-   "term-view-loading",
    "term-view-lost",
    "term-view-paste",
-   "term-wait-cover",
-   "term-wait-note",
    "voice-install",
    "warn"
   ],
-  "不納入-按鈕": [
-   "fpm-tip"
-  ],
+  "不納入-按鈕": [],
   "不納入-規範外": [
    "ap-left",
    "ap-note",
