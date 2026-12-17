@@ -9,7 +9,7 @@ import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
 import { accountDeviceRows, accountInUse, rosterView } from '../../ui/lib/account/account-roster.mjs'
 import { runAcctSwitch } from '../../ui/lib/mobile/mobile-acct.mjs'
-import { SWITCH_RESULT_TEXT, SWITCH_SYNC_MS, createSwitchTracker, switchFailReason, switchResultOf, switchRowKey } from '../../ui/lib/account/switch-result.mjs'
+import { SWITCH_RESULT_TEXT, SWITCH_SYNC_MS, createSwitchTracker, switchFailReason, switchResultKind, switchResultOf, switchRowKey } from '../../ui/lib/account/switch-result.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -39,7 +39,7 @@ test('#2111 成功：先「切換中」，列表真的更新了才顯示綠色�
   assert.deepEqual(phases, ['busy'], '送出時那一列是切換中')
   assert.equal(reloads, 2, '成功後立刻重讀；第一次還沒更新就再讀，直到那一列變成使用中')
   assert.deepEqual({ phase: r.phase, text: r.text }, { phase: 'ok', text: '已切換，工作機 現在用這個帳號。' })
-  assert.deepEqual(switchResultOf(state, key), { phase: 'ok', text: SWITCH_RESULT_TEXT.ok('工作機') })
+  assert.deepEqual(switchResultOf(state, key), { phase: 'ok', kind: 'ok', text: SWITCH_RESULT_TEXT.ok('工作機') })
   c.advance(5900); assert.ok(state[key], '6 秒內還在')
   c.advance(200); assert.equal(state[key], undefined, '約 6 秒後自己消失')
 })
@@ -219,20 +219,20 @@ const twoDevs = () => ['W', 'V'].map(k => ({ key: k, label: k === 'W' ? '工作�
 test('#2111 電腦畫面：結果句出現在被按的那一列正下方，別列沒有；成功綠、失敗紅、不是對話框', async () => {
   const kW = switchRowKey('claude', MAIL, 'W')
   const ok = await renderPanel({ [kW]: { phase: 'ok', text: '已切換，工作機 現在用這個帳號。', seq: 1 } }, twoDevs())
-  const iW = ok.indexOf('asn-acct-devlabel">工作機'), iRes = ok.indexOf('dv-devres ok'), iV = ok.indexOf('asn-acct-devlabel">備用機')   // #2698：設備列在共用帳號卡元件裡
+  const iW = ok.indexOf('asn-acct-devlabel">工作機'), iRes = ok.indexOf('asn-status k-ok'), iV = ok.indexOf('asn-acct-devlabel">備用機')
   assert.ok(iW > -1 && iRes > iW && iRes < iV, '句子在工作機那列之後、備用機那列之前')
-  assert.equal((ok.match(/dv-devres/g) ?? []).length, 1, '只有被按的那一列有')
-  assert.match(ok, /<span class="dv-devres ok" role="status">已切換，工作機 現在用這個帳號。<\/span>/)
+  assert.equal((ok.match(/asn-status k-\w+" role="status"><!---->\s*<span>已切換/g) ?? []).length, 1, '只有被按的那一列有')
+  assert.match(ok, /<p class="asn-status k-ok" role="status"><!---->\s*<span>已切換，工作機 現在用這個帳號。<\/span><!---->\s*<\/p>/)
   assert.ok(!/<dialog|role="dialog"|role="alertdialog"/.test(ok.slice(ok.indexOf('dv-acctpage'))), '不跳框')
   const fail = await renderPanel({ [kW]: { phase: 'fail', text: '沒有切換成功：那台的 ASN 尚未開啟。', seq: 1 } }, twoDevs())
-  assert.match(fail, /<span class="dv-devres fail" role="status">沒有切換成功：那台的 ASN 尚未開啟。<\/span>/)
+  assert.match(fail, /<p class="asn-status k-fail" role="status"><!---->\s*<span>沒有切換成功：那台的 ASN 尚未開啟。<\/span><!---->\s*<\/p>/)
   assert.match(fail, />切換<\/button>/, '失敗後鈕是「切換」，可以再按')
   const busy = await renderPanel({ [kW]: { phase: 'busy', text: '', seq: 1 } }, twoDevs())
   assert.match(busy, /class="asn-btn lv-secondary st-busy fixed dv-devbtn"[^>]*disabled[^>]*>切換中…</, '切換中那列的鈕寫「切換中…」')
   assert.equal((busy.match(/st-busy fixed dv-devbtn/g) ?? []).length, 1, '只有被按的那一列')
-  assert.ok(!busy.includes('dv-devres'), '切換中不寫句子（鈕上已經寫了）')
+  assert.ok(!busy.includes('asn-status'), '切換中不寫句子（鈕上已經寫了）')
   const slow = await renderPanel({ [kW]: { phase: 'busy', text: '那台還沒收到，最多等 3 分鐘。', seq: 1 } }, twoDevs())
-  assert.match(slow, /<span class="dv-devres waiting" role="status">那台還沒收到，最多等 3 分鐘。<\/span>/, '那台遲遲沒取走時，切換中也寫一句')
+  assert.match(slow, /<p class="asn-status k-empty" role="status"><!---->\s*<span>那台還沒收到，最多等 3 分鐘。<\/span><!---->\s*<\/p>/, '那台遲遲沒取走時，切換中也寫一句')
   assert.match(slow, />切換中…</, '鈕仍是切換中，不能再按')
 })
 
@@ -269,11 +269,18 @@ test('#2111 手機：用同一個 tracker 與 runAcctSwitch；成功／失敗句
 
 test('#2111 手機接線與樣板：結果句在被按那列之後、用共用流程、重讀列表；文字只放一份', () => {
   const html = read('ui/pages/list/list.html'), css = read('ui/themes/base/mobile.css'), desk = styleCss()
-  assert.ok(desk.includes('.dv-devres.ok') && desk.includes('.dv-devres.fail') && !css.includes('.m-dv-devres'))
-  assert.match(html, /href="\.\.\/\.\.\/parts\/style-settings\.css"/, '清單頁連了 style-settings.css（.dv-devres 樣式在那裡）')
-  assert.ok(read('ui/parts/account-card.mjs').includes("['dv-devres', resultOf(b.node).phase]"), '帳號卡元件用 dv-devres 畫結果句')
+  assert.ok(!desk.includes('.dv-devres') && !css.includes('.m-dv-devres'))
+  assert.match(html, /href="\.\.\/\.\.\/parts\/style-settings\.css"/, '清單頁連了 style-settings.css')
+  assert.ok(read('ui/parts/account-card.mjs').includes('<asn-status v-if="resultOf(b.node)" :kind="resultOf(b.node).kind"'), '帳號卡元件用共用狀態行畫結果句，種類跟著資料走')
   for (const f of ['ui/lib/settings/settings-panel.mjs', 'ui/pages/list/list.js']) {
     const t = read(f)
     assert.ok(!t.includes('現在用這個帳號') && !t.includes('沒有切換成功'), `${f} 不自己寫結果句子，只引用 switch-result.mjs`)
   }
+})
+
+test('#4366 結果句的種類跟著階段走：成功才是成功、失敗才是失敗；等待與不認得的階段一律不帶成敗', () => {
+  assert.deepEqual(['ok', 'fail', 'waiting'].map(switchResultKind), ['ok', 'fail', 'empty'])
+  for (const odd of ['done', 'busy', 'cancelled', '', undefined, null, 'OK']) assert.equal(switchResultKind(odd), 'empty', String(odd))
+  const state = { k: { phase: '沒聽過的階段', text: '某一句', seq: 1 } }
+  assert.deepEqual(switchResultOf(state, 'k'), { phase: '沒聽過的階段', kind: 'empty', text: '某一句' })
 })
