@@ -81,10 +81,10 @@ pub(crate) fn task_listed(csv: &[u8], task: &str) -> Option<bool> {
         if line.is_empty() {
             continue;
         }
-        let name = csv_first_field(line)?;
+        let listed_task = csv_first_field(line)?;
         rows += 1;
-        let name = name.strip_prefix(b"\\").unwrap_or(&name);
-        if name.eq_ignore_ascii_case(want.as_bytes()) {
+        let listed_task = listed_task.strip_prefix(b"\\").unwrap_or(&listed_task);
+        if listed_task.eq_ignore_ascii_case(want.as_bytes()) {
             return Some(true);
         }
     }
