@@ -113,8 +113,9 @@ export function stepNotes(checklistBody, rows) {
 }
 
 export function renderTickable(rows, notes = []) {
-  if (!rows.length) return '沒有可以自動勾掉的項目。'
-  const out = [`可以自動勾掉 ${rows.length} 項：`, ...rows.map(r => `- [x] #${r.issue} ${r.text}`), '', '證據（log 裡最後那一行，貼到單上）：', ...rows.map(r => `- #${r.issue} ${r.text}\n  ${r.evidence}`)]
+  const out = rows.length
+    ? [`可以自動勾掉 ${rows.length} 項：`, ...rows.map(r => `- [x] #${r.issue} ${r.text}`), '', '證據（log 裡最後那一行，貼到單上）：', ...rows.map(r => `- #${r.issue} ${r.text}\n  ${r.evidence}`)]
+    : ['沒有可以自動勾掉的項目。']
   if (notes.length) out.push('', '一項有多步的：', ...notes)
   return out.join('\n')
 }

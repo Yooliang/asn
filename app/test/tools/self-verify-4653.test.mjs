@@ -358,3 +358,29 @@ test('#4653 命令列：印出可勾清單、證據與多步說明', () => {
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('#4653 可勾 0 項時多步說明照印：一步都還沒對到，更要看到還差哪幾步', () => {
+  const rows = tickableItems(STEPS, `2026-12-16T11:30:00Z info ${BLOCKED} 沒過`)
+  assert.deepEqual(rows, [])
+  const notes = stepNotes(STEPS, rows)
+  assert.match(notes[0], /#3816 共 2 步：已勾 0、這次可勾 0、還差 2/)
+  const text = renderTickable(rows, notes)
+  assert.ok(text.startsWith('沒有可以自動勾掉的項目。'))
+  assert.match(text, /一項有多步的：\n- #3816 共 2 步：已勾 0、這次可勾 0、還差 2（/)
+  assert.equal(renderTickable([], []), '沒有可以自動勾掉的項目。')
+})
+
+test('#4653 命令列：可勾 0 項時也印多步說明', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'self-verify-4653-'))
+  const checklist = path.join(dir, 'checklist.md')
+  const log = path.join(dir, 'bridge.log')
+  fs.writeFileSync(checklist, STEPS)
+  fs.writeFileSync(log, `2026-12-16T11:30:00Z info ${BLOCKED} 沒過\n`)
+  try {
+    const script = fileURLToPath(new URL('../../../ci/self-verify.mjs', import.meta.url))
+    const out = execFileSync(process.execPath, [script, '--since', SINCE, checklist, log], { encoding: 'utf8' })
+    assert.match(out, /^沒有可以自動勾掉的項目。\n\n一項有多步的：\n- #3816 共 2 步/)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
