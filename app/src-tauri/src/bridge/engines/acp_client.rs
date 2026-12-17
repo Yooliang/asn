@@ -2,7 +2,6 @@
 //! 對應 engines/acp-client.mjs。只實作「送一句、拿回覆」需要的：initialize → session/new（或 session/load）→ session/prompt，
 //! 並收集 session/update 通知裡的 agent_message_chunk 文字；agent 要求權限（session/request_permission）交給呼叫端的政策判斷。
 //! 沒宣告的用戶端能力（fs/*、terminal/*）一律回 method not found，所以 agent 只能用自己的工具。
-use super::acp_worker::ContextRead;
 use super::rpc::{Log, Rpc, RpcError, SpawnOpts};
 use super::BoxFut;
 use crate::key_tables::SessionIdTable;
@@ -10,6 +9,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use super::acp_worker::ContextRead;
 
 pub struct AcpOpts {
     pub command: String,
@@ -147,11 +147,9 @@ impl AcpClient {
         self.keep_only(&sid);
         Ok((sid, r))
     }
-    /// 切換這段對話的模型（ACP 的 session/set_model；對方不支援會回錯誤）
     pub async fn set_model(&self, sid: &str, model_id: &str) -> Result<(), RpcError> {
         self.rpc.request("session/set_model", json!({ "sessionId": sid, "modelId": model_id }), REQUEST_TIMEOUT_MS).await.map(|_| ())
     }
-    /// 把先前存的 session 載回來（agent 宣告 loadSession 才能用）；載入時 agent 可能重播歷史，所以載完把累積文字清掉
     pub async fn load_session(&self, sid: &str, cwd: &str) -> Result<Value, RpcError> {
         let r = self.rpc.request("session/load", json!({ "sessionId": sid, "cwd": cwd, "mcpServers": [] }), REQUEST_TIMEOUT_MS).await?;
         self.keep_only(sid);

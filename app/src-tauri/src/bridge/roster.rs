@@ -322,10 +322,6 @@ pub fn context_counts(v: &Value, window: u64) -> (Option<u8>, Option<u64>, Optio
     (Some(pct), Some(used.round() as u64), Some(w))
 }
 
-pub fn usage_pct(used: u64, limit: u64) -> Option<u8> {
-    (limit > 0).then(|| ((used as u128 * 100 + limit as u128 / 2) / limit as u128).min(100) as u8)
-}
-
 /// 順手清掉 `<dir>` 底下過時的狀態檔：只刪檔名是合法 sessionId 的 .json、內容是完整 JSON 且 sessionId 與檔名相符、
 /// 而且 `at` 已超過有效期，再加上（已結束，或這個 session 已不在現行視窗名單）。讀不了、半份、壞檔一律不動。
 /// live_sids＝這一輪 sessions/<pid>.json 讀到的 sessionId；呼叫端讀 sessions 失敗時不要呼叫。回傳刪掉幾個。
@@ -795,3 +791,7 @@ mod tests_usage;
 
 #[cfg(test)]
 mod tests_counts;
+
+pub fn usage_pct(used: u64, limit: u64) -> Option<u8> {
+    (limit > 0).then(|| ((used as u128 * 100 + limit as u128 / 2) / limit as u128).min(100) as u8)
+}

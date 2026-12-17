@@ -215,6 +215,7 @@ fn roster_status(admin_stopped: bool, health: Health, busy: bool) -> &'static st
 struct St {
     health: Health,
     health_reason: String,
+    last_context: Option<(String, (u64, u64))>,
     last_try_at: u64,
     starting: bool,
     running: bool,
@@ -242,7 +243,6 @@ struct St {
     net_retried: HashSet<MailId>,
     /// 還沒記下來的型號記錄（見 WorkerInit.record_model_on_start）：驅動第一次啟動成功時寫一次就清掉
     record_model_pending: Option<std::path::PathBuf>,
-    last_context: Option<(String, (u64, u64))>,
 }
 
 pub struct WorkerInit {
