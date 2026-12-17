@@ -19,7 +19,7 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '')
 test('電腦「重新認這台」：先問、取消不送、確認才送 known-forget（逐步驟：畫面與送出的事件）', async () => {
   const m = mountBlocked()
   const log = []
-  const step = name => log.push([name, { dialog: !!dlg(), title: text(dlg()?.querySelector('h3')), body: text(dlg()?.querySelector('.launch-notice-body')), buttons: [...(dlg()?.querySelectorAll('.partner-actions button') ?? [])].map(b => `${text(b)}${b.classList.contains('forget-cancel') ? '*取消' : ''}${b.className.includes('st-danger') ? '*危險' : ''}`), acts: m.emitted('act').map(a => JSON.stringify(a)) }])
+  const step = name => log.push([name, { dialog: !!dlg(), title: text(dlg()?.querySelector('h3')), body: text(dlg()?.querySelector('.keep-lines .asn-note-text')), buttons: [...(dlg()?.querySelectorAll('.partner-actions button') ?? [])].map(b => `${text(b)}${b.classList.contains('forget-cancel') ? '*取消' : ''}${b.className.includes('st-danger') ? '*危險' : ''}`), acts: m.emitted('act').map(a => JSON.stringify(a)) }])
   try {
     await settle(m)
     const block = m.find('.dv-block')

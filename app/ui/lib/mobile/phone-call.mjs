@@ -1,19 +1,24 @@
 import { MOBILE_PHASE_TEXT, createMobileCall } from './mobile-call.mjs'
 
-export function createHangUpOnBack({ history, blocked, ensureRecord }) {
+export function createHangUpOnBack({ history, blocked, ensureRecord, restores = () => true }) {
   let hangUp = null, returning = false
   return {
     hold(onBack) {
-      ensureRecord()
+      const release = ensureRecord()
       hangUp = onBack
-      return () => { if (hangUp === onBack) hangUp = null }
+      return () => {
+        if (hangUp !== onBack) return
+        hangUp = null
+        if (typeof release === 'function') release()
+      }
     },
     swallow() {
       if (returning) { returning = false; return true }
       if (!hangUp || blocked()) return false
-      returning = true
+      const restore = restores()
+      returning = restore
       hangUp()
-      history.forward()
+      if (restore) history.forward()
       return true
     },
   }
