@@ -22,6 +22,7 @@ const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261129200000_system_alert.sql'
 const MIG2 = '20261212140000_node_kind_sender_alert.sql'
 const MIG3 = '20261212160000_node_kind_only.sql'
+const MIG4 = '20261218010000_patrol_failed_alert.sql'   // 最新版 alert_sentence 登記表（12 種，含 patrol_failed）
 const DOC = new URL('../../docs/通知種類.md', import.meta.url)
 const DOWN = new URL('../rollback/20261129200000_system_alert_down.sql', import.meta.url)
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
@@ -396,8 +397,8 @@ async function scnPrivileges(db) {
   await q('service_role', true); await q('anon', false); await q('authenticated', false)
 }
 async function scnSentenceTable(db) {
-  const codes = [...read(MIG).matchAll(/when '([a-z_]+)' then '([^']+)'/g)]
-  assert.equal(codes.length, 11)
+  const codes = [...read(MIG4).matchAll(/when '([a-z_]+)' then '([^']+)'/g)]
+  assert.equal(codes.length, 12)
   for (const [, code, sentence] of codes) {
     assert.equal((await db.query(`select relay.alert_sentence($1) s`, [code])).rows[0].s, sentence)
     const room = await newRoom(db, code)
@@ -429,7 +430,7 @@ const scenarios = [
   ['每群組每小時 30 則', scnRoomLimit],
   ['沒有 sys_topic 的一般系統訊息不算進告警限流', scnNormalSystemMsgNotCounted],
   ['只授權後台角色', scnPrivileges],
-  ['登記的 11 種代碼都能寄、sys_topic 照代碼', scnSentenceTable],
+  ['登記的 12 種代碼都能寄、sys_topic 照代碼', scnSentenceTable],
 ]
 for (const [name, fn] of scenarios) test('實跑：' + name, { skip }, async () => { await fn(await boot()) })
 
@@ -442,7 +443,7 @@ test('登記表：docs/通知種類.md 表三的種類代碼與句子，和資�
   assert.ok(at >= 0, '找不到表三')
   const rows = []
   for (let i = at + 2; i < lines.length && cells(lines[i]); i++) rows.push(cells(lines[i]))
-  const reg = [...read(MIG).matchAll(/when '([a-z_]+)' then '([^']+)'/g)].map(m => [m[1], m[2]])
+  const reg = [...read(MIG4).matchAll(/when '([a-z_]+)' then '([^']+)'/g)].map(m => [m[1], m[2]])
   assert.deepEqual(rows.map(r => [r[0].replace(/`/g, ''), r[1]]), reg)
   for (const r of rows) { assert.equal(r.length, head.length); assert.ok(r[2].length > 0); assert.ok(r[3].includes('待擁有者確認'), r[0]) }
 })

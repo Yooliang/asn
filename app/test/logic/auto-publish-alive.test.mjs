@@ -466,13 +466,19 @@ test('ALERT_CAUSES 含 daemon-start-failed', () => {
   assert.ok(ALERT_CAUSES.includes('daemon-start-failed'))
 })
 
-test('#2448 runMain 巡檢丟例外：記「巡檢失敗」，不誤記常駐程式啟動失敗', async () => {
-  const e = aliveEnv({ pid: null })
-  e.deps.exists = () => { throw new Error('exists 壞了') }
+test('#2448 runMain 巡檢丟例外：記「巡檢失敗」並寫 patrol-failed 告警，不誤記啟動失敗；下一次巡檢跑完標恢復', async () => {
+  const e = aliveEnv({ pid: null }); e.deps.exists = () => { throw new Error('exists 壞了') }
   const r = await runMain(['--check-alive', '--state', STATE], { deps: e.deps, proc: new EventEmitter() })
-  assert.equal(r.code, 1)
-  assert.ok(e.calls.logs.some((l) => l.includes('巡檢失敗')), 'log 要分得出是巡檢失敗')
-  assert.ok(!e.fsMap.has(ALERT) || !alertOf(e).alerts['daemon-startup-failed'], '不能寫 daemon-startup-failed 告警')
+  assert.equal(r.code, 1); assert.ok(e.calls.logs.some((l) => l.includes('巡檢失敗')))
+  assert.equal(alertOf(e).alerts['patrol-failed'].status, 'active', '巡檢自己壞掉要寫自己的告警，電腦版才代寄得出去'); assert.ok(!alertOf(e).alerts['daemon-startup-failed']); assert.ok(ALERT_CAUSES.includes('patrol-failed'))
+  e.deps.exists = (p) => e.fsMap.has(p); e.fsMap.set(PID_FILE, lk(7000)); e.fsMap.set(HB, String(T0 - 60_000)); e.deps.pidAlive = (p) => p === 7000
+  assert.equal((await runMain(['--check-alive', '--state', STATE], { deps: e.deps, proc: new EventEmitter() })).code, 0); assert.equal(alertOf(e).alerts['patrol-failed'].status, 'resolved', '下一次巡檢跑完就標恢復')
+})
+test('#2448 runMain 代貼丟例外：記「代貼失敗」並寫 post-failed 告警，不誤記啟動失敗', async () => {
+  const e = env(); e.deps.postConfigPath = '/cfg/post.json'; e.deps.exists = () => { throw new Error('exists 壞了') }
+  const r = await runMain(['--post-pending', '--state', STATE], { deps: e.deps, proc: new EventEmitter() })
+  assert.equal(r.code, 1); assert.ok(e.calls.logs.some((l) => l.includes('代貼失敗')))
+  assert.equal(alertOf(e).alerts['post-failed'].status, 'active', '代貼自己壞掉也要有人看得到'); assert.ok(!alertOf(e).alerts['daemon-startup-failed'])
 })
 
 test('#2448 runMain --ack 丟例外：記「一次性指令失敗」，不誤記常駐程式啟動失敗', async () => {

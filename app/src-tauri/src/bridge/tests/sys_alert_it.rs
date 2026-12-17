@@ -532,7 +532,7 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 #[test]
 fn 對照表三方一致_橋的表_通知種類表三_自動發佈的類別_後台的句子() {
     let mine: Vec<(String, String)> = CODE_TABLE.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
-    assert_eq!(mine.len(), 11);
+    assert_eq!(mine.len(), 12);
     for (cause, code) in &mine {
         assert_eq!(&cause.replace('-', "_"), code, "對照表只是連字號換底線的固定列舉");
         assert_eq!(code_of(cause), Some(code.as_str()));
@@ -553,12 +553,12 @@ fn 對照表三方一致_橋的表_通知種類表三_自動發佈的類別_後�
     doc_codes.sort();
     mine_codes.sort();
     assert_eq!(doc_codes, mine_codes, "和 docs/通知種類.md 表三逐項相同");
-    // 後台的 11 句（資料庫函式裡的 when '代碼' then）
-    let sql = read_repo("supabase/migrations/20261129200000_system_alert.sql");
+    // 後台的 12 句（資料庫函式裡的 when '代碼' then；20261218010000 是最新版登記表）
+    let sql = read_repo("supabase/migrations/20261218010000_patrol_failed_alert.sql");
     let mut sql_codes: Vec<String> = sql.lines().filter_map(|l| l.trim().strip_prefix("when '")).filter_map(|l| l.split('\'').next()).map(str::to_string).collect();
     sql_codes.sort();
     sql_codes.dedup();
-    assert_eq!(sql_codes, mine_codes, "和後台登記的 11 句逐項相同");
+    assert_eq!(sql_codes, mine_codes, "和後台登記的 12 句逐項相同");
 }
 
 #[test]

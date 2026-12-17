@@ -47,7 +47,7 @@ export const BLOCKED_NOTICE_MS = 30 * 60 * 1000
 export const GH_FAIL_NOTICE_MS = 30 * 60 * 1000
 
 export const LOCAL_ALERT_CAUSES = ['auto-release-notice']
-export const ALERT_CAUSES = ['post-failed', 'already-running', 'bad-state', 'gh-failed', 'prep-failed', 'pending-bad', 'pending-write-failed', 'daemon-stopped', 'daemon-dead', 'daemon-start-failed', 'daemon-startup-failed', PLATFORMS_FAILED]
+export const ALERT_CAUSES = ['post-failed', 'already-running', 'bad-state', 'gh-failed', 'prep-failed', 'pending-bad', 'pending-write-failed', 'daemon-stopped', 'daemon-dead', 'daemon-start-failed', 'daemon-startup-failed', 'patrol-failed', PLATFORMS_FAILED]
 
 export function parseArgs(argv) {
   const o = { once: false, interval: 120, state: DEFAULT_STATE, room: null, dryRunOnly: false, seedDesktop: null, seedLinux: null, ack: null, ackAlert: null, yes: false, postPending: false, checkAlive: false, releasePr: false, autoRelease: false, error: null }
@@ -736,7 +736,10 @@ export async function runMain(argv, { deps: injected, cwd = process.cwd(), proc 
   } catch (e) {
     const mode = opts.postPending ? '代貼' : opts.checkAlive ? '巡檢' : (opts.ack || opts.ackAlert || opts.seedDesktop || opts.seedLinux) ? '一次性指令' : null
     if (!mode) return startupFailed(opts, deps, `未預期的例外：${e.stack || e.message}`, 1)
-    const why = `${mode}失敗：未預期的例外：${e.stack || e.message}`; deps.log(why); console.error(why); return { code: 1 }
+    const why = `${mode}失敗：未預期的例外：${e.stack || e.message}`; deps.log(why); console.error(why)
+    if (opts.checkAlive) makeAlerts(opts, deps).raise('patrol-failed', 'patrol-failed', '巡檢自己丟了未預期的例外，常駐程式這段時間沒人看，原因見 auto-publish.log')
+    if (opts.postPending) makeAlerts(opts, deps).raiseAppend('post-failed', 'post-failed', POST_FAILED_FIXED, null)
+    return { code: 1 }
   }
 }
 
@@ -752,7 +755,7 @@ async function dispatch(opts, deps, rs, proc) {
     return { code: r.code }
   }
   if (opts.checkAlive) {
-    const r = checkAlive(opts, deps)
+    const r = checkAlive(opts, deps); makeAlerts(opts, deps).resolve('patrol-failed')
     ;(r.code === 0 ? console.log : console.error)(r.msg)
     return { code: r.code }
   }
