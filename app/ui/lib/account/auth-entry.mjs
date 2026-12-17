@@ -23,7 +23,7 @@ export async function pressReloginAsk(value, { api, devOf, confirm, drawer, auth
   if (to === 'confirm') return confirm(node, kind)
   if (to === 'auth-page') return authPage(node)
   drawer({ node, label: String(value?.label ?? ''), account: String(value?.account ?? ''), route: authRouteOf(dev) })
-  await show()
+  try { await show() } catch (e) { console.info('[ASN] 開了授權抽屜，但主視窗沒叫到前面', String(e?.message ?? e)) }
 }
 
 export const localReloginOf = (dev, account) => dev?.self === true && dev.phone !== true && dev.cloud !== true && account?.loginFailed === true && [...(dev.vendors ?? [])].find(v => v.key === 'claude')?.relogin?.kind === 'local'

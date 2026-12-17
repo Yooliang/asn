@@ -48,3 +48,16 @@ test('#4800 寬版窗口沒有載入手機樣式，抽屜自己的樣式檔要�
   assert.match(css, /\.m-ops:has\(> \.m-rl\)\{position:fixed;[^}]*inset:0;[^}]*background:/)
   assert.match(css, /\.m-ops-panel\.m-rl\{[^}]*background:var\(--panel\)/)
 })
+
+test('#4800 叫主視窗失敗（手機沒有這個指令）：抽屜照開、不往外丟、原因寫進 log', async () => {
+  const log = [], said = [], info = console.info
+  console.info = (...a) => said.push(a.join(' '))
+  try {
+    await pressReloginAsk({ node: 'N', kind: 'remote' }, {
+      api: mobileAccountAuthApi, devOf: () => NEW, confirm: () => log.push('confirm'), authPage: () => log.push('auth-page'),
+      drawer: () => log.push('drawer'), show: async () => { throw new Error('show_main not found') },
+    })
+  } finally { console.info = info }
+  assert.deepEqual(log, ['drawer'])
+  assert.ok(said.some(s => s.includes('show_main not found')))
+})
