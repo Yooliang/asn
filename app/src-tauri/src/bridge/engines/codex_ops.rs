@@ -7,10 +7,6 @@
 //!   2. `codex -m <模型> resume <名字>` 重開後，是不是真的接續原對話並用新模型；
 //!   3. 結束行程後，thread 的鎖（thread-writer-locks）是不是會釋放。
 //!
-//! 做法與 Claude 視窗一致（bridge/partner_ops.rs）：
-//! - 名單上的 Codex 視窗沒有 pid（只有 thread 鎖），所以從「正在跑的程序」找：執行檔是 codex、命令列有 `resume <名字或 thread 編號>`，
-//!   而且剛好一個才動手（多個或沒有一律回錯，不猜）；包裝程序與它的子程序同時符合時取最上層那個。
-//! - 關閉：用 launch/switch.rs 的 `kill_set` 守門（只結束目標與它的後代，永遠不含 ASN 自己與它的祖先）＋ `close_session`。
 use crate::launch::switch::{asn_host_of, close_session, in_windows_terminal, is_idle, kill_set_with, manual_command_here, opened_by_asn, parse_cmdline, wait_until, Os, Plan, Proc, Timing};
 use crate::partner::directory::PartnerDirectory;
 use crate::partner::id::PartnerId;

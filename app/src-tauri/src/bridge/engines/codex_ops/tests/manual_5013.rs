@@ -1,4 +1,5 @@
 use super::*;
+use crate::nowin::NoWindow;
 
 #[cfg(unix)]
 #[test]
@@ -18,7 +19,7 @@ fn _5013_linux_換模型重開失敗_給的接回指令真的交給_sh_接回同
     let e = switch_model(&os, &fast(), &b.dir, b.first(), Some("idle"), &work.to_string_lossy(), "gpt-5.5", &fail).unwrap_err();
     let manual = e.split("（手動：").nth(1).and_then(|m| m.strip_suffix('）')).unwrap();
     assert!(!manual.contains("Set-Location") && !manual.contains("$psi"), "{manual}");
-    let st = std::process::Command::new("/bin/sh").args(["-c", manual]).status().unwrap();
+    let st = std::process::Command::new("/bin/sh").no_window().args(["-c", manual]).status().unwrap();
     assert!(st.success(), "{manual}");
     let got = std::fs::read(&out).unwrap();
     let got: Vec<String> = got.split(|c| *c == 0).map(|a| String::from_utf8_lossy(a).into_owned()).collect();
