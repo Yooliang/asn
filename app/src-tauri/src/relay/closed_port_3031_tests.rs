@@ -1,0 +1,57 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+
+pub(super) const CLOSED_PORTS: std::ops::Range<u16> = 20000..32000;
+
+pub(super) fn closed_port() -> u16 {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let span = u64::from(CLOSED_PORTS.end - CLOSED_PORTS.start);
+    let start = u64::from(std::process::id()) * 2_654_435_761 % span;
+    let free = |p: u16| ["127.0.0.1", "0.0.0.0"].iter().all(|h| std::net::TcpListener::bind((*h, p)).is_ok());
+    (0..span)
+        .map(|_| CLOSED_PORTS.start + ((start + NEXT.fetch_add(97, Ordering::Relaxed)) % span) as u16)
+        .find(|&p| free(p))
+        .expect("測試用的關閉埠：整段都被占走了")
+}
+
+fn auto_port_range() -> (u16, u16) {
+    std::fs::read_to_string("/proc/sys/net/ipv4/ip_local_port_range")
+        .ok()
+        .and_then(|s| {
+            let mut it = s.split_whitespace().map(str::parse::<u16>);
+            Some((it.next()?.ok()?, it.next()?.ok()?))
+        })
+        .unwrap_or((49152, 65535))
+}
+
+#[test]
+fn 測試用的關閉埠_不在系統自動配埠的範圍_別的測試綁0號埠搶不走() {
+    let (lo, hi) = auto_port_range();
+    assert!(CLOSED_PORTS.end <= lo || CLOSED_PORTS.start > hi, "測試用的關閉埠 {CLOSED_PORTS:?} 跟系統自動配埠的範圍 {lo}～{hi} 重疊");
+    let ports: Vec<u16> = (0..50).map(|_| closed_port()).collect();
+    for &p in &ports {
+        assert!(p < lo || p > hi, "{p} 落在系統自動配埠的範圍 {lo}～{hi}，別的測試綁 0 號埠可能拿到它");
+    }
+    let mut uniq = ports.clone();
+    uniq.sort_unstable();
+    uniq.dedup();
+    assert_eq!(uniq.len(), ports.len(), "同一個測試程序連拿幾次要拿到不同的埠：{ports:?}");
+    assert!(std::net::TcpStream::connect(("127.0.0.1", ports[0])).is_err(), "{} 要連不上", ports[0]);
+}
+
+#[test]
+fn 假後台不再先綁0號埠又放掉_一律改拿測試用的關閉埠() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join("relay");
+    let me = std::path::Path::new(file!()).file_name().unwrap().to_owned();
+    let mut seen = 0;
+    for e in std::fs::read_dir(&dir).unwrap() {
+        let path = e.unwrap().path();
+        if path.extension().is_none_or(|x| x != "rs") || path.file_name() == Some(me.as_os_str()) { continue; }
+        let src = std::fs::read_to_string(&path).unwrap().split_whitespace().collect::<String>();
+        seen += 1;
+        for host in [r#""127.0.0.1:0""#, r#"("127.0.0.1",0)"#] {
+            let bad = format!("bind({host}).unwrap().local_addr().unwrap().port()");
+            assert!(!src.contains(&bad), "{} 又用了「綁 0 號埠拿到號碼就放掉」：放掉之後別的測試可能拿到同一個埠，改用 closed_port()", path.display());
+        }
+    }
+    assert!(seen >= 10, "relay 資料夾只讀到 {seen} 個檔，路徑可能錯了");
+}

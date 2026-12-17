@@ -179,17 +179,23 @@ pub fn parse_incoming(text: &str, topic: &str) -> Incoming {
     }
 }
 
-/// 這一聲要不要叫醒看畫面的輪詢（無視窗版的橋用；和電腦版同一張分流表 [`ring_actions`]）
 pub fn wake_view(ring: &Ring, wake: &tokio::sync::Notify) {
+    wake_on(ring, wake, |a| matches!(a, BellAction::WakeView));
+}
+
+pub fn wake_perm(ring: &Ring, wake: &tokio::sync::Notify) {
+    wake_on(ring, wake, |a| matches!(a, BellAction::WakePerm));
+}
+
+fn wake_on(ring: &Ring, wake: &tokio::sync::Notify, want: fn(&BellAction) -> bool) {
     #[cfg(desktop)]
-    if ring_actions(ring).iter().any(|a| matches!(a, BellAction::WakeView)) {
+    if ring_actions(ring).iter().any(want) {
         wake.notify_one();
     }
     #[cfg(not(desktop))]
-    let _ = (ring, wake);
+    let _ = (ring, wake, want);
 }
 
-/// 長駐：每次門鈴／入群成功呼叫 on_ring。永不返回（由呼叫端放進背景任務）。
 pub async fn run(url: String, topic: String, on_ring: impl Fn(&Ring) + Send + 'static) {
     run_channel(url, topic, false, None, std::future::pending(), move |e| match e {
         Event::Joined => on_ring(&Ring::Joined),
@@ -502,6 +508,31 @@ mod tests {
         assert_eq!(bell_kind(&json!({})), BellKind::Legacy);
         assert_eq!(bell_kind(&json!([1, 2])), BellKind::Legacy, "非物件");
         assert_eq!(bell_kind(&json!(7)), BellKind::Legacy, "非物件");
+    }
+
+    #[cfg(desktop)]
+    #[tokio::test]
+    async fn _2863_權限框門鈴只叫醒權限框輪詢_不叫醒看畫面輪詢() {
+        async fn woke(n: &tokio::sync::Notify) -> bool {
+            tokio::time::timeout(std::time::Duration::from_millis(30), n.notified()).await.is_ok()
+        }
+        let perm_ring = Ring::Bell(BellKind::Scoped("perm_req".into()));
+        let (p, v) = (tokio::sync::Notify::new(), tokio::sync::Notify::new());
+        wake_perm(&perm_ring, &p);
+        wake_view(&perm_ring, &v);
+        assert!(woke(&p).await, "perm_req 叫醒權限框輪詢");
+        assert!(!woke(&v).await, "perm_req 不叫醒看畫面輪詢");
+        let term_ring = Ring::Bell(BellKind::Scoped("term_req".into()));
+        let (p, v) = (tokio::sync::Notify::new(), tokio::sync::Notify::new());
+        wake_perm(&term_ring, &p);
+        wake_view(&term_ring, &v);
+        assert!(!woke(&p).await, "term_req 不叫醒權限框輪詢");
+        assert!(!woke(&v).await, "term_req 也不叫醒看畫面輪詢");
+        let legacy = Ring::Bell(BellKind::Legacy);
+        let (p, v) = (tokio::sync::Notify::new(), tokio::sync::Notify::new());
+        wake_perm(&legacy, &p);
+        wake_view(&legacy, &v);
+        assert!(woke(&p).await && woke(&v).await, "舊門鈴兩個都叫醒");
     }
 
     #[test]

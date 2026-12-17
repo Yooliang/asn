@@ -52,7 +52,7 @@ use super::*;
 
 fn late_server(delay_ms: u64, status: u16) -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let port = super::closed_port_3031_tests::closed_port();
     let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let h2 = hits.clone();
     tokio::spawn(async move {
@@ -221,8 +221,7 @@ async fn 其他動作_回應讀失敗不重試_也不帶client_id() {
 
 #[tokio::test]
 async fn 連線失敗的說明_帶種類與原因鏈_不帶網址() {
-    // 先綁一個埠再放掉：之後連它一定被拒（連線階段就失敗，請求沒送出去）
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let port = super::closed_port_3031_tests::closed_port();
     let e = reqwest::Client::new().get(format!("http://127.0.0.1:{port}/relay?action=inbox&key=SECRET")).send().await.unwrap_err();
     let t = net_err(e);
     assert!(t.contains("（連線階段："), "被拒是連線階段的錯，而且要帶底層原因：{t}");

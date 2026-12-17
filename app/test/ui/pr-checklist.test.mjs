@@ -248,13 +248,13 @@ test('只改一邊：只動手機的樣式檔、只動 list.html（或電腦的�
   assert.deepEqual(oneSided(ui('pages/list/list.html')), { side: 'desktop', files: ui('pages/list/list.html') })
   assert.equal(oneSided(ui('themes/base/mobile.css')).side, 'mobile')
   for (const f of ['pages/list/list.html', 'pages/panel/panel.html', 'pages/chat/chat.html', 'pages/login/login.html', 'pages/onboard/onboard.html']) assert.equal(oneSided(ui(f)).side, 'desktop', f)
-  assert.deepEqual(oneSided([...ui('themes/base/mobile.css', 'lib/mobile/mobile-nav.mjs'), 'app/test/x.test.mjs']), { side: 'mobile', files: ui('themes/base/mobile.css') })
+  assert.deepEqual(oneSided([...ui('themes/base/mobile.css', 'lib/mobile/mobile-fourth.mjs'), 'app/test/x.test.mjs']), { side: 'mobile', files: ui('themes/base/mobile.css') })
   assert.deepEqual(oneSided(ui('pages/list/list.html', 'pages/list/list.js', 'lib/core/core.mjs')), { side: 'desktop', files: ui('pages/list/list.html') })
 })
 
 test('只改一邊：腳本檔一律不算——只動 list.js、lib/mobile-*.mjs 都不算只改一邊', () => {
   const scripts = ['pages/list/list.js', 'pages/panel/panel.js', 'pages/chat/chat.js', 'pages/login/login.js', 'pages/onboard/onboard.js', 'themes/skin-boot.js',
-    'lib/mobile/mobile.mjs', 'lib/mobile/mobile-acct.mjs', 'lib/mobile/mobile-nav.mjs', 'lib/mobile/mobile-push.mjs', 'lib/mobile/mobile-rooms.mjs', 'lib/settings/settings-panel.mjs', 'lib/tasks/task-manager.mjs']
+    'lib/mobile/mobile.mjs', 'lib/mobile/mobile-acct.mjs', 'lib/mobile/mobile-fourth.mjs', 'lib/mobile/mobile-push.mjs', 'lib/mobile/mobile-rooms.mjs', 'lib/settings/settings-panel.mjs', 'lib/tasks/task-manager.mjs']
   for (const f of scripts) {
     assert.equal(uiSide(UI + f), '', f)
     assert.equal(oneSided(ui(f)).side, '', f)
@@ -728,11 +728,11 @@ const DECLARED = `${FILLED}\n只改一邊：手機看終端沒有這個游標對
 test('命令列：整條路跑一次（臨時 repo＋事件檔）——只改一邊與復發都會紅，補上說明就綠', () => {
   const { dir, g, commit, done } = tempRepo()
   try {
-    commit(PRIOR903, 'app/ui/pages/list/list.html', '<!-- 一 -->\n')
+    commit(PRIOR903, 'app/ui/pages/list/list.html', '<p>一</p>\n')
     commit('release: 0.2.8')
-    g('update-ref', 'refs/remotes/origin/main', 'main')   // 腳本比的是 origin/<目標分支>
+    g('update-ref', 'refs/remotes/origin/main', 'main')
     g('checkout', '-q', '-b', 'fix/903')
-    commit('再修一次', 'app/ui/pages/list/list.html', '<!-- 二 -->\n')
+    commit('再修一次', 'app/ui/pages/list/list.html', '<p>二</p>\n')
     const pr = { title: PR903, head: { ref: 'fix/903' } }
     const bad = runCli(dir, { ...pr, body: FILLED })
     assert.equal(bad.status, 1, bad.stdout + bad.stderr)
@@ -750,13 +750,12 @@ test('命令列：整條路跑一次（臨時 repo＋事件檔）——只改一
 test('命令列：PR 事件下取不到目標分支的歷史或改動的檔案清單，結束碼 1、講明檢查沒辦法做（不能只印警告照樣綠）', () => {
   const { dir, g, commit, done } = tempRepo()
   try {
-    commit(PRIOR903, 'app/ui/pages/list/list.html', '<!-- 一 -->\n')
+    commit(PRIOR903, 'app/ui/pages/list/list.html', '<p>一</p>\n')
     commit('release: 0.2.8')
     g('checkout', '-q', '-b', 'fix/903')
-    commit('再修一次', 'app/ui/pages/list/list.html', '<!-- 二 -->\n')
-    const pr = { title: PR903, head: { ref: 'fix/903' }, body: DECLARED }   // 說明寫得再完整也一樣：檢查做不了就是紅
+    commit('再修一次', 'app/ui/pages/list/list.html', '<p>二</p>\n')
+    const pr = { title: PR903, head: { ref: 'fix/903' }, body: DECLARED }
     const plain = /檢查沒辦法做，不是你的 PR 有問題。請重跑這個檢查；一直這樣請回報領隊。/
-    // 一、沒有 origin/main：歷史與檔案清單都取不到
     const summary = path.join(dir, 'summary.md')
     const none = runCli(dir, pr, summary)
     assert.equal(none.status, 1, none.stdout + none.stderr)
@@ -769,7 +768,7 @@ test('命令列：PR 事件下取不到目標分支的歷史或改動的檔案�
     g('update-ref', 'refs/remotes/origin/main', 'main')
     assert.equal(runCli(dir, pr).status, 0, '對照：資料都取得到時，同一張 PR 是綠的')
     g('checkout', '-q', '--orphan', 'lost')
-    commit('另一條沒有共同起點的歷史', 'app/ui/pages/list/list.html', '<!-- 三 -->\n')
+    commit('另一條沒有共同起點的歷史', 'app/ui/pages/list/list.html', '<p>三</p>\n')
     const noFiles = runCli(dir, { ...pr, head: { ref: 'lost' } })
     assert.equal(noFiles.status, 1, noFiles.stdout + noFiles.stderr)
     assert.match(noFiles.stdout, /::error::取不到這張 PR 改動的檔案清單（.+）。檢查沒辦法做/)

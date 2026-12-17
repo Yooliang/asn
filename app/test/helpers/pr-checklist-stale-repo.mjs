@@ -5,15 +5,15 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { changedFiles, evaluate, isPurePack, staleCommentInput } from '../../../ci/pr-checklist.mjs'
-import { COMMENT_BASELINE_GIT, commentBaselineText, commentLines, scanComments } from '../../../ci/comment-lines.mjs'
+import { commentLines, countCommentLines, kindOfFile } from '../../../ci/comment-lines.mjs'
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
-export const realBaseline = JSON.parse(fs.readFileSync(path.join(root, COMMENT_BASELINE_GIT), 'utf8')).files
 export const COMMENTED = '.github/actions/asn-node-setup/action.yml'
 export const OTHER = 'ci/css-orphans.mjs'
 export const CLEAN = 'ci/scope.mjs'
 
 export const real = file => fs.readFileSync(path.join(root, file), 'utf8')
+export const realCount = file => countCommentLines(real(file), kindOfFile(file))
 export const bodyFive = [
   '## 說明', '改了一個檔', '', '## 必填檢查',
   '- [x] **手機和電腦一起改了嗎？** 說明：沒有畫面改動，只有守門腳本',
@@ -28,7 +28,7 @@ export const withSixth = text => bodyFive.replace('\n## 復發單號', `${sixth(
 export const FILLED = withSixth('核查了 ci/css-orphans.mjs 第 37、39、42、45 行附近，刪了 4 行，沒有要搬走的資訊')
 export const FILLED_YAML = withSixth('核查了 .github/actions/asn-node-setup/action.yml 的註釋，刪了 1 行，沒有要搬走的資訊')
 
-export function makeRepo(setup) {
+export function makeRepo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prck-stale-'))
   const g = (...a) => {
     const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { cwd: dir, encoding: 'utf8' })
@@ -38,13 +38,11 @@ export function makeRepo(setup) {
   const put = (file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text) }
   g('init', '-q', '-b', 'main')
   for (const f of [COMMENTED, OTHER, CLEAN]) put(f, real(f))
-  if (setup !== 'no-baseline') put(COMMENT_BASELINE_GIT, commentBaselineText(scanComments(dir)))
   g('add', '-A')
   g('commit', '-q', '-m', 'base')
   g('update-ref', 'refs/remotes/origin/main', 'main')
   g('checkout', '-q', '-b', 'work')
   const commit = () => { g('add', '-A'); g('commit', '-q', '-m', 'work') }
-  const rebaseline = () => put(COMMENT_BASELINE_GIT, commentBaselineText(scanComments(dir)))
   const evalWith = (body, headRef = 'work', tip) => {
     const { files, added } = changedFiles('origin/main', dir)
     const comments = staleCommentInput('origin/main', files, dir)
@@ -78,8 +76,7 @@ export function makeRepo(setup) {
     g('update-ref', 'refs/remotes/origin/main', 'main')
     g('checkout', '-q', 'work')
   }
-  const baselineWith = patch => put(COMMENT_BASELINE_GIT, commentBaselineText({ ...JSON.parse(fs.readFileSync(path.join(dir, COMMENT_BASELINE_GIT), 'utf8')).files, ...patch }))
-  return { dir, g, put, commit, makePack, synth, runEvent, rebaseline, advanceMain, baselineWith, evalWith, done: () => fs.rmSync(dir, { recursive: true, force: true }) }
+  return { dir, g, put, commit, makePack, synth, runEvent, advanceMain, evalWith, done: () => fs.rmSync(dir, { recursive: true, force: true }) }
 }
 
 export const INSERT_AFTER = 38
@@ -109,6 +106,5 @@ export const MERGE_BODY = [
 
 export const memberCleaned = r => {
   r.put(OTHER, nearCleaned())
-  r.baselineWith({ [OTHER]: realBaseline[OTHER] - NEAR.length })
   r.commit()
 }

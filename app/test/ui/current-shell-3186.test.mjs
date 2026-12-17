@@ -86,10 +86,13 @@ test('#3185 手機外殼沒有 desktopOnly：掛上桌面提問不丟錯，本�
   try {
     const { useDeskAsk } = await import('../../ui/pages/list/use-desk-ask.mjs')
     const hub = { on() {} }
-    const ask = useDeskAsk({ view: { value: 'list' }, ui: { active: '' }, friends: { value: [] }, selfNode: 'n', signedIn: () => true, say() {}, hub })
+    const ask = useDeskAsk({ view: { value: 'list' }, ui: { active: '' }, friends: { value: [] }, pendingRows: { value: [] }, selfNode: 'n', signedIn: () => true, say() {}, hub })
     assert.equal(typeof ask.setPane, 'function')
     assert.equal(typeof ask.askBox, 'function')
     for (const fn of timers) await fn()
+    const before = timers.length
+    useDeskAsk({ view: { value: 'list' }, ui: { active: '' }, friends: { value: [] }, selfNode: 'n', signedIn: () => true, say() {}, hub })
+    for (const fn of timers.slice(before)) await fn()
   } finally {
     globalThis.setInterval = realInterval
     globalThis.Vue = realVue

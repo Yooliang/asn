@@ -259,12 +259,12 @@ test('#2698 按「切換」送出 switch（帶那一列），按「重新登入�
 })
 
 test('#2698 設備列的結果與原因：結果行在那一列下方原位顯示；同一份字', () => {
-  const props = { ...cardOf(TWO), resultOf: node => (node === 'H' ? { phase: 'fail', text: '切換沒有成功，請稍後再試' } : null) }
+  const props = { ...cardOf(TWO), resultOf: node => (node === 'H' ? { phase: 'fail', kind: 'fail', text: '切換沒有成功，請稍後再試' } : null) }
   withCard(props, m => {
-    const res = m.find('.dv-devres')
+    const res = m.find('p.asn-status')
     assert.equal(res.textContent, '切換沒有成功，請稍後再試')
     assert.equal(res.getAttribute('role'), 'status')
-    assert.ok(res.classList.contains('fail'))
+    assert.ok(res.classList.contains('k-fail'))
   })
   const idle = [{ key: 'claude', label: 'Claude', reported: true, switchable: true, switchHint: '', accounts: [{ email: MAIL, plan: 'max', current: false }, { email: 'o@x.test', plan: 'max', current: true }] }]
   const phone = cardOf(TWO, NOT_ON_H, devices({ H: { kind: '手機', vendors: idle } }))
