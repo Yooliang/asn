@@ -1,4 +1,4 @@
-import { AsnButton, AsnActions, AsnStatus } from '../lib/core/ui-kit.mjs'
+import { AsnButton, AsnActions, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { AsnDialog } from '../lib/core/dialog.mjs'
 import { FpMark, phoneFpMark } from '../lib/device/fp-mark.mjs'
 import { useStack } from './layout.mjs'
@@ -58,14 +58,14 @@ export const AsnPeerFingerprint = {
 
 export const AsnForgetConfirm = {
   name: 'AsnForgetConfirm',
-  components: { AsnDialog, AsnButton, AsnActions },
+  components: { AsnDialog, AsnButton, AsnActions, AsnNote },
   props: {
     box: { type: Object, required: true },
     cancel: { type: String, default: '' },
   },
   emits: ['yes', 'no'],
   template: `<asn-dialog :title="box.title" initial-focus=".forget-cancel" @close="$emit('no')">
-      <p class="launch-notice-body">{{ box.text }}</p>
+      <asn-note class="keep-lines">{{ box.text }}</asn-note>
       <asn-actions class="partner-actions">
         <asn-button class="forget-cancel" @click="$emit('no')">{{ cancel }}</asn-button>
         <asn-button state="danger" @click="$emit('yes')">{{ box.yes }}</asn-button>

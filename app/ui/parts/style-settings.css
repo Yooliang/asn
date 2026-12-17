@@ -373,9 +373,8 @@
 .ng-row:first-child{border-top:0}
 .ng-name{font-weight:600}
 .ng-act{justify-self:end}
-.ng-note{grid-column:1 / -1;margin:0;color:var(--muted);line-height:1.6;font-size:.95em}
-.ng-edge{font-size:.85em;line-height:1.5;overflow-wrap:anywhere}
-.ng-hint{color:var(--busy)}
+.ng-row>.asn-note,.ng-row>.asn-status{grid-column:1 / -1;line-height:1.6;font-size:.95em}
+.asn-note.ng-edge{font-size:.85em;line-height:1.5;overflow-wrap:anywhere}
 .ng-link{text-decoration:underline;cursor:pointer}
 .ng-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:var(--sp-2)}
 .ng-recheck:disabled{opacity:.6;cursor:default}

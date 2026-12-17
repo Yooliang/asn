@@ -109,7 +109,7 @@ export default {
     { op: 'notMatch', pat: /nick-err|nickErr/, why: '名單頁不再有環境提醒黃條、封存提示樣式、換名紅字、設備小點的 tooltip', from: 'list-notes-pr4.test.mjs:31', lf: true },
     { op: 'match', pat: /class="dot asn-dot"[^>]*:aria-label="asnBadge\(g\.node\)\.tip"/, why: '名單頁不再有環境提醒黃條、封存提示樣式、換名紅字、設備小點的 tooltip', from: 'list-notes-pr4.test.mjs:32', msg: '小點本身與讀屏文字照舊', lf: true },
     { op: 'notMatch', pat: /class="dot asn-dot"[^>]*:title=/, why: '名單頁不再有環境提醒黃條、封存提示樣式、換名紅字、設備小點的 tooltip', from: 'list-notes-pr4.test.mjs:33', msg: '只放資訊的 tooltip 拿掉', lf: true },
-    { op: 'match', pat: /@click="reloadLaunchModels"/, why: '接線：第 2 頁用本機清單，切換模型的對話框也讀 agent_models；寫死的清單已拿掉', from: 'local-models-2355p3.test.mjs:136' },
+    { op: 'match', pat: /@action="reloadLaunchModels"/, why: '接線：第 2 頁用本機清單，切換模型的對話框也讀 agent_models；寫死的清單已拿掉', from: 'local-models-2355p3.test.mjs:136' },
     { op: 'match', pat: /:aria-disabled="it\.ok \? 'false' : 'true'"[^>]*>[\s\S]*?<small class="asn-why"[^>]*v-if="!it\.ok && buddyWhyOf\(it\.key\)">\{\{ buddyWhyOf\(it\.key\) \}\}<\/small>/, why: '接線：三處選單都用 aria-disabled＋說明小字，不靠隱藏；點反灰項目不送出也不收起選單', from: 'menu-fixed.test.mjs:85', lf: true },
     { op: 'notMatch', pat: /<li v-if="buddyModel\.show"/, why: '接線：三處選單都用 aria-disabled＋說明小字，不靠隱藏；點反灰項目不送出也不收起選單', from: 'menu-fixed.test.mjs:87', msg: '切換模型不再看狀態隱藏', lf: true },
     { op: 'notMatch', pat: /<button[^>]*role="menuitem"[^>]*:disabled="!it\.ok"/, why: '接線：三處選單都用 aria-disabled＋說明小字，不靠隱藏；點反灰項目不送出也不收起選單', from: 'menu-fixed.test.mjs:88', msg: '右鍵項目不用原生 disabled', lf: true },

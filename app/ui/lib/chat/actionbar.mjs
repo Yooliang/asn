@@ -9,7 +9,7 @@ import { CONSOLE_QUERY_TIMEOUT_MS, engineForProfile, withTimeout } from '../part
 import { opLineNote, runFor } from '../mobile/mobile-ops.mjs'
 import { WAKE_ENGINES, initialOpsCtx, menuItems, partnerEngine, sharedWhy } from '../partner/partner-ops.mjs'
 import { archiveResultText, runArchive } from '../partner/archive.mjs'
-import { AsnButton } from '../core/ui-kit.mjs'
+import { AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { usePaneTell } from './chatpane/pane-bar.mjs'
 import { briefWhy, buildPartnerMenu } from '../partner/partner-menu.mjs'
 import { AsnAvatar } from '../avatar/avatar-badge.mjs'
@@ -353,7 +353,7 @@ const WAKE_TIP = '叫醒這個夥伴，接回原本的對話'
 
 export const ActionBar = {
   name: 'ActionBar',
-  components: { AsnButton, AsnDialog, PartnerOpDialog, PartnerOpStrip, OpsMenuButton, MoreMenuButton, OfflineMenuButton, AsnAvatar },
+  components: { AsnButton, AsnDialog, PartnerOpDialog, PartnerOpStrip, OpsMenuButton, MoreMenuButton, OfflineMenuButton, AsnAvatar, AsnNote, AsnStatus },
   props: {
     opSlot: { type: Object, default: null },
     opLine: { type: Boolean, default: false },
@@ -600,13 +600,13 @@ export const ActionBar = {
   <ops-menu-button v-if="showGroup" slot-key="group" label="群組" icon="../../img/ab-group.svg" tip="邀請、加 AI、成員與設定" :items="groupAll" @pick="pickGroup"></ops-menu-button>
   <ops-menu-button v-if="(!isRoom && api) || opsAll.length" :items="opsAll" :disabled="!isRoom && !slot.manage.ok" :reason="slot.manage.reason" @pick="pickOps"></ops-menu-button>
   <asn-dialog v-if="dlg.open" :title="dlgText.title" @close="closeDlg">
-    <p class="launch-notice-body" v-if="!dlg.done">{{ dlgText.lead }}</p>
+    <asn-note class="keep-lines" v-if="!dlg.done">{{ dlgText.lead }}</asn-note>
     <ul class="model-points" v-if="!dlg.done && !dlg.error"><li v-for="p in dlgText.points" :key="p">{{ p }}</li></ul>
-    <p class="launch-notice-body" v-if="dlg.busy">{{ dlgText.busy }}</p>
-    <p class="launch-notice-body" v-if="dlg.done">{{ dlg.done }}</p>
-    <p class="launch-notice-body model-err" v-if="dlg.error">{{ dlg.error }}</p>
+    <asn-status class="keep-lines" kind="busy" v-if="dlg.busy" :text="dlgText.busy"></asn-status>
+    <asn-status class="keep-lines" kind="ok" v-if="dlg.done" :text="dlg.done"></asn-status>
+    <asn-status class="keep-lines" kind="fail" v-if="dlg.error" :text="dlg.error"></asn-status>
     <div v-if="dlg.manual">
-      <p class="launch-notice-body">可以把下面這行貼到終端機，手動接續對話：</p>
+      <asn-note class="keep-lines">可以把下面這行貼到終端機，手動接續對話：</asn-note>
       <textarea class="model-manual" readonly rows="3" :value="dlg.manual" aria-label="手動重開指令"></textarea>
     </div>
     <div class="partner-actions">
