@@ -62,3 +62,11 @@ test('#4851 樞紐把改名失敗的原因交給設定面板，不靠認得的�
   assert.match(src, /renameError: known\.renameError, renameNode: renameNode\.value,\s*\n\s*known: known\.shown/)
   assert.match(src, /case 'device-rename': if \(value\?\.node\) \{ renameNode\.value = value\.node/)
 })
+
+test('#4851 renameNode 要在 settingsState 之前宣告（先算一次時讀到還沒宣告的變數整頁會壞）', () => {
+  const src = fs.readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8')
+  const decl = src.indexOf("const renameNode = ref('')")
+  assert.ok(decl > 0)
+  assert.ok(decl < src.indexOf('const settingsState = computed('), '宣告要在 settingsState 之前')
+  assert.ok(decl < src.indexOf('watch(settingsState,'), '宣告要在 watch(settingsState 之前')
+})
