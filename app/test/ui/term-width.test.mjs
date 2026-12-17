@@ -109,3 +109,23 @@ test('預設是文字樣式的符號（🖥 🌡 🗨）照 1 格，預設彩色
   for (const ch of ['\u{1F5A5}', '\u{1F321}', '\u{1F5E8}']) assert.equal(cellWidth(ch.codePointAt(0)), 1, ch)
   for (const ch of ['\u2705', '\u{1F642}', '\u{1F680}', '\u{1F916}']) assert.equal(cellWidth(ch.codePointAt(0)), 2, ch)
 })
+
+test('#1263 膚色、ZWJ、國旗序列各佔 2 格：stringWidth 與真 xterm buffer 游標都對齊 WezTerm', async () => {
+  assert.equal(stringWidth('👍🏽'), 2)
+  assert.equal(stringWidth('👨‍👩‍👧'), 2)
+  assert.equal(stringWidth('🇹🇼'), 2)
+  assert.equal(stringWidth('🇹🇼🇯🇵'), 4)
+  assert.equal(stringWidth('👨🏽‍👩'), 2)
+  assert.equal(stringWidth('🏽'), 2, '單獨的膚色修飾符照舊 2 格')
+  const { createRequire } = await import('node:module')
+  createRequire(import.meta.url)('../../ui/vendor/xterm.js')
+  const term = new globalThis.Terminal({ cols: 80, rows: 5, allowProposedApi: true })
+  assert.equal(installWideChars(term), true)
+  for (const [s, cursorX] of [['👍🏽X', 3], ['👨‍👩‍👧X', 3], ['🇹🇼X', 3], ['🇹🇼🇯🇵X', 5]]) {
+    term.reset()
+    await new Promise(resolve => term.write(s, resolve))
+    assert.equal(term.buffer.active.cursorX, cursorX, s)
+    assert.equal(term.buffer.active.getLine(0).translateToString(true), s)
+  }
+  term.dispose()
+})
