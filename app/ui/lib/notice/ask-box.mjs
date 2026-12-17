@@ -52,8 +52,12 @@ export const chatStateIn = friends => id => {
   return f.status === 'online' || f.status === 'busy' ? false : undefined
 }
 
-export const pendingAskRow = (rows, selfNode, viewingId = '') =>
-  (rows ?? []).find(f => f.pending && f.launchId && f.node !== selfNode && f.id !== viewingId) ?? null
+export const isAwayTempRow = (f, selfNode) => f?.pending === true && !!f.launchId && f.node !== selfNode
+
+export const pendingAskRow = (rows, selfNode, viewingId = '', list = [], boxOn = '') => {
+  const cands = (rows ?? []).filter(f => isAwayTempRow(f, selfNode) && f.id !== viewingId)
+  return cands.find(f => f.id === boxOn) ?? cands.find(f => askFor(list, f)) ?? cands[0] ?? null
+}
 
 export const askFor = (list, f) => {
   if (!f || f.room) return null

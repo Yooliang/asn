@@ -112,7 +112,8 @@ test('#3867 暫時列掛框：沒點開也挑那一列，正在看它、這台�
 })
 
 test('#3867 暫時列掛框接線：第二份現成詢問只追暫時列，框掛在那一列下面、長按選單不搶按住', () => {
-  assert.match(read('ui/pages/list/use-desk-ask.mjs'), /friend: \(\) => pendingAskRow\(rows\(\), selfNode, viewing\(\)\?\.id \?\? ''\)/)
+  assert.match(read('ui/pages/list/use-desk-ask.mjs'), /rowAskPicker\(\{ rows, selfNode: \(\) => selfNode, viewingId: \(\) => viewing\(\)\?\.id \?\? '', boxOn: \(\) => rowAsk\?\.boxOn\(\) \?\? '', remote: permAskApi \}\)/)
+  assert.match(read('ui/pages/list/use-desk-ask.mjs'), /friend: picker\.friend, friends: rows,[\s\S]*remote: picker\.remote,/)
   assert.match(read('ui/pages/list/list.js'), /rowAskBox: deskAsk\.rowAskBox, rowAskBody: deskAsk\.rowAskBody/)
   assert.match(read('ui/pages/list/list.html'), /<asn-ask-box v-if="c\.pending && rowAskBox && rowAskBody && rowAskBody\.ask\.friendId === c\.id" :box="rowAskBox" :body="rowAskBody" @pointerdown\.stop @contextmenu\.stop><\/asn-ask-box>/)
 })

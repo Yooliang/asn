@@ -41,7 +41,7 @@ export function fakes({ chooseError = '' } = {}) {
   return { seen, world, local, remote }
 }
 
-export function start(t, { friend = mine, roster = null, signedIn = () => true, covered = () => false, termOn = false, hands = false, entry = false } = {}) {
+export function start(t, { friend = mine, roster = null, signedIn = () => true, covered = () => false, termOn = false, hands = false, entry = false, wire = null } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() })
   const f = fakes()
   const said = [], toggled = [], offs = [], bells = [], opened = []
@@ -58,7 +58,8 @@ export function start(t, { friend = mine, roster = null, signedIn = () => true, 
     setup() {
       current = globalThis.Vue.shallowRef(friend)
       list = globalThis.Vue.shallowRef(roster)
-      ask = createDeskAsk({ friend: () => current.value, friends: () => list.value ?? [current.value], selfNode: () => 'me', signedIn, screen, pane: () => pane, local: f.local, remote: f.remote, say: x => said.push(x), hub, hands, entry: entry ? { shownId: () => current.value?.id ?? '', open: id => opened.push(id) } : null })
+      const linked = wire ? wire({ remote: f.remote, boxOn: () => ask?.boxOn() ?? '' }) : { friend: () => current.value, remote: f.remote }
+      ask = createDeskAsk({ friend: linked.friend, friends: () => list.value ?? [current.value], selfNode: () => 'me', signedIn, screen, pane: () => pane, local: f.local, remote: linked.remote, say: x => said.push(x), hub, hands, entry: entry ? { shownId: () => current.value?.id ?? '', open: id => opened.push(id) } : null })
       return () => null
     },
   })

@@ -131,6 +131,9 @@ impl Core {
                 body["at"] = json!(at);
             }
         }
+        if !notice.renamed.is_empty() {
+            body["renamed"] = json!(notice.renamed.iter().map(|n| tidy_name(&DisplayName::new(n))).collect::<Vec<String>>());
+        }
         match self.relay.api_status("mux_resume_notice", body).await {
             Ok((200, v)) => {
                 let notify = v.get("notify").and_then(Value::as_str).unwrap_or("");
