@@ -59,6 +59,17 @@ export const narrowSwipeProbeSource = () => `(async () => {
   if (!await until(() => !shell.classList.contains('nsw-drag') && Math.abs(tx(list().querySelector('.nsw-pager'))) < 0.5, 20)) return { ok: false, why: '放開沒拖夠之後，軌道沒有彈回原位：' + tx(list().querySelector('.nsw-pager')) };
   if (topKey() !== order[0]) return { ok: false, why: '沒拖夠不該換分頁：' + order[0] + ' → ' + topKey() };
 
+  // #4810 第一頁往右拖一小段放手：接回來的那一頁要留到彈回完才歸位
+  const tail = () => tx(list().querySelector('.nsw-pg[data-page="' + order[order.length - 1] + '"]'));
+  el.dispatchEvent(mk('touchstart', el, 200, y));
+  for (const x of [220, 260, 300]) { el.dispatchEvent(mk('touchmove', el, x, y)); await sleep(30) }
+  await sleep(500);
+  el.dispatchEvent(mk('touchend', el, 300, y));
+  await sleep(60);
+  if (topKey() !== order[0]) return { ok: false, why: '往右沒拖夠不該換分頁：' + topKey() };
+  if (!(tail() < -10)) return { ok: false, why: '放手彈回途中，接回來的那一頁就被撤走了：位移 ' + tail() };
+  if (!await until(() => Math.abs(tail()) < 0.5, 20)) return { ok: false, why: '彈回完之後接回來的那一頁沒有歸位：' + tail() };
+
   // 二、真的觸控（偵錯協定）：往左滑換到「對話」＝直接進最後那一則、往右滑回「夥伴」
   await real({ gesture: [420, y, -250, 0] });
   if (!await until(() => onChat() && topKey() === 'chats', 60)) return { ok: false, why: '名單欄往左滑到「對話」應直接進最後那一則，實際 ' + (onList() ? '名單' : '對話') + ' ／ ' + topKey() };
