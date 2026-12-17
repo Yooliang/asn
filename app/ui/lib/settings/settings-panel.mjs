@@ -56,13 +56,14 @@ import { DESK_RELOGIN_TEXT } from '../account/relogin-flow.mjs'
 import { localReloginRowOf } from '../account/auth-entry.mjs'
 import { installPanelProps } from '../launch/agent-install.mjs'
 import { AGENT_INSTALL_UI } from '../core/flags.mjs'
+import { useRemoteGuide } from '../device/remote-guide.mjs'
 import { QUOTA_TEXT, accountMenuItems, shareConfirmOf, shareKey } from '../account/quota-readers.mjs'
 import { TEXT as TM } from '../tasks/task-manager.mjs'
 import { TaskTree } from '../tasks/task-tree-view.mjs'
 import { LAUNCH_MAX_NOTE } from '../launch/launch-prefs.mjs'
 import { UI_KIT } from '../core/ui-kit.mjs'
 import { AsnAuthEntry } from '../../parts/auth-entry.mjs'
-import { TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote, termFetchLine, termServerHelp, termServerStateLine } from '../term/term-server-setting.mjs'
+import { TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote, termFetchLine, termServerHelp, termServerStateLine, TERM_FIXED_NOTE, termFixedProblem } from '../term/term-server-setting.mjs'
 
 export const SETTING_OPS = [
   'quota-refresh','quota-mm-add', 'quota-mm-remove', 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close', 'quota-cancel',
@@ -74,7 +75,7 @@ export const SETTING_OPS = [
 export const SettingsPanel = {
   components: { ...UI_KIT, AsnAvatarStylePage, AsnAboutPanel,AsnNotifyPanel, AsnVoicePanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnProfilePanel, NarrowProfile, AsnDeviceList, AsnAccountList, AsnAccountCard, AsnAccountAction, AsnRemoteCliBox, AsnRemoteLoginRows, AsnDeviceDetail, AsnDeviceReplace, AsnPeerBlocked, AsnPeerFingerprint, AsnPeerForgotten, AsnForgetConfirm, AsnDialog, LoginPanel, LogoutPanel, OtherAccountAutoPanel, NoticePrefsPanel, AsnAddDevice, FpMark, TaskTree, AsnAdvancedSettings, AsnAuthEntry, AsnToggle, AsnSettingSection, AsnSettingRow, AsnSelect, AsnText },
   props: { title: { type: String, default: '' }, st: { type: Object, required: true }, catKey: { type: String, required: true }, meAv: { type: String, default: '' }, dev: { type: String, default: '' }, askRemove: { type: Boolean, default: false }, layout: { type: String, default: ATTRS_DESKTOP.layout }, deviceStack: { type: Boolean, default: false }, phone: { type: Boolean, default: false }, profileApi: { type: Object, default: null }, accountAuth: { type: Object, default: null }, usageBar: { type: Boolean, default: null }, installUi: { type: Boolean, default: AGENT_INSTALL_UI }, deviceUpdate: { type: Object, default: null }, avatarOf: { type: Function, default: null }, cloudClaim: { type: Object, default: null }, remoteCli: { type: Object, default: null }, screen: { type: Object, default: null }, cloudKey: { type: Function, default: null }, peerVerify: { type: Object, default: null } },
-  emits: ['act', 'avatar-file', 'usage-bar', 'dev', 'device-update', 'buddy'],
+  emits: ['act', 'avatar-file', 'usage-bar', 'dev', 'device-update', 'buddy', 'launch'],
   setup(props, { emit }) {
     const { ref, reactive, toRefs, computed, watch, onMounted, onBeforeUnmount } = globalThis.Vue
     const cat = computed(() => (props.catKey === 'cloud' ? 'devices' : normalizeCatKey(props.catKey)))
@@ -313,9 +314,10 @@ export const SettingsPanel = {
     const installPanel = computed(() => (props.installUi ? installPanelProps(props.st.install) : null))
     const { lay: windowLay } = useLayout(props)
     const closeOptions = CLOSE_CHOICES.map(value => ({ value, label: CLOSE_LABEL[value] }))
-    return { installPanel, renameFailOf, ADD_TEXT, add, addSt, askRevoke, revocable, revokeNow, startAdd, pairCloud, addCloud, addPc, addCancel, openVendors, keepOpen, panelLayout, detailLayout, deviceHead, peerBlockedLayout, renameTexts, PHONE_KNOWN_TEXT, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, curForgotten, blockedKey, knownReadError, retryKnown, forgetFailLine, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, deskFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, phoneKnown, forgetBox, forget, gripKey, rowLine,
+    const remoteGuide = useRemoteGuide({ dev: () => curDev.value, flow: () => props.remoteCli, installUi: () => props.installUi, unread: () => Boolean(props.st.rosterUnread), act, launch: v => emit('launch', v) })
+    return { remoteGuide, installPanel, renameFailOf, ADD_TEXT, add, addSt, askRevoke, revocable, revokeNow, startAdd, pairCloud, addCloud, addPc, addCancel, openVendors, keepOpen, panelLayout, detailLayout, deviceHead, peerBlockedLayout, renameTexts, PHONE_KNOWN_TEXT, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, curForgotten, blockedKey, knownReadError, retryKnown, forgetFailLine, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, deskFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, phoneKnown, forgetBox, forget, gripKey, rowLine,
       accountLayout, QUOTA_TEXT, shareKey, mmEmail, mmKey, mmOpen, addMinimax, devRows, cloudSlotOf, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, loginLostOf, loginNotices, reloginHere, reloginAttrs, askLocalRelogin, localReloginRowOf, busyNow, pressDev,
-      act, profileLayout, updateList, updateLayout, notifyList, notifyLayout, notifyValues, notifyToggle, voiceList, voiceLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerHelp, termServerStateLine, termFetchLine, TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote,
+      act, profileLayout, updateList, updateLayout, notifyList, notifyLayout, notifyValues, notifyToggle, voiceList, voiceLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerHelp, termServerStateLine, termFetchLine, TERM_SERVER_MISSING_NOTE, TERM_FIXED_NOTE, termFixedProblem, termServerWhyLine, keyProtectionNote,
       rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, gripDown, gripMove, gripUp, gripCancel, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
       AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       lookList, lookLayout, caps,
@@ -385,7 +387,7 @@ export const SettingsPanel = {
             <label class="chk chk-num"><span>總額度用到</span><input class="set-input num" type="number" min="50" max="99" :value="st.bridge.compactQuotaPct" :disabled="st.bridge.busy" @change="act('bridge-compact-quota', Number($event.target.value))" aria-label="總額度用到幾趴以前仍自動交接" /><span>% 以前仍自動交接</span></label>
             <small>用量到 80% 時，如果這個 Claude 視窗已經壓縮過「數字減 1」次、5 小時與每週總額度又還沒用到上面填的百分比，就趕在下一次壓縮之前自動交給新視窗。例如填 2：壓縮過 1 次之後，用量再到 80% 就交接。額度用超過填的百分比、或讀不到額度，就只寄信提醒。關掉也只寄信提醒，不會自動交接。</small>
             <asn-toggle :model-value="!!st.bridge.screenWatch" :disabled="st.bridge.busy" label="夥伴卡住時跳提示" @change="v => act('bridge-screen-watch', v)"></asn-toggle>
-            <small>ASN 會定時看夥伴視窗的畫面，停在要你回答的地方時，在這台電腦跳提示；權限詢問可以直接按允許或拒絕。沒傳到其他設備的提示，那邊只看得到「等你回答：權限」這類固定字。只對由 ASN 開的 Claude 夥伴有作用；Linux 電腦要打開「夥伴共用同一個終端服務」，讓夥伴開在 ASN 自己的終端裡才看得到。上面的「換帳號後自動選繼續」開著時，這裡關掉了仍會看畫面，只找換帳號那一種。</small>
+            <small>ASN 會定時看夥伴視窗的畫面，停在要你回答的地方時，在這台電腦跳提示；權限詢問可以直接按允許或拒絕。沒傳到其他設備的提示，那邊只看得到「等你回答：權限」這類固定字。只對由 ASN 開的 Claude 夥伴有作用。上面的「換帳號後自動選繼續」開著時，這裡關掉了仍會看畫面，只找換帳號那一種。</small>
             <asn-toggle :model-value="!!st.bridge.permPhone" :disabled="st.bridge.busy" label="權限框傳到其他設備" @change="v => act('bridge-perm-phone', v)"></asn-toggle>
             <small>夥伴停著等你選的時候，你的手機和其他電腦開著 ASN 會跳出同一個框，可以直接在那裡回答。框的內容和選項會經過 ASN 的伺服器、只傳給你登入的設備，回答或過期後就清掉；裡面可能有指令、路徑、帳號信箱或計畫內容。關掉就只在這台電腦上問你。</small>
             <small v-if="st.bridge.error">{{ st.bridge.error }}</small>
@@ -451,7 +453,7 @@ export const SettingsPanel = {
             <asn-status v-if="forgetFailLine" kind="fail" :text="forgetFailLine"></asn-status>
             <asn-status v-if="knownReadError" kind="unreadable" :text="knownReadError" retry @retry="retryKnown"></asn-status>
           </template>
-          <asn-device-detail v-else :layout="detailLayout" :head="deviceHead" :dev="curDev" :known="phoneKnown || curKnown" :known-error="peerVerify ? peerVerify.kp.listError : ''" :note="peerVerify ? peerVerify.ownNote() : ''" :device-fp="deskFp" :asn-update="deviceUpdate" :avatar-of="avatarOf" @asn-update="$emit('device-update')" @buddy="$emit('buddy', $event)" :known-st="phone ? null : st.known" :quota="st.quotaReaders" :quota-text="QUOTA_TEXT" :accounts="st.accounts" :pane="view === 'tasks' && !st.taskMgr ? 'info' : view" @pane="setView" :ask-remove="askRemove" :revocable="revocable" :ask-revoke="askRevoke" :revoke-busy="Boolean(addSt && addSt.busy)" :revoke-note="(addSt && addSt.listMsg) || ''" :revoke-kind="(addSt && addSt.listKind) || 'fail'" @revoke-ask="askRevoke = true" @revoke-no="askRevoke = false" @revoke-yes="revokeNow"
+          <asn-device-detail v-else :layout="detailLayout" :head="deviceHead" :dev="curDev" :guided="remoteGuide.on" :known="phoneKnown || curKnown" :known-error="peerVerify ? peerVerify.kp.listError : ''" :note="peerVerify ? peerVerify.ownNote() : ''" :device-fp="deskFp" :asn-update="deviceUpdate" :avatar-of="avatarOf" @asn-update="$emit('device-update')" @buddy="$emit('buddy', $event)" :known-st="phone ? null : st.known" :quota="st.quotaReaders" :quota-text="QUOTA_TEXT" :accounts="st.accounts" :pane="view === 'tasks' && !st.taskMgr ? 'info' : view" @pane="setView" :ask-remove="askRemove" :revocable="revocable" :ask-revoke="askRevoke" :revoke-busy="Boolean(addSt && addSt.busy)" :revoke-note="(addSt && addSt.listMsg) || ''" :revoke-kind="(addSt && addSt.listKind) || 'fail'" @revoke-ask="askRevoke = true" @revoke-no="askRevoke = false" @revoke-yes="revokeNow"
             :renaming="renaming" v-model:name-model="renameText" :name-hint="renameErr" :rename-texts="renameTexts" :name-busy="Boolean(st.known && st.known.busy)" :extra-tabs="!phone && curDev.self && Boolean(st.taskMgr)" :rename-fail="renameFailOf(curDev)" :error="(st.known && st.known.error) || ''" v-model:mm-open-model="mmOpen" v-model:mm-email-model="mmEmail" v-model:mm-key-model="mmKey"
             @back="backToList" @act="act" @rename-start="renameStart" @rename-save="renameSave" @rename-cancel="renameCancel" @show-back="act('device-show', curDev.key)" @remove-ask="askRemove = true" @remove-yes="removeNow" @remove-no="askRemove = false" @mm-add="addMinimax">
             <template #before>
@@ -494,7 +496,7 @@ export const SettingsPanel = {
             </template>
             <template #auth-new="{ dev }"><asn-auth-entry kind="new" :dev="dev" :api="accountAuth"></asn-auth-entry></template>
             <template #auth-row="{ dev, account }"><asn-auth-entry kind="row" :dev="dev" :account="account" :api="accountAuth" @authorize="askLocalRelogin"></asn-auth-entry><asn-account-action v-if="reloginHere(dev.key) && localReloginRowOf(dev, account)" v-bind="reloginAttrs(dev.label)" @yes="act('relogin-yes')" @no="act('relogin-no')" @close="act('relogin-close')"></asn-account-action></template>
-            <template #after><asn-remote-cli-box v-if="remoteCli" :flow="remoteCli" :dev="curDev" :install-ui="installUi"></asn-remote-cli-box></template>
+            <template #after><asn-remote-cli-box v-if="remoteCli" :flow="remoteCli" :dev="curDev" :install-ui="installUi" :guide="remoteGuide" :relogin-box="remoteGuide.device && reloginHere(curDev.key) && st.relogin.kind === 'remote' ? reloginAttrs(curDev.label) : null" @relogin-yes="act('relogin-yes')" @relogin-no="act('relogin-no')" @relogin-close="act('relogin-close')"></asn-remote-cli-box></template>
           </asn-device-detail>
         </div>
       </template>
@@ -526,7 +528,16 @@ export const SettingsPanel = {
           <asn-setting-row label="電腦重開後自動接回夥伴" help="重開前還開著、由 ASN 開的夥伴，登入 Windows 後會接回原本的對話。權限和原本相同，收到信就會繼續工作，也會用到額度。關掉就要自己按「喚醒」。">
             <asn-toggle :model-value="!!st.bridge.autoResume" :disabled="st.bridge.busy" aria-label="電腦重開後自動接回夥伴" @change="v => act('bridge-auto-resume', v)"></asn-toggle>
           </asn-setting-row>
-          <asn-setting-row v-if="st.bridge.termServerSupported" label="夥伴共用同一個終端服務" :help="termServerHelp(st.bridge)">
+          <asn-setting-row v-if="st.bridge.termServerFixed" data-term-fixed :label="TERM_FIXED_NOTE">
+            <template #under>
+              <asn-note kind="info" data-env-notice v-if="st.bridge.envNotice">{{ st.bridge.envNotice }}</asn-note>
+              <template v-if="termFixedProblem(st.bridge).text">
+                <small role="status" data-term-fixed-problem>{{ termFixedProblem(st.bridge).text }}</small>
+                <span class="pair-btns" v-if="termFixedProblem(st.bridge).canRetry"><asn-button level="text" :disabled="st.bridge.busy" @click="act('bridge-term-fetch-retry')">重試</asn-button></span>
+              </template>
+            </template>
+          </asn-setting-row>
+          <asn-setting-row v-else-if="st.bridge.termServerSupported" label="夥伴共用同一個終端服務" :help="termServerHelp(st.bridge)">
             <asn-toggle :model-value="!!st.bridge.termServer" :disabled="st.bridge.busy || st.bridge.termServerLocked" aria-label="夥伴共用同一個終端服務" @change="v => act('bridge-term-server', v)"></asn-toggle>
             <template #under>
               <asn-note v-if="termServerStateLine(st.bridge)">{{ termServerStateLine(st.bridge) }}</asn-note>

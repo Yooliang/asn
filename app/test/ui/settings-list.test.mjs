@@ -98,12 +98,10 @@ const defaults = () => {
       const [token, field] = s.split(':')
       return { token, startsWith: '空', code: [['ui/lib/device/device-order.mjs', new RegExp(`${field}: normalizeKeys\\(saved\\?\\.${field}\\)`)]] }
     }),
-    { token: 'bridge-term-server', includes: ['Windows 開', 'Linux 關'], code: [[BRIDGE, /impl Default for BridgeSettings[\s\S]*?\bterm_server_off: false, term_server_on: false/]] },
+    { token: 'bridge-term-server', includes: ['Windows 開', 'Linux 固定開'], code: [[BRIDGE, /impl Default for BridgeSettings[\s\S]*?\bterm_server_off: false, term_server_on: false/]] },
     { token: 'launch-cwd-add', startsWith: lp.cwdAllow.length === 0 ? '空清單' : '' },
-    // 工作管理員重啟後的等待時間，清單寫的秒數要等於常數
     { token: 'tm-open', includes: [`最多等 ${RESUME_WAIT_MS / 1000} 秒`, `最多等 ${ASN_RESTART_WAIT_MS / 1000} 秒`] },
     { token: 'flag.LOG_REPORT_ROOM', startsWith: '空白', code: [['src-tauri/src/logging/log_report.rs', /pub const RECIPIENT_ROOM: &str = "";/]] },
-    // 內部存檔欄位（十三）：能從程式取到的預設比對，其餘在清單標〔人工：原因〕
     { token: 'file.me.autoAddClaude', startsWith: '開', code: [['ui/pages/list/list.js', /const autoAddClaude = ref\(true\)/]] },
     { token: 'file.pi-auto.auto', startsWith: '允許自動安裝＝開', code: [[DOCS_RS, /PiAutoDoc \{ auto: true, done: false/]] },
     { token: 'file.bridge.enabled', startsWith: '檔案裡預設關', code: [[DOCS_RS, /enabled: false,\s*allow_takeover: false/]] },

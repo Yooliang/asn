@@ -9,13 +9,13 @@ import { mountComponent } from '../helpers/render.mjs'
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
 test('#3301 組的先後列照分組依給固定組，已存順序套上去，上下移只換相鄰兩組', () => {
-  assert.deepEqual(groupOrderRows('status', []).map(r => r.key), ['status:pending', 'status:busy', 'status:active', 'status:idle', 'status:offline'])
-  assert.deepEqual(groupOrderRows('status', ['status:offline', 'status:active']).map(r => r.key), ['status:offline', 'status:active', 'status:pending', 'status:busy', 'status:idle'])
-  assert.deepEqual(groupOrderRows('engine', []).map(r => r.label), ['Claude', 'Gemini', 'Grok', 'Codex', 'DeepSeek', 'MiniMax', 'Muse', '其他'])
-  assert.deepEqual(groupOrderRows('device', ['device:x']), [])
-  assert.deepEqual(moveGroupOrder('status', [], 'status:active', -1), ['status:pending', 'status:active', 'status:busy', 'status:idle', 'status:offline'])
-  assert.deepEqual(moveGroupOrder('status', [], 'status:pending', -1), ['status:pending', 'status:busy', 'status:active', 'status:idle', 'status:offline'])
-  assert.deepEqual(moveGroupOrder('status', [], 'status:offline', 1), ['status:pending', 'status:busy', 'status:active', 'status:idle', 'status:offline'])
+  assert.deepEqual(groupOrderRows('status', []).map(r => r.key), ['unread', 'status:busy', 'status:active', 'status:idle', 'status:offline', '__archived'])
+  assert.deepEqual(groupOrderRows('status', ['status:offline', 'status:active']).map(r => r.key), ['unread', 'status:offline', 'status:active', 'status:busy', 'status:idle', '__archived'])
+  assert.deepEqual(groupOrderRows('engine', []).map(r => r.label), ['未讀', 'Claude', 'Gemini', 'Grok', 'Codex', 'DeepSeek', 'MiniMax', 'Muse', '其他', '已封存'])
+  assert.deepEqual(groupOrderRows('device', ['device:x']).map(r => r.key), ['unread', 'device:*', '__archived'])
+  assert.deepEqual(moveGroupOrder('status', [], 'status:active', -1), ['unread', 'status:active', 'status:busy', 'status:idle', 'status:offline', '__archived'])
+  assert.deepEqual(moveGroupOrder('status', [], 'unread', -1), ['unread', 'status:busy', 'status:active', 'status:idle', 'status:offline', '__archived'])
+  assert.deepEqual(moveGroupOrder('status', [], '__archived', 1), ['unread', 'status:busy', 'status:active', 'status:idle', 'status:offline', '__archived'])
 })
 
 test('#3301 切換分組依按上下不洗掉另一維度與不在固定清單的組', () => {
@@ -31,19 +31,19 @@ test('#3301 外觀頁名單區有組的先後上下鈕，按了送出新順序�
   const m = mountComponent(AsnLookPanel, { items: lookItems(capsDesktop, true), skin: 'aero', layout: 'split', values: { skin: 'aero', frame: 'custom', mode: 'merged', dpMode: 'right', toolbar: 'bottom', bubble: 'color', tabDim: 'device', groupDim: 'status', groupOrder: [] } })
   try {
     const rows = m.findAll('.asn-look-order-row')
-    assert.deepEqual(rows.map(r => r.querySelector('span').textContent), ['待處理', '忙碌', '活躍', '閒置', '離線'])
+    assert.deepEqual(rows.map(r => r.querySelector('span').textContent), ['未讀', '忙碌', '活躍', '閒置', '離線', '已封存'])
     const btns = rows.flatMap(r => [...r.querySelectorAll('button')])
     assert.equal(btns[0].disabled, true)
     assert.equal(btns.at(-1).disabled, true)
     await m.trigger(m.find('[aria-label="活躍往上移"]'), 'click')
-    assert.deepEqual(m.emitted('pick').at(-1)[0], { key: 'groupOrder', value: ['status:pending', 'status:active', 'status:busy', 'status:idle', 'status:offline'] })
+    assert.deepEqual(m.emitted('pick').at(-1)[0], { key: 'groupOrder', value: ['unread', 'status:active', 'status:busy', 'status:idle', 'status:offline', '__archived'] })
   } finally { m.unmount() }
 })
 
-test('#3301 分組依設備時組的先後說明照設備順序，不給上下鈕', () => {
+test('#3301 分組依設備時組的先後只排各設備這一整塊，設備之間照設備順序', () => {
   const m = mountComponent(AsnLookPanel, { items: lookItems(capsDesktop, true), skin: 'aero', layout: 'split', values: { skin: 'aero', frame: 'custom', mode: 'merged', dpMode: 'right', toolbar: 'bottom', bubble: 'color', tabDim: 'status', groupDim: 'device', groupOrder: [] } })
   try {
-    assert.equal(m.findAll('.asn-look-order-row').length, 0)
+    assert.deepEqual(m.findAll('.asn-look-order-row').map(r => r.querySelector('span').textContent), ['未讀', '各設備', '已封存'])
     assert.match(m.find('.asn-look-order .asn-note').textContent, /設備順序/)
   } finally { m.unmount() }
 })

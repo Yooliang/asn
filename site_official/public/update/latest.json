@@ -1,15 +1,15 @@
 {
-  "version": "0.3.39",
-  "notes": "- 新增：名單可以選「不分」分頁、「不分組」，手機畫面也能用同一個設定（設定 → 外觀）\n- 新增：Linux 收發室的夥伴停在要你按的選項時，手機對話裡會出現按鈕，可以直接按；要先開遠端管理\n- 新增：手機的設備頁可以按「忘記」「重新認這台」「重新記住」\n- 改善：在別台電腦開新夥伴，卡在要人確認的畫面時，電腦的名單上就會出現黃色選項框，不用先點進對話\n- 改善：重新登入帳號後，那台電腦回報之前會顯示「授權確認中」，不再寫「未授權」\n- 改善：語音輸入講到一半沒有字出來時，幾秒後會自己重新接上\n- 改善：手機的夥伴名單回到以前的大小，字比較好讀\n- 改善：你傳給夥伴的話，夥伴會挑出要回你的那一段寄出，不再把整段工作過程都寄給你\n- 改善：從別台電腦喚醒夥伴時，會照它原本的權限設定開，不會變回預設\n- 改善：在帳號頁幫別台電腦重新登入，改從畫面下方滑出，跟授權分頁同一套步驟\n- 改善：換 Claude 帳號後夥伴停在詢問畫面時，Linux 電腦預設也會自動選「繼續」\n- 改善：讀不到其他電腦的清單、忘記設備或改設備名稱沒成功時，畫面會寫出原因；離線的設備改成灰色\n- 改善：開著很多對話時，名單上的變動不再讓每個對話都重畫一次，操作比較順\n- 改善：撤銷設備、切換或加入帳號成功時，提示改成成功的顏色，不再是紅字\n- 改善：手機的語音提示會指到正確的設定位置「提醒與聲音」\n- 改善：Windows 電腦版的設備金鑰，預設改成加密存放\n- 改善：不是從 ASN 開的夥伴停在要你選的畫面時，會寫明原因，不再出現打不開的「開啟終端選擇」\n- 改善：開機接回夥伴時名字被改回舊的，通知會寫出來\n- 改善：pi 的夥伴擴充太舊、讀不到用量時，會提醒更新，不再空著\n- 修正：手機的「⋯」選單連點兩下，動作不再做兩次\n- 修正：喚醒或新開夥伴時，名字只差空格或連字號會先擋下，不會開出兩個同名的夥伴\n- 修正：新設備已經移除或處理過，就不再列在待處理\n- 修正：手機在第一頁或最後一頁滑過頭再放手，不再露出空白\n- 修正：同名的夥伴都在等你選時，黃色選項框會掛在真的有問題的那一位\n- 修正：打開含有很多括號的長訊息，不再卡住",
-  "pub_date": "2026-12-17T12:31:29.782Z",
+  "version": "0.3.40",
+  "notes": "- 改善：手機指紋確認與被擋下的按鈕換成共用按鈕\n- 改善：對話工具列「管理」查詢失敗重查：退避封頂、看不到不重查、離線不每 5 秒打\n- 改善：刪雲端代理面板與 CLOUD_TEXT\n- 改善：暫時列的框按完那一行，轉成正式夥伴後帶過去\n- 改善：名單加「排序依」：最後對話、名字、狀態\n- 改善：終端字寬：膚色、ZWJ、國旗 emoji 序列各佔 2 格\n- 改善：橋對本人每封信都帶位址與編號，回本人的措辭改用 asn 區段\n- 改善：收發室入口斷掉時自動改走後台原本的網址，入口好了再換回\n- 改善：訊息選單可用鍵盤叫出：訊息列可聚焦、Enter／選單鍵開選單\n- 改善：文件與登記照現況：終端服務例外句、手機會接回分頁、語音設定分兩列\n- 改善：Claude 更新成功且已登入時不開登入終端機\n- 改善：設定頁帳號區上方的動作結果行改用共用狀態行",
+  "pub_date": "2026-12-17T15:34:35.636Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnpvT3p5MVRsNmxZMlJZRTNWNGxGbEs4REovbHpOVXlGcmF1RmZicHY5Z3ZBU01zUUFDZ0ZPKzVpWEtEUW10LzB2S0tVb0NoaGcwaEJacHN1MUI4cVF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTEwNjY0CWZpbGU6QVNOXzAuMy4zOV94NjQtc2V0dXAuZXhlClhaSGhyWTBBUGJLRVF6N0kvb09uRHhJWHpybnQwRFJ0NXkxeTJzV1FEOFBEQk55Wm5FTGltSnR1dzJzTHloMUxMcFNxcHRMSjNnSVRtdlVwaWhKdURnPT0K",
-      "url": "https://myasn.app/update/ASN_0.3.39_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybitWZG1xc29EUGNCT1NCa0NzS3lRUmcyRUlPdWI1YkJMZlc4a0tBa2t5Y21ES3Q4QkttWVc5M3VRN1R1Z0NlTFIyQUIxQUcwYVlqZ1NyRFB1dm9odUF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTIxNjUyCWZpbGU6QVNOXzAuMy40MF94NjQtc2V0dXAuZXhlCm5wUXBQRzJkNVpDdjRGcFBDZ0dFSkhxQkZ1SXM5UitZald5TkhTbnVkMmJhZXJkUHVoWHlJUEtWSGJYMUdRbm5QWFEyYW51NE1CRXU1dnhldVMwNEFRPT0K",
+      "url": "https://myasn.app/update/ASN_0.3.40_x64-setup.exe"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybndBWFFzNXN1bUovdkNZejg2S1NrMTVsWWRkR0NrR0RKN0NWUWZua2tJd3Fzck1pUjFHbndLd1ZIMzc1VTA5aFNNSzFaV091bUVvcnA4SldEMWFrcHdFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTExMzgwCWZpbGU6QVNOXzAuMy4zOV9hbWQ2NC5BcHBJbWFnZQp0RzFjUTZteTNDTWp6S3JrMjZDNkI3L1JxQnN5ZjFCZGtaSUxKdlpwRmtxSEdxbWFrRTZIZ1ZJNFVobjIwZkwxR0ltcmlZWVlqNjVENkZvNUNLZjdCZz09Cg==",
-      "url": "https://myasn.app/update/ASN_0.3.39_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnppbU9jek4vbmppYUJzaFJTbTlBQ2hRQjBITzljeE92SlF4QjhDUDBSUDUzWkFQcStDc1dqQS9XL0dCYytCNEdhMmF0b2tHU3FLNFhYVGhqTFpoa1FBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTIyMzY0CWZpbGU6QVNOXzAuMy40MF9hbWQ2NC5BcHBJbWFnZQpOLzdBOVJjWWR0MGZvM1VzalVOem5FVmE3YktrUXdNRWRPeis0aXhtbDhsOXV6Nm1xaVZCUkd0dGRHVkg3b3JkTW9oYVRYelA1RmJMbmxjcmpDMU1Ddz09Cg==",
+      "url": "https://myasn.app/update/ASN_0.3.40_amd64.AppImage"
     }
   }
 }

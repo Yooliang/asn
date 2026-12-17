@@ -29,7 +29,7 @@ test('#3293 讀畫面認出來的停住（只改說明字、不改狀態）也�
     f('登', 'online', { activity: 'active', psm: '需要登入' }),
   ]
   for (const x of stuck) assert.equal(statusGroupOf(x), 'pending', x.psm)
-  for (const x of stuck.slice(0, 3)) assert.notEqual(waitTone(x), '', `${x.psm} 名單上有手掌`)
+  for (const x of stuck) assert.notEqual(waitTone(x), '', `${x.psm} 名單上有手掌`)
   assert.deepEqual(groupInDevice([...stuck, f('閒', 'online')], 'status').map(g => [g.key, g.items.length]), [['status:pending', 4], ['status:idle', 1]])
   assert.equal(statusGroupOf(f('完', 'quota', { psm: '額度用完' })), 'idle', '額度用完沒在等人選，不算待處理')
   assert.equal(statusGroupOf(f('離', 'offline', { psm: '等你回答：權限' })), 'offline', '離線的照舊進離線')

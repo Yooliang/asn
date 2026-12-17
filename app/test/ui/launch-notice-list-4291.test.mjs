@@ -119,7 +119,7 @@ test('#4291 第 17 項：「還沒看到結果」那列一出現，第四格變�
     { watch: V.watch, launchUnseen: unseen, narrowFourth: { noticeArrived: () => arrived.push('notice') }, topShown, fourthViewing },
     'null')
   const dot = cut('pages/list/list.js', 'const phoneTabDot = t =>', '})')
-  const phoneDot = evaluate(dot, { narrowPhoneDot: (t, c) => (t === 'notice' ? c.notice : 0), chatsUnreadN: { value: 0 }, partnersUnread: { value: false }, noticeUnreadN: { value: 0 }, upd: { phase: '' }, launchUnseen: unseen }, 'phoneTabDot')
+  const phoneDot = evaluate(dot, { narrowPhoneDot: (t, c) => (t === 'notice' ? c.notice : 0), chatsUnreadN: { value: 0 }, partnersUnread: { value: false }, noticeUnreadN: { value: 0 }, upd: { phase: '' }, launchUnseen: unseen, playNew: () => false }, 'phoneTabDot')
   assert.equal(phoneDot('notice'), 0)
   unseen.gaveUp({ id: 'L1', node: 'n1', name: '小書' }, { stopped: true, watching: false, friends: [] })
   await V.nextTick()

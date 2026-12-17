@@ -39,13 +39,13 @@ test('#2105 電腦小檔 A：密碼詢問框取消在左、確定在右（確定
 
 test('#2105 電腦小檔 A：新手引導卡不再收 btnClass，手機呼叫端也沒傳', () => {
   assert.ok(!/btnClass|btn-class/.test(read('lib/device/new-computer-guide-view.mjs')))
-  assert.match(read('lib/device/new-computer-guide-view.mjs'), /components: \{ AsnButton \}/)
+  assert.match(read('lib/device/new-computer-guide-view.mjs'), /components: \{ AsnButton, AsnStatus \}/)
 })
 
 test('#2105 電腦小檔 A：引導卡與新手設定卡的送出鈕走共用按鈕，手機電腦同一份', () => {
   const card = read('lib/onboard/onboard-card.mjs')
   assert.match(card, /<asn-button type="submit" level="primary"/)
-  assert.match(card, /components: \{ AsnButton \}/)
+  assert.match(card, /components: \{ AsnButton, AsnNote \}/)
   assert.ok(!/mobile \?/.test(card.split('template')[1] ?? ''), '送出鈕不該再分手機與電腦的 class')
   assert.match(read('pages/onboard/onboard.html'), /themes\/base\/kit\.css/)
 })

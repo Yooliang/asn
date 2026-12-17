@@ -76,7 +76,7 @@ test('#4382 隱私說明只有一個常數：建立、邀請「？」、加入�
   assert.equal((sheet.match(/PRIVACY_NOTE/g) ?? []).length, 7, '匯入一次、交給樣板一次、樣板裡五處')
 
   const t = mountSheet()
-  const notes = () => [...t.m.document.body.querySelectorAll('.gs-body .gs-note')].map(n => n.textContent.trim())
+  const notes = () => [...t.m.document.body.querySelectorAll('.gs-body .asn-note')].map(n => n.textContent.trim())
   const help = async () => {
     t.m.document.body.querySelector('.gs-seedrow .asn-help').click(); await t.m.nextTick()
     return t.m.document.body.querySelector('.gs-seedrow .asn-note').textContent.trim()
