@@ -3,10 +3,9 @@
  "files": {
   "ui/pages/list/list.html": {"aero-btn":11,"gs-btn":1},
   "ui/themes/base/group.css": {"gs-btn":5},
-  "ui/themes/base/mobile.css": {"m-btn":4},
   "ui/themes/base/style.css": {"aero-btn":5},
   "ui/themes/line/line.css": {"aero-btn":2,"gs-btn":2},
   "ui/themes/modern/modern.css": {"aero-btn":2,"gs-btn":2},
-  "ui/themes/shared/skin-common.css": {"aero-btn":2,"gs-btn":2,"m-btn":2}
+  "ui/themes/shared/skin-common.css": {"aero-btn":2,"gs-btn":2}
  }
 }

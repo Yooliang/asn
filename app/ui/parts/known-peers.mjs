@@ -42,8 +42,8 @@ export const AsnPeerFingerprint = {
   props: {
     known: { type: Object, required: true },
     caps: { type: Object, default: () => ({}) },
-    busy: { type: Boolean, default: false },          // 處理中：確認鈕不能按（手機 kp.busy || vp.busy）
-    texts: { type: Object, default: () => ({}) },     // 字（手機的 KNOWN_TEXT：fpLabel、confirmButton）
+    busy: { type: Boolean, default: false },
+    texts: { type: Object, default: () => ({}) },
   },
   emits: ['confirm'],
   setup(props) {

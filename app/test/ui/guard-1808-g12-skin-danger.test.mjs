@@ -18,9 +18,6 @@ for (const skin of ['modern', 'line']) {
       assert.ok(rules.length > 0, `${skin} 缺 ${sel} 規則`)
       for (const body of rules) assert.match(body, /border-color:#8c1d16/, `${skin} ${sel} 每條邊框都要是深危險紅：${body}`)
     }
-    const del = bodies(css, skin, '.m-btn.m-dv-danger')
-    assert.ok(del.length > 0, `${skin} 缺手機刪除鈕 .m-btn.m-dv-danger`)
-    for (const body of del) assert.match(body, /background:#b3261e/, `${skin} .m-btn.m-dv-danger 每條底色都要是危險紅：${body}`)
     const icon = bodies(css, skin, '.mi-ic.danger')
     assert.ok(icon.length > 0, `${skin} 缺 .mi-ic.danger 規則`)
     for (const body of icon) assert.match(body, /color:#b3261e/, `${skin} .mi-ic.danger 每條文字都要是危險紅：${body}`)
