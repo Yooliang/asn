@@ -1,15 +1,11 @@
 {
-  "version": "0.3.36",
-  "notes": "- 新增：設定多了「通知設定」，每一種系統通知可以選關閉、只進通知頁，或跳到鎖屏\n- 改善：按通知的「去重新登入」，會直接開到那台電腦的授權分頁\n- 改善：這台電腦的 Claude 登入失效時，在授權分頁就能直接重新登入\n- 改善：換 Claude 帳號後夥伴停在詢問畫面時，就算關掉卡住提醒，也會通知你一次\n- 改善：開新夥伴卡在「是否信任這個資料夾」時，開著終端服務也會通知你\n- 改善：手機登出前會先確認，並說明登出後不再收到通知\n- 改善：手機左右滑進、滑出對話時，畫面不再露出空白\n- 改善：寄信時如果有好幾個名字相近的對象，會全部列出來讓寄件人選，不會自己猜\n- 改善：還在用舊收發室網址的外掛，會自動改用新網址\n- 改善：雲端夥伴在等你回答時，畫面改成請你直接打字回覆，不再叫你去開終端\n- 改善：手機左右滑動開始的那一下，畫面不再跳一格\n- 改善：「目前離線」的提示改成和其他提示一樣的樣式\n- 改善：自己開的終端，選單和提示的用字改成「終端」",
-  "pub_date": "2026-12-17T00:08:06.352Z",
+  "version": "0.3.39",
+  "notes": "- 新增：名單可以選「不分」分頁、「不分組」，手機畫面也能用同一個設定（設定 → 外觀）\n- 新增：Linux 收發室的夥伴停在要你按的選項時，手機對話裡會出現按鈕，可以直接按；要先開遠端管理\n- 新增：手機的設備頁可以按「忘記」「重新認這台」「重新記住」\n- 改善：在別台電腦開新夥伴，卡在要人確認的畫面時，電腦的名單上就會出現黃色選項框，不用先點進對話\n- 改善：重新登入帳號後，那台電腦回報之前會顯示「授權確認中」，不再寫「未授權」\n- 改善：語音輸入講到一半沒有字出來時，幾秒後會自己重新接上\n- 改善：手機的夥伴名單回到以前的大小，字比較好讀\n- 改善：你傳給夥伴的話，夥伴會挑出要回你的那一段寄出，不再把整段工作過程都寄給你\n- 改善：從別台電腦喚醒夥伴時，會照它原本的權限設定開，不會變回預設\n- 改善：在帳號頁幫別台電腦重新登入，改從畫面下方滑出，跟授權分頁同一套步驟\n- 改善：換 Claude 帳號後夥伴停在詢問畫面時，Linux 電腦預設也會自動選「繼續」\n- 改善：讀不到其他電腦的清單、忘記設備或改設備名稱沒成功時，畫面會寫出原因；離線的設備改成灰色\n- 改善：開著很多對話時，名單上的變動不再讓每個對話都重畫一次，操作比較順\n- 改善：撤銷設備、切換或加入帳號成功時，提示改成成功的顏色，不再是紅字\n- 改善：手機的語音提示會指到正確的設定位置「提醒與聲音」\n- 改善：Windows 電腦版的設備金鑰，預設改成加密存放\n- 改善：不是從 ASN 開的夥伴停在要你選的畫面時，會寫明原因，不再出現打不開的「開啟終端選擇」\n- 改善：開機接回夥伴時名字被改回舊的，通知會寫出來\n- 改善：pi 的夥伴擴充太舊、讀不到用量時，會提醒更新，不再空著\n- 修正：手機的「⋯」選單連點兩下，動作不再做兩次\n- 修正：喚醒或新開夥伴時，名字只差空格或連字號會先擋下，不會開出兩個同名的夥伴\n- 修正：新設備已經移除或處理過，就不再列在待處理\n- 修正：手機在第一頁或最後一頁滑過頭再放手，不再露出空白\n- 修正：同名的夥伴都在等你選時，黃色選項框會掛在真的有問題的那一位\n- 修正：打開含有很多括號的長訊息，不再卡住",
+  "pub_date": "2026-12-17T12:31:29.782Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybno3blZyWWIwNUtacW94ZHZoM2tBZWg4SHpkYjFiQXNNTDVxY0I1dEpCeTUycHF0TTdRUERrRU51UkR5Y0VFdng2aFJrSFRsbTMzNU1PQ0lpTlFOSlFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDY2MDYwCWZpbGU6QVNOXzAuMy4zNl94NjQtc2V0dXAuZXhlCnVSYkxyS3F5bFFubytscFo4azQwc2NJRndDa0dPcG1zMy93c3FDYjlJaXA1UktMWldCb3VvSWhQcmQvcFZOb0Z3cVdGY0ovZnUrcXFxUUN6SkZhN0R3PT0K",
-      "url": "https://myasn.app/update/ASN_0.3.36_x64-setup.exe"
-    },
-    "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybnl3OVhZU0lhVlpZOTVUckVEaHZibUlQNkZGelg0bHRNQ1Nmc3U1dzVxWnJpNXVyYmxtZXVwaTFmbk9FUUFxNEc5eHkwMkZLS2R4UzAyZ3M5eGRja2c0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDY2NzMyCWZpbGU6QVNOXzAuMy4zNl9hbWQ2NC5BcHBJbWFnZQpxcnJ2L3k0RzBrMXo3cTlKaEh1SjNsYWlEWktmbWdZbndpRUZYWDhIUDFBcmdKWitYVW9teVMwakFFb1JMNXFaMDBHb2xLUlhXQ2dzWW5FMnN6RHRDUT09Cg==",
-      "url": "https://myasn.app/update/ASN_0.3.36_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnpvT3p5MVRsNmxZMlJZRTNWNGxGbEs4REovbHpOVXlGcmF1RmZicHY5Z3ZBU01zUUFDZ0ZPKzVpWEtEUW10LzB2S0tVb0NoaGcwaEJacHN1MUI4cVF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTEwNjY0CWZpbGU6QVNOXzAuMy4zOV94NjQtc2V0dXAuZXhlClhaSGhyWTBBUGJLRVF6N0kvb09uRHhJWHpybnQwRFJ0NXkxeTJzV1FEOFBEQk55Wm5FTGltSnR1dzJzTHloMUxMcFNxcHRMSjNnSVRtdlVwaWhKdURnPT0K",
+      "url": "https://myasn.app/update/ASN_0.3.39_x64-setup.exe"
     }
   }
 }
