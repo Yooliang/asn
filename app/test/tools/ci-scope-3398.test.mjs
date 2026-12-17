@@ -263,6 +263,7 @@ test('#4378 預覽站檢查三套外觀都跑：矩陣清單與 SKINS 全等，�
 test('#4378 第 2 項：預覽站檢查推 main 也跑、其餘工作推 main 不跑、連續推送不互相取消、失敗有主線通知', () => {
   const shots = fs.readFileSync(new URL('.github/workflows/asn-ui-shots.yml', repo), 'utf8').replace(/\r\n/g, '\n')
   const alert = fs.readFileSync(new URL('.github/workflows/asn-main-alert.yml', repo), 'utf8').replace(/\r\n/g, '\n')
+  const eventCond = kind => ['github.event_name', '==', `'${kind}'`].join(' ')
   const problems = (shotsRaw, alertRaw) => {
     const out = []
     const s = loadWorkflow(shotsRaw, 'asn-ui-shots.yml')
@@ -288,12 +289,12 @@ test('#4378 第 2 項：預覽站檢查推 main 也跑、其餘工作推 main �
     const diffRun = stepsOf(jobs.changes).find(step => step.id === 'diff')?.run ?? ''
     if (!diffRun.includes('if [ "$EVENT" != "pull_request" ]') || !/emit true "不是 pull_request/.test(diffRun)) out.push('changes 遇到不是 pull_request 的事件沒有一律輸出 true，推 main 時 preview 不保證是 true')
     if (!ifOf('web-preview').includes("needs.changes.outputs.preview == 'true'")) out.push('web-preview 沒有看 changes 的 preview 輸出')
-    if (!ifOf('web-preview').includes("github.event_name == 'pull_request'")) out.push('web-preview 在 PR 上不跑')
-    if (!ifOf('web-preview').includes("github.event_name == 'push'")) out.push('web-preview 推 main 時不跑')
+    if (!ifOf('web-preview').includes(eventCond('pull_request'))) out.push('web-preview 在 PR 上不跑')
+    if (!ifOf('web-preview').includes(eventCond('push'))) out.push('web-preview 推 main 時不跑')
     if (ifOf('web-preview').includes('workflow_dispatch')) out.push('web-preview 手動觸發也會跑，手動觸發只准跑單情境連跑')
     if (!ifOf('web-preview-gate').includes('always()')) out.push('web-preview-gate 沒有 always()，web-preview 紅了彙總不會跑')
-    if (!ifOf('web-preview-gate').includes("github.event_name == 'pull_request'")) out.push('web-preview-gate 在 PR 上不跑')
-    if (!ifOf('web-preview-gate').includes("github.event_name == 'push'")) out.push('web-preview-gate 推 main 時不跑')
+    if (!ifOf('web-preview-gate').includes(eventCond('pull_request'))) out.push('web-preview-gate 在 PR 上不跑')
+    if (!ifOf('web-preview-gate').includes(eventCond('push'))) out.push('web-preview-gate 推 main 時不跑')
     if (ifOf('web-preview-gate').includes('workflow_dispatch')) out.push('web-preview-gate 手動觸發也會跑')
     for (const [id, job] of Object.entries(jobs)) {
       if (['changes', 'web-preview', 'web-preview-gate'].includes(id)) continue
@@ -330,9 +331,9 @@ test('#4378 第 2 項：預覽站檢查推 main 也跑、其餘工作推 main �
   const brokenAlert = (from, to, label) => { assert.ok(alert.includes(from), `找不到要改的段落：${label}`); return problems(shots, alert.replace(from, to)).length }
   assert.ok(brokenShots('  push:\n    branches:\n      - main\n', '', '拿掉 push 觸發') > 0, '拿掉 push 觸發')
   assert.ok(brokenShots('      - main\n  workflow_dispatch:', '      - dev\n  workflow_dispatch:', 'push 改成只推 dev') > 0, 'push 改成只推 dev')
-  assert.ok(brokenShots("if: needs.changes.outputs.preview == 'true' && (github.event_name == 'pull_request' || github.event_name == 'push')", "if: needs.changes.outputs.preview == 'true' && github.event_name == 'pull_request'", 'web-preview 拿掉 push') > 0, 'web-preview 拿掉 push')
-  assert.ok(brokenShots("if: always() && (github.event_name == 'pull_request' || github.event_name == 'push')", "if: always() && github.event_name == 'pull_request'", 'web-preview-gate 拿掉 push') > 0, 'web-preview-gate 拿掉 push')
-  assert.ok(brokenShots("if: needs.changes.outputs.run == 'true' && github.event_name == 'pull_request'", "if: needs.changes.outputs.run == 'true' && (github.event_name == 'pull_request' || github.event_name == 'push')", '非預覽工作放行 push') > 0, '非預覽工作放行 push')
+  assert.ok(brokenShots(`if: needs.changes.outputs.preview == 'true' && (${eventCond('pull_request')} || ${eventCond('push')})`, `if: needs.changes.outputs.preview == 'true' && ${eventCond('pull_request')}`, 'web-preview 拿掉 push') > 0, 'web-preview 拿掉 push')
+  assert.ok(brokenShots(`if: always() && (${eventCond('pull_request')} || ${eventCond('push')})`, `if: always() && ${eventCond('pull_request')}`, 'web-preview-gate 拿掉 push') > 0, 'web-preview-gate 拿掉 push')
+  assert.ok(brokenShots(`if: needs.changes.outputs.run == 'true' && ${eventCond('pull_request')}`, `if: needs.changes.outputs.run == 'true' && (${eventCond('pull_request')} || ${eventCond('push')})`, '非預覽工作放行 push') > 0, '非預覽工作放行 push')
   assert.ok(brokenShots('github.event.pull_request.number || github.sha', 'github.event.pull_request.number || github.ref', 'concurrency 改回 github.ref') > 0, 'concurrency 改回 github.ref')
   assert.ok(brokenShots('emit true "不是 pull_request 事件，一律跑"', 'emit false "不是 pull_request 事件，一律跑"', 'changes 非 PR 改輸出 false') > 0, 'changes 非 PR 改輸出 false')
   assert.ok(brokenAlert('      - ASN 畫面截圖比對\n', '', '主線通知拿掉監看名稱') > 0, '主線通知拿掉監看名稱')
