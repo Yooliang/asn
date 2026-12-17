@@ -30,7 +30,14 @@ export const dreloginProbeSource = (kind = 'remote') => `(async () => {
   if (!entry) return { ok: false, why: '登入失效的帳號頁沒有黃色「重新登入」鈕' };
   if (entry.textContent.trim() !== '重新登入') return { ok: false, why: '鈕上的字不對：' + entry.textContent.trim() };
   if (calls('setup_remote_request').length || calls('ai_cli_login').length) return { ok: false, why: '還沒按就送出了' };
-  await tap(entry);
+  if (KIND === 'drawer') { await sleep(1500); (entryBtn() || entry).click(); } else await tap(entry);
+  if (KIND === 'drawer') {
+    const sheet = await wait(() => [...document.querySelectorAll('.m-rl')].find(vis));
+    if (!sheet) return { ok: false, why: '按了鈕沒有開下方抽屜' };
+    if (box() && box().querySelector('.dv-devconfirm')) return { ok: false, why: '開了抽屜卻還出現確認框' };
+    if (calls('setup_remote_request').length) return { ok: false, why: '新版那台不該送舊的遠端請求' };
+    return { ok: true, why: '' };
+  }
   const dlg = await wait(() => box() && box().querySelector('.dv-devconfirm[role=alertdialog]'));
   if (!dlg) return { ok: false, why: '按了鈕沒有出現確認框' };
   if (calls('setup_remote_request').length || calls('ai_cli_login').length) return { ok: false, why: '按鈕就送出了（應該先確認）' };
@@ -77,14 +84,15 @@ const CASES = [
   { name: 'list-drelogin-remote', kind: 'remote', shot: 'list-drelogin-remote.png' },
   { name: 'list-drelogin-local', kind: 'local', shot: 'list-drelogin-local.png' },
   { name: 'list-drelogin-healthy', kind: 'healthy' },
+  { name: 'list-drelogin-drawer', kind: 'drawer', shot: 'list-drelogin-drawer.png' },
+  { name: 'list-drelogin-drawer-390', kind: 'drawer', width: 390, height: 760, shot: 'list-drelogin-drawer-390.png' },
 ]
 
 export default {
   key: 'drelogin',
   kind: '電腦版重新登入 Claude 檢查',
   source: probe => dreloginProbeSource(typeof probe.drelogin === 'string' ? probe.drelogin : 'remote'),
-  scenarios: CASES.map(c => ({ name: c.name, page: 'pages/list/list.html', width: 1100, height: 760, state: { signedIn: true, drelogin: c.kind }, ready: '#app.win .dv-my .asn-acct', probe: { drelogin: c.kind }, ...(c.shot ? { shot: c.shot } : {}) })),
-  // 這台（P）與辦公室（Q）：本機情境讓這台的 Claude 登入失效；別台情境讓 Q 回報登入失效（healthy 是正常）；送出要求與查狀態都只記下來
+  scenarios: CASES.map(c => ({ name: c.name, page: 'pages/list/list.html', width: c.width ?? 1100, height: c.height ?? 760, state: { signedIn: true, drelogin: c.kind }, ready: '#app.win .dv-my .asn-acct', probe: { drelogin: c.kind }, ...(c.shot ? { shot: c.shot } : {}) })),
   table: (scenario, t) => {
     const kind = scenario.state?.drelogin
     if (!kind) return undefined
@@ -97,13 +105,14 @@ export default {
       acct_roster: roster,
       relay_list: { members: MEMBERS },
       store_load: storeWithMe(t, ME),
-      relay_launchers: { machines: [{ node: 'Q', online: true, launcher: { profiles: [] } }] },
+      relay_launchers: { machines: [{ node: 'Q', online: true, launcher: { profiles: [] }, ...(kind === 'drawer' ? { caps: { login_phone: 1 } } : {}) }] },
       claude_accounts_list: [{ email: 'me@example.com', plan: 'max', current: true }],
       claude_login_failed: kind === 'local',
       acct_remote_list: { by: 'node', values: { Q: q }, fallback: { accounts: [], asn_online: false, reported_at: '' } },
       setup_remote_request: { ok: true },
       setup_remote_status: { nodes: [] },
       ai_cli_login: null,
+      ...(kind === 'drawer' ? { setup_node_state: { trusted: true, paired: false } } : {}),
     }
   },
 }
