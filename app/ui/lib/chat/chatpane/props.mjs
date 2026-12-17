@@ -32,13 +32,13 @@ export const CHATPANE_PROPS = {
     callApi: { type: Object, default: null },      // 手機版的通話（lib/mobile/mobile-call.mjs 的 createMobileCall 工廠，另帶 phaseText）；電腦版不給，通話走 voice.newCall
     dictApi: { type: Object, default: null },     // 手機版的語音輸入（{ newDictation({ hints, onText }) }，工廠見 lib/mobile/mobile-dictation.mjs）；沒給或這支手機沒有語音辨識服務就沒有語音輸入鈕
     loadOlder: { type: Function, default: null },
-    hintNames: { type: Array, default: () => [] },  // 名單上的夥伴（給語音辨識偏向名字用，選填）；通話對象自己一定會帶
-    enterSends: { type: Boolean, default: true },  // Enter 直接送出（電腦預設）；手機的軟鍵盤 Enter 是換行，傳送靠按鈕
+    hintNames: { type: Array, default: () => [] },
+    enterSends: { type: Boolean, default: true },
     askBox: { type: Object, default: null },
     askBody: { type: Object, default: null },
-    roomCards: { type: Array, default: () => [] },  // 群組：待主持人確認的請求卡片（lib/rooms/groups.mjs 的 confirmCards）；非群組不用
-    groupMenu: { type: Boolean, default: false },   // 電腦版：對話上方大按鈕區的「群組」（邀請、輸入邀請碼、加 AI、成員與設定）與一對一「管理」裡的邀請；手機版有自己的「⋯」，不開這個
-    skin: { type: String, default: '' },           // 外觀（lib/settings/skin.mjs）：只有 line 才多輸出 LINE 版面要的節點；其他外觀的畫面一個節點都不變
+    roomCards: { type: Array, default: () => [] },
+    groupMenu: { type: Boolean, default: false },
+    skin: { type: String, default: '' },
     showBack: { type: Boolean, default: false },   // LINE 外觀標題列的「返回」（只在窄視窗單窗格時由名單視窗給 true）
     openMember: { type: Function, default: null },   // 群組：點成員（發言者的名字、頭像、「N 人離線」名單）跳到跟他的一對一（#1515）；收（成員鍵, 夥伴代號）；回 false＝找不到這位（沒有夥伴代號、不在夥伴名單）
     piModelsFor: { type: Function, default: null },   // 電腦版名單視窗：別台電腦的 pi 模型清單（給大按鈕「切換模型」用，和名單右鍵同一份）
