@@ -96,7 +96,7 @@ mod cli_ops;
 #[allow(unused_imports)]
 use self::finder::{NOT_FOUND, UNIX_CLI, UNIX_GUI, UNIX_MUX};
 #[allow(unused_imports)]
-pub use self::finder::{NOT_FOUND_UNIX, NO_GUI, WezTermDir, bundled_dir, locate, locate_from, locate_in, locate_unix, locate_with};
+pub use self::finder::{NOT_FOUND_UNIX, NO_GUI, WezTermDir, bundled_dir, locate, locate_from, locate_in, locate_unix, locate_unix_ordered, locate_with, patched_found};
 #[allow(unused_imports)]
 pub use self::pane_types::{PaneInfo, PaneSize, SockFail, WezClientInfo, WezDuration, Window, flatten_line, sock_path};
 #[allow(unused_imports)]
