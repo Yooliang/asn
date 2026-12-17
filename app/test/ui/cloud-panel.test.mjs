@@ -150,7 +150,6 @@ for (const [name, mk] of SHELLS) {
   })
 }
 
-// ---- 元件本身：每種狀態 × 兩種版面 × 三套外觀都畫得出來 ----
 const ROWS = rowsFromList(NODES, NOW)
 const stBase = (o = {}) => ({ signedIn: true, rows: ROWS, busy: false, msg: '', stage: 'list', created: null, reveal: false, copiedKey: false, copiedInvite: false, clipNote: '', name: '雲端代理', approveForm: false, code: '', hostName: '', hostId: '', approved: '', renameId: '', renameName: '', confirmId: '', ...o })
 const STATES = {

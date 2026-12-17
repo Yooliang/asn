@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ADD_TEXT, DOWNLOAD_URL, INSTALL_COMMAND, PASSWORD_PASTE, createAddDevice } from '../../ui/lib/account/add-device.mjs'
+import { ADD_TEXT, CLIP_CLEAR_MS, DOWNLOAD_URL, INSTALL_COMMAND, PASSWORD_PASTE, createAddDevice } from '../../ui/lib/account/add-device.mjs'
 import { AsnAddDevice } from '../../ui/parts/add-device.mjs'
 import { AsnDeviceDetail } from '../../ui/parts/device-detail.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
@@ -138,6 +138,60 @@ test('#4251 連線密碼：只在記憶體，按完成或離開就丟；建立�
   assert.ok(!logged.join('\n').includes('SECRET-KEY-VALUE'))
 })
 
+test('#4341 複製密碼後 60 秒清剪貼簿；按完成或離開也清', async () => {
+  const written = [], timers = []
+  const timer = { set: (fn, ms) => { timers.push({ fn, ms }); return timers.length - 1 }, clear: id => { if (timers[id]) timers[id].cleared = true } }
+  const a = flowOf(undefined, { copy: async t => { written.push(t) }, timer })
+  a.flow.start('agent'); a.flow.setWay('password')
+  await a.flow.makePassword(); await a.flow.copyPassword()
+  assert.deepEqual(written, ['SECRET-KEY-VALUE'])
+  assert.equal(timers.at(-1).ms, CLIP_CLEAR_MS)
+  assert.equal(CLIP_CLEAR_MS, 60_000)
+  assert.match(ADD_TEXT.clipNote, /嘗試/)
+  timers.at(-1).fn(); await settle()
+  assert.deepEqual(written, ['SECRET-KEY-VALUE', ''])
+  assert.equal(a.flow.state.clipNote, ADD_TEXT.clipCleared)
+
+  const b = flowOf(undefined, { copy: async t => { written.push(t) }, timer })
+  b.flow.start('agent'); await b.flow.makePassword(); await b.flow.copyPassword()
+  await b.flow.close()
+  assert.equal(written.at(-1), '', '按完成就清')
+  assert.equal(b.flow.state.secret, null)
+
+  const c = flowOf(undefined, { copy: async t => { written.push(t) }, timer })
+  c.flow.start('agent'); await c.flow.makePassword(); await c.flow.copyPassword()
+  await c.flow.leave()
+  assert.equal(written.at(-1), '', '離開就清')
+  assert.equal(c.flow.state.listMsg, ADD_TEXT.droppedSecret)
+})
+
+test('#4341 清剪貼簿失敗不能沒聲音：畫面提醒用別的內容蓋掉，回到前景再試；離開時清單頁也講', async () => {
+  let fail = true, now = 1_000_000
+  const written = []
+  const a = flowOf(undefined, {
+    copy: async t => { if (t === '' && fail) throw new Error('denied'); written.push(t) },
+    now: () => now, timer: { set: () => 1, clear: () => {} },
+  })
+  const info = console.info; console.info = () => {}
+  try {
+    a.flow.start('agent'); await a.flow.makePassword(); await a.flow.copyPassword()
+    now += CLIP_CLEAR_MS + 1
+    assert.equal(await a.flow.clearClipboard(), false)
+    assert.equal(a.flow.state.clipNote, ADD_TEXT.clipFail)
+    assert.match(ADD_TEXT.clipFail, /密碼可能還在裡面/)
+    fail = false
+    a.flow.onVisible(); await settle()
+    assert.deepEqual(written.filter(t => t === ''), [''])
+    assert.equal(a.flow.state.clipNote, ADD_TEXT.clipCleared)
+
+    fail = true
+    const b = flowOf(undefined, { copy: async t => { if (t === '' && fail) throw new Error('denied'); written.push(t) }, timer: { set: () => 1, clear: () => {} } })
+    b.flow.start('agent'); await b.flow.makePassword(); await b.flow.copyPassword()
+    await b.flow.leave()
+    assert.equal(b.flow.state.listMsg, ADD_TEXT.droppedSecret + ADD_TEXT.clipFail)
+  } finally { console.info = info }
+})
+
 const flowIn = (Vue, over) => {
   const f = fakeApi(over)
   return { ...f, flow: createAddDevice({ api: f.api, reactive: Vue.reactive, status: signedIn, openUrl: over?.openUrl, copy: async () => {}, read: async () => CODE }) }
@@ -191,6 +245,7 @@ test('#4251 手動密碼頁：密碼欄遮住，按顯示才看得到；完成�
   try {
     await click(m, '.ad-make')
     assert.equal(m.find('.ad-secret').getAttribute('type'), 'password')
+    assert.ok(m.container.textContent.includes(ADD_TEXT.clipNote), '複製後會清剪貼簿的提示要在畫面上')
     await click(m, '.ad-reveal')
     assert.equal(m.find('.ad-secret').getAttribute('type'), 'text')
     await click(m, '.ad-done')
