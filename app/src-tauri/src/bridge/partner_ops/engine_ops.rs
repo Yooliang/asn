@@ -321,6 +321,13 @@ impl PartnerOps {
             Ok(f) => f,
             Err(e) => return failed(e),
         };
+        let cfg = match self.env.launch_config() {
+            Ok(c) => c,
+            Err(e) => return failed(crate::bridge::launcher::setup_error(self.env.headless_viewable().is_some(), &e)),
+        };
+        if let Err(why) = crate::launch::config::allowed_cwd(&cfg, &found.cwd) {
+            return failed(format!("{why}，所以沒有接手；{}", self.env.allow_folder_hint()));
+        }
         self.stage(op, "opening");
         match acp.adopt(&found.session_id, &found.cwd) {
             Ok(r) => {
