@@ -584,7 +584,7 @@ use self::script::{is_cmd_switch};
 #[cfg_attr(not(windows), allow(dead_code))]
 use self::script::{TERMINAL_RESET_PS, build_window_script, build_window_script_env, build_window_script_marked, encode_ps_command, env_lines};
 #[allow(unused_imports)]
-pub(crate) use self::script::{exit_marker, mux_cmdline, mux_wrapped_argv, mux_wrapped_argv_env, mux_wrapped_argv_sh, resolve_for_wrap, win_cmdline, win_cmdline_arg};
+pub(crate) use self::script::{exit_marker, mux_cmdline, mux_wrapped_argv, mux_wrapped_argv_env, mux_wrapped_argv_sh, ps_start_info, resolve_for_wrap, win_cmdline, win_cmdline_arg};
 #[allow(unused_imports)]
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) use self::script::{strip_verbatim_prefix};

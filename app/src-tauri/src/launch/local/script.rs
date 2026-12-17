@@ -66,35 +66,47 @@ pub(super) fn build_window_script_marked(title: &str, command: &str, args: &[Str
         None => String::new(),
     };
     let env_set = env_lines(env);
-    let mut call = format!("& {}", ps_quote(command));
-    for a in args {
-        call.push(' ');
-        call.push_str(&ps_quote(a));
-    }
+    let argv: Vec<String> = std::iter::once(command.to_string()).chain(args.iter().cloned()).collect();
+    let path = env.iter().find(|(k, _)| k.eq_ignore_ascii_case("PATH")).map(|(_, v)| v.clone()).or_else(|| std::env::var("PATH").ok());
+    let start = ps_start_info(&argv, path.as_deref(), &|p| p.is_file()).join("\n");
     format!(
         "try {{ $Host.UI.RawUI.WindowTitle = {title} }} catch {{}}\n\
          {env_set}\
-         $code = 0\n\
+         $code = -1073741510\n\
+         $p = $null\n\
          try {{\n\
-         {call}\n\
-         $code = $LASTEXITCODE\n\
+         {start}\n\
+         $psi.WorkingDirectory = (Get-Location).ProviderPath\n\
+         $p = [Diagnostics.Process]::Start($psi)\n\
+         $p.WaitForExit()\n\
+         $code = $p.ExitCode\n\
          }} catch {{\n\
          Write-Host ('[ASN] 無法啟動：' + $_.Exception.Message) -ForegroundColor Red\n\
          $code = -1\n\
-         }}\n\
+         }} finally {{\n\
+         try {{ if ($null -ne $p -and $p.HasExited) {{ $code = $p.ExitCode }} }} catch {{}}\n\
          {marker_line}\
          {reset}\n\
          Write-Host ''\n\
-         Write-Host ('[ASN] 程式已結束（結束碼 ' + $code + '）。上面如果有錯誤訊息請截圖回報；關閉這個視窗即可。') -ForegroundColor Yellow\n",
+         Write-Host ('[ASN] 程式已結束（結束碼 ' + $code + '）。上面如果有錯誤訊息請截圖回報；關閉這個視窗即可。') -ForegroundColor Yellow\n\
+         }}\n",
         title = ps_quote(title),
         env_set = env_set,
-        call = call,
+        start = start,
         marker_line = marker_line,
         reset = TERMINAL_RESET_PS
     )
 }
 
-/// -EncodedCommand 要的格式：UTF-16LE 的 Base64，中文、空白與引號都不必再跳脫。
+pub(crate) fn ps_start_info(argv: &[String], path: Option<&str>, is_file: &dyn Fn(&Path) -> bool) -> Vec<String> {
+    let mut argv = resolve_for_wrap(argv, path, is_file);
+    if argv.first().map(|p| p.to_ascii_lowercase()).is_some_and(|p| p.ends_with(".cmd") || p.ends_with(".bat")) {
+        argv.splice(0..0, ["cmd.exe".to_string(), "/c".to_string()]);
+    }
+    let prog = argv.first().map(String::as_str).unwrap_or("");
+    vec![format!("$psi = New-Object Diagnostics.ProcessStartInfo {}, {}", ps_quote(prog), ps_quote(&mux_cmdline(&argv))), "$psi.UseShellExecute = $false".to_string()]
+}
+
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(super) fn encode_ps_command(script: &str) -> String {
     use base64::Engine;
@@ -292,3 +304,7 @@ pub(in crate::launch) fn window_launcher_args_marked(title: &str, command: &str,
     let enc = encode_ps_command(&build_window_script_marked(title, command, args, env, marker));
     format!("-NoLogo -NoProfile -NoExit -ExecutionPolicy Bypass -EncodedCommand {enc}")
 }
+
+#[cfg(test)]
+#[path = "args_tests.rs"]
+mod args_tests;
