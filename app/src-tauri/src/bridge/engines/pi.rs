@@ -31,7 +31,8 @@ pub fn inbox_dir(home: &Path) -> PathBuf {
     home.join(".asn").join("pi-inbox")
 }
 
-/// 擴充太舊時名單上的提醒
+/// 擴充太舊時名單上的提醒（ext 小於 3＝心跳不帶內容用量，#2760；改名門檻仍是 2）
+pub const USAGE_EXT: u64 = 3;
 pub const OLD_EXT_DETAIL: &str = "ASN 的 pi 擴充較舊，請更新";
 
 fn clean_name(s: &str) -> String {
@@ -74,7 +75,7 @@ fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bo
         engine_label: None,
         no_fallback: false,
         cwd_label_override: None,
-        detail: (v.get("ext").and_then(Value::as_u64).unwrap_or(0) < super::pi_control::RENAME_EXT).then(|| OLD_EXT_DETAIL.to_string()),
+        detail: (v.get("ext").and_then(Value::as_u64).unwrap_or(0) < USAGE_EXT).then(|| OLD_EXT_DETAIL.to_string()),
         context_pct, context_used, context_limit,
         mod_loaded: true,
         model: model_label(&v),
@@ -295,7 +296,7 @@ mod tests {
             v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
             std::fs::write(d.join(format!("{sid}.json")), v.to_string()).unwrap();
         };
-        w("used", json!({ "contextUsed": 100000, "contextLimit": 200000 }));
+        w("used", json!({ "ext": 3, "contextUsed": 100000, "contextLimit": 200000 }));
         w("over", json!({ "contextUsed": 250000, "contextLimit": 200000 }));
         w("none", json!({}));
         w("zero", json!({ "contextUsed": 0, "contextLimit": 200000 }));
@@ -304,6 +305,8 @@ mod tests {
         let by = |sid: &str| ws.iter().find(|x| x.session_id.as_deref() == Some(sid)).unwrap();
         assert_eq!((by("used").context_pct, by("used").context_used, by("used").context_limit), (Some(50), Some(100000), Some(200000)));
         assert_eq!(by("over").context_pct, Some(100), "超過上限夾在 100");
+        assert_eq!(by("used").detail, None, "ext 3 不提醒更新");
+        assert_eq!(by("none").detail.as_deref(), Some(OLD_EXT_DETAIL), "ext 2 提醒更新，用量欄才不會靜靜空著");
         for sid in ["none", "zero", "nolimit"] {
             assert_eq!((by(sid).context_pct, by(sid).context_used, by(sid).context_limit), (None, None, None), "{sid} 讀不到維持沒有、不放 0");
         }
