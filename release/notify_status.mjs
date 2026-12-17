@@ -3,7 +3,7 @@
 // 文字只放 job 中文名、版本、本 repo 的 run／job 連結與固定的守門步驟名（都是常數或經格式驗證的值），絕不放 log 內容或錯誤原文：留言在公開 issue。
 // level：success（全部完成）、info（略過）、warning（部分完成或被中止）、error（失敗或異常）。
 
-export const JOBS = ['preflight-play', 'desktop', 'attest', 'site-draft', 'android-build', 'android-upload']
+export const JOBS = ['preflight-play', 'desktop', 'attest', 'install-check', 'site-draft', 'android-build', 'android-upload']
 // Linux 發版（asn-release-linux.yml）另一條獨立管線的 job：不放進 JOBS，免得電腦版／Play 的通知把它們當成「不明的略過」
 export const LINUX_JOBS = ['linux', 'linux-bridge', 'attest-linux']
 export const ALL_JOBS = [...JOBS, ...LINUX_JOBS]
@@ -12,6 +12,7 @@ export const JOB_NAME = {
   'preflight-play': 'Play 版號預檢',
   desktop: '電腦版建置與測試',
   attest: '安裝檔來源證明',
+  'install-check': '安裝檢查',
   'site-draft': '官網紀錄草稿',
   'android-build': 'Android 建置',
   'android-upload': 'Play 上傳',
@@ -21,7 +22,7 @@ export const JOB_NAME = {
 }
 // 每個 job 的上游（needs，不含 guard 以外的全體）；用來分辨「上游失敗造成的 skipped」
 const NEEDS = {
-  'preflight-play': ['guard'], desktop: ['guard'], attest: ['desktop'], 'site-draft': ['guard'],
+  'preflight-play': ['guard'], desktop: ['guard'], attest: ['desktop'], 'install-check': ['desktop'], 'site-draft': ['guard'],
   'android-build': ['guard', 'preflight-play'], 'android-upload': ['android-build'],
   linux: ['guard'], 'linux-bridge': ['guard'], 'attest-linux': ['linux', 'linux-bridge'],
 }
@@ -62,7 +63,7 @@ export function notifyStatus({ guardResult, auto, results = {}, version, runUrl,
   const linuxOnly = JOBS_IN.includes('linux') && !JOBS_IN.includes('desktop')
   const withPlay = JOBS_IN.some(j => j === 'preflight-play' || j.startsWith('android-'))
   // 手機版自己的 workflow（#1944）：只有 Play 系列 job、沒有電腦版與官網 job，文字只講 Play
-  const playOnly = withPlay && !JOBS_IN.some(j => ['desktop', 'attest', 'site-draft'].includes(j))
+  const playOnly = withPlay && !JOBS_IN.some(j => ['desktop', 'attest', 'install-check', 'site-draft'].includes(j))
   const v = typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version) ? `v${version}` : ''
   const safeUrl = u => (typeof u === 'string' && RUN_URL_RE.test(u) ? u : '')
   const link = runUrl => (safeUrl(runUrl) ? `\nrun：${safeUrl(runUrl)}` : '')
@@ -111,10 +112,10 @@ export function notifyStatus({ guardResult, auto, results = {}, version, runUrl,
         : 'Play 上傳失敗，可能已部分上傳；重跑前先到 Play Console 確認（辦法見 2.6）'
     return mk('error', `【發版失敗】${head}${line}${cancelNote}${oddNote}`, failed)
   }
-  const desktopFail = ['desktop', 'attest'].filter(j => failed.includes(j))
+  const desktopFail = ['desktop', 'attest', 'install-check'].filter(j => failed.includes(j))
   const androidFail = ['preflight-play', 'android-build', 'android-upload'].filter(j => failed.includes(j))
   const draftFail = failed.includes('site-draft')
-  const desktopOk = done('desktop') === 'success' && done('attest') === 'success'
+  const desktopOk = done('desktop') === 'success' && done('attest') === 'success' && (!JOBS_IN.includes('install-check') || done('install-check') === 'success')
   const playUploaded = done('android-upload') === 'success'
   const playText = playUploaded ? '已上傳' : '未上傳'
   const playPart = withPlay ? `；Play ${playText}` : ''

@@ -261,10 +261,68 @@ jobs:
         with:
           subject-path: installer-in/ASN_*_x64-setup.exe
 
+  install-check:
+    needs: desktop
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [plain, update]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: 關掉換行轉換
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/asn-node-setup
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: asn-installer-unsigned
+          path: installer-in
+
+      - name: 核對 SHA256SUMS.txt
+        working-directory: installer-in
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS.txt
+
+      - name: 安裝檢查（這一版的安裝檔，升級方式 ${{ matrix.mode }}）
+        working-directory: app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          MODE: ${{ matrix.mode }}
+        run: |
+          set -euo pipefail
+          new_version="${TAG#v}"
+          node ../release/install_check_run.mjs --mode "$MODE" --new "$GITHUB_WORKSPACE/installer-in/ASN_${new_version}_x64-setup.exe" --new-version "$new_version" --work "$RUNNER_TEMP/asn-install-check"
+
+      - name: 沒過時上傳截圖與程式輸出
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: asn-install-check-${{ matrix.mode }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/asn-install-check/shots/**/*.png
+            ${{ runner.temp }}/asn-install-check/shots/**/asn-shot.log
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
+
   desktop-sign:
     needs:
       - desktop
       - attest
+      - install-check
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: release
@@ -511,6 +569,7 @@ jobs:
       - guard
       - desktop
       - attest
+      - install-check
       - site-draft
     if: always()
     runs-on: ubuntu-24.04

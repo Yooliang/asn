@@ -58,6 +58,12 @@ export function pickPair(releases, { current = null } = {}) {
   return { previous: list[1], current: list[0] }
 }
 
+export function currentSetupProblems(setup, version) {
+  if (!/^\d+\.\d+\.\d+$/.test(String(version ?? ''))) return ['--new-version 要寫成 主.次.修（例如 0.3.39）']
+  const file = String(setup ?? '').split(/[\\/]/).pop()
+  return file === installerName(version) ? [] : [`--new 的檔名要是 ${installerName(version)}，實際是 ${file || '空的'}`]
+}
+
 export function installCommand(setup, dir, mode = 'plain') {
   if (!Object.hasOwn(MODES, mode)) throw new Error(`不認得的安裝模式：${mode}`)
   if (!/^[A-Za-z]:\\[^\s"']+$/.test(dir)) throw new Error(`安裝資料夾要是絕對路徑，而且不能有空白或引號（安裝程式的 /D= 不吃引號）：${dir}`)
