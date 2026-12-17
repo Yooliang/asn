@@ -4,7 +4,6 @@
   "an-msg": ["ui/lib/photo/annotator.mjs"],
   "ap-left": ["ui/pages/askpass/askpass.html"],
   "ap-note": ["ui/pages/askpass/askpass.html","ui/parts/style-chat-media.css"],
-  "asn-row-hint": ["ui/parts/parts.css","ui/parts/setting-parts.mjs"],
   "att-ov": ["ui/lib/photo/att-photo.mjs"],
   "av-note": ["ui/pages/list/list.html","ui/parts/style-shell.css"],
   "boot-fail": ["ui/pages/askpass/askpass.html","ui/pages/chat/chat.html","ui/pages/list/list.html","ui/pages/login/login.html","ui/pages/onboard/onboard.html","ui/pages/panel/panel.html","ui/pages/setup-progress/setup-progress.html"],
