@@ -45,14 +45,9 @@ export const listen = (evt, fn) => H().listen(evt, fn)
 const hubListen = (evt, fn, own) => (own && H().listenOwn ? H().listenOwn(evt, fn) : listen(evt, fn))
 export const emit = (evt, payload) => H().emit(evt, payload)
 export const ctl = op => invoke('win_ctl', { op })
-// ---------- 事件中心的接法（#2038）：listen／emit／emitTo 注入事件中心的唯一一處；三個函式都走主機接縫（host.mjs） ----------
 const hubTransport = () => ({ listen: hubListen, emit, emitTo:(label, evt, payload) => H().emitTo(label, evt, payload) })
-// 沒有 AsnCore 的視窗（chat、panel、setup-progress…）用：只有 hub＋Rust 橋，不跑收信輪詢
 export const createWindowHub = () => makeWindowHub({ ...hubTransport(), log: m => console.info('[ASN]', m), warn: m => console.warn('[ASN]', m) })
-// AsnCore 的 hub：先建好、這裡再把 Rust 事件的橋接上
 export const bindRustEvents = hub => hub.attachRust(hubTransport().listen)
-// 附件快取清空了（換帳號、登入、登出）：這個視窗記著的大圖也丟掉（#1493）
-// 模組一載入就訂（每個載入 tauri.mjs 的視窗都會註冊，包括沒有 AsnCore 的子視窗）；用這個視窗自己的 hub，橋接失敗只記一行
 if (H().hasEvent) createWindowHub().subscribe('attach-cache-cleared', () => shownPhotos.clear())
 
 export const makeRelayApi = (call = invoke) => ({
@@ -72,11 +67,11 @@ export const relayApi = makeRelayApi()
 
 export const transport = {
   ...relayApi,
-  taskManagerList: () => invoke('task_manager_list'),   // 電腦版工作管理員：這台電腦上 ASN 管的程式清單（只讀）→ { rows, known, now_ms }
-  taskManagerRestartAsn: () => invoke('task_manager_restart_asn'),   // 工作管理員「重啟 ASN」：失敗回白話字串（成功後本程序會結束，ASN 自己重開）
-  taskManagerRestartMux: (confirmed = false) => invoke('task_manager_restart_mux', { confirmed }),   // 工作管理員「重啟終端服務」：新服務起好回 null；終端服務沒有回應、要本人再確認時回一句白話字（確認後帶 true 再呼叫）；失敗回白話字串
-  localWindows: () => invoke('local_windows'),   // 電腦版：直接讀本機視窗狀態（手機沒有這個指令）
-  partnerRepo: partnerId => invoke('partner_repo', { partnerId }),   // 電腦版：這位夥伴工作資料夾對應的 GitHub 倉庫「擁有者/repo」（照夥伴代號認人；讀 .git 設定檔，不碰網路）；讀不到回 null（手機沒有這個指令，也不會有人叫）
+  taskManagerList: () => invoke('task_manager_list'),
+  taskManagerRestartAsn: () => invoke('task_manager_restart_asn'),
+  taskManagerRestartMux: (confirmed = false) => invoke('task_manager_restart_mux', { confirmed }),
+  localWindows: () => invoke('local_windows'),
+  partnerRepo: partnerId => invoke('partner_repo', { partnerId }),
   rooms: () => invoke('relay_rooms'),
   partnerOp: body => invoke('relay_partner_op', { body }),
   selfWindowDefault: taken => invoke('self_window_default', { taken }),
@@ -521,7 +516,6 @@ export const RESIZE_DIRS = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
 const RESIZE_NAME = { n: 'North', s: 'South', e: 'East', w: 'West', ne: 'NorthEast', nw: 'NorthWest', se: 'SouthEast', sw: 'SouthWest' }
 export const resizeFrom = dir => { try { return H().window.startResizeDragging(RESIZE_NAME[dir]) } catch { return undefined } }
 
-// 管理夥伴視窗（⋯ 選單）：手機只下指令，視窗在那台電腦上；要本人簽章（Rust 端沒憑證就不送）
 export const makeMobileOpsApi = (call = invoke) => ({
   partnerOp: body => call('android_partner_op', { body }),
   partnerOps: ids => call('android_partner_ops', { ids }),

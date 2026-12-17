@@ -90,9 +90,8 @@ export const MSG_VIBRATE_MS = 60
 export const vibratePhone = (bridge, ms, nav = globalThis.navigator) => { if (!ms) return; if (bridge) bridge.vibrate(ms); else nav?.vibrate?.(ms) }
 
 export const BANNER_MS = 4000
-export const CONTEXT_BANNER_MS = 10000   // 帶按鈕的橫幅多留一會兒，來得及按
+export const CONTEXT_BANNER_MS = 10000
 
-// 外殼橋共用的小工具：呼叫外殼的方法（沒有這個方法或丟例外都回 undefined，外殼比較舊時不能壞掉）。
 const bridgeCaller = b => (fn, ...a) => { try { return typeof b[fn] === 'function' ? b[fn](...a) : undefined } catch { return undefined } }
 const shellEvents = (win, name, log) => fn => onShellEvent(win, name, fn) ?? (log(`外殼事件 ${name} 沒有接上事件中心，收不到`), () => {})
 
