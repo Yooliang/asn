@@ -11,9 +11,6 @@
 //! - 名單上的 Codex 視窗沒有 pid（只有 thread 鎖），所以從「正在跑的程序」找：執行檔是 codex、命令列有 `resume <名字或 thread 編號>`，
 //!   而且剛好一個才動手（多個或沒有一律回錯，不猜）；包裝程序與它的子程序同時符合時取最上層那個。
 //! - 關閉：用 launch/switch.rs 的 `kill_set` 守門（只結束目標與它的後代，永遠不含 ASN 自己與它的祖先）＋ `close_session`。
-//! - 切換模型：關閉後照原命令列重開，去掉舊的 `-m`／`--model`，在 `resume` 前面插入 `-m <新模型>`；
-//!   重開後確認出現新的 codex 程序（不是舊 pid、命令列帶著新模型與同一個接續目標）。
-//! - 對話進行中（名單狀態忙碌）不動，回「等它閒置」。
 use crate::launch::switch::{asn_host_of, close_session, in_windows_terminal, is_idle, kill_set_with, manual_command_here, opened_by_asn, parse_cmdline, wait_until, Os, Plan, Proc, Timing};
 use crate::partner::directory::PartnerDirectory;
 use crate::partner::id::PartnerId;
@@ -217,7 +214,6 @@ mod tests {
 
     mod manual_5013;
 
-    /// 假的作業系統：程序表、命令列、存活狀態都在記憶體裡；記錄被結束的 pid；可模擬「結束後（或重開後）出現的程序」
     struct FakeOs {
         procs: RefCell<Vec<Proc>>,
         cmd: RefCell<HashMap<u32, String>>,
