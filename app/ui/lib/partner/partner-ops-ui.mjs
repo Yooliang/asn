@@ -61,7 +61,7 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
       if (v.done) v = { phase: 'failed', done: true, text: LOST_TEXT, noRetry: true }
       else v.text = poll.note(v.text)
     }
-    if (op === 'info' && row?.status === 'ok') v.rows = infoRows(row.result, friend)
+    if (op === 'info' && row?.status === 'ok') { v.rows = infoRows(row.result, friend); v.result = row.result }
     // 後台回報失敗、沒確認、等太久：原文（row.detail）進 log，畫面只講白話
     if (v.done && v.phase !== 'done') console.info('[ASN] 夥伴操作失敗', op, v.phase, rawText(row?.detail ?? row?.status ?? '等太久沒有結果'), poll.fails ? `最後一次查詢失敗：${poll.why}` : '')
     // 不放畫面的細節（交接檔位置、模型、提醒；#1907）寫進 ui.log，不能無聲吞掉

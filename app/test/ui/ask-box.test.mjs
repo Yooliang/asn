@@ -84,7 +84,7 @@ test('名單上看得出停著等人選：固定句或第一次開啟的確認�
 
 test('有請求：框裡給選項，名字下寫「等待選擇」；開得了終端才給「查看完整畫面」', () => {
   const v = boxView({ friend: friend(), ask: state({ cur: REQ }), canOpen: true })
-  assert.deepEqual(v, { mode: 'choose', tone: 'normal', title: 'demo 等待選擇', headLine: '等待選擇', open: '', see: '查看完整畫面', away: '' })
+  assert.deepEqual(v, { mode: 'choose', tone: 'normal', title: 'demo 等待選擇', headLine: '等待選擇', open: '', openOff: false, see: '查看完整畫面', away: '' })
   assert.equal(boxView({ friend: friend(), ask: state({ cur: REQ }), canOpen: false }).see, '')
   // 送出後等電腦回：框還在，名字下那行回到原本的
   assert.equal(boxView({ friend: friend(), ask: state({ cur: REQ, waiting: true }) }).headLine, '')
@@ -92,8 +92,8 @@ test('有請求：框裡給選項，名字下寫「等待選擇」；開得了�
 
 test('認不出選項：只給「開啟終端選擇」，沒有可按的選項；開不了終端就寫請到那台', () => {
   const stuck = friend({ psm: label('trust') })
-  assert.deepEqual(boxView({ friend: stuck, canOpen: true }), { mode: 'open', tone: 'danger', title: 'demo 等待選擇', headLine: '等待選擇', open: '開啟終端選擇', see: '', away: '' })
-  assert.deepEqual(boxView({ friend: stuck, canOpen: false }), { mode: 'away', tone: 'danger', title: 'demo 等待選擇', headLine: '', open: '', see: '', away: '請到「辦公室」選擇' })
+  assert.deepEqual(boxView({ friend: stuck, canOpen: true }), { mode: 'open', tone: 'danger', title: 'demo 等待選擇', headLine: '等待選擇', open: '開啟終端選擇', openOff: false, see: '', away: '' })
+  assert.deepEqual(boxView({ friend: stuck, canOpen: false }), { mode: 'away', tone: 'danger', title: 'demo 等待選擇', headLine: '', open: '', openOff: false, see: '', away: '請到「辦公室」選擇' })
   assert.equal(boxView({ friend: friend({ psm: label('trust'), device: '' }) }).away, '請到「那台電腦」選擇')
   // 只能看不能按的請求（多選、一次多題：沒有選項）一樣不放按鈕
   const [viewOnly] = list(row({ options: [] }))
@@ -111,7 +111,7 @@ test('不該出框：沒在等、剛按過、群組、沒開對話；電腦那�
 
 test('雲端夥伴等待、沒請求內容：不給開啟終端、也不寫請到那台，改寫直接打字回覆（#4774）', () => {
   const [cloud] = buildFriends([{ id: 'Q', name: '雲端代理', kind: 'cloud', agents: [{ name: 'demo', status: 'waiting', partner_id: PID('Q', 'demo'), detail: '等你回答：要選哪個' }] }])
-  const reply = { mode: 'reply', tone: 'normal', title: 'demo 等待選擇', headLine: '', open: '', see: '', away: '在等你回覆，直接在下面打字回他' }
+  const reply = { mode: 'reply', tone: 'normal', title: 'demo 等待選擇', headLine: '', open: '', openOff: false, see: '', away: '在等你回覆，直接在下面打字回他' }
   assert.deepEqual(boxView({ friend: cloud, canOpen: true }), reply)
   assert.deepEqual(boxView({ friend: cloud, canOpen: false }), reply)
   const [viewOnly] = list(row({ options: [] }))
@@ -148,4 +148,22 @@ test('按過之後的那一行：不抄選項原文（那是終端畫面抄的�
   const [plan] = list(row({ options_full: [{ n: 1, label: 'Yes, and use auto mode', kind: 'allow_always' }, { n: 2, label: 'Yes, manually approve edits', kind: 'allow_always' }], risk: { codes: [] } }))
   assert.equal(recordText(plan, 1, ok), BOX_TEXT.allowedAlways)
   assert.equal(recordText(plan, 2, ok), BOX_TEXT.allowed)
+})
+
+test('#4813 從別台看：問到之前鈕灰著、寫在確認；自己開的視窗不給鈕、說明做得到的事；ASN 開的與問不到照舊', () => {
+  const stuck = friend({ psm: label('trust') })
+  const view = origin => boxView({ friend: stuck, canOpen: true, origin })
+  assert.deepEqual([view('pending').mode, view('pending').open, view('pending').openOff, view('pending').away], ['open', '開啟終端選擇', true, '正在確認這個視窗能不能在這裡選…'])
+  const own = view('own')
+  assert.deepEqual([own.mode, own.open, own.openOff, own.headLine], ['away', '', false, ''])
+  assert.equal(own.away, '這個視窗不是從 ASN 開的，請到「辦公室」選擇。關掉後改從 ASN 打開，之後就能在這裡選')
+  for (const o of ['asn', 'unknown', '']) assert.deepEqual([view(o).mode, view(o).open, view(o).openOff], ['open', '開啟終端選擇', false], o)
+  assert.equal(boxView({ friend: stuck, canOpen: false, origin: 'own' }).away, '請到「辦公室」選擇')
+})
+
+test('#4813 選項已經傳過來的框不看這個答案', () => {
+  for (const origin of ['pending', 'own']) {
+    const v = boxView({ friend: friend(), ask: state({ cur: REQ }), canOpen: true, origin })
+    assert.deepEqual([v.mode, v.see, v.away, v.openOff], ['choose', '查看完整畫面', '', false], origin)
+  }
 })
