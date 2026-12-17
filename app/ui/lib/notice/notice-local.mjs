@@ -8,6 +8,7 @@ import { LAUNCH_ACTION_TEXT } from '../launch/launch-stage.mjs'
 import { hasCjk } from './plain-errors.mjs'
 import { noticeTime } from './notice.mjs'
 import { plain } from '../chat/text.mjs'
+import { resolveTyped } from '../partner-id.mjs'
 
 export const DISMISSED_KEY = 'asnNoticeDismissedBatch'
 export const KEYLESS_KIND = 'keyless'
@@ -83,7 +84,8 @@ const askRow = f => {
 
 export function buildLocalNotices({ asks = [], launch = null, keyless = null, unnumberedList = [], nodeNames = {}, dismissed = {}, notified = [], now = Date.now() } = {}) {
   const seenAsk = new Set()
-  const rows = [...(Array.isArray(asks) ? asks : []).filter(f => f && f.id && !seenAsk.has(f.id) && seenAsk.add(f.id)).map(askRow), ...(launch ? [launchRow(launch)] : [])]
+  const askList = (Array.isArray(asks) ? asks : []).filter(f => f && f.id)
+  const rows = [...askList.filter(f => (f.pending !== true || !resolveTyped(askList, f.node, f.agent)) && !seenAsk.has(f.id) && seenAsk.add(f.id)).map(askRow), ...(launch ? [launchRow(launch)] : [])]
   const removable = [...new Set(keyless?.removable ?? [])], config = [...new Set(keyless?.config ?? [])], sameName = [...new Set(keyless?.sameName ?? [])]
   const stuck = keyless?.stuck && Array.isArray(keyless.stuck.names) ? keyless.stuck : null
   const all = [...new Set([...removable, ...config, ...sameName, ...(stuck?.names ?? [])])]

@@ -37,9 +37,13 @@ test('#4803 通知頁的「等待選擇」只列真的在等的那位：不等�
 test('#4594 還沒進名單的暫時列在等選擇：通知頁清單也有一則「等待選擇／前往」，不再等就消失；名單那位同時在等不重複', () => {
   const waiting = STUCK_SCREENS.find(x => x.code === 'permission').label
   const row = { ...pendingFriend({ node: 'w', device: '辦公室', name: '小甲', profileId: 'claude', mode: 'window', t0: 1 }), stuck: 'permission', psm: waiting }
-  const rows = localNoticesOf([wait], [row, row])
+  const listed = { id: 'w/p_0123456789abcdef0123', node: 'w', partnerId: 'p_0123456789abcdef0123', agent: '小甲', nick: '小甲', status: 'idle', awaiting: true }
+  const both = localNoticesOf([listed], [row])
+  assert.deepEqual(both.value.filter(r => r.kind === ASK_KIND).map(r => [r.title, r.friendId, r.actions[0].label]),
+    [['小甲 等待選擇', listed.id, '前往']], '名單那位＋暫時列都在等只列一則，friendId 是名單那位')
+  const rows = localNoticesOf([], [row, row])
   assert.deepEqual(rows.value.filter(r => r.kind === ASK_KIND).map(r => [r.title, r.friendId, r.actions[0].label]),
-    [['小甲 等待選擇', 'a1', '前往'], ['小甲 等待選擇', row.id, '前往']])
+    [['小甲 等待選擇', row.id, '前往']], '還沒進名單只列暫時列那則，重複的暫時列不列兩則')
   const after = localNoticesOf([], [{ ...row, stuck: '', psm: '' }])
   assert.deepEqual(after.value, [], '不再等了就沒有')
 })
