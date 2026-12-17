@@ -57,7 +57,7 @@ test('控制檔：set_name 請求讀得到、壞名字略過；結果帶 name', 
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, sid, 'r1.result.json'), 'utf8')), { v: 1, id: 'r1', ok: true, at: 5, name: '小葛' })
 })
 
-test('登記檔帶擴充版本 ext（電腦端靠它知道收不收得下改名）', () => {
-  assert.equal(EXT_VERSION, 2)
-  assert.equal(windowRecord({ sessionId: 's', name: 'n', pid: 1, cwd: '', state: 'idle', at: 1 }).ext, 2)
+test('登記檔帶擴充版本 ext（電腦端靠它知道要不要提醒更新）', () => {
+  assert.equal(EXT_VERSION, 3)
+  assert.equal(windowRecord({ sessionId: 's', name: 'n', pid: 1, cwd: '', state: 'idle', at: 1 }).ext, 3)
 })
