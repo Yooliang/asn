@@ -51,8 +51,8 @@ const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respon
   remote         遠端管理開關（這台沒有設定頁，用它看與改；不用重新啟動就生效）：\n\
 \x20\x20\x20\x20remote status         列出遠端管理、手機可看、選項框傳到手機三項現在是開還是關、怎麼改，這台的設備金鑰是否已登記為你本人，以及這台已配對的手機\n\
 \x20\x20\x20\x20remote on|off         開或關遠端管理（同一個帳號的其他設備能不能看這台的終端畫面、替這台開關視窗）\n\
-\x20\x20\x20\x20remote mobile on|off  開或關手機可看（要先開遠端管理才有作用；預設開）\n\
-\x20\x20\x20\x20remote perm on|off    開或關「夥伴停在選單時，選項框傳到手機」（要先開遠端管理才有作用；預設開）\n\
+\x20\x20\x20\x20remote mobile on|off  開或關手機可看，只管看終端畫面（要先開遠端管理才有作用；預設開）\n\
+\x20\x20\x20\x20remote perm on|off    開或關「夥伴停在選單時，選項框傳到手機」（要先開遠端管理才有作用；預設開；remote mobile off 不會關它，要另外 remote perm off）\n\
 \x20\x20\x20\x20remote pair           印出配對碼，讓手機第一次授權這台（已登記為本人時不用核對指紋；還沒登記時會印指紋請核對。請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
 \x20\x20\x20\x20remote bind           把這台的設備金鑰登記為你本人的設備：印出要打開的網頁與一組 8 碼短碼，請在已登入的 ASN 輸入核准，核准後你的電腦和手機連這台不用再核對指紋（請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
 \x20\x20\x20\x20remote fingerprint    只印這台的指紋（唯讀）\n\
@@ -320,6 +320,7 @@ fn run(o: RunOpts) -> i32 {
         // 在線與版本回報（#2865）：與電腦版同一個迴圈；更新請求自己更新（#2863），安裝請求回報「不能」
         let agent = crate::self_update::Agent::new(relay.clone(), install, work_dir.clone(), running.window_busy.clone());
         let restart = agent.restart.clone();
+        init_perm_switch(perm_wake.is_some(), &work_dir);
         let presence = spawn_presence(&relay, agent, &work_dir);
         let view = view_wake.and_then(|wake| start_view(&relay, view_dir, view_node, view_url, wake));
         let perm = perm_wake.and_then(|wake| start_perm(&relay, work_dir.clone(), wake));
@@ -382,6 +383,20 @@ fn perm_wake_for(o: &RunOpts) -> Option<Arc<tokio::sync::Notify>> {
     (cfg!(headless_term) && wants_terminal(o)).then(Default::default)
 }
 
+pub(crate) fn perm_off(dir: &std::path::Path) -> bool {
+    crate::bridge::read_settings(dir).perm_phone_off || !crate::bridge::remote_management_on(dir)
+}
+
+#[cfg(headless_term)]
+fn init_perm_switch(wanted: bool, dir: &std::path::Path) {
+    if wanted {
+        crate::perm_remote::set_user_off(perm_off(dir));
+    }
+}
+
+#[cfg(not(headless_term))]
+fn init_perm_switch(_wanted: bool, _dir: &std::path::Path) {}
+
 #[cfg(headless_term)]
 fn start_perm(relay: &Arc<crate::relay::Relay>, work_dir: std::path::PathBuf, wake: Arc<tokio::sync::Notify>) -> Option<crate::rt::JoinHandle<()>> {
     let log = crate::bridge::core::BridgeLog::new(Some(work_dir.join("bridge.log")));
@@ -394,7 +409,7 @@ fn start_perm(relay: &Arc<crate::relay::Relay>, work_dir: std::path::PathBuf, wa
     Some(crate::rt::spawn(async move {
         let dir = work_dir.clone();
         crate::perm_remote::run_poller(relay, terms, work_dir, wake, move || {
-            crate::perm_remote::set_user_off(crate::bridge::read_settings(&dir).perm_phone_off || !crate::bridge::remote_management_on(&dir));
+            crate::perm_remote::set_user_off(perm_off(&dir));
             true
         })
         .await;
@@ -562,6 +577,19 @@ mod tests {
         assert!(![0, 2, 3].contains(&code), "2、3 是服務設定裡不重啟的結束碼");
         assert_eq!(parse_args(&a(&["selfcheck"]), None).unwrap(), Cmd::SelfCheck);
         assert!(usage().contains("selfcheck"), "搬安裝位置的腳本靠說明裡這個字判斷能不能自己更新");
+    }
+
+    #[test]
+    fn _2863_選項框傳到手機的開關_遠端管理開且沒關選項框才開_四種組合() {
+        let d = tempfile::tempdir().unwrap();
+        for (manage, perm_off_set, expect_off) in [(true, false, false), (true, true, true), (false, false, true), (false, true, true)] {
+            crate::bridge::update_settings(d.path(), |s| {
+                s.allow_remote_launch = manage;
+                s.perm_phone_off = perm_off_set;
+            })
+            .unwrap();
+            assert_eq!(perm_off(d.path()), expect_off, "遠端管理 {manage}、選項框關閉 {perm_off_set}");
+        }
     }
 
     #[test]

@@ -195,7 +195,10 @@ fn 無頭版也接上選項框傳到手機_登記能力_叫醒鈴_輪詢_監看�
 }
 
 #[test]
-fn 無視窗版的開關是遠端管理加選項框那一項_任一個關就不傳() {
+fn 無視窗版的開關每輪重讀_啟動時先照設定關一次_要在第一次回報能力之前() {
     let head = crate::settings::src_scan::prod_source(include_str!("../headless.rs"));
-    assert!(head.contains("perm_phone_off || !crate::bridge::remote_management_on(&dir)"));
+    assert!(head.contains("set_user_off(perm_off(&dir))"));
+    let init = head.find("init_perm_switch(perm_wake.is_some(), &work_dir)").expect("啟動時要先照設定決定開關");
+    let presence = head.find("let presence = spawn_presence(&relay, agent, &work_dir)").unwrap();
+    assert!(init < presence, "回報能力之前就要先照設定關好，免得剛開機那一分鐘誤報 ask_serve");
 }

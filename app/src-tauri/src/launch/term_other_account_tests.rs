@@ -432,7 +432,7 @@ fn 無頭版讀到權限框_提示表有它_手機要傳的請求本文與選項
     crate::launch::screen_watch::set_user_off(true);
     watch.tick(&rig.svc, 1_060_000, false, None, &quiet);
     crate::launch::screen_watch::set_user_off(false);
-    assert!(crate::launch::term::partner_notices().is_empty(), "關著「選項框傳到手機」就清空，已發的請求會被撤回");
+    assert!(crate::launch::term::partner_notices().is_empty(), "畫面監看的開關關著就清空，已發的請求會被撤回");
 
     watch.tick(&rig.svc, 1_120_000, false, None, &quiet);
     *rig.runner.inner.screen.borrow_mut() = SESSION_SCREEN.into();
