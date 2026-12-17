@@ -62,7 +62,7 @@ function lineGh({ git, body, labels = [], draft = true, author = 'bot', tagsFail
     if (args[0] === 'api') return ok('[]')
     if (args[0] === 'run') return ok(JSON.stringify(MAIN_LINE_MUST_PASS.filter(n => !(noLinux && n === 'ASN Linux 建置')).map((workflowName, i) => ({ databaseId: i + 1, workflowName, status: 'completed', conclusion: 'success', createdAt: '2026-12-15T00:00:00Z', attempt: 1 }))))
     if (args[0] === 'issue') return ok('[]')
-    if (args[0] === 'pr' && args[1] === 'list') return ok(JSON.stringify(gh.open ? [{ number: 4300, headRefName: gh.open, isCrossRepository: cross }] : []))
+    if (args[0] === 'pr' && args[1] === 'list') return ok(JSON.stringify(gh.open ? [{ number: 4300, headRefName: gh.open, isCrossRepository: cross, title: lineTitleOf(gh.open.slice('release/'.length)) }] : []))
     if (args[0] === 'pr' && args[1] === 'view') return ok(JSON.stringify(view(gh.version)))
     if (args[0] === 'pr' && args[1] === 'diff') return ok(view(gh.version).patch)
     if (args[0] === 'pr' && args[1] === 'close') return ok('')
@@ -113,6 +113,41 @@ test('#4661 打標籤：發版線乾淨就把三個標籤打在版本提交上�
     assert.equal(git(['ls-remote', 'origin', 'refs/tags/v0.3.30']).split('\t')[0], tip)
     assert.ok(gh.calls.some(a => a[1] === 'close' && a[2] === '4300'))
     assert.ok(!gh.calls.some(a => a[1] === 'merge'))
+  })
+})
+
+test('#4661 打標籤：已經有的標籤指到別的提交，不補打剩下的，三個標籤不准指到不同內容', () => {
+  setup({ packs: 8 }, ({ git, gh, merges }) => {
+    git(['push', '--quiet', 'origin', `${merges[0]}:refs/tags/android-v0.3.30`])
+    const r = run(git, gh)
+    assert.equal(r.status, 'waiting', r.text)
+    assert.match(r.text, new RegExp(`android-v0\\.3\\.30 在 ${merges[0].slice(0, 8)}.*不是同一個`))
+    assert.deepEqual(remoteTagList(git).filter(t => /0\.3\.30/.test(t)), ['android-v0.3.30'])
+    assert.ok(!gh.calls.some(a => a[1] === 'close'))
+  })
+})
+
+test('#4661 打標籤：三個標籤都在、其中一個指到別處，不算打齊：PR 不關，回報原因', () => {
+  setup({ packs: 8 }, ({ git, gh, merges }) => {
+    git(['fetch', '--quiet', 'origin', 'release/0.3.30'])
+    const tip = git(['rev-parse', 'FETCH_HEAD']).trim()
+    git(['push', '--quiet', 'origin', `${tip}:refs/tags/v0.3.30`, `${tip}:refs/tags/linux-v0.3.30`, `${merges[0]}:refs/tags/android-v0.3.30`])
+    const r = run(git, gh)
+    assert.equal(r.status, 'waiting', r.text)
+    assert.match(r.text, /不是同一個/)
+    assert.ok(!gh.calls.some(a => a[1] === 'close'))
+  })
+})
+
+test('#4661 打標籤：上一輪只推了一個標籤（指到同一個提交）時，這輪補打剩下兩個，三個指到同一個提交', () => {
+  setup({ packs: 8 }, ({ git, gh }) => {
+    git(['fetch', '--quiet', 'origin', 'release/0.3.30'])
+    const tip = git(['rev-parse', 'FETCH_HEAD']).trim()
+    git(['push', '--quiet', 'origin', `${tip}:refs/tags/v0.3.30`])
+    const r = run(git, gh)
+    assert.equal(r.status, 'tagged', r.text)
+    assert.deepEqual(r.tagged.sort(), ['android-v0.3.30', 'linux-v0.3.30'])
+    for (const t of ['v0.3.30', 'android-v0.3.30', 'linux-v0.3.30']) assert.equal(git(['ls-remote', 'origin', `refs/tags/${t}`]).split('\t')[0], tip, t)
   })
 })
 

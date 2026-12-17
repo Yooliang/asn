@@ -1,5 +1,3 @@
-// 手機滑頁停下來後不留 will-change（#1565）：一直開著時，Chrome 會沿用轉場途中某一格的小數 x 位移畫內頁、滑完也不重畫，
-// 字和直線偏半像素變糊（冒煙 m-launch-360／412 的截圖因此有兩、三種）。只在手指拖動和程式控制的轉場期間加，結束（transitionend 或逾時保險）就拿掉。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -7,16 +5,15 @@ import { PAGER_SETTLE_MS } from '../../ui/lib/mobile/mobile.mjs'
 
 const rd = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
-test('CSS：.m-pager 平常沒有 will-change，只有拖動（dragging）與轉場中（moving）才有', () => {
-  const css = rd('themes/base/mobile.css')
-  const base = css.match(/\.m-pager\{display:flex[^}]*\}/)?.[0]
-  assert.ok(base, '找到 .m-pager 的主規則')
-  assert.doesNotMatch(base, /will-change/)
-  assert.doesNotMatch(css.replace(/\.m-pager\.dragging,\.m-pager\.moving\{will-change:transform\}/, ''), /\.m-pager[^{]*\{[^}]*will-change/, '別的 .m-pager 規則也沒有')
+test('CSS：清單頁滑頁平常沒有 will-change，只有按下（armed）、拖動（dragging）與轉場中（moving）才有', () => {
+  const css = rd('parts/style-shell.css')
+  const rest = css.replace(/\.shell\.narrow-frame \.nsw-pager\.armed,\.shell\.narrow-frame \.nsw-pager\.dragging,\.shell\.narrow-frame \.nsw-pager\.moving\{will-change:transform\}/, '')
+  assert.notEqual(rest, css, '找到開 will-change 的那一條')
+  assert.doesNotMatch(rest, /\.nsw-pager[^{}]*\{[^}]*will-change/, '別的 .nsw-pager 規則沒有')
 })
 
 test('逾時保險比轉場（0.28 秒）長，但不會久到停很久還開著', () => {
-  const ms = Number(rd('themes/base/mobile.css').match(/\.m-pager\{[^}]*transition:transform \.(\d+)s/)?.[1]) * 10
+  const ms = Number(rd('parts/style-shell.css').match(/\.nsw-pager\{[^}]*transition:transform \.(\d+)s/)?.[1]) * 10
   assert.equal(ms, 280)
   assert.ok(PAGER_SETTLE_MS > ms && PAGER_SETTLE_MS <= 1000, String(PAGER_SETTLE_MS))
 })
@@ -50,7 +47,7 @@ test('冒煙截圖前等滑頁停下來：沒有 pager 直接過；動畫跑完�
 
 test('#4306 清單頁窄版的 .nsw-pager 也要等停下來才截圖（減少動態時沒有轉場，靠 0.5 秒逾時保險才拿掉 moving）', async () => {
   const { pagerSettleSource, PAGER_SELECTOR } = await import('../smoke/smoke-lib.mjs')
-  assert.deepEqual(PAGER_SELECTOR.split(',').map(s => s.trim()).sort(), ['.m-pager', '.nsw-pager'])
+  assert.deepEqual(PAGER_SELECTOR.split(',').map(s => s.trim()).sort(), ['.nsw-pager'])
   const css = rd('parts/style-shell.css')
   assert.match(css, /\.shell\.narrow-frame \.nsw-pager\.dragging,\.shell\.narrow-frame \.nsw-pager\.moving\{will-change:transform\}/, '清單頁的滑頁一樣用 will-change 標示轉場中')
   const g = globalThis

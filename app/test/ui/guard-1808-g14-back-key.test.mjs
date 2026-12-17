@@ -16,11 +16,6 @@ const ALLOWED = Object.freeze({
   'ui/lib/mobile/sheet-closer.mjs': 1,
   'ui/lib/roster/narrow-back.mjs': 2,
   'ui/lib/roster/narrow-fourth.mjs': 5,
-  'ui/pages/m/boot.mjs': 3,
-  'ui/pages/m/use-account-switch.mjs': 1,
-  'ui/pages/m/use-chats.mjs': 2,
-  'ui/pages/m/use-peers-settings.mjs': 1,
-  'ui/pages/m/use-urls-sheet.mjs': 1,
 })
 
 const used = () => {

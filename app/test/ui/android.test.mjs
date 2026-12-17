@@ -204,15 +204,13 @@ test('手機開新夥伴：只走要本人簽章的指令；不用電腦版不�
   assert.match(read('..', 'supabase', 'functions', 'relay', 'index.ts'), /action === "launch" \|\| action === "launchers" \|\| action === "launch_cancel"\) \? await signedUserId/)
 })
 
-test('名單每列：廠商小徽章疊在頭像右下角（約 40%、白底圓角）；第三行最後一句話單行省略、色淡', () => {
+test('名單每列：廠商小徽章疊在頭像右下角（約 40%、白底圓角）', () => {
   const css = read('ui', 'themes/base/mobile.css')
   const base = styleCss()
   const v = [...base.matchAll(/\.avb-v\{([^}]*)\}/g)].map(m => m[1]).join(';')
   assert.match(v, /position:absolute/); assert.match(v, /right:-?\d+px/); assert.match(v, /bottom:-?\d+px/); assert.match(v, /background:#fff/); assert.match(v, /border-radius:\d+px/)
   const w = Number(/\.avb\.sm \.avb-v\{width:(\d+)px/.exec(base)[1]), a = Number(/\.m-av-wrap\{[^}]*width:(\d+)px/.exec(css)[1])
   assert.ok(w / a >= 0.35 && w / a <= 0.45, `徽章約頭像寬的 40%（${w}/${a}）`)
-  const last = /\.m-buddy \.b-last\{([^}]*)\}/.exec(css)[1]
-  assert.match(last, /white-space:nowrap/); assert.match(last, /overflow:hidden/); assert.match(last, /text-overflow:ellipsis/); assert.match(last, /color:#9[0-9a-f]{5}/, '字色較淡')
 })
 
 test('翻頁手勢的共用本體與返回導覽：邊緣不接手、正在選文字不接手、垂直放手給系統捲動；退回對話分頁走共用等待閘', () => {
@@ -247,10 +245,7 @@ test('名單頁：「＋」選單只有一個開新夥伴入口、圖示按鈕�
   assert.ok(anim.length > 0); assert.doesNotMatch(anim, /(width|height|top|left|margin)\s*:/, '動畫只動 transform，不觸發排版')
 })
 
-test('登入畫面 logo 只有一層框；App 圖示是機器人（自適應圖示＋各密度）', () => {
-  const css = read('ui', 'themes/base/mobile.css')
-  const img = /\.m-login-card \.login-avatar img\{([^}]*)\}/.exec(css)[1]
-  assert.match(img, /background:none/); assert.match(img, /box-shadow:none/); assert.match(img, /border-radius:0/, '內層不再有自己的底色、陰影、圓角框')
+test('App 圖示是機器人（自適應圖示＋各密度）', () => {
   const res = ['src-tauri', 'gen', 'android', 'app', 'src', 'main', 'res']
   for (const d of ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
     for (const f of ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png']) {

@@ -60,7 +60,7 @@ test('#3186 手機上的窄版設定首頁只列手機做得到的類別', () =>
 test('#3186 手機上開設定內頁，面板拿到手機旗標與手機版面', () => {
   const t = view(true)
   try {
-    for (const key of ['cloud', 'update', 'about']) {
+    for (const key of ['notify', 'update', 'about']) {
       t.v.openCat(key)
       assert.deepEqual([t.v.panel.value.phone, t.v.panel.value.layout], [true, 'stack'], key)
     }

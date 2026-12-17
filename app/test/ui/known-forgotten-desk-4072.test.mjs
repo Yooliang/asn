@@ -32,6 +32,23 @@ test('#4072 電腦版：按重新記住會叫後端、之後重讀名單', async
   reply = { peers: [], forgotten: ['old'] }
 })
 
+test('#4291 電腦版：名單讀不到記在 listError，讀到就清掉，別的操作留下的錯誤不動', async () => {
+  const ok = { peers: [], forgotten: [] }
+  reply = { then: (_, reject) => reject(new Error('io')) }
+  await refreshKnown()
+  assert.ok(known.listError)
+  assert.equal(known.error, known.listError)
+  reply = ok
+  await refreshKnown()
+  assert.equal(known.listError, '')
+  assert.equal(known.error, '')
+  known.error = '忘記這台失敗'
+  await refreshKnown()
+  assert.equal(known.error, '忘記這台失敗')
+  known.error = ''
+  reply = { peers: [], forgotten: ['old'] }
+})
+
 test('#4072 電腦版：忘記過的節點傳到設定面板，重新記住後清掉', async () => {
   await refreshKnown()
   assert.deepEqual(known.forgotten, ['old'])

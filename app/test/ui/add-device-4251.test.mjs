@@ -8,6 +8,8 @@ import { createCloudClaim } from '../../ui/lib/account/cloud-claim.mjs'
 import { SETTING_CATS, catByKey } from '../../ui/lib/settings/settings-cats.mjs'
 import { MOBILE_SETTING_KEYS } from '../../ui/lib/mobile/mobile-settings.mjs'
 import { narrowSettingKeys } from '../../ui/lib/roster/narrow-settings.mjs'
+import { phoneGuideList } from '../../ui/lib/mobile/mobile-guides.mjs'
+import { guideByKey } from '../../ui/lib/settings/guides.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
@@ -189,6 +191,7 @@ test('#4251 手動密碼頁：密碼欄遮住，按顯示才看得到；完成�
   try {
     await click(m, '.ad-make')
     assert.equal(m.find('.ad-secret').getAttribute('type'), 'password')
+    assert.ok(m.container.textContent.includes(ADD_TEXT.clipNote), '複製後會清剪貼簿的提示要在畫面上')
     await click(m, '.ad-reveal')
     assert.equal(m.find('.ad-secret').getAttribute('type'), 'text')
     await click(m, '.ad-done')
@@ -242,7 +245,7 @@ test('#4251 設備頁：三顆新增鈕；清單補上還沒連上來的雲端�
     await settle(m)
     assert.deepEqual(h().calls.filter(c => c[0] === 'revoke'), [['revoke', 'W1']])
     assert.deepEqual(rows(m), ['G', 'C1'])
-    assert.match(m.container.textContent, /已撤銷/)
+    assert.match(m.container.textContent, /已撤銷/); assert.equal(claim().add.state.listKind, 'ok'); assert.equal(m.find('p.asn-status.k-ok').textContent.trim(), ADD_TEXT.revoked); assert.equal(m.findAll('p.asn-status.k-fail').length, 0, '撤銷成功不能畫成失敗')
     assert.equal(claim().add.state.page, '')
   } finally { m.unmount() }
 })
@@ -279,11 +282,14 @@ test('#4251 細部頁：在線的雲端代理同時有改名、移除（不能�
   }
 })
 
-test('#4251 「雲端代理」設定頁只留給舊手機頁', () => {
+test('#3186 舊手機頁刪掉後沒有「雲端代理」設定分類，使用指引指到「設備」頁找得到的鈕', () => {
   assert.ok(!SETTING_CATS.some(c => c.key === 'cloud'))
-  assert.ok(MOBILE_SETTING_KEYS.includes('cloud'))
-  assert.equal(catByKey('cloud').title, '雲端代理')
-  for (const phone of [true, false]) assert.ok(!narrowSettingKeys({ phone }).includes('cloud'))
+  assert.equal(catByKey('cloud'), null)
+  assert.deepEqual(MOBILE_SETTING_KEYS, narrowSettingKeys({ phone: true }), '手機的分類表和清單頁實際列出的一樣')
+  const note = phoneGuideList().find(g => g.key === 'cloud').note
+  for (const label of [catByKey('devices').title, ADD_TEXT.buttons.agent, ADD_TEXT.buttons.host]) assert.ok(note.includes(`「${label}」`), `手機指引沒有指到「${label}」`)
+  assert.doesNotMatch(note, /分頁有「雲端代理」/)
+  assert.doesNotMatch(JSON.stringify(guideByKey('cloud').blocks), /舊版手機/)
 })
 
 test('#4251 帳號卡按「＋雲端代理」跳到雲端代理頁、寫明帳號；取消回帳號頁', async () => {

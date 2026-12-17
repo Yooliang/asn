@@ -5,7 +5,8 @@ import { execFileSync } from 'node:child_process'
 import { repoRoot } from '../../../build/lib/root.mjs'
 
 export const IDENT = ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'core.autocrlf=false']
-export const gitIn = cwd => args => execFileSync('git', [...IDENT, ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+export const FIXTURE_COMMIT_DATE = '2026-12-01T00:00:00Z'
+export const gitIn = cwd => args => execFileSync('git', [...IDENT, ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_COMMITTER_DATE: FIXTURE_COMMIT_DATE } })
 export const json = version => `{\n  "name": "asn",\n  "version": "${version}"\n}\n`
 export const versionFiles = version => ({
   'app/package.json': json(version),
@@ -84,10 +85,16 @@ function buildRepo(dir, { enabled, fileVersion, changelogTop, packs, tags }) {
 export function withRepo({ enabled = true, fileVersion = '0.3.29', changelogTop = '0.3.29', packs = 6, tags = [] } = {}, body) {
   const opts = { enabled, fileVersion, changelogTop, packs, tags }
   const { dir, info } = copyOfTemplate(JSON.stringify(opts), 'release-line-4661-', d => buildRepo(d, opts))
+  const drop = () => fs.rmSync(dir, { recursive: true, force: true })
+  let result
   try {
     const work = path.join(dir, 'work')
-    return body({ dir, work, git: gitIn(work), merges: info.merges })
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true })
+    result = body({ dir, work, git: gitIn(work), merges: info.merges })
+  } catch (e) {
+    drop()
+    throw e
   }
+  if (typeof result?.then === 'function') return result.finally(drop)
+  drop()
+  return result
 }

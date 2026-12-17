@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FOURTH_KEEP_MS, PAGE_TAB, guidePage, launchPage, needsLeaveAsk, openFourth, settingPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
 import { createMobileNav, pageTitle } from '../../ui/lib/mobile/mobile-nav.mjs'
-import { HOME_TAB, TABS, chatsUnread, initialNav, noticeUnread, normalizeNav, pageNav, tabDot, tabLabel, tabList, tabNav, viewedChatId } from '../../ui/lib/mobile/mobile.mjs'
+import { HOME_TAB, TABS, chatsUnread, initialNav, noticeUnread, normalizeNav, pageNav, tabDot, tabLabel, tabList, tabNav } from '../../ui/lib/mobile/mobile.mjs'
 import { totalUnread } from '../../ui/lib/settings/prefs.mjs'
 import { restoreMobileTab } from '../../ui/lib/chat/session.mjs'
 import { NOTICE_ID } from '../../ui/lib/notice/notice.mjs'
@@ -73,7 +73,7 @@ test('關閉內頁（關閉鈕、返回鍵退到頭）都回到內頁底下的�
 
 test('雲端金鑰在畫面上時 30 分鐘才收起（呼叫端給 keep）', () => {
   const h = harness('me')
-  h.r.openPage(settingPage('cloud'))
+  h.r.openPage(settingPage('notify'))
   h.r.goTab('list'); h.flush()
   h.clock.t += FOURTH_KEEP_MS + 1000
   assert.equal(h.r.check(CLOUD_KEEP), false); assert.ok(h.st.fourth)
@@ -126,12 +126,3 @@ test('未讀紅點：通知有未讀第四格亮（內頁佔著也亮）；聊�
   assert.equal(noticeUnread([]), 0); assert.equal(noticeUnread(null), 0); assert.equal(noticeUnread([{ id: NOTICE_ID, isNotice: true, unread: -1 }]), 0)
 })
 
-test('正在看才算看得到、才標已讀：通知分頁看的是通知；對話分頁就是最後那一則（#1438）', () => {
-  assert.equal(viewedChatId({ tab: 'notice', chat: false, lastChat: 'x' }), NOTICE_ID)
-  assert.equal(viewedChatId({ tab: PAGE_TAB, chat: false, lastChat: 'x' }), '', '內頁上看不到通知也看不到對話')
-  assert.equal(viewedChatId({ tab: 'chats', chat: true, lastChat: 'x' }), 'x')
-  assert.equal(viewedChatId({ tab: 'chats', chat: false, lastChat: 'x' }), 'x', '對話分頁就是那一則，不必再點進去')
-  assert.equal(viewedChatId({ tab: 'chats', lastChat: '' }), '', '還沒有最後一則')
-  assert.equal(viewedChatId({ tab: 'list', chat: false, lastChat: 'x' }), '')
-  assert.equal(viewedChatId({ tab: 'me', chat: false, lastChat: '' }), '')
-})

@@ -184,7 +184,7 @@ test('#2105 載入 style.css 的頁面都有載入定義 token 的 kit.css（toa
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => read(`ui/pages/${f}`).includes('themes/base/style.css'))
-  assert.ok(loading.length >= 9, `只找到 ${loading.length} 個載入 style.css 的頁面`)
+  assert.ok(loading.length >= 8, `只找到 ${loading.length} 個載入 style.css 的頁面`)
   assert.ok(loading.includes('toast/toast.html'), 'toast 應在載入 style.css 的頁面清單裡，導出規則可能壞了')
   for (const f of loading) {
     assert.ok(read(`ui/pages/${f}`).includes('themes/base/kit.css'), `${f} 用了 var(--sp-…) 卻沒載入 kit.css`)

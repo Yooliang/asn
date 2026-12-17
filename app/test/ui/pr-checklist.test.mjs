@@ -243,18 +243,17 @@ const UI = 'app/ui/'
 const uiDir = new URL(UI, root)
 const ui = (...names) => names.map(f => UI + f)
 
-test('只改一邊：只動 m.html（或手機的樣式檔）、只動 list.html（或電腦的其他頁面）才算，回報是哪一邊、哪幾個檔', () => {
-  assert.deepEqual(oneSided(ui('pages/m/m.html')), { side: 'mobile', files: ui('pages/m/m.html') })
+test('只改一邊：只動手機的樣式檔、只動 list.html（或電腦的其他頁面）才算，回報是哪一邊、哪幾個檔', () => {
+  assert.deepEqual(oneSided(ui('themes/base/mobile.css')), { side: 'mobile', files: ui('themes/base/mobile.css') })
   assert.deepEqual(oneSided(ui('pages/list/list.html')), { side: 'desktop', files: ui('pages/list/list.html') })
-  for (const f of ['pages/m/m.html', 'themes/base/mobile.css']) assert.equal(oneSided(ui(f)).side, 'mobile', f)
+  assert.equal(oneSided(ui('themes/base/mobile.css')).side, 'mobile')
   for (const f of ['pages/list/list.html', 'pages/panel/panel.html', 'pages/chat/chat.html', 'pages/login/login.html', 'pages/onboard/onboard.html']) assert.equal(oneSided(ui(f)).side, 'desktop', f)
-  // 一起改到的腳本檔、共用模組、測試檔不列進「哪幾個檔」
-  assert.deepEqual(oneSided([...ui('pages/m/m.html', 'themes/base/mobile.css', 'pages/m/m.js', 'lib/mobile/mobile-nav.mjs'), 'app/test/x.test.mjs']), { side: 'mobile', files: ui('pages/m/m.html', 'themes/base/mobile.css') })
+  assert.deepEqual(oneSided([...ui('themes/base/mobile.css', 'lib/mobile/mobile-nav.mjs'), 'app/test/x.test.mjs']), { side: 'mobile', files: ui('themes/base/mobile.css') })
   assert.deepEqual(oneSided(ui('pages/list/list.html', 'pages/list/list.js', 'lib/core/core.mjs')), { side: 'desktop', files: ui('pages/list/list.html') })
 })
 
-test('只改一邊：腳本檔一律不算——只動 list.js、m.js、lib/mobile-*.mjs 都不算只改一邊', () => {
-  const scripts = ['pages/list/list.js', 'pages/panel/panel.js', 'pages/chat/chat.js', 'pages/login/login.js', 'pages/onboard/onboard.js', 'pages/m/m.js', 'themes/skin-boot.js',
+test('只改一邊：腳本檔一律不算——只動 list.js、lib/mobile-*.mjs 都不算只改一邊', () => {
+  const scripts = ['pages/list/list.js', 'pages/panel/panel.js', 'pages/chat/chat.js', 'pages/login/login.js', 'pages/onboard/onboard.js', 'themes/skin-boot.js',
     'lib/mobile/mobile.mjs', 'lib/mobile/mobile-acct.mjs', 'lib/mobile/mobile-nav.mjs', 'lib/mobile/mobile-push.mjs', 'lib/mobile/mobile-rooms.mjs', 'lib/settings/settings-panel.mjs', 'lib/tasks/task-manager.mjs']
   for (const f of scripts) {
     assert.equal(uiSide(UI + f), '', f)
@@ -268,19 +267,18 @@ test('只改一邊：腳本檔一律不算——只動 list.js、m.js、lib/mobi
   assert.equal(oneSided(ui('lib/core/rust-events.mjs', 'pages/panel/panel.js')).side, '', '#2344')
   assert.equal(oneSided(ui('lib/rooms/room-hub.mjs', 'pages/list/list.js')).side, '', '#2327')
   assert.equal(oneSided(ui('lib/core/storage-keys.mjs', 'lib/core/tauri.mjs', 'lib/settings/settings-panel.mjs', 'pages/list/list.js')).side, '', '#2352、#2349')
-  // 腳本檔也不能拿來抵另一邊：改了電腦的頁面，手機那邊只動 m.js，還是只改電腦（真的例子 #2399 在畫面資料夾改到的檔）
-  assert.deepEqual(oneSided(ui('lib/launch/local-models.mjs', 'lib/launch/model-catalog.mjs', 'lib/launch/model-switch.mjs', 'lib/launch/remote-models.mjs', 'lib/mobile/mobile-ops.mjs', 'lib/partner/partner-ops-ui.mjs', 'pages/list/list.html', 'pages/list/list.js', 'pages/m/m.js')),
+  assert.deepEqual(oneSided(ui('lib/launch/local-models.mjs', 'lib/launch/model-catalog.mjs', 'lib/launch/model-switch.mjs', 'lib/launch/remote-models.mjs', 'lib/mobile/mobile-ops.mjs', 'lib/partner/partner-ops-ui.mjs', 'pages/list/list.html', 'pages/list/list.js')),
     { side: 'desktop', files: ui('pages/list/list.html') })
-  assert.deepEqual(oneSided(ui('pages/m/m.html', 'pages/list/list.js')), { side: 'mobile', files: ui('pages/m/m.html') })
+  assert.deepEqual(oneSided(ui('themes/base/mobile.css', 'pages/list/list.js')), { side: 'mobile', files: ui('themes/base/mobile.css') })
 })
 
 test('只改一邊：兩邊都動、只動共用的檔、沒動畫面檔，都不算', () => {
-  assert.equal(oneSided(ui('pages/m/m.html', 'pages/list/list.html')).side, '')
+  assert.equal(oneSided(ui('themes/base/mobile.css', 'pages/list/list.html')).side, '')
   assert.equal(oneSided(ui('themes/base/mobile.css', 'pages/panel/panel.html')).side, '')
   assert.equal(oneSided(ui('lib/chat/chatpane.mjs', 'lib/core/core.mjs', 'parts/setting-parts.mjs', 'parts/parts.css', 'shells/caps-android.mjs', 'shells/caps-desktop.mjs')).side, '')
   assert.equal(oneSided(['app/src-tauri/src/accounts/auth.rs', 'docs/a.md', 'app/test/a.test.mjs']).side, '')
   assert.equal(oneSided([]).side, '')
-  assert.equal(oneSidedCheck({ files: ui('pages/m/m.html', 'pages/list/list.html'), body: '' }).required, false)
+  assert.equal(oneSidedCheck({ files: ui('themes/base/mobile.css', 'pages/list/list.html'), body: '' }).required, false)
 })
 
 test('只改一邊：兩邊都載入的樣式檔（style.css 與各外觀）算共用；電腦才有的小視窗、別的資料夾裡同名的檔不算', () => {
@@ -290,12 +288,8 @@ test('只改一邊：兩邊都載入的樣式檔（style.css 與各外觀）算�
   assert.equal(uiSide('app/test/list.html'), '')
   assert.equal(uiSide(UI + 'sub/m.html'), '')
   assert.equal(uiSide(UI + 'xm.html'), '')
-  // 真的例子，都是那張 PR 在畫面資料夾改到的檔：
-  // #2245：手機的頁面與樣式，加共用的 style.css 與兩個共用模組 → 只改手機（style.css 不能當成電腦那一邊）
-  assert.deepEqual(oneSided(ui('lib/account/account-roster.mjs', 'lib/settings/settings-panel.mjs', 'pages/m/m.html', 'themes/base/mobile.css', 'themes/base/style.css')), { side: 'mobile', files: ui('pages/m/m.html', 'themes/base/mobile.css') })
-  // #2209：電腦的登入頁，加三個模組 → 只改電腦
+  assert.deepEqual(oneSided(ui('lib/account/account-roster.mjs', 'lib/settings/settings-panel.mjs', 'themes/base/mobile.css', 'themes/base/style.css')), { side: 'mobile', files: ui('themes/base/mobile.css') })
   assert.deepEqual(oneSided(ui('lib/account/login-panel.mjs', 'lib/account/login.mjs', 'lib/mobile/mobile.mjs', 'pages/login/login.html', 'pages/login/login.js')), { side: 'desktop', files: ui('pages/login/login.html') })
-  // #1661：全是共用的樣式與模組 → 不算
   assert.equal(oneSided(ui('lib/chat/chatpane.mjs', 'lib/mobile/mobile-rooms.mjs', 'lib/rooms/room-hub.mjs', 'themes/base/group.css')).side, '')
 })
 
@@ -310,11 +304,9 @@ test('只改一邊：沒寫「只改一邊：原因」就紅，訊息講明哪�
   assert.match(msg, /補上手機那一邊/)
   assert.match(msg, /「只改一邊：是哪個平台本來就沒有這個功能」/)
   assert.match(msg, /手機那一邊其實改在腳本檔或共用的檔，也寫在這一行/)
-  // 反過來：只動手機
-  const m = evaluate({ title: 'x', body: FILLED, headRef: 'feat/x', labels: [], files: ui('pages/m/m.html') })
-  assert.match(m.errors.join('\n'), /只動到手機的頁面與樣式檔（app\/ui\/pages\/m\/m\.html），電腦的頁面與樣式檔完全沒動/)
+  const m = evaluate({ title: 'x', body: FILLED, headRef: 'feat/x', labels: [], files: ui('themes/base/mobile.css') })
+  assert.match(m.errors.join('\n'), /只動到手機的頁面與樣式檔（app\/ui\/themes\/base\/mobile\.css），電腦的頁面與樣式檔完全沒動/)
   assert.match(m.errors.join('\n'), /補上電腦那一邊/)
-  // 全形、半形冒號都收
   for (const colon of ['：', ':', ' : ']) {
     const ok = evaluate({ title: 'x', body: `${FILLED}\n只改一邊${colon}手機本來就沒有工作管理員這個畫面\n`, headRef: 'feat/x', labels: [], files })
     assert.equal(ok.pass, true, ok.errors.join('；'))
@@ -324,7 +316,7 @@ test('只改一邊：沒寫「只改一邊：原因」就紅，訊息講明哪�
 
 test('只改一邊：報告那一行不管過或不過，最後都寫明檢查範圍（只看頁面與樣式檔，腳本檔與共用模組要靠審查的人看）', () => {
   assert.equal(ONE_SIDED_SCOPE, '這項只看頁面與樣式檔；腳本檔與共用的畫面模組（ui/lib、ui/parts、style.css）不在檢查範圍，要靠審查的人看。')
-  const files = ui('pages/m/m.html', 'themes/base/mobile.css')
+  const files = ui('themes/base/mobile.css')
   const line = body => evaluate({ title: 'x', body, headRef: 'feat/x', labels: [], files }).lines.filter(l => l.includes('只改一邊'))
   const red = line(FILLED)
   assert.equal(red.length, 1)
@@ -336,12 +328,11 @@ test('只改一邊：報告那一行不管過或不過，最後都寫明檢查�
     assert.equal(green.length, 1)
     assert.ok(green[0].startsWith('- ✅ 只改一邊：') && green[0].endsWith(`PR 說明寫的原因：電腦本來就沒有推播設定這一頁。${ONE_SIDED_SCOPE}`), green[0])
   }
-  // 沒觸發（兩邊都動、只動腳本）就沒有這一行
-  assert.deepEqual(evaluate({ title: 'x', body: FILLED, headRef: 'feat/x', labels: [], files: ui('pages/m/m.html', 'pages/list/list.html') }).lines.filter(l => l.includes('只改一邊')), [])
+  assert.deepEqual(evaluate({ title: 'x', body: FILLED, headRef: 'feat/x', labels: [], files: ui('themes/base/mobile.css', 'pages/list/list.html') }).lines.filter(l => l.includes('只改一邊')), [])
 })
 
 test('只改一邊：原因太短、留著「…」、寫在註解裡、沒有自成一行，都不算；清單符號、引言、粗體開頭的算', () => {
-  const files = ui('pages/m/m.html')
+  const files = ui('themes/base/mobile.css')
   const run = extra => evaluate({ title: 'x', body: `${FILLED}\n${extra}\n`, headRef: 'feat/x', labels: [], files })
   const short = run('只改一邊：沒有')
   assert.equal(short.pass, false)
@@ -377,10 +368,9 @@ test('範本原文不算已經申報：範本裡教人怎麼寫的那幾句，�
   assert.equal(declared(TEMPLATE, '只改一邊').found, false)
   assert.equal(declared(TEMPLATE, '不是復發').found, false)
   assert.equal(recurrence({ labels: ['復發'], body: TEMPLATE }).ok, false)
-  // 第一項底下那句提示在註解裡：不會被算進第一項的說明（否則說明只寫一個字也會過）
   const oneWord = TEMPLATE_FILLED.replace('說明：這一項已經照實寫了完整的說明', '說明：有')
   assert.equal(parseChecklist(oneWord)[0].ok, false)
-  const os = evaluate({ title: 'x', body: TEMPLATE_FILLED, headRef: 'feat/x', labels: [], files: ui('pages/m/m.html') })
+  const os = evaluate({ title: 'x', body: TEMPLATE_FILLED, headRef: 'feat/x', labels: [], files: ui('themes/base/mobile.css') })
   assert.equal(os.pass, false)
   assert.ok(os.errors.every(e => e.includes('只動到手機的頁面與樣式檔')), os.errors.join('；'))
   const rc = evaluate({ title: PR903, body: TEMPLATE_FILLED, headRef: 'fix/903', labels: [], files: ['app/src-tauri/src/term.rs'], baseTitles: H903 })
@@ -395,8 +385,7 @@ test('守門：兩份頁面與樣式檔清單上的檔都真的存在，而且�
     assert.ok(fs.existsSync(new URL(f, uiDir)), `app/ui/${f} 不存在，請更新 ci/pr-checklist.mjs 的清單`)
   }
   assert.ok(!MOBILE_UI.some(f => DESKTOP_UI.includes(f)), '同一個檔不能兩邊都列')
-  // 兩邊都載入的樣式檔不能列成某一邊：手機頁面真的有載入 style.css
-  assert.match(fs.readFileSync(new URL('pages/m/m.html', uiDir), 'utf8'), /href="\.\.\/\.\.\/themes\/base\/style\.css"/)
+  assert.match(fs.readFileSync(new URL('pages/list/list.html', uiDir), 'utf8'), /href="\.\.\/\.\.\/themes\/base\/style\.css"/)
   assert.ok(![...MOBILE_UI, ...DESKTOP_UI].includes('themes/base/style.css'))
 })
 
@@ -739,11 +728,11 @@ const DECLARED = `${FILLED}\n只改一邊：手機看終端沒有這個游標對
 test('命令列：整條路跑一次（臨時 repo＋事件檔）——只改一邊與復發都會紅，補上說明就綠', () => {
   const { dir, g, commit, done } = tempRepo()
   try {
-    commit(PRIOR903, 'app/ui/pages/list/list.html', '<!-- 一 -->\n')
+    commit(PRIOR903, 'app/ui/pages/list/list.html', '<p>一</p>\n')
     commit('release: 0.2.8')
-    g('update-ref', 'refs/remotes/origin/main', 'main')   // 腳本比的是 origin/<目標分支>
+    g('update-ref', 'refs/remotes/origin/main', 'main')
     g('checkout', '-q', '-b', 'fix/903')
-    commit('再修一次', 'app/ui/pages/list/list.html', '<!-- 二 -->\n')
+    commit('再修一次', 'app/ui/pages/list/list.html', '<p>二</p>\n')
     const pr = { title: PR903, head: { ref: 'fix/903' } }
     const bad = runCli(dir, { ...pr, body: FILLED })
     assert.equal(bad.status, 1, bad.stdout + bad.stderr)
@@ -761,13 +750,12 @@ test('命令列：整條路跑一次（臨時 repo＋事件檔）——只改一
 test('命令列：PR 事件下取不到目標分支的歷史或改動的檔案清單，結束碼 1、講明檢查沒辦法做（不能只印警告照樣綠）', () => {
   const { dir, g, commit, done } = tempRepo()
   try {
-    commit(PRIOR903, 'app/ui/pages/list/list.html', '<!-- 一 -->\n')
+    commit(PRIOR903, 'app/ui/pages/list/list.html', '<p>一</p>\n')
     commit('release: 0.2.8')
     g('checkout', '-q', '-b', 'fix/903')
-    commit('再修一次', 'app/ui/pages/list/list.html', '<!-- 二 -->\n')
-    const pr = { title: PR903, head: { ref: 'fix/903' }, body: DECLARED }   // 說明寫得再完整也一樣：檢查做不了就是紅
+    commit('再修一次', 'app/ui/pages/list/list.html', '<p>二</p>\n')
+    const pr = { title: PR903, head: { ref: 'fix/903' }, body: DECLARED }
     const plain = /檢查沒辦法做，不是你的 PR 有問題。請重跑這個檢查；一直這樣請回報領隊。/
-    // 一、沒有 origin/main：歷史與檔案清單都取不到
     const summary = path.join(dir, 'summary.md')
     const none = runCli(dir, pr, summary)
     assert.equal(none.status, 1, none.stdout + none.stderr)
@@ -780,7 +768,7 @@ test('命令列：PR 事件下取不到目標分支的歷史或改動的檔案�
     g('update-ref', 'refs/remotes/origin/main', 'main')
     assert.equal(runCli(dir, pr).status, 0, '對照：資料都取得到時，同一張 PR 是綠的')
     g('checkout', '-q', '--orphan', 'lost')
-    commit('另一條沒有共同起點的歷史', 'app/ui/pages/list/list.html', '<!-- 三 -->\n')
+    commit('另一條沒有共同起點的歷史', 'app/ui/pages/list/list.html', '<p>三</p>\n')
     const noFiles = runCli(dir, { ...pr, head: { ref: 'lost' } })
     assert.equal(noFiles.status, 1, noFiles.stdout + noFiles.stderr)
     assert.match(noFiles.stdout, /::error::取不到這張 PR 改動的檔案清單（.+）。檢查沒辦法做/)

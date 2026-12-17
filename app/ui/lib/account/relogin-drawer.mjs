@@ -167,7 +167,7 @@ export function createReloginDrawer({ setupApi, askApi, authApi = null, verifyAp
     Object.assign(s, { step: 'ok', healthy, req: null, code: '', error: '' })
     running = false
     if (!s.active) notify((healthy ? DRAWER_TEXT.noteHealthy : DRAWER_TEXT.noteOk)(s.label), 'ok')
-    try { onAuthorized({ node: s.node, account: s.account }) } catch (e) { console.info('[ASN] 授權後通知外殼失敗', String(e?.message ?? e)) }
+    try { onAuthorized({ node: s.node, account: s.account, ...(healthy ? { healthy: true } : {}) }) } catch (e) { console.info('[ASN] 授權後通知外殼失敗', String(e?.message ?? e)) }
     stopIfIdle()
   }
 

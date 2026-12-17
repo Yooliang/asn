@@ -246,9 +246,9 @@ const readUncovered = () => {
 }
 watch(coveredByList, readUncovered)
 window.addEventListener('focus', () => { if (uncoveredUnwatched) readUncovered() })
+export const rosterUnread = ref(false)
 
 export const friends = ref([])
-// 永久移除的設備：之後又有在線視窗或未讀（活過來了）就自動解除，不論設定頁有沒有開著
 watch([() => friends.value, () => devPrefs.deviceRemoved], () => { const next = pruneRemoved(devPrefs.deviceRemoved, friends.value, { selfNode: info.node, cloudOnline: cloudOnline.value }); if (next.length !== devPrefs.deviceRemoved.length) devPrefs.deviceRemoved = next }, { deep: true })
 export const nodeOrder = ref([])
 export const asnBadge = node => deviceAsn(asnMap.value[node])
@@ -276,6 +276,7 @@ export const sync = () => {
   nodeFacts.value = s.nodeFacts ?? {}
   conn.value = s.conn
   rosterReady.value = core.rosterLoaded === true
+  rosterUnread.value = core.listFailed === true && core.rosterLoaded !== true
   connWhy.value = s.connWhy ?? ''
   unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null
   localDismiss.prune({ keyless: keyless.loaded ? keyless : null, unnumberedList: unnumberedList.value })

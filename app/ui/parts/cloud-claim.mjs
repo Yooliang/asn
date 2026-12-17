@@ -3,9 +3,6 @@ import { AsnDialog } from '../lib/core/dialog.mjs'
 import { CLAIM_TEXT, claimMismatch, claimTarget, claimTargetOf, typedOf } from '../lib/account/cloud-claim.mjs'
 import { CHANNEL_TEXT, CHANNEL_NAME_MAX } from '../lib/account/cloud-channels.mjs'
 import { CLOUD_VENDOR_NAME } from '../lib/account/account-roster.mjs'
-import { useStack } from './layout.mjs'
-
-export const CLOUD_CLAIM_LAYOUTS = Object.freeze(['split', 'stack'])
 
 const AsnCloudClaimBody = {
   name: 'AsnCloudClaimBody',
@@ -153,27 +150,15 @@ const AsnCloudChannelsBody = {
 export const AsnCloudClaim = {
   name: 'AsnCloudClaim',
   components: { AsnDialog, AsnCloudClaimBody, AsnCloudChannelsBody },
-  props: { flow: { type: Object, required: true }, layout: { type: String, default: 'split' } },
+  props: { flow: { type: Object, required: true } },
   setup(props) {
     const { computed } = globalThis.Vue
-    return { stack: useStack(props), st: computed(() => props.flow.state), ps: computed(() => props.flow.partners?.state ?? { open: false }), T: CLAIM_TEXT, C: CHANNEL_TEXT }
+    return { st: computed(() => props.flow.state), ps: computed(() => props.flow.partners?.state ?? { open: false }), T: CLAIM_TEXT, C: CHANNEL_TEXT }
   },
   template: `<template v-if="st.open">
-    <asn-dialog v-if="!stack" class="cc-modal" :title="T.title" initial-focus=".cc-box" @close="flow.hide()"><asn-cloud-claim-body :flow="flow"></asn-cloud-claim-body></asn-dialog>
-    <div v-else class="m-ops" @click.self="flow.hide()">
-      <section class="m-ops-panel cc-sheet" role="dialog" aria-modal="true" :aria-label="T.title">
-        <div class="cc-grip" aria-hidden="true"></div>
-        <h2 class="m-ops-h">{{ T.title }}</h2>
-        <asn-cloud-claim-body :flow="flow"></asn-cloud-claim-body>
-      </section>
-    </div>
+    <asn-dialog layout="split" class="cc-modal" :title="T.title" initial-focus=".cc-box" @close="flow.hide()"><asn-cloud-claim-body :flow="flow"></asn-cloud-claim-body></asn-dialog>
   </template>
   <template v-if="ps.open">
-    <asn-dialog v-if="!stack" layout="split" :title="C.title" initial-focus=".cch-bring, .cch-input, .cch-copy" @close="flow.partners.hide()"><asn-cloud-channels-body :flow="flow.partners"></asn-cloud-channels-body></asn-dialog>
-    <asn-dialog v-else layout="stack" class="cc-sheet" :title="C.title" initial-focus=".cch-bring, .cch-input, .cch-copy" @close="flow.partners.hide()">
-      <div class="cc-grip" aria-hidden="true"></div>
-      <h2 class="m-ops-h">{{ C.title }}</h2>
-      <asn-cloud-channels-body :flow="flow.partners"></asn-cloud-channels-body>
-    </asn-dialog>
+    <asn-dialog layout="split" :title="C.title" initial-focus=".cch-bring, .cch-input, .cch-copy" @close="flow.partners.hide()"><asn-cloud-channels-body :flow="flow.partners"></asn-cloud-channels-body></asn-dialog>
   </template>`,
 }
