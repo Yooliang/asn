@@ -129,7 +129,6 @@
       "FRAME_LABEL"
     ],
     "app/ui/lib/settings/settings-cats.mjs": [
-      "SETTING_CATS",
       "catByKey",
       "normalizeCatKey"
     ],
