@@ -654,9 +654,6 @@ mod claude_auth_tests;
 #[cfg(test)]
 mod entry_tests;
 
-/// 手機要某台電腦「安裝並登入 Claude Code」（#628／174 的 F）：後台只認登入憑證的本人，對別人的設備一律 not_found。
-/// 錯誤字串形如 `setup:asn_outdated`（後台的錯誤代碼），畫面再對應成人話；連不上等沒有代碼的錯誤直接回人話。→ { ok, already, state, mode? }
-/// `mode`：沒帶或 install＝安裝並登入（舊行為）、relogin＝只重新登入（#1592）；其他值直接拒絕
 #[tauri::command]
 pub async fn setup_remote_request(app: State<'_, App>, auth: State<'_, AuthState>, node: String, mode: Option<String>) -> Result<Value, String> {
     if app.shot.is_some() {
