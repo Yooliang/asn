@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { LABEL_VERIFY, applyVerify, parseUnavailable, pickVerifier, planVerify, runEvent } from '../../../.github/scripts/issue-status.mjs'
+import { everyoneActive } from '../helpers/verify-activity.mjs'
 
 const HOUR = 60 * 60 * 1000
 const at = ms => new Date(ms).toISOString()
@@ -104,6 +105,8 @@ const runPick = (env, { comments = [], labels = [LABEL_VERIFY, '領取-皮皮'],
     comments: () => comments,
     labelEvents: () => [],
     labelNames: () => ['領取-皮皮', '領取-布丁', '領取-芋圓'],
+    recentComments: () => [],
+    recentLabelEvents() { return everyoneActive(this.labelNames()) },
     openIssues: () => [{ number: 6, ...open(labels) }],
   }
   runEvent({ EVENT: 'verify-labeled', ISSUE_NUMBER: '6', ...env }, tool, () => {}, now)

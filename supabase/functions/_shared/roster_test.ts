@@ -49,6 +49,35 @@ Deno.test("roster：context_used／context_limit 只收合格整數，其餘＝n
   assertEquals(out.map((a) => [a.context_used, a.context_limit]), [[112000, 400000], [null, null], [null, null], [null, null]]);
 });
 
+Deno.test("roster #2760：已用或上限帶了但不收（超過上限、不是整數、負數、上限為 0），百分比也不收，三欄一起空", () => {
+  const out = normalizeRosterAgents([
+    { name: "A", context_pct: 100, context_used: 100000001, context_limit: 200000 },
+    { name: "B", context_pct: 50, context_used: 100000, context_limit: 100000001 },
+    { name: "C", context_pct: 50, context_used: 1.5, context_limit: 200000 },
+    { name: "D", context_pct: 50, context_used: 100000, context_limit: 0 },
+    { name: "E", context_pct: 50, context_used: "100000", context_limit: 200000 },
+    { name: "J", context_pct: 50, context_used: -1, context_limit: 200000 },
+    { name: "K", context_pct: 50, context_limit: 0 },
+    { name: "F", context_pct: 50, context_used: 100000000, context_limit: 100000000 },
+    { name: "G", context_pct: 93 },
+    { name: "H", context_pct: 93, context_used: null, context_limit: null },
+    { name: "I", context_pct: 40, context_used: 80000 },
+  ]);
+  assertEquals(out.map((a) => [a.context_pct, a.context_used, a.context_limit]), [
+    [null, null, null],
+    [null, null, null],
+    [null, null, null],
+    [null, null, null],
+    [null, null, null],
+    [null, null, null],
+    [null, null, null],
+    [50, 100000000, 100000000],
+    [93, null, null],
+    [93, null, null],
+    [40, 80000, null],
+  ]);
+});
+
 Deno.test("roster：kind／receivable／model 選填；舊版不帶＝window／true／null，壞值也當預設", () => {
   const out = normalizeRosterAgents([
     { name: "A", kind: "service", receivable: false, model: " claude-opus-4 " },

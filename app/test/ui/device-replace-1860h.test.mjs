@@ -262,7 +262,7 @@ test('#1860H 手機通知去處：按鈕掛在每一則新設備通知上，後�
   assert.deepEqual(rows.map(r => [r.key, r.go.label, r.title]), [['nd', '查看設備', '有一台新的電腦連上了']])
   assert.deepEqual(noticeGoRows([log[1]]), [])
   assert.equal(noticeGoRows([...log, { ...log[0], t: 3, id: 'nd2' }, { ...log[0], t: 4, id: 'nd3' }, { ...log[0], t: 5, id: 'nd4' }]).length, 3, '最多 3 則')
-  assert.match(src('pages/list/list.html'), /<asn-notice-page [^>]*:gos="narrowNotice\.gos"/); assert.match(src('parts/notice-page.mjs'), /v-for="r in gos"/); assert.match(src('parts/notice-page.mjs'), /noticeGoRows\(log\.value, /)
+  assert.match(src('pages/list/list.html'), /<asn-notice-page [^>]*:log="narrowNotice\.log"/); assert.match(src('parts/notice-page.mjs'), /v-if="m\.go"/); assert.match(src('parts/notice-page.mjs'), /noticeFeed\(log\.value, /)
 })
 test('#1860H 通知 notice:new_device：歸「安全」、帶「查看設備」去處；其他通知沒有去處', () => {
   assert.equal(noticeCategory('notice:new_device'), 'security')

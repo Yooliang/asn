@@ -138,7 +138,7 @@ export const AsnDeviceDetail = {
             <div class="m-dv-devrow">
               <span class="m-dv-devname">
                 <b v-if="dev.asnVersion">{{ dev.asnVersion }}</b><small class="m-fine" v-else-if="!(asnUpdate && asnUpdate.busy)">{{ dev.online ? IDENTITY_TEXT.noRecord : DEVICE_DETAIL_TEXT.asnOffline }}</small>
-                <span class="m-dv-btns" v-if="asnUpdate && asnUpdate.line"><small :class="asnUpdate.err ? 'm-err' : 'm-fine'" :role="asnUpdate.err ? 'alert' : 'status'"><span class="asn-spin" aria-hidden="true" v-if="asnUpdate.busy"></span> {{ asnUpdate.line }}</small><asn-help v-if="asnUpdate.help" :key="dev.key" :text="asnUpdate.help" :label="asnUpdate.helpLabel"></asn-help></span>
+                <span class="m-dv-btns" v-if="asnUpdate && asnUpdate.line"><asn-status :kind="asnUpdate.err ? 'fail' : asnUpdate.busy ? 'busy' : 'empty'" :role="asnUpdate.err ? 'alert' : 'status'" :text="asnUpdate.line"></asn-status><asn-help v-if="asnUpdate.help" :key="dev.key" :text="asnUpdate.help" :label="asnUpdate.helpLabel"></asn-help></span>
                 <small class="m-fine" v-if="asnUpdate && asnUpdate.hint">{{ asnUpdate.hint }}</small>
               </span>
               <asn-button level="primary" fixed v-if="asnUpdate && asnUpdate.button" :state="asnUpdate.button.state" :disabled="asnUpdate.button.disabled" @click="$emit('asn-update')">{{ asnUpdate.button.label }}</asn-button>

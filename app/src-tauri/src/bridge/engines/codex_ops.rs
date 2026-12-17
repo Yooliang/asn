@@ -1,20 +1,4 @@
-//! Codex 視窗的「關閉」與「切換模型」（#235）。
-//!
-//! **未用真的 Codex 實機驗證**（這台家用機沒有 Codex，也沒有帳號）：
-//! 官方文件只確認啟動時可指定模型（`codex --model <名稱>`）、互動中可用 `/model`；`codex resume` 能不能同時換模型沒有官方依據。
-//! 所以下面的行為都用「假的作業系統與假的 Codex 命令列」驗證邏輯；等有帳號要補實測：
-//!   1. 用 `codex resume <名字或 thread 編號>` 開的視窗，命令列長什麼樣（是 codex.exe 還是 node 包著、有沒有子程序）；
-//!   2. `codex -m <模型> resume <名字>` 重開後，是不是真的接續原對話並用新模型；
-//!   3. 結束行程後，thread 的鎖（thread-writer-locks）是不是會釋放。
-//!
-//! 做法與 Claude 視窗一致（bridge/partner_ops.rs）：
-//! - 名單上的 Codex 視窗沒有 pid（只有 thread 鎖），所以從「正在跑的程序」找：執行檔是 codex、命令列有 `resume <名字或 thread 編號>`，
-//!   而且剛好一個才動手（多個或沒有一律回錯，不猜）；包裝程序與它的子程序同時符合時取最上層那個。
-//! - 關閉：用 launch/switch.rs 的 `kill_set` 守門（只結束目標與它的後代，永遠不含 ASN 自己與它的祖先）＋ `close_session`。
-//! - 切換模型：關閉後照原命令列重開，去掉舊的 `-m`／`--model`，在 `resume` 前面插入 `-m <新模型>`；
-//!   重開後確認出現新的 codex 程序（不是舊 pid、命令列帶著新模型與同一個接續目標）。
-//! - 對話進行中（名單狀態忙碌）不動，回「等它閒置」。
-use crate::launch::switch::{asn_host_of, close_session, in_windows_terminal, is_idle, kill_set_with, manual_command, opened_by_asn, parse_cmdline, wait_until, Os, Plan, Proc, Timing};
+use crate::launch::switch::{asn_host_of, close_session, in_windows_terminal, is_idle, kill_set_with, manual_command_here, opened_by_asn, parse_cmdline, wait_until, Os, Plan, Proc, Timing};
 use crate::partner::directory::PartnerDirectory;
 use crate::partner::id::PartnerId;
 use serde_json::{json, Value};
@@ -182,7 +166,7 @@ pub(crate) fn switch_model(os: &dyn Os, timing: &Timing, directory: &PartnerDire
     let t = resolve(os, &table, directory, id)?;
     let (host, allowed, in_wt) = guard(os, &table, &t)?;
     let argv = rewrite_args(&t.args, &t.resume_target, model);
-    let manual = manual_command(&dir.to_string_lossy(), &argv);
+    let manual = manual_command_here(&dir.to_string_lossy(), &argv, None);
     let old: Vec<u32> = table.iter().map(|p| p.pid).collect();
     close_session(os, timing, t.pid, &allowed, host, host.is_some()).map_err(|e| format!("{e}（手動：{manual}）"))?;
     let plan = Plan { name: wire_text(directory, id), cwd: dir, argv, in_wt };
@@ -215,7 +199,8 @@ mod tests {
     use std::cell::RefCell;
     use std::collections::HashMap;
 
-    /// 假的作業系統：程序表、命令列、存活狀態都在記憶體裡；記錄被結束的 pid；可模擬「結束後（或重開後）出現的程序」
+    mod manual_5013;
+
     struct FakeOs {
         procs: RefCell<Vec<Proc>>,
         cmd: RefCell<HashMap<u32, String>>,

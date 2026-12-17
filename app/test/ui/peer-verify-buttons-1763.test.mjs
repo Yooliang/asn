@@ -47,3 +47,14 @@ test('#3186 h3：還沒出題前浮層是空的，沒有掃碼或請電腦跳 QR
     assertNoEl(m, '.m-ops')
   } finally { m.unmount() }
 })
+
+test('#2105 指紋浮層的錯誤行：紅字失敗樣式、role=alert，沒有錯誤就不出', () => {
+  const m = mount({ sheet: true, error: '指紋不符', ch: { options: ['甲'] } })
+  try {
+    assert.equal(m.find('.asn-status.k-fail[role="alert"]')?.textContent.trim(), '指紋不符')
+  } finally { m.unmount() }
+  const ok = mount({ sheet: true, ch: { options: ['甲'] } })
+  try {
+    assertNoEl(ok, '.asn-status')
+  } finally { ok.unmount() }
+})

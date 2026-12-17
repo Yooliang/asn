@@ -296,12 +296,15 @@ impl PartnerOps {
         }
     }
 
-    /// 動手前的共同檢查：重新確認目標還是同一個、還允許遠端管理，回（承載殼、可結束清單、是否在 WT 分頁）
     pub(super) fn guard(&self, t: &switch::Target) -> Result<(Option<u32>, Vec<u32>, bool), String> {
-        let os = self.env.os();
         if !self.env.allow_remote() {
             return Err(CONSENT_OFF.into());
         }
+        self.guard_here(t)
+    }
+
+    pub(super) fn guard_here(&self, t: &switch::Target) -> Result<(Option<u32>, Vec<u32>, bool), String> {
+        let os = self.env.os();
         if (self.protect)(&t.name, t.pid) {
             return Err(PROTECTED.into());
         }

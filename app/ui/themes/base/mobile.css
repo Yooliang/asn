@@ -310,7 +310,7 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 .m-chat .m-term-copied{display:flex;align-items:center;justify-content:center;min-width:0;padding:0 var(--sp-1);border:1px solid var(--line,#c9d1dc);border-radius:8px;background:#fff;font-size:12px;line-height:1.2;color:#2f7d32;text-align:center;pointer-events:none}
 .m-known-edit{flex-basis:100%;display:flex;flex-direction:column;gap:6px}
 .m-known-edit .m-input{font:inherit;padding:var(--sp-2) 10px;border:1px solid var(--line,#ccc);border-radius:8px;background:var(--bg,#fff);color:inherit}
-.m-peer-body{font-size:15px;line-height:1.5;text-align:left;color:inherit}
+.asn-note.m-peer-body{font-size:15px;line-height:1.5;text-align:left;color:inherit}
 .m-chathead .m-back{margin-right:calc(var(--sp-1) * -1)}
 .m-form.skin-pick{flex-direction:column}
 .m-form .skin-opt{flex-direction:row;align-items:center;gap:var(--sp-3);min-height:84px}
@@ -338,10 +338,7 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 .m-body .photo-viewer .pv-next{right:8px}
 :root[data-skin="modern"] .m-body .photo-viewer .pv-nav{background:rgba(15,22,32,.55)}
 .m-body .photo-viewer.pv-multi .pv-body{padding-left:10px;padding-right:10px}
-.m-notice-go{list-style:none;margin:0;padding:var(--sp-2) var(--sp-3)}
-.m-notice-go li{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);padding:var(--sp-1) 0}
-.m-notice-go-tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* 念出訊息的喇叭鈕（#2304）：圖示維持小小一顆不撐高那一行，用看不見的外圈把手指點得到的範圍放大 */
+.m-notice-go{display:flex;justify-content:flex-end;gap:var(--sp-2);margin:0;padding:var(--sp-2) var(--sp-3) var(--sp-1)}
 .m-chat .spk{position:relative}
 .m-chat .spk::after{content:"";position:absolute;inset:-12px -10px}
 
