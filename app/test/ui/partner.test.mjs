@@ -93,5 +93,5 @@ test('三條通道（#351 第 1 步）：每個模型都有 term／acp／pi 的�
 test('分頁不是依設備時，啟動中列不照分頁鍵濾掉（#3113）', async () => {
   const { readFileSync } = await import('node:fs')
   const code = readFileSync(new URL('../../ui/pages/list/use-tabs-prefs.mjs', import.meta.url), 'utf8')
-  assert.ok(code.includes("dims.tabDim !== 'device' || p.node === tab.value"))
+  assert.ok(code.includes("dims.tabDim !== 'device' || p.node === tabKey"))
 })

@@ -107,6 +107,7 @@
               <input ref="searchInput" v-model="query" placeholder="搜尋聯絡人..." aria-label="搜尋聯絡人">
               <button class="search-in" type="button" title="搜尋" aria-label="搜尋" @click="focusSearch"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
             </span>
+            <label class="only-view" :class="{ on: onlyView }" v-if="paneOnly !== '' && onlyOptions.length"><span>{{ ONLY_VIEW_LABEL }}</span><asn-select v-model="onlyView" :options="onlyOptions" :label="ONLY_VIEW_LABEL"></asn-select></label>
             <button class="search-plus" type="button" v-if="paneOnly === ''" :title="termWaitCount ? `新增（${termWaitCount} 個終端等你回答）` : '新增'" :aria-label="termWaitCount ? `新增，${termWaitCount} 個終端等你回答` : '新增'" @click.stop="openLaunchPicker"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="term-badge" v-if="termWaitCount" aria-hidden="true">{{ termWaitCount }}</span></button>
           </div>
           <ptr-zone v-if="paneOnly !== ''" :ptr="narrowPtr.ptr"></ptr-zone>

@@ -26,9 +26,17 @@ export function rememberNarrowTab({ saved, now, pick, list, save, watch }) {
 }
 export const narrowPlusPick = op => (['create', 'join', 'launch'].includes(op) ? op : '')
 
-export function narrowRosterPlan({ narrow, skin, tabDim, groupDim, groupPicked, tab } = {}) {
+export const ONLY_VIEW_LABEL = '只看'
+export const ONLY_ALL_LABEL = '全部'
+export const onlyViewOptions = (tabDim, tabs) => (tabDim === NO_DIM || !Array.isArray(tabs) || tabs.length < 2 ? []
+  : [{ value: '', label: ONLY_ALL_LABEL }, ...tabs.map(t => ({ value: t.key, label: t.label }))])
+export const onlyEmptyText = label => `${label}目前沒有視窗。要看其他的，「${ONLY_VIEW_LABEL}」選「${ONLY_ALL_LABEL}」。`
+export const keepOnlyView = (only, options) => (options.some(o => o.value === only) ? only : '')
+
+export function narrowRosterPlan({ narrow, skin, tabDim, groupDim, groupPicked, tab, only = '' } = {}) {
   const flat = Boolean(narrow) || skin === 'line' || tabDim === NO_DIM
-  return { flat, tabKey: flat ? null : tab, groupDim: shownGroupDim({ narrow, skin, tabDim, groupDim, groupPicked }) }
+  const onlyKey = narrow && tabDim !== NO_DIM && only ? only : null
+  return { flat, tabKey: flat ? onlyKey : tab, groupDim: shownGroupDim({ narrow, skin, tabDim, groupDim, groupPicked }) }
 }
 
 export function narrowHeadKind({ paneOnly, fourthViewing, isDevice, tab } = {}) {
