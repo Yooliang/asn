@@ -7,11 +7,14 @@ import { getLocal, setLocal } from '../settings/local-prefs.mjs'
 import { LAUNCH_ACTION_TEXT } from '../launch/launch-stage.mjs'
 import { hasCjk } from './plain-errors.mjs'
 import { noticeTime } from './notice.mjs'
+import { plain } from '../chat/text.mjs'
 
 export const DISMISSED_KEY = 'asnNoticeDismissedBatch'
 export const KEYLESS_KIND = 'keyless'
 export const UNNUMBERED_KIND = 'unnumbered'
 export const LAUNCH_KIND = 'launch'
+export const ASK_KIND = 'ask'
+export const ASK_ACTION = '前往'
 
 export const FILL_ACTION = '修好並重新載入'
 export const FILL_BUSY = '修好中…'
@@ -73,8 +76,13 @@ const launchRow = ({ id, name }) => {
   return { key: `local:${LAUNCH_KIND}`, kind: LAUNCH_KIND, level: 'A', batch: id, title, lines: [], text: title, note: '', actions: [{ id: 'roster', label: LAUNCH_ACTION_TEXT.roster, disabled: false }], dismissible: true }
 }
 
-export function buildLocalNotices({ launch = null, keyless = null, unnumberedList = [], nodeNames = {}, dismissed = {}, notified = [], now = Date.now() } = {}) {
-  const rows = launch ? [launchRow(launch)] : []
+const askRow = f => {
+  const title = `${plain(f.nick)} 等待選擇`
+  return { key: `local:${ASK_KIND}:${f.id}`, kind: ASK_KIND, level: 'A', batch: f.id, title, lines: [], text: title, note: '', actions: [{ id: 'open', label: ASK_ACTION, disabled: false }], dismissible: false, friendId: f.id }
+}
+
+export function buildLocalNotices({ asks = [], launch = null, keyless = null, unnumberedList = [], nodeNames = {}, dismissed = {}, notified = [], now = Date.now() } = {}) {
+  const rows = [...(Array.isArray(asks) ? asks : []).filter(f => f && f.id).map(askRow), ...(launch ? [launchRow(launch)] : [])]
   const removable = [...new Set(keyless?.removable ?? [])], config = [...new Set(keyless?.config ?? [])], sameName = [...new Set(keyless?.sameName ?? [])]
   const stuck = keyless?.stuck && Array.isArray(keyless.stuck.names) ? keyless.stuck : null
   const all = [...new Set([...removable, ...config, ...sameName, ...(stuck?.names ?? [])])]

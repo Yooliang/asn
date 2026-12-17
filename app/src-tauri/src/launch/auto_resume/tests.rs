@@ -994,17 +994,13 @@ fn 守門_接回的名字只問出口() {
     assert!(seg("fn unclaim(").contains("release_for(e)"), "解除登記照代號（與登記同一個）");
     assert!(seg("fn launch(").contains("self.launched.record(&e.facts.session, &used, pid)"), "要記下實際用的名字（照對話編號）");
     assert!(seg("fn appeared(").contains("appeared_in(&live, &e.facts.session)"), "等上線比對話編號");
-    // 掃描範圍：只掃下面這三個檔的正式碼；在別的檔新增接回路，要自己把那個檔加進這份清單
-    // 這三個檔不准自己用字面的 "-n" 組參數；拼 -n 的只有 switch.rs 的 rewrite_args_named 與 resume_name.rs
     for (f, src) in [("auto_resume.rs", &auto), ("local.rs", &local), ("partner_ops.rs", &ops)] {
         assert!(!src.contains("\"-n\""), "{f} 不准自己組 -n，要經 resume_name 出口");
     }
-    // 兄弟副本：重組參數的出口會換掉舊的 --remote-control 值
     let sw = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/switch.rs"));
     assert!(body(&sw, "fn rewrite_args_with(").contains("\"--remote-control\""), "重組參數要更新 --remote-control 的值（本體 rewrite_args_with，named 與 fresh_session 共用）");
-    // 出口只有這三處呼叫（新增接回路徑沒接出口就紅，要加請同步這份清單與 docs/唯一出口.md）
     let users = [("auto_resume.rs", auto.matches("resume_name::resume_name").count()), ("partner_ops.rs", ops.matches("resume_name::resume_name(").count())];
-    assert_eq!(users, [("auto_resume.rs", 2), ("partner_ops.rs", 1)], "resume_name 的呼叫點變了");
+    assert_eq!(users, [("auto_resume.rs", 2), ("partner_ops.rs", 2)], "resume_name 的呼叫點變了：新增接回路徑沒接出口就紅，要加請同步這份清單與 docs/唯一出口.md");
 }
 
 #[test]

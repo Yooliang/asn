@@ -8,6 +8,7 @@ export const CLAIM_PREFIX = '領取-'
 export const VERIFIER_PREFIX = '驗收-'
 export const REMIND_AFTER_MS = 4 * 60 * 60 * 1000
 export const REASSIGN_AFTER_MS = 6 * 60 * 60 * 1000
+export const QUIET_AFTER_MS = 6 * 60 * 60 * 1000
 const NOT_VERIFIERS = new Set(['小問', 'Gemini'])
 
 const NUM = /#(\d+)/g
@@ -60,6 +61,85 @@ export function workloadOf(openIssues) {
   return load
 }
 
+const SIGN_TOKEN = '([^\\s，,：:（(）)【】。]+)'
+const SIGN_RES = [
+  new RegExp(`^【領取】\\s*${SIGN_TOKEN}`),
+  new RegExp(`^【${SIGN_TOKEN}】`),
+  new RegExp(`^【[^】]+】\\s*${SIGN_TOKEN}`),
+  new RegExp(`^[^（(\\n：:]{0,8}[（(]\\s*${SIGN_TOKEN}`),
+  new RegExp(`^接審\\s*[（(][^）)]*[）)]\\s*[：:]\\s*${SIGN_TOKEN}`),
+  new RegExp(`^${SIGN_TOKEN}\\s*(?:[（(][^）)\\n]*[）)])?\\s*[：:]`),
+  new RegExp(`[。\\s]${SIGN_TOKEN}\\s*[（(]第[一二三四五六七八九十]+路[）)]\\s*$`),
+]
+const REVIEWER_RE = new RegExp(`(?:^|\\n)[\\s*\\-]*審查者\\s*[：:]\\s*${SIGN_TOKEN}`, 'g')
+
+const signName = (raw, known) => {
+  const bare = String(raw ?? '').replace(/^\*+|\*+$/g, '').replace(/第[一二三四五六七八九十]+路$/, '')
+  return [bare, bare.replace(/^asn/i, '')].find(name => known.has(name)) ?? null
+}
+
+const signHead = body => String(body ?? '').trimStart().replace(/^[#*\-\s]+/, '').replace(/\*\*/g, '').split('\n')[0]
+
+export function claimerOf(body, roster) {
+  const known = new Set(roster)
+  const raw = signHead(body).match(SIGN_RES[0])?.[1]
+  if (!raw) return null
+  const bare = raw.replace(/^asn/i, '')
+  return signName(raw, known) ?? [...known].filter(name => bare.startsWith(name)).sort((a, b) => b.length - a.length)[0] ?? null
+}
+
+export function signersOf(body, roster) {
+  const known = new Set(roster)
+  const text = String(body ?? '').trimStart()
+  if (text.startsWith('【自動】')) return []
+  const head = signHead(text)
+  const found = new Set()
+  const first = SIGN_RES.map(re => signName(head.match(re)?.[1], known)).find(Boolean)
+  if (first) found.add(first)
+  for (const m of text.replace(/\*\*/g, '').matchAll(REVIEWER_RE)) {
+    const who = signName(m[1], known)
+    if (who) found.add(who)
+  }
+  return [...found]
+}
+
+const workflowBot = user => user?.login === 'github-actions[bot]'
+
+export function activeNames({ comments = [], labelEvents = [], roster = [], now = Date.now() }) {
+  const since = now - QUIET_AFTER_MS
+  const recent = when => Date.parse(when ?? '') >= since
+  const active = new Set()
+  for (const c of comments) {
+    if (workflowBot(c?.user) || !recent(c?.created_at)) continue
+    for (const who of signersOf(c.body, roster)) active.add(who)
+  }
+  for (const e of labelEvents) {
+    if (e?.event !== 'labeled' || workflowBot(e?.actor) || !recent(e.created_at)) continue
+    const name = e.label?.name ?? ''
+    if (name.startsWith(CLAIM_PREFIX) && roster.includes(name.slice(CLAIM_PREFIX.length))) active.add(name.slice(CLAIM_PREFIX.length))
+  }
+  return active
+}
+
+export function pendingVerifyOf(openIssues, stateOf = () => null) {
+  const pending = new Map()
+  for (const issue of openIssues) {
+    if (issue.pull_request || issue.state === 'closed') continue
+    if (!hasLabel(issue, LABEL_VERIFY) || hasLabel(issue, LABEL_FIX) || hasLabel(issue, LABEL_WAIT_DEVICE)) continue
+    const labels = verifierLabels(issue)
+    if (!labels.length) continue
+    const { assigned, result } = stateOf(issue) ?? {}
+    for (const label of labels) {
+      const who = label.slice(VERIFIER_PREFIX.length)
+      if (assigned?.who === who && result && result.at >= assigned.at) continue
+      pending.set(who, new Set([...(pending.get(who) ?? []), issue.number]))
+    }
+  }
+  return pending
+}
+
+export const busyFor = (pending, n) => [...pending].filter(([, numbers]) => [...numbers].some(m => m !== n)).map(([who]) => who)
+
 export const parseUnavailable = text => [...new Set(String(text ?? '').split(',').map(name => name.trim()).filter(Boolean))]
 
 export function pickVerifier({ roster, exclude = [], unavailable = [], workload = {}, seed = 0 }) {
@@ -74,7 +154,6 @@ const ASSIGN_RE = /^【自動】指定驗收人：([^，\s]+)，/
 const REMIND_RE = /^【自動】提醒驗收人：([^，\s]+)，/
 const AUTHOR_UNKNOWN_RE = /^【自動】還沒指定驗收人：認不出作者/
 const DEVICE_ONLY_RE = /(?:剩：真機|剩真機|只差真機|真機[^\n]{0,12}(?:待|未驗|另計))/
-const CLAIM_COMMENT_RE = /^【領取】([^\s，,：:]+)/
 const AUTHOR_LINE_RE = /(?:^|\n)\s*(?:[-*]\s*)?(?:作者|實作者|領取人)[：:]\s*([^\s，,。；;）)]+)/g
 const RESULT_WORD_RE = /^(?:通過|部分通過|沒過|未過|不通過|部分|過)(?:$|[\s，,。；;：:（(])/
 
@@ -86,8 +165,8 @@ export function authorsOf(issue, comments = [], roster = [], extra = []) {
   for (const name of labelNames(issue)) if (name.startsWith(CLAIM_PREFIX)) found.add(name.slice(CLAIM_PREFIX.length))
   for (const c of comments) {
     const body = String(c.body ?? '').trimStart()
-    const who = body.match(CLAIM_COMMENT_RE)?.[1]
-    if (who && known.has(who)) found.add(who)
+    const who = claimerOf(body, roster)
+    if (who) found.add(who)
     if (ASSIGN_RE.test(body)) {
       const listed = body.match(/作者名單：([^\s。；;]+)/)?.[1]
       if (listed) for (const author of listed.split('、')) if (author) found.add(author)
@@ -177,7 +256,12 @@ export function verifyState(comments, labelEvents = []) {
 
 const RELABEL_NOTICE = `這張由「${LABEL_FIX}」改回「${LABEL_VERIFY}」，視同重新進等驗收，先前的驗收結果不算`
 
-export function planVerify({ issue, comments = [], labelEvents = [], roster = [], workload = {}, now = Date.now(), extraAuthors = [], unavailable = [] }) {
+export function planVerify({ issue, comments = [], labelEvents = [], roster = [], workload = {}, now = Date.now(), extraAuthors = [], unavailable = [], quiet = [], busy = [], onNoPick = () => {} }) {
+  const once = v => { let got = null; return () => (got ??= typeof v === 'function' ? v() : v) }
+  const quietOf = once(quiet)
+  const busyOf = once(busy)
+  const skip = () => [...new Set([...unavailable, ...quietOf(), ...busyOf()])]
+  const noPick = () => { onNoPick({ quiet: quietOf(), busy: busyOf() }); return null }
   if (!issue || issue.pull_request || issue.state !== 'open') return null
   if (!hasLabel(issue, LABEL_VERIFY) || hasLabel(issue, LABEL_FIX)) return null
   if (hasLabel(issue, LABEL_WAIT_DEVICE)) {
@@ -199,8 +283,9 @@ export function planVerify({ issue, comments = [], labelEvents = [], roster = []
   const reassign = (notice, keepNotice = notice) => {
     if (!authors.length) return unknownPlan()
     const seed = (issue.number ?? 0) + assignees.length
-    const who = pickVerifier({ roster, exclude: [...authors, ...assignees], unavailable, workload, seed })
-      ?? pickVerifier({ roster, exclude: [...authors, assigned.who], unavailable, workload, seed })
+    const who = pickVerifier({ roster, exclude: [...authors, ...assignees], unavailable: skip(), workload, seed })
+      ?? pickVerifier({ roster, exclude: [...authors, assigned.who], unavailable: skip(), workload, seed })
+    if (!who && !keepNotice) return noPick()
     if (!who) return keepNotice ? { action: 'repair-label', who: assigned.who, previous: null, removeLabels: labelled.filter(candidate => candidate !== assigned.who).map(candidate => VERIFIER_PREFIX + candidate), ...(labelled.includes(assigned.who) ? { addLabel: false } : {}), notice: keepNotice } : null
     return assignPlan(who, assigned.who, labelled.filter(candidate => candidate !== who).map(candidate => VERIFIER_PREFIX + candidate), notice)
   }
@@ -214,26 +299,26 @@ export function planVerify({ issue, comments = [], labelEvents = [], roster = []
         return adoptPlan(eligible[0], null, rejected.map(who => VERIFIER_PREFIX + who), notice)
       }
       if (eligible.length > 1) {
-        const who = pickVerifier({ roster: eligible, exclude: [], unavailable, workload, seed: issue.number ?? 0 })
+        const who = pickVerifier({ roster: eligible, exclude: [], unavailable: skip(), workload, seed: issue.number ?? 0 })
           ?? pickVerifier({ roster: eligible, exclude: [], workload, seed: issue.number ?? 0 })
         const others = labelled.filter(candidate => candidate !== who)
         const notice = `這張同時掛了 ${labelled.map(candidate => `「${VERIFIER_PREFIX}${candidate}」`).join('、')}，照手上單數與輪流保留「${VERIFIER_PREFIX}${who}」，拿掉其餘驗收標籤${rejected.length ? `（${rejected.map(candidate => `「${VERIFIER_PREFIX}${candidate}」${rejectReason(candidate)}`).join('、')}）` : ''}。`
         return adoptPlan(who, null, others.map(candidate => VERIFIER_PREFIX + candidate), notice)
       }
-      const who = pickVerifier({ roster, exclude: authors, unavailable, workload, seed: issue.number ?? 0 })
+      const who = pickVerifier({ roster, exclude: authors, unavailable: skip(), workload, seed: issue.number ?? 0 })
       if (who) return assignPlan(who, null, labelled.map(candidate => VERIFIER_PREFIX + candidate), rejectNotice(labelled))
       return { action: 'reject-label', who: null, previous: null, removeLabels: labelled.map(candidate => VERIFIER_PREFIX + candidate), notice: `${rejectNotice(labelled)}${roster.some(candidate => !authors.includes(candidate)) ? '名單裡其他非作者目前都不可用，先不指定，下一輪巡檢再試。' : '名單裡也沒有其他非作者可指定。'}` }
     }
     if (!authors.length) return unknownPlan()
     if (relabeled) {
       const original = relabeled.previous
-      const blocked = original ? (rejectReason(original) ?? (unavailable.includes(original) ? '目前不在驗收人可用名單' : null)) : null
+      const blocked = original ? (rejectReason(original) ?? (unavailable.includes(original) ? '目前不在驗收人可用名單' : quietOf().includes(original) ? `${QUIET_AFTER_MS / 3600000} 小時內沒有動靜` : busyOf().includes(original) ? '手上已有一張還沒回結果的驗收單' : null)) : null
       if (original && !blocked) return assignPlan(original, null, [], `${RELABEL_NOTICE}，原驗收人優先。`)
-      const who = pickVerifier({ roster, exclude: authors, unavailable, workload, seed: issue.number ?? 0 })
-      return who ? assignPlan(who, null, [], original ? `${RELABEL_NOTICE}；原驗收人 ${original} ${blocked}，照常改挑。` : `${RELABEL_NOTICE}。`) : null
+      const who = pickVerifier({ roster, exclude: authors, unavailable: skip(), workload, seed: issue.number ?? 0 })
+      return who ? assignPlan(who, null, [], original ? `${RELABEL_NOTICE}；原驗收人 ${original} ${blocked}，照常改挑。` : `${RELABEL_NOTICE}。`) : noPick()
     }
-    const who = pickVerifier({ roster, exclude: authors, unavailable, workload, seed: issue.number ?? 0 })
-    return who ? assignPlan(who, null, []) : null
+    const who = pickVerifier({ roster, exclude: authors, unavailable: skip(), workload, seed: issue.number ?? 0 })
+    return who ? assignPlan(who, null, []) : noPick()
   }
   const age = now - assigned.at
   const extras = labelled.filter(who => who !== assigned.who)
@@ -490,6 +575,25 @@ export function ghTool(repo, run = runGh) {
       }
       throw new Error(`#${n} 的標籤紀錄翻滿 10 頁還沒讀完，不能確定是不是從待修改回等驗收`)
     },
+    recentComments: since => {
+      const out = []
+      for (let page = 1; page <= 20; page++) {
+        const rows = JSON.parse(run(['api', `repos/${repo}/issues/comments?since=${since}&per_page=100&page=${page}`]))
+        out.push(...rows)
+        if (rows.length < 100) return out.filter(c => trustedAuthor(c.user))
+      }
+      throw new Error(`${since} 之後的留言翻滿 20 頁還沒讀完，不能確定誰最近有動靜`)
+    },
+    recentLabelEvents: since => {
+      const out = []
+      for (let page = 1; page <= 20; page++) {
+        const rows = JSON.parse(run(['api', `repos/${repo}/issues/events?per_page=100&page=${page}`]))
+        const from = Date.parse(since)
+        out.push(...rows.filter(e => e.event === 'labeled' && Date.parse(e.created_at) >= from))
+        if (rows.length < 100 || rows.some(e => Date.parse(e.created_at) < from)) return out
+      }
+      throw new Error(`${since} 之後的標籤紀錄翻滿 20 頁還沒讀完，不能確定誰最近有動靜`)
+    },
     labelNames: () => {
       const out = []
       for (let page = 1; page <= 10; page++) {
@@ -624,16 +728,38 @@ export function runEvent(env, tool, log = console.error, now = Date.now()) {
     }
     return context
   }
+  let quietList = null
+  const quietNow = roster => {
+    if (!quietList) {
+      const since = new Date(now - QUIET_AFTER_MS).toISOString()
+      const active = activeNames({ comments: tool.recentComments(since), labelEvents: tool.recentLabelEvents(since), roster, now })
+      quietList = roster.filter(who => !active.has(who))
+    }
+    return quietList
+  }
+  let pending = null
+  const moves = []
+  const pendingNow = () => {
+    if (!pending) {
+      pending = pendingVerifyOf(verifyContext().openIssues, issue => verifyState(tool.comments(issue.number), tool.labelEvents(issue.number)))
+      for (const move of moves) move(pending)
+    }
+    return pending
+  }
+  const movePending = move => pending ? move(pending) : moves.push(move)
   const verifyOne = (n, issue, pr = null, comments = null, labelEvents = null) => {
     const { roster, workload } = verifyContext()
-    const plan = planVerify({ issue: { ...issue, number: n }, comments: comments ?? tool.comments(n), labelEvents: labelEvents ?? tool.labelEvents(n), roster, workload, now, extraAuthors: pr ? prAuthorsOf(pr, roster) : [], unavailable })
+    const onNoPick = ({ quiet, busy }) => log(`#${n} 這輪沒指定驗收人：名單上可挑的人${quiet.length ? `，${quiet.join('、')} ${QUIET_AFTER_MS / 3600000} 小時內沒有動靜` : ''}${busy.length ? `，${busy.join('、')} 手上已有還沒回結果的驗收單` : ''}${unavailable.length ? `，${unavailable.join('、')} 不在可用名單` : ''}，下一輪巡檢再試`)
+    const plan = planVerify({ issue: { ...issue, number: n }, comments: comments ?? tool.comments(n), labelEvents: labelEvents ?? tool.labelEvents(n), roster, workload, now, extraAuthors: pr ? prAuthorsOf(pr, roster) : [], unavailable, quiet: () => quietNow(roster), busy: () => busyFor(pendingNow(), n), onNoPick })
     const before = verifierLabels(issue)
     const done = applyVerify(tool, n, plan, issue)
     if (done && plan?.who && plan.addLabel !== false && !before.includes(VERIFIER_PREFIX + plan.who)) workload[plan.who] = (workload[plan.who] ?? 0) + 1
     if (done) for (const name of plan?.removeLabels ?? []) {
       const who = name.slice(VERIFIER_PREFIX.length)
       if (before.includes(name) && workload[who] > 0) workload[who] -= 1
+      movePending(map => map.get(who)?.delete(n))
     }
+    if (done && plan?.who && plan.addLabel !== false) movePending(map => map.set(plan.who, new Set([...(map.get(plan.who) ?? []), n])))
     return done
   }
   if (env.EVENT === 'pushed') {

@@ -11,7 +11,7 @@ import { plain } from '../chat/text.mjs'
 
 export const LOCAL_ASK_MS = 3_000
 
-function bindAskEntry({ shownId, open, friends, session }) {
+function bindAskEntry({ shownId, friends, session }) {
   const { watch } = globalThis.Vue
   const { pq, pqQuietId } = session
   const waiter = () => {
@@ -22,7 +22,7 @@ function bindAskEntry({ shownId, open, friends, session }) {
     const f = waiter()
     return f ? { on: true, slots: { peer: plain(f.nick) } } : { on: false }
   }
-  bindBanner(watch, 'ask_pending', read, { onAction: () => { const f = waiter(); if (f) open(f.id) } })
+  bindBanner(watch, 'ask_pending', read)
 }
 
 export function createDeskAsk({ friend, friends, selfNode, signedIn, screen, pane, local, remote, ops = null, say, hub, hands = false, entry = null }) {

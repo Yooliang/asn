@@ -42,7 +42,7 @@ pub(crate) fn codex_command(exe: &str, windows: bool, comspec: &str) -> (String,
 }
 
 pub(crate) fn shell_quote(s: &str) -> String {
-    if s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '/' || c == '-') {
+    if !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '/' || c == '-') {
         return s.to_string();
     }
     format!("'{}'", s.replace('\'', "'\\''"))
