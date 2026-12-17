@@ -238,8 +238,9 @@ pub async fn run_channel(url: String, topic: String, ack: bool, mut out: Option<
     tokio::pin!(stop);
     let mut backoff = 1000u64;
     loop {
+        let target = crate::relay::swap_ws(&url);
         let connect = tokio::select! {
-            c = tokio_tungstenite::connect_async(url.as_str()) => c,
+            c = tokio_tungstenite::connect_async(target.as_str()) => c,
             _ = &mut stop => return,
         };
         if let Ok((mut ws, _)) = connect {
@@ -291,8 +292,9 @@ pub async fn run_channel(url: String, topic: String, ack: bool, mut out: Option<
                 }
             }
             fail_all(&mut pending, NOT_CONNECTED);
+        } else {
+            crate::relay::ws_failed(&url);
         }
-        // 退避中：要送的一律馬上回失敗；送出端全丟掉或 stop 就結束
         let sleep = tokio::time::sleep(Duration::from_millis(backoff));
         tokio::pin!(sleep);
         loop {

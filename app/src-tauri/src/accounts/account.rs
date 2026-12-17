@@ -38,9 +38,9 @@ impl From<CallErr> for String {
     }
 }
 
-/// 呼叫帳號動作（POST）。token＝登入存取憑證；node_key 只有 node_claim 與手機的 node_setup_request 才帶（x-relay-key）。
 pub async fn call(client: &reqwest::Client, relay_url: &str, token: &str, action: &str, node_key: Option<&str>, body: Value) -> Result<Value, CallErr> {
     let net = |t: &str| CallErr { code: String::new(), text: t.to_string() };
+    let relay_url = crate::relay::entry_current(relay_url);
     let mut rb = client
         .post(format!("{relay_url}?action={action}"))
         .timeout(std::time::Duration::from_secs(30))
@@ -49,9 +49,13 @@ pub async fn call(client: &reqwest::Client, relay_url: &str, token: &str, action
     if let Some(k) = node_key {
         rb = rb.header("x-relay-key", k);
     }
-    let r = rb.send().await.map_err(|_| net("連不上後台，請檢查網路"))?;
+    let r = rb.send().await.map_err(|_| {
+        crate::relay::entry_failed(&relay_url, None, "");
+        net("連不上後台，請檢查網路")
+    })?;
     let status = r.status();
     let text = r.text().await.map_err(|_| net("讀不到後台的回應"))?;
+    crate::relay::entry_failed(&relay_url, Some(status.as_u16()), &text);
     let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
     if status.is_success() {
         return Ok(v);
@@ -246,25 +250,26 @@ pub fn node_in_list(nodes: &Value, node: &str) -> bool {
 pub(crate) struct Ctx {
     pub(crate) client: reqwest::Client,
     pub(crate) relay_url: String,
-    pub(crate) auth_base: String,
     pub(crate) anon: String,
+}
+
+impl Ctx {
+    pub(crate) fn auth_base(&self) -> String {
+        auth::auth_base_from(&crate::relay::entry_current(&self.relay_url))
+    }
 }
 
 pub(crate) fn ctx() -> Result<Ctx, String> {
     let relay_url = identity::base_url(crate::envc::get("ASN_RELAY_URL"));
     let anon = identity::read_anon(&identity::relay_home(), crate::envc::get("ASN_RELAY_ANON_KEY"), &relay_url).ok_or("找不到後台的公開金鑰（anon），沒辦法登入")?;
-    Ok(Ctx { client: reqwest::Client::new(), auth_base: auth::auth_base_from(&relay_url), relay_url, anon })
+    Ok(Ctx { client: reqwest::Client::new(), relay_url, anon })
 }
 
-/// 本人簽章用的登入憑證，失敗回原因（沒登入、換憑證失敗、登入已失效、讀檔失敗、找不到公開金鑰）。
-/// 憑證只在 Rust 端，不交給前端、不寫 log。
 pub async fn signing_token_checked(auth: &AuthState) -> Result<String, crate::auth_notice::SigningFail> {
     let c = ctx().map_err(|_| crate::auth_notice::SigningFail::NoConfig)?;
-    crate::auth_notice::token_or_fail(auth, &c.client, &c.auth_base, &c.anon, std::time::Duration::from_secs(4)).await
+    crate::auth_notice::token_or_fail(auth, &c.client, &c.auth_base(), &c.anon, std::time::Duration::from_secs(4)).await
 }
 
-/// 本人簽章用的登入憑證（盡力而為）：拿不到就回 None，呼叫端照舊寄信（不帶憑證＝一般信），絕不因此擋寄送。
-/// 拿不到的原因寫一行記錄（只有原因代碼，有節流），要把原因交給畫面的呼叫端改用 `signing_token_checked`（#1764）
 pub async fn signing_token(auth: &AuthState) -> Option<String> {
     match signing_token_checked(auth).await {
         Ok(t) => Some(t),
@@ -286,10 +291,9 @@ pub fn auth_status(auth: State<'_, AuthState>) -> AuthStatus {
 #[tauri::command]
 pub async fn auth_login(app: State<'_, App>, auth: State<'_, AuthState>, handle: AppHandle, provider: String) -> Result<AuthStatus, String> {
     let c = ctx()?;
-    let st = auth.login(&c.client, &c.auth_base, &c.anon, &provider, |u| crate::open_in_browser(&handle, u)).await?;
-    set_login_skipped(&app.data_dir, false)?;   // 登入了就不再是「暫時不登入」
-    crate::clear_attach_cache(&handle);   // 換人登入看不到上一個帳號的附件快取（#1493）
-    // 記住這次的登入方式與帳號頭像（下載失敗不擋登入；檔案裡沒有任何權杖）
+    let st = auth.login(&c.client, &c.auth_base(), &c.anon, &provider, |u| crate::open_in_browser(&handle, u)).await?;
+    set_login_skipped(&app.data_dir, false)?;
+    crate::clear_attach_cache(&handle);
     let avatar = match auth.session_avatar_url() {
         Some(u) => crate::lastlogin::fetch_avatar(&c.client, &u).await,
         None => None,
@@ -320,7 +324,7 @@ pub fn notice_items_of(v: &Value) -> Result<Value, String> {
 
 async fn notice_prefs(auth: &AuthState, body: Value) -> Result<Value, String> {
     let c = ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     let v = call(&c.client, &c.relay_url, &token, "account_notice_prefs", None, body).await.map_err(notice_fail_of)?;
     notice_items_of(&v)
 }
@@ -342,8 +346,8 @@ pub fn auth_cancel(auth: State<'_, AuthState>) {
 #[tauri::command]
 pub async fn auth_logout(app: State<'_, App>, auth: State<'_, AuthState>, handle: AppHandle, stop: Option<bool>) -> Result<(), String> {
     if let Ok(c) = ctx() {
-        if let Ok(t) = auth.access_token(&c.client, &c.auth_base, &c.anon).await {
-            let _ = c.client.post(format!("{}/auth/v1/logout?scope=local", c.auth_base)).header("apikey", &c.anon).bearer_auth(t).timeout(std::time::Duration::from_secs(5)).send().await;
+        if let Ok(t) = auth.access_token(&c.client, &c.auth_base(), &c.anon).await {
+            let _ = c.client.post(format!("{}/auth/v1/logout?scope=local", c.auth_base())).header("apikey", &c.anon).bearer_auth(t).timeout(std::time::Duration::from_secs(5)).send().await;
         }
     }
     auth.sign_out()?;
@@ -407,7 +411,7 @@ pub fn auth_skip_login(app: State<'_, App>) -> Result<(), String> {
 #[tauri::command]
 pub async fn auth_account_info(app: State<'_, App>, auth: State<'_, AuthState>) -> Result<AccountInfo, String> {
     let c = ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     let v = call(&c.client, &c.relay_url, &token, "account_bootstrap", None, json!({})).await?;
     let nodes = v.get("nodes").cloned().unwrap_or(Value::Null);
     Ok(AccountInfo {
@@ -439,7 +443,7 @@ pub fn clean_account_name(raw: &str) -> Result<String, String> {
 pub async fn auth_account_name_set(auth: State<'_, AuthState>, name: String) -> Result<String, String> {
     let name = clean_account_name(&name)?;
     let c = ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     let v = call(&c.client, &c.relay_url, &token, "account_name", None, json!({ "name": name })).await?;
     Ok(v.get("name").and_then(Value::as_str).map(String::from).unwrap_or(name))
 }
@@ -453,7 +457,7 @@ pub fn other_account_auto_of(v: &Value) -> Result<bool, String> {
 #[tauri::command]
 pub async fn auth_other_account_auto_get(auth: State<'_, AuthState>) -> Result<bool, String> {
     let c = ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     let v = call(&c.client, &c.relay_url, &token, "account_settings", None, json!({})).await?;
     let on = other_account_auto_of(&v)?;
     #[cfg(desktop)]
@@ -465,7 +469,7 @@ pub async fn auth_other_account_auto_get(auth: State<'_, AuthState>) -> Result<b
 #[tauri::command]
 pub async fn auth_other_account_auto_set(auth: State<'_, AuthState>, on: bool) -> Result<bool, String> {
     let c = ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     let v = call(&c.client, &c.relay_url, &token, "account_settings", None, json!({ "other_account_auto": on })).await?;
     if other_account_auto_of(&v)? != on {
         return Err("這項設定沒有存成，請稍後再試".into());
@@ -498,10 +502,9 @@ pub fn clean_device_prefs(v: &Value) -> Result<Value, String> {
     Ok(json!({ "order": keys(v.get("order"))?, "shown": keys(v.get("shown"))?, "removed": keys(v.get("removed"))?, "rev": rev }))
 }
 
-/// 讀帳號層的設定（後台 `action` 動作，要本人登入憑證）→ { <key>: 後台那份 }；後台沒設過回 null
 async fn account_setting_get(auth: &AuthState, action: &str, key: &str) -> Result<Value, String> {
     let c = ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     let v = call(&c.client, &c.relay_url, &token, action, None, json!({})).await?;
     Ok(json!({ key: v.get(key).cloned().unwrap_or(Value::Null) }))
 }
@@ -517,7 +520,7 @@ pub async fn auth_device_prefs_get(auth: State<'_, AuthState>) -> Result<Value, 
 pub async fn auth_device_prefs_set(auth: State<'_, AuthState>, prefs: Value) -> Result<Value, String> {
     let prefs = clean_device_prefs(&prefs)?;
     let c = ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     let v = call(&c.client, &c.relay_url, &token, "account_device_prefs", None, json!({ "prefs": prefs })).await?;
     Ok(json!({ "prefs": v.get("prefs").cloned().unwrap_or(Value::Null), "stale": v.get("stale").and_then(Value::as_bool).unwrap_or(false) }))
 }
@@ -557,7 +560,7 @@ pub async fn auth_chat_pins_get(auth: State<'_, AuthState>) -> Result<Value, Str
 pub async fn auth_chat_pins_set(auth: State<'_, AuthState>, pins: Value) -> Result<Value, String> {
     let pins = clean_chat_pins(&pins)?;
     let c = ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     match call(&c.client, &c.relay_url, &token, "account_chat_pins", None, json!({ "pins": pins })).await {
         Ok(v) => Ok(json!({ "pins": v.get("pins").cloned().unwrap_or(Value::Null), "stale": v.get("stale").and_then(Value::as_bool).unwrap_or(false), "rate_limited": false })),
         Err(e) if e.code == "rate_limited" => Ok(json!({ "pins": Value::Null, "stale": false, "rate_limited": true })),
@@ -565,13 +568,9 @@ pub async fn auth_chat_pins_set(auth: State<'_, AuthState>, pins: Value) -> Resu
     }
 }
 
-/// 登入後自動處理金鑰（使用者不用按任何鈕）：
-/// - 這台已有節點金鑰 → node_claim 綁到帳號；失敗（含舊租戶還沒被認領）都不擋使用，回 pending，下次啟動再試
-/// - 沒有節點金鑰 → node_create 建新節點、存好金鑰（呼叫端稍後重新啟動）
-/// 金鑰從本機檔案讀，只放在送出的標頭裡；新金鑰只經過這裡一次。
 pub async fn bind_this(app: &App, auth: &AuthState) -> Result<BindOutcome, String> {
     let c = ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     if app.relay.is_some() {
         let id = match identity::resolve() {
             Ok(i) => i,
@@ -600,7 +599,7 @@ pub async fn update_remote_request(app: State<'_, App>, auth: State<'_, AuthStat
         return Err("--shot 模式不更新".into());
     }
     let c = ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     Ok(call(&c.client, &c.relay_url, &token, "node_update_request", None, json!({ "node": node })).await?)
 }
 
@@ -610,7 +609,7 @@ async fn remote_status(app: &App, auth: &AuthState, rpc: &str) -> Result<Value, 
         return Ok(json!({ "nodes": [] }));
     }
     let c = ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     Ok(call(&c.client, &c.relay_url, &token, rpc, None, json!({})).await?)
 }
 
@@ -653,8 +652,7 @@ pub async fn setup_remote_request(app: State<'_, App>, auth: State<'_, AuthState
     }
     let body = setup_request_body(&node, mode.as_deref())?;
     let c = ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
-    // #1593：帶上這支手機自己的節點金鑰，後台才認得是哪支手機要登入，登入網址只送回給它；還沒有金鑰就照舊不帶
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     let node_key = identity::resolve().ok().map(|i| i.key).filter(|k| !k.trim().is_empty());
     call(&c.client, &c.relay_url, &token, "node_setup_request", node_key.as_deref(), body).await.map_err(|e| if e.code.is_empty() { e.text } else { format!("setup:{}", e.code) })
 }
@@ -702,7 +700,7 @@ pub async fn setup_device_request(app: State<'_, App>, auth: State<'_, AuthState
     let key = crate::device_id::live::key_async(&app.data_dir).await?;
     if vendor == crate::device_relay::PAIRED_VENDOR {
         let c = ctx()?;
-        let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+        let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
         let out = claude_auth::send_request(&c.client, &c.relay_url, &token, &known, &key, &node, &app.node, pair_code.as_deref(), now).await?;
         #[cfg(desktop)]
         if out.get("rid").is_some() {
@@ -712,7 +710,7 @@ pub async fn setup_device_request(app: State<'_, App>, auth: State<'_, AuthState
     }
     let (pending, payload, sig) = crate::device_relay::new_request(&key, &node, &app.node, &vendor, now).map_err(str::to_string)?;
     let c = ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     let body = json!({ "node": node, "kind": vendor, "payload": payload, "sig": sig, "p_node": app.node });
     let v = call(&c.client, &c.relay_url, &token, "node_setup_request", None, body).await.map_err(|e| if e.code.is_empty() { e.text } else { format!("setup:{}", e.code) })?;
     if v.get("already").and_then(Value::as_bool) == Some(true) {
@@ -741,7 +739,7 @@ pub async fn setup_device_fetch(app: State<'_, App>, auth: State<'_, AuthState>,
         return Ok(json!({ "state": "gone" }));
     }
     let c = ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     let v = call(&c.client, &c.relay_url, &token, "node_setup_code_fetch", None, json!({ "rid": rid })).await.map_err(|e| if e.code.is_empty() { e.text } else { format!("setup:{}", e.code) })?;
     let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let state = s("state");
