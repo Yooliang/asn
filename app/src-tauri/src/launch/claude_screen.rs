@@ -36,7 +36,6 @@ pub struct ClaudeScreen {
     pub options: Vec<ClaudeOption>,
     /// 目前游標所在的選項（從 0 算）；沒有選單是 0
     pub cursor: usize,
-    /// 「允許這一次」對應的選項編號。只有條件全符合才有值
     pub allow_once: Option<u32>,
     pub deny: Option<u32>,
     pub pickable: bool,

@@ -135,7 +135,6 @@ pub struct FullOption {
     pub kind: OptionKind,
 }
 
-/// 選項的字上限（和後台相同）
 pub(super) const FULL_LABEL_MAX: usize = 200;
 
 pub fn phone_options_full(screen: &ClaudeScreen) -> Vec<FullOption> {
