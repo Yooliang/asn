@@ -34,21 +34,18 @@ test('_3183_窄版通知頁_看著就整個標已讀並補讀帳號列表_寬版
   await r.nextTick()
   assert.deepEqual(r.calls, { read: 1, roster: 1 })
   assert.equal(r.api.chat.value.id, NOTICE_ID)
-  assert.deepEqual(r.api.gos.value.map(g => [g.title, g.go.node]), [['Claude 登入失效', 'Q']], '去處列和手機同一套規則')
+  assert.deepEqual(r.api.log.value.map(m => [m.text.split('\n')[0], m.go?.node]), [['Claude 登入失效', 'Q']], '去處鈕跟著那一則走，和手機同一套規則')
   assert.equal(r.api.pane.active, false)
   assert.equal(r.api.pane.enterSends, undefined)
   r.done()
 })
 
-test('_3183_通知頁元件_去處鈕與本機通知的事件原樣往外發_沒有通知時寫還沒有通知', async () => {
+test('_3183_通知頁元件_沒有通知時寫還沒有通知', async () => {
   const { AsnNoticePage } = await import('../../ui/parts/notice-page.mjs')
-  const gos = [{ key: 'n1', title: '<b>登入失效</b>', go: { page: 'acct', label: '查看' } }]
-  const m = mountComponent(AsnNoticePage, V => V.reactive({ gos }))
+  const m = mountComponent(AsnNoticePage, {})
   assert.equal(m.find('.m-chathead .m-title').textContent, '通知')
   assert.equal(m.find('.empty-list').textContent, '還沒有通知。')
-  assertNoEl(m, '.m-notice-go b')
-  await m.trigger(m.find('.m-notice-go button'), 'click')
-  assert.deepEqual(m.emitted('go').map(a => a[0]), [gos[0].go])
+  assertNoEl(m, '.m-notice-go')
   m.unmount()
 })
 

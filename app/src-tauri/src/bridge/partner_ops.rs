@@ -661,6 +661,9 @@ mod typed_name;
 use self::typed_name::NameScope;
 pub(crate) use self::handoff_ask::{ask_handoff_text, AskFacts, Notifier};
 mod window_find;
+mod takeover;
+#[cfg(feature = "gui")]
+pub(crate) use self::takeover::{takeover, TakeoverReq};
 mod engine_ops;
 mod dispatch;
 mod mod_ops;
