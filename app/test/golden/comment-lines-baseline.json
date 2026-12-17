@@ -718,7 +718,7 @@
     "app/src-tauri/src/relay/partner_op_contract_tests.rs": 7,
     "app/src-tauri/src/relay/presence_loop.rs": 12,
     "app/src-tauri/src/relay/signed_calls.rs": 27,
-    "app/src-tauri/src/relay/tests.rs": 46,
+    "app/src-tauri/src/relay/tests.rs": 45,
     "app/src-tauri/src/relay/usage_since_tests.rs": 1,
     "app/src-tauri/src/rt.rs": 13,
     "app/src-tauri/src/rt/bounded_tests.rs": 5,
