@@ -35,6 +35,8 @@ done
 
 export const parentOf = stat => Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1])
 
+export const sessionOf = stat => Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[3])
+
 const exeOf = pid => {
   try { return fs.readlinkSync(`/proc/${pid}/exe`).replace(/ \(deleted\)$/, '') } catch { return '' }
 }
@@ -186,12 +188,16 @@ async function main() {
     return fs.statSync(file).size > before
   }
 
+  const sidOf = pid => sessionOf(fs.readFileSync(`/proc/${pid}/stat`, 'utf8'))
+
   const muxOf = pid => {
     const chain = ancestry(pid)
     log(`假 claude 的父程序鏈：\n${chain.map(p => `  ${p.pid} ${p.exe || '（讀不到執行檔）'}`).join('\n')}`)
     const mux = chain.find(p => path.basename(p.exe) === 'wezterm-mux-server')
     assert.ok(mux, '夥伴沒有掛在 wezterm-mux-server 底下')
-    assert.ok(!chain.some(p => p.exe === app), '夥伴還掛在 ASN 本身底下')
+    const host = chain.find(p => p.exe === app)
+    if (host) assert.notEqual(sidOf(mux.pid), sidOf(host.pid), '終端服務跟 ASN 同一個工作階段，會被一起收掉')
+    assert.equal(sidOf(mux.pid), mux.pid, '終端服務沒有自己的工作階段')
     return mux.pid
   }
 

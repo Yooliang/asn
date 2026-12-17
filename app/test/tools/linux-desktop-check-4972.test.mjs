@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { ancestry, fakeClaudeScript, parentOf } from '../../../build/linux-desktop-check.mjs'
+import { ancestry, fakeClaudeScript, parentOf, sessionOf } from '../../../build/linux-desktop-check.mjs'
 
 test('父程序鏈照 /proc 的 stat 往上走，名字裡有括號和空白也不會認錯', () => {
   assert.equal(parentOf('42 (a ) b) S 7 42 42 0'), 7)
@@ -28,4 +28,11 @@ test('開夥伴之前先照使用者的走法把工作資料夾加進允許清�
   const add = src.indexOf("invoke('launch_prefs_set'"), launch = src.indexOf("invoke('partner_launch_local'")
   assert.ok(add > 0 && add < launch)
   assert.match(src, /cwdAllow: \[\.\.\.\(prefs\?\.cwdAllow \?\? \[\]\), work\]/)
+})
+
+test('終端服務是 ASN 的子程序沒關係，要看的是它有自己的工作階段', () => {
+  assert.equal(sessionOf('42 (a ) b) S 7 40 39 0'), 39)
+  const src = fs.readFileSync(new URL('../../../build/linux-desktop-check.mjs', import.meta.url), 'utf8')
+  assert.match(src, /assert\.equal\(sidOf\(mux\.pid\), mux\.pid/)
+  assert.doesNotMatch(src, /夥伴還掛在 ASN 本身底下/)
 })
