@@ -4762,8 +4762,7 @@ mod mux_mode {
         assert!(body.contains("record_notice("), "背景工作要經過共用的記錄函式");
         let record = src.split("fn record_notice(").nth(1).unwrap().split("\n}\n").next().unwrap();
         assert!(record.contains("notice_for(&DisplayName::new(name), code)"), "提醒清單要經過 notice_for");
-        assert!(!body.contains("PartnerNotice { name: name.clone(), code }") && !record.contains("PartnerNotice { name: name.clone(), code }"), "不能繞過 notice_for 直接放進提醒清單");
-        assert!(record.contains("attention_log_line(&DisplayName::new(name))"), "認不得的選單要寫進 ui.log");
+        assert!(!body.contains("PartnerNotice { name: name.clone(), code }") && !record.contains("PartnerNotice { name: name.clone(), code }") && record.contains("attention_log_line(&DisplayName::new(name))"), "不能繞過 notice_for 直接放進提醒清單，認不得的選單要寫進 ui.log");
     }
 
     #[test]
