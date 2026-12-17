@@ -1,7 +1,7 @@
 import { createDeskAsk } from '../../lib/notice/desk-ask.mjs'
 import { rowAskPicker } from '../../lib/notice/desk-ask-api.mjs'
 import { permAskApi } from '../../lib/core/tauri.mjs'
-import { deskAskApi } from './ops-transport.mjs'
+import { deskAskApi, opDialogApi } from './ops-transport.mjs'
 import { windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 
@@ -19,7 +19,7 @@ export function useDeskAsk({ view, ui, friends, pendingRows, selfNode, signedIn,
   const local = { offer: deskAskApi?.partnerAskOffer ?? (async () => null), choose: deskAskApi?.partnerAskChoose ?? (async () => null) }
   const ask = createDeskAsk({
     friend: viewing, friends: () => friends.value, selfNode: () => selfNode, signedIn, screen, say, hub, hands: true, entry: { shownId, open },
-    pane: () => panes[ui.active] ?? null, local, remote: permAskApi,
+    pane: () => panes[ui.active] ?? null, local, remote: permAskApi, ops: opDialogApi,
   })
   let rowAsk = null
   const picker = rowAskPicker({ rows, selfNode: () => selfNode, viewingId: () => viewing()?.id ?? '', boxOn: () => rowAsk?.boxOn() ?? '', remote: permAskApi })

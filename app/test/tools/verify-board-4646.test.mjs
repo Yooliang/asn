@@ -89,15 +89,17 @@ test('#4646 真路徑：fetchIssues 用 api 分頁讀等驗收單與留言，查
       { number: 402, state: 'open', labels: [{ name: '狀態-等驗收' }], pull_request: {} },
     ])
     if (/\/issues\/401\/comments/.test(path)) return JSON.stringify([assign('布丁', '2026-12-16T11:00:00Z')])
+    if (/\/issues\/401\/events/.test(path)) return '[]'
     throw new Error(`沒預期的呼叫：${args.join(' ')}`)
   }
   const text = formatVerifyColumn(verifyRows(fetchIssues(run), NOW))
   assert.match(text, /\| 布丁 \| #401（剩 5 小時） \|/)
   assert.doesNotMatch(text, /#402/)
-  assert.equal(calls.length, 2)
+  assert.equal(calls.length, 3)
   assert.equal(calls[0][0], 'api')
   assert.match(calls[0][1], /^repos\/\{owner\}\/\{repo\}\/issues\?state=open&labels=%E7%8B%80%E6%85%8B-%E7%AD%89%E9%A9%97%E6%94%B6&per_page=100&page=1$/)
   assert.equal(calls[1][1], 'repos/{owner}/{repo}/issues/401/comments?per_page=100&page=1')
+  assert.equal(calls[2][1], 'repos/{owner}/{repo}/issues/401/events?per_page=100&page=1')
 })
 
 test('#4646 留言超過 100 則翻頁讀完：最新指定在第二頁也判得到', () => {
@@ -121,6 +123,7 @@ test('#4646 等驗收單超過 100 張翻頁讀完：第 101 張也進欄，不�
     if (/\/issues\?.*page=1$/.test(args[1])) return JSON.stringify(page1)
     if (/\/issues\?.*page=2$/.test(args[1])) return JSON.stringify([{ number: 2001, state: 'open', labels: [{ name: '狀態-等驗收' }, { name: '驗收-布丁' }] }])
     if (/\/comments/.test(args[1])) return JSON.stringify(args[1].includes('/2001/') ? [assign('布丁', '2026-12-16T11:00:00Z')] : [])
+    if (/\/events/.test(args[1])) return '[]'
     throw new Error(`沒預期的呼叫：${args.join(' ')}`)
   }
   const text = formatVerifyColumn(verifyRows(fetchIssues(run), NOW))
@@ -135,4 +138,72 @@ test('#4646 翻頁翻滿上限就報錯不產出：等驗收單與留言都一�
     ? JSON.stringify([{ number: 801, state: 'open', labels: [{ name: '狀態-等驗收' }] }])
     : fullComments
   assert.throws(() => fetchIssues(run), /#801 的留言超過 5000 筆/)
+})
+
+test('#4646 認法跟指定驗收人那邊同一份：待修、等遇到再驗不進欄，即使留著舊指定', () => {
+  const rows = verifyRows([
+    issue(1101, ['狀態-等驗收', '狀態-待修', '驗收-皮皮'], [assign('皮皮', '2026-12-16T11:00:00Z')]),
+    issue(1102, ['狀態-等驗收', '等遇到再驗'], [assign('布丁', '2026-12-15T00:00:00Z')]),
+  ], NOW)
+  assert.deepEqual(rows, [])
+})
+
+test('#4646 合進主線後指定歸零：舊指定的時間不再拿來算逾時', () => {
+  const rows = verifyRows([
+    issue(1201, ['狀態-等驗收', '驗收-皮皮'], [
+      assign('皮皮', '2026-12-16T05:00:00Z'),
+      { body: '【自動】#1300 已合進主線（提交 abcdef12），這張單改掛「狀態-等驗收」。', created_at: '2026-12-16T11:00:00Z' },
+    ]),
+  ], NOW)
+  assert.equal(formatVerifyColumn(rows).split('\n')[2], '| 皮皮 | #1201（指定時間不明） |')
+})
+
+test('#4646 驗收人已回結果就不算正在驗（#4789 的真實留言順序）', () => {
+  const rows = verifyRows([
+    issue(4789, ['bug', '狀態-等驗收', '領取-雪'], [
+      { body: '【自動】#4796 已合進主線（提交 ab3327f7），這張單改掛「狀態-等驗收」。', created_at: '2026-12-16T23:34:58Z' },
+      assign('米粒', '2026-12-16T23:35:00Z'),
+      { body: '驗收員：指定驗收人由「米粒」（目前離線）改為「雯」，請在 6 小時內留言。', created_at: '2026-12-17T00:19:25Z' },
+      { body: '【自動】指定驗收人：雯，照單上人工掛的「驗收-雯」標籤接手驗收，不推翻人工標籤。', created_at: '2026-12-17T00:21:49Z' },
+      { body: '雯：結果：沒過\n剩：無\n看了什麼：主線 447d49dc1 上 #4796 的改動。', created_at: '2026-12-17T00:24:09Z' },
+      { body: '（asn真）第 4 點由 #4820 修好，已在主線。待修改回等驗收，請照原驗收人重驗第 4 點。', created_at: '2026-12-17T02:16:43Z' },
+    ]),
+  ], Date.parse('2026-12-17T03:30:00Z'))
+  assert.deepEqual(rows, [])
+})
+
+test('#4646 分頁讀到同一張單兩次：照後讀到的那筆（標籤較新），留言只讀一次', () => {
+  const page1 = [
+    { number: 901, state: 'open', labels: [{ name: '狀態-等驗收' }, { name: '驗收-布丁' }] },
+    ...Array.from({ length: 99 }, (_, i) => ({ number: 5000 + i, state: 'open', labels: [{ name: '狀態-等驗收' }] })),
+  ]
+  const calls = []
+  const run = args => {
+    calls.push(args[1])
+    if (/\/issues\?.*page=1$/.test(args[1])) return JSON.stringify(page1)
+    if (/\/issues\?.*page=2$/.test(args[1])) return JSON.stringify([{ number: 901, state: 'open', labels: [{ name: '狀態-等驗收' }, { name: '狀態-待修' }, { name: '驗收-布丁' }] }])
+    if (/\/comments/.test(args[1])) return JSON.stringify(args[1].includes('/901/') ? [assign('布丁', '2026-12-16T11:00:00Z')] : [])
+    if (/\/events/.test(args[1])) return '[]'
+    throw new Error(`沒預期的呼叫：${args.join(' ')}`)
+  }
+  const issues = fetchIssues(run)
+  assert.equal(issues.filter(i => i.number === 901).length, 1)
+  assert.deepEqual(issues.find(i => i.number === 901).labels.map(l => l.name), ['狀態-等驗收', '狀態-待修', '驗收-布丁'], '要留第二頁那筆')
+  assert.doesNotMatch(formatVerifyColumn(verifyRows(issues, NOW)), /#901/)
+  assert.equal(calls.filter(p => p.includes('/issues/901/comments')).length, 1)
+})
+
+test('#4646 名字裡有 | 不打壞表格：輸出才跳脫，標籤與指定留言照原名對得上', () => {
+  const rows = verifyRows([issue(1401, ['狀態-等驗收', '驗收-a|b'], [assign('a|b', '2026-12-16T11:00:00Z')])], NOW)
+  const line = formatVerifyColumn(rows).split('\n')[2]
+  assert.equal(line, '| a\\|b | #1401（剩 5 小時） |')
+  assert.equal(line.split(/(?<!\\)\|/).slice(1, -1).length, 2)
+  const tail = formatVerifyColumn(verifyRows([issue(1402, ['狀態-等驗收', '驗收-c\\'], [assign('c\\', '2026-12-16T11:00:00Z')])], NOW)).split('\n')[2]
+  assert.equal(tail, '| c\\\\ | #1402（剩 5 小時） |')
+})
+
+test('#4646 認指定的規則只有一份：verify-board 不另寫指定留言格式、驗收標籤前綴與 6 小時', () => {
+  const src = read('.github/scripts/verify-board.mjs')
+  assert.match(src, /import \{[^}]*\bverifyState\b[^}]*\} from '\.\/issue-status\.mjs'/)
+  assert.doesNotMatch(src, /指定驗收人：|['"`]驗收-|VERIFY_HOURS|21600000|21_600_000|3600_000|60 \* 60/)
 })

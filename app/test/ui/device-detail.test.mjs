@@ -119,7 +119,7 @@ test('改名（電腦）：改名 → 輸入框（v-model）→ 不合規則的�
   } finally { m.unmount() }
 })
 test('改名（電腦）：名字太長要顯示提示並不能儲存；後台回的改名錯誤顯示在身份卡', async () => {
-  const m = mountDesk({ known: KNOWN([], { renameError: '改名沒成功' }) }, { dev: 'W' })
+  const m = mountDesk({ renameError: '改名沒成功', renameNode: 'W' }, { dev: 'W' })
   try {
     await settle(m)
     assert.equal(m.find('.set-card small.pair-warn[role="alert"]').textContent.trim(), '改名沒成功')
@@ -130,7 +130,7 @@ test('改名（電腦）：名字太長要顯示提示並不能儲存；後台�
   } finally { m.unmount() }
 })
 test('改名（手機）：m.html 的標籤把開始、儲存、取消接到 devRenameStart／devRenameSave／devRenameCancel；輸入框綁 dn.text；提示與失敗各顯示', async () => {
-  const m = mountNarrow({ known: KNOWN([peer('W')], { renameError: '沒成功' }) })
+  const m = mountNarrow({ renameError: '沒成功', renameNode: 'W' })
   try {
     await settle(m)
     assertNoEl(m, 'form.m-known-edit')
@@ -173,14 +173,14 @@ test('顯示回來與永久移除（電腦）：已隱藏才有「顯示回名�
     await settle(on)
     assert.ok(!on.findByText('顯示回名單'), '沒隱藏的沒有「顯示回名單」')
     assert.equal(on.findByText('永久移除').disabled, true, '在線不能移除')
-    assert.ok(on.find('small.dvid-why'), '變灰有說明')
+    assert.ok(on.find('p.asn-note'), '變灰有說明')
   } finally { on.unmount() }
   const m = mountDesk({}, { dev: 'G' })
   try {
     await settle(m)
     await m.trigger(m.findByText('顯示回名單'), 'click')
     assert.deepEqual(m.emitted('act'), [['device-show', 'G']])
-    assert.ok(!m.find('small.dvid-why'), '離線的可以移除，沒有說明')
+    assert.ok(!m.find('p.asn-note'), '離線的可以移除，沒有說明')
     await m.trigger(m.findByText('永久移除'), 'click'); await settle(m)
     assert.ok(m.find('.asn-confirm'), '按了出現確認')
     assert.ok(!m.findByText('顯示回名單') && !m.find('.dv-card-act button.st-danger'), '確認時收起其他動作')
@@ -356,7 +356,7 @@ test('換新電腦（電腦）：真的掛載 SettingsPanel，畫出 dv-replace 
     await settle(busy)
     assert.ok(busy.findAll('section.dv-replace input, section.dv-replace button').every(e => e.disabled), '處理中全部不能按')
     assert.ok(busy.findByText('處理中…'))
-    assert.equal(busy.find('p.dv-replace-note[role="status"]').textContent, '好了'); assert.equal(busy.find('p.dv-replace-err[role="alert"]').textContent, '沒成功')
+    assert.equal(busy.find('p.asn-status.k-ok').textContent, '好了'); assert.equal(busy.find('p.asn-status.k-fail').textContent, '沒成功')
   } finally { busy.unmount() }
 })
 test('換新電腦（手機）：m.html 的標籤把選誰、保留、取代接到 replacePick／replaceKeep／replaceDo；沒有卡片就什麼都不畫', async () => {
@@ -368,7 +368,7 @@ test('換新電腦（手機）：m.html 的標籤把選誰、保留、取代接�
     await m.trigger([...sec.querySelectorAll('input[type="radio"]')][1], 'change')
     await m.trigger(m.findByText('不是，兩台都留'), 'click'); await m.trigger(m.findByText('取代 舊機一'), 'click')
     assert.deepEqual(m.emitted('act'), [['replace-pick', { node: 'N1', old: 'O2' }], ['replace-keep', 'N1'], ['replace-do', { node: 'N1', old: 'O1' }]])
-    assert.ok(m.find('p.m-note.m-dv-replace-note[role="status"]') && m.find('p.m-err.m-dv-replace-err[role="alert"]'))
+    assert.ok(m.find('p.asn-status.k-ok') && m.find('p.asn-status.k-fail'))
     assert.ok(m.findByText('取代 舊機一').classList.contains('lv-primary'), '#2105 手機取代鈕走共用主要按鈕')
   } finally { m.unmount() }
   for (const layout of ['split', 'stack']) {

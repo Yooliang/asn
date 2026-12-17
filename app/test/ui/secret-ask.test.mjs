@@ -4,7 +4,6 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { normalizeList, nextToAsk, countdownText, secretError, errorText, loginLinkHost, POLL_MS, TEXT } from '../../ui/lib/notice/secret-ask.mjs'
 import { viewModel } from '../../ui/lib/notice/askpass-dialog.mjs'
-import { secretNav, normalizeNav } from '../../ui/lib/mobile/mobile.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -44,11 +43,6 @@ test('錯誤文字：後台代碼與 Rust 端的中文訊息都變成中文，�
 test('文案全中文（不夾英文單字）', () => {
   for (const v of Object.values(TEXT)) assert.doesNotMatch(v, /[A-Za-z]{3,}/, v)
   assert.equal(POLL_MS, 30000)
-})
-
-test('導覽：密碼面板是合法的 sheet，瀏覽記錄讀回來認得', () => {
-  assert.deepEqual(secretNav(), { tab: 'chats', sheet: 'secret', chat: true }, '蓋在點進去的那一則對話上')
-  assert.deepEqual(normalizeNav({ sheet: 'secret', tab: 'x' }), secretNav())
 })
 
 test('電腦確認窗：遠端請求顯示設備與核對碼；本機小幫手的請求不變', () => {

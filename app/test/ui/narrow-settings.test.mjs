@@ -76,7 +76,7 @@ test('內頁描述：電腦收電腦限定的三類，手機（phone=true）一�
     assert.equal(narrowNormalizePage({ kind: 'setting', cat }, PHONE), null, `${cat} 手機不收`)
     assert.equal(normalizePage({ kind: 'setting', cat }), null, `${cat} 手機現有的 normalizePage 也不收，我們沒有去改它`)
   }
-  const shared = [{ kind: 'setting', cat: 'me' }, { kind: 'setting', cat: 'notify' }, { kind: 'setting', cat: 'advanced:claude' }, { kind: 'setting', cat: 'me:avatar-style' }, guidePage('start'), guidePage(''), { kind: 'acct', node: '' }, { kind: 'launch', step: 2 }]
+  const shared = [{ kind: 'setting', cat: 'me' }, { kind: 'setting', cat: 'notify' }, { kind: 'setting', cat: 'advanced:claude' }, { kind: 'setting', cat: 'me:avatar-style' }, guidePage('start'), guidePage(''), { kind: 'acct', node: '' }]
   for (const page of shared) {
     assert.deepEqual(narrowNormalizePage(page, DESKTOP), normalizePage(page))
     assert.deepEqual(narrowNormalizePage(page, PHONE), normalizePage(page))

@@ -2,42 +2,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EDGE_PX, COMMIT_FRAC, pagerShift as shiftOf, swipeLock, swipeStartOk, swipeTarget as targetOf } from '../../ui/lib/core/swipe-pager.mjs'
-import { TABS, chatNav, TAB_LABEL, indicatorPos, tabIndex, tabNav, SWIPE_BLOCK_SELECTOR, ASN_BADGE, BACKFILL_MAX, LAST_WORDS_MAX, accountDisplayName, backfillQueue, lastWords, vendorBadgeHtml, PTR_LOADING_H, PTR_MAX, PTR_THRESHOLD, PULL_TEXT, pageNav, opsNav, urlsNav, pullHeight, pullPhase, pullRatio, shouldRefreshOnRelease } from '../../ui/lib/mobile/mobile.mjs'
-import { BANNER_MS, DEFAULT_PREFS, MSG_VIBRATE_MS, NUDGE_VIBRATE_MS, afterBind, androidBridge, initialNav, meNav, normalizeNav, normalizePrefs, notifyPlan, rosterGroups, savePhotoOnPhone } from '../../ui/lib/mobile/mobile.mjs'
+import { TABS, TAB_LABEL, indicatorPos, SWIPE_BLOCK_SELECTOR, ASN_BADGE, BACKFILL_MAX, LAST_WORDS_MAX, accountDisplayName, backfillQueue, lastWords, vendorBadgeHtml, PTR_LOADING_H, PTR_MAX, PTR_THRESHOLD, PULL_TEXT, pullHeight, pullPhase, pullRatio, shouldRefreshOnRelease } from '../../ui/lib/mobile/mobile.mjs'
+import { BANNER_MS, DEFAULT_PREFS, MSG_VIBRATE_MS, NUDGE_VIBRATE_MS, afterBind, androidBridge, normalizePrefs, notifyPlan, rosterGroups, savePhotoOnPhone } from '../../ui/lib/mobile/mobile.mjs'
 import { totalUnread } from '../../ui/lib/settings/prefs.mjs'
 import { groupHeading } from '../../ui/lib/roster/tabs.mjs'
-import { launchPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
 
 const F = (id, node, nick, status = 'online', extra = {}) => ({ id, node, agent: nick, nick, status, device: `設備${node}`, unread: 0, ...extra })
-
-test('開新夥伴三頁（內頁的三層）：step 只認 2、3，其他值都當第 1 頁；舊的 sheet=launch 記錄轉成內頁，壞 step 退回第 1 頁', () => {
-  assert.deepEqual(launchPage(2), { kind: 'launch', step: 2 })
-  assert.deepEqual(launchPage(3), { kind: 'launch', step: 3 })
-  for (const bad of [undefined, 0, 1, 4, '2', null, {}]) assert.deepEqual(launchPage(bad), { kind: 'launch', step: 1 }, String(bad))
-  assert.deepEqual(normalizeNav({ sheet: 'launch', tab: 'me', step: 2 }), pageNav(launchPage(2)))
-  assert.deepEqual(normalizeNav({ sheet: 'launch', step: 9 }), pageNav(launchPage()))
-  assert.deepEqual(normalizeNav({ sheet: 'ops', step: 2 }), opsNav(), '別的浮層不帶 step')
-})
-
-test('導覽：對話／夥伴／通知／設定四個分頁、「⋯」選單等浮層（開新夥伴是內頁）；瀏覽記錄裡的壞資料一律退回對話清單', () => {
-  assert.deepEqual(initialNav(), { tab: 'chats', sheet: '', chat: false }, '開 App 先看對話清單')
-  assert.deepEqual(meNav(), { tab: 'me', sheet: '', chat: false })
-  assert.deepEqual(opsNav(), { tab: 'chats', sheet: 'ops', chat: true }, '「⋯」選單蓋在點進去的那一則對話上')
-  assert.deepEqual(urlsNav(), { tab: 'chats', sheet: 'urls', chat: true }, '「多個連結」的網址清單抽屜（#2737）蓋在點進去的那一則對話上')
-  assert.deepEqual(chatNav(), { tab: 'chats', sheet: '', chat: true })
-  assert.deepEqual(normalizeNav({ sheet: 'launch', tab: 'me' }), pageNav(launchPage()))
-  assert.deepEqual(normalizeNav({ sheet: 'ops', tab: 'list' }), opsNav())
-  assert.deepEqual(normalizeNav({ sheet: 'urls', tab: 'list' }), urlsNav(), '瀏覽記錄裡讀回來的網址清單抽屜照樣認得')
-  assert.deepEqual(normalizeNav({ sheet: 'urls', step: 2, chat: false }), urlsNav(), '別的浮層不帶 step、也不管記錄裡的 chat')
-  assert.deepEqual(normalizeNav({ sheet: 'other' }), initialNav())
-  assert.deepEqual(normalizeNav({ tab: 'me' }), meNav())
-  assert.deepEqual(normalizeNav({ chat: 'A/x', tab: 'chats' }), tabNav('chats'), '更舊的對話層（chat 是對象 id）不還原：只留分頁')
-  assert.deepEqual(normalizeNav({ chat: true, tab: 'chats' }), chatNav(), '點進一則對話的記錄照樣還原')
-  assert.deepEqual(normalizeNav({ chat: true, tab: 'list' }), tabNav('list'), '只有對話分頁有 chat 這一層')
-  assert.deepEqual(normalizeNav({ tab: 'chats' }), tabNav('chats'))
-  assert.deepEqual(normalizeNav({ tab: 'notice' }), tabNav('notice'))
-  for (const bad of [null, undefined, 5, 'x', { tab: 'settings' }, { chat: 7 }, []]) assert.deepEqual(normalizeNav(bad), initialNav(), String(bad))
-})
 
 test('名單：依設備分組、本機那組在最前、組內線上在前；搜尋只留符合的；手機不依狀態或廠商分頁', () => {
   const fl = [F('B/a', 'B', '乙', 'offline'), F('B/b', 'B', '甲'), F('H/s', 'H', '小幫手'), F('H/t', 'H', '阿達', 'busy')]
@@ -181,7 +151,6 @@ test('廠商徽章：pi 只是執行殼，顯示背後模型的廠商；對不�
 
 test('大分頁：夥伴／對話／設定／通知四個固定（#1429），順序固定（和電腦版一樣），名稱純中文', () => {
   assert.deepEqual(TABS, ['list', 'chats', 'me', 'notice']); assert.deepEqual(TABS.map(t => TAB_LABEL[t]), ['夥伴', '對話', '設定', '通知'])
-  assert.deepEqual(TABS.map(tabIndex), [0, 1, 2, 3]); assert.equal(tabIndex('亂寫'), 0)
 })
 
 test('滑動手勢：邊緣不接手、水平要明顯大於垂直才算、斜的與上下捲動算垂直', () => {

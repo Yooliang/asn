@@ -1,22 +1,16 @@
 import { execFileSync } from 'node:child_process'
 import { isMainScript } from '../../build/lib/root.mjs'
-import { LABEL_VERIFY } from './issue-status.mjs'
+import { LABEL_FIX, LABEL_VERIFY, LABEL_WAIT_DEVICE, REASSIGN_AFTER_MS, VERIFIER_PREFIX, verifyState } from './issue-status.mjs'
 
-export const VERIFY_HOURS = 6
-const ASSIGN_RE = /^【自動】指定驗收人：([^，\s]+)，/
 const PAGE_SIZE = 100
 const MAX_PAGES = 50
 const labelNames = issue => (issue.labels ?? []).map(l => (typeof l === 'string' ? l : l.name))
 
 export function assignedOf(issue) {
-  const labelVerifiers = [...new Set(labelNames(issue).filter(n => n.startsWith('驗收-') && n.length > 3).map(n => n.slice(3)))]
-  let latest = null
-  for (const c of issue.comments ?? []) {
-    const verifier = String(c.body ?? '').trimStart().match(ASSIGN_RE)?.[1]
-    if (!verifier) continue
-    const at = Date.parse(c.created_at ?? c.createdAt ?? '')
-    if (!latest || (Number.isFinite(at) && at >= latest.at)) latest = { verifier, at: Number.isFinite(at) ? at : null }
-  }
+  const labelVerifiers = [...new Set(labelNames(issue).filter(n => n.startsWith(VERIFIER_PREFIX) && n.length > VERIFIER_PREFIX.length).map(n => n.slice(VERIFIER_PREFIX.length)))]
+  const { assigned, result } = verifyState(issue.comments ?? [], issue.labelEvents)
+  if (assigned && result && result.at >= assigned.at) return null
+  const latest = assigned ? { verifier: assigned.who, at: Number.isFinite(assigned.at) ? assigned.at : null } : null
   if (labelVerifiers.length > 1) {
     if (latest && labelVerifiers.includes(latest.verifier)) return { verifier: latest.verifier, at: latest.at }
     return { verifier: `不明（多個驗收標籤：${labelVerifiers.join('、')}）`, at: null }
@@ -29,7 +23,7 @@ export function assignedOf(issue) {
 
 export function remainingText(at, now) {
   if (at == null || !Number.isFinite(at)) return '指定時間不明'
-  const mins = Math.round((at + VERIFY_HOURS * 3600_000 - now) / 60_000)
+  const mins = Math.round((at + REASSIGN_AFTER_MS - now) / 60_000)
   if (mins === 0) return '已到期'
   const abs = Math.abs(mins)
   const span = abs >= 60 ? `${Math.floor(abs / 60)} 小時${abs % 60 ? ` ${abs % 60} 分` : ''}` : `${abs} 分`
@@ -40,7 +34,8 @@ export function verifyRows(issues, now = Date.now()) {
   const byVerifier = new Map()
   for (const issue of issues ?? []) {
     if (!issue || issue.pull_request || String(issue.state ?? '').toLowerCase() !== 'open') continue
-    if (!labelNames(issue).includes(LABEL_VERIFY)) continue
+    const labels = labelNames(issue)
+    if (!labels.includes(LABEL_VERIFY) || labels.includes(LABEL_FIX) || labels.includes(LABEL_WAIT_DEVICE)) continue
     const assigned = assignedOf(issue)
     if (!assigned) continue
     const row = byVerifier.get(assigned.verifier) ?? []
@@ -52,10 +47,12 @@ export function verifyRows(issues, now = Date.now()) {
     .map(([verifier, items]) => ({ verifier, items: items.sort((x, y) => x.number - y.number) }))
 }
 
+const cell = text => String(text).replace(/[\\|]/g, '\\$&')
+
 export function formatVerifyColumn(rows) {
   const lines = ['| 夥伴 | 正在驗 |', '| --- | --- |']
   if (!rows.length) lines.push('| （無） |  |')
-  for (const row of rows) lines.push(`| ${row.verifier} | ${row.items.map(i => `#${i.number}（${i.remaining}）`).join('、')} |`)
+  for (const row of rows) lines.push(`| ${cell(row.verifier)} | ${row.items.map(i => `#${i.number}（${i.remaining}）`).join('、')} |`)
   return lines.join('\n')
 }
 
@@ -76,8 +73,9 @@ export function fetchIssues(run) {
     page => `repos/{owner}/{repo}/issues?state=open&labels=${encodeURIComponent(LABEL_VERIFY)}&per_page=${PAGE_SIZE}&page=${page}`,
     '等驗收單',
   )
-  return listed
-    .filter(issue => !issue.pull_request)
+  const unique = new Map()
+  for (const issue of listed) if (!issue.pull_request) unique.set(issue.number, issue)
+  return [...unique.values()]
     .map(issue => ({
       ...issue,
       state: String(issue.state ?? '').toLowerCase(),
@@ -86,6 +84,11 @@ export function fetchIssues(run) {
         page => `repos/{owner}/{repo}/issues/${issue.number}/comments?per_page=${PAGE_SIZE}&page=${page}`,
         `#${issue.number} 的留言`,
       ),
+      labelEvents: fetchAllPages(
+        run,
+        page => `repos/{owner}/{repo}/issues/${issue.number}/events?per_page=${PAGE_SIZE}&page=${page}`,
+        `#${issue.number} 的標籤紀錄`,
+      ).filter(e => e?.event === 'labeled' || e?.event === 'unlabeled'),
     }))
 }
 

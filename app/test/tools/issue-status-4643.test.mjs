@@ -13,6 +13,7 @@ const fakeTool = issues => {
     ensureLabel: name => calls.push(['ensure-label', name]),
     pushedPrs: () => [],
     comments: () => [],
+    labelEvents: () => [],
     labelNames: () => [],
     openIssues: () => [],
   }

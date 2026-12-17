@@ -145,12 +145,13 @@ export function createSwitchTracker({ state, log = () => {}, sleep = ms => new P
   return { press, state }
 }
 
-/** 畫面用：這一列要顯示的句子（沒有就 null）。busy 通常不寫（鈕上已寫「切換中…」）；那台遲遲沒取走時例外，樣子同 waiting */
+export const SWITCH_RESULT_KINDS = Object.freeze({ ok: 'ok', fail: 'fail', waiting: 'empty' })
+export const switchResultKind = phase => SWITCH_RESULT_KINDS[phase] ?? 'empty'
 export const switchResultOf = (state, key) => {
   const r = state?.[key]
   if (!r || !r.text) return null
-  const out = { phase: r.phase === 'busy' || r.phase === 'cancelled' ? 'waiting' : r.phase, text: r.text }
+  const phase = r.phase === 'busy' || r.phase === 'cancelled' ? 'waiting' : r.phase
+  const out = { phase, kind: switchResultKind(phase), text: r.text }
   return r.phase === 'busy' && r.cancel ? { ...out, cancel: r.cancel } : out
 }
-/** 這一列是不是正在切換（鈕要寫「切換中…」） */
 export const switchBusyNode = (state, vendor, account, nodes) => nodes.find(n => state?.[switchRowKey(vendor, account, n)]?.phase === 'busy') ?? ''

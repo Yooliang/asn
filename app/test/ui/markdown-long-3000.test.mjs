@@ -55,6 +55,16 @@ test('#4162 後面沒有「)」的「[文字](」不再每個都試連結，顯�
   assert.ok(near.tries > 0)
 })
 
+test('#3964「]」在近處但後面不是「(」時不再每個「[」都試連結，顯示照舊', () => {
+  const src = `${'[a '.repeat(1000)}] ) `.repeat(19)
+  const got = linkTries(() => renderMarkdown(src))
+  assert.equal(got.html, `<p>${src.trimEnd()}</p>`)
+  assert.equal(got.tries, 0)
+  assert.equal(renderMarkdown('[甲\\]乙](https://a.tw)'), '<p><a href="https://a.tw" rel="noopener noreferrer nofollow">甲]乙</a></p>')
+  assert.equal(renderMarkdown('[甲\\\\](https://a.tw)'), '<p><a href="https://a.tw" rel="noopener noreferrer nofollow">甲\\</a></p>')
+  assert.match(renderMarkdown('[a ] ) [甲](https://a.tw)'), /<a href="https:\/\/a\.tw"/)
+})
+
 const table = (cols, rows) => `${'a|'.repeat(cols)}\n${'-|'.repeat(cols)}\n${'|\n'.repeat(rows)}`
 
 test('表格格數太多就整則原樣顯示；上限內照樣是表格，前一則超過不影響下一則', () => {

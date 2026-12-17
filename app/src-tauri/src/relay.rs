@@ -139,6 +139,8 @@ mod usage_since_tests;
 mod offline_3201_tests;
 #[cfg(test)]
 mod group_rename_tests;
+#[cfg(test)]
+mod closed_port_3031_tests;
 
 pub type CapsSource = std::sync::Arc<dyn Fn() -> Option<Value> + Send + Sync>;
 
