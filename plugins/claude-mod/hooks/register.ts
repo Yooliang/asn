@@ -24,8 +24,8 @@ function outboxIo($: any, cfg: SendConfig): OutboxIo {
 
 export const register: Register = (on, options) => {
   const str = (k: string): string => (typeof options[k] === 'string' ? (options[k] as string) : '')
-  const st = createStatus() // 視窗狀態檔，見 status.ts
-  const ctl = createControl(st, Date.now()) // 橋寫的控制檔（rename／model），見 control.ts
+  const st = createStatus()
+  const ctl = createControl(st, Date.now())
   let ctlTimer: { cancel: () => void } | undefined
   const turns = createTurns()
   const outbox = createOutbox(turns)

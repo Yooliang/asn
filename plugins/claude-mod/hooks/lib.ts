@@ -224,8 +224,6 @@ export function replyBody(text: string): { body: string; expects_reply: boolean 
   return { body: capBody(q ? `（對方在問）${text}` : text), expects_reply: q }
 }
 
-// ───── 來信輪次自動回信（#134 第三期）─────
-// 純函式：解析來信抬頭、判斷要不要記、組自動寄出的內容。不碰 $。
 
 export type RelayHead = {
   trust: string
