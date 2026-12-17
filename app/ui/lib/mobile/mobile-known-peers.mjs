@@ -96,6 +96,8 @@ export function normalizeList(raw) {
 
 export const errorText = knownPeerErrorText
 
+export const asSettingsView = (peers, forgotten) => ({ peers: peers.map(p => ({ ...p, fingerprint: '', loginOk: false })), forgotten: Array.isArray(forgotten) ? forgotten : [] })
+
 const askChallenge = async (api, peer) => {
   if (!peer?.node) return null
   let r
