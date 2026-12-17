@@ -83,15 +83,10 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     }, { narrow: isNarrow({ mode: ui.mode, width: win.width }), mobile: isPhone && key === 'update' })
     const view = computed(() => (ui.tabs.length ? 'chat' : 'home'))
     const paneOnly = computed(() => narrowShell({ mode: ui.mode, width: win.width, active: ui.active, hasTabs: ui.tabs.length > 0, showList: pane.showList }).column)
-    // 並排但右邊放不下展開的大頭貼欄時，自動收起（不改存檔的設定）
     const sideFolded = computed(() => ui.collapsed === true || autoFoldSide({ mode: ui.mode, width: win.width }))
     const sideLocked = computed(() => sideAutoFolded({ mode: ui.mode, width: win.width, collapsed: ui.collapsed }))
-    // 自動收起鎖定時不改 ui.collapsed（鈕已反灰，這裡再擋一次，鍵盤或程式觸發也一樣）
     const toggleDp = () => { if (sideLocked.value) return; ui.collapsed = toggleCollapsed(ui.collapsed) }
-    // 返回名單：窄版推過的那一筆瀏覽記錄退掉才切（系統返回鍵也走同一條）；沒推過就直接切。規則在 lib/roster/narrow-back.mjs
     const backToList = () => narrowBack.back()
-    // 四個大分頁（階段 3a，#3181）：窄版的對話頁上方也有這一排（和手機一樣在最上面），在那裡點哪一個，除了換分頁，還要回到名單，
-    // 不然名單窗格被隱藏，點了看不到變化。並排或名單在前時，點分頁就只是換分頁（和以前一樣）
     const fourthViewing = computed(() => narrowFourthSt.viewing && paneOnly.value === 'list')
     const fourthLabel = computed(() => (paneOnly.value === '' ? null : narrowFourthLabel(narrowFourthSt.fourth, narrowSetSt)))
     const fourthHead = computed(() => narrowPageHead(narrowFourthSt.fourth?.page, { devices: deviceTree.value, hiddenTag: DEVICE_TEXT.hiddenTag }))
