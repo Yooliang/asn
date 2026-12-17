@@ -1,10 +1,13 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { lineSwitchProblem } from './release_pr.mjs'
 
 export const RELEASE_PR_EVERY_MS = 15 * 60 * 1000
 export const RELEASE_PR_TIMEOUT_MS = 5 * 60 * 1000
-export const openedMessage = (version, number) => `版本 PR 已開：release: ${version}${number ? `（#${number}）` : ''}。更新說明是機器整理的，看過改過再併。`
+export const openedMessage = (version, number, line = false) => line
+  ? `發版線已開：版本 ${version}${number ? `（#${number}）` : ''}。這張是草稿、不用合併，檢查過了會自動打標籤；更新說明是機器整理的，要改就改在發版分支上。`
+  : `版本 PR 已開：release: ${version}${number ? `（#${number}）` : ''}。更新說明是機器整理的，看過改過再併。`
 export const FAILED_MESSAGE = '版本 PR 沒開成，之後會再試，原因看 auto-publish.log；發版流程不受影響'
 const OPENED = /^ASN_RELEASE_PR_OPENED (\d+\.\d+\.\d+) ?(\d*)\r?$/m
 
@@ -18,8 +21,9 @@ export function runFromMain(deps, { dryRun = false, tmpRoot = os.tmpdir() } = {}
   try {
     const tree = path.join(base, 'script')
     git(['worktree', 'add', '--quiet', '--detach', tree, 'origin/main'])
-    const args = [path.join(tree, 'release', 'release_pr.mjs'), '--work-dir', base, ...(dryRun ? ['--dry-run'] : [])]
-    return deps.spawn(process.execPath, args, { cwd: tree, timeout: RELEASE_PR_TIMEOUT_MS })
+    const line = !lineSwitchProblem(() => fs.readFileSync(path.join(tree, 'release', 'release_line.mjs'), 'utf8').replace(/\r/g, ''), 'origin/main')
+    const args = [path.join(tree, 'release', 'release_pr.mjs'), '--work-dir', base, ...(line ? ['--release-line'] : []), ...(dryRun ? ['--dry-run'] : [])]
+    return { ...deps.spawn(process.execPath, args, { cwd: tree, timeout: RELEASE_PR_TIMEOUT_MS }), line }
   } finally {
     for (const name of ['edit', 'script']) {
       const tree = path.join(base, name)
@@ -52,5 +56,5 @@ export function releasePrRound(opts, deps, post, { run = runFromMain } = {}) {
   }
   state.told = false
   const opened = OPENED.exec(r.stdout ?? '')
-  if (opened) post(openedMessage(opened[1], opened[2]), { noAlert: true })
+  if (opened) post(openedMessage(opened[1], opened[2], r.line === true), { noAlert: true })
 }

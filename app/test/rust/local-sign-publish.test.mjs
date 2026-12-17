@@ -96,7 +96,7 @@ function world(mod = () => {}) {
     if (args[0] === 'status' && args.includes('--')) return w.siteChanged
     if (args[0] === 'branch') return w.contains
     if (j === 'rev-parse origin/main') return `${w.moveOnSecondFetch && w.fetchCount >= 2 ? 'c'.repeat(40) : w.originMain}\n`
-    if (args[0] === 'merge-base') { if (!w.ancestor) throw new Error('not ancestor'); return '' }
+    if (args[0] === 'merge-base') { if (!w.ancestor || (!w.line && String(args.at(-1)).startsWith('origin/release/'))) throw new Error('not ancestor'); return '' }
     if (j === `rev-parse ${TAG}:${WORKFLOW}`) return `${w.wfBlob.tag}\n`
     if (j === `rev-parse origin/main:${WORKFLOW}`) return `${w.wfBlob.main}\n`
     if (j === `show ${TAG}:app/src-tauri/tauri.conf.json`) return w.conf
