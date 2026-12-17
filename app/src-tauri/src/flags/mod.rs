@@ -32,14 +32,10 @@ pub use read::{ms, ms_from, on_default, on_default_from, on_exact_1, on_exact_1_
 pub use table::{DYNAMIC_OK, FLAGS, NOT_ENV};
 pub use test_var::{hooks_enabled, test_var, test_var_from};
 
-/// 型別化讀取的規格（#2163 PR-2a）：登記了才能用 [`read`] 裡對應的讀取函式，預設值與範圍從這裡拿。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Typed {
-    /// 沒有型別化讀取（呼叫端照舊自己讀）
     None,
-    /// 開關：值 `trim()` 之後**剛好等於 "1"** 才算開，其他（含 "true"、"2"、空字串）一律關。見 [`on_exact_1`]
     Exact1,
-    /// 預設開的開關：值 `trim()` 之後**剛好等於 "0"** 才關，其他（沒設、空字串、"1"、"true"）一律開。見 [`on_default`]
     DefaultOn,
     Ms { default: u64, min: u64, max: u64 },
     PlatformSwitch,
