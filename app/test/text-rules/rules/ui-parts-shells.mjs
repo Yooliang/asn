@@ -40,9 +40,6 @@ export default {
   'app/ui/parts/launch-dialogs.mjs': [
     { op: 'has', pat: 'v-if="notice.logPath" @click="$emit(\'open-log\')"', why: '#1895 list.js 用同一個函式決定路徑；框的按鈕跟路徑綁在一起', from: 'auto-resume.test.mjs:115' },
   ],
-  'app/ui/parts/cloud-panel.mjs': [
-    { op: 'match', pat: /components: \{ AsnButton, AsnActions \}/, why: '#2105 三個元件都有註冊共用元件（否則共用按鈕畫不出來）', from: 'panels-kit-guard.test.mjs:41', msg: '共用元件自己註冊按鈕與動作列', lf: true },
-  ],
   'app/ui/parts/device-detail.mjs': [
     { op: 'notMatch', pat: /asn-device-(detail|replace)["' ]*class|class="asn-device/, why: '元件只畫與發事件：沒有 invoke、儲存、剪貼簿、v-html、行內樣式；不新增 class；不 import caps、生物辨識、QR', from: 'device-detail.test.mjs:418', msg: '根元素不加新 class（沒有 CSS 要配）', lf: true },
     { op: 'match', pat: /:disabled="!curCanRemove" @click="\$emit\('remove-ask'\)"/, why: '#1829 手機與電腦共用同一份：元件、文字、資料都從 device-identity／同一條資料路徑來', from: 'device-identity.test.mjs:123', msg: '手機的移除在線時也變灰（兩個版面都是元件裡同一個 curCanRemove）', lf: true },

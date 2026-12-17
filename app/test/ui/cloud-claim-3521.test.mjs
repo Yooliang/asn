@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { CLAIM_TEXT, CLOUD_NAME_PREFIX, CODE_LEN, backKey, cleanBind, cloudNameOf, claimCodeOf, codeOfText, createCloudClaim, emptyBoxes, putChars, readPeek, requestAgeMin, claimTargetOf, typedOf } from '../../ui/lib/account/cloud-claim.mjs'
 import { CLOUD_SKILL_URL } from '../../ui/lib/account/cloud-invite.mjs'
-import { CLOUD_TEXT } from '../../ui/lib/mobile/mobile-cloud.mjs'
 import { CLAIM_PLATFORM } from '../../ui/lib/account/host-approve.mjs'
 import { AsnCloudClaim } from '../../ui/parts/cloud-claim.mjs'
 import { RELAY_URL } from '../../../site_official/public/link/config.mjs'
@@ -427,13 +426,9 @@ test('#3521 審查：把代理整句話貼上，先找「四碼-四碼」，找�
 })
 
 test('#3521 審查：主機核准的欄位、按鈕與提示也叫「設備碼」，不再寫「短碼」', () => {
-  const panel = read('../../ui/parts/cloud-panel.mjs').split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n')
-  assert.doesNotMatch(panel, /短碼/)
-  assert.match(panel, /輸入設備碼核准主機/)
-  for (const v of Object.values(CLOUD_TEXT)) if (typeof v === 'string') assert.doesNotMatch(v, /短碼/, v)
-  assert.doesNotMatch(read('../../ui/lib/account/cloud-invite.mjs'), /msg\.value = '[^']*短碼/)
+  assert.doesNotMatch(read('../../ui/lib/account/add-device.mjs'), /短碼/)
+  assert.doesNotMatch(read('../../ui/parts/add-device.mjs'), /短碼/)
 })
-
 test('#3521 審查：連線失敗不算碼的錯，同一組碼再貼會重送；碼本身不行才不重送', async () => {
   let n = 0
   const api = { peek: async () => { n++; if (n === 1) throw new Error('連不上後台'); return { kind: 'cloud', name: '小真', age_s: 5 } }, claim: async () => ({ id: 'x' }) }
