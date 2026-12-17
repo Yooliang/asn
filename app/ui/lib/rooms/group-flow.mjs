@@ -63,7 +63,7 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   })
   async function copyLink() {
     if (!state.link) return
-    try { await copy(state.link.link); state.copied = true; state.note = '' } catch { state.note = '複製失敗，請長按連結自己複製。' }
+    try { await copy(state.link.share); state.copied = true; state.note = '' } catch { state.note = `複製失敗，請長按${state.link.shareWhat}自己複製。` }
   }
   const revokeInvite = () => guard(async () => {
     if (!state.link?.id) return
