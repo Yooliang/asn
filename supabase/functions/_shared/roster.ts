@@ -85,6 +85,12 @@ export function contextPct(v: unknown): number | null {
 export function contextCount(v: unknown): number | null {
   return typeof v === "number" && Number.isSafeInteger(v) && v >= 0 && v <= 100000000 ? v : null;
 }
+export function contextFields(a: Record<string, unknown> | null | undefined): Pick<RosterAgent, "context_pct" | "context_used" | "context_limit"> {
+  const used = contextCount(a?.context_used);
+  const limit = contextCount(a?.context_limit) || null;
+  if ((a?.context_used != null && used === null) || (a?.context_limit != null && limit === null)) return { context_pct: null, context_used: null, context_limit: null };
+  return { context_pct: contextPct(a?.context_pct), context_used: used, context_limit: limit };
+}
 
 export const ENGINE_RE = /^[a-z][a-z0-9_-]{0,19}$/;
 export { PARTNER_ID_RE };
@@ -96,14 +102,9 @@ export function normalizeRosterAgents(agents: Array<Record<string, unknown>>, no
     status: a?.status ?? null,
     cwd_label: a?.cwd_label ?? null,
     engine: typeof a?.engine === "string" && ENGINE_RE.test(a.engine) ? a.engine : null,
-    // 可選的補充說明（Claude Code 外掛狀態）：不是字串或空白＝null，過長截斷，不因此拒絕整份名單
     detail: typeof a?.detail === "string" && a.detail.trim() ? [...a.detail.trim()].slice(0, DETAIL_MAX).join("") : null,
-    context_pct: contextPct(a?.context_pct),
-    context_used: contextCount(a?.context_used),
-    context_limit: contextCount(a?.context_limit) || null,
-    // 這個視窗有沒有載入 ASN 外掛（選填，只收布林；舊版機器橋沒帶＝null）
+    ...contextFields(a),
     mod_loaded: typeof a?.mod_loaded === "boolean" ? a.mod_loaded : null,
-    // 條目種類（window＝AI 視窗；service 等）／能不能收信／背後的模型：舊版沒帶或壞值＝window／true／null
     kind: typeof a?.kind === "string" && ENGINE_RE.test(a.kind) ? a.kind : "window",
     receivable: typeof a?.receivable === "boolean" ? a.receivable : true,
     model: typeof a?.model === "string" && a.model.trim() ? [...a.model.trim()].slice(0, MODEL_MAX).join("") : null,
