@@ -94,3 +94,48 @@ test('#4582 在訊息內文外（名字）按右鍵或長按，訊息選單不�
   await m.nextTick()
   assertNoEl(m, '.msg-menu-layer')
 })
+
+const msg = (text, seq) => ({ k: 'them', t: Date.now(), text, who: '甲', seq })
+function pane3(t) {
+  const m = mountComponent(ChatPane, { friend, me: { nick: '我', status: 'online' }, log: [msg('第一則', 1), msg('第二則', 2), msg('第三則', 3)], noBar: true })
+  t.after(() => m.unmount())
+  return m
+}
+const rows = m => m.findAll('.msgs .msg.has-menu')
+const tabs = m => rows(m).map(e => e.getAttribute('tabindex'))
+
+test('#4936 多則訊息只有一則可 Tab（預設最後一則），其餘 tabindex=-1', t => {
+  const m = pane3(t)
+  assert.equal(rows(m).length, 3)
+  assert.deepEqual(tabs(m), ['-1', '-1', '0'])
+})
+
+test('#4936 方向鍵上下在訊息間移動焦點並更新可 Tab 的那一則，到底不繞圈', async t => {
+  const m = pane3(t)
+  rows(m)[2].focus()
+  await key(m, rows(m)[2], { key: 'ArrowUp' })
+  assert.ok(m.window.document.activeElement === rows(m)[1], '上移一則')
+  assert.deepEqual(tabs(m), ['-1', '0', '-1'])
+  await key(m, rows(m)[1], { key: 'ArrowDown' })
+  assert.ok(m.window.document.activeElement === rows(m)[2], '下移一則')
+  await key(m, rows(m)[2], { key: 'ArrowDown' })
+  assert.ok(m.window.document.activeElement === rows(m)[2], '最後一則再下不繞回第一則')
+  await key(m, rows(m)[2], { key: 'Home' })
+  assert.ok(m.window.document.activeElement === rows(m)[0], 'Home 到第一則')
+  assert.deepEqual(tabs(m), ['0', '-1', '-1'])
+  await key(m, rows(m)[0], { key: 'End' })
+  assert.ok(m.window.document.activeElement === rows(m)[2], 'End 到最後一則')
+})
+
+test('#4936 方向鍵移到中間那則後 Enter 仍開該則選單，Esc 後焦點回該則且仍是可 Tab 的一則', async t => {
+  const m = pane3(t)
+  rows(m)[2].focus()
+  await key(m, rows(m)[2], { key: 'ArrowUp' })
+  await key(m, rows(m)[1], { key: 'Enter' })
+  assert.ok(m.find('.msg-menu'), 'Enter 開選單')
+  m.window.dispatchEvent(new m.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  await m.nextTick()
+  assertNoEl(m, '.msg-menu-layer')
+  assert.ok(m.window.document.activeElement === rows(m)[1], '焦點回到第二則')
+  assert.deepEqual(tabs(m), ['-1', '0', '-1'])
+})
