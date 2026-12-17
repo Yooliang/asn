@@ -314,6 +314,10 @@ pub(crate) fn record_of(dirs: &Dirs, pid: u32, accept: impl Fn(&Value) -> bool) 
         .reduce(|a, b| if b.rank() > a.rank() { b } else { a })
 }
 
+pub(crate) fn launch_roots(home: &Path) -> (Option<PathBuf>, PathBuf) {
+    (crate::compact_window::config_dir_from(env_value(), home), home.join(".claude"))
+}
+
 #[cfg(test)]
 #[path = "claude_dirs/tests.rs"]
 mod tests;
