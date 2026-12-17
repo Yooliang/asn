@@ -120,14 +120,12 @@ pub(crate) fn no_window_reason(in_windows_terminal: bool) -> &'static str {
 
 #[cfg(windows)]
 use win::pid_alive as alive_now;
-/// Linux 無視窗版的判活：沿用 `switch/linux_os.rs`（殭屍不算活）
-#[cfg(headless_term)]
+#[cfg(linux_term)]
 fn alive_now(pid: u32) -> bool {
     super::switch::Os::alive(&super::switch::RealOs, pid)
 }
 
-/// 依請求載入需要的本機資料（只載需要的：Claude 讀 sessions、pi 讀登記檔、其他才掃程序、工作者讀設定）
-#[cfg(any(windows, headless_term))]
+#[cfg(any(windows, linux_term))]
 fn load_sources(req: &PartnerConsoleReq, sessions: Option<crate::claude_dirs::Dirs>) -> super::console_resolve::Sources {
     use super::console_resolve::Sources;
     let engine = req.engine.trim().to_lowercase();
@@ -253,14 +251,14 @@ pub(crate) fn live_partner_pid_in(sessions: Option<crate::claude_dirs::Dirs>, re
         let src = load_sources(req, sessions);
         resolve_live_partner(&req.engine, &req.name, &src, &win::pid_alive, &super::live_process::real_is_claude)
     }
-    #[cfg(headless_term)]
+    #[cfg(linux_term)]
     {
         let src = load_sources(req, sessions);
         let os = super::switch::RealOs;
         let table = super::switch::Os::processes(&os);
         resolve_live_partner(&req.engine, &req.name, &src, &alive_now, &|p| super::live_process::live_claude_pid(&os, &table, p))
     }
-    #[cfg(not(any(windows, headless_term)))]
+    #[cfg(not(any(windows, linux_term)))]
     {
         let _ = (sessions, req);
         None
