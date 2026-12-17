@@ -300,13 +300,12 @@ pub(super) fn start_window(title: &str, command: &str, args: &[String], cwd: &Pa
     start_window_noted(title, command, args, cwd, hidden).map(|o| o.pid)
 }
 
-/// 現在開不了新視窗的白話原因（#2863 3c）：只有沒有視窗版會有，和開窗本體用同一個判斷
 pub(crate) fn relaunch_blocked() -> Option<String> {
-    #[cfg(headless_term)]
+    #[cfg(linux_term)]
     {
         headless_open::preflight()
     }
-    #[cfg(not(headless_term))]
+    #[cfg(not(linux_term))]
     {
         None
     }
@@ -320,7 +319,7 @@ pub(super) fn start_window_noted(title: &str, command: &str, args: &[String], cw
     }
     #[cfg(not(windows))]
     {
-        start_window_unix(title, command, args, cwd, &[]).map(|pid| super::win_term::Opened { pid, note: None, in_term_service: false })
+        start_window_unix(title, command, args, cwd, &[]).map(|pid| super::win_term::Opened { pid, note: None, in_term_service: cfg!(linux_term) })
     }
 }
 
@@ -344,13 +343,12 @@ pub(super) fn start_console_window_env(title: &str, command: &str, args: &[Strin
     {
         start_console_window_windows(title, command, args, cwd, hidden, env)
     }
-    // 無視窗版走到這裡只有 pi 的退路（內建終端沒開成）：沒有「一般視窗」可退，回白話錯誤
-    #[cfg(headless_term)]
+    #[cfg(linux_term)]
     {
         let _ = (title, command, args, cwd, hidden, env);
         Err(headless_open::no_console())
     }
-    #[cfg(not(any(windows, headless_term)))]
+    #[cfg(not(any(windows, linux_term)))]
     {
         let _ = hidden;
         start_window_unix(title, command, args, cwd, env)
@@ -567,15 +565,13 @@ mod fresh_session;
 #[allow(unused_imports)]
 pub(crate) use self::fresh_session::with_fresh_session;
 mod model_args;
-/// Linux 無視窗版的開窗：只走內建終端服務（#2863）
-#[cfg(headless_term)]
+#[cfg(linux_term)]
 pub(in crate::launch) mod headless_open;
-#[cfg(headless_term)]
+#[cfg(linux_term)]
 use headless_open::start_window_headless as start_window_unix;
-/// 視窗版的 Linux／macOS 開窗（找圖形終端，沒有就直接開）；無視窗版的測試也編它，PR 層的無畫面測試才跑得到
-#[cfg(all(unix, any(not(headless_term), test)))]
+#[cfg(all(unix, any(not(linux_term), test)))]
 mod unix_open;
-#[cfg(all(unix, not(headless_term)))]
+#[cfg(all(unix, not(linux_term)))]
 use unix_open::start_window_unix;
 mod script;
 #[allow(unused_imports)]

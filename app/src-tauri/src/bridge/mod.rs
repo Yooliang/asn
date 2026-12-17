@@ -120,7 +120,14 @@ pub fn term_server_supported() -> bool {
     cfg!(windows) || crate::launch::wezterm::locate(&crate::launch::wezterm::RealFs).is_ok() || crate::launch::wezterm_fetch::can_fetch()
 }
 
-/// 設定頁要顯示的「終端程式取得」狀態（Windows 隨安裝檔附帶，永遠是沒事）
+fn term_server_missing() -> bool {
+    if cfg!(linux_term) {
+        crate::launch::wezterm::locate(&crate::launch::wezterm::RealFs).is_err()
+    } else {
+        !term_server_supported()
+    }
+}
+
 fn term_fetch_status() -> crate::launch::wezterm_fetch::FetchStatus {
     let none = crate::launch::wezterm_fetch::FetchStatus { state: "", kind: "", detail: String::new() };
     if cfg!(windows) {
@@ -201,55 +208,32 @@ pub struct Status {
     pub compact_handoff: bool,
     pub compact_handoff_n: u32,
     pub compact_handoff_quota_pct: u32,
-    /// 設定：夥伴共用同一個終端服務（設定頁的開關現在的值）
     pub term_server: bool,
-    /// 這個平台有沒有「夥伴共用終端服務」：Windows 用附帶的；Linux 要 PATH 上找得到 wezterm。沒有就不顯示開關
     pub term_server_supported: bool,
-    /// Linux 上找不到 wezterm：設定頁說一句怎麼裝（Windows 一律 false）
     pub term_server_missing: bool,
-    /// Linux 按需取得終端程式的狀態：""（沒事）／"fetching"（取得中）／"failed"（失敗，原因在 `term_fetch_kind`）
+    pub term_server_fixed: bool,
     pub term_fetch: String,
-    /// 失敗的原因分類：network／disk／mismatch／unsupported／unrunnable／other；沒失敗是空字串。網址、雜湊等細節只進 log，不進這裡
     pub term_fetch_kind: String,
-    /// 失敗時的短細節：目前只有「缺少的系統函式庫名」（已過濾，只有英數與 . _ + -，最長 40 字元）；沒有就空字串
     pub term_fetch_detail: String,
-    /// 登入資料和設備金鑰怎麼保護：windows／keyring（系統金鑰庫）／file_only（只靠檔案權限）
     pub key_protection: String,
-    /// 這次啟動有沒有在用共用的終端服務。和 `term_server` 不同＝改了還沒生效，要重開 ASN
     pub term_server_active: bool,
-    /// 想用終端服務、但這次 ASN 的啟動方式會讓夥伴跟著 ASN 一起關閉，所以夥伴改開在一般視窗：給人看的原因；沒有是空字串
     pub term_server_why: String,
-    /// 被系統設定固定關著（環境變數），設定頁不能改
     pub term_server_locked: bool,
-    /// 共用終端服務還在跑、裡面還有夥伴，但這次 ASN 沒在管它們（設定關掉後重開）：人數；0＝沒有；-1＝服務在跑但數不出人數
     pub term_server_background: i64,
-    /// 設定：夥伴卡住時跳提示（設定頁的開關現在的值）
     pub screen_watch: bool,
     pub perm_phone: bool,
-    /// 設定：允許移動設備查看終端（設定頁的開關現在的值，預設開）
     pub mobile_view: bool,
-    /// 設定：沒指定收件人的信交給哪個視窗（空＝交給本人）
     pub unaddressed_to: String,
-    /// 名單上傳已連續失敗滿 5 分鐘（主畫面上方的橫幅依這個顯示；成功一次就回 false）。橋沒在跑＝false
     pub roster_fail: bool,
-    /// 按了「重試」、重傳還在進行中（橫幅上的按鈕變灰寫「重試中…」）
     pub roster_retrying: bool,
-    /// 自動發佈的系統告警寄不出去（不重試的錯誤，或試了 24 小時放棄；只有設了群組的那台才會是 true，#2440）。橋沒在跑＝false
     pub sys_alert_fail: bool,
-    /// 按了「重試」、重寄還沒做完
     pub sys_alert_retrying: bool,
-    /// 夥伴資料同步已連續失敗滿 30 分鐘（主畫面橫幅依這個顯示；成功一次就回 false，#2559）。橋沒在跑＝false
     pub partner_sync_fail: bool,
-    /// 按了「重試」、重新同步還在進行中
     pub partner_sync_retrying: bool,
-    /// 夥伴資料檔一直讀不成（滿 5 分鐘）、收信暫停（主畫面橫幅依這個顯示；讀成了就回 false，#2479）。橋沒在跑＝false
     pub partner_directory_fail: bool,
-    /// 缺固定編號鍵、沒載入的內建通道舊筆（主畫面橫幅依這個顯示，#2479）。橋沒在跑＝兩份都空
     pub keyless: engines::KeylessList,
     pub keyless_checked: bool,
-    /// 按了「移除全部舊筆」、橋還沒做完
     pub keyless_removing: bool,
-    /// 上一次移除有沒成功的（原因在 log）
     pub keyless_remove_fail: bool,
     pub error: Option<String>,
 }
@@ -303,11 +287,9 @@ impl Manager {
         let g = self.inner.lock().unwrap();
         let fetch = term_fetch_status();
         let keyless_checked = g.running.as_ref().is_some_and(|r| r.keyless.checked.load(std::sync::atomic::Ordering::SeqCst));
-        Status { enabled: s.enabled, running: g.running.is_some(), legacy: g.running.is_none() && self.legacy(), takeover_allowed: s.allow_takeover, remote_launch: s.allow_remote_launch, auto_resume: !s.auto_resume_off, compact_handoff: !s.compact_handoff_off, compact_handoff_n: s.compact_handoff_n, compact_handoff_quota_pct: s.compact_handoff_quota_pct, screen_watch: !s.screen_watch_off, perm_phone: !s.perm_phone_off, mobile_view: !s.mobile_view_off, term_server: if cfg!(windows) { !s.term_server_off } else { s.term_server_on }, term_server_supported: term_server_supported(), term_server_missing: !term_server_supported(), term_fetch: fetch.state.to_string(), term_fetch_kind: fetch.kind.to_string(), term_fetch_detail: fetch.detail.clone(), key_protection: crate::keystore::protection_label_cached(&self.data_dir).to_string(), term_server_active: crate::launch::win_term::term_server_active(), term_server_why: crate::launch::term::mux_off_reason(), term_server_locked: crate::launch::win_term::term_server_locked(), term_server_background: crate::launch::term::background_partners_cached(), unaddressed_to: s.unaddressed_to, roster_fail: g.running.as_ref().is_some_and(|r| r.roster_health.failing()), roster_retrying: g.running.as_ref().is_some_and(|r| r.roster_health.retrying()), sys_alert_fail: g.running.as_ref().is_some_and(|r| r.sys_alert_health.failing()), sys_alert_retrying: g.running.as_ref().is_some_and(|r| r.sys_alert_health.retrying()), partner_sync_fail: g.running.as_ref().is_some_and(|r| r.partner_health.failing()), partner_sync_retrying: g.running.as_ref().is_some_and(|r| r.partner_health.retrying()), partner_directory_fail: g.running.as_ref().is_some_and(|r| r.directory_health.failing()), keyless: g.running.as_ref().map(|r| r.keyless.list.lock().unwrap().clone()).unwrap_or_default(), keyless_checked, keyless_removing: g.running.as_ref().is_some_and(|r| r.keyless.act.retrying()), keyless_remove_fail: g.running.as_ref().is_some_and(|r| r.keyless.act.failing()), error: g.error.clone() }
+        Status { enabled: s.enabled, running: g.running.is_some(), legacy: g.running.is_none() && self.legacy(), takeover_allowed: s.allow_takeover, remote_launch: s.allow_remote_launch, auto_resume: !s.auto_resume_off, compact_handoff: !s.compact_handoff_off, compact_handoff_n: s.compact_handoff_n, compact_handoff_quota_pct: s.compact_handoff_quota_pct, screen_watch: !s.screen_watch_off, perm_phone: !s.perm_phone_off, mobile_view: !s.mobile_view_off, term_server: if cfg!(windows) { !s.term_server_off } else { cfg!(linux_term) || s.term_server_on }, term_server_supported: term_server_supported(), term_server_missing: term_server_missing(), term_server_fixed: cfg!(linux_term), term_fetch: fetch.state.to_string(), term_fetch_kind: fetch.kind.to_string(), term_fetch_detail: fetch.detail.clone(), key_protection: crate::keystore::protection_label_cached(&self.data_dir).to_string(), term_server_active: crate::launch::win_term::term_server_active(), term_server_why: crate::launch::term::mux_off_reason(), term_server_locked: crate::launch::win_term::term_server_locked(), term_server_background: crate::launch::term::background_partners_cached(), unaddressed_to: s.unaddressed_to, roster_fail: g.running.as_ref().is_some_and(|r| r.roster_health.failing()), roster_retrying: g.running.as_ref().is_some_and(|r| r.roster_health.retrying()), sys_alert_fail: g.running.as_ref().is_some_and(|r| r.sys_alert_health.failing()), sys_alert_retrying: g.running.as_ref().is_some_and(|r| r.sys_alert_health.retrying()), partner_sync_fail: g.running.as_ref().is_some_and(|r| r.partner_health.failing()), partner_sync_retrying: g.running.as_ref().is_some_and(|r| r.partner_health.retrying()), partner_directory_fail: g.running.as_ref().is_some_and(|r| r.directory_health.failing()), keyless: g.running.as_ref().map(|r| r.keyless.list.lock().unwrap().clone()).unwrap_or_default(), keyless_checked, keyless_removing: g.running.as_ref().is_some_and(|r| r.keyless.act.retrying()), keyless_remove_fail: g.running.as_ref().is_some_and(|r| r.keyless.act.failing()), error: g.error.clone() }
     }
 
-    /// 主畫面橫幅的「重試」（#2504）：要求橋馬上重傳一次名單。橋沒在跑、或上一次重傳還沒做完就什麼都不做；
-    /// 結果（成功橫幅收掉、仍失敗按鈕恢復）從 `status()` 看
     pub fn retry_roster(&self) -> Result<Status, String> {
         let health = self.inner.lock().unwrap().running.as_ref().map(|r| r.roster_health.clone());
         match health {

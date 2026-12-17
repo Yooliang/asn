@@ -255,22 +255,17 @@ pub(super) fn collect_at_start(background: bool, mux: bool, shot: bool, crashed:
     background && mux && !shot && !crashed
 }
 
-/// 要不要在啟動時背景取 WezTerm（#2863）。視窗版看設定頁的共用終端服務開關；無視窗版沒有那個開關，
-/// 改看遠端總開關（allow_remote_launch）：關著就一次網路都不碰，環境變數 `=1` 也不例外
-pub(super) fn fetch_if_wanted(headless: bool, settings: &crate::bridge::BridgeSettings, env_wez: Option<&str>, env_mux: Option<&str>, found: bool, spawn: &dyn Fn(bool)) {
+pub(super) fn fetch_if_wanted(headless: bool, forced: bool, settings: &crate::bridge::BridgeSettings, env_wez: Option<&str>, env_mux: Option<&str>, found: bool, spawn: &dyn Fn(bool)) {
     if headless && !settings.allow_remote_launch {
         return;
     }
-    if super::wezterm_fetch::should_fetch(headless || settings.term_server_on, env_wez, env_mux, found) {
+    if super::wezterm_fetch::should_fetch(forced || settings.term_server_on, env_wez, env_mux, found) {
         spawn(false);
     }
 }
 
-/// 交給 `win_term::unix_switches` 的（使用者開了沒, 找得到沒）。無視窗版沒有開關可選：一律當開；
-/// 找不到 WezTerm 也照樣開著共用終端服務（每次開窗才找，下載好了不用重啟；找不到時開窗點回白話錯誤，不會改走別的路）。
-/// 環境變數 `ASN_TERM_WEZTERM=0`／`ASN_TERM_MUX=0` 照舊能關
-pub(super) fn unix_inputs(headless: bool, user_on: bool, found: bool) -> (bool, bool) {
-    if headless {
+pub(super) fn unix_inputs(forced: bool, user_on: bool, found: bool) -> (bool, bool) {
+    if forced {
         (true, true)
     } else {
         (user_on, found)
@@ -310,17 +305,14 @@ pub(super) fn live_with(data_dir: &Path, mux_base: Option<PathBuf>, background: 
     } else {
         let settings = crate::bridge::read_settings(data_dir);
         let found = wezterm::locate(&wezterm::RealFs).is_ok();
-        // 開了卻找不到 wezterm：背景去取固定版本（見 wezterm_fetch）；視窗版取好後重開 ASN 才會用上，無視窗版下一次開窗就用
         if background {
-            fetch_if_wanted(cfg!(headless_term), &settings, env_wez.as_deref(), env_mux.as_deref(), found, &super::wezterm_fetch::spawn_background);
+            fetch_if_wanted(cfg!(headless_term), cfg!(linux_term), &settings, env_wez.as_deref(), env_mux.as_deref(), found, &super::wezterm_fetch::spawn_background);
         }
-        let (user_on, found) = unix_inputs(cfg!(headless_term), settings.term_server_on, found);
+        let (user_on, found) = unix_inputs(cfg!(linux_term), settings.term_server_on, found);
         super::win_term::unix_switches(env_wez.as_deref(), env_mux.as_deref(), user_on, found)
     };
-    // #868：設定頁的「伺服器終端」開關。環境變數 0 優先；使用者關掉了就不用。啟動時讀一次，執行中不變（改了要重開 ASN 才生效，已開著的夥伴不會被搬）
-    let (wanted, locked) = super::win_term::term_server_wanted(crate::flags::switch_raw(super::win_term::ENV_MUX).as_deref(), !cfg!(headless_term) && crate::bridge::read_settings(data_dir).term_server_off);
+    let (wanted, locked) = super::win_term::term_server_wanted(crate::flags::switch_raw(super::win_term::ENV_MUX).as_deref(), !cfg!(linux_term) && crate::bridge::read_settings(data_dir).term_server_off);
     let mux = mux && wanted;
-    // 畫面只寫「已由系統設定固定」；細節（是哪個環境變數）放這裡，給想查的人看（#868）
     if locked {
         elog!("夥伴共用終端服務：環境變數 {}=0 固定關閉，設定頁的開關不會生效", super::win_term::ENV_MUX);
     }

@@ -75,7 +75,7 @@ const toneOf = (friend, req) => {
 export function waitTone(friend, requests = [], quietId = '') {
   if (!friend || friend.room) return ''
   const req = askFor(requests, friend)
-  if (!req && (friend.id === quietId || !waitsChoice(friend))) return ''
+  if (!req && (friend.id === quietId || !waitsYou(friend))) return ''
   return toneOf(friend, req)
 }
 
