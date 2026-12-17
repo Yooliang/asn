@@ -205,15 +205,10 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     const picBig = p => bigButtonText(p, formatBytes)
     const gridCellPx = computed(() => gridCell({ phone: props.phone }))
     const canShare = computed(() => !!(props.phone && props.photoApi && typeof props.photoApi.share === 'function'))
-    // 開資料夾的動作：外殼給了 reveal 才有（電腦開那個附件存檔的資料夾；手機開「下載」資料夾，不是那個檔案本身）
     const canReveal = computed(() => typeof props.photoApi?.reveal === 'function')
     const revealHere = p => canReveal.value && savedMap[p?.id]?.state === 'here'
-    // 還在原位、而且後端說可以直接開啟檔案（只有電腦）
     const openHere = p => isDesk.value && revealHere(p) && savedMap[p?.id]?.canOpen === true
-    // 圖片下面那一排動作：項目只從 photo-inline.mjs 的 actionItems 來；存過、檔案還在原位的附件換成「開啟資料夾」（可以直接開的前面再多「開啟檔案」）
     const attItems = p => actionItems({ phone: !!(props.phone && props.photoApi), reveal: revealHere(p), open: openHere(p) }).filter(it => canShare.value || it.key !== 'share')
-    // 檔案卡下面那一排：電腦和單張圖同一份項目（沒存過、搬走的也有「另存新檔」）；手機只有存過、還在原位時多一顆「開啟資料夾」，沒存過沒有動作列；
-    // 能預覽的檔案（#3000）點卡片是預覽，所以手機沒存過也要有「儲存」。過期的都沒有
     const fileItems = p => {
       if (photoExpired(p)) return []
       if (isDesk.value) return actionItems({ phone: false, reveal: revealHere(p), open: openHere(p) })
