@@ -279,7 +279,7 @@ fn no_shot(app: &App) -> Result<(), String> {
 pub async fn cloud_agent_create(app: State<'_, App>, auth: State<'_, AuthState>, name: String) -> Result<Created, String> {
     no_shot(&app)?;
     let c = account::ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     create(&c.client, &c.relay_url, &token, &name).await
 }
 
@@ -287,7 +287,7 @@ pub async fn cloud_agent_create(app: State<'_, App>, auth: State<'_, AuthState>,
 pub async fn cloud_agent_approve(app: State<'_, App>, auth: State<'_, AuthState>, code: String, name: String, node_id: Option<String>, bind: Option<bool>) -> Result<Value, String> {
     no_shot(&app)?;
     let c = account::ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     approve_device(&c.client, &c.relay_url, &token, &code, &name, node_id.as_deref().unwrap_or(""), bind == Some(true)).await
 }
 
@@ -295,7 +295,7 @@ pub async fn cloud_agent_approve(app: State<'_, App>, auth: State<'_, AuthState>
 pub async fn cloud_agent_peek(app: State<'_, App>, auth: State<'_, AuthState>, code: String) -> Result<Value, String> {
     no_shot(&app)?;
     let c = account::ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     peek_device(&c.client, &c.relay_url, &token, &code).await
 }
 
@@ -303,7 +303,7 @@ pub async fn cloud_agent_peek(app: State<'_, App>, auth: State<'_, AuthState>, c
 pub async fn cloud_agent_claim(app: State<'_, App>, auth: State<'_, AuthState>, code: String, label: String, vendor: Option<String>, account: Option<String>, node_id: Option<String>) -> Result<Value, String> {
     no_shot(&app)?;
     let c = account::ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     claim_device(&c.client, &c.relay_url, &token, &code, &label, vendor.as_deref().unwrap_or(""), account.as_deref().unwrap_or(""), node_id.as_deref().unwrap_or("")).await
 }
 
@@ -313,7 +313,7 @@ pub async fn cloud_agent_list(app: State<'_, App>, auth: State<'_, AuthState>) -
         return Ok(json!({ "nodes": [] }));
     }
     let c = account::ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     list(&c.client, &c.relay_url, &token).await
 }
 
@@ -322,7 +322,7 @@ pub async fn cloud_agent_list(app: State<'_, App>, auth: State<'_, AuthState>) -
 pub async fn cloud_agent_revoke(app: State<'_, App>, auth: State<'_, AuthState>, node: String) -> Result<(), String> {
     no_shot(&app)?;
     let c = account::ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     revoke(&c.client, &c.relay_url, &token, &node).await
 }
 
@@ -331,7 +331,7 @@ pub async fn cloud_agent_revoke(app: State<'_, App>, auth: State<'_, AuthState>,
 pub async fn cloud_agent_rename(app: State<'_, App>, auth: State<'_, AuthState>, node: String, name: String) -> Result<String, String> {
     no_shot(&app)?;
     let c = account::ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     rename(&c.client, &c.relay_url, &token, &node, &name).await
 }
 
@@ -339,7 +339,7 @@ pub async fn cloud_agent_rename(app: State<'_, App>, auth: State<'_, AuthState>,
 pub async fn cloud_channel_list(app: State<'_, App>, auth: State<'_, AuthState>, node: String) -> Result<Value, String> {
     no_shot(&app)?;
     let c = account::ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     channels(&c.client, &c.relay_url, &token, &node).await
 }
 
@@ -347,7 +347,7 @@ pub async fn cloud_channel_list(app: State<'_, App>, auth: State<'_, AuthState>,
 pub async fn cloud_channel_invite(app: State<'_, App>, auth: State<'_, AuthState>, node: String, channel: String, label: String) -> Result<Value, String> {
     no_shot(&app)?;
     let c = account::ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     invite_channel(&c.client, &c.relay_url, &token, &node, &channel, &label).await
 }
 

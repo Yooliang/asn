@@ -33,7 +33,7 @@ export default {
   ],
   'app/ui/parts/account-dialogs.mjs': [
     { op: 'match', pat: /name="device-acct"[^>]*:disabled="a\.current \|\| a\.incomplete/, why: '畫面接線：切換按鈕在登入不完整時反灰，並寫出標籤與原因', from: 'claude-login-incomplete.test.mjs:78', msg: '遠端切換對話框的選項', lf: true },
-    { op: 'has', pat: '{{ a.incompleteReason }}', why: '畫面接線：切換按鈕在登入不完整時反灰，並寫出標籤與原因', from: 'claude-login-incomplete.test.mjs:79', lf: true },
+    { op: 'has', pat: ':text="a.incompleteReason"', why: '畫面接線：切換按鈕在登入不完整時反灰，並寫出標籤與原因', from: 'claude-login-incomplete.test.mjs:79', lf: true },
     { op: 'has', pat: '@click="$emit(\'switch\')"', why: '接線：右鍵項目打開專屬對話框，不再打開設定頁；切換走原本的 remoteSwitch', from: 'device-acct-dialog.test.mjs:53' },
     { op: 'match', pat: /a\.quotaText/, why: '接線：電腦打開「設備」或「帳號」讀一次、開著時跟 5 分鐘排程一起讀；手機用 android_acct_roster、進頁讀一次', from: 'account-roster.test.mjs:443', lf: true },
   ],

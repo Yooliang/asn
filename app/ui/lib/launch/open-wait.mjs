@@ -18,6 +18,22 @@ const PANE_BY_PROCESS = ['codex', 'pi']
 export const pendingHandover = (before, after, friends) =>
   (before ?? []).filter(p => !after.some(x => x.id === p.id)).map(p => ({ from: p.id, to: resolveTyped(friends, p.node, p.agent)?.id ?? null }))
 
+export function createPendingRecordCarry(limit = 20) {
+  const held = new Map(), moved = new Map()
+  return {
+    movedTo: id => moved.get(id) ?? '',
+    hold(id, entry) { held.set(id, [...(held.get(id) ?? []), entry]) },
+    handover(from, to) {
+      const list = held.get(from) ?? []
+      held.delete(from)
+      if (!to) return []
+      moved.set(from, to)
+      while (moved.size > limit) moved.delete(moved.keys().next().value)
+      return list
+    },
+  }
+}
+
 export const isRemotePending = (friend, selfNode) => friend?.pending === true && Boolean(friend.node) && Boolean(selfNode) && friend.node !== selfNode
 
 export function remotePendingView(friend, { hasView = false, hasInput = false, avail = null, refused = false } = {}) {

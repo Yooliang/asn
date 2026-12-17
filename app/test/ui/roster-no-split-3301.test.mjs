@@ -6,7 +6,7 @@ import { narrowRosterPlan } from '../../ui/lib/roster/narrow-phone-frame.mjs'
 import { rosterShownGroups } from '../../ui/lib/chat/search.mjs'
 import { injectPendingGroups } from '../../ui/lib/partner/partner.mjs'
 import { catSummary } from '../../ui/lib/settings/settings-cats.mjs'
-import { AsnLookPanel, LOOK_GROUP_ORDER_NONE, lookItems } from '../../ui/parts/look-panel.mjs'
+import { AsnLookPanel, lookItems } from '../../ui/parts/look-panel.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
@@ -107,11 +107,11 @@ test('#3301 窄版外觀頁亮著實際在用的分組依，點任何一個（�
   try { assert.equal(checked(wide), 'status') } finally { wide.unmount() }
 })
 
-test('#3301 不分組時組的先後沒有可排的組，寫明原因', () => {
+test('#3301 不分組時組的先後排未讀、全部夥伴、已封存，不另加說明', () => {
   const m = panel({ groupDim: 'none', groupPicked: true }, 'split')
   try {
-    assert.equal(m.findAll('.asn-look-order-row').length, 0)
-    assert.equal(m.find('.asn-look-order .asn-note').textContent.trim(), LOOK_GROUP_ORDER_NONE)
+    assert.deepEqual(m.findAll('.asn-look-order-row').map(r => r.querySelector('span').textContent), ['未讀', '全部夥伴', '已封存'])
+    assert.equal(m.findAll('.asn-look-order .asn-note').length, 0)
   } finally { m.unmount() }
 })
 

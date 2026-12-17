@@ -3,34 +3,15 @@ import assert from 'node:assert/strict'
 import { AsnPeerBlocked, AsnPeerFingerprint, AsnPeerVerify } from '../../ui/parts/known-peers.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
-const TEXTS = { methodBody: '說明', scanButton: '用相機掃', scanFallback: '改用選的', cancel: '取消選擇', noneOption: '都不一樣', confirmButton: '確認指紋', fpLabel: '指紋' }
-const SHOW = { wait: '等', waitNote: '等說明', cancel: '取消顯示', shown: '已顯示', noReplyHead: '沒回應', noReplyBody: '再試', retry: '重試一次', pcCancelled: '取消了', old: '太舊', ok: '知道了' }
-const verify = (vp, fs) => mountComponent(AsnPeerVerify, { vp: { cur: { node: 'Q' }, busy: false, error: '', ch: { options: ['a', 'b', 'c', 'd'] }, ...vp }, fs: { phase: 'idle', note: '', ...fs }, title: '確認這台', body: '四選一', texts: TEXTS, showTexts: SHOW })
-const tags = (m, sel = 'button') => m.findAll(sel).map(b => b.className)
+const TEXTS = { cancel: '取消選擇', noneOption: '都不一樣', confirmButton: '確認指紋', fpLabel: '指紋' }
+const verify = () => mountComponent(AsnPeerVerify, { vp: { cur: { node: 'Q' }, busy: false, error: '', sheet: true, ch: { options: ['a', 'b', 'c', 'd'] } }, title: '確認這台', body: '四選一', texts: TEXTS })
 
-test('#2105 手機指紋確認的浮層：每顆按鈕都是共用按鈕，沒有 m-btn 與裸按鈕', async () => {
-  for (const [vp, fs] of [[{ method: true, sheet: false }, { phase: 'idle' }], [{ method: true, sheet: false }, { phase: 'wait' }], [{ method: true, sheet: false }, { phase: 'shown' }], [{ method: true, sheet: false }, { phase: 'noreply' }], [{ method: true, sheet: false }, { phase: 'old' }], [{ method: false, sheet: true }, { phase: 'idle' }]]) {
-    const m = verify(vp, fs)
-    try {
-      await m.nextTick()
-      assert.ok(m.findAll('button').length > 0, `${fs.phase} 有按鈕`)
-      assert.equal(m.findAll('.m-btn').length, 0, `${fs.phase} 不再有 m-btn`)
-      assert.equal(m.findAll('button:not(.asn-btn)').length, 0, `${fs.phase} 沒有裸按鈕`)
-    } finally { m.unmount() }
-  }
-})
-
-test('#2105 手機指紋確認：掃描是主要鈕、取消與改用選的是次要鈕；四選一都是次要鈕', async () => {
-  const a = verify({ method: true, sheet: false }, { phase: 'idle' })
-  try {
-    await a.nextTick()
-    assert.ok(a.findByText('用相機掃').classList.contains('lv-primary'))
-    assert.ok(a.findByText('改用選的').classList.contains('lv-secondary'))
-    assert.ok(a.findByText('取消選擇').classList.contains('lv-secondary'))
-  } finally { a.unmount() }
-  const b = verify({ method: false, sheet: true }, { phase: 'idle' })
+test('#2105 手機指紋確認的浮層：每顆按鈕都是共用按鈕、都是次要鈕，沒有 m-btn 與裸按鈕', async () => {
+  const b = verify()
   try {
     await b.nextTick()
+    assert.equal(b.findAll('.m-btn').length, 0)
+    assert.equal(b.findAll('button:not(.asn-btn)').length, 0)
     for (const l of ['a', 'b', 'c', 'd', '都不一樣', '取消選擇']) assert.ok(b.findByText(l).classList.contains('lv-secondary'), l)
   } finally { b.unmount() }
 })

@@ -1,5 +1,5 @@
-// 名單搜尋：有關鍵字時跨所有分頁（設備／廠商／狀態）比對；沒有關鍵字時只顯示目前分頁。
-import { groupItems, pageItems } from '../roster/dims.mjs'
+import { DEFAULT_SORT_BY, groupItems, normalizeSortBy, pageItems } from '../roster/dims.mjs'
+import { activityRank, levelOf } from '../roster/activity.mjs'
 import { withoutAsn } from '../roster/roster.mjs'
 import { isPinned } from './chat-pins.mjs'
 
@@ -25,20 +25,30 @@ export function pinnedRecentOrder(pins) {
   return (a, b) => (isPinned(pins, b.id) - isPinned(pins, a.id)) || (at(b) - at(a)) || String(a.nick ?? '').localeCompare(String(b.nick ?? ''), 'zh-Hant')
 }
 
+export function rosterOrder(pins, sortBy) {
+  const by = normalizeSortBy(sortBy)
+  if (by === DEFAULT_SORT_BY) return pins ? pinnedRecentOrder(pins) : null
+  const recent = pinnedRecentOrder(null)
+  const name = (a, b) => String(a.nick ?? '').localeCompare(String(b.nick ?? ''), 'zh-Hant')
+  const id = (a, b) => String(a.id ?? '').localeCompare(String(b.id ?? ''))
+  const pin = (a, b) => isPinned(pins, b.id) - isPinned(pins, a.id)
+  if (by === 'name') return (a, b) => pin(a, b) || name(a, b) || recent(a, b) || id(a, b)
+  return (a, b) => pin(a, b) || (activityRank(levelOf(a)) - activityRank(levelOf(b))) || recent(a, b) || id(a, b)
+}
+
 export function sortFriends(items, cmp = null) {
   return [...items].sort(cmp ?? ((a, b) => statusRank(a.status) - statusRank(b.status) || a.nick.localeCompare(b.nick, 'zh-Hant')))
 }
 
-/** 有搜尋字：全部好友中篩選；無搜尋字：只取目前分頁 */
-export function rosterListItems(friends, { tabDim, tabKey, query, plainText, pins }) {
+export function rosterListItems(friends, { tabDim, tabKey, query, plainText, pins, sortBy, searchKey = null }) {
   const q = normalizeSearchQuery(query)
   const match = f => friendMatchesQuery(f, q, plainText)
-  const cmp = pins ? pinnedRecentOrder(pins) : null
-  if (q) return sortFriends(withoutAsn(friends).filter(match), cmp)
+  const cmp = rosterOrder(pins, sortBy)
+  if (q) return searchKey ? pageItems(withoutAsn(friends), tabDim, searchKey, match, cmp) : sortFriends(withoutAsn(friends).filter(match), cmp)
   return pageItems(friends, tabDim, tabKey, match, cmp)
 }
 
-export function rosterShownGroups(friends, { tabDim, tabKey, groupDim, selfNode, selfName, nodeNames, deviceOrder, groupOrder, query, plainText, pins }) {
-  const items = rosterListItems(friends, { tabDim, tabKey, query, plainText, pins })
-  return groupItems(items, groupDim, { selfNode, selfName, nodeNames, deviceOrder, groupOrder, cmp: pins ? pinnedRecentOrder(pins) : null })
+export function rosterShownGroups(friends, { tabDim, tabKey, groupDim, selfNode, selfName, nodeNames, deviceOrder, groupOrder, query, plainText, pins, sortBy, searchKey }) {
+  const items = rosterListItems(friends, { tabDim, tabKey, query, plainText, pins, sortBy, searchKey })
+  return groupItems(items, groupDim, { selfNode, selfName, nodeNames, deviceOrder, groupOrder, cmp: rosterOrder(pins, sortBy) })
 }

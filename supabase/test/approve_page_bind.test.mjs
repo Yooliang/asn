@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 const L = await import('../../site_official/public/link/logic.mjs')
-const C = await import('../../site_official/public/link/config.mjs')
+const C = await import('../../shared/backend-config.mjs')
 
 const BIND_PEEK = { kind: 'bind', name: '書房小主機', age_s: 190, replaces_key: false }
 const BIND_PEEK_REPLACE = { ...BIND_PEEK, replaces_key: true }

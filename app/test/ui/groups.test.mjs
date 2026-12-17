@@ -1,23 +1,19 @@
-// 真人好友與群組 1b 的純邏輯：邀請碼與連結、錯誤文字、可帶進群組的夥伴、邀請預覽、發言者標示、附件鈕、主持人確認卡片、成員清單、後台呼叫包裝。
-// 守門：簽章動作都走 relay_group（Rust 端帶本人簽章）、外部成員的群組不能傳附件、畫面上不出現節點代號與 x: 代號。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { INVITE_NOTE, SEED_DEFAULT, SEED_MAX, addableAi, aiChoices, buildCreate, canInviteFrom, clampSeed, confirmCards, createError, createGroupApi, groupErrorText, inviteAsnLink, inviteBody, inviteLead, inviteLink, inviteView, memberRows, parseInviteInput, pendingCount, previewView, safeLabel, seedPreview, speakerLabels, windowKeyOf } from '../../ui/lib/rooms/groups.mjs'
+import { INVITE_NOTE, SEED_DEFAULT, SEED_MAX, addableAi, aiChoices, buildCreate, canInviteFrom, clampSeed, confirmCards, createError, createGroupApi, groupErrorText, inviteBody, inviteLead, inviteView, memberRows, parseInviteInput, pendingCount, previewView, safeLabel, seedPreview, speakerLabels, windowKeyOf } from '../../ui/lib/rooms/groups.mjs'
 import { roomLog } from '../../ui/lib/mobile/mobile-rooms.mjs'
 
 const CODE = 'AbCdEf0123456789_-xyz'
-const NODE_RE = /(^|[\s（(])x:[0-9a-f-]{6,}|\b[\w-]+~[\w-]+/i   // x: 代號，或「節點~視窗」格式
+const NODE_RE = /(^|[\s（(])x:[0-9a-f-]{6,}|\b[\w-]+~[\w-]+/i
 
 test('邀請碼：貼碼、https 連結、asn:// 連結都認得，其他不收', () => {
   assert.equal(parseInviteInput(CODE), CODE)
-  assert.equal(parseInviteInput(`  ${inviteLink(CODE)}  `), CODE)
-  assert.equal(parseInviteInput(inviteAsnLink(CODE)), CODE)
+  assert.equal(parseInviteInput(`  https://myasn.app/i/${CODE}  `), CODE)
+  assert.equal(parseInviteInput(`asn://invite/${CODE}`), CODE)
   assert.equal(parseInviteInput(`HTTPS://myasn.app/i/${CODE}?from=line#x`), CODE)
   assert.equal(parseInviteInput(`https://www.myasn.app/i/${CODE}`), CODE)
   assert.equal(parseInviteInput(`HTTPS://asnmessenger.web.app/i/${CODE}?from=line#x`), CODE, '舊網域連結照樣認')
   for (const bad of ['', '短', 'https://evil.example/i/' + CODE, 'asn://invite/' + CODE + '%20x', `${CODE}/../..`, null, undefined, 'a'.repeat(65)]) assert.equal(parseInviteInput(bad), '', String(bad))
-  assert.equal(inviteLink(CODE), `https://myasn.app/i/${CODE}`)
-  assert.equal(inviteAsnLink(CODE), `asn://invite/${CODE}`)
 })
 
 test('錯誤文字：後台代碼、Rust 訊息都變中文，不外洩代碼', () => {
@@ -69,9 +65,8 @@ test('邀請：給對方看的則數夾在 0～50；預覽取最近 N 則、系�
 })
 
 test('邀請結果與預覽：連結有備註「一次性、24 小時內有效」；預覽只有群組名與邀請人', () => {
-  const v = inviteView({ id: 'i1', code: CODE, link: inviteLink(CODE), expires_at: '2026-10-24T10:00:00Z' })
-  assert.equal(v.link, inviteLink(CODE)); assert.equal(v.note, INVITE_NOTE); assert.match(v.note, /一次性.*24 小時/); assert.ok(v.expiresAt > 0)
-  assert.equal(inviteView({ code: CODE }).link, inviteLink(CODE), '後台沒給連結就自己組')
+  const v = inviteView({ id: 'i1', code: CODE, link: `https://myasn.app/i/${CODE}`, expires_at: '2026-10-24T10:00:00Z' })
+  assert.equal(v.link, `https://myasn.app/i/${CODE}`); assert.equal(v.share, v.link); assert.equal(v.shareWhat, '連結'); assert.equal(v.note, INVITE_NOTE); assert.match(v.note, /一次性.*24 小時/); assert.ok(v.expiresAt > 0)
   const p = previewView({ kind: 'room', inviter_name: '牧陽', room_name: '財務小組', expires_at: '2026-10-24T10:00:00Z' })
   assert.equal(p.title, '財務小組'); assert.equal(p.inviter, '牧陽'); assert.match(p.lead, /牧陽.*財務小組/)
   const c = previewView({ kind: 'conversation', inviter_name: '牧陽', seed_count: 40 })

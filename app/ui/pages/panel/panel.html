@@ -42,7 +42,7 @@
       <h2 class="fps-h">{{ FPS.pcHeading }}</h2>
       <p class="fps-body">{{ FPS.pcBody }}</p>
       <div class="fps-qr"><fp-qr-canvas v-if="fps.qr" :qr="fps.qr" :module-px="6"></fp-qr-canvas></div>
-      <p class="fps-err" v-if="fps.err" role="alert">{{ fps.err }}</p>
+      <asn-status v-if="fps.err" kind="fail" :text="fps.err"></asn-status>
       <p class="fps-fp" v-if="fps.fp">{{ FPS.pcFp(fps.fp) }}</p>
       <p class="fps-left">{{ FPS.pcCountdown(fps.left) }}</p>
       <div class="fps-act"><asn-button class="fps-cancel" :disabled="fps.busy" @click="fpsCancel">{{ FPS.pcCancel }}</asn-button></div>

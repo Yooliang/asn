@@ -107,8 +107,8 @@ test('#1979 官網檔（site_official/）和後台（supabase/）不發版：發
   assert.deepEqual(r.unknown, [])
   assert.deepEqual(tagged(plan([{ file: 'site_official/public/index.html' }, { file: 'app/ui/pages/m/m.html' }])), [...PLATFORMS], '混到共用畫面照樣三個都打')
 })
-test('#3745 官網的後端網址設定檔會產進安裝檔：改它三個平台都打', () => {
-  assert.deepEqual(tagged(plan([{ file: 'site_official/public/link/config.mjs' }])), [...PLATFORMS])
+test('#3745 後端網址設定檔會產進安裝檔：改它三個平台都打（#4380 起原始檔在 shared/）', () => {
+  assert.deepEqual(tagged(plan([{ file: 'shared/backend-config.mjs' }])), [...PLATFORMS])
 })
 test('#1979 領隊 #4501 的歸類：claude-mod、pi-extension＝電腦＋Linux；package*.json、shared＝三個；web、cloudflare 維持判斷不出來', () => {
   assert.deepEqual(tagged(plan([{ file: 'relay/claude-mod/hooks/lib.ts' }])), ['desktop', 'linux'])

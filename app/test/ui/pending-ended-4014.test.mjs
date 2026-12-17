@@ -22,7 +22,7 @@ const { buildPartnerMenu } = await import('../../ui/lib/partner/partner-menu.mjs
 const { narrowOpsView } = await import('../../ui/lib/roster/narrow-chat-view.mjs')
 
 const ctx = { signedIn: true, loaded: true, supported: true, machines: { H: { online: true, launcher: true } } }
-const pend = () => pendingFriend({ node: 'H', device: '設備H', name: '測試夥伴', profileId: 'codex', mode: 'new', launchDisplay: 'foreground', t0: 1 })
+const pend = () => pendingFriend({ node: 'H', device: '設備H', name: '測試夥伴', profileId: 'codex', mode: 'new', t0: 1 })
 
 test('#4014 啟動中暫時列右鍵有能按的「移除這一列」，其他管理項目照舊變灰並講原因', () => {
   const rows = buildPartnerMenu(pend(), ctx, 'context')

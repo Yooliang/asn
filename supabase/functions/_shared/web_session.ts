@@ -1,8 +1,9 @@
 import { type AuthUser, bearerToken, type Reply } from "./account.ts";
-import { SIGN_HEADER } from "./owner_sign.ts";
+import { SIGN_HEADER, signedUserId } from "./owner_sign.ts";
 import { pushNoticeIfDue } from "./notice_push.ts";
 import type { PushDeps } from "./push_ctl.ts";
-import { UUID_RE as UUID } from "./id_format.ts";
+import { NODE_ID_RE, UUID_RE as UUID } from "./id_format.ts";
+import { rpcCall } from "./rpc_call.ts";
 
 export const WEB_HEADER = "x-asn-web";
 export const WEB_FORBIDDEN = "web_forbidden";
@@ -20,9 +21,14 @@ export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   "partner_avatar",
   "web_sessions_list",
   "web_logout_all",
+  "web_logout",
+  "web_logout_node",
 ]);
 
+export const DEVICE_WEB_ACTIONS: ReadonlySet<string> = new Set(["device_web_sessions", "device_web_logout", "device_web_logout_all"]);
+
 export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
+  "device_web_sessions", "device_web_logout", "device_web_logout_all",
   "register", "reissue", "invite", "site_record_write", "node_create", "node_claim", "node_rotate_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "cloud_channel_list", "cloud_channel_invite", "cloud_channels_report",
   "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "node_update_request", "node_update_status",
   "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_alert", "device_key_bind_start", "device_rename", "leave",
@@ -33,28 +39,67 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "term_req_create", "term_req_take", "term_req_result", "term_req_list", "term_req_decide",
   "secret_request", "secret_fetch", "secret_pending", "secret_reply",
   "group_confirm_decide", "group_confirm_list", "acct_login_alert",
-  // 電腦端取件與回報、遠端開視窗與管理夥伴
   "launch", "launchers", "launch_pending", "launch_result", "launch_cancel", "launch_cancel_result",
   "partner_op", "partner_ops", "partner_archive", "partner_usage_since", "partner_op_pending", "partner_op_result", "partner_op_progress", "partner_sync", "partner_claim", "partner_list", "partner_succeed",
   "acct_report", "acct_list", "acct_switch", "acct_switch_pending", "acct_switch_result", "acct_switch_status", "acct_switch_cancel", "acct_roster",
   "term_view_start", "term_view_report", "term_view_pending", "term_view_accept", "term_view_notice", "term_view_stop",
+  "fp_show_request", "fp_show_status", "fp_show_end", "fp_show_take", "fp_show_ack",
   "asn_setup_result", "asn_setup_code_put", "asn_update_result",
-  // 分享、額度、用量、官網寫入、推播註冊
   "acct_share_create", "acct_share_revoke", "quota_read", "usage_report", "usage_list", "site_meeting_add", "site_release_upsert", "site_item_upsert", "push_register", "push_unregister",
-  // 運維與通知回報（電腦端用節點金鑰打的）
   "roster", "bridge_notice", "system_alert", "misroute_notice", "waiting_notice", "node_mismatch_notice", "mux_blind_notice", "mux_down_notice", "mux_resume_notice", "compact_notice", "outbox_bad_notice", "app_crash_notice", "chat_note",
   "asn_presence", "set_name", "window_rename", "set_avatar", "set_partner_avatar", "tts", "tts_voices",
-  // 開發工具問 Jev 兩段函式是否同一件事（#2780）：只給白名單的一般節點
   "jev_pair",
-  // 回報匯流排（#2161 2b）：預設不開放網頁，之後要開再說
   "report", "report_get",
-  // 寄信、附件、群組：第 2、3 階段再開放
   "send", "sent_status", "inbox_peek", "attach_init", "attach_commit", "attach_url", "attach_sweep",
   "group_ai_add", "group_ai_remove", "group_allow_others", "group_create", "group_invite_accept", "group_invite_create", "group_invite_preview", "group_invite_revoke", "group_leave", "group_rename", "group_upgrade",
   "room_list", "room_post", "room_read", "room_create", "room_add", "room_remove", "room_pin_set", "room_pin_get", "room_confirm_request", "room_confirm_status",
 ]);
 
-/** 設定網頁版的網域。沒設＝空＝沒有任何網域被當成網頁來源、也沒有任何跨來源許可 */
+export type WebActionLevel = "A" | "B" | "C" | "D" | "待定";
+
+export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[]>> = {
+  A: [
+    "list", "whoami", "inbox", "ack", "inbox_peek", "chat_history", "read_sync", "avatar", "partner_avatar", "quota_read",
+    "room_list", "room_read", "room_pin_get", "group_confirm_list", "group_invite_preview",
+    "account_device_prefs", "account_chat_pins",
+    "send", "sent_status", "attach_init", "attach_commit", "attach_url", "room_post", "asn_presence", "tts", "tts_voices",
+    "group_create", "group_rename", "group_leave", "group_invite_accept", "group_invite_revoke", "group_ai_remove",
+    "device_code_peek", "web_sessions_list", "web_logout_all", "web_logout", "web_logout_node",
+  ],
+  B: [
+    "term_req_list", "term_req_decide", "device_code_approve",
+    "launch", "launchers", "launch_cancel",
+    "partner_op", "partner_ops", "partner_archive", "partner_usage_since",
+    "acct_list", "acct_switch", "acct_switch_status", "acct_switch_cancel",
+    "group_confirm_decide", "group_ai_add", "group_allow_others", "term_view_start",
+  ],
+  C: ["term_view_report", "group_invite_create"],
+  D: [
+    "device_web_sessions", "device_web_logout", "device_web_logout_all",
+    "register", "reissue", "invite", "leave", "node_create", "node_claim", "node_rotate_key", "node_device_key",
+    "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_update_request", "node_update_status",
+    "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "cloud_channel_list", "cloud_channel_invite", "cloud_channels_report",
+    "device_code_start", "device_code_poll", "device_key_publish", "device_key_alert", "device_key_bind_start",
+    "device_replace_candidates", "device_replace", "device_replace_dismiss",
+    "account_bootstrap", "account_notice_prefs", "account_flags",
+    "perm_req_create", "perm_req_take", "perm_req_result", "perm_req_list", "perm_req_decide",
+    "term_req_create", "term_req_take", "term_req_result",
+    "secret_request", "secret_fetch", "secret_pending", "secret_reply",
+    "launch_pending", "launch_result", "launch_cancel_result",
+    "partner_op_pending", "partner_op_result", "partner_op_progress", "partner_sync", "partner_claim", "partner_list", "partner_succeed",
+    "acct_report", "acct_switch_pending", "acct_switch_result", "acct_roster", "acct_login_alert",
+    "term_view_pending", "term_view_accept", "term_view_notice", "term_view_stop",
+    "fp_show_request", "fp_show_status", "fp_show_end", "fp_show_take", "fp_show_ack",
+    "asn_setup_result", "asn_setup_code_put", "asn_update_result",
+    "acct_share_create", "acct_share_revoke", "usage_report", "usage_list", "site_record_write", "site_meeting_add", "site_release_upsert", "site_item_upsert",
+    "push_register", "push_unregister",
+    "roster", "bridge_notice", "system_alert", "misroute_notice", "waiting_notice", "node_mismatch_notice", "mux_blind_notice", "mux_down_notice", "mux_resume_notice",
+    "compact_notice", "outbox_bad_notice", "app_crash_notice", "chat_note", "set_partner_avatar", "jev_pair", "report", "report_get",
+    "attach_sweep", "group_upgrade", "room_create", "room_add", "room_remove", "room_pin_set", "room_confirm_request", "room_confirm_status",
+  ],
+  待定: ["set_name", "window_rename", "set_avatar", "device_rename", "account_settings", "account_name"],
+};
+
 export function webOrigins(env: (k: string) => string | undefined): string[] {
   const out: string[] = [];
   for (const raw of (env("ASN_WEB_ORIGINS") ?? "").split(",")) {
@@ -318,12 +363,40 @@ export async function webCredentialCheck(
 const NOT_WEB_TTL_MS = 60_000;
 const sessionKindCache = new Map<string, number>();
 
-/** 網頁專用的動作（登入清單、登出全部）。回 null 表示不是這兩個動作 */
+type ActionReply = Reply & { bellTopics: string[] };
+
+const LOGOUT_ERRORS: Record<string, { status: number; message: string }> = {
+  not_found: { status: 404, message: "找不到這筆網頁登入，請重新整理登入清單再試。" },
+  not_owner: { status: 403, message: "這台設備不能管理這個帳號的網頁登入，請重新登入 ASN 再試。" },
+  bad_request: { status: 400, message: "這筆登入的資料不完整，請重新整理登入清單再試。" },
+  internal: { status: 500, message: "後台出了問題，請稍後再試。" },
+};
+
+const failWith = (fn: string) => (code: string): ActionReply => {
+  const known = code in LOGOUT_ERRORS;
+  if (!known) console.error(fn, code);
+  const key = known ? code : "internal";
+  return { status: LOGOUT_ERRORS[key].status, body: { error: key, message: LOGOUT_ERRORS[key].message }, bellTopics: [] };
+};
+const callRpc = (deps: Pick<WebDeps, "rpc">, fn: string, args: Record<string, unknown>) => rpcCall(failWith(fn), true)(deps, fn, args);
+
+const topicsOf = (d: Record<string, unknown>): string[] =>
+  Array.isArray(d.bell_topics) ? d.bell_topics.filter((t): t is string => typeof t === "string" && t.length > 0) : [];
+
+const logoutReply = (d: Record<string, unknown>): ActionReply =>
+  ({ status: 200, body: { ok: true, count: typeof d.count === "number" ? d.count : 0 }, bellTopics: topicsOf(d) });
+
+const nodeOfBody = (b: unknown): string | null => {
+  const n = asRecord(b)?.node;
+  return typeof n === "string" && NODE_ID_RE.test(n) ? n : null;
+};
+
 export async function handleWebAction(
   deps: Pick<WebDeps, "rpc">,
   action: string,
-  who: { user: AuthUser; sessionId: string },
-): Promise<(Reply & { bellTopics: string[] }) | null> {
+  who: { user: AuthUser; sessionId: string; me: { id: string } },
+  body: () => Promise<unknown> = () => Promise.resolve(null),
+): Promise<ActionReply | null> {
   if (action === "web_sessions_list") {
     const { data, error } = await deps.rpc("asn_relay_web_sessions_list", { p_user: who.user.id, p_session: who.sessionId });
     if (error) { console.error("web_sessions_list", error); return { status: 500, body: { error: "internal" }, bellTopics: [] }; }
@@ -333,8 +406,42 @@ export async function handleWebAction(
     const { data, error } = await deps.rpc("asn_relay_web_logout_all", { p_user: who.user.id });
     const d = asRecord(data);
     if (error || !d || d.error) { console.error("web_logout_all", error ?? d?.error); return { status: 500, body: { error: "internal" }, bellTopics: [] }; }
-    const topics = Array.isArray(d.bell_topics) ? d.bell_topics.filter((t): t is string => typeof t === "string" && t.length > 0) : [];
-    return { status: 200, body: { ok: true, count: typeof d.count === "number" ? d.count : 0 }, bellTopics: topics };
+    return logoutReply(d);
+  }
+  if (action === "web_logout" || action === "web_logout_node") {
+    const node = action === "web_logout" ? who.me.id : nodeOfBody(await body());
+    if (!node) return failWith("asn_relay_web_logout_one")("bad_request");
+    const r = await callRpc(deps, "asn_relay_web_logout_one", { p_user: who.user.id, p_node: node });
+    return "data" in r ? logoutReply(r.data) : r;
   }
   return null;
+}
+
+export async function handleDeviceWebAction(
+  deps: Pick<WebDeps, "rpc" | "verifyJwt">,
+  me: { id: string },
+  action: string,
+  signHeader: string | null,
+  body: unknown,
+): Promise<ActionReply> {
+  const user = await signedUserId(deps.verifyJwt, signHeader);
+  if (!user) return { status: 401, body: { error: "unauthorized", message: "登入已過期，請重新登入 ASN。" }, bellTopics: [] };
+  if (action === "device_web_sessions") {
+    const r = await callRpc(deps, "asn_relay_device_web_sessions", { p_user: user, p_actor: me.id });
+    if (!("data" in r)) return r;
+    return { status: 200, body: { sessions: Array.isArray(r.data.sessions) ? r.data.sessions : [] }, bellTopics: [] };
+  }
+  const fn = "asn_relay_device_web_logout";
+  let args: { p_node: string | null; p_all: boolean };
+  if (action === "device_web_logout") {
+    const node = nodeOfBody(body);
+    if (!node) return failWith(fn)("bad_request");
+    args = { p_node: node, p_all: false };
+  } else if (action === "device_web_logout_all") {
+    args = { p_node: null, p_all: true };
+  } else {
+    return failWith(fn)("bad_request");
+  }
+  const r = await callRpc(deps, fn, { p_user: user, p_actor: me.id, ...args });
+  return "data" in r ? logoutReply(r.data) : r;
 }

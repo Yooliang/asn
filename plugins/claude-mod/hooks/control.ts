@@ -13,7 +13,7 @@ const MAX_ARGS = 2000
 const MAX_OUTPUT = 1500
 const SEEN_MAX = 200
 
-export type SubmitMail = { from: string; id: string }
+export type SubmitMail = { from: string; id: string; reply?: boolean }
 
 export type ControlRequest =
   | { kind: 'ignore' }
@@ -55,7 +55,6 @@ export function clip(text: string, max = 200): string {
   return [...text].slice(0, max).join('')
 }
 
-// 解析一份控制檔。壞掉、過期、沒有可回傳的 id 一律 ignore；有 id 但內容不合法才 reject（回 ok:false）。
 export function parseControl(text: string, now: number): ControlRequest {
   let o: unknown
   try {
@@ -76,12 +75,13 @@ export function parseControl(text: string, now: number): ControlRequest {
     const m = mail as Record<string, unknown> | null
     const from = m && typeof m === 'object' && !Array.isArray(m) ? m.from : undefined
     const mailId = m && typeof m === 'object' && !Array.isArray(m) ? m.id : undefined
+    const reply = m && typeof m === 'object' && !Array.isArray(m) ? m.reply : undefined
     if (typeof from !== 'string' || from === '' || [...from].length > 200 || /[\s\u0000-\u001f\u007f]/.test(from)) return { kind: 'reject', id, detail: '認信資訊的回信位址不合法' }
     if (typeof mailId !== 'string' || !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(mailId)) return { kind: 'reject', id, detail: '認信資訊的信件編號不合法' }
-    return { kind: 'submit', id, text: t, at, mail: { from, id: mailId.toLowerCase() } }
+    if (reply !== undefined && typeof reply !== 'boolean') return { kind: 'reject', id, detail: '認信資訊的要不要回覆必須是是或否' }
+    return { kind: 'submit', id, text: t, at, mail: { from, id: mailId.toLowerCase(), ...(reply === undefined ? {} : { reply }) } }
   }
   if (op === 'command') {
-    // 從手機傳 / 指令：command 不含開頭斜線，args 可空（電腦端只轉本人簽章、以 / 開頭的信）
     if (typeof command !== 'string' || !COMMAND_RE.test(command)) return { kind: 'reject', id, detail: '指令名稱不合法（只收英數與 : _ -，上限 64 字，不含開頭斜線）' }
     if (args !== undefined && typeof args !== 'string') return { kind: 'reject', id, detail: '指令參數必須是文字' }
     const g = (args ?? '').trim()

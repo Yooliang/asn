@@ -41,21 +41,12 @@ export function autoRunFor(row, { local = false, piInstalled = false, piReady = 
   return { run, profile: run === 'pi' ? 'pi' : (row.profileId ?? row.id), ok, why }
 }
 
-/**
- * 電腦版開在這台時送給後端（partner_launch_local）的內容。auto：autoRunFor 的結果。
- * 經 pi：profile 一律 pi，帶 piLaunchArgs 驗過的提供者與模型（viaPi＝{ provider, model }，沒有就回 null，不送）、只能開在前台；
- * 其他開法：送廠牌自己的 profile，帶顯示方式；型號（model）有選才帶；第一句話只有只能開在前台的（foregroundOnly）由後端送，其他開好後由畫面補送。
- */
-export function localLaunchRequest(auto, { name = '', cwd = '', display = 'foreground', firstMessage = '', foregroundOnly = false, model = '', viaPi = null } = {}) {
+export function localLaunchRequest(auto, { name = '', cwd = '', firstMessage = '', foregroundOnly = false, model = '', viaPi = null } = {}) {
   const base = { name: String(name).trim(), cwd }
-  if (auto?.run === 'pi') return viaPi ? { profile: 'pi', ...base, display: 'foreground', first_message: String(firstMessage).trim(), pi_provider: viaPi.provider, pi_model: viaPi.model } : null
-  return { profile: auto?.profile ?? '', ...base, display, first_message: foregroundOnly ? String(firstMessage).trim() : '', ...(model ? { model } : {}) }
+  if (auto?.run === 'pi') return viaPi ? { profile: 'pi', ...base, first_message: String(firstMessage).trim(), pi_provider: viaPi.provider, pi_model: viaPi.model } : null
+  return { profile: auto?.profile ?? '', ...base, first_message: foregroundOnly ? String(firstMessage).trim() : '', ...(model ? { model } : {}) }
 }
 
-/**
- * 廠牌卡的標示與是否反灰。row.installed：false＝沒裝；loggedOut：確定沒登入（只有拿到新鮮回報、或偵測得到時才傳 true）。
- * 只有「尚未安裝」反灰、不能選；「尚未登入」只標字樣（偵測可能是快取，不能因此擋住人），kind 讓畫面把它跟反灰的原因分開上色。
- */
 export function launchBadge(row, { loggedOut = false } = {}) {
   if (row?.installed === false) return { text: BADGE_TEXT.missing, disabled: true, kind: 'missing' }
   if (loggedOut) return { text: BADGE_TEXT.loggedOut, disabled: false, kind: 'loggedOut' }

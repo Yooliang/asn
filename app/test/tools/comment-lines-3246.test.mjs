@@ -187,6 +187,17 @@ test('#3246 自證 允許清單：只放行工具指令（@ts-*、eslint-*、den
   assert.equal(n('// eslint 的設定在別處\nconst a = 1', 'js'), 1)
 })
 
+test('#3246 自證 允許清單：Tauri 改寫清單用的記號放行（拿真的 AndroidManifest 驗），後面夾說明照算', () => {
+  const manifest = fs.readFileSync(new URL('../../src-tauri/gen/android/app/src/main/AndroidManifest.xml', import.meta.url), 'utf8')
+  const lines = manifest.split(/\r?\n/)
+  const markers = lines.flatMap((l, i) => l.includes('AUTO-GENERATED. DO NOT REMOVE.') ? [i + 1] : [])
+  assert.equal(markers.length, 2, '真的清單裡有一組開頭與結尾記號')
+  const counted = new Set(commentLines(manifest, 'xml').map(r => r.line))
+  assert.deepEqual(markers.filter(line => counted.has(line)), [])
+  assert.equal(n('<a>\n<!-- DEEP LINK PLUGIN. AUTO-GENERATED. DO NOT REMOVE. 深連結用 -->\n</a>', 'xml'), 1)
+  assert.equal(n('<a>\n<!-- AUTO-GENERATED. DO NOT REMOVE. -->\n</a>', 'xml'), 1)
+})
+
 test('#3264 自證 允許清單：指令本身（含規則名、代號、屬性）放行；指令後面夾說明就算註釋', () => {
   for (const [text, kind] of [
     ['/* eslint-disable no-a, @scope/no-b */\nconst a = 1', 'js'],
@@ -396,4 +407,9 @@ test('#3246 自證 改名：用真的 git 抓改名（搬過去不紅、搬過�
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('#4860 舊的註釋基準檔已刪，不准被合併衝突解回來', () => {
+  assert.equal(fs.existsSync(path.join(repoRoot, 'app/test/golden/comment-lines-baseline.json')), false,
+    '這個檔自 #4157 起沒有程式讀，#4860 已刪；它又出現多半是併主線解衝突時選錯邊，請刪掉')
 })

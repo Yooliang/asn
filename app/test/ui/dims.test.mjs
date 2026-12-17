@@ -176,9 +176,9 @@ test('#3301 組的先後是名單參數：groupOrder 照組鍵排、沒列的照
 
 test('#3301 組的先後每台各自存：dimsToSave 寫回 groupOrder，讀回來同一份，清空也寫空清單', () => {
   const cur = { tabDim: 'device', groupDim: 'engine', groupOrder: ['engine:grok', 'engine:claude'] }
-  assert.deepEqual(dimsToSave(cur), { ...cur, groupPicked: false })
+  assert.deepEqual(dimsToSave(cur), { ...cur, groupPicked: false, sortBy: 'recent' })
   assert.deepEqual(loadDims(dimsToSave(cur)), cur)
-  assert.deepEqual(dimsToSave({ tabDim: 'device', groupDim: 'status' }), { tabDim: 'device', groupDim: 'status', groupOrder: [], groupPicked: false })
+  assert.deepEqual(dimsToSave({ tabDim: 'device', groupDim: 'status' }), { tabDim: 'device', groupDim: 'status', groupOrder: [], groupPicked: false, sortBy: 'recent' })
   assert.deepEqual(loadDims(dimsToSave({ tabDim: 'device', groupDim: 'status', groupOrder: [] })), { tabDim: 'device', groupDim: 'status' })
   assert.deepEqual(dimsToSave({ tabDim: 'device', groupDim: 'engine', groupOrder: ['engine:grok', 'engine:grok', 1, ''] }).groupOrder, ['engine:grok'])
 })

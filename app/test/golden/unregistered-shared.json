@@ -41,9 +41,6 @@
     "app/ui/lib/chat/pin-dot.mjs": [
       "PinDot"
     ],
-    "app/ui/lib/chat/search.mjs": [
-      "normalizeSearchQuery"
-    ],
     "app/ui/lib/core/clamp.mjs": [
       "clamp"
     ],

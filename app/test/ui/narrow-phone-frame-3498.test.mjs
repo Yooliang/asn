@@ -94,7 +94,7 @@ test('窄版換框接線（#3498 第 2 步）：手機分頁列、頁頭、「�
   assert.match(html, /<nav class="top-tabs" role="tablist" aria-label="大分頁" v-if="paneOnly === ''">/)
   assert.equal((html.match(/<button class="search-plus" type="button" v-if="paneOnly === ''"/g) || []).length, 2)
   assert.doesNotMatch(html, /class="nf-head"|class="nf-back"/)
-  assert.match(js, /const phoneTabDot = t => narrowPhoneDot\(t, \{ chats: chatsUnreadN\.value, partners: partnersUnread\.value, notice: noticeUnreadN\.value \+ Number\(launchUnseen\.st\.unseen\), update: upd\.phase === 'available' \}\)/)
+  assert.match(js, /const phoneTabDot = t => narrowPhoneDot\(t, \{ chats: chatsUnreadN\.value, partners: partnersUnread\.value, notice: noticeUnreadN\.value \+ Number\(launchUnseen\.st\.unseen\), update: upd\.phase === 'available' \|\| playNew\(\) \}\)/)
   assert.match(js, /if \(pick === 'create'\) groupFlow\.openCreate\(\); else if \(pick === 'join'\) groupFlow\.openJoin\(\); else if \(pick === 'launch'\) openPartnerDlg\(\)/)
   assert.match(js, /extraPhoneCss: \(\) => paneOnly\.value !== ''/)
   for (const name of ['asn-phone-tabs', 'asn-phone-head', 'asn-phone-plus']) assert.ok(js.includes(`app.component('${name}'`), name)
@@ -160,8 +160,8 @@ test('窄版名單列全部設備（#3498 第 2 步）：三套外觀不照選�
   assert.deepEqual(narrowRosterPlan({ narrow: false, skin: 'aero', tabDim: 'device', groupDim: 'status', tab: 'R' }), { flat: false, tabKey: 'R', groupDim: 'status' }, '拉寬回寬版直欄與原本選的設備照舊')
   assert.deepEqual(narrowRosterPlan({ narrow: false, skin: 'line', tabDim: 'device', groupDim: 'status', tab: 'R' }), { flat: true, tabKey: null, groupDim: 'status' }, '寬版 LINE 照舊不分頁、分組不變')
   const prefs = read('pages/list/use-tabs-prefs.mjs')
-  assert.match(prefs, /narrowRosterPlan\(\{ narrow: isNarrow\(\{ mode: ui\.mode, width: win\.width \}\), skin: skin\.value, tabDim: dims\.tabDim, groupDim: dims\.groupDim, groupPicked: dims\.groupPicked, tab: tab\.value \}\)/)
-  assert.match(prefs, /launchPending\.value\.filter\(p => flat \|\|/, '開啟中注入用同一個 flat 判斷')
+  assert.match(prefs, /narrowRosterPlan\(\{ narrow: isNarrow\(\{ mode: ui\.mode, width: win\.width \}\), skin: skin\.value, tabDim: dims\.tabDim, groupDim: dims\.groupDim, groupPicked: dims\.groupPicked, tab: tab\.value, only: keepOnlyView\(onlyView\.value, onlyOptions\.value\) \}\)/)
+  assert.match(prefs, /launchPending\.value\.filter\(p => !tabKey \|\|/, '開啟中注入用同一個 tabKey 判斷')
 })
 
 test('窄版搜尋框對齊手機（#3498 第 2 步）：簡單圓角框、框內右邊放大鏡鈕不顯示，LINE 留左邊放大鏡', () => {
@@ -190,6 +190,6 @@ test('窄版外觀設定不列沒作用的分頁依、分組依照列（#3498、
     assert.equal(wide.find('.asn-segmented[aria-label="分組依"] .asn-seg[aria-checked="true"]').getAttribute('data-value'), 'status', '拉寬後分組依照舊、原值保留')
   } finally { wide.unmount() }
   assert.match(catSummary('look', { ...st, skin: 'aero' }), /分頁依廠商、分組依活躍度/, '寬版摘要照舊')
-  assert.match(read('pages/list/use-devices-voice.mjs'), /\{ narrow: isNarrow\(\{ mode: ui\.mode, width: win\.width \}\) \}/, '摘要接窄版判斷、拉寬自動回來')
+  assert.match(read('pages/list/use-devices-voice.mjs'), /\{ narrow: isNarrow\(\{ mode: ui\.mode, width: win\.width \}\)/, '摘要接窄版判斷、拉寬自動回來')
   assert.match(fs.readFileSync(new URL('../smoke/smoke-set-narrow.mjs', import.meta.url), 'utf8'), /\.asn-segmented\[aria-label="分頁依"\]/, '窄版設定探測量分頁依那一列與摘要不出現')
 })

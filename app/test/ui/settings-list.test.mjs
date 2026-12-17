@@ -12,7 +12,7 @@ import { SETTING_CATS } from '../../ui/lib/settings/settings-cats.mjs'
 import { MOBILE_SETTING_KEYS } from '../../ui/lib/mobile/mobile-settings.mjs'
 import { DEFAULT_PREFS, normalizePrefs } from '../../ui/lib/mobile/mobile.mjs'
 import { AGENT_INSTALL_UI } from '../../ui/lib/core/flags.mjs'
-import { DEFAULT_DIMS, DIMS } from '../../ui/lib/roster/dims.mjs'
+import { DEFAULT_DIMS, DEFAULT_SORT_BY, DIMS, SORT_BYS } from '../../ui/lib/roster/dims.mjs'
 import { DEFAULT_SKIN, SKIN_LABEL } from '../../ui/lib/settings/skin.mjs'
 import { FRAME_LABEL, CLOSE_LABEL, NOTIFY_ITEMS, normalizeFrame, normalizeClose, notifyFromSaved } from '../../ui/lib/settings/prefs.mjs'
 import { MODE_LABEL, DP_LABEL, BUBBLE_LABEL, TOOLBAR_LABEL, DEFAULT_LOOK, normalizeMode } from '../../ui/lib/roster/merge.mjs'
@@ -62,6 +62,7 @@ const defaults = () => {
     { token: 'tabDim', includes: [dimLabel(DEFAULT_DIMS.tabDim)] },
     { token: 'groupDim', includes: [dimLabel(DEFAULT_DIMS.groupDim)] },
     { token: 'file.me.groupOrder', includes: ['空清單'] },
+    { token: 'sortBy', startsWith: SORT_BYS.find(s => s.key === DEFAULT_SORT_BY).label },
     { token: 'skin', includes: [SKIN_LABEL[DEFAULT_SKIN]] },
     { token: 'avatar-style',startsWith: avatarStyleOf(undefined).name },
     { token: 'frame', includes: [FRAME_LABEL[normalizeFrame(undefined)]] },
@@ -73,7 +74,6 @@ const defaults = () => {
     { token: 'notify', startsWith: '全開' },
     { token: 'voice-save', includes: [STT_LANG_LABEL[DEFAULT_CFG.stt_lang], STT_MODEL_LABEL[DEFAULT_CFG.stt_model], `自動念：${DEFAULT_CFG.tts_auto ? '開' : '關'}`] },
     { token: 'launch-max', startsWith: String(lp.maxPerHour), includes: [`同為 ${lp.maxPerHour}`], code: [['src-tauri/src/launch/config.rs', new RegExp(`const DEFAULT_MAX_PER_HOUR: u32 = ${lp.maxPerHour};`)]] },
-    { token: 'app.launch-display', includes: [lp.launchDisplay === 'background' ? '背景' : '前景'] },
     { token: 'autoCheck', startsWith: autoCheckFromSaved(undefined) ? '開' : '關' },
     { token: 'now-playing', startsWith: normalizeNowPlaying(undefined) ? '開' : '關' },
     { token: 'app.other-account-auto', startsWith: '開', code: [['../supabase/migrations/20261207210000_other_account_auto.sql', /'other_account_auto'\) is distinct from 'false'::jsonb/]] },
@@ -97,12 +97,10 @@ const defaults = () => {
       const [token, field] = s.split(':')
       return { token, startsWith: '空', code: [['ui/lib/device/device-order.mjs', new RegExp(`${field}: normalizeKeys\\(saved\\?\\.${field}\\)`)]] }
     }),
-    { token: 'bridge-term-server', includes: ['Windows 開', 'Linux 關'], code: [[BRIDGE, /impl Default for BridgeSettings[\s\S]*?\bterm_server_off: false, term_server_on: false/]] },
+    { token: 'bridge-term-server', includes: ['Windows 開', 'Linux 固定開'], code: [[BRIDGE, /impl Default for BridgeSettings[\s\S]*?\bterm_server_off: false, term_server_on: false/]] },
     { token: 'launch-cwd-add', startsWith: lp.cwdAllow.length === 0 ? '空清單' : '' },
-    // 工作管理員重啟後的等待時間，清單寫的秒數要等於常數
     { token: 'tm-open', includes: [`最多等 ${RESUME_WAIT_MS / 1000} 秒`, `最多等 ${ASN_RESTART_WAIT_MS / 1000} 秒`] },
     { token: 'flag.LOG_REPORT_ROOM', startsWith: '空白', code: [['src-tauri/src/logging/log_report.rs', /pub const RECIPIENT_ROOM: &str = "";/]] },
-    // 內部存檔欄位（十三）：能從程式取到的預設比對，其餘在清單標〔人工：原因〕
     { token: 'file.me.autoAddClaude', startsWith: '開', code: [['ui/pages/list/list.js', /const autoAddClaude = ref\(true\)/]] },
     { token: 'file.pi-auto.auto', startsWith: '允許自動安裝＝開', code: [[DOCS_RS, /PiAutoDoc \{ auto: true, done: false/]] },
     { token: 'file.bridge.enabled', startsWith: '檔案裡預設關', code: [[DOCS_RS, /enabled: false,\s*allow_takeover: false/]] },

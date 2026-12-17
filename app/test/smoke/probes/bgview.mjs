@@ -8,7 +8,7 @@ export const bgviewProbeSource = ({ engine }) => `(async () => {
   const want = ${JSON.stringify({ engine })};
   const bg = want.engine !== 'claude';
   if (!(await wait(() => document.querySelector('.chatpane .actionbar button')))) return { ok: false, why: '按鈕列沒有出現' };
-  const entry = () => [...document.querySelectorAll('.chatpane .actionbar button')].find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端'));
+  const entry = () => [...document.querySelectorAll('.chatpane .actionbar button')].find(b => b.getAttribute('aria-disabled') !== 'true' && (b.getAttribute('aria-label') || b.textContent || '').includes('終端'));
   if (bg) {
     await sleep(2500);
     if (entry()) return { ok: false, why: '背景夥伴的按鈕列不該有「終端」：' + (entry().getAttribute('aria-label') || entry().textContent) };

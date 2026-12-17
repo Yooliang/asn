@@ -48,7 +48,7 @@ export const AsnPeerFingerprint = {
   emits: ['confirm'],
   setup(props) {
     const { computed } = globalThis.Vue
-    const canConfirm = computed(() => Boolean(props.caps && (props.caps.biometric === true || props.caps.qrScan === true)))   // 有生物辨識或掃 QR 才有辦法本人確認指紋
+    const canConfirm = computed(() => Boolean(props.caps && props.caps.biometric === true))
     const mark = computed(() => phoneFpMark(props.known))
     return { canConfirm, mark }
   },
@@ -78,53 +78,12 @@ export const AsnPeerVerify = {
   components: { AsnButton },
   props: {
     vp: { type: Object, required: true },
-    fs: { type: Object, required: true },
     title: { type: String, default: '' },
     body: { type: String, default: '' },
     texts: { type: Object, default: () => ({}) },
-    showTexts: { type: Object, default: () => ({}) },
   },
-  emits: ['method-close', 'fp-start', 'pick-instead', 'fp-end', 'fp-scan', 'fp-retry', 'choose', 'sheet-close'],
-  template: `<div class="m-ops" v-if="vp.method && vp.cur && !vp.sheet && fs.phase === 'idle'" @click.self="$emit('method-close')">
-      <section class="m-ops-panel" role="dialog" aria-modal="true" :aria-label="title">
-        <h2 class="m-ops-h">{{ title }}</h2>
-        <p class="m-note m-peer-body">{{ texts.methodBody }}</p>
-        <asn-button level="primary" class="m-fps-go m-btn-big" :disabled="vp.busy" @click="$emit('fp-start')">{{ texts.scanButton }}</asn-button>
-        <asn-button :disabled="vp.busy" @click="$emit('pick-instead')">{{ texts.scanFallback }}</asn-button>
-        <asn-button class="m-ops-cancel" :disabled="vp.busy" @click="$emit('method-close')">{{ texts.cancel }}</asn-button>
-      </section>
-    </div>
-    <div class="m-ops" v-if="vp.method && vp.cur && !vp.sheet && fs.phase !== 'idle'">
-      <section :class="['m-ops-panel', 'm-fps', 'm-fps-' + fs.phase]" role="dialog" aria-modal="true" :aria-label="title">
-        <h2 class="m-ops-h">{{ title }}</h2>
-        <template v-if="fs.phase === 'wait'">
-          <span class="m-fps-spin" aria-hidden="true"></span>
-          <p class="m-note m-peer-body m-fps-msg" role="status">{{ showTexts.wait }}</p>
-          <p class="m-fps-sub" v-if="fs.note" role="status">{{ fs.note }}</p>
-          <p class="m-fps-sub">{{ showTexts.waitNote }}</p>
-          <asn-button class="m-ops-cancel" @click="$emit('fp-end')">{{ showTexts.cancel }}</asn-button>
-        </template>
-        <template v-else-if="fs.phase === 'shown'">
-          <p class="m-note m-peer-body m-fps-msg" role="status">{{ showTexts.shown }}</p>
-          <div class="m-fps-row">
-            <asn-button level="primary" class="m-fps-scan m-btn-big" :disabled="vp.busy" @click="$emit('fp-scan')">{{ texts.scanButton }}</asn-button>
-            <asn-button class="m-ops-cancel" :disabled="vp.busy" @click="$emit('fp-end')">{{ showTexts.cancel }}</asn-button>
-          </div>
-        </template>
-        <template v-else-if="fs.phase === 'noreply'">
-          <p class="m-note m-peer-body m-fps-msg" role="alert"><b>{{ showTexts.noReplyHead }}</b><br>{{ showTexts.noReplyBody }}</p>
-          <div class="m-fps-row">
-            <asn-button level="primary" class="m-fps-retry m-btn-big" @click="$emit('fp-retry')">{{ showTexts.retry }}</asn-button>
-            <asn-button class="m-ops-cancel" @click="$emit('fp-end')">{{ showTexts.cancel }}</asn-button>
-          </div>
-        </template>
-        <template v-else>
-          <p class="m-note m-peer-body m-fps-msg" role="alert">{{ fs.phase === 'pc_cancelled' ? showTexts.pcCancelled : showTexts.old }}</p>
-          <asn-button class="m-ops-cancel" @click="$emit('fp-end')">{{ showTexts.ok }}</asn-button>
-        </template>
-      </section>
-    </div>
-    <div class="m-ops" v-if="vp.sheet && vp.cur && vp.ch" @click.self="$emit('sheet-close')">
+  emits: ['choose', 'sheet-close'],
+  template: `<div class="m-ops" v-if="vp.sheet && vp.cur && vp.ch" @click.self="$emit('sheet-close')">
       <section class="m-ops-panel" role="dialog" aria-modal="true" :aria-label="title">
         <h2 class="m-ops-h">{{ title }}</h2>
         <p class="m-note m-peer-body">{{ body }}</p>

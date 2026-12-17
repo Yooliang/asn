@@ -124,7 +124,7 @@ pub async fn setup_node_key_fetch(app: State<'_, App>, auth: State<'_, AuthState
         return Err("--shot 模式不授權".into());
     }
     let c = ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     let now_ms = unix_now().max(0) as u64 * 1000;
     let out = fetch_node_key(&c.client, &c.relay_url, &token, &app.data_dir, &node, label.as_deref().unwrap_or(""), now_ms).await?;
     if let Some(changed) = &out.changed_pub {

@@ -309,3 +309,27 @@ test('通話辨識：有名字就帶給 stt_transcribe（names），沒有名字
     await call.end()
   }
 })
+
+test('通話中往上捲補進更舊的訊息：舊的不念；舊回覆帶結束記號也不掛斷；新回信照念', async () => {
+  const r = rig()
+  const recent = Array.from({ length: 100 }, (_, i) => ({ k: i % 2 ? 'me' : 'them', t: 1000 + i, text: `第${i}則`, id: `m${i}` }))
+  assert.equal(await r.call.start(recent.slice(-40)), true)
+  r.feed(oneSentence())
+  await flush()
+  assert.equal(r.sent.length, 1)
+  const older = Array.from({ length: 25 }, (_, i) => ({ k: 'them', t: 100 + i, text: i === 3 ? '舊的告別\n〔結束通話〕' : `更舊的第${i}則`, id: `o${i}` }))
+  r.call.onLog([...older, ...recent.slice(-40)])
+  assert.deepEqual(r.spoken, [], '往上補的舊訊息一則都不念')
+  assert.equal(r.call.state.active, true, '舊回覆裡的結束記號不能把通話掛掉')
+  r.call.onLog([...older, ...recent.slice(-40), { k: 'them', t: 5000, text: '新的回信', id: 'new1' }])
+  assert.deepEqual(r.spoken, ['新的回信'])
+  await r.call.end()
+})
+
+test('通話：開始時清單是空的，之後來的訊息照念（沒有可比的起算時間）', async () => {
+  const r = rig()
+  await r.call.start([])
+  r.call.onLog([{ k: 'them', t: 10, text: '第一句', id: 'a' }])
+  assert.deepEqual(r.spoken, ['第一句'])
+  await r.call.end()
+})
