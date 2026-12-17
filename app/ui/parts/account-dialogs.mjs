@@ -19,7 +19,7 @@ export const AsnDeviceAcct = {
     <div><asn-note>{{ view.onlineText }}</asn-note><p class="asn-lead">{{ view.currentText }}</p><asn-note>{{ view.reportedText }}</asn-note></div>
     <ul class="acct-list" v-if="view.rows.length">
       <li v-for="a in view.rows" :key="a.email">
-        <label class="chk"><input type="radio" name="device-acct" :value="a.email" :checked="a.picked" :disabled="a.current || a.incomplete || busy" @change="$emit('pick', a.email)" /><span class="acct-txt"><span class="acct-name">{{ a.email }}<em v-if="a.current">使用中</em><em v-else-if="a.incomplete">{{ a.incompleteLabel }}</em></span><small class="acct-warn" v-if="a.incomplete && !a.current">{{ a.incompleteReason }}</small><small v-if="a.plan">{{ a.plan }}</small><small class="acct-quota" :class="{ stale: a.quotaStale }" v-if="a.quotaText">{{ a.quotaText }}<template v-if="a.quotaMeta">（{{ a.quotaMeta }}）</template></small></span></label>
+        <label class="chk"><input type="radio" name="device-acct" :value="a.email" :checked="a.picked" :disabled="a.current || a.incomplete || busy" @change="$emit('pick', a.email)" /><span class="acct-txt"><span class="acct-name">{{ a.email }}<em v-if="a.current">使用中</em><em v-else-if="a.incomplete">{{ a.incompleteLabel }}</em></span><asn-status v-if="a.incomplete && !a.current" kind="warn" :text="a.incompleteReason"></asn-status><small v-if="a.plan">{{ a.plan }}</small><small class="acct-quota" :class="{ stale: a.quotaStale }" v-if="a.quotaText">{{ a.quotaText }}<template v-if="a.quotaMeta">（{{ a.quotaMeta }}）</template></small></span></label>
       </li>
     </ul>
     <asn-status :text="view.status" v-if="view.status"></asn-status>
