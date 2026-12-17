@@ -44,7 +44,7 @@ test('說明逐案不同、寫的是程式真的判斷得出的條件', () => {
   assert.equal(new Set(['Claude 在線', 'Claude 離線', '雲端代理', '其他引擎', '沒開放遠端管理'].map(n => why(n, 'close'))).size, 5, '關閉視窗的說明：Claude 在線沒有說明，其餘四種各不相同（共五種）')
 })
 
-test('前台／後台與切換模型：原因與啟用條件共用同一個判斷；ACP 工作者看 partnerEngine（名單上 engine 是 gemini／grok）', () => {
+test('終端入口與切換模型：原因與啟用條件共用同一個判斷；ACP 工作者看 partnerEngine（名單上 engine 是 gemini／grok）', () => {
   const acp = F('H', 'a', { engine: 'gemini' })
   const cases = [F('H', 'a'), F('X', 'a'), F('H', 'a', { pending: true }), acp, F('H', 'a', { engine: 'grok' }), { room: true, node: 'H' }, null]
   for (const f of cases) {
@@ -84,8 +84,6 @@ test('接線：三處選單都用 aria-disabled＋說明小字，不靠隱藏；
   const open = ljs.slice(ljs.indexOf('function openPartnerOp'), ljs.indexOf('// 封存／取消封存'))
   assert.ok(open.indexOf('!it?.ok') >= 0 && open.indexOf('!it?.ok') < open.indexOf('closeBuddyMenu()'), '反灰先返回，不收起選單')
   assert.ok(open.indexOf('!it?.ok') < open.indexOf('setArchived(') && open.indexOf('!it?.ok') < open.indexOf('opDlg'), '反灰不會開對話框也不會封存')
-  const tog = ljs.slice(ljs.indexOf('async function toggleBuddyConsole'), ljs.indexOf('async function pollLaunchResults'))
-  assert.match(tog, /buddyConsole\.state !== 'toggle'\) return/, '反灰的前景／背景切換什麼都不做')
 })
 
 test('樣式：反灰只淡化項目名稱，說明維持完整對比；手機說明可換行', () => {

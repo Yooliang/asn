@@ -247,3 +247,27 @@ fn console_real_假主控台子程序查詢與切換() {
     std::thread::sleep(std::time::Duration::from_millis(300));
     assert!(!win::pid_alive(pid));
 }
+
+#[test]
+fn _4973_藏著的夥伴視窗只叫出一次_終端服務裡與看得見的不動() {
+    use crate::bridge::roster::{apply_hidden, Window};
+    let snap = WindowSnapshot { console: vec![(10, false), (11, true), (12, false)], mux_views: vec![("服務裡".into(), false)], ..Default::default() };
+    let mut windows = [("藏著", 10), ("看得見", 11), ("服務裡", 12), ("沒視窗", 0)].map(|(n, p)| Window::claude(n, None, "", p, 0, None));
+    apply_hidden(&mut windows, &snap);
+    let shown = std::cell::RefCell::new(Vec::new());
+    let show = |pid| {
+        shown.borrow_mut().push(pid);
+        true
+    };
+    let mut tried = Default::default();
+    reveal_stranded(&windows, &snap, &mut tried, &show);
+    reveal_stranded(&windows, &snap, &mut tried, &show);
+    assert_eq!(*shown.borrow(), vec![10]);
+}
+
+#[test]
+fn _4973_收發室每輪名單都會叫出藏著的視窗() {
+    let src = include_str!("../../bridge/core/roster_upload.rs").replace("\r\n", "\n");
+    let after = src.split("roster::apply_hidden(&mut self.roster, &snap);").nth(1).expect("名單先標 hidden");
+    assert!(after.contains("console::reveal_stranded_windows(&self.roster, &snap);"), "標完 hidden 之後要叫出藏著的視窗");
+}

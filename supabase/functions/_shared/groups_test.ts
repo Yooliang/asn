@@ -1,8 +1,6 @@
-// 真人好友與群組 第 1a 期（Edge 端）：人的動作的簽章門檻、輸入整理、邀請碼只給一次、錯誤對應；
-// 以及群組規則：shouldRespond（開頭紀錄、系統訊息、額度）、parseMentions 同名消歧、確認請求的節點動作、節點金鑰仍不能建群組。
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
-  clampSeed, GROUP_ACTIONS, groupErrorText, handleGroupAction, type GroupDeps, inviteLink, signedRpc, validWindowKey,
+  clampSeed, GROUP_ACTIONS, groupErrorText, handleGroupAction, type GroupDeps, INVITE_LINK_BASE, inviteLink, signedRpc, validWindowKey,
 } from "./groups.ts";
 import { handleNodeRoomAction, parseMentions, type RoomDeps, shouldRespond } from "./rooms.ts";
 
@@ -60,6 +58,25 @@ Deno.test("body 想偽造使用者或節點：被忽略", async () => {
   await handleGroupAction(t.deps, me, "group_create", { name: "群", p_user: "x", user: "x", node: "OTHER", p_node: "OTHER" });
   assertEquals(t.calls[0].args.p_user, U);
   assertEquals(t.calls[0].args.p_node, "H");
+});
+
+const INVITE_V = JSON.parse(await Deno.readTextFile(new URL("../../../shared/test-vectors/invite-link.json", import.meta.url)));
+
+Deno.test("邀請連結：後台組的連結照共用案例（shared/test-vectors/invite-link.json），組出來能被同一份規則解析回同一個碼", () => {
+  assertEquals(INVITE_LINK_BASE, INVITE_V.link);
+  assertEquals(INVITE_V.link, `https://${INVITE_V.hosts[0]}${INVITE_V.path}`);
+  const prefixes: string[] = [INVITE_V.scheme, ...INVITE_V.hosts.map((h: string) => `https://${h}${INVITE_V.path}`)];
+  const codeRe = new RegExp(INVITE_V.code);
+  const codes = INVITE_V.cases.filter((c: { kind: string }) => c.kind === "code").map((c: { code: string }) => c.code);
+  assert(codes.length > 0);
+  for (const code of codes) {
+    const link = inviteLink(code);
+    const p = prefixes.find((x) => link.toLowerCase().startsWith(x.toLowerCase()));
+    assert(p, link);
+    const got = link.slice(p.length).split(/[/?#]/)[0];
+    assertEquals(got, code);
+    assert(codeRe.test(got));
+  }
 });
 
 Deno.test("邀請碼：只在建立當下回給呼叫者，資料庫只收到雜湊；連結格式固定", async () => {

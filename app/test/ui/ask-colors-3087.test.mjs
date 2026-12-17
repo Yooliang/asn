@@ -63,6 +63,10 @@ test('#3090 名單大手：沒在等、離線、群組、剛按過都不出', ()
   assert.equal(waitTone(null, [permReq()]), '')
   assert.equal(waitTone(stuck, []), 'normal')
   assert.equal(waitTone(friend({ psm: `背景工作 1 件・${label('trust')}` }), []), 'danger')
+  assert.equal(waitTone(friend({ psm: label('login') }), []), 'normal', '停在登入也舉手')
+  assert.equal(waitTone(friend({ psm: label('login'), status: 'offline' }), []), '', '離線的登入不出')
+  assert.equal(waitTone(friend({ psm: label('login') }), [], 'f1'), '', '剛按過的登入先收掉')
+  assert.equal(waitTone(friend({ psm: label('usage_limit') }), []), '', '額度用完照舊不出')
 })
 
 test('#3090 名單大手：手上有那一筆請求就照請求分紅黃（剛按過別筆也一樣出）', () => {

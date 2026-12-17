@@ -124,7 +124,7 @@ test('#3184 變灰說明前提：夥伴與群組選單、任務停止鈕的原�
   const list = fs.readFileSync(path.join(root, 'ui', 'pages', 'list', 'list.html'), 'utf8')
   const staticIds = []
   const expectedCond = { 'buddyPin.why': 'buddyPin.ok', 'it.reason': 'it.ok', 'roomPin.why': 'roomPin.ok' }
-  for (const title of ['buddyModelItem.reason', 'buddyModelWhy', 'buddyPin.why', 'buddySlots.window.reason', 'it.reason', 'roomPin.why']) {
+  for (const title of ['buddyModelItem.reason', 'buddyModelWhy', 'buddyPin.why', 'it.reason', 'roomPin.why']) {
     const lines = list.split('\n').filter(l => l.includes(`:title="${title}"`))
     assert.equal(lines.length, 1, `list.html title=${title} 要恰好一列，實際 ${lines.length} 列`)
     const why = describedWhy(lines[0])
@@ -137,10 +137,10 @@ test('#3184 變灰說明前提：夥伴與群組選單、任務停止鈕的原�
     assert.equal(item?.test, 'test/ui/touch-inventory-3184.test.mjs', `list.html ${title} 的對應測試是這支`)
   }
   const duplicated = staticIds.filter((id, i) => staticIds.indexOf(id) !== i)
-  assert.ok(duplicated.every(id => id === "'buddy-why-model'"), `六列靜態 id 只有 buddy-why-model 可以重複，實際重複 ${duplicated}`)
+  assert.ok(duplicated.every(id => id === "'buddy-why-model'"), `五列靜態 id 只有 buddy-why-model 可以重複，實際重複 ${duplicated}`)
   for (const id of new Set(staticIds)) {
     const bare = id.slice(1, -1)
-    assert.equal(list.split(`id="${bare}"`).length - 1, staticIds.filter(x => x === id).length, `list.html 全檔 id="${bare}" 的處數要跟六列裡的一樣，別處不准再用`)
+    assert.equal(list.split(`id="${bare}"`).length - 1, staticIds.filter(x => x === id).length, `list.html 全檔 id="${bare}" 的處數要跟五列裡的一樣，別處不准再用`)
   }
   const rows = list.split('\n')
   const modelAt = rows.findIndex(l => l.includes(':title="buddyModelWhy"'))

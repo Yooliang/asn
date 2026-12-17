@@ -1,4 +1,3 @@
-// --shot 掛勾：彈出「背景逾時改前台」通知並截圖（Linux 需 scrot＋Xvfb，由 run-tests.mjs 提供 DISPLAY）。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -11,7 +10,7 @@ const ART_DIR = '/opt/cursor/artifacts/screenshots'
 const SHOT_FILE = 'tabs-launch-notice.png'
 const READY_MARK = 'launch-notice-ready.ok'
 
-test('shot：背景逾時改前台通知對話框', {
+test('shot：開夥伴逾時通知對話框', {
   skip: (!fs.existsSync(defaultExe) && '先執行 npm run build') || (!shotCaptureSupported && '此平台不支援 --shot 截圖'),
   timeout: 120_000,
 }, async () => {

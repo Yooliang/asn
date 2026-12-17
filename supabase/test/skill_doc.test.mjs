@@ -678,12 +678,12 @@ test('#4528 存的舊預設後台網址遷移到 relay.myasn.app：lib／claim�
   } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
 })
 
-test('#3521 claim.mjs 讀官網公開設定的寫法要對得上 site_official/public/link/config.mjs', () => {
+test('#3521 claim.mjs 讀官網公開設定的寫法要對得上原始檔 shared/backend-config.mjs（官網部署時照抄成 link/config.mjs）', () => {
   const src = blocks()['claim.mjs']
   const m = /\/export const RELAY_URL = "\((.*)\)"\//.exec(src)
   assert.ok(m, 'claim.mjs 裡找不到讀 RELAY_URL 的規則')
   const re = new RegExp('export const RELAY_URL = "(' + m[1].replace(/\\\//g, '/') + ')"')
-  const config = fs.readFileSync(path.join(here, '../../site_official/public/link/config.mjs'), 'utf8')
+  const config = fs.readFileSync(path.join(here, '../../shared/backend-config.mjs'), 'utf8')
   assert.ok(re.test(config), '官網的 config.mjs 改了寫法，claim.mjs 會讀不到後端網址')
   assert.match(doc, /設備碼/)
   assert.doesNotMatch(doc.slice(doc.indexOf('### 1.1'), doc.indexOf('### 1.2')), /短碼|配對碼|驗證碼/)
@@ -731,7 +731,7 @@ test('文件：門鈴 anon 沒設環境變數時現讀官網公開設定，無�
   const d = tmp()
   try {
     install(d)
-    const config = fs.readFileSync(path.join(here, '../../site_official/public/link/config.mjs'), 'utf8')
+    const config = fs.readFileSync(path.join(here, '../../shared/backend-config.mjs'), 'utf8')
     assert.match(config, /export const ANON_KEY = "[^"]+"/, '官網 config 格式要對得上解析正則')
     fs.writeFileSync(path.join(d, 'probe.mjs'), `
       let calls = 0

@@ -46,7 +46,7 @@
   - 誰能寫：只有官網寫入名單 `relay.site_writers`（以帳號／租戶為單位）上的帳號；名單外回「不在官網寫入名單」。migration 不放任何一列，**要由負責人把專案擁有者的租戶加進去**：`insert into relay.site_writers (tenant_id, note) values ('<租戶 id>', '專案負責人');`。每次寫入記在 `relay.site_write_log`（不公開）；每個帳號每小時最多 120 次。
   - 後台會擋：HTML 標籤、電子郵件、本機路徑、金鑰樣式（頁面是公開的），以及不合表格限制的長度與格式。後端：`supabase/migrations/20261027200000_site_write.sql`、`supabase/functions/_shared/site_write.ts`。
 - 支援總表（`asn_site_matrix_*`）這一期還沒有指令，仍由維護者下 SQL（`update … where row_key/column_key`）。
-- **內容安全政策**：只有這兩頁（`firebase.json` 的 `/{roadmap,log}{,.html}`）放寬成 `script-src 'self'` 與 `connect-src` 到 Supabase；其他頁維持全站的 `script-src 'none'`。Supabase 的 anon 公開金鑰沿用 `public/link/config.mjs`。
+- **內容安全政策**：只有這兩頁（`firebase.json` 的 `/{roadmap,log}{,.html}`）放寬成 `script-src 'self'` 與 `connect-src` 到 Supabase；其他頁維持全站的 `script-src 'none'`。Supabase 的 anon 公開金鑰沿用 `public/link/config.mjs`。這份是 `shared/backend-config.mjs` 的副本，不要直接改：要換後端網址或公開金鑰，改 `shared/backend-config.mjs`，再把它複製成 `public/link/config.mjs`，兩份一起提交（官網部署前步驟 `release/site_predeploy.mjs` 也會自動產生副本）；守門測試 `app/test/logic/backend-config-4380.test.mjs` 會比對兩份是否一樣（#4380）。
 - 讀不到資料時畫面只寫「暫時讀不到資料，請稍後重新整理。」，細節進 console。
 - 守門測試：`node --test --test-force-exit --test-timeout=120000 supabase/test/roadmap_page.test.mjs`（種子 SQL 與產生腳本一致、兩頁沒有行內腳本、畫面程式不用 innerHTML、內容安全政策只對兩頁放寬、公開內容沒有個資與金鑰、時間軸排序）。
 

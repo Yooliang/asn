@@ -36,7 +36,7 @@ const real = { id: 'self/p_0123456789abcdef0123', node: 'self', agent: '小皮',
 const OTHER = 'self/p_aaaaaaaaaaaaaaaaaaaa'
 
 async function handover({ tabs, roster }) {
-  const pend = pendingFriend({ node: 'self', device: 'PC', name: '小皮', profileId: 'pi', mode: 'local', launchDisplay: 'foreground', t0: 1 })
+  const pend = pendingFriend({ node: 'self', device: 'PC', name: '小皮', profileId: 'pi', mode: 'local', t0: 1 })
   launchPending.value = [pend]
   await Vue.nextTick()
   ui.mode = 'merged'
