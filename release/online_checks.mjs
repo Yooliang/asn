@@ -45,10 +45,6 @@ export async function sameTextProblems({ fetchFn, bases, path, t, expected, labe
   return problems
 }
 
-/**
- * 線上取到的檔，大小與 sha256 要等於預期。actual＝{ sha256, size } 或 { over: true }（下載超過預期大小就停了）；want＝{ sha256, size }。
- * subject 是訊息開頭那一段，原樣接在「大小」與「的 sha256」前面（例如「線上安裝檔」、「線上 ASN_0.3.4_amd64.deb 」）。回問題陣列（空＝一致）
- */
 export function digestProblems({ subject, actual, want }) {
   if (actual.over) return [`${subject}大小超過預期的 ${want.size}`]
   const problems = []

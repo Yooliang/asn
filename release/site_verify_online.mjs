@@ -63,7 +63,6 @@ async function installerProblems({ platform, entry, base, fetchFn, t, ctx, downl
   return [...sigBad, ...hashBad]
 }
 
-/** 一輪核對，回問題陣列（空＝通過）。ctx＝同一次核對各輪共用的記憶（已核對過的安裝檔、已讀過的 Release 清單） */
 export async function checkOnce({ expectedLatest, expectedSkill, expectedConfig, configBases = [base], base, fetchFn, t, ctx = { passed: new Set(), releases: new Map() }, downloadTimeoutMs = 120000 }) {
   const problems = []
   const lj = await call(fetchFn, `${base}/update/latest.json`, t, 'GET')

@@ -34,7 +34,6 @@ test('延遲後才一致：第 3 次重試成功，且有等待', async () => {
   const r = await verifySiteOnline({
     expectedLatest: latest, expectedSkill: SKILL, expectedConfig: CONFIG, base: BASE, attempts: 5, sleep: async () => { sleeps++; },
     fetchFn: async (url, o) => {
-      // 第 3 輪起 CDN 才更新
       if (sleeps >= 2) return mk({}).fetchFn(url, o)
       return m.fetchFn(url, o)
     },

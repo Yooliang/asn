@@ -1,6 +1,3 @@
-// release/site_verify_online.mjs（#1947-3）：線上核對補的三項：安裝檔雜湊、.sig、skill/version.json（與技能說明檔）。
-// 預期值：安裝檔取 GitHub 這一版 Release 記載的大小與 sha256（CI 上沒有安裝檔）；.sig 與技能說明取 repo 的檔。假 fetch、不連網、不真的等。
-// 每一項都成對：相符→過、不符→紅；紅的訊息只寫哪一項不符，不貼內容。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -15,7 +12,7 @@ const go = (state, o = {}) => {
   return verifySiteOnline({ expectedLatest, expectedSkill: SKILL, expectedConfig: CONFIG, base: BASE, fetchFn: m.fetchFn, sleep, now: () => 7, attempts: 3, ...rest }).then(r => ({ ...r, calls: m.calls, text: r.problems.join('\n') }))
 }
 const downloads = (calls, name) => calls.filter(c => c.url.startsWith(`${BASE}/update/${name}?`) && c.method === undefined).length
-const same = buf => Buffer.concat([buf.subarray(0, buf.length - 1), Buffer.from('X')])   // 同大小、最後一個位元組不同
+const same = buf => Buffer.concat([buf.subarray(0, buf.length - 1), Buffer.from('X')])
 
 test('安裝檔雜湊相符：通過，而且真的下載回來算過；Release 清單一輪只讀一次、查的是這一版的標籤', async () => {
   const r = await go()

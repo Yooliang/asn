@@ -35,11 +35,6 @@ export const streamOf = (buf, failAfterFirst = false) => Readable.from((async fu
   yield buf.subarray(half)
 })())
 
-/**
- * state 可改的欄位：latest、home、installerStatus(url)（首頁連結的 HEAD 狀態）、files、sigs（線上的安裝檔與 .sig）、
- * streamFail（這個檔名下載到一半斷線）、releaseFiles、releaseJson、releaseStatus、releaseHeaders（GitHub Release API）、
- * skillVersion、skillMd（設 null＝線上沒有這個檔）、config、oldConfig（BASE 與 OLD_BASE 的 /link/config.mjs，設 null＝線上沒有）。state 在重試之間可以被改；calls 記錄每次請求。
- */
 export const mk = (state = {}) => {
   const calls = []
   const reply = (status, body = '', extra = {}) => ({ ok: status >= 200 && status < 300, status, headers: { get: k => extra.headers?.[k] ?? null }, text: async () => body, body: extra.stream ?? null })
