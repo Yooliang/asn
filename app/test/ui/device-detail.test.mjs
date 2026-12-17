@@ -173,14 +173,14 @@ test('顯示回來與永久移除（電腦）：已隱藏才有「顯示回名�
     await settle(on)
     assert.ok(!on.findByText('顯示回名單'), '沒隱藏的沒有「顯示回名單」')
     assert.equal(on.findByText('永久移除').disabled, true, '在線不能移除')
-    assert.ok(on.find('small.dvid-why'), '變灰有說明')
+    assert.ok(on.find('p.asn-note'), '變灰有說明')
   } finally { on.unmount() }
   const m = mountDesk({}, { dev: 'G' })
   try {
     await settle(m)
     await m.trigger(m.findByText('顯示回名單'), 'click')
     assert.deepEqual(m.emitted('act'), [['device-show', 'G']])
-    assert.ok(!m.find('small.dvid-why'), '離線的可以移除，沒有說明')
+    assert.ok(!m.find('p.asn-note'), '離線的可以移除，沒有說明')
     await m.trigger(m.findByText('永久移除'), 'click'); await settle(m)
     assert.ok(m.find('.asn-confirm'), '按了出現確認')
     assert.ok(!m.findByText('顯示回名單') && !m.find('.dv-card-act button.st-danger'), '確認時收起其他動作')
@@ -356,7 +356,7 @@ test('換新電腦（電腦）：真的掛載 SettingsPanel，畫出 dv-replace 
     await settle(busy)
     assert.ok(busy.findAll('section.dv-replace input, section.dv-replace button').every(e => e.disabled), '處理中全部不能按')
     assert.ok(busy.findByText('處理中…'))
-    assert.equal(busy.find('p.dv-replace-note[role="status"]').textContent, '好了'); assert.equal(busy.find('p.dv-replace-err[role="alert"]').textContent, '沒成功')
+    assert.equal(busy.find('p.asn-status.k-ok').textContent, '好了'); assert.equal(busy.find('p.asn-status.k-fail').textContent, '沒成功')
   } finally { busy.unmount() }
 })
 test('換新電腦（手機）：m.html 的標籤把選誰、保留、取代接到 replacePick／replaceKeep／replaceDo；沒有卡片就什麼都不畫', async () => {
@@ -368,7 +368,7 @@ test('換新電腦（手機）：m.html 的標籤把選誰、保留、取代接�
     await m.trigger([...sec.querySelectorAll('input[type="radio"]')][1], 'change')
     await m.trigger(m.findByText('不是，兩台都留'), 'click'); await m.trigger(m.findByText('取代 舊機一'), 'click')
     assert.deepEqual(m.emitted('act'), [['replace-pick', { node: 'N1', old: 'O2' }], ['replace-keep', 'N1'], ['replace-do', { node: 'N1', old: 'O1' }]])
-    assert.ok(m.find('p.m-note.m-dv-replace-note[role="status"]') && m.find('p.m-err.m-dv-replace-err[role="alert"]'))
+    assert.ok(m.find('p.asn-status.k-ok') && m.find('p.asn-status.k-fail'))
     assert.ok(m.findByText('取代 舊機一').classList.contains('lv-primary'), '#2105 手機取代鈕走共用主要按鈕')
   } finally { m.unmount() }
   for (const layout of ['split', 'stack']) {

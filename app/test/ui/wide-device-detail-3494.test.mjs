@@ -96,7 +96,7 @@ test('#3494 寬版的在線別台：不能移除，原因改成「？」提示�
     const remove = buttonOf(m.container, DEVICE_TEXT.remove)
     assert.ok(remove.disabled)
     assert.ok(m.container.querySelector('.m-dv-actions .asn-help'), '離線後才能移除的說明在「？」裡')
-    assert.ok(!m.container.querySelector('.dvid-why'))
+    assert.ok(!m.container.querySelector('.asn-note'))
   } finally { m.unmount() }
 })
 

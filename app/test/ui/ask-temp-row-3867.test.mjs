@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { renderToString } from 'vue/server-renderer'
-import { askFor, boxView } from '../../ui/lib/notice/ask-box.mjs'
+import { askFor, boxView, pendingAskRow } from '../../ui/lib/notice/ask-box.mjs'
 import { POLL_MS, normalizeList } from '../../ui/lib/notice/perm-ask.mjs'
 import { createDeskAskApi } from '../../ui/lib/notice/desk-ask-api.mjs'
 import { pendingFriend, withLaunchId } from '../../ui/lib/partner/partner.mjs'
@@ -92,11 +92,27 @@ test('#3867 開窗中的窗格放得下對話裡的框', async () => {
 })
 
 test('#3867 清單頁接線：正在看的那位含暫時列、開窗回來掛上編號', () => {
-  assert.match(read('ui/pages/list/use-desk-ask.mjs'), /\?\?\s*pendingRows\.value\.find\(f => f\.id === ui\.active\)/)
+  assert.match(read('ui/pages/list/use-desk-ask.mjs'), /\?\?\s*rows\(\)\.find\(f => f\.id === ui\.active\)/)
   assert.match(read('ui/pages/list/ads-terms.mjs'), /launchPending\.value = withLaunchId\(launchPending\.value, pend\.id, r\.id\)/)
 })
 
 test('#3867 電腦版回報看得懂沒進名單視窗的框', () => {
   assert.match(read('src-tauri/src/lib/term_cmds.rs'), /set_caps_source\(perm_remote::ASK_SHOW_CAP, std::sync::Arc::new\(perm_remote::show_caps\)\)/)
   assert.match(read('src-tauri/src/view/perm_remote.rs'), /ASK_SHOW_CAP: &str = "ask_show"/)
+})
+
+test('#3867 暫時列掛框：沒點開也挑那一列，正在看它、這台自己的、還沒拿到開窗編號的不挑', () => {
+  const row = temp(), own = temp('me'), noId = temp('w', '')
+  assert.equal(pendingAskRow([row], 'me'), row)
+  assert.equal(pendingAskRow([row], 'me', 'other-chat'), row)
+  assert.equal(pendingAskRow([row], 'me', row.id), null)
+  assert.equal(pendingAskRow([own, noId], 'me'), null)
+  assert.equal(pendingAskRow([], 'me'), null)
+  assert.equal(pendingAskRow(null, 'me'), null)
+})
+
+test('#3867 暫時列掛框接線：第二份現成詢問只追暫時列，框掛在那一列下面、長按選單不搶按住', () => {
+  assert.match(read('ui/pages/list/use-desk-ask.mjs'), /friend: \(\) => pendingAskRow\(rows\(\), selfNode, viewing\(\)\?\.id \?\? ''\)/)
+  assert.match(read('ui/pages/list/list.js'), /rowAskBox: deskAsk\.rowAskBox, rowAskBody: deskAsk\.rowAskBody/)
+  assert.match(read('ui/pages/list/list.html'), /<asn-ask-box v-if="c\.pending && rowAskBox && rowAskBody && rowAskBody\.ask\.friendId === c\.id" :box="rowAskBox" :body="rowAskBody" @pointerdown\.stop @contextmenu\.stop><\/asn-ask-box>/)
 })
