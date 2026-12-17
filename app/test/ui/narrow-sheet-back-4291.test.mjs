@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createCloudClaim } from '../../ui/lib/account/cloud-claim.mjs'
 import { CASE, reactive, rig, settle, usageRig } from '../helpers/narrow-sheet-rig.mjs'
+import { jsSource } from '../helpers/js-module.mjs'
 
 const { bindNarrowBoxBack, bindNarrowClaimBack } = await import('../../ui/pages/list/narrow-claim-back.mjs')
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -224,6 +225,13 @@ test('#4291 第 2 項窄版看大圖：開大圖推一筆記錄，返回鍵只�
     assert.deepEqual([t.closedViewers, t.nav.sheet, t.depth(), t.pending(), t.env.column], [[CASE.friend.id], '', base, 0, 'chat'], '返回鍵關大圖、沒有多退、人還在對話')
     assert.equal(t.back.pushed(), true, '還在對話那一筆上')
   } finally { t.end() }
+})
+
+test('#1537 窄版看大圖靠對話窗格送「看圖開關」：開關都送 viewer，看圖開著時窗格被拆掉也補送關，不留多的記錄', () => {
+  const pane = jsSource('ui/lib/chat/chatpane.mjs')
+  assert.match(pane, /watch\(\(\) => !!viewer\.value, open => emit\('viewer', open\)\)/)
+  assert.match(pane, /emits: \[[^\]]*'viewer'\]/)
+  assert.match(pane, /onBeforeUnmount\(\(\) => \{ if \(viewer\.value\) emit\('viewer', false\) \}\)/, '看圖開著時窗格被拆掉也要送「關」')
 })
 
 test('#4291 第 2 項窄版看大圖：用關閉鈕關掉、或換了對話對象，都退掉那一筆記錄，不留殘記錄', async () => {

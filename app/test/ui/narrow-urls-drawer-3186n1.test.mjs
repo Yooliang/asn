@@ -1,21 +1,13 @@
-import { test, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
-import { chatNav, initialNav } from '../../ui/lib/mobile/mobile.mjs'
-import { createMobileNav } from '../../ui/lib/mobile/mobile-nav.mjs'
+import { rig } from '../helpers/narrow-sheet-rig.mjs'
 import { makeHost, setHost, host as originalHost } from '../../ui/lib/core/host.mjs'
 
-const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
-const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
-globalThis.Vue = probe.Vue
 const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
 const { AsnUrlsDrawer } = await import('../../ui/parts/urls-drawer.mjs')
 const { useNarrowChat } = await import('../../ui/pages/list/use-narrow-chat.mjs')
-after(() => {
-  probe.unmount()
-  if (hadVue) Object.defineProperty(globalThis, 'Vue', hadVue); else delete globalThis.Vue
-})
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
@@ -29,19 +21,10 @@ const DRAWER_TAG = html.match(/<asn-urls-drawer [^>]*><\/asn-urls-drawer>/)?.[0]
 const PANE_TAG = html.match(/<chat-pane [^]*?<\/chat-pane>/)?.[0] ?? ''
 const URLS_OPEN_ATTR = PANE_TAG.match(/@urls-open="[^"]*"/)?.[0] ?? ''
 
-function makeRig(V) {
-  const entries = [{ state: initialNav() }]; let idx = 0; const queue = []
-  const history = {
-    pushState(s) { entries.splice(idx + 1); entries.push({ state: structuredClone(s) }); idx = entries.length - 1 },
-    replaceState(s) { entries[idx] = { state: structuredClone(s) } },
-    back() { queue.push(-1) },
-    go(d) { if (d) queue.push(d) },
-  }
-  const nav = V.reactive(initialNav()), st = { fourth: null }
-  const gate = createMobileNav({ history, nav, st })
-  const flush = () => { while (queue.length) { const d = queue.shift(); const to = Math.max(0, Math.min(entries.length - 1, idx + d)); if (to === idx) continue; idx = to; gate.onPop(structuredClone(entries[idx].state)) } }
-  gate.go(chatNav())
-  return { nav, gate, history, flush, depth: () => idx, pending: () => queue.length, press: () => { history.back(); flush() } }
+function makeRig() {
+  const t = rig()
+  t.back.enter()
+  return { ...t, inChat: () => t.env.column === 'chat' }
 }
 
 let R = null, narrowApi = null, paneRef = null
@@ -54,7 +37,7 @@ const Host = {
     const narrow = V.reactive(useNarrowChat({
       ui, paneOnly: V.ref('chat'), mergedTabs: V.ref([FRIEND]), skin: V.ref('aero'), askBox: V.ref(null), paneOf: () => chatPaneEl.value,
       opsCtx: V.computed(() => ({})), refreshOpsCtx: () => {}, runOp: () => {}, openGroup: () => {}, isPhone: true,
-      sheetNav: { nav: R.nav, push: sheet => R.gate.go({ tab: R.nav.tab, sheet }), gate: R.gate },
+      sheetNav: R.sheetNav,
     }))
     narrowApi = narrow
     const hub = { subscribe: () => () => {}, readyFor: async () => {}, emit() {} }
@@ -68,13 +51,12 @@ async function setup(...urls) {
   const opens = []
   setHost(makeHost({ core: { invoke: async (cmd, args) => { if (cmd === 'open_link') opens.push(args.url) } } }))
   globalThis.Terminal = class { attachCustomWheelEventHandler() {} open() {} onData() {} write() {} dispose() {} }
-  R = makeRig(probe.Vue)
-  Object.defineProperty(globalThis, 'history', { value: R.history, configurable: true, writable: true })
+  R = makeRig()
   const m = mountComponent(Host)
   await settle(m)
   paneRef.value.remoteOn = true; await settle(m)
   paneRef.value.onRemoteScreen(screen(...urls)); await settle(m)
-  const end = () => { m.unmount(); delete globalThis.history; delete globalThis.Terminal; setHost(originalHost) }
+  const end = () => { m.unmount(); R.end(); delete globalThis.Terminal; setHost(originalHost) }
   return { m, opens, end }
 }
 const rows = m => m.findAll('.m-ops-item')
@@ -110,7 +92,7 @@ test('點某一列：開的是那一個網址（走 open_link）、抽屜收起�
     assert.deepEqual(t.opens, [B])
     assert.equal(R.pending(), 1, '只叫退一筆')
     R.flush(); await settle(t.m)
-    assertNoEl(t.m, '.m-ops'); assert.deepEqual([R.nav.sheet, R.nav.chat, R.depth()], ['', true, 1], '還在同一個對話')
+    assertNoEl(t.m, '.m-ops'); assert.deepEqual([R.nav.sheet, R.inChat(), R.depth()], ['', true, 1], '還在同一個對話')
   } finally { t.end() }
 })
 
@@ -120,10 +102,10 @@ test('取消鈕與系統返回鍵：只收抽屜、不開網址、留在對話',
     await tapLong(t.m)
     await t.m.trigger(t.m.find('.m-ops-cancel'), 'click')
     R.flush(); await settle(t.m)
-    assertNoEl(t.m, '.m-ops'); assert.deepEqual([R.nav.sheet, R.nav.chat, R.depth()], ['', true, 1])
+    assertNoEl(t.m, '.m-ops'); assert.deepEqual([R.nav.sheet, R.inChat(), R.depth()], ['', true, 1])
     await tapLong(t.m)
     R.press(); await settle(t.m)
-    assertNoEl(t.m, '.m-ops'); assert.deepEqual([R.nav.sheet, R.nav.chat, R.depth()], ['', true, 1])
+    assertNoEl(t.m, '.m-ops'); assert.deepEqual([R.nav.sheet, R.inChat(), R.depth()], ['', true, 1])
     assert.deepEqual(t.opens, [])
   } finally { t.end() }
 })

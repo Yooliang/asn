@@ -362,3 +362,27 @@ test('#3186 i-3 離開雲端代理後，窄版開外觀、再開關於都不跳�
     assert.equal(s.fourthSt.fourth.page.cat, 'about')
   } finally { s.done() }
 })
+
+test('#3041 窄版金鑰確認連答兩次：只照先答的做一次、只退一筆，後答不蓋掉先答', async () => {
+  const run = async answers => {
+    const s = await shell()
+    try {
+      await openCloudWithKey(s)
+      assert.equal(s.ctl.back(), true)
+      await settle()
+      assert.ok(dialog(s), '跳出確認抽屜')
+      let moves = 0
+      const go = s.history.go.bind(s.history)
+      s.history.go = d => { moves++; go(d) }
+      for (const a of answers) s.ask.answer(a)
+      await settle()
+      return { moves, index: s.history.index, viewing: s.fourthSt.viewing, open: !!dialog(s), needs: s.ask.needs() }
+    } finally { s.done() }
+  }
+  const once = await run([true])
+  assert.deepEqual([once.viewing, once.open, once.needs], [false, false, false], '答一次離開：退出內頁、抽屜收掉')
+  assert.deepEqual(await run([true, false]), once, '先答離開、再答留下：跟只答一次離開一樣，退的筆數也一樣')
+  const stay = await run([false])
+  assert.equal(stay.viewing, true, '答留下：內頁還在')
+  assert.deepEqual(await run([false, true]), stay, '先答留下、再答離開：跟只答一次留下一樣')
+})

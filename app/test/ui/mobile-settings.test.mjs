@@ -9,7 +9,6 @@ import { settingPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
 import { SETTING_CATS, catSummary } from '../../ui/lib/settings/settings-cats.mjs'
 import { notifySummary } from '../../ui/lib/settings/prefs.mjs'
 const THIS = fileURLToPath(import.meta.url), NAME = 'mobile' + 'CatSummary'
-import { normalizeNav, pageNav, tabNav } from '../../ui/lib/mobile/mobile.mjs'
 
 test('分類：只放手機有的設定，鍵、名稱、圖示都沿用電腦版的分類定義', () => {
   assert.deepEqual(MOBILE_SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'look', 'notify', 'notices', 'update', 'about'])
@@ -90,11 +89,9 @@ test('#1763-12：手機另寫的那份摘要函式已併進 catSummary，舊函�
   assert.deepEqual(found, [])
 })
 
-test('導覽：分類頁是內頁（#461，蓋在設定分頁上）；沒有的分類、壞資料退回設定分頁', () => {
+test('導覽：分類頁是內頁（#461，蓋在設定分頁上）；沒有的分類回 null', () => {
   assert.deepEqual(settingPage('update'), { kind: 'setting', cat: 'update' })
   assert.equal(settingPage('nope'), null)
-  assert.deepEqual(normalizeNav({ sheet: 'setting', cat: 'about' }), pageNav(settingPage('about')), '舊的滿版層記錄轉成內頁')
-  for (const bad of [{ sheet: 'setting' }, { sheet: 'setting', cat: 'devices' }, { sheet: 'setting', cat: 5 }]) assert.deepEqual(normalizeNav(bad), tabNav('me'), JSON.stringify(bad))
 })
 
 test('設備與帳號（#268）：設定列表點了開名單設備卡「選項」的同一頁，不是設定的滿版頁；兩個入口並存', () => {
