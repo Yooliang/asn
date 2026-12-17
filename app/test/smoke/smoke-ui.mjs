@@ -10,7 +10,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { capturePng, closeTarget, evalValue, makeBrowserSession, openTarget, sleep } from './lib/cdp-lib.mjs'
 import { writeFileDeep } from '../../../build/lib/file-out.mjs'
-import { applyScenarioViewport, loadScenarioPage, openReproduciblePage, pagerSettleResult, widenProbe } from './lib/scenario-page.mjs'
+import { applyScenarioTouch, applyScenarioViewport, loadScenarioPage, openReproduciblePage, pagerSettleResult, widenProbe } from './lib/scenario-page.mjs'
 import { runWithRetry, warmUp } from './lib/smoke-retry.mjs'
 import { watchStall } from './lib/stall-watch.mjs'
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from './smoke-input.mjs'
@@ -41,6 +41,7 @@ async function runScenario(cdp, sc, base) {
   const { targetId, sessionId, S } = await openTarget(cdp)
   listenSmokePage(cdp, sessionId, S, { errors, SMOKE_FILES, chooserWaiters, log: true })   // 探測要「真的」滑鼠或按鍵：頁面呼叫 __smokeInput，由這裡送
   await enableSmokePage(S)
+  await applyScenarioTouch(S, sc)
   await applyScenarioViewport(S, sc)
   // 情境帶 reducedMotion（#1592）：用偵錯協定把「減少動態」開起來，交替動畫停住、畫面固定，截圖才每次一樣
   // 沒帶的情境也要明確設成 no-preference，免得 runner 上的 Chrome 預設回報 reduce 讓動畫檢查全部讀到 none
