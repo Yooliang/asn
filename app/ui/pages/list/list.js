@@ -22,7 +22,7 @@ import { installRowView } from '../../lib/launch/tool-install.mjs'
 import { launchInstallOn } from '../../lib/core/flags.mjs'
 import { SETTING_CATS, normalizeCatKey } from '../../lib/settings/settings-cats.mjs'
 import { advancedVendorOf } from '../../lib/settings/advanced.mjs'
-import { DIMS, groupOptions, normalizeSortBy, withGroupDim } from '../../lib/roster/dims.mjs'
+import { DIMS, groupOptions, normalizeSortBy, rosterPick } from '../../lib/roster/dims.mjs'
 import { createReportScheduler } from '../../lib/core/report-reload.mjs'
 import { emo, initial, plain } from '../../lib/chat/text.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
@@ -66,7 +66,7 @@ import { AsnGuidePage } from '../../parts/guide-page.mjs'
 import { bindBanner } from '../../lib/notice/banner-bind.mjs'
 import { installBanner } from '../../lib/notice/notify-sinks.mjs'
 import { pageResult, setForeground } from '../../lib/notice/notify.mjs'
-import { AsnNoticeList } from '../../lib/notice/notice-local.mjs'
+import { ASK_KIND, AsnNoticeList } from '../../lib/notice/notice-local.mjs'
 import { reloginBarText } from '../../lib/account/relogin-bar.mjs'
 import { PI_SETUP_TEXT, piSetupError, piSetupView } from '../../lib/launch/pi-setup.mjs'
 import { CONNECT_TEXT, PI_DOC_URL } from '../../lib/launch/connect-tools.mjs'
@@ -126,6 +126,8 @@ import { listScreen } from './list-screen.mjs'
 import { pageNetwork } from '../../shells/page-screen.mjs'
 import { PANE_TELL } from '../../lib/chat/chatpane/pane-bar.mjs'
 import { NOTICE_API } from '../../lib/settings/notice-prefs.mjs'
+import { TAKEOVER_API } from '../../lib/partner/takeover.mjs'
+import { taskManagerApi } from './ops-transport.mjs'
 import { createTermTell } from './term-tell.mjs'
 import {
   addLaunchCwd, addSuggestedCwd, cliStatus, cliStatusBusy, cliTools, closeLaunchNotice,
@@ -259,7 +261,7 @@ const app = createApp({
       lastOf: id => lastWords(core.viewOf(id) ?? []), syncHistory: id => core.syncHistory(id), signedIn: () => reloginBar.signedIn && paneOnly.value !== ''
     })
     watch([partnerGroups, () => reloginBar.signedIn], () => { void backfillLast() }, { immediate: true })
-    const deskAsk = useDeskAsk({ view, ui, friends, pendingRows, selfNode: info.node, signedIn: () => reloginBar.signedIn, say: addBarRecord, hub: core.hub, open: openChat, paneOnly })
+    const deskAsk = useDeskAsk({ view, ui, friends, pendingRows, selfNode: info.node, signedIn: () => reloginBar.signedIn, say: addBarRecord, hub: core.hub, paneOnly })
     watch(() => reloginBar.signedIn, () => sync())
     const goLoginHere = isPhone ? () => narrowGoto.panel('setting', 'me') : goLogin
     bindBanner(watch, 'relogin_needed', () => ({ on: reloginBar.show, slots: { text: reloginBarText('desk') } }), { onAction: goLoginHere, onClose: dismissReloginBar })
@@ -290,8 +292,9 @@ const app = createApp({
     core.on('notify', n => { if (n.shake) narrow.shakeFor(n.friend.id) })
     core.on('notify', narrow.onNotice)
     if (phoneVibrate) core.on('notify', n => phoneVibrate.onNotice(n, view.value === 'chat' && paneOnly.value !== 'list' ? ui.active : ''))
+    const actLocalNotice = (row, id) => (row.kind === ASK_KIND ? openChat(row.friendId) : askLocalNotice(row, id))
     const narrowNotice = reactive(useNarrowNotice({
-      paneOnly, tab, fourthViewing, friends, log: computed(() => logs[NOTICE_ID] ?? []), devices: deviceTree, roster: computed(() => accounts.state.roster),
+      paneOnly, tab, fourthViewing, friends, log: computed(() => logs[NOTICE_ID] ?? []), locals: localNotices, devices: deviceTree, roster: computed(() => accounts.state.roster),
       unread: noticeUnreadN, markAllRead: markAllNotices, refreshRoster: () => accounts.refreshRoster(), replaceState: replaceSt, refreshReplace: () => replacePace.wake(), screen: listScreen,
     }))
     const quotaReaders = createQuotaReaders({ invoke, onShareChanged: () => { void accounts.refreshRoster() }, reactive })
@@ -364,9 +367,7 @@ const app = createApp({
         case 'skin': skin.value = normalizeSkin(value); break
         case 'avatar-style': setAvatarStyle(value, emit); break
         case 'tabDim': setTabDim(value); break
-        case 'groupDim': Object.assign(dims, withGroupDim(dims, value)); break
-        case 'groupOrder': dims.groupOrder = Array.isArray(value) ? value.filter(v => typeof v === 'string') : []; break
-        case 'sortBy': dims.sortBy = normalizeSortBy(value); break
+        case 'groupDim': case 'groupOrder': case 'sortBy': Object.assign(dims, rosterPick(dims, op, value, { skin: skin.value })); break
         case 'voice-save': if (caps.shellVoice) phoneVoice.set(value); else await saveVoice(value); break
         case 'voice-install': await installFromSettings(); break
         case 'voice-preview': if (caps.shellVoice) phoneVoice.preview(); break
@@ -459,15 +460,15 @@ const app = createApp({
         case 'tm-ask': taskMgr.ask(String(value ?? '')); break
         case 'tm-cancel': taskMgr.cancel(); break
         case 'tm-confirm': await taskMgr.confirm(); break
-        case 'tm-view': taskMgr.openScreen(String(value ?? '')); break   // 視窗開著、在等你按確認的夥伴（#1635）：打開它的對話頁看終端
+        case 'tm-view': taskMgr.openScreen(String(value ?? '')); break
         case 'tm-wake': await taskMgr.wake(String(value ?? '')); break
-        case 'tm-restart-ask': taskMgr.askRestart(String(value ?? '')); break   // 「重啟」：原位確認（#1860 F）
+        case 'tm-restart-ask': taskMgr.askRestart(String(value ?? '')); break
         case 'tm-restart-cancel': taskMgr.cancelRestart(); break
         case 'tm-restart-confirm': await taskMgr.confirmRestart(); break
-        case 'tm-handover': await taskMgr.handover(String(value ?? '')); break   // 「請交接」列的「交接」鈕（#1852）
-        case 'tm-adopt': void adoptLoad(); break   // 工作管理員「納入管理」（#1557）：打開跟以前同一個接手清單，安全檢查照舊
+        case 'tm-handover': await taskMgr.handover(String(value ?? '')); break
+        case 'tm-adopt': if (!taskMgr.takeover(String(value ?? ''))) void adoptLoad(); break
         case 'avatar-remove': await removeAvatar(); break
-        case 'avatar-upload': avBusy.value = true; try { say((await uploadAvatarFile(value, { toDataUrl: async u => u, setAvatar: v => core.setSelfAvatar(v) })).message) } finally { avBusy.value = false } break   // 分離視窗已在自己那邊裁好圖，送來的是 data URL
+        case 'avatar-upload': avBusy.value = true; try { say((await uploadAvatarFile(value, { toDataUrl: async u => u, setAvatar: v => core.setSelfAvatar(v) })).message) } finally { avBusy.value = false } break
         default: break
       }
     }
@@ -530,7 +531,7 @@ const app = createApp({
       termOpSlotEl,
       version: info.version, skin, lookNow, paneOnly, sideFolded, sideLocked, backToList, pickTop, NOTICE_TAB, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_CAT_LABEL, NOTICE_CHAT_LEAD, NOTICE_SCREEN_LABEL, noticeView, noticeShown, noticeAll, noticeUnreadN, noticeSelRow, goNotice,noticeTime, markAllNotices, openNoticeRow, accounts, accountLine, deviceMenu, deviceMenuPos, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, avPressOf, deviceMenuSwitch, deviceAcct, deviceAcctView, deviceAcctTitleText, closeDeviceAcct, deviceAcctSubmit, voice, voiceCfg, ttsVoices, sttSt, sttText, voiceMsg, saveVoice, installFromSettings, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       upd, autoCheck, checkUpdate, installUpdate,
-      reloginBar, localNotices, localConfirm, dismissLocalNotice, askLocalNotice, cancelLocalNotice, confirmLocalNotice, roomsNote, refreshRooms,
+      reloginBar, localNotices, localConfirm, dismissLocalNotice, actLocalNotice, askLocalNotice, cancelLocalNotice, confirmLocalNotice, roomsNote, refreshRooms,
       frame, FRAMES, FRAME_LABEL, setFrame, closeTo, CLOSE_CHOICES, CLOSE_LABEL, setCloseTo, trayOk, autostart, setAutostart, RESIZE_DIRS, resizeFrom, avMenu,
       contextLabel, avOf, elevatedBadge, meAv, avBusy, avMsg, avFile, selfHasUpload, pickAvatar, removeAvatar,
       openMember, ui, MODES, MODE_LABEL, setMode, tabItems, mergedTabs, logs, wideLogs, sendTo: sendMsg, nudgeTo, addBarRecord, sendAttachTo, loadOlder, photoApi: listPhotoApi, shotApi, usageApi: phoneUsageApi ?? usageApi, usageAccount,compactLimit, activateTab, closeChatTab: closeOneChatTab, toggleDp, plain,
@@ -618,6 +619,7 @@ app.component('asn-page-head', AsnPageHead)
 app.component('asn-notice-list', AsnNoticeList)
 await loadAvatarStyle(currentAvatarStyle())
 app.provide(NOTICE_API, authApi)
+app.provide(TAKEOVER_API, taskManagerApi)
 app.provide(PANE_TELL, termTell.api)
 const root = app.mount('#app')
 

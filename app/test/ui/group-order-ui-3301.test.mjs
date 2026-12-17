@@ -50,6 +50,6 @@ test('#3301 分組依設備時組的先後只排各設備這一整塊，設備�
 
 test('#3301 設定接線：狀態快照帶 groupOrder，指令寫回 dims，操作清單有登記', () => {
   assert.match(read('../../ui/pages/list/list.js'), /groupOrder: dims\.groupOrder/)
-  assert.match(read('../../ui/pages/list/list.js'), /case 'groupOrder': dims\.groupOrder =/)
+  assert.match(read('../../ui/pages/list/list.js'), /case 'groupDim': case 'groupOrder': case 'sortBy': Object\.assign\(dims, rosterPick\(dims, op, value, \{ skin: skin\.value \}\)\); break/)
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /'groupOrder'/)
 })

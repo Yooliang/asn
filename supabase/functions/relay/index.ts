@@ -66,7 +66,7 @@ import { requestReadSync } from "../_shared/read_sync.ts";
 import { approveCorsHeaders, DEVICE_CODE_ACTIONS, handleDeviceCodeAction, randomUserCode } from "../_shared/device_code.ts";
 import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleCloudChannelsReport } from "../_shared/cloud_channels.ts";
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
-import { announceWebLogin, gateWebRequest, handleWebAction, memoVerify, sessionIdOfToken, WEB_FORBIDDEN, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, withWebCors } from "../_shared/web_session.ts";
+import { announceWebLogin, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, memoVerify, sessionIdOfToken, WEB_FORBIDDEN, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, withWebCors } from "../_shared/web_session.ts";
 
 const ttsLimiter = new TtsLimiter();
 
@@ -191,9 +191,8 @@ async function handle(req: Request): Promise<Response> {
   if (gate.kind === "reply") return json(gate.status, gate.body);
   const web = gate.kind === "web" ? gate : null;
   if (web) {
-    // 新的瀏覽器第一次登入：通知信已經由資料庫寄出，這裡敲門鈴、推手機（失敗都不影響這次請求）
     await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, web);
-    const w = await handleWebAction({ rpc: async (fn, args) => await db.rpc(fn, args) }, action ?? "", web);
+    const w = await handleWebAction({ rpc: async (fn, args) => await db.rpc(fn, args) }, action ?? "", web, async () => await req.json().catch(() => null));
     if (w) {
       for (const t of w.bellTopics) await ring(t);
       return json(w.status, w.body);
@@ -699,7 +698,11 @@ async function handle(req: Request): Promise<Response> {
     const r = await handleReportGet({ rpc }, me, await req.json().catch(() => null));
     return json(r.status, r.body);
   }
-  // 換新設備處理舊設備（#1860 H）：候選、取代、不取代；同樣要本人簽章＋節點金鑰，要動的兩台由資料庫核對是同一個人的
+  if (action && DEVICE_WEB_ACTIONS.has(action) && req.method === "POST") {
+    const r = await handleDeviceWebAction({ rpc, verifyJwt: accountDeps.verifyJwt }, me, action, req.headers.get(SIGN_HEADER), await req.json().catch(() => null));
+    for (const t of r.bellTopics) await ring(t);
+    return json(r.status, r.body);
+  }
   if (action === "device_replace_candidates" && req.method === "POST") {
     const r = await handleDeviceReplaceCandidates({ rpc, verifyJwt: accountDeps.verifyJwt }, me, req.headers.get(SIGN_HEADER));
     return json(r.status, r.body);

@@ -102,14 +102,15 @@ export function androidBridge(win, { log = m => console.info('[ASN]', m) } = {})
   const call = bridgeCaller(b)
   return {
     vibrate: ms => call('vibrate', ms),
-    exportFile: path => parseExportResult(call('exportFile', path), log),   // → { label, uri }（外殼回 JSON 字串）；外殼說失敗 → { error: 原因代碼 }；看不懂、外殼沒有這個方法 → null。失敗都已寫進記錄（#2751）
-    exportedStillThere: uris => parseStillThere(call('exportedStillThere', JSON.stringify(uris)), log),   // 問外殼這些項目還在不在 → [{ uri, state }]；外殼太舊（沒有這個方法）、看不懂都是 null
-    openDownloads: () => parseOpenResult(call('openDownloads'), log),   // → { ok: true }｜{ error: 原因代碼 }（沒有回應、看不懂也是失敗）；失敗已寫進記錄（#2751）
+    ...(typeof b.shareFile === 'function' && { shareFile: (name, mime, base64) => parseOpenResult(call('shareFile', name, mime, base64), log) }),
+    exportFile: path => parseExportResult(call('exportFile', path), log),
+    exportedStillThere: uris => parseStillThere(call('exportedStillThere', JSON.stringify(uris)), log),
+    openDownloads: () => parseOpenResult(call('openDownloads'), log),
     relaunch: () => call('relaunch'),
-    call: callBridge(win, b, log),   // 偽通話用的語音辨識與念出（沒有就是 null，畫面不出現通話鈕）
-    read: readBridge(win, b, { log }),   // 念出訊息（喇叭鈕、自動念；ReadAloud.kt，與通話各用各的語音引擎）；外殼太舊或這支手機沒有語音合成就是 null
-    keepAwake: on => call('keepAwake', on === true),   // 通話中螢幕不要自己暗掉
-    push: pushBridge(win, b, log),   // 推播（#797，FCM）：App 關著也要響；外殼沒有這些方法或沒有 Firebase 就是 null／unavailable
+    call: callBridge(win, b, log),
+    read: readBridge(win, b, { log }),
+    keepAwake: on => call('keepAwake', on === true),
+    push: pushBridge(win, b, log),
   }
 }
 

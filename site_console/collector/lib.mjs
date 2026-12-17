@@ -41,7 +41,7 @@ export function latestChecks(checks) {
 }
 
 const AGGREGATE = /（彙總）|（合併比對）/;
-const WHOLE_WORKFLOW_GATES = new Set(['linux-build-gate']);
+const WHOLE_WORKFLOW_GATES = new Set(['linux-build-gate', 'site-gate']);
 const aggregateBase = (name) => (name === 'smoke-ui-gate' ? 'smoke-ui' : WHOLE_WORKFLOW_GATES.has(name) ? name : AGGREGATE.test(name) ? name.replace(AGGREGATE, '').trim() : null);
 
 export function settleAggregates(checks) {

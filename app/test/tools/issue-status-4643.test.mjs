@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { LABEL_FIX, LABEL_VERIFY, LABEL_WAIT_DEVICE, applyVerify, authorsOf, ghTool, pickVerifier, planClosed, planFixLabeled, planVerify, prAuthorsOf, resultIn, rosterFromLabels, runEvent, verifyState, workloadOf } from '../../../.github/scripts/issue-status.mjs'
+import { everyoneActive } from '../helpers/verify-activity.mjs'
 
 const fakeTool = issues => {
   const calls = []
@@ -15,6 +16,8 @@ const fakeTool = issues => {
     comments: () => [],
     labelEvents: () => [],
     labelNames: () => [],
+    recentComments: () => [],
+    recentLabelEvents() { return everyoneActive(this.labelNames()) },
     openIssues: () => [],
   }
 }
@@ -95,11 +98,11 @@ test('#4643 待修與關單拿掉驗收人標籤；巡檢只動等驗收、沒�
 
 test('#4643 合併事件掛等驗收的同時就指定，不等標籤事件；已掛等驗收的單也補指定', () => {
   const tool = fakeTool({ 30: open(['領取-皮皮']), 31: open([LABEL_VERIFY, '領取-皮皮']) })
-  tool.labelNames = () => ['領取-皮皮', '領取-布丁']
-  tool.openIssues = () => [{ number: 30, ...open(['領取-皮皮']) }, { number: 31, ...open([LABEL_VERIFY, '領取-皮皮']) }]
+  tool.labelNames = () => ['領取-皮皮', '領取-布丁', '領取-芋圓']
+  tool.openIssues = () => [{ number: 30, ...open(['領取-皮皮']) }, { number: 31, ...open([LABEL_VERIFY, '領取-皮皮']) }, { number: 32, ...open(['領取-芋圓']) }, { number: 33, ...open(['領取-芋圓']) }]
   tool.pushedPrs = () => [{ number: 40, title: 'x（#30）', body: '對應 #31。', merge_commit_sha: 'abcdef0123' }]
   assert.deepEqual(runEvent({ EVENT: 'pushed', BEFORE: 'b', AFTER: 'a' }, tool, () => {}, 0), [30, 31])
-  assert.deepEqual(tool.calls.filter(c => c[0] === 'add' && c[2] === '驗收-布丁').map(c => c[1]), [30, 31])
+  assert.deepEqual(tool.calls.filter(c => c[0] === 'add' && c[2].startsWith('驗收-')).map(c => [c[1], c[2]]), [[30, '驗收-布丁'], [31, '驗收-芋圓']], '芋圓手上單比較多，但布丁同一輪剛接的那張還沒回，第二張改給芋圓（#4662）')
 })
 
 test('#4643 驗收標籤不存在先建再掛：查得到不建、查不到建、同時被別人建好（422）不算失敗', () => {
@@ -126,15 +129,16 @@ test('#4643 驗收標籤不存在先建再掛：查得到不建、查不到建�
   assert.throws(() => ghTool('o/r', () => { throw httpError(403, 'API rate limit exceeded') }).ensureLabel('驗收-芋圓'), /rate limit/)
 })
 
-test('#4643 同一輪批次指定負載即時更新：巡檢 5 張不會全塞給同一個人', () => {
+test('#4643 同一輪批次指定負載即時更新：巡檢 5 張不會全塞給同一個人；手上有沒回的就不疊，排不下的留給下一輪（#4662）', () => {
   const tool = fakeTool({})
   tool.labelNames = () => ['領取-皮皮', '領取-布丁', '領取-芋圓', '領取-蚵仔煎']
   tool.openIssues = () => [41, 42, 43, 44, 45].map(number => ({ number, ...open([LABEL_VERIFY, '領取-皮皮']) }))
-  assert.deepEqual(runEvent({ EVENT: 'verify-patrol' }, tool, () => {}, 0), [41, 42, 43, 44, 45])
+  assert.deepEqual(runEvent({ EVENT: 'verify-patrol' }, tool, () => {}, 0), [41, 42, 43])
   const counts = {}
   for (const c of tool.calls.filter(c => c[0] === 'add')) counts[c[2]] = (counts[c[2]] ?? 0) + 1
-  assert.deepEqual(Object.values(counts).sort(), [1, 2, 2])
+  assert.deepEqual(Object.values(counts).sort(), [1, 1, 1])
   assert.equal(counts['驗收-皮皮'], undefined)
+  assert.equal(tool.calls.filter(c => c[0] === 'comment' && [44, 45].includes(c[1])).length, 0, '排不下的不留言')
 })
 
 test('#4643 連續換人不來回：歷任被指定者都排除，名單用完才回到最早那位（不選作者與現任）', () => {

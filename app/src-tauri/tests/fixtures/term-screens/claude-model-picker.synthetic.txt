@@ -1,0 +1,13 @@
+● 好的，已經改完了。
+
+────────────────────────────────────────────────────────────────────────────────
+ Select model
+ Switch between Claude models. Applies to this session and future Claude Code
+ sessions. For other/previous model names, specify with --model.
+
+ ❯ 1. Default (recommended) ✔  Use the default model
+   2. Opus                      Most capable for complex work
+   3. Sonnet                    Best for everyday tasks
+   4. Haiku                     Fastest for quick answers
+
+ Enter to confirm · Esc to exit

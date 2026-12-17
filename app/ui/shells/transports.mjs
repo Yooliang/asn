@@ -19,9 +19,9 @@ export const DESKTOP_ONLY_METHODS = Object.freeze({
   partnerNotice: ['partnerNotices', 'partnerPermissionPrompt', 'partnerPermissionChoose', 'partnerPermissionAnswer', 'autoResumeStatus', 'partnerNoticesActive'],
   piLocal: ['piSetupStatus', 'piSetupInstall', 'piSetupRemove', 'piModels', 'piProviders'],
   deskAsk: ['partnerAskOffer', 'partnerAskChoose'],
-  taskManager: ['taskManagerList', 'termStop', 'taskManagerRestartAsn', 'taskManagerRestartMux', 'compactHandoffRequest', 'partnerOp', 'partnerOps'],
+  taskManager: ['taskManagerList', 'termStop', 'taskManagerRestartAsn', 'taskManagerRestartMux', 'compactHandoffRequest', 'partnerOp', 'partnerOps', 'claudeTakeoverQuery', 'claudeTakeoverRun'],
   accountSwitch: ['accountSwitch'],
-  chatBar: ['subagentsQuery', 'tasksQuery', 'modelSwitchQuery', 'modelSwitchRun', 'partnerRepo', 'partnerUsageSince', 'partnerOp', 'partnerOps', 'partnerArchive', 'authStatus', 'launchers', 'agentModels', 'piModels', 'selfWindowRegister', 'selfWindowDefault'],
+  chatBar: ['subagentsQuery', 'tasksQuery', 'modelSwitchQuery', 'modelSwitchRun', 'claudeTakeoverQuery', 'claudeTakeoverRun', 'partnerRepo', 'partnerUsageSince', 'partnerOp', 'partnerOps', 'partnerArchive', 'authStatus', 'launchers', 'agentModels', 'piModels', 'selfWindowRegister', 'selfWindowDefault'],
 })
 
 export const DEFAULT_IMPLS = Object.freeze({
