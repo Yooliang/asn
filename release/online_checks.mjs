@@ -35,6 +35,16 @@ export async function sigProblems({ fetchFn, url, t, expected, label }) {
   return sig.value.trim() === String(expected).trim() ? [] : [`線上 ${label} 與預期不同`]
 }
 
+export async function sameTextProblems({ fetchFn, bases, path, t, expected, label }) {
+  const problems = []
+  for (const base of bases) {
+    const r = await getOnline(fetchFn, `${base}${path}`, t, 'text')
+    if (r.err) problems.push(r.err)
+    else if (r.value !== expected) problems.push(`線上 ${base}${path}（${label}）與 repo 的不同`)
+  }
+  return problems
+}
+
 /**
  * 線上取到的檔，大小與 sha256 要等於預期。actual＝{ sha256, size } 或 { over: true }（下載超過預期大小就停了）；want＝{ sha256, size }。
  * subject 是訊息開頭那一段，原樣接在「大小」與「的 sha256」前面（例如「線上安裝檔」、「線上 ASN_0.3.4_amd64.deb 」）。回問題陣列（空＝一致）

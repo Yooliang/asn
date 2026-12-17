@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { RELAY_URL } from '../../../site_official/public/link/config.mjs'
+import { RELAY_URL } from '../../../shared/backend-config.mjs'
 import { RELAY_URL_FILE, VENDOR_FILES } from '../../../build/lib/vendor-files.mjs'
 import { PREVIEW_RELAY_URL, stageSource } from '../../../site_demo/lib/source.mjs'
 

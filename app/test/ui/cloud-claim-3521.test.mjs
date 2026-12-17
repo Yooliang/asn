@@ -5,7 +5,7 @@ import { CLAIM_TEXT, CLOUD_NAME_PREFIX, CODE_LEN, backKey, cleanBind, cloudNameO
 import { CLOUD_SKILL_URL } from '../../ui/lib/account/cloud-invite.mjs'
 import { CLAIM_PLATFORM } from '../../ui/lib/account/host-approve.mjs'
 import { AsnCloudClaim } from '../../ui/parts/cloud-claim.mjs'
-import { RELAY_URL } from '../../../site_official/public/link/config.mjs'
+import { RELAY_URL } from '../../../shared/backend-config.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')

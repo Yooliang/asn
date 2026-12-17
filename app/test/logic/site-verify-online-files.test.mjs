@@ -3,13 +3,16 @@
 // 每一項都成對：相符→過、不符→紅；紅的訊息只寫哪一項不符，不貼內容。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { verifySiteOnline } from '../../../release/site_verify_online.mjs'
-import { BASE, EXE_NAME, APP_NAME, FILES, SIGS, latest, latestBoth, SKILL, SKILL_MD, mk, releaseBody } from '../helpers/site-online-fake.mjs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { verifySiteOnline, main, CONFIG_BASES } from '../../../release/site_verify_online.mjs'
+import { BACKEND_CONFIG } from '../../../release/site_predeploy.mjs'
+import { BASE, EXE_NAME, APP_NAME, FILES, SIGS, latest, latestBoth, SKILL, SKILL_MD, mk, releaseBody, CONFIG, OLD_BASE } from '../helpers/site-online-fake.mjs'
 
 const go = (state, o = {}) => {
   const m = mk(state)
   const { expectedLatest = latest, sleep = async () => {}, ...rest } = o
-  return verifySiteOnline({ expectedLatest, expectedSkill: SKILL, base: BASE, fetchFn: m.fetchFn, sleep, now: () => 7, attempts: 3, ...rest }).then(r => ({ ...r, calls: m.calls, text: r.problems.join('\n') }))
+  return verifySiteOnline({ expectedLatest, expectedSkill: SKILL, expectedConfig: CONFIG, base: BASE, fetchFn: m.fetchFn, sleep, now: () => 7, attempts: 3, ...rest }).then(r => ({ ...r, calls: m.calls, text: r.problems.join('\n') }))
 }
 const downloads = (calls, name) => calls.filter(c => c.url.startsWith(`${BASE}/update/${name}?`) && c.method === undefined).length
 const same = buf => Buffer.concat([buf.subarray(0, buf.length - 1), Buffer.from('X')])   // 同大小、最後一個位元組不同
@@ -50,7 +53,7 @@ test('預期值讀不到就紅，不放過：Release 沒有這個檔、沒記載
   assert.match((await go({ releaseStatus: 404 })).text, /releases\/tags\/v0\.2\.45 回 HTTP 404/)
   assert.match((await go({ releaseStatus: 403, releaseHeaders: { 'x-ratelimit-remaining': '0' } })).text, /HTTP 403（GitHub 匿名查詢額度用完/)
   const m = mk()
-  const down = await verifySiteOnline({ expectedLatest: latest, expectedSkill: SKILL, base: BASE, attempts: 1, sleep: async () => {}, fetchFn: (url, o) => (url.startsWith('https://api.github.com/') ? Promise.reject(new Error('offline')) : m.fetchFn(url, o)) })
+  const down = await verifySiteOnline({ expectedLatest: latest, expectedSkill: SKILL, expectedConfig: CONFIG, base: BASE, attempts: 1, sleep: async () => {}, fetchFn: (url, o) => (url.startsWith('https://api.github.com/') ? Promise.reject(new Error('offline')) : m.fetchFn(url, o)) })
   assert.equal(down.ok, false)
   assert.match(down.problems.join('\n'), /連不上 https:\/\/api\.github\.com.*offline/)
 })
@@ -110,7 +113,7 @@ test('下載失敗有清楚訊息：讀到一半斷線、連不上、HTTP 錯誤
   assert.match(cut.text, /下載 https:\/\/site\.test\/update\/ASN_0\.2\.45_x64-setup\.exe 中途失敗（connection reset）/)
   const m = mk()
   const isFile = url => new URL(url).pathname === `/update/${EXE_NAME}`
-  const off = await verifySiteOnline({ expectedLatest: latest, expectedSkill: SKILL, base: BASE, attempts: 1, sleep: async () => {}, fetchFn: (url, o) => (isFile(url) ? Promise.reject(new Error('refused')) : m.fetchFn(url, o)) })
+  const off = await verifySiteOnline({ expectedLatest: latest, expectedSkill: SKILL, expectedConfig: CONFIG, base: BASE, attempts: 1, sleep: async () => {}, fetchFn: (url, o) => (isFile(url) ? Promise.reject(new Error('refused')) : m.fetchFn(url, o)) })
   assert.match(off.problems.join('\n'), /連不上 https:\/\/site\.test\/update\/ASN_0\.2\.45_x64-setup\.exe（refused）/)
   assert.match((await go({ files: {} })).text, /ASN_0\.2\.45_x64-setup\.exe 回 HTTP 404/)
 })
@@ -127,4 +130,38 @@ test('repo 的 latest.json 讀不出安裝檔：平台網址不是安裝檔、�
 test('沒給預期的技能說明版本：直接丟錯，不是悄悄略過那一項', async () => {
   await assert.rejects(() => verifySiteOnline({ expectedLatest: latest, base: BASE, fetchFn: mk().fetchFn, sleep: async () => {} }), /缺少預期的技能說明版本/)
   await assert.rejects(() => verifySiteOnline({ expectedLatest: latest, expectedSkill: { version: 3 }, base: BASE, fetchFn: mk().fetchFn, sleep: async () => {} }), /缺少預期的技能說明版本/)
+})
+
+test('#4380 後端網址設定檔：兩個網址都等於 repo 的原始檔才過；任一個不同、讀不到、連不上都紅，訊息指出網址、不貼內容', async () => {
+  const both = { configBases: [BASE, OLD_BASE] }
+  const ok = await go({}, both)
+  assert.equal(ok.ok, true)
+  assert.deepEqual(ok.calls.filter(c => new URL(c.url).pathname === '/link/config.mjs').map(c => new URL(c.url).origin), [BASE, OLD_BASE])
+  const oldDiff = await go({ oldConfig: CONFIG.replace('relay.test', 'relay.tesx') }, both)
+  assert.equal(oldDiff.ok, false)
+  assert.match(oldDiff.text, /線上 https:\/\/old\.test\/link\/config\.mjs（後端網址設定檔，原始檔 shared\/backend-config\.mjs）與 repo 的不同/)
+  assert.doesNotMatch(oldDiff.text, /relay\.tes|public-test-key/)
+  assert.match((await go({ config: null }, both)).text, /https:\/\/site\.test\/link\/config\.mjs 回 HTTP 404/)
+  const m = mk()
+  const off = await verifySiteOnline({ expectedLatest: latest, expectedSkill: SKILL, expectedConfig: CONFIG, base: BASE, ...both, attempts: 1, sleep: async () => {}, fetchFn: (url, o) => (new URL(url).host === 'old.test' ? Promise.reject(new Error('refused')) : m.fetchFn(url, o)) })
+  assert.match(off.problems.join('\n'), /連不上 https:\/\/old\.test\/link\/config\.mjs（refused）/)
+})
+
+test('#4380 正式核對兩個官網網址都看；只給 --base 時只看那一個；沒給預期內容直接丟錯', async () => {
+  assert.deepEqual(CONFIG_BASES, ['https://myasn.app', 'https://asnmessenger.web.app'])
+  const seen = []
+  await verifySiteOnline({ expectedLatest: latest, expectedSkill: SKILL, expectedConfig: CONFIG, attempts: 1, sleep: async () => {}, fetchFn: async url => { seen.push(url); throw new Error('offline') } })
+  assert.deepEqual(seen.filter(u => new URL(u).pathname === '/link/config.mjs').map(u => new URL(u).origin), CONFIG_BASES)
+  const only = await go({}, {})
+  assert.deepEqual(only.calls.filter(c => new URL(c.url).pathname === '/link/config.mjs').map(c => new URL(c.url).origin), [BASE])
+  await assert.rejects(() => verifySiteOnline({ expectedLatest: latest, expectedSkill: SKILL, base: BASE, fetchFn: mk().fetchFn, sleep: async () => {} }), /缺少預期的後端網址設定檔內容/)
+})
+
+test('#4380 CLI 讀的預期內容就是 repo 的 shared/backend-config.mjs', async () => {
+  const asked = []
+  const readFile = p => { asked.push(p); return /backend-config\.mjs$/.test(p) ? CONFIG : JSON.stringify(/version\.json$/.test(p) ? SKILL : latest) }
+  assert.equal(await main(['--base', BASE, '--attempts', '1'], { readFile, log: () => {}, sleep: async () => {}, fetchFn: mk().fetchFn }), 0)
+  assert.ok(asked.includes(BACKEND_CONFIG))
+  assert.equal(path.relative(fileURLToPath(new URL('../../../', import.meta.url)), BACKEND_CONFIG).split(path.sep).join('/'), 'shared/backend-config.mjs')
+  assert.equal(await main(['--base', BASE, '--attempts', '1'], { readFile, log: () => {}, sleep: async () => {}, fetchFn: mk({ config: 'export const RELAY_URL = "x"\n' }).fetchFn }), 1)
 })

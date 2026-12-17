@@ -3,8 +3,10 @@ import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { isMainScript } from '../build/lib/root.mjs'
-import { INSTALLER_FILE_RE, REPO, SITE_BASE as DEFAULT_BASE, tagOf } from './github_release.mjs'
-import { ONLINE_HEADERS, withT, sigProblems, skillProblems, digestProblems, downloadDigest, retryChecks } from './online_checks.mjs'
+import { INSTALLER_FILE_RE, REPO, SITE_BASE as DEFAULT_BASE, SITE_UPDATE_OLD, tagOf } from './github_release.mjs'
+import { ONLINE_HEADERS, withT, sigProblems, skillProblems, sameTextProblems, digestProblems, downloadDigest, retryChecks } from './online_checks.mjs'
+import { BACKEND_CONFIG, SITE_CONFIG_REL } from './site_predeploy.mjs'
+export const CONFIG_BASES = [DEFAULT_BASE, new URL(SITE_UPDATE_OLD).origin]
 export const UPDATE_HREF_RE = /href="([^"]*\/update\/ASN_\d+\.\d+\.\d+_[^"]+)"/g
 const GITHUB_API = 'https://api.github.com'
 const SHA256_DIGEST_RE = /^sha256:([0-9a-f]{64})$/i
@@ -62,7 +64,7 @@ async function installerProblems({ platform, entry, base, fetchFn, t, ctx, downl
 }
 
 /** 一輪核對，回問題陣列（空＝通過）。ctx＝同一次核對各輪共用的記憶（已核對過的安裝檔、已讀過的 Release 清單） */
-export async function checkOnce({ expectedLatest, expectedSkill, base, fetchFn, t, ctx = { passed: new Set(), releases: new Map() }, downloadTimeoutMs = 120000 }) {
+export async function checkOnce({ expectedLatest, expectedSkill, expectedConfig, configBases = [base], base, fetchFn, t, ctx = { passed: new Set(), releases: new Map() }, downloadTimeoutMs = 120000 }) {
   const problems = []
   const lj = await call(fetchFn, `${base}/update/latest.json`, t, 'GET')
   if (lj.err) problems.push(lj.err)
@@ -91,13 +93,15 @@ export async function checkOnce({ expectedLatest, expectedSkill, base, fetchFn, 
   if (entries.length === 0) problems.push('repo 的 latest.json 沒有任何平台的安裝檔項，無法核對安裝檔')
   for (const [platform, entry] of entries) problems.push(...await installerProblems({ platform, entry, base, fetchFn, t, ctx, downloadTimeoutMs }))
   problems.push(...await skillProblems({ fetchFn, base, t, skill: expectedSkill }))
+  problems.push(...await sameTextProblems({ fetchFn, bases: configBases, path: `/${SITE_CONFIG_REL}`, t, expected: expectedConfig, label: '後端網址設定檔，原始檔 shared/backend-config.mjs' }))
   return problems
 }
 
-export async function verifySiteOnline({ expectedLatest, expectedSkill, base = DEFAULT_BASE, fetchFn = fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now, attempts = 10, intervalMs = 15000, downloadTimeoutMs = 120000, log = () => {} }) {
+export async function verifySiteOnline({ expectedLatest, expectedSkill, expectedConfig, base = DEFAULT_BASE, configBases = base === DEFAULT_BASE ? CONFIG_BASES : [base], fetchFn = fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now, attempts = 10, intervalMs = 15000, downloadTimeoutMs = 120000, log = () => {} }) {
   if (!Number.isInteger(expectedSkill?.version) || !/^[0-9a-f]{64}$/.test(String(expectedSkill?.sha256 ?? ''))) throw new Error('缺少預期的技能說明版本與雜湊（site_official/public/skill/version.json）')
+  if (typeof expectedConfig !== 'string' || !expectedConfig) throw new Error('缺少預期的後端網址設定檔內容（shared/backend-config.mjs）')
   const ctx = { passed: new Set(), releases: new Map() }
-  const r = await retryChecks(() => checkOnce({ expectedLatest, expectedSkill, base, fetchFn, t: now(), ctx, downloadTimeoutMs }), { label: '官網線上核對', attempts, intervalMs, sleep, log })
+  const r = await retryChecks(() => checkOnce({ expectedLatest, expectedSkill, expectedConfig, configBases, base, fetchFn, t: now(), ctx, downloadTimeoutMs }), { label: '官網線上核對', attempts, intervalMs, sleep, log })
   return { ...r, installers: [...ctx.passed] }
 }
 
@@ -107,13 +111,14 @@ export async function main(argv = process.argv.slice(2), { readFile = p => fs.re
   try {
     const expectedLatest = JSON.parse(readFile(path.join(site, 'public', 'update', 'latest.json')))
     const expectedSkill = JSON.parse(readFile(path.join(site, 'public', 'skill', 'version.json')))
+    const expectedConfig = readFile(BACKEND_CONFIG)
     const r = await verifySiteOnline({
-      expectedLatest, expectedSkill, base: arg('--base') ?? DEFAULT_BASE, fetchFn, sleep, log,
+      expectedLatest, expectedSkill, expectedConfig, base: arg('--base') ?? DEFAULT_BASE, fetchFn, sleep, log,
       ...(arg('--attempts') ? { attempts: Number(arg('--attempts')) } : {}),
       ...(arg('--interval') ? { intervalMs: Number(arg('--interval')) } : {}),
     })
     if (!r.ok) { log(`官網線上核對沒過（${r.attempts} 次後）：`); for (const p of r.problems) log(`- ${p}`); return 1 }
-    log(`官網線上核對通過（第 ${r.attempts} 次）：v${expectedLatest.version}，已核對 ${r.installers.length} 個安裝檔的雜湊與 .sig、技能說明檔`)
+    log(`官網線上核對通過（第 ${r.attempts} 次）：v${expectedLatest.version}，已核對 ${r.installers.length} 個安裝檔的雜湊與 .sig、技能說明檔、後端網址設定檔`)
     return 0
   } catch (e) { log(`官網線上核對中止：${e.message}`); return 1 }
 }

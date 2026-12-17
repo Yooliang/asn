@@ -3,6 +3,8 @@ import { Readable } from 'node:stream'
 import { skillVersionInfo } from '../../../site_official/make-skill-version.mjs'
 
 export const BASE = 'https://site.test'
+export const OLD_BASE = 'https://old.test'
+export const CONFIG = 'export const RELAY_URL = "https://relay.test"\nexport const ANON_KEY = "public-test-key"\n'
 const REAL = 'https://myasn.app/update/'
 export const sha = buf => crypto.createHash('sha256').update(buf).digest('hex')
 
@@ -36,7 +38,7 @@ export const streamOf = (buf, failAfterFirst = false) => Readable.from((async fu
 /**
  * state 可改的欄位：latest、home、installerStatus(url)（首頁連結的 HEAD 狀態）、files、sigs（線上的安裝檔與 .sig）、
  * streamFail（這個檔名下載到一半斷線）、releaseFiles、releaseJson、releaseStatus、releaseHeaders（GitHub Release API）、
- * skillVersion、skillMd（設 null＝線上沒有這個檔）。state 在重試之間可以被改；calls 記錄每次請求。
+ * skillVersion、skillMd（設 null＝線上沒有這個檔）、config、oldConfig（BASE 與 OLD_BASE 的 /link/config.mjs，設 null＝線上沒有）。state 在重試之間可以被改；calls 記錄每次請求。
  */
 export const mk = (state = {}) => {
   const calls = []
@@ -47,6 +49,10 @@ export const mk = (state = {}) => {
     if (u.host === 'api.github.com') {
       if (state.releaseStatus) return reply(state.releaseStatus, '{}', { headers: state.releaseHeaders })
       return reply(200, state.releaseJson ?? releaseBody(state.releaseFiles ?? FILES))
+    }
+    if (u.pathname === '/link/config.mjs' && (u.host === 'site.test' || u.host === 'old.test')) {
+      const text = u.host === 'site.test' ? state.config : state.oldConfig
+      return text === null ? reply(404) : reply(200, text ?? CONFIG)
     }
     if (u.host === 'site.test') {
       if (u.pathname === '/update/latest.json') return reply(200, JSON.stringify(state.latest ?? latest))

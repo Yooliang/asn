@@ -45,7 +45,7 @@ const TABLE = [
   ['只動 codex 型號樣本', ['app/src-tauri/tests/fixtures/codex-models/debug-models.json'], { shots: true, effects: true }],
   ['只動節點測試', ['app/test/ui/x.test.mjs', 'app/test/tools/y.test.mjs', 'app/test/golden/css-orphans-baseline.json'], { shots: false, effects: false }],
   ['只動發版腳本', ['release/tag_check.mjs'], { shots: false, effects: false }],
-  ['官網的後端網址設定檔：prep 會產進畫面，全跑', ['site_official/public/link/config.mjs'], { shots: true, effects: true }],
+  ['後端網址設定檔的原始檔：prep 會產進畫面，全跑（#4380）', ['shared/backend-config.mjs'], { shots: true, effects: true }],
   ['其他官網檔：不跑', ['site_official/public/index.html', 'site_official/public/link/other.mjs'], { shots: false, effects: false }],
   ['只動 console 站：畫面工具不讀，不跑（#4308）', ['site_console/collector/pack-rules.mjs', 'site_console/public/index.html'], { shots: false, effects: false }],
   ['console 站加畫面檔：畫面檔照跑', ['site_console/public/index.html', 'app/ui/lib/x.mjs'], { shots: true, effects: true }],

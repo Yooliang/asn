@@ -7,6 +7,19 @@ import { INSTALLER_FILE_RE, SITE_BASE as DEFAULT_BASE, SITE_UPDATE_OLD, githubUr
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const DEFAULT_SITE = path.resolve(here, '..', 'site_official')
+export const BACKEND_CONFIG = path.resolve(here, '..', 'shared', 'backend-config.mjs')
+export const SITE_CONFIG_REL = 'link/config.mjs'
+
+export function syncBackendConfig(siteDir = DEFAULT_SITE, source = BACKEND_CONFIG) {
+  const want = fs.readFileSync(source)
+  const file = path.join(siteDir, 'public', ...SITE_CONFIG_REL.split('/'))
+  let have = null
+  try { have = fs.readFileSync(file) } catch { have = null }
+  if (have?.equals(want)) return false
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, want)
+  return true
+}
 
 const readJson = file => {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return null }
@@ -149,10 +162,10 @@ export async function legacyProblems(legacy, { fetchFn = fetch, limit = 6 } = {}
   return errors.sort()
 }
 
-// 回傳 { present, fetched, skipped }；官網目錄有安裝檔、GitHub 上找不到這版、下載區的檔補不起來，都丟錯（訊息寫明是哪個檔）
-export async function predeploy({ siteDir = DEFAULT_SITE, base = DEFAULT_BASE, fetchFn = fetch, log = () => {}, history, legacy = loadLegacy() } = {}) {
+export async function predeploy({ siteDir = DEFAULT_SITE, base = DEFAULT_BASE, fetchFn = fetch, log = () => {}, history, legacy = loadLegacy(), backendConfig = BACKEND_CONFIG } = {}) {
   const pub = path.join(siteDir, 'public')
-  const result = { present: [], fetched: [], skipped: [] }
+  const result = { present: [], fetched: [], skipped: [], configWritten: syncBackendConfig(siteDir, backendConfig) }
+  if (result.configWritten) log(`已從 shared/backend-config.mjs 產生 ${SITE_CONFIG_REL}`)
   const hist = history ?? androidHistory(siteDir)
   const urls = installerUrlProblems(siteDir, base, hist)
   if (urls.errors.length) throw new Error(`部署前檢查失敗：安裝檔清單的網址不對\n${urls.errors.map(e => `  - ${e}`).join('\n')}`)
