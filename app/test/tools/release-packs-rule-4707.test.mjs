@@ -60,22 +60,6 @@ test('#4707 讀不到上一版標籤時間就停下並講原因；超過 8 包�
   assert.equal(decide(9, 600, { lastTagAt: undefined }).release, true)
 })
 
-test('#4707 版本 PR 那一輪讀不到標籤時間就回失敗，照現有失敗通知走', () => {
-  const sha = 'a'.repeat(40)
-  const git = args => {
-    if (args[0] === 'rev-parse') return `${sha}\n`
-    if (args[0] === 'ls-remote') return `${'b'.repeat(40)}\trefs/tags/v0.3.34\n`
-    if (args[0] === 'show') throw new Error('壞掉的提交物件')
-    if (args[0] === 'log') return [1, 2, 3, 4, 5].map(i => `c${i}\tMerge pull request #${i} from Yooliang/pack/auto-${i}`).join('\n')
-    if (args[0] === 'diff') return args.includes('supabase/functions') ? '' : 'app/ui/a.mjs\0'
-    return ''
-  }
-  const out = []
-  const code = releasePr([], { git, gh: () => '[]', log: s => out.push(s), warn: s => out.push(s), now: new Date(TAGGED + 600 * MINUTE) })
-  assert.equal(code, 1)
-  assert.match(out.join('\n'), /版本 PR 沒開成[\s\S]*讀不到上一版 v0\.3\.34 的標籤時間/)
-})
-
 test('#4707 時間從標籤指到的提交讀，由外面傳進目前時間', () => {
   const git = args => {
     if (args[0] === 'rev-parse') return `${'a'.repeat(40)}\n`

@@ -5,7 +5,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { IDENT, withRepo } from '../helpers/release-line-repo.mjs'
 import { releaseOnce } from '../../../release/release_round.mjs'
-import { autoReleaseOnce, isLinePr, lineTagOnce } from '../../../release/release_auto.mjs'
+import { isLinePr, lineTagOnce } from '../../../release/release_auto.mjs'
 import { lineTitleOf } from '../../../release/release_line.mjs'
 import { openedMessage, runFromMain } from '../../../release/release_pr_launch.mjs'
 
@@ -28,31 +28,29 @@ const listing = prs => {
 const still = args => ok(args[0] === 'show' ? '{"version":"0.3.29"}' : args[0] === 'ls-remote' ? ['v', 'android-v', 'linux-v'].map(p => `${'a'.repeat(40)}\trefs/tags/${p}0.3.29`).join('\n') : '')
 const viewed = gh => gh.calls.filter(a => a[1] === 'view').map(a => a[2])
 
-test('#4661 同名分支靠標題分辨：版本 PR 那條路不碰發版線，發版線那條路不碰版本 PR', () => {
+test('#4661 同名分支靠標題分辨：發版線那條路不碰舊標題的版本 PR', () => {
   assert.equal(isLinePr(linePr), true)
   assert.equal(isLinePr(versionPr), false)
-  for (const [prs, auto, line] of [[[linePr], [], ['2']], [[versionPr], ['1'], []]]) {
-    const a = listing(prs)
-    autoReleaseOnce({ git: still, gh: a, log: () => {}, authors: ['bot'], tagCheck: () => ({ ok: true }) })
-    assert.deepEqual(viewed(a), auto)
+  for (const [prs, line] of [[[linePr], ['2']], [[versionPr], []]]) {
     const b = listing(prs)
     lineTagOnce({ git: still, gh: b, log: () => {}, authors: ['bot'], lineEnabled: true })
     assert.deepEqual(viewed(b), line)
   }
 })
 
-test('#4661 常駐那一輪：總開關開著才看發版線；合回主線與版本 PR 兩種狀態都會跑', () => {
+test('#4661 常駐那一輪只剩發版線：舊標題的版本 PR 不讀、不合併；總開關關著就不看發版線', () => {
   for (const lineEnabled of [true, false]) {
     const gh = listing([versionPr, linePr])
     const r = releaseOnce({ git: still, gh, log: () => {}, authors: ['bot'], lineEnabled, tagCheck: () => ({ ok: true }) })
-    assert.deepEqual(viewed(gh).sort(), lineEnabled ? ['1', '2'] : ['1'])
-    assert.equal(r.status, 'error', r.text)
+    assert.deepEqual(viewed(gh), lineEnabled ? ['2'] : [])
+    assert.ok(!gh.calls.some(a => a[1] === 'merge'), JSON.stringify(gh.calls))
+    assert.equal(r.status, lineEnabled ? 'error' : 'idle', r.text)
   }
   const idle = releaseOnce({ git: still, gh: listing([]), log: () => {}, authors: ['bot'], lineEnabled: true })
   assert.equal(idle.status, 'idle', idle.text)
 })
 
-test('#4661 常駐開線：主線上的總開關打開就走發版線，沒打開走版本 PR', () => {
+test('#4661 常駐開線：不看主線上的總開關、不帶 --release-line，一律跑開發版線那支', () => {
   for (const enabled of [true, false]) {
     withRepo({ enabled }, ({ work, git }) => {
       let argv = null
@@ -64,11 +62,12 @@ test('#4661 常駐開線：主線上的總開關打開就走發版線，沒打�
       }
       git(['checkout', '--quiet', 'main'])
       const r = runFromMain(deps)
-      assert.equal(argv.includes('--release-line'), enabled)
-      assert.equal(r.line, enabled)
+      assert.equal(argv.includes('--release-line'), false)
+      assert.ok(argv[0].endsWith('release_pr.mjs'))
+      assert.equal(r.status, 0)
       assert.ok(!fs.existsSync(path.dirname(argv[0])))
     })
   }
-  assert.match(openedMessage('0.3.30', '7', true), /發版線已開.*不用合併/)
-  assert.match(openedMessage('0.3.30', '7'), /版本 PR 已開.*看過改過再併/)
+  assert.match(openedMessage('0.3.30', '7'), /發版線已開：版本 0\.3\.30（#7）.*不用合併/)
+  assert.doesNotMatch(openedMessage('0.3.30', '7'), /版本 PR 已開/)
 })
