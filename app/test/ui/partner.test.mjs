@@ -57,11 +57,6 @@ test('最近用過的工作資料夾', () => {
   assert.deepEqual(cwdChoices({ allow: ['/x'], recent: n.recentCwd }), ['/b', '/a', '/x'])
 })
 
-test('啟動設定記住顯示方式', () => {
-  assert.equal(normalizeLaunchPrefs({ launchDisplay: 'background' }).launchDisplay, 'background')
-  assert.equal(normalizeLaunchPrefs({ launchDisplay: 'weird' }).launchDisplay, 'foreground')
-})
-
 test('自訂設定的運行（#931）：只看那台回報的 mode，背景＝acp通道、其餘＝asn終端（原生 cli）；手機與電腦版同一份', () => {
   const rows = remoteModelRows({ profiles: [{ id: 'mine', label: '自訂視窗', mode: 'window' }, { id: 'bg', label: '自訂背景', mode: 'background' }] })
   const [w, b] = rows.map(customRunOptions)

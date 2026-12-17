@@ -21,7 +21,7 @@ import { plainMessage, termRemoteErrorText } from '../../lib/notice/plain-errors
 import { termRemoteApi, trayApi, shellApi } from '../../lib/core/tauri.mjs'
 import { MODEL_CATALOG, pendingFriend, withLaunchId } from '../../lib/partner/partner.mjs'
 import { bumpRecentCwd } from '../../lib/launch/launch-prefs.mjs'
-import { foregroundOnlyProfile, submitDisplayMode } from '../../lib/partner/partner-launch-ui.mjs'
+import { foregroundOnlyProfile } from '../../lib/partner/partner-launch-ui.mjs'
 import { existingPartnerNoticeText, initialMessageDropped, modelNotAppliedNoticeText, sendFirstMessageOrNotice } from '../../lib/partner/partner-launch-notify.mjs'
 import { resolveNewTyped, resolveTyped } from '../../lib/partner-id.mjs'
 import { piLaunchArgs } from '../../lib/launch/pi-models.mjs'
@@ -43,7 +43,7 @@ import { listScreen } from './list-screen.mjs'
 import { wakeOnForeground } from '../../lib/core/paced-query.mjs'
 import {
   closeLaunchPicker, closePartnerDlg, dlgAuto, dlgRemoteLauncher, dlgRow, launchModelPick,
-  partnerCanRun, partnerDlg, partnerDisplayDisabled, partnerInTermService, partnerShowDisplay, piChoice, piInfo
+  partnerCanRun, partnerDlg, partnerInTermService, piChoice, piInfo
 } from './partner-dialog.mjs'
 import { openChat, setSetRailTab } from './chat-open.mjs'
 
@@ -56,22 +56,16 @@ export async function submitPartnerDlg() {
   paintSeq++
   const mode = MODEL_CATALOG.find(m => m.profileId === partnerDlg.profile)?.mode ?? 'window'
   const foregroundOnly = foregroundOnlyProfile(partnerDlg.profile)
-  const display = submitDisplayMode({ showChoice: !foregroundOnly && partnerShowDisplay.value, choiceDisabled: partnerDisplayDisabled.value, chosen: partnerDlg.display })
-  const pend = pendingFriend({ node: partnerDlg.node, device: partnerDlg.deviceLabel, name: partnerDlg.name.trim(), profileId: dlgAuto.value.profile || partnerDlg.profile, mode, launchDisplay: display, inTermService: partnerInTermService.value })
+  const pend = pendingFriend({ node: partnerDlg.node, device: partnerDlg.deviceLabel, name: partnerDlg.name.trim(), profileId: dlgAuto.value.profile || partnerDlg.profile, mode, inTermService: partnerInTermService.value })
   launchPending.value = [...launchPending.value, pend]
   const beforeIds = [...core.friends.keys()]
   let existingHit = false
   let noticed = false
   try {
     if (partnerDlg.node === info.node) {
-      if (partnerShowDisplay.value && !partnerDisplayDisabled.value) {
-        launchPrefs.launchDisplay = display === 'background' ? 'background' : 'foreground'
-        void saveLaunchPrefs()
-      }
-      // 經 pi：一律用 pi 的啟動設定，帶這次查到清單裡的提供者與模型（piLaunchArgs 驗過才送，清單外的不送）
       const viaPi = dlgAuto.value.run === 'pi' ? piLaunchArgs(dlgRow.value?.id, partnerDlg.piModel || piChoice.value.defaultModel, piInfo.models, piInfo.providers) : null
       if (dlgAuto.value.run === 'pi' && !viaPi) throw new Error('pi 的模型清單裡沒有這個模型，請重新選一次')
-      const request = localLaunchRequest(dlgAuto.value, { name: partnerDlg.name, cwd: partnerDlg.cwd, display, firstMessage: partnerDlg.firstMessage, foregroundOnly, model: launchModelPick.value, viaPi })
+      const request = localLaunchRequest(dlgAuto.value, { name: partnerDlg.name, cwd: partnerDlg.cwd, firstMessage: partnerDlg.firstMessage, foregroundOnly, model: launchModelPick.value, viaPi })
       showPartnerProgress(launchProgressView(null, false))
       const opened = await launchSetupApi.partnerLaunchLocal(request)
       if (typeof opened?.in_term_service === 'boolean') pend.launchInTermService = opened.in_term_service

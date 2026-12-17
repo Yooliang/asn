@@ -4,7 +4,6 @@
   "R2": {
    "app/ui/lib/core/core.mjs": 2,
    "app/ui/lib/device/device-rename.mjs": 1,
-   "app/ui/lib/partner/partner-launch-notify.mjs": 1,
    "app/ui/lib/partner/partner-notice.mjs": 1,
    "app/ui/lib/partner/rename.mjs": 2,
    "app/ui/lib/roster/roster.mjs": 1,

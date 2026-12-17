@@ -45,23 +45,20 @@ test('Gemini、Grok 永遠不是 term（收不到信），不管本機、遠端�
 })
 
 test('每個廠牌「電腦版開在這台」實際送出的內容（localLaunchRequest）', () => {
-  const form = { name: ' 夥伴-1 ', cwd: 'D:/work', display: 'background', firstMessage: ' 你好 ' }
+  const form = { name: ' 夥伴-1 ', cwd: 'D:/work', firstMessage: ' 你好 ' }
   const ctx = id => ({ local: true, piInstalled: true, piReady: true, ...(id ? {} : {}) })
-  // Claude：視窗，帶顯示方式；第一句話不經後端（開好後畫面補送）；有選型號才帶 model
-  assert.deepEqual(localLaunchRequest(autoRunFor(cat('claude'), ctx()), form), { profile: 'claude', name: '夥伴-1', cwd: 'D:/work', display: 'background', first_message: '' })
-  assert.deepEqual(localLaunchRequest(autoRunFor(cat('claude'), ctx()), { ...form, model: 'opus' }), { profile: 'claude', name: '夥伴-1', cwd: 'D:/work', display: 'background', first_message: '', model: 'opus' })
+  assert.deepEqual(localLaunchRequest(autoRunFor(cat('claude'), ctx()), form), { profile: 'claude', name: '夥伴-1', cwd: 'D:/work', first_message: '' })
+  assert.deepEqual(localLaunchRequest(autoRunFor(cat('claude'), ctx()), { ...form, model: 'opus' }), { profile: 'claude', name: '夥伴-1', cwd: 'D:/work', first_message: '', model: 'opus' })
   assert.equal(localLaunchRequest(autoRunFor(cat('codex'), ctx()), form).profile, 'codex')
-  // Gemini、Grok：背景通道，profile 是自己的（不是 gemini-term／grok-term，也不是 agy），沒有 pi 欄位
   for (const id of ['gemini', 'grok']) {
     const req = localLaunchRequest(autoRunFor(cat(id), ctx()), form)
     assert.equal(req.profile, id)
     assert.ok(!('pi_provider' in req) && !('pi_model' in req) && !('run' in req), id)
   }
   assert.deepEqual(localLaunchRequest(autoRunFor(cat('gemini'), ctx()), { ...form, model: 'gemini-4-argon-high' }).model, 'gemini-4-argon-high')
-  // DeepSeek、MiniMax：profile 一律 pi，只能前台，帶驗過的提供者與模型
   for (const [id, provider, model] of [['deepseek', 'deepseek', 'deepseek-v4'], ['minimax', 'minimax', 'MiniMax-M3']]) {
     const viaPi = piLaunchArgs(id, model, PI_MODELS)
-    assert.deepEqual(localLaunchRequest(autoRunFor(piOnly(id), ctx()), { ...form, viaPi }), { profile: 'pi', name: '夥伴-1', cwd: 'D:/work', display: 'foreground', first_message: '你好', pi_provider: provider, pi_model: model }, id)
+    assert.deepEqual(localLaunchRequest(autoRunFor(piOnly(id), ctx()), { ...form, viaPi }), { profile: 'pi', name: '夥伴-1', cwd: 'D:/work', first_message: '你好', pi_provider: provider, pi_model: model }, id)
   }
   assert.equal(localLaunchRequest(autoRunFor(piOnly('minimax'), ctx()), form), null, '清單外的模型不送')
 })
@@ -127,10 +124,9 @@ test('選了「尚未登入」的廠牌：卡片能選，別台、本機送出�
   const remote = row => { const a = autoRunFor(row, { local: false }); return [a.ok, buildLaunchRequest({ ...f, profile: row.profileId }, { run: a.run, row, launcher })] }
   assert.deepEqual(remote(claude), [true, { node: 'n1', name: 'helper', cwd: 'D:/work', first_message: null, profile: 'claude' }])
   assert.deepEqual(remote(grok), [true, { node: 'n1', name: 'helper', cwd: 'D:/work', first_message: null, profile: 'grok' }])
-  // 本機（電腦版）：同樣能送
   const la = autoRunFor(claude, { local: true })
   assert.equal(la.ok, true)
-  assert.deepEqual(localLaunchRequest(la, { name: ' helper ', cwd: 'D:/work' }), { profile: 'claude', name: 'helper', cwd: 'D:/work', display: 'foreground', first_message: '' })
+  assert.deepEqual(localLaunchRequest(la, { name: ' helper ', cwd: 'D:/work' }), { profile: 'claude', name: 'helper', cwd: 'D:/work', first_message: '' })
   assert.match(jsSource('ui/pages/list/list.js'), /function pickPartnerModel\(m\) \{\s+if \(m\.disabled\) return/)
 })
 

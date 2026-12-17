@@ -10,7 +10,7 @@ export default {
     ${SLEEP_JS}
     ${pollJs('wait', 40)}
     ${VIS_SEL_JS}
-    const term = () => vis('.chatpane .actionbar button').find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端'));
+    const term = () => vis('.chatpane .actionbar button').find(b => b.getAttribute('aria-disabled') !== 'true' && (b.getAttribute('aria-label') || b.textContent || '').includes('終端'));
     const note = () => vis('.term-stuck-note, .term-confirm-note')[0];
     if (${JSON.stringify(probe.stuckTerm)} === 'trust') {
       if (!(await wait(term))) return { ok: false, why: '離線但卡在信任資料夾：按鈕列沒有「終端」' };

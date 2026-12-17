@@ -1,16 +1,9 @@
-// 開新夥伴：設備選單、能否在此設備開啟、顯示方式（前台／背景）。
 import { MODEL_CATALOG, isTermProfile } from '../launch/model-catalog.mjs'
 import { isAsnWindow, isDeviceLiveStatus } from '../roster/roster.mjs'
 import { applyDeviceOrder, isDeviceOnline, isDeviceRemoved, launchDeviceEntries, normalizeKeys } from '../device/device-order.mjs'
 import { deviceNameOf } from '../device/device-known.mjs'
 import { isCloudAgentDevice } from '../device/presence.mjs'
 
-export const DISPLAY_MODES = [
-  { key: 'foreground', label: '前台顯示' },
-  { key: 'background', label: '背景運行' },
-]
-
-// 0.2 H2：沒開放時依那台回報的內容說明。Linux 的機器橋沒有設定畫面，要改設定檔；那台自己寫了不開放的原因就照它寫的（純文字，畫面只用文字插值顯示）
 export const LINUX_CLOSED = '這台是 Linux 設備，沒有設定畫面。要開放的話，請在那台的 ~/.asn/launcher.json 寫好 profiles 和 cwd_allow（工作資料夾白名單），或設環境變數 ASN_LAUNCH_AUTO=1 讓它自動偵測，再重啟 ASN 機器橋。沒有桌面時會用 tmux 開（需要 tmux 3.2 以上）'
 export const closedByDevice = reason => `這台設備不開放開新夥伴：${reason}`
 export const CLOUD_CLOSED = '雲端代理不能從這裡開夥伴'
@@ -99,23 +92,8 @@ export function profileModeFor(profileId) {
   return MODEL_CATALOG.find(m => m.profileId === profileId)?.mode ?? 'window'
 }
 
-/** 互動式、無法無人值守的模型（pi）：只能前台，不給背景選項 */
 export function foregroundOnlyProfile(profileId) {
   return MODEL_CATALOG.find(m => m.profileId === profileId)?.foregroundOnly === true
-}
-
-export function showDisplayModeChoice(profileId) {
-  return profileModeFor(profileId) === 'window' && !foregroundOnlyProfile(profileId)
-}
-
-export const DISPLAY_MODE_SERVICE_NOTE = '夥伴開在終端服務裡，前台／背景沒有差別。要看畫面，從名單打開它的終端。'
-
-export function displayChoiceDisabled(termServerActive) {
-  return termServerActive === true
-}
-
-export function submitDisplayMode({ showChoice, choiceDisabled, chosen }) {
-  return showChoice && !choiceDisabled && chosen === 'background' ? 'background' : 'foreground'
 }
 
 export function launchInTermService({ local, run, termServerActive }) {
@@ -147,33 +125,8 @@ export function localProfileEngine(profileId, selfLauncher) {
   return Object.hasOwn(BUILTIN_PROFILE_ENGINE, profileId) ? BUILTIN_PROFILE_ENGINE[profileId] : ''
 }
 
-export function consoleToggleLabel(visible) {
-  return visible ? '切到背景' : '叫回前台'
-}
-
-/** 查詢／切換主控台的請求：認人用名單帶的夥伴代號（partner_id），名字只拿來顯示；
- *  另帶引擎、條目種類（名單的 kind，例如 process＝本機掃到的程式）、選填 pid；不從顯示名字串硬解析 */
-export function consoleReq(friend, engine) {
-  const req = { engine, name: friend?.agent || friend?.nick || '' }
-  if (friend?.partnerId) req.partner_id = friend.partnerId
-  if (friend?.entryKind) req.kind = String(friend.entryKind)
-  const pid = Number(friend?.pid)
-  if (Number.isInteger(pid) && pid > 0) req.pid = pid
-  return req
-}
-
-/** 名單右鍵選單查主控台狀態最多等多久；超過就當查不到，不擋選單 */
 export const CONSOLE_QUERY_TIMEOUT_MS = 1500
 
-/** 右鍵選單的「背景／前台切換」項目：文字固定、不隨狀態改字；能切換才可按，檢查中或切不了就反灰 */
-export const BUDDY_CONSOLE_LABEL = '背景／前台切換'
-export function buddyConsoleItem(state, reason = '') {
-  const disabled = state !== 'toggle'
-  const tip = state === 'checking' ? '檢查中…' : disabled ? (reason || '找不到這個夥伴的主控台視窗') : ''
-  return { label: BUDDY_CONSOLE_LABEL, disabled, tip }
-}
-
-/** 等 promise 最多 ms 毫秒；逾時或失敗一律回 null（右鍵選單不能被慢的查詢卡住） */
 export function withTimeout(promise, ms) {
   return new Promise(resolve => {
     const t = setTimeout(() => resolve(null), ms)

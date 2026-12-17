@@ -402,7 +402,6 @@
     <li><button type="button" role="menuitem" @click="buddyMenuOpenChat">開啟對話</button></li>
     <li class="menu-note menu-shared" v-for="n in buddyMenuView.notes" :key="n" role="note">{{ n }}</li>
     <template v-if="buddySlots">
-      <template v-if="caps.desktopWindow"><li><button type="button" role="menuitem" :class="{ off: !buddySlots.window.ok }" :aria-disabled="buddySlots.window.ok ? 'false' : 'true'" aria-describedby="buddy-why-console" :title="buddySlots.window.reason" @click="toggleBuddyConsole"><span class="mi-t">{{ buddySlots.window.label }}</span><small class="asn-why" id="buddy-why-console" v-if="buddyWhyOf('console')">{{ buddyWhyOf('console') }}</small></button></li></template>
       <li v-if="!buddyModelOp" class="model-sub">
         <button type="button" role="menuitem" ref="buddyModelBtn" aria-haspopup="true" :aria-expanded="buddyModel.open" :class="{ off: !buddySubEnabled }" :aria-disabled="buddySubEnabled ? 'false' : 'true'" aria-describedby="buddy-why-model" :title="buddyModelWhy" @mouseenter="subEvent('hover')" @mouseleave="subEvent('leave', 180)" @click="subEvent('click')" @keydown.right.prevent="subEvent('right')" @keydown.left.prevent="subEvent('leave')"><span class="mi-t">{{ buddyModelLabel }}</span><small class="asn-why" id="buddy-why-model" v-if="!buddySubEnabled && buddyWhyOf('model')">{{ buddyWhyOf('model') }}</small></button>
       </li>
@@ -513,14 +512,7 @@
         </span>
       </label>
       <p class="partner-hint" v-if="!partnerCwdChoices.length">{{ partnerDlg.node === selfNode ? CWD_EMPTY_HINT : '這台設備還沒有開放的工作資料夾' }}</p>
-      <fieldset class="partner-display" v-if="partnerShowDisplay" :disabled="partnerDisplayDisabled">
-        <legend>顯示方式</legend>
-        <label v-for="m in DISPLAY_MODES" :key="m.key" class="partner-display-opt" :class="{ off: partnerDisplayDisabled }">
-          <input type="radio" name="partner-display" :value="m.key" v-model="partnerDlg.display" :aria-label="m.label"> {{ m.label }}
-        </label>
-        <asn-note v-if="partnerDisplayNote">{{ partnerDisplayNote }}</asn-note>
-      </fieldset>
-      <p class="partner-hint partner-fgonly" v-if="partnerFgOnly">pi 只能開在前台；開好後約一分鐘內會出現在名單上，可以收信、回信。</p>
+      <p class="partner-hint partner-fgonly" v-if="partnerFgOnly">pi 開好後約一分鐘內會出現在名單上，可以收信、回信。</p>
       <label>第一句話（選填）<textarea class="set-area" rows="2" v-model="partnerDlg.firstMessage" maxlength="4000" aria-label="第一句話"></textarea></label>
       </div>
       <asn-status v-if="partnerDlg.error" kind="fail" :text="partnerDlg.error"></asn-status>

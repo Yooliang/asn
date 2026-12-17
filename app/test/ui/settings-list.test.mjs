@@ -74,7 +74,6 @@ const defaults = () => {
     { token: 'notify', startsWith: '全開' },
     { token: 'voice-save', includes: [STT_LANG_LABEL[DEFAULT_CFG.stt_lang], STT_MODEL_LABEL[DEFAULT_CFG.stt_model], `自動念：${DEFAULT_CFG.tts_auto ? '開' : '關'}`] },
     { token: 'launch-max', startsWith: String(lp.maxPerHour), includes: [`同為 ${lp.maxPerHour}`], code: [['src-tauri/src/launch/config.rs', new RegExp(`const DEFAULT_MAX_PER_HOUR: u32 = ${lp.maxPerHour};`)]] },
-    { token: 'app.launch-display', includes: [lp.launchDisplay === 'background' ? '背景' : '前景'] },
     { token: 'autoCheck', startsWith: autoCheckFromSaved(undefined) ? '開' : '關' },
     { token: 'now-playing', startsWith: normalizeNowPlaying(undefined) ? '開' : '關' },
     { token: 'app.other-account-auto', startsWith: '開', code: [['../supabase/migrations/20261207210000_other_account_auto.sql', /'other_account_auto'\) is distinct from 'false'::jsonb/]] },
