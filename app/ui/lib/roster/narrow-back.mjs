@@ -3,19 +3,21 @@ import { createHistoryGate } from '../core/history-gate.mjs'
 export const NARROW_CHAT = 'narrow-chat'
 export const NARROW_HOME_MARK = 'asnNarrowHome'
 export const NARROW_TAB_MARK = 'asnNarrowTab'
+export const PHONE_HOLD_MARK = 'asnPhoneHold'
 const HOME_TAB = 'partners'
 const TABS_WITH_BACK = ['settings', 'notice']
 const KEY = 'asnNarrow'
 const isChatState = s => s?.[KEY] === NARROW_CHAT
 const jumpOf = s => (isChatState(s) && s.jumpFrom && s.jumpTo ? { from: s.jumpFrom, to: s.jumpTo } : null)
 
-export function createNarrowBack({ history, isNarrow, column, hasChat, showList, showChat, showChatOf = () => false, setSheet = () => {} }) {
+export function createNarrowBack({ history, isNarrow, column, hasChat, showList, showChat, showChatOf = () => false, setSheet = () => {}, phone = () => false }) {
   const gate = createHistoryGate(history)
   let pushed = isChatState(history.state)
   let here = jumpOf(history.state)
   let sheetPushed = false
   let tabs = null
   let tabHeld = history.state?.[NARROW_TAB_MARK] === true
+  let holding = null
   const put = (state, replace = false) => (replace ? history.replaceState(state, '') : history.pushState(state, ''))
 
   function syncTab() {
@@ -57,8 +59,27 @@ export function createNarrowBack({ history, isNarrow, column, hasChat, showList,
     else gate.back({ list: true })
   }
 
+  function hold() {
+    if (isNarrow() || !phone()) return enter()
+    let released = false
+    const release = () => {
+      released = true
+      if (holding === release) holding = null
+      if (history.state?.[PHONE_HOLD_MARK] === true && !gate.busy()) gate.back({ hold: true })
+    }
+    const record = () => {
+      if (released) return
+      if (gate.busy()) { void gate.whenSettled().then(record); return }
+      showChat()
+      if (history.state?.[PHONE_HOLD_MARK] !== true) put({ [PHONE_HOLD_MARK]: true })
+    }
+    holding = release
+    record()
+    return release
+  }
+
   function pushSheet(record) {
-    if (gate.busy() || !isNarrow()) return false
+    if (gate.busy() || !(isNarrow() || phone())) return false
     put(pushed ? { [KEY]: NARROW_CHAT, asnNarrowSheet: record } : { asnNarrowSheet: record })
     sheetPushed = true
     here = null
@@ -85,9 +106,10 @@ export function createNarrowBack({ history, isNarrow, column, hasChat, showList,
       tabHeld = false
       tabs.goHome()
     }
+    if (!holding && state?.[PHONE_HOLD_MARK] === true) { gate.back({ hold: true }); return }
     gate.settle()
     syncTab()
   }
 
-  return { enter, jump, back, onPop, pushSheet, useTabs, syncTab, pushed: () => pushed, jumped: () => here, busy: gate.busy, whenSettled: gate.whenSettled }
+  return { enter, hold, jump, back, onPop, pushSheet, useTabs, syncTab, pushed: () => pushed, jumped: () => here, busy: gate.busy, whenSettled: gate.whenSettled }
 }
