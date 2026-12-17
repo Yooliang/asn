@@ -2,21 +2,16 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { rig, settle } from '../helpers/narrow-sheet-rig.mjs'
-import { createNarrowTabBack } from '../../ui/lib/roster/narrow-tab-back.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
 function tabRig({ narrow = true } = {}) {
   const t = rig({ narrow, column: 'list' })
   const at = { top: 'partners' }
-  const tabBack = createNarrowTabBack({
-    history: t.history, others: t.sheetNav.gate, column: () => (t.env.narrow ? t.env.column : ''),
-    top: () => at.top, goHome: () => { at.top = 'partners' },
-  })
-  t.onPop(tabBack.onPop)
-  const go = top => { at.top = top; tabBack.sync() }
+  t.back.useTabs({ top: () => at.top, goHome: () => { at.top = 'partners' }, others: t.sheetNav.gate })
+  const go = top => { at.top = top; t.back.syncTab() }
   const run = async () => { t.flush(); await settle() }
-  return { ...t, at, go, run, sync: tabBack.sync }
+  return { ...t, at, go, run, sync: t.back.syncTab }
 }
 
 for (const top of ['settings', 'notice']) {
@@ -100,9 +95,8 @@ test('#3186 k 寬版不推記錄', () => {
   } finally { t.end() }
 })
 
-test('#3186 k 清單頁真的接上：分頁或窗格一變就對一次，返回也交給它', () => {
+test('#3186 k 清單頁真的接上：把大分頁交給窄版那一份返回記錄，分頁或窗格一變就對一次', () => {
   const src = read('../../ui/pages/list/use-devices-voice.mjs')
-  assert.match(src, /createNarrowTabBack\(\{ history: window\.history, others: narrowSheetGate,/)
-  assert.match(src, /watch\(\(\) => \[paneOnly\.value, topOf\(tab\.value\)\], tabBack\.sync, \{ immediate: true \}\)/)
-  assert.match(src, /window\.addEventListener\('popstate', e => tabBack\.onPop\(e\.state\)\)/)
+  assert.match(src, /narrowBack\.useTabs\(\{ top: \(\) => topOf\(tab\.value\), goHome: \(\) => goTop\('partners'\), others: narrowSheetGate \}\)/)
+  assert.match(src, /watch\(\(\) => \[paneOnly\.value, topOf\(tab\.value\)\], narrowBack\.syncTab, \{ immediate: true \}\)/)
 })

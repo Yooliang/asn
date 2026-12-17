@@ -35,7 +35,6 @@ export function rig({ narrow = true, column = 'chat' } = {}) {
   const back = createNarrowBack({ history, isNarrow: () => env.narrow, column: () => (env.narrow ? env.column : ''), hasChat: () => true, showList() { env.column = 'list' }, showChat() { env.column = 'chat' }, setSheet: record => { nav.sheet = record } })
   const fourthSt = reactive(narrowFourthState())
   const fourth = createNarrowFourth({ history, st: fourthSt, isNarrow: () => env.narrow, column: () => (env.narrow ? env.column : ''), showList() { env.column = 'list' } })
-  const more = []
   const flush = () => {
     while (queue.length) {
       const to = Math.max(0, Math.min(entries.length - 1, idx + queue.shift()))
@@ -43,13 +42,12 @@ export function rig({ narrow = true, column = 'chat' } = {}) {
       idx = to
       back.onPop(entries[idx].state)
       fourth.onPop(entries[idx].state)
-      for (const onPop of more) onPop(entries[idx].state)
     }
   }
   const had = Object.getOwnPropertyDescriptor(globalThis, 'history')
   Object.defineProperty(globalThis, 'history', { value: history, configurable: true, writable: true })
   return {
-    env, nav, back, fourth, fourthSt, flush, history, onPop: f => more.push(f),
+    env, nav, back, fourth, fourthSt, flush,
     sheetNav: { nav, push: record => back.pushSheet(record), gate: { busy: () => back.busy() || fourth.busy(), whenSettled: () => Promise.all([back.whenSettled(), fourth.whenSettled()]).then(() => {}) } },
     depth: () => idx,
     pending: () => queue.length,

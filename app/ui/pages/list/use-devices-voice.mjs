@@ -43,7 +43,6 @@ import {
 } from '../../lib/device/new-computer-guide.mjs'
 import { DEVICE_TEXT, moveDevice, reorderDevice, visibleRows } from '../../lib/device/device-order.mjs'
 import { narrowPageHead, narrowPageTitle } from '../../lib/roster/narrow-settings.mjs'
-import { createNarrowTabBack } from '../../lib/roster/narrow-tab-back.mjs'
 import { createUsageUi } from '../../lib/account/usage.mjs'
 import { normalizeCfg, sttStatusText } from '../../lib/voice/voice-prefs.mjs'
 import { reactive, ref, computed, watch, onBeforeUnmount } from './boot.mjs'
@@ -132,9 +131,8 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       now: () => narrowSaveTab(chatTab.showing(), topOf(tab.value)),
       save: navTab => void patchWithFallback(meStore, { navTab }, { ...savedMe, navTab }).catch(e => console.warn('大分頁沒存起來', e)),
     })
-    const tabBack = createNarrowTabBack({ history: window.history, others: narrowSheetGate, column: () => paneOnly.value, top: () => topOf(tab.value), goHome: () => goTop('partners') })
-    watch(() => [paneOnly.value, topOf(tab.value)], tabBack.sync, { immediate: true })
-    window.addEventListener('popstate', e => tabBack.onPop(e.state))
+    narrowBack.useTabs({ top: () => topOf(tab.value), goHome: () => goTop('partners'), others: narrowSheetGate })
+    watch(() => [paneOnly.value, topOf(tab.value)], narrowBack.syncTab, { immediate: true })
     const fourthTick = setInterval(() => narrowFourth.check(), FOURTH_CHECK_MS)
     const fourthVisible = () => { if (document.visibilityState === 'visible') narrowFourth.check() }
     document.addEventListener('visibilitychange', fourthVisible)
