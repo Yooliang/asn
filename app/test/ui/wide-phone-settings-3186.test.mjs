@@ -3,8 +3,10 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { nextTick, reactive, watch } from 'vue'
 import { mountComponent } from '../helpers/render.mjs'
-import { widePhonePanelProps, wideSettingCats } from '../../ui/lib/roster/narrow-settings.mjs'
+import { useNarrowPeerVerify } from '../../ui/pages/list/use-narrow-peer-verify.mjs'
+import { peerVerifyPanel, widePhonePanelProps, wideSettingCats } from '../../ui/lib/roster/narrow-settings.mjs'
 import { SETTING_CATS } from '../../ui/lib/settings/settings-cats.mjs'
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -74,6 +76,43 @@ test('#3186 寬版手機的設定面板拿到手機旗標、指紋驗證與啟�
   const desktop = await panelGot(false, null)
   assert.equal(desktop.phone, false)
   assert.equal(desktop.peerVerify, null)
+})
+
+const WIDE_AT = { paneOnly: '', view: 'chat', active: 't-setting', tabId: 't-setting', cat: 'devices', dev: 'W', narrowPanel: null }
+
+test('#3186 指紋驗證看的面板：寬版看寬版的分類與電腦，窄版照窄版面板', () => {
+  assert.deepEqual(peerVerifyPanel(WIDE_AT), { catKey: 'devices', dev: 'W' })
+  assert.equal(peerVerifyPanel({ ...WIDE_AT, active: 'chat-1' }).catKey, '')
+  assert.equal(peerVerifyPanel({ ...WIDE_AT, view: 'partners' }).catKey, '')
+  const narrowPanel = { catKey: 'notify' }
+  assert.equal(peerVerifyPanel({ ...WIDE_AT, paneOnly: 'list', narrowPanel }), narrowPanel)
+  assert.equal(peerVerifyPanel({ ...WIDE_AT, paneOnly: 'list' }), null)
+})
+
+test('#3186 寬版手機進設備重讀認得的電腦，換一台看清掉上一台的提示', async () => {
+  const at = reactive({ ...WIDE_AT, cat: 'info', dev: '' })
+  let reads = 0
+  const pv = useNarrowPeerVerify({ isPhone: true, reactive, watch, panel: () => peerVerifyPanel(at), api: { list: async () => { reads++; return [] } } })
+  await nextTick()
+  assert.equal(reads, 1)
+  at.cat = 'devices'
+  await nextTick()
+  assert.equal(reads, 2)
+  at.active = 'chat-1'
+  await nextTick()
+  at.active = 't-setting'
+  await nextTick()
+  assert.equal(reads, 3)
+  at.dev = 'W'
+  await nextTick()
+  Object.assign(pv.vp, { note: '對方沒回應', noteOwn: true })
+  at.dev = 'K'
+  await nextTick()
+  assert.equal(pv.ownNote(), '')
+})
+
+test('#3186 清單頁讓指紋驗證跟著寬版或窄版的面板', () => {
+  assert.match(read('ui/pages/list/list.js'), /panel: \(\) => peerVerifyPanel\(\{ paneOnly: paneOnly\.value, view: view\.value, active: ui\.active, tabId: panelTabId\('setting'\), cat: normalizeCatKey\(ui\.panel\.setting\), dev: wideDev\.value, narrowPanel: narrowSet\.panel \}\)/)
 })
 
 test('#3186 清單頁把分類清單與手機旗標交給樣板', () => {
