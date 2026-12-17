@@ -37,6 +37,7 @@ impl Launcher {
             if (self.names)().map(|n| n.iter().any(|x| *x == name)).unwrap_or(false) {
                 crate::launch::window_launch::forget(&name);
                 self.report_used(&l, "ok", &format!("{name} 已開啟"), used.as_deref()).await;
+                self.note_reopened(&l);
                 self.hand_over(&l, Launched { id: s("id"), requested_by: s("requested_by"), name, first_message: first_message(&l), partner_id: None });
                 return None;
             }
@@ -78,6 +79,7 @@ impl Launcher {
         };
         self.record(&t.l, "late-joined", if spoke { "spoke" } else { "fresh" });
         self.report_used(&t.l, "ok", &detail, t.used.as_deref()).await;
+        self.note_reopened(&t.l);
         self.hand_over(&t.l, Launched { id: s("id"), requested_by: s("requested_by"), name: t.name, first_message: first, partner_id: fresh::reserved_id(&t.l).map(|p| p.to_string()) });
     }
 }

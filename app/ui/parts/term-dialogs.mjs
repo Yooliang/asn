@@ -185,7 +185,7 @@ export const AsnTermClose = {
     <asn-status kind="fail" :text="st.error" v-if="st.error"></asn-status>
     <asn-actions class="partner-actions">
       <asn-button :disabled="st.busy" @click="$emit('cancel')">取消</asn-button>
-      <asn-button level="primary" :disabled="st.busy" @click="$emit('confirm')">{{ st.busy ? '關閉中…' : '關閉視窗' }}</asn-button>
+      <asn-button level="primary" :disabled="st.busy" @click="$emit('confirm')">{{ st.busy ? '關閉中…' : '關閉終端' }}</asn-button>
     </asn-actions>
   </asn-dialog>`,
 }

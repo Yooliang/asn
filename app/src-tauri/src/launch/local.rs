@@ -38,8 +38,10 @@ pub fn partner_launch_local(_node: &str, work_dir: &Path, data_dir: &Path, req: 
         if live.is_none() && super::awaiting::real_holds_name(&req.name, false) {
             return Err(super::awaiting::name_taken_msg(&req.name));
         }
+        if live.is_none() {
+            super::resume_name::ensure_open_not_claude_same(prof.engine.as_str(), &req.name)?;
+        }
         if let Some(mut out) = existing_partner_reply(live, || super::console::bring_partner_to_front(prof.engine.as_str(), &req.name)) {
-            // 對話框填了開場訊息：夥伴已經在跑，不會再收到開場訊息，明說沒送出
             if !req.first_message.trim().is_empty() {
                 out["initial_dropped"] = json!(true);
             }
@@ -72,9 +74,8 @@ pub fn partner_launch_local(_node: &str, work_dir: &Path, data_dir: &Path, req: 
         args.extend(pi_model_args);
         let files = crate::identity::relay_home().join("pi-first");
         let plan = super::pi::plan(&req.name, &args, super::pi::resolve_ext_state(), &req.first_message, &files, now_ms())?;
-        // 優先開在 ASN 自帶的終端（#475，能切前景／背景）；沒有或開不起來就用原生主控台，note 是給使用者看的說明
         let opened = super::pi_term::open_pi_real(&req.name, &command, &plan.args, &cwd, super::pi::hidden_for("pi", display_bg), &plan.env)?;
-        let mut out = json!({ "ok": true, "mode": "window", "pid": opened.pid, "resumed": false, "display": "foreground", "first_message_sent": !req.first_message.trim().is_empty() });
+        let mut out = json!({ "ok": true, "mode": "window", "pid": opened.pid, "resumed": false, "display": "foreground", "in_term_service": opened.in_term_service, "first_message_sent": !req.first_message.trim().is_empty() });
         if let Some(n) = opened.note {
             out["note"] = json!(n);
         }
@@ -109,9 +110,9 @@ pub fn partner_launch_local(_node: &str, work_dir: &Path, data_dir: &Path, req: 
         "mode": "window",
         "pid": opened.pid,
         "resumed": false,
-        "display": if display_bg { "background" } else { "foreground" }
+        "display": if display_bg { "background" } else { "foreground" },
+        "in_term_service": opened.in_term_service
     });
-    // 自帶終端開不起來、改用一般視窗：只在第一次提示（見 win_term）
     if let Some(n) = opened.note {
         out["note"] = json!(n);
     }
@@ -319,7 +320,7 @@ pub(super) fn start_window_noted(title: &str, command: &str, args: &[String], cw
     }
     #[cfg(not(windows))]
     {
-        start_window_unix(title, command, args, cwd, &[]).map(|pid| super::win_term::Opened { pid, note: None })
+        start_window_unix(title, command, args, cwd, &[]).map(|pid| super::win_term::Opened { pid, note: None, in_term_service: false })
     }
 }
 

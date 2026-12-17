@@ -146,6 +146,9 @@ fn tree(p: &Path, out: &mut Vec<(String, u64)>) {
 fn peek_印一行_json_count_與_messages_preview_截_80_字_只呼叫_inbox_peek_不_ack_不寫任何檔() {
     let fake = peek_backend(200);
     let f = fx(&fake.url(), Some("T-視窗甲"));
+    let kf = f.home.join(".asn").join("T.key");
+    let aead = crate::secret_file::platform_aead();
+    assert_eq!(crate::secret_file::read_node_key(&kf, "T", aead.as_deref()).unwrap(), KEY);
     let (mut before, mut after) = (vec![], vec![]);
     tree(&f.home, &mut before);
     let (c, out, err) = go(&f.env, &["recv", "--peek"], "");

@@ -66,7 +66,7 @@ test('#4088 文件與示意稿裡的開關名講開新夥伴不講開新視窗',
   assert.ok(!partnerOps.includes('允許遠端開視窗'))
 })
 
-import { DISPLAY_MODE_SERVICE_NOTE, displayChoiceDisabled, submitDisplayMode } from '../../ui/lib/partner/partner-launch-ui.mjs'
+import { DISPLAY_MODE_SERVICE_NOTE, displayChoiceDisabled, launchInTermService, submitDisplayMode } from '../../ui/lib/partner/partner-launch-ui.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 
 test('#4088 終端服務開著時顯示方式反灰：送出強制前台，服務沒開照選的', () => {
@@ -78,6 +78,11 @@ test('#4088 終端服務開著時顯示方式反灰：送出強制前台，服�
   assert.equal(submitDisplayMode({ showChoice: false, choiceDisabled: false, chosen: 'background' }), 'foreground')
   assert.equal(DISPLAY_MODE_SERVICE_NOTE, '夥伴開在終端服務裡，前台／背景沒有差別。要看畫面，從名單打開它的終端。')
   assert.ok(!DISPLAY_MODE_SERVICE_NOTE.includes('視窗'))
+  assert.equal(launchInTermService({ local: true, run: 'term', termServerActive: true }), true)
+  assert.equal(launchInTermService({ local: true, run: 'pi', termServerActive: true }), true, '只能前台的經 pi 開法也開在終端服務')
+  assert.equal(launchInTermService({ local: true, run: 'acp', termServerActive: true }), false)
+  assert.equal(launchInTermService({ local: false, run: 'term', termServerActive: true }), false)
+  assert.equal(launchInTermService({ local: true, run: 'pi', termServerActive: false }), false)
 })
 
 test('#4088 顯示方式反灰接線：對話框看終端服務狀態、畫面綁反灰與說明、反灰時不記偏好', () => {
@@ -130,4 +135,18 @@ test('#4088 卡住提醒講終端不講視窗：清單每一列與同族提示',
     const src = readFileSync(new URL(`../../../${f}`, import.meta.url), 'utf8')
     assert.ok(!src.includes('到它的視窗') && !src.includes('終端視窗處理'), f)
   }
+})
+
+import { closeTermRun, termManageItems } from '../../ui/lib/term/term-chat.mjs'
+import { INPUT_TIP } from '../../ui/lib/term/term-remote-input.mjs'
+
+test('#4088 自己開的終端管理選單與別台打字提示講終端不講視窗', async () => {
+  assert.deepEqual(termManageItems({ id: '4' }).map(i => i.label), ['關閉終端'])
+  assert.equal((await closeTermRun({}, { id: '7' })).error, '這台裝置沒有本機終端，不能關閉終端')
+  const info = console.info
+  console.info = () => {}
+  try {
+    assert.equal((await closeTermRun({ termStop: async () => { throw new Error('x') } }, { id: '7' })).error, '沒能關閉這個終端，請稍後再試')
+  } finally { console.info = info }
+  assert.equal(INPUT_TIP, '在那台電腦上這位夥伴的終端打字（2 分鐘沒打字會自動結束）')
 })

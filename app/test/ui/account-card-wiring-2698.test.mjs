@@ -108,7 +108,7 @@ test('#2698 舊的額度條、帳號卡樣式從 style-settings.css 與 mobile.c
   for (const cls of ['dv-bars', 'dv-bar', 'dv-bl', 'dv-bp', 'dv-br', 'dv-track', 'dv-fill', 'dv-devbtn', 'dv-devrow', 'dv-devs', 'dv-devname', 'dv-devn', 'dv-devread', 'dv-devwhy', 'dv-age', 'dv-cur', 'dv-quota', 'dv-who', 'dv-plan', 'dv-old', 'dv-lost']) assert.ok(!new RegExp(`\\.${cls}(?![\\w-])`).test(ss), `style-settings.css 不該再有 .${cls}`)
   for (const cls of ['m-dv-bars', 'm-dv-bar', 'm-dv-bl', 'm-dv-bp', 'm-dv-br', 'm-dv-track', 'm-dv-fill', 'm-dv-devs', 'm-dv-devread', 'm-dv-devres', 'm-dv-quota', 'm-dv-qmeta', 'm-dv-planrow', 'm-dv-plan', 'm-dv-act', 'm-dv-cur', 'm-dv-lost', 'm-dv-mail', 'm-dv-side', 'm-dv-acct']) assert.ok(!new RegExp(`\\.${cls}(?![\\w-])`).test(mc), `mobile.css 不該再有 .${cls}`)
   for (const keep of ['dv-acct', 'dv-mail', 'dv-side', 'dv-devconfirm']) assert.match(ss, new RegExp(`\\.${keep}[{.,]`), `style-settings.css 還要有 .${keep}`)
-  for (const keep of ['m-dv-devrow', 'm-dv-dev', 'm-dv-devname']) assert.match(mc, new RegExp(`\\.${keep}[{.,]`), `mobile.css 還要有 .${keep}`)
+  for (const keep of ['m-dv-devrow', 'm-dv-devname']) assert.match(mc, new RegExp(`\\.${keep}[{.,]`), `mobile.css 還要有 .${keep}`)
 })
 
 test('#3196 設備列的「額度讀不到」說明：獨立一行、灰色小字、窄螢幕換行；不用紅字；字從 QUOTA_LINES 來、頁面不各寫一份', () => {

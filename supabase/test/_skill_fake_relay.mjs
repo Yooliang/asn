@@ -19,7 +19,7 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
   const srv = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x'), action = u.searchParams.get('action')
     const body = await readBody(req)
-    st.reqs.push({ action, method: req.method, key: req.headers['x-relay-key'], body, query: Object.fromEntries(u.searchParams) })
+    st.reqs.push({ action, method: req.method, key: req.headers['x-relay-key'], ua: req.headers['user-agent'], body, query: Object.fromEntries(u.searchParams) })
     const out = (code, obj) => {
       res.writeHead(code, { 'content-type': 'application/json', connection: 'close' })
       res.end(JSON.stringify(obj))
