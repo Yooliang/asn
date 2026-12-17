@@ -11,7 +11,7 @@ import { flush, fakes, remoteRow, start } from '../helpers/desk-ask-rig.mjs'
 
 const LAUNCH = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
 const OTHER = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeef'
-const read = p => fs.readFileSync(new URL('../../' + p, import.meta.url), 'utf8')
+const read = p => fs.readFileSync(new URL('../../' + p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const temp = (node = 'w', launchId = LAUNCH) => {
   const row = pendingFriend({ node, device: '辦公室', name: '小戊', profileId: 'claude', mode: 'window', t0: 1 })
   return launchId ? withLaunchId([row], row.id, launchId)[0] : row
