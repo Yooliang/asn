@@ -24,9 +24,13 @@ pub(super) fn question_row(line: &str) -> Option<(u32, &str, bool)> {
     Some((n.parse().ok()?, label.trim(), cursor))
 }
 
-/// 選項框裡的自由輸入那一行（單選「N. Type something.」、多選「N. [ ] Type something」）
 pub(super) fn is_free_input_row(line: &str) -> bool {
-    question_row(line).is_some_and(|(_, label, _)| label.ends_with(QUESTION_TYPE) || label.ends_with(QUESTION_TYPE_DOT))
+    question_row(line).is_some_and(|(_, label, _)| is_free_input_label(label))
+}
+
+fn is_free_input_label(label: &str) -> bool {
+    let label = label.strip_suffix('.').unwrap_or(label);
+    label.ends_with(QUESTION_TYPE) || label.ends_with(QUESTION_TYPE_ELSE)
 }
 
 pub(super) fn question_box(lines: &[&str]) -> Option<QuestionBox> {
@@ -75,7 +79,7 @@ pub(super) fn question_box(lines: &[&str]) -> Option<QuestionBox> {
     if rows.len() < 2 || !consecutive || cursors + usize::from(chat_cursor) != 1 || chat_n != last_n + 1 {
         return None;
     }
-    if !last_label.ends_with(QUESTION_TYPE) && !last_label.ends_with(QUESTION_TYPE_DOT) {
+    if !is_free_input_label(last_label) {
         return None;
     }
     let checkbox = rows.iter().any(|r| r.1.starts_with('['));
@@ -92,4 +96,112 @@ pub(super) fn question_box(lines: &[&str]) -> Option<QuestionBox> {
     let cursor = rows.iter().position(|r| r.2).unwrap_or(0);
     let kind = if single { ClaudeScreenKind::Question } else { ClaudeScreenKind::QuestionView };
     Some(QuestionBox { screen: screen(kind, &question.join(" "), options, cursor, None, None), top, bottom })
+}
+
+pub(super) struct MultiQuestion {
+    pub(super) screen: ClaudeScreen,
+    pub(super) top: usize,
+    pub(super) bottom: usize,
+    pub(super) free: usize,
+}
+
+const MULTI_SUBMIT: &str = "Submit";
+
+fn multi_footer(line: &str) -> bool {
+    let t = line.trim();
+    t.starts_with("↑/↓ to navigate") && t.contains("esc to cancel") && (t.contains("space to toggle") || t.contains("enter to confirm") || t.contains("enter to select"))
+}
+
+pub(super) fn multi_question(lines: &[&str]) -> Option<MultiQuestion> {
+    let mut n = lines.len();
+    while n > 0 && lines[n - 1].trim().is_empty() {
+        n -= 1;
+    }
+    let lines = &lines[..n];
+    if !multi_footer(lines.last()?) {
+        return None;
+    }
+    let footer_at = lines.len() - 1;
+    let tail = lines.get(footer_at.checked_sub(1)?)?.trim_start();
+    let has_submit = tail.strip_prefix(CURSOR).unwrap_or(tail).trim() == MULTI_SUBMIT;
+    let submit_cursor = has_submit && tail.starts_with(CURSOR);
+    let submit_at = if has_submit { footer_at - 1 } else { footer_at };
+    let num_col = |l: &str| {
+        let t = l.trim_start();
+        let t = t.strip_prefix(CURSOR).map_or(t, str::trim_start);
+        l.chars().count() - t.chars().count()
+    };
+    let mut rows: Vec<(u32, String, bool)> = Vec::new();
+    let mut i = submit_at;
+    let mut free_col = None;
+    let mut free_at = 0;
+    let mut pending: Vec<&str> = Vec::new();
+    while i > 0 {
+        let line = lines[i - 1];
+        if line.trim().is_empty() {
+            return None;
+        }
+        let body = line.trim_start();
+        let on_cursor = body.starts_with(CURSOR);
+        if let Some((n, label)) = numbered(body.strip_prefix(CURSOR).map_or(body, str::trim_start)) {
+            let col = *free_col.get_or_insert_with(|| num_col(line));
+            if num_col(line) != col {
+                return None;
+            }
+            if rows.is_empty() {
+                free_at = i - 1;
+            }
+            let mut label = label.to_string();
+            for d in pending.drain(..).rev() {
+                label.push(' ');
+                label.push_str(d);
+            }
+            rows.push((n, label, on_cursor));
+            i -= 1;
+            continue;
+        }
+        let Some(col) = free_col else { return None };
+        if line.len() - line.trim_start().len() > col {
+            if rows.is_empty() {
+                return None;
+            }
+            pending.push(line.trim());
+            i -= 1;
+            continue;
+        }
+        break;
+    }
+    if !pending.is_empty() {
+        return None;
+    }
+    rows.reverse();
+    let question_at = i;
+    let consecutive = rows.iter().enumerate().all(|(k, r)| r.0 == k as u32 + 1);
+    let cursors = rows.iter().filter(|r| r.2).count() + usize::from(submit_cursor);
+    let (free_n, free_label, _) = rows.last()?.clone();
+    if rows.len() < 3 || !consecutive || cursors != 1 || !is_free_input_label(&free_label) || free_n > 8 {
+        return None;
+    }
+    let boxes = &rows[..rows.len() - 1];
+    let checked = |r: &(u32, String, bool)| r.1.starts_with("[ ]") || r.1.starts_with("[✔]") || r.1.starts_with("[x]") || r.1.starts_with("[X]");
+    if boxes.iter().all(checked) != has_submit || (!has_submit && boxes.iter().any(|r| r.1.starts_with('['))) {
+        return None;
+    }
+    if !has_submit {
+        let on_free = rows.last().is_some_and(|r| r.2);
+        let kind = if on_free { ClaudeScreenKind::QuestionView } else { ClaudeScreenKind::Question };
+        let options: Vec<ClaudeOption> = boxes.iter().map(|r| ClaudeOption { n: r.0, label: r.1.clone() }).collect();
+        let cursor = rows.iter().position(|r| r.2)?;
+        let q_at = (0..question_at).rev().find(|&k| !lines[k].trim().is_empty() && !is_rule(lines[k]))?;
+        let screen = screen(kind, lines[q_at].trim(), options, cursor, None, None);
+        return Some(MultiQuestion { screen, top: q_at, bottom: submit_at - 1, free: free_at });
+    }
+    let q_at = (0..question_at).rev().find(|&k| !lines[k].trim().is_empty() && !is_rule(lines[k]))?;
+    let question = lines[q_at].trim();
+    let submit_n = free_n + 1;
+    let mut options: Vec<ClaudeOption> = rows.iter().map(|r| ClaudeOption { n: r.0, label: r.1.clone() }).collect();
+    options.push(ClaudeOption { n: submit_n, label: MULTI_SUBMIT.to_string() });
+    let cursor = if submit_cursor { options.len() - 1 } else { rows.iter().position(|r| r.2)? };
+    let screen = ClaudeScreen { submit: Some(submit_n), ..screen(ClaudeScreenKind::Question, question, options, cursor, None, None) };
+    Some(MultiQuestion { screen, top: q_at, bottom: submit_at, free: free_at })
 }

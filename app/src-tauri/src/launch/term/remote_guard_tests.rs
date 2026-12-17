@@ -88,12 +88,9 @@ fn 守門_外來訊息的送鍵只有兩個本人按下的入口會呼叫_白名
     let mut files = Vec::new();
     rs_files(&root, &mut files);
     assert!(files.len() > 20, "掃得到 src");
-    // launch/ 底下這幾支是 term/tests.rs 用 include! 放進去的測試（同名兩位的權限答覆、選項框、認不出的選單），跟 term/ 底下的測試檔一樣放行
-    let tests = ["term_same_name_tests.rs", "term_sensitive_box_tests.rs", "term_unknown_menu_tests.rs", "term_countdown_prompt_tests.rs", "term_window_ask_tests.rs"].map(|f| root.join("launch").join(f));
+    let tests = ["term_same_name_tests.rs", "term_sensitive_box_tests.rs", "term_unknown_menu_tests.rs", "term_countdown_prompt_tests.rs", "term_window_ask_tests.rs", "term_multi_question_tests.rs"].map(|f| root.join("launch").join(f));
     let allowed = [root.join("launch").join("term.rs"), root.join("lib.rs"), root.join("view/perm_remote.rs")];
-    // launch/term/ 底下是 term.rs 切出來的子模組（含它的測試檔），一併算白名單
     let term_dir = root.join("launch").join("term");
-    // lib/ 底下是 lib.rs 切出來的子模組（命令在那裡），跟 lib.rs 一樣放行
     let lib_dir = root.join("lib");
     for f in files.iter().filter(|f| !allowed.contains(f) && !tests.contains(f) && !f.starts_with(&term_dir) && !f.starts_with(&lib_dir)) {
         let text = std::fs::read_to_string(f).unwrap();

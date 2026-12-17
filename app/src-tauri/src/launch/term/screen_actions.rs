@@ -291,6 +291,18 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             };
             return self.usage_send_with(snap, &offer.hash, screen.cursor, target, &mut recheck, USAGE_STEP_WAIT);
         }
+        if kind == K::Question && screen.submit == Some(n) {
+            let target = screen.options.len() - 1;
+            let mut recheck = || -> Result<Option<(usize, String)>, String> {
+                match check() {
+                    Ok((s2, sc, p2)) if sc.kind == kind && sc.submit == screen.submit => Ok(Some((sc.cursor, phone_offer(shown, &sc, p2, Some(&s2.cwd)).hash))),
+                    Ok(_) => Ok(None),
+                    Err(e) if e == PROMPT_GONE || e == PARTNER_ENDED => Ok(None),
+                    Err(e) => Err(e),
+                }
+            };
+            return self.usage_send_with(snap, &offer.hash, screen.cursor, target, &mut recheck, USAGE_STEP_WAIT);
+        }
         let dir = self.dir()?;
         self.wez(&dir).send_bytes(&snap.window.sock, snap.pane_id, &n.to_string())
     }

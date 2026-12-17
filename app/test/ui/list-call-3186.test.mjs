@@ -263,7 +263,7 @@ test('#3186 l1 清單頁窄版有接上：只有手機給介面、返回鍵先�
   assert.match(open, /export const phoneCall = isPhone \? createPhoneCallApi\(\{ shell: phoneShell, send: \(id, text, opts\) => core\.send\(id, text, opts\),[^\n]+holdBack: narrowHangUpOnBack\.hold, lang: \(\) => phoneVoice\.cfg\(\)\.stt_lang \}\) : null/)
   assert.match(open, /isLocalCall: \(\) => isCallActive\(\) \|\| \(isPhone && Object\.keys\(mergedCalls\)\.length > 0\)/)
   assert.match(read('pages/list/core-roster.mjs'), /addEventListener\('popstate', e => \{ if \(narrowHangUpOnBack\.swallow\(\)\) e\.stopImmediatePropagation\(\) \}\)\r?\nwindow\.addEventListener\('popstate', e => \{ narrowBack\.onPop/)
-  assert.match(read('pages/list/core-roster.mjs'), /blocked: \(\) => narrowSheetNav\.sheet !== '' \|\| narrowSheetGate\.busy\(\), ensureRecord: \(\) => narrowBack\.enter\(\)/)
+  assert.match(read('pages/list/core-roster.mjs'), /blocked: \(\) => narrowSheetNav\.sheet !== '' \|\| narrowSheetGate\.busy\(\), ensureRecord: \(\) => narrowBack\.hold\(\), restores: \(\) => narrowNow\(\)\.narrow/)
   assert.match(read('pages/list/list.js'), /dict: phoneDict, call: phoneCall,/)
   assert.match(read('pages/list/list.html'), /<asn-phone-chat-head [^\n]+@call="narrow\.startCall"/)
 })
