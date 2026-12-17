@@ -8,7 +8,7 @@ import { SCENARIOS, findBrowser, probeKind, probeSource } from '../smoke-lib.mjs
 import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, shotScenarioSource, waitQuiet, widenProbe, SHOT_QUIET_MS, SHOT_QUIET_CAP_MS } from '../lib/scenario-page.mjs'
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from '../smoke-input.mjs'
 import { MOBILE_TOLERANCE, shardScenarios, cjkProbeSource, cjkVerdict, toolBroken, compareImages, coverage, decodePng, diffLines, encodePng, formatReport, freezeSource, isMonochrome, parseShotArgs, rowStatus, sampleScenarios, scenarioSkin, scenarioWidth, shotScenarios, sideBySide, snapshotSource, strictFailed, UNSTABLE_SCENARIOS, isPassing } from './ui-shots-lib.mjs'
-import { baseSettingKeys, isNewSettingPage, loadIntended, setPageProblem } from './ui-shots-intended.mjs'
+import { baseSettingKeys, isNewSettingPage, loadIntended, mountFailure, setPageProblem } from './ui-shots-intended.mjs'
 import { applyRepeatProbe, captureSettled, diffMask, diffStats, exactScenarios, formatRepeatReport, repeatStateSource, settledShotNote } from './ui-shots-repeat.mjs'
 import { explainRow } from './ui-shots-explain.mjs'
 
@@ -46,10 +46,10 @@ try { browserPath = findBrowser({ explicit: opts.browser }) } catch (e) {
   console.log(`畫面截圖比對已略過（工具沒有跑，不是「沒有差異」）：${e.message}`)
   console.log(`::warning::畫面截圖比對沒有跑：${e.message}`)
   writeReport(formatReport({ rows: [], meta: { ...baseMeta, skipped: e.message }, opts }))
-  process.exit(3)   // 工具壞了固定非 0（步驟是 continue-on-error，不擋 PR，但會顯示警告）
+  process.exit(3)
 }
 for (const [label, dir] of [['--base', baseUi], ['--new', newUi]]) {
-  if (!fs.existsSync(path.join(dir, 'pages/m/m.html'))) fatal(`${label} ${dir} 不像 ui 資料夾（找不到 m.html）`)
+  if (!fs.existsSync(path.join(dir, 'pages/list/list.html'))) fatal(`${label} ${dir} 不像 ui 資料夾（找不到 list.html）`)
   if (!fs.existsSync(path.join(dir, 'vendor', 'vue.global.prod.js'))) fatal(`${label} ${dir} 沒有 vendor/（先在那份程式碼裡執行 node ../release/prep.mjs）`)
 }
 const baseKeys = await baseSettingKeys(baseUi)
@@ -73,9 +73,11 @@ async function runShot(cdp, sc, base, { wantCjk = false, isNew = false } = {}) {
     let check = mounted
     if (check.ok) { await waitQuiet(S, SHOT_QUIET_MS, SHOT_QUIET_CAP_MS); check = await evalCheck() }
     const res = { problems: [], png: null, lines: null, cjk: null, notes: [], probeWhy: '' }
-    if (!check.ok) { res.problems.push(`沒有掛上：${check.why}`); return res }
-    let probeWhy = ''
-    if (sc.probe) {
+    const failed = check.ok ? null : mountFailure(check.why, isNew)
+    if (failed?.problem) { res.problems.push(failed.problem); return res }
+    if (failed) await waitQuiet(S, SHOT_QUIET_MS, SHOT_QUIET_CAP_MS)
+    let probeWhy = failed?.probeWhy ?? ''
+    if (!failed && sc.probe) {
       try { const v = await evalValue(S, probeSource(sc.probe), true); if (!v?.ok) probeWhy = v?.why || '沒有回結果' } catch (e) { probeWhy = `執行失敗：${e.message}` }
     }
     if (!probeWhy && sc.widen) {

@@ -147,25 +147,12 @@ export function declared(body, key) {
   return first ?? { found: false, ok: false, reason: '' }
 }
 
-// ---------- 只改一邊畫面 ----------
-// 只看「頁面與樣式檔」：只有那一邊會載入的 html 與 css。兩邊都載入的（style.css、其他外觀樣式）是共用，不算任何一邊。
-// 腳本檔（.js、.mjs）一律不算，包括 list.js、m.js 與 lib/mobile*.mjs：它們多半是邏輯，不是畫面。
-// 領隊一審拿主線實測（2026-11-27）：把腳本檔也算進來時，主線最近 75 筆（不含發版提交）有 9 筆被判只改一邊，
-// 其中 6 筆只動了 list.js、panel.js，是純邏輯的改動；只算頁面與樣式檔是 4 筆。
-// 代價：只改腳本或共用畫面模組（ui/lib、ui/parts、style.css）的單邊改動，這一項看不出來，要靠審查的人看，報告那一行會寫明這個範圍。
 const UI_DIR = 'app/ui/'
-/** 手機的頁面與樣式檔：只有手機版載入 */
-export const MOBILE_UI = ['pages/m/m.html', 'themes/base/mobile.css']
-/**
- * 電腦的頁面檔：只有電腦版載入、而且手機在 m.html 裡有對應畫面的頁面（名單、設定與指引、聊天窗、登入、首次引導）。
- * 電腦沒有自己專屬的樣式檔。通知小窗、密碼框、安裝進度、截圖（toast／askpass／setup-progress／shot）是電腦才有的小視窗，手機沒有對應的頁面，不列。
- */
+export const MOBILE_UI = ['themes/base/mobile.css']
 export const DESKTOP_UI = ['pages/list/list.html', 'pages/panel/panel.html', 'pages/chat/chat.html', 'pages/login/login.html', 'pages/onboard/onboard.html']
 const SIDE_NAME = { mobile: '手機', desktop: '電腦' }
-/** 報告那一行最後一定帶這一句，讓審查的人知道這一項看了什麼、沒看什麼 */
 export const ONE_SIDED_SCOPE = '這項只看頁面與樣式檔；腳本檔與共用的畫面模組（ui/lib、ui/parts、style.css）不在檢查範圍，要靠審查的人看。'
 
-/** 這個檔算哪一邊的頁面或樣式：'mobile'、'desktop'，或 ''（腳本檔、共用的檔、不是畫面檔） */
 export function uiSide(f) {
   const p = String(f ?? '')
   if (!p.startsWith(UI_DIR)) return ''

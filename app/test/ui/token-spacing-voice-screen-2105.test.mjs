@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
@@ -51,11 +52,6 @@ function spacingTokenClasses(css) {
 
 function usesClass(text, cls) {
   return new RegExp(`(?<![\\w-])${cls}(?![\\w-])`).test(text.replaceAll('location.search', 'location'))
-}
-
-function loadsKitCss(html) {
-  const bare = html.replace(/<!--[\s\S]*?(?:--!?>|$)/g, '')
-  return /<link\b(?:[^>"']|"[^"]*"|'[^']*')*?(?<![\w:-])href\s*=\s*(?:"(?:[^"]*\/)?themes\/base\/kit\.css(?:[?#][^"]*)?\s*"|'(?:[^']*\/)?themes\/base\/kit\.css(?:[?#][^']*)?\s*'|(?:[^\s"'`=<>]*\/)?themes\/base\/kit\.css(?:[?#][^\s"'`=<>]*)?(?=[\s>]))/i.test(bare)
 }
 
 function kitlessClassViolations(html, files, classes) {
@@ -130,7 +126,7 @@ test('#2105 載入 voice-screen 的頁面都有載入定義 token 的 kit.css（
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => read(`ui/pages/${f}`).includes('parts/voice-screen.css'))
-  assert.ok(loading.length >= 2, `只找到 ${loading.length} 個載入 voice-screen.css 的頁面`)
+  assert.ok(loading.length >= 1, `只找到 ${loading.length} 個載入 voice-screen.css 的頁面`)
   for (const f of loading) {
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--sp-…) 卻沒載入 kit.css`)
   }
@@ -166,4 +162,19 @@ test('#2105 toast kit.css 判定：註釋裡的假連結不算載入，子目錄
   assert.equal(loadsKitCss('<link href="../../themes/base/kit.css"/>'), true)
   assert.equal(loadsKitCss('<link href=../../themes/base/kit.css />'), true)
   assert.deepEqual(kitlessClassViolations('<link rel="stylesheet" href="../../themes/base/kit.css">', files, ['voice-screen']), [])
+})
+
+test('#2105 kit.css 載入判定只有一份：account-card／chat-media／relogin-drawer／voice-screen 四支守門都匯入共用 helper，不自己定義、不用字串包含判定', () => {
+  const files = [
+    'token-spacing-account-card-2105.test.mjs',
+    'token-spacing-chat-media-2105.test.mjs',
+    'token-spacing-relogin-drawer-2105.test.mjs',
+    'token-spacing-voice-screen-2105.test.mjs',
+  ]
+  for (const file of files) {
+    const text = read(`test/ui/${file}`)
+    assert.match(text, /import \{ loadsKitCss \} from '\.\.\/helpers\/kit-css-load\.mjs'/, `${file} 要匯入共用的 loadsKitCss`)
+    assert.doesNotMatch(text, /function loadsKitCss\s*\(/, `${file} 不准自己再定義一份 loadsKitCss`)
+    assert.doesNotMatch(text, /\.includes\(\s*['"]themes\/base\/kit\.css['"]\s*\)/, `${file} 不准用字串包含判定 kit.css 載入`)
+  }
 })

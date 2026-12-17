@@ -84,7 +84,7 @@
 - 改名／換班接手：重開後等新視窗出現在 sessions 且名字正確才回 `ok`；逾時回 `unconfirmed`。
 - 開出去的視窗一律用 `child_env` 的乾淨環境（同開新夥伴）。
 
-## 四、手機介面（`ui/pages/m/m.html`、`ui/pages/m/m.js`、`ui/lib/` 新增純邏輯模組）
+## 四、手機介面（`ui/pages/m/m.html`、`ui/pages/m/m.js`、`ui/lib/` 新增純邏輯模組）（舊手機頁，已於 #3186 刪除）
 
 - 「對話」分頁（最後使用的那一位的單一對話）標題列右邊「⋯」按鈕，點開底部浮層選單（放在分頁排之外，不被裁掉；項目觸控目標 ≥ 44px）：詳情…／改名…／切換模型…／關閉視窗／換班接手…；離線的夥伴只有「喚醒」（那台電腦在線且開放才能按）。
 - 只有「這位是 AI 視窗、在線、它那台電腦允許遠端操作、手機有登入」才可按；不能按的反灰並寫中文原因（與開新夥伴同一套 `launchEligibility`）。人、手機、雲端代理、群組不顯示這個按鈕。
@@ -109,7 +109,7 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 
 ## 七、分工與檔案
 
-- 手機介面：`ui/pages/m/m.html`、`ui/pages/m/m.js`、`ui/themes/base/mobile.css`、新 `ui/lib/partner/partner-ops.mjs`＋測試（等 feat/158-android-polish 合併後開分支）。
+- 手機介面：`ui/pages/m/m.html`、`ui/pages/m/m.js`（舊手機頁，已於 #3186 刪除）、`ui/themes/base/mobile.css`、新 `ui/lib/partner/partner-ops.mjs`＋測試（等 feat/158-android-polish 合併後開分支）。
 - Rust：`android.rs`（手機呼叫）、`bridge/` 新 `partner_ops.rs`＋接到輪詢、`launch/switch.rs` 抽出可重用的「關／重開」函式。動 `bridge/` 前先通知 asn 主線。
 - 後台：新 migration、`_shared/partner_ops.ts`＋測試、`relay/index.ts` 分派。動 `supabase/` 前先通知 asn 主線。
 

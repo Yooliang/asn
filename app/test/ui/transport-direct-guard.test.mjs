@@ -160,7 +160,7 @@ test('#3185 PR-C 工作管理員、關閉終端、帳號切換改拿窄介面：
   assert.equal(d.accountSwitch, DEFAULT_IMPLS.desktop.relay)
   const { taskManager, accountSwitch, localTerm } = transportsFor(capsAndroid).desktopOnly ?? {}
   assert.deepEqual([taskManager, accountSwitch, localTerm], [undefined, undefined, undefined])
-  assert.deepEqual(await closeTermRun(localTerm, { id: '7' }), { ok: false, error: '這台裝置沒有本機終端，不能關閉視窗' })
+  assert.deepEqual(await closeTermRun(localTerm, { id: '7' }), { ok: false, error: '這台裝置沒有本機終端，不能關閉終端' })
   const stops = []
   assert.deepEqual(await closeTermRun({ termStop: async q => { stops.push(q) } }, { id: '7' }), { ok: true, error: '' })
   assert.deepEqual(stops, [{ id: '7' }])

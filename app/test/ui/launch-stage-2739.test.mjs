@@ -97,7 +97,7 @@ function deskLaunch(row = FAILED_ROW) {
     trackLaunch: (t, { onUpdate }) => { report = onUpdate; return Promise.resolve(false) },
     launchApi: { launchers: () => new Promise(resolve => { answer = () => resolve({ launches: [row] }) }) },
     friends: { value: [] }, remoteLaunchers: { value: {} }, core: { friends: new Map() }, resolveTyped: () => null, launchUnseen: { started() {}, gaveUp() {} },
-    launchPending: { value: [] }, resolvePending: () => [], findBackgroundTimeouts: () => [], info: { node: 'ME' },
+    launchPending: { value: [] }, resolvePending: () => [], findInvisibleLaunchTimeouts: () => [], info: { node: 'ME' },
   }
   const load = (file, head, name) => new Function(...Object.keys(deps), `let followSeq = 0\nlet paintSeq = 0\n${pageFunction(file, head)}\nreturn ${name}`)(...Object.values(deps))
   load('ads-terms.mjs', 'function followPartnerLaunch(', 'followPartnerLaunch')(entry, deps.launchApi)

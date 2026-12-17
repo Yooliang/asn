@@ -174,7 +174,7 @@ test('#2105 全 lib 與 pages 內嵌間距：等於 token 值的寫死 px 歸零
 })
 
 test('#2105 用到 open-wait 的頁面都有載入定義 token 的 kit.css（toast 不用這支）', () => {
-  for (const page of ['ui/pages/list/list.html', 'ui/pages/m/m.html', 'ui/pages/chat/chat.html']) {
+  for (const page of ['ui/pages/list/list.html', 'ui/pages/chat/chat.html']) {
     assert.ok(read(page).includes('themes/base/kit.css'), `${page} 用了 var(--sp-…) 卻沒載入 kit.css`)
   }
   const toastFiles = walk('ui/pages/toast')

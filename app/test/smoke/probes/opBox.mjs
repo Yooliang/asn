@@ -25,7 +25,7 @@ const scenarios = []
 for (const [skin, label] of SKIN_PAIRS) {
   const s = skin ? { skin } : {}
   scenarios.push(
-    { name: `list-opbox-${label}`, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, partnerTab: true, opBox: true, ...s }, ready: '#app.win .actionbar', probe: { opBox: { mode: 'desk' } }, shot: `list-opbox-${label}.png` },
+    { name: `list-opbox-${label}`, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, partnerTab: true, opBox: true, ...s }, ready: '#app.win .actionbar', probe: { opBox: true }, shot: `list-opbox-${label}.png` },
   )
 }
 

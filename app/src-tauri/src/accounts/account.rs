@@ -182,7 +182,6 @@ pub fn write_node_files(relay_home: &Path, node: &str, key: &str, restrict: impl
     write_node_files_with(relay_home, node, key, restrict, aead.as_deref())
 }
 
-/// 手機（aead 有值且要加密）：金鑰以金鑰庫加密、原子寫入；加密失敗就回錯誤、不寫任何檔。沒有金鑰庫或不加密的系統走下面原本的寫法
 pub fn write_node_files_with(relay_home: &Path, node: &str, key: &str, restrict: impl Fn(&Path) -> bool, aead: Option<&dyn crate::android_keywrap::Aead>) -> Result<(), String> {
     if !identity::valid_id(node) || key.trim().is_empty() {
         return Err("後台回的節點資料格式不對".into());
@@ -303,6 +302,34 @@ pub async fn auth_login(app: State<'_, App>, auth: State<'_, AuthState>, handle:
 #[tauri::command]
 pub fn last_login_set_avatar(app: State<'_, App>, avatar: Option<String>) -> Result<(), String> {
     crate::lastlogin::set_custom_avatar(&app.data_dir, avatar)
+}
+
+#[tauri::command]
+pub async fn auth_notice_prefs_get(auth: State<'_, AuthState>) -> Result<Value, String> {
+    notice_prefs(&auth, json!({})).await
+}
+
+#[tauri::command]
+pub async fn auth_notice_prefs_set(auth: State<'_, AuthState>, topic: String, level: String) -> Result<Value, String> {
+    notice_prefs(&auth, json!({ "topic": topic, "level": level })).await
+}
+
+pub fn notice_items_of(v: &Value) -> Result<Value, String> {
+    v.get("items").filter(|x| x.is_array()).cloned().ok_or_else(|| "通知設定暫時讀不到，請稍後再試".into())
+}
+
+async fn notice_prefs(auth: &AuthState, body: Value) -> Result<Value, String> {
+    let c = ctx()?;
+    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let v = call(&c.client, &c.relay_url, &token, "account_notice_prefs", None, body).await.map_err(notice_fail_of)?;
+    notice_items_of(&v)
+}
+
+pub fn notice_fail_of(e: CallErr) -> String {
+    if e.code == "not_found" {
+        return "這個帳號還沒有接上任何電腦，接上一台之後就能調整通知".into();
+    }
+    e.text
 }
 
 #[tauri::command]

@@ -5,6 +5,10 @@ on:
     branches: [main]
   issues:
     types: [labeled, closed]
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: '17 * * * *'
 
 permissions:
   contents: read
@@ -59,4 +63,78 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: closed
           ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: node .github/scripts/issue-status.mjs
+
+  verify-labeled:
+    if: ${{ github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == '狀態-等驗收' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: 掛上等驗收時指定非作者的驗收人
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: verify-labeled
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: node .github/scripts/issue-status.mjs
+
+  verify-patrol:
+    if: ${{ github.event_name == 'schedule' }}
+    concurrency:
+      group: asn-issue-status-device-remainder
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: 每小時巡檢等驗收的單，滿 4 小時提醒、滿 6 小時換人
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: verify-patrol
+        run: node .github/scripts/issue-status.mjs
+
+  device-remainder:
+    if: ${{ github.event_name == 'issue_comment' && !github.event.issue.pull_request && contains(github.event.issue.labels.*.name, '狀態-等驗收') }}
+    concurrency:
+      group: asn-issue-status-device-remainder
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: 只差真機的驗收留言記到真機驗收清單並關原單
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: commented
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENT_AUTHOR: ${{ github.event.comment.user.login }}
+          COMMENT_AUTHOR_TYPE: ${{ github.event.comment.user.type }}
+        run: node .github/scripts/issue-status.mjs
+
+  verify-comment:
+    needs: device-remainder
+    if: ${{ always() && !cancelled() && github.event_name == 'issue_comment' && !github.event.issue.pull_request && contains(github.event.issue.labels.*.name, '狀態-等驗收') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: 驗收留言格式缺了就提醒補
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: comment
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_IS_PR: ${{ github.event.issue.pull_request != null }}
+          ISSUE_LABELS: ${{ toJson(github.event.issue.labels.*.name) }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENT_AUTHOR: ${{ github.event.comment.user.login }}
+          COMMENT_AUTHOR_TYPE: ${{ github.event.comment.user.type }}
         run: node .github/scripts/issue-status.mjs

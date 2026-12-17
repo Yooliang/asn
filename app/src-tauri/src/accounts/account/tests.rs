@@ -38,6 +38,22 @@ fn 換帳號自動選_後台沒帶回就回錯_不猜() {
 }
 
 #[test]
+fn notice_prefs_without_items_is_an_error_not_an_empty_list() {
+    let items = serde_json::json!([{ "topic": "quota", "level": "page" }]);
+    assert_eq!(notice_items_of(&serde_json::json!({ "items": items })), Ok(items.clone()));
+    for v in [serde_json::json!({}), serde_json::json!({ "items": null }), serde_json::json!({ "items": "x" })] {
+        assert!(notice_items_of(&v).is_err(), "{v}");
+    }
+}
+
+#[test]
+fn notice_prefs_missing_account_does_not_talk_about_a_device() {
+    let fail = |code: &str| notice_fail_of(CallErr { code: code.into(), text: error_text(code) });
+    assert!(fail("not_found").contains("還沒有接上任何電腦"));
+    assert_eq!(fail("unauthorized"), error_text("unauthorized"));
+}
+
+#[test]
 fn 守門_手機替電腦登入_那台要是這支手機確認過指紋的才取代碼() {
     let src = include_str!("../account.rs").replace("\r\n", "\n");
     let body = src.split(concat!("pub async fn setup_device_", "fetch(")).nth(1).unwrap().split("\n}\n").next().unwrap();
@@ -144,9 +160,8 @@ fn 裝置識別第一次建立之後沿用() {
 fn 金鑰檔_格式沿用_讀回一致_並寫節點代號() {
     let d = tempfile::tempdir().unwrap();
     write_node_files(d.path(), "t5-ab12cd34", "KEY-value_1", |_| true).unwrap();
-    assert_eq!(std::fs::read_to_string(d.path().join("t5-ab12cd34.key")).unwrap(), "KEY-value_1");
+    assert_eq!(crate::secret_file::stored_node_key(d.path(), "t5-ab12cd34"), "KEY-value_1");
     assert_eq!(std::fs::read_to_string(d.path().join("node")).unwrap(), "t5-ab12cd34");
-    // 新電腦的身分判定讀得到它
     assert_eq!(identity::machine_node(d.path(), None, |_| false).unwrap(), "t5-ab12cd34");
     assert_eq!(identity::read_key(d.path(), "t5-ab12cd34", None).unwrap(), "KEY-value_1");
 }
@@ -154,13 +169,12 @@ fn 金鑰檔_格式沿用_讀回一致_並寫節點代號() {
 #[test]
 fn 金鑰檔_限縮權限失敗就不留金鑰() {
     let d = tempfile::tempdir().unwrap();
-    let e = write_node_files(d.path(), "t5-ab12cd34", "SECRETKEY", |_| false).unwrap_err();
+    let e = write_node_files_with(d.path(), "t5-ab12cd34", "SECRETKEY", |_| false, None).unwrap_err();
     assert!(e.contains("只有你能讀"));
     assert!(!d.path().join("t5-ab12cd34.key").exists());
     assert!(!d.path().join("node").exists());
-    // 限縮要在寫入內容「之前」：限縮時檔案還是空的
     let seen = std::cell::Cell::new(usize::MAX);
-    write_node_files(d.path(), "t5-ab12cd34", "SECRETKEY", |p| { seen.set(std::fs::metadata(p).unwrap().len() as usize); true }).unwrap();
+    write_node_files_with(d.path(), "t5-ab12cd34", "SECRETKEY", |p| { seen.set(std::fs::metadata(p).unwrap().len() as usize); true }, None).unwrap();
     assert_eq!(seen.get(), 0);
 }
 

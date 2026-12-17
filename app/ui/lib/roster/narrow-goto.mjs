@@ -2,7 +2,7 @@ import { acctPage, guidePage } from '../mobile/mobile-fourth.mjs'
 import { normalizeCatKey } from '../settings/settings-cats.mjs'
 import { openNarrowCat } from './narrow-settings-view.mjs'
 
-export function createNarrowGoto({ column, back, settled, fourth, st, setSt, openWide, showNoticeTab, shown, hasDevice = () => false }) {
+export function createNarrowGoto({ column, back, settled, fourth, st, setSt, openWide, showNoticeTab, shown, hasDevice = () => false, aim = () => {}, pickWide = () => {} }) {
   async function toList() {
     if (column() !== 'chat') return
     back()
@@ -14,7 +14,13 @@ export function createNarrowGoto({ column, back, settled, fourth, st, setSt, ope
   }
 
   async function panel(kind, key, node) {
-    if (column() === '') return openWide(kind, key)
+    const known = Boolean(node) && hasDevice(node)
+    if (known) aim(node)
+    if (column() === '') {
+      if (!known) return openWide(kind, key)
+      await openWide(kind, key, node)
+      return pickWide(node)
+    }
     await toList()
     fourth.whenIdle(() => {
       if (kind === 'guide') { fourth.open(guidePage()); return }

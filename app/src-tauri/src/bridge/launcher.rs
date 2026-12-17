@@ -13,8 +13,8 @@ use tokio::sync::mpsc;
 
 const HOUR_MS: u64 = 3_600_000;
 const MAX_CWD: usize = 50;
-/// 背景夥伴開出來後，最多再等這麼久讓工作者記下實際用的型號
 const BG_MODEL_GRACE_MS: u64 = 10_000;
+const SELF_VERIFY_HEADLESS_SAME_NAME: &str = "[自驗 #3816] 先開一個停在確認畫面的夥伴再遠端開同名（應被擋） 過";
 
 use crate::heartbeat::now_ms;
 
@@ -51,7 +51,9 @@ pub trait LaunchEnv: Send + Sync {
     fn live_window(&self, _engine: &str, _name: &str) -> bool {
         false
     }
-    /// 這台 pi 列得出這個提供者／模型嗎（遠端開 pi 帶模型，D2 #422）。預設列不出來＝拒絕
+    fn claude_same_window(&self, _engine: &str, _window_title: &str) -> Option<String> {
+        None
+    }
     fn pi_listed(&self, _provider: &str, _model: &str) -> bool {
         false
     }
@@ -281,6 +283,9 @@ impl LaunchEnv for SystemEnv {
     fn live_window(&self, engine: &str, name: &str) -> bool {
         crate::launch::console::live_partner_pid(engine, name).is_some()
     }
+    fn claude_same_window(&self, engine: &str, window_title: &str) -> Option<String> {
+        crate::launch::resume_name::ensure_open_not_claude_same(engine, window_title).err()
+    }
     fn pi_listed(&self, provider: &str, model: &str) -> bool {
         crate::launch::pi_models::models_real(false).iter().any(|m| m.provider == provider && m.model == model)
     }
@@ -372,8 +377,8 @@ pub struct Launcher {
     tx: mpsc::UnboundedSender<Launched>,
     seen: Mutex<crate::key_tables::RequestIdSet>,
     inflight: Mutex<HashSet<String>>,
+    reopen: self_verify::Reopen,
     warned: Mutex<String>,
-    /// 開窗前登記「新對話 → 預留編號」的入口（#2903，見 launcher/fresh.rs）；沒接上＝完全照舊
     inherit: Mutex<Option<fresh::InheritHook>>,
     cancel: cancel::Cancels,
     confirm_ms: u64,
@@ -394,7 +399,7 @@ impl Launcher {
     pub fn new_with_grace(relay: Arc<Relay>, log: Arc<BridgeLog>, work_dir: PathBuf, env: Arc<dyn LaunchEnv>, names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync>, timing: (u64, u64, u64), bg_model_grace_ms: u64) -> (Arc<Launcher>, mpsc::UnboundedReceiver<Launched>) {
         let (tx, rx) = mpsc::unbounded_channel();
         let l = Launcher {
-            relay, log, work_dir, env, names, tx, seen: Mutex::new(HashSet::new()), inflight: Mutex::new(HashSet::new()), warned: Mutex::new(String::new()), inherit: Mutex::new(None), cancel: Default::default(),
+            relay, log, work_dir, env, names, tx, seen: Mutex::new(HashSet::new()), inflight: Mutex::new(HashSet::new()), reopen: Default::default(), warned: Mutex::new(String::new()), inherit: Mutex::new(None), cancel: Default::default(),
             confirm_ms: timing.0, late_ms: timing.1, poll_ms: timing.2, bg_model_grace_ms,
         };
         (Arc::new(l), rx)
@@ -483,18 +488,25 @@ impl Launcher {
         self.report_with(l, status, detail, used, None).await
     }
 
-    /// 執行前再驗一次；通過回 Ok(正規化後的 cwd)，不通過回原因（中文，會回報給別台）
-    /// key＝asn終端時改用本機啟動設定裡的項目編號查（遠端的 gemini-term 對 gemini）；其他沒帶＝照請求的 profile
     fn verify(&self, cfg: &LaunchConfig, l: &Value, names: &[String], key: Option<&str>) -> Result<String, String> {
+        self.verify_with(cfg, l, names, key, &|name| crate::launch::awaiting::real_holds_name(name, true))
+    }
+
+    fn verify_with(&self, cfg: &LaunchConfig, l: &Value, names: &[String], key: Option<&str>, awaiting_holds: &dyn Fn(&str) -> bool) -> Result<String, String> {
         let s = |k: &str| l.get(k).and_then(Value::as_str).unwrap_or("");
         let (profile, name) = (key.unwrap_or(s("profile")), s("name"));
         let mut req = LaunchReq { profile, name, cwd: s("cwd").to_string() };
         let now = now_ms();
         check_launch(cfg, &mut req, &[], now)?;
         let lower = name.to_lowercase();
-        // 開著、還沒進到對話的同名夥伴也占名字（#1636）。只加在這裡：names 也給 wait_for_window 判斷「開好了沒」用，
-        // 把還沒進到對話的視窗混進去會讓剛開的窗格被誤報成已開啟、開場訊息提早送出
-        if names.iter().any(|n| n.to_lowercase() == lower) || self.inflight.lock().unwrap().contains(&lower) || crate::launch::awaiting::real_holds_name(name, true) {
+        if names.iter().any(|n| n.to_lowercase() == lower) || self.inflight.lock().unwrap().contains(&lower) {
+            return Err(format!("已經有叫「{name}」的視窗"));
+        }
+        if awaiting_holds(name) {
+            if self.env.windowless() {
+                self.log.line(SELF_VERIFY_HEADLESS_SAME_NAME);
+                self.reopen.blocked(l);
+            }
             return Err(format!("已經有叫「{name}」的視窗"));
         }
         let recent = self.read_history();
@@ -567,12 +579,15 @@ impl Launcher {
         };
         let s = |k: &str| l.get(k).and_then(Value::as_str).unwrap_or("").to_string();
         let (profile, name) = (s("profile"), s("name"));
-        // 名單快取之外再即時查一次有沒有同名而且還活著的視窗（#654）；背景夥伴走引擎佇列，不在這裡查。查程序要開外部資料，放背景執行緒
         let (engine, bg) = cfg.profiles.get(&profile).map(|p| (if p.engine.is_empty() { "claude".to_string() } else { p.engine.clone() }, p.mode == LaunchMode::Background)).unwrap_or(("claude".to_string(), false));
         if !bg {
-            let (env1, name1) = (self.env.clone(), name.clone());
-            if tokio::task::spawn_blocking(move || env1.live_window(&engine, &name1)).await.unwrap_or(false) {
+            let (env1, name1, engine1) = (self.env.clone(), name.clone(), engine.clone());
+            if tokio::task::spawn_blocking(move || env1.live_window(&engine1, &name1)).await.unwrap_or(false) {
                 return self.report(&l, "failed", &format!("已經有叫「{name}」的視窗在跑")).await;
+            }
+            let (env2, engine2, name2) = (self.env.clone(), engine.clone(), name.clone());
+            if let Some(why) = tokio::task::spawn_blocking(move || env2.claude_same_window(&engine2, &name2)).await.unwrap_or(None) {
+                return self.report(&l, "failed", &why).await;
             }
         }
         let (is_bg, is_pi) = cfg.profiles.get(&profile).map(|p| (p.mode == LaunchMode::Background, p.engine == "pi")).unwrap_or((false, false));
@@ -649,6 +664,7 @@ impl Launcher {
             }
         };
         self.record(&l, "spawned", &format!("pid={pid}"));
+        self.reopen.spawned(&l);
         if claude_window { crate::launch::window_launch::bind(&name, &id); }
         let me = self.clone();
         tokio::spawn(async move {
@@ -752,6 +768,7 @@ mod tests;
 pub(crate) mod cancel;
 mod fresh;
 mod late;
+mod self_verify;
 mod remember;
 mod hints;
 mod remote_model;

@@ -2,7 +2,7 @@ import { createSwipePager, SWIPE_BLOCK_BASE } from '../core/swipe-pager.mjs'
 
 export const NARROW_SWIPE_BLOCK = `${SWIPE_BLOCK_BASE}, .tabbar, [role="menu"], [role="dialog"], .m-ops`
 
-export const narrowSwipeState = () => ({ mode: '', locked: '', x0: 0, y0: 0, t0: 0, dx: 0, shift: 0, width: 0, dragging: false, moving: false, loop: null, snap: false })
+export const narrowSwipeState = () => ({ mode: '', locked: '', x0: 0, y0: 0, t0: 0, dx: 0, base: 0, shift: 0, width: 0, dragging: false, moving: false, loop: null, snap: false })
 
 export const narrowSwipeShift = state => (state.dragging ? Math.round(state.shift) : 0)
 

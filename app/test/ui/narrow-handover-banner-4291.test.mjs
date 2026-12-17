@@ -23,7 +23,7 @@ after(() => {
 const byName = new Map(cases().map(x => [x.name, x]))
 const tick = () => new Promise(resolve => setImmediate(resolve))
 
-function rig(name, { isPhone = true, visible = true, toastOn = false } = {}) {
+function rig(name, { isPhone = true, visible = true, toastOn = false, show = true } = {}) {
   const c = byName.get(name)
   const host = createBannerHost({ setTimer: () => 1, clearTimer: () => {}, log: () => {} })
   const toasts = []
@@ -39,7 +39,7 @@ function rig(name, { isPhone = true, visible = true, toastOn = false } = {}) {
     opsCtx: computed(() => c.ctx), refreshOpsCtx: async () => { steps.push('refresh') },
     runOp: (f, key) => steps.push(`op:${f.id}:${key}`), openGroup: () => {}, voice: null, isPhone,
     sheetNav: { nav: reactive({ sheet: '' }), push: () => {}, gate },
-    open: async id => { steps.push(`open:${id}`); ui.active = id; paneOnly.value = 'chat' },
+    open: async id => { steps.push(`open:${id}`); ui.active = id; if (show) paneOnly.value = 'chat' },
     visible: () => visible, log: m => steps.push(`log:${m}`),
   })
   const off = () => { offA(); offF() }
@@ -122,6 +122,20 @@ test('#4291 第 8 項：打開的不是那一位（名單裡已經沒有）就�
   try {
     const gone = { ...r.c.friend, id: 'Q/不在了' }
     r.narrow.onNotice(contextNotice(gone))
+    r.host.act(r.host.current().key)
+    await tick()
+    r.settle()
+    await tick()
+    assert.ok(!r.steps.some(s => s.startsWith('op:')))
+    assert.equal(r.narrow.opsOpen.value, false)
+    assert.ok(r.steps.some(s => s.startsWith('log:換班接手')))
+  } finally { r.off() }
+})
+
+test('#4516 併 #4291：那位是目前分頁、但畫面停在名單（對話沒打開）就不送換班、不開選單，寫 log', async () => {
+  const r = rig('claude|idle|Q|ok', { show: false })
+  try {
+    r.narrow.onNotice(contextNotice(r.c.friend))
     r.host.act(r.host.current().key)
     await tick()
     r.settle()

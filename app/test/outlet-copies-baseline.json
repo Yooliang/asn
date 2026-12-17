@@ -1,4 +1,5 @@
 {
+ ".github/scripts/issue-status.mjs": 1,
  "app/src-tauri/src/accounts/auth_notice.rs": 1,
  "app/src-tauri/src/bridge/directory_snapshot.rs": 1,
  "app/src-tauri/src/bridge/engines/acp_config.rs": 1,
@@ -43,9 +44,6 @@
  "app/ui/lib/settings/settings-panel.mjs": 1,
  "app/ui/lib/tasks/task-manager.mjs": 1,
  "app/ui/pages/list/list.html": 2,
- "app/ui/pages/m/m.html": 2,
- "app/ui/pages/m/use-account-switch.mjs": 1,
- "app/ui/pages/m/use-urls-sheet.mjs": 1,
  "app/ui/parts/account-card.mjs": 1,
  "app/ui/parts/cloud-claim.mjs": 1,
  "app/ui/parts/known-peers.mjs": 1,

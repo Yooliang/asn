@@ -1,9 +1,9 @@
-import { CATCH_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
+import { CATCH_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, VIS_STRICT_JS } from '../smoke-probe-js.mjs'
 
 export const quotafailProbeSource = () => `(async () => {
   try {
   ${SLEEP_JS}
-  ${VIS_OFFSET_JS}
+  ${VIS_STRICT_JS}
   const box = ':is(.dv-my, .nf-host .m-dv-my)';
   let notes = [];
   for (let i = 0; i < 80 && !notes.length; i++) { notes = [...document.querySelectorAll(box + ' .asn-acct-quotafail')].filter(vis); if (!notes.length) await sleep(100) }

@@ -138,7 +138,7 @@ const source = probe => `(async () => {
   const headRect = head.getBoundingClientRect();
   if (kind === 'swipe') {
     if (!q('.nsw-pager')?.classList.contains('dragging')) return { ok: false, why: '390 左右滑量頁頭時軌道不在拖動中' };
-    if (headRect.left < -150 || headRect.left > -90) return { ok: false, why: '390 拖 120px 時夥伴頁頭左緣應跟手約 -120，實際 ' + Math.round(headRect.left) };
+    if (headRect.left < -120 || headRect.left > -60) return { ok: false, why: '390 拖 120px（鎖定前的 30px 不算）時夥伴頁頭左緣應跟手約 -90，實際 ' + Math.round(headRect.left) };
   } else if (headRect.left < -1 || headRect.right > window.innerWidth + 1) return { ok: false, why: '窄版頁頭不在視窗內：左 ' + Math.round(headRect.left) + '、右 ' + Math.round(headRect.right) };
   const hr = head.getBoundingClientRect(), br = bar.getBoundingClientRect();
   if (br.bottom > hr.top + 2) return { ok: false, why: '視窗鈕疊進頁頭：鈕底 ' + Math.round(br.bottom) + '，頁頭頂 ' + Math.round(hr.top) };
