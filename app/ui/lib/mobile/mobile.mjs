@@ -1,11 +1,9 @@
-// 手機版（ui/pages/m/m.html）的純邏輯：單欄導覽、名單分組、提示規則、安卓外殼橋。node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。
-// 手機四個大分頁：夥伴、對話、設定、通知（#1429，擁有者 2026-11-13 定；原本是對話、夥伴、通知、設定）。沒有多視窗、系統匣。
 import { groupItems } from '../roster/dims.mjs'
 import { friendMatchesQuery, normalizeSearchQuery, pinnedRecentOrder, sortFriends } from '../chat/search.mjs'
 import { withoutAsn } from '../roster/roster.mjs'
 import { NOTICE_LABEL, isNoticeFriend } from '../notice/notice.mjs'
 import { noticeOf } from '../photo/photo.mjs'
-import { PAGE_TAB, normalizePage } from './mobile-fourth.mjs'
+import { PAGE_TAB } from './mobile-fourth.mjs'
 import { DEFAULT_SKIN, normalizeSkin } from '../settings/skin.mjs'
 import { totalUnread } from '../settings/prefs.mjs'
 import { EMPTY_PINS, normalizePins } from '../chat/chat-pins.mjs'
@@ -27,53 +25,14 @@ export const chatsUnread = friends => Math.max(0, totalUnread(friends) - noticeU
 export const tabDot = (t, { chats = 0, notice = 0, update = false } = {}) => (t === 'list' ? chats > 0 : t === 'notice' || t === PAGE_TAB ? notice > 0 : t === 'me' ? update === true : false)
 export const tabIndex = (t, tabs = TABS) => Math.max(0, (Array.isArray(tabs) ? tabs : TABS).indexOf(t))
 export const normalizeTab = t => (TABS.includes(t) ? t : HOME_TAB)
-export const initialNav = () => ({ tab: HOME_TAB, sheet: '', chat: false })
-export const tabNav = t => ({ tab: normalizeTab(t), sheet: '', chat: false })
-export const chatNav = () => ({ tab: 'chats', sheet: '', chat: true })   // 對話分頁裡點進某一則
-export const meNav = () => tabNav('me')
-export const opsNav = () => ({ tab: 'chats', sheet: 'ops', chat: true })
-export const offlineNav = () => ({ tab: 'chats', sheet: 'offline', chat: true })   // 群組的「N 人離線」名單（#1460）
-export const usageNav = () => ({ tab: 'chats', sheet: 'usage', chat: true })   // 用量抽屜（#2708）：系統返回鍵只關掉抽屜
-export const urlsNav = () => ({ tab: 'chats', sheet: 'urls', chat: true })   // 看遠端終端時按鍵區「多個連結」的網址清單抽屜（#2737）：系統返回鍵只關掉抽屜
-export const photoNav = () => ({ tab: 'chats', sheet: 'photo', chat: true })   // 對話裡看大圖（#1537）：系統返回鍵只關掉看圖
-export const secretNav = () => ({ tab: 'chats', sheet: 'secret', chat: true })
-export const termReqNav = () => ({ tab: 'chats', sheet: 'termreq', chat: true })
-// 內頁上的一層：page＝內頁描述（lib/mobile/mobile-fourth.mjs）。每一層一筆瀏覽記錄，返回鍵一層一層退
-export const pageNav = page => ({ tab: PAGE_TAB, sheet: '', chat: false, page: normalizePage(page) })
-// 瀏覽記錄裡讀回來的狀態可能是任何東西（壞資料、別的頁面留下的）：整理成合法的導覽狀態
-export function normalizeNav(raw) {
-  if (raw?.sheet === 'ops') return opsNav()
-  if (raw?.sheet === 'offline') return offlineNav()
-  if (raw?.sheet === 'photo') return photoNav()
-  if (raw?.sheet === 'usage') return usageNav()
-  if (raw?.sheet === 'urls') return urlsNav()
-  if (raw?.sheet === 'secret') return secretNav()
-  if (raw?.sheet === 'termreq') return termReqNav()
-  if (raw?.tab === PAGE_TAB) { const p = normalizePage(raw?.page); return p ? pageNav(p) : tabNav('notice') }   // 舊版第四格沒有內頁時是「通知」：落到通知分頁
-  // 舊版的滿版層（設備與帳號、設定的某一項、使用指引、開新夥伴）改成內頁
-  if (raw?.sheet === 'acct') return pageNav({ kind: 'acct' })
-  if (raw?.sheet === 'setting') { const p = normalizePage({ kind: 'setting', cat: raw?.cat }); return p ? pageNav(p) : tabNav('me') }   // 沒這個分類退回設定分頁
-  if (raw?.sheet === 'guide') return pageNav({ kind: 'guide', guide: raw?.guide })
-  if (raw?.sheet === 'launch') return pageNav({ kind: 'launch', step: raw?.step })   // 開新夥伴：第 2 步（step: 2）是內頁的第二層
-  if (raw?.tab === 'chats' && raw?.chat === true) return chatNav()
-  return tabNav(raw?.tab)
-}
 
-// ---------- 左右滑動切換大分頁（跟手、放開吸附；對話畫面裡也能滑） ----------
-// 手勢本體（數字、起手判斷、鎖定、跟手、吸附）在共用的 lib/core/swipe-pager.mjs（#3248，電腦窄版也用它）；這裡只留手機自己的：指示條、轉場保險、多擋的把手。
-// 滑頁轉場（mobile.css 的 .m-pager，0.28 秒）結束的保險：transitionend 沒來（被打斷、減少動態效果時沒有轉場）也在這之後拿掉 will-change（#1565）
 export const PAGER_SETTLE_MS = 500
-// 底部指示條的位置（以分頁為單位的小數，跟著手指）
 export const indicatorPos = (index, shift, width, count = TABS.length) => Math.max(0, Math.min(count - 1, index - (width > 0 ? shift / width : 0)))
-// 一律不接手的元素：兩邊共同的（輸入框、下拉選單、工具列、放大看照片的畫面…）加上手機設備頁拖排序的把手
 export const SWIPE_BLOCK_SELECTOR = `${SWIPE_BLOCK_BASE}, .m-dv-grip`
 
-// ---------- 名單 ----------
-// 單欄名單：所有設備的夥伴放在同一頁，依設備分組（本機那組在最前），有搜尋字就只留符合的。
-// 組內線上在前、離線在後。回傳 [{ key, label, node, items }]
 export function rosterGroups(friends, { query = '', selfNode = '', selfName = '', nodeNames = null, deviceOrder = [], plainText = s => s, pins = null } = {}) {
   const q = normalizeSearchQuery(query)
-  const cmp = pins ? pinnedRecentOrder(pins) : null   // #1729：釘選在前，其餘照最新訊息時間
+  const cmp = pins ? pinnedRecentOrder(pins) : null
   const items = sortFriends(withoutAsn(friends).filter(f => friendMatchesQuery(f, q, plainText)), cmp)
   return groupItems(items, 'device', { selfNode, selfName, nodeNames, deviceOrder, cmp })
 }

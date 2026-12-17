@@ -1,8 +1,3 @@
-// 手機的內頁（#461、PR-H #895）：設備與帳號、設定的某一項（個人、提醒、更新、關於）、使用指引、開新夥伴。
-// 內頁暫時佔用第四格（平時是「通知」），分頁字換成內頁的標題，和其他分頁一樣能左右滑、點分頁切；st.fourth＝null 就是第四格顯示通知。
-// 0.2.18 曾改成蓋在進來的那個分頁上，#1429（擁有者 2026-11-13）改回 0.2.17 的做法。
-// 同一時間只有一個內頁：進別的內頁就換掉內容。切到別的分頁後留著、內容不卸載，滿 3 分鐘沒回來、或這段時間有新通知進來，就變回「通知」。
-// 只放純邏輯（內頁的描述、計時），node 與瀏覽器都能跑，不碰 DOM、不碰瀏覽記錄（瀏覽記錄在 mobile-nav.mjs）。
 import { guideByKey } from '../settings/guides.mjs'
 import { SETTING_SHEET_KEYS, settingIcon } from './mobile-settings.mjs'
 import { ADVANCED_KEY, ADVANCED_TEXT, advancedVendorOf } from '../settings/advanced.mjs'
@@ -57,21 +52,6 @@ export function pageLayers(raw) {
   return [p]
 }
 
-// ---------- 內頁的狀態：{ page, from, leftAt } ----------
-// from＝從哪個分頁進來的（退到頭回那裡）；leftAt＝切到別的分頁的時間（0＝正在看或還沒離開過）
-export const openFourth = (page, from = 'chats') => ({ page: normalizePage(page), from: typeof from === 'string' && from && from !== PAGE_TAB ? from : 'chats', leftAt: 0 })
-// 換了大分頁：切到內頁就取消計時；從內頁切走才開始算（已經在算的不重算）
-export function fourthOnTab(fourth, tab, now) {
-  if (!fourth) return null
-  if (tab === PAGE_TAB) return fourth.leftAt ? { ...fourth, leftAt: 0 } : fourth
-  return fourth.leftAt ? fourth : { ...fourth, leftAt: now }
-}
 export const fourthExpired = (fourth, now, keep = FOURTH_KEEP_MS) => !!fourth && fourth.leftAt > 0 && now - fourth.leftAt >= keep
-// 還剩多久收起（毫秒）；沒在計時回 Infinity
 export const fourthMsLeft = (fourth, now, keep = FOURTH_KEEP_MS) => (fourth?.leftAt > 0 ? Math.max(0, keep - (now - fourth.leftAt)) : Infinity)
-// 有新通知進來：已經離開內頁（在計時）就馬上把第四格讓回給通知；正在看內頁時不搶（紅點會亮在第四格）
 export const fourthOnNotice = fourth => (fourth?.leftAt > 0 ? null : fourth ?? null)
-
-// ---------- 換內頁前先問一句 ----------
-export const LEAVE_ASK_TEXT = { title: '還沒送出', lead: '開新夥伴還沒送出，要離開嗎？', leave: '離開', stay: '留下' }
-export const needsLeaveAsk = (fourth, next, { draft = false } = {}) => !!draft && fourth?.page?.kind === 'launch' && !!normalizePage(next) && normalizePage(next).kind !== 'launch'

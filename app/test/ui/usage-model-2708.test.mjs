@@ -8,7 +8,6 @@ import { formatTokenCount } from '../../ui/lib/usage/usage-format.mjs'
 import { runRecalc } from '../../ui/lib/usage/usage-recalc.mjs'
 import { USAGE_BAR_KEY, readUsageBar, writeUsageBar } from '../../ui/lib/usage/usage-pref.mjs'
 import { usageOf, buildFriends } from '../../ui/lib/roster/roster.mjs'
-import { normalizeNav, usageNav } from '../../ui/lib/mobile/mobile.mjs'
 import { LOCAL_KEYS } from '../../ui/lib/settings/local-prefs.mjs'
 import { CONTEXT_SHOW_PCT, CONTEXT_WARN_PCT, contextLabel } from '../../ui/lib/account/context-usage.mjs'
 
@@ -185,11 +184,6 @@ test('手機開關：預設開、存取只走 local-prefs 的鍵、存不進去�
   assert.equal(readUsageBar(dead), true)
   const broken = { getItem: () => { throw new Error('x') } }
   assert.equal(readUsageBar(broken), true, '讀不到＝開，不丟錯')
-})
-
-test('導覽：用量抽屜是一層浮層記錄，從瀏覽記錄讀回來也認得', () => {
-  assert.deepEqual(usageNav(), { tab: 'chats', sheet: 'usage', chat: true })
-  assert.deepEqual(normalizeNav({ sheet: 'usage', tab: 'list' }), usageNav())
 })
 
 test('本機用量蓋過後台：數字、距今秒數、kept_old 用本機的；壓縮次數與裝置名留後台的；本機 null 就原樣；不改傳入物件', async () => {
