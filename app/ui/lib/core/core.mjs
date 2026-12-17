@@ -30,9 +30,7 @@ import { OLDER_PAGE, hiddenStep, historyUnsupported, judgeOlder, mergeHistory, m
 import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, unreadAfter } from '../chat/read-sync.mjs'
 
 export const MAX_BODY = 20000
-const LOG_KEEP = 2000   // 存檔最多留幾列（往上捲載入的也算）
-// 存檔文字的位元組上限（#2043）：Rust 端 store_save 超過 8,000,000 位元組就整筆不存，所以前端先量好，超過就把每位夥伴留的列數往下縮，
-// 絕不送出會被拒絕的存檔；記憶體裡的往來記錄不動，更舊的之後可以再向後台取。
+const LOG_KEEP = 2000
 export const SAVE_BUDGET = 6_000_000
 export const LOG_KEEP_MIN = 50
 const byteLength = s => new TextEncoder().encode(s).length
@@ -43,9 +41,8 @@ const STATUS_POLL_MS = 15_000
 const STATUS_MIN_GAP_MS = 10_000
 const STATUS_FORCE_WHY = new Set(['startup', 'send', 'resume', 'force'])
 const HISTORY_MIN_GAP_MS = 20_000
-const STEP_MS = 60_000              // 收信流程裡任何一個「等外面回應」的步驟最久等多久；超過就放棄這一步，不讓 pulling 旗標永遠卡住、定時收信整個停擺
+const STEP_MS = 60_000
 
-// 等一個承諾，最久 ms 毫秒；逾時就以錯誤結束（原承諾若之後才回來，結果丟掉）
 function withTimeout(p, ms, what) {
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error(`${what} ${TIMED_OUT}`)), ms)
@@ -129,12 +126,12 @@ export class AsnCore {
     this.statusPulling = false
     this.statusAgain = false
     this.saveTimer = null
-    this.historyAt = new Map()   // 好友 id → 上次向後台取往來記錄的時間
-    this.historyOff = false      // 後台還沒支援往來記錄（404／400）：這次執行不再問
+    this.historyAt = new Map()
+    this.historyOff = false
     this.historyBusy = new Set()
-    this.readMarks = {}          // 對話鍵 → 已讀位置（毫秒）：本機與後台合併後的結果，只往前（見 lib/chat/read-sync.mjs）
-    this.readDirty = {}          // 還沒送上後台的已讀位置（離線或剛讀完在等節流）
-    this.readOff = false         // 後台還沒支援已讀同步（404）：這次執行不再問
+    this.readMarks = {}
+    this.readDirty = {}
+    this.readOff = false
     this.readTimer = null
     this.readBusy = false
     this.olderBusy = new Set()
