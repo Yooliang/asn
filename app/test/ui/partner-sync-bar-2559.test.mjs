@@ -92,5 +92,4 @@ test('橫幅走訊息表：位置 A、警告、附「重試」與「重試中…
   assert.match(PARTNER_SYNC_TEXT, /夥伴/)
   assert.doesNotMatch(PARTNER_SYNC_TEXT, /partner_sync|HTTP|\d{3}|bridge\.log|ui\.log|\\|\//i)
   assert.doesNotMatch(read('ui/pages/list/list.html'), /<partner-sync-bar/)
-  assert.doesNotMatch(read('ui/pages/m/m.html'), /partner-sync-bar|partner_sync_failed/)
 })

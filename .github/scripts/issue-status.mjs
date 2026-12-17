@@ -235,6 +235,8 @@ export const authorUnknownComment = () =>
 export const remindComment = ({ who }) =>
   `【自動】提醒驗收人：${who}，這張單指定驗收已滿 4 小時，還沒有結果；滿 6 小時會自動換下一位。驗完請照固定格式留言：通過就關單，沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。${verifyFormatText(who)}。`
 
+export const labelRepairComment = notice => `【自動】驗收標籤修復：${notice}`
+
 export function applyVerify(tool, n, plan, issue) {
   if (!plan) return false
   if (plan.action === 'remind') { tool.comment(n, remindComment(plan)); return true }
@@ -246,7 +248,7 @@ export function applyVerify(tool, n, plan, issue) {
     tool.add(n, [VERIFIER_PREFIX + plan.who])
   }
   if (plan.action === 'repair-label' || plan.action === 'reject-label') {
-    if (plan.notice) tool.comment(n, `【自動】驗收標籤修復：${plan.notice}`)
+    if (plan.notice) tool.comment(n, labelRepairComment(plan.notice))
     return true
   }
   tool.comment(n, plan.action === 'adopt-label' ? adoptComment(plan) : assignComment(plan))
@@ -280,12 +282,51 @@ export function deviceRemainder(body) {
 export const CHECKLIST_TITLE = '真機驗收清單'
 export const isChecklist = issue => String(issue?.title ?? '').startsWith(CHECKLIST_TITLE)
 export const checklistLine = (n, item) => `- [ ] #${n} ${item}`
-export const checklistHas = (body, n) => new RegExp(`^[-*] \\[[ xX]\\] #${n}(?:\\s|（|\\(|$)`, 'm').test(String(body ?? ''))
-export const checklistHasOpen = (body, n) => new RegExp(`^[-*] \\[ \\] #${n}(?:\\s|（|\\(|$)`, 'm').test(String(body ?? ''))
+const checklistEntries = body => String(body ?? '').split(/\r?\n/).flatMap(line => {
+  const found = line.match(/^[-*]\s+\[([ xX])\]\s+#(\d+)(?:\s+(.*\S)\s*|\s*[（(](.*)[）)]\s*|\s*)$/)
+  return found ? [{ checked: found[1] !== ' ', number: Number(found[2]), item: (found[3] ?? found[4] ?? '').trim() }] : []
+})
+const sameChecklistItem = (entry, n, item) => entry.number === n
+  && (entry.item === item || (entry.item.startsWith(item) && /[\s（(，、：:]/.test(entry.item[item.length] ?? '')))
+export const checklistHas = (body, n) => checklistEntries(body).some(entry => entry.number === n)
+export const checklistHasOpen = (body, n, item) => checklistEntries(body)
+  .some(entry => !entry.checked && (item === undefined ? entry.number === n : sameChecklistItem(entry, n, item)))
+export const checklistRecorded = (body, n, item, noticed = false) => checklistEntries(body)
+  .some(entry => sameChecklistItem(entry, n, item) && (!entry.checked || noticed))
 export const withChecklistLine = (body, n, item) =>
-  checklistHasOpen(body, n) ? String(body ?? '') : `${String(body ?? '').replace(/\s*$/, '')}\n${checklistLine(n, item)}\n`
+  checklistHasOpen(body, n, item) ? String(body ?? '') : `${String(body ?? '').replace(/\s*$/, '')}\n${checklistLine(n, item)}\n`
 export const deviceComment = ({ checklist, item }) =>
   `【自動】程式面已驗過、只差真機的「${item}」已記到真機驗收清單 #${checklist}，這張單先關；真機驗完在清單上勾掉，沒過就開新單寫清楚哪裡不對。`
+export const deviceMissingComment = () =>
+  '【自動】驗收結果是「部分、只差真機」，但找不到開著的真機驗收清單，這張先不關；請領隊開一張標題以「真機驗收清單」開頭的單，開好後每小時巡檢會自動補轉關單，不用重貼驗收留言。'
+
+const DEVICE_NOTICED_RE = /^【自動】程式面已驗過、只差真機的「(.*)」已記到真機驗收清單 #\d+/
+const DEVICE_MISSING_RE = /^【自動】驗收結果是「部分、只差真機」，但找不到開著的真機驗收清單/
+const PENDING_AUTO_ALLOW = [
+  ASSIGN_RE,
+  REMIND_RE,
+  AUTHOR_UNKNOWN_RE,
+  /^【自動】驗收標籤修復：/,
+  /^【自動】這則驗收留言格式還缺：/,
+  DEVICE_NOTICED_RE,
+  DEVICE_MISSING_RE,
+]
+
+export function pendingDeviceRemainder(comments) {
+  let noticedItem = null
+  let missingNoticed = false
+  for (let i = comments.length - 1; i >= 0; i--) {
+    const body = String(comments[i].body ?? '').trimStart()
+    if (!body) continue
+    if (/^【自動】#\d+ 已合進主線/.test(body)) return null
+    const item = deviceRemainder(body)
+    if (item) return { item, noticed: noticedItem === item, missingNoticed }
+    if (!PENDING_AUTO_ALLOW.some(re => re.test(body))) return null
+    if (noticedItem === null) noticedItem = body.match(DEVICE_NOTICED_RE)?.[1] ?? null
+    if (DEVICE_MISSING_RE.test(body)) missingNoticed = true
+  }
+  return null
+}
 
 const BASIS = [
   ['看了什麼', /^看了什麼\s*[:：]\s*(.*)$/],
@@ -472,25 +513,39 @@ export function listUnmarked(tool, since) {
   return rows
 }
 
-export function transferDevice(tool, n, item) {
+export function transferDevice(tool, n, item, { noticed = false, missingNoticed = false, recheckPending = false } = {}) {
   const issue = tool.issue(n)
   if (!issue || issue.pull_request || issue.state !== 'open' || isChecklist(issue)) return false
   if (!hasLabel(issue, LABEL_VERIFY) || hasLabel(issue, LABEL_FIX)) return false
   const list = tool.checklist()
+  const stillPending = () => {
+    if (!recheckPending) return true
+    const fresh = tool.issue(n)
+    if (!fresh || fresh.pull_request || fresh.state !== 'open' || isChecklist(fresh)) return false
+    if (!hasLabel(fresh, LABEL_VERIFY) || hasLabel(fresh, LABEL_FIX) || hasLabel(fresh, LABEL_WAIT_DEVICE)) return false
+    const pending = pendingDeviceRemainder(tool.comments(n))
+    if (!pending || pending.item !== item) return false
+    noticed = pending.noticed
+    missingNoticed = pending.missingNoticed
+    return true
+  }
+  if (!stillPending()) return false
   if (!list || list.number === n) {
-    tool.comment(n, '【自動】驗收結果是「部分、只差真機」，但找不到開著的真機驗收清單，這張先不關；請領隊開一張標題以「真機驗收清單」開頭的單，再把上一則驗收留言重貼一次。')
+    if (!missingNoticed) tool.comment(n, deviceMissingComment())
     throw new Error(`找不到開著的${CHECKLIST_TITLE}，#${n} 先不關`)
   }
+  const recorded = body => checklistRecorded(body, n, item, noticed)
   for (let attempt = 0; attempt < 3; attempt++) {
     const fresh = tool.issue(list.number)
     if (!fresh || fresh.state !== 'open') throw new Error(`真機驗收清單 #${list.number} 已關或讀不到，#${n} 先不關`)
-    if (checklistHasOpen(fresh.body, n)) break
+    if (recorded(fresh.body)) break
     tool.setBody(list.number, withChecklistLine(fresh.body, n, item))
     const after = tool.issue(list.number)
-    if (after && checklistHasOpen(after.body, n)) break
+    if (after && recorded(after.body)) break
     if (attempt === 2) throw new Error(`真機驗收清單 #${list.number} 寫了三次都沒留住 #${n} 那條，#${n} 先不關`)
   }
-  tool.comment(n, deviceComment({ checklist: list.number, item }))
+  if (!stillPending()) return false
+  if (!noticed) tool.comment(n, deviceComment({ checklist: list.number, item }))
   tool.close(n)
   tool.remove(n, [LABEL_VERIFY])
   return true
@@ -508,9 +563,9 @@ export function runEvent(env, tool, log = console.error, now = Date.now()) {
     }
     return context
   }
-  const verifyOne = (n, issue, pr = null) => {
+  const verifyOne = (n, issue, pr = null, comments = null) => {
     const { roster, workload } = verifyContext()
-    const plan = planVerify({ issue: { ...issue, number: n }, comments: tool.comments(n), roster, workload, now, extraAuthors: pr ? prAuthorsOf(pr, roster) : [] })
+    const plan = planVerify({ issue: { ...issue, number: n }, comments: comments ?? tool.comments(n), roster, workload, now, extraAuthors: pr ? prAuthorsOf(pr, roster) : [] })
     const before = verifierLabels(issue)
     const done = applyVerify(tool, n, plan, issue)
     if (done && plan?.who && plan.addLabel !== false && !before.includes(VERIFIER_PREFIX + plan.who)) workload[plan.who] = (workload[plan.who] ?? 0) + 1
@@ -536,8 +591,16 @@ export function runEvent(env, tool, log = console.error, now = Date.now()) {
     attempt(n, () => verifyOne(n, tool.issue(n)))
   } else if (env.EVENT === 'verify-patrol') {
     const { openIssues } = verifyContext()
+    const seen = new Set()
     for (const issue of openIssues.filter(i => hasLabel(i, LABEL_VERIFY) && !hasLabel(i, LABEL_FIX))) {
-      attempt(issue.number, () => verifyOne(issue.number, issue))
+      if (seen.has(issue.number)) continue
+      seen.add(issue.number)
+      attempt(issue.number, () => {
+        const comments = tool.comments(issue.number)
+        const pending = isChecklist(issue) || hasLabel(issue, LABEL_WAIT_DEVICE) ? null : pendingDeviceRemainder(comments)
+        if (pending) return transferDevice(tool, issue.number, pending.item, { noticed: pending.noticed, missingNoticed: pending.missingNoticed, recheckPending: true })
+        return verifyOne(issue.number, issue, null, comments)
+      })
     }
   } else if (env.EVENT === 'fix-labeled') {
     const n = Number(env.ISSUE_NUMBER)

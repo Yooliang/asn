@@ -42,32 +42,18 @@
 :root[data-skin="modern"] .msg .m-body.tone-me,:root[data-skin="modern"] .msg .m-body.tone-same{background:var(--modern-me);color:#1d3b36}
 :root[data-skin="modern"] .msg.mine .m-body{color:#1d3b36}
 
-/* ---------- 手機 ---------- */
 :root[data-skin="modern"] body.m-body{background:var(--panel-soft)}
-/* 手機四大分頁：膠囊。原本的底線指示條改成跟著滑動的膠囊底色（拖動時一樣跟手） */
 :root[data-skin="modern"] .m-ind{top:0;bottom:0;height:auto;box-sizing:border-box;border:5px solid transparent;border-left-width:8px;border-right-width:8px;border-radius:999px;background:var(--modern-soft);background-clip:padding-box}
-/* 標題列：忙碌／離線時保留 mobile.css 的變色（頂端狀態提示），只有一般狀態換底色 */
-:root[data-skin="modern"] .m-search input{background:var(--panel);border-color:var(--line)}
-/* 手機清單列：圓頭像 44px、圓角列、按下時淡青綠 */
 :root[data-skin="modern"] .m-buddy:active{background:var(--modern-soft)}
 :root[data-skin="modern"] .m-av-wrap,:root[data-skin="modern"] .m-av-wrap .dp{width:44px;height:44px}
 
-/* ---------- 危險動作：紅色要留著（上面把一般按鈕換成白底，權重比原本的紅色高，這裡再蓋回來） ---------- */
 :root[data-skin="modern"] .aero-btn.danger,:root[data-skin="modern"] .gs-btn.danger{border-color:#c4463d;background:#fff4f3;color:#b3261e;font-weight:600}
 
-/* ---------- 輸入框：邊框加深，現代的淺底上也看得出邊界（約 1.6:1） ---------- */
-:root[data-skin="modern"] .search input,:root[data-skin="modern"] .m-search input,:root[data-skin="modern"] .set-sel,:root[data-skin="modern"] .set-input,:root[data-skin="modern"] .set-area{border-color:#c9c6be}
+:root[data-skin="modern"] .search input,:root[data-skin="modern"] .set-sel,:root[data-skin="modern"] .set-input,:root[data-skin="modern"] .set-area{border-color:#c9c6be}
 
-/* ---------- 頭像：圓形色塊＋右下狀態點（Aero 是相框顏色＝狀態，改圓後用點表示） ---------- */
 :root[data-skin="modern"] .dp{position:relative;padding:0;border-radius:50%;background:none;box-shadow:none}
-/* 廠商小圖讓出右下角給狀態點，移到右上 */
 :root[data-skin="modern"] .avb-v{top:-5px;bottom:auto}
 
-/* ---------- 權重衝突 ---------- */
-
-/* #1421 B：電腦頂部與左欄 */
-/* 頂部：一列 60px，中間置中名牌，右上「終端」「更多」兩顆 36px 圓鈕；原本的大按鈕區、收件人列、分頁列在現代下都收起來（功能搬進「更多」） */
-/* 離線：名牌的狀態字與頭像變灰（原本收件人列的離線灰底，改由名牌承擔） */
 :root[data-skin="modern"] .mbtn:hover{background:var(--modern-hover)}
 :root[data-skin="modern"] .mbtn.on{border-color:var(--accent);color:var(--accent)}
 :root[data-skin="modern"] .mbtn.mbtn-offline{width:auto;min-width:36px;padding:0 14px;border-radius:999px;font-size:12.5px;white-space:nowrap;color:var(--fg)}

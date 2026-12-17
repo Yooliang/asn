@@ -155,12 +155,12 @@ test('#2105 token 前提：kit.css 的間距變數恰定義一次、值與畫面
   assert.deepEqual([...spDefinitions('/* --sp-2:9px */ .a{padding:var(--sp-2)}').keys()], [], '註釋裡的假定義與引用不算')
 })
 
-test('#2105 mobile.css 間距：等於 token 值的寫死 px 歸零，token 用處不少於 123，剩餘寫死 px 不多於 138', () => {
+test('#2105 mobile.css 間距：等於 token 值的寫死 px 歸零，token 用處不少於 103，剩餘寫死 px 不多於 108', () => {
   const found = scan(read('ui/themes/base/mobile.css'))
   assert.ok(found.decls.length > 200, `只掃到 ${found.decls.length} 條間距宣告，守門可能是空的`)
   assert.deepEqual(found.exact, [], 'padding／margin／gap 裡 4／8／12／16／24px 要改 var(--sp-1)～var(--sp-5)（畫面規範第五節）')
-  assert.ok(found.tokenUses >= 123, `間距 token 只剩 ${found.tokenUses} 處，少於遷移後的 123 處（遷移前 27 處）`)
-  assert.ok(found.px.length <= 138, `間距寫死 px 剩 ${found.px.length} 處，高於遷移後的 138 處（遷移前 234 處）`)
+  assert.ok(found.tokenUses >= 103, `間距 token 只剩 ${found.tokenUses} 處，少於 103 處（#3186 刪舊手機頁的孤兒樣式後的現值）`)
+  assert.ok(found.px.length <= 108, `間距寫死 px 剩 ${found.px.length} 處，高於現值 108 處`)
 })
 
 test('#2105 間距掃描規則：只看 padding／margin／gap（含 scroll／grid 家族），只有 var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援、calc() 裡與自訂變數間接寫死的照算，px 大小寫、小數與科學記號寫法正規化後比對', () => {
@@ -221,7 +221,7 @@ test('#2105 載入 mobile.css 的頁面都有載入定義 token 的 kit.css（to
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => read(`ui/pages/${f}`).includes('themes/base/mobile.css'))
-  assert.ok(loading.length >= 3, `只找到 ${loading.length} 個載入 mobile.css 的頁面`)
+  assert.ok(loading.length >= 2, `只找到 ${loading.length} 個載入 mobile.css 的頁面`)
   for (const f of loading) {
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--sp-…) 卻沒載入 kit.css`)
   }
