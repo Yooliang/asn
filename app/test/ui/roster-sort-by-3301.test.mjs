@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { DEFAULT_SORT_BY, SORT_BYS, dimsToSave, loadDims, normalizeSortBy, withTabDim } from '../../ui/lib/roster/dims.mjs'
+import { DEFAULT_SORT_BY, SORT_BYS, dimsToSave, loadDims, normalizeSortBy, sortByChoices, sortByUsedBy, withTabDim } from '../../ui/lib/roster/dims.mjs'
 import { rosterOrder, rosterShownGroups, sortFriends } from '../../ui/lib/chat/search.mjs'
 import { AsnLookPanel, lookItems } from '../../ui/parts/look-panel.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
@@ -9,6 +9,7 @@ import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { LOOK_CUSTOM } from '../../ui/lib/settings/look-info.mjs'
 import { ME_FIELDS_DESKTOP } from '../../ui/lib/core/storage-keys.mjs'
 import { settingNeeds } from '../../ui/lib/settings/setting-needs.mjs'
+import { catSummary } from '../../ui/lib/settings/settings-cats.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 import { PID, fid } from '../fake-relay.mjs'
@@ -68,7 +69,7 @@ test('#3301 排序依每台各自存：寫回 asn-me.json，讀回同一份；�
 
 test('#3301 外觀頁名單區有排序依，寬版窄版都有，按了送出 sortBy', async () => {
   for (const [caps, custom, layout] of [[capsDesktop, LOOK_CUSTOM.desktop, 'split'], [capsAndroid, LOOK_CUSTOM.mobile, 'stack']]) {
-    const m = mountComponent(AsnLookPanel, { items: lookItems(caps, custom), skin: 'aero', layout, values: { skin: 'aero', tabDim: 'device', groupDim: 'status', groupOrder: [], sortBy: 'status' } })
+    const m = mountComponent(AsnLookPanel, { items: lookItems(caps, custom), skin: 'aero', layout, values: { skin: 'aero', tabDim: 'device', groupDim: 'engine', groupOrder: [], sortBy: 'status' } })
     try {
       const seg = m.find('.asn-segmented[aria-label="排序依"]')
       assert.ok(seg, layout)
@@ -85,4 +86,43 @@ test('#3301 排序依接線：名單用 dims.sortBy，設定快照帶它，指�
   assert.match(jsSource('ui/pages/list/list.js'), /sortBy: normalizeSortBy\(dims\.sortBy\)/)
   assert.match(jsSource('ui/pages/list/list.js'), /case 'sortBy': dims\.sortBy = normalizeSortBy\(value\)/)
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /'sortBy'/)
+})
+
+test('#3301 同名夥伴照名字排時不跳位：同名再比最後對話，再比代號，跟原本的陣列順序無關', () => {
+  const a = F('claude', NOW - 1 * D, 'active', { id: fid('A', 'claude'), node: 'A' }), b = F('claude', NOW - 3 * D, 'active', { id: fid('B', 'claude'), node: 'B' })
+  const c = F('claude', NOW - 3 * D, 'idle', { id: fid('C', 'claude'), node: 'C' })
+  for (const by of ['name', 'status']) {
+    const one = sortFriends([a, b, c], rosterOrder(null, by)).map(f => f.id)
+    assert.deepEqual(sortFriends([c, b, a], rosterOrder(null, by)).map(f => f.id), one, by)
+    assert.deepEqual(sortFriends([b, c, a], rosterOrder(null, by)).map(f => f.id), one, by)
+  }
+  assert.deepEqual(sortFriends([c, b, a], rosterOrder(null, 'name')).map(f => f.id), [a.id, ...[b.id, c.id].sort()])
+})
+
+test('#3301 分頁依或分組依已經照活躍度分時，排序依的「狀態」反灰並說明用在哪', () => {
+  assert.equal(sortByUsedBy({ tabDim: 'status', groupDim: 'device' }), '分頁依')
+  assert.equal(sortByUsedBy({ tabDim: 'device', groupDim: 'status' }), '分組依')
+  assert.equal(sortByUsedBy({ tabDim: 'device', groupDim: 'engine' }), '')
+  assert.deepEqual(sortByChoices('分組依').map(o => [o.value, o.disabled, o.title]), [['recent', false, ''], ['name', false, ''], ['status', true, '已用在分組依']])
+  const seg = (values, skin, layout) => {
+    const m = mountComponent(AsnLookPanel, { items: lookItems(capsDesktop, LOOK_CUSTOM.desktop), skin, layout, values: { skin, groupOrder: [], groupPicked: true, ...values } })
+    try {
+      const b = m.find('.asn-segmented[aria-label="排序依"] .asn-seg[data-value="status"]')
+      return [b.hasAttribute('disabled'), b.getAttribute('title') ?? '']
+    } finally { m.unmount() }
+  }
+  assert.deepEqual(seg({ tabDim: 'status', groupDim: 'device' }, 'aero', 'split'), [true, '已用在分頁依'])
+  assert.deepEqual(seg({ tabDim: 'device', groupDim: 'status' }, 'aero', 'split'), [true, '已用在分組依'])
+  assert.deepEqual(seg({ tabDim: 'device', groupDim: 'engine' }, 'aero', 'split'), [false, ''])
+  assert.deepEqual(seg({ tabDim: 'status', groupDim: 'device' }, 'line', 'split'), [false, ''], 'LINE 沒有分頁，分頁依藏起來就不算')
+  assert.deepEqual(seg({ tabDim: 'status', groupDim: 'device' }, 'aero', 'stack'), [false, ''], '窄版沒有分頁，分頁依不算')
+  assert.deepEqual(seg({ tabDim: 'device', groupDim: 'status' }, 'aero', 'stack'), [true, '已用在分組依'])
+})
+
+test('#3301 設定首頁外觀那一列的摘要列出排序依，名單頁把 dims.sortBy 傳進摘要', () => {
+  const st = { skin: 'aero', frame: 'custom', mode: 'merged', dpMode: 'right', toolbar: 'bottom', bubble: 'color', tabDim: 'engine', groupDim: 'status' }
+  assert.match(catSummary('look', st), /分組依活躍度、排序依最後對話$/)
+  assert.match(catSummary('look', { ...st, sortBy: 'name' }), /排序依名字$/)
+  assert.match(catSummary('look', { ...st, sortBy: 'xx' }, { narrow: true }), /排序依最後對話$/)
+  assert.match(read('../../ui/pages/list/use-devices-voice.mjs'), /sortBy: dims\.sortBy/)
 })
