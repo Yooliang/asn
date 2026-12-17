@@ -40,6 +40,25 @@ fn login_tail(plan: LoginPlan, opened: bool) -> &'static str {
     }
 }
 
+fn login_after_install(
+    open_login_after: bool,
+    has_login_argv: bool,
+    was_installed: bool,
+    binary_found: bool,
+    login_of: impl FnOnce() -> &'static str,
+    open: impl FnOnce() -> bool,
+) -> (bool, bool, &'static str) {
+    let login = if open_login_after && was_installed && has_login_argv {
+        login_of()
+    } else {
+        "unknown"
+    };
+    let plan = login_plan(open_login_after, has_login_argv, was_installed, login, binary_found);
+    let opened = plan == LoginPlan::Open && open();
+    let login_manual = !opened && matches!(plan, LoginPlan::Manual | LoginPlan::Open);
+    (opened, login_manual, login_tail(plan, opened))
+}
+
 pub fn install_tool(tool_id: &str, open_login_after: bool) -> InstallResult {
     let Some(def) = tool(tool_id) else {
         return InstallResult {
@@ -62,19 +81,19 @@ pub fn install_tool(tool_id: &str, open_login_after: bool) -> InstallResult {
         }
     };
     let binary_found = binary_on_path(&def.binary);
-    let login = if open_login_after && was_installed && !def.login_argv.is_empty() {
-        super::status::login_for(&def.id, false).0
-    } else {
-        "unknown"
-    };
-    let plan = login_plan(open_login_after, !def.login_argv.is_empty(), was_installed, login, binary_found);
-    let opened = plan == LoginPlan::Open && open_login_terminal(def).is_ok();
-    let tail = login_tail(plan, opened);
+    let (opened, login_manual, tail) = login_after_install(
+        open_login_after,
+        !def.login_argv.is_empty(),
+        was_installed,
+        binary_found,
+        || super::status::login_for(&def.id, false).0,
+        || open_login_terminal(def).is_ok(),
+    );
     InstallResult {
         ok: true,
         message: format!("{msg}{tail}"),
         opened_login: opened,
-        login_manual: !opened && matches!(plan, LoginPlan::Manual | LoginPlan::Open),
+        login_manual,
     }
 }
 
@@ -184,6 +203,44 @@ mod tests {
         assert_eq!(login_tail(LoginPlan::SkipLoggedIn, false), "", "已登入不開，也不要叫人手動登入");
         assert_eq!(login_tail(LoginPlan::Open, false), "請手動開啟終端機執行登入指令。", "開終端機失敗仍要叫人手動登入");
         assert_eq!(login_tail(LoginPlan::None, false), "");
+    }
+
+    #[test]
+    fn 更新時真的去查登入狀態_已登入就不開也不叫人手動_2100() {
+        use std::cell::Cell;
+        let asked = Cell::new(0);
+        let opened_terminal = Cell::new(0);
+        let (opened, login_manual, tail) = login_after_install(
+            true,
+            true,
+            true,
+            true,
+            || {
+                asked.set(asked.get() + 1);
+                "in"
+            },
+            || {
+                opened_terminal.set(opened_terminal.get() + 1);
+                true
+            },
+        );
+        assert_eq!(asked.get(), 1, "更新成功要真的去查登入狀態，不查就永遠當查不到、永遠開終端機");
+        assert_eq!(opened_terminal.get(), 0, "已登入不開登入終端機");
+        assert!(!opened);
+        assert!(!login_manual, "已登入不叫人手動登入");
+        assert_eq!(tail, "");
+    }
+
+    #[test]
+    fn 該開但開終端機失敗_結果叫人手動登入_2100() {
+        let (opened, login_manual, tail) = login_after_install(true, true, true, true, || "out", || false);
+        assert!(!opened);
+        assert!(login_manual, "開終端機失敗時 login_manual 要是 true，畫面才會叫人自己登入");
+        assert_eq!(tail, "請手動開啟終端機執行登入指令。");
+        let (opened, login_manual, tail) = login_after_install(true, true, false, true, || "in", || true);
+        assert!(opened, "新安裝照舊開登入終端機");
+        assert!(!login_manual);
+        assert_eq!(tail, "已開啟終端機供您登入。");
     }
 
     #[test]
