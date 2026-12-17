@@ -108,25 +108,17 @@ export const BAR_MEMBERS = {
   claude: [{ id: 'P', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }],
   offline: [{ id: 'P', agents: [{ name: 'demo', status: 'idle', online: false, cwd_label: 'demo' }] }],
   acp: [{ id: 'P', agents: [{ name: 'demo', status: 'idle', engine: 'gemini', cwd_label: 'demo' }] }],
-  // #539 之三：外掛回報「背景工作 3 件」（名單上的 detail）
   tasks: [{ id: 'P', agents: [{ name: 'demo', status: 'busy', cwd_label: 'demo', detail: '背景工作 3 件' }] }],
 }
-// 工作項目列表的假查詢結果（本機 tasks_query）：3 件只列 2 件，畫面要補「還有 1 件沒列出」
 export const TASKS_SAMPLE = { ok: true, known: true, count: 3, items: [{ id: 'b1', description: '建置', kind: 'shell' }, { id: 'b2', description: '跑測試', kind: '' }] }
-// [data-slot, 名稱, 反灰]
 export const BAR_PROBES = {
-  claude: { bar: [['call', '通話', false], ['window', '後台隱藏', false], ['model', '切換模型', false], ['subs', '子代理', false], ['tasks', '工作項目', true], ['manage', '管理', false]], badge: '' },
-  // #539 收尾：離線時第 2 格是「喚醒」、可按、換喚醒圖示；點了開喚醒對話框；「管理」裡不再有喚醒
+  claude: { bar: [['call', '通話', false], ['window', '終端', true], ['model', '切換模型', false], ['subs', '子代理', false], ['tasks', '工作項目', true], ['manage', '管理', false]], badge: '' },
   offline: { bar: [['call', '通話', true], ['window', '喚醒', false], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], wake: true },
   acp: { bar: [['call', '通話', false], ['window', 'ACP 模式', true], ['model', '切換模型', false], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]] },
-  // 對照（#2871）：自己電腦上的 Claude 視窗，「管理」選單照樣是可按的詳情、改名、關閉視窗、換班接手（沒變）
-  claudeMenu: { bar: [['call', '通話', false], ['window', '後台隱藏', false], ['model', '切換模型', false], ['subs', '子代理', false], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { on: ['詳情', '改名', '關閉視窗', '換班接手'] } },
-  // 邀請建的雲端代理（#2871）：沒有電腦上的視窗，第 2 格不是「喚醒」而是反灰的「前台／後台」，視窗類的按鈕（切換模型、子代理、工作項目）全灰；通話只有在線可按；
-  // 「管理」仍可按（裡面留著封存），選單最上面說「雲端代理，沒有視窗可管」，詳情、改名、關閉視窗等全部反灰（原本詳情是可按的、說明寫「這台電腦沒開放遠端管理」）
-  cloud: { bar: [['call', '通話', false], ['window', '前台／後台', true], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { note: '雲端代理，沒有視窗可管', off: ['詳情', '改名', '關閉視窗', '換班接手', '重開', '移除'] } },
-  cloudOffline: { bar: [['call', '通話', true], ['window', '前台／後台', true], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { note: '雲端代理，沒有視窗可管', off: ['詳情', '改名', '關閉視窗', '換班接手', '重開', '移除'] } },
-  // 有背景工作：工作項目可按、徽章 3；按下去列出 2 件＋「還有 1 件」；header 不再有「背景工作 N 件」
-  tasks: { bar: [['call', '通話', false], ['window', '後台隱藏', false], ['model', '切換模型', false], ['subs', '子代理', false], ['tasks', '工作項目', false], ['manage', '管理', false]], badge: '3', taskItems: ['建置', '跑測試', '還有 1 件沒列出'], header: 'demo' },
+  claudeMenu: { bar: [['call', '通話', false], ['window', '終端', true], ['model', '切換模型', false], ['subs', '子代理', false], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { on: ['詳情', '改名', '關閉視窗', '換班接手'] } },
+  cloud: { bar: [['call', '通話', false], ['window', '終端', true], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { note: '雲端代理，沒有視窗可管', off: ['詳情', '改名', '關閉視窗', '換班接手', '重開', '移除'] } },
+  cloudOffline: { bar: [['call', '通話', true], ['window', '終端', true], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { note: '雲端代理，沒有視窗可管', off: ['詳情', '改名', '關閉視窗', '換班接手', '重開', '移除'] } },
+  tasks: { bar: [['call', '通話', false], ['window', '終端', true], ['model', '切換模型', false], ['subs', '子代理', false], ['tasks', '工作項目', false], ['manage', '管理', false]], badge: '3', taskItems: ['建置', '跑測試', '還有 1 件沒列出'], header: 'demo' },
 }
 
 export const UNREAD_MEMBERS = [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }, { name: '小工', status: 'idle', cwd_label: 'work' }] }]

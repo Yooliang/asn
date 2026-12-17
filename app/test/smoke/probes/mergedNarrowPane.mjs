@@ -53,7 +53,7 @@ const termSource = () => `(async () => {
   const more = await wait(() => vis('.mbar-more .mbtn')[0]);
   if (!more) return { ok: false, why: '聊天標頭沒有「…」' };
   more.click();
-  const entry = await wait(() => vis('button').find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));
+  const entry = await wait(() => vis('button').find(b => b.getAttribute('aria-disabled') !== 'true' && (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));
   if (!entry) return { ok: false, why: '「…」裡沒有「終端」' };
   entry.click();
   if (!await wait(() => document.querySelector('.chatpane-main .term-view-screen'))) return { ok: false, why: '終端開不起來' };

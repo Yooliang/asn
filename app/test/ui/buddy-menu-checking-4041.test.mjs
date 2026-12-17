@@ -20,7 +20,6 @@ globalThis.Vue = Vue
 let held = null
 const answers = {
   startup_info: () => ({ node: 'self', version: 'test' }),
-  partner_console_query: () => ({ can_toggle: true, visible: false }),
   model_switch_query: () => ({ ok: true, canSwitch: true, idle: true, model: null, pid: 7, sessionId: 's-1' }),
 }
 globalThis.__TAURI__ = { core: { invoke: async (cmd, args) => {
@@ -37,10 +36,10 @@ const row = id => withActivity(roster.value.map(f => ({ ...f, node: info.node })
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)) }
 const open = async id => { await menu.openBuddyMenu(row(id), { clientX: 1, clientY: 1 }); await settle() }
 
-test('#4041 名單右鍵：查完就照結果啟用「切換模型」和「背景／前台切換」，不停在「檢查中…」', async () => {
+test('#4041 名單右鍵：查完就照結果啟用「切換模型」，不停在「檢查中…」', async () => {
   await open('p-甲')
   assert.equal(menu.buddyModel.state, 'ready')
-  assert.equal(menu.buddySlots.value.window.ok, true, menu.buddySlots.value.window.reason)
+  assert.deepEqual(Object.keys(menu.buddySlots.value), ['model'], '右鍵沒有前台／背景那一列')
   assert.equal(menu.buddySlots.value.model.ok, true, menu.buddySlots.value.model.reason)
   assert.equal(menu.buddySubEnabled.value, true)
   menu.closeBuddyMenu()
@@ -60,16 +59,3 @@ test('#4041 查到之前就換開別人的選單：舊的查詢結果不套到�
   held = null
 })
 
-test('#4041 主控台還沒查到就換開別人的選單：舊的結果不蓋掉新選單的「背景／前台切換」', async () => {
-  let release
-  held = { cmd: 'partner_console_query', id: 'p-甲', promise: new Promise(r => { release = r }) }
-  const late = open('p-甲')
-  await settle()
-  await open('p-乙')
-  assert.equal(menu.buddySlots.value.window.ok, true, menu.buddySlots.value.window.reason)
-  release({ can_toggle: false })
-  await late
-  assert.equal(menu.buddySlots.value.window.ok, true, menu.buddySlots.value.window.reason)
-  menu.closeBuddyMenu()
-  held = null
-})

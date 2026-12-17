@@ -24,7 +24,7 @@ after(() => {
 })
 
 const tick = async m => { for (let i = 0; i < 6; i++) { await new Promise(done => setTimeout(done, 0)); await m.nextTick() } }
-const remote = { ...pendingFriend({ node: 'n2', device: '大機', name: '小乙', profileId: 'claude', mode: 'window', launchDisplay: 'foreground', t0: 1 }), stuck: 'trust', gaveUp: false, firstNotSent: false }
+const remote = { ...pendingFriend({ node: 'n2', device: '大機', name: '小乙', profileId: 'claude', mode: 'window', t0: 1 }), stuck: 'trust', gaveUp: false, firstNotSent: false }
 const hub = { readyFor: async () => {}, subscribe: () => () => {} }
 const apis = () => ({ remoteViewApi: { available: async () => true, start: async () => ({ id: 'v1', expires_s: 600 }), pause: async () => {}, stop: async () => {} }, remoteInputApi: { start: async () => ({ id: 'i1', expires_s: 120 }), send: async () => {}, pause: async () => {}, stop: async () => {} } })
 

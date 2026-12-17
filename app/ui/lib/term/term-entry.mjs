@@ -1,9 +1,5 @@
 import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
 
-// 聊天頁的終端入口（#900／#901／#902）：只有在共用終端服務裡的夥伴才有「終端」按鈕（放在上面那排大按鈕的第 2 格），
-// 更新前開的舊夥伴照舊是前台顯示／後台隱藏，下面常駐一行小字請本人重新開一次。打開終端時占滿訊息區，關掉回到原本的捲動位置。
-// 「在不在服務裡」由電腦端回答（term_view_available，只回是或否）；查不到（null）時當作不在，但不顯示那行小字。
-
 export const TERM_LABEL = '終端'
 export const TERM_TIP = '在 ASN 裡看這位夥伴的終端（再按一次回到訊息）'
 export const TERM_BACK_TIP = '回到訊息'
@@ -26,18 +22,9 @@ export function termButtonView(shown, customLabel = '') {
   return { ...TERM_BTN_TERM }
 }
 export const TERM_REOPEN_NOTE = '重新開一次這位夥伴，就能在 ASN 裡看終端'
-/** 暫時接不回（背景重試中）：不叫人重開 */
 export const TERM_WAITING_NOTE = '正在重新連上終端，稍候會自己恢復'
-/** 詳情「終端」那一列的字（和上排第 2 格同一份狀態：已接上／暫時接不回／確定不在） */
 export const TERM_STATE_TEXT = { ok: '已接上', waiting: TERM_WAITING_NOTE, gone: '沒有接上，' + TERM_REOPEN_NOTE }
 
-/**
- * 終端入口要怎麼呈現。base：電腦版、本機、不是內建通道、不是離線（能問的夥伴）；
- * state：'ok'（已登記）／'waiting'（暫時接不回）／'gone'（確定不在）／null（查不到）；舊版只回 true／false 也認。
- * 回 { term：上面第 2 格放「終端」,
- *      waiting：暫時接不回——第 2 格反灰、說明寫正在重新連上,
- *      note：確定不在時，附在第 2 格（前台／後台鈕）說明裡的那句，不再常駐在按鈕下方 }
- */
 export function termEntry(base, state) {
   const ok = base === true
   const st = state === true ? 'ok' : state === false ? 'gone' : state

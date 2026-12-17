@@ -115,7 +115,7 @@ test('#3185 pi 的呼叫走 desktopOnly.piLocal；手機拿到的是空的、不
   const read = f => fs.readFileSync(path.join(root, 'ui', 'pages', f), 'utf8')
   for (const f of ['list/list.js', 'list/partner-dialog.mjs', 'onboard/onboard.js']) assert.match(read(f), /piLocalApi\.pi(Setup\w+|Models|Providers)\(/, f)
   assert.match(read('list/list.html'), /\? piLocalApi\?\.piModels :/)
-  assert.match(read('list/ops-transport.mjs'), /piLocal: piLocalApi, deskAsk: deskAskApi, partnerConsole: partnerConsoleApi, taskManager: taskManagerApi, accountSwitch: accountSwitchApi, chatBar: chatBarApi \} = picked\.desktopOnly \?\? \{\}/)
+  assert.match(read('list/ops-transport.mjs'), /piLocal: piLocalApi, deskAsk: deskAskApi, taskManager: taskManagerApi, accountSwitch: accountSwitchApi, chatBar: chatBarApi \} = picked\.desktopOnly \?\? \{\}/)
   assert.match(read('onboard/onboard.js'), /transportsFor\(caps\)\.desktopOnly \?\? \{\}/)
   assert.deepEqual(DESKTOP_ONLY_METHODS.piLocal, ['piSetupStatus', 'piSetupInstall', 'piSetupRemove', 'piModels', 'piProviders'])
   assert.equal(transportsFor(capsAndroid).desktopOnly, null)
@@ -127,20 +127,18 @@ test('#3185 桌面提問走 desktopOnly.deskAsk；手機拿到的是空的、不
   assert.match(read('list/use-desk-ask.mjs'), /import \{ deskAskApi, opDialogApi \} from '\.\/ops-transport\.mjs'/)
   assert.match(read('chat/chat.js'), /offer: deskAskApi\?\.partnerAskOffer \?\? \(async \(\) => null\), choose: deskAskApi\?\.partnerAskChoose \?\? \(async \(\) => null\)/)
   assert.match(read('chat/chat.js'), /deskAsk: deskAskApi, chatBar: chatBarApi \} = transportsFor\(caps\)\.desktopOnly \?\? \{\}/)
-  assert.match(read('list/ops-transport.mjs'), /deskAsk: deskAskApi, partnerConsole: partnerConsoleApi, taskManager: taskManagerApi, accountSwitch: accountSwitchApi, chatBar: chatBarApi \} = picked\.desktopOnly \?\? \{\}/)
+  assert.match(read('list/ops-transport.mjs'), /deskAsk: deskAskApi, taskManager: taskManagerApi, accountSwitch: accountSwitchApi, chatBar: chatBarApi \} = picked\.desktopOnly \?\? \{\}/)
   assert.deepEqual(DESKTOP_ONLY_METHODS.deskAsk, ['partnerAskOffer', 'partnerAskChoose'])
   assert.equal(transportsFor(capsAndroid).desktopOnly, null)
 })
 
-test('#3185 夥伴主控台與提醒走 desktopOnly；手機拿到的是空的、不丟錯', () => {
+test('#3185 夥伴提醒走 desktopOnly；手機拿到的是空的、不丟錯', () => {
   const src = fs.readFileSync(path.join(root, 'ui', 'pages', 'list', 'buddy-menu.mjs'), 'utf8')
-  assert.match(src, /import \{[^}]*\bpartnerConsoleApi\b[^}]*\bpartnerNoticeApi\b[^}]*\} from '\.\/ops-transport\.mjs'/)
-  assert.equal((src.match(/partnerConsoleApi\?\.partnerConsole(Query|Set)\(/g) ?? []).length, 3)
+  assert.match(src, /import \{[^}]*\bpartnerNoticeApi\b[^}]*\} from '\.\/ops-transport\.mjs'/)
   assert.match(src, /partnerNoticeApi\?\.partnerNoticesActive\(\)/)
-  assert.match(src, /partnerNoticeApi\?\.partnerNotices\(\)/)
   assert.match(src, /authStatus: \(\) => authApi\.status\(\)/)
   assert.doesNotMatch(src, /transport\.(partnerConsole\w+|partnerNotices\w*|authStatus)\b/)
-  assert.deepEqual(DESKTOP_ONLY_METHODS.partnerConsole, ['partnerConsoleQuery', 'partnerConsoleSet'])
+  assert.equal(DESKTOP_ONLY_METHODS.partnerConsole, undefined)
   assert.ok(DESKTOP_ONLY_METHODS.partnerNotice.includes('partnerNoticesActive'))
   assert.equal(transportsFor(capsAndroid).desktopOnly, null)
 })
@@ -182,18 +180,18 @@ test('#3185 PR-D1 聊天窗上方功能列改拿 chatBar 窄介面：電腦指�
   assert.match(readUi('list/list.html'), /:agent-api="chatBarApi"/)
   assert.match(readUi('list/list.js'), /import \{ chatBarApi, opDialogApi, piLocalApi \} from '\.\/ops-transport\.mjs'/)
   assert.doesNotMatch(readUi('chat/chat.js'), /import \{[^}]*\btransport\b[^}]*\} from '[^']*core\/tauri\.mjs'/)
-  const want = ['partnerConsoleQuery', 'partnerConsoleSet', 'subagentsQuery', 'tasksQuery', 'modelSwitchQuery', 'modelSwitchRun', 'partnerRepo', 'partnerUsageSince', 'partnerOp', 'partnerOps', 'partnerArchive', 'authStatus', 'launchers', 'agentModels', 'piModels', 'selfWindowRegister', 'selfWindowDefault']
+  const want = ['subagentsQuery', 'tasksQuery', 'modelSwitchQuery', 'modelSwitchRun', 'partnerRepo', 'partnerUsageSince', 'partnerOp', 'partnerOps', 'partnerArchive', 'authStatus', 'launchers', 'agentModels', 'piModels', 'selfWindowRegister', 'selfWindowDefault']
   assert.deepEqual(DESKTOP_ONLY_METHODS.chatBar, want)
   assert.equal(transportsFor(capsDesktop).desktopOnly.chatBar, DEFAULT_IMPLS.desktop.relay)
   const { chatBar } = transportsFor(capsAndroid).desktopOnly ?? {}
   assert.equal(chatBar, undefined)
   const f = { id: 'H/a', partnerId: 'p_00000000000000000004', node: 'H', agent: 'a', nick: 'a', status: 'idle', engine: 'claude' }
-  const ctx = { selfNode: 'H', api: Boolean(chatBar), callable: true, console: { state: 'toggle', visible: true }, subagents: Boolean(chatBar?.subagentsQuery), tasks: Boolean(chatBar?.tasksQuery), ops: { loaded: true, signedIn: true, machines: {} }, manageCount: 0 }
+  const ctx = { selfNode: 'H', api: Boolean(chatBar), callable: true, subagents: Boolean(chatBar?.subagentsQuery), tasks: Boolean(chatBar?.tasksQuery), ops: { loaded: true, signedIn: true, machines: {} }, manageCount: 0 }
   const slots = Object.fromEntries(barSlots(f, ctx).map(s => [s.key, s]))
   assert.equal(slots.model.ok, false)
   assert.equal(slots.model.reason, '這個畫面不能切換模型')
   assert.equal(slots.window.ok, false)
-  assert.equal(slots.window.reason, '這個畫面不能切換視窗')
+  assert.equal(slots.window.reason, '這位夥伴沒有可看的終端')
   assert.equal(slots.subs.reason, '這個畫面不能查看')
   const withApi = Object.fromEntries(barSlots(f, { ...ctx, api: true, subagents: true, tasks: true }).map(s => [s.key, s]))
   assert.equal(withApi.model.ok, true)

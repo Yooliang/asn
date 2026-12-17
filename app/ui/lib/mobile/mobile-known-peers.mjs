@@ -1,4 +1,4 @@
-import { confirmWithToken, scanFingerprint } from './mobile-confirm.mjs'
+import { confirmWithToken } from './mobile-confirm.mjs'
 import { invoke as tauriInvoke, makeDeskKnownPeerApi, makeKnownPeerApi, store as tauriStore } from '../core/tauri.mjs'
 import { KNOWN_PEER_FAILED_TEXT, knownPeerErrorText } from '../notice/plain-errors.mjs'
 import { ONBOARD_STORE } from '../onboard/onboard.mjs'
@@ -31,12 +31,6 @@ export const TEXT = {
   blockedTag: KNOWN_TEXT.blockedTag,
   stripTitle: '這台還沒確認指紋',
   stripButton: '確認指紋',
-  methodBody: '按「用相機掃」之後，那台電腦會自動跳出一個 QR Code，再用相機掃它；也可以改成用選的。',
-  scanButton: '用相機掃電腦上的 QR Code',
-  scanFallback: '沒辦法掃，改用選的',
-  scanMismatch: '掃到的指紋和這支手機記住的不一樣，可能被換過，已經擋下。請到設定 → 設備，開那台的「詳情」按「重新認這台」，再重新連線。',
-  scanBad: '這不是 ASN 的指紋 QR Code，請掃那台電腦跳出來的那個。',
-  scanNoCamera: '沒辦法用相機，改用選的。',
   sheetTitle: name => `確認「${name}」的指紋`,
   sheetBody: '請看那台電腦的設定頁，選出和那裡顯示的「這台電腦的指紋」完全一樣的那一組。',
   noneOption: '都不一樣',
@@ -128,7 +122,7 @@ export function makeDeskPeerVerify(invoke = tauriInvoke) {
   })
 }
 
-export function makeKnownPeers({ confirm = challenge => confirmWithToken(challenge), scan = challenge => scanFingerprint(challenge), invoke = tauriInvoke, pendingStore = null } = {}) {
+export function makeKnownPeers({ confirm = challenge => confirmWithToken(challenge), invoke = tauriInvoke, pendingStore = null } = {}) {
   const api = makeKnownPeerApi(invoke)
   const gate = async (action, node) => {
     const challenge = await api.token(action, node)
@@ -170,38 +164,9 @@ export function makeKnownPeers({ confirm = challenge => confirmWithToken(challen
       await api.forget(node, challenge)
       return 'done'
     },
-    /**
-     * 掃電腦設定頁上的 QR code 核對指紋。只收節點；掃到的字不會到這裡（外殼存給 Rust，Rust 判斷）。
-     * 回 'done'（一樣，已記住）｜'cancel'（取消，什麼都沒做）｜'no_camera'（相機權限被拒或沒有相機：改用選的）｜
-     * 'mismatch'（掃到的不一樣，已擋下）｜'bad_qr'（不是 ASN 的指紋 QR code）｜'blocked'／'locked'（這台被擋住或鎖住，不開相機）｜'not_ready'（還沒記住這台、憑證不對或過期）
-     */
-    scan: async node => {
-      if (!node) return 'cancel'
-      let challenge
-      try { challenge = await api.token('scan', node) } catch (e) {
-        const m = String(e?.message ?? e)
-        if (m === 'blocked' || m === 'locked' || m === 'not_ready') return m
-        throw e
-      }
-      if (typeof challenge !== 'string' || !challenge) throw new Error('no_token')
-      const st = await scan(challenge)
-      if (st === 'no_lock') throw new Error(NO_LOCK_TEXT)
-      if (st === 'denied' || st === 'no_camera') return 'no_camera'
-      if (st === 'bad_qr') return 'bad_qr'
-      if (st !== 'ok') return 'cancel'
-      const out = await api.scanConfirm(node, challenge)
-      if (out === 'ok') return 'done'
-      if (out === 'mismatch' || out === 'bad_qr' || out === 'blocked' || out === 'locked') return out
-      if (out === 'not_verified') return 'not_ready'
-      throw new Error('unexpected')
-    },
-    /**
-     * 替某台設備改名（名字存在後台、所有設備都顯示；包含這支手機自己）。不影響信任，所以不用本人確認；規則與送出都在 Rust（帳號簽章）。
-     * 成功回 { ok, name, changed }，失敗丟 Rust 的中文說明（名字不合規則、登入過期、找不到、改太頻繁…）。沒有節點回 null
-     */
     rename: async (node, name) => {
       if (!node) return null
-      const r = await renameDeviceFromPage(invoke, pendingStore ?? tauriStore(ONBOARD_STORE), { node, name, phone: true })   // 改名成功順手清掉首次引導存的待送名字（#1839）
+      const r = await renameDeviceFromPage(invoke, pendingStore ?? tauriStore(ONBOARD_STORE), { node, name, phone: true })
       return r && r.ok === true ? { ok: true, name: typeof r.name === 'string' ? r.name : '', changed: r.changed === true, ...(r.self_renamed === true ? { selfRenamed: true, windowName: String(r.window_name ?? '') } : {}), ...(typeof r.window_rename_failed === 'string' && r.window_rename_failed ? { windowRenameFailed: r.window_rename_failed } : {}) } : null
     },
   }

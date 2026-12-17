@@ -64,7 +64,7 @@ export default {
   ],
   'site_official/public/i/index.html': [
     { op: 'notMatch', pat: /<script(?![^>]*\ssrc=)/, why: '邀請頁：只有同源腳本、不被索引；有「打開 ASN」、複製邀請碼、下載連結與一次性 24 小時說明', from: 'groups-invite-site.test.mjs:29', msg: '不能有行內程式', lf: true },
-    { op: 'match', pat: /<script src="\/i\/i\.js">/, why: '邀請頁：只有同源腳本、不被索引；有「打開 ASN」、複製邀請碼、下載連結與一次性 24 小時說明', from: 'groups-invite-site.test.mjs:29', lf: true },
+    { op: 'match', pat: /<script type="module" src="\/i\/i\.js">/, why: '邀請頁：只有同源腳本、不被索引；有「打開 ASN」、複製邀請碼、下載連結與一次性 24 小時說明', from: 'groups-invite-site.test.mjs:29', lf: true },
     { op: 'match', pat: /name="robots" content="noindex"/, why: '邀請頁：只有同源腳本、不被索引；有「打開 ASN」、複製邀請碼、下載連結與一次性 24 小時說明', from: 'groups-invite-site.test.mjs:30', lf: true },
     { op: 'match', pat: /name="referrer" content="no-referrer"/, why: '邀請頁：只有同源腳本、不被索引；有「打開 ASN」、複製邀請碼、下載連結與一次性 24 小時說明', from: 'groups-invite-site.test.mjs:30', lf: true },
     { op: 'notMatch', pat: /https?:\/\/(?!asnmessenger\.web\.app)/, why: '邀請頁：只有同源腳本、不被索引；有「打開 ASN」、複製邀請碼、下載連結與一次性 24 小時說明', from: 'groups-invite-site.test.mjs:32', msg: '不引用外部資源', lf: true },

@@ -5,7 +5,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { root } from '../build/lib/root.mjs'
 import { AVATAR_STYLES } from '../app/ui/lib/avatar/avatar-styles.mjs'
-import { RELAY_URL } from '../site_official/public/link/config.mjs'
+import { RELAY_URL } from '../shared/backend-config.mjs'
 import { relayUrlSource } from '../build/lib/relay-url.mjs'
 import { VENDOR_FILES } from '../build/lib/vendor-files.mjs'
 const { buildSync } = createRequire(path.join(root, 'package.json'))('esbuild')

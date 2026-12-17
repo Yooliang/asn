@@ -1,0 +1,106 @@
+name: ASN Linux 電腦版實跑檢查
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/asn-linux-desktop-check.yml'
+      - 'build/linux-desktop-check.mjs'
+      - 'build/wezterm-pins.json'
+      - 'app/src-tauri/build.rs'
+      - 'app/src-tauri/Cargo.toml'
+      - 'app/src-tauri/Cargo.lock'
+      - 'app/src-tauri/src/launch/**'
+      - 'app/src-tauri/src/bridge/mod.rs'
+      - 'app/ui/lib/settings/settings-panel.mjs'
+      - 'app/ui/lib/term/term-server-setting.mjs'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: '要檢查哪一版的 ASN（分支、標籤或提交；空白＝這次執行的版本）'
+        required: false
+        default: ''
+        type: string
+      shots_only:
+        description: '只截設定頁的圖（舊版拿來做改前對照）'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: asn-linux-desktop-check-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  desktop-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: 取得要檢查的那一版
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          path: product
+          persist-credentials: false
+
+      - name: 安裝系統依賴與虛擬螢幕
+        timeout-minutes: 20
+        run: |
+          mapfile -t pkgs < <(grep -vE '^\s*(#|$)' ci/apt-build-packages.txt)
+          bash ci/apt-install.sh "${pkgs[@]}" webkit2gtk-driver fonts-noto-cjk
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: product/app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: product/app/src-tauri -> target
+          key: linux-desktop-check
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: 安裝 tauri-driver
+        run: cargo install tauri-driver --version 2.2.0 --locked
+
+      - name: 建置 ASN（除錯版，不打包、不簽章）
+        working-directory: product/app
+        run: |
+          npm ci
+          node ../release/prep.mjs
+          cargo build --locked --manifest-path src-tauri/Cargo.toml --bin asn --features tauri/custom-protocol
+
+      - name: 在虛擬螢幕上開夥伴、關掉、接回
+        timeout-minutes: 15
+        env:
+          ASN_APP: ${{ github.workspace }}/product/app/src-tauri/target/debug/asn
+          ASN_CHECK_OUT: ${{ runner.temp }}/linux-desktop-check
+          ASN_SHOTS_ONLY: ${{ inputs.shots_only }}
+        run: |
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1280x1024x24' node build/linux-desktop-check.mjs
+
+      - name: 上傳程式輸出與截圖
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: asn-linux-desktop-check-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/linux-desktop-check
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
