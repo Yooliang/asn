@@ -52,9 +52,7 @@ export const NATIVE_KINDS = Object.freeze({
   'kotlin-vibrate': { lang: 'kotlin', re: /\.vibrate\s*\(/g },
   'kotlin-permission': { lang: 'kotlin', re: /\brequestPermissions\s*\(|\bActivityResultContracts\.RequestPermission\b/g },
   'kotlin-qr-scan': { lang: 'kotlin', re: /\bclass\s+\w*ScanActivity\b/g },
-  // 手機「允許安裝未知來源」設定頁跳轉（目前沒有呼叫點）
   'kotlin-unknown-source': { lang: 'kotlin', re: /\bACTION_MANAGE_UNKNOWN_APP_SOURCES\b|\bACTION_REQUEST_INSTALL_PACKAGES\b/g },
-  // 電腦的 askpass 密碼／確認視窗（askpass/dialog.rs 開 askpass.html）
   'rust-askpass-window': { lang: 'rust', re: /WebviewUrl::App\([^"]*"pages\/askpass\/askpass\.html/g },
 })
 
