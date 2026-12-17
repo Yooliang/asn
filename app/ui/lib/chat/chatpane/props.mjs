@@ -34,6 +34,8 @@ export const CHATPANE_PROPS = {
     loadOlder: { type: Function, default: null },
     hintNames: { type: Array, default: () => [] },  // 名單上的夥伴（給語音辨識偏向名字用，選填）；通話對象自己一定會帶
     enterSends: { type: Boolean, default: true },  // Enter 直接送出（電腦預設）；手機的軟鍵盤 Enter 是換行，傳送靠按鈕
+    askBox: { type: Object, default: null },
+    askBody: { type: Object, default: null },
     roomCards: { type: Array, default: () => [] },  // 群組：待主持人確認的請求卡片（lib/rooms/groups.mjs 的 confirmCards）；非群組不用
     groupMenu: { type: Boolean, default: false },   // 電腦版：對話上方大按鈕區的「群組」（邀請、輸入邀請碼、加 AI、成員與設定）與一對一「管理」裡的邀請；手機版有自己的「⋯」，不開這個
     skin: { type: String, default: '' },           // 外觀（lib/settings/skin.mjs）：只有 line 才多輸出 LINE 版面要的節點；其他外觀的畫面一個節點都不變

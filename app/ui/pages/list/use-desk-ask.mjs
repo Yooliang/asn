@@ -10,6 +10,8 @@ const { shallowReactive } = Vue
 export function useDeskAsk({ view, ui, friends, pendingRows, selfNode, signedIn, say, hub, open, paneOnly }) {
   const panes = shallowReactive({})
   const setPane = (id, el) => { if (el) panes[id] = el; else delete panes[id] }
+  const paneRefs = new Map()
+  const paneRef = id => paneRefs.get(id) ?? paneRefs.set(id, el => setPane(id, el)).get(id)
   const viewing = () => (view.value === 'chat' ? friends.value.find(f => f.id === ui.active && !f.room) ?? pendingRows.value.find(f => f.id === ui.active) ?? null : null)
   const shownId = () => (paneOnly.value === 'list' ? '' : viewing()?.id ?? '')
   const ask = createDeskAsk({
@@ -18,5 +20,5 @@ export function useDeskAsk({ view, ui, friends, pendingRows, selfNode, signedIn,
     local: { offer: deskAskApi?.partnerAskOffer ?? (async () => null), choose: deskAskApi?.partnerAskChoose ?? (async () => null) }, remote: permAskApi,
   })
   const paneOf = id => panes[id] ?? null
-  return { ...ask, setPane, paneOf }
+  return { ...ask, setPane, paneRef, paneOf }
 }

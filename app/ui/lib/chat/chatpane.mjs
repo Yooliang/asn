@@ -3,6 +3,7 @@
 import { renderMarkdown } from './markdown.mjs'
 import { EMO, emo, fmt, fmtDate, initial, plain } from './text.mjs'
 import { AsnAvatar } from '../avatar/avatar-badge.mjs'
+import { AsnAskBox } from '../../parts/ask-box.mjs'
 import { UI_KIT } from '../core/ui-kit.mjs'
 import { QUOTE_PREFIX } from './reply-quote.mjs'
 import { MENTION_MORE_HINT } from './mention.mjs'
@@ -48,9 +49,9 @@ const STATUS = STATUS_LABEL   // 狀態字來自 partner-status.mjs 的唯一對
 
 export const ChatPane = {
   name: 'ChatPane',
-  components: { ...UI_KIT, UsageBar, Annotator, ActionBar, CallView, ConfirmCards, AsnAvatar, TermView, RemoteView, RemoteInput, AttActions, AttPhoto, OpenWaitPane, TermKeyArea, VoiceScreen, MsgMenu },
+  components: { ...UI_KIT, UsageBar, Annotator, ActionBar, CallView, ConfirmCards, AsnAvatar, AsnAskBox, TermView, RemoteView, RemoteInput, AttActions, AttPhoto, OpenWaitPane, TermKeyArea, VoiceScreen, MsgMenu },
   props: { ...CHATPANE_PROPS, ...PANE_MENU_PROPS },
-  emits: ['send', 'nudge', 'toggle-dp', 'attach', 'call-state', 'group-decide', 'group-menu', 'remote-started', 'remote-ended', 'back', 'op-hold', 'op-release', 'usage-open', 'urls-open', 'bar-record', 'viewed-stop', 'viewer'],
+  emits: ['send', 'nudge', 'toggle-dp', 'attach', 'call-state', 'group-decide', 'group-menu', 'remote-started', 'remote-ended', 'back', 'op-hold', 'op-release', 'usage-open', 'urls-open', 'bar-record', 'viewed-stop', 'ask-open', 'viewer'],
   setup(props, { emit }) {
     const { bar, say, tell, untell, barMsg, fid } = usePaneBar({ props, emit })
     const {
