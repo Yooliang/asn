@@ -38,7 +38,6 @@
    "term-remote-state",
    "term-view-loading",
    "term-view-lost",
-   "term-view-paste",
    "term-wait-cover",
    "term-wait-note",
    "voice-install",

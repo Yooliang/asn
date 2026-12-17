@@ -44,7 +44,6 @@
   "term-view-ask": ["ui/lib/term/term-remote-input.mjs","ui/lib/term/term-remote.mjs","ui/lib/term/term-view.mjs"],
   "term-view-loading": ["ui/lib/term/term-view.mjs"],
   "term-view-lost": ["ui/lib/term/term-remote-input.mjs","ui/lib/term/term-remote.mjs","ui/lib/term/term-view.mjs"],
-  "term-view-paste": ["ui/lib/term/term-view.mjs"],
   "term-wait-cover": ["ui/lib/term/term-remote-input.mjs"],
   "term-wait-note": ["ui/lib/term/term-remote-input.mjs","ui/parts/style-settings.css"],
   "voice-install": ["ui/lib/chat/chatpane/template.mjs"],
