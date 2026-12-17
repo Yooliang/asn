@@ -90,7 +90,7 @@ export function catSummary(key, s = {}, opts) {
     case 'usage':
       return s.usageLine || '本機 Claude 用量估算'
     case 'update':
-      if (mobile) return s.updateText || '這個版本不提供自動檢查'
+      if (mobile || typeof s.updateText === 'string') return s.updateText || '這個版本不提供自動檢查'
       return `自動檢查：${onOff(s.autoCheck)}`
     case 'about':
       return s.version ? `版本 ${s.version}` : '版本'
