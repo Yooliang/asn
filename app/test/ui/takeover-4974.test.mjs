@@ -156,6 +156,6 @@ test('#4974 「更多」裡的接手帶一行「移到 ASN 終端」，失敗框
   assert.equal(TAKEOVER_NOTE, '移到 ASN 終端')
   const chat = fs.readFileSync(new URL('../../ui/lib/chat/actionbar.mjs', import.meta.url), 'utf8')
   assert.match(chat, /key: 'takeover'[^\n]*note: TAKEOVER_NOTE/)
-  assert.equal(chat.split('v-else-if="it.note">{{ it.note }}</small>').length - 1, 2)
+  assert.equal(chat.split('{{ (it.ok === false && it.why) || it.note }}</small>').length - 1, 2)
   assert.ok(!TAKEOVER_TEXT.manual.includes('已經關掉'))
 })
