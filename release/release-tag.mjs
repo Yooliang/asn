@@ -78,7 +78,6 @@ export const nextPatch = v => { const [a, b, c] = v.split('.').map(Number); retu
 
 export const taipeiDate = d => new Date(d.getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10)
 
-// ---- 純函式：各檔的版本讀寫（寫法參考 release/bump.mjs，但不 import 它：它一載入就執行）----
 const JSON_RE = /"version": "([^"]+)"/
 const TOML_RE = /^version = "([^"]+)"/m
 const LOCK_RE = /(\[\[package\]\]\r?\nname = "asn"\r?\nversion = ")([^"\r\n]*)(")/g
