@@ -57,3 +57,22 @@ test('#4582 Shift+F10 與選單鍵也開選單；一般按鍵與內層按鈕的 
   await key(m, row(m), { key: 'ContextMenu' })
   assert.ok(m.find('.msg-menu'), '選單鍵開選單')
 })
+
+test('#4582 選單剛開焦點在選單本身時按方向鍵上，焦點在最後一個可選項目', async t => {
+  const m = pane(t)
+  row(m).focus()
+  await key(m, row(m), { key: 'Enter' })
+  assert.ok(m.find('.msg-menu'), 'Enter 開選單')
+  await new Promise(r => setTimeout(r, 0))
+  const panel = m.find('.msg-menu')
+  await key(m, panel, { key: 'ArrowUp' })
+  assert.equal(m.window.document.activeElement.dataset.key, 'select')
+})
+
+test('#4582 對訊息列內層元素送 Enter 不開選單', async t => {
+  const m = pane(t)
+  const body = row(m).querySelector('.m-body')
+  assert.ok(body, '訊息內文存在')
+  await key(m, body, { key: 'Enter' })
+  assertNoEl(m, '.msg-menu-layer')
+})

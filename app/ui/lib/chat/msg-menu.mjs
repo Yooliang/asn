@@ -111,7 +111,8 @@ export const MsgMenu = {
         if (!items.length || !panelEl.value?.contains(e.target)) return
         e.preventDefault()
         const at = items.indexOf(e.target.closest('.msg-menu-item'))
-        items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus({ preventScroll: true })
+        const next = at < 0 ? (e.key === 'ArrowDown' ? 0 : items.length - 1) : (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
+        items[next].focus({ preventScroll: true })
         return
       }
       if (e.key !== 'Escape') return
