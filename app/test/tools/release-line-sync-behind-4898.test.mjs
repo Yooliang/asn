@@ -58,7 +58,7 @@ function fakeGh(remote, { author = 'bot', forced = 0, isDraft = false, labels = 
     }
     if (args[1] === 'view') return ok(JSON.stringify({ number: 4400, title: gh.title, isDraft, isCrossRepository: false, author: { login: author }, mergeable: 'MERGEABLE', headRefOid: head(), labels, files: COMMIT_PATHS.map(p => ({ path: p })), statusCheckRollup: [{ name: 't', status: 'COMPLETED', conclusion: 'SUCCESS' }] }))
     if (args[1] === 'diff') return ok(read(['diff', '--no-color', `refs/heads/main...refs/heads/${gh.branch}`]))
-    if (args[0] === 'api' && /\/issues\/4400\/events/.test(args.join(' '))) return gh.eventsFail ? { status: 1, stdout: '', stderr: 'HTTP 502' } : ok(gh.forced > 2 ? `2\n${gh.forced - 2}\n` : `${gh.forced}\n`)
+    if (args[0] === 'api' && /\/issues\/4400\/events/.test(args.join(' '))) return gh.eventsFail ? { status: 1, stdout: '', stderr: 'HTTP 502' } : gh.eventsText !== undefined ? ok(gh.eventsText) : ok(gh.forced > 2 ? `2\n${gh.forced - 2}\n` : `${gh.forced}\n`)
     if (args[1] === 'merge') {
       if (at(['merge-base', '--is-ancestor', 'refs/heads/main', head()]).status !== 0) return { status: 1, stdout: '', stderr: 'GraphQL: Head branch is out of date. Review and try the merge again. (mergePullRequest)' }
       gh.state = 'MERGED'
@@ -172,6 +172,22 @@ test('#4898 數不到重做次數就不重做，回「出錯」', () => {
     assert.equal(r.status, 'error', r.text)
     assert.match(r.text, /數 #4400 重做過幾次失敗：HTTP 502/)
     assert.equal(parentOfSync(ctx), before)
+  })
+})
+
+test('#4898 重做次數讀回來不是數字就回「出錯」，不重做、不推、不合', () => {
+  withRepo({}, ctx => {
+    const gh = setup(ctx)
+    const before = parentOfSync(ctx)
+    const headBefore = ctx.git(['ls-remote', 'origin', syncBranchOf('0.3.30')]).trim()
+    mainMovesOn(ctx)
+    gh.eventsText = 'abc\n'
+    const r = once(ctx, gh)
+    assert.equal(r.status, 'error', r.text)
+    assert.match(r.text, /數 #4400 重做過幾次失敗：讀到「abc」/)
+    assert.equal(ctx.git(['ls-remote', 'origin', syncBranchOf('0.3.30')]).trim(), headBefore)
+    assert.equal(parentOfSync(ctx), before)
+    assert.equal(merged(gh), false)
   })
 })
 
