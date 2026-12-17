@@ -494,7 +494,6 @@ fn 視窗腳本_結束時寫標記檔_不給標記就和舊的一樣() {
     assert!(call < write && write < sc.find("程式已結束").unwrap(), "先跑指令、再寫標記、最後才印結束訊息");
     assert_eq!(build_window_script_marked("測試名", "no-such-codex", &args, &[], None), plain);
     assert!(!plain.contains("asn-exit"), "不給標記就不寫");
-    // 暗號只留英數（不能被塞進引號或指令）
     let evil = build_window_script_marked("t", "x", &[], &[], Some((&marker, "a'b; c")));
     assert!(evil.contains("[asn-exit abc ") && !evil.contains("a'b"), "{evil}");
 }
