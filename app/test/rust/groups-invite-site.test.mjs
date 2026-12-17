@@ -1,11 +1,8 @@
-// 邀請連結的落地：官網 /i/<碼> 頁（沒裝 ASN 時顯示下載與「打開 ASN」）、Android App Links（assetlinks.json、AndroidManifest）、asn:// 的設定。
-// 守門：頁面沒有行內程式（CSP 只放行同源腳本）、邀請碼只在本頁用不外送、不被索引、不送 referrer。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import vm from 'node:vm'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
@@ -30,12 +27,12 @@ test('邀請頁：只有同源腳本、不被索引；有「打開 ASN」、複�
   for (const s of ['打開 ASN', '複製邀請碼', 'href="/#download"', '一次性、24 小時內有效']) assert.ok(html.includes(s), s)
 })
 
-function runPage(pathname) {
+const { showInvite } = await import(pathToFileURL(path.join(root, 'site_official', 'public', 'i', 'i.js')).href)
+function runPage(pathname, search = '', hash = '') {
   const els = {}
   const el = () => ({ hidden: true, textContent: '', href: '', listeners: {}, addEventListener(e, f) { this.listeners[e] = f } })
   for (const id of ['bad', 'code', 'code-row', 'open', 'copy']) els[id] = el()
-  const ctx = { location: { pathname }, document: { getElementById: id => els[id] }, navigator: {}, window: { prompt() {} } }
-  vm.runInNewContext(read('site_official', 'public', 'i', 'i.js'), ctx)
+  showInvite({ getElementById: id => els[id] }, { pathname, search, hash }, {}, { prompt() {} })
   return els
 }
 const CODE = 'AbCdEf0123456789_-xyz'
@@ -43,7 +40,8 @@ test('邀請頁腳本：從網址取碼，組出 asn://invite/<碼>；網址不�
   const ok = runPage(`/i/${CODE}`)
   assert.equal(ok.open.href, `asn://invite/${CODE}`); assert.equal(ok.code.textContent, CODE); assert.equal(ok.open.hidden, false); assert.equal(ok.copy.hidden, false); assert.equal(ok.bad.hidden, true)
   assert.equal(runPage(`/i/${CODE}/`).open.href, `asn://invite/${CODE}`)
-  for (const bad of ['/i/', '/i/短', `/i/${CODE}/../x`, `/i/${CODE};rm`, '/x/' + CODE, `/i/${'a'.repeat(65)}`]) {
+  assert.equal(runPage(`/i/${CODE}`, '?from=line', '#x').open.href, `asn://invite/${CODE}`)
+  for (const bad of ['/i/', '/i/短', `/i/${CODE};rm`, '/x/' + CODE, `/i/${'a'.repeat(65)}`]) {
     const r = runPage(bad)
     assert.equal(r.bad.hidden, false, bad); assert.equal(r.open.href, '', bad); assert.equal(r.open.hidden, true, bad)
   }

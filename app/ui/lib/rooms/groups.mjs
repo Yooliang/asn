@@ -10,21 +10,23 @@ import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf }
 export const SEED_DEFAULT = 40
 export const SEED_MAX = 50
 export const GROUP_NAME_MAX = 60
-export const INVITE_BASE = 'https://myasn.app/i/'
 export const INVITE_NOTE = '一次性、24 小時內有效。'
 export const PRIVACY_NOTE = '群組內的人與他們的 AI 都看得到你在群組說的話。'
 export const INVITE_CODE_RE = /^[A-Za-z0-9_-]{16,64}$/
+export const INVITE_HOSTS = ['myasn.app', 'www.myasn.app', 'asnmessenger.web.app']
+export const INVITE_PREFIXES = ['asn://invite/', ...INVITE_HOSTS.map(h => `https://${h}/i/`)]
+export const INVITE_INPUT_HINT = `貼上 ${INVITE_PREFIXES[1]}… 或 ${INVITE_PREFIXES[0]}…`
 
-export const inviteLink = code => `${INVITE_BASE}${code}`
-export const inviteAsnLink = code => `asn://invite/${code}`
+const escapeRe = t => t.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
+const INVITE_LINK_RE = new RegExp(`^(?:${INVITE_PREFIXES.map(escapeRe).join('|')})(${INVITE_CODE_RE.source.slice(1, -1)})(?:[/?#][\\s\\S]*)?$`, 'i')
+const trimInvite = text => String(text ?? '').replace(/^[\s\u0085]+|[\s\u0085]+$/g, '')
 export function parseInviteInput(text) {
-  const t = String(text ?? '').trim()
+  const t = trimInvite(text)
   if (INVITE_CODE_RE.test(t)) return t
-  const m = /^(?:asn:\/\/invite\/|https:\/\/(?:myasn\.app|www\.myasn\.app|asnmessenger\.web\.app)\/i\/)([A-Za-z0-9_-]{16,64})(?:[/?#].*)?$/i.exec(t)
+  const m = INVITE_LINK_RE.exec(t)
   return m ? m[1] : ''
 }
 
-// ---------- 錯誤文字（後台代碼、Rust 的訊息 → 中文，不外洩代碼） ----------
 const ERR = {
   unauthorized: '請先登入，才能使用群組。',
   forbidden: '這個動作只有使用者本人能做。',
@@ -132,12 +134,12 @@ export function inviteBody(target, seed) {
   const f = target?.friend
   return { kind: 'conversation', node: f?.node, agent: f?.agent, seed: clampSeed(seed) }
 }
-// 後台回的邀請 → 畫面要的樣子（連結、碼、備註）
 export function inviteView(res) {
   const code = String(res?.code ?? '')
-  return { id: String(res?.id ?? ''), code, link: res?.link ? String(res.link) : inviteLink(code), note: INVITE_NOTE, expiresAt: Date.parse(res?.expires_at) || 0 }
+  const given = trimInvite(res?.link)
+  const link = code && /^https:\/\//i.test(given) && parseInviteInput(given) === code ? given : ''
+  return { id: String(res?.id ?? ''), code, link, share: link || code, shareWhat: link ? '連結' : '邀請碼', note: INVITE_NOTE, expiresAt: Date.parse(res?.expires_at) || 0 }
 }
-// 邀請預覽（接受前）：只有群組名與邀請人，不顯示成員與內容
 export function previewView(p) {
   const room = p?.kind === 'room'
   return {
