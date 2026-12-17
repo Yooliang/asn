@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
-fn leak(s: String) -> &'static str {
+pub(crate) fn leak(s: String) -> &'static str {
     Box::leak(s.into_boxed_str())
 }
 
@@ -60,7 +60,7 @@ fn _4528_登入與門鈴的網址跟著換_只換主機() {
     assert_eq!(crate::bell::ws_url(&base, "k").unwrap(), format!("wss://{h}/realtime/v1/websocket?apikey=k&vsn=1.0.0"));
 }
 
-fn server(reply: &'static str, seen: Arc<std::sync::Mutex<Vec<String>>>, hits: Arc<AtomicUsize>) -> String {
+pub(crate) fn server(reply: &'static str, seen: Arc<std::sync::Mutex<Vec<String>>>, hits: Arc<AtomicUsize>) -> String {
     use std::io::{Read, Write};
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://127.0.0.1:{}/relay", l.local_addr().unwrap().port());
@@ -77,9 +77,9 @@ fn server(reply: &'static str, seen: Arc<std::sync::Mutex<Vec<String>>>, hits: A
     url
 }
 
-const OK: &str = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 11\r\nconnection: close\r\n\r\n{\"ok\":true}";
-const CF_1027: &str = "HTTP/1.1 429 Too Many Requests\r\ncontent-type: text/plain\r\ncontent-length: 16\r\nconnection: close\r\n\r\nerror code: 1027";
-const BACKEND_429: &str = "HTTP/1.1 429 Too Many Requests\r\ncontent-type: application/json\r\ncontent-length: 24\r\nconnection: close\r\n\r\n{\"error\":\"rate_limited\"}";
+pub(crate) const OK: &str = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 11\r\nconnection: close\r\n\r\n{\"ok\":true}";
+pub(crate) const CF_1027: &str = "HTTP/1.1 429 Too Many Requests\r\ncontent-type: text/plain\r\ncontent-length: 16\r\nconnection: close\r\n\r\nerror code: 1027";
+pub(crate) const BACKEND_429: &str = "HTTP/1.1 429 Too Many Requests\r\ncontent-type: application/json\r\ncontent-length: 24\r\nconnection: close\r\n\r\n{\"error\":\"rate_limited\"}";
 const BAD_GATEWAY: &str = "HTTP/1.1 502 Bad Gateway\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
 const UNAUTH: &str = "HTTP/1.1 401 Unauthorized\r\ncontent-type: application/json\r\ncontent-length: 25\r\nconnection: close\r\n\r\n{\"error\":\"unauthorized\"}";
 
@@ -126,7 +126,7 @@ async fn _4528_入口回_502_空內文_寄信沒帶編號也會自己補一個�
     assert!(!client_id_of(&r.fallback_seen.lock().unwrap()[0]).is_empty());
 }
 
-const CF_520: &str = "HTTP/1.1 520 Unknown\r\ncontent-type: text/plain\r\ncontent-length: 15\r\nconnection: close\r\n\r\nerror code: 520";
+pub(crate) const CF_520: &str = "HTTP/1.1 520 Unknown\r\ncontent-type: text/plain\r\ncontent-length: 15\r\nconnection: close\r\n\r\nerror code: 520";
 
 #[tokio::test]
 async fn _4528_帶_Cloudflare_錯誤碼的_5xx_不能證明後台沒做完_非冪等寫入不重送_下一次才走備援() {
@@ -196,4 +196,38 @@ async fn _4528_走備援時主入口恢復_探測成功就換回() {
     r.entry.probe(&r.relay.client).await;
     assert!(!r.entry.on_fallback());
     assert_eq!(r.primary_hits.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn _4528_call_with_key_帶錯誤碼的_5xx_非冪等寫入不重送_下一次才走備援() {
+    let r = rig(CF_520);
+    let (status, _) = r.relay.call_with_key("k2", "node_rotate", Some(json!({ "x": 1 }))).await.expect("回狀態碼");
+    assert_eq!(status, 520);
+    assert!(r.entry.on_fallback());
+    assert_eq!((r.primary_hits.load(Ordering::SeqCst), r.fallback_hits.load(Ordering::SeqCst)), (1, 0));
+    let (status, _) = r.relay.call_with_key("k2", "node_rotate", Some(json!({ "x": 1 }))).await.expect("下一次直接走備援");
+    assert_eq!(status, 200);
+    let r2 = rig(CF_1027);
+    let (status, _) = r2.relay.call_with_key("k2", "node_rotate", Some(json!({ "x": 1 }))).await.expect("Cloudflare 的 429 沒轉給後台，可以重送");
+    assert_eq!((status, r2.fallback_hits.load(Ordering::SeqCst)), (200, 1));
+}
+
+pub(crate) fn leaked_entry(primary: &str, fallback: &str) -> &'static Entry {
+    Box::leak(Box::new(Entry::between(leak(primary.to_string()), leak(fallback.to_string()))))
+}
+
+#[tokio::test]
+async fn _4528_門鈴連不上主入口就記成走備援_下一輪連到備援的主機() {
+    let fallback = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let fallback_port = fallback.local_addr().unwrap().port();
+    let dead_port = {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        l.local_addr().unwrap().port()
+    };
+    let e = leaked_entry(&format!("http://127.0.0.1:{dead_port}"), &format!("http://127.0.0.1:{fallback_port}"));
+    let bell = tokio::spawn(crate::bell::run_channel_via(e, format!("ws://127.0.0.1:{dead_port}/realtime/v1/websocket?apikey=k"), "t".into(), false, None, std::future::pending(), |_| {}));
+    let got = tokio::time::timeout(Duration::from_secs(6), fallback.accept()).await;
+    bell.abort();
+    assert!(got.is_ok(), "第二輪要連到備援主機");
+    assert!(e.on_fallback());
 }

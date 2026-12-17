@@ -134,6 +134,19 @@ impl Entry {
         format!("{scheme}://{}{tail}", host_of(self.fallback))
     }
 
+    pub fn failed(&self, url: &str, status: Option<u16>, body: &str) {
+        if judge(status, body) == Verdict::EntryBroken && self.is_primary(url) {
+            self.mark_broken(self.primary, "帳號動作");
+        }
+    }
+
+    pub fn ws_failed(&self, url: &str) {
+        let host = host_of(url);
+        if host.strip_suffix(":443").unwrap_or(host).eq_ignore_ascii_case(host_of(self.primary)) {
+            self.mark_broken(self.primary, "門鈴連不上");
+        }
+    }
+
     pub async fn probe(&self, client: &reqwest::Client) {
         let res = client.get(format!("{}?action=whoami", self.primary)).timeout(PROBE_TIMEOUT).send().await;
         let verdict = match res {
@@ -172,22 +185,4 @@ pub fn global() -> &'static Entry {
 
 pub fn current(base: &str) -> String {
     ENTRY.current(base)
-}
-
-pub fn swap_ws(url: &str) -> String {
-    ENTRY.swap_host(url)
-}
-
-pub fn ws_failed(url: &str) {
-    let primary = DEFAULT_URL.strip_prefix("https://").unwrap_or(DEFAULT_URL);
-    let host = url.split_once("://").map_or("", |(_, r)| r.split(['/', '?', '#']).next().unwrap_or(""));
-    if host.strip_suffix(":443").unwrap_or(host).eq_ignore_ascii_case(primary) {
-        ENTRY.mark_broken(DEFAULT_URL, "門鈴連不上");
-    }
-}
-
-pub fn entry_failed(url: &str, status: Option<u16>, body: &str) {
-    if judge(status, body) == Verdict::EntryBroken && is_default_url(url.trim().trim_end_matches('/')) {
-        ENTRY.mark_broken(DEFAULT_URL, "帳號動作");
-    }
 }

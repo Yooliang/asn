@@ -39,8 +39,12 @@ impl From<CallErr> for String {
 }
 
 pub async fn call(client: &reqwest::Client, relay_url: &str, token: &str, action: &str, node_key: Option<&str>, body: Value) -> Result<Value, CallErr> {
+    call_via(crate::relay::entry_global(), client, relay_url, token, action, node_key, body).await
+}
+
+pub(crate) async fn call_via(entry: &crate::relay::Entry, client: &reqwest::Client, relay_url: &str, token: &str, action: &str, node_key: Option<&str>, body: Value) -> Result<Value, CallErr> {
     let net = |t: &str| CallErr { code: String::new(), text: t.to_string() };
-    let relay_url = crate::relay::entry_current(relay_url);
+    let relay_url = entry.current(relay_url);
     let mut rb = client
         .post(format!("{relay_url}?action={action}"))
         .timeout(std::time::Duration::from_secs(30))
@@ -50,12 +54,12 @@ pub async fn call(client: &reqwest::Client, relay_url: &str, token: &str, action
         rb = rb.header("x-relay-key", k);
     }
     let r = rb.send().await.map_err(|_| {
-        crate::relay::entry_failed(&relay_url, None, "");
+        entry.failed(&relay_url, None, "");
         net("連不上後台，請檢查網路")
     })?;
     let status = r.status();
     let text = r.text().await.map_err(|_| net("讀不到後台的回應"))?;
-    crate::relay::entry_failed(&relay_url, Some(status.as_u16()), &text);
+    entry.failed(&relay_url, Some(status.as_u16()), &text);
     let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
     if status.is_success() {
         return Ok(v);
@@ -255,7 +259,11 @@ pub(crate) struct Ctx {
 
 impl Ctx {
     pub(crate) fn auth_base(&self) -> String {
-        auth::auth_base_from(&crate::relay::entry_current(&self.relay_url))
+        self.auth_base_via(crate::relay::entry_global())
+    }
+
+    pub(crate) fn auth_base_via(&self, entry: &crate::relay::Entry) -> String {
+        auth::auth_base_from(&entry.current(&self.relay_url))
     }
 }
 
@@ -641,6 +649,10 @@ mod tests;
 #[path = "account/claude_auth_tests.rs"]
 #[cfg(test)]
 mod claude_auth_tests;
+
+#[path = "account/entry_tests.rs"]
+#[cfg(test)]
+mod entry_tests;
 
 /// 手機要某台電腦「安裝並登入 Claude Code」（#628／174 的 F）：後台只認登入憑證的本人，對別人的設備一律 not_found。
 /// 錯誤字串形如 `setup:asn_outdated`（後台的錯誤代碼），畫面再對應成人話；連不上等沒有代碼的錯誤直接回人話。→ { ok, already, state, mode? }

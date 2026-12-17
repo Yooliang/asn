@@ -234,11 +234,15 @@ fn fail_all(pending: &mut HashMap<u64, (Instant, oneshot::Sender<Result<(), Stri
 /// - out：要送的 broadcast（None＝只收不送）。還沒加入、斷線中，送的一律馬上回失敗，不排隊；
 ///   ack 時等伺服器回條，斷線或超過 [`ACK_WAIT`] 都算失敗。送出端全部丟掉就結束。
 /// - stop 完成就結束。門鈴傳 `pending()`，永不返回
-pub async fn run_channel(url: String, topic: String, ack: bool, mut out: Option<mpsc::Receiver<Outbound>>, stop: impl Future<Output = ()>, mut on_event: impl FnMut(Event)) {
+pub async fn run_channel(url: String, topic: String, ack: bool, out: Option<mpsc::Receiver<Outbound>>, stop: impl Future<Output = ()>, on_event: impl FnMut(Event)) {
+    run_channel_via(crate::relay::entry_global(), url, topic, ack, out, stop, on_event).await
+}
+
+pub async fn run_channel_via(entry: &'static crate::relay::Entry, url: String, topic: String, ack: bool, mut out: Option<mpsc::Receiver<Outbound>>, stop: impl Future<Output = ()>, mut on_event: impl FnMut(Event)) {
     tokio::pin!(stop);
     let mut backoff = 1000u64;
     loop {
-        let target = crate::relay::swap_ws(&url);
+        let target = entry.swap_host(&url);
         let connect = tokio::select! {
             c = tokio_tungstenite::connect_async(target.as_str()) => c,
             _ = &mut stop => return,
@@ -293,7 +297,7 @@ pub async fn run_channel(url: String, topic: String, ack: bool, mut out: Option<
             }
             fail_all(&mut pending, NOT_CONNECTED);
         } else {
-            crate::relay::ws_failed(&url);
+            entry.ws_failed(&url);
         }
         let sleep = tokio::time::sleep(Duration::from_millis(backoff));
         tokio::pin!(sleep);
