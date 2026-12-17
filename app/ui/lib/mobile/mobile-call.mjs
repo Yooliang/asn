@@ -39,7 +39,7 @@ export function canCallPartner(friend) {
 
 const KIND_NOTE = {
   network: '語音辨識連不上網路，通話已結束。',
-  language: '這支手機的語音辨識不支援所選的語言，通話已結束。請在設定 → 語音換一個語言。',
+  language: '這支手機的語音辨識不支援所選的語言，通話已結束。請在設定 → 提醒與聲音換一個語言。',
   other: '語音辨識出了問題，通話已結束。',
   busy: '語音辨識服務忙碌中，通話已結束。',
 }
