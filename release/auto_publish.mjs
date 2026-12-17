@@ -16,6 +16,7 @@ import { isMainScript } from '../build/lib/root.mjs'
 import { spawnSync } from 'node:child_process'
 import { startViaWmi } from './auto_publish_start.mjs'
 import { releasePrRound } from './release_pr_launch.mjs'
+import { backendRound } from './backend_launch.mjs'
 import { autoReleaseRound } from './release_auto.mjs'
 import { releaseOnce } from './release_round.mjs'
 import { checkTagRefs, spawnAncestorProbe, notOnRefsDetail, baseRefOfTag, RELEASE_LINE_ENABLED } from './release_line.mjs'
@@ -632,6 +633,7 @@ export async function runDaemon(opts, deps, { proc = process, rounds = Infinity,
   for (let i = 0; i < rounds; i++) {
     if (!opts.once) writeHeartbeat(opts, deps)
     try { await runOnce(opts, deps) } catch (e) { deps.log(`這一輪發生例外：${e.stack || e.message}`) }
+    if (opts.releasePr) backendRound(opts, deps, makePost(opts, deps, makeAlerts(opts, deps)))
     if (opts.releasePr) releasePrRound(opts, deps, makePost(opts, deps, makeAlerts(opts, deps)))
     if (opts.autoRelease) autoReleaseRound(opts, deps, makePost(opts, deps, makeAlerts(opts, deps)), { run: releaseOnce })
     if (opts.once) break
