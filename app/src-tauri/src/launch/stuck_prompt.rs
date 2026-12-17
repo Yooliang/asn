@@ -28,7 +28,17 @@ pub(crate) struct StuckPrompt {
     pub excerpt: String,
     pub partner: Option<PartnerId>,
     pub switch_model: bool,
+    pub screen_code: Option<&'static str>,
 }
+
+impl StuckPrompt {
+    pub(crate) fn tells_partner(&self) -> bool {
+        self.screen_code.is_none()
+    }
+}
+
+#[path = "stuck_prompt_screens.rs"]
+mod screens;
 
 fn prompt_kind(line: &str) -> Option<bool> {
     let head = line_head(line);
@@ -126,6 +136,13 @@ fn shorten(line: &str) -> String {
 
 pub(crate) fn excerpt_of(screen: &str) -> Option<String> {
     analyze(screen).map(|(e, _, _)| e)
+}
+
+fn detect(screen: &str) -> Option<(String, String, bool, Option<&'static str>)> {
+    if let Some((excerpt, basis, switch_model)) = analyze(screen) {
+        return Some((excerpt, basis, switch_model, None));
+    }
+    screens::detect(screen).map(|f| (f.excerpt, f.basis, false, Some(f.code)))
 }
 
 fn analyze(screen: &str) -> Option<(String, String, bool)> {
@@ -265,7 +282,7 @@ impl StuckWatch {
 
     pub(crate) fn observe_session(&mut self, shown: &DisplayName, partner: Option<&PartnerId>, session_id: Option<&str>, screen: Option<&str>, now: u64) -> Option<StuckPrompt> {
         let key = key_for(partner, session_id)?;
-        let Some((excerpt, basis, switch_model)) = screen.and_then(analyze) else {
+        let Some((excerpt, basis, switch_model, screen_code)) = screen.and_then(detect) else {
             self.tracks.remove(&key);
             return None;
         };
@@ -278,6 +295,9 @@ impl StuckWatch {
         if track.told || now.saturating_sub(track.since) < STUCK_AFTER_MS {
             return None;
         }
+        if screen_code.is_some() && partner.is_some_and(|p| crate::perm_remote::asked(&p.to_string())) {
+            return None;
+        }
         track.told = true;
         if self.sent.get(&key).is_some_and(|s| s.hash == hash && now.saturating_sub(s.at) < COOLDOWN_MS) {
             return None;
@@ -285,7 +305,7 @@ impl StuckWatch {
         self.sent.retain(|_, s| now.saturating_sub(s.at) < COOLDOWN_MS);
         self.sent.insert(key, Sent { hash, at: now, window: shown.to_string() });
         self.dirty = true;
-        Some(StuckPrompt { name: shown.to_string(), excerpt, partner: partner.cloned(), switch_model })
+        Some(StuckPrompt { name: shown.to_string(), excerpt, partner: partner.cloned(), switch_model, screen_code })
     }
 
     #[cfg(test)]
@@ -307,7 +327,7 @@ impl StuckWatch {
             note(&unkeyed_line(term_id));
         }
         if let Some(p) = self.observe_session(shown, partner, session_id, screen, now) {
-            note(&format!("夥伴「{}」的畫面停在確認框超過 5 分鐘，已排通知", p.name));
+            note(&format!("夥伴「{}」的畫面停在{}超過 5 分鐘，已排通知", p.name, p.screen_code.unwrap_or("確認框")));
             push_pending(p);
             if let Err(e) = self.save_if_dirty() {
                 note(&format!("保底通知的已寄紀錄存不進檔案，重啟後可能重寄：{e}"));
@@ -404,10 +424,19 @@ mod tests {
     #[test]
     fn 沒有提示字樣_或沒有編號選項_不通知() {
         let mut w = StuckWatch::default();
-        for s in ["", "隨便一段畫面\n❯ 1. Yes\n  2. No", "我問你：Do you want to proceed?\n好", "Do you want to proceed?\n(沒有選項)", "Do you want to proceed?\n 1. 只有一條", "Switch model?\n(沒有選項)", "● Switch model?\n  1. 好\n  2. 不好", "我問你：Switch model?\n❯ 1. Yes\n  2. No"] {
+        for s in ["", "隨便一段畫面\n❯ 1. Yes\n  2. No", "我問你：Do you want to proceed?\n好", "Do you want to proceed?\n(沒有選項)", "Do you want to proceed?\n 1. 只有一條", "Switch model?\n(沒有選項)", "● Switch model?\n  1. 好\n  2. 不好"] {
             watch_once(&mut w, s, T);
             assert_eq!(watch_once(&mut w, s, T + 10 * STUCK_AFTER_MS), None, "{s}");
         }
+    }
+
+    #[test]
+    fn 行中夾著切換模型字樣的問句選單_不算切換模型框_改算認不出的選單() {
+        let mut w = StuckWatch::default();
+        let quoted = "我問你：Switch model?\n❯ 1. Yes\n  2. No";
+        watch_once(&mut w, quoted, T);
+        let p = watch_once(&mut w, quoted, T + STUCK_AFTER_MS).expect("問句加可選的編號選單");
+        assert!(!p.switch_model && p.screen_code == Some("attention") && !p.tells_partner(), "{p:?}");
     }
 
     #[test]
@@ -719,7 +748,7 @@ mod tests {
     fn 佇列放進去取走一次() {
         let _g = QUEUE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let _ = take_pending();
-        push_pending(StuckPrompt { name: "甲".into(), excerpt: "x".into(), partner: None, switch_model: false });
+        push_pending(StuckPrompt { name: "甲".into(), excerpt: "x".into(), partner: None, switch_model: false, screen_code: None });
         assert_eq!(take_pending().len(), 1);
         assert!(take_pending().is_empty());
     }

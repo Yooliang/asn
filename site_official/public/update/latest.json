@@ -1,15 +1,15 @@
 {
-  "version": "0.3.40",
-  "notes": "- 改善：手機指紋確認與被擋下的按鈕換成共用按鈕\n- 改善：對話工具列「管理」查詢失敗重查：退避封頂、看不到不重查、離線不每 5 秒打\n- 改善：刪雲端代理面板與 CLOUD_TEXT\n- 改善：暫時列的框按完那一行，轉成正式夥伴後帶過去\n- 改善：名單加「排序依」：最後對話、名字、狀態\n- 改善：終端字寬：膚色、ZWJ、國旗 emoji 序列各佔 2 格\n- 改善：橋對本人每封信都帶位址與編號，回本人的措辭改用 asn 區段\n- 改善：收發室入口斷掉時自動改走後台原本的網址，入口好了再換回\n- 改善：訊息選單可用鍵盤叫出：訊息列可聚焦、Enter／選單鍵開選單\n- 改善：文件與登記照現況：終端服務例外句、手機會接回分頁、語音設定分兩列\n- 改善：Claude 更新成功且已登入時不開登入終端機\n- 改善：設定頁帳號區上方的動作結果行改用共用狀態行",
-  "pub_date": "2026-12-17T15:34:35.636Z",
+  "version": "0.3.41",
+  "notes": "- 新增：窄版名單的夥伴列顯示最後一句\n- 改善：窄版返回鍵接上群組離線名單與開新夥伴框\n- 改善：手機設備清單的電腦列補指紋小圖示\n- 改善：手機滑到「對話」不再卡：窄版對話窗先只畫最近 40 則\n- 改善：手機清單頁掛上前補回啟動畫面\n- 改善：舊提示 class 退場：九個換成共用狀態行與說明\n- 改善：名單的未讀、群組對話、已封存也能排進組的先後，待處理固定最前\n- 改善：手機「設定」分頁與「更新」列補回 Play 新版紅點與摘要\n- 改善：窄版切到「設定」「通知」按返回回到夥伴名單，不直接離開\n- 改善：手機看別台電腦、那台還沒有夥伴視窗時，補回引導卡\n- 改善：接手前走跟開夥伴同一份資料夾檢查\n- 改善：名單上停在登入的夥伴也舉手\n- 改善：Linux 電腦版開夥伴改走終端服務\n- 改善：邀請連結收成一套規則\n- 改善：手機認指紋只留四選一，拿掉掃 QR Code 與請電腦跳 QR Code\n- 改善：拿掉夥伴的「前台／後台」切換與開夥伴的「顯示方式」，第 2 格改放「終端」\n- 改善：窄版名單搜尋框右側加「只看」，暫時只看一台設備\n- 改善：Linux 電腦版查得到還活著的夥伴，設定頁帶出終端服務真正原因\n- 改善：手機「設定」清單三列摘要改用手機的說法\n- 改善：舊提示樣式退場第二批：警告改走共用狀態行\n- 改善：通知頁整頁只有一個清單，頂端等待選擇橫幅拿掉\n- 改善：接手 Claude 的後端：查過開得回來才關、帶原本參數接回\n- 改善：pi 用量壞值補測試：擴充端與橋端",
+  "pub_date": "2026-12-17T21:39:53.687Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybitWZG1xc29EUGNCT1NCa0NzS3lRUmcyRUlPdWI1YkJMZlc4a0tBa2t5Y21ES3Q4QkttWVc5M3VRN1R1Z0NlTFIyQUIxQUcwYVlqZ1NyRFB1dm9odUF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTIxNjUyCWZpbGU6QVNOXzAuMy40MF94NjQtc2V0dXAuZXhlCm5wUXBQRzJkNVpDdjRGcFBDZ0dFSkhxQkZ1SXM5UitZald5TkhTbnVkMmJhZXJkUHVoWHlJUEtWSGJYMUdRbm5QWFEyYW51NE1CRXU1dnhldVMwNEFRPT0K",
-      "url": "https://myasn.app/update/ASN_0.3.40_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjJEbGZHejFWSW1ja0h3Z29oK1l5QzJUZ2VhWG1SZElPSDhObitiRmI5R0pLcEQ2OXAyaURqWEtvdGU0ODVQd2lWY2VEYmdZdDBSdGlxOG8vTEk2aEFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTQzNTY2CWZpbGU6QVNOXzAuMy40MV94NjQtc2V0dXAuZXhlCkNJOGM5RDZ1UHJ4M3ZzZFlmYTZ3Y09EUkltSTV2emh4L1gzeGY1YllCYXJzZXJhT2ZrSmpTN1hXZzdTK3dmS1E5SW5TdktUdjVGUFlRc212YnlDWEN3PT0K",
+      "url": "https://myasn.app/update/ASN_0.3.41_x64-setup.exe"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnppbU9jek4vbmppYUJzaFJTbTlBQ2hRQjBITzljeE92SlF4QjhDUDBSUDUzWkFQcStDc1dqQS9XL0dCYytCNEdhMmF0b2tHU3FLNFhYVGhqTFpoa1FBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTIyMzY0CWZpbGU6QVNOXzAuMy40MF9hbWQ2NC5BcHBJbWFnZQpOLzdBOVJjWWR0MGZvM1VzalVOem5FVmE3YktrUXdNRWRPeis0aXhtbDhsOXV6Nm1xaVZCUkd0dGRHVkg3b3JkTW9oYVRYelA1RmJMbmxjcmpDMU1Ddz09Cg==",
-      "url": "https://myasn.app/update/ASN_0.3.40_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjNxQ3ZHSDNoQnpPUnNRMWdtYzVZMkUwZ25oczQzV2xGc0lGSTlMN2ZPbUt1eWsvVlJJNjVteGpJNGV3UUVmYjlNdTFmREM2Q0pwdStkUEVLZU9SZncwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTQ0Mjk3CWZpbGU6QVNOXzAuMy40MV9hbWQ2NC5BcHBJbWFnZQpBV3ZhWWNoYmtTa29jZWlESTVOV21LQWtBRFdnZVZySmg4b1BpenNTUGl1cFhCdnV4dmpaeVYvMVY0bWRSODRYY1JvdXRXdG10S2VNNkFLdnBSU3ZDUT09Cg==",
+      "url": "https://myasn.app/update/ASN_0.3.41_amd64.AppImage"
     }
   }
 }

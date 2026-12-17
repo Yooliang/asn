@@ -284,6 +284,11 @@ fn usage_notice_row(lines: &[&str]) -> Option<usize> {
     (end.saturating_sub(lookback)..end).rev().find(|&i| is_usage_error_row(above, i) && !conversation_moved_on(&above[i + 1..]))
 }
 
+pub(crate) fn shows_usage_notice(text: &str) -> bool {
+    let lines: Vec<&str> = text.lines().collect();
+    (0..lines.len()).any(|i| lines[i].trim_start().strip_prefix('⎿').is_some_and(|rest| indent_of(lines[i]) <= 2 && usage_limit_name(rest.trim_start()).is_some() && !belongs_to_reply(&lines, i)))
+}
+
 fn indent_of(line: &str) -> usize {
     line.chars().take_while(|c| c.is_whitespace()).count()
 }

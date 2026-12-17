@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { LABEL_FIX, LABEL_VERIFY, LABEL_WAIT_DEVICE, assignComment, authorUnknownComment, deviceComment, deviceMissingComment, ghTool, labelRepairComment, mergedComment, remindComment, runEvent, verifyReminder } from '../../../.github/scripts/issue-status.mjs'
+import { everyoneActive } from '../helpers/verify-activity.mjs'
 
 const HOUR = 60 * 60 * 1000
 const at = ms => new Date(ms).toISOString()
@@ -29,6 +30,8 @@ function world({ targetLabels = [LABEL_VERIFY, '領取-皮皮', '驗收-布丁']
     labelEvents: () => [],
     openIssues: () => [...issues.values()].filter(issue => issue.state === 'open'  && !issue.pull_request),
     labelNames: () => ['領取-皮皮', '領取-布丁', '領取-芋圓'],
+    recentComments: () => [],
+    recentLabelEvents() { return everyoneActive(this.labelNames()) },
     checklist: () => [...issues.values()].find(issue => issue.state === 'open' && issue.title.startsWith('真機驗收清單')) ?? null,
     trusted: () => true,
     ensureLabel: name => calls.push(['ensure-label', name]),
@@ -293,6 +296,8 @@ function githubWorld(deviceAuthor) {
     if (who) return JSON.stringify({ permission: decodeURIComponent(who) === 'gsit1206'? 'write': 'read' })
     if (path.startsWith('repos/o/r/issues?state=open')) return JSON.stringify([target, checklist])
     if (path.startsWith('repos/o/r/labels?')) return JSON.stringify(['領取-皮皮', '領取-布丁', '領取-芋圓'].map(name => ({ name })))
+    if (path.startsWith('repos/o/r/issues/comments?since=')) return '[]'
+    if (path.startsWith('repos/o/r/issues/events?')) return JSON.stringify(everyoneActive(['領取-皮皮', '領取-布丁', '領取-芋圓']))
     if (path.startsWith('repos/o/r/issues/50/comments?')) return JSON.stringify(comments)
     if (path.startsWith('repos/o/r/issues/50/events?')) return '[]'
     if (path.startsWith('search/issues?')) return JSON.stringify({ items: [checklist] })

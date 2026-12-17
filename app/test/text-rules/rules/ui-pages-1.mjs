@@ -186,7 +186,7 @@ export default {
     { op: 'match', pat: /case 'quota-share': await quotaReaders\.share\(value\)/, why: '#2111 帳號卡上沒有獨立的產生／重新產生／撤銷鈕；「⋯」選單有對應項目、呼叫原本的命令', from: 'account-card-2111f.test.mjs:67', lf: true },
     { op: 'match', pat: /case 'quota-unshare': await quotaReaders\.unshare\(value\)/, why: '#2111 帳號卡上沒有獨立的產生／重新產生／撤銷鈕；「⋯」選單有對應項目、呼叫原本的命令', from: 'account-card-2111f.test.mjs:68', lf: true },
     { op: 'notMatch', pat: /what === 'adopt'|it\.key === 'adopt'/, why: '夥伴選單三個電腦版入口都沒有納入管理（它跟點到的那位夥伴無關）', from: 'actionbar-adopt.test.mjs:20', msg: '名單視窗不再從選單打開接手清單', lf: true },
-    { op: 'match', pat: /case 'tm-adopt': void adoptLoad\(\); break/, why: '接線：工作管理員那一列的按鈕送 tm-adopt，名單視窗打開同一個接手清單；「＋」選單不再有接手', from: 'actionbar-adopt.test.mjs:50', lf: true },
+    { op: 'match', pat: /case 'tm-adopt': if \(!taskMgr\.takeover\(String\(value \?\? ''\)\)\) void adoptLoad\(\); break/, why: '接線：工作管理員那一列的按鈕送 tm-adopt，名單視窗打開同一個接手清單；「＋」選單不再有接手', from: 'actionbar-adopt.test.mjs:50', lf: true },
     { op: 'notMatch', pat: /vendor\/changelog/, why: '打包：prep.mjs 不再產生 vendor/changelog.*；畫面改從後台資料庫讀（#462），CHANGELOG.md 只給發版腳本用', from: 'changelog.test.mjs:112' },
     { op: 'notMatch', pat: /toggleOwnQr|known-qr|known\.qr|ownFingerprintQr/, why: '守門（#1863）：設定頁不再有 QR Code 分頁，樞紐也沒有 known-qr', from: 'fp-qr.test.mjs:68', msg: '名單視窗不再產生 QR', lf: true },
     { op: 'notMatch', pat: /claudeModAuto|claude_mod_auto/, why: '設定頁：Claude 外掛區塊沒有打勾框、打勾框的指令與設定都拿掉了', from: 'mod-line.test.mjs:56' },
