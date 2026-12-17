@@ -384,7 +384,7 @@ impl Relay {
             };
             let status = res.status().as_u16();
             let text = res.text().await.unwrap_or_default();
-            if self.entry_resend(&url, name, Some(status), &text, entry::cloudflare_error(&text), &mut switched) {
+            if self.entry_resend(&url, name, Some(status), &text, entry::never_reached_backend(status, &text), &mut switched) {
                 continue;
             }
             break (status, text);
@@ -421,7 +421,7 @@ impl Relay {
                         pre_text = Some(t);
                     }
                     let seen = pre_text.as_ref().and_then(|t| t.as_deref().ok()).unwrap_or("");
-                    if self.entry_resend(&url, name, Some(status.as_u16()), seen, idem || is_safe_read(name) || entry::cloudflare_error(seen), &mut switched) {
+                    if self.entry_resend(&url, name, Some(status.as_u16()), seen, idem || is_safe_read(name) || entry::never_reached_backend(status.as_u16(), seen), &mut switched) {
                         continue;
                     }
                     if idem && matches!(status.as_u16(), 502..=504) && wait.is_some() {

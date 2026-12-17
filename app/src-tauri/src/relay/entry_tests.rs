@@ -126,6 +126,21 @@ async fn _4528_入口回_502_空內文_寄信沒帶編號也會自己補一個�
     assert!(!client_id_of(&r.fallback_seen.lock().unwrap()[0]).is_empty());
 }
 
+const CF_520: &str = "HTTP/1.1 520 Unknown\r\ncontent-type: text/plain\r\ncontent-length: 15\r\nconnection: close\r\n\r\nerror code: 520";
+
+#[tokio::test]
+async fn _4528_帶_Cloudflare_錯誤碼的_5xx_不能證明後台沒做完_非冪等寫入不重送_下一次才走備援() {
+    let r = rig(CF_520);
+    assert!(r.relay.api("ack", Some(json!({ "id": "m1" }))).await.is_err());
+    assert!(r.entry.on_fallback());
+    assert_eq!((r.primary_hits.load(Ordering::SeqCst), r.fallback_hits.load(Ordering::SeqCst)), (1, 0), "ack 不重送");
+    r.relay.api("ack", Some(json!({ "id": "m1" }))).await.expect("下一次直接走備援");
+    assert_eq!(r.fallback_hits.load(Ordering::SeqCst), 1);
+    let r2 = rig(CF_520);
+    r2.relay.api("send", Some(json!({ "to": "x", "text": "t" }))).await.expect("帶編號的寄信後台去重，可以重送");
+    assert_eq!(r2.fallback_hits.load(Ordering::SeqCst), 1);
+}
+
 #[tokio::test]
 async fn _4528_後台自己回的_429_與_401_不切_也不重送() {
     for reply in [BACKEND_429, UNAUTH] {

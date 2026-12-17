@@ -25,6 +25,10 @@ fn backend_json(body: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(body).ok().is_some_and(|v| v.get("error").is_some())
 }
 
+pub fn never_reached_backend(status: u16, body: &str) -> bool {
+    status == 429 && cloudflare_error(body)
+}
+
 pub fn cloudflare_error(body: &str) -> bool {
     let t = body.trim().to_ascii_lowercase();
     t.strip_prefix("error code:").is_some_and(|n| {
