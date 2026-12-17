@@ -234,12 +234,10 @@ pub fn apply_mod_status(windows: &mut [Window], dir: &Path, now_ms: u64) {
     apply_screen_codes(windows, &dir.with_file_name(SCREEN_DIR), now_ms);
 }
 
-/// 讀畫面判斷的結果放在 status 資料夾旁邊（`launch::term` 的背景工作寫，預設關）
 pub const SCREEN_DIR: &str = "screen";
 const SCREEN_MAX_AGE_MS: u64 = 120_000;
 const SCREEN_MAX_BYTES: u64 = 512;
 
-/// 代號 → 名單顯示的字。名單別人也可能看到，所以只會是這幾句固定字；檔案裡的其他內容一律不顯示
 fn screen_label(code: &str) -> Option<&'static str> {
     crate::launch::screen_catalog::label_of(code)
 }
