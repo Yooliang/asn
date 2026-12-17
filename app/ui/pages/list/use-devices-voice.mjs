@@ -355,8 +355,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       if (!v) return
       if (row.action === 'open') { openGuideWindow(v.key); return }
       if (row.action === 'login') {
-        // 登入：跟設定裡同一條路（ai_cli_login 開登入）
-        if (v.key === 'claude') { await agentInstall.openTerminal(); guideMsg.value = agentInstall.state.msg; return }
+        if (v.key === 'claude') { guideMsg.value = await agentInstall.openTerminal(); return }
         try { await cliLoginApi.login(v.tool) } catch (e) { guideMsg.value = String(e?.message ?? e) }
         return
       }

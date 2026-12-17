@@ -510,7 +510,6 @@ html.askpass-page,html.askpass-page body{background:var(--panel)}
 .dv-vh{background:var(--panel-soft);border-bottom-color:var(--line)}
 .dv-vicon{color:var(--fg)}
 .dv-acct{border-color:var(--line);background:var(--panel)}
-.dv-lostnotes{border-color:var(--kit-warn-line);background:var(--panel-soft);color:var(--kit-warn)}
 .dv-code{border-color:var(--line)}
 .dv-my-v{border-color:var(--line)}
 .dv-qname details summary{color:var(--muted, inherit)}

@@ -104,7 +104,7 @@ export const GroupSheet = {
           <li class="gs-empty" v-if="!s.addable.length">你名下沒有其他夥伴可以帶進來。</li>
         </ul>
         <asn-note>{{ PRIVACY_NOTE }}</asn-note>
-        <p class="gs-warn" v-if="s.leaving">確定要退出這個群組嗎？你和你帶進來的夥伴都會一起退出。</p>
+        <asn-status v-if="s.leaving" kind="warn" text="確定要退出這個群組嗎？你和你帶進來的夥伴都會一起退出。"></asn-status>
       </template>
 
       <asn-note v-if="s.note" role="status">{{ s.note }}</asn-note>
