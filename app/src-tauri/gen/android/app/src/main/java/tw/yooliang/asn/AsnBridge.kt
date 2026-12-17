@@ -28,16 +28,10 @@ import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 
-// 網頁（ui/pages/m/m.js）能呼叫的系統功能。方法都在 WebView 的背景執行緒上被叫到，要碰畫面的一律丟回主執行緒。
-// 這個物件只交給本 App 內建的頁面；收到的檔案路徑一律先檢查是在 App 私有資料夾底下才動。
-// 失敗不空吞（#2751）：會讓使用者看到結果的方法（匯出、打開「下載」清單）失敗時回 [ExportedItem.failureJson]（原因代碼＋去掉路徑檔名的例外原文），
-// 由前端寫進 ui.log（「送記錄給開發者」帶得出來）並講白話；另外每一處都用 [warn] 留一行 logcat（標籤 ASN，adb logcat -s ASN 看得到）
 class AsnBridge(private val activity: MainActivity) {
   private companion object {
-    /** logcat 標籤，和 ReadAloud.kt 的 Log.w 同一個 */
     const val TAG = "ASN"
 
-    /** 等主執行緒把「下載」清單叫起來的秒數；超過就回失敗，不讓網頁一直等 */
     const val OPEN_WAIT_SECONDS = 5L
   }
 

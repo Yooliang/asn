@@ -5,7 +5,6 @@ import { NOTICE_LABEL, isNoticeFriend } from '../notice/notice.mjs'
 import { noticeOf } from '../photo/photo.mjs'
 import { PAGE_TAB } from './mobile-fourth.mjs'
 import { DEFAULT_SKIN, normalizeSkin } from '../settings/skin.mjs'
-import { totalUnread } from '../settings/prefs.mjs'
 import { EMPTY_PINS, normalizePins } from '../chat/chat-pins.mjs'
 import { PHONE_STT_LANGS, normalizeCfg } from '../voice/voice-prefs.mjs'
 import { onShellEvent } from './shell-events.mjs'
@@ -18,12 +17,9 @@ export const HOME_TAB = 'chats'
 export const FOURTH_SLOT = 'notice'
 export const tabLabel = (t, pageTitle = '') => (t === PAGE_TAB ? String(pageTitle ?? '') || NOTICE_LABEL : TAB_LABEL[t] ?? '')
 export const tabList = fourth => (fourth?.page ? TABS.map(t => (t === FOURTH_SLOT ? PAGE_TAB : t)) : TABS)
-export const noticeUnread = friends => { const f = (Array.isArray(friends) ? friends : []).find(isNoticeFriend); return Number.isInteger(f?.unread) && f.unread > 0 ? f.unread : 0 }
 export const noticeLastAt = friends => { const f = (Array.isArray(friends) ? friends : []).find(isNoticeFriend); return Number.isFinite(f?.lastAt) && f.lastAt > 0 ? f.lastAt : null }
 export const isNewNotice = (prev, next) => Number.isFinite(prev) && Number.isFinite(next) && next > prev
-export const chatsUnread = friends => Math.max(0, totalUnread(friends) - noticeUnread(friends))
 export const tabDot = (t, { chats = 0, notice = 0, update = false } = {}) => (t === 'list' ? chats > 0 : t === 'notice' || t === PAGE_TAB ? notice > 0 : t === 'me' ? update === true : false)
-export const tabIndex = (t, tabs = TABS) => Math.max(0, (Array.isArray(tabs) ? tabs : TABS).indexOf(t))
 export const normalizeTab = t => (TABS.includes(t) ? t : HOME_TAB)
 
 export const PAGER_SETTLE_MS = 500

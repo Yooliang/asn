@@ -180,3 +180,38 @@ fn 提示的記錄與發布只有一份_讀畫面的監看都經過它() {
     let notices = include_str!("../launch/term/notices.rs");
     assert_eq!(notices.matches("PARTNER_NOTICES.lock()").count(), 3, "只有發布、清除、讀取三處碰提示表");
 }
+
+#[test]
+fn 無頭版也接上選項框傳到手機_登記能力_叫醒鈴_輪詢_監看都在() {
+    let head = crate::settings::src_scan::prod_source(include_str!("../headless.rs"));
+    assert_eq!(head.matches("set_caps_source(crate::perm_remote::ASK_SERVE_CAP, Arc::new(crate::perm_remote::serve_caps))").count(), 1);
+    assert!(head.contains("perm_remote::run_poller("));
+    assert!(head.contains("cfg.perm_wake = perm_wake_for(&o);") && head.contains("perm_wake.and_then(|wake| start_perm("));
+    assert!(!head.contains("ASK_SHOW_CAP"), "看的那一端不是無視窗版");
+    let watch = include_str!("../launch/term/account_watch.rs");
+    assert!(watch.contains("super::notices::record_notice(") && watch.contains("super::notices::publish_notices(") && watch.contains("super::notices::clear_published("));
+    let run = include_str!("../bridge/mod/start_run.rs");
+    assert!(run.contains("crate::bell::wake_perm(ring, p)"));
+}
+
+#[test]
+fn 無視窗版的開關每輪重讀_啟動時先照設定關一次_要在第一次回報能力之前() {
+    let head = crate::settings::src_scan::prod_source(include_str!("../headless.rs"));
+    assert!(head.contains("set_user_off(perm_off(&dir))"));
+    let init = head.find("init_perm_switch(perm_wake.is_some(), &work_dir)").expect("啟動時要先照設定決定開關");
+    let presence = head.find("let presence = spawn_presence(&relay, agent, &work_dir)").unwrap();
+    assert!(init < presence, "回報能力之前就要先照設定關好，免得剛開機那一分鐘誤報 ask_serve");
+}
+
+#[test]
+fn _2863_選項框傳到手機的開關_遠端管理開且沒關選項框才開_四種組合() {
+    let d = tempfile::tempdir().unwrap();
+    for (manage, perm_off_set, expect_off) in [(true, false, false), (true, true, true), (false, false, true), (false, true, true)] {
+        crate::bridge::update_settings(d.path(), |s| {
+            s.allow_remote_launch = manage;
+            s.perm_phone_off = perm_off_set;
+        })
+        .unwrap();
+        assert_eq!(crate::headless::perm_off(d.path()), expect_off, "遠端管理 {manage}、選項框關閉 {perm_off_set}");
+    }
+}

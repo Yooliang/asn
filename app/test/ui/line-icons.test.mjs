@@ -136,9 +136,8 @@ test('每個用到 <line-icon> 的頁面都有註冊元件', () => {
   }
 })
 
-// ---- #1710：第四格換成設定的某一頁時，分頁列也要有那一頁的圖示（和設定清單同一份對應）----
 import { MOBILE_SETTING_KEYS, mobileSettingRows, settingIcon } from '../../ui/lib/mobile/mobile-settings.mjs'
-import { guidePage, launchPage, pageIcon, settingPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
+import { guidePage, pageIcon, settingPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'
 
 test('第四格圖示：設定清單的每一頁（從來源 MOBILE_SETTING_KEYS 列舉，不寫死）都對得到存在的圖，且和設定清單那一列同一個', () => {
@@ -154,8 +153,8 @@ test('第四格圖示：設定清單的每一頁（從來源 MOBILE_SETTING_KEYS
   }
 })
 
-test('第四格圖示：使用指引、開新夥伴也有圖；沒有內頁或不合法的內頁不畫', () => {
-  for (const p of [guidePage(), guidePage('x'), launchPage(1), launchPage(2)]) assert.ok(hasIcon(pageIcon(p)), JSON.stringify(p))
+test('第四格圖示：使用指引也有圖；沒有內頁或不合法的內頁不畫', () => {
+  for (const p of [guidePage(), guidePage('x')]) assert.ok(hasIcon(pageIcon(p)), JSON.stringify(p))
   assert.equal(pageIcon(null), '')
   assert.equal(pageIcon({ kind: 'setting', cat: 'nope' }), '')
   assert.equal(settingIcon('nope'), '')

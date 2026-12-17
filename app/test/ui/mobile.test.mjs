@@ -2,19 +2,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EDGE_PX, COMMIT_FRAC, pagerShift as shiftOf, swipeLock, swipeStartOk, swipeTarget as targetOf } from '../../ui/lib/core/swipe-pager.mjs'
-import { TABS, TAB_LABEL, indicatorPos, tabIndex, SWIPE_BLOCK_SELECTOR, ASN_BADGE, BACKFILL_MAX, LAST_WORDS_MAX, accountDisplayName, backfillQueue, lastWords, vendorBadgeHtml, PTR_LOADING_H, PTR_MAX, PTR_THRESHOLD, PULL_TEXT, pullHeight, pullPhase, pullRatio, shouldRefreshOnRelease } from '../../ui/lib/mobile/mobile.mjs'
+import { TABS, TAB_LABEL, indicatorPos, SWIPE_BLOCK_SELECTOR, ASN_BADGE, BACKFILL_MAX, LAST_WORDS_MAX, accountDisplayName, backfillQueue, lastWords, vendorBadgeHtml, PTR_LOADING_H, PTR_MAX, PTR_THRESHOLD, PULL_TEXT, pullHeight, pullPhase, pullRatio, shouldRefreshOnRelease } from '../../ui/lib/mobile/mobile.mjs'
 import { BANNER_MS, DEFAULT_PREFS, MSG_VIBRATE_MS, NUDGE_VIBRATE_MS, afterBind, androidBridge, normalizePrefs, notifyPlan, rosterGroups, savePhotoOnPhone } from '../../ui/lib/mobile/mobile.mjs'
 import { totalUnread } from '../../ui/lib/settings/prefs.mjs'
 import { groupHeading } from '../../ui/lib/roster/tabs.mjs'
-import { launchPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
 
 const F = (id, node, nick, status = 'online', extra = {}) => ({ id, node, agent: nick, nick, status, device: `設備${node}`, unread: 0, ...extra })
-
-test('開新夥伴三頁（內頁的三層）：step 只認 2、3，其他值都當第 1 頁', () => {
-  assert.deepEqual(launchPage(2), { kind: 'launch', step: 2 })
-  assert.deepEqual(launchPage(3), { kind: 'launch', step: 3 })
-  for (const bad of [undefined, 0, 1, 4, '2', null, {}]) assert.deepEqual(launchPage(bad), { kind: 'launch', step: 1 }, String(bad))
-})
 
 test('名單：依設備分組、本機那組在最前、組內線上在前；搜尋只留符合的；手機不依狀態或廠商分頁', () => {
   const fl = [F('B/a', 'B', '乙', 'offline'), F('B/b', 'B', '甲'), F('H/s', 'H', '小幫手'), F('H/t', 'H', '阿達', 'busy')]
@@ -158,7 +151,6 @@ test('廠商徽章：pi 只是執行殼，顯示背後模型的廠商；對不�
 
 test('大分頁：夥伴／對話／設定／通知四個固定（#1429），順序固定（和電腦版一樣），名稱純中文', () => {
   assert.deepEqual(TABS, ['list', 'chats', 'me', 'notice']); assert.deepEqual(TABS.map(t => TAB_LABEL[t]), ['夥伴', '對話', '設定', '通知'])
-  assert.deepEqual(TABS.map(tabIndex), [0, 1, 2, 3]); assert.equal(tabIndex('亂寫'), 0)
 })
 
 test('滑動手勢：邊緣不接手、水平要明顯大於垂直才算、斜的與上下捲動算垂直', () => {

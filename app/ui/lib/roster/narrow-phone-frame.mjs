@@ -2,6 +2,7 @@ import { indicatorPos, tabDot, tabLabel, tabList } from '../mobile/mobile.mjs'
 import { PAGE_TAB, pageIcon } from '../mobile/mobile-fourth.mjs'
 import { tabIcon } from '../chat/line-icons.mjs'
 import { restoreMobileTab } from '../chat/session.mjs'
+import { NO_DIM, shownGroupDim } from './dims.mjs'
 
 export const PHONE_TAB_OF_DESK = Object.freeze({ partners: 'list', chats: 'chats', settings: 'me', notice: 'notice' })
 export const DESK_TAB_OF_PHONE = Object.freeze({ list: 'partners', chats: 'chats', me: 'settings', notice: 'notice', [PAGE_TAB]: 'notice' })
@@ -25,9 +26,9 @@ export function rememberNarrowTab({ saved, now, pick, list, save, watch }) {
 }
 export const narrowPlusPick = op => (['create', 'join', 'launch'].includes(op) ? op : '')
 
-export function narrowRosterPlan({ narrow, skin, groupDim, tab } = {}) {
-  const flat = Boolean(narrow) || skin === 'line'
-  return { flat, tabKey: flat ? null : tab, groupDim: narrow ? 'device' : groupDim }
+export function narrowRosterPlan({ narrow, skin, tabDim, groupDim, groupPicked, tab } = {}) {
+  const flat = Boolean(narrow) || skin === 'line' || tabDim === NO_DIM
+  return { flat, tabKey: flat ? null : tab, groupDim: shownGroupDim({ narrow, skin, tabDim, groupDim, groupPicked }) }
 }
 
 export function narrowHeadKind({ paneOnly, fourthViewing, isDevice, tab } = {}) {

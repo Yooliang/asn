@@ -11,10 +11,9 @@ import { SWITCH_BUSY_TEXT, SWITCH_NOT_TAKEN_TEXT, createSwitchTracker, switchFai
 const MAIL = 'z@example.test'
 const KEY = switchRowKey('claude', MAIL, 'W')
 const statuses = list => { const q = [...list]; return () => ({ switches: [{ id: 'S1', status: q.length > 1 ? q.shift() : q[0] }] }) }
-const SLOW_THEN_TAKEN = [...Array(12).fill('pending'), 'taken', 'taken', 'ok']   // 每 3 秒查一次：第 10 次查到的時候剛好 30 秒
-const NOTE = { phase: 'waiting', text: SWITCH_NOT_TAKEN_TEXT }
+const SLOW_THEN_TAKEN = [...Array(12).fill('pending'), 'taken', 'taken', 'ok']
+const NOTE = { phase: 'waiting', kind: 'empty', text: SWITCH_NOT_TAKEN_TEXT }
 
-// 每次睡之前（＝下一次查狀態前）記下那一列下方寫了什麼
 async function desktop(list) {
   const next = statuses(list), rows = [], msgs = []
   let ui

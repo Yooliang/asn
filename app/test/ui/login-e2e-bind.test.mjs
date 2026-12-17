@@ -46,8 +46,12 @@ test('綁定失敗（舊租戶還沒被認領）不擋使用：照常進名單',
   assert.ok(r.relay.sent.length >= 1, '照常能寄信')
 })
 
-test('沒有金鑰的新電腦登入後：自動 node_create，把新金鑰寫進本機檔案', hooksOpts, async () => {
-  const r = await runShot(tmpOut('new-pc'), hooksExe, { noKey: true, login: 'user@example.com', noTabs: true })
+const NEW_NODE_KEY = 'fake-new-node-key'
+const SEALED_PREFIX = Buffer.from('ak1:')
+const newPcOpts = (setup = null) => ({ noKey: true, login: 'user@example.com', noTabs: true, ...(setup ? { setup } : {}) })
+
+test('沒有金鑰的新電腦登入後：自動 node_create，新金鑰存進本機檔案（電腦版加密存放、重開讀回同一把）', hooksOpts, async () => {
+  const r = await runShot(tmpOut('new-pc'), hooksExe, newPcOpts())
   assert.equal(r.code, 0, r.log)
   assertNoTabShots(r)
   const create = r.relay.reqs.find(q => q.action === 'node_create')
@@ -55,8 +59,20 @@ test('沒有金鑰的新電腦登入後：自動 node_create，把新金鑰寫�
   assert.match(create.auth, /^Bearer \S+/)
   assert.ok(!r.relay.reqs.some(q => q.action === 'node_claim'))
   const home = path.join(r.home, '.asn')
-  assert.equal(fs.readFileSync(path.join(home, 't1-newnode01.key'), 'utf8'), 'fake-new-node-key')
   assert.equal(fs.readFileSync(path.join(home, 'node'), 'utf8'), 't1-newnode01')
+  const saved = fs.readFileSync(path.join(home, 't1-newnode01.key'))
+  if (process.platform !== 'win32') {
+    assert.equal(saved.toString('utf8'), NEW_NODE_KEY)
+    return
+  }
+  assert.ok(saved.subarray(0, SEALED_PREFIX.length).equals(SEALED_PREFIX), '電腦版的金鑰檔要是加密格式（ak1: 開頭），不能是明文')
+  assert.ok(!saved.includes(NEW_NODE_KEY), '加密檔裡看不到金鑰原文')
+  const again = await runShot(tmpOut('new-pc-again'), hooksExe, newPcOpts(env => fs.cpSync(home, path.join(env.USERPROFILE, '.asn'), { recursive: true })))
+  assert.equal(again.code, 0, again.log)
+  assert.ok(!again.relay.reqs.some(q => q.action === 'node_create'), '重開時金鑰檔還在，不再建新節點')
+  const claim = again.relay.reqs.find(q => q.action === 'node_claim')
+  assert.ok(claim, `重開後沒有送 node_claim：${again.relay.reqs.map(q => q.action)}`)
+  assert.equal(claim.key, NEW_NODE_KEY, '重開後讀回的要是同一把金鑰')
 })
 
 test('#1991 noTabs 的接線：shot.mjs 寫進設定檔，名單頁照它跳過逐頁籤截圖迴圈（不靠 exe，沒建置也會跑）', () => {

@@ -1,7 +1,3 @@
-// 「進階設定」的各家清單與各家頁面（#2923）：電腦設定（lib/settings/settings-panel.mjs）與手機內頁（pages/m/m.html）用這一份。
-//   split＝電腦（清單沿用設備列表的 dv-*；進到某一家時上方有「‹ 進階設定」）
-//   stack＝手機（清單沿用 m-dv-*；返回鈕在內頁標頭，這裡不畫）
-// 這裡只畫清單、返回鈕與沒有設定的那幾家。Claude、pi 頁的內容兩邊能設的項目不同，由殼放進同名插槽。
 import { ADVANCED_TEXT, ADVANCED_VENDORS, advancedVendor } from '../lib/settings/advanced.mjs'
 import { vendorIconSvg } from '../lib/roster/vendor-icons.mjs'
 import { DEVICE_TEXT } from '../lib/device/device-order.mjs'
