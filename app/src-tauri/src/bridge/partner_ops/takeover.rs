@@ -60,8 +60,11 @@ const OTHER_RECORD_PLACE: &str = "重開後讀不到原本的對話（它用的�
 const NO_PROFILE: &str = "這台電腦的啟動設定裡沒有可用的 Claude，原本的視窗沒有關閉。請到這台的 設定 → 啟動設定 加上 Claude 再按一次";
 const NO_PROGRAM: &str = "找不到啟動 Claude 要用的程式，重開一定會失敗，原本的視窗沒有關閉。請到這台的 設定 → 啟動設定 確認 Claude 的位置";
 const SECOND_WINDOW: &str = "這段對話還有另一個視窗開著，原本的視窗沒有關閉。請先關掉另一個再接手";
-const FLAGS_WITHOUT_VALUE: [&str; 5] = ["--dangerously-skip-permissions", "--verbose", "--continue", "-c", "--fork-session"];
-const OTHER_VALUE_FLAGS: [&str; 7] = ["--resume", "-r", "--permission-mode", "--settings", "--effort", "--append-system-prompt", "--system-prompt"];
+const FLAGS_WITHOUT_VALUE: [&str; 18] = [
+    "--dangerously-skip-permissions", "--allow-dangerously-skip-permissions", "--verbose", "--continue", "-c", "--fork-session", "--chrome", "--no-chrome", "--ide", "--bare",
+    "--brief", "--safe-mode", "--restricted", "--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections", "--ax-screen-reader", "--allow-account-switch",
+];
+const OTHER_VALUE_FLAGS: [&str; 10] = ["--resume", "-r", "--permission-mode", "--settings", "--effort", "--append-system-prompt", "--system-prompt", "--agent", "--fallback-model", "--debug-file"];
 
 fn unsupported(os: &str) -> Option<&'static str> {
     (os != "windows" && os != "linux").then_some(NOT_ON_THIS_SYSTEM)
@@ -82,7 +85,7 @@ fn without_first_prompt(args: &[String]) -> Vec<String> {
             || FLAGS_WITHOUT_VALUE.contains(&rest[i - 1].as_str())
             || (rest[i - 1].starts_with("--") && rest[i - 1].contains('='))
             || (i >= 2 && switch::REPLACED_VALUE_FLAGS.iter().chain(&OTHER_VALUE_FLAGS).any(|f| *f == rest[i - 2]) && !rest[i - 1].starts_with('-'));
-        if a == "--tmux" || a.starts_with("--worktree=") || (!a.starts_with('-') && after_flag) {
+        if a == "--tmux" || a.starts_with("--tmux=") || a.starts_with("--worktree=") || (!a.starts_with('-') && after_flag) {
             i += 1;
             continue;
         }
@@ -137,7 +140,7 @@ impl PartnerOps {
             return Err(refuse(format!("{}，原本的視窗沒有關閉。請稍候幾秒再看名單", crate::launch::opening::BUSY)));
         }
         let done = self.takeover_move(req, &ready);
-        if done.is_err() {
+        if done.as_ref().is_err_and(|s| s.stage != "verify") {
             self.env.release_opening(&req.session_id, &ready.partner);
         }
         done

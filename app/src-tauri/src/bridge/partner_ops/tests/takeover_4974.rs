@@ -267,14 +267,22 @@ fn _4974_命令列只寫_claude_而找不到_改用啟動設定的那一支() {
 }
 
 #[test]
+fn _4974_除錯旗標後面那段是它的篩選值要留著() {
+    let c = case();
+    set_cmd(&c.r, &[c.bin.to_string_lossy().into_owned(), "--debug".into(), "api".into()]);
+    assert_eq!(run(&c)["ok"], true);
+    assert!(c.r.launched()[0].2.windows(2).any(|w| w[0] == "--debug" && w[1] == "api"), "{:?}", c.r.launched()[0].2);
+}
+
+#[test]
 fn _4974_開窗時帶的第一句話不再送一次() {
-    for tail in [vec!["把資料刪掉"], vec!["--verbose", "把資料刪掉"], vec!["--", "把資料刪掉"], vec!["--resume", SID, "把資料刪掉"], vec!["--worktree", "新分支"], vec!["--model", "opus", "把資料刪掉"], vec!["--model=opus", "把資料刪掉"], vec!["--permission-mode", "plan", "把資料刪掉"], vec!["-n", "舊名", "把資料刪掉"]] {
+    for tail in [vec!["把資料刪掉"], vec!["--verbose", "把資料刪掉"], vec!["--", "把資料刪掉"], vec!["--resume", SID, "把資料刪掉"], vec!["--worktree", "新分支"], vec!["--model", "opus", "把資料刪掉"], vec!["--model=opus", "把資料刪掉"], vec!["--permission-mode", "plan", "把資料刪掉"], vec!["-n", "舊名", "把資料刪掉"], vec!["--chrome", "把資料刪掉"], vec!["--ide", "把資料刪掉"], vec!["--worktree", "新分支", "--tmux"], vec!["--worktree", "新分支", "--tmux=classic"]] {
         let c = case();
         let args: Vec<String> = std::iter::once(c.bin.to_string_lossy().into_owned()).chain(tail.iter().map(|s| s.to_string())).collect();
         set_cmd(&c.r, &args);
         assert_eq!(run(&c)["ok"], true, "{tail:?}");
         let argv = c.r.launched()[0].2.clone();
-        assert!(!argv.iter().any(|a| a == "把資料刪掉" || a == "新分支" || a == "--worktree"), "{argv:?}");
+        assert!(!argv.iter().any(|a| a == "把資料刪掉" || a == "新分支" || a == "--worktree" || a.starts_with("--tmux")), "{argv:?}");
     }
 }
 
@@ -368,6 +376,7 @@ fn _4974_送出開啟但一直沒上線_講舊的已經關了並給接回指令(
     assert_eq!((v["ok"].as_bool(), v["stage"].as_str(), v["closed"].as_bool()), (Some(false), Some("verify"), Some(true)), "{v}");
     assert!(v["reason"].as_str().unwrap().contains("已經關掉了"), "{v}");
     assert_manual_resumes(&c, &v);
+    assert!(!c.r.env.claim_opening(SID, &crate::bridge::alert_key::test_partner("下一位")), "新的可能只是開得慢，登記要留著，不然會開出第二扇");
 }
 
 #[test]
