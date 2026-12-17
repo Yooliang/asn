@@ -41,16 +41,16 @@ for (const [pname, caps, attrs, custom] of PLATFORMS) {
         const shown = items.filter(i => i.key !== 'skin' && !(LOOK_HIDDEN_BY_SKIN[skin] ?? []).includes(i.key))
         const want = [...shown.filter(i => ROSTER.includes(i.key)), ...shown.filter(i => !ROSTER.includes(i.key))].map(i => LABEL[i.key])
         assert.deepEqual(m.findAll('.asn-segmented').map(s => s.getAttribute('aria-label')), want)
-        assert.ok(m.find(attrs.layout === 'stack' ? '.asn-look-skin.is-stack' : '.asn-look-skin.is-split'), '版面類別跟著 layout')
+        assert.ok(m.find('.asn-look-skin.is-split'), '兩種版面同一款圖卡')
       } finally { m.unmount() }
     })
   }
 }
 
-const skinName = l => (l.querySelector('.skin-opt-name') ?? l).textContent.replace('✓', '').trim()
+const skinName = l => l.querySelector('.skin-opt-name').textContent
 
-test('AsnSkinPicker 單獨渲染：兩種版面的結構、字與勾選', () => {
-  const d = mountComponent(AsnSkinPicker, { skin: 'modern', layout: 'split' })
+test('AsnSkinPicker 單獨渲染：圖卡的結構、字與勾選', () => {
+  const d = mountComponent(AsnSkinPicker, { skin: 'modern' })
   try {
     assert.ok(d.find('fieldset.skin-pick[aria-label="外觀"]'))
     assert.equal(d.find('.asn-look-sec-h').textContent, '主題')
@@ -58,14 +58,7 @@ test('AsnSkinPicker 單獨渲染：兩種版面的結構、字與勾選', () => 
     assert.deepEqual(d.findAll('label.skin-opt.on').map(skinName), [SKIN_LABEL.modern])
     assert.equal(d.findAll('.m-card').length, 0)
   } finally { d.unmount() }
-  const s = mountComponent(AsnSkinPicker, { skin: 'line', layout: 'stack' })
-  try {
-    assert.ok(s.find('div.m-card.m-form.skin-pick[role="radiogroup"][aria-label="外觀"]'))
-    assert.deepEqual(s.findAll('label.m-check.skin-opt').map(skinName), SKINS.map(k => SKIN_LABEL[k]))
-    assert.deepEqual(s.findAll('label.skin-opt.on').map(skinName), [SKIN_LABEL.line])
-    assert.equal(s.findAll('fieldset').length, 0)
-  } finally { s.unmount() }
-  const none = mountComponent(AsnSkinPicker, { skin: '', layout: 'split' })
+  const none = mountComponent(AsnSkinPicker, { skin: '' })
   try { assert.deepEqual(none.findAll('input').map(i => i.checked), [true, false, false], '沒有值當 aero') } finally { none.unmount() }
 })
 
@@ -212,7 +205,7 @@ test('版面接線：電腦殼真的掛載，「外觀」畫成 split（is-split
   assert.equal(ATTRS_DESKTOP.layout, 'split')
 })
 
-test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給元件；用殼裡同一份接線真的掛載，畫出 is-stack；選外觀寫 prefs.skin', async () => {
+test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給元件；用殼裡同一份接線真的掛載，畫出圖卡；選外觀寫 prefs.skin', async () => {
   const panel = read('../../ui/lib/settings/settings-panel.mjs')
   assert.match(panel, /<asn-look-panel [^>]*:layout="lookLayout"/, '手機要傳 :layout（元件預設是 split，沒傳會畫成電腦版面）')
   assert.match(panel, /lookLayout = panelLayout/)
@@ -222,10 +215,9 @@ test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給元件；
   const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
   const m = mountComponent(SettingsPanel, { st: { ...ST }, ...narrow })
   try {
-    assert.ok(m.find('.asn-look-skin.is-stack.m-card'), '手機的外觀要帶 is-stack')
-    assertNoEl(m, '.asn-look-skin.is-split')
+    assert.ok(m.find('.asn-look-sec.is-theme .asn-look-skin'), '手機的外觀也是圖卡')
     assert.equal(m.findAll('.skin-pick').length, 1)
-    assert.equal(m.findAll('label.m-check.skin-opt').length, 3)
+    assert.equal(m.findAll('label.skin-opt .skin-mini').length, 3)
     assert.deepEqual(m.findAll('.asn-segmented').map(s => s.getAttribute('aria-label')), ['分組依', '排序依'])
     assert.deepEqual(m.findAll('input[name="skin"]').map(i => i.checked), [true, false, false])
     await m.trigger(m.find('input[value="line"]'), 'change', { checked: true })
