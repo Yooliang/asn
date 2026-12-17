@@ -6,6 +6,11 @@ import { stripHtmlComments, stripSlashComments } from './name-key-strip.mjs'
 
 export const HINT_RE = /(?:^|-)(note|hint|err|error|warn|warning|why|tip|notice|banner|toast)s?(?:$|-)/
 export const NOT_HINT_CLASSES = Object.freeze({
+  "dv-block": "設備詳情電腦版「被擋下」的紅框整塊容器，裡面是一句說明加「重新接受」鈕；框外殼不是提示字，框裡那句說明（pair-warn）另外算、之後處理",
+  "dv-devconfirm": "帳號切換框（確認框與進度框）共用的下邊距修飾，只管間距，不是提示字",
+  "dv-prog": "帳號切換進度框的整塊容器（前導句、結果句、補充句加關閉鈕）；框外殼不算提示，框裡那句成敗的字（結果句、補充句）另外算、之後會處理，不能因為登記就沒人看",
+  "m-dv-block": "設備詳情手機版「被擋下」的紅框整塊容器，內含說明、確認列與「重新接受」鈕；框外殼不是提示字，框裡那句說明（m-err）另外算、之後處理",
+  "m-dv-prog": "帳號切換進度框的手機版整塊容器；框外殼不算提示，框裡那句成敗的字（粗體結果、m-fine 補充）另外算、之後會處理，不能因為登記就沒人看",
   "m-notice-go": "通知頁「待處理」清單（位置 D 的內容列），列出要本人去按的項目，不是提示字",
   "m-notice-go-tx": "通知頁「待處理」清單每一列的標題字，是清單內容，不是提示字",
   "me-np": "名單左下「正在播放」的顯示字，role=status 只為了讓讀屏聽到，不是提示",
