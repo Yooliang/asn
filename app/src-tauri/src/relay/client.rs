@@ -9,14 +9,19 @@ pub(super) const OFFLINE_GRACE: Duration = Duration::from_secs(2);
 impl Relay {
     pub fn new(base: String, key: String, node: String, window: String) -> Relay {
         Relay {
-            client: reqwest::Client::new(), base, key: std::sync::RwLock::new(key), node, window: Mutex::new(window), old: Mutex::new(vec![]), ack_agent: Mutex::new(HashMap::new()), unaddressed: Mutex::new(vec![]), unaddressed_acked: Mutex::new(vec![]), bridge_on: AtomicBool::new(false), connect_retry_ms: if cfg!(test) { &[][..] } else { &CONNECT_RETRY_MS[..] }, gateway_retry_ms: if cfg!(test) { &[][..] } else { &GATEWAY_RETRY_MS[..] }, log_sink: Mutex::new(None), owner_dir: Mutex::new(None),
+            client: reqwest::Client::new(), base, entry: entry::global(), key: std::sync::RwLock::new(key), node, window: Mutex::new(window), old: Mutex::new(vec![]), ack_agent: Mutex::new(HashMap::new()), unaddressed: Mutex::new(vec![]), unaddressed_acked: Mutex::new(vec![]), bridge_on: AtomicBool::new(false), connect_retry_ms: if cfg!(test) { &[][..] } else { &CONNECT_RETRY_MS[..] }, gateway_retry_ms: if cfg!(test) { &[][..] } else { &GATEWAY_RETRY_MS[..] }, log_sink: Mutex::new(None), owner_dir: Mutex::new(None),
             presence: Mutex::new(("online".into(), String::new())), presence_slow: AtomicBool::new(false), presence_ok: AtomicBool::new(false), presence_closed: AtomicBool::new(false), update_requested: AtomicBool::new(false), setup_requested: Mutex::new(None), caps_sources: Mutex::new(Vec::new()),
             presence_wake: tokio::sync::Notify::new(), foreground_ms: AtomicU64::new(0), reports_foreground: cfg!(target_os = "android"), now_playing: Default::default(),
             ui_inbox_ms: AtomicU64::new(0), started_ms: crate::heartbeat::now_ms(), spool: Mutex::new(vec![]),
         }
     }
 
-    /// 測試用：打開唯讀動作遇到閘道暫時失敗的重試（單元測試預設不重試）
+    #[cfg(test)]
+    pub(crate) fn with_entry(mut self, e: &'static Entry) -> Relay {
+        self.entry = e;
+        self
+    }
+
     #[cfg(test)]
     pub(crate) fn with_gateway_retry(mut self, ms: &'static [u64]) -> Relay {
         self.gateway_retry_ms = ms;
@@ -283,7 +288,26 @@ impl Relay {
         &self.base
     }
 
-    /// `action` 可以帶 `&agent=…`（已編碼）。錯誤訊息只含動作名與 HTTP 狀態，不含金鑰。
+    pub(super) fn base_now(&self) -> String {
+        self.entry.probe_if_due(&self.client);
+        self.entry.current(&self.base)
+    }
+
+    fn entry_resend(&self, used: &str, op: &str, status: Option<u16>, body: &str, safe: bool, switched: &mut bool) -> bool {
+        if entry::judge(status, body) == Verdict::Healthy {
+            return false;
+        }
+        let why = status.map_or_else(|| format!("{op} 連不上"), |s| format!("{op} HTTP {s}"));
+        if !self.entry.mark_broken(&self.base, &why) || *switched {
+            return false;
+        }
+        if self.entry.current(&self.base) == used.split('?').next().unwrap_or(used) {
+            return false;
+        }
+        *switched = true;
+        safe
+    }
+
     pub async fn api(&self, action: &str, body: Option<Value>) -> Result<Value, String> {
         self.api_with(action, body, Duration::from_secs(20)).await
     }
@@ -340,18 +364,31 @@ impl Relay {
         *self.key.write().unwrap_or_else(|p| p.into_inner()) = new_key;
     }
 
-    /// 用指定的金鑰呼叫一個動作（有 body＝POST、沒有＝GET），不把非 2xx 當錯誤：回（HTTP 狀態碼, 回應 JSON）。
-    /// 手機換鑰要分別用舊金鑰、新金鑰各打一次，所以金鑰由呼叫端給。只有連線失敗才回 Err；錯誤訊息只含動作名，不含金鑰
     pub async fn call_with_key(&self, key: &str, action: &str, body: Option<Value>) -> Result<(u16, Value), String> {
-        let url = format!("{}?action={}", self.base, action);
         let name = action.split('&').next().unwrap_or(action);
-        let req = match &body {
-            Some(b) => self.client.post(&url).json(b),
-            None => self.client.get(&url),
+        let mut switched = false;
+        let (status, text) = loop {
+            let url = format!("{}?action={}", self.base_now(), action);
+            let req = match &body {
+                Some(b) => self.client.post(&url).json(b),
+                None => self.client.get(&url),
+            };
+            let res = match req.header("x-relay-key", key).timeout(Duration::from_secs(20)).send().await {
+                Ok(r) => r,
+                Err(e) => {
+                    if (e.is_connect() || e.is_timeout()) && self.entry_resend(&url, name, None, "", e.is_connect(), &mut switched) {
+                        continue;
+                    }
+                    return Err(crate::err_code::connect_failed(name, &net_err(e)));
+                }
+            };
+            let status = res.status().as_u16();
+            let text = res.text().await.unwrap_or_default();
+            if self.entry_resend(&url, name, Some(status), &text, entry::never_reached_backend(status, &text), &mut switched) {
+                continue;
+            }
+            break (status, text);
         };
-        let res = req.header("x-relay-key", key).timeout(Duration::from_secs(20)).send().await.map_err(|e| crate::err_code::connect_failed(name, &net_err(e)))?;
-        let status = res.status().as_u16();
-        let text = res.text().await.unwrap_or_default();
         if status >= 500 {
             self.log_server_error(name, status, 1, &text);
         }
@@ -359,14 +396,13 @@ impl Relay {
     }
 
     pub(super) async fn api_inner(&self, action: &str, body: Option<Value>, timeout: Duration, user_token: Option<&str>) -> Result<Value, String> {
-        let url = format!("{}?action={}", self.base, action);
         let name = action.split('&').next().unwrap_or(action);
-        // 寄信（#1135）：這一次寄信帶一個 client_id，重試之間沿用同一個（呼叫端已經帶了就用它的）；後台據此去重，所以「請求可能已送達」也能安全重試
         let (body, idem) = with_client_id(name, body);
         let mut attempt = 0;
-        // 唯讀動作遇到閘道暫時失敗時已經重試的次數（和上面連線階段的 attempt 分開算）
         let mut gw_attempt = 0;
+        let mut switched = false;
         let (status, text) = loop {
+            let url = format!("{}?action={}", self.base_now(), action);
             let mut req = if let Some(b) = &body { self.client.post(&url).json(b) } else { self.client.get(&url) };
             if let Some(t) = user_token.filter(|t| !t.is_empty()) {
                 req = req.header(SIGN_HEADER, format!("Bearer {t}"));
@@ -375,16 +411,19 @@ impl Relay {
             match req.header("x-relay-key", self.key()).timeout(timeout).send().await {
                 Ok(r) => {
                     let status = r.status();
-                    // 5xx：先讀回應內容寫進 ui.log（#1778：看是 WORKER_LIMIT、BOOT_ERROR 還是別的）。內容讀不到就當空字串；
-                    // 其餘（非 5xx、500）的後續處理與以前相同
                     let mut pre_text: Option<Result<String, reqwest::Error>> = None;
                     let mut r = Some(r);
-                    if status.is_server_error() {
+                    if status.is_server_error() || status.as_u16() == 429 {
                         let t = r.take().expect("剛放進去").text().await;
-                        self.log_server_error(name, status.as_u16(), attempt + gw_attempt + 1, t.as_deref().unwrap_or(""));
+                        if status.is_server_error() {
+                            self.log_server_error(name, status.as_u16(), attempt + gw_attempt + 1, t.as_deref().unwrap_or(""));
+                        }
                         pre_text = Some(t);
                     }
-                    // 閘道暫時回 502／503／504：寄信帶了 client_id 才重試（後台去重，不會寄兩封）
+                    let seen = pre_text.as_ref().and_then(|t| t.as_deref().ok()).unwrap_or("");
+                    if self.entry_resend(&url, name, Some(status.as_u16()), seen, idem || is_safe_read(name) || entry::never_reached_backend(status.as_u16(), seen), &mut switched) {
+                        continue;
+                    }
                     if idem && matches!(status.as_u16(), 502..=504) && wait.is_some() {
                         tokio::time::sleep(Duration::from_millis(wait.unwrap_or(0))).await;
                         attempt += 1;
@@ -415,9 +454,7 @@ impl Relay {
                         Err(_) => break (status, String::new()),
                     }
                 }
-                // 連線還沒建起來就失敗＝請求根本沒送出去（例如 Windows 本機臨時埠被占滿，os error 10048）：
-                // 退避後再送一次是安全的，不會重複寄信、重複 ack（#1135）。
-                // 送出之後才失敗的（逾時、讀回應）：只有帶 client_id 的寄信才重試，其餘照舊不重試
+                Err(e) if (e.is_connect() || e.is_timeout()) && self.entry_resend(&url, name, None, "", e.is_connect() || idem || is_safe_read(name), &mut switched) => {}
                 Err(e) if (e.is_connect() || idem) && wait.is_some() => {
                     tokio::time::sleep(Duration::from_millis(wait.unwrap_or(0))).await;
                     attempt += 1;
@@ -439,10 +476,8 @@ impl Relay {
         Ok(data.unwrap_or(Value::Null))
     }
 
-    /// 回傳二進位內容的動作（念出訊息的音檔）：成功回（位元組，content-type）。超過 `max` 位元組算失敗。
-    /// 錯誤訊息只含動作名、狀態碼與後端的錯誤代碼，不含金鑰與內文。
     pub async fn api_bytes(&self, action: &str, body: Value, max: usize, timeout: Duration) -> Result<(Vec<u8>, String), String> {
-        let url = format!("{}?action={}", self.base, action);
+        let url = format!("{}?action={}", self.base_now(), action);
         let name = action.split('&').next().unwrap_or(action);
         let res = self.client.post(&url).json(&body).header("x-relay-key", self.key()).timeout(timeout).send().await.map_err(|e| crate::err_code::connect_failed(name, &net_err(e)))?;
         let status = res.status();
