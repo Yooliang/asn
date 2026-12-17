@@ -7,6 +7,7 @@ import {
   publishedWithSetup, summaryMarkdown,
 } from '../../../release/install_check.mjs'
 import { parseArgs, parseJsonLines, powershell, runInstallCheck } from '../../../release/install_check_run.mjs'
+import { WEZTERM_FILES } from '../../../build/fetch-wezterm.mjs'
 
 const read = rel => fs.readFileSync(new URL(`../../../${rel}`, import.meta.url), 'utf8')
 const setupAsset = (v, size) => ({ name: `ASN_${v}_x64-setup.exe`, size })
@@ -154,12 +155,15 @@ test('必要檔案清單對得上真的安裝設定：資源檔在 tauri 設定�
   const conf = JSON.parse(read('app/src-tauri/tauri.conf.json'))
   const resourceTargets = new Set(Object.values(conf.bundle.resources))
   const hooks = read('app/src-tauri/installer-hooks.nsh')
-  const byInstaller = new Set(['asn.exe', 'uninstall.exe'])
-  for (const f of REQUIRED_FILES.filter(x => !byInstaller.has(x))) {
-    if (/^(claude-mod|pi-extension)\//.test(f)) assert.ok(resourceTargets.has(f), `${f} 不在 tauri 設定的資源裡`)
-    else if (f.startsWith('wezterm/')) assert.ok(hooks.includes(f.split('/')[1]), `${f} 不在安裝掛鉤裡`)
-    else assert.ok(hooks.includes(f), `${f} 不在安裝掛鉤裡`)
-  }
+  const cargo = read('app/src-tauri/Cargo.toml')
+  const bins = [...cargo.matchAll(/\[\[bin\]\]\s*\nname = "([^"]+)"/g)].map(m => `${m[1]}.exe`)
+  assert.deepEqual(REQUIRED_FILES.filter(f => bins.includes(f)).sort(), [...bins].sort(), '每個執行檔都要在必要檔案清單裡')
+  const wezterm = REQUIRED_FILES.filter(f => f.startsWith('wezterm/')).map(f => f.slice('wezterm/'.length))
+  assert.deepEqual(wezterm.sort(), [...WEZTERM_FILES].sort(), 'WezTerm 的檔案要跟打包用的清單一致')
+  const resources = REQUIRED_FILES.filter(f => /^(claude-mod|pi-extension)\//.test(f))
+  assert.ok(resources.length >= 3)
+  for (const f of resources) assert.ok(resourceTargets.has(f), `${f} 不在 tauri 設定的資源裡`)
+  assert.ok(!REQUIRED_FILES.includes('wezterm/wezterm-gui.exe'), '這個版本不帶 WezTerm 圖形介面')
   assert.ok(hooks.includes(INSTALLING_MARK) && hooks.includes(INSTALLED_MARK))
   assert.equal(conf.bundle.windows.nsis.installMode, 'currentUser')
 })
