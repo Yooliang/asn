@@ -22,8 +22,8 @@ button,input,select,textarea{font:inherit}
 .boot-fail{display:none}
 #app[v-cloak]~.boot-fail{display:flex;position:fixed;inset:0;z-index:2147483647;align-items:center;justify-content:center;padding:var(--sp-5);font-size:16px;text-align:center;animation:boot-fail-show 0s linear 15s both}
 @keyframes boot-fail-show{from{visibility:hidden}to{visibility:visible}}
-.boot-wait{display:none}
-@media (pointer:coarse){#app[v-cloak]~.boot-wait{display:flex;position:fixed;inset:0;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-3);color:var(--title-fg)}.boot-wait img{width:72px;height:72px}}
+#splash{display:none}
+@media (pointer:coarse){#app[v-cloak]~#splash{display:flex;position:fixed;inset:0;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-3);color:var(--title-fg)}#splash img{width:72px;height:72px}}
 textarea,input{user-select:text;-webkit-user-select:text}
 
 .win{display:flex;flex-direction:column;height:100vh;padding:0 6px 6px;
