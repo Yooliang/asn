@@ -143,7 +143,6 @@ mod tests {
         assert!(!report.contains("compact.is_some()"), "壓縮次數不知道的視窗也要上傳 token");
     }
 
-    /// 一列真的用量列（和橋實際帶出去的同一個型別、同一套欄位名）
     fn row(sid: &str) -> serde_json::Value {
         serde_json::to_value(crate::bridge::usage_totals::WindowRow { session_id: sid.into(), new_tokens: 10, output_tokens: 20, cache_read_tokens: 30, sub_tokens: 4, compact: Some(2), age_s: 5, custom_config: None, compact_none: false }).unwrap()
     }

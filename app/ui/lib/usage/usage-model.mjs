@@ -73,12 +73,6 @@ export function ageText(ms) {
 /** 重新計算失敗的原文 → 給人看的一句話（集中在 notice/plain-errors.mjs）；原文由呼叫端寫進記錄，不上畫面 */
 export const calcFailText = usageRecalcErrorText
 
-/**
- * 本機夥伴的用量（Tauri 命令 usage_get／usage_recalc 回的 { total, here, before, sub, cache_read, age_s, kept_old, custom_config }）蓋過後台同步來的數字。
- * 本機只看得到本機的視窗：夥伴換過電腦時，本機合計會比實際小。所以只蓋 here、sub、cache_read、距今秒數與 kept_old；
- * before 取本機與後台較大的那個，合計＝here＋before（不小於本機自己的合計）。
- * 後台那份的壓縮次數、裝置名照留；本機沒有（null）就原樣用後台那份。後台也沒有、本機有時，補成一份只有 token 的用量。純函式，不改傳入的物件。
- */
 export function mergeLocalUsage(synced, local) {
   if (!local || typeof local !== 'object' || countOf(local.total) === null) return synced ?? null
   const base = synced && typeof synced === 'object' ? synced : { has: true, account: null, ctxPct: null, device: '', calc: 'idle', calcError: '' }
