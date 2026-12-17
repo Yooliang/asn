@@ -36,7 +36,7 @@ test('#5045 不支援的句子不叫人去按可能已經不在的「儲存」',
 test('#5045 外殼的方法名字對得上，分享出去的檔有給讀取權限', () => {
   const kt = readFileSync(new URL('../../src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/AsnBridge.kt', import.meta.url), 'utf8')
   const body = kt.slice(kt.indexOf('@JavascriptInterface fun shareFile('), kt.indexOf('@JavascriptInterface fun callStopListen('))
-  assert.match(body, /fun shareFile\(name: String, mime: String, base64: String\): String/)
+  assert.match(body, /fun shareFile\(fileName: String, mime: String, base64: String\): String/)
   assert.match(body, /FLAG_GRANT_READ_URI_PERMISSION/)
   assert.match(body, /\.fileprovider/)
 })
