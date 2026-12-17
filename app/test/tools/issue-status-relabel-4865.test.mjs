@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { LABEL_FIX, LABEL_VERIFY, ghTool, mergedComment, pendingDeviceRemainder, planVerify, relabelTimes, runEvent, verifyState } from '../../../.github/scripts/issue-status.mjs'
 import { fetchIssues, formatVerifyColumn, verifyRows } from '../../../.github/scripts/verify-board.mjs'
+import { everyoneActive } from '../helpers/verify-activity.mjs'
 
 const real = JSON.parse(fs.readFileSync(new URL('../fixtures/issue-status/relabel-4789.json', import.meta.url), 'utf8'))
 const until = (rows, iso) => rows.filter(r => r.created_at < iso)
@@ -111,6 +112,8 @@ const fakeTool = ({ comments: c, labelEvents: e, issue }) => {
     comments: () => c,
     labelEvents: n => { calls.push(['label-events', n]); return e },
     labelNames: () => ROSTER.map(who => `領取-${who}`),
+    recentComments: () => [],
+    recentLabelEvents() { return everyoneActive(this.labelNames()) },
     openIssues: () => [{ ...issue, number: 4789 }, { number: 1, state: 'open', labels: [{ name: '驗收-雯' }, { name: '驗收-雯' }] }],
     pushedPrs: () => [],
     add: (n, names) => calls.push(['add', n, ...names]),
