@@ -48,6 +48,11 @@ const SHA_RE = /^[0-9a-f]{40}$/
 
 export const versionOfBranch = name => BRANCH_RE.exec(String(name))?.[1] ?? null
 
+export const isLinePr = pr => {
+  const version = versionOfBranch(pr?.headRefName)
+  return version !== null && pr.title === lineTitleOf(version)
+}
+
 const revOf = (git, ref) => {
   const r = git(['rev-parse', '--verify', '--quiet', ref])
   const sha = r.status === 0 ? String(r.stdout).trim() : ''
@@ -248,11 +253,11 @@ export function lineTagOnce({ git, gh, log, dryRun = false, lineEnabled = RELEAS
     const fetched = git(args)
     if (fetched.status !== 0) return { status: 'error', text: fail('更新主線與發版線', fetched) }
   }
-  const listed = gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', String(OPEN_PR_LIMIT), '--json', 'number,headRefName,isCrossRepository'])
+  const listed = gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', String(OPEN_PR_LIMIT), '--json', 'number,headRefName,isCrossRepository,title'])
   if (listed.status !== 0) return { status: 'error', text: fail('查開著的發版線', listed) }
   const all = JSON.parse(listed.stdout || '[]')
   if (openListFull(all)) return { status: 'blocked', text: `${OPEN_PR_FULL}，不自動打標籤` }
-  const open = all.filter(p => versionOfBranch(p.headRefName) && p.isCrossRepository === false)
+  const open = all.filter(p => isLinePr(p) && p.isCrossRepository === false)
   if (!open.length) return { status: 'idle', text: '沒有開著的發版線' }
   if (open.length > 1) return { status: 'blocked', text: `開著的發版線不只一條（${open.map(p => `#${p.number}`).join('、')}），不自動打標籤` }
   const number = open[0].number
@@ -320,11 +325,11 @@ export function autoReleaseOnce({ git, gh, log, dryRun = false, tagCheck = realT
     const r = tagStep({ version: mainVersion, sha: merged.sha, body: merged.body, git, tagCheck, dryRun, log })
     return { status: r.tagged.length ? 'tagged' : 'waiting', version: mainVersion, tagged: r.tagged, waiting: r.waiting, text: r.tagged.length ? `版本 ${mainVersion} 已打標籤：${r.tagged.join('、')}` : `版本 ${mainVersion} 的標籤還在等：${r.waiting.join('；')}` }
   }
-  const listed = gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', String(OPEN_PR_LIMIT), '--json', 'number,headRefName'])
+  const listed = gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', String(OPEN_PR_LIMIT), '--json', 'number,headRefName,title'])
   if (listed.status !== 0) return { status: 'error', text: fail('查開著的版本 PR', listed) }
   const all = JSON.parse(listed.stdout || '[]')
   if (openListFull(all)) return { status: 'blocked', text: `${OPEN_PR_FULL}，不自動合併` }
-  const open = all.filter(p => versionOfBranch(p.headRefName))
+  const open = all.filter(p => versionOfBranch(p.headRefName) && !isLinePr(p))
   if (!open.length) return { status: 'idle', text: '沒有開著的版本 PR' }
   if (open.length > 1) return { status: 'blocked', text: `開著的版本 PR 不只一張（${open.map(p => `#${p.number}`).join('、')}），不自動合併` }
   const number = open[0].number

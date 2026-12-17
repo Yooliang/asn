@@ -33,14 +33,19 @@ impl Core {
         self.probed.retain(|pid, _| windows.iter().any(|w| w.1 == *pid));
         for (id, pid, session, cwd, hidden) in windows {
             let cached = self.probed.get(&pid).cloned();
-            let (asn_opened, perm) = match cached {
+            let (asn_opened, mut perm) = match cached {
                 Some(c) => c,
                 None => {
-                    let got = self.window_probe.as_ref().map_or((false, Vec::new()), |f| f(pid));
+                    let got = self.window_probe.as_ref().map_or_else(|| (false, vec![crate::launch::auto_resume::PERM_UNREAD.to_string()]), |f| f(pid));
                     self.probed.insert(pid, got.clone());
                     got
                 }
             };
+            if perm.iter().any(|a| a == crate::launch::auto_resume::PERM_UNREAD) {
+                perm.clear();
+            } else {
+                self.known.note_mode(&session, &perm);
+            }
             self.known.set_facts(&id, super::known::WindowFacts { session, cwd, asn_opened, perm, hidden });
         }
     }

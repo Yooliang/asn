@@ -60,6 +60,8 @@ export function workloadOf(openIssues) {
   return load
 }
 
+export const parseUnavailable = text => [...new Set(String(text ?? '').split(',').map(name => name.trim()).filter(Boolean))]
+
 export function pickVerifier({ roster, exclude = [], unavailable = [], workload = {}, seed = 0 }) {
   const pool = roster.filter(who => !exclude.includes(who) && !unavailable.includes(who))
   if (!pool.length) return null
@@ -204,7 +206,11 @@ export function planVerify({ issue, comments = [], roster = [], workload = {}, n
     if (!authors.length) return unknownPlan()
     return adoptPlan(manual, assigned.who, [])
   }
-  if (age >= REASSIGN_AFTER_MS) return reassign()
+  const gone = unavailable.includes(assigned.who)
+  if (age >= REASSIGN_AFTER_MS || gone) {
+    const plan = reassign()
+    return gone && age < REASSIGN_AFTER_MS && plan?.action === 'assign' ? { ...plan, early: true } : plan
+  }
   if (extras.length) {
     const manualExtra = extras.some(who => !assignees.includes(who))
     return { action: 'repair-label', who: assigned.who, previous: null, removeLabels: extras.map(who => VERIFIER_PREFIX + who), ...(labelled.includes(assigned.who) ? { addLabel: false } : {}), ...(manualExtra ? { notice: `這張同時掛了 ${labelled.map(who => `「${VERIFIER_PREFIX}${who}」`).join('、')}，照指定留言保留「${VERIFIER_PREFIX}${assigned.who}」，拿掉其餘驗收標籤；要改派請拿掉「${VERIFIER_PREFIX}${assigned.who}」，只留新驗收人的標籤。` } : {}) }
@@ -222,8 +228,8 @@ const noticeText = notice => notice ? ` ${notice}` : ''
 const verifyFormatText = who =>
   `驗收留言固定兩行開頭：第一行「${who}：結果：過／沒過／部分」，第二行「剩：無」或「剩：真機：〈項目〉」，後面寫「看了什麼：…」「跑了什麼：…」「對照單上哪一條：…」；格式缺了機器會留言提醒補`
 
-export const assignComment = ({ who, previous, authors, notice }) => (previous
-  ? `【自動】指定驗收人：${who}，接替 ${previous}（6 小時內沒有驗收結果，換下一位）。請在 6 小時內回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。${verifyFormatText(who)}。只差真機的第二行寫「剩：真機：〈項目〉」，不受這個期限。`
+export const assignComment = ({ who, previous, authors, notice, early }) => (previous
+  ? `【自動】指定驗收人：${who}，接替 ${previous}（${early ? `${previous} 目前不在驗收人可用名單，不等滿 6 小時` : '6 小時內沒有驗收結果'}，換下一位）。請在 6 小時內回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。${verifyFormatText(who)}。只差真機的第二行寫「剩：真機：〈項目〉」，不受這個期限。`
   : `【自動】指定驗收人：${who}，請在 6 小時內回結果：通過就關單；沒過就改掛「${LABEL_FIX}」並寫哪裡沒過。${verifyFormatText(who)}。只差真機的第二行寫「剩：真機：〈項目〉」，不受這個期限。`) + authorListText(authors) + noticeText(notice)
 
 export const adoptComment = ({ who, authors, notice }) =>
@@ -555,6 +561,7 @@ export function runEvent(env, tool, log = console.error, now = Date.now()) {
   const done = []
   const failed = []
   const attempt = (n, run) => { try { if (run()) done.push(n) } catch (e) { failed.push(n); log(`#${n} 沒處理成：${String(e?.stderr || e?.message || e).trim()}`) } }
+  const unavailable = parseUnavailable(env.ASN_VERIFY_UNAVAILABLE)
   let context = null
   const verifyContext = () => {
     if (!context) {
@@ -565,7 +572,7 @@ export function runEvent(env, tool, log = console.error, now = Date.now()) {
   }
   const verifyOne = (n, issue, pr = null, comments = null) => {
     const { roster, workload } = verifyContext()
-    const plan = planVerify({ issue: { ...issue, number: n }, comments: comments ?? tool.comments(n), roster, workload, now, extraAuthors: pr ? prAuthorsOf(pr, roster) : [] })
+    const plan = planVerify({ issue: { ...issue, number: n }, comments: comments ?? tool.comments(n), roster, workload, now, extraAuthors: pr ? prAuthorsOf(pr, roster) : [], unavailable })
     const before = verifierLabels(issue)
     const done = applyVerify(tool, n, plan, issue)
     if (done && plan?.who && plan.addLabel !== false && !before.includes(VERIFIER_PREFIX + plan.who)) workload[plan.who] = (workload[plan.who] ?? 0) + 1

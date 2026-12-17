@@ -7,6 +7,7 @@ export const VOICE_TEXT = Object.freeze({
   title: '語音輸入',
   starting: '準備中…',
   live: '聆聽中',
+  reconnect: '重新接上中…',
   quiet: '還在聽，想好再說',
   stopped: '已停止',
   blank: '請說…',
@@ -15,14 +16,15 @@ export const VOICE_TEXT = Object.freeze({
   retry: '再講一次',
 })
 
-export function voiceStatus({ phase, levels }) {
+export function voiceStatus({ phase, levels, reconnecting }) {
   if (phase === 'starting') return 'starting'
   if (phase !== 'listening') return 'stopped'
+  if (reconnecting) return 'reconnect'
   return levels.length >= VOICE_QUIET_SAMPLES && levels.slice(-VOICE_QUIET_SAMPLES).every(v => v < VOICE_QUIET_LEVEL) ? 'quiet' : 'live'
 }
 
-export function voiceBars({ phase, levels }) {
-  const status = voiceStatus({ phase, levels })
+export function voiceBars({ phase, levels, reconnecting }) {
+  const status = voiceStatus({ phase, levels, reconnecting })
   const full = [...Array(Math.max(0, DICT_LEVELS - levels.length)).fill(0), ...levels]
   return full.map(v => (status === 'live' ? Math.round(4 + v * 44) : 3))
 }
