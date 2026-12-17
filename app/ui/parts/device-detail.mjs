@@ -92,7 +92,7 @@ export const AsnDeviceDetail = {
       <div class="dv-cards" v-else-if="current === 'info'">
         <div class="set-card">
           <h3 class="set-h">{{ IDENTITY_TEXT.title }}</h3>
-          <small class="pair-warn" v-if="knownSt && renameFail" role="alert">{{ renameFail }}</small>
+          <small class="pair-warn" v-if="renameFail" role="alert">{{ renameFail }}</small>
           <device-identity :identity="dev.identity" :note="dev.reportNote ? dev.reportNote.text : ''" :busy="Boolean(dev.reportNote && dev.reportNote.busy)"></device-identity>
         </div>
         <asn-device-desk :dev="dev" :known="known" :device-fp="deviceFp" :known-st="knownSt" :quota="quota" :quota-text="quotaText" :accounts="accounts" v-model:mm-open-model="mmOpen" v-model:mm-email-model="mmEmail" v-model:mm-key-model="mmKey" @act="act" @mm-add="$emit('mm-add')"></asn-device-desk>
@@ -130,7 +130,7 @@ export const AsnDeviceDetail = {
       <slot name="tasks"></slot>
       <asn-device-auth v-if="current === 'auth'" :dev="dev"><template #auth-row="p"><slot name="auth-row" v-bind="p"></slot></template><template #auth-new="p"><slot name="auth-new" v-bind="p"></slot></template></asn-device-auth>
       <div class="m-dv-info" v-else-if="current === 'info'">
-        <small class="m-err" v-if="knownSt && renameFail" role="alert">{{ renameFail }}</small>
+        <small class="m-err" v-if="renameFail" role="alert">{{ renameFail }}</small>
         <device-identity :identity="dev.identity" :mark="{ platform: dev.platform, cloud: dev.cloud, kind: dev.kindLabel || dev.kind }" :first-seen-ms="!dev.self && known ? known.firstSeenMs : 0" :note="dev.reportNote ? dev.reportNote.text : ''" :busy="Boolean(dev.reportNote && dev.reportNote.busy)"></device-identity>
         <div v-if="asnShown">
           <h4 class="m-dv-sech">{{ DEVICE_DETAIL_TEXT.asn }}</h4>
