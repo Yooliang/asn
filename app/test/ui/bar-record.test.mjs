@@ -121,8 +121,10 @@ test('三個頁面都把對話窗的 bar-record 接到 core.addBarRecord（整�
   assert.match(chat, /const barRecord = e => emit\('asn:cmd', \{ op: 'bar-record', id: e\?\.friendId \|\| id, text: e\?\.text, rid: e\?\.rid, look: e\?\.look \}\)/)
   assert.match(chat, /^ +barRecord,$/m)
   const open = read('ui/pages/list/chat-open.mjs')
-  assert.match(open, /c\.op === 'bar-record'\) \{ if \(!isRoomChat\(c\.id\)\) core\.addBarRecord\(c\.id, c\.text, c\.rid, c\.look\) \}/)
-  assert.match(open, /export const addBarRecord = e => \(isRoomChat\(e\?\.friendId\) \? false : core\.addBarRecord\(e\?\.friendId, e\?\.text, e\?\.rid, e\?\.look\)\)/)
+  assert.match(open, /c\.op === 'bar-record'\) addBarRecord\(\{ friendId: c\.id, text: c\.text, rid: c\.rid, look: c\.look \}\)/)
+  assert.match(open, /export const addBarRecord = e => \{/)
+  assert.match(open, /if \(isRoomChat\(e\?\.friendId\)\) return false/)
+  assert.match(open, /return core\.addBarRecord\(e\?\.friendId, e\?\.text, e\?\.rid, e\?\.look\)/)
 })
 
 test('對話窗宣告了 bar-record 這個事件（不宣告，頁面接不到）', () => {
