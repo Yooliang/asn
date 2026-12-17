@@ -280,5 +280,7 @@ test('#1445 守門：警告在本文框外面（之前）、按住的按鈕綁�
   assert.match(js, /createHold\(\{ onDone: n => \{ void decidePermReq\(n\) \}/)
   assert.match(js, /screen\.onBlur\(\(\) => permHold\.cancel\(\)\)/, '失去焦點就取消按住')
   assert.match(js, /screen\.onVisibility\(\(\) => \{ if \(!screen\.visible\(\)\) permHold\.cancel\(\) \}\)/, '切到背景就取消按住')
-  assert.match(read('../../ui/pages/list/use-desk-ask.mjs'), /screen: windowScreen\(pageScreen, windowApi\.mainVisible\),/, '手機接的是真的畫面狀態')
+  const deskAsk = read('../../ui/pages/list/use-desk-ask.mjs')
+  assert.match(deskAsk, /const screen = windowScreen\(pageScreen, windowApi\.mainVisible\)/, '手機接的是真的畫面狀態')
+  assert.equal(deskAsk.match(/signedIn, screen, say, hub/g)?.length, 2, '對話與列上兩份詢問用同一個 screen')
 })
