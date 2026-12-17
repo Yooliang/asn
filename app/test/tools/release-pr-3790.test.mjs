@@ -195,6 +195,7 @@ test('#3790 重複擋下：開著的版本 PR、遠端已有分支、版號已�
     assert.equal(gh.created().length, 0)
     assert.equal(remoteBranch(repo.git), had)
   })
+  blocked(() => {}, /開著的 PR 剛好 100 張/, fakeGh({ open: Array.from({ length: 100 }, (_, i) => ({ number: i + 1, headRefName: `fix/${i}` })) }))
   blocked(() => {}, /已經有開著的版本 PR（#77）/, fakeGh({ open: [{ number: 76, headRefName: 'fix/x' }, { number: 77, headRefName: 'release/0.3.30' }] }))
   blocked(({ git }) => git(['push', '--quiet', 'origin', 'v0.3.29^{commit}:refs/heads/release/0.3.30']), /遠端已經有分支 release\/0\.3\.30/)
   blocked(({ git, commit }) => {

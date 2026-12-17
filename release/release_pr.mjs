@@ -12,6 +12,7 @@ import { COMMIT_PATHS, FILES, nextPatch, readVersions, taipeiDate, writeVersions
 import { checkText, LIMITS } from './site_record_check.mjs'
 import { capNotes, splitInternal } from './release_notes_tidy.mjs'
 import { lineTitleOf, TAG_VERSION_RE } from './release_line.mjs'
+import { OPEN_PR_FULL, OPEN_PR_LIMIT, openListFull } from './line_check.mjs'
 import { DEFAULT_REPO } from './tag_check.mjs'
 
 export const OPENED_MARKER = 'ASN_RELEASE_PR_OPENED'
@@ -123,7 +124,8 @@ function blockedBy({ git, gh, sha, lastTag }) {
   const released = lastTag.slice(1)
   if (compareVersions(current, released) !== 0) return { current, why: `主線版號 ${current} 和最新發版標籤 ${lastTag} 不一致（版本 PR 併了還沒打標籤）` }
   const next = nextPatch(current)
-  const open = JSON.parse(gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', '200', '--json', 'number,headRefName']))
+  const open = JSON.parse(gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', String(OPEN_PR_LIMIT), '--json', 'number,headRefName']))
+  if (openListFull(open)) return { current, why: OPEN_PR_FULL }
   const waiting = open.filter(p => p.headRefName.startsWith('release/'))
   if (waiting.length) return { current, why: `已經有開著的版本 PR（${refs(waiting.map(p => p.number))}）` }
   if (git(['ls-remote', '--heads', 'origin', `refs/heads/${branchOf(next)}`]).trim()) return { current, why: `遠端已經有分支 ${branchOf(next)}` }
@@ -253,7 +255,8 @@ function lineBlockedBy({ git, gh, released, publishedTag }) {
   if (compareVersions(released, publishedTag.slice(1)) > 0 && !git(['ls-remote', '--heads', 'origin', abandonedRef(released)]).trim()) {
     return { why: `版本 ${released} 的標籤已經打了但還沒上架（建置與簽章可能還在跑），不開新線；真的要放棄，先跑 --abandon-line ${released}` }
   }
-  const open = JSON.parse(gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', '200', '--json', 'number,headRefName,isCrossRepository']))
+  const open = JSON.parse(gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', String(OPEN_PR_LIMIT), '--json', 'number,headRefName,isCrossRepository']))
+  if (openListFull(open)) return { why: OPEN_PR_FULL }
   const waiting = open.filter(p => p.headRefName.startsWith('release/') && p.isCrossRepository === false)
   if (waiting.length) return { why: `已經有開著的版本 PR（${refs(waiting.map(p => p.number))}）` }
   if (git(['ls-remote', '--heads', 'origin', `refs/heads/${branchOf(next)}`]).trim()) return { why: `遠端已經有分支 ${branchOf(next)}` }
