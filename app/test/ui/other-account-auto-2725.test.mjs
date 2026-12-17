@@ -13,7 +13,8 @@ const fake = ({ get = true, set = on => on } = {}) => {
 const clicked = state => !(state.on.value === true)
 
 test('#2725 說明字：講清適用範圍，不寫畫面監看與環境變數名', () => {
-  assert.ok(OTHER_ACCOUNT_AUTO_NOTE.includes('只對由 ASN 開的 Claude 夥伴有作用。Windows 以外的電腦預設不會自動選，要自己按。'))
+  assert.ok(OTHER_ACCOUNT_AUTO_NOTE.includes('只對由 ASN 開的 Claude 夥伴有作用。Claude Code 會記住這個選擇'))
+  assert.ok(!OTHER_ACCOUNT_AUTO_NOTE.includes('Windows'))
   assert.ok(!OTHER_ACCOUNT_AUTO_NOTE.includes('畫面監看'))
   assert.ok(!OTHER_ACCOUNT_AUTO_NOTE.includes('ASN_SCREEN_WATCH'))
   assert.ok(!OTHER_ACCOUNT_AUTO_NOTE.includes('目前只對 Windows'))

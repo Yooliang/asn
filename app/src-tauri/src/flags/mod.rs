@@ -41,13 +41,8 @@ pub enum Typed {
     Exact1,
     /// 預設開的開關：值 `trim()` 之後**剛好等於 "0"** 才關，其他（沒設、空字串、"1"、"true"）一律開。見 [`on_default`]
     DefaultOn,
-    /// 毫秒數：`trim()` 後解析成 u64，落在 `[min, max]` 才採用，否則用 `default`。見 [`ms`]
     Ms { default: u64, min: u64, max: u64 },
-    /// 平台預設的開關（#2163 PR-2b）：登記表只負責「從哪讀到原始字串」，**不 trim、不改大小寫**，
-    /// 交給呼叫端既有的純函式依平台判定（Windows 預設開、其他平台預設關，規則在 `win_term::switches_from`、
-    /// `screen_watch::enabled_on`，各有測試）。見 [`switch_raw`]
     PlatformSwitch,
-    /// 路徑：原樣取環境變數的值（`var_os`，不要求是合法 Unicode、不 trim），空值怎麼處理由呼叫端決定。見 [`path`]
     Path,
 }
 
