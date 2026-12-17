@@ -118,7 +118,7 @@ import { accountAuthApi, phoneUsageApi } from './ops-transport.mjs'
 import { chatBarApi, opDialogApi, piLocalApi } from './ops-transport.mjs'
 import {
   asnBadge, asnMap, avOf, avatars, behindLatest, beingViewed, cloudOnline, conn,connWhy, core, dims, dismissNotSaved, dismissReloginBar,
-  askLocalNotice, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, loadOlder, localConfirm, localNotices, logs, lookNow, meAv, mineViewApi, nodeNames, openedRooms,
+  askLocalNotice, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, loadOlder, localConfirm, localNotices, logs, wideLogs, lookNow, meAv, mineViewApi, nodeNames, openedRooms,
   partnerSync, pollOpenWindows, pushLog, refreshRooms, reloginBar, remoteBtn, deskRemoteInput,
   requestRemoteUpdate, retryPartnerSync, pendingRows, retryRoster, retrySysAlert, roomFriends, roomRows, roomsNote,
   narrowBack, narrowFourth, narrowFourthSt, narrowLeave, narrowLeaveSt, narrowSetSt, narrowSheetNav, narrowSheetGate, pushNarrowSheet, launchUnseen, rosterFail, sess, setLaunchGoRoster, setOnSignedIn, sizes, sync, sysAlert, ui, usageShare, rosterUnread
@@ -532,7 +532,7 @@ const app = createApp({
       reloginBar, localNotices, localConfirm, dismissLocalNotice, askLocalNotice, cancelLocalNotice, confirmLocalNotice, roomsNote, refreshRooms,
       frame, FRAMES, FRAME_LABEL, setFrame, closeTo, CLOSE_CHOICES, CLOSE_LABEL, setCloseTo, trayOk, autostart, setAutostart, RESIZE_DIRS, resizeFrom, avMenu,
       contextLabel, avOf, elevatedBadge, meAv, avBusy, avMsg, avFile, selfHasUpload, pickAvatar, removeAvatar,
-      openMember, ui, MODES, MODE_LABEL, setMode, tabItems, mergedTabs, logs, sendTo: sendMsg, nudgeTo, addBarRecord, sendAttachTo, loadOlder, photoApi: listPhotoApi, shotApi, usageApi: phoneUsageApi ?? usageApi, usageAccount,compactLimit, activateTab, closeChatTab: closeOneChatTab, toggleDp, plain,
+      openMember, ui, MODES, MODE_LABEL, setMode, tabItems, mergedTabs, logs, wideLogs, sendTo: sendMsg, nudgeTo, addBarRecord, sendAttachTo, loadOlder, photoApi: listPhotoApi, shotApi, usageApi: phoneUsageApi ?? usageApi, usageAccount,compactLimit, activateTab, closeChatTab: closeOneChatTab, toggleDp, plain,
       chatTabMenu, chatTabMenuPanel, chatTabMenuPos, openChatTabMenu, closeChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, menuCloseIdle, hasIdleTabs, setPaneCall, menuTogglePin, isChatTabPinned,
       onTabDragStart, onTabDragEnd, onTabDragOver, onTabDrop, tabDragClass,
       caps, MY_STATUS: MY_STATUS_OPTIONS, selfDeviceName, CONN_LABEL, connWhy, TOP_TABS_LINE, FIXED_TABS, TOP_TABS, top, goTop, chatRows, chatQuery, chatsUnreadN, partnersUnread, listTimeText, chatRowsPinned, isChatPinned, buddyMenuTitle, buddyPin, buddyMenuTogglePin, roomMenu, roomMenuPos, roomMenuEl, roomMenuItems, roomPin, openRoomMenu, listRowPressOf, roomMenuTogglePin, roomMenuPick, onPartnerOpDone, GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB, ads, adImageSrc, pageSrc, pageDone, pageBroken, DIMS, dims, setTabDim, groupOptions, dev, dimTab: computed(() => dims.tabDim), isDevice, moreOn, moreOpen, moreWrap, moreUnreadN, me, nowPlayingText: computed(() => nowPlayingLine(nowPlaying.value)), notifyPrefs, friends, conn, shown, query, collapsed,
