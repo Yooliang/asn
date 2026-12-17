@@ -83,11 +83,14 @@ test('只掛著排程的視窗：併入沒回的信照樣提醒', OPT, async ($,
   expect(r.prompts.join('\n')).toContain('ASN 回信提醒')
 })
 
-test('有背景工作：併入的信先不提醒', OPT, async ($, on) => {
+const reminders = (prompts: readonly string[]) => prompts.filter(p => p.startsWith('〔ASN 回信提醒〕'))
+
+test('有背景工作：併入的夥伴信先不提醒，本人的信照樣提醒', OPT, async ($, on) => {
   const r = await rig($, on)
   await mergedThenStop($, [{ id: 'b' }], [])
   expect(r.ran.length).toBe(0)
-  expect(r.prompts.join('\n')).not.toContain('ASN 回信提醒')
+  expect(reminders(r.prompts).join('\n')).toContain(`reply_to=${B}`)
+  expect(reminders(r.prompts).join('\n')).not.toContain(`reply_to=${A}`)
 })
 
 test('沒併信的一般輪次：掛著排程時照舊不自動寄', OPT, async ($, on) => {
@@ -190,12 +193,12 @@ for (const [name, vars, sender, counted] of [
 test('忙碌時沒併入：原本那位照常自動回', OPT, async ($, on) => {
   const r = await rig($, on)
   await $.turn.start({ text: mail(A, 'W/甲'), turnId: 't1' })
-  await submit($, mail(B, 'u:ab12cd'))
+  await submit($, mail(B, 'W/乙'))
   await done($, '第一件做完')
   expect(r.ran).toEqual([[CLI, 'send', '--to', 'W/甲', '--body', '第一件做完', '--no-reply', '--reply-to', A]])
-  await $.turn.start({ text: mail(B, 'u:ab12cd'), turnId: 't2' })
+  await $.turn.start({ text: mail(B, 'W/乙'), turnId: 't2' })
   await done($, '第二件做完', 't2')
-  expect(r.ran[1]).toEqual([CLI, 'send', '--to', 'u:ab12cd', '--body', '第二件做完', '--no-reply', '--reply-to', B])
+  expect(r.ran[1]).toEqual([CLI, 'send', '--to', 'W/乙', '--body', '第二件做完', '--no-reply', '--reply-to', B])
 })
 
 test('併入的信在提醒輪用 PowerShell 命令列帶編號逐封回過：不再提醒、不寄沒回通知', OPT, async ($, on) => {
@@ -206,12 +209,12 @@ test('併入的信在提醒輪用 PowerShell 命令列帶編號逐封回過：�
   await queued($, mail(B, 'u:ab12cd'))
   await done($, '兩件的答案混在一起')
   await Promise.resolve()
-  expect(r.prompts.length).toBe(1)
-  await $.turn.start({ text: r.prompts[0], turnId: 't2' })
+  expect(reminders(r.prompts).length).toBe(1)
+  await $.turn.start({ text: reminders(r.prompts)[0] as string, turnId: 't2' })
   await $.tool.call({ tool: 'PowerShell', command: `& "C:\\ASN\\asn-cli.exe" send --to W/甲 --reply-to ${A} --body 回覆甲 --no-reply` } as never)
   await $.tool.call({ tool: 'PowerShell', command: `$b = @"\n回覆乙\n"@\n& asn-cli send --to u:ab12cd --reply-to ${B} --body $b --no-reply` } as never)
   await done($, '兩封都回了', 't2')
   await Promise.resolve()
   expect(r.ran.length).toBe(0)
-  expect(r.prompts.length).toBe(1)
+  expect(reminders(r.prompts).length).toBe(1)
 })

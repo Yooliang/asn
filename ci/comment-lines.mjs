@@ -1,17 +1,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { writeFileDeep } from '../build/lib/file-out.mjs'
 import { isMainScript, repoRoot } from '../build/lib/root.mjs'
 import { rustNoComments } from '../app/test/helpers/hint-registry-scan.mjs'
-import { gitAt, resolveBaseRef } from '../app/test/helpers/pr-base.mjs'
+import { existsAt, gitAt, isMainPush, resolveBaseRef, showAt } from '../app/test/helpers/pr-base.mjs'
 import {
   stripCssComments, stripHashComments, stripHtmlComments, stripHtmlStyleComments, stripSlashComments, stripSqlComments, stripXmlComments,
 } from '../app/test/helpers/name-key-strip.mjs'
-
-export const COMMENT_BASELINE = path.join(repoRoot, 'app', 'test', 'golden', 'comment-lines-baseline.json')
-export const COMMENT_BASELINE_GIT = 'app/test/golden/comment-lines-baseline.json'
-export const COMMENT_UPDATE_CMD = 'node ci/comment-lines.mjs --update'
 
 const KIND_BY_EXT = Object.freeze({
   '.mjs': 'js', '.js': 'js', '.cjs': 'js', '.ts': 'js', '.tsx': 'js',
@@ -131,16 +126,6 @@ export function scanComments(repoDir = repoRoot, options = {}) {
   return out
 }
 
-export const readCommentBaseline = (file = COMMENT_BASELINE) => JSON.parse(fs.readFileSync(file, 'utf8')).files
-
-export function commentBaselineText(files) {
-  const sorted = Object.fromEntries(Object.entries(files).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
-  return JSON.stringify({
-    note: '程式檔裡「有註釋的行」的行數（整行註釋、程式後面的行尾註釋各算一行；字串裡的 // 不算）。只准減少，不准增加，也不准有註釋的新檔案；理由寫在 PR 說明與議題，不寫在程式裡。重新產生：node ci/comment-lines.mjs --update',
-    files: sorted,
-  }, null, 2) + '\n'
-}
-
 export function compareComments(base, cur) {
   const worse = []
   const better = []
@@ -153,15 +138,6 @@ export function compareComments(base, cur) {
     if (now < allowed) better.push({ file, allowed, now })
   }
   return { worse, better }
-}
-
-export function renamedSince(repoDir, ref) {
-  const parts = execFileSync('git', ['-c', 'core.quotepath=off', 'diff', '-M', '--name-status', '-z', '--diff-filter=R', ref], {
-    cwd: repoDir, encoding: 'utf8', maxBuffer: 1 << 28,
-  }).split('\0').filter(Boolean)
-  const renames = new Map()
-  for (let i = 0; i + 2 < parts.length; i += 3) renames.set(parts[i + 2], parts[i + 1])
-  return renames
 }
 
 export function baselineGrowth(oldBase, newBase, renames = new Map()) {
@@ -178,6 +154,43 @@ export function baselineGrowth(oldBase, newBase, renames = new Map()) {
     } else added.push(file)
   }
   return { grew, added, totalWas: total(oldBase), totalNow: total(newBase) }
+}
+
+export function changedSince(repoDir, ref) {
+  const parts = execFileSync('git', ['-c', 'core.quotepath=off', 'diff', '-M', '--name-status', '-z', '--diff-filter=AMRT', ref], {
+    cwd: repoDir, encoding: 'utf8', maxBuffer: 1 << 28,
+  }).split('\0').filter(Boolean)
+  const out = []
+  for (let i = 0; i < parts.length;) {
+    if (parts[i].startsWith('R')) { out.push({ file: parts[i + 2], from: parts[i + 1] }); i += 3 } else { out.push({ file: parts[i + 1], from: parts[i + 1] }); i += 2 }
+  }
+  const untracked = execFileSync('git', ['-c', 'core.quotepath=off', 'ls-files', '-z', '--others', '--exclude-standard'], {
+    cwd: repoDir, encoding: 'utf8', maxBuffer: 1 << 28,
+  }).split('\0').filter(Boolean)
+  for (const file of untracked) out.push({ file, from: file })
+  return out
+}
+
+export const renamedSince = (repoDir, ref) => new Map(changedSince(repoDir, ref).filter(e => e.from !== e.file).map(e => [e.file, e.from]))
+
+export function growthBase(repoDir, env = process.env) {
+  if (!isMainPush(env)) return resolveBaseRef(repoDir, env)
+  try { gitAt(repoDir, ['rev-parse', '--verify', '--quiet', 'HEAD^1']); return { ref: 'HEAD^1' } } catch {
+    return { skip: '推主線這一輪只抓了一層歷史，拿不到上一筆提交可以比（完整比對在「ASN Node 測試」那一支）' }
+  }
+}
+
+export function commentGrowth(repoDir, ref) {
+  const base = gitAt(repoDir, ['merge-base', ref, 'HEAD']).trim()
+  const worse = []
+  for (const { file, from } of changedSince(repoDir, base)) {
+    const now = commentCountOf(file, repoDir)
+    if (!now) continue
+    const existed = existsAt(repoDir, base, from)
+    const allowed = existed && isScannedFile(from) ? countCommentLines(showAt(repoDir, base, from), kindOfFile(from)) : 0
+    if (now > allowed) worse.push({ file, now, allowed, isNew: !existed })
+  }
+  return { base, worse }
 }
 
 const LISTED_LINES = 20
@@ -211,7 +224,7 @@ export function explainWorse(worse, repoDir = repoRoot, ref = worse.length ? res
     const { label, rows } = newCommentRows(all, entry, repoDir, ref, renames)
     const listed = rows.slice(0, LISTED_LINES).map(r => `    第 ${r.line} 行：${r.text.slice(0, 60)}`)
     if (rows.length > LISTED_LINES) listed.push(`    …共 ${rows.length} 行`)
-    return [`${file}：現在 ${now} 行有註釋，基準 ${allowed} 行${isNew ? '（新檔案）' : ''}；${label}：`, ...listed].join('\n')
+    return [`${file}：現在 ${now} 行有註釋，改之前 ${allowed} 行${isNew ? '（新檔案）' : ''}；${label}：`, ...listed].join('\n')
   }).join('\n')
 }
 
@@ -226,23 +239,19 @@ if (isMainScript(import.meta.url)) {
     if (text === null) { console.error(`找不到檔案：${file}`); process.exit(2) }
     for (const r of commentLines(text, kind)) console.log(String(r.line).padStart(6), r.text)
   } else {
-    const updating = args.includes('--update')
-    const cur = scanComments(repoRoot, { trackedOnly: updating })
+    const unknown = args.filter(a => a.startsWith('-'))
+    if (unknown.length) { console.error(`不認得的參數：${unknown.join(' ')}。#4157 起不存基準檔，不用更新；要看某個檔的註釋行用 --lines 路徑`); process.exit(2) }
+    const cur = scanComments(repoRoot)
     const total = Object.values(cur).reduce((a, b) => a + b, 0)
-    if (updating) {
-      writeFileDeep(COMMENT_BASELINE, commentBaselineText(cur))
-      console.log(`已更新 ${path.relative(process.cwd(), COMMENT_BASELINE)}：${Object.keys(cur).length} 個檔案，共 ${total} 行有註釋`)
-    } else {
-      const byKind = {}
-      for (const [file, n] of Object.entries(cur)) {
-        const k = kindOfFile(file)
-        byKind[k] ??= { files: 0, lines: 0 }
-        byKind[k].files++
-        byKind[k].lines += n
-      }
-      for (const [k, v] of Object.entries(byKind).sort((a, b) => b[1].lines - a[1].lines)) console.log(k.padEnd(6), String(v.files).padStart(5), '個檔', String(v.lines).padStart(7), '行')
-      for (const [file, n] of Object.entries(cur).sort((a, b) => b[1] - a[1]).slice(0, 15)) console.log(String(n).padStart(6), file)
-      console.log(`共 ${Object.keys(cur).length} 個檔案，${total} 行有註釋`)
+    const byKind = {}
+    for (const [file, n] of Object.entries(cur)) {
+      const k = kindOfFile(file)
+      byKind[k] ??= { files: 0, lines: 0 }
+      byKind[k].files++
+      byKind[k].lines += n
     }
+    for (const [k, v] of Object.entries(byKind).sort((a, b) => b[1].lines - a[1].lines)) console.log(k.padEnd(6), String(v.files).padStart(5), '個檔', String(v.lines).padStart(7), '行')
+    for (const [file, n] of Object.entries(cur).sort((a, b) => b[1] - a[1]).slice(0, 15)) console.log(String(n).padStart(6), file)
+    console.log(`共 ${Object.keys(cur).length} 個檔案，${total} 行有註釋`)
   }
 }

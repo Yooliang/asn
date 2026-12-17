@@ -69,17 +69,18 @@ test('#3564 四處標籤檢查都走同一個函式，不再各寫只認 origin/
   }
 })
 
-test('#3564 發布線的認得還沒開，標籤檢查照舊只認主線', () => {
-  assert.equal(RELEASE_LINE_ENABLED, false)
-  assert.deepEqual(acceptedRefsOfTag('v0.3.22'), ['origin/main'])
-  assert.equal(tagOnAcceptedRef('v0.3.22', r => r === 'origin/release/0.3.22'), false)
+test('#3564 #4661 發布線的認得已打開：標籤可以在主線或同版號的發布線上，別版的線不收', () => {
+  assert.equal(RELEASE_LINE_ENABLED, true)
+  assert.deepEqual(acceptedRefsOfTag('v0.3.22'), ['origin/main', 'origin/release/0.3.22'])
+  assert.equal(tagOnAcceptedRef('v0.3.22', r => r === 'origin/release/0.3.22'), true)
+  assert.equal(tagOnAcceptedRef('v0.3.22', r => r === 'origin/release/0.3.23'), false)
+  assert.deepEqual(acceptedRefsOfTag('v0.3.22', false), ['origin/main'])
 })
 
-test('#3564 標籤不在主線時的訊息跟著接受名單走：開關關著就只提主線，不叫人去打在發布線', async () => {
+test('#3564 #4661 標籤兩邊都不在時的訊息跟著接受名單走：主線與同版號的發布線都講', async () => {
   const { checkTag } = await import('../../../release/tag_check.mjs')
   const r = checkTag({ tag: 'v0.3.22', files: {}, git: { isAncestorOfMain: () => false }, prefix: 'v' })
-  assert.ok(r.problems.includes('標籤的 commit 不在 origin/main 上（標籤只能打在 main）'), r.problems.join('；'))
-  assert.ok(!r.problems.some(p => /release\/|release\/|發布線/.test(p)), r.problems.join('；'))
+  assert.ok(r.problems.includes('標籤的 commit 不在 origin/main 或 origin/release/0.3.22 上（標籤只能打在 main 或同版號的發布線）'), r.problems.join('；'))
 })
 
 test('#3564 這次以哪條線為準：開著且發布線含標籤提交才用它，其餘一律主線', async () => {
@@ -87,7 +88,7 @@ test('#3564 這次以哪條線為準：開著且發布線含標籤提交才用�
   const yes = () => true
   assert.equal(baseRefOfTag('linux-v0.3.22', yes, true), 'origin/release/0.3.22')
   assert.equal(baseRefOfTag('v0.3.22', yes, false), 'origin/main')
-  assert.equal(baseRefOfTag('v0.3.22', yes), 'origin/main')
+  assert.equal(baseRefOfTag('v0.3.22', yes), 'origin/release/0.3.22')
   assert.equal(baseRefOfTag('v0.3.22', () => false, true), 'origin/main')
   assert.equal(baseRefOfTag('v0.3.22', () => { throw new Error('boom') }, true), 'origin/main')
   assert.equal(baseRefOfTag('nightly', yes, true), 'origin/main')
@@ -107,7 +108,7 @@ test('#3564 兩條線都試：各條的結果分開記，發布線查不到（12
   assert.equal(thrown.tried[0].detail, '不是祖先')
   const ok = checkTagRefs('v0.3.22', ref => ref === 'origin/release/0.3.22', true)
   assert.equal(ok.ok, true)
-  const single = checkTagRefs('v0.3.22', () => false)
+  const single = checkTagRefs('v0.3.22', () => false, false)
   assert.equal(notOnRefsMessage('v0.3.22', single.tried), '標籤 v0.3.22 的 commit 不是 origin/main 的祖先（標籤只能打在 main）')
   const bad = gitAncestorProbe(() => { const e = new Error('x'); e.status = 128; throw e }, 'abc')('origin/release/0.3.22')
   assert.equal(bad.ok, false)

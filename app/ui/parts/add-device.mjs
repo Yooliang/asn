@@ -26,13 +26,16 @@ export const AsnAddDevice = {
   },
   emits: ['cancel'],
   setup(props, { emit }) {
-    const { computed, ref, watch, nextTick, onMounted } = globalThis.Vue
+    const { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } = globalThis.Vue
     const st = computed(() => props.flow.state)
     const boxes = ref([])
     const focusBox = i => nextTick(() => { const el = boxes.value[i]; if (el && document.activeElement !== el) el.focus(); el?.select?.() })
     watch(() => st.value.focus, i => focusBox(i))
     watch(() => st.value.page, page => { if (page === 'code') focusBox(st.value.focus) })
     onMounted(() => { if (st.value.page === 'code') focusBox(st.value.focus) })
+    const onVis = () => { if (document.visibilityState === 'visible') props.flow.onVisible() }
+    onMounted(() => document.addEventListener('visibilitychange', onVis))
+    onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVis))
     const setRef = i => el => { if (el) boxes.value[i] = el }
     const onInput = (i, e) => { const old = st.value.boxes[i] || '', v = typedOf(old, e.target.value); e.target.value = old; props.flow.input(i, v); nextTick(() => { e.target.value = st.value.boxes[i] || '' }) }
     const onPaste = (i, e) => { e.preventDefault(); props.flow.input(i, e.clipboardData?.getData('text') ?? '') }
@@ -90,6 +93,8 @@ export const AsnAddDevice = {
             <input class="cch-input ad-secret" readonly :type="st.reveal ? 'text' : 'password'" :value="st.secret.key" :aria-label="T.password" autocomplete="off" spellcheck="false">
             <asn-actions><asn-button class="ad-reveal" @click="st.reveal = !st.reveal">{{ st.reveal ? T.hide : T.show }}</asn-button><asn-button class="ad-copy-password" @click="flow.copyPassword()">{{ st.copied === 'password' ? T.copiedPassword : T.copyPassword }}</asn-button></asn-actions>
             <asn-note>{{ T.onceNote }}</asn-note>
+            <asn-note>{{ T.clipNote }}</asn-note>
+            <asn-status v-if="st.clipNote" :kind="st.clipKind || 'ok'" :text="st.clipNote"></asn-status>
           </li>
           <li class="ad-step"><span>{{ T.agentOnline }}</span><asn-status v-if="joinedName" kind="ok" :text="T.joined(joinedName)"></asn-status></li>
         </template>

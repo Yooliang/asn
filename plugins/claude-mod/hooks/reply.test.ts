@@ -156,12 +156,12 @@ test('新版第三行：寄到行內位址、帶行內 id', OPT, async ($, on) =
   expect(r.ran).toEqual([[CLI, 'send', '--to', 'Z/Z-乙', '--body', 'ok', '--no-reply', '--reply-to', ID2]])
 })
 
-test('本人寄的信：回信位址 u:xxxx 原樣帶進 --to', OPT, async ($, on) => {
+test('本人寄的信：整段回答不自動寄', OPT, async ($, on) => {
   const r = await rig($, on)
   await $.turn.start({ text: `${head({ from: 'u:ab12cd', trust: 'owner', sender: '擁有者（本人，帳號簽章已驗證，從「Oppo 手機」寄出）' })}
 幫我查`, turnId: 't1' })
   await done($, '查好了')
-  expect(r.ran).toEqual([[CLI, 'send', '--to', 'u:ab12cd', '--body', '查好了', '--no-reply', '--reply-to', ID]])
+  expect(r.ran).toEqual([])
 })
 
 test('寄件人說明含「收發室」：當系統信，不寄', OPT, async ($, on) => {

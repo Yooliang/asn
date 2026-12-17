@@ -97,7 +97,7 @@ test('#1960 重新登入成功後（帳號回報不再失效）：提示、標�
   assert.ok(html.includes('剩餘 80%'))
   assert.match(read('ui/lib/account/relogin-flow.mjs'), /onDone\(ok, s\.node\)/)
   assert.match(jsSource('ui/pages/list/list.js'), /onDone: \(ok, node\) => \{ if \(!ok\) return; void accounts\.refreshRoster\(\)/)
-  assert.match(jsSource('ui/pages/list/list.js'), /onAuthorized: \(\) => \{ void accounts\.refreshRoster\(\) \}/)
+  assert.match(jsSource('ui/pages/list/list.js'), /onAuthorized: \(\{ node, account, healthy \}\) => \{ if \(!healthy\) authPending\.start\(node, account\); void accounts\.refreshRoster\(\); void accounts\.loadReports\(\[node\]\) \}/)
 })
 
 test('#1960 電腦與手機同一份判斷與文字：手機用同一組函式、同一份文字，鈕用黃色變數、不寫死色碼', () => {

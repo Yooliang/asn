@@ -182,36 +182,7 @@ pub(super) fn start_perm_remote_poller(
     use tauri::Manager;
     relay.set_caps_source(perm_remote::ASK_SERVE_CAP, std::sync::Arc::new(perm_remote::serve_caps));
     relay.set_caps_source(perm_remote::ASK_SHOW_CAP, std::sync::Arc::new(perm_remote::show_caps));
-    tauri::async_runtime::spawn(async move {
-        let mut tracker = perm_remote::Tracker::default();
-        let tick_every = std::time::Duration::from_secs(perm_remote::TICK_SECS);
-        let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + tick_every, tick_every);
-        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        let mut last_take = std::time::Instant::now();
-        loop {
-            tokio::select! {
-                _ = ticker.tick() => {
-                    if app.state::<auth::AuthState>().status().signed_in {
-                        let take_due = perm_remote::should_take(true, last_take.elapsed().as_secs(), false);
-                        if perm_remote::tick(relay.as_ref(), &terms, &data_dir, &mut tracker, take_due).await {
-                            last_take = std::time::Instant::now();
-                        }
-                    }
-                }
-                _ = perm_wake.notified() => {
-                    if app.state::<auth::AuthState>().status().signed_in && perm_remote::should_take(tracker.has_active(), last_take.elapsed().as_secs(), true) {
-                        // 成功才更新 last_take（失敗就不把保底往後推；和上面一般輪的做法一致）
-                        elog!("權限框：門鈴叫醒，立刻領取手機的決定");
-                        if perm_remote::take_step(relay.as_ref(), &terms, &data_dir, &mut tracker).await {
-                            last_take = std::time::Instant::now();
-                        } else {
-                            elog!("權限框：領取手機的決定失敗，等保底再試");
-                        }
-                    }
-                }
-            }
-        }
-    });
+    tauri::async_runtime::spawn(perm_remote::run_poller(relay, terms, data_dir, perm_wake, move || app.state::<auth::AuthState>().status().signed_in));
 }
 
 #[cfg(all(desktop, feature = "gui"))]
