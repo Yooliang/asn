@@ -203,6 +203,7 @@ const termBarMsg = computed(() => termTell.current())
 
 const app = createApp({
   setup() {
+    const renameNode = ref('')
     const {
       tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, goTop, chatQuery,
       chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, shown, partnerGroups, emptyText, openAd,
@@ -333,6 +334,7 @@ const app = createApp({
       },
       closeTo: closeTo.value, trayOk: trayOk.value, autostart: { supported: autostart.supported, on: autostart.on, busy: autostart.busy, blocked: autostart.blocked, note: autostart.note }, guard: { supported: guard.supported, on: guard.on, busy: guard.busy, paused: guard.paused, blocked: guard.blocked },
       replace: { cards: replaceFlow.view(), busy: replaceSt.busy, error: replaceSt.error, note: replaceSt.note },
+      renameError: known.renameError, renameNode: renameNode.value,
       known: known.shown ? { peers: known.peers, forgotten: known.forgotten, busy: known.busy, error: known.error, listError: known.listError, forgetFail: known.forgetFail, ownFp: known.ownFp } : null,
       bridge: bridge.shown ? { compactHandoff: bridge.compactHandoff, compactN: bridge.compactN, compactQuotaPct: bridge.compactQuotaPct, enabled: bridge.enabled, running: bridge.running, legacy: bridge.legacy, takeoverAllowed: bridge.takeoverAllowed, remoteLaunch: bridge.remoteLaunch, autoResume: bridge.autoResume, screenWatch: bridge.screenWatch, permPhone: bridge.permPhone, mobileView: bridge.mobileView, termServer: bridge.termServer, termServerSupported: bridge.termServerSupported, termServerMissing: bridge.termServerMissing, keyProtection: bridge.keyProtection, termServerActive: bridge.termServerActive, termServerWhy: bridge.termServerWhy, envNotice: bridge.envNotice,termServerLocked: bridge.termServerLocked, termServerBackground: bridge.termServerBackground, termFetch: bridge.termFetch, termFetchKind: bridge.termFetchKind, termFetchDetail: bridge.termFetchDetail, unaddressedTo: bridge.unaddressedTo, error: bridge.error, busy: bridge.busy, confirm: bridge.confirm } : null,
       autoCheck: autoCheck.value, upd: { checking: upd.checking, installing: upd.phase === 'installing', manual: upd.manual, status: updateStatus({ checking: upd.checking, phase: upd.phase, info: upd.info, lastCheck: upd.lastCheck, error: upd.checkErr, current: info.version }) },
@@ -405,8 +407,8 @@ const app = createApp({
         case 'known-restore': if (value) await restoreKnown(value); break
         case 'known-refresh': await refreshKnown(); break
         case 'roster-refresh': await core.refreshRoster(); break
-        case 'device-rename': if (value?.node) await renameDevice(value.node, value.name); break
-        case 'device-rename-clear': known.renameError = ''; break
+        case 'device-rename': if (value?.node) { renameNode.value = value.node; await renameDevice(value.node, value.name) } break
+        case 'device-rename-clear': known.renameError = ''; renameNode.value = ''; break
         case 'replace-pick': if (value?.node && value?.old) replaceFlow.choose(String(value.node), String(value.old)); break
         case 'replace-do': if (value?.node && value?.old) await replaceFlow.replace(String(value.node), String(value.old)); break
         case 'replace-keep': if (value) await replaceFlow.dismiss(String(value)); break
