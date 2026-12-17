@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process'
 import { parseWorkflowYaml, WorkflowYamlError } from '../helpers/workflow-yaml.mjs'
 import { loadWorkflow, parseFailure, isMap, stepsOf } from '../helpers/workflow-model.mjs'
 import { importSpecs } from '../helpers/import-specs.mjs'
+import { evaluate, extractMergeSha, pathsMatch } from '../../../ci/premerge-check.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
@@ -148,27 +149,37 @@ test('真的檔：主線失敗通知監看的每個名稱，都對得上某支 w
   for (const n of watched) assert.ok(names.has(n), `監看名稱「${n}」沒有對應的 workflow name:`)
 })
 
-// #2834：Linux 建置的 scope job 決定哪些整套檢查在 PR 跑。路徑樣式寫漏或改壞，檢查會靜默消失，所以用表格實跑那段 shell：
-// 假的 gh 用 shell 函式蓋過（不連網），給一張「檔名清單 → windows／android／smoke 三個輸出」的表。
 const BASH = (process.platform === 'win32' ? ['C:/Program Files/Git/bin/bash.exe', 'C:/Program Files (x86)/Git/bin/bash.exe'] : ['/bin/bash', '/usr/bin/bash']).find(p => fs.existsSync(p))
 const posix = p => p.split(path.sep).join('/')
-const scopeRun = () => stepsOf(loadWorkflow(read('.github/workflows/asn-linux-build.yml'), 'asn-linux-build.yml').wf.jobs.scope)[0].run
-const runScope = (event, files, fail = false) => {
+const linuxBuildWf = () => loadWorkflow(read('.github/workflows/asn-linux-build.yml'), 'asn-linux-build.yml').wf
+const scopeRun = () => stepsOf(linuxBuildWf().jobs.scope).find(st => st.id === 's').run
+const SCOPE_READS = () => stepsOf(linuxBuildWf().jobs.scope).find(st => /^actions\/checkout@/.test(st.uses ?? ''))['with']['sparse-checkout'].trim().split('\n').map(l => l.trim())
+const runScope = (event, files, fail = false, checkedOut = true) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scope-'))
   const out = path.join(dir, 'out')
   const fake = 'gh() { if [ -n "${FAKE_FAIL:-}" ]; then return 1; fi; printf \'%s\' "${FAKE_FILES:-}"; }\n'
-  const r = spawnSync(BASH, ['-c', fake + scopeRun()], { cwd: dir, encoding: 'utf8', env: { ...process.env, EVENT: event, PR: '1', GITHUB_REPOSITORY: 'o/r', GH_TOKEN: 'x', GITHUB_OUTPUT: posix(out), GITHUB_STEP_SUMMARY: posix(path.join(dir, 'sum')), FAKE_FILES: files.join('\n'), FAKE_FAIL: fail ? '1' : '' } })
-  assert.equal(r.status, 0, `scope 結束碼 ${r.status}：${r.stderr}`)
-  const got = Object.fromEntries(fs.readFileSync(out, 'utf8').split('\n').filter(Boolean).map(l => l.split('=')))
-  return { got, extra: fs.readdirSync(dir).filter(f => f !== 'out' && f !== 'sum') }
+  try {
+    const reads = checkedOut ? SCOPE_READS() : []
+    for (const d of reads) {
+      fs.mkdirSync(path.dirname(path.join(dir, d)), { recursive: true })
+      fs.symlinkSync(new URL(d, root), path.join(dir, d), 'junction')
+    }
+    const r = spawnSync(BASH, ['-c', fake + scopeRun()], { cwd: dir, encoding: 'utf8', env: { ...process.env, EVENT: event, PR: '1', MERGE_SHA: 'c'.repeat(40), GITHUB_REPOSITORY: 'o/r', GH_TOKEN: 'x', GITHUB_OUTPUT: posix(out), GITHUB_STEP_SUMMARY: posix(path.join(dir, 'sum')), FAKE_FILES: files.join('\n'), FAKE_FAIL: fail ? '1' : '' } })
+    assert.equal(r.status, 0, `scope 結束碼 ${r.status}：${r.stderr}`)
+    const got = Object.fromEntries(fs.readFileSync(out, 'utf8').split('\n').filter(Boolean).map(l => l.split('=')))
+    return { got, extra: fs.readdirSync(dir).filter(f => f !== 'out' && f !== 'sum' && !reads.some(d => d.split('/')[0] === f)), log: r.stdout }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 }
-const ALL = { windows: 'true', android: 'true', smoke: 'true', sql: 'true' }
-const NONE = { windows: 'false', android: 'false', smoke: 'false', sql: 'true' }
+const ALL = { windows: 'true', android: 'true', smoke: 'true', sql: 'true', core: 'true' }
+const NONE = { windows: 'false', android: 'false', smoke: 'false', sql: 'true', core: 'true' }
+const OFF = { windows: 'false', android: 'false', smoke: 'false', sql: 'false', core: 'false' }
 const SCOPE_TABLE = [
   ['push main', 'push', ['docs/x.md'], ALL],
   ['gh 失敗', 'pull_request', ['app/ui/x.mjs'], ALL, true],
   ['沒有檔名', 'pull_request', [], ALL],
-  ['只改 docs', 'pull_request', ['docs/開發紀律.md'], NONE],
+  ['只改 docs', 'pull_request', ['docs/開發紀律.md'], OFF],
   ['只改 Rust', 'pull_request', ['app/src-tauri/src/x.rs'], { ...NONE, windows: 'true', sql: 'false' }],
   ['只改手機專案', 'pull_request', ['app/src-tauri/gen/android/app/x.kt'], { ...NONE, android: 'true', sql: 'false' }],
   ['Cargo 設定', 'pull_request', ['app/src-tauri/Cargo.lock'], { ...NONE, windows: 'true', android: 'true', sql: 'false' }],
@@ -183,7 +194,11 @@ const SCOPE_TABLE = [
   ['同名不同路徑不誤判', 'pull_request', ['app/src-tauri/src/bridge/link.rs', 'app/src-tauri/src/x/inbox_mode.rs'], { ...NONE, windows: 'true', sql: 'false' }],
   ['只改畫面', 'pull_request', ['app/ui/pages/x.mjs'], { ...NONE, smoke: 'true' }],
   ['只改冒煙測試資料', 'pull_request', ['app/test/smoke/x.mjs'], { ...NONE, smoke: 'true' }],
-  ['只改截圖工具', 'pull_request', ['relay/asn/scripts/smoke-ui.mjs'], { ...NONE, smoke: 'true' }],
+  ['只改截圖工具：這支不管的資料夾，整支都不跑', 'pull_request', ['relay/asn/scripts/smoke-ui.mjs'], OFF],
+  ['只改官網：這支不管的資料夾，整支都不跑', 'pull_request', ['site_official/public/index.html'], OFF],
+  ['只改後台網址設定的原始檔：要跑冒煙', 'pull_request', ['shared/backend-config.mjs'], { ...NONE, smoke: 'true' }],
+  ['只改別的 workflow', 'pull_request', ['.github/workflows/site-deploy.yml'], OFF],
+  ['文件加畫面：照常跑', 'pull_request', ['docs/a.md', 'app/ui/x.mjs'], { ...NONE, smoke: 'true' }],
   ['只改 prep.mjs', 'pull_request', ['release/prep.mjs'], { ...NONE, smoke: 'true' }],
   ['app/package.json', 'pull_request', ['app/package.json'], { ...NONE, smoke: 'true' }],
   ['app/package-lock.json', 'pull_request', ['app/package-lock.json'], { ...NONE, smoke: 'true' }],
@@ -192,12 +207,13 @@ const SCOPE_TABLE = [
   ['只改測試', 'pull_request', ['app/test/ui/x.test.mjs'], NONE],
   ['搬出 app/ui（舊檔名也算）', 'pull_request', ['docs/moved.md', 'app/ui/pages/old.mjs'], { ...NONE, smoke: 'true' }],
   ['本檔', 'pull_request', ['.github/workflows/asn-linux-build.yml'], ALL],
-  ['shared 底下的資料檔', 'pull_request', ['shared/test-vectors/a.json'], NONE],
+  ['shared 底下其他資料檔：不跑冒煙', 'pull_request', ['shared/test-vectors/a.json'], NONE],
   ['長得像但不是（app/uix、builder/）', 'pull_request', ['app/uix/a.js', 'builder/a'], NONE],
+  ['長得像但不是（builder/、appx/）：整支都不跑', 'pull_request', ['builder/a', 'appx/b'], OFF],
   ['畫面檔名帶引號與命令替換', 'pull_request', ['app/ui/$(touch PWNED3)".js'], { ...NONE, smoke: 'true' }],
-  ['檔名帶引號與命令替換只當字串', 'pull_request', ['docs/$(touch PWNED).md', 'docs/"; touch PWNED2; echo ".md'], NONE],
+  ['檔名帶引號與命令替換只當字串', 'pull_request', ['docs/$(touch PWNED).md', 'docs/"; touch PWNED2; echo ".md'], OFF],
 ]
-test('scope：「檔名清單 → windows／android／smoke」的表（假 gh 實跑那段 shell；樣式寫漏或改壞會紅）', { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }, () => {
+test('scope：「檔名清單 → core／windows／android／smoke／sql」的表（假 gh 實跑那段 shell；樣式寫漏或改壞會紅）', { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }, () => {
   assert.match(scopeRun(), /previous_filename/, '列檔要同時取改名前的舊檔名')
   for (const [label, event, files, want, fail] of SCOPE_TABLE) {
     const { got, extra } = runScope(event, files, fail)
@@ -207,6 +223,71 @@ test('scope：「檔名清單 → windows／android／smoke」的表（假 gh �
 })
 
 const JQ = ['/usr/bin/jq', '/usr/local/bin/jq', '/opt/homebrew/bin/jq', 'C:/Program Files/Git/usr/bin/jq.exe'].find(p => fs.existsSync(p))
+const linuxBuild = () => loadWorkflow(read('.github/workflows/asn-linux-build.yml'), 'asn-linux-build.yml').wf
+const CORE_SAMPLES = ['docs/開發紀律.md', 'docs/release/a.md', 'docs/releasex.md', 'site/a.html', 'site_official/public/index.html', 'shared/backend-config.mjs', 'relay/asn/scripts/smoke-ui.mjs', 'supabase/functions/x/index.ts', 'supabase/functions/_shared/login_domains.json', 'supabase/functions/_shared/secret_remote.ts', 'supabase/functions/_shared/other.ts', 'supabase/migrations/1.sql', 'supabase/rollback/1.sql', 'supabase/test/a.test.mjs', 'supabase/tools/a.mjs', 'supabase/config.toml', '.github/workflows/asn-linux-build.yml', '.github/workflows/site-deploy.yml', 'ci/run-root-tests.mjs', 'ci/retry-external.sh', 'ci/x/y.mjs', 'release/a.mjs', 'build/a.mjs', 'plugins/a/b.json', 'deploy/a.sh', 'app/a.mjs', 'shared/a.json', 'README.md', 'patches/wezterm/a.patch']
+test('#3893 PR 不再用路徑篩選觸發，改由 scope 的 core 決定；core 認的檔跟推主線的路徑清單一模一樣（兩邊不准分家）', { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }, () => {
+  const on = linuxBuild().doc.on
+  assert.equal(on.pull_request, null, 'pull_request 底下不准再寫條件，每張 PR 都要觸發，閘才會回報')
+  const pushPaths = on.push.paths
+  assert.ok(pushPaths.length >= 15 && pushPaths.includes('app/**'), `推主線的路徑清單讀不到：${pushPaths}`)
+  const samples = [...CORE_SAMPLES, ...pushPaths.map(p => p.replace('**', 'x/y.txt'))]
+  for (const f of samples) {
+    const want = pathsMatch(pushPaths, f) ? 'true' : 'false'
+    assert.equal(runScope('pull_request', [f]).got.core, want, `${f}：推主線會${want === 'true' ? '' : '不'}跑，PR 的 core 要一樣`)
+  }
+})
+
+test('#3893 scope 取不出程式或判斷失敗時，core 當成在範圍', { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }, () => {
+  assert.equal(runScope('pull_request', ['docs/a.md']).got.core, 'false')
+  assert.equal(runScope('pull_request', ['docs/a.md'], false, false).got.core, 'true')
+})
+
+test('#3893 純文件 PR 只跑 scope 和閘、不取出完整程式：合併前檢查從 scope 的紀錄拿到這輪測的合併提交，判可合', { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }, () => {
+  const { got, log } = runScope('pull_request', ['docs/開發紀律.md'])
+  assert.deepEqual(got, OFF)
+  const merge = 'c'.repeat(40)
+  assert.equal(extractMergeSha(log, 1), merge, `scope 的紀錄沒有這輪的合併提交：${log}`)
+  assert.equal(extractMergeSha(log, 2), null, '別張 PR 的不算')
+  assert.equal(runScope('push', ['app/a.mjs']).log.includes(merge), false, '推主線不印')
+  const head = 'a'.repeat(40), mainTip = 'b'.repeat(40)
+  const result = evaluate({ prHeadSha: head, mainTip, workflows: [{ name: 'ASN Linux 建置', shouldRun: true, run: { status: 'completed', conclusion: 'success' }, merge: { sha: extractMergeSha(log, 1), parents: [mainTip, head] } }] })
+  assert.deepEqual(result.reasons, [])
+  assert.equal(result.ok, true)
+})
+
+const gateRun = () => stepsOf(linuxBuild().jobs['linux-build-gate'])[0].run
+const runGate = needs => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-'))
+  try {
+    const r = spawnSync(BASH, ['-e', '-c', gateRun()], { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${path.dirname(JQ)}${path.delimiter}${process.env.PATH}`, NEEDS: needs, GITHUB_STEP_SUMMARY: posix(path.join(dir, 'sum')) } })
+    return { code: r.status, text: r.stdout }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+const needsOf = results => JSON.stringify(Object.fromEntries(Object.entries(results).map(([k, v]) => [k, { result: v, outputs: {} }])))
+const GATE_TABLE = [
+  ['純文件 PR：scope 成功、其餘全略過', { scope: 'success', 'rust-test': 'skipped', 'sql-tests': 'skipped' }, 0],
+  ['有跑的都成功', { scope: 'success', 'rust-test': 'success', 'smoke-ui': 'skipped' }, 0],
+  ['有一項失敗', { scope: 'success', 'rust-test': 'failure', 'sql-tests': 'success' }, 1, /rust-test：failure/],
+  ['有一項被取消', { scope: 'success', 'smoke-ui-gate': 'cancelled' }, 1, /smoke-ui-gate：cancelled/],
+  ['scope 自己失敗，其餘因此全略過', { scope: 'failure', 'rust-test': 'skipped' }, 1, /scope：failure/],
+  ['scope 被略過', { scope: 'skipped', 'rust-test': 'skipped' }, 1, /scope：skipped/],
+  ['沒有 scope 的結果', { 'rust-test': 'success' }, 1, /scope：沒有結果/],
+]
+test('#3893 linux-build-gate：成功或略過才算過，失敗、取消、scope 沒成功都紅，讀不到結果也紅（用真的 jq 跑那段 shell）', { skip: BASH && JQ ? false : '找不到 bash 或 jq' }, () => {
+  for (const [label, results, code, says] of GATE_TABLE) {
+    const r = runGate(needsOf(results))
+    assert.equal(r.code, code, label)
+    if (says) assert.match(r.text, says, label)
+  }
+  for (const bad of ['', '不是 json']) {
+    const r = runGate(bad)
+    assert.equal(r.code, 1, `NEEDS 是「${bad}」`)
+    assert.match(r.text, /讀不到前面各項的結果/)
+  }
+})
+
 test('#2834 scope 列檔的 jq 表達式：用真的 jq 跑含改名的 PR 檔案清單，新舊檔名都列出、沒改名的不多出空行', { skip: JQ ? false : '找不到 jq' }, () => {
   const expr = (scopeRun().match(/--jq '([^']+)'/) || [])[1]
   assert.ok(expr, 'scope 的 gh api 要帶 --jq 表達式')
@@ -262,7 +343,7 @@ const shotsDecisionAfter = (change, before = []) => {
     git('init', '-q')
     git('config', 'core.quotepath', 'true')
     git('config', 'diff.renames', 'true')
-    for (const f of ['ci/scope.mjs', 'build/lib/root.mjs']) {
+    for (const f of ['ci/scope.mjs', 'ci/premerge-check.mjs', 'build/lib/root.mjs']) {
       fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true })
       fs.copyFileSync(new URL(f, root), path.join(repo, f))
     }

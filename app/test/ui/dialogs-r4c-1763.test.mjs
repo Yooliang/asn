@@ -138,11 +138,11 @@ test('#1763 R4c 切換帳號框：使用中與登入不完整的選不了、沒�
   assert.deepEqual(radios.map(r => r.disabled), [true, false, true])
   const rows = all(m, '.acct-list li')
   assert.ok(rows[2].textContent.includes(view.rows[2].incompleteLabel) && view.rows[2].incompleteLabel, '登入不完整的那一列有標籤')
-  assert.equal(rows[2].querySelector('.acct-warn')?.textContent.trim(), view.rows[2].incompleteReason, '登入不完整的原因是警告色')
-  assert.ok(!rows[1].querySelector('.acct-warn'))
+  assert.equal(rows[2].querySelector('.asn-status.k-warn')?.textContent.trim(), view.rows[2].incompleteReason, '登入不完整的原因是警告色')
+  assert.ok(!rows[1].querySelector('.asn-status.k-warn'))
   assert.deepEqual(labels(m), ['關閉', '切換'])
   assert.equal(buttons(m)[1].disabled, true)
-  assert.equal(all(m, '.asn-status').length, 0, '沒有訊息就不佔一行')
+  assert.equal(all(m, '.asn-status:not(.k-warn)').length, 0, '沒有訊息就不佔一行')
   assert.deepEqual(all(m, 'p.asn-lead').map(p => p.textContent.trim()), [view.currentText], '只有目前使用是主句')
   assert.ok(all(m, '.asn-note').some(n => n.textContent.includes(view.onlineText)) && all(m, '.asn-note').some(n => n.textContent.includes(view.reportedText)))
   m.clearEmitted()
@@ -151,7 +151,7 @@ test('#1763 R4c 切換帳號框：使用中與登入不完整的選不了、沒�
 }))
 
 test('#1763 R4c 切換帳號框：選好後可以切；送出中全部鎖住、結果寫在狀態行', using(AsnDeviceAcct, { title: '切換', view: acctView('b@x.test', { msg: '已送出' }), busy: false }, async m => {
-  assert.equal(box(m).querySelector('.asn-status').textContent.trim(), '已送出')
+  assert.equal(box(m).querySelector('.asn-status:not(.k-warn)').textContent.trim(), '已送出')
   assert.equal(buttons(m)[1].disabled, false)
   await press(m, buttons(m)[1])
   assert.deepEqual(m.emitted('switch'), [[]])

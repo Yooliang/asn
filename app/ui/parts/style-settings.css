@@ -115,7 +115,7 @@
 .dv-my{display:flex;flex-direction:column;gap:var(--sp-2);margin:0 0 var(--sp-3)}
 .dv-sharemsg{flex:1 1 100%;font-size:var(--fs-2);overflow-wrap:anywhere}
 .dv-devcancel{margin-top:var(--sp-1)}
-.dv-lostnotes{list-style:none;margin:0 0 var(--sp-2);padding:var(--sp-2) var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-1);border-width:1px;border-style:solid;border-radius:4px;font-size:var(--fs-2)}
+.dv-lostlist{display:flex;flex-direction:column;gap:var(--sp-1);margin:0 0 var(--sp-2)}
 .dv-devconfirm{margin:0 0 var(--sp-2)}
 .dv-code{display:flex;flex-direction:column;gap:var(--sp-1);margin-top:6px;padding:var(--sp-2);border-width:1px;border-style:solid;border-radius:6px}
 .dv-code code{word-break:break-all;user-select:all}
@@ -348,7 +348,6 @@
 .tm-dupnote{font-size:var(--fs-1)}
 .tm-act{flex:none;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:var(--sp-2);max-width:50%}
 .tm-reason{display:block;font-size:var(--fs-1)}
-.tm-why{display:block;color:var(--muted);font-size:var(--fs-1);max-width:100%;text-align:right}
 .tm-known ul{list-style:none;margin:6px 0;padding:0;display:flex;flex-direction:column;gap:var(--sp-1)}
 .tm-known li{display:flex;align-items:center;gap:var(--sp-2)}
 .tm-facts{padding:var(--sp-2) 10px;border-radius:6px;margin-bottom:var(--sp-2)}

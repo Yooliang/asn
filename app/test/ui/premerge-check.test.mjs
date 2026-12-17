@@ -82,27 +82,26 @@ test('#1972 pickLatestRun 取最新 run；extractMergeSha 只認這張 PR', () =
   assert.equal(extractMergeSha(log, 1971), sha)
   assert.equal(extractMergeSha(log, 1972), null)
   assert.equal(extractMergeSha('', 1971), null)
+  const sha2 = 'f'.repeat(40)
+  assert.equal(extractMergeSha(`2026-12-17T05:00:00Z 本輪測的合併提交：pull/1971/merge=${sha2}`, 1971), sha2, 'scope 印的那行也認')
+  assert.equal(extractMergeSha(`本輪測的合併提交：pull/1972/merge=${sha2}`, 1971), null, '別張 PR 的不認')
 })
 
-test('#1972 trigger paths：真 workflow 檔（linux-build 有 paths；ui-shots、backend-tests、checklist 沒有）', () => {
+test('#1972 trigger paths：真 workflow 檔（linux-build、ui-shots、backend-tests、checklist 都沒有 PR 的 paths，每張 PR 都觸發）', () => {
   const read = f => fs.readFileSync(new URL(`../../../.github/workflows/${f}`, import.meta.url), 'utf8')
   const build = read('asn-linux-build.yml'), shots = read('asn-ui-shots.yml')
-  assert.ok(parsePullRequestPaths(build).paths.includes('app/**'))
-  // 畫面比對不再用 paths 篩選（每張 PR 都要有「手機畫面比對（彙總）」），是否真的跑改由 job 內的 changes 判斷
+  assert.equal(parsePullRequestPaths(build).paths, null)
   assert.equal(parsePullRequestPaths(shots).paths, null)
   assert.equal(parsePullRequestPaths(read('asn-backend-tests.yml')).paths, null)
   assert.equal(parsePullRequestPaths(read('asn-pr-checklist.yml')).paths, null)
-  // 只改文件：linux-build 不觸發；ui-shots、backend-tests、checklist 沒 paths，一定觸發（所以合併前檢查要求它們都有 run）
-  assert.equal(shouldTrigger(build, ['docs/開發紀律.md']), false)
+  assert.equal(shouldTrigger(build, ['docs/開發紀律.md']), true)
   assert.equal(shouldTrigger(shots, ['docs/開發紀律.md']), true)
   assert.equal(shouldTrigger(read('asn-backend-tests.yml'), ['docs/開發紀律.md']), true)
-  // 碰到 paths 就觸發
   assert.equal(shouldTrigger(build, ['app/src/a.rs']), true)
   assert.equal(shouldTrigger(shots, ['app/ui/x/y.js']), true)
-  assert.equal(shouldTrigger(null, ['x']), true)   // 讀不到 workflow 檔 → 保守當會觸發
+  assert.equal(shouldTrigger(null, ['x']), true)
 })
 
-// auto-publish-daemon.test.mjs 會讀 docs/release/ 底下的運行手冊：只改手冊也要跑 Node 測試，不然 main 紅了沒人知道（#2360）
 test('改 docs/release/ 要觸發跑 Node 測試的 workflow（PR 和推 main 都要）', () => {
   const build = fs.readFileSync(new URL('../../../.github/workflows/asn-linux-build.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.equal(shouldTrigger(build, ['docs/release/自動發佈運行手冊.md']), true, 'PR 只改運行手冊要觸發')
