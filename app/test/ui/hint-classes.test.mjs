@@ -470,11 +470,11 @@ test('#2425 檔案層比對的純邏輯：擴散到新檔、已不用的檔各�
   assert.deepEqual(compareHintFiles(b, new Map([['c-new', ['q.mjs']]])), { spread: [], stale: [] })
 })
 
-test('#3498 第 4 步：m-ops-shared 配對例外退場，手機與窄版共用同一份選單元件，只剩 phone-frame 一處', () => {
+test('#3498 第 4 步：m-ops-shared 配對例外退場，手機與窄版共用同一份選單元件；#4366 第四批換成共用說明元件，舊 class 清空', () => {
   assert.deepEqual(pairedAllowedKeys(), [])
   assert.deepEqual(golden.paired ?? {}, {})
-  assert.deepEqual(golden.classes['m-ops-shared'], ['ui/parts/phone-frame.mjs'])
-  assert.deepEqual(scan.classes.get('m-ops-shared'), ['ui/parts/phone-frame.mjs'])
+  assert.equal(golden.classes['m-ops-shared'], undefined)
+  assert.equal(scan.classes.get('m-ops-shared'), undefined)
   assert.deepEqual(pairedProblems({ golden, foundClasses: scan.classes }), { notAllowed: [], badNote: [], unknownClass: [], notUsed: [], phoneGone: [] })
 })
 

@@ -195,7 +195,6 @@
 .pair-fp{font-family:Consolas,monospace;font-size:15px;letter-spacing:.5px}
 .pair-btns{display:flex;gap:var(--sp-2);flex-wrap:wrap}
 .fp-qr{display:block;image-rendering:pixelated;border-width:1px;border-style:solid}
-.pair-warn{margin:0;color:var(--danger,#b3261e)}
 .term-view.term-desk{padding:var(--chat-gap) var(--chat-gap) 0;border-bottom:0}
 .term-view.term-desk .term-view-screen{border-radius:3px;margin-bottom:var(--chat-gap)}
 .typing.typing-remote{font-size:13px;font-weight:600}

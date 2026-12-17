@@ -3,7 +3,6 @@
  "classes": {
   "六處待搬": [
    "m-hold-tip",
-   "m-ops-shared",
    "m-perm-warn",
    "m-perm-warn-h",
    "older-note",
@@ -31,9 +30,7 @@
    "model-err",
    "ng-hint",
    "ng-note",
-   "note",
    "onboard-hint",
-   "pair-warn",
    "pv-msg",
    "term-remote-state",
    "term-view-loading",
@@ -48,8 +45,6 @@
    "fpm-tip"
   ],
   "不納入-規範外": [
-   "ap-left",
-   "ap-note",
    "av-note",
    "boot-fail",
    "m-hint",

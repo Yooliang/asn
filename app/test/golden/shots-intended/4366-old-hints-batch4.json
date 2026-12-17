@@ -1,0 +1,4 @@
+{
+  "reason": "#4366 第四批：手機聊天室 ⋯ 選單裡的「這台電腦沒有開放遠端管理」說明，由舊的 m-ops-shared 段落換成共用說明元件，字型、顏色、行高照共用元件，與上下項目的間距由選單面板規則給（外觀有意的小差異）",
+  "scenarios": ["list-390-chat-ops-aero", "list-390-chat-ops-modern", "list-390-chat-ops-line"]
+}
