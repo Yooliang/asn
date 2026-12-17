@@ -67,14 +67,17 @@ export function showLaunchOkToast(ok) {
   notifyLaunchOk(ok.name, label, { cid, status: f?.status ?? 'online', hue: hueOf(cid || ok.name), dp: initial(ok.name), av: null })
 }
 export const stopBeingViewed = id => termRemoteApi.viewedStop(id).catch(e => console.info('[ASN] 結束觀看失敗', String(e?.message ?? e)))
-export const known = reactive({ peers: [], forgotten: [], busy: false, error: '', renameError: '', shown: false, ownFp: '' })
+export const known = reactive({ peers: [], forgotten: [], busy: false, error: '', listError: '', forgetFail: null, renameError: '', shown: false, ownFp: '' })
 async function loadOwnFp() {
   try { known.ownFp = String(await knownDeviceApi.ownFingerprint() ?? '').slice(0, 16) } catch (e) { console.info('[ASN] 這台的指紋讀不到', String(e?.message ?? e)) }
 }
 export async function refreshKnown() {
   if (isPhone) return
   void loadOwnFp()
-  try { Object.assign(known, { forgotten: [] }, knownView(await knownDeviceApi.list()), { shown: true }) } catch (e) { console.info('[ASN] 認得的電腦讀不到', String(e?.message ?? e)); known.error = knownError(e); known.shown = true }
+  try {
+    const view = knownView(await knownDeviceApi.list())
+    Object.assign(known, { forgotten: [] }, view, { shown: true, listError: '', error: known.error === known.listError ? '' : known.error })
+  } catch (e) { console.info('[ASN] 認得的電腦讀不到', String(e?.message ?? e)); known.error = known.listError = knownError(e); known.shown = true }
 }
 export async function setKnownLoginOk(node, on) {
   known.busy = true
@@ -108,8 +111,8 @@ export async function renameDevice(node, name) {
   return r
 }
 export async function forgetKnown(node) {
-  known.busy = true
-  try { await knownDeviceApi.forget(node); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 忘記這台失敗', String(e?.message ?? e)); known.error = knownError(e) } finally { known.busy = false }
+  known.busy = true; known.forgetFail = null
+  try { await knownDeviceApi.forget(node); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 忘記這台失敗', String(e?.message ?? e)); known.error = knownError(e); known.forgetFail = { node, why: known.error } } finally { known.busy = false }
 }
 export async function restoreKnown(node) {
   known.busy = true

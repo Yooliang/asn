@@ -380,7 +380,7 @@ test('守門：電腦兩頁有接畫面（對話框蓋著）與登入狀態', ()
   assert.match(merged, /say, hub,/)
   assert.match(chat, /say: barRecord, hub: eventHub/, '分開視窗聽得到門鈴')
   for (const [page, html] of [['list', read('pages/list/list.html')], ['chat', read('pages/chat/chat.html')]]) {
-    assert.match(html, /<template #msgs-tail><asn-ask-box [^>]*:box="askBox" :body="askBody" @open="openAskTerm">/, `${page} 接上框`)
+    assert.match(html, /<chat-pane [^]*?:ask-box="[^"]*askBox[^"]*" :ask-body="[^"]*askBody[^"]*" @ask-open="openAskTerm"/, `${page} 接上框`)
     assert.ok(html.includes('href="../../parts/ask-box.css"'), `${page} 載入框的樣式`)
   }
 })

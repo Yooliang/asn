@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { EventEmitter } from 'node:events'
+import { env, opts } from '../helpers/auto-publish-env.mjs'
+import { runDaemon } from '../../../release/auto_publish.mjs'
 import { IDENT, versionFiles, withRepo } from '../helpers/release-line-repo.mjs'
 import { mergeBackOnce, syncBranchOf, syncTitleOf } from '../../../release/line_merge_back.mjs'
 import { COMMIT_PATHS } from '../../../release/release-tag.mjs'
@@ -181,5 +184,19 @@ test('#4661 合回：合併時鎖定檢查過的那個提交', () => {
     const args = gh.calls.find(a => a[1] === 'merge')
     ctx.git(['fetch', '--quiet', 'origin', syncBranchOf('0.3.30')])
     assert.equal(args[args.indexOf('--match-head-commit') + 1], ctx.git(['rev-parse', 'FETCH_HEAD']).trim())
+  })
+})
+
+test('#4661 常駐程式開自動發版跑一輪，走的是發版線那一套：版號會合回主線', async () => {
+  await withRepo({}, async ctx => {
+    releaseOnLine(ctx)
+    const gh = fakeGh(ctx.git)
+    const e = env()
+    e.deps.git = spawnGit(ctx.work)
+    e.deps.gh = gh
+    await runDaemon({ ...opts, interval: 120, once: false, autoRelease: true }, e.deps, { proc: new EventEmitter(), rounds: 1, sleep: async () => {} })
+    const made = gh.calls.find(a => a[1] === 'create')
+    assert.ok(made, '沒有開版號合回的 PR')
+    assert.equal(made[made.indexOf('--head') + 1], syncBranchOf('0.3.30'))
   })
 })

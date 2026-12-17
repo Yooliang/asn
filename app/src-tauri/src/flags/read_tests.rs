@@ -96,15 +96,6 @@ fn old_switches(windows: bool, wezterm: Option<&str>, mux: Option<&str>) -> (boo
     (wez, wez && mux != Some("0"))
 }
 
-/// 改之前 `screen_watch::enabled_on` 的內容
-fn old_screen(windows: bool, value: Option<&str>) -> bool {
-    if windows {
-        value != Some("0")
-    } else {
-        value == Some("1")
-    }
-}
-
 fn switch_inputs() -> Vec<Option<String>> {
     let mut v: Vec<Option<String>> = vec![None];
     for s in ["", " ", "0", "1", " 0", "0 ", " 1 ", "true", "false", "TRUE", "False", "off", "on", "yes", "2", "00", "01", "-1", "abc", "０"] {
@@ -159,15 +150,13 @@ fn 終端兩個開關_沒設時的平台預設() {
 }
 
 #[test]
-fn 讀畫面開關_兩種平台都與舊讀法逐一相同() {
-    use crate::launch::screen_watch::enabled_on;
-    for windows in [true, false] {
-        for input in switch_inputs() {
-            let raw = switch_raw_from(&|n| if n == "ASN_SCREEN_WATCH" { input.clone() } else { None }, "ASN_SCREEN_WATCH");
-            assert_eq!(enabled_on(windows, raw.as_deref()), old_screen(windows, input.as_deref()), "windows={windows} 輸入 {input:?}");
-        }
+fn 讀畫面開關_原始字串不加工_只有剛好_0_才關() {
+    use crate::launch::screen_watch::enabled;
+    for input in switch_inputs() {
+        let raw = switch_raw_from(&|n| if n == "ASN_SCREEN_WATCH" { input.clone() } else { None }, "ASN_SCREEN_WATCH");
+        assert_eq!(enabled(raw.as_deref()), input.as_deref() != Some("0"), "輸入 {input:?}");
     }
-    assert!(enabled_on(true, None) && !enabled_on(false, None), "沒設：Windows 開、其他平台關");
+    assert!(enabled(None), "沒設：各平台預設開");
 }
 
 #[test]

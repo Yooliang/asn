@@ -4,10 +4,6 @@
       "m-ops": 1,
       "m-ops-panel": 1
     },
-    "ui/parts/cloud-claim.mjs": {
-      "m-ops": 1,
-      "m-ops-panel": 1
-    },
     "ui/parts/known-peers.mjs": {
       "m-ops": 3,
       "m-ops-panel": 3
@@ -18,7 +14,6 @@
     }
   },
   "noLayout": {
-    "ui/parts/cloud-claim.mjs": 1,
     "ui/parts/known-peers.mjs": 1
   },
   "handBack": [
