@@ -7,7 +7,7 @@ import { pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 
 const { shallowReactive } = Vue
 
-export function useDeskAsk({ view, ui, friends, pendingRows, selfNode, signedIn, say, hub, open, paneOnly }) {
+export function useDeskAsk({ view, ui, friends, pendingRows, selfNode, signedIn, say, hub, paneOnly }) {
   const panes = shallowReactive({})
   const setPane = (id, el) => { if (el) panes[id] = el; else delete panes[id] }
   const rows = () => pendingRows?.value ?? []
@@ -17,11 +17,11 @@ export function useDeskAsk({ view, ui, friends, pendingRows, selfNode, signedIn,
   const shownId = () => (paneOnly.value === 'list' ? '' : viewing()?.id ?? '')
   const screen = windowScreen(pageScreen, windowApi.mainVisible)
   const local = { offer: deskAskApi?.partnerAskOffer ?? (async () => null), choose: deskAskApi?.partnerAskChoose ?? (async () => null) }
-  let rowAsk = null
   const ask = createDeskAsk({
-    friend: viewing, friends: () => friends.value, selfNode: () => selfNode, signedIn, screen, say, hub, hands: true, entry: { shownId, open, rows, quiet: () => [rowAsk?.quietId() ?? '', rowAsk?.busyId() ?? ''] },
+    friend: viewing, friends: () => friends.value, selfNode: () => selfNode, signedIn, screen, say, hub, hands: true, entry: { shownId },
     pane: () => panes[ui.active] ?? null, local, remote: permAskApi, ops: opDialogApi,
   })
+  let rowAsk = null
   const picker = rowAskPicker({ rows, selfNode: () => selfNode, viewingId: () => viewing()?.id ?? '', boxOn: () => rowAsk?.boxOn() ?? '', remote: permAskApi })
   rowAsk = createDeskAsk({
     friend: picker.friend, friends: rows,

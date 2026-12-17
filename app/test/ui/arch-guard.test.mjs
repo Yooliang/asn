@@ -80,7 +80,6 @@ const SNAPSHOT_COMPONENTS = ['lib/settings/settings-panel.mjs', 'lib/tasks/task-
 const COMPONENT_TAURI_ALLOW = {
   'lib/chat/chatpane.mjs': '聊天窗整個面板，尚未搬進 shells；階段 5 處理',
   'lib/account/login-panel.mjs': '登入／登出（設定「個人」頁）與「換帳號後自動選繼續」（「帳號」頁）的子元件，C 系列搬家時改成快照＋act',
-  'lib/account/cloud-invite.mjs': '雲端代理邀請元件：設定「雲端」頁的子元件，C 系列搬家時改成快照＋act',
 }
 
 const lib = readDir('lib')

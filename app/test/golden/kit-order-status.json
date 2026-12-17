@@ -5,8 +5,7 @@
   "class:m-dv-confirm（ui/parts/account-action.mjs）": 1,
   "class:m-dv-confirm（ui/parts/known-peers.mjs）": 1,
   "class:tm-confirm（ui/lib/settings/settings-panel.mjs）": 1,
-  "class:tp-confirm（ui/pages/list/list.html）": 1,
-  "text:確定要…嗎（ui/lib/rooms/group-sheet.mjs）": 1
+  "class:tp-confirm（ui/pages/list/list.html）": 1
  },
  "status": {
   "空狀態：class:empty-chat（ui/lib/chat/chatpane/template.mjs）": 1,
@@ -15,7 +14,6 @@
   "空狀態：class:empty（ui/pages/list/list.html）": 2,
   "空狀態：class:gs-empty（ui/lib/rooms/group-sheet.mjs）": 2,
   "載入中：class:att-spin（ui/lib/photo/att-photo.mjs）": 1,
-  "載入中：class:m-fps-spin（ui/parts/known-peers.mjs）": 1,
   "載入中：class:m-rl-spin（ui/parts/relogin-drawer.mjs）": 1,
   "載入中：class:term-view-loading（ui/lib/term/term-view.mjs）": 2,
   "載入中：text:不是「正在讀取…」的寫法（ui/lib/account/account-quota.mjs）": 1,
@@ -23,7 +21,6 @@
   "載入中：text:不是「正在讀取…」的寫法（ui/lib/device/device-acct-dialog.mjs）": 1,
   "載入中：text:不是「正在讀取…」的寫法（ui/lib/launch/pi-setup.mjs）": 1,
   "載入中：text:不是「正在讀取…」的寫法（ui/lib/launch/tool-install.mjs）": 2,
-  "載入中：text:不是「正在讀取…」的寫法（ui/lib/mobile/mobile-cloud.mjs）": 1,
   "載入中：text:不是「正在讀取…」的寫法（ui/lib/mobile/mobile-launch.mjs）": 1,
   "載入中：text:不是「正在讀取…」的寫法（ui/lib/mobile/mobile-ops.mjs）": 1,
   "載入中：text:不是「正在讀取…」的寫法（ui/lib/mobile/mobile-setup.mjs）": 1,

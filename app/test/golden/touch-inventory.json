@@ -560,10 +560,10 @@
    "test": "test/ui/actionbar.test.mjs"
   },
   {
-   "key": "title|ui/lib/chat/actionbar.mjs|<button class=\"abtn\" title=\"slot.window.ok ? (slot.window.wake ? WAKE_TIP : slot.window.te",
+   "key": "title|ui/lib/chat/actionbar.mjs|<button class=\"abtn\" title=\"slot.window.ok ? (slot.window.wake ? WAKE_TIP : termTip) : slo",
    "kind": "title",
    "file": "ui/lib/chat/actionbar.mjs",
-   "anchor": "<button class=\"abtn\" title=\"slot.window.ok ? (slot.window.wake ? WAKE_TIP : slot.window.te",
+   "anchor": "<button class=\"abtn\" title=\"slot.window.ok ? (slot.window.wake ? WAKE_TIP : termTip) : slo",
    "status": "待補",
    "note": "視窗格不能按的原因與視窗說明只在 title，變灰點按無反應，觸控看不到（#3184）",
    "test": "test/ui/actionbar.test.mjs"
@@ -1298,15 +1298,6 @@
    "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
-   "key": "title|ui/pages/list/list.html|<button title=\"buddySlots.window.reason\">",
-   "kind": "title",
-   "file": "ui/pages/list/list.html",
-   "anchor": "<button title=\"buddySlots.window.reason\">",
-   "status": "變灰說明",
-   "note": "不能按時變灰，原因有可見小字且 aria-describedby 指到它，title 只是重複",
-   "test": "test/ui/touch-inventory-3184.test.mjs"
-  },
-  {
    "key": "title|ui/pages/list/list.html|<button title=\"it.reason\">",
    "kind": "title",
    "file": "ui/pages/list/list.html",
@@ -1485,24 +1476,6 @@
    "status": "例外",
    "note": "title 重複可見文字，截斷時才補全，不靠它傳新資訊",
    "test": "test/ui/touch-inventory-3184.test.mjs"
-  },
-  {
-   "key": "title|ui/parts/cloud-panel.mjs|<small title=\"r.title\">",
-   "kind": "title",
-   "file": "ui/parts/cloud-panel.mjs",
-   "anchor": "<small title=\"r.title\">",
-   "status": "待補",
-   "note": "狀態小字的完整說明只在 title，觸控看不到（#3184）",
-   "test": "test/ui/cloud-panel.test.mjs"
-  },
-  {
-   "key": "title|ui/parts/cloud-panel.mjs|<small title=\"r.title\">#2",
-   "kind": "title",
-   "file": "ui/parts/cloud-panel.mjs",
-   "anchor": "<small title=\"r.title\">",
-   "status": "待補",
-   "note": "狀態小字的完整說明只在 title，觸控看不到（#3184）",
-   "test": "test/ui/cloud-panel.test.mjs"
   },
   {
    "key": "title|ui/parts/known-peers.mjs|<asn-dialog title=\"box.title\">",

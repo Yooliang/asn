@@ -164,13 +164,11 @@ test('#1975 冒煙分片守門：matrix 4 片、fail-fast: false、每片上傳�
 const PR_SKIP = /^\s+if: \$\{\{ github\.event_name != 'pull_request' \}\}\s*(#.*)?$/
 const PR_SKIP_HEAD = "    if: ${{ github.event_name != 'pull_request' }}   # #2834：整套放主線層，PR 層不跑\n"
 
-// #1977 Rust／Node 單元測試（rust-test）與建置＋端到端（build）是兩個並行 job：拆開不能變成「有的測試沒人跑」，也不能兩邊都跑一次。
 const splitJobProblems = src => {
   const problems = []
-  // #2834：被拿出 PR 層的整套 job，job 層級的 if: 只准是「PR 不跑」這一種（寫成別的條件，主線層也可能被略過）
-  // windows-check／android-kotlin 在 PR 只在動到各自的檔時跑：條件只准讀 scope 的輸出；scope 預設 true、只有 PR 才會變 false（push main 一律跑）
-  const SCOPED = { 'windows-check': /^\s+if: \$\{\{ needs\.scope\.outputs\.windows == 'true' \}\}\s*(#.*)?$/, 'android-kotlin': /^\s+if: \$\{\{ needs\.scope\.outputs\.android == 'true' \}\}\s*(#.*)?$/, 'smoke-ui': /^\s+if: \$\{\{ needs\.scope\.outputs\.smoke == 'true' \}\}\s*(#.*)?$/, 'sql-tests': /^\s+if: \$\{\{ needs\.scope\.outputs\.sql == 'true' \}\}\s*(#.*)?$/ }
-  for (const j of ['smoke-ui', 'windows-check', 'android-kotlin', 'sql-tests', 'build']) {
+  const CORE = /^\s+if: \$\{\{ needs\.scope\.outputs\.core == 'true' \}\}\s*$/
+  const SCOPED = { 'bridge-check': CORE, 'headless-test': CORE, 'android-check': CORE, 'rust-test': CORE, 'windows-check': /^\s+if: \$\{\{ needs\.scope\.outputs\.windows == 'true' \}\}\s*(#.*)?$/, 'android-kotlin': /^\s+if: \$\{\{ needs\.scope\.outputs\.android == 'true' \}\}\s*(#.*)?$/, 'smoke-ui': /^\s+if: \$\{\{ needs\.scope\.outputs\.smoke == 'true' \}\}\s*(#.*)?$/, 'sql-tests': /^\s+if: \$\{\{ needs\.scope\.outputs\.sql == 'true' \}\}\s*(#.*)?$/ }
+  for (const j of ['smoke-ui', 'windows-check', 'android-kotlin', 'sql-tests', 'bridge-check', 'headless-test', 'android-check', 'rust-test', 'build']) {
     const t = jobText(src, j)
     const okIf = SCOPED[j] ?? PR_SKIP
     if (t !== null && (t.match(/^    if:.*$/gm) ?? []).some(l => !okIf.test(l))) problems.push(`${j} job 層級的 if: 只准是「PR 不跑」或讀 scope（${j} 在主線層必須照跑）`)
@@ -179,8 +177,10 @@ const splitJobProblems = src => {
   }
   const scope = jobText(src, 'scope')
   if (scope === null) problems.push('沒有 scope job（決定平台專屬 job 要不要在 PR 跑）')
-  else if (!/^\s+win=true; adr=true; smk=true; sql=true\s*$/m.test(scope) ||!/if \[ "\$EVENT" = "pull_request" \]; then/.test(scope)) problems.push('scope 預設必須是 windows／android／smoke／sql 都 true，只有 PR 才會改成 false（push main 要全跑）')
+  else if (!/^\s+win=true; adr=true; smk=true; sql=true; core=true\s*$/m.test(scope) ||!/if \[ "\$EVENT" = "pull_request" \]; then/.test(scope)) problems.push('scope 預設必須是 core／windows／android／smoke／sql 都 true，只有 PR 才會改成 false（push main 要全跑）')
   if (scope !== null && !(/^\s+sql: \$\{\{ steps\.s\.outputs\.sql \}\}\s*$/m.test(scope) && /echo "sql=\$sql" >> "\$GITHUB_OUTPUT"/.test(scope))) problems.push('scope 沒有把 sql 輸出出來（outputs 的 sql 與寫進 GITHUB_OUTPUT 的名字要一致）')
+  if (scope !== null && !(/^\s+core: \$\{\{ steps\.s\.outputs\.core \}\}\s*$/m.test(scope) && /echo "core=\$core" >> "\$GITHUB_OUTPUT"/.test(scope))) problems.push('scope 沒有把 core 輸出出來（outputs 的 core 與寫進 GITHUB_OUTPUT 的名字要一致）')
+  if (scope !== null && !/^\s+if \[ "\$core" = false \]; then win=false; adr=false; smk=false; sql=false; fi\s*$/m.test(scope)) problems.push('scope 在沒動到這支要管的檔時，windows／android／smoke／sql 也要一起是 false')
   const rt = jobText(src, 'rust-test')
   if (rt !== null && !/^\s+if: \$\{\{ github\.event_name == 'pull_request' \}\}\n\s+run: \|\n\s+node \.\.\/release\/prep\.mjs\n\s+cargo check --tests --manifest-path src-tauri\/Cargo\.toml/m.test(rt)) problems.push('rust-test 沒有 PR 層的 Rust 編譯檢查（prep.mjs ＋ cargo check --tests）')
   const rust = jobText(src, 'rust-test')
@@ -189,7 +189,7 @@ const splitJobProblems = src => {
   if (build === null) problems.push('沒有 build job')
   if (rust === null || build === null) return problems
   for (const [name, text] of [['rust-test', rust], ['build', build]]) {
-    if (/^\s+needs:/m.test(text)) problems.push(`${name} job 不能 needs 別的 job（兩個要並行）`)
+    if ((text.match(/^ {4}needs:.*$/gm) ?? []).some(l => !(name === 'rust-test' && /^ {4}needs: scope\s*$/.test(l)))) problems.push(`${name} job 不能 needs 別的 job（兩個要並行）`)
     if (!/uses: Swatinem\/rust-cache@/.test(text)) problems.push(`${name} job 沒有 rust-cache`)
     if (!/apt-install\.sh/.test(text)) problems.push(`${name} job 沒有走 apt-install.sh 安裝系統依賴`)
     if (!/^\s+run: npm ci\s*$/m.test(text)) problems.push(`${name} job 沒有 npm ci`)
@@ -255,12 +255,22 @@ test('#1977 守門本身會紅：拿掉 rust-test、串起兩個 job、少一步
   const dup = src.replace('      - name: 建置 deb 與 AppImage', '      - name: 重複的 Rust 測試\n        run: npm run test:rust\n\n      - name: 建置 deb 與 AppImage')
   assert.ok(splitJobProblems(dup).some(p => /build 不該再跑單元測試/.test(p)))
   assert.ok(splitJobProblems(src.replace('        run: npm run build\n', '        run: echo\n').replace(/npm run build/g, 'echo')).some(p => /build 沒有打包/.test(p)))
-  // #2019 一審：吞掉失敗的寫法都要被抓到（job 層級與步驟層級的 continue-on-error、if:、|| true、set +e）
-  const head = '  rust-test:\n    runs-on: ubuntu-24.04\n'
+  const head = "  rust-test:\n    needs: scope\n    if: ${{ needs.scope.outputs.core == 'true' }}\n    runs-on: ubuntu-24.04\n"
   assert.ok(src.includes(head), '找不到 rust-test 開頭，壞例子無從替換')
+  assert.ok(splitJobProblems(src.replace(head, head.replace('needs: scope', 'needs: [scope, build]'))).some(p => /rust-test job 不能 needs/.test(p)), 'rust-test 等 build')
+  for (const j of ['bridge-check', 'headless-test', 'android-check', 'rust-test']) {
+    const t = jobText(src, j)
+    assert.ok(t, `找不到 ${j}`)
+    const viaJob = (from, to) => src.replace(t, t.replace(from, to))
+    assert.ok(splitJobProblems(viaJob("    if: ${{ needs.scope.outputs.core == 'true' }}\n", '')).some(p => new RegExp(`${j} 沒有 job 層級的 if`).test(p)), `${j} 拿掉 if`)
+    assert.ok(splitJobProblems(viaJob('outputs.core', 'outputs.windows')).some(p => new RegExp(`${j} job 層級`).test(p)), `${j} 讀錯 scope 輸出`)
+    assert.ok(splitJobProblems(viaJob('    needs: scope\n', '')).some(p => new RegExp(`${j} 要 needs: scope`).test(p)), `${j} 沒有 needs: scope`)
+  }
+  assert.ok(splitJobProblems(src.replace('echo "core=$core" >> "$GITHUB_OUTPUT"', 'echo "cor=$core" >> "$GITHUB_OUTPUT"')).some(p => /沒有把 core 輸出出來/.test(p)), 'scope 的 core 輸出名寫錯')
+  assert.ok(splitJobProblems(src.replace('sql=true; core=true', 'sql=true; core=false')).some(p => /scope 預設/.test(p)), 'scope 的 core 預設被改成 false')
+  assert.ok(splitJobProblems(src.replace('if [ "$core" = false ]; then win=false; adr=false; smk=false; sql=false; fi', 'if [ "$core" = false ]; then win=false; adr=false; smk=false; fi')).some(p => /也要一起是 false/.test(p)), 'core 是 false 時 sql 沒跟著關')
   assert.ok(splitJobProblems(src.replace(head, head + '    continue-on-error: true\n')).some(p => /rust-test job 不准有 continue-on-error/.test(p)), 'rust-test job 層級 continue-on-error')
   assert.ok(splitJobProblems(src.replace(buildHead, `  build:\n    continue-on-error: true\n${PR_SKIP_HEAD}    runs-on: ubuntu-24.04\n`)).some(p => /build job 不准有 continue-on-error/.test(p)), 'build job 層級 continue-on-error')
-  // 步驟層級：只在 rust-test 的文字範圍內替換（同樣的指令別的 job 也有，不能替換到別處）
   const viaRust = (from, to) => { assert.ok(rust.includes(from), `rust-test 裡找不到：${from.trim()}`); return src.replace(rust, rust.replace(from, () => to)) }
   for (const cmd of ['        run: npm test\n', '        run: npm run test:rust\n']) {
     assert.ok(splitJobProblems(viaRust(cmd, cmd + '        continue-on-error: true\n')).some(p => /步驟不准 continue-on-error/.test(p)), `${cmd.trim()} 加 continue-on-error`)

@@ -1,6 +1,3 @@
-# 官網部署（#1947）：site-dryrun＝演練（PR 與 push 都跑，不碰金鑰、不部署）；
-# site-deploy＝真部署＋線上核對（#1947 ④），只在 main 的 push／手動觸發時跑，掛 environment site-deploy 取金鑰；
-# 失敗不另寫通知（擁有者 11-21：GitHub 上的失敗看 GitHub 日誌）；線上核對與重試保留，是確認部署真的生效。
 name: site-deploy
 
 on:
@@ -10,26 +7,59 @@ on:
     paths:
       - 'site_official/**'
       - 'release/site_predeploy.mjs'
+      - 'shared/backend-config.mjs'
       - 'release/legacy-installers.json'
       - '.github/workflows/site-deploy.yml'
   pull_request:
-    paths:
-      - 'site_official/**'
-      - 'release/site_predeploy.mjs'
-      - 'release/legacy-installers.json'
-      - '.github/workflows/site-deploy.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# #1947-2：main 上的真部署不被後到的 run 取消（後到的排隊）；只有 PR 的演練才取消舊的
 concurrency:
   group: site-deploy-dryrun-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      core: ${{ steps.s.outputs.core }}
+    steps:
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            ci
+            build/lib
+            .github/workflows
+
+      - id: s
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          MERGE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          core=true
+          if [ "$EVENT" = "pull_request" ]; then
+            echo "本輪測的合併提交：pull/$PR/merge=$MERGE_SHA"
+            if files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')" && [ -n "$files" ]; then
+              if scoped="$(printf '%s\n' "$files" | env -u GH_TOKEN node ci/scope.mjs --workflow .github/workflows/site-deploy.yml)" && [ "$scoped" = run=false ]; then core=false; fi
+            fi
+          fi
+          echo "core=$core" >> "$GITHUB_OUTPUT"
+          echo "這一輪：core=$core" >> "$GITHUB_STEP_SUMMARY"
+
   site-dryrun:
+    needs: scope
+    if: ${{ needs.scope.outputs.core == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -113,3 +143,25 @@ jobs:
         run: |
           set -euo pipefail
           rm -f "$RUNNER_TEMP/firebase-sa.json"
+
+  site-gate:
+    needs:
+      - scope
+      - site-dryrun
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: 彙總各項檢查的結果
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          bad="$(printf '%s' "$NEEDS" | jq -rn 'input | (if .scope.result == "success" then empty else "scope：\(.scope.result // "沒有結果")" end), (to_entries[] | select(.key != "scope" and .value.result != "success" and .value.result != "skipped") | "\(.key)：\(.value.result)")')" || bad="讀不到前面各項的結果"
+          if [ -n "$bad" ]; then
+            printf '這些檢查沒過：\n%s\n' "$bad" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "全部通過，或依改動不需要跑" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -1,11 +1,12 @@
+import { AsnStatus } from '../lib/core/ui-kit.mjs'
 import { GuideDoc } from '../lib/settings/guide-doc.mjs'
 
 export const AsnGuidePage = {
-  components: { 'guide-doc': GuideDoc },
+  components: { 'guide-doc': GuideDoc, AsnStatus },
   props: { guides: { type: Array, required: true }, open: { type: Object, default: null } },
   emits: ['pick'],
   template: `<template v-if="open">
-    <p class="m-guide-note" v-if="open.note" role="note">{{ open.note }}</p>
+    <asn-status v-if="open.note" kind="warn" :text="open.note"></asn-status>
     <guide-doc :guide="open.guide"></guide-doc>
   </template>
   <ul class="m-guide-list" v-else>

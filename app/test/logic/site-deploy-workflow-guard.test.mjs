@@ -11,7 +11,8 @@ const root = new URL('../../../', import.meta.url)
 const FILE = '.github/workflows/site-deploy.yml'
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
 const SECRET = allowedSecrets(FILE)[0]
-const PATHS = ['site_official/**', 'release/site_predeploy.mjs', 'release/legacy-installers.json', '.github/workflows/site-deploy.yml']
+const PATHS = ['site_official/**', 'release/site_predeploy.mjs', 'shared/backend-config.mjs', 'release/legacy-installers.json', '.github/workflows/site-deploy.yml']
+const JOB_PERMS = { scope: 'contents: read|pull-requests: read', 'site-gate': 'contents: read' }
 const IF_MAIN = "(github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'"
 
 export const checkSite = raw => {
@@ -26,14 +27,17 @@ export const checkSite = raw => {
   if (/pull_request_target/.test(all)) bad.push('不准 pull_request_target')
   const listOf = (event, key) => (isMap(on[event]) && on[event][key] !== undefined ? asList(on[event][key]) : null)
   if (listOf('push', 'branches')?.join() !== 'main') bad.push('push 只能收 main')
-  if (listOf('push', 'paths')?.join() !== PATHS.join()) bad.push('push.paths 不是規定的四條')
-  if (listOf('pull_request', 'paths')?.join() !== PATHS.join()) bad.push('pull_request.paths 不是規定的四條')
+  if (listOf('push', 'paths')?.join() !== PATHS.join()) bad.push('push.paths 不是規定的五條')
+  if (on.pull_request !== null) bad.push('pull_request 底下不准寫條件：每張 PR 都要觸發，由 scope 判斷要不要演練（#3893）')
   if (Object.values(on).some(e => isMap(e) && 'tags' in e)) bad.push('不准 tags 觸發')
   bad.push(...topPermsProblems(wf))
   const dry = wf.jobs['site-dryrun'] ?? {}, dep = wf.jobs['site-deploy'] ?? {}
   const names = Object.keys(wf.jobs)
-  if (names.join() !== 'site-dryrun,site-deploy') bad.push(`job 清單只能是 site-dryrun,site-deploy（失敗不另寫通知），現在是 [${names.join()}]`)
-  if (Object.values(wf.jobs).some(j => /^permissions:/m.test(textOf(j)))) bad.push('job 層 permissions 不准另設') // 權限：job 層一律不另設，全部繼承頂層 contents: read；不准任何 write
+  if (names.join() !== 'scope,site-dryrun,site-deploy,site-gate') bad.push(`job 清單只能是 scope,site-dryrun,site-deploy,site-gate（失敗不另寫通知），現在是 [${names.join()}]`)
+  for (const [name, j] of Object.entries(wf.jobs)) {
+    const perms = isMap(j.permissions) ? Object.entries(j.permissions).map(([k, v]) => `${k}: ${v}`).join('|') : j.permissions
+    if (perms !== (JOB_PERMS[name] ?? undefined)) bad.push(`job 層 permissions 不准另設（${name} 只能是 ${JOB_PERMS[name] ?? '不設'}，現在是 ${perms ?? '不設'}）`)
+  }
   if (/write-all/.test(all) || /:\s*write\b/.test(all)) bad.push('不准任何 write 權限')
   if (/gh issue comment|ASN_RELEASE_ISSUE/.test(all)) bad.push('失敗不另寫通知（擁有者 11-21：看 GitHub 日誌）')
   if (/id-token/.test(all)) bad.push('不准 id-token')
@@ -60,7 +64,7 @@ export const checkSite = raw => {
   if (!depText.includes('node release/site_verify_online.mjs --site site_official')) bad.push('site-deploy 要跑 site_verify_online.mjs 線上核對')
   if (!depText.includes('GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/') || !depText.includes('chmod 600')) bad.push('憑證要寫到 RUNNER_TEMP、chmod 600、設 GOOGLE_APPLICATION_CREDENTIALS')
   if (!stepsOf(dep).some(s => s.if === 'always()' && typeof s.run === 'string' && s.run.split('\n').some(l => l.startsWith('rm -f "$RUNNER_TEMP/firebase-sa.json"')))) bad.push('site-deploy 要有 if: always() 的刪憑證暫存檔步驟')
-  bad.push(...usesProblems(wf, { min: 2 }), ...checkoutProblems(wf, 1))
+  bad.push(...usesProblems(wf, { min: 2 }), ...checkoutProblems(wf, 3))
   if (/continue-on-error/.test(all)) bad.push('不准 continue-on-error')
   if (/\bset\s+\+e/.test(all)) bad.push('不准 set +e')
   if (/\|\|\s*true\b/.test(all)) bad.push('不准 || true')
@@ -83,7 +87,7 @@ const mutate = (from, to) => { assert.ok(wf.includes(from), `壞例子替換目�
 test('前提：真的讀到 job 與 run 區塊、uses 至少 2 個', () => {
   const w = loadWorkflow(wf, FILE).wf
   assert.ok(wf.length > 1500)
-  assert.deepEqual(Object.keys(w.jobs), ['site-dryrun', 'site-deploy'])
+  assert.deepEqual(Object.keys(w.jobs), ['scope', 'site-dryrun', 'site-deploy', 'site-gate'])
   assert.ok(textOf(w.jobs['site-deploy']).includes('environment: site-deploy'))
   assert.ok(runBlocks(w).length >= 2)
   assert.ok(usesProblems(w, { min: 2 }).length === 0)
@@ -93,11 +97,13 @@ test('整份 workflow 通過全部守門', () => {
   assert.deepEqual(checkSite(wf), [])
 })
 
-test('1 觸發：只有 main 的 push、pull_request、workflow_dispatch；paths 四條；壞例子會紅', () => {
+test('1 觸發：只有 main 的 push、pull_request、workflow_dispatch；推主線的 paths 五條（#4380 加後端網址設定檔的原始檔），PR 不設條件（#3893）；壞例子會紅', () => {
+  assert.ok(flagged(mutate('  pull_request:\n', "  pull_request:\n    paths:\n      - 'site_official/**'\n"), /pull_request 底下不准寫條件/))
   assert.ok(flagged(mutate('  pull_request:\n', '  pull_request_target:\n'), /pull_request_target|觸發事件/))
   assert.ok(flagged(mutate('  workflow_dispatch:\n', '  workflow_dispatch:\n  schedule:\n    - cron: "0 0 * * *"\n'), /觸發事件/))
   assert.ok(flagged(mutate('    branches:\n      - main\n', '    branches:\n      - main\n      - dev\n'), /push 只能收 main/))
   assert.ok(flagged(mutate("      - 'release/legacy-installers.json'\n", ''), /paths/))
+  assert.ok(flagged(mutate("      - 'shared/backend-config.mjs'\n", ''), /paths/))
   assert.ok(flagged(mutate("      - 'site_official/**'\n", "      - 'site_official/**'\n      - '**'\n"), /paths/))
 })
 
@@ -105,7 +111,8 @@ test('2 權限只有頂層 contents: read；壞例子會紅', () => {
   assert.ok(flagged(mutate('permissions:\n  contents: read', 'permissions:\n  contents: write'), /頂層 permissions|write/))
   assert.ok(flagged(mutate('    timeout-minutes: 15\n', '    timeout-minutes: 15\n    permissions:\n      contents: read\n'), /job 層 permissions/))
   assert.ok(flagged(mutate('    timeout-minutes: 30\n    environment', '    timeout-minutes: 30\n    permissions:\n      issues: write\n    environment'), /job 層 permissions|write/))
-  // 擁有者 11-21：GitHub 上的失敗看 GitHub 日誌，不另寫失敗通知
+  assert.ok(flagged(mutate('      contents: read\n      pull-requests: read\n', '      contents: read\n      pull-requests: read\n      issues: read\n'), /scope 只能是/))
+  assert.ok(flagged(mutate('    permissions:\n      contents: read\n    steps:\n      - name: 彙總', '    permissions:\n      contents: read\n      pull-requests: read\n    steps:\n      - name: 彙總'), /site-gate 只能是/))
   assert.ok(flagged(wf + '\n  notify:\n    needs: site-deploy\n    runs-on: ubuntu-latest\n    steps:\n      - name: 留言\n        run: gh issue comment 1 --body x\n', /job 清單|失敗不另寫通知/))
   assert.ok(flagged(mutate('permissions:\n  contents: read', 'permissions:\n  contents: read\n  id-token: write'), /頂層 permissions|write/))
 })

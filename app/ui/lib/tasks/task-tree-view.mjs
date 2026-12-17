@@ -1,9 +1,4 @@
-// 工作管理員的樹狀畫面（#1860 F）：ASN ＞ 終端服務 ＞ 各代理。電腦、手機、別台設備共用這一份元件，樣式 .tm-* 在 style.css。
-// 元件只吃整理好的資料（controller.view().tree，見 task-tree.mjs）：不讀名單、不呼叫後端；按鈕按下去只往外送 act（操作名, 值），
-// 操作名沿用 tm-ask／tm-handover／tm-view／tm-adopt，由外面接到既有的停止、交接、看畫面、納入管理。
-// 收合狀態（▾）與小字展開（點整列）都由元件自己記，5 秒更新資料時不會被重設。小字預設收起，主行只留名稱、狀態、標籤、重複警示與操作鈕。
-// 這個檔在 node 也要能載入（測試），所以 Vue 只在元件 setup 裡才取用。
-import { AsnButton, AsnConfirm, AsnStatus } from '../core/ui-kit.mjs'
+import { AsnButton, AsnConfirm, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { COLUMNS, DASH, TEXT as TM } from './task-manager.mjs'
 import { TREE_TEXT, ROOT_KEY, isCollapsed, toggleCollapsed } from './task-tree.mjs'
 
@@ -26,10 +21,10 @@ export function nodeFields(n) {
 
 export const TaskNode = {
   name: 'TaskNode',
-  components: { AsnButton, AsnConfirm, AsnStatus },
+  components: { AsnButton, AsnConfirm, AsnNote, AsnStatus },
   props: {
     node: { type: Object, required: true },
-    restart: { type: Object, default: null },   // ASN、終端服務才有：{ target, ask（確認文字，空白＝沒在確認）, busy, disabled, error }
+    restart: { type: Object, default: null },
     level: { type: Number, default: 1 },
     foldable: { type: Boolean, default: false },
     folded: { type: Boolean, default: false },
@@ -63,7 +58,7 @@ export const TaskNode = {
     </div>
     <!-- 動作鈕從右邊排（#2242）：DOM 順序＝畫面由左到右，Tab 順序一致。看畫面 ＞ 交接 ＞ 停止（最右）；沒有停止的列，納入管理或重啟在最右。沒有鈕的列留白，不寫字 -->
     <div class="tm-act" @click.stop @keydown.stop>
-      <small class="tm-why" v-if="!node.viewOnly && !node.canStop && node.why">{{ node.why }}</small>
+      <asn-note class="tm-reason" v-if="!node.viewOnly && !node.canStop && node.why">{{ node.why }}</asn-note>
       <asn-button class="tm-view-btn" v-if="node.canView" :disabled="busy" :title="TM.viewTip" :aria-label="TM.view + ' ' + node.name" @click="$emit('act', 'tm-view', node.name)">{{ TM.view }}</asn-button>
       <asn-button class="tm-handover" v-if="node.canHandover" :disabled="busy" :title="TM.handoverTip" :aria-label="TM.handover + ' ' + node.name" @click="$emit('act', 'tm-handover', node.partnerId)">{{ TM.handover }}</asn-button>
       <asn-button state="danger" class="tm-stop" v-if="!node.viewOnly && !node.handing" :disabled="!node.canStop || busy" :title="node.why" :aria-label="TM.stop + ' ' + node.name" @click="$emit('act', 'tm-ask', node.key)">{{ TM.stop }}</asn-button>
@@ -73,7 +68,7 @@ export const TaskNode = {
         <asn-button v-else-if="!restart.ask" class="tm-restart" :disabled="busy || restart.disabled" :aria-label="TREE_TEXT.restart + ' ' + node.name" @click="$emit('act', 'tm-restart-ask', restart.target)">{{ TREE_TEXT.restart }}</asn-button>
       </template>
     </div>
-    <small class="tm-why tm-restart-err" v-if="restart && restart.error" role="alert">{{ restart.error }}</small>
+    <asn-status class="tm-restart-line" v-if="restart && restart.error" kind="fail" :text="restart.error"></asn-status>
     <asn-confirm class="tm-restart-confirm" v-if="restart && restart.ask" danger :text="restart.ask" :yes="TREE_TEXT.restart" :no="TREE_TEXT.cancel" @yes="$emit('act', 'tm-restart-confirm', restart.target)" @no="$emit('act', 'tm-restart-cancel')"></asn-confirm>
   </div>`,
 }

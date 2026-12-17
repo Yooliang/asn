@@ -10,6 +10,8 @@ import { AD_MS } from '../../../ui/lib/roster/tabs.mjs'
 export const tableAt = makeTableAt({ tableFor, now: SMOKE_NOW })
 
 export const scenarioMobile = sc => sc.phone === true
+export const scenarioTouch = sc => sc.page.endsWith('list.html') && scenarioWidth(sc) <= 500
+export const applyScenarioTouch = async (S, sc) => { if (scenarioTouch(sc)) await S('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }) }
 export const setViewport = (S, { width, height, mobile }) => S('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile })
 export const applyScenarioViewport = (S, sc) => setViewport(S, { width: scenarioWidth(sc), height: sc.height ?? 800, mobile: scenarioMobile(sc) })
 

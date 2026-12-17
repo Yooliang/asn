@@ -51,10 +51,8 @@
 :root[data-skin="modern"] .m-chat .conv-main,:root[data-skin="line"] .m-chat .conv-main,:root[data-skin="modern"] .m-chat .compose-main,:root[data-skin="line"] .m-chat .compose-main{background:var(--panel)}
 :root[data-skin="modern"] .m-buddy,:root[data-skin="line"] .m-buddy{width:calc(100% - 16px);margin:0 var(--sp-2);border-top-color:transparent;border-radius:16px}
 :root[data-skin="modern"] .m-card,:root[data-skin="line"] .m-card{margin:10px var(--sp-3);border:1px solid var(--line);border-radius:14px;background:var(--panel)}
-:root[data-skin="modern"] .m-btn,:root[data-skin="line"] .m-btn{border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:none;color:var(--fg)}
 :root[data-skin="modern"] .m-ops-cancel,:root[data-skin="line"] .m-ops-cancel{--btn-radius:10px}
 :root[data-skin="modern"] .aero-btn.danger:hover,:root[data-skin="line"] .aero-btn.danger:hover,:root[data-skin="modern"] .gs-btn.danger:hover,:root[data-skin="line"] .gs-btn.danger:hover{border-color:#8c1d16;background:#fde3e0}
-:root[data-skin="modern"] .m-btn.m-dv-danger,:root[data-skin="line"] .m-btn.m-dv-danger{border-color:#b3261e;background:#b3261e;color:#fff}
 :root[data-skin="modern"] .toast,:root[data-skin="line"] .toast,:root[data-skin="modern"] .sp,:root[data-skin="line"] .sp{border:1px solid #d9d6cf;background:var(--panel-soft);box-shadow:none}
 :root[data-skin="modern"] .m-ops,:root[data-skin="line"] .m-ops{background:rgba(20,22,26,.4)}
 :root[data-skin="modern"] .dp>span,:root[data-skin="line"] .dp>span{border-radius:50%;background:hsl(var(--h,210) 32% 50%);text-shadow:none;font-weight:600}

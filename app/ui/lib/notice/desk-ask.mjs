@@ -11,18 +11,18 @@ import { plain } from '../chat/text.mjs'
 
 export const LOCAL_ASK_MS = 3_000
 
-function bindAskEntry({ shownId, open, rows, quiet, friends, session }) {
+function bindAskEntry({ shownId, friends, session }) {
   const { watch } = globalThis.Vue
   const { pq, pqQuietId } = session
   const waiter = () => {
-    const skip = [shownId(), pqQuietId.value, pq.busy ? pq.friendId : '', ...(quiet?.() ?? [])]
-    return withoutAsn([...friends(), ...(rows?.() ?? [])]).find(f => !skip.includes(f.id) && waitsChoice(f))
+    const skip = [shownId(), pqQuietId.value, pq.busy ? pq.friendId : '']
+    return withoutAsn(friends()).find(f => !skip.includes(f.id) && waitsChoice(f))
   }
   const read = () => {
     const f = waiter()
     return f ? { on: true, slots: { peer: plain(f.nick) } } : { on: false }
   }
-  bindBanner(watch, 'ask_pending', read, { onAction: () => { const f = waiter(); if (f) open(f.id) } })
+  bindBanner(watch, 'ask_pending', read)
 }
 
 export function createDeskAsk({ friend, friends, selfNode, signedIn, screen, pane, local, remote, ops = null, say, hub, hands = false, entry = null }) {
@@ -49,5 +49,5 @@ export function createDeskAsk({ friend, friends, selfNode, signedIn, screen, pan
   if (entry) bindAskEntry({ ...entry, friends, session })
   const openAskTerm = () => { const p = pane(); if (p?.termBar?.ready && !p.termBar.on) p.toggleTerm() }
   const boxOn = () => (session.pq.cur ? session.pq.friendId : '')
-  return { askBox, askBody, openAskTerm, handOf, boxOn, quietId: () => session.pqQuietId.value, busyId: () => (session.pq.busy ? session.pq.friendId : '') }
+  return { askBox, askBody, openAskTerm, handOf, boxOn }
 }

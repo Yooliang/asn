@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ME_FIELDS_MOBILE } from '../../ui/lib/core/storage-keys.mjs'
+import { ME_FIELDS_MOBILE, ME_FIELDS_PENDING } from '../../ui/lib/core/storage-keys.mjs'
 
 const uiDir = fileURLToPath(new URL('../../ui/', import.meta.url))
 const skip = new Set(['vendor'])
@@ -36,4 +36,28 @@ test('#4341 第 11 項：舊手機頁留下的 navChat、ownerName 不再登記�
   assert.equal(ME_FIELDS_MOBILE.includes('ownerName'), false)
   assert.equal(ME_FIELDS_MOBILE.includes('navTab'), true)
   assert.ok(readers(sources(), 'navTab').includes('pages/list/use-devices-voice.mjs'))
+})
+
+const PHONE_COLUMN = 6
+
+const meRows = () => fs.readFileSync(fileURLToPath(new URL('../../../docs/設定值清單.md', import.meta.url)), 'utf8').replace(/\r\n/g, '\n').split('\n')
+  .filter(l => /^\| `file\.me\./.test(l))
+  .map(l => {
+    const cells = l.replace(/^\|/, '').replace(/\|\s*$/, '').split('|').map(c => c.trim())
+    return { fields: [...cells[0].matchAll(/`file\.me\.([A-Za-z]+)`/g)].map(m => m[1]), phone: cells[PHONE_COLUMN] ?? '' }
+  })
+
+test('#4341 設定值清單 file.me.* 每一列的手機欄和 ME_FIELDS_MOBILE 對得上：寫「有」的要登記，寫「無」的不能登記', () => {
+  const rows = meRows()
+  assert.ok(rows.length >= 6, `設定值清單的 file.me.* 只找到 ${rows.length} 列，表格格式變了？`)
+  const known = new Set([...ME_FIELDS_MOBILE, ...ME_FIELDS_PENDING])
+  const wrong = []
+  for (const { fields, phone } of rows) {
+    assert.match(phone, /^(有|無)/, `手機欄要以「有」或「無」開頭：${fields.join('、')} → ${phone}`)
+    for (const f of fields) {
+      if (phone.startsWith('有') && !known.has(f)) wrong.push(`${f}：清單寫手機有，卻沒登記在 ME_FIELDS_MOBILE 或 ME_FIELDS_PENDING`)
+      if (phone.startsWith('無') && ME_FIELDS_MOBILE.includes(f)) wrong.push(`${f}：清單寫手機無，卻登記在 ME_FIELDS_MOBILE`)
+    }
+  }
+  assert.deepEqual(wrong, [])
 })

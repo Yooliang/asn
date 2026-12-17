@@ -130,11 +130,17 @@ const checkDemo = (cdp, base, demo, { skin, shots }, timeoutMs) => withPage(cdp,
     if (act) await evalValue(S, act)
     if (!(await until(S, `${hidden} === ${gone} && ${mark} === '${!gone}'`, timeoutMs))) throw new Error(`「視窗框」：${what}，畫面的標題列與按鈕的選取狀態不對`)
   }
+  const pressIn = step => `(() => { const d = ${inside}; if (!d) return false; const b = [...d.querySelectorAll(${JSON.stringify(step.click)})].find(e => e.getClientRects().length > 0 && e.textContent.includes(${JSON.stringify(step.text ?? '')}) && (!${JSON.stringify(step.within?.[1] ?? '')} || e.closest(${JSON.stringify(step.within?.[0] ?? 'body')})?.textContent.includes(${JSON.stringify(step.within?.[1] ?? '')}))); if (!b) return false; b.click(); return true })()`
   for (const page of demo.pages) {
+    for (const step of page.go ?? []) {
+      if (!(await until(S, pressIn(step), timeoutMs))) throw new Error(`走不到「${page.title}」頁：按不到「${step.text ?? step.click}」`)
+      await nap(SETTLE_MS)
+    }
+    if (page.go?.length && !(await until(S, `[...(${inside}?.querySelectorAll(${JSON.stringify(page.at)}) ?? [])].some(e => e.getClientRects().length > 0)`, timeoutMs))) throw new Error(`走不到「${page.title}」頁`)
     for (const v of [...page.variants, page.variants[0]]) {
       if (!(await until(S, `(() => { const b = document.querySelector('.panel button[data-key="${v.id}"]'); b?.click(); return !!b })()`, timeoutMs))) throw new Error(`右側沒有「${v.title}」`)
-      const hit = `[...(${inside}?.querySelectorAll(${JSON.stringify(v.see ?? v.gone)}) ?? [])].some(e => e.getClientRects().length > 0)`
-      const want = v.see ? hit : `!!${inside}?.querySelector(${JSON.stringify(page.at)}) && !${hit}`
+      const hit = sel => `[...(${inside}?.querySelectorAll(${JSON.stringify(sel)}) ?? [])].some(e => e.getClientRects().length > 0)`
+      const want = [v.see && hit(v.see), v.gone && `!!${inside}?.querySelector(${JSON.stringify(page.at)}) && !${hit(v.gone)}`].filter(Boolean).join(' && ')
       if (!(await until(S, want, timeoutMs))) throw new Error(`按了「${v.title}」畫面沒有跟著換`)
       const marks = page.variants.map(x => `${x.id}:${x.id === v.id}`).join(',')
       const shown = `[...document.querySelectorAll('.panel button')].map(b => b.dataset.key + ':' + b.getAttribute('aria-pressed')).join(',')`

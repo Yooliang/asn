@@ -23,7 +23,7 @@ import { winSize } from '../../lib/core/win-size.mjs'
 import { pageScreen } from '../../shells/page-screen.mjs'
 import { FpQrCanvas, QR_TEXT, normalizeQr } from '../../lib/device/fp-qr.mjs'
 import { FP_SHOW_TEXT, FP_SHOW_WINDOW_MS, applyFpShow, groupFp16 } from '../../lib/device/fp-show.mjs'
-import { AsnButton } from '../../lib/core/ui-kit.mjs'
+import { AsnButton, AsnStatus } from '../../lib/core/ui-kit.mjs'
 import { capsDesktop } from '../../shells/caps-desktop.mjs'
 export const caps = capsDesktop
 import { ATTRS_DESKTOP, applyPlatformAttrs } from '../../shells/platform-attrs.mjs'
@@ -114,6 +114,7 @@ app.component('settings-panel', SettingsPanel)
 app.component('AsnCloudClaim', AsnCloudClaim)
 app.component('fp-qr-canvas', FpQrCanvas)
 app.component('asn-button', AsnButton)
+app.component('asn-status', AsnStatus)
 await loadAvatarStyle(currentAvatarStyle())
 app.provide(NOTICE_API, authApi)
 app.mount('#app')

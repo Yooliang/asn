@@ -1,17 +1,3 @@
-// 合併前檢查（#1972）：PR 已綠、而且 CI 測的那個合併提交疊在「目前 main 頂端」上，就不用另開臨時 PR 重跑。
-//
-// 用法：node ci/premerge-check.mjs <PR 號> [--repo 擁有者/名稱]（預設 Yooliang/asn；在本機 repo 目錄下跑，要能 git ls-remote origin）
-// 結束碼：0＝可直接合；1＝不可合（逐條列原因）；2＝資料取不到、無法判定（一律當不可合）。全程唯讀（gh api GET＋git ls-remote）。
-//
-// 只適用「一次只合一張」。多張疊成一串時，後面那張的 base 會隨前一張合進去而改變，照舊開臨時 PR（紀律 六之 7）。
-//
-// 判斷：
-//  1. PR head 上所有有 pull_request 觸發的 workflow（動態讀 .github/workflows，新增的不用回來改；目前 6 支）在 PR 目前 head SHA 上最近一次 run 要是 completed＋success。
-//     有 paths 規則的（目前只有 linux-build；ui-shots 已改成每張 PR 都觸發、job 內判斷要不要跑），PR 變更檔沒碰到那些 paths → 本來就不會觸發，不算缺。
-//     該觸發卻沒有 run、還在跑、結論不是 success → 不可合（缺 run 絕不當綠）。
-//  2. 每個 run 實際測的合併提交（從 run 的 checkout 紀錄抓 refs/pull/N/merge 的 SHA），確認它是 [main 當時頂端, PR head] 的合併，
-//     第一個 parent 要等於目前 `git ls-remote origin refs/heads/main`。取不到那個合併提交 → 不可合。
-// 判斷邏輯都是純函式（test 在 app/test/ui/premerge-check.test.mjs）；gh／git 呼叫只在 gather／main 裡。
 import { execFileSync } from 'node:child_process'
 import { isMainScript } from '../build/lib/root.mjs'
 
@@ -52,27 +38,27 @@ export function globToRegExp(glob) {
   return new RegExp(`^${re}$`)
 }
 
-/** 從 workflow 文字取 on.pull_request 底下的 paths／paths-ignore（沒寫就是 null）。只認這支 repo 用的縮排寫法 */
-export function parsePullRequestPaths(yaml) {
+export function parseTriggerPaths(yaml, event) {
   const lines = String(yaml ?? '').replace(/\r\n/g, '\n').split('\n')
-  const start = lines.findIndex(l => /^ {2}pull_request:\s*(#.*)?$/.test(l))
+  const start = lines.findIndex(l => l.replace(/\s*(#.*)?$/, '') === `  ${event}:`)
   const out = { paths: null, pathsIgnore: null }
   if (start < 0) return out
   let key = null
   for (const l of lines.slice(start + 1)) {
     if (/^\s*(#.*)?$/.test(l)) continue
     const indent = l.match(/^ */)[0].length
-    if (indent <= 2) break   // 離開 pull_request 區塊
+    if (indent <= 2) break
     const k = l.match(/^ {4}(paths|paths-ignore):\s*(#.*)?$/)
     if (k) { key = k[1] === 'paths' ? 'paths' : 'pathsIgnore'; out[key] = []; continue }
-    if (/^ {4}\S/.test(l)) { key = null; continue }   // 同層的別的鍵（branches、types…）
+    if (/^ {4}\S/.test(l)) { key = null; continue }
     const item = key && l.match(/^\s+-\s+(?:'([^']*)'|"([^"]*)"|(\S+))\s*(#.*)?$/)
     if (item) out[key].push(item[1] ?? item[2] ?? item[3])
   }
   return out
 }
 
-/** 依 GitHub 規則（照順序，`!` 開頭的是排除）判斷檔案是否命中 paths */
+export const parsePullRequestPaths = yaml => parseTriggerPaths(yaml, 'pull_request')
+
 export function pathsMatch(patterns, file) {
   let hit = false
   for (const p of patterns) {
@@ -104,11 +90,11 @@ export function pickLatestRun(runs) {
   })
 }
 
-/** 從 run 的 checkout 紀錄抓它實際測的合併提交 SHA（fetch 那行：+<sha>:refs/remotes/pull/N/merge）；對不上這張 PR 就當沒有 */
 export function extractMergeSha(log, prNumber) {
-  const re = /\+([0-9a-f]{40}):refs\/remotes\/pull\/(\d+)\/merge/g
+  const re = /\+([0-9a-f]{40}):refs\/remotes\/pull\/(\d+)\/merge|本輪測的合併提交：pull\/(\d+)\/merge=([0-9a-f]{40})/g
   for (const m of String(log ?? '').matchAll(re)) {
-    if (Number(m[2]) === Number(prNumber)) return m[1]
+    const [sha, pr] = m[1] ? [m[1], m[2]] : [m[4], m[3]]
+    if (Number(pr) === Number(prNumber)) return sha
   }
   return null
 }

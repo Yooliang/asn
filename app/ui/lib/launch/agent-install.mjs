@@ -84,7 +84,7 @@ export function createAgentInstall({ invoke, reactive, signedIn = async () => fa
   }
   const dismiss = () => { if (s.stage === 'done') { s.stage = 'idle'; s.view = initialView() } }
   const openTerminal = async () => {
-    try { await api.cliLogin('claude') } catch (e) { s.msg = errText(e) }
+    try { await api.cliLogin('claude'); return '' } catch (e) { s.msg = errText(e); return s.msg }
   }
   const setRemoteAllow = async on => {
     try { await api.remoteAllowSet(on === true); s.remoteAllow = on === true } catch (e) { s.msg = errText(e) }

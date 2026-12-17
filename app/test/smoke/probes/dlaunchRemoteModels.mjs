@@ -5,8 +5,8 @@ import { AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, FLAGOFF_DONE_JS, FLAGOFF_K
 import { CLAUDE_NONE, FIRST, GEM_CONSTS_JS, GEM_GONE, GEM_STALE, claudeAliasesJs, geminiListJs, launcher, noFlag, unavailableNoteJs } from '../smoke-agy.mjs'
 import { listScene } from '../smoke-launch.mjs'
 
-const GO_DISABLED_GUARD_JS = `if (!go || go.disabled) return fail('「開始」不能按：' + txt(dlg().querySelector('.partner-err')));`
-const NO_LAUNCH_SENT_GUARD_JS = `if (!sent) return fail('按了開始，沒有送出開窗請求：' + txt(dlg()?.querySelector('.partner-err')));`
+const GO_DISABLED_GUARD_JS = `if (!go || go.disabled) return fail('「開始」不能按：' + txt(dlg().querySelector('.asn-status')));`
+const NO_LAUNCH_SENT_GUARD_JS = `if (!sent) return fail('按了開始，沒有送出開窗請求：' + txt(dlg()?.querySelector('.asn-status')));`
 const OLD_VERSION_HINT_GUARD_JS = `if (txt(hint()) !== '那台電腦的 ASN 版本較舊，不能選型號，請先更新') return fail('說明不對：「' + txt(hint()) + '」');`
 const TYPE_NAME_JS = `nameInput.value = '小格'; nameInput.dispatchEvent(new Event('input', { bubbles: true })); await sleep(120);`
 const PICK_FIRST_JS = `pick().value = FIRST; pick().dispatchEvent(new Event('change', { bubbles: true })); await sleep(150);`
@@ -115,7 +115,7 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
       ${FLAGOFF_DONE_JS}
       await real({ click: at(btn('下一步')) }, 400);
       ${NAMEINPUT_JS}
-      if (!nameInput) return fail('第 3 頁找不到名字欄（被舊的選擇擋住？）：' + txt(dlg().querySelector('.partner-err')));
+      if (!nameInput) return fail('第 3 頁找不到名字欄（被舊的選擇擋住？）：' + txt(dlg().querySelector('.asn-status')));
       ${TYPE_NAME_JS}
       globalThis.__smokeOverride = { relay_launch: { id: 'L1' }, relay_launchers: { ...NOFLAG, launches: [{ id: 'L1', status: 'ok' }] } };
       const go = btn('開始');

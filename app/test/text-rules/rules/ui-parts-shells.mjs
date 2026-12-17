@@ -33,15 +33,12 @@ export default {
   ],
   'app/ui/parts/account-dialogs.mjs': [
     { op: 'match', pat: /name="device-acct"[^>]*:disabled="a\.current \|\| a\.incomplete/, why: '畫面接線：切換按鈕在登入不完整時反灰，並寫出標籤與原因', from: 'claude-login-incomplete.test.mjs:78', msg: '遠端切換對話框的選項', lf: true },
-    { op: 'has', pat: '{{ a.incompleteReason }}', why: '畫面接線：切換按鈕在登入不完整時反灰，並寫出標籤與原因', from: 'claude-login-incomplete.test.mjs:79', lf: true },
+    { op: 'has', pat: ':text="a.incompleteReason"', why: '畫面接線：切換按鈕在登入不完整時反灰，並寫出標籤與原因', from: 'claude-login-incomplete.test.mjs:79', lf: true },
     { op: 'has', pat: '@click="$emit(\'switch\')"', why: '接線：右鍵項目打開專屬對話框，不再打開設定頁；切換走原本的 remoteSwitch', from: 'device-acct-dialog.test.mjs:53' },
     { op: 'match', pat: /a\.quotaText/, why: '接線：電腦打開「設備」或「帳號」讀一次、開著時跟 5 分鐘排程一起讀；手機用 android_acct_roster、進頁讀一次', from: 'account-roster.test.mjs:443', lf: true },
   ],
   'app/ui/parts/launch-dialogs.mjs': [
     { op: 'has', pat: 'v-if="notice.logPath" @click="$emit(\'open-log\')"', why: '#1895 list.js 用同一個函式決定路徑；框的按鈕跟路徑綁在一起', from: 'auto-resume.test.mjs:115' },
-  ],
-  'app/ui/parts/cloud-panel.mjs': [
-    { op: 'match', pat: /components: \{ AsnButton, AsnActions \}/, why: '#2105 三個元件都有註冊共用元件（否則共用按鈕畫不出來）', from: 'panels-kit-guard.test.mjs:41', msg: '共用元件自己註冊按鈕與動作列', lf: true },
   ],
   'app/ui/parts/device-detail.mjs': [
     { op: 'notMatch', pat: /asn-device-(detail|replace)["' ]*class|class="asn-device/, why: '元件只畫與發事件：沒有 invoke、儲存、剪貼簿、v-html、行內樣式；不新增 class；不 import caps、生物辨識、QR', from: 'device-detail.test.mjs:418', msg: '根元素不加新 class（沒有 CSS 要配）', lf: true },

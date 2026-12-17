@@ -17,11 +17,11 @@ async function withPane(first, run) {
     m = mountComponent(ChatPane, V => (P = V.reactive({
       friend: { id: 'M1/p1', node: 'M1', partnerId: 'p1', agent: '新夥伴', nick: '新夥伴', engine: 'claude', status: 'idle' },
       log: [], active: true, selfNode: 'M1', toolbar: true,
-      agentApi: { partnerConsoleQuery: async () => ({ state: 'none' }) },
+      agentApi: {},
       termViewApi: { state: async () => { term.asked++; return term.answer() } },
     })))
     mounted = true
-    const button = () => m.findAll('[data-slot="window"]').some(b => b.textContent.includes('終端'))
+    const button = () => m.findAll('[data-slot="window"]').some(b => b.textContent.includes('終端') && b.getAttribute('aria-disabled') === null)
     const tick = async () => { mock.timers.tick(TERM_WAIT_POLL_MS); await flush() }
     await flush()
     assert.equal(term.asked > 0, true)

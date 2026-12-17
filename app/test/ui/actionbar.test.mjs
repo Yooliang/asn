@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { canOfferCall, canOfferConsole, consoleButtonView, friendEngine, groupMenuItems, opsMenuItems } from '../../ui/lib/chat/actionbar.mjs'
+import { canOfferCall, canOfferConsole, friendEngine, groupMenuItems, opsMenuItems } from '../../ui/lib/chat/actionbar.mjs'
 import { roomHue, roomInitial } from '../../ui/lib/rooms/groups.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -27,12 +27,6 @@ test('通話按鈕：夥伴在線、有語音功能才給；離線或等待中�
   assert.equal(canOfferCall(null), false)
 })
 
-test('前台／後台按鈕的字：看得到＝後台隱藏，看不到＝前台顯示，都有提示', () => {
-  assert.equal(consoleButtonView(true).label, '後台隱藏')
-  assert.equal(consoleButtonView(false).label, '前台顯示')
-  for (const v of [true, false]) assert.match(consoleButtonView(v).tip, /[一-鿿]/)
-})
-
 test('代理用哪家指令：名單寫的優先，沒寫看啟動設定，再沒有就是 Claude', () => {
   assert.equal(friendEngine({ engine: 'codex' }), 'codex')
   assert.equal(friendEngine({ launchProfile: 'codex' }), 'codex')
@@ -42,12 +36,12 @@ test('代理用哪家指令：名單寫的優先，沒寫看啟動設定，再�
 test('功能列按鈕都有中文 aria-label 與提示（能用放說明、反灰放原因），圖示檔存在且是 SVG', () => {
   const t = read('ui/lib/chat/actionbar.mjs')
   const imgs = [...t.matchAll(/(?:src="|icon: \{ type: String, default: '|icon="|\? ')(\.\.\/\.\.\/img\/[^"']+)["']/g)].map(m => m[1])
-  assert.deepEqual(imgs, ['../../img/ab-more.svg', '../../img/ab-call.svg', '../../img/ab-wake.svg', '../../img/ab-model.svg', '../../img/ab-agent.svg', '../../img/ab-tasks.svg', '../../img/ab-group.svg'])
-  imgs.push('../../img/ab-window.svg')
+  assert.deepEqual(imgs, ['../../img/ab-more.svg', '../../img/ab-call.svg', '../../img/ab-wake.svg', '../../img/ab-window.svg', '../../img/ab-model.svg', '../../img/ab-agent.svg', '../../img/ab-tasks.svg', '../../img/ab-group.svg'])
+  imgs.push('../../img/ab-term.svg')
   for (const m of imgs) assert.match(fs.readFileSync(path.join(root, 'ui', 'pages/list', m), 'utf8'), /^<svg/, m)
 })
 
-test('固定 6 顆（#539）：通話、前台／後台、切換模型、子代理、工作項目、管理；樣板不用 v-if 藏單顆，反灰用 aria-disabled', () => {
+test('固定 6 顆（#539）：通話、終端、切換模型、子代理、工作項目、管理；樣板不用 v-if 藏單顆，反灰用 aria-disabled', () => {
   const t = read('ui/lib/chat/actionbar.mjs')
   assert.equal([...t.matchAll(/class="abtn"/g)].length, 6)
   const order = ['call', 'window', 'model', 'subs', 'tasks'].map(k => t.indexOf(`data-slot="${k}"`))
@@ -78,11 +72,9 @@ test('「⋯」搬到大按鈕區：收件人列不再有選單，大按鈕區�
   assert.ok(!/to-menu/.test(pane), '收件人列不該再有「⋯」')
   assert.ok(!/to-menu/.test(read('ui/themes/base/group.css')))
   assert.match(pane, /<action-bar [^>]*v-if="!noBar && !isNotice && \(!isRoom \|\| opsItems\.length \|\| groupItems\.length\)" :ops="opsItems" :group="groupItems" :pi-models-for="piModelsFor" @ops="pickMenu"/, '群組對話也要有大按鈕區')
-  assert.match(pane, /groupMenu: \{ type: Boolean, default: false \},\s+\/\/ 電腦版：對話上方大按鈕區/, 'groupMenu 的說明在自己那行（#1570）')
+  assert.match(pane, /groupMenu: \{ type: Boolean, default: false \},/, 'groupMenu 欄位還在（說明已搬 PR 說明，#4867）')
   assert.doesNotMatch(pane, /piModelsFor: \{[^\n]*\/\/[^\n]*\/\//, 'piModelsFor 那行不再接著別的註解')
   assert.match(read('ui/themes/base/style.css'), /\.ab-ops\{position:fixed;z-index:70/)
-  // 一對一的 6 格只在不是群組時出現；群組只有「群組」一顆（管理沒有項目就不顯示）
-  // 對話上方不再有「輸入邀請碼加入」；名單「＋」的「加入群組…」照舊
   assert.doesNotMatch(read('ui/pages/list/list.js'), /what === 'join'/)
   assert.match(read('ui/pages/list/list.html'), /groupFlow\.openJoin\(\)/)
 })

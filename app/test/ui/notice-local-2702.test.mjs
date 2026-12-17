@@ -333,7 +333,7 @@ test('_2702_守門_電腦_橫幅與名單底部那行拿掉_通知分頁掛本�
   assert.doesNotMatch(html, /keyless-bar|unnumberedText|UNNUMBERED_TIP|還沒登記好/)
   assert.doesNotMatch(js + roster, /keyless-bar|unnumberedText|UNNUMBERED_TIP/)
   const tab = html.slice(html.indexOf('data-page="notice"'), html.indexOf('<div class="c-foot">'))
-  assert.match(tab, /<asn-notice-list :rows="localNotices" :confirm="localConfirm" @action="askLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice">/)
+  assert.match(tab, /<asn-notice-list :rows="localNotices" :confirm="localConfirm" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice">/)
   assert.match(js, /app\.component\('asn-notice-list', AsnNoticeList\)/)
   assert.match(roster, /fill: \(\) => bridgeApi\.fillKeyless\(\)/)
   assert.match(read('ui/lib/core/tauri.mjs'), /fillKeyless: \(\) => invoke\('bridge_fill_keyless'\),/, '指令沒有參數')

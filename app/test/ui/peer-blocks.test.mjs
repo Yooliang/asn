@@ -52,7 +52,7 @@ test('AsnPeerBlocked（手機 stack）：提示加原位確認；沒在確認時
     assert.equal(text(root.querySelector('p.asn-status.k-fail')), '提示')
     assert.equal(!!m.find('.dv-block'), false, '手機版面沒有電腦版面的 class')
     assert.equal(!!m.find('.m-dv-confirm'), false, '還沒按之前沒有確認區')
-    const ask = root.querySelector(':scope > button.m-btn.m-dv-danger')
+    const ask = root.querySelector(':scope > button.asn-btn.st-danger')
     assert.ok(ask && text(ask) === '重新認這台')
     await m.trigger(ask, 'click')
     assert.deepEqual(m.emitted('ask'), [[]])
@@ -61,9 +61,9 @@ test('AsnPeerBlocked（手機 stack）：提示加原位確認；沒在確認時
   try {
     const box = c.find('.m-dv-block > .m-dv-confirm')
     assert.ok(box && box.getAttribute('role') === 'alertdialog' && text(box.querySelector('p')) === '確定？')
-    assert.equal(!!c.find('.m-dv-block > button.m-dv-danger'), false, '確認中不再畫「重新認這台」')
+    assert.equal(!!c.find('.m-dv-block > button.asn-btn'), false, '確認中不再畫「重新認這台」')
     const [no, yes] = [...box.querySelectorAll('.m-dv-sbtns button')]
-    assert.deepEqual([text(no), text(yes)], ['取消', '確定重新認']); assert.ok(yes.className.includes('m-dv-danger'))
+    assert.deepEqual([text(no), text(yes)], ['取消', '確定重新認']); assert.ok(yes.className.includes('st-danger'))
     await c.trigger(no, 'click'); await c.trigger(yes, 'click')
     assert.deepEqual(c.emitted('no'), [[]]); assert.deepEqual(c.emitted('yes'), [[]]); assert.deepEqual(c.emitted('ask'), [])
   } finally { c.unmount() }
@@ -86,22 +86,21 @@ test('AsnPeerFingerprint（手機）：已確認＝指紋圖示加字加指紋�
   try {
     const row = u.find('p.m-dv-fprow')
     assert.equal(text(row.querySelector(':scope > span:not(.fpm)')), FP_MARK_TEXT.phoneOff); assert.equal(row.querySelector('.fpm').getAttribute('data-kind'), 'unconfirmed'); assert.equal(!!row.querySelector('code'), false, '沒確認的不碰指紋')
-    const btn = row.querySelector('button.m-btn'); assert.ok(btn && text(btn) === '確認')
+    const btn = row.querySelector('button.asn-btn'); assert.ok(btn && text(btn) === '確認')
     await u.trigger(btn, 'click'); assert.deepEqual(u.emitted('confirm'), [[]])
     assert.equal(!!u.find('p.m-fine'), false, '指紋列底下沒有別的小字')
   } finally { u.unmount() }
   const bz = mountComponent(AsnPeerFingerprint, { known: KNOWN_NO, caps: capsAndroid, texts: FP_TEXTS, busy: true })
   try { assert.equal(bz.find('.m-dv-fprow button').disabled, true, '處理中不能按') } finally { bz.unmount() }
 })
-test('AsnPeerFingerprint 的 caps：「確認」鈕只在平台有生物辨識或掃 QR 時畫；手機（兩個都 true）有，電腦與網頁（兩個都 false）沒有；只有其一也有', async () => {
-  assert.deepEqual([capsAndroid.biometric, capsAndroid.qrScan], [true, true]); assert.deepEqual([capsDesktop.biometric, capsDesktop.qrScan], [false, false]); assert.deepEqual([capsWeb.biometric, capsWeb.qrScan], [false, false])
+test('AsnPeerFingerprint 的 caps：「確認」鈕只在平台有生物辨識時畫；手機有，電腦與網頁沒有', async () => {
+  assert.deepEqual([capsAndroid.biometric, capsDesktop.biometric, capsWeb.biometric], [true, false, false])
   const has = async caps => { const m = mountComponent(AsnPeerFingerprint, { known: KNOWN_NO, caps, texts: FP_TEXTS }); try { return !!m.find('.m-dv-fprow button') } finally { m.unmount() } }
   assert.equal(await has(capsAndroid), true, '手機：有確認鈕（跟搬家前一樣）')
   assert.equal(await has(capsDesktop), false, '電腦能力表：不畫確認鈕')
   assert.equal(await has(capsWeb), false, '網頁能力表：不畫確認鈕')
-  assert.equal(await has({ biometric: true, qrScan: false }), true); assert.equal(await has({ biometric: false, qrScan: true }), true)
+  assert.equal(await has({ biometric: true }), true); assert.equal(await has({ biometric: false }), false)
   assert.equal(await has({}), false, '沒給能力表就當都沒有')
-  // 沒有確認鈕時，指紋圖示與字照畫（只有入口依平台）
   const d = mountComponent(AsnPeerFingerprint, { known: KNOWN_NO, caps: capsDesktop, texts: FP_TEXTS })
   try { assert.equal(text(d.find('.m-dv-fprow > span:not(.fpm)')), FP_MARK_TEXT.phoneOff); assert.ok(d.find('.m-dv-fprow .fpm')) } finally { d.unmount() }
 })
@@ -118,10 +117,9 @@ test('電腦本來就沒有這一列：詳情不畫指紋列與確認鈕（沒�
       assert.equal(!!m.findByText('確認', 'button'), false, '電腦沒有「確認」鈕')
     } finally { m.unmount() }
   }
-  assert.deepEqual([capsDesktop.biometric, capsDesktop.qrScan], [false, false])
+  assert.equal(capsDesktop.biometric, false)
 })
 
-// ---- AsnForgetConfirm ----
 test('AsnForgetConfirm：標題、問句、取消在左、確認在右（危險鈕）；取消與 Esc 與點遮罩送 no，確認送 yes；一開就把焦點放在取消', async () => {
   const box = { title: '忘記這台設備？', text: '問句\n第二行', yes: '忘記' }
   const m = mountComponent(AsnForgetConfirm, { box, cancel: '取消' })

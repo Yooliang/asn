@@ -1,4 +1,5 @@
-import { COMMIT_PATHS, FILES } from './release-tag.mjs'
+import { COMMIT_PATHS, FILES, SKIPPED_NOTE } from './release-tag.mjs'
+import { compareVersions } from './auto_publish_core.mjs'
 import { checkTag, DEFAULT_REPO, TAG_PREFIXES } from './tag_check.mjs'
 import { STOP_LABEL } from './release_gate.mjs'
 import { remoteTags } from './deploy_record.mjs'
@@ -236,14 +237,24 @@ export function lineBlockers(pr, { authors = [] } = {}) {
 const BASE_TAG_RE = /最近上架的 (v\d+\.\d+\.\d+) 之後/
 const SECTION_RE = /^## \d+\.\d+\.\d+（\d{4}-\d{2}-\d{2}）\n(?:- \S[^\n]*\n)+\n?$/
 
-export function changelogProblems({ base, tip, version }) {
+export const SECTIONS_AT = /^(?=## )/m
+export const versionOfSection = s => /^## (\d+\.\d+\.\d+)（/.exec(s)?.[1] ?? null
+
+export const isSkippedSection = (section, version) => new RegExp(`^## \\d+\\.\\d+\\.\\d+（\\d{4}-\\d{2}-\\d{2}）\\r?\\n- ${SKIPPED_NOTE(version)}\\r?\\n\\r?\\n?$`).test(section)
+
+export function changelogProblems({ base, tip, version, published = null }) {
   const cut = base.search(/^## /m)
   if (cut < 0) return ['底稿的更新說明沒有任何版本段落']
   const head = base.slice(0, cut)
-  const rest = base.slice(cut)
-  if (!tip.startsWith(head) || !tip.endsWith(rest) || tip.length < head.length + rest.length) return ['更新說明不是「最上面加一段，其餘和底稿一字不差」']
-  const added = tip.slice(head.length, tip.length - rest.length)
+  const abandoned = v => Boolean(published && v && compareVersions(v, published) > 0 && compareVersions(v, version) < 0)
+  const baseSections = base.slice(cut).split(SECTIONS_AT)
+  const tipSections = tip.startsWith(head) ? tip.slice(head.length).split(SECTIONS_AT) : []
+  const [added, ...below] = tipSections
+  if (!tipSections.length || !baseSections.length) return ['更新說明不是「最上面加一段，其餘和底稿一字不差」']
   if (!SECTION_RE.test(added) || !added.startsWith(`## ${version}（`)) return [`更新說明新增的不是剛好一段「${version}」的標題加條列`]
+  const keepBelow = below.filter(s => !(abandoned(versionOfSection(s)) && (isSkippedSection(s, version) || baseSections.includes(s))))
+  const keepBase = baseSections.filter(s => !abandoned(versionOfSection(s)))
+  if (keepBelow.length !== keepBase.length || keepBelow.some((s, i) => s !== keepBase[i])) return ['更新說明不是「最上面加一段，其餘和底稿一字不差」']
   return []
 }
 
@@ -281,7 +292,7 @@ export function lineTagOnce({ git, gh, log, dryRun = false, lineEnabled = RELEAS
       run(['fetch', '--quiet', '--no-tags', 'origin', `refs/tags/${baseTag}`])
       const baseText = run(['show', `FETCH_HEAD^{commit}:${FILES.changelog}`])
       const tipText = run(['show', `${pr.headRefOid}:${FILES.changelog}`])
-      problems.push(...changelogProblems({ base: baseText, tip: tipText, version }))
+      problems.push(...changelogProblems({ base: baseText, tip: tipText, version, published: baseTag.slice(1) }))
     } catch (e) { problems.push(`讀不到底稿或發版線的更新說明（${String(e?.message ?? e).slice(0, 100)}）`) }
   }
   if (found.start && found.start !== lineStartOfBody(pr.body)) problems.push(`PR 內文記的起點和歷史找到的起點不同（${String(lineStartOfBody(pr.body)).slice(0, 8)}、${found.start.slice(0, 8)}）`)
@@ -377,6 +388,7 @@ export function autoReleaseRound(opts, deps, post, { run = autoReleaseOnce } = {
   const speak = r.status === 'merged' || r.status === 'tagged' || r.follow?.status === 'tagged'
   if (speak) post(`自動發版：${r.text}`, lostNotice('結果', r))
   else if (r.status === 'error' && state.last !== r.text) post(`自動發版出錯，之後會再試：${r.text}`, lostNotice('出錯', r))
+  for (const notice of new Set([r.notice, r.follow?.notice].filter(Boolean))) post(`自動發版卡住了：${notice}`, lostNotice('「卡住了」', r))
   state.last = r.status === 'error' ? r.text : ''
   if (r.status === 'blocked' || r.status === 'waiting') {
     if (state.stuckText === r.text) state.stuck += 1

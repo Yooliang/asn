@@ -138,3 +138,9 @@ export function indentProblems(raw) {
   }
   return bad
 }
+
+export const orderProblems = (who, text, order) => order.flatMap((k, i) => {
+  const at = text.indexOf(k)
+  if (at < 0) return [`${who} 缺 ${k}`]
+  return i > 0 && text.indexOf(order[i - 1]) >= 0 && at < text.indexOf(order[i - 1]) ? [`${who} 的順序不對：${k} 要在 ${order[i - 1]} 之後`] : []
+})

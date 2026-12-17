@@ -62,3 +62,13 @@ test('#4088 退場清單登記 #3110 舊視窗相容碼：old_window.rs 一列�
     assert.equal(logged, base, `「退場中」表基準${key}要跟基準調整紀錄最後一筆寫的${key}一致（完整數字比對，53 不可誤判 530）`)
   }
 })
+
+test('#4088 唯一出口「對終端服務下指令」那一列的例外句照現況：視窗程式只在找得到時才開、安裝檔不附，不留舊例外句', () => {
+  const row = read('docs/唯一出口.md').split('\n').find(l => l.startsWith('| 對終端服務下指令'))
+  assert.ok(row, '唯一出口要有「對終端服務下指令」那一列')
+  assert.ok(!row.includes('開自帶終端的視窗用 `spawn_clean` 起 wezterm-gui'), `那一列還有舊例外句：\n${row}`)
+  for (const s of ['不是 cli 指令，不經這裡', 'ASN_WEZTERM_DIR', '找得到 wezterm-gui 才會', 'launch/term/open.rs', 'Windows 安裝檔不附', '不是常態路徑']) {
+    assert.ok(row.includes(s), `那一列要有「${s}」：\n${row}`)
+  }
+  assert.ok(!row.includes('已拿掉'), '不要寫成已拿掉')
+})

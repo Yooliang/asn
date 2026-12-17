@@ -22,28 +22,8 @@ on:
       - 'plugins/**'
       - 'deploy/**'
   pull_request:
-    paths:
-      - 'app/**'
-      - 'shared/**'
-      - 'docs/release/**'
-      - 'supabase/migrations/**'
-      - 'supabase/rollback/**'
-      - 'supabase/test/**'
-      - 'supabase/tools/**'
-      - 'ci/run-root-tests.mjs'
-      - 'supabase/functions/_shared/login_domains.json'
-      - 'supabase/functions/_shared/secret_remote.ts'
-      - '.github/workflows/asn-linux-build.yml'
-      - 'ci/retry-external.sh'
-      - 'release/**'
-      - 'build/**'
-      - 'ci/**'
-      - 'plugins/**'
-      - 'deploy/**'
   workflow_dispatch:
 
-# 整支 workflow 只讀（#947）：所有 job 只跑測試、建置與上傳成品，都不需要寫入 repo。
-# 快取（setup-node、rust-cache）與上傳成品走 Actions 自己的權杖，不受這裡限制。
 permissions:
   contents: read
 
@@ -52,14 +32,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # #2834 分層：這一支決定「平台專屬」的整套 job 要不要在 PR 層跑（push main 一律都跑）。
-  # PR 只列出改到哪些檔（API 讀檔名，不 checkout、不執行任何來自 PR 的內容），檔名只用來比對路徑，結果只有 true／false；
-  # 任何一步出錯（API 失敗、拿不到檔名）都當成要跑，寧可多跑不漏檢。已知限制：GitHub 的 PR 檔案 API 單一 PR 超過 3000 個檔會被截斷、不會報錯。
-  # 改名的檔同時取舊檔名（previous_filename），搬出某個資料夾的 PR 也算動到那個資料夾。
-  # 路徑樣式有行為測試（app/test/tools/workflow-yaml.test.mjs 的 scope 表）：改這裡的樣式要同步改那張表。
-  #   windows：動到 Rust／Tauri（app/src-tauri，不含只動手機的 gen/android）、build/、ci/retry-external.sh、本檔 → Windows 才有的編譯與測試要跑
-  #   android：動到手機專案（app/src-tauri/gen/android）、Cargo 設定、本檔 → Kotlin／gradle 要跑
-  #   smoke：動到畫面（app/ui）、冒煙工具與測試資料（app/test/smoke、relay/asn/scripts 的 smoke／ui-shots／settings-effects）、prep.mjs、app/package.json 與鎖檔、build/、本檔 → 冒煙 4 片要跑
   scope:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -71,35 +43,46 @@ jobs:
       android: ${{ steps.s.outputs.android }}
       smoke: ${{ steps.s.outputs.smoke }}
       sql: ${{ steps.s.outputs.sql }}
+      core: ${{ steps.s.outputs.core }}
     steps:
+      - if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            ci
+            build/lib
+            .github/workflows
+
       - id: s
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number }}
+          MERGE_SHA: ${{ github.sha }}
         run: |
           set -u
-          win=true; adr=true; smk=true; sql=true
+          win=true; adr=true; smk=true; sql=true; core=true
           if [ "$EVENT" = "pull_request" ]; then
+            echo "本輪測的合併提交：pull/$PR/merge=$MERGE_SHA"
             if files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')" && [ -n "$files" ]; then
-              win=false; adr=false; smk=false; sql=false
+              win=false; adr=false; smk=false; sql=false; core=false
+              if ! scoped="$(printf '%s\n' "$files" | env -u GH_TOKEN node ci/scope.mjs --workflow .github/workflows/asn-linux-build.yml)" || [ "$scoped" != run=false ]; then core=true; fi
               if printf '%s\n' "$files" | grep -Ev '^app/src-tauri/gen/android/' | grep -Eq '^(app/src-tauri/|build/|ci/retry-external\.sh$|\.github/workflows/asn-linux-build\.yml$)'; then win=true; fi
               if printf '%s\n' "$files" | grep -Eq '^(app/src-tauri/gen/android/|app/src-tauri/(Cargo\.toml|Cargo\.lock|build\.rs|tauri[^/]*\.json)$|\.github/workflows/asn-linux-build\.yml$)'; then adr=true; fi
               if printf '%s\n' "$files" | grep -Evq '^app/src-tauri/' || printf '%s\n' "$files" | grep -Eq '^app/src-tauri/src/(inbox_mode|secret_remote/link|agent_setup/(device_login|claude_login)|device/device_relay)\.rs$'; then sql=true; fi
-              if printf '%s\n' "$files" | grep -Eq '^(app/ui/|app/test/smoke/|app/package\.json$|app/package-lock\.json$|build/|relay/asn/scripts/(smoke|ui-shots|settings-effects)|release/prep\.mjs$|site_official/public/link/config\.mjs$|\.github/workflows/asn-linux-build\.yml$)'; then smk=true; fi
+              if printf '%s\n' "$files" | grep -Eq '^(app/ui/|app/test/smoke/|app/package\.json$|app/package-lock\.json$|build/|release/prep\.mjs$|shared/backend-config\.mjs$|\.github/workflows/asn-linux-build\.yml$)'; then smk=true; fi
+              if [ "$core" = false ]; then win=false; adr=false; smk=false; sql=false; fi
             fi
           fi
           echo "windows=$win" >> "$GITHUB_OUTPUT"
           echo "android=$adr" >> "$GITHUB_OUTPUT"
           echo "smoke=$smk" >> "$GITHUB_OUTPUT"
           echo "sql=$sql" >> "$GITHUB_OUTPUT"
-          echo "這一輪：windows=$win、android=$adr、smoke=$smk、sql=$sql" >> "$GITHUB_STEP_SUMMARY"
+          echo "core=$core" >> "$GITHUB_OUTPUT"
+          echo "這一輪：core=$core、windows=$win、android=$adr、smoke=$smk、sql=$sql" >> "$GITHUB_STEP_SUMMARY"
 
-  # SQL 測試（supabase/test/*_sql.test.mjs）：裝 pglite（記憶體內 Postgres）真的套用 migration 實跑。
-  # 版本固定 0.5.13（本機實際跑過的版本）；--no-save --no-package-lock：不產生、不改任何 package 檔。
-  # --require-pglite：pglite 載不到就直接失敗；任何一支有子測試「因為 pglite」被略過也算失敗，不讓「略過」看起來像「通過」。
-  #   （跟 pglite 無關的固定略過不算。）
-  # #1383：分 2 台機器同時跑（--shard，依檔案大小平均分），每台再依 CPU 數多支並行（4 核就 4 支）；印出 CPU 數與每支耗時、最慢 10 支。
   sql-tests:
     needs: scope
     if: ${{ needs.scope.outputs.sql == 'true' }}
@@ -132,9 +115,9 @@ jobs:
         run: node ci/run-root-tests.mjs _sql login_domains --timeout=180 --require-pglite --shard=${{ matrix.shard }}/2
 
 
-  # 無視窗橋（asn-bridge，Linux 節點用）：下面的 build 只編 gui 版，這個組合沒人編就會壞了也不知道。
-  # 刻意不裝 gtk／webkit：相依要是又牽到視窗函式庫，這裡也會紅。
   bridge-check:
+    needs: scope
+    if: ${{ needs.scope.outputs.core == 'true' }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -155,9 +138,9 @@ jobs:
       - name: 檢查無視窗橋能編譯
         run: cargo check --locked --no-default-features --bin asn-bridge
 
-  # 無畫面（不含視窗介面）的程式第一次真的跑測試：不裝 gtk／webkit，和 asn-bridge 在無畫面 Linux 上的編法相同（--no-default-features）。
-  # 跑不過的測試不用 cfg 關掉（那樣看起來綠、其實沒測），一律列在 ci/headless-test-skip.txt 逐條 --skip，log 會印出略過了哪幾條
   headless-test:
+    needs: scope
+    if: ${{ needs.scope.outputs.core == 'true' }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -214,9 +197,9 @@ jobs:
         shell: bash
         run: env -u DBUS_SESSION_BUS_ADDRESS cargo test --locked --no-default-features --lib keystore::without_secret_service_tests -- --ignored --test-threads=1
 
-  # 手機版：`launch` 這類只有電腦版才編的模組，手機版用到就編不過（0.2.3 發版時才發現，#788）。
-  # 其他工作都編 Linux 目標，抓不到；這裡只檢查 Rust 能不能編，不打包、不簽章。目標和 release-play.mjs 相同（arm64），API 版本和 minSdk 相同（26）。
   android-check:
+    needs: scope
+    if: ${{ needs.scope.outputs.core == 'true' }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -569,10 +552,9 @@ jobs:
           fi
           exit $rc
 
-  # Rust 與 Node 單元測試（#1977 / #1943-D）：從 build 拆出，與「建置＋端到端」並行。
-  # 步驟與順序和拆之前完全相同（npm test 的 pretest 先產 ui/vendor，之後才 cargo test）；沒有成品，所以需要成品的測試仍然略過，由 build job 的端到端補跑。
-  # 兩個 job 各用各的 target（rust-cache 的鍵含 job 名）；apt 快取鍵相同，誰先存誰贏。
   rust-test:
+    needs: scope
+    if: ${{ needs.scope.outputs.core == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     defaults:
@@ -757,3 +739,23 @@ jobs:
             app/src-tauri/target/release/bundle/deb/*.deb
             app/src-tauri/target/release/bundle/appimage/*.AppImage
           if-no-files-found: error
+
+  linux-build-gate:
+    needs: [scope, sql-tests, bridge-check, headless-test, android-check, android-kotlin, windows-check, smoke-ui, smoke-ui-gate, rust-test]
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: 彙總各項檢查的結果
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -u
+          bad="$(printf '%s' "$NEEDS" | jq -rn 'input | (if .scope.result == "success" then empty else "scope：\(.scope.result // "沒有結果")" end), (to_entries[] | select(.key != "scope" and .value.result != "success" and .value.result != "skipped") | "\(.key)：\(.value.result)")')" || bad="讀不到前面各項的結果"
+          if [ -n "$bad" ]; then
+            printf '這些檢查沒過：\n%s\n' "$bad" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "全部通過，或依改動不需要跑" | tee -a "$GITHUB_STEP_SUMMARY"
