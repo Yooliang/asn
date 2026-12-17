@@ -3,6 +3,24 @@ use crate::bridge::engines::BoxFut;
 use serde_json::json;
 use std::sync::Arc;
 
+fn fake_client(dir: &tempfile::TempDir, usage: &str, log: crate::bridge::engines::rpc::Log) -> AcpClient {
+    let fake = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake-acp-worker.mjs").display().to_string();
+    let mut env = crate::bridge::engines::acp_sensitive::env_without_homes();
+    env.push(("FAKE_ACP_USAGE".into(), usage.into()));
+    AcpClient::spawn(AcpOpts {
+        command: "node".into(),
+        args: vec![fake],
+        cwd: dir.path().to_path_buf(),
+        env,
+        log,
+        on_permission: Arc::new(|_| -> BoxFut<'static, bool> { Box::pin(async { false }) }),
+        on_activity: Arc::new(|| {}),
+        on_exit: Arc::new(|_| {}),
+        on_end: None,
+    })
+    .unwrap()
+}
+
 #[test]
 fn 用量更新_2760_只收合理的一對() {
     let up = |used: serde_json::Value, size: serde_json::Value| usage_of_update(&json!({"sessionUpdate":"usage_update","used":used,"size":size}));
@@ -44,21 +62,31 @@ fn 用量不合理_2760_每段對話變成不合理時記一次原文() {
 }
 
 #[tokio::test]
+async fn 用量不合理_2760_真的接收端每段對話只記一次_帶原文() {
+    let dir = tempfile::tempdir().unwrap();
+    let lines = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let sink = lines.clone();
+    let c = fake_client(&dir, "-1,4000", Arc::new(move |l| sink.lock().unwrap().push(l)));
+    c.initialize().await.unwrap();
+    let bad = || lines.lock().unwrap().iter().filter(|l| l.contains("內容用量不合理")).cloned().collect::<Vec<_>>();
+    let a = c.new_session(&dir.path().display().to_string()).await.unwrap();
+    c.prompt(&a, "你好", 10_000).await.unwrap();
+    c.prompt(&a, "再一句", 10_000).await.unwrap();
+    assert_eq!(c.context_read(&a), ContextRead::Unknown);
+    let got = bad();
+    assert_eq!(got.len(), 1, "同一段對話一直不合理只記一次：{got:?}");
+    assert!(got[0].contains("\"used\":-1") && got[0].contains("\"size\":4000"), "要帶原文：{}", got[0]);
+    let b = c.new_session(&dir.path().display().to_string()).await.unwrap();
+    c.prompt(&b, "換一段", 10_000).await.unwrap();
+    assert_eq!(bad().len(), 2, "新的一段對話第一次不合理再記一次");
+    assert_eq!(c.context_read(&b), ContextRead::Unknown);
+    c.stop();
+}
+
+#[tokio::test]
 async fn 換對話_2760_舊對話的用量與回覆文字都不留() {
     let dir = tempfile::tempdir().unwrap();
-    let fake = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake-acp-worker.mjs").display().to_string();
-    let c = AcpClient::spawn(AcpOpts {
-        command: "node".into(),
-        args: vec![fake],
-        cwd: dir.path().to_path_buf(),
-        env: vec![("PATH".into(), std::env::var("PATH").unwrap_or_default()), ("FAKE_ACP_USAGE".into(), "1000,4000".into())],
-        log: Arc::new(|_| {}),
-        on_permission: Arc::new(|_| -> BoxFut<'static, bool> { Box::pin(async { false }) }),
-        on_activity: Arc::new(|| {}),
-        on_exit: Arc::new(|_| {}),
-        on_end: None,
-    })
-    .unwrap();
+    let c = fake_client(&dir, "1000,4000", Arc::new(|_| {}));
     c.initialize().await.unwrap();
     let a = c.new_session(&dir.path().display().to_string()).await.unwrap();
     c.prompt(&a, "你好", 10_000).await.unwrap();
