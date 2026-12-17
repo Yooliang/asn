@@ -101,6 +101,8 @@ test('判定開機：全部正常才是空陣列；每一項壞掉各有自己�
   assert.match(judgeLaunch(goodLaunch({ code: 'timeout' }), '0.3.36')[0], /逾時被關掉/)
   assert.match(judgeLaunch(goodLaunch({ reqs: [] }), '0.3.36').join('|'), /沒有向後台要名單.*沒有收信.*沒有回報已收/)
   assert.deepEqual(judgeLaunch(goodLaunch({ reqs: goodLaunch().reqs.filter(q => q.action !== 'list') }), '0.3.36'), ['沒有向後台要名單'])
+  const otherWindow = [{ action: 'list' }, { action: 'inbox', forWindow: 'H-舊名' }, { action: 'ack', forWindow: 'H-舊名' }]
+  assert.deepEqual(judgeLaunch(goodLaunch({ reqs: otherWindow }), '0.3.36'), ['沒有收信', '收到信沒有回報已收'], '收信要是現用視窗收的，別的視窗收不算')
   assert.deepEqual(judgeLaunch(goodLaunch({ presence: [] }), '0.3.36'), ['沒有回報在線'])
   assert.deepEqual(judgeLaunch(goodLaunch({ presence: [{ status: 'online', version: '0.3.35' }] }), '0.3.36'), ['程式回報自己是 0.3.35，應該是 0.3.36'])
   assert.deepEqual(judgeLaunch(goodLaunch({ heartbeat: null }), '0.3.36'), ['執行中沒有寫心跳檔'])
