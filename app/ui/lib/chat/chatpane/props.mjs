@@ -9,9 +9,9 @@ export const CHATPANE_PROPS = {
     log: { type: Array, default: () => [] },
     dpMode: { type: String, default: 'left' },     // 頭像模式：left／right＝側欄；inline＝頭像在每則訊息旁
     toolbar: { type: String, default: 'top' },     // 工具列位置：top（輸入框上方）／bottom（輸入框下方）
-    bubble: { type: String, default: 'none' },     // 文字底色：none／color／auto
-    dpLocked: { type: Boolean, default: false },     // 窗太窄被自動收起：展開鈕反灰
-    dpCollapsed: { type: Boolean, default: false },  // 側欄收合（只對 left／right 有意義）
+    bubble: { type: String, default: 'none' },
+    dpLocked: { type: Boolean, default: false },
+    dpCollapsed: { type: Boolean, default: false },
     active: { type: Boolean, default: true },
     camera: { type: Boolean, default: false },
     screen: { type: Object, default: null },
@@ -20,8 +20,7 @@ export const CHATPANE_PROPS = {
     photoApi: { type: Object, default: null },
     shotApi: { type: Object, default: null },
     noBar: { type: Boolean, default: false },
-    // 看別台終端的「在畫面上」：手機把 active 固定給 false（不搶焦點），另外用這個告訴元件對話分頁正開著；沒給就跟 active 一樣
-    viewActive: { type: Boolean, default: null },      // 手機對話頁：上方不放功能列（管理項目在手機頁自己的「⋯」），個人訊息也不拿掉「背景工作 N 件」
+    viewActive: { type: Boolean, default: null },
     agentApi: { type: Object, default: null },     // 上方功能列用（lib/core/tauri.mjs 的 transport）；沒給就沒有功能列
     termViewApi: { type: Object, default: null },
     remoteInputApi: { type: Object, default: null },  // 在別台夥伴的畫面打字（lib/core/tauri.mjs 的 remoteInputApi，0.2.10）；只有電腦版會給
