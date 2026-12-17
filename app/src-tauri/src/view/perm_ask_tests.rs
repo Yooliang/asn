@@ -215,3 +215,30 @@ fn _2863_選項框傳到手機的開關_遠端管理開且沒關選項框才開_
         assert_eq!(crate::headless::perm_off(d.path()), expect_off, "遠端管理 {manage}、選項框關閉 {perm_off_set}");
     }
 }
+
+#[test]
+fn 建成過詢問卡的才算問過_換框或框不見就不算() {
+    let mut t = Tracker::default();
+    t.plan(&[offer("甲", "h1"), offer("乙", "h1")], NOW);
+    assert!(t.asked_keys().is_empty(), "還沒建成");
+    t.created("甲", "r1", NOW);
+    assert!(t.create_failed("乙", NOW, "error"));
+    assert_eq!(t.asked_keys(), vec!["甲".to_string()], "建失敗的不算");
+    t.plan(&[offer("甲", "h2")], NOW + 3000);
+    assert_eq!(t.asked_keys(), vec!["甲".to_string()], "換框還在過渡，舊的照算");
+    t.plan(&[offer("甲", "h2")], NOW + 6000);
+    assert!(t.asked_keys().is_empty(), "換定了，新框還沒建成");
+    t.created("甲", "r2", NOW + 6000);
+    for i in 1..=3 {
+        t.plan(&[], NOW + 6000 + i * 3000);
+    }
+    assert!(t.asked_keys().is_empty(), "框不見撤回後不算");
+}
+
+#[test]
+fn 守門_每輪掃完都公布問過哪幾位() {
+    let src = include_str!("perm_remote.rs").replace("\r\n", "\n");
+    let tick = &src[src.find("pub async fn tick(").expect("找不到 tick")..];
+    let tick = &tick[..tick.find("\n    }\n").expect("tick 的結尾")];
+    assert!(tick.ends_with("publish_asked(tracker.asked_keys());\n        taken"), "卡住提示要看得到這台建過哪幾位的詢問卡");
+}

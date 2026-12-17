@@ -23,7 +23,6 @@ pub fn bundled_dir() -> Option<PathBuf> {
     Some(std::env::current_exe().ok()?.parent()?.join("wezterm"))
 }
 
-/// Linux 等其他平台：ASN 不附 WezTerm，要本人先裝（#0.2.9）
 pub const NOT_FOUND_UNIX: &str = "找不到 WezTerm。要用夥伴共用終端服務，請先用套件管理員安裝 wezterm（例如 sudo apt install wezterm），再重開 ASN";
 
 pub(super) const UNIX_GUI: &str = "wezterm-gui";
@@ -32,28 +31,39 @@ pub(super) const UNIX_CLI: &str = "wezterm";
 
 pub(super) const UNIX_MUX: &str = "wezterm-mux-server";
 
-/// 先看環境變數 ASN_WEZTERM_DIR（開發或測試指到別的副本；設了就只認它）。沒設時：Windows 用安裝檔附帶的；
-/// 其他平台從 PATH 找本人裝的。不自動下載
 pub fn locate(fs: &dyn Fs) -> Result<WezTermDir, String> {
     locate_in(fs, super::mux::default_base())
 }
 
-/// `locate` 的本體：ASN 自己取得的那份從哪個上層資料夾找（正式版＝`mux::default_base()`）由呼叫的人給。
-/// 測試（例如 CI 真的下載的 `linux_real_fetch_wezterm`）用它指定暫存的位置，不經過測試中的 `default_base`
 pub fn locate_in(fs: &dyn Fs, fetched_base: Option<PathBuf>) -> Result<WezTermDir, String> {
     let env = crate::flags::path(DIR_ENV);
     if cfg!(windows) {
-        locate_with(env, bundled_dir(), fs)
-    } else {
-        // ASN_WEZTERM_DIR（設了就只認它）→ PATH 上本人裝的 → ASN 自己按需取得的（wezterm_fetch）
-        let found = locate_unix(env.clone(), std::env::var("PATH").ok().as_deref(), fs);
-        if found.is_ok() || env.as_ref().is_some_and(|d| !d.as_os_str().is_empty()) {
-            return found;
-        }
-        fetched_base
-            .and_then(|base| super::wezterm_fetch::fetched_dirs(&base).into_iter().find_map(|d| locate_unix(Some(d), None, fs).ok()))
-            .ok_or_else(|| found.unwrap_err())
+        return locate_with(env, bundled_dir(), fs);
     }
+    locate_unix_ordered(env, std::env::var("PATH").ok().as_deref(), &fetched_dirs_of(fetched_base), fs)
+}
+
+pub fn patched_found(fs: &dyn Fs) -> bool {
+    let env_set = crate::flags::path(DIR_ENV).is_some_and(|d| !d.as_os_str().is_empty());
+    if cfg!(windows) || env_set {
+        return locate(fs).is_ok();
+    }
+    first_fetched(&fetched_dirs_of(super::mux::default_base()), fs).is_some()
+}
+
+fn fetched_dirs_of(base: Option<PathBuf>) -> Vec<PathBuf> {
+    base.map_or_else(Vec::new, |b| super::wezterm_fetch::fetched_dirs(&b))
+}
+
+fn first_fetched(fetched: &[PathBuf], fs: &dyn Fs) -> Option<WezTermDir> {
+    fetched.iter().find_map(|d| locate_unix(Some(d.clone()), None, fs).ok())
+}
+
+pub fn locate_unix_ordered(env: Option<PathBuf>, path_var: Option<&str>, fetched: &[PathBuf], fs: &dyn Fs) -> Result<WezTermDir, String> {
+    if env.as_ref().is_some_and(|d| !d.as_os_str().is_empty()) {
+        return locate_unix(env, None, fs);
+    }
+    first_fetched(fetched, fs).map_or_else(|| locate_unix(None, path_var, fs), Ok)
 }
 
 fn pick_dir(fs: &dyn Fs, dir: &Path, gui: &str, cli: &str, server: &str) -> Option<WezTermDir> {

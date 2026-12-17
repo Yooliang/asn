@@ -323,7 +323,7 @@ pub(crate) fn normalize_cwd(p: &str) -> String {
     trimmed.to_string()
 }
 
-pub(crate) fn manual_command(cwd: &str, argv: &[String]) -> String {
+fn manual_command_windows(cwd: &str, argv: &[String]) -> String {
     let path = std::env::var("PATH").ok();
     let dir = local::ps_quote(cwd);
     let run = match local::ps_run(argv, path.as_deref(), &|p| p.is_file(), false) {
@@ -337,12 +337,16 @@ pub(crate) fn manual_command_for(os: &str, cwd: &str, argv: &[String], config_di
     let dir = config_dir.map(|d| d.to_string_lossy().into_owned());
     if os == "windows" {
         let env = dir.map(|d| format!("$env:CLAUDE_CONFIG_DIR = {}; ", local::ps_quote(&d))).unwrap_or_default();
-        return format!("{env}{}", manual_command(cwd, argv));
+        return format!("{env}{}", manual_command_windows(cwd, argv));
     }
     let quote = crate::launch::profiles::shell_quote;
     let env = dir.map(|d| format!("CLAUDE_CONFIG_DIR={} ", quote(&d))).unwrap_or_default();
     let call = argv.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" ");
     format!("cd {} && {env}{call}", quote(cwd))
+}
+
+pub(crate) fn manual_command_here(cwd: &str, argv: &[String], config_dir: Option<&Path>) -> String {
+    manual_command_for(std::env::consts::OS, cwd, argv, config_dir)
 }
 
 pub(crate) fn decoded_ps_command(line: &str) -> Option<String> {
