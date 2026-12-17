@@ -52,6 +52,9 @@ test('#3301 名單分組照排序依排組內，分組依設備、廠商、不�
   assert.deepEqual(names(rosterShownGroups(friends(), { ...base, groupDim: 'device', query: ' ' }).flatMap(g => g.items)), want)
   const searched = rosterShownGroups(friends(), { ...base, groupDim: 'device', query: '丙', sortBy: 'status' }).flatMap(g => g.items)
   assert.deepEqual(names(searched), ['丙'])
+  const many = [F('小丙', NOW - 2 * D, 'offline'), F('小甲', NOW - D, 'idle'), F('小乙', NOW - 5 * D, 'active')]
+  assert.deepEqual(names(rosterShownGroups(many, { ...base, groupDim: 'none', query: '小' })[0].items), byName(['小甲', '小乙', '小丙']))
+  assert.deepEqual(names(rosterShownGroups(many, { ...base, groupDim: 'device', query: '小', sortBy: 'status' }).flatMap(g => g.items)), ['小乙', '小甲', '小丙'])
   const status = rosterShownGroups(friends(), { ...base, groupDim: 'none', sortBy: 'status' })[0].items
   assert.deepEqual(names(status), ['戊釘', '丁', '甲', '乙', '丙'])
 })
