@@ -59,11 +59,11 @@ test('AsnSkinPicker 單獨渲染：圖卡的結構、字與勾選', () => {
   try { assert.deepEqual(none.findAll('input').map(i => i.checked), [true, false, false], '沒有值當 aero') } finally { none.unmount() }
 })
 
-test('電腦八項（外觀加七個選單）、手機有外觀與分組依；選項與順序', () => {
+test('電腦九項（外觀加八個選單）、手機有外觀與名單三項（分頁依、分組依、排序依）；選項與順序', () => {
   assert.deepEqual(lookItems(capsDesktop, LOOK_CUSTOM.desktop).map(i => i.label), ['外觀', '視窗外框', '視窗模式', '頭像模式', '工具列位置', '文字底色', '分頁依', '分組依', '排序依'])
   assert.deepEqual(lookItems(capsDesktop, true).map(i => i.key), LOOK_OPTIONS, '順序跟 settings-cats 的 LOOK_OPTIONS 一致')
-  assert.deepEqual(lookItems(capsAndroid, LOOK_CUSTOM.mobile).map(i => i.label), ['外觀', '分組依', '排序依'])
-  assert.deepEqual(lookItems(capsDesktop, undefined).map(i => i.key), ['skin', 'groupDim', 'sortBy'], 'custom 沒明確給 true 就只有每個平台都有的外觀、分組依與排序依')
+  assert.deepEqual(lookItems(capsAndroid, LOOK_CUSTOM.mobile).map(i => i.label), ['外觀', '分頁依', '分組依', '排序依'])
+  assert.deepEqual(lookItems(capsDesktop, undefined).map(i => i.key), ['skin', 'tabDim', 'groupDim', 'sortBy'], 'custom 沒明確給 true 就只有每個平台都有的外觀與名單三項')
   assert.deepEqual(lookItems(undefined, true).map(i => i.key), ['skin', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim', 'sortBy'], '沒有能力表：視窗外框與視窗模式要 desktopWindow（會消失），其他自訂選項沒有能力需求')
   const m = mountComponent(AsnLookPanel, props(capsDesktop, ATTRS_DESKTOP, true, 'aero'))
   try {
@@ -92,8 +92,8 @@ test('lookItems 的每一項，電腦與手機有沒有，跟設定值清單「�
   }
 })
 
-test('LOOK_CUSTOM：清單 dpMode、toolbar、bubble、tabDim 四列，電腦欄「有」就傳 true、手機欄「無（未做）」就傳 false；清單改了、常數沒跟上就紅', () => {
-  for (const k of ['dpMode', 'toolbar', 'bubble', 'tabDim']) {
+test('LOOK_CUSTOM：清單 dpMode、toolbar、bubble 三列，電腦欄「有」就傳 true、手機欄「無（未做）」就傳 false；清單改了、常數沒跟上就紅', () => {
+  for (const k of ['dpMode', 'toolbar', 'bubble']) {
     const row = ROW(k)
     const desk = parsePlatform(colOf(row, COLS.desktop)), mob = parsePlatform(colOf(row, COLS.mobile))
     assert.ok(desk.ok && mob.ok, k)
@@ -181,7 +181,7 @@ test('換外觀送 skin（外觀代號）、選單送 pick（{ key, value }）�
         await m.trigger(m.find('.asn-segmented[aria-label="視窗外框"] .asn-seg[data-value="native"]'), 'click')
         await m.trigger(m.find('.asn-segmented[aria-label="分組依"] .asn-seg[data-value="status"]'), 'click')
         assert.deepEqual(m.emitted('pick'), [[{ key: 'frame', value: 'native' }], [{ key: 'groupDim', value: 'status' }]])
-      } else assert.deepEqual(m.findAll('.asn-segmented').map(s => s.getAttribute('aria-label')), ['分組依', '排序依'], '手機的選單只有分組依與排序依')
+      } else assert.deepEqual(m.findAll('.asn-segmented').map(s => s.getAttribute('aria-label')), ['分頁依', '分組依', '排序依'], '手機的選單是名單區塊的分頁依、分組依、排序依')
     } finally { m.unmount() }
   }
 })
@@ -215,7 +215,7 @@ test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給元件；
     assert.ok(m.find('.asn-look-sec.is-theme .asn-look-skin'), '手機的外觀也是圖卡')
     assert.equal(m.findAll('.skin-pick').length, 1)
     assert.equal(m.findAll('label.skin-opt .skin-mini').length, 3)
-    assert.deepEqual(m.findAll('.asn-segmented').map(s => s.getAttribute('aria-label')), ['分組依', '排序依'])
+    assert.deepEqual(m.findAll('.asn-segmented').map(s => s.getAttribute('aria-label')), ['分頁依', '分組依', '排序依'])
     assert.deepEqual(m.findAll('input[name="skin"]').map(i => i.checked), [true, false, false])
     await m.trigger(m.find('input[value="line"]'), 'change', { checked: true })
     assert.deepEqual(m.emitted('act'), [['skin', 'line']], '選了外觀就送 act(skin)')
