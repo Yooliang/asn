@@ -214,6 +214,11 @@ export function partnerDevKey(e) {
 }
 export const partnerCanNext = computed(() => (partnerDlg.step === 1 ? !!partnerDlg.node && !launchDisableReasonFor(partnerDlg.node) : partnerCanRun.value))
 export function partnerNext() { if (partnerCanNext.value && partnerDlg.step < 3) partnerDlg.step += 1 }
+export function openPartnerDlgOn({ node, vendor }) {
+  openPartnerDlg(node)
+  const m = dlgVendors.value.find(v => v.id === vendor && !v.disabled)
+  if (m) pickPartnerModel(m)
+}
 export const searchInput = ref(null)
 export function focusSearch() { searchInput.value?.focus?.() }
 export const launchPicker = ref(false)
