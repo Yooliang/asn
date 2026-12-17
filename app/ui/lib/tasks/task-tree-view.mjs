@@ -73,7 +73,7 @@ export const TaskNode = {
         <asn-button v-else-if="!restart.ask" class="tm-restart" :disabled="busy || restart.disabled" :aria-label="TREE_TEXT.restart + ' ' + node.name" @click="$emit('act', 'tm-restart-ask', restart.target)">{{ TREE_TEXT.restart }}</asn-button>
       </template>
     </div>
-    <small class="tm-why tm-restart-err" v-if="restart && restart.error" role="alert">{{ restart.error }}</small>
+    <asn-status class="tm-restart-line" v-if="restart && restart.error" kind="fail" :text="restart.error"></asn-status>
     <asn-confirm class="tm-restart-confirm" v-if="restart && restart.ask" danger :text="restart.ask" :yes="TREE_TEXT.restart" :no="TREE_TEXT.cancel" @yes="$emit('act', 'tm-restart-confirm', restart.target)" @no="$emit('act', 'tm-restart-cancel')"></asn-confirm>
   </div>`,
 }

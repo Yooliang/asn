@@ -1,6 +1,10 @@
 import { createHistoryGate } from '../core/history-gate.mjs'
 
 export const NARROW_CHAT = 'narrow-chat'
+export const NARROW_HOME_MARK = 'asnNarrowHome'
+export const NARROW_TAB_MARK = 'asnNarrowTab'
+const HOME_TAB = 'partners'
+const TABS_WITH_BACK = ['settings', 'notice']
 const KEY = 'asnNarrow'
 const isChatState = s => s?.[KEY] === NARROW_CHAT
 const jumpOf = s => (isChatState(s) && s.jumpFrom && s.jumpTo ? { from: s.jumpFrom, to: s.jumpTo } : null)
@@ -10,7 +14,25 @@ export function createNarrowBack({ history, isNarrow, column, hasChat, showList,
   let pushed = isChatState(history.state)
   let here = jumpOf(history.state)
   let sheetPushed = false
+  let tabs = null
+  let tabHeld = history.state?.[NARROW_TAB_MARK] === true
   const put = (state, replace = false) => (replace ? history.replaceState(state, '') : history.pushState(state, ''))
+
+  function syncTab() {
+    if (!tabs) return
+    if (tabs.others.busy()) { void tabs.others.whenSettled().then(syncTab); return }
+    if (!isNarrow() || column() !== 'list') return
+    if (!tabHeld && TABS_WITH_BACK.includes(tabs.top())) {
+      put({ ...history.state, [NARROW_HOME_MARK]: true }, true)
+      put({ [NARROW_TAB_MARK]: true })
+      tabHeld = true
+    } else if (tabHeld && tabs.top() === HOME_TAB && history.state?.[NARROW_TAB_MARK]) {
+      tabHeld = false
+      gate.back({ tab: true })
+    }
+  }
+
+  const useTabs = next => { tabs = next }
 
   function enter() {
     if (gate.busy()) { void gate.whenSettled().then(enter); return }
@@ -59,8 +81,13 @@ export function createNarrowBack({ history, isNarrow, column, hasChat, showList,
       else if (!pushed && column() === 'chat' && !fromSheet) showList()
       else if (pushed && column() === 'list' && hasChat()) showChat()
     }
+    if (tabHeld && state?.[NARROW_HOME_MARK]) {
+      tabHeld = false
+      tabs.goHome()
+    }
     gate.settle()
+    syncTab()
   }
 
-  return { enter, jump, back, onPop, pushSheet, pushed: () => pushed, jumped: () => here, busy: gate.busy, whenSettled: gate.whenSettled }
+  return { enter, jump, back, onPop, pushSheet, useTabs, syncTab, pushed: () => pushed, jumped: () => here, busy: gate.busy, whenSettled: gate.whenSettled }
 }

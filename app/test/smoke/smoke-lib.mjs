@@ -75,7 +75,8 @@ export const mountCheckSource = (ready, expectedPath) => `(() => {
   if (!app.innerHTML.trim()) return { ok: false, why: '#app 是空的' };
   if (/\\{\\{/.test(app.innerHTML)) return { ok: false, why: '#app 殘留未渲染的樣板原文' };
   if (!document.querySelector(${JSON.stringify(ready)})) return { ok: false, why: '找不到特徵元素 ' + ${JSON.stringify(ready)} };
-  if (document.querySelector('#splash')) return { ok: false, why: '開機畫面 #splash 還在' };
+  const splash = document.querySelector('#splash');
+  if (splash && splash.getClientRects().length) return { ok: false, why: '開機畫面 #splash 還在' };
   return { ok: true, why: '' };
 })()`
 

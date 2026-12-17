@@ -150,9 +150,9 @@ for (const [view, c] of Object.entries(FAILS)) {
     try {
       await c.drive(t.flow); await t.m.nextTick()
       assert.equal(t.flow.state.view, view, '對話框還開著')
-      const err = t.m.find('.gs-err')
+      const err = t.m.find('.gs-status')
       assert.ok(err && err.textContent.trim(), '看得到失敗訊息')
-      assert.equal(err.getAttribute('role'), 'alert')
+      assert.equal(err.getAttribute('role'), 'status')
       const body = t.m.find('.gs-body'), foot = t.m.find('.gs-foot')
       assert.ok(!body.contains(err), '不在 .gs-body（會捲動的內容區）裡面')
       assert.ok(err.parentElement === body.parentElement, '跟內容區、按鈕列同一層')
@@ -164,6 +164,6 @@ for (const [view, c] of Object.entries(FAILS)) {
 
 test('樣式：失敗訊息不跟著內容區捲動也不被壓扁（flex:none），內容區才是會捲動的那塊', () => {
   const css = fs.readFileSync(new URL('../../ui/themes/base/group.css', import.meta.url), 'utf8')
-  assert.match(css, /\.gs-err\{[^}]*flex:none[^}]*\}/)
+  assert.match(css, /\.gs-status\{[^}]*flex:none[^}]*\}/)
   assert.match(css, /\.gs-body\{[^}]*overflow-y:auto[^}]*\}/)
 })

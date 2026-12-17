@@ -29,7 +29,8 @@ export function playUpdateView(rel, current) {
   return latestPlayVersion(rel.entries) ? { kind: 'latest' } : { kind: 'unknown' }
 }
 
-// 開 Play 商店：直接開 https 網址（Android 會用 Play App 開）。open＝(url) => Promise；失敗回 false
+export const playUpdateSummary = view => (view?.kind === 'new' ? playNewText(view.version) : view?.kind === 'latest' ? PLAY_LATEST_TEXT : '')
+
 export async function openPlayStore(open) {
   try { await open(PLAY_WEB_URL); return true } catch { return false }
 }

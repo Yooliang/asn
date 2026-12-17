@@ -47,6 +47,20 @@ ASN 是讓人與各家 AI 夥伴（Claude Code、Codex、Gemini、Grok、agy…�
 
 這張表和程式裡的啟動方式目錄是同一份事實，改其中一邊時請一起改。
 
+## 畫面
+
+電腦版：左邊是夥伴名單，右邊和夥伴對話。
+
+![電腦版畫面：左邊是夥伴名單，右邊正在和夥伴阿青對話](site_official/public/img/hero-desktop.webp)
+
+手機版名單與群組對話：
+
+![手機版名單：三台電腦上的夥伴排在一起](site_official/public/img/hero-phone-list.webp)
+
+![群組對話：三位夥伴在工作群裡回報進度](site_official/public/img/shot-group.webp)
+
+（圖中名字與對話是示範資料，與官網用的是同一批圖。）
+
 ## 資料夾
 
 | 路徑 | 內容 |

@@ -12,6 +12,7 @@ import { clampCompactN, clampCompactQuota } from '../../lib/settings/compact-han
 import { ONBOARD_STORE, planOnboarding } from '../../lib/onboard/onboard.mjs'
 import { isPinned as chatIsPinned, normalizePins, togglePin } from '../../lib/chat/chat-pins.mjs'
 import { createPinsSync } from '../../lib/chat/pins-sync.mjs'
+import { loadMovedMe } from '../../lib/mobile/legacy-phone-prefs.mjs'
 import { createDeviceSync } from '../../lib/device/device-sync.mjs'
 import { deviceFieldsFromSaved } from '../../lib/device/device-order.mjs'
 import {
@@ -73,10 +74,8 @@ if (info.error) {
   throw new Error(info.error)
 }
 export const meStore = store('me')
-export const savedMe = (await meStore.load()) ?? {}
-// 設備頁籤的手動順序與手動顯示的隱藏設備（asn-me.json 的 deviceOrder／deviceShown；舊存檔沒有＝維持自動規則）。目前只存本機，手機各自存自己的
+export const savedMe = await loadMovedMe(meStore)
 export const devPrefs = reactive(deviceFieldsFromSaved(savedMe))
-// 對話釘選（#1479）：目前只存本機（asn-me.json 的 chatPins），格式就是之後帳號層同步要用的那一份 { pins, unpinned, rev }
 export const chatPins = ref(normalizePins(savedMe.chatPins))
 export const isChatPinned = id => chatIsPinned(chatPins.value, id)
 export function togglePinChat(id) {
