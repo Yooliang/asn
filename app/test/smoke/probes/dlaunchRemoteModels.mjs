@@ -99,7 +99,7 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
       // 對話鍵是「節點/夥伴代號」：提示跳出時名單上還沒有剛開好的小格（它的代號要等名單回報才有），所以不帶對話鍵（空字串），不拿名字湊
       if (!tt || tt.cid !== '' || tt.title !== '「小格」在那台開好了' || tt.line !== '型號：' + FIRST_NAME) return fail('提示內容不對：' + JSON.stringify(tt));
       if (tt.line.includes(FIRST)) return fail('有清單時要顯示名，不能寫代號：' + tt.line);
-      if ([...document.querySelectorAll('.launch-notice-body')].some(vis)) return fail('不該再跳擋畫面的對話框');
+      if ([...document.querySelectorAll('.keep-lines')].some(vis)) return fail('不該再跳擋畫面的對話框');
       return { ok: true, why: '' };
     }
     // 旗標消失：選了型號之後那台的 launch_model 不見了＝下拉消失、選擇清掉；送出不被擋、不帶型號

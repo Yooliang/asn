@@ -79,7 +79,7 @@ test('#3301 第四片：名單畫面套設定與「還原預設」走同一個 r
   assert.match(list, /case 'tabDim': setTabDim\(value\); break/)
   assert.match(list, /case 'groupDim': case 'groupOrder': case 'sortBy': Object\.assign\(dims, rosterPick\(dims, op, value, \{ skin: skin\.value \}\)\); break/)
   assert.doesNotMatch(list + ads, /withGroupDim|withTabDim|dims\.sortBy = |dims\.groupOrder = /)
-  assert.match(src('../../ui/parts/look-panel.mjs'), /rosterAtDefault\(props\.values, resetKeys\(items\), \{ skin: props\.skin \}\)/)
+  assert.match(src('../../ui/parts/look-panel.mjs'), /rosterAtDefault\(props\.values, resetKeys\(items\), \{ skin: props\.skin, narrow: narrow\.value \}\)/)
   const cur = { ...loadDims({ tabDim: 'engine', groupDim: 'status', groupPicked: true, sortBy: 'name', groupOrder: ['archived', 3] }) }
   assert.deepEqual(rosterPick(cur, 'sortBy', 'bogus'), { sortBy: DEFAULT_SORT_BY })
   assert.deepEqual(rosterPick(cur, 'groupOrder', ['archived', 3]), { groupOrder: ['archived'] })

@@ -1,4 +1,4 @@
-import { narrowHeadView, narrowOpsView, narrowHasOps, narrowChatPaneProps } from '../../lib/roster/narrow-chat-view.mjs'
+import { narrowHeadView, narrowOpsView, narrowHasOps, narrowChatPaneProps, widePhoneChatPaneProps } from '../../lib/roster/narrow-chat-view.mjs'
 import { headCallView } from '../../lib/call/head-call.mjs'
 import { offlineView } from '../../lib/rooms/group-offline.mjs'
 import { USAGE_TEXT } from '../../lib/usage/usage-model.mjs'
@@ -35,7 +35,8 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const dictApi = dict && sheetNav ? { ...dict, holdBack: createVoiceHold(sheetNav) } : dict
   const menuHold = sheetNav ? createSheetHold({ ...sheetNav, record: 'msgmenu' }) : null
   const narrowProps = computed(() => Object.freeze({ ...fixed, menuHold, ...NARROW_LIST_PANE_PROPS, speakApi: voice, dictApi, usageBar: usageBar.value, callApi: call }))
-  const paneProps = computed(() => (paneOnly.value !== '' ? narrowProps.value : NO_PROPS))
+  const wideProps = isPhone ? Object.freeze({ ...widePhoneChatPaneProps(), menuHold, speakApi: voice, dictApi, callApi: call }) : NO_PROPS
+  const paneProps = computed(() => (paneOnly.value !== '' ? narrowProps.value : wideProps))
   const viewActive = id => (isPhone ? paneOnly.value !== 'list' && ui.active === id : null)
 
   const opsOpen = ref(false)
@@ -43,7 +44,9 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const offlineOpen = ref(false)
   const urlsOpen = ref(false)
 
-  const usageAvailable = computed(() => !!friend.value && friend.value.room !== true)
+  const usageTarget = computed(() => friend.value ?? (isPhone && paneOnly.value === '' ? mergedTabs.value.find(t => t.id === ui.active) ?? null : null))
+  const usagePane = computed(() => (usageTarget.value ? paneOf(usageTarget.value.id) : null))
+  const usageAvailable = computed(() => !!usageTarget.value && usageTarget.value.room !== true)
   const usageRow = computed(() => (!usageBar.value && usageAvailable.value ? { label: USAGE_TEXT.sheetTitle } : null))
   const opsView = computed(() => narrowOpsView({ friend: friend.value, ctx: opsCtx.value, usage: usageRow.value, isPhone, selfNode: selfNode() || '' }))
   const hasOps = computed(() => narrowHasOps(opsView.value))
@@ -55,7 +58,7 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const head = computed(() => (friend.value
     ? narrowHeadView({ friend: friend.value, skin: skin.value, askLine: askBox.value?.headLine ?? '', hasOps: hasOps.value, wake: wake.value, term: term.value, offline: offline.value, call: headCall.value })
     : null))
-  const usageView = computed(() => (usageAvailable.value ? pane.value?.usageV ?? null : null))
+  const usageView = computed(() => (usageAvailable.value ? usagePane.value?.usageV ?? null : null))
   const urlsView = computed(() => {
     const p = pane.value
     const row = p?.keyRowShown === true ? p.urlRow : null
@@ -168,15 +171,16 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   }
   const openUsage = () => {
     if (usageOpen.value || opsOpen.value || !usageView.value) return
-    if (usageSheet && !usageSheet.open()) return
+    if (usageSheet && !usageSheet.open() && paneOnly.value !== '') return
     usageOpen.value = true
   }
   function closeUsage() {
     if (!usageOpen.value) return
     usageOpen.value = false
-    pane.value?.usageSinceReset?.()
+    usagePane.value?.usageSinceReset?.()
   }
-  const sinceUsage = () => pane.value?.usageSince?.()
+  const sinceUsage = () => usagePane.value?.usageSince?.()
+  watch(() => usageTarget.value?.id, () => { usageOpen.value = false })
 
   watch(watching, id => {
     if (viewerId && viewerId !== id && paneOnly.value !== '') closeViewerPane()
