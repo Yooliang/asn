@@ -229,8 +229,6 @@ fn fail_all(pending: &mut HashMap<u64, (Instant, oneshot::Sender<Result<(), Stri
     }
 }
 
-/// 共用的頻道：連線、加入、心跳、斷線退避重連（1s→30s）。
-/// - 收到的事交給 on_event，只會是這個 topic 的。
 pub async fn run_channel(url: String, topic: String, ack: bool, out: Option<mpsc::Receiver<Outbound>>, stop: impl Future<Output = ()>, on_event: impl FnMut(Event)) {
     run_channel_via(crate::relay::entry_global(), url, topic, ack, out, stop, on_event).await
 }
