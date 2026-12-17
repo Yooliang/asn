@@ -81,8 +81,6 @@ test('「⋯」搬到大按鈕區：收件人列不再有選單，大按鈕區�
   assert.match(pane, /groupMenu: \{ type: Boolean, default: false \},/, 'groupMenu 欄位還在（說明已搬 PR 說明，#4867）')
   assert.doesNotMatch(pane, /piModelsFor: \{[^\n]*\/\/[^\n]*\/\//, 'piModelsFor 那行不再接著別的註解')
   assert.match(read('ui/themes/base/style.css'), /\.ab-ops\{position:fixed;z-index:70/)
-  // 一對一的 6 格只在不是群組時出現；群組只有「群組」一顆（管理沒有項目就不顯示）
-  // 對話上方不再有「輸入邀請碼加入」；名單「＋」的「加入群組…」照舊
   assert.doesNotMatch(read('ui/pages/list/list.js'), /what === 'join'/)
   assert.match(read('ui/pages/list/list.html'), /groupFlow\.openJoin\(\)/)
 })

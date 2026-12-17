@@ -1104,7 +1104,7 @@
     "app/test/ui/account-quota.test.mjs": 6,
     "app/test/ui/account-roster.test.mjs": 40,
     "app/test/ui/actionbar-adopt.test.mjs": 2,
-    "app/test/ui/actionbar.test.mjs": 7,
+    "app/test/ui/actionbar.test.mjs": 5,
     "app/test/ui/activity-backend.test.mjs": 2,
     "app/test/ui/activity.test.mjs": 2,
     "app/test/ui/agent-install.test.mjs": 4,
