@@ -1,5 +1,5 @@
 {
-  "reason": "#3301 第一片：窄版與手機的外觀頁多出「名單」區塊（分組依、組的先後、還原預設）；設定頁「外觀」那一列的摘要多了「分組依設備」，下面各列跟著往下移。名單本身沒選過的人不變。；電腦窄版設定頁「外觀」的檢查新版要求看得到「分組依」，舊程式停在這一步（基準探測沒走完），差異圖不是前後對照，已看新版原圖。",
+  "reason": "#3301 第一片：窄版與手機的外觀頁多出「名單」區塊（分組依、組的先後、還原預設）；設定頁「外觀」那一列的摘要多了「分組依設備」，下面各列跟著往下移。名單本身沒選過的人不變。",
   "scenarios": [
     "list-390-account-line",
     "list-390-account-modern",
@@ -46,9 +46,6 @@
     "list-set-narrow-launch-aero",
     "list-set-narrow-launch-line",
     "list-set-narrow-launch-modern",
-    "list-set-narrow-look-aero",
-    "list-set-narrow-look-line",
-    "list-set-narrow-look-modern",
     "list-set-narrow-me-aero",
     "list-set-narrow-me-line",
     "list-set-narrow-me-modern",
