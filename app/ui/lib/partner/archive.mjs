@@ -7,6 +7,7 @@ import { withoutAsn } from '../roster/roster.mjs'
 import { isAiPartner, isProcessEntry, loginBlock, menuItems, opErrorText } from './partner-ops.mjs'
 
 export const ARCHIVE_GROUP_KEY = '__archived'
+export const ARCHIVE_GROUP_LABEL = '已封存'
 export const isArchived = f => f?.archived === true
 export const archiveHeading = n => `已封存（${Number.isInteger(n) && n > 0 ? n : 0}）`
 export const ARCHIVE_LABEL = { archive: '封存', unarchive: '取消封存' }
@@ -23,9 +24,8 @@ export function archivedGroup(items) {
   if (!list.length) return null
   const rank = s => (s === 'offline' ? 1 : 0)
   list.sort((a, b) => rank(a.status) - rank(b.status) || String(a.nick).localeCompare(String(b.nick), 'zh-Hant'))
-  return { key: ARCHIVE_GROUP_KEY, kind: 'archived', label: '已封存', node: '', items: list }
+  return { key: ARCHIVE_GROUP_KEY, kind: 'archived', label: ARCHIVE_GROUP_LABEL, node: '', items: list }
 }
-// 把已封存的群組接在 groups 最後面（沒有就原樣回傳）
 export const withArchivedGroup = (groups, items) => {
   const g = archivedGroup(items)
   return g ? [...groups, g] : groups
