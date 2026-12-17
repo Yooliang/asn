@@ -46,7 +46,7 @@ async function runScenario(cdp, sc, base) {
   await S('Emulation.setEmulatedMedia', motionMedia(sc))
   const watch = await watchStall(cdp, sessionId, S)
   let loaded
-  try { loaded = await loadScenarioPage(S, sc, { base, source: injectSource(tableFor(sc)), timeoutMs: opts.timeoutMs, watch }) } finally { watch.stop() }   // 載入中途丟錯也要解掉計時器與網路事件訂閱
+  try { loaded = await loadScenarioPage(S, sc, { base, source: injectSource(tableFor(sc)), timeoutMs: opts.timeoutMs, watch }) } finally { watch.stop() }
   const { evalCheck, check: mounted, scene } = loaded
   if (scene) console.info(`[冒煙] ${sc.name} 卡住現場：${scene.detail}`)
   const pollSnapshot = async () => { try { return await evalValue(S, settleSnapshotSource()) } catch { return null } }
