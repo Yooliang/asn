@@ -1,4 +1,4 @@
-import { track, fastPGlite } from './_pglite_close.mjs'
+import { track, keepUntilEnd, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -58,8 +58,9 @@ const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const A = 'aaaaaaaa-0000-0000-0000-00000000000a'
 const RULE = '名字只能用英數、連字號、中文，1～60 字，不能以連字號開頭。'
 
-async function boot({ undo = false } = {}) {
+async function boot({ undo = false, keep = false } = {}) {
   const db = track(new PGlite())
+  if (keep) keepUntilEnd(db)
   await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, name text, status text default 'active', owner_user uuid);
     create table relay.sent(node text, topic text, body text);
@@ -84,17 +85,19 @@ async function boot({ undo = false } = {}) {
   return { call, callOld, last, count }
 }
 
+let sharedDb
+const shared = () => (sharedDb ??= boot({ keep: true }))
 const AT = new Date().toISOString()
 const hhmm = new Date(AT).toLocaleTimeString('en-GB', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false })
 
 test('實跑：終端服務中斷接回，有被改回的名字就多一句，講法與電腦版接回結果相同', { skip }, async () => {
-  const { call, last } = await boot()
+  const { call, last } = await shared()
   await call(3, 3, [], { renamed: ['乙', '丙'] })
   assert.equal((await last()).body, `30家用：終端服務中斷，夥伴已全部接回\n斷了 3 位，已接回 3 位。\n其中 2 位的名字原本不合 ASN 的命名規則，接回時已改回「乙」、「丙」。要換名字，請到那個視窗改名：${RULE}`)
 })
 
 test('實跑：沒有被改回的名字（沒帶、空陣列、全是空字串）內文和以前完全相同', { skip }, async () => {
-  const { call, callOld, last } = await boot()
+  const { call, callOld, last } = await shared()
   await callOld(3, 3, [])
   const plain = (await last()).body
   for (const renamed of [null, [], ['', '  ']]) {
@@ -105,13 +108,13 @@ test('實跑：沒有被改回的名字（沒帶、空陣列、全是空字串�
 })
 
 test('實跑：整台重開機接回，那句放在完成時間前面', { skip }, async () => {
-  const { call, last } = await boot()
+  const { call, last } = await shared()
   await call(2, 2, [], { cause: 'reboot', names: ['甲', '乙'], at: AT, renamed: ['乙'] })
   assert.equal((await last()).body, `30家用重開機了，2 位夥伴已接回\n已接回：甲、乙\n其中 1 位的名字原本不合 ASN 的命名規則，接回時已改回「乙」。要換名字，請到那個視窗改名：${RULE}\n完成時間：${hhmm}`)
 })
 
 test('實跑：名字清過、重複只算一位、超過 10 位寫還有幾位、夾控制字元不留', { skip }, async () => {
-  const { call, last } = await boot()
+  const { call, last } = await shared()
   const names = Array.from({ length: 12 }, (_, i) => `夥伴${i}`)
   await call(12, 12, [], { renamed: [...names, '夥伴0', '\n夥伴1\t'] })
   const b = (await last()).body
@@ -132,3 +135,4 @@ test('實跑：舊電腦端不帶新參數照常可用；回復檔換回舊簽�
   assert.equal((await undone.callOld(1, 1, [])).notify, 'sent')
   await assert.rejects(() => undone.call(1, 1, [], { renamed: ['乙'] }))
 })
+closeAtEnd()
