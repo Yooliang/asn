@@ -248,13 +248,13 @@ test('只改一邊：只動手機的樣式檔、只動 list.html（或電腦的�
   assert.deepEqual(oneSided(ui('pages/list/list.html')), { side: 'desktop', files: ui('pages/list/list.html') })
   assert.equal(oneSided(ui('themes/base/mobile.css')).side, 'mobile')
   for (const f of ['pages/list/list.html', 'pages/panel/panel.html', 'pages/chat/chat.html', 'pages/login/login.html', 'pages/onboard/onboard.html']) assert.equal(oneSided(ui(f)).side, 'desktop', f)
-  assert.deepEqual(oneSided([...ui('themes/base/mobile.css', 'lib/mobile/mobile-nav.mjs'), 'app/test/x.test.mjs']), { side: 'mobile', files: ui('themes/base/mobile.css') })
+  assert.deepEqual(oneSided([...ui('themes/base/mobile.css', 'lib/mobile/mobile-fourth.mjs'), 'app/test/x.test.mjs']), { side: 'mobile', files: ui('themes/base/mobile.css') })
   assert.deepEqual(oneSided(ui('pages/list/list.html', 'pages/list/list.js', 'lib/core/core.mjs')), { side: 'desktop', files: ui('pages/list/list.html') })
 })
 
 test('只改一邊：腳本檔一律不算——只動 list.js、lib/mobile-*.mjs 都不算只改一邊', () => {
   const scripts = ['pages/list/list.js', 'pages/panel/panel.js', 'pages/chat/chat.js', 'pages/login/login.js', 'pages/onboard/onboard.js', 'themes/skin-boot.js',
-    'lib/mobile/mobile.mjs', 'lib/mobile/mobile-acct.mjs', 'lib/mobile/mobile-nav.mjs', 'lib/mobile/mobile-push.mjs', 'lib/mobile/mobile-rooms.mjs', 'lib/settings/settings-panel.mjs', 'lib/tasks/task-manager.mjs']
+    'lib/mobile/mobile.mjs', 'lib/mobile/mobile-acct.mjs', 'lib/mobile/mobile-fourth.mjs', 'lib/mobile/mobile-push.mjs', 'lib/mobile/mobile-rooms.mjs', 'lib/settings/settings-panel.mjs', 'lib/tasks/task-manager.mjs']
   for (const f of scripts) {
     assert.equal(uiSide(UI + f), '', f)
     assert.equal(oneSided(ui(f)).side, '', f)
