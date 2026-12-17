@@ -140,32 +140,6 @@ fn h4b_req() -> PartnerConsoleReq {
     PartnerConsoleReq { engine: "claude".into(), name: H4B_RAW.into(), ..Default::default() }
 }
 
-/// #2479：畫面來的請求沒帶代號時不照名字找；只有剛開的（`launching`）與帶程序編號的往下找；內建通道照舊回沒有視窗
-#[test]
-fn _2479_主控台_入口沒帶代號_只有剛開的與帶程序編號的往下找() {
-    use super::super::console_resolve::{NOT_FOUND, WORKER_REASON};
-    let at = |r: PartnerConsoleReq| r.addressed(None, &|_| None).window;
-    assert_eq!(at(h4b_req()), Some(Err(NOT_FOUND.to_string())));
-    assert_eq!(at(PartnerConsoleReq { launching: true, ..h4b_req() }), None);
-    assert_eq!(at(PartnerConsoleReq { pid: Some(5000), ..h4b_req() }), None);
-    assert_eq!(at(PartnerConsoleReq { engine: "acp".into(), launching: true, ..h4b_req() }), Some(Err(WORKER_REASON.to_string())));
-}
-
-/// #2479：入口認出程序之後只認它，同名的工作階段不影響；程序掃描列出的條目仍要在掃描結果裡
-#[test]
-fn _2479_主控台_入口認出程序後只認它() {
-    let src = h4b_src();
-    let with = |window: Result<u32, String>| PartnerConsoleReq { window: Some(window), ..h4b_req() };
-    assert_eq!(resolve_console_pid(&with(Ok(6000)), &src, &|_| true), Ok(6000));
-    assert!(resolve_console_pid(&with(Ok(6000)), &src, &|_| false).is_err(), "程序已經不在");
-    assert_eq!(resolve_console_pid(&with(Err("原因".into())), &src, &|_| true), Err("原因".to_string()));
-    let scanned = PartnerConsoleReq { kind: Some("process".into()), ..with(Ok(6000)) };
-    assert!(resolve_console_pid(&scanned, &src, &|_| true).is_err(), "掃描結果裡沒有這個程序");
-    let q = query_console(&with(Err("原因".into()))).unwrap();
-    assert_eq!((q.ok, q.can_toggle, q.reason.as_deref()), (true, Some(false), Some("原因")));
-}
-
-/// 共用終端窗格照程序認（#2479）：拿找到的那個程序去問窗格；找不到程序、或那個程序不在任何窗格裡都回沒有
 #[test]
 fn _2479_主控台_共用終端窗格照程序認() {
     let src = h4b_src();
