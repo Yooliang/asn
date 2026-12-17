@@ -113,11 +113,15 @@ fn quoted(arg: &str) -> String {
     out
 }
 
+fn bare(arg: &str) -> bool {
+    !arg.is_empty() && !arg.ends_with('\\') && arg.chars().all(|c| if c.is_ascii() { c.is_ascii_alphanumeric() || "-_.,:=+@/\\".contains(c) } else { !c.is_control() && !c.is_whitespace() })
+}
+
 pub(super) fn cmd_line(argv: &[String]) -> Option<String> {
     let cmd = argv.first()?.rsplit(['\\', '/']).next()?.eq_ignore_ascii_case("cmd.exe");
     if !cmd || argv.len() < 6 || argv[1..5] != SWITCHES {
         return None;
     }
-    let words: Vec<String> = argv[5..].iter().map(|a| quoted(a)).collect();
+    let words: Vec<String> = argv[5..].iter().enumerate().map(|(i, a)| if i > 0 && bare(a) { a.clone() } else { quoted(a) }).collect();
     Some(format!("{} \"{}\"", SWITCHES.join(" "), words.join(" ")))
 }

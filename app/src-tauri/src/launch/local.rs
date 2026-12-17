@@ -599,3 +599,7 @@ mod sh_wrap_tests;
 #[cfg(test)]
 #[path = "local/batch_tests.rs"]
 mod batch_tests;
+
+#[cfg(test)]
+#[path = "local/batch_bare_tests.rs"]
+mod batch_bare_tests;
