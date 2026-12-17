@@ -1746,7 +1746,7 @@
     "app/ui/lib/mobile/mobile-cloud.mjs": 10,
     "app/ui/lib/mobile/mobile-confirm.mjs": 15,
     "app/ui/lib/mobile/mobile-device-login.mjs": 8,
-    "app/ui/lib/mobile/mobile-dictation.mjs": 6,
+    "app/ui/lib/mobile/mobile-dictation.mjs": 3,
     "app/ui/lib/mobile/mobile-fourth.mjs": 20,
     "app/ui/lib/mobile/mobile-guides.mjs": 8,
     "app/ui/lib/mobile/mobile-known-peers.mjs": 22,
