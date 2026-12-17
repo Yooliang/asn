@@ -1,31 +1,38 @@
 import { CONTEXT_BANNER_MS, DEFAULT_PREFS, MSG_VIBRATE_MS, NUDGE_VIBRATE_MS } from '../mobile/mobile.mjs'
 
+const QUIET = Object.freeze({ sound: null, toast: false, banner: null, shake: false, vibrate: 0 })
+
 const bannerOf = n => ({ id: n.friend.id, nick: n.friend.nick, line: String(n.line ?? ''), status: n.friend.status, hue: n.friend.hue })
 
-function systemPart(n, notify, status) {
+function systemPart(n, notifyPrefs, status) {
   const key = n?.sound === 'nudge' ? 'nudge' : (n?.hasFile ? 'file' : 'msg')
-  const sound = n?.sound && status !== 'busy' && notify?.[key] ? (key === 'file' ? 'file' : n.sound) : null
-  return { sound, toast: Boolean(n?.toast) && notify?.toast !== false }
+  const sound = n?.sound && status !== 'busy' && notifyPrefs?.[key] ? (key === 'file' ? 'file' : n.sound) : null
+  return { sound, toast: Boolean(n?.toast) && notifyPrefs?.toast !== false }
 }
 
 function pagePart(n, watching, foreground) {
-  if (n?.kind === 'context') return { banner: foreground ? { ...bannerOf(n), handover: true, ms: CONTEXT_BANNER_MS } : null, shake: false }
-  if (n?.kind !== 'msg' && n?.kind !== 'nudge') return { banner: null, shake: false }
+  if (!n?.friend) return { banner: null, shake: false }
+  if (n.kind === 'context') return { banner: foreground ? { ...bannerOf(n), handover: true, ms: CONTEXT_BANNER_MS } : null, shake: false }
+  if (n.kind !== 'msg' && n.kind !== 'nudge') return { banner: null, shake: false }
   return { banner: foreground && !watching ? bannerOf(n) : null, shake: n.kind === 'nudge' && watching }
 }
 
-function vibrateMs(n, phone, watching) {
-  if (n?.kind === 'nudge') return phone.vibrateNudge ? NUDGE_VIBRATE_MS : 0
-  if (n?.kind === 'msg') return phone.vibrateMsg && !watching ? MSG_VIBRATE_MS : 0
+function vibrateMs(n, phonePrefs, watching) {
+  if (n?.kind === 'nudge') return phonePrefs.vibrateNudge ? NUDGE_VIBRATE_MS : 0
+  if (n?.kind === 'msg') return phonePrefs.vibrateMsg && !watching ? MSG_VIBRATE_MS : 0
   return 0
 }
 
-export function notifyPlan(n, { caps = {}, notify = null, phone = DEFAULT_PREFS, status = 'online', openId = '', foreground = true } = {}) {
+export function notifyPlan(n, { caps, notifyPrefs = null, phonePrefs = DEFAULT_PREFS, status = 'online', openId = '', foreground = true, log = m => console.warn('[ASN]', m) } = {}) {
+  if (typeof caps?.desktopToast !== 'boolean' || typeof caps?.vibrate !== 'boolean') {
+    log(`來信提醒沒拿到能力表，這則不提醒（kind=${String(n?.kind)}）`)
+    return { ...QUIET }
+  }
   const watching = foreground && openId !== '' && openId === (n?.friend?.id ?? '')
-  const system = caps.desktopToast === true
+  const hasSystemToast = caps.desktopToast
   return {
-    ...(system ? systemPart(n, notify, status) : { sound: null, toast: false }),
-    ...(system ? { banner: null, shake: false } : pagePart(n, watching, foreground)),
-    vibrate: caps.vibrate === true ? vibrateMs(n, phone, watching) : 0,
+    ...(hasSystemToast ? systemPart(n, notifyPrefs, status) : { sound: null, toast: false }),
+    ...(hasSystemToast ? { banner: null, shake: false } : pagePart(n, watching, foreground)),
+    vibrate: caps.vibrate ? vibrateMs(n, phonePrefs, watching) : 0,
   }
 }

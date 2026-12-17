@@ -21,3 +21,20 @@ test('#4381 守門：收信那些指令在 tauri.mjs 只寫一次', () => {
   }
   assert.doesNotMatch(tauriSrc, /makeMobileRelayApi|mobileRelayApi/)
 })
+
+test('#4381 守門：畫面與 core 不直接 import relayApi／makeRelayApi，一律經 transportsFor', () => {
+  const ui = new URL('../../ui/', import.meta.url)
+  const hits = []
+  const walk = dir => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = new URL(e.name + (e.isDirectory() ? '/' : ''), dir)
+      if (e.isDirectory()) { if (e.name !== 'vendor' && e.name !== 'node_modules') walk(p); continue }
+      if (!/\.(m?js|html)$/.test(e.name)) continue
+      const rel = p.pathname.slice(ui.pathname.length)
+      if (rel === 'shells/transports.mjs' || rel === 'lib/core/tauri.mjs') continue
+      if (/import\s*\{[^}]*\b(?:relayApi|makeRelayApi)\b[^}]*\}\s*from/.test(fs.readFileSync(p, 'utf8'))) hits.push(rel)
+    }
+  }
+  walk(ui)
+  assert.deepEqual(hits, [])
+})

@@ -15,7 +15,7 @@ export const SHAKE_MS = 700
 export const NARROW_LIST_PANE_PROPS = Object.freeze({ showBack: false, shotApi: null, voice: null })
 const NO_PROPS = Object.freeze({})
 
-export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, sheetNav = null, dict = null, call = null, caps = {}, isPhone = false, extraPhoneCss = () => false, deviceCss = () => false, selfNode = () => '', open = async () => {}, visible = () => true, log = m => console.info('[ASN]', m) }) {
+export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, sheetNav = null, dict = null, call = null, caps = null, isPhone = false, extraPhoneCss = () => false, deviceCss = () => false, selfNode = () => '', open = async () => {}, visible = () => true, log = m => console.info('[ASN]', m) }) {
   const friend = computed(() => (paneOnly.value !== '' ? mergedTabs.value.find(t => t.id === ui.active) ?? null : null))
   const pane = computed(() => (friend.value ? paneOf(friend.value.id) : null))
   const on = computed(() => paneOnly.value === 'chat' && friend.value !== null)

@@ -22,6 +22,6 @@ export function createPhoneVibrate({ caps, prefs, save, bridge, doc = globalThis
       save(prefs.value)
       return true
     },
-    onNotice: (n, openId) => vibratePhone(bridge, notifyPlan(n, { caps, openId, foreground: doc.visibilityState === 'visible', phone: current() }).vibrate, nav),
+    onNotice: (n, openId) => vibratePhone(bridge, notifyPlan(n, { caps, openId, foreground: doc.visibilityState === 'visible', phonePrefs: current() }).vibrate, nav),
   }
 }

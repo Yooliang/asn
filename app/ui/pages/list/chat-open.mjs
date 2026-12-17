@@ -89,7 +89,7 @@ core.hub.on('asn:call', p => { callBeats.onBeat(p); callTick.value++ })
 startCallPoll({ anyCall: () => callBeats.anyCall(), pull: why => core.pull(why) })
 export const voiceCfg = reactive(normalizeCfg(caps.localSpeech ? await voiceApi.cfgGet().catch(() => null) : null))
 core.on('notify', n => {
-  const plan = notifyPlan(n, { caps, notify: notifyPrefs.value, status: me.status })
+  const plan = notifyPlan(n, { caps, notifyPrefs: notifyPrefs.value, status: me.status })
   if (plan.sound) SOUNDS[plan.sound]?.()
   if (isPhone ? phoneVoice.autoSpeak(n, { foreground: document.visibilityState === 'visible', calling: callBeats.anyCall() }) : shouldAutoSpeak(n, voiceCfg, me.status) && !callBeats.anyCall()) readAloud?.speakAuto(`auto:${n.friend.id}:${Date.now()}`, n.line)
   if (n.shake) void windowApi.shake(n.friend.id, ui.mode === 'merged')

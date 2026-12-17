@@ -9,7 +9,8 @@ const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const UI = path.join(APP, 'ui')
 const GOLDEN = path.join(APP, 'test/golden/isphone-baseline.json')
 const GOLDEN_GIT = 'app/test/golden/isphone-baseline.json'
-const SKIP_DIRS = new Set(['shells', 'vendor', 'node_modules'])
+const SKIP_TOP = new Set(['shells'])
+const SKIP_ANY = new Set(['vendor', 'node_modules'])
 const UPDATE = 'ASN_GOLDEN_UPDATE=1 node --test test/ui/isphone-ratchet-4381.test.mjs'
 
 const countIsPhone = src => (src.match(/(?<![\w$])isPhone(?![\w$])/g) ?? []).length
@@ -17,7 +18,7 @@ const countIsPhone = src => (src.match(/(?<![\w$])isPhone(?![\w$])/g) ?? []).len
 function scan(dir = UI, out = {}) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, e.name)
-    if (e.isDirectory()) { if (!(dir === UI && SKIP_DIRS.has(e.name)) && e.name !== 'vendor') scan(full, out); continue }
+    if (e.isDirectory()) { if (!SKIP_ANY.has(e.name) && !(dir === UI && SKIP_TOP.has(e.name))) scan(full, out); continue }
     if (!/\.(m?js|html)$/.test(e.name)) continue
     const n = countIsPhone(fs.readFileSync(full, 'utf8'))
     if (n > 0) out[path.relative(UI, full).split(path.sep).join('/')] = n
@@ -27,10 +28,10 @@ function scan(dir = UI, out = {}) {
 
 const sorted = o => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
 const now = sorted(scan())
-const baseline = JSON.parse(fs.readFileSync(GOLDEN, 'utf8'))
+let baseline = JSON.parse(fs.readFileSync(GOLDEN, 'utf8'))
 if (process.env.ASN_GOLDEN_UPDATE === '1') {
-  const shrunk = sorted(Object.fromEntries(Object.entries(baseline).map(([f, n]) => [f, Math.min(n, now[f] ?? 0)]).filter(([, n]) => n > 0)))
-  fs.writeFileSync(GOLDEN, JSON.stringify(shrunk, null, 2) + '\n')
+  baseline = sorted(Object.fromEntries(Object.entries(baseline).map(([f, n]) => [f, Math.min(n, now[f] ?? 0)]).filter(([, n]) => n > 0)))
+  fs.writeFileSync(GOLDEN, JSON.stringify(baseline, null, 2) + '\n')
 }
 
 test('#4381 前提：認得整字，不算 isPhoneNode／isPhoneDevice；掃得到畫面程式', () => {
