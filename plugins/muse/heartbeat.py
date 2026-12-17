@@ -44,7 +44,7 @@ def main(argv=None):
     beats = 0
     while True:
         if asn.recv_halted(state_dir):
-            print(json.dumps({"beats": beats, "last_status": 401, "halted": True},
+            print(json.dumps({"beats": beats, "last_status": None, "halted": True},
                              ensure_ascii=False))
             return 1
         try:

@@ -605,7 +605,6 @@ class ResidentTest(unittest.TestCase):
         self.assertEqual(summary, json.loads(out.getvalue()))
 
 
-
 class HeartbeatTest(unittest.TestCase):
     def config_file(self, tmp):
         path = os.path.join(tmp, "config.json")
@@ -630,6 +629,7 @@ class HeartbeatTest(unittest.TestCase):
             data = json.loads(out.getvalue())
             self.assertTrue(data["halted"])
             self.assertEqual(0, data["beats"])
+            self.assertIsNone(data["last_status"])
 
     def test_heartbeat_unauthorized_writes_halt_and_stops(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -642,9 +642,12 @@ class HeartbeatTest(unittest.TestCase):
                     raise AssertionError("401 must stop the loop")
                 return 401
 
+            def no_sleep(secs):
+                raise AssertionError("401 must stop before sleeping")
+
             out = io.StringIO()
             with mock.patch.object(heartbeat, "beat", side_effect=beat):
-                with mock.patch.object(heartbeat.time, "sleep", lambda secs: None):
+                with mock.patch.object(heartbeat.time, "sleep", no_sleep):
                     with contextlib.redirect_stdout(out):
                         code = heartbeat.main(["--config", config])
             self.assertEqual(1, code)
