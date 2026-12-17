@@ -352,9 +352,7 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 .m-body .photo-viewer .pv-next{right:8px}
 :root[data-skin="modern"] .m-body .photo-viewer .pv-nav{background:rgba(15,22,32,.55)}
 .m-body .photo-viewer.pv-multi .pv-body{padding-left:10px;padding-right:10px}
-.m-notice-go{list-style:none;margin:0;padding:var(--sp-2) var(--sp-3)}
-.m-notice-go li{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);padding:var(--sp-1) 0}
-.m-notice-go-tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m-notice-go{margin:0;padding:var(--sp-2) 0}
 /* 念出訊息的喇叭鈕（#2304）：圖示維持小小一顆不撐高那一行，用看不見的外圈把手指點得到的範圍放大 */
 .m-chat .spk{position:relative}
 .m-chat .spk::after{content:"";position:absolute;inset:-12px -10px}
