@@ -33,14 +33,18 @@ function stripLogPrefix(raw) {
   return splitLogLine(raw).rest
 }
 
-export function parseSelfVerifyLog(text, since = null) {
+function selfVerifyEntries(text, since = null) {
   const entries = []
   for (const raw of String(text ?? '').split(/\r?\n/)) {
     const { rest, at } = splitLogLine(raw)
     const m = LOG_LINE.exec(rest)
-    if (m && inWindow(at, since)) entries.push({ issue: Number(m[1]), item: normalizeSpaces(m[2]), result: m[3] })
+    if (m && inWindow(at, since)) entries.push({ issue: Number(m[1]), item: normalizeSpaces(m[2]), result: m[3], line: normalizeSpaces(rest) })
   }
   return entries
+}
+
+export function parseSelfVerifyLog(text, since = null) {
+  return selfVerifyEntries(text, since).map(({ issue, item, result }) => ({ issue, item, result }))
 }
 
 export function malformedSelfVerifyLines(text, since = null) {
@@ -73,26 +77,47 @@ export function tickableItems(checklistBody, logText, since = null) {
     seen.add(key)
     return true
   })
-  const entries = parseSelfVerifyLog(logText, since).map(entry => ({
+  const entries = selfVerifyEntries(logText, since).map(entry => ({
     ...entry,
     matches: items.flatMap((item, index) =>
       entry.issue === item.issue && item.text.includes(entry.item) ? [index] : []),
   }))
+  const lastOf = index => entries.filter(entry => entry.matches.includes(index)).at(-1)
+  const evidenceOf = item => lastOf(items.indexOf(item)).line
   return items
     .filter((item, index) => {
-      const last = entries.filter(entry => entry.matches.includes(index)).at(-1)
+      const last = lastOf(index)
       return (
         last?.result === '過' &&
         last.item.replace(/\s/g, '').length >= MIN_SELF_VERIFY_ITEM_CHARS &&
         last.matches.length === 1
       )
     })
-    .map(item => ({ issue: item.issue, text: item.text, line: item.line }))
+    .map(item => ({ issue: item.issue, text: item.text, line: item.line, evidence: evidenceOf(item) }))
 }
 
-export function renderTickable(rows) {
-  if (!rows.length) return '沒有可以自動勾掉的項目。'
-  return [`可以自動勾掉 ${rows.length} 項：`, ...rows.map(r => `- [x] #${r.issue} ${r.text}`)].join('\n')
+export function stepNotes(checklistBody, rows) {
+  const all = parseVerifyChecklist(checklistBody)
+  const ticked = new Set(rows.map(r => `${r.issue}\n${r.text}`))
+  const notes = []
+  for (const issue of [...new Set(all.map(item => item.issue))]) {
+    const steps = all.filter(item => item.issue === issue)
+    if (steps.length < 2) continue
+    const now = steps.filter(item => ticked.has(`${issue}\n${item.text}`))
+    const open = steps.filter(item => !item.done && !ticked.has(`${issue}\n${item.text}`))
+    if (!now.length && !open.length) continue
+    const done = steps.length - open.length - now.length
+    notes.push(`- #${issue} 共 ${steps.length} 步：已勾 ${done}、這次可勾 ${now.length}、還差 ${open.length}${open.length ? `（${open.map(item => item.text).join('；')}）` : '，全部做完'}`)
+  }
+  return notes
+}
+
+export function renderTickable(rows, notes = []) {
+  const out = rows.length
+    ? [`可以自動勾掉 ${rows.length} 項：`, ...rows.map(r => `- [x] #${r.issue} ${r.text}`), '', '證據（log 裡最後那一行，貼到單上）：', ...rows.map(r => `- #${r.issue} ${r.text}\n  ${r.evidence}`)]
+    : ['沒有可以自動勾掉的項目。']
+  if (notes.length) out.push('', '一項有多步的：', ...notes)
+  return out.join('\n')
 }
 
 if (isMainScript(import.meta.url)) {
@@ -119,7 +144,8 @@ if (isMainScript(import.meta.url)) {
         console.error('起算時間之後，log 裡一筆自驗紀錄都解析不到，沒有勾任何項目；請確認 log 檔、起算時間與「[自驗 #單號] 項目 結果」格式（沒有時間的行也不算）。')
         process.exitCode = 1
       } else {
-        console.log(renderTickable(tickableItems(checklist, logs, since)))
+        const rows = tickableItems(checklist, logs, since)
+        console.log(renderTickable(rows, stepNotes(checklist, rows)))
       }
     } catch (e) {
       console.error(`讀不到檔案，沒有勾任何項目：${e.message}`)
