@@ -567,7 +567,8 @@ mod tests {
             sender_line(&mk(json!({"sender_device": null, "sender_engine": null}))),
             sender_line(&mk(json!({"from_agent": "Grok", "sender_engine": "cloud"}))), sender_line(&mk(json!({"from_agent": "H-收發室"}))),
         ];
-        let in_doc: Vec<&str> = doc.split('`').skip(1).step_by(2).filter(|s| s.starts_with("寄件人：") && !s.contains('<')).collect();
+        let inline = doc.lines().filter(|l| !l.contains("```")).collect::<Vec<_>>().join("\n");
+        let in_doc: Vec<&str> = inline.split('`').skip(1).step_by(2).filter(|s| s.starts_with("寄件人：") && !s.contains('<')).collect();
         assert!(in_doc.len() >= 8, "文件範例只有 {} 句", in_doc.len());
         for s in in_doc {
             assert!(expected.iter().any(|e| e == s), "文件範例「{s}」不是 sender_line 的輸出");
