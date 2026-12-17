@@ -208,10 +208,10 @@ export function usePaneTalk({
     }
     const voiceView = computed(() => {
       if (!voiceOpen.value) return null
-      const { phase, done: heardDone, levels, note } = dict.state
+      const { phase, done: heardDone, levels, note, reconnecting } = dict.state
       const text = draft.value, confirmed = appendDictation(dictBase.value, heardDone)
       const at = phase === 'listening' && text.startsWith(confirmed) ? confirmed.length : text.length
-      return { phase, levels, note, confirmed: text.slice(0, at), partial: text.slice(at) }
+      return { phase, levels, note, reconnecting, confirmed: text.slice(0, at), partial: text.slice(at) }
     })
     if (dict) {
       watch(draft, () => { if (dictEdited()) closeVoice() })

@@ -53,6 +53,6 @@
     "test/ui/event-gate.test.mjs": 558,
     "test/ui/name-key-guard.test.mjs": 772,
     "test/ui/photo.test.mjs": 526,
-    "test/ui/pr-checklist.test.mjs": 784
+    "test/ui/pr-checklist.test.mjs": 783
   }
 }

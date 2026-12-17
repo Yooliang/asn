@@ -65,13 +65,23 @@ mod 把這個視窗的細部狀態寫到本機檔，給 ASN 內建橋讀進 rost
 
 ## 第三期：來信輪次自動回信
 
-由來信觸發的那一輪，做完時外掛自動把最後的回答寄回寄件人（#134）。
+由夥伴來信觸發的那一輪，做完時外掛自動把最後的回答寄回寄件人（#134）。本人（回信位址 `u:` 開頭）的信不整段自動寄，改走下面的區段（#4828）。
+
+### 本人的話：`asn` 區段
+
+- **寫法**：開頭行 ```` ```asn ```` 或 ```` ```asn <信件編號> ````，收尾是同樣或更多個反引號單獨一行；別的程式碼區段裡面的字不掃。
+- **時機**：主迴圈的回答列一寫入（`session.append`、`door: response`）就寄；沒收尾的區段在本輪結束時寄到該段結尾。子代理的不寄。
+- **不重寄**：只處理本輪進行中的列；寄過的列編號記在 `$.store`，接回對話、壓縮或重開不會再寄舊話。
+- **寄給誰**：帶編號回那一封；沒帶回本輪最後一句本人的話；都沒有就寄給這個視窗最近一次的本人位址（記在 `$.store`）。還不知道位址就不寄，提醒改用 `asn_send`（asn-cli 沒有查本人位址的指令）。
+- **重複**：同一輪同一收件人、去空白後內文相同（編號相同或有一邊沒給）的區段與 `asn_send` 只寄一次。
+- **說明列**：控制檔 submit 打進來的本人話（不論有沒有 `mail`）與帶本人抬頭的信，在存下的那一列後面附「這句是擁有者從 ASN（手機）傳來的，他看不到終端」與寫法；鍵盤打的字不附。
+- **提醒**：沒回的本人信有背景工作或排程也照樣提醒一次，再沒回就寄一行通知。內文上限同下，超過截斷並寫「內容過長，已截斷」。
 
 - **記下來信**：`turn.start`（主迴圈，子代理忽略）解析開頭文字。要 `[RELAY 來信]` 開頭、`trust=member|owner`，且 `reply=yes`，或有新版「【要回信】」行（帶回信位址與 id，優先於第一行的 `from`／`id`；舊版只有第一行也能用）。`reply=no`／`?`、寄件人含「收發室」、內文以「［收發室］」開頭、trust 不是 member／owner 的一律不記。使用者自己打字的輪次不記。整段輸入剛好是一包 `<pasted_content id="…">` 時先拆掉外層再解析，包裝前後另有字就不拆。本人信送進視窗時只剩內文（#3908），不走這條：認信資訊由 submit 的 `mail` 欄位另外帶進來，見下面 submit 那段。
 - **代送的來信開一輪**：這一輪的文字若是跨工作階段的外層包裝，且包裝在最前面（前面最多一行引言）、裡面緊接 `[RELAY 來信]`，就照一般來信記下寄件人；不帶包裝的照舊。帶包裝的只認收發室送的（`from-name` 等於收發室視窗名：`ASN_MAILBOX_NAME`，沒設就用 `asn-cli send --whoami` 判定的節點組成 `<節點>-收發室`；併進當輪的代送列同一規則），其他工作階段的訊息不追蹤、不自動回寄。
-- **忙碌時插進當輪的訊息**（`hooks/turns.ts`）：`prompt.submit` 帶 `turnId` 的本人輸入先記著；`session.append` 的 `queued_command` 列（或送出後同一輪又有工具跑完）才算真的併入。沒併入的照舊，等它自己那一輪；還在排隊的會一直記到真的出現為止（跨輪也認）。只有背景工作會讓提醒延後，排程不會。併入後（一般打字、`reply=no`、代送的來信也算；代送列只認外層包裝後第一個抬頭，要回的列入逐封回）整段回答不自動寄給任何人，併入那一列附上指示，要 AI 用 `asn_send` 帶 `reply_to` 逐封回；做完還有沒回的，用 `$.prompt.submit` 提醒一次，再沒回就寄一則固定文字給各自的寄件人。中斷或出錯時直接各自寄那一行。
+- **忙碌時插進當輪的訊息**（`hooks/turns.ts`）：`prompt.submit` 帶 `turnId` 的本人輸入先記著；`session.append` 的 `queued_command` 列（或送出後同一輪又有工具跑完）才算真的併入。沒併入的照舊，等它自己那一輪；還在排隊的會一直記到真的出現為止（跨輪也認）。只有背景工作會讓夥伴信的提醒延後，排程不會；本人的信都不延後。併入後（一般打字、`reply=no`、代送的來信也算；代送列只認外層包裝後第一個抬頭，要回的列入逐封回）整段回答不自動寄給任何人，併入那一列附上指示，要 AI 用 `asn_send` 帶 `reply_to` 逐封回；做完還有沒回的，用 `$.prompt.submit` 提醒一次，再沒回就寄一則固定文字給各自的寄件人。中斷或出錯時直接各自寄那一行。
 - **本輪已回就不寄**：`asn_send` 的 `to` 等於寄件人或 `reply_to` 等於信件 id；或 Bash 的 send.mjs／asn send／asn-cli send 帶 `--reply-to <id>`／`--to <寄件人>`（成功才算）。
-- **`turn.complete`（同一 turnId、主迴圈）**：`answer` 且沒有背景工作／排程（`classic.Stop`）→ 把 answer 寄回（`--to <from> --reply-to <id>`）；結尾是問句（`?`／`？`，或最後一句含嗎、呢、要不要、是否）→ `--reply` 並在內文前加「（對方在問）」，否則 `--no-reply`；answer 為空寄「（這一輪沒有文字回覆）」；超過 20000 字截斷並註明。`aborted`／`error`／`refusal` → 寄一行「這封信的處理中斷了／出錯了／被拒答了」（`--no-reply`）。
+- **`turn.complete`（同一 turnId、主迴圈，只限夥伴的信）**：`answer` 且沒有背景工作／排程（`classic.Stop`）→ 把 answer 寄回（`--to <from> --reply-to <id>`）；結尾是問句（`?`／`？`，或最後一句含嗎、呢、要不要、是否）→ `--reply` 並在內文前加「（對方在問）」，否則 `--no-reply`；answer 為空寄「（這一輪沒有文字回覆）」；超過 20000 字截斷並註明。`aborted`／`error`／`refusal` → 寄一行「這封信的處理中斷了／出錯了／被拒答了」（`--no-reply`）。
 - **簽章**：自動寄出走同一個 `buildSendArgv`，簽章守門照舊（一律成員身分）。寄信失敗吞掉，最多 `$.ui.log` 一行。
 - **限制**：Stop 與 turn.complete 的先後沒保證，Stop 還沒到時最多等 0.6 秒。有背景工作或排程時整輪不寄，之後真正做完的那一輪若不是同一個 turnId（不是來信觸發）也不會寄；第一版不處理。【要回信】行格式已由 ASN 主線定案：第三行 `【要回信】回信位址=<位址> 信件編號=<id>：…`，只認這兩個欄位（值不含空白，遇空白或全形冒號結束）；第二行「寄件人：」說明含「收發室」也算系統信。
 
@@ -109,4 +119,4 @@ claude plugin validate plugins/claude-mod
 claude plugin test plugins/claude-mod
 ```
 
-寄信與來信解析的純邏輯在 `hooks/lib.ts`，視窗狀態檔邏輯在 `hooks/status.ts`；測試在 `hooks/asn.test.ts`、`hooks/status.test.ts`、`hooks/reply.test.ts`、`hooks/control.test.ts`、`hooks/turns.test.ts`、`hooks/queued.test.ts`。
+寄信與來信解析的純邏輯在 `hooks/lib.ts`，視窗狀態檔邏輯在 `hooks/status.ts`；測試在 `hooks/asn.test.ts`、`hooks/block.test.ts`、`hooks/status.test.ts`、`hooks/reply.test.ts`、`hooks/control.test.ts`、`hooks/turns.test.ts`、`hooks/queued.test.ts`。
