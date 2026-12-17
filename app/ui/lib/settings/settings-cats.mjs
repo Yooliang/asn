@@ -35,9 +35,8 @@ export const catByKey = key => {
 
 export const LOOK_OPTIONS = ['skin', 'frame', 'mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim', 'sortBy']
 export const LOOK_HIDDEN_BY_SKIN = Object.freeze({ modern: ['toolbar'], line: ['dpMode', 'bubble', 'tabDim'] })
-export const LOOK_HIDDEN_NARROW = Object.freeze(['tabDim'])
-export const lookShows = (skin, key, narrow = false) => !(LOOK_HIDDEN_BY_SKIN[skin] ?? []).includes(key) && !(narrow && LOOK_HIDDEN_NARROW.includes(key))
-export const lookOptions = (skin, narrow = false) => LOOK_OPTIONS.filter(k => lookShows(skin, k, narrow))
+export const lookShows = (skin, key) => !(LOOK_HIDDEN_BY_SKIN[skin] ?? []).includes(key)
+export const lookOptions = skin => LOOK_OPTIONS.filter(k => lookShows(skin, k))
 
 const onOff = v => (v ? '開' : '關')
 const dimLabel = (list, k) => list.find(d => d.key === k)?.label ?? ''
@@ -67,7 +66,7 @@ export function catSummary(key, s = {}, opts) {
     case 'look': {
       if (mobile) return SKIN_SHORT[normalizeSkin(s.skin)]
       const sk = s.skin
-      const show = k => lookShows(sk, k, opts?.narrow === true)
+      const show = k => lookShows(sk, k)
       return join([SKIN_SHORT[sk] ?? SKIN_SHORT.aero, FRAME_LABEL[s.frame] ?? FRAME_LABEL.custom, MODE_LABEL[s.mode],
         show('dpMode') && `頭像${DP_LABEL[s.dpMode] ?? ''}`, show('toolbar') && `工具列${TOOLBAR_LABEL[s.toolbar] ?? ''}`, show('bubble') && `底色${BUBBLE_LABEL[s.bubble] ?? ''}`,
         show('tabDim') && `分頁依${dimLabel(TAB_DIMS, s.tabDim)}`, show('groupDim') && `分組依${dimLabel(GROUP_DIMS, shownGroupDim({ ...s, narrow: opts?.narrow === true }))}`, show('sortBy') && `排序依${dimLabel(SORT_BYS, normalizeSortBy(s.sortBy))}`])
