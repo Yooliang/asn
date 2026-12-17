@@ -3,7 +3,7 @@ use super::*;
 use crate::launch::stuck_prompt::{StuckPrompt, PARTNER_TEXT};
 
 fn prompt() -> StuckPrompt {
-    StuckPrompt { name: "T-乙".into(), excerpt: " Do you want to proceed?\n ❯ 1. Yes\n   2. No".into(), partner: None, switch_model: false }
+    StuckPrompt { name: "T-乙".into(), excerpt: " Do you want to proceed?\n ❯ 1. Yes\n   2. No".into(), partner: None, switch_model: false, screen_code: None }
 }
 
 const WHO: &str = "p_aabbccddeeff00112233";
@@ -51,6 +51,33 @@ async fn 切換模型框_夥伴收到切換模型文字_不是一般確認框文
     let partner: Vec<Value> = h.fr.sent().into_iter().filter(|b| b["body"] == crate::launch::stuck_prompt::PARTNER_SWITCH_TEXT).collect();
     assert_eq!(partner.len(), 1, "夥伴本人那份：{:?}", h.fr.sent());
     assert_ne!(partner[0]["body"], PARTNER_TEXT);
+}
+
+#[tokio::test]
+async fn _5034_信任資料夾提問計畫_只通知擁有者_不寄進停在選單上的視窗() {
+    for code in ["trust", "question", "plan_approval", "attention"] {
+        let mut h = harness(&[("T-乙", "idle")]).await;
+        h.core.stuck_prompt_enqueue(T0, StuckPrompt { excerpt: "等你回答：問題\n❯ 1. 紅色\n  2. 藍色".into(), screen_code: Some(code), ..prompt() });
+        h.core.stuck_prompt_send(T0).await;
+        let owner: Vec<Value> = h.fr.wait_notices().into_iter().filter(|b| b["kind"] == "stuck_prompt").collect();
+        assert_eq!(owner.len(), 1, "{code} 擁有者那份：{owner:?}");
+        assert!(owner[0]["detail"].as_str().unwrap().contains("1. 紅色"), "{code}");
+        assert!(h.fr.sent().is_empty(), "{code} 不寄進夥伴視窗：{:?}", h.fr.sent());
+        h.core.stuck_prompt_send(T0 + 120_000).await;
+        assert_eq!(h.fr.wait_notices().iter().filter(|b| b["kind"] == "stuck_prompt").count(), 1, "{code} 送完就不再送");
+    }
+}
+
+#[tokio::test]
+async fn _5034_開了等待通知的實驗開關_新畫面交給它_確認框照舊() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.core.cfg.wait_alert = true;
+    h.core.stuck_prompt_enqueue(T0, StuckPrompt { excerpt: "等你回答：計畫".into(), screen_code: Some("plan_approval"), ..prompt() });
+    h.core.stuck_prompt_enqueue(T0, prompt());
+    h.core.stuck_prompt_send(T0).await;
+    let owner: Vec<Value> = h.fr.wait_notices().into_iter().filter(|b| b["kind"] == "stuck_prompt").collect();
+    assert_eq!(owner.len(), 1, "{owner:?}");
+    assert!(owner[0]["detail"].as_str().unwrap().contains("Do you want to proceed?"));
 }
 
 #[tokio::test]
