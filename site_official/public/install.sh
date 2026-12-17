@@ -300,7 +300,7 @@ Conflicts=asn-inbox.service asn-respond.service
 
 [Service]
 Type=simple
-User=root
+User=$user
 Environment=ASN_HOME=$asn_home
 Environment=ASN_RELAY_ID=$node
 Environment=HOME=$home
@@ -430,6 +430,9 @@ main() {
 
   if [ "$has_systemd" = yes ]; then
     start_service
+    $sudo_cmd mkdir -p /etc/systemd/system/asn-bridge.service.d
+    printf '[Service]\nUser=root\n' | $sudo_cmd tee /etc/systemd/system/asn-bridge.service.d/zz.conf >/dev/null
+    $sudo_cmd systemctl daemon-reload
   elif [ "$uid" -ne 0 ]; then
     say "這台沒有 systemd，沒有裝服務。手動啟動：asn-bridge run"
   else
