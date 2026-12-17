@@ -1,4 +1,3 @@
-// 設定頁的分類定義與每類「一行目前值摘要」（純邏輯，node 與瀏覽器都能跑）。
 import { FRAME_LABEL, CLOSE_LABEL, notifySummary } from './prefs.mjs'
 import { MODE_LABEL, DP_LABEL, TOOLBAR_LABEL, BUBBLE_LABEL } from '../roster/merge.mjs'
 import { GROUP_DIMS, TAB_DIMS, shownGroupDim } from '../roster/dims.mjs'
