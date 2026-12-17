@@ -9,14 +9,10 @@ import path from 'node:path'
 
 const SID_RE = /^[A-Za-z0-9_-]{1,128}$/
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/
-// 夥伴名字最多幾個字（#2479 T05）。擴充單獨安裝、import 不到畫面的模組，所以這裡有自己的一份；守門 app/test/rust/partner-name-max.test.mjs 要求和電腦端一致
 export const MAX_NAME = 60
 export const MAX_INJECT_CHARS = 60000
-// 擴充的功能版本（寫進視窗登記檔的 ext）：2＝收得下「改名」（0.2 A4）、3＝心跳帶內容用量（#2760）。橋看到沒有 ext 或比 3 小，就知道要請使用者更新擴充
 export const EXT_VERSION = 3
-// ASN 遠端改名時，在 pi 的對話檔追加的自訂紀錄（不送給模型）：{ name }。重開 pi、接回同一段對話後靠它找回 ASN 給的名字
 export const ASN_NAME_ENTRY = 'asn-name'
-// 改名的新名字：與電腦端 valid_partner_name 同一套（英數或中文開頭，之後可再有連字號，最多 MAX_NAME 字）
 const RENAME_RE = new RegExp(`^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿-]{0,${MAX_NAME - 1}}$`)
 export const validRename = s => typeof s === 'string' && RENAME_RE.test(s)
 

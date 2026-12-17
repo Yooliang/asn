@@ -31,7 +31,6 @@ pub fn inbox_dir(home: &Path) -> PathBuf {
     home.join(".asn").join("pi-inbox")
 }
 
-/// 擴充太舊時名單上的提醒（ext 小於 3＝心跳不帶內容用量，#2760；改名門檻仍是 2）
 pub const USAGE_EXT: u64 = 3;
 pub const OLD_EXT_DETAIL: &str = "ASN 的 pi 擴充較舊，請更新";
 
