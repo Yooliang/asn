@@ -12,13 +12,13 @@ export const CHATPANE_PROPS = {
     bubble: { type: String, default: 'none' },     // 文字底色：none／color／auto
     dpLocked: { type: Boolean, default: false },     // 窗太窄被自動收起：展開鈕反灰
     dpCollapsed: { type: Boolean, default: false },  // 側欄收合（只對 left／right 有意義）
-    active: { type: Boolean, default: true },      // 整合模式下只有目前分頁是 true；變成 true 時捲到底並聚焦輸入框
-    camera: { type: Boolean, default: false },     // 手機：輸入列放相機鈕（#1490），按了直接開系統相機拍照傳出；電腦不放
+    active: { type: Boolean, default: true },
+    camera: { type: Boolean, default: false },
     screen: { type: Object, default: null },
     network: { type: Object, default: null },
-    winMode: { type: String, default: 'split' },   // split｜merged：整合模式用較短的輸入提示
-    photoApi: { type: Object, default: null },     // photoApi.fetch 回 {data_url}、photoApi.save 回路徑：放大看與另存（Rust 端，金鑰不在前端）；沒給就不能放大
-    shotApi: { type: Object, default: null },      // 截圖（lib/core/tauri.mjs 的 shotApi）；沒給或這個系統不支援就沒有截圖鈕
+    winMode: { type: String, default: 'split' },
+    photoApi: { type: Object, default: null },
+    shotApi: { type: Object, default: null },
     noBar: { type: Boolean, default: false },
     // 看別台終端的「在畫面上」：手機把 active 固定給 false（不搶焦點），另外用這個告訴元件對話分頁正開著；沒給就跟 active 一樣
     viewActive: { type: Boolean, default: null },      // 手機對話頁：上方不放功能列（管理項目在手機頁自己的「⋯」），個人訊息也不拿掉「背景工作 N 件」

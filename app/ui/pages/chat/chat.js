@@ -22,7 +22,6 @@ import { AsnAskBox } from '../../parts/ask-box.mjs'
 import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 import { caps } from '../../shells/current-shell.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
-// 這個視窗的 [ASN] 記錄也寫進 ui.log（#2106 ⑥），行裡帶視窗名
 installUiLog({ source: 'chat' })
 
 const { createApp, ref, computed, onMounted, reactive, watch } = Vue
