@@ -334,7 +334,7 @@ async fn 本機限速_一小時最多六則_其餘排到下一小時() {
     r.h.core.tick(T0 + 30 * 60_000).await;
     assert_eq!(reqs(&r).len(), 6, "同一小時只送 6 則");
     r.h.core.tick(T0 + HOUR + 1_000).await;
-    assert_eq!(reqs(&r).len(), 11, "下一小時補完");
+    assert_eq!(reqs(&r).len(), 12, "下一小時補完");
     assert_eq!(r.h.core.log.count("本機每小時最多送 6 則"), 1, "log 一小時只記一次");
 }
 

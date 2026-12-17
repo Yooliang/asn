@@ -1,5 +1,3 @@
--- 回復 20261218010000_patrol_failed_alert：alert_sentence 換回 11 句版（拿掉 patrol_failed）。
--- 已寫進群組的 patrol_failed 告警訊息留著，變成一般系統訊息。
 begin;
 
 create or replace function relay.alert_sentence(p_code text)
