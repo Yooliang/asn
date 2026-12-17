@@ -25,7 +25,7 @@ function bindAskEntry({ shownId, open, friends, session }) {
   bindBanner(watch, 'ask_pending', read, { onAction: () => { const f = waiter(); if (f) open(f.id) } })
 }
 
-export function createDeskAsk({ friend, friends, selfNode, signedIn, screen, pane, local, remote, say, hub, hands = false, entry = null }) {
+export function createDeskAsk({ friend, friends, selfNode, signedIn, screen, pane, local, remote, ops = null, say, hub, hands = false, entry = null }) {
   const own = () => isOwnPartner(friend(), selfNode())
   const session = createAskSession({
     api: createDeskAskApi({ friend, selfNode, local, remote }),
@@ -36,6 +36,8 @@ export function createDeskAsk({ friend, friends, selfNode, signedIn, screen, pan
   const { askBox, askBody, handOf, mark } = createAskView({
     friend, friends, session,
     canOpen: () => !!pane()?.termBar?.ready,
+    viaRemote: () => !!pane()?.termBar?.remote,
+    ops,
     scroll: () => pane()?.scrollDown?.(),
   })
   const probe = hands ? createDeskHands({ friends, viewing: friend, selfNode, signedIn, screen, local, remote, mark }) : null
@@ -46,5 +48,6 @@ export function createDeskAsk({ friend, friends, selfNode, signedIn, screen, pan
   })
   if (entry) bindAskEntry({ ...entry, friends, session })
   const openAskTerm = () => { const p = pane(); if (p?.termBar?.ready && !p.termBar.on) p.toggleTerm() }
-  return { askBox, askBody, openAskTerm, handOf }
+  const boxOn = () => (session.pq.cur ? session.pq.friendId : '')
+  return { askBox, askBody, openAskTerm, handOf, boxOn }
 }

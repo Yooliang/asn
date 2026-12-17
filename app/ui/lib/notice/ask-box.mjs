@@ -19,6 +19,8 @@ export const BOX_TEXT = Object.freeze({
   title: name => `${name} 等待選擇`,
   openTerm: '開啟終端選擇',
   seeScreen: '查看完整畫面',
+  checking: '正在確認這個視窗能不能在這裡選…',
+  notAsn: device => `這個視窗不是從 ASN 開的，請到「${device}」選擇。關掉後改從 ASN 打開，之後就能在這裡選`,
   away: device => `請到「${device}」選擇`,
   replyHere: '在等你回覆，直接在下面打字回他',
   thatDevice: '那台電腦',
@@ -50,8 +52,12 @@ export const chatStateIn = friends => id => {
   return f.status === 'online' || f.status === 'busy' ? false : undefined
 }
 
-export const pendingAskRow = (rows, selfNode, viewingId = '') =>
-  (rows ?? []).find(f => f.pending && f.launchId && f.node !== selfNode && f.id !== viewingId) ?? null
+export const isAwayTempRow = (f, selfNode) => f?.pending === true && !!f.launchId && f.node !== selfNode
+
+export const pendingAskRow = (rows, selfNode, viewingId = '', list = [], boxOn = '') => {
+  const cands = (rows ?? []).filter(f => isAwayTempRow(f, selfNode) && f.id !== viewingId)
+  return cands.find(f => f.id === boxOn) ?? cands.find(f => askFor(list, f)) ?? cands[0] ?? null
+}
 
 export const askFor = (list, f) => {
   if (!f || f.room) return null
@@ -125,12 +131,13 @@ export function barFor(requests, friends, hereId = '') {
   return { friendId: '', text: `${BOX_TEXT.title(plain(lost.window) || BOX_TEXT.somePartner)}，${BOX_TEXT.away(lost.deviceName || BOX_TEXT.thatDevice)}` }
 }
 
-export function boxView({ friend, ask = null, canOpen = false, quiet = false }) {
+export function boxView({ friend, ask = null, canOpen = false, quiet = false, origin = '' }) {
   if (!friend || friend.room) return null
   const req = ask?.cur ?? null
   if (!req && (quiet || friend.pending || !waitsChoice(friend))) return null
   const choosable = !!req && (req.options.length > 0 || req.full.length > 0)
-  const mode = ask?.result ? 'done' : choosable ? 'choose' : friend.cloudNode === true ? 'reply' : canOpen ? 'open' : 'away'
+  const mode = ask?.result ? 'done' : choosable ? 'choose' : friend.cloudNode === true ? 'reply' : canOpen && origin !== 'own' ? 'open' : 'away'
+  const checking = mode === 'open' && origin === 'pending'
   const picking = (mode === 'choose' && !ask.waiting) || mode === 'open'
   return {
     mode,
@@ -138,8 +145,9 @@ export function boxView({ friend, ask = null, canOpen = false, quiet = false }) 
     title: isHeldOptions(req?.options) ? heldTitle(plain(friend.nick)) : BOX_TEXT.title(plain(friend.nick)),
     headLine: picking ? BOX_TEXT.waiting : '',
     open: mode === 'open' ? BOX_TEXT.openTerm : '',
+    openOff: checking,
     see: mode === 'choose' && canOpen ? BOX_TEXT.seeScreen : '',
-    away: mode === 'reply' ? BOX_TEXT.replyHere : mode === 'away' ? BOX_TEXT.away(friend.device || BOX_TEXT.thatDevice) : '',
+    away: mode === 'reply' ? BOX_TEXT.replyHere : mode === 'away' ? (canOpen && origin === 'own' ? BOX_TEXT.notAsn(friend.device || BOX_TEXT.thatDevice) : BOX_TEXT.away(friend.device || BOX_TEXT.thatDevice)) : checking ? BOX_TEXT.checking : '',
   }
 }
 

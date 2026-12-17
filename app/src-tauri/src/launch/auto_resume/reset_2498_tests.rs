@@ -105,3 +105,17 @@ fn _2498_守門_名字被改回存檔名時開窗函式立旗標_接回先清再
     assert!(matches!((b, s, n), (Some(b), Some(s), Some(n)) if b < s && s < n), "接回要先清旗標、開窗、再讀旗標");
     assert!(auto.contains("fn opened_reset(&self, e: &KnownEntry) -> bool { self.reset.take(&e.facts.session) }"));
 }
+
+#[test]
+fn _2498_接回通知檔帶被改回存檔名的名字_終端服務中斷與重開機都有_沒有時不多欄位() {
+    for why in [WHY_CRASH, WHY_BOOT] {
+        let d = tempfile::tempdir().unwrap();
+        resume_entries_why(d.path(), vec![entry("甲"), entry("乙")], true, why, &Quiet::new(&["乙"], &[]), || (), &|_| ());
+        let n = crate::launch::mux_round::read_resume_notice_full(d.path()).unwrap();
+        assert_eq!(n.renamed, ["乙"], "只有被改回的那位");
+        let none = tempfile::tempdir().unwrap();
+        resume_entries_why(none.path(), vec![entry("甲")], true, why, &Quiet::new(&[], &[]), || (), &|_| ());
+        let text = std::fs::read_to_string(none.path().join(crate::launch::mux_round::RESUME_NOTICE_FILE)).unwrap();
+        assert!(!text.contains("renamed"), "沒有被改回就不多欄位：{text}");
+    }
+}

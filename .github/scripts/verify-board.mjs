@@ -8,7 +8,7 @@ const labelNames = issue => (issue.labels ?? []).map(l => (typeof l === 'string'
 
 export function assignedOf(issue) {
   const labelVerifiers = [...new Set(labelNames(issue).filter(n => n.startsWith(VERIFIER_PREFIX) && n.length > VERIFIER_PREFIX.length).map(n => n.slice(VERIFIER_PREFIX.length)))]
-  const { assigned, result } = verifyState(issue.comments ?? [])
+  const { assigned, result } = verifyState(issue.comments ?? [], issue.labelEvents)
   if (assigned && result && result.at >= assigned.at) return null
   const latest = assigned ? { verifier: assigned.who, at: Number.isFinite(assigned.at) ? assigned.at : null } : null
   if (labelVerifiers.length > 1) {
@@ -84,6 +84,11 @@ export function fetchIssues(run) {
         page => `repos/{owner}/{repo}/issues/${issue.number}/comments?per_page=${PAGE_SIZE}&page=${page}`,
         `#${issue.number} 的留言`,
       ),
+      labelEvents: fetchAllPages(
+        run,
+        page => `repos/{owner}/{repo}/issues/${issue.number}/events?per_page=${PAGE_SIZE}&page=${page}`,
+        `#${issue.number} 的標籤紀錄`,
+      ).filter(e => e?.event === 'labeled' || e?.event === 'unlabeled'),
     }))
 }
 

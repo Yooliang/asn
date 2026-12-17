@@ -108,7 +108,6 @@
 .dv-confirm p,.dv-prog p{margin:0;line-height:1.5}
 .dv-ibtns{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .dv-installbox{display:flex;flex-direction:column;gap:var(--sp-2)}
-.dv-prog p.note{color:var(--muted)}
 .dv-accts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .dv-acct{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);flex-wrap:wrap;padding:7px 10px;border-width:1px;border-style:solid;border-radius:5px}
 .dv-mail{min-width:0;overflow-wrap:anywhere}

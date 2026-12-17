@@ -165,24 +165,10 @@ impl RestartError {
     }
 }
 
-/// 起新服務失敗、代理斷線時通知本人：走現有的「接回結果」通知（斷了幾位、接回 0 位、哪些沒接回；後台文字固定）。
-/// 白話說明（「重啟終端服務沒有完成，N 個代理目前斷線，請到工作管理員再按一次重啟」）寫進 mux.log，並隨回給畫面的錯誤顯示
 pub fn notify_down(work_dir: &std::path::Path, names: &[String], now_ms: u64) {
-    super::mux_round::queue_resume_notice(work_dir, names.len(), names, now_ms);
+    super::mux_round::queue_resume_notice(work_dir, names.len(), names, now_ms, &[]);
 }
 
-/// 重啟的步驟（純流程，動作由呼叫端傳進來，好測）。
-/// - `has_mux`：這台有沒有終端服務；沒有就什麼都不做
-/// - `stash`：上次起不來時存下的名單；本次成功起來才清掉
-/// - `snapshot`：重啟前的夥伴名單；`None`＝讀不到（不是沒有夥伴），回錯、不停服務
-/// - `verify`：停之前核對終端服務實際的窗格與 ASN 的記錄；對不上就回錯、不停服務
-/// - `stop`：停服務；失敗就回錯，**不**起新的（「沒有服務在跑」由呼叫端當成功傳回 Ok）。
-///   停止記號：`stop` 寫、失敗時由 `stop` 清；起新的失敗時**留著**（監看看到舊服務消失時不重複當事故，由 `down` 與存下的名單接手），
-///   記號綁舊服務的程序編號與時間，之後換成別的服務就不再放過（見 mux_watch 的測試）
-/// - `ensure`：起新的；失敗就回錯、不接回，名單存進 `stash`，並呼叫 `down`（通知本人代理斷了）
-/// - `resume`：把名單交給接回（原因「重啟」、不計冷卻）
-/// - `down`：起新的失敗、有夥伴斷線時呼叫（排通知、寫 log）
-/// - `note`：寫 mux.log 的一行
 #[allow(clippy::too_many_arguments)]
 pub fn run_steps(
     has_mux: bool,

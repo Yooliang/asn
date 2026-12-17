@@ -220,21 +220,25 @@ fn after_stuck_done(w: &mut Watch, tracker: &mut Tracker, o: &Observed, mux: (u3
     Some(inc)
 }
 
-// ---- 接回結果通知 ----
 
-/// 接回做完之後的結果通知檔（工作資料夾）：橋接核心下一輪讀走、請後台寄給本人，成功就刪
 pub const RESUME_NOTICE_FILE: &str = "mux-resume-notice.json";
-/// 通知名單最多帶幾位名字（後台一次最多收這麼多）
 pub const RESUME_NOTICE_MAX: usize = 100;
 
-/// 排一則接回結果通知：斷了幾位、接回幾位、哪些沒接回（名字）。名字之外不帶任何原因（技術細節只進 log）
-pub fn queue_resume_notice(work_dir: &Path, broke: usize, failed: &[String], now_ms: u64) {
+pub fn queue_resume_notice(work_dir: &Path, broke: usize, failed: &[String], now_ms: u64, renamed: &[String]) {
     if work_dir.as_os_str().is_empty() || broke == 0 {
         return;
     }
     let failed: Vec<&String> = failed.iter().take(RESUME_NOTICE_MAX).collect();
     let broke = broke.clamp(failed.len(), RESUME_NOTICE_MAX);
-    write_resume_notice(work_dir, &serde_json::json!({ "count": broke, "resumed": broke - failed.len(), "failed": failed, "at": now_ms }));
+    let mut body = serde_json::json!({ "count": broke, "resumed": broke - failed.len(), "failed": failed, "at": now_ms });
+    add_renamed(&mut body, renamed);
+    write_resume_notice(work_dir, &body);
+}
+
+fn add_renamed(body: &mut serde_json::Value, renamed: &[String]) {
+    if !renamed.is_empty() {
+        body["renamed"] = serde_json::json!(renamed.iter().take(RESUME_NOTICE_MAX).collect::<Vec<_>>());
+    }
 }
 
 fn write_resume_notice(work_dir: &Path, body: &serde_json::Value) {
@@ -256,15 +260,18 @@ pub struct ResumeNotice {
     pub reboot: bool,
     pub resumed_names: Vec<String>,
     pub reasons: Vec<String>,
+    pub renamed: Vec<String>,
 }
 
-pub fn queue_reboot_notice(work_dir: &Path, resumed: &[String], failed: &[String], reasons: &[&str], now_ms: u64) {
+pub fn queue_reboot_notice(work_dir: &Path, resumed: &[String], failed: &[String], reasons: &[&str], now_ms: u64, renamed: &[String]) {
     if work_dir.as_os_str().is_empty() || resumed.len() + failed.len() == 0 {
         return;
     }
     let failed: Vec<&String> = failed.iter().take(RESUME_NOTICE_MAX).collect();
     let resumed: Vec<&String> = resumed.iter().take(RESUME_NOTICE_MAX - failed.len()).collect();
-    write_resume_notice(work_dir, &serde_json::json!({ "count": resumed.len() + failed.len(), "resumed": resumed.len(), "failed": failed, "at": now_ms, "cause": "reboot", "resumed_names": resumed, "reasons": reasons }));
+    let mut body = serde_json::json!({ "count": resumed.len() + failed.len(), "resumed": resumed.len(), "failed": failed, "at": now_ms, "cause": "reboot", "resumed_names": resumed, "reasons": reasons });
+    add_renamed(&mut body, renamed);
+    write_resume_notice(work_dir, &body);
 }
 
 pub fn read_resume_notice_full(work_dir: &Path) -> Option<ResumeNotice> {
@@ -284,6 +291,7 @@ pub fn read_resume_notice_full(work_dir: &Path) -> Option<ResumeNotice> {
             reboot,
             resumed_names: if reboot { names("resumed_names") } else { Vec::new() },
             reasons: if reboot { names("reasons") } else { Vec::new() },
+            renamed: names("renamed"),
         })
     });
     if parsed.is_none() {
@@ -304,16 +312,16 @@ mod tests {
     fn t1818_接回結果檔_寫了讀得到_人數對得上_壞檔當沒有() {
         let d = tempfile::tempdir().unwrap();
         assert_eq!(read_resume_notice(d.path()), None);
-        queue_resume_notice(d.path(), 3, &["丙".to_string()], 42);
+        queue_resume_notice(d.path(), 3, &["丙".to_string()], 42, &[]);
         assert_eq!(read_resume_notice(d.path()), Some((3, 2, vec!["丙".to_string()], 42)));
         clear_resume_notice(d.path());
         assert_eq!(read_resume_notice(d.path()), None);
-        queue_resume_notice(d.path(), 0, &[], 1);
+        queue_resume_notice(d.path(), 0, &[], 1, &[]);
         assert_eq!(read_resume_notice(d.path()), None, "沒有人斷就不通知");
         std::fs::write(d.path().join(RESUME_NOTICE_FILE), "壞掉").unwrap();
         assert_eq!(read_resume_notice(d.path()), None);
         assert!(!d.path().join(RESUME_NOTICE_FILE).exists());
-        queue_resume_notice(Path::new(""), 1, &[], 1);
+        queue_resume_notice(Path::new(""), 1, &[], 1, &[]);
         assert!(!Path::new(RESUME_NOTICE_FILE).exists(), "沒有工作資料夾不寫到目前目錄");
     }
 

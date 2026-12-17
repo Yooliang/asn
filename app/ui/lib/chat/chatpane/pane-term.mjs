@@ -153,7 +153,7 @@ export function usePaneTerm({ props, emit, bar, tell, untell }) {
       const r = await askRemote(props.remoteViewApi, f.node)
       if (sameFriend(props.friend, f) && !(r === null && remoteOn.value)) remoteAvail.value = r
     }
-    const termBar = computed(() => (canRemote.value ? { ready: true, on: remoteShown.value, label: REMOTE_LABEL, tip: REMOTE_TIP } : { ready: canTermView.value, on: termShown.value, stuck: props.friend?.status === 'offline' && Boolean(stuckCode.value), waiting: termEntryView.value.waiting, note: termEntryView.value.note }))
+    const termBar = computed(() => (canRemote.value ? { ready: true, remote: true, on: remoteShown.value, label: REMOTE_LABEL, tip: REMOTE_TIP } : { ready: canTermView.value, on: termShown.value, stuck: props.friend?.status === 'offline' && Boolean(stuckCode.value), waiting: termEntryView.value.waiting, note: termEntryView.value.note }))
     const toggleTerm = () => {
       if (canRemote.value) { remoteOn.value = !remoteOn.value; remoteTyping.value = false; return }
       if (canTermView.value) termViewOn.value = !termViewOn.value
