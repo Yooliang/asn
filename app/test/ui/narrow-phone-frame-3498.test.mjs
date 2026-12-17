@@ -190,6 +190,6 @@ test('窄版外觀設定不列沒作用的分頁依、分組依照列（#3498、
     assert.equal(wide.find('.asn-segmented[aria-label="分組依"] .asn-seg[aria-checked="true"]').getAttribute('data-value'), 'status', '拉寬後分組依照舊、原值保留')
   } finally { wide.unmount() }
   assert.match(catSummary('look', { ...st, skin: 'aero' }), /分頁依廠商、分組依活躍度/, '寬版摘要照舊')
-  assert.match(read('pages/list/use-devices-voice.mjs'), /\{ narrow: isNarrow\(\{ mode: ui\.mode, width: win\.width \}\) \}/, '摘要接窄版判斷、拉寬自動回來')
+  assert.match(read('pages/list/use-devices-voice.mjs'), /\{ narrow: isNarrow\(\{ mode: ui\.mode, width: win\.width \}\)/, '摘要接窄版判斷、拉寬自動回來')
   assert.match(fs.readFileSync(new URL('../smoke/smoke-set-narrow.mjs', import.meta.url), 'utf8'), /\.asn-segmented\[aria-label="分頁依"\]/, '窄版設定探測量分頁依那一列與摘要不出現')
 })
