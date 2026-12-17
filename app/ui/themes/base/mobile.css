@@ -315,8 +315,6 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 .m-chathead .m-plate,.m-chathead .m-head-term,.m-chathead .m-head-offline{display:none}
 .m-row-dot{position:static;flex:none}
 .m-buddy{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-/* 看大圖（#1728）：手機用左右滑切換。上方列維持原本大小（名字沿用內文字級、另存關閉 44px 好點）；
-   左右箭頭只是提示（不能點、到頭那一側直接藏起來），壓在照片上，兩側各內縮 8px 讓整顆露出來 */
 .m-body .photo-viewer .pv-name{font-size:inherit;font-weight:normal}
 :root[data-skin] .m-body .photo-viewer .pv-btn{width:44px;height:44px;min-width:44px;min-height:44px;padding:0}
 .m-body .photo-viewer .pv-btn svg:not(.lic){width:26px;height:26px}
