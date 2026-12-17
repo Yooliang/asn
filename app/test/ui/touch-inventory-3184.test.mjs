@@ -61,6 +61,8 @@ test('#3184 掃描變異寫法：換一種寫法一樣抓得到', () => {
   assert.deepEqual(kinds('ui/x.mjs', 'el.addEventListener("contextmenu", openMenu)'), ['contextmenu'], 'addEventListener 雙引號 contextmenu')
   assert.deepEqual(kinds('ui/x.mjs', 'blockContextMenu(el)'), ['contextmenu'], 'blockContextMenu 非 document 參數')
   assert.deepEqual(kinds('ui/x.html', '<li v-bind="holdOf(id)"></li>'), ['contextmenu'], '非 *PressOf 命名的長按綁定')
+  assert.deepEqual(kinds('ui/x.mjs', '<asn-account-action v-bind="reloginAttrs(b.label)"></asn-account-action>'), [], '確認框屬性包不是長按綁定，不登記成右鍵')
+  assert.deepEqual(kinds('ui/x.mjs', 'const menuBindOf = id => ({ onContextmenu: e => open(id, e) })\n<li v-bind="menuBindOf(id)"></li>'), ['contextmenu', 'contextmenu'], '名字不含 press/hold，但同檔定義回 onContextmenu，定義與綁定兩處都抓得到')
   assert.deepEqual(kinds('ui/x.mjs', "<button title='提示'>圖示</button>"), ['title'], 'title 單引號')
   assert.deepEqual(kinds('ui/x.mjs', '<button v-bind:title="tip">圖示</button>'), ['title'], 'v-bind:title')
   assert.deepEqual(kinds('ui/x.mjs', '<button :title = "tip">圖示</button>'), ['title'], 'title 等號帶空格')

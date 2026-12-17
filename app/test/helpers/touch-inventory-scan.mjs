@@ -20,7 +20,12 @@ function contextmenuAnchors(text) {
     for (const m of line.matchAll(/\bonContextmenu\s*:\s*([^,}]+)/g)) out.push(clean(`onContextmenu: ${m[1]}`))
     for (const m of line.matchAll(/addEventListener\(\s*(['"])contextmenu\1\s*,\s*(.+)$/g)) out.push(clean(`addEventListener(${m[1]}contextmenu${m[1]}, ${m[2]}`))
     for (const m of line.matchAll(/(?<!function )\bblockContextMenu\s*\(([^)]*)\)/g)) out.push(clean(`blockContextMenu(${m[1]})`))
-    for (const m of line.matchAll(/v-bind\s*=\s*(?:"([A-Za-z_$][\w$]*\([^"]*)"|'([A-Za-z_$][\w$]*\([^']*)')/g)) out.push(clean(`v-bind="${quoted(m, 1)}"`))
+    for (const m of line.matchAll(/v-bind\s*=\s*(?:"(([A-Za-z_$][\w$]*)\([^"]*)"|'(([A-Za-z_$][\w$]*)\([^']*)')/g)) {
+      const name = m[2] ?? m[4]
+      const defined = new RegExp(`\\b${name}\\s*=\\s*(?:async\\s*)?(?:\\([^)]*\\)|[A-Za-z_$][\\w$]*)\\s*=>`).exec(text)
+      const returnsContextmenu = defined && /onContextmenu|contextmenu/.test(text.slice(defined.index, defined.index + 600))
+      if (/press|hold/i.test(name) || returnsContextmenu) out.push(clean(`v-bind="${quoted(m, 1)}"`))
+    }
   }
   return out
 }

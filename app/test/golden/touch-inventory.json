@@ -1,5 +1,5 @@
 {
- "note": "寬版觸控盤點基準（#3184）：掃 app/ui（不含手機窄版 pages/m）所有 contextmenu（含 v-on:contextmenu、addEventListener 單雙引號、blockContextMenu 任意參數、v-bind 函式呼叫的長按綁定，不限 *PressOf 命名）、hover 顯示（CSS 與 .mjs 內嵌樣式的 :hover 揭露 display/visibility/opacity/content/pointer-events/transform/max-height 規則，及 pointerenter/mouseenter/mouseover 的 @、v-on:、onXxx、addEventListener 寫法；只換顏色的 hover 不算）、title（原生元素、asn-button 與其他元件穿透／title prop 都登記，title/:title/v-bind:title、單雙引號、等號帶空格都算；只有 title 與 aria-label 表達式相同才排除，不同就逐項分類）、拖曳與中鍵（draggable=true、裸 draggable、:draggable、dragstart/dragover/drop/dragend/dragenter/dragleave/auxclick 的 @、v-on:、onXxx、addEventListener 寫法；draggable=false 不算）。每項標狀態：已有觸控替代（長按/點按/聚焦/可見按鈕可達）、變灰說明（變灰且原因有可見文字）、例外（重複可見文字、元件可見標題 prop、快捷鍵提示或擋原生選單，不靠它傳資訊）、待補（只靠右鍵/hover/title/拖曳/中鍵，追蹤 #3184）。掃到未登記或登記過期都紅；修好一項就改它的狀態與說明，不要刪登記蒙混。測試：node --test test/ui/touch-inventory-3184.test.mjs",
+ "note": "寬版觸控盤點基準（#3184）：掃 app/ui（不含手機窄版 pages/m）所有 contextmenu（含 v-on:contextmenu、addEventListener 單雙引號、blockContextMenu 任意參數、v-bind 函式呼叫的長按綁定：函式名含 press/hold（不限 *PressOf 命名），或同檔定義回傳 onContextmenu；確認框屬性包這類 v-bind（例如 reloginAttrs，title 是可見標題 prop、不是提示）不算右鍵）、hover 顯示（CSS 與 .mjs 內嵌樣式的 :hover 揭露 display/visibility/opacity/content/pointer-events/transform/max-height 規則，及 pointerenter/mouseenter/mouseover 的 @、v-on:、onXxx、addEventListener 寫法；只換顏色的 hover 不算）、title（原生元素、asn-button 與其他元件穿透／title prop 都登記，title/:title/v-bind:title、單雙引號、等號帶空格都算；只有 title 與 aria-label 表達式相同才排除，不同就逐項分類）、拖曳與中鍵（draggable=true、裸 draggable、:draggable、dragstart/dragover/drop/dragend/dragenter/dragleave/auxclick 的 @、v-on:、onXxx、addEventListener 寫法；draggable=false 不算）。每項標狀態：已有觸控替代（長按/點按/聚焦/可見按鈕可達）、變灰說明（變灰且原因有可見文字）、例外（重複可見文字、元件可見標題 prop、快捷鍵提示或擋原生選單，不靠它傳資訊）、待補（只靠右鍵/hover/title/拖曳/中鍵，追蹤 #3184）。掃到未登記或登記過期都紅；修好一項就改它的狀態與說明，不要刪登記蒙混。測試：node --test test/ui/touch-inventory-3184.test.mjs",
  "items": [
   {
    "key": "contextmenu|ui/lib/chat/chatpane/template.mjs|@contextmenu=\"menuContext(m, $event)\"",
@@ -983,15 +983,6 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
-   "key": "title|ui/lib/settings/settings-panel.mjs|<asn-account-action title=\"st.relogin.kind === 'local' ? DESK_RELOGIN_TEXT.localTitle : DE",
-   "kind": "title",
-   "file": "ui/lib/settings/settings-panel.mjs",
-   "anchor": "<asn-account-action title=\"st.relogin.kind === 'local' ? DESK_RELOGIN_TEXT.localTitle : DE",
-   "status": "例外",
-   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
-   "test": "test/ui/dialog-shell.test.mjs"
-  },
-  {
    "key": "title|ui/lib/settings/settings-panel.mjs|<asn-account-list title=\"st.myAccounts.title\">",
    "kind": "title",
    "file": "ui/lib/settings/settings-panel.mjs",
@@ -1464,15 +1455,6 @@
    "kind": "title",
    "file": "ui/parts/cloud-claim.mjs",
    "anchor": "<asn-dialog class=\"cc-modal\" title=\"T.title\">",
-   "status": "例外",
-   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
-   "test": "test/ui/dialog-shell.test.mjs"
-  },
-  {
-   "key": "title|ui/parts/cloud-claim.mjs|<asn-dialog class=\"cc-sheet\" title=\"C.title\">",
-   "kind": "title",
-   "file": "ui/parts/cloud-claim.mjs",
-   "anchor": "<asn-dialog class=\"cc-sheet\" title=\"C.title\">",
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"
