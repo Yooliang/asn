@@ -1,6 +1,6 @@
 // 「雲端代理」頁共用元件 AsnCloudPanel（#1763 C6，規格 U8）：電腦設定（lib/account/cloud-invite.mjs 的 CloudInvitePanel）與手機設定（m.html）都用這一個。
 // 這個元件只負責畫與發事件：不碰 Tauri、不存任何東西、不碰剪貼簿。所有行為（建立、複製、撤銷、剪貼簿 60 秒清除、離開前詢問…）仍在各殼自己的邏輯裡：
-//   電腦＝lib/account/cloud-invite.mjs 的 setup；手機＝lib/mobile/mobile-cloud.mjs 的 createMobileCloud。這一張不改任何行為，也沒有新增任何顯示、記錄或傳送金鑰的路徑。
+//   電腦＝lib/account/cloud-invite.mjs 的 setup。這一張不改任何行為，也沒有新增任何顯示、記錄或傳送金鑰的路徑。
 // 金鑰規矩（照原樣，這裡只是畫出來）：金鑰只存在殼的記憶體（st.created.key），這裡只在「已建立」那一段畫成唯讀欄位，預設遮住（password），按「顯示」才看得到；
 // 按「完成」或離開，殼就把 st.created 丟掉，這個元件就不再畫金鑰。撤銷是兩段式：第一次按只把 st.confirmId 設成那一列，畫面變成「確認撤銷」；第二次才發 revoke。
 // 資料用 st（殼傳進來的狀態物件，欄位名稱兩邊一致）：signedIn、msg、rows、busy、stage（list｜form｜created）、created、reveal、copiedKey、copiedInvite、clipNote、

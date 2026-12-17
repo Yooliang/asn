@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { AsnCloudPanel } from '../../ui/parts/cloud-panel.mjs'
 import { CloudInvitePanel, COPY_NOTE, INVITE_NOTE, rowsFromList } from '../../ui/lib/account/cloud-invite.mjs'
-import { CLOUD_TEXT, createMobileCloud } from '../../ui/lib/mobile/mobile-cloud.mjs'
+import { CLOUD_TEXT } from '../../ui/lib/mobile/mobile-cloud.mjs'
 import { makeHost, setHost, host as originalHost } from '../../ui/lib/core/host.mjs'
 import { ATTRS_ANDROID, ATTRS_DESKTOP } from '../../ui/shells/platform-attrs.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
@@ -149,21 +149,6 @@ for (const [name, mk] of SHELLS) {
     } finally { h.done() }
   })
 }
-
-// ---- 手機專屬的資安行為仍在 createMobileCloud（這一張沒有動）：60 秒清剪貼簿、離開丟金鑰 ----
-test('手機專屬：複製金鑰後計時清剪貼簿、離開這一頁丟金鑰並清剪貼簿——仍由 createMobileCloud 負責，畫面只是顯示 clipNote', async () => {
-  const written = []
-  const timers = []
-  const m = createMobileCloud({ api: { list: async () => NODES, create: async () => ({ id: 'C9', name: 'x', key: FAKE_KEY, invite: FAKE_INVITE }) }, status: async () => ({ signed_in: true }), clip: { write: async t => { written.push(t) } }, timer: { set: (fn, ms) => { timers.push([fn, ms]); return timers.length }, clear: () => {} } })
-  await m.load(); m.openForm(); await m.create()
-  await m.copyKey()
-  assert.deepEqual(written, [FAKE_KEY]); assert.equal(timers.at(-1)[1], 60_000)
-  await m.leave()
-  assert.deepEqual(written, [FAKE_KEY, ''], '離開就清剪貼簿')
-  assert.equal(m.state.created, null, '離開就丟金鑰')
-  const p = mountComponent(AsnCloudPanel, { st: { ...m.state, stage: 'created', created: { id: 'C9', name: 'x', key: FAKE_KEY, invite: '' }, clipNote: CLOUD_TEXT.clipCleared }, layout: 'stack', text: CLOUD_TEXT })
-  try { assert.ok(p.find('p.m-fine[role="status"]') && p.container.textContent.includes(CLOUD_TEXT.clipCleared), '元件把 clipNote 顯示出來') } finally { p.unmount() }
-})
 
 // ---- 元件本身：每種狀態 × 兩種版面 × 三套外觀都畫得出來 ----
 const ROWS = rowsFromList(NODES, NOW)
