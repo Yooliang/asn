@@ -25,4 +25,5 @@ pub struct InstallResult {
     pub ok: bool,
     pub message: String,
     pub opened_login: bool,
+    pub login_manual: bool,
 }
