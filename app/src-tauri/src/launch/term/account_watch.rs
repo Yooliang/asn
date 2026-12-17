@@ -101,6 +101,9 @@ pub(super) struct HeadlessWatch {
     account: AccountWatch,
     schedule: crate::launch::screen_watch::Schedule,
     refresh_at: u64,
+    notices: crate::key_tables::TermIdMap<PartnerNotice>,
+    attention_logged: crate::key_tables::TermIdKeys,
+    unknown_menus: crate::key_tables::TermIdKeys,
 }
 
 #[cfg(any(headless_term, test))]
@@ -112,9 +115,17 @@ impl HeadlessWatch {
             auto::request_refresh();
             self.refresh_at = now + auto::REFRESH_EVERY_MS;
         }
+        let prompts = !crate::launch::screen_watch::user_off();
+        if !prompts {
+            self.notices.clear();
+            self.unknown_menus.clear();
+            super::notices::clear_published();
+        }
         let all = terms.watched_partners();
         let ids: Vec<&str> = all.iter().map(|(id, _)| id.as_str()).collect();
         self.account.retain(&ids);
+        self.notices.retain(|id, _| ids.contains(&id.as_str()));
+        self.unknown_menus.retain(|id| ids.contains(&id.as_str()));
         let noticed = terms.notice_partners();
         let pace = pace_of(None);
         let windows: Vec<_> = all.iter().map(|(id, _)| (id.clone(), pace)).collect();
@@ -125,17 +136,33 @@ impl HeadlessWatch {
                 self.schedule.skipped(&id, now);
                 continue;
             }
+            let mut auto_pressed = false;
             if let Ok(Some((_, text))) = view.as_ref() {
                 if read {
-                    self.account.see(terms, (&id, name), &noticed, text, now, note);
+                    auto_pressed = self.account.see(terms, (&id, name), &noticed, text, now, note);
                     self.account.tell_held((&id, name), &noticed, now, note);
                 } else {
                     self.account.tell_only((&id, name), &noticed, text, now, note);
                 }
             }
+            if prompts {
+                let choosable = view.as_ref().ok().and_then(Option::as_ref).and_then(|(_, text)| super::claude_screen::classify(text)).is_some_and(|s| s.pickable);
+                if choosable {
+                    self.unknown_menus.insert(id.clone());
+                } else {
+                    self.unknown_menus.remove(&id);
+                }
+                let other_account = super::claude_screen::status_code(super::claude_screen::ClaudeScreenKind::OtherAccount);
+                let code = view.as_ref().ok().and_then(Option::as_ref).and_then(|(code, _)| *code).filter(|code| *code != other_account || !(auto_pressed || self.account.pending(&id, now)));
+                let partner_id = noticed.iter().find(|(row, _)| *row == id).map(|(_, partner)| partner.clone());
+                super::notices::record_notice(&mut self.notices, &mut self.attention_logged, &id, Some(name.as_str()), code, partner_id, &|line| note(now, line));
+            }
             if let Some(line) = self.schedule.done(&id, pace, view.is_ok(), now) {
                 note(now, &line);
             }
+        }
+        if prompts {
+            super::notices::publish_notices(&self.notices, &self.unknown_menus, &noticed);
         }
     }
 }
