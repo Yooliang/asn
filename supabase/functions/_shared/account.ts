@@ -7,7 +7,7 @@ import { isReservedSender } from "./reserved_sender.ts";
 import { CONTROL_CHARS } from "./control_chars.ts";
 import { NODE_ID_RE, UUID_RE as UUID } from "./id_format.ts";
 
-export const ACCOUNT_ACTIONS = new Set(["account_bootstrap", "node_create", "node_claim", "node_update_request", "node_update_status", "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "account_name", "account_settings", "account_device_prefs", "account_chat_pins"]);
+export const ACCOUNT_ACTIONS = new Set(["account_bootstrap", "node_create", "node_claim", "node_update_request", "node_update_status", "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "account_name", "account_settings", "account_device_prefs", "account_chat_pins", "account_notice_prefs"]);
 
 export interface AuthUser {
   id: string;
@@ -259,7 +259,17 @@ export async function handleAccountAction(
     return { status: 200, body: d?.stale === true ? { pins: d.pins ?? null, stale: true } : { pins: d?.pins ?? null } };
   }
 
-  // 遠端更新（見 supabase/migrations/20261021070000_asn_remote_update.sql）：只有自己帳號名下的節點；對別人的節點一律 not_found
+  if (action === "account_notice_prefs") {
+    const o = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+    const write = o.topic !== undefined || o.level !== undefined;
+    if (write && !(typeof o.topic === "string" && /^[a-z_]{1,32}$/.test(o.topic) && (o.level === "off" || o.level === "page" || o.level === "push"))) return { status: 400, body: { error: "bad_request" } };
+    const { data, error } = await deps.rpc("asn_account_notice_prefs", { p_user: user.id, ...(write ? { p_topic: o.topic, p_level: o.level } : {}) });
+    if (error) { console.error("account_notice_prefs", error); return { status: 500, body: { error: "internal" } }; }
+    const d = data as Record<string, unknown>;
+    if (typeof d?.error === "string") return mapError(d.error);
+    return { status: 200, body: { items: Array.isArray(d?.items) ? d.items : [] } };
+  }
+
   if (action === "node_update_request") {
     const node = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>).node : null;
     if (typeof node !== "string" || !NODE_ID_RE.test(node)) return { status: 400, body: { error: "bad_request" } };

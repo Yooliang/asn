@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { LABEL_FIX, LABEL_VERIFY, applyPlan, checklistHas, deviceRemainder, ghTool, issuesFromPr, isPack, listUnmarked, packMembers, runGh, mergedComment, planClosed, planFixLabeled, planMerged, runEvent, transferDevice, withChecklistLine, applyVerify, authorsOf, pickVerifier, planVerify, rosterFromLabels, prAuthorsOf, resultIn, verifyState, workloadOf } from '../../../.github/scripts/issue-status.mjs'
+import { LABEL_FIX, LABEL_VERIFY, applyPlan, checklistHas, deviceRemainder, ghTool, issuesFromPr, isPack, listUnmarked, packMembers, runGh, mergedComment, planClosed, planFixLabeled, planMerged, runEvent, transferDevice, withChecklistLine, applyVerify, authorsOf, commentAuthors,pickVerifier, planVerify, rosterFromLabels, prAuthorsOf, resultIn, verifyState, workloadOf } from '../../../.github/scripts/issue-status.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
@@ -104,7 +104,18 @@ test('#4017 workflow：推送到主線、掛上待修、關單時跑；不用 pu
   assert.match(y, /BEFORE: \$\{\{ github\.event\.before \}\}\n {10}AFTER: \$\{\{ github\.sha \}\}/)
   assert.match(y, /github\.event\.label\.name\s+==\s+'狀態-待修'/)
   assert.match(y, /permissions:\n {2}contents: read\n {2}issues: write\n {2}pull-requests: read/)
-  assert.equal((y.match(/ref: \$\{\{ github\.event\.repository\.default_branch \}\}/g) ?? []).length, 3, '三個工作都只拿預設分支的程式')
+  assert.equal((y.match(/ref: \$\{\{ github\.event\.repository\.default_branch \}\}/g) ?? []).length, 7, '七個工作都只拿預設分支的程式')
+  assert.match(y, /schedule:\n {4}- cron: '17 \* \* \* \*'/)
+  assert.match(y, /github\.event\.label\.name\s+==\s+'狀態-等驗收'/)
+  assert.match(y, /EVENT: verify-patrol/)
+  assert.match(y, /issue_comment:\n {4}types: \[created\]/)
+  assert.match(y, /device-remainder:\n {4}if: \$\{\{ github\.event_name\s+==\s+'issue_comment' && !github\.event\.issue\.pull_request && contains\(github\.event\.issue\.labels\.\*\.name, '狀態-等驗收'\) \}\}/, '只在等驗收的單跑，PR 留言不跑')
+  assert.match(y, /device-remainder:[\s\S]*?concurrency:\n {6}group: asn-issue-status-device-remainder\n {6}cancel-in-progress: false/, '兩張同時轉不會互相蓋清單')
+  assert.match(y, /verify-patrol:\n {4}needs: patrol-due\n {4}if: \$\{\{ needs\.patrol-due\.outputs\.due == 'true' \}\}\n {4}concurrency:\n {6}group: asn-issue-status-device-remainder\n {6}cancel-in-progress: false/, '巡檢補漏與留言轉單進同一排隊群組，不同時動同一張單或同一張清單')
+  assert.match(y, /EVENT: commented\n {10}ISSUE_NUMBER: \$\{\{ github\.event\.issue\.number \}\}\n {10}COMMENT_BODY: \$\{\{ github\.event\.comment\.body \}\}\n {10}COMMENT_AUTHOR: \$\{\{ github\.event\.comment\.user\.login \}\}\n {10}COMMENT_AUTHOR_TYPE: \$\{\{ github\.event\.comment\.user\.type \}\}/, '留言內容與留言者只走 env')
+  assert.equal((y.match(/issue_comment:/g) ?? []).length, 1, '留言觸發只有一個，兩個留言工作共用')
+  assert.match(y, /verify-comment:\n {4}needs: device-remainder\n {4}if: \$\{\{ always\(\) && !cancelled\(\) && github\.event_name\s+==\s+'issue_comment' && !github\.event\.issue\.pull_request && contains\(github\.event\.issue\.labels\.\*\.name, '狀態-等驗收'\) \}\}/, '格式檢查排在真機轉單後面，轉單失敗或被跳過也要跑（always），條件式仍擋 PR 與沒掛等驗收的單')
+  assert.match(y, /EVENT: comment\n {10}ISSUE_NUMBER: \$\{\{ github\.event\.issue\.number \}\}\n {10}ISSUE_IS_PR: \$\{\{ github\.event\.issue\.pull_request != null \}\}\n {10}ISSUE_LABELS: \$\{\{ toJson\(github\.event\.issue\.labels\.\*\.name\) \}\}\n {10}COMMENT_BODY: \$\{\{ github\.event\.comment\.body \}\}\n {10}COMMENT_AUTHOR: \$\{\{ github\.event\.comment\.user\.login \}\}\n {10}COMMENT_AUTHOR_TYPE: \$\{\{ github\.event\.comment\.user\.type \}\}/, '格式檢查的留言內容、標籤與留言者只走 env')
   assert.doesNotMatch(y, /pull_request\.head/)
   for (const line of y.split('\n').filter(l => /^\s+run:/.test(l))) assert.doesNotMatch(line, /\$\{\{/, '命令列不插值')
   assert.doesNotMatch(y, /secrets\./)
@@ -225,8 +236,12 @@ test('#4017 B 列清單翻頁：到起算日就停；翻滿上限還沒到起算
   assert.equal(ghTool('o/r', () => '[]').mergedPrs('2026-11-01').length, 0)
 })
 
+const PERMISSIONS = { cwen0708: 'admin', gsit1206: 'write' }
+const judge = () => commentAuthors('o/r', args => JSON.stringify({ permission: PERMISSIONS[args[1].split('/')[4]] ?? 'read' }))
+const byMate = { COMMENT_AUTHOR: 'cwen0708', COMMENT_AUTHOR_TYPE: 'User' }
 const deviceTool = (issues, list) => {
   const tool = fakeTool(issues)
+  tool.trusted = judge()
   tool.checklist = () => list
   tool.setBody = (n, body) => { tool.calls.push(['setBody', n, body]); if (issues[n]) issues[n] = { ...issues[n], body } }
   tool.close = n => tool.calls.push(['close', n])
@@ -237,6 +252,14 @@ const checklistIssue = body => ({ state: 'open', title: '真機驗收清單（0.
 test('#4645 只認固定兩行開頭：結果部分、剩真機加項目；過、沒過、剩無、項目空白、開頭不是這兩行都不算', () => {
   assert.equal(deviceRemainder('結果：部分\n剩：真機：安卓真機按一次返回鍵\n看了什麼：讀碼'), '安卓真機按一次返回鍵')
   assert.equal(deviceRemainder('\n結果：部分\n剩：真機：Windows 真機升級'), 'Windows 真機升級')
+  assert.equal(deviceRemainder('布丁：結果：部分\n剩：真機：安卓真機按一次返回鍵'), '安卓真機按一次返回鍵', '指定驗收人署名寫法也算')
+  assert.equal(deviceRemainder('**布丁：結果：部分**\n剩：真機：安卓真機按一次返回鍵'), '安卓真機按一次返回鍵', '粗體寫法與格式檢查一致認得')
+  assert.equal(deviceRemainder('## 結果：部分\n剩：真機：安卓真機按一次返回鍵'), '安卓真機按一次返回鍵', '標題寫法與格式檢查一致認得')
+  assert.equal(deviceRemainder('結果 : 部分\n剩 : 真機 : 安卓真機按一次返回鍵'), '安卓真機按一次返回鍵', '冒號前後空格與格式檢查一致認得')
+  assert.equal(deviceRemainder('注意：結果：部分\n剩：真機：安卓真機'), null, '注意不是署名')
+  assert.equal(deviceRemainder('【自動】結果：部分\n剩：真機：安卓真機'), null, '機器留言不觸發轉單')
+  assert.equal(deviceRemainder('【領取】布丁\n結果：部分\n剩：真機：安卓真機'), null, '領取留言不觸發轉單')
+  assert.equal(deviceRemainder('結果：部分\n剩：真機：〈項目〉'), null, '佔位項目不算有寫')
   assert.equal(deviceRemainder('結果：過\n剩：無'), null)
   assert.equal(deviceRemainder('結果：沒過\n剩：真機：安卓'), null)
   assert.equal(deviceRemainder('結果：部分\n剩：無'), null)
@@ -245,10 +268,11 @@ test('#4645 只認固定兩行開頭：結果部分、剩真機加項目；過�
   assert.equal(deviceRemainder(''), null)
 })
 
-test('#4645 清單加一行：帶原單號、沒勾；清單上已有同一張沒勾的就不重複加，勾掉的舊項不擋新項', () => {
+test('#4645 清單加一行：帶原單號、沒勾；同一單號同一項目沒勾就不重複加，同一單號的新項目不遺失，勾掉的舊項不擋新項', () => {
   const body = '清單說明\n\n- [ ] #4553 安卓真機拖動\n- [x] #4533 返回鍵\n'
   assert.equal(withChecklistLine(body, 4288, 'Windows 與手機雙向'), `${body}- [ ] #4288 Windows 與手機雙向\n`)
-  assert.equal(withChecklistLine(body, 4553, '別的項目'), body)
+  assert.equal(withChecklistLine(body, 4553, '安卓真機拖動'), body)
+  assert.equal(withChecklistLine(body, 4553, '別的項目'), `${body}- [ ] #4553 別的項目\n`, '同一張單的舊項目未勾，不擋新項目')
   assert.equal(checklistHas(body, 4533), true)
   assert.equal(checklistHas(body, 455), false)
   assert.equal(checklistHas('* [ ] #4288（安卓）\n', 4288), true)
@@ -258,7 +282,7 @@ test('#4645 清單加一行：帶原單號、沒勾；清單上已有同一張�
 test('#4645 整段走一次：等驗收單留言部分只差真機，清單多一條、原單留言指到清單、原單關掉，順序是先記清單才關', () => {
   const list = { number: 4647, ...checklistIssue('- [ ] #4553 安卓真機拖動\n') }
   const tool = deviceTool({ 4288: open([LABEL_VERIFY]), 4647: list }, list)
-  const done = runEvent({ EVENT: 'commented', ISSUE_NUMBER: '4288', COMMENT_AUTHOR_ASSOCIATION: 'MEMBER', COMMENT_BODY: '結果：部分\n剩：真機：Windows 電腦與手機兩台雙向\n看了什麼：讀碼' }, tool)
+  const done = runEvent({ EVENT: 'commented', ISSUE_NUMBER: '4288', ...byMate, COMMENT_BODY: '結果：部分\n剩：真機：Windows 電腦與手機兩台雙向\n看了什麼：讀碼' }, tool)
   assert.deepEqual(done, [4288])
   assert.deepEqual(tool.calls.map(c => c[0]), ['setBody', 'comment', 'close', 'remove'])
   assert.equal(tool.calls[0][1], 4647)
@@ -286,19 +310,19 @@ test('#4645 找不到清單：原單不關、在原單留言講怎麼辦、整�
   assert.match(tool.calls[0][2], /先不關/)
 })
 
-test('#4645 清單上已有同一張：不重複加一行，照樣留言並關原單', () => {
-  const list = { number: 4647, ...checklistIssue('- [ ] #4288 已手動記好\n') }
+test('#4645 清單上已有同一單號同一項目未勾：不重複加一行，照樣留言並關原單', () => {
+  const list = { number: 4647, ...checklistIssue('- [ ] #4288 Windows 與手機雙向\n') }
   const tool = deviceTool({ 4288: open([LABEL_VERIFY]), 4647: list }, list)
   assert.equal(transferDevice(tool, 4288, 'Windows 與手機雙向'), true)
   assert.deepEqual(tool.calls.map(c => c[0]), ['comment', 'close', 'remove'])
 })
 
 
-test('#4645 外人留言不觸發：留言者不是擁有者／成員／協作者，固定兩行也不記清單不關單', () => {
+test('#4645 外人留言不觸發：留言者沒有寫入權、或不是本專案的機器人，固定兩行也不記清單不關單', () => {
   const list = { number: 4647, ...checklistIssue('') }
-  for (const association of ['NONE', 'CONTRIBUTOR', 'FIRST_TIMER']) {
+  for (const [login, type] of [['passerby', 'User'], ['newcomer', 'User'], ['some-app[bot]', 'Bot']]) {
     const tool = deviceTool({ 9: open([LABEL_VERIFY]), 4647: list }, list)
-    assert.deepEqual(runEvent({ EVENT: 'commented', ISSUE_NUMBER: '9', COMMENT_AUTHOR_ASSOCIATION: association, COMMENT_BODY: '結果：部分\n剩：真機：安卓真機' }, tool), [])
+    assert.deepEqual(runEvent({ EVENT: 'commented', ISSUE_NUMBER: '9', COMMENT_AUTHOR: login, COMMENT_AUTHOR_TYPE: type, COMMENT_BODY: '結果：部分\n剩：真機：安卓真機' }, tool), [])
     assert.deepEqual(tool.calls, [])
   }
 })
@@ -321,13 +345,20 @@ test('#4645 兩張同時轉：清單被別人先寫了一條，重讀合併不�
 test('#4645 真的找清單、寫清單、關單：只認可信作者、標題開頭、不是 PR 的最新一張，送出的參數與內容正確', () => {
   const calls = []
   const rows = [
-    { number: 5001, title: '真機驗收清單（外人開的）', author_association: 'NONE' },
-    { number: 5002, title: '不是真機驗收清單', author_association: 'MEMBER' },
-    { number: 5003, title: '真機驗收清單（PR）', author_association: 'MEMBER', pull_request: {} },
-    { number: 4647, title: '真機驗收清單（0.3.33 起）', author_association: 'COLLABORATOR' },
-    { number: 4000, title: '真機驗收清單（舊的）', author_association: 'OWNER' },
+    { number: 5001, title: '真機驗收清單（外人開的）', user: { login: 'passerby', type: 'User' } },
+    { number: 5002, title: '不是真機驗收清單', user: { login: 'cwen0708', type: 'User' } },
+    { number: 5003, title: '真機驗收清單（PR）', user: { login: 'cwen0708', type: 'User' }, pull_request: {} },
+    { number: 4647, title: '真機驗收清單（0.3.33 起）', user: { login: 'cwen0708', type: 'User' }, author_association: 'CONTRIBUTOR' },
+    { number: 4000, title: '真機驗收清單（舊的）', user: { login: 'gsit1206', type: 'User' } },
   ]
-  const run = (args, input) => { calls.push([args, input]); return JSON.stringify({ items: rows }) }
+  const answer = items => args => {
+    const login = args[1]?.match(/collaborators\/([^/]+)\/permission$/)?.[1]
+    return JSON.stringify(login ? { permission: PERMISSIONS[login] ?? 'read' } : { items })
+  }
+  const run = (args, input) => {
+    if (!args[1]?.includes('/collaborators/')) calls.push([args, input])
+    return answer(rows)(args)
+  }
   const tool = ghTool('o/r', run)
   assert.equal(tool.checklist().number, 4647)
   assert.match(calls[0][0][1], /^search\/issues\?q=.*&sort=created&order=desc&per_page=20$/)
@@ -336,12 +367,12 @@ test('#4645 真的找清單、寫清單、關單：只認可信作者、標題�
   assert.deepEqual(calls[1], [['api', '-X', 'PATCH', 'repos/o/r/issues/4647', '--input', '-'], JSON.stringify({ body: '清單\n- [ ] #4288 安卓真機\n' })])
   tool.close(4288)
   assert.deepEqual(calls[2], [['api', '-X', 'PATCH', 'repos/o/r/issues/4288', '--input', '-'], JSON.stringify({ state: 'closed', state_reason: 'completed' })])
-  assert.equal(ghTool('o/r', () => JSON.stringify({ items: rows.slice(0, 3) })).checklist(), null)
+  assert.equal(ghTool('o/r', answer(rows.slice(0, 3))).checklist(), null)
 })
 
 test('#4645 workflow 沒帶留言者身分：固定兩行也不靜默略過，整個工作失敗講清楚缺什麼', () => {
   const list = { number: 4647, ...checklistIssue('') }
   const tool = deviceTool({ 9: open([LABEL_VERIFY]), 4647: list }, list)
-  assert.throws(() => runEvent({ EVENT: 'commented', ISSUE_NUMBER: '9', COMMENT_BODY: '結果：部分\n剩：真機：安卓真機' }, tool), /COMMENT_AUTHOR_ASSOCIATION/)
+  assert.throws(() => runEvent({ EVENT: 'commented', ISSUE_NUMBER: '9', COMMENT_BODY: '結果：部分\n剩：真機：安卓真機' }, tool), /COMMENT_AUTHOR/)
   assert.deepEqual(tool.calls, [])
 })

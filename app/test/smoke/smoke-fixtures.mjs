@@ -1,4 +1,5 @@
 import { resetWhen } from '../../ui/lib/account/account-quota.mjs'
+import { NOTICE_GROUPS } from '../../ui/lib/settings/notice-prefs.mjs'
 import { findProbe, loadProbes } from './smoke-registry.mjs'
 import { TASKMGR_RESUMING_SID } from './probes/taskmgr.mjs'
 import { OK_END_JS, SLEEP_JS } from './smoke-probe-js.mjs'
@@ -6,15 +7,19 @@ import { deskMe, settingMe } from './smoke-me.mjs'
 import { readMinute, toMinute } from './smoke-roster.mjs'
 import { PID, fid } from './smoke-codes.mjs'
 const startup = over => ({ node: 'P', window_name: '測試機', old_names: [], error: null, needs_login: false, can_skip_login: true, last_login: null, shot: false, poll_ms: 600000, roster_ms: 600000, version: '0.0.0', ...over })
+const PUSH_BY_DEFAULT = ['account_continued', 'app_crash', 'handoff_wait']
+const NOTICE_ITEMS = NOTICE_GROUPS.flatMap(g => g.rows).map(r => ({ topic: r.topic, level: PUSH_BY_DEFAULT.includes(r.topic) ? 'push' : 'page' }))
 
 export const fakeTable = ({ signedIn = true, needsLogin = false } = {}) => ({
   startup_info: startup({ needs_login: needsLogin }),
   auth_status: { signed_in: signedIn, email: signedIn ? 'me@example.com' : null },
   auth_account_info: signedIn ? { email: 'me@example.com', created: '2026-01-01', node_count: 1, this_node_mine: true, name: '測試者' } : null,
-  auth_other_account_auto_get: true,   // 換帳號後自動選繼續（進階設定 → Claude；預設開）
+  auth_other_account_auto_get: true,
+  auth_notice_prefs_get: NOTICE_ITEMS,
+  auth_notice_prefs_set: NOTICE_ITEMS,
   store_load: { by: 'name', values: { onboard: JSON.stringify({ done: true }), chats: JSON.stringify({ friends: [], logs: {} }), me: JSON.stringify({}) }, fallback: null },
   store_save: null,
-  settings_patch: null,   // 個人設定與引導改走欄位級 patch（#2162 ⑦）
+  settings_patch: null,
   relay_list: { members: [] },
   relay_inbox: { mails: [] },
   relay_rooms: { rooms: [] },

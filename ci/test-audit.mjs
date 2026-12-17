@@ -26,8 +26,7 @@ import { isMainScript, root as ROOT, smokeDir as SMOKE_DIR } from '../build/lib/
 import { testFilesUnder } from './fixed-sleeps.mjs'
 
 const UI_DIR = path.join(ROOT, 'ui')
-const FRAGILE = ['ui/pages/m/m.html', 'ui/lib/settings/settings-panel.mjs', 'ui/pages/list/list.html', 'ui/pages/m/m.js']
-/** 腳本內容有這些字，就是會自己啟動／操作瀏覽器（smoke-ui 靠 findBrowser 找 Chrome）。 */
+const FRAGILE = ['ui/lib/settings/settings-panel.mjs', 'ui/pages/list/list.html']
 const BROWSER_SCRIPT_RE = /findBrowser|puppeteer|--headless|Page\.navigate|Runtime\.evaluate/
 const SPAWN_SMOKE_RE = /(?:spawn|spawnSync|execFile|execFileSync|fork)\([^)]*?(smoke-[\w-]+\.mjs)/g
 

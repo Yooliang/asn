@@ -5,20 +5,21 @@ import { closeTarget, emulateReproducible, evalValue, makeMountCheck, makeTableA
 import { SMOKE_NOW, injectSource, mountCheckSource, mpaneWidenProbeSource, pagerSettleSource, pathOf, tableFor } from '../smoke-lib.mjs'
 import { clockSource, scenarioSkin, scenarioWidth, storageSeedSource } from '../shots/ui-shots-lib.mjs'
 import { describeMountStall, mountStallSnapshotSource } from './mount-stall.mjs'
+import { AD_MS } from '../../../ui/lib/roster/tabs.mjs'
 
-// 假後台表固定時間（組表時間＝SMOKE_NOW）、每個情境只組一次：見 cdp-lib.mjs 的 makeTableAt（每支腳本是獨立行程，共用一份快取沒有差別）
 export const tableAt = makeTableAt({ tableFor, now: SMOKE_NOW })
 
-export const scenarioMobile = sc => sc.page.startsWith('pages/m/m.html')
+export const scenarioMobile = sc => sc.phone === true
 export const setViewport = (S, { width, height, mobile }) => S('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile })
-// 這個情境一開始的視窗：寬度沒指定時手機 412、電腦 1100（scenarioWidth），高度預設 800
 export const applyScenarioViewport = (S, sc) => setViewport(S, { width: scenarioWidth(sc), height: sc.height ?? 800, mobile: scenarioMobile(sc) })
 
-// 假時鐘＋假後台（＋extra：要一起先跑的腳本，例如設定效果紀錄的錄製器）串成「新文件一開始就執行」的腳本
+export const adStillSource = () => `;(() => {
+  const real = globalThis.setInterval;
+  globalThis.setInterval = (fn, ms, ...rest) => (ms === ${AD_MS} ? 0 : real(fn, ms, ...rest));
+})();`
 export const scenarioSource = (sc, extra = []) => [clockSource(SMOKE_NOW), injectSource(tableAt(sc)), ...extra].join('\n')
-export const shotScenarioSource = sc => scenarioSource(sc, [storageSeedSource(scenarioSkin(sc))])
+export const shotScenarioSource = sc => scenarioSource(sc, [adStillSource(), storageSeedSource(scenarioSkin(sc))])
 
-// 等不到掛上時當場抓現場（#2744）：頁面裡的狀況＋監看到的還沒回來的請求，組成 { text（白話）, detail（原文，印主控台）}
 const captureMountStall = async (S, check, watch) => {
   const snap = await evalValue(S, mountStallSnapshotSource()).catch(() => null)
   return describeMountStall({ why: check.why, snap: snap ?? null, pending: watch.pending(), failed: watch.failed(), stalledMs: check.stalledMs, waitedMs: check.waitedMs })

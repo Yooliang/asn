@@ -49,6 +49,6 @@ export default {
   kind: '開新夥伴原因那一行置中檢查',
   source: () => launchReasonSource(),
   scenarios: [
-    { name: 'list-launch-reason-center', page: 'pages/list/list.html', width: 900, height: 760, state: { signedIn: true, dlaunch: true, drm: 'ready' }, ready: '#app.win', probe: { launchReason: { phone: false } } },
+    { name: 'list-launch-reason-center', page: 'pages/list/list.html', width: 900, height: 760, state: { signedIn: true, dlaunch: true, drm: 'ready' }, ready: '#app.win', probe: { launchReason: true } },
   ],
 }

@@ -12,15 +12,21 @@ export const DICT_NOTES = {
   busy:'語音辨識服務忙碌中，請稍後再試。',
   denied: DICT_DENIED,
   network: '語音辨識連不上網路，請稍後再試。',
-  language: '這支手機的語音辨識不支援所選的語言，請在設定 → 語音換一個語言。',
+  language: '這支手機的語音辨識不支援所選的語言，請在設定 → 提醒與聲音換一個語言。',
   other: '語音辨識出了問題，請再試一次。',
 }
 export const DICT_BACKGROUND = '語音輸入已停止（螢幕關閉或切到其他程式）。'
 export const DICT_PERM_TIMEOUT_MS = 120_000
 export const DICT_STALL_MS = 60_000
 export const DICT_LEVELS = 31
+export const DICT_VOICE_STALL_MS = 6_000
+export const DICT_VOICE_STALL_MAX_MS = 24_000
+export const DICT_VOICE_LEVEL = 0.35
+export const DICT_VOICE_MIN = 10
+export const DICT_HINT_MS = 1_500
+export const DICT_LISTEN_MODE = 'segmented'
+export const DICT_ECHO_MIN = 6
 
-/** 這支手機能不能語音輸入（有外殼、也有語音辨識服務）。不能就不顯示按鈕 */
 export function canDictate(native) {
   try { return !!native && native.available() === true } catch { return false }
 }
@@ -35,6 +41,7 @@ export function appendDictation(draft, text) {
   return cur + (need ? ' ' : '') + add
 }
 
+const bare = s => normalize(s).replace(/[\s\p{P}]/gu, '')
 const PUNCT_END = /[，。、！？；：,.!?;:…~～]$/
 const PUNCT_START = /^[，。、！？；：,.!?;:…]/
 export const DICT_PERIOD_MIN = 6
@@ -57,14 +64,18 @@ export function createMobileDictation({
   native, onText, hints = () => [], lang = () => 'zh', reactive = x => x,
   setTimer = (f, ms) => setTimeout(f, ms), clearTimer = id => clearTimeout(id), log = () => {},
 }) {
-  const state = reactive({ phase: 'idle', note: '', noteFail: false, heard: '', done: '', levels: [], interrupted: false })
+  const state = reactive({ phase: 'idle', note: '', noteFail: false, heard: '', done: '', levels: [], interrupted: false, reconnecting: false })
   let unsub = null, guardTimer = null, againTimer = null, listening = false, gen = 0, shown = '', busy = 0
-  const perm = createMicPermission({ native, setTimer, clearTimer, timeoutMs: DICT_PERM_TIMEOUT_MS })   // 等使用者回答麥克風權限（跟通話共用）
+  let voiceTimer = null, hintTimer = null, voiceWait = DICT_VOICE_STALL_MS, voiced = 0, cut = ''
+  const perm = createMicPermission({ native, setTimer, clearTimer, timeoutMs: DICT_PERM_TIMEOUT_MS })
 
-  function finish() {   // 收尾：放掉外殼的辨識器、取消訂閱、回到 idle
+  function finish() {
     gen++
     clearTimer(guardTimer); guardTimer = null
     clearTimer(againTimer); againTimer = null
+    clearTimer(voiceTimer); voiceTimer = null
+    clearTimer(hintTimer); hintTimer = null
+    voiceWait = DICT_VOICE_STALL_MS; voiced = 0; cut = ''; state.reconnecting = false
     perm.answer(false)
     if (unsub) unsub()
     unsub = null; listening = false
@@ -95,19 +106,42 @@ export function createMobileDictation({
     show()
   }
 
-  const arm = () => { clearTimer(guardTimer); guardTimer = setTimer(() => { guardTimer = null; stalled() }, DICT_STALL_MS) }
+  const arm = () => { clearTimer(guardTimer); guardTimer = setTimer(() => { guardTimer = null; restart() }, DICT_STALL_MS) }
 
-  function stalled() {
+  const armVoice = () => { clearTimer(voiceTimer); voiced = 0; voiceTimer = setTimer(() => { voiceTimer = null; voiceCheck() }, voiceWait) }
+
+  const fresh = () => { voiceWait = DICT_VOICE_STALL_MS; armVoice() }
+
+  function restart() {
     try { native.stopListen() } catch (e) { log(`語音輸入重新開始聽失敗：${e?.message}`) }
-    settle('')
+    const piece = settle('')
+    if (bare(piece).length >= DICT_ECHO_MIN) cut = bare(piece)
     show()
     arm()
     again(RELISTEN_MS)
   }
 
+  function voiceCheck() {
+    if (!listening || voiced < DICT_VOICE_MIN) return armVoice()
+    restart()
+    voiceWait = Math.min(voiceWait * 2, DICT_VOICE_STALL_MAX_MS)
+    armVoice()
+    state.reconnecting = true
+    clearTimer(hintTimer)
+    hintTimer = setTimer(() => { hintTimer = null; state.reconnecting = false }, DICT_HINT_MS)
+  }
+
+  function unecho(raw) {
+    const got = bare(raw)
+    if (!got) return raw
+    if (got === cut) return ''
+    cut = ''
+    return raw
+  }
+
   function hear() {
     listening = true
-    try { native.listen(namesJsonOf(hints), true, phoneSttLangTag(lang())); return true } catch (e) { log(`語音輸入開始聽失敗：${e?.message}`); end(DICT_NOTES.other); return false }
+    try { native.listen(namesJsonOf(hints), DICT_LISTEN_MODE === 'segmented', phoneSttLangTag(lang())); return true } catch (e) { log(`語音輸入開始聽失敗：${e?.message}`); end(DICT_NOTES.other); return false }
   }
 
   function again(ms) {
@@ -117,17 +151,17 @@ export function createMobileDictation({
   }
 
   function onResult(raw) {
-    const piece = settle(raw)
+    const piece = settle(unecho(raw))
     if (!show()) return end('')
-    if (piece) busy = 0
+    if (piece) { busy = 0; fresh() }
     arm()
     again(RELISTEN_MS)
   }
 
   function onSegment(raw) {
-    const piece = settle(raw)
+    const piece = settle(unecho(raw))
     if (!show()) return end('')
-    if (piece) busy = 0
+    if (piece) { busy = 0; fresh() }
     arm()
   }
 
@@ -147,18 +181,26 @@ export function createMobileDictation({
     end(DICT_NOTES[kind], kind === 'denied' || kind === 'language')
   }
 
-  const hearLevel = v => { state.levels = [...state.levels, Math.max(0, Math.min(1, Number(v) || 0))].slice(-DICT_LEVELS) }
+  const hearLevel = v => {
+    const level = Math.max(0, Math.min(1, Number(v) || 0))
+    if (level >= DICT_VOICE_LEVEL) voiced++
+    state.levels = [...state.levels, level].slice(-DICT_LEVELS)
+  }
 
   function onEvent(e) {
     if (!e || typeof e !== 'object') return
     switch (e.t) {
       case 'perm': perm.answer(e.granted === true); return
       case 'level': if (listening) hearLevel(e.v); return
-      case 'partial':
+      case 'partial': {
         if (!listening || !e.text) return
-        state.heard = String(e.text); arm()
+        const text = unecho(String(e.text))
+        if (!text) return
+        if (text !== state.heard) fresh()
+        state.heard = text; arm()
         if (!show()) end('')
         return
+      }
       case 'result': if (listening) onResult(e.text); return
       case 'segment': if (listening) onSegment(e.text); return
       case 'session-end': if (listening) onSessionEnd(); return
@@ -183,6 +225,7 @@ export function createMobileDictation({
     if (my !== gen) return false
     state.phase = 'listening'
     arm()
+    fresh()
     return hear()
   }
 

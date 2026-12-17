@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { FOURTH_KEEP_MS, PAGE_TAB, acctPage, fourthOnNotice, launchPage, needsLeaveAsk, fourthExpired, fourthMsLeft, fourthOnTab, guidePage, normalizePage, openFourth, pageLayers, settingPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
 import { createMobileNav, pageTitle } from '../../ui/lib/mobile/mobile-nav.mjs'
-import { HOME_TAB, TABS, chatNav, chatsUnread, initialNav, isNewNotice, noticeLastAt, offlineNav, opsNav, photoNav, urlsNav, noticeUnread, normalizeNav, pageNav, tabDot, tabIndex, tabLabel, tabList, tabNav, viewedChatId } from '../../ui/lib/mobile/mobile.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { HOME_TAB, TABS, chatNav, chatsUnread, initialNav, isNewNotice, noticeLastAt, offlineNav, opsNav, photoNav, urlsNav, noticeUnread, normalizeNav, pageNav, tabDot, tabIndex, tabLabel, tabList, tabNav } from '../../ui/lib/mobile/mobile.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -260,7 +260,7 @@ test('舊的存檔或瀏覽記錄（sheet＝acct／setting／guide）轉成內�
 test('滑動分頁控制器：跟手位移與吸附只用交進去的 index／count，頁數不寫死；通知分頁的對話窗格唯讀、不接送出', () => {
   const pager = read('ui', 'lib', 'core/swipe-pager.mjs')
   assert.match(pager, /swipeTarget\(\{ index: index\(\), dx, dt: now\(\) - t0, width, count: count\(\), loop \}\)/)
-  assert.match(pager, /pagerShift\(index\(\), dx, count\(\)\)/)
+  assert.match(pager, /pagerShift\(index\(\), dx - state\.base, count\(\)\)/)
   const page = fs.readFileSync(new URL('../../ui/parts/notice-page.mjs', import.meta.url), 'utf8')
   assert.match(page, /<chat-pane v-if="chat" :friend="chat"/); assert.doesNotMatch(page, /@send|call-api|dict-api/)
 })

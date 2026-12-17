@@ -102,11 +102,11 @@ const BASE_SCENARIOS = [
   { name: 'list-group-offline-modern', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, offline: true, skin: 'modern' }, ready: '#app.win .actionbar', probe: { goffline: GOFFLINE_WANT }, shot: 'list-group-offline-modern.png' },
   { name: 'list-group-offline-long-modern', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, offline: true, longName: true, skin: 'modern' }, ready: '#app.win .actionbar', probe: { goffline: GOFFLINE_LONG_WANT }, shot: 'list-group-offline-long-modern.png' },
   { name: 'list-group-offline-long-narrow-modern', page: 'pages/list/list.html', width: 420, height: 640, state: { signedIn: true, groupTab: true, offline: true, longName: true, skin: 'modern' }, ready: '#app.win .chat-area .m-chathead', probe: { goffline: GOFFLINE_LONG_ELL }, shot: 'list-group-offline-long-narrow-modern.png' },
-  { name: 'list-gjump', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, offline: true, gjump: true }, ready: '#app.win .actionbar', probe: { gjump: { mode: 'desk', list: false } }, shot: 'list-gjump.png' },
-  { name: 'list-gjump-modern', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, offline: true, gjump: true, skin: 'modern' }, ready: '#app.win .actionbar', probe: { gjump: { mode: 'desk', list: true } }, shot: 'list-gjump-modern.png' },
-  { name: 'list-gjump-line', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, offline: true, gjump: true, skin: 'line' }, ready: '#app.win .actionbar', probe: { gjump: { mode: 'desk', list: false } }, shot: 'list-gjump-line.png' },
-  { name: 'list-gjump-shot', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, offline: true, gjump: true }, ready: '#app.win .actionbar', probe: { gjump: { mode: 'desk', shotOnly: true } }, shot: 'list-gjump-shot.png' },
-  { name: 'list-gjump-shot-modern', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, offline: true, gjump: true, skin: 'modern' }, ready: '#app.win .actionbar', probe: { gjump: { mode: 'desk', shotOnly: true } }, shot: 'list-gjump-shot-modern.png' },
+  { name: 'list-gjump', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, offline: true, gjump: true }, ready: '#app.win .actionbar', probe: { gjump: { list: false } }, shot: 'list-gjump.png' },
+  { name: 'list-gjump-modern', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, offline: true, gjump: true, skin: 'modern' }, ready: '#app.win .actionbar', probe: { gjump: { list: true } }, shot: 'list-gjump-modern.png' },
+  { name: 'list-gjump-line', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, offline: true, gjump: true, skin: 'line' }, ready: '#app.win .actionbar', probe: { gjump: { list: false } }, shot: 'list-gjump-line.png' },
+  { name: 'list-gjump-shot', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, offline: true, gjump: true }, ready: '#app.win .actionbar', probe: { gjump: { shotOnly: true } }, shot: 'list-gjump-shot.png' },
+  { name: 'list-gjump-shot-modern', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, offline: true, gjump: true, skin: 'modern' }, ready: '#app.win .actionbar', probe: { gjump: { shotOnly: true } }, shot: 'list-gjump-shot-modern.png' },
   { name: 'list-group-online-modern', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, skin: 'modern' }, ready: '#app.win .actionbar', probe: { goffline: GOFFLINE_NONE_CENTER } },
   { name: 'list-modern-msgs-center', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, bar: 'offline', chatMsgs: true, skin: 'modern' }, ready: '#app.win .actionbar', probe: { goffline: GOFFLINE_NONE_CENTER } },
   { name: 'list-group-offline-aero', page: 'pages/list/list.html', state: { signedIn: true, groupTab: true, offline: true }, ready: '#app.win .actionbar', probe: { goffline: { none: true } } },
@@ -128,8 +128,8 @@ const BASE_SCENARIOS = [
   { name: 'list-line-narrow', page: 'pages/list/list.html', width: 500, height: 640, state: { signedIn: true, partnerTab: true, lineMsgs: true, skin: 'line' }, ready: '#app.win .chat-area .compose-main', probe: LINE_PROBES.deskNarrow, shot: 'list-line-narrow.png' },
   { name: 'list-line-desk', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, partnerTab: true, lineMsgs: true, lineDesk: true, skin: 'line' }, ready: '#app.win .list .g-head', probe: { lineDesk: 'wide' }, shot: 'list-line-desk.png' },
   { name: 'list-line-desk-narrow', page: 'pages/list/list.html', width: 500, height: 640, state: { signedIn: true, partnerTab: true, lineMsgs: true, lineDesk: true, skin: 'line' }, ready: '#app.win .m-tabs', probe: { lineDesk: 'narrow' }, shot: 'list-line-desk-narrow.png' },
-  { name: 'list-line-compose-ui', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, partnerTab: true, lineMsgs: true, skin: 'line' }, ready: '#app.win .actionbar', probe: { lineUi: { mode: 'desk', part: 'compose' } }, shot: 'list-line-compose-ui.png' },
-  { name: 'list-line-busy', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, bar: 'tasks', skin: 'line' }, ready: '#app.win .actionbar', probe: { lineUi: { mode: 'desk', part: 'busy' } }, shot: 'list-line-busy.png' },
+  { name: 'list-line-compose-ui', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, partnerTab: true, lineMsgs: true, skin: 'line' }, ready: '#app.win .actionbar', probe: { lineUi: { part: 'compose' } }, shot: 'list-line-compose-ui.png' },
+  { name: 'list-line-busy', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, bar: 'tasks', skin: 'line' }, ready: '#app.win .actionbar', probe: { lineUi: { part: 'busy' } }, shot: 'list-line-busy.png' },
   { name: 'list-line-times', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, partnerTab: true, lineMsgs: true, skin: 'line' }, ready: '#app.win .actionbar', probe: { lineTimes: true }, shot: 'list-line-times.png' },
   { name: 'list-line-rows', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, munread: true, skin: 'line' }, ready: '#app.win .top-tabs .ttab', probe: LINE_PROBES.deskRows, shot: 'list-line-rows.png' },
   { name: 'list-line-compose', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, partnerTab: true, lineMsgs: true, skin: 'line' }, ready: '#app.win .chat-area .compose-main', probe: LINE_PROBES.deskCompose, shot: 'list-line-compose.png' },
@@ -140,8 +140,6 @@ export const EXCLUDED_PAGES = {
   'pages/shot/shot.html': '截圖框選覆蓋層：由 Rust 端帶截圖資料開啟，沒有獨立的啟動流程，另有 shot 測試',
 }
 
-// 這個情境的完整假回應表（引導情境不預設「已引導」，讓引導畫面出現）
-// 帳號列表（#374）情境：整合模式、上次開著「設定：帳號」，開機就會讀 acct_roster
 export const ABOUT_ME = settingMe('about')
 export const ROSTER_ME = settingMe('accounts')
 export const ROSTER_SAMPLE = {

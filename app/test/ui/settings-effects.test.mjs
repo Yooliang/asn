@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { MOBILE_SETTING_KEYS } from '../../ui/lib/mobile/mobile-settings.mjs'
+import { narrowSettingKeys } from '../../ui/lib/roster/narrow-settings.mjs'
 import { SETTING_CATS } from '../../ui/lib/settings/settings-cats.mjs'
 import { SETTING_OPS } from '../../ui/lib/settings/settings-panel.mjs'
 import { baselineMe, compareEffects, diffPrefs, diffStorage, dropNoise, entryId, findSecrets, maskTime, recorderSource, sortEntries, stripDefaultWrites } from '../smoke/shots/settings-effects-lib.mjs'
@@ -20,10 +20,10 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const GOLDEN = path.join(root, 'test', 'golden', 'settings-effects.json')
 const golden = JSON.parse(fs.readFileSync(GOLDEN, 'utf8'))
 const deskCats = SETTING_CATS.map(c => c.key)
+const phoneKeys = narrowSettingKeys({ phone: true })
 
-// 電腦設定元件的 op 裡，T4 的效果紀錄沒有控制項走到的：分組寫原因（搬到該類的 PR 要先把它補進效果紀錄，見單第 4 章各 C 張的驗收）
 export const UNDRIVEN = {
-  '帳號頁的額度卡與重新登入流程：假後台沒有額度讀取器與多帳號卡的資料，頁面只畫得出「⋯」一顆按鈕': ['quota-refresh', 'quota-mm-add', 'quota-mm-remove', 'quota-copy', 'quota-close', 'quota-cancel', 'relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close', 'row-switch', 'pi-login', 'pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove'],
+  '帳號頁的額度卡與重新登入流程：假後台沒有額度讀取器與多帳號卡的資料，頁面只畫得出「⋯」一顆按鈕': ['quota-refresh', 'quota-mm-add', 'quota-mm-remove', 'quota-copy', 'quota-close', 'quota-cancel', 'relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close', 'pi-login','pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove'],
   '設備頁的排序與移除：拖放（dragstart／dragover／drop）與鍵盤上下鍵不是單純的點選或輸入，要另寫手勢操作': ['device-move', 'device-reorder', 'device-show', 'device-remove', 'device-restore'],
   '設備詳情更深一層的流程（改名輸入後確認、忘記、替換設備）：效果紀錄只追到第二層': ['device-rename', 'known-forget', 'known-restore', 'replace-pick', 'replace-do', 'replace-keep'],
   '工作管理員（設備詳情→工作管理員→工作列上的動作）：第三層以上': ['tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake', 'tm-adopt', 'tm-view', 'tm-handover', 'tm-restart-ask', 'tm-restart-cancel', 'tm-restart-confirm'],
@@ -31,11 +31,11 @@ export const UNDRIVEN = {
   '啟動設定的資料夾清單與安裝確認：要先有資料夾項目或偵測到可安裝的 AI 程式，假環境沒有': ['launch-cwd-remove', 'launch-cwd-suggest', 'launch-install-ask', 'launch-install-yes', 'launch-install-no'],
   '設備頁最上面的安裝並登入確認與進度：旗標關著、樞紐的安裝流程閒置時不畫，假環境走不到；畫面由 install-panel-3327.test.mjs 真掛載守': ['install-yes', 'install-no', 'install-close', 'install-cancel', 'install-terminal'],
   '個人頁的大頭貼移除：要先有大頭貼才會出現': ['avatar-remove'],
-  '提醒與聲音頁的推播開關只有手機外殼支援推播時才畫，效果紀錄掃的是電腦版設定頁；接線由 phone-push-3186.test.mjs 守': ['push'],
-  '更新頁的「到 Play 商店更新」只在手機、Play 上有比手上新的版本時才畫，效果紀錄掃的是電腦版設定頁；接線由 list-play-update-4291.test.mjs 守': ['open-play'],
-  '窄版「個人」頁的狀態與個人訊息：效果紀錄只掃寬版設定頁，寬版這兩項在名單上方、不在設定頁；窄版的接線由 narrow-profile.test.mjs 守': ['me-status', 'me-psm'],
-  '語音頁的試聽與麥克風權限到系統設定開啟只有手機外殼才畫，效果紀錄掃的是電腦版設定頁；接線由 list-phone-voice-2304.test.mjs 守': ['voice-preview', 'voice-mic-settings'],
-  '外觀頁名單區組的先後上下鈕：效果紀錄還沒重錄到這一列；接線由 group-order-ui-3301.test.mjs 真掛載守': ['groupOrder'],
+  '提醒與聲音頁的推播開關只有手機外殼支援推播時才畫，效果紀錄的假手機外殼沒有這項支援；接線由 phone-push-3186.test.mjs 守': ['push'],
+  '更新頁的「到 Play 商店更新」只在手機、Play 上有比手上新的版本時才畫，效果紀錄的假手機外殼沒有這項支援；接線由 list-play-update-4291.test.mjs 守': ['open-play'],
+  '語音頁的試聽與麥克風權限到系統設定開啟只有手機外殼才畫，效果紀錄的假手機外殼沒有這項支援；接線由 list-phone-voice-2304.test.mjs 守': ['voice-preview', 'voice-mic-settings'],
+  '設備清單的「重試」只在讀不到認得的電腦時才畫，假後台的名單讀得到；接線由 narrow-offline-known-4291.test.mjs 守': ['known-refresh'],
+  '設備清單的另一個「重試」只在一開始就讀不到夥伴名單時才畫，假後台的名單讀得到；接線由 forget-fail-roster-unread-4291.test.mjs 守': ['roster-refresh'],
 }
 const undriven = Object.values(UNDRIVEN).flat()
 const driven = new Set(golden.entries.flatMap(e => e.acts ?? []))
@@ -71,16 +71,16 @@ test('golden 檔：沒有會變的值（時間已遮成 <現在>，不應有現�
   assert.deepEqual(bad, [])
 })
 
-test('每個設定分類都有紀錄：電腦 SETTING_CATS、手機 MOBILE_SETTING_KEYS', () => {
+test('每個設定分類都有紀錄：電腦 SETTING_CATS、手機清單頁的分類', () => {
   const have = p => new Set(golden.entries.filter(e => e.platform === p).map(e => e.cat))
   assert.deepEqual(deskCats.filter(k => !have('desk').has(k)), [], '電腦缺的分類')
-  assert.deepEqual(MOBILE_SETTING_KEYS.filter(k => !have('phone').has(k)), [], '手機缺的分類')
+  assert.deepEqual(phoneKeys.filter(k => !have('phone').has(k)), [], '手機缺的分類')
   assert.deepEqual([...have('desk')].filter(k => !deskCats.includes(k)), [], '紀錄裡有不存在的電腦分類')
-  assert.deepEqual([...have('phone')].filter(k => !MOBILE_SETTING_KEYS.includes(k)), [], '紀錄裡有不存在的手機分類')
+  assert.deepEqual([...have('phone')].filter(k => !phoneKeys.includes(k)), [], '紀錄裡有不存在的手機分類')
 })
 
 test('平台專屬標記：只有電腦有的分類全標電腦專屬；手機的項目不會被標成電腦專屬', () => {
-  const deskOnlyCats = deskCats.filter(k => !MOBILE_SETTING_KEYS.includes(k))
+  const deskOnlyCats = deskCats.filter(k => !phoneKeys.includes(k))
   assert.deepEqual(deskOnlyCats, ['window', 'launch', 'usage'], `電腦專屬的分類（#2304 起語音手機也有）：${deskOnlyCats}`)
   for (const e of golden.entries) {
     if (e.platform === 'desk' && deskOnlyCats.includes(e.cat)) assert.equal(e.platformOnly, 'desk', entryId(e))

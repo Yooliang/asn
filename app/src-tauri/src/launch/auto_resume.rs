@@ -12,6 +12,8 @@ use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
 
+mod perm;
+pub(crate) use perm::{with_recorded_perm, PERM_UNREAD};
 pub mod pending;
 mod reason;
 pub use reason::{reason_kind, reason_kinds};
@@ -471,19 +473,9 @@ pub fn resumed_args(command: &str, profile_args: &[String], session: &str, perm:
         elog!("[接回] 存檔名不合規則，不接回：對話 {session}");
         return Err(super::resume_name::CLOSED_NAME_RULE_TEXT.to_string());
     }
-    let mut kept: Vec<String> = Vec::new();
-    let mut it = profile_args.iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            BYPASS_FLAG | ALLOW_BYPASS_FLAG => {}
-            MODE_FLAG => {
-                it.next();
-            }
-            "--resume" | "-r" | "--continue" | "-c" | "--session-id" | "--fork-session" => return Err("啟動設定自己指定了對話，不能自動接回".to_string()),
-            _ if a.starts_with("--permission-mode=") => {}
-            _ if a.starts_with("--resume=") || a.starts_with("--session-id=") => return Err("啟動設定自己指定了對話，不能自動接回".to_string()),
-            _ => kept.push(a.clone()),
-        }
+    let kept = perm::strip_perm_flags(profile_args);
+    if kept.iter().any(|a| matches!(a.as_str(), "--resume" | "-r" | "--continue" | "-c" | "--session-id" | "--fork-session") || a.starts_with("--resume=") || a.starts_with("--session-id=")) {
+        return Err("啟動設定自己指定了對話，不能自動接回".to_string());
     }
     let projects: crate::claude_dirs::Dirs = projects_root.map(Into::into).unwrap_or_else(super::resume_name::projects_root_real);
     let flag = if super::resume::has_transcript(&projects, session, Some(cwd)) {
@@ -560,7 +552,7 @@ pub fn probe_window(pid: u32) -> (bool, Vec<String>) {
 #[cfg(term_host)]
 pub(crate) fn probe_with(os: &dyn super::switch::Os, pid: u32) -> (bool, Vec<String>) {
     let opened = super::switch::opened_by_asn(os, &os.processes(), pid);
-    let perm = os.cmdline(pid).map(|l| perm_args_from_cmdline(&l)).unwrap_or_default();
+    let perm = os.cmdline(pid).map(|l| perm_args_from_cmdline(&l)).unwrap_or_else(|| vec![PERM_UNREAD.into()]);
     (opened, perm)
 }
 

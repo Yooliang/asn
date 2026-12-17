@@ -229,3 +229,9 @@ test('#3778 狀態與音波只看階段和音量', () => {
 test('#3778 重整或往前走回到語音那一筆記錄：回到對話頁，不重開語音畫面', () => {
   assert.deepEqual(normalizeNav({ tab: 'chats', sheet: 'voice', chat: true }), chatNav())
 })
+
+test('#4832 重新接上時狀態字換成重新接上中', () => {
+  assert.equal(voiceStatus({ phase: 'listening', levels: [], reconnecting: true }), 'reconnect')
+  assert.equal(voiceStatus({ phase: 'idle', levels: [], reconnecting: true }), 'stopped')
+  assert.equal(VOICE_TEXT.reconnect, '重新接上中…')
+})

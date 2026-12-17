@@ -137,12 +137,12 @@ test('#2105 token 前提：kit.css 的間距變數恰定義一次、值與畫面
   assert.deepEqual([...spDefinitions('/* --sp-2:9px */ .a{padding:var(--sp-2)}').keys()], [], '註釋裡的假定義與引用不算')
 })
 
-test('#2105 style.css 間距：等於 token 值的寫死 px 歸零，token 用處不少於 91，剩餘寫死 px 不多於 116', () => {
+test('#2105 style.css 間距：等於 token 值的寫死 px 歸零，token 用處不少於 90，剩餘寫死 px 不多於 114', () => {
   const found = scan(read('ui/themes/base/style.css'))
-  assert.ok(found.decls.length >= 199, `只掃到 ${found.decls.length} 條間距宣告，守門可能是空的`)
+  assert.ok(found.decls.length >= 197, `只掃到 ${found.decls.length} 條間距宣告，守門可能是空的`)
   assert.deepEqual(found.exact, [], 'padding／margin／gap 裡 4／8／12／16／24px 要改 var(--sp-1)～var(--sp-5)（畫面規範第五節）')
-  assert.ok(found.tokenUses >= 91, `間距 token 只剩 ${found.tokenUses} 處，少於遷移後的 91 處`)
-  assert.ok(found.px.length <= 116, `間距寫死 px 剩 ${found.px.length} 處，高於實測的 116 處（舊掃描 112 處，加間接追到的 --usage-in:5px 四處 gap）`)
+  assert.ok(found.tokenUses >= 90, `間距 token 只剩 ${found.tokenUses} 處，少於遷移後的 90 處`)
+  assert.ok(found.px.length <= 114, `間距寫死 px 剩 ${found.px.length} 處，高於實測的 114 處（舊掃描 112 處，加間接追到的 --usage-in:5px 四處 gap）`)
   assert.deepEqual(found.px.filter(d => d.via).map(d => [d.px, d.via]), [['5px', '--usage-in'], ['5px', '--usage-in'], ['5px', '--usage-in'], ['5px', '--usage-in']], '間接寫死只剩 --usage-in 的 5px（非 token 值）四處')
 })
 
@@ -184,7 +184,7 @@ test('#2105 載入 style.css 的頁面都有載入定義 token 的 kit.css（toa
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => read(`ui/pages/${f}`).includes('themes/base/style.css'))
-  assert.ok(loading.length >= 9, `只找到 ${loading.length} 個載入 style.css 的頁面`)
+  assert.ok(loading.length >= 8, `只找到 ${loading.length} 個載入 style.css 的頁面`)
   assert.ok(loading.includes('toast/toast.html'), 'toast 應在載入 style.css 的頁面清單裡，導出規則可能壞了')
   for (const f of loading) {
     assert.ok(read(`ui/pages/${f}`).includes('themes/base/kit.css'), `${f} 用了 var(--sp-…) 卻沒載入 kit.css`)

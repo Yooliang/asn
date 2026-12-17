@@ -60,11 +60,12 @@ test('#3790 PR 內文過得了檢查表本身的規則（不靠 release 分支�
   assert.match(body, /`修正：@someone 回報的下一版問題` ← #2/)
   assert.match(body, /### 沒進更新說明的單號\n#3/)
   assert.match(body, /要人看過、改過再併/)
+  assert.match(body, new RegExp(`範圍是 v0\\.3\\.29 之後到主線 ${'b'.repeat(40)}。`), '截止點寫完整 40 碼，守門才比得準（#4604）')
   assert.doesNotMatch(body, /對應 #/)
 })
 
 const IDENT = ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'core.autocrlf=false']
-const gitIn = cwd => args => execFileSync('git', [...IDENT, ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+const gitIn = cwd => args => execFileSync('git', [...IDENT, ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_COMMITTER_DATE: '2026-12-01T00:00:00Z' } })
 
 const json = version => `{\n  "name": "asn",\n  "version": "${version}"\n}\n`
 const versionFiles = version => ({
@@ -194,6 +195,7 @@ test('#3790 重複擋下：開著的版本 PR、遠端已有分支、版號已�
     assert.equal(gh.created().length, 0)
     assert.equal(remoteBranch(repo.git), had)
   })
+  blocked(() => {}, /開著的 PR 剛好 100 張/, fakeGh({ open: Array.from({ length: 100 }, (_, i) => ({ number: i + 1, headRefName: `fix/${i}` })) }))
   blocked(() => {}, /已經有開著的版本 PR（#77）/, fakeGh({ open: [{ number: 76, headRefName: 'fix/x' }, { number: 77, headRefName: 'release/0.3.30' }] }))
   blocked(({ git }) => git(['push', '--quiet', 'origin', 'v0.3.29^{commit}:refs/heads/release/0.3.30']), /遠端已經有分支 release\/0\.3\.30/)
   blocked(({ git, commit }) => {

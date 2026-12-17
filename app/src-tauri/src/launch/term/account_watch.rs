@@ -25,12 +25,43 @@ impl AccountWatch {
         self.told.retain(|id| ids.contains(&id.as_str()));
     }
 
+    fn watch_unseen(&mut self, (id, name): (&str, &str), noticed: &[(String, PartnerId)], text: &str, now: u64, note: &dyn Fn(u64, &str)) {
+        match crate::launch::claude_screen::other_account_unseen(text) {
+            Some(tail) => {
+                if self.unseen.insert(id.to_string()) {
+                    note(now, &format!("終端 {id} 停在換帳號的畫面但認不得，沒有按；最後 {} 行（帳號已遮成字母）：", tail.len()));
+                    for l in &tail {
+                        note(now, &format!("  {l}"));
+                    }
+                    let partner_id = noticed.iter().find(|(row, _)| row == id).map(|(_, partner)| partner.clone());
+                    auto::push_notice(auto::Notice { label: name.to_string(), partner_id, continued: false });
+                }
+            }
+            None => {
+                self.unseen.remove(id);
+            }
+        }
+    }
+
     #[cfg(any(headless_term, test))]
     fn tell_held(&mut self, (id, name): (&str, &str), noticed: &[(String, PartnerId)], now: u64, note: &dyn Fn(u64, &str)) {
         if !self.menu.held(id, now) || !self.told.insert(id.to_string()) {
             return;
         }
         note(now, &format!("終端 {id} 停在換帳號的畫面，沒有替本人按（帳號設定沒開或問不到），通知本人"));
+        let partner_id = noticed.iter().find(|(row, _)| row == id).map(|(_, partner)| partner.clone());
+        auto::push_notice(auto::Notice { label: name.to_string(), partner_id, continued: false });
+    }
+
+    pub(super) fn tell_only(&mut self, (id, name): (&str, &str), noticed: &[(String, PartnerId)], text: &str, now: u64, note: &dyn Fn(u64, &str)) {
+        self.watch_unseen((id, name), noticed, text, now, note);
+        if crate::launch::claude_screen::other_account_screen(text).is_none() {
+            self.told.remove(id);
+        }
+        if crate::launch::claude_screen::other_account_menu(text).is_none() || !self.told.insert(id.to_string()) {
+            return;
+        }
+        note(now, &format!("終端 {id} 停在換帳號的畫面，沒有替本人按（提示和帳號設定的自動選都關著），通知本人"));
         let partner_id = noticed.iter().find(|(row, _)| row == id).map(|(_, partner)| partner.clone());
         auto::push_notice(auto::Notice { label: name.to_string(), partner_id, continued: false });
     }
@@ -59,20 +90,7 @@ impl AccountWatch {
         if crate::launch::claude_screen::other_account_screen(text).is_none() {
             self.told.remove(id);
         }
-        match crate::launch::claude_screen::other_account_unseen(text) {
-            Some(tail) => {
-                if self.unseen.insert(id.to_string()) {
-                    note(now, &format!("終端 {id} 停在換帳號的畫面但認不得，沒有按；最後 {} 行（帳號已遮成字母）：", tail.len()));
-                    for l in &tail {
-                        note(now, &format!("  {l}"));
-                    }
-                    auto::push_notice(auto::Notice { label: name.to_string(), partner_id: partner_of(), continued: false });
-                }
-            }
-            None => {
-                self.unseen.remove(id);
-            }
-        }
+        self.watch_unseen((id, name), noticed, text, now, note);
         auto_pressed
     }
 }
@@ -94,9 +112,6 @@ impl HeadlessWatch {
             auto::request_refresh();
             self.refresh_at = now + auto::REFRESH_EVERY_MS;
         }
-        if !read {
-            return;
-        }
         let all = terms.watched_partners();
         let ids: Vec<&str> = all.iter().map(|(id, _)| id.as_str()).collect();
         self.account.retain(&ids);
@@ -111,8 +126,12 @@ impl HeadlessWatch {
                 continue;
             }
             if let Ok(Some((_, text))) = view.as_ref() {
-                self.account.see(terms, (&id, name), &noticed, text, now, note);
-                self.account.tell_held((&id, name), &noticed, now, note);
+                if read {
+                    self.account.see(terms, (&id, name), &noticed, text, now, note);
+                    self.account.tell_held((&id, name), &noticed, now, note);
+                } else {
+                    self.account.tell_only((&id, name), &noticed, text, now, note);
+                }
             }
             if let Some(line) = self.schedule.done(&id, pace, view.is_ok(), now) {
                 note(now, &line);

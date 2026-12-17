@@ -1,7 +1,7 @@
 export const ME_DEVICE_FIELDS = Object.freeze(['deviceOrder', 'deviceShown', 'deviceRemoved', 'deviceRev', 'deviceSynced'])
 
 export const ME_FIELDS_DESKTOP = Object.freeze(['autoAddClaude', 'autoUpdate', 'bubble', 'chatPins', 'closeTo', 'dpCollapsed', 'dpMode', 'frame', 'groupDim', 'groupOrder', 'guideSize', 'me', 'mergedSize', 'notify', 'pinnedChat', 'session', 'settingSize', 'showNowPlaying', 'skin', 'splitSize', 'tabDim', 'toolbar', 'winMode', ...ME_DEVICE_FIELDS].sort())
-export const ME_FIELDS_MOBILE = Object.freeze(['lastChat', 'me', 'mobilePrefs', 'navChat', 'navTab', 'ownerName', ...ME_DEVICE_FIELDS].sort())
+export const ME_FIELDS_MOBILE = Object.freeze(['lastChat', 'me', 'mobilePrefs', 'navTab', ...ME_DEVICE_FIELDS].sort())
 export const ME_FIELDS_PENDING = Object.freeze(['pendingDeviceName', 'pendingDeviceNameBase'])
 
 export const ONBOARD_FIELDS = Object.freeze(['done'])

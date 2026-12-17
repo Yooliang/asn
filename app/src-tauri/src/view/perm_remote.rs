@@ -11,60 +11,52 @@ use std::collections::HashMap;
 #[cfg(feature = "gui")] #[path = "ask_local.rs"]
 pub(crate) mod ask_local;
 
-/// 和後台 migration 的 expires_at 相同：到了就當這筆結束，框還在就重發
 const REQ_TTL_MS: u64 = 600_000;
-/// 同一個框最多發幾次（10 分鐘一次，共一小時），之後只留本機提示
 const MAX_SENDS: u32 = 6;
-/// 建立失敗後隔多久再試（後台還沒部署、連不上、這扇視窗還有舊的一筆）
 const RETRY_MS: u64 = 60_000;
 pub const TICK_SECS: u64 = 3;
-/// 領取手機決定（perm_req_take）的保底間隔：後台決定後會敲門鈴叫醒（#2161 3d），門鈴漏了最久等這麼久。
-/// 掃描與建立／撤回仍每 [`TICK_SECS`] 一輪（寬限與穩定輪數以輪計，不能因叫醒多跑）
 pub const TAKE_FALLBACK_SECS: u64 = 10;
-/// 連續幾輪（每輪 3 秒）都看不到框才撤回：游標移開再移回、畫面重畫的空檔不算框不見了（#921）
 const ABSENT_GRACE: u32 = 3;
-/// 同一扇視窗出現新的內容，要連續幾輪都是同一個才算換了一個框：換題的過渡畫面每輪都在變，湊不滿（#921）
 const SWITCH_STABLE: u32 = 2;
 
-// 使用者關掉了「權限框傳到其他設備」（存在 bridge.json 的 perm_phone_off）
 user_off_switch!();
 
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 pub const ASK_SERVE_CAP: &str = "ask_serve";
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 pub const ASK_SERVE_VERSION: u32 = 1;
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 pub const ASK_SHOW_CAP: &str = "ask_show";
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 pub const ASK_SHOW_VERSION: u32 = 1;
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 pub const WINDOW_KEY: &str = "win:";
 
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 pub const GONE_TEXT: &str = "電腦上已經沒有這個提示";
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 pub const NO_CHOICE_TEXT: &str = "缺少選項";
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 pub const CHANGED_TEXT: &str = "內容已經變了，沒有送出";
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 pub const NOT_THE_SAME_WINDOW_TEXT: &str = "這扇視窗已經不是當初開的那一個，沒有送出";
 
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 pub fn serve_caps() -> Option<serde_json::Value> {
     (!user_off()).then(|| serde_json::json!({ ASK_SERVE_CAP: ASK_SERVE_VERSION }))
 }
 
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 pub fn show_caps() -> Option<serde_json::Value> {
     Some(serde_json::json!({ ASK_SHOW_CAP: ASK_SHOW_VERSION }))
 }
 
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 pub fn window_key(title: &str) -> String {
     format!("{WINDOW_KEY}{title}")
 }
 
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 pub fn ask_kind(window: bool, login: bool) -> Option<&'static str> {
     if login {
         Some("login")
@@ -75,7 +67,7 @@ pub fn ask_kind(window: bool, login: bool) -> Option<&'static str> {
     }
 }
 
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 pub fn fail_code(err: &str) -> &str {
     let mut tail = err.rsplitn(3, ' ');
     match (tail.next(), tail.next(), tail.next()) {
@@ -84,14 +76,14 @@ pub fn fail_code(err: &str) -> &str {
     }
 }
 
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 #[derive(Debug, Clone, PartialEq)]
 pub enum Taken {
     Partner { partner: crate::partner::id::PartnerId, hash: String, n: u32 },
     Window { name: String, hash: String, n: u32 },
 }
 
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 pub fn plan_taken(key: &str, tracked_hash: &str, row: &serde_json::Value, launch_of: &dyn Fn(&str) -> Option<String>) -> Result<Taken, &'static str> {
     let n = row.get("choice_n").and_then(serde_json::Value::as_u64).and_then(|n| u32::try_from(n).ok()).ok_or(NO_CHOICE_TEXT)?;
     if row.get("body_hash").and_then(serde_json::Value::as_str).unwrap_or("") != tracked_hash {
@@ -229,16 +221,12 @@ pub fn should_take(has_active: bool, secs_since_last_take: u64, woken: bool) -> 
     has_active && (woken || secs_since_last_take >= TAKE_FALLBACK_SECS)
 }
 
-/// 這一位的代號能不能報給後台。暫時代號（還沒向後台要到號）只在本機用，格式和正式的一樣，
-/// 帶上去後台查不到會整筆不收，所以不帶；沒有目錄（橋沒在跑）也不帶
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 fn reportable(directory: Option<&crate::partner::directory::PartnerDirectory>, id: &crate::partner::id::PartnerId) -> Option<String> {
     directory.filter(|d| !d.is_pending(id)).map(|_| id.to_string())
 }
 
-/// 送一筆 perm_req_create。有代號就帶上（手機靠它認是哪一位在問）。
-/// 只有後台回 not_found 才不帶代號再送一次（剛要到的號，名字要等下一次名單同步才有），和沒帶代號的舊行為一樣；只重送這一次
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 async fn send_create<F, Fut>(body: serde_json::Value, partner_id: Option<String>, mut send: F) -> Result<serde_json::Value, String>
 where
     F: FnMut(serde_json::Value) -> Fut,
@@ -253,21 +241,19 @@ where
     }
 }
 
-/// 詢問框按下「允許／拒絕」之後在那位的對話記一行（#3163）。回 true＝後台確實寄了；寄不成寫 log
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 pub(crate) async fn note_answer(relay: &crate::relay::Relay, partner_id: &str, code: Option<&str>) -> bool {
     let Some(code) = code else { return false };
     let sent = crate::bridge::partner_ops::chat_note::send_chat_note(relay, partner_id, code).await;
     sent.map_err(|why| elog!("[ASN] chat-note {code}: {why}")).is_ok()
 }
 
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 use serde_json::{json, Value};
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 use crate::launch::term::PhoneOffer;
 
-#[cfg(any(feature = "gui", test))]
-/// 一個框給畫面看的內容。傳到手機（`tick`）和這台電腦的對話（`ask_local`）用同一份
+#[cfg(any(term_host, test))]
 pub(crate) fn offer_body(o: &PhoneOffer) -> Value {
     let options: Vec<Value> = o.options.iter().map(|x| json!({ "n": x.n, "label": x.label })).collect();
     let mut body = json!({ "window_name": o.name, "prompt_text": o.text, "complete": o.complete, "options": options, "hash": o.hash });
@@ -281,7 +267,7 @@ pub(crate) fn offer_body(o: &PhoneOffer) -> Value {
     body
 }
 
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 pub fn window_offer_body(o: &PhoneOffer, launch_id: Option<&str>) -> Value {
     let mut body = offer_body(o);
     if let Some(id) = launch_id {
@@ -290,21 +276,21 @@ pub fn window_offer_body(o: &PhoneOffer, launch_id: Option<&str>) -> Value {
     body
 }
 
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 #[derive(Debug, Clone)]
 pub(crate) enum Origin {
     Partner(crate::partner::id::PartnerId),
     Window { notice: crate::launch::term::PartnerNotice, launch_id: String },
 }
 
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 #[derive(Debug, Clone)]
 pub(crate) struct Entry {
     pub origin: Origin,
     pub offer: PhoneOffer,
 }
 
-#[cfg(any(feature = "gui", test))]
+#[cfg(any(term_host, test))]
 impl Entry {
     pub fn key(&self) -> String {
         match &self.origin {
@@ -326,7 +312,7 @@ impl Entry {
     }
 }
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 mod live {
     use super::*;
     use crate::launch::term::{self, LiveTerms, PhoneOffer};
@@ -411,10 +397,38 @@ mod live {
         true
     }
 
-    /// 一般一輪（每 TICK_SECS）：掃描、建立／撤回；take_due＝這一輪該不該順便領取（由呼叫端用 should_take 決定）。回傳這輪有沒有領取
+    pub async fn run_poller(relay: Arc<Relay>, terms: Arc<LiveTerms>, data_dir: std::path::PathBuf, wake: Arc<tokio::sync::Notify>, signed_in: impl Fn() -> bool) {
+        let mut tracker = Tracker::default();
+        let tick_every = std::time::Duration::from_secs(TICK_SECS);
+        let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + tick_every, tick_every);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut last_take = std::time::Instant::now();
+        loop {
+            tokio::select! {
+                _ = ticker.tick() => {
+                    if signed_in() {
+                        let take_due = should_take(true, last_take.elapsed().as_secs(), false);
+                        if tick(relay.as_ref(), &terms, &data_dir, &mut tracker, take_due).await {
+                            last_take = std::time::Instant::now();
+                        }
+                    }
+                }
+                _ = wake.notified() => {
+                    if signed_in() && should_take(tracker.has_active(), last_take.elapsed().as_secs(), true) {
+                        elog!("權限框：門鈴叫醒，立刻領取手機的決定");
+                        if take_step(relay.as_ref(), &terms, &data_dir, &mut tracker).await {
+                            last_take = std::time::Instant::now();
+                        } else {
+                            elog!("權限框：領取手機的決定失敗，等保底再試");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     pub async fn tick(relay: &Relay, terms: &Arc<LiveTerms>, data_dir: &Path, tracker: &mut Tracker, take_due: bool) -> bool {
         let entries = current_offers(terms).await;
-        // 追蹤表的鍵：夥伴用夥伴代號，沒進名單的視窗用「win:視窗名」，同名的兩扇視窗不會共用一筆請求
         let keys: Vec<(String, String)> = entries.iter().map(|e| (e.key(), e.offer.hash.clone())).collect();
         let now = crate::auth::now_ms();
         for action in tracker.plan(&keys, now) {
@@ -447,8 +461,10 @@ mod live {
 
 }
 
+#[cfg(term_host)]
+pub use live::run_poller;
 #[cfg(feature = "gui")]
-pub use live::{answer_window, current_window_offers, take_step, tick};
+pub use live::{answer_window, current_window_offers};
 
 #[cfg(test)]
 #[path = "perm_ask_tests.rs"]
@@ -492,13 +508,17 @@ mod tests {
     fn 守門_輪詢叫醒只領取_不多跑掃描() {
         let lib = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("lib.rs")).replace("\r\n", "\n");
         let start = lib.find("fn start_perm_remote_poller(").expect("找不到 start_perm_remote_poller");
-        let body = &lib[start..];
-        let body = &body[..body.find("\n}\n").unwrap_or(body.len())];
-        for need in ["perm_wake", "last_take.elapsed()", "should_take(", "take_step("] {
-            assert!(body.contains(need), "start_perm_remote_poller 要用 {need}");
+        let caller = &lib[start..];
+        let caller = &caller[..caller.find("\n}\n").unwrap_or(caller.len())];
+        assert!(caller.contains("perm_wake") && caller.contains("run_poller("), "start_perm_remote_poller 要把叫醒訊號交給 run_poller");
+        let me = include_str!("perm_remote.rs").replace("\r\n", "\n");
+        let body = me.split("pub async fn run_poller(").nth(1).expect("找不到 run_poller");
+        let body = &body[..body.find("\n    }\n").unwrap_or(body.len())];
+        for need in ["wake", "last_take.elapsed()", "should_take(", "take_step("] {
+            assert!(body.contains(need), "run_poller 要用 {need}");
         }
-        let wake_arm = body.split("perm_wake.notified()").nth(1).expect("要等 perm_wake");
-        assert!(!wake_arm.contains("perm_remote::tick("), "叫醒只領取，不跑掃描");
+        let wake_arm = body.split("wake.notified()").nth(1).expect("要等叫醒訊號");
+        assert!(!wake_arm.contains("tick("), "叫醒只領取，不跑掃描");
     }
 
     const PID: &str = "p_00000000000000000007";

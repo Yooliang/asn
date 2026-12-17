@@ -86,9 +86,7 @@ test('#4291 第 14 項 電腦版 refreshLaunchers：舊回應倒序到達不蓋�
   assert.equal(page.delay(), 1)
 })
 
-test('#4291 第 14 項 接線：手機頁與電腦版都走同一個只認最後一次的出口，進設備頁時電腦版重查各台', () => {
-  assert.match(read('pages/m/use-peers-settings.mjs'), /latestCall\(\{[\s\S]*?mobileLaunchApi\.launchers\(\)/)
-  assert.ok(!/lchRun/.test(read('pages/m/use-peers-settings.mjs')))
+test('#4291 第 14 項 接線：清單頁走只認最後一次的出口，進設備頁時重查各台', () => {
   assert.match(read('pages/list/launch-state.mjs'), /latestCall\(\{\s*fetch: \(\) => launchApi\.launchers\(\)/)
   const open = read('pages/list/chat-open.mjs')
   assert.match(open, /key === 'devices'\) \{ void replacePace\.wake\(\); void launchersPace\.wake\(\) \}/)

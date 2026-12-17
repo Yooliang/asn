@@ -78,17 +78,17 @@ test('新節點在復古 Aero 下預設藏起來（style.css）；現代下才�
   const css = styleCss()
   assert.match(css, /\.mbar,\.me-this,\.search-plus\{display:none\}/)
   const m = skinCss('modern')
-  assert.match(m, /\/\* #1421 B：電腦頂部與左欄 \*\//)
+  const anchor = ':root[data-skin="modern"] .mbtn:hover{'
+  assert.ok(m.includes(anchor), '現代外觀有頂部與左欄那一段規則')
   assert.match(m, /:root\[data-skin="modern"\] \.conv-main \.to-line,:root\[data-skin="modern"\] \.tabbar\{display:none\}/)
   assert.match(m, /:root\[data-skin="modern"\] \.actionbar \.abtn\{display:none\}/, '大按鈕區的按鈕收起來（區塊本身留著放下拉清單與封存結果）')
   assert.match(m, /:root\[data-skin="modern"\] \.actionbar\{position:static;display:block;height:0/)
   assert.match(m, /\.shell\.only-chat \.tabbar \.pane-back/, '窄視窗保留返回名單的入口')
   assert.match(m, /\.list-pane > \.me\{order:99/)
   assert.match(m, /\.me-this\{display:inline/)
-  // 新規則放在檔尾的獨立區塊、且不碰 .me-dp 的偽元素（頭像區塊另有人負責）
-  const block = m.slice(m.indexOf('/* #1421 B'))
-  assert.doesNotMatch(block, /\.me-dp::(before|after)/)
-  assert.equal(m.indexOf('/* #1421 B'), m.lastIndexOf('/* #1421 B'))
+  const block = m.slice(m.indexOf(anchor))
+  assert.doesNotMatch(block, /\.me-dp::(before|after)/, '這一段不碰 .me-dp 的偽元素（頭像區塊另有人負責）')
+  assert.equal(m.indexOf(anchor), m.lastIndexOf(anchor), '這一段只有一份')
 })
 
 test('樣板：名牌列在 .actionbar 之外；list.html 新節點與選取態', () => {

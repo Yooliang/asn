@@ -16,9 +16,10 @@ export const NARROW_LIST_PANE_PROPS = Object.freeze({ showBack: false, shotApi: 
 const NO_PROPS = Object.freeze({})
 
 export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, sheetNav = null, dict = null, call = null, isPhone = false, extraPhoneCss = () => false, deviceCss = () => false, selfNode = () => '', open = async () => {}, visible = () => true, log = m => console.info('[ASN]', m) }) {
-  const friend = computed(() => (paneOnly.value === 'chat' ? mergedTabs.value.find(t => t.id === ui.active) ?? null : null))
+  const friend = computed(() => (paneOnly.value !== '' ? mergedTabs.value.find(t => t.id === ui.active) ?? null : null))
   const pane = computed(() => (friend.value ? paneOf(friend.value.id) : null))
-  const on = computed(() => friend.value !== null)
+  const on = computed(() => paneOnly.value === 'chat' && friend.value !== null)
+  const watching = computed(() => (on.value ? friend.value.id : undefined))
   const shaking = ref(false)
   let shakeTimer = null
   const shakeFor = id => {
@@ -27,7 +28,7 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
     clearTimeout(shakeTimer)
     shakeTimer = setTimeout(() => { shaking.value = false }, SHAKE_MS)
   }
-  const stackClass = computed(() => (on.value ? { 'm-chat': true, 'is-room': Boolean(friend.value.room), ...(shaking.value ? { shake: true } : {}) } : null))
+  const stackClass = computed(() => (friend.value ? { 'm-chat': true, 'is-room': Boolean(friend.value.room), ...(shaking.value ? { shake: true } : {}) } : null))
   const usageBar = ref(readUsageBar())
   const setUsageBar = v => { usageBar.value = v !== false; writeUsageBar(usageBar.value) }
   const fixed = narrowChatPaneProps({ isPhone })
@@ -115,6 +116,7 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   }
   const closeOps = () => { opsOpen.value = false }
   function pickOps({ kind, key } = {}) {
+    if (!opsOpen.value) return
     const f = friend.value
     closeOps()
     if (!f) return
@@ -130,7 +132,7 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
     await sheetNav?.gate.whenSettled()
     await nextTick()
     const f = friend.value
-    if (f?.id !== id) { log(`換班接手：${id} 的對話沒有打開，停在原處`); return }
+    if (!on.value || f?.id !== id) { log(`換班接手：${id} 的對話沒有打開，停在原處`); return }
     await refreshOpsCtx()
     if (opsView.value.rows.find(r => r.key === 'handover')?.ok) runOp(f, 'handover')
     else openOps()
@@ -170,14 +172,14 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   }
   const sinceUsage = () => pane.value?.usageSince?.()
 
-  watch(() => friend.value?.id, () => {
-    if (viewerId && viewerId !== friend.value?.id && paneOnly.value !== '') closeViewerPane()
+  watch(watching, id => {
+    if (viewerId && viewerId !== id && paneOnly.value !== '') closeViewerPane()
     pushViewerRecord()
     opsOpen.value = false
     usageOpen.value = false
     offlineOpen.value = false
     urlsOpen.value = false
-    if (friend.value) void refreshOpsCtx()
+    if (id) void refreshOpsCtx()
   })
   watch(usageView, v => { if (!v) usageOpen.value = false })
   watch(urlsView, v => { if (!v) urlsOpen.value = false })

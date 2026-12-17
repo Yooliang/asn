@@ -19,7 +19,7 @@ export const mobileGateProblems = src => {
   if (!mobile) return ['找不到 ui-shots-mobile job']
   if (/continue-on-error/.test(mobile)) p.push('手機組不准 continue-on-error')
   const cmd = mobile.split('\n').find(l => /ui-shots\.mjs/.test(l)) ?? ''
-  for (const [re, why] of [[/--strict/, '--strict'], [/--mobile-tolerance(\s|$)/, '--mobile-tolerance（容差常數）'], [/^(?!.*--(pixel|color)-tolerance)/, '手機組不准在 workflow 寫死容許值數字'], [/--page m(\s|$)/, '--page m'], [/--shard \$\{\{ matrix\.shard \}\}\/6/, '--shard 分片'], [/^(?!.*--limit)/, '不准 --limit（要全跑）']]) {
+  for (const [re, why] of [[/--strict/, '--strict'], [/--mobile-tolerance(\s|$)/, '--mobile-tolerance（容差常數）'], [/^(?!.*--(pixel|color)-tolerance)/, '手機組不准在 workflow 寫死容許值數字'], [/--page list --max-width 500(\s|$)/, '--page list --max-width 500（清單頁窄版）'], [/--shard \$\{\{ matrix\.shard \}\}\/6/, '--shard 分片'], [/^(?!.*--limit)/, '不准 --limit（要全跑）']]) {
     if (!re.test(cmd)) p.push(`手機組的指令缺少 ${why}`)
   }
   if (!/shard: \[1, 2, 3, 4, 5, 6\]/.test(mobile)) p.push('matrix 要有 6 片')
@@ -65,19 +65,23 @@ test('#3251 手機畫面比對：目前的 workflow 通過守門', () => assert.
 
 test('#3251 守門自我測試：拿掉或改鬆任一條件都要紅（改的是記憶體裡的文字，不碰檔案）', () => {
   const broken = (from, to) => { assert.ok(WF.includes(from), `找不到要改的段落：${from}`); return mobileGateProblems(WF.replace(from, to)).length }
-  const M = '--page m --shard ${{ matrix.shard }}/6 --strict --mobile-tolerance'
+  const M = '--page list --max-width 500 --shard ${{ matrix.shard }}/6 --strict --mobile-tolerance'
   assert.ok(broken(' --strict --mobile-tolerance', ' --mobile-tolerance') > 0, '拿掉 --strict')
   assert.ok(broken('--mobile-tolerance\n', '--pixel-tolerance 0.001\n') > 0, '容許值放寬且不用常數')
   assert.ok(broken('--mobile-tolerance\n', '--pixel-tolerance 0\n') > 0, '改回寫死的容許值')
   assert.ok(broken(M, M + ' --limit 60') > 0, '加 --limit')
-  assert.ok(broken('--page m --shard', '--shard') > 0, '拿掉 --page m')
+  assert.ok(broken('--page list --max-width 500 --shard', '--shard') > 0, '拿掉 --page list --max-width 500')
+  assert.ok(broken('--page list --max-width 500 --shard', '--page list --shard') > 0, '拿掉 --max-width 500')
+  assert.ok(broken('--page list --max-width 500 --shard', '--max-width 500 --shard') > 0, '拿掉 --page list')
+  assert.ok(broken('--page list --max-width 500 --shard', '--page m --shard') > 0, '改回舊手機頁 --page m')
+  assert.ok(broken('--page list --max-width 500 --shard', '--page list --max-width 780 --shard') > 0, '寬度上限放寬')
   assert.ok(broken('    name: 手機畫面比對 ${{ matrix.shard }}/6\n', '    name: 手機畫面比對 ${{ matrix.shard }}/6\n    continue-on-error: true\n') > 0, '手機組 continue-on-error')
-  assert.ok(broken(`\n    if: always() && ${EVT} == 'pull_request'\n`, '\n') > 0, '彙總拿掉 always()')
+  assert.ok(broken(`needs: [changes, ui-shots-mobile]\n    if: always() && ${EVT} == 'pull_request'\n`, 'needs: [changes, ui-shots-mobile]\n') > 0, '彙總拿掉 always()')
   assert.ok(broken('[ "$MOBILE" = "success" ] ||', 'true ||') > 0, 'run=true 時不檢查分片成功')
   assert.ok(broken('[ "$MOBILE" = "skipped" ] ||', 'true ||') > 0, 'run=false 時不檢查分片略過')
-  assert.ok(broken('[ "$CHANGES" != "success" ]', 'false') > 0, '不檢查 changes 成功')
+  assert.ok(broken('是否跑比對：$RUN、手機分片結果：$MOBILE"\n          if [ "$CHANGES" != "success" ]', '是否跑比對：$RUN、手機分片結果：$MOBILE"\n          if false') > 0, '不檢查 changes 成功')
   assert.ok(broken('MOBILE: ${{ needs.ui-shots-mobile.result }}', 'MOBILE: success') > 0, 'MOBILE 寫死 success')
-  assert.ok(broken('CHANGES: ${{ needs.changes.result }}', 'CHANGES: success') > 0, 'CHANGES 寫死 success')
+  assert.ok(broken('CHANGES: ${{ needs.changes.result }}\n          RUN:', 'CHANGES: success\n          RUN:') > 0, 'CHANGES 寫死 success')
   assert.ok(broken('RUN: ${{ needs.changes.outputs.run }}', 'RUN: false') > 0, 'RUN 寫死 false')
   assert.ok(broken('MOBILE: ${{ needs.ui-shots-mobile.result }}', 'MOBILE: ${{ needs.changes.result }}') > 0, 'MOBILE 接到別的 needs')
   assert.ok(broken('needs: [changes, ui-shots-mobile]', 'needs: ui-shots-mobile') > 0, '彙總沒等 changes')

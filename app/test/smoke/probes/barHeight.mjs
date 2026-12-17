@@ -202,7 +202,7 @@ const scenarios = []
 for (const [skin, label] of SKIN_PAIRS) {
   const s = skin ? { skin } : {}
   scenarios.push(
-    { name: `list-bar-height-${label}`, page: 'pages/list/list.html', width: 1100, height: 700, state: { signedIn: true, partnerTab: true, ...s }, ready: '#app.win .actionbar', probe: { barHeight: { mode: 'desk' } } },
+    { name: `list-bar-height-${label}`, page: 'pages/list/list.html', width: 1100, height: 700, state: { signedIn: true, partnerTab: true, ...s }, ready: '#app.win .actionbar', probe: { barHeight: true } },
   )
 }
 

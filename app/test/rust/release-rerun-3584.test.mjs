@@ -242,7 +242,7 @@ function ship(r, linux) {
   r.git(['checkout', '-q', '--detach', `v${V}`])
   write(MARK, 'line\n')
   r.git(['commit', '-q', '-a', '-m', 'hotfix'])
-  r.git(['push', '-q', 'origin', `HEAD:refs/heads/ship/${V}`])
+  r.git(['push', '-q', 'origin', `HEAD:refs/heads/release/${V}`])
   const line = r.git(['rev-parse', 'HEAD']).trim()
   r.git(['checkout', '-q', 'main'])
   write(MARK, 'main\n')

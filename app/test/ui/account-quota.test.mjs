@@ -128,6 +128,6 @@ test('#1883 不再有狀態列掛鉤與本機額度檔：前端沒有任何地�
   const files = ['ui/pages/list/list.js', 'ui/pages/onboard/onboard.js', 'ui/lib/account/claude-accounts.mjs', 'ui/lib/core/tauri.mjs', 'ui/lib/settings/settings-panel.mjs', 'ui/lib/launch/connect-tools.mjs', 'ui/lib/account/quota-readers.mjs', 'ui/lib/account/account-quota.mjs', 'ui/lib/account/account-roster.mjs', 'ui/lib/device/device-tree.mjs']
   for (const f of files) assert.doesNotMatch(read(f), /claude_quota_all|quotaHook|quota-hook|claude_quota_hook|quotaConnect|hookOn|NOT_CONNECTED|LEGACY_TEXT/, f)
   assert.ok(!fs.existsSync(new URL('../ui/lib/quota-hook.mjs', import.meta.url)), 'quota-hook.mjs 已刪')
-  assert.match(read('ui/lib/account/claude-accounts.mjs'), /claude_quota_state/)
+  assert.match(read('ui/lib/account/claude-accounts.mjs'), /api\.quotaState\(\)/)
   assert.match(read('ui/lib/core/tauri.mjs'), /claude_quota_state/)
 })

@@ -417,12 +417,15 @@ export function accountDeviceRows(devices, vendor, email, usedOn, opts = {}) {
     const busy = st.state !== 'current' && st.state !== 'offline' && opts.switchingNode === d.key
     const label = d.label || u?.label || unnamedLabelOf(d.key)
     const quotaNote = offline ? '' : quotaNoteOf(u, now)
-    // 登入失效（#1960）：沿用各台帳號回報裡的旗標（device-tree 的 loginFailed）；能不能從這裡替它重新登入看設備樹算好的 relogin 入口（本機／別台）
     if (vendor === 'claude' && has?.loginFailed === true) {
       const kind = v?.relogin?.kind === 'local' || v?.relogin?.kind === 'remote' ? v.relogin.kind : ''
-      // 這一列已經寫了「登入已失效」，額度那邊說的登入過期是同一件事，不再重複寫（其他原因照寫）
       const note = u?.quotaFail === 'login_expired' ? '' : quotaNote
-      rows.push({ node: d.key, label, self: d.self === true, current, loginFailed: true, relogin: kind, state: kind ? 'relogin' : 'expired', look: kind ? 'relogin' : 'expired', reason: kind ? LOGIN_LOST_TEXT.row : LOGIN_LOST_TEXT.rowElsewhere, ...(note ? { quotaNote: note } : {}) })
+      const auth = has.authState
+      if (auth?.phase === 'pending') {
+        rows.push({ node: d.key, label, self: d.self === true, current, relogin: kind, state: 'relogin', look: 'relogin', reason: '', authState: auth })
+        continue
+      }
+      rows.push({ node: d.key, label, self: d.self === true, current, loginFailed: true, relogin: kind, state: kind ? 'relogin' : 'expired', look: kind ? 'relogin' : 'expired', reason: kind ? LOGIN_LOST_TEXT.row : LOGIN_LOST_TEXT.rowElsewhere, ...(note ? { quotaNote: note } : {}), ...(auth ? { authState: auth } : {}) })
       continue
     }
     const state = busy ? 'busy' : st.state

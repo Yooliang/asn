@@ -75,7 +75,7 @@ test('#4553 頭尾相接：第一頁往右換到最後一頁、最後一頁往�
   assert.deepEqual(b.picked, ['partners']); assert.equal(b.state.loop, KEYS.length)
   const c = build({ current: 'partners' })
   c.sw.start(touch(250)); c.sw.move(touch(300)); c.sw.move(touch(350))
-  assert.equal(c.state.shift, 100)
+  assert.equal(c.state.shift, 50, '鎖定前那 50 像素不算，位移從鎖定點起算')
   const d = build({ current: 'chats' }); drag(d, 400, 250)
   assert.equal(d.state.loop, null, '中間換頁不繞圈')
 })
@@ -104,6 +104,19 @@ test('#4553 接回去的那一頁搬到旁邊：拖動中看得到、吸附完�
 
   assert.equal(narrowTrackIndex({ loop: -1 }, KEYS, 'chats'), 1, '吸附途中點了別的分頁：照那一頁，不沿用繞圈位置')
   assert.deepEqual(offsets({ loop: -1 }, 'chats'), [0, 0, 0, 0])
+})
+
+test('#4810 頭尾拖一段放手彈回：接回來的那一頁留到吸附完才歸位，不在放手那一刻撤走', () => {
+  const offsets = (state, current) => KEYS.map(k => narrowPageOffset(state, KEYS, current, k))
+  for (const [current, x0, x1, want] of [['partners', 250, 320, [0, 0, 0, -4]], ['notice', 320, 250, [4, 0, 0, 0]]]) {
+    const w = build({ current })
+    drag(w, x0, x1)
+    assert.deepEqual(w.picked, [], '沒拖夠，不換頁')
+    assert.deepEqual(offsets(w.state, current), want)
+    assert.deepEqual(offsets(w.state, 'chats'), [0, 0, 0, 0], '彈回途中點了別的分頁：照那一頁')
+    narrowSettleLoop(w.state, f => f())
+    assert.deepEqual(offsets(w.state, current), [0, 0, 0, 0])
+  }
 })
 
 test('#4553 接線：四格各自吃位移、歸位那一下不帶動畫、搬出軌道的頁有底色', () => {
@@ -155,8 +168,8 @@ test('畫面位移：只有手指拖著的時候有值；放開（換頁或彈�
   assert.equal(narrowSwipeShift(w.state), 0)
   w.sw.start(touch(400)); w.sw.move(touch(350)); w.sw.move(touch(300.4))
   assert.equal(w.state.dragging, true)
-  assert.equal(narrowSwipeShift(w.state), -100, '拖了 99.6px，畫面位移四捨五入成整數像素')
-  w.sw.move(touch(280))   // 再拖到 120px（超過寬度的 22%）
+  assert.equal(narrowSwipeShift(w.state), -50, '拖了 99.6px、鎖定時已過 50px，畫面位移是剩下的 49.6px 四捨五入成整數像素')
+  w.sw.move(touch(280))
   w.clock.t += 400; w.sw.end()
   assert.equal(w.state.dragging, false); assert.equal(narrowSwipeShift(w.state), 0)
   assert.deepEqual(w.picked, ['settings'])
@@ -261,8 +274,8 @@ test('窄版設定探測裁切檢查：非目前頁整組略過，目前頁跑�
 test('#4516 窄版停在清單時聊天欄不畫電腦版分頁列：拖向或拖離對話的途中不露出', () => {
   const line = read('pages/list/list.html').split('\n').find(l => l.includes('class="tabbar" role="tablist"'))
   const shown = new Function('narrow', 'paneOnly', `return ${line.match(/v-if="([^"]*)"/)[1]}`)
-  assert.equal(shown({ on: false }, ''), true, '寬版照舊')
-  assert.equal(shown({ on: false }, 'chat'), true, '窄版停在通知或面板分頁時保留返回鈕那一列')
-  assert.equal(shown({ on: true }, 'chat'), false)
-  assert.equal(shown({ on: false }, 'list'), false, '滑動途中露出來的聊天欄')
+  assert.equal(shown({ friend: null }, ''), true, '寬版照舊')
+  assert.equal(shown({ friend: null }, 'chat'), true, '窄版停在通知或面板分頁時保留返回鈕那一列')
+  assert.equal(shown({ friend: {} }, 'chat'), false)
+  assert.equal(shown({ friend: null }, 'list'), false, '滑動途中露出來的聊天欄')
 })
