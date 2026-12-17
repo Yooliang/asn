@@ -89,6 +89,7 @@ import { accountLine, codexLine } from '../../lib/account/claude-accounts.mjs'
 import { createQuotaReaders, quotaReadersView } from '../../lib/account/quota-readers.mjs'
 import { installView } from '../../lib/launch/agent-install.mjs'
 import { reloginSnap } from '../../lib/account/relogin-flow.mjs'
+import { pressReloginAsk } from '../../lib/account/auth-entry.mjs'
 import { GUIDE_TEXT } from '../../lib/device/new-computer-guide.mjs'
 import { NewGuideCard } from '../../lib/device/new-computer-guide-view.mjs'
 import { accountDeviceRows, nodeLabelOf, rosterQuotaFor, rosterView, selfClaudeQuota } from '../../lib/account/account-roster.mjs'
@@ -287,7 +288,7 @@ const app = createApp({
     if (phoneVibrate) core.on('notify', n => phoneVibrate.onNotice(n, view.value === 'chat' && paneOnly.value !== 'list' ? ui.active : ''))
     const narrowNotice = reactive(useNarrowNotice({
       paneOnly, tab, fourthViewing, friends, log: computed(() => logs[NOTICE_ID] ?? []), devices: deviceTree, roster: computed(() => accounts.state.roster),
-      unread: noticeUnreadN, markAllRead: markAllNotices, refreshRoster: () => accounts.refreshRoster(), screen: listScreen,
+      unread: noticeUnreadN, markAllRead: markAllNotices, refreshRoster: () => accounts.refreshRoster(), replaceState: replaceSt, refreshReplace: () => replacePace.wake(), screen: listScreen,
     }))
     const quotaReaders = createQuotaReaders({ invoke, onShareChanged: () => { void accounts.refreshRoster() }, reactive })
     if (caps.quotaReader) void quotaReaders.load()
@@ -327,7 +328,7 @@ const app = createApp({
       accounts: {
         list: accounts.state.list.map(a => ({ ...a, quota: selfClaudeQuota(accounts.state.quotaState, a.email, { current: a.current === true, roster: accounts.state.roster, nodeLabel: rosterNodeLabel.value }) })), current: accounts.state.current, currentErr: accounts.state.currentErr, codexLine: codexLine(accounts.state.codex, accounts.state.codexErr),
         rowSwitch: { ...accounts.state.rowSwitch }, switchVendors: accounts.state.switchVendors,
-        busy: accounts.state.busy, confirmDel: accounts.state.confirmDel, msg: accounts.state.msg, mod: accounts.state.mod, allowSwitch: accounts.state.allowSwitch, autoAdd: autoAddClaude.value, autoNote: accounts.state.autoNote,
+        busy: accounts.state.busy, confirmDel: accounts.state.confirmDel, msg: accounts.state.msg, mod: accounts.state.mod, msgKind: accounts.state.msgKind, allowSwitch: accounts.state.allowSwitch, autoAdd: autoAddClaude.value, autoNote: accounts.state.autoNote,
         remote: { node: accounts.state.remote.node, devices: accounts.remoteNodes(), list: accounts.state.remote.list, loading: accounts.state.remote.loading, busy: accounts.state.remote.busy, msg: accounts.state.remote.msg },
       },
       closeTo: closeTo.value, trayOk: trayOk.value, autostart: { supported: autostart.supported, on: autostart.on, busy: autostart.busy, blocked: autostart.blocked, note: autostart.note }, guard: { supported: guard.supported, on: guard.on, busy: guard.busy, paused: guard.paused, blocked: guard.blocked },
@@ -384,7 +385,7 @@ const app = createApp({
         case 'install-terminal': await agentInstall.openTerminal(); break
         case 'install-close': agentInstall.dismiss(); break
         case 'install-allow': await agentInstall.setRemoteAllow(value === true); break
-        case 'relogin-ask': reloginFlow.ask(String(value?.node ?? ''), value?.kind === 'local' ? 'local' : 'remote'); break
+        case 'relogin-ask': await pressReloginAsk(value, { api: accountAuthApi, devOf: node => deviceTree.value.find(d => d.key === node), confirm: (node, kind) => reloginFlow.ask(node, kind), drawer: pick => narrowAsks.openRelogin(pick), authPage: node => narrowGoto.panel('setting', 'devices', node), show: () => shellApi.showMain() }); break
         case 'relogin-yes': await reloginFlow.yes(); break
         case 'relogin-no': reloginFlow.no(); break
         case 'relogin-close': reloginFlow.close(); break

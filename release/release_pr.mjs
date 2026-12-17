@@ -12,6 +12,7 @@ import { COMMIT_PATHS, FILES, nextPatch, readVersions, taipeiDate, writeVersions
 import { checkText, LIMITS } from './site_record_check.mjs'
 import { capNotes, splitInternal } from './release_notes_tidy.mjs'
 import { lineTitleOf, TAG_VERSION_RE } from './release_line.mjs'
+import { OPEN_PR_FULL, OPEN_PR_LIMIT, openListFull } from './line_check.mjs'
 import { DEFAULT_REPO } from './tag_check.mjs'
 
 export const OPENED_MARKER = 'ASN_RELEASE_PR_OPENED'
@@ -123,7 +124,8 @@ function blockedBy({ git, gh, sha, lastTag }) {
   const released = lastTag.slice(1)
   if (compareVersions(current, released) !== 0) return { current, why: `主線版號 ${current} 和最新發版標籤 ${lastTag} 不一致（版本 PR 併了還沒打標籤）` }
   const next = nextPatch(current)
-  const open = JSON.parse(gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', '200', '--json', 'number,headRefName']))
+  const open = JSON.parse(gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', String(OPEN_PR_LIMIT), '--json', 'number,headRefName']))
+  if (openListFull(open)) return { current, why: OPEN_PR_FULL }
   const waiting = open.filter(p => p.headRefName.startsWith('release/'))
   if (waiting.length) return { current, why: `已經有開著的版本 PR（${refs(waiting.map(p => p.number))}）` }
   if (git(['ls-remote', '--heads', 'origin', `refs/heads/${branchOf(next)}`]).trim()) return { current, why: `遠端已經有分支 ${branchOf(next)}` }
@@ -185,10 +187,11 @@ function openPr({ git, gh, workDir, sha, version, date, lines, body, log, base =
 }
 
 export function createReleasePr({ git, gh, log, warn, dryRun = false, workDir = null, now = new Date() }) {
-  const facts = collectFacts({ git, gh, warn })
+  const facts = collectFacts({ git, gh, warn, now: now.getTime() })
   const decision = decideRelease(facts)
   if (!decision.release) {
     log(renderReport(facts, decision))
+    stopWithoutTagTime(decision)
     return null
   }
   const { sha, lastTag } = facts
@@ -252,18 +255,25 @@ function lineBlockedBy({ git, gh, released, publishedTag }) {
   if (compareVersions(released, publishedTag.slice(1)) > 0 && !git(['ls-remote', '--heads', 'origin', abandonedRef(released)]).trim()) {
     return { why: `版本 ${released} 的標籤已經打了但還沒上架（建置與簽章可能還在跑），不開新線；真的要放棄，先跑 --abandon-line ${released}` }
   }
-  const open = JSON.parse(gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', '200', '--json', 'number,headRefName,isCrossRepository']))
+  const open = JSON.parse(gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', String(OPEN_PR_LIMIT), '--json', 'number,headRefName,isCrossRepository']))
+  if (openListFull(open)) return { why: OPEN_PR_FULL }
   const waiting = open.filter(p => p.headRefName.startsWith('release/') && p.isCrossRepository === false)
   if (waiting.length) return { why: `已經有開著的版本 PR（${refs(waiting.map(p => p.number))}）` }
   if (git(['ls-remote', '--heads', 'origin', `refs/heads/${branchOf(next)}`]).trim()) return { why: `遠端已經有分支 ${branchOf(next)}` }
   return { next, why: null }
 }
 
+function stopWithoutTagTime(decision) {
+  const blind = decision.checks.find(c => c.noTime)
+  if (blind) throw new Error(blind.text)
+}
+
 export function createReleaseLine({ git, gh, log, warn, dryRun = false, workDir = null, now = new Date() }) {
-  const { pick, tried } = pickCutCommit({ git, gh, warn, published: true, strict: true })
+  const { pick, tried } = pickCutCommit({ git, gh, warn, published: true, strict: true, now: now.getTime() })
   if (!pick) {
     log(`不開發版線：主線最近 ${CUT_WINDOW} 個提交裡找不到可以當起點的`)
     for (const t of tried) log(`  ${t.sha.slice(0, 8)}：${t.decision.checks.filter(c => c.state !== 'ok').map(c => c.text).join('；') || '符合'}`)
+    if (tried[0]) stopWithoutTagTime(tried[0].decision)
     return null
   }
   const { sha, lastTag } = pick

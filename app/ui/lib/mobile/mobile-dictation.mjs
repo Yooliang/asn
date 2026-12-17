@@ -12,7 +12,7 @@ export const DICT_NOTES = {
   busy:'語音辨識服務忙碌中，請稍後再試。',
   denied: DICT_DENIED,
   network: '語音辨識連不上網路，請稍後再試。',
-  language: '這支手機的語音辨識不支援所選的語言，請在設定 → 語音換一個語言。',
+  language: '這支手機的語音辨識不支援所選的語言，請在設定 → 提醒與聲音換一個語言。',
   other: '語音辨識出了問題，請再試一次。',
 }
 export const DICT_BACKGROUND = '語音輸入已停止（螢幕關閉或切到其他程式）。'

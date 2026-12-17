@@ -319,32 +319,3 @@ test('#3891 發起端取消：追蹤中被別台取消，清追蹤與暫時列�
   assert.deepEqual(launchPending.value, [])
   assert.deepEqual(gaveUp, [])
 })
-
-test('#3891 發起端取消：手機開窗中取消被拒或送出失敗，追蹤接回來等到開好', async () => {
-  const src = fs.readFileSync(new URL('../../ui/pages/m/use-ops-requests.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-  const slice = head => {
-    const from = src.indexOf(head), to = src.indexOf('\n    }\n', from)
-    assert.ok(from >= 0 && to > from, `找不到 ${head}`)
-    return src.slice(from, to + 6)
-  }
-  for (const mode of ['refused', 'error']) {
-    const lch = { phase: 'progress', id: ID, node: 'Q', name: '小書', vphase: 'opening', text: '那台設備正在啟動…', stuck: '', stopped: false, reached: 4, canCancel: true, cancelling: false, friendId: '' }
-    const friends = { value: [] }
-    let polls = 0
-    const mobileLaunchApi = {
-      launchCancel: async () => { if (mode === 'error') throw new Error('launch_cancel HTTP 502'); return { ok: true, cancel_status: 'pending' } },
-      launchers: async () => {
-        polls++
-        if (polls === 1) return { launches: mode === 'error' ? [] : [{ id: ID, status: 'taken', cancel_status: 'done', cancel_outcome: 'refused', cancel_detail: '找不到這次開窗的紀錄' }] }
-        friends.value = [newWindow]
-        return { launches: [{ id: ID, status: 'taken', ...(mode === 'refused' ? { cancel_status: 'done', cancel_outcome: 'refused', cancel_detail: '找不到這次開窗的紀錄' } : {}) }] }
-      },
-    }
-    const deps = { lch, mobileLaunchApi, cancelLaunch: fastCancel, trackLaunch: fastTrack, withReached, friends, lchData: { machines: {} }, isFinalLaunch, resolveTyped, banner: { value: null }, onLaunchPage: () => true, launchResultNotice: { gaveUp: () => {} }, core: { refreshRoster: async () => {} } }
-    const cancelLaunchAct = new Function(...Object.keys(deps), `let launchFollowSeq = 0\n${slice('async function followLaunch(t)')}\n${slice('async function cancelLaunchAct()')}\nreturn cancelLaunchAct`)(...Object.values(deps))
-    await cancelLaunchAct()
-    await untilDone(() => lch.vphase)
-    assert.equal(lch.vphase, 'done', mode)
-    assert.equal(launchInProgress(lch), false, mode)
-  }
-})

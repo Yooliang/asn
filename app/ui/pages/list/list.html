@@ -545,7 +545,7 @@
   <asn-term-unlock v-if="adopt.unlockAsk" :ask="adopt.unlockAsk" :busy="!!adopt.busy" @cancel="adoptUnlockCancel" @allow="adoptUnlockConfirm"></asn-term-unlock>
 
 <group-sheet :flow="groupFlow"></group-sheet>
-<asn-cloud-claim v-if="cloudClaim" :flow="cloudClaim" layout="split"></asn-cloud-claim>
+<asn-cloud-claim v-if="cloudClaim" :flow="cloudClaim"></asn-cloud-claim>
 <asn-leave-ask :st="narrowLeaveSt" @answer="narrowLeave.answer"></asn-leave-ask>
 <asn-narrow-asks :asks="narrowAsks"></asn-narrow-asks>
 <asn-peer-verify v-if="peerVerify" :vp="peerVerify.vp" :fs="peerVerify.fs" :title="peerVerify.title()" :body="peerVerify.body" :texts="peerVerify.texts" :show-texts="peerVerify.showTexts" @method-close="peerVerify.closeMethodSheet" @fp-start="peerVerify.fpShowStart" @pick-instead="peerVerify.methodPickInstead" @fp-end="peerVerify.fpShowEnd" @fp-scan="peerVerify.fpShowScan" @fp-retry="peerVerify.fpShowRetry" @choose="peerVerify.choosePeer" @sheet-close="peerVerify.closePeerSheet"></asn-peer-verify>

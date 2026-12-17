@@ -1,6 +1,7 @@
 import { isNoticeFriend, noticeGoRows } from '../lib/notice/notice.mjs'
 import { claudeLoginLostEither, claudeQuotaOutFromRoster } from '../lib/account/account-roster.mjs'
 import { chatStateIn } from '../lib/notice/ask-box.mjs'
+import { newDevicePendingOf } from '../lib/device/device-replace.mjs'
 import { narrowChatPaneProps } from '../lib/roster/narrow-chat-view.mjs'
 import { AsnButton } from '../lib/core/ui-kit.mjs'
 
@@ -33,7 +34,7 @@ export const AsnNoticePage = {
   </ul>`,
 }
 
-export function useNarrowNotice({ paneOnly, tab, fourthViewing, friends, log, devices, roster, unread, markAllRead, refreshRoster, isPhone = false, screen = null }) {
+export function useNarrowNotice({ paneOnly, tab, fourthViewing, friends, log, devices, roster, unread, markAllRead, refreshRoster, isPhone = false, screen = null, replaceState = null, refreshReplace = null }) {
   const { computed, watch } = globalThis.Vue
   const shown = computed(() => paneOnly.value === 'list' && !fourthViewing.value && tab.value === 'notice')
   const chat = computed(() => friends.value.find(isNoticeFriend) ?? null)
@@ -42,9 +43,10 @@ export function useNarrowNotice({ paneOnly, tab, fourthViewing, friends, log, de
     loginLost: node => claudeLoginLostEither(devices.value, roster.value, node),
     quotaOut: (node, since) => claudeQuotaOutFromRoster(roster.value, node, { since }),
     chatState: chatStateIn(friends.value),
+    newDevicePending: (node, since) => newDevicePendingOf(devices.value, replaceState, node, since),
   }))
   const read = () => { if (shown.value && unread.value) markAllRead() }
-  watch(shown, v => { if (!v) return; void refreshRoster(); read() }, { immediate: true })
+  watch(shown, v => { if (!v) return; void refreshRoster(); void refreshReplace?.(); read() }, { immediate: true })
   watch(unread, () => { if (document.hasFocus()) read() })
   window.addEventListener('focus', read)
   return { chat, log, gos, pane: Object.freeze({ ...narrowChatPaneProps({ isPhone }), active: false, screen }) }

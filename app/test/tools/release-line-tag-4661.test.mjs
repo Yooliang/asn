@@ -116,6 +116,41 @@ test('#4661 打標籤：發版線乾淨就把三個標籤打在版本提交上�
   })
 })
 
+test('#4661 打標籤：已經有的標籤指到別的提交，不補打剩下的，三個標籤不准指到不同內容', () => {
+  setup({ packs: 8 }, ({ git, gh, merges }) => {
+    git(['push', '--quiet', 'origin', `${merges[0]}:refs/tags/android-v0.3.30`])
+    const r = run(git, gh)
+    assert.equal(r.status, 'waiting', r.text)
+    assert.match(r.text, new RegExp(`android-v0\\.3\\.30 在 ${merges[0].slice(0, 8)}.*不是同一個`))
+    assert.deepEqual(remoteTagList(git).filter(t => /0\.3\.30/.test(t)), ['android-v0.3.30'])
+    assert.ok(!gh.calls.some(a => a[1] === 'close'))
+  })
+})
+
+test('#4661 打標籤：三個標籤都在、其中一個指到別處，不算打齊：PR 不關，回報原因', () => {
+  setup({ packs: 8 }, ({ git, gh, merges }) => {
+    git(['fetch', '--quiet', 'origin', 'release/0.3.30'])
+    const tip = git(['rev-parse', 'FETCH_HEAD']).trim()
+    git(['push', '--quiet', 'origin', `${tip}:refs/tags/v0.3.30`, `${tip}:refs/tags/linux-v0.3.30`, `${merges[0]}:refs/tags/android-v0.3.30`])
+    const r = run(git, gh)
+    assert.equal(r.status, 'waiting', r.text)
+    assert.match(r.text, /不是同一個/)
+    assert.ok(!gh.calls.some(a => a[1] === 'close'))
+  })
+})
+
+test('#4661 打標籤：上一輪只推了一個標籤（指到同一個提交）時，這輪補打剩下兩個，三個指到同一個提交', () => {
+  setup({ packs: 8 }, ({ git, gh }) => {
+    git(['fetch', '--quiet', 'origin', 'release/0.3.30'])
+    const tip = git(['rev-parse', 'FETCH_HEAD']).trim()
+    git(['push', '--quiet', 'origin', `${tip}:refs/tags/v0.3.30`])
+    const r = run(git, gh)
+    assert.equal(r.status, 'tagged', r.text)
+    assert.deepEqual(r.tagged.sort(), ['android-v0.3.30', 'linux-v0.3.30'])
+    for (const t of ['v0.3.30', 'android-v0.3.30', 'linux-v0.3.30']) assert.equal(git(['ls-remote', 'origin', `refs/tags/${t}`]).split('\t')[0], tip, t)
+  })
+})
+
 test('#4661 打標籤：Update branch 把主線併進發版線，不准打；沒有任何標籤被推', () => {
   setup({ packs: 8 }, ({ git, gh }) => {
     git(['checkout', '--quiet', '-B', 'adv', 'origin/main'])
