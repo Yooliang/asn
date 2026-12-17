@@ -262,9 +262,9 @@ class AsnBridge(private val activity: MainActivity) {
       ExportedItem.failureJson(ExportedItem.FAILED, ExportedItem.safeDetail(e))
     }
   }
-  @JavascriptInterface fun shareFile(name: String, mime: String, base64: String): String {
+  @JavascriptInterface fun shareFile(fileName: String, mime: String, base64: String): String {
     val send = try {
-      val file = ShareName.stage(activity.cacheDir, name, Base64.decode(base64, Base64.DEFAULT))
+      val file = ShareName.stage(activity.cacheDir, fileName, Base64.decode(base64, Base64.DEFAULT))
       val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
       Intent(Intent.ACTION_SEND).setType(mime.ifBlank { "application/octet-stream" }).putExtra(Intent.EXTRA_STREAM, uri)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newRawUri(null, uri) }
