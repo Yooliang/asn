@@ -356,3 +356,43 @@ test('發版閘接線：三支發版流程的 guard 都有 GH_TOKEN、actions: r
     assert.ok(guardWiringProblems(raw.replace(from, to), f).some(p => re.test(p)), `${f}：拿掉 ${from.trim()} 沒有變紅`)
   }
 })
+
+const TAGGED = 'b'.repeat(40)
+const lineGate = (byCommit, { commit = TAGGED, gh } = {}) => checkTag({
+  tag: `v${V}`, files: good(),
+  git: { isAncestorOfMain: () => true, parentOfTag: () => PARENT, commitOfTag: () => { if (commit instanceof Error) throw commit; return commit }, lineOf: () => ({ problems: [], start: PARENT }) },
+  gh: gh ?? (args => JSON.stringify(byCommit[args[args.indexOf('--commit') + 1]] ?? [])),
+})
+const lineRuns = (...over) => runsOf(mk('ASN Linux 建置'), ...over)
+
+test('發版線標籤：標籤指到的提交自己的檢查（Node、後端、Linux 建置）全綠才放行，查詢不限推送事件', () => {
+  const ok = { [PARENT]: lineRuns(), [TAGGED]: lineRuns() }
+  assert.deepEqual(lineGate(ok), { ok: true, version: V, problems: [] })
+  const asked2 = []
+  lineGate(ok, { gh: a => { asked2.push(a); return JSON.stringify(lineRuns()) } })
+  assert.deepEqual(asked2.at(-1), ['run', 'list', '--repo', 'Yooliang/asn', '--commit', TAGGED, '--limit', '100', '--json', 'databaseId,workflowName,status,conclusion,createdAt,attempt'])
+})
+
+test('發版線標籤：標籤提交上的檢查紅了、還在跑、沒跑過，都不放行，講明是哪一支', () => {
+  const withTagged = tagged => ({ [PARENT]: lineRuns(), [TAGGED]: tagged })
+  fails(lineGate(withTagged(runsOf({ ...mk('ASN Node 測試', 'completed', 'failure'), replace: true }, mk('ASN Linux 建置')))), /發版線提交的檢查「ASN Node 測試」失敗了/)
+  fails(lineGate(withTagged(lineRuns({ ...mk('ASN 後端測試', 'in_progress', null), replace: true }))), /發版線提交的檢查「ASN 後端測試」還在跑/)
+  fails(lineGate(withTagged(runsOf())), /發版線提交的檢查「ASN Linux 建置」在標籤指到的提交上沒有跑過/)
+  fails(lineGate(withTagged([])), /沒有跑過/)
+})
+
+test('發版線標籤：人改過更新說明後的新提交要看新提交的檢查，不沿用舊提交的綠', () => {
+  const NEW = 'c'.repeat(40)
+  const checks = { [PARENT]: lineRuns(), [TAGGED]: lineRuns(), [NEW]: runsOf(mk('ASN Linux 建置', 'queued', null)) }
+  assert.deepEqual(lineGate(checks).problems, [])
+  fails(lineGate(checks, { commit: NEW }), /ASN Linux 建置」還在跑/)
+})
+
+test('發版線標籤：查不到標籤提交或查詢失敗，擋下而不是放行；一般主線標籤不多查一次', () => {
+  const ok = { [PARENT]: lineRuns(), [TAGGED]: lineRuns() }
+  fails(lineGate(ok, { commit: new Error('no tag') }), /找不到標籤指到的提交/)
+  fails(lineGate(ok, { gh: a => { if (a.includes(TAGGED)) throw new Error('boom'); return JSON.stringify(lineRuns()) } }), /查不到檢查結果/)
+  const calls = []
+  gate(runsOf(), { gh: a => { calls.push(a); return JSON.stringify(runsOf()) } })
+  assert.equal(calls.length, 1)
+})
