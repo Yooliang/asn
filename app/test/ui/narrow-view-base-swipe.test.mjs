@@ -5,6 +5,7 @@ import { AsnCore, NARROW_VIEW_BASE, VIEW_BASE } from '../../ui/lib/core/core.mjs
 import { startFakeRelay, U, fid } from '../fake-relay.mjs'
 import { httpTransport, memStore } from '../helpers.mjs'
 import { mountComponent } from '../helpers/render.mjs'
+import { lastIncomingAt, readKey, unreadAfter } from '../../ui/lib/chat/read-sync.mjs'
 
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 globalThis.Vue = probe.Vue
@@ -100,4 +101,20 @@ test('點引用：原訊息還在被收起來的舊訊息裡，先補出來再�
   assert.equal(asked, 2, '第一批裡沒有目標（目標在更早的 10 則），再補一批就停')
   assert.ok(m.findAll('.msgs .msg').some(e => e.querySelector('.m-body')?.textContent.trim() === '要找的原話' && e.classList.contains('flash')), '補到之後那一則亮起來')
   assert.equal(m.findAll('.msgs .msg').length, 62)
+})
+
+test('未讀比窄版範圍多：標已讀與未讀數都看整批記錄，不只看畫出來的 40 則', async () => {
+  await withCore(backend(Array.from({ length: 100 }, (_, i) => row(i))), async core => {
+    await core.syncHistory(FID, { force: true })
+    core.setViewBase(NARROW_VIEW_BASE)
+    const f = core.friends.get(FID)
+    const full = core.logOf(FID)
+    assert.equal(core.paneViewOf(FID).length, 40)
+    const hiddenMark = full[10].t
+    assert.ok(unreadAfter(full, hiddenMark) > unreadAfter(core.paneViewOf(FID), hiddenMark), '起點在沒畫出來的那段，未讀數要算整批')
+    f.unread = 60
+    core.markRead(FID)
+    assert.equal(f.unread, 0)
+    assert.equal(core.readMarks[readKey(f)], lastIncomingAt(full), '已讀位置推到整批最後一則收到的信')
+  })
 })
