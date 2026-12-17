@@ -54,6 +54,21 @@ test('#4801 連兩份新回報都說失效：結束確認中，寫仍未授權',
   assert.ok(!box.ticking)
 })
 
+test('#4801 逾時或失敗以後那台才回報正常：提示不再標上，也從狀態裡清掉', async () => {
+  for (const ending of ['timeout', 'failed']) {
+    const { p, box, phase, see } = rig(FAILED)
+    p.start('W', 'a@x.test')
+    if (ending === 'timeout') { box.clock += AUTH_PENDING_MS; await see(FAILED) } else { await see(rep('t1', acc('a@x.test', true))); await see(rep('t2', acc('a@x.test', true))) }
+    assert.equal(phase(), ending)
+    const later = rep('t9', acc('a@x.test', false), acc('b@x.test', false))
+    assert.equal(p.mark({ W: later }).W.authState, undefined, `${ending}：新回報正常，不能還標著`)
+    box.report = later
+    p.settle()
+    assert.equal(phase(), 'ok', `${ending}：狀態清掉`)
+    assert.equal(p.mark({ W: FAILED }).W.authState, undefined)
+  }
+})
+
 test('#4801 回報一直沒到：三分鐘後改回實際狀態並說可以再試', async () => {
   const { p, box, phase, see } = rig(FAILED)
   p.start('W', 'a@x.test')
@@ -109,7 +124,8 @@ test('#4801 授權分頁：同一份狀態，確認中不掛失效標籤、鈕�
 test('#4801 接線：兩條授權流程成功才進確認中，設備樹讀的是標過的回報', () => {
   const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
   assert.match(read('pages/list/list.js'), /if \(!healthy\) authPending\.start\(node, account\)/)
-  assert.match(read('pages/list/use-devices-voice.mjs'), /if \(!ok\) return;[^\n]*authPending\.start\(node\)/)
+  assert.match(read('pages/list/use-devices-voice.mjs'), /if \(!ok\) return;[^\n]*authPending\.start\(node\); reloginFlow\.close\(\)/)
+  assert.match(read('pages/list/use-devices-voice.mjs'), /watch\(\(\) => accounts\.state\.reports, \(\) => authPending\.settle\(\), \{ deep: true \}\)/)
   assert.match(read('pages/list/use-devices-voice.mjs'), /reports: authPending\.mark\(accounts\.state\.reports\)/)
   assert.match(read('lib/device/device-tree.mjs'), /authState: a\.auth_state/)
 })

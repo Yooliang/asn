@@ -22,16 +22,21 @@ export function createAuthPending({ read = () => undefined, reload = async () =>
     if (!waiting()) stop()
   }
 
+  const confirms = (e, report) => {
+    const wanted = [e.account, ...e.lost]
+    return claudeOf(report).some(a => healthy(a) && (wanted.includes(a.email) || !e.ok.includes(a.email)))
+  }
+
   function observe(node, report) {
     const e = state.byNode[node]
     if (!e || !report || report.error) return
+    if (e.phase !== 'pending') {
+      if (confirms(e, report)) end(node, 'ok')
+      return
+    }
     const at = report.reportedAt ?? ''
     if (!at || at === e.seenAt) return
-    const list = claudeOf(report)
-    const wanted = [e.account, ...e.lost]
-    const confirmed = list.some(a => healthy(a) && (wanted.includes(a.email) || !e.ok.includes(a.email)))
-    if (confirmed) return end(node, 'ok')
-    if (e.phase !== 'pending') return
+    if (confirms(e, report)) return end(node, 'ok')
     state.byNode[node] = { ...e, seenAt: at, bad: e.bad + 1 }
     if (e.bad + 1 >= 2) end(node, 'failed')
   }
@@ -59,7 +64,7 @@ export function createAuthPending({ read = () => undefined, reload = async () =>
   }
 
   function mark(reports) {
-    const marked = Object.entries(state.byNode).filter(([node]) => reports?.[node])
+    const marked = Object.entries(state.byNode).filter(([node, e]) => reports?.[node] && !confirms(e, reports[node]))
     if (!marked.length) return reports
     const out = { ...reports }
     for (const [node, e] of marked) {
@@ -70,5 +75,9 @@ export function createAuthPending({ read = () => undefined, reload = async () =>
     return out
   }
 
-  return { state, start, observe, tick, mark, stop }
+  function settle() {
+    for (const node of Object.keys(state.byNode)) observe(node, read(node))
+  }
+
+  return { state, start, observe, settle, tick, mark, stop }
 }

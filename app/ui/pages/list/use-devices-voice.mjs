@@ -320,7 +320,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const reloginFlow = createReloginFlow({
       invoke, reactive,
       checkLoggedIn: async () => { await accounts.refresh(); const cur = accounts.state.list.find(a => a.current === true); return !!cur && accounts.state.loginFailed !== true },
-      onDone: (ok, node) => { if (!ok) return; void accounts.refreshRoster(); if (node && node !== info.node) { authPending.start(node); void accounts.loadReports([node]) } },
+      onDone: (ok, node) => { if (!ok) return; void accounts.refreshRoster(); if (node && node !== info.node) { authPending.start(node); reloginFlow.close(); void accounts.loadReports([node]) } },
     })
     onBeforeUnmount(() => reloginFlow.stop())
     agentInstall.attach(core.hub)
@@ -413,6 +413,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const cloudMem = ref(loadCloudNodes())
     const authPending = createAuthPending({ reactive, read: node => accounts.state.reports[node], reload: node => accounts.loadReports([node]) })
     onBeforeUnmount(() => authPending.stop())
+    watch(() => accounts.state.reports, () => authPending.settle(), { deep: true })
     const deviceTree = computed(() => withDeviceBuddies(buildDeviceTree({
       cloudNodes: cloudMem.value,
       friends: friends.value, nodeNames: nodeNames.value, nodeFacts: nodeFacts.value, version: info.version ?? '', nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, selfNode: info.node, asn: asnMap.value, asnLast: asnLastMap.value, cloudOnline: cloudOnline.value, launchers: {
