@@ -22,7 +22,7 @@ const fnBody = (text, head) => {
 test('視窗程式啟動時就開背景迴圈（截圖模式除外），門鈴響立刻叫醒', () => {
   const setup = code('lib/setup.rs')
   assert.match(setup, /if handle\.state::<App>\(\)\.shot\.is_none\(\) \{\s*start_acct_incoming\(/)
-  assert.match(setup, /emit\("relay-bell"[^\n]*\n(\s*#\[cfg\(desktop\)\]\n)?\s*acct_remote::INCOMING_WAKE\.notify_one\(\);/)
+  assert.match(setup, /BellAction::WakeAcctSwitch => \{\s*acct_remote::INCOMING_WAKE\.notify_one\(\);/, '切換帳號只被沒帶種類與未知的門鈴叫醒，mail／roster 不叫（#4927）')
 })
 
 test('迴圈：取指令、通知畫面、沒人讀就放棄；60 秒一次、等畫面 30 秒', () => {

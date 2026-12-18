@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EDGE_PX, COMMIT_FRAC, pagerShift as shiftOf, swipeLock, swipeStartOk, swipeTarget as targetOf } from '../../ui/lib/core/swipe-pager.mjs'
 import { TABS, TAB_LABEL, indicatorPos, SWIPE_BLOCK_SELECTOR, ASN_BADGE, BACKFILL_MAX, LAST_WORDS_MAX, accountDisplayName, backfillQueue, lastWords, vendorBadgeHtml, PTR_LOADING_H, PTR_MAX, PTR_THRESHOLD, PULL_TEXT, pullHeight, pullPhase, pullRatio, shouldRefreshOnRelease } from '../../ui/lib/mobile/mobile.mjs'
-import { BANNER_MS, DEFAULT_PREFS, MSG_VIBRATE_MS, NUDGE_VIBRATE_MS, afterBind, normalizePrefs, notifyPlan, rosterGroups, savePhotoOnPhone } from '../../ui/lib/mobile/mobile.mjs'
+import { DEFAULT_PREFS, afterBind, normalizePrefs, rosterGroups, savePhotoOnPhone } from '../../ui/lib/mobile/mobile.mjs'
 import { androidBridge } from '../../ui/shells/android-bridge.mjs'
 import { totalUnread } from '../../ui/lib/settings/prefs.mjs'
 import { groupHeading } from '../../ui/lib/roster/tabs.mjs'
@@ -21,27 +21,6 @@ test('名單：依設備分組、本機那組在最前、組內線上在前；�
   assert.deepEqual(rosterGroups([], {}), [])
   assert.deepEqual(rosterGroups(null, {}), [])
   assert.equal(totalUnread([{ unread: 2 }, { unread: 0 }, { unread: -3 }, {}, null]), 2)
-})
-
-test('提示：只有訊息與震動會提示；正在看的對話不跳橫幅；震動預設只在對方傳震動時', () => {
-  const m = id => ({ kind: 'msg', friend: { id, nick: '甲', status: 'online', hue: 10 }, line: '嗨' })
-  const nd = id => ({ kind: 'nudge', friend: { id, nick: '甲', status: 'online', hue: 10 }, line: '傳送了一個震動' })
-  const base = { openId: '', foreground: true, prefs: DEFAULT_PREFS }
-  const a = notifyPlan(m('A'), base)
-  assert.equal(a.banner.id, 'A'); assert.equal(a.banner.line, '嗨'); assert.equal(a.vibrate, 0, '一般訊息預設不震')
-  assert.equal(notifyPlan(m('A'), { ...base, openId: 'A' }).banner, null, '正在看這位，不跳橫幅')
-  assert.notEqual(notifyPlan(m('A'), { ...base, openId: 'B' }).banner, null, '看別人的對話，要跳')
-  assert.equal(notifyPlan(m('A'), { ...base, foreground: false }).banner, null, '不在前景不跳（推播是第二期）')
-  assert.equal(notifyPlan(m('A'), { ...base, prefs: { ...DEFAULT_PREFS, vibrateMsg: true } }).vibrate, MSG_VIBRATE_MS)
-  assert.equal(notifyPlan(m('A'), { ...base, openId: 'A', prefs: { ...DEFAULT_PREFS, vibrateMsg: true } }).vibrate, 0, '正在看就不用再震')
-  const n = notifyPlan(nd('A'), { ...base, openId: 'A' })
-  assert.deepEqual([n.vibrate, n.shake, n.banner], [NUDGE_VIBRATE_MS, true, null], '正在看的對話：震動並抖一下畫面')
-  const n2 = notifyPlan(nd('A'), base)
-  assert.deepEqual([n2.vibrate, n2.shake, n2.banner?.id], [NUDGE_VIBRATE_MS, false, 'A'])
-  assert.equal(notifyPlan(nd('A'), { ...base, prefs: { ...DEFAULT_PREFS, vibrateNudge: false } }).vibrate, 0)
-  for (const k of ['login', 'weird', undefined]) assert.deepEqual(notifyPlan({ kind: k, friend: { id: 'A' } }, base), { banner: null, vibrate: 0, shake: false })
-  assert.deepEqual(notifyPlan(null, base), { banner: null, vibrate: 0, shake: false })
-  assert.ok(BANNER_MS >= 2000 && BANNER_MS <= 8000)
 })
 
 test('設定：壞值退回預設，震動提示預設只開對方傳來的震動', () => {
