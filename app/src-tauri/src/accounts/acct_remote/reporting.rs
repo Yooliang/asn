@@ -122,10 +122,9 @@ pub async fn remote_list(relay: &Relay, node: &str, token: Result<String, crate:
     if !valid_node(node) {
         return Err("設備代號不對".into());
     }
-    relay.api_signed("acct_list", Some(json!({ "node": node })), Some(&token)).await
+    relay.signed_required("acct_list", Some(json!({ "node": node })), Some(&token), "請先登入").await
 }
 
-/// 與 `remote_list` 同一條規則：沒登入或登入過期就回白話、不打後台
 pub async fn remote_request(relay: &Relay, node: &str, email: &str, vendor: &str, token: Result<String, crate::auth_notice::SigningFail>) -> Result<Value, String> {
     let token = require_token(token)?;
     if !valid_node(node) {
@@ -135,7 +134,7 @@ pub async fn remote_request(relay: &Relay, node: &str, email: &str, vendor: &str
         return Err("目前只支援切換 Claude、Grok 帳號".into());
     }
     let email = claude_accounts::normalize_email(email).ok_or("email 格式不對")?;
-    relay.api_signed("acct_switch", Some(json!({ "node": node, "vendor": vendor, "email": email })), Some(&token)).await
+    relay.signed_required("acct_switch", Some(json!({ "node": node, "vendor": vendor, "email": email })), Some(&token), "請先登入").await
 }
 
 pub async fn remote_status(relay: &Relay, ids: Vec<String>) -> Result<Value, String> {

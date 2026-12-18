@@ -44,3 +44,11 @@ export function scheduleRosterBellFlush(deps: RosterBellScheduleDeps, node: stri
   deps.background(flushRosterBellLater(deps, node, due).catch((e) => console.error("roster bell flush error", node, String(e))));
   return true;
 }
+
+export async function reportPresenceReady(rpc: RosterBellFlushDeps["rpc"], node: string, report: { status: string; presence_ready?: boolean }): Promise<void> {
+  if (report.presence_ready === undefined) return;
+  const ready = report.presence_ready && report.status !== "offline";
+  const { data, error } = await rpc("asn_relay_set_presence_ready", { p_node: node, p_ready: ready });
+  const refused = (data as { error?: unknown } | null)?.error;
+  if (error || refused) console.warn("set_presence_ready", node, error ?? refused);
+}
