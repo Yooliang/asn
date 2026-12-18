@@ -53,6 +53,16 @@ test('#4366 語音辨識下載：說明加取消加下載走共用確認框，�
   assert.ok(!/<asn-button|<button|role="alert"/.test(VOICE), '不自己畫按鈕，也不自己掛警示角色')
 })
 
+test('#4366 語音辨識下載中：現代與 line 皮膚疊在聊天內容上，進度那行要有自己的底色與框，不能只剩字壓在對話上', () => {
+  for (const [skin, path] of [['modern', '../../ui/themes/modern/modern.css'], ['line', '../../ui/themes/line/line.css']]) {
+    const css = read(path)
+    const rule = css.split('\n').find(l => l.includes(`[data-skin="${skin}"] .compose-main > .voice-install > .asn-status{`) && l.includes('background:'))
+    assert.ok(rule, `${skin}：進度那行要有底色`)
+    assert.match(rule, /border:1px solid/, `${skin}：進度那行要有框`)
+    assert.match(rule, /border-radius:/, `${skin}：進度那行要有圓角`)
+  }
+})
+
 test('#2105 登出、撤銷、結束是危險鈕；取消與一般動作不是', () => {
   for (const click of ['ask', 'logout(false)', 'logout(true)']) assert.match(find(LOGIN, click).attrs, /state="danger"/, `登出類：${click}`)
   for (const [src, click, nth] of [[LOGIN, 'cancel', 0], [LOGIN, 'cancel', 1]]) {

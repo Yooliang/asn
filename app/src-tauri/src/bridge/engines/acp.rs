@@ -8,11 +8,11 @@ use super::acp_admin::{holding, names_clash, Slot};
 use super::acp_client::{AcpClient, AcpOpts};
 use super::acp_config::{load_workers_config, WorkerCfg, WorkerKey};
 use super::acp_policy::{describe_acp_request, no_path_note, WorkerError};
-use super::acp_worker::{Denied, Driver, DriverArgs, Job, MakeDriver, Store, TurnResult, Worker, WorkerHandle, WorkerInit, SESSIONS_FILE};
+use super::acp_worker::{ContextRead, Denied, Driver, DriverArgs, Job, MakeDriver, Store, TurnResult, Worker, WorkerHandle, WorkerInit, SESSIONS_FILE};
 use super::rpc::RpcError;
 use super::{acp_clean_env, new_worker_id, BoxFut, Engine, EngineCtx, EngineEvent, KeylessList};
 use crate::bridge::mail::{head_reply, wants_reply};
-use crate::bridge::roster::Window;
+use crate::bridge::roster::{usage_pct, Window};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
@@ -119,9 +119,9 @@ impl Driver for AcpDriver {
     fn current_model(&self) -> Option<String> {
         self.sh.models.lock().unwrap().1.clone()
     }
-    fn context_usage(&self) -> Option<(u64, u64)> {
+    fn context_read(&self) -> ContextRead {
         let sid = self.session_id();
-        self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).and_then(|c| c.context_usage(&sid))
+        self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).map_or(ContextRead::Unheard, |c| c.context_read(&sid))
     }
     fn set_model(&self, model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async move {
@@ -480,13 +480,9 @@ impl AcpEngine {
 
     fn window_of(w: &Worker) -> Window {
         let cfg = w.cfg();
-        let (context_used, context_limit) = match w.context_usage() {
-            Some((used, size)) => (Some(used), Some(size)),
-            None => (None, None),
-        };
-        let context_pct = match (context_used, context_limit) {
-            (Some(used), Some(size)) if size > 0 => Some(((used.saturating_mul(100) / size).min(100)) as u8),
-            _ => None,
+        let (context_pct, context_used, context_limit) = match w.context_usage() {
+            Some((used, size)) => (usage_pct(used, size), Some(used), Some(size)),
+            None => (None, None, None),
         };
         Window {
             name: cfg.name.clone(),

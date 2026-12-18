@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { RELEASE_LINE_ENABLED, acceptedRefsOfTag, lineRefOfTag, tagOnAcceptedRef } from '../../../release/release_line.mjs'
+import { acceptedRefsOfTag, lineRefOfTag, tagOnAcceptedRef } from '../../../release/release_line.mjs'
 
 const repoRoot = new URL('../../../', import.meta.url)
 const read = rel => fs.readFileSync(new URL(rel, repoRoot), 'utf8')
@@ -14,19 +14,19 @@ test('#3564 標籤版號對到發布線：三種前綴都取同一個版號，�
   assert.equal(lineRefOfTag('linux-v0.3.22'), 'origin/release/0.3.22')
   assert.equal(lineRefOfTag('android-v0.3.22'), 'origin/release/0.3.22')
   for (const bad of ['', null, undefined, 'v0.3', 'v0.3.22.1', 'v0.3.22-rc1', 'x-v0.3.22', 'release/0.3.22', 'release/0.3.22', 'v0.3.22/../main', 'V0.3.22']) assert.equal(lineRefOfTag(bad), null, String(bad))
-  assert.deepEqual(acceptedRefsOfTag('v0.3.22', true), ['origin/main', 'origin/release/0.3.22'])
-  assert.deepEqual(acceptedRefsOfTag('nope', true), ['origin/main'])
+  assert.deepEqual(acceptedRefsOfTag('v0.3.22'), ['origin/main', 'origin/release/0.3.22'])
+  assert.deepEqual(acceptedRefsOfTag('nope'), ['origin/main'])
 })
 
 test('#3564 標籤提交的接受判斷：主線或同版號發布線，丟錯與非 true 一律當不接受', () => {
   const seen = []
-  assert.equal(tagOnAcceptedRef('v0.3.22', r => (seen.push(r), r === 'origin/main'), true), true)
+  assert.equal(tagOnAcceptedRef('v0.3.22', r => (seen.push(r), r === 'origin/main')), true)
   assert.deepEqual(seen, ['origin/main'])
-  assert.equal(tagOnAcceptedRef('v0.3.22', r => r === 'origin/release/0.3.22', true), true)
-  assert.equal(tagOnAcceptedRef('v0.3.22', () => false, true), false)
-  assert.equal(tagOnAcceptedRef('v0.3.22', () => 'yes', true), false)
-  assert.equal(tagOnAcceptedRef('v0.3.22', () => { throw new Error('x') }, true), false)
-  assert.equal(tagOnAcceptedRef('bad', r => r === 'origin/release/0.3.22', true), false)
+  assert.equal(tagOnAcceptedRef('v0.3.22', r => r === 'origin/release/0.3.22'), true)
+  assert.equal(tagOnAcceptedRef('v0.3.22', () => false), false)
+  assert.equal(tagOnAcceptedRef('v0.3.22', () => 'yes'), false)
+  assert.equal(tagOnAcceptedRef('v0.3.22', () => { throw new Error('x') }), false)
+  assert.equal(tagOnAcceptedRef('bad', r => r === 'origin/release/0.3.22'), false)
 })
 
 const git = (cwd, ...args) => {
@@ -52,12 +52,11 @@ test('#3564 真的 git：發布線上的提交接受、別的版號的線與野�
     git(dir, 'checkout', '-q', 'main')
     const mainTip = git(dir, 'rev-parse', 'HEAD')
     const anc = sha => ref => spawnSync('git', ['merge-base', '--is-ancestor', sha, ref], { cwd: dir }).status === 0
-    assert.equal(tagOnAcceptedRef('v0.3.22', anc(mainTip), true), true)
-    assert.equal(tagOnAcceptedRef('v0.3.22', anc(onLine), true), true)
-    assert.equal(tagOnAcceptedRef('linux-v0.3.22', anc(onLine), true), true)
-    assert.equal(tagOnAcceptedRef('v0.3.23', anc(onLine), true), false)
-    assert.equal(tagOnAcceptedRef('v0.3.22', anc(stray), true), false)
-    assert.equal(tagOnAcceptedRef('v0.3.22', anc(onLine)), RELEASE_LINE_ENABLED)
+    assert.equal(tagOnAcceptedRef('v0.3.22', anc(mainTip)), true)
+    assert.equal(tagOnAcceptedRef('v0.3.22', anc(onLine)), true)
+    assert.equal(tagOnAcceptedRef('linux-v0.3.22', anc(onLine)), true)
+    assert.equal(tagOnAcceptedRef('v0.3.23', anc(onLine)), false)
+    assert.equal(tagOnAcceptedRef('v0.3.22', anc(stray)), false)
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
 
@@ -69,12 +68,13 @@ test('#3564 四處標籤檢查都走同一個函式，不再各寫只認 origin/
   }
 })
 
-test('#3564 #4661 發布線的認得已打開：標籤可以在主線或同版號的發布線上，別版的線不收', () => {
-  assert.equal(RELEASE_LINE_ENABLED, true)
+test('#3564 #4661 #5097 發布線一律認得，沒有總開關：標籤可以在主線或同版號的發布線上，別版的線不收', () => {
   assert.deepEqual(acceptedRefsOfTag('v0.3.22'), ['origin/main', 'origin/release/0.3.22'])
+  assert.deepEqual(acceptedRefsOfTag('v0.3.22', false), ['origin/main', 'origin/release/0.3.22'])
   assert.equal(tagOnAcceptedRef('v0.3.22', r => r === 'origin/release/0.3.22'), true)
+  assert.equal(tagOnAcceptedRef('v0.3.22', r => r === 'origin/release/0.3.22', false), true)
   assert.equal(tagOnAcceptedRef('v0.3.22', r => r === 'origin/release/0.3.23'), false)
-  assert.deepEqual(acceptedRefsOfTag('v0.3.22', false), ['origin/main'])
+  assert.doesNotMatch(read('release/release_line.mjs'), /RELEASE_LINE_ENABLED/)
 })
 
 test('#3564 #4661 標籤兩邊都不在時的訊息跟著接受名單走：主線與同版號的發布線都講', async () => {
@@ -86,30 +86,29 @@ test('#3564 #4661 標籤兩邊都不在時的訊息跟著接受名單走：主�
 test('#3564 這次以哪條線為準：開著且發布線含標籤提交才用它，其餘一律主線', async () => {
   const { baseRefOfTag } = await import('../../../release/release_line.mjs')
   const yes = () => true
-  assert.equal(baseRefOfTag('linux-v0.3.22', yes, true), 'origin/release/0.3.22')
-  assert.equal(baseRefOfTag('v0.3.22', yes, false), 'origin/main')
+  assert.equal(baseRefOfTag('linux-v0.3.22', yes), 'origin/release/0.3.22')
   assert.equal(baseRefOfTag('v0.3.22', yes), 'origin/release/0.3.22')
-  assert.equal(baseRefOfTag('v0.3.22', () => false, true), 'origin/main')
-  assert.equal(baseRefOfTag('v0.3.22', () => { throw new Error('boom') }, true), 'origin/main')
-  assert.equal(baseRefOfTag('nightly', yes, true), 'origin/main')
+  assert.equal(baseRefOfTag('v0.3.22', () => false), 'origin/main')
+  assert.equal(baseRefOfTag('v0.3.22', () => { throw new Error('boom') }), 'origin/main')
+  assert.equal(baseRefOfTag('nightly', yes), 'origin/main')
 })
 
 test('#3564 兩條線都試：各條的結果分開記，發布線查不到（128）不會算到 origin/main 頭上', async () => {
   const { checkTagRefs, describeTried, notOnRefsMessage, gitAncestorProbe } = await import('../../../release/release_line.mjs')
-  const res = checkTagRefs('v0.3.22', ref => (ref === 'origin/main' ? { ok: false, detail: '結束碼 1，' } : { ok: false, detail: '結束碼 128，fatal: Not a valid object name origin/release/0.3.22' }), true)
+  const res = checkTagRefs('v0.3.22', ref => (ref === 'origin/main' ? { ok: false, detail: '結束碼 1，' } : { ok: false, detail: '結束碼 128，fatal: Not a valid object name origin/release/0.3.22' }))
   assert.equal(res.ok, false)
   assert.deepEqual(res.tried.map(t => t.ref), ['origin/main', 'origin/release/0.3.22'])
   assert.equal(res.tried[0].detail, '結束碼 1，')
   assert.match(res.tried[1].detail, /128.*Not a valid object name/)
   assert.match(describeTried(res.tried), /origin\/main：結束碼 1，；origin\/release\/0\.3\.22：結束碼 128/)
   assert.match(notOnRefsMessage('v0.3.22', res.tried), /不在接受的線上/)
-  const thrown = checkTagRefs('v0.3.22', ref => { if (ref === 'origin/main') return false; throw new Error('boom') }, true)
+  const thrown = checkTagRefs('v0.3.22', ref => { if (ref === 'origin/main') return false; throw new Error('boom') })
   assert.match(thrown.tried[1].detail, /出錯：boom/)
   assert.equal(thrown.tried[0].detail, '不是祖先')
-  const ok = checkTagRefs('v0.3.22', ref => ref === 'origin/release/0.3.22', true)
+  const ok = checkTagRefs('v0.3.22', ref => ref === 'origin/release/0.3.22')
   assert.equal(ok.ok, true)
-  const single = checkTagRefs('v0.3.22', () => false, false)
-  assert.equal(notOnRefsMessage('v0.3.22', single.tried), '標籤 v0.3.22 的 commit 不是 origin/main 的祖先（標籤只能打在 main）')
+  const single = checkTagRefs('nightly', () => false)
+  assert.equal(notOnRefsMessage('nightly', single.tried), '標籤 nightly 的 commit 不是 origin/main 的祖先（標籤只能打在 main）')
   const bad = gitAncestorProbe(() => { const e = new Error('x'); e.status = 128; throw e }, 'abc')('origin/release/0.3.22')
   assert.equal(bad.ok, false)
   assert.match(bad.detail, /128/)

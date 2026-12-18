@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { tmpDir } from '../helpers/tmp-dir.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const SCRIPT = fileURLToPath(new URL('build/wezterm/wezterm-apply-patches.sh', root))
@@ -27,7 +28,7 @@ const git = (cwd, ...a) => spawnSync('git', ['-c', 'core.autocrlf=false', ...a],
 const FILES = { linux: 'procinfo/src/linux.rs', macos: 'procinfo/src/macos.rs', windows: 'procinfo/src/windows.rs' }
 
 function makeRepo() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wz-src-'))
+  const dir = tmpDir('wz-src-')
   git(dir, 'init', '-q', '.')
   for (const f of Object.values(FILES)) {
     fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true })
@@ -47,7 +48,7 @@ function makePatch(repo, touched) {
 }
 function run({ touched, declared, listed = true, writePatch = true, extraPatch = false, noPatches = false, extraLines = [] }) {
   const repo = makeRepo()
-  const pdir = fs.mkdtempSync(path.join(os.tmpdir(), 'wz-patch-'))
+  const pdir = tmpDir('wz-patch-')
   const name = '0001-test.patch'
   const text = makePatch(repo, touched)
   if (writePatch && !noPatches) fs.writeFileSync(path.join(pdir, name), text)

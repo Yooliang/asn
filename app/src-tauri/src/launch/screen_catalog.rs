@@ -37,7 +37,7 @@ pub(crate) struct TerminalStep {
     pub timeout: &'static str,
 }
 
-pub(crate) const SCREEN_CATALOG: [ScreenEntry; 13] = [
+pub(crate) const SCREEN_CATALOG: [ScreenEntry; 14] = [
     ScreenEntry {
         kind: K::Permission,
         code: "permission",
@@ -58,6 +58,14 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 13] = [
             note: "卡在「是否信任這個資料夾」，打開終端選「{0}」",
             timeout: "「{name}」卡在 Claude 第一次問「是否信任這個資料夾」。請到 ASN 打開這個夥伴的終端，選「{0}」。",
         }),
+    },
+    ScreenEntry {
+        kind: K::ExternalImports,
+        code: "external_imports",
+        label: "等你回答：匯入資料夾外的檔",
+        notice: Some(("夥伴在等你回答", "「{name}」在問要不要允許匯入資料夾外的檔，請打開它的終端確認。")),
+        hint: Some("它在問要不要允許匯入資料夾外的檔：請自己看清楚是哪些檔，直接在下面的畫面回答。"),
+        terminal: None,
     },
     ScreenEntry {
         kind: K::BypassWarning,
@@ -207,10 +215,10 @@ mod tests {
 
     #[test]
     fn 每個畫面種類都在清單裡_代號不重複() {
-        let all = [K::Permission, K::TrustFolder, K::BypassWarning, K::Login, K::UsageLimit, K::UsageMenu, K::OtherAccount, K::PlanApproval, K::Question, K::QuestionView, K::Attention, K::HeldMessage, K::SwitchModel];
+        let all = [K::Permission, K::TrustFolder, K::ExternalImports, K::BypassWarning, K::Login, K::UsageLimit, K::UsageMenu, K::OtherAccount, K::PlanApproval, K::Question, K::QuestionView, K::Attention, K::HeldMessage, K::SwitchModel];
         for k in all {
             match k {
-                K::Permission | K::TrustFolder | K::BypassWarning | K::Login | K::UsageLimit | K::UsageMenu | K::OtherAccount | K::PlanApproval | K::Question | K::QuestionView | K::Attention | K::HeldMessage | K::SwitchModel => {}
+                K::Permission | K::TrustFolder | K::ExternalImports | K::BypassWarning | K::Login | K::UsageLimit | K::UsageMenu | K::OtherAccount | K::PlanApproval | K::Question | K::QuestionView | K::Attention | K::HeldMessage | K::SwitchModel => {}
             }
             assert_eq!(SCREEN_CATALOG.iter().filter(|e| e.kind == k).count(), 1, "{k:?} 要剛好一列");
         }

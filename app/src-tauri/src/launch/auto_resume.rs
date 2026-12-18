@@ -487,7 +487,7 @@ pub fn resumed_args(command: &str, profile_args: &[String], session: &str, perm:
     };
     let mut out = vec![flag.to_string(), session.to_string()];
     out.extend(super::resume_name::apply_to_args(&kept, &rn));
-    out.extend(perm_args_from_argv(perm));
+    super::remote_control::add_options(&mut out, perm_args_from_argv(perm));
     Ok((out, rn))
 }
 

@@ -29,7 +29,7 @@ test('#2105 前提：真的掃到 list.html，基準總數大於 0 且每個檔�
   assert.ok(scan.files.includes(LIST), '沒掃到 list.html')
   assert.ok(total(golden.files) > 0, '基準是空的')
   assert.ok(total(scan.byFile) > 0, '實際掃不到任何舊按鈕 class')
-  assert.ok(golden.files[LIST]?.['aero-btn'] > 0, '基準裡 list.html 的 aero-btn 要有')
+  assert.ok(golden.files[LIST]?.['gs-btn'] > 0, '基準裡 list.html 的 gs-btn 要有')
   assert.deepEqual(Object.keys(golden.files), Object.keys(golden.files).sort(), '基準要排序')
   for (const [f, counts] of Object.entries(golden.files)) {
     for (const [c, n] of Object.entries(counts)) assert.ok(BTN_CLASSES.includes(c) && Number.isInteger(n) && n > 0, `${f} 的 ${c} 記錄不合法`)

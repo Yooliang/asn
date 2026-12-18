@@ -101,15 +101,6 @@
    "test": "test/ui/ask-temp-row-3867.test.mjs"
   },
   {
-   "key": "contextmenu|ui/pages/list/list.html|@contextmenu=\"o.hold && $event.preventDefault()\"",
-   "kind": "contextmenu",
-   "file": "ui/pages/list/list.html",
-   "anchor": "@contextmenu=\"o.hold && $event.preventDefault()\"",
-   "status": "已有觸控替代",
-   "note": "長按確認（pointerdown 計時），contextmenu 只擋系統選單",
-   "test": "test/ui/perm-ask.test.mjs"
-  },
-  {
    "key": "contextmenu|ui/pages/list/list.html|v-bind=\"avPressOf()\"",
    "kind": "contextmenu",
    "file": "ui/pages/list/list.html",
@@ -1158,15 +1149,6 @@
    "kind": "title",
    "file": "ui/pages/list/list.html",
    "anchor": "<asn-dialog class=\"partner-dlg\" title=\"開新夥伴\">",
-   "status": "例外",
-   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
-   "test": "test/ui/dialog-shell.test.mjs"
-  },
-  {
-   "key": "title|ui/pages/list/list.html|<asn-dialog title=\"permissionDlgView.held ? permissionDlgView.title : `「${permissionDlg.na",
-   "kind": "title",
-   "file": "ui/pages/list/list.html",
-   "anchor": "<asn-dialog title=\"permissionDlgView.held ? permissionDlgView.title : `「${permissionDlg.na",
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"

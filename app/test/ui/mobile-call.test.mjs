@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { createMobileCall, canCallPartner, MOBILE_PHASE_TEXT, MIC_DENIED_TEXT, NO_RECOGNIZER_TEXT, BACKGROUND_TEXT, MAX_SILENT, MAX_ERRORS } from '../../ui/lib/mobile/mobile-call.mjs'
 import { CALL_MARKER, ECHO_GUARD_MS, REPLY_TIMEOUT_MS } from '../../ui/lib/call/call-session.mjs'
 import { CALL_POLL_MS, startCallPoll } from '../../ui/lib/call/call-poll.mjs'
-import { androidBridge } from '../../ui/lib/mobile/mobile.mjs'
+import { androidBridge } from '../../ui/shells/android-bridge.mjs'
 import { bindShellEvents } from '../../ui/lib/mobile/shell-events.mjs'
 import { createEventHub } from '../../ui/lib/core/event-hub.mjs'
 

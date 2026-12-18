@@ -1,4 +1,3 @@
-export const RELEASE_LINE_ENABLED = true
 export const LINE_PREFIX = 'release/'
 
 export const TAG_VERSION_RE = /^(?:android-|linux-)?v([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})$/
@@ -8,16 +7,16 @@ export const lineRefOfTag = tag => {
   return m ? `origin/${LINE_PREFIX}${m[1]}` : null
 }
 
-export const acceptedRefsOfTag = (tag, enabled = RELEASE_LINE_ENABLED) => {
-  const line = enabled ? lineRefOfTag(tag) : null
+export const acceptedRefsOfTag = tag => {
+  const line = lineRefOfTag(tag)
   return line ? ['origin/main', line] : ['origin/main']
 }
 
 const normalize = r => (r !== null && typeof r === 'object' ? { ok: r.ok === true, detail: r.detail } : { ok: r === true })
 
-export const checkTagRefs = (tag, probe, enabled = RELEASE_LINE_ENABLED) => {
+export const checkTagRefs = (tag, probe) => {
   const tried = []
-  for (const ref of acceptedRefsOfTag(tag, enabled)) {
+  for (const ref of acceptedRefsOfTag(tag)) {
     let r
     try { r = normalize(probe(ref)) } catch (e) { r = { ok: false, detail: `出錯：${String(e?.message ?? e).slice(0, 200)}` } }
     tried.push({ ref, ok: r.ok, detail: r.detail ?? '不是祖先' })
@@ -28,15 +27,15 @@ export const checkTagRefs = (tag, probe, enabled = RELEASE_LINE_ENABLED) => {
 
 export const LINE_FETCH_ARGS = ['fetch', 'origin', `+refs/heads/${LINE_PREFIX}*:refs/remotes/origin/${LINE_PREFIX}*`, '--quiet']
 
-export const baseRefOfTag = (tag, probe, enabled = RELEASE_LINE_ENABLED) => {
-  const line = enabled ? lineRefOfTag(tag) : null
+export const baseRefOfTag = (tag, probe) => {
+  const line = lineRefOfTag(tag)
   if (!line) return 'origin/main'
   try { return normalize(probe(line)).ok ? line : 'origin/main' } catch { return 'origin/main' }
 }
 
 export const describeTried = tried => tried.map(t => `${t.ref}：${t.detail}`).join('；')
 
-export const tagOnAcceptedRef = (tag, isAncestorOf, enabled = RELEASE_LINE_ENABLED) => checkTagRefs(tag, isAncestorOf, enabled).ok
+export const tagOnAcceptedRef = (tag, isAncestorOf) => checkTagRefs(tag, isAncestorOf).ok
 
 export const gitAncestorProbe = (git, sha) => ref => {
   try { git(['merge-base', '--is-ancestor', sha, ref]); return { ok: true } } catch (e) {

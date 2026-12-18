@@ -1,8 +1,7 @@
 use std::collections::{HashMap, HashSet};
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
-/// → (id → 名字, 名字 → id 們（舊→新）)；名字被改成空字串就視為沒有名字
 pub fn read_name_index(home: &Path) -> (HashMap<String, String>, HashMap<String, Vec<String>>) {
     read_name_index_checked(home).unwrap_or_default()
 }
@@ -92,27 +91,88 @@ pub fn read_context_usage(rollout: &Path, chunk: usize, max_bytes: u64) -> Optio
         let info = j.pointer("/payload/info")?;
         let used = info.pointer("/last_token_usage/total_tokens")?.as_u64()?;
         let limit = info.get("model_context_window")?.as_u64().filter(|n| *n > 0)?;
-        let pct = ((used as u128 * 100 + limit as u128 / 2) / limit as u128).min(100) as u8;
-        Some((pct, used, limit))
+        Some((crate::bridge::roster::usage_pct(used, limit)?, used, limit))
     })
 }
 
 pub const ROLLOUT_CHUNK: usize = 1 << 18;
 pub const ROLLOUT_MAX_BYTES: u64 = 8 << 20;
 
+fn usage_fields(t: &serde_json::Value) -> Option<(u64, u64, u64)> {
+    let input = t.get("input_tokens")?.as_u64()?;
+    let output = t.get("output_tokens")?.as_u64()?;
+    let cached = match t.get("cached_input_tokens") {
+        None | Some(serde_json::Value::Null) => 0,
+        Some(v) => v.as_u64()?,
+    }
+    .min(input);
+    Some((input, cached, output))
+}
+
+fn fork_parent_usage(rollout: &Path) -> Result<Option<(u64, u64, u64)>, String> {
+    let file = std::fs::File::open(rollout).map_err(|e| e.to_string())?;
+    let mut reader = BufReader::new(file);
+    let mut forked = false;
+    let mut first_line = true;
+    let mut buf: Vec<u8> = vec![];
+    loop {
+        buf.clear();
+        if reader.read_until(b'\n', &mut buf).map_err(|e| e.to_string())? == 0 {
+            return if forked { Err("分支對話找不到第一筆累積用量，算不出父對話累積".to_string()) } else { Ok(None) };
+        }
+        let line = String::from_utf8_lossy(&buf);
+        if line.trim().is_empty() {
+            continue;
+        }
+        let is_first = first_line;
+        first_line = false;
+        if line.contains("forked_from_id") || (is_first && line.contains("session_meta")) {
+            if let Ok(j) = serde_json::from_str::<serde_json::Value>(&line) {
+                if j.get("type").and_then(|v| v.as_str()) == Some("session_meta") {
+                    forked = [j.pointer("/payload/forked_from_id"), j.get("forked_from_id")].into_iter().flatten().any(|v| v.as_str().is_some_and(|s| !s.is_empty()));
+                    if !forked {
+                        return Ok(None);
+                    }
+                    continue;
+                }
+            }
+        }
+        if !line.contains("token_count") {
+            continue;
+        }
+        let Ok(j) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
+        if j.pointer("/payload/type").and_then(|v| v.as_str()) != Some("token_count") {
+            continue;
+        }
+        let Some(info) = j.pointer("/payload/info").filter(|v| !v.is_null()) else { continue };
+        if !forked {
+            if info.get("total_token_usage").and_then(usage_fields).is_some() {
+                return Ok(None);
+            }
+            continue;
+        }
+        let total = info.get("total_token_usage").and_then(usage_fields);
+        let last = info.get("last_token_usage").and_then(usage_fields);
+        let (Some(total), Some(last)) = (total, last) else {
+            return Err("分支對話第一筆累積用量缺本輪或累積數字，算不出父對話累積".to_string());
+        };
+        let parent = (total.0.checked_sub(last.0), total.1.checked_sub(last.1), total.2.checked_sub(last.2));
+        return match parent {
+            (Some(input), Some(cached), Some(output)) => Ok(Some((input, cached, output))),
+            _ => Err("分支對話第一筆累積用量比本輪少，算不出父對話累積".to_string()),
+        };
+    }
+}
+
 pub fn read_total_usage(rollout: &Path, chunk: usize, max_bytes: u64) -> Result<Option<(u64, u64, u64)>, String> {
     std::fs::metadata(rollout).map_err(|e| e.to_string())?;
-    Ok(scan_tail(rollout, chunk, max_bytes, "\"type\":\"token_count\"", |j| {
-        let t = j.pointer("/payload/info/total_token_usage")?;
-        let input = t.get("input_tokens")?.as_u64()?;
-        let output = t.get("output_tokens")?.as_u64()?;
-        let cached = match t.get("cached_input_tokens") {
-            None | Some(serde_json::Value::Null) => 0,
-            Some(v) => v.as_u64()?,
-        }
-        .min(input);
-        Some((input - cached, cached, output))
-    }))
+    let Some(latest) = scan_tail(rollout, chunk, max_bytes, "\"type\":\"token_count\"", |j| usage_fields(j.pointer("/payload/info/total_token_usage")?)) else {
+        return Ok(None);
+    };
+    let parent = fork_parent_usage(rollout)?.unwrap_or_default();
+    let input = latest.0.saturating_sub(parent.0);
+    let cached = latest.1.saturating_sub(parent.1).min(input);
+    Ok(Some((input - cached, cached, latest.2.saturating_sub(parent.2))))
 }
 
 fn scan_tail<T>(rollout: &Path, chunk: usize, max_bytes: u64, needle: &str, parse: impl Fn(&serde_json::Value) -> Option<T>) -> Option<T> {
@@ -295,5 +355,32 @@ mod tests {
         assert_eq!(read(&f), Ok(None));
         let missing = read(&d.path().join("none")).unwrap_err();
         assert!(missing.contains("No such file"), "檔打不開要帶原因：{missing}");
+    }
+
+    fn fork_line(last: (u64, u64, u64), total: (u64, u64, u64)) -> String {
+        format!("{{\"timestamp\":\"2026-12-18T05:57:55Z\",\"type\":\"event_msg\",\"payload\":{{\"type\":\"token_count\",\"info\":{{\"last_token_usage\":{{\"input_tokens\":{},\"cached_input_tokens\":{},\"output_tokens\":{},\"total_tokens\":{}}},\"total_token_usage\":{{\"input_tokens\":{},\"cached_input_tokens\":{},\"output_tokens\":{},\"total_tokens\":{}}},\"model_context_window\":258400}},\"rate_limits\":null}}}}\n", last.0, last.1, last.2, last.0 + last.2, total.0, total.1, total.2, total.0 + total.2)
+    }
+
+    #[test]
+    fn codex_累積用量_5084_分支扣掉父對話累積_不是分支不扣() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("r.jsonl");
+        let read = |f: &Path| read_total_usage(f, 4096, 64 << 20);
+        let fork_meta = "{\"timestamp\":\"2026-12-18T05:57:55Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"01a287ba\",\"forked_from_id\":\"01a287b9\"}}\n";
+        let first = fork_line((15991, 0, 5), (47884, 15929, 17));
+        std::fs::write(&f, format!("{fork_meta}{first}")).unwrap();
+        assert_eq!(read(&f), Ok(Some((15991, 0, 5))), "分支第一筆 total 帶父累積 31893／15929／12，只算分支自己這一輪");
+        std::fs::write(&f, format!("{fork_meta}{first}{}", fork_line((12116, 4071, 13), (60000, 20000, 30)))).unwrap();
+        assert_eq!(read(&f), Ok(Some((24036, 4071, 18))), "分支之後每一筆都扣同一份父累積：新送出 (60000−31893)−(20000−15929)、快取 20000−15929、輸出 30−12");
+        std::fs::write(&f, format!("{fork_meta}{{\"type\":\"event_msg\",\"payload\":{{\"type\":\"token_count\",\"info\":null}}}}\n{first}")).unwrap();
+        assert_eq!(read(&f), Ok(Some((15991, 0, 5))), "第一筆 token_count 沒數字，往後第一筆讀得到的才是分支第一輪");
+        let plain_meta = "{\"timestamp\":\"2026-12-18T05:57:55Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"01a287b9\",\"forked_from_id\":null}}\n";
+        std::fs::write(&f, format!("{plain_meta}{}{}", fork_line((15932, 0, 6), (15932, 0, 6)), fork_line((15961, 15929, 6), (31893, 15929, 12)))).unwrap();
+        assert_eq!(read(&f), Ok(Some((15964, 15929, 12))), "續接同一個檔往上累加、不是分支：全額照算，不扣");
+        std::fs::write(&f, fork_meta).unwrap();
+        assert_eq!(read(&f), Ok(None), "分支還沒送出第一句：沒有累積數字，不放 0");
+        std::fs::write(&f, format!("{fork_meta}{}", first.replace("\"last_token_usage\":{\"input_tokens\":15991,\"cached_input_tokens\":0,\"output_tokens\":5,\"total_tokens\":15996}", "\"last_token_usage\":null"))).unwrap();
+        let err = read(&f).unwrap_err();
+        assert!(err.contains("父對話"), "分支第一筆缺本輪數字、算不出父累積：要講明原因，不全額重複算：{err}");
     }
 }

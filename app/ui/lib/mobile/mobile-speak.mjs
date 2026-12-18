@@ -103,7 +103,7 @@ export function createMobileSpeaker({
   }
 }
 
-export function speakerFor({ isPhone, phoneRead, desktop, ...phone }) {
-  if (!isPhone) return desktop
+export function speakerFor({ shellVoice, phoneRead, desktop, ...phone }) {
+  if (!shellVoice) return desktop
   return phoneRead ? createMobileSpeaker({ native: phoneRead, ...phone }) : null
 }
