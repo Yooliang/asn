@@ -125,3 +125,15 @@ pub(super) fn cmd_line(argv: &[String]) -> Option<String> {
     let words: Vec<String> = argv[5..].iter().enumerate().map(|(i, a)| if i > 0 && bare(a) { a.clone() } else { quoted(a) }).collect();
     Some(format!("{} \"{}\"", SWITCHES.join(" "), words.join(" ")))
 }
+
+pub(super) fn behind_cmd_c_line(argv: &[String]) -> Option<String> {
+    if !super::script::is_cmd_switch(argv) || !argv[1].eq_ignore_ascii_case("/c") {
+        return None;
+    }
+    let program = argv.get(2)?;
+    if !is_batch(program) || argv[3..].iter().any(|a| OPERATORS.contains(&a.to_ascii_lowercase().as_str())) {
+        return None;
+    }
+    let full: Vec<String> = std::iter::once("cmd.exe".to_string()).chain(SWITCHES.map(String::from)).chain(argv[2..].iter().cloned()).collect();
+    cmd_line(&full)
+}

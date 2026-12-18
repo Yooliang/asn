@@ -189,3 +189,12 @@ fn _5036_powershell_實跑_認不出的批次檔參數原樣_換行變空格() {
     let want: Vec<String> = tricky().iter().map(|a| a.replace('\n', " ")).collect();
     assert_eq!(ran_through_wrapper(&argv, dir.path()), want);
 }
+
+#[test]
+fn _699_cmd_c_後面是批次檔時參數特殊字元逐個包好() {
+    let argv = strings(&["cmd.exe", "/c", r"C:\x\my cli.cmd", "", "a&b", "c|d", "%PATH%", "<e>^f", r"tail\"]);
+    assert_eq!(mux_cmdline(&argv), r#"/e:ON /v:OFF /d /c ""C:\x\my cli.cmd" "" "a&b" "c|d" "%%cd:~,%PATH%%cd:~,%" "<e>^f" "tail\\"""#);
+    assert_eq!(mux_cmdline(&strings(&["cmd.exe", "/c", r"C:\x\claude.cmd", "&&", "pause"])), r#"/c "C:\x\claude.cmd && pause""#);
+    assert_eq!(mux_cmdline(&strings(&["cmd.exe", "/k", r"C:\x\claude.cmd", "a&b"])), r#"/k "C:\x\claude.cmd a&b""#);
+    assert_eq!(mux_cmdline(&strings(&["cmd.exe", "/c", "echo", "a&b"])), r#"/c "echo a&b""#);
+}
