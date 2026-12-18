@@ -369,7 +369,7 @@ export default {
     { op: 'match', pat: /components: \{ \.\.\.UI_KIT,/, why: '#2105 第一個搬進來的畫面：設定頁「進行安裝」的確認走共用元件（取消在左），舊排版不留', from: 'ui-kit.test.mjs:243', lf: true },
     { op: 'notMatch', pat: /launch-install-btns/, why: '#2105 第一個搬進來的畫面：設定頁「進行安裝」的確認走共用元件（取消在左），舊排版不留', from: 'ui-kit.test.mjs:244', lf: true },
     { op: 'match', pat: /updateLayout = panelLayout/, why: '版面接線：電腦殼真的掛載，「更新」與版本記錄都畫成 split（is-split）', from: 'update-panel.test.mjs:205', lf: true },
-    { op: 'match', pat: /updateItems\(capsDesktop\)/, why: '版面接線：電腦殼真的掛載，「更新」與版本記錄都畫成 split（is-split）', from: 'update-panel.test.mjs:206', lf: true },
+    { op: 'match', pat: /caps\.storeUpdate \? PLAY_ITEMS : updateItems\(caps\)/, why: '更新清單看能力表：走商店更新才給 Play 項，其餘照能力表算（#5007）', from: 'settings-update-caps-5007.test.mjs', lf: true },
     { op: 'match', pat: /<asn-update-panel [^>]*:layout="updateLayout"/, why: '版面接線：電腦殼真的掛載，「更新」與版本記錄都畫成 split（is-split）', from: 'update-panel.test.mjs:207', lf: true },
     { op: 'match', pat: /<asn-release-log [^>]*:layout="updateLayout"/, why: '版面接線：電腦殼真的掛載，「更新」與版本記錄都畫成 split（is-split）', from: 'update-panel.test.mjs:208', lf: true },
     { op: 'match', pat: /<asn-update-panel [^>]*:auto-check="st\.autoCheck"[^>]*@toggle="on => act\('autoCheck', on\)" @check="act\('check-update'\)"/, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:122' },
