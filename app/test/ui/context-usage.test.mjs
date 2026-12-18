@@ -95,6 +95,7 @@ test('核心：視窗不在名單，用量不沿用舊值（離線留著的那�
 test('接線：電腦版與手機版名單都顯示用量小字；手機橫幅有「換班接手」按鈕並接到同一個換手流程', async () => {
   const { readFileSync } = await import('node:fs')
   const rd = f => readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
-  for (const f of ['pages/list/list.html']) assert.match(rd(f), /<span class="b-ctx" :class="\{ danger: contextLabel\(c\)\.danger \}" v-if="contextLabel\(c\)">\{\{ contextLabel\(c\)\.text \}\}<\/span>/, f)
+  assert.match(rd('pages/list/list.html'), /:ctx="contextLabel\(c\)"/)
+  assert.match(rd('parts/roster-row.mjs'), /<span class="b-ctx" :class="\{ danger: ctx\.danger \}" v-if="ctx">\{\{ ctx\.text \}\}<\/span>/)
   assert.match(rd('pages/list/list.js'), /contextLabel, avOf/, '電腦版要交給樣板')
 })

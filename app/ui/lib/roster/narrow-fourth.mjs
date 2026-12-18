@@ -204,5 +204,12 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
 
   const holds = () => !!st.fourth
 
-  return { open, resume, comeBack, forget, back, close, leave, pushLayer, onPop, check, noticeArrived, holds, useStepBack, held: () => held, busy, whenSettled, whenIdle, SLOT: FOURTH_SLOT }
+  function release() {
+    if (!st.viewing) return
+    held = 0
+    st.viewing = false
+    if (st.fourth) st.fourth = { ...st.fourth, leftAt: now() }
+  }
+
+  return { open, resume, comeBack, forget, back, close, leave, pushLayer, onPop, check, noticeArrived, holds, release, useStepBack, held: () => held, busy, whenSettled, whenIdle, SLOT: FOURTH_SLOT }
 }

@@ -1,7 +1,7 @@
 use super::*;
 
 fn prompt(text: &str) -> PromptText {
-    PromptText { text: text.to_string(), complete: true, only_too_long: false, bind: String::new(), countdown_allowed: true }
+    PromptText { text: text.to_string(), complete: true, bind: String::new(), countdown_allowed: true }
 }
 
 fn boxed(clock: &str, question: &str) -> Shape {

@@ -1,63 +1,7 @@
-//! 看畫面時的提示與代答：許可提示、手機選項、夥伴提醒清單與對外的查詢函式。
 use super::*;
 
-/// 權限詢問，給本機畫面確認用。`hash` 綁定顯示的文字：按下去時畫面變了就作廢
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct PermissionPrompt {
-    pub name: String,
-    pub text: String,
-    pub hash: String,
-    /// 看得到完整的提示才可以按「允許」（電腦版的框可以捲動，行數多不算不完整）
-    pub complete: bool,
-    /// "permission"（權限框）或 "held_message"（外來訊息確認框）
-    pub kind: &'static str,
-    /// 權限框的完整原始選項（外來訊息框是空的）
-    pub options: Vec<DeskOption>,
-    /// 危險判斷（沿用手機那一套，只有權限框會判斷）
-    pub risk: DeskRisk,
-    /// 按選項時帶回來的雜湊：綁文字、選項、完整與否
-    pub choice_hash: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct DeskOption {
-    pub n: u32,
-    pub label: String,
-    /// allow_once／allow_always／deny／other
-    pub kind: &'static str,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct DeskRisk {
-    pub codes: Vec<&'static str>,
-    pub uncertain: bool,
-}
-
-/// 電腦版確認框要顯示的：是否完整、完整選項、危險判斷、綁定雜湊
-pub(super) fn desk_view(screen: &super::claude_screen::ClaudeScreen, p: &super::claude_screen::PromptText, cwd: &str) -> (bool, Vec<DeskOption>, DeskRisk, String) {
-    use super::claude_screen::ClaudeScreenKind as K;
-    // 行數多但沒被收起來：框裡可以捲動看完，算完整（上限避免無限長）
-    let complete = p.complete || (p.only_too_long && p.text.lines().count() <= DESK_TEXT_MAX_LINES);
-    let options: Vec<DeskOption> = super::claude_screen::phone_options_full(screen)
-        .into_iter()
-        .map(|o| DeskOption { n: o.n, label: o.label, kind: super::claude_screen::option_kind_code(o.kind) })
-        .collect();
-    let risk = if screen.kind == K::Permission {
-        let mut r = super::perm_risk::assess(&p.text, screen.options.len(), Some(cwd).filter(|c| !c.is_empty()));
-        r.uncertain |= !complete;
-        DeskRisk { codes: r.codes, uncertain: r.uncertain }
-    } else {
-        DeskRisk { codes: Vec::new(), uncertain: false }
-    };
-    let opts: Vec<String> = options.iter().map(|o| format!("{}:{}:{}", o.n, o.kind, o.label)).collect();
-    let basis = format!("{}\u{0}{}\u{0}{complete}\u{0}{}", prompt_hash(p), opts.join("\u{1}"), risk.codes.join(","));
-    (complete, options, risk, crate::term_remote::hash_hex(&basis))
-}
-
-/// 傳到手機的全文上限，和後台相同（字元數）
 pub(super) const PHONE_TEXT_MAX: usize = 16_000;
 
-/// 傳到手機的權限框
 #[derive(Clone, Debug, PartialEq)]
 pub struct PhoneOffer {
     pub name: String,

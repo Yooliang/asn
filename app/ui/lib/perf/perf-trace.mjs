@@ -22,6 +22,7 @@ const browserEnv = () => ({
   raf: typeof requestAnimationFrame === 'function' ? requestAnimationFrame.bind(globalThis) : null,
   micro: f => queueMicrotask(f),
   info: line => console.info(line),
+  warn: line => console.warn(line),
   observer: typeof PerformanceObserver === 'function' ? PerformanceObserver : null,
   minuteMs: 60_000,
 })
@@ -32,10 +33,24 @@ export function createPerfTrace(given = {}) {
   const gates = new Map()
   let on = false
   let broken = false
+  let perfLog = null
+  let perfLogFailed = false
   let depth = 0
   let last = { start: -1, end: -1 }
 
-  const say = line => env.info(`${PERF_HEAD} ${line}`)
+  function toLogcat(text) {
+    if (typeof perfLog !== 'function' || perfLogFailed) return
+    try { perfLog(text) } catch (e) {
+      perfLogFailed = true
+      try { env.warn(`${PERF_HEAD} 寫進手機系統記錄失敗，之後只留在畫面記錄：${e?.message ?? e}`) } catch { perfLogFailed = true }
+    }
+  }
+
+  const say = line => {
+    const text = `${PERF_HEAD} ${line}`
+    env.info(text)
+    toLogcat(text)
+  }
 
   function guard(f) {
     try { return f() } catch (e) {
@@ -133,9 +148,10 @@ export function createPerfTrace(given = {}) {
     }
   }
 
-  function install(targets = {}) {
+  function install(targets = {}, { perfLog: sink } = {}) {
     if (on) return false
     on = true
+    perfLog = typeof sink === 'function' ? sink : null
     guard(() => {
       for (const [group, labels] of Object.entries(STEP_LABELS)) if (targets[group]) wrapMethods(targets[group], labels, group)
       say('已啟用（只記時間，不記內容；滑頁、開對話、長任務超過 50 毫秒會寫一行）')
