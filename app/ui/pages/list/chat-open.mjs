@@ -235,7 +235,13 @@ export async function openChat(id) {
   sync(); pushLog(id)
 }
 
-// 開窗中的暫時列（#3113）：點進去只看「開啟中」與終端入口，不讀信、不補往來
+export function enterShownChat(id) {
+  if (ui.mode !== 'merged' || ui.active !== id || isRoomChat(id) || !core.friends.get(id) || !logs[id]) return openChat(id)
+  core.markRead(id)
+  enterChatPane()
+  setTimeout(() => void core.syncHistory(id), 0)
+}
+
 async function openPendingChat(id) {
   const p = pendingRows.value.find(x => x.id === id); if (!p) return
   if (ui.mode === 'merged') {
