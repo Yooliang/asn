@@ -112,7 +112,7 @@ const autoFind = async ($: any, on: any, present: boolean) => {
   on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
   on('env.get', () => ({ value: 'C:\\Users\\u\\AppData\\Local' }) as never)
   on('fs.stat', (_: unknown, e: { path: string }) => {
-    if (present && e.path === DEFAULT_CLI) return { value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false } } as never
+    if (present && e.path.replace(/\\/g, '/').endsWith('AppData/Local/ASN/asn-cli.exe')) return { value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false } } as never
     throw new Error('ENOENT')
   })
   on('process.run', (_: unknown, e: { argv: string[] }) => {

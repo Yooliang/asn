@@ -7,7 +7,7 @@ import { isFixTitle } from '../ci/pr-checklist.mjs'
 import { addChangelogSection, parseChangelog } from '../app/ui/lib/update/changelog.mjs'
 import { compareVersions } from './auto_publish_core.mjs'
 import { isTestCiOrDoc, remoteTags } from './deploy_record.mjs'
-import { collectFacts, CUT_WINDOW, decideRelease, pickCutCommit, renderReport } from './release_gate.mjs'
+import { CUT_WINDOW, pickCutCommit } from './release_gate.mjs'
 import { COMMIT_PATHS, FILES, nextPatch, SKIPPED_NOTE, readVersions, taipeiDate, writeVersions } from './release-tag.mjs'
 import { checkText, LIMITS } from './site_record_check.mjs'
 import { capNotes, splitInternal } from './release_notes_tidy.mjs'
@@ -18,7 +18,6 @@ import { DEFAULT_REPO } from './tag_check.mjs'
 export const OPENED_MARKER = 'ASN_RELEASE_PR_OPENED'
 export const SECURITY_NOTE = '修正：安全性問題'
 export const branchOf = version => `release/${version}`
-export const titleOf = version => `release: ${version}`
 
 const SHIPPED = /^(?:app|plugins|shared|site_official\/public)\//
 const SECURITY = /安全|漏洞|security|CVE-\d/i
@@ -82,26 +81,28 @@ const code = text => `\`${String(text).replace(/`/g, '')}\``
 
 export function noteWarnings(notes) {
   const out = []
-  if (notes.length > LIMITS.itemsMax) out.push(`更新說明共 ${notes.length} 條，超過官網上限 ${LIMITS.itemsMax} 條，併之前要合併到上限以內`)
+  if (notes.length > LIMITS.itemsMax) out.push(`更新說明共 ${notes.length} 條，超過官網上限 ${LIMITS.itemsMax} 條，發版前要合併到上限以內`)
   for (const n of notes) {
-    if (checkText(n.line, LIMITS.itemLen) !== 'ok') out.push(`官網不收這一條，併之前要改寫（${refs(n.numbers)}）`)
+    if (checkText(n.line, LIMITS.itemLen) !== 'ok') out.push(`官網不收這一條，發版前要改寫（${refs(n.numbers)}）`)
   }
   return out
 }
 
-export function prBody({ version, previous, lastTag, sha, notes, skipped, missing, internal = [], line = false }) {
+export function prBody({ version, previous, lastTag, sha, notes, skipped, missing, internal = [] }) {
   const warnings = noteWarnings(notes)
   const section = (heading, rows) => rows.length ? ['', `### ${heading}`, ...rows] : []
   return [
     '## 說明',
-    `機器產生的版本 PR（參考 #3790）：版號 ${previous} → ${version}，範圍是${line ? '最近上架的 ' : ' '}${lastTag} 之後到${line ? '起點' : '主線'} ${sha}。`,
-    '更新說明是照各 PR 標題整理的，**要人看過、改過再併**。產生這張 PR 的程式不合併、不打標籤、不發版。',
-    ...(line ? ['', `起點：${sha}`, '這是發版線：標籤打在這條分支上，內容是上面這個起點加版號與更新說明；主線之後進來的包不在這個版本裡。這張 PR 是草稿，**不合併**，只是給人看更新說明與喊停的地方，發完由程式關掉。'] : []),
+    `機器產生的發版線 PR（參考 #3790、#4661）：版號 ${previous} → ${version}，範圍是最近上架的 ${lastTag} 之後到起點 ${sha}。`,
+    '更新說明是照各 PR 標題整理的，**要人看過**，要改就改在發版分支上。產生這張 PR 的程式不合併；三個標籤由自動發版那一輪檢查過才打。',
+    '',
+    `起點：${sha}`,
+    '這是發版線：標籤打在這條分支上，內容是上面這個起點加版號與更新說明；主線之後進來的包不在這個版本裡。這張 PR 是草稿，**不合併**，只是給人看更新說明與喊停的地方，發完由程式關掉。',
     ...section('更新說明每一條對到的 PR', notes.map(n => `- ${code(n.line)} ← ${refs(n.numbers)}`)),
     ...section('沒進更新說明的單號', skipped.length ? [`${refs(skipped)}（沒有動到會裝到使用者那邊的正式檔）`] : []),
     ...section('標題帶內部用語、沒進更新說明的單號', internal.map(n => `- ${code(n.line)} ← ${refs(n.numbers)}（要寫就請改成使用者看得懂的話）`)),
     ...section('合併包有列、但找不到合併紀錄的單號', missing.length ? [`${refs(missing)}（請人工確認要不要寫進更新說明）`] : []),
-    ...section('併之前要處理', warnings.map(w => `- ${w}`)),
+    ...section('發版前要處理', warnings.map(w => `- ${w}`)),
     '',
     '## 必填檢查',
     '- [x] **手機和電腦一起改了嗎？** 說明：只改版號與更新說明，沒有改任何畫面',
@@ -114,22 +115,9 @@ export function prBody({ version, previous, lastTag, sha, notes, skipped, missin
     '無',
     '',
     '## 回退方式',
-    '關掉這張 PR；已經併了就 git revert。',
+    `還沒打標籤就放棄這條線：node release/release_pr.mjs --abandon-line ${version}。`,
     '',
   ].join('\n')
-}
-
-function blockedBy({ git, gh, sha, lastTag }) {
-  const current = JSON.parse(git(['show', `${sha}:${FILES.packageJson}`])).version
-  const released = lastTag.slice(1)
-  if (compareVersions(current, released) !== 0) return { current, why: `主線版號 ${current} 和最新發版標籤 ${lastTag} 不一致（版本 PR 併了還沒打標籤）` }
-  const next = nextPatch(current)
-  const open = JSON.parse(gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', String(OPEN_PR_LIMIT), '--json', 'number,headRefName']))
-  if (openListFull(open)) return { current, why: OPEN_PR_FULL }
-  const waiting = open.filter(p => p.headRefName.startsWith('release/'))
-  if (waiting.length) return { current, why: `已經有開著的版本 PR（${refs(waiting.map(p => p.number))}）` }
-  if (git(['ls-remote', '--heads', 'origin', `refs/heads/${branchOf(next)}`]).trim()) return { current, why: `遠端已經有分支 ${branchOf(next)}` }
-  return { current, next, why: null }
 }
 
 export { SKIPPED_NOTE }
@@ -150,21 +138,20 @@ function withSkippedSections(text, { published, version, date }) {
     .reduce((acc, v) => addChangelogSection(acc, { version: v, date, notes: SKIPPED_NOTE(version) }), text)
 }
 
-export function writeRelease(tree, { version, date, lines, base = null, published = null }) {
+export function writeRelease(tree, { version, date, lines, base, published = null }) {
   const at = rel => path.join(tree, rel)
   const read = () => Object.fromEntries(Object.entries(FILES).map(([key, rel]) => [key, fs.readFileSync(at(rel), 'utf8')]))
-  if (base === null) execFileSync(process.execPath, [path.join(tree, 'release', 'bump.mjs'), 'patch'], { cwd: tree, stdio: ['ignore', 'pipe', 'pipe'] })
   const texts = read()
   const versioned = writeVersions(texts, version)
-  for (const key of base === null ? ['cargoLock'] : Object.keys(FILES).filter(k => k !== 'changelog')) fs.writeFileSync(at(FILES[key]), versioned[key])
-  fs.writeFileSync(at(FILES.changelog), addChangelogSection(withSkippedSections(base ?? texts.changelog, { published, version, date }), { version, date, notes: lines.join('\n') }))
+  for (const key of Object.keys(FILES).filter(k => k !== 'changelog')) fs.writeFileSync(at(FILES[key]), versioned[key])
+  fs.writeFileSync(at(FILES.changelog), addChangelogSection(withSkippedSections(base, { published, version, date }), { version, date, notes: lines.join('\n') }))
   const wrong = Object.entries(readVersions(read())).filter(([, v]) => v !== version)
   if (wrong.length) throw new Error(`改完版號不一致：${wrong.map(([key, v]) => `${FILES[key]}＝${v}`).join('、')}`)
 }
 
 function afterCreateFailed({ git, gh, branch, log, error }) {
   const keep = why => {
-    log(`${why}，遠端分支 ${branch} 留著；沒有對應的版本 PR 就要人工刪掉，否則之後不會再開`)
+    log(`${why}，遠端分支 ${branch} 留著；沒有對應的發版線 PR 就要人工刪掉，否則之後不會再開`)
     throw error
   }
   let found
@@ -183,19 +170,19 @@ function afterCreateFailed({ git, gh, branch, log, error }) {
   throw error
 }
 
-function openPr({ git, gh, workDir, sha, version, date, lines, body, log, base = null, published = null, draft = false }) {
+function openPr({ git, gh, workDir, sha, version, date, lines, body, log, base, published }) {
   const tree = path.join(workDir, 'edit')
   const branch = branchOf(version)
   git(['worktree', 'add', '--quiet', '--detach', tree, sha])
   try {
     writeRelease(tree, { version, date, lines, base, published })
     git(['-C', tree, 'add', '--', ...COMMIT_PATHS])
-    git(['-C', tree, 'commit', '--quiet', '-m', draft ? lineTitleOf(version) : titleOf(version)])
+    git(['-C', tree, 'commit', '--quiet', '-m', lineTitleOf(version)])
     git(['-C', tree, 'push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`])
     const bodyFile = path.join(workDir, 'body.md')
     fs.writeFileSync(bodyFile, body)
     try {
-      return gh(['pr', 'create', '--repo', DEFAULT_REPO, '--base', 'main', '--head', branch, '--title', draft ? lineTitleOf(version) : titleOf(version), ...(draft ? ['--draft'] : []), '--body-file', bodyFile]).trim()
+      return gh(['pr', 'create', '--repo', DEFAULT_REPO, '--base', 'main', '--head', branch, '--title', lineTitleOf(version), '--draft', '--body-file', bodyFile]).trim()
     } catch (e) {
       return afterCreateFailed({ git, gh, branch, log, error: e })
     }
@@ -204,61 +191,19 @@ function openPr({ git, gh, workDir, sha, version, date, lines, body, log, base =
   }
 }
 
-export function createReleasePr({ git, gh, log, warn, dryRun = false, workDir = null, now = new Date() }) {
-  const facts = collectFacts({ git, gh, warn, now: now.getTime() })
-  const decision = decideRelease(facts)
-  if (!decision.release) {
-    log(renderReport(facts, decision))
-    stopWithoutTagTime(decision)
-    return null
-  }
-  const { sha, lastTag } = facts
-  const blocked = blockedBy({ git, gh, sha, lastTag })
-  if (blocked.why) {
-    log(`不開版本 PR：${blocked.why}`)
-    return null
-  }
-  const version = blocked.next
-  const { members, missing } = membersSince(git, remoteTags(git).get(lastTag), sha)
-  const { notes, skipped, internal } = composeNotes(members)
-  if (!notes.length) {
-    log(`不開版本 PR：${lastTag} 之後沒有可以寫進更新說明的改動`)
-    return null
-  }
-  const date = taipeiDate(now)
-  const lines = notes.map(n => n.line)
-  const body = prBody({ version, previous: blocked.current, lastTag, sha, notes, skipped, missing, internal })
-  if (dryRun) {
-    log(`版號：${blocked.current} → ${version}`)
-    log(`\n更新說明：\n## ${version}（${date}）\n${lines.map(l => `- ${l}`).join('\n')}`)
-    log(`\nPR 標題：${titleOf(version)}\nPR 內文：\n${body}`)
-    return null
-  }
-  const dir = workDir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'asn-release-pr-'))
-  try {
-    const url = openPr({ git, gh, workDir: dir, sha, version, date, lines, body, log })
-    const number = /\/pull\/(\d+)/.exec(url)?.[1] ?? ''
-    log(`版本 PR 已開：${url}`)
-    log(`${OPENED_MARKER} ${version} ${number}`)
-    return { version, number, url }
-  } finally {
-    if (!workDir) fs.rmSync(dir, { recursive: true, force: true })
-  }
-}
-
 const VERSION_AT = /^\d+\.\d+\.\d+$/
 const TAG_KINDS = ['v', 'android-v', 'linux-v']
 
 const ENABLED_LINE = /^export const RELEASE_LINE_ENABLED = true\s*$/m
 
-export function lineSwitchProblem(git, sha) {
+export function lineSwitchProblem(git, sha, where = '起點') {
   let text
   try {
     text = git(['show', `${sha}:release/release_line.mjs`])
   } catch (e) {
-    return `讀不到起點 ${sha.slice(0, 8)} 上的 release/release_line.mjs（${String(e?.stderr || e?.message || e).trim().slice(0, 100)}），不知道總開關有沒有打開`
+    return `讀不到${where} ${sha.slice(0, 8)} 上的 release/release_line.mjs（${String(e?.stderr || e?.message || e).trim().slice(0, 100)}），不知道總開關有沒有打開`
   }
-  return ENABLED_LINE.test(text) ? '' : `起點 ${sha.slice(0, 8)} 上發布線的總開關還沒打開，標籤檢查不會收發版線上的標籤`
+  return ENABLED_LINE.test(text) ? '' : `${where} ${sha.slice(0, 8)} 上發布線的總開關還沒打開，標籤檢查不會收發版線上的標籤`
 }
 
 export function latestVersion(git) {
@@ -276,7 +221,7 @@ function lineBlockedBy({ git, gh, released, publishedTag }) {
   const open = JSON.parse(gh(['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', String(OPEN_PR_LIMIT), '--json', 'number,headRefName,isCrossRepository']))
   if (openListFull(open)) return { why: OPEN_PR_FULL }
   const waiting = open.filter(p => p.headRefName.startsWith('release/') && p.isCrossRepository === false)
-  if (waiting.length) return { why: `已經有開著的版本 PR（${refs(waiting.map(p => p.number))}）` }
+  if (waiting.length) return { why: `已經有開著的發版線或合回 PR（${refs(waiting.map(p => p.number))}）` }
   if (git(['ls-remote', '--heads', 'origin', `refs/heads/${branchOf(next)}`]).trim()) return { why: `遠端已經有分支 ${branchOf(next)}` }
   return { next, why: null }
 }
@@ -295,7 +240,8 @@ export function createReleaseLine({ git, gh, log, warn, dryRun = false, workDir 
     return null
   }
   const { sha, lastTag } = pick
-  const switchProblem = lineSwitchProblem(git, sha)
+  const tip = git(['rev-parse', 'origin/main']).trim()
+  const switchProblem = lineSwitchProblem(git, tip, '主線最新提交') || lineSwitchProblem(git, sha)
   if (switchProblem) {
     log(`不開發版線：${switchProblem}`)
     return null
@@ -317,7 +263,7 @@ export function createReleaseLine({ git, gh, log, warn, dryRun = false, workDir 
   const date = taipeiDate(now)
   const lines = notes.map(n => n.line)
   const base = git(['show', `${baseCommit}:${FILES.changelog}`])
-  const body = prBody({ version, previous: released, lastTag, sha, notes, skipped, missing, internal, line: true })
+  const body = prBody({ version, previous: released, lastTag, sha, notes, skipped, missing, internal })
   if (dryRun) {
     log(`起點：${sha}\n版號：${released} → ${version}（更新說明從最近上架的 ${lastTag} 起算）`)
     log(`\n更新說明：\n## ${version}（${date}）\n${lines.map(l => `- ${l}`).join('\n')}`)
@@ -326,7 +272,7 @@ export function createReleaseLine({ git, gh, log, warn, dryRun = false, workDir 
   }
   const dir = workDir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'asn-release-line-'))
   try {
-    const url = openPr({ git, gh, workDir: dir, sha, version, date, lines, body, log, base, published: lastTag.slice(1), draft: true })
+    const url = openPr({ git, gh, workDir: dir, sha, version, date, lines, body, log, base, published: lastTag.slice(1) })
     const number = /\/pull\/(\d+)/.exec(url)?.[1] ?? ''
     log(`發版線已開：${url}`)
     log(`${OPENED_MARKER} ${version} ${number}`)
@@ -387,11 +333,10 @@ export function main(argv = process.argv.slice(2), {
   }
   try {
     if (abandon) return abandonLine({ git, gh, log, version: abandon }).done ? 0 : 1
-    if (line) createReleaseLine({ git, gh, log, warn, dryRun, workDir, now })
-    else createReleasePr({ git, gh, log, warn, dryRun, workDir, now })
+    createReleaseLine({ git, gh, log, warn, dryRun, workDir, now })
     return 0
   } catch (e) {
-    log(abandon ? '放棄發版線沒做成' : line ? '發版線沒開成' : '版本 PR 沒開成')
+    log(abandon ? '放棄發版線沒做成' : '發版線沒開成')
     warn(String(e?.stderr || e?.message || e).trim())
     return 1
   }

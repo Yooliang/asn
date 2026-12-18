@@ -29,7 +29,7 @@ const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r =>
 const api = (opStatus, sent = []) => ({
   authStatus: async () => ({ signed_in: true }),
   launchers: async () => ({ machines: [{ node: 'M1', launcher: LAUNCHER, online: true }] }),
-  partnerConsoleQuery: async () => ({}), subagentsQuery: async () => ({}), tasksQuery: async () => ({}),
+  subagentsQuery: async () => ({}), tasksQuery: async () => ({}),
   partnerOp: async body => { sent.push(body); return { id: 'op1' } },
   partnerOps: async () => ({ ops: [{ id: 'op1', status: opStatus.value, result: {} }] }),
 })

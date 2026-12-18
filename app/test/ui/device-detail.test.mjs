@@ -328,7 +328,7 @@ test('信任（電腦）：是手機、或已經勾過才顯示；開關送 know
   try {
     await settle(was)
     const t = was.findAll('.set-card').find(c => c.querySelector('h3.set-h')?.textContent === '信任')
-    assert.ok(t && t.querySelector('button[role="switch"]').getAttribute('aria-checked') === 'true' && t.querySelector('small.pair-warn'), '開過的不論哪一台都看得到、取消得掉，並附警語')
+    assert.ok(t && t.querySelector('button[role="switch"]').getAttribute('aria-checked') === 'true' && t.querySelector('.asn-status.k-warn'), '開過的不論哪一台都看得到、取消得掉，並附警語')
   } finally { was.unmount() }
 })
 
