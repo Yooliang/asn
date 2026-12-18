@@ -26,6 +26,8 @@ fn 巡檢_codex_視窗讀對話檔的累積量_新送出扣快取_快取另列_�
     assert_eq!(rows.len(), 1, "Codex 視窗不找 Claude 對話檔，照樣出列");
     let r = &rows[0];
     assert_eq!((r.session_id.as_str(), r.new_tokens, r.output_tokens, r.cache_read_tokens, r.sub_tokens, r.compact), (SID, 40000, 1000, 50000, 0, None));
+    assert!(r.compact_none, "#5083 Codex 沒有壓縮次數可讀，列要帶標記，後台才不輸出壓縮兩鍵");
+    assert_eq!(serde_json::to_value(r).unwrap()["compact_none"], serde_json::json!(true), "#5083 送出去的列真的帶 compact_none");
     let v = current(d.path(), &pid(), SID, 5_000).unwrap();
     assert_eq!((v.here, v.cache_read, v.total), (41000, 50000, 41000), "快取讀取另列、不進合計");
 

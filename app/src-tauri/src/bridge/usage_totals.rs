@@ -129,11 +129,10 @@ impl Book {
         Some(UsageView { total: here.saturating_add(before), here, before, sub, cache_read: cr, age_s: now_ms.saturating_sub(up) / 1000, kept_old: false, custom_config: None })
     }
 
-    /// 回報名單用的一列（這個視窗還沒有帳就 None）
-    pub fn row(&self, who: &PartnerId, sid: &str, compact: Option<u32>, now_ms: u64) -> Option<WindowRow> {
+    pub fn row(&self, who: &PartnerId, sid: &str, compact: Option<u32>, compact_none: bool, now_ms: u64) -> Option<WindowRow> {
         let w = self.windows.iter().find(|w| w.partner_id == *who && w.session_id == sid)?;
         let t = w.all();
-        Some(WindowRow { session_id: sid.to_string(), new_tokens: t.new_sent(), output_tokens: t.output, cache_read_tokens: t.cache_read, sub_tokens: w.sub.total(), compact, age_s: now_ms.saturating_sub(w.confirmed_at_ms) / 1000, custom_config: None, compact_none: false })
+        Some(WindowRow { session_id: sid.to_string(), new_tokens: t.new_sent(), output_tokens: t.output, cache_read_tokens: t.cache_read, sub_tokens: w.sub.total(), compact, age_s: now_ms.saturating_sub(w.confirmed_at_ms) / 1000, custom_config: None, compact_none })
     }
 }
 
@@ -337,7 +336,7 @@ fn refresh_targets(sc: &mut Scanner, book: &mut Book, roots: &[PathBuf], rollout
             let read = codex::read(p, sid, book.find(who, sid).map(|w| &w.main), false);
             if let Ok((_, c)) = apply(book, who, sid, read, false, now_ms) {
                 changed |= c;
-                rows.extend(book.row(who, sid, *compact, now_ms));
+                rows.extend(book.row(who, sid, None, true, now_ms));
             }
             continue;
         }
@@ -350,10 +349,9 @@ fn refresh_targets(sc: &mut Scanner, book: &mut Book, roots: &[PathBuf], rollout
         told.remove(sid);
         let (read, files) = read_window(sc, &path);
         cached.insert(sid.clone(), files);
-        // 讀不到的原因 `read_window` 已經寫 log；這一輪這個視窗不出列，下一輪再試
         if let Ok((_, c)) = apply(book, who, sid, read, false, now_ms) {
             changed |= c;
-            rows.extend(book.row(who, sid, *compact, now_ms));
+            rows.extend(book.row(who, sid, *compact, false, now_ms));
         }
     }
     prune(sc, targets, told, cached);

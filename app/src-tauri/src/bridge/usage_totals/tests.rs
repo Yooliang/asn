@@ -76,8 +76,9 @@ fn 子代理一起加_另列其中子代理() {
     b.put(&p, "s1", ft(10, 10, 0, 1), ft(5, 5, 0, 2), 1);
     let v = b.view(&p, "s1", 0).unwrap();
     assert_eq!((v.total, v.sub, v.cache_read), (30, 10, 3));
-    let r = b.row(&p, "s1", Some(2), 1000).unwrap();
+    let r = b.row(&p, "s1", Some(2), false, 1000).unwrap();
     assert_eq!((r.new_tokens, r.output_tokens, r.sub_tokens, r.cache_read_tokens, r.compact), (15, 15, 10, 3, Some(2)));
+    assert!(!r.compact_none && serde_json::to_value(&r).unwrap().get("compact_none").is_none(), "#5083 Claude 列不帶標記，舊列形狀不變");
 }
 
 #[test]
@@ -87,10 +88,10 @@ fn 沒變也算確認過_age_歸零_數字變了才動更新時間() {
     b.put(&p, "s1", ft(10, 0, 0, 0), FileTokens::default(), 1_000);
     b.put(&p, "s1", ft(10, 0, 0, 0), FileTokens::default(), 61_000);
     assert_eq!(b.windows[0].updated_at_ms, 1_000);
-    assert_eq!(b.row(&p, "s1", Some(0), 61_000).unwrap().age_s, 0);
-    assert_eq!(b.row(&p, "s1", Some(0), 91_000).unwrap().age_s, 30);
+    assert_eq!(b.row(&p, "s1", Some(0), false, 61_000).unwrap().age_s, 0);
+    assert_eq!(b.row(&p, "s1", Some(0), false, 91_000).unwrap().age_s, 30);
     b.confirm(&p, "s1", 100_000);
-    assert_eq!(b.row(&p, "s1", Some(0), 100_000).unwrap().age_s, 0);
+    assert_eq!(b.row(&p, "s1", Some(0), false, 100_000).unwrap().age_s, 0);
 }
 
 #[test]
