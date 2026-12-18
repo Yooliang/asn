@@ -1,7 +1,7 @@
 export const TOKENS = Object.freeze({ '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px' })
 const EXACT = new Set(Object.values(TOKENS).map(v => parseFloat(v)))
 const SP_NAME = /^--sp-[1-5]$/
-const SP_VAR = String.raw`(?<![\w\u0080-\uFFFF-])[Vv][Aa][Rr]\(\s*--sp-[1-5]\s*(?:,|\))`
+const SP_VAR = String.raw`(?<![^ \t\n\r\f(:,*])[Vv][Aa][Rr]\(\s*--sp-[1-5]\s*(?:,|\))`
 const blank = text => text.replace(/[^\n\r\f]/g, ' ')
 
 function skipString(text, start) {
@@ -98,7 +98,7 @@ function maskCommentsAndStrings(css) {
 }
 
 function spacingDecls(css) {
-  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{])\s*((?:padding|margin|scroll-padding|scroll-margin|(?:grid-)?(?:row-|column-)?gap)(?:-[a-z]+)*)\s*:([^;}]+)/gi)]
+  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])\s*((?:padding|margin|scroll-padding|scroll-margin|(?:grid-)?(?:row-|column-)?gap)(?:-[a-z]+)*)\s*:([^;}]+)/gi)]
     .map(m => ({ prop: m[1].toLowerCase(), value: m[2].trim() }))
 }
 
@@ -133,7 +133,7 @@ function customProps(css) {
     if (!props.has(name)) props.set(name, [])
     props.get(name).push(value)
   }
-  for (const m of maskCommentsAndStrings(css).matchAll(/(?:^|[;{])\s*(--[\w\u0080-\uFFFF-]+)\s*:([^;}]+)/g)) {
+  for (const m of maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])\s*(--[\w\u0080-\uFFFF-]+)\s*:([^;}]+)/g)) {
     add(m[1], m[2].trim())
   }
   for (const { name, value } of propertyInitialValues(css)) add(name, value)
@@ -145,7 +145,7 @@ function varSpans(value) {
   const re = /var\(/gi
   let m
   while ((m = re.exec(value)) !== null) {
-    if (m.index > 0 && /[\w\u0080-\uFFFF-]/.test(value[m.index - 1])) continue
+    if (m.index > 0 && !/[ \t\n\r\f(:,*]/.test(value[m.index - 1])) continue
     let depth = 1
     let comma = -1
     let i = m.index + 4
@@ -199,7 +199,7 @@ function hardcodedPx(value, defs, seen = new Set(), via = null) {
 
 export function spDefinitions(css) {
   return [
-    ...[...maskCommentsAndStrings(css).matchAll(/(?:^|[;{])\s*(--sp-[1-5])\s*:([^;}]+)/g)]
+    ...[...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])\s*(--sp-[1-5])\s*:([^;}]+)/g)]
       .map(m => ({ token: m[1], value: m[2].trim() })),
     ...propertyInitialValues(css)
       .filter(d => SP_NAME.test(d.name))
