@@ -2,6 +2,7 @@
 import argparse
 import fcntl
 import json
+import math
 import os
 import re
 import secrets
@@ -17,6 +18,7 @@ import poll
 DEFAULT_LIMIT = 5
 MAX_LIMIT = 50
 PREVIEW_CHARS = 80
+MAX_ATTACHMENTS_SHOWN = 4
 CLAIM_TTL_SECS = 600
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][^\s/\\]*$")
 
@@ -171,14 +173,21 @@ def select(mails, done, since=None, limit=DEFAULT_LIMIT, include_done=False):
     return picked, total
 
 
+def clean_text(value):
+    return "".join("\ufffd" if unicodedata.category(ch) == "Cs" else ch
+                   for ch in value)
+
+
 def present(state_dir, mail, done, with_body, now=None):
-    body = mail.get("body") if isinstance(mail.get("body"), str) else ""
+    body = clean_text(mail["body"]) if isinstance(mail.get("body"), str) else ""
     def scalar(value):
         if isinstance(value, str):
-            return value[:200]
+            return clean_text(value)[:200]
+        if isinstance(value, float) and not math.isfinite(value):
+            return None
         return value if isinstance(value, (int, float, bool)) or value is None else None
     item = {
-        "id": mail["id"],
+        "id": clean_text(mail["id"]),
         "created_at": scalar(mail.get("created_at")),
         "from_node": scalar(mail.get("from_node")),
         "from_agent": scalar(mail.get("from_agent")),
@@ -197,7 +206,8 @@ def present(state_dir, mail, done, with_body, now=None):
         item["attachments"] = [
             {key: scalar(att[key]) for key in ("name", "mime", "bytes", "size")
              if isinstance(att, dict) and key in att}
-            for att in attachments]
+            for att in attachments[:MAX_ATTACHMENTS_SHOWN]]
+        item["attachments_total"] = len(attachments)
     if with_body:
         item["body"] = body
     return item

@@ -969,6 +969,78 @@ class InboxReaderTest(unittest.TestCase):
             for data in losses:
                 self.assertIn("已被認領", data["result"]["error"])
 
+    def run_inbox_strict(self, argv):
+        out = io.StringIO()
+        err = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = inbox.main(argv)
+        raw = out.getvalue()
+        raw.encode("utf-8")
+        def reject_constant(name):
+            raise ValueError(f"not strict json: {name}")
+        return code, json.loads(raw, parse_constant=reject_constant), raw
+
+    def test_poison_mail_does_not_break_default_list_or_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state, config, mails, _ = self.seed(tmp, count=1)
+            self.append_raw(os.path.join(state, "inbox.jsonl"), (
+                '{"id": "mail-poison-01", "trust": "member",'
+                ' "from_node": "w\\ud8002", "from_agent": "\\ud800壞",'
+                ' "to_agent": "皮", "reply_to": "\\udfff",'
+                ' "created_at": "2026-12-18T01:00:00+00:00",'
+                ' "expects_reply": NaN, "body": "毒\\ud800信",'
+                ' "attachments": [{"name": "圖\\ud800.webp",'
+                ' "mime": "image/webp", "bytes": Infinity,'
+                ' "size": -Infinity}]}\n').encode("utf-8"))
+            code, data, raw = self.run_inbox_strict(["--config", config])
+            self.assertEqual(0, code)
+            self.assertEqual(200, data["status"])
+            messages = data["result"]["messages"]
+            self.assertEqual([mails[0]["id"], "mail-poison-01"],
+                             [m["id"] for m in messages])
+            self.assertEqual(mails[0]["body"], messages[0]["preview"])
+            poison = messages[1]
+            self.assertEqual("\ufffd壞", poison["from_agent"])
+            self.assertEqual("w\ufffd2", poison["from_node"])
+            self.assertEqual("\ufffd", poison["reply_to"])
+            self.assertEqual("毒\ufffd信", poison["preview"])
+            self.assertIsNone(poison["expects_reply"])
+            self.assertEqual([{"name": "圖\ufffd.webp",
+                               "mime": "image/webp", "bytes": None,
+                               "size": None}], poison["attachments"])
+            self.assertEqual(1, poison["attachments_total"])
+            self.assertNotIn("NaN", raw)
+            self.assertNotIn("Infinity", raw)
+            code, data, _ = self.run_inbox_strict(
+                ["--config", config, "list", "--id", "mail-poison-01"])
+            self.assertEqual(0, code)
+            self.assertEqual(200, data["status"])
+            self.assertEqual("毒\ufffd信",
+                             data["result"]["messages"][0]["body"])
+
+    def test_default_list_caps_attachments_per_mail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state, config, _, _ = self.seed(tmp, count=0)
+            for i in range(5):
+                poll.append_durable(os.path.join(state, "inbox.jsonl"), {
+                    "id": f"mail-many-att-{i}", "trust": "member",
+                    "created_at": f"2026-12-18T00:0{i}:00+00:00",
+                    "expects_reply": False, "body": "附件很多",
+                    "attachments": [
+                        {"name": f"photo-{j:03d}.webp",
+                         "mime": "image/webp", "bytes": 12345}
+                        for j in range(200)]})
+            code, data, raw = self.run_inbox_strict(["--config", config])
+            self.assertEqual(0, code)
+            messages = data["result"]["messages"]
+            self.assertEqual(5, len(messages))
+            for message in messages:
+                self.assertLessEqual(len(message["attachments"]), 4)
+                self.assertEqual(200, message["attachments_total"])
+            self.assertLessEqual(
+                sum(len(m["attachments"]) for m in messages), 20)
+            self.assertLess(len(raw.encode("utf-8")), 20000)
+
     def test_attachments_and_secret_fields_not_leaked(self):
         with tempfile.TemporaryDirectory() as tmp:
             state, config, _, _ = self.seed(tmp, count=0)
