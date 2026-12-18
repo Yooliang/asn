@@ -193,29 +193,6 @@ pub async fn android_term_req_decide(app: State<'_, App>, auth: State<'_, crate:
     api_signed_by_owner(&app, &auth, "不能確認終端請求", "term_req_decide", Some(body)).await
 }
 
-// ---------- 核對電腦指紋時請那台電腦自動跳出 QR Code（#1863；後台 fp_show_request／status／end，一定要本人簽章） ----------
-
-/// 本人選了「用相機掃電腦上的 QR code」：請 node 那台電腦跳出 QR Code。回 { id, expires_at }；後台的錯誤原樣回（rate_limited、not_found…，畫面據此換字）
-#[tauri::command]
-pub async fn android_fp_show_request(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, node: String) -> Result<serde_json::Value, String> {
-    if node.is_empty() || node.len() > 32 || !node.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-') {
-        return Err("fp_show_request bad_node".into());
-    }
-    api_signed_by_owner(&app, &auth, "不能核對指紋", "fp_show_request", Some(serde_json::json!({ "node": node }))).await
-}
-
-/// 查那台電腦跳出來了沒：回 { status: pending｜shown｜pc_cancelled｜ended｜superseded｜expired }
-#[tauri::command]
-pub async fn android_fp_show_status(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, id: String) -> Result<serde_json::Value, String> {
-    api_signed_by_owner(&app, &auth, "不能核對指紋", "fp_show_status", Some(serde_json::json!({ "id": id }))).await
-}
-
-/// 掃完、取消、離開畫面：請那台電腦把 QR Code 視窗收掉
-#[tauri::command]
-pub async fn android_fp_show_end(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, id: String) -> Result<serde_json::Value, String> {
-    api_signed_by_owner(&app, &auth, "不能核對指紋", "fp_show_end", Some(serde_json::json!({ "id": id }))).await
-}
-
 #[tauri::command]
 pub async fn android_room_read(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, room: String, agent: Option<String>, since: u64, limit: Option<u64>, mark: bool) -> Result<serde_json::Value, String> {
     let token = crate::account::signing_token(&auth).await;
@@ -335,14 +312,6 @@ pub fn android_known_token(window: tauri::WebviewWindow, app: State<'_, App>, ac
     if act == crate::consent::Action::Input && !crate::device_id::phone_input_allowed(known.peer(&node)) {
         return Err(crate::view_d::INPUT_NEEDS_CONFIRM.to_string());
     }
-    // 掃 QR code 是四選一以外的另一條確認路：答錯被鎖住或擋住的電腦一樣不給掃（不開相機）
-    if act == crate::consent::Action::Scan {
-        match crate::device_id::live::pick_gate(&app.data_dir, &node, crate::auth::now_ms())? {
-            Some(crate::device_id::PickGate::Blocked) => return Err("blocked".to_string()),
-            Some(crate::device_id::PickGate::Locked { .. }) => return Err("locked".to_string()),
-            _ => {}
-        }
-    }
     let text = match known.peer(&node) {
         Some(peer) if peer.signed => crate::consent::describe(act, crate::consent::prompt_name(peer), &peer.node, ""),
         Some(peer) => crate::consent::describe(act, crate::consent::prompt_name(peer), &peer.node, &crate::device_id::fp_grouped(&peer.sign_pub)),
@@ -362,40 +331,6 @@ pub fn android_known_confirm(window: tauri::WebviewWindow, app: State<'_, App>, 
     crate::known_ask::confirm_passed(&app.data_dir, &id, |node| crate::consent::redeem(&app.data_dir, crate::consent::Action::Confirm, node, &challenge))
 }
 
-#[tauri::command]
-pub fn android_known_scan_confirm(window: tauri::WebviewWindow, app: State<'_, App>, node: String, challenge: String) -> Result<String, String> {
-    use crate::device_id::PickGate;
-    if !crate::consent::label_ok(window.label()) {
-        return Ok(crate::consent::NOT_VERIFIED.to_string());
-    }
-    let known = crate::device_id::live::known(&app.data_dir)?;
-    let peer = known.peer(&node).ok_or_else(|| "not_ready".to_string())?;
-    let remembered = crate::device_id::fingerprint(&peer.sign_pub);
-    let dir = &app.data_dir;
-    let now = crate::auth::now_ms();
-    let out = crate::fp_scan::run(
-        || crate::consent::redeem(dir, crate::consent::Action::Scan, &node, &challenge),
-        || crate::consent::take_scan(dir, &challenge),
-        || {
-            Ok(match crate::device_id::live::pick_gate(dir, &node, now)? {
-                Some(PickGate::Blocked) => Some("blocked"),
-                Some(PickGate::Locked { .. }) => Some("locked"),
-                _ => None,
-            })
-        },
-        &node,
-        &remembered,
-        || crate::device_id::live::confirm(dir, &node, &remembered, now),
-        || {
-            crate::device_id::live::pick_block(dir, &node)?;
-            elog!("掃到的指紋和這支手機記住的不一樣，已經擋下");
-            Ok(())
-        },
-    )?;
-    Ok(out.to_string())
-}
-
-/// 本人在設定頁按「忘記」：要帶這台的憑證（本人剛在這支手機上驗證過）。下次再連就當第一次。回有沒有這台
 #[tauri::command]
 pub fn android_known_forget(window: tauri::WebviewWindow, app: State<'_, App>, node: String, challenge: String) -> Result<bool, String> {
     if !crate::consent::label_ok(window.label()) || !crate::consent::redeem(&app.data_dir, crate::consent::Action::Forget, &node, &challenge) {

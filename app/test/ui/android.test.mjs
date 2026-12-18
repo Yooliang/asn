@@ -411,7 +411,7 @@ test('憑證：專案沒有檔案外掛、權限沒開檔案存取，網頁自�
   for (const f of fs.readdirSync(path.join(root, 'src-tauri', 'capabilities'))) assert.doesNotMatch(read('src-tauri', 'capabilities', f), /"fs:|plugin-fs/, f)
   const phone = lib.slice(lib.indexOf('#[cfg(not(desktop))]\n    let builder = builder.invoke_handler('))
   const desk = lib.slice(lib.indexOf('generate_handler!['), lib.indexOf('#[cfg(not(desktop))]\n    let builder = builder.invoke_handler('))
-  for (const c of ['android_known_token', 'android_known_rename', 'android_known_scan_confirm']) { assert.ok(phone.includes(`android::${c}`), c); assert.ok(!desk.includes(c), `電腦版沒有 ${c}`) }
+  for (const c of ['android_known_token', 'android_known_rename']) { assert.ok(phone.includes(`android::${c}`), c); assert.ok(!desk.includes(c), `電腦版沒有 ${c}`) }
   assert.ok(/[\s,]device_rename[,\s]/.test(desk) && !/[\s,]device_rename[,\s]/.test(phone), '電腦版改名只在電腦版')
   assert.match(lib, /#\[cfg\(any\(target_os = "android", test\)\)\][^\n]*\n#\[cfg_attr\(not\(target_os = "android"\), allow\(dead_code\)\)\]\nmod consent;/)
 })
@@ -428,69 +428,20 @@ test('生物辨識框上的字：查看終端用固定字；帶憑證的只用 R
   assert.match(tok, /consent::describe\(act, crate::consent::prompt_name\(peer\), &peer\.node, &crate::device_id::fp_grouped\(&peer\.sign_pub\)\)/, '框上的字由 Rust 從本機記住的資料決定')
   assert.ok(tok.indexOf('consent::issue(') < tok.indexOf('consent::write_desc('))
 })
-// ---- 用相機掃電腦畫面上的指紋 QR code：掃到的字只在外殼與 Rust 之間，網頁只拿到狀態字 ----
-const MANIFEST = read('src-tauri', 'gen', 'android', 'app', 'src', 'main', 'AndroidManifest.xml')
-
-test('掃 QR code：掃描畫面不對外開放、直向；函式庫內建的 CaptureActivity 在清單裡移除；相機是選配', () => {
-  const act = /<activity\s+android:name="\.FingerprintScanActivity"[\s\S]*?\/>/.exec(MANIFEST)?.[0] ?? ''
-  assert.ok(act, '有宣告自己的掃描畫面')
-  assert.match(act, /android:exported="false"/)
-  assert.match(act, /android:screenOrientation="portrait"/)
-  assert.doesNotMatch(act, /intent-filter/)
-  // 清單自己不宣告相機權限（由函式庫帶進來）；除了主畫面，沒有別的 activity 對外開放
-  for (const m of MANIFEST.matchAll(/<activity\b[^>]*>/g)) {
+test('#3186 h3 手機不掃 QR Code：沒有掃描畫面與解碼函式庫，除了主畫面沒有別的 activity 對外開放，手機指令沒有掃描與請電腦跳碼', () => {
+  const manifest = read('src-tauri', 'gen', 'android', 'app', 'src', 'main', 'AndroidManifest.xml')
+  assert.deepEqual(fs.readdirSync(path.join(root, ...KT_DIR)).filter(f => /ScanActivity|FingerprintScan/.test(f)), [])
+  assert.doesNotMatch(read('src-tauri', 'gen', 'android', 'app', 'build.gradle.kts'), /zxing|journeyapps/)
+  assert.doesNotMatch(manifest, /ScanActivity|CaptureActivity/)
+  for (const m of manifest.matchAll(/<activity\b[^>]*>/g)) {
     if (m[0].includes('android:name=".MainActivity"')) continue
     assert.doesNotMatch(m[0], /android:exported="true"/, m[0])
   }
-  const mainAt = MANIFEST.indexOf('android:name=".MainActivity"')
-  assert.match(MANIFEST.slice(mainAt, mainAt + 200), /android:exported="true"/, '主畫面照舊')
-})
-
-test('掃 QR code：橋接方法一個都不寫檔；掃描檔與憑證檔只在驗證通過那一刻（verified）寫；掃到的字不回給網頁', () => {
-  const vc = read(...KT_DIR, 'ViewerConfirm.kt')
-  const bridge = read(...KT_DIR, 'AsnBridge.kt')
-  const scan = read(...KT_DIR, 'FingerprintScan.kt')
-  // 橋：收回呼編號與憑證，只轉給 FingerprintScan；不寫檔、不回傳
-  // .irori-asn 只能出現在匯出用的 received 資料夾（#1313），註解不算
-  const bridgeCode = bridge.split(/\r?\n/).filter(l => !/^\s*(\/\/|\/?\*)/.test(l)).join('\n')
-  assert.doesNotMatch(bridgeCode.replace('File(File(filesRoot, ".irori-asn"), "received")', ''), /\.irori-asn/)
-  // 寫檔的函式各一個定義、一個呼叫（都在 verified 裡），失敗與取消的路徑不寫
-  const lines = f => vc.split('\n').filter(l => l.includes(f))
-  assert.equal(lines('writeScanData(').length, 2, '一個定義、一個呼叫')
-  assert.ok(lines('writeScanData(').some(l => l.includes('private fun writeScanData(')))
-  const verified = vc.slice(vc.indexOf('private fun verified('), vc.indexOf('fun validChallenge('))
-  assert.ok(verified.includes('writeScanData(activity, ch, scan)') && verified.includes('writeConsentMarker(activity, ch)'))
-  assert.ok(verified.indexOf('writeScanData(') < verified.indexOf('writeConsentMarker('), '先寫掃描檔、再寫憑證檔')
-  assert.doesNotMatch(vc.slice(vc.indexOf('onAuthenticationError')).split('\n')[0], /verified|writeScanData|writeConsentMarker/)
-  // 掃描檔：位置在 consent 資料夾、副檔名 .scan、檔名是算出來的雜湊、字數有上限
-  const w = vc.slice(vc.indexOf('private fun writeScanData('), vc.indexOf('private fun removeScanData('))
-  assert.match(w, /val name = hashOf\(challenge\) \+ "\.scan"/)
-  assert.match(w, /File\(dir, name\)\.writeText\(text\.take\(FingerprintScan\.MAX_CHARS\), Charsets\.UTF_8\)/)
-  assert.match(w, /File\(activity\.filesDir, CONSENT_DIR\)/)
-  // 太長的字不往下傳、不跳框；框上的字還是 Rust 的說明檔（沒有說明就不掃）
-  // 掃到的字只有 ViewerConfirm.ask 的 scanText 參數會用；FingerprintScan 不回給網頁（reply 只收狀態字）
-  for (const m of scan.matchAll(/ViewerConfirm\.reply\(activity, [^)]*\)/g)) assert.doesNotMatch(m[0], /text/, m[0])
-  assert.match(read(...KT_DIR, 'MainActivity.kt'), /FingerprintScan\.onActivityResult\(this, requestCode\)/)
-  assert.match(read(...KT_DIR, 'MainActivity.kt'), /isFinishing\) FingerprintScan\.clear\(\)/)
-})
-
-test('掃 QR code：Rust 命令只在手機清單、視窗要是主畫面、先用憑證再讀掃描檔；掃描檔只由 consent::take_scan 讀（讀完就刪）、Rust 不寫', () => {
-  const rs = read('src-tauri', 'src', 'android/android.rs')
-  const body = rs.slice(rs.indexOf('pub fn android_known_scan_confirm(')).split('\n}\n')[0]
-  assert.match(body, /challenge: String/)
-  assert.ok(body.indexOf('consent::redeem(') < body.indexOf('consent::take_scan('))
-  assert.match(body, /Action::Scan/)
-  assert.doesNotMatch(body, /fs::|File::|read_to_string/, '命令自己不碰檔案')
-  const consent = read('src-tauri', 'src', 'device/consent.rs').split('\n#[cfg(test)]')[0]
-  assert.equal((consent.match(/fs::write\(/g) ?? []).length, 1, 'consent.rs 只寫說明檔')
-  assert.match(consent, /pub fn take_scan\(/)
-  assert.match(consent, /std::fs::remove_file\(&p\)\.is_err\(\)/, '讀完要刪得掉')
-  for (const sub of ['', 'view', 'accounts', 'quota', 'vendors/claude', 'vendors/codex', 'vendors/gemini', 'vendors/grok', 'device', 'android', 'media', 'logging', 'util', 'paths', 'shell', 'mailroom']) for (const f of fs.readdirSync(path.join(root, 'src-tauri', 'src', sub))) {   // 原本只列 src 根目錄那一層；平放檔搬進分組資料夾後，範圍＝根目錄加各分組資料夾（各只列第一層），同一批檔
-    if (!f.endsWith('.rs') || f === 'consent.rs' || f === 'fp_scan.rs' || f === 'android.rs') continue
-    assert.doesNotMatch(read('src-tauri', 'src', sub, f).split('\n#[cfg(test)]')[0], /take_scan\(|SCAN_EXT/, `${f} 不碰掃描檔`)
-  }
+  const mainAt = manifest.indexOf('android:name=".MainActivity"')
+  assert.match(manifest.slice(mainAt, mainAt + 200), /android:exported="true"/, '主畫面照舊')
+  for (const f of ['AsnBridge.kt', 'MainActivity.kt', 'ViewerConfirm.kt']) assert.doesNotMatch(read(...KT_DIR, f), /FingerprintScan|scanFingerprint|ScanData/, f)
   const phone = lib.slice(lib.indexOf('#[cfg(not(desktop))]\n    let builder = builder.invoke_handler('))
-  assert.ok(phone.includes('android::android_known_scan_confirm'))
+  assert.doesNotMatch(phone, /android_known_scan|android_fp_show/)
 })
 
 test('掃 QR code（電腦版）：QR 的格子只有電腦版有（cfg(desktop)、手機不編 qrcode）；套件不開圖片功能', () => {
