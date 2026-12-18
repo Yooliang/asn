@@ -15,6 +15,7 @@ import asn
 import poll
 
 DEFAULT_LIMIT = 5
+MAX_LIMIT = 50
 PREVIEW_CHARS = 80
 CLAIM_TTL_SECS = 600
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][^\s/\\]*$")
@@ -42,52 +43,73 @@ def parse_time(value):
 
 def read_jsonl_tolerant(path):
     records = []
-    skipped = 0
+    problems = []
+    name = os.path.basename(path)
     try:
         handle = open(path, "rb")
     except FileNotFoundError:
-        return records, skipped
+        return records, problems
     with handle:
-        for raw in handle:
+        for lineno, raw in enumerate(handle, 1):
             if not raw.strip():
                 continue
             try:
-                record = json.loads(raw.decode("utf-8"))
-            except (ValueError, UnicodeDecodeError):
-                skipped += 1
+                text = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                problems.append((name, lineno, "bad_utf8"))
+                continue
+            try:
+                record = json.loads(text)
+            except ValueError:
+                problems.append((name, lineno, "bad_json"))
                 continue
             if not isinstance(record, dict):
-                skipped += 1
+                problems.append((name, lineno, "not_object"))
                 continue
-            records.append(record)
-    return records, skipped
+            records.append((lineno, record))
+    return records, problems
+
+
+def skipped_fields(problems):
+    if not problems:
+        return {"skipped": 0}
+    detail = ", ".join(f"{name}:{lineno}:{kind}"
+                        for name, lineno, kind in problems[:20])
+    if len(problems) > 20:
+        detail += f", ... total {len(problems)}"
+    print(f"inbox.py: skipped {len(problems)} line(s): {detail}",
+          file=sys.stderr)
+    return {"skipped": len(problems),
+            "skipped_notice": f"信箱檔有 {len(problems)} 行讀不懂、編號不合規"
+                              "或重複，已跳過，其餘信照常處理；"
+                              "跳過的是哪幾行寫在 stderr。"}
 
 
 def read_records(state_dir):
     mails = []
     seen = set()
-    records, skipped = read_jsonl_tolerant(
+    records, problems = read_jsonl_tolerant(
         os.path.join(state_dir, "inbox.jsonl"))
-    for record in records:
+    for lineno, record in records:
         mail_id = record.get("id")
         if not valid_id(mail_id):
-            skipped += 1
+            problems.append(("inbox.jsonl", lineno, "bad_id"))
             continue
         if mail_id in seen:
-            skipped += 1
+            problems.append(("inbox.jsonl", lineno, "duplicate_id"))
             continue
         seen.add(mail_id)
         mails.append(record)
-    done_records, done_skipped = read_jsonl_tolerant(
+    done_records, done_problems = read_jsonl_tolerant(
         os.path.join(state_dir, "done.jsonl"))
-    skipped += done_skipped
+    problems += done_problems
     done = set()
-    for record in done_records:
+    for lineno, record in done_records:
         if valid_id(record.get("id")):
             done.add(record["id"])
         else:
-            skipped += 1
-    return mails, done, skipped
+            problems.append(("done.jsonl", lineno, "bad_id"))
+    return mails, done, problems
 
 
 class claim_lock:
@@ -194,10 +216,10 @@ def resolve(mails, want):
 
 def claim(state_dir, mails, done, want, now=None):
     with claim_lock(state_dir):
-        fresh_mails, fresh_done, skipped = read_records(state_dir)
+        fresh_mails, fresh_done, problems = read_records(state_dir)
         mail_id, token = claim_locked(
             state_dir, fresh_mails, fresh_done, want, now=now)
-        return mail_id, token, skipped
+        return mail_id, token, problems
 
 
 def claim_locked(state_dir, mails, done, want, now=None):
@@ -268,10 +290,10 @@ def seal_partial_line(path):
 
 def mark_done(state_dir, mails, done, wants, token=None):
     with claim_lock(state_dir):
-        fresh_mails, fresh_done, skipped = read_records(state_dir)
+        fresh_mails, fresh_done, problems = read_records(state_dir)
         marked = mark_done_locked(
             state_dir, fresh_mails, fresh_done, wants, token=token)
-        return marked, skipped
+        return marked, problems
 
 
 def mark_done_locked(state_dir, mails, done, wants, token=None):
@@ -324,23 +346,25 @@ def main(argv=None):
         return asn.emit(400, {"error": str(exc)})
     state_dir = config.resolved_state_dir()
     try:
-        mails, done, skipped = read_records(state_dir)
+        mails, done, problems = read_records(state_dir)
         if args.cmd == "claim":
-            mail_id, token, skipped = claim(state_dir, mails, done, args.id)
+            mail_id, token, problems = claim(state_dir, mails, done, args.id)
             return asn.emit(200, {"claimed": mail_id, "token": token,
-                                  "skipped": skipped})
+                                  **skipped_fields(problems)})
         if args.cmd == "done":
-            marked, skipped = mark_done(
+            marked, problems = mark_done(
                 state_dir, mails, done, args.ids, token=args.token)
-            return asn.emit(200, {"done": marked, "skipped": skipped})
+            return asn.emit(200, {"done": marked,
+                                  **skipped_fields(problems)})
         since = None
         if getattr(args, "since", None):
             since = parse_time(args.since)
             if since is None:
                 raise ValueError("--since 要是 ISO 時間，例如 2026-12-18T08:00:00+08:00")
         limit = getattr(args, "limit", DEFAULT_LIMIT)
-        if limit < 0:
-            raise ValueError("--limit 不能是負數，0 表示不限制筆數")
+        if limit < 1 or limit > MAX_LIMIT:
+            raise ValueError(f"--limit 要在 1 到 {MAX_LIMIT} 之間，"
+                             "一次不要倒出太多信")
         want_id = getattr(args, "id", None)
         if want_id:
             mail_id = resolve(mails, want_id)
@@ -349,14 +373,14 @@ def main(argv=None):
         else:
             picked, total = select(
                 mails, done, since=since,
-                limit=limit if limit > 0 else None,
+                limit=limit,
                 include_done=getattr(args, "all", False))
         with_body = bool(getattr(args, "body", False) or want_id)
         return asn.emit(200, {
             "undone_total": sum(1 for m in mails if m["id"] not in done),
             "matched": total,
             "shown": len(picked),
-            "skipped": skipped,
+            **skipped_fields(problems),
             "messages": [present(state_dir, m, done, with_body) for m in picked],
         })
     except ValueError as exc:
