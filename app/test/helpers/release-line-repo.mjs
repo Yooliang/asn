@@ -60,7 +60,6 @@ function buildRepo(dir, { enabled, fileVersion, changelogTop, packs, tags }) {
   commit({
     ...versionFiles(fileVersion),
     'app/CHANGELOG.md': `# 版本記錄\n\n## ${changelogTop}（2026-12-15）\n- 改善：舊的一條\n`,
-    'release/bump.mjs': real('release/bump.mjs'),
     'build/lib/root.mjs': real('build/lib/root.mjs'),
     'release/release_line.mjs': enabled ? ENABLED : 'export const RELEASE_LINE_ENABLED = false\n',
   }, 'base')
