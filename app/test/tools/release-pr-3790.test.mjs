@@ -46,7 +46,12 @@ test('#3790 超過官網條數上限要在 PR 內文講', () => {
   const many = Array.from({ length: 31 }, (_, i) => ({ line: `改善：第 ${i} 項調整`, numbers: [i + 1] }))
   assert.match(noteWarnings(many).join(), /超過官網上限 30 條/)
   assert.deepEqual(noteWarnings(many.slice(0, 30)), [])
-  assert.match(noteWarnings([{ line: '改善：支援 <br> 標籤', numbers: [9] }]).join(), /要改寫（#9）/)
+  const warnBody = prBody({ version: '0.3.30', previous: '0.3.29', lastTag: 'v0.3.29', sha: 'a'.repeat(40), notes: many, skipped: [], missing: [] })
+  assert.match(warnBody, /### 發版前要處理/)
+  assert.doesNotMatch(warnBody, /併之前要處理/)
+  assert.match(noteWarnings([{ line: '改善：支援 <br> 標籤', numbers: [9] }]).join(), /發版前要改寫（#9）/)
+  assert.match(noteWarnings(many).join(), /發版前要合併到上限以內/)
+  assert.doesNotMatch(noteWarnings(many).join(), /併之前/)
 })
 
 test('#3790 PR 內文過得了檢查表本身的規則（不靠 release 分支豁免）', () => {
