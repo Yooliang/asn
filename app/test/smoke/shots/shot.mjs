@@ -1,18 +1,11 @@
-// 端到端截圖：起本機假 relay，用 `asn.exe --shot <資料夾>` 跑一次真的程式（名單＋一個對話＋一則提示），
-// 程式自己用螢幕擷取存 PNG 後結束。全程只連 127.0.0.1 的假後端，不碰真實 relay、不用真實金鑰。
-//   node test/smoke/shots/shot.mjs <輸出資料夾> [exe 路徑]
-//   ASN_SHOT_NOKEY=1 node test/smoke/shots/shot.mjs <輸出資料夾>   模擬沒有節點金鑰的新電腦，只截登入畫面（tabs-login.png）
-//   ASN_SHOT_LOGIN=none node test/smoke/shots/shot.mjs <輸出資料夾>   模擬「已有金鑰、還沒登入」：只截登入畫面（含「暫時不登入」連結）
-//   ASN_SHOT_LOGIN=<email> node test/smoke/shots/shot.mjs <輸出資料夾>   模擬已登入：啟動後自動把這台綁到帳號（假後端收得到 node_claim）
-//   不給 ASN_SHOT_LOGIN 時，預設是「已有金鑰、選了暫時不登入」，照舊進名單（其他截圖與測試都用這個）
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { FAKE_KEY, startFakeRelay } from '../../fake-relay.mjs'
 import { demoUploadUrl, pngDataUrl } from '../../png.mjs'
 import { isMainScript, root } from '../../../../build/lib/root.mjs'
 import { webkitEnv } from '../../../../build/lib/webkit-env.mjs'
+import { tmpDir } from '../../helpers/tmp-dir.mjs'
 
 const releaseName = process.platform === 'win32' ? 'asn.exe' : 'asn'
 export const defaultExe = path.join(root, 'src-tauri', 'target', 'release', releaseName)
@@ -28,14 +21,13 @@ function scrotOnPath() {
   if (process.platform !== 'linux') return false
   try { return spawnSync('scrot', ['--version'], { stdio: 'ignore' }).status === 0 } catch { return false }
 }
-// 測試用的暫存資料夾：設了 ASN_E2E_KEEP 就放在那底下（CI 失敗時整個資料夾上傳成 artifact），沒設就放系統暫存（#1953）
 export function e2eTmpDir(prefix) {
-  const base = process.env.ASN_E2E_KEEP || os.tmpdir()
-  fs.mkdirSync(base, { recursive: true })
-  return fs.mkdtempSync(path.join(base, prefix))
+  const keep = process.env.ASN_E2E_KEEP
+  if (!keep) return tmpDir(prefix)
+  fs.mkdirSync(keep, { recursive: true })
+  return fs.mkdtempSync(path.join(keep, prefix))
 }
 
-// 子行程輸出裡不該出現的金鑰字串一律遮掉再寫檔／印出
 export function maskSecrets(text, secrets = [FAKE_KEY]) {
   return secrets.filter(Boolean).reduce((t, s) => t.split(s).join('***'), String(text ?? ''))
 }
@@ -75,14 +67,12 @@ export async function runShot(outDir, exe = defaultExe, { timeoutMs = 90_000, no
   const relay = await startFakeRelay({ node: 'H', members, rooms: demoRooms, acctRemote, claim, avatars: avatars ? { H: demoUploadUrl(), K: pngDataUrl(96, 96, (x, y) => (((x >> 4) + (y >> 4)) % 2 ? [70, 130, 200] : [250, 210, 90])) } : {} })
   if (avatars) relay.mail(3, { from_node: 'K', from_agent: 'K-ASN', to_node: 'H', to_agent: 'H-ASN', body: '嗨，我是另一台的 ASN 使用者 :)', created_at: new Date(Date.now() - 60_000).toISOString() })
   relay.mail(1, { from_node: 'W', from_agent: 'W-網站', to_node: 'H', to_agent: 'H-ASN', body: '資料補完了，幫我看一下 (Y)\n明天要上線 :)', created_at: new Date(Date.now() - 4 * 60_000).toISOString() })
-  // 改名後的舊名：還沒過期，所以 asn.exe 也要用 inbox&agent=H-舊名 收信、對同一個名字 ack、並寫它的心跳
   relay.mail(2, { from_node: 'W', from_agent: 'W-網站', to_node: 'H', to_agent: 'H-舊名', body: '這封是寄給改名前的名字', created_at: new Date(Date.now() - 2 * 60_000).toISOString() })
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-shot-'))
+  const tmp = tmpDir('asn-shot-')
   const env = {
-    ...process.env, ASN_RELAY_URL: relay.url, ASN_RELAY_ID: 'H', ASN_RELAY_KEY: FAKE_KEY, ASN_RELAY_ANON_KEY: signedIn ? 'fake-anon-key' : '',   // 登入相關的動作要有 anon；其他情境維持空的
+    ...process.env, ASN_RELAY_URL: relay.url, ASN_RELAY_ID: 'H', ASN_RELAY_KEY: FAKE_KEY, ASN_RELAY_ANON_KEY: signedIn ? 'fake-anon-key' : '',
     USERPROFILE: path.join(tmp, 'home'), HOME: path.join(tmp, 'home'), ASN_DATA: path.join(tmp, 'data'), WEBVIEW2_USER_DATA_FOLDER: path.join(tmp, 'wv2'),
   }
-  // noKey：模擬沒有節點金鑰的新電腦（只截登入畫面）；家目錄是暫存的空資料夾，這裡再把身分環境變數清掉，免得吃到使用者自己的
   if (noKey) { delete env.ASN_RELAY_ID; delete env.ASN_RELAY_KEY }
   if (signedIn) env.ASN_SHOT_LOGIN = signedIn
   Object.assign(env, webkitEnv())

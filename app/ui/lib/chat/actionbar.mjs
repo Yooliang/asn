@@ -81,7 +81,7 @@ function windowSlot(f, engine, ctx) {
   if (ctx.termStuck === true && f.status === 'offline' && !ctx.phone) return { ...slot('window', ctx.termLabel || TERM_LABEL, ''), term: true }
   const wake = wakeButtonView(f, ctx.ops ?? {})
   if (wake.show) return { ...slot('window', WAKE_LABEL, wake.ok ? '' : (wake.reason || '現在不能喚醒')), wake: true }
-  if (ctx.phone) return slot('window', TERM_LABEL, PHONE_WHY.window)
+  if (ctx.phone && !(ctx.termRemote === true && ctx.term === true)) return slot('window', TERM_LABEL, PHONE_WHY.window)
   if (ctx.term === true) return { ...slot('window', ctx.termLabel || TERM_LABEL, ''), term: true }
   if (ctx.takeover?.external) return { key: 'window', label: TAKEOVER_LABEL, ok: ctx.takeover.ok === true, reason: ctx.takeover.ok ? '' : ctx.takeover.reason, takeover: true }
   if (ctx.termWaiting === true) return slot('window', TERM_LABEL, TERM_WAITING_NOTE)
@@ -372,6 +372,7 @@ export const ActionBar = {
     avatar: { type: String, default: '' },
     skin: { type: String, default: '' },
     showBack: { type: Boolean, default: false },
+    phone: { type: Boolean, default: false },
     term: { type: Object, default: null },
     screen: { type: Object, default: null },
     network: { type: Object, default: null },
@@ -415,7 +416,7 @@ export const ActionBar = {
       void takeover.refresh()
     }
     const slotList = computed(() => barSlots(props.friend, {
-      selfNode: props.selfNode, api: Boolean(props.api), callable: props.callable,
+      selfNode: props.selfNode, api: Boolean(props.api), callable: props.callable, phone: props.phone, termRemote: props.term?.remote === true,
       subagents: Boolean(props.api?.subagentsQuery), tasks: Boolean(props.api?.tasksQuery), subLabel: subView.value.label, ops: opsCtx, manageCount: opsAll.value.length,
       takeover: takeover.look.value, term: !lite.value && props.term?.ready === true, termStuck: props.term?.ready === true && props.term?.stuck === true, termLabel: props.term?.label || '', termWaiting: props.term?.waiting === true, termNote: props.term?.note || '',
     }).map(s => (props.blocked?.[s.key] ? { ...s, ok: false, reason: props.blocked[s.key], wake: false, takeover: false, ...(s.key === 'tasks' ? { count: 0, idle: 0 } : {}) } : s)))
@@ -504,10 +505,9 @@ export const ActionBar = {
       subTimer = setInterval(() => { if (props.active) void loadSubs() }, SUBAGENT_POLL_MS)
     }
     function toggleSubs() { if (!slot.value.subs.ok) return; subs.open = !subs.open; model.open = false; tasks.open = false; if (subs.open) void loadSubs() }
-    // 切換模型：ACP／pi 開夥伴管理的對話框（和名單右鍵同一條路）；Claude 視窗開型號選單
     function onModel() {
       if (!slot.value.model.ok) return
-      if (modelViaPartnerOp(props.friend)) { model.open = false; subs.open = false; Object.assign(opDlg, { open: true, item: { key: 'model', ok: true, reason: '' } }); return }
+      if (props.phone || modelViaPartnerOp(props.friend)) { model.open = false; subs.open = false; Object.assign(opDlg, { open: true, item: { key: 'model', ok: true, reason: '' } }); return }
       void toggleModelMenu()
     }
     async function toggleModelMenu() {

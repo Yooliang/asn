@@ -1,13 +1,12 @@
-// pi 擴充第三期（遠端控制 set_model）的純邏輯：請求檔解析、取下一批、寫結果、挑模型、清舊檔。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { MODEL_RE, PROVIDER_RE, nextRequests, parseRequest, pickModel, pruneControl, writeResult } from '../control.mjs'
+import { tmpDir } from '../../../app/test/helpers/tmp-dir.mjs'
 
 const SID = 'sess-1'
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'pi-control-'))
+const tmp = () => tmpDir('pi-control-')
 const put = (root, sid, id, obj) => {
   const dir = path.join(root, sid)
   fs.mkdirSync(dir, { recursive: true })

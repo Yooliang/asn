@@ -1,10 +1,9 @@
-// #1979 第二項：release/release-tag.mjs 一個指令發版。git 與子程序全用假的，檔案用暫存資料夾裡複製來的真實格式。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { releaseTag, parseArgs, FILES, COMMIT_PATHS, nextPatch, readVersions, taipeiDate , PINS_PATH, WEZTERM_WORKFLOW, pinsWorkflowProblem } from '../../../release/release-tag.mjs'
+import { tmpDir } from '../helpers/tmp-dir.mjs'
 
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../../..')
 const RULES = [
@@ -18,7 +17,7 @@ const NEXT = nextPatch(CUR)
 const esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 function mkTmp() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-tag-'))
+  const dir = tmpDir('release-tag-')
   for (const rel of [...COMMIT_PATHS, PINS_PATH, WEZTERM_WORKFLOW]) {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true })
     let t = fs.readFileSync(path.join(REPO, rel), 'utf8')
@@ -67,7 +66,6 @@ function setup(over = {}) {
   }
   const logs = []
   const deps = {
-    releaseLine: false,
     git, run, rules: RULES,
     readFile: p => fs.readFileSync(path.resolve(dir, p), 'utf8'),
     writeFile: (p, t) => { calls.push({ kind: 'write', path: p }); fs.writeFileSync(path.resolve(dir, p), t) },
@@ -221,7 +219,7 @@ test('正常流程（三個都打）：六個檔改對、Cargo.lock 只動 asn�
   const tc = s.calls.filter(c => c.kind === 'run' && c.args[0].includes('tag_check')).map(c => c.args.slice(1))
   assert.deepEqual(tc, [[`v${NEXT}`], [`linux-v${NEXT}`, '--prefix', 'linux-v'], [`android-v${NEXT}`, '--prefix', 'android-v']])
   const tagPushes = s.calls.filter(c => c.kind === 'git' && c.args[0] === 'push' && c.args[2] !== 'HEAD:main').map(c => c.args)
-  assert.deepEqual(tagPushes, [['push', 'origin', `v${NEXT}`], ['push', 'origin', `linux-v${NEXT}`], ['push', 'origin', `android-v${NEXT}`]])
+  assert.deepEqual(tagPushes, [['push', '--atomic', 'origin', `HEAD:refs/heads/release/${NEXT}`, `refs/tags/v${NEXT}`, `refs/tags/linux-v${NEXT}`, `refs/tags/android-v${NEXT}`]])
 })
 
 test('只打判斷出來的標籤（電腦＋Linux，不含手機）；CRLF 檔維持 CRLF', async () => {
@@ -274,7 +272,7 @@ test('推 main 之後 tag_check 失敗 → 不推標籤', async () => {
   assert.match(out, new RegExp(`main 已經含「release: ${esc(NEXT)}」`))
   assert.match(out, /遠端已有的標籤：（無）/)
   assert.match(out, new RegExp(`還沒推的標籤：v${esc(NEXT)}、linux-v${esc(NEXT)}、android-v`))
-  assert.match(out, new RegExp(`git push origin linux-v${esc(NEXT)}`))
+  assert.match(out, new RegExp(`git push --atomic origin a{40}:refs/heads/release/${esc(NEXT)} v${esc(NEXT)} linux-v${esc(NEXT)} android-v${esc(NEXT)}`))
   assert.match(out, /不能再跑這個指令/)
   assert.doesNotMatch(out, /git reset|git tag -d/)
 })
@@ -286,26 +284,13 @@ test('推 main 之後 tag_check 失敗：遠端已有標籤時，列出已有、
   const out = s.logs.join('\n')
   assert.match(out, new RegExp(`遠端已有的標籤：v${esc(NEXT)}、linux-v${esc(NEXT)}\n`))
   assert.match(out, new RegExp(`還沒推的標籤：android-v${esc(NEXT)}\n`))
-  assert.match(out, new RegExp(`git push origin android-v${esc(NEXT)}`))
+  assert.match(out, new RegExp(`git push --atomic origin a{40}:refs/heads/release/${esc(NEXT)} android-v${esc(NEXT)}`))
+  assert.match(out, new RegExp(`git push origin :refs/heads/release/${esc(NEXT)}`))
   assert.match(out, new RegExp(`git push origin :refs/tags/v${esc(NEXT)}`))
   assert.match(out, new RegExp(`git push origin :refs/tags/linux-v${esc(NEXT)}`))
   assert.match(out, /不能再跑這個指令/)
   assert.ok(s.calls.some(c => c.kind === 'git' && c.args.join(' ') === 'ls-remote --tags origin'))
   assert.equal(s.calls.filter(c => c.kind === 'git' && c.args[0] === 'push').length, 1)
-})
-
-test('推標籤推到一半失敗（第二個標籤）：分清已推與未推', async () => {
-  const s = setup({ pushFail: `linux-v${NEXT}`, remoteTags: [`v${NEXT}`] })
-  const r = await releaseTag(opts(), s.deps)
-  assert.equal(r.ok, false)
-  assert.equal(r.failedStep, '推標籤')
-  const out = s.logs.join('\n')
-  assert.match(out, new RegExp(`遠端已有的標籤：v${esc(NEXT)}\n`))
-  assert.match(out, new RegExp(`還沒推的標籤：linux-v${esc(NEXT)}、android-v${esc(NEXT)}\n`))
-  assert.match(out, new RegExp(`git push origin linux-v${esc(NEXT)}`))
-  assert.match(out, new RegExp(`git push origin :refs/tags/v${esc(NEXT)}`))
-  assert.doesNotMatch(out, /:refs\/tags\/linux-v/)
-  assert.match(out, /不能再跑這個指令/)
 })
 
 test('三個平台都打，條目卻標「只有手機版」或「電腦版與 Linux」→ 停；沒標平台的照過', async () => {
