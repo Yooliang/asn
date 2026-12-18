@@ -4085,9 +4085,10 @@ mod mux_mode {
         fix_nonce();
         let (rig, _) = mux_rig();
         let id = open_partner(&rig);
-        let rule = "─".repeat(60);
-        *rig.runner.inner.screen.borrow_mut() = format!("{rule}\n Quick safety check: Is this a project you created or one you trust?\n\n ❯ No, exit\n   Yes, I trust this folder\n\n Enter to confirm · Esc to cancel\n[asn-exit {NONCE} 0]\n");
-        assert_eq!(screen_code(&rig, &id).unwrap(), None, "已結束：不是等你回答");
+        *rig.runner.inner.screen.borrow_mut() = format!("{}\n Quick safety check: Is this a project you created or one you trust?\n\n ❯ No, exit\n   Yes, I trust this folder\n\n Enter to confirm · Esc to cancel\n", "─".repeat(60));
+        assert_eq!(screen_code(&rig, &id), Ok(Some("trust")), "還開著：停在信任框");
+        rig.runner.inner.screen.borrow_mut().push_str(&format!("[asn-exit {NONCE} 0]\n"));
+        assert_eq!(rig.svc.partner_screen_view(&id), Ok(None), "已結束：整個畫面不算，不是等你回答");
     }
 
     #[test]
@@ -4341,10 +4342,9 @@ mod mux_mode {
             assert!(rig.svc.held_send_with(&snap, 0, "h", 2, &mut *re, z).unwrap_err().contains("沒有按 Enter"));
             assert_eq!(sent(&rig)[before..].to_vec(), vec!["\u{1b}[B".to_string()], "只有向下");
         }
-        // 游標一開始就不在「不放行」、或不是這兩個選項：什麼都不送
         let before = sent(&rig).len();
-        assert!(rig.svc.held_send_with(&snap, 1, "h", 2, &mut *at(1, "h"), z).is_err());
-        assert!(rig.svc.held_send_with(&snap, 0, "h", 3, &mut *at(1, "h"), z).is_err());
+        assert_eq!(rig.svc.held_send_with(&snap, 1, "h", 2, &mut *at(1, "h"), z).unwrap_err(), HELD_CHANGED, "游標不在不放行");
+        assert_eq!(rig.svc.held_send_with(&snap, 0, "h", 3, &mut *at(1, "h"), z).unwrap_err(), HELD_CHANGED, "選項不是放行或不放行");
         assert_eq!(sent(&rig).len(), before);
     }
 
