@@ -121,7 +121,7 @@ export const LAUNCH_SET_BOX_JS = `const box = await waitFor(() => [...document.q
 export const CHAT_LIST_EL_JS = `const chats = document.querySelector('.chat-list');`
 export const DV_TASKS_ENTRY_JS = `const entry = await waitFor(() => [...document.querySelectorAll('.dv-tabs .dv-tasks')].find(vis));`
 export const FIND_BY_TEXT_JS = `const find = async (sel, text, n = 60) => { for (let i = 0; i < n; i++) { const el = [...document.querySelectorAll(sel)].find(e => vis(e) && (!text || e.textContent.includes(text))); if (el) return el; await sleep(100) } return null };`
-export const MODEL_HINT_JS = `const hint = () => [...dlg().querySelectorAll('.partner-hint[aria-label="型號清單狀況"]')].find(vis) || null;`
+export const MODEL_HINT_JS = `const hint = () => [...dlg().querySelectorAll('[aria-label="型號清單狀況"]')].find(vis) || null;`
 export const NAT_JS = `const nat = wnat(pl), wdiff = p.width - nat;`
 export const NO_SCROLL_JS = `const noScroll = () => document.documentElement.scrollWidth <= W + 1 && document.body.scrollWidth <= W + 1;`
 export const OPENER_JS = `const opener = await find('.actionbar .abtn[aria-label="管理"], .mbtn[data-slot="more"]');`

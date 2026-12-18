@@ -30,18 +30,13 @@ struct FakeOs {
     terminated: Mutex<Vec<u32>>,
     closed: Mutex<Vec<u32>>,
     own: u32,
-    /// 程序建立時間（毫秒）；沒列的查不到
     started: Mutex<HashMap<u32, u64>>,
-    /// sleep 時要做的事（模擬外掛在等待期間回報）
     on_sleep: Mutex<Option<Box<dyn Fn() + Send>>>,
-    /// 程序的工作資料夾（接手 pi 用）；沒列的查不到
     cwds: Mutex<HashMap<u32, String>>,
-    /// 結束時不理（模擬程序關不掉）
+    on_tty: Mutex<HashMap<u32, bool>>,
     immortal: Mutex<HashSet<u32>>,
-    /// 開在共用終端服務（mux）裡、對照表認得的程序 → 終端編號；關掉的窗格記在 mux_stopped
     mux_sess: Mutex<HashMap<u32, String>>,
     mux_stopped: Mutex<Vec<String>>,
-    /// 假時鐘：累計「睡過」的毫秒數（sleep 不真的睡，只把時鐘往前推）
     slept: std::sync::atomic::AtomicU64,
 }
 
@@ -51,6 +46,9 @@ impl Os for FakeOs {
     }
     fn cwd(&self, pid: u32) -> Option<String> {
         self.cwds.lock().unwrap().get(&pid).cloned()
+    }
+    fn stdin_on_terminal(&self, pid: u32) -> Option<bool> {
+        self.on_tty.lock().unwrap().get(&pid).copied()
     }
     fn processes(&self) -> Vec<Proc> {
         self.table.lock().unwrap().clone()
@@ -236,7 +234,7 @@ impl OpsEnv for FakeEnv {
     fn pi_agent_dir(&self) -> PathBuf {
         self.pi_home.join(".pi").join("agent")
     }
-    fn launch_pi_session(&self, _config: &LaunchConfig, name: &str, cwd: &str, session_file: &str) -> Result<u32, String> {
+    fn launch_pi_session(&self, config: &LaunchConfig, name: &str, cwd: &str, session_file: &str) -> Result<u32, String> { pi_takeover_4975::record(config);
         if self.pi_launch_fail.load(Ordering::SeqCst) {
             return Err("開不起來".into());
         }
@@ -460,6 +458,7 @@ fn rig(o: Opt) -> Rig {
         started: Mutex::new(HashMap::new()),
         on_sleep: Mutex::new(None),
         cwds: Mutex::new(HashMap::new()),
+        on_tty: Mutex::new(HashMap::new()),
         immortal: Mutex::new(HashSet::new()),
         mux_sess: Mutex::new(HashMap::new()),
         mux_stopped: Mutex::new(Vec::new()),
@@ -3448,7 +3447,7 @@ fn claude_的編號找不到紀錄_照舊一句() {
     assert_eq!(resume(&r, "離線夥伴", "aaaaaaaa-1111-4222-8333-444444444444").detail, NO_RECORD, "不是 pi 的編號就不提 pi");
 }
 
-mod owner_submit; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity;mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216; mod adopt_folder; mod takeover_4974; mod takeover_local_4974;
+mod owner_submit; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity;mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216; mod adopt_folder; mod takeover_4974; mod takeover_local_4974; mod pi_adopt_bg_4975; mod pi_takeover_4975;
 
 
 #[test]

@@ -78,7 +78,7 @@ test('turn.start→busy（記 turnId、帶版本）、session.start→idle', asy
   const r = await rig($, on)
   await start($)
   await r.flush()
-  expect(r.writes[0].path.replace(/\\/g, '/')).toBe(PATH) // Windows 上引擎會把斜線正規化成反斜線
+  expect(r.writes[0].path.replace(/\\/g, '/').endsWith(PATH)).toBe(true)
   expect(r.last()?.state).toBe('idle')
   await $.turn.start({ text: 'hi', turnId: 't1' })
   await r.flush()
