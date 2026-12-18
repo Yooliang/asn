@@ -89,8 +89,6 @@ fn 假環境(items: Vec<(super::super::switch::Proc, Option<(u32, String)>)>) ->
     假系統 { procs: items.iter().map(|(p, _)| p.clone()).collect(), cmd: items.into_iter().filter_map(|(_, c)| c).collect() }
 }
 
-/// 開之前的查法：console::resolve_live_partner（partner_console_query 同一個 resolve_pid＋共用判活）。
-/// 判活注入假環境（正式程式接 real_is_claude），所以不依賴這台電腦真的程序表
 fn 查同名_環境(engine: &str, name: &str, sessions: Vec<Value>, alive: &dyn Fn(u32) -> bool, os: &假系統) -> Option<u32> {
     let src = super::super::console_resolve::Sources { sessions, ..Default::default() };
     let table = super::super::switch::Os::processes(os);
@@ -205,7 +203,7 @@ fn 守門_開窗前先查同名活夥伴() {
     let src = crate::settings::src_scan::module_source("launch/local.rs");
     let f = src.split("pub fn partner_launch_local").nth(1).unwrap().split("pub(crate) enum ModelPlan").next().unwrap();
     let check = f.find("existing_partner_reply(").expect("本機開新夥伴要先查同名");
-    assert!(f.contains("console::live_partner_pid("), "活著的判斷要用 partner_console_query 同一套");
+    assert!(f.contains("console::live_partner_pid("), "活著的判斷要用 console 的共用查法");
     assert!(f.contains("initial_dropped"), "同名夥伴已在跑時，填了的開場訊息要標示沒送出");
     for open in ["start_window_noted(", "open_pi_real("] {
         assert!(check < f.find(open).unwrap(), "查同名要在 {open} 之前");
