@@ -89,9 +89,6 @@ export const NUDGE_VIBRATE_MS = 300
 export const MSG_VIBRATE_MS = 60
 export const vibratePhone = (bridge, ms, nav = globalThis.navigator) => { if (!ms) return; if (bridge) bridge.vibrate(ms); else nav?.vibrate?.(ms) }
 
-export const BANNER_MS = 4000
-export const CONTEXT_BANNER_MS = 10000
-
 const bridgeCaller = b => (fn, ...a) => { try { return typeof b[fn] === 'function' ? b[fn](...a) : undefined } catch { return undefined } }
 const shellEvents = (win, name, log) => fn => onShellEvent(win, name, fn) ?? (log(`外殼事件 ${name} 沒有接上事件中心，收不到`), () => {})
 

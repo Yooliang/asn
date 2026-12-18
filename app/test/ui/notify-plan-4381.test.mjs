@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { notifyPlan } from '../../ui/lib/notice/notify-plan.mjs'
-import { BANNER_MS, CONTEXT_BANNER_MS, DEFAULT_PREFS, MSG_VIBRATE_MS, NUDGE_VIBRATE_MS } from '../../ui/lib/mobile/mobile.mjs'
+import { DEFAULT_PREFS, MSG_VIBRATE_MS, NUDGE_VIBRATE_MS } from '../../ui/lib/mobile/mobile.mjs'
 import { notifyFromSaved, notifyWith } from '../../ui/lib/settings/prefs.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
@@ -69,13 +69,12 @@ test('#4381 手機：只有訊息與震動會提示；正在看的對話不跳�
   assert.equal(phone(nd('A'), { ...base, phonePrefs: { ...DEFAULT_PREFS, vibrateNudge: false } }).vibrate, 0)
   for (const k of ['login', 'weird', undefined]) assert.deepEqual(phone({ kind: k, friend: { id: 'A' } }, base), { banner: null, vibrate: 0, shake: false })
   assert.deepEqual(phone(null, base), { banner: null, vibrate: 0, shake: false })
-  assert.ok(BANNER_MS >= 2000 && BANNER_MS <= 8000)
 })
 
-test('#4381 手機：上下文快滿前景跳橫幅（帶換班接手、停留較久、不震動）；背景不跳；正在看那位也要跳；一般訊息橫幅沒有換手', () => {
+test('#4381 手機：上下文快滿前景跳橫幅（帶換班接手、不震動、秒數照訊息表）；背景不跳；正在看那位也要跳；一般訊息橫幅沒有換手', () => {
   const n = { kind: 'context', friend: { id: 'A', nick: '甲', status: 'busy', hue: 1 }, line: '甲 的上下文已用 92%，快要壓縮了' }
   const p = phone(n, { openId: '', foreground: true })
-  assert.equal(p.banner.id, 'A'); assert.equal(p.banner.handover, true); assert.equal(p.banner.ms, CONTEXT_BANNER_MS); assert.equal(p.vibrate, 0)
+  assert.equal(p.banner.id, 'A'); assert.equal(p.banner.handover, true); assert.equal(p.banner.ms, undefined); assert.equal(p.vibrate, 0)
   assert.equal(phone(n, { foreground: false }).banner, null)
   assert.equal(phone(n, { openId: 'A', foreground: true }).banner.id, 'A')
   assert.equal(phone({ kind: 'msg', friend: n.friend, line: '嗨' }, { foreground: true }).banner.handover, undefined)

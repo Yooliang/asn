@@ -1,4 +1,4 @@
-import { CONTEXT_BANNER_MS, DEFAULT_PREFS, MSG_VIBRATE_MS, NUDGE_VIBRATE_MS } from '../mobile/mobile.mjs'
+import { DEFAULT_PREFS, MSG_VIBRATE_MS, NUDGE_VIBRATE_MS } from '../mobile/mobile.mjs'
 
 const QUIET = Object.freeze({ sound: null, toast: false, banner: null, shake: false, vibrate: 0 })
 
@@ -12,7 +12,7 @@ function systemPart(n, notifyPrefs, status) {
 
 function pagePart(n, watching, foreground) {
   if (!n?.friend) return { banner: null, shake: false }
-  if (n.kind === 'context') return { banner: foreground ? { ...bannerOf(n), handover: true, ms: CONTEXT_BANNER_MS } : null, shake: false }
+  if (n.kind === 'context') return { banner: foreground ? { ...bannerOf(n), handover: true } : null, shake: false }
   if (n.kind !== 'msg' && n.kind !== 'nudge') return { banner: null, shake: false }
   return { banner: foreground && !watching ? bannerOf(n) : null, shake: n.kind === 'nudge' && watching }
 }
