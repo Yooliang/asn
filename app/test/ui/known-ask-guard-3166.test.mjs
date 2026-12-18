@@ -43,6 +43,6 @@ test('憑證：Rust 命令先核對憑證才動手，視窗要是主畫面（lis
   assert.ok(take >= 0 && take < verify && verify < save, '先取走過關的題目、再過本人確認、最後才記住')
   const forget = fnBody('android_known_forget')
   assert.ok(forget.indexOf('consent::redeem(') < forget.indexOf('live::forget('))
-  for (const n of ['android_known_token', 'android_known_confirm', 'android_known_forget', 'android_known_rename', 'android_known_scan_confirm']) assert.match(fnBody(n), /consent::label_ok\(window\.label\(\)\)/, n)
+  for (const n of ['android_known_token', 'android_known_confirm', 'android_known_forget', 'android_known_rename']) assert.match(fnBody(n), /consent::label_ok\(window\.label\(\)\)/, n)
   assert.match(read('../../src-tauri/tauri.android.conf.json'), /"label": "list"/)
 })

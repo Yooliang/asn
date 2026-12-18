@@ -50,13 +50,9 @@ export const NATIVE_KINDS = Object.freeze({
   'kotlin-notification': { lang: 'kotlin', re: /\bNotificationCompat\.Builder\s*\(|\.notify\s*\(/g },
   'kotlin-biometric': { lang: 'kotlin', re: /\bBiometricPrompt\s*\(|\bcreateConfirmDeviceCredentialIntent\b/g },
   'kotlin-vibrate': { lang: 'kotlin', re: /\.vibrate\s*\(/g },
-  // 手機的權限詢問（麥克風 CallVoice.kt、相機 FingerprintScanActivity.kt、通知 AsnPush.kt）：requestPermissions 或 RequestPermission 契約
   'kotlin-permission': { lang: 'kotlin', re: /\brequestPermissions\s*\(|\bActivityResultContracts\.RequestPermission\b/g },
-  // 手機掃 QR 的畫面：宣告一個 *ScanActivity（FingerprintScanActivity.kt）
   'kotlin-qr-scan': { lang: 'kotlin', re: /\bclass\s+\w*ScanActivity\b/g },
-  // 手機「允許安裝未知來源」設定頁跳轉（目前沒有呼叫點）
   'kotlin-unknown-source': { lang: 'kotlin', re: /\bACTION_MANAGE_UNKNOWN_APP_SOURCES\b|\bACTION_REQUEST_INSTALL_PACKAGES\b/g },
-  // 電腦的 askpass 密碼／確認視窗（askpass/dialog.rs 開 askpass.html）
   'rust-askpass-window': { lang: 'rust', re: /WebviewUrl::App\([^"]*"pages\/askpass\/askpass\.html/g },
 })
 
