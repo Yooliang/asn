@@ -181,7 +181,6 @@ export const setTabDim = v => Object.assign(dims, rosterPick(dims, 'tabDim', v, 
 export const selfDeviceName = computed(() => deviceNameOf(info.node, { nodeNames: nodeNames.value, friends: friends.value, fallback: info.window_name }) || info.window_name)
 export const pages = computed(() => pageTabs(friendsAct.value, dims.tabDim, { selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, cloudOnline: cloudOnline.value, hideEmptySelf: hidesOwnTab() }))
 
-// 起始頁籤：平常是設備維度的本機；--shot 可用設定檔的 shotTab 指定固定頁籤（舊版已拿掉的通知紀錄頁籤或任何不認得的值都忽略）
 const startTab = info.shot ? normalizeTab(savedMe.shotTab) : ''
 export const shotTab = ref(startTab || (dims.tabDim === 'device' ? info.node : ''))
 setSetRailTab(key => { shotTab.value = key })
