@@ -2,12 +2,12 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-export const LOCK_CODES = new Set(['EBUSY', 'ENOTEMPTY', 'EPERM', 'EMFILE', 'ENFILE'])
+const LOCK_CODES = new Set(['EBUSY', 'ENOTEMPTY', 'EPERM', 'EMFILE', 'ENFILE'])
 export const REMOVE_WAIT_MS = 10000
 
 const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 
-export function removeDirs(dirs, { rm = fs.rmSync, sleep = pause, now = Date.now, waitMs = REMOVE_WAIT_MS } = {}) {
+export function removeDirs(dirs, { rm = fs.rmSync, sleep = pause, now = () => performance.now(), waitMs = REMOVE_WAIT_MS } = {}) {
   const end = now() + waitMs
   const failed = new Map()
   let left = [...dirs]
