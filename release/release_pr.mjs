@@ -81,9 +81,9 @@ const code = text => `\`${String(text).replace(/`/g, '')}\``
 
 export function noteWarnings(notes) {
   const out = []
-  if (notes.length > LIMITS.itemsMax) out.push(`更新說明共 ${notes.length} 條，超過官網上限 ${LIMITS.itemsMax} 條，併之前要合併到上限以內`)
+  if (notes.length > LIMITS.itemsMax) out.push(`更新說明共 ${notes.length} 條，超過官網上限 ${LIMITS.itemsMax} 條，發版前要合併到上限以內`)
   for (const n of notes) {
-    if (checkText(n.line, LIMITS.itemLen) !== 'ok') out.push(`官網不收這一條，併之前要改寫（${refs(n.numbers)}）`)
+    if (checkText(n.line, LIMITS.itemLen) !== 'ok') out.push(`官網不收這一條，發版前要改寫（${refs(n.numbers)}）`)
   }
   return out
 }
@@ -102,7 +102,7 @@ export function prBody({ version, previous, lastTag, sha, notes, skipped, missin
     ...section('沒進更新說明的單號', skipped.length ? [`${refs(skipped)}（沒有動到會裝到使用者那邊的正式檔）`] : []),
     ...section('標題帶內部用語、沒進更新說明的單號', internal.map(n => `- ${code(n.line)} ← ${refs(n.numbers)}（要寫就請改成使用者看得懂的話）`)),
     ...section('合併包有列、但找不到合併紀錄的單號', missing.length ? [`${refs(missing)}（請人工確認要不要寫進更新說明）`] : []),
-    ...section('併之前要處理', warnings.map(w => `- ${w}`)),
+    ...section('發版前要處理', warnings.map(w => `- ${w}`)),
     '',
     '## 必填檢查',
     '- [x] **手機和電腦一起改了嗎？** 說明：只改版號與更新說明，沒有改任何畫面',
@@ -194,18 +194,6 @@ function openPr({ git, gh, workDir, sha, version, date, lines, body, log, base, 
 const VERSION_AT = /^\d+\.\d+\.\d+$/
 const TAG_KINDS = ['v', 'android-v', 'linux-v']
 
-const ENABLED_LINE = /^export const RELEASE_LINE_ENABLED = true\s*$/m
-
-export function lineSwitchProblem(git, sha, where = '起點') {
-  let text
-  try {
-    text = git(['show', `${sha}:release/release_line.mjs`])
-  } catch (e) {
-    return `讀不到${where} ${sha.slice(0, 8)} 上的 release/release_line.mjs（${String(e?.stderr || e?.message || e).trim().slice(0, 100)}），不知道總開關有沒有打開`
-  }
-  return ENABLED_LINE.test(text) ? '' : `${where} ${sha.slice(0, 8)} 上發布線的總開關還沒打開，標籤檢查不會收發版線上的標籤`
-}
-
 export function latestVersion(git) {
   const versions = [...remoteTags(git).keys()].map(t => TAG_VERSION_RE.exec(t)?.[1]).filter(Boolean)
   return versions.filter(v => VERSION_AT.test(v)).reduce((a, b) => (compareVersions(a, b) >= 0 ? a : b), '0.0.0')
@@ -240,12 +228,6 @@ export function createReleaseLine({ git, gh, log, warn, dryRun = false, workDir 
     return null
   }
   const { sha, lastTag } = pick
-  const tip = git(['rev-parse', 'origin/main']).trim()
-  const switchProblem = lineSwitchProblem(git, tip, '主線最新提交') || lineSwitchProblem(git, sha)
-  if (switchProblem) {
-    log(`不開發版線：${switchProblem}`)
-    return null
-  }
   const released = latestVersion(git)
   const blocked = lineBlockedBy({ git, gh, released, publishedTag: lastTag })
   if (blocked.why) {

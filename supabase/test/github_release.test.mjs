@@ -1,11 +1,10 @@
-// 發一版安裝檔到 GitHub Release（release/github_release.mjs，#1585）。全部用假的 gh 與 fetch，不連網、不動 GitHub。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
 import { REPO, download, githubUrl, githubUrlForSite, installerFiles, publishRelease, realGhDownload, realGhDownloadArtifact, realGhUpload, uploadTimeoutMs, sha256 } from '../../release/github_release.mjs'
+import { tmpDir } from '../../app/test/helpers/tmp-dir.mjs'
 
 const V = '0.2.26'
 const T = 'b'.repeat(40)
@@ -13,7 +12,7 @@ const EXE = Buffer.from('fake installer'), SIG = Buffer.from('fake sig')
 const [EXE_NAME, SIG_NAME] = installerFiles(V)
 
 function localFiles() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-ghrel-'))
+  const dir = tmpDir('asn-ghrel-')
   fs.writeFileSync(path.join(dir, EXE_NAME), EXE)
   fs.writeFileSync(path.join(dir, SIG_NAME), SIG)
   return [{ name: EXE_NAME, file: path.join(dir, EXE_NAME) }, { name: SIG_NAME, file: path.join(dir, SIG_NAME) }]
@@ -169,7 +168,7 @@ const fakeGhChild = () => {
 }
 
 test('草稿階段 gh 下載卡住：連續沒收到資料就逾時中止、殺掉程序、log 寫一行，不轉正式', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-ghdl-'))
+  const dir = tmpDir('asn-ghdl-')
   const child = fakeGhChild()
   const logs = []
   await assert.rejects(realGhDownload(V, EXE_NAME, dir, { idleTimeoutMs: 50, log: m => logs.push(m), spawnFn: () => child }), /下載逾時中止（草稿 v0\.2\.26 .*連續 0 秒沒有收到資料）：不轉正式/)
@@ -178,7 +177,7 @@ test('草稿階段 gh 下載卡住：連續沒收到資料就逾時中止、殺�
 })
 
 test('草稿階段 gh 下載慢慢下但檔案一直長大：總時長超過時限也下得完', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-ghdl-'))
+  const dir = tmpDir('asn-ghdl-')
   const child = fakeGhChild()
   const spawnFn = (bin, args) => {
     assert.equal(bin, 'gh')
@@ -195,14 +194,14 @@ test('草稿階段 gh 下載慢慢下但檔案一直長大：總時長超過時�
 })
 
 test('草稿階段 gh 下載失敗：錯誤帶 gh 印的訊息', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-ghdl-'))
+  const dir = tmpDir('asn-ghdl-')
   const child = fakeGhChild()
   const spawnFn = () => { setTimeout(() => { child.stderr.emit('data', 'not found\n'); child.emit('close', 1) }, 10); return child }
   await assert.rejects(realGhDownload(V, EXE_NAME, dir, { idleTimeoutMs: 5000, spawnFn }), /not found/)
 })
 
 test('下載 CI 產物卡住：連續沒收到資料就逾時中止、殺掉程序、log 寫一行、不留半成品檔', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-ghart-'))
+  const dir = tmpDir('asn-ghart-')
   const dest = path.join(dir, 'a.zip')
   const child = fakeGhChild()
   const logs = []
@@ -213,7 +212,7 @@ test('下載 CI 產物卡住：連續沒收到資料就逾時中止、殺掉程�
 })
 
 test('下載 CI 產物慢慢下但一直有資料：總時長超過時限也下得完，內容完整寫入', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-ghart-'))
+  const dir = tmpDir('asn-ghart-')
   const dest = path.join(dir, 'a.zip')
   const child = fakeGhChild()
   const spawnFn = (bin, args) => {
