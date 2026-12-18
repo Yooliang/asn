@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { AsnRosterRow } from '../../ui/parts/roster-row.mjs'
 import { AsnRoomAvatar } from '../../ui/lib/avatar/room-avatar.mjs'
 
@@ -26,10 +26,10 @@ test('_r5a_1763_守門_長按與右鍵仍掛在列外的 li 上_詢問框留在 
 })
 
 test('_r5a_1763_元件_夥伴列_名稱_狀態_未讀_待處理手勢_頭像槽', async () => {
-  const m = mountComponent(AsnRosterRow, { name: '小良', note: '忙碌', psm: '心情', last: '最後一句', time: '12:30', unread: 3, tone: 'danger', offline: true, pending: true, on: true }, { slots: avatar() })
+  const m = mountComponent(AsnRosterRow, { name: '小甲', note: '忙碌', psm: '心情', last: '最後一句', time: '12:30', unread: 3, tone: 'danger', offline: true, pending: true, on: true }, { slots: avatar() })
   const root = m.find('button')
   assert.deepEqual([...root.classList].sort(), ['buddy', 'offline', 'on', 'pending'])
-  assert.equal(m.find('.b-nick').textContent, '小良')
+  assert.equal(m.find('.b-nick').textContent, '小甲')
   assert.equal(m.find('.b-st').textContent, '忙碌')
   assert.equal(m.find('.b-psm:not(.b-last)').textContent, '心情')
   assert.equal(m.find('.b-last').textContent, '最後一句')
@@ -44,10 +44,10 @@ test('_r5a_1763_元件_夥伴列_名稱_狀態_未讀_待處理手勢_頭像槽'
 
 test('_r5a_1763_元件_沒有的欄位不畫_沒有未讀沒有手勢', () => {
   const m = mountComponent(AsnRosterRow, { name: '甲' })
-  assert.equal(m.find('.unread'), null)
-  assert.equal(m.find('.asn-waithand'), null)
-  assert.equal(m.find('.l-time'), null)
-  assert.equal(m.find('.b-psm'), null)
+  assertNoEl(m, '.unread')
+  assertNoEl(m, '.asn-waithand')
+  assertNoEl(m, '.l-time')
+  assertNoEl(m, '.b-psm')
   assert.deepEqual([...m.find('button').classList], ['buddy'])
   m.unmount()
 })
@@ -70,7 +70,7 @@ test('_r5a_1763_元件_對話分頁的群組列保留 room-btn_未讀_釘選點�
   assert.equal(m.find('.l-time').textContent, '昨天')
   assert.ok(m.find('.room-av-wrap .pin-dot'))
   assert.ok(m.find('.room-av.st-online'))
-  assert.equal(m.find('.asn-waithand'), null)
+  assertNoEl(m, '.asn-waithand')
   m.unmount()
 })
 
@@ -80,6 +80,6 @@ test('_r5a_1763_元件_終端列_buddy term-buddy_標籤_沒有未讀與手勢',
   assert.equal(m.find('.term-tag').textContent, '2')
   assert.equal(m.find('.b-nick').textContent, 'Claude')
   assert.equal(m.find('.b-psm').textContent, '工作中')
-  assert.equal(m.find('.unread'), null)
+  assertNoEl(m, '.unread')
   m.unmount()
 })
