@@ -1343,15 +1343,6 @@
    "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
-   "key": "title|ui/pages/list/list.html|<span class=\"b-ctx danger b-elev\" title=\"elevatedBadge(c).tip\">",
-   "kind": "title",
-   "file": "ui/pages/list/list.html",
-   "anchor": "<span class=\"b-ctx danger b-elev\" title=\"elevatedBadge(c).tip\">",
-   "status": "待補",
-   "note": "可見標籤的補充說明只在 title，觸控看不到（#3184）",
-   "test": "test/ui/touch-inventory-3184.test.mjs"
-  },
-  {
    "key": "title|ui/pages/list/list.html|<span class=\"ghost nick-input nick-ro\" title=\"要改名請到「設定 → 設備」\">",
    "kind": "title",
    "file": "ui/pages/list/list.html",
@@ -1584,6 +1575,15 @@
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/roster-row.mjs|<span class=\"b-ctx danger b-elev\" title=\"elev.tip\">",
+   "kind": "title",
+   "file": "ui/parts/roster-row.mjs",
+   "anchor": "<span class=\"b-ctx danger b-elev\" title=\"elev.tip\">",
+   "status": "待補",
+   "note": "可見標籤的補充說明只在 title，觸控看不到（#3184）",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
    "key": "title|ui/parts/secret-sheet.mjs|<asn-dialog title=\"T.title\">",

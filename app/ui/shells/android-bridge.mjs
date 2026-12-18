@@ -24,6 +24,7 @@ export function androidBridge(win, { log = m => console.info('[ASN]', m) } = {})
     read: readBridge(win, b, { log }),
     keepAwake: on => call('keepAwake', on === true),
     push: pushBridge(win, b, log),
+    ...(typeof b.perfLog === 'function' && { perfLog: line => b.perfLog(String(line)) }),
   }
 }
 

@@ -98,12 +98,47 @@ export const phoneShellProbeSource = () => `(async () => {
   } catch (e) { return { ok: false, why: String(e && e.stack || e) } }
 })()`
 
+export const phoneWideProbeSource = () => `(async () => {
+  try {
+  ${SLEEP_JS}
+  ${SHOWN_JS}
+  const until = async (f, n = 40) => { for (let i = 0; i < n; i++) { if (f()) return true; await sleep(50) } return !!f() };
+  const vis = s => [...document.querySelectorAll(s)].filter(shown);
+  const name = e => (e.getAttribute('aria-label') || e.textContent || '').trim();
+  const shell = () => document.querySelector('.shell');
+  const tab = text => vis('.list-pane .m-tabs button, .list-pane .top-tabs button').find(b => b.textContent.trim() === text);
+  if (!await until(() => !!tab('夥伴'))) return { ok: false, why: '寬版名單沒有分頁列' };
+  if (/only-|narrow-frame/.test(shell().className)) return { ok: false, why: '寬度 1000 的手機還在走窄版：' + shell().className };
+  if (vis('.titlebar').length || vis('.rz').length) return { ok: false, why: '手機寬版畫著視窗標題列或拖邊把手' };
+  if (!await until(() => vis('.list-pane .buddy').some(b => b.textContent.includes('demo')))) return { ok: false, why: '寬版手機一打開看不到任何夥伴' };
+  const rail = vis('.list-pane .rail button').map(name);
+  if (rail.join('|') !== '辦公室電腦') return { ok: false, why: '設備頁籤應只有別台電腦，手機自己不列：' + rail.join('|') };
+  if (vis('.hero-nav').length) return { ok: false, why: '沒有宣傳內容還畫著翻頁鈕' };
+  vis('.list-pane .buddy').find(b => b.textContent.includes('demo')).click();
+  const bar = () => vis('.chat-area .actionbar button').map(b => b.textContent.trim());
+  if (!await until(() => ['通話', '終端', '管理'].every(t => bar().some(x => x.startsWith(t))))) return { ok: false, why: '寬版手機聊天頭部缺入口：' + bar().join('|') };
+  if (!vis('.list-pane .buddy').length) return { ok: false, why: '開聊天後名單不見了' };
+  if (history.state?.asnNarrow) return { ok: false, why: '寬版開聊天不該壓欄位返回記錄' };
+  tab('通知').click();
+  if (!await until(() => !!vis('.list-pane .notice-list').length)) return { ok: false, why: '寬版按「通知」左邊沒有通知清單' };
+  tab('設定').click();
+  if (!await until(() => vis('.list-pane .guide-item').length > 0)) return { ok: false, why: '寬版設定分頁沒有任何一類' };
+  tab('夥伴').click();
+  if (!await until(() => vis('.list-pane .buddy').some(b => b.textContent.includes('demo')))) return { ok: false, why: '從設定回不到夥伴清單' };
+  const registered = new Set(${JSON.stringify(phoneCommands())});
+  const asked = [...new Set(globalThis.__smokeMissing || [])].filter(c => !registered.has(c) && !(c in ${JSON.stringify(PHONE_NOT_YET)}));
+  if (asked.length) return { ok: false, why: '手機上叫了沒有的指令：' + asked.sort().join('、') };
+  return { ok: true, why: '' };
+  } catch (e) { return { ok: false, why: String(e && e.stack || e) } }
+})()`
+
 const scene = width => ({ name: `list-phone-shell-${width}`, shot: `list-phone-shell-${width}.png`, page: 'pages/list/list.html', width, height: 760,state: { signedIn: true, partnerTab: true }, ready: '#app.win .shell.merged', probe: { phoneShell: true } })
+const wide = { name: 'list-phone-wide-1000', shot: 'list-phone-wide-1000.png', page: 'pages/list/list.html', width: 1000, height: 760, state: { signedIn: true, partnerTab: true }, ready: '#app.win .shell.merged', probe: { phoneShell: 'wide' } }
 
 export default {
   key: 'phoneShell',
   kind: '手機外殼載清單頁',
-  source: phoneShellProbeSource,
+  source: probe => (probe?.phoneShell === 'wide' ? phoneWideProbeSource() : phoneShellProbeSource(probe)),
   table: s => (s.probe?.phoneShell ? { __phoneShell: true, __only: phoneCommands(), relay_list: { members: PHONE_ROSTER } } : undefined),
-  scenarios: [360, 900].map(scene),
+  scenarios: [scene(360), wide],
 }

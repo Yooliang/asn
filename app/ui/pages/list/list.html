@@ -120,29 +120,19 @@
               </button>
               <ul v-show="!collapsed[g.key]">
                 <li v-for="c in g.items" :key="c.id" v-bind="listRowPressOf(c.roomRow ? { room: c.roomRow } : { friend: c })">
-                  <button class="buddy" :class="{ offline: c.status === 'offline', pending: c.pending, on: ui.mode === 'merged' && view === 'chat' && ui.active === c.id }" @click="openChat(c.id)">
-                    <asn-room-avatar v-if="c.roomRow" :name="c.nick" :pinned="isChatPinned(c.id)"></asn-room-avatar>
-                    <template v-else><asn-avatar :src="avOf(c)" :friend="c" :status="g.kind === 'archived' ? 'offline' : c.status" :off="c.status === 'offline'" :pinned="isChatPinned(c.id)"></asn-avatar></template>
-                    <span class="b-text">
-                      <span class="b-line"><span class="b-nick" v-html="emo(c.nick)"></span><span class="b-st" v-if="c.roomRow">({{ c.roomRow.count }} 人)</span><span class="b-ctx" :class="{ danger: contextLabel(c).danger }" v-if="contextLabel(c)">{{ contextLabel(c).text }}</span><span class="b-ctx danger b-elev" v-if="elevatedBadge(c)" :title="elevatedBadge(c).tip">{{ elevatedBadge(c).text }}</span><span class="b-st" v-if="!c.isNotice && statusNote(c.status)">{{ statusNote(c.status) }}</span></span>
-                      <span class="b-psm" v-if="c.psm" v-html="emo(c.psm)"></span>
-                      <span class="b-psm b-last" v-if="c.lastLine">{{ c.lastLine }}</span>
-                    </span>
-                    <span class="l-time" v-if="skin === 'line' && listTimeText(c.lastAt)">{{ listTimeText(c.lastAt) }}</span>
-                    <span class="unread" v-if="c.unread">{{ c.unread }}</span>
-                    <asn-wait-hand :tone="handOf(c)"></asn-wait-hand>
-                  </button>
+                  <asn-roster-row :name="emo(c.nick)" name-html :count="c.roomRow ? c.roomRow.count : null" :ctx="contextLabel(c)" :elev="elevatedBadge(c)" :note="c.isNotice ? '' : (statusNote(c.status) || '')" :psm="c.psm ? emo(c.psm) : ''" psm-html :last="c.lastLine || ''" :time="skin === 'line' ? (listTimeText(c.lastAt) || '') : ''" :unread="c.unread" :tone="handOf(c)" :offline="c.status === 'offline'" :pending="!!c.pending" :on="ui.mode === 'merged' && view === 'chat' && ui.active === c.id" @open="openChat(c.id)">
+                    <template #avatar>
+                      <asn-room-avatar v-if="c.roomRow" :name="c.nick" :pinned="isChatPinned(c.id)"></asn-room-avatar>
+                      <asn-avatar v-else :src="avOf(c)" :friend="c" :status="g.kind === 'archived' ? 'offline' : c.status" :off="c.status === 'offline'" :pinned="isChatPinned(c.id)"></asn-avatar>
+                    </template>
+                  </asn-roster-row>
                   <asn-ask-box v-if="c.pending && rowAskBox && rowAskBody && rowAskBody.ask.friendId === c.id" :box="rowAskBox" :body="rowAskBody" @pointerdown.stop @contextmenu.stop></asn-ask-box>
                 </li>
                 <template v-if="g.kind === 'device' && g.node === selfNode">
                   <li v-for="r in termRoster" :key="r.id">
-                    <button class="buddy term-buddy" type="button" @click="openTermTab(r.termId)">
-                      <asn-avatar glyph=">_" :friend="r" :status="r.status" :off="false"></asn-avatar>
-                      <span class="b-text">
-                        <span class="b-line"><span class="b-nick">{{ r.nick }}</span><span class="term-tag">{{ r.termBadge }}</span></span>
-                        <span class="b-psm" v-if="r.psm">{{ r.psm }}</span>
-                      </span>
-                    </button>
+                    <asn-roster-row kind="term" :name="r.nick" :tag="r.termBadge" :psm="r.psm || ''" @open="openTermTab(r.termId)">
+                      <template #avatar><asn-avatar glyph=">_" :friend="r" :status="r.status" :off="false"></asn-avatar></template>
+                    </asn-roster-row>
                   </li>
                 </template>
               </ul>
@@ -166,22 +156,12 @@
           </div>
           <ul>
             <li v-for="x in chatRowsPinned" :key="x.id" :class="[x.kind === 'room' ? 'room-item' : '', { 'is-pinned': isChatPinned(x.id) }]" v-bind="listRowPressOf(x.kind === 'friend' ? { friend: x.friend } : { room: x.room })">
-              <button v-if="x.kind === 'room'" class="room-btn" :class="{ on: ui.mode === 'merged' && view === 'chat' && ui.active === x.room.chatId }" type="button" @click="openChat(x.room.chatId)">
-                <asn-room-avatar :name="x.room.name" :pinned="isChatPinned(x.id)"></asn-room-avatar>
-                <span class="b-text"><span class="b-line"><span class="b-nick" v-html="emo(x.room.name)"></span><span class="b-st">({{ x.room.count }} 人)</span></span><span class="b-psm" v-if="x.room.last" v-html="emo(x.room.last)"></span></span>
-                <span class="l-time" v-if="skin === 'line' && listTimeText(x.at)">{{ listTimeText(x.at) }}</span>
-                <span class="unread" v-if="x.room.unread">{{ x.room.unread }}</span>
-              </button>
-              <button v-else class="buddy" :class="{ offline: x.friend.status === 'offline', on: ui.mode === 'merged' && view === 'chat' && ui.active === x.id }" type="button" @click="openChat(x.id)">
-                <asn-avatar :src="avOf(x.friend)" :friend="x.friend" :status="x.friend.status" :off="x.friend.status === 'offline'" :pinned="isChatPinned(x.id)"></asn-avatar>
-                <span class="b-text">
-                  <span class="b-line"><span class="b-nick" v-html="emo(x.friend.nick)"></span><span class="b-st" v-if="statusNote(x.friend.status)">{{ statusNote(x.friend.status) }}</span></span>
-                  <span class="b-psm" v-if="x.last">{{ x.last }}</span>
-                </span>
-                <span class="l-time" v-if="skin === 'line' && listTimeText(x.at || x.friend.lastAt)">{{ listTimeText(x.at || x.friend.lastAt) }}</span>
-                <span class="unread" v-if="x.friend.unread">{{ x.friend.unread }}</span>
-                <asn-wait-hand :tone="handOf(x.friend)"></asn-wait-hand>
-              </button>
+              <asn-roster-row v-if="x.kind === 'room'" kind="room" :name="emo(x.room.name)" name-html :count="x.room.count" :psm="x.room.last ? emo(x.room.last) : ''" psm-html :time="skin === 'line' ? (listTimeText(x.at) || '') : ''" :unread="x.room.unread" :on="ui.mode === 'merged' && view === 'chat' && ui.active === x.room.chatId" @open="openChat(x.room.chatId)">
+                <template #avatar><asn-room-avatar :name="x.room.name" :pinned="isChatPinned(x.id)"></asn-room-avatar></template>
+              </asn-roster-row>
+              <asn-roster-row v-else :name="emo(x.friend.nick)" name-html :note="statusNote(x.friend.status) || ''" :psm="x.last || ''" :time="skin === 'line' ? (listTimeText(x.at || x.friend.lastAt) || '') : ''" :unread="x.friend.unread" :tone="handOf(x.friend)" :offline="x.friend.status === 'offline'" :on="ui.mode === 'merged' && view === 'chat' && ui.active === x.id" @open="openChat(x.id)">
+                <template #avatar><asn-avatar :src="avOf(x.friend)" :friend="x.friend" :status="x.friend.status" :off="x.friend.status === 'offline'" :pinned="isChatPinned(x.id)"></asn-avatar></template>
+              </asn-roster-row>
             </li>
           </ul>
           <new-guide-card v-if="guideOnChats" :rows="guideRowList" :can-recheck="true" :rechecking="guideRechecking" @recheck="guideRecheck" @act="guideAct" @site="guideSite" @hide="setGuideHidden(true)"></new-guide-card>
@@ -234,7 +214,7 @@
           <div class="nf-body m-sheet-body" :class="fourthPage && fourthPage.kind === 'acct' ? 'm-dv' : fourthPage && fourthPage.kind === 'guide' ? 'm-guide' : 'm-set-detail'">
             <asn-guide-page v-if="fourthPage && fourthPage.kind === 'guide'" :guides="narrowSet.guides" :open="narrowSet.guideOpen" @pick="narrowSet.pickGuide"></asn-guide-page>
             <asn-acct-tabs v-if="narrowSet.seg" :tab="narrowSet.acctTab" @pick="narrowSet.setAcctTab"></asn-acct-tabs>
-            <settings-panel v-if="narrowSet.panel" v-bind="narrowSet.panel" :cloud-key="narrowLeave.setKey" :peer-verify="peerVerify" :st="settingsState" :me-av="meAv" :profile-api="authApi" :account-auth="narrowAccountAuth" :remote-cli="narrowRemoteCli" :cloud-claim="cloudClaim" :screen="listScreen" :usage-bar="narrow.usageBar" @usage-bar="narrow.setUsageBar" @act="narrowSet.act" @avatar-file="pickAvatarFile" @dev="narrowSet.dev" :device-update="narrowDevice.devUpdate" :avatar-of="avOf" @device-update="narrowDevice.pressDevUpdate" @launch="openPartnerDlgOn" @buddy="narrowDevice.openBuddy"></settings-panel>
+            <settings-panel v-if="narrowSet.panel" v-bind="narrowSet.panel" :cloud-key="narrowLeave.setKey" :keep-key="keepKey" :peer-verify="peerVerify" :st="settingsState" :me-av="meAv" :profile-api="authApi" :account-auth="narrowAccountAuth" :remote-cli="narrowRemoteCli" :cloud-claim="cloudClaim" :screen="listScreen" :usage-bar="narrow.usageBar" @usage-bar="narrow.setUsageBar" @act="narrowSet.act" @avatar-file="pickAvatarFile" @dev="narrowSet.dev" :device-update="narrowDevice.devUpdate" :avatar-of="avOf" @device-update="narrowDevice.pressDevUpdate" @launch="openPartnerDlgOn" @buddy="narrowDevice.openBuddy"></settings-panel>
           </div>
         </section>
         <section class="m-pgin m-chat" aria-label="通知" v-if="paneOnly !== '' && !fourthViewing">
@@ -242,9 +222,10 @@
             @mark-all="markAllNotices" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice" @go="goNotice"></asn-notice-page>
         </section>
         <div class="list notice-list" v-if="tab === 'notice' && paneOnly === ''">
-          <asn-notice-list :rows="localNotices" :confirm="localConfirm" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice"></asn-notice-list>
-          <asn-notice-feed-list v-model:cat="noticeView.cat" :cats="NOTICE_CATS" :rows="noticeShown" :unread-count="noticeUnreadN" :sel-key="ui.mode === 'merged' && ui.active === NOTICE_TAB ? noticeView.sel : ''" @open="openNoticeRow" @mark-all="markAllNotices"></asn-notice-feed-list>
-          <div class="empty-list" v-if="!noticeShown.length && !localNotices.length">{{ noticeAll.length ? '這一類目前沒有通知。' : '目前沒有通知。' }}</div>
+          <asn-notice-feed-list v-model:cat="noticeView.cat" :cats="NOTICE_CATS" :rows="noticeShown" :unread-count="noticeUnreadN" :sel-key="ui.mode === 'merged' && ui.active === NOTICE_TAB ? noticeView.sel : ''" @open="openNoticeRow" @mark-all="markAllNotices">
+            <template v-if="noticeView.cat === 'all'"><asn-notice-list :rows="localNotices" :confirm="localConfirm" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice"></asn-notice-list></template>
+            <div class="empty-list" v-if="!noticeShown.length && !(noticeView.cat === 'all' && localNotices.length)">{{ noticeAll.length || localNotices.length ? '這一類目前沒有通知。' : '目前沒有通知。' }}</div>
+          </asn-notice-feed-list>
         </div>
         </section>
       </div>
@@ -332,7 +313,7 @@
         <div class="pane panel-pane" v-if="view === 'chat' && ui.active === panelTabId(k) && ui.panel[k]">
           <guide-doc v-if="k === 'guide'" :guide="panelGuide"></guide-doc>
           <template v-else>
-            <settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState" :cat-key="ui.panel[k]" :me-av="meAv" device-stack :dev="wideDev" @dev="wideDev = $event" :device-update="wideDevice.devUpdate" :avatar-of="avOf" @device-update="wideDevice.pressDevUpdate" @buddy="wideDevice.openBuddy" @act="applySetting" @avatar-file="pickAvatarFile" :usage-bar="paneOnly !== '' ? narrow.usageBar : null" :account-auth="narrowAccountAuth" :remote-cli="narrowRemoteCli" :cloud-claim="cloudClaim" :cloud-key="wideCloudKey" :screen="listScreen" v-bind="widePanel" @launch="openPartnerDlgOn" @usage-bar="narrow.setUsageBar"></settings-panel>
+            <settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState" :cat-key="ui.panel[k]" :me-av="meAv" device-stack :dev="wideDev" @dev="wideDev = $event" :device-update="wideDevice.devUpdate" :avatar-of="avOf" @device-update="wideDevice.pressDevUpdate" @buddy="wideDevice.openBuddy" @act="applySetting" @avatar-file="pickAvatarFile" :usage-bar="paneOnly !== '' ? narrow.usageBar : null" :account-auth="narrowAccountAuth" :remote-cli="narrowRemoteCli" :cloud-claim="cloudClaim" :cloud-key="wideCloudKey" :keep-key="keepKey" :screen="listScreen" v-bind="widePanel" @launch="openPartnerDlgOn" @usage-bar="narrow.setUsageBar"></settings-panel>
           </template>
         </div>
       </template>
@@ -359,7 +340,7 @@
         </template>
         <p class="empty-list" v-else>{{ noticeAll.length ? '從左邊選一則通知。' : '目前沒有通知。' }}</p>
       </div>
-      <div class="pane home-pane" v-if="view === 'home'">
+      <div class="pane home-pane" v-if="view === 'home' && ads.length">
         <div class="hero" role="region" aria-label="宣傳" aria-roledescription="輪播">
           <section v-for="(a, i) in ads" :key="a.key" v-show="i === adI" class="hero-slide" :style="{ '--h': a.hue }" :aria-label="a.title + '：' + a.sub">
             <template v-if="pageSrc(a)">
@@ -380,6 +361,7 @@
           <div class="hero-dots"><button v-for="(a, i) in ads" :key="a.key" type="button" :class="{ on: i === adI }" :aria-label="'第 ' + (i + 1) + ' 則：' + a.title" @click="jumpAd(i)"></button></div>
         </div>
       </div>
+      <div class="pane home-pane" v-else-if="view === 'home'"><div class="gl-pad"><asn-status kind="empty" text="從左邊選一位夥伴開始對話。"></asn-status></div></div>
     </div>
   </section>
   </div>

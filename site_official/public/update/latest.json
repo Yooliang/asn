@@ -1,15 +1,11 @@
 {
-  "version": "0.3.44",
-  "notes": "- 改善：卡住提示把停住的畫面代號送給後台，標題照畫面寫（電腦端）\n- 改善：用量卡：沒有壓縮可讀的廠牌不顯示壓縮區、不套自動交接說明\n- 改善：接手 pi：看不到忙閒時講明會中斷、只帶廠牌與模型兩個啟動參數\n- 改善：ACP 用量邊角：百分比四捨五入一致、壞值清掉並記 log、換對話不留舊值\n- 改善：卡住提示：自己打開的選型號、翻紀錄清單換成實機畫面\n- 改善：寬版手機：金鑰顯示中切走或按返回先問\n- 改善：pi 累積用量：擴充照頁尾加總寫進登記檔，橋接進用量帳\n- 改善：手機滑到「對話」放開不再卡：切畫面不重排、已在看的那一則不重開\n- 改善：寬版手機的功能列認得自己是手機：切換模型按得到\n- 改善：寬版手機補上終端按鍵列與多網址清單\n- 修正：手機上開啟中的夥伴看得到那台的畫面，離開對話就結束觀看\n- 修正：Gemini 額度讀數超過一小時不再重送舊窗\n- 修正：門鈴分流第一步——mail 只收信、roster 只重抓名單與群組",
-  "pub_date": "2026-12-18T07:11:59.389Z",
+  "version": "0.3.46",
+  "notes": "- 改善：Codex 分支視窗扣掉父對話累積用量\n- 改善：舊提示樣式退場：設定列標籤下的小字\n- 改善：多選題：夥伴視窗最底下多一條嵌著名字的分隔線時也認得，Submit 照樣是獨立一顆\n- 改善：＃5135：安卓外殼橋叫外殼方法丟例外時記 log\n- 改善：金鑰顯示中拉寬或縮窄視窗不再掉金鑰\n- 改善：手機原生的掃 QR Code 整段拿掉\n- 改善：效能量測行另外寫進手機系統記錄，正式版也撈得到\n- 改善：刪掉電腦版權限框退場後剩下的死程式\n- 改善：通知分頁：分類列固定在最上面，本機提醒和通知放同一條捲動\n- 改善：手機放開寬版本體：不再夾成窄版，轉向時收好返回記錄\n- 改善：忙閒狀態的短效憑證換發\n- 改善：舊提示樣式退場：語音輸入「要先下載辨識引擎」那條",
+  "pub_date": "2026-12-18T18:53:43.646Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjR2d1YzdC9lRzBkTVhUMlExSFF3cUtwVm1vUWJZTzNWU0JSY1pZUmVSNVdTK1BCOEgyQm1vS0k1Z1dSaTJXSlhkUmZSakNiRnl2cjE1MzByaHRjRmcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTc3ODk1CWZpbGU6QVNOXzAuMy40NF94NjQtc2V0dXAuZXhlCllxM2c5UE5zN1RDQ1lnV0tNYkJKL1dLOFNYejZ0QXl5RnkyM08vMThFV2FWdnRUaXhiZmtMNzFYOE5uQlFoemMzODhSWmJmV0RmWmpWM3lzN0JmQ0JRPT0K",
-      "url": "https://myasn.app/update/ASN_0.3.44_x64-setup.exe"
-    },
-    "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjRDUkxsakE4dkJVOUE2R3FRbk1xOHVQN003dTVoR0twUWwxTVNFdFNuUXo2TDRjWEg4dG9jVkJ4KzZuTmVCYzY5MFg5OTdDbklmaFdFUUpDZDRldEE4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTc4NjEyCWZpbGU6QVNOXzAuMy40NF9hbWQ2NC5BcHBJbWFnZQpGZHZXV1FCNWVPRXJBK2FnNkpSTWlJUnRYbEVBWWNVYndkTU9lOU5qRXZ1SmZnaFFrQ2dnNlhmZTVUU3VQaFBvdVMzTjZGNkdHRkVsNDNuRFpFbGJDUT09Cg==",
-      "url": "https://myasn.app/update/ASN_0.3.44_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjRGSjIzRUJhcTgzRlFHYi8wZGFQRWM5cGxzRUdZOGU2WGh2alBBeDE5UTRTUVZvdE1DUjRhZHQ0QUdydTkvekF6TlFHRzZxVVVRZGxzUEVkdjRUSXdRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NjE5OTk5CWZpbGU6QVNOXzAuMy40Nl94NjQtc2V0dXAuZXhlClBWb0V5UFp4SkIxR3lFdzN3Y2FMSEd5QmJiTmRydHJzR3FQK1lPckQ5QUNCWGZ5bnQrVmNPYkx1TVI5ZGpyQUR5WVlUcHVmVlFCc0VhTjRndnFDOUJRPT0K",
+      "url": "https://myasn.app/update/ASN_0.3.46_x64-setup.exe"
     }
   }
 }

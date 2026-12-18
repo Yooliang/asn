@@ -78,7 +78,7 @@
 | **desktopExtras / self**（本機視窗登記，2 個） | `selfWindowDefault`(21) `selfWindowRegister`(22) | 「接進收發室」 |
 | **desktopExtras / launch**（啟動與設定，8 個） | `cliDetect`(34) `partnerLaunchLocal`(35) `partnerConsoleQuery`(36) `partnerConsoleSet`(37) `launchCwdCandidates`(58) `launchCwdBrowse`(59) `launchPrefsGet`(60) `launchPrefsSet`(61) | |
 | **desktopExtras / term**（ASN 自帶終端，10 個） | `termEnvNotice`(39) `termList`(45) `termStatus`(46) `termRead`(47) `termSend`(48) `termStop`(49) `termAdoptCandidates`(50) `termAdopt`(51) `termAdoptUnlock`(52) `termAnswer`(53) | **碰畫面與送字**，是權限檢查最敏感的一組 |
-| **desktopExtras / screen**（讀畫面判斷、權限框，5 個） | `partnerPermissionPrompt`(40) `partnerPermissionAnswer`(41) `autoResumeStatus`(42) `partnerNoticesActive`(43) `partnerNotices`(44) | 同上，敏感 |
+| **desktopExtras / screen**（讀畫面判斷、權限框，5 個） | `partnerPermissionPrompt`(40) `partnerPermissionAnswer`(41) `autoResumeStatus`(42) `partnerNoticesActive`(43) `partnerNotices`(44) | 同上，敏感；`partnerPermissionPrompt`、`partnerPermissionAnswer` 的前端已於 #5130、後端命令已於 #5176 刪除 |
 | **desktopExtras / switch**（Claude 視窗資訊與換模型，4 個） | `modelSwitchQuery`(54) `modelSwitchRun`(55) `subagentsQuery`(56) `tasksQuery`(57) | 只有 Claude 視窗有意義 |
 | **desktopExtras / quota**（3 個） | `quotaHookStatus`(62) `quotaHookConnect`(63) `quotaHookDisconnect`(64) | |
 | **desktopExtras / pi**（5 個） | `piModels`(66) `piProviders`(67) `piSetupStatus`(68) `piSetupInstall`(69) `piSetupRemove`(70) | 0.2.18 會再加登入相關（`ui/lib/launch/connect-tools.mjs:57` 已預留 `piLogin`，transport 上還沒有） |
@@ -99,7 +99,7 @@
 | 預設啟動設定（指令、參數） | `shared/launcher-profiles.mjs:11-99`（Node 舊版）、`src-tauri/src/launch/profiles.rs:39-156`（Rust，字串次數 15） | 又是兩份 |
 | 偵測、安裝、登入 | `agent_tools/catalog.rs:5`（`include_str!("…/shared/agent-tools.catalog.json")`）、`agent_tools/detect.rs`、`install.rs`、`mod.rs:59,70`；`agent_setup/claude_install.rs`、`claude_login.rs:113-154` | **已經有資料驅動的先例**（catalog json），是 0.2.20 manifest 的範本 |
 | 在 ASN 自帶終端開 agy／grok | `launch/term.rs:576-589`（`argv_for`，只有 agy 會帶額外參數）、`:2010-2036`（`resolve_command`：白名單寫死只有 `agy` 與 `grok`，並要求執行檔檔名＝profile）、`ui/lib/launch/model-catalog.mjs:61`（前端也有一份 `TERM_PROFILES`） | `term.rs` 全檔字串次數 138，是最大熱點 |
-| 讀畫面判斷：Claude | `launch/claude_screen.rs:10-27`（`ClaudeScreenKind`：權限、信任資料夾、略過權限警告、登入失效、額度用完、選項框…）、`:261`（`classify`）；呼叫端 `term.rs:1759-1816`（`permission_checked`／`permission_answer_with`／`phone_answer_with`）、`launch/screen_watch.rs` | 這一組**已經是純函式**（文字進、種類出），最容易抽 |
+| 讀畫面判斷：Claude | `launch/claude_screen.rs:10-27`（`ClaudeScreenKind`：權限、信任資料夾、略過權限警告、登入失效、額度用完、選項框…）、`:261`（`classify`）；呼叫端 `launch/term/screen_actions.rs`（`permission_checked`／`phone_answer_with`）、`launch/screen_watch.rs` | 這一組**已經是純函式**（文字進、種類出），最容易抽 |
 | 讀畫面判斷：grok／pi | `term.rs:2227-2245`（`grok_input_box`、`grok_processing`，靠 `│ ❯`、`[stop]` 等標記）、`:2397-2414`（`classify_prompt_for`：只有 pi 把行首「→」當選單記號）、`:2501`（`classify_prompt`）、`:1392-1414`（`status`：pi 只看有沒有提問，非 grok 一律 unknown） | 夾在 `TermService` 方法裡，要先剝出純函式 |
 | 判斷結束／存活 | `term.rs:97`（`window_gone`）、`:65-67`（`EARLY_EXIT_WATCH`，早退偵測）、`launch/mux_watch.rs`、`launch/auto_resume.rs`；信件側 `bridge/engines/acp_worker.rs`（工作者存活）、`bridge/engines/pi.rs:43`（`parse_window`） | 各家「怎樣算結束」目前不是同一種訊號 |
 | 判斷登入失效 | Claude：`login_watch.rs`（讀對話紀錄，設計見 `docs/design/LOGIN-EXPIRED-ALERT.md`）、畫面 `ClaudeScreenKind::Login`（`claude_screen.rs:18`）、`bridge/core/quota.rs`、`launch/auto_resume.rs:77`（`fn login`）；ACP：`bridge/engines/acp_policy.rs:449`（`classify_failure`，字串比對）、`acp_worker.rs:709`（401 自動重開驅動） | 三個機制各管一塊 |
@@ -524,7 +524,7 @@ Rust 與資料都沒有格式變更：revert 即可。**不使用執行期旗標
 現況（只列事實）：
 
 - ACP：`Guard::ask_permission`（`acp_worker.rs:71`）→ `decide`（`acp_policy.rs:207`，政策判定）→ 需要人時走 `Approvals`（`acp_approvals.rs:94`，等本人回信，逾時走拒絕，見 `:196` 附近 `finish(&id, Answer::Deny)`）。
-- 終端畫面：Claude 的權限框／選項框由本人在電腦（`partner_permission_answer`，`term.rs:2835`）或手機（`phone_answer_with`，`:1787`；`perm_remote`）按；沒人按就一直停在畫面上，**不會自動送任何鍵**。
+- 終端畫面：Claude 的權限框／選項框由本人在電腦（終端畫面直接按鍵，或對話裡的詢問框 `ask_local`）或手機（`perm_remote`）按，後兩者送鍵都走 `phone_answer_with`；沒人按就一直停在畫面上，**不會自動送任何鍵**。
 
 新增（行為先與現況等價，再談擴充）：
 

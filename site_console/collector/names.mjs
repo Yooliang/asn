@@ -7,6 +7,7 @@ const WORKFLOWS = {
   'ASN PR 範本檢查': { label: '說明範本檢查', kind: 'rule' },
   'ASN 主線失敗通知': { label: '主線失敗通知', kind: 'rule' },
   'site-deploy': { label: '官網更新', kind: 'site' },
+  'WezTerm 自建（20240203 正式版＋上游': { label: '終端機自建', kind: 'build' },
 };
 
 const JOBS = {
@@ -36,6 +37,7 @@ const JOBS = {
   'site-dryrun': ['官網上線前檢查', 'site'],
   'site-deploy': ['官網上線', 'site'],
   'site-gate': ['官網上線前檢查（彙總）', 'site'],
+  'wezterm-gate': ['終端機自建（彙總）', 'build'],
   alert: ['主線失敗通知', 'rule'],
 };
 

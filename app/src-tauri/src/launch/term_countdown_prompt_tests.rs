@@ -29,56 +29,44 @@ fn phone(rig: &Rig) -> PhoneOffer {
     rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).unwrap()
 }
 
-fn desk(rig: &Rig) -> PermissionPrompt {
-    rig.svc.permission_prompt_with(&code_of("小乙"), Some(SESSION_PID)).unwrap()
-}
-
-fn press_all(rig: &Rig, offer: &PhoneOffer, prompt: &PermissionPrompt) -> Vec<Result<(), String>> {
-    let who = code_of("小乙");
-    vec![
-        rig.svc.phone_answer_with(&who, &offer.hash, 1, Some(SESSION_PID)),
-        rig.svc.permission_choose_with(&who, &prompt.choice_hash, 2, Some(SESSION_PID)),
-        rig.svc.permission_answer_with(&who, &prompt.hash, false, Some(SESSION_PID)),
-    ]
+fn press(rig: &Rig, offer: &PhoneOffer) -> Result<(), String> {
+    rig.svc.phone_answer_with(&code_of("小乙"), &offer.hash, 1, Some(SESSION_PID))
 }
 
 #[test]
-fn 倒數秒數變了_手機和電腦照樣送出() {
+fn 倒數秒數變了_手機照樣送出() {
     let rig = showing(first());
-    let (offer, prompt) = (phone(&rig), desk(&rig));
-    assert!(offer.text.contains("in 1:46") && prompt.text.contains("in 1:46"), "顯示照舊");
+    let offer = phone(&rig);
+    assert!(offer.text.contains("in 1:46"), "顯示照舊");
     show(&rig, counting("mkdir d1", "0:09", "Yes, always"));
-    assert_eq!(press_all(&rig, &offer, &prompt), vec![Ok(()), Ok(()), Ok(())]);
-    assert_eq!(sent(&rig), vec!["1", "2", "3"]);
+    assert_eq!(press(&rig, &offer), Ok(()));
+    assert_eq!(sent(&rig), vec!["1"]);
     assert_eq!(phone(&rig).hash, offer.hash);
-    assert_eq!(desk(&rig).choice_hash, prompt.choice_hash);
 }
 
 #[test]
 fn 換行的倒數_秒數變了照樣送出() {
     let rig = showing(narrow("1:46"));
-    let (offer, prompt) = (phone(&rig), desk(&rig));
+    let offer = phone(&rig);
     show(&rig, narrow("0:59"));
-    assert_eq!(press_all(&rig, &offer, &prompt), vec![Ok(()), Ok(()), Ok(())]);
+    assert_eq!(press(&rig, &offer), Ok(()));
 }
 
 #[test]
 fn 倒數那一行後來才出現_照樣送出() {
     let without = first().lines().filter(|l| !l.contains("unattended")).collect::<Vec<_>>().join("\n");
     let rig = showing(without);
-    let (offer, prompt) = (phone(&rig), desk(&rig));
+    let offer = phone(&rig);
     show(&rig, first());
-    assert_eq!(press_all(&rig, &offer, &prompt), vec![Ok(()), Ok(()), Ok(())]);
+    assert_eq!(press(&rig, &offer), Ok(()));
 }
 
 fn sentence(clock: &str) -> String {
     format!(" Claude Code will automatically block this request in {clock}, to avoid holding up an unattended session")
 }
 
-fn refused(rig: &Rig, offer: &PhoneOffer, prompt: &PermissionPrompt) {
-    for result in press_all(rig, offer, prompt) {
-        assert!(result.unwrap_err().contains("變了"));
-    }
+fn refused(rig: &Rig, offer: &PhoneOffer) {
+    assert!(press(rig, offer).unwrap_err().contains("變了"));
     assert!(sent(rig).is_empty());
 }
 
@@ -90,30 +78,28 @@ fn 指令區塞滿倒數句_照原長度判不完整_不給只有這一次() {
     assert!(!offer.complete);
     assert_eq!(offer.options.iter().map(|o| o.n).collect::<Vec<_>>(), vec![3]);
     assert!(offer.full_len > PHONE_TEXT_MAX);
-    assert!(desk(&rig).text.contains("rm -rf d1"));
 }
 
 #[test]
-fn 續行反斜線中間插倒數句_雜湊不同_三條路都不送() {
+fn 續行反斜線中間插倒數句_雜湊不同_手機不送() {
     let plain = counting("echo hi \\\n   rm -rf d1", "1:46", "Yes, always");
     let split = counting(&format!("echo hi \\\n{}\n   rm -rf d1", sentence("1:46")), "1:46", "Yes, always");
     let rig = showing(plain);
-    let (offer, prompt) = (phone(&rig), desk(&rig));
+    let offer = phone(&rig);
     show(&rig, split);
     assert_ne!(phone(&rig).hash, offer.hash);
-    assert_ne!(desk(&rig).hash, prompt.hash);
-    refused(&rig, &offer, &prompt);
+    refused(&rig, &offer);
 }
 
 #[test]
 fn 兩個倒數句_只有問句上方那個不算() {
     let both = |inside: &str, above: &str| counting(&format!("echo\n{}\n   rm d1", sentence(inside)), above, "Yes, always");
     let rig = showing(both("1:00", "1:46"));
-    let (offer, prompt) = (phone(&rig), desk(&rig));
+    let offer = phone(&rig);
     show(&rig, both("1:01", "1:46"));
-    refused(&rig, &offer, &prompt);
+    refused(&rig, &offer);
     show(&rig, both("1:00", "0:09"));
-    assert_eq!(press_all(&rig, &offer, &prompt), vec![Ok(()), Ok(()), Ok(())]);
+    assert_eq!(press(&rig, &offer), Ok(()));
 }
 
 #[test]
@@ -125,11 +111,9 @@ fn 指令只差一個數字_選項換字_像倒數的別行_都不送() {
         (lookalike(1), lookalike(2)),
     ] {
         let rig = showing(before);
-        let (offer, prompt) = (phone(&rig), desk(&rig));
+        let offer = phone(&rig);
         show(&rig, after.clone());
-        for result in press_all(&rig, &offer, &prompt) {
-            assert!(result.unwrap_err().contains("變了"), "{after}");
-        }
+        assert!(press(&rig, &offer).unwrap_err().contains("變了"), "{after}");
         assert!(sent(&rig).is_empty());
     }
 }

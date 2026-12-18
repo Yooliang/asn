@@ -37,13 +37,13 @@ test('#1799 後端不把「認不得的選單」放進提醒清單，只寫 ui.l
   assert.match(term, /pub fn notice_for\([^)]*\) -> Option<PartnerNotice> \{\n\s+\(code != ATTENTION_CODE\)/)
 })
 
-test('#1799 這張不影響權限確認轉手機與夥伴自己的確認畫面', () => {
+test('#1799 這張不影響權限確認轉手機', () => {
   for (const code of ['permission', 'trust', 'bypass_warning', 'login', 'usage_limit', 'usage_menu', 'question', 'held_message']) {
     assert.ok(noticeText({ code, name: '甲' }), `${code} 的提醒還在`)
   }
   assert.equal(nextNotices([{ code: 'permission', name: '甲' }]).fresh.length, 1, '權限詢問走一般提醒')
   const term = readModule(path.join(root, 'src-tauri/src/launch/term.rs'))
-  for (const f of ['pub fn partner_phone_offer(', 'pub fn partner_phone_answer(', 'pub fn partner_permission_prompt(', 'pub fn partner_permission_answer(', 'pub fn partner_permission_choose(']) {
+  for (const f of ['pub fn partner_phone_offer(', 'pub fn partner_phone_answer(']) {
     const b = term.split(f)[1].split('\n}\n')[0]
     assert.ok(!/PARTNER_NOTICES|notice_for/.test(b), f)
   }
