@@ -92,17 +92,55 @@ test('#1812 簽章呼叫只准走共用函式：api_signed 只剩定義與 signe
   const shared = read(path.join(root, 'src-tauri/src/relay/signed_calls.rs'))
   assert.match(shared, /pub async fn signed_required\(/, '共用函式 signed_required 在 signed_calls.rs')
   assert.match(shared, /pub async fn signed_optional\(/, '共用函式 signed_optional 在 signed_calls.rs')
-  const optionalOk = new Set(['send', 'room_list', 'launch', 'launchers', 'launch_cancel', 'attach_init', 'room_post'])
-  const optionalBad = []
+  const desktopOptionalOk = new Set([
+    'launch/mod.rs:launch', 'launch/mod.rs:launchers', 'launch/mod.rs:launch_cancel',
+    'media/attach.rs:attach_init', 'media/attach.rs:room_post', 'media/attach.rs:send',
+  ])
+  const sharedOptionalOk = new Set([
+    'relay/signed_calls.rs:send', 'relay/signed_calls.rs:room_list', 'relay/signed_calls.rs:room_read',
+  ])
+  const optionalOk = new Set([...desktopOptionalOk, ...sharedOptionalOk])
+  const mobileRequired = ['launch', 'launchers', 'launch_cancel', 'room_post']
+  for (const action of mobileRequired) {
+    assert.match(shared, new RegExp(`\\.signed_required\\s*\\(\\s*"${action}"`), `手機包裝的 ${action} 要走 signed_required，沒登入要拒絕`)
+    assert.ok(!optionalOk.has(`relay/signed_calls.rs:${action}`), `手機包裝的 ${action} 不准降級`)
+  }
+  const optionalBad = [], optionalUsed = new Set()
+  let roomReadOptional = 0
   for (const f of rsFiles) {
     const name = rel(f)
     if (/(^|\/)(tests\.rs|[^/]*_tests\.rs)$/.test(name) || name.includes('/tests/')) continue
-    for (const m of read(f).matchAll(/\.signed_optional\(\s*(?:"([a-z_]+)"|([^,)]+))/g)) {
-      if (m[1] && !optionalOk.has(m[1])) optionalBad.push(`${name}：signed_optional("${m[1]}") 不是核准的降級動作，要改走 signed_required`)
-      if (!m[1] && name !== 'relay/signed_calls.rs') optionalBad.push(`${name}：signed_optional 的動作不是字面值，守門看不出是不是降級動作`)
+    const src = read(f)
+    const calls = [...src.matchAll(/(?<![\w])signed_optional(?![\w])\s*\(/g)]
+    const mentions = [...src.matchAll(/(?<![\w])signed_optional(?![\w])/g)].length
+    if (mentions !== calls.length) optionalBad.push(`${name}：signed_optional 出現 ${mentions} 次、呼叫 ${calls.length} 次，別名或間接引用守門看不出動作`)
+    for (const m of calls) {
+      const before = src.slice(Math.max(0, m.index - 40), m.index)
+      if (/(?<![\w])fn\s*$/.test(before)) continue
+      let rest = src.slice(m.index + m[0].length)
+      if (/::\s*$/.test(before)) {
+        const comma = rest.indexOf(',')
+        rest = comma < 0 ? '' : rest.slice(comma + 1)
+      }
+      const literal = rest.match(/^\s*"([a-z_]+)"/)
+      if (literal) {
+        const pair = `${name}:${literal[1]}`
+        if (optionalOk.has(pair)) optionalUsed.add(pair)
+        else optionalBad.push(`${name}：signed_optional("${literal[1]}") 不是核准的降級配對，要改走 signed_required`)
+      } else if (name === 'relay/signed_calls.rs' && /^\s*&build_room_read_action\s*\(/.test(rest)) {
+        roomReadOptional++
+        optionalUsed.add('relay/signed_calls.rs:room_read')
+      } else {
+        optionalBad.push(`${name}：signed_optional 的動作不是字面值，守門看不出是不是降級動作`)
+      }
     }
+    const innerMentions = [...src.matchAll(/(?<![\w])api_inner(?![\w])/g)].length
+    const innerOk = name === 'relay/client.rs' ? 4 : name === 'relay/errors.rs' ? 1 : 0
+    if (innerMentions !== innerOk) optionalBad.push(`${name}：api_inner 出現 ${innerMentions} 次，只准 relay/client.rs 的定義與兩處呼叫（errors.rs 一處註釋提及）`)
   }
-  assert.deepEqual(optionalBad, [], 'signed_optional 只准用在沒登入也要照送的降級動作')
+  assert.equal(roomReadOptional, 1, 'signed_calls.rs 非字面動作只准 room_read 拼接那一處')
+  assert.deepEqual(optionalBad, [], 'signed_optional 只准用在沒登入也要照送的降級配對，api_inner 只准 client.rs')
+  assert.deepEqual([...optionalOk].filter(pair => !optionalUsed.has(pair)), [], '降級白名單有沒用到的配對，請拿掉')
 })
 
 test('#1753 view_d 的後台介面把 token 設成必填參數；api_inner 只在 token 非空時才帶 x-asn-user 標頭', () => {

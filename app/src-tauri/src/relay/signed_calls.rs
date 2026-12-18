@@ -37,19 +37,23 @@ impl Relay {
     }
 
     pub async fn device_rename(&self, node: &str, name: &str, token: Option<&str>) -> Result<Value, String> {
-        self.signed_required("device_rename", Some(json!({ "node": node, "name": name })), token, DEVICE_RENAME_LOGIN).await.map_err(|e| device_rename_error(&e))
+        let Some(t) = token.filter(|t| !t.is_empty()) else { return Err(DEVICE_RENAME_LOGIN.into()) };
+        self.signed_required("device_rename", Some(json!({ "node": node, "name": name })), Some(t), DEVICE_RENAME_LOGIN).await.map_err(|e| device_rename_error(&e))
     }
 
     pub async fn device_replace_candidates(&self, token: Option<&str>) -> Result<Value, String> {
-        self.signed_required("device_replace_candidates", Some(json!({})), token, DEVICE_REPLACE_LOGIN).await.map_err(|e| device_replace_error(&e))
+        let Some(t) = token.filter(|t| !t.is_empty()) else { return Err(DEVICE_REPLACE_LOGIN.into()) };
+        self.signed_required("device_replace_candidates", Some(json!({})), Some(t), DEVICE_REPLACE_LOGIN).await.map_err(|e| device_replace_error(&e))
     }
 
     pub async fn device_replace(&self, new: &str, old: &str, token: Option<&str>) -> Result<Value, String> {
-        self.signed_required("device_replace", Some(json!({ "new": new, "old": old })), token, DEVICE_REPLACE_LOGIN).await.map_err(|e| device_replace_error(&e))
+        let Some(t) = token.filter(|t| !t.is_empty()) else { return Err(DEVICE_REPLACE_LOGIN.into()) };
+        self.signed_required("device_replace", Some(json!({ "new": new, "old": old })), Some(t), DEVICE_REPLACE_LOGIN).await.map_err(|e| device_replace_error(&e))
     }
 
     pub async fn device_replace_dismiss(&self, new: &str, token: Option<&str>) -> Result<Value, String> {
-        self.signed_required("device_replace_dismiss", Some(json!({ "new": new })), token, DEVICE_REPLACE_LOGIN).await.map_err(|e| device_replace_error(&e))
+        let Some(t) = token.filter(|t| !t.is_empty()) else { return Err(DEVICE_REPLACE_LOGIN.into()) };
+        self.signed_required("device_replace_dismiss", Some(json!({ "new": new })), Some(t), DEVICE_REPLACE_LOGIN).await.map_err(|e| device_replace_error(&e))
     }
 
     pub async fn partner_list(&self, token: Option<&str>) -> Result<Value, String> {
@@ -128,8 +132,7 @@ impl Relay {
     }
 
     pub async fn room_read_as(&self, room: &str, agent: Option<&str>, since: u64, limit: Option<u64>, mark: bool, token: Option<&str>) -> Result<Value, String> {
-        let a = build_room_read_action(room, agent, since, limit, mark)?;
-        self.signed_optional(&a, None, token).await
+        self.signed_optional(&build_room_read_action(room, agent, since, limit, mark)?, None, token).await
     }
 
     pub async fn rooms_as(&self, token: Option<&str>) -> Result<Value, String> {
