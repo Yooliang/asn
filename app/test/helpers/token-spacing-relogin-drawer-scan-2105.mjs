@@ -1,4 +1,4 @@
-export const TOKENS = { '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px' }
+export const TOKENS = Object.freeze({ '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px' })
 const EXACT = new Set(Object.values(TOKENS).map(v => parseFloat(v)))
 const SP_NAME = /^--sp-[1-5]$/
 const SP_VAR = String.raw`(?<![\w\u0080-\uFFFF-])[Vv][Aa][Rr]\(\s*--sp-[1-5]\s*(?:,|\))`
