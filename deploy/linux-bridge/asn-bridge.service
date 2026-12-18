@@ -23,6 +23,7 @@ RestartSec=15
 RestartPreventExitStatus=3 2
 TimeoutStopSec=30
 KillMode=process
+OOMPolicy=continue
 NoNewPrivileges=true
 LimitCORE=0
 
