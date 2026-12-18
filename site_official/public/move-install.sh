@@ -239,10 +239,15 @@ OOM_DROP="$DROP_DIR/40-asn-oom.conf"
 OOM_NEW=
 shown=$($SYSTEMCTL cat "$UNIT" 2>/dev/null) || shown=
 if [ -n "$shown" ] && ! printf '%s\n' "$shown" | grep -Eq '^[[:space:]]*OOMPolicy[[:space:]]*='; then
-  printf '[Service]\nOOMPolicy=continue\n' > "$OOM_DROP"
-  chmod 644 "$OOM_DROP"
-  OOM_NEW=yes
-  say "已替 $UNIT 補上「記憶體用完時只停掉那個程序，不停整個服務」的設定（$OOM_DROP），原本的設定沒有動。要改回原本的設定，刪掉這個檔再執行 systemctl daemon-reload。"
+  if [ -z "$(prop OOMPolicy 2>/dev/null)" ]; then
+    say "這台的 systemd 版本太舊，不支援「記憶體用完時只停掉那個程序」的設定：記憶體用完時可能整個 $UNIT 服務一起停掉。要這項保護，請把系統的 systemd 升到 243 以上。"
+  elif printf '[Service]\nOOMPolicy=continue\n' > "$OOM_DROP" && chmod 644 "$OOM_DROP"; then
+    OOM_NEW=yes
+    say "已替 $UNIT 補上「記憶體用完時只停掉那個程序，不停整個服務」的設定（$OOM_DROP），原本的設定沒有動。要改回原本的設定，刪掉這個檔再執行 sudo systemctl daemon-reload。"
+  else
+    rm -f "$OOM_DROP"
+    say "寫不進 $OOM_DROP（原因見上一行），$UNIT 照原本的設定跑：記憶體用完時可能整個服務一起停掉。"
+  fi
 fi
 
 $SYSTEMCTL daemon-reload

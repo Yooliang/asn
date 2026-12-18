@@ -274,12 +274,14 @@ fn _5087_沒開記憶體用完只停那個程序_更新結果多帶一句白話_
     let on = |v: &str| format!("{}OOMPolicy={v}\n", show("process", "on-failure", "3 2"));
     for v in ["stop", "kill"] {
         assert_eq!(check_unit(&on(v), 42, exe), Ok(()), "只提示、不擋更新");
-        assert_eq!(oom_hint(&on(v)), Some(OOM_HINT), "{v}");
+        let said = oom_hint(&on(v), "asn-inbox.service").unwrap();
+        assert!(said.contains("--unit asn-inbox.service"), "{v}");
     }
-    assert_eq!(oom_hint(&on("continue")), None);
-    assert_eq!(oom_hint(&show("process", "on-failure", "3 2")), None, "systemd 太舊不認得這項：沒有東西可補");
+    assert_eq!(oom_hint(&on("continue"), "a.service"), None);
+    assert_eq!(oom_hint(&on(""), "a.service"), None, "空值是 systemd 太舊不認得，沒有東西可補");
+    assert_eq!(oom_hint(&show("process", "on-failure", "3 2"), "a.service"), None);
     assert_eq!(latest_text(None), ALREADY_LATEST);
-    assert_eq!(latest_text(Some(OOM_HINT)), format!("{ALREADY_LATEST}。{OOM_HINT}"));
+    assert_eq!(latest_text(Some("提示")), format!("{ALREADY_LATEST}。提示"));
 }
 
 #[cfg(unix)]

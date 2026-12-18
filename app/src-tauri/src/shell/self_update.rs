@@ -47,7 +47,6 @@ pub const SWAP_FAILED: &str = "換上新版時寫不進檔案，沒有更新";
 pub const ROLLED_BACK_TEXT: &str = "新版啟動不了，已換回原來的版本";
 pub const ROLLBACK_FAILED_TEXT: &str = "新版啟動不了，換回原來的版本時寫不進檔案，請到那台處理";
 pub const ALREADY_LATEST: &str = "已是最新版";
-pub const OOM_HINT: &str = "這台的服務還沒開「記憶體用完時只停掉那個程序」，記憶體吃緊時可能整個服務一起停掉；請在那台重跑一次安裝（或執行搬安裝位置的腳本）補上";
 
 #[derive(Debug)]
 pub struct Fail {
@@ -134,16 +133,18 @@ pub fn check_unit(show: &str, pid: u32, exe: &Path) -> Result<(), &'static str> 
     Ok(())
 }
 
-pub fn oom_hint(show: &str) -> Option<&'static str> {
+pub fn oom_hint(show: &str, unit: &str) -> Option<String> {
     let value = show.lines().find_map(|l| l.strip_prefix("OOMPolicy=")).map(str::trim)?;
-    (!value.is_empty() && value != "continue").then_some(OOM_HINT)
+    (!value.is_empty() && value != "continue").then(|| {
+        format!("這台服務的記憶體保護不是「用完只停那個程序」，記憶體吃緊時可能整個服務一起停掉；要補請在那台執行搬安裝位置的腳本並帶 --unit {unit}（自己設定過的不會被改動）")
+    })
 }
 
 pub fn latest_text(hint: Option<&str>) -> String {
     hint.map_or_else(|| ALREADY_LATEST.to_string(), |h| format!("{ALREADY_LATEST}。{h}"))
 }
 
-fn system_service(exe: &Path) -> Result<Option<&'static str>, Fail> {
+fn system_service(exe: &Path) -> Result<Option<String>, Fail> {
     let user = rehearsal_user_unit();
     let cgroup = std::fs::read_to_string("/proc/self/cgroup").map_err(|e| fail(NOT_SERVICE, format!("cgroup: {e}")))?;
     let unit = unit_of(&cgroup, user).ok_or_else(|| fail(NOT_SERVICE, format!("cgroup: {}", cgroup.trim())))?;
@@ -160,9 +161,8 @@ fn system_service(exe: &Path) -> Result<Option<&'static str>, Fail> {
     let out = c.output().map_err(|e| fail(NOT_SERVICE, format!("systemctl: {e}")))?;
     let show = String::from_utf8_lossy(&out.stdout);
     check_unit(&show, std::process::id(), exe).map_err(|say| fail(say, format!("unit {unit}: {}", show.replace('\n', " | "))))?;
-    Ok(oom_hint(&show))
+    Ok(oom_hint(&show, &unit))
 }
-
 
 pub fn asset_name(bin: &str, version: &str, arch: &str) -> String {
     format!("{bin}_{version}_linux_{arch}")
@@ -565,7 +565,7 @@ impl Agent {
         });
     }
 
-    fn plan(&self) -> Result<(std::fs::File, Plan, Option<&'static str>), Fail> {
+    fn plan(&self) -> Result<(std::fs::File, Plan, Option<String>), Fail> {
         if !crate::bridge::remote_management_on(&self.work_dir) {
             return Err(fail(NOT_MANAGED, "remote management is off"));
         }
@@ -590,7 +590,7 @@ impl Agent {
         let done = match planned {
             Ok((_held, Plan::Latest, hint)) => {
                 self.log("already latest");
-                return self.relay.report_update_result(true, &latest_text(hint)).await;
+                return self.relay.report_update_result(true, &latest_text(hint.as_deref())).await;
             }
             Ok((_held, Plan::Ready { version, files }, _)) => self.apply(&version, &files, idle_wait, step).await,
             Err(e) => Err(e),
