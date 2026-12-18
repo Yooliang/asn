@@ -135,7 +135,6 @@ pub fn join_msg(topic: &str, r: u64) -> String {
     join_msg_with(topic, r, false)
 }
 
-/// ack＝每則 broadcast 要不要伺服器回條
 pub fn join_msg_with(topic: &str, r: u64, ack: bool) -> String {
     join_frame(topic, r, json!({"broadcast": {"self": false, "ack": ack}, "presence": {"key": ""}, "postgres_changes": [], "private": false}), None)
 }
@@ -656,7 +655,6 @@ pub(crate) mod tests {
         assert_eq!(b["payload"]["payload"]["w"], "x");
     }
 
-    /// 本機假的 Realtime 伺服器：記下收到的每則文字，照 reply 回
     pub(crate) async fn fake_server(reply: impl Fn(&Value) -> Vec<String> + Send + Sync + 'static) -> (String, mpsc::UnboundedReceiver<Value>) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("ws://{}/", listener.local_addr().unwrap());

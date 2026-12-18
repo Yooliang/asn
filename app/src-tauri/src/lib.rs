@@ -23,7 +23,7 @@ mod account;
 mod attach_cache;
 #[path = "media/download_mark.rs"] mod download_mark; #[path = "media/saved_loc.rs"] #[allow(dead_code)] mod saved_loc;   // 標記為網路下載（download_mark）＋附件存檔位置表（saved_loc，#2746）：純邏輯，電腦與手機共用；saved_loc 各有一半函式在另一邊用不到
 #[path = "accounts/auth.rs"] mod auth;
-#[path = "accounts/auth_notice.rs"] mod auth_notice;   // 登入失效要看得見（#1764）
+#[path = "accounts/auth_notice.rs"] mod auth_notice;
 #[path = "media/avatar.rs"] mod avatar;
 #[path = "mailroom/bell.rs"] mod bell;
 #[cfg(test)] #[path = "mailroom/presence_conn.rs"] mod presence_conn;
@@ -32,7 +32,7 @@ mod attach_cache;
 #[cfg(test)] #[path = "mailroom/presence_wire_tests.rs"] mod presence_wire_tests;
 #[path = "paths/datadir.rs"] mod datadir;
 #[cfg(test)] #[path = "util/test_guard.rs"]
-mod test_guard;   // 測試隔離守衛：測試碰到真的 ASN 資料夾／mux 就 panic（只在測試編譯）
+mod test_guard;
 #[path = "device/device_login.rs"] mod device_login;
 #[path = "util/envc.rs"] mod envc;
 #[path = "util/private_fs.rs"] mod private_fs;   // 寫私有檔、收緊私有資料夾的唯一出口（#2863）
