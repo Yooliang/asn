@@ -5,6 +5,7 @@
   "fixture/claude-ask-user-question.txt": null,
   "fixture/claude-auto-mode-teach.txt": null,
   "fixture/claude-bypass-warning.synthetic.txt": null,
+  "fixture/claude-external-imports.txt": null,
   "fixture/claude-firstrun-theme.txt": null,
   "fixture/claude-idle-after-reply.txt": null,
   "fixture/claude-idle-auto-mode.txt": null,
