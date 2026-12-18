@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
+import { execSync } from 'node:child_process'
 import { DOWN, M1, M2, M3, RELAY, withRepo } from '../helpers/backend-deploy-repo.mjs'
 import { FAKE_KEY, main, planBackend, runBackend, SETUP_COMMANDS } from '../../../release/backend_auto.mjs'
 import { BACKEND_EVERY_MS, BACKEND_FAILED_MESSAGE, backendRound, blockedMessage, deployedMessage, gateOpenMessage } from '../../../release/backend_launch.mjs'
@@ -41,6 +43,26 @@ function auto(repo, { green = () => true, fail, status = 401, dryRun = false, re
   })
   return result.then(r => ({ ...r, commands, probes, text: logs.join('\n') }))
 }
+
+test('#5203 上層資料夾有 package.json 時，準備指令裝的套件仍落在部署用的那份主線裡', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-setup-'))
+  try {
+    const home = path.join(base, 'home')
+    const tree = path.join(home, 'tmp', 'deploy')
+    const pkg = path.join(base, 'probe')
+    fs.mkdirSync(tree, { recursive: true })
+    fs.mkdirSync(pkg)
+    fs.writeFileSync(path.join(home, 'package.json'), '{"name":"someone-home","version":"1.0.0"}')
+    fs.writeFileSync(path.join(pkg, 'package.json'), '{"name":"asn-setup-probe","version":"1.0.0"}')
+    const command = SETUP_COMMANDS[0].replace(/ @electric-sql\/pglite@\S+ supabase@2$/, ` "${pkg}"`)
+    assert.notEqual(command, SETUP_COMMANDS[0])
+    execSync(command, { cwd: tree, stdio: 'pipe', env: { ...process.env, npm_config_offline: 'true', npm_config_audit: 'false', npm_config_fund: 'false' } })
+    assert.ok(fs.existsSync(path.join(tree, 'node_modules', 'asn-setup-probe', 'package.json')), '套件要裝在部署用的那份裡')
+    assert.ok(!fs.existsSync(path.join(home, 'node_modules')), '不能裝到上層')
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true })
+  }
+})
 
 test('#3790 沒有新的後台改動：什麼都不跑', () => withRepo(async repo => {
   await repo.baseline()
