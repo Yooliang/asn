@@ -33,10 +33,9 @@ export const tableFor = scenario => {
   if (scenario.state.manyDevices) t.relay_list = { members: MANY_DEVICES }
   if (scenario.state.partnerTab) setRoster(t, PARTNER_MEMBERS, PARTNER_ME)
   if (scenario.state.bar) {
-    const cloud = scenario.state.bar.startsWith('cloud')   // 雲端代理沒有電腦版 ASN：沒有任何電腦設定可以開放遠端管理（#2871）
+    const cloud = scenario.state.bar.startsWith('cloud')
     setRoster(t, BAR_MEMBERS[scenario.state.bar], cloud ? CLOUD_BAR_ME : PARTNER_ME)
-    t.relay_launchers = cloud ? { machines: [] } : openLauncher('P')   // 這台開放遠端管理：ACP 的切換模型可按
-    t.partner_console_query = { can_toggle: true, visible: true }
+    t.relay_launchers = cloud ? { machines: [] } : openLauncher('P')
     if (scenario.state.bar === 'tasks') t.tasks_query = TASKS_SAMPLE
   }
   if (scenario.state.groupTab) {

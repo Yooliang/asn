@@ -41,7 +41,7 @@ mod tests {
     use crate::usage::FileTokens;
 
     fn row(sid: &str) -> WindowRow {
-        WindowRow { session_id: sid.into(), new_tokens: 1, output_tokens: 2, cache_read_tokens: 3, sub_tokens: 0, compact: None, age_s: 4, custom_config: None }
+        WindowRow { session_id: sid.into(), new_tokens: 1, output_tokens: 2, cache_read_tokens: 3, sub_tokens: 0, compact: None, age_s: 4, custom_config: None, compact_none: false }
     }
 
     #[test]

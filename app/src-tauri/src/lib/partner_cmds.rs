@@ -1,4 +1,3 @@
-//! 夥伴視窗相關的命令：開新夥伴、工作管理員、主控台、模型切換、終端啟停讀寫。
 use super::*;
 
 #[cfg(feature = "gui")]
@@ -155,23 +154,6 @@ pub(super) async fn task_manager_restart_mux(app: State<'_, App>, terms: State<'
         }
         e.text().to_string()
     })
-}
-
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-#[tauri::command]
-pub(super) async fn partner_console_query(m: State<'_, bridge::Manager>, req: launch::PartnerConsoleReq) -> Result<Value, String> {
-    // 照夥伴代號到目錄找那一位的程序（#2479）；照名字找的只剩剛開、還沒有代號的
-    let req = req.addressed(m.partner_directory().as_ref(), &heartbeat::process_started_ms);
-    launch::partner_console_query(req).await
-}
-
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-#[tauri::command]
-pub(super) async fn partner_console_set(m: State<'_, bridge::Manager>, req: launch::PartnerConsoleReq) -> Result<Value, String> {
-    let req = req.addressed(m.partner_directory().as_ref(), &heartbeat::process_started_ms);
-    launch::partner_console_set(req).await
 }
 
 #[cfg(feature = "gui")]

@@ -116,7 +116,8 @@ impl Core {
             let snap = crate::launch::console::window_snapshot();
             let scan = super::procscan::enabled();
             let table = if scan { super::procscan::system_table() } else { Vec::new() };
-            let procs = super::procscan::scan_excluding(&table, std::process::id(), &registered);
+            let mut procs = super::procscan::scan_excluding(&table, std::process::id(), &registered);
+            super::procscan::mark_unattended(&mut procs, &|pid| super::procscan::stdin_on_terminal(std::path::Path::new("/proc"), pid));
             let stranded = crate::launch::console::stranded_partners(&table, &snap);
             (procs, snap, stranded)
         })

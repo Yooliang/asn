@@ -335,22 +335,19 @@ fn 重開的視窗_在服務裡放背景_沒有服務或退回主控台開前台
     assert_eq!(relaunch_hidden(false), (false, false), "沒有共用終端服務：看不到 ASN 裡的畫面，開前台");
 }
 
-/// #931：遠端開新夥伴照這台的設定決定背景與否；終端服務沒在用時不管偏好一律前台
 #[test]
-fn 遠端開新夥伴_照這台設定_沒有終端服務一律前台() {
-    for pref in [None, Some("foreground"), Some("background"), Some("怪值")] {
-        assert!(!remote_hidden(pref, false), "沒有共用終端服務：{pref:?} 也開前台");
-    }
-    assert!(remote_hidden(Some("background"), true), "這台設成背景、服務在用：背景");
-    assert!(remote_hidden(Some("foreground"), true), "foreground 分不出是選的還是預設寫入的：不算數，服務在用就背景");
-    assert!(remote_hidden(None, true), "沒存過：跟重開一樣，服務在用就背景");
-    assert!(remote_hidden(Some("怪值"), true), "看不懂的值：當沒存過");
-    for pref in [None, Some("foreground"), Some("怪值")] {
-        assert_eq!(remote_hidden(pref, true), relaunch_hidden(true).0, "{pref:?}：照重開的規則");
-    }
+fn _5041_開新夥伴不再讀舊的顯示方式() {
+    let launcher = crate::settings::src_scan::module_source("bridge/launcher.rs");
+    let open = launcher.split("fn open(&self, config").nth(1).unwrap().split("\n    }\n").next().unwrap();
+    assert!(open.contains("relaunch_hidden(crate::launch::win_term::term_server_active()).0"), "遠端開新夥伴跟重開同一條規則：只看終端服務");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let readers: Vec<String> = crate::settings::src_scan::prod_files(&root).into_iter().filter(|(_, prod)| crate::settings::src_scan::strip_comments(prod).contains("\"launchDisplay\"")).map(|(rel, _)| rel).collect();
+    assert!(readers.is_empty(), "舊的顯示方式偏好不再有人讀：{readers:?}");
+    let req = crate::settings::src_scan::module_source("launch/mod.rs");
+    let fields = req.split("pub struct LocalLaunchReq {").nth(1).unwrap().split("\n}\n").next().unwrap();
+    assert!(!fields.contains("pub display:"), "開新夥伴的請求不再收顯示方式");
 }
 
-/// #931：正式的遠端開一律走真實的 Codex 出口（背景開也是；開新夥伴一律是新對話，不依名字接舊的）；只有測試用的隱藏視窗不碰真實的 app-server；退回原生主控台一律前台
 #[test]
 fn 遠端開新夥伴_背景開仍走真實出口() {
     use super::super::local::RemoteShow;
@@ -372,7 +369,7 @@ fn 遠端開新夥伴_背景開仍走真實出口() {
     let open = launcher.split("fn open(&self, config").nth(1).unwrap().split("\n    }\n").next().unwrap();
     let start = &format!("{}{open}", launcher.split("impl LaunchEnv for SystemEnv").nth(1).unwrap().split("fn live_window").next().unwrap());
     assert!(start.contains("RemoteShow::real("), "正式遠端開用 RemoteShow::real（接續對話）");
-    assert!(start.contains("remote_hidden(") && start.contains("term_server_active()"), "背景與否照這台設定與終端服務");
+    assert!(start.contains("relaunch_hidden(") && start.contains("term_server_active()"), "背景與否只看終端服務");
     assert!(!start.contains("test_hidden"), "正式路徑不能用測試用的顯示方式");
 }
 
