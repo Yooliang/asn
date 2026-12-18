@@ -289,7 +289,7 @@ export async function runOnce(opts, deps) {
     if (!Number.isFinite(b.since)) atomicWrite(deps, bp, JSON.stringify({ since: now, noticed: false }))
     else if (!b.noticed && now - b.since > BLOCKED_NOTICE_MS) {
       atomicWrite(deps, bp, JSON.stringify({ ...b, noticed: true }))
-      post('自動發佈被鎖住超過 30 分鐘，請檢查', { noAlert: true })
+      post('自動發佈被鎖住超過 30 分鐘，請檢查', { noAlert: true, failNote: '自動發佈的「被鎖住」通知沒貼到群組，內容看 auto-publish.log' })
     }
     return { outcome: 'locked' }
   }
