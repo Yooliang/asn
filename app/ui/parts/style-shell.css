@@ -111,7 +111,7 @@ html.toast-page,html.toast-page body{background:transparent}
 .shell.merged > .list-pane{flex:none;width:300px}
 .shell.only-list > .chat-area,.shell.only-chat > .chat-area{display:flex;position:absolute;left:0;right:0;top:32px;bottom:0}
 .shell.only-list > .chat-area{visibility:hidden}
-.shell.only-chat > .chat-area{visibility:visible;z-index:2}
+.shell.only-chat > .chat-area{visibility:visible}
 .shell.merged.only-list > .list-pane,.shell.merged.only-chat > .list-pane{flex:1;width:auto}
 .shell.only-chat > .list-pane > :not(.m-tabs){visibility:hidden}
 :root[data-skin="modern"] .shell.only-list > .chat-area,:root[data-skin="modern"] .shell.only-chat > .chat-area{top:40px}
@@ -138,7 +138,7 @@ html.toast-page,html.toast-page body{background:transparent}
 .shell.nsw-chat-peek.only-list > .chat-area{display:flex;position:absolute;left:0;right:0;top:32px;bottom:0;visibility:visible;z-index:2;transition:transform .28s cubic-bezier(.2,.8,.3,1)}
 .shell.nsw-drag.nsw-chat-peek.only-list > .chat-area{transition:none}
 .shell.nsw-chat-peek.only-chat > .list-pane > :not(.m-tabs){visibility:visible}
-.shell.nsw-chat-peek.only-chat > .chat-area{transition:transform .28s cubic-bezier(.2,.8,.3,1)}
+.shell.nsw-chat-peek.only-chat > .chat-area{z-index:2;transition:transform .28s cubic-bezier(.2,.8,.3,1)}
 .shell.nsw-drag.nsw-chat-peek.only-chat > .chat-area{transition:none}
 @media (prefers-reduced-motion:reduce){.shell.narrow-frame .nsw-pager,.shell.nsw-chat-peek.only-list > .chat-area,.shell.nsw-chat-peek.only-chat > .chat-area{transition:none}}
 .body.nf-on > .rail{display:none}

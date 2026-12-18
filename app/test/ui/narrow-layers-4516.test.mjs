@@ -82,7 +82,7 @@ test('#4516 拖動中不在最外層寫每次都變的樣式變數', () => {
   assert.doesNotMatch(read('pages/list/use-devices-voice.mjs'), /--nsw-x/)
 })
 
-test('#4516 #4954 清新外觀的對話畫面：底部分頁列只藏不拆，對話鋪到底；滑出去時分頁列跟名單一起露出', () => {
+test('#4516 #4954 清新外觀的對話畫面：底部分頁列只藏不拆，對話鋪到底；手指拖著往回滑時分頁列跟名單一起露出', () => {
   const view = (cls, extra = '') => {
     const doc = new Window({ url: 'http://localhost/' }).document
     const style = doc.createElement('style'); style.textContent = styleCss() + read('themes/line/line.css'); doc.head.appendChild(style)
@@ -95,6 +95,13 @@ test('#4516 #4954 清新外觀的對話畫面：底部分頁列只藏不拆，�
   assert.notEqual(line.tabs.display, 'none')
   assert.equal(line.tabs.visibility, 'hidden')
   assert.equal(line.chat.bottom, '0px')
-  assert.equal(view('only-chat nsw-chat-peek', 'data-line-chat=""').tabs.visibility, 'visible')
+  assert.equal(view('only-chat nsw-chat-peek', 'data-line-chat=""').tabs.visibility, 'hidden')
+  assert.equal(view('only-chat nsw-chat-peek nsw-drag', 'data-line-chat=""').tabs.visibility, 'visible')
   assert.equal(view('only-chat').chat.bottom, '58px')
+})
+
+test('#4954 對話畫面的聊天區平常不另起疊層：裡面的遮罩與選單要蓋得住上方分頁列；只有滑動預覽時才墊高', () => {
+  assert.ok(['', 'auto'].includes(layers('only-chat').chat.zIndex))
+  assert.equal(layers('only-chat nsw-chat-peek').chat.zIndex, '2')
+  assert.equal(layers('only-list nsw-chat-peek').chat.zIndex, '2')
 })

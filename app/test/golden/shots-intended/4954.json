@@ -1,0 +1,28 @@
+{
+  "reason": "#4954 窄版切到對話頁不再重排：對話區一直是固定浮層（position:absolute，位置與滑動預覽時相同），名單窗格一直照名單畫面排著、只藏不拆，外殼不再改直排；結構比對因此每個窄版對話情境多出同一組 6 行（外殼、名單窗格、對話區的定位與高度），像素 0.000%。list-390-swipe-modern 是現代外觀滑動預覽時輸入列左右留白改成與放開後的對話頁一致（0.6%）。",
+  "scenarios": [
+    "list-390-chat-aero",
+    "list-390-chat-line",
+    "list-390-chat-modern",
+    "list-390-chat-ops-aero",
+    "list-390-swipe-modern",
+    "list-askbox-narrow",
+    "list-group-offline-long-narrow-modern",
+    "list-line-desk-narrow",
+    "list-merged-chat-500",
+    "list-msg-menu-touch-aero",
+    "list-msg-menu-touch-line",
+    "list-narrow-back",
+    "list-narrow-chat-mount-390-aero",
+    "list-narrow-chat-mount-390-line",
+    "list-narrow-chat-mount-390-modern",
+    "list-narrow-chat-mount-500-aero",
+    "list-narrow-chat-mount-500-modern",
+    "list-narrow-model-switch-local",
+    "list-narrow-model-switch-remote",
+    "list-phone-usage-since-360",
+    "list-term-typing-360",
+    "list-term-view-360",
+    "list-voice-narrow"
+  ]
+}
