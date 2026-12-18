@@ -34,7 +34,6 @@ async function releaseAssets({ fetchFn, version, t, githubToken }) {
   return { assets: new Map(j.assets.map(a => [a.name, { size: a.size, sha256: SHA256_DIGEST_RE.exec(String(a.digest ?? ''))?.[1].toLowerCase() ?? null }])) }
 }
 
-/** 安裝檔網址的最後一段（解碼後的檔名）；不是網址回空字串 */
 const fileNameOf = url => { try { return decodeURIComponent(new URL(url).pathname.split('/').pop()) } catch { return '' } }
 
 async function installerProblems({ platform, entry, base, fetchFn, t, ctx, downloadTimeoutMs, githubToken }) {
