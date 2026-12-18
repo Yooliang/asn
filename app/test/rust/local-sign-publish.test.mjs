@@ -18,7 +18,6 @@ const SECRET_KEY = 'PRIVATE-KEY-BYTES-SHOULD-NEVER-APPEAR'
 const sha256 = b => crypto.createHash('sha256').update(b).digest('hex')
 const b64 = b => Buffer.from(b).toString('base64')
 
-// ---- 拋棄式金鑰與 minisign 格式的簽章產生器
 const kp = crypto.generateKeyPairSync('ed25519')
 const keyId = crypto.randomBytes(8)
 const pubRaw = Buffer.concat([Buffer.from('Ed'), keyId, kp.publicKey.export({ type: 'spki', format: 'der' }).subarray(12)])
@@ -258,7 +257,6 @@ test('--with-play auto：找不到 android-upload→第 1 步中止（要明確�
   assert.deepEqual(plat(await run(w => { w.jobs = [] }, { withPlay: 'yes' })), ['官網', 'Play'])
 })
 
-// ---- 來源綁定：任一項不符，都在簽章前中止
 const sourceBad = {
   '標籤 commit 不在 origin/main 上': w => { w.ancestor = false },
   '標籤上的 asn-release.yml 與 origin/main 不同': w => { w.wfBlob.main = 'other' },
@@ -324,7 +322,6 @@ test('起手檢查：真的發布時沒有群組代號就中止', async () => {
   assert.match(x.r.error, /群組/)
 })
 
-// ---- 版本不退
 test('版本不退：線上較新→中止；相等→要 --same-version；較舊→通過', async () => {
   aborts(await run(w => { w.onlineVersion = '0.2.38' }, { sameVersion: true }), 6, /倒退/)
   aborts(await run(w => { w.onlineVersion = V }), 6, /--same-version/)
@@ -334,7 +331,6 @@ test('版本不退：線上較新→中止；相等→要 --same-version；較�
   assert.equal(compareVersions('0.10.0', '0.9.9'), 1)
 })
 
-// ---- 驗簽擋在發 Release 之前
 const sigBad = {
   '簽章是別的檔案的': 'wrongFile',
   'trusted comment 的 file: 不是這個安裝檔': 'wrongName',
@@ -349,7 +345,6 @@ for (const [name, mode] of Object.entries(sigBad)) {
   })
 }
 
-// ---- --dry-run
 test('--dry-run：只跑到版本不退，不呼叫任何發布類函式、不貼群組、不寫工作樹', async () => {
   const x = await run(null, { dryRun: true })
   assert.equal(x.r.ok, true, x.r.error)
@@ -363,15 +358,10 @@ test('--dry-run：只跑到版本不退，不呼叫任何發布類函式、不�
   assert.ok(x.r.dir.startsWith(os.tmpdir()))
 })
 test('#5159 正式成功刪下載簽章暫存、回傳 dir 為 null；失敗保留並在 log 寫明路徑', async () => {
-  const ok = await run()
-  assert.equal(ok.r.ok, true, ok.r.error)
-  assert.equal(ok.r.dir, null)
-  assert.equal(fs.existsSync(ok.w.tmpDirs[0]), false, 'S.dir 用完就刪')
-  const badRun = await run(w => { w.publishFails = true })
-  assert.equal(badRun.r.ok, false)
-  assert.equal(fs.existsSync(badRun.w.tmpDirs[0]), true, '失敗保留供查')
-  assert.ok(badRun.w.logs.some(l => l.includes(badRun.w.tmpDirs[0]) && /保留/.test(l)), 'log 寫明保留路徑')
-  const dry = await run(null, { dryRun: true })
+  const ok = await run(), bad = await run(w => { w.publishFails = true }), dry = await run(null, { dryRun: true })
+  assert.deepEqual([ok.r.ok, ok.r.dir, fs.existsSync(ok.w.tmpDirs[0])], [true, null, false], ok.r.error)
+  assert.deepEqual([bad.r.ok, fs.existsSync(bad.w.tmpDirs[0])], [false, true], '失敗保留供查')
+  assert.ok(bad.w.logs.some(l => l.includes(bad.w.tmpDirs[0]) && /保留/.test(l)), 'log 寫明保留路徑')
   assert.ok(dry.w.logs.some(l => l.includes(dry.r.dir) && /保留/.test(l)), 'dry-run log 寫明產物路徑')
 })
 test('--dry-run 失敗時也不貼群組（只印在終端機）', async () => {
@@ -381,7 +371,6 @@ test('--dry-run 失敗時也不貼群組（只印在終端機）', async () => {
   assert.ok(x.w.logs.some(l => /卡在第 1 步/.test(l)))
 })
 
-// ---- 失敗就停、貼群組
 test('失敗就停：Release 失敗後不部署；群組訊息寫「卡在第 N 步、已完成」且不貼外部錯誤原文', async () => {
   const x = await run(w => { w.publishFails = true })
   aborts(x, 7)
@@ -415,7 +404,6 @@ test('群組貼文失敗：終端機要印出（不當成沒事）', async () =>
   assert.ok(x.w.logs.some(l => /貼群組失敗（結束碼 1）/.test(l)))
 })
 
-// ---- 提交回 main
 test('網站檔推主線：Release 是草稿、或相關測試沒過→中止，不提交不推不部署', async () => {
   for (const [mod, re] of [[w => { w.releaseDraft = true }, /還不是公開/], [w => { w.testsOk = false }, /測試/]]) {
     const x = await run(mod); aborts(x, 8, re)
@@ -494,16 +482,13 @@ test('網站檔推主線：兩個網站檔沒變就不提交', async () => {
   assert.ok(!kinds(x.w).includes('git commit') && !kinds(x.w).includes('git push'))
 })
 
-// ---- 金鑰與密碼
 test('金鑰與密碼不出現在傳給任何注入函式的參數與輸出', async () => {
   const x = world()
-  // 簽章函式回傳一堆含秘密的東西，流程不得轉印或轉傳
   x.deps.signer.check = async () => ({ ok: true, keyFile: `C:/keys/${SECRET_KEY}`, password: SECRET_PASSWORD })
   const r = await localSignPublish(x.opts, x.deps)
   assert.equal(r.ok, true, r.error)
   const dump = JSON.stringify([x.w.events, x.w.logs, r.completed, x.w.releaseArgs && Object.keys(x.w.releaseArgs)])
   assert.ok(!dump.includes(SECRET_PASSWORD) && !dump.includes(SECRET_KEY), '秘密外洩')
-  // 簽章函式自己只收到安裝檔路徑（密碼由它自己走環境變數，不經過流程）
   assert.equal(x.w.events.find(e => e.k === 'sign').a.length, 1)
 })
 
@@ -541,7 +526,6 @@ test('#1999 順序換了：網站檔先推主線再部署，任何中止都不�
   assert.ok(!kinds(b.w).includes('firebase deploy') && !b.w.events.some(e => e.k === 'asn-cli send' && /線上已是/.test(e.a[4])))
 })
 
-// ---- #1964 Linux 項暫時移除：不靜默
 test('#1964 有發 Linux（有 linux-v 標籤）：只寫 log，不貼群組', async () => {
   const x = await run(w => { w.onlineLinux = true; w.linuxTag = true })
   assert.equal(x.r.ok, true, x.r.error)
