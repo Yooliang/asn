@@ -33,7 +33,6 @@ EnvironmentFile=/etc/asn/respond.env
 ExecStart=/usr/local/bin/asn-bridge run --respond
 Restart=on-failure
 RestartSec=15
-# 撞到另一個收信者（結束碼 3）、設定錯誤（結束碼 2，例如找不到金鑰、視窗名撞名）不要一直重啟
 RestartPreventExitStatus=3 2
 TimeoutStopSec=30
 OOMPolicy=continue

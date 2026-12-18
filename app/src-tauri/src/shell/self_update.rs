@@ -49,7 +49,6 @@ pub const ROLLBACK_FAILED_TEXT: &str = "新版啟動不了，換回原來的版�
 pub const ALREADY_LATEST: &str = "已是最新版";
 pub const OOM_HINT: &str = "這台的服務還沒開「記憶體用完時只停掉那個程序」，記憶體吃緊時可能整個服務一起停掉；請在那台重跑一次安裝（或執行搬安裝位置的腳本）補上";
 
-/// 失敗：`say` 給手機看的固定句子，`raw` 原文只寫 log
 #[derive(Debug)]
 pub struct Fail {
     pub say: &'static str,
@@ -164,7 +163,6 @@ fn system_service(exe: &Path) -> Result<Option<&'static str>, Fail> {
     Ok(oom_hint(&show))
 }
 
-// ---- 驗章 -------------------------------------------------------------------------------------
 
 pub fn asset_name(bin: &str, version: &str, arch: &str) -> String {
     format!("{bin}_{version}_linux_{arch}")
@@ -567,7 +565,6 @@ impl Agent {
         });
     }
 
-    /// 能不能更新（遠端管理、服務設定），能就下載到換檔之前。回握著的鎖與計畫
     fn plan(&self) -> Result<(std::fs::File, Plan, Option<&'static str>), Fail> {
         if !crate::bridge::remote_management_on(&self.work_dir) {
             return Err(fail(NOT_MANAGED, "remote management is off"));
