@@ -1,8 +1,9 @@
 export const TOKENS = Object.freeze({ '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px' })
 const EXACT = new Set(Object.values(TOKENS).map(v => parseFloat(v)))
 const SP_NAME = /^--sp-[1-5]$/
-const SP_VAR = String.raw`(?<![\w\u0080-\uFFFF-])[Vv][Aa][Rr]\(\s*--sp-[1-5]\s*(?:,|\))`
+const SP_VAR = String.raw`(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*--sp-[1-5][ \t\n\r\f]*(?:,|\))`
 const blank = text => text.replace(/[^\n\r\f]/g, ' ')
+const cssTrim = text => text.replace(/^[ \t\n\r\f]+|[ \t\n\r\f]+$/g, '')
 
 function skipString(text, start) {
   const quote = text[start]
@@ -98,14 +99,14 @@ function maskCommentsAndStrings(css) {
 }
 
 function spacingDecls(css) {
-  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{])\s*((?:padding|margin|scroll-padding|scroll-margin|(?:grid-)?(?:row-|column-)?gap)(?:-[a-z]+)*)\s*:([^;}]+)/gi)]
-    .map(m => ({ prop: m[1].toLowerCase(), value: m[2].trim() }))
+  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*((?:padding|margin|scroll-padding|scroll-margin|(?:grid-)?(?:row-|column-)?gap)(?:-[a-z]+)*)[ \t\n\r\f]*:([^;}]+)/gi)]
+    .map(m => ({ prop: m[1].toLowerCase(), value: cssTrim(m[2]) }))
 }
 
 function propertyInitialValues(css) {
   const bare = maskCommentsAndStrings(css)
   const found = []
-  for (const m of bare.matchAll(/(?:^|[;{}])\s*@property\s+(--[\w\u0080-\uFFFF-]+)\s*\{/gi)) {
+  for (const m of bare.matchAll(/(?:^|[;{}])[ \t\n\r\f]*@property[ \t\n\r\f]+(--[\w\u0080-\uFFFF-]+)[ \t\n\r\f]*\{/gi)) {
     let depth = 1
     let quote = null
     let i = m.index + m[0].length
@@ -120,8 +121,8 @@ function propertyInitialValues(css) {
     }
     const body = bare.slice(m.index + m[0].length, depth === 0 ? i - 1 : bare.length)
       .replace(/"[^"]*"|'[^']*'/g, '""')
-    for (const initial of body.matchAll(/(?:^|;)\s*initial-value\s*:([^;]+)/gi)) {
-      found.push({ name: m[1], value: initial[1].trim() })
+    for (const initial of body.matchAll(/(?:^|;)[ \t\n\r\f]*initial-value[ \t\n\r\f]*:([^;]+)/gi)) {
+      found.push({ name: m[1], value: cssTrim(initial[1]) })
     }
   }
   return found
@@ -133,8 +134,8 @@ function customProps(css) {
     if (!props.has(name)) props.set(name, [])
     props.get(name).push(value)
   }
-  for (const m of maskCommentsAndStrings(css).matchAll(/(?:^|[;{])\s*(--[\w\u0080-\uFFFF-]+)\s*:([^;}]+)/g)) {
-    add(m[1], m[2].trim())
+  for (const m of maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)[ \t\n\r\f]*:([^;}]+)/g)) {
+    add(m[1], cssTrim(m[2]))
   }
   for (const { name, value } of propertyInitialValues(css)) add(name, value)
   return props
@@ -145,7 +146,7 @@ function varSpans(value) {
   const re = /var\(/gi
   let m
   while ((m = re.exec(value)) !== null) {
-    if (m.index > 0 && /[\w\u0080-\uFFFF-]/.test(value[m.index - 1])) continue
+    if (m.index > 0 && !/[ \t\n\r\f(:,*)/]/.test(value[m.index - 1])) continue
     let depth = 1
     let comma = -1
     let i = m.index + 4
@@ -163,7 +164,7 @@ function varSpans(value) {
     spans.push({
       start: m.index,
       end,
-      name: value.slice(m.index + 4, comma < 0 ? innerEnd : comma).trim(),
+      name: cssTrim(value.slice(m.index + 4, comma < 0 ? innerEnd : comma)),
       fallback: comma < 0 ? null : value.slice(comma + 1, innerEnd),
     })
     re.lastIndex = end
@@ -199,8 +200,8 @@ function hardcodedPx(value, defs, seen = new Set(), via = null) {
 
 export function spDefinitions(css) {
   return [
-    ...[...maskCommentsAndStrings(css).matchAll(/(?:^|[;{])\s*(--sp-[1-5])\s*:([^;}]+)/g)]
-      .map(m => ({ token: m[1], value: m[2].trim() })),
+    ...[...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(--sp-[1-5])[ \t\n\r\f]*:([^;}]+)/g)]
+      .map(m => ({ token: m[1], value: cssTrim(m[2]) })),
     ...propertyInitialValues(css)
       .filter(d => SP_NAME.test(d.name))
       .map(d => ({ token: d.name, value: d.value })),
@@ -297,7 +298,7 @@ export function spacingTokenClasses(css) {
         if (semi >= 0) checkDecl(prelude.slice(0, semi), selector)
         const end = matchingBrace(text, i)
         const body = text.slice(i + 1, end)
-        const at = head.trim().match(/^@([a-z-]+)/i)
+        const at = cssTrim(head).match(/^@([a-z-]+)/i)
         if (at) {
           const atRule = at[1].toLowerCase()
           if (!['property', 'font-face', 'page', 'keyframes', '-webkit-keyframes', 'counter-style'].includes(atRule)) {
