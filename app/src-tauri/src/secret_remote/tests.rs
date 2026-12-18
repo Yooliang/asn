@@ -555,8 +555,7 @@ fn 守門_密碼與密文不進log不進格式化輸出() {
             }
         }
     }
-    // 允許清單：這幾行是寫回後台/畫面的結構化資料或固定錯誤文字，已逐行檢視沒有帶出密碼／密文／私鑰本身
-    let allowed = ["json!({ \"id\": id, \"deny\": true })", "json!({ \"id\": id, \"cipher\": c })", "json!({ \"pub\": pub_b64,", "json!({ \"id\": id })", "不認得的子命令 secret", "api_signed(\"secret_pending\"", "api_signed(\"secret_reply\""];
+    let allowed = ["json!({ \"id\": id, \"deny\": true })", "json!({ \"id\": id, \"cipher\": c })", "json!({ \"pub\": pub_b64,", "json!({ \"id\": id })", "不認得的子命令 secret", "signed_required(\"secret_pending\"", "signed_required(\"secret_reply\""];
     bad.retain(|b| !allowed.iter().any(|a| b.contains(a)));
     assert!(bad.is_empty(), "這些輸出可能帶出密碼或密文：\n{}", bad.join("\n"));
 }
@@ -606,8 +605,7 @@ fn 守門_本人設備的動作一定經過本人簽章的後端介面() {
         assert!(!t.contains(".api(") && !t.contains("api_signed("), "{name} 不能繞過 Backend 直接打後台");
     }
     let w = code_only(&std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/secret_remote/wire.rs")).unwrap());
-    assert_eq!(w.matches("api_signed(").count(), 3, "只有 pending、reply 與帶登入網址的 request_signed 三處帶本人簽章");
-    assert_eq!(w.matches("filter(|t| !t.is_empty()).ok_or_else(not_signed)?").count(), 2, "pending、reply 兩處都要先驗有憑證");
-    // 帶登入網址的請求：憑證是空的就不送（後台也會擋，這裡先擋）
-    assert!(w.contains("if token.is_empty() {") && w.contains("api_signed(\"secret_request\""), "request_signed 要先驗有憑證");
+    assert_eq!(w.matches("signed_required(").count(), 3, "只有 pending、reply 與帶登入網址的 request_signed 三處帶本人簽章");
+    assert_eq!(w.matches("not_signed())").count(), 3, "三處沒憑證都回同一句、不打後台");
+    assert!(w.contains("signed_required(\"secret_request\""), "request_signed 要走共用函式先驗有憑證");
 }

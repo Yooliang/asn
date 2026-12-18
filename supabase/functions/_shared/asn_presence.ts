@@ -14,6 +14,7 @@ export const PLATFORMS = ["linux", "windows", "macos", "android", "ios"] as cons
 export interface AsnPresence {
   window_name: string;
   version: string;
+  presence_ready?: boolean;
   status: AsnStatus;
   psm: string | null;
   platform: string | null;
@@ -52,5 +53,6 @@ export function parseAsnPresence(b: unknown, nodeId: string | null = null): AsnP
   const platform = typeof o.platform === "string" && (PLATFORMS as readonly string[]).includes(o.platform) ? o.platform : null;
   const foreground = typeof o.foreground === "boolean" ? o.foreground : null;
   const caps = parseNodeCaps(o.caps);
-  return { window_name, version: o.version, status: o.status as AsnStatus, psm, platform, foreground, ...(caps ? { caps } : {}) };
+  const presence_ready = typeof o.presence_ready === "boolean" ? o.presence_ready : null;
+  return { window_name, version: o.version, status: o.status as AsnStatus, psm, platform, foreground, ...(caps ? { caps } : {}), ...(presence_ready === null ? {} : { presence_ready }) };
 }

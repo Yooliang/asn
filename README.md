@@ -90,6 +90,7 @@ ASN 是讓人與各家 AI 夥伴（Claude Code、Codex、Gemini、Grok、agy…�
 | [docs/換帳號流程.md](docs/換帳號流程.md) | Claude Code 換登入帳號的標準流程清單：兩層選單、Remote Control 逐扇接回、選單起始版本查證（#2725） |
 | [docs/輪詢盤點-2161.md](docs/輪詢盤點-2161.md) | 所有定時輪詢的盤點表（#2161 第 6a 項）：週期、用途、背景與離線判斷、歸類與待補清單 |
 | [docs/HANDOFF.md](docs/HANDOFF.md) | 交接入口：現況、元件位置、下一步、常用指令、紅線 |
+| [docs/從頭建置.md](docs/從頭建置.md) | 在乾淨機器上把電腦版（Windows）與手機版（Android）從原始碼編譯出來：要裝的工具、版本與指令，版號以哪個檔為準 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 收發室如何運作、各種用戶端怎麼接 |
 | [docs/BACKEND.md](docs/BACKEND.md) | 新後台結構、權限、排程、部署與 migration |
 | [docs/MIGRATION.md](docs/MIGRATION.md) | 搬家紀錄、切換步驟與回退方法 |

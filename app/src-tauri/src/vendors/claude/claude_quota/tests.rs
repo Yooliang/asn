@@ -343,25 +343,24 @@ fn shape_遮罩_鍵名照印_任何值都不出現_像權杖與_email_與_uuid_�
 fn shape_命令用假憑證加假伺服器_只印結構_失敗只印狀態碼_過期不連網() {
     let h = home("a@x.test", NOW + 3_600_000);
     let f = serve(profile_ok("a@x.test"), http("200 OK", &secret_body().to_string()));
-    let out = shape_report(h.path(), NOW, &f.net);
+    let out = shape_report(h.path(), None, NOW, &f.net);
     for bad in FAKE_SECRETS.iter().chain([TOKEN, REFRESH].iter()) {
         assert!(!out.contains(bad), "輸出不能含值：{bad}");
     }
     assert!(out.contains("\"five_hour\"") && out.contains("\"string\"") && out.contains("\"number\""), "{out}");
     assert_eq!(f.count(), 1, "只打額度端點一次");
     assert!(f.requests().to_lowercase().contains(&format!("authorization: bearer {}", TOKEN.to_lowercase())), "走的是同一個查詢（Bearer 現成的 access token）");
-    // 失敗：只印狀態碼，連回應內容也不印
     for (reply, code) in [(http("500 Oops", ERR_BODY), "HTTP 500"), (http("401 U", ERR_BODY), "HTTP 401"), (http("429 T", ERR_BODY), "HTTP 429"), (http("404 N", ERR_BODY), "HTTP 404")] {
         let f = serve(profile_ok("a@x.test"), reply);
-        let out = shape_report(h.path(), NOW, &f.net);
+        let out = shape_report(h.path(), None, NOW, &f.net);
         assert_eq!(out, format!("查詢失敗：{code}"));
         assert!(!out.contains(ERR_BODY) && !out.contains(TOKEN));
     }
     let f = serve(profile_ok("a@x.test"), usage_ok());
     let expired = home("a@x.test", NOW - 1);
-    assert!(shape_report(expired.path(), NOW, &f.net).contains("過期"));
+    assert!(shape_report(expired.path(), None, NOW, &f.net).contains("過期"));
     let none = tempfile::tempdir().unwrap();
-    assert!(shape_report(none.path(), NOW, &f.net).contains("沒有可用的登入"));
+    assert!(shape_report(none.path(), None, NOW, &f.net).contains("沒有可用的登入"));
     assert_eq!(f.count(), 0, "過期或沒登入都不連網");
 }
 
@@ -454,7 +453,7 @@ fn profile_shape_白名單欄位印值_名單外與個資只印型別() {
 fn profile_shape_命令用假憑證加假伺服器_只查帳號資料端點一次() {
     let h = home("a@x.test", NOW + 3_600_000);
     let f = serve(http("200 OK", &profile_body().to_string()), usage_ok());
-    let out = profile_shape_report(h.path(), NOW, &f.net);
+    let out = profile_shape_report(h.path(), None, NOW, &f.net);
     for bad in [P_EMAIL, P_UUID, P_NAME, TOKEN, REFRESH] {
         assert!(!out.contains(bad), "輸出不能含值：{bad}");
     }
@@ -462,9 +461,9 @@ fn profile_shape_命令用假憑證加假伺服器_只查帳號資料端點一�
     assert_eq!(f.count(), 1);
     assert!(f.requests().contains("/api/oauth/profile"));
     let f2 = serve(http("403 F", ERR_BODY), usage_ok());
-    assert_eq!(profile_shape_report(h.path(), NOW, &f2.net), "查詢失敗：HTTP 403");
+    assert_eq!(profile_shape_report(h.path(), None, NOW, &f2.net), "查詢失敗：HTTP 403");
     let f3 = serve(profile_ok("a@x.test"), usage_ok());
-    assert!(profile_shape_report(home("a@x.test", NOW - 1).path(), NOW, &f3.net).contains("過期"));
+    assert!(profile_shape_report(home("a@x.test", NOW - 1).path(), None, NOW, &f3.net).contains("過期"));
     assert_eq!(f3.count(), 0);
 }
 
