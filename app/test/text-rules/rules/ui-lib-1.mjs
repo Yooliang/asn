@@ -161,6 +161,8 @@ export default {
   ],
   'app/ui/lib/mobile/mobile-confirm.mjs': [
     { op: 'match', pat: /NO_LOCK_TEXT = '這支手機沒有設定螢幕鎖，請先設定再查看終端'/, why: '手機查看前要先通過本人確認：前端模組、外殼、鎖死的 biometric 版本', from: 'android.test.mjs:583', lf: true },
+  ],
+  'app/ui/shells/android-confirm.mjs': [
     { op: 'match', pat: /if \(!bridge \|\| typeof bridge\[method\] !== 'function'\) return 'cancel'/, why: '手機查看前要先通過本人確認：前端模組、外殼、鎖死的 biometric 版本', from: 'android.test.mjs:584', msg: '橋不存在不能回 ok', lf: true },
     { op: 'match', pat: /resolve\(RESULTS\.includes\(r\) \? r : 'cancel'\)/,why: '守門：掃到的字不經過網頁——橋只回狀態字、Rust 命令只收節點與憑證、畫面沒有任何讀掃描內容的地方', from: 'mobile-known-peers.test.mjs:457', msg: '外殼回什麼字都先過白名單，不在名單內一律 cancel', lf: true },
   ],
